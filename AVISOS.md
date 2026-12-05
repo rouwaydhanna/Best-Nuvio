@@ -1,10 +1,10 @@
-# Canal de avisos (`avisos.json`)
+# Notices channel (`avisos.json`)
 
-O app lê `avisos.json` deste repositório (branch `master`, via
-raw.githubusercontent.com) a cada 30 minutos com o app aberto e mostra cada
-entrada na central de avisos (toast + lista; AZUL na LG, CH+ na Samsung).
-Serve para avisar de defeito conhecido enquanto não está consertado, ou de
-qualquer coisa que valha dizer a quem está na frente da TV.
+The app reads `avisos.json` from this repository (branch `master`, via
+raw.githubusercontent.com) every 30 minutes while the app is open and shows each
+entry in the notification center (toast + list; BLUE on LG, CH+ on Samsung).
+It is for announcing a known defect while it is not fixed yet, or anything else
+worth telling whoever is in front of the TV.
 
 ```json
 [
@@ -22,14 +22,15 @@ qualquer coisa que valha dizer a quem está na frente da TV.
 ]
 ```
 
-- `id`: único e estável. É a marca de "já vi": trocar o id faz o aviso
-  reaparecer para todo mundo.
-- `desde` / `ate`: datas ISO; fora do intervalo o aviso não aparece. Podem
-  faltar.
-- `plataforma`: `todas`, `lg` ou `tizen`.
-- `ate_versao`: só aparece para quem está nessa versão ou em uma mais antiga.
-  Pode faltar.
-- `titulo_en` / `texto_en`: opcionais; sem eles a interface em inglês mostra
-  o português.
+- `id`: unique and stable. It is the "already seen" marker: changing the id makes
+  the notice reappear for everyone.
+- `desde` / `ate` (from / until): ISO dates; outside that range the notice does
+  not appear. Either may be omitted.
+- `plataforma` (platform): `todas` (all), `lg` or `tizen`.
+- `ate_versao` (up to version): only shown to people on that version or an older
+  one. May be omitted.
+- `titulo` / `texto`: the Portuguese title and text.
+- `titulo_en` / `texto_en`: optional; without them the English interface shows
+  the Portuguese.
 
-Um aviso removido do arquivo some da lista na próxima leitura.
+A notice removed from the file disappears from the list on the next read.

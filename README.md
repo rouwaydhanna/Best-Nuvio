@@ -1,33 +1,37 @@
-# Better Nuvio
+# Best Nuvio
 
-Cliente de streaming para LG webOS, com prévias para macOS e trabalho experimental em outras plataformas. Distribuído sob [GPL-3.0](LICENSE); os avisos de atribuição estão em [NOTICE.md](NOTICE.md).
+Best Nuvio is a personal fork of [Better Nuvio](https://github.com/alenkpedro/Better-Nuvio), a streaming client for LG webOS with previews for macOS and experimental work on other platforms. It is distributed under [GPL-3.0](LICENSE); attribution notices are in [NOTICE.md](NOTICE.md).
 
-## Instalar no LG webOS
+## Installing on LG webOS
 
-Adicione este catálogo ao Homebrew Channel:
+Add this catalog to the Homebrew Channel:
 
 ```text
 https://betternuvio.vercel.app/apps.json
 ```
 
-O [site de atualizações](https://betternuvio.vercel.app/) mostra as notas e o pacote IPK atual. Os metadados do catálogo ficam em `lab-catalog/`.
+The [updates site](https://betternuvio.vercel.app/) shows the release notes and the current IPK package. The catalog metadata lives in `lab-catalog/`. See [INSTALL.md](INSTALL.md) for other ways to install.
 
-## Publicar uma atualização
+## Publishing an update
 
-O IPK não é enviado ao GitHub. Por isso, o `vercel.json` da raiz desativa a implantação automática a cada push: uma implantação feita apenas do código-fonte substituiria o catálogo e faria o botão **Atualizar agora** receber 404. Depois de compilar o IPK e atualizar os metadados em `lab-catalog/`, publique **a partir desse diretório** com `vercel deploy --prod --yes`. Confirme no domínio público que `/releases/latest.json` e o IPK anunciado pelo JSON respondem com sucesso, e compare o SHA-256 do download com o `digest` anunciado.
+The IPK is not pushed to GitHub. That is why the root `vercel.json` disables automatic deployment on every push: a deployment made from the source code alone would replace the catalog and make the **Update now** button get a 404. After building the IPK and updating the metadata in `lab-catalog/`, publish **from that directory** with `vercel deploy --prod --yes`. Check on the public domain that `/releases/latest.json` and the IPK announced by the JSON respond successfully, and compare the SHA-256 of the download with the announced `digest`.
 
-## Código-fonte
+## Source code
 
-Este repositório é um snapshot limpo do código atual do Better Nuvio. Ele não contém o histórico Git local, chaves, tokens, contas, configurações pessoais, pacotes IPK ou binários gerados. O IPK 1.5.26 é publicado pelo catálogo. O segredo OAuth do Trakt fica apenas no ambiente do servidor; o Seekr usa uma chave pessoal configurada no dispositivo.
+This repository started as a clean snapshot of the Better Nuvio code. It does not contain local Git history, keys, tokens, accounts, personal settings, IPK packages or generated binaries. The OAuth secret for Trakt lives only in the server environment; Seekr uses a personal key configured on the device.
 
-Os componentes principais estão em `src/` (cliente nativo), `deploy/app/` (recursos), `plugin-service/` (executor local), `tools/` (build) e `tests/`. Para compilar no Mac, use `bash tools/mac.sh`; para LG, `bash tools/arm.sh --ipk`. Consulte [as notas de compilação](docs/ORIGINAL_BUILD_NOTES.md) para dependências e variáveis locais. Os arquivos de conta são criados localmente e não são distribuídos.
+The main components are in `src/` (native client), `deploy/app/` (resources), `plugin-service/` (local runner), `tools/` (build) and `tests/`. To build on a Mac, use `bash tools/mac.sh`; for LG, `bash tools/arm.sh --ipk`. See [the build notes](docs/ORIGINAL_BUILD_NOTES.md) for dependencies and local variables. Account files are created locally and are not distributed.
 
-O player precisa dos arquivos locais `NetflixSans-Regular.otf` e `NetflixSans-Medium.otf` em `deploy/app/fonts` para manter a tipografia das legendas. Eles não fazem parte do repositório; os scripts de compilação recusam um pacote sem esses arquivos, evitando substituição silenciosa da fonte.
+The player needs the local files `NetflixSans-Regular.otf` and `NetflixSans-Medium.otf` in `deploy/app/fonts` to keep the subtitle typography. They are not part of the repository; the build scripts refuse to produce a package without them, so the font is never silently replaced.
 
-## Créditos
+### Interface language
 
-Agradecimento especial a **[iqui27](https://github.com/iqui27)**, criador do **[Nuvio Native Legacy](https://github.com/iqui27/nuvio-native-legacy)**, pelo trabalho no cliente nativo para TVs e pelo código incorporado ao Better Nuvio. O projeto combina essas contribuições com interface, integrações e adaptações de plataforma próprias.
+The interface defaults to English. Translations live in `src/idioma_tab.h`, keyed by the original Portuguese text, and are applied in `src/idioma.c` as text is drawn. Run `bash tests/i18n.sh` (or `python3 tools/varredura-i18n.py`) to find on-screen text that is missing a translation. Code identifiers and file names are still in Portuguese.
 
-Créditos também à **[NuvioMedia](https://github.com/NuvioMedia)** pelo Nuvio e seu ecossistema original.
+## Credits
 
-Os avisos de atribuição estão em [NOTICE.md](NOTICE.md). Better Nuvio é um projeto não oficial, sem afiliação com NuvioMedia. Consulte também as licenças de bibliotecas e fontes nos respectivos diretórios.
+Special thanks to **[iqui27](https://github.com/iqui27)**, creator of **[Nuvio Native Legacy](https://github.com/iqui27/nuvio-native-legacy)**, for the work on the native TV client and the code incorporated into Better Nuvio, and to **[alenkpedro](https://github.com/alenkpedro)** for Better Nuvio, which this fork builds on.
+
+Credit also to **[NuvioMedia](https://github.com/NuvioMedia)** for Nuvio and its original ecosystem.
+
+Attribution notices are in [NOTICE.md](NOTICE.md). Best Nuvio is an unofficial project with no affiliation with NuvioMedia. See also the licenses of the libraries and fonts in their respective directories.

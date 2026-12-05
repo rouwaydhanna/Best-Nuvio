@@ -1,20 +1,20 @@
-## Navegação e visual
-- O perfil fica à esquerda do menu superior; ao selecioná-lo, a troca de perfil abre no próprio menu. Configurações e relógio ficam à direita.
-- A navegação central se expande ao receber foco. Os nomes só aparecem quando há espaço, sem se sobrepor durante a animação.
-- Roboto Condensed foi aplicada aos títulos e metadados da Home, coleções, perfis e telas de fontes. Os botões de ação continuam com a fonte normal do app.
+## Navigation and look
+- The profile sits on the left of the top menu; selecting it opens the profile switcher in the menu itself. Settings and the clock sit on the right.
+- The central navigation expands when it gets focus. Names only appear when there is room, without overlapping during the animation.
+- Roboto Condensed is now used for titles and metadata on Home, collections, profiles and source screens. Action buttons keep the app's normal font.
 
-## Busca e Explorar
-- A Busca mostra recomendações e interesses antes de digitar, com teclado de teclas uniformes e mais espaço entre as letras.
-- Explorar voltou ao menu como tela própria. Em Ajustes de layout, é possível escolher onde o Descobrir aparece.
-- Filtros de tipo, catálogo e gênero organizam a grade. Ao chegar ao fim dos títulos carregados, a próxima página é buscada automaticamente.
+## Search and Explore
+- Search shows recommendations and interests before you type, with a keyboard of uniform keys and more space between the letters.
+- Explore is back in the menu as its own screen. In layout settings you can choose where Discover appears.
+- Type, catalog and genre filters organize the grid. When you reach the end of the loaded titles, the next page is fetched automatically.
 
-## Fontes e plugins
-- A lista de fontes tem rolagem até o último resultado, filtro de tipo e resolução em um painel sobre a lista, e indicador de carregamento centralizado.
-- Os manifestos dos addons são consultados em paralelo e os catálogos pesquisáveis entram na Busca assim que chegam. Isso reduz a espera causada por provedores lentos.
-- Fontes de addons como o Comet passam pela mesma leitura e seleção da lista completa, com URLs de configuração preservadas.
-- Plugins JavaScript podem ser adicionados por URL HTTPS em Ajustes > Conteúdo > Plugins. Na LG, um serviço local executa os provedores e reúne suas fontes às dos addons.
+## Sources and plugins
+- The source list scrolls to the last result, has type and resolution filters in a panel over the list, and a centered loading indicator.
+- Addon manifests are queried in parallel and searchable catalogs join Search as soon as they arrive. This cuts the wait caused by slow providers.
+- Sources from addons such as Comet go through the same parsing and selection as the full list, with configuration URLs preserved.
+- JavaScript plugins can be added by HTTPS URL in Settings > Content > Plugins. On LG, a local service runs the providers and merges their sources with the addons' sources.
 
-## Contas e reprodução
-- A conexão do Simkl usa o fluxo OAuth de dispositivo atualizado, corrigindo o erro HTTP 400 ao pedir o código. O QR e o código do Trakt foram reorganizados para caber na tela.
-- Trakt e Simkl mantêm a vinculação por perfil. O progresso e as listas são sincronizados com a conta correspondente.
-- Em séries, Continuar assistindo prefere a miniatura do episódio. A prévia ao avançar o vídeo ficou menor, permanece visível por mais tempo e mostra o marcador na TV.
+## Accounts and playback
+- The Simkl connection uses the updated OAuth device flow, fixing the HTTP 400 error when requesting the code. The Trakt QR code and code were rearranged to fit on screen.
+- Trakt and Simkl keep their link per profile. Progress and lists sync with the matching account.
+- For series, Continue Watching prefers the episode thumbnail. The preview while seeking is smaller, stays visible longer and shows the marker on the TV.
