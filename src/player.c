@@ -3180,9 +3180,9 @@ void player_desenhar(Uint32 agora) {
   // faixa estereo. Selo que mente e pior que selo ausente, porque e nele que o
   // dono confia para saber se pegou a versao boa.
   if (!statsVisivel) {
-    const char *selos[3];
+    const char *selos[4];
     int nSelos = 0;
-    char res[16] = "";
+    char res[16] = "", audio[24] = "";
     if (video_largura() >= 3840)      snprintf(res, sizeof res, "4K");
     else if (video_largura() >= 1920) snprintf(res, sizeof res, "HD");
     if (res[0]) selos[nSelos++] = res;
@@ -3208,6 +3208,23 @@ void player_desenhar(Uint32 agora) {
     }
 #endif
     if (video_tem_atmos())        selos[nSelos++] = "Dolby Atmos";
+    // ACTIVE AUDIO (Better Nuvio 1.6): the format part of the playing track's
+    // label ("English · DTS 5.1" -> "DTS 5.1"). Skipped when the Atmos badge
+    // already says it, or when the label has no format part.
+    else {
+      const VideoFaixa *fa = video_audio(video_audio_atual());
+      const char *sep = fa ? strstr(fa->rotulo, "\xc2\xb7") : NULL;
+      if (sep) {
+        const char *ult;
+        while ((ult = strstr(sep + 2, "\xc2\xb7"))) sep = ult;
+        sep += 2;
+        while (*sep == ' ') sep++;
+        if (*sep && !strstr(sep, "Atmos")) {
+          snprintf(audio, sizeof audio, "%s", sep);
+          selos[nSelos++] = audio;
+        }
+      }
+    }
 
     // RELOGIO e "Termina as", que sao o que o web poe neste canto
     // (.player-controls-top, playerScreen.js:5846). Os selos de qualidade sao
