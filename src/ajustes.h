@@ -290,4 +290,8 @@ int ajustes_aplicar_blob(const char *json);
 // the account is only one for the living-room TV and the bedroom one. See somenteDesteAparelho.
 int ajustes_mesclar_blob(const char *base, char **saida);
 
+// 1.6 look: the art the home hero last showed, blurred, as the full-screen
+// background of Settings and Search. Draw it first; one full-screen layer.
+void ajustes_fundo_desfocado(void);
+
 #endif

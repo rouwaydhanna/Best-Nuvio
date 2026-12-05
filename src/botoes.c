@@ -24,6 +24,20 @@ void botao_luz(GfxRect r, float foco, float a) {
   gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, fr, fg, fb, 0.35f * foco * a);
 }
 
+// 1.6 GLASS: at rest a button is a light frosted veil with a thin bright rim
+// (measured on Roro's recording of 1.6.18: "Next S5E19", "My list" and the
+// round buttons are all translucent grey glass over the art); with focus it
+// fills with the accent, as before.
+static void superficieVidro(GfxRect r, float raio, float foco, float a) {
+  float fr, fg, fb;
+  ajustes_acento(&fr, &fg, &fb);
+  if (foco < 0.99f) {
+    gfx_cor(r, raio, 0.80f, 0.82f, 0.88f, 0.26f * (1.0f - foco) * a);
+    gfx_anel(r, raio, 1.5f, 1, 1, 1, 0.24f * (1.0f - foco) * a);
+  }
+  if (foco > 0.01f) gfx_cor(r, raio, fr, fg, fb, foco * a);
+}
+
 float botao_largura(const char *rotulo, const char *icone, int primario) {
   TxtLinha l = txt_linha(TXT_DET_BOTAO, rotulo, 0, 0, 0, 255);
   float w = (float)l.w + (primario ? BOTAO_PAD_X : BOTAO_PAD_X2) * 2.0f;
@@ -34,8 +48,8 @@ float botao_largura(const char *rotulo, const char *icone, int primario) {
 int botao_superficie(GfxRect r, float foco, float a) {
   float fr, fg, fb, ti = ajustes_acento_tinta(&fr, &fg, &fb);
   botao_luz(r, foco, a);
-  gfx_cor(r, 0.5f, anim_mistura(BT_REP_R, fr, foco),
-          anim_mistura(BT_REP_G, fg, foco), anim_mistura(BT_REP_B, fb, foco), a);
+  (void)fr; (void)fg; (void)fb;
+  superficieVidro(r, 0.5f, foco, a);
   return foco >= 0.5f ? (int)(ti * 255.0f + 0.5f) : BT_TEXTO_REP;
 }
 
@@ -59,11 +73,7 @@ void botao_pilula(GfxRect r, const char *rotulo, const char *icone,
     // (23/09) At rest there is also a core: the dark surface of the neighboring
     // circular ones (BT_REP), a little translucent. Outline only vanished over
     // light, colorful art — "Play from beginning" illegible over One Piece.
-    gfx_cor(r, raio, anim_mistura(BT_REP_R, fr, foco),
-            anim_mistura(BT_REP_G, fg, foco), anim_mistura(BT_REP_B, fb, foco),
-            (0.82f + 0.18f * foco) * a);
-    if (foco < 0.99f)
-      gfx_anel(r, raio, 1.5f, 1, 1, 1, 0.22f * (1.0f - foco) * a);
+    superficieVidro(r, raio, foco, a);
   }
 
   l = txt_linha(TXT_DET_BOTAO, rotulo, c, c, c, 255);
@@ -86,7 +96,7 @@ void botao_disco(GfxRect r, const char *icone, float foco, float a) {
   float g = r.w * 0.333f;
   GfxRect ig = { r.x + (r.w - g) * 0.5f, r.y + (r.h - g) * 0.5f, g, g };
   botao_luz(r, foco, a);
-  gfx_cor(r, 0.5f, anim_mistura(BT_REP_R, fr, foco),
-          anim_mistura(BT_REP_G, fg, foco), anim_mistura(BT_REP_B, fb, foco), a);
+  (void)fr; (void)fg; (void)fb;
+  superficieVidro(r, 0.5f, foco, a);
   gfx_icone(ig, icone, ic, ic, ic, a);
 }

@@ -759,8 +759,7 @@ static void desenhaCabecalho(Uint32 agora) {
   GfxRect campo = { x, BU_HEAD_Y, BU_KB_W, BU_HEAD_H };
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
-  { float lum = 0.105f + 0.015f * animCampo;
-    gfx_cor(campo, raio, lum, lum + 0.004f, lum + 0.014f, 1.0f); }
+  gfx_cor(campo, raio, 1.0f, 1.0f, 1.0f, 0.14f + 0.06f * animCampo);
   // THE MAGNIFYING GLASS, inside the field: it is what says "this is a search" without the placeholder,
   // which vanishes as soon as the first letter goes in.
   { float ci = 0.48f + 0.16f * animCampo;
@@ -800,7 +799,9 @@ static void desenhaTeclado(void) {
                     base.w * esc, base.h * esc };
       // The matrix stays uniform even when focus changes key.
       { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
-        gfx_cor(t, BU_TECLA_RAIO, 0.16f, 0.17f, 0.19f, 0.98f);
+        // Letters sit straight on the glass (1.6); only the top action row
+        // keeps a faint key shape.
+        if (f == 0) gfx_cor(t, BU_TECLA_RAIO, 1.0f, 1.0f, 1.0f, 0.10f);
         if (k > 0.01f) {
           gfx_cor(t, BU_TECLA_RAIO, ar, ag, ab, k);
         } }
@@ -816,7 +817,7 @@ static void desenhaTeclado(void) {
     }
   }
   if(nConsulta == 0) {
-    float y=BU_KB_Y+BU_KB_FILEIRAS*BU_KB_PASSO+17.0f;
+    float y=BU_KB_Y+BU_KB_FILEIRAS*BU_KB_PASSO+66.0f;   // below the glass panel
     TxtLinha titulo=txt_linha(TXT_COND_CAPTION2,"Explore por interesse",168,172,180,255);
     txt_desenhar_alpha(titulo,BU_KB_X,y,1);
     for(int i=0;i<BU_ATALHOS_N;i++) {
@@ -1104,6 +1105,13 @@ void busca_desenhar(Uint32 agora) {
   // rate (gfx.c records that TWO full-screen layers dropped the
   // Mali-G71 to ~40fps). Do not put back without first changing the clear color.
   (void)tela;
+  // 1.6 look: blurred home art behind everything, and the field plus the
+  // keyboard inside one frosted glass panel.
+  ajustes_fundo_desfocado();
+  { GfxRect vidro = { BU_KB_X - 22.0f, BU_HEAD_Y - 22.0f, BU_KB_W + 44.0f,
+                      BU_KB_Y + BU_KB_FILEIRAS * BU_KB_PASSO + 64.0f - (BU_HEAD_Y - 22.0f) };
+    gfx_cor(vidro, 30.0f / vidro.w, 0.78f, 0.80f, 0.84f, 0.18f);
+    gfx_rect(vidro, 0, GFX_ANEL, 0, 0.0025f, 0, 30.0f / vidro.w, 1.0f, 1.0f, 1.0f, 0.20f); }
   desenhaCabecalho(agora);
   desenhaTeclado();
   desenhaResultados(agora);

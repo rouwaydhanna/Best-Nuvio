@@ -1979,21 +1979,20 @@ static void conferirPadroes(void) {
 // One full-screen layer (the clear colour underneath is already the dark
 // base), generated once per opening. Without art it stays the plain dark
 // background, which is what this screen always had.
-static int fundoPronto;
-static void desenhaFundo(void) {
+static char fundoGerado[512];
+static int  fundoFalhas;
+void ajustes_fundo_desfocado(void) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-  if (!fundoPronto) {
-    const char *arte = home_arte_hero();
-    if (!arte || !arte[0]) fundoPronto = -1;
-    else {
-      GLuint tex = tex_obter_hero(arte);
-      if (tex && gfx_borrao_disponivel(1)) {
-        gfx_borrao_gerar(1, tex, tex_aspecto(arte));
-        fundoPronto = 1;
-      } else if (tex_falhou(arte)) fundoPronto = -1;
-    }
+  const char *arte = home_arte_hero();
+  if (arte && arte[0] && strcmp(arte, fundoGerado) && fundoFalhas < 120) {
+    GLuint tex = tex_obter_hero(arte);
+    if (tex && gfx_borrao_disponivel(1)) {
+      gfx_borrao_gerar(1, tex, tex_aspecto(arte));
+      snprintf(fundoGerado, sizeof fundoGerado, "%s", arte);
+      fundoFalhas = 0;
+    } else fundoFalhas++;   // art still decoding; give up after ~2 s
   }
-  if (fundoPronto == 1) gfx_borrao_desenhar(1, tela, 0.75f);
+  if (fundoGerado[0]) gfx_borrao_desenhar(1, tela, 0.75f);
 }
 
 int ajustes_iniciar(void) {
@@ -2017,7 +2016,7 @@ int ajustes_iniciar(void) {
   // rows), and whoever came from 1.3.9 with autoplay born on gets the
   // one-time reset in ajustes_dir() (mark trailer-1310.txt).
   scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0;
-  fundoPronto = 0;
+  fundoFalhas = 0;
   // Reopens on the category it was on, with focus on the index (see focoIndice).
   if (secAtual < 0 || secAtual >= nSecoes) secAtual = 0;
   focoIndice = 1;
@@ -4615,7 +4614,7 @@ void ajustes_desenhar(Uint32 agora) {
 
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
-  desenhaFundo();
+  ajustes_fundo_desfocado();
 
   int sec = secAtual;
   const Item *itSec = &TELA[secIni[sec]];

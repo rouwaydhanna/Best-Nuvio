@@ -64,10 +64,20 @@ static int indiceVisivel(int d) {
   return -1;
 }
 
+// 1.6 CAPSULE: text labels only, always visible, every cell as wide as the
+// longest label (in the current language) plus padding — measured on Roro's
+// recording of 1.6.18, where the capsule never collapses to icons.
+static float celulaTexto(void) {
+  float m = 0.0f;
+  for (int i = 0; i < nDestinos(); i++) {
+    TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], 255, 255, 255, 255);
+    if (t.w > m) m = t.w;
+  }
+  return m + 44.0f;
+}
 static float largura(void) {
-  float celula = anim_mistura(NAV_CELULA_FECHADA, NAV_CELULA_ABERTA,
-                              anim_suave(expansao));
-  return celula * nDestinos() + 2.0f * NAV_MARGEM;
+  (void)expansao;
+  return celulaTexto() * nDestinos() + 2.0f * NAV_MARGEM;
 }
 
 static int focoDestino(int d) {
@@ -396,17 +406,8 @@ void menu_desenhar(Uint32 agora) {
                 ? corTinta : .74f;
     int c = (int)(lum * 255.0f + .5f);
     TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], c, c, c, 255);
-    float textoW = (t.w + 14.0f) * revelar;
-    float iconX = ix + (cell - NAV_ICONE - textoW) * .5f + NAV_ICONE * .5f;
-    icone(i, iconX, cy, NAV_ICONE, lum);
-    if (textoW > 1.0f) {
-      float tx = iconX + NAV_ICONE * .5f + 14.0f * revelar;
-      // O texto ocupa so a largura revelada neste quadro: os nomes aparecem
-      // junto com a expansao, sem atravessar o icone ou a celula vizinha.
-      gfx_recorte(tx, NAV_Y, t.w * revelar, NAV_H);
-      txt_desenhar_alpha(t, tx, cy - t.h * .5f, revelar);
-      gfx_sem_recorte();
-    }
+    (void)revelar;
+    txt_desenhar(t, ix + (cell - t.w) * .5f, cy - t.h * .5f);
   }
 
   float sf = animFoco[focoAjustes()];

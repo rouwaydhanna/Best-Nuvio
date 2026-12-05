@@ -2631,7 +2631,9 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
     if (focado) { float fr, fg, fb; ic = focoAcento(&fr, &fg, &fb);
                   luzFoco(r, a);
                   gfx_cor(r, NV_RAIO_PILL, fr, fg, fb, a); }
-    else { ic = 1.0f; gfx_cor(r, NV_RAIO_PILL, 0.14f, 0.15f, 0.17f, a); }
+    // 1.6 glass at rest: frosted veil + thin rim over the art (botoes.c).
+    else { ic = 1.0f; gfx_cor(r, NV_RAIO_PILL, 0.80f, 0.82f, 0.88f, 0.26f * a);
+           gfx_anel(r, NV_RAIO_PILL, 1.5f, 1, 1, 1, 0.24f * a); }
     // The three web glyphs: library (+), watched (eye) and trailer (YouTube
     // plate). They are SVG there and do not exist in the embedded family, so
     // they come from the shader — see GFX_OLHO and GFX_FONTES. Before they were
