@@ -200,6 +200,7 @@ enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
 enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA };
 static int painelLado, painelFoco, painelTopo;
 static int folhaAberta, folhaPausou;
+static Uint32 fimDesde; static int fimTratado;   // end-of-stream fallback
 static char pedFila[32];   // queued title picked in the Up next panel, for app.c
 static int filaOutros(int out[FILA_MAX]);   // Audio and subtitles sheet state seen last frame
 
@@ -1114,7 +1115,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
   retomadaAplicada=0; semRetomada=0;
   botao = botaoTransporte = PLR_PLAY;
   maisAcoes = statsVisivel = 0;
-  painelLado = PNL_NENHUM; folhaAberta = folhaPausou = 0;
+  painelLado = PNL_NENHUM; folhaAberta = folhaPausou = 0; fimDesde = 0; fimTratado = 0;
   memset(focoB, 0, sizeof focoB);
   posSeg = 0.0f;
   ultimoInput = SDL_GetTicks();
@@ -2190,6 +2191,32 @@ void player_atualizar(float dt, Uint32 agora) {
     if (!ehCanal())
       posplay_atualizar(dt, agora, posSeg, duracaoSeg, eSerie, idx,
                         eSerie && ofertaProximo()); }
+  // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
+  // ended nothing happened, it was stuck on the player"). 3 s after the stream
+  // ends the player moves on by itself: the next episode when autoplay is on
+  // and there is one, otherwise it leaves. A movie's related-titles panel is a
+  // choice screen and stays; the queue hand-over is app.c's, at the end itself.
+  { const CatItem *ci = item();
+    int eSerie = ci && !strcmp(ci->tipo, "series");
+    int fim = comVideo && video_pronto() && video_terminou() && !saindo && !ehCanal() &&
+              !esperandoFonte && !erroFonte;
+    if (!fim) { fimDesde = 0; fimTratado = 0; }
+    else if (!fimTratado) {
+      if (!fimDesde) fimDesde = agora ? agora : 1;
+      else if (agora - fimDesde > 3000 && !(posplay_visivel() && !eSerie)) {
+        const CatEp *px = eSerie && ajustes_proximo_auto() && !sono_fim_episodio()
+                          ? player_proximo_episodio() : NULL;
+        fimTratado = 1;
+        if (px) {
+          printf("[player] fim do fluxo: proximo episodio T%dE%d\n", px->temporada, px->episodio);
+          pedProxT = px->temporada; pedProxE = px->episodio;
+        } else {
+          printf("[player] fim do fluxo: saindo do player\n");
+          saindo = 1; pediuSair = 1;
+        }
+        fflush(stdout);
+      }
+    } }
   // Com o painel no ar os controles nao somem: eles sao a saida do dono.
   if (posplay_visivel()) ultimoInput = agora;
 

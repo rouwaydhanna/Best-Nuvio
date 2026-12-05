@@ -184,6 +184,8 @@ typedef enum {
   AJ_LIMPAR_FILA,
   // 1.6: the trailer plays muted inside the expanded focused poster.
   AJ_TRAILER_CARTAZ,
+  // Next episode starts by itself at the end of an episode (on by default).
+  AJ_PROX_AUTO,
   AJ_N
 } OpcaoId;
 
@@ -615,6 +617,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Modo maratona", V_LIGA, 2),
   ACAO("Limpar fila"),
   ESC("Trailer no cartaz expandido", V_LIGA, 2),
+  ESC("Próximo episódio automático", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -723,6 +726,7 @@ static const char *CHAVE[] = {
   "-modoMaratona", "-limparFila",
   // LOCAL, the name 1.6 uses: the web app has no such choice.
   "trailerCartazLocal",
+  "proximoEpisodioAutoLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -850,7 +854,7 @@ static const Item TELA[] = {
   // rows, and the most used in the app (quality, languages) cannot be left behind
   // one more OK.
   SEC("Reprodução", "Player, fontes, áudio e legendas", "aj_circle-play"),
-    OPC(AJ_PAUSA_OVERLAY),
+    OPC(AJ_PAUSA_OVERLAY), OPC(AJ_PROX_AUTO),
     ROT("Player e seleção de fontes"),
       OPC(AJ_FONTE_MANUAL), OPC(AJ_FONTE_AUTO), OPC(AJ_FONTE_REPOR),
       OPC(AJ_SEEKR_CHAVE),
@@ -1314,6 +1318,7 @@ int ajustes_meta_externo(void)        { return lig(AJ_DET_META_EXT); }
 int   ajustes_expandir_poster(void)   { return lig(AJ_EXPANDIR); }
 float ajustes_expandir_poster_atraso(void) { return (float)valor[AJ_EXPANDIR_ATRASO]; }
 int   ajustes_trailer_cartaz(void)    { return lig(AJ_TRAILER_CARTAZ) && lig(AJ_EXPANDIR); }
+int   ajustes_proximo_auto(void)      { return lig(AJ_PROX_AUTO); }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1751,6 +1756,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_CW_FONTE:
     case AJ_BORDA_FOCO:
     case AJ_TRAILER_CARTAZ:
+    case AJ_PROX_AUTO:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2406,6 +2412,7 @@ static const char *ajudaOpcao(int op) {
     // --- Posteres e cards
     case AJ_EXPANDIR: return "O cartaz em foco cresce e abre a arte deitada atrás dele depois de um instante parado.";
     case AJ_EXPANDIR_ATRASO: return "Quanto tempo o foco precisa ficar parado antes de o cartaz expandir.";
+    case AJ_PROX_AUTO: return "No fim de um episódio, o próximo começa sozinho depois de uma contagem de 5 s. Desligado, o player fecha e volta para a página do título.";
     case AJ_TRAILER_CARTAZ: return "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede.";
     case AJ_NAV_RAPIDA: return "Andar de lado numa fileira não espera a animação terminar. Serve para controle que repete rápido.";
     case AJ_BORDA_FOCO: return "O anel colorido que marca o cartaz em foco na Home. Desligado, o foco fica só pelo tamanho do cartaz.";
@@ -2969,15 +2976,15 @@ static void eventoEscolha(SDL_Keycode k) {
 
 static void eventoFavoritos(SDL_Keycode k) {
   int n = ling_favorito_n() + 2; // Todos, idiomas e Concluir
-  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
-    favoritosAberto = 0; // cancels the changes not yet completed
-    return;
-  }
-  if (k == SDLK_UP && favoritosFoco > 0) favoritosFoco--;
-  else if (k == SDLK_DOWN && favoritosFoco < n - 1) favoritosFoco++;
-  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    if (favoritosFoco == 0) favoritosTemp = -1;
-    else if (favoritosFoco == n - 1) {
+  // BACK KEEPS THE TICKS (Roro, 05/12/2026: "I choose only English, go back,
+  // it still says All"). Back used to cancel, and the only way to save was
+  // a "Done" row below thirty languages. Back and Done now both save.
+  int salvar = k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE;
+  if (!salvar && k == SDLK_UP && favoritosFoco > 0) favoritosFoco--;
+  else if (!salvar && k == SDLK_DOWN && favoritosFoco < n - 1) favoritosFoco++;
+  else if (salvar || k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+    if (!salvar && favoritosFoco == 0) favoritosTemp = -1;
+    else if (salvar || favoritosFoco == n - 1) {
       ling_favoritos_definir(favoritosTemp);
       gravar();
       legendaEspera = 0.7f;

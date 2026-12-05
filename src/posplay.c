@@ -312,8 +312,14 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   // It counts what REALLY remains, not 5 s from now: the credits start well
   // before the end in some series, and a fixed clock would fire in the middle
   // of them.
-  if (visivel && serie && !fecharEm && !pergunta) {
+  // Autoplay off (Settings > Playback): no countdown; the player leaves at the end.
+  if (visivel && serie && !fecharEm && !pergunta && ajustes_proximo_auto()) {
     double resta = durSeg - posSeg;
+    // THE STREAM ENDED (Roro, 1.5.35: "when an episode ended nothing happened,
+    // it was stuck on the player"). The duration the pipeline reports can be a
+    // few seconds longer than the stream, so the position stops short of the
+    // last 5 s and the countdown never armed. End of stream is the end.
+    if (video_terminou()) resta = 0.0;
     if (resta <= (double)PP_CONTAGEM_S) {
       if (resta < 0.0) resta = 0.0;
       fecharEm = agora + (Uint32)(resta * 1000.0);

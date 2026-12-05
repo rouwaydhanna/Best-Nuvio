@@ -10,8 +10,8 @@ printf '1\n00:00:01,000 --> 00:59:00,000\nWe got a package from my dad.\n' > "$f
 printf '1\n00:00:01,000 --> 00:59:00,000\nRecebemos um pacote do meu pai.\n' > "$fixture/pt.srt"
 # Two audio tracks and two subtitle tracks, so the Audio and subtitles sheet has
 # something in every column.
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate=12:duration=600' \
-  -f lavfi -i 'sine=frequency=440:duration=600' -f lavfi -i 'sine=frequency=660:duration=600' \
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate=12:duration='"${PLR_DUR:-600}" \
+  -f lavfi -i 'sine=frequency=440:duration='"${PLR_DUR:-600}" -f lavfi -i 'sine=frequency=660:duration='"${PLR_DUR:-600}" \
   -i "$fixture/en.srt" -i "$fixture/pt.srt" \
   -map 0:v -map 1:a -map 2:a -map 3 -map 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s srt \
   -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata:s:s:0 language=eng -metadata:s:s:1 language=por \
