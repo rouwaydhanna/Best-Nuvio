@@ -1,11 +1,10 @@
 # Builds the LG webOS .ipk, publishes it as a GitHub Release and updates the
-# Homebrew Channel repository on GitHub Pages. Manual only: Actions tab ->
+# Homebrew Channel repository files in homebrew/ (served by raw.githubusercontent.com). Manual only: Actions tab ->
 # "Release webOS ipk" -> Run workflow.
 #
 # Repo secrets: NUVIO_SUPABASE_URL, NUVIO_SUPABASE_ANON_KEY (both from
 # https://nuvio.tv/config.js), TMDB_API_KEY (optional).
-# Settings -> Pages -> Source: "GitHub Actions".
-# Homebrew Channel repo URL: https://rouwaydhanna.github.io/Best-Nuvio/apps.json
+# Homebrew Channel repo URL: https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/homebrew/apps.json
 name: Release webOS ipk
 
 on:
@@ -22,15 +21,10 @@ concurrency:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -102,42 +96,29 @@ jobs:
           rm -f local.properties
           ls -la ./*.ipk
 
-      - name: Commit version and tag
+      - name: Update Homebrew Channel repo files
         env:
           NEW: ${{ steps.ver.outputs.version }}
+          NUVIO_HB_BASE: https://raw.githubusercontent.com/${{ github.repository }}/main/homebrew
+          NUVIO_HB_IPK_URL: https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/com.bestnuvio.app_${{ steps.ver.outputs.version }}_arm.ipk
+          NUVIO_HB_SOURCE: https://github.com/${{ github.repository }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/app/appinfo.json tools/tizen-config.xml
-          git commit -m "Release $NEW"
-          git tag "v$NEW"
-          git push origin HEAD:main "v$NEW"
+          bash tools/hb-repo.sh "com.bestnuvio.app_${NEW}_arm.ipk" homebrew
+          cp deploy/app/icon.png homebrew/icon.png
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           NEW: ${{ steps.ver.outputs.version }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/app/appinfo.json tools/tizen-config.xml homebrew
+          git commit -m "Release $NEW"
+          git tag "v$NEW"
+          git push origin "v$NEW"
+          # The release must exist before main points Homebrew Channel at it.
           gh release create "v$NEW" "com.bestnuvio.app_${NEW}_arm.ipk" \
             --title "Best Nuvio $NEW" \
-            --notes "webOS build $NEW. Install through Homebrew Channel (repo: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/apps.json) or webOS Dev Manager."
-
-      - name: Build Homebrew Channel repo
-        env:
-          NEW: ${{ steps.ver.outputs.version }}
-          NUVIO_HB_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-          NUVIO_HB_IPK_URL: https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/com.bestnuvio.app_${{ steps.ver.outputs.version }}_arm.ipk
-          NUVIO_HB_SOURCE: https://github.com/${{ github.repository }}
-        run: |
-          mkdir -p _site
-          bash tools/hb-repo.sh "com.bestnuvio.app_${NEW}_arm.ipk" _site
-          cp deploy/app/icon.png _site/icon.png
-          touch _site/.nojekyll
-          printf '<!doctype html><title>Best Nuvio</title><p>Homebrew Channel repo: <code>%s/apps.json</code></p>\n' "$NUVIO_HB_BASE" > _site/index.html
-
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      - id: pages
-        uses: actions/deploy-pages@v4
+            --notes "webOS build $NEW. Install through Homebrew Channel (repo: https://raw.githubusercontent.com/${{ github.repository }}/main/homebrew/apps.json) or webOS Dev Manager."
+          git push origin HEAD:main
