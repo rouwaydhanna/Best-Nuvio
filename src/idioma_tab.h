@@ -416,7 +416,7 @@
   { "Azul: tela cheia · Voltar: fechar", "Blue: full screen · Back: close" },
   { "Ação", "Action" },
   { "Ações", "Actions" },
-  { "BETTER", "BETTER" },
+  { "BEST", "BEST" },
   { "Background do hero", "Hero background" },
   { "Baixa", "Low" },
   { "Baixa por 8 s até 3 fontes de servidores diferentes, começando no meio do arquivo; os dados são descartados.", "Downloads up to 3 sources from different servers for 8 s each, starting mid-file; the data is discarded." },

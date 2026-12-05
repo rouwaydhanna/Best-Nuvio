@@ -111,17 +111,17 @@ static void linhaPainel(TxtEstilo est, const char *s, int r, int g, int b,
 void login_desenhar(Uint32 agora) {
   SesEstado st = sessao_estado();
   GfxRect painel = { LG_PAINEL_X, LG_PAINEL_Y, LG_PAINEL_W, LG_PAINEL_H };
-  const char *marca = extras_caminho_marca_nome("better_nuvio");
+  const char *marca = extras_caminho_marca_nome("best_nuvio");
   GLuint logo = tex_obter_larg(marca, LG_MARCA_W);
   (void)agora;
 
   { GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     gfx_cor(tela, 0.0f, 0.032f, 0.035f, 0.041f, 1.0f); }
   // The mark is the same as the profile picker's. The file has the symbol and NUVIO;
-  // BETTER takes the space above the wordmark, without creating another art in the package.
+  // BEST takes the space above the wordmark, without creating another art in the package.
   if (logo) gfx_rect((GfxRect){ LG_MARCA_X, LG_MARCA_Y, LG_MARCA_W, LG_MARCA_H },
                      logo, GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, 1);
-  txt_tracking(TXT_CAPTION, "BETTER", 252, 249, 246,
+  txt_tracking(TXT_CAPTION, "BEST", 252, 249, 246,
                LG_MARCA_X + LG_MARCA_W * 0.355f, LG_MARCA_Y + 10.0f,
                1.0f, 22.0f);
   { TxtLinha t = txt_linha_corta(TXT_TITULO2, "Entrar com QR Code",

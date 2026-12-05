@@ -955,7 +955,7 @@ static void desenhaEditor(void) {
 void perfilsel_desenhar(Uint32 agora) {
   int i, m = perfis_n(), total = m + temAdicionar(m);
   float d, vao, largura, x, subida, a;
-  const char *marca = extras_caminho_marca_nome("better_nuvio");
+  const char *marca = extras_caminho_marca_nome("best_nuvio");
   GLuint logo;
   (void)agora;
 
@@ -969,8 +969,8 @@ void perfilsel_desenhar(Uint32 agora) {
                                PS_MARCA_W, PS_MARCA_H }, logo,
                      GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, a);
   {
-    const char *s = "BETTER";
-    // The reference aligns BETTER to the start of the wordmark, not to its center.
+    const char *s = "BEST";
+    // The reference aligns BEST to the start of the wordmark, not to its center.
     // The spacing follows the proportion of the package's transparent mark.
     txt_tracking(TXT_CAPTION, s, 252, 249, 246,
                  PS_MARCA_X + PS_MARCA_W * 0.355f,
