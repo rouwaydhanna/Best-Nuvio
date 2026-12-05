@@ -1424,6 +1424,14 @@ void gfx_snap_desenhar(void) {
   gfx_rect(r, snapTex, GFX_SNAP, 0, 0.0f, 1.0f, 0.0f, 0, 0, 0, 1.0f);
 }
 
+void gfx_snap_desenhar_alfa(float alfa) {
+  if (!snapTex || alfa <= 0.0f) return;
+  GfxRect r = { 0, 0, NV_TELA_W, NV_TELA_H };
+  gfx_tex_aspect_atual = 0.0f;
+  gfx_rect(r, snapTex, GFX_SNAP, 0, 0.0f, 1.0f, 0.0f, 0, 0, 0,
+           alfa > 1.0f ? 1.0f : alfa);
+}
+
 void gfx_snap_encerrar(void) {
   if (snapFbo) glDeleteFramebuffers(1, &snapFbo);
   if (snapTex) glDeleteTextures(1, &snapTex);

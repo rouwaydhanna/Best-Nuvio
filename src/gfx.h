@@ -297,6 +297,8 @@ int  gfx_snap_ok(void);        // 1 when the snapshot FBO exists
 void gfx_snap_comecar(void);   // redirects drawing to the snapshot
 void gfx_snap_terminar(void);  // goes back to the screen
 void gfx_snap_desenhar(void);  // paints the snapshot covering the whole screen
+// Same, at opacity `alfa` (0..1): the screen crossfade in app.c.
+void gfx_snap_desenhar_alfa(float alfa);
 void gfx_snap_encerrar(void);
 
 void gfx_tamanho_alvo(int w, int h);   // drawable real, para restaurar viewport

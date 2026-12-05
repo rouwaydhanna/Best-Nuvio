@@ -133,9 +133,11 @@ static Entrada cache[MAX_LINHAS];
 // back to three, not to ignore it.
 #define TXT_POR_QUADRO 4
 static int rastNesteQuadro;
+#define TXT_CURTAS_POR_QUADRO 16
+static int rastCurtasNesteQuadro;
 static unsigned long quadroTxt = 1;
 
-void txt_novo_quadro(void) { rastNesteQuadro = 0; quadroTxt++; }
+void txt_novo_quadro(void) { rastNesteQuadro = 0; rastCurtasNesteQuadro = 0; quadroTxt++; }
 
 void txt_podar_inativas(unsigned quadros) {
   for (int i = 0; i < MAX_LINHAS; i++) {
@@ -878,8 +880,19 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
 
   // Budget exceeded: returns empty and tries again on the next frame. The
   // line shows up one frame late instead of stalling the current one.
-  if (rastNesteQuadro >= TXT_POR_QUADRO) return vazia;
-  rastNesteQuadro++;
+  // SHORT LINES HAVE THEIR OWN, LARGER BUDGET. The ceiling above was measured
+  // on lines of words; a single letter or digit costs a fraction of that. The
+  // Search keyboard is 36 one-character keys plus three words, and at four per
+  // frame it visibly built itself row by row for ~10 frames after the screen
+  // opened. Up to TXT_CURTAS_POR_QUADRO lines of at most 3 bytes go through per
+  // frame without touching the normal budget.
+  if (strlen(s) <= 3) {
+    if (rastCurtasNesteQuadro >= TXT_CURTAS_POR_QUADRO) return vazia;
+    rastCurtasNesteQuadro++;
+  } else {
+    if (rastNesteQuadro >= TXT_POR_QUADRO) return vazia;
+    rastNesteQuadro++;
+  }
   int slot = livre;
   if (slot < 0) {
     // Table full: only now is the full sweep for the LRU worth it. That

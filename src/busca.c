@@ -810,10 +810,19 @@ static void desenhaTeclado(void) {
         rotulo[0] = TECLAS[(f - 1) * BU_KB_COLS + c]; rotulo[1] = 0;
         s = rotulo;
       } else s = (c == 0) ? i18n("espaço") : (c == 1 ? i18n("apagar") : i18n("limpar"));
-      int tom = (int)anim_mistura(224.0f, (float)ajustes_tinta_foco(), k);
+      // Two cached rasters (resting and focused ink) crossfaded by k. A colour
+      // mixed per frame was a NEW text line every frame of the focus
+      // animation: measured ~20-30 rasterizations per key while moving around
+      // the keyboard, all competing for the per-frame text budget.
+      int tinta = ajustes_tinta_foco();
       TxtEstilo est = (f > 0) ? TXT_TITULO3 : TXT_PG_FIM;
-      TxtLinha l = txt_linha(est, s, tom, tom, tom, 255);
-      txt_desenhar(l, t.x + (t.w - l.w) * 0.5f, t.y + (t.h - l.h) * 0.5f);
+      TxtLinha l = txt_linha(est, s, 224, 224, 224, 255);
+      float lx = t.x + (t.w - l.w) * 0.5f, ly = t.y + (t.h - l.h) * 0.5f;
+      if (k < 0.99f) txt_desenhar_alpha(l, lx, ly, 1.0f - k);
+      if (k > 0.01f) {
+        TxtLinha lf = txt_linha(est, s, tinta, tinta, tinta, 255);
+        txt_desenhar_alpha(lf, lx, ly, k);
+      }
     }
   }
   if(nConsulta == 0) {

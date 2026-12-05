@@ -445,11 +445,22 @@ void menu_desenhar(Uint32 agora) {
     }
     float ativo = animAtivo[i];
     float claro = .70f + .30f * ativo;
-    float lum = claro + (.08f - claro) * sobrePilula;
-    int c = (int)(lum * 255.0f + .5f);
-    TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], c, c, c, 255);
+    // TWO FIXED RASTERS, CROSSFADED. The label colour used to be computed per
+    // frame (grey -> white -> near-black as the pill slides under it), and the
+    // text cache keys on colour: every frame of the slide rasterized a NEW line,
+    // ate the per-frame text budget (TXT_POR_QUADRO) and, when a screen opened
+    // at the same time, the label came back empty and blinked out of the bar.
+    // Measured in the preview: ~40 rasterizations of "Home"/"Search" in a few
+    // seconds of navigation. Now there are exactly two lines per label, cached
+    // for good, and the colour change is just their alphas.
+    const char *rot = ROTULOS[indiceReal(i)];
+    TxtLinha t = txt_linha(TXT_CALLOUT, rot, 255, 255, 255, 255);
     float tx = ix + (cell - t.w) * .5f, ty = cy - t.h * .5f;
-    txt_desenhar(t, tx, ty);
+    txt_desenhar_alpha(t, tx, ty, claro * (1.0f - sobrePilula));
+    if (sobrePilula > .01f) {
+      TxtLinha te = txt_linha(TXT_CALLOUT, rot, 20, 20, 20, 255);
+      txt_desenhar_alpha(te, tx, ty, sobrePilula);
+    }
     // Active-tab underline: accent colour, under the label.
     if (ativo > .01f) {
       float uw = 26.0f + 10.0f * ativo;

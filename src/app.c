@@ -458,8 +458,32 @@ static void idDoAlvo(const CatItem *ci, char *dst, size_t n) {
 // A tela de Diagnostico foi aberta pelo cartao da 1.4.2, nao por Ajustes.
 static int diagDaHome;
 
+// SCREEN CROSSFADE (Netflix-style). Switching between the top-level screens
+// (Home, Search, Explore, Library, Schedule, Settings...) used to be a hard
+// cut, and the new screen then filled in over several frames: text is
+// rasterized at most TXT_POR_QUADRO lines per frame (text.c), so the Search
+// keyboard visibly built itself row by row. Now the old screen is captured once
+// into the snapshot FBO and fades out over the new one in NV_TROCA_MS, which
+// also hides that trickle. Cost: one extra render of the old screen on the
+// first frame, then one full-screen textured quad while the fade runs.
+// trocaFase: 0 = idle, 1 = capture the old screen on the next draw, 2 = fading.
+#define NV_TROCA_MS 260.0f
+static Tela trocaDe;
+static int trocaFase;
+static Uint32 trocaEm;
+static float trocaT;
+
 static void trocarTela(Tela nova) {
   if (nova == tela) return;
+  // Only between screens that actually draw something under the bar: login
+  // and profile pick have their own entrances.
+  trocaFase = 0;
+  if (!anim_politica_reduzida && gfx_snap_ok() &&
+      tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL &&
+      nova != TELA_LOGIN && nova != TELA_ESCOLHA_PERFIL) {
+    trocaDe = tela;
+    trocaFase = 1;
+  }
   tela = nova;
   // Cada tela zera o proprio estado ao ser aberta: voltar para a busca com o
   // texto de duas navegacoes atras seria lixo, nao memoria util.
@@ -2659,12 +2683,8 @@ void app_atualizar(float dt, Uint32 agora) {
 // TUDO QUE FICA ATRAS DO PAINEL DE SALVOS: a tela, "Ver tudo", o cartaz com
 // menu, o detalhe e o menu lateral. Funcao propria para spainel_fundo poder
 // pinta-la direto ou uma vez so, dentro do FBO do fundo parado.
-static void desenharAtrasDoPainel(void *ctx) {
-  Uint32 agora = *(const Uint32 *)ctx;
-  // "Ver tudo" cobre a tela de tras por completo (fundo opaco), entao a home
-  // nao precisa ser desenhada por baixo — a mesma conta do detail_cobre_tela.
-  if (!detail_cobre_tela() && !vertudo_aberta()) {
-    switch (tela) {
+static void desenharTela(Tela t, Uint32 agora) {
+    switch (t) {
       case TELA_EXPLORAR:   explorar_desenhar(agora);   break;
       case TELA_GUIA:       guia_desenhar(agora);       break;
       case TELA_BUSCA:      busca_desenhar(agora);      break;
@@ -2678,6 +2698,54 @@ static void desenharAtrasDoPainel(void *ctx) {
       case TELA_DIAGNOSTICO: diagnostico_desenhar(agora); break;
       default:              home_desenhar(agora);       break;
     }
+}
+
+// Draws the crossfade of trocarTela on top of the screen just drawn. Called
+// before the detail, menus and the top bar, which stay solid during the fade.
+static void desenharTroca(Uint32 agora) {
+  if (!trocaFase) return;
+  if (detail_aberto() || vertudo_aberta() || player_aberto() ||
+      spainel_visivel() || anim_politica_reduzida || !gfx_snap_ok()) {
+    trocaFase = 0;
+    return;
+  }
+  if (trocaFase == 1) {
+    // The old screen's state is still intact: screens reset themselves when
+    // they OPEN (trocarTela), not when they close.
+    gfx_snap_comecar();
+    gfx_sem_recorte();
+    glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    desenharTela(trocaDe, agora);
+    gfx_sem_recorte();
+    gfx_snap_terminar();
+    trocaFase = 2;
+    trocaEm = agora;
+    trocaT = 0.0f;
+  } else {
+    // Progress from the FRAME delta, capped at two 60 Hz frames: the first
+    // frame of a new screen is the expensive one (blurred background, text,
+    // the extra render above), and on the wall clock that single long frame
+    // ate most of the fade, which then looked like the old hard cut.
+    Uint32 d = agora - trocaEm;
+    trocaEm = agora;
+    if (d > 33u) d = 33u;
+    trocaT += (float)d / NV_TROCA_MS;
+  }
+  float t = trocaT;
+  if (t >= 1.0f) { trocaFase = 0; return; }
+  // Ease-out: the old screen gets out of the way fast, the tail is gentle.
+  float u = 1.0f - t;
+  gfx_snap_desenhar_alfa(u * u * u);
+}
+
+static void desenharAtrasDoPainel(void *ctx) {
+  Uint32 agora = *(const Uint32 *)ctx;
+  // "Ver tudo" cobre a tela de tras por completo (fundo opaco), entao a home
+  // nao precisa ser desenhada por baixo — a mesma conta do detail_cobre_tela.
+  if (!detail_cobre_tela() && !vertudo_aberta()) {
+    desenharTela(tela, agora);
+    desenharTroca(agora);
   }
   CAMADA_SE(vertudo_aberta());
   if (!detail_cobre_tela()) vertudo_desenhar(agora);
@@ -2760,6 +2828,7 @@ static void desenharTelas(Uint32 agora) {
   }
 
   if ((modalAjustes || modalAddons) && !player_aberto() && !detail_aberto() && !spainel_visivel()) {
+    trocaFase = 0;   // the modal reuses the snapshot FBO
     GfxRect telaInteira = { 0, 0, NV_TELA_W, NV_TELA_H };
     int podeDesfocar = gfx_snap_ok() && gfx_borrao_disponivel(2);
     float entrada;
