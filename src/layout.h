@@ -582,6 +582,9 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 // the total window below stays finite so that the rotation never depends on
 // the network.
 #define NV_TRAILER_HERO_ESPERA_MS 1200
+// Trailer in the expanded poster: wait after the poster has fully opened
+// (the opening itself already waited for the focus to rest).
+#define NV_TRAILER_CARTAZ_ESPERA_MS 600
 #define NV_TRAILER_HERO_MAX_ESPERA_MS 3200
 // After creating the element, we hold the card while it prepares. If the
 // network/browser does not produce `playing` within that deadline, the art comes back and the carousel

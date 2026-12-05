@@ -182,6 +182,8 @@ typedef enum {
   // same way; "clear queue" is an action.
   AJ_MARATONA,
   AJ_LIMPAR_FILA,
+  // 1.6: the trailer plays muted inside the expanded focused poster.
+  AJ_TRAILER_CARTAZ,
   AJ_N
 } OpcaoId;
 
@@ -612,6 +614,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Classificação máxima", RESTRICAO_ROTULOS, RESTRICAO_N),
   ESC("Modo maratona", V_LIGA, 2),
   ACAO("Limpar fila"),
+  ESC("Trailer no cartaz expandido", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -718,6 +721,8 @@ static const char *CHAVE[] = {
   "menuDescobrirLocal",
   "-classificacaoMaxima",
   "-modoMaratona", "-limparFila",
+  // LOCAL, the name 1.6 uses: the web app has no such choice.
+  "trailerCartazLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -815,7 +820,7 @@ static const Item TELA[] = {
       OPC(AJ_DET_DATA_CHEIA), OPC(AJ_DET_VEU), OPC(AJ_DET_TRAILER_AUTO),
       OPC(AJ_TRAILER_QUAL), OPC(AJ_TRAILER_ASPECTO), OPC(AJ_TRAILER_FONTE),
     GRP("Foco no pôster", "Defina o comportamento ao selecionar um título.", "aj_scan"),
-      OPC(AJ_EXPANDIR), OPC(AJ_EXPANDIR_ATRASO), OPC(AJ_BORDA_FOCO),
+      OPC(AJ_EXPANDIR), OPC(AJ_EXPANDIR_ATRASO), OPC(AJ_TRAILER_CARTAZ), OPC(AJ_BORDA_FOCO),
     GRP("Estilo dos cartões", "Largura, arredondamento e efeito de profundidade.", "aj_gallery-vertical-end"),
       OPC(AJ_LARGURA_DP), OPC(AJ_RAIO_DP),
       OPC(AJ_PROF), OPC(AJ_PROF_BORDA), OPC(AJ_PROF_BRILHO),
@@ -1308,6 +1313,7 @@ int ajustes_meta_externo(void)        { return lig(AJ_DET_META_EXT); }
 
 int   ajustes_expandir_poster(void)   { return lig(AJ_EXPANDIR); }
 float ajustes_expandir_poster_atraso(void) { return (float)valor[AJ_EXPANDIR_ATRASO]; }
+int   ajustes_trailer_cartaz(void)    { return lig(AJ_TRAILER_CARTAZ) && lig(AJ_EXPANDIR); }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1744,6 +1750,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_FIL_ORDEM:
     case AJ_CW_FONTE:
     case AJ_BORDA_FOCO:
+    case AJ_TRAILER_CARTAZ:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2197,6 +2204,7 @@ static int inativa(int op) {
       return !ajustes_cw_ligado();
     case AJ_CW_BLUR_PROX: return !ajustes_cw_ligado() || !ajustes_cw_thumb_episodio();
     case AJ_EXPANDIR_ATRASO: return !ajustes_expandir_poster();
+    case AJ_TRAILER_CARTAZ: return !ajustes_expandir_poster();
     // Without a new version on GitHub there is nothing to update: the row stays
     // visible and DIMMED, instead of vanishing — vanishing would change the row count
     // under the finger, which is the rule already written for the Layout screen.
@@ -2296,6 +2304,7 @@ static const char *ajudaOpcao(int op) {
         ? "Ative Miniatura do episódio para desfocar a imagem do próximo episódio."
         : "Ative Continuar assistindo para ajustar os cards de retomada.";
     if (op == AJ_EXPANDIR_ATRASO) return "Ative Expandir pôster ao focar para ajustar o tempo de espera.";
+    if (op == AJ_TRAILER_CARTAZ) return "Ative Expandir pôster ao focar para o trailer tocar no cartaz.";
     if (op > AJ_TMDB_LIGADO && op <= AJ_TMDB_CW)
       return "Ative TMDB para ajustar o que ele enriquece.";
     if (op > AJ_MDB_LIGADO && op <= AJ_MDB_MAL)
@@ -2397,6 +2406,7 @@ static const char *ajudaOpcao(int op) {
     // --- Posteres e cards
     case AJ_EXPANDIR: return "O cartaz em foco cresce e abre a arte deitada atrás dele depois de um instante parado.";
     case AJ_EXPANDIR_ATRASO: return "Quanto tempo o foco precisa ficar parado antes de o cartaz expandir.";
+    case AJ_TRAILER_CARTAZ: return "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede.";
     case AJ_NAV_RAPIDA: return "Andar de lado numa fileira não espera a animação terminar. Serve para controle que repete rápido.";
     case AJ_BORDA_FOCO: return "O anel colorido que marca o cartaz em foco na Home. Desligado, o foco fica só pelo tamanho do cartaz.";
     case AJ_PROF: return "Dá relevo aos cartazes: borda iluminada e um reflexo que acompanha o foco.";

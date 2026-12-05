@@ -197,6 +197,8 @@ int   ajustes_meta_externo(void);            // preferExternalMetaAddonDetail
 // --- LAYOUT: foco no poster --------------------------------------------------
 int   ajustes_expandir_poster(void);         // focusedPosterBackdropExpandEnabled
 float ajustes_expandir_poster_atraso(void);  // em segundos
+// 1.6: trailer muted inside the expanded poster (needs Expandir pôster ao focar).
+int   ajustes_trailer_cartaz(void);
 int   ajustes_navegacao_horizontal_rapida(void); // fastHorizontalNavigationEnabled
 // 1 = draw the coloured ring on the focused poster on the Home. Off, focus
 // is still told by the poster's SIZE and by the animation; all that goes is the border.

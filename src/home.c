@@ -3196,6 +3196,112 @@ static int heroTrailerSegurando(Uint32 agora) {
          agora - heroTrailerDesde <= NV_TRAILER_HERO_MAX_ESPERA_MS;
 }
 
+// TRAILER IN THE EXPANDED POSTER (1.6, "Trailer no cartaz expandido"). Once
+// the focused poster has opened to 16:9, its trailer plays muted inside it, on
+// the same video plane as the hero: a rounded hole in the card and the art
+// fading over it. Same sources and order as the hero (trailerfonte.h). The
+// card's rectangle comes from the last frame's drawing (cartazRect); moving
+// the focus, the poster closing or anything over the Home closes the video.
+static int     cartazItem = -1, cartazFil = -1, cartazCol = -1;
+static char    cartazImdb[64];
+static Uint32  cartazDesde, cartazPreparandoAte, cartazRectEm;
+static int     cartazTentado, cartazAppleFalhou, cartazAbriu;
+static GfxRect cartazRect, cartazRectAberto;
+static float   cartazFade;
+
+static int cartazDono(void) { return cartazAbriu && trailer_aberto() && !trailer_cheia(); }
+static void cartazFechar(int porque, Uint32 agora) {
+  if (cartazDono()) {
+    printf("[trailer] cartaz: motivo %d, fecha o trailer %s (+%u ms)\n", porque,
+           trailer_tocando() ? "tocando" : "sem playing",
+           cartazDesde ? (unsigned)(agora - cartazDesde) : 0u);
+    fflush(stdout);
+    trailer_fechar();
+  }
+  cartazAbriu = 0; cartazPreparandoAte = 0;
+}
+
+static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
+  const CatItem *ci = NULL;
+  int pronto = topo && !focoHero && ajustes_trailer_cartaz() &&
+               expFileira == foco.fileira && expColuna == foco.coluna &&
+               podeExpandir(foco.fileira) && expAbre >= 0.98f &&
+               cartazRectEm && agora - cartazRectEm < 250u;
+  if (pronto) {
+    ci = cat_item_exato(fileiraItemIndice(&fileiras[expFileira], expColuna));
+    if (!ci || strncmp(ci->imdb, "tt", 2)) pronto = 0;
+  }
+  if (!pronto) {
+    if (cartazItem >= 0) cartazFechar(1, agora);   /* 1: left the scene */
+    cartazItem = cartazFil = cartazCol = -1; cartazImdb[0] = 0;
+    cartazDesde = 0; cartazTentado = cartazAppleFalhou = 0;
+    cartazFade = 0.0f;
+    return;
+  }
+  if (cartazFil != expFileira || cartazCol != expColuna || strcmp(cartazImdb, ci->imdb)) {
+    if (cartazItem >= 0) cartazFechar(2, agora);   /* 2: another poster */
+    cartazItem = fileiraItemIndice(&fileiras[expFileira], expColuna);
+    cartazFil = expFileira; cartazCol = expColuna;
+    snprintf(cartazImdb, sizeof cartazImdb, "%s", ci->imdb);
+    cartazDesde = agora; cartazTentado = cartazAppleFalhou = 0; cartazFade = 0.0f;
+    trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0);
+    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) trailerimdb_pedir(ci->imdb);
+  }
+  // Someone else (the hero, the title page) took the video plane.
+  if (cartazAbriu && !trailer_aberto()) {
+    // An Apple error gets one more try with the next source, like the hero.
+    if (trailer_falhou() && !cartazAppleFalhou && cartazTentado == 1) {
+      cartazAppleFalhou = 1; cartazTentado = 0;
+    }
+    cartazAbriu = 0; cartazPreparandoAte = 0;
+  }
+  if (cartazDono()) {
+    if (trailer_tocando()) cartazPreparandoAte = 0;
+    else if (cartazPreparandoAte && (Sint32)(agora - cartazPreparandoAte) >= 0) {
+      cartazFechar(3, agora);   /* 3: no playing in time */
+      if (cartazTentado == 1 && !cartazAppleFalhou) { cartazAppleFalhou = 1; cartazTentado = 0; }
+    }
+    // The row slides while the focus settles: keep the video on the card.
+    if (cartazDono() &&
+        (fabsf(cartazRect.x - cartazRectAberto.x) > 1.0f || fabsf(cartazRect.y - cartazRectAberto.y) > 1.0f ||
+         fabsf(cartazRect.w - cartazRectAberto.w) > 1.0f || fabsf(cartazRect.h - cartazRectAberto.h) > 1.0f)) {
+      cartazRectAberto = cartazRect;
+      trailer_rect(cartazRect);
+    }
+  }
+  if (!trailer_aberto() && !cartazTentado && agora - cartazDesde >= NV_TRAILER_CARTAZ_ESPERA_MS) {
+    TrailerCandidatos c;
+    TrailerDecisao d;
+    const char *u = NULL;
+    int qual = 0, venceu = agora - cartazDesde >= NV_TRAILER_HERO_MAX_ESPERA_MS;
+    memset(&c, 0, sizeof c);
+    c.apple = trailerapple_url(ci->imdb);
+    c.appleRespondeu = trailerapple_respondeu(ci->imdb) || venceu;
+    c.appleFalhou = cartazAppleFalhou;
+    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) {
+      c.imdb = trailerimdb_url(ci->imdb, NULL);
+      c.imdbRespondeu = trailerimdb_respondeu(ci->imdb) || venceu;
+    } else c.imdbRespondeu = 1;
+    c.youtube = NULL;          // never an embed inside a poster
+    c.youtubeRespondeu = 1;
+    d = trailerfonte_escolher(trailerfonte_ajuste(), trailerfonte_tizen(), &c, &u, &qual);
+    if (d == TRF_ABRE && u) {
+      cartazTentado = qual == TRF_APPLE ? 1 : 2;
+      cartazPreparandoAte = agora + NV_TRAILER_HERO_PREPARA_MS;
+      cartazRectAberto = cartazRect;
+      trailer_abrir(u, cartazRect, 0, 0);
+      cartazAbriu = trailer_aberto();
+      if (!cartazAbriu) { cartazPreparandoAte = 0; if (cartazTentado == 1) { cartazAppleFalhou = 1; cartazTentado = 0; } }
+    } else if (d != TRF_ESPERA || venceu) {
+      printf("[trailer] cartaz: sem fonte para %s, fica a arte\n", ci->imdb);
+      fflush(stdout);
+      cartazTentado = 3;
+    }
+  }
+  { float alvo = (cartazDono() && trailer_tocando()) ? 1.0f : 0.0f;
+    cartazFade = ajustes_animacoes_reduzidas() ? alvo : anim_mola(cartazFade, alvo, dt, NV_MOLA_SCROLL); }
+}
+
 void home_trailer_passo(int topo, float dt, Uint32 agora) {
   const CatItem *ci = NULL;
   int pronto;
@@ -3382,6 +3488,7 @@ trailer_hero_fim:
   { float alvo = (heroTrailerItem >= 0 && heroTrailerItem == heroAtual &&
                   trailer_aberto() && !trailer_cheia() && trailer_tocando()) ? 1.0f : 0.0f;
     heroTrailerFade = anim_mola(heroTrailerFade, alvo, dt, NV_MOLA_SCROLL); }
+  cartazTrailerPasso(topo, dt, agora);
 }
 
 void home_desenhar(Uint32 agora) {
@@ -3806,6 +3913,14 @@ void home_desenhar(Uint32 agora) {
               gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                       NV_COR_ESQUELETO_B, 1.0f);
             if (!focoHero && focus_indice(&foco, r, c)) gfx_varre_atual = varreFoco;
+            // Trailer in the expanded poster: hole first, art fades over it.
+            if (abre >= 0.98f && r == expFileira && c == expColuna) {
+              cartazRect = card; cartazRectEm = agora;
+              if (cartazFade > 0.005f && r == cartazFil && c == cartazCol) {
+                gfx_furo_raio(card, raio);
+                aArte *= 1.0f - cartazFade;
+              }
+            }
             gfx_rect(card, t, GFX_CARD, f, 0.0f, 0.0f,
                      raio, 0, 0, 0, aArte);
             gfx_varre_atual = 0.0f;
