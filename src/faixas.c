@@ -104,7 +104,9 @@ static int legendaAtiva(void) {
 static int modo;
 // O painel de legenda tem idiomas e faixas empilhados; Estilo e outra pagina.
 #define FX_COL_ESTILO 2
-#define FX_N_ESTILO   10
+#define FX_N_ESTILO   11
+#define FX_EST_FONTE  8
+#define FX_EST_SYNC   9
 
 typedef struct { char codigo[32]; char nome[72]; int total; } FxGrupo;
 static FxGrupo grupos[FX_MAX_GRUPOS];
@@ -306,7 +308,7 @@ static int nLinhas(int col) {
 // linha restaura o conjunto inteiro sem exigir dezenas de toques no controle.
 static const char *const EST_ROT[FX_N_ESTILO] = {
   "Tamanho", "Negrito", "Cor", "Opacidade", "Fundo", "Posição", "Contorno", "Atraso",
-  "Sincronizar por fala", "Restaurar padrão"
+  "Fonte da legenda", "Sincronizar por fala", "Restaurar padrão"
 };
 static const char *const EST_FUNDO[5] = { "Nenhum", "Escuro 25%", "Escuro 50%",
                                           "Escuro 75%", "Escuro 100%" };
@@ -329,7 +331,11 @@ static void valorEstilo(int linha, char *dst, size_t tam) {
       if (!a) snprintf(dst, tam, "0 s");
       else    snprintf(dst, tam, "%+.2f s", a / 1000.0f);
       break; }
-    case 8: snprintf(dst, tam, "%s", i18n("Abrir")); break;
+    case FX_EST_FONTE:
+      snprintf(dst, tam, "%s", TXT_FAMILIAS_PT[e->fonte >= 0 && e->fonte < TXT_FAMILIA_N
+                                                ? e->fonte : TXT_FAMILIA_NETFLIX]);
+      break;
+    case FX_EST_SYNC: snprintf(dst, tam, "%s", i18n("Abrir")); break;
     default: snprintf(dst, tam, "Aplicar"); break;
   }
 }
@@ -364,9 +370,18 @@ static void ajustarEstilo(int linha, int dir) {
       if (e->atrasoMs > 180000) e->atrasoMs = 180000;
       if (e->atrasoMs < -180000) e->atrasoMs = -180000;
       break;
-    case 8: return;
+    case FX_EST_FONTE: {
+      // Subtitle-font order: Netflix Sans first (the default), then the others.
+      static const int ORDEM[TXT_FAMILIA_N] = {
+        TXT_FAMILIA_NETFLIX, TXT_FAMILIA_INTER, TXT_FAMILIA_DMSANS, TXT_FAMILIA_OPENSANS,
+        TXT_FAMILIA_ROBOTO_COND, TXT_FAMILIA_LG, TXT_FAMILIA_DROID };
+      int pos = 0;
+      for (int k = 0; k < TXT_FAMILIA_N; k++) if (ORDEM[k] == e->fonte) pos = k;
+      e->fonte = ORDEM[voltaIndice(pos, dir ? dir : 1, TXT_FAMILIA_N)];
+      break; }
+    case FX_EST_SYNC: return;
     default:
-      *e = (VideoLegendaEstilo){ 100, 0, 0, 5, 2, 0, 0, 0 };
+      *e = (VideoLegendaEstilo){ 100, 0, 0, 5, 2, 0, 0, 0, TXT_FAMILIA_NETFLIX };
       // Restaurar o estilo padrao do app.
       player_leg_estilo_tocou(PLR_LEG_NADA);
       break;
@@ -554,14 +569,16 @@ void faixas_evento(const SDL_Event *e) {
       foco[FX_COL_ESTILO]++;
     else if (k == SDLK_LEFT) {
       estiloLado = -1;
-      if (foco[FX_COL_ESTILO] == 7) ajustarEstilo(7, -1);
+      if (foco[FX_COL_ESTILO] == 7 || foco[FX_COL_ESTILO] == FX_EST_FONTE)
+        ajustarEstilo(foco[FX_COL_ESTILO], -1);
     }
     else if (k == SDLK_RIGHT) {
       estiloLado = 1;
-      if (foco[FX_COL_ESTILO] == 7) ajustarEstilo(7, 1);
+      if (foco[FX_COL_ESTILO] == 7 || foco[FX_COL_ESTILO] == FX_EST_FONTE)
+        ajustarEstilo(foco[FX_COL_ESTILO], 1);
     }
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      if (foco[FX_COL_ESTILO] == 8) {
+      if (foco[FX_COL_ESTILO] == FX_EST_SYNC) {
         syncFala = 1; syncCapturado = syncN = syncAviso = 0;
         syncDeslocamento = syncInicio = syncTotal = 0;
       } else ajustarEstilo(foco[FX_COL_ESTILO],estiloLado);
@@ -660,7 +677,7 @@ static void linhaEstilo(float x, float y, float w, int i, int focado, float a) {
   char valor[64];
   int apagado = 0;
   valorEstilo(i,valor,sizeof valor);
-  if (i == 8 || i == FX_N_ESTILO-1) {
+  if (i == FX_EST_SYNC || i == FX_N_ESTILO-1) {
     linhaPainel(x,y,w,i18n(EST_ROT[i]),valor,focado,0,apagado,-1,a);
     return;
   }

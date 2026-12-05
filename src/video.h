@@ -208,6 +208,7 @@ typedef struct {
   int atrasoMs;   // negativo adianta
   int opacidade;  // 0..3 = texto 100/75/50/25%
   int negrito;    // 0 Netflix Sans Regular, 1 Netflix Sans Medium
+  int fonte;      // TxtFamilia of text subtitles (3 = Netflix Sans, the default)
 } VideoLegendaEstilo;
 
 #define VIDEO_LEG_NCORES 6

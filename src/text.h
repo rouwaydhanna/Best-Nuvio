@@ -71,6 +71,10 @@ typedef enum {
   TXT_FAMILIA_LG,
   TXT_FAMILIA_DROID,
   TXT_FAMILIA_NETFLIX,
+  // Bundled in deploy/app/fonts (the UI fonts), offered for subtitles too.
+  TXT_FAMILIA_DMSANS,
+  TXT_FAMILIA_OPENSANS,
+  TXT_FAMILIA_ROBOTO_COND,
   TXT_FAMILIA_N
 } TxtFamilia;
 

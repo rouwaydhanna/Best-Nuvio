@@ -897,6 +897,7 @@
   { "Fonte HDR10+", "HDR10+ source" },
   { "Fonte OpenSubtitles", "OpenSubtitles source" },
   { "Fonte automática", "Automatic source" },
+  { "Fonte da legenda", "Subtitle font" },
   { "Fonte do \"Continuar assistindo\"", "Source for \"Continue Watching\"" },
   { "Fonte do app", "App font" },
   { "Fonte do trailer", "Trailer source" },

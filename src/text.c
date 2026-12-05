@@ -101,7 +101,8 @@ static size_t tamNetflix[2];
 static char caminhoNetflix[2][512];
 static unsigned char netflixTentada[2][TXT_LEG_N];
 const char *const TXT_FAMILIAS_PT[TXT_FAMILIA_N] = {
-  "Inter", "LG Display", "Droid Sans", "Netflix Sans"
+  "Inter", "LG Display", "Droid Sans", "Netflix Sans",
+  "DM Sans", "Open Sans", "Roboto Condensed"
 };
 
 static Entrada cache[MAX_LINHAS];
@@ -575,9 +576,17 @@ static TTF_Font *fonteLegendaDe(TxtEstilo estilo, const char *s,
   if (fontesLegAlt[familia][i]) return fontesLegAlt[familia][i];
   if (fonteLegTentada[familia][i]) return fonteDe(estilo, s);
   fonteLegTentada[familia][i] = 1;
-  caminho = familia == TXT_FAMILIA_LG
-          ? "/usr/share/fonts/LG_Display-Regular.ttf"
-          : "/usr/share/fonts/DroidSans.ttf";
+  char embutida[600];
+  if (familia >= TXT_FAMILIA_DMSANS) {
+    static const char *const arq[] = { "DMSans-Regular.ttf", "OpenSans-Regular.ttf",
+                                       "RobotoCondensed-Regular.ttf" };
+    snprintf(embutida, sizeof embutida, "%sfonts/%s", baseFontes,
+             arq[familia - TXT_FAMILIA_DMSANS]);
+    caminho = embutida;
+  } else
+    caminho = familia == TXT_FAMILIA_LG
+            ? "/usr/share/fonts/LG_Display-Regular.ttf"
+            : "/usr/share/fonts/DroidSans.ttf";
   fontesLegAlt[familia][i] = TTF_OpenFont(
       caminho, (int)(ESTILOS[estilo].corpo * escalaTxt + 0.5f));
   if (!fontesLegAlt[familia][i]) {

@@ -675,7 +675,7 @@ static const char *prefsArquivo(void) {
 // ESTILO DA LEGENDA: preferencia DO APARELHO, como o aspecto — nao vai em
 // ajustes.txt, que espelha as chaves de layout do app web. Padrao: Netflix
 // Sans Regular, branco, sem fundo, posicao central e sombra projetada.
-static VideoLegendaEstilo legEstilo = { 100, 0, 0, 5, 2, 0, 0, 0 };
+static VideoLegendaEstilo legEstilo = { 100, 0, 0, 5, 2, 0, 0, 0, TXT_FAMILIA_NETFLIX };
 static void corLegenda(int i, int *r, int *g, int *b);
 static void zerarAtrasoLegenda(void) {
   legEstilo.atrasoMs = 0;
@@ -711,6 +711,7 @@ static void prefsLer(void) {
     else if (!strcmp(chave, "leg_borda")   && v >= 0 && v <= 2)  legEstilo.borda = v ? 2 : 0;
     else if (!strcmp(chave, "leg_opacidade") && v >= 0 && v <= 3) legEstilo.opacidade = v;
     else if (!strcmp(chave, "leg_negrito") && v >= 0 && v <= 1) legEstilo.negrito = v;
+    else if (!strcmp(chave, "leg_fonte") && v >= 0 && v < TXT_FAMILIA_N) legEstilo.fonte = v;
     else if (!strcmp(chave, "leg_tocado")  && v >= 0) legTocado = v;
   }
   fclose(f);
@@ -734,6 +735,7 @@ static void prefsGravar(void) {
   fprintf(f, "leg_borda %d\n",   legEstilo.borda);
   fprintf(f, "leg_opacidade %d\n", legEstilo.opacidade);
   fprintf(f, "leg_negrito %d\n", legEstilo.negrito);
+  fprintf(f, "leg_fonte %d\n", legEstilo.fonte);
   fprintf(f, "leg_tocado %d\n", legTocado);
   fclose(f);
   dados_marcar_sujo(0);   // IDBFS (Samsung): ver o gravador de ajustes.c
@@ -2271,7 +2273,8 @@ static void equilibrarLegenda(char *texto, TxtEstilo est, TxtFamilia fam, int en
 
 static void montarBloco(const LegendaCue *c, TxtEstilo est, int r, int g, int b, LegBloco *bl) {
   char texto[768], *linha, *salva;
-  TxtFamilia fam = TXT_FAMILIA_NETFLIX;
+  TxtFamilia fam = legEstilo.fonte >= 0 && legEstilo.fonte < TXT_FAMILIA_N
+                 ? (TxtFamilia)legEstilo.fonte : TXT_FAMILIA_NETFLIX;
   int enf = ((legEstilo.negrito || c->negrito) ? TXT_ENF_NEGRITO : 0) |
             (c->italico ? TXT_ENF_ITALICO : 0);
   bl->n = 0; bl->w = 0; bl->h = 0;
