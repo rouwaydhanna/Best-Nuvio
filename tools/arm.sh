@@ -170,7 +170,7 @@ ARQ_DE_PESSOA="trakt.txt addons.txt tmdb.txt mdblist.txt ajustes.txt
 # trakt-p*/trakt-fluxo*/simkl*: the Trakt and Simkl binding became a
 # file PER PROFILE (traktauth.c, simklauth.c) — the trakt.txt in the name list
 # above stopped reaching the token when the data folder falls back to the art one.
-GLOB_DE_PESSOA="stalker-p*.txt xtream-p*.txt listas-p*.txt trakt-p*.txt trakt-fluxo*.txt simkl*.txt"
+GLOB_DE_PESSOA="stalker-p*.txt xtream-p*.txt listas-p*.txt trakt-p*.txt trakt-fluxo*.txt simkl*.txt restricao-p*.txt fila-p*.txt legpref-p*.txt"
 
 # THE COLLECTION OF WHOEVER PACKAGED, which isn't a login credential and leaks all the same.
 #
