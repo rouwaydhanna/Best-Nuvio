@@ -29,6 +29,8 @@
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"
+#include "home.h"
+#include "catalogo.h"
 #include "anim.h"
 #include "layout.h"
 #include "sessao.h"
@@ -90,14 +92,25 @@ static int focoEscuro(void) { return tintaFoco() < 128; }   // is the focus surf
 #define AJ_IDX_X        ajustes_conteudo_x()
 #define AJ_IDX_H         72.0f
 #define AJ_IDX_ICONE     32.0f    // side of the icon inside the category row
-#define AJ_LISTA_X      AJ_IDX_X
-#define AJ_ABAS_W       (NV_TELA_W - AJ_IDX_X - NV_CONTENT_PAD)
+// 1.6 LAYOUT (measured on Roro's TV recording of Better Nuvio 1.6.18): a frosted
+// glass column on the left with a large "Settings" title and the categories one
+// under the other, the options in a glass card in the middle and the help text in
+// a plain column on the right, all over the blurred art of the title the home had
+// in focus.
+#define AJ_SIDE_X        56.0f
+#define AJ_SIDE_Y       150.0f
+#define AJ_SIDE_W       430.0f
+#define AJ_SIDE_H       890.0f
+#define AJ_SIDE_LINHA    72.0f
+#define AJ_LISTA_X      640.0f
+#define AJ_INFO_X      1480.0f
+#define AJ_ABAS_W       (NV_TELA_W - AJ_LISTA_X - NV_CONTENT_PAD)
 // Appearance has the colour gallery across the full width. In the other categories,
-// the help panel keeps the poster, cache and quality previews.
-#define AJ_LISTA_W      (secAtual == 1 ? AJ_ABAS_W : 1100.0f)
+// the help column keeps the poster, cache and quality previews.
+#define AJ_LISTA_W      (secAtual == 1 ? AJ_ABAS_W : 780.0f)
 #define AJ_PAD           34.0f    // row border to the text
-#define AJ_TOPO          326.0f   // below the tabs; includes the section header
-#define AJ_BASE          950.0f
+#define AJ_TOPO          176.0f   // top of the list; includes the section header
+#define AJ_BASE         1010.0f
 #define AJ_TEMA_H        260.0f
 // Row radius as a fraction of the shorter side (the shader's SDF is normalised):
 // 12px over 88 of height.
@@ -1962,6 +1975,27 @@ static void conferirPadroes(void) {
   fflush(stdout);
 }
 
+// BACKGROUND: the art of the title the home had in focus, blurred, as on 1.6.
+// One full-screen layer (the clear colour underneath is already the dark
+// base), generated once per opening. Without art it stays the plain dark
+// background, which is what this screen always had.
+static int fundoPronto;
+static void desenhaFundo(void) {
+  GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+  if (!fundoPronto) {
+    const char *arte = home_arte_hero();
+    if (!arte || !arte[0]) fundoPronto = -1;
+    else {
+      GLuint tex = tex_obter_hero(arte);
+      if (tex && gfx_borrao_disponivel(1)) {
+        gfx_borrao_gerar(1, tex, tex_aspecto(arte));
+        fundoPronto = 1;
+      } else if (tex_falhou(arte)) fundoPronto = -1;
+    }
+  }
+  if (fundoPronto == 1) gfx_borrao_desenhar(1, tela, 0.75f);
+}
+
 int ajustes_iniciar(void) {
   montarTela();
   conferirTela();
@@ -1983,6 +2017,7 @@ int ajustes_iniciar(void) {
   // rows), and whoever came from 1.3.9 with autoplay born on gets the
   // one-time reset in ajustes_dir() (mark trailer-1310.txt).
   scrollY = 0.0f; velY = 0.0f; sair = 0; sairArmado = 0;
+  fundoPronto = 0;
   // Reopens on the category it was on, with focus on the index (see focoIndice).
   if (secAtual < 0 || secAtual >= nSecoes) secAtual = 0;
   focoIndice = 1;
@@ -2985,10 +3020,12 @@ void ajustes_evento(const SDL_Event *e) {
     // change category, down/OK enter and up reaches the global navigation.
     if (focoIndice) {
       if (voltar) { sair = 1; return; }
-      if (k == SDLK_UP) { sair = 1; return; }
-      if (k == SDLK_RIGHT) { if (secAtual < nSecoes - 1) focarSecao(secAtual + 1); return; }
-      if (k == SDLK_LEFT)  { if (secAtual > 0) focarSecao(secAtual - 1); return; }
-      if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      // The categories are a COLUMN now (1.6 layout): up/down walk it, up
+      // from the first one reaches the global navigation, right/OK enter.
+      if (k == SDLK_UP) { if (secAtual > 0) focarSecao(secAtual - 1); else sair = 1; return; }
+      if (k == SDLK_DOWN) { if (secAtual < nSecoes - 1) focarSecao(secAtual + 1); return; }
+      if (k == SDLK_LEFT) return;
+      if (k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
         focoIndice = 0; return;
       }
       return;
@@ -3290,7 +3327,9 @@ static const char *textoValor(int op) {
 // preenchida com a cor de realce, sem anel" — focus = row filled with the accent colour, no ring). `f` is the focus spring (0..1).
 static void desenhaSuperficie(GfxRect r, float raio, float f, float a) {
   float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
-  gfx_cor(r, raio, NV_COR_FOCO_R, NV_COR_FOCO_G, NV_COR_FOCO_B, 0.34f * a);
+  // Rows sit inside the glass card (1.6 layout): no surface of their own
+  // until focused.
+  (void)raio;
   // Diffuse glow behind the focused row (0.9x the height of slack above
   // and below, alpha 0.35 x spring): the same light as the side menu's pill
   // (21/09/2026). NO side slack: the list is clipped 4 px from the row
@@ -3761,54 +3800,48 @@ static void desenhaFavoritos(void) {
 // PgUp/PgDn; left/right run through the tabs without losing the current category.
 static void desenhaIndice(void) {
   static float deslocamento;
-  float larguras[AJ_MAX_SECOES], posicoes[AJ_MAX_SECOES];
-  const float y = 225.0f, vao = 12.0f, limite = AJ_IDX_X + AJ_ABAS_W;
-  float x = AJ_IDX_X, ar, ag, ab;
+  GfxRect lado = { AJ_SIDE_X, AJ_SIDE_Y, AJ_SIDE_W, AJ_SIDE_H };
+  const float topo = AJ_SIDE_Y + 150.0f, base = AJ_SIDE_Y + AJ_SIDE_H - 70.0f;
+  float ar, ag, ab;
   int s;
   ajustes_acento(&ar, &ag, &ab);
-  for (s = 0; s < nSecoes; s++) {
-    TxtLinha t = txt_linha(TXT_CALLOUT, TELA[secIni[s]].titulo, 220, 220, 220, 255);
-    posicoes[s] = x;
-    larguras[s] = anim_clamp(t.w + 108.0f, 155.0f, 360.0f);
-    x += larguras[s] + vao;
-  }
-  if (posicoes[secAtual] - deslocamento < AJ_IDX_X)
-    deslocamento = posicoes[secAtual] - AJ_IDX_X;
-  if (posicoes[secAtual] + larguras[secAtual] - deslocamento > limite)
-    deslocamento = posicoes[secAtual] + larguras[secAtual] - limite;
-  if (deslocamento < 0.0f) deslocamento = 0.0f;
-  gfx_recorte(AJ_IDX_X, y - 3.0f, AJ_ABAS_W, AJ_IDX_H + 6.0f);
+  // Frosted glass: a light veil over the blurred background plus a thin rim.
+  gfx_cor(lado, 34.0f / lado.w, 0.78f, 0.80f, 0.84f, 0.20f);
+  gfx_rect(lado, 0, GFX_ANEL, 0, 0.0025f, 0, 34.0f / lado.w, 1.0f, 1.0f, 1.0f, 0.22f);
+  { TxtLinha t = txt_linha_corta(TXT_TITULO1, i18n("Ajustes"), 250, 250, 252, 255,
+                                 AJ_SIDE_W - 60.0f);
+    txt_desenhar(t, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + 36.0f); }
+  { float yAtual = secAtual * AJ_SIDE_LINHA;
+    if (yAtual - deslocamento < 0.0f) deslocamento = yAtual;
+    if (yAtual + AJ_SIDE_LINHA - deslocamento > base - topo)
+      deslocamento = yAtual + AJ_SIDE_LINHA - (base - topo); }
+  gfx_recorte(AJ_SIDE_X, topo - 4.0f, AJ_SIDE_W, base - topo + 8.0f);
   for (s = 0; s < nSecoes; s++) {
     const Item *sec = &TELA[secIni[s]];
-    GfxRect r = { posicoes[s] - deslocamento, y, larguras[s], AJ_IDX_H };
+    GfxRect r = { AJ_SIDE_X + 14.0f, topo + s * AJ_SIDE_LINHA - deslocamento,
+                  AJ_SIDE_W - 28.0f, AJ_SIDE_LINHA - 8.0f };
     int atual = (s == secAtual);
     int emFoco = (atual && focoIndice);
-    int c = emFoco ? 246 : (atual ? 238 : 173);
-    float ci = emFoco ? 1.0f : (atual ? 0.94f : 0.68f);
-    GfxRect ic = { r.x + 24.0f, y + (AJ_IDX_H - AJ_IDX_ICONE) * 0.5f,
+    int c = emFoco ? AJ_TEXTO_ESCURO : 244;
+    float ci = emFoco ? (focoEscuro() ? 0.08f : 1.0f) : 0.96f;
+    GfxRect ic = { r.x + 22.0f, r.y + (r.h - AJ_IDX_ICONE) * 0.5f,
                    AJ_IDX_ICONE, AJ_IDX_ICONE };
-    float tx = ic.x + AJ_IDX_ICONE + 18.0f;
+    float tx = ic.x + AJ_IDX_ICONE + 20.0f;
     TxtLinha t;
-    if (r.x + r.w < AJ_IDX_X || r.x > limite) continue;
-    gfx_cor(r, 0.5f, atual ? 0.16f : 0.035f,
-            atual ? 0.15f : 0.035f, atual ? 0.13f : 0.035f, 1.0f);
-    if (atual)
-      gfx_rect(r, 0, GFX_ANEL, 0, emFoco ? 0.035f : 0.02f, 0,
-               0.5f, ar, ag, ab, emFoco ? 1.0f : 0.58f);
+    if (r.y + r.h < topo || r.y > base) continue;
+    if (emFoco) gfx_cor(r, 0.5f, ar, ag, ab, 1.0f);
+    else if (atual) gfx_cor(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.16f);
     gfx_icone(ic, sec->icone, ci, ci, ci, 1.0f);
-    t = txt_linha_corta(TXT_CALLOUT, sec->titulo, c, c, c, 255,
-                        r.x + r.w - 22.0f - tx);
-    txt_desenhar(t, tx, y + (AJ_IDX_H - t.h) * 0.5f);
+    t = txt_linha_corta(TXT_CALLOUT, sec->titulo, c, c, c, 255, r.x + r.w - 18.0f - tx);
+    txt_desenhar(t, tx, r.y + (r.h - t.h) * 0.5f);
   }
   gfx_sem_recorte();
-  if (deslocamento > 0.0f) {
-    TxtLinha anterior = txt_linha(TXT_HEADLINE, "‹", 194, 190, 182, 255);
-    txt_desenhar(anterior, 75.0f, y + (AJ_IDX_H - anterior.h) * 0.5f);
-  }
-  if (x - deslocamento > limite) {
-    TxtLinha proximo = txt_linha(TXT_HEADLINE, "›", 194, 190, 182, 255);
-    txt_desenhar(proximo, limite + 8.0f, y + (AJ_IDX_H - proximo.h) * 0.5f);
-  }
+  { const char *controle = focoIndice ? i18n("↑ ↓   Escolher categoria · →   Entrar")
+                        : emEdicao ? i18n("← →   Alterar o valor · OK   Confirmar")
+                        : i18n("↑ ↓   Navegar · ←   Categorias");
+    TxtLinha dica = txt_linha_corta(TXT_CAPTION, controle, 226, 228, 234, 255,
+                                    AJ_SIDE_W - 60.0f);
+    txt_desenhar(dica, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + AJ_SIDE_H - 50.0f); }
 }
 
 // --- FOLHA "ORDENAR E ATIVAR FILEIRAS" --------------------------------------
@@ -4580,16 +4613,9 @@ void ajustes_desenhar(Uint32 agora) {
   (void)tela;
   montarTela();
 
-  // A single panel, with tabs at the top, replaces the old side column.
-  // Global navigation stays above it and remains reachable by ↑.
-  GfxRect painel = { 64.0f, 174.0f, 1792.0f, 844.0f };
-  GfxRect conteudo = { 88.0f, 309.0f, 1744.0f, 684.0f };
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
-  gfx_cor(painel, 58.0f / painel.h, 0.095f, 0.087f, 0.080f, 1.0f);
-  gfx_rect(painel, 0, GFX_ANEL, 0, 0.002f, 0,
-           58.0f / painel.h, 0.52f, 0.47f, 0.40f, 0.26f);
-  gfx_cor(conteudo, 26.0f / conteudo.h, 0.055f, 0.052f, 0.049f, 0.96f);
+  desenhaFundo();
 
   int sec = secAtual;
   const Item *itSec = &TELA[secIni[sec]];
@@ -4598,48 +4624,44 @@ void ajustes_desenhar(Uint32 agora) {
   const char *ajuda = focoIndice ? SECAO_AJUDA[sec]
                     : noGrupo ? itFoco->sub
                     : focoOp >= 0 ? ajudaOpcao(focoOp) : itSec->sub;
-  TxtLinha titulo = txt_linha(TXT_CALLOUT, i18n("Ajustes"), 244, 242, 238, 255);
-  txt_desenhar(titulo, AJ_IDX_X + 8.0f, 187.0f);
   desenhaIndice();
+  // The glass card behind the options: from the first row to the last one on
+  // screen, so a short category gets a short card, like on 1.6.
+  { float ini = AJ_TOPO - scrollY + AJ_SEC_CABEC - 14.0f;
+    float fim = AJ_TOPO - scrollY + yDoItem(secFim(sec) - 1) + alturaItem(secFim(sec) - 1) + 6.0f;
+    if (ini < AJ_TOPO) ini = AJ_TOPO;
+    if (fim > AJ_BASE) fim = AJ_BASE;
+    if (fim > ini + 40.0f) {
+      GfxRect card = { AJ_LISTA_X - 16.0f, ini, AJ_LISTA_W + 32.0f, fim - ini };
+      gfx_cor(card, 26.0f / card.h, 0.80f, 0.80f, 0.82f, 0.13f);
+      gfx_rect(card, 0, GFX_ANEL, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.16f);
+    } }
   // Aparencia uses the full width for the swatches. In the other categories, the
-  // card on the right keeps the explanations and previews that already existed.
+  // column on the right keeps the explanations and previews that already existed.
   if (sec == 1) {
-    TxtLinha dica = txt_linha_corta(TXT_CAPTION, ajuda, 169, 166, 161, 255, 750.0f);
-    txt_desenhar(dica, 1816.0f - dica.w, 351.0f);
+    TxtLinha dica = txt_linha_corta(TXT_CAPTION, ajuda, 214, 214, 218, 255, 750.0f);
+    txt_desenhar(dica, 1816.0f - dica.w, AJ_TOPO + 20.0f);
   } else {
-    GfxRect info = { 1240.0f, AJ_TOPO, 576.0f, AJ_BASE - AJ_TOPO };
+    GfxRect info = { AJ_INFO_X, AJ_TOPO + AJ_SEC_CABEC - 14.0f,
+                     NV_TELA_W - AJ_INFO_X - 56.0f, AJ_BASE - AJ_TOPO - AJ_SEC_CABEC };
     const char *nome = focoIndice ? itSec->titulo
                      : noGrupo ? itFoco->titulo : OPCOES[focoOp].rotulo;
-    float ix = info.x + 30.0f, iw = info.w - 60.0f, iy = info.y + 92.0f;
-    gfx_cor(info, 22.0f / info.h, 0.105f, 0.100f, 0.093f, 1.0f);
-    gfx_icone((GfxRect){ ix, info.y + 22.0f, 44.0f, 44.0f },
-              itSec->icone, 0.86f, 0.85f, 0.82f, 1.0f);
-    gfx_recorte(info.x + 20.0f, info.y + 16.0f, info.w - 40.0f,
-                info.h - 32.0f);
-    iy += txt_bloco(TXT_HEADLINE, nome, 238, 236, 232,
-                    ix, iy, iw, 43.0f, 1.0f, 2);
-    iy += 18.0f;
-    iy += txt_bloco(TXT_CAPTION, ajuda, 178, 176, 171,
-                    ix, iy, iw, 31.0f, 1.0f, 7);
+    float ix = info.x, iw = info.w, iy = info.y + 10.0f;
+    gfx_recorte(info.x - 4.0f, info.y, info.w + 8.0f, info.h);
+    iy += txt_bloco(TXT_HEADLINE, nome, 246, 246, 248, ix, iy, iw, 43.0f, 1.0f, 2);
+    iy += 14.0f;
+    iy += txt_bloco(TXT_CAPTION, ajuda, 218, 218, 222, ix, iy, iw, 31.0f, 1.0f, 7);
     if (!focoIndice && !noGrupo && focoOp >= 0) {
       const char *efeito = efeitoOpcao(focoOp);
       if (efeito) {
         iy += 14.0f;
-        iy += txt_bloco(TXT_CAPTION, efeito, 165, 188, 163,
-                        ix, iy, iw, 31.0f, 1.0f, 4);
+        iy += txt_bloco(TXT_CAPTION, efeito, 175, 214, 172, ix, iy, iw, 31.0f, 1.0f, 4);
       }
       iy += 24.0f;
       if (focoOp == AJ_ESPACO) desenhaPainelImagens(ix, iy, iw);
       else desenhaPrevia(focoOp, ix, iy, iw);
     }
     gfx_sem_recorte();
-  }
-  {
-    const char *controle = focoIndice ? i18n("← →   Escolher categoria · ↓   Entrar")
-                        : emEdicao ? i18n("← →   Alterar o valor · OK   Confirmar")
-                        : i18n("↑ ↓   Navegar · ←   Categorias");
-    TxtLinha dica = txt_linha(TXT_CAPTION, controle, 158, 156, 153, 255);
-    txt_desenhar(dica, AJ_IDX_X + AJ_PAD, 961.0f);
   }
 
   gfx_recorte(AJ_LISTA_X - NV_ANEL_FOCO, AJ_TOPO,

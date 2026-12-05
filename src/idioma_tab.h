@@ -2400,6 +2400,7 @@
   { "↑ Voltar às ações   ·   Voltar: lista de listas", "↑ Back to the actions   ·   Back: list of lists" },
   { "↑ no topo  Menu · Voltar  Início", "↑ at top  Menu · Back  Home" },
   { "↑ ↓   Escolher categoria", "↑ ↓   Pick a category" },
+  { "↑ ↓   Escolher categoria · →   Entrar", "↑ ↓   Pick a category · →   Enter" },
   { "↑ ↓   Navegar", "↑ ↓   Navigate" },
   { "↑ ↓   Navegar · ←   Categorias", "↑ ↓   Navigate · ←   Categories" },
   { "↑ ↓  Escolher   ·   OK  Aplicar   ·   Voltar  Fechar", "↑ ↓  Choose   ·   OK  Apply   ·   Back  Close" },

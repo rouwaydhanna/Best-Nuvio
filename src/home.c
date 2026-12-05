@@ -303,6 +303,7 @@ static Uint32 heroUltTecla;
 // pessoa tenta chegar ao fim.
 #define HOME_HERO_LISTA 10
 static int heroAtual = 0, heroAnterior = 0;
+static char arteHeroVista[512];
 // Candidato a heroi e desde quando ele e o candidato. Ver NV_HERO_REPOUSO_MS.
 static int    heroPendente = 0;
 static Uint32 heroPendenteEm = 0;
@@ -594,6 +595,7 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
   if (!arte || !arte[0]) return 0;
   tex = tex_obter_hero(arte);
   if (!tex) return 0;
+  if (!ehPoster) snprintf(arteHeroVista, sizeof arteHeroVista, "%s", arte);
   gfx_tex_aspect_atual = tex_aspecto(arte);
   if (!ehPoster) {
     gfx_rect(r, tex, modo, 0, 0, 0, 0, 0, 0, 0, alpha);
@@ -4135,6 +4137,8 @@ const char *home_backdrop(int i) {
   const CatItem *c = cat_item_exato(i);
   return c && c->backdrop[0] ? c->backdrop : NULL;
 }
+// Last landscape art the hero actually drew (Settings blurs it behind itself).
+const char *home_arte_hero(void) { return arteHeroVista; }
 const char *home_arte(int i) { return (nBd && i >= 0 && i < nBd) ? bd[i] : NULL; }
 
 // Consome o pedido de abrir: quem le, zera. Assim o OK vale uma vez so, mesmo

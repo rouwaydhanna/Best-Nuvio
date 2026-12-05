@@ -47,8 +47,9 @@ static void teclaAddons(SDL_Keycode k) {
 static void irAba(int indice) {
   int i;
   if (!ajustes_foco_no_indice()) tecla(SDLK_LEFT);
-  for (i = 0; i < 12; i++) tecla(SDLK_LEFT);
-  for (i = 0; i < indice; i++) tecla(SDLK_RIGHT);
+  // Categories are a column (1.6 layout): up to the first, down to the one asked.
+  for (i = 0; i < 12; i++) tecla(SDLK_UP);
+  for (i = 0; i < indice; i++) tecla(SDLK_DOWN);
 }
 
 static void captura(const char *nome, SDL_Window *win) {
@@ -231,15 +232,15 @@ int main(int argc, char **argv) {
   if (argc > 2 && !strcmp(argv[2], "--quick")) {
     snprintf(nome, sizeof nome, "%s-conta.bmp", saida);
     captura(nome, w);
-    tecla(SDLK_RIGHT);                         // Aparencia nas abas
+    tecla(SDLK_DOWN);                          // Aparencia na coluna
     snprintf(nome, sizeof nome, "%s-aparencia-aba.bmp", saida);
     captura(nome, w);
-    tecla(SDLK_DOWN);                          // seletor de cor
+    tecla(SDLK_RIGHT);                         // seletor de cor
     snprintf(nome, sizeof nome, "%s-aparencia-cor.bmp", saida);
     captura(nome, w);
     tecla(SDLK_LEFT);
-    tecla(SDLK_RIGHT);                         // Layout
-    tecla(SDLK_DOWN);
+    tecla(SDLK_DOWN);                          // Layout
+    tecla(SDLK_RIGHT);
     snprintf(nome, sizeof nome, "%s-layout.bmp", saida);
     captura(nome, w);
     tex_encerrar(); txt_encerrar(); gfx_encerrar();
@@ -249,8 +250,8 @@ int main(int argc, char **argv) {
 
   // A three-item selector and a real switch, through the controller path.
   if (argc > 2 && !strcmp(argv[2], "--choices")) {
-    tecla(SDLK_RIGHT);                         // Aparencia
-    tecla(SDLK_DOWN);                          // cor (excecao: segue lateral)
+    tecla(SDLK_DOWN);                          // Aparencia
+    tecla(SDLK_RIGHT);                         // cor (excecao: segue lateral)
     tecla(SDLK_DOWN);                          // Fonte do App
     tecla(SDLK_RETURN);
     assert(ajustes_modal_aberta());
