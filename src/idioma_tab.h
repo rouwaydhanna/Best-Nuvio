@@ -1114,6 +1114,7 @@
   { "Mini guia por cima do vídeo e lembrete de programa.", "Mini guide over the video and reminders for upcoming shows." },
   { "Miniatura do episódio", "Episode thumbnail" },
   { "Miniaturas ao avançar no vídeo. A chave do app permite até 40 consultas por dia nesta TV, por conta. Sua chave pessoal dispensa esse limite do app, mas segue os limites do Seekr. Ela fica apenas neste aparelho.", "Thumbnails while seeking in the video. The app key allows up to 40 lookups per day on this TV, per account. Your personal key skips the app's limit but follows Seekr's limits. It stays on this device only." },
+  { "Miniaturas na barra (Seekr)", "Seek bar thumbnails (Seekr)" },
   { "Mistério", "Mystery" },
   { "Moderado", "Moderate" },
   { "Modo", "Mode" },
