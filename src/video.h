@@ -45,6 +45,10 @@ void video_pausar(int pausado);
 // fundo da pagina de titulo (trailer.h); a reproducao normal nao mexe nisto.
 void video_volume(int pct);
 void video_buscar(double segundos);
+// Playback speed (1.0 = normal). Supported on webOS through uMS setPlayRate;
+// a no-op on the other targets. Resets to 1.0 when a new source starts.
+void video_velocidade(double rate);
+double video_velocidade_atual(void);
 
 // Retangulo do plano de video, em coordenadas de tela 1920x1080. Fica preso a
 // tela: pedir origem negativa ou tamanho maior que o painel APAGA o plano — um

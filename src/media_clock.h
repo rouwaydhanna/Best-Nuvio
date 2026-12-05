@@ -5,4 +5,6 @@
 void media_clock_sample(double position,double now,int running);
 void media_clock_running(double now,int running);
 double media_clock_read(double now);
+/* Playback rate used to extrapolate between samples (1.0 = normal). */
+void media_clock_rate(double now,double rate);
 #endif

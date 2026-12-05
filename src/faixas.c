@@ -260,7 +260,7 @@ void faixas_abrir_em(int col) {
   paginaEstilo = paginaMix = 0;
   syncFala = 0;
   estiloLado = -1;
-  focoCabecalho = !modo && video_n_audio() == 0;
+  focoCabecalho = 0;
   rolagemIdioma = rolagemOpcao = 0;
   montarGrupos();
   focoIdioma = grupoDaFaixa(legendaAtiva());
@@ -296,7 +296,7 @@ static int nLegendas(void) {
 
 static int nLinhas(int col) {
   if (col == FX_COL_ESTILO) return FX_N_ESTILO;
-  if (col == 0) { int n = video_n_audio(); return n; }
+  if (col == 0) { int n = video_n_audio(); return n + 1; }   // +1: playback speed
   return nLegendas() + 1;   // +1 pela linha "Desativada"
 }
 
@@ -394,8 +394,32 @@ static void escolherLegenda(int i) {
   } else subtitle_engine_select(i,NULL);
 }
 
+// PLAYBACK SPEED: the last row of the Audio page. Left/right step through the
+// list; OK moves to the next speed and wraps around.
+static const double FX_VELOCIDADES[] = { 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 };
+#define FX_N_VELOCIDADES ((int)(sizeof FX_VELOCIDADES / sizeof *FX_VELOCIDADES))
+static int indiceVelocidade(void) {
+  double v = video_velocidade_atual();
+  int melhor = 2;
+  for (int i = 0; i < FX_N_VELOCIDADES; i++)
+    if (fabs(FX_VELOCIDADES[i] - v) < fabs(FX_VELOCIDADES[melhor] - v)) melhor = i;
+  return melhor;
+}
+static void mudarVelocidade(int passo, int circular) {
+  int i = indiceVelocidade() + passo;
+  if (circular) i = (i + FX_N_VELOCIDADES) % FX_N_VELOCIDADES;
+  if (i < 0) i = 0;
+  if (i >= FX_N_VELOCIDADES) i = FX_N_VELOCIDADES - 1;
+  video_velocidade(FX_VELOCIDADES[i]);
+}
+static void rotuloVelocidade(double v, char *dst, size_t tam) {
+  if (fabs(v - 1.0) < 0.01) snprintf(dst, tam, "%s", i18n("Normal"));
+  else snprintf(dst, tam, "%gx", v);
+}
+
 static void aplicar(void) {
   if (coluna == 0) {
+    if (foco[0] == video_n_audio()) { mudarVelocidade(1, 1); return; }
     if (video_n_audio() > 0) video_escolher_audio(foco[0]);
   } else {
     // A pessoa escolheu: a automatica nao mexe mais nesta sessao, nem se a
@@ -503,7 +527,7 @@ void faixas_evento(const SDL_Event *e) {
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
     if (paginaEstilo || paginaMix) {
       paginaEstilo = paginaMix = 0;
-      focoCabecalho = !modo && video_n_audio() == 0;
+      focoCabecalho = 0;
       coluna = modo;
     } else aberta = 0;
     return;
@@ -515,7 +539,7 @@ void faixas_evento(const SDL_Event *e) {
       focoCabecalho = 0;
       return;
     }
-    if (k == SDLK_DOWN && (modo || (video_n_audio() > 0 && !paginaMix))) focoCabecalho = 0;
+    if (k == SDLK_DOWN && (modo || !paginaMix)) focoCabecalho = 0;
     return;
   }
   if (paginaMix) {
@@ -551,6 +575,8 @@ void faixas_evento(const SDL_Event *e) {
       if (foco[0] > 0) foco[0]--;
       else focoCabecalho = 1;
     } else if (k == SDLK_DOWN && foco[0] < nLinhas(0) - 1) foco[0]++;
+    else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && foco[0] == video_n_audio())
+      mudarVelocidade(k == SDLK_RIGHT ? 1 : -1, 0);
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) aplicar();
     ajustarRolagem();
     return;
@@ -779,6 +805,16 @@ void faixas_desenhar(Uint32 agora) {
       linhaPainel(contentX,inicio+(i-rolagem[0])*FX_LINHA,contentW,
                    f ? f->rotulo : "",f ? i18n(ling_nome(f->idioma)) : "",
                    !focoCabecalho && foco[0]==i,i==video_audio_atual(),0,-1,a);
+    }
+    // The speed row sits after the tracks (or after the "no tracks" note).
+    int linhaVel = nAudio ? nAudio : 1;
+    if (linhaVel >= rolagem[0] && linhaVel < rolagem[0]+vis) {
+      char valor[48], sub[96];
+      rotuloVelocidade(video_velocidade_atual(), valor, sizeof valor);
+      snprintf(sub, sizeof sub, "‹  %s  ›", valor);
+      linhaPainel(contentX,inicio+(linhaVel-rolagem[0])*FX_LINHA,contentW,
+                   i18n("Velocidade de reprodução"),sub,
+                   !focoCabecalho && foco[0]==nAudio,0,0,-1,a);
     }
     gfx_sem_recorte();
     if (!nAudio)

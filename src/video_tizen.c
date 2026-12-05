@@ -1157,6 +1157,10 @@ void video_pausar(int pausado) {
   tocando = !pausado;
 }
 
+// Speed control is not wired to AVPlay yet; Tizen stays at 1x.
+void video_velocidade(double rate) { (void)rate; }
+double video_velocidade_atual(void) { return 1.0; }
+
 void video_buscar(double segundos) {
   if (!temAvplay || !ativo) return;
   if (segundos < 0) segundos = 0;

@@ -205,6 +205,9 @@ void video_buscar(double s) {
   (void)s;
 #endif
 }
+// The Mac preview player has no time-stretching, so speed stays at 1x there.
+void video_velocidade(double rate) { (void)rate; }
+double video_velocidade_atual(void) { return 1.0; }
 void video_janela(int x,int y,int w,int h) {
 #ifdef NV_MAC_VIDEO
   mac_video_janela(x,y,w,h);
@@ -388,6 +391,9 @@ void video_forcar_sdr(void) {}
 void video_encerrar(void) { video_parar(); }
 #else
 #include <dlfcn.h>
+
+// Playback speed asked for the current source (1.0 = normal). See video_velocidade.
+static double velocidade = 1.0;
 
 typedef struct LSHandle LSHandle;
 typedef struct LSMessage LSMessage;
@@ -1675,6 +1681,9 @@ static int tocarInterno(const char *url, int comDV);
 
 int video_tocar(const char *url) {
   vidTaxaRecebida = 0;
+  // Each source starts at normal speed.
+  velocidade = 1.0;
+  media_clock_rate(mediaNow(), 1.0);
   dvRecuado = 0;
   falhou = 0; terminou = 0; audioNaoSup = 0;
   // FONTE NOVA, decisao nova: o "sem HDR" era sobre o arquivo anterior.
@@ -1978,7 +1987,23 @@ void video_pausar(int pausado) {
   media_clock_running(mediaNow(),!pausado&&!bufferandoDesde);
   tocando = !pausado;
   pausaPedida = pausado;
+  // "play" can bring the pipeline back to 1x; ask for the chosen speed again.
+  if (!pausado && velocidade != 1.0) video_velocidade(velocidade);
 }
+
+// Playback speed through uMS. audioOutput:true keeps the sound on at speeds
+// other than 1x (the pipeline pitch-corrects; without it webOS mutes).
+void video_velocidade(double rate) {
+  char b[160];
+  if (!(rate >= 0.25 && rate <= 4.0)) rate = 1.0;
+  velocidade = rate;
+  media_clock_rate(mediaNow(), rate);
+  if (!ligado || !midia[0]) return;
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":true}",
+           midia, rate);
+  chamar("setPlayRate", b, soLog);
+}
+double video_velocidade_atual(void) { return velocidade; }
 
 void video_volume(int pct) {
   char b[128];
