@@ -392,8 +392,10 @@ void video_encerrar(void) { video_parar(); }
 #else
 #include <dlfcn.h>
 
-// Playback speed asked for the current source (1.0 = normal). See video_velocidade.
-static double velocidade = 1.0;
+// Playback speed asked for the current source (1.0 = normal), and what this
+// pipeline has already been sent. See video_velocidade.
+static double velocidade = 1.0, velEnviada = 1.0;
+static void velBombear(void);
 
 typedef struct LSHandle LSHandle;
 typedef struct LSMessage LSMessage;
@@ -1682,7 +1684,7 @@ static int tocarInterno(const char *url, int comDV);
 int video_tocar(const char *url) {
   vidTaxaRecebida = 0;
   // Each source starts at normal speed.
-  velocidade = 1.0;
+  velocidade = velEnviada = 1.0;
   media_clock_rate(mediaNow(), 1.0);
   dvRecuado = 0;
   falhou = 0; terminou = 0; audioNaoSup = 0;
@@ -1699,6 +1701,7 @@ int video_tocar(const char *url) {
 // Chamado uma vez por quadro. So existe para o prazo acima: sem ele o recuo
 // dependeria de o usuario perceber que nao ha imagem e sair da tela.
 void video_bombear(void) {
+  velBombear();
   // O ACB demora cerca de 1,5 s para ligar uma sessao. Se o usuario sair e
   // reabrir nesse intervalo, o loadCompleted novo encontra bindVivo=1. Antes
   // ele simplesmente desistia para sempre; agora o pedido fica pendente.
@@ -1987,20 +1990,25 @@ void video_pausar(int pausado) {
   media_clock_running(mediaNow(),!pausado&&!bufferandoDesde);
   tocando = !pausado;
   pausaPedida = pausado;
-  // "play" can bring the pipeline back to 1x; ask for the chosen speed again.
-  if (!pausado && velocidade != 1.0) video_velocidade(velocidade);
+  // "play" can bring the pipeline back to 1x; send the chosen speed again.
+  if (!pausado) velEnviada = 1.0;
 }
 
 // Playback speed through uMS. audioOutput:true keeps the sound on at speeds
 // other than 1x (the pipeline pitch-corrects; without it webOS mutes).
 void video_velocidade(double rate) {
-  char b[160];
   if (!(rate >= 0.25 && rate <= 4.0)) rate = 1.0;
   velocidade = rate;
   media_clock_rate(mediaNow(), rate);
-  if (!ligado || !midia[0]) return;
+}
+// Sent only once the pipeline is loaded AND playing: nothing shows that
+// setPlayRate on a paused source won't resume it, and the pause is the viewer's.
+static void velBombear(void) {
+  char b[160];
+  if (!ligado || !midia[0] || !pronto || !tocando || velocidade == velEnviada) return;
+  velEnviada = velocidade;
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":true}",
-           midia, rate);
+           midia, velocidade);
   chamar("setPlayRate", b, soLog);
 }
 double video_velocidade_atual(void) { return velocidade; }
