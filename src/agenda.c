@@ -745,6 +745,26 @@ int agenda_devidos(const AgItem **saida, int max) {
   return n;
 }
 
+int agenda_estreias(const AgItem **saida, const char **quando, int max, int dias) {
+  int i, n = 0;
+  for (i = 0; i < nLista && n < max; i++) {
+    const char *iso = NULL;
+    int d;
+    if (lista[i].lembrete) continue;
+    d = lista[i].dataProx[0] ? agenda_dias(lista[i].dataProx) : AG_SEM_DATA;
+    if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = lista[i].dataProx;
+    else if (lista[i].dataUlt[0]) {
+      d = agenda_dias(lista[i].dataUlt);
+      if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = lista[i].dataUlt;
+    }
+    if (!iso) continue;
+    saida[n] = &lista[i];
+    quando[n] = iso;
+    n++;
+  }
+  return n;
+}
+
 // ---------------------------------------------------------------------------
 // montagem do calendario
 // ---------------------------------------------------------------------------

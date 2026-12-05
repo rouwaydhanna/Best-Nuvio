@@ -102,6 +102,7 @@
   { "%s te recomendou", "Recommended by %s" },
   { "%s · %d reproduções", "%s · %d plays" },
   { "%s · nova: %s", "%s · new: %s" },
+  { "%s · saiu %s", "%s · out %s" },
   { "%s — T%dE%d%s%s", "%s — S%dE%d%s%s" },
   { "+ põe um título na sua lista para você achar de novo sem procurar. Ele não marca nada como assistido.", "+ puts a title on your list so you can find it again without searching. It doesn't mark anything as watched." },
   { "0 a %d por dia", "0 to %d per day" },

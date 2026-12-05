@@ -1536,6 +1536,28 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
+  // NEW-EPISODE CHECK FOR THE BELL. The Agenda screen was the only thing that
+  // refreshed followed series, so the bell never learned about an episode
+  // unless that screen was opened. Every 30 min on the home (first 20 s after
+  // it is up) rebuild the followed list and fetch stale records (> 12 h);
+  // rebuild again when that fetch finishes. avisos.c reads the list.
+  { static Uint32 ultAgenda; static int versaoVista = -1;
+    if (tela == TELA_HOME && homePronta && !player_aberto()) {
+      if (!ultAgenda) ultAgenda = agora > 10000u ? agora - 10000u : 1u;
+      if (agora - ultAgenda >= 30u * 60u * 1000u || versaoVista < 0) {
+        if (agora - ultAgenda >= 20000u) {
+          ultAgenda = agora;
+          versaoVista = agenda_versao();
+          agenda_iniciar();
+          agenda_montar();
+          agenda_atualizar_seguidas();
+        }
+      } else if (agenda_versao() != versaoVista) {
+        versaoVista = agenda_versao();
+        agenda_montar();
+      }
+    } }
+
   // E o ciclo automatico — nunca com o player aberto: rajada de HTTP no meio
   // do video disputa CPU e rede com o decodificador.
 #ifndef NV_LEVE
@@ -1589,6 +1611,7 @@ void app_atualizar(float dt, Uint32 agora) {
   // social.c ja usam para um id que so eles conhecem.
   // Acoes pedidas pela central de avisos: abrir Salvos (recomendacao) ou o
   // cartao de atualizacao. O titulo (agenda) segue pelo contrato de baixo.
+  if (menu_pediu_avisos() && !avisos_aberto()) avisos_abrir();
   { int c = avisos_pediu();
     if (c == AVISOS_ABRIR_SALVOS && !spainel_aberto()) spainel_abrir();
     else if (c == AVISOS_ABRIR_ATUALIZACAO) atualizacao_abrir(); }

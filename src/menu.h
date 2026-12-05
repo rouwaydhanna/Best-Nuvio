@@ -56,6 +56,8 @@ int  menu_mudou_destino(void);
 // Selecionar outro perfil no menu devolve slot+1 (zero = nenhum pedido).
 int  menu_pediu_trocar_perfil(void);
 int  menu_pediu_gerenciar_perfis(void);
+// 1 once when the bell (notifications) was chosen; the app opens avisos.
+int  menu_pediu_avisos(void);
 
 const char *menu_rotulo(int destino);
 

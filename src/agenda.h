@@ -213,6 +213,14 @@ int agenda_devidos(const AgItem **saida, int max);
 // Marks as notified and STORES: the same episode does not notify twice.
 void agenda_marcar_avisado(const char *imdb);
 
+// NEW EPISODES OF EVERY FOLLOWED SERIES (no reminder needed), for the
+// notification bell. An episode that aired in the last `dias` days: the next
+// episode's date has arrived, or the last episode's date is that recent.
+// Series with a reminder are left out (agenda_devidos covers them). `quando`
+// receives, per item, the ISO date that aired (pointer into the item). Call
+// agenda_montar first. Dedup is the caller's: the date goes in its id.
+int agenda_estreias(const AgItem **saida, const char **quando, int max, int dias);
+
 // --- update of the followed series -----------------------------------------
 // Starts a thread that fetches the followed series whose record is missing or
 // old (> 12 h). THIS IS A NEW NETWORK REQUEST, and it is the module's only one:

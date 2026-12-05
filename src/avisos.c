@@ -44,7 +44,7 @@
 #ifdef AV_CANAL_HOST
 #define AV_CANAL_URL "http://" NV_STR(AV_CANAL_HOST) "/avisos.json"
 #else
-#define AV_CANAL_URL "https://raw.githubusercontent.com/alenkpedro/better-nuvio/main/avisos.json"
+#define AV_CANAL_URL "https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/avisos.json"
 #endif
 #define AV_CANAL_INTERVALO_MS (30u * 60u * 1000u)
 #define AV_MAX        40
@@ -727,6 +727,22 @@ static void colherLocais(void) {
                  dev[i]->nomeEp[0] ? " · " : "", dev[i]->nomeEp);
       else snprintf(txt, sizeof txt, "%s", dev[i]->titulo);
       novos += por(id, AV_AGENDA, i18n("Episódio novo"), txt, dev[i]->imdb);
+    } }
+  // Every followed series (watchlist, library, in progress), not just the
+  // ones with "Remind me": an episode that aired in the last week. The date
+  // is in the id, so each episode notifies once.
+  { const AgItem *est[12];
+    const char *qd[12];
+    int q = agenda_estreias(est, qd, 12, 7), i;
+    for (i = 0; i < q; i++) {
+      char id[72], txt[300], dia[48];
+      snprintf(id, sizeof id, "estreia:%s:%s", est[i]->imdb, qd[i]);
+      agenda_quando(qd[i], dia, sizeof dia);
+      if (qd[i] == est[i]->dataProx && est[i]->temporada > 0 && est[i]->episodio > 0)
+        snprintf(txt, sizeof txt, i18n("%s — T%dE%d%s%s"), est[i]->titulo, est[i]->temporada, est[i]->episodio,
+                 est[i]->nomeEp[0] ? " · " : "", est[i]->nomeEp);
+      else snprintf(txt, sizeof txt, i18n("%s · saiu %s"), est[i]->titulo, dia);
+      novos += por(id, AV_AGENDA, i18n("Episódio novo"), txt, est[i]->imdb);
     } }
   pthread_mutex_unlock(&trava);
   toast(novos);

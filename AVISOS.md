@@ -1,8 +1,10 @@
 # Notices channel (`avisos.json`)
 
-The app reads `avisos.json` from this repository (branch `master`, via
-raw.githubusercontent.com) every 30 minutes while the app is open and shows each
-entry in the notification center (toast + list; BLUE on LG, CH+ on Samsung).
+The app reads `avisos.json` from this repository (rouwaydhanna/Best-Nuvio,
+branch `main`, via raw.githubusercontent.com) every 30 minutes while the app is
+open and shows each entry in the notification center (the bell in the top bar,
+a toast, and BLUE on LG / CH+ on Samsung). Before December 2026 the app read
+upstream Better Nuvio's file instead; the file was emptied when it switched.
 It is for announcing a known defect while it is not fixed yet, or anything else
 worth telling whoever is in front of the TV.
 
