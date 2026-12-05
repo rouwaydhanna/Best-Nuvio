@@ -1,3 +1,4 @@
+#include "fila.h"
 #include "ctxmenu.h"
 #include "catalogo.h"
 #include "descoberta.h"
@@ -160,12 +161,13 @@ static int observarHold(void *u, SDL_Event *e) {
 // one place, so a sixth option stops appearing instead of corrupting
 // memory — but "stops appearing" is also a defect, and that is why the number goes up
 // here and not silently.
-#define CTX_MAX 6
+#define CTX_MAX 7
 static struct { const char *rot; int acao; } ops[CTX_MAX];
 static int nOps;
 static float focoAnim[CTX_MAX];
 static int holdObservador;
-enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR, OP_AVALIAR };
+enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR, OP_AVALIAR,
+       OP_FILA };
 
 // RATING on Trakt, one row that cycles on OK: Loved it (10) -> Liked it (7) ->
 // Didn't like it (3) -> no rating. The label shows what was last sent.
@@ -291,6 +293,8 @@ static void montar(void) {
   // ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL compiled in,
   // recomenda_ativo() is 0 and this row never shows — the owner publishes builds
   // like that, and a menu item that only gives an error is worse than no item.
+  if (ci->imdb[0] == 't' && (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")))
+    juntar(fila_tem(ci->imdb) ? "Tirar da fila" : "Adicionar à fila", OP_FILA);
   if (trakt_ativo() && ci->imdb[0] &&
       (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")))
     juntar(rotuloNota(trakt_nota_local(ci->imdb)), OP_AVALIAR);
@@ -516,6 +520,10 @@ static void aplicar(void) {
         espelhoAplicado = 1;
         desc_remontar_fileiras();
       }
+      montar();
+      break;
+    case OP_FILA:
+      fila_alternar(ci->imdb, ci->tipo, ci->titulo);
       montar();
       break;
     case OP_AVALIAR:
@@ -790,6 +798,7 @@ void ctx_desenhar(Uint32 agora) {
       case OP_TIRAR_CONTINUAR: icone = "oculto"; break;
       case OP_RECOMENDAR: icone = "recomendar"; break;
       case OP_AVALIAR: icone = "aj_star"; break;
+      case OP_FILA: icone = fila_tem(ci->imdb) ? "check" : "aj_list-checks"; break;
       default: break;
     }
     botao_pilula(r, ops[i].rot, icone, f, 1, 1, a);

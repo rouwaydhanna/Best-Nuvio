@@ -1,3 +1,4 @@
+#include "fila.h"
 #include "restricao.h"
 #include "watch_service.h"
 // Roteador de telas.
@@ -111,6 +112,11 @@
 // mais as de "Outra fonte se falhar" em Ajustes. Ate a 1.4.3 eram 8 fixas, e
 // cada uma e um arquivo a mais na conta de debrid (issue #130).
 #define VOD_FONTE_MAX_TENTATIVAS (1 + ajustes_fonte_repor())
+
+// Watch queue hand-over (fila.c): the title to open next and whether binge
+// mode should press play once its page is open.
+static char filaAbrir[32];
+static int  filaTocar;
 
 // PORTA DE TESTE: "abrir:tt0121955" em /tmp/nuvio-key (main.c) abre o titulo
 // pelo mesmo caminho de uma recomendacao ou aviso — sem navegar ate ele por
@@ -1465,6 +1471,7 @@ void app_atualizar(float dt, Uint32 agora) {
       // FORA do `if` acima de proposito: as duas comparam com o perfil DELAS, nao
       // com perfilAntes, e devolvem 0 sem mexer em nada quando ja estao certas.
       restricao_carregar(perfis_ativo());
+      fila_carregar(perfis_ativo());
       ajustes_sincronizar_classificacao();
       { int tk = traktauth_trocar_perfil(perfis_ativo());
         int sk = simklauth_trocar_perfil(perfis_ativo());
@@ -2458,6 +2465,36 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       detail_abrir(&it);
     } }
+
+  // WATCH QUEUE (fila.c): a movie that played to its END hands over to the next
+  // queued title. Its page opens; in binge mode it also starts playing (below).
+  { static int fimVisto;
+    int fim = player_aberto() && player_com_video() && video_terminou();
+    if (fim && !fimVisto) {
+      const CatItem *ci = cat_item(player_indice());
+      if (ci && !strcmp(ci->tipo, "movie")) {
+        const FilaItem *px;
+        fila_remover(ci->imdb);
+        px = fila_proximo(NULL);
+        if (px) {
+          int k;
+          snprintf(filaAbrir, sizeof filaAbrir, "%s", px->imdb);
+          filaTocar = fila_maratona();
+          marco("fila: proximo titulo");
+          player_encerrar();
+          k = cat_indice_por_imdb(px->imdb);
+          if (k >= 0) abrirPorIndice(k); else desc_pedir_titulo(px->imdb);
+        }
+      }
+    }
+    fimVisto = fim; }
+  if (filaTocar && detail_aberto()) {
+    const CatItem *d = cat_item(detail_indice());
+    if (d && !strncmp(d->imdb, filaAbrir, strlen(filaAbrir))) {
+      filaTocar = 0;
+      detail_pedir_reproduzir();
+    }
+  }
 
   vertudo_atualizar(dt, agora);
   // O guia publica o fio de carga e bombeia o EPG mesmo fechado — barato, e e
