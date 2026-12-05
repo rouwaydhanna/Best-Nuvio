@@ -30,6 +30,8 @@ int legenda_texto(double posSeg,int atrasoMs,char *dst,size_t tam);
 int legenda_cues(double posSeg,int atrasoMs,LegendaCue *dst,int max);
 int legenda_falas(double posSeg,int deslocamento,LegendaCue *dst,int max,int *foco,int *inicio,int *total);
 int legenda_extrair(const char *corpo,LegendaCue **saida);
+/* Start/end (file time) of the loaded cues that touch [ini,fim]; for autosync. */
+int legenda_tempos(double ini,double fim,double *inicios,double *fins,int max);
 int legenda_extrair_srt(const char *corpo,LegendaCue **saida);
 int legenda_extrair_ass(const char *corpo,LegendaCue **saida);
 int legenda_eh_ass(const char *corpo);

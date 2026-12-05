@@ -1,3 +1,4 @@
+#include "autosync.h"
 #include "legpref.h"
 #include "faixas.h"
 #include "idioma.h"
@@ -35,6 +36,8 @@ static int rolagem[3];
 // Quantas linhas cabem no painel. Calculada no desenho (depende da altura
 // escolhida ali) e lida pelo tratamento de tecla, que roda antes.
 static int visiveis = 8;
+// Autosync: run pending for the addon subtitle just chosen; run asked by hand.
+static int autoPendente, autoPedidoManual;
 static void ajustarRolagem(void);
 static float anim;
 static int paginaEstilo, paginaMix, focoCabecalho, focoIdioma, focoOpcao, focoOpcoes;
@@ -85,7 +88,7 @@ int faixas_legenda_embutida_na_tv(void) {
 #endif
 }
 void faixas_reiniciar(void) {
-  legExterna=-1;legExternaUrl[0]=0;aberta=syncFala=0;legAuto=1;legAutoDesde=0;
+  legExterna=-1;legExternaUrl[0]=0;autoPendente=autoPedidoManual=0;aberta=syncFala=0;legAuto=1;legAutoDesde=0;
   subtitle_engine_reset();
 }
 static int legendaAtiva(void) {
@@ -105,9 +108,10 @@ static int legendaAtiva(void) {
 static int modo;
 // O painel de legenda tem idiomas e faixas empilhados; Estilo e outra pagina.
 #define FX_COL_ESTILO 2
-#define FX_N_ESTILO   11
+#define FX_N_ESTILO   12
 #define FX_EST_FONTE  8
 #define FX_EST_SYNC   9
+#define FX_EST_AUTO   10
 
 typedef struct { char codigo[32]; char nome[72]; int total; } FxGrupo;
 static FxGrupo grupos[FX_MAX_GRUPOS];
@@ -309,7 +313,7 @@ static int nLinhas(int col) {
 // linha restaura o conjunto inteiro sem exigir dezenas de toques no controle.
 static const char *const EST_ROT[FX_N_ESTILO] = {
   "Tamanho", "Negrito", "Cor", "Opacidade", "Fundo", "Posição", "Contorno", "Atraso",
-  "Fonte da legenda", "Sincronizar por fala", "Restaurar padrão"
+  "Fonte da legenda", "Sincronizar por fala", "Sincronizar automaticamente", "Restaurar padrão"
 };
 static const char *const EST_FUNDO[5] = { "Nenhum", "Escuro 25%", "Escuro 50%",
                                           "Escuro 75%", "Escuro 100%" };
@@ -337,6 +341,10 @@ static void valorEstilo(int linha, char *dst, size_t tam) {
                                                 ? e->fonte : TXT_FAMILIA_NETFLIX]);
       break;
     case FX_EST_SYNC: snprintf(dst, tam, "%s", i18n("Abrir")); break;
+    case FX_EST_AUTO:
+      snprintf(dst, tam, "%s", i18n(autosync_trabalhando() ? "Sincronizando…"
+                                    : "Pela legenda embutida no vídeo"));
+      break;
     default: snprintf(dst, tam, "Aplicar"); break;
   }
 }
@@ -381,6 +389,7 @@ static void ajustarEstilo(int linha, int dir) {
       e->fonte = ORDEM[voltaIndice(pos, dir ? dir : 1, TXT_FAMILIA_N)];
       break; }
     case FX_EST_SYNC: return;
+    case FX_EST_AUTO: return;
     default:
       *e = (VideoLegendaEstilo){ 100, 0, 0, 5, 2, 0, 0, 0, TXT_FAMILIA_NETFLIX };
       // Restaurar o estilo padrao do app.
@@ -406,7 +415,7 @@ static void escolherLegenda(int i) {
   player_leg_sincronizacao_limpar();legExterna=-1;legExternaUrl[0]=0;
   if(i>=video_n_legenda()) {
     const Legenda *l=addons_legenda(i-video_n_legenda());
-    if(l&&l->url[0]){legExterna=i;snprintf(legExternaUrl,sizeof legExternaUrl,"%s",l->url);snprintf(legExternaProvider,sizeof legExternaProvider,"%s",l->provedor);subtitle_engine_select_headers(-1,l->url,l->cabecalhos);}
+    if(l&&l->url[0]){legExterna=i;autoPendente=1;snprintf(legExternaUrl,sizeof legExternaUrl,"%s",l->url);snprintf(legExternaProvider,sizeof legExternaProvider,"%s",l->provedor);subtitle_engine_select_headers(-1,l->url,l->cabecalhos);}
   } else subtitle_engine_select(i,NULL);
 }
 
@@ -600,7 +609,12 @@ void faixas_evento(const SDL_Event *e) {
         ajustarEstilo(foco[FX_COL_ESTILO], 1);
     }
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      if (foco[FX_COL_ESTILO] == FX_EST_SYNC) {
+      if (foco[FX_COL_ESTILO] == FX_EST_AUTO) {
+        if (legExterna < 0) player_toast(i18n("Escolha primeiro uma legenda de addon."), 4000);
+        else if (!autosync_iniciar(player_posicao_legenda_seg()))
+          player_toast(i18n("Este vídeo não tem legenda embutida em texto para comparar."), 5000);
+        else autoPedidoManual = 1;
+      } else if (foco[FX_COL_ESTILO] == FX_EST_SYNC) {
         syncFala = 1; syncCapturado = syncN = syncAviso = 0;
         syncDeslocamento = syncInicio = syncTotal = 0;
       } else ajustarEstilo(foco[FX_COL_ESTILO],estiloLado);
@@ -648,9 +662,34 @@ void faixas_evento(const SDL_Event *e) {
   }
 }
 
+// AUTOSYNC (autosync.c). An addon subtitle is lined up with the embedded text
+// track by itself once it has loaded and playback is under way; the style page
+// can also ask for it. Only a confident result is applied, and an automatic
+// run only touches the delay when the correction is noticeable.
+static void autoSincronizar(void) {
+  int ms = 0, ok = 0;
+  if (autoPendente && legExterna >= 0 && legenda_estado() == LEG_READY &&
+      player_posicao_legenda_seg() > 30.0 && !autosync_trabalhando()) {
+    autoPendente = 0;
+    autosync_iniciar(player_posicao_legenda_seg());
+  }
+  if (!autosync_resultado(&ms, &ok)) return;
+  if (ok && (autoPedidoManual || ms > 300 || ms < -300)) {
+    VideoLegendaEstilo *e = player_leg_estilo();
+    char msg[96];
+    e->atrasoMs = ms;
+    player_leg_estilo_mudou();
+    snprintf(msg, sizeof msg, i18n("Legenda sincronizada (%+.1f s)"), ms / 1000.0);
+    player_toast(msg, 4500);
+  } else if (autoPedidoManual)
+    player_toast(i18n("Não deu para sincronizar com segurança. Tente Sincronizar por fala."), 5000);
+  autoPedidoManual = 0;
+}
+
 void faixas_atualizar(float dt,Uint32 agora) {
   anim=anim_mola(anim,aberta?1.0f:0.0f,dt,NV_MOLA_TELA);
   legendaAutomatica(agora);
+  autoSincronizar();
   subtitle_engine_tick(player_posicao_legenda_seg(), player_leg_estilo()->atrasoMs);
   if(subtitle_engine_take_error())player_toast(i18n("Não foi possível carregar esta legenda"),5000);
 }
@@ -699,7 +738,7 @@ static void linhaEstilo(float x, float y, float w, int i, int focado, float a) {
   char valor[64];
   int apagado = 0;
   valorEstilo(i,valor,sizeof valor);
-  if (i == FX_EST_SYNC || i == FX_N_ESTILO-1) {
+  if (i == FX_EST_SYNC || i == FX_EST_AUTO || i == FX_N_ESTILO-1) {
     linhaPainel(x,y,w,i18n(EST_ROT[i]),valor,focado,0,apagado,-1,a);
     return;
   }

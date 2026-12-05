@@ -189,3 +189,16 @@ int legenda_falas(double pos,int offset,LegendaCue *out,int max,int *focus,int *
   at+=offset;if(at<0)at=0;if(at>=n)at=n-1;int start=at-max/2;if(start<0)start=0;if(start+max>n)start=n>max?n-max:0;int k=n-start;if(k>max)k=max;memcpy(out,active->cue+start,(size_t)k*sizeof *out);
   if(focus)*focus=at-start;if(first)*first=start;pthread_mutex_unlock(&lock);return k;
 }
+
+int legenda_tempos(double ini,double fim,double *inicios,double *fins,int max){
+  int k=0;
+  if(!inicios||!fins||max<=0)return 0;
+  pthread_mutex_lock(&lock);
+  for(int i=0;active&&i<active->n&&k<max;i++){
+    const LegendaCue *c=&active->cue[i];
+    if(c->fim<ini||c->inicio>fim||c->fim<=c->inicio)continue;
+    inicios[k]=c->inicio;fins[k]=c->fim;k++;
+  }
+  pthread_mutex_unlock(&lock);
+  return k;
+}
