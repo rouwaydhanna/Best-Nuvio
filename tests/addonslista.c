@@ -1,14 +1,14 @@
-// Does what addons_carregar takes from addons.txt end up USABLE?
+// O que addons_carregar tira de addons.txt fica USAVEL?
 //
-// This test exists because of a silent defect: reading the file filled in name,
-// base and the three capabilities and did NOT fill in `ativo`. The addon vector is
-// static, born zeroed, so every addon from the file stayed off — and off, in addons.c,
-// means "not queried" per source, per subtitle and per
-// catalog. On screen it appeared; in the source search it did not exist, with
-// not one log line saying why. It is the extreme form of the symptom of issue #83
+// Este teste existe por um defeito mudo: a leitura do arquivo preenchia nome,
+// base e as tres capacidades e NAO preenchia `ativo`. O vetor de addons e
+// estatico, nasce zerado, entao todo addon do arquivo ficava desligado — e
+// desligado, em addons.c, quer dizer "nao consultado" por fonte, por legenda e
+// por catalogo. Na tela ele aparecia; na busca de fontes ele nao existia, sem
+// uma linha de log dizendo por que. E a forma extrema do sintoma da issue #83
 // ("certain addons not showing").
 //
-// Only the reader: nothing here goes to the network.
+// So o leitor: nada aqui vai a rede.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,23 +16,23 @@
 #include "addons.h"
 #include "fontecache.h"
 
-// ---------------------------------------------------------------- double
+// ---------------------------------------------------------------- duble
 //
-// THE REAL SOURCE SEARCH (addons_buscar -> thread -> addons_estado), with the
-// network and the parser swapped for doubles. What is checked is the SUMMARY that the
-// empty source sheet uses to state the cause (B6/#107, D5): who was queried,
-// who answered empty, who did not answer.
+// A BUSCA DE FONTES DE VERDADE (addons_buscar -> fio -> addons_estado), com a
+// rede e o parser trocados por dubles. O que se confere e o RESUMO que a folha
+// de fontes vazia usa para dizer a causa (B6/#107, D5): quem foi consultado,
+// quem respondeu vazio, quem nao respondeu.
 //
-// resp[0] is the body of exemplo.test, resp[1] that of antigo.test; NULL = no
-// response (rede_baixar returns NULL on failure and on 4xx).
+// resp[0] e o corpo de exemplo.test, resp[1] o de antigo.test; NULL = sem
+// resposta (rede_baixar devolve NULL em falha e em 4xx).
 static const char *resp[2];
 static int nDebridNovaBusca;
 static int pedidosExemplo, pedidosAntigo, fontesPublicadas;
 static char nomesPublicados[2][96];
 
-// canal.test imitates the FrostView TV measured in #112: 200 {"streams":[]} for
-// /stream/tv/ and the real list for /stream/channel/. `pedidosCanal`
-// stores the type of each request, in order, to check which came first.
+// canal.test imita o FrostView TV medido no #112: 200 {"streams":[]} para
+// /stream/tv/ e a lista de verdade para /stream/channel/. `pedidosCanal`
+// guarda o tipo de cada pedido, na ordem, para conferir quem foi primeiro.
 static const char *respCanalTv, *respCanalChannel;
 static char pedidosCanal[200];
 char *rede_baixar(const char *url, int s) {
@@ -45,10 +45,17 @@ char *rede_baixar(const char *url, int s) {
     const char *p = strstr(url, "addon-");
     if (p) sscanf(p, "addon-%d", &id);
     usado += (size_t)snprintf(texto+usado, sizeof texto-usado, "{\"subtitles\":[");
-    for (int j = 0; j < 20; j++)
+    for (int j = 0; j < 20; j++) {
+      const char *campo = j == 0 ? "\"subtitleFileName\":\"Teste.S01E01.srt\",\"movieReleaseName\":\"Teste.S01E01.WEB-DL\",\"fpsMilli\":23976" :
+                          j == 1 ? "\"fileName\":\"Teste.S01E02.srt\"" :
+                          j == 2 ? "\"name\":\"Teste.S01E03.srt\"" :
+                          j == 3 ? "\"title\":\"Teste.S01E04.srt\"" :
+                          j == 4 ? "\"movieReleaseName\":\"Teste.S01E05.WEB-DL\"" :
+                          j == 5 ? "" : "\"subtitleFileName\":\"Teste.srt\"";
       usado += (size_t)snprintf(texto+usado, sizeof texto-usado,
-        "%s{\"lang\":\"pt-BR\",\"url\":\"https://legenda.test/%d/%d.srt\","
-        "\"subtitleFileName\":\"Teste.%d.srt\"}", j ? "," : "", id, j, j);
+        "%s{\"lang\":\"pt-BR\",\"url\":\"https://legenda.test/%d/%d.srt\"%s%s}",
+        j ? "," : "", id, j, *campo ? "," : "", campo);
+    }
     snprintf(texto+usado, sizeof texto-usado, "]}");
     return strdup(texto);
   }
@@ -65,7 +72,7 @@ char *rede_baixar(const char *url, int s) {
     : strstr(url, "antigo.test")  ? resp[1] : NULL;
   return r ? strdup(r) : NULL;
 }
-// counts one "url" per source; enough to tell an empty list from a full one
+// conta um "url" por fonte; o bastante para distinguir lista vazia de cheia
 int stream_extrair(const char *json, const char *prov, Stream **saida) {
   int n = 0; const char *p = json;
   while ((p = strstr(p, "\"url\"")) != NULL) { n++; p += 5; }
@@ -91,6 +98,7 @@ const char *ling_legenda2(void) { return "en"; }
 int ling_casa(const char *a, const char *b) { return !*b || !strcasecmp(a,b); }
 int ling_legenda_visivel(const char *codigo) { (void)codigo; return 1; }
 const char *ling_nome(const char *s) { return s; }
+const char *ling_grupo_codigo(const char *s) {return !strcasecmp(s,"pt-BR")?"pt-br":s;}
 const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
   snprintf(dst, tam, "%s", url ? url : ""); return dst; }
 void marco(const char *s) { (void)s; }
@@ -105,7 +113,7 @@ int plugins_consultar(const char *id, const char *tipo, Stream **saida) {
   (void)id; (void)tipo; *saida = NULL; return 0;
 }
 
-// A whole search, waiting for the thread to finish, and the sheet's phrase.
+// Uma busca inteira, esperando o fio acabar, e a frase da folha.
 static const char *buscarMotivo(const char *id) {
   static char m[200];
   addons_buscar(id, "movie");
@@ -138,8 +146,8 @@ int main(void) {
   snprintf(caminho, sizeof caminho, "%s/addons.txt", dir);
   f = fopen(caminho, "w");
   if (!f) { printf("FALHOU: sem %s\n", caminho); return 1; }
-  // One line per form the file accepts: with the three capability columns,
-  // and without them (old format, in which everything is 1 except subtitles).
+  // Uma linha por forma que o arquivo aceita: com as tres colunas de
+  // capacidade, e sem elas (formato antigo, em que tudo vale 1 menos legenda).
   fprintf(f, "# comentario ignorado\n");
   fprintf(f, "So legenda\thttps://opensubtitles-v3.strem.io\t0\t0\t1\n");
   fprintf(f, "Fonte e catalogo\thttps://exemplo.test/manifest.json\t1\t1\t0\n");
@@ -149,60 +157,60 @@ int main(void) {
   n = addons_carregar(dir);
   conferir("addons lidos", n, 3);
 
-  // WHAT THIS TEST GUARDS: all three are born ON.
+  // O QUE ESTE TESTE GUARDA: os tres nascem LIGADOS.
   conferir("ativo[0]", addons_ativo(0), 1);
   conferir("ativo[1]", addons_ativo(1), 1);
   conferir("ativo[2]", addons_ativo(2), 1);
 
-  // And the capabilities keep coming from the columns, as before.
+  // E as capacidades continuam vindo das colunas, como antes.
   conferir("fonte[0]",   addons_fornece(0, ADD_STREAM),   0);
   conferir("legenda[0]", addons_fornece(0, ADD_LEGENDA), 1);
   conferir("fonte[1]",   addons_fornece(1, ADD_STREAM),   1);
   conferir("catalogo[1] (ativo e catalogo)", addons_tem_catalogo(1), 1);
-  // Old format: source and catalog are 1, subtitle 0.
+  // Formato antigo: fonte e catalogo valem 1, legenda 0.
   conferir("fonte[2]",   addons_fornece(2, ADD_STREAM),   1);
   conferir("legenda[2]", addons_fornece(2, ADD_LEGENDA), 0);
 
-  // The base comes out without "/manifest.json" — the same rule as baseNormalizada.
+  // A base sai sem "/manifest.json" — a mesma regra de baseNormalizada.
   conferirTexto("base[1]", addons_base(1), "https://exemplo.test");
   conferirTexto("nome[1]", addons_nome(1), "Fonte e catalogo");
 
-  // ---- the cause of the empty sheet
-  // 1) id 1504 (#107): all answered {"streams":[]}
+  // ---- a causa da folha vazia
+  // 1) id 1504 (#107): todos responderam {"streams":[]}
   resp[0] = "{\"streams\":[]}"; resp[1] = "{\"streams\":[]}";
   conferirTexto("todos vazios", buscarMotivo("tt0000001"),
                 "2 add-ons responderam: nenhum tem este título");
   conferir("debrid_nova_busca por busca", nDebridNovaBusca, 1);
-  // 2) one empty, one mute
+  // 2) um vazio, um mudo
   resp[1] = NULL;
   conferirTexto("vazio + mudo", buscarMotivo("tt0000002"),
                 "1 sem este título · 1 sem resposta");
-  // 3) some brought a source: the list is not empty because of the addons
+  // 3) algum trouxe fonte: a lista nao esta vazia por culpa dos addons
   resp[0] = "{\"streams\":[{\"url\":\"https://x/a.mp4\"}]}";
   conferir("com fonte nao explica vazio",
            strcmp(buscarMotivo("tt0000003"), "(sem causa)"), 0);
-  // A stale configuration response from the addon is not a playable link.
+  // Uma resposta de configuracao obsoleta do addon nao e link reproduzivel.
   resp[0] = "{\"streams\":[{\"url\":\"https://x/aviso.mp4\",\"description\":\"OBSOLETE CONFIGURATION\"}]}";
   resp[1] = "{\"streams\":[]}";
   conferirTexto("aviso de configuracao", buscarMotivo("tt0000007"),
                 "Reconfigure Fonte e catalogo no site do add-on");
   resp[1] = NULL;
-  // 4) only one queried, and it does not answer
-  addons_alternar(1);                       // "Source and catalog" turned off
+  // 4) so um consultado, e ele nao responde
+  addons_alternar(1);                       // "Fonte e catalogo" desligado
   conferirTexto("um mudo", buscarMotivo("tt0000004"), "Formato antigo não respondeu");
-  // 5) only one, and it answers empty
+  // 5) so um, e responde vazio
   resp[1] = "{\"err\":\"Invalid debrid key\"}";
   conferirTexto("um vazio", buscarMotivo("tt0000005"),
                 "Formato antigo respondeu: não tem este título");
-  // 6) D5: the source ones turned off
+  // 6) D5: os de fonte desligados
   addons_alternar(2);
   conferirTexto("desligados", buscarMotivo("tt0000006"),
                 "Os add-ons de fontes estão desligados");
 
-  // ---- live channel: the second type name (issue #112)
-  // 7) FrostView with no manifest read: "tv" answers 200 empty. Before, the second
-  //    name only went out when the first did NOT answer, and the channel was left without a
-  //    source with the addon having four. Now the empty list triggers it too.
+  // ---- canal ao vivo: o segundo nome de tipo (issue #112)
+  // 7) FrostView sem manifesto lido: "tv" responde 200 vazio. Antes o segundo
+  //    nome so saia quando o primeiro NAO respondia, e o canal ficava sem
+  //    fonte com o addon tendo quatro. Agora a lista vazia tambem dispara.
   conferir("addon de canal entrou", addons_adicionar("Canal TV", "https://canal.test/manifest.json"), 1);
   respCanalTv = "{\"streams\":[]}";
   respCanalChannel = "{\"streams\":[{\"url\":\"https://x/axn.m3u8\"}]}";
@@ -213,8 +221,8 @@ int main(void) {
   while (addons_estado() == ADD_BUSCANDO) usleep(1000);
   conferir("tv vazio -> channel traz a fonte", addons_estado(), ADD_PRONTO);
   conferirTexto("ordem sem manifesto", pedidosCanal, "tv,channel,");
-  // 8) With FrostView's manifest ("channel" catalog), "channel" goes
-  //    first and alone: one trip per channel, not two.
+  // 8) Com o manifesto do FrostView (catalogo "channel"), "channel" vai
+  //    primeiro e sozinho: uma viagem por canal, nao duas.
   addons_manifesto_lido(3,
     "{\"id\":\"com.frostview\",\"name\":\"Canal TV\","
     "\"resources\":[\"catalog\",\"meta\",\"stream\"],\"types\":[\"channel\"],"
@@ -226,7 +234,7 @@ int main(void) {
   while (addons_estado() == ADD_BUSCANDO) usleep(1000);
   conferir("channel declarado traz a fonte", addons_estado(), ADD_PRONTO);
   conferirTexto("ordem com manifesto", pedidosCanal, "channel,");
-  // 9) Both names empty: the cause talks about CHANNEL, not about title.
+  // 9) Os dois nomes vazios: a causa fala de CANAL, e nao de titulo.
   respCanalChannel = "{\"streams\":[]}";
   addons_definir_origem("https://canal.test");
   { static char m[200];
@@ -235,7 +243,7 @@ int main(void) {
     while (addons_estado() == ADD_BUSCANDO) usleep(1000);
     if (!addons_motivo_vazio(m, sizeof m)) snprintf(m, sizeof m, "(sem causa)");
     conferirTexto("canal vazio", m, "Canal TV não tem fonte para este canal agora"); }
-  // 10) A second name with no response does not erase the first's "answered empty".
+  // 10) Segundo nome sem resposta nao apaga o "respondeu vazio" do primeiro.
   respCanalChannel = NULL;
   respCanalTv = "{\"streams\":[]}";
   addons_definir_origem("https://canal.test");
@@ -246,8 +254,8 @@ int main(void) {
     if (!addons_motivo_vazio(m, sizeof m)) snprintf(m, sizeof m, "(sem causa)");
     conferirTexto("channel mudo, tv vazio", m, "Canal TV não tem fonte para este canal agora"); }
 
-  // The collection's source may be in the account's 18th addon. The old limit of
-  // 16 discarded that addon before the probe learned the manifest id.
+  // A fonte da colecao pode estar no 18o addon da conta. O limite antigo de
+  // 16 descartava esse addon antes de a sonda aprender o id do manifesto.
   AddonRemoto muitos[18] = {0};
   for (int i = 0; i < 18; i++) {
     snprintf(muitos[i].nome, sizeof muitos[i].nome, "Addon %d", i + 1);
@@ -272,21 +280,32 @@ int main(void) {
     addons_base_por_id("app.xperience.11111111-1111-1111-1111-111111111111"),
     "https://addon-1.test");
 
-  // 16 providers return 20 subtitles each. The global list holds 256 and
-  // distributes rounds: the last provider must also show up.
+  // All 20 results from each of the 16 subtitle providers must survive.
   addons_buscar_legendas("tt1234567", "movie");
   for (int espera = 0; espera < 3000 && !addons_legendas_prontas(); espera++) usleep(1000);
-  conferir("legendas de multiplos provedores", addons_n_legendas(), LEG_MAX);
-  { int viuUltimo = 0;
+  conferir("legendas de multiplos provedores", addons_n_legendas(), 16*20);
+  { int viuUltimo = 0, viuNome = 0, viuFps = 0, viuFallback = 0, viuSemNome = 0;
     for (int j = 0; j < addons_n_legendas(); j++) {
       const Legenda *l = addons_legenda(j);
       if (l && !strcmp(l->provedor, "Addon 17")) viuUltimo = 1;
+      if (l && strstr(l->url, "/2/0.srt")) {
+        viuNome = !strcmp(l->arquivo, "Teste.S01E01.srt") &&
+                  !strcmp(l->lancamento, "Teste.S01E01.WEB-DL");
+        viuFps = l->fps > 23.975 && l->fps < 23.977;
+      }
+      if (l && strstr(l->url, "/2/1.srt"))
+        viuFallback = !strcmp(l->arquivo, "Teste.S01E02.srt");
+      if (l && strstr(l->url, "/2/5.srt")) viuSemNome = !l->arquivo[0];
     }
     conferir("ultimo provedor de legenda presente", viuUltimo, 1);
+    conferir("nome e release preservados", viuNome, 1);
+    conferir("fpsMilli convertido", viuFps, 1);
+    conferir("fileName alternativo", viuFallback, 1);
+    conferir("sem nome permanece sem match", viuSemNome, 1);
   }
 
-  // Two AIOStreams configurations with the same name must be queried
-  // and show up as separate providers in the source sheet.
+  // Duas configuracoes do AIOStreams com o mesmo nome devem ser consultadas
+  // e aparecer como provedores separados na folha de fontes.
   { AddonRemoto duas[2] = {0}, exportadas[2] = {0};
     for (int i = 0; i < 2; i++) {
       snprintf(duas[i].nome, sizeof duas[i].nome, "AIOStreams");
@@ -313,8 +332,8 @@ int main(void) {
     conferirTexto("fonte da segunda", nomesPublicados[1], "AIOStreams (2)");
     addons_exportar(exportadas, 2);
     conferirTexto("nome da conta preservado", exportadas[1].nome, "AIOStreams");
-    // An installation may not have this title. It is still queried and the sheet
-    // must be able to show it as an empty tab via the installed list.
+    // Uma instalacao pode nao ter este titulo. Ela continua consultada e a
+    // folha deve poder mostra-la como aba vazia pela lista de instalados.
     resp[1] = "{\"streams\":[]}";
     pedidosExemplo = pedidosAntigo = 0;
     addons_buscar("tt8888888", "movie");
@@ -325,7 +344,7 @@ int main(void) {
     conferirTexto("segunda aba nomeada", addons_nome(1), "AIOStreams (2)");
   }
 
-  // Long configurations, like Comet's, must not stop at byte 599.
+  // Configuracoes longas, como a do Comet, nao podem parar no byte 599.
   { AddonRemoto longo = {0}, exportado = {0};
     char pedido[ADD_REQUEST_URL_MAX];
     size_t inicio;

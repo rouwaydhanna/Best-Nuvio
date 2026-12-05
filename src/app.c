@@ -1,16 +1,17 @@
-// Screen router.
+#include "watch_service.h"
+// Roteador de telas.
 //
-// Before this, main.c decided between home and detail with an if. With menu, search,
-// library, ajustes and player, that if would become a tangle where each screen
-// has to know about the others — and the rule of "who eats the key" would be scattered
-// across six files. Here there is a CURRENT screen and a single order of
-// priority, written in one place.
+// Antes disto o main.c decidia entre home e detalhe com um if. Com menu, busca,
+// biblioteca, ajustes e player, esse if viraria um emaranhado onde cada tela
+// precisa saber das outras — e a regra de "quem come a tecla" ficaria espalhada
+// por seis arquivos. Aqui existe uma tela CORRENTE e uma unica ordem de
+// prioridade, escrita num lugar so.
 //
-// Order of who receives the D-pad, from top to bottom:
-//   1. player  — covers the whole screen
-//   2. detail  — layer over the current screen
-//   3. menu    — layer over the current screen
-//   4. the current screen (home, search, library or ajustes)
+// Ordem de quem recebe o D-pad, de cima para baixo:
+//   1. player  — cobre a tela inteira
+//   2. detalhe — camada sobre a tela corrente
+//   3. menu    — camada sobre a tela corrente
+//   4. a tela corrente (home, busca, biblioteca ou ajustes)
 #include "ponteiro.h"
 #include "app.h"
 #include "registro.h"
@@ -30,7 +31,7 @@
 #include "arteescolha.h"
 #include "vertudo.h"
 #include "guia.h"
-#include "guialembrete.h"   /* notice of the guide's programme reminder */
+#include "guialembrete.h"   /* aviso do lembrete de programa do guia */
 #include "epg.h"
 #include "posplay.h"
 #include "ctxmenu.h"
@@ -96,24 +97,24 @@
 #include <stdlib.h>
 #include <time.h>
 
-// A debrid link expires in minutes; one minute is enough slack for the user to
-// press Play right after opening the title without paying for an extra search.
+// Link de debrid expira em minutos; um minuto e folga suficiente para o usuario
+// apertar Reproduzir logo depois de abrir o titulo sem pagar uma busca a mais.
 #define NV_LINK_VALIDO_MS 60000
-// A URL can answer the probe well and still hang when the player
-// opens the real content. A movie does not go through the channel watchdog, so without this
-// deadline the screen stays on "loading" forever and the person has to open the
-// sheet to choose another source by hand.
+// Uma URL pode responder bem a sonda e ainda assim travar quando o player
+// abre o conteudo real. Filme nao passa pelo watchdog de canal, entao sem este
+// prazo a tela fica em "carregando" para sempre e a pessoa precisa abrir a
+// folha para escolher outra fonte na mao.
 #define VOD_FONTE_PRAZO_MS 30000
 #define VOD_FONTE_BUFFER_MS 30000
-// HOW MANY SOURCES THE AUTOMATIC MODE HANDS THE PLAYER IN ONE PLAYBACK: the first
-// plus those of "Outra fonte se falhar" in Ajustes. Up to 1.4.3 it was 8 fixed, and
-// each one is one more file on the debrid account (issue #130).
+// QUANTAS FONTES O AUTOMATICO ENTREGA AO PLAYER NUMA REPRODUCAO: a primeira
+// mais as de "Outra fonte se falhar" em Ajustes. Ate a 1.4.3 eram 8 fixas, e
+// cada uma e um arquivo a mais na conta de debrid (issue #130).
 #define VOD_FONTE_MAX_TENTATIVAS (1 + ajustes_fonte_repor())
 
-// TEST DOOR: "abrir:tt0121955" in /tmp/nuvio-key (main.c) opens the title
-// by the same path as a recommendation or notice — without navigating to it
-// by arrows. Getting to South Park through search with the on-screen keyboard is dozens of
-// keys; here it is one line.
+// PORTA DE TESTE: "abrir:tt0121955" em /tmp/nuvio-key (main.c) abre o titulo
+// pelo mesmo caminho de uma recomendacao ou aviso — sem navegar ate ele por
+// setas. Chegar em South Park pela busca com o teclado da tela sao dezenas de
+// teclas; aqui e uma linha.
 static char abrirTeste[64];
 void app_abrir_titulo(const char *imdb) {
   snprintf(abrirTeste, sizeof abrirTeste, "%s", imdb ? imdb : "");
@@ -122,17 +123,17 @@ void app_abrir_titulo(const char *imdb) {
 static int aguardandoFonte;
 static Tela perfilVoltarTela;
 static int perfilTrocaPelaBarra;
-// Episode that the "Continuar assistindo" card ANNOUNCED when OK asked
-// to play (issue #93). Armed in the home_pediu_tocar branch and consumed by the
-// detail_pediu_reproduzir branch, in place of episodioAlvo — which at this
-// moment does not yet have the episode list nor the "next" that
-// continuar_desenhar computed to draw the card.
+// Episodio que o card de "Continuar assistindo" ANUNCIAVA quando o OK pediu
+// para tocar (issue #93). Armado no ramo home_pediu_tocar e consumido pelo
+// ramo de detail_pediu_reproduzir, no lugar do episodioAlvo — que neste
+// instante ainda nao tem a lista de episodios nem o "proximo" que
+// continuar_desenhar calculou para desenhar o card.
 static int cwTocarT, cwTocarE;
 static pthread_t fioFonte;
-static int fioFonteVivo;                  // 0 = channel chose without the thread
+static int fioFonteVivo;                  // 0 = canal escolheu sem o fio
 static _Atomic int fonteEscolhida = -2;   // release/acquire entre verificacao e UI
-// Stalker's create_link blocks the network. The request carries a copy of the id;
-// no network thread reads player_id_canal(), which may change during a zap.
+// O create_link do Stalker bloqueia a rede. O pedido leva uma copia do id;
+// nenhum fio de rede le player_id_canal(), que pode mudar durante um zap.
 static _Atomic unsigned stalkerGeracao;
 enum { FJOB_IDLE, FJOB_RUNNING, FJOB_DONE };
 enum { FJOB_NONE, FJOB_ADDON, FJOB_CANAL, FJOB_STALKER };
@@ -154,47 +155,47 @@ static unsigned fontePendenteGeracao;
 static char fontePendenteId[80];
 static int stalkerRenovando;
 
-// CHANNEL WATCHDOG. The per-source check (stream_primeira_boa) costs up to
-// ~20 s with dead candidates — measured in the log: 4 of them blew the timeout and
-// the channel opened after 19 s of "loading". For live TV the addon's list
-// already comes curated (FrostView sends FHD/HD/SD in order), so the channel goes
-// STRAIGHT to the first source and this pair watches: it did not open in ~12 s or the
-// player flagged an error, try the next in the list without asking the owner anything.
-// The sheet was opened with a player WAITING for a source (ajustes_fonte_manual).
-// It serves one question only: if it closes with no choice, who tells the player?
-// Without this, leaving the sheet with Back would leave the screen on "loading"
-// forever — the source request had already been consumed and nobody else would come.
+// WATCHDOG DE CANAL. A verificacao por fonte (stream_primeira_boa) custa ate
+// ~20 s com candidatas mortas — medido no log: 4 delas estouraram o timeout e
+// o canal abriu depois de 19 s de "carregando". Para TV ao vivo a lista do
+// addon ja vem curada (FrostView manda FHD/HD/SD na ordem), entao o canal vai
+// DIRETO para a primeira fonte e este par vigia: nao abriu em ~12 s ou o
+// player marcou erro, tenta a proxima da lista sem pedir nada ao dono.
+// A folha foi aberta com um player ESPERANDO fonte (ajustes_fonte_manual).
+// Serve para uma pergunta so: se ela fechar sem escolha, quem avisa o player?
+// Sem isto, sair da folha com Voltar deixaria a tela em "carregando" para
+// sempre — o pedido de fonte ja tinha sido consumido e ninguem mais viria.
 static int    folhaParaTocar;
-// How many consecutive link renewals a portal channel gets before becoming an
-// error. Three: a link that expired renews on the first; a portal that is down
-// fails all three and stops trying in ~36 s instead of never.
+// Quantas renovacoes de link seguidas um canal de portal ganha antes de virar
+// erro. Tres: um link que expirou renova na primeira; um portal fora do ar
+// falha nas tres e para de tentar em ~36 s em vez de nunca.
 #define CANAL_STALKER_TENTATIVAS 3
 static int    stalkerTentativas;
-static int    canalFonteIdx = -1;         // index in the streams list, -1 = outside
-static Uint32 canalFonteDesde;            // when the current source was requested
-// Only the automatic mode uses the fallback. A manual choice is an explicit
-// decision of the owner and must not be swapped for another source behind the screen's back.
+static int    canalFonteIdx = -1;         // indice na lista de streams, -1 = fora
+static Uint32 canalFonteDesde;            // quando a fonte atual foi pedida
+// So o automatico usa o fallback. Uma escolha manual e uma decisao explicita
+// do dono e nao pode ser trocada por outra fonte por tras da tela.
 static int    fonteVODAutomatica;
 static int    fonteVODTentativas;
 static Uint32 fonteVODDesde;
 static void limparFonteVOD(void);
 #define CANAL_FONTE_PRAZO_MS 12000
-// SHORT DEADLINE for a source that HAS ALREADY PROVEN to be bad. The playlist check
-// (stream_canal_primeira_viva) classifies each candidate before playing; when
-// the chosen one is merely "mute" — it did not return the playlist within 3 s — giving it the
-// same 12 s as a healthy source would stack wait upon wait. MEASURED on the LG on a
-// channel that was down: 3 s of checking + 12 s of watchdog PER SOURCE.
-// The 12 s still apply to the LIVE source, which is where they exist to
-// serve: a heavy 4K channel legitimately takes that long to open.
+// PRAZO CURTO para fonte que JA PROVOU estar ruim. A conferencia de playlist
+// (stream_canal_primeira_viva) classifica cada candidata antes de tocar; quando
+// a escolhida e apenas "muda" — nao devolveu a playlist em 3 s — dar a ela os
+// mesmos 12 s de uma fonte sadia e somar espera sobre espera. MEDIDO na LG num
+// canal fora do ar: 3 s de conferencia + 12 s de watchdog POR FONTE.
+// Os 12 s continuam valendo para a fonte VIVA, que e onde eles existem para
+// servir: um canal 4K pesado legitimamente demora isso para abrir.
 #define CANAL_FONTE_PRAZO_MUDA_MS 4000
-// FREEZE AFTER OPENING. A live channel with 12 s of frozen picture has already
-// lost — unlike a movie, there is nothing to recover by waiting: what
-// passed, passed. The number is the same as the opening deadline on purpose, and for
-// the same scale reason: a network spike that fills the buffer again
-// ends MUCH sooner than that, so what survives 12 s is not a spike, it is a dead
-// source. Going lower risks switching source on a hiccup that would have passed.
+// TRAVA DEPOIS DE ABRIR. Um canal ao vivo com 12 s de imagem congelada ja
+// perdeu — ao contrario de um filme, nao ha nada para recuperar esperando: o
+// que passou, passou. O numero e o mesmo do prazo de abertura de proposito, e
+// pelo mesmo motivo de escala: um pico de rede que enche o buffer de novo
+// termina MUITO antes disso, entao o que sobrevive a 12 s nao e pico, e fonte
+// morta. Baixar mais arrisca trocar de fonte num engasgo que ia passar.
 #define CANAL_TRAVA_MS 12000
-#define CANAL_ABRE_TETO_MS 45000   // with a full buffer and no frame; see the watchdog
+#define CANAL_ABRE_TETO_MS 45000   // com buffer cheio e sem quadro; ver o watchdog
 
 static PerfilDados perfilPendente;
 static int perfilSucesso;
@@ -207,8 +208,8 @@ static void *carregarPerfil(void *u) {
   PerfilDados novo={0};
   int sucesso=trakt_perfil(&novo);
   pthread_mutex_lock(&perfilTrava);
-  // An account/profile switch invalidates the response. The worker finishes, but never
-  // publishes an old identity nor leaves a stale snapshot in the queue.
+  // A troca de conta/perfil invalida a resposta. O worker termina, mas nunca
+  // publica uma identidade antiga nem deixa um snapshot obsoleto na fila.
   if(pedido->geracao==atomic_load_explicit(&perfilGeracao,memory_order_acquire) &&
      atomic_load_explicit(&perfilCarga,memory_order_relaxed)==1 && sessao_logada() &&
      perfis_ativo()==pedido->perfil && !strcmp(sessao_usuario(),pedido->conta)){
@@ -241,25 +242,25 @@ static void pedirPerfil(void) {
   else { free(pedido); atomic_store(&perfilCarga,0); perfil_definir_erro("Nao foi possivel iniciar a consulta. Tente novamente."); }
 }
 
-// The check makes one request per candidate source and blocks; on a
-// thread of its own the screen keeps going at 60fps showing "Abrindo fonte" (Opening source).
+// A verificacao faz uma requisicao por fonte candidata e bloqueia; num fio
+// proprio a tela segue em 60fps mostrando "Abrindo fonte".
 static void *escolherFonte(void *u) {
   FonteJob *job = u;
-  // Up to 8: in a typical list of 12, the first ones are usually from the same
-  // provider and fail together when the file is not cached. Testing few
-  // returned "no source works" with good sources just ahead. It is 8 AT
-  // MOST and one at a time, stopping at the first that works; with "Primeira da
-  // lista" streams.c reduces it to 1 (issue #130).
+  // Ate 8: numa lista tipica de 12, as primeiras costumam ser do mesmo
+  // provedor e falham juntas quando o arquivo nao esta em cache. Testar poucas
+  // devolvia "nenhuma fonte serve" com fontes boas logo adiante. Sao 8 NO
+  // MAXIMO e uma por vez, parando na primeira que serve; com "Primeira da
+  // lista" streams.c reduz para 1 (issue #130).
   job->resultado = stream_primeira_boa(8);
   atomic_store_explicit(&job->estado, FJOB_DONE, memory_order_release);
   return NULL;
 }
-// THE SAME FOR A CHANNEL, off the drawing thread. stream_canal_primeira_viva
-// creates the probe threads and JOINS them — and it was called straight from the
-// drawing loop: each channel opened in the guide cost up to CANAL_PRAZO_S (3 s) of
-// frozen screen, measured on the owner's C9 (21/09/2026: `upd=3012` on every channel, "the
-// guide keeps freezing"). The watchdog deadline is also decided here, with the
-// class of the chosen one, and read by the loop when fonteEscolhida stops being -2.
+// O MESMO PARA CANAL, fora do fio de desenho. stream_canal_primeira_viva
+// cria os fios da sonda e os JOINTA — e era chamada direto do laco de
+// desenho: cada canal aberto no guia custava ate CANAL_PRAZO_S (3 s) de tela
+// parada, medido na C9 do dono (21/09/2026: `upd=3012` em todo canal, "o
+// guia fica travando"). O prazo do watchdog e decidido aqui tambem, com a
+// classe da escolhida, e lido pelo laco quando fonteEscolhida deixa de ser -2.
 static Uint32 canalFontePrazo;
 static void *escolherFonteCanal(void *u) {
   FonteJob *job = u;
@@ -267,9 +268,9 @@ static void *escolherFonteCanal(void *u) {
   e = stream_canal_primeira_viva(8);
   job->prazo = (e >= 0 && !stream_canal_prazo_longo(e))
                   ? CANAL_FONTE_PRAZO_MUDA_MS : CANAL_FONTE_PRAZO_MS;
-  // -1 only happens when ALL answered saying they have no segment.
-  // Then there is nothing to try, but the first in the list with the watchdog is still
-  // better than an error screen with no attempt at all.
+  // -1 so acontece quando TODAS responderam dizendo que nao tem segmento.
+  // Ai nao ha o que tentar, mas a primeira da lista com o watchdog ainda e
+  // melhor que uma tela de erro sem nenhuma tentativa.
   if (e < 0) e = stream_automatico();
   job->resultado = e;
   atomic_store_explicit(&job->estado, FJOB_DONE, memory_order_release);
@@ -279,9 +280,9 @@ static void *escolherFonteStalker(void *u) {
   FonteJob *job = u;
   char url[4096];
   int ok = stalker_resolver(job->id, url, sizeof url);
-  // The worker publishes only to its own job. The consumer checks the generation and the
-  // id after the acquire; no old response touches the current session's
-  // mailbox.
+  // O worker publica somente no seu job. O consumidor confere a geracao e o
+  // id depois do acquire; nenhuma resposta velha toca o mailbox da sessao
+  // corrente.
   snprintf(job->url, sizeof job->url, "%s", ok ? url : "");
   job->resultado = ok ? 0 : -1;
   atomic_store_explicit(&job->estado, FJOB_DONE, memory_order_release);
@@ -304,7 +305,7 @@ static void limparFonteVOD(void) {
 static int iniciarFonteJob(int tipo, unsigned geracao, const char *id, int renovando) {
   FonteJob *job = &fonteJob;
   if (fioFonteVivo || atomic_load_explicit(&job->estado, memory_order_acquire) != FJOB_IDLE)
-    return 1; // single-flight: the caller schedules and the polling starts later
+    return 1; // single-flight: o chamador agenda e o polling inicia depois
   job->tipo = FJOB_NONE;
   job->renovando = 0;
   job->resultado = -1;
@@ -347,28 +348,28 @@ static int pedirFonteJob(int tipo, unsigned geracao, const char *id, int renovan
 
 static Tela tela = TELA_HOME;
 static int sair = 0;
-static int saiuPorCima;       // UP at the upper limit hands focus to the menu
-// The bar is a navigation layer, but it cannot compete with the TV Guide nor
-// with a minimised channel. Keeping the rule here prevents each screen from inventing its
-// own notion of PiP/Guide.
+static int saiuPorCima;       // CIMA no limite superior entrega foco ao menu
+// A barra e uma camada de navegacao, mas nao pode disputar o Guia de TV nem
+// um canal minimizado. Manter a regra aqui evita que cada tela invente sua
+// propria nocao de PiP/Guia.
 static int sidebar_permitida(void) {
   return tela != TELA_GUIA && !player_mini_ativo();
 }
-// perfis_ativo() at the moment the selection screen opened. It serves only one
-// question: did the person SWITCH profile, or confirm the same one? Now that the screen
-// appears on every startup, confirming the same profile is the common case — and a reload
-// (invalidating Trakt, reapplying settings, a whole sync cycle of ~8
-// requests) on a profile that did not change would be paying the switching price on every
-// opening of the app.
+// perfis_ativo() no instante em que a tela de escolha abriu. So serve para uma
+// pergunta: a pessoa TROCOU de perfil, ou confirmou o mesmo? Agora que a tela
+// aparece a cada arranque, confirmar o mesmo perfil e o caso comum — e recarga
+// (invalidar o Trakt, reaplicar ajustes, um ciclo de sync inteiro de ~8
+// requisicoes) num perfil que nao mudou seria pagar o preco da troca em toda
+// abertura do app.
 static int perfilAntes = 1;
-// The selection finishes first; the Home only becomes visible after this profile's
-// resume has gone through the metadata addon (or the network deadline).
+// A escolha termina primeiro; a Home so fica visivel depois que a retomada
+// deste perfil passou pelo addon de metadados (ou pelo prazo de rede).
 static int entrandoPerfil;
 static Uint32 entrandoPerfilEm;
 
-// The detail needs the REAL rectangle of where the card came from so the flight can start
-// from there. Each screen that opens a title hands over its own; when none does
-// (the case of the menu or of an index coming from outside), it falls back to the whole screen.
+// O detalhe precisa do retangulo REAL de onde o card saiu para o voo comecar
+// dali. Cada tela que abre um titulo entrega o seu; quando nenhuma entrega
+// (caso do menu ou de um indice vindo de fora), cai para a tela inteira.
 static void abrirTitulo(const HomeItem *it) {
   const CatItem *c;
   if (!it || !it->arte) return;
@@ -380,13 +381,13 @@ static void abrirTitulo(const HomeItem *it) {
       c = cat_item(it->indice);
     }
   }
-  // ITEM WITH ID "tmdb:<n>" — a search result from a TMDB addon (the owner,
-  // 20/09/2026: "there are titles from search that when opened come with no art and
-  // no information"). The detail asks Cinemeta for everything by imdb, and
-  // /meta/series/tmdb:456.json answers 404: no seasons, no episodes,
-  // addons with no source. Resolution through TMDB/Cinemeta continues in the
-  // background, but the detail opens already with the result's art. If that lookup
-  // fails, OK still needs to show the chosen title.
+  // ITEM COM ID "tmdb:<n>" — resultado de busca de um addon do TMDB (o dono,
+  // 20/09/2026: "tem titulos da busca que quando abre nao vem com as artes e
+  // informacoes nenhuma"). O detalhe pede tudo ao Cinemeta por imdb, e
+  // /meta/series/tmdb:456.json responde 404: sem temporadas, sem episodios,
+  // addons sem fonte. A resolucao pelo TMDB/Cinemeta continua em segundo
+  // plano, mas o detalhe abre ja com a arte do resultado. Se essa consulta
+  // falhar, o OK ainda precisa mostrar o titulo escolhido.
   if (c && !c->imdbFonte[0] &&
       (!strncmp(c->imdb, "tmdb:", 5) ||
        (strncmp(c->imdb, "tt", 2) && c->tmdb > 0)) && desc_chave_tmdb() &&
@@ -402,15 +403,15 @@ static void abrirPorIndice(int i) {
   if (!c || (!c->backdrop[0] && !c->poster[0])) return;
   HomeItem it;
   GfxRect tudo = { 0, 0, NV_TELA_W, NV_TELA_H };
-  // The `it` is on the STACK and this function filled in all the fields EXCEPT the index —
-  // which went as garbage. As the library and search open through here, any
-  // title chosen in them led to the same movie. The home did not suffer because it
-  // hands over the whole HomeItem, already with the index.
+  // O `it` e da PILHA e esta funcao preenchia todos os campos MENOS o indice —
+  // que ia como lixo. Como a biblioteca e a busca abrem por aqui, qualquer
+  // titulo escolhido nelas levava ao mesmo filme. A home nao sofria porque ela
+  // entrega o HomeItem inteiro, ja com o indice.
   //
-  // The field exists precisely because of this defect, and its comment in
-  // home.h already warned: "faltava, e por isso o detalhe abria sempre o item 0" (it was missing, and that is why the detail always opened item 0).
-  // Zeroing the struct beforehand guarantees that the next new field is born defined instead
-  // of repeating the story.
+  // O campo existe exatamente por causa deste defeito, e o comentario dele em
+  // home.h ja avisava: "faltava, e por isso o detalhe abria sempre o item 0".
+  // Zerar a struct antes garante que o proximo campo novo nasca definido em vez
+  // de repetir a historia.
   memset(&it, 0, sizeof it);
   it.indice = i;
   it.rect = tudo;
@@ -421,10 +422,10 @@ static void abrirPorIndice(int i) {
   abrirTitulo(&it);
 }
 
-// Builds the id the addons expect. For a series it is "tt1234567:season:episode";
-// without the two numbers the response comes back EMPTY with HTTP 200, and that is why
-// addons_buscar hard-coded ":1:1" — which made the whole series show the sources of
-// episode 1, whichever was chosen.
+// Monta o id que os addons esperam. Para serie e "tt1234567:temporada:episodio";
+// sem os dois numeros a resposta volta VAZIA com HTTP 200, e era por isso que o
+// addons_buscar cravava ":1:1" — o que fazia toda a serie mostrar as fontes do
+// episodio 1, qualquer que fosse o escolhido.
 static void idDoAlvo(const CatItem *ci, char *dst, size_t n) {
   int t = 0, e = 0;
   const char *id;
@@ -436,20 +437,24 @@ static void idDoAlvo(const CatItem *ci, char *dst, size_t n) {
           ci->temporada > 0 ? ci->temporada : 1;
       e = ci->episodio > 0 ? ci->episodio : 1;
     }
+    if (ci->imdbFonte[0] && t == 1) {
+      int arco = seriealias_monster_temporada(ci->titulo);
+      if (arco > 0) t = arco;
+    }
     snprintf(dst, n, "%s:%d:%d", id, t, e);
   }
   else
     snprintf(dst, n, "%s", id);
 }
 
-// The Diagnostico screen was opened by the 1.4.2 card, not by Ajustes.
+// A tela de Diagnostico foi aberta pelo cartao da 1.4.2, nao por Ajustes.
 static int diagDaHome;
 
 static void trocarTela(Tela nova) {
   if (nova == tela) return;
   tela = nova;
-  // Each screen resets its own state when opened: going back to search with
-  // the text from two navigations ago would be junk, not useful memory.
+  // Cada tela zera o proprio estado ao ser aberta: voltar para a busca com o
+  // texto de duas navegacoes atras seria lixo, nao memoria util.
   switch (tela) {
     case TELA_EXPLORAR:   explorar_iniciar();   break;
     case TELA_GUIA:       guia_abrir();         break;
@@ -469,8 +474,8 @@ static void alvoPlayer(char *alvo, size_t tam) {
   const char *id;
   int t, e;
   player_episodio_atual(&t, &e);
-  // Channel on air: the id frozen at open time wins over the index, which a
-  // catalog republish may already have pointed at a different item.
+  // Canal no ar: o id congelado na abertura vence o indice, que uma
+  // republicacao do catalogo ja pode ter apontado para outro item.
   if (player_id_canal()[0]) { snprintf(alvo,tam,"%s",player_id_canal()); return; }
   if (!c) { alvo[0] = 0; return; }
   id = cat_id_fonte(c);
@@ -480,12 +485,12 @@ static void alvoPlayer(char *alvo, size_t tam) {
 static void buscarParaPlayer(void) {
   char alvo[64]; alvoPlayer(alvo,sizeof alvo);
   const char *idC = player_id_canal();
-  // A new episode opens a new cycle of sources. The automatic source of the
-  // previous episode must not contaminate the watchdog or the exclusion list.
+  // Episodio novo abre um ciclo novo de fontes. A fonte automatica do
+  // episodio anterior nao pode contaminar o watchdog nem a lista de exclusao.
   limparFonteVOD();
-  // STAMP THE TARGET BEFORE ASKING (issue #101). The list that comes back now
-  // knows which episode it belongs to; without this nobody can tell "the list
-  // for E6" from "the list for E5 that nobody invalidated". See streams.h.
+  // CARIMBA O ALVO ANTES DE PEDIR (issue #101). A lista que voltar passa a
+  // saber de que episodio ela e; sem isto ninguem consegue distinguir "a lista
+  // do E6" de "a lista do E5 que ninguem invalidou". Ver streams.h.
   stream_definir_alvo(alvo);
   if (idC[0]) { addons_buscar(alvo,"tv"); addons_buscar_legendas(alvo,"tv"); return; }
   {
@@ -496,16 +501,16 @@ static void buscarParaPlayer(void) {
     }
   }
 }
-// BASE ID OF THE TITLE BEING PLAYED, without ":season:episode".
+// ID BASE DO TITULO EM JOGO, sem ":temporada:episodio".
 //
-// It is the key of the source preference, and it is the TITLE's on purpose:
-// issue #56 asks that the next episode stay on the previous one's source, so
-// one record per episode would be useless — it would only exist after the
-// person had already chosen on that episode.
+// E a chave da preferencia de fonte, e ela e DO TITULO de proposito: o issue
+// #56 pede que o episodio seguinte continue na fonte do anterior, entao um
+// registro por episodio nao serviria para nada — ele so existiria depois de a
+// pessoa ja ter escolhido naquele episodio.
 //
-// A live channel has no preference: its list is different on every zap, the
-// "provider" is the same for all of the addon's channels, and what rules there
-// is the dead-source watchdog. It returns empty, and empty turns all this off.
+// Canal ao vivo nao tem preferencia: a lista dele e outra a cada zapeada, o
+// "provedor" e o mesmo para todos os canais do addon, e ali quem manda e o
+// watchdog de fonte morta. Devolve vazio, e vazio desliga tudo isto.
 static void idBaseDoTitulo(char *dst, size_t tam) {
   const CatItem *c;
   if (tam) dst[0] = 0;
@@ -543,17 +548,16 @@ static void episodioDoDetalhe(void) {
   player_definir_episodio(t,e);
 }
 
-// Stalker portal channel: the source does NOT come from an addon, and the
-// link is single-use.
+// Canal de portal Stalker: a fonte NAO vem de addon, e o link e de uso unico.
 //
-// Each playback asks for a new `create_link`. Storing the URL would be the one
-// mistake this path does not forgive: it lasts minutes, and what survives
-// pause, zap and reopening the app is the `cmd`, which lives in stalker.c.
+// Cada reproducao pede um `create_link` novo. Guardar a URL seria o unico erro
+// que este caminho nao perdoa: ela vale minutos, e o que sobrevive a pausa, ao
+// zap e a reabertura do app e o `cmd`, que mora em stalker.c.
 //
-// Blocks ~200-600 ms on the TV, on the drawing thread. It is the same cost the
-// addon branch next to it already pays: stream_canal_primeira_viva creates
-// threads and JOINS them here, spending up to half a second per dead source.
-// One request is less than that, and the channel will not open without it.
+// Bloqueia ~200-600 ms na TV, no fio de desenho. E o mesmo custo que o ramo de
+// addon ao lado ja paga: stream_canal_primeira_viva cria fios e os JOINTA
+// aqui, gastando ate meio segundo por fonte morta. Uma requisicao e menos que
+// isso, e o canal nao abre sem ela de qualquer jeito.
 static int montarCanalStalker(const char *id, const char *url) {
   Stream s;
   if (!id || !id[0] || !url || !url[0]) return -1;
@@ -566,9 +570,8 @@ static int montarCanalStalker(const char *id, const char *url) {
   return 0;
 }
 
-// Xtream channel: the URL is stable and comes from the registration (see
-// xtream.h). It does not hit the network; it is the same list format as ONE
-// source of the Stalker portal.
+// Canal Xtream: a URL e estavel e nasce do cadastro (ver xtream.h). Nao vai a
+// rede; e o mesmo formato de lista de UMA fonte do portal Stalker.
 static int resolverCanalXtream(void) {
   Stream s;
   char url[4096];
@@ -582,10 +585,9 @@ static int resolverCanalXtream(void) {
   return 0;
 }
 
-// Only a single worker may exist. The drawing thread only joins after DONE;
-// while RUNNING, a switch invalidates by generation and schedules the next
-// request. This way Xtream (synchronous) does not wait for Stalker and addon
-// does not reuse the handle.
+// Um unico worker pode existir. O fio de desenho so junta depois de DONE;
+// enquanto RUNNING, uma troca invalida por geracao e agenda o pedido seguinte.
+// Assim Xtream (sincrono) nao espera Stalker e addon nao reutiliza o handle.
 static void processarFonteJob(void) {
   FonteJob *job = &fonteJob;
   int tipo, renovando, resultado, estado, mesmoId = 1;
@@ -630,7 +632,7 @@ static void processarFonteJob(void) {
           else player_erro_fonte();
         }
       }
-      aplicar = 0; // renewal was already applied here, never in the generic block
+      aplicar = 0; // renovacao ja foi aplicada aqui, nunca no bloco generico
     } else if (aplicar && mesmoId &&
                (player_aberto() || player_mini_ativo()) && !player_quer_sair() &&
                resultado == 0 && url[0] &&
@@ -644,9 +646,8 @@ static void processarFonteJob(void) {
     fonteEscolhida = resultado;
     if (tipo == FJOB_CANAL) canalFontePrazo = prazo;
   }
-  // The old job has been collected. Only now can the slot receive the request
-  // that stayed pending during the switch; a new generation makes the pending
-  // one obsolete.
+  // O job antigo foi recolhido. Só agora o slot pode receber o pedido que
+  // ficou pendente durante a troca; uma geracao nova torna o pendente obsoleto.
   if (fontePendenteTipo &&
       (fontePendenteRenovando || aguardandoFonte == 2) &&
       fontePendenteGeracao == fontePedidoGeracao &&
@@ -675,34 +676,30 @@ static void cancelarFonteSeSaiu(void) {
   }
 }
 
-// NO SOURCE, WITH THE CAUSE ON THE CARD (issue #112). Before this, the generic
-// card always came out: "Nao foi possivel abrir a fonte / Abra Fontes para
-// escolher outra opcao" (Could not open the source / Open Sources to choose
-// another option) — on a channel whose list came back empty, nothing was
-// opened and the Sources sheet would be empty, so both sentences sent the
-// person to a dead end. In record 1647 (Samsung) there were eight channels
-// like that and the report was "black screen". The cause already existed for
-// the sources sheet (addons_motivo_vazio); here it becomes the card's title.
-// With no known cause (list from cache, or there were sources and none worked)
-// the channel still gets a channel-specific phrase, and the movie keeps the
-// generic one.
+// NENHUMA FONTE, COM A CAUSA NO CARTAO (issue #112). Antes daqui saia sempre
+// o cartao generico: "Nao foi possivel abrir a fonte / Abra Fontes para
+// escolher outra opcao" — num canal cuja lista veio vazia, nada foi aberto e
+// a folha de Fontes estaria vazia, entao as duas frases mandavam a pessoa a
+// um lugar sem saida. No registro 1647 (Samsung) foram oito canais assim e o
+// relato foi "tela preta". A causa ja existia para a folha de fontes
+// (addons_motivo_vazio); aqui ela vira o titulo do cartao. Sem causa
+// conhecida (lista do cache, ou houve fonte e nenhuma serviu) o canal ainda
+// ganha uma frase de canal, e o filme fica com a generica.
 static void erroSemFonte(void) {
   char motivo[160];
   int canal = player_id_canal()[0] != 0;
   int semPlano = debrid_sem_plano();
-  // DEBRID ACCOUNT WITHOUT A PLAN comes before everything: it is the cause the
-  // person can fix, and "no source works" alone sent them looking for another
-  // source from the same service (records 1731-1774). The notice is marked as
-  // data.
+  // CONTA DE DEBRID SEM PLANO vem antes de tudo: e a causa que a pessoa pode
+  // resolver, e "nenhuma fonte serve" sozinho a mandava procurar outra fonte
+  // do mesmo servico (registros 1731-1774). O aviso fica marcado como dado.
   if (semPlano && !canal) {
     (void)debrid_sem_plano_novo();
     player_erro_fonte_motivo(i18n(debrid_sem_plano_frase(semPlano)),
         i18n("Abra Fontes para escolher uma fonte direta."));
   } else if (!canal && debrid_fora_de_cache() > 0) {
-    // NONE WORKED AND THERE WAS A NON-CACHED TORRENT (TorBox's "P2P"). The
-    // automatic mode does not order a download — it only plays what is ready —,
-    // but the sheet does. Without this sentence the person read "no source" on
-    // a full list.
+    // NENHUMA SERVIU E HAVIA TORRENT FORA DE CACHE (o "P2P" do TorBox). O
+    // automatico nao manda baixar — so toca o que esta pronto —, mas a folha
+    // manda. Sem esta frase a pessoa lia "nenhuma fonte" numa lista cheia.
     player_erro_fonte_motivo(i18n("As fontes torrent desta lista não estão no cache do debrid"),
         i18n("Abra Fontes e escolha uma: o serviço começa a baixar."));
   } else if (addons_motivo_vazio(motivo, sizeof motivo))
@@ -715,26 +712,24 @@ static void erroSemFonte(void) {
   else player_erro_fonte();
 }
 
-// TORRENT WITHOUT A URL, HAND-PICKED — TorBox's "P2P".
+// TORRENT SEM URL ESCOLHIDO A DEDO — o "P2P" do TorBox.
 //
-// The sheet handed the choice to player_definir_fonte(s->url), and for a
-// torrent that only has an infoHash the url is EMPTY: player_definir_fonte
-// returns silently and the player stays on "loading" forever. Records 1739
-// (1.4.1) and 2325 (1.4.3): "fonte escolhida: Torrentio 1080p" (source chosen)
-// and no "[video] URL" afterwards. Only the automatic mode went through the
-// debrid — and the automatic mode, on purpose, only plays what is cached. A
-// non-cached torrent on TorBox, therefore, did not play by any path.
+// A folha entregava a escolha a player_definir_fonte(s->url), e num torrent
+// que so tem infoHash a url e VAZIA: player_definir_fonte volta calado e o
+// player fica em "carregando" para sempre. Registros 1739 (1.4.1) e 2325
+// (1.4.3): "fonte escolhida: Torrentio 1080p" e nenhum "[video] URL" depois.
+// So o automatico passava pelo debrid — e o automatico, de proposito, so toca
+// o que esta em cache. Um torrent fora de cache no TorBox, portanto, nao
+// tocava por caminho nenhum.
 //
-// Here the choice goes to debrid_resolver_escolhido ON A THREAD OF ITS OWN (the
-// debrid network takes seconds, and the TV cannot stop drawing), which tells
-// the service to download what it does not have. When finished: play. While
-// still downloading: the card says who is downloading and how much is left,
-// instead of a frozen screen.
+// Aqui a escolha vai a debrid_resolver_escolhido NUM FIO PROPRIO (a rede do
+// debrid leva segundos, e a TV nao pode parar de desenhar), que manda o
+// servico baixar o que nao tem. Terminado: toca. Ainda baixando: o cartao
+// diz quem baixa e quanto falta, em vez da tela parada.
 //
-// ONE THREAD AT A TIME, like the source one. A new choice with one running
-// becomes PENDING and goes out when the previous one finishes; `torrentSessao`
-// goes up with each choice, and the response that arrives from an old choice
-// is discarded.
+// UM FIO POR VEZ, como o de fonte. Uma escolha nova com um em curso fica
+// PENDENTE e sai quando o anterior termina; `torrentSessao` sobe a cada
+// escolha, e a resposta que chega de uma escolha velha e descartada.
 typedef struct {
   _Atomic int estado;           // 0 livre, 1 rodando, 2 pronto
   int indice, resultado, pct;
@@ -773,8 +768,8 @@ static int iniciarTorrentJob(int indice, unsigned geracaoLista) {
   fioTorrentVivo = 1;
   return 0;
 }
-// Manual choice of a torrent: opens the player on "loading" (the caller has
-// already opened it) and asks the debrid for the url.
+// A escolha manual de um torrent: abre o player em "carregando" (quem chama
+// ja abriu) e pede a url ao debrid.
 static void pedirTorrentEscolhido(int indice) {
   torrentSessao++;
   torrentPendente = -1;
@@ -793,9 +788,9 @@ static void processarTorrentJob(void) {
   pthread_join(fioTorrent, NULL);
   fioTorrentVivo = 0;
   atomic_store_explicit(&j->estado, 0, memory_order_release);
-  // The response is only valid for the SAME choice, in the same list, with the
-  // player still waiting for it: a new episode, another chosen source or the
-  // player closed midway make the old response play nothing.
+  // A resposta so vale para a MESMA escolha, na mesma lista, com o player
+  // ainda esperando por ela: um episodio novo, outra fonte escolhida ou o
+  // player fechado no meio fazem a resposta velha nao tocar nada.
   valido = j->sessao == torrentSessao && player_aberto() && !player_quer_sair() &&
            stream_atual() == j->indice && stream_lista_geracao() == j->geracaoLista;
   if (valido) {
@@ -829,14 +824,13 @@ static void processarTorrentJob(void) {
   }
 }
 
-// Movies/series have no channel watchdog because there is no switching of
-// stations. Even so, the URL probe does not prove the decoder will accept the
-// file: some links answer HTTP 200 and the uMS stays in load with no error. If
-// the automatic mode fell into that case, it removes the candidate from the
-// queue and verifies the next; manual choice is left intact.
-// Requests verification of the next automatic candidate, with the player
-// session open. 0 when it could not even be requested (already showed the
-// error).
+// Filme/serie nao tem o watchdog de canal porque nao ha troca de emissora.
+// Ainda assim a sonda de URL nao prova que o decoder vai aceitar o arquivo:
+// alguns links respondem HTTP 200 e o uMS fica em load sem erro. Se o
+// automatico caiu nesse caso, tira a candidata da fila e verifica a proxima;
+// escolha manual fica intacta.
+// Pede a verificacao da proxima candidata automatica, com a sessao do player
+// aberta. 0 quando nem deu para pedir (ja mostrou o erro).
 static int pedirProximaFonteVOD(void) {
   unsigned geracao = novaGeracaoFonte();
   aguardandoFonte = 2;
@@ -878,16 +872,15 @@ static void tentarProximaFonteVOD(void) {
   marco("fonte VOD travou; tentando proxima");
 }
 
-// PLAY A CHANNEL, directly — the guide's "OK watches" and the CH+/- zap.
+// TOCAR UM CANAL, direto — o "OK assiste" do guia e o zap do CH+/-.
 //
-// The guide hands over a ready CatItem (full addon id, type "channel"): a
-// channel that has already passed through the catalog gets its index, the
-// others enter via cat_acrescentar — the player reads everything from
-// cat_item. It reuses the same teardown as the next episode: the old flow
-// stops before the new one asks for a source, and aguardandoFonte=1 sends the
-// choice to stream_primeira_boa, like the detail's Play — with no sources
-// sheet in between, which for a live channel would only get in the way of
-// zapping.
+// O guia entrega um CatItem pronto (id completo do addon, tipo "channel"):
+// canal que ja passou pelo catalogo ganha o indice dele, os demais entram por
+// cat_acrescentar — o player le tudo de cat_item. Reusa o mesmo encerramento
+// do episodio seguinte: o fluxo antigo para antes de o novo pedir fonte, e
+// aguardandoFonte=1 manda a escolha para stream_primeira_boa, como o
+// Reproduzir do detalhe — sem folha de fontes no meio, que para um canal ao
+// vivo so atrapalharia o zapear.
 static void tocarCanal(const CatItem *it) {
   int ni;
   if (!it || !it->imdb[0]) return;
@@ -897,21 +890,19 @@ static void tocarCanal(const CatItem *it) {
   limparFonteVOD();
   if (player_aberto()) player_encerrar();
   player_abrir(ni, NULL);
-  // cat_acrescentar and cat_definir_tudo run together: if a republish got in
-  // between the two, ni is no longer the channel. The mark guarantees the
-  // session.
+  // cat_acrescentar e cat_definir_tudo correm juntos: se uma republicacao
+  // atravessou os dois, ni ja nao e o canal. A marca garante a sessao.
   player_marcar_canal(it);
   novaGeracaoFonte();        // invalida qualquer resolver do canal anterior
   limparFontePendente();
-  canalFonteIdx = -1;             // new channel: watchdog re-arms at the end of the search
-  stalkerTentativas = 0;          // new channel: the renewal ceiling starts over
+  canalFonteIdx = -1;             // canal novo: watchdog arma de novo no fim da busca
+  stalkerTentativas = 0;          // canal novo: o teto de renovacao recomeca
   stalkerRenovando = 0;            // resposta de renovacao antiga sera descartada
-  // A portal channel is not in any addon: asking would mean waiting for the
-  // deadline of all of them to receive an empty list, with the person staring
-  // at "loading".
+  // Canal de portal nao esta em addon nenhum: perguntar seria esperar o prazo
+  // de todos eles para receber lista vazia, com a pessoa olhando "carregando".
   if (!stalker_e_id(it->imdb) && !xtream_e_id(it->imdb)) {
-    // Only the addon that published the channel answers for it; see alvoBase in
-    // addons.c and what FrostView being down used to cost.
+    // So o addon que publicou o canal responde por ele; ver alvoBase em
+    // addons.c e o que o FrostView fora do ar custava.
     addons_definir_origem(guia_canal_origem());
     addons_buscar(it->imdb, "tv");
     addons_definir_origem(NULL);
@@ -920,13 +911,12 @@ static void tocarCanal(const CatItem *it) {
   marco("guia: buscando fontes do canal");
 }
 
-// THE CHANNEL ON AIR GOES TO THE GUIDE, without reloading (25/09/2026). The
-// same flow only changes rectangle: from full screen (or the corner PiP) to
-// the 800x450 preview, with the window moving in steps
-// (player_minimizar_para_guia). The guide focuses the channel's row and stops
-// following the focus with the preview — only OK on another channel changes
-// what plays. It is the path for: Back on a channel opened from the guide,
-// Blue on the mini guide strip, and Guide on the bar with the PiP on air.
+// O CANAL NO AR VAI PARA O GUIA, sem recarregar (25/09/2026). O mesmo fluxo
+// muda so de retangulo: da tela cheia (ou do PiP de canto) para o preview
+// 800x450, com a janela andando em degraus (player_minimizar_para_guia). O
+// guia foca a linha do canal e deixa de seguir o foco com o preview — so OK
+// em outro canal troca o que toca. E o caminho de: Voltar num canal aberto
+// pelo guia, Azul na faixa do mini guia, e Guia na barra com o PiP no ar.
 static void guiaComCanalNoAr(void) {
   char id[80];
   float x, y, w, h;
@@ -943,12 +933,12 @@ static void guiaComCanalNoAr(void) {
   fflush(stdout);
 }
 
-// Did the home load? Without art in the package it does not load, and until
-// now that CRASHED the app: app_iniciar returned 0 and main exited with code
-// 1. On an owner's package this never happened because the art came along;
-// on a distributable package, which cannot carry anyone's art or credentials,
-// this was the behavior of EVERYONE's FIRST run — the app opened and closed,
-// before even the login screen.
+// A home carregou? Sem arte no pacote ela nao carrega, e ate agora isso
+// DERRUBAVA o app: app_iniciar devolvia 0 e o main saia com codigo 1. Num
+// pacote de dono isso nunca acontecia porque a arte ia junto; num pacote
+// distribuivel, que nao pode levar arte nem credencial de ninguem, esse era o
+// comportamento da PRIMEIRA execucao de todo mundo — o app abria e fechava,
+// antes mesmo da tela de login.
 static int homePronta;
 
 int app_iniciar(const char *dirArte) {
@@ -959,54 +949,48 @@ int app_iniciar(const char *dirArte) {
     printf("[app] sem arte no pacote: a home so aparece depois do primeiro sync\n");
   menu_iniciar();
   perfil_iniciar();
-  // BEFORE the first sync and the first discovery: salvos_aplicar_catalogo
-  // marks `naLista` in the cached catalog, so the panel and the Library
-  // already open correct on the first frame. Reading afterwards would make the
-  // local list flicker.
+  // ANTES do primeiro sync e da primeira descoberta: salvos_aplicar_catalogo
+  // marca `naLista` no catalogo do cache, entao o painel e a Biblioteca ja
+  // abrem certos no primeiro quadro. Ler depois faria a lista local piscar.
   salvos_iniciar();
-  // THE PINNED LISTS, FOR THE SAME REASON AND BEFORE THE FIRST HOME. A Trakt
-  // list that the Library brought to the Home only becomes a row when
-  // lst_iniciar reinjects its folder into colecoes.c; calling this only when
-  // OPENING the Library, the row would vanish from the home on every restart
-  // until the person went there.
+  // AS LISTAS FIXADAS, PELO MESMO MOTIVO E ANTES DA PRIMEIRA HOME. Uma lista do
+  // Trakt que a Biblioteca levou para a Home so vira fileira quando lst_iniciar
+  // reinjeta a pasta dela em colecoes.c; chamando isto so ao ABRIR a Biblioteca,
+  // a fileira sumiria da home a cada reinicio ate a pessoa passar por la.
   lst_iniciar();
   agenda_iniciar();
-  // THE REMEMBERED SOURCE, in the same way and for the same reason: it is read
-  // before the first Play, which may happen seconds after startup when the
-  // person opens straight into "Continue watching".
+  // A FONTE LEMBRADA, do mesmo jeito e pelo mesmo motivo: ela e lida antes do
+  // primeiro Reproduzir, que pode acontecer segundos depois do arranque quando
+  // a pessoa abre direto no "Continuar assistindo".
   fontepref_iniciar();
-  // THE HAND-PICKED ART (#142) too, before the first highlight: without it
-  // read, the hero would open on the automatic photo and change on the next
-  // frame.
+  // A ARTE ESCOLHIDA A MAO (#142) tambem, antes do primeiro destaque: sem ela
+  // lida, o hero abriria na foto automatica e trocaria no quadro seguinte.
   arteesc_iniciar();
-  // SAME REASON, ANOTHER LIST: the recommendations cache stores title and
-  // poster, so the Social tab of the BLUE panel draws on the first frame,
-  // before a catalog exists and before the network answers. This does not open
-  // a connection — that is done by recomenda_verificar, further down, with the
-  // home already up.
+  // MESMA RAZAO, OUTRA LISTA: o cache de recomendacoes guarda titulo e poster,
+  // entao a aba Social do painel AZUL desenha no primeiro quadro, antes de
+  // existir catalogo e antes de a rede responder. Isto nao abre conexao — quem
+  // faz isso e recomenda_verificar, la embaixo, com a home ja de pe.
   recomenda_iniciar();
-  // With no account, the app opens on login. With a saved session it does not
-  // even go through it — asking for the code again at every startup would be
-  // the same as not having saved it.
+  // Sem conta, o app abre no login. Com sessao gravada ele nem passa por ela —
+  // pedir o codigo de novo a cada arranque seria o mesmo que nao ter gravado.
   if (sessao_logada()) {
     tela = TELA_HOME;
-    // With a saved session the cycle starts at startup: it is what brings the
-    // person's addons and Trakt, without which the home shows only what came in
-    // the package.
+    // Com sessao gravada o ciclo comeca no arranque: e ele que traz os addons
+    // e o Trakt da pessoa, sem os quais a home mostra so o que veio no pacote.
     sync_iniciar();
-    // THE PROFILE CHOICE OPENS HERE, and not a few seconds from now.
+    // A ESCOLHA DE PERFIL ABRE AQUI, e nao daqui a alguns segundos.
     //
-    // It already appeared on an account with more than one profile, but only
-    // when the sync answered: the home appeared first and was COVERED later —
-    // the worst of both worlds, because the person saw another profile's list
-    // for a moment. With the profile cache read in perfis_carregar_ativo() the
-    // question can already be asked on the first frame.
+    // Ela ja aparecia em conta com mais de um perfil, mas so quando o sync
+    // respondia: a home aparecia primeiro e era COBERTA depois — o pior dos
+    // dois mundos, porque a pessoa via a lista de outro perfil por um instante.
+    // Com o cache de perfis lido em perfis_carregar_ativo() a pergunta ja pode
+    // ser feita no primeiro quadro.
     //
-    // This costs the measured startup NOTHING: home_iniciar() up there has
-    // already built the home from the cache ("catalogo do cache na tela", 844
-    // ms on the TV) before this line, and the update loop keeps feeding the
-    // home behind the choice screen. The screen is a LAYER in front of a ready
-    // home, not a step before it.
+    // Isto NAO custa nada ao arranque medido: home_iniciar() ali em cima ja
+    // montou a home do cache ("catalogo do cache na tela", 844 ms na TV) antes
+    // desta linha, e o laco de atualizacao continua alimentando a home por tras
+    // da tela de escolha. A tela e uma CAMADA na frente de uma home pronta, nao
+    // uma etapa antes dela.
     if (perfis_precisa_escolher()) {
       tela = TELA_ESCOLHA_PERFIL;
       perfilAntes = perfis_ativo();
@@ -1022,60 +1006,58 @@ int app_iniciar(const char *dirArte) {
 void app_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
 
-  // The first-open explainer blocks the rest of the interface until it is
-  // acknowledged or closed. It appears on the Home, but belongs to the
-  // Diagnostics flow and therefore must come before any global shortcut.
+  // A explicacao de primeira abertura bloqueia o restante da interface ate
+  // ser reconhecida ou fechada. Ela aparece na Home, mas pertence ao fluxo de
+  // Diagnostico e por isso precisa vir antes de qualquer atalho global.
   if (diagnostico_intro_aberto()) {
     diagnostico_intro_evento(e);
     return;
   }
 
-  // THE LOG PANEL COMES BEFORE EVERYTHING, including login.
+  // O PAINEL DE LOG VEM ANTES DE TUDO, inclusive do login.
   //
-  // It is a diagnostic tool, and the moment it is most needed is precisely when
-  // the app is stuck on a screen — the freeze that motivated the Tizen DOM
-  // panel happened AT LOGIN. Routed after login, the red key would not arrive
-  // there and the panel would be useless where it matters most. While open it
-  // swallows the whole keyboard, including the KEYUP of the touch that opened
-  // or closed it (see the note on the trap in registro.c).
+  // Ele e uma ferramenta de diagnostico, e o momento em que mais se precisa
+  // dela e justamente aquele em que o app esta preso numa tela — o travamento
+  // que motivou o painel DOM do Tizen aconteceu NO LOGIN. Roteado depois do
+  // login, a tecla vermelha nao chegaria ali e o painel seria inutil onde ele
+  // mais importa. Enquanto aberto ele engole todo o teclado, incluindo o KEYUP
+  // do toque que o abriu ou fechou (ver a nota da armadilha em registro.c).
   if (registro_evento(e)) return;
-  // THE NOTICES CENTER comes right after the log panel: with the toast on
-  // screen BLUE/CH+ open the list, and with the list open it eats the keyboard.
-  // Outside those two states it touches nothing (see avisos.h).
+  // A CENTRAL DE AVISOS vem logo depois do painel de log: com o toast na tela
+  // AZUL/CH+ abrem a lista, e com a lista aberta ela come o teclado. Fora
+  // desses dois estados ela nao toca em nada (ver avisos.h).
   if (avisos_evento(e)) return;
-  // THE PROGRAM REMINDER CARD, on any screen: while it is up, the side arrows,
-  // OK and Back are its own (see guialembrete.h).
+  // O CARTAO DO LEMBRETE DE PROGRAMA, em qualquer tela: com ele de pe as
+  // setas laterais, o OK e o Voltar sao dele (ver guialembrete.h).
   if (glem_evento(e)) return;
 
-  // Login comes before everything, including the player: while there is no
-  // account the rest of the app has no data at all to operate on. The profile
-  // choice comes right after, because it defines WHO the rest of the app will
-  // sync for.
+  // O login vem antes de tudo, inclusive do player: enquanto nao ha conta o
+  // resto do app nao tem dado nenhum para operar. A escolha de perfil vem logo
+  // depois, porque e ela que define para QUEM o resto do app vai sincronizar.
   if (tela == TELA_LOGIN)          { login_evento(e);     return; }
   if (tela == TELA_ESCOLHA_PERFIL) { perfilsel_evento(e); return; }
   if (entrandoPerfil) return;
 
-  // TOGGLE THE SAVED PANEL, WITH A COOLDOWN — and the cooldown is the fix.
+  // ALTERNA O PAINEL DE SALVOS, COM REPOUSO — e o repouso e o conserto.
   //
-  // THE BLUE KEY CHANGED OWNER. Up to this version it opened the "Sua
-  // atividade" (Your activity) panel (perfil_abrir_lateral), a summary of
-  // minutes watched. Now it opens "Salvos" (Saved). The change was requested
-  // this way: the remote's fastest shortcut should answer "what did I save to
-  // watch?", which leads to an action, and not "how many minutes did I watch?",
-  // which is a report. Whoever pressed BLUE out of habit is warned once by the
-  // explainer in salvosintro.c.
+  // A TECLA AZUL MUDOU DE DONO. Ate esta versao ela abria o painel "Sua
+  // atividade" (perfil_abrir_lateral), um resumo de minutos assistidos. Agora
+  // abre "Salvos". A troca foi pedida assim: o atalho mais rapido do controle
+  // deve responder "o que eu guardei para ver?", que leva a uma acao, e nao
+  // "quantos minutos assisti?", que e relatorio. Quem apertava a AZUL por
+  // habito e avisado uma vez pelo explicador de salvosintro.c.
   //
-  // `!e->key.repeat` alone does not hold back a HELD key on a TV remote. SDL's
-  // `repeat` flag applies to the repetition that SDL ITSELF generates from a
-  // keyboard; the TV firmware sends a held key as a sequence of SEPARATE
-  // KEYDOWNs, each with repeat=0. This block then toggled open/close/open/close
-  // several times per second, and what the person sees is their name's panel
-  // "appearing and disappearing too fast to choose anything" — the report in
-  // issue #11.
+  // `!e->key.repeat` sozinho nao segura uma tecla SEGURADA num controle de TV.
+  // A bandeira `repeat` do SDL vale para a repeticao que o PROPRIO SDL gera a
+  // partir de um teclado; o firmware da TV manda a tecla segurada como uma
+  // sequencia de KEYDOWNs SEPARADOS, cada um com repeat=0. Este bloco entao
+  // alternava abre/fecha/abre/fecha varias vezes por segundo, e o que a pessoa
+  // ve e o painel do nome dela "aparecendo e sumindo rapido demais para
+  // escolher alguma coisa" — o relato do issue #11.
   //
-  // 400 ms: above the repeat interval of any remote and well below two
-  // deliberate taps. It applies in both directions (open and close), because
-  // the defect does not distinguish: it is the second event that is left over.
+  // 400 ms: acima do intervalo de repeticao de qualquer controle e bem abaixo
+  // de dois toques deliberados. Vale para os dois sentidos (abrir e fechar),
+  // porque o defeito nao distingue: o segundo evento e que sobra.
   if(e->type==SDL_KEYDOWN && !e->key.repeat &&
      (e->key.keysym.sym==SDLK_s || e->key.keysym.scancode==NV_SCANCODE_BLUE) &&
      tela==TELA_HOME && !player_aberto() && !player_mini_ativo() &&
@@ -1089,19 +1071,18 @@ void app_evento(const SDL_Event *e) {
     return;
   }
 
-  // THE FIRST-TIME EXPLAINER IS THE HIGHEST of all, after login. It appears only
-  // once and asks one question; anything answering underneath it would move the
-  // focus of a screen the person is not even seeing.
+  // O EXPLICADOR DE PRIMEIRA VEZ E O MAIS ALTO de todos, depois do login. Ele
+  // aparece uma unica vez e faz uma pergunta; qualquer coisa respondendo por
+  // baixo dele moveria o foco de uma tela que a pessoa nem esta vendo.
   if (sintro_aberto()) { sintro_evento(e); return; }
-  // The news card is the other "first time": same reason, same height. THE PiP
-  // QUESTION comes BEFORE it: it decides the fate of a video that is on air —
-  // Back here chooses "close the video", it does not merely close a card.
+  // O cartao de novidades e o outro "primeira vez": mesmo motivo, mesma altura.
+  // A PERGUNTA DO PiP vem ANTES dele: ela decide o destino de um video que
+  // esta no ar — o Voltar aqui escolhe "fechar o video", nao so fecha cartao.
   if (pipintro_aberto()) { pipintro_evento(e); return; }
   if (novidades_aberto()) { novidades_evento(e); return; }
-  // The 1.1 card comes right after, and eats left/right like the Social one:
-  // there are seven pages, and letting the key leak would move the home's focus
-  // underneath it. Its OK ADVANCES and only closes on the last page — see
-  // novidades11.c.
+  // O cartao da 1.1 vem logo depois, e come esquerda/direita como o do Social:
+  // sao sete paginas, e deixar a tecla vazar moveria o foco da home debaixo
+  // dele. O OK dele AVANCA e so fecha na ultima pagina — ver novidades11.c.
   if (novidades11_aberto()) { novidades11_evento(e); return; }
   if (novidades12_aberto()) { novidades12_evento(e); return; }
   if (novidades13_aberto()) { novidades13_evento(e); return; }
@@ -1110,10 +1091,10 @@ void app_evento(const SDL_Event *e) {
   if (novidades133_aberto()) { novidades133_evento(e); return; }
   if (novidades134_aberto()) { novidades134_evento(e); return; }
   if (novidades139_aberto()) { novidades139_evento(e); return; }
-  // THE 1.4.2 ONE COMES BEFORE THE 1.4 ONE, and only one of the two appears (see
-  // novidades142.c). "Run the diagnostic" opens the screen HERE, in the same
-  // event: leaving it for the next frame would give the next card in the queue
-  // (telemetry) the chance to open on top of the new screen.
+  // O DA 1.4.2 VEM ANTES DO DA 1.4, e so um dos dois aparece (ver
+  // novidades142.c). "Rodar o diagnostico" abre a tela AQUI, no mesmo evento:
+  // deixar para o quadro seguinte daria ao proximo cartao da fila (telemetria)
+  // a chance de abrir por cima da tela nova.
   if (novidades142_aberto()) {
     novidades142_evento(e);
     if (novidades142_pediu_diagnostico()) {
@@ -1123,8 +1104,8 @@ void app_evento(const SDL_Event *e) {
     }
     return;
   }
-  // THE 1.4.8 ONE opens Settings (on color) or the speed test HERE, in the same
-  // event, for the same reason as the 1.4.2 one right above.
+  // O DA 1.4.8 abre Ajustes (na cor) ou o teste de velocidade AQUI, no mesmo
+  // evento, pelo mesmo motivo do da 1.4.2 logo acima.
   if (novidades148_aberto()) {
     novidades148_evento(e);
     switch (novidades148_pedido()) {
@@ -1134,8 +1115,8 @@ void app_evento(const SDL_Event *e) {
         menu_definir_destino(MENU_AJUSTES);
         break;
       case N148_PEDIU_VELOCIDADE:
-        // Same path as the Settings shortcut, but Back returns to the home, where
-        // the person came from (diagDaHome), like the 1.4.2 card.
+        // Mesmo caminho do atalho de Ajustes, mas o Voltar devolve a home, de
+        // onde a pessoa veio (diagDaHome), como o do cartao da 1.4.2.
         diagDaHome = 1;
         diagnostico_abrir_velocidade();
         trocarTela(TELA_DIAGNOSTICO);
@@ -1147,37 +1128,35 @@ void app_evento(const SDL_Event *e) {
   }
   if (novidades1312_aberto()) { novidades1312_evento(e); return; }
   if (telemetria_aberto()) { telemetria_evento(e); return; }
-  // The Social explainer is of the same family, and eats left/right:
-  // letting the key leak to the home would move its focus underneath the card.
+  // O explicador do Social e da mesma familia, e come esquerda/direita:
+  // deixar a tecla vazar para a home moveria o foco dela debaixo do cartao.
   if (recintro_aberto()) { recintro_evento(e); return; }
   if (atualizacao_aberta()) { atualizacao_evento(e); return; }
   if (agendaviso_aberto()) { agendaviso_evento(e); return; }
   if (recomenda_aberta()) { recomenda_evento(e); return; }
-  // THE RECOMMEND MODAL sits above the detail, the poster menu and the BLUE
-  // key panel — the three doors that open it. Below the notice card, which is
-  // a question about another recommendation.
+  // A MODAL DE RECOMENDAR fica acima do detalhe, do menu do cartaz e do
+  // painel da tecla AZUL — as tres portas que a abrem. Abaixo do cartao de
+  // aviso, que e uma pergunta sobre outra recomendacao.
   if (recenviar_aberto()) { recenviar_evento(e); return; }
 
-  // The sources sheet sits above everything: it is a question, and while it is
-  // up nothing else should respond to the D-pad.
+  // A folha de fontes fica acima de tudo: ela e uma pergunta, e enquanto ela
+  // esta em pe nada mais deve responder ao D-pad.
   if (faixas_aberta()) { faixas_evento(e); return; }
   if (episodios_aberto()) { episodios_evento(e); return; }
   if (stream_folha_aberta()) { stream_folha_evento(e); return; }
-  // THE GUIDE OVERLAY sits above the player: when open, it is what receives the
-  // D-pad (and the KEYUP of the long OK that marks a favorite — which is why
-  // this guard comes before the player and not inside the screen switch).
+  // O OVERLAY DO GUIA fica acima do player: aberto, ele e quem recebe o D-pad
+  // (e o KEYUP do OK longo que marca favorito — por isso esta guarda vem antes
+  // do player e nao dentro do switch de telas).
   if (guia_overlay_aberta()) { guia_evento(e); return; }
-  // MINI-PLAYER (PiP): the channel stays in the corner ACROSS THE WHOLE HOME.
-  // Back on any screen only steps back one level and the thumbnail stays on
-  // air — only on the home, with nothing on top, Back has nowhere left to go
-  // and then it belongs to the PiP, closing it for good (the YouTube
-  // mini-player gesture on TV). BLUE restores full screen without re-fetching
-  // the source; CH+/- zaps without leaving the corner.
+  // MINI-PLAYER (PiP): o canal segue no canto POR TODA A HOME. Voltar numa
+  // tela qualquer so a faz recuar um nivel e a miniatura segue no ar — so na
+  // home, sem nada por cima, Voltar nao tem mais para onde ir e ai ele e do
+  // PiP, fechando de vez (o gesto do mini-player do YouTube na TV). AZUL
+  // devolve a tela cheia sem rebuscar fonte; CH+/- zapeia sem sair do canto.
   //
-  // TELA_GUIA (bucket C / PiP in the guide): Blue and CH+/- already land here
-  // BEFORE guia_evento — restore and zap with the full-screen guide open. Back
-  // still goes to the guide (leave the guide, PiP stays), as one navigation
-  // level.
+  // TELA_GUIA (bucket C / PiP no guia): Azul e CH+/- ja caem aqui ANTES de
+  // guia_evento — restaurar e zapar com o guia tela cheia aberto. Voltar
+  // continua com o guia (sair do guia, PiP segue), como um nivel de navegacao.
   if (player_mini_ativo() && !player_mini_no_guia_ativo() && e->type == SDL_KEYDOWN) {
     SDL_Keycode mk = e->key.keysym.sym;
     int msc = e->key.keysym.scancode;
@@ -1199,30 +1178,28 @@ void app_evento(const SDL_Event *e) {
       return;
     }
   }
-  // The PiP may keep following the navigation, but the bar cannot capture the
-  // D-pad on top of it. If a channel was minimized while the bar was
-  // animating, it closes the layer before handing the keys back.
+  // O PiP continua podendo acompanhar a navegacao, mas a barra nao pode
+  // capturar o D-pad por cima dele. Se um canal foi minimizado enquanto a
+  // barra estava em animacao, fecha a camada antes de devolver as teclas.
   if (player_mini_ativo() && menu_aberto()) {
     menu_fechar();
     return;
   }
-  // UP on the top edge hands focus to the navigation that sits above the
-  // screen.
+  // CIMA na borda superior entrega o foco a navegacao que fica acima da tela.
   if (e->type == SDL_KEYDOWN)
     saiuPorCima = (e->key.keysym.sym == SDLK_UP);
   if (player_aberto()) { player_evento(e); return; }
   if (detail_aberto()) { detail_evento(e); return; }
-  // THE POSTER MENU OPENED BY THE PANEL (holding OK on a Saved row) sits on top
-  // of it: with both on air, the key belongs to the menu.
+  // O MENU DO CARTAZ ABERTO PELO PAINEL (segurar OK numa linha de Salvos)
+  // fica por cima dele: com os dois no ar, a tecla e do menu.
   if (spainel_aberto()) {
     if (ctx_aberto()) ctx_evento(e); else spainel_evento(e);
     return;
   }
   if (menu_aberto())   { menu_evento(e);   return; }
-  // "See all" sits BETWEEN the home and the detail: it covers the home and the
-  // detail covers it. That is why it comes after the detail and before the
-  // per-screen routing. The poster menu sits ABOVE everything the home shows:
-  // it is modal.
+  // "Ver tudo" fica ENTRE a home e o detalhe: ela cobre a home e o detalhe
+  // cobre ela. Por isso vem depois do detalhe e antes do roteamento por tela.
+  // O menu do cartaz fica ACIMA de tudo que a home mostra: ele e modal.
   if (ctx_aberto())     { ctx_evento(e);     return; }
   if (vertudo_aberta()) { vertudo_evento(e); return; }
 
@@ -1241,24 +1218,22 @@ void app_evento(const SDL_Event *e) {
     default:              home_evento(e);       break;
   }
 
-  // Up on the highlight or left on the first card opens the top navigation in
-  // the same event; deferring one frame would hand the next arrow to the Home.
+  // Cima no destaque ou esquerda no primeiro card abre a navegacao superior
+  // no mesmo evento; adiar um quadro entregaria a proxima seta a Home.
   if (tela == TELA_HOME && home_pediu_menu() && sidebar_permitida()) {
     menu_abrir();
     saiuPorCima = 0;
   }
 }
 
-// The detail screen may ask to open ANOTHER title (a credit from an actor's
-// filmography, an item from "More like this"). The switch happens here, and
-// not there: reopening itself in the middle of its own drawing is the kind of
-// thing that breaks silently, and the router is already the only place that
-// knows how to open a title.
-// The eye button: mark as WATCHED. It writes full progress to the app's file
-// and tells Trakt, which is the source the owner uses on other devices. It
-// lives in the router for the same reason as everything else: it is the router
-// that knows the catalog and Trakt, and the detail screen does not need to know
-// either.
+// A tela de detalhe pode pedir para abrir OUTRO titulo (um credito da
+// filmografia de um ator, um item de "Mais como este"). Quem troca e aqui, e
+// nao ela: reabrir a si mesma no meio do proprio desenho e o tipo de coisa que
+// quebra em silencio, e o roteador ja e o unico lugar que sabe abrir titulo.
+// O botao do olho: marcar como ASSISTIDO. Grava progresso cheio no arquivo do
+// app e avisa o Trakt, que e a fonte que o dono usa nos outros aparelhos. Fica
+// no roteador pelo mesmo motivo de tudo mais: e ele que conhece catalogo e
+// Trakt, e a tela de detalhe nao precisa conhecer nenhum dos dois.
 extern void cat_historico_definir_id(const char *imdb, const char *tipo, int visto);
 static void marcarAssistidoSeSolicitado(void) {
   const CatItem *c;
@@ -1267,33 +1242,29 @@ static void marcarAssistidoSeSolicitado(void) {
   i = detail_indice();
   c = cat_item(i);
   if (!c) return;
-  // TOGGLES, and sends to Trakt's HISTORY.
+  // ALTERNA, e manda para o HISTORICO do Trakt.
   //
-  // It was calling trakt_marcar (which is /scrobble/pause) with duration 1.0 —
-  // and that function starts with `durSeg <= 1.0 -> return`. The button only
-  // changed the local mirror and Trakt was NEVER informed: it seemed to work
-  // and did not. Now it goes through /sync/history, which is the "watched"
-  // endpoint.
+  // Estava chamando trakt_marcar (que e /scrobble/pause) com duracao 1.0 — e
+  // aquela funcao comeca com `durSeg <= 1.0 -> return`. O botao mudava so o
+  // espelho local e o Trakt NUNCA era informado: parecia funcionar e nao
+  // funcionava. Agora vai por /sync/history, que e o endpoint de "assisti".
   //
-  // And it toggles instead of only marking: the icon already shows both
-  // states, so a button that only adds would have no way to undo a wrong tap.
-  // Before: cat_salvar_progresso(i, ..., 1.0). The `durSeg <= 1.0` guard of
-  // that function returned before writing — the local mirror never changed,
-  // only Trakt did.
-  // With no known duration for the item, a whole hour is used as a sentinel:
-  // what matters is the percentage (100% or 0%), and that is what sync and row
-  // read.
+  // E alterna em vez de so marcar: o icone ja mostra os dois estados, entao um
+  // botao que so soma nao teria como desfazer um toque errado.
+  // Antes: cat_salvar_progresso(i, ..., 1.0). A guarda `durSeg <= 1.0` daquela
+  // funcao devolvia antes de gravar — o espelho local nunca mudava, so o Trakt.
+  // Sem duracao conhecida do item, usa-se uma hora inteira como sentinela: o
+  // que importa e a porcentagem (100% ou 0%), e e isso que sync e fileira leem.
   { int visto = (c->progresso >= 90);
     const double dur = 3600.0;
     cat_salvar_progresso(i, visto ? 0.0 : dur, dur);
     if (c->imdb[0]) {
       trakt_assistido(c->imdb, !visto);
-      // SIMKL AND NUVIO ACCOUNT too (visto.c), each if linked. Trakt goes on
-      // through the line above, which did not change; without it the only mark
-      // was the 100% progress (which the account already understands as
-      // finished), and the title's history — what the poster menu reads to say
-      // "Desmarcar" (Unmark) — was never written. With Trakt, whoever writes
-      // the history is its 2xx.
+      // SIMKL E CONTA NUVIO tambem (visto.c), cada um se vinculado. O Trakt
+      // segue pela linha acima, que nao mudou; sem ele a unica marca era o
+      // progresso de 100% (que a conta ja entende como concluido), e o
+      // historico do titulo — o que o menu do cartaz le para dizer "Desmarcar"
+      // — nunca era escrito. Com Trakt quem escreve o historico e o 2xx dele.
       visto_titulo(c->imdb, c->tipo, c->temporadas, c->nTemporadas, !visto,
                    visto_destinos());
       if (!trakt_ativo()) cat_historico_definir_id(c->imdb, c->tipo, !visto);
@@ -1305,29 +1276,28 @@ static void marcarAssistidoSeSolicitado(void) {
 static void trocaDeTituloSeSolicitada(void) {
   int alvo = detail_pediu_abrir();
   if (alvo >= 0) { abrirPorIndice(alvo); return; }
-  // Title that came from OUTSIDE the catalog: discovery fetched the meta on a
-  // thread and reports here when it arrived. Opening on the network thread
-  // would be touching another thread's screen; this is the only place that
-  // opens a title.
+  // Titulo que veio de FORA do catalogo: a descoberta buscou o meta num fio e
+  // avisa aqui quando ele entrou. Abrir no fio da rede seria mexer na tela de
+  // outro fio; este e o unico lugar que abre titulo.
   { int novo = desc_titulo_pronto();
-    // Request from inside the PLAYER (a related title that is not in the catalog):
-    // the detail used to open under the video and nobody saw it — "I click and
-    // nothing happens". The path of a title that IS already in the catalog
-    // (posplay_pediu_titulo) closes the player first; this one does the same.
+    // Pedido de dentro do PLAYER (relacionado que nao esta no catalogo): o
+    // detalhe abria por baixo do video e ninguem via — "clico e nao faz nada".
+    // O caminho do titulo que JA esta no catalogo (posplay_pediu_titulo)
+    // encerra o player antes; este faz o mesmo.
     if (novo >= 0) { if (player_aberto()) player_encerrar(); abrirPorIndice(novo); } }
 }
 
 void app_atualizar(float dt, Uint32 agora) {
-  // Reduced animations apply to EVERY spring and ramp in the app (anim.h), not
-  // only to the screens that remembered to ask. One read per frame.
+  // Animacoes reduzidas valem para TODA mola e rampa do app (anim.h), nao so
+  // para as telas que lembravam de perguntar. Uma leitura por quadro.
   anim_politica_reduzida = ajustes_animacoes_reduzidas();
   diagnostico_intro_atualizar(dt, agora);
   cancelarFonteSeSaiu();
   processarFonteJob();
-  // THE IMAGE QUALITY REACHES THE TWO MODULES THAT CONSUME IT, and only when it
-  // changes. tex_cache and artehero do not include ajustes.h on purpose: the
-  // texture cache and the url policy have no reason to know a Settings screen
-  // exists — the one who knows both things is the router.
+  // A QUALIDADE DA IMAGEM CHEGA AOS DOIS MODULOS QUE A CONSOMEM, e so quando
+  // muda. tex_cache e artehero nao incluem ajustes.h de proposito: o cache de
+  // texturas e a politica de url nao tem por que saber que existe uma tela de
+  // Ajustes — quem sabe as duas coisas e o roteador.
   { static int qualAplicada = -1;
     int q = ajustes_qualidade_imagem();
     if (q != qualAplicada) {
@@ -1335,18 +1305,18 @@ void app_atualizar(float dt, Uint32 agora) {
       tex_qualidade(q);
       artehero_qualidade(q);
     } }
-  // The backend must progress even on login, profiles and transitions that
-  // return early: pending seek on Tizen and DV fallback deadline on webOS.
+  // O backend precisa progredir mesmo no login, perfis e transicoes que
+  // retornam cedo: seek pendente no Tizen e prazo de recuo DV no webOS.
   video_bombear();
   if (tela == TELA_LOGIN) {
     login_atualizar(dt, agora);
-    // The switch only happens HERE, when the session truly exists — not at the
-    // instant the server answered. This way the home never opens with a
-    // half-built session.
+    // A troca so acontece AQUI, quando a sessao existe de verdade — nao no
+    // instante em que o servidor respondeu. Assim a home nunca abre com uma
+    // sessao pela metade.
     if (login_concluido()) {
-      // Right after signing in, the first sync cycle: it is what finds out how
-      // many profiles the account has, and without it the choice screen would
-      // have nothing to show.
+      // Logo apos entrar, o primeiro ciclo de sync: e ele que descobre quantos
+      // perfis a conta tem, e sem isso a tela de escolha nao teria o que
+      // mostrar.
       sync_reaplicar_ajustes();
       sync_iniciar();
       tela = TELA_ESCOLHA_PERFIL;
@@ -1357,9 +1327,9 @@ void app_atualizar(float dt, Uint32 agora) {
     return;
   }
 
-  // Session lost mid-use (renewal refused): going back to login is the only
-  // honest way out. Staying on the home would show the package's sample catalog
-  // as if it were the person's.
+  // Sessao perdida no meio do uso (renovacao recusada): voltar ao login e a
+  // unica saida honesta. Continuar na home mostraria o catalogo de exemplo do
+  // pacote como se fosse o da pessoa.
   if (!sessao_logada()) {
     invalidarPerfil();
     tela = TELA_LOGIN;
@@ -1367,30 +1337,29 @@ void app_atualizar(float dt, Uint32 agora) {
     return;
   }
 
-  // The Trakt and Simkl links advance EVERY frame, on any screen: both poll.
-  // MEASURED on the TV: these two lines used to live inside the `if` of the
-  // profile screen (the indentation was misleading), so the poll only ran
-  // there — in Settings, where the link is made, "Aguardando a autorizacao"
-  // (Waiting for authorization) never moved even though the person had already
-  // authorized on the phone.
+  // Os vinculos de Trakt e Simkl avancam TODO quadro, em qualquer tela: os dois
+  // fazem poll. MEDIDO na TV: estas duas linhas viviam dentro do `if` da tela
+  // de perfil (a indentacao enganava), entao o poll so rodava ali — em Ajustes,
+  // onde o vinculo e feito, "Aguardando a autorizacao" nunca saia do lugar
+  // mesmo com a pessoa ja tendo autorizado no celular.
   traktauth_passo((unsigned)agora);
   simklauth_passo((unsigned)agora);
 
   if (tela == TELA_ESCOLHA_PERFIL) {
-    // The Home keeps loading behind this screen. No long OK or context menu from
-    // the previous profile may survive this transition.
+    // A Home continua carregando atras desta tela. Nenhum OK longo nem menu
+    // contextual do perfil anterior pode sobreviver a essa transicao.
     home_cancelar_interacao();
     ctx_fechar();
     sync_passo((unsigned)agora);
-    // THE HOME KEEPS BUILDING ITSELF BEHIND THE QUESTION.
+    // A HOME CONTINUA SE MONTANDO POR TRAS DA PERGUNTA.
     //
-    // home_atualizar() starts with sincronizarFileiras(), which is what turns
-    // the catalog into rows. Without this line, the catalog that arrives from
-    // the cache and the network while the choice screen is up would sit idle,
-    // and the home would only start building AFTER the choice — the question
-    // would charge the startup the seconds that the 844 ms cache exists to
-    // save. It costs one update with no drawing: the choice screen is opaque
-    // and the home is not painted here (see desenharTelas).
+    // home_atualizar() comeca com sincronizarFileiras(), que e quem transforma
+    // o catalogo em fileiras. Sem esta linha, o catalogo que chega do cache e
+    // da rede enquanto a tela de escolha esta em pe ficaria parado, e a home so
+    // comecaria a montar DEPOIS da escolha — a pergunta cobraria do arranque os
+    // segundos que o cache de 844 ms existe para economizar. Custa uma
+    // atualizacao sem desenho: a tela de escolha e opaca e a home nao e pintada
+    // aqui (ver desenharTelas).
     home_atualizar(dt, agora);
     perfilsel_atualizar(dt, agora);
     if (perfilsel_pediu_repetir()) { sync_iniciar(); return; }
@@ -1414,14 +1383,14 @@ void app_atualizar(float dt, Uint32 agora) {
                             tela == TELA_AGENDA ? MENU_AGENDA : MENU_INICIO);
         return;
       }
-      // Back = "continue with whoever was already there". It only applies when
-      // there is a saved choice and it is not behind a PIN — otherwise Back
-      // would enter profile 1 by accident, or be the key to the lock.
+      // Voltar = "segue com quem ja estava". So vale quando ha uma escolha
+      // gravada e ela nao esta atras de um PIN — senao o Voltar entraria no
+      // perfil 1 por acidente, ou seria a chave da fechadura.
       if (perfis_pode_dispensar()) {
         perfis_manter_ativo();
         perfilsel_continuar_ativo();
-        // The choice screen may have stopped the first cycle while it was still
-        // awaiting an answer. Idempotent when it is already running.
+        // A tela de escolha pode ter parado o primeiro ciclo enquanto ainda
+        // aguardava uma resposta. Idempotente quando ele ja esta rodando.
         sync_iniciar();
         tela = TELA_HOME;
         entrandoPerfil = 1;
@@ -1435,76 +1404,72 @@ void app_atualizar(float dt, Uint32 agora) {
     }
     if (perfilsel_concluido()) {
       perfilTrocaPelaBarra = 0;
-      // The profile changed the sync's destination: running again brings THIS
-      // profile's addons and progress, and not those of the previous profile
-      // that the first cycle picked up. Only when it CHANGED: confirming the
-      // same profile is the common case now that the screen opens on every
-      // startup, and reloading everything there would be charging the price of
-      // a switch on every app opening.
-      // THE CYCLE MUST CONTINUE EVEN WHEN THE PROFILE DID NOT CHANGE, and that
-      // is what I got wrong by economizing here.
+      // O perfil mudou o destino do sync: rodar de novo traz os addons e o
+      // progresso DESTE perfil, e nao os do perfil anterior que o primeiro
+      // ciclo pegou. So quando MUDOU: confirmar o mesmo perfil e o caso comum
+      // agora que a tela abre a cada arranque, e recarregar tudo ali seria
+      // cobrar o preco de uma troca em toda abertura do app.
+      // O CICLO PRECISA CONTINUAR MESMO QUANDO O PERFIL NAO MUDOU, e foi isso
+      // que eu errei ao economizar aqui.
       //
-      // rodar() STOPS after perfis_puxar() when there is a pending choice — the
-      // sync stays interrupted precisely waiting for this screen. If confirming
-      // the same profile restarts nothing, the cycle never finishes and the
-      // account does NOT SYNC the whole session: the addons, Trakt and progress
-      // stay as in the cache from the previous opening. Measured on the owner's
-      // TV: he added an addon to the account, confirmed the same profile, and
-      // the app kept listing the 4 old addons, with "[sync] ciclo interrompido"
-      // (cycle interrupted) as the last line. Confirming the same profile is the
-      // COMMON case, so the defect applied to almost every opening for anyone
-      // with more than one profile.
+      // rodar() PARA depois de perfis_puxar() quando ha escolha pendente — o
+      // sync fica interrompido justamente esperando esta tela. Se confirmar o
+      // mesmo perfil nao reinicia nada, o ciclo nunca termina e a conta NAO
+      // SINCRONIZA a sessao inteira: os addons, o Trakt e o progresso ficam nos
+      // do cache da abertura anterior. Medido na TV do dono: ele acrescentou um
+      // addon na conta, confirmou o mesmo perfil, e o app seguiu listando os 4
+      // addons antigos, com "[sync] ciclo interrompido" como ultima linha.
+      // Confirmar o mesmo perfil e o caso COMUM, entao o defeito valia para
+      // quase toda abertura de quem tem mais de um perfil.
       //
-      // What remains conditional on the switch is only the EXPENSIVE part:
-      // invalidarPerfil() throws away what was already loaded, and reapplying
-      // settings only makes sense when the destination changed.
+      // O que continua condicionado a troca e so o CARO: invalidarPerfil()
+      // joga fora o que ja foi carregado, e reaplicar ajustes so faz sentido
+      // quando o destino mudou.
       if (perfis_ativo() != perfilAntes) {
         invalidarPerfil();
-        // The plugin list is per profile; do not query the previous profile's
-        // sources while the new one's sync is still in progress.
+        // A lista de plugins e por perfil; nao consultar fontes do perfil
+        // anterior enquanto a sincronizacao do novo ainda esta em andamento.
         plugins_definir_lista(NULL,0);
         plugins_local_perfil(perfis_dono(),perfis_ativo_plugins());
         sync_reaplicar_ajustes();
-        // AND THE CONTINUE ROW, which invalidarPerfil() does not reach.
+        // E A FILEIRA DE CONTINUAR, que invalidarPerfil() nao alcanca.
         //
-        // invalidarPerfil() only clears the Profile/Stats screen. What rebuilds
-        // "Continue watching" is desc_refazer_continuar(), called in just two
-        // places: the end of a playback (player.c) and sync.c, under
-        // `if (syncprog_aplicar(NULL) > 0)`. And that is where the defect is:
-        // progresso.txt holds ALL profiles in a single file, and
-        // prog_aplicar_remoto returns 0 when the incoming record is not newer
-        // than the one already on disk. Going back to an ALREADY SYNCED profile
-        // brings nothing new -> 0 -> the row was never rebuilt and kept showing
-        // the previous profile's. Reported by a tester on exp.4: opened on
-        // profile 2, switched to 1, and "Continue watching" kept being profile
-        // 2's.
+        // invalidarPerfil() so zera a tela de Perfil/Stats. Quem refaz o
+        // "Continuar assistindo" e desc_refazer_continuar(), chamada em apenas
+        // dois lugares: o fim de uma reproducao (player.c) e sync.c, sob
+        // `if (syncprog_aplicar(NULL) > 0)`. E ai esta o defeito: progresso.txt
+        // guarda TODOS os perfis num arquivo so, e prog_aplicar_remoto devolve
+        // 0 quando o registro que veio nao e mais novo que o que ja esta em
+        // disco. Voltar para um perfil JA SINCRONIZADO nao traz novidade
+        // nenhuma -> 0 -> a fileira nunca era refeita e continuava mostrando a
+        // do perfil anterior. Relatado por um testador na exp.4: abriu no
+        // perfil 2, trocou para o 1, e o "Continuar assistindo" seguiu sendo o
+        // do 2.
         //
-        // Here we do NOT ask whether the sync brought anything: the profile
-        // changed, and that alone already makes the row on screen the wrong
-        // row. The reading itself was always right (prog_ler filters by
-        // perfis_ativo()); what was missing was the request to rebuild.
-        // The rebuild happens below, after applying the prepared addons.
+        // Aqui NAO se pergunta se o sync trouxe algo: o perfil mudou, e isso
+        // por si so ja torna a fileira na tela a fileira errada. A leitura em
+        // si sempre esteve certa (prog_ler filtra por perfis_ativo()); o que
+        // faltava era o pedido de refazer.
+        // A refazagem ocorre abaixo, depois de aplicar os addons preparados.
       }
-      // TRAKT AND SIMKL ARE ALSO PER PROFILE. The local link was just one per
-      // device and profile 2 kept using profile 1's Trakt — watchlist, history,
-      // "continue" and the Trakt rows (owner's report on C9). Here the
-      // previous profile's credential leaves memory and this one's enters, or
-      // none; the account's, if the profile has one, arrives via sync_iniciar
-      // below. When either of the two was or became linked, the rows on screen
-      // belong to the wrong profile and the whole home is rebuilt —
-      // desc_refazer_continuar only rebuilds "Continue", and the watchlist and
-      // the Trakt lists would stay.
+      // O TRAKT E O SIMKL TAMBEM SAO DO PERFIL. O vinculo local era um so por
+      // aparelho e o perfil 2 seguia com o Trakt do 1 — watchlist, historico,
+      // "continuar" e as fileiras do Trakt (relato do dono na C9). Aqui a
+      // credencial do perfil anterior sai da memoria e entra a deste, ou
+      // nenhuma; a da conta, se o perfil tiver, chega pelo sync_iniciar abaixo.
+      // Quando algum dos dois estava ou ficou ligado, as fileiras na tela sao do
+      // perfil errado e a home inteira e remontada — desc_refazer_continuar so
+      // refaz o "Continuar", e a watchlist e as listas do Trakt ficariam.
       //
-      // OUTSIDE the `if` above on purpose: both compare with THEIR OWN profile,
-      // not with perfilAntes, and return 0 without touching anything when they
-      // are already right.
+      // FORA do `if` acima de proposito: as duas comparam com o perfil DELAS, nao
+      // com perfilAntes, e devolvem 0 sem mexer em nada quando ja estao certas.
       { int tk = traktauth_trocar_perfil(perfis_ativo());
         int sk = simklauth_trocar_perfil(perfis_ativo());
         if (sk) simkl_esquecer();
         if (tk || sk) desc_repetir(); }
       cat_trocar_continuar(NULL, 0);
-      // The list reading already finished in parallel with the choice. Applying
-      // now avoids waiting for the whole sync cycle to use the addon.
+      // A leitura da lista ja terminou em paralelo com a escolha. Aplicar
+      // agora evita esperar o ciclo inteiro de sync para usar o addon.
       sync_passo((unsigned)agora);
       desc_refazer_continuar();
       sync_iniciar();
@@ -1515,8 +1480,8 @@ void app_atualizar(float dt, Uint32 agora) {
     return;
   }
 
-  // One cycle at a time, and only when the account exists. The step is cheap:
-  // with no finished thread it does nothing.
+  // Um ciclo por vez, e so quando a conta existe. O passo e barato: sem fio
+  // terminado ele nao faz nada.
   sync_passo((unsigned)agora);
   if (entrandoPerfil) {
     home_atualizar(dt, agora);
@@ -1526,14 +1491,14 @@ void app_atualizar(float dt, Uint32 agora) {
     return;
   }
 
-  // THE NETWORK FOUND PROFILES THAT THE CACHE DID NOT HAVE: ask anyway.
+  // A REDE DESCOBRIU PERFIS QUE O CACHE NAO TINHA: perguntar mesmo assim.
   //
-  // app_iniciar already asks this question with the on-disk cache, and that is
-  // how it passes on every opening after the first. This second door covers
-  // the case the cache does not: the FIRST time the account is used on this
-  // device (or the first after a "sign out"), when it is the sync that
-  // discovers, seconds later, that two profiles exist. Without it the app
-  // would assume profile 1 forever in that first session.
+  // app_iniciar ja faz esta pergunta com o cache em disco, e e por ali que ela
+  // passa em toda abertura depois da primeira. Esta segunda porta cobre o caso
+  // que o cache nao cobre: a PRIMEIRA vez que a conta e usada neste aparelho
+  // (ou a primeira depois de um "sair"), quando quem descobre que existem dois
+  // perfis e o sync, segundos depois. Sem ela o app assumiria o perfil 1 para
+  // sempre nessa primeira sessao.
   if (tela == TELA_HOME && !player_aberto() && !detail_aberto() &&
       perfis_precisa_escolher()) {
     tela = TELA_ESCOLHA_PERFIL;
@@ -1541,8 +1506,8 @@ void app_atualizar(float dt, Uint32 agora) {
     perfilsel_iniciar();
     return;
   }
-  // With the Home ready, check and show only notices about current events. The
-  // first-open tutorials are not started automatically.
+  // Com a Home pronta, consultar e mostrar apenas avisos de eventos atuais.
+  // Os tutoriais de primeira abertura nao sao iniciados automaticamente.
   if (tela == TELA_HOME && homePronta && !player_aberto() && !detail_aberto()) {
     atualizacao_verificar();
 #ifndef NV_LEVE
@@ -1559,18 +1524,18 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
-  // This is the automatic cycle — never with the player open: a burst of HTTP in
-  // the middle of the video competes for CPU and network with the decoder.
+  // E o ciclo automatico — nunca com o player aberto: rajada de HTTP no meio
+  // do video disputa CPU e rede com o decodificador.
 #ifndef NV_LEVE
   if (!player_aberto()) sync_periodico((unsigned)agora);
 #endif
-  // "CONTINUE WATCHING" GETS STALE (issue #66, "it's not updating"). The row
-  // was only rebuilt at startup, on leaving the player and on profile switch;
-  // whoever watches on the phone saw the TV stuck on what it had in the
-  // morning. Every 10 min on the home, with no player and no detail, only THAT
-  // row is rebuilt (desc_refazer_continuar: Trakt playback + history and
-  // account progress, on one thread; cat_trocar_continuar only touches it).
-  // It is not the whole discovery cycle.
+  // "CONTINUAR ASSISTINDO" ENVELHECE (issue #66, "it's not updating"). A
+  // fileira so era refeita no arranque, ao sair do player e na troca de
+  // perfil; quem assiste no celular via a TV parada no que tinha de manha. A
+  // cada 10 min na home, sem player e sem detalhe, so ESSA fileira e refeita
+  // (desc_refazer_continuar: playback + historico do Trakt e progresso da
+  // conta, num fio; cat_trocar_continuar so mexe nela). Nao e o ciclo inteiro
+  // de descoberta.
   { static Uint32 ultContinuar;
     if (!ultContinuar) ultContinuar = agora;
     if (tela == TELA_HOME && homePronta && !player_aberto() && !player_mini_ativo() &&
@@ -1580,18 +1545,17 @@ void app_atualizar(float dt, Uint32 agora) {
       desc_refazer_continuar();
     } }
 
-  // THE LOCAL LIST MUST SURVIVE THE CATALOG REPUBLISH.
+  // A LISTA LOCAL TEM DE SOBREVIVER A REPUBLICACAO DO CATALOGO.
   //
-  // cat_definir_tudo clears `naLista` on every item, and discovery calls it
-  // several times per cycle. Without this line the saved title appeared for a
-  // few seconds and vanished on its own — exactly the defect that
-  // contalib_reconciliar had already solved for the account library (its call
-  // lives in sync.c, at the end of the cycle; this one needs to be per frame
-  // because the local list also changes by the owner's action, and not only
-  // when the sync finishes).
+  // cat_definir_tudo apaga `naLista` de todo item, e a descoberta o chama
+  // varias vezes por ciclo. Sem esta linha o titulo salvo aparecia por alguns
+  // segundos e sumia sozinho — exatamente o defeito que contalib_reconciliar ja
+  // tinha resolvido para a biblioteca da conta (a chamada dele vive em sync.c,
+  // no fim do ciclo; esta precisa ser por quadro porque a lista local tambem
+  // muda por acao do dono, e nao so quando o sync termina).
   salvos_reconciliar();
 
-  // During verification do not replace the list that the workers consult.
+  // Durante a verificacao nao substituir a lista que os workers consultam.
   if (aguardandoFonte != 2) addons_estado();
   trocaDeTituloSeSolicitada();
   marcarAssistidoSeSolicitado();
@@ -1606,13 +1570,13 @@ void app_atualizar(float dt, Uint32 agora) {
     atomic_store_explicit(&perfilCarga, 0, memory_order_release);
   }
   if (tela == TELA_PERFIL && perfil_pediu_atualizar()) pedirPerfil();
-  // Title chosen in the Saved panel. It hands over the IMDb and not an index:
-  // its list includes titles that are NOT in the catalog (they came from the
-  // local file, see salvospainel.c), and an index for those does not exist.
-  // With no item in the catalog, it asks discovery for the title — the same
-  // path that perfil.c and social.c already use for an id that only they know.
-  // Actions requested by the notices center: open Saved (recommendation) or the
-  // update card. The title (agenda) goes through the contract below.
+  // Titulo escolhido no painel de Salvos. Ele entrega o IMDb e nao um indice:
+  // a lista dele inclui titulos que NAO estao no catalogo (vieram do arquivo
+  // local, ver salvospainel.c), e um indice para esses nao existe. Sem item no
+  // catalogo, pede o titulo a descoberta — o mesmo caminho que perfil.c e
+  // social.c ja usam para um id que so eles conhecem.
+  // Acoes pedidas pela central de avisos: abrir Salvos (recomendacao) ou o
+  // cartao de atualizacao. O titulo (agenda) segue pelo contrato de baixo.
   { int c = avisos_pediu();
     if (c == AVISOS_ABRIR_SALVOS && !spainel_aberto()) spainel_abrir();
     else if (c == AVISOS_ABRIR_ATUALIZACAO) atualizacao_abrir(); }
@@ -1637,17 +1601,17 @@ void app_atualizar(float dt, Uint32 agora) {
   if (tela==TELA_HOME && home_pediu_social()) {
     trocarTela(TELA_AJUSTES);menu_definir_destino(MENU_AJUSTES);
   }
-  // Channels keep opening their schedule from the Home, even without an
-  // independent TV Guide tab in the main navigation.
+  // Canais continuam abrindo sua programacao a partir da Home, mesmo sem uma
+  // aba independente de Guia TV na navegacao principal.
   { char gid[80] = "";
     if (tela == TELA_HOME && home_pediu_guia(gid, sizeof gid)) {
       trocarTela(TELA_GUIA);
       menu_definir_destino(MENU_INICIO);
       if (gid[0]) guia_focar_id(gid);
     } }
-  // The addons list was opened FROM Settings, so its Back returns to Settings.
-  // Dropping to the home here would make the person redo the whole path just
-  // to turn on two addons in a row.
+  // A lista de addons foi aberta DE Ajustes, entao o Back dela volta para
+  // Ajustes. Cair na home aqui faria a pessoa refazer o caminho inteiro so
+  // para ligar dois addons seguidos.
   if (tela == TELA_ADDONS && addonsui_quer_sair()) {
     trocarTela(TELA_AJUSTES); menu_definir_destino(MENU_AJUSTES);
     if (saiuPorCima && sidebar_permitida()) menu_abrir();
@@ -1688,20 +1652,19 @@ void app_atualizar(float dt, Uint32 agora) {
     diagDaHome = 0;
     trocarTela(TELA_DIAGNOSTICO);
   }
-  // THE SPEED TEST SHORTCUT (Settings › Diagnóstico, right below the
-  // diagnostic): the same screen, already on the test, with no introduction or
-  // goal. The request goes BEFORE the switch because it is diagnostico_iniciar
-  // that reads it. Back from the result leaves the screen, and diagDaHome = 0
-  // returns to Settings.
+  // O ATALHO DO TESTE DE VELOCIDADE (Ajustes › Diagnóstico, logo abaixo do
+  // diagnostico): a mesma tela, ja no teste, sem apresentacao nem objetivo. O
+  // pedido vai ANTES da troca porque e diagnostico_iniciar quem o le. O Voltar
+  // do resultado sai da tela, e diagDaHome = 0 devolve a Ajustes.
   if (tela == TELA_AJUSTES && ajustes_pediu_velocidade()) {
     diagDaHome = 0;
     diagnostico_abrir_velocidade();
     trocarTela(TELA_DIAGNOSTICO);
   }
-  // The diagnostic is born in Settings; going back should return the person to
-  // the same point of the menu so they can check or change the rest of the
-  // profile. Opened by the 1.4.2 card (diagDaHome), Back returns to the home,
-  // where the person came from.
+  // O diagnóstico nasce em Ajustes; voltar deve devolver a pessoa ao mesmo
+  // ponto do menu para que ela possa conferir ou alterar o restante do perfil.
+  // Aberto pelo cartao da 1.4.2 (diagDaHome), o Voltar devolve a home, de
+  // onde a pessoa veio.
   if (tela == TELA_DIAGNOSTICO && diagnostico_quer_sair()) {
     if (diagDaHome) {
       trocarTela(TELA_HOME);
@@ -1713,8 +1676,7 @@ void app_atualizar(float dt, Uint32 agora) {
     diagDaHome = 0;
   }
 
-  // Outside the home, Back has somewhere to go: the home. Only there does it
-  // close the app.
+  // Fora da home, o Back tem para onde voltar: a home. So nela ele fecha o app.
   if (tela != TELA_HOME) {
     int fechar = (tela == TELA_EXPLORAR   && explorar_quer_sair())
               || (tela == TELA_GUIA       && guia_quer_sair())
@@ -1727,7 +1689,7 @@ void app_atualizar(float dt, Uint32 agora) {
               || (tela == TELA_AJUSTES    && ajustes_quer_sair())
               || (tela == TELA_DIAGNOSTICO && diagnostico_quer_sair());
     if (fechar) {
-      // UP on the edge opens the bar over the current screen. Back goes to the Home.
+      // CIMA na borda abre a barra sobre a tela atual. Voltar segue para a Home.
       if (saiuPorCima && sidebar_permitida()) {
         menu_abrir();
       } else {
@@ -1750,7 +1712,7 @@ void app_atualizar(float dt, Uint32 agora) {
       default:              trocarTela(TELA_HOME);       break;
     }
   }
-  // Requests to open a title, coming from any screen.
+  // Pedidos de abrir um titulo, vindos de qualquer tela.
   if (!detail_aberto() && !player_aberto()) {
     int idx = -1;
     HomeItem it;
@@ -1759,22 +1721,24 @@ void app_atualizar(float dt, Uint32 agora) {
     } else if (tela == TELA_EXPLORAR && explorar_pediu_abrir(&idx)) {
       abrirPorIndice(idx);
     } else if (tela == TELA_HOME && home_pediu_tocar()) {
-      // OK on the resume card with "OK on the card" = Resume (issue #93): opens the
-      // title's page AND requests playback in the same pass. The page stays
-      // open underneath — Back from the player lands on it, as the owner
-      // expects.
+      // OK no card da retomada com "OK no card" = Retomar (issue #93): abre a
+      // pagina do titulo E pede reproducao no mesmo passe. A pagina fica
+      // aberta por baixo — Voltar do player cai nela, como o dono espera.
       if (home_item_focado(&it)) {
-        // The episode to play is the one the CARD showed, not the one the detail
-        // would guess: for a series the card may announce the NEXT episode
-        // (continuar_desenhar swaps S/E for prox_para_item when the seeded one
-        // has already finished), and episodioAlvo would arrive at another
-        // number — or none, because the episode list has not yet arrived from
-        // the network.
+        // O episodio a tocar e o que o CARD mostrava, nao o que o detalhe
+        // adivinharia: para serie o card pode anunciar o PROXIMO episodio
+        // (continuar_desenhar troca T/E pelo prox_para_item quando o semeado
+        // ja terminou), e episodioAlvo chegaria a outro numero — ou a nenhum,
+        // porque a lista de episodios ainda nao chegou da rede.
         const CatItem *cw = cat_item(it.indice);
         cwTocarT = cwTocarE = 0;
         if (cw && !strcmp(cw->tipo, "series")) {
           ProxSugestao prox;
           cwTocarT = cw->temporada; cwTocarE = cw->episodio;
+          if (cw->imdbFonte[0] && cwTocarT == 1) {
+            int arco = seriealias_monster_temporada(cw->titulo);
+            if (arco > 0) cwTocarT = arco;
+          }
           if (prox_para_item(cw, cat_episodio(it.indice, 0),
                              cat_n_episodios(it.indice),
                              (long long)time(NULL) * 1000LL, &prox)) {
@@ -1785,15 +1749,14 @@ void app_atualizar(float dt, Uint32 agora) {
         detail_pedir_reproduzir();
       }
     } else if (tela == TELA_BUSCA && busca_pediu_abrir(&idx)) {
-      // The search may receive another addon row between the OK and this frame.
-      // The requested index is the user's choice; the HomeItem from the last
-      // drawing serves only to animate the transition when it is still the same
-      // title.
+      // A busca pode receber outra fileira do addon entre o OK e este quadro.
+      // O indice pedido e a escolha do usuario; o HomeItem do ultimo desenho
+      // serve apenas para animar a transicao quando ainda e o mesmo titulo.
       if (busca_item_focado(&it) && it.indice == idx) {
         const CatItem *c = cat_item(idx);
         if (c) {
-          // A new remote batch may have swapped the catalog block since the
-          // drawing. Reuse the rectangle, but read current art/texts.
+          // Um novo lote remoto pode ter trocado o bloco do catalogo desde o
+          // desenho. Reaproveitar o retangulo, mas ler arte/textos atuais.
           it.arte = c->backdrop[0] ? c->backdrop : c->poster;
           it.titulo = c->titulo;
           it.genero = c->genero;
@@ -1820,25 +1783,24 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
-  // Detail buttons: the one that knows a player and a library exist is the
-  // router, not the detail screen.
+  // Botoes do detalhe: quem sabe que existe player e biblioteca e o roteador,
+  // nao a tela de detalhe.
   if (detail_aberto()) {
-    // Play without choosing = automatic mode: the stream_automatico rule (4K Dolby
-    // Vision MP4 first, otherwise the first in the list) decides on its own.
-    // With no list, the player opens without video instead of not opening — the
-    // screen saying there is no source is better than a button that seems not to
-    // respond.
-    // When opening a title, ask for the sources RIGHT AWAY — the search takes
-    // seconds, and waiting for the user to press Play before starting would make
-    // the first playback seem stuck.
-    // The trigger is the ID, not the title's index. With the index, changing
-    // EPISODE did not repeat the search and the list stayed that of the previous
-    // episode — a half fix would be worse than none, because the screen would
-    // show one episode's sources under another's name.
-    // AND AGAIN WHEN THE ADDON LIST CHANGES. Measured on C9 (20/09/2026): the
-    // title opened 3 s after startup queried the package's 4 addons ("total 0"),
-    // the account's list arrived at 5 s with 12, and nobody repeated the query —
-    // the sources sheet stayed empty until switching titles.
+    // Reproduzir sem escolher = modo automatico: a regra do stream_automatico
+    // (MP4 4K Dolby Vision primeiro, senao o primeiro da lista) decide sozinha.
+    // Sem lista, o player abre sem video em vez de nao abrir — a tela dizendo
+    // que nao ha fonte e melhor que um botao que parece nao responder.
+    // Ao abrir um titulo, perguntar as fontes JA — a busca leva segundos e
+    // esperar o usuario apertar Reproduzir para so entao comecar faria a
+    // primeira reproducao parecer travada.
+    // O gatilho e o ID, nao o indice do titulo. Com o indice, mudar de EPISODIO
+    // nao repetia a busca e a lista continuava a do episodio anterior — meia
+    // correcao seria pior que nenhuma, porque a tela mostraria fontes de um
+    // episodio com o nome de outro.
+    // E DE NOVO QUANDO A LISTA DE ADDONS MUDA. Medido na C9 (20/09/2026): o
+    // titulo aberto 3 s depois do arranque consultava os 4 addons do pacote
+    // ("total 0"), a lista da conta chegava aos 5 s com 12, e ninguem repetia
+    // a consulta — a folha de fontes ficava vazia ate trocar de titulo.
     { static char ultimoAlvo[32] = "";
       static unsigned ultimaVersao = 0, ultimaVersaoPlugins = 0;
       int i = detail_indice();
@@ -1853,64 +1815,63 @@ void app_atualizar(float dt, Uint32 agora) {
         ultimaVersao = addons_versao();
         ultimaVersaoPlugins = plugins_versao();
         { stream_definir_alvo(alvo); addons_buscar(alvo, ci->tipo); }
-        // Episodes of the open title, in the season where the owner stopped. They come
-        // from the network on the spot: keeping the episode list of 40 titles in
-        // the package would go stale with every new season.
-        // On a MOVIE the same thread fetches /meta/movie when the catalog does
-        // not have the cast yet: that is where the page's actors, director and
-        // genres come from.
-        // Uncertain type ("anime" from AIOMetadata) as well: it is /meta that says
-        // whether it is a series, even when the catalog already brought the cast.
+        // Episodios do titulo aberto, na temporada onde o dono parou. Sai da
+        // rede na hora: guardar a lista de episodios de 40 titulos no pacote
+        // envelhecia a cada temporada nova.
+        // No FILME o mesmo fio busca o /meta/movie quando o catalogo ainda nao
+        // tem elenco: e de la que saem atores, direcao e generos da pagina.
+        // Tipo incerto ("anime" do AIOMetadata) tambem: e o /meta que diz se
+        // e serie, mesmo quando o catalogo ja trouxe elenco.
         if (!strcmp(ci->tipo, "series") || strcmp(ci->tipo, "movie") ||
-            ci->nElenco == 0) desc_episodios(i, ci->temporadaFonte);
-        // OpenSubtitles subtitles along with it: there are dozens per title and the
-        // search takes seconds. Requesting only when the owner opens the tracks
-        // sheet would make him wait staring at an empty list.
+            ci->nElenco == 0)
+          desc_episodios(i, seriealias_monster_card_temporada(ci) ? 1 :
+                            ci->temporadaFonte);
+        // Legendas do OpenSubtitles junto: sao dezenas por titulo e a busca
+        // leva segundos. Pedir so quando o dono abre a folha de faixas faria
+        // ele esperar de olho numa lista vazia.
         addons_buscar_legendas(alvo, ci->tipo);
       } }
-    // "Watch from the start" (issue #46) follows the SAME path as the primary;
-    // the only difference is the resume lock, armed after the episode becomes
-    // definitive — player_do_inicio survives late re-calls of
+    // "Assistir do comeco" (issue #46) segue o MESMO caminho do primario; a
+    // unica diferenca e a trava de retomada, armada depois de o episodio ficar
+    // definitivo — player_do_inicio sobrevive as re-chamadas tardias de
     // player_definir_episodio.
     int doInicio = detail_pediu_do_inicio();
     if ((detail_pediu_reproduzir() || doInicio) && aguardandoFonte != 2) {
-      // The screen opens NOW, in the "opening source" state, and the choice
-      // happens afterwards. Choosing first would leave the button unresponsive
-      // for seconds, and choosing without verifying delivered the debrid's
-      // notice video — which plays normally and therefore passes for success.
+      // A tela abre JA, no estado "abrindo fonte", e a escolha acontece depois.
+      // Escolher antes deixaria o botao sem resposta por segundos, e escolher
+      // sem verificar entregava o video de aviso do debrid — que toca normal e
+      // por isso passa por sucesso.
       const CatItem *ci = cat_item(detail_indice());
       limparFonteVOD();
       player_abrir(detail_indice(), NULL);
       episodioDoDetalhe();
-      // Direct CW (issue #93): the episode the card announced takes precedence
-      // over what episodioAlvo resolved — it is the only faithful copy of the
-      // "S/E of the card" when the episode list is still on its way.
+      // CW direto (issue #93): o episodio que o card anunciava vale sobre o
+      // que episodioAlvo resolveu — ele e a unica copia fiel do "T/E do card"
+      // quando a lista de episodios ainda esta a caminho.
       if (cwTocarT > 0 && cwTocarE > 0) {
         player_definir_episodio(cwTocarT, cwTocarE);
         cwTocarT = cwTocarE = 0;
       }
       if (doInicio) player_do_inicio();
-      // The episode only becomes definitive AFTER the player opens. Always redo
-      // the subtitle request at this point; the prefetch search may have started
-      // on the previously focused episode and the worker now switches to the
-      // most recent request without publishing stale results.
+      // O episodio so fica definitivo DEPOIS de abrir o player. Refaça sempre
+      // o pedido de legenda nesse ponto; a busca de prefetch pode ter comecado
+      // no episodio anteriormente focado e o worker agora troca para o pedido
+      // mais recente sem publicar resultados velhos.
       if (ci && ci->imdb[0]) {
         char alvoLeg[64]; alvoPlayer(alvoLeg, sizeof alvoLeg);
         addons_buscar_legendas(alvoLeg, ci->tipo);
       }
-      // RENEWS BY AGE **AND BY OWNER** (issue #101).
+      // RENOVA POR IDADE **E POR DONO** (issue #101).
       //
-      // The target also changed: it used to be idDoAlvo(), the episode IN FOCUS
-      // on the page, and the one that plays is not always that — "Resume" and
-      // the Continue watching card open another episode (cwTocar/
-      // episodioDoDetalhe, right above), and the search went out for an id
-      // different from the one about to play. alvoPlayer reads the episode
-      // already definitive, after player_abrir.
+      // O alvo tambem mudou: era idDoAlvo(), o episodio EM FOCO na pagina, e
+      // quem toca nem sempre e ele — "Retomar" e o card de Continuar assistindo
+      // abrem outro episodio (cwTocar/episodioDoDetalhe, logo acima), e a busca
+      // saia para um id diferente do que ia reproduzir. alvoPlayer le o
+      // episodio ja definitivo, depois de player_abrir.
       //
-      // And the condition stopped being just the clock: the list could be 3 s
-      // old and belong to the previous episode, and then nothing redid it. Age
-      // covers the signed link that expires; the owner covers the wrong
-      // episode. They are two different things.
+      // E a condicao deixou de ser so o relogio: a lista podia ter 3 s de vida
+      // e ser do episodio anterior, e ai nada a refazia. Idade cobre o link
+      // assinado que expira; o dono cobre o episodio errado. Sao duas coisas.
       { char alvoP[64]; alvoPlayer(alvoP, sizeof alvoP);
         if (ci && ci->imdb[0] && alvoP[0] &&
             (stream_idade_ms() > NV_LINK_VALIDO_MS || !stream_lista_do_alvo(alvoP))) {
@@ -1923,33 +1884,31 @@ void app_atualizar(float dt, Uint32 agora) {
       aguardandoFonte = 1;
     }
     if (detail_pediu_marcar()) {
-      // Toggles on Trakt AND on the local mirror. The starting state comes from
-      // ci->naLista, which discovery filled with the real watchlist; without it
-      // the button would add again a title that was already there.
+      // Alterna no Trakt E no espelho local. O estado de partida vem de
+      // ci->naLista, que a descoberta preencheu com a watchlist de verdade;
+      // sem ele o botao adicionava de novo um titulo que ja estava la.
       int i = detail_indice();
       const CatItem *c = cat_item(i);
-      // THE INTENT IS CAPTURED BEFORE ANY WRITE, and the three writes use the SAME
-      // value. Before, each line re-read `c->naLista`, and the second one
-      // already read the field that the first had changed — the "+" sent Trakt
-      // the opposite of what it wrote to the local mirror whenever the order
-      // changed. It is the same discipline that ctxmenu.c already applies (and
-      // that the contract test enforces there).
+      // A INTENCAO E CAPTURADA ANTES DE QUALQUER ESCRITA, e as tres escritas
+      // usam o MESMO valor. Antes cada linha relia `c->naLista`, e a segunda
+      // ja lia o campo que a primeira tinha mudado — o "+" mandava ao Trakt o
+      // oposto do que gravava no espelho local sempre que a ordem mudasse. E a
+      // mesma disciplina que ctxmenu.c ja aplica (e que o teste de contrato
+      // cobra la).
       int entrar = c ? !c->naLista : 0;
       biblioteca_alternar_lista(i);
-      // LOCAL ALWAYS, and first. It is the only destination that survives closing
-      // the app without depending on any account; see salvos.h. Without this,
-      // someone with no Trakt linked pressed "+" and saved nothing.
+      // LOCAL SEMPRE, e primeiro. E o unico destino que sobrevive ao
+      // fechamento do app sem depender de conta nenhuma; ver salvos.h. Sem
+      // isto, quem nao tem Trakt vinculado apertava "+" e nao guardava nada.
       if (c) salvos_definir(c, entrar);
-      // TRAKT ONLY IF THE PERSON ASKED. The choice comes from the first-time
-      // explainer and continues in Settings › Interface e conta ("Onde o +
-      // salva", i.e. "Where + saves"). The default is on, so for anyone who
-      // already used the app nothing changes.
+      // O TRAKT SO SE A PESSOA PEDIU. A escolha vem do explicador de primeira
+      // vez e continua em Ajustes › Interface e conta ("Onde o + salva"). O
+      // padrao e ligado, entao para quem ja usava o app nada muda.
       if (c && c->imdb[0] && ajustes_salvos_no_trakt())
         trakt_watchlist(c->imdb, entrar);
-      // SIMKL, by the same criterion (issue #110). With no link nothing goes out and
-      // the log says so — the Library and the Saved panel say "Vincule o Simkl
-      // em Ajustes" (Link Simkl in Settings) (simkl.h), and the title stayed on
-      // this TV's list anyway.
+      // O SIMKL, pelo mesmo criterio (issue #110). Sem vinculo nao sai nada e o
+      // log diz — a Biblioteca e o painel de Salvos dizem "Vincule o Simkl em
+      // Ajustes" (simkl.h), e o titulo ficou na lista desta TV de qualquer jeito.
       if (c && c->imdb[0] && ajustes_salvos_no_simkl()) {
         if (!simkl_ativo()) printf("[simkl] + sem vinculo: so na lista desta TV\n");
         else simkl_lista_tipo(c->imdb, c->tipo, entrar);
@@ -1957,20 +1916,19 @@ void app_atualizar(float dt, Uint32 agora) {
       if (c) cat_definir_na_lista(i, entrar);
     }
     if (detail_pediu_fontes()) {
-      // The remembered one is located BEFORE opening, so the sheet already draws
-      // the mark on the first frame. It is just a scan of the in-memory list.
+      // A lembrada e localizada ANTES de abrir, para a folha ja desenhar a
+      // marca no primeiro quadro. E so uma varredura da lista em memoria.
       char base[24];
       idBaseDoTitulo(base, sizeof base);
       stream_preferir(base[0] ? fontepref_escolher(base) : -1);
       abrirFontesDoTitulo();
     }
   }
-  // Choosing a source in the sheet starts ITS playback. Switching sources with
-  // the player already open also applies: it closes the current session and
-  // opens on the new one, otherwise two would be stuck on the same pipeline.
-  // The search triggered by Play has finished: now it VERIFIES the sources, in
-  // order, until it finds one that leads to the file — and only then turns on
-  // the video.
+  // Escolher uma fonte na folha inicia a reproducao DELA. Trocar de fonte com o
+  // player ja aberto tambem vale: fecha a sessao atual e abre na nova, senao
+  // duas ficariam presas no mesmo pipeline.
+  // A busca disparada por Reproduzir terminou: agora VERIFICA as fontes, em
+  // ordem, ate achar uma que leve ao arquivo — e so entao liga o video.
   if (aguardandoFonte == 1 &&
       (addons_estado() != ADD_BUSCANDO || stream_n() > 0)) {
     unsigned geracao = novaGeracaoFonte();
@@ -1979,24 +1937,24 @@ void app_atualizar(float dt, Uint32 agora) {
     limparFontePendente();
     fonteEscolhida = -2;
     if (player_id_canal()[0]) {
-      // Channel: each candidate's playlist is checked in parallel (it costs half a
-      // second per dead source) and the first LIVE one enters, in the addon's
-      // order. Without this the first on the list entered unchecked, and each
-      // dead one cost the 12 s of the watchdog below — measured: 12, 24, 36, 48,
-      // 60 s on a channel with six dead ones, almost two minutes until playing.
+      // Canal: a playlist de cada candidata e conferida em paralelo (custa
+      // meio segundo por fonte morta) e entra a primeira VIVA, na ordem do
+      // addon. Sem isto entrava a primeira da lista sem conferir, e cada morta
+      // custava os 12 s do watchdog abaixo — medido: 12, 24, 36, 48, 60 s num
+      // canal com seis mortas, quase dois minutos ate tocar.
       //
-      // No live one is NOT a reason to give up: it may have been network
-      // slowness, and the first on the list with the usual watchdog is better
-      // than an error screen. Hence the fallback.
+      // Nenhuma viva NAO e motivo para desistir: pode ter sido lentidao de
+      // rede, e a primeira da lista com o watchdog de sempre e melhor que uma
+      // tela de erro. Por isso o fallback.
       if (xtream_e_id(player_id_canal())) {
         fonteEscolhida = resolverCanalXtream();
         canalFontePrazo = CANAL_FONTE_PRAZO_MS;
       } else if (stalker_e_id(player_id_canal())) {
-        // ONE source, and it was just born: there is no list to check nor ranking
-        // to apply. create_link blocks for hundreds of ms, so it captures the id
-        // and keeps the network off the drawing thread. No `return` on purpose —
-        // what turns on the video is the block below, the same as the other
-        // paths.
+        // UMA fonte, e ela acabou de nascer: nao ha lista para conferir nem
+        // ranking para aplicar. O create_link bloqueia centenas de ms, entao
+        // captura o id e deixa a rede fora do fio de desenho. Sem `return` de
+        // proposito — quem liga o video e o bloco abaixo, o mesmo dos outros
+        // caminhos.
         if (pedirFonteJob(FJOB_STALKER, geracao, player_id_canal(), 0) < 0)
           fonteEscolhida = -1;
         canalFontePrazo = CANAL_FONTE_PRAZO_MS;
@@ -2007,43 +1965,42 @@ void app_atualizar(float dt, Uint32 agora) {
       }
       canalFonteDesde = SDL_GetTicks();
     } else {
-      // THIS TITLE'S REMEMBERED SOURCE GOES TO THE FRONT OF THE QUEUE (issues
-      // #56/#57).
+      // A FONTE LEMBRADA DESTE TITULO ENTRA NA FRENTE DA FILA (issues #56/#57).
       //
-      // HERE and not in the button: the list only exists after the addons have
-      // answered, and this is the only point that ALL the paths asking for a
-      // source pass through — Play/Resume from the detail, "watch from the
-      // start", switching episodes in the sheet, and the automatic next episode.
-      // A single place is what keeps the fix from working on three screens and
-      // being missing on the fourth.
+      // AQUI e nao no botao: a lista so existe depois de os addons
+      // responderem, e este e o unico ponto por onde passam TODOS os caminhos
+      // que pedem fonte — Reproduzir/Retomar do detalhe, "assistir do comeco",
+      // trocar de episodio na folha, e o proximo episodio automatico. Um so
+      // lugar e o que impede a correcao de valer em tres telas e faltar na
+      // quarta.
       //
-      // Nothing remembered returns -1, stream_preferir(-1) turns it off, and the
-      // verification runs exactly as it did before. Whoever never opened the
-      // sources sheet sees no difference at all.
+      // Nada lembrado devolve -1, stream_preferir(-1) desliga, e a verificacao
+      // roda exatamente como rodava antes. Quem nunca abriu a folha de fontes
+      // nao ve diferenca nenhuma.
       char base[24];
       int lembrada;
       idBaseDoTitulo(base, sizeof base);
       lembrada = base[0] ? fontepref_escolher(base) : -1;
       stream_preferir(lembrada);
-      // THE PERSON CHOOSES, when they asked for that in Settings.
+      // QUEM ESCOLHE E A PESSOA, quando ela pediu isso em Ajustes.
       //
-      // The sheet opens HERE and not in the button for the same reason the
-      // remembered source is applied here: before this line the list does not
-      // exist — the addons have just answered. Opening on the button would show
-      // an empty sheet.
+      // A folha abre AQUI e nao no botao pelo mesmo motivo que a fonte
+      // lembrada e aplicada aqui: antes desta linha a lista nao existe — os
+      // addons acabaram de responder. Abrir no botao mostraria uma folha
+      // vazia.
       //
-      // The channel branch is left out on purpose (it is in the `if` above): a
-      // sheet between one zap and the next is the opposite of what is wanted
-      // from live TV, and there the choice is already made by the playlist that
-      // answers.
+      // O ramo do canal fica de fora de proposito (ele esta no `if` acima):
+      // uma folha entre um zap e outro e o oposto do que se quer de TV ao
+      // vivo, e la a escolha ja e feita pela playlist que responde.
       //
-      // ISSUE #62: WITH "CHOOSE THE SOURCE ON PLAY" ON, "RESUME" OPENED THE SHEET
-      // AGAIN. The person had already chosen this title's source in the sheet —
-      // and the choice is stored (fontepref) and present in the current list.
-      // Asking again is what the reporter called "the old bug": the setting
-      // wants the PERSON to choose, and they did. It only asks when there is no
-      // remembered choice that fits this list; switching source stays one hold
-      // away (episode menu, hold on the primary button).
+      // ISSUE #62: COM "ESCOLHER A FONTE AO REPRODUZIR" LIGADO, "RETOMAR"
+      // ABRIA A FOLHA DE NOVO. A pessoa ja tinha escolhido a fonte deste
+      // titulo na folha — e a escolha esta guardada (fontepref) e presente na
+      // lista de agora. Perguntar de novo e o que o relator chamou de "o bug
+      // antigo": o ajuste quer que a PESSOA escolha, e ela escolheu. So
+      // pergunta quando nao ha escolha lembrada que sirva para esta lista;
+      // trocar de fonte continua a um hold de distancia (menu do episodio,
+      // hold no botao primario).
       if (ajustes_fonte_manual() && stream_n() > 0 && lembrada < 0) {
         aguardandoFonte = 0;
         folhaParaTocar = 1;
@@ -2057,28 +2014,27 @@ void app_atualizar(float dt, Uint32 agora) {
     const Stream *s = fonteEscolhida >= 0 ? stream_item(fonteEscolhida) : NULL;
     aguardandoFonte = 0;
     printf("automatico (verificado): %s\n", s ? s->rotulo : "(nenhuma fonte serve)");
-    // The HDR/DV assertion goes BEFORE play: it is what the ACB bind describes to
-    // tv.display. Without this the C9 shows everything mapped to SDR.
+    // A afirmacao de HDR/DV vai ANTES do tocar: e ela que o bind do ACB
+    // descreve ao tv.display. Sem isto o C9 exibe tudo mapeado em SDR.
     if (s) video_definir_dv(s->dolbyVision);
     if (s) video_definir_cabecalhos(s->cabecalhos);
-    // Announces the CONTAINER by the same path: it is what spares the Matroska
-    // probe on a file that would never have such a header.
+    // Anuncia o CONTENTOR pelo mesmo caminho: e o que dispensa a sonda de
+    // Matroska num arquivo que nunca teria um cabecalho desses.
     if (s) video_definir_mp4(s->mp4 || strstr(s->url, ".mp4") != NULL);
     marco(s ? "fonte escolhida" : "nenhuma fonte serve");
-    // No source, and a debrid refused the ACCOUNT (403 for plan/limit, record
-    // 1541): says which in the log, which is where "the addon had none" is
-    // separated from "TorBox did not allow it". See debrid_recusa in debrid.h.
+    // Nenhuma fonte e um debrid recusou a CONTA (403 de plano/limite, registro
+    // 1541): diz qual no log, que e onde se separa "o addon nao tinha" de "o
+    // TorBox nao deixou". Ver debrid_recusa em debrid.h.
     if (!s) { char rec[64];
       if (debrid_recusa(rec, sizeof rec)) printf("[fonte] o debrid recusou (%s)\n", rec); }
-    // PiP counts as a live session: the zap inside the thumbnail depends on this
-    // source arriving — with the old guard it would be discarded.
+    // PiP conta como sessao viva: o zap dentro da miniatura depende desta
+    // fonte chegar — com a guarda antiga ela seria descartada.
     if ((player_aberto() || player_mini_ativo()) && !player_quer_sair()) {
       stream_definir_atual(fonteEscolhida);
       if (s) {
         player_definir_fonte(s->url);
-        // It played from another source, but a debrid service was left out because
-        // of an account without a plan: says so once per session, blocking
-        // nothing.
+        // Tocou por outra fonte, mas um servico de debrid ficou de fora por
+        // conta sem plano: diz uma vez por sessao, sem bloquear nada.
         { int novo = debrid_sem_plano_novo();
           if (novo) player_toast(i18n(debrid_sem_plano_frase(novo)), 7000); }
         if (!player_id_canal()[0]) {
@@ -2086,15 +2042,15 @@ void app_atualizar(float dt, Uint32 agora) {
           fonteVODTentativas++;
           fonteVODDesde = SDL_GetTicks();
         }
-        // Armed only in a channel session: the index starts answering to the
-        // dead-source watchdog until the list ends or the channel changes.
+        // Armado so em sessao de canal: o indice passa a responder ao
+        // watchdog de fonte morta ate a lista acabar ou o canal trocar.
         if (player_id_canal()[0]) { canalFonteIdx = fonteEscolhida; canalFonteDesde = SDL_GetTicks(); }
       }
-      // "FIRST ON THE LIST" CHECKS ONLY ONE (issue #130), so a check that fails
-      // counts as one attempt of the same budget as the playback that stalls:
-      // the next on the list is only checked if it still fits in "Another
-      // source if it fails". In "Best source" mode the check has already gone
-      // through its queue, and here it is an error as it always was.
+      // "PRIMEIRA DA LISTA" CONFERE UMA SO (issue #130), entao a conferencia
+      // que falha conta como uma tentativa do mesmo orcamento da reproducao
+      // que trava: a proxima da lista so e conferida se ainda cabe em "Outra
+      // fonte se falhar". No modo "Melhor fonte" a conferencia ja percorreu a
+      // fila dela, e aqui e erro como sempre foi.
       else if (!player_id_canal()[0] && ajustes_fonte_primeira() &&
                ++fonteVODTentativas < VOD_FONTE_MAX_TENTATIVAS &&
                stream_automatico() >= 0) {
@@ -2106,32 +2062,29 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
-  // A channel source that does not open (upstream dead on the proxy) cannot
-  // leave the owner staring at "loading" forever: when the deadline passes or
-  // the source failed, the next one enters in the ADDON'S ORDER — its order is
-  // its ranking. It applies in the PiP too: the thumbnail with a dead source
-  // tries the next.
-  // THE ERROR CARD GOES AWAY IF THE VIDEO STARTED MOVING AGAIN — and this runs
-  // EVERY frame with the player open, OUTSIDE the channel watchdog below.
+  // Fonte de canal que nao abre (upstream morto no proxy) nao pode deixar o
+  // dono olhando "carregando" para sempre: passa o prazo ou a fonte falhou,
+  // entra a proxima na ORDEM DO ADDON — a ordem dele e o ranking dele.
+  // Vale no PiP tambem: a miniatura com a fonte morta tenta a proxima.
+  // O CARTAO DE ERRO SAI SE O VIDEO VOLTOU A ANDAR — e isto roda TODO quadro
+  // com o player aberto, FORA do watchdog de canal abaixo.
   //
-  // The first version of this fix (41962e1) lived inside the watchdog, which
-  // only runs while canalFonteIdx >= 0. With a single source, the watchdog
-  // declares it dead, shows the error, sets canalFonteIdx = -1 and LEAVES THE
-  // LOOP — and the fix left with it. MEASURED on C9 on 18/09 with the owner on
-  // the remote: loadCompleted at 596 s, first buffer at 622 s (26 s later),
-  // "voltou a entregar" (started delivering again) = 0 times in the log, card on
-  // screen with audio and currentTime moving behind it.
+  // A primeira versao deste conserto (41962e1) morava dentro do watchdog, que
+  // so roda enquanto canalFonteIdx >= 0. Com uma fonte so, o watchdog declara
+  // morta, mostra o erro, poe canalFonteIdx = -1 e SAI DO LACO — e o conserto
+  // saia junto. MEDIDO na C9 em 18/09 com o dono no controle: loadCompleted em
+  // 596 s, primeiro buffer em 622 s (26 s depois), "voltou a entregar" = 0
+  // vezes no log, cartao na tela com audio e currentTime andando por tras.
   //
-  // Now the condition is just "the player is open, flagged an error, and the
-  // pipeline is delivering". Whatever delivers refutes the card, channel or
-  // movie.
+  // Agora a condicao e so "o player esta aberto, marcou erro, e o pipeline
+  // esta entregando". Quem entrega desmente o cartao, seja canal ou filme.
   //
-  // AND THE VIDEO MUST BE FROM THIS SESSION. MEASURED in record 1518 (webOS
-  // 1.4.0): the search ended in "nenhuma fonte serve" (no source works) — no
-  // video open — and in the same frame the card went away with "buffer 5596.0s".
-  // The buffer belonged to the shared pipeline (the detail's HLS trailer had
-  // just played), not to any player source. Without player_tem_video() the
-  // person was left on a black screen with no error and no source.
+  // E O VIDEO TEM DE SER DESTA SESSAO. MEDIDO no registro 1518 (webOS 1.4.0):
+  // a busca terminou em "nenhuma fonte serve" — nenhum video aberto — e no
+  // mesmo quadro o cartao saiu com "buffer 5596.0s". O buffer era do pipeline
+  // compartilhado (o trailer HLS do detalhe acabara de tocar), nao de fonte
+  // nenhuma do player. Sem player_tem_video() a pessoa ficava numa tela preta
+  // sem erro e sem fonte.
   if ((player_aberto() || player_mini_ativo()) && player_fonte_falhou() &&
       player_tem_video() && video_buffer_fim() > 0.5 && !video_falhou()) {
     printf("[player] a fonte voltou a entregar (buffer %.1fs): tirando o erro da tela\n",
@@ -2142,27 +2095,26 @@ void app_atualizar(float dt, Uint32 agora) {
   }
   if (canalFonteIdx >= 0 && (player_aberto() || player_mini_ativo()) &&
       !player_quer_sair() && player_id_canal()[0]) {
-    // STALLING AFTER OPENING COUNTS AS DEAD, and without this it did not count.
+    // TRAVOU DEPOIS DE ABRIR conta como morta, e sem isto nao contava.
     //
-    // The deadline above only runs while player_carregando(), which is
-    // `esperandoFonte || (comVideo && !video_pronto())` — after loadCompleted it
-    // is 0 and the deadline branch dies with it. A source that opens and stops
-    // delivering midway (upstream dropping, a channel link that expires) does
-    // not fire `paused` or an error: it is a frozen image with video_falhou() at
-    // 0 forever, and the watchdog was looking the other way.
+    // O prazo acima so corre enquanto player_carregando(), que e
+    // `esperandoFonte || (comVideo && !video_pronto())` — depois do
+    // loadCompleted ele e 0 e o ramo do prazo morre junto. Uma fonte que abre
+    // e para de entregar no meio (upstream caindo, link de canal que expira)
+    // nao dispara `paused` nem erro: fica imagem congelada com video_falhou()
+    // em 0 para sempre, e o watchdog olhava para o outro lado.
     //
-    // video_bufferando_ms() is the uMS's bufferingStart/bufferingEnd pair, which
-    // video.c already received and only logged to a marker.
-    // OPENING SLOWLY IS NOT DYING. MEASURED on C9 on 18/09 (Meu Futebol, live
-    // HLS at 5.8 Mbps): the pipeline filled 39 s of buffer in ~10 s and ONLY
-    // THEN sat stopped for another 10 s before the first frame — 20 s from the
-    // chosen source to "hdr do pipeline". The 12 s deadline declared the source
-    // dead, showed the error card, and the "started delivering again" fix took
-    // the card away right after: an error on screen for a source that had been
-    // downloading the whole time. A buffer that FILLS is proof of life; the
-    // short deadline only applies while nothing has arrived. With data and no
-    // frame, the long ceiling applies — the uMS that swallows 39 s and does not
-    // play in 45 s is truly stuck.
+    // video_bufferando_ms() e o par bufferingStart/bufferingEnd do uMS, que o
+    // video.c ja recebia e so registrava em marco.
+    // ABRIR DEVAGAR NAO E MORRER. MEDIDO na C9 em 18/09 (Meu Futebol, HLS ao
+    // vivo a 5,8 Mbps): o pipeline encheu 39 s de buffer em ~10 s e SO ENTAO
+    // ficou mais 10 s parado antes do primeiro quadro — 20 s da fonte
+    // escolhida ate "hdr do pipeline". O prazo de 12 s declarava a fonte
+    // morta, mostrava o cartao de erro, e o conserto "voltou a entregar"
+    // tirava o cartao logo depois: erro na tela para uma fonte que estava
+    // baixando o tempo inteiro. Buffer que ENCHE e prova de vida; o prazo
+    // curto so vale enquanto nada chegou. Com dados e sem quadro, vale o teto
+    // longo — o uMS que engole 39 s e nao toca em 45 s esta mesmo travado.
     Uint32 desde = SDL_GetTicks() - canalFonteDesde;
     int morta = player_fonte_falhou() || video_falhou() ||
         (player_carregando() && desde > canalFontePrazo && video_buffer_fim() <= 0.5) ||
@@ -2171,14 +2123,14 @@ void app_atualizar(float dt, Uint32 agora) {
     if (morta) {
       int prox = stream_canal_proxima(canalFonteIdx);
       const Stream *s;
-      // STALKER PORTAL: there is no "next source" — each channel has only one, and
-      // what dies is not the channel, it is the LINK, which lasts minutes.
-      // Advancing the index here would fall straight into the give-up branch, so
-      // the fix is to ask for a new link for the SAME channel.
+      // PORTAL STALKER: nao existe "proxima fonte" — cada canal tem uma so, e
+      // o que morre nao e o canal, e o LINK, que vale minutos. Avancar o indice
+      // aqui cairia direto no ramo de desistir, entao o conserto e pedir um
+      // link novo para o MESMO canal.
       //
-      // With a ceiling: `stalkerTentativas` keeps a portal that is down from
-      // turning into a create_link loop every 12 s forever. The ceiling resets
-      // when the channel changes (canalFonteIdx = -1 in tocarCanal).
+      // Com teto: `stalkerTentativas` impede que um portal fora do ar vire um
+      // laco de create_link a cada 12 s para sempre. O teto zera quando o canal
+      // troca (canalFonteIdx = -1 em tocarCanal).
       if (stalker_e_id(player_id_canal())) {
         if (stalkerRenovando) return;
         if (stalkerTentativas < CANAL_STALKER_TENTATIVAS) {
@@ -2187,8 +2139,8 @@ void app_atualizar(float dt, Uint32 agora) {
           fonteEscolhida = -2;
           stalkerRenovando = 1;
           if (pedirFonteJob(FJOB_STALKER, geracao, player_id_canal(), 1) >= 0) {
-          // The response is applied in the block above after the join. Meanwhile,
-          // the watchdog does not fire another request in parallel.
+          // A resposta e aplicada no bloco acima depois do join. Enquanto
+          // isso, o watchdog nao dispara outro pedido em paralelo.
           canalFonteIdx = -2;
           canalFonteDesde = SDL_GetTicks();
           printf("[stalker] link do canal expirou; renovando (%d/%d)\n",
@@ -2204,11 +2156,11 @@ void app_atualizar(float dt, Uint32 agora) {
         }
         return;
       }
-      // THE SAME URL AGAIN IS NOT "NEXT". MEASURED on C9 on 19/09 (Fenix TV, a
-      // channel with 4 sources, two with the same proxy url): the source stalled
-      // for 12 s at 600 kbps, the watchdog declared it dead and the "next" was
-      // the same url — it reloaded the same slow stream and stalled again. It
-      // skips the repeated ones; the list stays in the addon's order.
+      // A MESMA URL DE NOVO NAO E "PROXIMA". MEDIDO na C9 em 19/09 (Fenix TV,
+      // canal com 4 fontes, duas com a mesma url de proxy): a fonte travou
+      // por 12 s a 600 kbps, o watchdog declarou morta e a "proxima" era a
+      // mesma url — recarregou o mesmo fluxo lento e travou de novo. Pula as
+      // repetidas; a lista continua na ordem do addon.
       while (prox >= 0 && prox < stream_n()) {
         const Stream *cand = stream_item(prox), *atual = stream_item(canalFonteIdx);
         if (!cand || !atual || strcmp(cand->url, atual->url) != 0) break;
@@ -2220,16 +2172,15 @@ void app_atualizar(float dt, Uint32 agora) {
         marco("canal: fonte morta, proxima");
         stream_definir_atual(prox);
         canalFonteIdx = prox; canalFonteDesde = SDL_GetTicks();
-        // Deadline by the class of the NEXT one, not by "the list already failed
-        // once": with all of them mute, the short one killed the 4K that opens in
-        // 11.8 s (25/09).
+        // Prazo pela classe da PROXIMA, nao por "a lista ja falhou uma vez":
+        // com todas mudas o curto matava a 4K que abre em 11,8 s (25/09).
         canalFontePrazo = stream_canal_prazo_longo(prox)
                             ? CANAL_FONTE_PRAZO_MS : CANAL_FONTE_PRAZO_MUDA_MS;
         player_definir_fonte(s->url);
       } else {
         canalFonteIdx = -1;
-        // No more sources in the list: on full screen it becomes the usual error; in
-        // the PiP the thumbnail dies quietly instead of holding on to a dead frame.
+        // Sem mais fonte na lista: na tela cheia vira o erro de sempre; no
+        // PiP a miniatura morre quieta em vez de prender um quadro morto.
         if (player_mini_ativo()) player_fechar_mini();
         else player_erro_fonte();
       }
@@ -2244,18 +2195,17 @@ void app_atualizar(float dt, Uint32 agora) {
     const Stream *s = stream_item(fonte);
     folhaParaTocar = 0;
     printf("fonte escolhida: %s\n", s ? s->rotulo : "?");
-    // SAVE THE CHOICE, and ONLY the manual one. What the automatic mode picks does
-    // not become a preference: whoever never opened this sheet keeps the scoring
-    // rule forever, which is the condition for not breaking the app for someone
-    // who never chose anything.
+    // GUARDAR A ESCOLHA, e SO a manual. O que o automatico escolhe nao vira
+    // preferencia: quem nunca abriu esta folha continua com a regra da
+    // pontuacao para sempre, que e a condicao de nao quebrar o app de quem
+    // nunca escolheu nada.
     if (s) {
       char base[24];
       idBaseDoTitulo(base, sizeof base);
       if (base[0]) fontepref_guardar(base, s);
-      // THE SHEET'S MARK FOLLOWS THE NEW CHOICE. Without this line, reopening the
-      // sheet right after switching sources would show "Sua escolha anterior"
-      // (Your previous choice) on the old source — the screen contradicting what
-      // the person just did.
+      // A MARCA DA FOLHA SEGUE A ESCOLHA NOVA. Sem esta linha, reabrir a folha
+      // logo depois de trocar de fonte mostraria "Sua escolha anterior" na
+      // fonte antiga — a tela contradizendo o que a pessoa acabou de fazer.
       stream_preferir(fonte);
     }
     if (s) video_definir_dv(s->dolbyVision);
@@ -2269,22 +2219,22 @@ void app_atualizar(float dt, Uint32 agora) {
       player_abrir(titulo,NULL);
       player_definir_episodio(t,e);
       stream_definir_atual(fonte);
-      // Any new choice invalidates the response of a previous torrent.
+      // Qualquer escolha nova invalida a resposta de um torrent anterior.
       torrentSessao++;
       if (!s->url[0] && s->infoHash[0]) {
         pedirTorrentEscolhido(fonte);
       } else {
         player_definir_fonte(s->url);
-        // SOURCE THAT THE ADDON MARKS AS NOT CACHED ("⏳", "[TB download]"):
-        // playing the link is what makes the service download, and what the addon
-        // returns while it downloads is a ~8 s notice clip (records 1136, 2191,
-        // 2501). The clip closes the player with nothing on screen; the notice
-        // says what is happening and what to do.
+        // FONTE QUE O ADDON MARCA COMO FORA DE CACHE ("⏳", "[TB download]"):
+        // tocar o link e o que manda o servico baixar, e o que o addon devolve
+        // enquanto baixa e um clipe de aviso de ~8 s (registros 1136, 2191,
+        // 2501). O clipe fecha o player sem nada na tela; o aviso diz o que
+        // esta acontecendo e o que fazer.
         if (s->foraCache)
           player_toast(i18n("Fonte fora do cache: o debrid começa a baixar. Se tocar um aviso curto, tente de novo em alguns minutos."), 9000);
       }
-      // A manual choice on a channel also enters the watchdog: a live source
-      // picked by hand can die just the same.
+      // Escolha manual num canal tambem entra no watchdog: fonte viva escolhida
+      // a dedo pode morrer igual.
       if (player_id_canal()[0]) { canalFonteIdx = fonte; canalFonteDesde = SDL_GetTicks(); }
     }
   }
@@ -2295,12 +2245,11 @@ void app_atualizar(float dt, Uint32 agora) {
     abrirFontesDoTitulo();
   }
 
-  // CHANNEL CHOSEN IN THE GUIDE — full screen or strip, same action: plays
-// directly.
+  // CANAL ESCOLHIDO NO GUIA — tela cheia ou faixa, mesma acao: toca direto.
   { CatItem it;
     if (aguardandoFonte != 2 && guia_pediu_canal(&it)) tocarCanal(&it); }
-  // THE GUIDE PREVIEW is a "mini in the guide" player session: same source
-  // search, same watchdog, and OK on it afterwards only makes the window grow.
+  // O PREVIEW DO GUIA e uma sessao "mini no guia" do player: mesma busca de
+  // fonte, mesmo watchdog, e o OK nele depois so faz a janela crescer.
   { CatItem it;
     if (aguardandoFonte != 2 && guia_pediu_preview(&it)) {
       float x, y, w, h;
@@ -2310,25 +2259,23 @@ void app_atualizar(float dt, Uint32 agora) {
       tocarCanal(&it);
     } }
   if (guia_pediu_parar_preview() && player_mini_no_guia_ativo()) player_fechar_mini();
-  // OK on the channel already playing in the preview: grows to full screen,
-  // WITHOUT loading.
+  // OK no canal que ja toca no preview: tela cheia crescendo, SEM carregar.
   if (guia_pediu_restaurar() && player_mini_no_guia_ativo()) {
     player_restaurar();
     printf("[guia] preview -> tela cheia no mesmo fluxo\n");
     fflush(stdout);
   }
-  // Blue on the mini guide strip: the full guide, with the channel in the
-  // preview.
+  // Azul na faixa do mini guia: o guia completo, com o canal no preview.
   if (guia_pediu_guia_cheio() && player_aberto() && player_id_canal()[0]) guiaComCanalNoAr();
-  // Preview session with no guide on screen (it left by a path that did not go
-  // through the guide's sair()): it must not keep playing hidden.
+  // Sessao do preview sem guia na tela (saiu por um caminho que nao passou
+  // pelo sair() do guia): nao fica tocando escondida.
   if (player_mini_no_guia_ativo() && !player_janela_animando(NULL, NULL, NULL, NULL) &&
       (tela != TELA_GUIA || !guia_aberta()))
     player_fechar_mini();
 
-  // CH+/- WITH A CHANNEL ON AIR: zap in the guide's order. The list may not have
-  // been loaded yet (guide never opened this session): the first key triggers
-  // the load and changes nothing, the next one already zaps.
+  // CH+/- COM CANAL NO AR: zap na ordem do guia. A lista pode ainda nao ter
+  // sido carregada (guia nunca aberto nesta sessao): a primeira tecla dispara
+  // a carga e nao troca nada, a seguinte ja zapeia.
   { int dir = player_pediu_zap();
     if (dir && player_aberto() && aguardandoFonte != 2) {
       const char *id = player_id_canal();
@@ -2337,10 +2284,9 @@ void app_atualizar(float dt, Uint32 agora) {
       else guia_carregar();
     } }
 
-  // DOWN/BLUE WITH A CHANNEL ON AIR: the guide overlay opens focused on the
-  // channel that is playing. player_id_canal is the id frozen at open time — the
-  // index in the catalog may already have been remapped by a discovery
-  // republish.
+  // BAIXO/AZUL COM CANAL NO AR: o overlay do guia abre focado no canal que
+  // esta tocando. player_id_canal e o id congelado na abertura — o indice no
+  // catalogo pode ja ter sido remapeado por uma republicacao da descoberta.
   if (player_pediu_guia() && player_aberto()) {
     const char *id = player_id_canal();
     guia_overlay_abrir();
@@ -2370,53 +2316,51 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
   episodios_atualizar(dt);
-  // The player returns 1 for the audio column and 2 for the subtitle column.
+  // O player devolve 1 para a coluna de audio e 2 para a de legenda.
   { int q = player_pediu_faixas();
     if (q) faixas_abrir_em(q == 2 ? 1 : 0); }
   faixas_atualizar(dt, agora);
   stream_folha_atualizar(dt, agora);
-  // SHEET CLOSED WITHOUT CHOOSING, with the player waiting for it. Back on the
-  // sheet is "I give up", not "try on your own": opening the source the person
-  // just refused would contradict the gesture. The player shows the source
-  // error, which already has an exit through the same key.
+  // FOLHA FECHADA SEM ESCOLHER, com o player esperando por ela. Voltar na
+  // folha e "desisti", nao "tente sozinho": abrir a fonte que a pessoa acabou
+  // de recusar seria contradizer o gesto. O player mostra o erro de fonte, que
+  // ja tem saida pela mesma tecla.
   if (folhaParaTocar && !stream_folha_aberta()) {
     folhaParaTocar = 0;
     if (player_aberto()) player_erro_fonte();
   }
 
-  // LEAVING THE PLAYER MAY REQUIRE REBUILDING "CONTINUE WATCHING".
+  // SAIR DO PLAYER PODE PRECISAR REFAZER "CONTINUAR ASSISTINDO".
   //
-  // Report: "I watch a movie or episode, leave the player, and the title only
-  // shows up in Continue watching after I close and reopen the app".
-  // Absolutely right: the progress is saved right away, but the ROW is built
-  // during discovery (montarContinuar), and nothing rebuilt it on exit.
+  // Relato: "assisto um filme ou episodio, saio do player, e o titulo so
+  // aparece em Continuar assistindo depois de fechar e reabrir o app".
+  // Certissimo: o progresso e gravado na hora, mas a FILEIRA e montada durante
+  // a descoberta (montarContinuar), e nada a refazia ao sair.
   //
-  // WHY desc_repetir() AND NOT A CHEAP REBUILD, which was my first reflex:
-  // montarContinuar calls the network (trakt_continuar, trakt_enfeitar_lote)
-  // and uses `static` buffers of the discovery thread — calling it from here
-  // would be blocking I/O on the drawing thread AND a race with that thread.
-  // desc_repetir() is already the house's answer to "this row needs to be
-  // rebuilt": ajustes.c uses it when the SOURCE of Continue watching changes,
-  // which is the same problem.
+  // POR QUE desc_repetir() E NAO UMA REMONTAGEM BARATA, que era o meu primeiro
+  // reflexo: montarContinuar chama a rede (trakt_continuar, trakt_enfeitar_lote)
+  // e usa buffers `static` do fio de descoberta — chama-la daqui seria I/O
+  // bloqueante no fio de desenho E corrida com aquele fio. desc_repetir() ja e
+  // a resposta da casa para "esta fileira precisa ser refeita": ajustes.c a usa
+  // quando a FONTE do Continuar assistindo muda, que e o mesmo problema.
   //
-  // ONLY WHEN THE TITLE IS NOT THERE. Continuing something already in the row
-  // is the common case, and there nothing moved — paying a whole cycle (~20 s
-  // on this TV) on every exit from the player would charge the common case the
-  // price of the rare one.
-  // BACK ON A CHANNEL OPENED FROM THE GUIDE: the video shrinks to the guide
-  // preview, immediately (without waiting for the player UI fade) and without
-  // reloading. The corner PiP stays for channels opened outside the guide.
+  // SO QUANDO O TITULO NAO ESTA LA. Continuar algo que ja esta na fileira e o
+  // caso comum, e ali nada mudou de lugar — pagar um ciclo inteiro (~20 s nesta
+  // TV) a cada saida do player seria cobrar do comum o preco do raro.
+  // VOLTAR NUM CANAL ABERTO PELO GUIA: o video encolhe para o preview do guia,
+  // na hora (sem esperar o fade da interface do player) e sem recarregar. O
+  // PiP de canto ficou para os canais abertos fora do guia.
   if (player_quer_sair() && player_minimizavel() && tela == TELA_GUIA && guia_aberta())
     guiaComCanalNoAr();
   if (player_quer_sair() && !player_aberto()) {
     if (player_minimizavel()) {
-      // LIVE CHANNEL leaves to PiP: the stream stays in a corner of the screen
-      // instead of dying. The path below is the one for movies/series — progress
-      // to save and nothing to keep going in the corner.
+      // CANAL AO VIVO sai para PiP: o fluxo fica num canto da tela em vez de
+      // morrer. O caminho de baixo e o dos filmes/series — progresso a
+      // gravar e nada para continuar no canto.
       //
-      // The FIRST time it asks: the thumbnail already opens behind the card, and
-      // the person decides while seeing it work — "keep in the corner" or "close
-      // the video". The choice is saved (pipintro.c).
+      // A PRIMEIRA vez pergunta: a miniatura ja abre atras do cartao, e a
+      // pessoa decide vendo a coisa funcionando — "continuar no canto" ou
+      // "fechar o video". A escolha fica gravada (pipintro.c).
       int d = pipintro_decisao();
       if (d < 0) { player_minimizar(); pipintro_abrir(); }
       else if (d) player_minimizar();
@@ -2447,50 +2391,50 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
+  cw_service_pump(!player_aberto() && !detail_aberto());
   player_atualizar(dt, agora);
   detail_atualizar(dt, agora);
   menu_atualizar(dt, agora);
-  // The title page left from ABOVE; the bar comes in when the exit spring has
-  // finished and the screen below is the owner of focus again.
+  // A pagina de titulo saiu por CIMA; a barra entra quando a mola de saida
+  // terminou e a tela de baixo voltou a ser dona do foco.
   if (!detail_aberto() && detail_pediu_menu() && sidebar_permitida() &&
       !menu_aberto()) {
     menu_abrir();
     saiuPorCima = 0;
   }
-  // POST-PLAYBACK. The next episode reopens the source search with the new id;
-  // the related title leaves the player and opens the detail, which is where
-  // the owner chooses whether he really wants to watch it.
+  // PÓS-REPRODUÇÃO. O proximo episodio reabre a busca de fonte com o id novo;
+  // o titulo relacionado sai do player e abre o detalhe, que e onde o dono
+  // escolhe se quer mesmo assistir.
   { int t = 0, e = 0;
     if (aguardandoFonte != 2 && posplay_pediu_episodio(&t, &e) && player_aberto()) {
-      // THE SAME PATH as the player's next-episode button, right above, and not a
-      // shortcut of its own.
+      // O MESMO CAMINHO do botao de proximo episodio do player, logo acima, e
+      // nao um atalho proprio.
       //
-      // This block had a short path (composing the id by hand and calling
-      // addons_buscar) that NEVER ran: posplay_evento zeroed the request when
-      // closing the panel, and only the fix in posplay.c opened this gate. Once
-      // opened, three things the shortcut did not do started to matter:
+      // Este bloco tinha um caminho curto (compor o id na mao e chamar
+      // addons_buscar) que NUNCA rodou: posplay_evento zerava o pedido ao
+      // fechar o painel, e so a correcao em posplay.c abriu este portao. Ao
+      // abrir, tres coisas que o atalho nao fazia passaram a importar:
       //
-      //   - player_encerrar SAVES the progress of the episode that just ended.
-      //     Without it, binge-watching never marked anything as watched.
-      //   - player_definir_episodio updates epT/epE, the bar's label and the
-      //     intro markers. Without it the player kept saying it was on the
-      //     previous episode, and the next player_encerrar would write the NEW
-      //     episode's progress over the OLD one.
-      //   - buscarParaPlayer requests SUBTITLES too, and composes the id via
-      //     alvoPlayer (which already cuts at ':' — what the shortcut
-      //     reimplemented by hand).
+      //   - player_encerrar SALVA o progresso do episodio que acabou. Sem ele,
+      //     maratonar nunca marcava nada como visto.
+      //   - player_definir_episodio atualiza epT/epE, o rotulo da barra e os
+      //     marcos de introducao. Sem ele o player seguia se dizendo no
+      //     episodio anterior, e o proximo player_encerrar gravaria o
+      //     progresso do episodio NOVO por cima do ANTIGO.
+      //   - buscarParaPlayer pede LEGENDA tambem, e compoe o id por alvoPlayer
+      //     (que ja corta no ':' — era o que o atalho reimplementava a mao).
       int titulo = player_indice();
       player_encerrar();
       player_abrir(titulo, NULL);
       player_definir_episodio(t, e);
-      // AFTER player_definir_episodio, and the order is the fix for a bug that
-      // only exists in the reversed order: definir_episodio resumes the position
-      // when the requested episode IS the one the item points to. Pointing before
-      // would make the NEW episode inherit the progress of the one that ended —
-      // whoever pressed OK at 85% would start the next one at 85%.
+      // DEPOIS de player_definir_episodio, e a ordem e o conserto de um bug
+      // que so existe nesta ordem invertida: definir_episodio retoma a posicao
+      // quando o episodio pedido E o que o item aponta. Apontar antes faria o
+      // episodio NOVO herdar o progresso do que acabou — quem apertasse OK aos
+      // 85% comecaria o seguinte aos 85%.
       //
-      // Pointing, however, has to happen: it is from ci->temporada/ci->episodio
-      // that the next post-playback finds out which episode to offer.
+      // Apontar, porem, tem de acontecer: e de ci->temporada/ci->episodio que
+      // o proximo pos-reproducao descobre qual episodio oferecer.
       cat_apontar_episodio(titulo, t, e);
       marco("posplay: proximo episodio");
       buscarParaPlayer();
@@ -2513,10 +2457,9 @@ void app_atualizar(float dt, Uint32 agora) {
     } }
 
   vertudo_atualizar(dt, agora);
-  // The guide publishes the load thread and pumps the EPG even when closed —
-  // cheap, and it is what lets the CH+/- zap respond on the second key instead
-  // of the twentieth. With the player on a channel, epg_passo feeds the "now"
-  // banner.
+  // O guia publica o fio de carga e bombeia o EPG mesmo fechado — barato, e e
+  // o que deixa o zap por CH+/- responder na segunda tecla em vez de na
+  // vigesima. Com o player num canal, epg_passo alimenta o banner "agora".
   guia_atualizar(dt, agora);
   if (player_aberto()) epg_passo();
   ctx_atualizar(dt, agora);
@@ -2534,13 +2477,13 @@ void app_atualizar(float dt, Uint32 agora) {
       it.meta   = ci ? ci->meta : NULL;
       detail_abrir(&it);
     } }
-  // Title chosen in the grid: opens the detail, as if it had come from the home.
+  // Titulo escolhido na grade: abre o detalhe, como se tivesse vindo da home.
   { int idx = vertudo_pediu_abrir();
     if (idx >= 0) {
       const CatItem *ci = cat_item(idx);
-      // The grid has no origin rectangle for the transition to grow from: the card
-      // stays on the screen that is leaving. It enters centered, poster-sized —
-      // the detail covers the screen right after anyway.
+      // A grade nao tem retangulo de origem para a transicao crescer a partir
+      // dele: o card fica na tela que esta saindo. Entra centrado, do tamanho
+      // de um cartaz — o detalhe cobre a tela em seguida de qualquer forma.
       HomeItem it;
       memset(&it, 0, sizeof it);
       it.indice = idx;
@@ -2563,9 +2506,9 @@ void app_atualizar(float dt, Uint32 agora) {
     case TELA_DIAGNOSTICO: diagnostico_atualizar(dt, agora); break;
     default:              home_atualizar(dt, agora);       break;
   }
-  // TRAILER ON THE HIGHLIGHT: only with the home in front of everything. The
-  // list is the same order as app_evento — whatever eats keys before the home
-  // is also in front of it on screen.
+  // TRAILER NO DESTAQUE: so com a home na frente de tudo. A lista e a mesma
+  // ordem de app_evento — o que come tecla antes da home tambem esta na
+  // frente dela na tela.
   home_trailer_passo(tela == TELA_HOME && homePronta && login_concluido() && perfilsel_concluido() &&
                      !player_aberto() && !player_mini_ativo() && !detail_aberto() && !spainel_aberto() &&
                      !menu_aberto() && !ctx_aberto() && !vertudo_aberta() && !avisos_aberto() &&
@@ -2601,14 +2544,13 @@ void app_atualizar(float dt, Uint32 agora) {
   atualizacao_atualizar(dt, agora);
   agendaviso_atualizar(dt, agora);
   avisos_atualizar(dt, agora);
-  // Program reminders: only with someone inside the app (not on login or the
-  // profile choice), one check per second at most.
+  // Lembretes de programa: so com alguem dentro do app (nao no login nem na
+  // escolha de perfil), uma conferencia por segundo no maximo.
   if (sessao_logada() && tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL) {
     char lid[80], lnome[120], lbase[600];
     CatItem it;
     glem_passo(dt, agora);
-    // "Watch" on the card: the channel in full screen, from wherever the person
-  // is.
+    // "Assistir" no cartao: o canal em tela cheia, de onde a pessoa estiver.
     if (aguardandoFonte != 2 && glem_pediu_assistir(lid, sizeof lid, lnome, sizeof lnome,
                                                      lbase, sizeof lbase) &&
         guia_item_do_canal(lid, lnome, lbase, &it)) {
@@ -2621,25 +2563,24 @@ void app_atualizar(float dt, Uint32 agora) {
   if(tela==TELA_ADDONS) addonsui_atualizar(dt, agora);
 }
 
-// The body of SCREEN drawing. It left app_desenhar for a function of its own
-// for a single reason: the `return`s here (login, profile choice, the home's
-// empty state) prevented anything from being drawn AFTER them, and the log
-// panel must appear on those screens too — which are exactly where the app has
-// frozen once.
-// POINTER LAYERS (ponteiro.h): each sheet or modal that has the keyboard
-// discards, before drawing itself, the targets of whatever is underneath — the
-// pointer may only focus what the arrows would focus. The question is the same
-// one app_evento's router asks ("is it open?"), only in drawing order.
+// O corpo do desenho de TELA. Saiu de app_desenhar para uma funcao propria por
+// um motivo unico: os `return` daqui (login, escolha de perfil, estado vazio da
+// home) impediam qualquer coisa de ser desenhada DEPOIS deles, e o painel de
+// log tem de aparecer tambem nessas telas — que sao exatamente onde o app ja
+// travou uma vez.
+// CAMADAS DO PONTEIRO (ponteiro.h): cada folha ou modal que tem o teclado
+// descarta, antes de se desenhar, os alvos de quem ficou por baixo — o
+// ponteiro so pode focar o que as setas focariam. A pergunta e a mesma que o
+// roteador de app_evento faz ("esta aberta?"), so que na ordem do desenho.
 #define CAMADA_SE(aberta) do { if (aberta) ponteiro_camada(); } while (0)
 
-// EVERYTHING BEHIND THE SAVED PANEL: the screen, "See all", the poster with
-// menu, the detail and the side menu. A function of its own so spainel_fundo
-// can paint it directly or just once, inside the still background's FBO.
+// TUDO QUE FICA ATRAS DO PAINEL DE SALVOS: a tela, "Ver tudo", o cartaz com
+// menu, o detalhe e o menu lateral. Funcao propria para spainel_fundo poder
+// pinta-la direto ou uma vez so, dentro do FBO do fundo parado.
 static void desenharAtrasDoPainel(void *ctx) {
   Uint32 agora = *(const Uint32 *)ctx;
-  // "See all" fully covers the screen behind it (opaque background), so the
-  // home does not need to be drawn underneath — the same reasoning as
-  // detail_cobre_tela.
+  // "Ver tudo" cobre a tela de tras por completo (fundo opaco), entao a home
+  // nao precisa ser desenhada por baixo — a mesma conta do detail_cobre_tela.
   if (!detail_cobre_tela() && !vertudo_aberta()) {
     switch (tela) {
       case TELA_EXPLORAR:   explorar_desenhar(agora);   break;
@@ -2658,14 +2599,13 @@ static void desenharAtrasDoPainel(void *ctx) {
   }
   CAMADA_SE(vertudo_aberta());
   if (!detail_cobre_tela()) vertudo_desenhar(agora);
-  // With the Saved panel on screen the poster menu is drawn AFTER it
-  // (desenharTelas): it is the panel that opens it, and underneath it would be
-  // under the veil.
+  // Com o painel de Salvos na tela o menu do cartaz e desenhado DEPOIS dele
+  // (desenharTelas): e o painel que o abre, e por baixo ele ficaria sob o veu.
   if (!spainel_visivel() || detail_aberto()) {
     CAMADA_SE(ctx_aberto());
-    // The OK observer is global; the poster menu hint only makes sense when
-    // the Home has a focused title. In Settings, Agenda and the other screens
-    // OK belongs to different commands.
+    // O observador do OK e global; a dica do menu de cartaz so faz sentido
+    // quando a Home tem um titulo focado. Em Ajustes, Agenda e nas outras
+    // telas o OK pertence a comandos diferentes.
     if (ctx_aberto() || (tela == TELA_HOME && homePronta &&
         home_pode_opcoes_titulo() && !menu_aberto() && !detail_aberto() &&
         !vertudo_aberta() && !player_aberto() && !spainel_aberto()))
@@ -2673,9 +2613,8 @@ static void desenharAtrasDoPainel(void *ctx) {
   }
   CAMADA_SE(detail_aberto());
   detail_desenhar(agora);
-  // The top bar appears on the main screens and disappears on the detail and
-  // the player, which use the whole screen. It does not shift the content on the
-  // left.
+  // A barra superior aparece nas telas principais e some no detalhe e no
+  // player, que usam a tela inteira. Ela nao desloca o conteudo da esquerda.
   if (menu_visivel() && sidebar_permitida() && !detail_aberto()) {
     CAMADA_SE(menu_aberto());
     menu_desenhar(agora);
@@ -2705,24 +2644,23 @@ static void desenharTelas(Uint32 agora) {
     return;
   }
 
-  // THE HOME MAY BECOME READY AFTER STARTUP, and until now nobody noticed.
+  // A HOME PODE FICAR PRONTA DEPOIS DO ARRANQUE, e ate agora ninguem reparava.
   //
-  // homePronta came out of home_iniciar() and was never re-evaluated. On a
-  // package WITH prebaked art it is born 1 and the defect does not exist — which
-  // is the case of every package this project has built so far. On a package
-  // WITHOUT art (the distributable, and the Tizen target's, where the .wgt is
-  // read-only) it is born 0, the catalog arrives via sync seconds later,
-  // home_atualizar builds the rows — and the app keeps drawing "Preparando seu
-  // catalogo..." (Preparing your catalog...) forever, with 32 rows ready behind
-  // it. MEASURED in the browser: "[home] 32 fileiras vindas do catalogo" in the
-  // log, empty state on screen.
+  // homePronta saia de home_iniciar() e nunca mais era reavaliada. Num pacote
+  // COM arte prebaked ela nasce 1 e o defeito nao existe — que e o caso de todo
+  // pacote que este projeto ja montou. Num pacote SEM arte (o distribuivel, e o
+  // do alvo Tizen, onde o .wgt e read-only) ela nasce 0, o catalogo chega pelo
+  // sync segundos depois, home_atualizar monta as fileiras — e o app segue
+  // desenhando "Preparando seu catalogo..." para sempre, com 32 fileiras
+  // prontas atras. MEDIDO no navegador: "[home] 32 fileiras vindas do catalogo"
+  // no log, estado vazio na tela.
   if (!homePronta && home_tem_fileiras()) {
     homePronta = 1;
     printf("[app] catalogo chegou depois do arranque: home liberada\n");
     fflush(stdout);
   }
 
-  // A real empty state, instead of a black screen that looks like a freeze.
+  // Estado vazio de verdade, em vez de uma tela preta que parece travamento.
   if (!homePronta && tela == TELA_HOME && !player_aberto() && !detail_aberto()) {
     GfxRect fundo = { 0, 0, NV_TELA_W, NV_TELA_H };
     TxtLinha t, sb;
@@ -2751,8 +2689,8 @@ static void desenharTelas(Uint32 agora) {
         glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
       }
-      // The top bar enters the capture together with Settings. The modal is only
-      // drawn after the blur, so it stays above both layers.
+      // A barra superior entra na captura junto com Ajustes. O modal so e
+      // desenhado depois do desfoque, portanto fica acima das duas camadas.
       desenharAtrasDoPainel(&agora);
       if (podeDesfocar) {
         gfx_sem_recorte();
@@ -2761,8 +2699,8 @@ static void desenharTelas(Uint32 agora) {
         fundoModalAjustesPronto = 1;
       }
     }
-    // The background gets 25% of the blur and a slight extra darkening.
-    // Both follow the same ramp so the effect does not jump on opening.
+    // O fundo ganha 25% do desfoque e um leve escurecimento adicional.
+    // Ambos acompanham a mesma rampa para o efeito nao saltar ao abrir.
     entrada = !podeDesfocar || anim_politica_reduzida ? 1.0f :
       anim_suave((float)(agora - modalAbertoEm) / 280.0f);
     if (podeDesfocar) {
@@ -2776,27 +2714,26 @@ static void desenharTelas(Uint32 agora) {
     return;
   }
 
-  // The player covers everything; drawing what is behind it is wasted work
-  // — the same reasoning that already applied to the stretched detail card.
-  // ...except while the guide preview's video GROWS to full screen: then the
-  // guide stays around the moving hole (player_desenhar).
+  // O player cobre tudo; desenhar o que esta atras dele e trabalho jogado fora
+  // — a mesma conta que ja valia para o cartao de detalhe esticado.
+  // ...exceto enquanto o video do preview do guia CRESCE para a tela cheia: ai
+  // o guia continua em volta do furo que anda (player_desenhar).
   if (!player_aberto() || player_janela_animando(NULL, NULL, NULL, NULL)) {
-    // THE STILL BACKGROUND OF THE SAVED PANEL: with the whole panel on screen,
-    // everything behind it is painted ONCE into an FBO, already with the veil,
-    // and the following frames draw only the copy and the panel. See
-    // spainel_fundo in salvospainel.c for the C9 measurement that motivated
-    // this.
+    // O FUNDO PARADO DO PAINEL DE SALVOS: com o painel inteiro na tela, tudo
+    // que fica atras dele e pintado UMA vez num FBO, ja com o veu, e os quadros
+    // seguintes desenham so a copia e o painel. Ver spainel_fundo em
+    // salvospainel.c para a medida da C9 que motivou isto.
     //
-    // ONLY ON THE HOME and only with no other layer in between: menu, poster
-    // with menu, "See all" and detail change underneath the panel or ask for
-    // their own drawing. The copy is redone when the catalog changes (new rows
-    // underneath) and dropped as soon as the panel starts closing.
+    // SO NA HOME e so sem outra camada no meio: menu, cartaz com menu, "Ver
+    // tudo" e detalhe mudam por baixo do painel ou pedem o proprio desenho. A
+    // copia e refeita quando o catalogo troca (fileiras novas por baixo) e cai
+    // assim que o painel comeca a fechar.
     { int podeParar = tela == TELA_HOME && !detail_aberto() && !vertudo_aberta() &&
                       (!ctx_aberto() || ctx_do_painel()) && !menu_aberto() &&
                       !player_mini_ativo();
       spainel_fundo(podeParar, cat_revisao(), desenharAtrasDoPainel, &agora); }
-    // After the menu: the two "Salvos" layers darken the whole screen and must
-    // sit on top of everything the home drew, including the rail.
+    // Depois do menu: as duas camadas de "Salvos" escurecem a tela inteira e
+    // tem de ficar por cima de tudo que a home desenhou, inclusive da rail.
     CAMADA_SE(spainel_aberto());
     if (spainel_visivel() && !detail_aberto()) {
       spainel_desenhar(agora);
@@ -2806,41 +2743,39 @@ static void desenharTelas(Uint32 agora) {
   }
   CAMADA_SE(player_aberto());
   player_desenhar(agora);
-  // The guide overlay goes ON TOP of the player — the video keeps going behind
-  // the 94% background, which is what says "the TV did not stop" while
-  // switching channels.
+  // O overlay do guia vai POR CIMA do player — o video continua atras do fundo
+  // a 94%, que e o que diz "a TV nao parou" enquanto se troca de canal.
   if (guia_overlay_aberta()) { ponteiro_camada(); guia_desenhar(agora); }
   CAMADA_SE(episodios_aberto());
   episodios_desenhar();
   CAMADA_SE(stream_folha_aberta());
-  // A sheet that was just closed still has a few frames of fade. While the
-  // source is opening, it must not appear over the loading art. If the person
-  // opened Sources on purpose, the panel stays usable.
+  // Uma folha recem fechada ainda tem alguns quadros de fade. Durante a
+  // abertura da fonte, ela nao deve aparecer por cima da arte de carregamento.
+  // Se a pessoa abriu Fontes de proposito, o painel continua utilizavel.
   if (!player_carregando() || stream_folha_aberta()) stream_folha_desenhar(agora);
   CAMADA_SE(faixas_aberta());
   if (!player_carregando() || faixas_aberta()) faixas_desenhar(agora);
 }
 
 void app_desenhar(Uint32 agora) {
-  // WITH THE LOG PANEL OPEN THE UI IS NOT PAINTED.
+  // COM O PAINEL DE LOG ABERTO A INTERFACE NAO E PINTADA.
   //
-  // The panel is a nearly full-screen, opaque card (alpha 0.94): painting the
-  // home underneath it would be a SECOND full-screen layer, and gfx.c has
-  // already measured that two of those drop the TV's Mali-G71 to ~40fps.
-  // Nothing is lost visually — there is nothing visible underneath — and what
-  // shows in the 56px frame is the frame's clear color, which main.c already
-  // painted.
+  // O painel e um cartao de tela quase cheia e opaco (alpha 0.94): pintar a
+  // home por baixo dele seria uma SEGUNDA camada de tela cheia, e gfx.c ja
+  // mediu que duas dessas derrubam a Mali-G71 da TV para ~40fps. Nada se perde
+  // visualmente — nao ha nada visivel por baixo — e o que aparece na moldura de
+  // 56px e a cor de limpeza do quadro, que o main.c ja pintou.
   //
-  // The animations do not stop because of this: they advance in app_atualizar,
-  // which keeps running. The video also keeps playing; what it loses is the
-  // alpha hole that reveals it, so the video plane stays covered while the
-  // panel is up — which is the desired behavior for someone who stopped the app
-  // to READ the log.
+  // As animacoes nao param por isso: elas avancam em app_atualizar, que
+  // continua rodando. O video tambem continua tocando; o que ele perde e o furo
+  // de alpha que o revela, entao o plano de video fica coberto enquanto o
+  // painel esta em pe — que e o comportamento desejado para quem parou o app
+  // para LER o log.
   if (!registro_aberto()) desenharTelas(agora);
   if (entrandoPerfil && !registro_aberto()) return;
-  // The explainer stays ABOVE any screen (except the log panel, which is a
-  // diagnostic tool): it is the first thing the person sees after this update,
-  // and nothing may appear on top of it.
+  // O explicador fica ACIMA de qualquer tela (menos do painel de log, que e
+  // ferramenta de diagnostico): ele e a primeira coisa que a pessoa ve depois
+  // desta atualizacao, e nada pode aparecer por cima dele.
   player_mini_desenhar(agora);
   CAMADA_SE(sintro_aberto());
   if (!registro_aberto()) sintro_desenhar(agora);
@@ -2876,17 +2811,15 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) atualizacao_desenhar(agora);
   CAMADA_SE(agendaviso_aberto());
   if (!registro_aberto()) agendaviso_desenhar(agora);
-  // The center only appears with the person INSIDE the app: on login and the
-  // profile choice there is no one to notify, and the toast's clock only starts
-  // counting on the first frame in which it can be seen (see avisos.c).
-  // (perfilsel_concluido is NOT a valid guard: "Voltar: continuar como X"
-  // (Back: continue as X) leaves the choice with `sair`, never with
-  // `concluido`, and the center would stay mute.)
+  // A central so aparece com a pessoa DENTRO do app: no login e na escolha de
+  // perfil nao ha para quem avisar, e o relogio do toast so comeca a contar
+  // no primeiro quadro em que ele pode ser visto (ver avisos.c).
+  // (perfilsel_concluido NAO serve de guarda: "Voltar: continuar como X" sai
+  // da escolha com `sair`, nunca com `concluido`, e a central ficaria muda.)
   if (!registro_aberto() && !player_aberto() && sessao_logada() &&
       tela != TELA_LOGIN && tela != TELA_ESCOLHA_PERFIL)
     avisos_desenhar(agora);
-  // The reminder card sits above the player and the screen: it is a notice with
-  // a time.
+  // O cartao do lembrete fica acima do player e da tela: e um aviso com hora.
   CAMADA_SE(glem_cartao_aberto());
   if (!registro_aberto() && sessao_logada() && tela != TELA_LOGIN &&
       tela != TELA_ESCOLHA_PERFIL)
@@ -2906,14 +2839,14 @@ void app_desenhar(Uint32 agora) {
 int app_quer_sair(void) { return sair; }
 
 void app_encerrar(void) {
-  avisos_encerrar();   // clean exit: erases the live-session marker
+  avisos_encerrar();   // saida limpa: apaga a marca de sessao viva
   if (fioFonteVivo) {
-    // Shutdown happens after the drawing loop: here we can wait for the transport
-    // to close player/AVPlay and the other modules in a safe order. If it is
-    // still RUNNING, it invalidates the response before the join; the worker
-    // only writes its own slot. The wait can last ST_PRAZO_S when the network
-    // does not respond, and is a teardown limitation, not a blocking join on
-    // the drawing thread during the UI.
+    // O encerramento acontece depois do laco de desenho: aqui podemos
+    // aguardar o transporte para fechar player/AVPlay e os demais modulos em
+    // ordem segura. Se ainda estiver RUNNING, invalida a resposta antes do
+    // join; o worker so escreve seu proprio slot. A espera pode durar
+    // ST_PRAZO_S quando a rede nao responde, e e uma limitacao de teardown,
+    // nao um join bloqueante no fio de desenho durante a UI.
     if (atomic_load_explicit(&fonteJob.estado, memory_order_acquire) == FJOB_RUNNING) {
       novaGeracaoFonte();
       limparFontePendente();
@@ -2924,8 +2857,7 @@ void app_encerrar(void) {
   }
   aguardandoFonte = 0;
   player_encerrar();
-  video_encerrar();    // releases the LS2 name before the process vanishes (deploy kills without
-// warning)
+  video_encerrar();    // solta o nome LS2 antes do processo sumir (deploy mata sem aviso)
   ajustes_encerrar();
   diagnostico_encerrar();
   biblioteca_encerrar();

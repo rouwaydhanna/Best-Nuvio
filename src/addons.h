@@ -1,210 +1,213 @@
-// Bridge to the addons (Stremio protocol) — the real sources.
+// Ponte com os addons (protocolo Stremio) — as fontes de verdade.
 //
-// An addon is a base URL; a title's sources come from
+// Um addon e uma URL base; as fontes de um titulo saem de
 //   <base>/stream/<movie|series>/<id>.json
-// and arrive as {"streams":[{name,title|description,url,behaviorHints},...]}.
-// There is no authentication of its own: the key, when there is one, is
-// already embedded in the path of the addon URL (which is why addons.txt is the
-// owner's sensitive content and must not go into any repository).
+// e vem como {"streams":[{name,title|description,url,behaviorHints},...]}.
+// Nao ha autenticacao propria: a chave, quando existe, ja vem embutida no
+// caminho da URL do addon (por isso addons.txt e conteudo sensivel do dono e
+// nao deve ir para repositorio nenhum).
 //
-// The search BLOCKS and runs on its own thread. The result enters through
-// stream_definir_lista, and the screen only needs to look at addons_estado().
+// A busca BLOQUEIA e roda num fio proprio. O resultado entra por
+// stream_definir_lista, e a tela so precisa olhar addons_estado().
 #ifndef NV_ADDONS_H
 #define NV_ADDONS_H
 #include <stddef.h>
+#include <stdint.h>
 
-// Limit shared by the account reader and by the in-memory list. Keeping both
-// equal avoids discarding addons at the end of the order before resolving the
-// sources of the collections that point to them.
+// Limite compartilhado pelo leitor da conta e pela lista em memoria. Manter
+// os dois iguais evita descartar addons do fim da ordem antes de resolver as
+// fontes das colecoes que apontam para eles.
 #define ADD_LIST_MAX 32
 #define ADD_URL_MAX 4096
 #define ADD_REQUEST_URL_MAX (ADD_URL_MAX + 1024)
 
 typedef enum { ADD_PARADO = 0, ADD_BUSCANDO, ADD_PRONTO, ADD_VAZIO } AddEstado;
 
-// Reads art/addons.txt (name<TAB>url per line). Without it the list stays empty.
+// Le art/addons.txt (nome<TAB>url por linha). Sem ele a lista fica vazia.
 int  addons_carregar(const char *dirArte);
 
-// List coming from the ACCOUNT, replacing the file. This is what makes the
-// package distributable: as long as the list comes out of art/addons.txt, the
-// .ipk carries the debrid keys of whoever built it embedded in the URLs.
+// Lista vinda da CONTA, substituindo o arquivo. E isto que torna o pacote
+// distribuivel: enquanto a lista sair de art/addons.txt, o .ipk carrega as
+// chaves de debrid de quem o montou embutidas nas URLs.
 //
-// An EMPTY list is ignored on purpose. The server may answer empty because of a
-// wrong profile, a badly handled 401 or an outage — and none of those is "the
-// user removed all the addons". Replacing with empty would leave the person
-// with no source at all and not understanding why.
+// Uma lista VAZIA e ignorada de proposito. O servidor pode responder vazio por
+// perfil errado, 401 mal tratado ou queda — e nenhum desses e "o usuario
+// removeu todos os addons". Trocar por vazio deixaria a pessoa sem fonte
+// nenhuma e sem entender por que.
 typedef struct { char nome[64]; char url[ADD_URL_MAX]; int ativo; } AddonRemoto;
-// Returns 1 when the list CHANGED and was applied; 0 when nothing changed, when
-// it came empty, or when nothing in it was usable. The caller uses this to
-// decide whether it is worth rebuilding the catalog — and not to know how many
-// addons there are.
+// Devolve 1 quando a lista MUDOU e foi aplicada; 0 quando nada mudou, quando
+// veio vazia, ou quando nada nela era utilizavel. Quem chama usa isso para
+// decidir se vale remontar o catalogo — e nao para saber quantos addons ha.
 int  addons_definir_lista(const AddonRemoto *lista, int n);
-// Type of the title of the source search in progress (movie, series, tv, channel).
-// The sheet uses this to show the movie/series installations even without a source.
+// Tipo do titulo da busca de fontes em curso (movie, series, tv, channel).
+// A folha usa isto para mostrar as instalacoes de filme/serie mesmo sem fonte.
 const char *addons_tipo_alvo(void);
 
-// WHOSE LIST IT IS RIGHT NOW. The sync calls addons_marcar_da_conta(perfil)
-// every time the account's response for the ACTIVE profile was applied —
-// whether or not it changed the list —; addons_carregar (the package's
-// art/addons.txt) and addons_esquecer go back to 0. addons_perfil_da_lista
-// returns that profile, 0 when the list did not come from the account.
+// DE QUEM E A LISTA DE AGORA. O sync chama addons_marcar_da_conta(perfil) toda
+// vez que a resposta da conta para o perfil ATIVO foi aplicada — mudando a
+// lista ou nao —; addons_carregar (o art/addons.txt do pacote) e
+// addons_esquecer voltam a 0. addons_perfil_da_lista devolve esse perfil, 0
+// quando a lista nao veio da conta.
 //
-// It exists for the row pruning (fil_podar_catalogos): at startup the first
-// round of discovery runs with the PACKAGE's list, and pruning with it erased
-// the profile's choices about the addons that only its account has.
+// Existe para a poda de fileiras (fil_podar_catalogos): no arranque a primeira
+// volta da descoberta roda com a lista do PACOTE, e podar com ela apagava as
+// escolhas do perfil sobre os addons que so a conta dele tem.
 void addons_marcar_da_conta(int perfil);
 int  addons_perfil_da_lista(void);
 
-// Current list, so the sync can push back what this device has.
+// Lista atual, para o sync poder empurrar de volta o que este aparelho tem.
 int  addons_exportar(AddonRemoto *saida, int max);
 
-// Forgets the account's list. Called on LOGOUT: without this, the next person
-// to use this TV browses with the previous one's addons — and since the debrid
-// keys are embedded in the URLs, they also consume the previous one's
-// subscription — until the first sync finishes. Being without a source for a
-// few seconds is the correct behavior for "nobody logged in".
+// Esquece a lista da conta. Chamado ao SAIR: sem isto, a proxima pessoa a usar
+// esta TV navega com os addons da anterior — e como as chaves de debrid vao
+// embutidas nas URLs, ela tambem consome a assinatura da anterior — ate o
+// primeiro sync terminar. Ficar sem fonte por alguns segundos e o
+// comportamento correto de "ninguem logado".
 void addons_esquecer(void);
 int  addons_n(void);
-// Number that goes up on every change to the addon list (account, on/off,
-// addition). app.c redoes the source search of the open title when it changes —
-// it was the title opened before the account's list arrived that was being left
-// without a source.
+// Numero que sobe a cada mudanca na lista de addons (conta, liga/desliga,
+// adicao). app.c refaz a busca de fontes do titulo aberto quando ele muda —
+// era o titulo aberto antes de a lista da conta chegar ficando sem fonte.
 unsigned addons_versao(void);
 const char *addons_base(int i);   // URL base, sem /manifest.json
-// Builds the Stremio resource and puts the configured query back after the path.
+// Monta recurso Stremio e recoloca a query configurada apos o caminho.
 int addons_montar_url(int i, const char *recurso, char *dst, size_t tam);
-const char *addons_id_manifesto(int i);   // manifest "id"; "" until the probe reads it
-const char *addons_nome_por_id(const char *id);   // display name; "" if there is none
-const char *addons_base_por_id(const char *idManifesto);   // "" until the probe knows the id
-int  addons_tem_catalogo(int i);  // 1 when the addon provides a catalog
-int  addons_tem_meta(int i);      // 1 when the manifest declares meta
+const char *addons_id_manifesto(int i);   // "id" do manifesto; "" ate a sonda ler
+const char *addons_nome_por_id(const char *id);   // nome de exibicao; "" se nao ha
+const char *addons_base_por_id(const char *idManifesto);   // "" ate a sonda conhecer o id
+int  addons_tem_catalogo(int i);  // 1 quando o addon fornece catalogo
+int  addons_tem_meta(int i);      // 1 quando o manifesto declara meta
 
-// Triggers the source search for `imdb` ("tt1234567", or "tt1234567:1:2" for an
-// episode). Returns immediately; the result arrives through stream_definir_lista.
+// Dispara a busca das fontes de `imdb` ("tt1234567", ou "tt1234567:1:2" para
+// episodio). Volta na hora; o resultado chega por stream_definir_lista.
 //
-// CONSULTS THE CACHE BEFORE THE NETWORK (fontecache.h): a channel that the guide
-// triggered answers with no thread at all, and a channel whose prefetch is on
-// the network now is waited for instead of repeated. The network path is the usual one.
-// Origin of the next target (base of the addon that published the channel). With
-// it the search asks ONLY that addon; empty, it asks all. See alvoBase in addons.c.
+// CONSULTA O CACHE ANTES DA REDE (fontecache.h): canal que o guia engatilhou
+// responde sem fio nenhum, e canal cujo prefetch esta na rede agora e esperado
+// em vez de repetido. O caminho de rede e o de sempre.
+// Origem do proximo alvo (base do addon que publicou o canal). Com ela a busca
+// pergunta SO a esse addon; vazia, pergunta a todos. Ver alvoBase em addons.c.
 void addons_definir_origem(const char *base);
 void addons_buscar(const char *imdb, const char *tipo);
 
-// The same query, SYNCHRONOUS AND REENTRANT, is addons_consultar — declared in
-// fontecache.h, and not here, because the signature needs Stream (streams.h,
-// which pulls in SDL) and this header is included by modules that the tests
-// compile without SDL (tests/colecoes.sh). Defined in addons.c.
+// A mesma consulta, SINCRONA E REENTRANTE, e addons_consultar — declarada em
+// fontecache.h, e nao aqui, porque a assinatura precisa de Stream (streams.h,
+// que puxa SDL) e este cabecalho e incluido por modulos que os testes compilam
+// sem SDL (tests/colecoes.sh). Definida em addons.c.
 
-// --- external subtitles (OpenSubtitles) --------------------------------------
-// A subtitle addon answers on /subtitles/<type>/<id>.json with
-// {"subtitles":[{lang,url,subtitleFileName,...}]}. There are dozens per title, the
-// UI virtualizes the list. We reserve entries for all the providers,
-// even when the first returns dozens of files.
-#define LEG_MAX 256
+// --- legendas externas (OpenSubtitles) ---------------------------------------
+// Addon de legenda responde em /subtitles/<tipo>/<id>.json com
+// {"subtitles":[{lang,url,subtitleFileName,...}]}. Sao dezenas por titulo, a
+// A UI virtualiza a lista. Reservamos entradas para todos os provedores,
+// inclusive quando o primeiro retorna dezenas de arquivos.
+#define LEG_MAX 1024
 
 typedef struct {
   char rotulo[64];   // "Portugues (BR)  ·  Silo.S01E05.WEB"
-  char idioma[8];
+  char idioma[16];
   char provedor[64];
-  char url[600];
+  char id[512];     // provider ID / release shown by the Enhanced menu
+  char url[4096];
+  char cabecalhos[2048];
+  char arquivo[256]; // nome completo, sem truncar para o rotulo visual
+  char lancamento[256]; // versao de release, quando distinta do nome da legenda
+  double fps;        // 0 quando o addon nao declara a taxa
 } Legenda;
 
 void addons_buscar_legendas(const char *imdb, const char *tipo);
+void addons_buscar_legendas_fonte(const char *id,const char *tipo,
+  const char *filename,const char *videoHash,uint64_t videoSize);
 
-// REDOES the search for the title that is loaded right now, discarding the current list.
+// REFAZ a busca do titulo que esta carregado agora, descartando a lista atual.
 //
-// addons_buscar_legendas DECLINES when the requested id is the one already in
-// memory — and that is the right decision, otherwise every frame of the detail
-// page would redo dozens of requests. But the list ALSO depends on the preferred
-// language (gruposIdioma), and changing the language in Settings changed no id
-// at all: the subtitle sheet kept showing exactly what the previous language
-// left behind, which from the couch reads as "I changed the setting and nothing
-// changes" (issue #9). Calling this is what makes the setting observable
-// without weakening the guard.
+// addons_buscar_legendas DECLINA quando o id pedido e o que ja esta em memoria
+// — e a decisao certa, senao cada quadro do detalhe refaria dezenas de
+// requisicoes. Mas a lista depende TAMBEM do idioma preferido (gruposIdioma), e
+// trocar o idioma em Ajustes nao mudava id nenhum: a folha de legendas
+// continuava mostrando exatamente o que o idioma anterior deixou, o que do sofa
+// se le como "mudei no ajuste e nada muda" (issue #9). Chamar isto e o que
+// torna o ajuste observavel sem enfraquecer a guarda.
 //
-// With no title loaded it does nothing.
+// Sem titulo carregado nao faz nada.
 void addons_legendas_reiniciar(void);
 
 int  addons_n_legendas(void);
-// 1 when the search for the requested title has FINISHED (the list no longer
-// grows). 0 while the thread runs and also when nothing was requested: with no
-// request, the in-memory list may belong to another title. Whoever turns on a
-// subtitle by itself (faixas.c, #129) needs this distinction; the sheet does
-// not, it only shows what there is.
+unsigned addons_legendas_versao(void);
+// 1 quando a busca do titulo pedido TERMINOU (a lista nao cresce mais). 0
+// enquanto o fio corre e tambem quando nada foi pedido: sem pedido, a lista em
+// memoria pode ser de outro titulo. Quem liga legenda sozinho (faixas.c, #129)
+// precisa dessa distincao; a folha nao, ela so mostra o que ha.
 int  addons_legendas_prontas(void);
 const Legenda *addons_legenda(int i);
 
 
-// --- list for the addons screen ---------------------------------------------
+// --- lista para a tela de addons --------------------------------------------
 //
-// The account may have an addon turned OFF, and it stays in the list: it
-// disappears from queries but shows on screen, so it can be turned back on
-// without picking up the phone.
+// A conta pode ter addon DESLIGADO, e ele continua na lista: some das consultas
+// mas aparece na tela, para poder ser religado sem pegar o celular.
 enum { ADD_CATALOGO = 0, ADD_STREAM, ADD_LEGENDA };
 
 const char *addons_nome(int i);
 int  addons_ativo(int i);
 int  addons_alternar(int i);          // devolve o estado NOVO
-// Adds an addon without redoing the list (see the note in addons.c). 1 = got in,
-// 0 = list full or already installed. The caller must call sync_sujar_addons().
+// Acrescenta um addon sem refazer a lista (ver a nota em addons.c). 1 = entrou,
+// 0 = lista cheia ou ja instalado. Quem chama deve chamar sync_sujar_addons().
 int  addons_adicionar(const char *nome, const char *urlManifest);
-// Does the addon provide this resource? Until the probe answers it is an
-// optimistic guess; addons_sondado() says which of the two cases it is.
+// O addon fornece este recurso? Ate a sonda responder e uma suposicao
+// otimista; addons_sondado() diz qual dos dois casos e.
 int  addons_fornece(int i, int oque);
 int  addons_sondado(int i);
-// Reads each addon's manifest on its own thread, once per list.
+// Le o manifesto de cada addon num fio proprio, uma vez por lista.
 //
-// IT ONLY SERVES AS A FALLBACK today, and the distinction matters: it used to be
-// called from one place only — the addons screen in Settings (addonsui.c) — so
-// whoever never opened that screen spent the WHOLE session with `addon[].id`
-// empty. Since the manifest id is the key that addons_base_por_id uses, and
-// since the account's collection sources store that id and no URL, EVERY
-// account collection opened empty. It is the root cause of issue #10, and it was
-// in none of the functions that seemed guilty. The normal path is now
-// addons_manifesto_lido, below.
+// SO SERVE COMO RESERVA hoje, e a distincao importa: ela era chamada de um
+// lugar so — a tela de addons dos Ajustes (addonsui.c) — entao quem nunca abria
+// aquela tela passava a sessao INTEIRA com `addon[].id` vazio. Como o id do
+// manifesto e a chave que addons_base_por_id usa, e como as fontes das colecoes
+// da conta guardam esse id e nenhuma URL, TODA colecao da conta abria vazia. E
+// a causa raiz do issue #10, e ela nao estava em nenhuma das funcoes que
+// pareciam culpadas. O caminho normal agora e addons_manifesto_lido, abaixo.
 void addons_sondar_manifestos(void);
 
-// THE MANIFEST OF ADDON `i`, ALREADY DOWNLOADED BY SOMEONE ELSE. Fills in id,
-// name and capabilities from `corpo`.
+// O MANIFESTO DO ADDON `i`, JA BAIXADO POR OUTRO. Preenche id, nome e
+// capacidades a partir de `corpo`.
 //
-// It exists to avoid downloading the same file twice: descoberta.c already
-// reads every addon's manifest at startup, to enumerate the catalogs. Before
-// this function there were two readers of the same file with different
-// purposes, and the one that always ran (discovery's) threw away exactly the
-// datum the other was missing.
+// Existe para nao baixar o mesmo arquivo duas vezes: descoberta.c ja le o
+// manifesto de todo addon no arranque, para enumerar os catalogos. Antes desta
+// funcao havia dois leitores do mesmo arquivo com propositos diferentes, e o
+// que rodava sempre (o da descoberta) jogava fora exatamente o dado que faltava
+// ao outro.
 //
-// CONCURRENCY, stated and not hidden: it writes to `addon[i]` from the caller's
-// thread, and other threads read this array without a lock — which was already
-// true of the probe. The worst case is a half-read `id` in one frame; whoever
-// depends on it (vertudo.c) rechecks per frame. `base`, which is the field the
-// search threads use, is not touched here.
+// CONCORRENCIA, dita e nao escondida: escreve em `addon[i]` do fio de quem
+// chama, e outros fios leem esse vetor sem trava — o que ja era verdade da
+// sonda. O pior caso e uma leitura de `id` pela metade num quadro; quem depende
+// dele (vertudo.c) reconfere por quadro. `base`, que e o campo que os fios de
+// busca usam, nao e tocado aqui.
 void addons_manifesto_lido(int i, const char *corpo);
 
-// THE CHANNEL CATALOGS THAT THE MANIFEST DECLARES (type tv/channel/channels/
-// live/iptv), read in the same pass as addons_manifesto_lido. It exists so the
-// TV Guide does NOT download the manifest again: discovery already read them
-// all at startup, in parallel, and the guide redid the same GETs serially —
-// MEASURED as most of the wait for the guide to open. Returns how many it
-// copied to `saida`; -1 when this addon's manifest has not been read yet (then
-// the guide downloads it itself, as before).
+// OS CATALOGOS DE CANAL QUE O MANIFESTO DECLARA (type tv/channel/channels/
+// live/iptv), lidos pela mesma passagem de addons_manifesto_lido. Existe para
+// o Guia de TV NAO baixar o manifesto de novo: a descoberta ja leu todos no
+// arranque, em paralelo, e o guia refazia os mesmos GETs em serie — MEDIDO
+// como a maior parte da espera para o guia abrir. Devolve quantos copiou para
+// `saida`; -1 quando o manifesto deste addon ainda nao foi lido (ai o guia
+// baixa ele mesmo, como antes).
 typedef struct { char tipo[16], id[96], nome[96]; } AddCatCanal;
 #define ADD_CANAL_MAX 4
 int addons_catalogos_canal(int i, AddCatCanal *saida, int max);
 
-// WHY THE LAST SEARCH BROUGHT NO SOURCE, in a short already-translated phrase
+// POR QUE A ULTIMA BUSCA NAO TROUXE FONTE, em frase curta ja traduzida
 // ("4 add-ons responderam: nenhum tem este título", "Comet não respondeu",
-// "Nenhum add-on de fontes instalado"). Returns 1 and writes to `dst`; 0 when
-// the cause is not known (cache list, search in progress, or some addon brought
-// a source). Call from the UI thread, after addons_estado() leaves
+// "Nenhum add-on de fontes instalado"). Devolve 1 e escreve em `dst`; 0
+// quando a causa nao e conhecida (lista do cache, busca em curso, ou algum
+// addon trouxe fonte). Chamar do fio da UI, depois de addons_estado() sair de
 // ADD_BUSCANDO.
 int addons_motivo_vazio(char *dst, unsigned n);
 
 AddEstado addons_estado(void);
-// IS A SOURCE SEARCH IN PROGRESS? A pure read, without the effects of
-// addons_estado (which joins the thread and PUBLISHES the list — app.c avoids
-// calling it during source verification, and whoever only wants to know whether
-// the network can be used should not have that effect as a side effect). It is
-// what fontecache.c asks before starting a prefetch.
+// HA BUSCA DE FONTES EM ANDAMENTO? Leitura pura, sem os efeitos de
+// addons_estado (que junta o fio e PUBLICA a lista — app.c evita chama-la
+// durante a verificacao de fonte, e quem so quer saber se pode usar a rede nao
+// deve ter esse efeito por tabela). E o que fontecache.c pergunta antes de
+// arrancar um prefetch.
 int  addons_ocupado(void);
 void addons_encerrar(void);
 

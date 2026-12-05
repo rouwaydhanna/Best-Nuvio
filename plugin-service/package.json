@@ -1,1 +1,1 @@
-{"name":"com.bestnuvio.app.plugin","private":true,"main":"src/index.js"}
+{"name":"com.bestnuvio.app.plugin","private":true,"main":"runtime/service.cjs"}

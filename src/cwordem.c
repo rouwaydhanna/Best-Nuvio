@@ -1,8 +1,10 @@
 #include "cwordem.h"
+#include "progresso.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
 
 int cwo_futuro(const CwoItem *it, long long agoraMs) {
   return it && it->aSeguir && it->estreiaMs != CWO_SEM_DATA && it->estreiaMs > agoraMs;
@@ -13,22 +15,22 @@ int cwo_ordenar(const CwoItem *v, int n, int modo, long long agoraMs, int *perm)
   if (!v || !perm || n <= 0) return 0;
   for (i = 0; i < n; i++) perm[i] = i;
   if (modo != CWO_STREAMING && modo != CWO_SEPARAR) return n;
-  // Stable partition: displayed ones in the order they came (the instant's), future ones
-  // after. n <= 36 (three sources of 12): a stack vector is enough.
-  { int fut[64], nf = 0;
-    if (n > 64) n = 64;
+  // Particao estavel: exibidos na ordem que chegaram (a do instante), futuros
+  // depois. A lista completa nao pode ser truncada pela ordenacao.
+  { int *fut=malloc((size_t)n*sizeof *fut), nf = 0;
+    if(!fut)return n;
     for (i = 0; i < n; i++) {
       if (cwo_futuro(&v[i], agoraMs)) fut[nf++] = i;
       else perm[w++] = i;
     }
     principal = w;
-    // Stable insertion by premiere, the nearest first.
+    // Insercao estavel pela estreia, a mais proxima primeiro.
     for (i = 1; i < nf; i++) {
       int t = fut[i];
       for (k = i - 1; k >= 0 && v[fut[k]].estreiaMs > v[t].estreiaMs; k--) fut[k + 1] = fut[k];
       fut[k + 1] = t;
     }
-    for (i = 0; i < nf; i++) perm[w++] = fut[i]; }
+    for (i = 0; i < nf; i++) perm[w++] = fut[i]; free(fut); }
   return principal;
 }
 
@@ -46,12 +48,11 @@ void cwo_corte(int principal, int nFut, int max, int *nPrincipal, int *nFuturos)
   if (nFuturos) *nFuturos = mf;
 }
 
-// --- Premiere dates ----------------------------------------------------------
-// 96: the row has up to 12 items per source and Trakt keeps up to 64 "up next"
-// (TK_ULT_MAX). When full, the oldest is overwritten in a ring — what matters is the
-// current round.
-#define CWO_EST_MAX 96
-static struct { char id[40]; long long ms; } est[CWO_EST_MAX];
+// --- Datas de estreia --------------------------------------------------------
+// A rodada pode conter todo o historico da conta e os dois provedores.
+// Cheia, a mais velha e sobrescrita em roda.
+#define CWO_EST_MAX (PROG_MAX+128)
+static struct { char id[64]; long long ms; } est[CWO_EST_MAX];
 static int nEst, proxEst;
 static pthread_mutex_t estTrava = PTHREAD_MUTEX_INITIALIZER;
 
@@ -80,7 +81,7 @@ long long cwo_estreia(const char *id) {
 }
 
 // --- Fileira de futuros ------------------------------------------------------
-#define CWO_FUT_MAX 36
+#define CWO_FUT_MAX (PROG_MAX+128)
 static char fut[CWO_FUT_MAX][64];
 static int nFut;
 static pthread_mutex_t futTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -130,9 +131,9 @@ int cwo_data_curta(long long estreiaMs, long long agoraMs, int ingles, int maius
   if (!dst || cap < 1) return 0;
   dst[0] = 0;
   if (estreiaMs == CWO_SEM_DATA) return 0;
-  // By the UTC calendar, like Cinemeta's `released` (see agenda.h, point
-  // 3): a TV's timezone is not always right, and with it the premiere would shift
-  // by a day from device to device.
+  // Pelo calendario UTC, como o `released` do Cinemeta (ver agenda.h, ponto
+  // 3): o fuso de uma TV nem sempre esta certo, e com ele a estreia andaria
+  // um dia de aparelho para aparelho.
   te = (time_t)(estreiaMs / 1000LL);
   ta = (time_t)(agoraMs / 1000LL);
   if (!gmtime_r(&te, &e) || !gmtime_r(&ta, &a)) return 0;
@@ -140,7 +141,7 @@ int cwo_data_curta(long long estreiaMs, long long agoraMs, int ingles, int maius
   snprintf(mes, sizeof mes, "%s", ingles ? EN[e.tm_mon] : PT[e.tm_mon]);
   if (maiusc)
     for (i = 0; mes[i]; i++) if (mes[i] >= 'a' && mes[i] <= 'z') mes[i] = (char)(mes[i] - 32);
-  // The year only when it is not the current one, like noticias.c's short dates.
+  // O ano so quando nao e o corrente, como as datas curtas de noticias.c.
   if (e.tm_year != a.tm_year) {
     if (ingles) snprintf(dst, cap, "%s %d, %d", mes, e.tm_mday, e.tm_year + 1900);
     else        snprintf(dst, cap, "%d %s %d", e.tm_mday, mes, e.tm_year + 1900);

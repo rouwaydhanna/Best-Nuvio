@@ -1,6 +1,7 @@
 // ASS/SSA parser regression (#92). No SDL, no network: reads the fixtures from
 // tests/fixtures/ass and checks what the screen will receive through legenda_cues.
 #include "legenda.h"
+#include "rede.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,8 @@
 // Stub of rede.h: legenda.c calls rede_baixar in the download thread, which this
 // test never triggers.
 char *rede_baixar(const char *url, int segundos) { (void)url; (void)segundos; return NULL; }
+
+char *rede_baixar_bin_medido_controle(const char *u,int s,const char *const *h,const RedeControle *c,long *n,RedeMedida *m){(void)u;(void)s;(void)h;(void)c;(void)n;(void)m;return NULL;}
 
 static int falhas;
 #define OK(cond, ...) do { if (cond) printf("ok   " __VA_ARGS__); else { printf("FALHA " __VA_ARGS__); falhas++; } printf("\n"); } while (0)

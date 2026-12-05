@@ -95,6 +95,9 @@ static int conta(const char *s, const char *sub) {
   int k = 0; for (s = strstr(s, sub); s; s = strstr(s + 1, sub)) k++; return k;
 }
 
+// syncprog.c refreshes the catalog after applying progress; no catalog here.
+void cat_reaplicar_progresso(void) {}
+
 int main(void) {
   static char saida[1 << 16];
   char tmpl[] = "/tmp/nuvio-visto-XXXXXX";

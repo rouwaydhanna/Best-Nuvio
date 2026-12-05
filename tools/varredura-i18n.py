@@ -179,6 +179,10 @@ IGNORAR_FUNCAO = {
     # also stay in Portuguese in the vector and only become English at draw time. i18n()
     # here would pin the list to the language from when the screen opened.
     "ajustes.c:167",
+    # addons.c:680 runs on the subtitle fetch thread, where i18n() is not safe.
+    # The stored Portuguese language name is translated when drawn, in
+    # faixas.c rotuloLegenda().
+    "addons.c:680",
 }
 
 def achar_rotulo_sem_i18n(txt, linha_de, ctx_fn, re_desenho, re_nao_e_tela, nome_arq):
@@ -259,6 +263,8 @@ IGNORAR = {
     "Dolby Atmos", "Dolby Vision", "MDBList", "Plugins", "Simkl", "TMDB",
     "plugins-opcoes-%.72s-p%d.txt",  # file name (plugins.c)
     "abrir fonte",                  # operation name passed to the error log (video_mac.c)
+    # Debug overlay diagnostics (assrender.c), developer text, not UI copy.
+    "presentation-time libass; eventos=%d fontes=%d time=%lldms render=%.2fms max=%.2fms",
     "-perfil",                      # sufixo de nome de arquivo (ajustes.c)
     "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h",
     "perfil.txt",                   # #include e nome de arquivo

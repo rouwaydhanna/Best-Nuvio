@@ -1,32 +1,31 @@
-// EPISODE RANGES SURVIVE THE CATALOG GROWING.
+// AS FAIXAS DE EPISODIO SOBREVIVEM AO CATALOGO CRESCER.
 //
-// Episodes don't live in a per-title vector: there is a single vector and each
-// title keeps a window (epIni, epQtd) over it — the same shape as the rows, and
-// the same trap. Whoever appends a title at the END changes nobody's index, so
-// nothing there may invalidate the others' windows.
+// Os episodios nao vivem num vetor por titulo: ha um vetor unico e cada titulo
+// guarda uma janela (epIni, epQtd) sobre ele — a mesma forma das fileiras, e a
+// mesma armadilha. Quem acrescenta um titulo no FIM nao muda o indice de
+// ninguem, entao nada ali pode invalidar a janela dos outros.
 //
-// That was the defect: garantirFaixas() zeroed the whole vector and was also
-// called by cat_acrescentar and by the batch append. On the TV that wiped the
-// OPEN series' episodes as soon as discovery appended any title, and the
-// episodes section disappeared from the detail page — the D-pad went from
-// "Seasons" straight to the tabs, because a section with zero columns is
-// impassable.
+// Era o defeito: garantirFaixas() zerava o vetor inteiro e era chamada tambem
+// por cat_acrescentar e pelo append em lote. Na TV isso apagava os episodios da
+// serie ABERTA assim que a descoberta acrescentava qualquer titulo, e a secao
+// de episodios desaparecia da pagina de detalhe — o D-pad passava de
+// "Temporadas" direto para as abas, porque secao com zero colunas e
+// intransponivel.
 //
-// WHAT THIS TEST PROVES:
-//   1. appending ONE title doesn't touch the episodes of the existing ones;
-//   2. appending a BATCH doesn't either;
-//   3. the NEW title is born with zero episodes, not realloc garbage;
-//   4. replacing the whole catalog (cat_definir_tudo) INVALIDATES everything,
-//      because then the indexes really did change — the opposite of the cases
-//      above.
+// O QUE ESTE TESTE PROVA:
+//   1. acrescentar UM titulo nao mexe nos episodios de quem ja estava;
+//   2. acrescentar um LOTE tambem nao;
+//   3. o titulo NOVO nasce com zero episodios, e nao com lixo do realloc;
+//   4. trocar o catalogo inteiro (cat_definir_tudo) INVALIDA tudo, porque ai os
+//      indices mudaram de verdade — o contrario dos casos acima.
 //
 //   bash tests/cateps.sh
-// Besides the ranges, the TMDB EPISODE NOTE test (issue #87) lives here:
-// desc_tmdb_enriquecer_temporada is pure over JSON + CatEp, and the way to
-// link it is the same as in tests/colfileiras.c — the WHOLE descoberta.c comes
-// in via #include and the symbols it asks for (addons, network, trakt...)
-// become doubles below. The cat_* are NOT doubles: this file exists exactly
-// to exercise catalogo.c's real ones.
+// Alem das faixas, o teste da NOTA DE EPISODIO do TMDB (issue #87) vive aqui:
+// desc_tmdb_enriquecer_temporada e pura sobre JSON + CatEp, e o jeito de linka-la e
+// o mesmo de tests/colfileiras.c — descoberta.c INTEIRO entra por #include e
+// os simbolos que ele pede (addons, rede, trakt...) viram dubles abaixo. Os
+// cat_* NAO viram duble: este arquivo existe exatamente para exercitar os de
+// verdade do catalogo.c.
 #include "../src/seriealias.h"
 #include "../src/descoberta.c"
 #include "../src/progresso.h"
@@ -34,9 +33,9 @@
 #include <stdio.h>
 #include <unistd.h>
 
-// --- DOUBLES: none takes part in the rule, they only make descoberta.c link --
-// (the set is that of tests/colfileiras.c, minus the cat_* — which catalogo.c
-// already brings — and plus the ones this test already had)
+// --- DUBLES: nenhum participa da regra, so fazem descoberta.c linkar ---------
+// (o conjunto e o de tests/colfileiras.c, menos os cat_* — que catalogo.c ja
+// traz — e mais os que este teste ja tinha)
 int         ajustes_idioma_ingles(void) { return 0; }
 int   ajustes_cw_ordem(void)               { return 0; }   // Padrao (issue #127)
 int   ajustes_cw_mostrar_nao_exibidos(void) { return 1; }
@@ -59,8 +58,8 @@ int homeestado_identidade_geracao(unsigned g, char *d, unsigned z, int *p) {
   return 1;
 }
 int arte_reserva_episodios(const char *imdb, const char *corpo) { (void)imdb; (void)corpo; return 0; }
-// Context in parts (homeestado.h, 1.4.5): constant here, so nothing changes
-// mid-assembly and its end follows the usual path.
+// Contexto em partes (homeestado.h, 1.4.5): constante aqui, entao nada muda
+// no meio da montagem e o fim dela segue o caminho de sempre.
 void homeestado_contexto(HomeContexto *c) { *c = (HomeContexto){0}; c->perfil = 1; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) { (void)a; (void)b; return 0; }
 const char *homeestado_mudancas_texto(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -89,8 +88,8 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return 16; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// Quota-choice doubles (#126): nothing chosen on the TV, and the registry of
-// catalogs outside the quota doesn't matter to this test.
+// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
+// catalogos fora da cota nao interessa a este teste.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -107,7 +106,17 @@ void  prog_chave(char *d, unsigned n, const char *c, int t, int e) {
   (void)c; (void)t; (void)e; if (n) d[0] = 0;
 }
 void  prog_content_id(char *d, unsigned n, const char *i, int *t, int *e) {
-  (void)i; (void)t; (void)e; if (n) d[0] = 0;
+  if (!n) return;
+  snprintf(d, n, "%s", i ? i : "");
+  char *ultimo = strrchr(d, ':');
+  if (!ultimo || !ultimo[1] || strspn(ultimo + 1, "0123456789") != strlen(ultimo + 1)) return;
+  char *penultimo = ultimo;
+  while (penultimo > d && *--penultimo != ':') {}
+  if (*penultimo != ':' || !penultimo[1] ||
+      strspn(penultimo + 1, "0123456789") != (size_t)(ultimo - penultimo - 1)) return;
+  if (t) *t = atoi(penultimo + 1);
+  if (e) *e = atoi(ultimo + 1);
+  *penultimo = 0;
 }
 int   prog_por_chave(const char *c, ProgRegistro *s) { (void)c; (void)s; return 0; }
 // "Tirar de Continuar assistindo" (desc_tirar_continuar, tests/cwremover.sh).
@@ -115,7 +124,7 @@ void  prog_remover(const char *c)          { (void)c; }
 void  prog_marcar_removido(const char *i)  { (void)i; }
 int   prog_removido_vence(const char *i, long long ms) { (void)i; (void)ms; return 0; }
 int   trakt_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
-// Simkl (issue #110): no link in the row tests, like Trakt above.
+// Simkl (issue #110): sem vinculo nos testes de fileira, como o Trakt acima.
 int   simkl_ativo(void)                    { return 0; }
 int   simkl_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_seguir(const char *id)     { (void)id; return 0; }
@@ -139,16 +148,24 @@ unsigned addons_versao(void)             { return 1; }   // estatico no teste
 const char *addons_base_por_id(const char *id) { (void)id; return ""; }
 void  addons_manifesto_lido(int i, const char *corpo) { (void)i; (void)corpo; }
 static int requisicoesMonstro;
+static int requisicoesLizzie;
 char *rede_baixar(const char *u, int t) {
   (void)t;
   if (strstr(u, "/meta/series/tt13207736.json")) {
     requisicoesMonstro++;
     return strdup("{\"meta\":{\"id\":\"tt13207736\",\"name\":\"Monster\","
                   "\"videos\":["
-                  "{\"season\":1,\"episode\":1,\"name\":\"Dahmer\"},"
-                  "{\"season\":2,\"episode\":1,\"name\":\"Menendez\"},"
-                  "{\"season\":3,\"episode\":1,\"name\":\"Ed Gein\"},"
-                  "{\"season\":4,\"episode\":1,\"name\":\"Lizzie Borden\"}]}}");
+                  "{\"season\":1,\"episode\":1,\"name\":\"Dahmer\",\"thumbnail\":\"dahmer.jpg\"},"
+                  "{\"season\":2,\"episode\":1,\"name\":\"Menendez\",\"thumbnail\":\"menendez.jpg\"},"
+                  "{\"season\":3,\"episode\":1,\"name\":\"Ed Gein\",\"thumbnail\":\"gein.jpg\"},"
+                  "{\"season\":4,\"episode\":1,\"name\":\"Lizzie Borden\",\"thumbnail\":\"mother-lizzie.jpg\"}]}}");
+  }
+  if (strstr(u, "/meta/series/tmdb:299939.json")) {
+    requisicoesLizzie++;
+    return strdup("{\"meta\":{\"id\":\"tmdb:299939\",\"name\":\"Monstro: Lizzie Borden\","
+                  "\"videos\":["
+                  "{\"season\":1,\"episode\":1,\"name\":\"Banho de Sangue\",\"thumbnail\":\"lizzie-e1.jpg\"},"
+                  "{\"season\":1,\"episode\":2,\"name\":\"Flor Forte\",\"thumbnail\":\"lizzie-e2.jpg\"}]}}");
   }
   if (strstr(u, "/meta/series/tmdb:777.json"))
     return strdup("{\"meta\":{\"id\":\"tmdb:777\",\"imdb_id\":\"tt0000777\",\"name\":\"Exemplo\","
@@ -158,9 +175,9 @@ char *rede_baixar(const char *u, int t) {
 char *rede_baixar_com(const char *u, int t, const char *const *c) {
   (void)c; return rede_baixar(u, t); }
 
-// cat_acrescentar publishes the reserve together with the item. This spy lets
-// the test prove both fields without depending on the network or a TMDB
-// implementation: the registry itself is exercised in tests/artereserva.c.
+// cat_acrescentar publica a reserva junto com o item. Este espião deixa o
+// teste provar os dois campos sem depender de rede ou de uma implementação de
+// TMDB: o registry próprio é exercitado em tests/artereserva.c.
 static int reservaN;
 static char reservaUrls[8][512];
 static char reservaIds[8][24];
@@ -188,9 +205,9 @@ static void montarCatalogo(void) {
   cat_definir_tudo(itens, 3, NULL, 0);
 }
 
-// Three episodes with recognizable names, so the assertion is about CONTENT and
-// not just the count: a vector of the right size holding another series' data
-// would pass a test that only counted.
+// Tres episodios com nome reconhecivel, para a assercao ser sobre CONTEUDO e
+// nao so sobre a contagem: um vetor com o tamanho certo e os dados de outra
+// serie passaria por um teste que so contasse.
 static void publicar(int alvo, const char *prefixo, int quantos) {
   CatEp eps[4];
   int i;
@@ -219,9 +236,9 @@ int main(void) {
   CatItem novo;
   CatItem lote[2];
 
-  // A) A TITLE APPENDED at the end doesn't wipe the episodes of those already
-  //    there. This is the case the TV showed: the open series lost its whole
-  //    section when discovery brought one more title.
+  // A) UM TITULO ACRESCENTADO no fim nao apaga os episodios de quem ja estava.
+  //    Este e o caso que a TV mostrava: a serie aberta perdia a secao inteira
+  //    quando a descoberta trazia mais um titulo.
   montarCatalogo();
   publicar(0, "A", 3);
   publicar(2, "C", 2);
@@ -232,12 +249,12 @@ int main(void) {
     assert(i == 3);
     assert(temEpisodios(0, "A", 3));
     assert(temEpisodios(2, "C", 2));
-    // And the newcomer is born EMPTY. realloc doesn't initialize what grew: a
-    // garbage epQtd here would make cat_episodio read outside the episode vector.
+    // E o recem-chegado nasce VAZIO. realloc nao inicializa o que cresceu: um
+    // epQtd de lixo aqui faria cat_episodio ler fora do vetor de episodios.
     assert(cat_n_episodios(i) == 0); }
   puts("ok  acrescentar um titulo preserva as faixas e o novo nasce vazio");
 
-  // B) THE SAME FOR THE BATCH, which is another code path.
+  // B) O MESMO PARA O LOTE, que e outro caminho de codigo.
   montarCatalogo();
   publicar(1, "B", 4);
   memset(lote, 0, sizeof lote);
@@ -249,8 +266,8 @@ int main(void) {
     assert(cat_n_episodios(idx[0]) == 0 && cat_n_episodios(idx[1]) == 0); }
   puts("ok  acrescentar em lote preserva as faixas");
 
-  // C) TWO APPENDS IN A ROW. The tail zeroed the first time can't be zeroed
-  //    again on top of episodes published after it.
+  // C) DOIS APPENDS SEGUIDOS. A cauda zerada da primeira vez nao pode ser
+  //    zerada de novo por cima de episodios publicados depois dela.
   montarCatalogo();
   { int i = cat_acrescentar(&novo);
     publicar(i, "D", 2);
@@ -258,9 +275,9 @@ int main(void) {
     assert(temEpisodios(i, "D", 2)); }
   puts("ok  publicar depois de crescer e crescer de novo mantem o que foi publicado");
 
-  // D) REPLACING THE WHOLE CATALOG INVALIDATES, and it must: the indexes now
-  //    point to other titles. It is the exact opposite of (A), which is why
-  //    both are in the same file — whoever touches one will read the other.
+  // D) TROCAR O CATALOGO INTEIRO INVALIDA, e tem de invalidar: os indices
+  //    passam a apontar para outros titulos. E o oposto exato de (A), e por
+  //    isso os dois estao no mesmo arquivo — quem mexer num vai ler o outro.
   montarCatalogo();
   publicar(0, "A", 3);
   assert(temEpisodios(0, "A", 3));
@@ -268,11 +285,11 @@ int main(void) {
   assert(cat_n_episodios(0) == 0);
   puts("ok  trocar o catalogo inteiro invalida as faixas");
 
-  // E) ART APPEND: the single-item path must register poster and backdrop
-  // exactly like the batch and the full publication. Repeating the same item
-  // is allowed by the catalog, but it must reuse the same key in the registry
-  // (key deduplication is covered by the art test); here we ensure there is no
-  // single-item path that simply forgets the art.
+  // E) APPEND DE ARTE: o caminho unitário precisa registrar poster e fundo
+  // exatamente como o lote e a publicação completa. Repetir o mesmo item é
+  // permitido pelo catálogo, mas deve reusar a mesma chave no registry (a
+  // deduplicação da chave é coberta pelo teste de arte); aqui garantimos que
+  // não existe um caminho unitário que simplesmente esqueça a arte.
   montarCatalogo();
   { CatItem arte;
     int antes;
@@ -291,13 +308,13 @@ int main(void) {
   }
   puts("ok  append unitario registra poster/fundo em novo e repetido item");
 
-  // F) TMDB LOCALIZED PER EPISODE. Matches number and season, replaces
-  //    translated name/synopsis without erasing missing fields, and respects
-  //    the independent text and ratings settings.
+  // F) TMDB LOCALIZADO POR EPISODIO. Casa numero e temporada, substitui
+  //    nome/sinopse traduzidos sem apagar campos ausentes, e respeita os
+  //    ajustes independentes de texto e notas.
   { CatEp eps2[4];
     const char *json =
       "{\"episodes\":["
-      "{\"episode_number\":1,\"crew\":[{\"name\":\"Pessoa\"}],\"name\":\"O início\",\"overview\":\"Sinopse em português\",\"vote_average\":8.3},"
+      "{\"episode_number\":1,\"crew\":[{\"name\":\"Pessoa\"}],\"name\":\"O início\",\"overview\":\"Sinopse em português\",\"still_path\":\"/lizzie-e1.jpg\",\"vote_average\":8.3},"
       "{\"episode_number\":2,\"name\":\"\",\"overview\":\"\"},"
       "{\"episode_number\":3,\"name\":\"O final\",\"vote_average\":7.0}]}";
     memset(eps2, 0, sizeof eps2);
@@ -310,6 +327,7 @@ int main(void) {
     assert(desc_tmdb_enriquecer_temporada(json, eps2, 4, 1, 1, 1) == 2);
     assert(!strcmp(eps2[0].nome, "O início"));
     assert(!strcmp(eps2[0].sinopse, "Sinopse em português"));
+    assert(!strcmp(eps2[0].thumb, "https://image.tmdb.org/t/p/w780/lizzie-e1.jpg"));
     assert(eps2[0].nota == 83);          // 8.3 x10
     assert(!strcmp(eps2[1].nome, "Original"));
     assert(!strcmp(eps2[1].sinopse, "Resumo original"));
@@ -317,7 +335,7 @@ int main(void) {
     assert(!strcmp(eps2[2].nome, "O final"));
     assert(eps2[2].nota == 70);
     assert(eps2[3].nota == 0 && !eps2[3].nome[0]);
-    // Asking for the wrong season doesn't touch the episodes.
+    // Pedindo a temporada errada nao toca os episodios.
     memset(eps2, 0, sizeof eps2);
     eps2[0].temporada = 1; eps2[0].episodio = 1;
     assert(desc_tmdb_enriquecer_temporada(json, eps2, 1, 2, 1, 1) == 0);
@@ -326,9 +344,9 @@ int main(void) {
     assert(eps2[0].nota == 83 && !eps2[0].nome[0]); }
   puts("ok  TMDB complementa episodios localizados sem trocar outros campos");
 
-  // G) The account's addon can offer the translated names without a TMDB key.
-  //    The Cinemeta list still rules episode coverage; the supplement only
-  //    swaps the pairs found and preserves missing text.
+  // G) O addon da conta pode oferecer os nomes traduzidos sem chave TMDB.
+  //    A lista do Cinemeta continua mandando na cobertura de episodios; o
+  //    complemento so troca os pares encontrados e preserva texto ausente.
   { CatEp eps2[3] = {0};
     const char *json = "{\"videos\":["
       "{\"season\":1,\"episode\":1,\"name\":\"Piloto\",\"overview\":\"Apresentação da série\"},"
@@ -346,8 +364,8 @@ int main(void) {
     assert(!eps2[2].nome[0]); }
   puts("ok  addon completa nomes sem chave TMDB nem perder episodios");
 
-  // H) The catalog lists Monster's arcs separately. Each card keeps its own ID,
-  // but the episodes and sources belong to tt13207736.
+  // H) Cada arco e uma serie propria com temporada 1 e thumbs proprias.
+  // O ID da antologia permanece so para localizar as fontes de video.
   { CatItem arcos[4] = {0};
     const char *nomes[] = {
       "Monstro: A História de Jeffrey Dahmer",
@@ -357,7 +375,7 @@ int main(void) {
     };
     for (int i = 0; i < 4; i++) {
       snprintf(arcos[i].titulo, sizeof arcos[i].titulo, "%s", nomes[i]);
-      snprintf(arcos[i].imdb, sizeof arcos[i].imdb, "tmdb:%d", 100 + i);
+      snprintf(arcos[i].imdb, sizeof arcos[i].imdb, "tmdb:%d", i == 3 ? 299939 : 100 + i);
       snprintf(arcos[i].tipo, sizeof arcos[i].tipo, "series");
       assert(seriealias_aplicar(&arcos[i]));
       assert(arcos[i].temporadaFonte == i + 1);
@@ -366,23 +384,31 @@ int main(void) {
     }
     cat_definir_tudo(arcos, 4, NULL, 0);
     for (int i = 0; i < 4; i++) {
+      addonTesteAtivo = i == 3;
+      assert(seriealias_monster_card_temporada(cat_item(i)) == i + 1);
       epItem = i; epTemp = i + 1; fioEpVivo = 1;
       buscarEps(NULL);
-      assert(cat_n_episodios(i) == 4);
-      assert(cat_item(i)->nTemporadas == 4);
+      if (i == 3) assert(requisicoesLizzie > 0);
+      assert(cat_n_episodios(i) == (i == 3 ? 2 : 1));
+      assert(cat_item(i)->nTemporadas == 1 && cat_item(i)->temporadas[0] == 1);
       assert(cat_item(i)->temporadaFonte == i + 1);
       assert(!strcmp(cat_item(i)->imdb, arcos[i].imdb));
+      assert(cat_episodio(i, 0)->temporada == 1);
+      assert(!strcmp(cat_episodio(i, 0)->thumb,
+                     i == 0 ? "dahmer.jpg" : i == 1 ? "menendez.jpg" :
+                     i == 2 ? "gein.jpg" : "lizzie-e1.jpg"));
     }
+    addonTesteAtivo = 0;
     assert(requisicoesMonstro == 1);
     CatItem doc = {0};
     snprintf(doc.titulo, sizeof doc.titulo, "Ed Gein: Original Psycho");
     snprintf(doc.tipo, sizeof doc.tipo, "series");
     assert(!seriealias_aplicar(&doc));
   }
-  puts("ok  arcos de Monster preservam cards e carregam as quatro temporadas da serie");
+  puts("ok  arcos de Monster mostram uma temporada e as thumbs de cada serie");
 
-  // I) An add-on's own ID keeps the whole prefix in the /meta URL.
-  // Cutting at the first ':' made the episode lookup die before the network.
+  // I) Um ID proprio de add-on conserva o prefixo inteiro na URL /meta.
+  // Cortar no primeiro ':' fazia a busca de episodios morrer antes da rede.
   { CatItem proprio = {0};
     addonTesteAtivo = 1;
     snprintf(proprio.titulo, sizeof proprio.titulo, "Exemplo");

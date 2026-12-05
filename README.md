@@ -22,6 +22,8 @@ This repository started as a clean snapshot of the Better Nuvio code. It does no
 
 The main components are in `src/` (native client), `deploy/app/` (resources), `plugin-service/` (local runner), `tools/` (build) and `tests/`. To build on a Mac, use `bash tools/mac.sh`; for LG, `bash tools/arm.sh --ipk`. See [the build notes](docs/ORIGINAL_BUILD_NOTES.md) for dependencies and local variables. Account files are created locally and are not distributed.
 
+Before the first build, run `npm ci --prefix tools/service-build`. The Mac build and the IPK use the same subtitle service, compiled for webOS's old Node. See [the service build](tools/service-build/README.md).
+
 The player needs the local files `NetflixSans-Regular.otf` and `NetflixSans-Medium.otf` in `deploy/app/fonts` to keep the subtitle typography. They are not part of the repository; the build scripts refuse to produce a package without them, so the font is never silently replaced.
 
 ### Interface language
@@ -35,3 +37,7 @@ Special thanks to **[iqui27](https://github.com/iqui27)**, creator of **[Nuvio N
 Credit also to **[NuvioMedia](https://github.com/NuvioMedia)** for Nuvio and its original ecosystem.
 
 Attribution notices are in [NOTICE.md](NOTICE.md). Best Nuvio is an unofficial project with no affiliation with NuvioMedia. See also the licenses of the libraries and fonts in their respective directories.
+
+## Rebuilt engines
+
+The rebuilt subtitle and Continue watching engines (merged from upstream's rebuild-engines branch) are documented in [ENGINE-REBUILD.md](ENGINE-REBUILD.md).

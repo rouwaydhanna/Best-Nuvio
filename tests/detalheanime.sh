@@ -1,14 +1,14 @@
 #!/bin/bash
-# Anime detail: uncertain type doesn't become a movie (tests/detalheanime.c).
+# Detalhe de anime: tipo incerto nao vira filme (tests/detalheanime.c).
 #
 #   bash tests/detalheanime.sh
 set -eu
 cd "$(dirname "$0")/.."
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# detalheanime.c includes the whole descoberta.c (buscarEps and deMeta are
-# static), with the same link set as tests/cateps.sh.
-cc ${flags[@]+"${flags[@]}"} src/catalogo.c src/cwordem.c tests/detalheanime.c src/cotacat.c \
+# detalheanime.c inclui descoberta.c inteiro (buscarEps e deMeta sao static),
+# com o mesmo conjunto de link de tests/cateps.sh.
+cc tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} src/catalogo.c src/cwordem.c tests/detalheanime.c src/cotacat.c \
   src/js.c src/colecoes.c src/redeurl.c src/catordem.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -o /tmp/nuvio-detalheanime-tests -O1 -g \

@@ -158,7 +158,7 @@ rm -f ./*.ipk
 # ajustes.txt goes out for the same reason, with less damage: it is the LAYOUT
 # preference of whoever built it, and it would arrive as if it were the installer's.
 ARQ_DE_PESSOA="trakt.txt addons.txt tmdb.txt mdblist.txt ajustes.txt
-               progresso.txt nuvem.txt sessao.txt perfil.txt cliente.txt
+               progresso.txt watch-progress-v3.json nuvem.txt sessao.txt perfil.txt cliente.txt
                listas.txt guia-fav.txt"
 
 # ONE PER PROFILE, so the name isn't fixed: stalker-p1.txt, stalker-p2.txt...
@@ -217,6 +217,9 @@ if [ "$1" = "--ipk" ]; then
   PALCO=$(mktemp -d); LIXO="$LIXO $PALCO"
   cp -R deploy/app "$PALCO/app"
   cp -R plugin-service "$PALCO/com.bestnuvio.app.plugin"
+  # Ship a self-contained ES5 service, not source requiring a modern Node.
+  # Building here ensures every IPK contains the runtime tested for webOS.
+  node tools/service-build.cjs "$PALCO/com.bestnuvio.app.plugin/runtime/service.cjs"
   # cache/ is a RUNTIME cache, not package art: it is megabytes of downloaded
   # images that the app re-downloads by itself.
   rm -rf "$PALCO/app/art/cache"
