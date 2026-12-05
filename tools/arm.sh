@@ -36,10 +36,16 @@ cd "$(dirname "$0")/.."
 # selecionar outro arquivo explicitamente.
 if [ "${1:-}" = "--ipk" ] || [ "${2:-}" = "--ipk" ] || [ "${3:-}" = "--ipk" ]; then
   for face in Regular Medium; do
-    [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] || {
-      echo "Falta NetflixSans-$face.otf em deploy/app/fonts; IPK sem ela trocaria a legenda por outra fonte" >&2
-      exit 2
-    }
+    [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] && continue
+    # Best Nuvio: NetflixSans is proprietary and not in the repo. With
+    # NUVIO_NO_NETFLIX_FONT=1 the package ships without it and the app falls
+    # back to the TV's own LG Display font (see src/assrender.c, src/text.c).
+    if [ "${NUVIO_NO_NETFLIX_FONT:-0}" = "1" ]; then
+      echo "    aviso: sem NetflixSans-$face.otf; legendas usam a fonte da TV" >&2
+      continue
+    fi
+    echo "Falta NetflixSans-$face.otf em deploy/app/fonts; IPK sem ela trocaria a legenda por outra fonte (NUVIO_NO_NETFLIX_FONT=1 para seguir sem ela)" >&2
+    exit 2
   done
 fi
 
@@ -82,7 +88,7 @@ tools/env.sh --env-file "$ENVF"
 # bandeira de compilacao nao e uma string do binario. Posta la, ela derrubava a
 # build com "ABORTADO: NUVIO_EXTRA_CFLAGS nao entrou no binario ARM", que e a
 # guarda funcionando sobre a coisa errada.
-docker run --rm --platform linux/arm64 --env-file "$ENVF" \
+docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$ENVF" \
   -e NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-}" \
   -e NUVIO_ASS_LIBASS="${NUVIO_ASS_LIBASS:-1}" \
   -v "$PWD":/work nuvio-webos-sdk sh -c '

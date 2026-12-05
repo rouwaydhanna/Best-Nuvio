@@ -6,6 +6,12 @@
 #
 #   docker build --platform linux/arm64 -t nuvio-webos-sdk tools/
 #
+# Best Nuvio: on an x86_64 machine (Linux PC, GitHub Actions) use the x86 SDK:
+#   docker build --platform linux/amd64 \
+#     --build-arg SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz \
+#     -t nuvio-webos-sdk tools/
+#   NUVIO_DOCKER_PLATFORM=linux/amd64 bash tools/arm.sh --ipk --build
+#
 # O SDK e o buildroot da openlgtv. `relocate-sdk.sh` precisa rodar uma vez
 # depois de extrair: o buildroot grava caminhos absolutos do host onde foi
 # gerado, e sem relocar o gcc nao acha o proprio sysroot.
