@@ -245,11 +245,14 @@ static int trechoPulavel(double *fim);
 // cena clara quanto a uma escura. A cor configurada continua sendo a fonte,
 // mas o miolo recebe a mesma mistura suave usada nos outros paineis: assim o
 // controle e reconhecivel sem virar um adesivo neon sobre o filme.
+// 1.6 (Roro's photos of 1.6.18 on a Jade account): the player's focus is
+// WHITE with dark ink whatever the accent, and so is the progress fill.
+#define PLR_TINTA   0.067f
+#define PLR_TINTA_I 20
 static void corFocoPlayer(float *r, float *g, float *b) {
-  float ar, ag, ab, lum, k = 0.74f;
-  ajustes_acento(&ar, &ag, &ab);
+  float ar = 1.0f, ag = 1.0f, ab = 1.0f, lum, k = 0.74f;
   lum = 0.2126f * ar + 0.7152f * ag + 0.0722f * ab;
-  if (lum > 0.88f) k = 0.88f;
+  if (lum > 0.88f) k = 0.97f;
   *r = 0.055f + (ar - 0.055f) * k;
   *g = 0.058f + (ag - 0.058f) * k;
   *b = 0.068f + (ab - 0.068f) * k;
@@ -2244,7 +2247,7 @@ static void iconeArquivo(float cx, float cy, float a, float lum,
 }
 
 static void iconePlayPause(float cx, float cy, float a, int pausar, float lum) {
-  iconeArquivo(cx, cy, a, lum, pausar ? "plr_pause" : "plr_play", 30.0f);
+  iconeArquivo(cx, cy, a, lum, pausar ? "plr_pause_fill" : "plr_play_fill", 26.0f);
 }
 
 static void iconeLegendas(float cx, float cy, float a, float lum) {
@@ -2279,8 +2282,8 @@ static const char *rotuloBotao(int id) {
 // 1.6 row uses.
 static const char *iconeBotao(int id) {
   switch (id) {
-    case PLR_VOLTAR10:   return "plr_rotate-ccw";
-    case PLR_AVANCAR10:  return "plr_rotate-cw";
+    case PLR_VOLTAR10:   return "plr_back10";
+    case PLR_AVANCAR10:  return "plr_fwd10";
     case PLR_RESTART:    return "plr_skip-back";
     case PLR_EPISODIOS:  return "plr_copy";
     case PLR_ASEGUIR:    return "plr_list-video";
@@ -2290,6 +2293,54 @@ static const char *iconeBotao(int id) {
     case PLR_FONTES:     return "plr_cloud";
     case PLR_ASPECTO:    return "plr_ratio";
     default:             return "";
+  }
+}
+
+// FORMAT PILLS under the title, as in 1.6 ("4K", "HDR10", "🔈 Russian · Atmos
+// 5.1"). They come from the STREAM, not from a constant: a badge that lies
+// (Dolby Vision over an HDR10 pipeline, Atmos over stereo) is worse than none,
+// because it is what the owner trusts to know they got the good version.
+// Returns the count; *audioIdx gets the index of the audio pill or -1.
+static int montarSelos(const char *selos[4], char res[16], char audio[64], int *audioIdx) {
+  int n = 0;
+  const VideoFaixa *fa;
+  res[0] = audio[0] = 0; *audioIdx = -1;
+  if (video_largura() >= 3840)      snprintf(res, 16, "4K");
+  else if (video_largura() >= 1900) snprintf(res, 16, "1080p");
+  else if (video_largura() >= 1270) snprintf(res, 16, "720p");
+  if (res[0]) selos[n++] = res;
+  // "Dolby Vision" only when the PIPELINE returned it: measured on this TV, a
+  // MKV the addon announced as DV comes back HDR10.
+  if (video_tem_dolby_vision())               selos[n++] = "Dolby Vision";
+  else if (!strcasecmp(video_hdr(), "HDR10")) selos[n++] = "HDR10";
+#ifdef __EMSCRIPTEN__
+  else {
+    const Stream *fonte = stream_item(stream_atual());
+    const char *hdr = fonte ? badges_fonte_hdr(fonte->badges) : NULL;
+    if (hdr) selos[n++] = hdr;
+  }
+#endif
+  // The playing audio track's own label ("Russian · Atmos 5.1").
+  fa = video_n_audio() > 0 ? video_audio(video_audio_atual()) : NULL;
+  if (fa && fa->rotulo[0]) snprintf(audio, 64, "%s", fa->rotulo);
+  else if (video_tem_atmos()) snprintf(audio, 64, "Dolby Atmos");
+  if (audio[0]) { *audioIdx = n; selos[n++] = audio; }
+  return n;
+}
+
+static void desenharSelos(float x, float yBase, float ac) {
+  const char *selos[4]; char res[16], audio[64];
+  int ia, n = montarSelos(selos, res, audio, &ia);
+  for (int i = 0; i < n; i++) {
+    TxtLinha l = txt_linha(TXT_PG_FIM, selos[i], 240, 241, 245, 255);
+    float icone = i == ia ? 24.0f : 0.0f, h = 42.0f;
+    GfxRect r = { x, yBase - h, l.w + 28.0f + (icone > 0 ? icone + 6.0f : 0.0f), h };
+    gfx_cor(r, 0.5f, 0.10f, 0.11f, 0.13f, 0.55f * ac);
+    gfx_anel(r, 0.5f, 1.5f, 1, 1, 1, 0.22f * ac);
+    if (icone > 0)
+      gfx_icone((GfxRect){ r.x + 12.0f, r.y + (h - icone) * 0.5f, icone, icone }, "plr_speaker", .94f, .94f, .96f, ac);
+    txt_desenhar_alpha(l, r.x + 14.0f + (icone > 0 ? icone + 6.0f : 0.0f), r.y + (h - l.h) * 0.5f, ac);
+    x += r.w + 10.0f;
   }
 }
 
@@ -2306,7 +2357,7 @@ static void desenhaPainelLado(float a) {
   float ar, ag, ab, y;
   GfxRect r = { PNL_X, PNL_Y, PNL_W, PNL_H };
   if (!painelLado || n <= 0) return;
-  ajustes_acento(&ar, &ag, &ab);
+  ar = ag = ab = 1.0f;   // white focus, as in the row
   if (painelFoco < painelTopo) painelTopo = painelFoco;
   if (painelFoco >= painelTopo + vis) painelTopo = painelFoco - vis + 1;
   gfx_cor(r, 30.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
@@ -2318,7 +2369,7 @@ static void desenhaPainelLado(float a) {
     txt_desenhar_alpha(t, PNL_X + 34.0f, PNL_Y + 30.0f, a); }
   y = PNL_Y + 100.0f;
   for (int i = painelTopo; i < n && i < painelTopo + vis; i++, y += PNL_LINHA) {
-    int sel = i == painelFoco, tinta = sel ? (int)(ajustes_acento_tinta(NULL, NULL, NULL) * 255.0f) : 240;
+    int sel = i == painelFoco, tinta = sel ? (int)(PLR_TINTA * 255.0f) : 240;
     GfxRect lin = { PNL_X + 16.0f, y, PNL_W - 32.0f, PNL_LINHA - 10.0f };
     if (sel) gfx_cor(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
     if (painelLado == PNL_ELENCO && ci) {
@@ -2724,7 +2775,7 @@ static void desenharAcoesEpisodio(void){
                     tipo==INTRO_CREDITOS?i18n("Pular créditos"):
                     i18n("Pular abertura");
     int sel=skipFoco&&visivel;
-    int tinta = ajustes_tinta_foco();
+    int tinta = PLR_TINTA_I;
     TxtLinha t=sel?txt_linha(TXT_BODY,rot,tinta,tinta,tinta,255):txt_linha(TXT_BODY,rot,250,250,252,255);
     // Com controles visiveis, ancora em 664: deixa 72 px de ar ate o titulo
     // (que comeca em ~808) e o botao compacto de 72 px nao invade essa area.
@@ -2735,7 +2786,7 @@ static void desenharAcoesEpisodio(void){
     if (ponteiroNoPlayer()) ponteiro_alvo(p.x, p.y, p.w, p.h, ponteiroSkip, NULL, 0, 0);
     if(sel) superficieFocoPlayer(p,.27f,1.0f,.96f*entrada);
     else gfx_cor(p,.27f,.118f,.118f,.118f,.85f*entrada);
-    { float tintaIcone = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
+    { float tintaIcone = sel ? PLR_TINTA : 1.0f;
       gfx_icone((GfxRect){64.0f+lado,y+(h-ladoIcone)*0.5f,ladoIcone,ladoIcone},
                 "avancar",tintaIcone,tintaIcone,tintaIcone,entrada); }
     // O icone e o texto formam um unico grupo: padding simetrico e cada um
@@ -2934,7 +2985,7 @@ void player_desenhar(Uint32 agora) {
     // bloco de TV. Aparecer e sumir de estalo le como falha de desenho.
     float resta = (float)(toastAte - agora);
     float at = (resta < 200.0f ? resta / 200.0f : 1.0f) * entrada;
-    int tinta = ajustes_tinta_foco();
+    int tinta = PLR_TINTA_I;
     float fr, fg, fb;
     corFocoPlayer(&fr, &fg, &fb);
     TxtLinha l = toastTexto[0]
@@ -3268,6 +3319,12 @@ void player_desenhar(Uint32 agora) {
     txt_desenhar_alpha(le,cx,yMetaBase,ac);
     yMetaBase-=6;
   }
+  // 1.6: format pills between the title and the episode line / bar.
+  if (!ehCanal() && !statsVisivel && video_largura() > 0) {
+    yMetaBase -= 6.0f;
+    desenharSelos(cx, yMetaBase, ac);
+    yMetaBase -= 42.0f + 12.0f;
+  }
 
   // No Enhanced webOS o logo ocupa o lugar do titulo quando existe; o nome em
   // texto e a reserva durante o carregamento ou para filmes sem key art.
@@ -3303,7 +3360,7 @@ void player_desenhar(Uint32 agora) {
     float px = cx;
     for (int j = 0; j < n; j++) {
       int id = vis[j], sel = botao == id && !barraFoco && !painelLado;
-      float w = larg[j], lum = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
+      float w = larg[j], lum = sel ? PLR_TINTA : 1.0f;
       float abre = w > PLR_BTN_D + 4.0f ? (w - PLR_BTN_D) / (larguraPill(rotuloBotao(id)) - PLR_BTN_D) : 0.0f;
       float mid;
       if (j == inicioDir) px = cx + cw - totalDir;
@@ -3369,52 +3426,6 @@ void player_desenhar(Uint32 agora) {
   // faixa estereo. Selo que mente e pior que selo ausente, porque e nele que o
   // dono confia para saber se pegou a versao boa.
   if (!statsVisivel) {
-    const char *selos[4];
-    int nSelos = 0;
-    char res[16] = "", audio[24] = "";
-    if (video_largura() >= 3840)      snprintf(res, sizeof res, "4K");
-    else if (video_largura() >= 1920) snprintf(res, sizeof res, "HD");
-    if (res[0]) selos[nSelos++] = res;
-    // MEDIDO nesta TV, linha do proprio log durante a reproducao de um MKV que
-    // o addon anunciava como Dolby Vision:
-    //   [video] HDR do pipeline: HDR10 (fonte afirmava DV=1)
-    // Era exatamente esse o caso em que o selo mentia.
-    //
-    // "Dolby Vision" so quando o PIPELINE devolveu DolbyVision no videoInfo —
-    // video_tem_dolby_vision nao le mais a afirmacao do addon. Esta MEDIDO que
-    // nesta TV um MKV anunciado como DV volta HDR10; o selo dizia Dolby Vision
-    // por cima de um fluxo HDR10, e o dono confia nele justamente para saber se
-    // pegou a versao boa. Quando o pipeline diz HDR10, o selo diz HDR10 — calar
-    // seria esconder metade da resposta.
-    if (video_tem_dolby_vision())                  selos[nSelos++] = "Dolby Vision";
-    else if (!strcasecmp(video_hdr(), "HDR10"))    selos[nSelos++] = "HDR10";
-#ifdef __EMSCRIPTEN__
-    else {
-      // AVPlay nao confirma HDR ativo. Identifica apenas a fonte selecionada.
-      const Stream *fonte = stream_item(stream_atual());
-      const char *hdr = fonte ? badges_fonte_hdr(fonte->badges) : NULL;
-      if (hdr) selos[nSelos++] = hdr;
-    }
-#endif
-    if (video_tem_atmos())        selos[nSelos++] = "Dolby Atmos";
-    // ACTIVE AUDIO (Better Nuvio 1.6): the format part of the playing track's
-    // label ("English · DTS 5.1" -> "DTS 5.1"). Skipped when the Atmos badge
-    // already says it, or when the label has no format part.
-    else {
-      const VideoFaixa *fa = video_audio(video_audio_atual());
-      const char *sep = fa ? strstr(fa->rotulo, "\xc2\xb7") : NULL;
-      if (sep) {
-        const char *ult;
-        while ((ult = strstr(sep + 2, "\xc2\xb7"))) sep = ult;
-        sep += 2;
-        while (*sep == ' ') sep++;
-        if (*sep && !strstr(sep, "Atmos")) {
-          snprintf(audio, sizeof audio, "%s", sep);
-          selos[nSelos++] = audio;
-        }
-      }
-    }
-
     // RELOGIO e "Termina as", que sao o que o web poe neste canto
     // (.player-controls-top, playerScreen.js:5846). Os selos de qualidade sao
     // acrescimo do port e passam a ficar ABAIXO deles, nao no lugar.
@@ -3446,28 +3457,6 @@ void player_desenhar(Uint32 agora) {
       yRel += lh.h + 2.0f + lf.h;
     }
 
-    { float sy = yRel + 16.0f;
-      int i;
-      // ENTRADA ESCALONADA. Estes selos ja apareciam um a um, mas por acidente:
-      // o rasterizador de texto faz no maximo TXT_POR_QUADRO linhas por quadro
-      // (text.c:40, e ha razao medida para isso), entao o terceiro selo chegava
-      // dois quadros depois do primeiro. Lido na TV isso e um defeito — "vai
-      // aparecendo e mostrando um por um", nas palavras do dono.
-      //
-      // A correcao nao e apressar o rasterizador: e ASSUMIR o escalonamento e
-      // dar a ele uma curva. Cada selo entra 90 ms depois do anterior, subindo
-      // 10px e ganhando opacidade. O que era artefato vira cadencia, e o atraso
-      // do raster fica escondido dentro da propria animacao.
-      float t0 = (float)(agora - ultimoInput) / 1000.0f;
-      for (i = 0; i < nSelos; i++) {
-        float ts = anim_clamp((t0 - i * 0.09f) / 0.26f, 0.0f, 1.0f);
-        float e  = 1.0f - (1.0f - ts) * (1.0f - ts);   // desaceleracao
-        TxtLinha l = txt_linha(TXT_MINI, selos[i], 236, 237, 242, 255);
-        if (e > 0.004f)
-          txt_desenhar_alpha(l, NV_TELA_W - PLR_PAD_X - l.w,
-                             sy + (1.0f - e) * 10.0f, ac * 0.85f * e);
-        sy += l.h + 6.0f;
-      } }
   }
 
   // POR CIMA DE TUDO: o painel de pos-reproducao e o mais recente na tela.
