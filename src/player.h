@@ -82,9 +82,6 @@ int   player_so_barra(void);
 void  player_limpar_legenda_nativa(char *s);
 int   player_texto_legenda_nativa(char *dst, int tam);
 float player_posicao_seg(void);
-void  player_remoto_pausar(int pausado);   // watch party
-void  player_remoto_buscar(double seg);
-int   player_remoto_tocando(void);
 // Same interpolated clock used to draw the subtitles in this frame.
 double player_posicao_legenda_seg(void);
 
