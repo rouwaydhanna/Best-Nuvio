@@ -1,14 +1,15 @@
 #!/bin/bash
-# "Tirar de Continuar assistindo" sai NA HORA e nao volta com o remoto velho.
+# "Remove from Continue watching" takes effect AT ONCE and doesn't come back
+# with the stale remote.
 #
 #   bash tests/cwremover.sh
 #
-# Dois binarios, porque descoberta.c e home.c nao cabem no mesmo #include:
-#   tests/cwremover.c      — fileira publicada, refacao com o "Trakt" falso
-#                            (paused_at mais velho fica fora, mais novo volta),
-#                            publicacao em voo, remontagem sem rede;
-#   tests/cwremover_home.c — a HOME remonta no mesmo quadro (guarda curto da
-#                            1.4 em sincronizarFileiras).
+# Two binaries, because descoberta.c and home.c don't fit in the same #include:
+#   tests/cwremover.c      — published row, redo with the fake "Trakt"
+#                            (older paused_at stays out, newer comes back),
+#                            in-flight publication, reassembly without network;
+#   tests/cwremover_home.c — the HOME reassembles in the same frame (the 1.4
+#                            short guard in sincronizarFileiras).
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

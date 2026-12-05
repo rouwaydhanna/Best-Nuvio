@@ -1,13 +1,13 @@
 #!/bin/bash
-# A fila do decodificador do navegador (src/webp.c + tools/decodificador.js)
-# com prazo curto e dois fios concorrentes, no Node, com pthreads do
-# Emscripten de verdade e o decodificador.js REAL (so o codec e falso, ver
-# tests/decodefila-shim.js). Duas rodadas: Worker vivo, e Worker que morre
-# logo depois de subir (reencaminhamento ao fio principal).
+# The browser decoder queue (src/webp.c + tools/decodificador.js)
+# with a short deadline and two concurrent threads, in Node, with real
+# Emscripten pthreads and the REAL decodificador.js (only the codec is fake, see
+# tests/decodefila-shim.js). Two rounds: live Worker, and a Worker that dies
+# right after coming up (rerouting to the main thread).
 #
-# Com o protocolo da 1.4.1 (Worker em Atomics.wait pelo malloc do C) a rodada
-# viva dava `nulos_rapidos=44`: pedidos de 5 ms perdidos atras dos 8 s que o
-# Worker esperava por pedidos ja abandonados — a cascata dos logs da Samsung.
+# With the 1.4.1 protocol (Worker in Atomics.wait through C's malloc) the live
+# round gave `nulos_rapidos=44`: 5 ms requests lost behind the 8 s the Worker
+# waited for already-abandoned requests — the cascade in the Samsung logs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
@@ -18,10 +18,10 @@ mkdir -p build/decodefila
   -pthread -sPTHREAD_POOL_SIZE=3 -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=0 \
   -sENVIRONMENT=node -sEXIT_RUNTIME=0 -sUSE_SDL=2 -sEXPORTED_FUNCTIONS='["_main","_malloc","_free"]' \
   --pre-js tests/decodefila-shim.js -o build/decodefila/teste.js
-# Tres rodadas: Worker vivo; Worker morto (reencaminhamento ao fio
-# principal); e Worker vivo com o FIO PRINCIPAL OCUPADO em blocos de 1 s (as
-# tarefas longas da Samsung 1.4.1). A terceira e a do canal direto: pela ponte
-# antiga (via fio principal) ela dava nulos_rapidos=35 e max_ms_rapido=2000.
+# Three rounds: live Worker; dead Worker (rerouting to the main thread); and
+# live Worker with the MAIN THREAD BUSY in 1 s blocks (the Samsung 1.4.1 long
+# tasks). The third is the direct channel's: through the old bridge (via main
+# thread) it gave nulos_rapidos=35 and max_ms_rapido=2000.
 ok=0
 for rodada in "0 0" "1 0" "0 1000"; do
   set -- $rodada

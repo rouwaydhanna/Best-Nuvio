@@ -1,10 +1,10 @@
 #!/bin/bash
-# Politica de arte de TELA CHEIA. Sem SDL, sem rede e sem disco: artehero.c so
-# olha a url que o catalogo guarda e devolve outra string.
+# FULL-SCREEN art policy. No SDL, no network and no disk: artehero.c only
+# looks at the url the catalog stores and returns another string.
 #
-# Roda DUAS vezes: a segunda com -D__EMSCRIPTEN__, que e o ramo da Samsung em
-# fundoOriginal() — la nenhuma fonte pode pedir fundo `original` (OOM do
-# registro 1450), e so compilando o ramo se prova isso.
+# Runs TWICE: the second with -D__EMSCRIPTEN__, which is the Samsung branch in
+# fundoOriginal() — there no source may ask for an `original` background (OOM of
+# log 1450), and only compiling the branch proves it.
 #
 #   bash tests/artehero.sh
 set -eu

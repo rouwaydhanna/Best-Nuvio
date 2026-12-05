@@ -4,72 +4,74 @@
 #include <stddef.h>
 
 /*
- * A legenda ASS nao e texto para o renderer de UI. Ela e uma pequena cena:
- * cada evento pode ter varias camadas, desenho, fontes, movimento e efeitos
- * no relogio. Esta interface deixa o player consumir somente imagens RGBA e
- * mantem a escolha da biblioteca (libass no ARM/WASM, fallback no parser
- * antigo) fora da tela de reproducao.
+ * ASS subtitles are not text for the UI renderer. They are a small scene:
+ * each event may have several layers, drawing, fonts, movement and effects on
+ * the clock. This interface lets the player consume only RGBA images and keeps
+ * the library choice (libass on ARM/WASM, fallback on the old parser) out of
+ * the playback screen.
  */
 
-/* Carrega um documento ASS completo. O corpo precisa permanecer em UTF-8 e
- * pode conter qualquer tamanho; o modulo faz a propria copia. */
+/* Loads a complete ASS document. The body must remain UTF-8 and may be of any
+ * size; the module makes its own copy. */
 int  assrender_carregar(const char *corpo, size_t tamanho, unsigned geracao);
-/* Mesma faixa (mesma geracao), documento maior: troca a faixa do libass SEM
- * apagar o quadro em tela. Com geracao diferente ou sem faixa, e carregar. */
+/* Same track (same generation), larger document: swaps libass's track WITHOUT
+ * erasing the frame on screen. With a different generation or no track, it is a
+ * load. */
 int  assrender_atualizar(const char *corpo, size_t tamanho, unsigned geracao);
 void assrender_limpar(void);
 void assrender_limpar_fontes(void);
 
-/* Fontes extraidas de attachments Matroska. O nome e apenas informativo para
- * libass; os bytes sao copiados antes do retorno. */
+/* Fonts extracted from Matroska attachments. The name is only informative for
+ * libass; the bytes are copied before returning. */
 int  assrender_adicionar_fonte(const char *nome, const void *dados, size_t tamanho);
 
-/* Sobrescreve apenas a cor dos glifos quando a pessoa mudou a cor no player.
- * Mantem os bitmaps de contorno/sombra e os tempos de karaoke produzidos pelo
- * libass. enabled=0 preserva todas as cores do arquivo ASS. */
+/* Overrides only the glyph color when the person changed the color in the
+ * player. Keeps the outline/shadow bitmaps and the karaoke timings produced by
+ * libass. enabled=0 preserves all the ASS file's colors. */
 void assrender_definir_cor(int enabled, int r, int g, int b);
-// Aplica tipografia, cor, fundo e posicao da folha as falas ASS. Placas e
-// efeitos posicionados continuam com a composicao do arquivo.
+// Applies typography, color, background and position of the sheet to the ASS
+// dialogue. Signs and positioned effects keep the file's composition.
 void assrender_definir_estilo(int negrito, int sombra, int corRgb,
                               int fundo, int posicao);
 
-/* Area em que o video aparece na tela (x,y,w,h, podendo passar da tela nos
- * modos de zoom), dimensoes do quadro decodificado e escala das fontes do
- * arquivo (1.0 = como o autor fez). Barato: so pede ao worker quando muda. */
+/* Area in which the video appears on screen (x,y,w,h, which may exceed the
+ * screen in zoom modes), dimensions of the decoded frame and the scale of the
+ * file's fonts (1.0 = as the author made it). Cheap: it only asks the worker
+ * when it changes. */
 void assrender_definir_layout(float x, float y, float w, float h,
                               int videoW, int videoH, double escalaFonte);
 
-/* Executa no thread grafico a limpeza de texturas pendente apos troca de
- * faixa ou seek, mesmo quando a nova faixa nao e ASS. */
+/* Runs on the graphics thread the pending texture cleanup after a track switch
+ * or seek, even when the new track is not ASS. */
 void assrender_aplicar_invalidacao(void);
 
-/* Gera os quads do instante atual no contexto GL do player. Retorna o numero
- * de imagens libass desenhadas, inclusive zero quando a faixa esta carregada
- * mas nao ha evento vivo nesse instante. */
+/* Generates the quads of the current instant in the player's GL context. Returns
+ * the number of libass images drawn, including zero when the track is loaded
+ * but there is no live event at that instant. */
 int  assrender_desenhar(double posSeg, int atrasoMs, float alpha,
                         float x, float y, float w, float h);
 
-/* 1 quando libass aceitou o documento atual. Sem a biblioteca compilada, o
- * retorno e 0 e legenda.c continua sendo o fallback SRT/VTT/ASS reduzido. */
+/* 1 when libass accepted the current document. Without the compiled library,
+ * the return is 0 and legenda.c remains the fallback for reduced SRT/VTT/ASS. */
 int  assrender_ativo(void);
-/* Teste/diagnostico: renderiza o instante no fio de quem chama, sem GL.
- * Devolve o numero de imagens, ou -1 sem faixa/sem libass. */
+/* Test/diagnostics: renders the instant on the caller's thread, without GL.
+ * Returns the number of images, or -1 with no track/no libass. */
 int  assrender_quadro_cpu(double posSeg);
 const char *assrender_diagnostico(void);
 
-/* Cada troca de faixa/seek invalida resultados antigos antes de o worker
- * publicar o proximo quadro. */
+/* Each track switch/seek invalidates old results before the worker publishes
+ * the next frame. */
 void assrender_geracao(unsigned geracao);
 
-/* Inicia o libass num fio a parte, se ainda nao iniciou. Na C9 o inicio le a
- * pasta de fontes do sistema e custa ~2,1 s; feito quando a faixa e escolhida,
- * corre em paralelo com o indice do MKV em vez de atrasar a primeira fala. */
+/* Starts libass on a separate thread, if it has not started yet. On C9 the start
+ * reads the system fonts folder and costs ~2.1 s; done when the track is chosen,
+ * it runs in parallel with the MKV index instead of delaying the first line. */
 void assrender_preaquecer(void);
 
-/* Assinatura de fonte TrueType/OpenType/colecao nos primeiros bytes. */
+/* TrueType/OpenType/collection font signature in the first bytes. */
 int  assrender_bytes_sao_fonte(const void *dados, size_t n);
-/* Le os arquivos de fonte de `dir` (so os que tem assinatura de fonte; o
- * resto conta em *ignorados) e entrega cada um a `cb`. Devolve quantos. */
+/* Reads the font files in `dir` (only those with a font signature; the rest are
+ * counted in *ignorados) and hands each one to `cb`. Returns how many. */
 int  assrender_ler_pasta_fontes(const char *dir,
                                 void (*cb)(const char *nome, const void *dados,
                                            size_t tam, void *u),

@@ -1,14 +1,14 @@
-// Continue Assistindo vindo do Trakt.
+// Continue Watching coming from Trakt.
 //
-// Antes o historico era um retrato exportado do app web (watchProgressItems do
-// localStorage) e congelava no momento da exportacao. O dono ja usa o Trakt
-// como fonte de progresso (traktSettings.watchProgressSource = "trakt"), entao
-// perguntar direto a ele e o que mantem a fileira viva — e o que faz o app
-// nativo concordar com o app web sem os dois se escreverem.
+// Before, the history was a snapshot exported from the web app (watchProgressItems from
+// localStorage) and froze at the moment of export. The owner already uses Trakt
+// as the progress source (traktSettings.watchProgressSource = "trakt"), so
+// asking it directly is what keeps the row alive — and what makes the native
+// app agree with the web app without the two writing to each other.
 //
-// CREDENCIAIS ficam em art/trakt.txt ("token<TAB>clientId"), arquivo do dono:
-// tratar como segredo, nao versionar. Sem o arquivo o modulo simplesmente nao
-// faz nada e a fileira cai no que veio no pacote.
+// CREDENTIALS live in art/trakt.txt ("token<TAB>clientId"), the owner's file:
+// treat as a secret, don't version. Without the file the module simply does
+// nothing and the row falls back to what came in the package.
 #include "vistoep.h"
 #ifndef NV_TRAKT_H
 #define NV_TRAKT_H
@@ -18,108 +18,108 @@
 
 int  trakt_carregar(const char *dirArte);   // 1 quando ha credencial
 
-// Monta os tres cabecalhos que TODO pedido ao Trakt exige (token, versao da
-// api e a chave do aplicativo) em `cab`, que precisa ter 4 posicoes — a
-// ultima recebe NULL. Devolve 0 quando nao ha credencial carregada.
+// Builds the three headers that EVERY request to Trakt requires (token, api
+// version and the application key) in `cab`, which must have 4 slots — the
+// last receives NULL. Returns 0 when no credential is loaded.
 //
-// Existe porque este mesmo bloco estava copiado em cada funcao do trakt.c, e o
-// extras.c seria a quarta copia. Os buffers `aut` e `chave` sao de quem chama:
-// os cabecalhos apontam para eles e precisam viver ate o fim do pedido.
+// It exists because this same block was copied into each function of trakt.c, and
+// extras.c would be the fourth copy. The buffers `aut` and `chave` belong to the caller:
+// the headers point at them and they must live until the end of the request.
 int  trakt_cabecalhos(const char **cab, char *aut, size_t nAut,
                       char *chave, size_t nChave);
-// CABECALHOS SEM CONTA, para os endpoints do Trakt que respondem so com a
-// chave do APLICATIVO. `cab` precisa de 3 posicoes (a ultima recebe NULL) e
-// `chave` e o buffer de quem chama, como em trakt_cabecalhos.
+// HEADERS WITHOUT AN ACCOUNT, for the Trakt endpoints that answer with only the
+// APPLICATION key. `cab` needs 3 slots (the last receives NULL) and
+// `chave` is the caller's buffer, as in trakt_cabecalhos.
 //
-// MEDIDO em 16/09/2026 contra a api de verdade, com `trakt-api-version: 2` e
-// `trakt-api-key` e NENHUM Authorization:
+// MEASURED on 09/16/2026 against the real api, with `trakt-api-version: 2` and
+// `trakt-api-key` and NO Authorization:
 //
 //   /shows/tt0903747/stats                        -> 200
 //   /shows/tt0903747/seasons/1/episodes/1/stats   -> 200
 //   /shows/tt0903747/seasons?extended=episodes,full -> 200
-//   sem a chave nenhuma                           -> 403
+//   without any key                               -> 403
 //
-// Ou seja: o que separava os graficos de audiencia e as notas por episodio de
-// quem NUNCA vinculou o Trakt nao era a api, era este modulo — a chave do
-// aplicativo so saia por trakt_cabecalhos(), que exige token. A chave nao e
-// segredo de ninguem: ela vem compilada no pacote (-DNV_TRAKT_CLIENT_ID) e e a
-// mesma para todo mundo que instala. Devolve 0 quando nem o vinculo nem o
-// pacote trazem chave — e ai quem chama esconde a secao em vez de tentar.
+// That is: what separated the audience charts and per-episode ratings from
+// anyone who NEVER linked Trakt wasn't the api, it was this module — the
+// application key only came out through trakt_cabecalhos(), which requires a token. The key is not
+// anyone's secret: it comes compiled into the package (-DNV_TRAKT_CLIENT_ID) and is the
+// same for everyone who installs. Returns 0 when neither the link nor
+// the package brings a key — and then the caller hides the section instead of trying.
 int  trakt_cabecalhos_publicos(const char **cab, char *chave, size_t nChave);
 int  trakt_ativo(void);
-// 1 quando a ultima resposta do Trakt foi 401 para ESTE token. traktauth
-// observa isto para disparar a renovacao por refresh token.
+// 1 when Trakt's last response was 401 for THIS token. traktauth
+// watches this to trigger renewal via refresh token.
 int  trakt_recusada(void);
 
-// Credencial vinda da CONTA, no lugar do arquivo. O token sai de
-// sync_pull_provider_credentials (provider "trakt"); o clientId e do
-// APLICATIVO, nao da pessoa, e vem compilado (-DNV_TRAKT_CLIENT_ID, gerado de
-// local.properties). Enquanto isto nao existia, o vinculo Trakt do app nativo
-// era o do dono do pacote — para todo mundo que instalasse.
+// Credential coming from the ACCOUNT, in place of the file. The token comes from
+// sync_pull_provider_credentials (provider "trakt"); the clientId is the
+// APPLICATION's, not the person's, and comes compiled (-DNV_TRAKT_CLIENT_ID, generated from
+// local.properties). While this didn't exist, the native app's Trakt link
+// was the package owner's — for everyone who installed it.
 int  trakt_definir(const char *token, const char *clientId);
-// 1 quando o Trakt ja esta ligado com EXATAMENTE este token e este client id.
-// Quem recebe a credencial da conta a cada ciclo de sync usa isto para nao
-// remontar a home inteira por uma credencial que nao mudou.
+// 1 when Trakt is already on with EXACTLY this token and this client id.
+// Whoever receives the account credential on each sync cycle uses this so as not to
+// rebuild the whole home for a credential that didn't change.
 int  trakt_credencial_igual(const char *token, const char *clientId);
 
-// Esquece a credencial. Chamado ao SAIR: um token de Trakt que sobrevive ao
-// logout continua ESCREVENDO (trakt_marcar) na conta de quem saiu, com o que a
-// proxima pessoa assistir.
+// Forgets the credential. Called on LOGOUT: a Trakt token that survives
+// logout keeps WRITING (trakt_marcar) to the account of whoever left, with whatever
+// the next person watches.
 void trakt_esquecer(void);
 
-// Completa itens que ja tem imdb, tipo e progresso com arte (metahub, sem
-// rede), sinopse/meta/nota (Cinemeta so se ainda faltarem) e minutos
-// restantes, em paralelo. Compacta quem ficou sem poster ou "a seguir"
-// invalido — falha do Cinemeta sozinha NAO remove o item. Nao depende de
-// credencial Trakt. BLOQUEIA — chamar do fio de descoberta.
+// Completes items that already have imdb, type and progress with artwork (metahub, no
+// network), synopsis/meta/rating (Cinemeta only if still missing) and remaining
+// minutes, in parallel. Compacts whoever is left without a poster or with an invalid
+// "up next" — a Cinemeta failure alone does NOT remove the item. Doesn't depend on a
+// Trakt credential. BLOCKS — call from the discovery thread.
 int  trakt_enfeitar_lote(CatItem *saida, int n);
 
-// Preenche ate `max` itens do "continue assistindo", ja com arte resolvida.
-// BLOQUEIA — chamar do fio de descoberta. Devolve quantos preencheu.
-// Remove um item da barra de retomada do Trakt (DELETE /sync/playback/<id>).
-// `imdb` e a chave COMPOSTA que trakt_continuar montou. Devolve 0 quando nao ha
-// id conhecido — o item veio do progresso da conta, nao do Trakt.
+// Fills up to `max` "continue watching" items, already with resolved artwork.
+// BLOCKS — call from the discovery thread. Returns how many it filled.
+// Removes an item from Trakt's resume bar (DELETE /sync/playback/<id>).
+// `imdb` is the COMPOSITE key that trakt_continuar built. Returns 0 when there is no
+// known id — the item came from the account's progress, not from Trakt.
 int trakt_playback_remover(const char *imdb);
-// Marca (visto=1) ou desmarca (0) um lote de episodios, numa requisicao so.
-// SINCRONO: quem chamar do fio de desenho tem de mandar para um fio proprio.
+// Marks (visto=1) or unmarks (0) a batch of episodes, in a single request.
+// SYNCHRONOUS: whoever calls from the drawing thread must hand it off to its own thread.
 int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
                            int visto);
 int  trakt_continuar(CatItem *saida, int max);
-// O id ("tt:S:E") e um item "a seguir" da ultima leitura — proximo episodio de
-// serie cujo ultimo visto terminou. Entra na fileira com progresso 0.
+// The id ("tt:S:E") is an "up next" item from the last read — next episode of a
+// series whose last watched one ended. Enters the row with progress 0.
 int trakt_e_a_seguir(const char *id);
 
-// Atividade recente dos AMIGOS do dono. Usa o feed social oficial do Trakt
-// (/users/me/friends/activities), mantendo no CatItem o titulo/arte normais e
-// os dados sociais nos campos de apresentacao: `pais` = nome do amigo,
-// `provNome` = acao e `direcao` = contexto do episodio. BLOQUEIA.
+// Recent activity of the owner's FRIENDS. Uses Trakt's official social feed
+// (/users/me/friends/activities), keeping the normal title/artwork in CatItem and
+// the social data in the presentation fields: `pais` = friend's name,
+// `provNome` = action and `direcao` = episode context. BLOCKS.
 int  trakt_social(CatItem *saida, int max);
 
-// Snapshot mensal usado pela tela Perfil e Stats. Faz as chamadas no fio de
-// trabalho do app e nunca deve ser executado no laco de desenho.
+// Monthly snapshot used by the Profile and Stats screen. Makes its calls on the
+// app's worker thread and must never be run in the drawing loop.
 int  trakt_perfil(PerfilDados *saida);
 
-// Informa onde o dono parou. `imdb` pode trazer episodio ("tt123:4:9").
-// Ate agora o app so LIA o Trakt; sem isto, assistir aqui nao mexia no
-// "continue assistindo" dos outros aparelhos dele. Nao bloqueia: sai num fio.
+// Reports where the owner stopped. `imdb` may carry an episode ("tt123:4:9").
+// Until now the app only READ Trakt; without this, watching here didn't touch the
+// "continue watching" on his other devices. Doesn't block: goes out on a thread.
 void trakt_marcar(const char *imdb, double posSeg, double durSeg);
 
-// Watchlist ("Minha Lista") e colecao ("Comprados") do dono. `qual` e
-// "watchlist" ou "collection". BLOQUEIA — chamar do fio de descoberta.
+// The owner's watchlist ("Minha Lista") and collection ("Comprados"). `qual` is
+// "watchlist" or "collection". BLOCKS — call from the discovery thread.
 int  trakt_lista(const char *qual, CatItem *saida, int max);
 
-// Acrescenta ou tira o titulo da WATCHLIST do dono. Nao bloqueia. O estado de
-// leitura ja vem em CatItem.naLista, preenchido por trakt_lista na descoberta —
-// o que faltava era escrever de volta: o botao "+" so mexia num vetor local e a
-// lista nos outros aparelhos nunca sabia.
+// Adds or removes the title from the owner's WATCHLIST. Doesn't block. The read
+// state already comes in CatItem.naLista, filled in by trakt_lista during discovery —
+// what was missing was writing back: the "+" button only touched a local vector and the
+// list on other devices never knew.
 void trakt_watchlist(const char *imdb, int adicionar);
 
-// Marca (ou desmarca) o titulo como ASSISTIDO em /sync/history.
+// Marks (or unmarks) the title as WATCHED in /sync/history.
 //
-// NAO confundir com trakt_marcar, que e /scrobble/pause ("parei aqui") e serve
-// ao player. O botao do olho quer dizer "ja vi este", e usava trakt_marcar com
-// duracao 1.0 — valor que a propria guarda daquela funcao rejeita, entao nada
-// chegava ao Trakt.
+// DO NOT confuse with trakt_marcar, which is /scrobble/pause ("I stopped here") and serves
+// the player. The eye button means "I've already seen this", and used trakt_marcar with
+// duration 1.0 — a value that function's own guard rejects, so nothing
+// reached Trakt.
 void trakt_assistido(const char *imdb, int marcar);
 
 #endif

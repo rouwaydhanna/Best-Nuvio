@@ -1,36 +1,36 @@
-// Ficha de uma PESSOA do elenco e a filmografia dela.
+// Profile of a cast PERSON and their filmography.
 //
-// E o `openCastDetail` do app web (metaDetailsScreen.js:6165), que abre a tela
-// castDetailScreen com /person/<id>?append_to_response=combined_credits do
-// TMDB. O port mostrava o elenco e parava ali: clicar num rosto nao levava a
-// lugar nenhum.
+// It's the web app's `openCastDetail` (metaDetailsScreen.js:6165), which opens the screen
+// castDetailScreen with TMDB's /person/<id>?append_to_response=combined_credits.
+// The port showed the cast and stopped there: clicking a face led
+// nowhere.
 #ifndef NV_PESSOA_H
 #define NV_PESSOA_H
 
 #define PES_MAX 24
 
-// Pede a ficha de `tmdbId`. Nao bloqueia. Repetir com o mesmo id nao refaz.
+// Requests the profile of `tmdbId`. Doesn't block. Repeating with the same id doesn't redo it.
 void pessoa_pedir(long tmdbId, const char *nomeConhecido, const char *foto);
 
-// 1 quando ja ha o que desenhar.
+// 1 when there is already something to draw.
 int  pessoa_pronta(void);
 const char *pessoa_nome(void);
 const char *pessoa_foto(void);
 const char *pessoa_bio(void);
-// "Atuacao", "Direcao"... o known_for_department do TMDB, traduzido.
+// "Atuacao", "Direcao"... TMDB's known_for_department, translated.
 const char *pessoa_area(void);
 
-// Filmografia, ja ordenada por popularidade (a mesma ordem do web).
+// Filmography, already sorted by popularity (the same order as the web).
 int  pessoa_n_creditos(void);
 const char *pessoa_credito_titulo(int i);
 const char *pessoa_credito_papel(int i);
 const char *pessoa_credito_ano(int i);
 const char *pessoa_credito_poster(int i);
-// IMDb id do titulo, quando o TMDB informa; vazio quando nao. Sem ele nao ha
-// como abrir a pagina do titulo, entao o cartao fica so como informacao.
+// The title's IMDb id, when TMDB provides it; empty when not. Without it there is no
+// way to open the title page, so the card stays as information only.
 const char *pessoa_credito_imdb(int i);
-// Id do titulo no TMDB e "movie"/"tv". O credito de combined_credits NAO traz
-// imdb_id; e por estes dois que se chega ao id que o Cinemeta entende.
+// The title's id on TMDB and "movie"/"tv". The combined_credits credit does NOT bring
+// imdb_id; it's by these two that one gets to the id Cinemeta understands.
 long pessoa_credito_tmdb(int i);
 const char *pessoa_credito_tipo(int i);
 

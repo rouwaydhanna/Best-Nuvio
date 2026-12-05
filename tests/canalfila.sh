@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fila de fontes de canal ao vivo contra servidor local. Ver tests/canalfila.c.
+# Live channel source queue against a local server. See tests/canalfila.c.
 set -eu
 cd "$(dirname "$0")/.."
 PORTA=18771

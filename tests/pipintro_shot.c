@@ -1,9 +1,9 @@
-// CAPTURA do cartao de pipintro (guia de TV), sem interacao e sem rede.
-// Mesmo molde de ajustes_shot.c: a tela e desenhada e gravada em BMP para ser
-// OLHADA — interface de TV julgada so por codigo sai ilegivel a 3 m.
+// CAPTURE of the pipintro card (TV guide), no interaction and no network.
+// Same template as ajustes_shot.c: the screen is drawn and saved as BMP to be
+// LOOKED AT — TV interface judged by code alone comes out unreadable at 3 m.
 //
-// Sem dados_iniciar: dados_dir() e "", dados_ler devolve NULL e o cartao abre
-// como na primeira vez — e nao grava marca nenhuma em disco de verdade.
+// Without dados_iniciar: dados_dir() is "", dados_ler returns NULL and the card opens
+// like the first time — and writes no mark to a real disk.
 #include "pipintro.h"
 #include "gfx.h"
 #include "text.h"

@@ -1,18 +1,18 @@
-// QUANTAS VEZES O TIZEN BAIXA UM GIF (tests/texgif-tizen.sh).
+// HOW MANY TIMES TIZEN DOWNLOADS A GIF (tests/texgif-tizen.sh).
 //
-// POR QUE ESTE TESTE EXISTE. No Tizen so GIF vai a arquivo (gif.c le por
-// caminho). O fio de rede baixava o corpo para a memoria, descobria que era
-// GIF, jogava os bytes fora e chamava garantirLocal — que baixava tudo de novo
-// quando o arquivo nao existia, e quando existia o download da memoria ja
-// tinha sido perdido. Nos registros D1 da TV do rawldon o avatar GIF de 1 MB
-// saiu da rede 2 a 4 vezes por sessao (`image_requests=2 net_ms=3169` no
-// primeiro pedido da 2565). Aqui o XMLHttpRequest e falso e conta os pedidos
-// (tests/texgif-shim.js); o que se mede e baixarParaItem, o mesmo que o fio
-// de rede chama.
+// WHY THIS TEST EXISTS. On Tizen only GIF goes to a file (gif.c reads by path).
+// The network thread downloaded the body into memory, discovered it was a GIF,
+// threw the bytes away and called garantirLocal — which downloaded everything
+// again when the file did not exist, and when it existed the in-memory download
+// had already been lost. In the D1 logs of rawldon's TV the 1 MB GIF avatar came
+// off the network 2 to 4 times per session (`image_requests=2 net_ms=3169` on
+// the first request of 2565). Here the XMLHttpRequest is fake and counts the
+// requests (tests/texgif-shim.js); what is measured is baixarParaItem, the same
+// one the network thread calls.
 //
-// RESULTADO esperado depois da correcao:
+// EXPECTED RESULT after the fix:
 //   gif_primeiro=1 gif_de_novo=0 gif_depois_de_reabrir=0 jpg=1 jpg_em_arquivo=0
-// Antes (v1.4.5): gif_primeiro=2 gif_de_novo=1 gif_depois_de_reabrir=1.
+// Before (v1.4.5): gif_primeiro=2 gif_de_novo=1 gif_depois_de_reabrir=1.
 #include "../src/tex_cache.c"
 #include <assert.h>
 
@@ -42,8 +42,8 @@ int main(void) {
   g1 = pedir(URL_GIF);
   g2 = pedir(URL_GIF);
 #ifdef NV_TESTE_REABRIR
-  // "Reabrir o app": o registro em memoria some e a varredura da pasta, a
-  // mesma do arranque, o refaz. O arquivo continua no /cache (IDBFS na TV).
+  // "Reopening the app": the in-memory record goes away and the folder scan, the
+  // same as at startup, redoes it. The file stays in /cache (IDBFS on the TV).
   nArqDisco = 0;
   tex_cache_dir("/cache");
 #endif

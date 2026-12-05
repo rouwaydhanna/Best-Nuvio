@@ -1,6 +1,6 @@
-// Captura do cartao de novidades da 1.3.12 em estados PT, EN e reduzido.
-// A revisao visual e parte do teste: a ilustraçao vetorial, o titulo em duas
-// linhas e a legibilidade do accent precisam ser conferidos em 1920x1080.
+// Capture of the 1.3.12 what's-new card in PT, EN and reduced states.
+// The visual review is part of the test: the vector illustration, the two-line
+// title and the accent's legibility need to be checked at 1920x1080.
 #include "novidades1312.h"
 #include "dados.h"
 #include "ajustes.h"

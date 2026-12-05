@@ -1,36 +1,36 @@
-// TENDENCIA: quanto um titulo SUBIU ou DESCEU numa fileira desde a ultima
-// visita, para o card aberto na home dizer "↑ 3" / "↓ 2" / "Novo".
+// TREND: how much a title ROSE or FELL in a row since the last
+// visit, for the card opened on the home to say "↑ 3" / "↓ 2" / "Novo".
 //
-// Pedido do dono (20/09/2026): "quando abrir o card, colocar mais informacoes,
-// como nota, se caiu ou desceu no trending — coisas uteis para tomada de
-// decisao". Nenhum addon manda a variacao: o Cinemeta e o Trakt devolvem a
-// ORDEM de hoje e so. A variacao sai de comparar a ordem de hoje com a de uma
-// visita anterior, e e este modulo que guarda a anterior.
+// Owner's request (20/09/2026): "when opening the card, put more information,
+// like rating, whether it rose or fell in trending — things useful for decision
+// making". No addon sends the change: Cinemeta and Trakt return
+// today's ORDER and nothing else. The change comes from comparing today's order with that of a
+// previous visit, and it is this module that stores the previous one.
 //
-// DOIS ARQUIVOS por fileira (chave da CatFileira), em dados_dir()/tendencia/:
-//   <hash>.hoje      "AAAA-MM-DD\n" + um imdb por linha, a ordem do dia
-//   <hash>.anterior  o mesmo, do ultimo dia DIFERENTE
-// Ao publicar uma fileira num dia novo, .hoje vira .anterior e a lista nova
-// vira .hoje. As variacoes sao sempre contra .anterior — republicar a mesma
-// fileira dez vezes no mesmo dia nao zera nada.
+// TWO FILES per row (CatFileira key), in dados_dir()/tendencia/:
+//   <hash>.hoje      "YYYY-MM-DD\n" + one imdb per line, the day's order
+//   <hash>.anterior  the same, from the last DIFFERENT day
+// When publishing a row on a new day, .hoje becomes .anterior and the new list
+// becomes .hoje. The changes are always against .anterior — republishing the same
+// row ten times on the same day resets nothing.
 //
-// A conta e por dia porque e o que da para explicar ("desde ontem" ou "desde
-// a ultima vez"); comparar com a publicacao anterior de 30 min atras diria
-// "igual" quase sempre.
+// The calculation is per day because that is what can be explained ("since yesterday" or "since
+// the last time"); comparing with the previous publication from 30 min ago would say
+// "same" almost always.
 #ifndef NV_TENDENCIA_H
 #define NV_TENDENCIA_H
 #include "catalogo.h"
 
-// Registra a ordem de uma fileira publicada. Chamada de catalogo.c a cada
-// cat_definir_tudo; le/grava arquivo — nunca do laco de desenho.
+// Records the order of a published row. Called from catalogo.c on every
+// cat_definir_tudo; reads/writes a file — never from the draw loop.
 void tend_registrar(const CatFileira *f, const CatItem *itens);
 
-// Variacao de `imdb` na fileira `chave`: 1 quando se sabe, com *delta em
-// posicoes (positivo = subiu) e *novo = 1 quando o titulo nao estava na lista
-// anterior (delta fica 0). 0 = sem historico para esta fileira.
+// Change of `imdb` in row `chave`: 1 when known, with *delta in
+// positions (positive = rose) and *novo = 1 when the title was not in the
+// previous list (delta stays 0). 0 = no history for this row.
 int  tend_delta(const char *chave, const char *imdb, int *delta, int *novo);
 
-// Data da lista anterior ("AAAA-MM-DD") ou "" — para o card dizer "desde 19/09".
+// Date of the previous list ("YYYY-MM-DD") or "" — for the card to say "desde 19/09".
 const char *tend_desde(const char *chave);
 
 #endif

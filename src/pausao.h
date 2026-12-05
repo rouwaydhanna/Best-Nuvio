@@ -1,79 +1,79 @@
-// PAINEL DE PAUSA — o overlay que o app web sobe quando o filme fica parado.
+// PAUSE PANEL — the overlay the web app raises when the movie sits paused.
 //
-// ONDE ELE MORA NO WEB: dentro de playerScreen.js, e nao no arquivo que tem o
-// nome dele. Existe um js/ui/screens/player/pauseOverlay.js de 16 linhas que
-// cria uma <div> escrita "Paused" e que NINGUEM importa — casca morta de uma
-// versao anterior. O recurso de verdade sao os metodos schedulePauseOverlay,
-// canShowPauseOverlay, buildPauseOverlayMeta e renderPauseOverlay, e foi deles
-// que este modulo saiu.
+// WHERE IT LIVES ON THE WEB: inside playerScreen.js, and not in the file that has
+// its name. There is a js/ui/screens/player/pauseOverlay.js of 16 lines that
+// creates a <div> that says "Paused" and that NOBODY imports — a dead shell from
+// an earlier version. The real feature is the methods schedulePauseOverlay,
+// canShowPauseOverlay, buildPauseOverlayMeta and renderPauseOverlay, and this
+// module came out of them.
 //
-// AS REGRAS, uma a uma, com a linha de origem:
+// THE RULES, one by one, with the source line:
 //
-//   playerScreen.js:567   PAUSE_OVERLAY_DELAY_MS = 5000. O painel NAO sobe no
-//                         instante da pausa: sobe cinco segundos depois. Pausa
-//                         curta (levantar, pegar agua) nao merece uma ficha na
-//                         cara; pausa longa e alguem que parou para ler.
-//   playerScreen.js:568   MAX_PAUSE_OVERLAY_CAST = 8 nomes de elenco.
-//   playerScreen.js:7299  canShowPauseOverlay: so com o ajuste ligado, so
-//                         pausado, e com NENHUMA outra folha aberta. O painel e
-//                         o ultimo da fila — qualquer coisa que o usuario tenha
-//                         aberto de proposito vence.
-//   playerScreen.js:7381  o relogio de 5s recomeca do zero a cada mudanca de
-//                         estado; se ao estourar a condicao ja nao vale, nao
-//                         sobe.
-//   playerScreen.js:7397  com o painel de pe, qualquer condicao que caia o
-//                         derruba na hora.
-//   playerScreen.js:7459  buildPauseOverlayMeta() SEM dados: o painel monta com
-//                         o que ja se sabe do titulo e sobe assim mesmo. Nunca
-//                         existe "carregando" aqui — metade da ficha e melhor
-//                         que uma ficha vazia esperando rede.
-//   playerScreen.js:22212 OK/Play com o painel de pe: derruba o painel E
-//                         retoma. Qualquer outra tecla: derruba o painel,
-//                         traz os controles e REARMA os 5s (:22218).
+//   playerScreen.js:567   PAUSE_OVERLAY_DELAY_MS = 5000. The panel does NOT come up at
+//                         the instant of the pause: it comes up five seconds later. A short pause
+//                         (getting up, grabbing water) doesn't deserve a sheet in the
+//                         face; a long pause is someone who stopped to read.
+//   playerScreen.js:568   MAX_PAUSE_OVERLAY_CAST = 8 cast names.
+//   playerScreen.js:7299  canShowPauseOverlay: only with the setting on, only
+//                         paused, and with NO other sheet open. The panel is
+//                         last in the queue — anything the user opened on
+//                         purpose wins.
+//   playerScreen.js:7381  the 5s clock restarts from zero on every state change;
+//                         if the condition no longer holds when it fires, it doesn't
+//                         come up.
+//   playerScreen.js:7397  with the panel up, any condition that drops brings it
+//                         down immediately.
+//   playerScreen.js:7459  buildPauseOverlayMeta() WITHOUT data: the panel is built from
+//                         what is already known about the title and comes up anyway. There is never
+//                         a "loading" here — half a sheet is better than an empty
+//                         sheet waiting on the network.
+//   playerScreen.js:22212 OK/Play with the panel up: brings the panel down AND
+//                         resumes. Any other key: brings the panel down,
+//                         brings the controls back and REARMS the 5s (:22218).
 //
-// O QUE FICOU DE FORA, e por que:
+// WHAT WAS LEFT OUT, and why:
 //
-//   - HIDRATACAO POR REDE (hydratePauseOverlayMeta, :7264). O web pede o meta a
-//     todos os addons quando o painel vai subir. Aqui o titulo ja veio inteiro
-//     no CatItem quando a pagina de detalhe abriu — titulo, genero, meta,
-//     sinopse e ate oito nomes de elenco — e extras.c ja falou com o Trakt.
-//     Fazer uma consulta nova para reescrever o que esta na memoria seria rede
-//     em cima de um app pausado, que e exatamente quando ela nao e precisa.
-//   - O logo do titulo e compartilhado com o player e aparece quando ja esta
-//     carregado. Ate la, o nome em texto ocupa o mesmo lugar.
-//   - "Are you still watching?" (:7154). E outro recurso que divide a mesma
-//     <div> no web (stillWatchingPromptVisible), com contagem regressiva e dois
-//     botoes. Nao e o painel de pausa e nao esta portado aqui.
+//   - NETWORK HYDRATION (hydratePauseOverlayMeta, :7264). The web asks all the
+//     addons for the meta when the panel is about to come up. Here the title already came whole
+//     in the CatItem when the detail page opened — title, genre, meta,
+//     synopsis and even eight cast names — and extras.c has already talked to Trakt.
+//     Making a new query to rewrite what is in memory would be network
+//     on top of a paused app, which is exactly when it isn't needed.
+//   - The title logo is shared with the player and appears when it is already
+//     loaded. Until then, the name in text takes the same place.
+//   - "Are you still watching?" (:7154). It's another feature that shares the same
+//     <div> on the web (stillWatchingPromptVisible), with a countdown and two
+//     buttons. It's not the pause panel and is not ported here.
 #ifndef NV_PAUSAO_H
 #define NV_PAUSAO_H
 #include <SDL2/SDL.h>
 
-// O que `pausao_evento` devolve. O modulo nao mexe na reproducao: quem pausa e
-// retoma continua sendo o player, senao passariam a existir dois donos do
-// estado `tocando`.
-enum { PAUSAO_LIVRE = 0,     // nao consumiu: trate a tecla normalmente
-       PAUSAO_CONSUMIU = 1,  // o painel caiu e a tecla morre aqui
-       PAUSAO_RETOMAR = 2 }; // o painel caiu e o player deve voltar a tocar
+// What `pausao_evento` returns. The module doesn't touch playback: whoever pauses
+// and resumes is still the player, otherwise there would be two owners of the
+// `tocando` state.
+enum { PAUSAO_LIVRE = 0,     // didn't consume it: handle the key normally
+       PAUSAO_CONSUMIU = 1,  // the panel came down and the key dies here
+       PAUSAO_RETOMAR = 2 }; // the panel came down and the player should resume playing
 
-// Uma vez por quadro, ANTES do desenho. `podeSubir` e a traducao de
-// canShowPauseOverlay (:7299) e quem a monta e o player, que e o unico que sabe
-// quais folhas estao abertas. `idx` e o item do catalogo em reproducao e
-// `linhaEp` a linha "T1 · E4 · Nome" que o player ja monta (vazia num filme).
+// Once per frame, BEFORE drawing. `podeSubir` is the translation of
+// canShowPauseOverlay (:7299) and it's the player that builds it, being the only one that knows
+// which sheets are open. `idx` is the catalog item being played and
+// `linhaEp` the "T1 · E4 · Nome" line the player already builds (empty for a movie).
 void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
                       const char *linhaEp);
 
-// 1 do quadro em que o painel aparece ate o quadro em que some por completo.
+// 1 from the frame the panel appears until the frame it disappears completely.
 int  pausao_visivel(void);
 
-// So chame com o painel de pe. Ver o enum acima.
+// Only call with the panel up. See the enum above.
 int  pausao_evento(const SDL_Event *e);
 
-// O painel usa a tela inteira como no Enhanced webOS. `baseY` permanece na
-// assinatura para os chamadores antigos, mas nao participa da geometria.
+// The panel uses the whole screen as in Enhanced webOS. `baseY` stays in the
+// signature for old callers, but takes no part in the geometry.
 void pausao_desenhar(Uint32 agora, float baseY);
 
-// Fim da reproducao: zera o relogio e o painel. Sem isto o proximo filme
-// abriria com o cronometro do anterior ja meio andado.
+// End of playback: zeroes the clock and the panel. Without this the next movie
+// would open with the previous one's timer already half run.
 void pausao_fechar(void);
 
 #endif

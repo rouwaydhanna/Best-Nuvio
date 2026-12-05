@@ -1,35 +1,39 @@
-// Diagnostico sob demanda dos addons e do caminho de artes, e o OTIMIZADOR que
-// aplica um perfil so depois de provar que ele nao piora.
+// On-demand diagnostic of the addons and of the art path, and the OPTIMIZER
+// that applies a profile only after proving it does not make things worse.
 //
-// Este modulo mede o que esta sob controle do Nuvio e deixa claro quando um
-// defeito esta no servidor externo. Nenhuma URL completa, token ou titulo
-// pessoal entra no relatorio enviado.
+// This module measures what is under Nuvio's control and makes clear when a
+// defect is on the external server. No full URL, token or personal title
+// enters the report that is sent.
 //
-// O FLUXO, na ordem em que acontece:
-//   1. fio do diagnostico: manifestos, catalogos, fontes de video e os assets
-//      dos manifestos (como sempre foi);
-//   2. fio do diagnostico: CADA FONTE DE ARTE que o app sabe usar para fundo e
-//      logo (catalogo, Metahub, TMDB via /find, Trakt via /search/imdb, logo),
-//      na mesma amostra de ate 3 titulos: resolucao, download, bytes, tamanho;
-//   3. fio de desenho: a amostra de artes pelo CACHE DE TEXTURAS, tres vezes —
-//      frio (enche o disco), ANTES (perfil atual, disco quente) e DEPOIS (o
-//      candidato aplicado, a mesma amostra esquecida e pedida de novo). E o
-//      fio de desenho porque tex_obter e tex_esquecer mexem em textura GL;
-//   4. comparacao (ptv_decidir): pior -> o anterior volta SOZINHO e a tela
-//      diz o motivo; dentro do ruido (sem ganho alem da margem) -> o anterior
-//      tambem volta, `mantido_ruido`; ganho medido -> o perfil fica e vai
-//      para o disco;
-//   5. fio do diagnostico: relatorio e envio.
+// THE FLOW, in the order it happens:
+//   1. diagnostic thread: manifests, catalogs, video sources and the
+//      manifests' assets (as it always was);
+//   2. diagnostic thread: EACH ART SOURCE the app knows how to use for
+//      background and logo (catalog, Metahub, TMDB via /find, Trakt via
+//      /search/imdb, logo), on the same sample of up to 3 titles: resolution,
+//      download, bytes, size;
+//   3. draw thread: the art sample through the TEXTURE CACHE, three times —
+//      cold (fills the disk), BEFORE (current profile, warm disk) and AFTER
+//      (the applied candidate, the same sample forgotten and requested again).
+//      It is the draw thread because tex_obter and tex_esquecer touch GL
+//      textures;
+//   4. comparison (ptv_decidir): worse -> the previous one comes back BY
+//      ITSELF and the screen says why; within the noise (no gain beyond the
+//      margin) -> the previous one also comes back, `mantido_ruido`; measured
+//      gain -> the profile stays and goes to disk;
+//   5. diagnostic thread: report and upload.
 //
-// O TESTE DE VELOCIDADE ("Teste de velocidade", botao proprio) roda SOZINHO,
-// em outro fio e com estado fora de `d`: tempo do endpoint de fontes de cada
-// addon e 8 s de corpo de ate 3 fontes reais de hosts diferentes, contados e
-// descartados; a conta que vira "ate X GB por filme" mora em vazao.c. Quando
-// ele rodou, os NUMEROS entram no relatorio (chaves vazao*), nunca url ou host.
+// THE SPEED TEST ("Teste de velocidade", its own button) runs BY ITSELF, on
+// another thread and with state outside `d`: the time of each addon's sources
+// endpoint and 8 s of body from up to 3 real sources of different hosts,
+// counted and discarded; the calculation that becomes "up to X GB per movie"
+// lives in vazao.c. When it has run, the NUMBERS go into the report (vazao*
+// keys), never a url or host.
 //
-// A FONTE DO DESTAQUE (ajuste do usuario) NUNCA muda sozinha: a medicao por
-// fonte vira uma PROPOSTA escrita na tela, e so o botao "Aplicar sugestao"
-// troca o ajuste — com o mesmo reteste e a mesma volta automatica.
+// THE HIGHLIGHT SOURCE (user setting) NEVER changes by itself: the
+// per-source measurement becomes a PROPOSAL written on the screen, and only
+// the "Aplicar sugestao" button changes the setting — with the same retest and
+// the same automatic rollback.
 #include "diagnostico.h"
 #include "addons.h"
 #include "artehero.h"
@@ -59,11 +63,12 @@
 #define NV_VERSAO "dev"
 #endif
 #ifndef NV_DIAG_AUTO_OPT
-/* LIGADA desde 22/09/2026. Ficou desligada enquanto nao havia reteste: aplicar
- * um perfil sem comparar era inventar ganho. Agora o candidato so fica se a
- * MESMA amostra, medida antes e depois pelo cache de texturas, nao piorou; se
- * piorou, o anterior volta sozinho (concluirComparacao). -DNV_DIAG_AUTO_OPT=0
- * volta ao modo so-relatorio para um build de medicao. */
+/* ON since 22/09/2026. It stayed off while there was no retest: applying a
+ * profile without comparing was inventing a gain. Now the candidate only stays
+ * if the SAME sample, measured before and after through the texture cache, did
+ * not get worse; if it did, the previous one comes back by itself
+ * (concluirComparacao). -DNV_DIAG_AUTO_OPT=0 goes back to report-only mode for
+ * a measurement build. */
 #define NV_DIAG_AUTO_OPT 1
 #endif
 
@@ -74,18 +79,22 @@
 #define DIAG_MANIFEST_MAX (512L * 1024L)
 #define DIAG_STREAM_MAX   (1024L * 1024L)
 #define DIAG_ASSET_MAX    (12L * 1024L * 1024L)
-// Amostra: 3 titulos (os mesmos das fontes de video) e ate 10 artes pelo cache.
+// Sample: 3 titles (the same as the video sources) and up to 10 arts through
+// the cache.
 #define DIAG_MAX_TITULOS 3
 #define DIAG_MAX_ARTES   10
-// Largura do cartaz pedido na amostra: a do card em pe da home (212 dp) com a
-// folga de decode. O numero exato nao importa, importa ser o MESMO nos passes.
+// Width of the poster requested in the sample: the home's standing card (212
+// dp) with decode slack. The exact number doesn't matter; what matters is that
+// it is the SAME across the passes.
 #define DIAG_LARG_CARTAZ 240.0f
-// Prazo de UM passe pelo cache. 12 s cobrem 10 artes com disco quente mesmo
-// na Samsung (fundo de 1280 decodificado em ~1,5 s, medido em 17/09); o que
-// passar disso conta como falha do passe, nao trava o diagnostico.
+// Deadline of ONE pass through the cache. 12 s covers 10 arts with a warm disk
+// even on the Samsung (a 1280 background decoded in ~1.5 s, measured on 17/09);
+// whatever goes beyond that counts as a failure of the pass, and does not hang
+// the diagnostic.
 #define DIAG_PASSE_PRAZO_MS 12000u
-// Se a tela sair de cena no meio dos passes (a barra lateral abre por cima),
-// o fio do diagnostico desiste em 90 s e desfaz o experimento sozinho.
+// If the screen leaves the stage in the middle of the passes (the side bar
+// opens on top), the diagnostic thread gives up after 90 s and undoes the
+// experiment by itself.
 #define DIAG_PASSES_MAX_MS 90000u
 
 typedef enum {
@@ -94,21 +103,22 @@ typedef enum {
   DR_INCOMPATIVEL
 } DiagResultado;
 
-// O que a aplicacao automatica fez, para a tela e para o relatorio.
+// What the automatic application did, for the screen and for the report.
 typedef enum {
   DA_NENHUM = 0,
   DA_MANTIDO,          // candidato aplicado, reteste passou na margem (ptv_decidir)
   DA_RESTAURADO_AUTO,  // reteste piorou: o anterior voltou sozinho
-  DA_IGUAL,            // o candidato e o que ja vale
+  DA_IGUAL,            // the candidate is what is already in force
   DA_SEM_AMOSTRA,      // nenhuma arte para comparar
-  DA_SEM_CHECKPOINT,   // nao deu para gravar o checkpoint: nada aplicado
+  DA_SEM_CHECKPOINT,   // could not write the checkpoint: nothing applied
   DA_DESLIGADO,        // build com NV_DIAG_AUTO_OPT=0
-  DA_CANCELADO,        // Voltar no meio: o anterior voltou
-  DA_RESTAURADO_MANUAL, // a pessoa pediu o anterior
-  DA_RUIDO             // nao piorou, mas nao ganhou alem da margem: o anterior voltou
+  DA_CANCELADO,        // Back in the middle: the previous one came back
+  DA_RESTAURADO_MANUAL, // the person asked for the previous one
+  DA_RUIDO             // did not get worse, but did not gain beyond the margin: the previous one came
+// back
 } DiagAplicacao;
 
-// O botao "Aplicar sugestao" da arte do destaque.
+// The "Aplicar sugestao" button for the highlight art.
 typedef enum { DS_NENHUMA = 0, DS_PROPOSTA, DS_TESTANDO, DS_MANTIDA, DS_DESFEITA } DiagSugEstado;
 
 typedef struct {
@@ -138,15 +148,15 @@ typedef struct {
 
 typedef struct {
   _Atomic int estado; // 0 parado, 1 rodando, 2 pronto, 3 cancelado, 4 falhou
-  _Atomic int fase;   // 1 addons, 2 fontes de arte, 3 frio, 4 antes, 5 depois, 6 envio
+  _Atomic int fase;   // 1 addons, 2 art sources, 3 cold, 4 before, 5 after, 6 upload
   _Atomic int total;
   _Atomic int feitos;
   _Atomic int cancelado;
   _Atomic int sondasProntas;   // fio -> desenho: fases 1 e 2 acabaram
   _Atomic int passesProntos;   // desenho -> fio: comparacao decidida
-  _Atomic int experimento;     // candidato no ar, ainda sem veredito
+  _Atomic int experimento;     // candidate live, still without a verdict
   _Atomic int enviando;
-  _Atomic int sugPronta;       // fio da sugestao terminou a medida
+  _Atomic int sugPronta;       // the suggestion thread finished the measurement
   SDL_Thread *fio, *fioEnvio, *fioSug;
   DiagnosticoModo modo;
   char id[40];
@@ -167,37 +177,37 @@ typedef struct {
   int catalogFalhas;
   int streamOk;
   int streamFalhas;
-  // Amostra de titulos, COPIADA no fio de desenho: artehero devolve buffer
-  // estatico e cat_item muda quando o catalogo recarrega.
+  // Sample of titles, COPIED on the draw thread: artehero returns a static
+  // buffer and cat_item changes when the catalog reloads.
   CatItem titulo[DIAG_MAX_TITULOS];
   int nTitulo;
   char fonteUrl[DIAG_MAX_TITULOS][PTV_N_FONTES][512];
   PtvFonte fonte[PTV_N_FONTES];
-  // O CARD de cada titulo com os ajustes em vigor, e a assinatura do que cada
-  // download devolveu (url real + FNV dos bytes): e o que decide
-  // `igual_ao_card` por fonte (medirFontesDeArte).
+  // The CARD of each title with the settings in force, and the signature of what
+  // each download returned (real url + FNV of the bytes): it is what decides
+  // `igual_ao_card` per source (medirFontesDeArte).
   char cardUrl[DIAG_MAX_TITULOS][512];
   char realUrl[DIAG_MAX_TITULOS][PTV_N_FONTES][600];
   unsigned long long hashArte[DIAG_MAX_TITULOS][PTV_N_FONTES];
   long bytesArte[DIAG_MAX_TITULOS][PTV_N_FONTES];
   int fontesMs;
-  // Passes pelo cache de texturas.
+  // Passes through the texture cache.
   DiagArte arte[DIAG_MAX_ARTES];
   int nArte;
-  int passe;              // 0 nenhum, 1 frio, 2 antes, 3 depois
+  int passe;              // 0 none, 1 cold, 2 before, 3 after
   Uint32 passeIni;
   int passePior;
   long passeDesp0;
-  // Arte VISIVEL despejada desde o arranque ate o passe frio: o sinal de falta
-  // de memoria que justifica subir o orcamento (ptv_decidir).
+  // VISIBLE art evicted from startup until the cold pass: the out-of-memory
+  // signal that justifies raising the budget (ptv_decidir).
   long despSessao;
   PtvMedida medFrio, medAntes, medDepois;
   PtvPerfil perfAntes, perfCand;
   int travadoMb;
-  char *cfgAntes;         // o perfil aprovado que valia antes (ou NULL)
+  char *cfgAntes;         // the approved profile that was in force before (or NULL)
   DiagAplicacao aplicacao;
   const char *motivo;
-  // Sugestao de arte do destaque.
+  // Highlight art suggestion.
   PtvSugestao sug;
   DiagSugEstado sugEstado;
   int sugCalculada;
@@ -212,8 +222,8 @@ typedef struct {
   int botao;
   Uint32 inicioMs;
   int coberturaParcial;
-  // O teste de velocidade terminou DEPOIS do envio: o relatorio foi remontado
-  // com ele e o "Enviar de novo" aparece (botaoVisivel).
+  // The speed test finished AFTER the upload: the report was reassembled with it
+  // and the "Enviar de novo" (Send again) shows up (botaoVisivel).
   int vazaoPendente;
   char erro[128];
   char relatorio[20000];
@@ -221,32 +231,34 @@ typedef struct {
 
 static Diagnostico d;
 static int focoModo;
-// Na escolha do objetivo: 0 = os cartoes de objetivo, 1 = o botao do teste
-// de velocidade embaixo deles (cima e baixo trocam).
+// On the goal choice: 0 = the goal cards, 1 = the speed test button below
+// them (up and down swap).
 static int focoLinha;
 
 // ---------------------------------------------------------------------------
-// TESTE DE VELOCIDADE (vazao.h): estado PROPRIO, fora de `d`.
+// SPEED TEST (vazao.h): its OWN state, outside `d`.
 //
-// Fora de `d` porque roda sozinho, antes ou depois do diagnostico, e o
-// "Testar de novo" do diagnostico zera `d` inteiro — o resultado da vazao tem
-// de sobreviver a isso para entrar no relatorio. Um fio so, o mesmo padrao dos
-// outros (estado atomico, juntado em juntarFios, cancelado pelo Voltar); os dois
-// testes nunca rodam ao mesmo tempo, para um nao medir a rede ocupada pelo outro.
+// Outside `d` because it runs by itself, before or after the diagnostic, and
+// the diagnostic's "Testar de novo" zeroes the whole `d` — the throughput
+// result has to survive that to go into the report. A single thread, the same
+// pattern as the others (atomic state, joined in juntarFios, canceled by Back);
+// the two tests never run at the same time, so that one doesn't measure the
+// network busy with the other.
 #define VAZ_POR_ADDON   3    // candidatas guardadas por addon
 #define VAZ_MAX_CAND    24
 #define VAZ_TENTATIVAS  6    // urls tocadas no maximo (resolucao + medida)
-// Segundos de corpo por fonte. #ifndef so para tests/vazao.sh encurtar.
+// Seconds of body per source. #ifndef only so tests/vazao.sh can shorten it.
 #ifndef VAZ_JANELA_S
 #define VAZ_JANELA_S    8
 #endif
-#define VAZ_TITULOS     2    // 2o titulo so se o 1o nao trouxe fonte medivel
-#define VAZ_ORCAMENTO_MS 45000u  // passou disso, nao comeca outra fonte
-// O Range comeca 5 MB DENTRO do arquivo: o comeco de um MKV/MP4 e cabecalho,
-// e o CDN costuma servi-lo de cache quente — mediria o cache, nao a fonte.
+#define VAZ_TITULOS     2    // 2nd title only if the 1st brought no measurable source
+#define VAZ_ORCAMENTO_MS 45000u  // past this, it doesn't start another source
+// The Range starts 5 MB INTO the file: the start of an MKV/MP4 is header, and
+// the CDN usually serves it from a warm cache — it would measure the cache, not
+// the source.
 #define VAZ_INICIO_BYTE (5L * 1024L * 1024L)
-// Teto de bytes por fonte, so contra conta errada: os bytes sao descartados
-// e nada disto fica em memoria. 8 s a 1 Gbps sao 1 GB.
+// Cap of bytes per source, only against a wrong calculation: the bytes are
+// discarded and none of this stays in memory. 8 s at 1 Gbps is 1 GB.
 #define VAZ_TETO_BYTES  (1536LL * 1024LL * 1024LL)
 
 typedef enum {
@@ -255,7 +267,7 @@ typedef enum {
 } VazResultado;
 
 typedef struct {
-  int medido;       // 0 = desligado ou sem fontes no manifesto
+  int medido;       // 0 = off or no sources in the manifest
   int ms, http, ok;
   int fontes;       // streams na resposta
   int candidatas;   // com link direto medivel
@@ -281,10 +293,10 @@ typedef struct {
   _Atomic int estado;     // 0 parado, 1 rodando, 2 pronto, 3 cancelado
   _Atomic int fase;       // 1 add-ons, 2 fontes
   _Atomic int total, feitos, cancelado;
-  _Atomic int nFonte;     // fio -> desenho: fonte[k] ja escrita para k < nFonte
+  _Atomic int nFonte;     // thread -> draw: source[k] already written for k < nFonte
   SDL_Thread *fio;
-  int aberto;             // a tela mostra o teste no lugar do diagnostico
-  int modo;               // FONTEAUTO_*, lido no fio de desenho
+  int aberto;             // the screen shows the test in place of the diagnostic
+  int modo;               // FONTEAUTO_*, read on the draw thread
   char titulo[VAZ_TITULOS][64];
   int nTitulo;
   VazAddon addon[DIAG_MAX_ADDONS];
@@ -303,11 +315,12 @@ typedef struct {
 
 static Vazao vz;
 static int sairTela;
-// O ATALHO DE AJUSTES (Ajustes › Diagnóstico › Teste de velocidade). `pedido`
-// e o recado de diagnostico_abrir_velocidade para o diagnostico_iniciar que
-// vem logo depois; `soVelocidade` e a tela aberta SO para o teste: sem
-// apresentacao, sem escolha de objetivo, e o Voltar do resultado sai da tela
-// em vez de cair na escolha que a pessoa nunca viu.
+// THE SETTINGS SHORTCUT (Ajustes › Diagnóstico › Teste de velocidade).
+// `pedido` is the message from diagnostico_abrir_velocidade to the
+// diagnostico_iniciar that comes right after; `soVelocidade` is the screen
+// opened ONLY for the test: no presentation, no goal choice, and the result's
+// Back leaves the screen instead of falling into the choice the person never
+// saw.
 static int velocidadePedida, soVelocidade;
 static int introGlobal;
 static int introDecidido;
@@ -332,10 +345,11 @@ static RedeControle controleDiagnostico(long maxBytes) {
   return c;
 }
 
-// SEM dados_fs_travar EM VOLTA de dados_gravar/ler/apagar: cada um ja trava
-// por dentro, e a trava do Tizen nao e recursiva. As duas juntas no fio de
-// desenho congelavam a Samsung no OK da apresentacao (issue #113, 1.4.2); na
-// LG a trava e vazia e nada aparecia. tests/diagnostico.sh liga a trava real.
+// NO dados_fs_travar AROUND dados_gravar/ler/apagar: each one already locks
+// internally, and Tizen's lock is not recursive. The two together on the draw
+// thread froze the Samsung at the presentation's OK (issue #113, 1.4.2); on
+// the LG the lock is empty and nothing showed. tests/diagnostico.sh turns the
+// real lock on.
 static void marcarApresentacaoVista(void) {
   dados_gravar("diagnostico-otimizacao-intro.cfg", "versao=1\n");
 }
@@ -402,16 +416,17 @@ static DiagResultado classificar(int status, const char *corpo) {
   return DR_OK;
 }
 
-// Id do titulo da amostra `ordem`. Le a COPIA feita no fio de desenho: o
-// catalogo pode recarregar enquanto o fio do diagnostico roda.
+// Id of the sample title `ordem`. Reads the COPY made on the draw thread: the
+// catalog may reload while the diagnostic thread runs.
 static const char *amostraTitulo(int ordem) {
   if (d.nTitulo > 0) return d.titulo[ordem % d.nTitulo].imdb;
   return "tt0111161";
 }
 
-// O ENDPOINT DE FONTES do addon `i` para o filme `id`, medido. E o MESMO
-// pedido nos dois testes: o diagnostico so conta tempo e status (e joga o
-// corpo fora); o teste de velocidade ainda tira dele as candidatas a medir.
+// The SOURCES ENDPOINT of addon `i` for movie `id`, measured. It is the SAME
+// request in both tests: the diagnostic only counts time and status (and
+// throws the body away); the speed test also takes from it the candidates to
+// measure.
 static char *baixarFontesAddon(int i, const char *id, const RedeControle *controle,
                                RedeMedida *medida) {
   char url[ADD_REQUEST_URL_MAX];
@@ -470,10 +485,10 @@ static void medirAsset(const char *url) {
   free(corpo);
 }
 
-// UMA ARTE DE UMA FONTE: resolucao (so url virtual: TMDB /find ou Trakt
-// /search/imdb, sem cache — e o custo que o fio de rede do tex_cache paga uma
-// vez por titulo) e download, com bytes e o tamanho lido do cabecalho.
-// Fora do fio de desenho: so rede e aritmetica.
+// ONE ART FROM ONE SOURCE: resolution (only virtual url: TMDB /find or Trakt
+// /search/imdb, with no cache — it is the cost that tex_cache's network thread
+// pays once per title) and download, with bytes and the size read from the
+// header. Outside the draw thread: only network and arithmetic.
 static int medirUrlArte(const char *url, int *resolveMs, int *downloadMs,
                         long *bytes, int *w, int *h,
                         char *final, size_t nFinal, unsigned long long *hash) {
@@ -503,11 +518,11 @@ static int medirUrlArte(const char *url, int *resolveMs, int *downloadMs,
   return 1;
 }
 
-// A MESMA ARTE DO CARD? Mesma url real (o tamanho do TMDB e o medium/full do
-// Trakt nao contam: e a mesma foto) ou mesmos bytes. O catalogo do Cinemeta e
-// o metahub pelo id caem aqui pelos bytes (1763947 nos dois no relatorio
-// 1669). A mesma foto REENCODADA (metahub x backdrop do TMDB) nao: isso so
-// comparando pixels, e o relatorio diz que a comparacao e por arquivo.
+// THE SAME ART AS THE CARD? Same real url (TMDB's size and Trakt's medium/full
+// don't count: it is the same photo) or same bytes. The Cinemeta catalog and
+// metahub by id land here by the bytes (1763947 in both in report 1669). The
+// same photo RE-ENCODED (metahub x TMDB backdrop) does not: that would need
+// comparing pixels, and the report says the comparison is by file.
 static void chaveArte(const char *u, char *k, size_t n) {
   const char *p = strstr(u, "/t/p/");
   if (p && (p = strchr(p + 5, '/')) != NULL) { snprintf(k, n, "tmdb%s", p); return; }
@@ -525,10 +540,11 @@ static int mesmaArte(int t, int a, int b) {
   return d.bytesArte[t][a] == d.bytesArte[t][b] && d.hashArte[t][a] == d.hashArte[t][b];
 }
 
-// As fontes de fundo (catalogo, Metahub, TMDB, Trakt, Apple TV,
-// anime e o outro do TMDB) e o logo, por titulo; depois o CARD do
-// titulo — que quase sempre e uma das urls ja medidas (a do catalogo) e entao
-// nao custa download — e a comparacao de cada fonte com ele.
+// The background sources (catalog, Metahub, TMDB, Trakt, Apple TV,
+// anime and the other from TMDB) and the logo, per title; then the title's
+// CARD — which is almost always one of the urls already measured (the
+// catalog's) and so costs no download — and the comparison of each source with
+// it.
 static void medirFontesDeArte(void) {
   int t, f;
   for (t = 0; t < d.nTitulo; t++) {
@@ -557,8 +573,8 @@ static void medirFontesDeArte(void) {
     for (f = 1; f <= PTV_FONTE_FUNDO_MAX && card < 0; f++)
       if (d.cardUrl[t][0] && !strcmp(d.cardUrl[t], d.fonteUrl[t][f]) && d.realUrl[t][f][0]) card = f;
     if (card < 0 && d.cardUrl[t][0]) {
-      // Card fora das fontes (still, cartaz, url de addon): baixa uma vez,
-      // fora dos tempos por fonte, na celula 0 (nenhuma fonte usa o 0).
+      // Card outside the sources (still, poster, addon url): downloads once,
+      // outside the per-source times, in cell 0 (no source uses 0).
       int rMs, dMs, w, h;
       long b;
       if (medirUrlArte(d.cardUrl[t], &rMs, &dMs, &b, &w, &h,
@@ -570,7 +586,7 @@ static void medirFontesDeArte(void) {
     if (card < 0) continue;
     for (f = 1; f <= PTV_FONTE_FUNDO_MAX; f++)
       if (f != card && d.realUrl[t][f][0] && mesmaArte(t, f, card)) d.fonte[f].iguais++;
-    // A fonte que E o card conta como igual a ele, por definicao.
+    // The source that IS the card counts as equal to it, by definition.
     if (card > 0) d.fonte[card].iguais++;
   }
 }
@@ -579,8 +595,9 @@ static void medirFontesDeArte(void) {
 // PERFIL: aplicar, restaurar, persistir.
 
 static void aplicarPerfilTex(const PtvPerfil *pf, int travado) {
-  // O orcamento so muda quando nao ha escolha manual (Ajustes, NV_TEX_MB_FIXO
-  // do alto-cache, NUVIO_TEX_MB): o perfil troca o que "Automatico" significa.
+  // The budget only changes when there is no manual choice (Settings,
+  // NV_TEX_MB_FIXO of alto-cache, NUVIO_TEX_MB): the profile changes what
+  // "Automatico" means.
   if (!travado) tex_definir_orcamento_auto_mb(pf->texMb);
   tex_definir_fios_rede(pf->fiosRede);
   tex_definir_teto_heroi(pf->heroiLarg);
@@ -609,8 +626,8 @@ static void restaurarAntes(void) {
   fflush(stdout);
 }
 
-// Quem pega o experimento o desfaz. Fio de desenho (Voltar, reteste pior) ou
-// fio do diagnostico (tela fora de cena): a troca atomica garante uma vez so.
+// Whoever takes the experiment undoes it. Draw thread (Back, worse retest) or
+// diagnostic thread (screen off stage): the atomic swap guarantees only once.
 static int desfazerExperimento(void) {
   if (atomic_exchange(&d.experimento, 0) != 1) return 0;
   restaurarAntes();
@@ -618,7 +635,7 @@ static int desfazerExperimento(void) {
   return 1;
 }
 
-// Candidato no ar. 0 = nada aplicado (d.aplicacao diz por que).
+// Candidate live. 0 = nothing applied (d.aplicacao says why).
 static int aplicarCandidato(void) {
   long mem = 0;
   char ck[256];
@@ -635,10 +652,11 @@ static int aplicarCandidato(void) {
     d.aplicacao = DA_IGUAL;
     return 0;
   }
-  // CHECKPOINT ANTES DE MEXER: o candidato vive so em memoria ate o veredito,
-  // entao um desligamento no meio nao o deixa gravado. O arquivo existe para o
-  // arranque seguinte saber que o experimento foi interrompido e apagar o
-  // rastro, e para o relatorio contar isso. Sem conseguir grava-lo, nada muda.
+  // CHECKPOINT BEFORE TOUCHING ANYTHING: the candidate lives only in memory until
+  // the verdict, so a shutdown in the middle doesn't leave it saved. The file
+  // exists so the next startup knows the experiment was interrupted and erases
+  // the trace, and so the report can tell it. Without being able to write it,
+  // nothing changes.
   snprintf(ck, sizeof ck,
            "versao=2\nestado=experiment_pending\ntex_mb=%d\nfios_rede=%d\nheroi=%d\ntravado=%d\n",
            d.perfAntes.texMb, d.perfAntes.fiosRede, d.perfAntes.heroiLarg, d.travadoMb);
@@ -659,10 +677,10 @@ static int aplicarCandidato(void) {
   return 1;
 }
 
-// O veredito tem MARGEM (ptv_decidir): pior restaura; dentro do ruido tambem
-// volta ao anterior, sem gravar nada, para a TV nao trocar de perfil a cada
-// rodada; so um ganho medido (ou o heroi que Qualidade pede, ou memoria com
-// arte visivel despejada) fica.
+// The verdict has a MARGIN (ptv_decidir): worse restores; within the noise it
+// also goes back to the previous one, writing nothing, so the TV doesn't switch
+// profile on every round; only a measured gain (or the hero that Quality asks
+// for, or memory with visible art evicted) stays.
 static void concluirComparacao(void) {
   const char *m = NULL;
   PtvDecisao dec;
@@ -687,7 +705,7 @@ static void concluirComparacao(void) {
   fflush(stdout);
 }
 
-// "Restaurar anterior", depois de um perfil mantido.
+// "Restaurar anterior" (Restore previous), after a profile was kept.
 static void restaurarManual(void) {
   if (d.aplicacao != DA_MANTIDO) return;
   restaurarAntes();
@@ -697,13 +715,14 @@ static void restaurarManual(void) {
 }
 
 // ---------------------------------------------------------------------------
-// PASSES PELO CACHE DE TEXTURAS (fio de desenho).
+// PASSES THROUGH THE TEXTURE CACHE (draw thread).
 
 static void montarAmostraArtes(void) {
   int i, t, fonte = ajustes_hero_fonte(), dif = ajustes_hero_arte_diferente();
   d.nArte = 0;
-  // O FUNDO DO DESTAQUE com os ajustes em vigor: e a arte mais cara que o app
-  // pede (1920 na LG) e a que depende do teto do heroi.
+  // The HIGHLIGHT BACKGROUND with the settings in force: it is the most
+  // expensive art the app asks for (1920 on the LG) and the one that depends on
+  // the hero cap.
   for (t = 0; t < d.nTitulo && d.nArte < DIAG_MAX_ARTES; t++) {
     const char *u = artehero_url_destaque(&d.titulo[t], fonte, dif);
     if (!u || !*u) continue;
@@ -719,7 +738,7 @@ static void montarAmostraArtes(void) {
     snprintf(d.arte[d.nArte].url, sizeof d.arte[d.nArte].url, "%s", c->poster);
     d.arte[d.nArte++].heroi = 0;
   }
-  // Sem catalogo (primeira abertura, conta vazia): os assets dos manifestos.
+  // Without a catalog (first opening, empty account): the manifests' assets.
   for (i = 0; i < d.nAssets && d.nArte < DIAG_MAX_ARTES; i++) {
     if (!d.assetUrl[i][0]) continue;
     snprintf(d.arte[d.nArte].url, sizeof d.arte[d.nArte].url, "%s", d.assetUrl[i]);
@@ -742,7 +761,7 @@ static void passeIniciar(int qual) {
   atomic_store(&d.fase, 2 + qual);
 }
 
-// 1 quando o passe terminou, com `m` preenchida.
+// 1 when the pass finished, with `m` filled in.
 static int passePasso(PtvMedida *m) {
   Uint32 agora = SDL_GetTicks(), dt = agora - d.passeIni;
   int i, pend = 0, maior = 0;
@@ -799,10 +818,10 @@ static void passesAvancar(void) {
 }
 
 // ---------------------------------------------------------------------------
-// SUGESTAO PARA A ARTE DO DESTAQUE.
+// SUGGESTION FOR THE HIGHLIGHT ART.
 
-// Qual das fontes medidas e esta url, para o titulo `t`. Casa pela url exata
-// que foi medida; sem casamento, pelo host.
+// Which of the measured sources this url is, for title `t`. Matches by the
+// exact url that was measured; without a match, by host.
 static int fonteDaUrl(int t, const char *u) {
   int f;
   if (!u) return 0;
@@ -819,12 +838,14 @@ static void calcularSugestao(void) {
   hero = fonteDaUrl(0, artehero_url_destaque(&d.titulo[0], fonte, dif));
   card = dif ? PTV_FONTE_CATALOGO
              : fonteDaUrl(0, artehero_url_card_fonte(&d.titulo[0], fonte, dif));
-  // Com outra arte, o card e o catalogo; o que conta como "igual" ja foi
-  // medido por titulo (PtvFonte.iguais), e a fonte do card o e por definicao.
+  // With another art, the card and the catalog; what counts as "equal" was
+  // already measured per title (PtvFonte.iguais), and the card's source is so by
+  // definition.
   if (!ptv_sugerir_destaque(d.fonte, hero, card, fonte, dif, &d.sug)) return;
-  // A MESMA FOTO DO CARD NAO CONTA COMO OUTRA ARTE (artehero_url_destaque): a
-  // fonte proposta pode cair de volta na lenta para algum titulo. Confere na
-  // amostra inteira; se cair, a proposta vira desligar a outra arte.
+  // THE SAME PHOTO AS THE CARD DOES NOT COUNT AS ANOTHER ART
+  // (artehero_url_destaque): the proposed source may fall back to the slow one
+  // for some title. It checks over the whole sample; if it falls back, the
+  // proposal becomes turning the other art off.
   if (d.sug.diferente)
     for (t = 0; t < d.nTitulo; t++)
       if (fonteDaUrl(t, artehero_url_destaque(&d.titulo[t], d.sug.fonte, 1)) == d.sug.lenta) {
@@ -840,8 +861,9 @@ static int sugestaoWorker(void *arg) {
   (void)arg;
   memset(&d.sugA, 0, sizeof d.sugA);
   memset(&d.sugB, 0, sizeof d.sugB);
-  // A e B INTERCALADOS, duas voltas: a rede da TV oscila no tempo, e medir
-  // todos os A e depois todos os B atribuiria a oscilacao a fonte.
+  // A and B INTERLEAVED, two rounds: the TV's network oscillates over time, and
+  // measuring all the As and then all the Bs would attribute the oscillation to
+  // the source.
   for (rep = 0; rep < 2; rep++)
     for (t = 0; t < d.nTitulo; t++) {
       int k;
@@ -900,7 +922,7 @@ static void concluirSugestao(void) {
 }
 
 // ---------------------------------------------------------------------------
-// RELATORIO E FIO DO DIAGNOSTICO.
+// REPORT AND DIAGNOSTIC THREAD.
 
 static const char *vazaoNome(VazResultado r) {
   static const char *const NOMES[VR_N] = {
@@ -938,21 +960,21 @@ static void montarRelatorio(void) {
              d.nArte, d.medFrio.artesMs, d.medAntes.artesMs, d.medDepois.artesMs,
              d.medAntes.falhas, d.medDepois.falhas, d.medAntes.piorQuadroMs,
              d.medDepois.piorQuadroMs, d.medDepois.despejosQuentes, d.motivo ? d.motivo : "");
-  // Chaves novas (23/09): o que ptv_decidir usou alem das de cima. Relatorio
-  // antigo nao as tem; o agregador le as duas formas.
+  // New keys (23/09): what ptv_decidir used beyond the ones above. An old
+  // report doesn't have them; the aggregator reads both forms.
   ACRESCENTA("despejos_quentes_antes=%d\ndespejos_quentes_sessao=%ld\nmargem_ganho=%d%%|%dms\n",
              d.medAntes.despejosQuentes, d.despSessao, PTV_GANHO_PCT, PTV_GANHO_MIN_MS);
   ACRESCENTA("destaque_fonte=%d\ndestaque_diferente=%d\n", ajustes_hero_fonte(),
              ajustes_hero_arte_diferente());
   for (i = 1; i < PTV_N_FONTES; i++) {
     const PtvFonte *f = &d.fonte[i];
-    // `iguais` = em quantos titulos a arte foi a mesma do card; o logo nao e
-    // fundo e fica sempre 0. Fonte nao medida (sem chave, nao e anime, sem
-    // ano para a Apple) sai com ok=0 e falhas=0.
-    // download_ms continua sendo a SOMA (o agregador e os relatorios antigos
-    // leem assim); download_medio_ms (so os que deram certo) e
-    // download_pior_ms (um pedido) vao no fim, para um prazo estourado nao se
-    // esconder na soma. -1 = nenhum download deu certo.
+    // `iguais` = in how many titles the art was the same as the card; the logo is
+    // not a background and is always 0. A source not measured (no key, not an
+    // anime, no year for Apple) comes out with ok=0 and falhas=0.
+    // download_ms is still the SUM (the aggregator and old reports read it that
+    // way); download_medio_ms (only the ones that succeeded) and
+    // download_pior_ms (one request) go at the end, so an exceeded deadline
+    // doesn't hide in the sum. -1 = no download succeeded.
     ACRESCENTA("arte_fonte=%s|ok=%d|falhas=%d|resolve_ms=%d|download_ms=%d|bytes=%ld|largura=%d|altura=%d|iguais=%d|igual_ao_card=%d|download_medio_ms=%d|download_pior_ms=%d\n",
                ptv_fonte_nome(i), f->ok, f->falhas, f->resolveMs, f->downloadMs,
                f->bytes, f->largura, f->altura, f->iguais, f->iguais > 0,
@@ -972,9 +994,9 @@ static void montarRelatorio(void) {
                a->catalog_ok, a->stream_ms, a->asset_ms,
                a->catalogo, a->stream, a->legenda);
   }
-  // TESTE DE VELOCIDADE, quando rodou nesta tela. SO NUMEROS: nenhuma url,
-  // host, token ou titulo — o addon e a fonte vao pelo NUMERO (o addon N e a
-  // N-esima linha addon= acima, quando o diagnostico tambem rodou).
+  // SPEED TEST, when it ran on this screen. NUMBERS ONLY: no url, host, token
+  // or title — the addon and the source go by NUMBER (addon N is the N-th
+  // addon= line above, when the diagnostic also ran).
   if (atomic_load(&vz.estado) == 2) {
     int nf = atomic_load(&vz.nFonte);
     ACRESCENTA("vazao=v1\nvazao_resultado=%s\nvazao_modo=%s\nvazao_mediana_kbps=%d\nvazao_p20_kbps=%d\nvazao_otimo_kbps=%d\nvazao_maximo_kbps=%d\nvazao_amostras=%d\nvazao_fontes_medidas=%d\nvazao_fontes_tentadas=%d\nvazao_candidatas=%d\n",
@@ -1102,12 +1124,14 @@ static int diagnosticoWorker(void *arg) {
     atomic_store(&d.fase, 2);
     medirFontesDeArte();
   }
-  // Passa a vez ao fio de desenho (passes pelo cache e comparacao) e espera.
+  // Hands over to the draw thread (passes through the cache and comparison) and
+// waits.
   atomic_store(&d.sondasProntas, 1);
   { Uint32 ini = SDL_GetTicks();
     while (!atomic_load(&d.passesProntos) && !atomic_load(&d.cancelado)) {
       if (SDL_GetTicks() - ini > DIAG_PASSES_MAX_MS) {
-        // A tela saiu de cena no meio: sem veredito, o candidato nao fica.
+        // The screen left the stage in the middle: without a verdict, the candidate
+// doesn't stay.
         atomic_store(&d.cancelado, 1);
         if (desfazerExperimento()) d.aplicacao = DA_CANCELADO;
         break;
@@ -1122,9 +1146,10 @@ static int diagnosticoWorker(void *arg) {
            d.id, d.nAddon, d.nAssets, d.streamOk, d.streamFalhas, aplicacaoNome(d.aplicacao));
     printf("[diagnostico] relatorio fim\n");
     fflush(stdout);
-    // O relatorio segue por um envio proprio, com a execucao correlacionada.
-    // O log geral da sessao nao entra neste caminho. So conta como enviado
-    // com o `registro_id` da resposta (avisos.c: extrairRegistroId).
+    // The report goes on through an upload of its own, with the correlated
+    // execution. The session's general log doesn't enter this path. It only
+    // counts as sent with the response's `registro_id` (avisos.c:
+    // extrairRegistroId).
     d.enviado = avisos_enviar_diagnostico(d.id, d.relatorio,
                                           d.registroId, sizeof d.registroId);
     d.envioFalhou = !d.enviado;
@@ -1145,24 +1170,24 @@ static int envioWorker(void *arg) {
 }
 
 // ---------------------------------------------------------------------------
-// TESTE DE VELOCIDADE: fio proprio (vazaoWorker), estado em `v`.
+// SPEED TEST: own thread (vazaoWorker), state in `v`.
 //
-// 1. add-ons: o endpoint de fontes de cada addon ativo (baixarFontesAddon, o
-//    mesmo do diagnostico), com o tempo de resposta de cada um; das fontes
-//    que voltam ficam ate 3 por addon, na ordem da fonte automatica;
-// 2. fontes: as candidatas de todos os addons, de novo na ordem da fonte
-//    automatica (stream_pontos + fonteauto_fila, o modo de Ajustes), e ate 3
-//    delas de HOSTS DIFERENTES — o link resolvido como a verificacao de fonte
-//    resolve, e 8 s de corpo contados e descartados (rede_medir_vazao);
-// 3. a conta (vazao_resumir): mediana e p20 de todas as amostras por segundo.
+// 1. add-ons: each active addon's sources endpoint (baixarFontesAddon, same as
+//    the diagnostic's), with each one's response time; of the sources that come
+//    back, up to 3 per addon remain, in the order of the automatic source;
+// 2. sources: the candidates of all addons, again in the automatic-source order
+//    (stream_pontos + fonteauto_fila, the Settings mode), and up to 3 of them
+//    from DIFFERENT HOSTS — link resolved the way source verification does it,
+//    and 8 s of body counted and discarded (rede_medir_vazao);
+// 3. the calculation (vazao_resumir): median and p20 of all per-second samples.
 //
-// SO LINK DIRETO: torrent sem url (so infoHash) exigiria mandar o debrid
-// resolver, e fonte marcada fora de cache mandaria o servico BAIXAR (#130).
-// Link de aviso (slate, downloading.mp4, clipe de erro) mediria o servidor de
-// aviso. Os tres ficam de fora antes de qualquer pedido.
+// DIRECT LINK ONLY: a torrent without url (infoHash only) would require telling
+// the debrid to resolve it, and a source marked as not cached would tell the
+// service to DOWNLOAD (#130). A notice link (slate, downloading.mp4, error clip)
+// would measure the notice server. All three are left out before any request.
 
-// Corta os proxyHeaders ("Nome: valor" por linha) num vetor para rede.h,
-// como playlistVazia em streams.c. `copia` guarda as linhas.
+// Splits the proxyHeaders ("Name: value" per line) into a vector for rede.h,
+// like playlistVazia in streams.c. `copia` holds the lines.
 static const char *const *vetorCabecalhos(const char *cab, char *copia, size_t n,
                                           const char **vet, int max) {
   char *l, *ctx = NULL;
@@ -1180,8 +1205,8 @@ static int candidataMedivel(const Stream *s) {
          !vazao_url_aviso(s->url);
 }
 
-// Ate VAZ_POR_ADDON fontes deste addon, na ordem em que o automatico as
-// tentaria. Devolve quantas entraram em vz.cand.
+// Up to VAZ_POR_ADDON sources of this addon, in the order the automatic mode
+// would try them. Returns how many entered vz.cand.
 static int coletarCandidatas(const Stream *lista, int n) {
   long *pts;
   unsigned char *acima, *fora;
@@ -1230,8 +1255,9 @@ static void vazaoAddons(void) {
       if (m.cancelado) { free(corpo); atomic_store(&vz.cancelado, 1); return; }
       if (fontesRespondeu(corpo, &m)) n = stream_extrair(corpo, addons_nome(i), &lista);
       if (n < 0) n = 0;
-      // O tempo por addon e o do 1o titulo: o 2o so existe quando nenhum
-      // addon trouxe fonte medivel, e somar os dois mediria outra coisa.
+      // The time per addon is that of the 1st title: the 2nd only exists when no
+      // addon brought a measurable source, and adding the two would measure
+      // something else.
       if (t == 0) {
         a->medido = 1;
         a->ms = (int)m.ms;
@@ -1252,7 +1278,7 @@ static void vazaoAddons(void) {
   }
 }
 
-// Categoria da falha de uma medida, para a tela e o relatorio.
+// Failure category of a measurement, for the screen and the report.
 static VazResultado falhaDaMedida(const RedeVazao *r, int amostras) {
   if (r->cancelado) return VR_CANCELADO;
   if (r->status >= 400) return VR_RECUSADO;
@@ -1271,10 +1297,11 @@ static int medirUmaFonte(const VazCand *c, char hosts[][96], int nHosts) {
   int n, k;
   VazResultado cat;
   vz.tentadas++;
-  // RESOLVIDO COMO A VERIFICACAO DE FONTE RESOLVE (verificarUma em streams.c):
-  // o link do addon redireciona para o CDN do debrid, e e esse final que diz
-  // se e aviso e de qual host e. Fonte com proxyHeaders vai direto (a
-  // resolucao nao manda cabecalho, e o CDN que confere Referer recusaria).
+  // RESOLVED THE WAY SOURCE VERIFICATION RESOLVES (verificarUma in streams.c):
+  // the addon's link redirects to the debrid's CDN, and it is that end that
+  // says whether it is a notice and which host it is. A source with
+  // proxyHeaders goes direct (the resolution sends no header, and the CDN that
+  // checks Referer would refuse).
   if (!cab) {
     if (rede_url_final(c->url, DIAG_TIMEOUT_S, fim, sizeof fim)) alvo = fim;
     else {
@@ -1296,13 +1323,13 @@ static int medirUmaFonte(const VazCand *c, char hosts[][96], int nHosts) {
   }
   vazao_host(alvo, host, sizeof host);
   for (k = 0; k < nHosts; k++)
-    if (!strcmp(hosts[k], host)) return -1;   // host ja medido: a proxima
+    if (!strcmp(hosts[k], host)) return -1;   // host already measured: the next one
   memset(f, 0, sizeof *f);
   vz.fonteIniMs = SDL_GetTicks();
   n = rede_medir_vazao(alvo, cab, VAZ_JANELA_S, VAZ_INICIO_BYTE, VAZ_TETO_BYTES,
                        (volatile int *)&vz.cancelado, f->kbps, VAZAO_SEG_MAX, &r,
                        fim2, sizeof fim2);
-  // 416: o arquivo e menor que o deslocamento. Do comeco, entao.
+  // 416: the file is smaller than the offset. From the start, then.
   if (r.status == 416 && !r.cancelado)
     n = rede_medir_vazao(alvo, cab, VAZ_JANELA_S, 0, VAZ_TETO_BYTES,
                          (volatile int *)&vz.cancelado, f->kbps, VAZAO_SEG_MAX, &r,
@@ -1349,7 +1376,8 @@ static void vazaoFontes(void) {
     int nFonte = atomic_load(&vz.nFonte);
     if (nFonte >= VAZAO_FONTES_MAX || vz.tentadas >= VAZ_TENTATIVAS) break;
     if (atomic_load(&vz.cancelado)) break;
-    // Orcamento: com uma fonte medida, nao comeca outra que passaria dos 45 s.
+    // Budget: with one source measured, it doesn't start another that would go past
+// 45 s.
     if (nFonte > 0 && SDL_GetTicks() - vz.inicioMs > VAZ_ORCAMENTO_MS) break;
     medirUmaFonte(&vz.cand[fila[q]], hosts, nFonte);
   }
@@ -1370,7 +1398,7 @@ static int vazaoWorker(void *arg) {
     int algum = 0;
     for (k = 0; k < vz.nAddon; k++) if (vz.addon[k].medido) algum = 1;
     vz.resultado = !algum ? VR_SEM_ADDONS : !vz.nCand ? VR_SEM_FONTES : VR_SEM_RESPOSTA;
-    // A falha que MAIS aconteceu diz o motivo; empate fica a primeira.
+    // The failure that happened MOST gives the reason; a tie keeps the first.
     for (k = VR_AVISO; k < VR_N; k++)
       if (vz.falhas[k] > maior) { maior = vz.falhas[k]; vz.resultado = (VazResultado)k; }
   }
@@ -1386,8 +1414,8 @@ static int vazaoWorker(void *arg) {
   return 0;
 }
 
-// Fio de desenho: copia o que o fio vai precisar (o catalogo recarrega, o
-// ajuste pode mudar) e o dispara.
+// Draw thread: copies what the thread will need (the catalog reloads, the
+// setting may change) and fires it.
 static void iniciarVazao(void) {
   int i;
   if (atomic_load(&vz.estado) == 1 || atomic_load(&d.estado) == 1 || d.fioSug) return;
@@ -1395,8 +1423,8 @@ static void iniciarVazao(void) {
   memset(&vz, 0, sizeof vz);
   vz.aberto = 1;
   vz.modo = ajustes_fonte_primeira() ? FONTEAUTO_PRIMEIRA : FONTEAUTO_MELHOR;
-  // FILME do catalogo, que e o que /stream/movie/ responde; sem nenhum, um
-  // classico que todo addon de fontes tem.
+  // A catalog MOVIE, which is what /stream/movie/ answers; with none, a
+  // classic that every sources addon has.
   for (i = 0; i < cat_n() && vz.nTitulo < VAZ_TITULOS - 1; i++) {
     const CatItem *c = cat_item(i);
     if (!c || strncmp(c->imdb, "tt", 2) || strcmp(c->tipo, "movie")) continue;
@@ -1415,9 +1443,9 @@ static void iniciarVazao(void) {
   }
 }
 
-// O teste acabou (fio de desenho). Com um relatorio de diagnostico ja
-// montado, ele e remontado com a vazao e o "Enviar de novo" aparece: o
-// relatorio que ja saiu nao a tinha.
+// The test is over (draw thread). With a diagnostic report already
+// assembled, it is reassembled with the throughput and the "Enviar de novo"
+// (Send again) shows up: the report that already went out didn't have it.
 static void concluirVazao(void) {
   if (vz.fio) { SDL_WaitThread(vz.fio, NULL); vz.fio = NULL; }
   if (atomic_load(&vz.estado) != 2 || atomic_load(&d.estado) != 2 || !d.relatorio[0] ||
@@ -1438,13 +1466,15 @@ static void juntarFios(int esperarTodos) {
 }
 
 void diagnostico_iniciar(void) {
-  // VOLTAR A TELA NO MEIO DE UM TESTE nao pode zerar o estado: o fio ainda
-  // escreve em `d`. A barra lateral deixa sair durante o teste.
+  // GOING BACK FROM THE SCREEN IN THE MIDDLE OF A TEST must not zero the state:
+  // the thread still writes to `d`. The side bar lets you leave during the
+  // test.
   if (atomic_load(&d.estado) == 1 || d.fioSug || atomic_load(&d.enviando) ||
       atomic_load(&vz.estado) == 1) {
     sairTela = 0;
-    // O atalho com um teste de velocidade JA rodando (a barra lateral deixa
-    // sair no meio): mostra o que roda, em vez de comecar outro.
+    // The shortcut with a speed test ALREADY running (the side bar lets you
+    // leave in the middle): shows what is running, instead of starting
+    // another.
     if (velocidadePedida && atomic_load(&vz.estado) == 1) {
       vz.aberto = 1;
       soVelocidade = 1;
@@ -1465,8 +1495,8 @@ void diagnostico_iniciar(void) {
   soVelocidade = 0;
   if (velocidadePedida) {
     velocidadePedida = 0;
-    // A apresentacao NAO e marcada como vista: ela explica o diagnostico, e
-    // quem so mediu a rede ainda nao a leu.
+    // The presentation is NOT marked as seen: it explains the diagnostic, and
+    // whoever only measured the network has not read it yet.
     d.intro = 0;
     soVelocidade = 1;
     iniciarVazao();
@@ -1475,9 +1505,9 @@ void diagnostico_iniciar(void) {
 
 void diagnostico_abrir_velocidade(void) { velocidadePedida = 1; }
 
-// ARRANQUE: o perfil aprovado volta a valer, e um experimento interrompido
-// (checkpoint pendente) so e apagado — o candidato nunca foi gravado como
-// aprovado, entao o que vale e o .cfg de antes dele.
+// STARTUP: the approved profile comes back into force, and an interrupted
+// experiment (pending checkpoint) is just erased — the candidate was never
+// saved as approved, so what holds is the .cfg from before it.
 void diagnostico_recuperar_checkpoint(void) {
   char *ck = dados_ler("diagnostico-otimizacao.checkpoint");
   char *cfg;
@@ -1505,7 +1535,8 @@ void diagnostico_recuperar_checkpoint(void) {
 static void iniciarTeste(void) {
   int intro = d.intro, i, t, f;
   if (atomic_load(&d.estado) == 1 || d.fioSug || atomic_load(&d.enviando)) return;
-  // Um teste por vez: o diagnostico mediria a rede ocupada pela vazao.
+  // One test at a time: the diagnostic would measure the network busy with the
+// throughput.
   if (atomic_load(&vz.estado) == 1) return;
   juntarFios(1);
   free(d.cfgAntes);
@@ -1514,9 +1545,9 @@ static void iniciarTeste(void) {
   d.inicioMs = SDL_GetTicks();
   dados_uuid(d.id, sizeof d.id);
   d.modo = focoModo ? DIAG_DESEMPENHO : DIAG_QUALIDADE;
-  // AMOSTRA COPIADA AQUI, no fio de desenho: os tres primeiros titulos com id
-  // do IMDb, e para cada um a url de cada fonte de arte (artehero devolve
-  // buffer estatico, e o desenho da home o reutiliza a cada quadro).
+  // SAMPLE COPIED HERE, on the draw thread: the first three titles with an IMDb
+  // id, and for each one the url of each art source (artehero returns a static
+  // buffer, and the home's drawing reuses it every frame).
   for (i = 0; i < cat_n() && d.nTitulo < DIAG_MAX_TITULOS; i++) {
     const CatItem *c = cat_item(i);
     if (!c || strncmp(c->imdb, "tt", 2)) continue;
@@ -1527,8 +1558,8 @@ static void iniciarTeste(void) {
                                             ajustes_hero_arte_diferente());
     snprintf(d.cardUrl[t], sizeof d.cardUrl[t], "%s", c ? c : "");
     for (f = 1; f <= PTV_FONTE_FUNDO_MAX; f++) {
-      // O indice 6 do relatorio e legado do fanart.tv. Anime continua em 7
-      // no protocolo do diagnostico, mas passou a 6 na lista dos Ajustes.
+      // Index 6 of the report is legacy from fanart.tv. Anime stays at 7
+      // in the diagnostic protocol, but moved to 6 in the Settings list.
       const char *u = f == PTV_FONTE_FANART ? NULL :
                       artehero_url_fonte(&d.titulo[t],
                         f == PTV_FONTE_ANIME ? ARTEHERO_ANIME : f);
@@ -1548,9 +1579,9 @@ static void iniciarTeste(void) {
 }
 
 // ---------------------------------------------------------------------------
-// BOTOES DA TELA DE RESULTADO. O controle da TV nao tem letra nenhuma, e as
-// coloridas ja tem dono (vermelha = painel de registro, verde = painel DOM no
-// Tizen, azul = Salvos): a acao vira botao navegavel por esquerda/direita.
+// BUTTONS OF THE RESULT SCREEN. The TV remote has no letter keys, and the
+// colored ones already have owners (red = log panel, green = DOM panel on
+// Tizen, blue = Salvos): the action becomes a button navigable by left/right.
 
 enum { B_RETESTAR, B_RESTAURAR, B_SUGESTAO, B_REENVIAR, B_VELOCIDADE, B_OBJETIVO, B_N };
 static const char *const BOTAO_ROTULO[B_N] = {
@@ -1611,16 +1642,16 @@ void diagnostico_evento(const SDL_Event *e) {
     }
     return;
   }
-  // TESTE DE VELOCIDADE NA TELA: Voltar cancela o que roda, ou fecha o
-  // resultado e volta ao que estava (objetivo ou resultado do diagnostico).
+  // SPEED TEST ON SCREEN: Back cancels what is running, or closes the result and
+  // goes back to what was there (goal or diagnostic result).
   if (vz.aberto) {
     int ve = atomic_load(&vz.estado);
     if (teclaVoltar(e)) {
       if (ve == 1) atomic_store(&vz.cancelado, 1);
       else {
         vz.aberto = 0;
-        // Aberta pelo atalho: nao ha objetivo nem resultado atras, volta a
-        // Ajustes (app.c).
+        // Opened by the shortcut: there is no goal or result behind it, goes back to
+        // Settings (app.c).
         if (soVelocidade) { soVelocidade = 0; sairTela = 1; }
       }
     } else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && ve != 1) {
@@ -1664,7 +1695,7 @@ void diagnostico_atualizar(float dt, Uint32 agora) {
   }
   if (atomic_load(&d.estado) == 1) {
     if (atomic_load(&d.cancelado)) {
-      // Voltar no meio: o candidato sai antes de qualquer outra coisa.
+      // Back in the middle: the candidate leaves before anything else.
       if (desfazerExperimento()) d.aplicacao = DA_CANCELADO;
       d.passe = 0;
       atomic_store(&d.passesProntos, 1);
@@ -1706,9 +1737,9 @@ static void miniCartao(GfxRect r, int tipo, const char *rotulo) {
   txt_desenhar(t, r.x, r.y + r.h + 14.0f);
 }
 
-/* A tela usa as mesmas primitivas vetoriais do restante do app. Elas sao
- * equivalentes aos SVGs da versao web, mas nao dependem de imagem ou fonte
- * externa para aparecer no primeiro quadro da TV. */
+/* The screen uses the same vector primitives as the rest of the app. They are
+ * equivalent to the web version's SVGs, but do not depend on an external image
+ * or font to show up on the TV's first frame. */
 static void painel(GfxRect r, float ar, float ag, float ab) {
   gfx_cor(r, 22.0f / r.h, 0.055f, 0.065f, 0.085f, 0.97f);
   gfx_luz_canto(r, 26.0f / r.h, 150.0f, -70.0f, 500.0f, ar, ag, ab, 0.11f);
@@ -1735,12 +1766,13 @@ static void barraProgresso(GfxRect r, float pct, float ar, float ag, float ab,
   gfx_cor(r, 9.0f / r.h, 0.10f, 0.12f, 0.15f, 1.0f);
   if (w > 1.0f)
     gfx_cor((GfxRect){ r.x, r.y, w, r.h }, 9.0f / r.h, ar, ag, ab, 0.96f);
-  // O BRILHO QUE CORRE fica DENTRO do preenchimento (dono, 26/09/2026: "o
-  // trem que mexe comeca fora da barra e termina depois, ta descasado"). Ele
-  // andava de 80 px antes da barra ate 80 px depois do fim do preenchido, sem
-  // recorte, e era mais baixo e com outro raio que a barra. Agora o trecho e
-  // cortado nas duas pontas do preenchido e tem a altura e o raio dela: le
-  // como luz passando pelo material, nao como uma peca solta por cima.
+  // THE RUNNING SHINE stays INSIDE the fill (owner, 26/09/2026: "the moving
+  // thing starts outside the bar and ends after, it's misaligned"). It went
+  // from 80 px before the bar to 80 px after the end of the filled part, with
+  // no clipping, and was shorter and with a different radius than the bar. Now
+  // the stretch is cut at both ends of the filled part and has its height and
+  // radius: it reads as light passing through the material, not a loose piece
+  // on top.
   if (animado && w > 24.0f) {
     float larg = w < 240.0f ? w * 0.35f : 84.0f;
     float x0 = r.x - larg + fmodf((float)agora * 0.24f, w + larg);
@@ -1752,8 +1784,8 @@ static void barraProgresso(GfxRect r, float pct, float ar, float ag, float ab,
   }
 }
 
-// Barras com o ROTULO DE CADA UMA embaixo dela, centrado. O rotulo unico com
-// espacos ("Manifestos   Catalogos...") nao casava com as barras em ingles.
+// Bars with EACH ONE'S LABEL below it, centered. The single label with spaces
+// ("Manifestos   Catalogos...") did not line up with the bars in English.
 static void graficoBarras(GfxRect r, const int *valores, const char *const *rotulos,
                           int n, float ar, float ag, float ab) {
   int i, maior = 1;
@@ -1773,10 +1805,10 @@ static void graficoBarras(GfxRect r, const int *valores, const char *const *rotu
   }
 }
 
-// ROTULO A ESQUERDA, VALOR ALINHADO A DIREITA DO PAINEL, e cada um com a sua
-// largura maxima. O valor antes comecava num x fixo (r.w - 290) e crescia para
-// a direita: "300 MB · 0 pendentes · 0 quentes · 450 slots" atravessava a
-// borda e encavalava no painel vizinho (captura da C9, 22/09).
+// LABEL ON THE LEFT, VALUE ALIGNED TO THE RIGHT OF THE PANEL, and each with
+// its own maximum width. The value used to start at a fixed x (r.w - 290) and
+// grow to the right: "300 MB · 0 pendentes · 0 quentes · 450 slots" crossed
+// the edge and overlapped the neighboring panel (C9 capture, 22/09).
 static void metrica(GfxRect r, float y, const char *rotulo, const char *valor,
                     int cr, int cg, int cb) {
   float colValor = r.w * 0.52f - 28.0f;
@@ -1804,10 +1836,10 @@ static int coberturaPercentual(void) {
   return total > 0 ? 100 : 0;
 }
 
-// A folha centra na area A DIREITA DA RAIL quando e aberta de dentro da tela
-// (a rail fixa e desenhada por cima dela, depois). A da primeira abertura vem
-// de diagnostico_intro_desenhar, que cobre tudo inclusive a rail: essa centra
-// na tela inteira.
+// The sheet centers in the area TO THE RIGHT OF THE RAIL when it is opened from
+// inside the screen (the fixed rail is drawn on top of it, afterwards). The
+// first opening's comes from diagnostico_intro_desenhar, which covers
+// everything including the rail: this one centers on the whole screen.
 static void desenharApresentacao(int primeiraAbertura) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   float rail = primeiraAbertura ? 0.0f : ajustes_rail_largura_fixa();
@@ -1873,7 +1905,8 @@ void diagnostico_intro_desenhar(Uint32 agora) {
   if (introGlobal) desenharApresentacao(1);
 }
 
-// "128 → 300 MB": o antes e o depois de um parametro, com a unidade traduzida.
+// "128 → 300 MB": the before and after of a parameter, with the unit
+// translated.
 static void antesDepois(char *v, size_t cap, int a, int b, const char *unidade) {
   if (a == b) snprintf(v, cap, "%d %s", b, i18n(unidade));
   else snprintf(v, cap, "%d → %d %s", a, b, i18n(unidade));
@@ -1890,23 +1923,23 @@ static void linhasDoPerfil(GfxRect r, float y, float passo, const PtvPerfil *a,
   metrica(r, y + 2.0f * passo, "Largura do fundo em tela cheia", v, 220, 226, 236);
 }
 
-// AREA UTIL DA TELA (26/09, "no diagnostico tem varias"). Todos os paineis
-// foram medidos na tela inteira, entre as margens de 80 do tvOS; com a rail
-// FIXA os 144 da esquerda sao dela, e o painel da esquerda, o titulo e os
-// botoes nasciam embaixo. x0/W vem de ajustes_area_conteudo: recolhida e o
-// 80..1840 de sempre, fixa e 224..1840 — e as colunas se repartem a partir de
-// W em vez de numeros cravados.
+// USABLE AREA OF THE SCREEN (26/09, "in the diagnostic there are several").
+// All the panels were measured on the whole screen, between tvOS's margins of
+// 80; with the FIXED rail the 144 on the left are its, and the left panel, the
+// title and the buttons were born underneath. x0/W come from
+// ajustes_area_conteudo: collapsed it is the usual 80..1840, fixed it is
+// 224..1840 — and the columns are split from W instead of hardcoded numbers.
 static float areaX(void) { float x; ajustes_area_conteudo(NV_MARGEM_X, NV_MARGEM_X, &x, NULL); return x; }
 static float areaW(void) { float w; ajustes_area_conteudo(NV_MARGEM_X, NV_MARGEM_X, NULL, &w); return w; }
-// Duas colunas com o vao de 80 de sempre: 840 + 80 + 840 na tela inteira.
+// Two columns with the usual gap of 80: 840 + 80 + 840 on the whole screen.
 static float colunaW(void) { return (areaW() - 80.0f) * 0.5f; }
 
 static void desenharBotoes(float y, float ar, float ag, float ab) {
   int lista[B_N], n = botoesVisiveis(lista), i;
   float x = areaX(), soma = 0.0f, folga = 64.0f, vao = 20.0f;
   if (d.botao >= n) d.botao = n > 0 ? n - 1 : 0;
-  // COM SEIS BOTOES (sugestao, restaurar e reenvio juntos, raro) a fileira
-  // passava da margem direita: mede antes e encolhe o respiro para caber.
+  // WITH SIX BUTTONS (suggestion, restore and resend together, rare) the row went
+  // past the right margin: measure first and shrink the spacing to fit.
   for (i = 0; i < n; i++)
     soma += (float)txt_linha(TXT_BODY, i18n(BOTAO_ROTULO[lista[i]]), 232, 236, 244, 255).w;
   if (soma + (float)n * folga + (float)(n - 1) * vao > areaW()) {
@@ -1957,9 +1990,9 @@ static void desenharFontes(GfxRect r, float ar, float ag, float ab) {
     if (ms > msLenta) { msLenta = ms; lenta = f; }
     if (d.fonte[f].ok || d.fonte[f].falhas) linhas++;
   }
-  // As fontes nao cabem a 36 px nos 180 px acima da proposta: so as que
-  // foram medidas (sem anime ou sem ano para a Apple, a linha nem existe),
-  // com o passo encolhendo ate 20 px.
+  // The sources don't fit at 36 px in the 180 px above the proposal: only the
+  // ones that were measured (without anime or without a year for Apple, the
+  // line doesn't even exist), with the step shrinking down to 20 px.
   passo = linhas > 5 ? 180.0f / (float)linhas : 36.0f;
   if (passo < 20.0f) passo = 20.0f;
   for (f = 1; f < PTV_N_FONTES; f++) {
@@ -1987,8 +2020,8 @@ static void desenharFontes(GfxRect r, float ar, float ag, float ab) {
     { TxtLinha t = txt_linha_corta(TXT_CAPTION, v, 210, 216, 226, 255, r.w - (bx - r.x) - bw - 48.0f);
       txt_desenhar(t, r.x + r.w - 28.0f - t.w, y + 2.0f); }
   }
-  // A PROPOSTA ESCRITA ANTES DE QUALQUER MUDANCA: o que esta lento, quanto, e
-  // o que o botao vai trocar. O ajuste so muda no OK do botao.
+  // THE PROPOSAL WRITTEN BEFORE ANY CHANGE: what is slow, how much, and what the
+  // button will swap. The setting only changes on the button's OK.
   { float y = r.y + 276.0f, lw = r.w - 56.0f;
     char a[200], b[200];
     if (d.sugEstado == DS_PROPOSTA || d.sugEstado == DS_TESTANDO) {
@@ -2022,9 +2055,9 @@ static void desenharFontes(GfxRect r, float ar, float ag, float ab) {
 }
 
 // ---------------------------------------------------------------------------
-// TELA DO TESTE DE VELOCIDADE. Dois paineis: a esquerda o que interessa ao
-// dono (velocidade, otimo, maximo, dica), a direita de onde veio (tempo de
-// cada addon e vazao de cada fonte).
+// SPEED TEST SCREEN. Two panels: on the left what matters to the owner (speed,
+// optimal, maximum, tip), on the right where it came from (each addon's time
+// and each source's throughput).
 
 static char sepDecimal(void) { return ajustes_idioma_ingles() ? '.' : ','; }
 
@@ -2048,7 +2081,7 @@ static const char *textoFalhaVazao(VazResultado r, const char **detalhe) {
   }
 }
 
-// "até 12 GB por filme de 2 h · 4,5 GB por episódio", para `kbps`.
+// "até 12 GB por filme de 2 h · 4,5 GB por episódio", for `kbps`.
 static void linhaTamanho(char *dst, size_t n, const char *formatoTraduzido, int kbps) {
   char filme[16], ep[16];
   char sep = sepDecimal();
@@ -2066,7 +2099,7 @@ static void desenharVazaoResumo(GfxRect r, float ar, float ag, float ab, Uint32 
     int feito = atomic_load(&vz.feitos), total = atomic_load(&vz.total);
     int fase = atomic_load(&vz.fase), nf = atomic_load(&vz.nFonte);
     float pct = total > 0 ? 100.0f * (float)feito / (float)total : 0.0f;
-    // Dentro da fonte que esta sendo medida, o tempo da janela anda a barra.
+    // Within the source being measured, the window's time moves the bar.
     if (fase == 2 && nf < VAZAO_FONTES_MAX && vz.fonteIniMs && total > 0) {
       float dentro = (float)(SDL_GetTicks() - vz.fonteIniMs) / (VAZ_JANELA_S * 1000.0f);
       if (dentro > 1.0f) dentro = 1.0f;
@@ -2170,8 +2203,8 @@ static void desenharVazaoOrigem(GfxRect r, float ar, float ag, float ab) {
     if (vz.addon[i].medido) medidos++;
     if (vz.addon[i].ms > maiorMs) maiorMs = vz.addon[i].ms;
   }
-  // Durante a fase dos add-ons os numeros ainda estao sendo escritos pelo
-  // fio; so aparecem depois dela.
+  // During the add-ons phase the numbers are still being written by the
+  // thread; they only show after it.
   if (ve == 1 && atomic_load(&vz.fase) < 2) medidos = 0;
   for (i = 0; i < vz.nAddon && linha < 6 && medidos; i++) {
     const VazAddon *a = &vz.addon[i];
@@ -2198,7 +2231,7 @@ static void desenharVazaoOrigem(GfxRect r, float ar, float ag, float ab) {
                                  170, 178, 190, 255, r.w), r.x, r.y + 145.0f);
   gfx_cor((GfxRect){ r.x, r.y + 412.0f, r.w, 1.0f }, 1.0f,
           0.25f, 0.27f, 0.30f, 1.0f);
-  // Vazao de cada fonte: linhas finas continuam legiveis mesmo com so uma.
+  // Throughput of each source: thin lines stay legible even with only one.
   { float y = r.y + 439.0f;
     txt_desenhar(txt_linha(TXT_BODY, i18n("Vazão por fonte"), 238, 242, 248, 255), r.x, y);
     if (nf > 0) {
@@ -2235,7 +2268,8 @@ static void desenharVazao(float y0, float ar, float ag, float ab, Uint32 agora) 
   float x0 = areaX(), W = areaW(), we = W * 0.53f;
   GfxRect esq = { x0, y0, we, 640.0f };
   GfxRect dir = { x0 + we + 80.0f, y0, W - we - 80.0f, 640.0f };
-  // Os dados ficam sobre o fundo do app, sem os dois cartoes da tela antiga.
+  // The data sits on the app's background, without the two cards of the old
+// screen.
   gfx_cor((GfxRect){ dir.x - 40.0f, y0, 1.0f, 620.0f }, 1.0f,
           0.24f, 0.26f, 0.30f, 1.0f);
   desenharVazaoResumo(esq, ar, ag, ab, agora);
@@ -2258,8 +2292,8 @@ void diagnostico_desenhar(Uint32 agora) {
   tex_orcamento_info(NULL, &memTotal, NULL, NULL);
   limite = tex_orcamento_bytes();
   tex_threads_info(&fios, &fiosMax);
-  // A navegacao principal ocupa o topo central da tela. O cabecalho do
-  // diagnostico comeca abaixo dela, inclusive nos resultados e na vazao.
+  // The main navigation takes the top center of the screen. The diagnostic's
+  // header starts below it, including on the results and on the throughput.
   { const float yCabecalho = 162.0f;
     TxtLinha tit = txt_linha_corta(TXT_TITULO2, i18n("Diagnóstico e otimização"),
                                   255, 255, 255, 255, W);
@@ -2270,16 +2304,16 @@ void diagnostico_desenhar(Uint32 agora) {
       txt_desenhar(sub, x0, yCabecalho + (float)tit.h + 6.0f);
       yConteudo = yCabecalho + (float)tit.h + 6.0f + (float)sub.h + 22.0f;
     } else {
-      // Resultados e teste em andamento precisam do espaco do subtitulo para
-      // manter os botoes e a dica de navegacao dentro da area segura.
+      // Results and a test in progress need the subtitle's space to keep the
+      // buttons and the navigation hint inside the safe area.
       yConteudo = yCabecalho + (float)tit.h + 18.0f;
     } }
 
   if (vz.aberto) {
     desenharVazao(yConteudo, ar, ag, ab, agora);
   } else if (estado == 0) {
-    // Tela de partida: escolha aberta, medidas da TV e percurso do teste.
-    // Os controles continuam no rodape, dentro da area util da rail fixa.
+    // Start screen: open choice, TV measurements and the test's path.
+    // The controls stay in the footer, inside the fixed rail's usable area.
     const float y = yConteudo, esquerdaW = W * 0.48f;
     const float direitaX = x0 + esquerdaW + 68.0f;
     const float direitaW = x0 + W - direitaX;
@@ -2300,8 +2334,8 @@ void diagnostico_desenhar(Uint32 agora) {
     txt_desenhar(txt_linha(TXT_BODY, i18n("Objetivo"), 238, 242, 248, 255), x0, y);
     txt_desenhar(txt_linha_corta(TXT_CAPTION, i18n("Esquerda e direita escolhem o objetivo"),
                                  154, 164, 178, 255, esquerdaW), x0, y + 40.0f);
-    // As duas escolhas dividem uma linha; o sublinhado indica a ativa sem
-    // criar dois cartoes concorrendo com o resumo da TV.
+    // The two choices share one line; the underline marks the active one without
+    // creating two cards competing with the TV summary.
     gfx_cor((GfxRect){ x0, y + 139.0f, esquerdaW, 2.0f }, 1.0f,
             0.21f, 0.23f, 0.27f, 1.0f);
     for (i = 0; i < 2; i++) {
@@ -2366,19 +2400,19 @@ void diagnostico_desenhar(Uint32 agora) {
       float w = (float)t.w + 64.0f, x = x0 + W - w;
       float yAcoes = y + 677.0f;
       txt_desenhar(ok, x0, yAcoes + 20.0f);
-      // Cortada ANTES do botao: com a rail fixa a linha perdeu 144 e a dica
-      // encostava nele.
+      // Cut BEFORE the button: with the fixed rail the line lost 144 and the hint
+      // bumped into it.
       txt_desenhar(txt_linha_corta(TXT_CAPTION, i18n(focoLinha ? "Para cima volta ao objetivo · Voltar sai"
                                                                : "Para baixo: teste de velocidade · Voltar sai"),
                                    172, 176, 184, 255, x - 32.0f - (x0 + ok.w + 32.0f)),
                    x0 + ok.w + 32.0f, yAcoes + 24.0f);
-      // O mesmo botao da tela de resultado (desenharBotoes), a direita.
+      // The same button as the result screen (desenharBotoes), on the right.
       if (foco) gfx_cor((GfxRect){ x, yAcoes, w, 60.0f }, 0.5f, ar, ag, ab, 1.0f);
       else gfx_cor((GfxRect){ x, yAcoes, w, 60.0f }, 0.5f, 0.13f, 0.15f, 0.19f, 1.0f);
       txt_desenhar(t, x + 32.0f, yAcoes + (60.0f - (float)t.h) * 0.5f); }
   } else if (estado == 1) {
-    // O andamento ocupa a largura util: progresso, percurso e medidas da TV.
-    // As medidas deixam de disputar espaco com uma lista dentro de um cartao.
+    // The progress takes the usable width: progress, path and TV measurements.
+    // The measurements no longer compete for space with a list inside a card.
     float y = yConteudo + 10.0f, etapaW = W / 6.0f, medidaW = W / 4.0f;
     static const char *const ETAPAS[6] = {
       "Sondando manifestos, catálogos e fontes",
@@ -2395,7 +2429,7 @@ void diagnostico_desenhar(Uint32 agora) {
     float pct;
     if (fase < 1) fase = 1;
     if (fase > 6) fase = 6;
-    // 60% para as sondagens de rede (o grosso do tempo), o resto por etapa.
+    // 60% for the network probes (the bulk of the time), the rest per stage.
     pct = fase <= 2 ? (total > 0 ? 60.0f * (float)feito / (float)total : 4.0f)
                     : 60.0f + (float)(fase - 2) * 9.0f;
     txt_desenhar(txt_linha(TXT_BODY, i18n("Diagnóstico em andamento"), 238, 242, 248, 255),
@@ -2512,9 +2546,9 @@ void diagnostico_desenhar(Uint32 agora) {
     if (d.motivo)
       txt_desenhar(txt_linha_corta(TXT_CAPTION, i18n(d.motivo), 240, 176, 150, 255, br.w - 56.0f),
                    br.x + 28.0f, br.y + 128.0f);
-    // O CANDIDATO TESTADO aparece como antes -> depois sempre que ele entrou
-    // no ar, tenha ficado ou nao: o veredito acima diz qual dos dois vale.
-    // Sem candidato (igual, sem amostra), so o que vale agora.
+    // The TESTED CANDIDATE shows as before -> after whenever it went live,
+    // whether or not it stayed: the verdict above says which of the two holds.
+    // Without a candidate (equal, no sample), only what holds now.
     { int testado = d.aplicacao == DA_MANTIDO || d.aplicacao == DA_RESTAURADO_AUTO ||
                     d.aplicacao == DA_RESTAURADO_MANUAL || d.aplicacao == DA_CANCELADO ||
                     d.aplicacao == DA_RUIDO;
@@ -2533,7 +2567,7 @@ void diagnostico_desenhar(Uint32 agora) {
                  x0, yConteudo + 755.0f);
   } else {
     int cor;
-    float px = x0 + (W - 1400.0f) * 0.5f;   // 260 na tela inteira
+    float px = x0 + (W - 1400.0f) * 0.5f;   // 260 on the whole screen
     painel((GfxRect){ px, 260.0f, 1400.0f, 360.0f }, ar, ag, ab);
     txt_desenhar(txt_linha(TXT_TITULO2, i18n(d.erro[0] ? d.erro : "O teste foi cancelado."), 240, 190, 180, 255), px + 60.0f, 340.0f);
     txt_desenhar(txt_linha(TXT_BODY, i18n(d.aplicacao == DA_CANCELADO ? textoAplicacao(&cor)

@@ -1,14 +1,14 @@
-// Buscas recentes: lista por perfil em disco. Regras e porques em buscasrec.h.
+// Recent searches: per-profile list on disk. Rules and whys in buscasrec.h.
 //
-// FORMATO: texto, um termo por linha, o mais recente primeiro, com uma linha de
-// comentario "#" no topo para quem abrir o arquivo por ssh na TV saber o que e.
-// Texto e nao binario pelo mesmo motivo de bibliotecaui-p<N>.txt: ~500 bytes no
-// pior caso (10 x 47), e ler com `cat` vale mais que qualquer economia.
+// FORMAT: text, one term per line, the most recent first, with a "#" comment line
+// at the top so whoever opens the file over ssh on the TV knows what it is.
+// Text and not binary for the same reason as bibliotecaui-p<N>.txt: ~500 bytes in the
+// worst case (10 x 47), and reading with `cat` is worth more than any saving.
 //
-// GRAVACAO POR dados_gravar (a atomica, descarga de 700 ms no Tizen), e nao
-// dados_gravar_leve: e dado do usuario, nao cache re-obtivel — perder a lista
-// porque a TV desligou 10 s depois da busca e justamente o defeito a evitar. O
-// custo e uma gravacao por busca CONFIRMADA (nao por letra; ver busca.c).
+// WRITING THROUGH dados_gravar (the atomic one, 700 ms flush on Tizen), and not
+// dados_gravar_leve: it is user data, not re-obtainable cache — losing the list
+// because the TV turned off 10 s after the search is precisely the defect to avoid. The
+// cost is one write per CONFIRMED search (not per letter; see busca.c).
 #include "buscasrec.h"
 #include "dados.h"
 #include "perfis.h"
@@ -16,9 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Ate onde buscasrec_esquecer varre. CONTA_PERFIL_MAX e 8 hoje; 16 cobre o
-// dobro pelo mesmo motivo de FONTEPREF_PERFIS em fontepref.c — sao
-// dados_apagar em arquivo que quase sempre nao existe, custo zero.
+// How far buscasrec_esquecer sweeps. CONTA_PERFIL_MAX is 8 today; 16 covers
+// double for the same reason as FONTEPREF_PERFIS in fontepref.c — they are
+// dados_apagar on a file that almost always does not exist, zero cost.
 #define BR_PERFIS 16
 
 static char termos[BUSCASREC_MAX][BUSCASREC_TERMO];
@@ -32,9 +32,9 @@ static const char *arquivo(int p) {
   return nome;
 }
 
-// Copia `s` aparado nas pontas (espaco, tab, quebra de linha) para `dst`, e
-// troca controle no MEIO por espaco — uma quebra de linha dentro do termo
-// partiria o registro em dois na proxima leitura.
+// Copies `s` trimmed at the ends (space, tab, line break) to `dst`, and
+// swaps control characters in the MIDDLE for a space — a line break inside the term
+// would split the record in two on the next read.
 static void aparar(const char *s, char *dst, size_t tam) {
   const char *ini = s, *fim;
   size_t n, i;
@@ -52,9 +52,9 @@ static void aparar(const char *s, char *dst, size_t tam) {
   dst[n] = 0;
 }
 
-// Igualdade SEM CAIXA so no ASCII: o teclado da tela so produz a-z0-9 e
-// espaco, e o fisico passa pelo mesmo filtro em busca_evento. Byte acima de
-// 0x7F compara exato, o que e o certo para UTF-8 sem tabela de caixa.
+// CASE-INSENSITIVE equality only on ASCII: the on-screen keyboard only produces a-z0-9 and
+// space, and the physical one goes through the same filter in busca_evento. A byte above
+// 0x7F compares exactly, which is right for UTF-8 without a case table.
 static int iguais(const char *a, const char *b) {
   for (;; a++, b++) {
     unsigned char x = (unsigned char)*a, y = (unsigned char)*b;
@@ -77,9 +77,9 @@ static void gravar(void) {
   dados_gravar(arquivo(perfilCarregado), txt);
 }
 
-// Le o perfil ativo se ele mudou. Arquivo editado a mao com duplicata, termo
-// curto ou mais de 10 linhas e SANEADO na leitura pelas mesmas regras da
-// gravacao — a lista em memoria nunca viola o contrato de buscasrec.h.
+// Reads the active profile if it changed. A hand-edited file with a duplicate, a short
+// term or more than 10 lines is SANITIZED on read by the same rules as
+// writing — the in-memory list never violates the buscasrec.h contract.
 static void garantir(void) {
   int p = perfis_ativo();
   char *b, *linha, *prox;
@@ -118,11 +118,11 @@ int buscasrec_registrar(const char *termo) {
   if (strlen(t) < 2) return 0;
   for (i = 0; i < nTermos; i++)
     if (iguais(termos[i], t)) { achou = i; break; }
-  // Ja no topo com a MESMA grafia: nada muda, e nao regravar poupa uma
-  // descarga para o IndexedDB a cada entrada nos resultados da mesma busca.
+  // Already at the top with the SAME spelling: nothing changes, and not rewriting spares
+  // a flush to IndexedDB on every entry into the results of the same search.
   if (achou == 0 && !strcmp(termos[0], t)) return 1;
-  // Desloca para baixo quem estava acima do repetido (ou todos, ate o teto,
-  // se e novo) e poe o termo no topo. O decimo primeiro cai fora.
+  // Shifts down whoever was above the repeated one (or all, up to the ceiling,
+  // if new) and puts the term at the top. The eleventh falls out.
   { int ate = achou >= 0 ? achou : (nTermos < BUSCASREC_MAX ? nTermos : BUSCASREC_MAX - 1);
     memmove(termos[1], termos[0], (size_t)ate * BUSCASREC_TERMO);
     if (achou < 0 && nTermos < BUSCASREC_MAX) nTermos++; }
@@ -147,9 +147,9 @@ void buscasrec_limpar(void) {
 
 void buscasrec_esquecer(void) {
   int p;
-  // TODOS os perfis, e nao so o ativo: ao sair da conta os perfis somem junto
-  // (perfis_esquecer), e um buscas-p3.txt que ficasse seria lido pela proxima
-  // pessoa que caisse no perfil 3 da conta dela. Mesmo argumento de
+  // ALL profiles, and not just the active one: when leaving the account the profiles vanish together
+  // (perfis_esquecer), and a buscas-p3.txt that stayed would be read by the next
+  // person who landed on profile 3 of their account. Same argument as
   // fontepref_esquecer.
   for (p = 0; p <= BR_PERFIS; p++) dados_apagar(arquivo(p));
   nTermos = 0;

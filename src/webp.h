@@ -1,45 +1,45 @@
-// WebP por dlopen da libwebp DO APARELHO. O SDL2_image da TV nao foi compilado
-// com WebP ("WEBP images are not supported"), mas /usr/lib/libwebp.so.7 existe
-// no sistema. As colecoes da conta vem do CDN do Xperience em .webp — 149 de
-// 169 pastas — e sem isto a home inteira delas era cartao vazio.
+// WebP via dlopen of the DEVICE'S libwebp. The TV's SDL2_image was not compiled
+// with WebP ("WEBP images are not supported"), but /usr/lib/libwebp.so.7 exists
+// on the system. The account's collections come from the Xperience CDN as .webp — 149 of
+// 169 folders — and without this their whole home was empty cards.
 #ifndef NV_WEBP_H
 #define NV_WEBP_H
 #include <SDL2/SDL.h>
-// Superficie ABGR8888 nova (o chamador libera) ou NULL quando nao e WebP, a
-// lib nao existe ou a decodificacao falhou. Nunca imprime em caso "nao e WebP".
+// New ABGR8888 surface (the caller frees it) or NULL when it is not WebP, the
+// lib does not exist or decoding failed. Never prints in the "not WebP" case.
 SDL_Surface *webp_carregar(const char *caminho);
-// A mesma coisa JA REDUZIDA a `largMax` de largura quando o arquivo e maior
-// (0 = tamanho cheio). `ow`/`oh` recebem o tamanho do ARQUIVO, que e o que
-// tex_cache guarda em fonteW para decidir promocao. Na LG a reducao acontece
-// dentro da libwebp (use_scaling); no Tizen, no canvas do navegador. Nos dois
-// o bloco RGBA em tamanho cheio nunca existe — e o que importa para um fundo
-// de 3840x2160 (33 MB cheio, 8 MB a 1920).
+// The same thing ALREADY DOWNSCALED to a width of `largMax` when the file is larger
+// (0 = full size). `ow`/`oh` receive the size of the FILE, which is what
+// tex_cache stores in fonteW to decide promotion. On LG the reduction happens
+// inside libwebp (use_scaling); on Tizen, on the browser's canvas. In both
+// the full-size RGBA block never exists — which is what matters for a
+// 3840x2160 background (33 MB full, 8 MB at 1920).
 SDL_Surface *webp_carregar_larg(const char *caminho, int largMax, int *ow, int *oh);
 #include <stddef.h>
 SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int largMax,
                                     int *ow, int *oh);
 
 #ifdef __EMSCRIPTEN__
-// A PONTE PARA O DECODIFICADOR DO NAVEGADOR, para qualquer formato que ele
-// leia (`mime`: image/png, image/webp, image/gif — o tamanho sai do
-// cabecalho, entao so esses tres; do GIF sai o primeiro quadro; JPEG devolve
-// NULL). Bloqueia o fio chamador
-// (nunca o principal). Devolve RGBA de malloc com largura <= largMax quando
-// largMax > 0 — a reducao acontece no canvas, com o bitmap inteiro FORA do
-// heap do WASM; `ow`/`oh` recebem o tamanho original. Ver jpegrapido.c para
-// o porque: no Tizen o IMG_Load em software de um 3840x2160 levava 10-17 s e
-// 33 MB do heap de 256 MiB (logs do #69/#68).
+// THE BRIDGE TO THE BROWSER'S DECODER, for any format it
+// reads (`mime`: image/png, image/webp, image/gif — the size comes from the
+// header, so only those three; for GIF the first frame comes out; JPEG returns
+// NULL). Blocks the calling thread
+// (never the main one). Returns malloc'd RGBA with width <= largMax when
+// largMax > 0 — the reduction happens on the canvas, with the whole bitmap OUTSIDE the
+// WASM heap; `ow`/`oh` receive the original size. See jpegrapido.c for
+// the why: on Tizen the software IMG_Load of a 3840x2160 took 10-17 s and
+// 33 MB of the 256 MiB heap (logs of #69/#68).
 #include <stdint.h>
 #include <stddef.h>
-// Cria o Worker de decode e o canal direto (fio de decode -> Worker, sem o
-// fio principal; ver webp.c). Chamar no fio principal, no arranque, antes de
-// o primeiro fio de decode existir. Idempotente; de um pthread, so agenda.
+// Creates the decode Worker and the direct channel (decode thread -> Worker, without the
+// main thread; see webp.c). Call on the main thread, at startup, before
+// the first decode thread exists. Idempotent; from a pthread, it only schedules.
 void navegador_iniciar(void);
 uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char *mime,
                                int largMax, int *lw, int *lh, int *ow, int *oh);
-// Pedidos que passaram do prazo e cujo Worker ainda nao terminou: o C nao
-// libera nada deles ate la. Libera os ja largados e devolve quantos sobram
-// (tests/decodefila-tizen.sh confere que chega a zero).
+// Requests that passed the deadline and whose Worker has not finished yet: C does not
+// free anything of theirs until then. Frees the already released ones and returns how many remain
+// (tests/decodefila-tizen.sh checks that it reaches zero).
 int navegador_abandonados_vivos(void);
 #endif
 #endif

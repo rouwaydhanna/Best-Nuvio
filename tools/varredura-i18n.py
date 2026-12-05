@@ -24,13 +24,13 @@ import re, sys, pathlib, unicodedata
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 
-# As funcoes de text.c que chamam i18n() no argumento `s`. txt_tracking esta na
-# lista de proposito: ela mede E desenha, e nao passava por i18n.
+# The text.c functions that call i18n() on the `s` argument. txt_tracking is in the
+# list on purpose: it measures AND draws, and wasn't going through i18n.
 DESENHO = ("txt_linha", "txt_linha_corta", "txt_linha_familia",
            "txt_linha_corta_familia", "txt_bloco", "txt_bloco_dir",
            "txt_tracking")
 
-# Um literal em C pode vir partido ("abc" "def") e com escapes. Junta e decodifica.
+# A C literal may come split ("abc" "def") and with escapes. Joins and decodes.
 LIT = re.compile(r'"((?:[^"\\]|\\.)*)"(?:\s*"((?:[^"\\]|\\.)*)")*')
 
 def literais_colados(texto, i):
@@ -54,7 +54,7 @@ def literais_colados(texto, i):
     return "".join(partes), i
 
 def decodificar(s):
-    # \xNN, \uNNNN e os escapes simples. bytes -> utf-8, que e como a tabela guarda.
+    # \xNN, \uNNNN and the simple escapes. bytes -> utf-8, which is how the table stores it.
     out, i, n = bytearray(), 0, len(s)
     simples = {"n": 10, "t": 9, "r": 13, "0": 0, '"': 34, "\\": 92, "'": 39}
     while i < n:
@@ -87,9 +87,9 @@ def chaves_da_tabela():
         if m: chaves.add(decodificar(m.group(1)))
     return chaves
 
-# Palavras e marcas que so aparecem em portugues. Nao serve para decidir o que
-# TRADUZIR (todo literal desenhado e interface); serve para escolher, entre os
-# muitos snprintf do codigo, quais sao frase de tela e quais sao log.
+# Words and marks that only appear in Portuguese. It isn't for deciding what to
+# TRANSLATE (every drawn literal is interface); it is for choosing, among the
+# many snprintf in the code, which are screen phrases and which are logs.
 PT = re.compile(
     r"[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]|"
     r"\b(de|da|do|das|dos|em|para|com|sem|que|nao|não|uma|um|os|as|ao|à|"
@@ -97,16 +97,16 @@ PT = re.compile(
     r"episódio|episodio|temporada|fonte|fontes|legenda|legendas|assistir|"
     r"assistindo|reproduzir|adicionar|remover|buscar|carregando|erro|"
     r"agora|depois|antes|entre|sobre|desde|ainda|apenas|somente|"
-    # Palavras SEM acento que o app usa e que nao tem stopword nenhuma na
-    # frase: "A seguir" e "Personalizar" passaram batido na primeira versao
-    # desta lista, e sao justamente duas das telas da foto do issue #12.
+    # Words WITHOUT an accent that the app uses and that have no stopword at all in the
+    # phrase: "A seguir" and "Personalizar" slipped by in the first version
+    # of this list, and they are precisely two of the screens in issue #12's photo.
     r"seguir|personalizar|marcar|desmarcar|restaurar|padrao|padrão|opcoes|"
     r"opções|biblioteca|conta|perfil|tela|catalogo|catálogo|fileira|fileiras|"
     r"poster|pôster|destaque|amigos|historico|histórico|informacao|"
     r"informação|aguarde|selecionar|navegar|fechar|"
-    # Palavras das TRES frases que vazaram na v1.0.35 ("Conhecido por %s",
-    # "%d curtidas", "0 a %d por dia"): nenhuma delas tinha stopword da lista
-    # acima, entao a porta 2 nao as viu e elas foram para a TV em portugues.
+    # Words from the THREE phrases that leaked in v1.0.35 ("Conhecido por %s",
+    # "%d curtidas", "0 a %d por dia"): none of them had a stopword from the list
+    # above, so gate 2 didn't see them and they went to the TV in Portuguese.
     r"por|dia|dias|curtidas|conhecido|título|titulo|títulos|titulos|"
     r"coleção|colecao|gênero|genero|nudez|leve|moderado|severo)\b",
     re.IGNORECASE)
@@ -115,61 +115,61 @@ def eh_frase(s):
     """Tem cara de frase de interface? Descarta formato puro, id, url, chave JSON."""
     if len(s) < 3: return False
     if s.startswith(("http", "/", "tt", "{", "[", "#")): return False
-    # CAMINHO E URL montados com %s. So o startswith nao pega "%s/catalogo.txt"
-    # nem "luna://com.webos.media/%s", e depois que a regra de formato passou a
-    # deixar frases com "%" entrarem, os quatro viraram ruido fixo.
+    # PATH AND URL built with %s. startswith alone doesn't catch "%s/catalogo.txt"
+    # nor "luna://com.webos.media/%s", and after the format rule started
+    # letting phrases with "%" in, the four became fixed noise.
     if "://" in s: return False
     if re.search(r"/[A-Za-z0-9._-]+\.[A-Za-z]{2,4}$", s): return False
-    # FORMATO PURO x FRASE QUE CONTEM FORMATO, e a diferenca custou tres
-    # frases em portugues na v1.0.35. A regra antiga descartava todo literal
-    # ASCII com "%" dentro — e "Conhecido por  %s", "%d curtidas" e
-    # "0 a %d por dia" sao exatamente isso: sem acento, so letras e um
-    # especificador. Agora tira os especificadores e pergunta se SOBROU
-    # palavra; se nao sobrou, ai sim e formato puro ("%s/%s", "%d de %d").
+    # PURE FORMAT x PHRASE THAT CONTAINS A FORMAT, and the difference cost three
+    # Portuguese phrases in v1.0.35. The old rule discarded every ASCII
+    # literal with "%" inside — and "Conhecido por  %s", "%d curtidas" and
+    # "0 a %d por dia" are exactly that: no accent, only letters and a
+    # specifier. Now it strips the specifiers and asks whether a word was LEFT;
+    # if none was, then it is a pure format ("%s/%s", "%d de %d").
     if "%" in s:
         resto = re.sub(r"%[-+0-9.*# ]*[a-zA-Z]", " ", s)
         if not re.search(r"[a-zA-ZáàâãéêíóôõúçÁ-Ú]{3}", resto): return False
     if not re.search(r"[a-zA-ZáàâãéêíóôõúçÁ-Ú]{3}", s): return False
     return True
 
-# TERCEIRA FAMILIA DE DEFEITO, achada no menu de legendas/audio do player
-# (issues #41/#42): FUNCAO QUE DEVOLVE ROTULO JA EM PORTUGUES, chamada sem
-# i18n() em volta. ling_nome() (linguas.c) e o caso medido — devolve
-# "Português", "Inglês" etc de uma tabela propria, e nao de idioma_tab.h — mas
-# a lista cobre qualquer funcao assim que aparecer.
+# THIRD FAMILY OF DEFECT, found in the player's subtitle/audio menu
+# (issues #41/#42): A FUNCTION THAT RETURNS A LABEL ALREADY IN PORTUGUESE, called without
+# i18n() around it. ling_nome() (linguas.c) is the measured case — it returns
+# "Português", "Inglês" etc from a table of its own, and not from idioma_tab.h — but
+# the list covers any such function as soon as one appears.
 #
-# POR QUE A VARREDURA DE CIMA NAO PEGA ISTO: aquela olha literais de string.
-# `ling_nome(f->idioma)` nao e um literal, e uma chamada — o texto que ela
-# devolve so existe em tempo de execucao. Uma chamada direta a uma funcao de
-# desenho (`txt_linha_corta(TXT_X, ling_nome(c), ...)`) ainda traduz, porque
-# text.c aplica i18n() em CIMA do que a funcao devolver, seja literal ou nao.
-# O buraco e o INVERSO: `ling_nome(...)` jogado dentro de um snprintf/vsnprintf
-# que MONTA uma string composta ("%s  ·  %s") sem passar aquele pedaco por
-# i18n() antes — a string final nunca bate com chave nenhuma da tabela, e nunca
-# vai bater, entao fica em portugues para sempre. Ver video.c/video_tizen.c
-# (rotulo de faixa de audio) e addons.c (rotulo de legenda do OpenSubtitles):
-# os tres tinham exatamente este buraco.
+# WHY THE SWEEP ABOVE DOESN'T CATCH THIS: that one looks at string literals.
+# `ling_nome(f->idioma)` is not a literal, it is a call — the text it
+# returns only exists at run time. A direct call to a drawing function
+# (`txt_linha_corta(TXT_X, ling_nome(c), ...)`) still translates, because
+# text.c applies i18n() ON TOP of whatever the function returns, literal or not.
+# The hole is the INVERSE: `ling_nome(...)` thrown inside a snprintf/vsnprintf
+# that BUILDS a composite string ("%s  ·  %s") without passing that piece through
+# i18n() first — the final string never matches any key in the table, and never
+# will, so it stays in Portuguese forever. See video.c/video_tizen.c
+# (audio track label) and addons.c (OpenSubtitles subtitle label):
+# all three had exactly this hole.
 FUNCOES_ROTULO_PT = ("ling_nome",)
 
 RE_FUNC_ROTULO = re.compile(
     r"(?<![A-Za-z0-9_])(" + "|".join(FUNCOES_ROTULO_PT) + r")\s*\(")
-# i18n( imediatamente antes da chamada: i18n(ling_nome(...)) esta correto.
+# i18n( immediately before the call: i18n(ling_nome(...)) is correct.
 RE_I18N_ANTES = re.compile(r"i18n\s*\(\s*$")
 
-# CONFERIDAS UMA A UMA, cada uma com o motivo — mesma disciplina da IGNORAR lá
-# em cima. Sem esta lista a secao (3) não pode virar teste (achar_rotulo_
-# sem_i18n() sozinha nao sabe separar "seguro" de "esqueceram").
+# CHECKED ONE BY ONE, each with the reason — the same discipline as IGNORAR up
+# above. Without this list section (3) can't become a test (achar_rotulo_
+# sem_i18n() alone can't tell "safe" from "they forgot").
 IGNORAR_FUNCAO = {
-    # A propria DEFINICAO de ling_nome() em linguas.c contem "ling_nome(" no
-    # cabecalho (`const char *ling_nome(const char *c) {`) — nao e uma
-    # CHAMADA, e o regex nao distingue. So existe uma vez neste arquivo.
+    # The very DEFINITION of ling_nome() in linguas.c contains "ling_nome(" in the
+    # header (`const char *ling_nome(const char *c) {`) — it is not a
+    # CALL, and the regex doesn't tell the difference. It only exists once in this file.
     "linguas.c",
-    # ajustes.c:167 guarda ling_nome() CRU de proposito: rotulosDeIdioma() roda
-    # uma vez por abertura da tela, nao por quadro. Quem traduz de verdade e
-    # desenhaLinha->txt_linha_corta, a cada quadro, com o idioma CORRENTE —
-    # exatamente como os outros rotulos desta tela (V_QUALIDADE etc.), que
-    # tambem ficam em portugues no vetor e so viram ingles no desenho. i18n()
-    # aqui prenderia a lista no idioma de quando a tela abriu.
+    # ajustes.c:167 keeps ling_nome() RAW on purpose: rotulosDeIdioma() runs
+    # once per screen opening, not per frame. What really translates is
+    # desenhaLinha->txt_linha_corta, every frame, with the CURRENT language —
+    # exactly like this screen's other labels (V_QUALIDADE etc.), which
+    # also stay in Portuguese in the vector and only become English at draw time. i18n()
+    # here would pin the list to the language from when the screen opened.
     "ajustes.c:167",
 }
 
@@ -197,9 +197,9 @@ def achar_rotulo_sem_i18n(txt, linha_de, ctx_fn, re_desenho, re_nao_e_tela, nome
         achados.append((m.group(1), ln))
     return achados
 
-# Chamadas cujo texto NAO vai para a tela: log, comparacao, arquivo, rede.
-# E a lista que separa "[rede] OpenSSL travado para %d regioes" (log, fica em
-# portugues de proposito) de "Nenhuma fonte" (interface, tem de traduzir).
+# Calls whose text does NOT go to the screen: log, comparison, file, network.
+# It is the list that separates "[rede] OpenSSL travado para %d regioes" (log, stays in
+# Portuguese on purpose) from "Nenhuma fonte" (interface, has to translate).
 NAO_E_TELA = ("printf", "fprintf", "puts", "fputs", "perror", "marco",
               "strcmp", "strncmp", "strcasecmp", "strstr", "strchr", "strrchr",
               "getenv", "setenv", "fopen", "unlink", "remove", "rename",
@@ -207,33 +207,33 @@ NAO_E_TELA = ("printf", "fprintf", "puts", "fputs", "perror", "marco",
               "curl_", "SDL_Log", "addons_buscar", "cat_indice_por",
               "idioma_registrar", "assert", "_Static_assert",
               "EM_ASM", "MAIN_THREAD",
-              # NOME DE ICONE NAO E TEXTO. gfx_icone recebe o basename do SVG
-              # rasterizado ("guia-fontes", "menu_home"), e a heuristica de
-              # portugues casou com "fontes" — a ferramenta pedia traducao para
-              # um nome de arquivo. Acusar o que nao e defeito ensina a ignorar
-              # o teste, que e como esta classe de defeito sobrevive.
+              # AN ICON NAME IS NOT TEXT. gfx_icone receives the basename of the rasterized
+              # SVG ("guia-fontes", "menu_home"), and the Portuguese heuristic
+              # matched "fontes" — the tool asked for a translation of
+              # a file name. Accusing what is not a defect teaches people to ignore
+              # the test, which is how this class of defect survives.
               "gfx_icone", "gfx_icones_dir", "extras_caminho_marca_nome",
               "tex_obter", "tex_arquivo",
-              # DADO DE MENTIRA da central de avisos (NUVIO_AVISOS_DEMO): imita
-              # o que a rede traria, nao e rotulo de tela.
+              # FAKE DATA for the notices center (NUVIO_AVISOS_DEMO): it imitates
+              # what the network would bring, it is not a screen label.
               "demoAviso")
 
 RE_DESENHO = re.compile(
     r"(?<![A-Za-z0-9_])(" + "|".join(DESENHO) + r")\s*\(")
 
-# i18n( logo antes do literal. O autor JA DISSE que aquilo e tela — nao ha o que
-# heuristicar depois disso.
+# i18n( right before the literal. The author ALREADY said that it is screen — there is nothing
+# to run a heuristic on after that.
 RE_I18N = re.compile(r"(?<![A-Za-z0-9_])i18n\s*\(\s*$")
 
 RE_NAO_E_TELA = re.compile(
     r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(f) for f in NAO_E_TELA) + r")")
 
-# CABECALHO DE HTTP NAO E TELA, e a forma dele e inconfundivel: "Nome: valor",
-# com o nome em ASCII e hifen. Foi preciso porque a heuristica de portugues casa
-# com pedacos de User-Agent — o MAG250 do stalker.c manda "... ver: 2 rev: 250",
-# e `ver` esta na lista de palavras de interface. Um cabecalho marcado como
-# texto de tela faria a suite acusar uma traducao que nao existe, e teste que
-# acusa o que nao e defeito ensina a ignorar o teste.
+# AN HTTP HEADER IS NOT SCREEN, and its shape is unmistakable: "Name: value",
+# with the name in ASCII and a hyphen. It was needed because the Portuguese heuristic matches
+# pieces of User-Agent — stalker.c's MAG250 sends "... ver: 2 rev: 250",
+# and `ver` is in the list of interface words. A header marked as
+# screen text would make the suite accuse a translation that doesn't exist, and a test
+# that accuses what is not a defect teaches people to ignore the test.
 RE_CABECALHO_HTTP = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,40}: ")
 
 def contexto(txt, i):
@@ -243,9 +243,9 @@ def contexto(txt, i):
         j -= 1
     return txt[j:i]
 
-# NAO E INTERFACE, conferido um a um. Cada entrada aqui e uma decisao, nao um
-# "nao sei o que e": sem esta lista a ferramenta nao pode virar teste, e sem
-# virar teste ela nao impede a proxima regressao.
+# NOT INTERFACE, checked one by one. Each entry here is a decision, not an
+# "I don't know what this is": without this list the tool can't become a test, and without
+# becoming a test it doesn't prevent the next regression.
 IGNORAR = {
     "-perfil",                      # sufixo de nome de arquivo (ajustes.c)
     "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h",
@@ -254,63 +254,63 @@ IGNORAR = {
     "abrir", "buscar", "erro",      # nomes de operacao do bridge JS (video_tizen.c)
     "fontes", "legenda", "mais", "nao", "poster",  # chaves internas, nao rotulo
     "fileiras", "ordem-da-conta",  # partes do contexto no log de homeestado.c
-    # Pontos de parada da volta condenada (descoberta.c, CONDENADA): so log.
+    # Stop points of the condemned lap (descoberta.c, CONDENADA): log only.
     "antes de pedir os catalogos", "depois da atividade dos amigos",
     "depois do continuar assistindo", "depois dos catalogos",
     "depois dos manifestos", "esperando os catalogos", "lendo os manifestos",
     "crédit", "crédito",            # palavra procurada no capitulo do MKV
     "episodio", "episódio",         # palavra procurada no nome do video TMDB (extras.c)
-    # Nome proprio e sigla: iguais nos dois idiomas.
+    # Proper name and acronym: the same in both languages.
     "IMDb", "Trakt", "YouTube", "PIN", "AI-powered",
-    # Tabela de acentos -> letra base da normalizacao de titulo (trailerapple.c):
-    # dado, nao rotulo.
+    # Accent -> base letter table for title normalization (trailerapple.c):
+    # data, not a label.
     "ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇç",
-    # ISO 639-2 do portugues (linguas.c). Virou candidato quando "por" entrou
-    # na lista de palavras de portugues; e codigo de idioma, nao rotulo.
+    # ISO 639-2 for Portuguese (linguas.c). It became a candidate when "por" went into
+    # the list of Portuguese words; it is a language code, not a label.
     "por",
-    # O MESMO CODIGO EM MAIUSCULA (fontepref.c). E o valor da tabela TERMOS,
-    # que traduz "portugues"/"brazilian"/"nacional" num codigo de idioma para
-    # COMPARAR duas fontes entre si. Nunca chega na tela: a assinatura inteira
-    # ("BR+DUB+POR") so aparece em printf de diagnostico.
+    # THE SAME CODE IN UPPERCASE (fontepref.c). It is the value of the TERMOS table,
+    # which translates "portugues"/"brazilian"/"nacional" into a language code to
+    # COMPARE two sources against each other. It never reaches the screen: the whole signature
+    # ("BR+DUB+POR") only appears in a diagnostic printf.
     "POR",
-    # Nao sao tela: cabecalho do arquivo de preferencias e duas linhas de log
-    # que a heuristica de portugues nao tem como distinguir das frases.
+    # Not screen: the preferences file header and two log lines
+    # that the Portuguese heuristic has no way to tell apart from phrases.
     "# Fileiras da Home, escolha DESTE aparelho. Nunca e enviada para\n"
     "# a conta nem para o Trakt.\n",
     "%d addons · %d progressos · %d vistos · %d na lista · %d coleções%s",
     "hdr do pipeline: %s (fonte DV=%d)",
-    # Tres marcos de video.c/video_tizen.c. O buffer e montado numa instrucao
-    # e entregue a marco() na SEGUINTE, entao marco — que ja esta em
-    # NAO_E_TELA — fica fora do contexto que a varredura le. Sao log.
+    # Three milestones from video.c/video_tizen.c. The buffer is built in one statement
+    # and handed to marco() in the NEXT, so marco — which is already in
+    # NAO_E_TELA — is outside the context the sweep reads. They are log.
     "pipeline erro: %.60s",
-    # Marcador de cabecalho do sidecar de fontes do mkvass (arquivo em disco) e
-    # a linha de estado do assrender, que so vai para o log. "fontes" casou
-    # com a lista de palavras de portugues; nenhum dos dois chega na tela.
+    # Header marker of mkvass's font sidecar (file on disk) and
+    # assrender's status line, which only goes to the log. "fontes" matched
+    # the list of Portuguese words; neither reaches the screen.
     "NVASS-FONTES-1\n",
     "%s; eventos=%d fontes=%d fontselect=%d cobertura=%lld-%lldms render=%lluus quadro=%zuB",
     "mkv: %d faixas lidas, %d legendas com idioma",
     "seek para %ds",
-    # Os quatro motivos do diagnostico [col] (descoberta.c). Sao DADOS DE UM
-    # VETOR, e nao argumento de printf: a varredura olha o que vem antes do
-    # literal e ali so ha uma chave de inicializacao, entao NAO_E_TELA nao tem
-    # como reconhece-los. Ficam em portugues de proposito — quem le e quem
-    # abre uma issue, e a linha inteira em volta deles ja e portugues.
+    # The four reasons of the [col] diagnostic (descoberta.c). They are DATA IN A
+    # VECTOR, not a printf argument: the sweep looks at what comes before the
+    # literal and there is only an initializer brace there, so NAO_E_TELA has no
+    # way to recognize them. They stay in Portuguese on purpose — whoever reads is whoever
+    # opens an issue, and the whole line around them is already Portuguese.
     "nenhuma colecao usa este addon",
     "colecao tem o addon, mas com outro tipo",
     "colecao tem addon e tipo, mas outro id de catalogo",
     "CASOU — nao engoliu porque o grupo esta oculto",
-    # Os motivos de motivoTV() (faixas.c, #92): por que a faixa ASS ficou com
-    # a TV em vez do overlay do app. Sao `return "..."` de uma funcao e so vao
-    # para o printf "[legenda] faixa N -> TV: motivo" — o mesmo caso dos
-    # motivos do [col] acima: log em portugues de proposito, para quem manda
-    # o registro na issue.
-    # #92, v1.4.7: se o VIDEO ja estava aberto quando um Range do mkvass
-    # falhou (momentoVideo, mkvass.c), e o porque do video solto na linha da
-    # pre-busca (player.c). Os dois so vao a printf de diagnostico, por um
-    # `return`/ternario que a varredura nao liga ao printf.
-    # Os motivos de gifcol_motivo_texto() (gifcolecao.c, #141): por que o
-    # cartaz de colecao em foco nao anima. `return "..."` que so vai ao
-    # printf "[gif] cartaz ... nao anima: motivo" — log para a issue.
+    # The reasons from motivoTV() (faixas.c, #92): why the ASS track stayed with
+    # the TV instead of the app's overlay. They are a function's `return "..."` and only go
+    # to the printf "[legenda] faixa N -> TV: motivo" — the same case as the
+    # [col] reasons above: log in Portuguese on purpose, for whoever sends
+    # the record in the issue.
+    # #92, v1.4.7: if the VIDEO was already open when an mkvass Range
+    # failed (momentoVideo, mkvass.c), and the reason for the loose video on the
+    # prefetch line (player.c). Both only go to a diagnostic printf, through a
+    # `return`/ternary that the sweep doesn't link to the printf.
+    # The reasons from gifcol_motivo_texto() (gifcolecao.c, #141): why the
+    # focused collection poster doesn't animate. `return "..."` that only goes to the
+    # printf "[gif] cartaz ... nao anima: motivo" — log for the issue.
     "sem focusGifUrl e a capa nao e GIF",
     "sem focusGifUrl e a capa ainda nao chegou",
     "arquivo do GIF ainda nao chegou",
@@ -330,8 +330,8 @@ IGNORAR = {
     "sonda voltou sem par para esta faixa (ver [mkv] legendas da TV x arquivo)",
     "codec nao e ASS/SSA: a TV desenha bem",
     "sem ordinal no arquivo",
-    # Os de motivoNoGo() (faixas.c): o mesmo caso, para a linha "[legenda]
-    # mkvass no-go N (motivo)". O que vai a TELA sao os avisos com i18n().
+    # Those of motivoNoGo() (faixas.c): the same case, for the line "[legenda]
+    # mkvass no-go N (motivo)". What goes to the SCREEN are the warnings with i18n().
     "nao e MKV",
     "servidor sem Range",
     "faixa nao e ASS",
@@ -397,8 +397,8 @@ def varrer():
                                               RE_NAO_E_TELA, arq.name):
             faltando_funcao.setdefault(nome, []).append(f"{arq.name}:{ln}")
 
-        # Fora de comentario e fora de #include: percorre e pega cada bloco de
-        # literais adjacentes uma vez so.
+        # Outside comments and outside #include: walks and catches each block of adjacent
+        # literals only once.
         i, n = 0, len(txt)
         while i < n:
             c = txt[i]
@@ -419,43 +419,43 @@ def varrer():
                     or "void main()" in s):
                 continue                      # codigo de shader (gfx.c)
             ctx = contexto(txt, ini)
-            # DUAS CAMADAS, e a diferenca entre elas ja custou uma regressao
-            # nesta ferramenta.
+            # TWO LAYERS, and the difference between them has already cost a regression
+            # in this tool.
             #
-            # Literal entregue DIRETO a uma funcao de desenho e interface por
-            # definicao: nao ha o que heuristicar, ou esta na tabela ou esta em
-            # IGNORAR. Foi ao exigir "cara de portugues" tambem aqui que
-            # "↑ Voltar aos filtros · Voltar: menu" (biblioteca.c) — que a
-            # primeira versao pegava — voltou a passar batido.
+            # A literal handed DIRECTLY to a drawing function is interface by
+            # definition: there is nothing to run a heuristic on, it is either in the table or in
+            # IGNORAR. It was by requiring "Portuguese look" here too that
+            # "↑ Voltar aos filtros · Voltar: menu" (biblioteca.c) — which the
+            # first version caught — went back to slipping by.
             #
-            # Fora do desenho (snprintf para um buffer que sera desenhado) nao
-            # da para saber pelo contexto se e tela ou log, e ai sim vale a
-            # heuristica de portugues.
+            # Outside drawing (snprintf into a buffer that will be drawn) you
+            # can't tell from context whether it is screen or log, and there the
+            # Portuguese heuristic is worth it.
             #
-            # TERCEIRA PORTA, e ela existe por um caso medido: um literal
-            # dentro de i18n() que NAO vai direto a uma funcao de desenho
-            # (tipicamente `snprintf(buf, tam, "%s", i18n("..."))`) so era
-            # conferido se a heuristica de portugues gostasse dele. Ela nao
-            # gostou de "Setas: mover  ·  OK: entrar" — sem marcador de PT
-            # obvio — e a chave saiu da tela em portugues no ingles inteiro.
-            # Escrever i18n( E a declaracao de que aquilo e interface; depois
-            # dela, adivinhar o idioma so serve para errar.
+            # THIRD GATE, and it exists for a measured case: a literal
+            # inside i18n() that does NOT go straight to a drawing function
+            # (typically `snprintf(buf, tam, "%s", i18n("..."))`) was only checked
+            # if the Portuguese heuristic liked it. It didn't like
+            # "Setas: mover  ·  OK: entrar" — with no obvious PT marker
+            # — and the key left the screen in Portuguese in the whole English UI.
+            # Writing i18n( IS the declaration that it is interface; after
+            # it, guessing the language only serves to be wrong.
             direto = (RE_DESENHO.search(ctx) is not None
                       or RE_I18N.search(ctx) is not None)
             if not direto and not PT.search(s):
                 continue
-            # POR NOME INTEIRO, e nao por substring: "printf" casa dentro de
-            # "snprintf", e foi assim que "A seguir" (posplay.c) — uma das
-            # telas da foto do #12 — passou batido nesta propria ferramenta.
-            # Todo texto montado com snprintf estava sendo descartado calado.
+            # BY WHOLE NAME, not by substring: "printf" matches inside
+            # "snprintf", and that is how "A seguir" (posplay.c) — one of the
+            # screens in #12's photo — slipped by in this very tool.
+            # Every text built with snprintf was being silently discarded.
             if RE_NAO_E_TELA.search(ctx):
                 continue
             if RE_CABECALHO_HTTP.match(s):
                 continue
             onde = f"{arq.name}:{linha_de(ini)}"
-            # MONTAGEM: o formato tem de ser envolvido na origem, porque a
-            # string final nunca casa com chave. Sem "%", o literal chega
-            # inteiro na tela e basta a chave.
+            # ASSEMBLY: the format has to be wrapped at the source, because the
+            # final string never matches a key. Without "%", the literal reaches
+            # the screen whole and the key is enough.
             if "%" in s and "i18n" not in ctx.split("(")[0][-40:] and "i18n" not in ctx:
                 if s not in IGNORAR:
                     faltando_i18n.setdefault(s, []).append(onde)

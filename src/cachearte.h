@@ -78,9 +78,9 @@ void cachearte_nativo_configurar_diretorio(const char *dir);
 long cachearte_nativo_essenciais_esperados(void);
 int cachearte_nativo_essencial(const char *path);
 int cachearte_nativo_protegido(const char *url);
-/* Indice em memoria da pasta (nome -> bytes, ultimo uso). Lido do disco uma
- * vez por sessao (construir, num fio de fundo); depois so muda por estes
- * registros. Nenhuma destas funcoes faz I/O com trava segurada. */
+/* In-memory index of the folder (name -> bytes, last use). Read from disk once
+ * per session (construir, on a background thread); afterwards it only changes through these
+ * records. None of these functions does I/O with a lock held. */
 #include <stdint.h>
 #include "cachedisco.h"
 void cachearte_nativo_indice_construir(void);
@@ -89,8 +89,8 @@ void cachearte_nativo_indice_registrar(const char *path, long bytes);
 void cachearte_nativo_indice_remover(const char *path);
 void cachearte_nativo_indice_tocar(const char *path);
 long cachearte_nativo_indice_bytes(void);
-/* Mesma politica de nv_cache_podar, sem varrer a pasta. 0 se o indice ainda
- * nao esta pronto ou outra poda esta rodando. */
+/* Same policy as nv_cache_podar, without sweeping the folder. 0 if the index is not
+ * ready yet or another prune is running. */
 long cachearte_nativo_podar(long entrada, long teto, uint64_t reserva, int forcar,
                             NvCacheProtegido protegido, void *ctx);
 #endif

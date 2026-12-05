@@ -1,25 +1,25 @@
-// MARCOS DE TEMPO: um carimbo nomeado, com o milissegundo em que aconteceu.
+// TIME MARKS: a named stamp, with the millisecond at which it happened.
 //
-// Existe porque "ta muito lerdo" nao tem como ser respondido olhando a tela. O
-// relatorio de FPS diz o custo de um QUADRO; o que faltava era o custo de uma
-// JORNADA — do arranque ate a home ter conteudo, da tecla ate o texto assentar,
-// do "Reproduzir" ate o video comecar. Sao dezenas de segundos distribuidos por
-// fios diferentes, e nenhum deles aparece num numero de quadro.
+// It exists because "it's too slow" cannot be answered by looking at the screen. The
+// FPS report gives the cost of a FRAME; what was missing was the cost of a
+// JOURNEY — from startup until the home has content, from the key press until the text settles,
+// from "Reproduzir" until the video starts. They are tens of seconds spread across
+// different threads, and none of them shows up in a frame number.
 //
-// A saida vai para /tmp/nuvio-marcos.txt porque no aparelho a saida padrao do
-// app lancado pelo applicationManager nao chega a lugar nenhum que se possa
-// ler — a mesma razao que ja fez /tmp/nuvio-fps.txt existir.
+// The output goes to /tmp/nuvio-marcos.txt because on the device the standard output of the
+// app launched by applicationManager goes nowhere that can be
+// read — the same reason that already made /tmp/nuvio-fps.txt exist.
 //
-// Barato de proposito: um fprintf por evento, e sao poucas dezenas por sessao.
-// Nao instrumentar por quadro com isto.
+// Cheap on purpose: one fprintf per event, and there are a few dozen per session.
+// Do not instrument per frame with this.
 #ifndef NV_MARCO_H
 #define NV_MARCO_H
 
-// Carimba `nome` com os ms decorridos desde marco_iniciar(). Seguro de chamar
-// de qualquer fio.
+// Stamps `nome` with the ms elapsed since marco_iniciar(). Safe to call
+// from any thread.
 void marco(const char *nome);
 
-// Zera o relogio e recomeca o arquivo. Chamado uma vez, no inicio do main.
+// Resets the clock and restarts the file. Called once, at the start of main.
 void marco_iniciar(void);
 
 #endif

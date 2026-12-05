@@ -1,5 +1,5 @@
-// Resolve o trailer de um titulo pelo IMDb, de verdade (rede), e confere que
-// a URL e um MP4 assinado com validade. Sem disco: dados_caminho devolve NULL.
+// Resolves a title's trailer through IMDb, for real (network), and checks that
+// the URL is a signed MP4 with an expiry. No disk: dados_caminho returns NULL.
 #include "../src/trailerimdb.h"
 #include <SDL2/SDL.h>
 #include <stdio.h>

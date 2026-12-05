@@ -1,6 +1,6 @@
 #!/bin/bash
-# A variante do tamanho do desenho: a regra (artetamanho.c) e o cache
-# (texvariante.c: chave, disco e promocao a heroi). Sem rede.
+# The drawing-size variant: the rule (artetamanho.c) and the cache
+# (texvariante.c: key, disk and hero promotion). No network.
 #
 #   bash tests/artetamanho.sh
 set -eu
@@ -17,7 +17,7 @@ for source in src/*.c; do
   case "$source" in src/main.c|src/tex_cache.c) continue;; esac
   sources+=("$source")
 done
-# Cada tamanho do TMDB com a largura real dele (a "original" em 1600).
+# Each TMDB size with its real width ("original" at 1600).
 sips -z 439 780 tests/amostra.jpg --out /tmp/nuvio-texvariante-780.jpg >/dev/null
 sips -z 720 1280 tests/amostra.jpg --out /tmp/nuvio-texvariante-1280.jpg >/dev/null
 sips -z 900 1600 tests/amostra.jpg --out /tmp/nuvio-texvariante-1600.jpg >/dev/null

@@ -1,17 +1,17 @@
-// A ARTE DO DESTAQUE E DO TITULO EM FOCO, NAO DO ANTERIOR (issue #118, 1.4.2).
+// THE HIGHLIGHT'S ART IS THE FOCUSED TITLE'S, NOT THE PREVIOUS ONE'S (issue #118, 1.4.2).
 //
-// O desenho do hero pede, no MESMO quadro, a arte do atual (arteA) e a do
-// anterior (arteB, para o esvanecimento). As duas saem de arte_por_identidade,
-// que no modo automatico devolve artehero_url_episodio ou artehero_url — e as
-// duas escreviam num `static char buf[512]` unico. O segundo pedido reescrevia
-// o texto para o qual o primeiro ainda apontava: arteA virava a arte do
-// ANTERIOR. Na 1.4.1 o desenho usava o item (arteDoItem) e escondia isso; na
-// 1.4.2 desenhaArteHero passou a desenhar o `path` (ce3e15e), e o hero de
-// Continuar assistindo mostrava o still do titulo de antes — ou "Carregando
-// arte" para sempre, quando o still do anterior tinha dado 404 (C9, 23/09:
-// Brothers depois de One Piece S23E4).
+// The hero draw asks, in the SAME frame, for the current art (arteA) and the
+// previous one (arteB, for the fade). Both come from arte_por_identidade,
+// which in automatic mode returns artehero_url_episodio or artehero_url — and
+// both wrote into a single `static char buf[512]`. The second request rewrote
+// the text the first was still pointing to: arteA became the PREVIOUS one's
+// art. In 1.4.1 the draw used the item (arteDoItem) and hid this; in
+// 1.4.2 desenhaArteHero started drawing the `path` (ce3e15e), and the Continue
+// watching hero showed the previous title's still — or "Carregando
+// arte" forever, when the previous one's still had returned 404 (C9, 23/09:
+// Brothers after One Piece S23E4).
 //
-// Sem janela, rede ou TV: inclui src/home.c, como tests/cwremover_home.c.
+// No window, network or TV: includes src/home.c, like tests/cwremover_home.c.
 #include <assert.h>
 void cachearte_marcar_grupo(int grupo, const char *url, int variante, int essencial, int emUso) {
   (void)grupo; (void)url; (void)variante; (void)essencial; (void)emUso; }
@@ -51,8 +51,8 @@ int main(void) {
   char esperadoA[512];
   int i;
   ajustes_aplicar_blob("{\"continueWatchingEnabled\":true}");
-  // Dois episodios (Continuar assistindo) e dois filmes sem backdrop, que caem
-  // no fundo do metahub montado pelo id — os dois caminhos do buffer unico.
+  // Two episodes (Continue watching) and two movies without a backdrop, which fall
+  // back to the metahub background built from the id — the two paths of the single buffer.
   for (i = 0; i < 4; i++) {
     snprintf(it[i].imdb, sizeof it[i].imdb, "tt%07d", 1000 + i);
     snprintf(it[i].titulo, sizeof it[i].titulo, "T%d", i);
@@ -67,8 +67,8 @@ int main(void) {
   fs[0].ini = 0; fs[0].n = 4;
   cat_definir_tudo(it, 4, fs, 1);
 
-  // O card da serie usa o episodio; filmes e still indisponivel mantem a
-  // arte deitada do titulo. A chave existente dos ajustes controla a escolha.
+  // The series card uses the episode; movies and an unavailable still keep the
+  // title's landscape art. The existing settings key controls the choice.
   a = arte_continuar_do_item(cat_item(0));
   assert(a && strstr(a, "tt0001000/1/3"));
   a = arte_continuar_do_item(cat_item(2));
@@ -82,7 +82,7 @@ int main(void) {
   assert(a && !strcmp(a, it[0].poster));
   ajustes_aplicar_blob("{\"useEpisodeThumbnailsInCw\":true}");
 
-  // A ordem do desenho do hero: atual, depois anterior, e so entao o uso.
+  // The hero draw order: current, then previous, and only then the use.
   a = arte_por_identidade(0, 2);
   assert(a && strstr(a, "tt0001000/1/3"));
   snprintf(esperadoA, sizeof esperadoA, "%s", a);

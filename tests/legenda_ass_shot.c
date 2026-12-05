@@ -1,7 +1,7 @@
-// Capturas do overlay de legenda ASS (#92, fase 2): \an8 no topo, fala em
-// baixo, \pos, enfase e a cor do arquivo mesmo com outra cor escolhida no app.
-// Fora da suite (precisa de janela GL e de olho humano). O tempo do player
-// anda por SALTOS de 10 s (SDLK_RIGHT), que e o unico relogio sem video.
+// Captures of the ASS subtitle overlay (#92, phase 2): \an8 at the top, line
+// at the bottom, \pos, emphasis and the file's color even with another color chosen in the app.
+// Outside the suite (needs a GL window and a human eye). The player's time
+// moves in JUMPS of 10 s (SDLK_RIGHT), which is the only clock without video.
 //
 //   bash tests/legenda_ass_shot.sh /tmp/nuvio-legass
 #include "catalogo.h"
@@ -20,8 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Janela escondida e desenho num FBO (padrao de explorar_shot): nada aparece
-// na tela de quem roda.
+// Hidden window and drawing into an FBO (explorar_shot pattern): nothing shows up
+// on the screen of whoever runs it.
 static GLuint fbo, fboTex;
 
 static int captura(const char *nome, SDL_Window *win) {
@@ -34,18 +34,18 @@ static int captura(const char *nome, SDL_Window *win) {
     glClearColor(.10f, .12f, .16f, 1); glClear(GL_COLOR_BUFFER_BIT);
     player_desenhar(SDL_GetTicks());
     (void)win;
-    SDL_Delay(2); /* cede tempo ao worker de bitmaps libass */
+    SDL_Delay(2); /* gives time to the libass bitmap worker */
   }
   { SDL_Surface *s = SDL_CreateRGBSurface(0, 1920, 1080, 24, 0xff, 0xff00, 0xff0000, 0);
     glFinish(); glBindFramebuffer(GL_FRAMEBUFFER, fbo); glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, 1920, 1080, GL_RGB, GL_UNSIGNED_BYTE, s->pixels);
-    // O GL le de baixo para cima.
+    // GL reads from bottom to top.
     { int y; unsigned char *p = s->pixels, *t = malloc((size_t)s->pitch);
       for (y = 0; y < 540; y++) { memcpy(t, p + y * s->pitch, (size_t)s->pitch);
         memcpy(p + y * s->pitch, p + (1079 - y) * s->pitch, (size_t)s->pitch);
         memcpy(p + (1079 - y) * s->pitch, t, (size_t)s->pitch); } free(t); }
-    // No OSD oculto, a fala branca continua no rodape. A cor escolhida no
-    // app nao substitui as cores do ASS, mas a legenda ainda deve ser desenhada.
+    // With the OSD hidden, the white line stays at the bottom. The color chosen in the
+    // app does not replace the ASS colors, but the subtitle must still be drawn.
     { int vivos = 0, x, y;
       for (y = 760; y < 1080; y++) for (x = 0; x < 1920; x++) {
         Uint8 *px = (Uint8 *)s->pixels + y * s->pitch + x * 3;
@@ -65,8 +65,8 @@ static void esconderControles(void) {
   for (i = 0; i < 80; i++) player_atualizar(1.f / 60.f, base + (Uint32)i * 16u);
   assert(!player_controles_visiveis());
 }
-// Sem video o relogio do player e `posSeg += dt` enquanto toca; um dt grande
-// e um salto. (SDLK_RIGHT com a barra em pe move o foco, nao o tempo.)
+// Without video the player's clock is `posSeg += dt` while playing; a large dt
+// is a jump. (SDLK_RIGHT with the bar standing moves the focus, not the time.)
 static void avancar(float seg) { player_atualizar(seg, SDL_GetTicks()); }
 static char *ler(const char *nome) {
   FILE *f = fopen(nome, "rb"); long n; char *s;
@@ -96,15 +96,15 @@ int main(int argc, char **argv) {
 
   { CatItem c; memset(&c, 0, sizeof c);
     snprintf(c.tipo, sizeof c.tipo, "movie"); snprintf(c.titulo, sizeof c.titulo, "Anime de teste");
-    // NUVIO_SHOT_EN=1: captura extra para as notas da release, com uma arte
-    // do pacote como fundo do player no lugar do fundo chapado.
+    // NUVIO_SHOT_EN=1: extra capture for the release notes, with a package
+    // art as the player background in place of the flat background.
     if (en && *en == '1') snprintf(c.backdrop, sizeof c.backdrop, "deploy/app/art/19.jpg");
     cat_definir(&c, 1); }
   player_abrir(0, NULL);
-  // "Fonte morta que voltou": e o unico caminho publico que poe o player a
-  // TOCAR sem video, e tocando o tempo anda.
+  // "Dead source that came back": it is the only public path that makes the player
+  // PLAY without video, and while playing the time moves.
   player_erro_fonte(); player_limpar_erro_fonte();
-  // Padrao de fabrica da folha e cor NAO tocada: o arquivo manda na cor.
+  // Sheet factory default and color NOT touched: the file decides the color.
   *player_leg_estilo() = (VideoLegendaEstilo){ 100, 0, 0, 5, 2, 0, 0, 0 };
   player_leg_estilo_tocou(PLR_LEG_NADA);
   corpo = ler("tests/fixtures/ass/posicionado.ass");
@@ -121,16 +121,16 @@ int main(int argc, char **argv) {
   // t=21: enfase (\b, \i) numa fala so
   avancar(10.f);
   snprintf(nome, sizeof nome, "%s-enfase.bmp", saida); captura(nome, w);
-  // \pos(640,100) em 1280x720 -> (960,150) na tela, vermelho. O evento vive
-  // em 12..13 s: legenda de teste deslocada para 30..36 s.
+  // \pos(640,100) in 1280x720 -> (960,150) on screen, red. The event lives
+  // at 12..13 s: test subtitle shifted to 30..36 s.
   { corpo = ler("tests/fixtures/ass/posicionado.ass");
     char *q = strstr(corpo, "0:00:12.00,0:00:13.00"); assert(q);
     memcpy(q, "0:00:30.00,0:00:36.00", 21);
     legenda_definir_corpo(corpo); free(corpo); }
   avancar(10.f);
   snprintf(nome, sizeof nome, "%s-pos.bmp", saida); captura(nome, w);
-  // A PESSOA MEXEU NA COR (verde): no ASS a cor do arquivo continua valendo,
-  // inclusive no letreiro amarelo. Volta a t=10.
+  // THE PERSON TOUCHED THE COLOR (green): in ASS the file's color still holds,
+  // including on the yellow sign. Back to t=10.
   player_leg_estilo()->cor = 2; player_leg_estilo_tocou(PLR_LEG_COR);
   { corpo = ler("tests/fixtures/ass/posicionado.ass");
     char *q = strstr(corpo, "0:00:10.00,0:00:14.00"); assert(q);
@@ -144,8 +144,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-osd-oculto.bmp", saida);
   { int claros = captura(nome, w); assert(claros > 10); printf("legenda oculta: %d pixels claros\n", claros); }
   if (en && *en == '1') {
-    // Mesmos estilos do fixture, falas em ingles, OSD ja escondido; o
-    // tempo aqui passa de 40 s, dai a janela 30..120 s.
+    // Same styles as the fixture, lines in English, OSD already hidden; the
+    // time here goes past 40 s, hence the 30..120 s window.
     static const char *ASS_EN =
       "[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\n\n"
       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
@@ -160,8 +160,8 @@ int main(int argc, char **argv) {
     player_leg_estilo_tocou(PLR_LEG_NADA);
     snprintf(nome, sizeof nome, "%s-en.bmp", saida); captura(nome, w);
   }
-  // O SRT e a legenda embutida em texto compartilham esta folha. Esta imagem
-  // permite conferir corpo, base de 8vh e sombra contra o Enhanced webOS.
+  // SRT and the embedded text subtitle share this sheet. This image
+  // lets us check body, 8vh base and shadow against Enhanced webOS.
   { static const char *SRT =
       "1\n00:00:00,000 --> 00:02:00,000\n"
       "A legenda deve parecer a do Netflix.\n"

@@ -8,8 +8,8 @@ int legsync_marcar(LegSync *s, double video, double legenda, int *atrasoMs) {
   int i, pos = 0;
   if (!s || !atrasoMs || !isfinite(video) || !isfinite(legenda) || video < 0 || legenda < 0)
     return 0;
-  // Uma marca perto da anterior e um novo ajuste de atraso, nao uma medida
-  // confiavel de FPS. A pessoa pode ter selecionado a fala adjacente.
+  // A mark near the previous one is a new delay adjustment, not a
+  // reliable FPS measurement. The person may have selected the adjacent line.
   for (i = 0; i < s->n; i++) if (fabs(video - s->video[i]) < 120.0) {
     legsync_limpar(s);
     break;
@@ -27,8 +27,8 @@ int legsync_marcar(LegSync *s, double video, double legenda, int *atrasoMs) {
     return legsync_marcar(s, video, legenda, atrasoMs);
   }
   while (pos < s->n && s->video[pos] < video) pos++;
-  // Um pareamento errado nao pode produzir uma taxa absurda para o resto do
-  // filme. 0,94..1,06 inclui as conversoes 23,976/25 e 25/23,976.
+  // A wrong pairing cannot produce an absurd rate for the rest of the
+  // movie. 0.94..1.06 includes the 23.976/25 and 25/23.976 conversions.
   if (pos > 0) {
     double taxa = (legenda - s->legenda[pos-1]) / (video - s->video[pos-1]);
     if (taxa < .94 || taxa > 1.06) return 0;
@@ -38,7 +38,7 @@ int legsync_marcar(LegSync *s, double video, double legenda, int *atrasoMs) {
     if (taxa < .94 || taxa > 1.06) return 0;
   }
   if (s->n == LEGSYNC_MAX_PONTOS) {
-    // Mantem o primeiro ponto (base do atraso manual) e os mais recentes.
+    // Keeps the first point (base of the manual delay) and the most recent ones.
     memmove(s->video + 1, s->video + 2, (LEGSYNC_MAX_PONTOS-2) * sizeof(double));
     memmove(s->legenda + 1, s->legenda + 2, (LEGSYNC_MAX_PONTOS-2) * sizeof(double));
     s->n--;

@@ -1,12 +1,13 @@
 #!/bin/bash
-# Testes da conta. PRECISAM DE REDE: falam com o servidor de verdade.
+# Account tests. NEED NETWORK: they talk to the real server.
 #
 #   bash tests/conta.sh
 #
-# O de ajustes nao precisa de rede. O de logout abre uma sessao ANONIMA e a grava como se fosse de usuario. Nao e
-# gambiarra de teste: o usuario anonimo tem conta real no servidor (o proprio
-# app web faz isso antes de pedir o codigo de login), com addons semeados. E o
-# unico jeito de exercitar o ciclo inteiro sem alguem autorizando no celular.
+# The settings one doesn't need network. The logout one opens an ANONYMOUS session and stores it as if it were a user's. It isn't a
+# test hack: the anonymous user has a real account on the server (the web app
+# itself does this before asking for the login code), with seeded addons. It's
+# the only way to exercise the whole cycle without someone authorizing on the
+# phone.
 set -e
 cd "$(dirname "$0")/.."
 ENV_D=$(tools/env.sh)

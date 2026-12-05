@@ -1,4 +1,4 @@
-// Ver listas.h para o que cada fonte entrega de verdade. Aqui fica o COMO.
+// See listas.h for what each source really delivers. Here lives the HOW.
 #include "listas.h"
 #include "trakt.h"
 #include "simklauth.h"
@@ -16,18 +16,18 @@
 #include <strings.h>
 #include <pthread.h>
 
-// A TABELA E COMPARTILHADA COM UM FIO DE REDE, entao tudo que a tela le passa
-// por esta trava. E a mesma disciplina de vtTrava em descoberta.c: o fio
-// escreve o lote inteiro de uma vez e a tela nunca ve meia lista.
+// THE TABLE IS SHARED WITH A NETWORK THREAD, so everything the screen reads goes through
+// this lock. It is the same discipline as vtTrava in descoberta.c: the thread
+// writes the whole batch at once and the screen never sees half a list.
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static LstLista  tabela[LST_MAX];
 static int       nTabela;
 static char      aviso[160];
 static int       fioVivo;
-static unsigned  geracao;          // invalida o resultado de um pedido trocado
+static unsigned  geracao;          // invalidates the result of a replaced request
 
-// O QUE ESTE FIO FOI PEDIR. Copiado sob trava antes de sair, para o fio nunca
-// ler um pedido que a pessoa ja trocou.
+// WHAT THIS THREAD WENT TO REQUEST. Copied under the lock before leaving, so the thread never
+// reads a request the person already replaced.
 enum { PED_NADA = 0, PED_TRAKT_MINHAS, PED_TRAKT_BUSCA, PED_SIMKL_ITENS };
 static int  pedido;
 static char termoBusca[96];
@@ -36,7 +36,7 @@ static char termoBusca[96];
 
 typedef struct {
   int  fonte;
-  char id[96];       // traktId em texto, colId, ou o estado do Simkl
+  char id[96];       // traktId as text, colId, or the Simkl state
   char midia[8];
   int  naHome;
   char titulo[128];
@@ -55,9 +55,9 @@ const char *lst_arquivo(void) {
   return nome;
 }
 
-// Campo de TSV: tabulacao e quebra viram espaco. Um titulo de lista com
-// tabulacao dentro parte a linha em duas e a leitura seguinte pega lixo — a
-// mesma guarda que agenda.c ja tem.
+// TSV field: tab and line break become a space. A list title with a
+// tab inside splits the line in two and the next read gets garbage — the
+// same guard agenda.c already has.
 static void limpo(char *dst, size_t tam, const char *s) {
   size_t i = 0;
   if (!tam) return;
@@ -67,9 +67,9 @@ static void limpo(char *dst, size_t tam, const char *s) {
   dst[i] = 0;
 }
 
-// A CHAVE de uma lista, que e o que sobrevive no arquivo. O id do Trakt e
-// numerico, o da colecao e texto e o do Simkl e o nome do estado: um so campo
-// cobre os tres porque eles nunca se misturam (a fonte vai na mesma linha).
+// The KEY of a list, which is what survives in the file. The Trakt id is
+// numeric, the collection's is text and the Simkl's is the state name: a single field
+// covers the three because they never mix (the source goes on the same line).
 static void chaveDe(const LstLista *l, char *dst, size_t n) {
   if (!l) { if (n) dst[0] = 0; return; }
   if (l->fonte == LST_TRAKT)      snprintf(dst, n, "%ld", l->traktId);
@@ -92,8 +92,8 @@ static void gravarFixas(void) {
   char txt[LST_FIX_MAX * 320 + 256];
   size_t k = 0;
   int i;
-  // O comentario vai NO ARQUIVO, pelo mesmo motivo de fileiras.c: quem o
-  // encontrar primeiro sera alguem depurando a TV de outra pessoa.
+  // The comment goes IN THE FILE, for the same reason as in fileiras.c: whoever
+  // finds it first will be someone debugging another person's TV.
   k += (size_t)snprintf(txt + k, sizeof txt - k,
       "# Listas fixadas na Biblioteca deste perfil.\n"
       "# fonte\\tid\\tmidia\\tnaHome\\ttitulo\\tautor\n");
@@ -131,9 +131,9 @@ static void lerFixas(void) {
       if (f->id[0] && f->titulo[0]) nFixas++; }
   }
   free(b);
-  // TROCA DE PERFIL: as pastas que a Home recebe sao as do perfil ATIVO. Sem
-  // reaplicar aqui, quem trocasse de perfil continuaria com as fileiras do
-  // perfil anterior ate reabrir a Biblioteca.
+  // PROFILE SWITCH: the folders the Home receives are the ACTIVE profile's. Without
+  // reapplying here, whoever switched profile would keep the previous profile's rows
+  // until reopening the Library.
   aplicarHome();
 }
 
@@ -160,9 +160,9 @@ int lst_alternar_fixada(const LstLista *l) {
   lerFixas();
   i = acharFixa(l);
   if (i >= 0) {
-    // Desfixar tambem tira da Home: a fileira existia porque a lista estava
-    // fixada aqui. Deixar a fileira orfa daria uma linha na home que nenhuma
-    // tela sabe mais desligar.
+    // Unpinning also removes it from the Home: the row existed because the list was
+    // pinned here. Leaving the row orphaned would give a line on the home that no
+    // screen knows how to turn off anymore.
     memmove(&fixas[i], &fixas[i + 1], sizeof fixas[0] * (size_t)(nFixas - i - 1));
     nFixas--;
     gravarFixas();
@@ -186,9 +186,9 @@ int lst_aceita_home(const LstLista *l, const char **porque) {
   if (porque) *porque = "";
   if (!l) return 0;
   if (l->fonte == LST_SIMKL) {
-    // Ver listas.h: a fileira de colecao sabe pedir catalogo de addon, TMDB e
-    // Trakt. Nao ha provedor Simkl em descoberta.c, e inventar um aqui seria
-    // um segundo mecanismo de fileira para manter.
+    // See listas.h: the collection row knows how to request addon catalog, TMDB and
+    // Trakt. There is no Simkl provider in descoberta.c, and inventing one here would be
+    // a second row mechanism to maintain.
     if (porque) *porque = "A Home ainda não busca listas do Simkl";
     return 0;
   }
@@ -203,15 +203,15 @@ int lst_aceita_home(const LstLista *l, const char **porque) {
   return 1;
 }
 
-// A LISTA VIRA PASTA DE COLECAO. Nao ha formato novo: e o mesmo ColSource que
-// colecoes.c monta quando o editor do site grava provider "trakt", e por isso
-// desc_vertudo_fonte busca os itens sem uma linha de codigo nova.
+// THE LIST BECOMES A COLLECTION FOLDER. There is no new format: it is the same ColSource that
+// colecoes.c builds when the site's editor saves provider "trakt", and that is why
+// desc_vertudo_fonte fetches the items without a new line of code.
 #define LST_GRUPO_HOME "Minhas listas"
 
 static void aplicarHome(void) {
-  // ColFolder inclui 32 fontes; 24 pastas excedem a pilha da SDLThread no
-  // Android TV antes mesmo de entrar no laco. col_extra_definir copia o lote,
-  // entao a area temporaria pode ser liberada logo apos a chamada.
+  // ColFolder includes 32 sources; 24 folders exceed the SDLThread's stack on
+  // Android TV even before entering the loop. col_extra_definir copies the batch,
+  // so the temporary area can be freed right after the call.
   ColFolder *pastas = calloc(LST_FIX_MAX, sizeof *pastas);
   int n = 0, i;
   if (!pastas) { col_extra_definir(NULL, 0); return; }
@@ -244,18 +244,18 @@ int lst_alternar_home(const LstLista *l) {
   const char *porque;
   if (!lst_aceita_home(l, &porque)) return 0;
   lerFixas();
-  // Levar para a Home IMPLICA fixar: a pasta que a Home desenha e montada a
-  // partir da linha do arquivo, e sem a linha nao ha o que montar.
+  // Taking it to the Home IMPLIES pinning: the folder the Home draws is built
+  // from the file's line, and without the line there is nothing to build.
   i = acharFixa(l);
   if (i < 0) { if (!lst_alternar_fixada(l)) return 0; i = acharFixa(l); }
   if (i < 0) return 0;
   fixas[i].naHome = !fixas[i].naHome;
   gravarFixas();
   if (l->fonte == LST_NUVIO) {
-    // A pasta Nuvio JA e uma colecao e ja tem fileira propria na Home — a do
-    // GRUPO dela. O que muda e o liga/desliga dessa fileira em fileiras.c, que
-    // e onde essa escolha mora para todas as outras fileiras da home. Criar uma
-    // segunda fileira para a mesma pasta a mostraria duas vezes.
+    // The Nuvio folder is ALREADY a collection and already has its own row on the Home — its
+    // GROUP's. What changes is the on/off of that row in fileiras.c, which
+    // is where that choice lives for all the other home rows. Creating a
+    // second row for the same folder would show it twice.
     char chave[192] = "";
     int j, k;
     for (j = 0; j < col_n(); j++) {
@@ -288,25 +288,25 @@ void lst_esquecer(void) {
 }
 
 void lst_esquecer_conta(void) {
-  // Apaga ANTES de soltar a memoria: lst_arquivo() depende de perfis_ativo(),
-  // que continua valendo aqui, e nao do que ficou em `perfilLido`.
+  // Delete BEFORE freeing the memory: lst_arquivo() depends on perfis_ativo(),
+  // which is still valid here, and not on what was left in `perfilLido`.
   dados_apagar(lst_arquivo());
   lst_esquecer();
 }
 
 // ------------------------------------------------------------ leitura JSON
 
-// VALOR CRU DE UMA CHAVE DE PROFUNDIDADE 1, e nao js_bruto.
+// RAW VALUE OF A DEPTH-1 KEY, and not js_bruto.
 //
-// js_bruto casa a PRIMEIRA ocorrencia do nome no texto, o que e certo nos
-// documentos rasos para os quais ele nasceu e errado aqui: o objeto de lista do
-// Trakt tem "ids" na raiz e OUTRO "ids" dentro de "user", e a ordem dos campos
-// na resposta nao e contrato de API nenhum. Trocada a ordem, o id da lista
-// viraria o slug do dono — em silencio, porque o sintoma seria uma lista que
-// abre vazia. E o mesmo motivo por que js_texto_raiz_em existe.
+// js_bruto matches the FIRST occurrence of the name in the text, which is right in the
+// shallow documents it was born for and wrong here: Trakt's list object
+// has "ids" at the root and ANOTHER "ids" inside "user", and the order of fields
+// in the response is no API contract. With the order swapped, the list's id
+// would become the owner's slug — silently, because the symptom would be a list
+// that opens empty. It is the same reason js_texto_raiz_em exists.
 //
-// Exige ':' depois do nome: sem isso `{"type":"list","list":{...}}` casaria com
-// o VALOR "list" antes de chegar na chave.
+// Requires ':' after the name: without that `{"type":"list","list":{...}}` would match
+// the VALUE "list" before reaching the key.
 static int brutoRaiz(const char *ini, const char *fim, const char *chave,
                      char *dst, size_t tam) {
   const char *p;
@@ -349,8 +349,8 @@ static int brutoRaiz(const char *ini, const char *fim, const char *chave,
   return 0;
 }
 
-// UM OBJETO DE LISTA DO TRAKT -> LstLista. Serve aos tres formatos porque os
-// tres carregam o MESMO objeto; o que muda e o envelope em volta.
+// A TRAKT LIST OBJECT -> LstLista. It serves the three formats because the
+// three carry the SAME object; what changes is the envelope around it.
 static int lerListaTrakt(const char *p, const char *f, LstLista *d) {
   memset(d, 0, sizeof *d);
   d->fonte = LST_TRAKT;
@@ -359,10 +359,10 @@ static int lerListaTrakt(const char *p, const char *f, LstLista *d) {
   js_texto_raiz_em(p, f, "name", d->titulo, sizeof d->titulo);
   if (!d->titulo[0]) return 0;
   js_texto_raiz_em(p, f, "description", d->descricao, sizeof d->descricao);
-  // `ids` E `user` sao objetos irmaos e os dois tem "slug". O id numerico vive
-  // em ids.trakt; o apelido do dono vive em user.username. Ler com js_num/
-  // js_texto crus casaria o primeiro que aparecesse no texto, entao cada um e
-  // lido DENTRO do seu objeto.
+  // `ids` AND `user` are sibling objects and both have "slug". The numeric id lives
+  // in ids.trakt; the owner's nickname lives in user.username. Reading with raw js_num/
+  // js_texto would match whichever appeared first in the text, so each one is
+  // read INSIDE its own object.
   { char ids[256] = "";
     if (brutoRaiz(p, f, "ids", ids, sizeof ids))
       d->traktId = (long)js_num(ids, ids + strlen(ids), "trakt", 0.0); }
@@ -374,10 +374,10 @@ static int lerListaTrakt(const char *p, const char *f, LstLista *d) {
   d->itens    = (int)js_num(p, f, "item_count", -1.0);
   d->curtidas = (int)js_num(p, f, "likes", -1.0);
   if (d->curtidas < 0) d->curtidas = (int)js_num(p, f, "like_count", -1.0);
-  // TIPO DE MIDIA: a lista do Trakt mistura filme e serie, e /lists/<id>/items
-  // pede UM tipo por vez (e assim que descoberta.c ja monta a URL). O padrao e
-  // filme e a tela oferece a troca — inventar "ambos" aqui seria prometer o que
-  // o caminho de busca nao faz.
+  // MEDIA TYPE: a Trakt list mixes movies and series, and /lists/<id>/items
+  // asks for ONE type at a time (that is how descoberta.c already builds the URL). The default is
+  // movie and the screen offers the switch — inventing "both" here would be promising what
+  // the search path does not do.
   snprintf(d->midia, sizeof d->midia, "MOVIE");
   return 1;
 }
@@ -399,11 +399,11 @@ int lst_ler_trakt(const char *json, int envelope) {
   return n;
 }
 
-// ITENS DO SIMKL. O envelope e {"movies":[{"movie":{...}}]} ou
-// {"shows":[{"show":{...}}]}; o que interessa do item e o titulo, o ano e o
-// ids.imdb — com o imdb, trakt_enfeitar_lote resolve arte e sinopse pelo
-// Cinemeta sem credencial nenhuma, que e o mesmo caminho da fileira "Continuar
-// assistindo".
+// SIMKL ITEMS. The envelope is {"movies":[{"movie":{...}}]} or
+// {"shows":[{"show":{...}}]}; what matters from the item is the title, the year and the
+// ids.imdb — with the imdb, trakt_enfeitar_lote resolves art and synopsis through
+// Cinemeta with no credential at all, which is the same path as the "Continuar
+// assistindo" row.
 int lst_ler_simkl_itens(const char *json, int serie, CatItem *dst, int max) {
   const char *vetor = serie ? "shows" : "movies";
   const char *interno = serie ? "show" : "movie";
@@ -435,17 +435,17 @@ int lst_ler_simkl_itens(const char *json, int serie, CatItem *dst, int max) {
 
 // ------------------------------------------------------------ fontes locais
 
-// NUVIO: as pastas de colecao da conta. Zero pedidos — ja estao em memoria
-// (sync_pull_collections -> col_definir_json). Uma pasta por lista, com o GRUPO
-// como autor: e assim que a pessoa reconhece de onde ela veio na conta.
+// NUVIO: the account's collection folders. Zero requests — they are already in memory
+// (sync_pull_collections -> col_definir_json). One folder per list, with the GROUP
+// as author: it is how the person recognizes where it came from in the account.
 static int montarNuvio(void) {
   int i, n = 0;
   for (i = 0; i < col_n() && n < LST_MAX; i++) {
     const ColFolder *f = col_folder(i);
     LstLista *d;
     if (!f || !f->title[0] || !f->nSources) continue;
-    // A pasta que ESTA TELA criou para a Home nao volta como "lista do Nuvio":
-    // ela e uma lista do Trakt fixada aqui, e apareceria duas vezes.
+    // The folder that THIS SCREEN created for the Home does not come back as a "Nuvio list":
+    // it is a Trakt list pinned here, and it would show up twice.
     if (!strcmp(f->group, LST_GRUPO_HOME)) continue;
     d = &tabela[n];
     memset(d, 0, sizeof *d);
@@ -463,8 +463,8 @@ static int montarNuvio(void) {
   return n;
 }
 
-// SIMKL: os cinco estados de acompanhamento. Nao ha pedido para LISTAR — os
-// estados sao fixos na API; so o que a pessoa abrir e baixado.
+// SIMKL: the five tracking states. There is no request to LIST — the
+// states are fixed in the API; only what the person opens is downloaded.
 static const struct { const char *estado; const char *rotulo; } SMK[] = {
   { "watching",    "Assistindo" },
   { "plantowatch", "Quero assistir" },
@@ -545,9 +545,9 @@ static void *fioListas(void *u) {
     if (trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave))
       corpo = rede_baixar_com("https://api.trakt.tv/users/me/lists", 15, cab);
   } else {
-    // PUBLICAS: so o client id do APLICATIVO, sem token — o mesmo cabecalho
-    // que descoberta.c usa em /lists/<id>/items e que o web usa em
-    // buildTraktHeaders. Quem nao tem conta do Trakt ainda consegue procurar.
+    // PUBLIC: only the APP's client id, no token — the same header
+    // that descoberta.c uses in /lists/<id>/items and that the web uses in
+    // buildTraktHeaders. Someone with no Trakt account can still search.
     const char *cli = nuvem_trakt_cliente();
     if (cli[0]) {
       char chave[200];
@@ -590,9 +590,9 @@ static void *fioListas(void *u) {
 static void disparar(int qual) {
   pthread_t t;
   pthread_mutex_lock(&trava);
-  // UM FIO PENDENTE NAO E MOTIVO PARA RECUSAR. `geracao` ja invalida o
-  // resultado dele na volta: recusar aqui deixaria a tela presa no resultado
-  // anterior se a pessoa trocasse de aba durante um pedido lento.
+  // A PENDING THREAD IS NOT A REASON TO REFUSE. `geracao` already invalidates its
+  // result on return: refusing here would leave the screen stuck on the previous
+  // result if the person switched tabs during a slow request.
   pedido = qual;
   geracao++;
   nTabela = 0;
@@ -636,12 +636,12 @@ int lst_n(void) {
   pthread_mutex_lock(&trava); v = nTabela; pthread_mutex_unlock(&trava);
   return v;
 }
-// COPIA, e nao ponteiro para a tabela: o fio de rede troca `tabela` inteira sob
-// trava, e um ponteiro cru viveria ate o proximo lote chegar no meio de um
-// quadro. O anel de quatro existe porque `lst_lista(0)` e `lst_lista(1)` na
-// MESMA expressao sao normais em quem desenha e comparam duas listas — com um
-// slot so, os dois ponteiros apontariam para a segunda. Nao e teoria: foi o que
-// o teste apanhou. O valor vale ate a QUINTA chamada seguinte.
+// COPY, not a pointer into the table: the network thread swaps the whole `tabela` under
+// the lock, and a raw pointer would live until the next batch arrived in the middle of a
+// frame. The ring of four exists because `lst_lista(0)` and `lst_lista(1)` in the
+// SAME expression are normal for whoever draws and compares two lists — with a
+// single slot, both pointers would point to the second one. It is not theory: it is what
+// the test caught. The value is valid until the FIFTH following call.
 const LstLista *lst_lista(int i) {
   static LstLista anel[4];
   static int vez;
@@ -701,8 +701,8 @@ static void *fioSimkl(void *u) {
     n = lst_ler_simkl_itens(corpo, serie, lote, LST_ITENS_MAX);
     free(corpo);
   }
-  // Arte pelo metahub (e Cinemeta so para texto), em lote e por imdb — o
-  // mesmo caminho do "Continuar assistindo", sem credencial do Trakt.
+  // Art through metahub (and Cinemeta only for text), in batch and by imdb — the
+  // same path as "Continuar assistindo", with no Trakt credential.
   if (n) n = trakt_enfeitar_lote(lote, n);
   pthread_mutex_lock(&itTrava);
   if (minha == itGeracao) {
@@ -748,8 +748,8 @@ void lst_abrir(const LstLista *l, const char *midia) {
     desc_vertudo_fonte(&s);
     return;
   }
-  // NUVIO: a pasta ja tem as fontes dela. A primeira e a que a tela de colecao
-  // (vertudo.c) tambem abriria — mesma regra, mesmo resultado.
+  // NUVIO: the folder already has its sources. The first is the one the collection screen
+  // (vertudo.c) would also open — same rule, same result.
   { int i;
     for (i = 0; i < col_n(); i++) {
       const ColFolder *f = col_folder(i);

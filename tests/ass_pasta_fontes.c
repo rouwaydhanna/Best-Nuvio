@@ -1,10 +1,10 @@
-// A PASTA DE FONTES DO SISTEMA NAO E SO DE FONTES.
+// THE SYSTEM FONTS FOLDER IS NOT ONLY FONTS.
 //
-// Log da C9 (1.4.6-dev): "[libass] Error opening memory font 'arib_mrg_v5-10.bin'"
-// e parecidas, uma por arquivo de firmware em /usr/share/fonts. O app passava a
-// pasta inteira ao libass (ass_set_fonts_dir), que le TODO arquivo como fonte.
-// Aqui: uma pasta com uma .ttf de verdade, uma .bin de firmware, um .txt, um
-// arquivo oculto e uma subpasta; so a .ttf pode chegar ao libass.
+// C9 log (1.4.6-dev): "[libass] Error opening memory font 'arib_mrg_v5-10.bin'"
+// and similar, one per firmware file in /usr/share/fonts. The app passed the
+// whole folder to libass (ass_set_fonts_dir), which reads EVERY file as a font.
+// Here: a folder with a real .ttf, a firmware .bin, a .txt, a hidden
+// file and a subfolder; only the .ttf may reach libass.
 //
 //   bash tests/ass_pasta_fontes.sh
 #include "../src/assrender.h"
@@ -55,7 +55,7 @@ int main(void) {
   n = assrender_ler_pasta_fontes(dir, cb, NULL, &ign);
   printf("  %d fonte(s), %d ignorado(s), ultima=%s\n", n, ign, ultimo);
   assert(n == 1 && vistas == 1 && !strcmp(ultimo, "InterDisplay-Regular.ttf"));
-  assert(ign == 2);   // a .bin e o .txt; a oculta e a subpasta nem sao olhadas
+  assert(ign == 2);   // the .bin and the .txt; the hidden one and the subfolder are not even looked at
   assert(assrender_ler_pasta_fontes("/nao/existe", cb, NULL, &ign) == 0 && ign == 0);
 
   snprintf(c, sizeof c, "rm -rf '%s'", dir);

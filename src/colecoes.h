@@ -1,90 +1,90 @@
 #ifndef NV_COLECOES_H
 #define NV_COLECOES_H
-// O perfil do relato tem 296 pastas em 14 colecoes. Cortar em 256 remove grupos
-// inteiros do fim da conta e da tela de Reordenar Home.
+// The reporter's profile has 296 folders in 14 collections. Cutting at 256 removes whole groups
+// from the end of the account and from the Reorder Home screen.
 #define COL_MAX 512
 #define COL_SOURCE_MAX 32
 typedef struct {
   char title[128], base[600], type[8], catId[96], genre[96]; char addonId[96];
-  // PROVEDOR NAO-ADDON (issue #44). Vazio = catalogo de addon, identificado por
-  // base/type/catId como sempre foi. O editor de colecoes do site tambem grava
-  // fontes "tmdb" e "trakt", que nao tem catalogo de addon equivalente: quem
-  // resolve e o vertudo, perguntando direto ao TMDB ou ao Trakt — ver
-  // desc_vertudo_fonte em descoberta.c.
+  // NON-ADDON PROVIDER (issue #44). Empty = addon catalog, identified by
+  // base/type/catId as it always was. The site's collection editor also saves
+  // "tmdb" and "trakt" sources, which have no equivalent addon catalog: whoever
+  // resolves them is vertudo, asking TMDB or Trakt directly — see
+  // desc_vertudo_fonte in descoberta.c.
   char prov[8];
   char tmdbTipo[16];   // LIST|COLLECTION|PERSON|DIRECTOR|COMPANY|NETWORK; vazio = discover
   long tmdbId;         // id da lista/colecao/pessoa/empresa/rede; 0 = discover puro
-  char midia[8];       // "MOVIE" | "TV" — escolhe o endpoint e o tipo do item
-  char ordenar[48];    // sort_by do TMDB / sort_by da lista Trakt
+  char midia[8];       // "MOVIE" | "TV" — picks the endpoint and the item's type
+  char ordenar[48];    // TMDB's sort_by / the Trakt list's sort_by
   char ordem[8];       // sort_how do Trakt: "asc" | "desc"
-  long traktLista;     // id da lista no Trakt
-  char filtros[384];   // objeto "filters" cru; o montador da URL traduz
+  long traktLista;     // list id on Trakt
+  char filtros[384];   // raw "filters" object; the URL builder translates it
 } ColSource;
 typedef struct {
   char id[96], title[128], group[64], cover[512], hero[512], logo[512];
-  char groupId[64];   /* id da colecao no web; a chave de ordem da conta e collection_<groupId> */
+  char groupId[64];   /* collection id on the web; the account's order key is collection_<groupId> */
   char frameDir[600];
   char detailHero[512];
-  /* GIF de foco que a CONTA manda (focusGifUrl). O PACOTE nao guarda URL:
-     tools/import-collections.mjs ja converte o GIF em 001.jpg..090.jpg na
-     importacao, e o que sobra dele aqui e frames+frameDir. Vazio quando a
-     conta nao mandou o campo ou mandou focusGifEnabled:false. Ver src/gif.h
-     para onde isso anima (Tizen) e onde nao anima (webOS). */
+  /* Focus GIF that the ACCOUNT sends (focusGifUrl). The PACKAGE does not keep a URL:
+     tools/import-collections.mjs already converts the GIF into 001.jpg..090.jpg at
+     import, and what is left of it here is frames+frameDir. Empty when the
+     account did not send the field or sent focusGifEnabled:false. See src/gif.h
+     for where this animates (Tizen) and where it does not (webOS). */
   char focusGif[512];
   int editorial; /* 1: legacy vector export; 2: approved cinematic image pair */
-  int local;     /* 1: veio do collections.json do pacote (arte e ajustes curados aqui) */
-  /* 1: pasta ACRESCENTADA PELO APP, nao vinda da conta nem do pacote. Ver
-     col_extra_definir: e a marca que permite reinjeta-la depois de cada
-     reconstrucao sem duplicar. */
+  int local;     /* 1: came from the package's collections.json (curated art and settings here) */
+  /* 1: folder ADDED BY THE APP, neither from the account nor from the package. See
+     col_extra_definir: it is the mark that allows re-injecting it after each
+     rebuild without duplicating. */
   int extra;
   int frames, hideTitle, nSources;
   ColSource sources[COL_SOURCE_MAX];
 } ColFolder;
 int col_carregar(const char *dir);
-/* Pastas que o PROPRIO APP acrescenta (hoje: as listas do Trakt que a
-   Biblioteca levou para a Home — ver src/listas.c).
+/* Folders that the APP ITSELF adds (today: the Trakt lists that the
+   Library brought to the Home — see src/listas.c).
 
-   POR QUE PRECISA EXISTIR. col_definir_json RECONSTROI folders[] do zero a cada
-   pull da conta. Uma pasta acrescentada por fora some no primeiro sync, e o
-   sintoma seria a fileira da lista fixada desaparecendo da home sozinha alguns
-   segundos depois do arranque — defeito mudo e intermitente, do mesmo tipo do
-   #18. Guardadas aqui, elas sao REINJETADAS depois de cada reconstrucao.
+   WHY IT HAS TO EXIST. col_definir_json REBUILDS folders[] from scratch on every
+   account pull. A folder added from outside vanishes on the first sync, and the
+   symptom would be the pinned list's row disappearing from the home by itself a few
+   seconds after startup — a silent, intermittent defect, of the same kind as
+   #18. Kept here, they are RE-INJECTED after each rebuild.
 
-   Substitui o conjunto inteiro (n=0 limpa). Devolve quantas ficaram. */
+   Replaces the whole set (n=0 clears). Returns how many remained. */
 #define COL_EXTRA_MAX 24
 int col_extra_definir(const ColFolder *v, int n);
-// Colecoes da CONTA (sync_pull_collections), no shape do collectionsStore.js do
-// web: collections[{id,title,backdropImageUrl,folders[{id,title,coverImageUrl,
+// The ACCOUNT's collections (sync_pull_collections), in the shape of the web's collectionsStore.js:
+// collections[{id,title,backdropImageUrl,folders[{id,title,coverImageUrl,
 // heroBackdropUrl,titleLogoUrl,hideTitle,sources[{provider,addonBaseUrl,type,
-// catalogId,title,genre}]}]}]. Aceita o array, o objeto {collections}, a linha
-// da RPC ({collections_json}) e collections_json como STRING escapada. Vazio
-// nao apaga as locais (mesma regra dos addons). Devolve quantas pastas entraram.
+// catalogId,title,genre}]}]}]. Accepts the array, the {collections} object, the
+// RPC row ({collections_json}) and collections_json as an escaped STRING. Empty
+// does not erase the local ones (same rule as the addons). Returns how many folders went in.
 int col_definir_json(const char *json);
-// Chave de fileira de um grupo: collection_<id da colecao> quando a colecao
-// tem id (web e catordem usam o id), senao collection_<titulo do grupo>.
+// A group's row key: collection_<collection id> when the collection
+// has an id (web and catordem use the id), otherwise collection_<group title>.
 void col_chave_grupo(const char *group, char *dst, unsigned n);
-// Colecoes efetivamente recebidas da conta; a arte local pode substitui-las
-// sem mudar esta resposta. Usado quando o perfil escolheu so colecoes na Home.
+// Collections actually received from the account; the local art may replace them
+// without changing this answer. Used when the profile chose only collections on the Home.
 int col_tem_conta(void);
 int col_tem_chave_grupo(const char *chave);
 int col_n(void);
-// Muda sempre que o conjunto de pastas muda. Quem decide remontar a tela deve
-// olhar ISTO e nao col_n(): trocar N pastas por outras N mantem o numero.
+// Changes whenever the set of folders changes. Whoever decides to reassemble the screen should
+// look at THIS and not col_n(): swapping N folders for another N keeps the number.
 unsigned col_revisao(void);
 const ColFolder *col_folder(int i);
 int col_grupo(const char *nome, int *indices, int max);
-// addonId dominante do grupo (1) ou "" quando as fontes sao de addons
-// diferentes / nao sao de addon (0). Ver a definicao.
+// the group's dominant addonId (1) or "" when the sources are from different
+// addons / are not addon sources (0). See the definition.
 int col_grupo_addon(const char *nome, char *dst, unsigned n);
 const ColFolder *col_por_catalogo(const char *base, const char *type, const char *id);
-// Fontes de colecao ainda sem base resolvida. Ver a nota em colecoes.c: zero
-// significa que toda colecao ja pode engolir o catalogo dela.
+// Collection sources still without a resolved base. See the note in colecoes.c: zero
+// means every collection can already swallow its catalog.
 int col_fontes_sem_base(void);
-// Despeja ate `max` fontes com a base REDIGIDA, para comparar os dois lados.
+// Dumps up to `max` sources with the base REDACTED, to compare the two sides.
 void col_despejar_fontes(int max);
-// Ate onde a fileira (base,type,id) chegou ao procurar colecao: 0 nenhuma base
-// igual, 1 so a base, 2 base+type, 3 os tres (e entao o grupo e que esta
-// oculto). Preenche `grupo` com o nome do grupo do melhor casamento.
+// How far the row (base,type,id) got when looking for a collection: 0 no equal
+// base, 1 only the base, 2 base+type, 3 all three (and then the group is what is
+// hidden). Fills `grupo` with the group name of the best match.
 int col_diagnostico(const char *base, const char *type, const char *id,
                     char *grupo, unsigned n);
 void col_cor(const ColFolder *f, float *r, float *g, float *b);

@@ -1,31 +1,31 @@
-// O CAMINHO DE ARTE QUE O DESENHO SEGURA NAO PODE MORRER NO MEIO DO QUADRO.
+// THE ART PATH HELD BY DRAWING MUST NOT DIE IN THE MIDDLE OF THE FRAME.
 //
-// O log de campo (LG, 1.3.3, 1.4.1 e 1.4.3) mostrou o cache de textura
-// tentando abrir um "caminho" que era lixo binario:
+// The field log (LG, 1.3.3, 1.4.1 and 1.4.3) showed the texture cache trying
+// to open a "path" that was binary garbage:
 //
 //   [tex] decode falhou (Couldn't open ���̑C) tam=-1 magica=00000000: ���̑C
 //
-// logo depois de a home ser remontada com os catalogos dos addons. O cache
-// copia a string na hora do pedido (tex_obter_limite), entao o lixo ja veio de
-// quem pediu. E quem pede, na home, passa `item->backdrop` cru — um ponteiro
-// para DENTRO do bloco de itens do catalogo, obtido por cat_item() no fio de
-// desenho, sem trava.
+// right after the home was reassembled with the addons' catalogs. The cache
+// copies the string at request time (tex_obter_limite), so the garbage already
+// came from whoever asked. And whoever asks, on the home, passes the raw
+// `item->backdrop` — a pointer INTO the catalog's item block, obtained by
+// cat_item() on the draw thread, without a lock.
 //
-// O bloco era trocado no fio da descoberta (cat_definir_tudo,
-// cat_trocar_continuar, cat_acrescentar*) e o antigo morria na troca
-// SEGUINTE. Duas trocas dentro de um quadro — a publicacao por fileira no
-// arranque, ou a montagem publicando junto do fio de "Continuar assistindo" —
-// liberavam o bloco em que o quadro ainda estava lendo. `backdrop` e o
-// PRIMEIRO campo do CatItem: o backdrop do item 0 e o primeiro byte do bloco,
-// justamente onde o malloc escreve o ponteiro da lista livre. Por isso o lixo
-// tinha poucos bytes e terminava num NUL.
+// The block was swapped on the discovery thread (cat_definir_tudo,
+// cat_trocar_continuar, cat_acrescentar*) and the old one died at the NEXT
+// swap. Two swaps within one frame — per-row publication at startup, or the
+// assembly publishing alongside the "Continue watching" thread — freed the
+// block the frame was still reading. `backdrop` is the FIRST field of CatItem:
+// item 0's backdrop is the first byte of the block, exactly where malloc
+// writes the free-list pointer. That's why the garbage was only a few bytes
+// and ended in a NUL.
 //
-// O QUE ESTE TESTE PROVA (rode com SANITIZE=1 para o ASan acusar o uso):
-//   1. um ponteiro de arte pego no comeco do quadro sobrevive a VARIAS trocas
-//      dentro do mesmo quadro;
-//   2. o mesmo vale misturando os tres tipos de troca;
-//   3. o bloco aposentado e liberado depois que o quadro seguinte comecou —
-//      a memoria nao cresce sem limite.
+// WHAT THIS TEST PROVES (run with SANITIZE=1 so ASan flags the use):
+//   1. an art pointer taken at the start of the frame survives SEVERAL swaps
+//      within the same frame;
+//   2. the same holds mixing the three kinds of swap;
+//   3. the retired block is freed after the next frame has started —
+//      memory doesn't grow without bound.
 //
 //   SANITIZE=1 bash tests/catvida.sh
 #include "../src/catalogo.h"
@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// --- DUBLES (os mesmos de tests/catfileira.c) --------------------------------
+// --- DOUBLES (the same as tests/catfileira.c) --------------------------------
 int         ajustes_idioma_ingles(void) { return 0; }
 const char *i18n(const char *s)         { return s; }
 const char *dados_dir(void)             { return ""; }
@@ -65,8 +65,8 @@ static void publicar(int geracao) {
   cat_definir_tudo(lote, N_ITENS, fil, 1);
 }
 
-// O que tex_obter_limite faz com o caminho logo na entrada: percorre a string
-// inteira (hashCaminho) e a copia para o slot.
+// What tex_obter_limite does with the path right at entry: walks the whole
+// string (hashCaminho) and copies it into the slot.
 static void pedirTextura(const char *caminho, char *slot, size_t n) {
   unsigned long h = 2166136261UL;
   const char *s;
@@ -79,21 +79,22 @@ static void pedirTextura(const char *caminho, char *slot, size_t n) {
 int main(void) {
   char slot[512];
 
-  // 1. Duas publicacoes da descoberta dentro de UM quadro da home.
+  // 1. Two discovery publications within ONE home frame.
   publicar(1);
   cat_quadro();
   {
     const CatItem *ci = cat_item(0);          // home: arte_por_identidade(0)
     const char *arte = ci->backdrop;           // artehero_url_card: cru
     publicar(2);                               // fio da descoberta
-    publicar(3);                               // de novo, no mesmo quadro
+    publicar(3);                               // again, in the same frame
     pedirTextura(arte, slot, sizeof slot);     // desenhaArteHero -> tex_obter_hero
     assert(!strcmp(slot, "https://images.metahub.space/background/medium/tt0000010/img"));
     printf("ok  arte pega no quadro sobrevive a duas trocas no mesmo quadro\n");
   }
 
-  // 2. Os tres tipos de troca, cada um com seu lixo antes: a mistura liberava
-  //    pela troca "do outro tipo" um bloco que o quadro ainda lia.
+  // 2. The three kinds of swap, each with its own garbage beforehand: the mix
+  //    freed, through the swap "of the other kind", a block the frame was
+  //    still reading.
   cat_quadro();
   {
     const char *arte = cat_item(0)->backdrop;
@@ -113,14 +114,15 @@ int main(void) {
     printf("ok  sete trocas misturadas no mesmo quadro nao matam a arte em uso\n");
   }
 
-  // 3. Passados os quadros, o que foi aposentado e liberado de fato.
+  // 3. After the frames pass, what was retired is actually freed.
   cat_quadro();
   cat_quadro();
   assert(cat_blocos_aposentados() <= 1);
   printf("ok  blocos aposentados sao liberados na virada do quadro (%d restando)\n",
          cat_blocos_aposentados());
 
-  // 4. Sem quadro nenhum (fio de desenho parado), o teto segura a memoria.
+  // 4. With no frames at all (draw thread stalled), the ceiling holds memory
+  //    down.
   {
     int k;
     for (k = 0; k < 50; k++) publicar(10 + k);

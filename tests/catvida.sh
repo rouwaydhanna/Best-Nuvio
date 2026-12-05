@@ -1,10 +1,10 @@
 #!/bin/bash
-# Arte segurada pelo desenho sobrevive as trocas do catalogo no mesmo quadro.
+# Art held by drawing survives catalog swaps within the same frame.
 #
 #   SANITIZE=1 bash tests/catvida.sh
 #
-# So src/catalogo.c, como tests/catfileira.sh. Com SANITIZE=1 o ASan acusa
-# heap-use-after-free se um bloco que o quadro ainda le for liberado.
+# Only src/catalogo.c, like tests/catfileira.sh. With SANITIZE=1 ASan flags a
+# heap-use-after-free if a block the frame is still reading gets freed.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

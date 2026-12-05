@@ -14,14 +14,15 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
-/* A PASTA DE FONTES DO SISTEMA NAO E SO DE FONTES. Na C9, /usr/share/fonts
- * traz tabelas do firmware (arib_mrg_v5-10.bin e parecidas) ao lado das .ttf.
- * ass_set_fonts_dir entregava TUDO ao libass como fonte em memoria, e cada
- * arquivo que nao e fonte virava "[libass] Error opening memory font" no log
- * — alem de ser lido inteiro para a memoria por nada. Aqui a pasta e lida
- * pelo app, com o mesmo criterio do libass (arquivo regular, sem ponto no
- * comeco, sem descer em subpasta), mas so passa o que tem assinatura de fonte
- * TrueType/OpenType: 00 01 00 00, "OTTO", "true", "typ1" ou colecao "ttcf". */
+/* THE SYSTEM FONTS FOLDER IS NOT JUST FONTS. On C9, /usr/share/fonts
+ * contains firmware tables (arib_mrg_v5-10.bin and similar) next to the .ttf
+ * files. ass_set_fonts_dir handed EVERYTHING to libass as an in-memory font,
+ * and each file that is not a font became "[libass] Error opening memory font"
+ * in the log — besides being read whole into memory for nothing. Here the
+ * folder is read by the app, with the same criterion as libass (regular file,
+ * no leading dot, not descending into subfolders), but only passes what has a
+ * TrueType/OpenType signature: 00 01 00 00, "OTTO", "true", "typ1" or the
+ * "ttcf" collection. */
 int assrender_bytes_sao_fonte(const void *dados, size_t n) {
   const unsigned char *p = (const unsigned char *)dados;
   if (!p || n < 4) return 0;
@@ -91,9 +92,9 @@ typedef struct {
   int count;
   unsigned generation, serial;
   size_t bytes;
-  long long ms;          // instante (relogio do video) que este quadro mostra
-  long long inicioMax;   // maior Start dos eventos vivos em ms; -1 sem evento
-  float ox, oy;          // canto da area do video na tela quando foi renderizado
+  long long ms;          // instant (video clock) that this frame shows
+  long long inicioMax;   // largest Start of the live events in ms; -1 no event
+  float ox, oy;          // corner of the video area on screen when it was rendered
 } AssCpuFrame;
 
 static pthread_mutex_t assTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -119,15 +120,15 @@ static AssTex *assTex;
 static int assTexCap;
 static int assTexResetar;
 static int assFrameW, assFrameH;
-/* AREA DO VIDEO. O libass desenhava num quadro 1920x1080 fixo, como se o video
- * ocupasse a tela inteira: num 4:3 uma placa em \pos(64,48) caia em x=195,
- * DENTRO da barra preta (o video comeca em x=240); num 2.39:1 caia na barra de
- * cima e 33 % maior. O quadro do libass agora e o retangulo em que o video
- * aparece, e o storage e o tamanho do quadro decodificado — o que o mpv faz e
- * o que o ass.js do app web faz com resampling "video_height".
- * O fio grafico PEDE (layPed*, sob assFilaTrava) e o worker APLICA antes do
- * proximo render (layApl*, sob assTrava): o fio grafico nunca espera um
- * ass_render_frame para mudar o layout. */
+/* VIDEO AREA. libass drew on a fixed 1920x1080 frame, as if the video took up
+ * the whole screen: on a 4:3 a sign at \pos(64,48) landed at x=195, INSIDE the
+ * black bar (the video starts at x=240); on a 2.39:1 it landed on the top bar
+ * and 33 % larger. libass's frame is now the rectangle in which the video
+ * appears, and the storage is the size of the decoded frame — what mpv does and
+ * what the web app's ass.js does with "video_height" resampling.
+ * The graphics thread REQUESTS (layPed*, under assFilaTrava) and the worker
+ * APPLIES before the next render (layApl*, under assTrava): the graphics thread
+ * never waits for an ass_render_frame to change the layout. */
 static float layPedX, layPedY;
 static int layPedW = 1920, layPedH = 1080, layPedVW = 1920, layPedVH = 1080;
 static double layPedEscala = 1.0;
@@ -139,17 +140,18 @@ static int assNegrito, assSombra = 1;
 static int assCorDialogo = 0xffffff, assFundoDialogo, assPosDialogo = 5;
 static unsigned long long assUltimoRenderUs;
 static size_t assBytesQuadro;
-/* Quadro PUBLICADO por ultimo (epoch + geracao): com o `changed` do libass em
- * zero, o quadro novo e identico a ele e nao precisa ser copiado, publicado
- * nem reenviado a GPU. */
+/* Frame PUBLISHED last (epoch + generation): with libass's `changed` at zero,
+ * the new frame is identical to it and does not need to be copied, published
+ * or resent to the GPU. */
 static unsigned assProduzidoEpoch, assProduzidoGeracao;
 static int assProduziu;
-/* Textura: serial do quadro cujas imagens estao nas texturas e a cor usada.
- * Reenviar tudo a cada quadro (o que se fazia) custa a conversao RGBA de
- * todos os glifos 60 vezes por segundo. */
+/* Texture: serial of the frame whose images are in the textures and the color
+ * used. Resending everything every frame (what used to be done) costs the RGBA
+ * conversion of all glyphs 60 times per second. */
 static unsigned assTexSerial;
 static int assTexCorChave = -1;
-/* Medidas (#92): o dono ve "atrasada e piscando"; o log precisa dizer quanto. */
+/* Measurements (#92): the owner sees "late and flickering"; the log needs to
+ * say by how much. */
 static struct {
   long quadros, trocas, renders, iguais, piscas, vaziosPisca, falas;
   unsigned long long renderSomaUs, renderMaxUs;
@@ -172,32 +174,32 @@ static void ass_mensagem(int nivel, const char *fmt, va_list args, void *dados) 
   (void)dados;
   vsnprintf(linha, sizeof linha, fmt, args);
   if (strstr(linha, "fontselect:")) assResolucaoFonte++;
-  /* So ate MSGL_INFO (4), o mesmo corte do callback padrao do libass (que
-   * para em 5). Os niveis 6-7 sao depuracao por quadro e por glifo. */
+  /* Only up to MSGL_INFO (4), the same cut as libass's default callback (which
+   * stops at 5). Levels 6-7 are per-frame and per-glyph debugging. */
   if (nivel > 4) return;
   fprintf(stderr, "[libass] %s\n", linha);
 }
 
-/* FONTES ANEXADAS JA ENTREGUES AO libass (#92, queda na C9 em 22/09/2026).
+/* ATTACHED FONTS ALREADY DELIVERED TO libass (#92, crash on C9 on 22/09/2026).
  *
- * O libass NAO aceita esvaziar a lista de fontes e seguir renderizando.
- * ass_start_frame guarda quantas fontes ja passou ao fontselect
- * (num_emfonts) e, quando a biblioteca muda de tamanho, afirma que so CRESCEU:
+ * libass does NOT accept emptying the font list and going on rendering.
+ * ass_start_frame stores how many fonts it has already passed to the fontselect
+ * (num_emfonts) and, when the library changes size, asserts that it only GREW:
  *   assert(library->num_fontdata > num_emfonts)
- * ass_clear_fonts zera num_fontdata e deixa num_emfonts como estava; a proxima
- * fonte anexada (ou nenhuma) deixa a conta menor, e o quadro seguinte ABORTA o
- * app. MEDIDO: tests/ass_fontes.sh reproduz com o libass 0.17.5 do Homebrew, e
- * o log da C9 morre em "ass_render.c:3069: ass_start_frame: Assertion" logo
- * depois da SEGUNDA entrega do mkvass — que e quem chamava
- * assrender_limpar_fontes a cada lote.
+ * ass_clear_fonts zeroes num_fontdata and leaves num_emfonts as it was; the next
+ * attached font (or none) leaves the count smaller, and the following frame
+ * ABORTS the app. MEASURED: tests/ass_fontes.sh reproduces it with Homebrew's
+ * libass 0.17.5, and C9's log dies at "ass_render.c:3069: ass_start_frame:
+ * Assertion" right after the SECOND delivery from mkvass — which is what called
+ * assrender_limpar_fontes on every batch.
  *
- * O remedio "limpar e chamar ass_set_fonts de novo" zera a conta, mas o
- * fontselect novo rele a pasta de fontes: na C9 e /usr/share/fonts, 106 MB e
- * 29 arquivos carregados na memoria — a cada lote do mkvass e a cada troca de
- * faixa. Entao a lista SO CRESCE: cada fonte entra uma vez (nome + tamanho +
- * amostra do conteudo) e fica para as proximas faixas. So quando o acumulado
- * passa do teto e que a biblioteca e reiniciada por inteiro, com ass_set_fonts
- * logo depois do ass_clear_fonts — o caro fica no caso raro. */
+ * The remedy "clear and call ass_set_fonts again" zeroes the count, but the new
+ * fontselect rereads the fonts folder: on C9 that is /usr/share/fonts, 106 MB
+ * and 29 files loaded into memory — on every mkvass batch and every track
+ * switch. So the list ONLY GROWS: each font enters once (name + size + content
+ * sample) and stays for the next tracks. Only when the accumulated total passes
+ * the ceiling is the library restarted entirely, with ass_set_fonts right after
+ * ass_clear_fonts — the expensive part stays in the rare case. */
 typedef struct { char nome[96]; size_t tam; unsigned long long amostra; } AssFonteVista;
 #define ASS_FONTES_MAX 192
 #define ASS_FONTES_TETO_BYTES (96u * 1024u * 1024u)
@@ -214,9 +216,10 @@ static unsigned long long ass_amostra_fonte(const unsigned char *p, size_t n) {
   return h;
 }
 
-/* Pasta das fontes do sistema, lida por assrender_ler_pasta_fontes em vez de
- * ass_set_fonts_dir. Guardada porque ass_clear_fonts (teto de fontes anexadas)
- * tira estas junto, e elas precisam voltar antes do ass_set_fonts seguinte. */
+/* System fonts folder, read by assrender_ler_pasta_fontes instead of
+ * ass_set_fonts_dir. Kept because ass_clear_fonts (attached-fonts ceiling)
+ * removes these together, and they need to come back before the next
+ * ass_set_fonts. */
 static char assPastaFontes[640];
 static char assPastaFontesApp[640];
 static void ass_fonte_da_pasta(const char *nome, const void *dados, size_t tam, void *u) {
@@ -249,9 +252,9 @@ static void ass_aplicar_estilo_locked(void) {
   int b = assCorDialogo & 255;
   int fundoAlpha = assFundoDialogo == 4 ? 0 : 255 - assFundoDialogo * 64;
   if (!assRenderer) return;
-  // O libass aplica estes campos somente a eventos que parecem fala. A base
-  // de 48 px em 1080p e a mesma do overlay SRT; as unidades ASS acompanham
-  // o PlayRes do arquivo. Placas posicionadas e desenhos mantem seus eventos.
+  // libass applies these fields only to events that look like dialogue. The
+  // base of 48 px at 1080p is the same as the SRT overlay; the ASS units follow
+  // the file's PlayRes. Positioned signs and drawings keep their events.
   estilo.FontName = assNegrito ? "Netflix Sans Med" : "Netflix Sans";
   estilo.FontSize = 48.0 * resY / 1080.0;
   estilo.ScaleX = estilo.ScaleY = 1.0;
@@ -260,7 +263,7 @@ static void ass_aplicar_estilo_locked(void) {
       ((unsigned)r << 24) | ((unsigned)g << 16) | ((unsigned)b << 8);
   estilo.OutlineColour = 0x00000000u;
   estilo.BackColour = (unsigned)fundoAlpha;
-  // Nao zerar Italic/Underline/StrikeOut: isso apagava a enfase do arquivo.
+  // Do not zero Italic/Underline/StrikeOut: that erased the file's emphasis.
   estilo.BorderStyle = assFundoDialogo ? 3 : 1;
   estilo.Outline = 0.0;
   estilo.Shadow = assSombra ? 2.0 : 0.0;
@@ -290,8 +293,8 @@ static void ass_iniciar_locked(void) {
     ass_diag("libass: falha ao iniciar renderer"); return;
   }
   ass_set_shaper(assRenderer, ASS_SHAPING_COMPLEX);
-  /* Fontes anexadas continuam tendo prioridade. A pasta da plataforma ajuda
-   * o libass a resolver familias instaladas; Netflix Sans fica no pacote. */
+  /* Attached fonts still have priority. The platform folder helps libass resolve
+   * installed families; Netflix Sans stays in the package. */
 #ifdef __EMSCRIPTEN__
   snprintf(fontDir, sizeof fontDir, "%s", "/usr/share/fonts");
   snprintf(assPastaFontesApp, sizeof assPastaFontesApp, "%s", "/app/fonts");
@@ -331,7 +334,7 @@ static void ass_iniciar_locked(void) {
   ass_set_font_scale(assRenderer, 1.0);
   layAplW = layAplVW = assFrameW; layAplH = layAplVH = assFrameH; layAplEscala = 1.0;
   clock_gettime(CLOCK_MONOTONIC, &t1);
-  /* Uma vez por sessao; na C9 a pasta tem 106 MB de fontes. */
+  /* Once per session; on C9 the folder has 106 MB of fonts. */
   printf("[ass] libass iniciado em %ld ms (fontes de %s)\n",
          (long)((t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L),
          fontDir[0] ? fontDir : "-");
@@ -365,8 +368,8 @@ static int ass_frame_copiar(ASS_Image *im, AssCpuFrame *out) {
     int y;
     if (!p->bitmap || p->w <= 0 || p->h <= 0 || p->stride < p->w) continue;
     bytes = (size_t)p->w * (size_t)p->h;
-    /* Mantem o snapshot CPU de cada frame abaixo de 16 MiB. O quadro atual e
-     * o pronto podem coexistir por um instante, portanto o teto total e 32 MiB. */
+    /* Keeps each frame's CPU snapshot under 16 MiB. The current frame and the
+     * ready one may coexist for a moment, so the total ceiling is 32 MiB. */
     if (bytes > 16u * 1024u * 1024u - total) {
       ass_frame_liberar(out); return 0;
     }
@@ -426,7 +429,7 @@ static void *ass_worker_loop(void *unused) {
         layAplEscala = esc;
       }
       images = ass_render_frame(assRenderer, assTrack, t, &changed);
-      /* Igual ao publicado: nada a fazer, o quadro em tela continua certo. */
+      /* Same as the published one: nothing to do, the frame on screen is still right. */
       pthread_mutex_lock(&assFilaTrava);
       igual = !changed && assProduziu && assProduzidoEpoch == epoch &&
               assProduzidoGeracao == generation && epoch == assEpoch;
@@ -453,10 +456,10 @@ static void *ass_worker_loop(void *unused) {
       if (us > assMed.renderMaxUs) assMed.renderMaxUs = us;
       if (igual) assMed.iguais++;
       assUltimoRenderUs = us; }
-    /* SEM o antigo "fabs(assPedidoMs - ms) <= 50": com o relogio interpolado o
-     * pedido anda 16 ms por quadro, e um render de mais de 50 ms na C9 jogava
-     * fora TODO quadro — a legenda nunca aparecia. Um quadro de 30 ms atras e
-     * melhor que nenhum; o proximo pedido ja esta na fila. */
+    /* WITHOUT the old "fabs(assPedidoMs - ms) <= 50": with the interpolated clock
+     * the request moves 16 ms per frame, and a render of over 50 ms on C9 threw
+     * away EVERY frame — the subtitle never appeared. A frame 30 ms behind is
+     * better than none; the next request is already queued. */
     if (pronto && !assWorkerParar && epoch == assEpoch &&
         generation == __atomic_load_n(&assGeracao, __ATOMIC_ACQUIRE) &&
         generation == assPedidoGeracao) {
@@ -612,9 +615,10 @@ static int ass_carregar(const char *corpo, size_t tamanho, unsigned geracao, int
   }
   pthread_mutex_lock(&assFilaTrava);
   if (manter) {
-    /* Mesma faixa, mais eventos (o mkvass entregou um lote). O quadro em tela
-     * CONTINUA: apagar aqui era o outro "pisca", um por lote colhido. So o
-     * pedido e refeito, para o worker ver o documento novo mesmo pausado. */
+    /* Same track, more events (mkvass delivered a batch). The frame on screen
+     * CONTINUES: erasing here was the other "flicker", one per harvested batch.
+     * Only the request is redone, so the worker sees the new document even when
+     * paused. */
     assTemUltimoPedido = 0;
   } else {
     assPedidoPendente = 0; ++assEpoch; ++assSerial; assPedidoSerial = assSerial;
@@ -664,9 +668,10 @@ void assrender_limpar_fontes(void) {
   assCoberturaIni = assCoberturaFim = 0;
   __atomic_store_n(&assTrackGeracao, 0, __ATOMIC_RELEASE);
   __atomic_store_n(&assTrackAtivo, 0, __ATOMIC_RELEASE);
-  /* SEM ass_clear_fonts: ver a nota de assFontesVistas. As fontes da faixa
-   * anterior ficam na biblioteca; so sao usadas se a proxima pedir o mesmo
-   * nome. assFontes (diagnostico) volta a contar as desta faixa. */
+  /* WITHOUT ass_clear_fonts: see the note on assFontesVistas. The previous
+   * track's fonts stay in the library; they are only used if the next one asks
+   * for the same name. assFontes (diagnostics) goes back to counting this
+   * track's. */
   pthread_mutex_unlock(&assTrava);
   pthread_mutex_lock(&assFilaTrava);
   assPedidoPendente = 0; ++assEpoch; ++assSerial; assPedidoSerial = assSerial;
@@ -688,11 +693,11 @@ int assrender_adicionar_fonte(const char *nome, const void *dados, size_t tamanh
       if (assFontesVistas[i].tam == tamanho && assFontesVistas[i].amostra == am &&
           !strncmp(assFontesVistas[i].nome, nome, sizeof assFontesVistas[i].nome - 1)) { visto = 1; break; }
     if (!visto) {
-      /* TETO: episodios em sequencia com fontes DIFERENTES fariam a lista
-       * crescer sem fim. Passou dele, reinicia tudo — e ai sim ass_set_fonts
-       * logo apos o ass_clear_fonts, que e o par que mantem a conta do
-       * ass_start_frame coerente. Nao ha faixa sendo desenhada com fonte
-       * velha: adicionar fonte so acontece antes de carregar o documento. */
+      /* CEILING: episodes in sequence with DIFFERENT fonts would make the list
+       * grow endlessly. Past it, everything restarts — and only then
+       * ass_set_fonts right after ass_clear_fonts, which is the pair that
+       * keeps ass_start_frame's count consistent. No track is being drawn with
+       * an old font: adding a font only happens before loading the document. */
       if (assNFontesVistas >= ASS_FONTES_MAX ||
           assBytesFontesVistas + tamanho > ASS_FONTES_TETO_BYTES) {
         ass_clear_fonts(assLib);
@@ -722,9 +727,9 @@ void assrender_definir_layout(float x, float y, float w, float h,
       escalaFonte != layPedEscala || fabsf(x - layPedX) > 0.5f || fabsf(y - layPedY) > 0.5f) {
     layPedX = x; layPedY = y; layPedW = lw; layPedH = lh;
     layPedVW = videoW; layPedVH = videoH; layPedEscala = escalaFonte;
-    /* O quadro em tela fica ate o novo chegar (sem piscar), mas nada
-     * renderizado com o layout velho pode ser publicado depois disto, e o
-     * proximo desenhar pede um render mesmo com o video pausado. */
+    /* The frame on screen stays until the new one arrives (no flicker), but
+     * nothing rendered with the old layout may be published after this, and the
+     * next draw asks for a render even with the video paused. */
     ++assEpoch;
     assTemUltimoPedido = 0;
   }
@@ -776,17 +781,17 @@ static double ass_mono(void) {
   return (double)ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
-/* Medidas por quadro desenhado, sob assFilaTrava. `agora` e o relogio do
- * video em ms (o mesmo que foi pedido ao libass). */
+/* Measurements per drawn frame, under assFilaTrava. `agora` is the video's
+ * clock in ms (the same one that was requested from libass). */
 static void ass_medir_locked(long long agora, int temTexto, long long inicioMax) {
   double m = ass_mono();
   assMed.quadros++;
   if (temTexto) {
     if (!assMed.textoAnterior && assMed.ultimoTextoMs &&
         agora - assMed.ultimoTextoMs < 300 && agora >= assMed.ultimoTextoMs) {
-      /* Texto -> vazio -> texto em menos de 300 ms: e o "pisca". Uma fala
-       * que termina e outra que comeca nao passam por aqui, a menos que o
-       * proprio arquivo tenha esse buraco (raro: fansub cola as falas). */
+      /* Text -> empty -> text in under 300 ms: that is the "flicker". A line of
+       * dialogue that ends and another that starts do not go through here,
+       * unless the file itself has that gap (rare: fansubs glue the lines). */
       assMed.piscas++; assMed.vaziosPisca += assMed.vazios;
     }
     if (inicioMax >= 0 && inicioMax > assMed.ultimoInicioLogado) {
@@ -794,8 +799,9 @@ static void ass_medir_locked(long long agora, int temTexto, long long inicioMax)
       assMed.ultimoInicioLogado = inicioMax;
       assMed.falas++; assMed.atrasoSoma += atraso;
       if (atraso > assMed.atrasoMax) assMed.atrasoMax = atraso;
-      /* Uma linha por fala que entra: Start do evento, quando apareceu no
-       * relogio do video, e a diferenca. E a medida do "atrasada". */
+      /* One line per line of dialogue that comes in: the event's Start, when it
+       * appeared on the video's clock, and the difference. It is the measure of
+       * "late". */
       printf("[ass] fala %lld.%03lld apareceu em %lld.%03lld (%+lld ms)\n",
              inicioMax / 1000, inicioMax % 1000, agora / 1000, agora % 1000, atraso);
     }
@@ -830,11 +836,12 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
   agora = (long long)llround(posSeg * 1000.0) + (long long)atrasoMs;
   pthread_mutex_lock(&assFilaTrava);
   if (!assWorkerCriado) { pthread_mutex_unlock(&assFilaTrava); return 0; }
-  /* SALTO de verdade (seek): o quadro velho mostra outra cena e sai. ERA 200
-   * ms — e o currentTime da C9 anda 197..247 ms por evento, 77 % acima de 200
-   * (log de 23/09): a legenda era apagada a cada evento e piscava 2-4 vezes
-   * por segundo. Com o relogio interpolado o passo e de um quadro; 1,5 s so
-   * pega salto. Fora disso o quadro atual fica ate o proximo estar pronto. */
+  /* A real JUMP (seek): the old frame shows another scene and goes away. IT WAS
+   * 200 ms — and C9's currentTime moves 197..247 ms per event, 77 % above 200
+   * (log from 23/09): the subtitle was erased on every event and flickered 2-4
+   * times per second. With the interpolated clock the step is one frame; 1.5 s
+   * only catches jumps. Otherwise the current frame stays until the next one is
+   * ready. */
   if (assTemUltimoPedido && assUltimoPedidoGeracao == generation &&
       fabs((double)agora - assUltimoPedidoMs) > 1500.0) {
     ass_frame_liberar(&assPronto); assProntoValido = 0;
@@ -879,9 +886,9 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
     GLuint tex = reenviar ? ass_textura_locked(i, im)
                           : (i < assTexCap ? assTex[i].tex : 0);
     if (!tex) continue;
-    /* libass trabalha no mesmo sistema de coordenadas do arquivo: o ponto
-     * (0,0) e o canto superior esquerdo. A textura contem somente a caixa do
-     * glyph e pode ser composta diretamente pelo shader de texto. */
+    /* libass works in the same coordinate system as the file: the point
+     * (0,0) is the top-left corner. The texture holds only the glyph's box
+     * and can be composited directly by the text shader. */
     gfx_tex_aspect_atual = 0.0f;
     gfx_rect((GfxRect){ x + assAtual.ox + (float)im->x, y + assAtual.oy + (float)im->y,
                         (float)im->w, (float)im->h }, tex, GFX_TEXTO,
@@ -895,9 +902,9 @@ int assrender_desenhar(double posSeg, int atrasoMs, float alpha,
   return n;
 }
 
-/* Quadro SINCRONO, sem GL e sem o worker: so para teste e diagnostico
- * (tests/ass_fontes.sh). Passa pelo mesmo ass_render_frame — e ali, no
- * ass_start_frame, que mora a asserção que derrubava a C9. */
+/* SYNCHRONOUS frame, with no GL and no worker: only for test and diagnostics
+ * (tests/ass_fontes.sh). It goes through the same ass_render_frame — and it is
+ * there, in ass_start_frame, that the assertion that brought down C9 lives. */
 int assrender_quadro_cpu(double posSeg) {
   int n = -1, mudou = 0;
   pthread_mutex_lock(&assTrava);

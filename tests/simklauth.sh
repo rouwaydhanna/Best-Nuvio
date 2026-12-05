@@ -1,6 +1,6 @@
 #!/bin/bash
-# Vinculo do Simkl por perfil (simkl-p<N>.txt). Sem SDL e sem rede: disco e
-# rede sao dubles em memoria; js/jsw sao os de verdade.
+# Simkl link per profile (simkl-p<N>.txt). No SDL and no network: disk and
+# network are in-memory doubles; js/jsw are the real ones.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

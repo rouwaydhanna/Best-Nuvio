@@ -1,22 +1,24 @@
-// DETALHE DE ANIME: TIPO INCERTO NAO VIRA FILME (relato do Mizikashi1, v1.4.2).
+// ANIME DETAIL: UNCERTAIN TYPE DOESN'T BECOME A MOVIE (Mizikashi1's report,
+// v1.4.2).
 //
-// O log 2043 (LG, v1.4.2) mostrava, ao abrir Mushoku Tensei (tt13293588):
+// Log 2043 (LG, v1.4.2) showed, on opening Mushoku Tensei (tt13293588):
 //   [desc] Mushoku Tensei: Jobless Reincarnation: 3 atores, dir='Miklós Jancsó', 0 temporadas
-// O item vinha de um catalogo do AIOMetadata com `type: "anime"`; buscarEps
-// fazia `ehFilme = tipo != "series"` e pedia /meta/movie/tt13293588 ao
-// Cinemeta, que responde com OUTRO titulo ("My Way Home", 1965, dir. Miklos
-// Jancso, 3 atores, 0 videos). A chave do cache de /meta era so o id, entao a
-// abertura seguinte, ja como serie, lia o corpo do filme ("meta do cache",
-// 0 episodios).
+// The item came from an AIOMetadata catalog with `type: "anime"`; buscarEps did
+// `ehFilme = tipo != "series"` and asked Cinemeta for /meta/movie/tt13293588,
+// which answers with ANOTHER title ("My Way Home", 1965, dir. Miklos Jancso,
+// 3 actors, 0 videos). The /meta cache key was only the id, so the following
+// opening, already as a series, read the movie's body ("meta do cache",
+// 0 episodes).
 //
-// O QUE ESTE TESTE PROVA (fixtures reduzidas das respostas reais do Cinemeta):
-//   1. item de catalogo "anime" cujo meta diz "series" entra como serie;
-//   2. item "anime" sem `type` proprio: buscarEps pergunta /meta/series
-//      primeiro, publica episodios e grava tipo "series" no item, sem o
-//      diretor do filme homonimo, e zera um id TMDB sem tipo provado;
-//   3. o cache de /meta separa filme de serie do mesmo id;
-//   4. filme de verdade continua um pedido so, /meta/movie;
-//   5. id que nao e do IMDb (kitsu:) nao vai ao Cinemeta.
+// WHAT THIS TEST PROVES (fixtures reduced from Cinemeta's real responses):
+//   1. a catalog "anime" item whose meta says "series" enters as a series;
+//   2. an "anime" item without its own `type`: buscarEps asks /meta/series
+//      first, publishes episodes and writes type "series" on the item, without
+//      the director of the same-named movie, and zeroes a TMDB id with no
+//      proven type;
+//   3. the /meta cache separates movie from series of the same id;
+//   4. a real movie stays a single request, /meta/movie;
+//   5. a non-IMDb id (kitsu:) doesn't go to Cinemeta.
 //
 //   bash tests/detalheanime.sh
 #include "../src/descoberta.c"
@@ -25,9 +27,9 @@
 #include <stdio.h>
 #include <unistd.h>
 
-// --- DUBLES: nenhum participa da regra, so fazem descoberta.c linkar ---------
-// (o conjunto e o de tests/colfileiras.c, menos os cat_* — que catalogo.c ja
-// traz — e mais os que este teste ja tinha)
+// --- DOUBLES: none takes part in the rule, they only make descoberta.c link ---
+// (the set is that of tests/colfileiras.c, minus the cat_* — which catalogo.c
+// already brings — and plus the ones this test already had)
 int         ajustes_idioma_ingles(void) { return 0; }
 int   ajustes_cw_ordem(void)               { return 0; }   // Padrao (issue #127)
 int   ajustes_cw_mostrar_nao_exibidos(void) { return 1; }
@@ -48,8 +50,8 @@ int homeestado_identidade_geracao(unsigned g, char *d, unsigned z, int *p) {
   if (p) *p = 1;
   return 1;
 }
-// Contexto em partes (homeestado.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (homeestado.h, 1.4.5): constant here, so nothing changes
+// mid-assembly and its end follows the usual path.
 void homeestado_contexto(HomeContexto *c) { *c = (HomeContexto){0}; c->perfil = 1; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) { (void)a; (void)b; return 0; }
 const char *homeestado_mudancas_texto(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -77,8 +79,8 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return 16; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Quota-choice doubles (#126): nothing chosen on the TV, and the registry of
+// catalogs outside the quota doesn't matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -103,7 +105,7 @@ void  prog_remover(const char *c)          { (void)c; }
 void  prog_marcar_removido(const char *i)  { (void)i; }
 int   prog_removido_vence(const char *i, long long ms) { (void)i; (void)ms; return 0; }
 int   trakt_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
-// Simkl (issue #110): sem vinculo nos testes de fileira, como o Trakt acima.
+// Simkl (issue #110): no link in the row tests, like Trakt above.
 int   simkl_ativo(void)                    { return 0; }
 int   simkl_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_seguir(const char *id)     { (void)id; return 0; }
@@ -177,7 +179,7 @@ static void catalogoCom(const char *imdb, const char *tipo, const char *titulo) 
   snprintf(it.imdb, sizeof it.imdb, "%s", imdb);
   snprintf(it.tipo, sizeof it.tipo, "%s", tipo);
   snprintf(it.titulo, sizeof it.titulo, "%s", titulo);
-  // Um tmdb qualquer, como o de um catalogo que o trouxesse com o tipo errado.
+  // Any tmdb, like that of a catalog that brought it with the wrong type.
   it.tmdb = 94664;
   cat_definir_tudo(&it, 1, NULL, 0);
 }
@@ -190,8 +192,8 @@ static void abrir(void) {
 }
 
 int main(void) {
-  // 1) deMeta: o `type` do item vence o "anime" do catalogo; o "type" de
-  //    trailers[] (aninhado, e vem ANTES) nao conta.
+  // 1) deMeta: the item's `type` beats the catalog's "anime"; the "type" in
+  //    trailers[] (nested, and comes BEFORE) doesn't count.
   { const char *js =
       "{\"trailers\":[{\"source\":\"x\",\"type\":\"Trailer\"}],"
       "\"id\":\"tt13293588\",\"type\":\"series\",\"name\":\"Mushoku Tensei\","
@@ -202,15 +204,15 @@ int main(void) {
     const char *js2 =
       "{\"id\":\"tt13293588\",\"name\":\"Mushoku Tensei\",\"poster\":\"https://p/x.jpg\"}";
     assert(deMeta(js2, js2 + strlen(js2), "anime", &d));
-    assert(!strcmp(d.tipo, "anime"));   // sem prova, nao inventa
+    assert(!strcmp(d.tipo, "anime"));   // without proof, doesn't invent
     const char *js3 =
       "{\"id\":\"tt1\",\"type\":\"other\",\"name\":\"X\",\"poster\":\"https://p/x.jpg\"}";
     assert(deMeta(js3, js3 + strlen(js3), "movie", &d));
     assert(!strcmp(d.tipo, "movie")); }
   puts("ok  tipo do item (movie/series) vence o do catalogo; o resto fica");
 
-  // 2) Item "anime" sem tipo proprio: pergunta como serie, publica episodios,
-  //    grava "series", nao traz o diretor do filme homonimo.
+  // 2) "anime" item without its own type: asks as a series, publishes episodes,
+  //    writes "series", doesn't bring the same-named movie's director.
   limparCacheMeta();
   catalogoCom("tt13293588", "anime", "Mushoku Tensei: Jobless Reincarnation");
   abrir();
@@ -221,24 +223,24 @@ int main(void) {
     assert(!strcmp(ci->tipo, "series"));
     assert(ci->direcao[0] == 0);
     assert(ci->nTemporadas == 2);
-    assert(ci->tmdb == 0);           // 94664 sem tipo provado nao fica
+    assert(ci->tmdb == 0);           // 94664 without a proven type doesn't stay
     assert(cat_n_episodios(0) == 3); }
   puts("ok  anime vira serie pelo /meta: 3 episodios, 2 temporadas, sem Jancso");
 
-  // 3) Cache por tipo: o corpo do filme guardado para o mesmo id NAO serve a
-  //    serie. Simula a sequencia do log: aberto como filme, depois como serie.
+  // 3) Cache by type: the movie's body stored for the same id does NOT serve the
+  //    series. Simulates the log's sequence: opened as a movie, then as a series.
   limparCacheMeta();
   catalogoCom("tt13293588", "movie", "Mushoku Tensei: Jobless Reincarnation");
   abrir();
   assert(pediu("/meta/movie/tt13293588.json"));
   catalogoCom("tt13293588", "series", "Mushoku Tensei: Jobless Reincarnation");
   abrir();
-  assert(pediu("/meta/series/tt13293588.json"));   // nao leu o do filme
+  assert(pediu("/meta/series/tt13293588.json"));   // didn't read the movie's
   assert(cat_n_episodios(0) == 3);
   assert(cat_item(0)->direcao[0] == 0);
   puts("ok  cache do /meta separa filme e serie do mesmo id");
 
-  // 4) Filme de verdade: um pedido, /meta/movie, tipo intacto.
+  // 4) A real movie: one request, /meta/movie, type intact.
   limparCacheMeta();
   catalogoCom("tt0111161", "movie", "The Shawshank Redemption");
   abrir();
@@ -248,7 +250,7 @@ int main(void) {
   assert(!strcmp(cat_item(0)->direcao, "Frank Darabont"));
   puts("ok  filme continua um pedido so a /meta/movie");
 
-  // 5) Id que nao e do IMDb nao vai ao Cinemeta (nem vira a chave "kitsu").
+  // 5) A non-IMDb id doesn't go to Cinemeta (nor does it become the "kitsu" key).
   limparCacheMeta();
   catalogoCom("kitsu:41370", "anime", "Mushoku Tensei");
   abrir();

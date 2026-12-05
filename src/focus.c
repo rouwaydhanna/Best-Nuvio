@@ -16,15 +16,15 @@ int focus_mover(Foco *f, int dx, int dy) {
     if (novo >= 0 && novo < f->nColunas[f->fileira]) f->coluna = novo;
   }
   if (dy) {
-    // PULA fileira vazia. Num filme as fileiras de temporada e de episodio tem
-    // zero colunas, e pousar nelas era foco em coisa que a tela nem desenha: o
-    // D-pad parecia travado e a rolagem ainda mirava o grupo vazio. Uma fileira
-    // sem item nunca deve receber foco, entao a busca segue no mesmo sentido
-    // ate achar uma que tenha — ou desistir na borda, devolvendo 0.
+    // SKIPS an empty row. In a movie the season and episode rows have
+    // zero columns, and landing on them was focus on something the screen does not even draw: the
+    // D-pad seemed stuck and the scroll still aimed at the empty group. A row
+    // with no item must never receive focus, so the search continues in the same direction
+    // until it finds one that has — or gives up at the edge, returning 0.
     int nova = f->fileira + dy;
     while (nova >= 0 && nova < f->nFileiras && f->nColunas[nova] <= 0) nova += dy;
     if (nova >= 0 && nova < f->nFileiras) {
-      // guarda onde estava nesta fileira antes de sair
+      // stores where it was in this row before leaving
       f->colunaLembrada[f->fileira] = f->coluna;
       f->fileira = nova;
       int alvo = f->colunaLembrada[nova];
@@ -44,15 +44,15 @@ int focus_mover_grade(Foco *f, int dx, int dy) {
     if (novo >= 0 && novo < f->nColunas[f->fileira]) f->coluna = novo;
   }
   if (dy) {
-    // Mesma regra de PULAR fileira vazia do focus_mover: uma fileira sem item
-    // nunca recebe foco.
+    // Same rule of SKIPPING an empty row as focus_mover: a row with no item
+    // never receives focus.
     int nova = f->fileira + dy;
     while (nova >= 0 && nova < f->nFileiras && f->nColunas[nova] <= 0) nova += dy;
     if (nova >= 0 && nova < f->nFileiras) {
       int alvo = f->coluna;
-      // A memoria continua sendo ESCRITA, para o caso de a mesma estrutura ser
-      // percorrida tambem por focus_mover (a biblioteca troca de modo e
-      // reinicia o foco); ela so nao e LIDA aqui.
+      // The memory is still WRITTEN, in case the same structure is
+      // also traversed by focus_mover (the library switches mode and
+      // restarts focus); it is just not READ here.
       f->colunaLembrada[f->fileira] = f->coluna;
       if (alvo >= f->nColunas[nova]) alvo = f->nColunas[nova] - 1;
       if (alvo < 0) alvo = 0;

@@ -51,150 +51,149 @@ static int arqDiscoTem(const char *dst);
 #define NV_TEX_STALE_FRAMES 8
 #define NV_TEX_STALE_MS 200
 #define NV_TEX_UPLOAD_BUDGET_MS 4.0
-// Telemetria curta de uma sessao: so registra esperas que ja sao visiveis para
-// quem navega. O identificador e FNV do caminho; nenhuma URL entra no trace.
+// Short telemetry of a session: it only records waits that are already visible to
+// whoever is navigating. The identifier is the FNV of the path; no URL goes into the trace.
 #define NV_TEX_TRACE_MS 250
 #define NV_TEX_TRACE_UPLOAD_MS 16
 typedef struct {
   Uint32 netMs;       // somente rede_baixar_bin, incluindo fallback(s)
-  Uint32 resolveMs;   // arte_reserva_url (/find) antes de um fallback
-  Uint32 cacheMs;     // leitura/lock do cache antes de baixar
-  Uint32 persistMs;   // LG: so enfileirar a gravacao (fila de fundo); Tizen: escrita/rename
+  Uint32 resolveMs;   // arte_reserva_url (/find) before a fallback
+  Uint32 cacheMs;     // cache read/lock before downloading
+  Uint32 persistMs;   // LG: only enqueue the write (background queue); Tizen: write/rename
   unsigned int netCalls;
 } TexFetchTrace;
-// Teto de decodificacao das artes de CARD; a nota que justifica o 640 esta
-// mais abaixo, junto do teto do heroi.
+// Decode ceiling for CARD art; the note justifying the 640 is
+// further below, next to the hero ceiling.
 #define NV_TEX_LARG_MAX 640
-// Teto do heroi; a nota com as medidas (LG 1920, Tizen 1280) esta mais abaixo.
+// Hero ceiling; the note with the measurements (LG 1920, Tizen 1280) is further below.
 #ifdef __EMSCRIPTEN__
 #define NV_TEX_HERO_LARG_MAX 1280
 #else
 #define NV_TEX_HERO_LARG_MAX 1920
 #endif
 
-// FALHOU e um estado de verdade, nao a ausencia de um. Sem ele, um caminho que
-// nao decodifica volta a VAZIO, o desenho pede de novo no quadro seguinte e o
-// ciclo nao termina nunca: o item ocupa uma vaga em voo e um turno na fila a
-// frente das imagens boas, para falhar de novo. Com recuo, a segunda tentativa
-// so acontece daqui a 2 s, a terceira a 10 s, e depois desiste na sessao.
+// FAILED is a real state, not the absence of one. Without it, a path that
+// does not decode goes back to EMPTY, the draw code asks again on the next frame and the
+// cycle never ends: the item takes an in-flight slot and a turn in the queue
+// ahead of the good images, to fail again. With backoff, the second attempt
+// only happens 2 s from now, the third at 10 s, and then it gives up for the session.
 typedef enum { VAZIO=0, PENDENTE, DECODIFICADO, PRONTO, FALHOU } Estado;
 
 typedef struct {
   char caminho[512];
-  unsigned long hash;  // FNV-1a do caminho, para pular o strcmp na busca
+  unsigned long hash;  // FNV-1a of the path, to skip the strcmp in the lookup
   Estado estado;
-  SDL_Surface *sup;   // preenchida pela thread; consumida no bombear
+  SDL_Surface *sup;   // filled in by the thread; consumed in bombear
   GLuint tex;
   int w, h;
-  // Teto de largura PEDIDO para este item. O hero em tela cheia precisa de 1920;
-  // um poster de 212 nao. Um teto unico para todos servia mal aos dois: a 960 o
-  // hero era decodificado com metade da resolucao e esticado para 1920 na tela,
-  // que e o borrao que o dono viu.
+  // Width ceiling REQUESTED for this item. The full-screen hero needs 1920;
+  // a 212 poster does not. A single ceiling for all served both badly: at 960 the
+  // hero was decoded at half resolution and stretched to 1920 on screen,
+  // which is the blur the owner saw.
   int limite;
-  // O teto com que a TEXTURA ATUAL foi de fato decodificada, e a largura da
-  // FONTE que a produziu.
+  // The ceiling with which the CURRENT TEXTURE was actually decoded, and the width of the
+  // SOURCE that produced it.
   //
-  // `limite` sozinho nao servia para decidir promocao: ele e escrito no PEDIDO
-  // e a re-decodificacao pode nao acontecer (a fila de decode pode estar cheia
-  // no instante do pedido, ou o item ja estar sendo decodificado com o teto
-  // antigo). Quando isso acontecia, `limite` ficava em 1920 com a textura ainda
-  // em 544 e a condicao `limite > itens[i].limite` NUNCA mais era verdadeira:
-  // o heroi herdava a miniatura do cartaz pelo resto da sessao, esticada 3,5x.
-  // Com o teto REALMENTE USADO guardado a parte, o proximo pedido tenta de
-  // novo sozinho, sem ninguem precisar notar.
+  // `limite` alone was no good for deciding promotion: it is written at REQUEST time
+  // and the re-decode may not happen (the decode queue may be full
+  // at the moment of the request, or the item may already be decoding with the old
+  // ceiling). When that happened, `limite` stayed at 1920 with the texture still
+  // at 544 and the condition `limite > itens[i].limite` was NEVER true again:
+  // the hero inherited the poster's thumbnail for the rest of the session, stretched 3.5x.
+  // With the ceiling ACTUALLY USED stored separately, the next request tries
+  // again on its own, without anyone needing to notice.
   int tetoUsado;
   int fonteW;
-  // TETO COM QUE A VARIANTE MENOR FOI ESCOLHIDA (artetamanho.h), 0 quando o
-  // download foi da URL do item. Escrito pelo fio de rede, lido pelo decode:
-  // com ele o decode acha o arquivo da variante no disco, grava `tetoUsado`
-  // com o teto da variante e `fonteW` desconhecido — o w780 de um card nao e
-  // "a fonte acabou", e a promocao a heroi precisa continuar possivel.
+  // CEILING WITH WHICH THE SMALLER VARIANT WAS CHOSEN (artetamanho.h), 0 when the
+  // download was from the item's URL. Written by the network thread, read by the decode:
+  // with it the decode finds the variant's file on disk, writes `tetoUsado`
+  // with the variant's ceiling and `fonteW` unknown — a card's w780 is not
+  // "the source ran out", and promotion to hero has to remain possible.
   int limiteTamanho;
   unsigned long uso;  // contador LRU
-  // Luminancia media dos pixels OPACOS, 0..255; -1 enquanto nao se sabe.
-  // Medida uma vez, na thread de decode. Serve ao logo do titulo: o TMDB nao
-  // marca claro/escuro em lugar nenhum (o ranking do proprio app web e so
-  // idioma + vote_average), entao a unica forma de saber se um logo e preto e
-  // OLHAR os pixels.
+  // Mean luminance of the OPAQUE pixels, 0..255; -1 while unknown.
+  // Measured once, on the decode thread. It serves the title logo: TMDB does not
+  // mark light/dark anywhere (the web app's own ranking is only
+  // language + vote_average), so the only way to know if a logo is black is to
+  // LOOK at the pixels.
   int lum;
-  // Quando tentar de novo (ticks) e quantas vezes ja falhou. Ver o enum Estado.
+  // When to try again (ticks) and how many times it has already failed. See the Estado enum.
   Uint32 tentarEm;
   int    falhas;
   unsigned long ultimoQuadro;
   Uint32 ultimoPedido;
-  // Marcos de fila para separar espera de rede/decode/upload do tempo de CPU.
-  // So sao consumidos pela telemetria; a politica do cache nao depende deles.
+  // Queue milestones to separate network/decode/upload wait from CPU time.
+  // They are only consumed by telemetry; the cache's policy does not depend on them.
   Uint32 filaRedeEm, filaDecEm, filaUploadEm;
-  // Croma medio: max(R,G,B) - min(R,G,B) dos mesmos pixels opacos. Separa logo
-  // PRETO (acromatico, variante errada do TMDB) de logo de MARCA escuro mas
-  // colorido (vermelho, vinho), que deve passar intacto.
+  // Mean chroma: max(R,G,B) - min(R,G,B) of the same opaque pixels. Separates a
+  // BLACK logo (achromatic, wrong TMDB variant) from a dark but colorful BRAND logo
+  // (red, wine), which must pass through intact.
   int croma;
-  // DESVIO da luminancia dos pixels opacos, MAIS UM (0 = ainda nao medido; o
-  // memset do slot zera tudo e zero nao pode ser "tom unico"). Separa a MARCA
-  // de uma cor so (silhueta branca, preta, vermelha) do logo em AZULEJO — um
-  // quadrado arredondado claro com a marca escura dentro, com a borda
-  // transparente. Os dois tem borda transparente; so este numero os distingue,
-  // e tingir o segundo como marca pinta um QUADRADO CHAPADO (o "logo branco"
-  // do guia na C9, 25/09/2026). Ver tex_logo_tom_unico.
+  // DEVIATION of the opaque pixels' luminance, PLUS ONE (0 = not yet measured; the
+  // slot's memset zeroes everything and zero cannot mean "single tone"). It separates the
+  // single-color BRAND (white, black, red silhouette) from the TILE logo — a
+  // light rounded square with the dark brand inside, with a transparent
+  // border. Both have a transparent border; only this number tells them apart,
+  // and tinting the second as a brand paints a FLAT SQUARE (the guide's "white logo"
+  // on the C9, 25/09/2026). See tex_logo_tom_unico.
   int desvio1;
-  // COR DE FUNDO da arte: a media da BORDA quando ela e opaca (logo com
-  // fundo proprio), -2 quando a borda e transparente (logo recortado), -1
-  // enquanto nao se sabe. Ver tex_cor_fundo.
+  // The art's BACKGROUND COLOR: the mean of the BORDER when it is opaque (a logo with
+  // its own background), -2 when the border is transparent (cut-out logo), -1
+  // while unknown. See tex_cor_fundo.
   int corR, corG, corB;
-  // FURA A FILA. Arte que OCUPA A TELA — o hero da home, o fundo do detalhe —
-  // é uma só, é a que a pessoa está olhando, e ela entrava na mesma fila FIFO
-  // dos pôsteres da fileira. MEDIDO no aparelho do @rawldon (#55): `pend=17`
-  // com o cache no teto, e `[hero] arte atrasada chegou em 12249 ms` contra um
-  // prazo de 400. Doze segundos de fundo vazio porque dezessete miniaturas
-  // estavam na frente.
+  // JUMPS THE QUEUE. Art that TAKES UP THE SCREEN — the home hero, the detail's
+  // background — is a single one, it is the one the person is looking at, and it used to enter the same
+  // FIFO queue as the row's posters. MEASURED on @rawldon's device (#55): `pend=17`
+  // with the cache at the ceiling, and `[hero] arte atrasada chegou em 12249 ms` against
+  // a deadline of 400. Twelve seconds of empty background because seventeen thumbnails
+  // were ahead of it.
   //
-  // Vira 0 de novo quando o item conclui (PRONTO ou FALHOU): assim "urgente"
-  // quer dizer "pedido como tela cheia e ainda devendo", e não "já foi hero um
-  // dia" — senão, depois de algumas telas, metade da fila seria urgente e a
-  // preferência voltaria a ser FIFO entre elas.
+  // Goes back to 0 when the item finishes (READY or FAILED): that way "urgent"
+  // means "requested as full screen and still owed", and not "was a hero
+  // once" — otherwise, after a few screens, half the queue would be urgent and the
+  // preference would go back to being FIFO among them.
   int urgente;
-  // Caminho do pacote ou absoluto local: nao passa pelo fio de rede. Quando a
-  // fila de decode esta cheia, o pedido fica PENDENTE e o proximo quadro tenta
-  // de novo; a thread de desenho nunca espera condLivre.
+  // Package path or local absolute: does not go through the network thread. When the
+  // decode queue is full, the request stays PENDING and the next frame tries
+  // again; the draw thread never waits on condLivre.
   int localDireto;
   int naFilaDec;
-  // ARTE DE PASSAGEM: quadro de sequencia animada, que vale por 67 ms e nunca
-  // mais. Ver tex_obter_passageira e a nota em despejar().
+  // PASSING ART: a frame of an animated sequence, worth 67 ms and never
+  // more. See tex_obter_passageira and the note in despejar().
   int passageiro;
-  // OS BYTES BAIXADOS, no lugar do arquivo de cache (20/09/2026, #72). No
-  // Emscripten toda chamada de arquivo feita por um pthread e PROXIADA ao fio
-  // principal — fopen/fwrite/rename/fread/remove de cada arte eram viagens
-  // sincronas pelo fio que desenha, e o log do AU7000 mostrava esse fio preso
-  // fora do nosso codigo (FPS=2 com pior=0) enquanto 15 fios trabalhavam. O
-  // fio de rede deixa os bytes aqui; o de decode os consome e libera. Nada
-  // sobrevive ao decode: quem serve a re-decodificacao e o cache HTTP do
-  // proprio navegador, que ja existia. So o GIF continua indo a arquivo,
-  // porque gif.c le por caminho.
+  // THE DOWNLOADED BYTES, in place of the cache file (20/09/2026, #72). On
+  // Emscripten every file call made by a pthread is PROXIED to the main thread —
+  // fopen/fwrite/rename/fread/remove for each art were synchronous trips through the thread that
+  // draws, and the AU7000 log showed that thread stuck outside our code
+  // (FPS=2 with worst=0) while 15 threads worked. The network thread leaves the bytes here;
+  // the decode thread consumes and frees them. Nothing survives the decode: what serves
+  // the re-decode is the browser's own HTTP cache, which already existed. Only the GIF
+  // still goes to a file, because gif.c reads by path.
   //
-  // NO LG TAMBEM, desde 22/09/2026: o fio de rede deixa o corpo aqui e o decode
-  // o consome da memoria; o arquivo de cache e escrito depois, pela fila de
-  // gravacao (filaGrav). Antes o decode so via o arquivo, entao a entrega
-  // esperava fopen/fwrite/rename e as varreduras da pasta sob discoMtx —
-  // medido na C9: net_ms=397 e persist_ms=4759 no mesmo fetch.
+  // ON THE LG TOO, since 22/09/2026: the network thread leaves the body here and the decode
+  // consumes it from memory; the cache file is written afterwards, by the write
+  // queue (filaGrav). Before, the decode only saw the file, so delivery
+  // waited for fopen/fwrite/rename and the folder scans under discoMtx —
+  // measured on the C9: net_ms=397 and persist_ms=4759 in the same fetch.
   unsigned char *bruto;
   long nBruto;
   int varianteCache;
   char urlCache[512];
-  // OS 4 PRIMEIROS BYTES do que a rede entregou (#141), e se ja se sabe.
-  // Quem pergunta e o cartaz de colecao: "a capa e um GIF?" (para animar a
-  // capa quando a conta nao mandou focusGifUrl) e "o GIF de foco veio GIF
-  // mesmo?". No Tizen so GIF vai a arquivo — o resto vive em `bruto` e some
-  // no decode —, entao sem guardar isto aqui nao ha arquivo onde conferir.
+  // THE FIRST 4 BYTES of what the network delivered (#141), and whether they are known yet.
+  // The one asking is the collection poster: "is the cover a GIF?" (to animate the
+  // cover when the account did not send focusGifUrl) and "did the focus GIF come
+  // as a GIF?". On Tizen only GIFs go to a file — the rest lives in `bruto` and vanishes
+  // at decode —, so without storing this here there is no file to check.
   unsigned char magica[4];
   int temMagica;
-  // tex_arquivo ja pediu este GIF DE NOVO uma vez porque o arquivo sumiu do
-  // disco (poda). Uma vez por item: e a guarda contra laco de download.
+  // tex_arquivo already asked for this GIF AGAIN once because the file vanished from
+  // disk (pruning). Once per item: it is the guard against a download loop.
   int rebaixouGif;
 } Item;
 
 #define NV_TEX_FIOS 2
-// Fios de rede: 4 no LG; 2 no Tizen, onde o fetch de cada um passa pelo fio
-// principal (ver Item.bruto e a nota de ADD_FIOS em addons.c).
+// Network threads: 4 on the LG; 2 on Tizen, where each one's fetch goes through the main
+// thread (see Item.bruto and the ADD_FIOS note in addons.c).
 #ifdef __EMSCRIPTEN__
 #define NV_TEX_FIOS_REDE 2
 #else
@@ -202,22 +201,22 @@ typedef struct {
 #endif
 static SDL_Thread *thrs[NV_TEX_FIOS];
 static SDL_Thread *thrsRede[NV_TEX_FIOS_REDE];
-// FIOS DE REDE ATIVOS, ajustaveis em execucao (tex_definir_fios_rede). Os
-// NV_TEX_FIOS_REDE sao criados no arranque e o excedente ESPERA na condicao:
-// criar e destruir fio ao vivo exigiria juntar um fio que pode estar no meio
-// de um download de 6 s. Parado na condicao ele custa zero de CPU. O numero
-// inicial sai de ptv_padrao (perfiltv.c): 2 na LG de 1 GB, o maximo nas outras.
+// ACTIVE NETWORK THREADS, adjustable at runtime (tex_definir_fios_rede). The
+// NV_TEX_FIOS_REDE are created at startup and the excess WAITS on the condition:
+// creating and destroying a thread live would require joining a thread that may be in the middle
+// of a 6 s download. Parked on the condition it costs zero CPU. The initial number
+// comes from ptv_padrao (perfiltv.c): 2 on the 1 GB LG, the maximum on the others.
 static int fiosRedeAtivos = NV_TEX_FIOS_REDE;
 static int fiosRedeCriados = 0;
 static SDL_cond *cond;
-// Com fios parados na condicao, um Signal pode acordar justamente um deles, que
-// volta a dormir e o pedido fica na fila sem ninguem. Broadcast so nesse caso.
+// With threads parked on the condition, a Signal may wake precisely one of them, which
+// goes back to sleep and the request stays in the queue with nobody. Broadcast only in that case.
 static void acordarRede(void) {
   if (fiosRedeAtivos < fiosRedeCriados) SDL_CondBroadcast(cond);
   else SDL_CondSignal(cond);
 }
 static Item itens[MAX_ITENS_ABS];
-// Bytes baixados que ainda nao foram consumidos pelo decode (LG e Tizen).
+// Downloaded bytes not yet consumed by the decode (LG and Tizen).
 static void soltarBruto(Item *it) {
   free(it->bruto); it->bruto = NULL; it->nBruto = 0; it->urlCache[0] = 0;
 }
@@ -228,96 +227,96 @@ static SDL_mutex *mtx;
 static SDL_Thread *thr;
 static int rodando = 0;
 
-// Quanto de memoria as texturas PRONTAS ocupam. Sem esta conta o cache so
-// despejava quando FALTAVA SLOT — e com 96 slots de arte 1920x1080 isso da 800
-// MB. Com arte de verdade o app chegou a 104 MB e morreu com "double free or
-// corruption" dentro do SDL: era falta de memoria, nao bug de ponteiro.
+// How much memory the READY textures take up. Without this count the cache only
+// evicted when it RAN OUT OF SLOTS — and with 96 slots of 1920x1080 art that makes 800
+// MB. With real art the app reached 104 MB and died with "double free or
+// corruption" inside SDL: it was out of memory, not a pointer bug.
 static long bytesUsados = 0;
 static long orcamento = 0;
-// Pasta do cache de download. Declarada aqui e nao mais abaixo porque
-// noCache() precisa dela.
+// Download cache folder. Declared here and no longer below because
+// noCache() needs it.
 static char dirCache[512];
-// SO PODE APAGAR O QUE ESTA NO NOSSO CACHE DE DOWNLOAD.
+// IT CAN ONLY DELETE WHAT IS IN OUR DOWNLOAD CACHE.
 //
-// Esta funcao existe porque eu apaguei arte do PACOTE. As duas remocoes que
-// acrescentei nesta rodada (o arquivo que nao decodifica, e o teto do cache em
-// MEMFS) rodavam sobre `caminho` sem olhar de onde ele vinha — e icones e
-// badges vem do --preload-file, em /app/art/icones, que nao e cache: e o
-// pacote. Apagado dali, o icone NAO TEM COMO VOLTAR, porque nao ha URL para
-// rebaixar. O sintoma foi exatamente esse: "os icones pararam de carregar".
+// This function exists because I deleted art from the PACKAGE. The two removals that
+// I added in this round (the file that does not decode, and the MEMFS cache ceiling)
+// ran on `caminho` without looking at where it came from — and icons and
+// badges come from --preload-file, in /app/art/icones, which is not cache: it is
+// the package. Deleted from there, the icon HAS NO WAY BACK, because there is no URL to
+// download again. The symptom was exactly that: "the icons stopped loading".
 //
-// O ramo de falha que ja existia no arquivo sempre teve esta guarda, com o
-// comentario "So apaga o que esta no NOSSO cache". Eu escrevi duas remocoes
-// novas ao lado dela e nao a repeti.
+// The failure branch that already existed in the file always had this guard, with the
+// comment "Only deletes what is in OUR cache". I wrote two new removals
+// next to it and did not repeat it.
 static int noCache(const char *caminho) {
   return dirCache[0] && caminho &&
          !strncmp(caminho, dirCache, strlen(dirCache));
 }
-// Bytes gravados no cache de disco. No alvo Tizen "disco" e MEMFS, ou seja RAM
-// (o log mostra idbfs=0/0.0ms), e nada nunca e apagado — cada arte baixada fica
-// na memoria pelo resto da sessao. Isso nao aparecia em lugar nenhum: nem no
-// [mem], que mede o heap do malloc, nem no total de texturas, que mede a GPU.
-// Sem este numero nao da para dizer se a travada depois de muito uso e o cache
-// de disco crescendo ou outra coisa.
+// Bytes written to the disk cache. On the Tizen target "disk" is MEMFS, that is RAM
+// (the log shows idbfs=0/0.0ms), and nothing is ever deleted — each downloaded art stays in
+// memory for the rest of the session. This did not show up anywhere: not in
+// [mem], which measures the malloc heap, nor in the textures total, which measures the GPU.
+// Without this number there is no way to tell whether the stall after heavy use is the disk
+// cache growing or something else.
 static long cacheDiscoBytes = 0;
-// O relatorio de FPS roda na thread de desenho. O caminho de rede pode estar
-// varrendo/podando centenas de arquivos sob discoMtx; o relatorio recebe a
-// ultima amostra publicada em vez de parar esperando I/O de outra thread.
+// The FPS report runs on the draw thread. The network path may be
+// sweeping/pruning hundreds of files under discoMtx; the report receives the
+// last published sample instead of stopping to wait for another thread's I/O.
 static long cacheDiscoSnapshot = 0;
-/* No LG quem publica e publicarDiscoNativo (bytes do indice); esta fica para
- * o Tizen e para tests/texdisco.c. */
+/* On the LG the publisher is publicarDiscoNativo (index bytes); this one remains for
+ * Tizen and for tests/texdisco.c. */
 __attribute__((unused)) static void publicarCacheDisco(void) {
   __atomic_store_n(&cacheDiscoSnapshot, cacheDiscoBytes, __ATOMIC_RELEASE);
 }
-// TETO DO CACHE DE DISCO, so no alvo Tizen.
+// DISK CACHE CEILING, on the Tizen target only.
 //
-// CORRECAO DE 17/09, e ela importa porque este comentario me levou a um erro:
-// a pasta do cache NAO e MEMFS. Medido na QN85Q70AAGXZD pelo inspector,
-// `FS.lookupPath('/nuvio/cache').node.mount` responde **IDBFS** — IndexedDB,
-// armazenamento de verdade, com cota propria, FORA do heap de 256 MiB. Os
-// "280 MB de RAM" que justificavam este teto eram de outra pasta, ou de antes
-// de /nuvio existir; a arte nunca competiu com o heap. O proprio texto antigo
-// admitia que 48 MB "NAO e numero medido".
+// CORRECTION OF 17/09, and it matters because this comment led me into an error:
+// the cache folder is NOT MEMFS. Measured on the QN85Q70AAGXZD through the inspector,
+// `FS.lookupPath('/nuvio/cache').node.mount` answers **IDBFS** — IndexedDB,
+// real storage, with its own quota, OUTSIDE the 256 MiB heap. The
+// "280 MB of RAM" that justified this ceiling were from another folder, or from before
+// /nuvio existed; the art never competed with the heap. The old text itself
+// admitted that 48 MB "is NOT a measured number".
 //
-// O teto continua existindo porque IndexedDB tambem tem cota, e estourar a dela
-// faz a gravacao FALHAR — o sintoma seria "card sem arte", que e pior que arte
-// que demora. Mas o numero segue sem medicao, e por isso o que foi consertado
-// aqui foi a POLITICA, que estava errada independente do numero: ver a nota em
+// The ceiling still exists because IndexedDB also has a quota, and blowing it
+// makes the write FAIL — the symptom would be "card without art", which is worse than art
+// that takes a while. But the number is still unmeasured, and that is why what was fixed
+// here was the POLICY, which was wrong regardless of the number: see the note in
 // podarCacheDisco.
 #ifdef __EMSCRIPTEN__
 #define NV_CACHE_DISCO_MAX (48L * 1024L * 1024L)
 #else
 #define NV_CACHE_DISCO_MAX (512L * 1024L * 1024L)
 #define NV_CACHE_DISCO_RESERVA (128UL * 1024UL * 1024UL)
-// TETO PROPORCIONAL AO ESPACO, no LG (22/09/2026). 512 MB fixos era mais da
-// metade do que a C9 tinha: 497 MB de arte em 3309 arquivos numa particao de
-// 4,2 GB 82% cheia, com 772 MB livres. O teto efetivo e o menor entre os 512 MB
-// e 15% do espaco que o cache PODERIA ocupar (livre + o que ele ja ocupa) —
-// somar o proprio cache evita o teto encolher conforme ele cresce e oscilar.
-// Na C9 daquele log: 15% de (772 + 497) = ~190 MB. Piso de 32 MB para uma TV
-// quase cheia ainda guardar a home; a reserva de 128 MB livres continua valendo
-// por cima disso e manda podar antes de o sistema ficar sem espaco.
+// CEILING PROPORTIONAL TO SPACE, on the LG (22/09/2026). A fixed 512 MB was more than
+// half of what the C9 had: 497 MB of art in 3309 files on a 4.2 GB partition
+// 82% full, with 772 MB free. The effective ceiling is the smaller of the 512 MB
+// and 15% of the space the cache COULD occupy (free + what it already occupies) —
+// adding the cache itself avoids the ceiling shrinking as it grows and oscillating.
+// On the C9 from that log: 15% of (772 + 497) = ~190 MB. Floor of 32 MB so that an almost-full
+// TV still keeps the home; the 128 MB free reserve still applies
+// on top of that and orders pruning before the system runs out of space.
 #define NV_CACHE_DISCO_FRACAO 15
 #define NV_CACHE_DISCO_PISO (32L * 1024L * 1024L)
 #endif
 static unsigned long quadroAtual = 1;
 
-// O driver tambem aloca a piramide de mipmaps. Contar apenas o nivel base
-// deixava o cache ultrapassar o teto real em cerca de 33% nas artes de card.
-// COBRAR A PIRAMIDE SO QUANDO ELA EXISTE.
+// The driver also allocates the mipmap pyramid. Counting only the base level
+// let the cache exceed the real ceiling by about 33% on card art.
+// CHARGE FOR THE PYRAMID ONLY WHEN IT EXISTS.
 //
-// A regra "w < 1024" era o palpite certo no LG e ERRADO no Tizen. La o driver
-// Mali expoe OES_texture_npot e quase toda arte ganha piramide; aqui o WebGL 1
-// RECUSA mipmap em textura nao-potencia-de-dois (o painel da TV confirma:
-// WebGL/npot = false), entao praticamente nenhum card tem piramide — e mesmo
-// assim todos eram cobrados por ela.
+// The "w < 1024" rule was the right guess on the LG and WRONG on Tizen. There the Mali
+// driver exposes OES_texture_npot and almost every art gets a pyramid; here WebGL 1
+// REFUSES mipmaps on non-power-of-two textures (the TV's panel confirms:
+// WebGL/npot = false), so practically no card has a pyramid — and yet
+// all of them were charged for it.
 //
-// O efeito e ~33% de sobrecontagem em cada textura de card: o cache se julgava
-// nos 96 MB do orcamento estando em ~72 MB reais, e despejava muito mais do que
-// precisava. Medido na TV: despejos=84, depois 66, depois 41 em intervalos de
-// 3 s, com texturas=104 — ou seja, girando quase o cache inteiro, e cada volta
-// custa baixar, decodificar e subir de novo. E esse giro que aparece como FPS
-// caindo para 2 de vez em quando e voltando.
+// The effect is ~33% overcounting on each card texture: the cache judged itself
+// at the 96 MB budget while being at ~72 MB real, and evicted far more than
+// it needed. Measured on the TV: evictions=84, then 66, then 41 at intervals of
+// 3 s, with textures=104 — that is, cycling almost the entire cache, and each cycle
+// costs downloading, decoding and uploading again. It is this cycling that shows up as FPS
+// dropping to 2 from time to time and coming back.
 static long bytesTexturaMip(int w, int h, int comPiramide) {
   long total = (long)w * h * 4;
   int mw = w, mh = h;
@@ -330,7 +329,7 @@ static long bytesTexturaMip(int w, int h, int comPiramide) {
   return total;
 }
 
-// Mesma decisao que o envio toma, para a conta e a cobranca nao divergirem.
+// The same decision the upload makes, so the count and the charge do not diverge.
 static int temPiramide(int w, int h) {
   if (w >= 1024) return 0;
 #ifdef __EMSCRIPTEN__
@@ -345,35 +344,35 @@ static long bytesTextura(int w, int h) {
   return bytesTexturaMip(w, h, temPiramide(w, h));
 }
 
-// DUAS FILAS, e a separacao e o conserto.
+// TWO QUEUES, and the separation is the fix.
 //
-// `fila` era a unica, e o download acontecia DENTRO do fio de decodificacao
-// (garantirLocal, chamado de threadDecode). Com dois fios de decode em
-// prioridade baixa, cada um ficava BLOQUEADO NA REDE por ate 8 s em vez de
-// decodificar — com cache frio a arte entrava a conta-gotas mesmo com a rede
-// sobrando, que foi exatamente o relato: "a internet ta rapida e as artes
-// demoram".
+// `fila` was the only one, and the download happened INSIDE the decode thread
+// (garantirLocal, called from threadDecode). With two decode threads at low
+// priority, each one was BLOCKED ON THE NETWORK for up to 8 s instead of
+// decoding — with a cold cache the art came in a trickle even with the network
+// to spare, which was exactly the report: "the internet is fast and the art
+// takes forever".
 //
-// Agora `fila` e a fila de REDE (baixar para o cache de disco) e `filaDec` a de
-// DECODIFICACAO. Rede e espera de I/O, nao trabalho de CPU: da para ter varios
-// fios sem roubar quadro do desenho. Decodificar continua com dois, em
-// prioridade baixa, pelo motivo ja medido.
+// Now `fila` is the NETWORK queue (download to the disk cache) and `filaDec` the
+// DECODE one. Network is I/O wait, not CPU work: you can have several
+// threads without stealing frames from the draw code. Decoding still has two, at low
+// priority, for the reason already measured.
 static int fila[MAX_FILA];
 static int filaIni = 0, filaFim = 0;
 static int filaDec[MAX_FILA];
 static int decIni = 0, decFim = 0;
 static SDL_cond *condDec;
 
-// Sinalizado pelos fios de decode quando LIBERAM um lugar na fila.
+// Signaled by the decode threads when they FREE a spot in the queue.
 static SDL_cond *condLivre;
 
-// Tira o proximo da fila circular, com o URGENTE furando a ordem. Chamado com
-// o mutex tomado.
+// Takes the next one from the circular queue, with the URGENT one jumping the order. Called with
+// the mutex held.
 //
-// A varredura e linear sobre no maximo MAX_FILA (128) inteiros e acontece uma
-// vez por item retirado, nao por quadro. Reordenar a fila inteira custaria o
-// mesmo e perderia a ordem de chegada dos demais, que e o que faz a fileira
-// aparecer da esquerda para a direita em vez de embaralhada.
+// The sweep is linear over at most MAX_FILA (128) integers and happens once
+// per item taken out, not per frame. Reordering the whole queue would cost the
+// same and would lose the others' arrival order, which is what makes the row
+// show up from left to right instead of shuffled.
 static int tirarFila(int *f, int *ini, int fim) {
   int p = *ini, achou = -1, idx;
   while (p != fim) {
@@ -384,8 +383,8 @@ static int tirarFila(int *f, int *ini, int fim) {
     idx = f[*ini]; *ini = (*ini + 1) % MAX_FILA; return idx;
   }
   idx = f[achou];
-  // Fecha o buraco puxando quem estava ANTES dele para a frente: os outros
-  // mantem a ordem relativa e so o urgente muda de lugar.
+  // Closes the gap by pulling whoever was BEFORE it forward: the others
+  // keep their relative order and only the urgent one changes place.
   while (achou != *ini) {
     int ant = (achou - 1 + MAX_FILA) % MAX_FILA;
     f[achou] = f[ant];
@@ -395,15 +394,15 @@ static int tirarFila(int *f, int *ini, int fim) {
   return idx;
 }
 
-// Enfileira para DECODIFICAR. Chamado com o mutex tomado, e ESPERA quando a
-// fila esta cheia.
+// Enqueues for DECODING. Called with the mutex held, and WAITS when the
+// queue is full.
 //
-// Descartar em silencio, que era o que estava aqui, deixava o item PENDENTE
-// para sempre: ninguem o decodificava e nada o reenfileirava. MEDIDO com cache
-// frio: as texturas subiam ate 24 e PARAVAM — quatro fios de rede enchem a fila
-// mais rapido do que dois de decode a esvaziam, entao o descarte virava a regra
-// e nao a excecao. Esperar aqui e o que faz a rede andar no passo do decode em
-// vez de atropela-lo.
+// Discarding silently, which is what was here, left the item PENDING
+// forever: nobody decoded it and nothing re-enqueued it. MEASURED with a cold cache:
+// the textures climbed to 24 and STOPPED — four network threads fill the queue
+// faster than two decode threads empty it, so discarding became the rule
+// and not the exception. Waiting here is what makes the network move at the decode's pace instead
+// of trampling it.
 static void paraDecode(int idx) {
   for (;;) {
     int prox = (decFim + 1) % MAX_FILA;
@@ -419,9 +418,9 @@ static void paraDecode(int idx) {
   }
 }
 
-// Chamado com mtx tomado pela thread de desenho. Caminhos locais nao podem
-// esperar a fila de decode: se ela estiver cheia, ficam PENDENTE sem item na
-// fila e a proxima chamada tex_obter_* tenta novamente.
+// Called with mtx held by the draw thread. Local paths cannot
+// wait for the decode queue: if it is full, they stay PENDING with no item in the
+// queue and the next tex_obter_* call tries again.
 static int enfileirarDecodeSemEspera(int idx) {
   int prox = (decFim + 1) % MAX_FILA;
   if (!rodando || prox == decIni) return 0;
@@ -437,9 +436,9 @@ static int caminhoLocal(const char *caminho) {
   return strncmp(caminho, "http://", 7) && strncmp(caminho, "https://", 8);
 }
 
-// FNV-1a do caminho. A busca abaixo roda para cada card visivel em cada
-// quadro, contra ate 96 slots; comparar um inteiro primeiro reduz o strcmp a
-// so os candidatos com o mesmo hash (na pratica, o proprio item).
+// FNV-1a of the path. The lookup below runs for every visible card on every
+// frame, against up to 96 slots; comparing an integer first reduces the strcmp to
+// only the candidates with the same hash (in practice, the item itself).
 static unsigned long hashCaminho(const char *s) {
   unsigned long h = 2166136261UL;
   for (; *s; s++) { h ^= (unsigned char)*s; h *= 16777619UL; }
@@ -456,44 +455,44 @@ int    tex_despejos = 0;
 int    tex_despejos_quentes = 0;
 static double texFreqMs = 0.0;
 
-// QUENTE = pedido neste quadro ou no anterior, ou seja, ESTA NA TELA. E a
-// unica arte que despejar produz sintoma visivel: ela some, o desenho pede de
-// novo no quadro seguinte, o decode refaz, ela volta — e o despejo escolhe
-// outra da mesma tela. Esse ciclo e o "pisca" — cada volta custa 2 quadros de
-// placeholder cinza e ~30 ms de CPU, e nunca termina enquanto o conjunto na
-// tela nao couber.
+// HOT = requested in this frame or the previous one, that is, IT IS ON SCREEN. It is the
+// only art whose eviction produces a visible symptom: it vanishes, the draw code asks
+// again on the next frame, the decode redoes it, it comes back — and the eviction picks
+// another one from the same screen. This cycle is the "flicker" — each round
+// costs 2 frames of gray placeholder and ~30 ms of CPU, and never ends while the set on
+// screen does not fit.
 //
-// Chamado com o mutex tomado. quadroAtual avanca em tex_novo_quadro, que roda
-// DEPOIS de tex_bombear e ANTES de app_desenhar: dentro do bombear o quadro
-// que acabou de ser desenhado ainda e `quadroAtual`, dentro do desenho ele e
-// `quadroAtual - 1`. Aceitar os dois cobre as duas fases.
+// Called with the mutex held. quadroAtual advances in tex_novo_quadro, which runs
+// AFTER tex_bombear and BEFORE app_desenhar: inside bombear the frame
+// that was just drawn is still `quadroAtual`, inside the draw code it is
+// `quadroAtual - 1`. Accepting both covers both phases.
 static int quente(const Item *it) {
   return it->ultimoQuadro && quadroAtual - it->ultimoQuadro <= 1;
 }
 
-// DESFAZ UM PEDIDO EM VOO sem perder o que ja havia.
+// UNDOES AN IN-FLIGHT REQUEST without losing what was already there.
 //
-// Um item PENDENTE pode ter `tex` valida: e a PROMOCAO (poster pedido depois
-// como hero, ou card que abriu e pediu largura maior), em que o slot volta
-// para a fila mantendo a textura pequena. Os fios de rede e decode, ao
-// desistirem de um pedido obsoleto, escreviam VAZIO e zeravam o caminho — e a
-// textura antiga ficava orfa na GPU, com os bytes dela ainda somados em
-// `bytesUsados`. Nem glDeleteTextures resolveria: nao ha contexto GL nos fios.
+// A PENDING item may have a valid `tex`: it is the PROMOTION (poster requested later
+// as hero, or a card that opened and asked for a larger width), in which the slot goes back
+// to the queue keeping the small texture. The network and decode threads, on
+// giving up an obsolete request, wrote EMPTY and zeroed the path — and the
+// old texture was left orphaned on the GPU, with its bytes still summed in
+// `bytesUsados`. Not even glDeleteTextures would fix it: there is no GL context in the threads.
 //
-// Se ha textura, o item VOLTA A SER PRONTO com ela — a promocao so nao
-// aconteceu, e a versao pequena continua servindo. `limite` fica no valor
-// promovido de proposito: com `w < limite` o proximo pedido cai em
-// `fonteMenor` e nao refaz a promocao a cada quadro.
+// If there is a texture, the item GOES BACK TO BEING READY with it — the promotion just
+// did not happen, and the small version keeps serving. `limite` stays at the
+// promoted value on purpose: with `w < limite` the next request falls into
+// `fonteMenor` and does not redo the promotion on every frame.
 //
-// OS BYTES BAIXADOS SAEM JUNTO (24/09/2026, cards com a arte de OUTRO titulo
-// na C9: "Resident Evil" com o logo de "Searching", "Hokum" com o de
-// "Missing"). O fio de rede deixa o corpo em Item.bruto e o decode o consome;
-// se o decode desiste antes (pedido velho: o painel rolou), o slot ficava
-// VAZIO com o logo ainda em `bruto`. O proximo caminho a ocupar o slot era um
-// cartaz que ja estava no disco — o acerto de disco devolve sem tocar em
-// `bruto` —, e o decode, que prefere os bytes ao arquivo, publicava o logo com
-// o nome do cartaz. A guarda de caminho do decode nao pega: o caminho do item
-// e mesmo o do cartaz. tests/texbruto.c refaz a sequencia.
+// THE DOWNLOADED BYTES GO TOO (24/09/2026, cards with ANOTHER title's art
+// on the C9: "Resident Evil" with the logo of "Searching", "Hokum" with that of
+// "Missing"). The network thread leaves the body in Item.bruto and the decode consumes it;
+// if the decode gives up before (old request: the panel scrolled), the slot stayed
+// EMPTY with the logo still in `bruto`. The next path to occupy the slot was a
+// poster that was already on disk — the disk hit returns without touching
+// `bruto` —, and the decode, which prefers the bytes over the file, published the logo with
+// the poster's name. The decode's path guard does not catch it: the item's path
+// really is the poster's. tests/texbruto.c replays the sequence.
 static void desistir(int idx) {
   soltarBruto(&itens[idx]);
   itens[idx].filaRedeEm = 0;
@@ -502,14 +501,14 @@ static void desistir(int idx) {
   if (itens[idx].tex) {
     itens[idx].estado = PRONTO;
     itens[idx].urgente = 0;
-    // A PROMOCAO FOI TENTADA E NAO DEU: nao se tenta de novo a cada quadro.
+    // THE PROMOTION WAS TRIED AND DID NOT WORK: do not retry on every frame.
     //
-    // `tetoUsado` normalmente so muda quando um decode termina — e e isso que
-    // faz o pedido do proximo quadro insistir quando a fila estava cheia. Aqui
-    // e o caso oposto: a re-decodificacao ACONTECEU e nao pode ser publicada
-    // (pedido obsoleto, sem slot, sem memoria). Insistir seria decodificar em
-    // laco para jogar fora em laco. A versao pequena continua servindo, e o
-    // proximo pedido com teto AINDA MAIOR volta a tentar.
+    // `tetoUsado` normally only changes when a decode finishes — and that is what
+    // makes the next frame's request insist when the queue was full. Here
+    // it is the opposite case: the re-decode HAPPENED and cannot be published
+    // (obsolete request, no slot, no memory). Insisting would be decoding in a
+    // loop to throw away in a loop. The small version keeps serving, and the
+    // next request with an EVEN LARGER ceiling tries again.
     itens[idx].tetoUsado = itens[idx].limite;
     return;
   }
@@ -518,23 +517,24 @@ static void desistir(int idx) {
 }
 
 static void amostrar(void);
-// PEDIDO VELHO: ninguem desenhou este item por 8 quadros E 200 ms. Serve para o
-// cartaz que saiu da tela enquanto o decode acontecia — publicar aquilo seria
-// gastar vaga e memoria com arte que ninguem vai ver.
+// STALE REQUEST: nobody drew this item for 8 frames AND 200 ms. It covers the
+// poster that left the screen while the decode was running — publishing that
+// would spend a slot and memory on art nobody is going to see.
 //
-// A ARTE JA DECODIFICADA NAO CAI NESTA REGRA, e isto foi medido na C9: um still
-// de episodio em 3840x2160 leva 1,6 a 2,0 s para decodificar, e a espera do
-// destaque e de 400 ms (NV_HERO_ESPERA_MS). Ou seja, o desenho desistia ANTES
-// de o decode terminar, o resultado era descartado por "pedido velho", e na
-// volta do carrossel a MESMA arte era decodificada de novo — duas vezes dois
-// segundos, para nada. O log mostrava toda arte pesada decodificada em dobro.
+// ALREADY-DECODED ART IS NOT SUBJECT TO THIS RULE, and this was measured on the
+// C9: a 3840x2160 episode still takes 1,6 to 2,0 s to decode, and the hero wait
+// is 400 ms (NV_HERO_ESPERA_MS). So the draw code gave up BEFORE the decode
+// finished, the result was discarded as a "stale request", and when the
+// carousel came back the SAME art was decoded again — twice two seconds, for
+// nothing. The log showed every heavy piece of art decoded twice.
 //
-// Quem ja pagou o decode publica. Guardar uma superficie pronta custa uma vaga
-// no cache, e o LRU sabe despejar; jogar fora custa o decode inteiro outra vez.
+// Whoever already paid for the decode publishes. Keeping a ready surface costs
+// one cache slot, and the LRU knows how to evict; throwing it away costs the
+// whole decode again.
 static int pedidoObsoleto(const Item *it) {
   Uint32 agora;
   if (!it->ultimoPedido || !it->ultimoQuadro) return 0;
-  if (it->sup) return 0;   /* ja decodificado: nao se joga fora o que custou */
+  if (it->sup) return 0;   /* already decoded: don't throw away what was paid for */
   agora = SDL_GetTicks();
   return quadroAtual > it->ultimoQuadro + NV_TEX_STALE_FRAMES &&
          agora - it->ultimoPedido >= NV_TEX_STALE_MS;
@@ -548,39 +548,39 @@ void tex_novo_quadro(void) {
   SDL_LockMutex(mtx);
   quadroAtual++;
   amostrar();
-  // Um decode concluido mas nunca mais desenhado nao deve ocupar memoria nem
-  // bloquear a arte que entrou na tela. Pedidos PENDENTES sao cancelados pelo
-  // consumidor da fila, para que o indice do slot nao seja reutilizado antes
-  // de a fila o retirar.
+  // A decode that finished but is never drawn again must not hold memory or
+  // block the art that came on screen. PENDING requests are cancelled by the
+  // queue consumer, so that the slot index is not reused before the queue
+  // removes it.
   for (int i = 0; i < nMax; i++) {
     if (itens[i].estado == DECODIFICADO && pedidoObsoleto(&itens[i])) {
       SDL_FreeSurface(itens[i].sup);
       itens[i].sup = NULL;
-      // Promocao decodificada e nunca desenhada: fica a textura pequena, nao
-      // um slot VAZIO com textura orfa (ver desistir).
+      // Promotion decoded and never drawn: the small texture stays, not
+      // an EMPTY slot with an orphaned texture (see desistir).
       desistir(i);
     }
   }
   SDL_UnlockMutex(mtx);
 }
 
-// Envolve TRAVA + busca com relogio de CPU. So os chamadores da THREAD DE
-// DESENHO passam por aqui; a thread de decode usa acharIndice cru, senao os
-// dois fios somariam no mesmo contador e o numero deixaria de descrever o
-// quadro.
+// Wraps LOCK + lookup with a CPU clock. Only callers on the DRAW THREAD go
+// through here; the decode thread uses the raw acharIndice, otherwise the two
+// threads would add up in the same counter and the number would stop
+// describing the frame.
 //
-// A TRAVA ENTRA NA CONTA, e nao so a busca. Os fios de decode rodam em
-// prioridade BAIXA e pegam este mesmo mutex: um fio de decode preemptado
-// SEGURANDO o mutex faz o fio de desenho esperar por ele — inversao de
-// prioridade classica. Medir so o acharIndice esconderia exatamente esse custo,
-// que e o unico caminho pelo qual o decode pode roubar o quadro.
+// THE LOCK COUNTS TOWARD THE TOTAL, not just the lookup. The decode threads run
+// at LOW priority and take this same mutex: a decode thread preempted WHILE
+// HOLDING the mutex makes the draw thread wait for it — classic priority
+// inversion. Measuring only acharIndice would hide exactly that cost, which is
+// the only way decoding can steal the frame.
 //
-// RESULTADO, para nao refazer a conta: com 192 slots e ~70 buscas por quadro na
-// home, trava + busca linear somaram 0,04 a 0,12 ms POR QUADRO — menos de 1% de
-// um quadro de 20ms. A busca linear e a inversao de prioridade estavam na lista
-// de suspeitos do quadro de 22ms e as duas foram DESCARTADAS POR MEDIDA; nao
-// vale trocar isto por tabela de hash. O relogio fica atras de NV_PERF_FINO
-// porque custava duas leituras por consulta.
+// RESULT, so nobody redoes the math: with 192 slots and ~70 lookups per frame
+// on the home screen, lock + linear search added up to 0,04 to 0,12 ms PER
+// FRAME — less than 1% of a 20ms frame. The linear search and the priority
+// inversion were on the suspect list for the 22ms frame and both were RULED OUT
+// BY MEASUREMENT; it is not worth replacing this with a hash table. The clock
+// sits behind NV_PERF_FINO because it cost two reads per lookup.
 #ifdef NV_PERF_FINO
 #define BUSCA_MEDIDA(idx, cam, h) do { \
   if (texFreqMs == 0.0) texFreqMs = 1000.0 / (double)SDL_GetPerformanceFrequency(); \
@@ -605,21 +605,22 @@ static int acharIndice(const char *caminho, unsigned long h) {
   return -1;
 }
 
-// Escolhe vitima LRU entre os PRONTOS. Nunca descarta o que esta em voo, senao
-// a thread escreveria em cima de um slot reaproveitado.
-// Quantos pedidos podem estar EM VOO ao mesmo tempo.
+// Picks an LRU victim among the READY ones. Never discards what is in flight,
+// otherwise the thread would write over a reused slot.
+// How many requests can be IN FLIGHT at the same time.
 //
-// Sem teto, uma tela cheia de arte nova pede ~90 imagens de uma vez, os slots
-// enchem de PENDENTE e o slotLivre passa a descartar textura PRONTA para dar
-// lugar a mais pendente — a tela FICA EM BRANCO e nao volta, porque o que
-// termina e jogado fora antes de aparecer.
+// Without a cap, a screen full of new art asks for ~90 images at once, the
+// slots fill up with PENDING and slotLivre starts discarding READY textures to
+// make room for more pending ones — the screen GOES BLANK and does not come
+// back, because whatever finishes is thrown away before it appears.
 //
-// So aparece com o cache de disco FRIO (primeira execucao, ou logo depois de
-// reinstalar o app, que apaga art/cache junto). Foi assim que apareceu aqui: eu
-// tinha acabado de apagar o cache a mao e o dono viu a home sem poster nenhum.
+// It only shows up with a COLD disk cache (first run, or right after
+// reinstalling the app, which wipes art/cache too). That is how it showed up
+// here: I had just deleted the cache by hand and the owner saw the home screen
+// with no posters at all.
 //
-// Um terco dos slots mantem o fio de decodificacao ocupado e ainda deixa dois
-// tercos para o que ja esta na tela.
+// A third of the slots keeps the decode thread busy and still leaves two thirds
+// for what is already on screen.
 static int emVoo(void) {
   int n = 0;
   for (int i = 0; i < nMax; i++)
@@ -629,10 +630,10 @@ static int emVoo(void) {
 
 static int despejar(int forcar);
 static int slotLivre(void) {
-  if (emVoo() >= nMax / 3) return -1;   // pede de novo no proximo quadro
+  if (emVoo() >= nMax / 3) return -1;   // asks again on the next frame
   for (int i = 0; i < nMax; i++) if (itens[i].estado == VAZIO) return i;
-  // Slot que ja desistiu vale mais como vaga que um PRONTO em uso: reaproveita
-  // antes de despejar arte que esta na tela.
+  // A slot that already gave up is worth more as a free slot than a READY one in
+  // use: reuse it before evicting art that is on screen.
   for (int i = 0; i < nMax; i++)
     if (itens[i].estado == FALHOU && itens[i].falhas >= 3) {
       soltarBruto(&itens[i]);
@@ -643,52 +644,59 @@ static int slotLivre(void) {
   return despejar(1);
 }
 
-// VITIMA LRU ENTRE OS PRONTOS, FRIOS PRIMEIRO. Devolve o slot ja limpo, ou -1.
+// LRU VICTIM AMONG THE READY ONES, COLD FIRST. Returns the slot already
+// cleaned, or -1.
 //
-// O LRU cru escolhia o menor `uso`, e com o cache no teto isso INCLUI arte que
-// esta na tela: os cards sao desenhados em ordem, entao o primeiro card da
-// primeira fileira e sempre o de menor `uso` entre os visiveis. MEDIDO na LG
-// (log de 16/09): texturas=152 a 95.9 MB de 96 em quase toda amostra de 3 s —
-// o cache VIVE no teto, e cada arte que entra despeja uma que esta la.
+// Raw LRU picked the smallest `uso`, and with the cache at the ceiling that
+// INCLUDES art that is on screen: cards are drawn in order, so the first card
+// of the first row is always the one with the smallest `uso` among the visible
+// ones. MEASURED on the LG (log from 16/09): texturas=152 at 95.9 MB of 96 in
+// almost every 3 s sample — the cache LIVES at the ceiling, and each piece of
+// art that comes in evicts one that is there.
 //
-// `forcar` e so do slotLivre: sem vaga nenhuma, despejar um quente e menos
-// ruim que nunca carregar o card novo. podar() nunca forca — estourar o
-// orcamento por um quadro custa nada; despejar a tela custa o pisca.
+// `forcar` is only for slotLivre: with no free slot at all, evicting a hot one
+// is less bad than never loading the new card. podar() never forces — going
+// over budget for one frame costs nothing; evicting the screen costs the
+// flicker.
 //
-// HEROIS FRIOS ALEM DESTES SAEM ANTES DE QUALQUER CARTAZ.
+// COLD HEROES BEYOND THESE LEAVE BEFORE ANY POSTER.
 //
-// MEDIDO na LG (16/09): tex-despejos=46 em 3 s andando por UMA fileira, com o
-// cache no teto. Cada card que ganha foco pede a arte de fundo em 1920 —
-// 8,3 MB — e para ela caber saem doze cartazes de 660 KB. Doze cards de foco
-// e o cache inteiro deu a volta: a fileira de cima ja nao esta la, e voltar a
-// ela e ve-la carregar de novo. Os herois, por sua vez, so servem enquanto o
-// foco esta neles: o de tres cards atras nunca mais vai ser desenhado.
+// MEASURED on the LG (16/09): tex-despejos=46 in 3 s walking along ONE row,
+// with the cache at the ceiling. Each card that gains focus asks for the
+// background art at 1920 — 8,3 MB — and to make it fit, twelve 660 KB posters
+// leave. Twelve focus cards and the whole cache has turned over: the row above
+// is no longer there, and going back to it means watching it load again. The
+// heroes, in turn, are only useful while focus is on them: the one three cards
+// back will never be drawn again.
 //
-// Dois e nao um: o hero atual e o anterior, que o crossfade ainda desenha.
+// Two and not one: the current hero and the previous one, which the crossfade
+// still draws.
 //
-// "Heroi" aqui e o que foi pedido com o teto de tela cheia — tex_obter_hero
-// e o tex_obter_larg de largura inteira, que e onde o cap satura. Nao e a
-// linha do `urgente` (cap > 640): no Mac retina um card de 410 ja passa dela,
-// e a previa despejaria cartazes que a TV nao despeja.
+// "Hero" here means what was requested with the full-screen ceiling —
+// tex_obter_hero and the full-width tex_obter_larg, which is where the cap
+// saturates. It is not the `urgente` line (cap > 640): on the retina Mac a
+// 410 card already goes past it, and the preview would evict posters the TV
+// does not evict.
 //
-// O QUADRO DE SEQUENCIA e da mesma familia, pelo motivo oposto: pequeno, mas
-// sao NOVENTA por volta. O cartaz de colecao em foco pede um quadro novo a
-// cada 67 ms (home.c), e cada um vale por esse instante. MEDIDO na LG com o
-// foco parado num deles: tex-despejos=45 a cada 3 s com a tela IGUAL — 15
-// texturas por segundo entrando, e o LRU comum jogando fora, para cada uma,
-// o cartaz mais antigo das fileiras de cima. Um minuto parado ali e o cache
-// inteiro trocado por quadros de animacao; subir uma fileira e ve-la
-// carregar do zero. Quem pede um quadro diz que ele e de passagem
-// (tex_obter_passageira) e ele sai antes de qualquer cartaz.
+// THE SEQUENCE FRAME is in the same family, for the opposite reason: small, but
+// there are NINETY per lap. The focused collection poster asks for a new frame
+// every 67 ms (home.c), and each one is worth that single instant. MEASURED on
+// the LG with focus parked on one: tex-despejos=45 every 3 s with the screen
+// IDENTICAL — 15 textures per second coming in, and the plain LRU throwing out,
+// for each one, the oldest poster of the rows above. A minute parked there and
+// the whole cache is swapped for animation frames; going up a row means seeing
+// it load from scratch. Whoever asks for a frame says it is transient
+// (tex_obter_passageira) and it leaves before any poster.
 //
-// Tres e nao dois, por causa do quadro PRE-BUSCADO: home.c pede o proximo
-// junto com o atual, e ele fica frio (pedido uma vez, desenhado dali a 4
-// quadros) ate a vez dele. Com o hero anterior do crossfade e o quadro que
-// acabou de sair, sao tres frios legitimos ao mesmo tempo.
+// Three and not two, because of the PREFETCHED frame: home.c asks for the next
+// one together with the current one, and it stays cold (requested once, drawn 4
+// frames later) until its turn. With the previous crossfade hero and the frame
+// that just left, that is three legitimately cold ones at the same time.
 #define NV_TEX_PASSAGEIROS_FRIOS 3
-// Heroi e quem foi pedido no teto de tela cheia EM VIGOR. Com o teto do perfil
-// em 1280 na LG (modo Desempenho, TV de 1 GB) um heroi tem limite 1280, e a
-// comparacao crua com 1920 o trataria como cartaz: deixaria de sair antes deles.
+// A hero is whatever was requested at the full-screen ceiling IN EFFECT. With
+// the profile ceiling at 1280 on the LG (Performance mode, 1 GB TV) a hero has
+// a limit of 1280, and a raw comparison against 1920 would treat it as a
+// poster: it would stop leaving before them.
 static int tetoDoHeroi(void);
 static int ehHero(const Item *it) {
   int t = tetoDoHeroi();
@@ -722,106 +730,111 @@ sai:
   if (bytesUsados < 0) bytesUsados = 0;
   soltarBruto(&itens[melhor]);
   memset(&itens[melhor], 0, sizeof(Item));
-  itens[melhor].lum = -1;   // 0 seria "preto"; o desconhecido e -1
+  itens[melhor].lum = -1;   // 0 would be "black"; unknown is -1
   itens[melhor].corR = -1;
   return melhor;
 }
 
-// Despeja os menos usados ate caber no orcamento. Chamada com o mutex travado.
-// Para quando so resta arte quente ou em voo: ver despejar().
+// Evicts the least used until it fits the budget. Called with the mutex locked.
+// Stops when only hot or in-flight art remains: see despejar().
 static void podar(void) {
   while (bytesUsados > orcamento)
     if (despejar(0) < 0) break;
 }
 
-// Diretorio onde as imagens baixadas ficam. Uma vez baixada, a imagem vale
-// para sempre: arte de filme nao muda. Sem isto cada volta a home refaria
-// dezenas de downloads.
-// Teto de largura da textura.
+// Directory where downloaded images are kept. Once downloaded, an image is good
+// forever: movie art does not change. Without this, every return to the home
+// screen would redo dozens of downloads.
+// Texture width ceiling.
 //
-// 960 e nao 1280. As contas: o card de arte mede 410px e o cartao grande do
-// detalhe 684; so o hero e a arte em tela cheia passam disso, e nesses dois a
-// imagem ja aparece desfocada ou coberta de texto. A 1280 o cache vivia
-// ENCOSTADO no teto de 72 MB (medido: 71,4 MB com 29 texturas), despejando e
-// rebaixando sem parar — o que aparece como 30fps com jank em todo quadro
-// depois de alguns minutos de uso. A 960 a mesma cena cabe com folga.
-// Teto de decodificacao das artes de CARD.
+// 960 and not 1280. The math: the art card is 410px and the detail's large card
+// 684; only the hero and full-screen art go past that, and in those two the
+// image already shows up blurred or covered in text. At 1280 the cache lived
+// PRESSED AGAINST the 72 MB ceiling (measured: 71,4 MB with 29 textures),
+// evicting and downgrading non-stop — which shows up as 30fps with jank on
+// every frame after a few minutes of use. At 960 the same scene fits with room
+// to spare.
+// Decode ceiling for CARD art.
 //
-// Era 960 para tudo, e a maior arte de card que a tela desenha e a miniatura de
-// episodio, com 640 (NV_DETP_EP_W). Um poster de 212 de largura era decodificado
-// a 960x1440 e custava 5 MB de textura — vinte deles ja passam do orcamento
-// inteiro de 96 MB.
+// It used to be 960 for everything, and the largest card art the screen draws
+// is the episode thumbnail, at 640 (NV_DETP_EP_W). A poster 212 wide was
+// decoded at 960x1440 and cost 5 MB of texture — twenty of them already exceed
+// the whole 96 MB budget.
 //
-// Foi o que o dono viu: mexendo nas fileiras, e principalmente ao ABRIR UM
-// FILME (que pede backdrop de 1920 mais miniaturas, posteres de relacionados e
-// fotos de elenco de uma vez), o total estourava e o podar despejava tudo que
-// estava na tela — ficava cinza e nao voltava.
+// That is what the owner saw: poking at the rows, and especially when OPENING A
+// MOVIE (which asks for a 1920 backdrop plus thumbnails, related posters and
+// cast photos all at once), the total blew past the budget and podar evicted
+// everything that was on screen — it went gray and did not come back.
 //
-// 640 cobre a maior arte de card sem sobra e divide o custo por 2,25: o mesmo
-// poster passa a custar 2,2 MB. O hero continua com teto proprio de 1920, pela
-// promocao. (O #define esta no topo do arquivo: despejar() precisa dele antes.)
-// TETO DO HEROI: 1920 no webOS, 1280 no Tizen. Os dois numeros sao medidos, e
-// medem coisas diferentes porque as duas TVs se comportam de forma oposta.
+// 640 covers the largest card art with nothing to spare and divides the cost by
+// 2,25: the same poster now costs 2,2 MB. The hero keeps its own 1920 ceiling,
+// through promotion. (The #define is at the top of the file: despejar() needs
+// it earlier.)
+// HERO CEILING: 1920 on webOS, 1280 on Tizen. Both numbers are measured, and
+// they measure different things because the two TVs behave in opposite ways.
 //
-//   LG C9      despejos=0    espera media 287 ms   estouros 3 em 18
-//   Samsung    despejos=31 a 56 por amostra de 3 s, espera media 399 ms,
-//   AU7000     estouros 18 em 24 — tres de cada quatro trocas de heroi
-//              mostram o marcador em vez da arte
+//   LG C9      despejos=0    average wait 287 ms   overruns 3 of 18
+//   Samsung    despejos=31 to 56 per 3 s sample, average wait 399 ms,
+//   AU7000     overruns 18 of 24 — three out of four hero swaps
+//              show the placeholder instead of the art
 //
-// No Tizen o cache vive ENCOSTADO no teto (texturas=94, 94.4MB de 96) e gira
-// quase inteiro a cada poucos segundos; cada volta custa baixar, decodificar e
-// subir de novo, e e isso que aparece como FPS 22-28 com 35 janks. Um heroi de
-// 1920x1080x4 sao 8,3 MB; a 1280 sao 3,7 MB — 55% a menos, e a decodificacao
-// cai junto, que e o que a espera de 400 ms mede.
+// On Tizen the cache lives PRESSED AGAINST the ceiling (texturas=94, 94.4MB of
+// 96) and turns over almost entirely every few seconds; each lap costs
+// downloading, decoding and uploading again, and that is what shows up as FPS
+// 22-28 with 35 janks. A 1920x1080x4 hero is 8,3 MB; at 1280 it is 3,7 MB —
+// 55% less, and the decode drops with it, which is what the 400 ms wait
+// measures.
 //
-// POR QUE NAO PRE-BUSCAR OS VIZINHOS, que era o pedido do #21: pre-busca
-// ACRESCENTA duas texturas de heroi num cache que ja despeja. O que sairia sao
-// os posteres — e o mesmo relator diz que os posteres tambem estao lentos.
-// Seria trocar fundo lento por tudo lento.
+// WHY NOT PREFETCH THE NEIGHBORS, which was the request in #21: prefetching
+// ADDS two hero textures to a cache that already evicts. What would leave is
+// the posters — and the same reporter says the posters are slow too. It would
+// trade a slow background for everything slow.
 //
-// O LG fica em 1920 porque la nao ha problema nenhum a resolver, e cortar
-// qualidade sem defeito e so perda.
-// (O #define de NV_TEX_HERO_LARG_MAX esta no topo do arquivo.)
+// The LG stays at 1920 because there is nothing to fix there, and cutting
+// quality with no defect is just a loss.
+// (The #define of NV_TEX_HERO_LARG_MAX is at the top of the file.)
 
-// TETO POR USO — o 640 acima e o padrao, e ele e GRANDE DEMAIS para a maioria
-// das artes. Ele foi dimensionado pela MAIOR arte de card (a miniatura de
-// episodio, 640), mas se aplica a todas: um poster desenhado com 212 de largura
-// era decodificado a 640x960 e custava 2,4 MB. Com o orcamento de 96 MB isso da
-// ~40 texturas — MEDIDO no aparelho: com a home rolando o log mostrava
-// `texturas=40 pend=32 92.3MB`, ou seja, a fila entupida e o cache ja
-// despejando o que ainda estava na tela para caber o que entrava.
+// CEILING BY USE — the 640 above is the default, and it is TOO BIG for most
+// art. It was sized for the LARGEST card art (the episode thumbnail, 640), but
+// it applies to all of them: a poster drawn at 212 wide was decoded at 640x960
+// and cost 2,4 MB. With the 96 MB budget that gives ~40 textures — MEASURED on
+// the device: with the home screen scrolling the log showed
+// `texturas=40 pend=32 92.3MB`, meaning the queue clogged and the cache already
+// evicting what was still on screen to fit what was coming in.
 //
-// Esse e o "carrega as coisas enquanto passa": nao e rede nem decode lento, e o
-// cache batendo no teto e re-decodificando o que acabou de despejar.
+// That is the "loads things as you scroll past": it is not the network or slow
+// decoding, it is the cache hitting the ceiling and re-decoding what it just
+// evicted.
 //
-// Aqui cada chamador pede pela LARGURA COM QUE DESENHA, e a conta vira
-// largura * escala do buffer * folga. Na TV a escala e 1 (drawable=1920x1080,
-// medido) e um poster passa a custar ~420 KB em vez de 2,4 MB — quase seis
-// vezes mais arte no mesmo orcamento. No Mac retina a escala e 2 e a previa
-// continua nitida.
+// Here each caller asks for the WIDTH IT DRAWS WITH, and the calculation
+// becomes width * buffer scale * slack. On the TV the scale is 1
+// (drawable=1920x1080, measured) and a poster now costs ~420 KB instead of
+// 2,4 MB — almost six times more art in the same budget. On the retina Mac the
+// scale is 2 and the preview stays sharp.
 //
-// A FOLGA de 1,25 cobre o card que cresce ao receber foco (escala ~1,08) e
-// evita reamostrar no limite exato, que serrilha.
+// The 1,25 SLACK covers the card that grows when it gains focus (scale ~1,08)
+// and avoids resampling at the exact limit, which causes jaggies.
 #define NV_TEX_FOLGA 1.25f
-// QUALIDADE DA IMAGEM, escolhida na tela de Ajustes: 0 baixa, 1 padrao, 2 alta.
+// IMAGE QUALITY, chosen on the Settings screen: 0 low, 1 default, 2 high.
 //
-// O QUE ELA MUDA E O TETO DE DECODIFICACAO, e so isso — o desenho e o mesmo em
-// qualquer nivel. A folga sobre a largura de desenho existe para o card que
-// cresce no foco e para a arte que sobe de tamanho numa tela maior; subir a
-// folga e pedir mais pixel de origem para o MESMO desenho, que e literalmente
-// a definicao de qualidade de imagem aqui.
+// WHAT IT CHANGES IS THE DECODE CEILING, and only that — the drawing is the
+// same at any level. The slack over the draw width exists for the card that
+// grows on focus and for art that scales up on a bigger screen; raising the
+// slack means asking for more source pixels for the SAME drawing, which is
+// literally the definition of image quality here.
 //
-//   baixa  1,00  a arte chega no tamanho do desenho; e a que carrega antes e a
-//                que cabe numa TV de 2016 com 624 MB de RAM
-//   padrao 1,25  o que sempre foi
-//   alta   1,60  ~64% mais pixel por arte; a memoria sobe junto (area)
+//   low     1,00  the art arrives at the drawing size; it is the one that loads
+//                 first and the one that fits on a 2016 TV with 624 MB of RAM
+//   default 1,25  what it always was
+//   high    1,60  ~64% more pixels per art; memory goes up with it (area)
 //
-// O TETO DO HEROI acompanha: na baixa ele cai para 1280, que e o que a maioria
-// das fontes entrega, e a arte de tela cheia deixa de custar 8 MB por troca.
+// THE HERO CEILING follows: on low it drops to 1280, which is what most
+// sources deliver, and full-screen art stops costing 8 MB per swap.
 //
-// Nao ha recarga: vale para a arte que ENTRAR daqui para frente. Re-decodificar
-// o cache inteiro na troca seria um engasgo de segundos na tela de Ajustes, e o
-// que ja esta decodificado nao fica errado — so nao melhora ate ser despejado.
+// There is no reload: it applies to art that COMES IN from now on.
+// Re-decoding the whole cache on the switch would be a multi-second hitch on
+// the Settings screen, and what is already decoded is not wrong — it just does
+// not improve until it is evicted.
 static int qualidadeImg = 1;
 void tex_qualidade(int nivel) {
   if (nivel >= 0 && nivel <= 2) qualidadeImg = nivel;
@@ -830,9 +843,10 @@ static float folgaDaQualidade(void) {
   return qualidadeImg == 0 ? 1.00f : qualidadeImg == 2 ? 1.60f : NV_TEX_FOLGA;
 }
 static long orcMemTotal;   // definido mais abaixo (orcamento pela RAM)
-// TETO DO HEROI DO PERFIL (tex_definir_teto_heroi): 0 = sem teto proprio, so a
-// regra de qualidade abaixo. E um TETO, nunca um piso: 1920 aqui nao sobe o
-// Tizen acima de 1280 sem a qualidade Alta, e a qualidade Baixa continua 1280.
+// PROFILE HERO CEILING (tex_definir_teto_heroi): 0 = no ceiling of its own,
+// only the quality rule below. It is a CEILING, never a floor: 1920 here does
+// not raise Tizen above 1280 without the High quality, and the Low quality
+// stays at 1280.
 static int tetoHeroiPerfil = 0;
 static int tetoDoHeroiQualidade(void);
 static int tetoDoHeroi(void) {
@@ -842,12 +856,13 @@ static int tetoDoHeroi(void) {
 static int tetoDoHeroiQualidade(void) {
   if (qualidadeImg == 0) return 1280;
 #ifdef __EMSCRIPTEN__
-  // SAMSUNG: 1280 e o teto de fabrica (heap fixo de 256 MiB, ver a nota das
-  // medidas), e numa TV 4K isso e um fundo esticado 1,5x — "o artwork parece
-  // meio pixelado" (dono, 21/09/2026, emulador Tizen 10). Quem escolheu
-  // qualidade ALTA numa TV com 2 GB ou mais ganha o heroi em 1920, que e o
-  // mesmo custo do LG (8 MB por arte); com 1 GB continua 1280, que e onde o
-  // heap aperta (registro D1 1193: 5,7 MiB livres no arranque).
+  // SAMSUNG: 1280 is the factory ceiling (fixed 256 MiB heap, see the note on
+  // the measurements), and on a 4K TV that is a background stretched 1,5x —
+  // "the artwork looks kind of pixelated" (owner, 21/09/2026, Tizen 10
+  // emulator). Anyone who picked HIGH quality on a TV with 2 GB or more gets
+  // the 1920 hero, which costs the same as on the LG (8 MB per art); with 1 GB
+  // it stays at 1280, which is where the heap gets tight (D1 record 1193: 5,7
+  // MiB free at startup).
   if (qualidadeImg == 2 && orcMemTotal >= 2000) return 1920;
 #endif
   return NV_TEX_HERO_LARG_MAX;
@@ -880,43 +895,45 @@ void tex_cache_dir(const char *dir) {
   cachearte_iniciar();
   cachearte_limite_bytes(NV_CACHE_DISCO_MAX);
 #endif
-  // A PASTA PODE EXISTIR E NAO SER GRAVAVEL, e isso ja aconteceu: o tools/arm.sh
-  // manda art/ num tar feito no Mac, e o tar extraido como root na TV carimba
-  // o dono com o uid do Mac (13888160) e modo 755. O app roda como uid 5152,
-  // entao depois de CADA deploy a pasta ficava so-leitura.
+  // THE FOLDER CAN EXIST AND NOT BE WRITABLE, and that has already happened:
+  // tools/arm.sh sends art/ in a tar made on the Mac, and the tar extracted as
+  // root on the TV stamps the owner with the Mac's uid (13888160) and mode 755.
+  // The app runs as uid 5152, so after EVERY deploy the folder ended up
+  // read-only.
   //
-  // O efeito era invisivel: garantirLocal baixava a imagem, o fopen do
-  // temporario falhava, ela devolvia 0 sem dizer nada, e o unico sintoma era
-  // "card sem arte". Medido: 91 "decode falhou" numa navegacao, com ZERO erro
-  // de rede — as imagens chegavam e eram jogadas fora. Cada uma volta a ser
-  // pedida ate o terceiro recuo, entao os dois fios de decode ficam ocupados
-  // baixando o que nunca vai poder ser guardado.
+  // The effect was invisible: garantirLocal downloaded the image, the fopen of
+  // the temp file failed, it returned 0 without saying anything, and the only
+  // symptom was "card with no art". Measured: 91 "decode falhou" in one
+  // navigation, with ZERO network errors — the images arrived and were thrown
+  // away. Each one is requested again until the third backoff, so both decode
+  // threads stay busy downloading what can never be stored.
   //
-  // O app nao consegue consertar (chmod de quem nao e dono falha), mas TEM de
-  // dizer. Sem esta linha o defeito nao tem como ser atribuido a causa.
+  // The app cannot fix it (chmod by a non-owner fails), but it MUST say so.
+  // Without this line there is no way to attribute the defect to its cause.
   if (access(dirCache, W_OK) != 0)
     printf("[tex] PASTA DE CACHE SEM ESCRITA: %s — toda imagem baixada sera"
            " descartada (confira o dono, o deploy carimba o uid do Mac)\n",
            dirCache);
 
-  // O QUE JA ESTA NO DISCO TAMBEM CONTA. cacheDiscoBytes nascia em 0 a cada
-  // arranque e so somava o que a sessao acrescentava, entao o teto de
-  // NV_CACHE_DISCO_MAX nunca enxergava o acumulado das sessoes anteriores: a
-  // pasta crescia sem limite ao longo dos dias e o log dizia "cache-disco=0.0MB"
-  // com arte gravada la dentro.
+  // WHAT IS ALREADY ON DISK COUNTS TOO. cacheDiscoBytes started at 0 on every
+  // launch and only added what the session contributed, so the
+  // NV_CACHE_DISCO_MAX ceiling never saw what earlier sessions had
+  // accumulated: the folder grew without limit over the days and the log said
+  // "cache-disco=0.0MB" with art stored inside.
   //
-  // MEDIDO em 17/09 na QN85Q70AAGXZD: 147 arquivos e 23,3 MB em /nuvio/cache
-  // enquanto o relatorio da sessao inteira imprimia 0.0MB. O teto e de 48 MB —
-  // ou seja, faltava pouco para o contador estar errado por mais do que ele
-  // mede.
+  // MEASURED on 17/09 on the QN85Q70AAGXZD: 147 files and 23,3 MB in
+  // /nuvio/cache while the whole-session report printed 0.0MB. The ceiling is
+  // 48 MB — meaning the counter was close to being wrong by more than it
+  // measures.
   //
-  // A varredura e uma vez por arranque, com a pasta ja aberta, e o que ela
-  // custa e um stat por arquivo.
+  // The scan runs once per launch, with the folder already open, and what it
+  // costs is one stat per file.
   //
-  // NO LG A VARREDURA SAIU DAQUI (22/09/2026): vira o indice em memoria de
-  // cachearte.c, lido uma vez pelo fio de gravacao ao nascer (iniciarGravador),
-  // sem segurar nada que o desenho ou os fios de rede esperem. Com 3309
-  // arquivos no eMMC ela nao e "um stat por arquivo" barato.
+  // ON THE LG THE SCAN MOVED OUT OF HERE (22/09/2026): it becomes the in-memory
+  // index of cachearte.c, read once by the write thread at birth
+  // (iniciarGravador), without holding anything the drawing or the network
+  // threads wait on. With 3309 files on the eMMC it is not a cheap "one stat
+  // per file".
 #ifdef __EMSCRIPTEN__
   { DIR *d = opendir(dirCache);
     struct dirent *e;
@@ -947,34 +964,33 @@ void tex_cache_dir(const char *dir) {
 }
 
 #ifdef __EMSCRIPTEN__
-// MARCA USO, para que a poda seja mesmo por MENOS USADO.
+// MARKS USE, so that pruning really is by LEAST USED.
 //
-// podarCacheDisco ordena por mtime, e sem esta chamada o mtime e a data da
-// ESCRITA. O efeito seria o inverso do pretendido: a arte MAIS lida — a da
-// home, gravada ha semanas e servida do disco desde entao — tem o mtime mais
-// velho e seria a primeira a sair, enquanto um poster aberto uma vez ontem
-// ficaria. Tocar o mtime no acerto de cache transforma "data de escrita" em
-// "data de ultimo uso", que e o que a ordenacao precisa.
+// podarCacheDisco sorts by mtime, and without this call the mtime is the date
+// of the WRITE. The effect would be the opposite of what was intended: the MOST
+// read art — the home screen's, written weeks ago and served from disk ever
+// since — has the oldest mtime and would be the first to go, while a poster
+// opened once yesterday would stay. Touching the mtime on a cache hit turns
+// "write date" into "last-use date", which is what the sort needs.
 //
-// No IDBFS o mtime e campo em memoria; nao custa viagem a disco.
+// On IDBFS the mtime is an in-memory field; it costs no disk round trip.
 static void marcarUso(const char *caminho) { utime(caminho, NULL); }
 
-// PODA O MAIS ANTIGO, e nao o recem-chegado.
+// PRUNE THE OLDEST, and not the newcomer.
 //
-// A versao anterior fazia o contrario: passado o teto, apagava o arquivo que
-// ACABOU de ser baixado ("o mais novo nao fica"). Essa e a pior politica
-// possivel — garante que justamente a arte que esta na tela agora nunca fique
-// em cache, e que ela seja baixada de novo na proxima vez que aparecer. O
-// conjunto "quente" que ela pretendia preservar e exatamente o que ela
-// descartava.
+// The previous version did the opposite: past the ceiling, it deleted the file
+// that had JUST been downloaded ("the newest does not stay"). That is the worst
+// possible policy — it guarantees that precisely the art on screen right now
+// never stays in the cache, and that it is downloaded again the next time it
+// shows up. The "hot" set it meant to preserve is exactly what it threw away.
 //
-// O defeito so ficou VISIVEL em 17/09, quando cacheDiscoBytes passou a contar o
-// que ja estava no disco (antes nascia em 0 a cada arranque, o teto nunca era
-// atingido e o ramo nunca rodava). Consertar o contador ligou um caminho que
-// estava errado desde que foi escrito.
+// The defect only became VISIBLE on 17/09, when cacheDiscoBytes started
+// counting what was already on disk (before, it started at 0 on every launch,
+// the ceiling was never reached and the branch never ran). Fixing the counter
+// switched on a path that had been wrong since it was written.
 //
-// Agora: ordena por data de modificacao e apaga do mais velho para o mais novo
-// ate voltar a caber, com uma folga de 25% para nao podar a cada arquivo novo.
+// Now: sort by modification date and delete from oldest to newest until it fits
+// again, with 25% slack so it does not prune on every new file.
 static void podarCacheDisco(void) {
   struct { char nome[64]; long tam; time_t quando; } lista[512];
   int n = 0, i, j;
@@ -994,8 +1010,9 @@ static void podarCacheDisco(void) {
     n++;
   }
   closedir(d);
-  // Insercao: sao centenas de entradas e isto roda quando o teto estoura, nao
-  // por quadro. Um qsort aqui so acrescentaria um comparador para ler.
+  // Insertion sort: there are hundreds of entries and this runs when the ceiling
+  // is exceeded, not per frame. A qsort here would only add a comparator to
+  // read.
   for (i = 1; i < n; i++) {
     int k = i;
     while (k > 0 && lista[k - 1].quando > lista[k].quando) {
@@ -1019,9 +1036,9 @@ static void podarCacheDisco(void) {
 }
 #endif
 
-// Nome de arquivo estavel a partir da URL. Hash simples (FNV-1a) e nao o nome
-// da URL porque elas trazem barra, query e caracteres que nao cabem em nome de
-// arquivo — e porque duas URLs diferentes precisam de arquivos diferentes.
+// Stable file name from the URL. A simple hash (FNV-1a) and not the URL's own
+// name because they carry slashes, queries and characters that do not fit in a
+// file name — and because two different URLs need different files.
 static void nomeDeCache(const char *url, char *dst, size_t tam) {
   unsigned long h = 2166136261UL;
   const char *p = url, *ponto = strrchr(url, '.');
@@ -1033,24 +1050,26 @@ static void nomeDeCache(const char *url, char *dst, size_t tam) {
 }
 
 #ifdef __EMSCRIPTEN__
-// ARQUIVOS QUE JA ESTAO NA PASTA DE CACHE (Tizen, 24/09/2026). No Tizen so GIF
-// vai a arquivo (gif.c le por caminho); o resto vive em Item.bruto. Mas o fio
-// de rede so descobria que era GIF DEPOIS de baixar o corpo inteiro para a
-// memoria — e entao jogava os bytes fora e chamava garantirLocal, que achava o
-// arquivo (download perdido) ou baixava tudo DE NOVO. Registros D1 da TV do
-// rawldon: o avatar GIF de 1 MB (a1edacf2, 498x448) baixado 4 vezes na
-// sessao 2262 (1.4.3: 2929+761+473+377 ms), 3 na 2512 (1.4.4) e 2 na 1839
-// (1.4.1), com o arquivo ja no /nuvio/cache desde a sessao anterior ("cache
-// de disco ja tinha 2 arquivo(s), 2.1 MB"); na 2565 (1.4.5), sem o arquivo,
-// o primeiro pedido baixou DUAS vezes (`image_requests=2 net_ms=3169`). E um
-// dos DOIS fios de rede de arte parado 0,4-3 s por pedido, enquanto a home
-// ja pede os cartazes; eles esperavam atras (`fila-rede wait=2706`). Com
-// este registro o pedido de um arquivo que ja existe vai direto a
-// garantirLocal (um fopen, sem rede).
+// FILES THAT ARE ALREADY IN THE CACHE FOLDER (Tizen, 24/09/2026). On Tizen
+// only GIFs go to a file (gif.c reads by path); everything else lives in
+// Item.bruto. But the network thread only found out it was a GIF AFTER
+// downloading the whole body into memory — and then threw the bytes away and
+// called garantirLocal, which found the file (download wasted) or downloaded
+// everything AGAIN. D1 records from rawldon's TV: the 1 MB GIF avatar
+// (a1edacf2, 498x448) downloaded 4 times in session 2262 (1.4.3: 2929+761+473+
+// 377 ms), 3 in 2512 (1.4.4) and 2 in 1839 (1.4.1), with the file already in
+// /nuvio/cache since the previous session ("cache de disco ja tinha 2
+// arquivo(s), 2.1 MB"); in 2565 (1.4.5), without the file, the first request
+// downloaded TWICE (`image_requests=2 net_ms=3169`). And one of the TWO art
+// network threads sat stalled 0,4-3 s per request, while the home screen was
+// already asking for the posters; they waited behind it (`fila-rede wait=2706`).
+// With this registry, a request for a file that already exists goes straight to
+// garantirLocal (one fopen, no network).
 //
-// So nomes, em memoria: a varredura do arranque (tex_cache_dir) ja lia a
-// pasta, e garantirLocal registra o que grava. Um nome que a poda apagou
-// continua aqui sem dano: garantirLocal confere o arquivo e baixa se faltar.
+// Names only, in memory: the startup scan (tex_cache_dir) already read the
+// folder, and garantirLocal registers what it writes. A name that pruning
+// deleted stays here without harm: garantirLocal checks the file and downloads
+// if it is missing.
 #define NV_ARQ_DISCO_MAX 128
 static unsigned long arqDisco[NV_ARQ_DISCO_MAX];
 static int nArqDisco, proxArqDisco;
@@ -1077,9 +1096,9 @@ static int arqDiscoTem(const char *dst) {
 #endif
 
 #ifndef __EMSCRIPTEN__
-/* Nunca remove o arquivo entre a entrega da rede e a leitura pelo decoder.
- * Ordem de locks: s_native_mtx (cachearte) e mtx sao tomadas separadamente,
- * nunca uma dentro da outra. */
+/* Never removes the file between the network handing it over and the decoder
+ * reading it. Lock order: s_native_mtx (cachearte) and mtx are taken
+ * separately, never one inside the other. */
 static int discoProtegido(const char *caminho, void *ctx) {
   int i, protegido = 0;
   (void)ctx;
@@ -1117,11 +1136,11 @@ static void podarSePreciso(long entrada, int forcar) {
   publicarDiscoNativo();
 }
 
-/* Escreve `dst` por temporario + rename, SEM fsync: e cache, e um arquivo
- * perdido num corte de energia so custa baixar de novo (o rename atomico
- * garante que nunca fica meio arquivo com o nome final). ENOSPC/EDQUOT na
- * primeira tentativa poda forcado e tenta de novo com os MESMOS bytes, sem
- * voltar a rede. Nao segura trava nenhuma durante o I/O. */
+/* Writes `dst` via temp file + rename, WITHOUT fsync: it is a cache, and a file
+ * lost in a power cut only costs a re-download (the atomic rename guarantees
+ * that a half-written file never gets the final name). ENOSPC/EDQUOT on the
+ * first attempt forces a prune and tries again with the SAME bytes, without
+ * going back to the network. Holds no lock during the I/O. */
 static int gravarArquivo(const char *dst, const char *sufixo,
                          const unsigned char *corpo, long n) {
   char tmp[640];
@@ -1161,17 +1180,18 @@ static int gravarArquivo(const char *dst, const char *sufixo,
   return ok;
 }
 
-/* FILA DE GRAVACAO DE FUNDO (22/09/2026).
+/* BACKGROUND WRITE QUEUE (22/09/2026).
  *
- * O download entrega os bytes ao decode NA HORA (Item.bruto) e a copia para o
- * disco entra aqui. Um fio so, nice 19 no Linux: o eMMC da TV e um recurso
- * unico e varios escritores so disputariam a mesma fila do controlador.
- * LIMITADA (entradas e bytes): se o disco nao acompanha, a gravacao nova e
- * DESCARTADA — o cache e otimizacao, e a pior consequencia de descartar e
- * baixar de novo numa proxima vez. Bloquear o fio de rede, nunca.
+ * The download hands the bytes to the decode RIGHT AWAY (Item.bruto) and the
+ * copy to disk goes in here. A single thread, nice 19 on Linux: the TV's eMMC
+ * is a single resource and several writers would only fight over the same
+ * controller queue. BOUNDED (entries and bytes): if the disk cannot keep up,
+ * the new write is DISCARDED — the cache is an optimization, and the worst
+ * consequence of discarding is downloading again some other time. Blocking the
+ * network thread, never.
  *
- * Enquanto o arquivo nao existe, o mesmo pedido acha os bytes aqui
- * (gravacaoPendente) e nao volta a rede. */
+ * While the file does not exist, the same request finds the bytes here
+ * (gravacaoPendente) and does not go back to the network. */
 #define NV_GRAV_MAX 32
 #define NV_GRAV_BYTES (24L * 1024L * 1024L)
 typedef struct { char dst[600]; unsigned char *b; long n; } Grav;
@@ -1179,7 +1199,7 @@ static pthread_mutex_t gravMtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gravCond = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t gravVazia = PTHREAD_COND_INITIALIZER;
 static Grav filaGrav[NV_GRAV_MAX];
-static Grav gravAtual;            /* a que esta sendo escrita, ainda consultavel */
+static Grav gravAtual;            /* the one being written, still queryable */
 static int gravIni, gravN, gravIniciado;
 static long gravBytes;
 static long gravDescartes;
@@ -1188,12 +1208,12 @@ static void limparCacheEnvenenado(void);
 static void *fioGravador(void *arg) {
   (void)arg;
 #ifdef __linux__
-  /* Prioridade por fio: no Linux o nice vale por tid. */
+  /* Per-thread priority: on Linux nice applies per tid. */
   setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 19);
 #endif
-  /* A UNICA leitura da pasta na sessao, aqui e fora de qualquer trava que
-   * outro fio espere. A primeira poda (arte acumulada acima do teto novo)
-   * tambem roda aqui, em fundo. */
+  /* The ONLY read of the folder in the session, here and outside any lock that
+   * another thread waits on. The first prune (art accumulated above the new
+   * ceiling) also runs here, in the background. */
   limparCacheEnvenenado();
   cachearte_nativo_indice_construir();
   publicarDiscoNativo();
@@ -1214,11 +1234,12 @@ static void *fioGravador(void *arg) {
   }
   return NULL;
 }
-// LIMPEZA UNICA DA 1.4.3. Com o reuso de conexao da 1.4.2 a TV podia gravar no
-// cache os bytes de OUTRA imagem com o nome de um cartaz (ver soltarHandleR em
-// rede.c), e o arquivo errado voltava em toda abertura. Na primeira vez, aqui,
-// no fio de fundo e antes do indice, o cache de arte e esvaziado; a marca
-// impede de repetir. Arte e so cache: volta a baixar sob demanda.
+// ONE-TIME CLEANUP FOR 1.4.3. With the connection reuse of 1.4.2 the TV could
+// write to the cache the bytes of ANOTHER image under a poster's name (see
+// soltarHandleR in rede.c), and the wrong file came back on every launch. The
+// first time, here, on the background thread and before the index, the art
+// cache is emptied; the marker prevents repeating it. Art is only a cache: it
+// is downloaded again on demand.
 static void limparCacheEnvenenado(void) {
   char marca[600], cam[1100];
   DIR *d;
@@ -1250,7 +1271,7 @@ static void iniciarGravador(void) {
   }
   pthread_mutex_unlock(&gravMtx);
 }
-/* Copia os bytes: o original vai para o decode, que o libera. 1 se entrou. */
+/* Copies the bytes: the original goes to the decode, which frees it. 1 if it got in. */
 static int enfileirarGravacao(const char *dst, const unsigned char *b, long n) {
   unsigned char *copia;
   int ok = 0;
@@ -1273,7 +1294,7 @@ static int enfileirarGravacao(const char *dst, const unsigned char *b, long n) {
   pthread_mutex_unlock(&gravMtx);
   return ok;
 }
-/* Copia dos bytes ainda nao gravados de `dst`, se houver. */
+/* Copy of the not-yet-written bytes of `dst`, if any. */
 static int gravacaoPendente(const char *dst, unsigned char **b, long *n) {
   int i, ok = 0;
   pthread_mutex_lock(&gravMtx);
@@ -1286,7 +1307,7 @@ static int gravacaoPendente(const char *dst, unsigned char **b, long *n) {
   pthread_mutex_unlock(&gravMtx);
   return ok;
 }
-/* O decode recusou os bytes: nao deixa a fila gravar veneno no cache. */
+/* The decode rejected the bytes: don't let the queue write poison into the cache. */
 static void cancelarGravacao(const char *dst) {
   int i;
   pthread_mutex_lock(&gravMtx);
@@ -1296,7 +1317,7 @@ static void cancelarGravacao(const char *dst) {
   }
   pthread_mutex_unlock(&gravMtx);
 }
-/* Testes: espera a fila esvaziar (a gravacao em curso inclusive). */
+/* Tests: waits for the queue to drain (including the write in progress). */
 void tex_cache_esperar_gravacoes(void) {
   pthread_mutex_lock(&gravMtx);
   while (gravIniciado && (gravN || gravAtual.b)) pthread_cond_wait(&gravVazia, &gravMtx);
@@ -1310,15 +1331,17 @@ void tex_cache_esperar_gravacoes(void) {
 #endif
 #endif
 
-// Baixa UMA url e devolve o corpo so se ele for imagem; NULL com a razao no
-// log. Separado de garantirLocal para a reserva do TMDB passar pelo mesmo
-// crivo (assinatura, tamanho) que a url original.
+// Downloads ONE url and returns the body only if it is an image; NULL with the
+// reason in the log. Separate from garantirLocal so the TMDB fallback goes
+// through the same screen (signature, size) as the original url.
 static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
   char *corpo;
-  // URL VIRTUAL DE FONTE (artereserva.h): o fundo do TMDB/Trakt de um item que
-  // so trouxe o do catalogo. Resolve aqui, no fio de rede, e baixa a real; o
-  // chamador continua gravando sob a virtual, entao a consulta nao se repete.
-  // -1 = nao ha essa arte: falha como um 404, e quem desenha cai na seguinte.
+  // VIRTUAL SOURCE URL (artereserva.h): the TMDB/Trakt background of an item that
+  // only brought the catalog's. Resolved here, on the network thread, and the
+  // real one is downloaded; the caller keeps writing under the virtual one, so
+  // the lookup is not repeated.
+  // -1 = that art does not exist: fails like a 404, and whoever draws falls
+  // back to the next one.
   { char real[512];
     int r;
     Uint32 t = SDL_GetTicks();
@@ -1331,19 +1354,20 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
     }
     if (r > 0) return baixarImagem(real, n, trace);
   }
-  // 8 s e nao 25: isto e uma IMAGEM. Com 25 s, duas URLs mortas seguravam os
-  // dois fios de decode por quase um minuto e a tela inteira parava de receber
-  // arte — repetidamente, porque nada guarda a falha.
+  // 8 s and not 25: this is an IMAGE. With 25 s, two dead URLs held both decode
+  // threads for almost a minute and the whole screen stopped receiving art —
+  // repeatedly, because nothing remembers the failure.
   { Uint32 t = SDL_GetTicks();
 #ifdef __EMSCRIPTEN__
-    // SAMSUNG (#112): o Chromium do Tizen barra TODO `http://` que sai do app
-    // (log D1 1647: os icones de canal de 24horas.cc, http, nunca chegavam).
-    // O servico de recomendacoes (https) busca por nos e so devolve se o
-    // servidor disser image/* — ver servidor/recomendacoes/src/xtream.js. A
-    // chave do cache continua sendo `url` (quem grava e o chamador): so o
-    // caminho da rede muda. Sem NV_REC_URL na build, direto como antes. A
-    // url vai no CORPO do POST: ha painel que poe usuario/senha no caminho do
-    // icone, e url de entrada o proprio worker registra (ver xtream.js).
+    // SAMSUNG (#112): Tizen's Chromium blocks EVERY `http://` leaving the app
+    // (D1 log 1647: the channel icons from 24horas.cc, http, never arrived).
+    // The recommendations service (https) fetches on our behalf and only
+    // returns it if the server says image/* — see
+    // servidor/recomendacoes/src/xtream.js. The cache key remains `url` (the
+    // caller is the one that writes): only the network path changes. Without
+    // NV_REC_URL in the build, direct as before. The url goes in the POST BODY:
+    // some panels put username/password in the icon path, and the worker itself
+    // logs incoming urls (see xtream.js).
     if (NV_REC_URL[0] && !strncmp(url, "http://", 7))
       corpo = rede_postar_bin(NV_REC_URL "/v1/xtream", 8, url, n);
     else
@@ -1353,28 +1377,29 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
       trace->netMs += SDL_GetTicks() - t;
       trace->netCalls++;
     } }
-  // ESTE RAMO ERA MUDO. Medido numa navegacao da home: 93 "decode falhou" com
-  // ZERO "[rede] falha" no log — todas as falhas passavam por aqui, com o curl
-  // dizendo sucesso e um corpo curto demais para ser imagem. Sem a linha nao
-  // havia como distinguir "servidor recusou" de "cache sem permissao de
-  // escrita" de "resposta vazia". Nao repete o caso do HTTP >= 400, que agora
-  // o rede.c nomeia sozinho.
+  // THIS BRANCH WAS SILENT. Measured in one home-screen navigation: 93 "decode
+  // falhou" with ZERO "[rede] falha" in the log — all the failures went through
+  // here, with curl saying success and a body too short to be an image. Without
+  // the line there was no way to tell "server refused" from "cache without
+  // write permission" from "empty response". It does not repeat the HTTP >= 400
+  // case, which rede.c now names by itself.
   if (!corpo || *n <= 512) {
-    // O printf ESTAVA DENTRO DE `if (corpo)`, o que calava justamente o caso
-    // mais comum: rede_baixar_bin devolvendo NULL. MEDIDO no alvo Tizen: 151
-    // downloads tentados, ZERO linha de log e zero textura — com o comentario
-    // logo acima afirmando que este ramo ja nao era mudo. Como nada guarda a
-    // falha, cada quadro pedia de novo as mesmas URLs, para sempre.
+    // THE printf WAS INSIDE `if (corpo)`, which silenced precisely the most common
+    // case: rede_baixar_bin returning NULL. MEASURED on the Tizen target: 151
+    // downloads attempted, ZERO log lines and zero textures — with the comment
+    // right above claiming that this branch was no longer silent. Since nothing
+    // remembers the failure, every frame asked again for the same URLs, forever.
     if (corpo) printf("[tex] corpo curto (%ld B): %.70s\n", *n, url);
     else       printf("[tex] download falhou (sem corpo): %.70s\n", url);
     fflush(stdout);
     free(corpo);
     return NULL;
   }
-  // ASSINATURA DE IMAGEM. rede.c nao confere status HTTP, entao um 404 com
-  // pagina de erro de mais de 512 bytes era gravado como "imagem" e ficava no
-  // cache de disco PARA SEMPRE — o item nunca mais teria arte, nem depois de o
-  // servidor voltar. Aceita JPEG (FF D8), PNG (89 50 4E 47), GIF e RIFF/WEBP.
+  // IMAGE SIGNATURE. rede.c does not check the HTTP status, so a 404 with an
+  // error page of more than 512 bytes was written as an "image" and stayed in
+  // the disk cache FOREVER — the item would never have art again, not even
+  // after the server came back. Accepts JPEG (FF D8), PNG (89 50 4E 47), GIF and
+  // RIFF/WEBP.
   { const unsigned char *b0 = (const unsigned char *)corpo;
     int ok = (*n > 4) && (
        (b0[0] == 0xFF && b0[1] == 0xD8) ||
@@ -1388,8 +1413,9 @@ static char *baixarImagem(const char *url, long *n, TexFetchTrace *trace) {
       free(corpo);
       return NULL;
     } }
-  // Assinatura dos bytes: "o destaque baixou a mesma imagem do card?"
-  // (artereserva.h, arte_mesma_imagem). Um FNV do corpo que ja esta na mao.
+  // Signature of the bytes: "did the hero download the same image as the card?"
+  // (artereserva.h, arte_mesma_imagem). An FNV of the body, which is already at
+  // hand.
   arte_bytes_registrar(url, corpo, *n);
   return corpo;
 }
@@ -1402,11 +1428,11 @@ static int resolverReserva(const char *url, char *saida, size_t tam,
   return ok;
 }
 
-// Baixa a URL para o cache, se ainda nao estiver la. Devolve 1 se ha arquivo
-// utilizavel no fim. Roda no fio de decodificacao, entao bloquear aqui nao
-// custa quadro nenhum.
+// Downloads the URL into the cache, if it is not there yet. Returns 1 if there
+// is a usable file at the end. Runs on the decode thread, so blocking here
+// costs no frame at all.
 #ifdef __EMSCRIPTEN__
-// Grava `corpo` em `dst` por temporario + rename. 1 se o arquivo ficou.
+// Writes `corpo` to `dst` via temp file + rename. 1 if the file remained.
 static int gravarLocal(const char *dst, const char *corpo, long n,
                        TexFetchTrace *trace) {
   char tmp[600];
@@ -1473,7 +1499,7 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
           (sig[0] == 'R' && sig[1] == 'I' && sig[2] == 'F' && sig[3] == 'F' &&
            got >= 12 && sig[8] == 'W' && sig[9] == 'E' && sig[10] == 'B' && sig[11] == 'P'));
         if (valid) {
-          marcarUso(dst);   // sem isto a poda vira o contrario de LRU; ver a nota
+          marcarUso(dst);   // without this, pruning becomes the opposite of LRU; see the note
           arqDiscoRegistrar(dst);
           if (trace) trace->cacheMs += SDL_GetTicks() - cacheEm;
           return 1;
@@ -1483,9 +1509,9 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
   if (trace) trace->cacheMs += SDL_GetTicks() - cacheEm;
   if (foiRede) *foiRede = 1;
   corpo = baixarImagem(url, &n, trace);
-  // METAHUB FORA DO AR NAO E CARD CINZA: a mesma imagem existe no TMDB pelo id
-  // do IMDb. So depois de a original falhar, e gravada sob a URL original —
-  // para o resto do app e como se o metahub tivesse respondido.
+  // METAHUB DOWN IS NOT A GRAY CARD: the same image exists on TMDB by the IMDb
+  // id. Only after the original fails, and it is written under the original
+  // URL — to the rest of the app it is as if metahub had answered.
   if (!corpo) {
     char alt[400];
     if (resolverReserva(url, alt, sizeof alt, trace)) corpo = baixarImagem(alt, &n, trace);
@@ -1497,13 +1523,14 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
 }
 
 #else
-// ACERTO DE DISCO SEM TRAVA GLOBAL (22/09/2026). Um fopen, 12 bytes de
-// assinatura e o tamanho. Antes isto pegava discoMtx, a mesma trava que o
-// download de outro fio segurava durante a gravacao e as duas varreduras da
-// pasta; na C9 um acerto chegou a esperar 11719 ms (`phase=disk-cache
-// cache_ms=11719`), e o decode, que chama garantirLocal para traduzir a URL,
-// herdava a espera como `ler 4479`. A poda nao apaga arquivo de item PENDENTE
-// (discoProtegido), entao o arquivo achado aqui continua la ate o decode le-lo.
+// DISK HIT WITHOUT A GLOBAL LOCK (22/09/2026). One fopen, 12 bytes of
+// signature and the size. Before, this took discoMtx, the same lock that
+// another thread's download held during the write and the two folder scans; on
+// the C9 a hit once waited 11719 ms (`phase=disk-cache cache_ms=11719`), and
+// the decode, which calls garantirLocal to translate the URL, inherited the
+// wait as `ler 4479`. Pruning does not delete the file of a PENDING item
+// (discoProtegido), so the file found here stays there until the decode reads
+// it.
 static int acertoDisco(const char *dst, TexFetchTrace *trace) {
   Uint32 cacheEm = SDL_GetTicks();
   unsigned char sig[12] = {0};
@@ -1524,8 +1551,8 @@ static int acertoDisco(const char *dst, TexFetchTrace *trace) {
     if (valido) {
       cachearte_nativo_hit();
       cachearte_nativo_indice_tocar(dst);
-      /* Evita uma escrita de metadados a cada card/quadro; o mtime e o LRU
-       * entre sessoes, o indice e o LRU desta. */
+      /* Avoids a metadata write on every card/frame; the mtime is the LRU
+       * between sessions, the index is the LRU of this one. */
       { struct stat st;
         if (!stat(dst, &st) && time(NULL) - st.st_mtime >= 60) utime(dst, NULL); }
     } else {
@@ -1554,17 +1581,17 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
   if (acertoDisco(dst, trace)) return 1;
   if (foiRede) *foiRede = 1;
   corpo = baixarImagem(url, &n, trace);
-  // METAHUB FORA DO AR NAO E CARD CINZA: a mesma imagem existe no TMDB pelo id
-  // do IMDb. So depois de a original falhar, e gravada sob a URL original —
-  // para o resto do app e como se o metahub tivesse respondido.
+  // METAHUB DOWN IS NOT A GRAY CARD: the same image exists on TMDB by the IMDb
+  // id. Only after the original fails, and it is written under the original
+  // URL — to the rest of the app it is as if metahub had answered.
   if (!corpo) {
     char alt[400];
     if (resolverReserva(url, alt, sizeof alt, trace)) corpo = baixarImagem(alt, &n, trace);
   }
   if (!corpo) return 0;
-  // SINCRONO de proposito, e so aqui: este caminho e o do GIF (gif.c le por
-  // caminho, o arquivo tem de existir ao voltar) e o recuo do decode. O
-  // caminho quente do LG e baixarParaItem, que entrega da memoria.
+  // SYNCHRONOUS on purpose, and only here: this path is the GIF one (gif.c reads
+  // by path, the file has to exist on return) and the decode fallback. The hot
+  // path on the LG is baixarParaItem, which hands over from memory.
   { Uint32 persistEm = SDL_GetTicks();
     ok = gravarArquivo(dst, ".parcial", (const unsigned char *)corpo, n);
     if (trace) trace->persistMs += SDL_GetTicks() - persistEm; }
@@ -1574,15 +1601,17 @@ static int garantirLocal(const char *url, char *dst, size_t tam, int *foiRede,
 
 #endif
 
-// O QUE O FIO DE REDE ENTREGA AO DE DECODE. Arte baixada agora: os bytes no
-// proprio item (Item.bruto), nas duas plataformas. No LG, arte que ja estava
-// no cache de disco: o arquivo. GIF e caminho local seguem pelo arquivo.
-// OS BYTES SO ENTRAM NO ITEM SE ELE AINDA E O MESMO PEDIDO (23/09/2026, #116).
-// O download roda sem a trava por segundos; se nesse meio tempo o slot for
-// esquecido e reaproveitado por outro caminho (um icone local, por exemplo),
-// gravar os bytes antigos nele faria o decode desenhar a imagem ERRADA no lugar
-// do icone — e ela ficaria no cache de texturas com o nome do icone. Chamada
-// com o mutex travado. `pedido` e o caminho que o fio tirou da fila.
+// WHAT THE NETWORK THREAD HANDS TO THE DECODE ONE. Art downloaded just now: the
+// bytes in the item itself (Item.bruto), on both platforms. On the LG, art that
+// was already in the disk cache: the file. GIFs and local paths go through the
+// file.
+// THE BYTES ONLY GO INTO THE ITEM IF IT IS STILL THE SAME REQUEST (23/09/2026,
+// #116). The download runs without the lock for seconds; if in the meantime the
+// slot is forgotten and reused by another path (a local icon, for example),
+// writing the old bytes into it would make the decode draw the WRONG image in
+// place of the icon — and it would stay in the texture cache under the icon's
+// name. Called with the mutex locked. `pedido` is the path the thread took off
+// the queue.
 static int mesmoPedido(int idx, const char *pedido) {
   return itens[idx].estado == PENDENTE && pedido &&
          !strcmp(itens[idx].caminho, pedido);
@@ -1590,7 +1619,7 @@ static int mesmoPedido(int idx, const char *pedido) {
 
 static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *foiRede,
                           TexFetchTrace *trace) {
-  const char *pedido = url;   // o caminho do item; `url` pode virar a variante
+  const char *pedido = url;   // the item's path; `url` may become the variant
   char certo[600];
   int limitePedido;
   SDL_LockMutex(mtx); limitePedido = itens[idx].limite; SDL_UnlockMutex(mtx);
@@ -1600,14 +1629,15 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     unsigned char *corpo;
     char menor[600];
     int variante = NV_CACHE_ARTE_MEDIUM;
-    // O CARD NAO PRECISA DO FUNDO DE 1920 (20/09/2026, #72). O metahub serve
-    // /background/small/ em 480x270 e 12 KB contra 1920x1080 e 600 KB do
-    // /medium/ — o cabecalho de artehero.c mediu medium/big/large/original
-    // iguais, mas nao mediu small. Um card deitado desenha 416 (768 em
-    // foco), e nesta TV cada medium era 600 KB de rede mais um JPEG HD para
-    // decodificar em software. So aqui, so no Tizen, so quando o pedido e de
-    // card (limite <= 640): o item continua com a URL medium como chave, e a
-    // promocao a heroi baixa o medium de novo, que e o que ela ja fazia.
+    // THE CARD DOES NOT NEED THE 1920 BACKGROUND (20/09/2026, #72). Metahub serves
+    // /background/small/ at 480x270 and 12 KB against 1920x1080 and 600 KB for
+    // /medium/ — the header of artehero.c measured medium/big/large/original as
+    // equal, but did not measure small. A landscape card draws 416 (768 in
+    // focus), and on this TV each medium was 600 KB of network plus an HD JPEG
+    // to decode in software. Only here, only on Tizen, only when the request is
+    // for a card (limit <= 640): the item keeps the medium URL as its key, and
+    // promotion to hero downloads the medium again, which is what it already
+    // did.
     { int limite = limitePedido;
       if (limite > 0 && limite <= 640) {
         variante = NV_CACHE_ARTE_SMALL;
@@ -1618,13 +1648,13 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
           url = menor;
         }
       } }
-    // O RESTO DA ESCADA (TMDB, still do metahub): artetamanho.h.
+    // THE REST OF THE LADDER (TMDB, metahub still): artetamanho.h.
     if (arte_tamanho_url(url, limitePedido, certo, sizeof certo)) url = certo;
     SDL_LockMutex(mtx);
     if (mesmoPedido(idx, pedido)) itens[idx].limiteTamanho = url != pedido ? limitePedido : 0;
     SDL_UnlockMutex(mtx);
-    // JA ESTA NA PASTA (um GIF de outra vez ou desta sessao): o arquivo serve,
-    // sem rede. Ver arqDiscoRegistrar.
+    // ALREADY IN THE FOLDER (a GIF from another time or from this session): the
+    // file will do, no network. See arqDiscoRegistrar.
     { char arq[600];
       nomeDeCache(url, arq, sizeof arq);
       if (dirCache[0] && arqDiscoTem(arq)) return garantirLocal(url, dst, tam, foiRede, trace); }
@@ -1643,9 +1673,9 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     }
     if (!corpo) return 0;
     if (n >= 6 && !memcmp(corpo, "GIF8", 4)) {
-      // gif.c le por caminho: este continua indo a arquivo. COM OS BYTES QUE
-      // JA VIERAM: ate a 1.4.5 eles eram jogados fora e garantirLocal baixava
-      // o GIF inteiro de novo (ver arqDiscoRegistrar).
+      // gif.c reads by path: this one still goes to a file. WITH THE BYTES THAT
+      // ALREADY CAME: up to 1.4.5 they were thrown away and garantirLocal
+      // downloaded the whole GIF again (see arqDiscoRegistrar).
       int ok;
       if (!dirCache[0]) { free(corpo); return 0; }
       nomeDeCache(url, dst, tam);
@@ -1673,21 +1703,22 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
     return 1;
   }
 #else
-  // LG: A ARTE NAO ESPERA O DISCO (22/09/2026). Ordem nova:
-  //   1. arquivo no cache -> o decode le o arquivo (sem trava global);
-  //   2. bytes ainda na fila de gravacao -> copia, sem rede;
-  //   3. rede -> os bytes vao para Item.bruto e o decode comeca ja; a copia
-  //      para o disco entra na fila de fundo (enfileirarGravacao).
-  // Antes o passo 3 gravava, rodava duas varreduras da pasta e so entao
-  // devolvia: na C9, `net_ms=962 persist_ms=8786` num mesmo fetch, e o
-  // destaque desistia aos 613 ms com a imagem ja na memoria.
-  // GIF continua sincrono por garantirLocal: gif.c le por caminho.
+  // LG: ART DOES NOT WAIT FOR THE DISK (22/09/2026). New order:
+  //   1. file in the cache -> the decode reads the file (no global lock);
+  //   2. bytes still in the write queue -> copy, no network;
+  //   3. network -> the bytes go to Item.bruto and the decode starts right
+  //      away; the copy to disk goes into the background queue
+  //      (enfileirarGravacao).
+  // Before, step 3 wrote, ran two folder scans and only then returned: on the
+  // C9, `net_ms=962 persist_ms=8786` in a single fetch, and the hero gave up at
+  // 613 ms with the image already in memory.
+  // GIF remains synchronous through garantirLocal: gif.c reads by path.
   if (dirCache[0] && (!strncmp(url, "http://", 7) || !strncmp(url, "https://", 8))) {
     unsigned char *corpo = NULL;
     long n = 0;
-    // A VARIANTE DO TAMANHO DO DESENHO (artetamanho.h), antes do nome de
-    // cache: o arquivo no disco e o da variante, e a promocao a heroi, com
-    // teto maior, procura outro nome e baixa o maior.
+    // THE DRAW-SIZE VARIANT (artetamanho.h), before the cache name: the file on
+    // disk is the variant's, and promotion to hero, with a higher ceiling,
+    // looks for another name and downloads the bigger one.
     { int usar = arte_tamanho_url(url, limitePedido, certo, sizeof certo);
       if (usar) url = certo;
       SDL_LockMutex(mtx);
@@ -1733,9 +1764,9 @@ static int baixarParaItem(int idx, const char *url, char *dst, size_t tam, int *
   return garantirLocal(url, dst, tam, foiRede, trace);
 }
 
-// FIO DE REDE: tira da fila, garante o arquivo no cache de disco e passa para a
-// decodificacao. Nao toca em pixel nenhum, entao pode rodar em prioridade
-// normal e em varios — o que ele faz e ESPERAR.
+// NETWORK THREAD: takes from the queue, makes sure the file is in the disk
+// cache and passes it on to decoding. Does not touch any pixel, so it can run
+// at normal priority and in several copies — what it does is WAIT.
 static int threadRede(void *arg) {
   int meu = (int)(intptr_t)arg;
   for (;;) {
@@ -1766,7 +1797,7 @@ static int threadRede(void *arg) {
                hashCaminho(caminho), (unsigned)filaWait, urgente);
     }
 
-    // Caminho local devolve na hora; so URL sai para a rede.
+    // A local path returns immediately; only a URL goes out to the network.
     SDL_LockMutex(mtx);
     if (itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
       if (itens[idx].estado == PENDENTE) desistir(idx);
@@ -1786,20 +1817,22 @@ static int threadRede(void *arg) {
                (unsigned)redeMs, (unsigned)trace.netMs, (unsigned)trace.resolveMs,
                (unsigned)trace.cacheMs, (unsigned)trace.persistMs, trace.netCalls,
                baixou, urgente);
-      // -1: o slot deixou de ser deste pedido durante o download (mesmoPedido);
-      // os bytes ja foram descartados e o item novo nao e tocado.
+      // -1: the slot stopped belonging to this request during the download
+      // (mesmoPedido); the bytes have already been discarded and the new item
+      // is not touched.
       if (baixou < 0) continue;
       if (!baixou) {
-      // Falhou o download. Marca como falha AQUI para o recuo valer — antes o
-      // decode e que marcava, e ate la o item ficava PENDENTE ocupando slot.
+      // The download failed. Marks it as a failure HERE so the backoff applies —
+      // before, the decode was what marked it, and until then the item stayed
+      // PENDING taking up a slot.
       SDL_LockMutex(mtx);
       if (itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
         if (itens[idx].estado == PENDENTE) desistir(idx);
         SDL_UnlockMutex(mtx);
         continue;
       }
-      // Promocao que nao baixou: a textura pequena continua valendo. Marcar
-      // FALHOU aqui apagaria da tela uma arte que existe.
+      // Promotion that did not download: the small texture is still valid. Marking
+      // it FALHOU here would erase art that exists from the screen.
       if (itens[idx].tex) { desistir(idx); SDL_UnlockMutex(mtx); continue; }
       itens[idx].estado = FALHOU;
       itens[idx].urgente = 0;
@@ -1810,9 +1843,9 @@ static int threadRede(void *arg) {
       continue;
       }
     }
-    // A MAGICA do que chegou (ver Item.magica). Dos bytes quando vieram para a
-    // memoria; do arquivo quando o que chegou foi arquivo (GIF, e no LG o
-    // acerto de disco). Lido FORA da trava: e um fopen.
+    // THE MAGIC of what arrived (see Item.magica). From the bytes when they came
+    // into memory; from the file when what arrived was a file (GIF, and on the
+    // LG the disk hit). Read OUTSIDE the lock: it is an fopen.
     { unsigned char mag[4] = {0, 0, 0, 0};
       int temArq = 0;
       FILE *g;
@@ -1843,33 +1876,33 @@ static int threadRede(void *arg) {
   }
 }
 
-// REDUZ POR MEDIA DE AREA. Cada pixel de destino e a media de TODOS os pixels
-// de origem que caem na sua celula, pesada pelo alpha (logo com borda
-// transparente nao ganha franja escura).
+// DOWNSCALES BY AREA AVERAGE. Each destination pixel is the average of ALL the
+// source pixels that fall in its cell, weighted by alpha (so a transparent
+// border does not get a dark fringe).
 //
-// Existe porque SDL_BlitScaled NAO faz media de vizinhos, ao contrario do que
-// o comentario que estava aqui dizia: SDL_UpperBlitScaled chama o caminho com
-// SDL_ScaleModeNearest (SDL_surface.c, conferido no 2.32.10), e o vizinho mais
-// proximo DESCARTA colunas e linhas inteiras. Um backdrop de 1920 para o teto
-// de 1280 perdia uma coluna em cada tres e saia serrilhado; a GPU o esticava
-// de volta com GL_LINEAR, e o resultado era serrilhado E borrado — o "lavado,
-// baixa qualidade" do #54. Nos posteres (342 ou 500 para 212) o mesmo.
+// It exists because SDL_BlitScaled does NOT average neighbors, contrary to what
+// the comment that used to be here said: SDL_UpperBlitScaled takes the path
+// with SDL_ScaleModeNearest (SDL_surface.c, checked in 2.32.10), and nearest
+// neighbor DISCARDS whole columns and rows. A 1920 backdrop going to the 1280
+// ceiling lost one column in every three and came out jagged; the GPU stretched
+// it back with GL_LINEAR, and the result was jagged AND blurry — the "washed
+// out, low quality" of #54. On posters (342 or 500 down to 212), the same.
 //
-// A conversao de formato e feita POR FAIXA de linhas, e nao na imagem inteira:
-// a copia intermediaria em tamanho cheio era o que estourava o heap de 256 MiB
-// do Tizen com backdrops de 3840x2160 (33 MB cada). Aqui o pico e a fonte mais
-// uma faixa de poucas linhas.
-// REDUCAO ATE 2x POR BILINEAR, em ponto fixo, direto sobre ABGR8888.
+// The format conversion is done PER STRIP of rows, and not on the whole image:
+// the full-size intermediate copy was what blew the Tizen 256 MiB heap with
+// 3840x2160 backdrops (33 MB each). Here the peak is the source plus a strip of
+// a few rows.
+// DOWNSCALE UP TO 2x BY BILINEAR, in fixed point, directly on ABGR8888.
 //
-// MEDIDO na C9 em 19/09: a media de area (abaixo) levava 1.212 ms para
-// trazer 2560x1440 a 1920x1080 — 330 ns por pixel de origem, com
-// acumuladores de 64 bits num ARM de 32 — e 100 a 190 ms para 960x540 -> 544.
-// Com a decodificacao escalada (jpegrapido.c) quase toda reducao passou a ser
-// de menos de 2x, e nessa faixa quatro amostras por pixel de SAIDA dao o
-// mesmo resultado a olho e custam uma fracao: sao 2 milhoes de pixels de
-// saida a ~30 ciclos em vez de 3,7 milhoes de origem a 360. A media de area
-// continua sendo o caminho para razoes maiores (PNG grande, webp), onde a
-// bilinear pularia pixels e serrilharia.
+// MEASURED on the C9 on 19/09: the area average (below) took 1.212 ms to bring
+// 2560x1440 down to 1920x1080 — 330 ns per source pixel, with 64-bit
+// accumulators on a 32-bit ARM — and 100 to 190 ms for 960x540 -> 544. With
+// scaled decoding (jpegrapido.c) almost every reduction became less than 2x,
+// and in that range four samples per OUTPUT pixel give the same result to the
+// eye and cost a fraction: that is 2 million output pixels at ~30 cycles
+// instead of 3,7 million source pixels at 360. The area average remains the
+// path for larger ratios (big PNG, webp), where bilinear would skip pixels and
+// alias.
 static SDL_Surface *reduzirBilinear(SDL_Surface *src, int lw, int lh) {
   SDL_Surface *conv = NULL, *dst;
   const unsigned char *sp; int spitch, sw = src->w, sh = src->h;
@@ -1883,8 +1916,8 @@ static SDL_Surface *reduzirBilinear(SDL_Surface *src, int lw, int lh) {
   if (!dst) { if (conv) SDL_FreeSurface(conv); return NULL; }
   if (SDL_MUSTLOCK(src)) SDL_LockSurface(src);
   sp = src->pixels; spitch = src->pitch;
-  // Passo em 16.16; a amostra cai no CENTRO do pixel de saida mapeado na
-  // origem (o -0.5 dos dois lados), como manda a bilinear.
+  // Step in 16.16; the sample lands on the CENTER of the output pixel mapped
+  // into the source (the -0.5 on both sides), as bilinear requires.
   fx = (unsigned)(((unsigned long long)sw << 16) / (unsigned)lw);
   fy = (unsigned)(((unsigned long long)sh << 16) / (unsigned)lh);
   for (oy = 0; oy < (unsigned)lh; oy++) {
@@ -1916,8 +1949,8 @@ SDL_Surface *tex_reduzir(SDL_Surface *src, int lw, int lh) {
   if (sw <= 2 * lw && sh <= 2 * lh && !SDL_ISPIXELFORMAT_INDEXED(src->format->format))
     return reduzirBilinear(src, lw, lh);
   if (SDL_ISPIXELFORMAT_INDEXED(src->format->format)) {
-    // SDL_ConvertPixels nao carrega a paleta. Imagem indexada e PNG pequeno
-    // (logo); converter inteira aqui nao custa.
+    // SDL_ConvertPixels does not carry the palette. An indexed image is a small PNG
+    // (logo); converting it whole here costs nothing.
     SDL_Surface *c = SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_ABGR8888, 0);
     if (!c) return NULL;
     dst = tex_reduzir(c, lw, lh);
@@ -1926,22 +1959,22 @@ SDL_Surface *tex_reduzir(SDL_Surface *src, int lw, int lh) {
   }
   dst = nv_superficie(0, lw, lh, 32, SDL_PIXELFORMAT_ABGR8888);
   if (!dst) return NULL;
-  // COBERTURA FRACIONARIA, em pesos de 0 a 256. Com razao 1,5 (1920 -> 1280)
-  // uma celula inteira de pixels daria 1 pixel de origem em um quarto das
-  // celulas — e esses sairiam sem media nenhuma. O pixel de origem que a
-  // celula corta ao meio entra com metade do peso, e ai todo pixel de destino
-  // e media de verdade.
+  // FRACTIONAL COVERAGE, in weights from 0 to 256. With a ratio of 1,5
+  // (1920 -> 1280) a whole cell of pixels would give 1 source pixel in a
+  // quarter of the cells — and those would come out with no averaging at all.
+  // The source pixel that the cell cuts in half enters with half the weight,
+  // and then every destination pixel is a real average.
   //
-  // Passo horizontal em 32 bits por linha de origem (255*255*256 por pixel,
-  // vezes a largura da celula — cabe ate celulas de ~65 pixels); passo
-  // vertical em 64 bits, porque soma linhas ja somadas vezes outro peso.
+  // Horizontal pass in 32 bits per source row (255*255*256 per pixel, times the
+  // cell width — fits cells up to ~65 pixels); vertical pass in 64 bits,
+  // because it sums rows that were already summed times another weight.
   int faixaH = sh / lh + 3;
   size_t faixaPitch = (size_t)sw * 4;
   unsigned char *faixa = (unsigned char *)malloc(faixaPitch * (size_t)faixaH);
   unsigned *lin = (unsigned *)malloc(sizeof(unsigned) * (size_t)lw * 5);
   unsigned long long *acc =
       (unsigned long long *)malloc(sizeof(unsigned long long) * (size_t)lw * 5);
-  // Por coluna de destino: x0, x1 (exclusivo), peso do primeiro, peso do ultimo.
+  // Per destination column: x0, x1 (exclusive), weight of the first, weight of the last.
   int *cx = (int *)malloc(sizeof(int) * (size_t)lw * 4);
   if (!faixa || !lin || !acc || !cx) {
     free(faixa); free(lin); free(acc); free(cx);
@@ -2016,29 +2049,31 @@ SDL_Surface *tex_reduzir(SDL_Surface *src, int lw, int lh) {
 
 static int threadDecode(void *arg) {
   (void)arg;
-  // PRIORIDADE BAIXA, e isto nao e detalhe.
+  // LOW PRIORITY, and this is not a detail.
   //
-  // Medido: durante a navegacao o pior quadro cravava em 42 ms e os janks
-  // batiam EXATAMENTE com `pend>0` — ou seja, com este fio trabalhando. Ele
-  // decodifica JPEG e reduz a imagem com SDL_BlitScaled, tudo em CPU, e nesta
-  // TV sao quatro nucleos fracos: com prioridade igual, ele rouba o quadro do
-  // desenho. Arte que aparece um instante depois ninguem nota; o tranco, sim.
-  // NORMAL e nao LOW desde 19/09, EXPERIMENTO MEDIDO: com LOW (nice 19) o fio
-  // recebia ~1,5% do peso de CFS contra o fio de desenho e os de rede, e um
-  // JPEG de 1920 levava 250 ms para ler numa CPU que o decodifica em ~80. O
-  // jank que justificou o LOW era do decode INTEIRO + media de area; com o
-  // decode escalado e a bilinear o trabalho por arte caiu 5x, e a TV tem
-  // quatro nucleos. Se o pior quadro voltar a 40 ms com pend>0, volta o LOW.
+  // Measured: during navigation the worst frame pinned at 42 ms and the janks
+  // coincided EXACTLY with `pend>0` — that is, with this thread working. It
+  // decodes JPEG and shrinks the image with SDL_BlitScaled, all on the CPU, and
+  // this TV has four weak cores: with equal priority, it steals the frame from
+  // the draw thread. Art that shows up an instant later nobody notices; the
+  // hitch, they do.
+  // NORMAL and not LOW since 19/09, MEASURED EXPERIMENT: with LOW (nice 19) the
+  // thread got ~1,5% of the CFS weight against the draw thread and the network
+  // ones, and a 1920 JPEG took 250 ms to read on a CPU that decodes it in ~80.
+  // The jank that justified LOW came from the FULL decode + area average; with
+  // scaled decoding and bilinear the work per art dropped 5x, and the TV has
+  // four cores. If the worst frame goes back to 40 ms with pend>0, LOW comes
+  // back.
   SDL_SetThreadPriority(SDL_THREAD_PRIORITY_NORMAL);
   for (;;) {
     SDL_LockMutex(mtx);
     while (rodando && decIni == decFim) SDL_CondWait(condDec, mtx);
     if (!rodando) { SDL_UnlockMutex(mtx); return 0; }
     int idx = tirarFila(filaDec, &decIni, decFim);
-    // O marcador cobre tambem o decode em andamento. Limpa-lo aqui abre uma
-    // janela em que o desenho ve PENDENTE e enfileira o mesmo item outra vez,
-    // enquanto este fio ainda esta lendo/reduzindo os pixels.
-    SDL_CondSignal(condLivre);   // abriu lugar: solta um fio de rede que espera
+    // The marker also covers the decode in progress. Clearing it here opens a
+    // window in which the draw code sees PENDING and enqueues the same item
+    // again, while this thread is still reading/shrinking the pixels.
+    SDL_CondSignal(condLivre);   // made room: releases a network thread that is waiting
     if (itens[idx].estado != PENDENTE || pedidoObsoleto(&itens[idx])) {
       if (itens[idx].estado == PENDENTE) desistir(idx);
       itens[idx].naFilaDec = 0;
@@ -2054,19 +2089,19 @@ static int threadDecode(void *arg) {
     char urlOrig[512];
     strncpy(urlOrig, caminho, sizeof urlOrig - 1);
     urlOrig[sizeof urlOrig - 1] = 0;
-    // Copiado SOB O MUTEX: o item pode ser promovido a hero enquanto este fio
-    // decodifica, e ler o campo depois daria uma leitura sem trava.
+    // Copied UNDER THE MUTEX: the item can be promoted to hero while this thread
+    // decodes, and reading the field afterwards would be an unlocked read.
     limite = itens[idx].limite > 0 ? itens[idx].limite : NV_TEX_LARG_MAX;
-    // Cor viva (corviva.h) so para a arte de TELA CHEIA: e o que destaque,
-    // detalhe e player pedem (tex_obter_hero), e so ela decide a cor. Cartaz
-    // de fileira passaria por aqui as centenas e empurraria do anel de 256 as
-    // artes que importam.
+    // Vivid color (corviva.h) only for FULL-SCREEN art: it is what the hero,
+    // detail and player ask for (tex_obter_hero), and only it decides the color.
+    // A row poster would pass through here by the hundreds and push the art that
+    // matters out of the 256 ring.
     int heroiPedido = ehHero(&itens[idx]);
     filaEm = itens[idx].filaDecEm;
     itens[idx].filaDecEm = 0;
     localDireto = itens[idx].localDireto;
     int limTam = localDireto ? 0 : itens[idx].limiteTamanho;
-    // OS BYTES SAEM DO ITEM AQUI, sob o mutex, e passam a ser deste fio.
+    // THE BYTES LEAVE THE ITEM HERE, under the mutex, and become this thread's.
     unsigned char *bruto = itens[idx].bruto;
     long nBruto = itens[idx].nBruto;
     int daMemoria = bruto != NULL;
@@ -2096,8 +2131,8 @@ static int threadDecode(void *arg) {
     if (bruto) {
       bruta = jpeg_rapido_carregar_mem(bruto, (size_t)nBruto, limite, &srcW, &srcH);
 #ifndef __EMSCRIPTEN__
-      // No LG o _mem so faz JPEG; PNG pelo SDL_image e WebP pela libwebp do
-      // sistema, na mesma ordem do caminho por arquivo abaixo.
+      // On the LG _mem only does JPEG; PNG through SDL_image and WebP through the
+      // system libwebp, in the same order as the by-file path below.
       if (!bruta) {
         SDL_RWops *rw = SDL_RWFromConstMem(bruto, (int)nBruto);
         srcW = srcH = 0;
@@ -2108,59 +2143,59 @@ static int threadDecode(void *arg) {
       free(bruto);
     } else
     {
-    // O download JA ACONTECEU no fio de rede; aqui garantirLocal so traduz a
-    // URL para o caminho do cache, sem tocar a rede.
-    // Com variante (limiteTamanho), o arquivo no disco e o dela.
+    // The download ALREADY HAPPENED on the network thread; here garantirLocal only
+    // translates the URL into the cache path, without touching the network.
+    // With a variant (limiteTamanho), the file on disk is the variant's.
     { char local[600], certo[600];
       const char *fonte = caminho;
       if (limTam > 0 && arte_tamanho_url(caminho, limTam, certo, sizeof certo)) fonte = certo;
       if (garantirLocal(fonte, local, sizeof local, NULL, NULL))
         snprintf(caminho, sizeof caminho, "%s", local);
     }
-    // JPEG SAI DO DECODIFICADOR JA REDUZIDO (jpegrapido.h): 1/2, 1/4 ou 1/8
-    // dentro da DCT, o que cobre o pedido. srcW/srcH ficam com o tamanho do
-    // ARQUIVO — e o que `fonteW` guarda para decidir promocao — e nao com o
-    // do que saiu. NULL cai no IMG_Load de sempre.
+    // JPEG COMES OUT OF THE DECODER ALREADY SHRUNK (jpegrapido.h): 1/2, 1/4 or 1/8
+    // inside the DCT, which covers the request. srcW/srcH keep the size of the
+    // FILE — it is what `fonteW` stores to decide promotion — and not that of
+    // what came out. NULL falls back to the usual IMG_Load.
     bruta = jpeg_rapido_carregar(caminho, limite, &srcW, &srcH);
     if (!bruta) { srcW = srcH = 0; bruta = IMG_Load(caminho); }
-    // O SDL2_image desta TV nao le WebP; a libwebp do sistema le (webp.c),
-    // e ja reduz ao limite — os fundos do Xperience sao 3840x2160.
+    // This TV's SDL2_image does not read WebP; the system libwebp does (webp.c),
+    // and already shrinks to the limit — Xperience backgrounds are 3840x2160.
     if (!bruta) bruta = webp_carregar_larg(caminho, limite, &srcW, &srcH);
     }
     tLoad = SDL_GetTicks();
     if (bruta && !srcW) { srcW = bruta->w; srcH = bruta->h; }
     if (bruta) {
-      // REDUZ DIRETO DA BRUTA quando ela e maior que o teto, em vez de
-      // converter em tamanho cheio e so depois reduzir.
+      // SHRINKS DIRECTLY FROM THE RAW when it is bigger than the ceiling, instead of
+      // converting at full size and only then shrinking.
       //
-      // POR QUE ISTO IMPORTA, medido na TV Samsung: o caminho antigo mantinha
-      // `bruta` e `conv` VIVAS AO MESMO TEMPO, as duas em tamanho cheio. Um
-      // backdrop de 3840x2160 em ABGR8888 custa 33 MB, entao o pico era 66 MB
-      // por imagem — e com NV_TEX_FIOS igual a 2, 132 MB de pico so em
-      // decodificacao, sobre ~60 MB de uso estavel. Num heap FIXO de 256 MiB
-      // (a TV aceita reservar, mas recusa crescer depois) isso terminou em
-      // "Cannot enlarge memory arrays to size 295014400 bytes (OOM)" com a home
-      // ja desenhada e 38 fps.
+      // WHY THIS MATTERS, measured on the Samsung TV: the old path kept `bruta`
+      // and `conv` ALIVE AT THE SAME TIME, both at full size. A 3840x2160
+      // backdrop in ABGR8888 costs 33 MB, so the peak was 66 MB per image — and
+      // with NV_TEX_FIOS equal to 2, 132 MB of peak just in decoding, on top of
+      // ~60 MB of steady use. On a FIXED 256 MiB heap (the TV agrees to reserve,
+      // but refuses to grow afterwards) it ended in "Cannot enlarge memory
+      // arrays to size 295014400 bytes (OOM)" with the home screen already
+      // drawn and at 38 fps.
       //
-      // tex_reduzir CONVERTE O FORMATO por faixa de linhas enquanto reduz,
-      // entao a copia intermediaria em tamanho cheio nunca precisa existir: o
-      // destino ja nasce com 640 de largura e no formato final. O pico cai de
-      // 2x para 1x o tamanho da fonte.
+      // tex_reduzir CONVERTS THE FORMAT per strip of rows while shrinking, so
+      // the full-size intermediate copy never needs to exist: the destination
+      // is born 640 wide and in the final format. The peak drops from 2x to 1x
+      // the size of the source.
       if (bruta->w > limite) {
         int lw = limite;
         int lh = bruta->h * lw / bruta->w;
-        // Media de area, nao SDL_BlitScaled: ver tex_reduzir.
+        // Area average, not SDL_BlitScaled: see tex_reduzir.
         conv = tex_reduzir(bruta, lw, lh > 0 ? lh : 1);
       }
-      // Fonte ja pequena, ou a superficie reduzida nao pode ser criada: o
-      // caminho antigo continua valendo.
-      // A ponte PNG/WebP do Emscripten ja monta a superficie no formato final
-      // ABGR8888. Nao converta de novo: alem de ser uma copia desnecessaria,
-      // SDL_ConvertSurfaceFormat e uma fronteira de alpha sensivel nos SDL
-      // antigos do alvo Tizen. O upload abaixo le exatamente esses quatro
-      // bytes (R,G,B,A), e a mascara vem do formato da propria superficie.
-      // Para qualquer decoder que entregue outro formato, mantemos a
-      // conversao normal.
+      // Source already small, or the shrunk surface cannot be created: the
+      // old path still applies.
+      // The Emscripten PNG/WebP bridge already builds the surface in the final
+      // ABGR8888 format. Do not convert again: besides being an unnecessary
+      // copy, SDL_ConvertSurfaceFormat is a sensitive alpha boundary in the old
+      // SDLs of the Tizen target. The upload below reads exactly those four
+      // bytes (R,G,B,A), and the mask comes from the surface's own format.
+      // For any decoder that delivers another format, we keep the normal
+      // conversion.
       if (!conv && bruta && bruta->format &&
           bruta->format->format == SDL_PIXELFORMAT_ABGR8888) {
         conv = bruta;
@@ -2170,48 +2205,51 @@ static int threadDecode(void *arg) {
       if (bruta) SDL_FreeSurface(bruta);
     }
 #ifdef __EMSCRIPTEN__
-    // O ARQUIVO DE CACHE MORRE AQUI, no alvo Tizen e so nele.
+    // THE CACHE FILE DIES HERE, on the Tizen target and only on it.
     //
-    // MEDIDO NA TV: 99 MB de cache-disco so abrindo listas. E RAM — o "disco"
-    // do Emscripten e MEMFS —, nada nunca era apagado, e esse consumo nao
-    // aparecia em nenhum contador: o [mem] mede o heap do malloc e o total de
-    // texturas mede a GPU. Somado ao heap FIXO de 256 MiB, e o que faz o app
-    // engasgar e travar depois de alguma navegacao.
+    // MEASURED ON THE TV: 99 MB of cache-disco just from opening lists. It is
+    // RAM — the Emscripten "disk" is MEMFS —, nothing was ever deleted, and
+    // this consumption did not show up in any counter: [mem] measures the
+    // malloc heap and the textures total measures the GPU. Added to the FIXED
+    // 256 MiB heap, it is what makes the app stutter and freeze after some
+    // navigation.
     //
-    // O cache de disco existe para nao rebaixar a mesma arte quando a textura e
-    // despejada. Aqui ele NAO PRECISA EXISTIR: o download passa pela pilha HTTP
-    // do proprio navegador, que ja mantem cache em DISCO DE VERDADE, com cota
-    // propria e despejo proprio, fora do nosso orcamento. Guardar o arquivo em
-    // MEMFS estava duplicando o cache do Chromium dentro da nossa RAM.
+    // The disk cache exists so the same art is not downloaded again when the
+    // texture is evicted. Here it DOES NOT NEED TO EXIST: the download goes
+    // through the browser's own HTTP stack, which already keeps a REAL DISK
+    // cache, with its own quota and its own eviction, outside our budget.
+    // Keeping the file in MEMFS was duplicating Chromium's cache inside our RAM.
     //
-    // O arquivo continua sendo o ponto de encontro entre o fio de rede e o de
-    // decode — so deixa de sobreviver a ele. Uma arte pedida de novo depois do
-    // despejo volta a ser baixada, e essa volta e barata porque o navegador
-    // serve do cache dele.
+    // The file is still the meeting point between the network thread and the
+    // decode one — it just stops outliving it. Art requested again after
+    // eviction is downloaded again, and that trip is cheap because the browser
+    // serves it from its cache.
     //
-    // So no Emscripten: no LG o cache e disco de verdade e apagar ali seria
-    // trocar leitura local por rede.
-    // APAGAR SO QUANDO PASSAR DO TETO, e nao sempre.
+    // Only on Emscripten: on the LG the cache is a real disk and deleting there
+    // would be trading a local read for the network.
+    // DELETE ONLY WHEN IT GOES OVER THE CEILING, and not always.
     //
-    // A versao anterior apagava o arquivo depois de TODO decode, e isso foi
-    // REGRESSAO: o cache de disco existe justamente para nao rebaixar a arte
-    // quando a textura e despejada, e sem ele cada despejo virava um download
-    // novo. Com o recuo de 2 s/10 s/60 s em falha, a arte sumia por muito
-    // tempo — o dono viu a home carregando "muito lindo e rapido" no v10 e
-    // quebrada depois. Trocar 200 MB de RAM por arte que nao aparece nao e
-    // troca boa.
+    // The previous version deleted the file after EVERY decode, and that was a
+    // REGRESSION: the disk cache exists precisely so art is not downloaded again
+    // when the texture is evicted, and without it every eviction became a new
+    // download. With the 2 s/10 s/60 s backoff on failure, the art disappeared
+    // for a long time — the owner saw the home screen loading "really nice and
+    // fast" in v10 and broken afterwards. Trading 200 MB of RAM for art that
+    // does not show up is not a good trade.
     //
-    // O defeito real nunca foi guardar: era guardar SEM TETO. Agora guarda ate
-    // NV_CACHE_DISCO_MAX e, passando disso, poda os MAIS ANTIGOS ate voltar a
-    // caber — o recem-baixado, que e o que esta na tela, e justamente o que
-    // fica. A politica anterior descartava ele; ver a nota em podarCacheDisco.
+    // The real defect was never keeping: it was keeping with NO CEILING. Now it
+    // keeps up to NV_CACHE_DISCO_MAX and, past that, prunes the OLDEST until it
+    // fits again — the freshly downloaded one, which is what is on screen, is
+    // precisely what stays. The previous policy discarded it; see the note in
+    // podarCacheDisco.
     if (conv && cacheDiscoBytes > NV_CACHE_DISCO_MAX) podarCacheDisco();
 #endif
-    // TETO DE LARGURA. Antes a arte vinha do pacote ja reduzida; agora vem da
-    // rede no tamanho que o servidor tiver, e um backdrop de 1920 custa 8 MB
-    // DECODIFICADO — meia duzia deles estoura o orcamento e o cache passa a
-    // despejar e rebaixar em circulo, o que aparece como queda de fps e quadros
-    // de 100 ms. Reduzir aqui vale para qualquer fonte, presente ou futura.
+    // WIDTH CEILING. Before, the art came from the package already shrunk; now it
+    // comes from the network at whatever size the server has, and a 1920
+    // backdrop costs 8 MB DECODED — half a dozen of them blow the budget and the
+    // cache starts evicting and downgrading in circles, which shows up as an fps
+    // drop and 100 ms frames. Shrinking here applies to any source, present or
+    // future.
     if (conv && conv->w > limite) {
       int lw = limite;
       int lh = conv->h * lw / conv->w;
@@ -2222,22 +2260,24 @@ static int threadDecode(void *arg) {
       }
     }
 
-    // DE ONDE VEM A NITIDEZ, quando alguem reclama que a arte esta borrada.
+    // WHERE SHARPNESS COMES FROM, when someone complains the art is blurry.
     //
-    // Tres numeros e uma URL por decode: a fonte que o servidor mandou, o teto
-    // que o pedido impos e o tamanho que virou textura. Sem eles, "a arte esta
-    // pixelada" tem tres explicacoes possiveis (URL pequena, teto baixo, ou a
-    // promocao que nao aconteceu) e nenhuma medicao para separar. Atras de uma
-    // variavel de ambiente porque sao centenas de linhas por sessao.
-    // DECODE LENTO SEMPRE APARECE, sem variavel de ambiente. 250 ms num fio de
-    // prioridade baixa ja e arte que a pessoa espera; e o unico numero que
-    // separa "a internet esta lenta" de "esta imagem tem pixels demais para
-    // este nucleo". Sem ele, a resposta a "por que a arte demora" e opiniao.
+    // Three numbers and a URL per decode: the source the server sent, the
+    // ceiling the request imposed and the size that became a texture. Without
+    // them, "the art is pixelated" has three possible explanations (small URL,
+    // low ceiling, or the promotion that did not happen) and no measurement to
+    // tell them apart. Behind an environment variable because it is hundreds of
+    // lines per session.
+    // A SLOW DECODE ALWAYS SHOWS UP, with no environment variable. 250 ms on a
+    // low-priority thread is already art that the person waits for; and it is
+    // the only number that separates "the internet is slow" from "this image has
+    // too many pixels for this core". Without it, the answer to "why is the art
+    // slow" is opinion.
     { Uint32 dt = SDL_GetTicks() - t0;
       if (conv && dt >= 250) {
-        // Em duas partes: ler o arquivo (IMG_Load) e reduzir (tex_reduzir +
-        // conversao). E o que separa "a libjpeg e lenta" de "a media de area
-        // e lenta" — duas respostas com consertos opostos.
+        // In two parts: reading the file (IMG_Load) and shrinking (tex_reduzir +
+        // conversion). It is what separates "libjpeg is slow" from "the area
+        // average is slow" — two answers with opposite fixes.
         printf("[tex] decode lento: %u ms (ler %u, reduzir %u) para %dx%d (saiu %dx%d) %s\n",
                (unsigned)dt, (unsigned)(tLoad - t0), (unsigned)(SDL_GetTicks() - tLoad),
                srcW, srcH, conv->w, conv->h, urlOrig);
@@ -2252,10 +2292,10 @@ static int threadDecode(void *arg) {
       printf("[tex-nitidez] fonte=%dx%d teto=%d final=%dx%d %s\n",
              srcW, srcH, limite, conv->w, conv->h, urlOrig);
 
-    // MEDIDA DE LUMINANCIA, aqui e nao no desenho: esta thread ja tem os pixels
-    // na mao e roda em prioridade baixa. Amostra de 4 em 4 nos dois eixos —
-    // 1/16 dos pixels bastam para dizer se uma arte e escura, e a conta inteira
-    // num logo de 700x271 seria trabalho sem retorno.
+    // LUMINANCE MEASUREMENT, here and not in the draw code: this thread already
+    // has the pixels at hand and runs at low priority. A sample every 4th pixel
+    // on both axes — 1/16 of the pixels is enough to say whether art is dark,
+    // and the full calculation on a 700x271 logo would be work with no return.
     int lumMedia = -1, cromaMedia = 0, desvio1 = 0;
     int corR = -1, corG = 0, corB = 0;
     if (conv && conv->format->BytesPerPixel == 4) {
@@ -2267,7 +2307,7 @@ static int threadDecode(void *arg) {
         const unsigned char *ln = px + (size_t)yy * conv->pitch;
         for (xx = 0; xx < conv->w; xx += 4) {
           const unsigned char *q = ln + (size_t)xx * 4;   // ABGR8888: R,G,B,A
-          if (q[3] < 200) continue;                       // so o que e opaco
+          if (q[3] < 200) continue;                       // only what is opaque
           { int lu = (q[0] * 299 + q[1] * 587 + q[2] * 114) / 1000;
             soma += lu; soma2 += (double)lu * (double)lu; }
           { int mx = q[0] > q[1] ? q[0] : q[1]; if (q[2] > mx) mx = q[2];
@@ -2281,13 +2321,13 @@ static int threadDecode(void *arg) {
         lumMedia = (int)(soma / n); cromaMedia = (int)(somaC / n);
         desvio1 = (int)(v > 0.0 ? sqrt(v) : 0.0) + 1;
       }
-      // COR DE FUNDO: a media da BORDA da imagem (uma moldura de 1 px de
-      // cada lado). Logo com fundo proprio (o quadrado cinza do Disney+) tem
-      // a borda opaca e de uma cor so; logo recortado tem a borda
-      // transparente e ai NAO ha fundo a copiar — quem desenha usa o azulejo
-      // dele. Existe para o guia pintar o cartao em foco com a cor por tras
-      // do logo, e nao com a media da marca (que num logo preto e branco da
-      // um cinza que nao e de ninguem).
+      // BACKGROUND COLOR: the average of the image BORDER (a 1 px frame on each
+      // side). A logo with its own background (Disney+'s gray square) has an
+      // opaque border of a single color; a cut-out logo has a transparent border
+      // and then there is NO background to copy — whoever draws uses its own
+      // tile. It exists so the guide paints the focused card with the color
+      // behind the logo, and not with the average of the brand (which on a
+      // black-and-white logo gives a gray that belongs to nobody).
       { long br = 0, bg = 0, bb = 0, bn = 0, bt = 0;
         int W = conv->w, H = conv->h;
         for (xx = 0; xx < W; xx += 2) {
@@ -2308,13 +2348,14 @@ static int threadDecode(void *arg) {
         else corR = -2; }
     }
 
-    // COR VIVA: a paleta sai DAQUI, dos pixels que este fio ja tem — nenhuma
-    // leitura de volta da GPU, nenhum decode a mais. corviva_extrair amostra
-    // uma grade de 32x18 (576 pontos) e nao aloca nada. O custo vai ao log UMA
-    // vez, na primeira arte, para a medida da C9 existir sem inundar o log.
-    // Roda em TODA arte (~15 us), mas so ANOTA a de tela cheia, a que tem
-    // transparencia (logo) e avatares. A selecao de perfil usa a cor real do
-    // avatar para o degrade; cartazes de fileira nao ocupam o anel de paletas.
+    // VIVID COLOR: the palette comes from HERE, from the pixels this thread
+    // already has — no readback from the GPU, no extra decode. corviva_extrair
+    // samples a 32x18 grid (576 points) and allocates nothing. The cost goes to
+    // the log ONCE, on the first art, so the C9 measurement exists without
+    // flooding the log. It runs on EVERY art (~15 us), but only RECORDS
+    // full-screen art, art with transparency (logo) and avatars. Profile
+    // selection uses the avatar's real color for the gradient; row posters do
+    // not take up the palette ring.
     if (conv && conv->format->BytesPerPixel == 4) {
       static int medido;
       CorvivaPaleta pal;
@@ -2333,19 +2374,19 @@ static int threadDecode(void *arg) {
           strstr(urlOrig,"avatar")) corviva_anotar(urlOrig, &pal);
     }
 
-    // A FALHA PRECISA APARECER. Sem log, uma imagem que nunca decodifica vira
-    // um laco silencioso: o desenho pede todo quadro, o fio tenta todo quadro,
-    // e o unico sintoma e "esse card nao tem arte". Foi assim que o WEBP do
-    // metahub passou despercebido.
+    // THE FAILURE MUST SHOW UP. Without a log, an image that never decodes becomes
+    // a silent loop: the draw code asks every frame, the thread tries every
+    // frame, and the only symptom is "this card has no art". That is how
+    // metahub's WEBP went unnoticed.
     int falhou = 0;
     SDL_LockMutex(mtx);
-    // O SLOT AINDA E DESTE PEDIDO? (23/09/2026, cards com a arte de OUTRO
-    // titulo.) O decode roda sem a trava; se o slot foi despejado e
-    // reaproveitado por outro caminho nesse meio tempo, ele esta PENDENTE de
-    // novo, mas por OUTRA imagem — publicar `conv` ali punha o fundo horizontal
-    // de um titulo no cartaz de outro ("The Boys" com a cena do Slime), e a
-    // textura ficava no cache com o nome errado. Mesma guarda do download
-    // (mesmoPedido): nao sendo o mesmo caminho, a superficie vai para o lixo.
+    // IS THE SLOT STILL THIS REQUEST'S? (23/09/2026, cards with ANOTHER title's
+    // art.) The decode runs without the lock; if the slot was evicted and reused
+    // by another path in the meantime, it is PENDING again, but for ANOTHER
+    // image — publishing `conv` there put one title's horizontal background on
+    // another's poster ("The Boys" with the Slime scene), and the texture stayed
+    // in the cache under the wrong name. Same guard as the download
+    // (mesmoPedido): if it is not the same path, the surface goes in the trash.
     if (strcmp(itens[idx].caminho, urlOrig)) {
       if (conv) SDL_FreeSurface(conv);
       printf("[tex] decode descartado: o slot virou outro pedido (%.60s)\n", urlOrig);
@@ -2354,19 +2395,20 @@ static int threadDecode(void *arg) {
       continue;
     }
     if (itens[idx].estado == PENDENTE && !conv && pedidoObsoleto(&itens[idx])) {
-      // A imagem terminou depois de o card sair da tela E NAO DECODIFICOU: nao
-      // a transforme em falha, outro card pode reutilizar o slot frio.
+      // The image finished after the card left the screen AND DID NOT DECODE: do not
+      // turn it into a failure, another card can reuse the cold slot.
       //
-      // ANTES ISTO TAMBEM JOGAVA FORA DECODE PRONTO, e era o defeito caro. Um
-      // still de 3840x2160 leva 1,6 a 2,0 s nesta TV (medido) e a espera do
-      // destaque e de 400 ms: o desenho desistia, a superficie pronta ia para
-      // o lixo e a mesma arte era decodificada de novo na volta do carrossel.
-      // O log mostrava cada arte pesada decodificada em dobro. Quem ja pagou o
-      // decode publica; o LRU despeja depois se ninguem usar.
+      // BEFORE, THIS ALSO THREW AWAY A FINISHED DECODE, and that was the costly
+      // defect. A 3840x2160 still takes 1,6 to 2,0 s on this TV (measured) and
+      // the hero wait is 400 ms: the draw code gave up, the ready surface went in
+      // the trash and the same art was decoded again when the carousel came back.
+      // The log showed each heavy piece of art decoded twice. Whoever already
+      // paid for the decode publishes; the LRU evicts later if nobody uses it.
       desistir(idx);
     } else if (itens[idx].estado == PENDENTE && !conv && itens[idx].tex) {
-      // Promocao que nao decodificou: fica a versao pequena, sem FALHOU — o
-      // FALHOU devolveria 0 ao desenho e a arte sumiria da tela.
+      // Promotion that did not decode: the small version stays, without FALHOU —
+      // FALHOU would return 0 to the draw code and the art would vanish from the
+      // screen.
       desistir(idx);
       falhou = 1;
     } else if (itens[idx].estado == PENDENTE) {
@@ -2379,21 +2421,22 @@ static int threadDecode(void *arg) {
         itens[idx].estado = DECODIFICADO;
         itens[idx].filaUploadEm = SDL_GetTicks();
         itens[idx].falhas = 0;
-        // O QUE SAIU, e nao o que foi pedido: e este par que a promocao le.
+        // WHAT CAME OUT, and not what was requested: it is this pair that promotion
+    // reads.
         itens[idx].tetoUsado = limite;
         itens[idx].fonteW = srcW;
-        // VARIANTE MENOR: o teto que ela cobre, e a fonte de verdade nao e
-        // conhecida. Sem isto um w1280 decodificado a 1280 gravava fonteW=1280
-        // e a promocao a 1920 ficava bloqueada; e um w780 baixado a 704 mas
-        // decodificado depois de o teto subir a 1920 gravava tetoUsado=1920.
+        // SMALLER VARIANT: the ceiling it covers, and the source of truth is not
+        // known. Without this a w1280 decoded at 1280 would record fonteW=1280
+        // and promotion to 1920 would stay blocked; and a w780 downloaded at 704
+        // but decoded after the ceiling rose to 1920 would record tetoUsado=1920.
         if (limTam > 0) {
           if (limTam < limite) itens[idx].tetoUsado = limTam;
           itens[idx].fonteW = 0;
         }
       } else {
-        // MANTEM o caminho: e ele que identifica o slot na proxima consulta e
-        // permite responder "ainda nao, tente depois" em vez de reenfileirar.
-        // Zerar o caminho, como estava, apagava a memoria da falha junto.
+        // KEEPS the path: it is what identifies the slot on the next lookup and lets
+        // us answer "not yet, try later" instead of re-enqueuing. Zeroing the
+        // path, as it was, erased the memory of the failure along with it.
         static const Uint32 RECUO[3] = { 2000, 10000, 60000 };
         int k = itens[idx].falhas;
         itens[idx].estado = FALHOU;
@@ -2403,24 +2446,24 @@ static int threadDecode(void *arg) {
         falhou = 1;
       }
     } else if (conv) {
-      SDL_FreeSurface(conv);  // slot foi reaproveitado no meio do caminho
+      SDL_FreeSurface(conv);  // slot was reused midway
     }
-    // So agora o item pode ser reenfileirado por um pedido de quadro seguinte.
+    // Only now can the item be re-enqueued by a request from a later frame.
     itens[idx].naFilaDec = 0;
     SDL_UnlockMutex(mtx);
 
     if (falhou) {
-      // O TAMANHO E OS PRIMEIROS BYTES, e nao so a mensagem do SDL_image.
+      // THE SIZE AND THE FIRST BYTES, and not just the SDL_image message.
       //
-      // "Unsupported image format" e o que ele responde para qualquer coisa que
-      // nenhum leitor reconhece, e os casos possiveis pedem consertos
-      // diferentes: arquivo de 0 byte (a gravacao nao aconteceu), arquivo curto
-      // com assinatura boa (truncado — o caso conhecido do MEMFS sob pressao,
-      // ver o comentario em garantirLocal), ou assinatura de HTML/JSON (o
-      // servidor respondeu pagina de erro com status 200). Sem estes dois
-      // numeros as tres coisas chegam ao log identicas, e foi por falta deles
-      // que este defeito ja consumiu duas hipoteses erradas — webp (o metahub
-      // entrega jpeg) e jpeg progressivo (o SDL_image do emcc decodifica).
+      // "Unsupported image format" is what it answers for anything no reader
+      // recognizes, and the possible cases call for different fixes: a 0-byte
+      // file (the write did not happen), a short file with a good signature
+      // (truncated — the known MEMFS-under-pressure case, see the comment in
+      // garantirLocal), or an HTML/JSON signature (the server answered with an
+      // error page and status 200). Without these two numbers the three things
+      // reach the log identical, and for lack of them this defect has already
+      // consumed two wrong hypotheses — webp (metahub delivers jpeg) and
+      // progressive jpeg (emcc's SDL_image decodes it).
       long tam = -1; unsigned char mag[4] = {0,0,0,0};
       { FILE *g = fopen(caminho, "rb");
         if (g) { fseek(g, 0, SEEK_END); tam = ftell(g); rewind(g);
@@ -2428,22 +2471,23 @@ static int threadDecode(void *arg) {
                  fclose(g); } }
       printf("[tex] decode falhou (%s) tam=%ld magica=%02x%02x%02x%02x: %.70s\n",
              IMG_GetError(), tam, mag[0], mag[1], mag[2], mag[3], caminho);
-      // GIF INTEIRO NAO E ARQUIVO ENVENENADO — E ARQUIVO DE OUTRO LEITOR.
+      // A WHOLE GIF IS NOT A POISONED FILE — IT IS A FILE FOR ANOTHER READER.
       //
-      // Issue #49, e as duas fotos do log do @rawldon fecham a cadeia: o
-      // SDL_image do alvo Tizen nao le GIF ("Unsupported image format",
-      // magica 47494638 = "GIF8"), este ramo APAGAVA o arquivo, e quem o usa
-      // de verdade e gif.c, que anima a capa pela <img> do navegador. Com o
-      // arquivo apagado, tex_arquivo() volta a devolver NULL, home.c cai na
-      // capa parada, o cache baixa o GIF DE NOVO (o cache-disco dele subia
-      // 1,2 -> 2,2 -> 3,2 MB, um megabyte por volta), a capa volta a animar
-      // por um instante, o decode falha de novo e apaga de novo. E o "toca
-      // um segundo, pisca e congela" do relato — com o recuo de 2 s e 10 s
-      // deste mesmo cache marcando o ritmo.
+      // Issue #49, and the two photos in @rawldon's log close the chain: the
+      // Tizen target's SDL_image does not read GIF ("Unsupported image format",
+      // magic 47494638 = "GIF8"), this branch DELETED the file, and the one who
+      // really uses it is gif.c, which animates the cover through the browser's
+      // <img>. With the file deleted, tex_arquivo() goes back to returning NULL,
+      // home.c falls back to the still cover, the cache downloads the GIF AGAIN
+      // (its cache-disco went 1,2 -> 2,2 -> 3,2 MB, one megabyte per lap), the
+      // cover animates for an instant again, the decode fails again and deletes
+      // again. It is the "plays for a second, flickers and freezes" of the
+      // report — with the 2 s and 10 s backoff of this same cache setting the
+      // pace.
       //
-      // Um GIF com a assinatura certa e tamanho de GIF nao esta corrompido:
-      // esta so no leitor errado. Fica no disco (para gif.c) e o item aqui
-      // continua FALHOU, sem baixar de novo.
+      // A GIF with the right signature and a GIF's size is not corrupted: it is
+      // just in the wrong reader. It stays on disk (for gif.c) and the item here
+      // remains FALHOU, without downloading again.
       { int ehGif = (mag[0] == 'G' && mag[1] == 'I' && mag[2] == 'F' && mag[3] == '8');
         if (!ehGif) {
 #ifdef __EMSCRIPTEN__
@@ -2452,8 +2496,8 @@ static int threadDecode(void *arg) {
            * variant so the retry can refill it from HTTP. */
           if (daMemoria && urlCache[0]) cachearte_invalidar(urlCache, varianteCache);
 #else
-          /* Bytes da memoria que o decoder recusou: a copia deles ainda pode
-           * estar na fila de gravacao; nao deixa virar arquivo envenenado. */
+          /* Bytes from memory that the decoder rejected: a copy of them may still be
+           * in the write queue; don't let it become a poisoned file. */
           if (daMemoria) {
             char local[600];
             nomeDeCache(urlOrig, local, sizeof local);
@@ -2461,16 +2505,16 @@ static int threadDecode(void *arg) {
             if (remove(local) == 0) { cachearte_nativo_indice_remover(local); publicarDiscoNativo(); }
           }
 #endif
-          // APAGA o arquivo que nao decodifica. Ele so pode ter chegado ao
-          // cache corrompido — a assinatura foi conferida no download —, e
-          // mante-lo significa que esta arte NUNCA mais carrega, nem depois de
-          // o problema que a truncou passar. Apagando, o proximo pedido baixa
-          // de novo. Só apaga o que esta no NOSSO cache.
-          // DESCONTA DO CONTADOR. Sem isto cada decode falho deixava bytes
-          // fantasma em cacheDiscoBytes ate o proximo arranque, e o log ja
-          // registrou series de 91-93 falhas numa navegacao — bastam ~48 MB
-          // delas para a poda passar a apagar tudo e nunca se dar por
-          // satisfeita, deixando o cache vazio de vez.
+          // DELETES the file that does not decode. It can only have reached the
+          // cache corrupted — the signature was checked at download —, and
+          // keeping it means this art will NEVER load again, not even after
+          // the problem that truncated it goes away. Deleting it, the next
+          // request downloads again. Only deletes what is in OUR cache.
+          // SUBTRACTS FROM THE COUNTER. Without this each failed decode left
+          // phantom bytes in cacheDiscoBytes until the next launch, and the log
+          // has recorded runs of 91-93 failures in one navigation — ~48 MB of
+          // them is enough for pruning to start deleting everything and never
+          // be satisfied, leaving the cache empty for good.
           if (noCache(caminho)) {
 #ifdef __EMSCRIPTEN__
             long tamAnt = 0;
@@ -2493,10 +2537,11 @@ static int threadDecode(void *arg) {
   }
 }
 
-// RAM TOTAL DO APARELHO, em MB. Na TV LG vem de /proc/meminfo. No Tizen nao
-// ha /proc: vem de navigator.deviceMemory, que o navegador arredonda para
-// 0,25/0,5/1/2/4/8 GB e que nem todo Chromium expoe — sem ele, 0, e o
-// orcamento fica no padrao de layout.h (96 MB), que e o que sempre foi.
+// DEVICE TOTAL RAM, in MB. On the LG TV it comes from /proc/meminfo. On Tizen
+// there is no /proc: it comes from navigator.deviceMemory, which the browser
+// rounds to 0,25/0,5/1/2/4/8 GB and which not every Chromium exposes — without
+// it, 0, and the budget stays at the layout.h default (96 MB), which is what it
+// always was.
 static long memTotalMB(void) {
 #ifdef __EMSCRIPTEN__
   double gb = EM_ASM_DOUBLE({
@@ -2518,42 +2563,45 @@ static long memTotalMB(void) {
 #endif
 }
 
-// O ORCAMENTO E DECIDIDO NO ARRANQUE, PELA RAM DA TV — e nao por uma build
-// para cada modelo.
+// THE BUDGET IS DECIDED AT STARTUP, BY THE TV'S RAM — and not by one build
+// for each model.
 //
-// Uma so faixa nao serve a todas: a C9 (2,2 GB) fica folgada em 128 MB e uma
-// webOS 3 de 2016 (1 a 1,5 GB) nao tem esse espaco; uma TV de 3 GB ou mais
-// segura o dobro sem sentir. Tres IPKs seriam tres pacotes para manter e a
-// pessoa tendo de saber quanta RAM a TV dela tem. MemTotal ja diz.
+// A single band does not fit all: the C9 (2,2 GB) is comfortable at 128 MB and
+// a 2016 webOS 3 (1 to 1,5 GB) does not have that room; a TV with 3 GB or more
+// holds double without feeling it. Three IPKs would be three packages to
+// maintain and the person having to know how much RAM their TV has. MemTotal
+// already says.
 //
-//   < 800 MB   48 MB    webOS 3 de 2016: um relato de 624 MB TOTAIS, ~300 MB
-//                       livres (README, secao webOS 3). CHUTE pelo tamanho da
-//                       RAM, nao medida: nao ha aparelho desses aqui. O `rss=`
-//                       e o `tela=` do relatorio de FPS confirmam ou corrigem.
-//   < 1,2 GB   64 MB    webOS 3/4 de 1 GB, mesmo chute
-//   < 2 GB     96 MB    webOS 4/5 menores
-//   < 3 GB    128 MB    C9: medido, home usa 44-50 MB quentes, RSS 255-278
-//   >= 3 GB   192 MB    C1/C2/C3 e mais novas
+//   < 800 MB   48 MB    2016 webOS 3: one report of 624 MB TOTAL, ~300 MB
+//                       free (README, webOS 3 section). GUESS from the RAM
+//                       size, not measured: there is no such device here. The
+//                       `rss=` and `tela=` of the FPS report confirm or correct.
+//   < 1,2 GB   64 MB    1 GB webOS 3/4, same guess
+//   < 2 GB     96 MB    smaller webOS 4/5
+//   < 3 GB    128 MB    C9: measured, home uses 44-50 MB hot, RSS 255-278
+//   >= 3 GB   192 MB    C1/C2/C3 and newer
 //
-// NO TIZEN a tabela e outra e mais curta, porque o numero mede outra coisa:
-// navigator.deviceMemory e a RAM do aparelho vista pelo navegador, e as
-// texturas vivem no processo da GPU, fora do heap fixo de 256 MiB do wasm.
-// Sem Samsung aqui, os degraus sao CHUTE conservador: <= 1 GB -> 64, 2 GB ->
-// 96 (o que era), >= 4 GB -> 128. Sem deviceMemory -> 96. O `rss=` nao existe
-// la; o [mem] e o painel de log (tecla vermelha) sao o que confirma.
+// ON TIZEN the table is different and shorter, because the number measures
+// something else: navigator.deviceMemory is the device RAM as seen by the
+// browser, and the textures live in the GPU process, outside the wasm's fixed
+// 256 MiB heap. Without a Samsung here, the steps are a conservative GUESS: <=
+// 1 GB -> 64, 2 GB -> 96 (what it was), >= 4 GB -> 128. Without deviceMemory
+// -> 96. There is no `rss=` there; [mem] and the log panel (red key) are what
+// confirm it.
 //
-// Duas portas por cima da tabela:
-//   NV_TEX_MB_FIXO   -D de compilacao: e a build "alto cache" (tools/arm.sh
-//                    --alto-cache, 300 MB) para quem tem TV com muita RAM e
-//                    quer o cache inteiro de uma sessao residente.
-//   NUVIO_TEX_MB     variavel de ambiente, para medir um numero numa TV sem
-//                    recompilar. Vale entre 16 e 1024.
+// Two doors on top of the table:
+//   NV_TEX_MB_FIXO   compile-time -D: it is the "high cache" build
+//                    (tools/arm.sh --alto-cache, 300 MB) for those with a TV
+//                    with lots of RAM who want the whole cache of a resident
+//                    session.
+//   NUVIO_TEX_MB     environment variable, to measure a number on a TV without
+//                    recompiling. Valid between 16 and 1024.
 //
-// O Tizen fica no NV_TEX_ORCAMENTO_MB de layout.h: la o heap e fixo em 256
-// MiB e MemTotal do navegador nao diz nada sobre ele.
-static int  orcMB = 0;        // o que foi decidido, para tex_orcamento_info
+// Tizen stays at the NV_TEX_ORCAMENTO_MB of layout.h: there the heap is fixed
+// at 256 MiB and the browser's MemTotal says nothing about it.
+static int  orcMB = 0;        // what was decided, for tex_orcamento_info
 static int  orcFixo = 0;      // 1 = NV_TEX_MB_FIXO, 2 = NUVIO_TEX_MB, 3 = Ajustes
-static int  orcAuto = 0;      // o que orcamentoMB decidiu, para voltar a ele
+static int  orcAuto = 0;      // what orcamentoMB decided, to go back to it
 static int orcamentoMB(void) {
   long mem = memTotalMB();
   int mb;
@@ -2561,25 +2609,29 @@ static int orcamentoMB(void) {
 #ifdef NV_TEX_MB_FIXO
   mb = NV_TEX_MB_FIXO; porque = "NV_TEX_MB_FIXO"; orcFixo = 1;
 #  ifdef __EMSCRIPTEN__
-  // O TETO FIXO NAO VALE NO TIZEN, e este limite existe por MEDICAO.
+  // THE FIXED CEILING DOES NOT APPLY ON TIZEN, and this limit exists by
+  // MEASUREMENT.
   //
-  // 17/09, QN85Q70AAGXZD (2 GB): a variante de cache grande pede 300 MB e ficou
-  // MAIS LENTA que a normal de 96 MB. Mesma arte, mesma saida — o fundo do
-  // metahub 1920x1080 reduzido para 1280x720 levou 1481 ms na normal e 3575 ms
-  // na de 300 MB. O pior quadro foi de 465 ms para 1475 ms.
+  // 17/09, QN85Q70AAGXZD (2 GB): the big-cache variant asks for 300 MB and came
+  // out SLOWER than the normal 96 MB one. Same art, same output — the 1920x1080
+  // metahub background reduced to 1280x720 took 1481 ms on the normal one and
+  // 3575 ms on the 300 MB one. The worst frame went from 465 ms to 1475 ms.
   //
-  // NAO E DESPEJO: com 300 MB o contador de despejos fica em ZERO a sessao
-  // inteira, enquanto a normal despeja (180, 68, 48...). E NAO E O HEAP: o
-  // [mem] das duas mostra malloc em 22-31 MiB com 32-40 MiB livres dentro dos
-  // 256 MiB. O mecanismo eu NAO PROVEI — o que esta provado e que o numero
-  // maior piora, e que ninguem mediu um numero maior que ajude nesta TV.
+  // IT IS NOT EVICTION: with 300 MB the eviction counter stays at ZERO the whole
+  // session, while the normal one evicts (180, 68, 48...). AND IT IS NOT THE
+  // HEAP: the [mem] of both shows malloc at 22-31 MiB with 32-40 MiB free inside
+  // the 256 MiB. The mechanism I have NOT PROVEN — what is proven is that the
+  // bigger number makes it worse, and that nobody has measured a bigger number
+  // that helps on this TV.
   //
-  // Na LG o teto fixo continua valendo: la sao 2,2 GB de RAM nativa e a medicao
-  // foi a favor. Aqui a textura vive no processo de GPU do navegador, dentro
-  // dos mesmos 2 GB que a TV inteira usa, e 300 MB e um palpite.
+  // On the LG the fixed ceiling still applies: there it is 2,2 GB of native RAM
+  // and the measurement went in its favor. Here the texture lives in the
+  // browser's GPU process, inside the same 2 GB the whole TV uses, and 300 MB
+  // is a guess.
   //
-  // O limite e o proprio valor que a regra automatica escolheria: quem passar
-  // -DNV_TEX_MB_FIXO alto no alvo Tizen cai nele e o log diz por que.
+  // The limit is the very value the automatic rule would pick: anyone who
+  // passes a high -DNV_TEX_MB_FIXO on the Tizen target falls to it and the log
+  // says why.
   { int aut = ptv_tex_auto_mb(PTV_TIZEN, mem);
     if (mb > aut) {
       printf("[tex] NV_TEX_MB_FIXO=%d ignorado no Tizen: %d MB e o que a TV "
@@ -2587,12 +2639,12 @@ static int orcamentoMB(void) {
       mb = aut; porque = "NV_TEX_MB_FIXO > teto Tizen"; orcFixo = 0;
     } }
 #  else
-  // NA LG O TETO FIXO OBEDECE A RAM (20/09/2026, registro 15 do servico de
-  // avisos): uma TV de 1350 MB (Mali-G31) instalou a highcache e recebeu 300
-  // MB de textura — o dobro do que a regra automatica da a 2 GB. O nome da
-  // variante promete "cache grande para TV com RAM sobrando", nao "300 em
-  // qualquer TV". O teto e o mesmo que Ajustes usa (tetoPermitidoMB): 64 abaixo
-  // de 1,2 GB, 160 abaixo de 2 GB, 300 abaixo de 3 GB, 512 acima.
+  // ON THE LG THE FIXED CEILING OBEYS THE RAM (20/09/2026, record 15 of the
+  // notices service): a 1350 MB TV (Mali-G31) installed the highcache and got
+  // 300 MB of texture — double what the automatic rule gives at 2 GB. The
+  // variant's name promises "big cache for a TV with RAM to spare", not "300 on
+  // any TV". The ceiling is the same one Settings uses (tetoPermitidoMB): 64
+  // below 1,2 GB, 160 below 2 GB, 300 below 3 GB, 512 above.
   { int teto = ptv_tex_teto_mb(PTV_LG, mem);
     if (mb > teto) {
       printf("[tex] NV_TEX_MB_FIXO=%d acima do que %ld MB de RAM permitem: fica em %d MB\n", mb, mem, teto);
@@ -2600,8 +2652,8 @@ static int orcamentoMB(void) {
     } }
 #  endif
 #else
-  // A escada mora em perfiltv.c (ptv_tex_auto_mb), junto dos outros padroes
-  // por aparelho; os degraus e os numeros sao os que estavam aqui.
+  // The ladder lives in perfiltv.c (ptv_tex_auto_mb), next to the other
+  // per-device defaults; the steps and the numbers are the ones that were here.
   mb = ptv_tex_auto_mb(ptv_plataforma(), mem);
   porque = !mem ? "RAM desconhecida: NV_TEX_ORCAMENTO_MB" : "perfiltv.c (RAM)";
 #endif
@@ -2616,16 +2668,17 @@ static int orcamentoMB(void) {
   return mb;
 }
 
-// TETO ESCOLHIDO EM AJUSTES (ajustes_tex_mb), aplicado ao vivo. Ver a nota do
-// V_TEX_MB em ajustes.c. `mb` = 0 volta para o que orcamentoMB decidiu.
+// CEILING CHOSEN IN SETTINGS (ajustes_tex_mb), applied live. See the note on
+// V_TEX_MB in ajustes.c. `mb` = 0 goes back to what orcamentoMB decided.
 //
-// A TRAVA E PELA RAM, e nao pela vontade: uma TV de 1 GB com 300 MB de
-// texturas troca despejo por OOM, e OOM no webOS e o app sumindo sem cartao
-// nenhum. O teto permitido segue a mesma escada de orcamentoMB, um degrau
-// acima do automatico: < 1,2 GB -> 96, < 2 GB -> 160, < 3 GB -> 300 (o unico
-// valor alto MEDIDO, na C9 de 2,2 GB), >= 3 GB -> 512 (C1/C2/C3: palpite pela
-// RAM, sem aparelho aqui — o `rss=` do relatorio de FPS e quem confirma). No
-// Tizen o teto e o proprio automatico (medido: mais e mais lento, ver acima).
+// THE LIMIT IS BY RAM, and not by wish: a 1 GB TV with 300 MB of textures
+// trades eviction for OOM, and OOM on webOS is the app vanishing without any
+// card. The permitted ceiling follows the same ladder as orcamentoMB, one step
+// above the automatic: < 1,2 GB -> 96, < 2 GB -> 160, < 3 GB -> 300 (the only
+// high value MEASURED, on the 2,2 GB C9), >= 3 GB -> 512 (C1/C2/C3: guess by
+// RAM, no device here — the `rss=` of the FPS report is what confirms). On
+// Tizen the ceiling is the automatic one itself (measured: more is slower, see
+// above).
 static int tetoPermitidoMB(void) {
   return ptv_tex_teto_mb(ptv_plataforma(), orcMemTotal);
 }
@@ -2641,8 +2694,8 @@ void tex_definir_orcamento_mb(int mb) {
   SDL_LockMutex(mtx);
   { float e = escalaBuf > 0.1f ? escalaBuf : 1.0f;
     orcamento = (long)(aplicado * e * e) * 1024L * 1024L; }
-  // Slots so CRESCEM ao vivo: encolher com itens alem do novo nMax deixaria
-  // texturas vivas fora do alcance do LRU. O teto absoluto continua valendo.
+  // Slots only GROW live: shrinking with items beyond the new nMax would leave
+  // live textures out of the LRU's reach. The absolute ceiling still applies.
   { int porBytes = aplicado * 3 / 2;
     if (porBytes > nMax) nMax = porBytes > MAX_ITENS_ABS ? MAX_ITENS_ABS : porBytes; }
   orcMB = aplicado; orcFixo = mb > 0 ? 3 : (orcFixo == 3 ? 0 : orcFixo);
@@ -2651,10 +2704,11 @@ void tex_definir_orcamento_mb(int mb) {
   fflush(stdout);
 }
 
-// O AUTOMATICO PASSA A SER O PERFIL APROVADO pelo diagnostico. Nao e o mesmo
-// que escolher em Ajustes: Ajustes "Automatico" volta para ESTE valor, e um
-// numero escolhido em Ajustes (orcFixo 3), cravado na build (1, alto-cache) ou
-// no ambiente (2) continua mandando — o perfil so troca o padrao por baixo.
+// THE AUTOMATIC BECOMES THE PROFILE APPROVED by the diagnostic. It is not the
+// same as choosing in Settings: Settings "Automatico" goes back to THIS value,
+// and a number chosen in Settings (orcFixo 3), fixed in the build (1,
+// alto-cache) or in the environment (2) still takes precedence — the profile
+// only swaps the default underneath.
 void tex_definir_orcamento_auto_mb(int mb) {
   int teto = tetoPermitidoMB();
   if (!mtx) return;
@@ -2676,7 +2730,8 @@ void tex_definir_fios_rede(int n) {
   if (n < 1) n = 1;
   if (n > NV_TEX_FIOS_REDE) n = NV_TEX_FIOS_REDE;
   fiosRedeAtivos = n;
-  // Quem estava parado e agora vale acorda e pega a fila que esperava.
+  // Whoever was parked and now qualifies wakes up and takes the queue that was
+// waiting.
   SDL_CondBroadcast(cond);
   SDL_UnlockMutex(mtx);
   printf("[tex] fios de rede ativos: %d de %d\n", n, fiosRedeCriados);
@@ -2688,8 +2743,8 @@ int tex_fios_rede(void) {
 }
 
 void tex_definir_teto_heroi(int larg) {
-  // O teto nunca passa do que o build decodifica para tela cheia no Tizen com
-  // Alta (1920) nem desce abaixo do corte de card (640).
+  // The ceiling never goes above what the build decodes for full screen on Tizen
+  // with High (1920) nor below the card cut (640).
   if (larg > 1920) larg = 1920;
   tetoHeroiPerfil = larg >= 640 ? larg : 0;
   printf("[tex] teto do heroi: %d px (perfil %d)\n", tetoDoHeroi(), tetoHeroiPerfil);
@@ -2699,8 +2754,9 @@ void tex_definir_teto_heroi(int larg) {
 int tex_teto_heroi(void) { return tetoDoHeroi(); }
 int tex_teto_heroi_perfil(void) { return tetoHeroiPerfil; }
 
-// Esquece UMA arte pronta: textura, bytes e o registro de falha. So da thread
-// de desenho (apaga textura GL). Arte em voo fica: o fio escreveria no slot.
+// Forgets ONE ready art: texture, bytes and the failure record. Only from the
+// draw thread (deletes a GL texture). In-flight art stays: the thread would
+// write into the slot.
 int tex_esquecer(const char *caminho) {
   int i, ok = 0;
   unsigned long h;
@@ -2745,8 +2801,8 @@ void tex_threads_info(int *usadas, int *disponiveis) {
   if (disponiveis) *disponiveis = NV_TEX_FIOS + NV_TEX_FIOS_REDE;
 }
 
-// HISTORICO DE OCUPACAO, uma amostra por segundo, para o grafico de Ajustes.
-// Anel de NV_TEX_HIST amostras; quem le recebe do mais antigo ao mais novo.
+// OCCUPANCY HISTORY, one sample per second, for the Settings graph.
+// A ring of NV_TEX_HIST samples; the reader receives them oldest to newest.
 #define NV_TEX_HIST 120
 static long   hist[NV_TEX_HIST];
 static int    histN = 0, histFim = 0;
@@ -2777,8 +2833,8 @@ int tex_historico(long *saida, int max) {
 int tex_iniciar(int max_itens) {
   int mb = orcamentoMB();
   int fiosDecode = NV_TEX_FIOS, fiosRede = NV_TEX_FIOS_REDE;
-  // Os outros dois padroes do aparelho (fios ativos e teto do heroi) saem da
-  // MESMA tabela do orcamento. Ver perfiltv.c.
+  // The other two device defaults (active threads and hero ceiling) come from the
+  // SAME table as the budget. See perfiltv.c.
   { PtvPerfil pf;
     ptv_padrao(ptv_plataforma(), orcMemTotal, &pf);
     fiosRedeAtivos = pf.fiosRede;
@@ -2790,21 +2846,22 @@ int tex_iniciar(int max_itens) {
   if (dados_modo_recuperacao()) fiosDecode = fiosRede = 1;
 #endif
   nMax = max_itens > 0 && max_itens <= MAX_ITENS_ABS ? max_itens : 64;
-  // OS SLOTS ACOMPANHAM O ORCAMENTO. 192 slots foram dimensionados para 96-128
-  // MB (~660 KB por cartaz da C9): com 300 MB o cache encheria de slots muito
-  // antes de encher de bytes, e o LRU voltaria a despejar por FALTA DE VAGA
-  // com dois tercos do orcamento por usar. Um slot e meio por MB cobre a
-  // mistura real de cartaz, logo e heroi; o teto absoluto e MAX_ITENS_ABS.
+  // THE SLOTS FOLLOW THE BUDGET. 192 slots were sized for 96-128 MB (~660 KB per
+  // C9 poster): with 300 MB the cache would fill up with slots long before
+  // filling with bytes, and the LRU would go back to evicting for LACK OF
+  // SPACE with two thirds of the budget unused. One and a half slots per MB
+  // covers the real mix of poster, logo and hero; the absolute ceiling is
+  // MAX_ITENS_ABS.
   { int porBytes = mb * 3 / 2;
     if (porBytes > nMax) nMax = porBytes > MAX_ITENS_ABS ? MAX_ITENS_ABS : porBytes; }
-  // ORCAMENTO ESCALA COM O BUFFER. Os MB sao a conta da TV, onde a escala e
-  // 1. No Mac retina a escala e 2, e a MESMA cena precisa de 4x os pixels — com
-  // o teto fixo a previa vivia encostada no limite, despejando arte visivel e
-  // mostrando um defeito que o aparelho nao tem. Uma previa que mente e pior
-  // que nao ter previa.
+  // THE BUDGET SCALES WITH THE BUFFER. The MB are the TV's calculation, where the
+  // scale is 1. On the retina Mac the scale is 2, and the SAME scene needs 4x
+  // the pixels — with the fixed ceiling the preview lived pressed against the
+  // limit, evicting visible art and showing a defect the device does not have.
+  // A preview that lies is worse than having no preview.
   //
-  // Na TV o fator e 1 e nada muda; e exatamente por isso que a conta pode ser
-  // esta e nao um numero maior cravado.
+  // On the TV the factor is 1 and nothing changes; that is exactly why the
+  // calculation can be this one and not a bigger hard-coded number.
   { float e = escalaBuf > 0.1f ? escalaBuf : 1.0f;
     orcamento = (long)(mb * e * e) * 1024L * 1024L; }
   bytesUsados = 0;
@@ -2812,25 +2869,27 @@ int tex_iniciar(int max_itens) {
   mtx = SDL_CreateMutex(); cond = SDL_CreateCond();
   condDec = SDL_CreateCond(); condLivre = SDL_CreateCond();
   rodando = 1;
-  // DOIS fios de decode, nao um. A fila e retirada sob o mutex e cada fio leva
-  // um indice proprio, entao mais consumidores e seguro sem outra mudanca.
+  // TWO decode threads, not one. The queue is taken under the mutex and each
+  // thread carries its own index, so more consumers is safe with no other
+  // change.
   //
-  // Um fio so era o limite real do "carrega enquanto passa": com 32 itens em
-  // voo (o teto de slotLivre) e ~30 ms por imagem nesta TV, a fila levava um
-  // segundo para escoar. Dois fios cortam isso pela metade.
+  // A single thread was the real limit of "loads as you scroll past": with 32
+  // items in flight (the slotLivre ceiling) and ~30 ms per image on this TV, the
+  // queue took a second to drain. Two threads cut that in half.
   //
-  // Nao mais que dois: sao quatro nucleos fracos, e os dois rodam em prioridade
-  // BAIXA justamente para nao roubar o quadro do desenho — a nota acima, no
-  // threadDecode, registra que com prioridade igual o tranco batia exatamente
-  // com `pend>0`. Quatro fios competiriam com o desenho mesmo em prioridade
-  // baixa.
+  // No more than two: there are four weak cores, and both run at LOW priority
+  // precisely so as not to steal the frame from the draw thread — the note
+  // above, in threadDecode, records that with equal priority the hitch
+  // coincided exactly with `pend>0`. Four threads would compete with the
+  // drawing even at low priority.
   { int k;
     for (k = 0; k < fiosDecode; k++)
       thrs[k] = SDL_CreateThread(threadDecode, "nv-decode", NULL);
-    // QUATRO fios de REDE, e eles NAO sao como os de decode: nao tocam pixel,
-    // so esperam I/O. Podem rodar em prioridade normal e em maior numero sem
-    // competir com o desenho — o custo de um fio parado num socket e zero de
-    // CPU. Quatro cobre os quatro cartazes que entram na tela de uma vez.
+    // FOUR NETWORK threads, and they are NOT like the decode ones: they do not
+    // touch pixels, they only wait on I/O. They can run at normal priority and
+    // in greater number without competing with the drawing — the cost of a
+    // thread parked on a socket is zero CPU. Four covers the four posters that
+    // enter the screen at once.
     for (k = 0; k < fiosRede; k++)
       thrsRede[k] = SDL_CreateThread(threadRede, "nv-rede", (void *)(intptr_t)k);
     fiosRedeCriados = fiosRede;
@@ -2843,8 +2902,8 @@ void tex_encerrar(void) {
   SDL_CondBroadcast(cond); SDL_CondBroadcast(condDec);
   SDL_CondBroadcast(condLivre);
   SDL_UnlockMutex(mtx);
-  // Espera os DOIS fios. Esperar so o primeiro deixava o outro decodificando
-  // para dentro de itens[] enquanto o laco abaixo ja liberava as superficies.
+  // Waits for BOTH threads. Waiting only for the first left the other decoding
+  // into itens[] while the loop below was already freeing the surfaces.
   { int k;
     for (k = 0; k < NV_TEX_FIOS; k++)
       if (thrs[k]) { SDL_WaitThread(thrs[k], NULL); thrs[k] = NULL; }
@@ -2858,17 +2917,18 @@ void tex_encerrar(void) {
   SDL_DestroyCond(cond); SDL_DestroyMutex(mtx);
 }
 
-// Ver tex_obter_larg_qualquer: 1 durante essa chamada, e a textura menor que
-// ja existe e entregue enquanto a maior e reprocessada.
+// See tex_obter_larg_qualquer: 1 during that call, and the smaller texture that
+// already exists is delivered while the bigger one is reprocessed.
 static int aceitaMenor;
-// CAMINHO QUE NAO E TEXTO NAO VIRA PEDIDO. Guarda, nao conserto: o caso que a
-// trouxe (lixo binario como caminho, "[tex] decode falhou (Couldn't open
-// ���̑C)") era um ponteiro para bloco do catalogo ja liberado, consertado em
-// catalogo.c (ver cat_quadro). Isto so impede que o proximo defeito da mesma
-// familia ocupe um slot, entre na fila de decode e grave lixo no log a cada
-// tentativa. URL e caminho de arquivo aqui sempre comecam por ASCII visivel
-// ("http", "/", "."); byte de controle em qualquer posicao tambem recusa.
-// Acento no MEIO (UTF-8) continua passando.
+// A PATH THAT IS NOT TEXT DOES NOT BECOME A REQUEST. A guard, not a fix: the
+// case that brought it ("[tex] decode falhou (Couldn't open
+// ���̑C)", binary garbage as a path) was a pointer to an already-freed
+// catalog block, fixed in catalogo.c (see cat_quadro). This only prevents the
+// next defect of the same family from taking a slot, entering the decode queue
+// and writing garbage to the log on every attempt. A URL or file path here
+// always starts with a visible ASCII character ("http", "/", "."); a control
+// byte in any position also refuses it. An accent in the MIDDLE (UTF-8) still
+// passes.
 static int caminhoInvalido(const char *c) {
   const unsigned char *s = (const unsigned char *)c;
   if (*s <= 0x20 || *s >= 0x7f) return 1;
@@ -2886,8 +2946,8 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       char hex[3 * 12 + 1];
       int k, p = 0;
       avisos++;
-      // Os bytes em hexa e nao a string: e o que diz de onde o lixo veio
-      // (ponteiro do alocador, cabecalho de JPEG, texto de outro campo).
+      // The bytes in hex and not the string: it is what says where the garbage came
+      // from (allocator pointer, JPEG header, text from another field).
       for (k = 0; k < 12 && b[k]; k++)
         p += snprintf(hex + p, sizeof hex - (size_t)p, "%02x ", b[k]);
       hex[p] = 0;
@@ -2903,30 +2963,31 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     itens[i].ultimoQuadro = quadroAtual;
     itens[i].ultimoPedido = SDL_GetTicks();
     if (urgente) itens[i].urgente = 1;
-    // Ja falhou: so volta para a fila quando o RECUO vencer, e no maximo
-    // QUATRO vezes. Sem a espera o pedido voltava a cada quadro e a arte
-    // quebrada tomava a frente da boa; sem o teto acontece coisa pior, e ela
-    // foi MEDIDA na TV Samsung.
+    // It already failed: it only goes back to the queue when the BACKOFF expires,
+    // and at most FOUR times. Without the wait the request came back every frame
+    // and the broken art took the front of the line from the good one; without
+    // the cap something worse happens, and it was MEASURED on the Samsung TV.
     //
-    // A conta estava errada por um: a guarda era `falhas < 3` e o recuo e
-    // RECUO[] = {2 s, 10 s, 60 s} indexado por `falhas` ANTES do incremento,
-    // entao a terceira falha gravava tentarEm para 60 s adiante e a guarda ja
-    // nao deixava aquele prazo ser usado — os 60 s eram codigo morto.
+    // The count was off by one: the guard was `falhas < 3` and the backoff is
+    // RECUO[] = {2 s, 10 s, 60 s} indexed by `falhas` BEFORE the increment, so
+    // the third failure wrote tentarEm 60 s ahead and the guard no longer let
+    // that deadline be used — the 60 s was dead code.
     //
-    // EU CONSERTEI ISSO TIRANDO O TETO, E FOI PIOR. O teto nao existe para
-    // limitar pedidos: e ele que devolve o slot. slotLivre() reaproveita, ANTES
-    // de despejar arte que esta na tela, justamente o slot que ja desistiu
-    // (`FALHOU && falhas >= 3`). Sem teto, um item que nunca decodifica volta
-    // para PENDENTE para sempre, nunca satisfaz aquela condicao, e slotLivre cai
-    // no despejo por LRU — passa a jogar fora textura BOA para dar lugar a arte
-    // que nao vai decodificar nunca. Medido no painel da TV: pend=99,
-    // despejos=218 numa janela de 3 s, FPS 54-57 com janks, e os MESMOS cinco
-    // arquivos reaparecendo no log a cada 2 s (o recuo de 2 s de um item
-    // recriado do zero, porque o despejo apaga a memoria da falha junto).
+    // I FIXED THAT BY REMOVING THE CAP, AND IT WAS WORSE. The cap does not exist
+    // to limit requests: it is what gives the slot back. slotLivre() reuses,
+    // BEFORE evicting art that is on screen, precisely the slot that already
+    // gave up (`FALHOU && falhas >= 3`). Without the cap, an item that never
+    // decodes goes back to PENDING forever, never satisfies that condition, and
+    // slotLivre falls into LRU eviction — it starts throwing out GOOD textures
+    // to make room for art that will never decode. Measured on the TV's panel:
+    // pend=99, despejos=218 in a 3 s window, FPS 54-57 with janks, and the SAME
+    // five files reappearing in the log every 2 s (the 2 s backoff of an item
+    // recreated from scratch, because eviction erases the memory of the failure
+    // along with it).
     //
-    // `< 4` e nao `< 3`: quatro tentativas no total, que e o que a tabela de
-    // recuo sempre descreveu. O prazo de 60 s deixa de ser codigo morto e o
-    // slot volta a ser reciclavel.
+    // `< 4` and not `< 3`: four attempts in total, which is what the backoff
+    // table always described. The 60 s deadline stops being dead code and the
+    // slot becomes recyclable again.
     if (itens[i].falhas < 4 && SDL_GetTicks() >= itens[i].tentarEm) {
       itens[i].estado = PENDENTE;
       itens[i].uso = ++relogio;
@@ -2952,51 +3013,52 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
     itens[i].uso = ++relogio;
     if (itens[i].localDireto && itens[i].estado == PENDENTE && !itens[i].naFilaDec)
       (void)enfileirarDecodeSemEspera(i);
-    // Marca mesmo quem JA esta na fila: a arte do hero costuma ter sido pedida
-    // antes, como poster da fileira, e e exatamente esse item que precisa
-    // furar a fila agora.
+    // Marks even whoever is ALREADY in the queue: the hero art was usually
+    // requested before, as a row poster, and that is exactly the item that needs
+    // to jump the queue now.
     if (urgente && itens[i].estado != PRONTO) {
       if (!itens[i].urgente)
         printf("[tex-trace] pedido hash=%08lx role=hero limite=%d\n", h, limite);
       itens[i].urgente = 1;
     }
-    // PROMOCAO: a mesma arte pode ser pedida como poster (960) e depois como
-    // hero (1920). Se o teto novo e maior e a textura pronta ficou menor que
-    // ele, refaz — senao o hero herda para sempre a versao pequena que o card
-    // pediu primeiro, e o borrao volta sem explicacao aparente.
+    // PROMOTION: the same art can be requested as a poster (960) and then as a
+    // hero (1920). If the new ceiling is bigger and the ready texture ended up
+    // smaller than it, redo it — otherwise the hero inherits forever the small
+    // version the card asked for first, and the blur comes back with no apparent
+    // explanation.
     if (limite > itens[i].limite) itens[i].limite = limite;
-    // PROMOCAO PELO TETO REALMENTE USADO, e nao pelo pedido.
+    // PROMOTION BY THE CEILING ACTUALLY USED, and not by the request.
     //
-    // `w < limite` NAO basta: um poster da Cinemeta tem 250px de origem, e
-    // pedi-lo a 320 refaz o decode para devolver os mesmos 250 — trabalho puro,
-    // mais o cinza enquanto refaz. `fonteW` responde isso com o numero medido
-    // no decode: so vale re-decodificar se a FONTE tem mais pixels do que a
-    // textura atual.
+    // `w < limite` is NOT enough: a Cinemeta poster has 250px of source, and
+    // asking for it at 320 redoes the decode to return the same 250 — pure work,
+    // plus the gray while it redoes. `fonteW` answers that with the number
+    // measured at decode: it is only worth re-decoding if the SOURCE has more
+    // pixels than the current texture.
     //
-    // E a condicao e reavaliada em TODO pedido enquanto a textura estiver
-    // abaixo do teto. Antes ela dependia de `limite` subir, e `limite` subia
-    // mesmo quando o enfileiramento falhava: bastava a fila de decode estar
-    // cheia naquele quadro — o que no arranque, com 32 itens em voo, e o caso
-    // comum — para o heroi ficar presturado na miniatura do cartaz ate o item
-    // ser despejado. Com o orcamento de 128 MB e a arte da tela protegida do
-    // despejo, "ate ser despejado" pode ser a sessao inteira.
+    // And the condition is re-evaluated on EVERY request while the texture is
+    // below the ceiling. Before, it depended on `limite` going up, and `limite`
+    // went up even when the enqueue failed: it was enough for the decode queue to
+    // be full on that frame — which at startup, with 32 items in flight, is the
+    // common case — for the hero to stay stuck on the poster's thumbnail until
+    // the item was evicted. With the 128 MB budget and the screen's art protected
+    // from eviction, "until evicted" can be the whole session.
     //
-    // `fonteW` DESCONHECIDO (0) NAO BLOQUEIA. So se bloqueia a promocao quando
-    // se SABE que a fonte acabou — fonte medida menor ou igual a textura que ja
-    // esta na mao. Ha textura publicada por caminhos que nao passam pelo decode
-    // (o quadro de GIF que sobe GPU->GPU, e qualquer item montado a mao), e
-    // tratar "nao sei" como "acabou" congelaria essas na primeira versao
-    // pequena que aparecesse.
+    // UNKNOWN `fonteW` (0) DOES NOT BLOCK. Promotion is only blocked when it is
+    // KNOWN that the source ran out — measured source smaller than or equal to
+    // the texture already in hand. There are textures published through paths
+    // that do not go through the decode (the GIF frame that goes up GPU->GPU, and
+    // any hand-built item), and treating "I don't know" as "ran out" would freeze
+    // those on the first small version that showed up.
     //
-    // COM FOLGA DE 25%, senao a promocao vira o custo dominante da navegacao.
-    // MEDIDO na C9 em 19/09 (log com o dono abrindo um filme): o MESMO jpeg
-    // decodificado a 736 e de novo a 768 (o card focado e 4% maior), o mesmo
-    // logo a 480, 512 e 640 conforme a animacao de entrada do detalhe o
-    // desenhava maior — cada decode de 300 a 500 ms nesta CPU, para uma
-    // diferenca que o olho nao ve a 3 m. A pessoa ve a arte "recarregar"
-    // duas ou tres vezes (o cinza entre uma versao e outra). Promover so
-    // quando o pedido e ao menos um quarto maior: o card (928) que vira hero
-    // (1920) continua promovendo; o foco e a animacao, nao.
+    // WITH 25% SLACK, otherwise promotion becomes the dominant cost of
+    // navigation. MEASURED on the C9 on 19/09 (log with the owner opening a
+    // movie): the SAME jpeg decoded at 736 and again at 768 (the focused card is
+    // 4% bigger), the same logo at 480, 512 and 640 as the detail's entry
+    // animation drew it bigger — each decode 300 to 500 ms on this CPU, for a
+    // difference the eye does not see at 3 m. The person sees the art "reload"
+    // two or three times (the gray between one version and another). Promote
+    // only when the request is at least a quarter bigger: the card (928) that
+    // becomes a hero (1920) still promotes; focus and animation do not.
     if (itens[i].estado == PRONTO && itens[i].tetoUsado < limite &&
         limite >= itens[i].tetoUsado + itens[i].tetoUsado / 4 &&
         (itens[i].fonteW <= 0 || itens[i].fonteW > itens[i].w)) {
@@ -3012,27 +3074,28 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
           acordarRede();
         }
       }
-      // Fila cheia: nada a fazer aqui. `tetoUsado` continua no valor antigo,
-      // entao o pedido do quadro seguinte volta a este mesmo ponto.
+      // Queue full: nothing to do here. `tetoUsado` stays at the old value,
+      // so the next frame's request comes back to this same point.
     }
-    // A TEXTURA ANTIGA SERVE DURANTE A PROMOCAO — quando ela tem pelo menos
-    // METADE da largura pedida. O card que abre em 16:9 e pede 544 ja tem o
-    // poster de 288: devolver 0 aqui trocava arte por cinza por uns quadros a
-    // cada foco, e o cinza e o "pisca". Um pedido novo tem tex == 0 e cai no
-    // mesmo caminho de sempre.
+    // THE OLD TEXTURE SERVES DURING PROMOTION — when it has at least HALF the
+    // requested width. The card that opens in 16:9 and asks for 544 already has
+    // the 288 poster: returning 0 here swapped art for gray for a few frames at
+    // each focus, and the gray is the "flicker". A new request has tex == 0 and
+    // takes the same path as always.
     //
-    // A metade e a guarda contra o caso oposto: home.c aquece o arquivo do
-    // hero com tex_arquivo, que e um pedido de 128 px. Sem a guarda, o hero
-    // receberia essa miniatura esticada a 1920 — um borrao de tela cheia por
-    // ~100 ms a cada troca — em vez de esperar a grande, que e o que o
-    // crossfade dele ja sabe fazer.
+    // The half is the guard against the opposite case: home.c warms the hero
+    // file with tex_arquivo, which is a 128 px request. Without the guard, the
+    // hero would receive that thumbnail stretched to 1920 — a full-screen blur
+    // for ~100 ms at each swap — instead of waiting for the big one, which is
+    // what its crossfade already knows how to do.
     saida = (itens[i].estado == PRONTO || itens[i].w * 2 >= limite || aceitaMenor)
               ? itens[i].tex : 0;
   } else {
     int novo = slotLivre();
     if (novo >= 0) {
-      // Slot novo nao herda bytes de ninguem (ver desistir): o que estiver
-      // em `bruto` e de outro caminho e o decode o preferiria ao arquivo.
+      // A new slot inherits bytes from nobody (see desistir): whatever is in
+      // `bruto` belongs to another path and the decode would prefer it to the
+      // file.
       soltarBruto(&itens[novo]);
       strncpy(itens[novo].caminho, caminho, sizeof itens[novo].caminho - 1);
       itens[novo].hash = h;
@@ -3046,8 +3109,8 @@ static GLuint tex_obter_limite(const char *caminho, int limite, int urgente,
       itens[novo].passageiro = passageiro ? 1 : 0;
       itens[novo].localDireto = caminhoLocal(caminho);
       if (itens[novo].localDireto) {
-        // Fila cheia nao transforma caminho local em espera de rede nem trava
-        // a UI; o estado PENDENTE sera reenfileirado no proximo pedido.
+        // A full queue does not turn a local path into a network wait nor lock
+        // the UI; the PENDING state will be re-enqueued on the next request.
         (void)enfileirarDecodeSemEspera(novo);
       } else {
         int prox = (filaFim + 1) % MAX_FILA;
@@ -3070,15 +3133,15 @@ GLuint tex_obter(const char *caminho) {
   return tex_obter_limite(caminho, NV_TEX_LARG_MAX, 0, 0);
 }
 
-// Teto de decodificacao a partir da largura de DESENHO. Partilhado por
-// tex_obter_larg e tex_obter_passageira para que o mesmo arquivo pedido pelos
-// dois caminhos caia no mesmo teto e nao seja promovido a toa.
+// Decode ceiling from the DRAW width. Shared by tex_obter_larg and
+// tex_obter_passageira so that the same file requested through both paths lands
+// on the same ceiling and is not promoted for nothing.
 static int capDeLargura(float largLayout) {
   int cap;
   cap = (int)(largLayout * escalaBuf * folgaDaQualidade() + 0.5f);
-  // Arredonda para multiplo de 32: sem isso cada largura de desenho vira um
-  // teto proprio, e a mesma arte pedida por dois lugares com poucos pixels de
-  // diferenca era promovida e RE-DECODIFICADA sem ganho visivel.
+  // Rounds to a multiple of 32: without this each draw width becomes its own
+  // ceiling, and the same art requested from two places a few pixels apart was
+  // promoted and RE-DECODED with no visible gain.
   cap = ((cap + 31) / 32) * 32;
   if (cap < 128) cap = 128;
   if (cap > tetoDoHeroi()) cap = tetoDoHeroi();
@@ -3103,9 +3166,10 @@ void tex_cache_marcar_larg(int grupo, const char *url, float largLayout,
     }
   }
 #endif
-  // O arquivo persistido tem a URL da variante, nao a URL do catalogo.
-  // Proteger apenas a original deixava a poda apagar os posteres w300/w780
-  // usados pela Home; cada volta a tela exigia baixar tudo de novo.
+  // The persisted file carries the variant's URL, not the catalog's URL.
+  // Protecting only the original let pruning delete the w300/w780 posters used
+  // by the Home; each return to the screen required downloading everything
+  // again.
   if (arte_tamanho_url(urlReal, cap, dimensionada, sizeof dimensionada))
     snprintf(urlReal, sizeof urlReal, "%s", dimensionada);
   cachearte_marcar_grupo(grupo, urlReal, variante, essencial, emUso);
@@ -3115,15 +3179,15 @@ GLuint tex_obter_larg(const char *caminho, float largLayout) {
   int cap;
   if (largLayout <= 1.0f) return tex_obter(caminho);
   cap = capDeLargura(largLayout);
-  // Tela cheia fura a fila; card de fileira, nao (ver `urgente` no Item).
+  // Full screen jumps the queue; a row card does not (see `urgente` in Item).
   return tex_obter_limite(caminho, cap, cap > NV_TEX_LARG_MAX, 0);
 }
 
-// Como tex_obter_larg, mas ENTREGA O QUE JA EXISTE: se o arquivo foi
-// decodificado menor (o logo do card aberto, ~370 px) e o pedido e maior, a
-// textura pequena volta ja, ampliada, enquanto a grande e reprocessada — em
-// vez de um buraco ate ela chegar. Para arte que e a mesma em dois lugares
-// (logo do titulo no card e no detalhe).
+// Like tex_obter_larg, but DELIVERS WHAT ALREADY EXISTS: if the file was
+// decoded smaller (the logo of the open card, ~370 px) and the request is
+// bigger, the small texture comes back right away, scaled up, while the big one
+// is reprocessed — instead of a hole until it arrives. For art that is the same
+// in two places (title logo on the card and in the detail).
 GLuint tex_obter_larg_qualquer(const char *caminho, float largLayout) {
   GLuint t;
   aceitaMenor = 1;
@@ -3137,48 +3201,51 @@ GLuint tex_obter_passageira(const char *caminho, float largLayout) {
   return tex_obter_limite(caminho, cap, 0, 1);
 }
 
-// Arte que ocupa a tela inteira: hero da home, backdrop do detalhe e a arte do
-// player. 1920 e a largura do painel — pedir mais so gastaria memoria, pedir
-// menos e ampliar depois.
+// Art that takes up the whole screen: home hero, detail backdrop and player
+// art. 1920 is the panel's width — asking for more would only spend memory,
+// asking for less means scaling up afterwards.
 GLuint tex_obter_hero(const char *caminho) {
   return tex_obter_limite(caminho, tetoDoHeroi(), 1, 0);
 }
 
-// O ARQUIVO, e nao a textura. Ver a nota em tex_cache.h.
+// THE FILE, and not the texture. See the note in tex_cache.h.
 //
-// TUDO AQUI E REAPROVEITAMENTO, de proposito. O download, o nome estavel da
-// URL, a gravacao atomica em .parcial, a conferencia de assinatura, o recuo em
-// falha e a deduplicacao ja existem em garantirLocal e no fio de rede; escrever
-// um segundo download ao lado deles seria repetir seis defeitos ja consertados.
-// O unico gasto e a textura de UM quadro que o decode produz de brinde, pedida
-// aqui com o menor teto possivel — o LRU a despeja como qualquer outra.
+// EVERYTHING HERE IS REUSE, on purpose. The download, the stable URL name, the
+// atomic write to .parcial, the signature check, the backoff on failure and the
+// deduplication already exist in garantirLocal and in the network thread;
+// writing a second download alongside them would repeat six already-fixed
+// defects. The only expense is the texture of ONE frame that the decode
+// produces as a freebie, requested here with the smallest possible ceiling —
+// the LRU evicts it like any other.
 //
-// LIMITE CONHECIDO, no alvo Tizen: passando de NV_CACHE_DISCO_MAX o fio de
-// decode APAGA o arquivo do cache logo depois de decodificar (ver a nota longa
-// la embaixo, sobre MEMFS). Quando isso acontece esta funcao nunca acha o
-// arquivo e devolve NULL para sempre — o cartaz fica parado, que e o
-// comportamento de hoje. Nao vira laco de download: o item ja esta PRONTO e o
-// pedido abaixo so encosta no LRU.
+// KNOWN LIMIT, on the Tizen target: past NV_CACHE_DISCO_MAX the decode thread
+// DELETES the cache file right after decoding (see the long note down below,
+// about MEMFS). When that happens this function never finds the file and
+// returns NULL forever — the poster stays still, which is today's behavior. It
+// does not become a download loop: the item is already READY and the request
+// below only touches the LRU.
 const char *tex_arquivo(const char *url) {
   static char local[600];
   FILE *f;
   long n = 0;
   if (!url || !*url) return NULL;
-  // Ja e arquivo: e o caso das pastas do pacote, cujo caminho vem do disco.
+  // It is already a file: it is the case of the package folders, whose path comes
+// from disk.
   if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) return url;
   if (!dirCache[0]) return NULL;
   nomeDeCache(url, local, sizeof local);
   f = fopen(local, "rb");
   if (f) { fseek(f, 0, SEEK_END); n = ftell(f); fclose(f); }
-  // Mesmo piso de garantirLocal: abaixo disso e pagina de erro, nao arquivo.
+  // Same floor as garantirLocal: below that it is an error page, not a file.
   if (n > 512) return local;
-  // O ARQUIVO SUMIU, MAS ERA GIF (#141): o "limite conhecido" da nota acima.
-  // A poda (podarCacheDisco) apaga o arquivo e o item continua PRONTO com a
-  // textura de um quadro — o pedido la embaixo so encostaria no LRU, e o
-  // cartaz ficaria parado para sempre. Pede o arquivo de novo UMA vez por
-  // item (rebaixouGif): o que acabou de chegar e o mais novo da pasta, e a
-  // poda apaga do mais velho, entao ele fica. A textura antiga segue na tela
-  // durante o download (a mesma regra da promocao em tex_obter_limite).
+  // THE FILE VANISHED, BUT IT WAS A GIF (#141): the "known limit" of the note
+  // above. Pruning (podarCacheDisco) deletes the file and the item stays READY
+  // with a one-frame texture — the request down below would only touch the LRU,
+  // and the poster would stay still forever. It asks for the file again ONCE
+  // per item (rebaixouGif): what just arrived is the newest in the folder, and
+  // pruning deletes from the oldest, so it stays. The old texture stays on
+  // screen during the download (the same rule as promotion in
+  // tex_obter_limite).
   if (mtx) {
     unsigned long h = hashCaminho(url);
     int i;
@@ -3199,8 +3266,8 @@ const char *tex_arquivo(const char *url) {
     }
     SDL_UnlockMutex(mtx);
   }
-  // 128 e o teto MINIMO que tex_obter_limite aceita pelo caminho normal; o que
-  // interessa e o efeito colateral, que e o arquivo no disco.
+  // 128 is the MINIMUM ceiling that tex_obter_limite accepts through the normal
+  // path; what matters is the side effect, which is the file on disk.
   tex_obter_limite(url, 128, 0, 0);
   return NULL;
 }
@@ -3301,8 +3368,8 @@ int tex_marca_escura(const char *caminho) {
   if (!caminho || !*caminho) return 0;
   h = hashCaminho(caminho);
   BUSCA_MEDIDA(i, caminho, h);
-  // lum < 0 e "ainda nao medi": responde NAO, para nao tingir arte que ainda
-  // vai chegar. Errar para o lado de nao mexer.
+  // lum < 0 is "not measured yet": answers NO, so as not to tint art that is
+  // still going to arrive. Err on the side of not touching.
   if (i >= 0 && itens[i].tex && itens[i].lum >= 0)
     r = (itens[i].lum < NV_LOGO_LUM_MIN && itens[i].croma < NV_LOGO_CROMA_MAX);
   SDL_UnlockMutex(mtx);
@@ -3349,69 +3416,73 @@ int tex_bombear(int max_por_quadro) {
     tex_upl_n++;
     tex_upl_bytes += (long)sup->w * sup->h * 4;
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
-    // Mipmaps servem a duas coisas: reduzir o serrilhado quando a arte aparece
-  // menor que o original, e — a razao de terem entrado agora — permitir o fundo
-  // desfocado da pagina de detalhe. Em GLES2 nao ha blur barato; amostrar um
-  // nivel pequeno da piramide com bias e o blur.
-  // MIPMAP SO NO QUE ENCOLHE NA TELA. A piramide custa +33% de memoria de GPU
-  // sobre a textura, e `bytesUsados` NAO a conta — com o orcamento em 96 MB, o
-  // uso real chegava perto de 128 MB e o driver e que decidia o que despejar.
+    // Mipmaps serve two things: reducing jaggies when the art shows up smaller than
+  // the original, and — the reason they came in just now — enabling the blurred
+  // background of the detail page. On GLES2 there is no cheap blur; sampling a
+  // small level of the pyramid with bias is the blur.
+  // MIPMAP ONLY ON WHAT SHRINKS ON SCREEN. The pyramid costs +33% GPU memory
+  // over the texture, and `bytesUsados` does NOT count it — with the budget at
+  // 96 MB, the real usage got close to 128 MB and the driver was the one
+  // deciding what to evict.
   //
-  // Arte de tela cheia (heroi, backdrop) e desenhada 1:1 ou AMPLIADA: nivel
-  // menor da piramide nunca e amostrado, entao ali a piramide e custo puro. Os
-  // cards, sim, aparecem menores que o decodificado e precisam dela.
+  // Full-screen art (hero, backdrop) is drawn 1:1 or SCALED UP: a smaller
+  // pyramid level is never sampled, so there the pyramid is pure cost. Cards, on
+  // the other hand, show up smaller than the decoded size and need it.
   //
-  // Sem mipmap o filtro TEM de ser GL_LINEAR: com MIPMAP_NEAREST numa textura
-  // sem piramide a amostragem e indefinida e a textura sai PRETA.
-  // temPiramide() e a fonte unica desta decisao: a contabilidade de bytes usa a
-  // mesma funcao, entao cobranca e geracao nunca divergem.
+  // Without mipmap the filter MUST be GL_LINEAR: with MIPMAP_NEAREST on a
+  // texture with no pyramid the sampling is undefined and the texture comes out
+  // BLACK.
+  // temPiramide() is the single source of this decision: the byte accounting
+  // uses the same function, so charging and generation never diverge.
   int comMip = temPiramide(sup->w, sup->h);
 #ifdef __EMSCRIPTEN__
-  // WEBGL 1 RECUSA MIPMAP EM TEXTURA NAO-POTENCIA-DE-DOIS, e o preco e o card
-  // PRETO. glGenerateMipmap numa NPOT devolve GL_INVALID_OPERATION e nao gera
-  // piramide nenhuma; o MIN_FILTER logo abaixo continua pedindo
-  // GL_LINEAR_MIPMAP_NEAREST, a textura fica INCOMPLETA, e textura incompleta
-  // amostra preto. Sem erro em C, sem erro no log do app: a unica pista fica no
-  // console do navegador, "GL_INVALID_OPERATION: glGenerateMipmap: The texture
-  // is a non-power-of-two texture", que foi o dono quem abriu e viu.
+  // WEBGL 1 REFUSES MIPMAP ON A NON-POWER-OF-TWO TEXTURE, and the price is the
+  // BLACK card. glGenerateMipmap on an NPOT returns GL_INVALID_OPERATION and
+  // generates no pyramid at all; the MIN_FILTER right below still asks for
+  // GL_LINEAR_MIPMAP_NEAREST, the texture is INCOMPLETE, and an incomplete
+  // texture samples black. No error in C, no error in the app's log: the only
+  // clue is in the browser console, "GL_INVALID_OPERATION: glGenerateMipmap: The
+  // texture is a non-power-of-two texture", which the owner was the one who
+  // opened and saw.
   //
-  // No webOS isto FUNCIONA porque o driver Mali expoe OES_texture_npot, que
-  // levanta a restricao. O WebGL 1 nao expoe essa extensao de jeito nenhum.
-  // Por isso a guarda e so do alvo Emscripten: mudar o comportamento no LG
-  // custaria a piramide da arte NPOT de la, que hoje serve o desfoque da pagina
-  // de detalhe e nao tem defeito nenhum.
+  // On webOS this WORKS because the Mali driver exposes OES_texture_npot, which
+  // lifts the restriction. WebGL 1 does not expose that extension at all.
+  // That is why the guard is only for the Emscripten target: changing the
+  // behavior on the LG would cost the pyramid of the NPOT art there, which today
+  // serves the detail page's blur and has no defect at all.
   //
-  // Coerente com o que o comentario acima ja avisava: "sem mipmap o filtro TEM
-  // de ser GL_LINEAR". Consequencia aceita: no Tizen a arte NPOT nao tem
-  // piramide, entao o desfoque da pagina de detalhe fica mais fraco nela.
+  // Consistent with what the comment above already warned: "without mipmap the
+  // filter MUST be GL_LINEAR". Accepted consequence: on Tizen NPOT art has no
+  // pyramid, so the detail page's blur is weaker on it.
   { int lp = (sup->w > 0) && ((sup->w & (sup->w - 1)) == 0);
     int ap = (sup->h > 0) && ((sup->h & (sup->h - 1)) == 0);
     if (!lp || !ap) comMip = 0; }
 #endif
   if (comMip) glGenerateMipmap(GL_TEXTURE_2D);
-  // MIPMAP_NEAREST e nao _LINEAR: o trilinear le DOIS niveis da piramide por
-  // amostra, e nesta GPU isso e o dobro do custo de textura em cada pixel de
-  // cada card. A diferenca visual e um degrau na transicao entre niveis, que
-  // so apareceria numa animacao de zoom continuo — que o app nao faz.
+  // MIPMAP_NEAREST and not _LINEAR: trilinear reads TWO levels of the pyramid per
+  // sample, and on this GPU that is double the texture cost at every pixel of
+  // every card. The visual difference is a step at the transition between
+  // levels, which would only show up in a continuous zoom animation — which the
+  // app does not do.
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                   comMip ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    gfx_tex_esquecer(0);  // o bind do upload passou por fora do gfx_rect
+    gfx_tex_esquecer(0);  // the upload's bind went through outside gfx_rect
     glMs = SDL_GetTicks() - uploadEm;
 
     SDL_LockMutex(mtx);
-    // PROMOCAO VAZAVA. Quando a mesma arte e pedida com um teto maior (poster a
-    // 288 e depois heroi a 1920), o item volta a PENDENTE e passa por aqui de
-    // novo — e esta linha sobrescrevia `tex` sem apagar a textura antiga e
-    // SOMAVA os bytes novos sem subtrair os velhos.
+    // PROMOTION WAS LEAKING. When the same art is requested with a bigger ceiling
+    // (poster at 288 and then hero at 1920), the item goes back to PENDING and
+    // passes through here again — and this line overwrote `tex` without deleting
+    // the old texture and ADDED the new bytes without subtracting the old ones.
     //
-    // Duas consequencias, as duas silenciosas: uma textura orfa ficava na GPU a
-    // cada promocao, e `bytesUsados` so crescia com bytes-fantasma. Com o
-    // orcamento inflado, podar() passava a despejar cada vez mais cedo — ate
-    // despejar arte que estava na tela, um quadro depois de ela subir. Era mais
-    // uma fonte de "poster que some".
+    // Two consequences, both silent: an orphaned texture stayed on the GPU at
+    // every promotion, and `bytesUsados` only grew with phantom bytes. With the
+    // budget inflated, podar() started evicting earlier and earlier — even
+    // evicting art that was on screen, one frame after it went up. It was yet
+    // another source of the "poster that disappears".
     if (itens[alvo].tex) {
       gfx_tex_esquecer(itens[alvo].tex);
       glDeleteTextures(1, &itens[alvo].tex);

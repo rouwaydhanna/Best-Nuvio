@@ -1,7 +1,7 @@
-/* GL de mentira para tests/ass_pisca.c: incluido ANTES de tudo (-include), as
- * macros renomeiam os prototipos dos cabecalhos do OpenGL e as chamadas de
- * src/assrender.c para funcoes do teste, que so contam. Sem contexto GL e sem
- * janela. */
+/* Fake GL for tests/ass_pisca.c: included BEFORE everything (-include), the
+ * macros rename the prototypes of the OpenGL headers and the calls from
+ * src/assrender.c to test functions, which only count. No GL context and no
+ * window. */
 #define glGenTextures    teste_glGenTextures
 #define glDeleteTextures teste_glDeleteTextures
 #define glBindTexture    teste_glBindTexture

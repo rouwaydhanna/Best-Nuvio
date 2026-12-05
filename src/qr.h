@@ -1,34 +1,34 @@
-// Gerador de QR Code, so o necessario para a tela de login.
+// QR Code generator, only what the login screen needs.
 //
-// POR QUE ELE EXISTE — e nao era o plano. O plano dizia "mostra o codigo em
-// letras grandes, QR depois". MEDIDO contra o servidor de verdade, a resposta
-// de start_tv_login_session e:
+// WHY IT EXISTS — and it wasn't the plan. The plan said "show the code in big
+// letters, QR later". MEASURED against the real server, the response of
+// start_tv_login_session is:
 //   {"code":"fa0010cad8b5d2f512e58646ab82ca6b",
 //    "web_url":"https://nuvio.tv/tv-login?code=fa0010cad8b5d2f512e58646ab82ca6b"}
-// Trinta e dois digitos hexadecimais. Ninguem le isso da TV e digita no celular
-// sem errar. O QR deixou de ser enfeite e virou o unico jeito de a pessoa
-// entrar — por isso ele entrou na Fase A.
+// Thirty-two hexadecimal digits. Nobody reads that off the TV and types it on
+// the phone without mistakes. The QR stopped being decoration and became the
+// only way for the person to log in — that is why it went into Phase A.
 //
-// ESCOPO DE PROPOSITO ESTREITO: modo BYTE, correcao L, versoes 1 a 6 (ate 41x41
-// modulos, 134 bytes de dados). A partir da versao 7 o simbolo passa a exigir
-// um bloco de informacao de versao com o proprio BCH, e nada aqui precisa
-// disso: a URL de login tem ~55 caracteres e cabe na versao 4. Menos codigo,
-// menos lugar para errar.
+// DELIBERATELY NARROW SCOPE: BYTE mode, correction L, versions 1 to 6 (up to
+// 41x41 modules, 134 bytes of data). From version 7 on the symbol requires a
+// version information block with its own BCH, and nothing here needs that: the
+// login URL is ~55 characters and fits in version 4. Less code, less room for
+// mistakes.
 //
-// CONFERIDO contra a implementacao `segno` (Python), modulo a modulo, em varias
-// entradas — inclusive a URL real de login. Ver tools/qr_conferir.py.
+// CHECKED against the `segno` implementation (Python), module by module, on
+// several inputs — including the real login URL. See tools/qr_conferir.py.
 #ifndef NV_QR_H
 #define NV_QR_H
 
 #define QR_MAX_LADO 41   // versao 6: 17 + 4*6
 
 typedef struct {
-  int lado;                                  // 0 quando nao coube
+  int lado;                                  // 0 when it didn't fit
   unsigned char m[QR_MAX_LADO * QR_MAX_LADO];// 1 = modulo escuro
 } Qr;
 
-// Codifica `texto`. Devolve 1 em sucesso; 0 quando o texto nao cabe na versao 6
-// (mais de 134 bytes) ou e vazio.
+// Encodes `texto`. Returns 1 on success; 0 when the text doesn't fit in
+// version 6 (more than 134 bytes) or is empty.
 int qr_gerar(Qr *q, const char *texto);
 
 static inline int qr_modulo(const Qr *q, int x, int y) {

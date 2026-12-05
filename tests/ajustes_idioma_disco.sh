@@ -1,5 +1,5 @@
 #!/bin/bash
-# #129: idioma de legenda/audio lido do ajustes.txt no arranque. Ver o .c.
+# #129: subtitle/audio language read from ajustes.txt at startup. See the .c.
 #
 #   bash tests/ajustes_idioma_disco.sh
 set -eu

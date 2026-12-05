@@ -1,5 +1,5 @@
 #include "episodios.h"
-#include "ajustes.h"   /* ajustes_acento: a cor do check da confirmacao */
+#include "ajustes.h"   /* ajustes_acento: the color of the confirmation check */
 #include "idioma.h"
 #include "catalogo.h"
 #include "descoberta.h"
@@ -22,80 +22,84 @@
 static int aberto, titulo, atualT, atualE, temporada, foco, grupo;
 static int pedidoT, pedidoE;
 static float anim, scroll;
-// Velocidade da rolagem de 2a ordem (anim_mola2): partida macia, como na home.
+// Speed of the 2nd-order scroll (anim_mola2): soft start, as on the home.
 static float velScroll;
 static int localizarAtual;
-// ONDE O FOCO TEM DE ESTAR, POR NUMERO DE EPISODIO — issue #102.
+// WHERE THE FOCUS HAS TO BE, BY EPISODE NUMBER — issue #102.
 //
-// `foco` e uma LINHA, e linha depende da lista existir. Quando o catalogo
-// remonta com a folha aberta (cat_definir_tudo zera nEps de proposito, e a
-// descoberta republica sozinha de tempos em tempos), a lista fica vazia por
-// alguns quadros: o clamp la embaixo puxava `foco` para 0 e, quando os
-// episodios voltavam, a folha estava no primeiro da temporada. E exatamente o
-// "volta sozinho para o E1 se a pessoa demorar" do relato — o que segura a
-// pessoa parada e o menu de visto por cima, nao ele que causa o salto.
+// `foco` is a ROW, and a row depends on the list existing. When the catalog
+// remounts with the sheet open (cat_definir_tudo zeroes nEps on purpose, and
+// the discovery republishes by itself from time to time), the list is empty for
+// a few frames: the clamp below pulled `foco` to 0 and, when the episodes came
+// back, the sheet was on the first one of the season. That is exactly the
+// "goes back to E1 by itself if the person takes long" of the report — what
+// holds the person still is the watched menu on top, not it that causes the
+// jump.
 //
-// Guardando o NUMERO do episodio o foco sobrevive ao desaparecimento da lista:
-// quando ela volta, a linha e reencontrada.
+// By keeping the episode NUMBER the focus survives the list disappearing: when
+// it comes back, the row is found again.
 static int alvoE;
-// A ROLAGEM DO PRIMEIRO QUADRO E A FINAL, sem mola — a outra metade do #102.
-// A folha nascia com scroll=0 e a mola levava ate o episodio atual: para quem
-// olha, ela "carrega no E1 e depois salta". Abrir ja no lugar nao e animacao
-// mais rapida, e animacao nenhuma.
+// THE FIRST FRAME'S SCROLL IS THE FINAL ONE, with no spring — the other half of
+// #102. The sheet was born with scroll=0 and the spring took it to the current
+// episode: to whoever looks, it "loads on E1 and then jumps". Opening already
+// in place is not a faster animation, it is no animation.
 static int semMolaScroll;
 
-// --- MENU DE VISTO -----------------------------------------------------------
+// --- WATCHED MENU ------------------------------------------------------------
 //
-// Segurar OK numa linha abre. Os tres gestos que o dono pediu — este episodio,
-// ate aqui, a temporada inteira — sao O MESMO LOTE em tamanhos diferentes
-// (vistoep.h), e o sentido (marcar ou desmarcar) sai do estado do episodio em
-// foco: quem esta olhando um episodio visto quer desmarcar.
-// VM_FONTES so aparece quando o menu e aberto DE FORA (da pagina de detalhe):
-// la o toque curto no card ja abre as fontes e a pressao longa passou a abrir
-// este menu, entao ele precisa carregar a porta que tomou. Dentro da folha de
-// episodios a opcao nao existe — quem abriu a folha veio do player e ja tem
-// fonte tocando; oferece-la ali seria uma linha que nao leva a lugar nenhum.
+// Holding OK on a row opens it. The three gestures the owner asked for — this
+// episode, up to here, the whole season — are THE SAME BATCH at different sizes
+// (vistoep.h), and the direction (mark or unmark) comes from the state of the
+// episode in focus: whoever is looking at a watched episode wants to unmark.
+// VM_FONTES only appears when the menu is opened FROM OUTSIDE (from the detail
+// page): there the short tap on the card already opens the sources and the long
+// press now opens this menu, so it has to carry the door it took over. Inside
+// the episodes sheet the option does not exist — whoever opened the sheet came
+// from the player and already has a source playing; offering it there would be
+// a row that leads nowhere.
 enum { VM_ESTE = 0, VM_ATE, VM_TEMP, VM_FONTES, VM_N };
-// O MENU DA TEMPORADA (issue #108, "Pressing 'Season' brings up option to mark
-// all as watched"): o mesmo cartao, aberto pela ABA e nao por um episodio, com
-// so as duas linhas que o dono pediu. vmModoTemp escolhe qual dos dois; as
-// opcoes sao indices proprios porque nao ha "este" nem "ate aqui" numa aba.
+// THE SEASON MENU (issue #108, "Pressing 'Season' brings up option to mark
+// all as watched"): the same card, opened by the TAB and not by an episode, with
+// only the two rows the owner asked for. vmModoTemp chooses which of the two;
+// the options are their own indexes because there is no "this" nor "up to
+// here" on a tab.
 enum { VT_MARCAR = 0, VT_DESMARCAR, VT_N };
 static int vmModoTemp;
-static int vmQuantos[VM_N];   // tamanho do lote de cada opcao, da abertura
+static int vmQuantos[VM_N];   // size of each option's batch, from the opening
 static int montarLote(int idx, int modo, int t, int e, VistoPar *saida, int max);
-// Teto do lote de um gesto. 64 era o antigo e cortava temporada de anime.
+// Cap of one gesture's batch. 64 was the old one and cut off an anime season.
 #define VM_LOTE 256
-static int vmAberto, vmFoco, vmVisto;      // vmVisto: o sentido do gesto
+static int vmAberto, vmFoco, vmVisto;      // vmVisto: the gesture's direction
 static Uint32 vmDesde;                     // relogio da pressao longa
 static int vmSegurando, vmConsumir;
-// CONFIRMACAO NA TELA DEPOIS DE APLICAR: o menu nao some no mesmo quadro; por
-// FEITO_MS ele mostra um check e "N episodios marcados" e so entao fecha. Sem
-// isto a unica prova de que o OK entrou era procurar o "Visto" na lista, e o
-// #70 mostrou que a pessoa apertava de novo.
+// CONFIRMATION ON SCREEN AFTER APPLYING: the menu doesn't vanish on the same
+// frame; for FEITO_MS it shows a check and "N episodios marcados" (N episodes
+// marked) and only then closes. Without this, the only proof that the OK went
+// in was looking for the "Visto" in the list, and #70 showed that the person
+// pressed again.
 #define FEITO_MS 900
 static int vmFeito, vmFeitoN, vmFeitoVisto; static Uint32 vmFeitoAte;
 
-// O ALVO DO MENU E EXPLICITO, e nao lido do estado da folha.
+// THE MENU'S TARGET IS EXPLICIT, and not read from the sheet's state.
 //
-// Ele dependia de `titulo`, `foco`, `temporada` e epLinha(foco) — tudo interno
-// desta tela —, e por isso so podia existir dentro dela. Guardando o alvo o
-// menu passa a servir tambem a pagina de detalhe, onde a folha nem esta aberta.
+// It depended on `titulo`, `foco`, `temporada` and epLinha(foco) — all internal
+// to this screen —, and so could only exist inside it. By storing the target
+// the menu now also serves the detail page, where the sheet isn't even open.
 static int  vmIdx = -1, vmT, vmE;
 static char vmNome[96];
-// A MINIATURA DO EPISODIO, resolvida UMA vez na abertura. O cartao mostra a
-// arte do episodio de que ele fala — sem ela o menu e quatro linhas de texto
-// que poderiam ser de qualquer titulo. Procurar no catalogo a cada quadro
-// custaria uma varredura por episodio 60 vezes por segundo para desenhar uma
-// imagem que nao muda enquanto o menu estiver aberto.
+// THE EPISODE'S THUMBNAIL, resolved ONCE at opening. The card shows the art of
+// the episode it talks about — without it the menu is four lines of text that
+// could be from any title. Searching the catalog every frame would cost a scan
+// per episode 60 times a second to draw an image that doesn't change while the
+// menu is open.
 static char vmThumb[512];   // = CatEp.thumb e CatItem.backdrop; 400 cortava URL longa
 static int  vmSo;        // 1 = aberto sozinho, sobre outra tela
 static int  vmFontesPed; // consumido por episodios_menu_pediu_fontes()
 
 static int vmOpcoes(void) { return vmModoTemp ? VT_N : vmSo ? VM_N : VM_N - 1; }
 
-// Abre o menu para um episodio qualquer. `t` e o NUMERO da temporada, nao o
-// indice da aba: quem chama de fora nao tem abas.
+// Opens the menu for any episode. `t` is the season NUMBER, not the tab's
+// index: the caller from outside has no tabs.
 static void menuAbrir(int idx, int t, int e, const char *nome, int so) {
   const CatItem *ci = cat_item(idx);
   if (!ci || !ci->imdb[0]) return;
@@ -110,15 +114,15 @@ static void menuAbrir(int idx, int t, int e, const char *nome, int so) {
         break;
       }
     } }
-  // O SENTIDO SAI DO ESTADO: quem esta olhando um episodio visto quer
-  // desmarcar. Desconhecido (-1) conta como nao visto.
+  // THE DIRECTION COMES FROM THE STATE: whoever is looking at a watched episode
+  // wants to unmark. Unknown (-1) counts as not watched.
   vmVisto = vistoep_estado(cat_id_fonte(ci), t, e) == 1 ? 0 : 1;
-  // vmConsumir FICA EM ZERO. O menu abre no KEYUP da pressao longa — o OK que
-  // o abriu ja foi SOLTO quando se chega aqui — e com 1 o proximo KEYDOWN, que
-  // e a escolha de verdade, era engolido como se fosse esse soltar. Era o
-  // "precisa apertar duas vezes em toda opcao" do #70, desde o dia em que o
-  // menu nasceu; a regra de ctxmenu.c que isto copiava abre no KEYDOWN, e la
-  // consumir o soltar faz sentido.
+  // vmConsumir STAYS AT ZERO. The menu opens on the KEYUP of the long press — the
+  // OK that opened it has already been RELEASED when we get here — and with 1
+  // the next KEYDOWN, which is the real choice, was swallowed as if it were that
+  // release. It was the "need to press twice on every option" of #70, since the
+  // day the menu was born; the ctxmenu.c rule that this copied opens on KEYDOWN,
+  // and there consuming the release makes sense.
   vmAberto = 1; vmFoco = 0; vmConsumir = 0; vmFontesPed = 0;
   vmFeito = 0;
   vmQuantos[VM_ESTE] = 1;
@@ -151,23 +155,25 @@ static int nLinhas(void) {
   }
   return n;
 }
-// O LOTE SAI DO CATALOGO E DO MAPA, JUNTOS.
+// THE BATCH COMES FROM THE CATALOG AND THE MAP, TOGETHER.
 //
-// Antes saia so do mapa (vistoep_temporada / vistoep_ate_aqui), e o mapa so
-// ENUMERA a serie quando o Trakt respondeu /shows/<id>/progress/watched. Sem
-// Trakt ele so conhece o que a conta disse que foi visto — entao "Temporada
-// inteira" mostrava "(0 episodios)" e o OK nao fazia nada. Era a metade
-// episodica do "sem o traktv nao ta dando o watched".
+// Before it came only from the map (vistoep_temporada / vistoep_ate_aqui), and
+// the map only ENUMERATES the series when Trakt answered
+// /shows/<id>/progress/watched. Without Trakt it only knows what the account
+// said was watched — so "Temporada inteira" showed "(0 episodios)" and the OK
+// did nothing. It was the episodic half of "without traktv it's not giving me
+// the watched".
 //
-// O catalogo (Cinemeta `videos`) lista os episodios que existem; o mapa
-// acrescenta o que o Trakt conhece e o catalogo nao (especiais). Episodio que
-// AINDA NAO FOI AO AR fica fora (a agenda do TMDB da visita, a mesma regra de
-// epNaoExibido em detail.c): marcar como visto o que nao saiu e o erro que o
-// Trakt aceita calado. Temporada 0 do catalogo fica fora do "ate aqui" — o
-// especial so entra se o mapa o trouxer, como ja era.
+// The catalog (Cinemeta `videos`) lists the episodes that exist; the map adds
+// what Trakt knows and the catalog doesn't (specials). An episode that HAS NOT
+// AIRED YET stays out (the TMDB schedule gives the visit, the same rule as
+// epNaoExibido in detail.c): marking as watched what hasn't come out is the
+// error Trakt accepts silently. Catalog season 0 stays out of "up to here" —
+// the special only enters if the map brings it, as it already was.
 //
-// `saida` NULA = so contar, como em vistoep.h; o rotulo precisa do numero.
-// A regra mora em vistoep_lote (pura, com teste); aqui so se junta o catalogo.
+// NULL `saida` = only count, as in vistoep.h; the label needs the number.
+// The rule lives in vistoep_lote (pure, with a test); here only the catalog is
+// joined.
 static int montarLote(int idx, int modo, int t, int e, VistoPar *saida, int max) {
   static VistoPar cat[VM_LOTE * 4];
   const CatItem *ci = cat_item(idx);
@@ -189,22 +195,23 @@ static int montarLote(int idx, int modo, int t, int e, VistoPar *saida, int max)
                       saida, max);
 }
 
-// Aplica o gesto: monta o lote, muda o local na hora, e manda o resto para um
-// fio (visto.c — Trakt, Simkl e conta, o que estiver vinculado). Devolve 0
-// quando nao ha nada a fazer — e o caso de marcar o que ja esta marcado, que
-// nao deve gastar uma requisicao.
+// Applies the gesture: builds the batch, changes the local state at once, and
+// sends the rest to a thread (visto.c — Trakt, Simkl and account, whichever is
+// linked). Returns 0 when there is nothing to do — the case of marking what is
+// already marked, which must not spend a request.
 //
-// QUANDO ALGO MUDOU, O LOTE INTEIRO VAI, e nao so o que mudou localmente: o
-// mapa pode dizer "visto" por um destino (Trakt) e o outro (Simkl) nao saber.
-// Um pedido por destino, com todos os episodios — nunca um por episodio. Se
-// nada mudou no local, nada sai (a regra de antes; o menu diz "ja estava").
+// WHEN SOMETHING CHANGED, THE WHOLE BATCH GOES, and not only what changed
+// locally: the map may say "watched" for one destination (Trakt) and the other
+// (Simkl) not know. One request per destination, with all the episodes — never
+// one per episode. If nothing changed locally, nothing goes out (the earlier
+// rule; the menu says "ja estava", already was).
 static int aplicarVisto(int modo, int visto) {
   const CatItem *ci = cat_item(vmIdx);
   VistoPar lote[VM_LOTE];
   int n, mudou;
   if (!ci || !ci->imdb[0]) return 0;
-  // A TEMPORADA DO EPISODIO (vmT), e nao a da aba selecionada. Sao a mesma
-  // coisa dentro da folha, e fora dela nao ha aba nenhuma.
+  // THE EPISODE'S SEASON (vmT), and not the selected tab's. They are the same
+  // thing inside the sheet, and outside it there is no tab at all.
   n = montarLote(vmIdx, modo, vmT, vmE, lote, VM_LOTE);
   if (n < 1) return 0;
   mudou = vistoep_marcar_lote(cat_id_fonte(ci), lote, n, visto);
@@ -214,9 +221,9 @@ static int aplicarVisto(int modo, int visto) {
   return mudou;
 }
 
-// Abre o menu da TEMPORADA `t` (numero, nao indice de aba). O foco nasce em
-// "Desmarcar" so quando a temporada inteira ja esta vista: e o unico caso em
-// que marcar nao mudaria nada.
+// Opens the menu of SEASON `t` (number, not tab index). The focus is born on
+// "Desmarcar" (Unmark) only when the whole season is already watched: it is the
+// only case where marking would change nothing.
 static void menuAbrirTemporada(int idx, int t, int so) {
   const CatItem *ci = cat_item(idx);
   VistoPar lote[VM_LOTE];
@@ -249,16 +256,18 @@ int episodios_escolheu(int *t, int *e) {
   if (!pedidoE) return 0;
   *t = pedidoT; *e = pedidoE; pedidoE = 0; return 1;
 }
-// O menu em si, separado de quem o hospeda: a folha chama daqui, e a pagina de
-// detalhe chama por episodios_menu_evento(). As duas regras abaixo o menu do
-// cartaz aprendeu do jeito dificil (ver ctxmenu.c): repeticao automatica nunca
-// e uma segunda escolha, e o OK que ABRIU o menu nao escolhe nada.
-// O MENU, DESENHADO ONDE MANDAREM. Dentro da folha ele e centrado sobre a
-// COLUNA dela (centrar em NV_TELA_W poria o menu sobre o vazio da esquerda,
-// longe do episodio a que se refere); aberto sobre a pagina de detalhe, a
-// caixa e a tela inteira. A altura sai do numero de opcoes, que muda com isso.
-// PONTEIRO (#99) no menu de visto: opcao sob o cursor ganha o foco (vmFoco,
-// o mesmo de cima/baixo), clique e o OK, clique fora fecha o menu.
+// The menu itself, separate from who hosts it: the sheet calls from here, and
+// the detail page calls through episodios_menu_evento(). The two rules below
+// the poster menu learned the hard way (see ctxmenu.c): auto-repeat is never a
+// second choice, and the OK that OPENED the menu chooses nothing.
+// THE MENU, DRAWN WHEREVER IT IS TOLD. Inside the sheet it is centered over its
+// COLUMN (centering on NV_TELA_W would put the menu over the empty space on the
+// left, far from the episode it refers to); opened over the detail page, the
+// box is the whole screen. The height comes from the number of options, which
+// changes with that.
+// POINTER (#99) on the watched menu: the option under the cursor gets focus
+// (vmFoco, the same as up/down), click is the OK, a click outside closes the
+// menu.
 static void ponteiroVmOpcao(int i, int b) { (void)b; if (i >= 0 && i < vmOpcoes()) vmFoco = i; }
 static void ponteiroVmFora(int a, int b) { (void)a; (void)b; vmAberto = 0; }
 
@@ -266,20 +275,21 @@ static void menuDesenhar(float x, float larg, float anim) {
   if (!vmAberto) return;
   {
     const CatItem *ci=cat_item(vmIdx);
-    // CENTRADO SOBRE A FOLHA, e nao sobre a tela. A folha ocupa so os EP_W da
-    // direita; centrar em NV_TELA_W punha o menu sobre o vazio da esquerda,
-    // longe do episodio a que ele se refere — visivel na captura de revisao.
+    // CENTERED OVER THE SHEET, and not over the screen. The sheet takes only the
+    // EP_W on the right; centering on NV_TELA_W put the menu over the empty space
+    // on the left, far from the episode it refers to — visible in the review
+    // capture.
     //
-    // TETO NA LARGURA. Dentro da folha `larg` e a coluna dela e o menu fica
-    // justo; sobre a pagina de detalhe `larg` e a tela inteira, e sem teto o
-    // menu virava uma faixa de 1848 px atravessando tudo — visto na captura de
-    // revisao. O teto e a largura que ele ja tinha na folha, entao os dois
-    // lugares mostram o MESMO menu.
+    // CAP ON THE WIDTH. Inside the sheet `larg` is its column and the menu fits
+    // snug; over the detail page `larg` is the whole screen, and without a cap
+    // the menu became a 1848 px strip crossing everything — seen in the review
+    // capture. The cap is the width it already had in the sheet, so both places
+    // show the SAME menu.
     //
-    // A ALTURA E SOMADA, e nao cravada. Antes era `120+n*62+62`, um numero que
-    // nao dizia de onde vinha, e a dica de teclas encostava na ultima pilula —
-    // 8 px de folga na captura da TV, que na tela le como texto grudado no
-    // botao. Agora cada pedaco entra na conta com nome.
+    // THE HEIGHT IS ADDED UP, and not hardcoded. Before it was `120+n*62+62`, a
+    // number that didn't say where it came from, and the key hint touched the
+    // last pill — 8 px of slack in the TV capture, which on screen reads as text
+    // stuck to the button. Now each piece enters the calculation with a name.
     const float PAD=32.0f, TH_W=176.0f, TH_H=99.0f, OPT_H=54.0f, OPT_PASSO=62.0f;
     float ar, ag, ab;
     float tinta = ajustes_acento_tinta(&ar, &ag, &ab);
@@ -292,10 +302,10 @@ static void menuDesenhar(float x, float larg, float anim) {
     if (mw > EP_W-72.0f) mw = EP_W-72.0f;
     optTop = PAD + CAB_H;
     mh = optTop + (float)(vmOpcoes()-1)*OPT_PASSO + OPT_H
-         + 22.0f    // respiro antes da dica
+         + 22.0f    // breathing room before the hint
          + 26.0f    // a dica
          + PAD;     // rodape
-    if (vmFeito) mh = optTop + 60.0f + PAD;   // so o check e a frase
+    if (vmFeito) mh = optTop + 60.0f + PAD;   // only the check and the phrase
     { GfxRect m={x+(larg-mw)*.5f,(NV_TELA_H-mh)*.5f,mw,mh};
     if (ponteiro_ativo() && anim > .5f) {
       ponteiro_camada();
@@ -304,17 +314,17 @@ static void menuDesenhar(float x, float larg, float anim) {
     }
     // Veu proprio: a lista atras tem texto pequeno em tres colunas.
     gfx_cor((GfxRect){0,0,NV_TELA_W,NV_TELA_H},0,0,0,0,.72f*anim);
-    // Cartao opaco e neutro; o accent fica reservado a opcao focada, sem luz
-    // atravessando o painel e tingindo a arte atras.
+    // Opaque, neutral card; the accent stays reserved for the focused option, with
+    // no light going through the panel and tinting the art behind.
     gfx_cor(m,.05f,.052f,.055f,.068f,.99f*anim);
 
-    // CABECALHO COM A ARTE DO EPISODIO. Sem miniatura o texto ocupa a linha
-    // inteira, em vez de deixar um buraco do tamanho da imagem que nao veio.
+    // HEADER WITH THE EPISODE'S ART. Without a thumbnail the text takes the whole
+    // line, instead of leaving a hole the size of the image that didn't come.
     { float tx=m.x+PAD, tw=mw-PAD*2.0f;
       GLuint th=vmThumb[0]?tex_obter_larg(vmThumb,TH_W):0;
-      // O cabecalho do menu mostra o still do MESMO episodio: desfocado pela
-      // mesma regra da lista (#133), senao o menu entregava o que ela esconde.
-      // Sem copia pronta ainda, o texto ocupa a linha por um quadro.
+      // The menu header shows the still of the SAME episode: blurred by the same
+      // rule as the list (#133), otherwise the menu gave away what it hides.
+      // Without a ready copy yet, the text takes the line for one frame.
       if (th && !vmModoTemp && ajustes_desfocar_nao_assistidos()) {
         const CatItem *cv = cat_item(vmIdx);
         if (!(cv && vistoep_estado(cv->imdb, vmT, vmE) == 1))
@@ -327,8 +337,9 @@ static void menuDesenhar(float x, float larg, float anim) {
         gfx_tex_aspect_atual=0.0f;
         tx=m.x+PAD+TH_W+22.0f; tw=mw-(TH_W+22.0f)-PAD*2.0f;
       }
-      // NO MENU DA TEMPORADA o sobrescrito e a temporada e a linha grande e a
-      // serie: nao ha episodio de que falar, e o sentido esta nas opcoes.
+      // IN THE SEASON MENU the superscript is the season and the big line is the
+      // series: there is no episode to talk about, and the direction is in the
+      // options.
       if (vmModoTemp) {
         char sob[48];
         snprintf(sob,sizeof sob,i18n("Temporada %d"),vmT);
@@ -346,8 +357,8 @@ static void menuDesenhar(float x, float larg, float anim) {
       (void)tw; }
 
     if (vmFeito) {
-      // A confirmacao ocupa a area das opcoes: check grande na cor de acento
-      // e a frase com o NUMERO que a acao mudou.
+      // The confirmation takes the options' area: a big check in the accent color
+      // and the phrase with the NUMBER that the action changed.
       float ar, ag, ab;
       char fr[120];
       GfxRect ck={m.x+PAD,m.y+optTop+8.0f,44.0f,44.0f};
@@ -368,29 +379,29 @@ static void menuDesenhar(float x, float larg, float anim) {
       const char *nomeIcone;
       char rot[120];
       int quantos;
-      // O NUMERO NO ROTULO, e nao so o verbo: "marcar 7 episodios" e uma
-      // decisao diferente de "marcar 1", e a pessoa tem de ver qual das duas
-      // esta prestes a tomar. Sai do mapa, que e o mesmo que a acao vai usar.
-      // O MESMO montarLote da acao: contar de uma fonte e agir sobre outra
-      // faria o rotulo prometer um numero e o OK mudar outro.
-      // CONTADO UMA VEZ, na abertura (vmQuantos): a conta varre o mapa e o
-      // catalogo inteiros e deduplica, e fazer isso por opcao a 60 quadros
-      // por segundo era trabalho jogado fora — o lote nao muda com o menu
-      // aberto.
+      // THE NUMBER IN THE LABEL, and not only the verb: "mark 7 episodes" is a
+      // different decision from "mark 1", and the person has to see which of the
+      // two they are about to take. It comes from the map, which is the same one
+      // the action will use. THE SAME montarLote as the action: counting from one
+      // source and acting on another would make the label promise one number and
+      // the OK change another. COUNTED ONCE, at opening (vmQuantos): the
+      // calculation scans the whole map and catalog and deduplicates, and doing
+      // that per option at 60 frames per second was wasted work — the batch
+      // doesn't change while the menu is open.
       quantos=vmModoTemp?vmQuantos[VM_TEMP]:(i<VM_FONTES?vmQuantos[i]:0);
       (void)ci;
       if(vmModoTemp) {
-        // As duas frases do pedido do dono, e o numero junto: e a mesma regra
-        // de "Temporada inteira (N episodios)" — a pessoa ve o tamanho do
-        // gesto antes de aplicar.
+        // The two phrases of the owner's request, and the number with them: it is the
+        // same rule as "Temporada inteira (N episodios)" — the person sees the
+        // size of the gesture before applying it.
         snprintf(rot,sizeof rot,
                  i==VT_MARCAR?i18n("Marcar temporada como assistida (%d)")
                              :i18n("Desmarcar temporada (%d)"),quantos);
         nomeIcone=i==VT_MARCAR?"visto":"naovisto";
       } else if(i==VM_ESTE) {
-        // O ROTULO MUDA COM O SENTIDO. As duas metades do ternario eram
-        // identicas ("Este episódio" dos dois lados) e nenhuma passava por
-        // i18n — em ingles a linha saia em portugues.
+        // THE LABEL CHANGES WITH THE DIRECTION. The two halves of the ternary were
+        // identical ("Este episódio" on both sides) and neither went through
+        // i18n — in English the line came out in Portuguese.
         snprintf(rot,sizeof rot,"%s",
                  vmVisto?i18n("Marcar este episódio"):i18n("Desmarcar este episódio"));
         nomeIcone=vmVisto?"visto":"naovisto";
@@ -408,15 +419,15 @@ static void menuDesenhar(float x, float larg, float anim) {
         snprintf(rot,sizeof rot,"%s",i18n("Fontes deste episódio"));
         nomeIcone="fontes";
       }
-      // O mesmo botao primario do app: accent solido, tinta por contraste e
-      // uma luz curta atras do alvo, sem vidro, aro ou segunda moldura.
+      // The same primary button as the app: solid accent, ink by contrast and
+      // a short light behind the target, with no glass, ring or second frame.
       botao_pilula(r,rot,nomeIcone,f,1,1,anim);
     }
-    // A DICA FICA ABAIXO DA ULTIMA OPCAO, com 22 de respiro e nao 8. Com 8 ela
-    // encostava na pilula "Fontes deste episódio" — na captura da TV as duas
-    // linhas leem como uma coisa so. O deslocamento sai da MESMA conta que
-    // dimensionou o cartao, entao mudar o numero de opcoes nao volta a
-    // desalinhar (foi assim que o rodape ja passou POR CIMA da terceira linha).
+    // THE HINT STAYS BELOW THE LAST OPTION, with 22 of slack and not 8. With 8 it
+    // touched the "Fontes deste episódio" pill — in the TV capture the two lines
+    // read as one thing. The offset comes from the SAME calculation that sized
+    // the card, so changing the number of options doesn't misalign it again (that
+    // is how the footer once went OVER the third row).
     if (!vmFeito)
     txt_bloco(TXT_CAPTION,"↑ ↓  Escolher   ·   OK  Aplicar   ·   Voltar  Fechar",
               155,159,169,m.x+28,
@@ -456,14 +467,14 @@ void episodios_evento(const SDL_Event *ev) {
   { SDL_Keycode ko = ev->key.keysym.sym;
     int ehOk = (ko == SDLK_RETURN || ko == SDLK_KP_ENTER || ko == SDLK_SPACE);
 
-    // O MENU COME A TECLA ENQUANTO ESTA NO AR. Mesma regra do menu do cartaz:
-    // ele e a coisa mais recente na tela e e para ela que a pessoa esta
-    // olhando.
+    // THE MENU EATS THE KEY WHILE IT IS ON. Same rule as the poster menu: it is
+    // the most recent thing on the screen and it is what the person is looking
+    // at.
     if (vmAberto) { menuEvento(ev); return; }
 
-    // PRESSAO LONGA NA ABA DA TEMPORADA (issue #108): abre o menu da temporada.
-    // O toque curto continua descendo para a lista, e passou para o KEYUP pelo
-    // mesmo motivo da linha de episodio abaixo — so o soltar conhece a duracao.
+    // LONG PRESS ON THE SEASON TAB (issue #108): opens the season menu. The short
+    // tap keeps going down to the list, and was moved to KEYUP for the same
+    // reason as the episode row below — only the release knows the duration.
     if (ehOk && grupo == 0) {
       if (ev->type == SDL_KEYDOWN && !ev->key.repeat) {
         vmSegurando = 1; vmDesde = SDL_GetTicks(); return;
@@ -479,21 +490,22 @@ void episodios_evento(const SDL_Event *ev) {
         return;
       }
     }
-    // PRESSAO LONGA SOBRE UMA LINHA DE EPISODIO. So no grupo da lista: em cima
-    // do cabecalho nao ha episodio para marcar.
+    // LONG PRESS ON AN EPISODE ROW. Only in the list group: over the header there
+    // is no episode to mark.
     if (ehOk && grupo == 1) {
       if (ev->type == SDL_KEYDOWN && !ev->key.repeat) {
         vmSegurando = 1; vmDesde = SDL_GetTicks(); return;
       }
       if (ev->type == SDL_KEYUP) {
-        // A GUARDA OLHA SE FOI PRESSIONADO AQUI, e nao a duracao. Soltar sem
-        // ter pressionado nesta camada nao e clique — a de cima pode ter
-        // fechado no KEYDOWN e o KEYUP vazar para ca; e a mesma guarda que
-        // home.c, detail.c e ctxmenu.c ja tem, pelo mesmo defeito.
+        // THE GUARD CHECKS WHETHER IT WAS PRESSED HERE, and not the duration.
+        // Releasing without having pressed on this layer is not a click — the
+        // one on top may have closed on KEYDOWN and the KEYUP leaked down to here;
+        // it is the same guard that home.c, detail.c and ctxmenu.c already have,
+        // for the same defect.
         //
-        // TESTAR `dur != 0` NO LUGAR DISSO ENGOLE O TOQUE RAPIDO: descida e
-        // subida no mesmo milissegundo dao dur=0, que e legitimo. Foi assim na
-        // primeira versao, e tests/player.sh pegou na primeira rodada.
+        // TESTING `dur != 0` INSTEAD SWALLOWS THE QUICK TAP: press and release in
+        // the same millisecond give dur=0, which is legitimate. That is how the
+        // first version was, and tests/player.sh caught it on the first round.
         int foiAqui = vmSegurando;
         Uint32 dur = foiAqui ? SDL_GetTicks() - vmDesde : 0;
         vmSegurando = 0;
@@ -503,10 +515,11 @@ void episodios_evento(const SDL_Event *ev) {
           if (e2) menuAbrir(titulo, e2->temporada, e2->episodio, e2->nome, 0);
           return;
         }
-        // TOQUE CURTO ABRE O EPISODIO, e a acao acontece AQUI e nao no ramo
-        // antigo la embaixo: o KEYUP e o unico momento que conhece a DURACAO, e
-        // e ela que separa abrir de segurar. Deixar isso para o KEYDOWN faria a
-        // pressao longa nunca existir, porque o episodio ja teria aberto.
+        // SHORT TAP OPENS THE EPISODE, and the action happens HERE and not in the
+        // old branch down below: the KEYUP is the only moment that knows the
+        // DURATION, and it is what separates opening from holding. Leaving that to
+        // the KEYDOWN would make the long press never exist, because the episode
+        // would already have opened.
         { const CatEp *e2 = epLinha(foco);
           if (e2) {
             if (e2->temporada != atualT || e2->episodio != atualE) {
@@ -521,9 +534,9 @@ void episodios_evento(const SDL_Event *ev) {
   }
   if (ev->type != SDL_KEYDOWN) return;
   SDL_Keycode k = ev->key.keysym.sym;
-  // O OK JA FOI DECIDIDO NO KEYUP acima (e o unico jeito de conhecer a
-  // DURACAO). Deixar o KEYDOWN cair no ramo antigo abriria o episodio antes de
-  // a pressao longa poder existir.
+  // THE OK WAS ALREADY DECIDED ON THE KEYUP above (it is the only way to know
+  // the DURATION). Letting the KEYDOWN fall into the old branch would open the
+  // episode before the long press could exist.
   if ((k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && grupo >= 0)
     return;
   if(k==SDLK_r) { desc_episodios(titulo,numTemporada(temporada)); return; }
@@ -538,10 +551,10 @@ void episodios_evento(const SDL_Event *ev) {
     int nova = temporada + (k == SDLK_RIGHT ? 1 : -1);
     if (nova >= 0 && nova < nt) {
       temporada = nova; foco = 0; scroll = 0;
-      // TROCAR DE ABA E UM PEDIDO EXPLICITO de recomecar a lista: aqui o topo
-      // e o lugar certo, e o alvo passa a ser o primeiro episodio da temporada
-      // nova (o sincronizador em episodios_atualizar o escreve no proximo
-      // quadro, quando a lista ja e a dela).
+      // SWITCHING TABS IS AN EXPLICIT REQUEST to restart the list: here the top
+      // is the right place, and the target becomes the first episode of the new
+      // season (the synchronizer in episodios_atualizar writes it on the next
+      // frame, when the list is already its own).
       localizarAtual = 0; semMolaScroll = 1;
       desc_episodios(titulo, numTemporada(temporada));
     }
@@ -568,22 +581,24 @@ void episodios_atualizar(float dt) {
   if(!aberto && anim<.005f) return;
   desc_episodios_pendente();
   int n = nLinhas();
-  // A LISTA SUMIU: NAO E "VOLTE PARA O COMECO", E "ESPERE" — issue #102.
-  // Rearma a localizacao em vez de deixar o clamp abaixo zerar o foco; quem
-  // sabe onde a pessoa estava e alvoE, e ele nao depende da lista.
+  // THE LIST VANISHED: IT IS NOT "GO BACK TO THE START", IT IS "WAIT" — issue
+  // #102. Rearms the location instead of letting the clamp below zero the focus;
+  // whoever knows where the person was is alvoE, and it doesn't depend on the
+  // list.
   if (!n) localizarAtual = 1;
   else if (localizarAtual) {
     for (int i = 0; i < n; i++) {
       const CatEp *l = epLinha(i);
       if (l && l->episodio == alvoE) { foco = i; break; }
     }
-    // SEM MOLA no quadro em que a linha e encontrada: a lista chegou depois da
-    // folha abrir, e animar daqui e o salto que o relato descreve.
+    // NO SPRING on the frame where the row is found: the list arrived after the
+    // sheet opened, and animating from here is the jump the report describes.
     localizarAtual = 0; semMolaScroll = 1;
   }
   if (foco >= n) foco = n > 0 ? n - 1 : 0;
-  // O ALVO SEGUE O FOCO enquanto a lista existe — e assim que andar com o
-  // direcional (ou trocar de aba) atualiza o que sera reencontrado depois.
+  // THE TARGET FOLLOWS THE FOCUS while the list exists — and as soon as the
+  // person moves with the d-pad (or switches tabs) it updates what will be found
+  // again later.
   if (n) { const CatEp *l = epLinha(foco); if (l) alvoE = l->episodio; }
   float area = NV_TELA_H - EP_TOP - 36;
   float max = n * EP_ROW - area;
@@ -596,9 +611,9 @@ void episodios_atualizar(float dt) {
   else scroll = anim_mola2(&velScroll, scroll, alvo, dt, NV_MOLA2_SCROLL);
   semMolaScroll = 0;
 }
-// PONTEIRO (#99) na folha: linha e "Fechar" focam como as setas; a aba de
-// temporada troca so no CLIQUE (trocar ao passar por cima recarregaria a lista
-// debaixo da mao). Clicar fora do painel fecha.
+// POINTER (#99) on the sheet: row and "Fechar" (Close) focus like the arrows;
+// the season tab switches only on CLICK (switching on hover would reload the
+// list from under the hand). Clicking outside the panel closes it.
 static void ponteiroEpLinha(int i, int b) { (void)b; if (i >= 0 && i < nLinhas()) { grupo = 1; foco = i; } }
 static void ponteiroEpFechar(int a, int b) { (void)a; (void)b; grupo = -1; }
 static void ponteiroEpFora(int a, int b) { (void)a; (void)b; aberto = 0; }
@@ -620,8 +635,9 @@ void episodios_desenhar(void) {
   int focoTxt = (int)(tinta * 255.0f + 0.5f);
   gfx_cor((GfxRect){0,0,NV_TELA_W,NV_TELA_H},0,.02f,.02f,.025f,.35f*anim);
   gfx_cor((GfxRect){x,0,EP_W,NV_TELA_H},.025f,.038f,.041f,.052f,anim);
-  // A hierarquia vem de tipografia e superfícies, nao de um halo no topo:
-  // a luz colorida lavava o fundo e competia com a temporada e a linha focadas.
+  // The hierarchy comes from typography and surfaces, not from a halo at the top:
+  // the colored light washed out the background and competed with the focused
+  // season and row.
   txt_desenhar_alpha(txt_linha(TXT_PAINEL_TITULO,"Episódios",240,241,243,255),x+40,44,anim);
   int ptr = aberto && anim > .5f && !vmAberto && ponteiro_ativo();
   if (ptr) {
@@ -630,8 +646,8 @@ void episodios_desenhar(void) {
     ponteiro_alvo(x+EP_W-146, 44, 110, 50, ponteiroEpFechar, NULL, 0, 0);
   }
   { int cor=grupo==-1?focoTxt:190;
-    // Acao ghost: sem caixa permanente, a superficie aparece apenas quando
-    // recebe foco, com o mesmo tom contido usado pela selecao da temporada.
+    // Ghost action: no permanent box, the surface appears only when it gets
+    // focus, with the same restrained tone used by the season selection.
     if (grupo==-1)
       gfx_cor((GfxRect){x+EP_W-146,44,110,50},.3f,
               tinta>.5f?.15f+ar*.10f:.78f,
@@ -645,8 +661,9 @@ void episodios_desenhar(void) {
     int sel = i == temporada;
     if (ptr) ponteiro_alvo(tx, 120, 196, 64, NULL, ponteiroEpTemporada, i, 0);
     int br=sel?focoTxt:210, bg=sel?focoTxt:210, bb=sel?focoTxt:210;
-    // A temporada e uma tab, nao um botao preenchido: o acento no texto e o
-    // traço curto mostram a selecao sem competir com as miniaturas da lista.
+    // The season is a tab, not a filled button: the accent on the text and the
+    // short stroke show the selection without competing with the list's
+    // thumbnails.
     char s[48]; snprintf(s,sizeof s,i18n("Temporada %d"),numTemporada(i));
     TxtLinha l=txt_linha(TXT_PG_ROTULO,s,br,bg,bb,255);
     txt_desenhar_alpha(l,tx+(196-l.w)*.5f,138,anim);
@@ -671,13 +688,13 @@ void episodios_desenhar(void) {
       float b = y + row.h > NV_TELA_H - 32 ? NV_TELA_H - 32 : y + row.h;
       if (b > t) ponteiro_alvo(row.x, t, row.w, b - t, ponteiroEpLinha, NULL, i, 0);
     }
-    // Cada episodio recebe uma base escura, quase fundida ao painel; o foco
-    // sobe para ameixa. A diferenca curta preserva o ritmo dos cartoes sem
-    // empilhar bordas nem deixar o acento rosa dominar a folha.
+    // Each episode gets a dark base, almost merged into the panel; the focus
+    // rises to plum. The short difference preserves the rhythm of the cards
+    // without stacking borders or letting the pink accent dominate the sheet.
     if (sel) {
       if (tinta < .5f) {
-        // Acento branco pede uma superficie clara: a tinta escura devolvida
-        // por ajustes_acento_tinta passa a ter contraste real, nao so teorico.
+        // A white accent asks for a light surface: the dark ink returned by
+        // ajustes_acento_tinta now has real contrast, not just theoretical.
         gfx_cor(row,.12f,.78f,.79f,.82f,.98f*anim);
       } else {
         gfx_cor(row,.12f,.088f+ar*.055f,.075f+ag*.035f,
@@ -690,8 +707,8 @@ void episodios_desenhar(void) {
     const CatItem *ci=cat_item(titulo);
     const char *arte=ep->thumb[0]?ep->thumb:(ci?ci->backdrop:"");
     GLuint tex=tex_obter_larg(arte,184);
-    // Still que nao existe (nem metahub nem TMDB): o fundo da serie, com o
-    // T%dE%d do selo por cima, em vez do quadro vazio. Ver detail.c.
+    // A still that doesn't exist (neither metahub nor TMDB): the series' background,
+    // with the badge's T%dE%d on top, instead of the empty frame. See detail.c.
     if(!tex&&ep->thumb[0]&&tex_falhou(ep->thumb)&&ci){
       const char *res=ci->backdrop[0]?ci->backdrop:ci->poster;
       GLuint t3=res[0]?tex_obter_larg(res,184):0;
@@ -699,9 +716,10 @@ void episodios_desenhar(void) {
     }
     GfxRect tr={x+54,y+14,184,130};
     gfx_cor(tr,.10f,sel?.16f:.145f,sel?.17f:.15f,sel?.20f:.17f,anim);
-    // DESFOCAR NAO ASSISTIDOS (#133), com a mesma regra do card do detalhe:
-    // so o que o mapa afirma como visto fica nitido — e o que esta tocando
-    // agora, que a pessoa ja esta vendo. Sem copia pronta, fica o fundo.
+    // BLURRING UNWATCHED (#133), with the same rule as the detail card:
+    // only what the map states as watched stays sharp — and what is playing
+    // now, which the person is already seeing. Without a ready copy, the
+    // background stays.
     if(tex&&ajustes_desfocar_nao_assistidos()&&
        !(ep->temporada==atualT&&ep->episodio==atualE)&&
        !(ci&&vistoep_estado(cat_id_fonte(ci),ep->temporada,ep->episodio)==1))
@@ -719,11 +737,12 @@ void episodios_desenhar(void) {
                                        sel?focoTxt:242,sel?focoTxt:243,
                                        sel?focoTxt:245,255,w),tx,y+16,anim);
     int atual=ep->temporada==atualT && ep->episodio==atualE;
-    // O ESTADO SAI DO MAPA, e nao mais da matriz [20][40] de extras.c. A
-    // matriz so guarda o "sim": ela nao distingue "nao viu" de "nao sei", e
-    // cortava em silencio a temporada 21 e o episodio 40. O mapa distingue, e
-    // e ele que as acoes de marcar em lote mudam — desenhar de uma fonte e
-    // agir sobre outra faria a linha nao mudar depois do gesto.
+    // THE STATE COMES FROM THE MAP, and no longer from extras.c's [20][40]
+    // matrix. The matrix only stores the "yes": it doesn't distinguish "didn't
+    // watch" from "don't know", and silently cut off season 21 and episode 40.
+    // The map distinguishes, and it is what the batch-marking actions change —
+    // drawing from one source and acting on another would make the row not
+    // change after the gesture.
     const CatItem *cim=cat_item(titulo);
     int visto=cim?vistoep_estado(cim->imdb,ep->temporada,ep->episodio):-1;
     char estado[96];
@@ -738,8 +757,8 @@ void episodios_desenhar(void) {
       else er=eg=eb=sel?focoTxt:180;
       TxtLinha le=txt_linha_corta(TXT_PG_FIM,estado,er,eg,eb,255,w);
       txt_desenhar_alpha(le,tx,y+48,anim);
-      // Voto do TMDB por episodio (issue #87), no mesmo selo escuro que o card
-      // de episodio da pagina de detalhe usa para Trakt e TMDB.
+      // TMDB vote per episode (issue #87), in the same dark badge that the episode
+      // card on the detail page uses for Trakt and TMDB.
       if(ep->nota>0){
         char valor[32];
         snprintf(valor,sizeof valor,ajustes_idioma_ingles()?"TMDB %d.%d":"TMDB %d,%d",ep->nota/10,ep->nota%10);
@@ -759,13 +778,13 @@ void episodios_desenhar(void) {
     char contador[48];snprintf(contador,sizeof contador,i18n("%d de %d episódios"),foco+1,n);
     txt_desenhar_alpha(txt_linha(TXT_MINI,contador,170,173,181,255),x+40,NV_TELA_H-26,anim);
   }
-  // DICA DO GESTO, escrita na tela. Pressao longa nao se descobre sozinha num
-  // D-pad — foi a licao do menu do cartaz, que ganhou a mesma linha.
+  // GESTURE HINT, written on the screen. A long press doesn't discover itself on
+  // a D-pad — it was the lesson of the poster menu, which got the same line.
   if(n && grupo==1 && !vmAberto) {
     txt_desenhar_alpha(txt_linha(TXT_MINI,"Segure OK para marcar como assistido",
                                  174,177,186,255),x+300,NV_TELA_H-26,anim*.9f);
   }
-  // A mesma dica na aba: o gesto da temporada tambem nao se descobre sozinho.
+  // The same hint on the tab: the season gesture doesn't discover itself either.
   if(grupo==0 && !vmAberto) {
     txt_desenhar_alpha(txt_linha(TXT_MINI,i18n("Segure OK para marcar a temporada"),
                                  174,177,186,255),x+300,NV_TELA_H-26,anim*.9f);
@@ -775,11 +794,11 @@ void episodios_desenhar(void) {
   
 }
 
-// --- O MENU SOZINHO, SOBRE OUTRA TELA ----------------------------------------
+// --- THE MENU ALONE, OVER ANOTHER SCREEN -------------------------------------
 //
-// A pagina de detalhe usa isto. Ver o comentario de VM_FONTES: la o toque curto
-// no card abre as fontes e a pressao longa passou a abrir este menu, entao ele
-// carrega a porta que tomou.
+// The detail page uses this. See the comment on VM_FONTES: there the short tap
+// on the card opens the sources and the long press now opens this menu, so it
+// carries the door it took over.
 void episodios_menu_visto(int idxCat, int temporada, int episodio,
                           const char *nome) {
   menuAbrir(idxCat, temporada, episodio, nome, 1);

@@ -11,17 +11,17 @@
 
 #define ST_ARQ_FMT     "stalker-p%d.txt"
 #define ST_MAX_CANAL   1200
-#define ST_PAGINA_MAX  64      // teto de paginas; portais grandes param antes
+#define ST_PAGINA_MAX  64      // page cap; large portals stop earlier
 #define ST_PRAZO_S     15
-// Piso de renovacao do token. O 401 e o sinal de verdade e e ele que manda;
-// isto so cobre o caso em que o portal aceita o token velho para a LISTA e o
-// recusa para o create_link — visto em portais que separam as duas validacoes.
-// Renovar antes de tocar custa uma requisicao e evita o zap morrer na mao.
+// Token renewal floor. The 401 is the real signal and it is what rules; this
+// only covers the case where the portal accepts the old token for the LIST and
+// refuses it for create_link — seen on portals that separate the two validations.
+// Renewing before touching costs one request and keeps the zap from dying on the spot.
 #define ST_TOKEN_VALIDO_S (55 * 60)
 
 typedef struct { char id[80], cmd[192]; } StCmd;
 
-static char portal[256];      // base ja normalizada, sem barra no fim
+static char portal[256];      // already-normalized base, no trailing slash
 static char mac[32];
 static char deviceId[80];
 static char serial[64];
@@ -34,18 +34,18 @@ static int   lido;
 static StCmd tabela[ST_MAX_CANAL];
 static int   nTabela;
 
-// UMA trava para a sessao (token/caminho) e outra para a tabela de cmd. Sao
-// duas porque os donos sao diferentes: o fio do guia escreve a tabela enquanto
-// o fio da reproducao pode estar renovando o token. Uma trava so faria o
-// create_link esperar o fim de uma listagem de 1200 canais.
+// ONE lock for the session (token/path) and another for the cmd table. There are
+// two because the owners are different: the guide thread writes the table while
+// the playback thread may be renewing the token. A single lock would make
+// create_link wait for the end of a 1200-channel listing.
 static pthread_mutex_t travaSessao = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t travaTabela = PTHREAD_MUTEX_INITIALIZER;
 
 // ---------------------------------------------------------------- utilidades
 
-// Percent-encode do que vai em query. O `cmd` do portal tem espacos e ":" e
-// "/" — sem isto o create_link recebe um comando cortado no primeiro espaco e
-// devolve link de outro canal, ou nenhum.
+// Percent-encode what goes in a query. The portal's `cmd` has spaces and ":" and
+// "/" — without this create_link receives a command cut at the first space and
+// returns another channel's link, or none.
 static void urlenc(const char *s, char *dst, unsigned tam) {
   static const char *HEX = "0123456789ABCDEF";
   unsigned k = 0;
@@ -62,8 +62,8 @@ static void urlenc(const char *s, char *dst, unsigned tam) {
   dst[k] = 0;
 }
 
-// Tira esquema, barra final e qualquer caminho que a pessoa tenha colado junto
-// ("http://portal.tv:8080/c/" e "portal.tv:8080" tem de virar a mesma coisa).
+// Strips scheme, trailing slash and any path the person pasted along
+// ("http://portal.tv:8080/c/" and "portal.tv:8080" must become the same thing).
 static void normalizarPortal(const char *entrada, char *dst, unsigned tam) {
   const char *p = entrada ? entrada : "";
   const char *barra;
@@ -76,11 +76,11 @@ static void normalizarPortal(const char *entrada, char *dst, unsigned tam) {
   if (n >= sizeof host) n = sizeof host - 1;
   memcpy(host, p, n); host[n] = 0;
   while (n > 0 && (host[n - 1] == '/' || host[n - 1] == ' ')) host[--n] = 0;
-  // O esquema volta como http: portal Stalker com TLS e raro, e quando existe
-  // o host costuma vir com a porta 443 explicita — caso em que quem configurou
-  // digitou https e a normalizacao acima o removeu. Preferir http aqui e o que
-  // funciona nos portais reais; um https quebrado apareceria como "sem
-  // resposta", que e o mesmo diagnostico de portal errado.
+  // The scheme comes back as http: a Stalker portal with TLS is rare, and when one exists
+  // the host usually comes with an explicit port 443 — in which case whoever configured it
+  // typed https and the normalization above removed it. Preferring http here is what
+  // works on real portals; a broken https would show up as "no
+  // response", which is the same diagnosis as a wrong portal.
   snprintf(dst, tam, "http://%s", host);
 }
 
@@ -96,8 +96,8 @@ static void limparSessao(void) {
   token[0] = 0; caminho[0] = 0; tokenEm = 0;
 }
 
-// Corpo da leitura, SEM travar: quem chama ja segura travaSessao. Existe
-// separado porque os setters precisam ler-e-escrever numa seccao critica so.
+// Body of the read, WITHOUT locking: the caller already holds travaSessao. It exists
+// separately because the setters need to read-and-write in a single critical section.
 static void carregarTravado(void) {
   int p = perfis_ativo();
   char *b, *linha, *fim;
@@ -124,9 +124,9 @@ static void carregarTravado(void) {
   free(b);
 }
 
-// O CADASTRO E LIDO POR DOIS FIOS: o do guia (que lista canais) e o de desenho
-// (que mostra o portal mascarado em Ajustes). Sem a trava, uma troca de perfil
-// zeraria `portal` no meio de um `chamar` que acabou de copia-lo.
+// THE RECORD IS READ BY TWO THREADS: the guide's (which lists channels) and the
+// draw thread's (which shows the masked portal in Settings). Without the lock, a
+// profile switch would zero `portal` in the middle of a `chamar` that just copied it.
 void stalker_carregar(void) {
   pthread_mutex_lock(&travaSessao);
   carregarTravado();
@@ -135,9 +135,9 @@ void stalker_carregar(void) {
 
 static void gravar(void) {
   char txt[720];
-  // O COMENTARIO VAI NO ARQUIVO, como em listas.c: quem o encontrar primeiro
-  // sera alguem depurando a TV de outra pessoa — e precisa saber na hora que
-  // aquilo nao e configuracao, e credencial.
+  // THE COMMENT GOES IN THE FILE, as in listas.c: whoever finds it first
+  // will be someone debugging another person's TV — and needs to know right away that
+  // it is not configuration, it is a credential.
   snprintf(txt, sizeof txt,
            "# CREDENCIAL. O MAC autentica a assinatura de quem configurou este\n"
            "# portal, como uma senha. Nao versionar, nao empacotar, nao colar\n"
@@ -147,10 +147,10 @@ static void gravar(void) {
   dados_gravar(arquivo(), txt);
 }
 
-// DOIS CAMPOS, DOIS SETTERS, e nao um `definir` com tudo. A tela de Ajustes
-// edita um de cada vez, e um setter unico a obrigaria a ler o MAC atual para
-// reescreve-lo ao trocar so o endereco — ou seja, a devolver a credencial em
-// claro para a camada de desenho so para poder grava-la de volta.
+// TWO FIELDS, TWO SETTERS, and not one `definir` with everything. The Settings screen
+// edits one at a time, and a single setter would force it to read the current MAC to
+// rewrite it when changing only the address — that is, to hand the credential back
+// in clear text to the draw layer just to be able to write it back.
 void stalker_definir_portal(const char *p) {
   pthread_mutex_lock(&travaSessao);
   carregarTravado();
@@ -218,8 +218,8 @@ const char *stalker_mac_mascarado(void) {
   pthread_mutex_lock(&travaSessao);
   carregarTravado();
   n = strlen(mac);
-  // Os dois ultimos octetos bastam para a pessoa reconhecer QUAL cadastro esta
-  // ali sem que a tela (ou uma foto dela numa issue) entregue o valor inteiro.
+  // The last two octets are enough for the person to recognize WHICH record is
+  // there without the screen (or a photo of it in an issue) giving away the whole value.
   if (n < 5) snprintf(m, sizeof m, "%s", mac[0] ? "··" : "-");
   else       snprintf(m, sizeof m, "··:··:··:··:%s", mac + n - 5);
   pthread_mutex_unlock(&travaSessao);
@@ -228,8 +228,8 @@ const char *stalker_mac_mascarado(void) {
 
 // ------------------------------------------------------------------ sessao
 
-// Monta os cabecalhos de STB. Mantidos juntos porque so fazem sentido juntos:
-// portal que confere um deles costuma conferir os quatro.
+// Builds the STB headers. Kept together because they only make sense together:
+// a portal that checks one of them usually checks all four.
 static void cabecalhos(const char *portalLocal, const char *macLocal,
                        const char *cab[7], const char *tok,
                        char *linhaCookie, unsigned tamCookie,
@@ -253,9 +253,9 @@ static void cabecalhos(const char *portalLocal, const char *macLocal,
   cab[k] = NULL;
 }
 
-// Uma requisicao crua, sem re-handshake. Recebe rota e token POR COPIA de
-// proposito: o HTTP dura segundos e roda FORA da trava, entao ler `token` ou
-// `caminho` globais aqui seria le-los enquanto outro fio os reescreve.
+// One raw request, no re-handshake. Takes the route and token BY COPY on
+// purpose: the HTTP takes seconds and runs OUTSIDE the lock, so reading the global `token` or
+// `caminho` here would be reading them while another thread rewrites them.
 static char *pedir(const char *portalLocal, const char *macLocal,
                    const char *rota, const char *tok, const char *consulta) {
   const char *cab[7];
@@ -265,27 +265,27 @@ static char *pedir(const char *portalLocal, const char *macLocal,
   return rede_baixar_com(url, ST_PRAZO_S, cab);
 }
 
-// Resposta util e a que traz o objeto `js`. Portal que recusou o token devolve
-// corpo vazio, HTML de login, ou um `js` falso — e nenhum deles tem o campo
-// pedido. Tratar "sem js" como "token morreu" e o que faz a renovacao disparar
-// no caso real, em que o 401 nem sempre vem com codigo.
+// A useful response is one that carries the `js` object. A portal that refused the token returns
+// an empty body, a login HTML, or a fake `js` — and none of them has the requested
+// field. Treating "no js" as "token died" is what makes the renewal fire
+// in the real case, where the 401 does not always come with a code.
 static int temJs(const char *corpo) {
   return corpo && strstr(corpo, "\"js\"") != NULL;
 }
 
-// Caminhos conhecidos de portal. A ordem e a frequencia com que aparecem.
+// Known portal paths. The order is how often they appear.
 static const char *ROTAS[] = {
   "/server/load.php", "/portal.php", "/stalker_portal/server/load.php", NULL
 };
 
-// Refaz o handshake e guarda o token. Chamada SEMPRE com travaSessao presa.
+// Redoes the handshake and stores the token. ALWAYS called with travaSessao held.
 static int handshakeTravado(void) {
   int i;
   token[0] = 0;
   for (i = 0; ROTAS[i]; i++) {
     char *corpo;
-    // Rota que ja provou funcionar entra primeiro nas vezes seguintes; na
-    // primeira, `caminho` esta vazio e a varredura e a ordem acima.
+    // A route that already proved to work goes first on later attempts; on the
+    // first, `caminho` is empty and the sweep follows the order above.
     const char *rota = caminho[0] ? caminho : ROTAS[i];
     corpo = pedir(portal, mac, rota, "", "type=stb&action=handshake&token=&prehash=0");
     if (temJs(corpo)) {
@@ -295,9 +295,9 @@ static int handshakeTravado(void) {
         snprintf(caminho, sizeof caminho, "%s", rota);
         tokenEm = time(NULL);
         free(corpo);
-        // get_profile confirma o MAC. Portal que recusa a assinatura responde
-        // aqui, e nao no handshake — sem esta chamada o app so descobriria no
-        // create_link, com a pessoa ja olhando a tela de carregar.
+        // get_profile confirms the MAC. A portal that refuses the signature answers
+        // here, and not in the handshake — without this call the app would only find out at
+        // create_link, with the person already looking at the loading screen.
         corpo = pedir(portal, mac, caminho, token, "type=stb&action=get_profile&hd=1&num_banks=2"
                                            "&stb_type=MAG250&image_version=218&auth_second_step=0");
         if (corpo) free(corpo);
@@ -305,34 +305,34 @@ static int handshakeTravado(void) {
       }
     }
     if (corpo) free(corpo);
-    // A rota lembrada falhou: esquecer e varrer de novo a partir do inicio.
+    // The remembered route failed: forget it and sweep again from the start.
     if (caminho[0]) { caminho[0] = 0; i = -1; }
   }
   return 0;
 }
 
-// A UNICA porta de saida para o portal. Tudo passa por aqui, e e por isso que
-// a renovacao de token existe num lugar so.
+// The ONLY exit door to the portal. Everything goes through here, which is why
+// token renewal exists in one place only.
 //
-// O mutex nao e zelo: o fio do guia (lista) e o fio da reproducao
-// (create_link) chamam concorrente. Dois handshakes em paralelo geram dois
-// tokens e o segundo invalida o primeiro — o sintoma seria uma lista que
-// carrega e um canal que nao abre, alternando, sem erro nenhum no log.
+// The mutex is not excess zeal: the guide thread (list) and the playback thread
+// (create_link) call concurrently. Two handshakes in parallel generate two
+// tokens and the second invalidates the first — the symptom would be a list that
+// loads and a channel that does not open, alternating, with no error at all in the log.
 static char *chamar(const char *consulta, int renovarAntes) {
   char tok[128], rota[64];
   char portalLocal[256], macLocal[32];
   char *corpo;
 
-  // A TRAVA COBRE O TOKEN, NAO A REQUISICAO. Esta foi a correcao mais
-  // importante deste modulo: com o `pedir` dentro da trava, um create_link
-  // disparado pelo zap ficava esperando a LISTAGEM INTEIRA do guia terminar —
-  // ate 64 paginas de 15 s — e a tela congelava com "carregando". O que precisa
-  // ser serializado e a renovacao do token, que dura milissegundos, e nao o
-  // HTTP, que dura segundos.
+  // THE LOCK COVERS THE TOKEN, NOT THE REQUEST. This was the most
+  // important fix in this module: with `pedir` inside the lock, a create_link
+  // fired by the zap sat waiting for the ENTIRE guide LISTING to finish —
+  // up to 64 pages of 15 s — and the screen froze on "loading". What needs
+  // to be serialized is the token renewal, which takes milliseconds, and not the
+  // HTTP, which takes seconds.
   pthread_mutex_lock(&travaSessao);
   if (!portal[0] || !mac[0]) { pthread_mutex_unlock(&travaSessao); return NULL; }
-  // O pedido conserva o cadastro que encontrou sob a trava. Nao usa copias
-  // globais: o guia pode iniciar outra requisicao enquanto este HTTP espera.
+  // The request keeps the record it found under the lock. It does not use global
+  // copies: the guide may start another request while this HTTP waits.
   snprintf(portalLocal, sizeof portalLocal, "%s", portal);
   snprintf(macLocal, sizeof macLocal, "%s", mac);
   if (!token[0] ||
@@ -347,14 +347,14 @@ static char *chamar(const char *consulta, int renovarAntes) {
   if (temJs(corpo)) return corpo;
   if (corpo) free(corpo);
 
-  // UMA renovacao e UMA repeticao. Mais que isso vira laco contra um portal que
-  // esta simplesmente fora do ar, e cada volta custa dois HTTP.
+  // ONE renewal and ONE retry. More than that becomes a loop against a portal that
+  // is simply down, and each round costs two HTTP calls.
   //
-  // Dois fios que chegam aqui juntos renovam em fila, nao em paralelo: o
-  // segundo encontra um token JA novo e nao refaz o handshake — e por isso a
-  // comparacao com `tok`, o token que esta requisicao usou. Sem ela, dois
-  // handshakes seguidos gerariam dois tokens e o segundo invalidaria o
-  // primeiro.
+  // Two threads arriving here together renew in line, not in parallel: the
+  // second finds an ALREADY new token and does not redo the handshake — which is why
+  // the comparison with `tok`, the token this request used. Without it, two
+  // handshakes in a row would generate two tokens and the second would invalidate the
+  // first.
   pthread_mutex_lock(&travaSessao);
   if (!strcmp(tok, token) && !handshakeTravado()) {
     pthread_mutex_unlock(&travaSessao);
@@ -408,8 +408,8 @@ static int lerGeneros(StGen *gen, int max) {
   return n;
 }
 
-// Nome da categoria a partir do tv_genre_id. Generos e uma lista curta (dezenas)
-// e a busca linear custa menos que manter indice.
+// Category name from the tv_genre_id. Genres are a short list (dozens)
+// and linear search costs less than maintaining an index.
 static const char *tituloDoGenero(const StGen *gen, int nGen, const char *id) {
   int i;
   for (i = 0; i < nGen; i++) if (!strcmp(gen[i].id, id)) return gen[i].titulo;
@@ -422,9 +422,9 @@ int stalker_canais(StalkerCanal *saida, int max) {
   if (!stalker_configurado() || !saida || max < 1) return 0;
   nGen = lerGeneros(gen, ST_MAX_GEN);
 
-  // genre=* traz TODOS os canais numa varredura paginada, com o genero de cada
-  // um no proprio item. Pedir genero a genero seria uma requisicao por
-  // categoria — em portal com 40 generos, 40 idas so para montar a mesma lista.
+  // genre=* brings ALL channels in one paginated sweep, with each one's genre
+  // in the item itself. Asking genre by genre would be one request per
+  // category — on a portal with 40 genres, 40 round trips just to build the same list.
   for (pagina = 1; pagina <= ST_PAGINA_MAX && n < max; pagina++) {
     char consulta[128];
     char *corpo;
@@ -461,8 +461,8 @@ int stalker_canais(StalkerCanal *saida, int max) {
     free(corpo);
     if (!noCiclo) break;   // pagina vazia: acabou
   }
-  // CONTAGEM, e so contagem. Portal, MAC e token nao entram em log: registro.c
-  // le o stdout do app e o desenha NA TELA (ver a nota no topo do header).
+  // COUNT, and only the count. Portal, MAC and token do not go in the log: registro.c
+  // reads the app's stdout and draws it ON SCREEN (see the note at the top of the header).
   printf("[stalker] portal ok, %d canal(is) em %d categoria(s)\n", n, nGen);
   return n;
 }
@@ -498,9 +498,9 @@ int stalker_resolver(const char *id, char *url, unsigned n) {
   snprintf(consulta, sizeof consulta,
            "type=itv&action=create_link&cmd=%s&series=0&forced_storage=0"
            "&disable_ad=0&download=0", enc);
-  // 1 no segundo argumento: ESTE e o caminho que nao pode falhar por token
-  // velho. A lista pode ser refeita sem ninguem notar; um zap que morre e a
-  // pessoa olhando a tela.
+  // 1 in the second argument: THIS is the path that cannot fail from a stale
+  // token. The list can be rebuilt without anyone noticing; a zap that dies is
+  // the person staring at the screen.
   corpo = chamar(consulta, 1);
   if (!corpo) return 0;
   if (!js_texto_raiz(corpo, "cmd", bruto, sizeof bruto)) {
@@ -508,15 +508,15 @@ int stalker_resolver(const char *id, char *url, unsigned n) {
     return 0;
   }
   free(corpo);
-  // O portal devolve "ffmpeg http://..." (ou "auto http://...") na maioria dos
-  // casos: o primeiro token e o player que o STB deveria usar, nao parte da
-  // URL. Passar isso ao pipeline daria uma URL invalida sem erro legivel.
+  // The portal returns "ffmpeg http://..." (or "auto http://...") in most
+  // cases: the first token is the player the STB should use, not part of the
+  // URL. Passing that to the pipeline would give an invalid URL with no readable error.
   p = strstr(bruto, "http://");
   if (!p) p = strstr(bruto, "https://");
   if (!p) return 0;
   snprintf(url, n, "%s", p);
-  // Um espaco depois da URL (alguns portais anexam parametros de STB) termina
-  // o endereco: o pipeline nao os entende e eles nao fazem falta.
+  // A space after the URL (some portals append STB parameters) ends
+  // the address: the pipeline does not understand them and they are not missed.
   { char *esp = strchr(url, ' '); if (esp) *esp = 0; }
   return url[0] != 0;
 }

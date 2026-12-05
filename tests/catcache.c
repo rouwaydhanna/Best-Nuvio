@@ -1,21 +1,22 @@
-// Cache em disco do catalogo: ONDE ele e gravado e DE QUEM ele e.
+// Catalog disk cache: WHERE it is written and WHOSE it is.
 //
-// Os dois defeitos que este arquivo cobre eram invisiveis no Mac e fatais no
-// Tizen e depois de um logout, respectivamente:
+// The two defects this file covers were invisible on the Mac and fatal on
+// Tizen and after a logout, respectively:
 //
-//   (a) o cache ia para a pasta do PACOTE (`dirArte`). No Tizen /app/art vem de
-//       --preload-file, ou seja MEMFS: RAM apagada a cada recarga. A escrita
-//       nao falha, o arquivo simplesmente nao existe na proxima abertura, e o
-//       app pagava de novo os 14,5 s de rede medidos na TV.
+//   (a) the cache went to the PACKAGE folder (`dirArte`). On Tizen /app/art
+//       comes from --preload-file, i.e. MEMFS: RAM wiped on every reload. The
+//       write doesn't fail, the file simply doesn't exist on the next launch,
+//       and the app paid again for the 14.5 s of network measured on the TV.
 //
-//   (b) o cabecalho validava so a ESTRUTURA (magia, versao, sizeof, contagens).
-//       Depois de trocar de conta ou de perfil, a home nascia com o catalogo da
-//       ANTERIOR — e cada CatFileira leva `base[600]`, campo desse tamanho
-//       porque o Xperience embute um JWT no CAMINHO. O arquivo e credencial.
+//   (b) the header validated only the STRUCTURE (magic, version, sizeof,
+//       counts). After switching account or profile, the home was born with
+//       the PREVIOUS one's catalog — and each CatFileira carries `base[600]`,
+//       a field that size because Xperience embeds a JWT in the PATH. The
+//       file is a credential.
 //
-// So src/catalogo.c e linkado, com dubles para tudo o resto: o cache nao
-// depende de SDL, de rede nem da descoberta, e linkar o app inteiro aqui
-// tornaria o teste lento e fragil (mesma razao de tests/catordem.sh).
+// Only src/catalogo.c is linked, with doubles for everything else: the cache
+// doesn't depend on SDL, network or discovery, and linking the whole app here
+// would make the test slow and fragile (same reason as tests/catordem.sh).
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,16 +27,17 @@
 #include "../src/catalogo.h"
 #include "../src/progresso.h"
 
-// O cache grava o idioma no cabecalho (texto ja montado nao pode ser lido de
-// volta no idioma errado). 0 = portugues, que e o padrao.
+// The cache writes the language in the header (already-built text can't be
+// read back in the wrong language). 0 = Portuguese, which is the default.
 int ajustes_idioma_ingles(void) { return 0; }
-// cat_carregar traduz o rotulo do tipo do catalogo do pacote por aqui. Devolver
-// a entrada e o que i18n faz em portugues, que e o idioma deste teste.
+// cat_carregar translates the package catalog's type label through here.
+// Returning the input is what i18n does in Portuguese, the language of this
+// test.
 const char *i18n(const char *s) { return s; }
 
-// --- DUBLES ------------------------------------------------------------------
-// A pasta gravavel e a identidade sao entradas do teste, nao do ambiente: e
-// mexendo nelas que se exercita a regra.
+// --- DOUBLES -----------------------------------------------------------------
+// The writable folder and the identity are test inputs, not environment: it is
+// by changing them that the rule gets exercised.
 static char  dirDados[512];
 static char  usuarioAtual[64];
 static int   perfilAtual = 1;
@@ -57,9 +59,10 @@ static int existe(const char *dir, const char *nome) {
   return stat(c, &st) == 0;
 }
 
-// Nos blocos de IDENTIDADE nao interessa em qual das duas pastas o arquivo caiu
-// — interessa se ele existe. Olhar so uma delas faria o resultado depender do
-// bloco anterior em vez da regra sob teste.
+// In the IDENTITY blocks it doesn't matter which of the two folders the file
+// landed in — what matters is whether it exists. Looking at only one of them
+// would make the result depend on the previous block instead of the rule under
+// test.
 static int cacheEmDisco(const char *a, const char *b) {
   return existe(a, "catalogo-rede.bin") || existe(b, "catalogo-rede.bin");
 }
@@ -70,8 +73,9 @@ static void confere(const char *o_que, int ok) {
   if (!ok) falhas++;
 }
 
-// Um catalogo minimo mas REALISTA: a fileira leva uma `base` com cara de URL de
-// addon com token no caminho, que e o dado cujo vazamento o teste (b) impede.
+// A minimal but REALISTIC catalog: the row carries a `base` that looks like an
+// addon URL with a token in the path, which is the data whose leak test (b)
+// prevents.
 static void semearCatalogo(const char *marca) {
   CatItem *itens = calloc(4, sizeof *itens);
   CatFileira fil;
@@ -102,10 +106,10 @@ int main(void) {
   snprintf(dirPacote, sizeof dirPacote, "%s/pacote", raiz);
   mkdir(raiz, 0755); mkdir(dirDados, 0755); mkdir(dirPacote, 0755);
 
-  // (a) A PASTA GRAVAVEL GANHA DA PASTA DO PACOTE.
+  // (a) THE WRITABLE FOLDER BEATS THE PACKAGE FOLDER.
   //
-  // O chamador continua passando `dirArte` — home.c e descoberta.c nao mudaram.
-  // Quem decide e catalogo.c, e por isso as duas pontas concordam sozinhas.
+  // The caller keeps passing `dirArte` — home.c and descoberta.c didn't change.
+  // catalogo.c decides, which is why both ends agree on their own.
   printf("==> cache vai para a pasta gravavel, nao para a do pacote\n");
   snprintf(usuarioAtual, sizeof usuarioAtual, "uuid-da-alice");
   perfilAtual = 1;
@@ -114,7 +118,7 @@ int main(void) {
   confere("arquivo na pasta gravavel",    existe(dirDados, "catalogo-rede.bin"));
   confere("NADA na pasta do pacote",     !existe(dirPacote, "catalogo-rede.bin"));
   confere("nenhum .tmp esquecido",       !existe(dirDados, "catalogo-rede.bin.tmp"));
-  // E o leitor tem de achar o que o escritor deixou, recebendo o MESMO dirArte.
+  // And the reader must find what the writer left, receiving the SAME dirArte.
   confere("cat_ler_cache acha o que foi gravado", cat_ler_cache(dirPacote) == 1);
   confere("catalogo do cache na memoria", cat_n() == 4 && cat_do_cache());
   {
@@ -133,10 +137,10 @@ int main(void) {
     confere("arte alterada no mesmo ID invalida assinatura", antes != depois);
   }
 
-  // (a2) SEM PASTA GRAVAVEL, VOLTA A SER COMO ERA.
+  // (a2) WITHOUT A WRITABLE FOLDER, IT GOES BACK TO HOW IT WAS.
   //
-  // dados_dir() pode ser "" quando nenhum candidato aceitou escrita (src/dados.h).
-  // Nesse caso perder o cache seria pior que grava-lo no pacote.
+  // dados_dir() can be "" when no candidate accepted writes (src/dados.h).
+  // In that case losing the cache would be worse than writing it to the package.
   printf("\n==> sem pasta gravavel, cai para dirArte como antes\n");
   dirDados[0] = 0;
   confere("gravou mesmo assim",           cat_gravar_cache(dirPacote));
@@ -147,12 +151,12 @@ int main(void) {
     remove(c); }
   snprintf(dirDados, sizeof dirDados, "%s/dados", raiz);
 
-  // Daqui para baixo o assunto e a IDENTIDADE, e nao mais o lugar: cada bloco
-  // grava logo antes de ler, e a presenca do arquivo e conferida nas duas
-  // pastas (cacheEmDisco). Assim estas assercoes falham por causa da regra que
-  // testam, e nao de tabela por causa do defeito do bloco anterior.
+  // From here down the subject is IDENTITY, no longer the place: each block
+  // writes right before reading, and the file's presence is checked in both
+  // folders (cacheEmDisco). That way these assertions fail because of the rule
+  // they test, and not table-driven by the previous block's defect.
 
-  // (b) CACHE DE OUTRO USUARIO E RECUSADO E APAGADO.
+  // (b) ANOTHER USER'S CACHE IS REFUSED AND DELETED.
   printf("\n==> cache de outro usuario e recusado e apagado\n");
   snprintf(usuarioAtual, sizeof usuarioAtual, "uuid-da-alice");
   semearCatalogo("alice");
@@ -162,10 +166,10 @@ int main(void) {
   confere("bob NAO recebe o cache da alice", cat_ler_cache(dirPacote) == 0);
   confere("e o arquivo dela foi APAGADO",   !cacheEmDisco(dirDados, dirPacote));
 
-  // (b2) TROCAR DE PERFIL NA MESMA CONTA TAMBEM CONTA.
+  // (b2) SWITCHING PROFILE ON THE SAME ACCOUNT COUNTS TOO.
   //
-  // Este e o caso que o logout nao ve: sync_esquecer_usuario nao roda numa troca
-  // de perfil, e a watchlist e o continuar assistindo sao POR PERFIL.
+  // This is the case logout doesn't see: sync_esquecer_usuario doesn't run on a
+  // profile switch, and the watchlist and continue watching are PER PROFILE.
   printf("\n==> trocar de perfil na mesma conta tambem invalida\n");
   semearCatalogo("bob-p1");
   confere("perfil 1 gravou",                cat_gravar_cache(dirPacote));
@@ -184,19 +188,20 @@ int main(void) {
           cat_gravar_cache_se_identidade(dirPacote, "uuid-da-alice", 1) == 0);
   confere("nenhum cache privado foi criado", !cacheEmDisco(dirDados, dirPacote));
 
-  // (b3) O MESMO DONO CONTINUA SENDO ACEITO — a regra nao pode virar "nunca ha
-  // cache", que passaria em (b) e desligaria a funcionalidade inteira.
+  // (b3) THE SAME OWNER KEEPS BEING ACCEPTED — the rule can't become "there is
+  // never a cache", which would pass (b) and switch off the whole feature.
   printf("\n==> o proprio dono continua aproveitando o cache\n");
   semearCatalogo("bob-de-novo");
   confere("gravou",                         cat_gravar_cache(dirPacote));
   confere("e releu",                        cat_ler_cache(dirPacote) == 1);
   confere("arquivo continua em disco",      cacheEmDisco(dirDados, dirPacote));
 
-  // (b5) CACHE DA VERSAO 5 SO VALE PARA O PERFIL 1. Ate ela o perfil 2 sem
-  // Trakt proprio usava o vinculo do 1, entao o arquivo gravado "do perfil 2"
-  // carrega a watchlist e o continuar do Trakt do 1 com a identidade certa no
-  // cabecalho. O do perfil 1 estava certo e continua aceito. O formato e o
-  // mesmo: rebaixar o numero da versao no arquivo e o bastante para simular.
+  // (b5) A VERSION 5 CACHE ONLY COUNTS FOR PROFILE 1. Until then profile 2
+  // without its own Trakt used profile 1's link, so the file written "for
+  // profile 2" carries profile 1's Trakt watchlist and continue-watching with
+  // the right identity in the header. Profile 1's was right and is still
+  // accepted. The format is the same: lowering the version number in the file
+  // is enough to simulate it.
   printf("\n==> cache da versao 5: perfil 1 aceito, outro perfil recusado\n");
   { char c[700]; FILE *f; unsigned v5 = 5;
     snprintf(c, sizeof c, "%s/catalogo-rede.bin", dirDados);
@@ -215,9 +220,9 @@ int main(void) {
     confere("v5 do perfil 1 continua aceito", cat_ler_cache(dirPacote) == 1); }
 
 #ifndef NV_CACHE_SEM_APAGAR
-  // cat_apagar_cache: a metade do logout que mora aqui. Compile com
-  // -DNV_CACHE_SEM_APAGAR para rodar este teste contra a versao ANTERIOR ao
-  // conserto, onde a funcao ainda nao existia.
+  // cat_apagar_cache: the half of logout that lives here. Compile with
+  // -DNV_CACHE_SEM_APAGAR to run this test against the version BEFORE the
+  // fix, where the function didn't exist yet.
   printf("\n==> cat_apagar_cache tira o arquivo do disco\n");
   confere("apagou",                         cat_apagar_cache());
   confere("nao ha mais arquivo",           !cacheEmDisco(dirDados, dirPacote));

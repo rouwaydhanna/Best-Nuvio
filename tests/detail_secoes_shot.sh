@@ -1,17 +1,18 @@
 #!/bin/bash
-# Capturas da PAGINA DE TITULO com as duas secoes novas (audiencia e frases),
-# em PNG, sem rede e sem interacao. Nao entra na suite (testa-tudo.sh pula
-# *_shot.sh): precisa de janela GL e de olho humano para julgar.
+# Captures of the TITLE PAGE with the two new sections (audience and quotes), as
+# PNG, with no network and no interaction. Not in the suite (testa-tudo.sh skips
+# *_shot.sh): needs a GL window and a human eye to judge.
 #
 #   bash tests/detail_secoes_shot.sh /tmp/nuvio-detsec
 #
-# Compila tudo MENOS src/main.c e src/detail.c, que a captura inclui — ela
-# precisa do foco, do nivel e da rolagem, que sao estaticos de detail.c, e
-# intercepta extras.h por #define para nao depender de rede nenhuma.
+# Compiles everything EXCEPT src/main.c and src/detail.c, which the capture
+# includes — it needs the focus, the level and the scroll, which are static in
+# detail.c, and it intercepts extras.h by #define so as not to depend on any
+# network.
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA: a captura ESCREVE o cache de
-# serieaud e de seriefrases, e o proprio programa se recusa a rodar se
-# dados_dir() nao for ela.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER: the capture WRITES the serieaud and
+# seriefrases cache, and the program itself refuses to run if dados_dir() isn't
+# it.
 set -eu
 cd "$(dirname "$0")/.."
 

@@ -1,12 +1,13 @@
-// Ver recenviar.h para por que estas telas sairam de dentro de ctxmenu.c.
+// See recenviar.h for why these screens left ctxmenu.c.
 //
-// TRES TELAS NA MESMA MOLDURA, e nao tres modulos: "Para quem?", "O que
-// dizer?" e "Amigos" tem a mesma caixa, o mesmo foco, o mesmo Voltar e a mesma
-// lista rolavel. O que muda entre elas e a lista de linhas e o cabecalho.
+// THREE SCREENS IN THE SAME FRAME, and not three modules: "Para quem?" (To
+// whom?), "O que dizer?" (What to say?) and "Amigos" (Friends) have the same
+// box, the same focus, the same Back and the same scrollable list. What changes
+// between them is the list of rows and the header.
 //
-// O TECLADO NAO MORA AQUI. Digitar o codigo abre teclado.c por cima desta
-// modal, e esta modal so le o resultado — o mesmo contrato que o resto do app
-// usa para camadas empilhadas.
+// THE KEYBOARD DOESN'T LIVE HERE. Typing the code opens teclado.c on top of
+// this modal, and this modal only reads the result — the same contract the
+// rest of the app uses for stacked layers.
 #include "recenviar.h"
 #include "recomenda.h"
 #include "teclado.h"
@@ -22,32 +23,34 @@
 #include <stdio.h>
 #include <string.h>
 
-// MAIS LARGA QUE O MENU DE CONTEXTO (720), e a diferenca tem uma medida por
-// tras: as seis caixas do codigo de pareamento precisam de 646px para caber
-// legiveis a tres metros, e dentro de 720 com 44 de recuo dos dois lados
-// sobravam 632. Encolher a caixa do caractere para caber era desfazer a unica
-// razao de a tela existir.
+// WIDER THAN THE CONTEXT MENU (720), and the difference has a measurement
+// behind it: the six boxes of the pairing code need 646px to fit legibly at
+// three meters, and inside 720 with 44 of inset on both sides only 632 were
+// left. Shrinking the character box to fit would undo the only reason the
+// screen exists.
 #define RE_W        860.0f
 #define RE_PAD       48.0f
-// A LINHA E O BOTAO PRIMARIO DO APP (botoes.h), a mesma pilula de 72 px do
-// menu do cartaz, do menu de visto e da folha de fontes. Aqui ela era um
-// cartao de vidro de 86 px com raio 14 — o dono (23/09/2026): "o accent nao
-// esta no mesmo estilo dos outros menus".
+// THE ROW IS THE APP'S PRIMARY BUTTON (botoes.h), the same 72 px pill as the
+// poster menu, the watched menu and the sources sheet. Here it was a 86 px
+// glass card with radius 14 — the owner (23/09/2026): "o accent nao esta no
+// mesmo estilo dos outros menus" (the accent isn't in the same style as the
+// other menus).
 #define RE_LINHA     BOTAO_H_PRIMARIO
 #define RE_GAP       BOTAO_GAP
 #define RE_RODAPE    70.0f
-#define RE_JANELA     5        // linhas visiveis antes de a lista rolar
+#define RE_JANELA     5        // visible rows before the list scrolls
 #define RE_INTERNO  (RE_W - RE_PAD * 2.0f)
 
-// Caixa de um caractere do codigo. Ver a mesma decisao em teclado.c: separado
-// por caractere para poder ser DITADO ao telefone sem contar letra errada.
+// Box for one character of the code. See the same decision in teclado.c: split
+// per character so it can be DICTATED over the phone without miscounting letters.
 #define RE_COD_W     96.0f
 #define RE_COD_H    116.0f
 #define RE_COD_GAP   14.0f
 
-// LOGO DO TITULO, nunca o poster: a arte horizontal identifica a obra sem
-// repetir a capa que o dono ja viu na tela anterior. Entra no lugar tipografico
-// do nome da obra; no passo da mensagem fica abaixo do nome do destinatario.
+// TITLE LOGO, never the poster: the horizontal art identifies the work without
+// repeating the cover the owner already saw on the previous screen. It enters in
+// the typographic place of the work's name; at the message step it sits below
+// the recipient's name.
 #define RE_LOGO_W   280.0f
 #define RE_LOGO_H    64.0f
 #define RE_LOGO_CAB 184.0f
@@ -56,17 +59,17 @@ enum { RE_PAG_CONTATOS = 0, RE_PAG_MODELOS, RE_PAG_AMIGOS };
 
 static int   aberto, pagina, foco, topo;
 static float anim;
-static int   temItem;              // 0 quando abriu direto na tela de amigos
-static int   voltaParaContatos;    // "Amigos" veio de dentro do envio
+static int   temItem;              // 0 when it opened straight on the friends screen
+static int   voltaParaContatos;    // "Amigos" (Friends) came from inside the send flow
 static CatItem item;               // COPIA; ver recenviar.h
 static RecContato ctts[REC_CONTATOS_MAX];
 static int   nCtts;
 static char  alvoId[96], alvoNome[64];
 static char  aviso[192];
 static Uint32 fecharEm;
-static int   confirmandoRemover = -1;   // indice do contato a remover, ou -1
-// MOLA DO FOCO POR LINHA, como focoAnim em ctxmenu.c: o preenchimento entra
-// no realce em ~120 ms em vez de saltar. Uma posicao por linha possivel.
+static int   confirmandoRemover = -1;   // index of the contact to remove, or -1
+// FOCUS SPRING PER ROW, like focoAnim in ctxmenu.c: the fill enters the
+// highlight in ~120 ms instead of jumping. One slot per possible row.
 #define RE_MAXL (REC_CONTATOS_MAX + 2)
 static float focoAnim[RE_MAXL];
 
@@ -88,9 +91,9 @@ static void abrirComum(void) {
   confirmandoRemover = -1;
   memset(focoAnim, 0, sizeof focoAnim);
   recarregarContatos();
-  // A lista ja esta no aparelho (recomenda.c a guarda do ultimo ciclo); o
-  // pedido em paralelo e para o caso de um amigo ter entrado desde a ultima
-  // sondagem de 60 s.
+  // The list is already on the device (recomenda.c keeps it from the last
+  // cycle); the parallel request is for the case where a friend joined since the
+  // last 60 s probe.
   recomenda_pedir_agora();
   recomenda_envio_limpar();
   recomenda_vinculo_limpar();
@@ -117,20 +120,20 @@ int recenviar_abrir_amigos(void) {
   return 1;
 }
 
-// --- LINHAS DE CADA PAGINA ---------------------------------------------------
+// --- ROWS OF EACH PAGE -------------------------------------------------------
 //
-// UMA FUNCAO PARA CONTAR E UMA PARA ROTULAR, e o desenho e o evento usam as
-// duas. Enquanto isto estava em ctxmenu.c a contagem vivia num `switch` e o
-// rotulo noutro, e a linha extra de "Adicionar um amigo" teria de ser
-// lembrada nos dois.
+// ONE FUNCTION TO COUNT AND ONE TO LABEL, and both the drawing and the event
+// use both. While this was in ctxmenu.c the count lived in one `switch` and the
+// label in another, and the extra "Adicionar um amigo" (Add a friend) row would
+// have had to be remembered in both.
 
-// Na tela de contatos a ULTIMA linha e sempre "Adicionar um amigo" — inclusive
-// (e principalmente) quando a lista esta vazia. Uma tela que so diz "nao ha
-// ninguem" e uma porta fechada.
+// On the contacts screen the LAST row is always "Adicionar um amigo" (Add a
+// friend) — including (and especially) when the list is empty. A screen that
+// only says "there is nobody" is a closed door.
 static int nLinhas(void) {
   if (pagina == RE_PAG_CONTATOS) return nCtts + 1;
   if (pagina == RE_PAG_MODELOS)  return REC_MODELOS;
-  return 2 + nCtts;   // procurar no Trakt, digitar codigo, e cada contato
+  return 2 + nCtts;   // search on Trakt, type a code, and each contact
 }
 
 static const char *rotulo(int i) {
@@ -145,9 +148,9 @@ static const char *rotulo(int i) {
   if (i == 1) return "Digitar o código de um amigo";
   if (i - 2 >= nCtts) return "";
   if (confirmandoRemover == i - 2) {
-    // DUAS CONFIRMACOES PARA APAGAR, e a segunda e a propria linha: um OK
-    // distraido numa lista de nomes nao pode desfazer um vinculo que custou
-    // um codigo ditado por telefone. O servidor apaga os DOIS lados.
+    // TWO CONFIRMATIONS TO DELETE, and the second is the row itself: a distracted
+    // OK on a list of names can't undo a link that cost a code dictated over the
+    // phone. The server deletes BOTH sides.
     snprintf(buf, sizeof buf, i18n("Remover %s? OK confirma"), ctts[i - 2].nome);
     return buf;
   }
@@ -187,8 +190,8 @@ static void aplicar(void) {
     return;
   }
   if (pagina == RE_PAG_MODELOS) {
-    // O INDICE DO MODELO E O QUE VIAJA, nao a frase: assim a mesma
-    // recomendacao chega em portugues numa TV e em ingles na outra.
+    // THE TEMPLATE INDEX IS WHAT TRAVELS, not the phrase: that way the same
+    // recommendation arrives in Portuguese on one TV and in English on the other.
     if (recomenda_enviar(&item, alvoId, foco, "")) {
       snprintf(aviso, sizeof aviso, i18n("Enviando para %s..."), alvoNome);
     } else {
@@ -224,15 +227,15 @@ void recenviar_evento(const SDL_Event *e) {
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
-  // Repeticao automatica NUNCA e uma segunda escolha: quem quer clicar duas
-  // vezes solta e aperta de novo. Sem isto, o OK ainda afundado que veio do
-  // menu de contexto escolheria o primeiro amigo da lista sozinho.
+  // Auto-repeat is NEVER a second choice: whoever wants to click twice releases
+  // and presses again. Without this, the still-held OK that came from the
+  // context menu would pick the first friend in the list on its own.
   if (e->key.repeat && teclaOk(k)) return;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || k == SDLK_LEFT ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) {
-    // VOLTA UM PASSO, e nao fecha a modal: quem errou o amigo quer trocar de
-    // amigo, nao recomecar do cartaz.
+    // GOES BACK ONE STEP, and doesn't close the modal: whoever got the friend
+    // wrong wants to change friends, not start over from the poster.
     if (confirmandoRemover >= 0) { confirmandoRemover = -1; return; }
     if (pagina == RE_PAG_MODELOS)  { irPara(RE_PAG_CONTATOS); return; }
     if (pagina == RE_PAG_AMIGOS && voltaParaContatos) {
@@ -263,23 +266,23 @@ void recenviar_atualizar(float dt, Uint32 agora) {
                     dt, NV_MOLA_FOCO); }
   if (!aberto) return;
 
-  // A LISTA E RELIDA POR QUADRO, e nao so na abertura. O fio de recomenda.c
-  // sonda a cada 60 s e um amigo pode entrar com esta tela aberta — e, mais
-  // comum, entra por causa do "procurar no Trakt" ou do codigo que acabou de
-  // ser digitado. Custa um mutex e um memcpy de ate 40 registros, so enquanto
-  // a modal esta em pe.
+  // THE LIST IS REREAD PER FRAME, and not only on opening. The recomenda.c
+  // thread probes every 60 s and a friend can join with this screen open — and,
+  // more commonly, joins because of the "search on Trakt" or the code that was
+  // just typed. It costs a mutex and a memcpy of up to 40 records, only while
+  // the modal is up.
   recarregarContatos();
 
-  // O CODIGO DIGITADO VIRA UM PEDIDO SO QUANDO O TECLADO FECHA, e nao a cada
-  // tecla: teclado_resultado() e consumido na leitura, entao este bloco roda
-  // uma vez por confirmacao.
+  // THE TYPED CODE BECOMES A REQUEST ONLY WHEN THE KEYBOARD CLOSES, and not on
+  // every key: teclado_resultado() is consumed on read, so this block runs once
+  // per confirmation.
   { int r = teclado_resultado();
     if (r == TECLADO_PRONTO && !recomenda_vincular(teclado_texto()))
       snprintf(aviso, sizeof aviso, "%s",
                i18n("O código tem 6 letras ou números.")); }
 
-  // O RESULTADO VEM DO FIO de recomenda.c, nao daqui: esta tela so le o estado
-  // e o transforma na frase curta do rodape.
+  // THE RESULT COMES FROM recomenda.c's THREAD, not from here: this screen only
+  // reads the state and turns it into the short phrase in the footer.
   est = recomenda_vinculo_estado();
   if (est == REC_VINC_INDO) {
     snprintf(aviso, sizeof aviso, "%s", i18n("Procurando esse código..."));
@@ -309,9 +312,9 @@ void recenviar_atualizar(float dt, Uint32 agora) {
     int n = recomenda_trakt_achados();
     if (n > 0) snprintf(aviso, sizeof aviso,
                         i18n("%d amigo(s) do Trakt entraram na lista"), n);
-    // A FRASE HONESTA, e nao "nada encontrado": o motivo de zero nao e uma
-    // falha de busca, e que ninguem que ele segue instalou o app ainda — e e
-    // isso que ele precisa saber para ir atras do codigo.
+    // THE HONEST PHRASE, and not "nothing found": the reason for zero is not a
+    // search failure, it is that nobody he follows has installed the app yet —
+    // and that is what he needs to know to go chase the code.
     else snprintf(aviso, sizeof aviso, "%s",
                   i18n("Ninguém que você segue no Trakt usa o Nuvio ainda."));
     recomenda_trakt_limpar();
@@ -341,8 +344,9 @@ void recenviar_atualizar(float dt, Uint32 agora) {
 
 // --- DESENHO -----------------------------------------------------------------
 
-// Logo normalizado do catalogo. SVG sem rasterizador e tratado como ausencia;
-// neste caso o titulo tipografico toma o lugar da arte, sem reservar um buraco.
+// Normalized logo from the catalog. An SVG without a rasterizer is treated as
+// absent; in that case the typographic title takes the art's place, without
+// reserving a hole.
 static const char *urlLogoTitulo(void) {
   static char url[512];
   const char *u;
@@ -376,22 +380,22 @@ static void desenhaLogo(const char *url, GLuint tex, float x, float y,
   }
 }
 
-// As seis caixas do codigo. Centradas em `larg` a partir de `x`.
+// The six code boxes. Centered in `larg` starting from `x`.
 static float desenhaCodigo(float x, float y, float larg, float a) {
   const char *cod = recomenda_meu_codigo();
   int i, n = 6;
   float bw = RE_COD_W;
-  // ALINHADO A ESQUERDA, como todo o resto do cartao. Centrado dentro da
-  // largura util, o bloco de seis caixas nascia ~60px a direita do paragrafo
-  // que o explica, e na captura os dois brigavam por uma margem so.
+  // LEFT-ALIGNED, like everything else on the card. Centered within the usable
+  // width, the block of six boxes was born ~60px to the right of the paragraph
+  // that explains it, and in the capture the two fought over one margin.
   if (bw * (float)n + RE_COD_GAP * (float)(n - 1) > larg)
     bw = (larg - RE_COD_GAP * (float)(n - 1)) / (float)n;
   for (i = 0; i < n; i++) {
     GfxRect b = { x, y, bw, RE_COD_H };
     char ch[2];
-    // O RAIO DO gfx_cor E FRACAO DA ALTURA, nao pixel. Um "14" aqui viraria
-    // uma pilula de 116px de alto — e foi assim que a primeira versao deste
-    // recurso saiu na foto.
+    // gfx_cor's RADIUS IS A FRACTION OF THE HEIGHT, not pixels. A "14" here would
+    // become a 116px-tall pill — and that is how the first version of this
+    // feature came out in the photo.
     gfx_cor(b, 14.0f / RE_COD_H, 1.0f, 1.0f, 1.0f, 0.10f * a);
     if ((int)strlen(cod) == n) {
       TxtLinha t;
@@ -405,31 +409,33 @@ static float desenhaCodigo(float x, float y, float larg, float a) {
   return RE_COD_H;
 }
 
-// O contato da linha `i` desta pagina, ou NULL quando a linha e uma acao.
+// The contact of row `i` of this page, or NULL when the row is an action.
 static const RecContato *contatoDaLinha(int i) {
   if (pagina == RE_PAG_CONTATOS) return (i >= 0 && i < nCtts) ? &ctts[i] : NULL;
   if (pagina == RE_PAG_AMIGOS)   return (i >= 2 && i - 2 < nCtts) ? &ctts[i - 2] : NULL;
   return NULL;
 }
 
-// Cabecalho "Seus amigos" entre as duas acoes e a lista, na tela de amigos
-// (dono, 20/09/2026: "separar com o titulo que sao amigos ja adicionados").
+// "Seus amigos" (Your friends) header between the two actions and the list, on
+// the friends screen (owner, 20/09/2026: "separar com o titulo que sao amigos
+// ja adicionados" — separate with the title that they are already-added friends).
 #define RE_SECAO 44.0f
 static float secaoAntes(int i) {
   return (pagina == RE_PAG_AMIGOS && i == 2 && nCtts > 0) ? RE_SECAO : 0.0f;
 }
 
-// A LINHA: a superficie do botao primario (botao_superficie — repouso cinza
-// tingido, foco na cor de realce com a luz difusa por tras, raio pilula e sem
-// anel) e o rotulo na tinta que ela devolve. So nao e botao_pilula porque a
-// linha do amigo leva a FOTO dele, encaixada na pilula com 8 px de folga.
+// THE ROW: the primary button's surface (botao_superficie — rest tinted gray,
+// focus in the highlight color with diffuse light behind, pill radius and no
+// ring) and the label in the ink it returns. It is only not botao_pilula
+// because the friend's row carries their PHOTO, fitted into the pill with 8 px
+// of slack.
 static void desenhaLinha(float x, float y, const char *rot, float f,
                          float a, const RecContato *c) {
   GfxRect r = { x, y, RE_INTERNO, RE_LINHA };
   float tx = r.x + BOTAO_PAD_X;
   int cor = botao_superficie(r, f, a);
-  // FOTO DO AMIGO (ou a inicial), como na aba Social: a linha so com o nome
-  // nao dizia quem era.
+  // FRIEND'S PHOTO (or the initial), as in the Social tab: the row with only the
+  // name didn't say who it was.
   if (c) {
     float d = RE_LINHA - 16.0f;
     GfxRect av = { r.x + 8.0f, y + 8.0f, d, d };
@@ -455,16 +461,16 @@ void recenviar_desenhar(Uint32 agora) {
   logo = urlLogoTitulo();
   logoTex = logo ? tex_obter_larg(logo, RE_LOGO_W) : 0;
 
-  // ALTURA DO CABECALHO, por pagina. A de amigos carrega as seis caixas do
-  // codigo e duas linhas de explicacao; as outras duas carregam so o titulo e
-  // a pergunta. Uma altura unica deixaria um buraco de 200px nas duas.
+  // HEADER HEIGHT, per page. The friends one carries the six code boxes and two
+  // lines of explanation; the other two carry only the title and the question.
+  // A single height would leave a 200px hole in the other two.
   //
-  // O logo acompanha os dois passos do envio, preservando a mesma moldura.
+  // The logo follows both steps of the send flow, keeping the same frame.
   //
-  // 170 SEM LOGO, e nao 120: chapeu + titulo + meta ja chegam a ~118, e com
-  // 120 a pergunta ("Para quem?") caia POR BAIXO da primeira linha. No passo da
-  // mensagem com logo o nome do amigo vem antes da arte, e a pilha e ~30 px
-  // mais alta que no passo dos contatos.
+  // 170 WITHOUT LOGO, and not 120: hat + title + meta already reach ~118, and
+  // with 120 the question ("Para quem?", To whom?) fell BELOW the first line. In
+  // the message step with a logo the friend's name comes before the art, and
+  // the stack is ~30 px taller than in the contacts step.
   cabTopo = !logo ? 170.0f
           : pagina == RE_PAG_MODELOS ? RE_LOGO_CAB + 30.0f : RE_LOGO_CAB;
   if (pagina == RE_PAG_AMIGOS)          cab = 162.0f + RE_COD_H + 112.0f;
@@ -479,8 +485,8 @@ void recenviar_desenhar(Uint32 agora) {
   y += (1.0f - a) * 40.0f;
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * anim);
-  // O CARTAO FLUTUANTE DO MENU DO CARTAZ (ctxmenu.c): mesmo fundo, cantos de
-  // 28 px pelo menor lado e a luz de realce entrando pelo canto de cima.
+  // THE POSTER MENU'S FLOATING CARD (ctxmenu.c): same background, 28 px corners
+  // by the shorter side and the highlight light coming in from the top corner.
   { GfxRect p = { x, y, RE_W, alt };
     float ar, ag, ab, menor = alt < RE_W ? alt : RE_W, raio = 28.0f / menor;
     ajustes_acento(&ar, &ag, &ab);
@@ -502,21 +508,23 @@ void recenviar_desenhar(Uint32 agora) {
     pergunta = "O que dizer?";
   }
 
-  // O LOGO ocupa o lugar do titulo, nao uma coluna de cartaz. Na tela de
-  // mensagem ele vem depois do nome do destinatario para manter a hierarquia.
+  // THE LOGO takes the title's place, not a poster column. On the message screen
+  // it comes after the recipient's name to keep the hierarchy.
   hx = x + RE_PAD; hw = RE_INTERNO;
   hy = y + RE_PAD;
   if (!logo) {
-    // O CHAPEU SO SOBREVIVE ONDE NAO HA LOGO, e a razao e que ele e a METADE
-    // REPETIDA do cabecalho. "RECOMENDAR A UM AMIGO" e "Para quem?" dizem a
-    // mesma coisa — a um amigo, para quem — e duas linhas dizendo a mesma coisa
-    // em volta do titulo sao o que faz um cartao parecer formulario.
+    // THE HAT ONLY SURVIVES WHERE THERE IS NO LOGO, and the reason is that it is
+    // the REPEATED HALF of the header. "RECOMENDAR A UM AMIGO" (RECOMMEND TO A
+    // FRIEND) and "Para quem?" (To whom?) say the same thing — to a friend, to
+    // whom — and two lines saying the same thing around the title are what make
+    // a card look like a form.
     //
-    // DAS DUAS, A PERGUNTA E A QUE FICA: ela MUDA entre os dois passos ("Para
-    // quem?" e "O que dizer?"), entao e ela que diz onde a pessoa esta no
-    // gesto; o chapeu e igual nos dois e ja foi dito pelo item de menu que
-    // abriu isto, um toque atras. Na tela de AMIGOS ele continua, porque la nao
-    // ha logo e "AMIGOS" e a unica linha que nomeia a tela.
+    // OF THE TWO, THE QUESTION IS THE ONE THAT STAYS: it CHANGES between the two
+    // steps ("Para quem?" and "O que dizer?", What to say?), so it is the one that
+    // says where the person is in the gesture; the hat is the same in both and
+    // was already said by the menu item that opened this, one tap back. On the
+    // FRIENDS screen it stays, because there is no logo there and "AMIGOS" is
+    // the only line that names the screen.
     TxtLinha t = txt_linha(TXT_CAPTION2, chapeu, 174, 178, 188, 255);
     txt_desenhar_alpha(t, hx, hy, a * 0.95f);
     hy += 28.0f;
@@ -532,17 +540,17 @@ void recenviar_desenhar(Uint32 agora) {
       hy += t.h + 8.0f;
     }
   } else {
-    // No passo do amigo o nome dele continua primeiro; a marca do filme ocupa
-    // a linha seguinte. Sem logo, o titulo escrito e o fallback.
+    // In the friend step their name still comes first; the movie's brand takes
+    // the next line. Without a logo, the written title is the fallback.
     hy += txt_bloco(TXT_HEADLINE, titulo, 245, 248, 255, hx, hy, hw, 46.0f,
                     a, 2) + 6.0f;
     if (logo) {
       desenhaLogo(logo, logoTex, hx, hy, item.titulo, a);
       hy += RE_LOGO_H + 6.0f;
     }
-    // Na tela de AMIGOS nao ha subtitulo: o nome da obra ali nao responde a
-    // nada ("Adicionar um amigo") e empurrava "Seu codigo" para cima das
-    // caixas do codigo.
+    // On the FRIENDS screen there is no subtitle: the work's name there answers
+    // nothing ("Adicionar um amigo", Add a friend) and pushed "Seu codigo" (Your
+    // code) up over the code boxes.
     { const char *sub = pagina == RE_PAG_AMIGOS ? ""
                          : pagina == RE_PAG_CONTATOS ? item.meta
                          : logo ? item.meta : item.titulo;
@@ -552,24 +560,27 @@ void recenviar_desenhar(Uint32 agora) {
         txt_desenhar_alpha(t, hx, hy, a * 0.95f);
         hy += t.h + 8.0f;
       } }
-    // A PERGUNTA DESCE PARA JUNTO DA LISTA, e nao segue o fluxo do titulo. Ela
-    // e o ROTULO DA LISTA, nao a terceira linha da identificacao da obra: com
-    // ela colada em "1994 · 2h22" as duas viravam um paragrafo cinza de duas
-    // linhas e a pergunta perdia o que ela rotula. Ancorada a 50px do fim do
-    // cabecalho ela fica a ~22px da primeira linha, ou seja, mais perto do que
-    // ela pergunta do que do que ela nao pergunta.
+    // THE QUESTION GOES DOWN NEXT TO THE LIST, and doesn't follow the title's
+    // flow. It is the LIST'S LABEL, not the third line of the work's
+    // identification: with it stuck to "1994 · 2h22" the two became a gray
+    // two-line paragraph and the question lost what it labels. Anchored 50px
+    // from the end of the header it sits ~22px from the first row, that is,
+    // closer to what it asks about than to what it doesn't ask about.
     //
-    // E um PISO, nao uma posicao: com titulo de duas linhas mais a meta o fluxo
-    // ja chega em 182 e passa a mandar. Sem o max o texto se sobreporia.
+    // It is a FLOOR, not a position: with a two-line title plus the meta the
+    // flow already reaches 182 and takes over. Without the max the text would
+    // overlap.
     //
-    // NO ESTADO VAZIO ELA NAO DESCE. Ali quem ocupa o fim do cabecalho e o
-    // bloco "Nenhum amigo ainda", e a pergunta empurrada para baixo encostava
-    // nele a 8px — as duas viravam um paragrafo so na captura. Sem a ancora a
-    // pergunta fica junto do titulo e sobram 55px ate o bloco, que e a mesma
-    // respiracao das outras telas.
+    // IN THE EMPTY STATE IT DOESN'T GO DOWN. There, what occupies the end of the
+    // header is the "Nenhum amigo ainda" (No friends yet) block, and the question
+    // pushed down touched it at 8px — the two became a single paragraph in the
+    // capture. Without the anchor the question stays next to the title and 55px
+    // are left up to the block, which is the same breathing room as the other
+    // screens.
     //
-    // NA TELA DE AMIGOS TAMPOUCO: la a pergunta ("Seu codigo") rotula as caixas
-    // do codigo, que comecam a 120 px — a ancora a punha em cima delas.
+    // ON THE FRIENDS SCREEN EITHER: there the question ("Seu codigo", Your code)
+    // labels the code boxes, which start at 120 px — the anchor put it on top of
+    // them.
     if (!(pagina == RE_PAG_CONTATOS && nCtts == 0) && pagina != RE_PAG_AMIGOS) {
       float ancora = y + RE_PAD + cabTopo - 50.0f;
       if (hy < ancora) hy = ancora;
@@ -581,35 +592,37 @@ void recenviar_desenhar(Uint32 agora) {
   if (pagina == RE_PAG_AMIGOS) {
     float cy = y + RE_PAD + 120.0f;
     cy += desenhaCodigo(x + RE_PAD, cy, RE_INTERNO, a) + 16.0f;
-    // EM BLOCO pelo mesmo motivo do estado vazio: em ingles a frase e mais
-    // longa que em portugues, e uma linha cortada perde o fim.
+    // AS A BLOCK for the same reason as the empty state: in English the phrase is
+    // longer than in Portuguese, and a cut line loses its end.
     cy += txt_bloco(TXT_CAPTION,
         recomenda_meu_codigo()[0]
           ? "Dite este código ao seu amigo. Ele digita aqui e vocês dois viram contatos."
-          // SEM CODIGO AINDA NAO E ERRO: /v1/eu ainda nao respondeu, e isso e
-          // normal nos primeiros segundos do arranque ou com a TV sem rede.
+          // NO CODE YET IS NOT AN ERROR: /v1/eu hasn't answered yet, and that is
+          // normal in the first seconds of startup or with the TV offline.
           : "Seu código aparece assim que a TV falar com o serviço.",
         200, 204, 214, x + RE_PAD, cy, RE_INTERNO, 30.0f, a * 0.95f, 2) + 6.0f;
-    // A LINHA DO TRAKT SEGUE O BLOCO, e nao um deslocamento fixo: em ingles a
-    // frase de cima passa para duas linhas e as duas se sobreporiam.
+    // THE TRAKT LINE FOLLOWS THE BLOCK, and not a fixed offset: in English the
+    // phrase above goes to two lines and the two would overlap.
     { TxtLinha t = txt_linha_corta(TXT_CAPTION2,
           "Amigos do Trakt entram sozinhos quando instalarem o app.",
           160, 164, 175, 255, RE_INTERNO);
       txt_desenhar_alpha(t, x + RE_PAD, cy, a * 0.88f); }
   } else if (pagina == RE_PAG_CONTATOS && nCtts == 0) {
-    // O ESTADO VAZIO DIZ POR QUE, e nao so "vazio". A lista esta vazia porque
-    // o vinculo do Trakt so alcanca quem JA usa o servico — e a frase antiga
-    // ("Amigos do Trakt entram sozinhos") dizia a metade que faz parecer que o
-    // aplicativo esta quebrado, ja que eles nao entraram.
-    // EM BLOCO, e nao numa linha cortada: a frase tem duas oracoes e a primeira
-    // versao saiu na captura terminando em "Para os..." — ou seja, a metade
-    // que diz O QUE FAZER era justamente a que nao cabia.
-    // ABAIXO DO CABECALHO E EM LARGURA CHEIA, e nao numa coluna: sao duas
-    // oracoes que ja usavam os 764px inteiros, e espremidas em 634 ao lado do
-    // espremidas numa coluna virariam tres linhas — uma a mais do que aceita, ou
-    // seja, o fim da frase (o que FAZER) sumiria de novo. Os deslocamentos
-    // seguem `cabTopo` em vez dos 120 cravados de antes, senao o bloco
-    // atravessaria o cabecalho.
+    // THE EMPTY STATE SAYS WHY, and not just "empty". The list is empty because
+    // the Trakt link only reaches those who ALREADY use the service — and the old
+    // phrase ("Amigos do Trakt entram sozinhos", Trakt friends join by themselves)
+    // said the half that makes it look like the application is broken, since
+    // they didn't join.
+    // AS A BLOCK, and not on one cut line: the phrase has two clauses and the
+    // first version came out in the capture ending in "Para os..." — that is, the
+    // half that says WHAT TO DO was precisely the one that didn't fit.
+    // BELOW THE HEADER AND AT FULL WIDTH, and not in a column: they are two
+    // clauses that already used the whole 764px, and squeezed into 634 beside
+    // the
+    // squeezed into a column they would become three lines — one more than is
+    // accepted, that is, the end of the phrase (what to DO) would vanish again.
+    // The offsets follow `cabTopo` instead of the hardcoded 120 of before,
+    // otherwise the block would cross the header.
     TxtLinha t1 = txt_linha(TXT_CALLOUT, "Nenhum amigo ainda",
                             240, 242, 248, 255);
     txt_desenhar_alpha(t1, x + RE_PAD, y + RE_PAD + cabTopo - 14.0f, a * 0.96f);
@@ -645,7 +658,7 @@ void recenviar_desenhar(Uint32 agora) {
   { TxtLinha t = txt_linha(TXT_CAPTION2, rodape, 155, 159, 169, 255);
     txt_desenhar_alpha(t, x + RE_PAD, y + alt - RE_PAD - t.h, a * 0.86f); }
 
-  // O teclado fica POR CIMA desta modal, e nao no lugar dela: ele e uma
-  // pergunta curta sobre a tela que continua valendo atras.
+  // The keyboard sits ON TOP of this modal, and not in its place: it is a short
+  // question about the screen that remains valid behind it.
   teclado_desenhar(agora);
 }

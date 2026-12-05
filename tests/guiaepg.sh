@@ -1,6 +1,6 @@
 #!/bin/bash
-# Guia de TV: casamento nome-do-addon -> canal da grade XMLTV, e as consultas
-# "agora"/"a seguir". Ver tests/guiaepg.c.
+# TV Guide: matching addon-name -> XMLTV grid channel, and the
+# "now"/"next" queries. See tests/guiaepg.c.
 #
 #   bash tests/guiaepg.sh
 set -eu

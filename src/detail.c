@@ -1,24 +1,26 @@
-// Tela de detalhe do titulo, no layout do APP WEB (sessao LOGADA).
+// Title detail screen, in the layout of the WEB APP (LOGGED-IN session).
 //
-// O port comecou copiando o app da Apple TV, e cada pedaco dessa heranca foi
-// sendo devolvido a medida que o web era MEDIDO. O que restava dela ate agora
-// era tudo o que fica abaixo da dobra — pilulas de temporada de 236x63, card de
-// episodio com o texto ABAIXO da miniatura, secoes "Trailers", "Como assistir"
-// e "Sobre". Nada disso existe no web. O que existe, medido em 1920x1080 na
-// serie "Silo" com o perfil do dono:
+// The port started by copying the Apple TV app, and every piece of that
+// heritage has been handed back as the web app was MEASURED. What was left of
+// it until now was everything below the fold — 236x63 season pills, an episode
+// card with the text BELOW the thumbnail, "Trailers", "Como assistir" and
+// "Sobre" sections. None of that exists on the web. What does exist, measured
+// at 1920x1080 on the series "Silo" with the owner's profile:
 //
-//   1. A tela e UM documento rolavel de 2144px de altura. O hero ocupa os
-//      primeiros 1080 e ROLA junto: nao ha cabecalho fixo nem logo centralizado
-//      no topo. Descer nao "estica" nada — apenas rola.
-//   2. As secoes sao quatro: abas de temporada (269x80), fileira de episodios
-//      (cards 640x422 com o texto DENTRO da miniatura), abas de informacao
-//      ("Criador e elenco | Avaliacoes | Mais como este | Trailer") e a fileira
-//      de elenco (avatar 140 redondo).
-//   3. Rolar leva o topo do grupo focado a 33% da altura util (40% nas abas de
-//      informacao). Isto esta no fonte do web (DETAIL_ROW_FOCUS_TARGET) e foi
-//      conferido medindo o scrollTop nos quatro grupos.
-//   4. Ao rolar, a arte de fundo NAO desfoca: ela vai a 15% de opacidade em
-//      0.8s. O desfoque gaussiano era do app da Apple TV.
+//   1. The screen is ONE scrollable document 2144px tall. The hero takes the
+//      first 1080 and SCROLLS along: there is no fixed header nor a centered
+//      logo at the top. Going down does not "stretch" anything — it just
+//      scrolls.
+//   2. There are four sections: season tabs (269x80), row of episodes
+//      (640x422 cards with the text INSIDE the thumbnail), information tabs
+//      ("Criador e elenco | Avaliacoes | Mais como este | Trailer") and the
+//      cast row (round 140 avatar).
+//   3. Scrolling takes the top of the focused group to 33% of the usable
+//      height (40% on the information tabs). This is in the web source
+//      (DETAIL_ROW_FOCUS_TARGET) and was verified by measuring scrollTop in
+//      the four groups.
+//   4. When scrolling, the background art does NOT blur: it goes to 15%
+//      opacity in 0.8s. The gaussian blur belonged to the Apple TV app.
 #include "detail.h"
 #include "episodios.h"
 #include "fontepref.h"
@@ -64,54 +66,59 @@
 #include "ponteiro.h"
 static void ponteiroDetalhe(int r, int c);   // ponteiro do Magic Remote (#99)
 
-// Teto de itens por secao. 24 e nao 8: uma temporada de "Silo" tem 10
-// episodios e o vetor de 8 escondia os dois ultimos — a lista parecia menor do
-// que a serie e.
-// Teto ANTIGO: 24. Como a lista de episodios e UNICA (todas as temporadas
-// juntas, ver irParaTemporada), 24 nao cobre nem uma serie media: da terceira
-// temporada em diante os episodios sumiam do foco e a aba de temporada nao
-// achava para onde ir.
+// Ceiling of items per section. 24 and not 8: one season of "Silo" has 10
+// episodes and the array of 8 hid the last two — the list looked shorter than
+// the series was.
+// OLD ceiling: 24. Since the episode list is SINGLE (all seasons together, see
+// irParaTemporada), 24 does not even cover an average series: from the third
+// season on the episodes dropped out of focus and the season tab found nowhere
+// to go.
 #define N_ITENS    240
-// SEIS secoes, mas nenhum titulo usa as seis: serie acende as quatro primeiras
-// e filme acende as tres ultimas. As que nao valem para o tipo devolvem 0 em
-// secaoN, e focus_mover PULA fileira vazia — entao a ordem do enum ja entrega a
-// ordem visual certa nos dois casos, sem tabela de tradusao no meio:
-//   serie -> Temporadas, Episodios, Abas, Elenco
-//   filme -> Elenco, Trailers, Detalhes
-// Cartao de "Recomendacoes" e de "Comentarios". Ficavam junto das funcoes que
-// os desenham, la embaixo; subiram porque larguraItem e xItem, no topo,
-// precisam deles para posicionar as SECOES novas.
+// SIX sections, but no title uses all six: a series lights up the first four
+// and a movie lights up the last three. The ones that do not apply to the type
+// return 0 in secaoN, and focus_mover SKIPS an empty row — so the enum order
+// already delivers the right visual order in both cases, with no translation
+// table in between:
+//   series -> Seasons, Episodes, Tabs, Cast
+//   movie  -> Cast, Trailers, Details
+// "Recomendacoes" and "Comentarios" cards. They used to sit next to the
+// functions that draw them, down below; they moved up because larguraItem and
+// xItem, at the top, need them to position the new SECTIONS.
 #define REL_CARD_W   212.0f
 #define REL_CARD_H   318.0f
 #define REL_CARD_GAP  32.0f
 
-// Cartao de produtora/rede: o dobro aproximado do `.detail-company-card` do web
-// (180x70 em px de CSS) — na TV 1080p os cards medem em torno disto.
+// Production company/network card: roughly double the web's
+// `.detail-company-card` (180x70 CSS px) — on a 1080p TV the cards measure
+// around this.
 #define EST_CARD_W   240.0f
 #define EST_CARD_H   100.0f
 #define EST_GAP       18.0f
-#define EST_TITULO_H  46.0f   // linha do titulo proprio na serie
-// MEDIDO na referencia (TCL, 1920x1080): cartao 722x466, vao 25, canto 20.
-// 722x466 era o MEDIDO na TCL; o dono, olhando a C9 em 19/09/2026, mandou
-// encolher ("ta gigante") — o mesmo veredito dos botoes do detalhe na 1.3.2.
-// 600x340 mantem a proporcao e as seis linhas de texto com leading de 30.
+#define EST_TITULO_H  46.0f   // line of the series' own title
+// MEASURED on the reference (TCL, 1920x1080): card 722x466, gap 25, corner 20.
+// 722x466 was what was MEASURED on the TCL; the owner, looking at the C9 on
+// 19/09/2026, said to shrink it ("ta gigante") — the same verdict as the
+// detail buttons in 1.3.2. 600x340 keeps the proportion and the six lines of
+// text with a leading of 30.
 #define COM_CARD_W   600.0f
 #define COM_CARD_H   340.0f
 #define COM_PAD       24.0f
 #define COM_CARD_GAP  22.0f
-// Altura da CHAMADA das duas secoes sob demanda: a linha do titulo (TXT_HEADLINE,
-// 38), a da procedencia e a do custo (TXT_DET_META2, 23), com os mesmos vaos
-// que o cabecalho dos proprios modulos usa. Constante e nao medida por txt_linha
-// porque ela entra em alturaSecao, que roda no empilhamento de todo quadro.
+// Height of the HEADER of the two on-demand sections: the title line
+// (TXT_HEADLINE, 38), the provenance line and the cost line (TXT_DET_META2,
+// 23), with the same gaps that the modules' own header uses. A constant and
+// not measured by txt_linha because it goes into alturaSecao, which runs in
+// the stacking of every frame.
 #define CHAMADA_H    124.0f
-// Vao entre os tres graficos de audiencia. O mesmo NV_DETF_SEC_GAP que separa
-// secoes de filme: os tres paineis tem cabecalho proprio e leem como tres
-// blocos, nao como um bloco de tres partes.
+// Gap between the three audience charts. The same NV_DETF_SEC_GAP that
+// separates movie sections: the three panels have their own header and read as
+// three blocks, not as one block of three parts.
 #define AUD_GAP       64.0f
-// Divisao do par frases | ficha. 1040 e a largura do bloco de texto do heroi
-// (NV_DETW2_TEXTO_W) e dos "Detalhes do Filme", e os 592 que sobram sao
-// exatamente a largura em que a ficha de producao foi desenhada e julgada (ver
-// a nota no fim de seriefrases.c). 1040 + 96 + 592 = 1728, a faixa inteira.
+// Split of the quotes | fact-sheet pair. 1040 is the width of the hero's text
+// block (NV_DETW2_TEXTO_W) and of the "Detalhes do Filme", and the 592 left
+// over is exactly the width at which the production sheet was drawn and judged
+// (see the note at the end of seriefrases.c). 1040 + 96 + 592 = 1728, the
+// whole strip.
 #define FR_COL_W    1040.0f
 #define FR_COL_GAP    96.0f
 
@@ -121,37 +128,40 @@ static void ponteiroDetalhe(int r, int c);   // ponteiro do Magic Remote (#99)
 static HomeItem item;
 static int  aberto = 0, saindo = 0;
 static int  idx = 0;                 // titulo atual dentro do acervo
-// A IDENTIDADE do titulo aberto, e uma copia dele. Ver revalidarIdx.
+// The IDENTITY of the open title, and a copy of it. See revalidarIdx.
 static char idxImdb[24];
 static CatItem idxCopia;
 static int  idxTemCopia;
-// Ultima revisao do catalogo que esta pagina ja tratou. Ver detail_atualizar.
+// Last catalog revision this page has already handled. See detail_atualizar.
 static unsigned revistaVista;
-// O tipo (serie ou nao) com que os extras foram pedidos nesta abertura. Item
-// de tipo incerto ("anime" de catalogo do AIOMetadata) abre como filme e o
-// /meta o resolve como serie depois (descoberta.c, buscarEps): ai os extras
-// sao repedidos por /tv e /shows. Ver o laco de atualizacao.
+// The type (series or not) with which the extras were requested in this
+// opening. An item of uncertain type ("anime" from the AIOMetadata catalog)
+// opens as a movie and /meta resolves it as a series later (descoberta.c,
+// buscarEps): then the extras are re-requested via /tv and /shows. See the
+// update loop.
 static int extrasSerie;
-static float t = 0.0f;               // 0 = card na home, 1 = tela cheia
-// Dois estados, nao tres: o hero (nivel 0) e a pagina rolada (nivel 1). O
-// nivel intermediario "cartao vira tela cheia" so fazia sentido enquanto havia
-// cartao; no web a tela ja nasce cheia.
+static float t = 0.0f;               // 0 = card on the home, 1 = full screen
+// Two states, not three: the hero (level 0) and the scrolled page (level 1).
+// The intermediate level "card becomes full screen" only made sense while
+// there was a card; on the web the screen is born full.
 static int  nivel = 0;
-// Ficha da pessoa por cima da tela de titulo. Nao e um `nivel` a mais porque
-// nao e um estado da MESMA pagina: e outra tela, que aparece e sai inteira.
+// Person sheet on top of the title screen. It is not one more `nivel` because
+// it is not a state of the SAME page: it is another screen, which appears and
+// leaves whole.
 static int  pessoaAberta;
 static int  pessoaFoco;
-// Primeira LINHA visivel da filmografia. A grade tem 6 por linha e cabem duas
-// linhas na tela; sem isto o resto dos creditos era cortado sem aviso.
+// First visible ROW of the filmography. The grid has 6 per row and two rows
+// fit on screen; without this the rest of the credits was cut off without
+// warning.
 static int  pessoaLinha;
 static int  pedAbrir = -1;
-// Foco DENTRO da aba "Mais como este", que e uma lista vertical propria e nao
-// uma das fileiras horizontais do focus.c.
+// Focus INSIDE the "Mais como este" tab, which is its own vertical list and
+// not one of the horizontal rows of focus.c.
 static int  relFoco;
-// Temporada escolhida no painel de notas por episodio (indice em extras).
+// Season chosen in the per-episode rating panel (index into extras).
 static int  ratTemp;
-// 1 depois que ratTemp foi conciliado com a temporada da PAGINA usando a lista
-// do Trakt ja carregada. Zero enquanto a lista nao chegou — ver detail_atualizar.
+// 1 after ratTemp was reconciled with the PAGE's season using the Trakt list
+// already loaded. Zero while the list has not arrived — see detail_atualizar.
 static int  ratSinc;
 #define PES_FOTO_W   280.0f
 #define PES_FOTO_H   420.0f
@@ -163,60 +173,64 @@ static int  ratSinc;
 
 static int  botao = 0;      // botao em foco no hero
 static int  pedReproduzir = 0, pedMarcar = 0, pedFontes = 0;
-// Marcar como ASSISTIDO. Separado de pedMarcar, que e "adicionar a lista".
+// Mark as WATCHED. Separate from pedMarcar, which is "add to the list".
 static int  pedAssistido = 0;
 static int  pedDoInicio = 0;         // botao "Reproduzir desde o inicio"
 static Uint32 okDesceEm = 0;
 static float pg = 0.0f;              // 0..1: hero -> pagina rolada
 static Foco foco;
 static float animFoco[N_SECOES][N_ITENS];
-static float scrollSec[N_SECOES];    // rolagem HORIZONTAL de cada fileira
+static float scrollSec[N_SECOES];    // HORIZONTAL scroll of each row
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
-// Velocidade da mola de 2a ordem da rolagem (anim_mola2): partida macia e
-// cauda exponencial, a MESMA curva que a home mede. A de 1a ordem que estava
-// aqui partia na velocidade maxima e o primeiro quadro ja saltava 12%.
+// Speed of the scroll's 2nd-order spring (anim_mola2): soft start and
+// exponential tail, the SAME curve the home measures. The 1st-order one that
+// was here started at maximum speed and the first frame already jumped 12%.
 static float velSec[N_SECOES], velY = 0.0f;
-// Miniatura de episodio e cartaz relacionado chegando: esvanecem sobre o
-// esqueleto em vez de trocar num quadro (revela.h). Um registro por coluna.
+// Episode thumbnail and related poster arriving: they fade in over the
+// skeleton instead of swapping in a single frame (revela.h). One record per
+// column.
 #define DET_REV_EP 64
 static RevelaArte revEp[DET_REV_EP], revRel[8];
-// TRAILER NO FUNDO (trailer.h). `trailerDesde` e o instante em que a pagina
-// assentou, para o autoplay esperar a pessoa ler antes de a arte virar
-// video; `trailerTentado` garante uma tentativa por abertura (o video acaba,
-// a arte volta e fica); `trailerFade` e a mistura arte -> video.
+// TRAILER IN THE BACKGROUND (trailer.h). `trailerDesde` is the instant the
+// page settled, so the autoplay waits for the person to read before the art
+// turns into video; `trailerTentado` guarantees one attempt per opening (the
+// video ends, the art comes back and stays); `trailerFade` is the art -> video
+// blend.
 static Uint32 trailerDesde = 0;
 static int    trailerTentado = 0;
-// ESCADA COM PRAZO do autoplay na Samsung: a fonte aberta (TRF_APPLE,
-// TRF_YOUTUBE de trailerfonte.h), 0 = nada aberto, -1 = acabou a escada. Antes a pagina abria a Apple e esperava para
-// sempre — o log 1646 mostra o HLS pedido e nenhuma linha depois. Agora, sem
-// `playing` em NV_TRAILER_PREPARA_MS (ou com erro), fecha, loga e tenta o
-// proximo degrau uma vez.
+// autoplay LADDER WITH A DEADLINE on Samsung: the open source (TRF_APPLE,
+// TRF_YOUTUBE from trailerfonte.h), 0 = nothing open, -1 = ladder exhausted. Before, the page opened Apple and waited
+// forever — log 1646 shows the HLS requested and no line after it. Now,
+// without `playing` within NV_TRAILER_PREPARA_MS (or on error), it closes,
+// logs and tries the next rung once.
 static int    trailerEtapa = 0;
 static Uint32 trailerPrazo = 0;
-static int    pediuMenu = 0;   // ESQUERDA na borda: fechar E abrir a barra (ver app.c)
+static int    pediuMenu = 0;   // LEFT on the edge: close AND open the bar (see app.c)
 static float  trailerFade = 0.0f;
-// MODO CINEMA DO TRAILER (dono, 21/09/2026, com a foto do outro app: "quando
-// comecar a tocar o trailer descer a arte do titulo e deixar assim"). Com o
-// trailer tocando, o bloco de texto do heroi desce e apaga e so o logo fica,
-// pequeno, no canto inferior esquerdo. Qualquer tecla traz o bloco de volta
-// (o trailer continua); Voltar fecha o trailer sem sair da pagina.
-static float  trailerCopy = 0.0f;      // 0 = bloco no lugar, 1 = so o logo embaixo
-static int    trailerCopyOculta = 0;   // a intencao; trailerCopy e a mola
-// A FONTE do trailer `k` desta pagina, no formato que trailer_abrir espera:
-// URL (Apple HLS nos dois alvos, MP4 do IMDb na LG) ou id do YouTube (Samsung,
-// lista do TMDB). NULL quando ainda nao ha — ou quando nao vai haver, e ai
-// loga uma vez por pagina. `*qual` recebe o TRF_* escolhido.
+// TRAILER CINEMA MODE (owner, 21/09/2026, with the photo of the other app:
+// "when the trailer starts playing lower the title art and leave it like
+// that"). With the trailer playing, the hero's text block drops down and fades
+// and only the logo stays, small, in the bottom-left corner. Any key brings the
+// block back (the trailer keeps going); Back closes the trailer without
+// leaving the page.
+static float  trailerCopy = 0.0f;      // 0 = block in place, 1 = only the logo below
+static int    trailerCopyOculta = 0;   // the intent; trailerCopy is the spring
+// The SOURCE of trailer `k` for this page, in the format trailer_abrir
+// expects: URL (Apple HLS on both targets, IMDb MP4 on LG) or YouTube id
+// (Samsung, TMDB list). NULL when there is none yet — or when there will be
+// none, and then it logs once per page. `*qual` receives the chosen TRF_*.
 //
-// A ORDEM e do ajuste "Fonte do trailer" (trailerfonte.h). Automatico: Apple,
-// e so depois de a Apple RESPONDER a seguinte — senao o IMDb/YouTube ganharia
-// sempre por chegar antes. Na Samsung o YouTube e reserva e nao primeiro: o
-// embed cai em "Video player configuration error" (wgt de file://, sem
-// Referer; #82/#86 na AU7000).
+// The ORDER comes from the "Fonte do trailer" setting (trailerfonte.h).
+// Automatic: Apple, and only after Apple RESPONDS the next one — otherwise
+// IMDb/YouTube would always win by arriving first. On Samsung YouTube is the
+// fallback and not first: the embed falls into "Video player configuration
+// error" (file:// wgt, no Referer; #82/#86 on the AU7000).
 //
-// SEM "COM SOM -> YOUTUBE". Ate 965bea2 a tela cheia da Samsung pulava a
-// Apple (so video, trailerapple.c varianteMidia) atras do som do YouTube; o
-// dono decidiu (22/09/2026) "trailer fica mudo": a tela cheia segue a mesma
-// ordem do fundo, e trailer.c forca o mudo nesse alvo.
+// NO "WITH SOUND -> YOUTUBE". Up to 965bea2 the Samsung full screen skipped
+// Apple (video only, trailerapple.c varianteMidia) in pursuit of YouTube's
+// sound; the owner decided (22/09/2026) "trailer stays muted": the full screen
+// follows the same order as the background, and trailer.c forces mute on that
+// target.
 static int trailerSemFonteLogado = 0;
 static const char *trailerFonte(int k, int *qual) {
   const CatItem *ci = cat_item(idx);
@@ -229,13 +243,13 @@ static const char *trailerFonte(int k, int *qual) {
   if (ci && ci->imdb[0]) {
     c.apple = trailerapple_url(ci->imdb);
     c.appleRespondeu = trailerapple_respondeu(ci->imdb);
-    // IMDb tambem na Samsung quando a build tem por onde perguntar (#136):
-    // MP4 direto no <video> do app, antes do iframe do YouTube.
+    // IMDb also on Samsung when the build has a way to ask (#136):
+    // MP4 straight in the app's <video>, before the YouTube iframe.
     if (!tz || trailerfonte_imdb_tizen()) {
       c.imdb = trailerimdb_url(ci->imdb, NULL);
       c.imdbRespondeu = trailerimdb_respondeu(ci->imdb);
     } else c.imdbRespondeu = 1;
-  } else c.appleRespondeu = c.imdbRespondeu = 1;   // sem id nao ha o que esperar
+  } else c.appleRespondeu = c.imdbRespondeu = 1;   // without an id there is nothing to wait for
 #ifdef __EMSCRIPTEN__
   if (k >= 0 && k < extras_n_trailers() && extras_trailer_yt(k)[0]) c.youtube = extras_trailer_yt(k);
   else if (extras_n_trailers() > 0 && extras_trailer_yt(0)[0]) c.youtube = extras_trailer_yt(0);
@@ -255,9 +269,10 @@ static const char *trailerFonte(int k, int *qual) {
   }
   return NULL;
 }
-// A URL que a fonte `qual` tem para o titulo agora, ou NULL. E o degrau
-// seguinte do prazo do fundo (detail_atualizar): la a ordem ja foi decidida,
-// so falta saber se aquela fonte tem o que tocar.
+// The URL that source `qual` has for the title right now, or NULL. It is the
+// next rung of the background's deadline (detail_atualizar): there the order
+// has already been decided, it only remains to know whether that source has
+// anything to play.
 #ifdef __EMSCRIPTEN__
 static const char *trailerUrlDaFonte(int qual) {
   const CatItem *ci = cat_item(idx);
@@ -270,156 +285,161 @@ static const char *trailerUrlDaFonte(int qual) {
   }
 }
 #endif
-static int temporada = 0;            // temporada ESCOLHIDA (nao a focada)
-// Repouso do foco sobre a fileira de temporadas, para trocar de temporada ao
-// PARAR numa pilula em vez de a cada pilula por que se passa.
-// Episodio para o qual a aba de temporada APONTA. A rolagem da fileira de
-// episodios usa este indice enquanto o foco esta na fileira de temporadas —
-// antes a troca de temporada arrastava o FOCO para o episodio, e com isso o
-// D-pad saia da fileira de abas: nao dava para passar da segunda temporada.
+static int temporada = 0;            // CHOSEN season (not the focused one)
+// Rest of the focus on the seasons row, to switch season when STOPPING on a
+// pill instead of at every pill passed through.
+// Episode the season tab POINTS to. The episode row's scroll uses this index
+// while the focus is on the seasons row — before, switching season dragged the
+// FOCUS to the episode, and with that the D-pad left the tabs row: it was not
+// possible to get past the second season.
 static int    epAncora = 0;
-// Comentarios: 0 = da SERIE, 1 = do EPISODIO. E o seletor que a referencia poe
-// sob "Avaliações do Trakt". Em filme nao existe e fica cravado em 0.
+// Comments: 0 = of the SERIES, 1 = of the EPISODE. It is the selector the
+// reference puts under "Avaliações do Trakt". On a movie it does not exist and
+// is pinned to 0.
 static int comentEp = 0;
-// O EPISODIO DOS COMENTARIOS: o ultimo que o foco pisou na fileira de
-// episodios (temporada/numero), 0 enquanto o foco nao passou por la. O dono
-// (20/09/2026): "nao ta seguindo o episodio selecionado" — episodioAlvo() so
-// le o foco ENQUANTO ele esta na fileira; ao descer ate os cartoes o foco ja
-// saiu de la e a conta caia no "retomar"/"proximo", que e outro episodio.
+// THE COMMENTS' EPISODE: the last one the focus stepped on in the episode row
+// (season/number), 0 while the focus has not been through there. The owner
+// (20/09/2026): "nao ta seguindo o episodio selecionado" — episodioAlvo() only
+// reads the focus WHILE it is in the row; going down to the cards the focus
+// has already left there and the logic fell back on "retomar"/"proximo", which
+// is another episode.
 static int comEpT = 0, comEpE = 0;
 static int abaInfo = 0;              // aba de informacao escolhida
 
-// AS DUAS SECOES QUE SO CARREGAM QUANDO ALGUEM ENTRA NELAS.
+// THE TWO SECTIONS THAT ONLY LOAD WHEN SOMEONE ENTERS THEM.
 //
-// serieaud custa 1 pedido do /stats da serie MAIS 1 por episodio (teto 24);
-// seriefrases custa 2 (um SPARQL no Wikidata, um parse do Wikiquote). Nenhum
-// dos dois pode sair na abertura da pagina: a maioria das visitas a um titulo
-// nunca rola ate aqui, e quem so quer apertar "Reproduzir" pagaria 25 viagens
-// por nada. A disciplina e a que a secao de comentarios ja tem para os
-// comentarios de EPISODIO (extras.h): o conteudo que custa so e pedido — e so e
-// DESENHADO — quando a pessoa escolhe ver.
+// serieaud costs 1 request of the series' /stats PLUS 1 per episode (ceiling
+// 24); seriefrases costs 2 (one SPARQL on Wikidata, one Wikiquote parse).
+// Neither can go out when the page opens: most visits to a title never scroll
+// down to here, and whoever just wants to press "Reproduzir" would pay 25
+// round trips for nothing. The discipline is the one the comments section
+// already has for EPISODE comments (extras.h): the content that costs is only
+// requested — and only DRAWN — when the person chooses to see it.
 //
-// "Escolher ver" aqui e o FOCO ENTRAR na secao, e nao ela aparecer na tela.
-// A diferenca importa porque nesta pagina nao ha rolagem livre: a rolagem
-// persegue a secao focada, entao a secao de baixo fica meia visivel o tempo
-// todo em que o foco esta na de cima. Disparar por visibilidade faria os 25
-// pedidos so por alguem estar olhando as abas.
+// "Choosing to see" here is the FOCUS ENTERING the section, and not it
+// appearing on screen. The difference matters because on this page there is
+// no free scrolling: the scroll chases the focused section, so the section
+// below stays half visible the whole time the focus is on the one above.
+// Firing on visibility would make the 25 requests just because someone is
+// looking at the tabs.
 //
-// Enquanto nao entrou, a secao mostra a CHAMADA (titulo + procedencia + o
-// custo) e nada mais. Nao e enfeite: os dois modulos desenham "sem dados" com
-// lista vazia e sem fio no ar, e essa frase seria MENTIRA antes do primeiro
-// pedido — o app estaria dizendo que o titulo nao tem frases sem nunca ter
-// perguntado.
-static int audAberta;         // a temporada aberta abaixo ja foi pedida
-static int audTempAberta = -1;// NUMERO da temporada que audAberta descreve
-// Ultimo NUMERO de temporada que a pagina mostrou. Serve a duas coisas de uma
-// vez: fechar a audiencia quando a escolha muda e manter a grade de pastilhas
-// da aba "Avaliações" na MESMA temporada dos graficos.
+// Until it is entered, the section shows the HEADER (title + provenance + the
+// cost) and nothing more. It is not decoration: the two modules draw "no data"
+// with an empty list and no thread in flight, and that sentence would be a LIE
+// before the first request — the app would be saying the title has no quotes
+// without ever having asked.
+static int audAberta;         // the season opened below has already been requested
+static int audTempAberta = -1;// NUMBER of the season that audAberta describes
+// Last season NUMBER the page showed. It serves two things at once: closing
+// the audience when the choice changes and keeping the pill grid of the
+// "Avaliações" tab on the SAME season as the charts.
 static int audTempVista = -1;
 static int frasesAberta;
-// Altura MEDIDA no ultimo desenho. Os dois modulos so dizem quanto ocuparam
-// DEPOIS de desenhar (e o valor de retorno de cada painel), e o empilhamento
-// precisa do numero antes. Um quadro de atraso e o preco, e ele so aparece nas
-// duas trocas de estado que existem (chamada -> carregando -> pronto), nunca
-// por quadro: a secao de frases e a ultima do documento (mexe so no docFim) e a
-// de audiencia so muda de altura com o foco DENTRO dela, onde a rolagem ja mira
-// o topo dela, que nao se move.
+// Height MEASURED on the last draw. The two modules only say how much they
+// occupied AFTER drawing (it is each panel's return value), and the stacking
+// needs the number beforehand. One frame of delay is the price, and it only
+// shows on the two state changes that exist (header -> loading -> ready),
+// never per frame: the quotes section is the last in the document (it only
+// moves docFim) and the audience one only changes height with the focus INSIDE
+// it, where the scroll already aims at its top, which does not move.
 static float audAlt[3] = { 380.0f, 402.0f, 484.0f }, frasesAlt = 520.0f;
-// PISO DE ALTURA DE CADA BANDA, e ele nao e cosmetico — e o que impede o unico
-// defeito grave que a altura-medida-no-ultimo-desenho pode causar.
+// HEIGHT FLOOR OF EACH BAND, and it is not cosmetic — it is what prevents the
+// one serious defect that height-measured-on-the-last-draw can cause.
 //
-// MEDIDO na captura (tests/detail_secoes_shot.sh, 1920x1080): com a temporada
-// inteira na mao o arco ocupa 380, o radar 402 e a impressao digital 484. Os
-// tres sao dominados por constantes fixas do modulo (a caixa do grafico mede
-// 210, 200 e 200) — o que varia com o conteudo sao poucas linhas de rodape, e
-// sempre PARA MAIS.
+// MEASURED in the capture (tests/detail_secoes_shot.sh, 1920x1080): with the
+// whole season in hand the arc takes 380, the radar 402 and the fingerprint
+// 484. The three are dominated by fixed constants of the module (the chart box
+// measures 210, 200 and 200) — what varies with the content is a few footer
+// lines, and always UPWARD.
 //
-// O DEFEITO QUE ISTO CORRIGE apareceu na captura do estado "carregando": no
-// quadro em que a banda troca de vazia para cheia, o empilhamento ainda usa a
-// altura do quadro anterior (~140, a do aviso de vazio) e o CABECALHO DO RADAR
-// era desenhado POR CIMA da curva do arco. E o mesmo acidente que a secao do
-// Trakt ja teve contra os avatares do elenco, e um quadro dele ja e o suficiente
-// para a pessoa ver dois textos sobrepostos ao entrar na secao.
+// THE DEFECT THIS FIXES showed up in the capture of the "loading" state: in the
+// frame where the band switches from empty to full, the stacking still uses the
+// previous frame's height (~140, that of the empty notice) and the RADAR'S
+// HEADER was drawn OVER the arc curve. It is the same accident the Trakt
+// section already had against the cast avatars, and a single frame of it is
+// enough for the person to see two overlapping texts when entering the section.
 //
-// Com o piso, a banda vazia RESERVA o espaco que o grafico vai ocupar — que e a
-// mesma disciplina dos esqueletos de episodio e de elenco deste arquivo
-// ("ocupa exatamente as coordenadas finais, para a resposta so preencher e nao
-// deslocar a pagina"). A medida so pode fazer a banda CRESCER.
+// With the floor, the empty band RESERVES the space the chart will occupy —
+// which is the same discipline as the episode and cast skeletons in this file
+// ("occupies exactly the final coordinates, so the response only fills in and
+// does not shift the page"). The measurement can only make the band GROW.
 static const float AUD_PISO[3] = { 380.0f, 402.0f, 484.0f };
-// 1 quando a fileira `r` e uma das tres bandas de audiencia. Vira indice em
-// audAlt com `r - SEC_AUD_ARCO`.
+// 1 when row `r` is one of the three audience bands. Becomes an index into
+// audAlt with `r - SEC_AUD_ARCO`.
 #define EH_AUD(r) ((r) >= SEC_AUD_ARCO && (r) <= SEC_AUD_DIGITAL)
 
-// As quatro secoes do web, com o topo do GRUPO em coordenada de documento — e
-// nao uma pilha de alturas somadas, que era o modelo do app da Apple TV. As
-// posicoes sao fixas porque no web tambem sao: o documento tem tamanho
-// conhecido e a rolagem so muda o quanto dele se enxerga.
-// A AUDIENCIA SAO TRES FILEIRAS E NAO UMA, e isto veio da captura, nao do
-// desenho: os tres graficos empilhados medem ~1290 px e a tela tem 1080. A
-// rolagem desta pagina persegue o TOPO da fileira focada (33% da altura util) e
-// mais nada — dentro de uma fileira o D-pad so anda na horizontal. Com os tres
-// numa fileira so, o radar e a impressao digital ficavam ABAIXO DA DOBRA sem
-// nenhum jeito de chegar neles: uma secao alcancavel cuja maior parte era
-// inalcancavel. Tres fileiras dao ao D-pad o passo que faltava, e cada descida
-// traz a proxima para os mesmos 33%. E tambem a gramatica do resto da pagina:
-// uma fileira focavel por banda.
+// The four web sections, with the top of the GROUP in document coordinates —
+// and not a stack of summed heights, which was the Apple TV app's model. The
+// positions are fixed because on the web they are too: the document has a
+// known size and scrolling only changes how much of it you see.
+// THE AUDIENCE IS THREE ROWS AND NOT ONE, and this came from the capture, not
+// from the design: the three charts stacked measure ~1290 px and the screen is
+// 1080. This page's scroll chases the TOP of the focused row (33% of the usable
+// height) and nothing else — inside a row the D-pad only moves horizontally.
+// With the three in a single row, the radar and the fingerprint were BELOW THE
+// FOLD with no way to reach them: a reachable section whose greater part was
+// unreachable. Three rows give the D-pad the missing step, and each descent
+// brings the next one to the same 33%. It is also the grammar of the rest of
+// the page: one focusable row per band.
 //
-// SEC_AUDIENCIA e SEC_FRASES entraram DEPOIS e a posicao delas no enum nao e
-// arbitraria: a ordem do enum E a ordem do D-pad e a ordem de empilhamento do
-// filme (recalcularLayout percorre 0..N_SECOES). Audiencia fica logo abaixo do
-// slot das abas porque e a continuacao do que a aba "Avaliações" comeca —
-// numeros desta temporada.
+// SEC_AUDIENCIA and SEC_FRASES came in LATER and their position in the enum is
+// not arbitrary: the enum order IS the D-pad order and the movie's stacking
+// order (recalcularLayout walks 0..N_SECOES). Audience sits right below the
+// tabs slot because it is the continuation of what the "Avaliações" tab
+// starts — numbers for this season.
 //
-// FRASES SUBIU ACIMA DE "Detalhes do Filme" em 16/09, pedido do dono olhando a
-// tela rodando: "quotes pode ser pra cima do movie details". Ela tinha sido
-// posta por ULTIMO com o argumento de ser a unica secao que vale nos dois tipos
-// e a unica cuja fonte nao e nem Trakt nem TMDB — procedencia, que e um
-// criterio de arquiteto e nao de quem esta assistindo. Pela leitura o argumento
-// se inverte: frase celebre e sobre o FILME, e "Detalhes do Filme" e a ficha
-// tecnica, o rodape natural de qualquer pagina de titulo. Ficha tecnica nao
-// merece vir antes de fala memoravel.
+// FRASES MOVED UP ABOVE "Detalhes do Filme" on 16/09, at the owner's request
+// looking at the running screen: "quotes pode ser pra cima do movie details".
+// It had been put LAST with the argument of being the only section that holds
+// for both types and the only one whose source is neither Trakt nor TMDB —
+// provenance, which is an architect's criterion and not that of whoever is
+// watching. Read the other way the argument flips: a famous line is about the
+// MOVIE, and "Detalhes do Filme" is the technical sheet, the natural footer of
+// any title page. A technical sheet does not deserve to come before a
+// memorable line.
 //
-// A ordem da SERIE nao muda com isto: aquele caminho empilha secao por secao
-// com topoSec explicito em recalcularLayout, e SEC_DETALHES nem existe la.
+// The SERIES order does not change with this: that path stacks section by
+// section with an explicit topoSec in recalcularLayout, and SEC_DETALHES does
+// not even exist there.
 typedef enum { SEC_TEMPORADAS, SEC_EPISODIOS, SEC_ABAS_INFO, SEC_ELENCO,
                SEC_AUD_ARCO, SEC_AUD_RADAR, SEC_AUD_DIGITAL,
                SEC_TRAILERS, SEC_RELACIONADOS, SEC_COMENTARIOS,
                SEC_ESTUDIOS, SEC_FRASES, SEC_DETALHES } TipoSecao;
-// Definida adiante, junto do resto das consultas ao catalogo; declarada aqui
-// porque recalcularLayout, cabecalhoDe e nAvaliaveis, todas acima dela,
-// precisam separar serie de filme.
+// Defined further on, together with the rest of the catalog queries; declared
+// here because recalcularLayout, cabecalhoDe and nAvaliaveis, all above it,
+// need to tell series from movie.
 static int ehSerie(void);
 static float alturaCabComentarios(void);
 static int temporadaEm(int c);
 static int epAbsoluto(int c);
 static int epVisiveis(void);
 static float baseDaAbaAtiva(void);
-// A TEMPORADA ESCOLHIDA NA PAGINA, traduzida para o indice de extras.h.
+// THE SEASON CHOSEN ON THE PAGE, translated to the extras.h index.
 //
-// Sao duas contagens diferentes e misturar as duas e o mesmo defeito que o
-// tests/detail_eps.sh guarda para a fileira de episodios: `temporada` e a
-// posicao da PILULA (0,1,2...) e extras guarda as temporadas na ordem que o
-// Trakt devolveu, sem os "Especiais" (extras.c filtra `number > 0`). Numa serie
-// com especiais os dois indices divergem em um, e o grafico sairia com a cara
-// certa e os episodios de outra temporada.
+// These are two different counts and mixing them is the same defect that
+// tests/detail_eps.sh guards for the episode row: `temporada` is the position
+// of the PILL (0,1,2...) and extras keeps the seasons in the order Trakt
+// returned them, without the "Especiais" (extras.c filters `number > 0`). In a
+// series with specials the two indices diverge by one, and the chart would come
+// out with the right look and the episodes of another season.
 //
-// Devolve -1 quando a temporada escolhida nao esta na lista do Trakt — e ai a
-// secao de audiencia nao existe, porque nao ha episodio nenhum para plotar.
+// Returns -1 when the chosen season is not in the Trakt list — and then the
+// audience section does not exist, because there is no episode at all to plot.
 static int audTemp(void) {
   int alvo, t, n = extras_n_temporadas();
   if (!ehSerie() || n <= 0) return -1;
-  // A TEMPORADA DOS GRAFICOS E A DA ABA "AVALIACOES" (dono, 20/09/2026: "ao
-  // mexer no rating logo acima do grafico ele tem que mudar junto"). A aba
-  // segue a pagina quando a pagina troca (conciliacao mais abaixo) e pode
-  // andar sozinha com esquerda/direita; os graficos seguem a aba, que e o
-  // que esta logo acima deles.
+  // THE CHARTS' SEASON IS THE "AVALIACOES" TAB'S (owner, 20/09/2026: "ao
+  // mexer no rating logo acima do grafico ele tem que mudar junto"). The tab
+  // follows the page when the page changes (reconciliation further below) and
+  // can move on its own with left/right; the charts follow the tab, which is
+  // what sits right above them.
   if (ratSinc && ratTemp >= 0 && ratTemp < n) return ratTemp;
   alvo = temporadaEm(temporada);
   for (t = 0; t < n; t++) if (extras_temporada_numero(t) == alvo) return t;
   return -1;
 }
-// Abre (ou troca) a audiencia para a temporada de audTemp(). As notas ja
-// estao em memoria; serieaud_abrir na mesma temporada e barato.
+// Opens (or switches) the audience for the season of audTemp(). The ratings are
+// already in memory; serieaud_abrir on the same season is cheap.
 static void abrirAudiencia(void) {
   int t = audTemp();
   const CatItem *ci = cat_item(idx);
@@ -436,9 +456,9 @@ static void abrirAudiencia(void) {
     audTempAberta = extras_temporada_numero(t);
   }
 }
-// A fileira de comentarios e definida junto do desenho dela, la embaixo, mas a
-// contagem de colunas e a largura de item — que ficam aqui em cima — precisam
-// perguntar quantas pilulas e quantos cartoes ela tem.
+// The comments row is defined together with its drawing, down below, but the
+// column count and the item width — which sit up here — need to ask how many
+// pills and how many cards it has.
 #define COM_PILL_GAP  16.0f
 static const char *COM_ROT[2];
 static const char *rotuloPilulaCom(int k);
@@ -448,50 +468,50 @@ static float larguraPilulaCom(const char *rot);
 static int  secaoN(int r);
 static float alturaSecao(int r);
 
-// LAYOUT DO DOCUMENTO, recalculado a cada quadro.
+// DOCUMENT LAYOUT, recalculated every frame.
 //
-// Duas leis diferentes, e de proposito:
+// Two different laws, on purpose:
 //
-// SERIE — coordenadas ABSOLUTAS medidas no aparelho (NV_DETP_G_*). Nao viram
-// fluxo. O comentario em detail.h:70 registra o que aconteceu quando alguem
-// tentou deduzi-las por soma de alturas: a rolagem batia no teto cedo demais e
-// a fileira de elenco parava meio ecra fora do lugar.
+// SERIES — ABSOLUTE coordinates measured on the device (NV_DETP_G_*). They do
+// not become flow. The comment at detail.h:70 records what happened when
+// someone tried to deduce them by summing heights: the scroll hit the ceiling
+// too early and the cast row stopped half a screen out of place.
 //
-// FILME — EMPILHADO. As secoes de filme (Elenco, Trailers, Detalhes) tem altura
-// que depende do conteudo, e nao ha medida de aparelho para copiar. Aqui o topo
-// de cada uma e a soma do que veio antes, que e como o web se comporta de fato:
-// o bloco que nao existe nao ocupa altura.
+// MOVIE — STACKED. The movie sections (Cast, Trailers, Details) have a height
+// that depends on content, and there is no device measurement to copy. Here
+// the top of each is the sum of what came before, which is how the web really
+// behaves: the block that does not exist takes no height.
 //
-// `topoSec` e o topo do GRUPO (a linha do cabecalho). O conteudo comeca em
-// `conteudoSec`, e e ELE o alvo da rolagem — o web mira o topo do TRILHO, nao
-// o do grupo (focusInList, metaDetailsScreen.js:7936).
+// `topoSec` is the top of the GROUP (the header line). The content starts at
+// `conteudoSec`, and it is IT that is the scroll target — the web aims at the
+// top of the RAIL, not of the group (focusInList, metaDetailsScreen.js:7936).
 static float topoSec[N_SECOES], conteudoSec[N_SECOES], alvoSec[N_SECOES];
 static float docFim = NV_DETP_FIM;
 
-// Cabecalho de secao: so o filme tem. Na serie o rotulo "Temporadas" e desenhado
-// pelo caminho antigo, e "Elenco" ficaria repetindo a aba "Criador e elenco"
-// logo acima (ver detail.c:1611).
+// Section header: only the movie has one. On the series the "Temporadas" label
+// is drawn by the old path, and "Elenco" would repeat the "Criador e elenco"
+// tab right above (see detail.c:1611).
 static const char *cabecalhoDe(int r) {
-  // TRAILERS E A EXCECAO na serie (#123): a fileira entrou empilhada abaixo
-  // das bandas de audiencia e nao ha aba acima dela que diga o que ela e.
+  // TRAILERS IS THE EXCEPTION on the series (#123): the row came in stacked
+  // below the audience bands and there is no tab above it saying what it is.
   if (ehSerie()) return r == SEC_TRAILERS ? "Trailers" : NULL;
   switch (r) {
     case SEC_ELENCO:   return "Elenco";
     case SEC_TRAILERS:     return "Trailers";
     case SEC_RELACIONADOS: return "Recomendações";
-    // Sem cabecalho de secao: a propria secao ja abre com "trakt Comentários" e
-    // o subtitulo "Avaliações do Trakt". Com os dois saiam DOIS titulos
-    // empilhados dizendo a mesma coisa.
+    // No section header: the section itself already opens with "trakt Comentários"
+    // and the subtitle "Avaliações do Trakt". With both, TWO titles came out
+    // stacked saying the same thing.
     case SEC_COMENTARIOS:  return NULL;
-    // Na serie o titulo sai DENTRO da secao (desenhaEstudios), porque as secoes
-    // dela nao levam cabecalho — mesmo motivo do "trakt Comentarios".
+    // On the series the title comes out INSIDE the section (desenhaEstudios),
+    // because its sections do not carry a header — same reason as the "trakt
+    // Comentarios".
     case SEC_ESTUDIOS:     return "Estúdios";
     case SEC_DETALHES:     return "Detalhes do Filme";
-    // As duas abaixo trazem o proprio titulo DENTRO do painel (os modulos
-    // desenham "Arco de qualidade"/"Frases" com a linha de procedencia logo
-    // abaixo, que e a parte que nao pode ser separada do titulo). Um cabecalho
-    // externo seria o mesmo nome duas vezes, como ja acontecia com os
-    // comentarios.
+    // The two below carry their own title INSIDE the panel (the modules draw
+    // "Arco de qualidade"/"Frases" with the provenance line right below, which
+    // is the part that cannot be separated from the title). An external header
+    // would be the same name twice, as already happened with the comments.
     case SEC_AUD_ARCO:
     case SEC_AUD_RADAR:
     case SEC_AUD_DIGITAL:
@@ -500,27 +520,28 @@ static const char *cabecalhoDe(int r) {
   }
 }
 
-// A ABA DE TEMPORADA VOLTOU A SER UM FILTRO. Issue #35.
+// THE SEASON TAB IS A FILTER AGAIN. Issue #35.
 //
-// A lista era UNICA (todas as temporadas emendadas, ordenadas) e a aba so
-// levava o foco ao primeiro episodio daquela temporada. A razao daquilo era a
-// demora: trocar de aba pedia a temporada a rede. Essa razao NAO EXISTE MAIS —
-// desc_episodios ignora o numero da temporada e traz a serie inteira num
-// pedido so ("A lista agora e UNICA e cobre todas as temporadas, entao ter
-// qualquer episodio deste titulo ja basta"). Com tudo em memoria, filtrar a
-// fileira e trabalho de VISTA: nao ha rede, nao ha remontagem, nao ha demora
-// para trazer de volta.
+// The list was SINGLE (all seasons joined, sorted) and the tab only took the
+// focus to that season's first episode. The reason for that was the delay:
+// switching tabs requested the season from the network. That reason NO LONGER
+// EXISTS — desc_episodios ignores the season number and brings the whole
+// series in a single request ("A lista agora e UNICA e cobre todas as
+// temporadas, entao ter qualquer episodio deste titulo ja basta"). With
+// everything in memory, filtering the row is VIEW work: no network, no
+// rebuild, no delay to bring it back.
 //
-// O que o relator descreve e o efeito colateral que sobrou: numa serie de tres
-// temporadas a fileira mostrava doze cards seguidos e passar de T1E4 para a
-// direita caia em T2E1 sem que a aba dissesse nada. A aba virava enfeite.
+// What the reporter describes is the side effect that was left: in a
+// three-season series the row showed twelve cards in a row and moving right
+// from T1E4 fell onto T2E1 without the tab saying anything. The tab became
+// decoration.
 //
-// COLUNA E RELATIVA, cat_episodio() e ABSOLUTO. Todo mundo que le a fileira
-// passa por epAbsoluto(); quem conta, por epVisiveis().
+// COLUMN IS RELATIVE, cat_episodio() is ABSOLUTE. Everyone who reads the row
+// goes through epAbsoluto(); whoever counts, through epVisiveis().
 static int epAbsoluto(int c) {
   int alvo = temporadaEm(temporada), n = cat_n_episodios(idx), i, j = 0;
   if (c < 0) return -1;
-  // Sem lista de temporadas nao ha filtro possivel: a fileira e a lista crua.
+  // Without a season list there is no possible filter: the row is the raw list.
   { const CatItem *ci = cat_item(idx);
     if (!ci || ci->nTemporadas < 1) return c < n ? c : -1; }
   for (i = 0; i < n; i++) {
@@ -542,9 +563,9 @@ static int epVisiveis(void) {
   return q;
 }
 
-// Trocar de aba agora REINICIA a fileira, porque ela passou a mostrar outra
-// coisa. A ancora deixa de ser uma posicao no meio da lista emendada e passa a
-// ser sempre o comeco.
+// Switching tabs now RESTARTS the row, because it started showing something
+// else. The anchor stops being a position in the middle of the joined list and
+// is always the beginning.
 static void irParaTemporada(int c, int moverFoco) {
   (void)c;
   epAncora = 0;
@@ -552,17 +573,19 @@ static void irParaTemporada(int c, int moverFoco) {
   if (moverFoco && epVisiveis() > 0) { foco.fileira = SEC_EPISODIOS; foco.coluna = 0; }
 }
 
-// Filme sem elenco ainda, com o meta em voo. E o unico caso em que uma secao
-// vazia ocupa altura (ver recalcularLayout) e recebe esqueleto.
+// Movie with no cast yet, with the meta in flight. It is the only case in
+// which an empty section takes up height (see recalcularLayout) and gets a
+// skeleton.
 static int elencoCarregando(void) {
   const CatItem *ci = cat_item(idx);
   return !ehSerie() && ci && ci->nElenco == 0 && desc_episodios_carregando(idx);
 }
 
-// Mesma ideia para as RECOMENDACOES do filme: a secao existe e esta vazia
-// porque o Trakt ainda nao respondeu, nao porque nao ha o que mostrar. Sem
-// isto a pagina reservava altura zero e o bloco inteiro nascia do nada quando
-// a resposta chegava, empurrando o que estava embaixo sob o controle remoto.
+// Same idea for the movie's RECOMMENDATIONS: the section exists and is empty
+// because Trakt has not responded yet, not because there is nothing to show.
+// Without this the page reserved zero height and the whole block was born out
+// of nothing when the response arrived, pushing what was below under the
+// remote control.
 static void desenhaEsqueletoRelacionados(float y, float a);
 
 static int relacionadosCarregando(void) {
@@ -572,9 +595,9 @@ static int relacionadosCarregando(void) {
 static void recalcularLayout(void) {
   int r;
   if (ehSerie()) {
-    // As quatro primeiras vem de MEDIDA ABSOLUTA na referencia; nao sao um
-    // empilhamento. As de baixo (comentarios) sim: elas ficam depois do elenco,
-    // cuja altura e conhecida.
+    // The first four come from ABSOLUTE MEASUREMENT on the reference; they are not
+    // a stacking. The ones below (comments) are. They sit after the cast, whose
+    // height is known.
     static const float G[N_SECOES] = {
       NV_DETP_G_TEMP, NV_DETP_G_EP, NV_DETP_G_ABAS, NV_DETP_G_ELENCO, 0, 0
     };
@@ -585,22 +608,24 @@ static void recalcularLayout(void) {
                                         : NV_DETP_ALVO_FILEIRA;
     }
     docFim = NV_DETP_FIM;
-    // SECAO DO TRAKT NA SERIE: empilhada abaixo do elenco, como na referencia.
-    // Era o "falta a secao do trakt na de series" — ela existia so em filme.
+    // TRAKT SECTION ON THE SERIES: stacked below the cast, as in the reference.
+    // It was the "falta a secao do trakt na de series" — it existed only on
+    // movies.
     //
-    // A base do ELENCO sai das medidas da SERIE, nao de NV_DETF_EL_ALT (193),
-    // que e a altura da fileira de elenco do FILME — foi o que eu usei antes e
-    // por isso a secao do Trakt caiu POR CIMA dos avatares.
+    // The base of the CAST comes from the SERIES measurements, not from
+    // NV_DETF_EL_ALT (193), which is the height of the MOVIE's cast row — that
+    // is what I used before and why the Trakt section landed ON TOP of the
+    // avatars.
     //
-    // O empilhamento e: topo da fileira (EL_Y) + avatar + o vao ate o nome + o
-    // vao do nome ate o papel + a linha do papel. Mais UMA linha de folga
-    // porque nome comprido quebra em duas ("Geneva Robertson-Dworet" na propria
-    // captura do dono) e empurra o papel para baixo.
+    // The stacking is: top of the row (EL_Y) + avatar + the gap to the name +
+    // the gap from the name to the role + the role line. Plus ONE line of
+    // slack because a long name wraps onto two ("Geneva Robertson-Dworet" in
+    // the owner's own capture) and pushes the role down.
     y = baseDaAbaAtiva() + NV_DETP_EL_GAP_TRAKT;
-    // AS TRES BANDAS DE AUDIENCIA vem antes dos comentarios, empilhadas pela
-    // mesma regra: nascem onde a aba ativa termina e empurram o que vem depois.
-    // Altura vinda do ultimo desenho (ver audAlt), porque cada grafico so diz
-    // quanto ocupou depois de desenhado.
+    // THE THREE AUDIENCE BANDS come before the comments, stacked by the same
+    // rule: they are born where the active tab ends and push what comes after.
+    // Height from the last draw (see audAlt), because each chart only says how
+    // much it occupied after being drawn.
     for (r = SEC_AUD_ARCO; r <= SEC_AUD_DIGITAL; r++) {
       topoSec[r] = conteudoSec[r] = y;
       if (secaoN(r) <= 0) continue;
@@ -608,9 +633,10 @@ static void recalcularLayout(void) {
       { float fim = y + NV_DETF_PAD_FIM - NV_DETF_SEC_GAP;
         if (fim > docFim) docFim = fim; }
     }
-    // TRAILERS NA SERIE (#123), na posicao que o enum ja dava a eles (depois
-    // da audiencia, antes dos comentarios — a ordem do D-pad). Com cabecalho,
-    // como no filme: o topo do grupo e a linha do titulo, o conteudo abaixo.
+    // TRAILERS ON THE SERIES (#123), in the position the enum already gave them
+    // (after the audience, before the comments — the D-pad order). With a
+    // header, as on the movie: the top of the group is the title line, the
+    // content below.
     topoSec[SEC_TRAILERS] = conteudoSec[SEC_TRAILERS] = y;
     if (secaoN(SEC_TRAILERS) > 0) {
       conteudoSec[SEC_TRAILERS] = y + NV_DETF_CAB_H + NV_DETF_CAB_GAP;
@@ -624,13 +650,13 @@ static void recalcularLayout(void) {
       float fim = y + NV_DETF_PAD_FIM - NV_DETF_SEC_GAP;
       if (fim > docFim) docFim = fim;
     }
-    // Estudios/redes empilham DEPOIS dos comentarios, como no web
-    // (renderCompanySections monta a secao ao fim do corpo da pagina).
+    // Studios/networks stack AFTER the comments, as on the web
+    // (renderCompanySections builds the section at the end of the page body).
     topoSec[SEC_ESTUDIOS] = conteudoSec[SEC_ESTUDIOS] = y;
-    // ESTUDIOS DEIXOU DE SER A ULTIMA e por isso passou a ADIANTAR `y`. Antes
-    // ela so media o proprio fim para o docFim; com a secao de frases embaixo,
-    // nao adiantar aqui punha as duas no mesmo topo — o mesmo defeito que a
-    // secao do Trakt ja teve contra os avatares do elenco.
+    // STUDIOS STOPPED BEING THE LAST and so started to ADVANCE `y`. Before it
+    // only measured its own end for docFim; with the quotes section below, not
+    // advancing here put the two at the same top — the same defect the Trakt
+    // section already had against the cast avatars.
     if (secaoN(SEC_ESTUDIOS) > 0) {
       y += alturaSecao(SEC_ESTUDIOS) + NV_DETF_SEC_GAP;
       float fim = y + NV_DETF_PAD_FIM - NV_DETF_SEC_GAP;
@@ -648,9 +674,9 @@ static void recalcularLayout(void) {
       float h;
       topoSec[r] = conteudoSec[r] = y;
       alvoSec[r] = NV_DETP_ALVO_FILEIRA;
-      // Secao ausente nao ocupa altura — salvo o ELENCO enquanto o meta do
-      // filme carrega: a fileira reserva o lugar e recebe o esqueleto, para a
-      // pagina nao pular quando os atores chegarem.
+      // An absent section takes no height — except the CAST while the movie's meta
+      // loads: the row reserves the place and gets the skeleton, so the page
+      // does not jump when the actors arrive.
       if (secaoN(r) <= 0 && !(r == SEC_ELENCO && elencoCarregando()) &&
           !(r == SEC_RELACIONADOS && relacionadosCarregando())) continue;
       if (cabecalhoDe(r)) {
@@ -660,50 +686,52 @@ static void recalcularLayout(void) {
       h = alturaSecao(r);
       y += h + NV_DETF_SEC_GAP;
     }
-    // Fim REAL do documento, nao os 2473 da serie: um filme e bem mais curto e
-    // copiar aquele numero deixaria a pagina rolar para muito depois do fim.
+    // REAL end of the document, not the series' 2473: a movie is much shorter and
+    // copying that number would let the page scroll far past the end.
     docFim = y - NV_DETF_SEC_GAP + NV_DETF_PAD_FIM;
     if (docFim < NV_TELA_H) docFim = NV_TELA_H; }
 }
 
-// As abas sao DINAMICAS, como no web: renderSeriesInsightSection
-// (metaDetailsScreen.js:3751) so acrescenta "Mais como este", "Trailer" e
-// "Colecao" quando a lista correspondente tem itens, e esconde a barra inteira
-// quando sobra uma aba so. O port cravava as quatro e as tres ultimas caiam
-// todas em "Sem informacao para esta aba." — que e exatamente o que o web
-// evita nao mostrando a aba.
+// The tabs are DYNAMIC, as on the web: renderSeriesInsightSection
+// (metaDetailsScreen.js:3751) only adds "Mais como este", "Trailer" and
+// "Colecao" when the corresponding list has items, and hides the whole bar
+// when only one tab is left. The port pinned all four and the last three all
+// fell into "Sem informacao para esta aba." — which is exactly what the web
+// avoids by not showing the tab.
 //
-// Aqui existem duas: elenco (sempre) e avaliacoes (quando ha nota). Similares
-// e trailer nao tem fonte neste port; quando tiverem, entram nesta tabela.
+// Here there are two: cast (always) and ratings (when there is a rating).
+// Similar and trailer have no source in this port; when they do, they enter
+// this table.
 typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_RELACIONADOS, ABA_COLECAO,
                ABA_COMENTARIOS, ABA_NFIXAS } AbaInfoId;
-// OS ROTULOS SAO OS DO APARELHO, e nao os do web. Lido na barra da serie
-// "Furious" na TCL: "Direção e Elenco | Avaliações | Recomendações | Trailer".
-// "Criador e elenco" e "Mais como este" vinham do NuvioWeb e nao existem la.
+// THE LABELS ARE THE DEVICE'S, and not the web's. Read from the bar of the
+// series "Furious" on the TCL: "Direção e Elenco | Avaliações | Recomendações
+// | Trailer". "Criador e elenco" and "Mais como este" came from NuvioWeb and
+// do not exist there.
 //
-// "Coleção" e "Comentários" ficam: sao dados que este port TEM e que a barra da
-// referencia nao mostrava naquele titulo (ela some as abas sem conteudo, e a
-// serie medida nao tinha nem colecao nem comentarios). Tirar as duas seria
-// esconder o que o app ja sabe mostrar.
+// "Coleção" and "Comentários" stay: they are data this port HAS and that the
+// reference bar did not show on that title (it hides tabs without content, and
+// the measured series had neither a collection nor comments). Removing both
+// would hide what the app already knows how to show.
 static const char *ABA_ROTULO[ABA_NFIXAS] = {
   "Direção e Elenco", "Avaliações", "Recomendações", "Coleção", "Comentários"
 };
 
-// Nota do IMDb do titulo aberto, 0 quando nao ha.
+// IMDb rating of the open title, 0 when there is none.
 static int notaDe(int i) {
   const CatItem *ci = cat_item(i);
   return ci ? ci->nota : 0;
 }
-// Quantos itens a aba de Avaliacoes tem para focar: as temporadas, em serie; os
-// cartoes de nota, em filme. Serve so a navegacao — o desenho ja sabe o que
-// mostrar em cada caso.
+// How many items the Ratings tab has to focus: the seasons, on a series; the
+// rating cards, on a movie. It only serves navigation — the drawing already
+// knows what to show in each case.
 static int nAvaliaveis(void) {
   int i, n = 0;
   if (ehSerie() && extras_n_temporadas() > 0) return extras_n_temporadas();
   for (i = 0; i < EX_NFONTES; i++) {
     int v = extras_nota(i);
-    // O fallback do catalogo tambem some quando a fonte esta desligada —
-    // "esconder IMDb" quer dizer esconder o cartao, nao so a nota do mdbList.
+    // The catalog fallback also disappears when the source is turned off —
+    // "hide IMDb" means hide the card, not just the mdbList rating.
     if (i == EX_IMDB && !v && ajustes_mdblist_fonte(EX_IMDB)) v = notaDe(idx);
     if (v) n++;
   }
@@ -713,19 +741,19 @@ static int nAvaliaveis(void) {
 static int abaDisponivel(int id) {
   switch (id) {
     case ABA_ELENCO:       return 1;
-    // Basta UMA das notas para a aba valer a pena; o cartao que faltar mostra
-    // "-", que e o que o web faz.
+    // ONE of the ratings is enough for the tab to be worth it; the card that is
+    // missing shows "-", which is what the web does.
     case ABA_AVALIACOES:   return notaDe(idx) > 0 || extras_nota_trakt() > 0;
     case ABA_RELACIONADOS: return extras_n_relacionados() > 0;
     case ABA_COLECAO:      return extras_n_colecao() > 1;
-    // Sem aba de comentarios: na referencia eles sao uma SECAO empilhada, e as
-    // abas medidas na TCL sao so Direção e Elenco / Avaliações / Recomendações.
-    // Deixar as duas coisas mostraria o mesmo conteudo em dois lugares.
+    // No comments tab: in the reference they are a stacked SECTION, and the tabs
+    // measured on the TCL are only Direção e Elenco / Avaliações / Recomendações.
+    // Leaving both would show the same content in two places.
     case ABA_COMENTARIOS:  return 0;
     default:               return 0;
   }
 }
-// Traduz a posicao visivel `c` para o id da aba.
+// Translates the visible position `c` to the tab id.
 static int abaIdDe(int c) {
   for (int id = 0, v = 0; id < ABA_NFIXAS; id++)
     if (abaDisponivel(id) && v++ == c) return id;
@@ -744,10 +772,11 @@ static int  temporadaEm(int c);
 static float larguraTemporada(int c);
 static float larguraAbaInfo(int i);
 
-// NULL quando nao se sabe — nao uma lista de reserva. As listas fixas que
-// ficavam aqui existiam para o app rodar so com uma pasta de imagens solta, mas
-// o preco era um titulo REAL sem nome carregado aparecer chamado "Ruptura" ou
-// "Silo", indistinguivel de dado verdadeiro. Quem desenha omite o que vier NULL.
+// NULL when unknown — not a fallback list. The fixed lists that used to be here
+// existed so the app could run with just a loose folder of images, but the
+// price was a REAL title with no loaded name showing up called "Ruptura" or
+// "Silo", indistinguishable from real data. Whoever draws omits what comes back
+// NULL.
 static const char *tituloDe(int i) {
   const CatItem *c = cat_item(i);
   return (c && c->titulo[0]) ? c->titulo : NULL;
@@ -756,11 +785,11 @@ static const char *generoDe(int i) {
   const CatItem *c = cat_item(i);
   return (c && c->genero[0]) ? c->genero : NULL;
 }
-// Vazio quando nao se sabe. A lista de reserva que ficava aqui carimbava
-// "2025 · 1 h 54 min" num titulo cujo metadado ainda nao chegou — ano e duracao
-// INVENTADOS, na linha de meta do hero, ao lado de dados verdadeiros.
-// partirMeta ja lida com string vazia e devolve os dois campos vazios; quem
-// desenha omite cada um deles.
+// Empty when unknown. The fallback list that used to be here stamped
+// "2025 · 1 h 54 min" on a title whose metadata had not yet arrived — INVENTED
+// year and duration, in the hero's meta line, next to real data. partirMeta
+// already handles an empty string and returns the two empty fields; whoever
+// draws omits each of them.
 static const char *fichaDe(int i) {
   const CatItem *c = cat_item(i);
   return (c && c->meta[0]) ? c->meta : "";
@@ -769,20 +798,21 @@ static const char *sinopseDe(int i) {
   const CatItem *c = cat_item(i);
   return (c && c->sinopse[0]) ? c->sinopse : NULL;
 }
-// A ARTE COM QUE O DETALHE ABRIU E A ARTE ATE ELE FECHAR.
+// THE ART THE DETAIL OPENED WITH IS THE ART UNTIL IT CLOSES.
 //
-// Pedido do dono (19/09): "a arte ta boa quando abre o filme, nao tem
+// Owner's request (19/09): "a arte ta boa quando abre o filme, nao tem
 // necessidade nenhuma de trocar; alem de ficar feio tudo atualizando o tempo
-// todo". O que trocava: a descoberta enriquece o titulo ABERTO num fio (id do
-// TMDB, titulo localizado, logo no idioma configurado, fundo w1280) e escreve
-// no CatItem — e o detalhe, lendo cat_item() por quadro, redesenhava com o
-// logo novo alguns segundos depois de abrir, e com fundo novo quando o
-// catalogo trazia so o cartaz. Do sofa isso e a arte "recarregando".
+// todo". What was swapping: discovery enriches the OPEN title on a thread (TMDB
+// id, localized title, logo in the configured language, w1280 backdrop) and
+// writes it into the CatItem — and the detail, reading cat_item() every frame,
+// redrew with the new logo a few seconds after opening, and with a new
+// background when the catalog brought only the poster. From the couch that is
+// the art "reloading".
 //
-// Congelar: no abrir, guarda-se a url do fundo e do logo; enquanto aberto,
-// sao essas. O enriquecimento continua acontecendo e fica no catalogo — a
-// proxima abertura, e a home, ja veem o logo localizado. Sem logo nenhum ao
-// abrir, o que chegar entra (vazio nao e "arte boa").
+// Freeze: on open, the url of the background and the logo is saved; while open,
+// those are used. The enrichment keeps happening and stays in the catalog —
+// the next opening, and the home, already see the localized logo. With no logo
+// at all on open, whatever arrives gets in (empty is not "good art").
 static char arteFixa[512], logoFixo[512], logoCatalogoFixo[512];
 static int  arteFixaPoster;
 
@@ -798,22 +828,23 @@ static const char *logoDe(int i) {
     }
     return u;
   }
-  // O CATALOGO GUARDA O LOGO EM `original`, que no TMDB e 4127 px de largura
-  // para um desenho de no maximo 1000 (NV_DETW_LOGO_MAXW). Igual ao fundo:
-  // quem sabe o tamanho do desenho e quem desenha, entao a politica fica em
-  // artehero.c e a url do catalogo nao muda.
+  // THE CATALOG KEEPS THE LOGO AT `original`, which on TMDB is 4127 px wide for
+  // a drawing of at most 1000 (NV_DETW_LOGO_MAXW). Same as the background: the
+  // one who knows the size of the drawing is the one who draws, so the policy
+  // stays in artehero.c and the catalog url does not change.
   if (c && c->logo[0]) return artehero_url_logo(c->logo);
   return NULL;
 }
 static const char *arteDeViva(int i);
 static const char *arteDe(int i) {
-  // "TROCAR ARTE" ABERTA (#142): a pagina mostra a previa ja carregada da
-  // miniatura em foco — e o que faz a Cor viva e o veu seguirem a escolha
-  // antes do OK, sem caminho proprio.
+  // "TROCAR ARTE" OPEN (#142): the page shows the already-loaded preview of the
+  // focused thumbnail — it is what makes Cor viva and the veil follow the
+  // choice before OK, with no path of its own.
   if (i == idx) { const char *pv = trocaarte_previa_fundo(); if (pv) return pv; }
-  // Congelada, MAS NAO PRESA A UM 404: a url da fonte escolhida pode ser
-  // virtual (TMDB/Trakt pelo id, artereserva.h) e so se sabe se ela existe
-  // depois do download. Falhou, solta e escolhe de novo (cai na seguinte).
+  // Frozen, BUT NOT STUCK ON A 404: the chosen source's url may be virtual
+  // (TMDB/Trakt by id, artereserva.h) and only after the download is it known
+  // whether it exists. If it failed, release it and choose again (falls to the
+  // next one).
   if (i == idx && arteFixa[0] && !tex_falhou(arteFixa)) return arteFixa;
   { const char *u = arteDeViva(i);
     if (i == idx && u) snprintf(arteFixa, sizeof arteFixa, "%s", u);
@@ -821,32 +852,34 @@ static const char *arteDe(int i) {
 }
 static const char *arteDeViva(int i) {
   const CatItem *c = cat_item(i);
-  // Um detalhe nunca pode herdar a arte de outra posicao do catalogo. Quando
-  // o backdrop do proprio titulo falta, o renderer mostra o estado neutro e
-  // preserva o layout, aguardando eventual enriquecimento do mesmo item.
-  // TELA CHEIA PEDE A ARTE GRANDE. O backdrop guardado no catalogo foi
-  // dimensionado para o CARD (o caminho do TMDB entra como w1280); desenhar
-  // isso a 1920 amplia 1,5x. artehero_url sobe para a versao grande da mesma
-  // arte e, quando nao ha fundo nenhum e o titulo tem id do IMDb, monta a url
-  // do metahub — que e fundo de verdade em vez do cartaz esticado.
-  // A FONTE E A REGRA DO DESTAQUE (artehero_url_destaque): com "Destaque com
-  // outra arte" desligado e a foto do card; ligado, a mesma que o destaque da
-  // home mostrava — abrir o titulo nao troca a foto em nenhum dos dois.
+  // A detail must never inherit the art of another catalog position. When the
+  // title's own backdrop is missing, the renderer shows the neutral state and
+  // preserves the layout, awaiting a possible enrichment of the same item.
+  // FULL SCREEN ASKS FOR THE LARGE ART. The backdrop stored in the catalog was
+  // sized for the CARD (the TMDB path comes in as w1280); drawing that at 1920
+  // enlarges it 1.5x. artehero_url steps up to the large version of the same
+  // art and, when there is no background at all and the title has an IMDb id,
+  // builds the metahub url — which is a real background instead of the
+  // stretched poster.
+  // THE SOURCE IS THE HIGHLIGHT'S RULE (artehero_url_destaque): with "Destaque
+  // com outra arte" off it is the card's photo; on, the same one the home's
+  // highlight showed — opening the title does not change the photo in either.
   if (c && (c->backdrop[0] || c->imdb[0])) {
     const char *grande = artehero_url_destaque(c, ajustes_hero_fonte(),
                                                ajustes_hero_arte_diferente());
     if (grande) return grande;
   }
-  // Poster do próprio título é a reserva segura. O desenho trata-o como arte
-  // contida, não como cover 16:9, para preservar rosto, lettering e proporção.
+  // The title's own poster is the safe fallback. The drawing treats it as
+  // contained art, not as a 16:9 cover, to preserve faces, lettering and
+  // proportion.
   if (c && c->poster[0]) return c->poster;
   return NULL;
 }
 
 static int arteDetalheEhPoster(int i) {
   const CatItem *c = cat_item(i);
-  // Congelado junto com a arte: a resposta descreve a url guardada, nao a
-  // que o enriquecimento pode ter posto no catalogo depois.
+  // Frozen together with the art: the response describes the stored url, not
+  // what the enrichment may have put in the catalog afterwards.
   if (i == idx && trocaarte_previa_fundo()) return 0;   // previa: sempre fundo
   if (i == idx && arteFixa[0]) return arteFixaPoster;
   { int r = c && !c->backdrop[0] && c->poster[0];
@@ -862,19 +895,19 @@ static void desenhaArteDetalhe(GfxRect alvo, GLuint tex, const char *arte,
   }
   gfx_tex_aspect_atual = tex_aspecto(arte);
   if (!poster) {
-    // uFoco = forca da vinheta: cai com a rolagem (pg) e pelo ajuste
-    // "Escurecimento do fundo" (0 = arte limpa).
+    // uFoco = vignette strength: falls with the scroll (pg) and with the
+    // "Escurecimento do fundo" setting (0 = clean art).
     float veu = (1.0f - pg) * ajustes_detalhe_veu();
-    // TRAILER TOCANDO ATRAS DO CANVAS: abre o furo, a arte se apaga por cima
-    // dele (trailerFade) e a vinheta fica como veu com alpha, para o texto
-    // continuar apoiado no mesmo escuro. Poster reserva nao entra aqui: o
-    // furo e a area toda, e o cartaz contido nao a cobre.
+    // TRAILER PLAYING BEHIND THE CANVAS: opens the hole, the art fades out over
+    // it (trailerFade) and the vignette stays as a veil with alpha, so the text
+    // keeps resting on the same darkness. Fallback poster does not enter here:
+    // the hole is the whole area, and the contained poster does not cover it.
     if (trailerFade > 0.005f && trailer_aberto() && !trailer_cheia()) {
       gfx_furo(alvo);
       if (trailerFade < 0.995f)
         gfx_rect(alvo, tex, GFX_DETALHE, veu, 0, 0, 0.0f, 0, 0, 0, alpha * (1.0f - trailerFade));
-      // No modo cinema o bloco de texto saiu: o veu sai junto (fica 15%,
-      // para o logo pequeno do canto nao flutuar sobre uma cena clara).
+      // In cinema mode the text block left: the veil leaves with it (stays at 15%,
+      // so the small corner logo does not float over a bright scene).
       gfx_rect(alvo, 0, GFX_DETALHE, veu * (1.0f - 0.85f * anim_suave(trailerCopy)), 1.0f, 0, 0.0f, 0, 0, 0, alpha * trailerFade);
     } else
       gfx_rect(alvo, tex, GFX_DETALHE, veu, 0, 0, 0.0f, 0, 0, 0, alpha);
@@ -901,11 +934,12 @@ static float suave(float x) {
 }
 static float fase2(void) { return suave((t - 0.45f) / 0.55f); }
 
-// A Inter embarcada so tem Regular, Medium e Bold, e a pagina pede 500, 600 e
-// 800 em corpos (32, 26, 21) que so existem em Regular na tabela de text.c —
-// que e arquivo de outro agente nesta sessao. Engrossar redesenhando a mesma
-// linha com deslocamentos sub-pixel e o que sobra, e e o que os rasterizadores
-// chamam de "faux bold": custa uma textura so, porque a linha vem do cache.
+// The embedded Inter only has Regular, Medium and Bold, and the page asks for
+// 500, 600 and 800 at sizes (32, 26, 21) that only exist in Regular in text.c's
+// table — which is another agent's file in this session. Thickening by
+// redrawing the same line with sub-pixel offsets is what is left, and it is
+// what rasterizers call "faux bold": it costs a single texture, because the
+// line comes from the cache.
 static void txt_peso(TxtLinha l, float x, float y, float a, float grossura) {
   txt_desenhar_alpha(l, x, y, a);
   if (grossura > 0.05f) txt_desenhar_alpha(l, x + grossura * 0.5f, y, a);
@@ -915,12 +949,12 @@ static void txt_peso(TxtLinha l, float x, float y, float a, float grossura) {
 void detail_abrir(const HomeItem *it) {
   pediuMenu = 0;
   marco("detail_abrir");
-  // O TITULO ANTERIOR PODE TER DEIXADO FIO NO AR. Trocar de titulo por dentro
-  // (um credito de ator, um "Mais como este") reabre esta tela sem passar pelo
-  // fechamento, e sem isto os pedidos da serie antiga continuavam saindo para
-  // uma pagina que ninguem esta mais vendo. Os dois modulos param na proxima
-  // fronteira de episodio e descartam o resto; serieaud_abrir/seriefrases_abrir
-  // limpam a marca sozinhos.
+  // THE PREVIOUS TITLE MAY HAVE LEFT A THREAD IN FLIGHT. Switching title from
+  // inside (an actor credit, a "Mais como este") reopens this screen without
+  // going through the closing, and without this the old series' requests kept
+  // going out to a page nobody is looking at anymore. The two modules stop at
+  // the next episode boundary and discard the rest; serieaud_abrir/
+  // seriefrases_abrir clear the mark by themselves.
   serieaud_fechar();
   seriefrases_fechar();
   trocaarte_fechar();
@@ -934,15 +968,16 @@ void detail_abrir(const HomeItem *it) {
   trailerSemFonteLogado = 0;
   trailerCopy = 0.0f; trailerCopyOculta = 0;
   idx = it->indice;
-  // Colecoes e grades abrem o detalhe diretamente, sem passar por abrirTitulo
-  // em app.c. O alias deve existir antes dos pedidos de extras e episodios.
+  // Collections and grids open the detail directly, without going through
+  // abrirTitulo in app.c. The alias must exist before the extras and episode
+  // requests.
   { const CatItem *ci = cat_item(idx);
     if (ci) {
       CatItem edit = *ci;
       if (seriealias_aplicar(&edit)) cat_atualizar_item(idx, &edit);
     } }
   revistaVista = cat_revisao();
-  // Guarda identidade e copia ANTES de qualquer republicacao. Ver revalidarIdx.
+  // Saves identity and copy BEFORE any republishing. See revalidarIdx.
   arteFixa[0] = logoFixo[0] = logoCatalogoFixo[0] = 0;
   arteFixaPoster = 0;   // arte nova por abertura
   { const CatItem *ci0 = cat_item(idx);
@@ -953,39 +988,39 @@ void detail_abrir(const HomeItem *it) {
     } }
   { const CatItem *ci0 = cat_item(idx);
     artehero_logo_sessao_iniciar(ci0); }
-  // Nota do Trakt, comentarios e relacionados. Pedido na ABERTURA e nao no
-  // desenho: as abas so aparecem depois que o dado chega, e pedir no desenho
-  // faria a barra de abas surgir com o titulo ja na tela.
+  // Trakt rating, comments and related. Requested at OPENING and not in the
+  // drawing: the tabs only appear after the data arrives, and requesting in the
+  // drawing would make the tab bar pop up with the title already on screen.
   //
-  // SEM `if (imdb[0])`: titulo sem id tambem passa por extras_pedir, que e
-  // quem zera o que o titulo anterior publicou (issue #60, ver extras.c).
+  // NO `if (imdb[0])`: a title with no id also goes through extras_pedir, which
+  // is what zeroes what the previous title published (issue #60, see extras.c).
   { const CatItem *ci = cat_item(idx);
     extrasSerie = ehSerie();
     extras_pedir(cat_id_fonte(ci), extrasSerie,
                  ci && !ci->imdbFonte[0] ? ci->tmdb : 0);
-    // Pedir agora e o que deixa o trailer pronto quando a pagina assentar.
-    // Apple nos dois alvos; IMDb na LG e, na Samsung, so pelo servico de
-    // recomendacoes (a API exige Referer, que o navegador nao deixa por, e o
-    // CORS dela so aceita imdb.com — #136).
+    // Requesting now is what leaves the trailer ready when the page settles.
+    // Apple on both targets; IMDb on LG and, on Samsung, only through the
+    // recommendations service (the API requires a Referer, which the browser
+    // does not let you set, and its CORS only accepts imdb.com — #136).
     if (trailer_suportado() && ci && ci->imdb[0]) {
       trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ehSerie());
       if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) trailerimdb_pedir(ci->imdb);
     }
   }
-  // A aba marcada tem de ser a da temporada de "Continuar assistindo", nao a
-  // do primeiro episodio da serie. Issue #43: abrindo pela fileira com S2E2 em
-  // andamento a aba acendia sempre "Temporada 1" (o primeiro episodio
-  // carregado) — e o dono, ao descer para a fileira de episodios, via a coluna
-  // ZERAR por irParaTemporada (comentario ali: "trocar de aba REINICIA a
-  // fileira"), o que empurrava o foco de volta para a temporada em exibicao —
-  // que como a aba tinha sido a errada, era a 1, e ele lia isso como
-  // "voltou para T1E1". A raiz e a mesma nos dois: nada aqui perguntava pelo
-  // progresso.
+  // The marked tab must be the one of the "Continuar assistindo" season, not
+  // that of the series' first episode. Issue #43: opening through the row with
+  // S2E2 in progress the tab always lit up "Temporada 1" (the first episode
+  // loaded) — and the owner, going down to the episode row, saw the column
+  // ZEROED by irParaTemporada (comment there: "trocar de aba REINICIA a
+  // fileira"), which pushed the focus back to the season on display — which,
+  // since the tab had been the wrong one, was 1, and he read that as
+  // "voltou para T1E1". The root is the same in both: nothing here asked about
+  // progress.
   //
-  // Mesma prioridade do botao "Retomar" (ver episodioAlvo, servida em
-  // episodioPadrao): o progresso local em CatItem, que ja chega com o
-  // titulo — sem depender do /shows/<id>/progress/watched, que ainda nao
-  // respondeu neste instante.
+  // Same priority as the "Retomar" button (see episodioAlvo, served in
+  // episodioPadrao): the local progress in CatItem, which already arrives with
+  // the title — without depending on /shows/<id>/progress/watched, which has
+  // not responded yet at this instant.
   temporada = 0;
   epAncora = 0;
   comEpT = comEpE = 0;
@@ -1019,12 +1054,12 @@ void detail_abrir(const HomeItem *it) {
     } }
   int cols[N_SECOES]; for (int i = 0; i < N_SECOES; i++) cols[i] = secaoColunas(i);
   focus_iniciar(&foco, N_SECOES, cols);
-  // SEM ISTO, descer do hero (foco.coluna = 0, linha mais abaixo) e trocar de
-  // aba (irParaTemporada) reescrevem os dois valores acima com zero antes que
-  // o usuario mexa em qualquer coisa — colunaLembrada e a MEMORIA que
-  // focus_mover consulta ao entrar numa fileira (focus.c:26), e ela nasce
-  // zerada pelo memset de focus_iniciar. Semea-la aqui e o unico jeito de a
-  // pagina lembrar onde o progresso estava.
+  // WITHOUT THIS, going down from the hero (foco.coluna = 0, row further down)
+  // and switching tabs (irParaTemporada) rewrite the two values above with zero
+  // before the user touches anything — colunaLembrada is the MEMORY that
+  // focus_mover consults when entering a row (focus.c:26), and it is born zeroed
+  // by focus_iniciar's memset. Seeding it here is the only way for the page to
+  // remember where the progress was.
   foco.colunaLembrada[SEC_TEMPORADAS] = temporada;
   foco.colunaLembrada[SEC_EPISODIOS]  = epAncora;
   memset(animFoco, 0, sizeof animFoco);
@@ -1034,36 +1069,38 @@ void detail_abrir(const HomeItem *it) {
 
 int detail_aberto(void) { return aberto; }
 
-// 0..1 de quanto o detalhe ja tomou a tela. A home le isto para DESCER as
-// fileiras enquanto ele entra: e o movimento que o dono descreve como "so os
-// posters descem". Fica aqui e nao numa variavel compartilhada porque a mola
-// que o produz e a mesma do desenho — dois relogios diferentes descasariam.
+// 0..1 of how much the detail has already taken over the screen. The home reads
+// this to LOWER the rows while it comes in: it is the movement the owner
+// describes as "so os posters descem". It stays here and not in a shared
+// variable because the spring that produces it is the same as the drawing's —
+// two different clocks would mismatch.
 float detail_progresso(void) { return aberto ? suave(t) : 0.0f; }
 
-// Temporada e episodio EM FOCO, para quem for pedir fonte.
+// Season and episode IN FOCUS, for whoever is going to request a source.
 //
-// Sem isto o addons_buscar recebia so o imdb da serie e cravava ":1:1" — e por
-// isso as fontes eram sempre as do episodio 1, qualquer que fosse o escolhido.
-// Devolve 0 quando o foco nao esta na fileira de episodios; nesse caso quem
-// chama cai no primeiro episodio da temporada em exibicao, que e o que a tela
-// mostra em cima.
-// ONDE O DONO PAROU, ou onde ele deve comecar.
+// Without this addons_buscar received only the series' imdb and pinned ":1:1" —
+// and that is why the sources were always those of episode 1, whichever was
+// chosen. Returns 0 when the focus is not on the episode row; in that case the
+// caller falls back to the first episode of the season on display, which is
+// what the screen shows above.
+// WHERE THE OWNER STOPPED, or where he should start.
 //
-// Tres fontes, nesta ordem:
-//   1. o episodio EM FOCO, quando ele esta na fileira de episodios — ali a
-//      escolha e explicita e ganha de qualquer historico;
-//   2. o episodio em ANDAMENTO (progresso do Trakt no proprio CatItem), que e o
-//      "Retomar";
-//   3. o PRIMEIRO NAO ASSISTIDO, varrendo as temporadas em ordem com o
-//      /shows/<id>/progress/watched que extras.c ja le — o "Proximo".
+// Three sources, in this order:
+//   1. the episode IN FOCUS, when it is on the episode row — there the choice
+//      is explicit and beats any history;
+//   2. the episode IN PROGRESS (Trakt progress in the CatItem itself), which is
+//      the "Retomar";
+//   3. the FIRST UNWATCHED, sweeping the seasons in order with the
+//      /shows/<id>/progress/watched that extras.c already reads — the
+//      "Proximo".
 //
-// O comentario que existia aqui dizia que o catalogo nativo "nao guarda quais
-// episodios ja foram vistos". Nao guarda mesmo, mas extras_ep_visto() sabe
-// desde que o painel de notas por episodio foi feito — a afirmacao ficou velha
-// e o botao seguiu apontando para T1E1 em serie ja comecada, que foi o que o
-// dono relatou.
+// The comment that existed here said the native catalog "nao guarda quais
+// episodios ja foram vistos". It really does not, but extras_ep_visto() has
+// known since the per-episode rating panel was built — the claim went stale
+// and the button kept pointing at T1E1 on a series already started, which is
+// what the owner reported.
 //
-// `origem` (opcional) devolve 1 = foco, 2 = retomar, 3 = proximo, 0 = primeiro.
+// `origem` (optional) returns 1 = focus, 2 = resume, 3 = next, 0 = first.
 static int episodioAlvo(int *temp, int *epis, int *origem) {
   const CatItem *ci = cat_item(idx);
   const CatEp *ep = NULL;
@@ -1076,7 +1113,7 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
     if (origem) *origem = 1;
     return 1;
   }
-  // Em andamento: o item do "Continuar assistindo" traz temporada e episodio.
+  // In progress: the "Continuar assistindo" item carries season and episode.
   if (ci && ci->progresso > 0 && ci->progresso < 90 && ci->temporada > 0 && ci->episodio > 0 &&
       !extras_ep_visto(ci->temporada, ci->episodio)) {
     if (temp) *temp = ci->temporada;
@@ -1084,8 +1121,8 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
     if (origem) *origem = 2;
     return 1;
   }
-  // Um card de arco abre a temporada daquele arco, mesmo que o progresso da
-  // serie principal ainda nao tenha chegado do Trakt.
+  // An arc card opens that arc's season, even if the main series' progress
+  // has not yet arrived from Trakt.
   if (ci && ci->temporadaFonte > 0) {
     const CatEp *primeiro = NULL;
     for (int i = 0; i < cat_n_episodios(idx); i++) {
@@ -1107,8 +1144,9 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
     if (epis) *epis = 1;
     return 1;
   }
-  // Primeiro nao assistido. So vale quando o Trakt ja respondeu; sem dado
-  // nenhum extras_n_temporadas() e 0 e cai no primeiro episodio, como antes.
+  // First unwatched. Only holds when Trakt has already responded; with no data
+  // at all extras_n_temporadas() is 0 and it falls on the first episode, as
+  // before.
   { int t, e;
     if (extras_proximo_episodio(&t, &e)) {
       if (temp) *temp = t;
@@ -1130,9 +1168,9 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
         }
       }
     } }
-  // O PRIMEIRO DA TEMPORADA EM EXIBICAO, que e o que a nota acima promete —
-  // com a lista emendada isto era o primeiro episodio da SERIE, qualquer que
-  // fosse a aba aberta.
+  // THE FIRST OF THE SEASON ON DISPLAY, which is what the note above promises —
+  // with the joined list this was the first episode of the SERIES, whichever
+  // tab was open.
   ep = cat_episodio(idx, epAbsoluto(0));
   if (!ep) return 0;
   if (temp) *temp = ep->temporada;
@@ -1140,8 +1178,8 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
   return 1;
 }
 
-// Episodio que os COMENTARIOS seguem: o ultimo pisado pelo foco; antes de o
-// foco passar pela fileira, o mesmo alvo do botao de reproduzir.
+// Episode the COMMENTS follow: the last one the focus stepped on; before the
+// focus goes through the row, the same target as the play button.
 static int episodioDosComentarios(int *temp, int *epis) {
   if (foco.fileira != SEC_EPISODIOS && comEpT > 0 && comEpE > 0) {
     *temp = comEpT; *epis = comEpE; return 1;
@@ -1158,9 +1196,10 @@ int detail_assentado(void) {
   return aberto && !saindo && t > 0.985f && nivel == 0;
 }
 
-// Retangulo do backdrop NESTE quadro e a opacidade com que ele sai. Uma conta
-// so, usada por detail_cobre_tela e por detail_desenhar — se as duas
-// divergirem, a home some um quadro antes de a arte cobrir e a tela pisca.
+// Backdrop rectangle IN THIS frame and the opacity it comes out with. One
+// calculation, used by detail_cobre_tela and by detail_desenhar — if the two
+// diverge, the home disappears a frame before the art covers and the screen
+// flickers.
 static void backdropRect(GfxRect *r, float *opac) {
   float s = suave(t);
   GfxRect de;
@@ -1169,28 +1208,29 @@ static void backdropRect(GfxRect *r, float *opac) {
   r->y = de.y + (0.0f - de.y) * s;
   r->w = de.w + (NV_TELA_W - de.w) * s;
   r->h = de.h + (NV_TELA_H - de.h) * s;
-  // Sobe RAPIDO (s*3, nao s): a arte por baixo e a mesma, entao a rampa so
-  // troca a vinheta do hero pela do detalhe.
+  // Rises FAST (s*3, not s): the art underneath is the same, so the ramp only
+  // swaps the hero's vignette for the detail's.
   *opac = anim_clamp(s * 3.0f, 0.0f, 1.0f);
 }
 
 int detail_cobre_tela(void) {
-  // O backdrop e FULL-BLEED: assim que ele termina de crescer, nao sobra um
-  // pixel da tela anterior. Desenhar a home por baixo custava um quadro inteiro
-  // de preenchimento a toa — medido em 42 ms no pior quadro.
+  // The backdrop is FULL-BLEED: as soon as it finishes growing, not a pixel of
+  // the previous screen is left. Drawing the home underneath cost a whole frame
+  // of fill for nothing — measured at 42 ms in the worst frame.
   //
-  // A CONDICAO ERA `suave(t) > 0.995`, que so e verdade em t > 0,83: a home
-  // continuava sendo desenhada em 83% da abertura, e e nessa janela que estava
-  // o jank medido no aparelho (clr=38,3ms com CPU ociosa — GPU afogada por
-  // preenchimento, home + fundo chapado + backdrop, tres camadas de tela cheia
-  // ou mais).
+  // THE CONDITION WAS `suave(t) > 0.995`, which is only true at t > 0.83: the
+  // home kept being drawn for 83% of the opening, and that window is where the
+  // jank measured on the device was (clr=38.3ms with an idle CPU — GPU drowned
+  // in fill, home + flat background + backdrop, three full-screen layers or
+  // more).
   //
-  // Agora a pergunta e a certa: o retangulo do backdrop ja alcancou as quatro
-  // bordas E ja esta opaco? Com o hero em tela cheia ele nasce praticamente do
-  // tamanho da tela, entao a resposta chega em t ~ 0,13 — a home sai seis vezes
-  // mais cedo. Quando a origem NAO cobre (hero em faixa, ou o detalhe aberto da
-  // busca), a conta responde `nao` e a home continua desenhada: e por isso que
-  // isto e uma medida de cobertura e nao um limiar novo em `t`.
+  // Now the question is the right one: has the backdrop rectangle already
+  // reached the four edges AND is it already opaque? With the hero full screen
+  // it is born practically the size of the screen, so the answer comes at
+  // t ~ 0.13 — the home leaves six times earlier. When the origin does NOT
+  // cover (hero as a strip, or the detail opened from search), the calculation
+  // answers `no` and the home keeps being drawn: that is why this is a coverage
+  // measure and not a new threshold on `t`.
   if (!aberto) return 0;
   { GfxRect r; float opac;
     backdropRect(&r, &opac);
@@ -1200,12 +1240,12 @@ int detail_cobre_tela(void) {
   }
 }
 
-// --- tabela "Detalhes do Filme" ---------------------------------------------
+// --- "Detalhes do Filme" table ----------------------------------------------
 //
-// Uma linha por campo COM VALOR. Campo vazio nao vira linha com traco: some.
-// Essa e a mesma regra que desenhaAvaliacoes ja usa para fonte sem nota, e e o
-// que impede a tabela de virar um formulario meio preenchido quando o TMDB nao
-// tem o dado.
+// One row per field WITH A VALUE. An empty field does not become a row with a
+// dash: it disappears. This is the same rule desenhaAvaliacoes already uses for
+// a source with no rating, and it is what stops the table from becoming a
+// half-filled form when TMDB does not have the data.
 typedef struct { const char *chave; char valor[168]; } LinhaDet;
 
 // "111" -> "1h 51m"; "47" -> "47min". O TMDB manda minutos crus.
@@ -1233,13 +1273,14 @@ static int montarDetalhes(LinhaDet *o, int max) {
     DET_POE("Lançamento", dt); }
   { char d[32]; duracaoTexto(extras_ficha_duracao(), d, sizeof d);
     DET_POE("Duração", d); }
-  // Classificacao: a da ficha do TMDB e a boa. A do catalogo serve de reserva,
-  // e desde que o "14" cravado saiu de descoberta.c ela so tem valor quando
-  // veio do arquivo de catalogo, que e dado de verdade.
+  // Rating: the one from the TMDB sheet is the good one. The catalog's serves as
+  // a fallback, and since the hard-coded "14" left descoberta.c it only has a
+  // value when it came from the catalog file, which is real data.
   v = extras_ficha_classificacao();
   if (!v || !v[0]) v = (ci && ci->classificacao[0]) ? ci->classificacao : NULL;
   DET_POE("Classificação", v);
-  // Pais: a lista completa do TMDB quando ha; senao o unico que o Cinemeta da.
+  // Country: the full TMDB list when there is one; otherwise the single one that
+  // Cinemeta gives.
   v = extras_ficha_paises();
   if (!v || !v[0]) v = (ci && ci->pais[0]) ? ci->pais : NULL;
   DET_POE("País de Origem", v);
@@ -1254,9 +1295,10 @@ static int nLinhasDetalhe(void) {
   return montarDetalhes(l, NV_DETF_DET_MAXL);
 }
 
-// Altura do CONTEUDO de uma secao (sem o cabecalho). Serve ao empilhamento do
-// filme e ao culling. Antes cada numero destes vivia cravado no meio do
-// desenho, e uma secao nova herdava a altura do elenco em silencio.
+// Height of a section's CONTENT (without the header). Serves the movie's
+// stacking and the culling. Before, each of these numbers lived hard-coded in
+// the middle of the drawing, and a new section silently inherited the cast's
+// height.
 static float alturaSecao(int r) {
   switch (r) {
     case SEC_TEMPORADAS: return NV_DETP_TEMP_H;
@@ -1265,16 +1307,16 @@ static float alturaSecao(int r) {
     case SEC_ELENCO:     return NV_DETF_EL_ALT;
     case SEC_TRAILERS:     return NV_DETF_TR_ALT;
     case SEC_RELACIONADOS: return 318.0f + 46.0f;   // cartaz + titulo/ano
-    // + o cabecalho: sem ele a secao seguinte ("Detalhes do Filme") era
-    // empilhada usando so a altura dos cartoes e saia POR CIMA deles.
+    // + the header: without it the next section ("Detalhes do Filme") was
+    // stacked using only the cards' height and came out ON TOP of them.
     case SEC_COMENTARIOS:  return alturaCabComentarios() + COM_CARD_H;
-    // Na serie o titulo "Redes e estudios" sai DENTRO da secao (cabecalhoDe
-    // devolve NULL para ela), entao a linha do titulo entra na altura.
+    // On the series the "Redes e estudios" title comes out INSIDE the section
+    // (cabecalhoDe returns NULL for it), so the title line enters the height.
     case SEC_ESTUDIOS:     return EST_CARD_H + (ehSerie() ? EST_TITULO_H : 0.0f);
     case SEC_DETALHES:     return nLinhasDetalhe() * NV_DETF_DET_LINHA;
-    // As duas sob demanda: a CHAMADA enquanto ninguem entrou (titulo +
-    // procedencia + custo, tres linhas) e a altura MEDIDA no ultimo desenho
-    // depois disso.
+    // The two on-demand ones: the HEADER while nobody has entered (title +
+    // provenance + cost, three lines) and the height MEASURED on the last draw
+    // after that.
     case SEC_AUD_ARCO:
     case SEC_AUD_RADAR:
     case SEC_AUD_DIGITAL: {
@@ -1291,9 +1333,9 @@ static int secaoN(int r) {
   const CatItem *ci = cat_item(idx);
   switch (r) {
     case SEC_TEMPORADAS:
-      // Filme nao tem temporada: a fileira SOME em vez de mostrar abas que nao
-      // levam a lugar nenhum. E o que o web faz — a `.series-season-row` so
-      // existe no layout de serie.
+      // A movie has no season: the row DISAPPEARS instead of showing tabs that
+      // lead nowhere. It is what the web does — `.series-season-row` only
+      // exists in the series layout.
       if (!ehSerie()) return 0;
       if (ci && ci->nTemporadas > 0)
         return ci->nTemporadas < N_ITENS ? ci->nTemporadas : N_ITENS;
@@ -1303,47 +1345,47 @@ static int secaoN(int r) {
       if (q <= 0) return 0;
       return q < N_ITENS ? q : N_ITENS;
     }
-    // Uma aba so = barra escondida, como o `tabItems.length > 1` do web.
-    // FILME NAO TEM ABAS: a pagina de filme empilha as secoes com cabecalho
-    // proprio, entao a barra de abas nao entra. Sem esta guarda o filme ficava
-    // com as duas coisas ao mesmo tempo — a barra E os cabecalhos.
+    // A single tab = hidden bar, like the web's `tabItems.length > 1`.
+    // MOVIES HAVE NO TABS: the movie page stacks the sections with their own
+    // header, so the tab bar does not enter. Without this guard the movie ended
+    // up with both things at once — the bar AND the headers.
     case SEC_ABAS_INFO: {
       int n;
       if (!ehSerie()) return 0;
       n = nAbasInfo();
       return n > 1 ? n : 0;
     }
-    // A FILEIRA DE BAIXO E A ABA ESCOLHIDA, nao "o elenco". Este slot desenha
-    // elenco, cartazes de "Mais como este", cartoes de nota, a colecao ou os
-    // comentarios — desenhaSecao troca o conteudo no lugar. Se a contagem
-    // continuasse sendo so a do elenco, escolher outra aba deixava a fileira com
-    // o numero errado de colunas, e uma guarda no evento BLOQUEAVA descer para
-    // ela por completo: dava para mexer nas abas e em mais nada.
+    // THE BOTTOM ROW IS THE CHOSEN TAB, not "the cast". This slot draws the
+    // cast, the "Mais como este" posters, the rating cards, the collection or
+    // the comments — desenhaSecao swaps the content in place. If the count kept
+    // being only the cast's, choosing another tab left the row with the wrong
+    // number of columns, and a guard in the event BLOCKED going down to it
+    // altogether: you could move the tabs and nothing else.
     //
-    // Sem elenco a secao nao existe — nao ha reserva. O `N_ELENCO` que ficava
-    // aqui como padrao enchia a fileira com seis nomes de demonstracao mesmo num
-    // titulo que o app nao sabe quem estrela.
+    // With no cast the section does not exist — there is no reserve. The
+    // `N_ELENCO` that used to sit here as a default filled the row with six
+    // demo names even on a title the app does not know who stars in.
     case SEC_ELENCO: {
       int n;
       switch (abaIdDe(abaInfo)) {
         case ABA_AVALIACOES:   n = nAvaliaveis();           break;
         case ABA_RELACIONADOS: n = extras_n_relacionados(); break;
         case ABA_COLECAO:      n = extras_n_colecao();      break;
-        // O cartao de comentario nao se escolhe um a um; o que RECEBE foco sao
-        // as duas pilulas do seletor "Série | Episódio". Em filme nao ha
-        // episodio: sobra uma coluna so, para o foco poder pousar na fileira e
-        // a pagina rolar ate os cartoes.
+        // The comment card is not chosen one by one; what RECEIVES focus is
+        // the two pills of the "Série | Episódio" selector. A movie has no
+        // episode: a single column is left, so the focus can land on the row and
+        // the page scroll to the cards.
         case ABA_COMENTARIOS:  n = ehSerie() ? 2 : 1; break;
         default:               n = (ci && ci->nElenco > 0) ? ci->nElenco : 0;
       }
       return n < NV_DETF_EL_MAX ? n : NV_DETF_EL_MAX;
     }
-    // Recomendacoes e Detalhes so existem em FILME — na serie o mesmo
-    // conteudo vive atras das ABAS. Trailers existem nos dois (#123).
+    // Recommendations and Details only exist on a MOVIE — on the series the same
+    // content lives behind the TABS. Trailers exist on both (#123).
     //
-    // Estas duas ultimas eram justamente o que se perdeu ao tirar as abas do
-    // filme: os dados sempre estiveram la (o log mostra "coment=8 rel=12"),
-    // mas sem aba e sem secao nao havia como chegar neles.
+    // These last two were exactly what was lost when the tabs were taken off
+    // the movie: the data was always there (the log shows "coment=8 rel=12"),
+    // but with no tab and no section there was no way to reach it.
     case SEC_TRAILERS:
       return extras_n_trailers();
     case SEC_RELACIONADOS: {
@@ -1352,55 +1394,58 @@ static int secaoN(int r) {
       n = extras_n_relacionados();
       return n < N_ITENS ? n : N_ITENS;
     }
-    // Comentario nao se escolhe um a um: UMA coluna, so para o foco pousar e a
-    // pagina rolar ate os cartoes.
-    // COMENTARIOS EXISTEM NOS DOIS. Na referencia a secao do Trakt fica
-    // EMPILHADA abaixo da fileira de elenco tambem na serie — nao e uma aba.
-    // Aqui ela so existia em filme, e na serie vivia atras de uma aba que a
-    // referencia nao tem; o dono viu isso como "falta a secao do trakt na de
+    // A comment is not chosen one by one: ONE column, just so the focus lands and
+    // the page scrolls to the cards.
+    // COMMENTS EXIST ON BOTH. In the reference the Trakt section is STACKED
+    // below the cast row on the series too — it is not a tab. Here it only
+    // existed on movies, and on the series it lived behind a tab the reference
+    // does not have; the owner saw this as "falta a secao do trakt na de
     // series".
     //
-    // Colunas: as duas pilulas do seletor "Série | Episódio" na serie; em filme
-    // nao ha episodio, entao sobra uma coluna so para o foco pousar.
+    // Columns: the two pills of the "Série | Episódio" selector on the series;
+    // on a movie there is no episode, so a single column is left for the focus
+    // to land on.
     case SEC_COMENTARIOS: {
       int nc = nCartoesCom();
       if (nc <= 0 && extras_n_comentarios() <= 0) return 0;
       return nPilulasCom() + nc;
     }
-    // Produtoras (filme) e redes+produtoras (serie) vindos do TMDB. Cada logo
-    // e uma coluna focavel que abre o browse da entidade — o mesmo caminho das
-    // pastas sinteticas TMDB das colecoes.
+    // Production companies (movie) and networks+companies (series) coming from
+    // TMDB. Each logo is a focusable column that opens the entity's browse — the
+    // same path as the synthetic TMDB folders of the collections.
     case SEC_ESTUDIOS: {
       int n = extras_n_estudios();
       return n < N_ITENS ? n : N_ITENS;
     }
-    // A tabela e UMA coluna focavel, nao uma por linha: o D-pad desce ate ela,
-    // ela rola para a tela e pronto. Zero colunas faria focus_mover PULA-LA
-    // (focus.c:25) e a secao viraria inalcancavel — logo, tambem irrolavel.
+    // The table is ONE focusable column, not one per row: the D-pad goes down to
+    // it, it scrolls onto the screen and that is it. Zero columns would make
+    // focus_mover SKIP it (focus.c:25) and the section would become unreachable
+    // — hence also unscrollable.
     case SEC_DETALHES:
       if (ehSerie()) return 0;
       return nLinhasDetalhe() > 0 ? 1 : 0;
-    // UMA COLUNA POR EPISODIO da temporada escolhida: e o seletor do painel de
-    // impressao digital, que destaca um episodio de cada vez
-    // (serieaud_selecionar). A contagem sai de extras.h e nao do modulo de
-    // audiencia — ela precisa existir ANTES do primeiro pedido, senao a secao
-    // teria zero colunas, focus_mover pularia por cima dela (focus.c) e o
-    // pedido nunca poderia ser disparado: a secao ficaria inalcancavel para
-    // sempre por depender de si mesma.
+    // ONE COLUMN PER EPISODE of the chosen season: it is the selector of the
+    // fingerprint panel, which highlights one episode at a time
+    // (serieaud_selecionar). The count comes from extras.h and not from the
+    // audience module — it has to exist BEFORE the first request, otherwise the
+    // section would have zero columns, focus_mover would skip over it (focus.c)
+    // and the request could never be fired: the section would be unreachable
+    // forever because it depends on itself.
     //
-    // Sem essa lista a secao NAO EXISTE, e e a mesma condicao que "sem Trakt":
-    // as notas por episodio e os numeros dos episodios saem todos do
-    // `seasons?extended=episodes,full`. Nao ha aqui uma secao oferecida que nao
-    // possa funcionar nesta instalacao.
-    // A PRIMEIRA BANDA E A PORTA. Ela existe assim que ha lista de episodios —
-    // e por ela que o foco entra e o pedido sai. As outras duas so ganham
-    // coluna DEPOIS disso: enquanto ninguem entrou, elas nao tem nada para
-    // desenhar, e uma fileira que recebe foco sem desenhar nada e exatamente o
-    // que este arquivo ja evita em tres outros lugares.
+    // Without this list the section DOES NOT EXIST, and it is the same
+    // condition as "no Trakt": the per-episode ratings and the episode numbers
+    // all come from `seasons?extended=episodes,full`. There is no section
+    // offered here that cannot work on this installation.
+    // THE FIRST BAND IS THE DOOR. It exists as soon as there is an episode list
+    // — it is through it that the focus enters and the request goes out. The
+    // other two only gain a column AFTER that: while nobody has entered, they
+    // have nothing to draw, and a row that receives focus without drawing
+    // anything is exactly what this file already avoids in three other places.
     //
-    // O ARCO e o RADAR sao UMA coluna: o foco pousa, a pagina rola ate o
-    // grafico e pronto. Quem tem uma coluna POR EPISODIO e a impressao digital,
-    // onde a escolha muda o rodape de numeros crus (serieaud_selecionar).
+    // The ARC and the RADAR are ONE column: the focus lands, the page scrolls to
+    // the chart and that is it. The one with a column PER EPISODE is the
+    // fingerprint, where the choice changes the footer of raw numbers
+    // (serieaud_selecionar).
     case SEC_AUD_ARCO:
       return audTemp() >= 0 ? 1 : 0;
     case SEC_AUD_RADAR:
@@ -1411,87 +1456,92 @@ static int secaoN(int r) {
       n = extras_n_eps(t);
       return n < N_ITENS ? n : N_ITENS;
     }
-    // UMA COLUNA SO, sempre, e por dois motivos que puxam para o mesmo lado:
+    // ONE COLUMN ONLY, always, for two reasons that pull the same way:
     //
-    //   as frases sao uma lista VERTICAL (como a aba "Coleção"), entao o que
-    //   anda entre elas e cima/baixo tratado em detail_evento, nao a coluna; e
+    //   the quotes are a VERTICAL list (like the "Coleção" tab), so what moves
+    //   between them is up/down handled in detail_evento, not the column; and
     //
-    //   a contagem NAO PODE depender de seriefrases_n(). Ela e 0 antes de
-    //   alguem entrar (nada foi pedido) e volta a 0 nos titulos sem pagina no
-    //   Wikiquote — que sao a MAIORIA das series (medido: 2 de 12; nos filmes,
-    //   11 de 14 tem). Se a contagem caisse a zero depois de carregar, a secao
-    //   sumiria DEBAIXO do foco que acabou de entrar nela, que e o pior
-    //   desfecho possivel para o D-pad.
+    //   the count CANNOT depend on seriefrases_n(). It is 0 before anyone
+    //   enters (nothing was requested) and goes back to 0 on titles with no
+    //   Wikiquote page — which are the MAJORITY of series (measured: 2 of 12;
+    //   in movies, 11 of 14 have one). If the count dropped to zero after
+    //   loading, the section would vanish UNDER the focus that had just entered
+    //   it, which is the worst possible outcome for the D-pad.
     //
-    // Entao a secao fica, e quem responde pelo vazio e o desenho: os dois
-    // paineis dizem, cada um com a frase do proprio modulo, que a fonte nao tem
-    // aquele titulo. Vazio dito e informacao; secao que desaparece e defeito.
-    // Ainda assim ela nao existe sem IMDb id: sem ele nao ha o que perguntar
-    // nem ao Wikidata nem ao Wikiquote, e a frase de vazio seria sobre uma
-    // consulta que nunca aconteceu.
+    // So the section stays, and what answers for emptiness is the drawing: the
+    // two panels say, each with its own module's phrase, that the source does
+    // not have that title. Emptiness stated is information; a section that
+    // disappears is a defect. Even so it does not exist without an IMDb id:
+    // without it there is nothing to ask either Wikidata or Wikiquote, and the
+    // empty phrase would be about a query that never happened.
     case SEC_FRASES:
       return (ci && ci->imdb[0]) ? 1 : 0;
   }
   return 0;
 }
 
-// O botao primario e UM SO, e ele TROCA DE ROTULO conforme o estado:
-// "Reproduzir" quando nunca foi aberto, "Retomar TxEy" quando ha progresso.
+// The primary button is A SINGLE ONE, and it CHANGES LABEL according to the
+// state: "Reproduzir" when it was never opened, "Retomar TxEy" when there is
+// progress.
 //
-// O segundo botao ("Assistir do comeco") voltou pela issue #46: aparece so
-// quando ha progresso que o player retomaria — primario "Retomar", secundario
-// "do comeco". Sem progresso ele nao existe e a linha fica como antes.
-// QUANTOS CIRCULARES, e a resposta depende do tipo. MEDIDO nas duas capturas
-// do aparelho: o FILME ("Ma") tem tres — mais, olho de "ja assisti" e trailer —
-// e a SERIE ("Lioness") tem DOIS, sem o olho. Faz sentido e nao e descuido da
-// referencia: "assistido" numa serie e por episodio, e a lista de episodios
-// logo abaixo ja marca isso um a um; um olho no hero teria de significar "a
-// serie inteira", que nao e coisa que o Trakt guarde por titulo.
+// The second button ("Assistir do comeco") came back through issue #46: it
+// appears only when there is progress the player would resume — primary
+// "Retomar", secondary "do comeco". Without progress it does not exist and the
+// row stays as before.
+// HOW MANY CIRCULAR ONES, and the answer depends on the type. MEASURED in the
+// two captures from the device: the MOVIE ("Ma") has three — more, "already
+// watched" eye and trailer — and the SERIES ("Lioness") has TWO, without the
+// eye. It makes sense and is not an oversight of the reference: "watched" on a
+// series is per episode, and the episode list right below already marks that
+// one by one; an eye on the hero would have to mean "the whole series", which
+// is not something Trakt keeps per title.
 //
-// Este arquivo desenhava TRES nos dois casos.
+// This file drew THREE in both cases.
 static int temInicio(void) {
   const CatItem *ci = cat_item(idx);
   if (!ci) return 0;
-  // O MESMO criterio do player (player.c: retomarPct): progresso guardado
-  // abaixo de 90. Em serie, so quando o episodio-alvo e o "Retomar" — com um
-  // episodio em foco na fileira (origem 1) o primario toca AQUELE episodio e
-  // nao ha retomada a desfazer.
+  // The SAME criterion as the player (player.c: retomarPct): saved progress
+  // below 90. On a series, only when the target episode is the "Retomar" — with
+  // an episode in focus on the row (origem 1) the primary plays THAT episode
+  // and there is no resume to undo.
   if (!ehSerie()) return ci->progresso > 0 && ci->progresso < 90;
   { int t0 = 0, e0 = 0, de = 0;
     return episodioAlvo(&t0, &e0, &de) && de == 2; }
 }
-// O QUINTO CIRCULAR: "Recomendar a um amigo".
+// THE FIFTH CIRCULAR: "Recomendar a um amigo".
 //
-// SO EXISTE SE O PACOTE TEM O SERVICO. Sem NUVIO_REC_URL compilada,
-// recomenda_ativo() e 0 e o botao nao aparece — a mesma regra do item de menu
-// do cartaz e da aba Social, e pelo mesmo motivo: o dono publica builds sem a
-// URL, e um circular que so da erro e pior que circular nenhum.
+// IT ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL
+// compiled in, recomenda_ativo() is 0 and the button does not appear — the
+// same rule as the poster's menu item and the Social tab, and for the same
+// reason: the owner publishes builds without the URL, and a circular that only
+// gives an error is worse than no circular.
 //
-// E so em filme e serie, como o item de menu: canal e evento nao tem IMDb
-// estavel para o amigo abrir do outro lado.
+// And only on movies and series, like the menu item: a channel and an event
+// have no stable IMDb for the friend to open on the other side.
 static int temRecomendar(void) {
   const CatItem *ci = cat_item(idx);
   if (!recomenda_ativo() || !ci || !ci->imdb[0]) return 0;
   return !strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series");
 }
-// O BOTAO "LEMBRAR-ME", e as duas condicoes para ele existir.
+// THE "LEMBRAR-ME" BUTTON, and the two conditions for it to exist.
 //
-// SO EM SERIE COM DATA FUTURA. Serie encerrada, cancelada ou sem data
-// anunciada nao ganha botao: um "Lembrar-me" que nao tem dia para lembrar e
-// exatamente a promessa vazia que este trabalho existe para nao fazer.
+// ONLY ON A SERIES WITH A FUTURE DATE. A series that is ended, cancelled or
+// has no announced date gets no button: a "Lembrar-me" with no day to remind
+// is exactly the empty promise this work exists not to make.
 //
-// E UM CIRCULAR, e o rotulo saiu. Pedido do dono depois de ver a captura da
-// pilula: "aqui ser so o relogio e quando tiver ativo ele ficar um verdinho
-// bonito". A objecao antiga a um circular era que nao havia glifo proprio —
-// deixou de valer quando o despertador entrou no pacote de arte, e ele e o
-// unico glifo da linha que se MEXE, entao a 3 m ele e o mais facil de achar, e
-// nao o mais dificil.
+// IT IS A CIRCULAR, and the label is gone. The owner's request after seeing
+// the capture of the pill: "aqui ser so o relogio e quando tiver ativo ele
+// ficar um verdinho bonito". The old objection to a circular was that there
+// was no glyph of its own — that stopped holding when the alarm clock entered
+// the art package, and it is the only glyph on the row that MOVES, so from
+// 3 m it is the easiest to find, not the hardest.
 //
-// O ESTADO continua dito em palavra, e nao so em cor: com o botao em foco, a
-// linha logo acima dele (a mesma que diz "Proximo episodio T3E9 · em 3 dias")
-// passa a dizer o nome e o estado do botao. Ver a nota em desenhaLembrete: este
-// app nao tem canal de leitura de tela, e todo circular dele e mudo — esta e a
-// unica superficie onde um nome cabia sem empurrar a grade medida no aparelho.
+// The STATE is still said in words, and not only in color: with the button in
+// focus, the line right above it (the same one that says "Proximo episodio
+// T3E9 · em 3 dias") starts saying the name and state of the button. See the
+// note in desenhaLembrete: this app has no screen-reader channel, and every
+// circular in it is mute — this is the only surface where a name fit without
+// pushing the grid measured on the device.
 static int temLembrar(void) {
   const CatItem *ci = cat_item(idx);
   if (!ehSerie() || !ci || !ci->imdb[0]) return 0;
@@ -1501,12 +1551,13 @@ static const char *rotuloLembrar(void) {
   const CatItem *ci = cat_item(idx);
   return i18n(ci && agenda_lembrete(ci->imdb) ? "Lembrete ativo" : "Lembrar-me");
 }
-// Instante em que o dono ligou o lembrete, para o despertador tocar inteiro
-// no quadro seguinte ao OK. 0 = nao houve troca nesta sessao.
+// Instant the owner turned the reminder on, so the alarm clock plays through
+// in the frame following OK. 0 = there was no toggle in this session.
 static Uint32 lembreteEm;
-// "TROCAR ARTE" (#142): o ULTIMO circular da linha, depois do recomendar. So
-// filme e serie com id — e o id que guarda a escolha (arteescolha.h), e canal
-// e evento nao tem backdrop de fonte nenhuma para escolher.
+// "TROCAR ARTE" (#142): the LAST circular on the row, after recommend. Only
+// movies and series with an id — it is the id that stores the choice
+// (arteescolha.h), and a channel and an event have no backdrop from any source
+// to choose.
 static int temArte(void) {
   const CatItem *ci = cat_item(idx);
   if (!ci || (!ci->imdb[0] && ci->tmdb <= 0)) return 0;
@@ -1517,12 +1568,12 @@ static int nBotoes(void) {
          + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0);
 }
 
-// Que ACAO esta na posicao `n` da linha. As acoes tem numeros fixos (0
-// primario, 1 lista, 2 assistido, 3 fontes, 4 inicio) porque detail_evento
-// decide por eles; o que muda com o tipo e quais posicoes existem. Sem esta
-// traducao, na serie o segundo circular (que e o de fontes) dispararia
-// "marcar assistido". Quando temInicio, a posicao 1 e o secundario de texto
-// e os circulares escorregam um para a direita.
+// Which ACTION is at position `n` of the row. The actions have fixed numbers
+// (0 primary, 1 list, 2 watched, 3 sources, 4 start) because detail_evento
+// decides by them; what changes with the type is which positions exist.
+// Without this translation, on the series the second circular (which is the
+// sources one) would fire "mark watched". When temInicio, position 1 is the
+// secondary text button and the circulars slide one to the right.
 enum { ACAO_PRIMARIO = 0, ACAO_LISTA = 1, ACAO_ASSISTIDO = 2, ACAO_FONTES = 3,
        ACAO_INICIO = 4, ACAO_RECOMENDAR = 5, ACAO_LEMBRAR = 6, ACAO_ARTE = 7 };
 static int acaoEm(int n) {
@@ -1530,19 +1581,19 @@ static int acaoEm(int n) {
     if (n == 1) return ACAO_INICIO;
     n--;
   }
-  // O "Lembrar-me" e o SEGUNDO botao de texto, e o desconto vem antes da conta
-  // dos circulares — pela mesma razao que o de temInicio: sem ele a posicao de
-  // um circular escorregaria e o OK dispararia a acao do vizinho.
+  // "Lembrar-me" is the SECOND text button, and the discount comes before the
+  // count of circulars — for the same reason as temInicio's: without it a
+  // circular's position would slip and OK would fire the neighbor's action.
   if (temLembrar()) {
     if (n == 1) return ACAO_LEMBRAR;
     n--;
   }
-  // O RECOMENDAR E O ULTIMO DA LINHA e a conferencia vem ANTES do salto da
-  // serie: com 3 circulares numa serie, a ultima posicao e n == 3, e a regra
-  // de baixo devolveria 4 — que e ACAO_INICIO, o botao de texto. O OK ali
-  // abriria "assistir do comeco" a partir de um circular de enviar.
-  // O "Trocar arte" vem DEPOIS do recomendar, e a conta e a mesma: a ultima
-  // posicao da linha, antes do salto da serie.
+  // RECOMMEND IS THE LAST ON THE ROW and the check comes BEFORE the series
+  // jump: with 3 circulars on a series, the last position is n == 3, and the
+  // rule below would return 4 — which is ACAO_INICIO, the text button. OK there
+  // would open "assistir do comeco" from a send circular.
+  // "Trocar arte" comes AFTER recommend, and the count is the same: the last
+  // position on the row, before the series jump.
   if (temArte() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0))
     return ACAO_ARTE;
   if (temRecomendar() && n == (ehSerie() ? 3 : 4)) return ACAO_RECOMENDAR;
@@ -1552,15 +1603,16 @@ static int acaoEm(int n) {
 
 void detail_evento(const SDL_Event *e) {
   if (saindo) return;
-  // TRAILER EM TELA CHEIA come o teclado: OK pausa, Voltar fecha. O autoplay
-  // no fundo nao passa por aqui — ele nao tem teclado, a pagina continua a
-  // dela, e qualquer coisa que tire a pagina do topo o fecha (detail_atualizar).
+  // FULL-SCREEN TRAILER eats the keyboard: OK pauses, Back closes. The
+  // background autoplay does not go through here — it has no keyboard, the page
+  // carries on with its own, and anything that takes the page off the top
+  // closes it (detail_atualizar).
   if (trailer_cheia() && trailer_evento(e)) return;
-  // "TROCAR ARTE" COME TUDO enquanto aberta (#142): e a coisa mais recente na
-  // tela, e o Voltar dela fecha so ela.
+  // "TROCAR ARTE" EATS EVERYTHING while open (#142): it is the most recent thing
+  // on screen, and its Back closes only it.
   if (trocaarte_aberto()) { trocaarte_evento(e); return; }
-  // MODO CINEMA: a primeira tecla so devolve o bloco de texto (o trailer
-  // segue); Voltar fecha o trailer e fica na pagina.
+  // CINEMA MODE: the first key only brings the text block back (the trailer
+  // keeps going); Back closes the trailer and stays on the page.
   if (trailerCopyOculta && e->type == SDL_KEYDOWN && !e->key.repeat) {
     SDL_Keycode kc = e->key.keysym.sym;
     trailerCopyOculta = 0;
@@ -1569,26 +1621,27 @@ void detail_evento(const SDL_Event *e) {
     return;
   }
 
-  // O MENU DE VISTO COME OS EVENTOS. Mesma regra da ficha da pessoa logo
-  // abaixo: e a coisa mais recente na tela e e para ela que a pessoa olha.
+  // THE WATCHED MENU EATS THE EVENTS. Same rule as the person sheet just
+  // below: it is the most recent thing on screen and it is what the person is
+  // looking at.
   if (episodios_menu_aberto()) {
     episodios_menu_evento(e);
-    // "Fontes deste episodio" e a porta que a pressao longa tomou do card:
-    // antes dela, qualquer OK ali abria as fontes.
+    // "Fontes deste episodio" is the door the long press took from the card:
+    // before it, any OK there opened the sources.
     if (episodios_menu_pediu_fontes()) pedFontes = 1;
     return;
   }
 
-  // A FICHA DA PESSOA come os eventos enquanto esta aberta. Ela e outra tela e
-  // nao uma secao desta: deixar a tela de titulo continuar respondendo por
-  // baixo faria a seta mover duas coisas ao mesmo tempo.
+  // THE PERSON SHEET eats the events while it is open. It is another screen and
+  // not a section of this one: letting the title screen keep responding
+  // underneath would make the arrow move two things at once.
   //
-  // O `return` no fim deste bloco e o que faz isso valer. Ele ja existia, mas a
-  // chave que o abria englobava TAMBEM os dois blocos abaixo — as setas em
-  // "Avaliações" e a navegacao/OK de "Mais como este" e "Coleção" estavam
-  // dentro de `if (pessoaAberta)` exigindo `!pessoaAberta`, ou seja, nunca
-  // rodavam. Era por isso que nao dava para andar nem abrir nada nas
-  // recomendacoes: o codigo estava escrito e era inalcancavel.
+  // The `return` at the end of this block is what makes that hold. It already
+  // existed, but the brace that opened it ALSO enclosed the two blocks below —
+  // the arrows in "Avaliações" and the navigation/OK of "Mais como este" and
+  // "Coleção" were inside `if (pessoaAberta)` requiring `!pessoaAberta`, that
+  // is, they never ran. That is why it was impossible to move or open anything
+  // in the recommendations: the code was written and unreachable.
   if (pessoaAberta) {
     if (e->type != SDL_KEYDOWN) return;
     { int n = pessoa_n_creditos();
@@ -1601,27 +1654,28 @@ void detail_evento(const SDL_Event *e) {
           return;
         case SDLK_DOWN:
           if (pessoaFoco + PES_POR_LINHA < n) pessoaFoco += PES_POR_LINHA;
-          // A grade ROLA quando o foco passa da segunda linha visivel. Duas
-          // linhas cabem na tela; a terceira em diante entra empurrando.
+          // The grid SCROLLS when the focus goes past the second visible row. Two
+          // rows fit on screen; the third onward comes in pushing.
           if (pessoaFoco / PES_POR_LINHA > pessoaLinha + 1) pessoaLinha++;
           return;
         case SDLK_AC_BACK: pessoaAberta = 0; return;
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
-          // Abre o titulo, quando ele for um dos que o catalogo ja tem meta.
-          // Quem troca de fato e o roteador (app.c) — daqui so sai o pedido.
+          // Opens the title, when it is one the catalog already has a meta for.
+          // The one who actually switches is the router (app.c) — only the
+          // request leaves from here.
           //
-          // Um credito que NAO esta no catalogo nao abre nada, de proposito:
-          // sem meta nao ha episodios, elenco nem fonte, e uma tela de detalhe
-          // vazia e pior que o botao nao responder. Buscar meta sob demanda e
-          // trabalho a parte.
+          // A credit that is NOT in the catalog opens nothing, on purpose:
+          // without meta there are no episodes, cast or source, and an empty
+          // detail screen is worse than the button not responding. Fetching
+          // meta on demand is separate work.
           const char *id = pessoa_credito_imdb(pessoaFoco);
           int alvo = id[0] ? cat_indice_por_imdb(id) : -1;
           if (alvo >= 0) { pedAbrir = alvo; pessoaAberta = 0; }
-          // Nao esta no catalogo: busca o meta e abre quando chegar. Quem
-          // termina o trabalho e o roteador, que ja acompanha o resultado.
-          // O credito quase nunca traz imdb_id, entao o caminho normal e pelo
-          // id do TMDB.
+          // Not in the catalog: fetches the meta and opens it when it arrives. The
+          // one who finishes the job is the router, which already follows the
+          // result. The credit almost never carries an imdb_id, so the normal
+          // path is through the TMDB id.
           else if (id[0]) { desc_pedir_titulo(id); pessoaAberta = 0; }
           else if (pessoa_credito_tmdb(pessoaFoco) > 0) {
             desc_pedir_titulo_tmdb(pessoa_credito_tmdb(pessoaFoco),
@@ -1634,28 +1688,29 @@ void detail_evento(const SDL_Event *e) {
     if (e->key.keysym.scancode == NV_SCANCODE_BACK) pessoaAberta = 0;
     return;
   }
-    // A aba "Mais como este" e uma LISTA VERTICAL dentro da fileira do elenco.
-  // Enquanto ela estiver aberta, cima/baixo andam nela em vez de trocar de
-  // fileira — e o mesmo que o web faz, onde a lista tem foco proprio.
-  // No painel de notas por episodio, esquerda/direita trocam de TEMPORADA.
+    // The "Mais como este" tab is a VERTICAL LIST inside the cast row. While it
+  // is open, up/down move within it instead of switching rows — it is the same
+  // as the web, where the list has its own focus.
+  // In the per-episode rating panel, left/right switch SEASON.
   if (e->type == SDL_KEYDOWN && foco.fileira == SEC_ELENCO && !pessoaAberta &&
       abaIdDe(abaInfo) == ABA_AVALIACOES && ehSerie() &&
       extras_n_temporadas() > 0) {
     int nt = extras_n_temporadas();
-    // Os graficos abaixo trocam junto, na hora, se ja estavam abertos.
+    // The charts below switch along with it, right away, if they were already open.
     if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { ratTemp++; if (audAberta) abrirAudiencia(); return; }
     if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { ratTemp--; if (audAberta) abrirAudiencia(); return; }
   }
 
-  // "Mais como este" e "Colecao" sao a MESMA lista vertical, so muda a fonte.
+  // "Mais como este" and "Colecao" are the SAME vertical list, only the source
+  // changes.
   if (e->type == SDL_KEYDOWN && foco.fileira == SEC_ELENCO && !pessoaAberta &&
       (abaIdDe(abaInfo) == ABA_RELACIONADOS || abaIdDe(abaInfo) == ABA_COLECAO)) {
     int col = (abaIdDe(abaInfo) == ABA_COLECAO);
     int n = col ? extras_n_colecao() : extras_n_relacionados();
     if (n > 7) n = 7;
     switch (e->key.keysym.sym) {
-      // "Mais como este" e uma fileira de cartazes: anda na HORIZONTAL. A
-      // colecao continua em lista vertical.
+      // "Mais como este" is a row of posters: it moves HORIZONTALLY. The
+      // collection stays a vertical list.
       case SDLK_RIGHT: if (!col && relFoco + 1 < n) { relFoco++; return; } break;
       case SDLK_LEFT:  if (!col && relFoco > 0)     { relFoco--; return; } break;
       case SDLK_DOWN: if (col && relFoco + 1 < n) { relFoco++; return; } break;
@@ -1663,14 +1718,14 @@ void detail_evento(const SDL_Event *e) {
       case SDLK_RETURN:
       case SDLK_KP_ENTER: {
         if (col) {
-          // A parte da colecao traz so o id do TMDB; o caminho e o mesmo do
-          // credito de um ator.
+          // The collection part carries only the TMDB id; the path is the same as an
+          // actor's credit.
           long t = extras_colecao_tmdb(relFoco);
           if (t > 0) desc_pedir_titulo_tmdb(t, "movie");
         } else {
           const char *id = extras_relacionado_imdb(relFoco);
-          // "tmdb:<id>" = recomendacao do TMDB (tmdb_use_more_like_this): nao
-          // tem imdb ate a meta chegar, entao abre pelo id do TMDB direto.
+          // "tmdb:<id>" = TMDB recommendation (tmdb_use_more_like_this): it has no
+          // imdb until the meta arrives, so it opens directly by the TMDB id.
           if (!strncmp(id, "tmdb:", 5))
             desc_pedir_titulo_tmdb(atol(id + 5), ehSerie() ? "tv" : "movie");
           else {
@@ -1682,19 +1737,19 @@ void detail_evento(const SDL_Event *e) {
         return; }
       default: break;
     }
-    // CIMA no primeiro item e BAIXO no ultimo caem no comportamento normal e
-    // saem da lista — senao o foco fica preso nela.
+    // UP on the first item and DOWN on the last fall into the normal behavior
+    // and leave the list — otherwise the focus gets stuck in it.
   }
 
 
 
-  // AS FRASES SAO UMA LISTA VERTICAL, como a aba "Coleção": cima e baixo andam
-  // DENTRO dela. A secao tem uma coluna so de proposito (ver secaoN), entao nao
-  // ha o que fazer com esquerda/direita aqui.
+  // THE QUOTES ARE A VERTICAL LIST, like the "Coleção" tab: up and down move
+  // INSIDE it. The section has a single column on purpose (see secaoN), so
+  // there is nothing to do with left/right here.
   //
-  // NAS PONTAS O EVENTO PASSA ADIANTE e o foco sai da secao — a mesma regra da
-  // colecao, e o que impede a ultima secao do documento de virar uma armadilha
-  // de onde so se sai pelo Voltar.
+  // AT THE ENDS THE EVENT PASSES ON and the focus leaves the section — the same
+  // rule as the collection, and what keeps the last section of the document
+  // from becoming a trap that you can only leave with Back.
   if (e->type == SDL_KEYDOWN && nivel >= 1 && foco.fileira == SEC_FRASES &&
       !pessoaAberta && seriefrases_n() > 0) {
     int i = seriefrases_selecionado(), n = seriefrases_n();
@@ -1714,34 +1769,35 @@ void detail_evento(const SDL_Event *e) {
   if (e->type == SDL_KEYUP && (e->key.keysym.sym == SDLK_RETURN ||
                                e->key.keysym.sym == SDLK_KP_ENTER)) {
     Uint32 dur;
-    // SOLTAR sem ter PRESSIONADO nao e clique. Sem esta guarda o detalhe
-    // reproduzia sozinho ao ser aberto: o OK apertado na home entrega o KEYDOWN
-    // a home (que abre o detalhe) e o KEYUP JA CHEGA AQUI, com nivel 0 e botao
-    // 0 — que e exatamente "Reproduzir". Da para ver como o dono descreveu:
-    // "clica num titulo e ele ja clica duas vezes e inicia".
+    // RELEASING without having PRESSED is not a click. Without this guard the
+    // detail played by itself when opened: the OK pressed on the home delivers
+    // the KEYDOWN to the home (which opens the detail) and the KEYUP ALREADY
+    // ARRIVES HERE, with nivel 0 and button 0 — which is exactly "Reproduzir".
+    // You can see it the way the owner described it: "clica num titulo e ele ja
+    // clica duas vezes e inicia".
     //
-    // Antes isto nao aparecia porque o botao morava no nivel 1 e o KEYUP orfao
-    // caia em nenhum caso. Passar os botoes para o nivel 0 (que e onde o web os
-    // poe) descobriu o defeito que ja existia.
+    // Before, this did not show because the button lived on level 1 and the
+    // orphan KEYUP fell into no case. Moving the buttons to level 0 (which is
+    // where the web puts them) uncovered the defect that already existed.
     if (!okDesceEm) return;
     dur = SDL_GetTicks() - okDesceEm;
     okDesceEm = 0;
     if (nivel == 0) {
-      // Ordem FIXA: primario, adicionar a lista, marcar como visto, fontes.
+      // FIXED order: primary, add to list, mark as watched, sources.
       //
-      // O botao do olho caia no `else` e abria a folha de FONTES — ele nunca
-      // marcou nada, apesar do icone. Agora tem pedido proprio.
+      // The eye button fell into the `else` and opened the SOURCES sheet — it
+      // never marked anything, despite the icon. Now it has its own request.
       int acao = acaoEm(botao);
       if (acao == ACAO_PRIMARIO) {
         if (dur >= NV_HOLD_MS) pedFontes = 1; else pedReproduzir = 1;
       } else if (acao == ACAO_INICIO) {
-        // "Assistir do comeco" (issue #46): mesmo caminho do primario, mas o
-        // roteador zera a retomada DESTA sessao depois de armar o episodio.
+        // "Assistir do comeco" (issue #46): same path as the primary, but the
+        // router zeroes THIS session's resume after arming the episode.
         pedDoInicio = 1;
       } else if (acao == ACAO_LEMBRAR) {
-        // Liga/desliga na hora e GRAVA. Nao ha confirmacao nem folha: o estado
-        // volta no proprio rotulo do botao, que e o unico lugar onde o dono
-        // vai procurar por ele.
+        // Toggles right away and SAVES. There is no confirmation or sheet: the state
+        // comes back in the button's own label, which is the only place the owner
+        // will look for it.
         const CatItem *ci = cat_item(idx);
         if (ci && ci->imdb[0]) {
           agenda_alternar_lembrete(ci->imdb);
@@ -1752,22 +1808,23 @@ void detail_evento(const SDL_Event *e) {
       } else if (acao == ACAO_ASSISTIDO) {
         pedAssistido = 1;
       } else if (acao == ACAO_ARTE) {
-        // A tela de escolha come o teclado ate fechar (topo de detail_evento).
+        // The choice screen eats the keyboard until it closes (top of detail_evento).
         trailer_fechar();
         trocaarte_abrir(cat_item(idx));
       } else if (acao == ACAO_RECOMENDAR) {
-        // A MESMA MODAL DO MENU DO CARTAZ, e nao uma segunda copia dela: ver
-        // recenviar.h. Aberta, ela fica acima desta tela no roteador de app.c e
-        // recebe o D-pad ate fechar.
+        // THE SAME MODAL AS THE POSTER MENU, and not a second copy of it: see
+        // recenviar.h. Open, it sits above this screen in app.c's router and
+        // receives the D-pad until it closes.
         const CatItem *ci = cat_item(idx);
         if (ci) recenviar_abrir(ci);
       } else {
         pedFontes = 1;
       }
     } else if (foco.fileira == SEC_RELACIONADOS) {
-      // FILME: "Mais como este" e secao propria. Mesmo destino do caminho de
-      // serie — abre do catalogo quando ja temos meta, senao pede e o roteador
-      // termina quando chegar. "tmdb:<id>" = recomendacao do TMDB.
+      // MOVIE: "Mais como este" is its own section. Same destination as the series
+      // path — opens from the catalog when we already have meta, otherwise it
+      // requests and the router finishes when it arrives. "tmdb:<id>" = TMDB
+      // recommendation.
       const char *id = extras_relacionado_imdb(foco.coluna);
       if (!strncmp(id, "tmdb:", 5))
         desc_pedir_titulo_tmdb(atol(id + 5), "movie");
@@ -1777,23 +1834,24 @@ void detail_evento(const SDL_Event *e) {
         else if (id[0]) desc_pedir_titulo(id);
       }
     } else if (foco.fileira == SEC_TEMPORADAS && dur >= NV_HOLD_MS) {
-      // PRESSAO LONGA NA ABA: o menu da temporada (issue #108, "Pressing
-      // 'Season' brings up option to mark all as watched"). O toque curto
-      // continua trocando de aba — e o gesto de todo dia, e o de marcar a
-      // temporada inteira nao pode sair por engano num OK comum. A aba
-      // segurada passa a ser a escolhida, para os checks que mudarem estarem
-      // na lista que aparece por tras.
+      // LONG PRESS ON THE TAB: the season menu (issue #108, "Pressing
+      // 'Season' brings up option to mark all as watched"). The short tap
+      // keeps switching tabs — it is the everyday gesture, and marking the whole
+      // season must not slip out by mistake on a plain OK. The held tab becomes
+      // the chosen one, so the checks that change are in the list that appears
+      // behind it.
       temporada = foco.coluna;
       irParaTemporada(temporada, 0);
       episodios_menu_temporada(idx, temporadaEm(foco.coluna));
     } else if (foco.fileira == SEC_TEMPORADAS) {
-      // Trocar de aba BUSCA a temporada. Antes so mudava o realce e a lista
-      // continuava a mesma, o que fazia a aba parecer quebrada.
+      // Switching tabs FETCHES the season. Before, only the highlight changed and
+      // the list stayed the same, which made the tab look broken.
       temporada = foco.coluna;
       irParaTemporada(temporada, 1);
     } else if (foco.fileira == SEC_ELENCO && abaIdDe(abaInfo) == ABA_ELENCO) {
-      // OK num rosto abre a FILMOGRAFIA da pessoa. E o `openCastDetail` do web
-      // (metaDetailsScreen.js:6165); aqui o OK no elenco nao fazia nada.
+      // OK on a face opens the person's FILMOGRAPHY. It is the web's
+      // `openCastDetail` (metaDetailsScreen.js:6165); here OK on the cast did
+      // nothing.
       const CatItem *ci = cat_item(idx);
       if (ci && foco.coluna < ci->nElenco && ci->elenco[foco.coluna].tmdb > 0) {
         pessoa_pedir(ci->elenco[foco.coluna].tmdb,
@@ -1806,30 +1864,31 @@ void detail_evento(const SDL_Event *e) {
     } else if (foco.fileira == SEC_ABAS_INFO) {
       abaInfo = foco.coluna;
     } else if (foco.fileira == SEC_COMENTARIOS && foco.coluna < nPilulasCom()) {
-      // "Série | Episódio": a pilula escolhe a fonte dos cartoes (ver a nota
-      // em detail_atualizar sobre por que nao e ao passar o foco).
+      // "Série | Episódio": the pill chooses the source of the cards (see the note
+      // in detail_atualizar on why it is not on passing the focus).
       comentEp = foco.coluna;
     } else if (foco.fileira == SEC_TRAILERS) {
-      // OK num trailer. Onde ha pagina (Samsung), o trailer toca AQUI, em
-      // tela cheia e com som, atras do canvas (trailer.h) — era o #82: o
-      // navegador da TV abria por cima e a pessoa nao sabia voltar. Na LG
-      // continua o navegador do webOS: o app nativo nao tem onde embutir um
-      // player do YouTube.
+      // OK on a trailer. Where there is a page (Samsung), the trailer plays HERE,
+      // full screen and with sound, behind the canvas (trailer.h) — it was #82:
+      // the TV's browser opened on top and the person did not know how to go
+      // back. On LG the webOS browser remains: the native app has nowhere to
+      // embed a YouTube player.
       //
-      // Som: so onde a fonte tem (LG). Na Samsung a tela cheia e muda — a
-      // Apple la e so video e o dono nao quer troca para o YouTube por som.
+      // Sound: only where the source has it (LG). On Samsung the full screen is
+      // mute — Apple there is video only and the owner does not want to switch to
+      // YouTube for sound.
       const char *u = trailer_suportado() ? trailerFonte(foco.coluna, NULL) : NULL;
       if (u) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-        trailerEtapa = 0; trailerPrazo = 0;   // tela cheia: so o teclado fecha
+        trailerEtapa = 0; trailerPrazo = 0;   // full screen: only the keyboard closes
         trailer_abrir(u, tela, trailerfonte_com_som(trailerfonte_tizen()), 1);
       }
 #ifdef __EMSCRIPTEN__
-      // SAMSUNG: NUNCA o navegador (#136). O window.open do wgt trocava a
-      // pagina do proprio app pelo youtube.com/watch — tocava, mas sem Voltar
-      // para o Nuvio. Sem fonte na ordem do ajuste (ex.: "IMDb" fixo e o
-      // titulo sem IMDb), o cartao focado ainda e um video do YouTube: toca
-      // AQUI, em tela cheia, e o Voltar fecha (trailer_evento).
+      // SAMSUNG: NEVER the browser (#136). The wgt's window.open swapped the
+      // app's own page for youtube.com/watch — it played, but with no Back to
+      // Nuvio. With no source in the setting's order (e.g. "IMDb" fixed and the
+      // title without IMDb), the focused card is still a YouTube video: it plays
+      // HERE, full screen, and Back closes it (trailer_evento).
       else if (trailer_suportado() && foco.coluna < extras_n_trailers() &&
                extras_trailer_yt(foco.coluna)[0]) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
@@ -1840,13 +1899,13 @@ void detail_evento(const SDL_Event *e) {
       else extras_trailer_abrir(foco.coluna);
 #endif
     } else if (foco.fileira == SEC_ESTUDIOS) {
-      // OK num logo abre o browse daquela produtora/rede no vertudo — e a
-      // mesma pasta sintetica TMDB que as colecoes usam (issue #44), montada
-      // na hora. Sem id numerico nao ha endpoint para chamar: o OK nao faz
-      // nada em vez de adivinhar pelo nome.
+      // OK on a logo opens that production company/network's browse in vertudo — it
+      // is the same synthetic TMDB folder that the collections use (issue #44),
+      // assembled on the spot. Without a numeric id there is no endpoint to call:
+      // OK does nothing instead of guessing by name.
       //
-      // vertudo_colecao guarda o PONTEIRO da pasta, nao uma copia — por isso a
-      // struct e estatica e nao local.
+      // vertudo_colecao keeps the folder's POINTER, not a copy — that is why the
+      // struct is static and not local.
       static ColFolder pasta;
       long tmdbId = extras_estudio_tmdb(foco.coluna);
       if (tmdbId > 0) {
@@ -1861,50 +1920,52 @@ void detail_evento(const SDL_Event *e) {
                  "%s", ehSerie() ? "TV" : "MOVIE");
         pasta.nSources = 1;
         vertudo_colecao(&pasta);
-        // vertudo vive ABAIXO do detalhe na pilha de telas: os eventos so
-        // chegam a ela quando o detalhe nao esta aberto, e o desenho idem.
-        // Sem `saindo` a lista abria escondida atras da pagina — e so
-        // aparecia quando a pessoa desistia e voltava para a home.
+        // vertudo lives BELOW the detail in the screen stack: events only reach it
+        // when the detail is not open, and the drawing likewise. Without
+        // `saindo` the list opened hidden behind the page — and only showed up
+        // when the person gave up and went back to the home.
         saindo = 1;
       }
     } else if (foco.fileira == SEC_EPISODIOS) {
-      // PRESSAO LONGA ABRE O MENU DE VISTO; o toque curto continua abrindo as
-      // fontes, que e o que este card sempre fez.
+      // LONG PRESS OPENS THE WATCHED MENU; the short tap keeps opening the
+      // sources, which is what this card has always done.
       //
-      // "marcar este / ate aqui / a temporada inteira" existia desde a 1.0.25 e
-      // era INALCANCAVEL daqui: o menu so vivia dentro da folha de episodios, e
-      // a folha so abre de dentro do player. Quem estava na pagina de detalhe —
-      // que e onde qualquer um iria procurar — segurava o card e via as fontes.
+      // "marcar este / ate aqui / a temporada inteira" has existed since 1.0.25
+      // and was UNREACHABLE from here: the menu only lived inside the episodes
+      // sheet, and the sheet only opens from inside the player. Whoever was on
+      // the detail page — which is where anyone would look for it — held the
+      // card and saw the sources.
       const CatEp *ep = cat_episodio(idx, epAbsoluto(foco.coluna));
       const CatItem *ci = cat_item(idx);
       if (dur >= NV_HOLD_MS && ep)
         episodios_menu_visto(idx, ep->temporada, ep->episodio, ep->nome);
       else
-        // ISSUE #57, SEGUNDA VOLTA. O toque curto no card do episodio abria a
-        // folha de fontes SEMPRE — e este e o card em que uma pessoa aperta OK
-        // para retomar uma serie. "Retomar" acabava em "escolha um link de
-        // novo", que e a descricao do relator palavra por palavra.
+        // ISSUE #57, SECOND ROUND. The short tap on the episode card ALWAYS opened
+        // the sources sheet — and this is the card on which a person presses OK
+        // to resume a series. "Retomar" ended in "pick a link again", which is
+        // the reporter's description word for word.
         //
-        // A PRIMEIRA CORRECAO SO VALEU PARA METADE DAS PESSOAS, e o relator
-        // voltou dizendo que o defeito continuava. Ela tocava direto apenas
-        // quando havia fonte LEMBRADA (fontepref_tem), e fontepref_guardar() e
-        // chamado num unico lugar: quando a pessoa escolhe a fonte NA MAO, na
-        // folha (app.c, em stream_folha_escolheu). O que o automatico escolhe
-        // nao vira preferencia, de proposito. Ou seja: quem nunca abriu a folha
-        // nunca tinha preferencia, caia no `else` e via a folha de novo — a
-        // condicao da correcao excluia exatamente quem mais reclamava.
+        // THE FIRST FIX ONLY HELD FOR HALF THE PEOPLE, and the reporter came
+        // back saying the defect continued. It played directly only when there
+        // was a REMEMBERED source (fontepref_tem), and fontepref_guardar() is
+        // called in a single place: when the person picks the source BY HAND, in
+        // the sheet (app.c, in stream_folha_escolheu). What the automatic picks
+        // does not become a preference, on purpose. That is, whoever never
+        // opened the sheet never had a preference, fell into the `else` and saw
+        // the sheet again — the fix's condition excluded exactly the people who
+        // complained the most.
         //
-        // Agora toca sempre, que e o que "Retomar" quer dizer. Se o app sabe
-        // escolher fonte sozinho na PRIMEIRA reproducao, sabe escolher na
-        // retomada; nao ha nada a perguntar aqui. A lembrada, quando existe,
-        // continua indo para a frente da fila de verificacao em app.c.
+        // Now it always plays, which is what "Retomar" means. If the app knows
+        // how to pick a source on its own on the FIRST playback, it knows how to
+        // pick on resume; there is nothing to ask here. The remembered one, when
+        // it exists, still goes to the front of the check queue in app.c.
         //
-        // A FOLHA NAO FICOU INALCANCAVEL, que era a razao de ela estar neste
-        // toque: o hold neste mesmo card abre o menu do episodio, que tem
-        // "Fontes deste episodio" (episodios.c), e o hold no botao primario
-        // abre a folha do titulo (ver o ramo de NV_HOLD_MS acima). Quem quer
-        // trocar de fonte tem dois caminhos; quem quer continuar vendo tem o
-        // toque curto, que e o caso comum.
+        // THE SHEET DID NOT BECOME UNREACHABLE, which was the reason it was in
+        // this tap: the hold on this same card opens the episode menu, which has
+        // "Fontes deste episodio" (episodios.c), and the hold on the primary
+        // button opens the title's sheet (see the NV_HOLD_MS branch above).
+        // Whoever wants to change source has two paths; whoever wants to keep
+        // watching has the short tap, which is the common case.
         pedReproduzir = 1;
     }
     return;
@@ -1921,16 +1982,17 @@ void detail_evento(const SDL_Event *e) {
   if (nivel == 0) {
     if (k == SDLK_UP) { saindo = 1; pediuMenu = 1; return; }
     if (k == SDLK_DOWN) {
-      // Descer do hero cai na primeira fileira FOCAVEL. Num filme nao ha
-      // temporadas nem episodios, e parar numa fileira vazia deixava o D-pad
-      // sem resposta. Tem de ser secaoColunas e nao secaoN: os trailers sao
-      // DESENHADOS mas nao aceitam foco, e um filme sem elenco pousaria neles.
+      // Going down from the hero lands on the first FOCUSABLE row. A movie has
+      // no seasons or episodes, and stopping on an empty row left the D-pad
+      // unresponsive. It has to be secaoColunas and not secaoN: the trailers
+      // are DRAWN but do not accept focus, and a movie with no cast would land
+      // on them.
       //
-      // A COLUNA VEM DA MEMORIA, nao de zero. Issue #43: cravar 0 aqui jogava
-      // fora a temporada e o episodio que detail_abrir semeou em
-      // colunaLembrada — a fileira de temporadas abria sempre na primeira aba,
-      // e ela e quem trocaria a lista de episodios para a temporada errada no
-      // proximo quadro (ver o sincronizador em detail_atualizar).
+      // THE COLUMN COMES FROM MEMORY, not from zero. Issue #43: pinning 0 here
+      // threw away the season and episode that detail_abrir seeded into
+      // colunaLembrada — the seasons row always opened on the first tab, and it
+      // is what would switch the episode list to the wrong season on the next
+      // frame (see the synchronizer in detail_atualizar).
       for (int r = 0; r < N_SECOES; r++)
         if (secaoColunas(r) > 0) {
           int alvo = foco.colunaLembrada[r];
@@ -1944,23 +2006,23 @@ void detail_evento(const SDL_Event *e) {
     else if (k == SDLK_LEFT && botao > 0) botao--;
     return;
   }
-  // A guarda que existia aqui bloqueava DESCER das abas sempre que a aba
-  // escolhida nao fosse "Criador e elenco" — e com isso trancava o acesso a
-  // "Mais como este", "Coleção" e "Comentários", cujo codigo de navegacao ja
-  // estava escrito logo acima e nunca era alcancado.
+  // The guard that was here blocked going DOWN from the tabs whenever the
+  // chosen tab was not "Criador e elenco" — and with that locked access to
+  // "Mais como este", "Coleção" and "Comentários", whose navigation code was
+  // already written just above and never reached.
   //
-  // Nao e mais preciso: secaoN devolve a contagem DA ABA ATIVA, entao a fileira
-  // ou tem colunas de verdade (e o foco pousa no que esta desenhado) ou tem
-  // zero, e focus_mover pula sozinho.
+  // It is no longer needed: secaoN returns the count OF THE ACTIVE TAB, so the
+  // row either has real columns (and the focus lands on what is drawn) or has
+  // zero, and focus_mover skips it on its own.
   if (k == SDLK_RIGHT)      focus_mover(&foco, 1, 0);
   else if (k == SDLK_LEFT)  (void)focus_mover(&foco, -1, 0);
   else if (k == SDLK_DOWN)  focus_mover(&foco, 0, 1);
   else if (k == SDLK_UP)    { if (!focus_mover(&foco, 0, -1)) nivel = 0; }
 }
 
-// Largura do item e passo horizontal de cada fileira. Temporada e aba de
-// informacao tem largura VARIAVEL (saem do texto), e por isso o passo delas nao
-// e uma constante como a do episodio.
+// Item width and horizontal step of each row. Season and information tab have
+// VARIABLE width (they come from the text), and so their step is not a
+// constant like the episode's.
 static float larguraItem(int r, int c) {
   switch (r) {
     case SEC_TEMPORADAS:  return larguraTemporada(c);
@@ -1970,14 +2032,15 @@ static float larguraItem(int r, int c) {
     case SEC_RELACIONADOS: return REL_CARD_W;
     case SEC_COMENTARIOS:
       return (c < nPilulasCom()) ? larguraPilulaCom(rotuloPilulaCom(c)) : COM_CARD_W;
-    // A tabela e um bloco so, da largura da divisoria. Cair no `default` daria
-    // a ela a largura de um avatar de elenco, e o culling horizontal cortaria
-    // a tabela fora da tela.
+    // The table is a single block, the width of the divider. Falling into
+    // `default` would give it the width of a cast avatar, and horizontal culling
+    // would cut the table off the screen.
     case SEC_ESTUDIOS:    return EST_CARD_W;
     case SEC_DETALHES:    return NV_DETF_DET_W;
-    // Bloco unico da largura do conteudo: os graficos e os dois paineis de
-    // frases ocupam a faixa inteira. Cair no `default` daria a eles a largura
-    // de um avatar e o recorte horizontal cortaria tudo fora da tela.
+    // A single block the width of the content: the charts and the two quote
+    // panels take up the whole strip. Falling into `default` would give them
+    // the width of an avatar and the horizontal clipping would cut everything
+    // off the screen.
     case SEC_AUD_ARCO:
     case SEC_AUD_RADAR:
     case SEC_AUD_DIGITAL:
@@ -1985,7 +2048,7 @@ static float larguraItem(int r, int c) {
     default:              return NV_DETP_EL_W;
   }
 }
-// x do item `c` DENTRO da fileira (antes da rolagem horizontal).
+// x of item `c` INSIDE the row (before horizontal scrolling).
 static float xItem(int r, int c) {
   float x = NV_DETP_X;
   for (int k = 0; k < c; k++) {
@@ -1995,20 +2058,20 @@ static float xItem(int r, int c) {
     if (r == SEC_RELACIONADOS) { x += REL_CARD_W + REL_CARD_GAP; continue; }
     if (r == SEC_ESTUDIOS)     { x += EST_CARD_W + EST_GAP; continue; }
     if (r == SEC_COMENTARIOS) {
-      // As pilulas somam largura + vao; os CARTOES recomecam em NV_DETP_X
-      // porque ficam numa LINHA de baixo. xItem deixa de ser monotonico nesta
-      // fileira, e nao ha problema: a rolagem horizontal so consulta a coluna
-      // FOCADA, nunca a sequencia inteira.
+      // The pills add width + gap; the CARDS restart at NV_DETP_X because they
+      // sit on a lower LINE. xItem stops being monotonic in this row, and that
+      // is fine: horizontal scrolling only consults the FOCUSED column, never
+      // the whole sequence.
       int np = nPilulasCom();
       if (c <= np) x += larguraPilulaCom(rotuloPilulaCom(k)) + COM_PILL_GAP;
       else if (k >= np) x = NV_DETP_X + (float)(c - np) * (COM_CARD_W + COM_CARD_GAP);
       continue;
     }
     if (r == SEC_DETALHES)  { continue; }   // coluna unica: sempre em NV_DETP_X
-    // Audiencia tem uma coluna por EPISODIO, mas elas nao sao itens lado a
-    // lado: sao posicoes dentro de um grafico que ocupa a faixa inteira. Todas
-    // comecam em NV_DETP_X, e quem marca a escolhida e serieaud_selecionar.
-    // Frases idem, com a coluna unica.
+    // Audience has one column per EPISODE, but they are not items side by
+    // side: they are positions inside a chart that takes up the whole strip.
+    // All start at NV_DETP_X, and what marks the chosen one is
+    // serieaud_selecionar. Quotes likewise, with the single column.
     if (EH_AUD(r) || r == SEC_FRASES) continue;
     if (r == SEC_TEMPORADAS) x += larguraTemporada(k) + NV_DETP_TEMP_GAP;
     else x += larguraAbaInfo(k) + NV_DETP_ABA_SEP * 2 + 9.0f;  // 9 = largura do "|"
@@ -2016,36 +2079,36 @@ static float xItem(int r, int c) {
   return x;
 }
 
-// Reconta as colunas de cada secao a cada quadro.
+// Recounts each section's columns every frame.
 //
-// O focus_iniciar do detail_abrir congela nColunas com o que EXISTE NA HORA da
-// abertura — e os episodios, as temporadas e o elenco chegam DA REDE, segundos
-// depois. Com a contagem parada em zero o focus_mover recusa qualquer passo
-// lateral (`novo < nColunas[fileira]` nunca passa), que e o defeito relatado:
-// "a lista de episodios nao mexe para os lados".
+// detail_abrir's focus_iniciar freezes nColunas with what EXISTS AT THE MOMENT
+// of opening — and the episodes, seasons and cast arrive FROM THE NETWORK,
+// seconds later. With the count stuck at zero focus_mover refuses any lateral
+// step (`novo < nColunas[fileira]` never passes), which is the reported
+// defect: "a lista de episodios nao mexe para os lados".
 //
-// Sai cedo quando nada mudou, entao custa N comparacoes de inteiro. Mesmo
-// padrao do sincronizarFileiras() da home, pela mesma razao: quem preenche o
-// catalogo e outro fio.
-// Quantas colunas da secao aceitam FOCO. Nem sempre e o mesmo que secaoN, que
-// diz quantas se DESENHA.
+// It returns early when nothing changed, so it costs N integer comparisons.
+// Same pattern as the home's sincronizarFileiras(), for the same reason: whoever
+// fills the catalog is another thread.
+// How many of the section's columns accept FOCUS. It is not always the same as
+// secaoN, which says how many are DRAWN.
 //
-// Trailers e o caso: os cards aparecem, mas nao recebem foco. Este port nao tem
-// reprodutor de YouTube, e a regra ja escrita duas vezes neste codigo — o botao
-// de trailer removido do hero, o glifo do YouTube trocado no terceiro circular
-// — e que um controle que promete o que nao cumpre e pior que a ausencia dele.
-// Pular a fileira nao esconde nada: ao descer do Elenco para os Detalhes a
-// rolagem passa por cima dos trailers e eles ficam visiveis no caminho.
+// Trailers are the case: the cards appear, but do not receive focus. This port
+// has no YouTube player, and the rule already written twice in this code — the
+// trailer button removed from the hero, the YouTube glyph swapped on the third
+// circular — is that a control that promises what it does not deliver is worse
+// than its absence. Skipping the row hides nothing: going down from Cast to
+// Details the scroll passes over the trailers and they stay visible on the way.
 static int secaoColunas(int r) {
-  // TRAILERS SAO FOCAVEIS. Eles ficaram fora do foco por um tempo, pelo
-  // argumento de que este port nao toca YouTube e um controle que promete o
-  // que nao cumpre e pior que a ausencia dele — a mesma regra que tirou o botao
-  // de trailer do hero.
+  // TRAILERS ARE FOCUSABLE. They were left out of focus for a while, on the
+  // argument that this port does not play YouTube and a control that promises
+  // what it does not deliver is worse than its absence — the same rule that took
+  // the trailer button off the hero.
   //
-  // O dono pediu o contrario, e tem razao no caso: pular a fileira inteira
-  // impede ate de PERCORRER os trailers para ler os nomes, e "nao consigo
-  // navegar nos trailers" e um defeito maior que um OK sem efeito. O card
-  // continua sem acao ao apertar OK enquanto nao houver reprodutor.
+  // The owner asked for the opposite, and is right in this case: skipping the
+  // whole row prevents even WALKING through the trailers to read the names, and
+  // "nao consigo navegar nos trailers" is a bigger defect than an OK with no
+  // effect. The card still has no action on OK while there is no player.
   return secaoN(r);
 }
 
@@ -2056,14 +2119,15 @@ static void sincronizarColunas(void) {
     if (foco.nColunas[r] != n) { foco.nColunas[r] = n; mudou = 1; }
   }
   if (!mudou) return;
-  // A LISTA VAZIA E TRANSITORIA, E GRAMPEAR NELA PERDIA O EPISODIO (#102).
-  // cat_definir_tudo zera nEps de proposito a cada republicacao da descoberta,
-  // entao a fileira fica em zero por alguns quadros; grampear a coluna a 0 ai
-  // jogava o foco no primeiro episodio da temporada e epAncora copiava o zero
-  // logo a seguir — e o carrossel "voltava sozinho para o E1" enquanto a pessoa
-  // lia o menu por cima. Enquanto nao ha episodios, a coluna fica onde estava;
-  // quando voltam, ela e RELOCALIZADA pelo numero do episodio guardado em
-  // comEpT/comEpE, que e estavel e sobrevive a troca do bloco do catalogo.
+  // THE EMPTY LIST IS TRANSIENT, AND CLAMPING ON IT LOST THE EPISODE (#102).
+  // cat_definir_tudo zeroes nEps on purpose at every republication of discovery,
+  // so the row sits at zero for a few frames; clamping the column to 0 there
+  // threw the focus onto the season's first episode and epAncora copied the
+  // zero right after — and the carousel "voltava sozinho para o E1" while the
+  // person was reading the menu on top. While there are no episodes, the column
+  // stays where it was; when they come back, it is RELOCATED by the episode
+  // number stored in comEpT/comEpE, which is stable and survives the swap of the
+  // catalog block.
   if (foco.nColunas[SEC_EPISODIOS] < 1) return;
   if (comEpT > 0 && comEpE > 0) {
     int c, n = foco.nColunas[SEC_EPISODIOS];
@@ -2081,27 +2145,27 @@ static void sincronizarColunas(void) {
                 ? foco.nColunas[foco.fileira] - 1 : 0;
 }
 
-// O INDICE NAO E ESTAVEL, E ESTA TELA VIVE MINUTOS.
+// THE INDEX IS NOT STABLE, AND THIS SCREEN LIVES FOR MINUTES.
 //
-// `idx` e uma posicao no vetor do catalogo, e cat_definir_tudo TROCA O BLOCO
-// INTEIRO (tres pontos em descoberta.c). Toda republicacao com esta tela aberta
-// fazia o indice apontar para quem passou a ocupar aquela posicao — e o
-// resultado era a pagina de titulo trocando sozinha para outro filme.
+// `idx` is a position in the catalog array, and cat_definir_tudo SWAPS THE
+// WHOLE BLOCK (three points in descoberta.c). Every republication with this
+// screen open made the index point to whoever came to occupy that position —
+// and the result was the title page switching by itself to another movie.
 //
-// MEDIDO NO RELATO, e as tres partes dele batem com esta causa: "pisca" e a
-// troca do bloco; "abre um titulo diferente" e o novo ocupante; "primeiro abre
-// algo de Continuar assistindo" porque aqueles itens ocupam as PRIMEIRAS
-// posicoes do catalogo, entao um titulo aberto de la tem indice 0..7, que e
-// justamente a faixa que a republicacao reescreve primeiro. E "depois de alguns
-// minutos parado" e o sync periodico, que roda a cada cinco.
+// MEASURED IN THE REPORT, and its three parts fit this cause: "pisca" is the
+// block swap; "abre um titulo diferente" is the new occupant; "primeiro abre
+// algo de Continuar assistindo" because those items occupy the FIRST positions
+// of the catalog, so a title opened from there has index 0..7, which is
+// precisely the range the republication rewrites first. And "depois de alguns
+// minutos parado" is the periodic sync, which runs every five.
 //
-// O player nao sofria disso porque o sync nao roda com ele aberto — pensaram
-// nele e nao nesta tela. Issue #16.
+// The player did not suffer from this because the sync does not run with it
+// open — they thought of it and not of this screen. Issue #16.
 //
-// A identidade estavel e o imdb. Quando o titulo some do catalogo (o catalogo
-// novo pode nao trazer a fileira de onde ele veio), a copia guardada na abertura
-// volta por cat_acrescentar: melhor reinseri-lo do que deixar a tela mostrando
-// outra obra.
+// The stable identity is the imdb. When the title disappears from the catalog
+// (the new catalog may not bring the row it came from), the copy saved at
+// opening comes back via cat_acrescentar: better to reinsert it than to leave
+// the screen showing another work.
 static void revalidarIdx(void) {
   const CatItem *ci;
   int novo;
@@ -2110,7 +2174,7 @@ static void revalidarIdx(void) {
   if (ci && !strcmp(ci->imdb, idxImdb)) return;      // caso comum: nada mudou
   novo = cat_indice_por_imdb(idxImdb);
   if (novo < 0 && idxTemCopia) novo = cat_acrescentar(&idxCopia);
-  if (novo < 0) return;                              // sem para onde ir: fica
+  if (novo < 0) return;                              // nowhere to go: stays
   printf("[detail] catalogo remontou: %s saiu de %d para %d\n",
          idxImdb, idx, novo);
   fflush(stdout);
@@ -2118,15 +2182,15 @@ static void revalidarIdx(void) {
 }
 
 void detail_atualizar(float dt, Uint32 agora) {
-  // `agora` ficou sem uso quando o repouso da troca de temporada saiu (ver a
-  // nota mais abaixo). Fica na assinatura porque ela e a mesma de todas as
-  // telas e app.c chama todas do mesmo jeito.
+  // `agora` went unused when the season-switch rest period left (see the note
+  // further below). It stays in the signature because it is the same as every
+  // screen's and app.c calls them all the same way.
   (void)agora;
   if (!aberto) return;
-  // SAINDO: interrompe os dois fios antes mesmo de a mola terminar. Chamar todo
-  // quadro nao custa nada (e um flag sob mutex) e evita precisar de uma borda:
-  // `saindo` tambem e ligado por caminhos que nao passam pelo Voltar, como o
-  // OK num estudio, que abre o vertudo e deixa esta tela para tras.
+  // LEAVING: interrupts the two threads even before the spring finishes.
+  // Calling it every frame costs nothing (it is a flag under a mutex) and avoids
+  // needing an edge: `saindo` is also set by paths that do not go through Back,
+  // like OK on a studio, which opens vertudo and leaves this screen behind.
   if (saindo) { serieaud_fechar(); seriefrases_fechar(); trocaarte_fechar(); }
   revalidarIdx();
   { const CatItem *ci = cat_item(idx);
@@ -2135,20 +2199,20 @@ void detail_atualizar(float dt, Uint32 agora) {
       if (seriealias_aplicar(&edit)) cat_atualizar_item(idx, &edit);
     } }
   trocaarte_atualizar(dt);
-  // OK NA TELA DE ESCOLHA: a arte congelada na abertura (arteFixa/logoFixo)
-  // e justamente a que a pessoa acabou de trocar. Solta e pede de novo — com a
-  // escolha gravada, artehero ja devolve a nova.
+  // OK ON THE CHOICE SCREEN: the art frozen at opening (arteFixa/logoFixo) is
+  // exactly the one the person just changed. Release it and ask again — with the
+  // choice saved, artehero already returns the new one.
   if (trocaarte_consumir_mudanca()) {
     arteFixa[0] = logoFixo[0] = logoCatalogoFixo[0] = 0;
     arteFixaPoster = 0;
     artehero_logo_sessao_iniciar(cat_item(idx));
   }
-  // TRAILER AUTOMATICO, mudo, no lugar da arte (dono, 20/09/2026: "trailer
-  // autoplay direto na interface"). Comeca NV_TRAILER_ESPERA_MS depois de a
-  // pagina assentar, uma vez por abertura, e so enquanto a pagina esta no
-  // topo com o heroi a mostra: rolar, abrir uma ficha, um menu ou sair fecha
-  // o video e a arte volta. Em tela cheia (botao) a regra e outra: so o
-  // teclado fecha.
+  // AUTOMATIC TRAILER, muted, in place of the art (owner, 20/09/2026: "trailer
+  // autoplay direto na interface"). Starts NV_TRAILER_ESPERA_MS after the page
+  // settles, once per opening, and only while the page is at the top with the
+  // hero on display: scrolling, opening a sheet, a menu or leaving closes the
+  // video and the art comes back. In full screen (button) the rule is
+  // different: only the keyboard closes it.
   if (trailer_suportado()) {
     int topo = !saindo && nivel == 0 && !pessoaAberta && !episodios_menu_aberto() &&
                !trocaarte_aberto() &&
@@ -2168,30 +2232,31 @@ void detail_atualizar(float dt, Uint32 agora) {
         trailerTentado = 1;
         trailer_abrir(u, tela, 0, 0);
 #ifdef __EMSCRIPTEN__
-        // A etapa e a FONTE aberta (TRF_*), para o prazo saber qual e a
-        // proxima na ordem do ajuste (trailerfonte_depois).
+        // The stage is the open SOURCE (TRF_*), so the deadline knows which one is
+        // next in the setting's order (trailerfonte_depois).
         trailerEtapa = qual;
         trailerPrazo = agora + NV_TRAILER_PREPARA_MS;
 #endif
       }
     }
 #ifdef __EMSCRIPTEN__
-    // O PRAZO. Tocou: o prazo morre (buffering depois de `playing` nao e
-    // falha). Nao tocou a tempo, ou o elemento deu erro (trailer_atualizar
-    // ja fechou e marcou trailer_falhou): loga e passa para a PROXIMA fonte da
-    // ordem do ajuste que tem trailer — em Automatico, Apple -> IMDb ->
-    // YouTube (o erro 153 do embed chega como -3 e anda na hora, #136); com
-    // uma fonte fixa nao ha proxima e fica a arte. Tela cheia nao entra aqui.
-    // trailerEtapa: 0 nada, TRF_* a fonte aberta, -1 acabou.
+    // THE DEADLINE. It played: the deadline dies (buffering after `playing` is not
+    // a failure). It did not play in time, or the element errored
+    // (trailer_atualizar already closed and marked trailer_falhou): logs and
+    // moves on to the NEXT source in the setting's order that has a trailer — in
+    // Automatic, Apple -> IMDb -> YouTube (embed error 153 arrives as -3 and
+    // advances at once, #136); with a fixed source there is no next and the art
+    // stays. Full screen does not enter here. trailerEtapa: 0 nothing, TRF_* the
+    // open source, -1 exhausted.
     if (trailerEtapa > 0) {
       int venceu = trailer_aberto() && !trailer_cheia() && !trailer_tocando() &&
                    trailerPrazo && (Sint32)(agora - trailerPrazo) >= 0;
       int errou = !trailer_aberto() && trailer_falhou();
       if (trailer_aberto() && trailer_tocando()) trailerPrazo = 0;
       if ((venceu || errou) && topo) {
-        // A PROXIMA DA ORDEM QUE TEM TRAILER: Apple -> IMDb -> YouTube na
-        // Samsung (#136). Uma fonte da ordem sem trailer para o titulo e
-        // pulada, nao encerra a fila.
+        // THE NEXT IN THE ORDER THAT HAS A TRAILER: Apple -> IMDb -> YouTube on
+        // Samsung (#136). A source in the order with no trailer for the title is
+        // skipped, it does not end the queue.
         int prox = trailerfonte_depois(trailerfonte_ajuste(), trailerfonte_tizen(), trailerEtapa);
         const char *seg = NULL;
         while (prox && !(seg = trailerUrlDaFonte(prox)))
@@ -2216,29 +2281,30 @@ void detail_atualizar(float dt, Uint32 agora) {
     { float alvo = (trailer_aberto() && trailer_tocando()) ? 1.0f : 0.0f;
       static int tocavaAntes;
       int toca = alvo > 0.5f && !trailer_cheia();
-      // Borda de subida: o trailer COMECOU a tocar -> esconde o bloco.
+      // Rising edge: the trailer STARTED playing -> hides the block.
       if (toca && !tocavaAntes) trailerCopyOculta = 1;
       if (!toca) trailerCopyOculta = 0;
       tocavaAntes = toca;
       trailerFade = anim_mola(trailerFade, alvo, dt, NV_MOLA_SCROLL);
       trailerCopy = anim_mola(trailerCopy, trailerCopyOculta ? 1.0f : 0.0f, dt, NV_MOLA_SCROLL); }
   }
-  // O CATALOGO TROCOU: OS EPISODIOS FORAM JUNTO, E NINGUEM OS REPEDIA.
+  // THE CATALOG SWAPPED: THE EPISODES WENT WITH IT, AND NOBODY RE-REQUESTED THEM.
   //
-  // cat_definir_tudo zera as faixas de episodio de proposito — os indices
-  // mudaram e uma faixa antiga apontaria para outro titulo. Mas quem estava com
-  // uma serie ABERTA perdia a secao inteira, e nada a reconstruia: o pedido so
-  // sai em app.c quando a pagina abre.
+  // cat_definir_tudo zeroes the episode ranges on purpose — the indices changed
+  // and an old range would point to another title. But whoever had a series
+  // OPEN lost the whole section, and nothing rebuilt it: the request only goes
+  // out in app.c when the page opens.
   //
-  // MEDIDO na C9: "Os Aspones" publica os 7 episodios aos 13,4 s
-  // (`[desc] ... 7 episodios publicados`), o ciclo de descoberta termina com
-  // `[desc] catalogo montado com 292 titulos`, e dali em diante a secao some —
-  // o D-pad pula de "Temporadas" direto para as abas, porque secao com zero
-  // colunas e intransponivel (focus.c). Para quem esta olhando, a pagina de uma
-  // serie simplesmente nao tem onde ver os episodios.
+  // MEASURED on the C9: "Os Aspones" publishes the 7 episodes at 13.4 s
+  // (`[desc] ... 7 episodios publicados`), the discovery cycle ends with
+  // `[desc] catalogo montado com 292 titulos`, and from there on the section
+  // vanishes — the D-pad jumps from "Temporadas" straight to the tabs, because
+  // a section with zero columns is impassable (focus.c). For whoever is looking,
+  // a series page simply has nowhere to see the episodes.
   //
-  // Repedir e barato: a meta ja esta no cache de disco (metaCacheObter), entao
-  // isto nao volta a rede. E desc_episodios sai sozinho se a faixa ja existir.
+  // Re-requesting is cheap: the meta is already in the disk cache
+  // (metaCacheObter), so this does not go back to the network. And
+  // desc_episodios leaves on its own if the range already exists.
   { const CatItem *ci = cat_item(idx);
     if (ci && ehSerie() != extrasSerie) {
       extrasSerie = ehSerie();
@@ -2255,51 +2321,52 @@ void detail_atualizar(float dt, Uint32 agora) {
       }
     } }
   sincronizarColunas();
-  // Solta o pedido de episodios que ficou guardado por ter chegado com outro
-  // carregamento em voo.
+  // Releases the episode request that was kept because it arrived with another
+  // load in flight.
   desc_episodios_pendente();
 
-  // TROCA DE TEMPORADA PELO MOVIMENTO DO FOCO, nao pelo OK.
+  // SEASON SWITCH BY FOCUS MOVEMENT, not by OK.
   //
-  // A fileira de temporadas e um SELETOR na referencia: andar com o direcional
-  // ja troca a lista de episodios. Aqui a troca so acontecia dentro do OK, e o
-  // dono, passando pelas pilulas, via a lista NAO mudar — o que ele descreveu
-  // como "demora para atualizar quando troca de temporada". Nao demorava: nao
-  // acontecia.
+  // The seasons row is a SELECTOR in the reference: moving with the directional
+  // pad already switches the episode list. Here the switch only happened inside
+  // OK, and the owner, passing over the pills, saw the list NOT change — which
+  // he described as "demora para atualizar quando troca de temporada". It was
+  // not slow: it was not happening.
   //
-  // Com REPOUSO, pela mesma razao do heroi (NV_HERO_REPOUSO_MS): varrer quatro
-  // temporadas de ponta a ponta dispararia quatro consultas das quais so a
-  // ultima interessa. Espera o foco parar e so entao troca.
-  // SEM REPOUSO, e o repouso foi embora junto com a razao dele. Ele existia
-  // para nao disparar quatro consultas ao varrer quatro abas de ponta a ponta;
-  // hoje trocar de aba nao consulta nada, so muda quais episodios a fileira
-  // mostra. Esperar meio segundo para trocar uma VISTA e a propria "demora ao
-  // trocar de temporada" que o repouso tentava evitar.
+  // With a REST period, for the same reason as the hero (NV_HERO_REPOUSO_MS):
+  // sweeping four seasons end to end would fire four queries of which only the
+  // last matters. It waits for the focus to stop and only then switches.
+  // WITHOUT REST, and the rest period left together with its reason. It existed
+  // so as not to fire four queries when sweeping four tabs end to end; today
+  // switching tabs queries nothing, it only changes which episodes the row
+  // shows. Waiting half a second to switch a VIEW is the very "demora ao trocar
+  // de temporada" that the rest period was trying to avoid.
   if (nivel >= 1 && foco.fileira == SEC_TEMPORADAS) {
     if (foco.coluna != temporada) {
       temporada = foco.coluna;
       irParaTemporada(temporada, 0);
     }
   } else if (foco.fileira == SEC_EPISODIOS) {
-    // Andar pelos episodios move a ancora junto: voltando para as abas, a
-    // fileira nao pula de volta para o episodio de onde a aba a deixou.
+    // Walking through the episodes moves the anchor along: going back to the
+    // tabs, the row does not jump back to the episode where the tab left it.
     epAncora = foco.coluna;
     { const CatEp *ep = cat_episodio(idx, epAbsoluto(foco.coluna));
       if (ep) { comEpT = ep->temporada; comEpE = ep->episodio; } }
   }
 
-  // SELETOR DE COMENTARIOS: a fonte troca no OK, NAO ao passar o foco.
+  // COMMENTS SELECTOR: the source switches on OK, NOT on passing the focus.
   //
-  // Trocava ao passar (#78, Owlphibia: "the TV Show option not being able to
-  // scroll through"): as pilulas e os cartoes sao UMA fileira, entao chegar
-  // aos cartoes da serie obrigava a atravessar a pilula "Episódio" — que ja
-  // trocava a fonte no caminho. Os cartoes da serie eram inalcancaveis. Pior:
-  // `comentEp = foco.coluna` tambem corria nos cartoes (coluna 2, 3...) e
-  // qualquer valor nao-zero le como "episodio".
+  // It used to switch on passing (#78, Owlphibia: "the TV Show option not being
+  // able to scroll through"): the pills and the cards are ONE row, so reaching
+  // the series' cards forced crossing the "Episódio" pill — which already
+  // switched the source on the way. The series' cards were unreachable. Worse:
+  // `comentEp = foco.coluna` also ran on the cards (column 2, 3...) and any
+  // non-zero value reads as "episode".
   //
-  // O pedido do episodio continua saindo a cada quadro em que a fonte e a do
-  // episodio: e barato (o modulo sai na hora quando ja tem aquele T/E) e segue
-  // o episodio em foco na fileira la de cima sem borda de "mudou".
+  // The episode request keeps going out every frame in which the source is the
+  // episode's: it is cheap (the module leaves at once when it already has that
+  // S/E) and it follows the episode in focus on the row up there with no
+  // "changed" edge.
   if (nivel >= 1 && foco.fileira == SEC_COMENTARIOS && ehSerie()) {
     if (comentEp) {
       const CatItem *ci = cat_item(idx);
@@ -2309,54 +2376,57 @@ void detail_atualizar(float dt, Uint32 agora) {
     }
   }
 
-  // OS DOIS PEDIDOS SOB DEMANDA. Ver a nota em audAberta: saem quando o FOCO
-  // ENTRA na secao, nunca na abertura da pagina.
+  // THE TWO ON-DEMAND REQUESTS. See the note at audAberta: they go out when the
+  // FOCUS ENTERS the section, never at page opening.
   //
-  // Repetir e barato de proposito — os dois modulos saem na hora quando ja
-  // estao no mesmo titulo (e na mesma temporada, no caso da audiencia) —, entao
-  // chamar por quadro enquanto o foco esta aqui e a forma mais simples de nao
-  // precisar de uma borda de "entrou agora" que erra quando o catalogo remonta.
+  // Repeating is cheap on purpose — both modules leave at once when they are
+  // already on the same title (and on the same season, in the audience's
+  // case) —, so calling every frame while the focus is here is the simplest way
+  // of not needing a "just entered" edge that gets it wrong when the catalog
+  // rebuilds.
   if (nivel >= 1 && EH_AUD(foco.fileira)) {
-    // AS NOTAS JA ESTAO NA MAO. Vem do mesmo `seasons?extended=episodes,full`
-    // que desenha as pastilhas da aba "Avaliações"; o arco nao custa pedido.
+    // THE RATINGS ARE ALREADY IN HAND. They come from the same
+    // `seasons?extended=episodes,full` that draws the pills of the "Avaliações"
+    // tab; the arc costs no request.
     abrirAudiencia();
-    // O episodio em destaque no painel 3 e a COLUNA focada — e so na banda da
-    // impressao digital, que e a unica com uma coluna por episodio. Nas outras
-    // duas a coluna e sempre 0 e mexer na selecao por causa dela apagaria o
-    // episodio escolhido toda vez que o foco passasse por cima delas.
+    // The episode highlighted in panel 3 is the focused COLUMN — and only on the
+    // fingerprint band, which is the only one with a column per episode. On the
+    // other two the column is always 0 and touching the selection because of it
+    // would erase the chosen episode every time the focus passed over them.
     if (foco.fileira == SEC_AUD_DIGITAL) serieaud_selecionar(foco.coluna);
   }
-  // TROCAR DE TEMPORADA LA EM CIMA MEXE EM DUAS COISAS AQUI EMBAIXO.
+  // SWITCHING SEASON UP THERE TOUCHES TWO THINGS DOWN HERE.
   //
-  // 1. FECHA a audiencia de volta para a chamada. O modulo guarda uma temporada
-  //    por vez; sem isto as bandas continuariam desenhando os graficos da
-  //    temporada ANTERIOR sob o titulo da nova — um grafico com a cara certa e
-  //    os numeros de outra coisa, que e o defeito que serieaud.h manda evitar
-  //    acima de todos.
+  // 1. CLOSES the audience back to the header. The module keeps one season at a
+  //    time; without this the bands would keep drawing the charts of the
+  //    PREVIOUS season under the new one's title — a chart with the right look
+  //    and the numbers of something else, which is the defect serieaud.h says to
+  //    avoid above all others.
   //
-  // 2. LEVA JUNTO a grade de pastilhas da aba "Avaliações" (`ratTemp`). Ela tem
-  //    um seletor de temporada PROPRIO, que nascia sempre na primeira e nunca
-  //    ouvia as pilulas do topo da pagina. Isso passou despercebido enquanto
-  //    ela era a unica coisa da aba; com os graficos logo abaixo dela viraram
-  //    duas leituras da mesma temporada, lado a lado, discordando — visivel na
-  //    captura como "T1" aceso na grade e "E1..E13 da T2" no arco. As pilulas do
-  //    topo sao a escolha da PAGINA; quem estiver dentro da aba continua livre
-  //    para espiar outra temporada com esquerda/direita.
+  // 2. TAKES ALONG the pill grid of the "Avaliações" tab (`ratTemp`). It has its
+  //    OWN season selector, which was always born on the first one and never
+  //    listened to the pills at the top of the page. This went unnoticed while
+  //    it was the only thing in the tab; with the charts right below it they
+  //    became two readings of the same season, side by side, disagreeing —
+  //    visible in the capture as "T1" lit on the grid and "E1..E13 of T2" in the
+  //    arc. The top pills are the PAGE's choice; whoever is inside the tab stays
+  //    free to peek at another season with left/right.
   //
-  // E A CONCILIACAO NAO PODE DEPENDER SO DA TROCA. O `agoraT != audTempVista`
-  // dispara uma vez, no primeiro quadro da pagina — e nesse instante a lista do
-  // Trakt quase sempre AINDA NAO CHEGOU (extras_n_temporadas() = 0), entao
-  // audTemp() devolve -1, ratTemp fica em 0 e, como o numero da temporada nao
-  // muda mais, a conciliacao nunca mais roda. Com uma serie cuja lista do Trakt
-  // comeca em "Especiais" (temporada 0) — ou que simplesmente nao tem a T1 —, o
-  // indice 0 aponta para outra temporada, e a grade volta a discordar das
-  // pilulas exatamente como antes da correcao acima. A captura escondia isso
-  // porque o duble de extras responde no quadro zero; a rede nao.
+  // AND THE RECONCILIATION CANNOT DEPEND ONLY ON THE SWITCH. The
+  // `agoraT != audTempVista` fires once, on the page's first frame — and at that
+  // instant the Trakt list almost always HAS NOT ARRIVED YET
+  // (extras_n_temporadas() = 0), so audTemp() returns -1, ratTemp stays at 0
+  // and, since the season number no longer changes, the reconciliation never
+  // runs again. With a series whose Trakt list starts at "Especiais" (season 0)
+  // — or that simply has no S1 —, index 0 points to another season, and the grid
+  // goes back to disagreeing with the pills exactly as before the fix above. The
+  // capture hid this because the extras stub answers on frame zero; the network
+  // does not.
   //
-  // `ratSinc` marca que a conciliacao chegou a acontecer com dado na mao. Quem
-  // entra na aba e anda com esquerda/direita continua livre: aquilo escreve
-  // ratTemp sem mexer nesta marca, e ela so e rearmada quando a PAGINA troca de
-  // temporada.
+  // `ratSinc` marks that the reconciliation did happen with data in hand.
+  // Whoever enters the tab and moves with left/right stays free: that writes
+  // ratTemp without touching this mark, and it is only re-armed when the PAGE
+  // switches season.
   if (ehSerie()) {
     int agoraT = temporadaEm(temporada);
     if (agoraT != audTempVista) {
@@ -2374,19 +2444,20 @@ void detail_atualizar(float dt, Uint32 agora) {
     if (ci && ci->imdb[0]) { seriefrases_abrir(ci->imdb); frasesAberta = 1; }
   }
 
-  // DEPOIS de sincronizarColunas, nao antes: o empilhamento pergunta a secaoN
-  // quem tem conteudo, e secaoN olha dados que chegam da rede. Recalcular com a
-  // contagem do quadro anterior deixaria o layout um quadro atrasado — visivel
-  // como um tranco quando o elenco ou os trailers chegam.
+  // AFTER sincronizarColunas, not before: the stacking asks secaoN who has
+  // content, and secaoN looks at data arriving from the network. Recalculating
+  // with the previous frame's count would leave the layout one frame behind —
+  // visible as a jerk when the cast or the trailers arrive.
   recalcularLayout();
   t  = anim_mola(t,  saindo ? 0.0f : 1.0f, dt, NV_MOLA_TELA);
-  // Rigidez propria: o web leva 0.8s para apagar o backdrop (cubic-bezier
-  // .4,0,.2,1), e a mola de NV_MOLA_TELA assenta em ~330ms.
+  // Its own stiffness: the web takes 0.8s to fade the backdrop (cubic-bezier
+  // .4,0,.2,1), and NV_MOLA_TELA's spring settles in ~330ms.
   pg = anim_mola(pg, nivel >= 1 ? 1.0f : 0.0f, dt, NV_MOLA_PAGINA);
   if (saindo && t < 0.02f) {
-    // O fio do TMDB pode trocar ou limpar o logo no catalogo enquanto o detalhe
-    // mostra logoFixo; ao voltar, o hero lia o catalogo novo (vazio ou FALHOU)
-    // e caia no nome escrito. Restaura o caminho que funcionou na abertura.
+    // The TMDB thread may swap or clear the logo in the catalog while the detail
+    // shows logoFixo; on returning, the hero read the new catalog (empty or
+    // FALHOU) and fell back on the written name. Restores the path that worked
+    // at opening.
     if (logoCatalogoFixo[0] && idxImdb[0]) {
       int i = cat_indice_por_imdb(idxImdb);
       if (i >= 0) {
@@ -2413,10 +2484,10 @@ void detail_atualizar(float dt, Uint32 agora) {
                                  alvo > animFoco[r][c] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
     }
 
-  // --- rolagem HORIZONTAL da fileira focada ---------------------------------
-  // Duas regras, as duas do fonte do web (`getHorizontalTrackScrollLeft`): a
-  // fileira de episodios ENCOSTA o card focado na margem esquerda; as demais so
-  // rolam o necessario, com 24px de folga nas bordas.
+  // --- HORIZONTAL scroll of the focused row ----------------------------------
+  // Two rules, both from the web source (`getHorizontalTrackScrollLeft`): the
+  // episode row SNAPS the focused card to the left margin; the others only
+  // scroll as much as needed, with 24px of slack at the edges.
   { int r = foco.fileira;
     if (r >= 0 && r < N_SECOES && secaoN(r) > 0) {
       float x = xItem(r, foco.coluna) - NV_DETP_X;
@@ -2425,15 +2496,15 @@ void detail_atualizar(float dt, Uint32 agora) {
       float alvo = scrollSec[r];
       if (r == SEC_EPISODIOS) alvo = x;
       else {
-        // Pilula focada: a fileira volta ao inicio. As pilulas nao rolam junto
-        // com os cartoes (elas ficam numa linha propria, fixa), entao deixar o
-        // scroll de um cartao antigo pendurado esconderia o primeiro cartao
-        // assim que o foco subisse para o seletor.
+        // Focused pill: the row goes back to the start. The pills do not scroll
+        // together with the cards (they sit on their own fixed line), so leaving
+        // an old card's scroll hanging would hide the first card as soon as the
+        // focus went up to the selector.
         if (r == SEC_COMENTARIOS && foco.coluna < nPilulasCom()) alvo = 0.0f;
-        // As duas secoes de painel NUNCA rolam na horizontal: a coluna e uma
-        // posicao DENTRO de um desenho de largura fixa, nao um item que possa
-        // sair da tela. Sem esta linha a regra geral abaixo empurrava a secao
-        // inteira 24 px para a esquerda assim que o foco saia da coluna 0.
+        // The two panel sections NEVER scroll horizontally: the column is a
+        // position INSIDE a drawing of fixed width, not an item that can leave
+        // the screen. Without this line the general rule below pushed the whole
+        // section 24 px to the left as soon as the focus left column 0.
         else if (EH_AUD(r) || r == SEC_FRASES) alvo = 0.0f;
         else if (foco.coluna == 0) alvo = 0.0f;
         else if (x + w > alvo + vista - 24.0f) alvo = x + w - vista + 24.0f;
@@ -2442,9 +2513,9 @@ void detail_atualizar(float dt, Uint32 agora) {
       if (alvo < 0.0f) alvo = 0.0f;
       scrollSec[r] = anim_mola2(&velSec[r], scrollSec[r], alvo, dt, NV_MOLA2_SCROLL);
     }
-    // A fileira de episodios rola ATRAS da aba de temporada mesmo sem o foco:
-    // e o que da ao seletor a resposta visual que ele perdeu ao deixar de
-    // arrastar o foco junto.
+    // The episode row scrolls BEHIND the season tab even without the focus: it
+    // is what gives the selector the visual response it lost when it stopped
+    // dragging the focus along.
     if (r != SEC_EPISODIOS && secaoN(SEC_EPISODIOS) > 0 &&
         epAncora < foco.nColunas[SEC_EPISODIOS]) {
       float ax = xItem(SEC_EPISODIOS, epAncora) - NV_DETP_X;
@@ -2454,27 +2525,28 @@ void detail_atualizar(float dt, Uint32 agora) {
                                             NV_MOLA2_SCROLL);
     } }
 
-  // --- rolagem VERTICAL -----------------------------------------------------
-  // O topo do grupo focado vai para 33% da altura util (40% nas abas). E a
-  // regra do web, e nao um "rola o necessario": conferida nos quatro grupos.
+  // --- VERTICAL scroll ------------------------------------------------------
+  // The top of the focused group goes to 33% of the usable height (40% on the
+  // tabs). It is the web's rule, not a "scroll as needed": verified on the four
+  // groups.
   float alvoY = 0.0f;
   if (nivel >= 1 && foco.fileira >= 0 && foco.fileira < N_SECOES) {
-    // Mira o topo do CONTEUDO (o trilho), nao o do grupo: o cabecalho da secao
-    // fica acima e entra na tela junto, de graca. E o que focusInList faz no
-    // web — `target.closest(".movie-cast-track, ...")`.
+    // Aims at the top of the CONTENT (the rail), not the group's: the section
+    // header stays above and comes onto the screen along, for free. It is what
+    // focusInList does on the web — `target.closest(".movie-cast-track, ...")`.
     float maxY = docFim - NV_TELA_H;
     alvoY = conteudoSec[foco.fileira] - NV_TELA_H * alvoSec[foco.fileira];
-    // AS FRASES SAO UMA LISTA ALTA DENTRO DE UMA FILEIRA SO, e a rolagem desta
-    // pagina so sabe mirar o TOPO da fileira focada. Com seis citacoes o painel
-    // passa da altura da tela e as ultimas ficariam abaixo da dobra, escolhidas
-    // pelo D-pad e invisiveis — o mesmo defeito que obrigou a audiencia a virar
-    // tres fileiras, que aqui nao da para resolver do mesmo jeito porque as
-    // citacoes sao uma lista, nao tres blocos com nome proprio.
+    // THE QUOTES ARE A TALL LIST INSIDE A SINGLE ROW, and this page's scroll only
+    // knows how to aim at the TOP of the focused row. With six quotes the panel
+    // goes past the screen height and the last ones would stay below the fold,
+    // chosen by the D-pad and invisible — the same defect that forced the
+    // audience to become three rows, which here cannot be solved the same way
+    // because the quotes are a list, not three blocks with their own names.
     //
-    // Entao a fileira PANORAMIZA: o alvo desliza do topo ate o fim do painel
-    // conforme a escolha desce. Proporcional, e nao por citacao, porque a
-    // altura de cada uma depende de quantas linhas a fala ocupou e o unico
-    // numero que o modulo devolve e o TOTAL.
+    // So the row PANS: the target slides from the top to the end of the panel as
+    // the choice goes down. Proportional, and not per quote, because each one's
+    // height depends on how many lines the line of dialogue took and the only
+    // number the module returns is the TOTAL.
     if (foco.fileira == SEC_FRASES && seriefrases_n() > 1) {
       float sobra = frasesAlt - NV_TELA_H * 0.62f;
       if (sobra > 0.0f)
@@ -2490,51 +2562,54 @@ void detail_atualizar(float dt, Uint32 agora) {
 // ---------------------------------------------------------------------------
 // HERO
 // ---------------------------------------------------------------------------
-// Nada aqui e sobreposicao num cartao: a tela e full-bleed, a coluna comeca em
-// x=72 e a pilha e ancorada na BASE (`.detail-hero-section` e um flex column
-// com `justify-content: flex-end`). Empilhar de cima para baixo faz o bloco
-// inteiro subir e descer conforme o tamanho da sinopse; no web ele fica preso
-// na base e so o topo se move.
-// Quanto do titulo ja foi assistido, 0..100. 0 quando nunca comecou.
+// Nothing here is an overlay on a card: the screen is full-bleed, the column
+// starts at x=72 and the stack is anchored at the BOTTOM (`.detail-hero-section`
+// is a flex column with `justify-content: flex-end`). Stacking from top to
+// bottom makes the whole block go up and down according to the synopsis size;
+// on the web it is pinned to the bottom and only the top moves.
+// How much of the title has already been watched, 0..100. 0 when never started.
 static int progressoDe(int i) {
   const CatItem *c = cat_item(i);
   return c ? c->progresso : 0;
 }
 
-// COR DE FOCO dos botoes do hero: a cor de realce dos Ajustes, e a tinta do
-// texto/glifo por cima dela — escura sobre realce claro, branca sobre realce
-// escuro (luminancia Rec.709, o mesmo degrau das pilulas de comentario). O
-// dono (20/09/2026): "nenhum botao ta ficando com a cor do accent; o texto
-// tem que ser branco ou preto dependendo da cor". Os botoes estavam cravados
-// em #f5f5f5/#111, a regra de layout.h (foco = preenchimento na cor de
-// realce) nao chegava aqui.
-static float tintaBotao;   // tinta do rotulo do primario, decidida junto do fundo
+// FOCUS COLOR of the hero buttons: the highlight color from Settings, and the
+// ink of the text/glyph on top of it — dark on a light highlight, white on a
+// dark one (Rec.709 luminance, the same step as the comment pills). The owner
+// (20/09/2026): "nenhum botao ta ficando com a cor do accent; o texto tem que
+// ser branco ou preto dependendo da cor". The buttons were pinned to
+// #f5f5f5/#111, and layout.h's rule (focus = fill in the highlight color) did
+// not reach here.
+static float tintaBotao;   // ink of the primary's label, decided together with the background
 static float focoAcento(float *r, float *g, float *b) {
   return ajustes_acento_tinta(r, g, b);
 }
 
-// BRILHO DIFUSO POR TRAS DO BOTAO EM FOCO: a luz da pilula do menu lateral
-// (21/09/2026) — GFX_SOMBRA na cor de realce com 0,9x a altura de folga e
-// alpha 0,35. So o botao focado a tem, entao e uma mancha por tela; para o
-// Play sao ~0,07 tela de preenchimento, longe de mudar a conta da pagina.
+// DIFFUSE GLOW BEHIND THE FOCUSED BUTTON: the side menu pill's light
+// (21/09/2026) — GFX_SOMBRA in the highlight color with 0.9x the height of
+// spread and alpha 0.35. Only the focused button has it, so it is one blotch
+// per screen; for Play it is ~0.07 of a screen of fill, far from changing the
+// page's budget.
 static void luzFoco(GfxRect r, float a) {
-  // A luz da tabela de botoes (botoes.h), para ser a MESMA do menu do cartaz
-  // e dos cartoes — o Play nao tem luz propria.
+  // The light from the button table (botoes.h), so it is the SAME as the poster
+  // menu's and the cards' — Play has no light of its own.
   botao_luz(r, 1.0f, a);
 }
 
 static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, float a) {
-  // FOCO E TAMANHO, NAO ANEL.
+  // FOCUS IS SIZE, NOT A RING.
   //
-  // Aqui havia duas marcas de foco empilhadas e as duas falhavam no botao
-  // primario: primeiro um gfx_cor 8px maior — que PREENCHE, nao contorna — e
-  // logo depois o GFX_ANEL. Num botao que ja e branco a pilula preenchida se
-  // funde com ele e o resultado e um botao branco 8px maior, que nao le como
-  // "selecionado" e sim como "o botao mudou de forma". Era o defeito relatado.
+  // There used to be two focus marks stacked here and both failed on the
+  // primary button: first a gfx_cor 8px bigger — which FILLS, it does not
+  // outline — and right after it the GFX_ANEL. On a button that is already
+  // white the filled pill merges with it and the result is a white button 8px
+  // bigger, which does not read as "selected" but as "the button changed
+  // shape". That was the reported defect.
   //
-  // O aparelho resolve por escala: o item focado cresce com o centro parado, os
-  // fatores estao em NV_DETW2_FOCO_*, e nao ha anel nenhum em captura alguma.
-  // No circular a escala vem acompanhada da inversao de cor, que ja existia.
+  // The device solves it with scale: the focused item grows with its center
+  // fixed, the factors are in NV_DETW2_FOCO_*, and there is no ring in any
+  // capture. On the circular one the scale comes with the color inversion,
+  // which already existed.
   int circular = (rot == NULL);
   if (focado) {
     float sx = circular ? NV_DETW2_FOCO_SY : NV_DETW2_FOCO_SX;
@@ -2545,89 +2620,91 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
   }
   if (circular) {
     float ic;
-    // A PELE E A DA TABELA (botoes.h, 21/09/2026): repouso 0.14/0.15/0.17 e
-    // nao #222, foco realce + tinta + luz. O tamanho (escala no foco) e o
-    // glifo continuam daqui.
+    // THE SKIN IS THE TABLE'S (botoes.h, 21/09/2026): rest 0.14/0.15/0.17 and
+    // not #222, focus highlight + ink + light. The size (scale on focus) and the
+    // glyph still come from here.
     if (focado) { float fr, fg, fb; ic = focoAcento(&fr, &fg, &fb);
                   luzFoco(r, a);
                   gfx_cor(r, NV_RAIO_PILL, fr, fg, fb, a); }
     else { ic = 1.0f; gfx_cor(r, NV_RAIO_PILL, 0.14f, 0.15f, 0.17f, a); }
-    // Os tres glifos do web: biblioteca (+), assistido (olho) e trailer
-    // (placa do YouTube). Sao SVG la e nao existem na familia embarcada, entao
-    // vem do shader — ver GFX_OLHO e GFX_FONTES. Antes eram "+" e dois "...",
-    // que nao diziam o que os botoes faziam.
+    // The three web glyphs: library (+), watched (eye) and trailer (YouTube
+    // plate). They are SVG there and do not exist in the embedded family, so
+    // they come from the shader — see GFX_OLHO and GFX_FONTES. Before they were
+    // "+" and two "...", which did not say what the buttons did.
     float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
-    // ICONES DE VERDADE, do art/icones (SVG do app web rasterizados). Antes
-    // cada glifo era desenhado a mao no shader — um "+" de dois retangulos, um
-    // olho de dois discos, tres barras — e cada um era uma aproximacao do
-    // original. Agora e o arquivo, e a cor vem daqui pelo GFX_MARCA.
+    // REAL ICONS, from art/icones (SVG of the web app rasterized). Before, each
+    // glyph was hand-drawn in the shader — a "+" of two rectangles, an eye of
+    // two discs, three bars — and each was an approximation of the original.
+    // Now it is the file, and the color comes from here through GFX_MARCA.
     //
-    // Proporcao glifo/circulo MEDIDA no aparelho: o "+" mede 32 dentro do
-    // circulo de 96 em repouso e 36 dentro do de 110 focado — 0,333 nos dois.
-    // Estava 0,45, de uma captura solta, e o glifo quase encostava na borda.
-    // Sai de `r` (ja escalado) para que o icone cresca junto com o botao.
+    // Glyph/circle proportion MEASURED on the device: the "+" measures 32 inside
+    // the 96 circle at rest and 36 inside the 110 one focused — 0.333 in both.
+    // It was 0.45, from a loose capture, and the glyph almost touched the
+    // border. It comes from `r` (already scaled) so the icon grows along with
+    // the button.
     float g = r.w * NV_DETW2_CIRC_GLIFO;
     GfxRect ig = { cx - g * 0.5f, cy - g * 0.5f, g, g };
     if (icone == 1) {
-      // O botao de lista troca o + por check quando o titulo ja esta salvo;
-      // olho fica reservado ao controle separado de assistido logo ao lado.
-      // O estado vem de ci->naLista, atualizado pelo mesmo fluxo do botao.
+      // The list button swaps the + for a check when the title is already saved;
+      // the eye is reserved for the separate watched control right next to it.
+      // The state comes from ci->naLista, updated by the same flow as the button.
       const CatItem *ci = cat_item(idx);
       gfx_icone(ig, (ci && ci->naLista) ? "check" : "mais", ic, ic, ic, a);
     } else if (icone == 2) {
-      // ASSISTIDO: olho aberto quando ja viu, olho riscado quando nao. Antes o
-      // icone era sempre o mesmo e nao dizia estado nenhum — era so um enfeite
-      // que o dono nao conseguia ler ("avisar o que foi visto").
+      // WATCHED: open eye when already seen, crossed-out eye when not. Before, the
+      // icon was always the same and said no state at all — it was just
+      // decoration that the owner could not read ("avisar o que foi visto").
       gfx_icone(ig, progressoDe(idx) >= 90 ? "visto" : "naovisto", ic, ic, ic, a);
     } else if (icone == ACAO_ARTE) {
-      // MOLDURA COM MONTANHA: o glifo universal de "imagem". PNG de
-      // deploy/app/art/icones como os vizinhos; arte.svg descreve o desenho.
+      // FRAME WITH A MOUNTAIN: the universal "image" glyph. PNG from
+      // deploy/app/art/icones like its neighbors; arte.svg describes the drawing.
       gfx_icone(ig, "arte", ic, ic, ic, a);
     } else if (icone == ACAO_RECOMENDAR) {
-      // AVIAO DE PAPEL — o mesmo vocabulario dos vizinhos: um PNG de
-      // deploy/app/art/icones com a forma na alpha, desenhado com GFX_MARCA e
-      // colorido daqui. Nao e glifo de fonte e nao e forma montada no shader:
-      // o dono ja recusou os desenhados a mao ("usa SVG reais", ver gfx.h).
+      // PAPER PLANE — the same vocabulary as its neighbors: a PNG from
+      // deploy/app/art/icones with the shape in the alpha, drawn with GFX_MARCA
+      // and colored from here. It is not a font glyph and not a shape assembled
+      // in the shader: the owner already rejected the hand-drawn ones ("usa SVG
+      // reais", see gfx.h).
       gfx_icone(ig, "recomendar", ic, ic, ic, a);
     } else {
       gfx_icone(ig, "fontes", ic, ic, ic, a);
     }
     return;
   }
-  // Primario: branco com texto preto nos DOIS estados. Conferido nas duas
-  // capturas do aparelho — o miolo mede (255,255,255) focado e em repouso, e o
-  // que muda entre eles e so o tamanho (321x94 -> 357,6x107,8), ja aplicado em
-  // `r` la em cima.
-  // PILULA BRANCA LIMPA. Aqui o botao INTEIRO era a barra de progresso: a parte
-  // que faltava assistir recebia um veu preto a 30%, recortado no ponto do
-  // progresso. A intencao era boa e o recorte estava certo, mas o resultado
-  // lia como BOTAO DESABILITADO — uma pilula branca com dois tercos apagados
-  // parece controle inativo, nao "16% assistido". Foi o que o dono viu: "esse
+  // Primary: white with black text in BOTH states. Checked in the two device
+  // captures — the center measures (255,255,255) focused and at rest, and what
+  // changes between them is only the size (321x94 -> 357.6x107.8), already
+  // applied to `r` up above.
+  // CLEAN WHITE PILL. Here the WHOLE button was the progress bar: the part left
+  // to watch received a 30% black veil, clipped at the progress point. The
+  // intent was good and the clipping was right, but the result read as a
+  // DISABLED BUTTON — a white pill with two thirds dimmed looks like an
+  // inactive control, not "16% watched". That is what the owner saw: "esse
   // retomar ta muito feio, nem parece o mesmo app".
   //
-  // A referencia nao faz isso: o botao e branco limpo e o progresso vive na
-  // LINHA DE TEXTO logo acima, que este arquivo ja desenha ("Retomada
-  // disponivel  16%  Episodio T2E1"). O veu era redundante alem de feio —
-  // dizia com tinta o que a linha ja diz com palavra.
-  // Em repouso branco com tinta preta (a referencia); em FOCO a cor de realce
-  // com a tinta que contrasta com ela (focoAcento).
-  // A PELE E A DA TABELA (botoes.h, 21/09/2026): o primario em repouso e a
-  // superficie 0.14/0.15/0.17 com texto 235, e nao a pilula branca da
-  // referencia web — branco em repouso e branco em foco (tema padrao) eram
-  // o mesmo botao em dois tamanhos, e o Play brigava com o botao em foco.
+  // The reference does not do this: the button is clean white and the progress
+  // lives in the TEXT LINE right above, which this file already draws
+  // ("Retomada disponivel  16%  Episodio T2E1"). The veil was redundant besides
+  // being ugly — it said with ink what the line already says in words.
+  // At rest white with black ink (the reference); in FOCUS the highlight color
+  // with the ink that contrasts with it (focoAcento).
+  // THE SKIN IS THE TABLE'S (botoes.h, 21/09/2026): the primary at rest is the
+  // 0.14/0.15/0.17 surface with 235 text, and not the web reference's white
+  // pill — white at rest and white in focus (default theme) were the same
+  // button in two sizes, and Play fought with the focused button.
   { float tinta = 235.0f / 255.0f, fr = 0.14f, fg = 0.15f, fb = 0.17f;
     if (focado) { tinta = focoAcento(&fr, &fg, &fb); luzFoco(r, a); }
     gfx_cor(r, NV_RAIO_PILL, fr, fg, fb, a);
     tintaBotao = tinta; }
 
-  // Triangulo 28x30 e vao de 21 ate a tinta do rotulo, medidos no aparelho
-  // (x=150..177 e rotulo em 200, dentro da pilula 96..417).
+  // 28x30 triangle and 21 gap to the label's ink, measured on the device
+  // (x=150..177 and label at 200, inside the 96..417 pill).
   //
-  // O grupo icone+rotulo e CENTRADO na pilula em vez de ancorado no padding
-  // esquerdo: focada, a pilula cresce e o rotulo nao — SDL_ttf rasteriza num
-  // corpo fixo e nao ha estilo de 28pt na tabela de text.c, que e arquivo de
-  // outro agente. Ancorado a esquerda, o texto ficaria visivelmente fora de
-  // centro no estado focado; centrado, a folga sobra igual dos dois lados.
+  // The icon+label group is CENTERED in the pill instead of anchored to the left
+  // padding: focused, the pill grows and the label does not — SDL_ttf rasterizes
+  // at a fixed size and there is no 28pt style in text.c's table, which is
+  // another agent's file. Anchored left, the text would be visibly off-center in
+  // the focused state; centered, the slack is equal on both sides.
   { float s = r.h / NV_DETW2_BTN_H;
     float iw = NV_DETW2_BTN_ICONE_W * s, ih = NV_DETW2_BTN_ICONE_H * s;
     int c = (int)(tintaBotao * 255.0f + 0.5f);
@@ -2640,21 +2717,21 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
                        r.y + (r.h - l.h) * 0.5f, a); }
 }
 
-// Botao secundario: 345x96, raio 64, fundo #222 e texto branco; focado, fundo
-// #f5f5f5 e texto #111, com o mesmo anel de 4px. Nao tem icone — no web e so o
-// rotulo, e por isso a largura sai de `texto + 2 x 34` e nao da conta do
-// primario.
+// Secondary button: 345x96, radius 64, #222 background and white text; focused,
+// #f5f5f5 background and #111 text, with the same 4px ring. It has no icon — on
+// the web it is just the label, and that is why the width comes from
+// `text + 2 x 34` and not from the primary's calculation.
 static void desenhaSecundario(GfxRect r, const char *rot, int focado, float a) {
-  // A PELE DO SECUNDARIO DA TABELA (botoes.h): contorno de 1,5 px a 22 % em
-  // repouso, realce + tinta + luz em foco. A largura e a altura continuam
-  // as medidas desta tela.
+  // THE SECONDARY'S SKIN FROM THE TABLE (botoes.h): 1.5 px outline at 22% at
+  // rest, highlight + ink + light in focus. The width and height are still
+  // this screen's measurements.
   botao_pilula(r, rot, NULL, focado ? 1.0f : 0.0f, 0, 0, a);
 }
 
-// Largura do botao primario: padding 54 + icone 28 + vao 21 + texto. A conta e
-// a mesma do aparelho e fecha na medida: com "Assistir T1:E1" (tinta 162) da
-// 319 contra os 321 lidos na captura. Um rotulo maior cresce a pilula em vez de
-// estourar por baixo do texto.
+// Width of the primary button: padding 54 + icon 28 + gap 21 + text. The
+// calculation is the device's and closes on the measure: with "Assistir T1:E1"
+// (ink 162) it gives 319 against the 321 read in the capture. A bigger label
+// grows the pill instead of overflowing under the text.
 static float larguraPrimario(const char *rot) {
   TxtLinha l = txt_linha(TXT_DET_BOTAO, rot, 0, 0, 0, 255);
   return NV_DETW2_BTN_PADX * 2 + NV_DETW2_BTN_ICONE_W + NV_DETW2_BTN_GAPI + l.w;
@@ -2664,49 +2741,52 @@ static float larguraSecundario(const char *rot) {
   return NV_DETW_BTN2_PADX * 2 + l.w;
 }
 
-// O BOTAO DO LEMBRETE — so o relogio, e verde quando esta armado.
+// THE REMINDER BUTTON — just the clock, and green when armed.
 //
-// Era uma pilula com o despertador e o rotulo "Lembrar-me" / "Lembrete ativo".
-// O dono olhou a captura e pediu o contrario: "aqui ser so o relogio e quando
-// tiver ativo ele ficar um verdinho bonito". Entao ele passou a ser um CIRCULO
-// do mesmo diametro dos vizinhos (96, NV_DETW2_CIRC) — a linha de acoes tem uma
-// gramatica so, e um botao de forma propria ali le como peca de outro app.
+// It was a pill with the alarm clock and the label "Lembrar-me" / "Lembrete
+// ativo". The owner looked at the capture and asked for the opposite: "aqui ser
+// so o relogio e quando tiver ativo ele ficar um verdinho bonito". So it became
+// a CIRCLE of the same diameter as its neighbors (96, NV_DETW2_CIRC) — the
+// action row has a single grammar, and a button of its own shape there reads as
+// a piece from another app.
 //
-// TRES ESTADOS DE SUPERFICIE, e nenhum deles depende so de cor:
-//   desligado, em repouso  circulo #222 e relogio claro, parado, sem ondas
-//   LIGADO,    em repouso  circulo ESMERALDA e relogio escuro, tremendo, com
-//                          as ondas de som ao lado
-//   em foco                circulo claro preenchido e relogio escuro, a mesma
-//                          regra dos outros circulares (ver desenhaBotao: o
-//                          aparelho marca foco por ESCALA mais inversao de cor,
-//                          e nao por anel)
-// Quem nao distingue verde de cinza le o estado pelas ONDAS e pelo tremor, que
-// so existem com o lembrete ligado. Numa TV a tres metros essa redundancia nao
-// e formalidade: o verde e o cinza tem quase a mesma luminancia em quem enxerga
-// pouca cor, e ai a unica diferenca que resta e a forma.
+// THREE SURFACE STATES, and none of them depends on color alone:
+//   off, at rest      #222 circle and light clock, still, no waves
+//   ON,  at rest      EMERALD circle and dark clock, shaking, with the sound
+//                     waves beside it
+//   in focus          filled light circle and dark clock, the same rule as the
+//                     other circulars (see desenhaBotao: the device marks focus
+//                     by SCALE plus color inversion, and not by a ring)
+// Whoever does not tell green from gray reads the state by the WAVES and the
+// shaking, which only exist with the reminder on. On a TV at three meters this
+// redundancy is not a formality: green and gray have almost the same luminance
+// for someone who sees little color, and then the only difference left is the
+// shape.
 //
-// O VERDE E O ESMERALDA #66bb6a DA PALETA DE ACENTOS, nao um verde novo — a
-// mesma regra que o selo do Social ja segue. Ver agendaui_cor_lembrete: sobre a
-// superficie clara do foco ele entra escurecido, porque cheio daria 2,2:1 e
-// sumiria.
+// THE GREEN IS THE EMERALD #66bb6a FROM THE ACCENT PALETTE, not a new green —
+// the same rule the Social badge already follows. See agendaui_cor_lembrete: on
+// the focus's light surface it comes in darkened, because full strength would
+// give 2.2:1 and vanish.
 //
-// O NOME DO BOTAO. Este app nao tem canal de leitura de tela (nao ha TTS, nao
-// ha voice guidance), e TODOS os circulares dele — mais, assistido, fontes,
-// recomendar — sao mudos: foi o que se achou procurando "como os outros icones
-// se nomeiam". Em vez de repetir isso, o nome saiu na LINHA DE ESTADO logo
-// acima da fileira, que com o botao em foco passa a dizer o nome e o estado.
-// E o unico lugar com espaco medido: a grade do hero vem do aparelho e uma
-// legenda sob o circulo encostaria na linha de apoio a 4px.
-// O GLIFO USA A MEDIDA DA FILEIRA, 0,333, e nao mais um 0,42 proprio.
+// THE BUTTON'S NAME. This app has no screen-reader channel (there is no TTS, no
+// voice guidance), and ALL of its circulars — more, watched, sources,
+// recommend — are mute: that is what turned up looking for "how the other icons
+// name themselves". Instead of repeating that, the name went out on the STATE
+// LINE right above the row, which with the button in focus starts saying the
+// name and state. It is the only place with measured room: the hero grid comes
+// from the device and a caption under the circle would touch the support line
+// at 4px.
+// THE GLYPH USES THE ROW'S MEASURE, 0.333, and no longer its own 0.42.
 //
-// O 0,42 existia porque o despertador antigo, so de contorno, parecia menor que
-// o "+" cheio ao lado. A conta mostrou que a compensacao andava para o lado
-// errado: com o icone velho (4762 px de tinta no arquivo de 128, contra 2923 da
-// nuvem e 3582 do aviao), 0,42 punha 472 px2 de tinta dentro do circulo de 96,
-// contra 182 da nuvem e 223 do aviao. O botao nao estava pequeno, estava
-// gritando. Com o desenho novo (4054 px, ver lembrete.svg) o mesmo 0,333 dos
-// vizinhos da 253 px2 — dentro da faixa deles, que vai de 118 ("+") a 316
-// (olho). Um numero a menos, e o que sobrou e o que a fileira ja usava.
+// The 0.42 existed because the old alarm clock, outline only, looked smaller
+// than the solid "+" beside it. The math showed the compensation went the wrong
+// way: with the old icon (4762 px of ink in the 128 file, against 2923 for the
+// cloud and 3582 for the plane), 0.42 put 472 px2 of ink inside the 96 circle,
+// against 182 for the cloud and 223 for the plane. The button was not small, it
+// was shouting. With the new drawing (4054 px, see lembrete.svg) the same 0.333
+// as its neighbors gives 253 px2 — inside their range, which goes from 118
+// ("+") to 316 (eye). One number less, and what is left is what the row already
+// used.
 static void desenhaLembrete(GfxRect r, int ligado, int focado, float a) {
   float cr, cg, cb, g;
   int claro = focado || ligado;
@@ -2716,22 +2796,23 @@ static void desenhaLembrete(GfxRect r, int ligado, int focado, float a) {
     r.x = cx - r.w * 0.5f; r.y = cy - r.h * 0.5f;
   }
   if (focado) {
-    // Cor de realce, como os vizinhos. `claro` passa a dizer se a SUPERFICIE
-    // e clara — e disso que agendaui_cor_lembrete escolhe o verde escurecido
-    // ou o cheio; sem lembrete armado o glifo e a tinta de contraste.
+    // Highlight color, like the neighbors. `claro` now says whether the SURFACE
+    // is light — it is from that that agendaui_cor_lembrete picks the darkened
+    // green or the full one; with no reminder armed the glyph is the contrast
+    // ink.
     float fr, fg, fb, t = focoAcento(&fr, &fg, &fb);
     luzFoco(r, a);
     gfx_cor(r, NV_RAIO_PILL, fr, fg, fb, a);
     claro = t < 0.5f;
-    // Glifo na tinta que contrasta com o realce, armado ou nao: o estado vai
-    // pelas ondas e pelo tremor, nao pela cor.
+    // Glyph in the ink that contrasts with the highlight, armed or not: the
+    // state goes through the waves and the shaking, not through color.
     cr = cg = cb = t; goto glifo;
   } else if (ligado) {
-    // ARMADO SEM FOCO: disco CHEIO na cor de realce, sem contorno, glifo na
-    // tinta de contraste — igual ao foco, so que no tamanho de repouso. O
-    // anel branco fino que esteve aqui um dia "ficou feio" (dono, 21/09/2026),
-    // e o disco verde anterior nao conversava com nenhuma cor da tela. As
-    // ondas e o tremor do despertador continuam dizendo o estado.
+    // ARMED WITHOUT FOCUS: FULL disc in the highlight color, no outline, glyph in
+    // the contrast ink — the same as focus, only at the rest size. The thin
+    // white ring that was here one day "ficou feio" (owner, 21/09/2026), and the
+    // previous green disc did not talk to any color on the screen. The alarm
+    // clock's waves and shaking keep saying the state.
     float fr, fg, fb, t = focoAcento(&fr, &fg, &fb);
     gfx_cor(r, NV_RAIO_PILL, fr, fg, fb, a);
     cr = cg = cb = t;
@@ -2744,7 +2825,7 @@ glifo:
     agendaui_despertador(ic, ligado, cr, cg, cb, a, SDL_GetTicks(), lembreteEm); }
 }
 
-// Ano solto do campo `meta` ("2025 · 1 h 54 min" -> "2025" e "1 h 54 min").
+// Loose year from the `meta` field ("2025 · 1 h 54 min" -> "2025" and "1 h 54 min").
 static void partirMeta(const char *meta, char *ano, size_t na, char *resto, size_t nr) {
   ano[0] = 0; resto[0] = 0;
   if (!meta || !meta[0]) return;
@@ -2759,45 +2840,46 @@ static void partirMeta(const char *meta, char *ano, size_t na, char *resto, size
   snprintf(resto, nr, "%s", r);
 }
 
-// Selo do IMDb: 60x30, raio 4, amarelo #f6c700 com "IMDb" preto dentro; a nota
-// vem 8px depois, em rgb(179,179,179) — a MESMA cor do resto da linha, e nao
-// branca. Medido nas duas capturas do aparelho (selo em x=628..687 na serie e
-// 714..773 no filme, sempre y=938..967).
+// IMDb badge: 60x30, radius 4, yellow #f6c700 with black "IMDb" inside; the
+// rating comes 8px later, in rgb(179,179,179) — the SAME color as the rest of
+// the line, and not white. Measured in the two device captures (badge at
+// x=628..687 on the series and 714..773 on the movie, always y=938..967).
 //
-// NAO e o 109x60 que este arquivo trazia do web: la o logo tem 60 de ALTURA e
-// aqui o selo inteiro tem 30. Com o valor do web o selo ficava do dobro do
-// tamanho da linha em que vive.
+// It is NOT the 109x60 this file carried from the web: there the logo is 60
+// TALL and here the whole badge is 30. With the web's value the badge was twice
+// the size of the line it lives on.
 //
-// A marca continua DESENHADA (retangulo + texto) e nao rasterizada do SVG: o
-// app nao empacota SVG e o arquivo nao entra sem reinstalar o ipk. E o unico
-// ponto do selo que nao e 1:1.
+// The mark is still DRAWN (rectangle + text) and not rasterized from the SVG:
+// the app does not bundle SVG and the file does not get in without reinstalling
+// the ipk. It is the only point of the badge that is not 1:1.
 //
-// A nota sai com VIRGULA decimal ("7,8"), como na referencia — o "%.1f" do C
-// escreve ponto e a linha inteira e em portugues.
+// The rating comes out with a decimal COMMA ("7,8"), as in the reference — C's
+// "%.1f" writes a point and the whole line is in Portuguese.
 static float desenhaSeloImdb(float x, float yCentro, int nota, float a) {
   if (nota <= 0) return 0.0f;
   return badge_imdb(x, yCentro - BADGE_H * 0.5f, nota, 0, a);
 }
 
-// Selo de CONTORNO da segunda linha de meta. Ele carrega DUAS coisas dentro da
-// mesma caixa — classificacao indicativa e status da producao —, separadas por
-// uma barra vertical: "TV-MA | RENOVADA" na serie, "R | LANÇADO" no filme. A
-// classificacao sai em rgb(179,179,179) e o status em BRANCO, o que faz o olho
-// ler primeiro o que interessa.
+// OUTLINE badge of the second meta line. It carries TWO things inside the same
+// box — age rating and production status —, separated by a vertical bar:
+// "TV-MA | RENOVADA" on the series, "R | LANÇADO" on the movie. The rating
+// comes out in rgb(179,179,179) and the status in WHITE, which makes the eye
+// read first what matters.
 //
-// Antes eram duas coisas soltas na linha e o contorno era falsificado com um
-// retangulo cheio 1px maior por baixo — que so funciona sobre fundo chapado.
-// Aqui e GFX_ANEL, que desenha contorno de verdade e deixa a arte aparecer no
-// miolo, como no aparelho.
+// Before they were two loose things on the line and the outline was faked with
+// a solid rectangle 1px bigger underneath — which only works on a flat
+// background. Here it is GFX_ANEL, which draws a real outline and lets the art
+// show through the middle, as on the device.
 //
-// `dir` pode ser NULL: sem status o selo tem so a classificacao e NENHUMA
-// divisoria. Nao ha valor de reserva — o CatItem nao tem campo de status, e
-// carimbar "LANÇADO" em tudo seria dado inventado, que ja custou caro aqui.
+// `dir` can be NULL: without a status the badge has only the rating and NO
+// divider. There is no fallback value — the CatItem has no status field, and
+// stamping "LANÇADO" on everything would be invented data, which already cost
+// dearly here.
 static float desenhaSeloMeta(float x, float y, const char *esq, const char *dir,
                              float a) {
   if (!dir || !dir[0]) {
-    // Classificacao isolada e um badge, nao um contorno de outra altura. O
-    // caso composto (classificacao + status) conserva a divisoria propria.
+    // An isolated rating is a badge, not an outline of another height. The
+    // composite case (rating + status) keeps its own divider.
     return badge_desenhar(x, y + (NV_DETW2_SELO_H - BADGE_H) * 0.5f, esq,
                           BADGE_NEUTRO, a);
   }
@@ -2825,18 +2907,19 @@ static float desenhaSeloMeta(float x, float y, const char *esq, const char *dir,
   return w;
 }
 
-// Ponto separador: disco de 6, e nao a barrinha de 1x14 do web. Sao dois usos
-// com a MESMA forma e cores diferentes, e a diferenca de cor e o que agrupa a
-// linha: entre generos ele e rgb(179,179,179) (a cor do proprio texto, porque
-// ali ele e um "•" da frase) e entre GRUPOS e rgb(128,128,128), mais apagado.
+// Separator dot: a disc of 6, and not the web's 1x14 little bar. There are two
+// uses with the SAME shape and different colors, and the color difference is
+// what groups the line: between genres it is rgb(179,179,179) (the color of the
+// text itself, because there it is a "•" of the sentence) and between GROUPS it
+// is rgb(128,128,128), more muted.
 static void desenhaPonto(float x, float yCentro, float lum, float a) {
   GfxRect pt = { x, yCentro - NV_DETW2_PONTO_D * 0.5f,
                  NV_DETW2_PONTO_D, NV_DETW2_PONTO_D };
   gfx_cor(pt, 0.5f, lum, lum, lum, a);
 }
 
-// O LOGO SOZINHO, no canto inferior esquerdo, como o outro app faz enquanto o
-// trailer toca: metade do tamanho do logo do heroi, base a 96 px do fundo.
+// THE LOGO ALONE, in the bottom-left corner, as the other app does while the
+// trailer plays: half the size of the hero's logo, base 96 px from the bottom.
 static void logoCinema(float a) {
   const char *arqLogo = logoDe(idx);
   GLuint texLogo = arqLogo ? tex_obter_larg_qualquer(arqLogo, NV_DETW_LOGO_MAXW) : 0;
@@ -2876,48 +2959,52 @@ static void heroWeb(float a, float desloc) {
 
   const char *sin = sinopseDe(idx);
 
-  // --- ORDEM DA COLUNA, como a referencia do dono -----------------------------
+  // --- COLUMN ORDER, like the owner's reference -------------------------------
   //
-  // De cima para baixo: logo, linha de meta (ano, temporadas, classificacao),
-  // generos, quem dirigiu, sinopse, linha de retomada e por fim os BOTOES.
+  // From top to bottom: logo, meta line (year, seasons, rating), genres, who
+  // directed, synopsis, resume line and finally the BUTTONS.
   //
-  // Antes os botoes vinham logo abaixo do logo e generos/classificacao caiam no
-  // rodape, o que separava a informacao do titulo em dois blocos com a acao no
-  // meio. Na referencia tudo que DESCREVE o titulo vem junto e a acao fecha o
-  // bloco — foi isso que o dono pediu ao comparar as duas telas.
+  // Before, the buttons came right below the logo and genres/rating fell in the
+  // footer, which split the title's information into two blocks with the action
+  // in the middle. In the reference everything that DESCRIBES the title comes
+  // together and the action closes the block — that is what the owner asked for
+  // when comparing the two screens.
   //
-  // Continua ancorado na BASE: a sinopse muda de altura conforme o texto, e
-  // ancorar no topo faria o botao dancar de titulo para titulo.
-  // A ACAO VEM LOGO ABAIXO DO LOGO, e todo o texto que DESCREVE o titulo vem
-  // junto, embaixo dela.
+  // It stays anchored at the BASE: the synopsis changes height with the text,
+  // and anchoring at the top would make the button dance from title to title.
+  // THE ACTION COMES RIGHT BELOW THE LOGO, and all the text that DESCRIBES the
+  // title comes together, below it.
   //
-  // Estava ao contrario: as acoes fechavam o bloco, com ~500 px de texto acima
-  // delas — o unico alvo interativo da tela era o mais distante do topo. MEDIDO
-  // na referencia (TCL, 1920x1080): logo 311..473, ACOES 509..608, apoio
-  // 640..685, sinopse 700..900, meta 938..970, classificacao/pais 1003..1045.
+  // It was the other way round: the actions closed the block, with ~500 px of
+  // text above them — the only interactive target on the screen was the one
+  // farthest from the top. MEASURED on the reference (TCL, 1920x1080): logo
+  // 311..473, ACTIONS 509..608, support 640..685, synopsis 700..900, meta
+  // 938..970, rating/country 1003..1045.
   //
-  // Isto NAO reintroduz o defeito que motivou a ordem antiga. Aquele era a
-  // informacao PARTIDA EM DOIS — parte acima da acao, parte no rodape. Aqui a
-  // acao sobe e o texto desce INTEIRO, num bloco so. As proprias constantes
-  // deste arquivo ja descreviam esta ordem (NV_DETW_GAP_ACOES e literalmente
-  // "acoes -> Diretor:"); o codigo e que tinha derivado do token sheet.
+  // This does NOT reintroduce the defect that motivated the old order. That one
+  // was the information SPLIT IN TWO — part above the action, part in the
+  // footer. Here the action goes up and the text goes down WHOLE, in a single
+  // block. This file's own constants already described this order
+  // (NV_DETW_GAP_ACOES is literally "acoes -> Diretor:"); it was the code that
+  // had drifted from the token sheet.
   //
-  // Continua empilhando DE BAIXO PARA CIMA e ancorado na base: a sinopse muda
-  // de altura com o texto, e ancorar no topo faria o bloco inteiro dancar de
-  // titulo para titulo. Isso ficou CONFIRMADO no aparelho: entre a serie (5
-  // linhas de sinopse) e o filme (4) as duas linhas de meta caem exatamente nos
-  // mesmos y (938 e 999) e a ULTIMA linha de sinopse tambem — o que cresce para
-  // cima e o resto da pilha.
+  // It still stacks FROM BOTTOM TO TOP and anchored at the base: the synopsis
+  // changes height with the text, and anchoring at the top would make the whole
+  // block dance from title to title. This was CONFIRMED on the device: between
+  // the series (5 synopsis lines) and the movie (4) the two meta lines land at
+  // exactly the same y (938 and 999) and so does the LAST synopsis line — what
+  // grows upward is the rest of the stack.
   //
-  // A GRADE NOVA, medida na TCL: acoes 512..606, apoio 649..675, sinopse em
-  // passo de 40 terminando com a tinta em 890, meta 1 (generos/data/IMDb)
-  // 938..968 e meta 2 (selo de contorno + pais) 999..1048.
+  // THE NEW GRID, measured on the TCL: actions 512..606, support 649..675,
+  // synopsis in steps of 40 ending with the ink at 890, meta 1
+  // (genres/date/IMDb) 938..968 and meta 2 (outline badge + country)
+  // 999..1048.
   //
-  // A LINHA DE GENEROS SOLTA DEIXOU DE EXISTIR: no aparelho os generos abrem a
-  // primeira linha de meta, e ano e nota vem depois deles, separados por ponto.
-  // Aqui eram duas linhas — uma so com generos, outra com ano e duracao — e o
-  // selo do IMDb ficava sozinho encostado na borda direita da tela, a meio
-  // metro do bloco de texto a que pertence.
+  // THE LOOSE GENRES LINE CEASED TO EXIST: on the device the genres open the
+  // first meta line, and year and rating come after them, separated by a dot.
+  // Here they were two lines — one with genres only, another with year and
+  // duration — and the IMDb badge sat alone against the right edge of the
+  // screen, half a meter from the block of text it belongs to.
   float temRetom = (ci && ci->progresso > 0) ? 1.0f : 0.0f;
   float hSin = 0.0f;
   if (sin) hSin = txt_bloco(TXT_COND_DET_SIN, sin, 255, 255, 255, -1.0f, 0.0f,
@@ -2928,14 +3015,14 @@ static void heroWeb(float a, float desloc) {
   float ySin   = yMeta1 - NV_DETW2_GAP_SIN - hSin;
   float ySup   = sup[0] ? ySin - NV_DETW2_GAP_SUP : ySin;
   float yAcoes = ySup - NV_DETW2_GAP_ACOES - NV_DETW2_BTN_H;
-  // BLOCO DE LINHAS DE ESTADO, empilhado de baixo para cima logo acima dos
-  // botoes. Sao duas, e a ordem tem razao: a retomada explica o BOTAO e fica
-  // colada nele; a agenda ("Próximo episódio T2E5 · em 3 dias") explica o
-  // TITULO e fica acima dela.
+  // STATE LINES BLOCK, stacked from bottom to top right above the buttons.
+  // There are two, and the order has a reason: the resume explains the BUTTON
+  // and stays glued to it; the schedule ("Próximo episódio T2E5 · em 3 dias")
+  // explains the TITLE and sits above it.
   //
-  // A agenda so ocupa altura quando existe frase. Serie sem registro ainda, ou
-  // registro sem data e sem situacao conhecida, nao empurra nada — a linha
-  // some, e o hero fica exatamente como era.
+  // The schedule only takes height when there is a phrase. A series with no
+  // record yet, or a record with no date and no known status, pushes nothing —
+  // the line disappears, and the hero stays exactly as it was.
   char agLinha[200] = "";
   { const CatItem *ciAg = cat_item(idx);
     if (ehSerie() && ciAg && ciAg->imdb[0])
@@ -2945,29 +3032,31 @@ static void heroWeb(float a, float desloc) {
   if (temRetom > 0.0f) { yEstado -= NV_DETW_RETOM_H; yRetom = yEstado; }
   if (agLinha[0])      { yEstado -= NV_DETW_RETOM_H; yAgenda = yEstado; }
 
-  // Sobe alguns pixels enquanto entra: continua o movimento da arte em vez de
-  // aparecer pronto no lugar. `desloc` e a rolagem do documento.
+  // Rises a few pixels while coming in: it continues the art's movement instead
+  // of appearing already in place. `desloc` is the document's scroll.
   float sobe = (1.0f - a) * 26.0f + desloc;
   yMeta2 += sobe; yMeta1 += sobe; ySin += sobe; ySup += sobe;
   yRetom += sobe; yAgenda += sobe; yAcoes += sobe; yEstado += sobe;
 
   // --- logo -----------------------------------------------------------------
   const char *arqLogo = logoDe(idx);
-  // O logo e desenhado com 261 de largura mas a arte de origem costuma vir bem
-  // maior; o teto de 960 ja bastaria, mas quando a mesma arte tambem serve ao
-  // hero o item e promovido — por isso passa pelo mesmo caminho.
-  // tex_obter_larg com a largura que o logo OCUPA, e nao tex_obter (teto
-  // generico): com a URL unica de artehero_url_logo_larg o card aberto ja
-  // decodificou este mesmo arquivo em ~370 px, e o cache so entrega uma
-  // textura menor enquanto reprocessa se ela tiver ao menos metade do
-  // pedido. Pedindo o teto, o logo sumia por um instante ao abrir o titulo;
-  // pedindo a largura real, aparece na hora e troca pela nitida em seguida.
+  // The logo is drawn 261 wide but the source art usually comes much bigger;
+  // the 960 ceiling would already be enough, but when the same art also serves
+  // the hero the item is promoted — that is why it goes through the same path.
+  // tex_obter_larg with the width the logo OCCUPIES, and not tex_obter (generic
+  // ceiling): with the single URL of artehero_url_logo_larg the open card
+  // already decoded this same file at ~370 px, and the cache only hands over a
+  // smaller texture while it reprocesses if it has at least half of what was
+  // asked. Asking for the ceiling, the logo vanished for a moment when opening
+  // the title; asking for the real width, it appears at once and swaps to the
+  // sharp one right after.
   GLuint texLogo = arqLogo ? tex_obter_larg_qualquer(arqLogo, NV_DETW_LOGO_MAXW) : 0;
-  // O NOME ESCRITO E SO RESERVA. Enquanto o logo ainda esta a caminho a caixa
-  // fica vazia, e o logo entra num fade curto — em vez de o nome aparecer e
-  // ser trocado pelo logo um instante depois, a cada abertura ("nao ta suave
-  // como o fundo do hero", dono, 21/09/2026). O nome so sai quando NAO ha logo
-  // para esperar: o titulo nao tem, ou o cache ja tentou e falhou.
+  // THE WRITTEN NAME IS ONLY A FALLBACK. While the logo is still on its way the
+  // box stays empty, and the logo comes in on a short fade — instead of the
+  // name appearing and being swapped for the logo an instant later, on every
+  // opening ("nao ta suave como o fundo do hero", owner, 21/09/2026). The name
+  // only comes out when there is NO logo to wait for: the title has none, or the
+  // cache already tried and failed.
   static char  logoVisto[600];
   static Uint32 logoDesde;
   float aLogo = a;
@@ -2985,49 +3074,49 @@ static void heroWeb(float a, float desloc) {
     if (asp <= 0.0f) asp = 2.5f;
     float h = NV_DETW_LOGO_H, w = h * asp;
     if (w > NV_DETW_LOGO_MAXW) { w = NV_DETW_LOGO_MAXW; h = w / asp; }
-    // O logo assenta acima do TOPO DO BLOCO DE ESTADO, seja ele qual for.
+    // The logo settles above the TOP OF THE STATE BLOCK, whatever it is.
     //
-    // DEFEITO CORRIGIDO em 16/09, visto pelo dono numa serie encerrada: esta
-    // linha olhava so `temRetom`. Com logo na tela, sem progresso e COM linha
-    // de agenda ("Show ended · last episode on 13 November 2025"), o logo se
-    // ancorava em `yAcoes` enquanto a agenda era desenhada uma linha acima
-    // disso — ou seja, DENTRO da caixa do logo. As duas coisas saiam uma por
-    // cima da outra.
+    // DEFECT FIXED on 16/09, seen by the owner on an ended series: this line
+    // looked only at `temRetom`. With a logo on screen, no progress and WITH a
+    // schedule line ("Show ended · last episode on 13 November 2025"), the logo
+    // anchored at `yAcoes` while the schedule was drawn one line above that —
+    // that is, INSIDE the logo's box. The two things came out one on top of the
+    // other.
     //
-    // `yEstado` ja e o topo do bloco depois de empilhar retomada e agenda (zero,
-    // uma ou as duas), que e exatamente a ancora que o ramo SEM logo, dez linhas
-    // abaixo, sempre usou. Os dois ramos agora concordam, que e o que impede de
-    // o defeito voltar no proximo estado novo.
+    // `yEstado` is already the top of the block after stacking resume and
+    // schedule (zero, one or both), which is exactly the anchor that the branch
+    // WITHOUT a logo, ten lines below, always used. The two branches now agree,
+    // which is what stops the defect from coming back on the next new state.
     float baseLogo = (temRetom > 0.0f || agLinha[0] ? yEstado : yAcoes)
                      - NV_DETW_LOGO_GAP;
     GfxRect r = { NV_DETW2_X, baseLogo - h, w, h };
-    gfx_tex_aspect_atual = 0.0f;   // o logo ja vem na proporcao certa
-    // LOGO PRETO VIRA BRANCO. O TMDB serve a mesma marca em versao clara e
-    // escura e NAO diz qual e qual — nao ha campo para isso, e o ranking do
-    // proprio app web ordena so por idioma e nota. Quando cai a escura, ela
-    // aparece preta sobre um backdrop escuro e o titulo some da tela: foi o que
-    // aconteceu com "The Invite".
+    gfx_tex_aspect_atual = 0.0f;   // the logo already comes in the right proportion
+    // BLACK LOGO BECOMES WHITE. TMDB serves the same mark in a light and a dark
+    // version and does NOT say which is which — there is no field for it, and
+    // the web app's own ranking orders only by language and rating. When the
+    // dark one falls, it shows up black on a dark backdrop and the title
+    // vanishes from the screen: that is what happened with "The Invite".
     //
-    // A decisao e por MEDIDA, nao por regra fixa: tex_luminancia devolve a
-    // media dos pixels opacos, calculada uma vez na thread de decode. So a arte
-    // realmente escura e tingida; logo claro ou COLORIDO (o dourado, o
-    // vermelho) passa intacto pelo GFX_TEXTO, porque chapa-lo de branco seria
-    // trocar um defeito por outro.
+    // The decision is by MEASUREMENT, not by a fixed rule: tex_luminancia
+    // returns the mean of the opaque pixels, computed once on the decode thread.
+    // Only truly dark art is tinted; a light or COLORED logo (the gold, the red)
+    // passes through intact via GFX_TEXTO, because flattening it to white would
+    // be trading one defect for another.
     //
-    // -1 = ainda carregando: trata como clara e nao tinge. Errar para o lado de
-    // nao mexer na arte e o certo enquanto nao se sabe.
+    // -1 = still loading: treat as light and do not tint. Erring on the side of
+    // not touching the art is right while it is not known.
     { GfxModo m = tex_marca_escura(arqLogo) ? GFX_MARCA : GFX_TEXTO;
       gfx_rect(r, texLogo, m, 0, 0, 0, 0.0f, 1, 1, 1, aLogo); }
   } else if (mostraNome) {
-    // Sem logo, o NOME. A altura da caixa continua sendo a do logo, para que a
-    // linha de botoes nao pule entre um titulo com logo e outro sem.
+    // With no logo, the NAME. The box height stays the logo's, so that the
+    // button row does not jump between a title with a logo and one without.
     const char *nome = tituloDe(idx);
     if (nome) {
       TxtLinha t2 = txt_linha_corta(TXT_COND_TITULO1, nome, 255, 255, 255, 255,
                                     NV_DETW_LOGO_MAXW);
-      // Mesma ancora do logo: acima da retomada quando ha, senao das acoes. A
-      // altura da CAIXA continua sendo a do logo, para que a linha de acoes nao
-      // pule entre um titulo com logo e outro sem.
+      // Same anchor as the logo: above the resume when there is one, otherwise the
+      // actions. The BOX height stays the logo's, so that the action row does
+      // not jump between a title with a logo and one without.
       float baseLogo = (temRetom > 0.0f || agLinha[0] ? yEstado : yAcoes)
                        - NV_DETW_LOGO_GAP;
       txt_desenhar_alpha(t2, NV_DETW2_X,
@@ -3036,27 +3125,28 @@ static void heroWeb(float a, float desloc) {
     }
   }
 
-  // --- botoes ---------------------------------------------------------------
-  // Em FLUXO, com 24px entre vizinhos — nao os 63 que vinham do web. MEDIDO no
-  // aparelho: pilula 96..417, circulos com centro em 488,5 e 608,5 (passo 120,
-  // diametro 96), o que da 23,5 e 24 de vao. Os circulos sao 96 e nao 84, e
-  // ficam 1px mais altos que a pilula (511..606 contra 512..606), o que na
-  // pratica e o mesmo centro vertical — e assim que ficam alinhados aqui.
+  // --- buttons --------------------------------------------------------------
+  // In FLOW, with 24px between neighbors — not the 63 that came from the web.
+  // MEASURED on the device: pill 96..417, circles centered at 488.5 and 608.5
+  // (step 120, diameter 96), which gives 23.5 and 24 of gap. The circles are 96
+  // and not 84, and sit 1px taller than the pill (511..606 against 512..606),
+  // which in practice is the same vertical center — and that is how they line up
+  // here.
   //
-  // Dois estados do rotulo, medidos: "Retomar T2E3" quando ha progresso,
-  // "Reproduzir" quando nao ha. (O web tem um terceiro, "Proximo T2E4", que sai
-  // do proximo episodio nao assistido — o catalogo nativo nao guarda quais
-  // episodios ja foram vistos, entao esse estado nao tem de onde vir.)
-  // TRES estados, como o web: "Retomar TxEy" (em andamento), "Próximo TxEy"
-  // (primeiro nao assistido) e "Reproduzir" (nunca aberto). O terceiro estado
-  // era dado como impossivel aqui; e possivel desde que extras_ep_visto existe.
+  // Two label states, measured: "Retomar T2E3" when there is progress,
+  // "Reproduzir" when there is not. (The web has a third, "Proximo T2E4", which
+  // comes from the next unwatched episode — the native catalog does not keep
+  // which episodes have been seen, so that state has nowhere to come from.)
+  // THREE states, like the web: "Retomar TxEy" (in progress), "Próximo TxEy"
+  // (first unwatched) and "Reproduzir" (never opened). The third state was
+  // taken as impossible here; it is possible since extras_ep_visto exists.
   char rot[48];
   { int t = 0, e = 0, de = 0;
     if (ehSerie() && episodioAlvo(&t, &e, &de) && t > 0 && e > 0 && de >= 2)
-      // i18n NO FORMATO E NA PALAVRA. A frase montada nunca casa com uma chave
-      // (ver idioma.h), entao traduzir so no desenho deixava "Retomar T1E1" em
-      // portugues com a interface em ingles — o issue #12. O T/E tambem muda:
-      // em ingles a abreviacao e S/E.
+      // i18n IN THE FORMAT AND IN THE WORD. The assembled phrase never matches a
+      // key (see idioma.h), so translating only in the drawing left "Retomar
+      // T1E1" in Portuguese with the interface in English — issue #12. The T/E
+      // also changes: in English the abbreviation is S/E.
       snprintf(rot, sizeof rot, i18n("%s T%dE%d"),
                i18n(de == 2 ? "Retomar" : "Próximo"), t, e);
     else if (ci && ci->progresso > 0) snprintf(rot, sizeof rot, "Retomar");
@@ -3064,10 +3154,10 @@ static void heroWeb(float a, float desloc) {
 
   { float cyBtn = yAcoes + NV_DETW2_BTN_H * 0.5f;
     int nb = 0, n = nBotoes();
-    // Trocar de titulo com o foco no ultimo circular de um FILME e cair numa
-    // serie deixaria `botao` = 3 numa linha de 3 botoes: nenhum apareceria
-    // focado e o OK nao acharia acao. Fixa aqui, no desenho, que e por onde
-    // todo quadro passa.
+    // Switching title with the focus on the last circular of a MOVIE and landing
+    // on a series would leave `botao` = 3 on a row of 3 buttons: none would
+    // appear focused and OK would not find an action. Fixed here, in the
+    // drawing, which every frame goes through.
     if (botao >= n) botao = n - 1;
     float bx = NV_DETW2_X;
     GfxRect rp = { bx, yAcoes, larguraPrimario(rot), NV_DETW2_BTN_H };
@@ -3075,7 +3165,7 @@ static void heroWeb(float a, float desloc) {
     if (a > 0.3f) ponteiro_alvo(rp.x, rp.y, rp.w, rp.h, ponteiroDetalhe, NULL, -1, nb);
     bx += rp.w + NV_DETW2_BTN_GAP; nb++;
     if (temInicio()) {
-      // "Assistir do comeco" entre o primario e os circulares (issue #46).
+      // "Assistir do comeco" between the primary and the circulars (issue #46).
       const char *rotIni = i18n("Assistir do começo");
       GfxRect rs = { bx, yAcoes, larguraSecundario(rotIni), NV_DETW2_BTN_H };
       desenhaSecundario(rs, rotIni, nivel == 0 && botao == nb, a);
@@ -3099,22 +3189,24 @@ static void heroWeb(float a, float desloc) {
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     } }
 
-  // --- linha da AGENDA ------------------------------------------------------
-  // Cor de realce e nao branco: e a unica linha do hero que fala de uma data
-  // FUTURA, e a 3 m ela precisa se separar da retomada logo abaixo sem virar
-  // um segundo titulo. O texto ja vem traduzido e por extenso de agenda.c —
-  // nao ha segundo formatador de data neste arquivo.
+  // --- AGENDA line ----------------------------------------------------------
+  // Highlight color and not white: it is the only line in the hero that talks
+  // about a FUTURE date, and at 3 m it needs to set itself apart from the resume
+  // right below without becoming a second title. The text already comes
+  // translated and written out in full from agenda.c — there is no second date
+  // formatter in this file.
   if (agLinha[0]) {
     float ar, ag, ab;
-    // COM O DESPERTADOR EM FOCO, esta linha deixa de falar do TITULO e passa a
-    // falar do BOTAO — nome, estado e o que ele realmente faz. E a legenda que
-    // um circular mudo nao tem onde por, e cai justamente no ponto para onde o
-    // olho ja foi: 37px acima do botao que acabou de receber o foco.
+    // WITH THE ALARM CLOCK IN FOCUS, this line stops talking about the TITLE and
+    // talks about the BUTTON — name, state and what it really does. It is the
+    // caption that a mute circular has nowhere to put, and it lands exactly at
+    // the point where the eye has already gone: 37px above the button that just
+    // received focus.
     //
-    // A frase do mecanismo vem junto de proposito. Numa TV nao ha notificacao —
-    // nem webOS nem Tizen entregam nada a um app fechado — e "Lembrar-me"
-    // sozinho promete um aviso que nao existe. A tela Agenda ja diz isto uma
-    // vez; aqui e onde a duvida nasce.
+    // The mechanism's phrase comes along on purpose. On a TV there is no
+    // notification — neither webOS nor Tizen delivers anything to a closed app —
+    // and "Lembrar-me" alone promises a warning that does not exist. The Agenda
+    // screen already says this once; here is where the doubt arises.
     char leg[220];
     int emFoco = nivel == 0 && temLembrar() && acaoEm(botao) == ACAO_LEMBRAR;
     int ligado = 0;
@@ -3126,8 +3218,8 @@ static void heroWeb(float a, float desloc) {
     } else {
       snprintf(leg, sizeof leg, "%s", agLinha);
     }
-    // SEMPRE BRANCA (dono, 21/09/2026: "mantenha o texto sempre em branco").
-    // Era a cor de realce — rosa sobre cascalho laranja nao se le.
+    // ALWAYS WHITE (owner, 21/09/2026: "mantenha o texto sempre em branco").
+    // It was the highlight color — pink on an orange gravel does not read.
     ar = ag = ab = 1.0f;
     (void)ligado;
     { TxtLinha l = txt_linha_corta(TXT_COND_CAPTION, leg, (int)(ar * 255.0f + 0.5f),
@@ -3151,10 +3243,10 @@ static void heroWeb(float a, float desloc) {
   }
 
   // --- "Roteirista: ..." / "Diretor: ..." ------------------------------------
-  // Mesmo CORPO da sinopse, e nao um menor: na referencia o "R" de "Roteirista"
-  // e o "C" da sinopse medem os mesmos 20 de altura de caixa alta. Estava em
-  // TXT_DET_META (25) contra TXT_DET_SIN (26) por uma medida do web, onde as
-  // duas linhas de fato divergem.
+  // Same SIZE as the synopsis, and not a smaller one: in the reference the "R"
+  // of "Roteirista" and the "C" of the synopsis measure the same 20 of cap
+  // height. It was at TXT_DET_META (25) against TXT_DET_SIN (26) from a web
+  // measurement, where the two lines do diverge.
   if (sup[0]) {
     TxtLinha l = txt_linha_corta(TXT_COND_DET_SIN, sup, 179, 179, 179, 255,
                                  NV_DETW2_TEXTO_W);
@@ -3165,24 +3257,24 @@ static void heroWeb(float a, float desloc) {
   if (sin) txt_bloco(TXT_COND_DET_SIN, sin, 255, 255, 255, NV_DETW2_X, ySin,
                      NV_DETW2_TEXTO_W, NV_DETW2_LD_SIN, a, NV_DETW2_SIN_LINHAS);
 
-  // --- meta linha 1: generos • generos  ·  ano  ·  [IMDb] nota ---------------
+  // --- meta line 1: genres • genres  ·  year  ·  [IMDb] rating ---------------
   //
-  // Uma linha so, na ordem do aparelho. O selo do IMDb entra AQUI, no fim dos
-  // grupos, e nao encostado na borda direita da tela: ele estava orfao, a mais
-  // de 1000px do texto de que faz parte, porque o valor herdado era
-  // NV_DETW_DIR.
+  // A single line, in the device's order. The IMDb badge goes in HERE, at the
+  // end of the groups, and not against the right edge of the screen: it was
+  // orphaned, more than 1000px from the text it is part of, because the
+  // inherited value was NV_DETW_DIR.
   //
-  // Dois pontos separadores diferentes, e a diferenca de cor e o que agrupa a
-  // linha — ver desenhaPonto.
+  // Two different separator dots, and the color difference is what groups the
+  // line — see desenhaPonto.
   {
     float x = NV_DETW2_X, yc = yMeta1 + NV_DETW2_M1_H * 0.5f;
     const CatItem *badgeItem=cat_item(idx);
     if(badgeItem)x+=badges_desenhar(badges_provedor(badgeItem->provNome),x,yc-14,150,28,a);
     int algo = 0;
-    // GENEROS sem o primeiro campo. `genero` vem do catalogo como
-    // "Programa de TV · Ação · Aventura" e o primeiro trecho e sempre o TIPO
-    // (ver catalogo.c:539) — a referencia nao o mostra na linha de meta, so os
-    // generos. Cada um vira um trecho proprio com o "•" entre eles.
+    // GENRES without the first field. `genero` comes from the catalog as
+    // "Programa de TV · Ação · Aventura" and the first piece is always the TYPE
+    // (see catalogo.c:539) — the reference does not show it on the meta line,
+    // only the genres. Each one becomes its own piece with the "•" between them.
     const char *g = generoDe(idx);
     if (g) {
       const char *p = strstr(g, "\xc2\xb7");
@@ -3205,10 +3297,11 @@ static void heroWeb(float a, float desloc) {
         p = fim;
       }
     }
-    // ANO. Em serie a referencia escreve "2023-" e em filme a data cheia; o
-    // catalogo so guarda o ano nos dois casos (descoberta.c corta o travessao
-    // da serie de proposito), entao sai o ano. Vazio quando o metadado ainda
-    // nao chegou — e ai o grupo inteiro some, sem valor de reserva.
+    // YEAR. On a series the reference writes "2023-" and on a movie the full
+    // date; the catalog only keeps the year in both cases (descoberta.c cuts the
+    // series' dash on purpose), so the year comes out. Empty when the metadata
+    // has not arrived yet — and then the whole group disappears, with no
+    // fallback value.
     if (ano[0]) {
       if (algo) { desenhaPonto(x + NV_DETW2_SEP, yc, 0.502f, a);    // 128
                   x += NV_DETW2_SEP * 2 + NV_DETW2_PONTO_D; }
@@ -3225,9 +3318,9 @@ static void heroWeb(float a, float desloc) {
     for(int i=0;i<2;i++) {
       int n=extras_nota(fontes[i]);
       if(n<=0) continue;
-      // Rotten Tomatoes: tomate FRESCO de 60% para cima, o RESPINGO verde
-      // abaixo — e a convencao do proprio site, e o icone e que diz o
-      // veredito antes do numero. Trakt: o WORDMARK (nome), nao o icone.
+      // Rotten Tomatoes: FRESH tomato from 60% up, the green SPLAT below — it is
+      // the site's own convention, and the icon is what gives the verdict before
+      // the number. Trakt: the WORDMARK (name), not the icon.
       const char *marca;
       if(fontes[i]==EX_TOMATOES) marca=extras_caminho_marca_nome(n>=600?"tomatoes_fresh":"tomatoes_rotten");
       else marca=extras_caminho_marca_nome("trakt_wordmark");
@@ -3238,30 +3331,33 @@ static void heroWeb(float a, float desloc) {
       if(logo){float ap=tex_aspecto(marca);if(ap>0)mw=mh*ap;if(mw>110)mw=110;}
       if(x+24+mw+10+lv.w>NV_DETW2_X+NV_HERO_SIN_W)break;
       x+=24;
-      // GFX_TEXTO e nao GFX_SNAP: o SNAP ignora o alfa da textura e o tomate saia
-      // com um quadrado escuro em volta. O TEXTO preserva o RGB e usa o alfa.
-      // O wordmark do Trakt e escuro: vai por GFX_MARCA, que tinge o alfa.
+      // GFX_TEXTO and not GFX_SNAP: SNAP ignores the texture's alpha and the tomato
+      // came out with a dark square around it. TEXTO preserves the RGB and uses
+      // the alpha. Trakt's wordmark is dark: it goes through GFX_MARCA, which
+      // tints the alpha.
       if(logo){GfxModo m=fontes[i]==EX_TRAKT&&tex_marca_escura(marca)?GFX_MARCA:GFX_TEXTO;
         gfx_rect((GfxRect){x,yc-mh*.5f,mw,mh},logo,m,0,0,0,0,.93f,.94f,.96f,a);}
       else {TxtLinha label=txt_linha(TXT_COND_MINI,extras_fonte_marca(fontes[i]),200,200,205,255);
         txt_desenhar_alpha(label,x,yc-label.h*.5f,a);mw=label.w;}
       x+=mw+10;txt_desenhar_alpha(lv,x,yc-lv.h*.5f,a);x+=lv.w;
     }
-    // QUANTO DA SERIE VOCE JA VIU, no fim da linha de meta.
+    // HOW MUCH OF THE SERIES YOU HAVE ALREADY SEEN, at the end of the meta line.
     //
-    // Fica AQUI e nao no bloco de estado logo acima dos botoes porque aquilo
-    // fala do PROXIMO PASSO ("Retomada disponivel 42%", "Proximo episodio
-    // T3E9") e isto fala da OBRA, como o ano e as notas ao lado. Sao dois
-    // assuntos e o hero ja empilha linhas demais.
+    // It sits HERE and not in the state block right above the buttons because
+    // that one talks about the NEXT STEP ("Retomada disponivel 42%", "Proximo
+    // episodio T3E9") and this one talks about the WORK, like the year and the
+    // ratings beside it. They are two subjects and the hero already stacks too
+    // many lines.
     //
-    // ZERO PEDIDO A MAIS: os dois contadores vem do topo da mesma resposta de
-    // /shows/<id>/progress/watched que a marca de "visto" no card do episodio
-    // ja baixa. Ver extras_progresso_serie.
+    // ZERO EXTRA REQUESTS: the two counters come from the top of the same
+    // /shows/<id>/progress/watched response that the "seen" mark on the episode
+    // card already downloads. See extras_progresso_serie.
     //
-    // NAO APARECE quando o historico ainda nao chegou nem quando a serie nao
-    // estreou — 0% ali seria uma afirmacao sobre nada, e o denominador do
-    // Trakt ("aired") ja desconta o que ainda vai ao ar. Tambem nao aparece em
-    // filme, onde a pergunta e outra e a barra de retomada ja responde.
+    // IT DOES NOT SHOW when the history has not yet arrived nor when the series
+    // has not premiered — 0% there would be a statement about nothing, and
+    // Trakt's denominator ("aired") already discounts what is yet to air. It
+    // also does not show on a movie, where the question is different and the
+    // resume bar already answers it.
     if (ehSerie()) {
       int vis = 0, exib = 0;
       if (extras_progresso_serie(&vis, &exib)) {
@@ -3281,22 +3377,22 @@ static void heroWeb(float a, float desloc) {
     }
   }
 
-  // --- meta linha 2: [classificacao | status]  ·  duracao  ·  pais -----------
+  // --- meta line 2: [rating | status]  ·  duration  ·  country -------------
   //
-  // A classificacao indicativa e o status da producao vivem DENTRO do mesmo
-  // selo de contorno, com uma divisoria entre eles ("TV-MA | RENOVADA",
-  // "R | LANÇADO"). Aqui a classificacao era um selo solto na linha de cima.
+  // The age rating and the production status live INSIDE the same outline
+  // badge, with a divider between them ("TV-MA | RENOVADA", "R | LANÇADO").
+  // Here the rating was a loose badge on the line above.
   //
-  // STATUS: o CatItem nao tem o campo. Fica NULL, e o selo sai so com a
-  // classificacao — sem divisoria e sem texto de reserva. Carimbar "LANÇADO"
-  // em tudo seria repetir o erro que ja tirou a classificacao "14" fixa e o
-  // elenco de demonstracao daqui.
+  // STATUS: the CatItem does not have the field. It stays NULL, and the badge
+  // comes out with only the rating — no divider and no fallback text. Stamping
+  // "LANÇADO" on everything would repeat the mistake that already took out the
+  // fixed "14" rating and the demo cast from here.
   //
-  // DURACAO so em FILME. Em serie o segundo campo de `meta` e a contagem de
-  // temporadas ("3 temporadas"), e a referencia nao a mostra no hero — quem
-  // conta temporadas sao as abas logo abaixo da dobra, que esta tela ja
-  // desenha. Repetir a informacao aqui seria acrescentar o que o aparelho
-  // tirou.
+  // DURATION only on a MOVIE. On a series the second field of `meta` is the
+  // season count ("3 temporadas"), and the reference does not show it in the
+  // hero — the ones that count seasons are the tabs right below the fold, which
+  // this screen already draws. Repeating the information here would add what
+  // the device took out.
   {
     float x = NV_DETW2_X, yc = yMeta2 + NV_DETW2_SELO_H * 0.5f;
     int algo = 0;
@@ -3332,9 +3428,9 @@ static void heroWeb(float a, float desloc) {
 // PAGINA: temporadas, episodios, abas de informacao, elenco
 // ---------------------------------------------------------------------------
 
-// Numero REAL da temporada na posicao `c`. Serie que comeca na 2 (o que
-// acontece quando o Cinemeta nao tem a 1) mostrava "Temporada 1" apontando para
-// a 2, e a lista abaixo nao batia com o rotulo.
+// REAL number of the season at position `c`. A series that starts at 2 (which
+// happens when Cinemeta does not have 1) showed "Temporada 1" pointing to 2,
+// and the list below did not match the label.
 static int temporadaEm(int c) {
   const CatItem *ci = cat_item(idx);
   if (ci && ci->nTemporadas > 0)
@@ -3356,33 +3452,34 @@ static float larguraAbaInfo(int i) {
   return l.w;
 }
 
-// ESTE EPISODIO AINDA NAO FOI AO AR?
+// HAS THIS EPISODE NOT AIRED YET?
 //
-// O `videos` do Cinemeta lista a temporada INTEIRA, incluindo o que ainda vai
-// estrear — e ate agora a lista desenhava esses episodios exatamente como um
-// que voce so nao viu. O card convidava a abrir o que nao existe: OK levava a
-// uma busca de fontes que nunca acha nada, e o unico sinal na tela era a
-// AUSENCIA do selo de nota do Trakt, que e o mesmo estado de uma serie obscura
-// que ninguem avaliou. Dois estados diferentes desenhados igual, que e o
-// defeito que este arquivo ja corrigiu tres vezes noutros lugares.
+// Cinemeta's `videos` lists the WHOLE season, including what is yet to premiere
+// — and until now the list drew those episodes exactly like one you just had
+// not seen. The card invited you to open what does not exist: OK led to a
+// source search that never finds anything, and the only sign on screen was the
+// ABSENCE of the Trakt rating badge, which is the same state as an obscure
+// series nobody rated. Two different states drawn the same, which is the defect
+// this file has already fixed three times elsewhere.
 //
-// A FONTE E `next_episode_to_air` DO TMDB, e ela nao custa pedido nenhum: vem
-// no mesmo corpo /tv/<id> que a pagina ja baixa para redes, temporadas e "mais
-// como este" (ver a nota de agenda em extras.h). O que ela diz e a POSICAO do
-// proximo episodio a estrear; dai para a frente, na ordem (temporada,
-// episodio), nada foi ao ar.
+// THE SOURCE IS TMDB's `next_episode_to_air`, and it costs no request at all:
+// it comes in the same /tv/<id> body that the page already downloads for
+// networks, seasons and "mais como este" (see the schedule note in extras.h).
+// What it says is the POSITION of the next episode to premiere; from there on,
+// in order (season, episode), nothing has aired.
 //
-// POR QUE NAO PELA DATA DO PROPRIO EPISODIO, que seria o caminho obvio:
-// CatEp.data ja chega FORMATADA por extenso ("24 de setembro de 2026") porque
-// e assim que a referencia a mostra, e o ISO e descartado no parse. Voltar dela
-// para uma data exigiria reconhecer nome de mes — em portugues E em ingles,
-// porque a formatacao passa por i18n. Comparar posicao de episodio e exato e
-// nao depende de idioma.
+// WHY NOT BY THE EPISODE'S OWN DATE, which would be the obvious path:
+// CatEp.data already arrives FORMATTED in full ("24 de setembro de 2026")
+// because that is how the reference shows it, and the ISO is discarded at
+// parse. Going back from it to a date would require recognizing month names —
+// in Portuguese AND in English, because the formatting goes through i18n.
+// Comparing episode position is exact and does not depend on language.
 //
-// SEM AGENDA NAO SE AFIRMA NADA. Serie encerrada, TMDB sem o campo ou resposta
-// que ainda nao chegou devolvem 0, e ai todo episodio volta a ser um episodio
-// comum. Dizer "nao exibido" sem fonte seria inventar metadado, que e o que o
-// PRODUCT.md proibe e o que ja tirou daqui a classificacao "14" cravada.
+// WITHOUT A SCHEDULE NOTHING IS ASSERTED. An ended series, TMDB without the
+// field or a response that has not arrived yet return 0, and then every
+// episode goes back to being an ordinary episode. Saying "nao exibido" without
+// a source would be inventing metadata, which is what PRODUCT.md forbids and
+// what already took the fixed "14" rating out of here.
 static int epNaoExibido(const CatEp *ep) {
   int t = extras_agenda_temporada(), e = extras_agenda_episodio();
   if (!ep || t <= 0 || e <= 0) return 0;
@@ -3390,48 +3487,50 @@ static int epNaoExibido(const CatEp *ep) {
   return ep->episodio >= e;
 }
 
-// O QUE A FILEIRA DE TEMPORADAS NAO DIZIA.
+// WHAT THE SEASONS ROW DID NOT SAY.
 //
-// As pilulas eram "Temporada 1 | Temporada 2 | Temporada 3" e mais nada. Quem
-// chega numa serie de cinco temporadas nao tem como saber, sem descer e contar
-// cards, quantos episodios cada uma tem, quanto ja viu de cada uma, nem que a
-// atual ainda esta no ar. As tres respostas ja estao NA MEMORIA — o catalogo de
-// episodios, o mapa do vistoep e a agenda do TMDB —, e nenhuma custa pedido.
+// The pills were "Temporada 1 | Temporada 2 | Temporada 3" and nothing more.
+// Whoever arrives at a five-season series has no way to know, without going
+// down and counting cards, how many episodes each one has, how much of each
+// they have seen, or that the current one is still on the air. The three
+// answers are already IN MEMORY — the episode catalog, the vistoep map and the
+// TMDB schedule —, and none of them costs a request.
 //
-// POR QUE UMA LINHA E NAO UM SEGUNDO ANDAR DENTRO DA PILULA: a pilula e 269x83
-// MEDIDA na referencia, com uma linha de 32; enfiar um segundo texto la dentro
-// obrigaria a crescer a peca (e a fileira inteira com ela) para dizer de cinco
-// temporadas o que so interessa da escolhida. E o resumo mudaria de largura a
-// cada temporada, fazendo as pilulas vizinhas dancarem quando o foco andasse.
+// WHY A LINE AND NOT A SECOND FLOOR INSIDE THE PILL: the pill is 269x83
+// MEASURED on the reference, with one 32 line; cramming a second text in there
+// would force growing the piece (and the whole row with it) to say about five
+// seasons what only matters for the chosen one. And the summary would change
+// width with each season, making the neighboring pills dance when the focus
+// moved.
 //
-// POR QUE ACIMA DAS PILULAS E NAO ENTRE ELAS E OS CARDS: entre as duas fileiras
-// sobram 43 px (1243 -> 1286) e o anel de foco do card come 4 deles; uma linha
-// de 23 px ali fica a 5 px do anel, espremida entre dois blocos grandes. Acima
-// sobram ~130 px — e a vaga do cabecalho "Temporadas" que foi removido por
-// repetir o rotulo das pilulas. Este texto nao repete nada.
+// WHY ABOVE THE PILLS AND NOT BETWEEN THEM AND THE CARDS: between the two rows
+// 43 px are left (1243 -> 1286) and the card's focus ring eats 4 of them; a
+// 23 px line there sits 5 px from the ring, squeezed between two big blocks.
+// Above, ~130 px are left — and it is the slot of the "Temporadas" header that
+// was removed for repeating the pills' label. This text repeats nothing.
 //
-// E ELE ACOMPANHA O FOCO, nao o OK: `temporada` e reescrita a partir da coluna
-// focada a cada quadro (detail_atualizar), entao varrer a fileira com o D-pad
-// vai contando cada temporada enquanto passa. Era exatamente a informacao que
-// faltava na hora de escolher.
+// AND IT FOLLOWS THE FOCUS, not OK: `temporada` is rewritten from the focused
+// column every frame (detail_atualizar), so sweeping the row with the D-pad
+// keeps counting each season as it passes. It was exactly the information that
+// was missing at the moment of choosing.
 static void contarTemporada(int *total, int *vistos, int *futuros, int *sabe) {
   const CatItem *ci = cat_item(idx);
   int alvo = temporadaEm(temporada), n = cat_n_episodios(idx), i;
   *total = *vistos = *futuros = 0;
-  // TRI-ESTADO, e e o ponto todo: vistoep separa "nao viu" de "nao sabemos"
-  // (ver vistoep.h). Sem mapa desta serie a linha NAO escreve "0 assistidos" —
-  // ela omite a clausula, porque zero seria uma afirmacao sobre o que ninguem
-  // nos contou. O mesmo motivo pelo qual o card nao desenha um selo de "nao
-  // assistido" enquanto o Trakt nao responde.
+  // TRI-STATE, and that is the whole point: vistoep separates "not seen" from
+  // "we do not know" (see vistoep.h). Without a map for this series the line
+  // does NOT write "0 assistidos" — it omits the clause, because zero would be
+  // a statement about what nobody told us. The same reason the card does not
+  // draw a "not watched" badge while Trakt has not responded.
   *sabe = ci && ci->imdb[0] && vistoep_conhecido(cat_id_fonte(ci));
   for (i = 0; i < n; i++) {
     const CatEp *e = cat_episodio(idx, i);
     if (!e || e->temporada != alvo) continue;
     (*total)++;
-    // Nao exibido GANHA de visto: um episodio que ainda vai ao ar nao pode
-    // entrar na conta do que voce assistiu, mesmo que o mapa diga que sim (o
-    // Trakt aceita marcar qualquer coisa). Sem esta ordem o mesmo episodio
-    // seria contado duas vezes e a soma das clausulas passaria do total.
+    // Not aired WINS over seen: an episode that is yet to air cannot enter the
+    // count of what you watched, even if the map says it did (Trakt accepts
+    // marking anything). Without this order the same episode would be counted
+    // twice and the sum of the clauses would exceed the total.
     if (epNaoExibido(e)) { (*futuros)++; continue; }
     if (*sabe && vistoep_estado(cat_id_fonte(ci), e->temporada, e->episodio) == 1)
       (*vistos)++;
@@ -3444,17 +3543,18 @@ static void resumoTemporada(float x, float yPilulas, float a) {
   size_t k = 0;
   contarTemporada(&total, &vistos, &futuros, &sabe);
   if (total <= 0) return;
-  // O formato passa por i18n ANTES do snprintf, como a linha de progresso do
-  // heroi ja faz: a string montada nunca casaria com uma chave da tabela.
+  // The format goes through i18n BEFORE the snprintf, as the hero's progress
+  // line already does: the assembled string would never match a key in the
+  // table.
   //
-  // COM HISTORICO A LINHA E UMA FRACAO, e nao dois numeros soltos. "24
-  // episódios · 11 assistidos" obriga o olho a subtrair para saber onde a
-  // pessoa esta; "11 de 24 assistidos" ja E a resposta, e e a MESMA forma que a
-  // linha de progresso do heroi usa para a serie inteira ("%d de %d") — a
-  // mesma ideia escrita do mesmo jeito nos dois lugares da tela.
+  // WITH HISTORY THE LINE IS A FRACTION, and not two loose numbers. "24
+  // episódios · 11 assistidos" forces the eye to subtract to know where the
+  // person is; "11 de 24 assistidos" already IS the answer, and it is the SAME
+  // form the hero's progress line uses for the whole series ("%d de %d") — the
+  // same idea written the same way in both places on the screen.
   //
-  // Sem historico nao ha fracao possivel e sobra o total, que continua sendo
-  // informacao nova: quantos episodios esta temporada tem.
+  // Without history no fraction is possible and the total is left, which is
+  // still new information: how many episodes this season has.
   if (sabe)
     k += (size_t)snprintf(linha + k, sizeof linha - k,
                           i18n("%d de %d assistidos"), vistos, total);
@@ -3466,95 +3566,96 @@ static void resumoTemporada(float x, float yPilulas, float a) {
     snprintf(linha + k, sizeof linha - k,
              i18n(futuros == 1 ? " · %d ainda não exibido"
                                : " · %d ainda não exibidos"), futuros);
-  // #BEC0C8: o degrau de "rotulo, legenda, valor de referencia" da escada de
-  // texto (DESIGN.md secao 2). Nao e o piso de rodape (#9699A2) porque isto e
-  // a informacao que a fileira passou a dar, e nao uma nota de procedencia; e
-  // nao e branco porque branco aqui competiria com o titulo da obra logo acima
-  // e com o rotulo das proprias pilulas logo abaixo.
+  // #BEC0C8: the step of "label, caption, reference value" on the text ladder
+  // (DESIGN.md section 2). It is not the footer floor (#9699A2) because this is
+  // the information the row started giving, and not a provenance note; and it
+  // is not white because white here would compete with the work's title right
+  // above and with the pills' own label right below.
   { TxtLinha l = txt_linha(TXT_COND_DET_META2, linha, 190, 192, 200, 255);
     txt_desenhar_alpha(l, x, yPilulas - NV_DETP_TEMP_RESUMO_DY - l.h, a); }
 }
 
-// Aba de temporada: 80 de altura, raio 40 (pilula), borda de 1px
-// rgba(255,255,255,0.16). Tres estados MEDIDOS, e nao dois:
-//   normal      #222     texto rgb(179,179,179)
-//   escolhida   #2d2d2d  texto branco
-//   com foco    #f5f5f5  texto #111, sem borda
-// Sem o estado do meio, o usuario perde de vista em que temporada esta assim
-// que o foco desce para a lista.
+// Season tab: 80 tall, radius 40 (pill), 1px border of
+// rgba(255,255,255,0.16). Three MEASURED states, and not two:
+//   normal      #222     text rgb(179,179,179)
+//   chosen      #2d2d2d  white text
+//   focused     #f5f5f5  text #111, no border
+// Without the middle state, the user loses track of which season they are in as
+// soon as the focus goes down to the list.
 static void desenhaTemporada(GfxRect r, int c, float f, float a) {
   char rot[32]; rotuloTemporada(c, rot, sizeof rot);
   int sel = (c == temporada);
   float raio = NV_RAIO_PILL;
-  // TODA temporada e um CHIP, escolhida ou nao. Antes so a escolhida tinha
-  // container e as outras eram texto solto sobre o fundo — nao liam como um
-  // grupo de botoes, e nao havia como adivinhar que eram clicaveis.
+  // EVERY season is a CHIP, chosen or not. Before, only the chosen one had a
+  // container and the others were loose text over the background — they did not
+  // read as a group of buttons, and there was no way to guess they were
+  // clickable.
   //
-  // MEDIDO na referencia: chips #2D2D2D de 285x83; a ESCOLHIDA se distingue
-  // pelo TEXTO branco (o fundo continua #2D2D2D), e a FOCADA INVERTE — fundo
-  // quase branco, texto escuro, SEM anel.
+  // MEASURED on the reference: #2D2D2D chips of 285x83; the CHOSEN one is
+  // distinguished by the white TEXT (the background stays #2D2D2D), and the
+  // FOCUSED one INVERTS — almost white background, dark text, NO ring.
   //
-  // O que estava aqui punha um anel branco em volta e deixava o miolo em
-  // #2D2D2D com texto cinza 170: o item focado virava o MAIS APAGADO da
-  // fileira, lido na TV como "desabilitado". A inversao e a mesma linguagem de
-  // foco dos botoes circulares do heroi, medida na mesma referencia — foco e
-  // "escolhido" deixam de colidir sem precisar de dois tons de cinza que a
-  // 3 metros ninguem separa.
-  // CORRIGIDO em 16/09/2026, o dono olhando a captura: "aqui tem que ser fill
-  // quando selecionado e nao o contorno". A escolhida-sem-foco tinha anel
-  // #C2C4C9 por cima de um miolo #363636 quase igual ao das outras — o anel
-  // fazia todo o trabalho, e anel e o que a regra proibe.
+  // What was here put a white ring around it and left the middle at #2D2D2D with
+  // gray 170 text: the focused item became the DIMMEST of the row, read on the
+  // TV as "disabled". The inversion is the same focus language as the hero's
+  // circular buttons, measured on the same reference — focus and "chosen" stop
+  // colliding without needing two grays that at 3 meters nobody tells apart.
+  // FIXED on 16/09/2026, the owner looking at the capture: "aqui tem que ser
+  // fill quando selecionado e nao o contorno". The chosen-without-focus had a
+  // #C2C4C9 ring over a #363636 middle almost equal to the others' — the ring
+  // did all the work, and a ring is what the rule forbids.
   //
-  // Agora sao TRES PREENCHIMENTOS da mesma familia, como a barra de abas da
-  // Biblioteca e o seletor Serie|Episodio: #222 na que nao e nada, 60% da
-  // superficie de foco (#939393) na escolhida em repouso, #F5F5F5 na focada.
-  // Tres degraus bem separados a 3 metros, e nenhum deles e um contorno.
-  // Os tres degraus na COR DE REALCE (layout.h): cheia na focada, 60% na
-  // escolhida em repouso, #222 na que nao e nada.
+  // Now they are THREE FILLS of the same family, like the Library's tab bar and
+  // the Serie|Episodio selector: #222 on the one that is nothing, 60% of the
+  // focus surface (#939393) on the chosen one at rest, #F5F5F5 on the focused.
+  // Three well-separated steps at 3 meters, and none of them is an outline.
+  // The three steps in the HIGHLIGHT COLOR (layout.h): full on the focused,
+  // 60% on the chosen at rest, #222 on the one that is nothing.
   float fr, fg, fb, ti = ajustes_acento_tinta(&fr, &fg, &fb);
   { float br = sel ? fr * 0.6f : 0.133f, bg = sel ? fg * 0.6f : 0.133f,
           bb = sel ? fb * 0.6f : 0.133f;
     gfx_cor(r, raio, br + (fr - br) * f, bg + (fg - bg) * f, bb + (fb - bb) * f, a); }
-  // Texto: cinza claro na que nao e nada; sobre o realce, a tinta que
-  // contrasta com ele (ti), em degrau no meio da mola.
+  // Text: light gray on the one that is nothing; over the highlight, the ink
+  // that contrasts with it (ti), stepped in the middle of the spring.
   { int t = (int)(ti * 255.0f + 0.5f);
     int cor = (sel || f > 0.5f) ? t : 179;
     TxtLinha l = txt_linha(TXT_COND_PLR_CORPO, rot, cor, cor, cor, 255);
-    // 500 de peso na Inter Regular: uma segunda passada meio pixel a direita.
+    // 500 weight on Inter Regular: a second pass half a pixel to the right.
     txt_peso(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a, 0.5f); }
 }
 
-// O degrade do `.series-episode-overlay`: linear vertical de rgba(0,0,0,0.06)
-// a 0.95, com paradas em 22% (0.18), 52% (0.62) e 82% (0.86). O shader nao tem
-// modo para ele — gfx.c e arquivo de outro agente — e o GFX_VEU que existe
-// escurece TAMBEM a esquerda, o que aqui apagaria a metade do card.
+// The `.series-episode-overlay` gradient: vertical linear from rgba(0,0,0,0.06)
+// to 0.95, with stops at 22% (0.18), 52% (0.62) and 82% (0.86). The shader has
+// no mode for it — gfx.c is another agent's file — and the GFX_VEU that exists
+// darkens the left TOO, which here would wipe out half the card.
 //
-// Sai em faixas ancoradas na BASE: cada faixa e um retangulo arredondado que
-// vai de uma altura ate o fim da miniatura, com o mesmo raio absoluto. Assim os
-// cantos de baixo acompanham a miniatura (uma faixa de cantos retos poria dois
-// dentes escuros fora do arredondamento) e o empilhamento reproduz a rampa,
-// porque compor N camadas de alfa `d` da 1-(1-d)^n.
-// O VEU DO CARD, EM UMA PASSADA E SEM FAIXAS.
+// It comes out in strips anchored at the BASE: each strip is a rounded
+// rectangle that goes from a height to the end of the thumbnail, with the same
+// absolute radius. That way the bottom corners follow the thumbnail (a strip
+// with square corners would put two dark teeth outside the rounding) and the
+// stacking reproduces the ramp, because compositing N layers of alpha `d`
+// gives 1-(1-d)^n.
+// THE CARD'S VEIL, IN ONE PASS AND WITHOUT STRIPS.
 //
-// Eram 14 retangulos empilhados, um por degrau da rampa, cada um um quad de
-// largura inteira com SDF. Numa TV de 55" os degraus SE VEEM: o dono mandou a
-// foto do card com as faixas contaveis a olho. Subir o numero de degraus nao
-// resolve — o olho enxerga a segunda derivada e a emenda entre faixas continua
-// aparecendo, que e a mesma razao pela qual GFX_VEU_BAIXO eleva o smoothstep ao
-// quadrado.
+// There were 14 stacked rectangles, one per ramp step, each a full-width quad
+// with SDF. On a 55" TV the steps SHOW: the owner sent a photo of the card with
+// the strips countable by eye. Raising the number of steps does not fix it —
+// the eye sees the second derivative and the seam between strips keeps showing,
+// which is the same reason GFX_VEU_BAIXO squares the smoothstep.
 //
-// A rampa nao mudou (as cinco paradas do `linear-gradient` do web); ela so
-// passou a ser avaliada no fragmento. Ver GFX_VEU_CARD em gfx.h. De quebra sao
-// 14 passadas de preenchimento a menos por card, numa Mali-G71 que ja e o
-// gargalo desta tela.
+// The ramp did not change (the five stops of the web's `linear-gradient`); it
+// just started being evaluated in the fragment. See GFX_VEU_CARD in gfx.h. As a
+// bonus that is 14 fewer fill passes per card, on a Mali-G71 that is already
+// this screen's bottleneck.
 //
-// O RAIO SAI DA ALTURA, e nao de min(w,h). O shader normaliza por
-// `p = (uv - 0.5) * vec2(w/h, 1.0)`: a meia-extensao VERTICAL e sempre 0,5,
-// entao `raio * h` e o raio em pixels e a largura nao entra na conta (ver
-// gfx.h). Aqui os dois davam no mesmo por acaso — a miniatura e 640x414, e o
-// menor lado E a altura —, mas o idioma errado ja produziu quatro defeitos
-// fotografados neste repositorio, e um card mais estreito que alto (se um dia
-// a fileira mudar de forma) sairia com a ponta em capsula.
+// THE RADIUS COMES FROM THE HEIGHT, and not from min(w,h). The shader
+// normalizes by `p = (uv - 0.5) * vec2(w/h, 1.0)`: the VERTICAL half-extent is
+// always 0.5, so `raio * h` is the radius in pixels and the width does not
+// enter the calculation (see gfx.h). Here the two came out the same by luck —
+// the thumbnail is 640x414, and the smaller side IS the height —, but the wrong
+// idiom has already produced four photographed defects in this repository, and
+// a card narrower than tall (if the row ever changes shape) would come out with
+// a capsule tip.
 static void veuEpisodio(GfxRect th, float a) {
   float raio = NV_DETP_EP_RAIO / th.h;
   if (raio > 0.5f) raio = 0.5f;
@@ -3562,9 +3663,10 @@ static void veuEpisodio(GfxRect th, float a) {
   gfx_rect(th, 0, GFX_VEU_CARD, 0, 0, 0, raio, 0, 0, 0, a);
 }
 
-// Nota de episodio: provedor pequeno, valor em primeiro plano e um ponto na
-// cor de accent. A versao anterior era um retangulo cinza com toda a frase na
-// mesma hierarquia; parecia uma legenda solta e nao um dado do card.
+// Episode rating: small provider, value in the foreground and a dot in the
+// accent color. The previous version was a gray rectangle with the whole phrase
+// at the same hierarchy; it looked like a loose caption and not like a piece of
+// data on the card.
 static float desenhaNotaEpisodio(float x, float y, const char *fonte,
                                  int nota, float a) {
   char valor[12];
@@ -3579,8 +3681,8 @@ static float desenhaNotaEpisodio(float x, float y, const char *fonte,
   lv = txt_linha(TXT_COND_CAPTION2, valor, 242, 245, 250, 255);
   selo = (GfxRect){ x, y, pad + ponto + gap + lf.w + gap + lv.w + pad, 28.0f };
   ajustes_acento(&ar, &ag, &ab);
-  // Fundo quase-preto com uma lavagem mínima do accent: a marca continua
-  // discreta sobre a foto e deixa de parecer um bloco cinza genérico.
+  // Near-black background with a minimal wash of the accent: the mark stays
+  // discreet over the photo and stops looking like a generic gray block.
   gfx_cor(selo, 0.5f, .055f + ar * .06f, .062f + ag * .06f,
           .078f + ab * .07f, .94f * a);
   gfx_cor((GfxRect){x + pad, y + (selo.h - ponto) * .5f, ponto, ponto},
@@ -3593,18 +3695,18 @@ static float desenhaNotaEpisodio(float x, float y, const char *fonte,
 }
 
 
-// Card de episodio: 640x422, com a miniatura de 640x414 e TODO o texto dentro
-// dela, sobre o degrade. E a diferenca estrutural com o que estava aqui antes
-// (miniatura em cima, texto embaixo, que e o app da Apple TV).
+// Episode card: 640x422, with the 640x414 thumbnail and ALL the text inside it,
+// over the gradient. It is the structural difference from what was here before
+// (thumbnail on top, text below, which is the Apple TV app).
 static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
   GfxRect th = { r.x, r.y, r.w, NV_DETP_EP_THUMB_H };
   float raioTh = NV_DETP_EP_RAIO / NV_DETP_EP_THUMB_H;
 
-  // Foco: no web e um box-shadow na MINIATURA, nao no card, e nao ha escala
-  // nenhuma (`transform: none`). A cor acompanha o accent escolhido — o anel
-  // branco fixo fazia esta fileira destoar justamente quando o resto da tela
-  // ja seguia o tema.
+  // Focus: on the web it is a box-shadow on the THUMBNAIL, not on the card, and
+  // there is no scale at all (`transform: none`). The color follows the chosen
+  // accent — the fixed white ring made this row clash precisely when the rest of
+  // the screen already followed the theme.
   if (f > 0.01f) {
     GfxRect anel = { th.x - NV_DETP_ANEL, th.y - NV_DETP_ANEL,
                      th.w + NV_DETP_ANEL * 2, th.h + NV_DETP_ANEL * 2 };
@@ -3617,10 +3719,10 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   const char *arte = (ep && ep->thumb[0]) ? ep->thumb
                      : (serie && serie->backdrop[0] ? serie->backdrop : NULL);
   GLuint t2 = arte ? tex_obter_larg(arte, th.w) : 0;
-  // STILL QUE NAO EXISTE NEM NO METAHUB NEM NO TMDB (One Piece da 2a
-  // temporada em diante, 23/09): o card nao fica cinza, leva o fundo da serie
-  // — o numero e o nome do episodio ja estao no texto por cima. O still
-  // continua sendo pedido acima, para o recuo do tex_cache tentar de novo.
+  // STILL THAT EXISTS NEITHER ON METAHUB NOR ON TMDB (One Piece from the 2nd
+  // season on, 23/09): the card does not go gray, it takes the series'
+  // background — the episode's number and name are already in the text on top.
+  // The still keeps being requested above, so tex_cache's backoff tries again.
   if (!t2 && ep && ep->thumb[0] && arte == ep->thumb && tex_falhou(arte) && serie) {
     const char *reserva = serie->backdrop[0] ? serie->backdrop
                         : (serie->poster[0] ? serie->poster : NULL);
@@ -3628,18 +3730,19 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
     if (t3) { arte = reserva; t2 = t3; }
   }
   float aArte = (c >= 0 && c < DET_REV_EP) ? revela_arte(&revEp[c], t2 != 0, agora) : 1.0f;
-  // DESFOCAR NAO ASSISTIDOS (blurUnwatchedEpisodes, #133). O ajuste existia na
-  // tela e na conta e nada o lia — o card saia nitido em toda plataforma.
-  // "Nao assistido" e tudo que o mapa NAO afirma como visto: inclusive o "nao
-  // sei" (-1) de quem nao tem Trakt ou cujo historico ainda nao chegou. Aqui o
-  // erro seguro e o contrario do check: desfocar um episodio que a pessoa ja
-  // viu custa nada; mostrar nitido o que ela pediu para esconder e o spoiler.
+  // BLUR UNWATCHED (blurUnwatchedEpisodes, #133). The setting existed on the
+  // screen and in the math and nothing read it — the card came out sharp on
+  // every platform. "Unwatched" is everything the map does NOT assert as seen:
+  // including the "don't know" (-1) of someone with no Trakt or whose history
+  // has not yet arrived. Here the safe error is the opposite of the check:
+  // blurring an episode the person has already seen costs nothing; showing
+  // sharp what they asked to hide is the spoiler.
   if (t2 && ajustes_desfocar_nao_assistidos() &&
       !(ep && serie && serie->imdb[0] &&
         vistoep_estado(cat_id_fonte(serie), ep->temporada, ep->episodio) == 1)) {
     GLuint tb = gfx_desfocado(t2, arte);
-    // Copia ainda nao gerada (no maximo duas por quadro): o fundo do card, e
-    // nunca a arte nitida por um quadro.
+    // Copy not yet generated (at most two per frame): the card's background, and
+    // never the sharp art for a frame.
     if (tb) t2 = tb;
     else { t2 = 0; arte = NULL; }
   }
@@ -3653,45 +3756,45 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   else gfx_cor(th, raioTh, 0.133f, 0.133f, 0.133f, a);
   veuEpisodio(th, a);
 
-  // EPISODIO JA ASSISTIDO, segundo o Trakt: mascara escura sobre a miniatura e
-  // um check no canto. Pedido do dono, e resolve uma pergunta que a lista nao
-  // respondia — onde ele parou.
+  // EPISODE ALREADY WATCHED, according to Trakt: dark mask over the thumbnail and
+  // a check in the corner. The owner's request, and it solves a question the
+  // list did not answer — where he stopped.
   //
-  // A mascara vem DEPOIS do veu de texto de proposito: ela precisa cobrir a
-  // miniatura inteira, inclusive a parte ja escurecida, senao o card visto e o
-  // nao visto ficam parecidos justo em cima do texto.
+  // The mask comes AFTER the text veil on purpose: it needs to cover the whole
+  // thumbnail, including the part already darkened, otherwise the seen card and
+  // the unseen one look alike right over the text.
   //
-  // A FONTE E O MAPA (vistoep), e nao mais a matriz de extras.c. Era o defeito
-  // que o dono relatou assim: "se eu desmarcar ou marcar como assistido ele nao
-  // atualiza os cards". O menu de visto escreve em vistoep_marcar_lote e este
-  // card lia extras_ep_visto — duas verdades diferentes, e a que a pessoa
-  // acabava de mudar nao era a desenhada.
+  // THE SOURCE IS THE MAP (vistoep), and no longer extras.c's matrix. It was the
+  // defect the owner reported like this: "se eu desmarcar ou marcar como
+  // assistido ele nao atualiza os cards". The watched menu writes to
+  // vistoep_marcar_lote and this card read extras_ep_visto — two different
+  // truths, and the one the person had just changed was not the one drawn.
   //
-  // O aviso ja estava escrito, em episodios.c, quando a FOLHA passou pelo mesmo
-  // conserto: "desenhar de uma fonte e agir sobre outra faria a linha nao mudar
-  // depois do gesto". A folha foi arrumada, esta copia nao — e nada apontava de
-  // uma para a outra.
+  // The warning was already written, in episodios.c, when the SHEET went through
+  // the same fix: "desenhar de uma fonte e agir sobre outra faria a linha nao
+  // mudar depois do gesto". The sheet was fixed, this copy was not — and nothing
+  // pointed from one to the other.
   //
-  // A matriz tambem so guarda o "sim": ela nao distingue "nao viu" de "nao
-  // sei", e cortava em silencio a temporada 21 e o episodio 40.
+  // The matrix also only keeps the "yes": it does not distinguish "not seen"
+  // from "don't know", and it silently cut off season 21 and episode 40.
   if (ep && serie && serie->imdb[0] &&
       vistoep_estado(cat_id_fonte(serie), ep->temporada, ep->episodio) == 1) {
     float d = 36.0f;
     GfxRect selo = { th.x + th.w - d - 16.0f, th.y + 16.0f, d, d };
     gfx_cor(th, raioTh, 0.0f, 0.0f, 0.0f, 0.22f * a);
     gfx_cor(selo, 0.5f, 1, 1, 1, 0.92f * a);
-    // O check e o icone (art/icones/check.png, o mesmo do card da home), nao
-    // mais dois tracos feitos de quadradinhos em degrau — a 36 px isso era o
-    // "tick de baixa resolucao" do #74.
+    // The check is the icon (art/icones/check.png, the same as the home card), no
+    // longer two strokes made of stair-stepped little squares — at 36 px that was
+    // the "low-resolution tick" of #74.
     gfx_icone((GfxRect){ selo.x + 7.0f, selo.y + 7.0f, d - 14.0f, d - 14.0f }, "check",
               0.05f, 0.05f, 0.05f, a);
   }
 
-  // NADA DE RESERVA INVENTADA. Aqui as quatro linhas caiam numa tabela de
-  // demonstracao (nome, duracao, data e sinopse de "Shrinking"), entao um
-  // episodio sem dado nao aparecia vazio: aparecia com o TEXTO DE OUTRA SERIE,
-  // indistinguivel de informacao real. Campo ausente agora fica ausente, e o
-  // desenho abaixo ja omite cada pedaco que vier vazio.
+  // NO INVENTED FALLBACK. Here the four lines fell into a demonstration table
+  // (name, duration, date and synopsis of "Shrinking"), so an episode with no
+  // data did not appear empty: it appeared with ANOTHER SERIES' TEXT,
+  // indistinguishable from real information. A missing field now stays missing,
+  // and the drawing below already omits each piece that comes up empty.
   const char *epNome = (ep && ep->nome[0])    ? ep->nome    : NULL;
   const char *epDur  = (ep && ep->duracao[0]) ? ep->duracao : NULL;
   const char *epData = (ep && ep->data[0])    ? ep->data    : NULL;
@@ -3700,17 +3803,17 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
 
   float tx = r.x + NV_DETP_EP_PAD;
 
-  // Ausencia de check nao afirma que o historico ja chegou. Evita um selo
-  // "nao assistido" inventado enquanto o Trakt ainda esta consultando.
+  // The absence of a check does not assert that the history has arrived. Avoids
+  // an invented "not watched" badge while Trakt is still being queried.
 
-  // Selo "EPISÓDIO n": caixa de 43 de altura, raio 12, fundo escuro
-  // translucido, texto em caixa alta.
+  // "EPISÓDIO n" badge: 43-tall box, radius 12, translucent dark background,
+  // uppercase text.
   //
-  // Voltou a ser "EPISÓDIO n" e nao "T2E4". A forma curta entrou por uma
-  // captura antiga do dono, mas a referencia no aparelho escreve "EPISÓDIO 1"
-  // por extenso — e o argumento de que a forma curta "diz de que temporada e"
-  // nao se sustenta: o card so aparece dentro da aba da temporada escolhida,
-  // que esta desenhada logo acima dele.
+  // It went back to being "EPISÓDIO n" and not "T2E4". The short form came in
+  // from an old capture by the owner, but the reference on the device writes
+  // "EPISÓDIO 1" in full — and the argument that the short form "says which
+  // season it is" does not hold up: the card only appears inside the chosen
+  // season's tab, which is drawn right above it.
   { char cab[24];
     float xs = tx;
     snprintf(cab, sizeof cab, i18n("EPISÓDIO %d"), epNum);
@@ -3722,40 +3825,41 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
                s.y + (NV_DETP_EP_SELO_H - l.h) * 0.5f, a, 1.0f);
       xs += w + NV_DETP_EP_SELO_GAP; }
 
-    // AINDA NAO FOI AO AR: um segundo selo, colado no primeiro.
+    // NOT YET AIRED: a second badge, glued to the first.
     //
-    // POR QUE UM SELO PREENCHIDO EM AMBAR e nao um card apagado: a 3 metros uma
-    // diferenca de opacidade entre cards vizinhos nao se le — e nesta tela ela
-    // ainda brigaria com o anel de foco, que e a outra coisa que muda o brilho
-    // de um card. Superficie preenchida com texto escuro e o mesmo vocabulario
-    // de foco desta base (DESIGN.md secao 5), e o ambar #F5C74D e a posicao que
-    // a paleta de dado reserva para "atencao sem alarme" — nao e vermelho, que
-    // diria erro, nem verde, que diria pronto.
+    // WHY A FILLED AMBER BADGE and not a dimmed card: at 3 meters a difference
+    // in opacity between neighboring cards does not read — and on this screen it
+    // would also fight the focus ring, which is the other thing that changes a
+    // card's brightness. A filled surface with dark text is the same focus
+    // vocabulary as this codebase (DESIGN.md section 5), and amber #F5C74D is the
+    // position that the data palette reserves for "attention without alarm" — it
+    // is not red, which would say error, nor green, which would say ready.
     //
-    // A PALAVRA DEPENDE DO QUE HA PARA LER. Com data, o selo diz so "ESTREIA" e
-    // quem carrega o quando e a data ja desenhada na direita do rodape, na
-    // MESMA coluna de todos os outros cards — repetir a data aqui dentro seria
-    // escrever a mesma coisa duas vezes no mesmo card, e a versao longa
-    // ("ESTREIA 24 DE SETEMBRO DE 2026") passa de 350 px e briga com o selo do
-    // numero dentro dos 576 de texto. Sem data nao ha nada na direita para o
-    // "ESTREIA" apontar, e ai o selo precisa se bastar: "NÃO EXIBIDO".
+    // THE WORD DEPENDS ON WHAT THERE IS TO READ. With a date, the badge says only
+    // "ESTREIA" and whoever carries the when is the date already drawn on the
+    // right of the footer, in the SAME column as all the other cards — repeating
+    // the date in here would be writing the same thing twice on the same card,
+    // and the long version ("ESTREIA 24 DE SETEMBRO DE 2026") goes past 350 px
+    // and fights the number badge inside the 576 of text. Without a date there
+    // is nothing on the right for "ESTREIA" to point to, and then the badge has
+    // to be self-sufficient: "NÃO EXIBIDO".
     if (epNaoExibido(ep)) {
       const char *rot = epData ? i18n("ESTREIA") : i18n("NÃO EXIBIDO");
       TxtLinha l = txt_linha(TXT_COND_CAPTION2, rot, 20, 20, 20, 255);
       float w = l.w + NV_DETP_EP_SELO_PADX * 2;
       GfxRect s = { xs, r.y + NV_DETP_EP_SELO_Y, w, NV_DETP_EP_SELO_H };
       gfx_cor(s, 12.0f / NV_DETP_EP_SELO_H, 0.961f, 0.780f, 0.302f, a);
-      // Mesmo peso extra do selo vizinho: sao a mesma peca tipografica, e o
-      // texto escuro sobre superficie clara ja parece mais grosso do que e
-      // (a regra optica de text.c), entao 1.0 e o teto aqui.
+      // Same extra weight as the neighboring badge: they are the same typographic
+      // piece, and dark text on a light surface already looks thicker than it is
+      // (text.c's optical rule), so 1.0 is the ceiling here.
       txt_peso(l, s.x + NV_DETP_EP_SELO_PADX,
                s.y + (NV_DETP_EP_SELO_H - l.h) * 0.5f, a, 1.0f);
     } }
 
-  // Titulo: 32/800. O 800 nao existe na familia embarcada e o 32 so existe em
-  // Regular na tabela de estilos, entao vem de tres passadas.
-  // Sem nome do episodio, "Episodio N" — que e um rotulo VERDADEIRO, deduzido
-  // do numero, e nao o titulo de outra serie.
+  // Title: 32/800. The 800 does not exist in the embedded family and the 32 only
+  // exists in Regular in the style table, so it comes from three passes.
+  // With no episode name, "Episodio N" — which is a TRUE label, deduced from the
+  // number, and not the title of another series.
   { char reserva[32];
     const char *nome = epNome;
     if (!nome) { snprintf(reserva, sizeof reserva, i18n("Episódio %d"), epNum);
@@ -3764,25 +3868,25 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
                                  NV_DETP_EP_TEXTO_W);
     txt_peso(l, tx, r.y + NV_DETP_EP_TIT_Y, a, 1.4f); }
 
-  // Sinopse: tres linhas, como a referencia, com truncamento do bloco.
-  // Sem sinopse o espaco
-  // fica vazio: melhor um card com menos texto que um card com texto errado.
+  // Synopsis: three lines, like the reference, with block truncation.
+  // With no synopsis the space
+  // stays empty: better a card with less text than a card with wrong text.
   if (epSin)
     txt_bloco(TXT_COND_DET_SIN, epSin, 255, 255, 255, tx, r.y + NV_DETP_EP_SIN_Y,
               NV_DETP_EP_TEXTO_W, NV_DETP_EP_LD_SIN, a * 0.9f, 3);
 
-  // Meta: relogio + duracao + data, 20/400 rgb(179,179,179), com 38 de folga
-  // entre os dois blocos.
+  // Meta: clock + duration + date, 20/400 rgb(179,179,179), with 38 of slack
+  // between the two blocks.
   { float x = tx, y = r.y + NV_DETP_EP_META_Y;
-    // Relogio de 28x28. O glifo do web e um disco CHEIO em rgb(179,179,179) com
-    // os ponteiros VAZADOS — o `path` do SVG recorta o L do ponteiro do disco.
-    // Aqui o vazado sai pintando os ponteiros de preto por cima: naquele ponto
-    // da miniatura o veu ja esta em 0.95, entao o que estaria atras do recorte e
-    // praticamente preto. Desenhar os ponteiros na MESMA cor do disco, como
-    // estava, some com eles e deixa so uma bolinha cinza.
-    // O relogio so entra COM a duracao ao lado. Sozinho ele nao e um icone, e
-    // um rotulo sem valor: um disco cinza solto no canto do card, que le como
-    // defeito de desenho.
+    // 28x28 clock. The web glyph is a FILLED disc in rgb(179,179,179) with the
+    // hands CUT OUT — the SVG's `path` cuts the hand's L out of the disc. Here
+    // the cut-out is done by painting the hands black on top: at that point of
+    // the thumbnail the veil is already at 0.95, so what would be behind the cut
+    // is practically black. Drawing the hands in the SAME color as the disc, as
+    // it was, makes them vanish and leaves only a gray dot.
+    // The clock only enters WITH the duration beside it. Alone it is not an icon,
+    // it is a label with no value: a loose gray disc in the card's corner, which
+    // reads as a drawing defect.
     if (epDur) {
       float cx = x + NV_DETP_EP_ICONE * 0.5f, cy = y + NV_DETP_EP_ICONE * 0.5f;
       GfxRect aro = { x, y, NV_DETP_EP_ICONE, NV_DETP_EP_ICONE };
@@ -3796,8 +3900,8 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
       { TxtLinha ld = txt_linha(TXT_COND_CAPTION2, epDur, 179, 179, 179, 255);
         txt_desenhar_alpha(ld, x, y, a); x += ld.w + 16; }
     }
-    // Extras fornece avaliacao Trakt por episodio, nao IMDb. Nunca usar
-    // a nota da serie ou o selo de outro provedor neste rodape.
+    // Extras provides the Trakt rating per episode, not IMDb. Never use
+    // the series' rating or another provider's badge in this footer.
     int nota = 0;
     if (ep) for (int st = 0; st < extras_n_temporadas(); st++) {
       if (extras_temporada_numero(st) != ep->temporada) continue;
@@ -3809,13 +3913,13 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
     }
     if (nota > 0)
       x += desenhaNotaEpisodio(x, y - 3, "Trakt", nota, a);
-    // O voto do TMDB entra AO LADO do do Trakt, no mesmo selo compacto
-    // (issue #87). Sao fontes diferentes — o rotulo diz qual e qual, e um
-    // episodio pode ter uma, a outra ou as duas.
+    // The TMDB vote goes in BESIDE Trakt's, in the same compact badge
+    // (issue #87). They are different sources — the label says which is which,
+    // and an episode may have one, the other or both.
     if (ep && ep->nota > 0)
       x += desenhaNotaEpisodio(x, y - 3, "TMDB", ep->nota, a);
-    // A DATA vai para a direita do card, como na referencia: a esquerda fica so
-    // a duracao, e as duas deixam de disputar a mesma linha corrida.
+    // The DATE goes to the right of the card, as in the reference: the left keeps
+    // only the duration, and the two stop competing for the same running line.
     if (epData) {
       const char *data = epData;
       size_t nData = strlen(epData);
@@ -3827,10 +3931,10 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
       }
     } }
 
-  // Barra de progresso: 576x8 a 16px da base da miniatura, trilho
-  // rgba(0,0,0,0.45) e preenchimento rgb(158,158,158). So aparece entre 2% e
-  // 98% — e o mesmo intervalo do web, e e o que faz um episodio recem-comecado
-  // nao ganhar uma barra de largura zero.
+  // Progress bar: 576x8, 16px from the bottom of the thumbnail, track
+  // rgba(0,0,0,0.45) and fill rgb(158,158,158). It only shows between 2% and
+  // 98% — the same range as the web, and what keeps a just-started episode
+  // from getting a zero-width bar.
   { int prog = 0;
     const CatItem *ci = cat_item(idx);
     if (ci && ci->progresso > 0 && ep && ci->temporada == ep->temporada &&
@@ -3844,9 +3948,9 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
     } }
 }
 
-// Abas de informacao: texto puro, sem pilula. Escolhida (ou focada) em branco,
-// as outras em #808080; o divisor "|" e 32/700 #808080. O foco no web e
-// `transform: scale(1.03)` — o unico lugar desta tela que escala.
+// Info tabs: plain text, no pill. The chosen (or focused) one in white, the
+// others in #808080; the "|" divider is 32/700 #808080. Focus on the web is
+// `transform: scale(1.03)` — the only place on this screen that scales.
 static void desenhaAbaInfo(float x, float y, int i, float f, float a) {
   int sel = (i == abaInfo);
   int base = sel ? 255 : 128;
@@ -3855,22 +3959,25 @@ static void desenhaAbaInfo(float x, float y, int i, float f, float a) {
   txt_peso(l, x, y + (NV_DETP_ABA_H - l.h) * 0.5f, a, 0.5f + f * 0.6f);
 }
 
-// Elenco: avatar redondo de 140 ALINHADO A ESQUERDA do card de 220 (nao
-// centralizado, que era o desenho anterior), nome 26/500 rgb(179,179,179) e
-// papel 21/400 rgb(128,128,128) abaixo dele.
-// --- card de TRAILER ---------------------------------------------------------
+// Cast: round 140 avatar ALIGNED LEFT in the 220 card (not centered, which
+// was the previous design), name 26/500 rgb(179,179,179) and role 21/400
+// rgb(128,128,128) below it.
+// --- TRAILER card ------------------------------------------------------------
 //
-// Miniatura 520x292 raio 24, selo de play ao centro, nome embaixo e o tipo em
-// cinza. A miniatura vem de img.youtube.com por URL previsivel, e tex_obter
-// baixa e cacheia sozinho — nao ha codigo de rede aqui.
+// 520x292 thumbnail with radius 24, play badge in the center, name below and
+// the type in gray. The thumbnail comes from img.youtube.com by a predictable
+// URL, and tex_obter downloads and caches it on its own — there is no network
+// code here.
 //
-// E focavel e OK abre o video no app nativo da plataforma: navegador do webOS
-// (luna-send), aba do Tizen (window.open) ou browser do desktop (open).
+// It is focusable and OK opens the video in the platform's native app: the
+// webOS browser (luna-send), a Tizen tab (window.open) or the desktop browser
+// (open).
 //
-// FOCO (23/09/2026, o dono: "hoje nao mostra que esta selecionado"): o anel na
-// cor de realce em volta da MINIATURA, o mesmo do card de episodio logo acima
-// na pagina — e o mesmo tipo de card (video com legenda embaixo), entao o foco
-// tem de ser o mesmo. `f` e a animacao do foco da secao (animFoco).
+// FOCUS (23/09/2026, the owner: "today it doesn't show what is selected"): the
+// ring in the highlight color around the THUMBNAIL, the same as the episode
+// card right above on the page — it is the same kind of card (video with a
+// caption below), so the focus has to be the same. `f` is the section's focus
+// animation (animFoco).
 static void desenhaTrailer(float x, float y, int c, float f, float a) {
   const char *mini = extras_trailer_miniatura(c);
   GfxRect v = { x, y, NV_DETF_TR_W, NV_DETF_TR_VIDEO_H };
@@ -3893,7 +4000,7 @@ static void desenhaTrailer(float x, float y, int c, float f, float a) {
     gfx_cor(v, raio, 0.13f, 0.13f, 0.13f, a);
   }
 
-  // Selo de play: disco escuro e o triangulo por cima, centrados na miniatura.
+  // Play badge: dark disc and the triangle on top, centered on the thumbnail.
   { float d = NV_DETF_TR_PLAY_D;
     GfxRect disco = { x + (NV_DETF_TR_W - d) * 0.5f,
                       y + (NV_DETF_TR_VIDEO_H - d) * 0.5f, d, d };
@@ -3909,16 +4016,17 @@ static void desenhaTrailer(float x, float y, int c, float f, float a) {
     txt_desenhar_alpha(lt, x, y + NV_DETF_TR_TIPO_DY, a * 0.9f); }
 }
 
-// --- tabela "Detalhes do Filme" ---------------------------------------------
+// --- "Movie Details" table ("Detalhes do Filme") ----------------------------
 //
-// Duas colunas: chave em cinza a esquerda, valor em branco numa coluna FIXA.
-// A coluna do valor nao segue a largura da chave — se seguisse, cada linha
-// comecaria num x diferente e a tabela serrilharia. Divisoria de 1px sob cada
-// linha menos a ultima, como na referencia.
+// Two columns: key in gray on the left, value in white in a FIXED column.
+// The value column does not follow the key width — if it did, each row
+// would start at a different x and the table would look jagged. 1px divider
+// under every row but the last, as in the reference.
 //
-// Recebe `f` so para saber se a secao esta focada: a tabela nao tem item a
-// item, entao o foco nela e a propria secao, e o realce e sutil de proposito —
-// nao ha o que escolher aqui, so o que ler.
+// It receives `f` only to know whether the section is focused: the table has
+// no item-by-item focus, so focus on it is the section itself, and the
+// highlight is subtle on purpose — there is nothing to choose here, only
+// something to read.
 static void desenhaDetalhes(float x, float y, float f, float a) {
   LinhaDet l[NV_DETF_DET_MAXL];
   int n = montarDetalhes(l, NV_DETF_DET_MAXL), i;
@@ -3946,14 +4054,14 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
     if (ci->elenco[c].foto[0]) foto = ci->elenco[c].foto;
   }
   if (ci && ci->nElenco > 0 && c >= ci->nElenco) return;
-  // SEM ELENCO NAO SE INVENTA ELENCO. Aqui havia uma reserva cravada
-  // (`ELENCO[c % N_ELENCO]`) que preenchia a fileira com o elenco de
-  // "Shrinking" — e o resultado era o Homem-Aranha creditando Jason Segel e
-  // Harrison Ford, com cara de dado real. Mesmo defeito do "14" que estava
-  // cravado em descoberta.c: valor de demonstracao exibido como informacao.
+  // NO CAST, NO INVENTED CAST. There used to be a hardcoded fallback
+  // (`ELENCO[c % N_ELENCO]`) that filled the row with the cast of
+  // "Shrinking" — and the result was Spider-Man crediting Jason Segel and
+  // Harrison Ford, looking like real data. Same defect as the "14" that was
+  // hardcoded in descoberta.c: demo value shown as information.
   //
-  // A fileira nem chega aqui sem dado, porque secaoN devolve 0 (e focus_mover
-  // pula fileira vazia). Este `return` e a segunda tranca.
+  // The row doesn't even get here without data, because secaoN returns 0 (and
+  // focus_mover skips an empty row). This `return` is the second lock.
   if (!nome || !nome[0]) return;
 
   GfxRect av = { x, y, NV_DETP_EL_AVATAR, NV_DETP_EL_AVATAR };
@@ -3967,14 +4075,14 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
   GLuint t2 = foto ? tex_obter_larg(foto, NV_DETP_EL_AVATAR) : 0;
   if (t2) {
     gfx_tex_aspect_atual = tex_aspecto(foto);
-    // GFX_AVATAR faz o cover e a mascara radial no mesmo passe. GFX_CARD
-    // arredondava o retangulo, mas preservava a logica de enquadramento de
-    // cartaz — sobravam faixas e a foto nao ocupava o circulo inteiro.
+    // GFX_AVATAR does the cover and the radial mask in the same pass. GFX_CARD
+    // rounded the rectangle but kept the poster framing logic — strips were
+    // left over and the photo did not fill the whole circle.
     gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
     gfx_tex_aspect_atual = 0.0f;
   } else {
-    // Sem foto, a inicial sobre #222 (#303030 com foco) — e o que o web faz
-    // com `.movie-cast-avatar-fallback`.
+    // Without a photo, the initial on #222 (#303030 when focused) — which is what
+    // the web does with `.movie-cast-avatar-fallback`.
     float lum = 0.133f + 0.055f * f;
     gfx_cor(av, 0.5f, lum, lum, lum, a);
     char ini[5] = {0};
@@ -3996,41 +4104,45 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
   }
 }
 
-// Aba "Avaliacoes". No web (metaDetailsScreen.js:3699) sao dois cartoes lado a
-// lado, IMDb e TMDB: .movie-rating-card de 160x120, raio 14, fundo
-// rgba(18,23,31,.9) com borda de 1px a 16%, logo de 56x28 em cima e o valor em
-// 34/800 embaixo; quando o dado falta o cartao mostra "-".
+// "Avaliacoes" (Ratings) tab. On the web (metaDetailsScreen.js:3699) there are
+// two cards side by side, IMDb and TMDB: .movie-rating-card of 160x120, radius
+// 14, background rgba(18,23,31,.9) with a 1px border at 16%, 56x28 logo on top
+// and the value in 34/800 below; when the data is missing the card shows "-".
 //
-// DIVERGENCIA ANOTADA: em SERIE o web troca isto por um painel de avaliacoes
-// POR EPISODIO (renderSeriesRatingsPanel), com seletor de temporada. Este port
-// nao tem nota por episodio em fonte nenhuma — o Cinemeta nao devolve — entao
-// serie mostra os mesmos dois cartoes do filme. Nao e a tela do web; e o que o
-// dado permite, e mostrar dois cartoes certos e melhor que uma grade vazia.
+// NOTED DIVERGENCE: for a SERIES the web swaps this for a ratings panel PER
+// EPISODE (renderSeriesRatingsPanel), with a season selector. This port has
+// no per-episode rating in any source — Cinemeta does not return it — so a
+// series shows the same two cards as a movie. It is not the web's screen; it
+// is what the data allows, and showing two correct cards is better than an
+// empty grid.
 #define AVAL_CARD_W  160.0f
 #define AVAL_CARD_H  120.0f
 #define AVAL_CARD_GAP 16.0f
-// Contorno de 1px a 16%, em quatro faixas: nao ha helper de borda no gfx e
-// este mesmo desenho serve o cartao de nota e o de comentario.
-// `raio` em PIXEIS; a conversao para a fracao do menor lado que o gfx espera e
-// feita aqui. Passar 14 direto (o raio do CSS) fazia o SDF saturar e o cartao
-// saia de canto reto — o valor do gfx e fracao, nao pixel.
-// RAIO DE CARTAZ, em fracao do menor lado — o SDF do shader e normalizado.
+// 1px outline at 16%, in four strips: there is no border helper in gfx and
+// this same drawing serves both the rating card and the comment card.
+// `raio` in PIXELS; the conversion to the fraction of the shorter side that
+// gfx expects is done here. Passing 14 directly (the CSS radius) saturated the
+// SDF and the card came out with square corners — the gfx value is a
+// fraction, not pixels.
+// POSTER RADIUS, as a fraction of the shorter side — the shader's SDF is
+// normalized.
 //
-// Existe porque cinco pontos deste arquivo faziam `NV_RAIO_CARD / largura`, e
-// NV_RAIO_CARD JA E UMA FRACAO (0,055). Dividir de novo pela largura dava
-// ~0,0003, ou seja canto reto: era por isso que os cartazes de "Recomendações"
-// e as fotos da filmografia saiam quadrados enquanto os da home eram
-// arredondados. O valor vem do mesmo `posterCardCornerRadiusDp` da home, para
-// as duas telas terem o mesmo canto.
-// O DIVISOR E A ALTURA, e isto foi conferido no shader, nao deduzido: em
-// FS_SDF (gfx.c) o fragmento faz `p = (uv - 0.5) * vec2(asp, 1.0)` e
-// `b = vec2(0.5*asp, 0.5) - r`, ou seja a meia-extensao vertical e sempre 0,5 e
-// o `r` e medido contra ela. Dividir pelo MENOR LADO, como estava aqui, so
-// acerta em retangulo mais largo que alto; num cartaz (retrato) o menor lado e
-// a LARGURA, e pedir 24/largura sobre uma altura maior pedia um canto bem mais
-// fechado que os 24 px que o comentario dizia garantir. O teto e metade da
-// LARGURA medida na mesma escala, senao um retangulo mais largo que alto
-// termina com canto reto na horizontal e redondo na vertical.
+// It exists because five places in this file did `NV_RAIO_CARD / largura`, and
+// NV_RAIO_CARD IS ALREADY A FRACTION (0.055). Dividing again by the width gave
+// ~0.0003, i.e. a square corner: that is why the "Recomendações" posters
+// and the filmography photos came out square while the home ones were
+// rounded. The value comes from the same `posterCardCornerRadiusDp` as the
+// home, so both screens have the same corner.
+// THE DIVISOR IS THE HEIGHT, and this was checked in the shader, not deduced:
+// in FS_SDF (gfx.c) the fragment does `p = (uv - 0.5) * vec2(asp, 1.0)` and
+// `b = vec2(0.5*asp, 0.5) - r`, i.e. the vertical half-extent is always 0.5
+// and `r` is measured against it. Dividing by the SHORTER SIDE, as it was
+// here, is only right for a rectangle wider than tall; on a (portrait) poster
+// the shorter side is the WIDTH, and asking for 24/width over a greater height
+// asked for a much tighter corner than the 24 px the comment claimed to
+// guarantee. The cap is half the WIDTH measured on the same scale, otherwise a
+// rectangle wider than tall ends up with a square corner horizontally and a
+// round one vertically.
 static float raioCartaz(float w, float h) {
   if (h <= 0.0f) return NV_RAIO_CARD;
   { float r = ajustes_raio_poster_px() / h;
@@ -4040,31 +4152,33 @@ static float raioCartaz(float w, float h) {
     return r; }
 }
 
-// `raio` chega em PIXEIS e sai em fracao da ALTURA, pela mesma razao escrita
-// em raioCartaz: o `r` do SDF e medido contra a meia-altura. Aqui o retangulo e
-// deitado, entao o menor lado era a altura e a conta antiga dava o mesmo
-// resultado por acidente — o teto pela largura e que faltava.
+// `raio` arrives in PIXELS and leaves as a fraction of the HEIGHT, for the
+// same reason written in raioCartaz: the SDF's `r` is measured against the
+// half-height. Here the rectangle is lying down, so the shorter side was the
+// height and the old formula gave the same result by accident — what was
+// missing was the cap by width.
 static void moldura(GfxRect r, float raio, float a) {
   float teto = r.h > 0.0f ? 0.5f * r.w / r.h : 0.5f;
   raio = r.h > 0.0f ? raio / r.h : 0.0f;
   if (raio > 0.5f) raio = 0.5f;
   if (raio > teto) raio = teto;
-  // SUPERFICIE ESCURA TINGIDA, um degrau acima do fundo. O cinza #2D2D2D da
-  // primeira versao competia com os graficos e fazia esta aba parecer um modal
-  // separado; o navy quase-preto mantem a hierarquia sem virar uma placa.
+  // TINTED DARK SURFACE, one step above the background. The #2D2D2D gray of the
+  // first version competed with the graphics and made this tab look like a
+  // separate modal; the near-black navy keeps the hierarchy without turning
+  // into a slab.
   gfx_cor(r, raio, 0.082f, 0.094f, 0.118f, 0.92f * a);
-  // SEM FIO DE CONTORNO. Havia aqui um anel branco a 14% que existia para
-  // "fechar" o cartao sobre a arte de fundo — o dono mandou tirar em 16/09
-  // ("tirar esse contorno daqui tb"), e ele estava contra a regra: nesta tela
-  // contorno so aparece onde preencher e impossivel, e aqui o preenchimento
-  // #151820 ja separa o cartao do fundo sozinho.
+  // NO OUTLINE. There used to be a white ring at 14% here that existed to
+  // "close" the card over the background art — the owner had it removed on
+  // 16/09 ("remove this outline here too"), and it went against the rule: on
+  // this screen an outline only appears where filling is impossible, and here
+  // the #151820 fill already separates the card from the background by itself.
 }
 
-// Cartao de nota: a MARCA em cima e o valor embaixo, como o .movie-rating-card
-// do web (logo 56x28, valor 34/800). As marcas sao os proprios arquivos do app
-// web convertidos para PNG em art/marcas — desenhar um retangulo colorido com
-// as iniciais, que era o que estava aqui, fica com cara de esboco ao lado de
-// componentes que usam arte de verdade.
+// Rating card: the BRAND on top and the value below, like the web's
+// .movie-rating-card (logo 56x28, value 34/800). The brands are the web app's
+// own files converted to PNG in art/marcas — drawing a colored rectangle with
+// the initials, which is what was here, looks like a sketch next to
+// components that use real art.
 static void cartaoNota(float x, float y, const char *marca, const char *valor,
                        float a) {
   GfxRect card = { x, y, AVAL_CARD_W, AVAL_CARD_H };
@@ -4082,9 +4196,9 @@ static void cartaoNota(float x, float y, const char *marca, const char *valor,
       w = hLogo * ap;
       if (w > 96.0f) { w = 96.0f; hLogo = w / ap; }
       { GfxRect rl = { x + (AVAL_CARD_W - w) * 0.5f, yb, w, hLogo };
-        // GFX_CARD e nao GFX_TEXTO: o modo de texto pinta a forma com a COR
-        // dada e joga fora o RGB da textura — o logo do IMDb sairia como uma
-        // silhueta branca. Aqui a marca tem de manter a cor dela.
+        // GFX_CARD and not GFX_TEXTO: text mode paints the shape with the given
+        // COLOR and throws away the texture's RGB — the IMDb logo would come out
+        // as a white silhouette. Here the brand has to keep its color.
         gfx_tex_aspect_atual = 0.0f;
         gfx_rect(rl, t, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, a); }
     }
@@ -4092,14 +4206,15 @@ static void cartaoNota(float x, float y, const char *marca, const char *valor,
   }
 }
 
-// A FILEIRA de notas, na ordem do web: trakt, imdb, tmdb, tomatoes, audience,
-// metacritic, letterboxd. So entra a fonte que TEM nota — o web faz o mesmo
-// (`.filter(([,,value]) => value != null)`), e uma fileira de "-" nao informa
-// nada. IMDb vem do catalogo quando o mdbList nao respondeu por ele.
-// PASTILHA DE NOTA DE EPISODIO. As cores e as faixas sao as do web
-// (ratingToneClass, metaDetailsScreen.js:912, e as regras
-// .series-episode-rating-chip.*): >=9 excelente, >=8 otimo, >=7.5 bom,
-// >=7 misto, >=6 ruim, >0 pessimo. O numero e a nota do Trakt, nao do IMDb.
+// The ROW of ratings, in the web's order: trakt, imdb, tmdb, tomatoes,
+// audience, metacritic, letterboxd. Only a source that HAS a rating gets in —
+// the web does the same (`.filter(([,,value]) => value != null)`), and a row
+// of "-" tells nothing. IMDb comes from the catalog when mdbList did not
+// answer for it.
+// EPISODE RATING CHIP. The colors and ranges are the web's
+// (ratingToneClass, metaDetailsScreen.js:912, and the
+// .series-episode-rating-chip.* rules): >=9 excellent, >=8 great, >=7.5 good,
+// >=7 mixed, >=6 bad, >0 awful. The number is the Trakt rating, not IMDb's.
 static void corDaNota(int notaDec, float *r, float *g, float *b, float *tx) {
   float rr, gg, bb, t;
   if      (notaDec >= 90) { rr=0.078f; gg=0.643f; bb=0.302f; t=0.97f; }  /* #14a44d */
@@ -4118,15 +4233,15 @@ static void corDaNota(int notaDec, float *r, float *g, float *b, float *tx) {
 #define RAT_TEMP_H   38.0f
 #define RAT_TEMP_GAP 10.0f
 
-// Painel de SERIE: fileira de temporadas e a grade de pastilhas por episodio.
-// E o renderSeriesRatingsPanel do web, que ate agora nao tinha fonte aqui — a
-// aba de serie caia nos mesmos cartoes do filme.
+// SERIES panel: row of seasons and the grid of per-episode chips.
+// It is the web's renderSeriesRatingsPanel, which until now had no source
+// here — the series tab fell back to the same cards as the movie.
 static void desenhaNotasEpisodio(float x, float y, float a) {
   int nt = extras_n_temporadas(), t, i, ne, primeira = 0, cabem;
   if (ratTemp >= nt) ratTemp = 0;
-  // JANELA: com mais temporadas do que cabem na faixa (South Park tem 27,
-  // #79) a fileira mostra um trecho com a escolhida dentro, em vez de
-  // desenhar chips fora da tela.
+  // WINDOW: with more seasons than fit in the strip (South Park has 27,
+  // #79) the row shows a stretch with the chosen one inside, instead of
+  // drawing chips off screen.
   cabem = (int)((NV_TELA_W - NV_DETP_X * 2 + RAT_TEMP_GAP) / (58.0f + RAT_TEMP_GAP));
   if (cabem < 1) cabem = 1;
   if (nt > cabem) {
@@ -4159,9 +4274,9 @@ static void desenhaNotasEpisodio(float x, float y, float a) {
       snprintf(ep, sizeof ep, "E%d", extras_ep_numero(ratTemp, i));
       if (nd > 0) snprintf(nv, sizeof nv, "%.1f", nd / 10.0f);
       else        snprintf(nv, sizeof nv, "-");
-      // 14/700 no rotulo e 28/800 no valor, do web
-      // (.series-episode-rating-ep e .series-episode-rating-val). TXT_TITULO3 e
-      // 48 e estourava a pastilha de 62 — o "E1" era empurrado para fora dela.
+      // 14/700 on the label and 28/800 on the value, from the web
+      // (.series-episode-rating-ep and .series-episode-rating-val). TXT_TITULO3
+      // is 48 and overflowed the 62 chip — the "E1" was pushed out of it.
       { int c = (int)(tx * 255.0f);
         TxtLinha le = txt_linha(TXT_COND_MINI, ep, c, c, c, 255);
         TxtLinha lv = txt_linha(TXT_COND_ROW_TITULO, nv, c, c, c, 255);
@@ -4177,8 +4292,8 @@ static void desenhaAvaliacoes(float x, float y, float a) {
   for (i = 0; i < EX_NFONTES; i++) {
     int v = extras_nota(i);
     char txt[8];
-    // Sem mdbList o IMDb ainda vem do catalogo, que guarda 0..100; no vetor a
-    // escala e "cru x 10", e para o imdb o cru e 0..10.
+    // Without mdbList the IMDb still comes from the catalog, which stores 0..100;
+    // in the vector the scale is "raw x 10", and for imdb the raw is 0..10.
     if (i == EX_IMDB && !v && ajustes_mdblist_fonte(EX_IMDB)) v = notaDe(idx);
     if (!v) continue;
     if (extras_fonte_percentual(i))
@@ -4191,23 +4306,25 @@ static void desenhaAvaliacoes(float x, float y, float a) {
   }
 }
 
-// Aba "Mais como este": /related do Trakt. Uma coluna de titulos com o ano, e
-// nao os posteres do web — o related do Trakt devolve identificador e nome, e
-// buscar poster para doze titulos so para pintar esta aba custaria doze
-// pedidos de rede a cada abertura. O que a aba precisa responder e "o que mais
-// se parece com isto", e o nome responde.
-// "Mais como este" em CARTAZES, e nao em lista de texto: e assim que o web
-// mostra (renderPreviewRail) e e o que o dono pediu ao ver a lista crua. O
-// poster vem do proprio Trakt, com `extended=images` no /related — buscar arte
-// noutro servico seria um pedido por titulo so para pintar esta aba.
-// "Mais como este" aparece por DOIS caminhos e eles nao sao o mesmo estado:
-//   SERIE  -> e uma ABA, desenhada no slot de SEC_ELENCO, com foco proprio
-//             (`relFoco`), porque a fileira do elenco tem outra contagem.
-//   FILME  -> e uma SECAO propria, SEC_RELACIONADOS, e quem manda e `foco.coluna`.
+// "Mais como este" (More like this) tab: Trakt's /related. A column of titles
+// with the year, and not the web's posters — Trakt's related returns an
+// identifier and a name, and fetching a poster for twelve titles just to paint
+// this tab would cost twelve network requests on every open. What the tab has
+// to answer is "what else looks like this", and the name answers it.
+// "Mais como este" in POSTERS, and not as a text list: that is how the web
+// shows it (renderPreviewRail) and it is what the owner asked for on seeing
+// the raw list. The poster comes from Trakt itself, with `extended=images` on
+// /related — fetching art from another service would be one request per title
+// just to paint this tab.
+// "Mais como este" appears through TWO paths and they are not the same state:
+//   SERIES -> it is a TAB, drawn in the SEC_ELENCO slot, with its own focus
+//             (`relFoco`), because the cast row has a different count.
+//   MOVIE  -> it is its own SECTION, SEC_RELACIONADOS, and `foco.coluna` rules.
 //
-// So o primeiro caso estava tratado. No filme a fileira RECEBIA foco (secaoN
-// devolve a contagem certa) mas nada acendia e o OK nao respondia — parecia que
-// a secao inteira nao existia para o D-pad. Este par resolve os dois de uma vez.
+// Only the first case was handled. In the movie the row RECEIVED focus (secaoN
+// returns the right count) but nothing lit up and OK did not respond — it
+// looked as if the whole section did not exist for the D-pad. This pair solves
+// both at once.
 static int relNaLista(void) {
   return foco.fileira == SEC_ELENCO || foco.fileira == SEC_RELACIONADOS;
 }
@@ -4228,8 +4345,8 @@ static void desenhaRelacionados(float x, float y, float a) {
     GLuint t = po[0] ? tex_obter_larg(po, REL_CARD_W) : 0;
     float raio = raioCartaz(REL_CARD_W, REL_CARD_H);
     if (cx + REL_CARD_W > NV_TELA_W - NV_DETP_X) break;
-    // O mesmo cartao de vidro/accent das produtoras envolve arte e legenda;
-    // o poster permanece intacto por cima, sem ganhar tinta nem moldura.
+    // The same glass/accent card as the studios wraps art and caption;
+    // the poster stays intact on top, getting no tint or frame.
     if (aceso) {
       float ar, ag, ab;
       float alturaLegenda = 12.0f + 22.0f + (ano[0] ? 6.0f + 18.0f : 0.0f) + 8.0f;
@@ -4262,28 +4379,28 @@ static void desenhaRelacionados(float x, float y, float a) {
   }
 }
 
-// Cartao de produtora/rede: logo TMDB centralizado quando ha, nome quando nao
-// — o `.detail-company-card` do web faz a mesma escolha (img ou span). O card
-// e FOCAVEL e o OK abre o browse da entidade (mesma pasta sintetica TMDB das
-// colecoes).
-// O CARTAO DE REDE/ESTUDIO. Tres defeitos numa captura so ("tem logo cagada no
-// network and studios"), e os tres tinham a mesma raiz: o logo era desenhado
-// com GFX_CARD.
+// Studio/network card: centered TMDB logo when there is one, the name when
+// not — the web's `.detail-company-card` makes the same choice (img or span).
+// The card is FOCUSABLE and OK opens the entity's browse (the same synthetic
+// TMDB folder as the collections).
+// THE NETWORK/STUDIO CARD. Three defects in one screenshot ("there's a messed
+// up logo in network and studios"), and all three had the same root: the logo
+// was drawn with GFX_CARD.
 //
-// 1. GFX_CARD IGNORA O ALFA DA TEXTURA — ele le so o RGB e recorta pelo SDF.
-//    Logo de marca vem quase sempre recortado sobre transparencia, entao o que
-//    aparecia era o RGB do fundo transparente (preto, na maioria dos PNG) como
-//    se fosse desenho. Era o "quadrado" em volta das letras.
-// 2. GFX_CARD faz OVER-SCAN de 3% em cada borda, reserva de parallax que so
-//    faz sentido em cartaz. Num wordmark isso come a margem que o proprio
-//    arquivo reserva, e a arte sai com as pontas cortadas.
-// 3. GFX_CARD ESCURECE a arte em 20% quando `foco` e 0 (`cor *= 0.80`). Logo de
-//    marca tem cor propria; escurecer inventa outra.
+// 1. GFX_CARD IGNORES THE TEXTURE'S ALPHA — it reads only the RGB and clips by
+//    the SDF. A brand logo is almost always cut out over transparency, so what
+//    showed was the RGB of the transparent background (black, in most PNGs) as
+//    if it were drawing. That was the "square" around the letters.
+// 2. GFX_CARD does a 3% OVER-SCAN on each edge, a parallax reserve that only
+//    makes sense on a poster. On a wordmark it eats the margin the file itself
+//    reserves, and the art comes out with the ends cut off.
+// 3. GFX_CARD DARKENS the art by 20% when `foco` is 0 (`cor *= 0.80`). A
+//    brand logo has its own color; darkening it invents another.
 //
-// GFX_ARTE resolve os tres: RGB e alfa inteiros, recortados pela mesma mascara
-// arredondada, sem over-scan e sem ganho. O recorte monocromatico continua no
-// GFX_MARCA; como a superficie em foco permanece escura, a marca segue clara
-// enquanto o cartao recebe o accent configuravel.
+// GFX_ARTE solves all three: full RGB and alpha, clipped by the same rounded
+// mask, with no over-scan and no gain. The monochrome cut-out stays in
+// GFX_MARCA; since the focused surface remains dark, the brand stays light
+// while the card gets the configurable accent.
 static void desenhaEstudio(float x, float y, int i, float f, float a) {
   GfxRect r = { x, y, EST_CARD_W, EST_CARD_H };
   const char *logo = extras_estudio_logo(i);
@@ -4302,9 +4419,9 @@ static void desenhaEstudio(float x, float y, int i, float f, float a) {
     if (ap <= 0.0f) ap = 3.0f;
     h = 52.0f; w = h * ap;
     if (w > EST_CARD_W - 36.0f) { w = EST_CARD_W - 36.0f; h = w / ap; }
-    // RECORTE = a borda da imagem e transparente (tex_cor_fundo devolve 2).
-    // E a mesma medida que o guia usa para decidir entre tingir e desenhar, e
-    // ela olha o ARQUIVO, nao adivinha pelo nome.
+    // CUT-OUT = the image's edge is transparent (tex_cor_fundo returns 2).
+    // It is the same measure the guide uses to decide between tinting and
+    // drawing, and it looks at the FILE, it does not guess from the name.
     recorte = tex_cor_fundo(logo, &fr, &fg, &fb) != 1;
     { GfxRect rl = { x + (EST_CARD_W - w) * 0.5f,
                      y + (EST_CARD_H - h) * 0.5f, w, h };
@@ -4325,9 +4442,9 @@ static void desenhaEstudio(float x, float y, int i, float f, float a) {
   }
 }
 
-// Aba da COLECAO: as partes da franquia, na ordem que o TMDB devolve. Mesma
-// lista vertical de "Mais como este" — o que muda e a fonte e o cabecalho com
-// o nome da colecao.
+// COLLECTION tab: the parts of the franchise, in the order TMDB returns them.
+// Same vertical list as "Mais como este" — what changes is the source and the
+// header with the collection's name.
 static void desenhaColecao(float x, float y, float a) {
   int n = extras_n_colecao(), i;
   float y0 = y;
@@ -4356,42 +4473,45 @@ static void desenhaColecao(float x, float y, float a) {
   }
 }
 
-// Aba "Comentarios": /comments/likes do Trakt, os mais curtidos primeiro. Uma
-// linha com o usuario e as curtidas, e o texto quebrado embaixo.
-// Comentarios em CARTOES lado a lado, com a mesma moldura dos cartoes de nota,
-// para nao ficarem como texto solto no meio de uma tela feita de componentes.
-// Cartao de comentario NO FORMATO DA REFERENCIA. MEDIDO na TCL: 722x466, vao
-// de 25, canto ~20. O que havia aqui era 560x240 com o nome e as curtidas na
-// MESMA linha — o cartao cabia tres linhas de texto e cortava o resto, e a nota
-// de quem comentou nao aparecia.
+// "Comentarios" (Comments) tab: Trakt's /comments/likes, most liked first. One
+// line with the user and the likes, and the wrapped text below.
+// Comments in CARDS side by side, with the same frame as the rating cards, so
+// they don't look like loose text in the middle of a screen made of components.
+// Comment card IN THE REFERENCE'S FORMAT. MEASURED on the TCL: 722x466, gap of
+// 25, corner ~20. What was here was 560x240 with the name and the likes on the
+// SAME line — the card fit three lines of text and cut off the rest, and the
+// commenter's rating did not show.
 //
-// A referencia separa em tres blocos, e a ordem importa: NOME sozinho no topo,
-// TEXTO no meio ocupando o que sobra, e um rodape "10/10  17 curtidas" colado
-// na base. Ler o nome, decidir se interessa e so entao ler — nessa ordem.
-// Cabecalho da secao, como na referencia: o WORDMARK do trakt, "Comentários" ao
-// lado, "Avaliações do Trakt" abaixo, e o seletor "Série | Episódio".
+// The reference splits it into three blocks, and the order matters: NAME alone
+// at the top, TEXT in the middle taking what is left, and a footer "10/10  17
+// likes" stuck to the bottom. Read the name, decide whether it is of interest,
+// and only then read — in that order.
+// Section header, as in the reference: the trakt WORDMARK, "Comentários"
+// beside it, "Avaliações do Trakt" below, and the "Série | Episódio" selector.
 //
-// Nada disto existia — os cartoes apareciam soltos, sem dizer de onde vinham
-// nem que havia dois conjuntos. O seletor nao e enfeite: comentario de EPISODIO
-// e outra consulta no Trakt, e sem ele metade do conteudo era inalcancavel.
+// None of this existed — the cards appeared loose, without saying where they
+// came from or that there were two sets. The selector is not decoration:
+// EPISODE comments are another query on Trakt, and without it half the content
+// was unreachable.
 #define COM_PILL_H    64.0f
 #define COM_PILL_PAD  34.0f
-// Altura do cabecalho, medida do mesmo jeito que cabecalhoComentarios a
-// percorre: 46 do titulo + 44 do subtitulo + as pilulas (so em serie) + 28 de
-// respiro. Vem de uma funcao e nao de uma constante justamente porque a de
-// filme e menor — cravar um numero so faria uma das duas ficar errada.
-// BASE DA ABA ATIVA na serie: o y ABSOLUTO onde o conteudo do slot de
-// SEC_ELENCO termina.
+// Header height, measured the same way cabecalhoComentarios walks it: 46 for
+// the title + 44 for the subtitle + the pills (series only) + 28 of breathing
+// room. It comes from a function and not a constant precisely because the
+// movie one is smaller — hardcoding a single number would make one of the two
+// wrong.
+// BASE OF THE ACTIVE TAB on the series: the ABSOLUTE y where the content of
+// the SEC_ELENCO slot ends.
 //
-// Existe porque esse slot desenha coisas de alturas MUITO diferentes conforme a
-// aba: o elenco tem ~230, mas "Mais como este" tem cartaz de 318 mais o rotulo.
-// A secao do Trakt era empilhada a partir da altura do ELENCO sempre, entao ao
-// escolher "Recomendações" os cartazes desciam por cima dela. Nao da para usar
-// uma altura so: usar a maior afastaria o Trakt do elenco sem motivo, e usar a
-// menor e o defeito que o dono viu.
+// It exists because that slot draws things of VERY different heights depending
+// on the tab: the cast is ~230, but "Mais como este" has a 318 poster plus the
+// label. The Trakt section was always stacked from the height of the CAST, so
+// on choosing "Recomendações" the posters went down over it. A single height
+// can't be used: using the largest would push Trakt away from the cast for no
+// reason, and using the smallest is the defect the owner saw.
 static float baseDaAbaAtiva(void) {
-  // Elenco e desenhado no proprio NV_DETP_EL_Y; as outras abas em EL_Y + 40
-  // (o `yAba` de desenhaSecao). Sao dois pontos de partida diferentes.
+  // The cast is drawn at NV_DETP_EL_Y itself; the other tabs at EL_Y + 40
+  // (the `yAba` of desenhaSecao). They are two different starting points.
   switch (abaIdDe(abaInfo)) {
     case ABA_RELACIONADOS:
       return NV_DETP_EL_Y + 40.0f + REL_CARD_H + 12.0f
@@ -4415,13 +4535,14 @@ static float alturaCabComentarios(void) {
   return 46.0f + 44.0f + (ehSerie() ? COM_PILL_H : 0.0f) + 28.0f;
 }
 
-// Rotulos do seletor, em escopo de arquivo: a contagem de colunas e a largura
-// de item precisam deles fora do desenho.
+// Selector labels, at file scope: the column count and the item width
+// need them outside the drawing.
 static const char *COM_ROT[2] = { "Série", "Episódio" };
-// A pilula do episodio DIZ qual episodio: "Episódio · T1E3". Sem isso a pessoa
-// nao tem como saber que os cartoes seguem o episodio em foco na fileira la de
-// cima (pedido do dono, #78). O texto ja sai traduzido pedaco a pedaco porque
-// a linha montada nao esta na tabela de idioma.
+// The episode pill SAYS which episode: "Episódio · T1E3". Without it the
+// person has no way of knowing the cards follow the episode in focus on the
+// row up there (the owner's request, #78). The text already comes out
+// translated piece by piece because the assembled line is not in the language
+// table.
 static const char *rotuloPilulaCom(int k) {
   static char buf[64];
   int t = 0, ep = 0;
@@ -4435,12 +4556,12 @@ static const char *rotuloPilulaCom(int k) {
   return COM_ROT[1];
 }
 
-// A fileira de comentarios tem DUAS naturezas em sequencia: as pilulas do
-// seletor (so em serie) e, depois delas, os CARTOES.
+// The comments row has TWO natures in sequence: the selector pills (series
+// only) and, after them, the CARDS.
 //
-// Os cartoes precisavam virar colunas: eles eram desenhados tres e ponto, sem
-// foco, entao os outros cinco que o Trakt manda (EX_COMENT_MAX = 8) eram
-// inalcancaveis — foi o "nao tava dando pra navegar nos comentarios".
+// The cards had to become columns: they were drawn three and that was it,
+// with no focus, so the other five that Trakt sends (EX_COMENT_MAX = 8) were
+// unreachable — that was the "I couldn't navigate the comments".
 static int nPilulasCom(void) { return ehSerie() ? 2 : 0; }
 static int nCartoesCom(void) {
   int n = (ehSerie() && comentEp) ? extras_n_comentarios_ep()
@@ -4453,35 +4574,38 @@ static float larguraPilulaCom(const char *rot) {
   return l.w + COM_PILL_PAD * 2;
 }
 
-// Desenha o cabecalho e devolve o Y onde os CARTOES comecam.
+// Draws the header and returns the Y where the CARDS start.
 static float cabecalhoComentarios(float x, float y, float a) {
   float yy = y;
-  // Wordmark. A marca ja esta em art/marcas/trakt.png, a mesma que a fileira de
-  // notas usa — nao ha texto "trakt" desenhado com fonte, porque o logotipo tem
-  // desenho proprio e escrever a palavra sairia diferente da referencia.
+  // Wordmark. The brand is already in art/marcas/trakt.png, the same one the
+  // ratings row uses — there is no "trakt" text drawn with a font, because the
+  // logotype has its own design and writing the word would come out different
+  // from the reference.
   //
-  // GFX_CARD e nao GFX_MARCA/GFX_TEXTO, pelo mesmo motivo do cartao de nota: os
-  // modos de forma pintam com a cor dada e descartam o RGB da textura, e o
-  // wordmark viraria uma silhueta. gfx_icone tambem nao serve — ele monta o
-  // caminho a partir de art/icones/, e a marca mora em art/marcas/.
+  // GFX_CARD and not GFX_MARCA/GFX_TEXTO, for the same reason as the rating
+  // card: the shape modes paint with the given color and discard the texture's
+  // RGB, and the wordmark would become a silhouette. gfx_icone doesn't work
+  // either — it builds the path from art/icones/, and the brand lives in
+  // art/marcas/.
   //
-  // art/marcas/trakt_wordmark.png (282x106, com alfa) — o wordmark de verdade,
-  // fornecido pelo dono. Antes eu desenhava aqui o LOGOMARK circular
-  // (trakt.png, 96x96) esticado ate a largura de um wordmark, e saia um selo
-  // vermelho deformado que nao era nem uma coisa nem outra.
+  // art/marcas/trakt_wordmark.png (282x106, with alpha) — the real wordmark,
+  // supplied by the owner. Before, I drew here the circular LOGOMARK
+  // (trakt.png, 96x96) stretched to the width of a wordmark, and it came out
+  // as a deformed red seal that was neither one thing nor the other.
   //
-  // GFX_MARCA, e nao GFX_CARD: o modo de cartao IGNORA O ALFA da textura e
-  // pinta o retangulo inteiro, entao saia uma CAIXA atras das letras — com o
-  // arquivo antigo (captura de tela, fundo chapado) e com o vetorial tambem,
-  // porque ali o fundo e transparente e o RGB por baixo e preto.
+  // GFX_MARCA, and not GFX_CARD: card mode IGNORES THE TEXTURE'S ALPHA and
+  // paints the whole rectangle, so a BOX came out behind the letters — with
+  // the old file (screenshot, flat background) and with the vector one too,
+  // because there the background is transparent and the RGB underneath is
+  // black.
   //
-  // GFX_MARCA existe exatamente para isto: a forma vem do ALFA e a cor vem de
-  // uCor. Serve porque o wordmark e de UMA COR SO. Nao serviria para o selo do
-  // IMDb, que e amarelo e preto e precisa do RGB do arquivo — e por isso o
-  // cartao de nota continua em GFX_CARD.
+  // GFX_MARCA exists exactly for this: the shape comes from the ALPHA and the
+  // color comes from uCor. It works because the wordmark is ONE COLOR ONLY. It
+  // would not work for the IMDb badge, which is yellow and black and needs the
+  // file's RGB — and that is why the rating card stays on GFX_CARD.
   //
-  // A altura manda e a largura sai do aspecto REAL do arquivo — cravar a
-  // largura deformaria o desenho se a arte for trocada.
+  // The height rules and the width comes from the file's REAL aspect —
+  // hardcoding the width would deform the drawing if the art is replaced.
   float larguraMarca = 0.0f;
   { const char *cam = extras_caminho_marca_nome("trakt_wordmark");
     GLuint t = tex_obter_larg(cam, 160.0f);
@@ -4495,17 +4619,17 @@ static float cabecalhoComentarios(float x, float y, float a) {
         gfx_rect(m, t, GFX_MARCA, 0, 0, 0, 0.0f, 1, 1, 1, a); }
       larguraMarca += 14.0f;
     } }
-  // Sem a palavra "Comentários" ao lado do wordmark: o logo do trakt ja diz de
-  // quem sao, e o subtitulo logo abaixo ja diz o que sao. Eram tres rotulos
-  // para uma coisa so.
+  // Without the word "Comentários" beside the wordmark: the trakt logo already
+  // says whose they are, and the subtitle right below already says what they
+  // are. That was three labels for one thing.
   (void)larguraMarca;
   yy += 46.0f;
   { TxtLinha ls = txt_linha(TXT_COND_DET_META2, "Avaliações do Trakt", 179, 179, 179, 255);
     txt_desenhar_alpha(ls, x, yy, a * 0.95f); }
   yy += 44.0f;
 
-  // As duas pilulas. Em FILME so existe a da serie — nao ha episodio —, entao a
-  // fileira inteira some em vez de mostrar um controle morto.
+  // The two pills. In a MOVIE only the series one exists — there is no
+  // episode —, so the whole row disappears instead of showing a dead control.
   if (ehSerie()) {
     float px = x;
     int k;
@@ -4513,40 +4637,41 @@ static float cabecalhoComentarios(float x, float y, float a) {
     for (k = 0; k < 2; k++) {
       float w = larguraPilulaCom(rotuloPilulaCom(k));
       GfxRect r = { px, yy, w, COM_PILL_H };
-      // MEDIDO na referencia: a pilula ESCOLHIDA e BRANCA com texto escuro, e a
-      // outra e #2D2D2D com texto branco. E o oposto das pilulas de temporada,
-      // onde a escolhida continua escura e so o texto embranquece — sao dois
-      // componentes com regras proprias, e eu tinha aplicado a regra errada
-      // aqui.
+      // MEASURED on the reference: the CHOSEN pill is WHITE with dark text, and the
+      // other is #2D2D2D with white text. It is the opposite of the season
+      // pills, where the chosen one stays dark and only the text turns white —
+      // they are two components with their own rules, and I had applied the
+      // wrong rule here.
       //
-      // Por isso o FOCO nao pode ser a inversao: a inversao ja e o estado
-      // "escolhida". Fica o anel branco, que e a outra linguagem de foco do app
-      // e nao colide com nada.
+      // That is why FOCUS cannot be the inversion: the inversion is already
+      // the "chosen" state. What remains is the white ring, which is the app's
+      // other focus language and collides with nothing.
       float f = (nivel >= 1 && foco.fileira == fileira && foco.coluna == k)
                 ? animFoco[fileira][k] : 0.0f;
       int sel = (comentEp == k);
-      // FOCO: anel branco na pilula ESCURA, CRESCIMENTO na pilula branca.
+      // FOCUS: white ring on the DARK pill, GROWTH on the white pill.
       //
-      // Anel branco em volta de preenchimento branco deixa uma folga escura
-      // entre os dois, e essa folga e o "halo estranho" — dois brancos
-      // separados por uma linha preta, que nao le como foco nem como selecao.
-      // Na pilula ja invertida o foco se marca pelo TAMANHO, que e a mesma
-      // linguagem medida nos botoes circulares do heroi.
+      // A white ring around a white fill leaves a dark gap between the two,
+      // and that gap is the "weird halo" — two whites separated by a black
+      // line, which reads neither as focus nor as selection. On the already
+      // inverted pill the focus is marked by SIZE, which is the same language
+      // measured on the hero's circular buttons.
       //
-      // REVISTO em 16/09/2026 (regra de NV_COR_FOCO, layout.h): o FOCO e a
-      // pilula preenchida na cor de realce com texto escuro, sem anel. A
-      // pilula ESCOLHIDA sem foco marca-se pela borda #6e6e6e (3,9:1 sobre
-      // o fundo) — "onde voce esta" e "onde esta o foco" sao
-      // duas coisas, e branco e so a segunda. Antes a escolhida era branca e
-      // a focada tinha anel; com o foco tambem branco seriam dois brancos.
-      // CORRIGIDO em 16/09/2026, o dono olhando a captura: "aqui tem que ser
-      // fill quando selecionado e nao o contorno". A escolhida-sem-foco era
-      // contorno #6e6e6e, e contorno e justamente o que a regra proibe.
+      // REVISED on 16/09/2026 (NV_COR_FOCO rule, layout.h): FOCUS is the pill
+      // filled in the highlight color with dark text, no ring. The CHOSEN pill
+      // without focus is marked by the #6e6e6e border (3.9:1 over the
+      // background) — "where you are" and "where the focus is" are
+      // two things, and white is only the second. Before, the chosen one was
+      // white and the focused one had a ring; with the focus also white there
+      // would be two whites.
+      // FIXED on 16/09/2026, the owner looking at the screenshot: "here it has
+      // to be fill when selected and not the outline". The chosen-without-focus
+      // was a #6e6e6e outline, and outline is precisely what the rule forbids.
       //
-      // Os TRES estados viraram tres PREENCHIMENTOS da mesma familia, como a
-      // barra de abas da Biblioteca: realce cheio na focada, realce a 60% na
-      // escolhida em repouso, #2D2D2D na que nao e nenhuma das duas. Sao tres
-      // degraus de brilho bem separados, e nenhum deles e um anel.
+      // The THREE states became three FILLS of the same family, like the
+      // Library's tab bar: full highlight on the focused one, highlight at 60%
+      // on the chosen one at rest, #2D2D2D on the one that is neither. They are
+      // three well-separated brightness steps, and none of them is a ring.
       { float cresce = 1.0f + 0.07f * f;
         float dw = r.w * (cresce - 1.0f), dh = r.h * (cresce - 1.0f);
         GfxRect rc = { r.x - dw * 0.5f, r.y - dh * 0.5f, r.w + dw, r.h + dh };
@@ -4558,11 +4683,12 @@ static float cabecalhoComentarios(float x, float y, float a) {
                         gfx_cor(rc, NV_RAIO_PILL, ar * 0.6f, ag * 0.6f,
                                 ab * 0.6f, a); }
         r = rc; }
-      // A TINTA DO TEXTO E CALCULADA, nao cravada: a cor de realce e escolha
-      // da pessoa nos Ajustes, e com um realce escuro o preto sobre os 60%
-      // dele seria o mesmo defeito de contraste ao contrario. Luminancia
-      // Rec.709 da superficie que o texto vai pisar, em DEGRAU no meio da
-      // mola (f > 0.5) porque a linha ja rasterizada nao muda de cor.
+      // THE TEXT INK IS COMPUTED, not hardcoded: the highlight color is the
+      // person's choice in Settings, and with a dark highlight black over its
+      // 60% would be the same contrast defect in reverse. Rec.709 luminance of
+      // the surface the text will land on, as a STEP in the middle of the
+      // spring (f > 0.5) because an already rasterized line does not change
+      // color.
       { float ar, ag, ab, ls; int cor;
         ajustes_acento(&ar, &ag, &ab);
         if (f > 0.5f)   ls = 0.2126f*ar + 0.7152f*ag + 0.0722f*ab;
@@ -4583,8 +4709,8 @@ static void desenhaComentarios(float x, float y, float a) {
   int n = daSerie ? extras_n_comentarios() : extras_n_comentarios_ep();
   int i;
   y = cabecalhoComentarios(x, y, a);
-  // Carregando e "nao ha" sao a MESMA lista vazia; sem separar os dois o
-  // episodio parecia nunca ter comentario nenhum.
+  // Loading and "there is none" are the SAME empty list; without separating the
+  // two, the episode seemed never to have any comment at all.
   if (n == 0) {
     const char *msg = (!daSerie && extras_comentarios_ep_carregando())
                     ? "Carregando comentários…"
@@ -4593,29 +4719,29 @@ static void desenhaComentarios(float x, float y, float a) {
     txt_desenhar_alpha(l, x, y, a * 0.9f);
     return;
   }
-  // TODOS os cartoes, nao tres: os outros que o Trakt manda ficavam
-  // inalcancaveis. Quem limita o que aparece e o recorte lateral abaixo, e quem
-  // traz os de fora da tela e a rolagem horizontal da fileira.
+  // ALL the cards, not three: the others Trakt sends were unreachable. What
+  // limits what appears is the side clipping below, and what brings those
+  // off-screen is the row's horizontal scroll.
   for (i = 0; i < n; i++) {
     float cx = x + i * (COM_CARD_W + COM_CARD_GAP) - scrollSec[SEC_COMENTARIOS];
     GfxRect card = { cx, y, COM_CARD_W, COM_CARD_H };
     int foc = (nivel >= 1 && foco.fileira == SEC_COMENTARIOS &&
                foco.coluna - nPilulasCom() == i);
     float px, larg;
-    // Fora da tela dos dois lados: nem desenha. Sao ate 8 cartoes de 722 px, e
-    // pintar os que ninguem ve custa preenchimento num aparelho onde ele e o
-    // recurso escasso.
+    // Off screen on both sides: don't even draw. There are up to 8 cards of 722
+    // px, and painting those nobody sees costs fill rate on a device where it
+    // is the scarce resource.
     if (cx > NV_TELA_W || cx + COM_CARD_W < 0.0f) continue;
     char rodape[64];
     px = cx + COM_PAD; larg = COM_CARD_W - COM_PAD * 2;
-    // FOCO PREENCHIDO, NAO CONTORNADO. Era um anel na cor de realce em volta
-    // do cartao; o dono mandou tirar o contorno daqui tambem. O cartao em foco
-    // vira a superficie clara #F5F5F5 e as tres linhas de texto invertem —
-    // mesma lingua do resto do app (folha de fontes, painel lateral, Agenda).
+    // FILLED FOCUS, NOT OUTLINED. It was a ring in the highlight color around
+    // the card; the owner had the outline removed here too. The focused card
+    // becomes the light surface #F5F5F5 and the three lines of text invert —
+    // same language as the rest of the app (font sheet, side panel, Agenda).
     //
-    // A troca e em DEGRAU e nao interpolada: `txt_linha` guarda a linha ja
-    // rasterizada na cor pedida, entao uma cor que varia por quadro seria uma
-    // entrada nova de cache por quadro.
+    // The swap is a STEP and not interpolated: `txt_linha` keeps the line
+    // already rasterized in the requested color, so a color varying per frame
+    // would be a new cache entry per frame.
     moldura(card, 20.0f, a);
     int tintaEsc = 1;   // tinta escura sobre o foco (realce claro); 0 = clara
     if (foc) { float fr, fg, fb; tintaEsc = ajustes_acento_tinta(&fr, &fg, &fb) < 0.5f;
@@ -4630,8 +4756,8 @@ static void desenhaComentarios(float x, float y, float a) {
                                     foc ? (tintaEsc ? 20 : 255) : 248, 255, larg);
       txt_desenhar_alpha(lu, px, y + COM_PAD, a); }
 
-    // O texto para ANTES do rodape: sem o teto de linhas ele passava por cima
-    // das curtidas. 6 linhas de 30 terminam em 246; o rodape comeca em 288.
+    // The text stops BEFORE the footer: without the line cap it went over the
+    // likes. 6 lines of 30 end at 246; the footer starts at 288.
     txt_bloco(TXT_COND_DET_META2, daSerie ? extras_comentario_texto(i)
                                      : extras_comentario_ep_texto(i),
               foc ? (tintaEsc ? 45 : 235) : 190, foc ? (tintaEsc ? 47 : 236) : 195, foc ? (tintaEsc ? 52 : 240) : 205,
@@ -4652,17 +4778,18 @@ static void desenhaComentarios(float x, float y, float a) {
   }
 }
 
-// --- AS DUAS SECOES SOB DEMANDA ---------------------------------------------
+// --- THE TWO ON-DEMAND SECTIONS ---------------------------------------------
 //
-// A CHAMADA: o que a secao mostra antes de alguem entrar nela. Tres linhas na
-// MESMA tipografia e nos MESMOS vaos que o cabecalho dos dois modulos usa
-// (TXT_HEADLINE, depois TXT_DET_META2), para o titulo nao dar um pulo quando o
-// painel de verdade nascer por cima dela — so o corpo aparece embaixo.
+// THE TEASER: what the section shows before anyone enters it. Three lines in
+// the SAME typography and the SAME gaps that the header of the two modules uses
+// (TXT_HEADLINE, then TXT_DET_META2), so the title doesn't jump when the real
+// panel is born on top of it — only the body appears below.
 //
-// A terceira linha diz o CUSTO. Nao e desculpa tecnica vazada para a tela: e a
-// resposta a pergunta que o desenho levanta sozinho ("por que isto esta vazio
-// se tudo o mais ja carregou?"). O mesmo que a secao de comentarios responde
-// com o seletor "Série | Episódio", que tambem so busca quando escolhido.
+// The third line states the COST. It is not a technical excuse leaked onto the
+// screen: it is the answer to the question the drawing raises by itself ("why
+// is this empty if everything else has already loaded?"). The same one the
+// comments section answers with the "Série | Episódio" selector, which also
+// only fetches when chosen.
 static float desenhaChamada(float x, float y, const char *titulo,
                             const char *fonte, const char *custo, float a) {
   TxtLinha lt = txt_linha(TXT_COND_HEADLINE, i18n(titulo), 255, 255, 255, 255);
@@ -4676,19 +4803,20 @@ static float desenhaChamada(float x, float y, const char *titulo,
   return lt.h + 6.0f + lf.h + 10.0f + lc.h;
 }
 
-// OS TRES GRAFICOS, empilhados. Cada um devolve o que ocupou — e a unica forma
-// de saber a altura, porque ela depende do texto que coube e de quantos
-// episodios responderam.
+// THE THREE CHARTS, stacked. Each returns what it occupied — the only way to
+// know the height, because it depends on the text that fit and on how many
+// episodes answered.
 //
-// O `a` da pagina nao e repassado: os modulos desenham com txt_desenhar e
-// gfx_cor de alfa proprio, sem parametro de opacidade. Nao e problema aqui
-// porque estas secoes ficam a ~1900 px do topo do documento e so aparecem com
-// a pagina ja assentada (pg == 1); a abertura da tela nunca as mostra.
+// The page's `a` is not passed on: the modules draw with txt_desenhar and
+// gfx_cor with their own alpha, with no opacity parameter. It is not a problem
+// here because these sections sit ~1900 px from the top of the document and
+// only show with the page already settled (pg == 1); opening the screen never
+// shows them.
 static float desenhaAudiencia(int banda, float x, float y, float a) {
   GfxRect r = { x, y, NV_TELA_W - NV_DETP_X * 2, 0.0f };
-  // A CHAMADA fica so na PRIMEIRA banda: as outras duas nem existem antes de
-  // alguem entrar (secaoN devolve 0), entao repetir o aviso tres vezes seria
-  // tres vezes o mesmo paragrafo sobre a mesma coisa.
+  // The TEASER stays only in the FIRST band: the other two don't even exist
+  // before someone enters (secaoN returns 0), so repeating the notice three
+  // times would be three times the same paragraph about the same thing.
   if (!audAberta)
     return desenhaChamada(x, y, "Audiência da temporada",
                           "Quem marcou cada episódio no Trakt — não é a audiência geral",
@@ -4699,11 +4827,12 @@ static float desenhaAudiencia(int banda, float x, float y, float a) {
   return serieaud_digital(r);
 }
 
-// FRASES A ESQUERDA, FICHA A DIREITA. Sao duas fontes diferentes (Wikiquote e
-// Wikidata) com coberturas MUITO diferentes — 11 de 14 filmes tem frases, 2 de
-// 12 series; a ficha do Wikidata quase sempre tem algum campo —, e e por isso
-// que elas ficam lado a lado e nao uma sob a outra: a coluna da direita e o que
-// impede a secao de ser uma tela inteira com uma linha de "nao tem" no meio.
+// QUOTES ON THE LEFT, FACT SHEET ON THE RIGHT. They are two different sources
+// (Wikiquote and Wikidata) with VERY different coverage — 11 of 14 movies have
+// quotes, 2 of 12 series; the Wikidata sheet almost always has some field —,
+// and that is why they sit side by side and not one under the other: the right
+// column is what keeps the section from being a whole screen with a single
+// "there is none" line in the middle.
 static float desenhaFrases(float x, float y, float a) {
   GfxRect q = { x, y, FR_COL_W, 0.0f };
   GfxRect f = { x + FR_COL_W + FR_COL_GAP, y,
@@ -4719,8 +4848,8 @@ static float desenhaFrases(float x, float y, float a) {
   return hq > hf ? hq : hf;
 }
 
-// PONTEIRO (#99). r < 0 = botao `c` do hero (nivel 0); senao secao r, coluna
-// c (nivel 1) — as mesmas variaveis que as setas mexem em detail_evento.
+// POINTER (#99). r < 0 = hero button `c` (level 0); otherwise section r,
+// column c (level 1) — the same variables the arrows change in detail_evento.
 static void ponteiroDetalhe(int r, int c) {
   if (r < 0) {
     if (c < 0 || c >= nBotoes()) return;
@@ -4731,8 +4860,8 @@ static void ponteiroDetalhe(int r, int c) {
   nivel = 1;
   foco.fileira = r; foco.coluna = c; foco.colunaLembrada[r] = c;
 }
-// Altura da area clicavel de um item da secao; 0 = secao que o ponteiro nao
-// foca por item (desenho unico, lista interna com foco proprio).
+// Height of the clickable area of a section item; 0 = a section the pointer
+// does not focus per item (single drawing, internal list with its own focus).
 static float alturaAlvo(int r) {
   switch (r) {
     case SEC_TEMPORADAS: return NV_DETP_TEMP_H;
@@ -4747,18 +4876,18 @@ static float alturaAlvo(int r) {
 
 static void desenhaSecao(int r, float a, Uint32 agora) {
   int n = secaoN(r);
-  // Aba de informacao que nao seja "Criador e elenco": o web TROCA o conteudo
-  // da secao (avaliacoes por episodio, fileira de similares, trailer). Nenhum
-  // desses dados existe no catalogo nativo, e o web mostra exatamente esta
-  // linha quando o dado falta (`.series-insight-empty`).
+  // Info tab other than "Criador e elenco": the web SWAPS the section's
+  // content (per-episode ratings, row of similar titles, trailer). None of
+  // that data exists in the native catalog, and the web shows exactly this
+  // line when the data is missing (`.series-insight-empty`).
   //
-  // Trocar, e nao sobrepor: na primeira captura do aparelho a mensagem saia POR
-  // CIMA dos avatares do elenco, e as duas coisas ficavam ilegiveis.
+  // Swap, and not overlay: on the first capture from the device the message
+  // came out ON TOP of the cast avatars, and both became illegible.
   { int aba = abaIdDe(abaInfo);
     float yAba = NV_DETP_EL_Y - scrollY + 40.0f;
     if (r == SEC_ELENCO && aba == ABA_AVALIACOES) {
-      // Serie com notas por episodio mostra o painel do web; o resto (filme, ou
-      // serie sem essa fonte) cai nos cartoes de nota.
+      // A series with per-episode ratings shows the web's panel; the rest (movie, or
+      // a series without that source) falls back to the rating cards.
       if (ehSerie() && extras_n_temporadas() > 0)
         desenhaNotasEpisodio(NV_DETP_X, yAba, a);
       else
@@ -4775,26 +4904,26 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
       desenhaComentarios(NV_DETP_X, yAba, a); return;
     } }
   if (n <= 0) return;
-  // FILME le o layout empilhado; SERIE mantem as coordenadas medidas. Note que
-  // na serie o topo do GRUPO e o y de DESENHO sao numeros diferentes (o grupo
-  // de temporadas comeca em 1080 e a pilula e desenhada em 1160), por isso as
-  // duas constantes coexistem em vez de uma sair da outra.
+  // MOVIE reads the stacked layout; SERIES keeps the measured coordinates. Note
+  // that on the series the GROUP's top and the DRAWING y are different numbers
+  // (the seasons group starts at 1080 and the pill is drawn at 1160), which is
+  // why the two constants coexist instead of one coming from the other.
   float y;
   if (!ehSerie()) y = conteudoSec[r];
   else switch (r) {
     case SEC_TEMPORADAS: y = NV_DETP_TEMP_Y; break;
     case SEC_EPISODIOS:  y = NV_DETP_EP_Y;   break;
     case SEC_ABAS_INFO:  y = NV_DETP_ABA_Y;  break;
-    // A SECAO DO TRAKT E EMPILHADA, nao medida: ela vem DEPOIS do elenco e a
-    // altura do elenco varia (nome comprido quebra em duas linhas). O `default`
-    // abaixo mandava ela para NV_DETP_EL_Y, que e o y do PROPRIO elenco — por
-    // isso ela era desenhada por cima dos avatares.
+    // THE TRAKT SECTION IS STACKED, not measured: it comes AFTER the cast and the
+    // cast's height varies (a long name wraps onto two lines). The `default`
+    // below sent it to NV_DETP_EL_Y, which is the y of the CAST itself — that is
+    // why it was drawn over the avatars.
     //
-    // Consertar o recalcularLayout nao bastou: aquilo governa foco e rolagem, e
-    // este switch e quem escolhe onde DESENHAR. Eram dois numeros para o mesmo
-    // lugar, e so um deles tinha sido corrigido.
-    // Estudios e empilhado como os comentarios: vem DEPOIS da fileira da aba,
-    // e o `default` mandaria ele para o y do elenco — por cima dos avatares.
+    // Fixing recalcularLayout was not enough: that governs focus and scroll,
+    // and this switch is what chooses where to DRAW. They were two numbers for
+    // the same place, and only one of them had been fixed.
+    // Studios is stacked like the comments: it comes AFTER the tab's row, and
+    // the `default` would send it to the cast's y — over the avatars.
     case SEC_AUD_ARCO:
     case SEC_AUD_RADAR:
     case SEC_AUD_DIGITAL:
@@ -4806,24 +4935,24 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
   }
   y -= scrollY;
 
-  // TITULO DA SECAO ("Temporadas", "Elenco"), como a referencia. O port nao
-  // tinha cabecalho nenhum e as fileiras apareciam soltas, sem dizer o que
-  // eram. Fica ACIMA da fileira e some junto com ela na rolagem.
-  // So "Temporadas". A fileira de elenco ja e rotulada pela ABA acima dela
-  // ("Criador e elenco"), e um cabecalho "Elenco" logo abaixo dela dizia a
-  // mesma coisa duas vezes — na primeira tentativa os dois ainda se
-  // sobrepunham.
-  // Na SERIE so "Temporadas": a fileira de elenco ja e rotulada pela aba
-  // "Criador e elenco" logo acima, e um cabecalho "Elenco" abaixo dela dizia a
-  // mesma coisa duas vezes. No FILME nao ha abas, entao cada secao carrega o
-  // proprio nome — que e o que torna a pagina legivel sem a barra.
+  // SECTION TITLE ("Temporadas", "Elenco"), like the reference. The port had
+  // no header at all and the rows appeared loose, without saying what they
+  // were. It sits ABOVE the row and disappears along with it on scroll.
+  // Only "Temporadas". The cast row is already labeled by the TAB above it
+  // ("Criador e elenco"), and an "Elenco" header right below it said the same
+  // thing twice — on the first attempt the two even overlapped.
+  // On the SERIES only "Temporadas": the cast row is already labeled by the
+  // "Criador e elenco" tab right above, and an "Elenco" header below it said
+  // the same thing twice. On the MOVIE there are no tabs, so each section
+  // carries its own name — which is what makes the page legible without the bar.
   //
-  // Na SERIE nao ha cabecalho NENHUM. Havia "Temporadas" acima da fileira de
-  // pilulas; a referencia no aparelho nao tem: a pilula "Temporada 1" ja diz o
-  // que a fileira e, e o rotulo acima dela repetia a palavra duas vezes em
-  // linhas seguidas. No FILME cada secao continua carregando o proprio nome,
-  // porque la nao existe a barra de abas para dizer o que e o que.
-  { const char *cab = cabecalhoDe(r);   // na serie, so "Trailers"
+  // On the SERIES there is NO header AT ALL. There used to be "Temporadas"
+  // above the row of pills; the reference on the device doesn't have it: the
+  // "Temporada 1" pill already says what the row is, and the label above it
+  // repeated the word twice on consecutive lines. On the MOVIE each section
+  // still carries its own name, because there is no tab bar there to say what
+  // is what.
+  { const char *cab = cabecalhoDe(r);   // on the series, only "Trailers"
     if (cab) {
       TxtLinha lc = txt_linha(TXT_COND_HEADLINE, cab, 245, 248, 255, 255);
       txt_desenhar_alpha(lc, NV_DETP_X, y - lc.h - NV_DETF_CAB_GAP, a);
@@ -4831,14 +4960,15 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
   { float alt = alturaSecao(r);
     if (y > NV_TELA_H || y + alt < -40.0f) return; }
 
-  // O resumo da temporada ESCOLHIDA, acima das pilulas. Depois do culling (ele
-  // desenha acima de `y`, dentro da mesma faixa) e antes do laco de colunas,
-  // porque nao pertence a nenhuma pilula: e uma linha por FILEIRA. Em filme
-  // secaoN(SEC_TEMPORADAS) ja devolveu 0 e nao se chega aqui.
+  // The summary of the CHOSEN season, above the pills. After the culling (it
+  // draws above `y`, within the same strip) and before the column loop,
+  // because it belongs to no pill: it is one line per ROW. On a movie
+  // secaoN(SEC_TEMPORADAS) already returned 0 and we never get here.
   if (r == SEC_TEMPORADAS) resumoTemporada(NV_DETP_X, y, a);
 
-  // Na serie a secao de estudios/redes nao tem cabecalho externo — o titulo
-  // sai aqui, como o "trakt Comentarios" sai dentro da secao de comentarios.
+  // On the series the studios/networks section has no external header — the
+  // title comes out here, like the "trakt Comentarios" comes out inside the
+  // comments section.
   if (r == SEC_ESTUDIOS && ehSerie()) {
     TxtLinha lt = txt_linha(TXT_COND_DET_META2, "Redes e estúdios", 150, 154, 163, 255);
     txt_desenhar_alpha(lt, NV_DETP_X, y, a * 0.9f);
@@ -4871,8 +5001,8 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
         break;
       }
       case SEC_TRAILERS: desenhaTrailer(x, y, c, f, a); break;
-      // Reaproveitam o desenho que ja servia as ABAS da serie: e o mesmo
-      // conteudo, so que agora numa secao propria em vez de atras de uma aba.
+      // They reuse the drawing that already served the series TABS: it is the same
+      // content, only now in a section of its own instead of behind a tab.
       case SEC_RELACIONADOS:
         if (c == 0) {
           if (relacionadosCarregando()) desenhaEsqueletoRelacionados(y, a);
@@ -4880,10 +5010,10 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
         }
         break;
       case SEC_COMENTARIOS:  desenhaComentarios(NV_DETP_X, y, a); break;
-      // UMA VEZ SO, e nao uma por coluna: as colunas destas duas sao posicoes
-      // dentro de um desenho unico (o episodio em destaque, a frase em
-      // destaque), como os cartazes de "Mais como este" no filme. A altura
-      // medida volta para o empilhamento do proximo quadro.
+      // ONCE ONLY, and not once per column: the columns of these two are positions
+      // inside a single drawing (the featured episode, the featured quote),
+      // like the "Mais como este" posters on the movie. The measured height goes
+      // back to the next frame's stacking.
       case SEC_AUD_ARCO:
       case SEC_AUD_RADAR:
       case SEC_AUD_DIGITAL:
@@ -4904,10 +5034,10 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
 
 }
 
-// A estrutura da pagina aparece enquanto o Cinemeta responde. Nao entra em
-// secaoN(): esqueleto nao recebe foco nem inventa itens. Ele ocupa exatamente
-// as coordenadas finais de temporadas/episodios, de modo que a resposta apenas
-// preenche os blocos e nao desloca a pagina sob o controle remoto.
+// The page's structure shows while Cinemeta answers. It does not enter
+// secaoN(): a skeleton gets no focus and invents no items. It takes exactly
+// the final coordinates of the seasons/episodes, so the answer only fills in
+// the blocks and doesn't shift the page under the remote control.
 static void desenhaEsqueletoEpisodios(float a) {
   int c;
   float yt, ye;
@@ -4944,9 +5074,9 @@ static void desenhaEsqueletoEpisodios(float a) {
   }
 }
 
-// RECOMENDACOES do filme: cinco cartazes e a linha de titulo, nas coordenadas
-// finais. Mesma regra do esqueleto de episodios — ocupa exatamente o lugar que
-// o conteudo vai ocupar, para a chegada da resposta so preencher.
+// The movie's RECOMMENDATIONS: five posters and the title line, at the final
+// coordinates. Same rule as the episodes skeleton — it takes exactly the place
+// the content will take, so the arrival of the answer only fills in.
 static void desenhaEsqueletoRelacionados(float y, float a) {
   int c;
   if (y > NV_TELA_H || y + REL_CARD_H < -40.0f) return;
@@ -4962,8 +5092,8 @@ static void desenhaEsqueletoRelacionados(float y, float a) {
   }
 }
 
-// Mesma ideia para o ELENCO do filme: seis avatares e as duas linhas de texto
-// nas coordenadas finais, com o cabecalho "Elenco" no lugar dele.
+// Same idea for the movie's CAST: six avatars and the two text lines at
+// the final coordinates, with the "Elenco" header in its place.
 static void desenhaEsqueletoElenco(float a) {
   if (!elencoCarregando()) return;
   float y = conteudoSec[SEC_ELENCO] - scrollY;
@@ -4982,12 +5112,12 @@ static void desenhaEsqueletoElenco(float a) {
   }
 }
 
-// FICHA DA PESSOA — a tela que o web chama de castDetailScreen. Ocupa a tela
-// inteira sobre um fundo opaco, com a foto e a bio a esquerda e a filmografia
-// em cartoes de poster a direita. Nao ha layout medido do web para copiar aqui
-// (a tela do web e uma pagina rolavel de largura fluida), entao as medidas
-// seguem as que esta tela ja usa: gutter de 96, poster de 212x318, cartao com
-// o mesmo raio dos outros.
+// PERSON SHEET — the screen the web calls castDetailScreen. It takes the whole
+// screen over an opaque background, with the photo and bio on the left and the
+// filmography in poster cards on the right. There is no measured web layout to
+// copy here (the web screen is a scrollable page of fluid width), so the
+// measurements follow those this screen already uses: gutter of 96, poster of
+// 212x318, card with the same radius as the others.
 
 static void desenhaPessoa(float a) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
@@ -5063,9 +5193,9 @@ static void desenhaPessoa(float a) {
 
 void detail_desenhar(Uint32 agora) {
   if (!aberto) return;
-  // COR VIVA: a pagina do titulo manda na cor, acima da home que pode estar
-  // desenhada por baixo (a prioridade resolve o mesmo quadro). A chave e a
-  // MESMA arte que o fundo pede em tela cheia logo abaixo.
+  // LIVE COLOR: the title page rules the color, above the home that may be
+  // drawn underneath (the priority resolves the same frame). The key is the
+  // SAME art the background asks for at full screen right below.
   { const char *cv = arteDe(idx), *lg = logoDe(idx);
     if (cv) corviva_definir(cv, CORVIVA_DETALHE);
     if (lg) corviva_definir_logo(lg, CORVIVA_DETALHE); }
@@ -5073,36 +5203,38 @@ void detail_desenhar(Uint32 agora) {
 
   if (!detail_cobre_tela()) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-    gfx_cor(tela, 0.0f, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, s);   // #0d0d0d, o fundo do web
-    // Imersiva: a MESMA luz que main.c pinta depois do clear, subindo junto
-    // com o fundo. Sem ela, no quadro em que o detalhe passa a cobrir a tela
-    // (a home deixa de ser desenhada) a luz de baixo aparecia de uma vez.
+    gfx_cor(tela, 0.0f, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, s);   // #0d0d0d, the web's background
+    // Immersive: the SAME light that main.c paints after the clear, rising along
+    // with the background. Without it, on the frame where the detail starts to
+    // cover the screen (the home stops being drawn) the light underneath
+    // appeared all at once.
     gfx_ambiente(s);
   }
   gfx_sem_recorte();
 
-  // --- backdrop full-bleed --------------------------------------------------
-  // A tela de detalhe e uma imagem de 1920x1080 em (0,0) com a vinheta por cima;
-  // nao ha cartao, nem moldura, nem titulos vizinhos.
+  // --- full-bleed backdrop --------------------------------------------------
+  // The detail screen is a 1920x1080 image at (0,0) with the vignette on top;
+  // there is no card, no frame, no neighboring titles.
   //
-  // O BACKDROP NAO CRESCE A PARTIR DO CARD. Era o ultimo resto do voo do app da
-  // Apple: o retangulo saia de item.rect e se abria ate a tela. O dono descreveu
-  // o comportamento certo — "so os posters descem e mantem o background, e o
-  // background e a arte do filme selecionado" — e voar o retangulo e o oposto
-  // disso: a arte entra pequena e cresce, em vez de ja estar la.
+  // THE BACKDROP DOES NOT GROW FROM THE CARD. It was the last remnant of the
+  // Apple app's flight: the rectangle came out of item.rect and opened up to
+  // the screen. The owner described the right behavior — "only the posters go
+  // down and keep the background, and the background is the art of the selected
+  // movie" — and flying the rectangle is the opposite of that: the art comes in
+  // small and grows, instead of already being there.
   //
-  // Agora a arte ocupa a tela desde o primeiro quadro e so ganha opacidade. Quem
-  // se move sao as fileiras da home, que descem (ver home_desenhar, que le o
-  // detail_progresso).
-  // O FUNDO NAO TROCA: ele CONTINUA. O hero da home ja mostrava a arte deste
-  // mesmo titulo, entao o backdrop do detalhe nasce no rect exato em que ela
-  // estava e cresce dali ate a tela cheia, sem piscar e sem crossfade — com o
-  // hero em tela cheia os dois rects sao praticamente o mesmo e o olho nao ve
-  // movimento nenhum, so o texto se rearranjando. Antes a arte entrava do zero
-  // ganhando opacidade sobre a arte identica que ja estava la, o que dava um
-  // clarao no meio da transicao.
+  // Now the art takes the screen from the first frame and only gains opacity.
+  // What moves are the home's rows, which go down (see home_desenhar, which
+  // reads detail_progresso).
+  // THE BACKGROUND DOES NOT SWAP: it CONTINUES. The home hero already showed
+  // this same title's art, so the detail backdrop is born in the exact rect it
+  // was in and grows from there to full screen, without flicker and without
+  // crossfade — with the full-screen hero the two rects are practically the
+  // same and the eye sees no movement at all, only the text rearranging.
+  // Before, the art came in from zero gaining opacity over the identical art
+  // that was already there, which gave a flash in the middle of the transition.
   GfxRect alvo; float aEntrada;
-  // TRAILER EM TELA CHEIA: a tela inteira e furo, nada da pagina por cima.
+  // FULL-SCREEN TRAILER: the whole screen is a hole, nothing from the page on top.
   if (trailer_cheia()) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     gfx_furo(tela);
@@ -5111,44 +5243,47 @@ void detail_desenhar(Uint32 agora) {
   backdropRect(&alvo, &aEntrada);
   const char *arte = arteDe(idx);
   int artePoster = arteDetalheEhPoster(idx);
-  // Backdrop em tela cheia: pede o teto de 1920. Com o teto comum de 960 a arte
-  // era decodificada com metade da resolucao e ampliada ao dobro na tela.
+  // Full-screen backdrop: asks for the 1920 cap. With the common cap of 960 the
+  // art was decoded at half resolution and enlarged to double on the screen.
   GLuint tex = arte ? tex_obter_hero(arte) : 0;
-  // Ao rolar, o web NAO desfoca a arte: ele a APAGA. Medido em
-  // `.series-detail-shell.detail-scrolled` — o backdrop vai a `opacity: 0.15` e
-  // a vinheta a 0, ambos em 0.8s cubic-bezier(.4,0,.2,1).
+  // On scroll, the web does NOT blur the art: it ERASES it. Measured in
+  // `.series-detail-shell.detail-scrolled` — the backdrop goes to `opacity: 0.15`
+  // and the vignette to 0, both in 0.8s cubic-bezier(.4,0,.2,1).
   //
-  // O VEU E DE TELA CHEIA e custava caro numa GPU que ja estava afogada em
-  // preenchimento (medido: clr=38,3ms com a CPU ociosa). Mas ele pinta
-  // #0d0d0d — que e EXATAMENTE a cor com que main.c limpa o quadro
-  // (NV_COR_FUNDO_*). Com a tela ja coberta pelo detalhe, embaixo dele nao ha
-  // home nem outra tela: ha o glClear. Pintar #0d0d0d sobre #0d0d0d nao muda
-  // um pixel, e a camada inteira sai.
+  // THE VEIL IS FULL SCREEN and was expensive on a GPU already drowning in fill
+  // (measured: clr=38.3ms with the CPU idle). But it paints #0d0d0d — which is
+  // EXACTLY the color main.c clears the frame with (NV_COR_FUNDO_*). With the
+  // screen already covered by the detail, there is no home or other screen
+  // underneath: there is the glClear. Painting #0d0d0d over #0d0d0d doesn't
+  // change a pixel, and the whole layer goes away.
   //
-  // Fica quando a tela NAO esta coberta: ai embaixo ha a home, e o veu e o que
-  // a apaga.
+  // It stays when the screen is NOT covered: there the home is underneath, and
+  // the veil is what erases it.
   if (pg > 0.01f && !detail_cobre_tela()) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     gfx_cor(tela, 0.0f, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, pg);
   }
-  // 4o parametro = forca da VINHETA, nao "foco". Vai a 0 junto com a rolagem,
-  // que e o par que faltava: o web apaga a arte para 15% E some com a vinheta
-  // ao mesmo tempo. Poster reserva usa composição contida, sem crop de capa.
+  // 4th parameter = strength of the VIGNETTE, not "focus". It goes to 0 along
+  // with the scroll, which is the missing pair: the web erases the art to 15%
+  // AND removes the vignette at the same time. The fallback poster uses a
+  // contained composition, with no cover crop.
   desenhaArteDetalhe(alvo, tex, arte, artePoster,
                      tex ? aEntrada * (1.0f - 0.85f * pg) : 1.0f, pg);
 
 
-  // O hero ROLA com o documento: ele nao some nem e substituido por um
-  // cabecalho fixo. Era isso que fazia a pagina do port parecer outra tela em
-  // vez da mesma tela rolada.
-  // O conteudo SOBE para o lugar enquanto aparece, no lugar de so surgir: e a
-  // contraparte do texto da home, que desce e apaga. Junto, le como um bloco
-  // trocando de arranjo, que e o que o dono pediu.
+  // The hero SCROLLS with the document: it neither disappears nor is replaced by
+  // a fixed header. That was what made the port's page look like another screen
+  // instead of the same screen scrolled.
+  // The content RISES into place while appearing, instead of just popping in:
+  // it is the counterpart of the home's text, which goes down and fades. Together
+  // it reads as one block changing arrangement, which is what the owner asked
+  // for.
   { float c = anim_suave(trailerCopy);
-    // Modo cinema: o bloco desce 220 px enquanto apaga; o logo pequeno entra
-    // no canto de baixo. As duas molas sao a mesma, entao o cruzamento e limpo.
-    // Com "Trocar arte" aberta o texto da pagina sai e fica a arte: o que se
-    // escolhe e o fundo, e ele precisa da tela (a tela desenha o logo).
+    // Cinema mode: the block goes down 220 px while fading; the small logo enters
+    // in the bottom corner. The two springs are the same, so the crossing is
+    // clean. With "Trocar arte" (Change art) open, the page text leaves and the
+    // art stays: what is being chosen is the background, and it needs the screen
+    // (the screen draws the logo).
     float ta = trocaarte_visivel();
     heroWeb(a2 * (1.0f - c) * (1.0f - ta), -scrollY + (1.0f - a2) * NV_TELA_H * 0.05f + c * 220.0f);
     if (c > 0.005f) logoCinema(c * a2);
@@ -5163,29 +5298,29 @@ void detail_desenhar(Uint32 agora) {
   desenhaEsqueletoEpisodios(pg);
   desenhaEsqueletoElenco(pg);
   for (int r = 0; r < N_SECOES; r++) desenhaSecao(r, pg, agora);
-  // POR CIMA de tudo: a ficha e outra tela, nao uma secao desta.
-  // O ponteiro (#99) nao alcanca a pagina por baixo de nenhuma das duas.
+  // ON TOP of everything: the sheet is another screen, not a section of this one.
+  // The pointer (#99) reaches the page underneath neither of the two.
   if (pessoaAberta) { ponteiro_camada(); desenhaPessoa(s); }
-  // E o menu de visto por cima da ficha tambem: ele e o ultimo a abrir.
+  // And the watched menu on top of the sheet too: it is the last to open.
   if (episodios_menu_aberto()) ponteiro_camada();
   episodios_menu_desenhar();
 }
 
 int detail_indice(void) { return idx; }
 int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; return v; }
-// Pedido de reproducao vindo de FORA da tela (OK no card de "Continuar
-// assistindo", issue #93): o quadro seguinte cai no mesmo ramo de
-// detail_pediu_reproduzir do app.c, com a pagina ja aberta por baixo.
+// Playback request coming from OUTSIDE the screen (OK on the "Continuar
+// assistindo" card, issue #93): the next frame falls into the same branch of
+// detail_pediu_reproduzir in app.c, with the page already open underneath.
 void detail_pedir_reproduzir(void) { pedReproduzir = 1; }
 int detail_pediu_abrir(void) { int v = pedAbrir; pedAbrir = -1; return v; }
 int detail_pediu_assistido(void) { int v = pedAssistido; pedAssistido = 0; return v; }
 int detail_pediu_marcar(void)     { int v = pedMarcar;     pedMarcar = 0;     return v; }
 int detail_pediu_fontes(void)     { int v = pedFontes;     pedFontes = 0;     return v; }
-// "Reproduzir desde o inicio" ainda cai no mesmo caminho do primario: o
-// roteador so sabe abrir o player no ponto salvo. Consumir o pedido aqui evita
-// que ele fique pendurado.
+// "Reproduzir desde o inicio" (Play from the beginning) still falls into the
+// same path as the primary: the router only knows how to open the player at
+// the saved point. Consuming the request here keeps it from hanging around.
 int detail_pediu_do_inicio(void)  { int v = pedDoInicio;   pedDoInicio = 0;   return v; }
 
-// Uma vez por pedido: a pagina saiu por CIMA e quer a barra superior no lugar.
-// app.c le depois de detail_aberto() virar 0.
+// Once per request: the page left through the TOP and wants the top bar in its
+// place. app.c reads it after detail_aberto() turns 0.
 int detail_pediu_menu(void) { int v = pediuMenu; pediuMenu = 0; return v; }

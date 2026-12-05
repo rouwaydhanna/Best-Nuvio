@@ -12,10 +12,10 @@ static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static LegendaCue *cues;
 static int nCues, ligada;
 static unsigned geracao;
-// A MAIOR DURACAO DO ARQUIVO, e o motivo dela existir esta em legenda_cues:
-// com os blocos ordenados por INICIO, achar os que estao vivos num instante
-// exige olhar para tras — e sem saber ate onde, "para tras" e o arquivo
-// inteiro, a cada quadro.
+// THE LONGEST DURATION IN THE FILE, and the reason it exists is in legenda_cues:
+// with blocks sorted by START, finding the ones alive at an instant
+// requires looking backwards — and without knowing how far, "backwards" is the whole file,
+// on every frame.
 static double maiorDur;
 
 static double tempo(const char *s) {
@@ -42,16 +42,16 @@ static void entidade(char *s) {
   *w=0;
 }
 
-// Teto de blocos. Nao existia, e para SRT nunca fez falta: um filme tem ~1200
-// legendas. Um ASS de anime tem as falas MAIS os letreiros, e ha arquivos de
-// karaoke com uma linha por SILABA — dezenas de milhares de eventos, a
-// sizeof(LegendaCue) cada um. Numa TV com pouca RAM isso e um jeito de morrer
-// por causa de um arquivo de legenda.
+// Cap on blocks. It did not exist, and for SRT it was never missed: a movie has ~1200
+// subtitles. An anime ASS has the lines PLUS the signs, and there are
+// karaoke files with one line per SYLLABLE — tens of thousands of events, at
+// sizeof(LegendaCue) each. On a TV with little RAM that is a way to die
+// because of a subtitle file.
 #define LEG_MAX_CUES 8000
 
-// Dobra o vetor quando `n` alcanca a capacidade. NULL quando nao ha mais para
-// onde crescer — o chamador para de ler e fica com o que ja tem, que e melhor
-// do que perder o arquivo inteiro.
+// Doubles the vector when `n` reaches the capacity. NULL when there is nowhere left
+// to grow — the caller stops reading and keeps what it already has, which is better
+// than losing the whole file.
 static LegendaCue *crescer(LegendaCue *v, int n, int *cap) {
   LegendaCue *nv;
   if (n < *cap) return v;
@@ -109,20 +109,20 @@ int legenda_extrair_srt(const char *corpo, LegendaCue **saida) {
 
 // --- ASS / SSA ---------------------------------------------------------------
 //
-// O que um ASS de fansub tem e um SRT nao tem: POSICAO (a fala embaixo, o
-// letreiro traduzido em cima do cartaz), ESTILO por fala (o italico do
-// pensamento), COR por estilo e varios eventos AO MESMO TEMPO. Sao essas
-// quatro coisas que o relato da issue #92 descreve como "pisca" e "some
-// metade das falas": o pipeline da TV ve um formato posicionado e desenha
-// como se fosse texto corrido.
+// What a fansub ASS has and an SRT does not: POSITION (the line at the bottom, the
+// translated sign over the poster), per-line STYLE (the italics of a
+// thought), COLOR per style and several events AT THE SAME TIME. These are the
+// four things that the issue #92 report describes as "flickers" and "half of the
+// lines disappear": the TV pipeline sees a positioned format and draws it
+// as if it were running text.
 //
-// O caminho de producao completo esta em assrender.c e usa libass quando
-// NV_ASS_LIBASS foi ligado no alvo (as dependencias estaticas sao preparadas
-// por tools/Dockerfile e tools/build-ass-wasm.sh). Este parser permanece como
-// fallback verificavel para SRT/VTT e para diagnostico quando uma faixa ASS
-// chega incompleta ou o backend nao esta presente. Nesse fallback o subconjunto
-// abaixo e intencionalmente pequeno; ele nao e usado quando libass aceitou o
-// documento original.
+// The full production path is in assrender.c and uses libass when
+// NV_ASS_LIBASS was turned on in the target (the static dependencies are prepared
+// by tools/Dockerfile and tools/build-ass-wasm.sh). This parser remains
+// as a verifiable fallback for SRT/VTT and for diagnostics when an ASS track
+// arrives incomplete or the backend is not present. In this fallback the subset
+// below is intentionally small; it is not used when libass accepted the
+// original document.
 
 #define ASS_MAX_ESTILOS 96
 
@@ -139,8 +139,8 @@ static char *trim(char *s) {
   return s;
 }
 
-// "&H00FF8000" ou "&HFF8000&" -> 0xRRGGBB. O ASS guarda BGR, e trocar os
-// canais aqui e o que impede um letreiro amarelo de sair azul.
+// "&H00FF8000" or "&HFF8000&" -> 0xRRGGBB. ASS stores BGR, and swapping the
+// channels here is what keeps a yellow sign from coming out blue.
 static int corAss(const char *s, int *rgb) {
   unsigned long v; char *fim;
   while (isspace((unsigned char)*s)) s++;
@@ -153,9 +153,9 @@ static int corAss(const char *s, int *rgb) {
   return 1;
 }
 
-// Alinhamento do SSA antigo (1..11, com 9/10/11 no meio da tela) para o \an do
-// ASS (1..9). Arquivos "[V4 Styles]" e a tag \a usam a tabela velha, e ler um
-// pelo outro poe a fala do rodape no meio da tela.
+// Alignment of the old SSA (1..11, with 9/10/11 in the middle of the screen) to the \an of
+// ASS (1..9). "[V4 Styles]" files and the \a tag use the old table, and reading one
+// as the other puts the footer line in the middle of the screen.
 static int anDeLegado(int a) {
   int col = ((a-1)%4)+1;      /* 1 esq, 2 centro, 3 dir */
   if (col>3) col=2;
@@ -164,7 +164,7 @@ static int anDeLegado(int a) {
   return col;                 /* base  -> 1,2,3 */
 }
 
-// Indice da coluna `nome` numa linha "Format: a, b, c". -1 se nao houver.
+// Index of the column `nome` in a "Format: a, b, c" line. -1 if there is none.
 static int colunaDe(const char *fmt, const char *nome) {
   const char *p = strchr(fmt,':');
   int i = 0;
@@ -184,9 +184,9 @@ static int colunaDe(const char *fmt, const char *nome) {
   return -1;
 }
 
-// Ponteiro para o campo `idx` de uma linha "Dialogue: a,b,c,...". O ULTIMO
-// campo (o texto) pode ter virgulas — quase sempre tem —, e por isso esta
-// funcao devolve o resto da linha em vez de recortar.
+// Pointer to the field `idx` of a "Dialogue: a,b,c,..." line. The LAST
+// field (the text) may have commas — almost always does —, and that is why this
+// function returns the rest of the line instead of cutting it out.
 static const char *campoAss(const char *linha, int idx) {
   const char *p = strchr(linha,':');
   int i;
@@ -207,8 +207,8 @@ static void copiaCampo(const char *p, char *dst, size_t tam) {
   dst[n]=0;
 }
 
-// Uma sequencia de tags entre chaves. Devolve 1 quando o evento deve ser
-// DESCARTADO (desenho vetorial).
+// A sequence of tags between braces. Returns 1 when the event must be
+// DISCARDED (vector drawing).
 static int tagsAss(const char *t, size_t n, LegendaCue *c) {
   size_t i = 0;
   int descarta = 0;
@@ -216,10 +216,10 @@ static int tagsAss(const char *t, size_t n, LegendaCue *c) {
     if (t[i] != '\\') { i++; continue; }
     i++;
     if (i >= n) break;
-    // A ORDEM DAS COMPARACOES E A CORRECAO: "an" antes de "a" (senao \an8 le
-    // como alinhamento legado 8), "pos" antes de "p" (senao \pos vira desenho
-    // vetorial e o evento inteiro some), e \c so quando vem colado no &H
-    // (senao \clip casa com a cor).
+    // THE ORDER OF THE COMPARISONS IS THE FIX: "an" before "a" (otherwise \an8 reads
+    // as legacy alignment 8), "pos" before "p" (otherwise \pos becomes a vector
+    // drawing and the whole event vanishes), and \c only when it comes right before &H
+    // (otherwise \clip matches as the color).
     if (!strncasecmp(t+i,"an",2) && i+2<n && isdigit((unsigned char)t[i+2])) {
       int a = t[i+2]-'0';
       if (a>=1 && a<=9) c->an = (short)a;
@@ -229,8 +229,8 @@ static int tagsAss(const char *t, size_t n, LegendaCue *c) {
       if (sscanf(t+i+4,"%f,%f",&x,&y)==2) { c->posX=x; c->posY=y; }
       i += 4;
     } else if (!strncasecmp(t+i,"move(",5)) {
-      // \move anima de (x1,y1) ate (x2,y2). Sem animacao, o lugar certo de
-      // parar e o INICIO: e onde o fansub quis que a linha aparecesse.
+      // \move animates from (x1,y1) to (x2,y2). Without animation, the right place to
+      // stop is the START: it is where the fansub wanted the line to appear.
       float x,y;
       if (sscanf(t+i+5,"%f,%f",&x,&y)==2) { c->posX=x; c->posY=y; }
       i += 5;
@@ -242,9 +242,9 @@ static int tagsAss(const char *t, size_t n, LegendaCue *c) {
       c->italico = (short)(t[i+1]=='1');
       i += 2;
     } else if ((t[i]=='b'||t[i]=='B') && i+1<n && isdigit((unsigned char)t[i+1])) {
-      // \b1 liga, \b0 desliga, \b700 e um peso — qualquer coisa acima de zero
-      // e "mais grosso que o normal", que e tudo o que este renderizador sabe
-      // fazer.
+      // \b1 turns on, \b0 turns off, \b700 is a weight — anything above zero
+      // is "bolder than normal", which is all this renderer knows how
+      // to do.
       c->negrito = (short)(atoi(t+i+1) > 0);
       i += 2;
     } else if ((t[i]=='c'||t[i]=='C') && i+1<n && (t[i+1]=='&'||t[i+1]=='H')) {
@@ -263,8 +263,8 @@ static int tagsAss(const char *t, size_t n, LegendaCue *c) {
   return descarta;
 }
 
-// Texto do evento -> texto desenhavel. Tira as tags, aplica as que este
-// renderizador entende e resolve \N (quebra dura), \n e \h.
+// Event text -> drawable text. Strips the tags, applies the ones this
+// renderer understands and resolves \N (hard break), \n and \h.
 static int textoAss(const char *bruto, char *dst, size_t tam, LegendaCue *c) {
   size_t w = 0;
   const char *s = bruto;
@@ -279,10 +279,10 @@ static int textoAss(const char *bruto, char *dst, size_t tam, LegendaCue *c) {
       continue;
     }
     if (*s=='\\' && (s[1]=='N'||s[1]=='n')) {
-      // \N e quebra dura. \n so quebra quando o arquivo pede quebra manual
-      // (WrapStyle 2) e, fora disso, o proprio libass trata como espaco — que
-      // e o que fazemos, porque quebrar onde o fansub nao quis parte a fala
-      // em duas linhas no meio de uma frase.
+      // \N is a hard break. \n only breaks when the file asks for a manual break
+      // (WrapStyle 2) and, otherwise, libass itself treats it as a space — which
+      // is what we do, because breaking where the fansub did not want it splits the line
+      // into two lines in the middle of a sentence.
       if (s[1]=='N') dst[w++]='\n';
       else if (w && dst[w-1]!=' ' && dst[w-1]!='\n') dst[w++]=' ';
       s += 2;
@@ -292,7 +292,7 @@ static int textoAss(const char *bruto, char *dst, size_t tam, LegendaCue *c) {
     dst[w++] = *s++;
   }
   dst[w]=0;
-  // Espaco solto nas pontas e comum depois de tirar as tags.
+  // A stray space at the ends is common after stripping the tags.
   { char *t = trim(dst); if (t!=dst) memmove(dst,t,strlen(t)+1); }
   return !descarta;
 }
@@ -302,9 +302,9 @@ int legenda_eh_ass(const char *corpo) {
   if (!corpo) return 0;
   if ((unsigned char)corpo[0]==0xef && (unsigned char)corpo[1]==0xbb &&
       (unsigned char)corpo[2]==0xbf) corpo += 3;
-  // Cabecalho OU eventos: ha arquivo servido sem [Script Info] e ha arquivo
-  // com a secao e sem nenhum Dialogue. Qualquer um dos dois ja descarta o
-  // caminho do SRT, que exige "-->" na linha de tempo.
+  // Header OR events: there are files served without [Script Info] and files
+  // with the section and no Dialogue at all. Either one already rules out the
+  // SRT path, which requires "-->" on the time line.
   p = corpo;
   while (*p) {
     const char *q = p;
@@ -313,9 +313,9 @@ int legenda_eh_ass(const char *corpo) {
         !strncasecmp(q, "[Events]", 8) ||
         !strncasecmp(q, "[V4+ Styles]", 13) ||
         !strncasecmp(q, "[V4 Styles]", 12)) return 1;
-    // Alguns servidores entregam um ASS/SSA reduzido, sem seções. A detecção
-    // precisa acompanhar o parser (case-insensitive e aceitando recuo), senão
-    // `dialogue:` cai no caminho SRT e desaparece sem diagnóstico.
+    // Some servers deliver a reduced ASS/SSA, without sections. The detection
+    // has to follow the parser (case-insensitive and accepting indentation), otherwise
+    // `dialogue:` falls into the SRT path and disappears without a diagnostic.
     if (!strncasecmp(q, "Dialogue:", 9)) return 1;
     p = strchr(p, '\n');
     if (!p) break;
@@ -375,9 +375,9 @@ int legenda_extrair_ass(const char *corpo, LegendaCue **saida) {
     }
     if (secao==2) {
       if (!strncasecmp(linha,"Format:",7)) {
-        // As colunas de Style: NAO sao fixas — o SSA v4 tem TertiaryColour
-        // onde o ASS v4+ tem OutlineColour, e ler por posicao fixa troca a cor
-        // da fala pela cor do contorno em metade dos arquivos.
+        // The Style: columns are NOT fixed — SSA v4 has TertiaryColour
+        // where ASS v4+ has OutlineColour, and reading by fixed position swaps the color
+        // of the line with the outline color in half of the files.
         int k;
         temFmtEstilo=1;
         k=colunaDe(linha,"Name");          if(k>=0) cNome=k;
@@ -406,9 +406,9 @@ int legenda_extrair_ass(const char *corpo, LegendaCue **saida) {
       }
       continue;
     }
-    // Ha SSA reduzido sem secoes nem Format: em addons antigos. Quando a
-    // linha ja se identifica como Dialogue, os indices padrao acima bastam;
-    // em qualquer outro lugar preservamos a separacao normal das secoes.
+    // There is reduced SSA with no sections or Format: in old addons. When the
+    // line already identifies itself as Dialogue, the default indices above are enough;
+    // anywhere else we preserve the normal separation of sections.
     if (secao!=3 && strncasecmp(linha,"Dialogue:",9)) continue;
 
     if (!strncasecmp(linha,"Format:",7)) {
@@ -419,8 +419,8 @@ int legenda_extrair_ass(const char *corpo, LegendaCue **saida) {
       k=colunaDe(linha,"Text");  if(k>=0) cTexto=k;
       continue;
     }
-    // "Comment:" e a linha que o fansub DESLIGOU. Desenha-la e mostrar o
-    // rascunho de quem traduziu.
+    // "Comment:" is the line the fansub TURNED OFF. Drawing it is showing the
+    // translator's draft.
     if (strncasecmp(linha,"Dialogue:",9)) continue;
     {
       char ini[64],fim[64],nomeEst[72],texto[768];
@@ -444,8 +444,8 @@ int legenda_extrair_ass(const char *corpo, LegendaCue **saida) {
             c.italico=(short)est[i].italico; c.cor=est[i].cor;
             break;
           } }
-      // As tags da PROPRIA LINHA vem depois do estilo e mandam nele: e assim
-      // que um {\i1} num dialogo normal vira pensamento.
+      // The tags of the LINE ITSELF come after the style and override it: that is how
+      // a {\i1} in a normal dialogue becomes a thought.
       if (!textoAss(pt,texto,sizeof texto,&c)) continue;
       if (!texto[0]) continue;
       c.inicio=a; c.fim=b; c.resX=resX; c.resY=resY; c.ordem=n;
@@ -456,9 +456,9 @@ int legenda_extrair_ass(const char *corpo, LegendaCue **saida) {
   }
   free(buf);
   if (!n) { free(v); return 0; }
-  // ORDENA POR TEMPO. O arquivo costuma vir em ordem, mas "costuma" nao serve
-  // de invariante para a busca binaria de legenda_cues — e ASS com letreiros
-  // inseridos depois da traducao sai fora de ordem com frequencia.
+  // SORT BY TIME. The file usually comes in order, but "usually" will not do
+  // as an invariant for legenda_cues' binary search — and an ASS with signs
+  // inserted after the translation comes out of order often.
   qsort(v,(size_t)n,sizeof *v,cmpCue);
   *saida=v; return n;
 }
@@ -484,15 +484,15 @@ static void *baixar(void *u) {
     assrender_geracao(geracao);
   }
   pthread_mutex_unlock(&trava);
-  /* O parser legado continua preenchendo cues para SRT/VTT e para o
-   * diagnostico. Quando o documento ASS chegou inteiro, libass recebe o
-   * corpo original, sem passar pelo limite de 768 bytes de uma cue. */
+  /* The legacy parser keeps filling cues for SRT/VTT and for
+   * diagnostics. When the ASS document arrived whole, libass receives the
+   * original body, without going through the 768-byte limit of a cue. */
   if (aceitarAss) {
     assrender_carregar(corpo, strlen(corpo), p->g);
     fprintf(stderr, "[legenda] %s\n", assrender_diagnostico());
   } else if (ass && p->g == geracao) {
-    // So o dono atual limpa: um download ATRASADO de outra faixa (a pessoa ja
-    // trocou) apagava o libass da faixa nova.
+    // Only the current owner clears: a LATE download of another track (the person already
+    // switched) erased the new track's libass.
     assrender_limpar();
   }
   free(corpo);
@@ -515,9 +515,9 @@ void legenda_carregar(const char *url) {
   if(pthread_create(&fio,NULL,baixar,p)==0)pthread_detach(fio);else free(p);
 }
 
-// O MESMO caminho de baixar(), sem rede: o corpo ja esta na mao. Serve ao
-// teste de captura (tests/legenda_ass_shot.c) e a quem um dia entregar cues
-// vindos de dentro do MKV (#92, fase 3).
+// The SAME path as baixar(), without network: the body is already in hand. It serves the
+// capture test (tests/legenda_ass_shot.c) and whoever one day delivers cues
+// coming from inside the MKV (#92, phase 3).
 static unsigned definirCorpo(const char *corpo, int checar, unsigned dono) {
   LegendaCue *v=NULL; int n, i; double dur=0; int ass; unsigned g;
   if(!corpo)return 0;
@@ -555,9 +555,9 @@ int legenda_ligada_em(unsigned dono) {
   return ok;
 }
 
-/* Lote seguinte da faixa `dono`. Diferente de legenda_atualizar_corpo, NUNCA
- * cai no caminho cheio: legenda desligada ou de outro dono e resposta de uma
- * faixa que ja saiu, e descarta. */
+/* Next batch of the track `dono`. Unlike legenda_atualizar_corpo, it NEVER
+ * falls into the full path: subtitles off or owned by another is the answer of
+ * a track that already left, and it discards. */
 int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
   LegendaCue *v=NULL; int n, i; double dur=0; int ass;
   if(!corpo||!legenda_ligada_em(dono))return 0;
@@ -572,11 +572,11 @@ int legenda_atualizar_corpo_se(const char *corpo, unsigned dono) {
   return 1;
 }
 
-/* Lote seguinte da MESMA faixa (#92): troca os cues e o documento do libass
- * sem mudar a geracao. legenda_definir_corpo a cada lote apagava o quadro em
- * tela, desligava o libass por alguns quadros (o overlay antigo desenhava a
- * fala com outra fonte nesse intervalo) e reenviava as fontes: um pisca por
- * lote. Desligada (primeiro lote, ou apos uma troca), cai no caminho cheio. */
+/* Next batch of the SAME track (#92): swaps the cues and the libass document
+ * without changing the generation. legenda_definir_corpo on every batch erased the frame on
+ * screen, turned libass off for a few frames (the old overlay drew the
+ * line with another font in that interval) and resent the fonts: a flicker per
+ * batch. Off (first batch, or after a switch), it falls into the full path. */
 void legenda_atualizar_corpo(const char *corpo) {
   LegendaCue *v=NULL; int n, i; double dur=0; int ass, ok; unsigned g=0;
   if(!corpo)return;
@@ -599,8 +599,8 @@ void legenda_desligar(void) {
   assrender_limpar_fontes();
 }
 
-// Primeiro bloco cujo INICIO passa de `t`. Com o vetor ordenado, tudo o que
-// pode estar vivo em `t` esta ANTES daqui.
+// First block whose START is past `t`. With the vector sorted, everything that
+// can be alive at `t` is BEFORE here.
 static int primeiroDepois(double t) {
   int lo=0,hi=nCues;
   while(lo<hi){int m=(lo+hi)/2; if(cues[m].inicio<=t) lo=m+1; else hi=m;}
@@ -621,7 +621,7 @@ int legenda_falas(double posSeg, int deslocamento, LegendaCue *dst, int max,
     return 0;
   }
   k = primeiroDepois(posSeg);
-  // Escolhe a fala realmente mais proxima, inclusive nas pontas da faixa.
+  // Picks the really nearest line, including at the ends of the track.
   alvo = k;
   if (alvo >= nCues) alvo = nCues - 1;
   else if (alvo > 0 && posSeg - cues[alvo-1].inicio <= cues[alvo].inicio - posSeg)
@@ -649,17 +649,17 @@ int legenda_cues(double posSeg, int atrasoMs, LegendaCue *dst, int max) {
   if (!dst || max<=0) return 0;
   pthread_mutex_lock(&trava);
   k = primeiroDepois(t);
-  // ANDA PARA TRAS e para no primeiro bloco que comecou antes da janela da
-  // maior duracao do arquivo: dali para tras nao existe bloco que ainda possa
-  // estar no ar. Sem esse limite a varredura seria o arquivo inteiro, a cada
-  // quadro — e um ASS de anime tem milhares de eventos.
+  // WALKS BACKWARDS and stops at the first block that started before the window of the
+  // file's longest duration: from there back no block exists that could still
+  // be on the air. Without this limit the scan would be the whole file, on every
+  // frame — and an anime ASS has thousands of events.
   for (i=k-1; i>=0 && achados<max; i--) {
     if (cues[i].inicio < t - maiorDur) break;
     if (t >= cues[i].inicio && t <= cues[i].fim) dst[achados++]=cues[i];
   }
   pthread_mutex_unlock(&trava);
-  // A varredura devolve do mais NOVO para o mais antigo; quem desenha espera a
-  // ordem do arquivo.
+  // The scan returns from the NEWEST to the oldest; whoever draws expects the
+  // file's order.
   for (i=0;i<achados/2;i++) {
     LegendaCue tmp=dst[i]; dst[i]=dst[achados-1-i]; dst[achados-1-i]=tmp;
   }

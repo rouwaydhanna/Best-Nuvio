@@ -1,18 +1,19 @@
-// ISSUE #18 — CATALOGO DENTRO DE COLECAO VIRANDO FILEIRA SOLTA NA HOME.
+// ISSUE #18 — CATALOG INSIDE A COLLECTION BECOMING A STRAY ROW ON THE HOME.
 //
-// Reproduz o cenario do relator, que continuou vendo o defeito depois do
-// v1.0.11: as colecoes dele sao empurradas pelo app web do Xperience e chegam
-// pela CONTA, nao pelo pacote. Uma fonte da conta declara `addonId` e NAO
-// declara URL — a URL so existe depois que alguem leu o manifesto daquele
-// addon, e no arranque isso acontece DEPOIS de o sync ter guardado a colecao.
+// Reproduces the reporter's scenario, who kept seeing the defect after
+// v1.0.11: his collections are pushed by the Xperience web app and arrive
+// through the ACCOUNT, not the package. An account source declares `addonId`
+// and does NOT declare a URL — the URL only exists after someone has read that
+// addon's manifest, and at startup that happens AFTER sync has stored the
+// collection.
 //
-// O teste roda a montagem de verdade (montar(), pelo desc_iniciar) contra uma
-// rede falsa, com a mesma sequencia medida na TV:
-//   1. sync entrega as colecoes  -> col_definir_json com a sonda ainda muda
-//   2. a montagem le o manifesto -> so agora addons_base_por_id sabe a URL
-//   3. a montagem filtra         -> col_por_catalogo tem de casar mesmo assim
+// The test runs the real assembly (montar(), via desc_iniciar) against a fake
+// network, with the same sequence measured on the TV:
+//   1. sync delivers the collections  -> col_definir_json with the probe still mute
+//   2. assembly reads the manifest    -> only now does addons_base_por_id know the URL
+//   3. assembly filters               -> col_por_catalogo must still match
 //
-// Sem o conserto, o passo 3 nao casa e os catalogos da colecao viram fileira.
+// Without the fix, step 3 doesn't match and the collection's catalogs become rows.
 #include <assert.h>
 #include <unistd.h>
 #include "../src/descoberta.c"
@@ -25,9 +26,9 @@ static int sondaLeu;          // addons_manifesto_lido ja passou?
 static int limiteFileiras = 16;
 static int addonAtivo = 1;
 
-// Seis catalogos: quatro dentro da colecao, dois soltos. A ordem coloca os da
-// colecao PRIMEIRO de proposito — e assim que o Xperience declara os dele, e e
-// o que faz o teto ser gasto pelos errados.
+// Six catalogs: four inside the collection, two loose. The order puts the
+// collection's ones FIRST on purpose — that's how Xperience declares its own,
+// and it's what makes the ceiling get spent on the wrong ones.
 static const char *MANIFESTO =
   "{\"id\":\"" AID "\",\"name\":\"Xperience\",\"resources\":[\"catalog\"],\"catalogs\":["
   "{\"type\":\"movie\",\"id\":\"col_a\",\"name\":\"Col A\"},"
@@ -37,8 +38,8 @@ static const char *MANIFESTO =
   "{\"type\":\"movie\",\"id\":\"solto_a\",\"name\":\"Solto A\"},"
   "{\"type\":\"movie\",\"id\":\"solto_b\",\"name\":\"Solto B\"}]}";
 
-// A colecao da conta, no shape do collectionsStore.js do web: `addonId` e
-// nenhuma `addonBaseUrl`. E isto que o app web do Xperience empurra.
+// The account's collection, in the shape of the web's collectionsStore.js:
+// `addonId` and no `addonBaseUrl`. This is what the Xperience web app pushes.
 static const char *COLECAO_DA_CONTA =
   "{\"collections\":[{\"id\":\"c9\",\"title\":\"Minha selecao\",\"folders\":["
   "{\"id\":\"f1\",\"title\":\"Pasta 1\",\"sources\":["
@@ -54,9 +55,9 @@ int   addons_tem_catalogo(int i)   { (void)i; return addonAtivo; }
 const char *addons_base(int i)    { (void)i; return BASE; }
 const char *addons_id_manifesto(int i) { (void)i; return ""; }
 const char *addons_nome(int i)              { (void)i; return "addon"; }
-unsigned addons_versao(void)        { return 1; }   // estatico no teste: sem troca de lista
+unsigned addons_versao(void)        { return 1; }   // static in the test: no list swap
 const char *addons_base_por_id(const char *id) {
-  if (!sondaLeu) return "";       // exatamente o que addons.c faz antes da sonda
+  if (!sondaLeu) return "";       // exactly what addons.c does before the probe
   return id && !strcmp(id, AID) ? BASE : "";
 }
 void addons_manifesto_lido(int i, const char *corpo) { (void)i; (void)corpo; sondaLeu = 1; }
@@ -75,7 +76,7 @@ char *rede_baixar(const char *url, int t) {
   return NULL;
 }
 
-// ------------------------------------------------------- o que a home recebe
+// ------------------------------------------------------- what the home receives
 static CatFileira publicadas[CAT_FIL_MAX];
 static int nPublicadas;
 static void guardar(const CatFileira *f, int n) {
@@ -105,8 +106,8 @@ int homeestado_identidade_geracao(unsigned g, char *d, unsigned z, int *p) {
   if (d && z) snprintf(d, z, ""); if (p) *p = 1; return 1;
 }
 const char *sessao_usuario(void) { return ""; }
-// Contexto em partes (homeestado.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (homeestado.h, 1.4.5): constant here, so nothing changes
+// mid-assembly and its end follows the usual path.
 void homeestado_contexto(HomeContexto *c) { *c = (HomeContexto){0}; c->perfil = 1; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) { (void)a; (void)b; return 0; }
 const char *homeestado_mudancas_texto(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -120,8 +121,8 @@ int cat_copiar_fileira(const char *k, CatItem *o, int m, CatFileira *meta) {
 int cat_gravar_cache_se_identidade(const char *d, const char *u, int p) {
   (void)d; (void)u; (void)p; return 1;
 }
-// Integracao TMDB ligada por padrao, como no app de verdade — o portao
-// desc_chave_tmdb consulta estes stubs pelo caminho inteiro.
+// TMDB integration on by default, like the real app — the desc_chave_tmdb gate
+// queries these stubs all the way through.
 int   ajustes_tmdb_ligado(void)            { return 1; }
 const char *ajustes_tmdb_idioma(void)      { return "pt-BR"; }
 int   cat_acrescentar(const CatItem *i)    { (void)i; return -1; }
@@ -148,10 +149,10 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return limiteFileiras; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// A assinatura ganhou addon/tipo/contagem quando a folha de fileiras passou a
-// dizer de onde cada fileira vem. Este teste nao tem opiniao sobre nada disso.
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// The signature gained addon/type/count when the row sheet started saying where
+// each row comes from. This test has no opinion about any of that.
+// Quota-choice doubles (#126): nothing chosen on the TV, and the registry of
+// catalogs outside the quota doesn't matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -179,7 +180,7 @@ void  prog_marcar_removido(const char *i)  { (void)i; }
 int   prog_removido_vence(const char *i, long long ms) { (void)i; (void)ms; return 0; }
 int   cat_tirar_continuar(const char *i)   { (void)i; return 0; }
 int   trakt_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
-// Simkl (issue #110): sem vinculo nos testes de fileira, como o Trakt acima.
+// Simkl (issue #110): no link in the row tests, like Trakt above.
 int   simkl_ativo(void)                    { return 0; }
 int   simkl_continuar(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_seguir(const char *id)     { (void)id; return 0; }
@@ -188,8 +189,8 @@ int   ajustes_salvos_no_simkl(void)        { return 0; }
 int   trakt_enfeitar_lote(CatItem *s, int n) { (void)s; (void)n; return 0; }
 int   trakt_lista(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
 int   trakt_social(CatItem *s, int m)      { (void)s; (void)m; return 0; }
-// Fontes nao-addon (issue #44) e a refazagem da fileira CW (#38): o cenario
-// testado nao tem nenhum dos dois, mas o codigo referencia os simbolos.
+// Non-addon sources (issue #44) and the redo of the CW row (#38): the tested
+// scenario has neither, but the code references the symbols.
 void  cat_trocar_continuar(const CatItem *l, int q) { (void)l; (void)q; }
 const char *nuvem_trakt_cliente(void)      { return ""; }
 char *rede_baixar_com(const char *u, int t, const char *const *c) {
@@ -201,7 +202,7 @@ static void esperarCiclo(void) {
   for (i = 0; i < 500 && !buscando; i++) usleep(2000);   // ate o fio pegar
   for (i = 0; i < 5000 && buscando; i++) usleep(2000);
   assert(!buscando);
-  usleep(20000);   // o fio publica e so depois zera `buscando`; deixa assentar
+  usleep(20000);   // the thread publishes and only then zeroes `buscando`; let it settle
 }
 
 static int temFileira(const char *catId) {
@@ -219,8 +220,9 @@ static void listar(const char *rotulo) {
 }
 
 static void zerarColecoes(void) {
-  // col_definir_json recusa vazio de proposito (vazio nao apaga). Uma colecao
-  // de um addon que nao existe aqui e o jeito honesto de voltar ao zero.
+  // col_definir_json deliberately refuses empty (empty doesn't erase). A
+  // collection from an addon that doesn't exist here is the honest way to go
+  // back to zero.
   col_definir_json("{\"collections\":[{\"id\":\"z\",\"title\":\"Z\",\"folders\":"
                    "[{\"id\":\"zf\",\"title\":\"Z\",\"sources\":[{\"provider\":\"addon\","
                    "\"addonId\":\"nao.instalado\",\"type\":\"movie\",\"catalogId\":\"z\"}]}]}]}");
@@ -243,18 +245,18 @@ int main(void) {
     puts("ok  same-source rows are rejected without the current-profile snapshot");
     addonAtivo = 1; snapshotValido = snapshotTem = 0;
   }
-  // ---------------------------------------------------------------- caso 1
-  // A colecao chega ANTES do ciclo (o caminho normal: sync em ~2 s, manifestos
-  // em ~7 s) e a sonda ainda nao passou. Os quatro catalogos da colecao NAO
-  // podem virar fileira; os dois soltos foram escolhidos explicitamente na
-  // conta e TEM de virar.
+  // ---------------------------------------------------------------- case 1
+  // The collection arrives BEFORE the cycle (the normal path: sync in ~2 s,
+  // manifests in ~7 s) and the probe hasn't passed yet. The collection's four
+  // catalogs must NOT become rows; the two loose ones were explicitly chosen on
+  // the account and MUST become rows.
   assert(catordem_ler("[{\"settings_json\":{\"catalog_order_keys\":["
     "\"" AID "_movie_col_a\",\"" AID "_movie_col_b\","
     "\"" AID "_series_col_c\",\"" AID "_movie_col_d\","
     "\"" AID "_movie_solto_a\",\"" AID "_movie_solto_b\"]}}]"));
   sondaLeu = 0;
   assert(col_definir_json(COLECAO_DA_CONTA) == 2);
-  assert(!sondaLeu);   // a base das fontes ficou vazia, como na TV
+  assert(!sondaLeu);   // the sources' base stayed empty, as on the TV
   desc_iniciar();
   esperarCiclo();
   listar("caso 1");
@@ -264,9 +266,10 @@ int main(void) {
   assert(nPublicadas == 2);
   puts("ok  #18: catalogo de colecao da conta (so addonId) nao vira fileira solta");
 
-  // ---------------------------------------------------------------- caso 2
-  // O TETO. Com limite 2 e os catalogos da colecao na FRENTE da ordem, as duas
-  // vagas tem de ir para os soltos: fileira filtrada nao pode gastar vaga.
+  // ---------------------------------------------------------------- case 2
+  // THE CEILING. With limit 2 and the collection's catalogs at the FRONT of the
+  // order, both slots must go to the loose ones: a filtered row can't spend a
+  // slot.
   limiteFileiras = 2;
   pedidosDeCatalogo = 0;
   desc_iniciar();
@@ -274,21 +277,22 @@ int main(void) {
   listar("caso 2");
   assert(nPublicadas == 2);
   assert(temFileira("solto_a") && temFileira("solto_b"));
-  assert(pedidosDeCatalogo == 2);   // e nao gastou pedido com os da colecao
+  assert(pedidosDeCatalogo == 2);   // and it didn't spend a request on the collection's ones
   puts("ok  #18: fileira dentro de colecao nao consome vaga do teto");
 
-  // ---------------------------------------------------------------- caso 3
-  // A COLECAO CHEGANDO DEPOIS DA MONTAGEM (sync lento, ou colecao criada no app
-  // web com a TV ligada). O teto ja foi gasto pelos catalogos da colecao; ao
-  // remontar sem rede eles saem e a home fica MENOR que o limite. Tem de sair
-  // um pedido de ciclo para preencher as vagas.
+  // ---------------------------------------------------------------- case 3
+  // THE COLLECTION ARRIVING AFTER ASSEMBLY (slow sync, or collection created in
+  // the web app with the TV on). The ceiling was already spent on the
+  // collection's catalogs; on reassembling without network they drop out and
+  // the home ends up SMALLER than the limit. A cycle request has to go out to
+  // fill the slots.
   zerarColecoes();
   limiteFileiras = 2;
   desc_iniciar();
   esperarCiclo();
   listar("caso 3 (sem colecao)");
   assert(nPublicadas == 2 && temFileira("col_a") && temFileira("col_b"));
-  assert(desc_catalogos_fora() > 0);   // o teto DEIXOU catalogo sem pedir
+  assert(desc_catalogos_fora() > 0);   // the ceiling LEFT a catalog unrequested
   assert(col_definir_json(COLECAO_DA_CONTA) == 2);
   desc_remontar_fileiras();
   esperarCiclo();
@@ -297,10 +301,10 @@ int main(void) {
   assert(temFileira("solto_a") && temFileira("solto_b"));
   puts("ok  #18: colecao que chega tarde nao deixa a home abaixo do limite");
 
-  // Perfil do relato atual: Xperience declara centenas de catalogos, mas a
-  // pessoa selecionou ZERO linhas e so montou colecoes. Nenhum catalogo do
-  // manifesto pode ser pedido para preencher o limite da Home.
-  // A RPC pode responder [] quando esse perfil nunca salvou uma ordem.
+  // Current report's profile: Xperience declares hundreds of catalogs, but the
+  // person selected ZERO rows and only built collections. No manifest catalog
+  // may be requested to fill the Home limit.
+  // The RPC may answer [] when that profile never saved an order.
   catordem_esquecer();
   assert(!catordem_ler("[]") && col_tem_conta());
   pedidosDeCatalogo = 0;
@@ -308,7 +312,7 @@ int main(void) {
   esperarCiclo();
   assert(nPublicadas == 0 && pedidosDeCatalogo == 0);
 
-  // Tambem cobre uma escolha vazia gravada explicitamente no Xperience.
+  // Also covers an empty choice explicitly saved on Xperience.
   assert(catordem_ler("[{\"settings_json\":{\"items\":[]}}]"));
   pedidosDeCatalogo = 0;
   desc_iniciar();

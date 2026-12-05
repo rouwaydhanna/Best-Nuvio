@@ -1,6 +1,6 @@
-// A REGRA DE ORDENACAO de "Continuar assistindo" (issue #127), sem rede nem
-// tela: src/cwordem.c sozinho. A montagem (descoberta.c) e a fileira separada
-// (home.c) estao em tests/cwordem_desc.c e tests/cwordem_home.c.
+// THE ORDERING RULE for "Continue watching" (issue #127), with no network or
+// screen: src/cwordem.c alone. The assembly (descoberta.c) and the separate row
+// (home.c) are in tests/cwordem_desc.c and tests/cwordem_home.c.
 //
 //   bash tests/cwordem.sh
 #include "../src/cwordem.h"
@@ -12,14 +12,14 @@
 static const long long AGORA = 1790000000000LL;
 
 int main(void) {
-  // Chegam na ordem por instante (o mais recente primeiro), como
-  // montarContinuar entrega:
-  //   0 em andamento
-  //   1 a seguir, estreia daqui a 5 dias       -> futuro
-  //   2 a seguir, ja foi ao ar ontem            -> exibido
-  //   3 a seguir, estreia amanha                -> futuro
-  //   4 a seguir, sem data                      -> exibido (web: hasAired !== false)
-  //   5 em andamento com data futura (nao e "a seguir") -> exibido
+  // They arrive in order by instant (most recent first), as montarContinuar
+  // delivers them:
+  //   0 in progress
+  //   1 up next, premieres in 5 days             -> future
+  //   2 up next, already aired yesterday         -> aired
+  //   3 up next, premieres tomorrow              -> future
+  //   4 up next, no date                         -> aired (web: hasAired !== false)
+  //   5 in progress with future date (not "up next") -> aired
   CwoItem v[6] = {
     { 0, CWO_SEM_DATA },
     { 1, AGORA + 5 * DIA },
@@ -45,10 +45,10 @@ int main(void) {
     for (i = 0; i < 6; i++) assert(perm[i] == esperado[i]);
     puts("ok  separar: mesma ordem, os 2 futuros depois da parte principal"); }
 
-  // Estreia exatamente agora ja foi ao ar (`released <= Date.now()`).
+  // Premiering exactly now has already aired (`released <= Date.now()`).
   { CwoItem x = { 1, AGORA };
     assert(!cwo_futuro(&x, AGORA)); x.estreiaMs = AGORA + 1; assert(cwo_futuro(&x, AGORA)); }
-  // Empate de estreia: ordem de entrada.
+  // Premiere tie: input order.
   { CwoItem e[3] = { { 1, AGORA + DIA }, { 1, AGORA + DIA }, { 0, CWO_SEM_DATA } };
     p = cwo_ordenar(e, 3, CWO_SEPARAR, AGORA, perm);
     assert(p == 1 && perm[0] == 2 && perm[1] == 0 && perm[2] == 1); }
@@ -72,7 +72,7 @@ int main(void) {
     cwo_publicar_futuros(NULL, 0);
     assert(!cwo_e_futuro("tt5:2:1")); }
   puts("ok  futuros publicados: substitui o conjunto inteiro");
-  // O corte com reserva (Brothers, C9 24/09: 21 exibidos + 1 futuro, 12 lugares).
+  // The cut with reserve (Brothers, C9 24/09: 21 aired + 1 future, 12 slots).
   { int mp, mf;
     cwo_corte(21, 1, 12, &mp, &mf); assert(mp == 11 && mf == 1);
     cwo_corte(21, 9, 12, &mp, &mf); assert(mp == 8 && mf == 4);    // ate um terco
@@ -82,8 +82,8 @@ int main(void) {
     cwo_corte(3, 2, 4, &mp, &mf);   assert(mp == 3 && mf == 1);    // minimo 1
     cwo_corte(0, 0, 0, &mp, &mf);   assert(mp == 0 && mf == 0); }
   puts("ok  corte: futuros ganham ate um terco da fileira cheia");
-  // O rotulo do futuro: Brothers T1E6, `released` 2026-10-21T08:00Z medido na
-  // C9 (1792569600000), com "agora" em 24/09/2026.
+  // The future label: Brothers S1E6, `released` 2026-10-21T08:00Z measured on the
+  // C9 (1792569600000), with "now" at 24/09/2026.
   { char b[32];
     const long long brothers = 1792569600000LL, agora = 1790290800000LL;
     assert(cwo_data_curta(brothers, agora, 0, 0, b, sizeof b) && !strcmp(b, "21 out"));
@@ -93,7 +93,7 @@ int main(void) {
     // Outro ano leva o ano; 2027-01-05T00:00Z.
     assert(cwo_data_curta(1799107200000LL, agora, 0, 0, b, sizeof b) && !strcmp(b, "5 jan 2027"));
     assert(cwo_data_curta(1799107200000LL, agora, 1, 0, b, sizeof b) && !strcmp(b, "Jan 5, 2027"));
-    // Dia pelo UTC: 23:30Z de 20/10 e dia 20, qualquer que seja o fuso da TV.
+    // Day by UTC: 23:30Z on 20/10 is day 20, whatever the TV's timezone.
     assert(cwo_data_curta(1792539000000LL, agora, 0, 0, b, sizeof b) && !strcmp(b, "20 out"));
     assert(!cwo_data_curta(CWO_SEM_DATA, agora, 0, 0, b, sizeof b) && !b[0]); }
   puts("ok  rotulo do futuro: 21 out / Oct 21, ano so quando outro, UTC");

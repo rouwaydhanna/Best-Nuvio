@@ -1,35 +1,35 @@
 #!/bin/bash
-# Compila para ARM e instala na TV por COPIA DIRETA. Ciclo completo (~30s).
+# Builds for ARM and installs on the TV by DIRECT COPY. Full cycle (~30s).
 #
-#   bash tools/arm.sh            # compila, copia, confere e lanca
-#   bash tools/arm.sh --build    # so compila
-#   bash tools/arm.sh --ipk      # tambem gera o .ipk (para distribuir)
+#   bash tools/arm.sh            # builds, copies, checks and launches
+#   bash tools/arm.sh --build    # build only
+#   bash tools/arm.sh --ipk      # also generates the .ipk (for distribution)
 #   bash tools/arm.sh --ipk --build
-#                                # gera o .ipk e PARA: nao toca na TV. E o modo
-#                                # para empacotar uma variante (webos3, alto
-#                                # cache) sem derrubar o que esta instalado.
-#   bash tools/arm.sh --high-cache [--ipk|--build]   (--alto-cache ainda vale)
-#                                # variante ALTO CACHE: orcamento de texturas
-#                                # cravado em 300 MB (NV_TEX_MB_FIXO), para TV
-#                                # com muita RAM. O .ipk sai com sufixo
-#                                # -highcache e o titulo carimbado diz "high
-#                                # cache". A build comum decide o orcamento no
-#                                # arranque pela RAM (ver orcamentoMB em
+#                                # generates the .ipk and STOPS: doesn't touch the TV. It is the mode
+#                                # for packaging a variant (webos3, high
+#                                # cache) without taking down what is installed.
+#   bash tools/arm.sh --high-cache [--ipk|--build]   (--alto-cache still works)
+#                                # HIGH CACHE variant: texture budget
+#                                # pinned at 300 MB (NV_TEX_MB_FIXO), for a TV
+#                                # with lots of RAM. The .ipk comes out with the -highcache suffix
+#                                # and the stamped title says "high
+#                                # cache". The regular build decides the budget at
+#                                # startup from the RAM (see orcamentoMB in
 #                                # src/tex_cache.c).
 #
-# NAO usa o appInstallService, e a razao esta escrita no ponto do envio: ele
-# responde sucesso e nao troca o binario.
+# Does NOT use appInstallService, and the reason is written at the point of upload: it
+# answers success and doesn't swap the binary.
 #
-# A imagem vem de tools/Dockerfile:
+# The image comes from tools/Dockerfile:
 #   docker build --platform linux/arm64 -t nuvio-webos-sdk tools/
 #
-# -ldl e obrigatorio: video.c abre libluna-service2 por dlopen. A linha de
-# compilacao do runbook antigo nao tinha, e o link falhava em 'dlsym@@GLIBC_2.4'.
+# -ldl is mandatory: video.c opens libluna-service2 via dlopen. The old
+# runbook's compile line didn't have it, and the link failed on 'dlsym@@GLIBC_2.4'.
 #
-# NAO acrescente -lcurl. rede.c abre libcurl por dlopen em execucao, tentando
-# so.5 e depois so.4. Linkar curl cria dependencia rigida na libcurl.so.4 do
-# SDK, e a TV so tem /usr/lib/libcurl.so.5 — o binario nem inicia, com
-# "libcurl.so.4 => not found" e nenhuma mensagem visivel na tela.
+# DO NOT add -lcurl. rede.c opens libcurl via dlopen at run time, trying
+# so.5 and then so.4. Linking curl creates a hard dependency on the SDK's libcurl.so.4,
+# and the TV only has /usr/lib/libcurl.so.5 — the binary doesn't even start, with
+# "libcurl.so.4 => not found" and no visible message on screen.
 set -e
 cd "$(dirname "$0")/.."
 # tools/env.sh encontra a configuracao existente; NUVIO_PROPERTIES pode
@@ -54,8 +54,8 @@ TV_PASS="${NUVIO_TV_PASS:-}"
 APP_ID="com.bestnuvio.app"
 ARES="${NUVIO_ARES_PACKAGE:-$(command -v ares-package)}"
 
-# --high-cache pode vir antes ou depois de --build/--ipk. So muda uma -D e os
-# nomes; o codigo e o mesmo — e por isso a variante nao precisa de branch.
+# --high-cache may come before or after --build/--ipk. It only changes one -D and the
+# names; the code is the same — and that is why the variant needs no branch.
 VARIANTE=""
 if [ "$1" = "--alto-cache" ] || [ "$1" = "--high-cache" ]; then shift; VARIANTE="highcache"; fi
 if [ "$2" = "--alto-cache" ] || [ "$2" = "--high-cache" ]; then set -- "$1"; VARIANTE="highcache"; fi
@@ -66,28 +66,28 @@ if [ "$VARIANTE" = "highcache" ]; then
 fi
 
 echo "==> compilando para ARM"
-# A configuracao do servidor entra por VARIAVEL DE AMBIENTE e os -D sao montados
-# dentro do container. Passa-los na linha de `sh -c` exigiria aspas dentro de
-# aspas e o erro seria MUDO: a macro chega vazia, o binario compila, instala,
-# abre — e a tela de login diz "pacote montado sem servidor". Foi o que
-# aconteceu no primeiro deploy desta funcionalidade.
-# Uma limpeza SO, com tudo dentro: `trap` nao acumula — um segundo `trap ... EXIT`
-# substitui o primeiro, e o arquivo com a chave anonima ficaria para tras em
-# /tmp toda vez que o modo --ipk fosse usado.
+# The server configuration goes in by ENVIRONMENT VARIABLE and the -D flags are built
+# inside the container. Passing them on the `sh -c` line would need quotes inside
+# quotes and the error would be SILENT: the macro arrives empty, the binary compiles, installs,
+# opens — and the login screen says "pacote montado sem servidor". That is what
+# happened on the first deploy of this feature.
+# A SINGLE cleanup, with everything inside: `trap` doesn't accumulate — a second `trap ... EXIT`
+# replaces the first, and the file with the anonymous key would be left behind in
+# /tmp every time --ipk mode was used.
 LIXO=""
 limpar() { [ -n "$LIXO" ] && rm -rf $LIXO; }
 trap limpar EXIT
 ENVF=$(mktemp); LIXO="$LIXO $ENVF"
 tools/env.sh --env-file "$ENVF"
-# NUVIO_EXTRA_CFLAGS: bandeiras a mais para uma build de teste, sem tocar no
-# codigo. Nasceu para o -DNV_PEDIR_4K do issue #28, que so existe para uma
-# pessoa medir numa TV que nao temos aqui.
+# NUVIO_EXTRA_CFLAGS: extra flags for a test build, without touching the
+# code. Born for issue #28's -DNV_PEDIR_4K, which only exists for a person to
+# measure on a TV we don't have here.
 #
-# VAI POR -e E NAO PELO ENV-FILE. O env-file e lido pela conferencia logo
-# abaixo, que exige encontrar o VALOR de cada chave dentro do binario — e uma
-# bandeira de compilacao nao e uma string do binario. Posta la, ela derrubava a
-# build com "ABORTADO: NUVIO_EXTRA_CFLAGS nao entrou no binario ARM", que e a
-# guarda funcionando sobre a coisa errada.
+# IT GOES THROUGH -e AND NOT THE ENV-FILE. The env-file is read by the check right
+# below, which requires finding each key's VALUE inside the binary — and a
+# compile flag is not a string in the binary. Put there, it brought the
+# build down with "ABORTADO: NUVIO_EXTRA_CFLAGS nao entrou no binario ARM", which is the
+# guard working on the wrong thing.
 docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$ENVF" \
   -e NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-}" \
   -e NUVIO_ASS_LIBASS="${NUVIO_ASS_LIBASS:-1}" \
@@ -114,102 +114,101 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
     -I$SR/usr/include -I$SR/usr/include/SDL2 \
     -lSDL2 -lSDL2_image -lSDL2_ttf -lGLESv2 -lEGL -ldl -lpthread -lz -lm $ASS_LIBS'
 
-# CONFERE que a configuracao entrou MESMO no binario. Sem isto o unico sintoma
-# e a tela de login dizendo que o pacote saiu sem servidor, ja na TV.
-# A conferencia checa CADA chave, lendo os VALORES DO ENV-FILE.
+# CHECKS that the configuration really made it into the binary. Without this the only symptom
+# is the login screen saying the package went out without a server, already on the TV.
+# The check examines EACH key, reading the ENV-FILE's VALUES.
 #
-# Ela ja leu do ambiente do SHELL, e isso a tornava inutil sem parecer: as
-# variaveis so existem DENTRO do container (o --env-file as injeta la), entao
-# no host todas davam vazias, cada uma caia no "aviso: vazio" e a checagem era
-# PULADA. Uma guarda que se auto-desliga e pior que guarda nenhuma, porque
-# tranquiliza.
+# It used to read from the SHELL's environment, and that made it useless without looking it: the
+# variables only exist INSIDE the container (--env-file injects them there), so
+# on the host they were all empty, each fell into the "aviso: vazio" and the check
+# was SKIPPED. A guard that switches itself off is worse than no guard, because
+# it reassures.
 while IFS='=' read -r NOME VALOR; do
   [ -z "$NOME" ] && continue
   if [ -z "$VALOR" ]; then
     echo "    aviso: $NOME vazio em local.properties"
     continue
   fi
-  # `--` antes do padrao: um valor comecando por "-" viraria opcao do grep
-  # ("grep: unknown --devices option" foi como isso apareceu).
+  # `--` before the pattern: a value starting with "-" would become a grep option
+  # ("grep: unknown --devices option" is how this showed up).
   if ! strings nuvio-proto.arm 2>/dev/null | grep -qF -- "$VALOR"; then
     echo "    ABORTADO: $NOME nao entrou no binario ARM"
     exit 1
   fi
 done < "$ENVF"
 
-# Uma release deve recusar mesmo uma credencial injetada por outra bandeira.
-# Nunca imprime o valor; compara os bytes em todos os locais privados conhecidos.
+# A release must refuse even a credential injected through another flag.
+# Never prints the value; compares the bytes in every known private location.
 python3 tools/check-no-private-keys.py nuvio-proto.arm
 
 cp nuvio-proto.arm deploy/app/nuvio-proto
 rm -f ./*.ipk
 
-# O .ipk so interessa para DISTRIBUIR (instalar em outra TV, publicar). O ciclo
-# de desenvolvimento nao passa por ele — ver a nota abaixo.
+# The .ipk is only of interest for DISTRIBUTING (installing on another TV, publishing). The
+# development cycle doesn't go through it — see the note below.
 #
-# EMPACOTA DE UMA COPIA LIMPA, nunca de deploy/app direto. Motivo concreto:
-# `ares-package deploy/app` leva a pasta INTEIRA, e art/ tem credencial de
-# PESSOA — o token do Trakt, as URLs de addon com a chave do debrid embutida, a
-# chave do TMDB e a do mdblist (esta ate com modo 0600, de tao secreta). Um
-# .ipk gerado assim entrega tudo isso para quem instalar. Ate a versao com
-# login isso nao tinha como ser diferente, porque o app dependia dos arquivos;
-# agora ele nao depende mais, e continuar embarcando-os seria so descuido.
+# PACKAGES FROM A CLEAN COPY, never straight from deploy/app. Concrete reason:
+# `ares-package deploy/app` takes the WHOLE folder, and art/ has a PERSON's
+# credentials — the Trakt token, addon URLs with the debrid key embedded, the
+# TMDB key and the mdblist one (the latter even with mode 0600, that secret). An .ipk generated that way hands
+# all of that to whoever installs it. Until the login version this
+# couldn't be otherwise, because the app depended on the files;
+# now it no longer does, and continuing to ship them would be mere carelessness.
 #
-# ajustes.txt sai pelo mesmo motivo, com dano menor: e a preferencia de LAYOUT
-# de quem montou, e ela chegaria como se fosse a de quem instalou.
+# ajustes.txt goes out for the same reason, with less damage: it is the LAYOUT
+# preference of whoever built it, and it would arrive as if it were the installer's.
 ARQ_DE_PESSOA="trakt.txt addons.txt tmdb.txt mdblist.txt ajustes.txt
                progresso.txt nuvem.txt sessao.txt perfil.txt cliente.txt
                listas.txt guia-fav.txt"
 
-# UM POR PERFIL, entao o nome nao e fixo: stalker-p1.txt, stalker-p2.txt...
-# Estes guardam o MAC do portal IPTV, que autentica a assinatura de quem
-# configurou — credencial, do mesmo grau do trakt.txt. A lista acima e por NOME
-# e por isso nao os alcanca; um glob proprio alcanca. Ver a licao registrada
-# quando o collections.json vazou: lista de exclusao por nome envelhece, e a
-# conferencia tem de ser sobre o que NAO PODE SAIR.
-# trakt-p*/trakt-fluxo*/simkl*: o vinculo do Trakt e do Simkl passou a ser um
-# arquivo POR PERFIL (traktauth.c, simklauth.c) — o trakt.txt da lista de nomes
-# acima deixou de alcancar o token quando a pasta de dados cai na da arte.
+# ONE PER PROFILE, so the name isn't fixed: stalker-p1.txt, stalker-p2.txt...
+# These hold the IPTV portal's MAC, which authenticates the subscription of whoever
+# configured it — a credential, of the same grade as trakt.txt. The list above is by NAME
+# and so doesn't reach them; a glob of its own does. See the lesson recorded
+# when collections.json leaked: an exclusion list by name ages, and the
+# check has to be about what CANNOT GO OUT.
+# trakt-p*/trakt-fluxo*/simkl*: the Trakt and Simkl binding became a
+# file PER PROFILE (traktauth.c, simklauth.c) — the trakt.txt in the name list
+# above stopped reaching the token when the data folder falls back to the art one.
 GLOB_DE_PESSOA="stalker-p*.txt xtream-p*.txt listas-p*.txt trakt-p*.txt trakt-fluxo*.txt simkl*.txt"
 
-# O ACERVO DE QUEM EMPACOTOU, que nao e credencial de login e vaza igual.
+# THE COLLECTION OF WHOEVER PACKAGED, which isn't a login credential and leaks all the same.
 #
-# collections.json E CREDENCIAL, apesar da extensao. Cada fonte de pasta guarda
-# a URL do addon do dono, e nessas URLs a chave viaja no CAMINHO
-# ("https://host/manifest/<pid>/<jwt>"). Um .ipk publicado com esse arquivo
-# entrega a instalacao de addon do dono a todo mundo que instalar. A lista de
-# .txt acima nunca o pegou porque ele nao termina em .txt — e a conferencia
-# tambem nao, porque ela so procurava aquela lista. Isto e o mesmo defeito que
-# ja custou o vazamento de art/trakt.txt uma vez, com outra extensao.
+# collections.json IS A CREDENTIAL, despite the extension. Each folder source
+# stores the owner's addon URL, and in those URLs the key travels in the PATH
+# ("https://host/manifest/<pid>/<jwt>"). An .ipk published with this file
+# hands the owner's addon installation to everyone who installs it. The list of
+# .txt files above never caught it because it doesn't end in .txt — and neither did the check,
+# because it only looked for that list. This is the same defect that
+# already cost the leak of art/trakt.txt once, with another extension.
 #
-# collections/ sao 165 MB de quadros de animacao do catalogo CURADO do dono:
-# quem instalasse veria a colecao de outra pessoa como se fosse sua. Era
-# pendencia conhecida deste .ipk (tools/tizen-art.sh ja a recusa no .wgt e diz
-# isso por escrito) e sai agora.
+# collections/ is 165 MB of animation frames from the owner's CURATED catalog:
+# whoever installed would see someone else's collection as if it were theirs. It was a
+# known pending item of this .ipk (tools/tizen-art.sh already refuses it in the .wgt and says
+# so in writing) and it comes out now.
 #
-# NAO E PERDA DE FUNCIONALIDADE: sem collections.json o app nao tem pasta LOCAL
-# nenhuma e as colecoes passam a vir so da CONTA, que e exatamente como o alvo
-# Tizen ja funciona. A arte editorial embarcada tambem so era usada por pastas
-# locais (col_definir_json reaproveita arte apenas do que tem `local`), e as
-# chaves dela sao os ids das colecoes DO DONO — para outra conta ela nunca
-# casaria.
+# NOT A LOSS OF FUNCTIONALITY: without collections.json the app has no LOCAL
+# folder at all and collections come only from the ACCOUNT, which is exactly how
+# the Tizen target already works. The bundled editorial art was also only used by
+# local folders (col_definir_json reuses art only for what has `local`), and its
+# keys are the ids of the OWNER's collections — for another account it would never match.
 #
-# catalogo-rede.bin CONTINUA NA LISTA, e agora tambem o .tmp dele.
+# catalogo-rede.bin STAYS IN THE LIST, and now so does its .tmp.
 #
-# O cache do catalogo passou a ser gravado em dados_dir() e nao mais na pasta da
-# arte (ver a nota em caminhoCache, src/catalogo.c), o que em quase todo
-# aparelho ja o tira daqui sozinho. "Quase" nao serve para uma conferencia de
-# credencial: dados_iniciar tem `dirArte` como ULTIMO candidato, entao num
-# aparelho onde nenhuma outra pasta aceita escrita o arquivo volta a nascer
-# exatamente aqui. Alem disso qualquer .ipk montado de uma copia antiga do
-# deploy/ ainda tem o arquivo velho no lugar velho.
+# The catalog cache is now written to dados_dir() and no longer to the art folder
+# (see the note in caminhoCache, src/catalogo.c), which on almost any
+# device already takes it out of here by itself. "Almost" won't do for a credential
+# check: dados_iniciar has `dirArte` as the LAST candidate, so on a device where no
+# other folder accepts writes the file is born again
+# exactly here. Besides, any .ipk assembled from an old copy of
+# deploy/ still has the old file in the old place.
 #
-# O .tmp e novo na lista e nao e zelo excessivo: cat_gravar_cache escreve num
-# temporario e renomeia, e uma escrita interrompida deixa um
-# catalogo-rede.bin.tmp com as fileiras — e portanto com a `base` de cada
-# catalogo, que no Xperience leva um JWT dentro do CAMINHO. A conferencia casa
-# nome exato ("art/$f$"), entao o .tmp precisava do proprio item; foi assim que
-# collections.json escapou uma vez.
+# The .tmp is new on the list and it isn't excess zeal: cat_gravar_cache writes to a
+# temporary and renames, and an interrupted write leaves a
+# catalogo-rede.bin.tmp with the rows — and therefore with each catalog's `base`,
+# which on Xperience carries a JWT inside the PATH. The check matches the
+# exact name ("art/$f$"), so the .tmp needed its own item; that is how
+# collections.json escaped once.
 ACERVO_DE_PESSOA="collections.json catalogo-rede.bin catalogo-rede.bin.tmp"
 DIR_DE_PESSOA="collections"
 
@@ -218,8 +217,8 @@ if [ "$1" = "--ipk" ]; then
   PALCO=$(mktemp -d); LIXO="$LIXO $PALCO"
   cp -R deploy/app "$PALCO/app"
   cp -R plugin-service "$PALCO/com.bestnuvio.app.plugin"
-  # cache/ e cache de EXECUCAO, nao arte do pacote: sao megabytes de imagem
-  # baixada que o app rebaixa sozinho.
+  # cache/ is a RUNTIME cache, not package art: it is megabytes of downloaded
+  # images that the app re-downloads by itself.
   rm -rf "$PALCO/app/art/cache"
   for f in $ARQ_DE_PESSOA $ACERVO_DE_PESSOA; do rm -f "$PALCO/app/art/$f"; done
   for g in $GLOB_DE_PESSOA; do rm -f "$PALCO"/app/art/$g; done
@@ -227,21 +226,21 @@ if [ "$1" = "--ipk" ]; then
 
   "$ARES" "$PALCO/app" "$PALCO/com.bestnuvio.app.plugin" -o .
   IPK=$(ls -t ./*.ipk | head -1)
-  # A variante ganha o nome no ARQUIVO: dois .ipk com o mesmo nome e md5
-  # diferente e exatamente o que ja publicou build errada uma vez.
+  # The variant gets its name in the FILE: two .ipk with the same name and a different
+  # md5 is exactly what has already published a wrong build once.
   if [ -n "$VARIANTE" ]; then
     NOVO="${IPK%.ipk}-$VARIANTE.ipk"
     mv -f "$IPK" "$NOVO"; IPK="$NOVO"
   fi
 
-  # CONFERE o pacote PRONTO, e nao a pasta de onde ele saiu. A lista de
-  # exclusao acima e uma intencao; o teste abaixo e o fato.
+  # CHECKS the FINISHED package, not the folder it came from. The
+  # exclusion list above is an intention; the test below is the fact.
   #
-  # ARMADILHA MEDIDA: o .ipk e um pacote Debian (arquivo `ar` com
-  # debian-binary + control.tar.gz + data.tar.gz). `tar tzf pacote.ipk` LISTA,
-  # sem erro nenhum, apenas esses tres nomes — nunca os arquivos do app. Uma
-  # conferencia escrita assim passa sempre, inclusive quando o segredo esta
-  # dentro. Tem de desempacotar o `ar` e listar o data.tar.gz.
+  # MEASURED TRAP: the .ipk is a Debian package (an `ar` archive with
+  # debian-binary + control.tar.gz + data.tar.gz). `tar tzf package.ipk` LISTS,
+  # without any error, just those three names — never the app's files. A
+  # check written that way always passes, even when the secret is
+  # inside. It has to unpack the `ar` and list data.tar.gz.
   LISTA=$(cd "$PALCO" && ar x "$OLDPWD/$IPK" 2>/dev/null && tar tzf data.tar.gz 2>/dev/null)
   if [ -z "$LISTA" ]; then
     echo "    ABORTADO: nao consegui LER o pacote para conferir; nao vou dizer que esta limpo"
@@ -252,15 +251,15 @@ if [ "$1" = "--ipk" ]; then
   for f in $ARQ_DE_PESSOA $ACERVO_DE_PESSOA; do
     printf '%s\n' "$LISTA" | grep -q "art/$f$" && VAZOU="$VAZOU $f"
   done
-  # POR PREFIXO, e nao por nome: os arquivos por perfil sao stalker-p1.txt,
-  # stalker-p2.txt e assim por diante, e a lista acima so casa nome exato. Um
-  # prefixo cobre qualquer numero de perfil, inclusive os que ainda nao existem.
+  # BY PREFIX, not by name: the per-profile files are stalker-p1.txt,
+  # stalker-p2.txt and so on, and the list above only matches an exact name. A
+  # prefix covers any number of profiles, including ones that don't exist yet.
   for pre in stalker-p xtream-p listas-p trakt-p trakt-fluxo-p simkl-p; do
     printf '%s\n' "$LISTA" | grep -qE "art/$pre[0-9]+\.txt$" && VAZOU="$VAZOU $pre*.txt"
   done
   printf '%s\n' "$LISTA" | grep -qE "art/(trakt-fluxo|simkl)\.txt$" && VAZOU="$VAZOU trakt-fluxo.txt/simkl.txt"
-  # Diretorio: qualquer caminho DENTRO dele conta como vazamento, nao so a
-  # entrada da pasta — o tar pode listar os arquivos sem listar o diretorio.
+  # Directory: any path INSIDE it counts as a leak, not just the
+  # folder entry — tar may list the files without listing the directory.
   for d in $DIR_DE_PESSOA; do
     printf '%s\n' "$LISTA" | grep -q "art/$d/" && VAZOU="$VAZOU $d/"
   done
@@ -278,81 +277,81 @@ if [ -z "$TV_IP" ] || [ -z "$TV_PASS" ]; then
   exit 2
 fi
 
-# A TV ESTA ROOTEADA: copia direta, sem passar pelo instalador.
+# THE TV IS ROOTED: direct copy, without going through the installer.
 #
-# O appInstallService responde `"returnValue": true` e `statusValue: 264`
-# (instalado) e NAO SUBSTITUI O BINARIO — escreve art/, deixa nuvio-proto e
-# appinfo.json intactos. Perdi tres deploys achando que tinha subido: o app na
-# TV ficou 2h30 rodando uma versao antiga enquanto o log dizia sucesso.
+# appInstallService answers `"returnValue": true` and `statusValue: 264`
+# (installed) and DOES NOT REPLACE THE BINARY — it writes art/, leaves nuvio-proto and
+# appinfo.json untouched. I lost three deploys thinking it had gone up: the app on the
+# TV ran an old version for 2h30 while the log said success.
 #
-# Com root nao ha motivo para o intermediario. scp + mv + chmod faz o mesmo em
-# dois segundos, e o md5 no fim PROVA que subiu — a licao real e essa: deploy
-# sem verificacao e torcida, nao entrega.
+# With root there is no reason for the middleman. scp + mv + chmod does the same in
+# two seconds, and the md5 at the end PROVES it went up — that is the real lesson:
+# a deploy without verification is hoping, not delivering.
 #
-# ares-install tambem nao serve aqui: ele espera prisoner@<ip>:9922 do Developer
-# Mode, e esta TV nao roda o Developer Mode — e root na porta 22.
+# ares-install doesn't work here either: it expects prisoner@<ip>:9922 from
+# Developer Mode, and this TV doesn't run Developer Mode — it's root on port 22.
 APPDIR=/media/developer/apps/usr/palm/applications/$APP_ID
-# NUVIO_SSH_OPTS permite escolher as opcoes SSH da sua TV. Na mesma LAN,
-# NUVIO_SSH_OPTS="-o ProxyJump=none" desativa um salto configurado localmente.
+# NUVIO_SSH_OPTS lets you choose your TV's SSH options. On the same LAN,
+# NUVIO_SSH_OPTS="-o ProxyJump=none" disables a locally configured jump host.
 SSH="sshpass -p $TV_PASS ssh -o StrictHostKeyChecking=no ${NUVIO_SSH_OPTS:-}"
 SCP="sshpass -p $TV_PASS scp -o StrictHostKeyChecking=no -q ${NUVIO_SSH_OPTS:-}"
 
-# O DIRETORIO PODE NAO EXISTIR: o dono pode ter desinstalado o app pela TV, e
-# ai todo scp abaixo falha com "No such file or directory" — que foi exatamente
-# o que aconteceu. Criar antes torna o deploy capaz de REINSTALAR, nao so
-# atualizar.
+# THE DIRECTORY MAY NOT EXIST: the owner may have uninstalled the app from the TV, and
+# then every scp below fails with "No such file or directory" — which is exactly
+# what happened. Creating it first makes the deploy able to REINSTALL, not just
+# update.
 $SSH "root@$TV_IP" "mkdir -p $APPDIR"
 
 echo "==> enviando binario para $TV_IP"
 $SCP nuvio-proto.arm "root@$TV_IP:$APPDIR/nuvio-proto.novo"
-# Renomear em vez de sobrescrever: se o app estiver rodando, o executavel esta
-# mapeado e a escrita direta falha com ETXTBSY. O rename troca o inode.
+# Rename instead of overwrite: if the app is running, the executable is
+# mapped and a direct write fails with ETXTBSY. The rename swaps the inode.
 $SSH "root@$TV_IP" "cd $APPDIR && mv -f nuvio-proto.novo nuvio-proto && chmod 755 nuvio-proto"
 
-# A ARTE muda pouco, mas quando muda (icone novo, fonte) tem de ir junto.
-# CARIMBO DE BUILD NO TITULO.
+# The ART changes little, but when it does (new icon, font) it has to go along.
+# BUILD STAMP IN THE TITLE.
 #
-# "ainda e build antiga" nao tem como ser respondido olhando a tela: o md5 do
-# binario prova o que esta no DISCO, nao o que foi LANCADO, e a TV tem dois apps
-# Nuvio (este e o web "Nuvio TV") — abrir o tile errado da exatamente o mesmo
-# sintoma. Com os 8 primeiros digitos do md5 no titulo, o launcher responde
-# sozinho qual build esta ali.
+# "is it still the old build" can't be answered by looking at the screen: the binary's md5
+# proves what is on DISK, not what was LAUNCHED, and the TV has two Nuvio
+# apps (this one and the web "Nuvio TV") — opening the wrong tile gives exactly the same
+# symptom. With the first 8 digits of the md5 in the title, the launcher answers
+# by itself which build is there.
 echo "==> carimbando titulo com a build"
 STAMP=$(md5 -q nuvio-proto.arm 2>/dev/null || md5sum nuvio-proto.arm | cut -d' ' -f1)
 STAMP=${STAMP:0:8}
 [ -n "$VARIANTE" ] && STAMP="$STAMP high cache"
-# CARIMBO POR ACRESCIMO, e nao por substituicao de "(BUILD)".
+# STAMP BY APPENDING, not by replacing "(BUILD)".
 #
-# O titulo do pacote publicado e so "Nuvio" — e o nome que a pessoa ve na TV, e
-# nele nao cabe nome de build. Mas a INSTALACAO DE DESENVOLVIMENTO precisa dizer
-# qual binario esta ali, entao o carimbo entra ao lado do nome so no caminho do
-# deploy por ssh: "Nuvio (08cd72a3)". O pacote de release nunca passa por aqui.
+# The published package's title is just "Nuvio" — it's the name the person sees on the TV, and
+# there's no room in it for a build name. But the DEVELOPMENT INSTALL needs to say
+# which binary is there, so the stamp goes next to the name only on the ssh
+# deploy path: "Nuvio (08cd72a3)". The release package never goes through here.
 #
-# A conferencia de verdade continua sendo /proc/<pid>/exe: o app manager cacheia
-# o appinfo ate reinstalar, e ja aconteceu de o titulo mostrar a build anterior.
+# The real check is still /proc/<pid>/exe: the app manager caches
+# appinfo until reinstall, and it has already happened that the title showed the previous build.
 sed "s/\(\"title\": \"[^\"]*\)\"/\1 ($STAMP)\"/" deploy/app/appinfo.json > /tmp/appinfo.stamped.json
 cp /tmp/appinfo.stamped.json deploy/app/appinfo.json.stamped
 
 $SCP /tmp/appinfo.stamped.json "root@$TV_IP:$APPDIR/appinfo.json"
 
 echo "==> sincronizando arte"
-# --exclude art/cache: e CACHE DE EXECUCAO, nao arte do pacote. Com ele o tar
-# passava de 49 MB (27 MB so de posteres baixados no Mac) e a extracao no
-# busybox da TV morria no meio — e o que vinha DEPOIS de "cache/" na ordem
-# alfabetica, "marcas/" inclusive, sumia em silencio. Foi assim que o wordmark
-# do Trakt "subiu" tres vezes sem nunca chegar la.
+# --exclude art/cache: it is a RUNTIME CACHE, not package art. With it the tar
+# went past 49 MB (27 MB just of posters downloaded on the Mac) and the extraction on the
+# TV's busybox died halfway — and what came AFTER "cache/" in alphabetical
+# order, "marcas/" included, vanished silently. That is how the Trakt wordmark
+# "went up" three times without ever getting there.
 #
-# Sem o cache o tar cai para poucos MB. A TV reconstroi o dela sozinha, e nao
-# herda mais o uid do Mac — a mesma armadilha que o chown abaixo remedia.
+# Without the cache the tar drops to a few MB. The TV rebuilds its own by itself, and no longer
+# inherits the Mac's uid — the same trap the chown below remedies.
 #
-# 2>&1 e nao 2>/dev/null: erro de tar escondido foi exatamente o que fez o
-# deploy mentir. A licao ja estava escrita aqui para o binario (o md5 no fim) e
-# a arte tinha ficado de fora dela.
-# O filtro do ruido de xattr fica no MAC: a sh da TV e busybox ash e nao tem
-# PIPESTATUS — tentar usar la dava "bad substitution" e derrubava o deploy.
+# 2>&1 and not 2>/dev/null: a hidden tar error is exactly what made the
+# deploy lie. The lesson was already written here for the binary (the md5 at the end) and
+# the art had been left out of it.
+# The xattr noise filter stays on the MAC: the TV's sh is busybox ash and has no
+# PIPESTATUS — trying to use it there gave "bad substitution" and brought the deploy down.
 #
-# E o status vem de um `set -o pipefail` local em torno do pipe, nao de indices
-# de PIPESTATUS, que ficam ambiguos assim que se acrescenta um `|| true`.
+# And the status comes from a local `set -o pipefail` around the pipe, not from PIPESTATUS
+# indexes, which become ambiguous as soon as a `|| true` is added.
 if ! ( set -o pipefail
        tar czf - -C deploy/app --exclude 'art/cache' \
            --exclude 'appinfo.json.stamped' \
@@ -365,18 +364,18 @@ if ! $SSH "root@$TV_IP" "test -f $APPDIR/art/marcas/trakt.png"; then
   echo "    FALHOU: a arte nao chegou na TV"; exit 1
 fi
 rm -f deploy/app/appinfo.json.stamped
-# O `core` de um crash antigo fica no diretorio do app e pesa 118 MB numa
-# particao de 4,2 G. Nao serve para nada depois que o relatorio foi gerado.
+# The `core` from an old crash stays in the app directory and weighs 118 MB on a
+# 4.2 G partition. It's good for nothing once the report has been generated.
 $SSH "root@$TV_IP" "rm -f $APPDIR/core; rm -f /tmp/nuvio-shot-req /tmp/nuvio-shot.bmp" || true
 
-# DONO DA PASTA DE CACHE. O tar e feito no Mac e extraido como ROOT na TV, entao
-# art/cache herda o uid do Mac (13888160) com modo 755. O app roda como uid 5152
-# e NAO CONSEGUE GRAVAR ali: toda imagem baixada era descartada em silencio, e os
-# dois fios de decode ficavam rebaixando o que nunca poderia ser guardado.
+# CACHE FOLDER OWNER. The tar is made on the Mac and extracted as ROOT on the TV, so
+# art/cache inherits the Mac's uid (13888160) with mode 755. The app runs as uid 5152
+# and CANNOT WRITE there: every downloaded image was silently discarded, and the
+# two decode threads kept re-downloading what could never be stored.
 #
-# MEDIDO: 91 "decode falhou" no log com ZERO erro de rede. Depois do chown, 15 —
-# e as texturas subiram de 87 para 99. Sem esta linha o defeito volta a cada
-# deploy, e o sintoma e "poster que nao aparece", que ja custou meia sessao.
+# MEASURED: 91 "decode falhou" in the log with ZERO network errors. After the chown, 15 —
+# and the textures went from 87 to 99. Without this line the defect returns on every
+# deploy, and the symptom is "poster that doesn't show up", which has already cost half a session.
 $SSH "root@$TV_IP" "mkdir -p $APPDIR/art/cache && chown -R 5152:5000 $APPDIR/art && chmod -R u+rwX $APPDIR/art"
 
 echo "==> conferindo"
@@ -388,9 +387,9 @@ if [ "$LOCAL" != "$REMOTO" ]; then
 fi
 echo "    ok ($LOCAL)"
 
-# launch NAO reinicia um app que ja esta rodando: so o traz para frente (ver
-# FERRAMENTAS.md). Dois deploys desta tarde foram lidos no log de um processo
-# antigo por isso. Matar antes; o SAM relanca o binario novo.
+# launch does NOT restart an app that is already running: it only brings it to the front (see
+# FERRAMENTAS.md). Two deploys this afternoon were read from an old process's
+# log because of that. Kill first; the SAM relaunches the new binary.
 PID=$($SSH "root@$TV_IP" "pidof nuvio-proto" 2>/dev/null | tr -d "\r")
 if [ -n "$PID" ]; then
   echo "==> encerrando processo antigo ($PID)"
@@ -408,7 +407,7 @@ echo "==> lancando"
   sleep 3
   printf 'exit\n'
 ) | nc -w20 "$TV_IP" 23 | LC_ALL=C tr -d '\0' | grep -a returnValue
-# LC_ALL=C no tr, e grep -a: a resposta do telnet traz bytes fora de UTF-8 e,
-# com o locale do Mac, o tr morre com "Illegal byte sequence" DEPOIS de o app
-# ja ter sido lancado — o deploy saia como falho com a TV rodando a build nova.
-# Medido em 18/09.
+# LC_ALL=C on tr, and grep -a: the telnet response carries non-UTF-8 bytes and,
+# with the Mac's locale, tr dies with "Illegal byte sequence" AFTER the app
+# has already been launched — the deploy came out as failed with the TV running the new build.
+# Measured on 18/09.

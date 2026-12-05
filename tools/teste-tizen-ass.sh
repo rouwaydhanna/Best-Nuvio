@@ -1,9 +1,9 @@
 #!/bin/bash
-# Compila o WGT de diagnóstico ASS, separado do pacote NuvioTV002.
+# Builds the ASS diagnostic WGT, separate from the NuvioTV002 package.
 #
-# O vídeo e a legenda ficam fora do pacote e são servidos por
-# tools/tizen-ass-server.py. A URL nunca é escrita em log pelo harness; ela só
-# entra no shell gerado para o emulador buscar a fixture conhecida.
+# The video and subtitle stay outside the package and are served by
+# tools/tizen-ass-server.py. The URL is never written to a log by the harness; it only
+# goes into the shell generated for the emulator to fetch the known fixture.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,8 +23,8 @@ ESTAGIO="${NUVIO_WGT_ESTAGIO:-build/wgt-stage-ass}"
 VIDEO_URL="$BASE/tizen-ass.mkv"
 ASS_URL="$BASE/tizen.ass"
 
-# Confere que a mesma origem que será usada pelo AVPlay responde ao Range e a
-# mesma que a legenda usa responde CORS. O corpo não é guardado nem exibido.
+# Checks that the same origin that AVPlay will use answers to Range and that the
+# same one the subtitle uses answers CORS. The body is neither stored nor shown.
 curl -fsSI "$VIDEO_URL" >/dev/null
 curl -fsS -H 'Origin: file://' -H 'Range: bytes=0-31' -D - -o /dev/null "$VIDEO_URL" |
   grep -qi '^Access-Control-Allow-Origin:'
@@ -51,11 +51,11 @@ export NUVIO_TIZEN_EXCLUDE_MAIN=1
 export NUVIO_TIZEN_CONFIG="tools/tizen-ass-config.xml"
 export NUVIO_WGT_ESTAGIO="$ESTAGIO"
 export NUVIO_WGT_NOME="$NOME"
-# Este WGT e um harness separado do app principal e nao precisa de login. O
-# opt-out e deliberado para nao transformar um teste AVPlay local em release.
+# This WGT is a harness separate from the main app and doesn't need login. The
+# opt-out is deliberate so as not to turn a local AVPlay test into a release.
 export NUVIO_TIZEN_DIAGNOSTIC=1
-# O harness não precisa do coletor de produção e não deve herdar credenciais de
-# diagnóstico de uma sessão do shell pai.
+# The harness doesn't need the production collector and must not inherit diagnostic
+# credentials from a parent shell session.
 unset NUVIO_LOG_URL NUVIO_DIAG_TOKEN
 
 bash tools/tizen.sh

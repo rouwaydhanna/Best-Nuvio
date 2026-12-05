@@ -1,33 +1,33 @@
-// ESTRUTURA QUE MUDA NO MEIO DA MONTAGEM NAO JOGA FORA O QUE CHEGOU.
+// STRUCTURE THAT CHANGES IN THE MIDDLE OF THE ASSEMBLY DOES NOT THROW AWAY WHAT ARRIVED.
 //
-// Log de campo (Samsung Tizen 6, 1.4.4, @rawldon, 241 colecoes, 5 addons):
+// Field log (Samsung Tizen 6, 1.4.4, @rawldon, 241 collections, 5 addons):
 //   18.5s montar: inicio
 //   29.6s [colecoes] 241 pastas vindas da conta
 //   48.8s [desc] catalogos: ... 16 de 16 fileira(s) no limite
 //   48.9s [desc] montagem descartada: conta/perfil/config mudou no meio
 //   85.0s [home] 24 fileiras na tela
 //   85.9s [desc] cache descartado: conta/perfil/config mudou durante a montagem
-// A home da conta apareceu aos 85 s e nao aos 49 s, e o arranque seguinte
-// comecou sem cache. A mesma linha de descarte aparece 115 vezes nos logs.
+// The account's home appeared at 85 s and not at 49 s, and the next startup
+// began without a cache. The same discard line appears 115 times in the logs.
 //
-// Aqui descoberta.c inteiro entra por #include e roda montar() de verdade
-// (desc_iniciar), com homeestado.c, catalogo.c, colecoes.c e catordem.c DE
-// VERDADE — a assinatura, o snapshot e o cache em disco sao os do app. So a
-// rede, o Trakt e fileiras.c sao dubles. A mudanca "chega do sync" dentro de
-// simkl_plantowatch, que montar() chama DEPOIS de buscar as fileiras e ANTES
-// de decidir se publica: e o mesmo instante do log (colecoes chegando com os
-// catalogos ja no ar), so que deterministico. (Era trakt_lista("watchlist"),
-// que desde fix/trakt-cedo-montagem roda num fio proprio no COMECO da volta.)
+// Here the whole of descoberta.c comes in via #include and runs the real montar()
+// (desc_iniciar), with the REAL homeestado.c, catalogo.c, colecoes.c and catordem.c
+// — the signature, the snapshot and the disk cache are the app's. Only the
+// network, Trakt and fileiras.c are stubs. The change "arrives from the sync" inside
+// simkl_plantowatch, which montar() calls AFTER fetching the rows and BEFORE
+// deciding whether to publish: it is the same instant as in the log (collections arriving with the
+// catalogs already in the air), only deterministic. (It used to be trakt_lista("watchlist"),
+// which since fix/trakt-cedo-montagem runs on its own thread at the START of the round.)
 //
-//   1. colecoes chegando (estrutura) com o que foi buscado bastando: UMA
-//      montagem, nada descartado, fileiras na tela, snapshot e cache validos
-//      no "proximo arranque";
-//   2. colecao que engole uma fileira buscada: publica o que veio PRIMEIRO,
-//      e so depois pede o ciclo de rede que traz o catalogo que faltou;
-//   3. registro de fileiras.c crescendo (fil_registrar da propria montagem,
-//      fil_espelhar_ordem da home) nao conta como mudanca;
-//   4. troca de DONO no meio continua descartando: nada do dono anterior na
-//      tela nem no cache do novo.
+//   1. collections arriving (structure) with what was fetched being enough: ONE
+//      assembly, nothing discarded, rows on screen, snapshot and cache valid
+//      on the "next startup";
+//   2. a collection that swallows a fetched row: publishes what came FIRST,
+//      and only then asks for the network cycle that brings the missing catalog;
+//   3. the fileiras.c registry growing (fil_registrar from the assembly itself,
+//      fil_espelhar_ordem from the home) does not count as a change;
+//   4. a change of OWNER in the middle still discards: nothing from the previous owner on
+//      screen or in the new one's cache.
 //
 //   bash tests/montagem_estrutura.sh
 #include <assert.h>
@@ -41,7 +41,7 @@ int arte_reserva_episodios(const char *imdb, const char *corpo) { (void)imdb; (v
 #define BASE "https://addon.example/abc"
 #define AID  "app.addon.demo"
 
-// Seis catalogos; limite 3. A ordem do manifesto e a ordem da home.
+// Six catalogs; limit 3. The manifest order is the home's order.
 static const char *MANIFESTO =
   "{\"id\":\"" AID "\",\"name\":\"Addon\",\"resources\":[\"catalog\"],\"catalogs\":["
   "{\"type\":\"movie\",\"id\":\"cat_a\",\"name\":\"Cat A\"},"
@@ -51,14 +51,14 @@ static const char *MANIFESTO =
   "{\"type\":\"movie\",\"id\":\"cat_e\",\"name\":\"Cat E\"},"
   "{\"type\":\"movie\",\"id\":\"cat_f\",\"name\":\"Cat F\"}]}";
 
-// Colecao de um addon que nao esta instalado: muda a assinatura das colecoes
-// e nao engole nada — o caso comum de "241 pastas chegaram".
+// Collection from an addon that is not installed: changes the collections' signature
+// and swallows nothing — the common case of "241 folders arrived".
 static const char *COLECAO_ALHEIA =
   "{\"collections\":[{\"id\":\"z\",\"title\":\"Z\",\"folders\":"
   "[{\"id\":\"zf\",\"title\":\"Z\",\"sources\":[{\"provider\":\"addon\","
   "\"addonId\":\"nao.instalado\",\"type\":\"movie\",\"catalogId\":\"z\"}]}]}]}";
-// Colecao que ENGOLE cat_a: a vaga dele tem de ir para cat_d, que ninguem
-// buscou ainda.
+// Collection that SWALLOWS cat_a: its slot has to go to cat_d, which nobody
+// has fetched yet.
 static const char *COLECAO_ENGOLE_A =
   "{\"collections\":[{\"id\":\"c9\",\"title\":\"Selecao\",\"folders\":["
   "{\"id\":\"f1\",\"title\":\"Pasta\",\"sources\":["
@@ -105,9 +105,9 @@ unsigned addons_versao(void)           { return 1; }
 const char *addons_base_por_id(const char *id) { return id && !strcmp(id, AID) ? BASE : ""; }
 void  addons_manifesto_lido(int i, const char *c) { (void)i; (void)c; }
 
-// ------------------------------------------------------------------ a rede
-// Cada catalogo devolve 2 titulos marcados com o catId E o dono de quem
-// pediu: e assim que o caso 4 sabe de quem veio cada item na tela.
+// ------------------------------------------------------------------ the network
+// Each catalog returns 2 titles marked with the catId AND the owner of whoever
+// asked: that is how case 4 knows who each item on screen came from.
 static volatile int pedidosCatalogo;
 static char pedidos[64][16];
 static pthread_mutex_t pedTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -139,7 +139,7 @@ static int foiPedido(const char *id) {
   return r;
 }
 
-// ------------------------------------------------ "o sync" entre a rede e o fim
+// ------------------------------------------------ "the sync" between the network and the end
 enum { NADA, COLECAO_SEM_EFEITO, COLECAO_ENGOLE, REGISTRO_CRESCE, TROCA_DONO };
 static volatile int mudancaArmada = NADA;
 int trakt_lista(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
@@ -156,11 +156,11 @@ int simkl_plantowatch(CatItem *s, int m) {
 }
 
 // ------------------------------------------------------------- fileiras.c
-// So o registro, que e o que a montagem e a home reescrevem sozinhas.
+// Only the registry, which is what the assembly and the home rewrite on their own.
 static char registro[64][192];
 static int nRegistro;
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Stubs for the quota choice (#126): nothing chosen on the TV, and the log of the
+// catalogs outside the quota does not matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -221,9 +221,9 @@ const char *nuvem_trakt_cliente(void)      { return ""; }
 int   arte_reserva_registrar(const char *url, const char *imdb, int poster) {
   (void)url; (void)imdb; (void)poster; return 1; }
 
-// ------------------------------------------------------------------ o teste
-// Quieto = sem montagem no ar por 300 ms seguidos: o fim de montar() zera
-// `buscando` e pode disparar outra volta logo em seguida (repetirAoFim).
+// ------------------------------------------------------------------ the test
+// Quiet = no assembly in flight for 300 ms in a row: the end of montar() zeroes
+// `buscando` and may fire another round right after (repetirAoFim).
 static void esperarQuieto(void) {
   int i, quieto = 0;
   for (i = 0; i < 500 && !buscando; i++) usleep(2000);
@@ -258,7 +258,7 @@ static void apagarCache(void) {
 static void zerarPedidos(void) {
   pthread_mutex_lock(&pedTrava); pedidosCatalogo = 0; pthread_mutex_unlock(&pedTrava);
 }
-// Todo item de fileira de catalogo na tela veio do dono `quem`.
+// Every catalog row item on screen came from owner `quem`.
 static int itensSoDe(const char *quem) {
   int r, i;
   for (r = 0; r < cat_n_fileiras(); r++) {
@@ -274,7 +274,7 @@ int main(void) {
   snprintf(dirDados, sizeof dirDados, "%snuvio-montagem-estrutura-%d",
            tmp && *tmp ? tmp : "/tmp/", (int)getpid());
   assert(mkdir(dirDados, 0700) == 0);
-  desc_tmdb(dirDados);      // e quem guarda a pasta da descoberta (dirArteDesc)
+  desc_tmdb(dirDados);      // and it is what holds the discovery's folder (dirArteDesc)
   homeestado_iniciar();
 
   // ---------------------------------------------------------------- caso 1
@@ -303,8 +303,8 @@ int main(void) {
   desc_repetir();
   esperarQuieto();
   listar("tela");
-  // Duas voltas, e NENHUMA descartada: a primeira publicou, a segunda so
-  // existe para trazer o catalogo que a colecao liberou.
+  // Two rounds, and NONE discarded: the first published, the second only
+  // exists to bring the catalog the collection freed up.
   assert(montagens == 2);
   assert(fileirasNaTela() == 3 && !temFileira("cat_a") && temFileira("cat_b") &&
          temFileira("cat_c") && temFileira("cat_d"));
@@ -335,7 +335,7 @@ int main(void) {
   cat_definir_tudo(NULL, 0, NULL, 0);
   assert(cat_ler_cache(dirDados) == 1 && itensSoDe("dono-B"));
   snprintf(dono, sizeof dono, "dono-A");
-  assert(cat_ler_cache(dirDados) == 0);       // e o do B nao serve ao A
+  assert(cat_ler_cache(dirDados) == 0);       // and B's does not serve A
   puts("ok  identidade no meio: descarta, e nada do dono anterior na tela ou no cache");
 
   puts("montagem_estrutura: tudo ok");

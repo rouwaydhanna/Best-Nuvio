@@ -11,76 +11,78 @@
 #include <emscripten.h>
 #endif
 
-// TECLA VERMELHA NO webOS: 486, CONFERIDO no header do SDK que compila o alvo
-// ARM (SDL_webOS.h: SDL_WEBOS_SCANCODE_RED 486, na mesma tabela de onde
-// layout.h tirou BACK=482 e BLUE=489). Nao esta em layout.h porque este arquivo
-// nao e dono dela; se um dia o azul e o vermelho ficarem lado a lado, o lugar
-// certo dos dois e la.
+// RED KEY ON webOS: 486, CHECKED in the header of the SDK that builds the ARM
+// target (SDL_webOS.h: SDL_WEBOS_SCANCODE_RED 486, in the same table from which
+// layout.h took BACK=482 and BLUE=489). It is not in layout.h because this file
+// does not own it; if one day blue and red end up side by side, the right place
+// for both is there.
 //
-// O que NAO foi conferido: se a tecla chega ao app no aparelho. O BACK precisou
-// de um hint proprio na criacao da janela (SDL_WEBOS_ACCESS_POLICY_KEYS_BACK)
-// para nao ser engolido pelo compositor; para as coloridas nao existe hint
-// equivalente em SDL_webOS.h, e o atalho do perfil em app.c ja aposta que o
-// AZUL chega. Se o vermelho nao abrir o painel na TV da LG, a causa mais
-// provavel e essa e nao o numero.
+// What was NOT checked: whether the key reaches the app on the device. BACK
+// needed a hint of its own at window creation (SDL_WEBOS_ACCESS_POLICY_KEYS_BACK)
+// so as not to be swallowed by the compositor; for the colored keys there is no
+// equivalent hint in SDL_webOS.h, and the profile shortcut in app.c already
+// bets that BLUE arrives. If red does not open the panel on the LG TV, the most
+// likely cause is that and not the number.
 #define REG_SCANCODE_VERMELHA 486
 
-// A MESMA tecla precisa existir sem controle de TV: no Mac nao ha vermelha, e
-// no Tizen a vermelha e traduzida pelo shell (keyCode 403 -> F9) porque o
-// keyCode das coloridas da Samsung nao existe na tabela do SDL. F9 e nao uma
-// letra: o painel e roteado ANTES de todas as telas, e uma letra abriria o
-// painel no meio de quem estivesse digitando na busca.
+// THE SAME key has to exist without a TV remote: on the Mac there is no red,
+// and on Tizen red is translated by the shell (keyCode 403 -> F9) because the
+// keyCode of the Samsung colored keys does not exist in the SDL table. F9 and
+// not a letter: the panel is routed BEFORE all screens, and a letter would open
+// the panel in the middle of someone typing in the search.
 #define REG_TECLA_TECLADO SDLK_F9
 
-// Quantos bytes do FIM do arquivo sao lidos, e quantas linhas ficam guardadas.
-// Ler o arquivo inteiro ficaria pior a cada minuto de app aberto, e o que
-// interessa e sempre o fim. 40 KB cobrem as 200 linhas do anel mesmo quando
-// todas sao longas.
+// How many bytes from the END of the file are read, and how many lines are
+// kept. Reading the whole file would get worse with every minute the app is
+// open, and what matters is always the end. 40 KB covers the ring's 200 lines
+// even when all of them are long.
 //
-// REG_COL e 320 e nao a largura que CABE na tela (~165 caracteres a 21px):
-// guardar a linha inteira e o que permite ao ehFalha achar o "<<< SEM
-// PERSISTENCIA" que vive no FIM da linha de FPS, que e a mais comprida do app.
-// A linha e cortada na EXIBICAO (txt_linha_corta), nao no armazenamento — e
-// assim a marca vermelha aparece mesmo quando o texto que a causou nao cabe.
+// REG_COL is 320 and not the width that FITS on the screen (~165 characters at
+// 21px): keeping the whole line is what lets ehFalha find the "<<< SEM
+// PERSISTENCIA" that lives at the END of the FPS line, which is the longest in
+// the app. The line is cut on DISPLAY (txt_linha_corta), not in storage — and
+// that way the red mark shows up even when the text that caused it does not
+// fit.
 #define REG_JANELA 40960
 #define REG_MAX    200
 #define REG_COL    320
 
-// Geometria. Margem folgada de proposito: em TV com overscan uma faixa das
-// bordas nao aparece, e um painel para FOTOGRAFAR nao pode ter a primeira
-// coluna cortada.
+// Geometry. A generous margin on purpose: on a TV with overscan a strip at the
+// edges does not show, and a panel meant to be PHOTOGRAPHED cannot have its
+// first column cut off.
 #define REG_X    56.0f
 #define REG_Y    44.0f
 #define REG_W    (NV_TELA_W - REG_X * 2.0f)
 #define REG_H    (NV_TELA_H - REG_Y * 2.0f)
 #define REG_PAD  26.0f
 #define REG_LINHA_H 26.0f
-// 32 e nao 34, e a diferenca foi VISTA na tela da C9.
+// 32 and not 34, and the difference was SEEN on the C9 screen.
 //
-// 34 e o numero que o painel DOM do Tizen guarda e cabia na conta da altura —
-// mas a conta esquecia o rodape de ajuda, que e desenhado ancorado na BASE do
-// cartao. Com 34 a ultima linha de log terminava 4 px antes dele: nao chega a
-// sobrepor, e na foto da TV os dois se leem como um borrao unico, que e
-// justamente o que um painel para fotografar nao pode fazer. 32 devolve 52 px
-// de folga e custa duas linhas.
+// 34 is the number the Tizen DOM panel keeps and it fit the height
+// calculation — but the calculation forgot the help footer, which is drawn
+// anchored to the BOTTOM of the card. With 34 the last log line ended 4 px
+// before it: it does not quite overlap, and in the TV photo the two read as a
+// single blur, which is precisely what a panel meant to be photographed cannot
+// do. 32 gives back 52 px of slack and costs two lines.
 //
-// 21px de corpo com 26 de entrelinha continua sendo o menor que ainda da para
-// ler numa foto da TV — isso a medida original acertou.
+// 21px body with 26 line height is still the smallest that can still be read in
+// a photo of the TV — the original measurement got that right.
 #define REG_VISIVEIS 32
 
 static int aberto;
 static int aviso;
 static int avisoDecidido;
-// A soltura do MESMO toque que abriu/fechou algo aqui. ARMADILHA JA PAGA NESTE
-// REPO: a barra lateral (menu.c) decide no KEYDOWN e se fecha ali mesmo; o
-// KEYUP do mesmo toque chega quando ela ja fechou e vaza para a home, que abria
-// um filme (issue #8). Toda vez que este modulo age num KEYDOWN ele guarda a
-// tecla e engole o KEYUP correspondente.
+// The release of the SAME press that opened/closed something here. A TRAP
+// ALREADY PAID FOR IN THIS REPO: the sidebar (menu.c) decides on KEYDOWN and
+// closes right there; the KEYUP of the same press arrives when it has already
+// closed and leaks to the home, which opened a movie (issue #8). Every time
+// this module acts on a KEYDOWN it stores the key and swallows the matching
+// KEYUP.
 //
-// SYM E SCANCODE, os dois. As coloridas do webOS chegam por SCANCODE e o sym
-// delas provavelmente e SDLK_UNKNOWN (0) — guardar so o sym deixaria justamente
-// o toque da tecla vermelha vazando, que e o unico toque que este modulo trata
-// em todas as telas.
+// SYM AND SCANCODE, both. The webOS colored keys arrive by SCANCODE and their
+// sym is probably SDLK_UNKNOWN (0) — storing only the sym would leave precisely
+// the red key's press leaking, which is the only press this module handles on
+// every screen.
 static SDL_Keycode soltarSym;
 static int soltarScan = -1;
 
@@ -92,15 +94,16 @@ static void engolirSoltura(const SDL_Event *e) {
 static char anel[REG_MAX][REG_COL];
 static int  nLin, ini;
 static int  desloc;          // primeira linha visivel
-static int  semFonte;        // 1 = nao existe de onde ler nesta compilacao
+static int  semFonte;        // 1 = there is nowhere to read from in this build
 
 static char cru[REG_JANELA + 1];
 
 const char *registro_arquivo(void) {
 #ifdef __EMSCRIPTEN__
-  // Nao ha arquivo util no navegador: o "sistema de arquivos" e MEMFS, morre a
-  // cada recarga, e o log ja esta no console. Devolver NULL faz main.c pular o
-  // freopen, que e exatamente o que ele ja fazia por NV_SEM_WEBOS.
+  // There is no useful file in the browser: the "file system" is MEMFS, it dies
+  // on every reload, and the log is already in the console. Returning NULL makes
+  // main.c skip the freopen, which is exactly what it already did for
+  // NV_SEM_WEBOS.
   return NULL;
 #else
   static char caminho[256];
@@ -110,9 +113,10 @@ const char *registro_arquivo(void) {
     resolvido = 1;
     if (env && env[0]) snprintf(caminho, sizeof caminho, "%s", env);
 #if defined(__APPLE__) || defined(__ANDROID__)
-    // No Mac o log vai para o TERMINAL e continua assim: redirecionar por
-    // padrao deixaria a previa muda para quem esta rodando tools/mac.sh, que e
-    // o jeito normal de trabalhar aqui. Para exercitar o painel na previa:
+    // On the Mac the log goes to the TERMINAL and stays that way: redirecting by
+    // default would leave the preview mute for whoever is running tools/mac.sh,
+    // which is the normal way of working here. To exercise the panel in the
+    // preview:
     //     NUVIO_LOG=/tmp/nuvio.log bash tools/mac.sh
     else caminho[0] = 0;
 #else
@@ -123,12 +127,13 @@ const char *registro_arquivo(void) {
 #endif
 }
 
-// Corta a URL no HOST. Ver a nota de privacidade no topo de registro.h: a chave
-// do debrid viaja no CAMINHO da URL, e este painel aparece na TV da sala.
+// Cuts the URL at the HOST. See the privacy note at the top of registro.h: the
+// debrid key travels in the URL's PATH, and this panel shows up on the living
+// room TV.
 //
-// So mascara quando o caminho tem 4 bytes ou mais, que e o tamanho de "/…" em
-// UTF-8: assim a substituicao nunca cresce a linha e o memmove anda sempre para
-// a esquerda. Caminho de 1 a 3 bytes nao guarda credencial nenhuma.
+// It only masks when the path is 4 bytes or more, which is the size of "/…" in
+// UTF-8: that way the substitution never grows the line and the memmove always
+// moves left. A path of 1 to 3 bytes holds no credential.
 static void mascarar(char *s) {
   char *p = s;
   while ((p = strstr(p, "://")) != NULL) {
@@ -144,10 +149,10 @@ static void mascarar(char *s) {
   }
 }
 
-// Corta lixo de UTF-8 no FIM. snprintf trunca por BYTE, e uma linha de log
-// carrega titulo com acento ("[app] assistido marcado: Coração..."): cortada no
-// meio de um caractere, a sequencia invalida chega ao SDL_ttf, que devolve linha
-// VAZIA — perde-se a linha inteira para economizar um caractere.
+// Cuts UTF-8 garbage at the END. snprintf truncates by BYTE, and a log line
+// carries an accented title ("[app] assistido marcado: Coração..."): cut in the
+// middle of a character, the invalid sequence reaches SDL_ttf, which returns an
+// EMPTY line — the whole line is lost to save one character.
 static void aparaUtf8(char *s) {
   size_t n = strlen(s), i;
   unsigned char c;
@@ -175,9 +180,9 @@ static void empurrar(const char *s) {
 
 static const char *linhaDe(int k) { return anel[(ini + k) % REG_MAX]; }
 
-// Quebra o bloco lido em linhas. `parcial` = a primeira linha pode estar
-// cortada no meio (o arquivo foi lido do fim, nao do comeco) e por isso e
-// descartada — meia linha de log confunde mais do que ajuda.
+// Splits the block read into lines. `parcial` = the first line may be cut in
+// the middle (the file was read from the end, not from the start) and is
+// therefore discarded — half a log line confuses more than it helps.
 static void fatiar(char *texto, int parcial) {
   char *p = texto, *q;
   nLin = 0; ini = 0;
@@ -198,16 +203,16 @@ static void fatiar(char *texto, int parcial) {
 }
 
 #ifdef __EMSCRIPTEN__
-// As linhas que o shell (tools/tizen-shell.html) guarda em texto puro. E a
-// mesma lista que alimenta o painel DOM: aqui nao ha uma segunda captura, so
-// uma segunda forma de MOSTRAR.
+// The lines that the shell (tools/tizen-shell.html) keeps as plain text. It is
+// the same list that feeds the DOM panel: there is no second capture here, only
+// a second way of SHOWING.
 //
-// slice(-180) porque o que interessa e o fim, e porque stringToUTF8 corta o
-// FINAL quando o buffer nao cabe — cortar o comeco em JS deixa no C exatamente
-// as ultimas linhas, que sao as do defeito.
-// Devolve -1 quando a lista nem existe (shell antigo, ou a pagina servida sem
-// tools/tizen-shell.html) e 0 quando existe e esta vazia: sao dois estados
-// diferentes e o painel escreve mensagens diferentes para cada um.
+// slice(-180) because what matters is the end, and because stringToUTF8 cuts
+// the TAIL when the buffer does not fit — cutting the start in JS leaves in C
+// exactly the last lines, which are the ones of the defect.
+// Returns -1 when the list does not even exist (old shell, or the page served
+// without tools/tizen-shell.html) and 0 when it exists and is empty: they are
+// two different states and the panel writes different messages for each.
 EM_JS(int, nv_registro_js, (char *dst, int tam), {
   try {
     var a = (typeof window !== "undefined") ? window.__nvLinhas : null;
@@ -247,8 +252,9 @@ static void carregar(void) {
     fclose(f);
     fatiar(cru, comeco > 0); }
 #endif
-  // Abre no FIM. O defeito esta na ultima linha, nunca na primeira, e rolar 200
-  // linhas com o D-pad para chegar la seria o painel inteiro jogado fora.
+  // Opens at the END. The defect is in the last line, never the first, and
+  // scrolling 200 lines with the D-pad to get there would throw the whole panel
+  // away.
   desloc = nLin > REG_VISIVEIS ? nLin - REG_VISIVEIS : 0;
 }
 
@@ -264,10 +270,11 @@ int registro_aberto(void) { return aberto; }
 static void fecharAviso(void) {
   if (!aviso) return;
   aviso = 0;
-  // Grava DEPOIS de ter sido visto, nao ao abrir: se o app morrer com o cartao
-  // na tela, a pessoa ve o aviso de novo — que e o certo. Sem pasta gravavel
-  // (dados_dir() vazio) isto e no-op e o aviso volta no proximo arranque; e
-  // honesto, e o log ja disse por que nao ha pasta.
+  // Saves AFTER it has been seen, not on opening: if the app dies with the card
+  // on screen, the person sees the notice again — which is right. Without a
+  // writable folder (dados_dir() empty) this is a no-op and the notice returns
+  // on the next startup; that is honest, and the log already said why there is
+  // no folder.
   dados_gravar("aviso-log.txt", "1\n");
 }
 
@@ -283,16 +290,17 @@ void registro_aviso_primeira_vez(void) {
 static int ehAlternar(const SDL_Event *e) {
   if (e->key.repeat) return 0;
   if (e->key.keysym.sym == REG_TECLA_TECLADO) return 1;
-  // A AZUL (489) fica de fora de proposito: ela ja e o atalho do perfil em
-  // app.c, e roubar a tecla aqui mataria aquele atalho em silencio.
+  // BLUE (489) is left out on purpose: it is already the profile shortcut in
+  // app.c, and stealing the key here would silently kill that shortcut.
   if (e->key.keysym.scancode == REG_SCANCODE_VERMELHA) return 1;
   return 0;
 }
 
 static int ehVoltar(const SDL_Event *e) {
   SDL_Keycode k = e->key.keysym.sym;
-  // O BACK do webOS ja chega normalizado como AC_BACK (main.c), e o Return do
-  // controle Samsung tambem — o shell traduz 10009 em Escape e main.c converte.
+  // webOS's BACK already arrives normalized as AC_BACK (main.c), and the Samsung
+  // remote's Return too — the shell translates 10009 into Escape and main.c
+  // converts it.
   return k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
          e->key.keysym.scancode == NV_SCANCODE_BACK;
 }
@@ -310,7 +318,7 @@ int registro_evento(const SDL_Event *e) {
   }
 
   if (e->type == SDL_KEYDOWN && ehAlternar(e)) {
-    // Quem faz o gesto nao precisa mais do aviso que o ensina.
+    // Whoever makes the gesture no longer needs the notice that teaches it.
     fecharAviso();
     if (aberto) aberto = 0;
     else { aberto = 1; carregar(); }
@@ -319,16 +327,16 @@ int registro_evento(const SDL_Event *e) {
   }
 
   if (!aberto && aviso) {
-    // CARTAO, nao tela: QUALQUER tecla o dispensa, e a tecla morre aqui. Uma
-    // tecla perdida uma vez na vida e menos atrapalho que um cartao que fica
-    // enquanto o foco se move atras dele.
+    // CARD, not a screen: ANY key dismisses it, and the key dies here. A key lost
+    // once in a lifetime is less of a nuisance than a card that stays while the
+    // focus moves behind it.
     if (e->type == SDL_KEYDOWN) { fecharAviso(); engolirSoltura(e); return 1; }
     return ehTecla;
   }
 
   if (!aberto) return 0;
 
-  // Daqui para baixo o painel e MODAL: nenhuma tecla chega a tela de tras.
+  // From here down the panel is MODAL: no key reaches the screen behind.
   if (e->type == SDL_KEYDOWN) {
     SDL_Keycode k = e->key.keysym.sym;
     if (k == SDLK_UP) rolar(-1);
@@ -347,15 +355,16 @@ int registro_evento(const SDL_Event *e) {
   return ehTecla;
 }
 
-// Linha que merece cor de erro. Seis buscas por linha VISIVEL, e so com o
-// painel aberto — o painel DOM do Tizen ja marca erro em vermelho e a leitura
-// de uma FOTO da tela depende disso: numa parede de 34 linhas monocromaticas
-// ninguem acha a que importa.
+// A line that deserves the error color. Six searches per VISIBLE line, and only
+// with the panel open — the Tizen DOM panel already marks errors in red and
+// reading a PHOTO of the screen depends on that: in a wall of 34 monochrome
+// lines nobody finds the one that matters.
 //
-// E heuristica, nao classificacao: o C nao sabe qual printf era erro. Um titulo
-// com "erro" no nome ("Homem de Ferro") sai vermelho sem ser falha. Falso
-// positivo aqui custa uma linha colorida a mais; falso negativo custaria a
-// linha do defeito passar batida numa foto.
+// It is a heuristic, not a classification: C does not know which printf was an
+// error. A title with "erro" in the name ("Homem de Ferro") comes out red
+// without being a failure. A false positive here costs one extra colored line;
+// a false negative would cost the defect's line slipping by unnoticed in a
+// photo.
 static int ehFalha(const char *s) {
   return strstr(s, "<<<") || strstr(s, "FALH") || strstr(s, "falh") ||
          strstr(s, "erro") || strstr(s, "Erro") || strstr(s, "ERRO");
@@ -370,10 +379,10 @@ static void desenhaPainel(void) {
   char t[96];
   int i, fim;
 
-  // Alpha 0.94 e nao 1.0: da para ver que ha app atras sem que o texto perca
-  // contraste. app.c NAO pinta a interface por baixo enquanto isto esta aberto
-  // (duas camadas de tela cheia derrubam a GPU da TV), entao o que aparece por
-  // tras e a cor de limpeza do quadro.
+  // Alpha 0.94 and not 1.0: you can see there is an app behind without the text
+  // losing contrast. app.c does NOT paint the interface underneath while this is
+  // open (two full-screen layers bring down the TV's GPU), so what shows behind
+  // is the frame's clear color.
   gfx_cor(cartao, 0.02f, 0.0f, 0.0f, 0.0f, 0.94f);
 
   l = txt_linha(TXT_CAPTION2, "Registro do app", 184, 245, 192, 255);
@@ -389,9 +398,9 @@ static void desenhaPainel(void) {
   y = REG_Y + 20.0f + l.h + 16.0f;
 
   if (!nLin) {
-    // Ausencia aparece como ausencia, e cada ausencia tem a sua frase: "ainda
-    // nao ha linha" e "nao ha de onde ler" sao problemas diferentes, e um
-    // painel que junta os dois manda procurar no lugar errado.
+    // Absence shows up as absence, and each absence has its own sentence: "there
+    // is no line yet" and "there is nowhere to read from" are different problems,
+    // and a panel that merges the two sends you looking in the wrong place.
     const char *msg;
     if (!semFonte) msg = "Nenhuma linha de log ainda.";
 #ifdef __EMSCRIPTEN__
@@ -406,9 +415,9 @@ static void desenhaPainel(void) {
   for (i = desloc; i < fim; i++) {
     const char *s = linhaDe(i);
     int falha = ehFalha(s);
-    // txt_linha_corta e nao txt_linha: uma linha de log nao tem comprimento
-    // garantido, e uma textura de 320 caracteres passaria da largura do painel
-    // (e do teto de textura de GPU antiga) sem dizer nada.
+    // txt_linha_corta and not txt_linha: a log line has no guaranteed length, and
+    // a 320-character texture would exceed the panel width (and the old GPU's
+    // texture ceiling) without saying anything.
     l = txt_linha_corta(TXT_CAPTION2, s,
                         falha ? 255 : 184, falha ? 139 : 245, falha ? 122 : 192,
                         255, larg);
@@ -422,20 +431,20 @@ static void desenhaPainel(void) {
   txt_desenhar(l, x, REG_Y + REG_H - REG_PAD - l.h);
 }
 
-// O texto do aviso muda por FABRICANTE, e o app sabe em qual alvo esta: o alvo
-// Tizen e sempre Emscripten, e o resto e webOS (ou o Mac, que e a previa dele).
-// Mostrar as duas instrucoes juntas obrigaria a pessoa a descobrir qual e a
-// dela — e uma instrucao errada sobre o proprio controle e pior que instrucao
-// nenhuma.
+// The notice text changes per MANUFACTURER, and the app knows which target it
+// is on: the Tizen target is always Emscripten, and the rest is webOS (or the
+// Mac, which is its preview). Showing both instructions together would force
+// the person to work out which one is theirs — and a wrong instruction about
+// their own remote is worse than no instruction.
 //
-// O QUE ESTAS FRASES AFIRMAM, e por que. No controle da Samsung foi conferido
-// que as cores nao sao botoes fisicos nos modelos novos: elas dividem o botao
-// que fica abaixo do liga-desliga com os numeros, e aparecem numa fileira na
-// tela depois de aperta-lo (as fontes divergem entre "segurar" e "apertar
-// varias vezes", entao a frase cobre as duas). No controle da LG NAO foi
-// possivel confirmar em quais modelos existe a fileira de coloridas — o Magic
-// Remote de cada ano tem um desenho diferente — e por isso a frase diz que o
-// vermelho fica nessa fileira "quando o controle tiver", sem prometer que tem.
+// WHAT THESE SENTENCES CLAIM, and why. On the Samsung remote it was checked
+// that the colors are not physical buttons on the newer models: they share the
+// button below the power button with the numbers, and show up in a row on the
+// screen after pressing it (sources diverge between "hold" and "press several
+// times", so the sentence covers both). On the LG remote it was NOT possible to
+// confirm on which models the row of colored keys exists — each year's Magic
+// Remote has a different design — and that is why the sentence says the red is
+// in that row "when the remote has one", without promising that it does.
 static void desenhaAviso(void) {
   const float w = 1180.0f, h = 348.0f;
   GfxRect cartao = { (NV_TELA_W - w) * 0.5f, NV_TELA_H - NV_MARGEM_Y - h, w, h };
@@ -483,12 +492,12 @@ static void desenhaAviso(void) {
 
 void registro_desenhar(void) {
   if (!aberto && !aviso) return;
-  // RECORTE DESLIGADO ANTES DE DESENHAR. Todo chamador de gfx_recorte equilibra
-  // com gfx_sem_recorte, mas isso e uma invariante que ninguem verifica — e
-  // main.c ja paga uma chamada por quadro pelo mesmo motivo antes do glClear.
-  // Aqui vale ainda mais: se uma tela esquecer o recorte ligado, o unico
-  // sintoma seria o painel de DIAGNOSTICO nao aparecer, o que manda procurar o
-  // defeito no lugar errado. Uma chamada, e so com o painel em pe.
+  // CLIP TURNED OFF BEFORE DRAWING. Every caller of gfx_recorte balances it
+  // with gfx_sem_recorte, but that is an invariant nobody checks — and
+  // main.c already pays one call per frame for the same reason before glClear.
+  // Here it matters even more: if a screen forgot to leave the clip on, the only
+  // symptom would be the DIAGNOSTIC panel not appearing, which sends you looking
+  // for the defect in the wrong place. One call, and only with the panel up.
   gfx_sem_recorte();
   if (aberto) desenhaPainel();
   else desenhaAviso();

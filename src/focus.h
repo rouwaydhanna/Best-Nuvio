@@ -1,19 +1,19 @@
-// Gerenciador de foco espacial com MEMORIA DE COLUNA por fileira.
+// Spatial focus manager with COLUMN MEMORY per row.
 //
-// Memoria de coluna e o detalhe que separa uma navegacao boa de uma irritante:
-// ao descer da fileira 1 (coluna 5) para a fileira 2 e voltar, o foco tem que
-// retornar a coluna 5, nao a coluna 0. O tvOS faz isso; sem isso o usuario
-// perde o lugar toda vez que troca de fileira.
+// Column memory is the detail that separates good navigation from an annoying one:
+// when going down from row 1 (column 5) to row 2 and coming back, focus must
+// return to column 5, not column 0. tvOS does this; without it the user
+// loses their place every time they switch rows.
 #ifndef NV_FOCUS_H
 #define NV_FOCUS_H
 
-// ERA 32, e a grade da Biblioteca e uma fileira de foco POR LINHA de cartazes:
-// 30 linhas x 6 = 180 titulos navegaveis, e na exibicao de lista (1 coluna) so
-// 30. O que passasse disso existia no contador e nunca aparecia na tela — a
-// outra metade do issue do Owlphibia29. 700 linhas cobrem a grade inteira da
-// Biblioteca (CAT_MAX + SALVOS_MAX = 4000 titulos / 6). A home tem teto proprio
-// (MAX_FIL, 32) e a busca tambem (BU_MAX_FILEIRAS), entao isto so custa memoria:
-// ~5,6 KB por Foco, e ha cinco no app.
+// WAS 32, and the Library grid is one focus row PER ROW of posters:
+// 30 rows x 6 = 180 navigable titles, and in list view (1 column) only
+// 30. Whatever went past that existed in the counter and never showed up on screen — the
+// other half of Owlphibia29's issue. 700 rows cover the whole Library
+// grid (CAT_MAX + SALVOS_MAX = 4000 titles / 6). The home has its own ceiling
+// (MAX_FIL, 32) and so does search (BU_MAX_FILEIRAS), so this only costs memory:
+// ~5.6 KB per Foco, and there are five in the app.
 #define FOCUS_MAX_FILEIRAS 700
 
 typedef struct {
@@ -27,19 +27,19 @@ typedef struct {
 void focus_iniciar(Foco *f, int nFileiras, const int *nColunas);
 int  focus_mover(Foco *f, int dx, int dy);   // 1 se moveu
 
-// GRADE: sobe e desce MANTENDO a coluna, sem memoria por fileira.
+// GRID: up and down KEEPING the column, with no per-row memory.
 //
-// A memoria de coluna acima e certa para FILEIRAS de conteudo, onde cada uma
-// tem um comprimento proprio e a pessoa "guarda o lugar" em cada. Numa GRADE
-// ela e um defeito visivel: o teclado da busca tem 6 colunas por fileira, e
-// descer da letra "f" (coluna 5) caia na coluna 0 da fileira seguinte, porque
-// era ali que o cursor tinha estado por ultimo NAQUELA fileira — no "g" em vez
-// do "l". Do sofa isso se le exatamente como o relato do issue #4: "se eu movo
-// para baixo ou para cima, pula para uma letra aleatoria". A grade de posteres
-// da biblioteca tem o mesmo defeito, pelo mesmo motivo.
+// The column memory above is right for content ROWS, where each one
+// has its own length and the person "keeps their place" in each. In a GRID
+// it is a visible defect: the search keyboard has 6 columns per row, and
+// going down from the letter "f" (column 5) landed on column 0 of the next row, because
+// that is where the cursor had last been IN THAT row — on the "g" instead of the
+// "l". From the couch this reads exactly like the report in issue #4: "if I move
+// down or up, it jumps to a random letter". The library's poster grid
+// has the same defect, for the same reason.
 //
-// Aqui a coluna e PRESERVADA e apenas presa ao fim da fileira de destino
-// quando ela e mais curta (a ultima fileira do teclado tem 3 teclas, nao 6).
+// Here the column is PRESERVED and merely clamped to the end of the destination row
+// when it is shorter (the keyboard's last row has 3 keys, not 6).
 int  focus_mover_grade(Foco *f, int dx, int dy);
 
 int  focus_indice(const Foco *f, int fileira, int coluna);

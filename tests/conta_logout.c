@@ -1,9 +1,10 @@
-// Sair da conta apaga MESMO o usuario anterior?
+// Does logging out really erase the previous user?
 //
-// O defeito: sessao_sair() apagava so o token. Este teste monta um estado de
-// usuario logado de verdade (sessao, addons vindos da conta, perfil ativo
-// gravado, progresso no disco), sai, e confere item a item. Compilar nao prova
-// nada aqui — o defeito era justamente codigo ausente, que compila perfeito.
+// The defect: sessao_sair() erased only the token. This test builds a truly
+// logged-in user state (session, addons from the account, active profile
+// saved, progress on disk), logs out, and checks item by item. Compiling proves
+// nothing here — the defect was precisely missing code, which compiles
+// perfectly.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,8 +46,8 @@ int main(void) {
   dados_gravar("sessao.txt", arq);
   sessao_iniciar();
 
-  // Estado de "usuario usando o app": sync traz addons, ele escolhe perfil e
-  // assiste alguma coisa.
+  // State of "user using the app": sync brings addons, they pick a profile and
+  // watch something.
   sync_iniciar();
   for (i = 0; i < 60 && sync_estado() == SYNC_RODANDO; i++) usleep(500000);
   sync_passo(1000);
@@ -74,13 +75,13 @@ int main(void) {
   confere("perfil.txt apagado",            !existe("perfil.txt"), "");
   confere("progresso.txt apagado",         !existe("progresso.txt"), "");
   confere("dono da conta esquecido",       perfis_dono()[0] == 0, "");
-  // O cache do catalogo guarda a home montada da conta que saiu, e dentro
-  // dele a `base` de cada fileira — que no Xperience leva um JWT no caminho.
-  // Sair da conta tem de tirar o arquivo do aparelho, nao so recusa-lo na
-  // proxima leitura.
+  // The catalog cache keeps the home assembled for the account that left, and
+  // inside it each row's `base` — which on Xperience carries a JWT in the path.
+  // Logging out must take the file off the device, not just refuse it on the
+  // next read.
   confere("cache do catalogo apagado",     !existe("catalogo-rede.bin"), "");
 
-  // O ciclo seguinte NAO pode reaplicar o que ficou na caixa do fio.
+  // The next cycle must NOT reapply what was left in the thread's mailbox.
   sync_passo(2000);
   confere("sync_passo nao ressuscita addons", addons_n() == 0, "");
 

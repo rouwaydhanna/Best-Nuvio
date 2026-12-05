@@ -1,9 +1,9 @@
 #!/bin/bash
-# Capturas da tela Explorar (o ceu das historias), em BMP. Janela GL
-# ESCONDIDA e desenho num FBO: nada aparece na tela de quem roda. Catalogo
-# sintetico com arte do pacote; nao toca conta, cache de usuario nem rede
-# (NUVIO_DADOS aponta para uma pasta temporaria). Fica fora da suite
-# automatica (*_shot.sh): precisa de GL e de olho humano.
+# Captures of the Explorar screen (the sky of stories), as BMP. HIDDEN GL window
+# and drawing into an FBO: nothing appears on the screen of whoever runs it.
+# Synthetic catalog with package art; touches no account, user cache or network
+# (NUVIO_DADOS points to a temporary folder). Stays out of the automatic suite
+# (*_shot.sh): needs GL and a human eye.
 #
 #   bash tests/explorar_shot.sh /tmp/nuvio-explorar
 set -eu

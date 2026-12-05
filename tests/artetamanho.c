@@ -1,7 +1,7 @@
-// A variante do tamanho do desenho (src/artetamanho.h). Sem rede.
+// The drawing-size variant (src/artetamanho.h). No network.
 //
-// As URLs sao as do log de campo (LG 1.7 GB, 1.4.3): capa de colecao em
-// `original` do TMDB decodificada a 480 e a 704, still e fundo do metahub.
+// The URLs are from the field log (LG 1.7 GB, 1.4.3): collection cover at TMDB
+// `original` decoded at 480 and 704, still and metahub background.
 #include "../src/artetamanho.h"
 #include <assert.h>
 #include <stdio.h>
@@ -27,7 +27,7 @@ static void fica(const char *url, int limite) {
 int main(void) {
   const char *orig = "https://image.tmdb.org/t/p/original/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg";
 
-  // 1. TMDB `original`: a menor da escada que cobre o teto.
+  // 1. TMDB `original`: the smallest on the ladder that covers the ceiling.
   vira(orig, 480, "https://image.tmdb.org/t/p/w780/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
   vira(orig, 704, "https://image.tmdb.org/t/p/w780/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
   vira(orig, 780, "https://image.tmdb.org/t/p/w780/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
@@ -36,15 +36,15 @@ int main(void) {
   vira(orig, 288, "https://image.tmdb.org/t/p/w300/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
   puts("ok  TMDB original -> w300/w780/w1280 pelo teto");
 
-  // 2. Heroi de 1920 (e qualquer teto acima de 1280) continua em original:
-  //    e a promocao que pede isso, e ela nao pode receber um w1280.
+  // 2. A 1920 hero (and any ceiling above 1280) stays at original:
+  //    it is the promotion that asks for this, and it cannot receive a w1280.
   fica(orig, 1312);
   fica(orig, 1920);
   puts("ok  teto acima de 1280 fica em original (promocao a heroi intacta)");
 
-  // 3. wNNN desce so quando vale 1,5x; nunca sobe; nunca abaixo do teto.
+  // 3. wNNN only goes down when it is worth 1.5x; never goes up; never below the ceiling.
   vira("https://image.tmdb.org/t/p/w1280/abc.jpg", 704, "https://image.tmdb.org/t/p/w780/abc.jpg");
-  fica("https://image.tmdb.org/t/p/w1280/abc.jpg", 800);    // w1280 ja e o justo
+  fica("https://image.tmdb.org/t/p/w1280/abc.jpg", 800);    // w1280 is already the right fit
   fica("https://image.tmdb.org/t/p/w1280/abc.jpg", 1920);   // nao sobe
   fica("https://image.tmdb.org/t/p/w342/abc.jpg", 288);     // 342 -> 300: sem ganho
   vira("https://image.tmdb.org/t/p/w500/abc.jpg", 288, "https://image.tmdb.org/t/p/w300/abc.jpg");
@@ -65,7 +65,7 @@ int main(void) {
   fica("https://episodes.metahub.space/tt33083249/1/5/w780.jpg", 416);
   puts("ok  still do metahub pela escada w780/w1280/original");
 
-  // 5. Fundo do metahub: small (480x270) so quando cobre; medium e 1920.
+  // 5. Metahub background: small (480x270) only when it covers; medium is 1920.
   vira("https://images.metahub.space/background/medium/tt3032476/img", 416,
        "https://images.metahub.space/background/small/tt3032476/img");
   vira("https://images.metahub.space/background/medium/tt3032476/img", 480,

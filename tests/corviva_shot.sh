@@ -1,7 +1,7 @@
 #!/bin/bash
-# Home e pagina de titulo com o tema "Dinâmica" e "Dinâmica estilizada", em BMP,
-# sem rede (artes de deploy/app/art). Nao entra na suite (testa-tudo.sh pula
-# *_shot.sh): precisa de janela GL e de olho humano.
+# Home and title page with the "Dinâmica" and "Dinâmica estilizada" theme, as BMP,
+# no network (art from deploy/app/art). Not in the suite (testa-tudo.sh skips
+# *_shot.sh): needs a GL window and a human eye.
 #
 #   bash tests/corviva_shot.sh /tmp/nuvio-corviva
 #   sips -s format png /tmp/nuvio-corviva-1-home-dinamica-vermelho.bmp --out x.png

@@ -1,39 +1,41 @@
-// EPG: grade XMLTV externa para os canais ao vivo. Ver epg.h para o porque.
+// EPG: external XMLTV grid for the live channels. See epg.h for the why.
 //
-// FLUXO:
-//   epg_iniciar()     -> fio baixa BR1+BR2 (.gz) do epgshare01, infla com zlib,
-//                        grava o XML na pasta de dados e processa.
-//   epg_passo()       -> no fio de desenho: publica a grade pronta e pede
-//                        re-carga quando o cache passou de 12 h.
-//   epg_match(nome)   -> nome do addon -> indice do canal na grade, ou -1.
-//   epg_agora/proximo -> programa no ar e os seguintes.
-//   epg_janela/faixa  -> quanto a grade cobre e os programas de um intervalo
-//                        (grade de varios dias no guia).
+// FLOW:
+//   epg_iniciar()     -> thread downloads BR1+BR2 (.gz) from epgshare01,
+//                        inflates with zlib, writes the XML to the data folder
+//                        and processes it.
+//   epg_passo()       -> on the draw thread: publishes the ready grid and asks
+//                        for a reload when the cache is past 12 h.
+//   epg_match(nome)   -> addon name -> channel index in the grid, or -1.
+//   epg_agora/proximo -> program on air and the following ones.
+//   epg_janela/faixa  -> how much the grid covers and the programs of an
+//                        interval (multi-day grid in the guide).
 //
-// QUANTO A FONTE DA (MEDIDO em 2026-09-18 nos cinco XML em ~/.nuvio, baixados
-// em 2026-09-16): cada arquivo cobre de 3,3 a 3,8 dias A FRENTE do download e
-// de 0,3 a 1,8 dias para tras; as cinco fontes terminavam no MESMO instante
-// (2026-09-20 04:28 UTC) apesar de baixadas em horas diferentes — o horizonte
-// e do publicador, nao do relogio de quem baixa. Uma semana NAO esta no
-// arquivo; o que se pode oferecer ao guia e a janela inteira que vem, e este
-// modulo ja retinha tudo que e futuro. 801 canais e 72257 programas brutos
-// nos cinco arquivos; 797 canais / 59297 programas publicados com arquivo
-// fresco (duplicatas BR1/BR2 e o corte de passado explicam a diferenca).
+// ABOUT THE SOURCE'S DEPTH (MEASURED on 2026-09-18 on the five XMLs in
+// ~/.nuvio, downloaded on 2026-09-16): each file covers from 3.3 to 3.8 days
+// AHEAD of the download and from 0.3 to 1.8 days back; the five sources ended
+// at the SAME instant (2026-09-20 04:28 UTC) despite being downloaded at
+// different hours — the horizon belongs to the publisher, not to the clock of
+// whoever downloads. A week is NOT in the file; what can be offered to the
+// guide is the whole window that comes, and this module already retained
+// everything that is future. 801 channels and 72257 raw programs in the five
+// files; 797 channels / 59297 programs published with a fresh file
+// (BR1/BR2 duplicates and the cut of the past explain the difference).
 //
-// O CASAMENTO POR NOME e o coracao deste arquivo. O addon chama o canal de um
-// jeito ("RecordTV Paulista"), a grade de outro ("Record TV", "RECORD").
-// A regra, nesta ordem:
-//   1. chave normalizada exata (acentos fora, minusculas, so alfanumericos;
-//      sufixos de qualidade "hd/4k/sd" e as palavras "canal/tv/channel"
-//      descartadas na variante curta);
-//   2. apelidos conhecidos (tabela ALIAS abaixo);
-//   3. a chave da grade mais comprida que seja PREFIXO da do canal
-//      ("recordtvpaulista" herda "recordtv");
-//   4. a chave do canal e prefixo de UMA SO chave da grade
-//      (ambigua nao casa — a tabela de apelidos decide os empates).
-// O que sobra sem casamento (os "24h" de maratona, cams de reality, feeds de
-// evento) simplesmente nao tem grade real: o guia os mostra "ao vivo", sem
-// programa — e isso e a verdade, nao um defeito do casamento.
+// THE MATCHING BY NAME is the heart of this file. The addon calls the channel
+// one way ("RecordTV Paulista"), the grid another ("Record TV", "RECORD").
+// The rule, in this order:
+//   1. exact normalized key (accents out, lowercase, alphanumerics only;
+//      quality suffixes "hd/4k/sd" and the words "canal/tv/channel"
+//      discarded in the short variant);
+//   2. known aliases (ALIAS table below);
+//   3. the longest grid key that is a PREFIX of the channel's
+//      ("recordtvpaulista" inherits "recordtv");
+//   4. the channel's key is a prefix of ONLY ONE grid key
+//      (ambiguous doesn't match — the alias table decides ties).
+// What is left without a match (the marathon "24h" ones, reality cams, event
+// feeds) simply has no real grid: the guide shows them "live", without a
+// program — and that is the truth, not a defect of the matching.
 #include "epg.h"
 #include "rede.h"
 #include "dados.h"
@@ -45,31 +47,31 @@
 
 #define EPG_MAX_CANAL 1400
 #define EPG_MAX_CHAVES 6
-// A grade fala ~3,5 dias para a frente; renovar duas vezes por dia cobre a
-// virada sem baixar ~1,4 MB a cada abertura do app.
+// The grid speaks ~3.5 days ahead; refreshing twice a day covers the rollover
+// without downloading ~1.4 MB on every app opening.
 #define EPG_CACHE_SEG (12 * 3600)
-// Evento que terminou ha mais tempo que isto e descartado na carga. Era 2 h
-// quando o guia so mostrava "agora/a seguir"; com a grade de varios dias o
-// dia de ontem interessa. 48 h e um TETO para cache velho de outra sessao
-// (o arquivo em si nunca passou de 1,8 dias para tras — medido), nao um
-// recorte do que a fonte entrega.
+// An event that ended longer ago than this is discarded on load. It was 2 h
+// when the guide only showed "now/next"; with the multi-day grid yesterday
+// matters. 48 h is a CEILING for stale cache from another session (the file
+// itself never went past 1.8 days back — measured), not a cut of what the
+// source delivers.
 #define EPG_JANELA_PASSADO (48 * 3600)
-// Os vetores da grade CRESCEM sob demanda a partir destes tamanhos e param
-// nestes tetos. Medido com arquivo fresco: ~72 mil insercoes brutas e 1,46 MB
-// de titulos; os tetos dao ~5x de folga e limitam o dano no heap fixo de
-// 256 MiB do Tizen se uma fonte inchar (programa alem do teto e descartado
-// com uma linha de log, nunca estouro). Antes eram 90000 evs e 8 MiB de
-// arena alocados FIXOS por grade — 11,3 MB, duas vezes durante a troca W/P,
-// para ~3 MB de dados.
+// The grid's vectors GROW on demand from these sizes and stop at these
+// ceilings. Measured with a fresh file: ~72 thousand raw insertions and 1.46 MB
+// of titles; the ceilings give ~5x of slack and limit the damage to Tizen's
+// fixed 256 MiB heap if a source bloats (a program beyond the ceiling is
+// discarded with one log line, never an overflow). Before, it was 90000 evs
+// and 8 MiB of arena allocated FIXED per grid — 11.3 MB, twice during the W/P
+// swap, for ~3 MB of data.
 #define EPG_EVS_INI   32768
 #define EPG_EVS_MAX   400000
 #define EPG_ARENA_INI (1L << 20)
 #define EPG_ARENA_MAX (16L << 20)
 
-// BR1/BR2 cobrem o FrostView. PT1/MX1/AR1 entram para os OUTROS addons de
-// canal que o dono possa instalar — Portugal e America Latina sao os
-// catalogos de canal mais comuns depois do brasileiro. US/UK ficam fora:
-// 6,5 MB de gzip viram ~60 MB de XML, caro demais para um ganho raro.
+// BR1/BR2 cover FrostView. PT1/MX1/AR1 come in for the OTHER channel addons the
+// owner may install — Portugal and Latin America are the most common channel
+// catalogs after the Brazilian one. US/UK are left out: 6.5 MB of gzip become
+// ~60 MB of XML, too expensive for a rare gain.
 #define EPG_N_FONTES 5
 static const char *FONTE[EPG_N_FONTES] = {
   "https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz",
@@ -78,8 +80,8 @@ static const char *FONTE[EPG_N_FONTES] = {
   "https://epgshare01.online/epgshare01/epg_ripper_MX1.xml.gz",
   "https://epgshare01.online/epgshare01/epg_ripper_AR1.xml.gz",
 };
-// CACHE_XML so da nome ao log e apaga o cache antigo (ver gravarGz); o que
-// fica gravado e o .gz, CACHE_GZ.
+// CACHE_XML only names the log and erases the old cache (see gravarGz); what
+// stays written is the .gz, CACHE_GZ.
 static const char *CACHE_XML[EPG_N_FONTES] = {
   "epg-br1.xml", "epg-br2.xml", "epg-pt1.xml", "epg-mx1.xml", "epg-ar1.xml" };
 static const char *CACHE_GZ[EPG_N_FONTES] = {
@@ -89,30 +91,31 @@ static const char *CACHE_TS[EPG_N_FONTES]  = {
 
 typedef struct {
   char id[96];
-  char nome[96];                      // display-name, para log e depuracao
+  char nome[96];                      // display-name, for log and debugging
   char chaves[EPG_MAX_CHAVES][96];    // variantes normalizadas de nome/id
   int  nChaves;
-  long evIni, evN;                    // janela no vetor de eventos
+  long evIni, evN;                    // window in the events vector
 } EpgCanal;
 
-// `tit` e DESLOCAMENTO na arena, nao ponteiro: a arena cresce por realloc
-// durante a carga e um ponteiro guardado aqui apontaria para o bloco velho.
-// O ponteiro e resolvido na consulta (P.arena + tit), quando a arena ja nao
-// muda. Custo MEDIDO no Mac (64 bits): 32 B por evento, mais 20,2 B de titulo
-// na arena em media (1464717 B / 72257 programas). MEDIDO tambem no wasm32
-// com o emsdk upstream 6.0.9: 32 B (time_t de 8 bytes alinha a 8). NAO
-// medido: o fork Emscripten da Samsung que o tizen.sh usa, e o ARM 32 bits
-// da LG (16 B se o time_t de la for de 4 bytes — suposicao).
+// `tit` is an OFFSET in the arena, not a pointer: the arena grows by realloc
+// during loading and a pointer stored here would point to the old block. The
+// pointer is resolved at query time (P.arena + tit), when the arena no longer
+// changes. Cost MEASURED on the Mac (64 bits): 32 B per event, plus 20.2 B of
+// title in the arena on average (1464717 B / 72257 programs). Also MEASURED on
+// wasm32 with upstream emsdk 6.0.9: 32 B (an 8-byte time_t aligns to 8). NOT
+// measured: the Samsung Emscripten fork that tizen.sh uses, and the LG's
+// 32-bit ARM (16 B if its time_t is 4 bytes — an assumption).
 typedef struct {
   int    canal;
   time_t ini, fim;
   long   tit;
 } EpgEv;
 
-// DOIS CONJUNTOS, e a separacao e o que torna a concorrencia segura:
-//   W_* = a grade EM CONSTRUCAO. So o fio de carga (ou o teste) toca.
-//   publicados = a grade que epg_match/agora leem. Trocada de uma vez, sob a
-//   trava, quando o fio termina.
+// TWO SETS, and the separation is what makes concurrency safe:
+//   W_* = the grid UNDER CONSTRUCTION. Only the load thread (or the test)
+//   touches it.
+//   publicados = the grid that epg_match/agora read. Swapped all at once, under
+//   the lock, when the thread finishes.
 typedef struct {
   EpgCanal canais[EPG_MAX_CANAL];
   int      nCanais;
@@ -128,13 +131,13 @@ static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static int      estado = EPG_PARADO;
 static time_t   carregadaEm;
 static int      fioVivo;
-static int      pendPronto, pendOk;    // o fio terminou e tem resultado
+static int      pendPronto, pendOk;    // the thread finished and has a result
 
-// --- normalizacao de nomes ---------------------------------------------------
-// Desfaz o UTF-8: acentuadas viram a letra de base (á->a, ç->c); tudo que nao
-// e alfanumerico separa palavra. `curta` tambem descarta as palavras que nao
-// identificam o canal ("canal", "tv", "channel", "rede") — "Canal Sony" casa
-// com "SONY", "TV Brasil" com "TV BRASIL".
+// --- name normalization --------------------------------------------------------
+// Undoes the UTF-8: accented letters become the base letter (á->a, ç->c);
+// anything non-alphanumeric separates words. `curta` also discards the words
+// that don't identify the channel ("canal", "tv", "channel", "rede") — "Canal
+// Sony" matches "SONY", "TV Brasil" matches "TV BRASIL".
 static int letraBase(unsigned cp) {
   if (cp >= 0xC0 && cp <= 0xC5) return 'a';
   if (cp == 0xC7) return 'c';
@@ -154,8 +157,8 @@ static int letraBase(unsigned cp) {
   if (cp == 0xFD || cp == 0xFF) return 'y';
   if (cp == 0xB2) return '2';
   if (cp == 0xB3) return '3';            // ³ (ids "HD.³.br" do epgshare01)
-  // Latin estendido A (š ž ł…): faixas de pares maiuscula/minuscula com a
-  // mesma letra de base. O que nao esta aqui vira separador, nunca erro.
+  // Extended Latin A (š ž ł…): ranges of uppercase/lowercase pairs with the
+  // same base letter. What isn't here becomes a separator, never an error.
   if (cp >= 0x100 && cp <= 0x17F) {
     if (cp <= 0x105) return 'a';
     if (cp <= 0x10D) return 'c';
@@ -193,9 +196,10 @@ static int tokenInutil(const char *t, int n, int curta) {
   return 0;
 }
 
-// Escreve a chave em `dst`. Devolve o comprimento. Se `prim` nao e NULL,
-// recebe o PRIMEIRO token aceito — e a forma de reconhecer afiliada
-// regional: "SBT RJ" abre com "sbt", a chave inteira da grade da rede-mae.
+// Writes the key into `dst`. Returns the length. If `prim` is not NULL, it
+// receives the FIRST accepted token — it is the way to recognize a regional
+// affiliate: "SBT RJ" opens with "sbt", the whole key of the parent network's
+// grid.
 static int normChave(const char *s, char *dst, int cap, int curta,
                      char *prim, int pcap) {
   char tok[48]; int tn = 0, n = 0, primOk = 0;
@@ -228,10 +232,11 @@ static int normChave(const char *s, char *dst, int cap, int curta,
   return n;
 }
 
-// --- apelidos ------------------------------------------------------------------
-// Nome do addon (ja normalizado) -> chave da grade. Cada linha existe porque
-// um canal real do FrostView ficou sem par pelas regras genericas. Manter
-// curto: a tendencia natural da lista e crescer a cada canal novo sem grade.
+// --- aliases -------------------------------------------------------------------
+// Addon name (already normalized) -> grid key. Each line exists because a real
+// FrostView channel was left without a pair by the generic rules. Keep it
+// short: the list's natural tendency is to grow with every new channel without
+// a grid.
 static const char *ALIAS[][2] = {
   { "h2",            "history2"             },
   { "premiere1",     "premiereclubes"       },   // Premiere 1 = Premiere FC/Clubes
@@ -244,9 +249,9 @@ static const char *ALIAS[][2] = {
   { "uniaofortaleza","recordtv"             },
 };
 
-// --- tempo XMLTV -----------------------------------------------------------------
-// "20250914223000 -0300" -> epoch. days-from-civil de Hinnant, sem depender de
-// timegm (o Tizen/emscripten nao garante).
+// --- XMLTV time ----------------------------------------------------------------
+// "20250914223000 -0300" -> epoch. Hinnant's days-from-civil, without relying
+// on timegm (Tizen/emscripten don't guarantee it).
 static long diasDeCivil(int y, int m, int d) {
   long era; unsigned yoe, doy, doe;
   y -= m <= 2;
@@ -340,12 +345,13 @@ static void wAddChave(EpgGrade *g, int i, const char *nome) {
   }
 }
 
-// O id "Globo.RJ.br" tambem vira nome: onde o display-name falta ou difere,
-// a forma do id e a unica pista. Os ids do epgshare01 vem em dois moldes:
-// "Sao.Paulo/SP..Cartoonito.br" (cidade/UF..canal) e "SBT.br" (canal direto).
-// O nome do canal e o que vem depois do ".."; sem ele a ultima "/" devolvia
-// "SP..cartoonito" e a chave saia "spcartoonito" — meio centenar de canais
-// da BR1 ficavam incasaveis ("cartoonito" nunca era gerado).
+// The id "Globo.RJ.br" also becomes a name: where the display-name is missing
+// or differs, the id's form is the only clue. The epgshare01 ids come in two
+// molds: "Sao.Paulo/SP..Cartoonito.br" (city/state..channel) and "SBT.br"
+// (direct channel). The channel name is what comes after the ".."; without it
+// the last "/" returned "SP..cartoonito" and the key came out "spcartoonito" —
+// half a hundred BR1 channels were unmatchable ("cartoonito" was never
+// generated).
 static void wChavePorId(EpgGrade *g, int i) {
   char buf[96], tmp[96];
   const char *s;
@@ -355,7 +361,7 @@ static void wChavePorId(EpgGrade *g, int i) {
     if (b && (b - buf) > 2 && b[1] && b[2] && !b[3]) *b = 0; }   // ".br" do fim
   { char *dd = strstr(buf, "..");
     s = dd ? dd + 2 : buf; }                   // "Cidade/UF..X" -> "X"
-  { const char *b = strrchr(s, '/');           // fallback sem "..": "a/b" -> "b"
+  { const char *b = strrchr(s, '/');           // fallback without "..": "a/b" -> "b"
     if (b) s = b + 1; }
   for (k = 0; *s && k < sizeof tmp - 1; s++) {
     if (*s == '(') {                           // "(espelho)"/"(aberta)": nao
@@ -368,7 +374,7 @@ static void wChavePorId(EpgGrade *g, int i) {
   wAddChave(g, i, tmp);
 }
 
-// Reserva os vetores iniciais de uma grade em construcao. 0 = sem memoria.
+// Reserves the initial vectors of a grid under construction. 0 = out of memory.
 static int wAbrir(EpgGrade *g) {
   memset(g, 0, sizeof *g);
   g->capEvs = EPG_EVS_INI;
@@ -379,8 +385,8 @@ static int wAbrir(EpgGrade *g) {
   return 1;
 }
 
-// Garante lugar para mais um evento, dobrando ate o teto. 0 = teto ou sem
-// memoria; quem chamou descarta o programa (e a grade continua valida).
+// Ensures room for one more event, doubling up to the ceiling. 0 = ceiling or
+// out of memory; the caller discards the program (and the grid stays valid).
 static int wReservarEv(EpgGrade *g) {
   if (g->nEvs < g->capEvs) return 1;
   if (g->capEvs >= EPG_EVS_MAX) return 0;
@@ -391,9 +397,9 @@ static int wReservarEv(EpgGrade *g) {
   return 1;
 }
 
-// Copia o titulo para a arena e devolve o deslocamento, ou -1 se nao coube
-// (teto ou sem memoria). Dobra a arena quando precisa — por isso quem guarda
-// o resultado guarda deslocamento, nunca ponteiro (ver EpgEv).
+// Copies the title into the arena and returns the offset, or -1 if it didn't
+// fit (ceiling or out of memory). Doubles the arena when needed — that is why
+// whoever keeps the result keeps an offset, never a pointer (see EpgEv).
 static long wTitulo(EpgGrade *g, const char *s) {
   long n = (long)strlen(s) + 1, d;
   if (g->arenaN + n > g->arenaCap) {
@@ -416,8 +422,8 @@ static int wCmpEv(const void *a, const void *b) {
   return (x->ini > y->ini) - (x->ini < y->ini);
 }
 
-// Fecha a grade construida: ordena os eventos, tira as duplicatas de BR1/BR2
-// (mesmo canal, mesmo inicio e fim) e mede a janela de cada canal.
+// Closes the built grid: sorts the events, removes the BR1/BR2 duplicates (same
+// channel, same start and end) and measures each channel's window.
 static void wFechar(EpgGrade *g) {
   int i, w; long ini;
   qsort(g->evs, (size_t)g->nEvs, sizeof(EpgEv), wCmpEv);
@@ -433,8 +439,8 @@ static void wFechar(EpgGrade *g) {
   }
 }
 
-// Processa um buffer XMLTV inteiro EM cima de `g` (junta ao que ja existe —
-// BR1 e BR2 passam pelos mesmos vetores). O buffer e escrito no processo.
+// Processes a whole XMLTV buffer ON TOP of `g` (adds to what already exists —
+// BR1 and BR2 go through the same vectors). The buffer is written in place.
 static int wProcessar(EpgGrade *g, char *xml) {
   char *p = xml, *fecha;
   int n = 0, descartados = 0;
@@ -495,8 +501,8 @@ static int wProcessar(EpgGrade *g, char *xml) {
     if (t && t < fecha) {
       char *a = strchr(t, '>'), *b = strstr(t, "</title>");
       if (a && b && a < b) {
-        // Titulo maior que isto nao existe na fonte (maximo medido: 106 B);
-        // o corte e so protecao contra XML malformado.
+        // A title longer than this doesn't exist in the source (measured maximum: 106
+        // B); the cut is only protection against malformed XML.
         char titulo[240]; int tn = (int)(b - (a + 1));
         long copia;
         if (tn > (int)sizeof titulo - 1) tn = sizeof titulo - 1;
@@ -516,17 +522,18 @@ static int wProcessar(EpgGrade *g, char *xml) {
     p = fecha + 12;
   }
   if (descartados) {
-    // Bateu no teto (EPG_EVS_MAX/EPG_ARENA_MAX) ou faltou memoria. Uma linha,
-    // nao uma por programa: o sintoma no guia e "grade acaba antes do fim".
+    // Hit the ceiling (EPG_EVS_MAX/EPG_ARENA_MAX) or ran out of memory. One line,
+    // not one per program: the symptom in the guide is "the grid ends before the
+    // end".
     printf("[epg] %d programas descartados: teto de memoria da grade\n", descartados);
     fflush(stdout);
   }
   return n;
 }
 
-// --- carga: disco, rede, gzip -------------------------------------------------------
-// O buffer de saida CRESCE conforme o inflate avanca — uma estimativa fixa
-// (gz*10) estourava nas fontes regionais maiores (PT1 comprime ~11x).
+// --- loading: disk, network, gzip ---------------------------------------------------
+// The output buffer GROWS as the inflate advances — a fixed estimate (gz*10)
+// overflowed on the larger regional sources (PT1 compresses ~11x).
 static char *desgzip(const char *buf, long n, long *nOut) {
   z_stream z; long cap = n * 6 + (1 << 20), feito = 0;
   char *out = malloc((size_t)cap);
@@ -559,21 +566,22 @@ static long arquivoIdade(const char *nome) {
   return velho;
 }
 
-// O CACHE GUARDA O .gz COMO VEIO DA REDE, e nao o XML aberto (23/09/2026).
+// THE CACHE KEEPS THE .gz AS IT CAME FROM THE NETWORK, and not the opened XML
+// (23/09/2026).
 //
-// No Tizen a pasta de dados e IDBFS: a descarga seguinte (dados.c) entrega ao
-// IndexedDB o CONTEUDO INTEIRO de cada arquivo mudado, clonado de uma vez numa
-// tarefa do FIO PRINCIPAL (IDBFS.reconcile -> store.put, no callback do
-// getRemoteSet — fora ate do `idbfs=N/X ms` do log, que so mede a varredura).
-// Com o XML aberto eram as cinco grades inteiras, ~10x o gzip (o comentario do
-// topo fala em ~1,4 MB de gzip). O log da Samsung 1.4.1 (registro 1638) tem a
-// descarga logo depois da grade nova custando 1157 ms so na parte medida, a
-// maior de toda a sessao, e o FPS caindo de 25 para 0,4 em seguida. Gravando
-// o .gz, o fio principal clona o que veio da rede; o custo de abrir o gzip de
-// novo (inflate, ~dezenas de ms) fica no fio da grade, que ja o pagava na
-// primeira carga.
+// On Tizen the data folder is IDBFS: the next flush (dados.c) hands IndexedDB
+// the WHOLE CONTENT of each changed file, cloned at once in a task on the MAIN
+// THREAD (IDBFS.reconcile -> store.put, in the getRemoteSet callback — outside
+// even the log's `idbfs=N/X ms`, which only measures the scan). With the XML
+// opened it was the five whole grids, ~10x the gzip (the comment at the top
+// speaks of ~1.4 MB of gzip). The Samsung 1.4.1 log (record 1638) has the flush
+// right after the new grid costing 1157 ms in the measured part alone, the
+// largest of the whole session, and the FPS dropping from 25 to 0.4 right
+// after. Writing the .gz, the main thread clones what came from the network;
+// the cost of opening the gzip again (inflate, ~tens of ms) stays on the grid
+// thread, which already paid it on the first load.
 //
-// Escrita direta no caminho, sob a trava de FS que o Tizen exige.
+// Direct write to the path, under the FS lock that Tizen requires.
 static void gravarGz(int i, const char *gz, long n) {
   char cam[640], tbuf[24]; FILE *f;
   int ok = 0;
@@ -588,7 +596,7 @@ static void gravarGz(int i, const char *gz, long n) {
   dados_marcar_sujo(1);
 }
 
-// Le o .gz do cache (binario: dados_ler corta no primeiro NUL).
+// Reads the .gz from the cache (binary: dados_ler cuts at the first NUL).
 static char *lerGz(int i, long *n) {
   char cam[640]; FILE *f; char *b = NULL; long t;
   *n = 0;
@@ -607,7 +615,7 @@ static char *lerGz(int i, long *n) {
   return b;
 }
 
-// gzip -> XML com o NUL no fim (o parser trata como texto).
+// gzip -> XML with the NUL at the end (the parser treats it as text).
 static char *abrirGz(const char *gz, long ngz, long *nOut) {
   char *xml = desgzip(gz, ngz, nOut), *c;
   if (!xml) return NULL;
@@ -621,12 +629,12 @@ static char *obterXml(int i, long *nOut) {
   char *xml;
   long ngz = 0;
   char *gz;
-  // O cache antigo, de XML aberto, sai: no Tizen ele era a maior descarga do
-  // IDBFS. Sem arquivo, dados_apagar nao faz nada.
+  // The old cache, of opened XML, goes away: on Tizen it was the largest IDBFS
+  // flush. Without a file, dados_apagar does nothing.
   { static int limpou[EPG_N_FONTES];
     if (!limpou[i]) { limpou[i] = 1; dados_apagar(CACHE_XML[i]); } }
-  // Cache fresco primeiro: a abertura nao paga a rede quando o arquivo do dia
-  // ja esta no aparelho.
+  // Fresh cache first: the opening doesn't pay the network when the day's file
+  // is already on the device.
   if (arquivoIdade(CACHE_TS[i]) < EPG_CACHE_SEG) {
     gz = lerGz(i, &ngz);
     xml = gz ? abrirGz(gz, ngz, nOut) : NULL;
@@ -685,8 +693,8 @@ void epg_passo(void) {
     pendPronto = 0;
     fioVivo = 0;
     pthread_mutex_unlock(&trava);
-    // A cobertura sai no log para a proxima medicao nao depender de script:
-    // "+3,4 d" e o horizonte que a fonte entregou nesta carga.
+    // The coverage goes in the log so the next measurement doesn't depend on a
+    // script: "+3,4 d" is the horizon the source delivered in this load.
     { time_t ji = 0, jf = 0, ag = time(NULL);
       epg_janela_total(&ji, &jf);
       printf("[epg] grade publicada: %d canais, %d programas, %ld B de titulo; "
@@ -697,21 +705,22 @@ void epg_passo(void) {
     fflush(stdout);
     return;
   }
-  // Grade velha e o fio parado: tenta de novo quando o relogio diz que o cache
-  // envelheceu (o download decide sozinho se reusa o arquivo ou baixa de novo).
+  // Old grid and the thread stopped: tries again when the clock says the cache
+  // has aged (the download decides by itself whether to reuse the file or
+  // download again).
   if (estado == EPG_PRONTO && !fioVivo &&
       time(NULL) - carregadaEm > EPG_CACHE_SEG)
     epg_iniciar();
 }
 
-// A grade lista canais SEM programa: a BR1 real tem 266 <channel> e so 105
-// com <programme> (medido em 2026-09-18). "Globo RJ" casava exato com
-// "São.Paulo/SP..Globo.HD.br", que nao tem grade, enquanto "Globo.br" — a
-// MESMA chave "globo" — tinha 3,5 dias de programacao; o guia mostrava
-// "AO VIVO" para a Globo. Quando a regra devolve um canal vazio, este passo
-// procura outro canal com a mesma chave que tenha programa; se nao ha, fica
-// o vazio (o teste de molde casa canais sem programa de proposito, e um
-// casamento vazio nao e pior que nenhum). Chamar com a trava tomada.
+// The grid lists channels WITHOUT a program: the real BR1 has 266 <channel> and
+// only 105 with <programme> (measured on 2026-09-18). "Globo RJ" matched
+// exactly "São.Paulo/SP..Globo.HD.br", which has no grid, while "Globo.br" —
+// the SAME key "globo" — had 3.5 days of programming; the guide showed "AO
+// VIVO" for Globo. When the rule returns an empty channel, this step looks for
+// another channel with the same key that has a program; if there is none, the
+// empty one stays (the mold test matches channels without a program on purpose,
+// and an empty match is no worse than none). Call with the lock held.
 static int comGrade(int i, const char *chave) {
   int j, c;
   if (i < 0 || P.canais[i].evN > 0 || !chave) return i;
@@ -727,7 +736,7 @@ int epg_match(const char *nome) {
   char k1[96], k2[96], prim[48];
   int i, j, c, melhor = -1;
   long melhorTam = 0, t;
-  const char *chave = NULL;             // a chave da grade que casou
+  const char *chave = NULL;             // the grid key that matched
   if (estado != EPG_PRONTO || !nome || !nome[0]) return -1;
   normChave(nome, k1, sizeof k1, 0, NULL, 0);
   normChave(nome, k2, sizeof k2, 1, prim, sizeof prim);
@@ -752,7 +761,7 @@ int epg_match(const char *nome) {
             DEVOLVE(i, ALIAS[j][1]);
     }
 
-  // 3. a grade e prefixo do canal ("recordtvpaulista" -> "recordtv")
+  // 3. the grid is a prefix of the channel ("recordtvpaulista" -> "recordtv")
   t = (long)strlen(k1);
   for (i = 0; i < P.nCanais; i++)
     for (j = 0; j < P.canais[i].nChaves; j++) {
@@ -763,7 +772,7 @@ int epg_match(const char *nome) {
     }
   if (melhor >= 0) DEVOLVE(melhor, chave);
 
-  // 4. o canal e prefixo de UMA SO chave da grade (ambigua nao casa)
+  // 4. the channel is a prefix of ONLY ONE grid key (ambiguous doesn't match)
   { int nCand = 0;
     if (t >= 4)
       for (i = 0; i < P.nCanais; i++)
@@ -774,11 +783,11 @@ int epg_match(const char *nome) {
           }
     if (nCand == 1) DEVOLVE(melhor, chave); }
 
-  // 5. uma chave comprida da grade aparece INTEIRA dentro do nome do canal:
-  // "TV Cidade - RecordTV" carrega "recordtv" no fim. Vence a chave mais
-  // comprida ("recordtv" > "record"); empate de tamanho so e ambiguidade se
-  // for chave DIFERENTE — a mesma chave em dois canais e a rede duplicada na
-  // grade (Record.TV.br, SP..Record...), nao duas redes.
+  // 5. a long grid key appears WHOLE inside the channel name:
+  // "TV Cidade - RecordTV" carries "recordtv" at the end. The longest key wins
+  // ("recordtv" > "record"); a tie in length is only ambiguity if it is a
+  // DIFFERENT key — the same key on two channels is the network duplicated in
+  // the grid (Record.TV.br, SP..Record...), not two networks.
   { long melhorTc = 0; int ambig = 0; const char *melhorChave = NULL;
     melhor = -1;
     for (i = 0; i < P.nCanais; i++)
@@ -794,9 +803,10 @@ int epg_match(const char *nome) {
       }
     if (melhor >= 0 && !ambig) DEVOLVE(melhor, melhorChave); }
 
-  // 6. o primeiro token util do canal E a chave inteira da grade: e a regra
-  // da afiliada regional — "SBT RJ"/"SBT Thathi Vale" herdam a grade da
-  // rede "sbt". Minimo 3 letras para sigla de rede nao colar em qualquer um.
+  // 6. the channel's first useful token IS the whole grid key: it is the rule
+  // for the regional affiliate — "SBT RJ"/"SBT Thathi Vale" inherit the grid of
+  // the "sbt" network. Minimum 3 letters so a network acronym doesn't stick to
+  // just anyone.
   if (prim[0] && (long)strlen(prim) >= 3)
     for (i = 0; i < P.nCanais; i++)
       for (j = 0; j < P.canais[i].nChaves; j++)
@@ -807,16 +817,16 @@ int epg_match(const char *nome) {
   return -1;
 }
 
-// Copia o evento m da grade publicada para *p, resolvendo o titulo na arena.
-// Chamar com a trava tomada.
+// Copies event m of the published grid into *p, resolving the title in the
+// arena. Call with the lock held.
 static void pubProg(long m, EpgProg *p) {
   p->ini = P.evs[m].ini; p->fim = P.evs[m].fim; p->titulo = P.arena + P.evs[m].tit;
 }
 
-// Primeiro evento do canal que ainda nao terminou em `t` (fim > t), ou -1.
-// Os eventos de um canal estao ordenados por inicio e, na pratica, nao se
-// sobrepoem (a fonte emite uma sequencia), entao "fim > t" e monotono e a
-// busca binaria vale. Chamar com a trava tomada.
+// First event of the channel that has not yet ended at `t` (end > t), or -1.
+// A channel's events are sorted by start and, in practice, do not overlap
+// (the source emits a sequence), so "end > t" is monotonic and binary search
+// holds. Call with the lock held.
 static long pubPrimeiroVivo(int epg, time_t t) {
   long lo = P.canais[epg].evIni, hi = lo + P.canais[epg].evN - 1, m = -1;
   while (lo <= hi) {
@@ -845,7 +855,7 @@ int epg_proximo(int epg, time_t agora, int k, EpgProg *p) {
   pthread_mutex_lock(&trava);
   topo = P.canais[epg].evIni + P.canais[epg].evN;
   m = pubPrimeiroVivo(epg, agora);
-  // m = programa no ar (ou o primeiro futuro); o "proximo" pula o que esta no ar
+  // m = program on air (or the first future one); the "next" skips what is on air
   if (m >= 0 && P.evs[m].ini <= agora) m++;
   if (m >= 0) {
     m += k;
@@ -861,10 +871,10 @@ int epg_janela(int epg, time_t *ini, time_t *fim) {
   pthread_mutex_lock(&trava);
   if (P.canais[epg].evN > 0) {
     long a = P.canais[epg].evIni, b = a + P.canais[epg].evN - 1;
-    // O ultimo por INICIO e quase sempre o ultimo por fim; se a fonte trouxer
-    // um evento longo antes de um curto, `fim` sai menor do que o real — erro
-    // para o lado conservador ("cobre menos"), nunca afirma cobertura que
-    // nao tem.
+    // The last by START is almost always the last by end; if the source brings a
+    // long event before a short one, `fim` comes out smaller than the real one —
+    // an error on the conservative side ("covers less"), never claims coverage
+    // it doesn't have.
     if (ini) *ini = P.evs[a].ini;
     if (fim) *fim = P.evs[b].fim;
     ok = 1;
@@ -901,7 +911,7 @@ int epg_faixa(int epg, time_t de, time_t ate, EpgProg *out, int cap) {
   if (epg < 0 || epg >= P.nCanais || ate <= de) return 0;
   pthread_mutex_lock(&trava);
   topo = P.canais[epg].evIni + P.canais[epg].evN;
-  m = pubPrimeiroVivo(epg, de);           // primeiro com fim > de
+  m = pubPrimeiroVivo(epg, de);           // first with end > de
   if (m >= 0)
     for (; m < topo && P.evs[m].ini < ate; m++, n++)
       if (out && n < cap) pubProg(m, &out[n]);

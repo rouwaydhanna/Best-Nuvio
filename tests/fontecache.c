@@ -1,16 +1,16 @@
-// O cache de fontes por canal e o prefetch dos vizinhos do guia.
+// The per-channel source cache and the guide neighbors' prefetch.
 //
-// POR QUE ESTE TESTE EXISTE. As regras de fontecache.c sao do tipo que falha em
-// silencio: uma entrada expirada que e servida toca um link morto "com cara de
-// fresco"; um prefetch que nao cede atrasa o canal que a pessoa acabou de
-// pedir; uma lista pela metade guardada como inteira faz um canal perder
-// fontes sem nenhum erro no log. Nenhuma tela mostra isso. Entao cada regra e
-// exercitada aqui, com o relogio na mao e a rede fingida.
+// WHY THIS TEST EXISTS. fontecache.c's rules are the kind that fails silently:
+// an expired entry that is served plays a dead link "that looks fresh"; a
+// prefetch that doesn't yield delays the channel the person just asked for; a
+// half list stored as whole makes a channel lose sources with no error in the
+// log. No screen shows this. So each rule is exercised here, with the clock in
+// hand and the network faked.
 //
-// A rede e um DUBLE de addons_consultar que bloqueia ate o teste soltar — e
-// assim que se observa "em curso", "cedeu" e "descartou" sem dormir esperando
-// o acaso. addons_ocupado e player_carregando tambem sao dubles: sao ENTRADAS
-// do prefetch, e o teste as controla.
+// The network is a DOUBLE of addons_consultar that blocks until the test lets
+// go — that's how "in progress", "yielded" and "discarded" are observed without
+// sleeping and waiting for chance. addons_ocupado and player_carregando are
+// doubles too: they are the prefetch's INPUTS, and the test controls them.
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -31,15 +31,15 @@ int addons_ocupado(void)       { return buscaOcupada; }
 int player_carregando(void)    { return playerCarregando; }
 int addons_n(void)             { return 3; }
 
-// A "rede": tres addons, cada um esperando o teste soltar (`solto[k]`) ou o
-// cancelamento. Registra o que viu para o teste conferir.
+// The "network": three addons, each waiting for the test to let go (`solto[k]`)
+// or for cancellation. Records what it saw for the test to check.
 static pthread_mutex_t redeTrava = PTHREAD_MUTEX_INITIALIZER;
 static int solto[3];
 static int consultas;            // quantas vezes foi chamada
 static char ultimoId[64];        // id da ultima chamada
-static int dentro;               // 1 enquanto uma chamada esta bloqueada
-static int addonsPerguntados;    // ate onde a ultima chamada chegou
-static int ignoraCancel;         // devolve lista mesmo cancelada (simula a corrida)
+static int dentro;               // 1 while a call is blocked
+static int addonsPerguntados;    // how far the last call got
+static int ignoraCancel;         // returns a list even when cancelled (simulates the race)
 static int fontesPorConsulta = 2;
 
 static void soltarTudo(void) {
@@ -62,7 +62,7 @@ int addons_consultar(const char *id, const char *tipo, const char *base, int fio
   (void)base;
   Stream *l;
   (void)fios;
-  assert(!strcmp(tipo, "tv"));   // o prefetch pede o mesmo tipo que tocarCanal
+  assert(!strcmp(tipo, "tv"));   // the prefetch asks for the same type as tocarCanal
   *saida = NULL;
   pthread_mutex_lock(&redeTrava);
   consultas++;
@@ -109,7 +109,7 @@ static int nConsultas(void) {
   pthread_mutex_lock(&redeTrava); c = consultas; pthread_mutex_unlock(&redeTrava);
   return c;
 }
-// Espera com teto: um teste que trava e pior que um que falha.
+// Wait with a cap: a test that hangs is worse than one that fails.
 static void esperarAte(int (*cond)(void), int quero, const char *oque) {
   int i;
   for (i = 0; i < 4000 && cond() != quero; i++) usleep(1000);
@@ -125,7 +125,7 @@ static Stream *listaDe(int n, const char *marca) {
   return l;
 }
 
-// Um engatilhar que ja passou o descanso do foco e ja foi avancado.
+// A trigger that has already passed the focus rest and has been advanced.
 static void engatilharEAvancar(const char *antes, const char *depois) {
   fontecache_engatilhar(antes, NULL, depois, NULL);
   relogio += FONTECACHE_ESPERA_MS;
@@ -135,7 +135,7 @@ static void engatilharEAvancar(const char *antes, const char *depois) {
 int main(void) {
   Stream *l; int n;
 
-  // 1. ACERTO, E ACERTO CONSOME. O que entra sai igual, uma vez so.
+  // 1. HIT, AND A HIT CONSUMES. What goes in comes out the same, only once.
   { Stream *g = listaDe(3, "a");
     fontecache_guardar("canal:a", "tv", g, 3);
     free(g);
@@ -147,8 +147,8 @@ int main(void) {
     assert(fontecache_n() == 0); }
   puts("ok  acerto devolve a lista e consome a entrada");
 
-  // 2. A CHAVE E id+tipo. "channel" e "tv" sao canais mas sao chaves distintas
-  //    (tocarCanal pede "tv"; o cache nao adivinha).
+  // 2. THE KEY IS id+type. "channel" and "tv" are both channels but are distinct keys
+  //    (tocarCanal asks for "tv"; the cache does not guess).
   { Stream *g = listaDe(1, "b");
     fontecache_guardar("canal:b", "channel", g, 1);
     assert(fontecache_pegar("canal:b", "tv", &l, &n) == FC_NADA);
@@ -156,7 +156,7 @@ int main(void) {
     free(l); free(g); }
   puts("ok  a chave e id+tipo");
 
-  // 3. O QUE NAO ENTRA: filme, lista vazia, lista acima do teto.
+  // 3. WHAT DOES NOT GO IN: movie, empty list, list above the cap.
   { Stream *g = listaDe(FONTECACHE_FONTES_MAX + 1, "c");
     fontecache_guardar("tt1", "movie", g, 2);
     fontecache_guardar("canal:c", "tv", g, 0);
@@ -168,7 +168,7 @@ int main(void) {
     free(l); free(g); }
   puts("ok  filme, vazio e acima do teto ficam fora; no teto entra");
 
-  // 4. EXPIRACAO. No limite ainda vale; um ms depois nao — e a memoria e solta.
+  // 4. EXPIRY. At the limit it still holds; one ms later it does not — and the memory is released.
   { Stream *g = listaDe(2, "d");
     fontecache_guardar("canal:d", "tv", g, 2);
     relogio += FONTECACHE_VALIDADE_MS;
@@ -184,7 +184,7 @@ int main(void) {
     free(g); }
   puts("ok  expirada nao e servida e libera a memoria");
 
-  // 5. TETO DE ENTRADAS: a quinta expulsa a MAIS ANTIGA, e so ela.
+  // 5. ENTRY CAP: the fifth evicts the OLDEST, and only it.
   { Stream *g = listaDe(1, "e");
     char id[16]; int k;
     for (k = 0; k < FONTECACHE_MAX + 1; k++) {
@@ -199,7 +199,7 @@ int main(void) {
       assert(fontecache_pegar(id, "tv", &l, &n) == FC_ACERTO);
       free(l);
     }
-    // Guardar DE NOVO o mesmo id substitui, nao duplica.
+    // Storing the same id AGAIN replaces it, does not duplicate.
     fontecache_guardar("canal:e9", "tv", g, 1);
     fontecache_guardar("canal:e9", "tv", g, 1);
     assert(fontecache_n() == 1);
@@ -207,7 +207,7 @@ int main(void) {
     free(g); }
   puts("ok  teto de entradas expulsa a mais antiga; mesmo id substitui");
 
-  // 6. O PREFETCH ESPERA O FOCO DESCANSAR, e busca o de BAIXO primeiro.
+  // 6. THE PREFETCH WAITS FOR THE FOCUS TO REST, and fetches the one BELOW first.
   soltarTudo();
   fontecache_engatilhar("canal:cima", NULL, "canal:baixo", NULL);
   usleep(20000);
@@ -220,7 +220,7 @@ int main(void) {
   fontecache_avancar();
   esperarFio();
   assert(nConsultas() == 1 && !strcmp(ultimoId, "canal:baixo"));
-  fontecache_avancar();                            // a vez do segundo vizinho
+  fontecache_avancar();                            // the second neighbor's turn
   esperarFio();
   assert(nConsultas() == 2 && !strcmp(ultimoId, "canal:cima"));
   assert(fontecache_n() == 2);
@@ -229,7 +229,7 @@ int main(void) {
   assert(nConsultas() == 2);
   puts("ok  prefetch arranca so com o foco parado, de baixo antes de cima, um por vez");
 
-  // 7. VIZINHO JA NO CACHE NAO E PEDIDO DE NOVO. Ponta da lista (NULL) tambem nao.
+  // 7. A NEIGHBOR ALREADY IN THE CACHE IS NOT REQUESTED AGAIN. The end of the list (NULL) neither.
   engatilharEAvancar(NULL, "canal:baixo");
   usleep(20000);
   assert(nConsultas() == 2 && !fioVivo());
@@ -237,11 +237,11 @@ int main(void) {
   assert(fontecache_pegar("canal:cima", "tv", &l, &n) == FC_ACERTO); free(l);
   puts("ok  vizinho ja guardado e ponta da lista nao geram requisicao");
 
-  // 8. NAO ARRANCA com a busca principal ocupada nem com o player carregando.
+  // 8. DOES NOT START while the main search is busy or the player is loading.
   buscaOcupada = 1;
   fontecache_engatilhar("canal:f", NULL, NULL, NULL);
   relogio += FONTECACHE_ESPERA_MS;
-  fontecache_engatilhar("canal:f", NULL, NULL, NULL);          // de novo, ja com o descanso vencido
+  fontecache_engatilhar("canal:f", NULL, NULL, NULL);          // again, now with the rest elapsed
   relogio += FONTECACHE_ESPERA_MS;
   usleep(20000);
   assert(nConsultas() == 2);
@@ -251,13 +251,13 @@ int main(void) {
   usleep(20000);
   assert(nConsultas() == 2);
   playerCarregando = 0;
-  fontecache_avancar();                            // agora sim: era o pendente de antes
+  fontecache_avancar();                            // now it does: it was the pending one from before
   esperarFio();
   assert(nConsultas() == 3 && !strcmp(ultimoId, "canal:f"));
   assert(fontecache_pegar("canal:f", "tv", &l, &n) == FC_ACERTO); free(l);
   puts("ok  busca real ocupada ou player carregando seguram o prefetch, que sai depois");
 
-  // 9. EM CURSO E ADOTAVEL; o pedido real do MESMO canal espera em vez de repetir.
+  // 9. IN PROGRESS IS ADOPTABLE; the real request for the SAME channel waits instead of repeating.
   prenderTudo();
   engatilharEAvancar(NULL, "canal:g");
   esperarDentro();
@@ -269,22 +269,22 @@ int main(void) {
   assert(fontecache_pegar("canal:g", "tv", &l, &n) == FC_ACERTO && n == 2); free(l);
   puts("ok  prefetch em curso e visivel como EM_CURSO e vira acerto quando chega");
 
-  // 10. PEDIDO REAL DE OUTRO CANAL: o prefetch CEDE — para de perguntar aos
-  //     addons que faltam, deixa de ser adotavel e nao guarda nada.
+  // 10. REAL REQUEST FOR ANOTHER CHANNEL: the prefetch YIELDS — it stops asking the
+  //     remaining addons, stops being adoptable and stores nothing.
   prenderTudo();
   engatilharEAvancar(NULL, "canal:h");
   esperarDentro();
   soltarAddon(0);                                  // um addon respondeu
   usleep(20000);
-  fontecache_ceder();                              // e o que dispararBusca faz
+  fontecache_ceder();                              // which is what dispararBusca does
   assert(fontecache_pegar("canal:h", "tv", &l, &n) == FC_NADA);   // nao adota cancelado
   esperarFio();
   assert(addonsPerguntados == 1);                  // os outros dois nem foram perguntados
   assert(fontecache_n() == 0);
   puts("ok  pedido real faz o prefetch ceder: sem addons a mais, sem lista pela metade");
 
-  // 11. A CORRIDA: cancelado DEPOIS da ultima checagem da consulta, que ainda
-  //     devolve lista. O cache tem a propria guarda e descarta mesmo assim.
+  // 11. THE RACE: cancelled AFTER the query's last check, which still
+  //     returns a list. The cache has its own guard and discards it anyway.
   ignoraCancel = 1;
   prenderTudo();
   engatilharEAvancar(NULL, "canal:i");
@@ -296,14 +296,14 @@ int main(void) {
   ignoraCancel = 0;
   puts("ok  lista que chega depois de ceder e descartada");
 
-  // 12. O FOCO MUDOU: prefetch em curso que continua vizinho segue; o que nao e
-  //     mais vizinho cede. E enquanto ha um no ar, nenhum outro arranca.
+  // 12. THE FOCUS CHANGED: a prefetch in progress that is still a neighbor continues; one that is no
+  //     longer a neighbor yields. And while one is in flight, no other starts.
   prenderTudo();
   engatilharEAvancar("canal:j", "canal:k");        // arranca k
   esperarDentro();
   assert(!strcmp(ultimoId, "canal:k"));
   { int antes = nConsultas();
-    fontecache_engatilhar("canal:k", NULL, "canal:m", NULL);   // k ainda e vizinho: segue
+    fontecache_engatilhar("canal:k", NULL, "canal:m", NULL);   // k is still a neighbor: continues
     relogio += FONTECACHE_ESPERA_MS; fontecache_avancar();
     usleep(20000);
     assert(nConsultas() == antes && fioVivo());
@@ -321,9 +321,9 @@ int main(void) {
     assert(nConsultas() == antes + 1 && !strcmp(ultimoId, "canal:q")); }
   puts("ok  foco novo mantem o prefetch que ainda e vizinho e cede o que nao e");
 
-  // 13. SEM ADDONS, nada e engatilhado. (addons_n do duble e fixo; o caso vazio
-  //     e coberto pela guarda de addons_consultar, que devolve 0 sem addon.)
-  //     ENCERRAR com prefetch no ar: cede, junta e esvazia.
+  // 13. WITHOUT ADDONS, nothing is triggered. (the stub's addons_n is fixed; the empty case
+  //     is covered by the guard in addons_consultar, which returns 0 with no addon.)
+  //     SHUTDOWN with a prefetch in flight: yields, joins and empties.
   prenderTudo();
   fontecache_avancar();                            // p, pendente do passo 12
   esperarDentro();

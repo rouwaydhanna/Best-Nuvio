@@ -1,14 +1,14 @@
 #!/bin/bash
-# Compila tests/webp_tizen.c para WASM e serve com COOP/COEP.
+# Compiles tests/webp_tizen.c to WASM and serves it with COOP/COEP.
 #
-# COOP/COEP NAO SAO OPCIONAIS: sem "Cross-Origin-Opener-Policy: same-origin" e
-# "Cross-Origin-Embedder-Policy: require-corp" o navegador nao entrega
-# SharedArrayBuffer, o emscripten aborta o pthread e o teste nao chega a rodar.
-# Na TV isso nao aparece porque o .wgt roda de file:// com origem propria.
+# COOP/COEP ARE NOT OPTIONAL: without "Cross-Origin-Opener-Policy: same-origin"
+# and "Cross-Origin-Embedder-Policy: require-corp" the browser doesn't provide
+# SharedArrayBuffer, emscripten aborts the pthread and the test never runs.
+# On the TV this doesn't show up because the .wgt runs from file:// with its own origin.
 #
-# NAO E TESTE DE LINHA DE COMANDO: precisa de um navegador de verdade
-# (createImageBitmap, canvas 2D). O script compila e SERVE; abra a URL e leia o
-# console. Passou quando aparecem, nesta ordem:
+# THIS IS NOT A COMMAND-LINE TEST: it needs a real browser
+# (createImageBitmap, canvas 2D). The script compiles and SERVES; open the URL
+# and read the console. It passed when these appear, in this order:
 #
 #   [webp] navegador decodificou o primeiro: 1280x720 (image/png), no worker
 #   ok  png 4K reduzido 1280x720 (arquivo 3840x2160, pixel=220,30,40,255, ms=...)
@@ -16,29 +16,29 @@
 #       pixel central rgba=229,9,19,255
 #   ok  webp reduzido 320x212 (arquivo 1477x980)
 #   webp: tudo ok
-#   ok  jpeg 320x180 (arquivo 640x360)          <- libjpeg em software, escalado
+#   ok  jpeg 320x180 (arquivo 640x360)          <- software libjpeg, scaled
 #   ok  jpeg inteiro 640x360
 #   ok  gif primeiro quadro 8x4 (arquivo 8x4, pixel=255,0,0,255)
 #   jpeg: tudo ok
-#   ok  png pequeno local 160x160 (arquivo 160x160, pedido 64) <- <= 256: libpng local
+#   ok  png pequeno local 160x160 (arquivo 160x160, pedido 64) <- <= 256: local libpng
 #   ok  png inteiro 160x160
 #   png: tudo ok
-#   ok  png transparente /icone-home.png ...     <- alpha 0 e 255 preservadas
+#   ok  png transparente /icone-home.png ...     <- alpha 0 and 255 preserved
 #   ok  png transparente /icone-guide.png ...
 #   ok  png transparente /icone-search.png ...
 #
-# Para provar o fallback, repita em outra porta com
-# NUVIO_NO_DECODER_WORKER=1; a primeira linha passa a terminar em
-# `image/png, no fio principal`, mantendo as mesmas dimensoes e pixel.
+# To prove the fallback, repeat on another port with
+# NUVIO_NO_DECODER_WORKER=1; the first line then ends in
+# `image/png, no fio principal`, keeping the same dimensions and pixel.
 #
-# Node nao serve: nao tem createImageBitmap nem canvas.
+# Node won't do: it has neither createImageBitmap nor canvas.
 set -e
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
 # shellcheck disable=SC1091
 source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
-# emsdk_env.sh pode deixar EMSDK definido sem acrescentar o binario ao PATH.
-# O harness aceita essa instalacao e torna o caminho de emcc explicito.
+# emsdk_env.sh may leave EMSDK defined without adding the binary to PATH.
+# The harness accepts that installation and makes the emcc path explicit.
 export PATH="$EMSDK_DIR/upstream/emscripten:$PATH"
 command -v emcc >/dev/null || { echo "webp-tizen.sh: emcc nao encontrado em $EMSDK_DIR/upstream/emscripten" >&2; exit 127; }
 
@@ -46,14 +46,14 @@ SAIDA=${NUVIO_SAIDA:-build/teste-webp}
 mkdir -p "$SAIDA"
 python3 tests/png_fixture.py "$SAIDA/amostra-4k.png"
 echo "isto nao e webp" > "$SAIDA/nao-e-webp.txt"
-# GIF de dois quadros, 8x4: o primeiro vermelho, o segundo azul. O que a ponte
-# tem de devolver e o PRIMEIRO quadro (a foto de perfil .gif parada).
+# Two-frame GIF, 8x4: the first red, the second blue. What the bridge has to
+# return is the FIRST frame (the still .gif profile picture).
 python3 - "$SAIDA/amostra.gif" <<'PY'
 import struct, sys
 W, H = 8, 4
 def lzw(indice):
-    # min code size 2: clear=4, fim=5, largura 3 bits. Um clear antes de cada
-    # pixel impede o dicionario de crescer, entao a largura nunca muda.
+    # min code size 2: clear=4, end=5, width 3 bits. A clear before each
+    # pixel keeps the dictionary from growing, so the width never changes.
     codigos = []
     for _ in range(W * H): codigos += [4, indice]
     codigos.append(5)

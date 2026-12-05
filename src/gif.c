@@ -1,5 +1,5 @@
-// GIF animado das capas de colecao (#29) e das fotos de perfil (#45).
-// Ver gif.h para onde anima e por que.
+// Animated GIF of the collection covers (#29) and profile photos (#45).
+// See gif.h for where it animates and why.
 #include "gif.h"
 #include <pthread.h>
 #include <stdatomic.h>
@@ -12,21 +12,21 @@
 #include <emscripten.h>
 #endif
 
-// ---------------------------------------------------------------- estrutura
+// ---------------------------------------------------------------- structure
 //
-// CAMINHA PELO ARQUIVO SEM DECODIFICAR PIXEL NENHUM. Todo bloco do GIF e
-// prefixado por tamanho, entao da para achar cada quadro pulando os dados
-// comprimidos sem tocar no LZW. Isso serve a duas perguntas:
-//   - "isto e animacao ou uma imagem parada?" (gif_animado)
-//   - "onde comeca e acaba cada quadro?"      (gif_mapear, que o decodificador usa)
+// WALKS THE FILE WITHOUT DECODING ANY PIXEL. Every GIF block is prefixed by
+// its size, so each frame can be found by skipping the compressed data
+// without touching the LZW. This serves two questions:
+//   - "is this an animation or a still image?" (gif_animado)
+//   - "where does each frame start and end?"   (gif_mapear, which the decoder uses)
 //
-// Nao ha limite de tamanho aqui de proposito: a funcao le o arquivo inteiro
-// uma vez, na abertura do painel, e o maior GIF de capa medido tem ~1 MB. Se
-// um dia isso mudar, o teto entra em quem chama.
+// There is no size limit here on purpose: the function reads the whole file
+// once, when the panel opens, and the largest cover GIF measured is ~1 MB. If
+// that ever changes, the ceiling goes in the caller.
 
-// Pula uma cadeia de sub-blocos: cada um comeca com o proprio tamanho, e a
-// cadeia acaba num tamanho zero. Devolve a posicao depois do terminador, ou 0
-// quando o arquivo acaba no meio (arquivo truncado nao vira laco infinito).
+// Skips a chain of sub-blocks: each begins with its own size, and the chain
+// ends at a zero size. Returns the position after the terminator, or 0 when
+// the file ends midway (a truncated file does not become an infinite loop).
 static size_t pularSubBlocos(const unsigned char *b, size_t n, size_t p) {
   while (p < n) {
     size_t len = b[p++];
@@ -37,19 +37,20 @@ static size_t pularSubBlocos(const unsigned char *b, size_t n, size_t p) {
   return 0;
 }
 
-// Cabecalho + descritor de tela logica + paleta global, em bytes. 0 se o
-// arquivo nem chega a ser um GIF.
+// Header + logical screen descriptor + global palette, in bytes. 0 if the
+// file is not even a GIF.
 static size_t cabecalhoN(const unsigned char *b, size_t n) {
   size_t p;
   if (n < 14 || memcmp(b, "GIF8", 4)) return 0;
-  // 6 da assinatura + 7 do descritor de tela; o bit 7 do quinto byte do
-  // descritor diz se ha paleta global, que ocupa 3 * 2^(N+1) bytes depois.
+  // 6 for the signature + 7 for the screen descriptor; bit 7 of the descriptor's
+  // fifth byte says whether there is a global palette, which takes 3 * 2^(N+1)
+  // bytes after it.
   p = 13;
   if (b[10] & 0x80) p += (size_t)3 << ((b[10] & 7) + 1);
   return p <= n ? p : 0;
 }
 
-// Le o arquivo inteiro. Devolve NULL (e nao deixa lixo) em qualquer falha.
+// Reads the whole file. Returns NULL (and leaves no garbage) on any failure.
 static unsigned char *lerTudo(const char *caminho, size_t *n) {
   FILE *f;
   long tam;
@@ -72,32 +73,33 @@ static unsigned char *lerTudo(const char *caminho, size_t *n) {
   return b;
 }
 
-// ---------------------------------------------------------------- orcamento
+// ---------------------------------------------------------------- budget
 //
-// POR QUE HA UM (24/09/2026). Registros 2340/2341/2351 (Tizen 6, deviceMemory
-// 1): cada GIF de avatar que comecava a animar custava um quadro de 2,3 s
-// (`des=2353`, `des=2342`, `des=2387`) e o Worker nao dava conta do ritmo ("deu
-// a volta nos 35 quadros em 4119 ms", um GIF de 1050 ms). Numa TV que ja passa
-// segundos parada com a propria home (`swap=` de 3 a 6 s sem GIF nenhum), a
-// animacao e trabalho que ela nao tem de onde tirar. Nao esta provado que o
-// GIF derrubou a pagina: as tres sessoes morreram na home, 150 a 420 s depois
-// do ultimo GIF. O que esta medido e o custo acima.
+// WHY THERE IS ONE (24/09/2026). Records 2340/2341/2351 (Tizen 6,
+// deviceMemory 1): each avatar GIF that started animating cost a 2.3 s frame
+// (`des=2353`, `des=2342`, `des=2387`) and the Worker could not keep up with
+// the pace ("went around the 35 frames in 4119 ms", for a 1050 ms GIF). On a
+// TV that already spends seconds idle with the home alone (`swap=` of 3 to 6 s
+// with no GIF at all), animation is work it has nowhere to take from. It is
+// not proven that the GIF brought the page down: all three sessions died on
+// the home, 150 to 420 s after the last GIF. What is measured is the cost
+// above.
 //
-// A MEDIDA E O QUE O GIF DECODIFICA POR VOLTA, quadros x tela logica x 4. Nao e
-// memoria presa (o decodificador guarda um quadro composto por vez, ver
-// "decodificador" abaixo), e o trabalho de decode por volta. A tabela ficou
-// como estava na 1.4.6 quando o decode passou a ser nativo (1.4.7): o custo
-// por quadro caiu, mas nao ha medida em TV de 2 GB que justifique mexer nela.
+// THE MEASURE IS WHAT THE GIF DECODES PER LAP, frames x logical screen x 4. It
+// is not retained memory (the decoder keeps one composed frame at a time, see
+// "decoder" below), it is the decode work per lap. The table stayed as it was
+// in 1.4.6 when decoding became native (1.4.7): the per-frame cost dropped,
+// but there is no measurement on a 2 GB TV that justifies touching it.
 //
-//   RAM <= 1 GB       0   nao anima: fica o primeiro quadro, parado
-//   1 GB < RAM < 4   48 MB  35x512x512 (37 MB) e 51x360x360 (26 MB) animam;
-//                          75x500x375 (56 MB) fica parado
-//   RAM >= 4 GB     sem teto (o que sempre foi)
-//   sem deviceMemory 48 MB  Chromium que nao informa e o mais velho
+//   RAM <= 1 GB       0   does not animate: first frame stays, still
+//   1 GB < RAM < 4   48 MB  35x512x512 (37 MB) and 51x360x360 (26 MB) animate;
+//                          75x500x375 (56 MB) stays still
+//   RAM >= 4 GB     no ceiling (as it always was)
+//   no deviceMemory 48 MB  A Chromium that does not report is the oldest
 //
-// Os 48 MB sao CHUTE pelos GIFs dos registros, nao medida de limite: nenhum
-// aparelho de 2 GB aqui. Os GIFs de colecao vistos (21x498x448 = 19 MB,
-// 45x480x270 = 23 MB) continuam animando em 2 GB.
+// The 48 MB is a GUESS from the records' GIFs, not a measured limit: no 2 GB
+// device here. The collection GIFs seen (21x498x448 = 19 MB,
+// 45x480x270 = 23 MB) keep animating on 2 GB.
 size_t gif_custo(int quadros, int telaW, int telaH) {
   if (quadros < 1 || telaW < 1 || telaH < 1) return 0;
   return (size_t)quadros * (size_t)telaW * (size_t)telaH * 4u;
@@ -118,7 +120,7 @@ EM_JS(double, gif_js_memoria_gb, (), {
   } catch (e) { return 0; }
 });
 
-// Decidido uma vez: a RAM nao muda com o app aberto.
+// Decided once: RAM does not change while the app is open.
 static size_t orcamento(void) {
   static int lido;
   static size_t orc;
@@ -158,9 +160,9 @@ int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max) {
       if (p + 2 > n) break;
       fimExt = pularSubBlocos(b, n, p + 2);
       if (!fimExt) break;
-      // O CONTROLE GRAFICO VALE PARA O PROXIMO QUADRO, e e dele que saem o
-      // atraso e o metodo de descarte. Guardado inteiro (e nao so
-      // interpretado) porque o decodificador le dele a cor transparente.
+      // THE GRAPHIC CONTROL APPLIES TO THE NEXT FRAME, and it is where the
+      // delay and the disposal method come from. Kept whole (and not just
+      // interpreted) because the decoder reads the transparent color from it.
       if (b[p + 1] == 0xF9) { gce = ini; gceN = fimExt - ini; }
       p = fimExt;
       continue;
@@ -178,7 +180,7 @@ int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max) {
       if (campos & 0x80) dados += (size_t)3 << ((campos & 7) + 1);  // paleta local
       if (dados >= n) break;
       dados = pularSubBlocos(b, n, dados + 1);    // +1: tamanho minimo do codigo
-      if (!dados) break;                          // cadeia nao fechou: nao e quadro
+      if (!dados) break;                          // chain did not close: not a frame
       d->ini = p; d->fim = dados;
       d->gce = gce; d->gceN = gceN;
       d->atraso = 100;
@@ -186,9 +188,9 @@ int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max) {
       if (gceN >= 6) {
         d->descarte = (b[gce + 3] >> 2) & 7;
         d->atraso = (b[gce + 4] | (b[gce + 5] << 8)) * 10;
-        // ATRASO DE 0 OU 1 CENTESIMO VIRA 100 ms. E o que todo navegador faz
-        // com os GIF antigos que gravavam 0; sem isto um GIF "de 0 ms"
-        // tentaria trocar de quadro a cada volta do laco.
+        // A DELAY OF 0 OR 1 HUNDREDTH BECOMES 100 ms. It is what every browser does
+        // with old GIFs that recorded 0; without this a "0 ms" GIF would try
+        // to switch frames on every pass of the loop.
         if (d->atraso < 20) d->atraso = 100;
       }
       gce = 0; gceN = 0;
@@ -205,54 +207,58 @@ int gif_animado(const char *caminho) {
   unsigned char *b = lerTudo(caminho, &n);
   int r;
   if (!b) return 0;
-  // DOIS JA RESPONDEM A PERGUNTA. Varrer um GIF de duzentos quadros ate o fim
-  // so para dizer "sim" seria trabalho jogado fora.
+  // TWO ALREADY ANSWER THE QUESTION. Scanning a two-hundred-frame GIF to the
+  // end just to say "yes" would be wasted work.
   r = gif_mapear(b, n, q, 2) > 1;
   free(b);
   return r;
 }
 
 
-// ---------------------------------------------------------------- decodificador
+// ---------------------------------------------------------------- decoder
 //
-// POR QUE NATIVO (#84, 1.4.7). Ate a 1.4.6 cada quadro era remontado como um
-// GIF de um quadro so e entregue ao NAVEGADOR para decodificar (Worker com
-// createImageBitmap, ou <img>): copia para o Worker, decode assincrono,
-// composicao e reducao no OffscreenCanvas, ImageBitmap de volta ao fio
-// principal, texImage2D dele. Na AU7000 do rawldon (Tizen 6, 2 GB), da 1.4.1
-// a 1.4.6: "deu a volta nos 198 quadros em 27604 ms", ~7 quadros por segundo.
+// WHY NATIVE (#84, 1.4.7). Up to 1.4.6 each frame was reassembled as a
+// single-frame GIF and handed to the BROWSER to decode (Worker with
+// createImageBitmap, or <img>): copy to the Worker, asynchronous decode,
+// compositing and reduction on the OffscreenCanvas, ImageBitmap back to the
+// main thread, its texImage2D. On rawldon's AU7000 (Tizen 6, 2 GB), from
+// 1.4.1 to 1.4.6: "went around the 198 frames in 27604 ms", ~7 frames per
+// second.
 //
-// O QUE ESTA MEDIDO E O QUE NAO ESTA (tests/gifbanco-tizen.sh, Chrome do Mac,
-// GIFs de 35x512x512, 75x500x375 e 198x250x250):
-//   - com o passo de 67 ms de quem chamava, a 1.4.6 dava a volta em 2,9 s,
-//     6,2 s e 16,2 s para 1,05 s, 3 s e 9,9 s nominais. O passo prendia o GIF
-//     a 15 fps e ainda perdia fase a cada troca.
-//   - sem o passo, a mesma 1.4.6 acompanha o nominal NO MAC: o Worker entrega
-//     um quadro em 0,6 a 2 ms. O decode deste arquivo (wasm) leva 0,9 a 3,8 ms.
-//     Ou seja: no Mac o navegador nao e mais lento que isto.
-//   - NA TV nao se sabe qual pedaco do ida-e-volta custa os ~140 ms por quadro
-//     (Chromium 76: OffscreenCanvas, ImageBitmap para WebGL, postMessage com o
-//     fio principal ocupado). O caminho nativo tira TODOS eles do caminho, e o
-//     custo que sobra e CPU pura, previsivel e medido aqui por quadro (o log
-//     "decode X ms por quadro").
+// WHAT IS MEASURED AND WHAT IS NOT (tests/gifbanco-tizen.sh, Mac's Chrome,
+// GIFs of 35x512x512, 75x500x375 and 198x250x250):
+//   - with the caller's 67 ms step, 1.4.6 went around in 2.9 s, 6.2 s and
+//     16.2 s for a nominal 1.05 s, 3 s and 9.9 s. The step pinned the GIF to
+//     15 fps and still lost phase at each switch.
+//   - without the step, the same 1.4.6 keeps up with the nominal ON THE MAC:
+//     the Worker delivers a frame in 0.6 to 2 ms. This file's decode (wasm)
+//     takes 0.9 to 3.8 ms. That is: on the Mac the browser is no slower than
+//     this.
+//   - ON THE TV it is not known which piece of the round trip costs the ~140
+//     ms per frame (Chromium 76: OffscreenCanvas, ImageBitmap to WebGL,
+//     postMessage with the main thread busy). The native path takes ALL of
+//     them out of the way, and the remaining cost is pure CPU, predictable
+//     and measured here per frame (the "decode X ms por quadro" log).
 //
-// AQUI O GIF INTEIRO E C: LZW, paleta, transparencia, entrelacamento, descarte
-// e a reducao ao tamanho do card, num pthread (gif_fio_*). O fio principal so
-// faz glTexSubImage2D das LINHAS QUE MUDARAM. O navegador nao entra.
+// HERE THE WHOLE GIF IS C: LZW, palette, transparency, interlacing, disposal
+// and the reduction to the card size, on a pthread (gif_fio_*). The main
+// thread only does glTexSubImage2D of the ROWS THAT CHANGED. The browser does
+// not come into it.
 //
-// Escrito aqui, e nao importado: sao poucas centenas de linhas sobre o
-// gif_mapear que ja existia, e o formato e fechado (GIF89a, CompuServe 1990).
-// Nenhum codigo de terceiros, nenhuma licenca nova.
+// Written here, and not imported: it is a few hundred lines on top of the
+// gif_mapear that already existed, and the format is closed (GIF89a,
+// CompuServe 1990). No third-party code, no new license.
 //
-// MEMORIA: um quadro composto por vez (tela logica x 4), mais a copia da area
-// que o descarte 3 restaura (so se algum quadro usa), mais a saida reduzida.
-// Os quadros continuam comprimidos no proprio arquivo, que fica na memoria.
+// MEMORY: one composed frame at a time (logical screen x 4), plus the copy of
+// the area that disposal 3 restores (only if some frame uses it), plus the
+// reduced output. The frames stay compressed in the file itself, which stays
+// in memory.
 
 typedef struct {
   const unsigned char *b;
-  size_t n, p;            // fim da faixa do quadro; proximo byte
-  unsigned sub;           // bytes que faltam no sub-bloco corrente
-  int fim;                // a cadeia acabou (terminador ou fim da faixa)
+  size_t n, p;            // end of the frame's range; next byte
+  unsigned sub;           // bytes remaining in the current sub-block
+  int fim;                // the chain ended (terminator or end of the range)
   uint32_t bits;
   int nbits;
 } Leitor;
@@ -265,12 +271,12 @@ struct GifDec {
   int prox;               // proximo quadro a decodificar
   int anterior;           // ultimo quadro desenhado (-1 = nenhum)
   uint32_t *tela;         // RGBA composto, telaW*telaH
-  uint32_t *salvo;        // copia para o descarte 3, telaW*telaH (ou NULL)
-  unsigned char *idx;     // indices de um quadro, larg*alt
+  uint32_t *salvo;        // copy for disposal 3, telaW*telaH (or NULL)
+  unsigned char *idx;     // indices of one frame, larg*alt
   size_t idxCap;
   uint32_t *saida;        // RGBA reduzido, saidaW*saidaH
-  int *colX, *linY;       // onde comeca cada coluna/linha da saida na tela
-  // Tabela do LZW: 4096 codigos de ate 12 bits (ver lzw()).
+  int *colX, *linY;       // where each output column/row starts on the screen
+  // LZW table: 4096 codes of up to 12 bits (see lzw()).
   uint32_t pos[4096];
   uint16_t compr[4096];
 };
@@ -287,18 +293,19 @@ static int lerByte(Leitor *l) {
   return l->b[l->p++];
 }
 
-// LZW do GIF: codigos de largura variavel (minimo+1 ate 12 bits), bit menos
-// significativo primeiro, com CLEAR e END. Escreve ate `total` indices em
-// `dst` e devolve quantos escreveu. Codigo fora da tabela (arquivo corrompido)
-// PARA o quadro ali: o resto dele nao desenha, como no Chromium.
+// GIF LZW: variable-width codes (minimum+1 up to 12 bits), least significant
+// bit first, with CLEAR and END. Writes up to `total` indices into `dst` and
+// returns how many it wrote. A code outside the table (corrupt file) STOPS
+// the frame there: the rest of it is not drawn, as in Chromium.
 //
-// A TABELA GUARDA ONDE CADA STRING JA ESTA NA SAIDA, e nao a cadeia de
-// prefixos: toda entrada nova e "a string do codigo anterior + o primeiro
-// simbolo do atual", e essa sequencia acabou de ser escrita em `dst` a partir
-// de onde o anterior foi escrito. Emitir um codigo vira copiar `compr` bytes
-// de tras — como no LZ77 —, em vez de andar a cadeia um byte por vez. No caso
-// KwKwK (o codigo pedido e o que esta sendo criado) a copia sobrepoe o
-// destino em um byte, e por isso ela e feita em ordem, byte a byte.
+// THE TABLE KEEPS WHERE EACH STRING ALREADY IS IN THE OUTPUT, and not the
+// prefix chain: every new entry is "the previous code's string + the first
+// symbol of the current one", and that sequence was just written to `dst`
+// starting where the previous one was written. Emitting a code becomes
+// copying `compr` bytes from behind — as in LZ77 —, instead of walking the
+// chain one byte at a time. In the KwKwK case (the requested code is the one
+// being created) the copy overlaps the destination by one byte, and that is
+// why it is done in order, byte by byte.
 static size_t lzw(GifDec *d, Leitor *l, int minimo, unsigned char *dst, size_t total) {
   int clear, eoi, prox, larg, anterior = -1;
   size_t pos = 0, posAnt = 0;
@@ -318,7 +325,7 @@ static size_t lzw(GifDec *d, Leitor *l, int minimo, unsigned char *dst, size_t t
     cod = (int)(l->bits & mascara);
     l->bits >>= larg;
     l->nbits -= larg;
-    if (cod < clear) {                        // raiz: um simbolo so
+    if (cod < clear) {                        // root: a single symbol
       if (anterior >= 0 && prox < 4096) {
         d->pos[prox] = (uint32_t)posAnt;
         d->compr[prox] = (uint16_t)(d->compr[anterior] + 1);
@@ -352,8 +359,8 @@ static size_t lzw(GifDec *d, Leitor *l, int minimo, unsigned char *dst, size_t t
   return pos;
 }
 
-// Linha real da n-esima linha decodificada de um quadro entrelacado: passadas
-// de 8 em 8 (a partir de 0), de 8 em 8 (de 4), de 4 em 4 (de 2), de 2 em 2 (de 1).
+// Actual row of the n-th decoded row of an interlaced frame: passes of
+// every 8 (starting at 0), every 8 (from 4), every 4 (from 2), every 2 (from 1).
 static int linhaEntrelacada(int n, int alt) {
   int p1 = (alt + 7) / 8, p2 = (alt + 3) / 8, p3 = (alt + 1) / 4;
   if (n < p1) return n * 8;
@@ -375,7 +382,7 @@ static void copiarArea(uint32_t *dst, const uint32_t *src, int W, int x0, int y0
     memcpy(dst + (size_t)y * W + x0, src + (size_t)y * W + x0, (size_t)(x1 - x0) * 4);
 }
 
-// O retangulo do quadro, cortado a tela logica. 0 quando nao sobra nada.
+// The frame's rectangle, clipped to the logical screen. 0 when nothing is left.
 static int areaDe(const GifDec *d, const GifQuadro *q, int *x0, int *y0, int *x1, int *y1) {
   *x0 = q->esq < d->telaW ? q->esq : d->telaW;
   *y0 = q->topo < d->telaH ? q->topo : d->telaH;
@@ -384,10 +391,11 @@ static int areaDe(const GifDec *d, const GifQuadro *q, int *x0, int *y0, int *x1
   return *x1 > *x0 && *y1 > *y0;
 }
 
-// MEDIA DE CAIXA: cada pixel da saida e a media dos pixels da tela que ele
-// cobre. A cor e a media so dos OPACOS (no GIF o alfa e 0 ou 255, e somar o
-// preto dos transparentes escureceria a borda); o alfa e a fracao opaca.
-// Recalcula so o retangulo [ox0,ox1) x [oy0,oy1) da saida.
+// BOX AVERAGE: each output pixel is the average of the screen pixels it
+// covers. The color is the average of only the OPAQUE ones (in GIF the alpha
+// is 0 or 255, and summing the black of the transparent ones would darken the
+// edge); the alpha is the opaque fraction.
+// Recomputes only the rectangle [ox0,ox1) x [oy0,oy1) of the output.
 static void reduzir(GifDec *d, int ox0, int oy0, int ox1, int oy1) {
   int ox, oy;
   if (d->saidaW == d->telaW && d->saidaH == d->telaH) {
@@ -431,8 +439,8 @@ void gif_dec_fechar(GifDec *d) {
   free(d);
 }
 
-// Teto de quadros mapeados. Um GifQuadro sao ~70 bytes: 4096 sao 280 KB, e so
-// durante a abertura (depois encolhe para os que existem).
+// Ceiling of mapped frames. A GifQuadro is ~70 bytes: 4096 is 280 KB, and only
+// during opening (afterwards it shrinks to the ones that exist).
 #define NV_GIF_MAX_Q 4096
 
 GifDec *gif_dec_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
@@ -443,8 +451,8 @@ GifDec *gif_dec_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
   if (n < 14 || memcmp(b, "GIF8", 4)) { free(b); return NULL; }
   telaW = b[6] | (b[7] << 8);
   telaH = b[8] | (b[9] << 8);
-  // A TELA TEM TETO: o app roda com ABORTING_MALLOC no Tizen, e um cabecalho
-  // de 65535x65535 pediria 17 GB. Nenhuma capa ou avatar chega perto.
+  // THE SCREEN HAS A CEILING: the app runs with ABORTING_MALLOC on Tizen, and a
+  // 65535x65535 header would ask for 17 GB. No cover or avatar comes close.
   if (telaW < 1 || telaH < 1 || (long)telaW * telaH > GIF_TELA_MAX ||
       saidaW < 1 || saidaH < 1 || saidaW > telaW || saidaH > telaH) { free(b); return NULL; }
   q = (GifQuadro *)malloc(sizeof *q * NV_GIF_MAX_Q);
@@ -491,8 +499,8 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
   b = d->b;
   tem = areaDe(d, q, &x0, &y0, &x1, &y1);
 
-  // O QUE MUDA NA TELA: a area deste quadro mais a que o descarte do anterior
-  // mexe. O quadro 0 (tambem na volta do laco) comeca da tela limpa.
+  // WHAT CHANGES ON SCREEN: this frame's area plus what the previous frame's
+  // disposal touches. Frame 0 (also on loop wraparound) starts from a clean screen.
   if (i == 0 || d->anterior < 0) {
     memset(d->tela, 0, (size_t)d->telaW * d->telaH * 4);
     dx1 = d->telaW; dy1 = d->telaH;
@@ -515,8 +523,9 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
   }
   if (q->descarte == 3 && d->salvo && tem) copiarArea(d->salvo, d->tela, d->telaW, x0, y0, x1, y1);
 
-  // PALETA: a local do quadro, senao a global. Arquivo sem nenhuma, ou indice
-  // alem da paleta, nao desenha. gif_mapear ja conferiu que a local cabe.
+  // PALETTE: the frame's local one, otherwise the global. A file with none, or
+  // an index beyond the palette, does not draw. gif_mapear already checked
+  // that the local one fits.
   campos = b[q->ini + 9];
   entrel = (campos & 0x40) != 0;
   p = q->ini + 10;
@@ -547,7 +556,7 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
       feitos = lzw(d, &l, b[p], d->idx, total);
     }
   }
-  // Compoe as linhas que o LZW entregou (a ultima pode vir pela metade).
+  // Composes the rows the LZW delivered (the last one may come half-done).
   if (feitos) {
     int n, linhas = (int)((feitos + (size_t)larg - 1) / (size_t)larg);
     for (n = 0; n < linhas; n++) {
@@ -568,7 +577,7 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
   d->anterior = i;
   d->prox = (i + 1) % d->nq;
 
-  // Linhas (e colunas) da SAIDA que a area suja toca.
+  // Rows (and columns) of the OUTPUT that the dirty area touches.
   if (dx1 <= dx0 || dy1 <= dy0) { *y0s = *y1s = 0; return i; }
   { int oy0 = 0, oy1 = d->saidaH, ox0 = 0, ox1 = d->saidaW;
     while (oy0 < d->saidaH && d->linY[oy0 + 1] <= dy0) oy0++;
@@ -580,17 +589,18 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
   return i;
 }
 
-// ---------------------------------------------------------------- fio de decode
+// ---------------------------------------------------------------- decode thread
 //
-// UM PTHREAD POR GIF ANIMANDO (e so um GIF anima por vez: o do foco). Ele
-// decodifica GIF_FILA quadros a frente e dorme quando a fila enche; o fio
-// principal pega uma faixa pronta sem esperar nada. Cada posicao da fila tem
-// o proprio buffer, e a posse passa por um atomico (`cheio`): 0 = do fio de
-// decode, 1 = de quem consome. Nenhuma trava, nenhum Atomics.wait no fio
-// principal (no Tizen isso congela a pagina).
+// ONE PTHREAD PER ANIMATING GIF (and only one GIF animates at a time: the
+// focused one). It decodes GIF_FILA frames ahead and sleeps when the queue
+// fills; the main thread takes a ready slice without waiting for anything.
+// Each queue slot has its own buffer, and ownership passes through an atomic
+// (`cheio`): 0 = the decode thread's, 1 = the consumer's. No locks, no
+// Atomics.wait on the main thread (on Tizen that freezes the page).
 //
-// QUEM LIBERA E QUEM SAI POR ULTIMO (`refs`): gif_fio_fechar nao espera o fio
-// terminar — so avisa. O fio termina o quadro que estiver fazendo e solta tudo.
+// WHO FREES AND WHO LEAVES LAST (`refs`): gif_fio_fechar does not wait for
+// the thread to finish — it only signals. The thread finishes the frame it is
+// on and releases everything.
 
 struct GifFio {
   GifDec *dec;
@@ -600,7 +610,7 @@ struct GifFio {
   atomic_int cheio[GIF_FILA];
   atomic_int parar;
   atomic_int refs;
-  int leit;                       // so o consumidor mexe
+  int leit;                       // only the consumer touches it
   atomic_int medQuadros;
   atomic_llong medUs;
 };
@@ -627,8 +637,8 @@ static void *fioDecode(void *arg) {
     int y0, y1, k;
     double t0;
     if (atomic_load_explicit(&f->cheio[escr], memory_order_acquire)) {
-      // Fila cheia: o quadro mais proximo so vence daqui a um atraso inteiro
-      // (20 ms no minimo), entao 4 ms de cochilo nao atrasam nada.
+      // Queue full: the nearest frame only comes due after a whole delay
+      // (20 ms at minimum), so a 4 ms nap delays nothing.
       struct timespec z = { 0, 4 * 1000 * 1000 };
       nanosleep(&z, NULL);
       continue;
@@ -719,43 +729,44 @@ void gif_fio_medida(const GifFio *f, int *quadros, double *ms) {
 // ---------------------------------------------------------------- animacao
 #ifdef __EMSCRIPTEN__
 
-// QUEM CONTA O TEMPO E O APP, E NAO O NAVEGADOR (#49): o relogio e daqui, e o
-// quadro so troca quando o `atraso` do proprio GIF vence. Desde a 1.4.7 quem
-// decodifica tambem e o app (ver "por que nativo" acima).
+// THE APP KEEPS THE TIME, NOT THE BROWSER (#49): the clock is here, and the
+// frame only switches when the GIF's own `atraso` expires. Since 1.4.7 the
+// app also does the decoding (see "why native" above).
 //
-// A ARTE NAO FREIA MAIS O GIF. A 1.4.6 segurava a troca em >= 400 ms enquanto
-// havia arte na fila do cache nas TVs < 4 GB, porque cada quadro era um decode
-// do NAVEGADOR disputando o fio principal e o Worker de imagem com as artes
-// (FPS da tela de perfis de 32-36 para 21-24 com o GIF animando). Agora o
-// decode e um pthread do app e o fio principal so faz o glTexSubImage2D das
-// linhas que mudaram. Na bancada (tests/gifbanco-tizen.sh, Chrome do Mac) o
-// fio principal gasta 0,09 a 0,22 ms por quadro do GIF, sem nenhum quadro de
-// tela acima de 50 ms por causa dele; a regra saiu com a causa dela.
-// NAO MEDIDO: o que o pthread de decode (1 a 4 ms por quadro no Mac, varias
-// vezes isso na CPU da TV) tira das artes nos outros nucleos. Se a TV mostrar
-// arte atrasando com GIF animando, e aqui que se volta.
+// ART NO LONGER BRAKES THE GIF. 1.4.6 held the switch at >= 400 ms while
+// there was art in the cache queue on TVs < 4 GB, because each frame was a
+// BROWSER decode competing with the art for the main thread and the image
+// Worker (profile-screen FPS dropped from 32-36 to 21-24 with the GIF
+// animating). Now the decode is an app pthread and the main thread only does
+// the glTexSubImage2D of the rows that changed. On the bench
+// (tests/gifbanco-tizen.sh, Mac's Chrome) the main thread spends 0.09 to
+// 0.22 ms per GIF frame, with no screen frame above 50 ms because of it; the
+// rule left with its cause.
+// NOT MEASURED: what the decode pthread (1 to 4 ms per frame on the Mac,
+// several times that on the TV's CPU) takes from the art on the other cores.
+// If the TV shows art lagging with a GIF animating, this is where to come back.
 
 static GLuint tex;
 static char   preso[512];
 static int    texW, texH;
 static GifFio *fio;
 static int    fioW, fioH, fioQ, telaW, telaH, nominal;
-static int    mostrou;            // a textura ja tem um quadro deste GIF
-static double proxTroca;          // instante (ms) em que o quadro na tela vence
-// A VOLTA COMPLETA, uma linha de log so: e o que diz se o GIF anda no ritmo
-// dele (o #84 e exatamente essa linha, "198 quadros em 27604 ms").
+static int    mostrou;            // the texture already holds a frame of this GIF
+static double proxTroca;          // instant (ms) at which the frame on screen expires
+// THE FULL LAP, a single log line: it is what says whether the GIF keeps its
+// pace (#84 is exactly this line, "198 quadros em 27604 ms").
 static double inicioVolta;
 static int    contouVolta;
-// O GIF preso passou do orcamento: gif_textura devolve 0 sem reler o arquivo
-// ate o caminho mudar (ou gif_parar/gif_ocioso soltar).
+// The pinned GIF exceeded the budget: gif_textura returns 0 without rereading
+// the file until the path changes (or gif_parar/gif_ocioso releases it).
 static int    recusado;
-// Ultima vez que alguem pediu gif_textura (ms). E o que gif_ocioso olha.
+// Last time someone asked for gif_textura (ms). It is what gif_ocioso looks at.
 static double ultimoUso;
 #ifndef NV_GIF_OCIOSO_MS
 #define NV_GIF_OCIOSO_MS 1500
 #endif
-// Atraso maior que isto (o fio de decode nao acompanhou o GIF) nao se paga
-// correndo atras: o relogio realinha no agora.
+// A delay greater than this (the decode thread did not keep up with the GIF)
+// is not paid for by catching up: the clock realigns to now.
 #define NV_GIF_REALINHA_MS 250.0
 
 static void soltarFioAtual(void) {
@@ -764,8 +775,8 @@ static void soltarFioAtual(void) {
   mostrou = 0;
 }
 
-// Abre o fio de decode para `caminho` num card de `largAlvo`. Deixa `fio`
-// NULL quando o GIF nao anima (e `recusado` quando e pelo orcamento).
+// Opens the decode thread for `caminho` on a card of `largAlvo`. Leaves `fio`
+// NULL when the GIF does not animate (and `recusado` when it is due to the budget).
 static void abrir(const char *caminho, int largAlvo) {
   size_t n = 0, custo, orc;
   unsigned char *b = lerTudo(caminho, &n);
@@ -784,7 +795,7 @@ static void abrir(const char *caminho, int largAlvo) {
     return;
   }
   gif_fio_tamanho(fio, NULL, NULL, &fioQ);
-  // O ORCAMENTO (1.4.6) continua valendo: recusado, fica a foto parada.
+  // THE BUDGET (1.4.6) still holds: refused, the still photo stays.
   custo = gif_custo(fioQ, telaW, telaH);
   orc = orcamento();
   if (orc != GIF_SEM_TETO && custo > orc) {
@@ -815,8 +826,8 @@ static void subir(const GifFaixa *f) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, fioW, fioH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     texW = fioW; texH = fioH;
   }
-  // SO AS LINHAS QUE MUDARAM. Linhas inteiras sao contiguas no buffer, entao
-  // uma faixa e um glTexSubImage2D so (WebGL 1 nao tem UNPACK_ROW_LENGTH).
+  // ONLY THE ROWS THAT CHANGED. Whole rows are contiguous in the buffer, so
+  // a slice is a single glTexSubImage2D (WebGL 1 has no UNPACK_ROW_LENGTH).
   if (f->y1 > f->y0)
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f->y0, fioW, f->y1 - f->y0,
                     GL_RGBA, GL_UNSIGNED_BYTE, f->px);
@@ -836,9 +847,9 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
     snprintf(preso, sizeof preso, "%s", caminho);
     abrir(caminho, largAlvo);
   } else if (fio && largAlvo > fioW + fioW / 4 && fioW < telaW) {
-    // O CARD CRESCEU (o foco amplia o avatar): a saida pequena ficaria
-    // borrada. Reabre maior; ate o primeiro quadro novo quem chama segura a
-    // textura que ja tem.
+    // THE CARD GREW (focus enlarges the avatar): the small output would be
+    // blurry. Reopens larger; until the first new frame the caller holds the
+    // texture it already has.
     soltarFioAtual();
     abrir(caminho, largAlvo);
   }
@@ -848,8 +859,8 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
     if (!tex) return 0;
   }
 
-  // Sobe o que venceu. Mais de uma faixa por chamada quando quem desenha
-  // atrasou (TV a 20 fps, GIF a 30): as faixas somam, nenhuma pode ser pulada.
+  // Uploads what came due. More than one slice per call when whoever draws
+  // fell behind (TV at 20 fps, GIF at 30): the slices add up, none may be skipped.
   for (k = 0; k < GIF_FILA; k++) {
     GifFaixa f;
     if (mostrou && agora < proxTroca) break;
@@ -862,8 +873,8 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
       inicioVolta = agora;
       continue;
     }
-    // Relogio ancorado no vencimento ANTERIOR, nao em `agora`: chegar 20 ms
-    // atrasado num quadro nao empurra todos os seguintes.
+    // Clock anchored on the PREVIOUS expiry, not on `agora`: arriving 20 ms
+    // late on one frame does not push back all the following ones.
     proxTroca += f.atraso;
     if (f.quadro == 0 && !contouVolta) {
       int nq = 0; double ms = 0.0;
@@ -889,8 +900,9 @@ void gif_parar(void) {
   recusado = 0;
 }
 
-// A textura `tex` NAO sai: e pequena (o tamanho do card) e quem chama guarda o
-// nome dela entre amostras; apaga-la deixaria esse nome apontando para nada.
+// The texture `tex` does NOT go away: it is small (the card's size) and the
+// caller keeps its name between samples; deleting it would leave that name
+// pointing at nothing.
 void gif_ocioso(void) {
   double agora;
   if (!preso[0]) return;
@@ -907,7 +919,7 @@ int gif_recusou(const char *caminho) {
   return caminho && preso[0] && recusado && !strcmp(preso, caminho);
 }
 
-#else   /* webOS e Mac: sem animacao. Ver o cabecalho de gif.h. */
+#else   /* webOS and Mac: no animation. See the header of gif.h. */
 
 GLuint gif_textura(const char *caminho, int largAlvo) {
   (void)caminho; (void)largAlvo;

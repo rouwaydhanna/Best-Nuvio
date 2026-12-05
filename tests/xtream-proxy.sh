@@ -1,7 +1,7 @@
 #!/bin/bash
-# Rota /v1/xtream do servico de recomendacoes (#112): allowlist, SSRF, imagem,
-# teto e log sem credencial. Node puro, sem wrangler nem rede — ver
-# servidor/recomendacoes/teste-xtream.mjs. Sem node na maquina, pula.
+# /v1/xtream route of the recommendations service (#112): allowlist, SSRF, image,
+# ceiling and credential-free log. Plain Node, no wrangler or network — see
+# servidor/recomendacoes/teste-xtream.mjs. Without node on the machine, it skips.
 set -eu
 cd "$(dirname "$0")/.."
 command -v node >/dev/null || { echo "sem node: pulado"; exit 0; }

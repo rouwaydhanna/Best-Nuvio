@@ -1,35 +1,35 @@
 #!/bin/bash
-# Icones dos AJUSTES, do Lucide (lucide.dev, licenca ISC — texto em
+# SETTINGS icons, from Lucide (lucide.dev, ISC license — text in
 # deploy/app/art/icones/lucide/LICENSE).
 #
-# POR QUE EXISTE: os Ajustes usavam os mesmos seis ou sete PNG do app web para
-# tudo ("aspecto" era Cartazes, Diagnostico, memoria, veu e o destaque; o
-# "menu_settings" era idioma, tema, versao e envio de registro). O dono pediu
-# (25/09/2026) icones que digam o que a linha e. O Lucide tem desenho para
-# quase tudo e UM so estilo — traco 2 em grade 24, ponta e junta redondas —,
-# entao a tela inteira fica com o mesmo peso de linha.
+# WHY IT EXISTS: Settings used the same six or seven PNGs from the web app for
+# everything ("aspecto" was Posters, Diagnostics, memory, veil and the highlight; "menu_settings"
+# was language, theme, version and log upload). The owner asked
+# (25/09/2026) for icons that say what the row is. Lucide has a drawing for
+# almost everything and ONE single style — stroke 2 on a 24 grid, round cap and join —,
+# so the whole screen ends up with the same line weight.
 #
-# O QUE FAZ, nesta ordem:
-#   1. baixa cada SVG da TAG fixa $TAG (nao de main: o desenho de main muda sem
-#      aviso e o PNG deixaria de bater com o SVG guardado) para
-#      deploy/app/art/icones/lucide/<nome>.svg, SEM EDITAR — o arquivo e o do
-#      upstream, e e a prova de origem;
-#   2. rasteriza em deploy/app/art/icones/aj_<nome>.png, 128x128, BRANCO sobre
-#      transparente, forma no ALFA (gfx_icone tinge pelo alfa — ver gfx.h).
+# WHAT IT DOES, in this order:
+#   1. downloads each SVG from the pinned TAG $TAG (not from main: main's drawing changes
+#      without notice and the PNG would stop matching the stored SVG) into
+#      deploy/app/art/icones/lucide/<name>.svg, UNEDITED — the file is the
+#      upstream's, and it is the proof of origin;
+#   2. rasterizes into deploy/app/art/icones/aj_<name>.png, 128x128, WHITE on
+#      transparent, shape in the ALPHA (gfx_icone tints by alpha — see gfx.h).
 #
-# Rasterizacao: o mesmo caminho do svg2png original de gfx.h (currentColor ->
-# branco, width/height injetados, sips), so que a 512 e reduzido a 128 com
-# filtro box pelo ImageMagick: a borda do traco sai com alfa limpo em vez do
-# degrau do sips a 128. Nenhum padding extra: a grade 24 do Lucide ja deixa
-# ~2/24 de respiro, e o glifo sai com caixa de ~108 px — a mesma de play.png,
-# addon.png e episodios.png, que e o que faz o peso optico casar.
+# Rasterization: the same path as gfx.h's original svg2png (currentColor ->
+# white, width/height injected, sips), except at 512 and reduced to 128 with a
+# box filter by ImageMagick: the stroke edge comes out with clean alpha instead of
+# sips's step at 128. No extra padding: Lucide's 24 grid already leaves
+# ~2/24 of breathing room, and the glyph comes out with a ~108 px box — the same as play.png,
+# addon.png and episodios.png, which is what makes the optical weight match.
 #
-# O prefixo aj_ separa estes dos PNG que outras telas usam (menu, player,
-# detalhe): trocar um icone aqui nunca muda outra tela.
+# The aj_ prefix separates these from the PNGs other screens use (menu, player,
+# detail): swapping an icon here never changes another screen.
 #
-# Uso: bash tools/icones-lucide.sh            (baixa e rasteriza)
-#      bash tools/icones-lucide.sh --offline  (so rasteriza os SVG guardados)
-# Precisa de: curl, sips (macOS), magick.
+# Usage: bash tools/icones-lucide.sh            (downloads and rasterizes)
+#        bash tools/icones-lucide.sh --offline  (only rasterizes the stored SVGs)
+# Needs: curl, sips (macOS), magick.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -38,19 +38,18 @@ BASE="https://raw.githubusercontent.com/lucide-icons/lucide/$TAG/icons"
 DIR="deploy/app/art/icones"
 SVG="$DIR/lucide"
 
-# Um nome por linha. Nos Ajustes o icone mora SO nas nove categorias e nos
-# cabecalhos dos grupos recolhiveis (TELA[] em src/ajustes.c) — as linhas nao
-# tem icone desde o merge da 1.5 (feat/ajustes-ux), e os ~60 desenhos por
-# opcao sairam da lista. fileiras.c usa house/folders/puzzle na folha de
-# fileiras.
+# One name per line. In Settings the icon lives ONLY on the nine categories and on the
+# headers of the collapsible groups (TELA[] in src/ajustes.c) — the rows have no
+# icon since the 1.5 merge (feat/ajustes-ux), and the ~60 per-option drawings
+# left the list. fileiras.c uses house/folders/puzzle on the rows sheet.
 NOMES="
 chevron-down chevron-right circle-play database file-text folders gallery-vertical-end house
 images info layout-dashboard list-checks monitor-cog palette panel-top plug puzzle
 rotate-ccw-clock rows-3 scan star user-round
 "
-# Conferencia: todo aj_* citado em src/ tem de estar em NOMES, e todo NOMES
-# tem de ser citado — senao sobra PNG morto no pacote ou falta icone na tela
-# (gfx_icone falha em silencio).
+# Check: every aj_* cited in src/ has to be in NOMES, and every NOMES
+# has to be cited — otherwise a dead PNG is left in the package or an icon is missing from the screen
+# (gfx_icone fails silently).
 
 mkdir -p "$SVG"
 if [ "$1" != "--offline" ]; then
@@ -71,7 +70,7 @@ for n in $NOMES; do
     -composite -strip -define png:color-type=6 "$DIR/aj_$n.png"
 done
 
-# Sobra de uma lista anterior: sai, para o pacote nao levar icone que ninguem usa.
+# Leftover from an earlier list: goes, so the package doesn't carry an icon nobody uses.
 for f in "$DIR"/aj_*.png "$SVG"/*.svg; do
   n=$(basename "$f"); n=${n#aj_}; n=${n%.png}; n=${n%.svg}
   case " $(echo $NOMES) " in *" $n "*) ;; *) rm -f "$f"; echo "icones-lucide: removido $f" ;; esac

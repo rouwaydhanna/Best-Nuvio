@@ -1,82 +1,82 @@
-// Fileiras da home: a escolha que a pessoa faz NA TV.
+// Home rows: the choice the person makes ON THE TV.
 //
-// A tela Addons > Reordenar Home usa estes dados para limite, ordem e
-// ativacao de catalogos e colecoes. Forma e tamanho antigos continuam salvos
-// para que a mudanca de tela nao apague as escolhas existentes.
+// The Addons > Reorder Home screen uses this data for limit, order and
+// activation of catalogs and collections. The old shape and size stay saved
+// so that the screen change does not erase existing choices.
 //
-// NADA DISTO E ENVIADO PARA A CONTA, e nao e esquecimento nem trabalho pela
-// metade. A trava esta escrita no topo de catordem.h: a lista que a TV consegue
-// montar e MENOR que a real sempre que um addon demora a responder, e empurrar
-// de volta apagaria a configuracao da pessoa nos outros aparelhos — medido como
-// `{"localItems":54,"remoteItems":43}` em todo arranque na OLED65C9. Por isso a
-// escolha feita aqui e LOCAL, vive em dados_dir()/fileirasui.txt e VENCE a da
-// conta quando existir.
+// NONE OF THIS IS SENT TO THE ACCOUNT, and that is not an oversight nor half-done
+// work. The lock is written at the top of catordem.h: the list the TV can
+// build is SMALLER than the real one whenever an addon is slow to answer, and pushing
+// back would erase the person's configuration on the other devices — measured as
+// `{"localItems":54,"remoteItems":43}` on every startup on the OLED65C9. That is why the
+// choice made here is LOCAL, lives in dados_dir()/fileirasui.txt and BEATS the account's
+// when it exists.
 //
-// PARA QUEM FOR "COMPLETAR O SYNC" DEPOIS: o que falta nao e a chamada de push.
-// E uma lista COMPLETA de catalogos para empurrar — enquanto a TV so conhece os
-// addons que responderam neste arranque, todo push apaga o que ela nao viu.
-// Sem resolver isso, acrescentar o envio troca um recurso local que funciona
-// por uma perda de dados silenciosa nos outros aparelhos.
+// FOR WHOEVER GOES TO "COMPLETE THE SYNC" LATER: what is missing is not the push call.
+// It is a COMPLETE list of catalogs to push — while the TV only knows the
+// addons that answered in this startup, every push erases what it did not see.
+// Without solving that, adding the send trades a working local feature
+// for silent data loss on the other devices.
 #ifndef NV_FILEIRAS_H
 #define NV_FILEIRAS_H
 
-// 64 como o PREF_MAX de descoberta.c e o CATORD_MAX de catordem.c. O Xperience
-// sozinho declara 605 catalogos: a tela de Addons lista os 64 PRIMEIROS na
-// ordem efetiva da home, que sao os unicos que disputam as (no maximo 16)
-// posicoes desenhadas. Listar centenas numa lista de D-pad seria inutilizavel e
-// o resto nunca chegaria perto de virar fileira.
-// Quantas fileiras a tela de Addons consegue listar para ordenar.
+// 64 like PREF_MAX in descoberta.c and CATORD_MAX in catordem.c. Xperience
+// alone declares 605 catalogs: the Addons screen lists the FIRST 64 in the
+// home's effective order, which are the only ones competing for the (at most 16) drawn
+// positions. Listing hundreds in a D-pad list would be unusable and
+// the rest would never get close to becoming a row.
+// How many rows the Addons screen can list for sorting.
 //
-// Era 64 e ficou pequeno quando a cota por addon (descoberta.c) passou a deixar
-// todo addon declarar: naquela medicao eram 135 catalogos declarados, e os do
-// addon lido por ultimo — o Bingecat — nao entravam na lista. Ou seja, alem de
-// nao aparecerem na home, eles nao podiam nem ser LIGADOS, que e a outra metade
-// do relato.
+// It was 64 and became too small when the per-addon quota (descoberta.c) started letting
+// every addon declare: in that measurement there were 135 declared catalogs, and those of the
+// addon read last — Bingecat — did not make it into the list. That is, besides
+// not showing up on the home, they could not even be TURNED ON, which is the other half
+// of the report.
 //
-// 192 NAO COBRIU, e o sintoma foi o mesmo com outra cara. Medido na C9 em
-// 15/09/2026: a conta declara 279 catalogos, `fileirasui-p1.txt` tinha exatas
-// 192 linhas (o teto, cheio) e SEIS fileiras que estavam desenhadas na home —
-// In Theaters, Dragon Ball (filme e serie), Evangelion (filme e serie) e Ghost
-// in the Shell — nao existiam na tela de fileiras. Nao dava para move-las nem
-// para desliga-las. O relato do dono foi exatamente esse: "algumas fileiras que
-// aparecem na home sao diferentes das que estao na tela de reordenar".
+// 192 DID NOT COVER IT, and the symptom was the same with another face. Measured on the C9 on
+// 15/09/2026: the account declares 279 catalogs, `fileirasui-p1.txt` had exactly
+// 192 rows (the ceiling, full) and SIX rows that were drawn on the home —
+// In Theaters, Dragon Ball (movie and series), Evangelion (movie and series) and Ghost
+// in the Shell — did not exist on the rows screen. They could be neither moved nor
+// turned off. The owner's report was exactly that: "some rows that
+// show up on the home are different from the ones on the reorder screen".
 //
-// 320 e o teto de hoje (~96 KB de tabela, ~38 KB de arquivo), mas o numero
-// sozinho nunca resolve: o Xperience declara 605 catalogos por conta propria.
-// Por isso fil_registrar passou a DESPEJAR uma entrada dispensavel quando a
-// tabela enche, em vez de recusar a nova em silencio — a regra esta la.
-// 768 desde 20/09/2026: a C9 do dono lotou os 320 so com o Xperience (283
-// linhas, todas com forma vinda da conta e por isso "escolhidas"), e o
-// despejo nao tinha o que despejar. ~230 KB de tabela; cabe nos dois alvos.
+// 320 is today's ceiling (~96 KB of table, ~38 KB of file), but the number
+// alone never solves it: Xperience declares 605 catalogs on its own.
+// That is why fil_registrar started to EVICT a dispensable entry when the
+// table fills up, instead of refusing the new one in silence — the rule is there.
+// 768 since 20/09/2026: the owner's C9 filled the 320 with Xperience alone (283
+// rows, all with a shape coming from the account and therefore "chosen"), and the
+// eviction had nothing to evict. ~230 KB of table; fits on both targets.
 #define FIL_MAX      768
 #define FIL_CHAVE   192
 #define FIL_TITULO   96
 
-// Limite de fileiras da home. 7 e o pedido do dono; o teto continua sendo o
-// CAT_FIL_MAX (16) do web para este runtime, e abaixo de 3 a home deixa de ser
-// uma home.
+// Home row limit. 7 is the owner's request; the ceiling remains the web's
+// CAT_FIL_MAX (16) for this runtime, and below 3 the home stops being
+// a home.
 #define FIL_LIMITE_MIN     3
 #define FIL_LIMITE_MAX    16
 #define FIL_LIMITE_PADRAO  7
 
-// Formas de card que a home JA implementa (o enum TipoFileira de home.h). A
-// tela de Ajustes so oferece o que o desenho sabe fazer, e a traducao para
-// TipoFileira acontece em home.c, no unico lugar que conhece as medidas.
+// Card shapes the home ALREADY implements (the TipoFileira enum in home.h). The
+// Settings screen only offers what the drawing knows how to do, and the translation to
+// TipoFileira happens in home.c, the only place that knows the measurements.
 typedef enum {
-  FIL_TIPO_AUTO = 0,   // como a home decide hoje (nome do catalogo + prefs)
+  FIL_TIPO_AUTO = 0,   // as the home decides today (catalog name + prefs)
   FIL_TIPO_CARTAZ,     // FILEIRA_NORMAL   — cartaz em pe 2:3
   FIL_TIPO_DESTAQUE,   // FILEIRA_DESTAQUE — arte deitada grande
   FIL_TIPO_COLECAO,    // FILEIRA_COLECAO  — deitada intermediaria
   FIL_TIPO_SERVICO,    // FILEIRA_SERVICO  — deitada compacta
   FIL_TIPO_TOP10,      // FILEIRA_TOP10    — ranking
-  // Fica no fim para nao alterar os numeros ja gravados para os tipos acima.
+  // Stays at the end so as not to change the numbers already saved for the types above.
   FIL_TIPO_DESTAQUE_QUADRADO, // FILEIRA_DESTAQUE_QUADRADO — 4:3 maior
   FIL_TIPO_N
 } FilTipo;
 
-// Tamanho do card da fileira, como fator sobre a medida do tipo. Nao e uma
-// medida em px porque cada forma tem a sua: um fator preserva a proporcao
-// medida no app web em vez de inventar um segundo conjunto de numeros.
+// Size of the row's card, as a factor over the type's measurement. It is not a
+// measurement in px because each shape has its own: a factor preserves the proportion
+// measured in the web app instead of inventing a second set of numbers.
 typedef enum {
   FIL_TAM_COMPACTO = 0, FIL_TAM_PADRAO, FIL_TAM_GRANDE, FIL_TAM_N
 } FilTam;
@@ -85,18 +85,18 @@ const char *fil_tipo_rotulo(int t);
 const char *fil_tam_rotulo(int t);
 float       fil_tam_escala(int t);
 
-// DE ONDE A FILEIRA VEIO. Sem isto a tela de Ajustes lista quinze nomes soltos
-// e nao ha como saber que "A24" e um grupo de colecoes, que "Popular" e um
-// catalogo do Cinemeta e que "Entre amigos" nao vem de addon nenhum — foi
-// exatamente o relato ("mostre o que e lista e o que e catalogo").
+// WHERE THE ROW CAME FROM. Without this the Settings screen lists fifteen loose names
+// and there is no way to know that "A24" is a collection group, that "Popular" is a
+// Cinemeta catalog and that "Entre amigos" (Among friends) comes from no addon — it was
+// exactly the report ("show what is a list and what is a catalog").
 //
-// SAI DA CHAVE, e nao de um campo novo no arquivo. As tres origens ja estao
-// codificadas nela e sempre estiveram: as fileiras que o proprio app monta tem
-// chave SINTETICA (fixa, escrita em home.c), um grupo de colecoes tem o prefixo
-// `collection_` que col_chave_grupo escreve, e todo o resto e homeCatalogKey de
-// um catalogo declarado por addon. Derivar em vez de guardar significa que o
-// fileirasui.txt de quem ja usa o app continua valendo byte a byte — e que a
-// classificacao nao pode ficar velha.
+// IT COMES FROM THE KEY, and not from a new field in the file. The three origins are already
+// encoded in it and always have been: the rows the app itself builds have a
+// SYNTHETIC key (fixed, written in home.c), a collection group has the prefix
+// `collection_` that col_chave_grupo writes, and all the rest is the homeCatalogKey of
+// a catalog declared by an addon. Deriving instead of storing means that the
+// fileirasui.txt of whoever already uses the app stays valid byte for byte — and that the
+// classification cannot go stale.
 typedef enum {
   FIL_ORIGEM_APP = 0,   // Continuar assistindo, Entre amigos, Retomar agora
   FIL_ORIGEM_COLECAO,   // grupo de colecoes (chave collection_<id>)
@@ -104,122 +104,121 @@ typedef enum {
   FIL_ORIGEM_N
 } FilOrigem;
 
-// Pura: so olha a chave. Chave vazia conta como FIL_ORIGEM_APP, que e o mesmo
-// tratamento conservador que formaFixa ja dava.
+// Pure: only looks at the key. An empty key counts as FIL_ORIGEM_APP, which is the same
+// conservative treatment that formaFixa already gave.
 int         fil_origem_de(const char *chave);
-const char *fil_origem_rotulo(int origem);   // "Do app" | "Coleção" | "Catálogo"
-// Nome do arquivo em art/icones para o selo desta origem. Sao icones REAIS
-// (SVG do app web rasterizado), nao forma desenhada a mao — ver gfx_icone.
+const char *fil_origem_rotulo(int origem);   // "Do app" (From the app) | "Coleção" (Collection) | "Catálogo" (Catalog)
+// File name in art/icones for this origin's badge. They are REAL icons
+// (the web app's SVG rasterized), not a hand-drawn shape — see gfx_icone.
 const char *fil_origem_icone(int origem);
-// Frase que explica a origem na area de ajuda, ja em portugues.
+// Sentence that explains the origin in the help area, already in Portuguese.
 const char *fil_origem_ajuda(int origem);
 
-// --- destaque ----------------------------------------------------------------
-// O QUE ALIMENTA O DESTAQUE da home. Tres respostas, e a terceira e a que o
-// dono pediu ("poder substituir e colocar o que quiser la"):
-//   ""   automatico — os primeiros titulos do catalogo, como sempre foi
-//   "*"  sorteio do catalogo
-//   ...  a chave de UMA fileira: o destaque passa a mostrar os titulos dela
+// --- featured title ----------------------------------------------------------
+// WHAT FEEDS THE home's FEATURED TITLE. Three answers, and the third is the one the
+// owner asked for ("being able to replace it and put whatever I want there"):
+//   ""   automatic — the first titles of the catalog, as it always was
+//   "*"  random pick from the catalog
+//   ...  the key of ONE row: the featured title starts showing that row's titles
 //
-// A chave pode apontar para uma fileira que nao existe mais (addon removido).
-// Quem le trata isso como "automatico" em vez de apagar a escolha: o addon pode
-// voltar, e apagar em silencio faria a preferencia sumir sem ninguem pedir.
+// The key may point to a row that no longer exists (addon removed).
+// Whoever reads treats that as "automatic" instead of erasing the choice: the addon may
+// come back, and erasing in silence would make the preference vanish with nobody asking.
 const char *fil_hero_fonte(void);
 void        fil_definir_hero_fonte(const char *chave);
 
 // --- limite ------------------------------------------------------------------
 int  fil_limite(void);
-// Ao BAIXAR o limite, as ligadas que ficaram alem dele viram "fora da home"
-// (ocultas), nao fila. Decisao do dono; ver o comentario na definicao.
+// When the limit is LOWERED, the ON rows that ended up beyond it become "off the home"
+// (hidden), not queued. Owner's decision; see the comment at the definition.
 void fil_definir_limite(int n);
-// Ativada explicitamente nesta TV: vence a ocultacao recebida da conta.
+// Explicitly activated on this TV: beats the hiding received from the account.
 int  fil_ligada_local(const char *chave);
 
-// --- na home, na fila, fora --------------------------------------------------
-// A ORDEM E A FILA. As primeiras `limite` linhas ligadas, na ordem local, sao
-// as que a home monta; as ligadas depois disso estao NA FILA e entram sozinhas
-// quando alguem antes delas e removido; as ocultas estao fora. Nao ha campo
-// novo no arquivo: e a mesma ordem e o mesmo `oculta` de sempre, lidos de
-// outro jeito — e e assim que a fila sobrevive byte a byte ao arquivo antigo.
+// --- on the home, in the queue, out ------------------------------------------
+// THE ORDER IS THE QUEUE. The first `limite` ON rows, in local order, are
+// the ones the home builds; the ones turned on after that are IN THE QUEUE and enter on their own
+// when someone before them is removed; the hidden ones are out. There is no new
+// field in the file: it is the same order and the same `oculta` as always, read
+// another way — and that is how the queue survives the old file byte for byte.
 typedef enum { FIL_NA_HOME = 0, FIL_NA_FILA, FIL_FORA } FilEstado;
 int  fil_estado(int i);
 int  fil_n_na_home(void);
 int  fil_n_fila(void);
-// Liga e poe no fim do bloco ligado. Devolve o indice NOVO (a linha se move) e
-// escreve em `estado` onde ela caiu — NA_HOME quando coube, NA_FILA quando a
-// home estava cheia. Quem chama mostra "home cheia" nesse caso.
+// Turns on and puts at the end of the on block. Returns the NEW index (the row moves) and
+// writes into `estado` where it landed — NA_HOME when it fit, NA_FILA when the
+// home was full. Whoever calls shows "home cheia" (home full) in that case.
 int  fil_adicionar(int i, int *estado);
 void fil_remover(int i);
-// Ligada alem do limite que NAO foi posta na fila pela pessoa vira "fora".
-// Chamar ao abrir a folha. Ver a definicao para a protecao da vaga garantida.
+// ON beyond the limit that was NOT put in the queue by the person becomes "off".
+// Call when opening the sheet. See the definition for the guaranteed-slot protection.
 void fil_normalizar(void);
 
-// --- perfil e poda -----------------------------------------------------------
-// A escolha e POR PERFIL (fileirasui-p<N>.txt; 0 = o arquivo antigo, que serve
-// de semente ao primeiro arquivo do perfil 1, e so dele). Chamar na troca de
-// perfil.
+// --- profile and pruning -----------------------------------------------------
+// The choice is PER PROFILE (fileirasui-p<N>.txt; 0 = the old file, which serves
+// as the seed for profile 1's first file, and only for it). Call on the
+// profile switch.
 void fil_definir_perfil(int perfil);
-// Tira da lista os catalogos de addons que ja nao estao na conta. `ids` e
-// `bases` sao os ids de manifesto e as URLs base dos addons ATUAIS; so vale
-// depois de todos os manifestos da volta terem sido lidos. `perfilDaLista` e o
-// perfil cuja CONTA mandou essa lista (addons_perfil_da_lista): diferente do
-// perfil desta escolha, ou 0, nao poda nada. Linha com escolha da pessoa
-// (desligada, na fila, forma, tamanho, destaque) nunca e podada. Devolve
-// quantas sairam.
+// Removes from the list the catalogs of addons that are no longer on the account. `ids` and
+// `bases` are the manifest ids and the base URLs of the CURRENT addons; only valid
+// after all the manifests of the round have been read. `perfilDaLista` is the
+// profile whose ACCOUNT sent that list (addons_perfil_da_lista): different from the
+// profile of this choice, or 0, prunes nothing. A row with a choice by the person
+// (turned off, in the queue, shape, size, featured title) is never pruned. Returns
+// how many were removed.
 int  fil_podar_catalogos(const char *const *ids, const char *const *bases, int n,
                          int perfilDaLista);
 
-// O addon (id do manifesto, ou base sem id) e NOVO para este perfil nesta TV:
-// nenhuma fileira dele veio do arquivo do perfil e nenhuma carrega escolha. E o
-// que decide a vaga garantida (cota_vaga_garantida, cotacat.h).
+// The addon (manifest id, or base with no id) is NEW for this profile on this TV:
+// none of its rows came from the profile's file and none carries a choice. It is
+// what decides the guaranteed slot (cota_vaga_garantida, cotacat.h).
 int  fil_addon_novo(const char *id, const char *base);
 
-// --- registro das fileiras que EXISTEM --------------------------------------
-// Chamado por quem monta a lista (descoberta.c com os catalogos declarados,
-// home.c com os grupos de colecao). Idempotente, e o PRIMEIRO nome registrado e
-// o que fica — ver a nota dentro de fil_registrar. Existe porque a tela de
-// Ajustes precisa mostrar TAMBEM as fileiras desligadas: sem o registro,
-// desligar uma seria irreversivel pela TV, ja que ela deixa de aparecer em
+// --- registration of the rows that EXIST ------------------------------------
+// Called by whoever builds the list (descoberta.c with the declared catalogs,
+// home.c with the collection groups). Idempotent, and the FIRST name registered is
+// the one that stays — see the note inside fil_registrar. It exists because the Settings
+// screen needs to show the turned-off rows TOO: without the registration,
+// turning one off would be irreversible from the TV, since it stops showing up in
 // cat_fileira().
 //
-// `addon` e o NOME do addon que declara o catalogo ("Xperience"); `conteudo` e
-// o "movie"/"series" do catalogo; `itens` e quantos titulos a fileira tem AGORA
-// (-1 quando quem registra ainda nao sabe — a descoberta registra os candidatos
-// antes de pedir qualquer um deles). Os tres sao vazios/-1 para o que nao e
-// catalogo, e os tres podem chegar de dois registradores diferentes: quem
-// souber primeiro preenche.
+// `addon` is the NAME of the addon that declares the catalog ("Xperience"); `conteudo` is
+// the catalog's "movie"/"series"; `itens` is how many titles the row has NOW
+// (-1 when whoever registers does not know yet — discovery registers the candidates
+// before requesting any of them). The three are empty/-1 for what is not a
+// catalog, and the three may arrive from two different registrars: whoever
+// knows first fills in.
 //
-// ESTES TRES NAO VAO PARA O ARQUIVO, de proposito, e sao duas razoes:
-//   1. O formato de fileirasui.txt e posicional por tabulacao com o titulo no
-//      fim; acrescentar campos faria o arquivo de quem ja usa o app ser
-//      DESCARTADO linha a linha (ver carregar), perdendo ordem e liga/desliga.
-//   2. `itens` muda a cada ciclo de sync. Gravar aqui reescreveria o arquivo e
-//      bumparia `revisao` por nada — o mesmo defeito que o nome piscando ja
-//      causou. Por isso nenhum dos tres marca `registroSujo`.
+// THESE THREE DO NOT GO TO THE FILE, on purpose, and there are two reasons:
+//   1. The format of fileirasui.txt is positional by tab with the title at the
+//      end; adding fields would make the file of whoever already uses the app be
+//      DISCARDED row by row (see carregar), losing order and on/off.
+//   2. `itens` changes on every sync cycle. Writing here would rewrite the file and
+//      bump `revisao` for nothing — the same defect the flickering name already
+//      caused. That is why none of the three marks `registroSujo`.
 void fil_registrar(const char *chave, const char *titulo,
                    const char *addon, const char *conteudo, int itens);
 
-// Igual a fil_registrar, mas NUNCA despeja: com a tabela cheia a chave nova
-// fica de fora, calada. E para os catalogos que a cota por addon de
-// descoberta.c nao leu nesta volta (issue #126, Ultra MAX com 174 catalogos e
-// 32 de cota): eles entram na lista para a pessoa poder escolher um, e escolher
-// e o que faz a cota da volta seguinte le-lo. Nao valem a vaga de ninguem.
+// Same as fil_registrar, but NEVER evicts: with a full table the new key
+// stays out, quietly. It is for the catalogs that descoberta.c's per-addon quota
+// did not read in this round (issue #126, Ultra MAX with 174 catalogs and
+// a quota of 32): they enter the list so the person can choose one, and choosing
+// is what makes the next round's quota read it. They are not worth anyone's slot.
 void fil_registrar_se_couber(const char *chave, const char *titulo,
                              const char *addon, const char *conteudo);
 
-// A pessoa ESCOLHEU esta fileira na TV? Devolve a posicao dela entre as ligadas
-// (0 = primeira) quando ela esta na home pela escolha local — ligada e dentro do
-// limite, ou posta na fila pela pessoa —, e -1 quando nao (desconhecida,
-// oculta, ou ligada so por ter entrado no fim). E a pergunta que a cota de
-// declaracoes de descoberta.c faz antes de decidir quais catalogos de um addon
-// grande ler.
+// Did the person CHOOSE this row on the TV? Returns its position among the ON rows
+// (0 = first) when it is on the home by local choice — on and within the
+// limit, or put in the queue by the person —, and -1 when not (unknown,
+// hidden, or on only for having entered at the end). It is the question that descoberta.c's declaration
+// quota asks before deciding which catalogs of a large addon to read.
 int fil_escolhida(const char *chave);
 
-// Grava o que fil_registrar acumulou, se houver. Chamar UMA VEZ no fim da
-// varredura que registra: registrar 64 chaves novas com gravacao a cada uma sao
-// 64 reescritas do arquivo no primeiro arranque, e no webOS cada uma passa
-// ainda pelo flush de dados.c. As mutacoes da tela de Ajustes continuam
-// gravando na hora — la e uma tecla, uma escrita.
+// Writes what fil_registrar accumulated, if there is anything. Call ONCE at the end of the
+// sweep that registers: registering 64 new keys with a write on each one is
+// 64 rewrites of the file on the first startup, and on webOS each one still goes
+// through dados.c's flush. The Settings screen mutations keep
+// writing right away — there it is one key, one write.
 void fil_gravar_registro(void);
 
 int         fil_n(void);
@@ -228,78 +227,78 @@ const char *fil_titulo(int i);
 int         fil_linha_oculta(int i);
 int         fil_linha_tipo(int i);
 int         fil_linha_tam(int i);
-// Origem desta linha, e o que a acompanha. `fil_linha_addon` devolve "" quando
-// nenhum registrador soube dizer (addon que sumiu da conta, fileira lida so do
-// arquivo); `fil_linha_conteudo` devolve "Filmes"/"Séries"/""; `fil_linha_itens`
-// devolve -1 quando a fileira ainda nao foi montada nesta sessao.
+// Origin of this row, and what goes with it. `fil_linha_addon` returns "" when
+// no registrar knew how to say (addon that vanished from the account, row read only from
+// the file); `fil_linha_conteudo` returns "Filmes"/"Séries"/""; `fil_linha_itens`
+// returns -1 when the row has not been built yet in this session.
 int         fil_linha_origem(int i);
 const char *fil_linha_addon(int i);
 const char *fil_linha_conteudo(int i);
 int         fil_linha_itens(int i);
-// `fil_linha_na_home`: a ultima home montada tinha esta fileira.
-// `fil_linha_vista`: algum registrador a viu nesta sessao — catalogo que a
-// descoberta declarou mas o limite cortou tem vista=1 e naHome=0; linha de
-// addon que foi embora tem as duas zeradas e a folha a marca "Fora da Home".
+// `fil_linha_na_home`: the last home built had this row.
+// `fil_linha_vista`: some registrar saw it in this session — a catalog that
+// discovery declared but the limit cut has vista=1 and naHome=0; an addon row
+// that went away has both zeroed and the sheet marks it "Fora da Home" (Off the Home).
 int         fil_linha_na_home(int i);
 int         fil_linha_vista(int i);
-// 0 quando a forma do card NAO e escolha desta fileira: "Continuar assistindo"
-// tira a forma de `continueWatchingCardStyle`, o feed dos amigos precisa do
-// card com autoria e um grupo de colecao desenha atalhos, nao titulos. Oferecer
-// os cinco tipos nelas seria oferecer um ajuste sem efeito.
+// 0 when the card shape is NOT this row's choice: "Continuar assistindo"
+// takes its shape from `continueWatchingCardStyle`, the friends feed needs the
+// card with authorship and a collection group draws shortcuts, not titles. Offering
+// the five types on them would be offering a setting with no effect.
 int         fil_aceita_tipo(int i);
 
-// --- mutacao (tela de Ajustes) ----------------------------------------------
+// --- mutation (Settings screen) ---------------------------------------------
 void fil_alternar(int i);
 void fil_ciclar_tipo(int i);
 void fil_ciclar_tam(int i);
-// Troca a linha com a vizinha e devolve o novo indice dela (o mesmo, se nao deu
-// para mover). E o gesto de "pegar e mover" da tela de reordenar.
-// Alinha a lista de Ajustes com a ordem que a home desenha. Sem ordem local
-// reordena o bloco da tela na ordem dela; com ordem local a ordem da pessoa
-// fica e as chaves novas entram no fim. Linhas que a home nao tem ficam onde
-// estavam e ganham naHome=0 — mover uma colecao que so monta tarde para o fim
-// apagaria a posicao que a pessoa deu a ela (a folha as marca "Fora da Home").
-// Chave da tela que a lista nao conhece (tabela cheia) toma a vaga de uma
-// linha morta sem escolha. `titulos` pode ser NULL — sem ele a linha resgatada
-// mostra a chave ate o proximo registro.
+// Swaps the row with its neighbor and returns its new index (the same, if it could not
+// move). It is the "pick up and move" gesture of the reorder screen.
+// Aligns the Settings list with the order the home draws. Without a local order
+// it reorders the screen's block in its order; with a local order the person's order
+// stays and new keys enter at the end. Rows the home does not have stay where
+// they were and get naHome=0 — moving a collection that only builds late to the end
+// would erase the position the person gave it (the sheet marks them "Fora da Home").
+// A key from the screen that the list does not know (full table) takes the slot of a
+// dead row with no choice. `titulos` may be NULL — without it the rescued row
+// shows the key until the next registration.
 void fil_espelhar_ordem(const char *const *chaves,
                         const char *const *titulos, int n);
 int  fil_mover(int i, int direcao);
-// Troca dois catalogos/colecoes sem deslocar as linhas proprias do app que
-// possam existir entre eles. Inclui linhas desligadas.
+// Swaps two catalogs/collections without displacing the app's own rows
+// that may exist between them. Includes turned-off rows.
 int  fil_trocar_posicoes(int i, int j);
-// Move o BLOCO inteiro de um addon para cima ou para baixo, trocando com o
-// bloco vizinho inteiro. Devolve o novo indice da linha `i`, ou `i` se nao
-// deu para mover.
+// Moves an addon's whole BLOCK up or down, swapping with the whole
+// neighboring block. Returns the new index of row `i`, or `i` if it
+// could not move.
 int  fil_mover_grupo(int i, int direcao);
-// Reordena a lista inteira por addon: fixas do app, colecoes, depois catalogos
-// agrupados pelo nome do addon. Marca ordemLocal — a ordenacao e escolha da
-// pessoa.
+// Reorders the whole list by addon: app fixed rows, collections, then catalogs
+// grouped by addon name. Marks ordemLocal — the sort is the
+// person's choice.
 void fil_ordenar_por_addon(void);
 
 // --- consulta por chave (descoberta.c e home.c) ------------------------------
 int   fil_oculta(const char *chave);
-int   fil_tipo(const char *chave);    // FIL_TIPO_AUTO quando nao foi escolhido
-float fil_escala(const char *chave);  // 1.0 quando nao foi escolhido
+int   fil_tipo(const char *chave);    // FIL_TIPO_AUTO when not chosen
+float fil_escala(const char *chave);  // 1.0 when not chosen
 
-// 1 quando existe ordem LOCAL gravada. Sem ela, fil_unir e a identidade e a
-// ordem da conta (catordem.c) continua valendo sozinha.
+// 1 when a LOCAL order is saved. Without it, fil_unir is the identity and the
+// account's order (catordem.c) keeps ruling on its own.
 int  fil_tem_ordem(void);
 
-// Sobe a cada mudanca desta escolha. Quem cacheia a lista de fileiras remonta
-// quando este numero mudar — sem isto, desligar uma fileira em Ajustes so
-// valeria depois de a rede trocar o catalogo, que e o mesmo defeito que a
-// assinatura de preferencias de home.c ja teve.
+// Goes up with every change of this choice. Whoever caches the row list rebuilds
+// when this number changes — without it, turning off a row in Settings would only
+// take effect after the network swapped the catalog, which is the same defect that the
+// preferences signature in home.c already had.
 unsigned fil_revisao(void);
 
-// A regra, no mesmo formato de catordem_unir: recebe as chaves na ordem em que
-// ja estao e escreve em `saida` os INDICES delas na ordem final — primeiro as
-// que a escolha local conhece, na ordem local; depois todas as outras, no fim,
-// na ordem original. Nada e descartado.
+// The rule, in the same format as catordem_unir: receives the keys in the order they
+// already are in and writes into `saida` their INDICES in the final order — first
+// those the local choice knows, in local order; then all the others, at the end,
+// in the original order. Nothing is discarded.
 int  fil_unir(const char *const *chaves, int n, int *saida, int max);
 
-// Esquece a escolha e o registro. Chamar no logout junto do resto: a home e da
-// conta de quem saiu.
+// Forgets the choice and the registration. Call on logout along with the rest: the home belongs to the
+// account of whoever left.
 void fil_esquecer(void);
 
 #endif

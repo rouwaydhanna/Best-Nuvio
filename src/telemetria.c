@@ -1,5 +1,5 @@
-// Ver telemetria.h. Mesmo molde do cartao de novidades (novidades134.c): uma
-// pagina, entrada por rampa, marca em arquivo para nao perguntar de novo.
+// See telemetria.h. Same mold as the news card (novidades134.c): one
+// page, ramp entry, mark in a file so it does not ask again.
 #include "telemetria.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -27,7 +27,7 @@ int telemetria_aberto(void) { return aberto; }
 
 void telemetria_primeira_vez(void) {
 #ifndef __EMSCRIPTEN__
-  decidido = 1;   // so no Tizen
+  decidido = 1;   // Tizen only
   return;
 #else
   char *s;
@@ -42,7 +42,7 @@ void telemetria_primeira_vez(void) {
 static void fechar(int sim) {
   aberto = 0;
   ajustes_definir_envio_auto(sim);
-  dados_gravar(TL_ARQ, sim ? "1\n" : "0\n");   /* marca, nao texto de tela */
+  dados_gravar(TL_ARQ, sim ? "1\n" : "0\n");   /* mark, not screen text */
   printf("[telemetria] envio automatico: %s\n", sim ? "ligado" : "desligado");
   fflush(stdout);
 }
@@ -84,7 +84,7 @@ void telemetria_desenhar(Uint32 agora) {
              "e o desta a cada minuto. Vai sem senhas nem chaves; tem só o que o app fez e quanto demorou. "
              "Dá para desligar a qualquer hora em Ajustes › Sobre › Enviar logs sozinho."),
         200, 203, 210, x, y, TL_W - TL_PAD * 2, 34.0f, a, 6);
-  // Rodape: OK = sim, na cor de realce; Voltar = agora nao.
+  // Footer: OK = yes, in the highlight color; Back = not now.
   { float by = TL_Y + dy + TL_H - TL_PAD - 64.0f, fr, fg, fb, ti;
     ti = ajustes_acento_tinta(&fr, &fg, &fb);
     { int c = (int)(ti * 255.0f + 0.5f);

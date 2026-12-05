@@ -1,16 +1,18 @@
 #!/bin/bash
-# CONEXAO PARADA em rede.c (24/09/2026). Na C9 a arte da Apple TV passou a
-# estourar o prazo (curl 28) no app enquanto o curl da propria TV baixava o
-# mesmo JPEG em 0,29 s. Este teste monta, num servidor HTTP/1.1 local, os
-# jeitos de uma conexao parar sem avisar e confere que rede.c nao espera o
-# prazo inteiro por eles:
-#   A. conexao reusada que o outro lado abandonou em silencio (sem FIN: NAT
-#      que esqueceu a entrada, servidor que sumiu) depois de ficar ociosa;
-#   B. corpo que para no meio, com a conexao aberta;
-#   C. servidor que fecha a conexao ociosa COM FIN (a libcurl ja percebe);
-#   D. rajada de pedidos seguidos continua numa conexao so (o ganho do reuso).
-# O servidor conta conexoes e "congela" as que o teste manda congelar: le o
-# pedido e nunca responde nem fecha. Conexao nova funciona normalmente.
+# STALLED CONNECTION in rede.c (24/09/2026). On C9 the Apple TV art started
+# blowing the deadline (curl 28) in the app while the TV's own curl downloaded
+# the same JPEG in 0.29 s. This test sets up, on a local HTTP/1.1 server, the
+# ways a connection can stop without warning and checks that rede.c does not
+# wait the whole deadline for them:
+#   A. reused connection that the other side silently abandoned (no FIN: NAT
+#      that forgot the entry, server that vanished) after sitting idle;
+#   B. body that stops in the middle, with the connection open;
+#   C. server that closes the idle connection WITH FIN (libcurl already notices);
+#   D. burst of consecutive requests stays on a single connection (the gain
+#      from reuse).
+# The server counts connections and "freezes" the ones the test tells it to
+# freeze: it reads the request and never answers or closes. A new connection
+# works normally.
 #   bash tests/rede_parada.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -35,7 +37,7 @@ class H(socketserver.StreamRequestHandler):
                 h = self.rfile.readline()
                 if not h or h in (b"\r\n", b"\n"): break
             if congelada:
-                # Le e some: nem resposta nem FIN, como um par que morreu.
+                # Reads and vanishes: neither response nor FIN, like a peer that died.
                 time.sleep(60); return
             if caminho.startswith("/conexoes"):
                 corpo = str(conexoes).encode()
@@ -43,7 +45,7 @@ class H(socketserver.StreamRequestHandler):
                 with trava:
                     n = cortes.get(caminho, 0); cortes[caminho] = n + 1
                 if n == 0:
-                    # Cabecalho e um quarto do corpo, depois silencio.
+                    # Header and a quarter of the body, then silence.
                     self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(CORPO))
                     self.wfile.write(CORPO[:16384]); self.wfile.flush()
                     time.sleep(60); return
@@ -67,5 +69,5 @@ PY
 SRV=$!
 for i in $(seq 50); do [ -s "$DIR/porta" ] && break; sleep 0.1; done
 cc -Isrc tests/rede_parada.c src/rede.c src/redeurl.c -lpthread -o "$DIR/t" -O1 -g -Wall
-# Limite de ociosidade curto so para o teste nao demorar (o padrao e 20 s).
+# Short idle limit only so the test doesn't take long (the default is 20 s).
 NUVIO_REDE_OCIOSO_MS=1000 "$DIR/t" "$(cat "$DIR/porta")"

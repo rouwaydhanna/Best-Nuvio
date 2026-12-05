@@ -1,5 +1,5 @@
-// Regressao do fallback automatico: uma fonte que travou nao pode ser
-// escolhida de novo enquanto ainda ha candidatas melhores na mesma lista.
+// Automatic fallback regression: a source that hung cannot be chosen again
+// while there are still better candidates in the same list.
 #include "streams.h"
 #include <assert.h>
 #include <stdio.h>
@@ -30,9 +30,9 @@ int main(void) {
   assert(stream_automatico() == 0);
   puts("stream_retry: fonte falha e a proxima candidata assume");
 
-  // FORA DE CACHE NO DEBRID (o "⏳" do AIOStreams, registro 1163): o
-  // automatico prefere a cacheada, mesmo de resolucao menor, e a fora de cache
-  // continua na fila como ultima opcao.
+  // NOT CACHED ON THE DEBRID (AIOStreams' "⏳", record 1163): the automatic
+  // prefers the cached one, even at a lower resolution, and the non-cached one
+  // stays in the queue as the last option.
   fonte(&lista[0], "https://aio.invalid/p/4k", 2160, 1);
   lista[0].foraCache = 1;
   fonte(&lista[1], "https://aio.invalid/p/1080", 1080, 1);
@@ -41,11 +41,12 @@ int main(void) {
   stream_definir_lista(lista, 3);
   assert(stream_automatico() == 1);
   assert(stream_automatico_excluir(1) == 1);
-  assert(stream_automatico() == 0);     // sobrou so fora de cache: a de maior resolucao
+  assert(stream_automatico() == 0);     // only the non-cached one is left: the one with the highest resolution
   puts("stream_retry: automatico prefere a cacheada; fora de cache fica por ultimo");
 
-  // ESCOLHA MANUAL (stream_resolver_escolhida) sem rede: linha com url volta a
-  // url na hora; lista trocada no meio devolve -1 e nao grava nada.
+  // MANUAL CHOICE (stream_resolver_escolhida) without network: a row with a url
+  // returns the url at once; a list swapped in the middle returns -1 and records
+  // nothing.
   { char url[4096], serv[32]; int pct = 0;
     unsigned g = stream_lista_geracao();
     assert(stream_resolver_escolhida(1, g, url, sizeof url, serv, sizeof serv, &pct) == 1);

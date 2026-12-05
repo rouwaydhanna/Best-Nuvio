@@ -1,13 +1,13 @@
-// A MONTAGEM DE "CONTINUAR ASSISTINDO" OBEDECE A ORDENACAO (issue #127).
-// Parte de tests/cwordem.sh: inclui src/descoberta.c, como tests/cwremover.c,
-// com um "Trakt" falso que devolve pausados e "a seguir" com estreia passada e
-// futura. Cobra, por modo, a ordem que montarContinuar entrega, quem ele
-// publica como futuro (cwo_e_futuro, que a home usa para partir a fileira) e o
-// `showUnairedNextUp` desligado tirando os futuros de vez.
+// THE "CONTINUE WATCHING" ASSEMBLY OBEYS THE ORDERING (issue #127).
+// Part of tests/cwordem.sh: includes src/descoberta.c, like tests/cwremover.c,
+// with a fake "Trakt" that returns paused items and "up next" with past and
+// future premieres. It checks, per mode, the order montarContinuar delivers,
+// who it publishes as future (cwo_e_futuro, which the home uses to split the
+// row) and `showUnairedNextUp` off removing the futures altogether.
 //
 //   bash tests/cwordem.sh
-// Duples do estado da home (merge do Codex): sem snapshot valido aqui, que e
-// o caso de um primeiro arranque — a remocao e o que este teste cobra.
+// Home state doubles (Codex merge): no valid snapshot here, which is the case
+// of a first startup — the removal is what this test checks.
 #include "../src/homeestado.h"
 unsigned homeestado_geracao(void) { return 1; }
 int homeestado_contexto_valido(void) { return 0; }
@@ -23,7 +23,7 @@ int arte_reserva_episodios(const char *imdb, const char *corpo) { (void)imdb; (v
 #include <stdio.h>
 #include <unistd.h>
 
-// --- DUBLES: so fazem descoberta.c linkar (o conjunto de tests/cateps.c) -----
+// --- DOUBLES: they only make descoberta.c link (the set from tests/cateps.c) -
 int         ajustes_idioma_ingles(void) { return 0; }
 const char *i18n(const char *s)         { return s; }
 const char *dados_dir(void)             { return ""; }
@@ -54,8 +54,8 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return 16; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Quota-choice doubles (#126): nothing chosen on the TV, and the registry of
+// catalogs outside the quota doesn't matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -63,8 +63,8 @@ void  fil_registrar(const char *c, const char *t, const char *a,
                     const char *tp, int itens) {
   (void)c; (void)t; (void)a; (void)tp; (void)itens;
 }
-// Contexto em partes (homeestado.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (homeestado.h, 1.4.5): constant here, so nothing changes
+// mid-assembly and its end follows the usual path.
 void homeestado_contexto(HomeContexto *c) { *c = (HomeContexto){0}; c->perfil = 1; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) { (void)a; (void)b; return 0; }
 const char *homeestado_mudancas_texto(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -113,13 +113,13 @@ static int modoTeste = CWO_PADRAO, naoExibidosTeste = 1;
 int ajustes_cw_ordem(void)                { return modoTeste; }
 int ajustes_cw_mostrar_nao_exibidos(void) { return naoExibidosTeste; }
 
-// --- O "TRAKT" FALSO ---------------------------------------------------------
-// Por instante (o mais recente primeiro depois da ordenacao da montagem):
-//   ttA:1:3   a seguir, estreia daqui a 10 dias  (futuro)
-//   tt1       pausado
-//   ttB:2:1   a seguir, estreia amanha           (futuro)
-//   ttC:1:8   a seguir, foi ao ar ontem
-//   tt2       pausado
+// --- THE FAKE "TRAKT" --------------------------------------------------------
+// By instant (most recent first after the assembly's ordering):
+//   ttA:1:3   up next, premieres in 10 days  (future)
+//   tt1       paused
+//   ttB:2:1   up next, premieres tomorrow    (future)
+//   ttC:1:8   up next, aired yesterday
+//   tt2       paused
 #define DIA (24LL * 60 * 60 * 1000)
 static long long agoraMs;
 typedef struct { const char *id; int seguir, prog; long long quando, estreiaDias; } Falso;
@@ -130,11 +130,12 @@ static const Falso FALSO[] = {
   { "ttC:1:8", 1,  0, 900200,  -1 },
   { "tt2",     0, 60, 900100,   0 },
 };
-// BROTHERS (C9 do dono, 24/09): o Trakt manda 10 itens, TODOS "a seguir", e o
-// mais recente e Brothers S1E6 — que estreia em 21/10. A conta tem 12 em
-// andamento, um deles Brothers S1E4 (mais velho que o S1E6 do Trakt). Sao 21
-// candidatos para 12 lugares. Com o slice simples o futuro era sempre o
-// cortado: "Separar futuros" dava "0 futuro(s)" e Brothers sumia da home.
+// BROTHERS (the owner's C9, 24/09): Trakt sends 10 items, ALL "up next", and the
+// most recent is Brothers S1E6 — which premieres on 21/10. The account has 12
+// in progress, one of them Brothers S1E4 (older than Trakt's S1E6). That's 21
+// candidates for 12 slots. With the simple slice the future one was always the
+// one cut: "Separar futuros" gave "0 futuro(s)" and Brothers vanished from the
+// home.
 static const Falso BROTHERS[] = {
   { "tt6773088:1:6",  1, 0, 900900,  27 },
   { "tt32260680:1:2", 1, 0, 900800,  -2 },
@@ -151,7 +152,7 @@ static const Falso MONSTROS[] = {
   { "tt13207736:3:2", 0, 42, 990000, 0 },
 };
 static const Falso *tabela = FALSO;
-static int semDataPrimeiro;   // 1 = o primeiro da tabela vem sem `released`
+static int semDataPrimeiro;   // 1 = the first one in the table comes without `released`
 static int nTabela = (int)(sizeof FALSO / sizeof *FALSO);
 #define NFALSO nTabela
 int trakt_e_a_seguir(const char *id) {
@@ -172,7 +173,7 @@ int trakt_continuar(CatItem *s, int m) {
     if (strchr(f->id, ':')) sscanf(strchr(f->id, ':') + 1, "%d:%d", &s[i].temporada, &s[i].episodio);
     s[i].progresso = f->prog;
     s[i].retomadoMs = f->quando;
-    // O que trakt.c faz no enfeite, com o `released` do Cinemeta.
+    // What trakt.c does in the decoration, with Cinemeta's `released`.
     if (f->seguir)
       cwo_marcar_estreia(f->id, semDataPrimeiro && i == 0 ? CWO_SEM_DATA
                                                          : agoraMs + f->estreiaDias * DIA);
@@ -217,7 +218,7 @@ int main(void) {
     assert(!cwo_e_futuro("ttC:1:8") && !cwo_e_futuro("tt1") && !cwo_e_futuro("tt2"));
     puts("ok  separar: mesma ordem, futuros publicados para a home"); }
 
-  // Fileira curta: os futuros e que ficam de fora do corte.
+  // Short row: it's the futures that get left out of the cut.
   { CatItem lote[CONT_MAX];
     int nc = montarContinuar(lote, 4, NULL);
     assert(nc == 4 && !strcmp(lote[3].imdb, "ttB:2:1"));
@@ -232,14 +233,14 @@ int main(void) {
     conferir("nao exibidos desligado (padrao)", e, 3);
     puts("ok  nao exibidos desligado: futuros saem em qualquer modo"); }
 
-  // --- BROTHERS: fileira cheia, o futuro e o mais recente ---------------------
+  // --- BROTHERS: full row, the future one is the most recent -------------------
   { int k;
     tabela = BROTHERS;
     nTabela = (int)(sizeof BROTHERS / sizeof *BROTHERS);
     for (k = 0; k < 12; k++) {
       ProgRegistro r;
       memset(&r, 0, sizeof r);
-      if (k == 0) {             // Brothers S1E4 na conta, MAIS VELHO que o S1E6 do Trakt
+      if (k == 0) {             // Brothers S1E4 on the account, OLDER than Trakt's S1E6
         snprintf(r.contentId, sizeof r.contentId, "tt6773088");
         r.temporada = 1; r.episodio = 4;
       } else snprintf(r.contentId, sizeof r.contentId, "tt70000%02d", k);
@@ -249,7 +250,7 @@ int main(void) {
     }
     naoExibidosTeste = 1;
 
-    // Padrao: pelo instante, Brothers (o mais recente) primeiro.
+    // Default: by instant, Brothers (the most recent) first.
     { CatItem lote[CONT_MAX];
       int nc;
       modoTeste = CWO_PADRAO;
@@ -259,7 +260,8 @@ int main(void) {
       assert(!cwo_e_futuro("tt6773088:1:6"));
       puts("ok  brothers padrao: o S1E6 do Trakt na frente, o S1E4 da conta fora"); }
 
-    // Separar futuros: Brothers FICA na lista (no fim) e e publicado como futuro.
+    // Separar futuros: Brothers STAYS in the list (at the end) and is published as
+// future.
     { CatItem lote[CONT_MAX];
       int nc;
       modoTeste = CWO_SEPARAR;
@@ -275,7 +277,7 @@ int main(void) {
       assert(nc == 12 && !strcmp(lote[11].imdb, "tt6773088:1:6"));
       puts("ok  brothers streaming: S1E6 no fim da fileira"); }
 
-    // showUnairedNextUp desligado: Brothers sai, e a fileira continua cheia.
+    // showUnairedNextUp off: Brothers goes out, and the row stays full.
     { CatItem lote[CONT_MAX];
       int nc;
       naoExibidosTeste = 0;
@@ -286,8 +288,8 @@ int main(void) {
       assert(!cwo_e_futuro("tt6773088:1:6"));
       puts("ok  brothers nao exibidos desligado: S1E6 escondido, fileira cheia"); }
 
-    // Sem data (o Cinemeta nao deu `released`): conta como exibido, fica na
-    // frente pelo instante e nao e publicado como futuro.
+    // No date (Cinemeta gave no `released`): counts as aired, stays in front by
+    // instant and isn't published as future.
     { CatItem lote[CONT_MAX];
       int nc;
       naoExibidosTeste = 1;
@@ -303,9 +305,9 @@ int main(void) {
     addonDisponivel = 0;
     assert(montarContinuar(lote, CONT_MAX, NULL) == 0);
     puts("ok  sem addon, nenhum titulo em ingles e publicado"); }
-  // A serie principal pode nao ter /meta no addon, mas os cards dos arcos
-  // estao no catalogo. O episodio S3E2 deve usar o card de Ed Gein, mesmo
-  // quando a colecao tambem contem o arco Menendez da temporada 2.
+  // The main series may have no /meta in the addon, but the arcs' cards are in
+  // the catalog. Episode S3E2 must use the Ed Gein card, even when the
+  // collection also contains the Menendez arc from season 2.
   { CatItem arcos[2] = {0}, lote[CONT_MAX];
     ProgRegistro regs[4], legado = {0};
     snprintf(arcos[0].imdb, sizeof arcos[0].imdb, "ttArcoMenendez");

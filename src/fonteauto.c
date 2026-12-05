@@ -13,16 +13,16 @@ int fonteauto_fila(int modo, int total, int preferida, const long *pontos,
   int n = 0;
   if (!fila || max < 1 || total < 1) return 0;
 
-  // A PREFERIDA ENTRA PRIMEIRO nos dois modos: e a fonte que a pessoa escolheu
-  // a mao neste titulo (issues #56 e #57). Continua sendo UMA candidata — no
-  // modo PRIMEIRA ela e a unica conferida, e nenhuma outra e tocada.
+  // THE PREFERRED ONE GOES FIRST in both modes: it is the source the person chose
+  // by hand for this title (issues #56 and #57). It is still ONE candidate — in
+  // FIRST mode it is the only one checked, and no other is touched.
   if (preferida >= 0 && preferida < total && !(excluida && excluida[preferida]))
     fila[n++] = preferida;
 
   if (modo == FONTEAUTO_PRIMEIRA) {
-    // Ordem do addon, com as de dentro do teto antes das de fora. O teto e
-    // preferencia, nao filtro (ver cabeNoTeto em streams.c): uma lista so de
-    // 4K com teto de 1080p continua tocando.
+    // Addon order, with those within the ceiling before those outside. The ceiling is
+    // a preference, not a filter (see cabeNoTeto in streams.c): a list of only
+    // 4K with a 1080p ceiling still plays.
     int passo, i;
     for (passo = 0; passo < 2 && n < max; passo++)
       for (i = 0; i < total && n < max; i++) {
@@ -34,8 +34,8 @@ int fonteauto_fila(int modo, int total, int preferida, const long *pontos,
     return n;
   }
 
-  // MELHOR: as de maior pontuacao, em ordem — a mesma ordem que o laco em
-  // serie de antes percorria. `>` e nao `>=`: empate fica o primeiro da lista.
+  // BEST: those with the highest score, in order — the same order the earlier serial
+  // loop went through. `>` and not `>=`: on a tie the first of the list stays.
   while (n < max) {
     int melhor = -1, i;
     long maior = 0;

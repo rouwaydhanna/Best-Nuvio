@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prioridade metahub > Cinemeta na arte do enfeite. Sem rede.
+# Metahub > Cinemeta priority in the decoration art. No network.
 #
 #   bash tests/arte_metahub.sh
 set -eu

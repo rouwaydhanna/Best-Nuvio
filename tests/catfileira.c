@@ -1,18 +1,19 @@
-// TIRAR UM ITEM DE UMA FILEIRA SEM QUEBRAR AS OUTRAS. Issue #22.
+// REMOVING AN ITEM FROM A ROW WITHOUT BREAKING THE OTHERS. Issue #22.
 //
-// As fileiras nao tem vetor proprio: cada uma e uma janela (ini, n) sobre o
-// vetor unico de itens (ver CatFileira em catalogo.h). Por isso a operacao
-// obvia — compactar o vetor — seria a errada: ela mudaria o `ini` de todas as
-// fileiras seguintes de uma vez. O que este teste guarda e exatamente isso.
+// Rows have no vector of their own: each one is a window (ini, n) over the
+// single item vector (see CatFileira in catalogo.h). That's why the obvious
+// operation — compacting the vector — would be the wrong one: it would change
+// the `ini` of all following rows at once. This test guards exactly that.
 //
-// O QUE ELE PROVA:
-//   1. o item sai da fileira certa e a ORDEM dos que ficam nao muda;
-//   2. as outras fileiras continuam apontando para os MESMOS titulos — e a
-//      assercao e sobre o titulo, nao sobre o indice, porque e o titulo que a
-//      pessoa ve na tela;
-//   3. a fileira que esvazia SAI da lista, senao a home desenha um cabecalho
-//      com nada embaixo;
-//   4. um indice que nao esta em fileira nenhuma nao mexe em nada.
+// WHAT IT PROVES:
+//   1. the item leaves the right row and the ORDER of the remaining ones
+//      doesn't change;
+//   2. the other rows keep pointing at the SAME titles — and the assertion is
+//      about the title, not the index, because the title is what the person
+//      sees on screen;
+//   3. a row that empties LEAVES the list, otherwise the home draws a header
+//      with nothing under it;
+//   4. an index that isn't in any row changes nothing.
 //
 //   bash tests/catfileira.sh
 #include "../src/catalogo.h"
@@ -21,9 +22,9 @@
 #include <stdio.h>
 #include <string.h>
 
-// --- DUBLES ------------------------------------------------------------------
-// Nenhum deles participa da regra: estao aqui so para catalogo.c linkar sem
-// arrastar SDL, rede e descoberta atras.
+// --- DOUBLES -----------------------------------------------------------------
+// None of them takes part in the rule: they are here only so catalogo.c links
+// without dragging SDL, network and discovery along.
 int         ajustes_idioma_ingles(void) { return 0; }
 const char *i18n(const char *s)         { return s; }
 const char *dados_dir(void)             { return ""; }
@@ -41,8 +42,8 @@ int prog_gravar_local(const char *imdb, int t, int e, double p, double d) {
 static CatItem itens[N_ITENS];
 static CatFileira fils[3];
 
-// Tres fileiras encostadas, como a montagem as produz:
-//   [0..2] retomada   [3..5] populares   [6..8] series
+// Three adjacent rows, as the assembly produces them:
+//   [0..2] resume   [3..5] popular   [6..8] series
 static void montar(void) {
   int i;
   memset(itens, 0, sizeof itens);
@@ -58,7 +59,7 @@ static void montar(void) {
   cat_definir_tudo(itens, N_ITENS, fils, 3);
 }
 
-// O titulo que a fileira `r` mostra na posicao `k` — que e o que a pessoa ve.
+// The title row `r` shows at position `k` — which is what the person sees.
 static const char *na_tela(int r, int k) {
   const CatFileira *f = cat_fileira(r);
   assert(f && k < f->n);
@@ -73,20 +74,20 @@ static const CatFileira *porChave(const char *chave) {
 }
 
 int main(void) {
-  // A) DO MEIO DA PRIMEIRA FILEIRA. E o caso do #22: a pessoa tira o segundo
-  //    card de "Continuar assistindo".
+  // A) FROM THE MIDDLE OF THE FIRST ROW. It's the #22 case: the person removes
+  //    the second card from "Continue watching".
   montar();
   assert(cat_tirar_item_da_fileira(1) == 1);
   assert(porChave("retomada")->n == 2);
   assert(!strcmp(na_tela(0, 0), "T0"));
   assert(!strcmp(na_tela(0, 1), "T2"));   // ordem preservada, T1 sumiu
-  // As outras duas continuam mostrando os MESMOS titulos. Se a remocao tivesse
-  // compactado o vetor de itens, aqui apareceriam T4 e T7.
+  // The other two keep showing the SAME titles. If the removal had compacted the
+  // item vector, T4 and T7 would show up here.
   assert(porChave("populares")->n == 3 && !strcmp(na_tela(1, 0), "T3"));
   assert(porChave("series")->n == 3    && !strcmp(na_tela(2, 0), "T6"));
   puts("ok  tira do meio, mantem a ordem e nao desloca as outras fileiras");
 
-  // B) O ULTIMO DA FILEIRA. Nada a deslocar; so a janela encolhe.
+  // B) THE LAST ONE IN THE ROW. Nothing to shift; only the window shrinks.
   montar();
   assert(cat_tirar_item_da_fileira(2) == 1);
   assert(porChave("retomada")->n == 2);
@@ -94,9 +95,9 @@ int main(void) {
   assert(porChave("populares")->n == 3 && !strcmp(na_tela(1, 0), "T3"));
   puts("ok  tira o ultimo da fileira");
 
-  // C) DE UMA FILEIRA DO MEIO, que e onde um erro de indice apareceria: se o
-  //    deslocamento passasse do fim da janela, ele comeria o primeiro item da
-  //    fileira seguinte.
+  // C) FROM A MIDDLE ROW, which is where an index error would show: if the shift
+  //    went past the end of the window, it would eat the first item of the
+  //    next row.
   montar();
   assert(cat_tirar_item_da_fileira(3) == 1);
   assert(porChave("populares")->n == 2);
@@ -104,8 +105,8 @@ int main(void) {
   assert(porChave("series")->n == 3 && !strcmp(na_tela(2, 0), "T6"));
   puts("ok  tira da fileira do meio sem comer a seguinte");
 
-  // D) ESVAZIAR A FILEIRA a tira da lista. Uma fileira com zero itens desenha
-  //    um cabecalho com nada embaixo.
+  // D) EMPTYING THE ROW takes it out of the list. A row with zero items draws a
+  //    header with nothing under it.
   montar();
   assert(cat_tirar_item_da_fileira(0) == 1);
   assert(cat_tirar_item_da_fileira(0) == 1);
@@ -115,9 +116,9 @@ int main(void) {
   assert(porChave("populares") && !strcmp(porChave("populares")->chave, "populares"));
   puts("ok  fileira que esvazia sai da lista");
 
-  // E) INDICE FORA DE QUALQUER JANELA nao mexe em nada. Depois de D) o slot 0
-  //    ficou orfao — nenhuma fileira o referencia — e pedir para tira-lo de
-  //    novo tem de ser um nao-evento, nao um estrago.
+  // E) AN INDEX OUTSIDE ANY WINDOW changes nothing. After D) slot 0 became
+  //    orphaned — no row references it — and asking to remove it again must be
+  //    a non-event, not damage.
   { int antes = cat_n_fileiras();
     assert(cat_tirar_item_da_fileira(0) == 0);
     assert(cat_n_fileiras() == antes);

@@ -19,8 +19,8 @@
 #include <string.h>
 #include <strings.h>
 
-// O mesmo destino usado pela tela de Addons do Enhanced webOS. A conta no
-// celular e quem altera a lista e a ordem; a TV apenas puxa o resultado.
+// The same destination used by the Enhanced webOS Addons screen. The account on
+// the phone is what changes the list and the order; the TV just pulls the result.
 #define ADDONS_CELULAR_URL "https://nuvio.tv/account?tab=addons"
 #define PAINEL_X 520.0f
 #define PAINEL_W 880.0f
@@ -67,7 +67,7 @@ static void prepararQr(void) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0); // o bind foi feito fora de gfx_rect
+  gfx_tex_esquecer(0); // the bind was done outside gfx_rect
   free(px);
 }
 
@@ -118,9 +118,9 @@ static int reordIncluida(int linha) {
   if (origem == FIL_ORIGEM_APP) return 0;
   if (origem == FIL_ORIGEM_COLECAO) return col_tem_chave_grupo(chave);
   if (fil_ligada_local(chave) || catordem_selecionada(chave)) return 1;
-  // O Xperience publica centenas de linhas opcionais no manifesto. As nao
-  // escolhidas no site nao fazem parte da Home nem desta lista. Os demais
-  // addons continuam oferecendo seus catalogos para ativacao aqui na TV.
+  // Xperience publishes hundreds of optional rows in the manifest. Those not
+  // chosen on the site are not part of the Home or of this list. The other
+  // addons keep offering their catalogs for activation here on the TV.
   if (reordXperience(linha))
     return !catordem_tem_configuracao() && !col_tem_conta() &&
            fil_linha_na_home(linha);
@@ -249,7 +249,7 @@ void addonsui_evento(const SDL_Event *e) {
         k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
         k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
       qrAberto = 0;
-      // Ao voltar do celular, atualiza a lista e a ordem sem reiniciar o app.
+      // When coming back from the phone, updates the list and the order without restarting the app.
       sync_iniciar();
     }
     return;

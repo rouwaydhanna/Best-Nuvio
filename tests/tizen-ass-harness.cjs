@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Contrato estático do app diagnóstico. Não substitui a captura no emulador;
-// evita empacotar acidentalmente o package id produtivo ou um fake de AVPlay.
+// Static contract of the diagnostic app. It does not replace the capture on the
+// emulator; it avoids accidentally packaging the production package id or an
+// AVPlay fake.
 const fs = require('fs');
 const path = require('path');
 

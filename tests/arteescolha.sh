@@ -1,14 +1,14 @@
 #!/bin/bash
-# A arte escolhida a mao (#142): tabela, disco por perfil, logout e a
-# precedencia sobre a politica automatica de artehero.c. Sem SDL e sem rede.
+# Hand-picked art (#142): table, per-profile disk, logout and the
+# precedence over artehero.c's automatic policy. No SDL and no network.
 #
-# Roda DUAS vezes, como tests/artehero.sh: a segunda com artehero.c compilado
-# em -D__EMSCRIPTEN__, onde a qualidade alta nunca pede fundo `original` (OOM
-# do registro 1450) — a escolha a mao tem de obedecer a mesma regra. So o
-# artehero.c (e o teste): dados.c nesse ramo puxa emscripten.h.
+# Runs TWICE, like tests/artehero.sh: the second with artehero.c compiled
+# with -D__EMSCRIPTEN__, where high quality never asks for an `original` background (OOM
+# of log 1450) — the hand-picked choice must obey the same rule. Only
+# artehero.c (and the test): dados.c in that branch pulls in emscripten.h.
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA, e o proprio teste se recusa a
-# rodar se dados_dir() nao for ela.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER, and the test itself refuses to
+# run if dados_dir() is not it.
 #
 #   bash tests/arteescolha.sh
 set -eu

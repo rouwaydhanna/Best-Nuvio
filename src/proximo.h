@@ -1,77 +1,80 @@
-// Regras de "PROXIMO" (Next Up) para a fileira "Continuar assistindo".
+// "NEXT" rules (Next Up) for the "Continuar assistindo" (Continue watching) row.
 //
-// Portadas do app web, onde vivem em tres modulos de REGRA PURA (nenhum toca
-// interface) dentro de js/ui/screens/home/:
+// Ported from the web app, where they live in three PURE RULE modules (none
+// touches the interface) inside js/ui/screens/home/:
 //
 //   nextUpEpisodeAnchor.js:22    findAbsoluteEpisodeAnchorIndex
 //   nextUpWatchingPolicy.js:16   NEXT_UP_NEW_RELEASE_WINDOW_MS
 //   nextUpWatchingPolicy.js:29   shouldSurfaceNextUpForUntrackedSeries
-//   nextUpCandidateResolver.js:3 resolveNextUpCandidates (teto de 24 consultas)
+//   nextUpCandidateResolver.js:3 resolveNextUpCandidates (cap of 24 lookups)
 //
-// e no varrimento que os consome, homeScreen.js:11416-11482
-// (resolveNextUpEpisode) — a regra dos tres modulos so faz sentido junto dele.
+// and in the sweep that consumes them, homeScreen.js:11416-11482
+// (resolveNextUpEpisode) — the rule of the three modules only makes sense
+// together with it.
 //
-// O QUE A REGRA RESOLVE. O historico diz em que episodio a pessoa parou, nao
-// qual e o proximo. Quando o episodio semeado JA ACABOU, o card de "Continuar"
-// esta oferecendo algo que ela ja viu; o proximo item da lista unica de
-// episodios — que atravessa as temporadas, entao o fim de uma temporada cai
-// naturalmente no comeco da seguinte — e o que ela quer ver. Acabada a ultima
-// temporada nao ha proximo, e o certo e nao oferecer nada.
+// WHAT THE RULE SOLVES. The history says which episode the person stopped at,
+// not which is the next. When the seeded episode HAS ALREADY ENDED, the
+// "Continue" card is offering something they have already seen; the next item
+// of the single episode list — which crosses the seasons, so the end of one
+// season naturally falls into the start of the following — is what they want to
+// watch. With the last season finished there is no next, and the right thing is
+// to offer nothing.
 //
-// A POLITICA DA SERIE NAO ACOMPANHADA existe porque a semente vem do historico
-// e nunca da lista do rastreador: sem ela, uma serie terminada ha anos fica
-// para sempre oferecendo o episodio seguinte ao ultimo visto. Rastreador modela
-// franquia como uma entrada por temporada/cour, entao "terminada" quer dizer
-// terminada AQUELA entrada, enquanto a lista do addon vai ate o fim da
-// franquia. O unico caso que vale e NOTICIA: episodio que estreia dentro de 60
-// dias de agora, para qualquer lado. O resto e acervo que a pessoa ja decidiu
-// nao ver.
+// THE UNTRACKED SERIES POLICY exists because the seed comes from the history
+// and never from the tracker's list: without it, a series finished years ago
+// stays forever offering the episode after the last one seen. A tracker models
+// a franchise as one entry per season/cour, so "finished" means THAT entry
+// finished, while the addon's list goes to the end of the franchise. The only
+// case that counts is NEWS: an episode that premieres within 60 days of now,
+// in either direction. The rest is back catalog that the person already
+// decided not to watch.
 //
-// --- O QUE O NATIVO NAO TEM, E O CAMINHO ESCOLHIDO --------------------------
+// --- WHAT NATIVE LACKS, AND THE CHOSEN PATH ---------------------------------
 //
-// 1. `watchProgressRepository.isTrackedAsWatching` (homeScreen.js:11563) nao
-//    existe aqui: o app nativo nao guarda a lista de "acompanhando" do Trakt,
-//    so o /sync/playback. Sem esse sinal, TODA serie e tratada como NAO
-//    acompanhada e a politica dos 60 dias vale sempre — o caminho conservador,
-//    que erra para o lado de nao mostrar.
+// 1. `watchProgressRepository.isTrackedAsWatching` (homeScreen.js:11563) does
+//    not exist here: the native app doesn't keep Trakt's "watching" list, only
+//    /sync/playback. Without that signal, EVERY series is treated as UNTRACKED
+//    and the 60-day policy always applies — the conservative path, which errs
+//    on the side of not showing.
 //
-// 2. Nao ha carimbo de tempo do progresso (CatItem nao guarda `updatedAt`).
-//    Entra 0, que e o proprio padrao do JS (nextUpWatchingPolicy.js:30).
+// 2. There is no progress timestamp (CatItem doesn't keep `updatedAt`). 0
+//    goes in, which is JS's own default (nextUpWatchingPolicy.js:30).
 //
-// 3. Nao ha mapa de progresso POR EPISODIO nem conjunto de episodios vistos:
-//    CatItem guarda UM par temporada/episodio e UM progresso. Entao os desvios
-//    de homeScreen.js:11463-11472 (pular episodio ja visto, desistir quando o
-//    candidato ja esta em andamento) nao tem dado para rodar e ficaram de fora;
-//    o varrimento aqui e o passo seguinte a ancora, e nada mais.
+// 3. There is no PER-EPISODE progress map nor a set of watched episodes:
+//    CatItem keeps ONE season/episode pair and ONE progress. So the detours of
+//    homeScreen.js:11463-11472 (skip an already watched episode, give up when
+//    the candidate is already in progress) have no data to run on and were left
+//    out; the sweep here is the step after the anchor, and nothing more.
 //
-// 4. `showUnairedNextUp` e a janela de temporada nova
-//    (shouldShowNextUpEpisodeForContinueWatching, homeScreen.js:1853) nao foram
-//    portadas: sao preferencia de interface, e a janela de 60 dias ja limita o
-//    futuro pelos dois lados.
+// 4. `showUnairedNextUp` and the new-season window
+//    (shouldShowNextUpEpisodeForContinueWatching, homeScreen.js:1853) were not
+//    ported: they are interface preferences, and the 60-day window already
+//    limits the future on both sides.
 //
-// 5. A data do episodio chega por EXTENSO ("27 de janeiro de 2023"), montada
-//    por desc_data_extenso; o web recebe ISO. Data que nao da para ler vira
-//    "sem data", e sem data nao se mostra nada — igual ao JS, que devolve false
-//    quando `parseReleaseEpochMs` da null (nextUpWatchingPolicy.js:36).
+// 5. The episode's date arrives in LONG FORM ("27 de janeiro de 2023"), built
+//    by desc_data_extenso; the web receives ISO. A date that can't be read
+//    becomes "no date", and with no date nothing is shown — same as the JS,
+//    which returns false when `parseReleaseEpochMs` gives null
+//    (nextUpWatchingPolicy.js:36).
 #ifndef NV_PROXIMO_H
 #define NV_PROXIMO_H
 #include <limits.h>
 #include "catalogo.h"
 
-// Janela em que um episodio ainda conta como noticia, e nao como acervo.
-// nextUpWatchingPolicy.js:16 — 60 dias.
+// Window in which an episode still counts as news, and not as back catalog.
+// nextUpWatchingPolicy.js:16 — 60 days.
 #define PROX_JANELA_NOVIDADE_MS (60LL * 24LL * 60LL * 60LL * 1000LL)
 
-// Teto de consultas por rodada. resolveNextUpCandidates corta a lista de
-// candidatos em `maxLookups` ANTES de sair para a rede
-// (nextUpCandidateResolver.js:12). Aqui vale como teto de itens da fileira que
-// merecem o trabalho, pelo mesmo motivo: cada um custa uma lista de episodios.
+// Cap on lookups per round. resolveNextUpCandidates cuts the candidate list to
+// `maxLookups` BEFORE going out to the network (nextUpCandidateResolver.js:12).
+// Here it serves as a cap on row items that deserve the work, for the same
+// reason: each one costs an episode list.
 #define PROX_MAX_BUSCAS 24
 
-// A partir de quantos por cento o episodio semeado conta como ACABADO. E o
-// mesmo limiar que a home ja usa para esconder um titulo terminado das outras
-// fileiras (home.c:1741); dois numeros diferentes para "acabou" fariam a mesma
-// serie parecer terminada numa fileira e em andamento na outra.
+// From what percent the seeded episode counts as FINISHED. It is the same
+// threshold the home already uses to hide a finished title from the other rows
+// (home.c:1741); two different numbers for "finished" would make the same
+// series look finished in one row and in progress in the other.
 #define PROX_CONCLUIDO 90
 
 typedef struct {
@@ -80,41 +83,44 @@ typedef struct {
   char data[40];
 } ProxSugestao;
 
-// Indice de `episodio` lido como numero ABSOLUTO, ou -1 quando essa leitura nao
-// vale. Porte 1:1 de findAbsoluteEpisodeAnchorIndex (nextUpEpisodeAnchor.js:22).
+// Index of `episodio` read as an ABSOLUTE number, or -1 when that reading
+// doesn't apply. 1:1 port of findAbsoluteEpisodeAnchorIndex
+// (nextUpEpisodeAnchor.js:22).
 //
-// So existe para o caso do Simkl sem mapeamento TVDB, que reporta a contagem
-// corrida do anime como temporada 1 (One Piece episodio 66 chega como S1E66,
-// enquanto a temporada 1 do addon acaba no 8). Numeracao absoluta SEMPRE chega
-// como temporada 1, e a lista de episodios ja vem ordenada e sem especiais,
-// entao o numero absoluto e um indice base 1 nela. Nunca chamar para uma serie
-// cuja numeracao ja bate com a do addon.
+// It only exists for the case of Simkl without TVDB mapping, which reports the
+// running anime count as season 1 (One Piece episode 66 arrives as S1E66, while
+// the addon's season 1 ends at 8). Absolute numbering ALWAYS arrives as season
+// 1, and the episode list already comes sorted and without specials, so the
+// absolute number is a 1-based index into it. Never call it for a series whose
+// numbering already matches the addon's.
 int prox_ancora_absoluta(const CatEp *eps, int n, int temporada, int episodio);
 
-// Indice do episodio semeado na lista, ou -1. Tenta o par temporada/episodio e,
-// so quando `absolutaSimkl`, cai na leitura absoluta acima
+// Index of the seeded episode in the list, or -1. Tries the season/episode pair
+// and, only when `absolutaSimkl`, falls back to the absolute reading above
 // (homeScreen.js:11421-11433).
 int prox_ancora(const CatEp *eps, int n, int temporada, int episodio,
                 int absolutaSimkl);
 
-// "Nao ha data". Nao pode ser -1 nem 0: data ANTES de 1970 e um numero
-// negativo legitimo, e 0 e 1 de janeiro de 1970 — os dois apareceriam como
-// ausencia de data se o sentinela fosse um deles.
+// "There is no date". It can't be -1 nor 0: a date BEFORE 1970 is a legitimate
+// negative number, and 0 is January 1st, 1970 — both would show up as the
+// absence of a date if the sentinel were one of them.
 #define PROX_SEM_DATA LLONG_MIN
 
-// Data por extenso ("27 de janeiro de 2023") ou ISO ("2023-01-27") em ms desde
-// a epoca, UTC. Devolve PROX_SEM_DATA quando nao da para ler — inclusive quando
-// so o ano sobrou, que e o que desc_data_extenso deixa passar com ISO curto.
+// Date in long form ("27 de janeiro de 2023") or ISO ("2023-01-27") in ms since
+// the epoch, UTC. Returns PROX_SEM_DATA when it can't be read — including when
+// only the year is left, which is what desc_data_extenso lets through with a
+// short ISO.
 long long prox_data_ms(const char *data);
 
 // shouldSurfaceNextUpForUntrackedSeries (nextUpWatchingPolicy.js:29), 1:1.
-// `lancamentoMs` == PROX_SEM_DATA e o `null` do parseReleaseEpochMs de la.
+// `lancamentoMs` == PROX_SEM_DATA is the `null` of parseReleaseEpochMs over
+// there.
 int prox_mostrar_nao_acompanhada(long long semeadoEmMs, long long lancamentoMs,
                                  long long agoraMs);
 
-// A regra inteira aplicada a um item da fileira "Continuar". Devolve 1 e
-// preenche `saida` quando o card deve passar a oferecer o PROXIMO episodio; 0
-// quando nada muda.
+// The whole rule applied to an item of the "Continue" row. Returns 1 and fills
+// `saida` when the card should start offering the NEXT episode; 0 when nothing
+// changes.
 int prox_para_item(const CatItem *ci, const CatEp *eps, int n,
                    long long agoraMs, ProxSugestao *saida);
 

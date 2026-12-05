@@ -1,6 +1,6 @@
-// Relogio interpolado da legenda (#92). Simula o pipeline da C9: currentTime
-// a cada ~200 ms, entregue com 0..47 ms de atraso (o intervalo medido no log
-// foi 197..247 ms), lido pelo laco de quadro a 60 Hz.
+// Interpolated subtitle clock (#92). Simulates the C9 pipeline: currentTime
+// every ~200 ms, delivered with 0..47 ms of delay (the interval measured in the
+// log was 197..247 ms), read by the frame loop at 60 Hz.
 #include "../src/relogio.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,14 +12,14 @@ static void ok(int c, const char *o) { printf("%s %s\n", c ? "ok   " : "FALHA", 
 int main(void) {
   Relogio r; double t, proxAmostra = 0.0, amostraPos = 0.0, entrega = -1;
   double pior = 0, piorDegrau = 0, anterior = -1; int recuos = 0, n = 0;
-  double base = 248.393;           // posicao do video quando o relogio nasce
+  double base = 248.393;           // video position when the clock is born
   srand(92);
   relogio_zerar(&r);
   // [1] 60 s tocando
   for (t = 0.0; t < 60.0; t += 1.0 / 60.0) {
     double verdade = base + t, v;
     if (t >= proxAmostra) {
-      // o pipeline carimba a posicao em proxAmostra e entrega com atraso
+      // the pipeline stamps the position in proxAmostra and delivers it late
       amostraPos = base + proxAmostra;
       entrega = proxAmostra + (rand() % 48) / 1000.0;
       proxAmostra += 0.2;
@@ -42,7 +42,7 @@ int main(void) {
   ok(piorDegrau < 0.040, "sem degrau de 200 ms: maior passo < 40 ms");
   ok(recuos == 0, "nunca anda para tras tocando");
 
-  // [2] seek para frente: o relogio segue o salto na primeira amostra
+  // [2] seek forward: the clock follows the jump on the first sample
   relogio_amostra(&r, 900.0, 60.1, 1);
   ok(fabs(relogio_ler(&r, 60.1) - 900.0) < 0.001, "seek para 900 s: relogio pula junto");
   relogio_amostra(&r, 900.2, 60.3, 1);
@@ -53,7 +53,7 @@ int main(void) {
   // [4] pausa: sem previsao
   relogio_amostra(&r, 100.2, 60.7, 0);
   ok(fabs(relogio_ler(&r, 65.0) - 100.2) < 0.001, "pausado: fica na posicao do pipeline");
-  // [5] buffering: pipeline para de mandar; teto de 350 ms
+  // [5] buffering: pipeline stops sending; ceiling of 350 ms
   relogio_amostra(&r, 100.2, 70.0, 1);
   relogio_amostra(&r, 100.4, 70.2, 1);
   ok(relogio_ler(&r, 75.0) <= 100.4 + 0.35 + 1e-9, "sem amostra (buffering): para 350 ms depois");

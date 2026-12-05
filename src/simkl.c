@@ -1,6 +1,6 @@
-// Simkl como fonte da retomada e destino do "+". Ver simkl.h: la estao as
-// rotas (todas conferidas na documentacao oficial), o que ficou de fora e o
-// modelo de fios.
+// Simkl as a source for resume and a destination for the "+". See simkl.h: the
+// routes are there (all checked in the official documentation), what was left out and the
+// thread model.
 #include "simkl.h"
 #include "simklauth.h"
 #include "nuvem.h"
@@ -15,11 +15,11 @@
 #include <pthread.h>
 
 #define SMK_API "https://api.simkl.com"
-// Retomada: o mesmo teto da fileira (CONT_MAX de descoberta.c) com folga para
-// o "a seguir" disputar lugar com os pausados.
+// Resume: the same cap as the row (CONT_MAX in descoberta.c) with slack for the
+// "up next" to compete for a place with the paused ones.
 #define SMK_PLAY_MAX 64
-// Plan to Watch conhecido, para a guarda do "-". 400 ids x 24 B = ~10 KB; a
-// lista de "quero ver" de uma pessoa real cabe com sobra.
+// Known Plan to Watch, for the "-" guard. 400 ids x 24 B = ~10 KB; a real
+// person's "want to watch" list fits with room to spare.
 #define SMK_PTW_MAX 400
 
 int simkl_ativo(void) { return simklauth_token()[0] != 0; }
@@ -30,11 +30,11 @@ const char *simkl_aviso_sem_vinculo(int querSimkl) {
 
 // ------------------------------------------------------------ JSON por nivel
 
-// Valor da chave `chave` na PROFUNDIDADE 1 do primeiro objeto de [ini,fim).
-// js_texto para no primeiro "imdb" da faixa inteira; num item de playback de
-// serie o bloco "episode" pode vir antes do "show", e num item de all-items o
-// "show" e irmao de campos como "last_watched". Ler por nivel e o que garante
-// que o titulo e o imdb sao DA OBRA. *vi/*vf delimitam o valor cru.
+// Value of key `chave` at DEPTH 1 of the first object in [ini,fim).
+// js_texto stops at the first "imdb" of the whole span; in a series playback item the
+// "episode" block may come before the "show", and in an all-items item the
+// "show" is a sibling of fields like "last_watched". Reading by level is what guarantees
+// that the title and the imdb are THE WORK'S. *vi/*vf delimit the raw value.
 static int valorRaiz(const char *ini, const char *fim, const char *chave,
                      const char **vi, const char **vf) {
   const char *p = ini;
@@ -76,15 +76,15 @@ static int valorRaiz(const char *ini, const char *fim, const char *chave,
   return 0;
 }
 
-// O objeto `chave` da raiz ("show", "movie", "episode"). 0 quando falta ou e
-// null — all-items manda "next_to_watch": null e playback pode nao ter
+// The `chave` object at the root ("show", "movie", "episode"). 0 when missing or
+// null — all-items sends "next_to_watch": null and playback may have no
 // "episode".
 static int objetoRaiz(const char *ini, const char *fim, const char *chave,
                       const char **oi, const char **of) {
   return valorRaiz(ini, fim, chave, oi, of) && **oi == '{';
 }
 
-// Titulo, ano e ids.imdb de um objeto de obra (show/movie/anime). 0 sem imdb.
+// Title, year and ids.imdb of a work object (show/movie/anime). 0 without imdb.
 static int lerObra(const char *oi, const char *of, CatItem *d, char *imdb,
                    size_t nImdb) {
   const char *ii, *ifim;
@@ -92,8 +92,8 @@ static int lerObra(const char *oi, const char *of, CatItem *d, char *imdb,
   js_texto_raiz_em(oi, of, "title", d->titulo, sizeof d->titulo);
   if (objetoRaiz(oi, of, "ids", &ii, &ifim))
     js_texto(ii, ifim, "imdb", imdb, nImdb);
-  // Um id que nao e "tt..." nao serve a ninguem aqui: metahub, Cinemeta e os
-  // addons indexam pelo IMDb. Recusar na leitura evita um card sem arte.
+  // An id that is not "tt..." is of no use to anyone here: metahub, Cinemeta and the
+  // addons index by IMDb. Refusing at read time avoids a card without art.
   if (imdb[0] != 't' || imdb[1] != 't') { imdb[0] = 0; return 0; }
   { int ano = (int)js_num(oi, of, "year", 0.0);
     if (ano > 1800) snprintf(d->meta, sizeof d->meta, "%d", ano); }
@@ -120,10 +120,10 @@ int simkl_ler_playback(const char *json, CatItem *dst, long long *ids, int max) 
     if (serie) {
       int t = 0, e = 0;
       if (!objetoRaiz(p, f, "episode", &ei, &ef)) continue;
-      // ANIME SO COM A NUMERACAO DO TVDB. A doc: "Anime episodes return both
+      // ANIME ONLY WITH TVDB NUMBERING. The doc: "Anime episodes return both
       // AniDB episode numbers (season, number) and TVDB numbers (tvdb_season,
-      // tvdb_number)". O resto do app fala TVDB; o AniDB poria o card no
-      // episodio errado — pior que nao mostrar.
+      // tvdb_number)". The rest of the app speaks TVDB; AniDB would put the card on the
+      // wrong episode — worse than not showing it.
       t = (int)js_num(ei, ef, "tvdb_season", 0.0);
       e = (int)js_num(ei, ef, "tvdb_number", 0.0);
       if (!anime && (t <= 0 || e <= 0)) {
@@ -141,15 +141,15 @@ int simkl_ler_playback(const char *json, CatItem *dst, long long *ids, int max) 
       snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
       snprintf(d->tipo, sizeof d->tipo, "movie");
     }
-    // `progress` e porcentagem em float (0-100, "45.5"). Os limites de 1% a
-    // 90% sao aplicados em montarContinuar, igual para as tres fontes.
+    // `progress` is a percentage as a float (0-100, "45.5"). The limits of 1% to
+    // 90% are applied in montarContinuar, the same for the three sources.
     if (valorRaiz(p, f, "progress", &vi, &vf)) d->progresso = (int)atof(vi);
     if (js_texto_raiz_em(p, f, "paused_at", quando, sizeof quando))
       d->retomadoMs = js_ms_iso(quando);
     if (ids) {
-      // O "id" da RAIZ e o do registro de playback — o que DELETE
-      // /sync/playback/{id} pede. "64bit integer" na doc: atof guarda inteiro
-      // exato ate 2^53, e o id do Simkl esta longe disso.
+      // The ROOT's "id" is the playback record's — what DELETE
+      // /sync/playback/{id} asks for. "64bit integer" in the doc: atof stores integers
+      // exactly up to 2^53, and Simkl's id is far from that.
       ids[n] = valorRaiz(p, f, "id", &vi, &vf) ? (long long)atof(vi) : 0;
     }
     n++;
@@ -161,8 +161,8 @@ int simkl_ler_assistindo(const char *json, CatItem *dst, int max) {
   const char *p;
   int n = 0;
   if (!json || !dst) return 0;
-  // Sem nada em "watching" o Simkl responde `null` ou `{}` — js_array devolve
-  // NULL e o laco nem comeca.
+  // With nothing in "watching" Simkl responds `null` or `{}` — js_array returns
+  // NULL and the loop doesn't even start.
   for (p = js_array(json, NULL, "shows"); p && *p == '{' && n < max;
        p = js_prox(js_fim(p))) {
     const char *f = js_fim(p), *oi, *of;
@@ -170,7 +170,7 @@ int simkl_ler_assistindo(const char *json, CatItem *dst, int max) {
     char imdb[24], prox[16] = "", quando[40] = "";
     int t = 0, e = 0;
     memset(d, 0, sizeof *d);
-    // "S01E05". Em dia com o que foi ao ar vem null, e ai nao ha o que seguir.
+    // "S01E05". When caught up with what has aired it comes null, and then there is nothing to follow.
     if (!js_texto_raiz_em(p, f, "next_to_watch", prox, sizeof prox)) continue;
     if (sscanf(prox, "S%dE%d", &t, &e) != 2 || t <= 0 || e <= 0) continue;
     if (!objetoRaiz(p, f, "show", &oi, &of)) continue;
@@ -180,8 +180,8 @@ int simkl_ler_assistindo(const char *json, CatItem *dst, int max) {
     d->progresso = 0;
     snprintf(d->imdb, sizeof d->imdb, "%s:%d:%d", imdb, t, e);
     snprintf(d->tipo, sizeof d->tipo, "series");
-    // O instante do "a seguir" e o do ULTIMO EPISODIO VISTO, como no Trakt
-    // (ult[].quandoMs): e ele que diz quando a pessoa mexeu nesta serie.
+    // The "up next" instant is that of the LAST EPISODE WATCHED, as on Trakt
+    // (ult[].quandoMs): it is what says when the person touched this series.
     if (js_texto_raiz_em(p, f, "last_watched_at", quando, sizeof quando))
       d->retomadoMs = js_ms_iso(quando);
     n++;
@@ -204,8 +204,8 @@ int simkl_ler_plantowatch(const char *json, int serie, CatItem *dst, int max) {
     snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
     snprintf(d->tipo, sizeof d->tipo, "%s", serie ? "series" : "movie");
     d->naLista = 1;
-    // O mesmo acabamento de trakt_lista: arte deterministica pelo IMDb, sem
-    // um GET por item, e o genero de sempre para a legenda do cartaz.
+    // The same finish as trakt_lista: deterministic art by IMDb, without
+    // a GET per item, and the usual genre for the poster's caption.
     arte_metahub_preencher(d);
     snprintf(d->genero, sizeof d->genero, "%s",
              i18n(serie ? "Programa de TV" : "Filme"));
@@ -233,9 +233,9 @@ int simkl_corpo_lista(char *dst, size_t tam, const char *imdb,
   k = dp ? (size_t)(dp - imdb) : strlen(imdb);
   if (k >= sizeof id) return 0;
   memcpy(id, imdb, k); id[k] = 0;
-  // Filme e serie em vetores separados, como no Trakt: o id do IMDb resolvido
-  // no escopo errado casa outro titulo, ou nenhum. Anime vai em "shows" — a
-  // doc do add-to-list e do history/remove aceita os dois ali.
+  // Movie and series in separate vectors, as on Trakt: an IMDb id resolved
+  // in the wrong scope matches another title, or none. Anime goes in "shows" — the
+  // doc for add-to-list and history/remove accepts both there.
   w = snprintf(dst, tam,
                adicionar ? "{\"%s\":[{\"to\":\"plantowatch\",\"ids\":{\"imdb\":\"%s\"}}]}"
                          : "{\"%s\":[{\"ids\":{\"imdb\":\"%s\"}}]}",
@@ -247,14 +247,14 @@ const char *simkl_rota_lista(int adicionar) {
   return adicionar ? "/sync/add-to-list" : "/sync/history/remove";
 }
 
-// ------------------------------------------------------------ historico (visto)
+// ------------------------------------------------------------ history (watched)
 //
-// Corpos de /sync/history e /sync/history/remove. Ver simkl.h para as rotas e a
-// fonte; aqui so a montagem, pura, para o teste conferir texto contra texto.
+// Bodies of /sync/history and /sync/history/remove. See simkl.h for the routes and the
+// source; here only the assembly, pure, so the test can check text against text.
 
-// Anexa com snprintf e diz se coube. `*u` avanca; estourou, o corpo inteiro e
-// recusado (0) em vez de sair cortado — JSON pela metade o servidor le como
-// 400, ou pior, como outro titulo.
+// Appends with snprintf and says whether it fit. `*u` advances; if it overflowed, the whole body is
+// refused (0) instead of coming out cut off — half a JSON the server reads as
+// 400, or worse, as another title.
 static int anexar(char *dst, size_t tam, size_t *u, const char *fmt, int a, int b) {
   int w;
   if (*u >= tam) return 0;
@@ -284,9 +284,9 @@ int simkl_corpo_historico_eps(char *dst, size_t tam, const char *imdb,
   { int w = snprintf(dst, tam, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"},\"seasons\":[", id);
     if (w < 0 || (size_t)w >= tam) return 0;
     u = (size_t)w; }
-  // AGRUPA POR TEMPORADA sem assumir ordem, como trakt_episodios_marcar: o
-  // lote "ate aqui" atravessa temporadas e cada uma tem de aparecer UMA vez.
-  // Sem watched_at: a doc diz que o servidor usa a hora do pedido.
+  // GROUPS BY SEASON without assuming order, like trakt_episodios_marcar: the
+  // "up to here" batch crosses seasons and each one has to appear ONCE.
+  // Without watched_at: the doc says the server uses the request's time.
   for (i = 0; i < qtd; i++) {
     int primEp = 1;
     if (feita[i]) continue;
@@ -313,17 +313,17 @@ int simkl_corpo_historico_titulo(char *dst, size_t tam, const char *imdb,
   int i, serie = tipo && !strcmp(tipo, "series");
   if (!dst || !tam || !baseImdb(imdb, id, sizeof id)) return 0;
   if (!serie || visto) {
-    // Filme (os dois sentidos) e serie marcada: o objeto so com ids. Para
-    // serie, a guia mark-as-watched: "Drop both seasons and episodes" marca
-    // todo episodio.
+    // Movie (both directions) and marked series: the object with ids only. For
+    // a series, the mark-as-watched guide: "Drop both seasons and episodes" marks
+    // every episode.
     int w = snprintf(dst, tam, "{\"%s\":[{\"ids\":{\"imdb\":\"%s\"}}]}",
                      serie ? "shows" : "movies", id);
     return w > 0 && (size_t)w < tam;
   }
-  // DESMARCAR SERIE SEM TEMPORADAS APAGA A SERIE DA BIBLIOTECA do Simkl (aviso
-  // da pagina remove-from-history). Com a lista de temporadas, cada entrada sem
-  // `episodes` e expandida pelo servidor e a serie fica na biblioteca. Sem
-  // temporada conhecida nao ha corpo seguro: 0, e nada e mandado.
+  // UNMARKING A SERIES WITHOUT SEASONS DELETES THE SERIES FROM SIMKL'S LIBRARY (warning
+  // on the remove-from-history page). With the list of seasons, each entry without
+  // `episodes` is expanded by the server and the series stays in the library. Without a
+  // known season there is no safe body: 0, and nothing is sent.
   if (!temporadas || nt < 1) return 0;
   { int w = snprintf(dst, tam, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"},\"seasons\":[", id);
     if (w < 0 || (size_t)w >= tam) return 0;
@@ -340,10 +340,10 @@ const char *simkl_rota_historico(int visto) {
 
 // ------------------------------------------------------------ transporte
 
-// Um pedido a api. `consulta` vai DEPOIS dos tres parametros obrigatorios.
-// `metodo`: 'G' GET, 'P' POST, 'D' DELETE. O token entra so no cabecalho, e
-// nada aqui imprime a URL — o client_id nao e segredo, mas o costume do app e
-// logar so o caminho (ver rede_url_publica).
+// A request to the api. `consulta` goes AFTER the three mandatory parameters.
+// `metodo`: 'G' GET, 'P' POST, 'D' DELETE. The token goes only in the header, and
+// nothing here prints the URL — the client_id is not a secret, but the app's habit is
+// to log only the path (see rede_url_publica).
 static char *pedir(char metodo, const char *caminho, const char *consulta,
                    const char *corpo, int *st) {
   char url[640], cid[200], nome[120], aut[400];
@@ -378,7 +378,7 @@ static char *pegar(const char *caminho, const char *consulta, int *st) {
   return r;
 }
 
-// Assinatura barata de um corpo (FNV-1a). 0 = sem corpo.
+// Cheap signature of a body (FNV-1a). 0 = no body.
 static unsigned long assinar(const char *s) {
   unsigned long h = 1469598103UL;
   if (!s || !*s) return 0;
@@ -390,26 +390,26 @@ static unsigned long assinar(const char *s) {
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 
-// Registros de playback da ultima leitura (chave composta -> id), para o
-// DELETE, e os ids "tt:S:E" que sao "a seguir". Tabelas laterais pela mesma
-// razao de trakt.c: sizeof(CatItem) e o cabecalho do cache em disco.
+// Playback records from the last read (composite key -> id), for the
+// DELETE, and the "tt:S:E" ids that are "up next". Side tables for the same
+// reason as trakt.c: sizeof(CatItem) is the header of the on-disk cache.
 static struct { char chave[28]; long long id; } play[SMK_PLAY_MAX];
 static int nPlay;
 static char proxIds[SMK_PLAY_MAX][28];
 static int nProx;
-// Plan to Watch conhecido: o que a ultima leitura trouxe e o que o "+" daqui
-// pos depois dela. E so a guarda do "-" (ver simkl.h).
+// Known Plan to Watch: what the last read brought and what the "+" here
+// put in after it. It is only the "-" guard (see simkl.h).
 static char ptw[SMK_PTW_MAX][24];
 static int nPtw;
 
-// CACHE PELO /sync/activities. A doc e explicita: "For continuous sync, do NOT
-// call /sync/all-items on a timer", e ameaca suspender o client_id. A regra
-// aqui e a mais simples que a cumpre: o corpo das atividades e guardado por
-// assinatura; igual ao da ultima leitura = nada mudou em lista nenhuma, e os
-// corpos guardados valem. As atividades custam um GET pequeno por ciclo, que e
-// o que a doc chama de "the cheapest call in the API". Nao usa date_from: as
-// listas lidas aqui (watching, plantowatch) sao pequenas, e o incremental
-// exigiria guardar e fundir o estado entre arranques.
+// CACHE BY /sync/activities. The doc is explicit: "For continuous sync, do NOT
+// call /sync/all-items on a timer", and threatens to suspend the client_id. The rule
+// here is the simplest one that complies: the activities body is kept by
+// signature; equal to the last read's = nothing changed in any list, and the
+// stored bodies are valid. Activities cost one small GET per cycle, which is
+// what the doc calls "the cheapest call in the API". It doesn't use date_from: the
+// lists read here (watching, plantowatch) are small, and incremental would
+// require storing and merging state across startups.
 static unsigned long assCw, assPtw;
 static char *corpoPlay, *corpoAssist, *corpoPtwFilmes, *corpoPtwSeries;
 
@@ -472,8 +472,8 @@ int simkl_continuar(CatItem *saida, int max) {
     cPlay = pegar("/sync/playback", NULL, &st);
     cAssist = pegar("/sync/all-items/shows/watching", NULL, &st);
     pthread_mutex_lock(&trava);
-    // So guarda o par inteiro: meia resposta valendo como "nada mudou" ate a
-    // proxima atividade seria uma fileira desfalcada por horas.
+    // Only stores the whole pair: half a response counting as "nothing changed" until the
+    // next activity would be a depleted row for hours.
     if (h && cPlay && cAssist) {
       trocar(&corpoPlay, strdup(cPlay));
       trocar(&corpoAssist, strdup(cAssist));
@@ -497,10 +497,10 @@ int simkl_continuar(CatItem *saida, int max) {
   nProx = 0;
   pthread_mutex_unlock(&trava);
 
-  // "A SEGUIR" disputa lugar como no Trakt: serie ja pausada nao entra de novo;
-  // com a lista cheia, entra no lugar do item mais velho se for mais novo.
-  // No heap e so durante a montagem: 64 CatItem sao ~1 MB, e isto roda uma
-  // vez por ciclo de descoberta.
+  // "UP NEXT" competes for a place as on Trakt: a series already paused doesn't come in again;
+  // with the list full, it takes the place of the oldest item if it is newer.
+  // On the heap and only during assembly: 64 CatItem are ~1 MB, and this runs once
+  // per discovery cycle.
   prox = (CatItem *)malloc(sizeof(CatItem) * SMK_PLAY_MAX);
   nP = prox ? simkl_ler_assistindo(cAssist, prox, SMK_PLAY_MAX) : 0;
   for (k = 0; k < nP; k++) {
@@ -524,7 +524,7 @@ int simkl_continuar(CatItem *saida, int max) {
   free(cPlay);
   free(cAssist);
 
-  // Mais recente primeiro: e a ordem em que a fileira corta.
+  // Most recent first: it is the order in which the row cuts.
   { int a, b;
     for (a = 1; a < n; a++) {
       CatItem t = saida[a];
@@ -534,8 +534,8 @@ int simkl_continuar(CatItem *saida, int max) {
   printf("[simkl] retomada: %d pausado(s) + %d a seguir candidato(s) -> %d\n",
          nPlay, nP, n);
   fflush(stdout);
-  // Os metadados da retomada sao resolvidos pelo addon do perfil em
-  // montarContinuar. Nao pedir Cinemeta nem exibir sua traducao provisoria.
+  // The resume metadata is resolved by the profile's addon in
+  // montarContinuar. Don't request Cinemeta nor show its provisional translation.
   return n;
 }
 
@@ -566,9 +566,9 @@ int simkl_plantowatch(CatItem *saida, int max) {
   }
   n = simkl_ler_plantowatch(cF, 0, saida, max);
   n += simkl_ler_plantowatch(cS, 1, saida + n, max - n);
-  // SO SUBSTITUI A TABELA COM AS DUAS RESPOSTAS NA MAO. Sem rede, a tabela
-  // velha continua valendo: esvazia-la faria o "-" recusar um titulo que esta
-  // la de verdade.
+  // ONLY REPLACES THE TABLE WITH BOTH RESPONSES IN HAND. Without network, the old
+  // table remains valid: emptying it would make the "-" refuse a title that is
+  // really there.
   if (cF && cS) {
     pthread_mutex_lock(&trava);
     nPtw = 0;
@@ -608,8 +608,8 @@ static void ptwMarcar(const char *id, int dentro) {
   if (dentro && i == nPtw && nPtw < SMK_PTW_MAX)
     snprintf(ptw[nPtw++], sizeof ptw[0], "%s", id);
   if (!dentro && i < nPtw) { memmove(ptw[i], ptw[i + 1], sizeof ptw[0] * (size_t)(nPtw - i - 1)); nPtw--; }
-  // A lista mudou por nossa mao: o proximo ciclo tem de reler, mesmo que as
-  // atividades cheguem ao mesmo corpo por algum atraso do servidor.
+  // The list changed by our hand: the next cycle has to re-read, even if the
+  // activities arrive at the same body due to some server delay.
   assPtw = 0;
   pthread_mutex_unlock(&trava);
 }
@@ -626,8 +626,8 @@ static void *fioLista(void *u) {
   pthread_mutex_unlock(&trava);
   ok = simkl_corpo_lista(corpo, sizeof corpo, id, tipo, adicionar);
   r = ok ? pedir('P', simkl_rota_lista(adicionar), NULL, corpo, &st) : NULL;
-  // 2xx e a unica prova. O add-to-list responde 201 com "not_found" quando
-  // nao achou o id — isso tambem e sucesso de transporte, e o log conta.
+  // 2xx is the only proof. The add-to-list responds 201 with "not_found" when
+  // it didn't find the id — that is also transport success, and the log counts it.
   ok = st >= 200 && st < 300;
   if (ok) ptwMarcar(id, adicionar);
   { const char *nf = r ? strstr(r, "\"not_found\"") : NULL;
@@ -646,7 +646,7 @@ int simkl_lista_tipo(const char *imdb, const char *tipo, int adicionar) {
   size_t k;
   if (!simkl_ativo() || !imdbValido(imdb)) { listaEstado = SMK_OP_FALHA; return 0; }
   if (!adicionar && !simkl_na_plantowatch(imdb)) {
-    // Ver simkl.h: /sync/history/remove apagaria o historico do titulo.
+    // See simkl.h: /sync/history/remove would delete the title's history.
     printf("[simkl] del %s: fora do Plan to Watch conhecido; nada mandado\n", imdb);
     fflush(stdout);
     listaEstado = SMK_OP_FALHA;
@@ -674,11 +674,11 @@ int simkl_lista_tipo(const char *imdb, const char *tipo, int adicionar) {
 
 int simkl_lista_estado(void) { return listaEstado; }
 
-// POST do historico, SINCRONO (quem chama ja esta num fio: visto.c). 2xx
-// sozinho nao prova nada: a doc manda olhar `not_found`, que volta com os
-// objetos que o servidor nao resolveu. Um `"ids"` dentro dele e titulo que o
-// Simkl nao achou pelo imdb — conta como falha, e o log diz.
-// `qtd` > 0: lote de episodios; 0: titulo inteiro (`serie` diz qual).
+// History POST, SYNCHRONOUS (the caller is already on a thread: visto.c). 2xx
+// alone proves nothing: the doc says to look at `not_found`, which comes back with the
+// objects that the server didn't resolve. An `"ids"` inside it is a title that
+// Simkl didn't find by imdb — it counts as a failure, and the log says so.
+// `qtd` > 0: batch of episodes; 0: whole title (`serie` says which).
 static int postarHistorico(const char *corpo, int visto, const char *id, int qtd, int serie) {
   char *r;
   int st = 0, ok;
@@ -735,8 +735,8 @@ static void *fioApagar(void *u) {
   free(r);
   printf("[simkl] playback remover id %lld -> %s (HTTP %d)\n", id, ok ? "ok" : "falhou", st);
   fflush(stdout);
-  // SO ESQUECE O ID SE O SERVIDOR ACEITOU, como em trakt_playback_remover: num
-  // 5xx a segunda tentativa ainda acha o id.
+  // ONLY FORGETS THE ID IF THE SERVER ACCEPTED, as in trakt_playback_remover: on a
+  // 5xx the second attempt still finds the id.
   if (ok) {
     int i;
     pthread_mutex_lock(&trava);
@@ -758,7 +758,7 @@ int simkl_playback_remover(const char *imdb) {
   pthread_mutex_lock(&trava);
   for (i = 0; i < nPlay; i++) if (!strcmp(play[i].chave, imdb)) { *id = play[i].id; break; }
   pthread_mutex_unlock(&trava);
-  if (!*id) { free(id); return 0; }   // nao veio do Simkl: nada a apagar la
+  if (!*id) { free(id); return 0; }   // didn't come from Simkl: nothing to delete there
   if (pthread_create(&t, NULL, fioApagar, id) != 0) { free(id); return 0; }
   pthread_detach(t);
   return 1;

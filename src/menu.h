@@ -1,29 +1,29 @@
-// Navegacao superior: perfil a esquerda, destinos centrais expansivos,
-// ajustes e relogio a direita.
+// Top navigation: profile on the left, expanding central destinations,
+// settings and clock on the right.
 //
-// Ele nao e uma tela: e uma camada que aparece POR CIMA do conteudo e toma o
-// D-pad enquanto esta visivel. Por isso a API foge do padrao de tela em dois
-// pontos, de proposito:
-//   - nao tem menu_encerrar: texto e icones usam os caches de text.c e gfx.c;
-//     o modulo nao possui alocacoes independentes.
-//   - nao tem menu_quer_sair: fechar o menu nunca fecha o app. O Back aqui
-//     devolve o foco ao conteudo, e quem decide sair continua sendo a home.
+// It is not a screen: it is a layer that appears ON TOP of the content and takes the
+// D-pad while visible. For that reason the API departs from the screen pattern at two
+// points, on purpose:
+//   - there is no menu_encerrar: text and icons use the caches of text.c and gfx.c;
+//     the module owns no independent allocations.
+//   - there is no menu_quer_sair: closing the menu never closes the app. Back here
+//     returns focus to the content, and who decides to quit remains the home.
 //
-// Na Home, CIMA no destaque entra na barra; ESQUERDA/DIREITA percorrem os
-// destinos e o avatar, OK escolhe e BAIXO devolve foco ao conteudo.
+// On Home, UP on the hero enters the bar; LEFT/RIGHT walk through the
+// destinations and the avatar, OK chooses and DOWN returns focus to the content.
 #ifndef NV_MENU_H
 #define NV_MENU_H
 #include <SDL2/SDL.h>
 
-// IDs estaveis dos destinos. Ajustes tem icone proprio a direita; o avatar
-// abre a lista de perfis. IDs legados ficam para chamadas internas.
+// Stable destination IDs. Settings has its own icon on the right; the avatar
+// opens the profile list. Legacy IDs remain for internal calls.
 typedef enum {
   MENU_INICIO,
   MENU_EXPLORAR,
   MENU_GUIA,
   MENU_BUSCAR,
   MENU_BIBLIOTECA,
-  // Agenda fica depois da Biblioteca na barra visivel.
+  // Agenda comes after Biblioteca in the visible bar.
   MENU_AGENDA,
   MENU_PERFIL,
   MENU_AJUSTES,
@@ -31,27 +31,27 @@ typedef enum {
   MENU_N
 } MenuDestino;
 
-// Zera destino e animacao. So e necessario se o app reinicializar a UI.
+// Resets destination and animation. Only needed if the app reinitializes the UI.
 int  menu_iniciar(void);
 
-// Expande a barra e entrega o foco a ela. Chamar ja aberta nao faz nada.
+// Expands the bar and hands focus to it. Calling it when already open does nothing.
 void menu_abrir(void);
-// Fecha sem escolher: o destaque volta para o destino atual.
+// Closes without choosing: the highlight goes back to the current destination.
 void menu_fechar(void);
 
-// 1 enquanto a barra e dona do D-pad. Vira 0 no instante da escolha, ainda com
-// a animacao de recolhimento em curso.
+// 1 while the bar owns the D-pad. Becomes 0 the instant of the choice, still with
+// the collapse animation in progress.
 int  menu_aberto(void);
 // Os destinos compactos permanecem visiveis nas telas principais.
 int  menu_visivel(void);
 
-// Destino em vigor (um MenuDestino). menu_definir_destino existe para o app
-// impor o estado inicial ou reagir a uma navegacao que nao veio da barra.
+// Destination in effect (a MenuDestino). menu_definir_destino exists for the app
+// to impose the initial state or react to a navigation that did not come from the bar.
 int  menu_destino(void);
 void menu_definir_destino(int destino);
-// 1 uma unica vez, no quadro em que o usuario escolheu um destino DIFERENTE do
-// que estava em vigor. Consome a flag: quem le, trata. Sem isso o app teria que
-// guardar o destino anterior so para descobrir que ele mudou.
+// 1 only once, in the frame in which the user chose a DIFFERENT destination from
+// the one in effect. Consumes the flag: whoever reads it, handles it. Without this the app would have to
+// store the previous destination just to find out it changed.
 int  menu_mudou_destino(void);
 // Selecionar outro perfil no menu devolve slot+1 (zero = nenhum pedido).
 int  menu_pediu_trocar_perfil(void);
@@ -61,7 +61,7 @@ const char *menu_rotulo(int destino);
 
 void menu_evento(const SDL_Event *e);
 void menu_atualizar(float dt, Uint32 agora);
-// Desenhe por ultimo: a barra flutua sobre o conteudo.
+// Draw last: the bar floats over the content.
 void menu_desenhar(Uint32 agora);
 
 #endif

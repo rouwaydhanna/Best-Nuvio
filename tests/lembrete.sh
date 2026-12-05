@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lembretes de programa do guia. Ver tests/lembrete.c.
+# Guide program reminders. See tests/lembrete.c.
 #
 #   bash tests/lembrete.sh
 set -eu

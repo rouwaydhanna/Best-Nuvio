@@ -16,23 +16,23 @@ static int    aberto, cheia, comSom;
 static int    falhouUltima;
 static GfxRect rect;
 static char   fonteAtual[1024];
-static Uint32 abertoEm;   // SDL_GetTicks da abertura da fonte atual, para o log
+static Uint32 abertoEm;   // SDL_GetTicks of the current font's opening, for the log
 
 #ifdef __EMSCRIPTEN__
-// O iframe fica ATRAS do canvas (z-index 0 contra 1 do canvas), no mesmo
-// enquadramento 16:9 que a folha de estilo da ao canvas — por isso as
-// medidas sao calculadas a partir do retangulo REAL do canvas na janela, e
-// nao de 1920x1080 diretos. `origin` no embed e o que a IFrame API exige
-// para aceitar postMessage; a origem de um wgt e "file://" ou "null", e ai
-// vai sem.
+// The iframe stays BEHIND the canvas (z-index 0 against the canvas's 1), in the
+// same 16:9 framing that the stylesheet gives the canvas — that is why the
+// measurements are computed from the canvas's REAL rectangle in the window, and
+// not directly from 1920x1080. `origin` in the embed is what the IFrame API
+// requires to accept postMessage; a wgt's origin is "file://" or "null", and
+// then it goes without.
 EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, float h, int som, float zoom, const char *proxy), {
   var id = UTF8ToString(fonte);
   var base = proxy ? UTF8ToString(proxy) : '';
-  // DOIS ELEMENTOS, um por fonte: id do YouTube -> <iframe> embed; URL http
-  // (MP4 do IMDb, trailerimdb.h) -> <video> do proprio navegador, mudo pelo
-  // atributo, sem AVPlay (o open do AVPlay custa ~1,8 s de fio principal
-  // nesta TV, e o hero troca de titulo a cada seta).
-  // Sem regex com "//" aqui: o pre-processador C le como comentario.
+  // TWO ELEMENTS, one per source: YouTube id -> <iframe> embed; http URL
+  // (IMDb MP4, trailerimdb.h) -> the browser's own <video>, muted through the
+  // attribute, without AVPlay (AVPlay's open costs ~1,8 s of main thread on this
+  // TV, and the hero changes title on every arrow press).
+  // No regex with "//" here: the C preprocessor reads it as a comment.
   var ehVideo = (id.indexOf('http://') === 0 || id.indexOf('https://') === 0);
   if (!ehVideo && !/^[A-Za-z0-9_-]{6,20}$/.test(id)) return 0;
   var T = Module.nvTrailer || (Module.nvTrailer = {
@@ -49,13 +49,14 @@ EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, floa
     if (ehVideo) {
       f = document.createElement('video');
       f.muted = !som; f.autoplay = true; f.playsInline = true; f.preload = 'auto';
-      // O elemento anterior pode emitir `error`/`ended` depois de ser
-      // removido. Publicar esse estado no objeto global fazia a sessao nova
-      // fechar ou ficar em buffering assim que A -> B -> A acontecia.
-      // DIAGNOSTICO (log 1646, Samsung 1.4.1: o C abria o HLS e depois nao
-      // havia UMA linha sobre o video). Uma linha por transicao, pelo mesmo
-      // canal do printf (window.__nvDiag -> painel, nv-log, "Enviar
-      // registro"); waiting/stalled so a primeira de cada, para nao inundar.
+      // The previous element can emit `error`/`ended` after being
+      // removed. Publishing that state to the global object made the new
+      // session close or sit in buffering as soon as A -> B -> A happened.
+      // DIAGNOSTIC (log 1646, Samsung 1.4.1: the C opened the HLS and then
+      // there was not ONE line about the video). One line per transition,
+      // through the same channel as printf (window.__nvDiag -> panel, nv-log,
+      // "Enviar registro"); waiting/stalled only the first of each, so as not
+      // to flood.
       var t0 = Date.now(), vistos = {};
       var diz = function (ev, extra) {
         if (vistos[ev]) return; vistos[ev] = 1;
@@ -81,11 +82,12 @@ EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, floa
       var pr = f.play(); if (pr && pr.catch) pr.catch(function (e) { diz('play() recusado', e && e.name ? e.name : ''); if (T.f === f && T.geracao === geracao) T.estado = -3; });
     } else {
       f = document.createElement('iframe');
-      // ERRO 153 (#136, AU7000): o embed direto de um wgt vai sem Referer e
-      // sem origem, e o YouTube responde "Video player configuration error".
-      // Com o servico de recomendacoes na build, o iframe abre a PAGINA dele
-      // (/v1/trailer/yt), que embute o player com origem https valida e
-      // repassa o postMessage. Sem o servico, o embed direto de antes.
+      // ERROR 153 (#136, AU7000): the direct embed from a wgt goes without Referer
+      // and without origin, and YouTube answers "Video player configuration
+      // error". With the recommendations service in the build, the iframe opens
+      // ITS PAGE (/v1/trailer/yt), which embeds the player with a valid https
+      // origin and relays the postMessage. Without the service, the direct embed
+      // as before.
       var viaProxy = base.indexOf('https://') === 0;
       var org = (location.origin && location.origin !== 'null' && location.origin.indexOf('http') === 0) ? '&origin=' + encodeURIComponent(location.origin) : '';
       f.src = viaProxy
@@ -101,9 +103,10 @@ EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, floa
       T.f = f; T.id = id; T.estado = -1; T.som = som; T.ehVideo = 0; T.geracao = geracao;
       T.pronto = 0;
       (document.body || document.documentElement).appendChild(f);
-      // SEM onReady EM 10 s = o player nao vai falar (rota fora do ar, erro
-      // antes da API, rede): vira erro (-3) e quem chamou anda para a
-      // proxima fonte ou fecha, em vez de deixar a tela de erro do YouTube.
+      // NO onReady IN 10 s = the player is not going to talk (route down, error
+      // before the API, network): becomes an error (-3) and the caller moves on
+      // to the next source or closes, instead of leaving YouTube's error
+      // screen.
       setTimeout(function () {
         if (T.f !== f || T.geracao !== geracao || T.pronto || T.estado === 1 || T.estado === 3) return;
         var s = '[trailer-js] g' + geracao + ' youtube sem onReady em 10 s';
@@ -113,8 +116,9 @@ EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, floa
       if (!T.ouvinte) {
         T.ouvinte = 1;
         window.addEventListener('message', function (ev) {
-          // Direto: a mensagem vem do youtube.com. Pela pagina do servico:
-          // vem da origem dele (f.nvOrigem), repassada do player la dentro.
+          // Direct: the message comes from youtube.com. Through the service's page:
+          // it comes from its origin (f.nvOrigem), relayed from the player
+          // inside.
           if (T.ehVideo || !T.f || !T.f.contentWindow || ev.source !== T.f.contentWindow ||
               T.f.nvGeracao !== T.geracao || typeof ev.data !== 'string' ||
               !(ev.origin.indexOf('youtube.com') >= 0 || (T.f.nvOrigem && ev.origin === T.f.nvOrigem))) return;
@@ -124,30 +128,32 @@ EM_JS(int, trailer_js_abrir, (const char *fonte, float x, float y, float w, floa
             T.pronto = 1;
             T.f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
           }
-          // 2/5/100/101/150/152/153: o video nao toca aqui. 153 e o da AU7000
-          // (#136), sem Referer valido. -3 e o mesmo erro do <video>: o C
-          // fecha e passa a vez, a tela de erro do YouTube nao fica.
+          // 2/5/100/101/150/152/153: the video does not play here. 153 is the AU7000's
+          // (#136), without a valid Referer. -3 is the same error as the <video>:
+          // the C closes and passes the turn, YouTube's error screen does not
+          // stay.
           if (m.event === 'onError') {
             var s = '[trailer-js] g' + T.geracao + ' youtube onError ' + m.info;
             try { console.log(s); if (window.__nvDiag) window.__nvDiag(s); } catch (e) {}
             T.estado = -3;
             return;
           }
-          if (T.estado === -3) return;   // erro e final para este elemento
+          if (T.estado === -3) return;   // error is final for this element
           if (m.event === 'infoDelivery' && m.info && typeof m.info.playerState === 'number') T.estado = m.info.playerState;
           if (m.event === 'onStateChange' && typeof m.info === 'number') T.estado = m.info;
         });
       }
-      // A IFrame API so fala depois de "listening"; mandamos ao carregar.
+      // The IFrame API only talks after "listening"; we send on load.
       f.addEventListener('load', function () {
         if (T.f !== f || T.geracao !== geracao) return;
         try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch (e) {}
       });
     }
   }
-  // `zoom` > 1 amplia o elemento em volta do centro do retangulo: o furo do
-  // canvas so deixa ver o retangulo, entao o que sobra e cortado — e o que
-  // tira as tarjas pretas de um trailer 2.39:1 dentro de um quadro 16:9.
+  // `zoom` > 1 enlarges the element around the center of the rectangle: the
+  // canvas hole only lets you see the rectangle, so what is left over is cut —
+  // and that is what removes the black bars of a 2.39:1 trailer inside a 16:9
+  // frame.
   T.f.style.left = (r.left + (x - w * (zoom - 1) / 2) * sx) + 'px';
   T.f.style.top = (r.top + (y - h * (zoom - 1) / 2) * sy) + 'px';
   T.f.style.width = (w * zoom * sx) + 'px';
@@ -184,27 +190,29 @@ EM_JS(int, trailer_js_pausado, (), {
 });
 int trailer_suportado(void) { return 1; }
 #else
-// LG (e Mac, onde video_iniciar devolve 0 e nada disto acontece): o trailer
-// e um MP4 no plano de video da TV. O volume so pode ser mexido depois de o
-// pipeline existir (mediaId), e o recorte que tira a tarja preta so depois de
-// o quadro ter tamanho — os dois ficam pendentes e trailer_atualizar aplica.
+// LG (and Mac, where video_iniciar returns 0 and none of this happens): the
+// trailer is an MP4 on the TV's video plane. The volume can only be changed
+// after the pipeline exists (mediaId), and the crop that removes the black bar
+// only after the frame has a size — both stay pending and trailer_atualizar
+// applies them.
 #include "video.h"
 static int volumePendente, recortePendente, pausado;
-// O recorte e REPETIDO nos primeiros segundos (ver reaplicarAte): o pipeline
-// desta TV prende o plano em mais de um ponto depois do load (bind do ACB,
-// `playing`), e um recorte pedido cedo demais pode ser engolido por um deles.
+// The crop is REPEATED in the first seconds (see reaplicarAte): this TV's
+// pipeline pins the plane at more than one point after the load (ACB bind,
+// `playing`), and a crop requested too early can be swallowed by one of them.
 static Uint32 reaplicarAte, reaplicarEm, tocandoDesde;
 static int quadroInteiroEnviado;
 int trailer_suportado(void) {
 #ifdef __APPLE__
   return 0;
 #else
-  // O FRACASSO NAO TRAVA, MAS TEM TETO. O deploy mata o processo e relanca
-  // em seguida, e o hub LS2 pode demorar para soltar o nome anterior; so o
-  // SUCESSO e definitivo. O recuo e o teto moram em video_iniciar_auto
-  // (lsregistro.h): sem teto, os registros 1720-1774 chamaram LSRegister a cada
-  // 15 s pela sessao inteira — 1327 recusas de PERMISSION, que nao muda
-  // sozinha. O play continua tentando (video_iniciar, pedido da pessoa).
+  // FAILURE DOES NOT LOCK, BUT HAS A CAP. The deploy kills the process and
+  // relaunches it right after, and the LS2 hub can take a while to release the
+  // previous name; only SUCCESS is definitive. The backoff and the cap live in
+  // video_iniciar_auto (lsregistro.h): without a cap, records 1720-1774 called
+  // LSRegister every 15 s for the whole session — 1327 PERMISSION refusals,
+  // which does not change by itself. Play keeps trying (video_iniciar, the
+  // person's request).
   static int sabe = 0;
   if (sabe) return 1;
   if (video_iniciar_auto()) sabe = 1;
@@ -213,14 +221,15 @@ int trailer_suportado(void) {
 }
 static void nativoAplicar(void) {
   if (!aberto) return;
-  // O uMS setVolume funciona nesta TV (provado ao contrario: sem ele o
-  // trailer tocou com som).
+  // The uMS setVolume works on this TV (proven the other way around: without it
+  // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
-  // O RECORTE SO DEPOIS DE `playing` + um respiro. E a ordem do player, a
-  // unica em que o recorte comprovadamente pega nesta TV: la o modo salvo vai
-  // ao plano no videoInfo como quadro INTEIRO e o zoom de verdade so e pedido
-  // pela pessoa com o filme ja tocando. Pedido antes de tocar, o recorte era
-  // aceito (-> 1) e ignorado (20/09/2026, meia noite de tentativas).
+  // THE CROP ONLY AFTER `playing` + a breather. It is the player's order, the
+  // only one in which the crop demonstrably takes on this TV: there the saved
+  // mode goes to the plane in the videoInfo as a WHOLE frame and the real zoom
+  // is only requested by the person with the movie already playing. Requested
+  // before playing, the crop was accepted (-> 1) and ignored (20/09/2026, a
+  // midnight of attempts).
   if (recortePendente && video_pronto() && video_largura() > 0 && video_altura() > 0 &&
       !video_tocando() && !quadroInteiroEnviado) {
     video_janela_fonte(0, 0, video_largura(), video_altura(),
@@ -233,17 +242,17 @@ static void nativoAplicar(void) {
     int vw = video_largura(), vh = video_altura();
     float z = ajustes_trailer_zoom();
     int sw, sh, sx, sy;
-    // QUADRO MATTED (Apple: 1920x804, 3836x1606) nao tem tarja embutida — a
-    // tarja e o proprio plano encaixando 2.39 em 16:9. Encher a tela e
-    // recortar as LATERAIS ate 16:9, sem o zoom fixo. Quadro 16:9 (IMDb, com
-    // a tarja dentro da imagem) leva o zoom do ajuste. "Original" (1.0) nao
-    // recorta nada em nenhum dos dois.
+    // MATTED FRAME (Apple: 1920x804, 3836x1606) has no embedded bar — the bar is
+    // the plane itself fitting 2.39 into 16:9. Fill the screen and crop the
+    // SIDES down to 16:9, without the fixed zoom. A 16:9 frame (IMDb, with the
+    // bar inside the image) gets the setting's zoom. "Original" (1.0) crops
+    // nothing in either.
     if (z <= 1.001f) { sw = vw; sh = vh; }
     else if ((float)vw / (float)vh > 1.85f) { sh = vh; sw = (int)(vh * 16.0f / 9.0f); if (sw > vw) sw = vw; }
     else { sw = (int)(vw / z); sh = (int)(vh / z); }
-    // PAR, como o player faz (player.c, aplicarAspecto): o escalonador
-    // trabalha em 4:2:0 e origem ou tamanho impar da meio pixel de croma na
-    // borda — e 803 de altura era o que saia daqui.
+    // EVEN, as the player does (player.c, aplicarAspecto): the scaler
+    // works in 4:2:0 and an odd origin or size gives half a pixel of chroma at
+    // the edge — and 803 of height was what came out of here.
     sw &= ~1; sh &= ~1;
     sx = ((vw - sw) / 2) & ~1; sy = ((vh - sh) / 2) & ~1;
     if (video_recorte_fonte())
@@ -262,17 +271,17 @@ static void nativoAplicar(void) {
 void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   int nova;
   if (!trailer_suportado() || !fonte || !fonte[0]) return;
-  // SAMSUNG E SEMPRE MUDO, tambem em tela cheia (dono, 22/09/2026: "trailer
-  // fica mudo"). A trava fica AQUI, no unico caminho ate o elemento, e nao so
-  // em quem chama: um `som` 1 esquecido num chamador novo desmutaria o embed
-  // do YouTube (mute=0) e voltaria a prometer som onde a Apple nao tem.
+  // SAMSUNG IS ALWAYS MUTED, also in full screen (owner, 22/09/2026: "trailer
+  // fica mudo"). The lock is HERE, on the only path to the element, and not just
+  // in whoever calls: a forgotten `som` 1 in a new caller would unmute the
+  // YouTube embed (mute=0) and go back to promising sound where Apple has none.
   if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;
   nova = strcmp(fonteAtual, fonte) != 0;
 #ifdef __EMSCRIPTEN__
-  // O ESTADO DE SESSAO a cada tentativa (dono: "tocou um trailer e depois
-  // nenhum toca mais"). Se algo ficasse preso aqui — elemento velho ainda
-  // aberto, falha antiga, estado JS que nao volta a -2 — esta linha mostra
-  // no registro da proxima Samsung, sem precisar de TV na mesa.
+  // THE SESSION STATE at each attempt (owner: "played a trailer and then none
+  // plays anymore"). If something stayed stuck here — an old element still open,
+  // an old failure, a JS state that does not go back to -2 — this line shows it
+  // in the next Samsung's log, without needing a TV on the desk.
   if (nova) {
     printf("[trailer] tentativa: aberto=%d cheia=%d falhou=%d estado=%d anterior=%.40s\n",
            aberto, cheia, falhouUltima, trailer_js_estado(), fonteAtual[0] ? fonteAtual : "-");
@@ -329,7 +338,7 @@ int trailer_aberto(void)  { return aberto; }
 int trailer_cheia(void)   { return aberto && cheia; }
 int trailer_tocando(void) {
 #ifdef __EMSCRIPTEN__
-  // 1 = PLAYING, 3 = BUFFERING (ja ha imagem), na IFrame API.
+  // 1 = PLAYING, 3 = BUFFERING (there is already an image), in the IFrame API.
   int e = aberto ? trailer_js_estado() : -2;
   return e == 1 || e == 3;
 #else
@@ -360,28 +369,30 @@ int trailer_evento(const SDL_Event *e) {
 #endif
     return 1;
   }
-  return 1;   // em tela cheia o resto do teclado nao vai a pagina de tras
+  return 1;   // in full screen the rest of the keyboard does not go to the page behind
 }
 
 void trailer_atualizar(Uint32 agora) {
   (void)agora;
 #ifdef __EMSCRIPTEN__
-  // TRANSICAO DO ESTADO como o C a ve (-1 criado, 1 tocando, 3 buffering,
-  // 0 fim, -3 erro, -2 sem elemento), com o tempo desde a abertura. Com o
-  // `[trailer-js]` do elemento ao lado, o registro diz se o video falhou, se
-  // ficou sem `playing` ou se quem fechou foi a tela. So na borda: 1 linha
-  // por mudanca, nao por quadro.
+  // STATE TRANSITION as the C sees it (-1 created, 1 playing, 3 buffering,
+  // 0 end, -3 error, -2 no element), with the time since opening. With the
+  // element's `[trailer-js]` next to it, the log says whether the video failed,
+  // whether it stayed without `playing`, or whether the screen was what closed
+  // it. Only on the edge: 1 line per change, not per frame.
   { static int visto = -2;
     int e = aberto ? trailer_js_estado() : -2;
     if (e != visto) {
-      // `agora` vem do inicio do quadro e abertoEm de SDL_GetTicks no meio
-      // dele: no quadro da abertura a diferenca e negativa, vira 0.
+      // `agora` comes from the start of the frame and abertoEm from SDL_GetTicks in
+      // the middle of it: in the opening frame the difference is negative, it
+      // becomes 0.
       Sint32 ms = abertoEm ? (Sint32)(agora - abertoEm) : 0;
       printf("[trailer] estado %d -> %d +%dms\n", visto, e, ms > 0 ? (int)ms : 0);
       fflush(stdout);
       visto = e;
     } }
-  // Acabou (0 = ENDED) ou falhou (-3, so o <video>): fecha e a arte volta.
+  // Ended (0 = ENDED) or failed (-3, only the <video>): closes and the art comes
+  // back.
   if (aberto && trailer_js_estado() == -3) {
     falhouUltima = 1;
     trailer_fechar();
@@ -390,7 +401,7 @@ void trailer_atualizar(Uint32 agora) {
   if (!aberto) return;
   video_bombear();
   nativoAplicar();
-  // Acabou ou a fonte falhou: fecha e a pagina volta a arte.
+  // Ended or the source failed: closes and the page goes back to the art.
   if (video_terminou() || video_falhou()) {
     falhouUltima = video_falhou() ? 1 : 0;
     trailer_fechar();

@@ -1,48 +1,48 @@
-// BUSCAS RECENTES da tela de Busca (dono, 22/09/2026: "temos que salvar na
-// pagina de buscas as ultimas buscas para facilitar").
+// RECENT SEARCHES on the Search screen (owner, 22/09/2026: "we have to save the
+// latest searches on the search page to make things easier").
 //
-// Por que existe: no teclado em grade cada letra custa ~5 toques de D-pad, entao
-// "stranger things" sao ~80 toques. Refazer a mesma busca amanha tem de custar
-// UM toque (direita + OK), nao 80.
+// Why it exists: on the grid keyboard each letter costs ~5 D-pad taps, so
+// "stranger things" is ~80 taps. Redoing the same search tomorrow must cost
+// ONE tap (right + OK), not 80.
 //
-// REGRAS, e cada uma tem o seu porque:
-//   - POR PERFIL (buscas-p<N>.txt; buscas.txt para perfil <= 0), como
-//     fileirasui-p<N>.txt e bibliotecaui-p<N>.txt: o que o filho buscou nao
-//     aparece na tela do pai, e vice-versa.
-//   - NO MAXIMO BUSCASREC_MAX (10), MAIS RECENTE PRIMEIRO: 10 pilulas de ~200 px
-//     cabem em 3 linhas na faixa de 1300 px a direita do teclado; mais que isso
-//     empurraria o "Limpar" para fora da tela e viraria arquivo morto.
-//   - SEM DUPLICATA: termo repetido SOBE para o topo. A comparacao ignora caixa
-//     e espacos nas pontas ("Matrix " == "matrix"), porque o teclado da tela e
-//     o fisico produzem a mesma busca com grafias diferentes.
-//   - SO TERMOS COM >= 2 CARACTERES (depois de aparar), a mesma regua de
-//     refiltrar() em busca.c: com uma letra a busca nem roda.
-//   - NAO SOBE PARA A CONTA: e historico DESTE aparelho. Mas sair da conta
-//     apaga (buscasrec_esquecer, chamado por sync_esquecer_usuario), senao a
-//     proxima pessoa veria o que a anterior buscou.
+// RULES, and each one has its why:
+//   - PER PROFILE (buscas-p<N>.txt; buscas.txt for profile <= 0), like
+//     fileirasui-p<N>.txt and bibliotecaui-p<N>.txt: what the child searched for does not
+//     appear on the parent's screen, and vice versa.
+//   - AT MOST BUSCASREC_MAX (10), MOST RECENT FIRST: 10 pills of ~200 px
+//     fit in 3 rows in the 1300 px strip to the right of the keyboard; more than that
+//     would push the "Limpar" off screen and turn into a dead archive.
+//   - NO DUPLICATES: a repeated term MOVES UP to the top. The comparison ignores case
+//     and spaces at the ends ("Matrix " == "matrix"), because the on-screen keyboard and
+//     the physical one produce the same search with different spellings.
+//   - ONLY TERMS WITH >= 2 CHARACTERS (after trimming), the same yardstick as
+//     refiltrar() in busca.c: with one letter the search does not even run.
+//   - DOES NOT GO UP TO THE ACCOUNT: it is history of THIS device. But logging out of the account
+//     erases it (buscasrec_esquecer, called by sync_esquecer_usuario), otherwise the
+//     next person would see what the previous one searched for.
 //
-// Quem decide QUANDO uma busca "foi feita" e busca.c, nao este modulo: aqui so
-// ha a lista e o disco. Nada aqui e chamado de fio de trabalho.
+// Who decides WHEN a search "was done" is busca.c, not this module: here there
+// is only the list and the disk. Nothing here is called from a worker thread.
 #ifndef NV_BUSCASREC_H
 #define NV_BUSCASREC_H
 
 #define BUSCASREC_MAX   10
 #define BUSCASREC_TERMO 48   // = BU_MAX_CONSULTA de busca.c (47 bytes + NUL)
 
-// Quantos termos o perfil ATIVO tem. Recarrega do disco sozinho quando
-// perfis_ativo() mudou desde a ultima leitura.
+// How many terms the ACTIVE profile has. Reloads from disk by itself when
+// perfis_ativo() changed since the last read.
 int         buscasrec_n(void);
-// Termo i (0 = mais recente), ou "" fora da faixa. Ponteiro valido ate a
-// proxima chamada que mude a lista.
+// Term i (0 = most recent), or "" out of range. Pointer valid until the
+// next call that changes the list.
 const char *buscasrec_termo(int i);
-// Registra uma busca feita. Devolve 1 se o termo entrou (ou subiu), 0 se foi
-// recusado (curto demais). Grava no disco na hora.
+// Records a search done. Returns 1 if the term went in (or moved up), 0 if it was
+// refused (too short). Writes to disk immediately.
 int         buscasrec_registrar(const char *termo);
-// Remove o termo i do perfil ativo. Grava na hora.
+// Removes term i from the active profile. Writes immediately.
 void        buscasrec_remover(int i);
-// Remove todos os termos do perfil ativo (apaga o arquivo).
+// Removes all terms of the active profile (deletes the file).
 void        buscasrec_limpar(void);
-// Logout: apaga o arquivo de TODOS os perfis (0..16) e a lista em memoria.
+// Logout: deletes the file of ALL profiles (0..16) and the in-memory list.
 void        buscasrec_esquecer(void);
 
 #endif

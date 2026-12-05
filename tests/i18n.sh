@@ -1,11 +1,11 @@
 #!/bin/bash
-# A TABELA RESPONDE, ESTA ORDENADA, E NAO FALTA NINGUEM.
+# THE TABLE ANSWERS, IS SORTED, AND NOBODY IS MISSING.
 #
-# Sao tres perguntas diferentes e o issue #12 tropecou nas tres em rodadas
-# distintas: chave ausente (texto em portugues na tela), tabela fora de ordem
-# (busca binaria erra calada) e frase montada com snprintf (a string final
-# nunca casa com chave). tests/idioma.c cobre as duas primeiras;
-# tools/varredura-i18n.py cobre a terceira e reencontra a primeira sozinha.
+# These are three different questions and issue #12 stumbled on all three in
+# separate rounds: missing key (Portuguese text on screen), out-of-order table
+# (binary search misses silently) and a sentence built with snprintf (the final string
+# never matches a key). tests/idioma.c covers the first two;
+# tools/varredura-i18n.py covers the third and finds the first again on its own.
 set -eu
 cd "$(dirname "$0")/.."
 cc tests/idioma.c src/idioma.c -Isrc -I/opt/homebrew/include \

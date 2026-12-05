@@ -3,10 +3,10 @@
 #include <string.h>
 #include <strings.h>
 
-// Tabela com ACENTO — e nome de idioma na tela, nao identificador. Traz os
-// codigos de tres letras (ISO 639-2) alem dos de duas, porque MKV de release
-// etiqueta quase sempre com os de tres. Estava dentro de video.c, privada;
-// addons.c mantinha uma versao propria com tres idiomas. Uma so agora.
+// Table WITH ACCENTS — and it is a language name on screen, not an identifier. It carries the
+// three-letter codes (ISO 639-2) besides the two-letter ones, because release MKVs
+// almost always tag with the three-letter ones. It was inside video.c, private;
+// addons.c kept its own version with three languages. Only one now.
 static const struct { const char *cod, *nome; } NOMES[] = {
   { "pt", "Português" },  { "pob", "Português (Brasil)" }, { "por", "Português" },
   { "pt-br", "Português (Brasil)" }, { "pt_br", "Português (Brasil)" },
@@ -48,14 +48,14 @@ const char *ling_nome(const char *c) {
   if (!c || !*c) return "";
   for (i = 0; i < NOMES_N; i++)
     if (!strcasecmp(c, NOMES[i].cod)) return NOMES[i].nome;
-  // Sem nome na tabela, devolve o CODIGO EM MAIUSCULAS — e o que o app web faz
-  // quando nao sabe nomear ("ENG", "POR"). Mostrar o codigo diz alguma coisa;
-  // cair em "Legenda 3" nao diz nada.
+  // With no name in the table, it returns the CODE IN UPPERCASE — it is what the web app does
+  // when it does not know how to name ("ENG", "POR"). Showing the code says something;
+  // falling to "Legenda 3" says nothing.
   //
-  // RODIZIO DE BUFFERS, e nao um `static char` unico: com um so, duas chamadas
-  // na MESMA expressao devolvem o mesmo ponteiro. O teste pegou isso valendo
-  // "glg" == "cat", porque a comparacao acontecia depois das duas escritas.
-  // Tambem afeta qualquer printf com dois idiomas.
+  // BUFFER ROTATION, and not a single `static char`: with only one, two calls
+  // in the SAME expression return the same pointer. The test caught this when
+  // "glg" == "cat" held, because the comparison happened after both writes.
+  // It also affects any printf with two languages.
   { static char cx[4][16]; static int giro;
     char *d = cx[giro++ & 3];
     size_t k;
@@ -65,10 +65,10 @@ const char *ling_nome(const char *c) {
     return d; }
 }
 
-// Codigo canonico de FAMILIA, para que uma preferencia por "pt" aceite a faixa
-// etiquetada "pob", "por" ou "pt-BR". Pedir portugues e receber "nao ha
-// legenda" porque o arquivo diz "pob" seria absurdo para quem assiste — a
-// distincao regional importa na hora de ORDENAR, nao na de aceitar.
+// Canonical FAMILY code, so that a preference for "pt" accepts the track
+// tagged "pob", "por" or "pt-BR". Asking for Portuguese and receiving "there is no
+// subtitle" because the file says "pob" would be absurd for whoever is watching — the
+// regional distinction matters when SORTING, not when accepting.
 static const char *familia(const char *c) {
   static const struct { const char *cod, *fam; } F[] = {
     { "pob","pt" },{ "por","pt" },{ "ptb","pt" },{ "pt-br","pt" },{ "pt_br","pt" },{ "br","pt" },
@@ -83,7 +83,7 @@ static const char *familia(const char *c) {
   size_t i;
   for (i = 0; i < sizeof F / sizeof *F; i++)
     if (!strcasecmp(c, F[i].cod)) return F[i].fam;
-  // "pt-BR" generico: o que vem antes do tracinho ja e a familia.
+  // Generic "pt-BR": what comes before the dash is already the family.
   { static char base[4][8]; static int giro;
     char *d = base[giro++ & 3];
     size_t k;
@@ -100,14 +100,14 @@ const char *ling_grupo_codigo(const char *c) {
       !strcasecmp(c, "pt-br") || !strcasecmp(c, "pt_br")) return "pt-br";
   if (!strcasecmp(c, "pt-pt") || !strcasecmp(c, "pt_pt") ||
       !strcasecmp(c, "ptpt")) return "pt-pt";
-  // Os demais pares ISO 639-1/2 (en/eng, es/spa...) e variantes BCP-47
-  // compartilham uma familia. familia usa buffers rotativos para desconhecidos:
-  // quem guarda o resultado deve copia-lo antes da proxima chamada.
+  // The other ISO 639-1/2 pairs (en/eng, es/spa...) and BCP-47 variants
+  // share a family. familia uses rotating buffers for unknowns:
+  // whoever keeps the result must copy it before the next call.
   return familia(c);
 }
 
-// Duas etiquetas sao o MESMO idioma quando a familia coincide. Codigo que a
-// tabela nao conhece cai na comparacao crua, sem inventar parentesco.
+// Two tags are the SAME language when the family matches. A code that the
+// table does not know falls to the raw comparison, without inventing kinship.
 int ling_casa(const char *codigo, const char *pref) {
   if (!pref || !*pref) return 1;            // sem preferencia: passa tudo
   if (!codigo || !*codigo) return 0;
@@ -120,9 +120,9 @@ int ling_casa(const char *codigo, const char *pref) {
 static char contaLeg[16], contaLeg2[16], contaAud[16];
 static char localLeg[16], localAud[16];
 
-// As sentinelas do web viram vazio (= sem filtro) ou "none" (= nenhuma).
-// "DEVICE"/"DEFAULT"/"ORIGINAL" dizem "deixe o arquivo decidir", que deste lado
-// e exatamente nao filtrar.
+// The web's sentinels become empty (= no filter) or "none" (= none).
+// "DEVICE"/"DEFAULT"/"ORIGINAL" say "let the file decide", which on this side is
+// exactly not filtering.
 static void guardar(char *dest, size_t n, const char *v) {
   if (!v || !*v) { dest[0] = 0; return; }
   if (!strcasecmp(v, "off") || !strcasecmp(v, "device") ||
@@ -134,28 +134,28 @@ static void guardar(char *dest, size_t n, const char *v) {
 void ling_conta_legenda(const char *v)  { guardar(contaLeg,  sizeof contaLeg,  v); }
 void ling_conta_legenda2(const char *v) { guardar(contaLeg2, sizeof contaLeg2, v); }
 void ling_conta_audio(const char *v)    { guardar(contaAud,  sizeof contaAud,  v); }
-// A escolha LOCAL preserva o "*": "Todas" e uma decisao ("nao filtre"), nao a
-// ausencia de decisao. Tratar as duas como vazio fazia escolher "Todas" cair de
-// volta na preferencia da conta — ou seja, o ajuste nao obedecia.
+// The LOCAL choice preserves the "*": "Todas" is a decision ("do not filter"), not the
+// absence of a decision. Treating both as empty made choosing "Todas" fall back
+// to the account's preference — that is, the setting did not obey.
 static void guardarLocal(char *dest, size_t n, const char *v) {
   if (v && !strcmp(v, "*")) { snprintf(dest, n, "*"); return; }
-  // "~" pelo mesmo motivo do "*": e uma DECISAO ("o original deste titulo"), e
-  // deixar a conta sobrescrever faria o ajuste nao obedecer.
+  // "~" for the same reason as the "*": it is a DECISION ("this title's original"), and
+  // letting the account override it would make the setting not obey.
   if (v && !strcmp(v, "~")) { snprintf(dest, n, "~"); return; }
   guardar(dest, n, v);
 }
 void ling_local_legenda(const char *v)  { guardarLocal(localLeg, sizeof localLeg, v); }
 void ling_local_audio(const char *v)    { guardarLocal(localAud, sizeof localAud, v); }
 
-// A escolha desta TV ganha da conta. Quem mexeu no aparelho quis mexer AQUI, e
-// ver a proxima sincronizacao desfazer isso e o tipo de comportamento que faz a
-// pessoa parar de confiar no ajuste.
-// O IDIOMA ORIGINAL DO TITULO QUE ESTA ABERTO AGORA.
+// This TV's choice beats the account's. Whoever touched the device wanted to touch it HERE, and
+// seeing the next sync undo that is the kind of behavior that makes the
+// person stop trusting the setting.
+// THE ORIGINAL LANGUAGE OF THE TITLE THAT IS OPEN RIGHT NOW.
 //
-// Quem sabe disso e a ficha do TMDB (extras_idioma_original), e quem abre o
-// titulo e quem avisa. Este arquivo nao consulta ninguem de proposito: ele e a
-// politica de idioma e nao a fonte do dado — fazer linguas.c incluir extras.h
-// amarraria a tabela de idiomas ao pedido de rede da tela de titulo.
+// Who knows this is the TMDB record (extras_idioma_original), and whoever opens the
+// title is who notifies. This file does not query anyone on purpose: it is the
+// language policy and not the data source — making linguas.c include extras.h
+// would tie the language table to the title screen's network request.
 static char origAtual[8];
 void ling_definir_original(const char *cod) {
   if (!cod || !*cod) { origAtual[0] = 0; return; }
@@ -164,60 +164,60 @@ void ling_definir_original(const char *cod) {
 const char *ling_original(void) { return origAtual; }
 
 static const char *emVigor(const char *local, const char *conta) {
-  if (!local[0]) return conta;      // sem escolha local: a conta manda
-  if (local[0] == '*') return "";   // "Todas": sem filtro, e a conta nao volta
-  // "Original": vale o idioma DESTE titulo. Sem ele — titulo aberto direto da
-  // home, ou TMDB que nao respondeu — devolve "" e o comportamento e o de
-  // sempre: nao trocar de faixa. Chutar um idioma aqui seria pior que nao
-  // trocar, porque a pessoa nao teria como saber que foi o app que escolheu.
+  if (!local[0]) return conta;      // no local choice: the account rules
+  if (local[0] == '*') return "";   // "Todas": no filter, and the account does not come back
+  // "Original": THIS title's language applies. Without it — title opened straight from the
+  // home, or TMDB that did not answer — it returns "" and the behavior is the
+  // usual: do not switch track. Guessing a language here would be worse than not
+  // switching, because the person would have no way of knowing the app chose it.
   if (local[0] == '~') return origAtual;
   return local;
 }
 const char *ling_legenda(void)  { return emVigor(localLeg, contaLeg); }
-// A secundaria so existe na conta: a tela oferece uma escolha, nao duas.
+// The secondary only exists in the account: the screen offers one choice, not two.
 const char *ling_legenda2(void) { return localLeg[0] ? "" : contaLeg2; }
 const char *ling_audio(void)    { return emVigor(localAud, contaAud); }
 
 // ------------------------------------------------------------ lista da UI
 
-// A LISTA COBRE TODA A TABELA DE NOMES, e nao um recorte de doze idiomas.
+// THE LIST COVERS THE WHOLE TABLE OF NAMES, not a cut of twelve languages.
 //
-// O recorte anterior parava em "hi" e deixava de fora sueco, holandes, polones,
-// turco, tcheco, grego, hebraico e mais — todos com nome nesta mesma tabela e
-// todos aceitos por ling_casa. O efeito e o do relato do Reddit: um usuario
-// sueco abre Ajustes, nao encontra "Sueco" para escolher, e fica com o que a
-// conta trouxe. Nao havia motivo tecnico para o recorte; a linha de Ajustes
-// percorre a lista com esquerda/direita e nao tem teto proprio (ver
-// LING_MAX_OPC em ajustes.c, que acompanha este tamanho).
+// The previous cut stopped at "hi" and left out Swedish, Dutch, Polish,
+// Turkish, Czech, Greek, Hebrew and more — all with a name in this same table and
+// all accepted by ling_casa. The effect is that of the Reddit report: a Swedish
+// user opens Settings, does not find "Sueco" to choose, and is stuck with what the
+// account brought. There was no technical reason for the cut; the Settings row
+// runs through the list with left/right and has no cap of its own (see
+// LING_MAX_OPC in ajustes.c, which follows this size).
 //
-// ORDEM: os tres primeiros sao os idiomas com mais legenda publicada no acervo
-// que este app consulta, e depois vem o resto por nome. Ordenar tudo por nome
-// poria "Alemão" na frente de "Português" numa lista de trinta itens navegada
-// tecla por tecla.
+// ORDER: the first three are the languages with the most subtitles published in the catalog
+// this app queries, and then comes the rest by name. Sorting everything by name
+// would put "Alemão" ahead of "Português" in a thirty-item list navigated
+// key by key.
 static const char *OPCOES_COD[] = {
   "", "*",
   "pt", "en", "es",
   "de", "ar", "zh", "da", "ko", "fr", "el", "he", "nl", "hi", "hu", "id",
   "it", "ja", "no", "pl", "ro", "ru", "sv", "th", "cs", "tr", "uk", "vi", "fi",
-  // "~" = ORIGINAL DO TITULO. Nao e um idioma: e "descubra qual e o idioma
-  // deste filme e toque esse". Quem resolve e ling_definir_original(), chamado
-  // por quem abre o titulo; aqui so mora o marcador.
+  // "~" = TITLE ORIGINAL. It is not a language: it is "find out which language this
+  // movie is in and play that". Who resolves it is ling_definir_original(), called
+  // by whoever opens the title; only the marker lives here.
   //
-  // ELE FICA NO FIM, E ISSO NAO E ESTETICA — E COMPATIBILIDADE. O ajustes.txt
-  // grava o INDICE da opcao, nao o codigo ("aud_lingua 2"), entao inserir um
-  // item no meio desta lista REINTERPRETA o arquivo de quem ja atualizou:
-  // na 1.1.2 o "~" entrou no indice 2 e todo mundo que tinha audio "Portugues"
-  // (2) passava a ter "Original", quem tinha "Ingles" (3) passava a ter
-  // "Portugues", e assim por diante nos 28 idiomas — em audio E em legenda,
-  // que leem a MESMA lista. Foi pego na revisao antes de publicar.
+  // IT STAYS AT THE END, AND THIS IS NOT AESTHETICS — IT IS COMPATIBILITY. ajustes.txt
+  // stores the option's INDEX, not the code ("aud_lingua 2"), so inserting an
+  // item in the middle of this list REINTERPRETS the file of whoever already updated:
+  // in 1.1.2 the "~" went in at index 2 and everyone who had "Portugues"
+  // (2) audio started to have "Original", whoever had "Ingles" (3) started to have
+  // "Portugues", and so on through the 28 languages — in audio AND in subtitles,
+  // which read the SAME list. It was caught in review before publishing.
   //
-  // REGRA PARA QUEM MEXER AQUI: item novo entra NO FIM. Reordenar ou inserir no
-  // meio exige migracao do ajustes.txt, que hoje nao tem marca de versao.
+  // RULE FOR WHOEVER TOUCHES THIS: a new item goes AT THE END. Reordering or inserting in the
+  // middle requires a migration of ajustes.txt, which today has no version mark.
   "~"
 };
-// Se alguem acrescentar idioma depois do "~", o indice gravado deixa de bater
-// com LING_OPC_ORIGINAL e o padrao de audio vira outra coisa em silencio. Isto
-// quebra o build em vez de deixar passar.
+// If someone adds a language after the "~", the stored index stops matching
+// LING_OPC_ORIGINAL and the audio default silently becomes something else. This
+// breaks the build instead of letting it slide.
 typedef char nv_checa_indice_original[
   (sizeof OPCOES_COD / sizeof *OPCOES_COD) == LING_OPC_ORIGINAL + 1 ? 1 : -1];
 int ling_opcao_n(void) { return (int)(sizeof OPCOES_COD / sizeof *OPCOES_COD); }
@@ -225,10 +225,10 @@ const char *ling_opcao_codigo(int i) {
   return (i >= 0 && i < ling_opcao_n()) ? OPCOES_COD[i] : "";
 }
 
-// A selecao multipla usa os mesmos idiomas do ajuste singular, mas separa as
-// variantes de portugues. O codigo generico "pt" de um addon sem regiao e
-// mantido quando qualquer variante e favorita: nao ha como inferir a regiao.
-// 28 idiomas (indices 2..29) mais pt-PT cabem em int positivo (bits 0..28).
+// The multiple selection uses the same languages as the single setting, but separates the
+// Portuguese variants. The generic code "pt" of an addon without a region is
+// kept when any variant is a favorite: there is no way to infer the region.
+// 28 languages (indices 2..29) plus pt-PT fit in a positive int (bits 0..28).
 static int favoritos = -1;
 int ling_favorito_n(void) { return LING_OPC_ORIGINAL - 2 + 1; }
 const char *ling_favorito_codigo(int i) {
@@ -268,17 +268,17 @@ int ling_legenda_auto(const char *pref,
                       const char *const *emb, int nEmb, int embFechado,
                       const char *const *add, int nAdd, int addFechado) {
   int i;
-  // Sem preferencia nao ha o que ligar: "sem filtro" nao e "ligue qualquer
-  // uma". E "none" e a pessoa pedindo NENHUMA — ligar seria desobedecer.
+  // With no preference there is nothing to turn on: "no filter" is not "turn on any
+  // one". And "none" is the person asking for NONE — turning one on would be disobeying.
   if (!pref || !*pref || !strcasecmp(pref, "none")) return LING_AUTO_NADA;
-  // EMBUTIDA PRIMEIRO: vem do proprio arquivo, entao o tempo das falas bate com
-  // este corte. A do addon e um arquivo de outra pessoa para outro release.
-  // Faixa sem etiqueta ("") nunca casa: ling_casa so aceita tudo quando a
-  // PREFERENCIA e vazia, e aqui ela nao e.
+  // EMBEDDED FIRST: it comes from the file itself, so the timing of the lines matches
+  // this cut. The addon's is someone else's file for another release.
+  // A track with no tag ("") never matches: ling_casa only accepts everything when the
+  // PREFERENCE is empty, and here it is not.
   for (i = 0; i < nEmb; i++)
     if (emb[i] && emb[i][0] && ling_legenda_visivel(emb[i]) && ling_casa(emb[i], pref)) return i;
-  // Os idiomas embutidos ainda podem chegar (a sonda do MKV nao voltou): pular
-  // para o addon agora trocaria a legenda certa do arquivo por uma de fora.
+  // The embedded languages may still arrive (the MKV probe has not come back): jumping
+  // to the addon now would swap the file's right subtitle for an outside one.
   if (!embFechado) return LING_AUTO_ESPERA;
   for (i = 0; i < nAdd; i++)
     if (add[i] && add[i][0] && ling_legenda_visivel(add[i]) && ling_casa(add[i], pref)) return nEmb + i;

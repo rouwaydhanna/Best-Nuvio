@@ -1,4 +1,4 @@
-// A arte escolhida a mao, por titulo e por perfil. Ver arteescolha.h.
+// The hand-picked art, per title and per profile. See arteescolha.h.
 #include "arteescolha.h"
 #include "dados.h"
 #include <stdio.h>
@@ -9,7 +9,7 @@ typedef struct {
   char id[40];
   char fundo[ARTEESC_URL];
   char logo[ARTEESC_URL];
-  unsigned ordem;          // quando entrou/mudou: a menor sai com a tabela cheia
+  unsigned ordem;          // when it entered/changed: the smallest one leaves when the table is full
 } ArteEsc;
 
 static ArteEsc tab[ARTEESC_MAX];
@@ -18,14 +18,14 @@ static int carregado;
 static int perfil;
 static unsigned relogio;
 
-// INDICE POR HASH, refeito a cada escrita. Escrita e rara (um OK na tela de
-// escolha); leitura e varias por quadro. 512 posicoes para 160 entradas deixa
-// a sondagem linear em uma ou duas posicoes.
+// HASH INDEX, rebuilt on every write. Writing is rare (one OK on the choice
+// screen); reading happens several times per frame. 512 slots for 160 entries
+// keeps linear probing to one or two positions.
 #define ARTEESC_SLOTS 512
 static short slot[ARTEESC_SLOTS];
 
-// Ate onde arteesc_esquecer varre, como FONTEPREF_PERFIS: arquivo que nao
-// existe custa um dados_apagar que falha.
+// How far arteesc_esquecer sweeps, like FONTEPREF_PERFIS: a file that does not
+// exist costs a failing dados_apagar.
 #define ARTEESC_PERFIS 16
 
 static const char *arquivo(int p) {
@@ -56,7 +56,8 @@ void arteesc_chave(const char *id, char *dst, size_t n) {
   if (!n) return;
   dst[0] = 0;
   if (!id || !id[0]) return;
-  // tt corta no primeiro ':'; o resto ("kitsu:7442:3", "tmdb:m123") no segundo.
+  // tt cuts at the first ':'; the rest ("kitsu:7442:3", "tmdb:m123") at the
+// second.
   corte = (id[0] == 't' && id[1] == 't') ? 1 : 2;
   while (id[i] && i + 1 < n) {
     if (id[i] == ':' && ++doisPontos >= corte) break;
@@ -86,11 +87,11 @@ static char *campo(char **p) {
   return ini;
 }
 
-// Url so entra se for http(s) ou um caminho do pacote/virtual conhecido: uma
-// linha estragada no disco nao pode virar pedido de textura de lixo.
+// A url only gets in if it is http(s) or a known package/virtual path: a
+// corrupted line on disk must not turn into a texture request for garbage.
 static int urlValida(const char *u) {
-  // Escolhas antigas desta fonte nao devem prender o titulo em uma arte
-  // virtual que o app ja nao resolve.
+  // Old choices of this source must not trap the title in a virtual art
+  // that the app no longer resolves.
   static const char antiga[] = "https://nuvio.invalid/arte/fanart/";
   if (u && !strncmp(u, antiga, sizeof antiga - 1)) return 0;
   return u && (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7) ||
@@ -115,7 +116,7 @@ void arteesc_iniciar(void) {
       id = campo(&p);
       fundo = campo(&p);
       logo = p ? p : (char *)"";
-      { size_t L = strlen(logo);            // CRLF de quem editou a mao
+      { size_t L = strlen(logo);            // CRLF from someone who edited by hand
         if (L && logo[L - 1] == '\r') logo[L - 1] = 0; }
       if (!urlValida(fundo)) fundo = (char *)"";
       if (!urlValida(logo)) logo = (char *)"";
@@ -146,7 +147,7 @@ void arteesc_esquecer(void) {
   int p;
   for (p = 0; p <= ARTEESC_PERFIS; p++) dados_apagar(arquivo(p));
   nTab = 0;
-  carregado = 1;   // o disco agora nao tem nada
+  carregado = 1;   // the disk now has nothing
   reindexar();
 }
 
@@ -167,7 +168,7 @@ const char *arteesc_fundo(const char *id) {
   char k[40];
   int i;
   if (!carregado) arteesc_iniciar();
-  if (!nTab) return NULL;               // o caso da home: sai aqui
+  if (!nTab) return NULL;               // the home case: leaves here
   arteesc_chave(id, k, sizeof k);
   i = achar(k);
   return i >= 0 && tab[i].fundo[0] ? tab[i].fundo : NULL;
@@ -195,7 +196,7 @@ static int definir(const char *id, int qual, const char *url) {
   if (url && (!urlValida(url) || strlen(url) >= ARTEESC_URL)) return 0;
   i = achar(k);
   if (i < 0) {
-    if (!url) return 0;                  // Automatico que ja era Automatico
+    if (!url) return 0;                  // Automatic that was already Automatic
     if (nTab < ARTEESC_MAX) i = nTab++;
     else {                               // cheia: sai a mais antiga
       int j;
@@ -212,7 +213,7 @@ static int definir(const char *id, int qual, const char *url) {
   }
   snprintf(qual ? e->logo : e->fundo, ARTEESC_URL, "%s", url ? url : "");
   e->ordem = ++relogio;
-  if (!e->fundo[0] && !e->logo[0]) {     // as duas no Automatico: sai a linha
+  if (!e->fundo[0] && !e->logo[0]) {     // both on Automatic: the line goes away
     tab[i] = tab[--nTab];
   }
   reindexar();

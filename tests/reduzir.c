@@ -1,10 +1,11 @@
-// tex_reduzir: media de area, nao vizinho mais proximo.
+// tex_reduzir: area average, not nearest neighbor.
 //
 //   bash tests/reduzir.sh
 //
-// O que se conferia a olho no #54 ("hero lavado e serrilhado") vira numero:
-// um xadrez de 1 pixel reduzido tem de virar cinza uniforme; o vizinho mais
-// proximo do SDL_BlitScaled devolve 0 ou 255 conforme a coluna que sobrou.
+// What was checked by eye in #54 ("washed-out and jagged hero") becomes a
+// number: a 1-pixel checkerboard when reduced must become uniform gray; the
+// nearest neighbor of SDL_BlitScaled returns 0 or 255 depending on the column
+// that was left.
 #include <SDL2/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,7 +40,7 @@ int main(void) {
     CONFERE(fora == 0, "xadrez: %d pixels longe do cinza (vizinho mais proximo?)", fora);
     SDL_FreeSurface(r);
   }
-  // O que o SDL_BlitScaled faria, para deixar registrado o contraste.
+  // What SDL_BlitScaled would do, to record the contrast.
   { SDL_Surface *m = SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_ABGR8888);
     SDL_SetSurfaceBlendMode(a, SDL_BLENDMODE_NONE);
     SDL_BlitScaled(a, NULL, m, NULL);
@@ -49,8 +50,8 @@ int main(void) {
     SDL_FreeSurface(m); }
   SDL_FreeSurface(a);
 
-  // 2. Fonte RGB24 (como sai do decoder JPEG), degrade horizontal 3000 -> 640:
-  //    saida monotona e proxima do degrade.
+  // 2. RGB24 source (as it comes out of the JPEG decoder), horizontal gradient
+  //    3000 -> 640: monotonic output close to the gradient.
   SDL_Surface *b = SDL_CreateRGBSurfaceWithFormat(0, 3000, 30, 24, SDL_PIXELFORMAT_RGB24);
   for (int y = 0; y < b->h; y++)
     for (int x = 0; x < b->w; x++) {
@@ -73,8 +74,8 @@ int main(void) {
   }
   SDL_FreeSurface(b);
 
-  // 3. Alpha pesado: celula com metade transparente-preta e metade
-  //    branca-opaca sai BRANCA com alpha 127, nao cinza.
+  // 3. Heavy alpha: a cell with half transparent-black and half
+  //    opaque-white comes out WHITE with alpha 127, not gray.
   SDL_Surface *c = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 32, SDL_PIXELFORMAT_ABGR8888);
   for (int y = 0; y < 4; y++)
     for (int x = 0; x < 4; x++) {
@@ -90,7 +91,7 @@ int main(void) {
   } else CONFERE(0, "alpha: NULL");
   SDL_FreeSurface(c);
 
-  // 4. Indexada (PNG com paleta): converte inteira e reduz.
+  // 4. Indexed (palette PNG): converts whole and reduces.
   SDL_Surface *d = SDL_CreateRGBSurfaceWithFormat(0, 8, 8, 8, SDL_PIXELFORMAT_INDEX8);
   { SDL_Color pal[2] = { {10, 20, 30, 255}, {110, 120, 130, 255} };
     SDL_SetPaletteColors(d->format->palette, pal, 0, 2);
@@ -100,7 +101,7 @@ int main(void) {
   if (r) {
     const unsigned char *q = px(r, 0, 0), *q2 = px(r, 1, 0);
     CONFERE(q[0] == 10 && q[1] == 20 && q[2] == 30, "indexada esquerda: %d %d %d", q[0], q[1], q[2]);
-    // direita: 3 de 4 colunas cor 0, 1 de 4 cor 1 -> 10+25=35, 20+25=45, 30+25=55
+    // right: 3 of 4 columns color 0, 1 of 4 color 1 -> 10+25=35, 20+25=45, 30+25=55
     CONFERE(q2[0] == 35 && q2[1] == 45 && q2[2] == 55, "indexada direita: %d %d %d", q2[0], q2[1], q2[2]);
     SDL_FreeSurface(r);
   } else CONFERE(0, "indexada: NULL");

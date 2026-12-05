@@ -1,5 +1,6 @@
-// Teste das rotas /v1/trailer/* (src/trailer.js) em Node puro, sem wrangler e
-// sem rede: o fetch do IMDb e um duble que registra o que recebeu.
+// Test of the /v1/trailer/* routes (src/trailer.js) in plain Node, without
+// wrangler and without network: the IMDb fetch is a double that records what
+// it received.
 //
 //   node servidor/recomendacoes/teste-trailer.mjs
 import assert from "node:assert/strict";
@@ -37,7 +38,7 @@ ok("imdb: 403 do IMDb vira 502 (nao repassa pagina de erro)", r.status === 502);
 r = await rotaTrailerImdb(U("/v1/trailer/imdb?id=tt0903747"), async () => { throw new Error("x"); });
 ok("imdb: rede caida vira 502", r.status === 502);
 
-// cache da borda: segundo pedido nao sai
+// edge cache: the second request does not go out
 {
   const mapa = new Map();
   const cache = { match: async (k) => mapa.get(k.url)?.clone(), put: async (k, v) => { mapa.set(k.url, v); } };

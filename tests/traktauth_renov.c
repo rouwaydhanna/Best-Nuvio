@@ -1,15 +1,14 @@
-// traktauth_carregar com access token vencido no papel.
+// traktauth_carregar with an access token expired on paper.
 //
-// O relato: "o Trakt demora para aparecer". A cadeia inteira do atraso era:
-// token morto definido no arranque -> primeiro ciclo de descoberta sai pedindo
-// com ele -> cada chamada espera o 401 voltar -> a recusa marca a credencial ->
-// a renovacao so disparava depois de 60 s de uptime (ultimaRenovacao nascia 0
-// e a guarda lia isso como "tentei no instante zero") -> so entao o
-// desc_repetir remontava as fileiras. Dois ciclos de descoberta mais um minuto
-// de espera parada.
+// The report: "Trakt takes a while to show up". The whole chain of the delay was:
+// dead token set at startup -> first discovery cycle goes out asking with it ->
+// each call waits for the 401 to come back -> the refusal marks the credential ->
+// the renewal only fired after 60 s of uptime (ultimaRenovacao was born 0 and the
+// guard read that as "I tried at instant zero") -> only then did desc_repetir
+// reassemble the rows. Two discovery cycles plus a minute of idle waiting.
 //
-// O conserto: vencido no papel + refresh na mao = nao definir o token (as
-// chamadas falham de graca, local) e renovar ja no primeiro passo.
+// The fix: expired on paper + refresh in hand = do not set the token (calls fail
+// for free, locally) and renew right on the first step.
 #include "traktauth.h"
 #include <assert.h>
 #include <pthread.h>
@@ -42,7 +41,7 @@ const char *nuvem_trakt_cliente(void) { return "cliente-teste"; }
 const char *nuvem_trakt_segredo(void) { return "segredo-teste"; }
 
 char *dados_ler(const char *nome) {
-  // O vinculo e por perfil (trakt-p<N>.txt); o carregar le o do perfil 1.
+  // The link is per profile (trakt-p<N>.txt); carregar reads profile 1's.
   if (!strcmp(nome, "trakt-p1.txt") && arquivoTrakt[0]) return strdup(arquivoTrakt);
   return NULL;
 }
@@ -100,22 +99,22 @@ static int renovou(void)  { return nPostar > 0; }
 int main(void) {
   long agora = (long)time(NULL);
 
-  // 1. TOKEN VENCIDO + REFRESH: nao define o morto, renova no primeiro passo
-  //    (agoraMs=1000 — bem antes dos 60 s que a guarda antiga exigia).
+  // 1. EXPIRED TOKEN + REFRESH: does not set the dead one, renews on the first step
+  //    (agoraMs=1000 — well before the 60 s that the old guard required).
   zera();
   snprintf(arquivoTrakt, sizeof arquivoTrakt,
            "MORTO\tcliente-teste\tR1\t%ld\t60\t0", agora - 3600);
   assert(traktauth_carregar() == 1);
-  assert(nDefinir == 0);                       // token morto nao vai para a rede
+  assert(nDefinir == 0);                       // dead token does not go to the network
   rodaAte(renovou, 3000);
-  assert(nPostar == 1);                        // refresh saiu sem esperar o 401
+  assert(nPostar == 1);                        // refresh went out without waiting for the 401
   rodaAte(definiu, 3000);
   assert(nDefinir == 1 && !strcmp(definidoToken, "NOVO"));
   assert(nRepetir == 1);                       // home remontada com Trakt vivo
   assert(traktauth_estado() == TRA_LIGADO);
   printf("ok  token vencido: renova no primeiro passo, sem definir o morto\n");
 
-  // 2. TOKEN AINDA VALIDO: caminho de sempre, sem pedido de renovacao.
+  // 2. TOKEN STILL VALID: the usual path, with no renewal request.
   zera();
   snprintf(arquivoTrakt, sizeof arquivoTrakt,
            "VIVO\tcliente-teste\tR1\t%ld\t7776000\t0", agora);
@@ -125,16 +124,16 @@ int main(void) {
   assert(nPostar == 0);                        // nenhum posto saiu
   printf("ok  token valido: define na hora, sem renovar\n");
 
-  // 3. VENCIDO MAS SEM REFRESH: define mesmo assim — o 401 do primeiro ciclo
-  //    e quem derruba para INVALIDO, como antes.
+  // 3. EXPIRED BUT WITHOUT REFRESH: sets it anyway — the first cycle's 401 is what
+  //    knocks it down to INVALIDO, as before.
   zera();
   snprintf(arquivoTrakt, sizeof arquivoTrakt,
            "MORTO\tcliente-teste\t\t%ld\t60\t0", agora - 3600);
   assert(traktauth_carregar() == 1);
-  assert(nDefinir == 1);                       // sem refresh, nao ha o que antecipar
+  assert(nDefinir == 1);                       // without a refresh, there is nothing to anticipate
   printf("ok  vencido sem refresh: define e deixa o 401 derrubar\n");
 
-  // 4. ARQUIVO ANTIGO (2 colunas): sem datas, sem refresh — comportamento velho.
+  // 4. OLD FILE (2 columns): no dates, no refresh — old behavior.
   zera();
   snprintf(arquivoTrakt, sizeof arquivoTrakt, "VELHO\tcliente-teste");
   assert(traktauth_carregar() == 1);

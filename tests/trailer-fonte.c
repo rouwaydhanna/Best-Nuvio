@@ -1,18 +1,18 @@
-// A ESCOLHA DA FONTE DO TRAILER (trailerfonte.c), sem rede, sem tela e com as
-// DUAS plataformas no mesmo binario: `tizen` e argumento, nao #ifdef, entao o
-// que a Samsung faria e provado no Mac tambem.
+// THE TRAILER SOURCE CHOICE (trailerfonte.c), without network, without screen and
+// with BOTH platforms in the same binary: `tizen` is an argument, not an #ifdef,
+// so what Samsung would do is proved on the Mac too.
 //
-// Cobre as tres decisoes do dono de 22/09/2026:
-//   - Samsung nunca pede trailer com som (e o OK em tela cheia nao troca de
-//     fonte por causa de som);
-//   - cada valor de "Fonte do trailer" tenta SO a fonte dele;
-//   - Automatico mantem a ordem de hoje, Apple -> IMDb -> YouTube, esperando a
-//     Apple responder antes de passar a vez.
+// Covers the owner's three decisions of 22/09/2026:
+//   - Samsung never asks for a trailer with sound (and OK in full screen does not
+//     switch source because of sound);
+//   - each value of "Fonte do trailer" tries ONLY its own source;
+//   - Automatic keeps today's order, Apple -> IMDb -> YouTube, waiting for Apple
+//     to answer before passing the turn.
 #include "../src/trailerfonte.h"
 #include <stdio.h>
 #include <string.h>
 
-// trailerfonte.c le o ajuste por esta funcao; aqui ela e um numero do teste.
+// trailerfonte.c reads the setting through this function; here it is a number of the test.
 static int ajusteTeste;
 int ajustes_trailer_fonte(void) { return ajusteTeste; }
 
@@ -22,7 +22,7 @@ static void confere(const char *nome, int ok) {
   if (!ok) falhas++;
 }
 
-// Todas as fontes com trailer e ja respondidas.
+// All the sources with a trailer and already answered.
 static TrailerCandidatos todas(void) {
   TrailerCandidatos c;
   memset(&c, 0, sizeof c);
@@ -48,7 +48,7 @@ int main(void) {
   confere("Samsung nunca pede com som", trailerfonte_com_som(1) == 0);
   confere("LG continua com som na tela cheia", trailerfonte_com_som(0) == 1);
 
-  // --- Automatico: a ordem de hoje, filtrada pelo que a TV toca
+  // --- Automatic: today's order, filtered by what the TV plays
   n = trailerfonte_ordem(TRF_AUTO, 0, o);
   confere("LG automatico: Apple -> IMDb", n == 2 && o[0] == TRF_APPLE && o[1] == TRF_IMDB);
   n = trailerfonte_ordem(TRF_AUTO, 1, o);
@@ -62,30 +62,30 @@ int main(void) {
     snprintf(nome, sizeof nome, "%s automatico: Apple primeiro com todas", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_AUTO, tz, &c, &u) == TRF_APPLE && !strcmp(u, c.apple));
 
-    // A Apple ainda nao respondeu: a proxima NAO ganha por chegar antes.
+    // Apple has not answered yet: the next one does NOT win by arriving first.
     c = todas(); c.apple = NULL; c.appleRespondeu = 0;
     snprintf(nome, sizeof nome, "%s automatico: espera a Apple responder", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_AUTO, tz, &c, NULL) == -1);
 
-    // A Apple respondeu sem trailer: passa a vez a proxima da plataforma.
+    // Apple answered with no trailer: the platform's next one gets the turn.
     c.appleRespondeu = 1;
     snprintf(nome, sizeof nome, "%s automatico: Apple vazia cede a vez", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_AUTO, tz, &c, &u) == (tz ? TRF_YOUTUBE : TRF_IMDB));
 
-    // A Apple deu erro no elemento: mesma coisa, sem reabrir a mesma URL.
+    // Apple gave an error on the element: same thing, without reopening the same URL.
     c = todas(); c.appleFalhou = 1;
     snprintf(nome, sizeof nome, "%s automatico: Apple com erro cede a vez", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_AUTO, tz, &c, &u) == (tz ? TRF_YOUTUBE : TRF_IMDB));
     snprintf(nome, sizeof nome, "%s automatico: depois da Apple vem a proxima", tz ? "Samsung" : "LG");
     confere(nome, trailerfonte_depois(TRF_AUTO, tz, TRF_APPLE) == (tz ? TRF_YOUTUBE : TRF_IMDB));
 
-    // Ninguem tem: sem trailer (e nao espera para sempre).
+    // Nobody has one: no trailer (and it does not wait forever).
     memset(&c, 0, sizeof c);
     c.appleRespondeu = c.imdbRespondeu = c.youtubeRespondeu = 1;
     snprintf(nome, sizeof nome, "%s automatico: ninguem tem, sem trailer", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_AUTO, tz, &c, NULL) == 0);
 
-    // --- Fonte fixa: SO ela
+    // --- Fixed source: ONLY it
     c = todas();
     snprintf(nome, sizeof nome, "%s Apple fixa: abre Apple", tz ? "Samsung" : "LG");
     confere(nome, escolhe(TRF_APPLE, tz, &c, &u) == TRF_APPLE);
@@ -118,8 +118,8 @@ int main(void) {
     }
   }
 
-  // --- Samsung COM o servico de recomendacoes (#136): o IMDb passa a existir
-  // la, entre a Apple e o YouTube — tudo no <video> do app antes do iframe.
+  // --- Samsung WITH the recommendations service (#136): IMDb now exists
+  // there, between Apple and YouTube — all in the app's <video> before the iframe.
   confere("sem NV_REC_URL no teste, IMDb fora da Samsung", trailerfonte_imdb_tizen() == 0);
   trailerfonte_definir_imdb_tizen(1);
   n = trailerfonte_ordem(TRF_AUTO, 1, o);
@@ -143,7 +143,7 @@ int main(void) {
   confere("Samsung com servico: IMDb fixo toca", escolhe(TRF_IMDB, 1, &c, &u) == TRF_IMDB);
   trailerfonte_definir_imdb_tizen(0);
 
-  // Atalho do build: le o ajuste gravado.
+  // Build shortcut: reads the stored setting.
   ajusteTeste = TRF_YOUTUBE;
   confere("trailerfonte_ajuste le o ajuste", trailerfonte_ajuste() == TRF_YOUTUBE);
 

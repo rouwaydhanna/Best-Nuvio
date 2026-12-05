@@ -1,17 +1,17 @@
-// Cartao de NOVIDADES DA 1.3.1 — uma pagina: a arte ficou mais rapida, e o
-// cartao diz QUANTO, porque foi medido.
+// Card of NOVIDADES OF 1.3.1 — one page: the art got faster, and the
+// card says HOW MUCH, because it was measured.
 //
-// POR QUE EXISTE: a regra em RELEASE.md, e uma excecao consciente a outra
-// regra da casa — "nada de 'mais rapido' na tela sem medicao". Aqui os
-// numeros SAO a medicao, feita na OLED65C9 do dono em 19/09/2026 com a linha
-// "[tex] decode lento" do log, antes e depois, na mesma navegacao. Numero que
-// nao foi medido nao entra; por isso a ficha do titulo (dois fios paralelos)
-// e descrita sem cifra — a rede da TV estava degradada no dia da medicao.
+// WHY IT EXISTS: the rule in RELEASE.md, and a conscious exception to another
+// house rule — "no 'faster' on screen without measurement". Here the
+// numbers ARE the measurement, made on the owner's OLED65C9 on 19/09/2026 with the
+// "[tex] decode lento" line from the log, before and after, in the same navigation. A number that
+// was not measured does not go in; that is why the title sheet (two parallel
+// threads) is described without a figure — the TV's network was degraded on the day of the measurement.
 //
-// A FIGURA sao tres barras "antes/depois", desenhadas com gfx_cor. Nao ha
-// SVG no app; e o mesmo molde de novidades13.c.
+// THE FIGURE is three "before/after" bars, drawn with gfx_cor. There is no
+// SVG in the app; it is the same mold as novidades13.c.
 //
-// A MARCA E POR CONTEUDO: "novidades-131.txt".
+// THE MARKER IS PER CONTENT: "novidades-131.txt".
 #include "novidades131.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -76,10 +76,10 @@ void novidades131_atualizar(float dt, Uint32 agora) {
                        aberto ? N131_ABRIR_MS : N131_FECHAR_MS);
 }
 
-// --- FIGURA: tres medicoes, antes e depois -----------------------------------
+// --- FIGURE: three measurements, before and after ---------------------------
 
-// Uma medicao: rotulo, valor de antes, valor de depois, e as barras em
-// proporcao. `escala` e o valor que enche a barra (o "antes" e sempre 100%).
+// One measurement: label, before value, after value, and the bars in
+// proportion. `escala` is the value that fills the bar (the "before" is always 100%).
 static float medicao(float x, float y, float w, const char *rotulo,
                      const char *antes, const char *depois, float razao, float a) {
   float ar, ag, ab, bw = w - 150.0f, h = 14.0f;
@@ -92,8 +92,8 @@ static float medicao(float x, float y, float w, const char *rotulo,
   { TxtLinha t = txt_linha(TXT_CAPTION2, antes, 170, 174, 184, 255);
     txt_desenhar_alpha(t, x + bw + 14.0f, y - 6.0f, a); }
   y += 26.0f;
-  // Depois: barra de acento, na proporcao medida (nunca menor que 6 px, para
-  // o "12 ms" nao sumir do lado do "1212").
+  // After: accent bar, in the measured proportion (never smaller than 6 px, so
+  // the "12 ms" does not vanish next to the "1212").
   { float dw = bw * razao; if (dw < 6.0f) dw = 6.0f;
     gfx_cor((GfxRect){ x, y, dw, h }, 0.5f, ar, ag, ab, a); }
   { TxtLinha t = txt_linha(TXT_CAPTION2, depois, 246, 247, 252, 255);
@@ -138,10 +138,10 @@ void novidades131_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N131_X, N131_Y + dy, N131_W, N131_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N131_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

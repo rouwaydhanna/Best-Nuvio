@@ -4,30 +4,30 @@
 #include <stdlib.h>
 #include <string.h>
 
-// TRES REGRAS, na ordem em que valem a pena.
+// THREE RULES, in the order in which they are worth it.
 //
-// 1. metahub `background`: JA E 1920x1080 e custa 850 KB. Medido em 17/09 com
-//    curl: /background/medium/, /big/, /large/ e /original/ devolvem o MESMO
-//    arquivo, byte a byte. (Medido em 20/09: /background/small/ EXISTE e e
-//    outro arquivo, 480x270 e 12 KB — tex_cache.c usa isso no Tizen para
-//    card.) Quando o
-//    item tem id do IMDb e nao tem fundo melhor, esta url e deterministica e
-//    pode ser montada sem consultar ninguem.
-// 2. TMDB `w1280` -> `original`: a escada do TMDB para backdrop e
-//    w300/w780/w1280/original, sem nada entre 1280 e 3840. Para o desenho de
-//    1920 o w1280 amplia 1,5x; `original` e o unico caminho para pixel de
-//    verdade. O decode e limitado a 1920 pelo teto do cache (tex_obter_hero),
-//    entao o custo e o download e a decodificacao, nao a memoria da textura.
-// 3. O que ja esta la. Inclui o cartaz, que a home desenha CONTIDO no lado
-//    direito em vez de esticar — ver desenhaArteHero.
+// 1. metahub `background`: it is ALREADY 1920x1080 and costs 850 KB. Measured
+//    on 17/09 with curl: /background/medium/, /big/, /large/ and /original/
+//    return the SAME file, byte for byte. (Measured on 20/09: /background/small/
+//    EXISTS and is another file, 480x270 and 12 KB — tex_cache.c uses it on
+//    Tizen for cards.) When the
+//    item has an IMDb id and no better background, this url is deterministic and
+//    can be built without asking anyone.
+// 2. TMDB `w1280` -> `original`: TMDB's backdrop ladder is
+//    w300/w780/w1280/original, with nothing between 1280 and 3840. For the 1920
+//    drawing, w1280 enlarges 1.5x; `original` is the only path to real pixels.
+//    The decode is capped at 1920 by the cache ceiling (tex_obter_hero), so the
+//    cost is the download and the decoding, not the texture's memory.
+// 3. What is already there. Includes the poster, which the home draws CONTAINED
+//    on the right side instead of stretching — see desenhaArteHero.
 
-// O ID DO TITULO, SEM O EPISODIO COLADO.
+// THE TITLE ID, WITHOUT THE EPISODE STUCK ON.
 //
-// Um item de "Continuar assistindo" de serie guarda `imdb` como
-// "tt26545992:1:1" — id, temporada e episodio na mesma string, que e a chave
-// que o app usa para progresso. O metahub responde por id PURO: com a string
-// inteira a url sai "/tt26545992:1:1/1/1/original.jpg" e o servidor devolve
-// corpo vazio. MEDIDO no log local: tres downloads falhados antes de eu ver.
+// A series "Continue watching" item stores `imdb` as "tt26545992:1:1" — id,
+// season and episode in the same string, which is the key the app uses for
+// progress. The metahub answers by PLAIN id: with the whole string the url comes
+// out as "/tt26545992:1:1/1/1/original.jpg" and the server returns an empty
+// body. MEASURED in the local log: three failed downloads before I noticed.
 static const char *idLimpo(const char *imdb, char *dst, size_t tam) {
   size_t i = 0;
   if (!imdb) return "";
@@ -57,15 +57,15 @@ void artehero_qualidade(int nivel) {
   if (nivel >= 0 && nivel <= 2) qualidadeImg = nivel;
 }
 
-// FUNDO EM `original` SO ONDE O DECODE E ESCALADO. Na LG o JPEG passa por
-// jpegrapido.c (libjpeg da TV, reducao na DCT): um backdrop 3840x2160 sai em
-// 1920 sem nunca existir inteiro na memoria. Na Samsung o decode e do
-// NAVEGADOR (createImageBitmap) e devolve os 3840x2160 cheios — 33 MB em
-// ABGR8888 — dentro de um heap WASM de 256 MiB. MEDIDO no registro 1450
-// (Tizen 6, 2 GB, 1.4.0): tres fundos `original` decodificados em 3 s, malloc
-// de 21 para 68 MiB, 5,7 MiB livres no heap e `Aborted(OOM)` nove segundos
-// depois — o unico abort fatal da 1.4.0. No Tizen a ALTA fica em w1280 para
-// fundo e still; o logo (PNG pequeno) continua subindo.
+// BACKGROUND IN `original` ONLY WHERE THE DECODE IS SCALED. On LG the JPEG goes
+// through jpegrapido.c (the TV's libjpeg, DCT reduction): a 3840x2160 backdrop
+// comes out at 1920 without ever existing whole in memory. On Samsung the
+// decode is the BROWSER's (createImageBitmap) and returns the full 3840x2160 —
+// 33 MB in ABGR8888 — inside a 256 MiB WASM heap. MEASURED in record 1450
+// (Tizen 6, 2 GB, 1.4.0): three `original` backgrounds decoded in 3 s, malloc
+// from 21 to 68 MiB, 5.7 MiB free on the heap and `Aborted(OOM)` nine seconds
+// later — the only fatal abort of 1.4.0. On Tizen HIGH stays at w1280 for
+// background and still; the logo (small PNG) keeps going up.
 static int fundoOriginal(void) {
 #ifdef __EMSCRIPTEN__
   return 0;
@@ -81,18 +81,19 @@ const char *artehero_url_card(const CatItem *item) {
   return NULL;
 }
 
-// BUFFER DO ANEL, e nao estatico unico (issue #118, 1.4.2). O desenho do hero
-// pede a arte do atual e a do anterior no MESMO quadro (home.c, arteA/arteB),
-// e com um `static char buf` so o segundo pedido reescrevia o primeiro: o hero
-// de Continuar assistindo desenhava o still do titulo anterior. fixar() esta
-// mais abaixo e e o mesmo anel das fontes.
+// RING BUFFER, and not a single static one (issue #118, 1.4.2). The hero's
+// drawing asks for the current art and the previous one in the SAME frame
+// (home.c, arteA/arteB), and with a single `static char buf` the second request
+// overwrote the first: the Continue watching hero drew the previous title's
+// still. fixar() is further below and is the same ring as the sources.
 static const char *fixar(const char *u, const char *tmp);
 
 const char *artehero_url_episodio(const CatItem *item) {
   char buf[512];
   if (!item) return NULL;
-  // NA BAIXA O STILL VEM EM w780: e a mesma imagem, no tamanho que o metahub
-  // serve mais rapido. O destaque amplia, e nesse nivel e isso que se pediu.
+  // ON LOW THE STILL COMES IN w780: it is the same image, at the size the
+  // metahub serves fastest. The highlight enlarges it, and at this level that
+  // is what was asked for.
   if (qualidadeImg == 0) {
     if (item->temporada <= 0 || item->episodio <= 0) return NULL;
     if (strncmp(item->imdb, "tt", 2)) return NULL;
@@ -105,21 +106,22 @@ const char *artehero_url_episodio(const CatItem *item) {
   }
   if (item->temporada <= 0 || item->episodio <= 0) return NULL;
   if (strncmp(item->imdb, "tt", 2)) return NULL;
-  // O TAMANHO DO STILL SEGUE A QUALIDADE ESCOLHIDA, e aqui o motivo e MEDIDO na
-  // C9 com a linha de decode lento:
+  // THE STILL'S SIZE FOLLOWS THE CHOSEN QUALITY, and here the reason is MEASURED
+  // on C9 with the slow-decode line:
   //
-  //   fundo do metahub   1920x1080  ->   348, 379, 348 ms
-  //   still `original`   3840x2160  ->  1596, 1627, 1966 ms
+  //   metahub background   1920x1080  ->   348, 379, 348 ms
+  //   still `original`     3840x2160  ->  1596, 1627, 1966 ms
   //
-  // Dois segundos e a arte chegando depois de a pessoa ter passado por ela, e
-  // foi isso que o dono viu ("demorando bem mais para carregar as artes"). O
-  // metahub nao tem um tamanho fixo para still: `original` e o que a fonte
-  // tiver, e para varias series isso e 3840.
+  // Two seconds is the art arriving after the person has already moved past it,
+  // and that is what the owner saw ("taking much longer to load the art"). The
+  // metahub has no fixed size for stills: `original` is whatever the source has,
+  // and for several series that is 3840.
   //
-  // No PADRAO o still vem em w1280 (1280x720, ~0,9 MP, da ordem de 150 ms) e o
-  // desenho amplia 1,5x — a mesma conta que o fundo do TMDB fazia antes, e que
-  // num still de episodio custa menos do que esperar dois segundos por ele. Na
-  // ALTA vale a espera: e para isso que o nivel existe.
+  // On STANDARD the still comes in w1280 (1280x720, ~0.9 MP, on the order of
+  // 150 ms) and the drawing enlarges it 1.5x — the same reasoning TMDB's
+  // background used before, and that on an episode still costs less than
+  // waiting two seconds for it. On HIGH the wait is worth it: that is what the
+  // level exists for.
   { char id[32];
     const char *tam = fundoOriginal() ? "original" : "w1280";
     idLimpo(item->imdb, id, sizeof id);
@@ -133,27 +135,27 @@ const char *artehero_url(const CatItem *item) {
   char buf[512];   // sai pelo anel (fixar): ver artehero_url_episodio
   const char *b;
   if (!item) return NULL;
-  // A ESCOLHA A MAO VENCE (#142): player, fundo da pausa e o detalhe passam
-  // por aqui.
+  // THE HAND-PICKED CHOICE WINS (#142): player, pause background and the detail
+  // all go through here.
   if ((b = artehero_url_escolhida(item)) != NULL) return b;
   b = item->backdrop;
-  // A MESMA IMAGEM DO CARD, SEMPRE (19/09, pedido do dono): "clicar no card e
-  // as coisas simplesmente se posicionarem, nao uma mudanca de pagina". Ate
-  // aqui o heroi e o detalhe pediam o fundo do METAHUB para todo titulo com
-  // id do IMDb — outra foto, outro download, e quando o metahub nao tinha o
-  // titulo (404) o detalhe abria SEM arte enquanto o card mostrava uma. Agora
-  // heroi e detalhe sao o arquivo que o card ja baixou, decodificado inteiro
-  // (a promocao de tex_cache): zero download novo, zero troca de foto. O
-  // w1280 do TMDB amplia 1,5x na tela cheia; o fundo do metahub (fileiras do
-  // Cinemeta) ja e 1920. Na ALTA o TMDB sobe para `original`, que com o
-  // decode escalado (jpegrapido.c) sai em 1920 sem custar os 3840 inteiros.
+  // THE SAME IMAGE AS THE CARD, ALWAYS (19/09, owner's request): "clicking the
+  // card and things simply getting positioned, not a page change". Until now
+  // the hero and the detail asked for the METAHUB background for every title
+  // with an IMDb id — another photo, another download, and when the metahub did
+  // not have the title (404) the detail opened with NO art while the card showed
+  // one. Now hero and detail are the file the card already downloaded, decoded
+  // whole (tex_cache's promotion): zero new downloads, zero photo swaps. TMDB's
+  // w1280 enlarges 1.5x on full screen; the metahub background (Cinemeta rows)
+  // is already 1920. On HIGH TMDB goes up to `original`, which with the scaled
+  // decode (jpegrapido.c) comes out at 1920 without costing the whole 3840.
   if (b[0]) {
     if (fundoOriginal()) {
       const char *p = strstr(b, "/t/p/w1280/");
       if (!p) p = strstr(b, "/t/p/w780/");
       if (p) {
         size_t pre = (size_t)(p - b);
-        const char *resto = strchr(p + 5, '/');   // depois do tamanho
+        const char *resto = strchr(p + 5, '/');   // after the size
         if (pre < sizeof buf && resto && resto[1]) {
           snprintf(buf, sizeof buf, "%.*s/t/p/original/%s", (int)pre, b, resto + 1);
           return fixar(buf, buf);
@@ -170,8 +172,8 @@ const char *artehero_url(const CatItem *item) {
     }
     return b;
   }
-  // SEM FUNDO NENHUM: o metahub monta um por id do IMDb — fundo de verdade em
-  // vez do cartaz esticado. Se ja falhou, o cartaz.
+  // NO BACKGROUND AT ALL: the metahub builds one by IMDb id — a real background
+  // instead of the stretched poster. If it already failed, the poster.
   if (!strncmp(item->imdb, "tt", 2)) {
     char id[32];
     idLimpo(item->imdb, id, sizeof id);
@@ -183,26 +185,26 @@ const char *artehero_url(const CatItem *item) {
   return NULL;
 }
 
-// POR QUE O AJUSTE "BACKGROUND DO HERO" NAO FAZIA NADA (22/09, dono: "a
-// settings de selecionar o source das artes nao ta funcionando").
+// WHY THE "HERO BACKGROUND" SETTING DID NOTHING (22/09, owner: "the settings
+// for selecting the art source is not working").
 //
-// A versao anterior so devolvia TMDB/Trakt quando o item JA trazia a url
-// daquela fonte (backdropTmdb/backdropTrakt), e NULL no resto — e o chamador
-// (home.c, arte_hero_do_item) caia em artehero_url(), a arte automatica. Um
-// item do Cinemeta chega com `background` = metahub/<tt> (curl no top de
-// filmes em 22/09: os tres primeiros, os tres assim) e mais nada:
-//   1 Catalogo  = backdropCatalogo = backdrop = metahub/<tt>
-//   2 Metahub   = metahub/<tt>, montado pelo id: o MESMO arquivo
-//   3 TMDB      = NULL -> automatico -> metahub/<tt>
-//   4 Trakt     = NULL -> automatico -> metahub/<tt>
-// Cinco escolhas, uma imagem. backdropTmdb so nasce quando o titulo e ABERTO
-// (fotosDoElenco, descoberta.c) ou vem de catalogo do TMDB; backdropTrakt so
-// em item vindo de lista do Trakt. E o card nunca lia o ajuste.
+// The previous version only returned TMDB/Trakt when the item ALREADY carried
+// that source's url (backdropTmdb/backdropTrakt), and NULL otherwise — and the
+// caller (home.c, arte_hero_do_item) fell back to artehero_url(), the automatic
+// art. A Cinemeta item arrives with `background` = metahub/<tt> (curl on the
+// top movies on 22/09: the first three, all three like this) and nothing else:
+//   1 Catalog   = backdropCatalogo = backdrop = metahub/<tt>
+//   2 Metahub   = metahub/<tt>, built by id: the SAME file
+//   3 TMDB      = NULL -> automatic -> metahub/<tt>
+//   4 Trakt     = NULL -> automatic -> metahub/<tt>
+// Five choices, one image. backdropTmdb is only born when the title is OPENED
+// (fotosDoElenco, descoberta.c) or comes from a TMDB catalog; backdropTrakt only
+// on an item coming from a Trakt list. And the card never read the setting.
 //
-// Agora TMDB e Trakt sem url no item viram url VIRTUAL pelo id do IMDb
-// (artereserva.h), resolvida no fio de rede do tex_cache: uma consulta por
-// titulo, cacheada em disco sob a virtual.
-// O ANO do titulo, da linha "2022 · 3 temporadas" do catalogo. 0 = nao ha.
+// Now TMDB and Trakt with no url on the item become a VIRTUAL url by IMDb id
+// (artereserva.h), resolved on tex_cache's network thread: one query per title,
+// cached on disk under the virtual one.
+// The title's YEAR, from the catalog's "2022 · 3 temporadas" line. 0 = none.
 static int anoDoItem(const CatItem *item) {
   const char *p = item->meta;
   for (; p && p[0]; p++)
@@ -217,9 +219,9 @@ static int anoDoItem(const CatItem *item) {
 
 static int ehSerie(const CatItem *item) { return !strcmp(item->tipo, "series"); }
 
-// O titulo num segmento da url virtual: o mesmo codigo de af_codificar
-// (artefontes.c, que o resolvedor usa para decodificar), repetido aqui para
-// este modulo continuar sem dependencia — varios testes o compilam sozinho.
+// The title in a virtual url segment: the same code as af_codificar
+// (artefontes.c, which the resolver uses to decode), repeated here so this
+// module stays dependency-free — several tests compile it on its own.
 static void codificar(const char *s, char *dst, size_t n) {
   static const char hex[] = "0123456789ABCDEF";
   size_t k = 0;
@@ -232,9 +234,9 @@ static void codificar(const char *s, char *dst, size_t n) {
   if (n) dst[k] = 0;
 }
 
-// ANIME: id de addon de anime (kitsu:, mal:, anilist:) ou, para um tt,
-// genero Animacao/Anime E pais Japao. So o genero pegaria Pixar e Disney,
-// e cada um custaria duas buscas (Kitsu e AniList) para nada.
+// ANIME: an anime addon id (kitsu:, mal:, anilist:) or, for a tt, genre
+// Animation/Anime AND country Japan. Genre alone would catch Pixar and Disney,
+// and each would cost two searches (Kitsu and AniList) for nothing.
 static int ehAnime(const CatItem *item) {
   if (!strncmp(item->imdb, "kitsu:", 6) || !strncmp(item->imdb, "mal:", 4) ||
       !strncmp(item->imdb, "anilist:", 8)) return 1;
@@ -243,20 +245,20 @@ static int ehAnime(const CatItem *item) {
   return strstr(item->pais, "Jap") != NULL;
 }
 
-// Tamanho do TMDB por aparelho e qualidade (23/09/2026). MEDIDO na C9 com
-// conexao nova, backdrop de Um Sonho de Liberdade: w780 63 KB 0,84-1,05 s,
-// w1280 208 KB 1,14-1,19 s, original (1920 neste titulo) 446 KB 1,23-1,34 s;
-// com a conexao reusada 0,26 / 0,32 / 0,37 s. A rede quase nao separa os
-// tres: o que separa e o decode (o original de varios titulos e 3840, ~1,6 s
-// na C9). Baixa = w780, Padrao = w1280, Alta na LG = original; Samsung nunca
-// original (fundoOriginal).
+// TMDB size per device and quality (23/09/2026). MEASURED on C9 with a fresh
+// connection, backdrop of The Shawshank Redemption: w780 63 KB 0.84-1.05 s,
+// w1280 208 KB 1.14-1.19 s, original (1920 on this title) 446 KB 1.23-1.34 s;
+// with the connection reused 0.26 / 0.32 / 0.37 s. The network barely
+// separates the three: what separates them is the decode (the original of
+// several titles is 3840, ~1.6 s on C9). Low = w780, Standard = w1280, High on
+// LG = original; Samsung never original (fundoOriginal).
 static const char *tamTmdb(int grande) {
   if (qualidadeImg == 0) return "w780";
   return grande && fundoOriginal() ? "original" : "w1280";
 }
 
-// "/m278" ou "/t1399" quando o item ja sabe o id do TMDB (moviedb_id do
-// Cinemeta): o resolvedor pula o /find. "" quando nao sabe.
+// "/m278" or "/t1399" when the item already knows the TMDB id (Cinemeta's
+// moviedb_id): the resolver skips the /find. "" when it does not know.
 static const char *sufixoTmdb(const CatItem *item, char *buf, size_t n) {
   buf[0] = 0;
   if (item->tmdb > 0 && item->tipo[0])
@@ -279,8 +281,8 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
                tamTmdb(grande), id, sufixoTmdb(item, suf, sizeof suf));
       return saida;
     case ARTEHERO_APPLE: {
-      // Um tamanho para card e destaque (o mesmo arquivo): 1920 na LG, 1280
-      // na Samsung e na Baixa.
+      // One size for card and highlight (the same file): 1920 on LG, 1280
+      // on Samsung and on Low.
       char enc[200];
       int ano = anoDoItem(item);
 #ifdef __EMSCRIPTEN__
@@ -299,7 +301,7 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
       if (!ehAnime(item)) return NULL;
       if (temTt) snprintf(aid, sizeof aid, "%s", id);
       else {
-        // "kitsu:7442" inteiro; um ":<episodio>" depois dele sai.
+        // the whole "kitsu:7442"; a ":<episode>" after it is dropped.
         const char *d = strchr(item->imdb, ':');
         const char *d2 = d ? strchr(d + 1, ':') : NULL;
         size_t n = d2 ? (size_t)(d2 - item->imdb) : strlen(item->imdb);
@@ -316,8 +318,8 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
         : item->backdrop[0] ? item->backdrop : NULL;
       break;
     case ARTEHERO_METAHUB:
-      // Um tamanho so (medium = 1920, ver regra 1 no topo); o card no Tizen
-      // desce para /small/ dentro do tex_cache.
+      // A single size (medium = 1920, see rule 1 at the top); the card on Tizen
+      // drops to /small/ inside tex_cache.
       if (!temTt) return NULL;
       snprintf(saida, tam, "https://images.metahub.space/background/medium/%s/img", id);
       return saida;
@@ -343,7 +345,8 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
   }
   if (!b || !b[0]) return NULL;
   if (!grande || !fundoOriginal()) return b;
-  // Tela cheia na ALTA: a mesma subida para o original que artehero_url faz.
+  // Full screen on HIGH: the same step up to the original that artehero_url
+// makes.
   { const char *p = strstr(b, "/t/p/w1280/");
     if (!p) p = strstr(b, "/t/p/w780/");
     if (p) {
@@ -365,25 +368,26 @@ static const char *urlDaFonte(const CatItem *item, int fonte, int grande,
   return b;
 }
 
-// O hero pede a arte atual e a anterior no mesmo quadro durante a mistura, e
-// o card e o destaque do mesmo titulo tambem. Um buffer unico faria a ultima
-// url montada sobrescrever as outras. As tentativas montam num buffer LOCAL e
-// so a vencedora ocupa o anel — assim cada chamada gasta UMA posicao, e 16
-// cobre destaque atual/anterior, prefetch e os cards do quadro com folga.
+// The hero asks for the current and the previous art in the same frame during
+// the blend, and the card and highlight of the same title do too. A single
+// buffer would make the last url built overwrite the others. The attempts are
+// built in a LOCAL buffer and only the winner takes up the ring — this way each
+// call spends ONE slot, and 16 covers current/previous highlight, prefetch and
+// the frame's cards with room to spare.
 static const char *fixar(const char *u, const char *tmp) {
   static char anel[16][512];
   static int vez;
   char *b;
-  if (u != tmp) return u;              // url do proprio item: ja e estavel
+  if (u != tmp) return u;              // the item's own url: already stable
   b = anel[vez++ % 16];
   snprintf(b, sizeof anel[0], "%s", tmp);
   return b;
 }
 
-// --- A ESCOLHA A MAO (#142) --------------------------------------------------
-// Ver artehero.h. Tudo aqui e barato de proposito: com a tabela vazia as duas
-// funcoes registradas devolvem NULL na primeira linha, e e o caso da home de
-// quase todo mundo.
+// --- THE HAND-PICKED CHOICE (#142) -------------------------------------------
+// See artehero.h. Everything here is cheap on purpose: with the table empty the
+// two registered functions return NULL on the first line, and that is the home
+// case for almost everyone.
 static const char *(*escFundo)(const char *) = NULL;
 static const char *(*escLogo)(const char *) = NULL;
 static int escSuspensa;
@@ -414,11 +418,11 @@ const char *artehero_url_escolhida(const CatItem *item) {
   return falhou(u) ? NULL : u;
 }
 
-// GUARDADA NO TAMANHO DO CARD (TMDB w1280), PEDIDA NO DE TELA CHEIA: a mesma
-// escada de tamTmdb — w780 na baixa, original na alta da LG. Sem isto a
-// escolha feita na Samsung pediria original na LG e vice-versa. A tela de
-// escolha pede a previa por aqui tambem: a textura que ela carrega e a mesma
-// que o destaque vai pedir depois do OK.
+// STORED AT THE CARD'S SIZE (TMDB w1280), REQUESTED AT THE FULL-SCREEN ONE: the
+// same ladder as tamTmdb — w780 on low, original on LG's high. Without this a
+// choice made on Samsung would request original on LG and vice versa. The
+// choice screen requests the preview through here too: the texture it loads is
+// the same one the highlight will request after OK.
 const char *artehero_url_escolha_grande(const char *u) {
   char buf[512];
   const char *p;
@@ -451,9 +455,9 @@ const char *artehero_url_fonte(const CatItem *item, int fonte) {
   return fixar(urlDaFonte(item, fonte, 1, tmp, sizeof tmp), tmp);
 }
 
-// A MESMA FOTO em tamanhos diferentes conta como igual: TMDB w1280 e
-// original do mesmo arquivo, Trakt medium e full, metahub pelo id. Sem isto o
-// modo "diferente" aceitaria como "outra arte" o original do proprio card.
+// THE SAME PHOTO at different sizes counts as equal: TMDB w1280 and original
+// of the same file, Trakt medium and full, metahub by id. Without this the
+// "different" mode would accept the card's own original as "another art".
 static void chaveFoto(const char *u, char *k, size_t n) {
   const char *p;
   if (!u) { k[0] = 0; return; }
@@ -482,8 +486,8 @@ static int mesmaFoto(const char *a, const char *b) {
   chaveFoto(a, ka, sizeof ka);
   chaveFoto(b, kb, sizeof kb);
   if (!strcmp(ka, kb)) return 1;
-  // Uma virtual ja resolvida compara pela url REAL: o outro do TMDB que caiu
-  // no mesmo backdrop do card (em outro tamanho) e a mesma foto.
+  // An already resolved virtual one compares by the REAL url: TMDB's other that
+  // landed on the same backdrop as the card (at another size) is the same photo.
   if (resolvida) {
     char ra[600], rb[600];
     const char *xa = resolvida(a, ra, sizeof ra) ? ra : a;
@@ -494,9 +498,9 @@ static int mesmaFoto(const char *a, const char *b) {
       if (!strcmp(ka, kb)) return 1;
     }
   }
-  // Caminhos diferentes, mesmo arquivo: catalogo do Cinemeta x metahub pelo
-  // id (1763947 bytes nos dois no relatorio 1669), ou uma virtual que
-  // resolveu para a url do card. So se sabe depois do download.
+  // Different paths, same file: the Cinemeta catalog x metahub by id (1763947
+  // bytes in both in report 1669), or a virtual one that resolved to the card's
+  // url. It is only known after the download.
   return mesmaImagem && mesmaImagem(a, b);
 }
 
@@ -504,8 +508,8 @@ const char *artehero_url_card_fonte(const CatItem *item, int fonte, int diferent
   char tmp[512];
   const char *u;
   if (!item) return NULL;
-  // Diferente LIGADO: o card fica com a arte do catalogo, sempre; a fonte
-  // escolhida vai so para o destaque e o detalhe (regra no .h).
+  // Different ON: the card keeps the catalog art, always; the chosen source
+  // goes only to the highlight and the detail (rule in the .h).
   if (diferente || fonte <= ARTEHERO_AUTO) return artehero_url_card(item);
   u = urlDaFonte(item, fonte, 0, tmp, sizeof tmp);
   if (u && !falhou(u)) return fixar(u, tmp);
@@ -513,17 +517,17 @@ const char *artehero_url_card_fonte(const CatItem *item, int fonte, int diferent
 }
 
 const char *artehero_url_destaque(const CatItem *item, int fonte, int diferente) {
-  // Ordem de busca de "outra arte" quando a escolhida nao serve: TMDB e Trakt
-  // primeiro porque sao as que costumam ser OUTRA foto do metahub/Cinemeta
-  // o metahub e o catalogo por ultimo.
-  // (23/09) Apple e o OUTRO do TMDB primeiro: sao as unicas que nao saem da
-  // mesma pilha de backdrops do TMDB que o metahub usa (ver ARTEHERO_TMDB_OUTRO
-  // no .h). A Apple tambem e a mais rapida medida na C9 (busca 0,4-0,5 s +
-  // imagem 0,25-0,29 s, contra 0,7 + 1,2 s do TMDB com conexao nova).
-  // (23/09) O Trakt SAIU da busca automatica: a fanart dele nao diz idioma
-  // nem se tem letreiro, e na C9 veio cartaz com titulo por cima (The Runner
-  // em polones, Batman Knightfall com o nome gigante atras do nosso logo).
-  // Continua valendo quando o dono escolhe Trakt a mao (`fonte` acima).
+  // Search order for "another art" when the chosen one does not work: TMDB and
+  // Trakt first because they are the ones that usually are ANOTHER photo from
+  // the metahub/Cinemeta; the metahub and the catalog last.
+  // (23/09) Apple and TMDB's OTHER first: they are the only ones that do not come
+  // from the same pile of TMDB backdrops the metahub uses (see ARTEHERO_TMDB_OUTRO
+  // in the .h). Apple is also the fastest measured on C9 (search 0.4-0.5 s +
+  // image 0.25-0.29 s, against TMDB's 0.7 + 1.2 s with a fresh connection).
+  // (23/09) Trakt LEFT the automatic search: its fanart says neither the language
+  // nor whether it has lettering, and on C9 a poster came with a title on top
+  // (The Runner in Polish, Batman Knightfall with the giant name behind our
+  // logo). It still applies when the owner picks Trakt by hand (`fonte` above).
   static const int ORDEM[] = { ARTEHERO_APPLE, ARTEHERO_TMDB_OUTRO,
                                ARTEHERO_ANIME,
                                ARTEHERO_TMDB,
@@ -532,18 +536,19 @@ const char *artehero_url_destaque(const CatItem *item, int fonte, int diferente)
   const char *card, *u;
   int i;
   if (!item) return NULL;
-  // A escolha a mao vence a fonte dos Ajustes e o "outra arte" (#142).
+  // The hand-picked choice wins over the Settings source and "another art"
+  // (#142).
   if ((u = artehero_url_escolhida(item)) != NULL) return u;
   if (!diferente) {
-    // PADRAO: a mesma imagem do card (19/09), agora com a fonte escolhida
-    // valendo para os dois. Sem a fonte, a arte automatica.
+    // STANDARD: the same image as the card (19/09), now with the chosen source
+    // applying to both. With no source, the automatic art.
     if (fonte <= ARTEHERO_AUTO) return artehero_url(item);
     u = urlDaFonte(item, fonte, 1, tmp, sizeof tmp);
     if (u && !falhou(u)) return fixar(u, tmp);
     return artehero_url(item);
   }
   card = artehero_url_card(item);
-  // Com outra arte, TMDB e o OUTRO backdrop do TMDB, nao o padrao.
+  // With another art, TMDB is TMDB's OTHER backdrop, not the default.
   if (fonte == ARTEHERO_TMDB) fonte = ARTEHERO_TMDB_OUTRO;
   if (fonte > ARTEHERO_AUTO) {
     u = urlDaFonte(item, fonte, 1, tmp, sizeof tmp);
@@ -554,76 +559,78 @@ const char *artehero_url_destaque(const CatItem *item, int fonte, int diferente)
     u = urlDaFonte(item, ORDEM[i], 1, tmp, sizeof tmp);
     if (u && !falhou(u) && !mesmaFoto(u, card)) return fixar(u, tmp);
   }
-  // Nenhuma outra existe (sem id do IMDb, tudo falhou): a do card, que e
-  // melhor que tela vazia.
+  // No other exists (no IMDb id, everything failed): the card's, which is
+  // better than an empty screen.
   return artehero_url(item);
 }
 
-// O LOGO DO TITULO. Mesmo problema do fundo, numa escada diferente.
+// THE TITLE'S LOGO. The same problem as the background, on a different ladder.
 //
-// O Cinemeta devolve o logo do TMDB em `/t/p/original/`, e o desenho maior que
-// existe para ele tem 1000 px de largura (NV_DETW_LOGO_MAXW). MEDIDO em 17/09
-// com curl no logo de um titulo real (xSj9QrjsR8fZnSuEt6e7QZvrqSy.png):
-// `original` e 4127x2000 e 11,9 MB, `w1280` e 1279x620 e 828 KB, `w780` e
-// 780x378 e 321 KB, `w500` e 499x242 e 144 KB. Sao dez vezes menos pixels para
-// decodificar chegando ao mesmo desenho — no log da C9 esse `original` levou
-// 1303, 1464 e 1480 ms, tres vezes, para sair a 480, 512 e 640 px de largura.
+// Cinemeta returns TMDB's logo at `/t/p/original/`, and the largest drawing
+// that exists for it is 1000 px wide (NV_DETW_LOGO_MAXW). MEASURED on 17/09
+// with curl on a real title's logo (xSj9QrjsR8fZnSuEt6e7QZvrqSy.png):
+// `original` is 4127x2000 and 11.9 MB, `w1280` is 1279x620 and 828 KB, `w780`
+// is 780x378 and 321 KB, `w500` is 499x242 and 144 KB. That is ten times fewer
+// pixels to decode, reaching the same drawing — in C9's log that `original` took
+// 1303, 1464 and 1480 ms, three times, to come out at 480, 512 and 640 px wide.
 //
-// A escada documentada do TMDB para logo para em w500, mas o CDN responde a
-// w780 e w1280 (conferido acima, os dois com 200 e PNG do tamanho pedido) — o
-// redimensionador e o mesmo para todos os tipos.
+// TMDB's documented logo ladder stops at w500, but the CDN answers w780 and
+// w1280 (checked above, both with 200 and a PNG of the requested size) — the
+// resizer is the same for all types.
 //
-// Na alta a interface e desenhada em 2x, entao o logo pode ocupar 2000 px e so
-// `original` tem pixel para isso.
-// POR QUE UM ANEL DE BUFFERS e nao um estatico so, como o resto deste arquivo:
-// o fundo de tela cheia e UM por quadro, mas o logo nao. A home desenha o do
-// destaque, o da colecao e o do card focado no MESMO quadro, e cada um chama
-// tex_obter, tex_aspecto e tex_marca_escura com a string — se todos
-// compartilhassem um buffer, o segundo desenho reescreveria a url que o
-// primeiro ainda esta usando e as texturas sairiam trocadas. Quatro cobre os
-// desenhos simultaneos que existem hoje com folga.
+// On high the interface is drawn at 2x, so the logo may take up 2000 px and only
+// `original` has the pixels for that.
+// WHY A RING OF BUFFERS and not a single static one, like the rest of this file:
+// the full-screen background is ONE per frame, but the logo is not. The home
+// draws the highlight's, the collection's and the focused card's in the SAME
+// frame, and each calls tex_obter, tex_aspecto and tex_marca_escura with the
+// string — if all shared one buffer, the second drawing would overwrite the url
+// the first is still using and the textures would come out swapped. Four covers
+// the simultaneous drawings that exist today with room to spare.
 #define LOGO_ANEL 4
 const char *artehero_url_logo(const char *logo) {
   return artehero_url_logo_larg(logo, 0.0f);
 }
 
-// TAMANHO PELO DESENHO. O TMDB serve o mesmo logo em w300, w500, w780, w1280
-// e original; um card de fileira desenha o logo com ~300 px e o detalhe com
-// ate 1000. MEDIDO na C9 em 19/09: logos de 1280x1152 e 1280x1307 (PNG, w1280)
-// levavam 300 a 460 ms para virar 480 a 640 px de textura — o decode de um
-// backdrop inteiro por um logo de card. `larg` 0 = nao se sabe: fica o teto
-// da qualidade, como antes. Qualidade baixa desce um degrau; alta pede sempre
-// o original.
+// SIZE BY DRAWING. TMDB serves the same logo in w300, w500, w780, w1280
+// and original; a row card draws the logo at ~300 px and the detail at up to
+// 1000. MEASURED on C9 on 19/09: logos of 1280x1152 and 1280x1307 (PNG, w1280)
+// took 300 to 460 ms to become a 480 to 640 px texture — the decode of a whole
+// backdrop for a card's logo. `larg` 0 = not known: the quality's ceiling
+// stays, as before. Low quality goes down one step; high always asks for the
+// original.
 const char *artehero_url_logo_larg(const char *logo, float larg) {
   static char anel[LOGO_ANEL][512];
   static int vez;
   char *buf;
   const char *p, *nome;
   const char *tam;
-  // UM TAMANHO SO, para todo lugar (dono, 20/09/2026: "a arte do titulo
-  // demora muito pra carregar e ja temos a arte no card — nao da para usar
-  // uma em alta para tudo?"). Antes a escada w300/w500/w780/w1280 seguia a
-  // largura pedida: o card aberto pedia w500, o heroi e o detalhe w1280 — tres
-  // ARQUIVOS diferentes da mesma logo, e abrir o titulo baixava a w1280 do
-  // zero mesmo com a w500 ja na tela. Agora a URL e a mesma em todos: o
-  // primeiro a mostrar baixa uma vez, os outros reaproveitam o arquivo (a
-  // decodificacao sobe de tamanho localmente, sem rede). O card paga um PNG
-  // maior (~150 KB contra ~60), uma vez por titulo.
+  // ONE SIZE ONLY, for everywhere (owner, 20/09/2026: "the title art takes a
+  // long time to load and we already have the art on the card — can't we use
+  // one in high for everything?"). Before, the w300/w500/w780/w1280 ladder
+  // followed the requested width: the open card asked for w500, the hero and
+  // the detail w1280 — three different FILES of the same logo, and opening the
+  // title downloaded the w1280 from scratch even with the w500 already on
+  // screen. Now the URL is the same everywhere: the first to show it downloads
+  // once, the others reuse the file (the decode scales up locally, with no
+  // network). The card pays for a bigger PNG (~150 KB against ~60), once per
+  // title.
   (void)larg;
   if (qualidadeImg == 2) tam = "original";
   else tam = qualidadeImg == 0 ? "w500" : "w1280";
   if (!logo || !logo[0]) return logo;
-  // SVG NAO DECODIFICA. Item com logo .svg pode ja estar gravado no cache do
-  // catalogo (entrado antes do filtro da descoberta); devolver a url faria o
-  // desenho pedir uma textura que morre em "resposta nao e imagem" e fica
-  // FALHOU para sempre — e enquanto isso a caixa do logo ficava vazia em vez
-  // de cair no nome escrito, porque para quem desenha "svg" e "carregando"
-  // sao indistinguiveis. NULL devolve o fallback de sempre.
+  // SVG DOES NOT DECODE. An item with a .svg logo may already be stored in the
+  // catalog cache (entered before the discovery filter); returning the url would
+  // make the drawing ask for a texture that dies at "resposta nao e imagem"
+  // (response is not an image) and stays FAILED forever — and meanwhile the
+  // logo's box stayed empty instead of falling back to the written name,
+  // because to whoever draws, "svg" and "loading" are indistinguishable. NULL
+  // returns the usual fallback.
   { size_t n = strlen(logo);
     if (n > 4 && !strcmp(logo + n - 4, ".svg")) return NULL; }
   p = strstr(logo, "/t/p/");
   if (!p) return logo;                       // metahub, arquivo local, etc.
-  nome = strchr(p + 5, '/');                 // pula o tamanho que veio
+  nome = strchr(p + 5, '/');                 // skips the size that came along
   if (!nome || !nome[1]) return logo;
   buf = anel[vez];
   vez = (vez + 1) % LOGO_ANEL;
@@ -659,8 +666,8 @@ void artehero_logo_sessao_iniciar(const CatItem *item) {
     return;
   }
   if (logo_sessao_mesma(item)) {
-    // Só uma falha definitiva libera a seleção. Enquanto está pendente, a
-    // tela continua apontando para a arte que já estava escolhida.
+    // Only a definitive failure releases the selection. While it is pending, the
+    // screen keeps pointing at the art that was already chosen.
     if (logoSessao.url[0] && falhou(logoSessao.url)) logoSessao.url[0] = 0;
   } else {
     memset(&logoSessao, 0, sizeof logoSessao);
@@ -687,8 +694,9 @@ const char *artehero_logo_sessao(const CatItem *item) {
     if (url && !falhou(url)) logo_sessao_guardar(url);
     return url;
   }
-  // A Home sem uma sessão aberta apenas normaliza o item corrente; não o
-  // transforma em snapshot, para um card vizinho nunca roubar a identidade.
+  // The Home without an open session only normalizes the current item; it does
+  // not turn it into a snapshot, so a neighboring card never steals the
+  // identity.
   return artehero_url_logo(item->logo);
 }
 

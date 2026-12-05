@@ -1,15 +1,15 @@
-// Onde a pessoa estava na home: sobrevive a REMONTAGEM e morre no FECHAMENTO.
+// Where the person was on the home: survives REASSEMBLY and dies on CLOSING.
 //
-// Duas coisas que este arquivo cobra, e que nenhum outro teste ve:
-//   (a) `colunaLembrada[]` e `scrollX[]` atravessam uma remontagem — era o que
-//       morria no memset de focus_iniciar, e o defeito que focus.h diz que a
-//       estrutura existe para evitar. E o "ir ao detalhe e voltar", e tambem as
-//       ~16 republicacoes que a descoberta faz no arranque;
-//   (b) #95: REABRIR O APP nao devolve coluna nenhuma. Toda fileira comeca no
-//       primeiro cartaz e nada e escrito em disco a respeito — nem por
-//       home_encerrar nem pelo foco parado.
+// Two things this file charges for, which no other test sees:
+//   (a) `colunaLembrada[]` and `scrollX[]` cross a reassembly — it was what
+//       died in focus_iniciar's memset, and the defect focus.h says the
+//       structure exists to avoid. It is the "go to the detail and come back", and also the
+//       ~16 republications the discovery does at startup;
+//   (b) #95: REOPENING THE APP returns no column at all. Every row starts on the
+//       first poster and nothing is written to disk about it — neither by
+//       home_encerrar nor by a stopped focus.
 //
-// Sem janela, rede ou TV, como tests/home_layout.c: inclui src/home.c direto.
+// No window, network or TV, like tests/home_layout.c: includes src/home.c directly.
 #include <assert.h>
 #include "../src/home.c"
 
@@ -25,10 +25,10 @@ int tex_falhou(const char *url) { (void)url; return 0; }
 int tex_largura_fonte(const char *url) { (void)url; return 0; }
 Uint32 SDL_GetTicks(void) { return 0; }
 
-// DUBLE DE DISCO EM MEMORIA, e nao os dubles vazios de home_layout.c: aqui o
-// ciclo gravar/ler E o assunto do teste, entao dados_gravar tem de devolver
-// depois o que recebeu antes. Um arquivo de verdade em /tmp daria a mesma
-// prova e ainda deixaria lixo entre execucoes.
+// IN-MEMORY DISK STUB, and not the empty stubs of home_layout.c: here the
+// write/read cycle IS the subject of the test, so dados_gravar has to return
+// afterwards what it received before. A real file in /tmp would give the same
+// proof and also leave garbage between runs.
 #define TESTE_MAX_ARQ 8
 static char *arqNome[TESTE_MAX_ARQ], *arqDado[TESTE_MAX_ARQ];
 static int   nArq;
@@ -38,8 +38,8 @@ char *dados_ler(const char *nome) {
     if (!strcmp(arqNome[i], nome)) return strdup(arqDado[i]);
   return NULL;
 }
-// Quantas vezes home-pos.txt (ou qualquer sucessor dele) foi escrito. O #95
-// cobra ZERO: ver o bloco (b).
+// How many times home-pos.txt (or any successor of it) was written. #95
+// demands ZERO: see block (b).
 static int gravouPos;
 int dados_gravar(const char *nome, const char *conteudo) {
   if (strstr(nome, "home-pos")) gravouPos++;
@@ -51,16 +51,16 @@ int dados_gravar(const char *nome, const char *conteudo) {
   arqNome[nArq] = strdup(nome); arqDado[nArq] = strdup(conteudo); nArq++;
   return 1;
 }
-// A posicao da home grava por AQUI, e nao por dados_gravar: a unica diferenca
-// entre as duas e quando o Tizen descarrega para o IndexedDB (ver
-// dados_gravar_leve), o que nao existe neste teste. O duble delega para nao
-// haver duas copias do disco falso — com duas, gravar por um caminho e ler pelo
-// outro passaria a devolver NULL e o teste acusaria a home, nao o duble.
+// The home position is written through HERE, and not through dados_gravar: the only difference
+// between the two is when Tizen flushes to IndexedDB (see
+// dados_gravar_leve), which does not exist in this test. The stub delegates so there are not
+// two copies of the fake disk — with two, writing through one path and reading through the
+// other would start returning NULL and the test would blame the home, not the stub.
 int dados_gravar_leve(const char *nome, const char *conteudo) {
   return dados_gravar(nome, conteudo);
 }
-// NULL de proposito, como em home_layout.c: fileiras.c sai cedo em carregar() e
-// a escolha local nasce vazia, que e o estado de quem nunca abriu o app.
+// NULL on purpose, as in home_layout.c: fileiras.c exits early in carregar() and
+// the local choice is born empty, which is the state of someone who never opened the app.
 char *dados_caminho(char *dst, unsigned tam, const char *nome) {
   (void)dst; (void)tam; (void)nome; return NULL;
 }
@@ -71,17 +71,17 @@ int   perfis_ativo(void) { return 1; }
 const char *addons_base_por_id(const char *id) { (void)id; return ""; }
 const char *addons_nome_por_id(const char *id) { (void)id; return ""; }
 
-// Indice da fileira de chave `chave`, ou -1.
+// Index of the row with key `chave`, or -1.
 static int idx(const char *chave) {
   for (int r = 0; r < nFileiras; r++)
     if (!strcmp(fileiras[r].chave, chave)) return r;
   return -1;
 }
 
-// Estado de "app recem-aberto": o foco zerado e a rolagem em zero, com as
-// tabelas vivas vazias. E exatamente o que home_iniciar deixa antes da
-// primeira montagem — e, desde o #95, e TUDO o que ele deixa: nao ha leitura
-// de disco nenhuma para imitar aqui.
+// "Freshly opened app" state: focus zeroed and scroll at zero, with the live
+// tables empty. It is exactly what home_iniciar leaves before the
+// first assembly — and, since #95, it is ALL it leaves: there is no disk
+// read to imitate here.
 static void reabrir(void) {
   memset(&foco, 0, sizeof foco);
   memset(scrollX, 0, sizeof scrollX);
@@ -91,14 +91,14 @@ static void reabrir(void) {
 
 static void montar(CatItem *itens, CatFileira *fils, int n) {
   cat_definir_tudo(itens, 48, fils, n);
-  filsAplicadas = -1;          // forca a remontagem mesmo sem mudanca de catalogo
+  filsAplicadas = -1;          // forces the reassembly even without a catalog change
   sincronizarFileiras();
 }
 
 int main(void) {
-  // O teto no maximo: o limite de fabrica (7) cortaria fileiras e mudaria o
-  // conjunto entre uma montagem e outra, que e justamente o que o caso (b)
-  // quer isolar.
+  // The cap at the maximum: the factory limit (7) would cut rows and change the
+  // set between one assembly and another, which is precisely what case (b)
+  // wants to isolate.
   fil_definir_limite(FIL_LIMITE_MAX);
 
   CatItem *itens = calloc(48, sizeof *itens);
@@ -121,18 +121,18 @@ int main(void) {
   int alvo = idx("pos_3"), vizinha = idx("pos_1");
   assert(alvo > 0 && vizinha >= 0 && alvo != vizinha);
 
-  // A pessoa parou na coluna 2 de "pos_3", e ja tinha estado na coluna 3 de
-  // "pos_1" — e essa segunda que so `colunaLembrada[]` sabe.
+  // The person stopped at column 2 of "pos_3", and had already been at column 3 of
+  // "pos_1" — and it is this second one that only `colunaLembrada[]` knows.
   foco.fileira = alvo; foco.coluna = 2;
   foco.colunaLembrada[alvo] = 2;
   foco.colunaLembrada[vizinha] = 3;
   scrollX[alvo] = 240.0f;
 
-  // --- (a) colunaLembrada atravessa a remontagem ----------------------------
+  // --- (a) colunaLembrada crosses the reassembly ----------------------------
   //
-  // A troca de duas fileiras de lugar muda a revisao do catalogo, entao a
-  // montagem roda de verdade e os INDICES se mexem — que e o ponto: guardar por
-  // indice devolveria a coluna de uma fileira para dentro de outra.
+  // Swapping two rows changes the catalog revision, so the
+  // assembly really runs and the INDICES move — which is the point: storing by
+  // index would hand one row's column to another row.
   { CatFileira t = ontem[1]; ontem[1] = ontem[4]; ontem[4] = t; }
   cat_definir_tudo(itens, 48, ontem, 6);
   sincronizarFileiras();
@@ -141,13 +141,13 @@ int main(void) {
   assert(foco.fileira == alvo && foco.coluna == 2);
   assert(scrollX[alvo] == 240.0f);
   assert(foco.colunaLembrada[vizinha] == 3);
-  // E a memoria de coluna volta a fazer o que focus.h promete: descer e subir
-  // devolve a coluna 3, nao a coluna 0.
+  // And the column memory does what focus.h promises again: going down and up
+  // returns column 3, not column 0.
   foco.fileira = vizinha; foco.coluna = foco.colunaLembrada[vizinha];
   assert(foco.coluna == 3);
 
-  // A resposta incremental da mesma chave insere outro item antes do foco.
-  // A coluna muda, mas o ID que estava focado continua sendo o mesmo.
+  // The incremental response for the same key inserts another item before the focus.
+  // The column changes, but the ID that was focused is still the same.
   { CatItem *mudam = calloc(48, sizeof *mudam);
     assert(mudam);
     memcpy(mudam, itens, sizeof *mudam * 48);
@@ -159,18 +159,18 @@ int main(void) {
     free(mudam);
   }
 
-  // --- (b) #95: reabrir comeca no primeiro cartaz --------------------------
+  // --- (b) #95: reopening starts at the first poster --------------------------
   //
-  // A pessoa fecha o app na coluna 2 de "pos_3", com a fileira rolada 240 px.
-  // Reabrir tem de devolver a home INTEIRA na coluna 0 — foi o pedido literal
-  // do issue ("I would expect the row to start from the first tile again").
+  // The person closes the app at column 2 of "pos_3", with the row scrolled 240 px.
+  // Reopening has to return the WHOLE home at column 0 — it was the literal
+  // request in the issue ("I would expect the row to start from the first tile again").
   foco.fileira = alvo; foco.coluna = 2;
   foco.colunaLembrada[alvo] = 2;
   scrollX[alvo] = 240.0f;
   home_encerrar();
-  // NENHUM home-pos.txt FOI ESCRITO. Este e o lado do #95 que uma asserção
-  // sobre colunas nao cobre: enquanto o arquivo existir, basta alguem voltar a
-  // le-lo no arranque para o defeito reaparecer inteiro.
+  // NO home-pos.txt WAS WRITTEN. This is the side of #95 that an assertion about
+  // columns does not cover: as long as the file exists, it is enough for someone to start
+  // reading it again at startup for the defect to reappear in full.
   assert(gravouPos == 0);
 
   reabrir();
@@ -183,20 +183,20 @@ int main(void) {
     assert(foco.colunaLembrada[r] == 0);
     assert(scrollX[r] == 0.0f);
   }
-  // E continua sem gravar nada depois de a home montar.
+  // And it still writes nothing after the home assembles.
   home_encerrar();
   assert(gravouPos == 0);
 
-  // --- (c) #95 de novo ("It's back", 1.4.3): o CACHE contra a REDE ---------
+  // --- (c) #95 again ("It's back", 1.4.3): the CACHE against the NETWORK ---------
   //
-  // O arranque monta a home primeiro com o catalogo do cache (a lista de
-  // ontem) e, dezenas de segundos depois no Tizen, com a da rede. Desde a home
-  // incremental (9b17d38, 1.4.2) a remontagem reencontra cada fileira pelo ID
-  // do item que estava na coluna lembrada — e numa fileira que ninguem tocou
-  // essa coluna e a 0, cujo item e o PRIMEIRO DE ONTEM. Numa lista que muda de
-  // ordem todo dia (Top 100, tendencias) ele hoje esta na coluna 3 ou 4, e a
-  // coluna lembrada ia junto: descer ate a fileira caia no 3o/4o filme sem a
-  // pessoa ter mexido em nada nesta sessao.
+  // Startup assembles the home first with the cache's catalog (yesterday's
+  // list) and, tens of seconds later on Tizen, with the network's. Since the
+  // incremental home (9b17d38, 1.4.2) the reassembly finds each row again by the ID
+  // of the item that was in the remembered column — and in a row nobody touched
+  // that column is 0, whose item is YESTERDAY'S FIRST. In a list that changes
+  // order every day (Top 100, trending) it is today in column 3 or 4, and the
+  // remembered column went along: going down to the row landed on the 3rd/4th movie
+  // without the person having touched anything in this session.
   reabrir();
   montar(itens, ontem, 6);                   // cache: pos_3 = 12,13,14,15
   alvo = idx("pos_3");
@@ -204,9 +204,9 @@ int main(void) {
   { CatItem *rede = calloc(48, sizeof *rede);
     assert(rede);
     memcpy(rede, itens, sizeof *rede * 48);
-    posCapturar();                           // o quadro antes de a rede chegar
-    // A rede traz a mesma fileira reordenada: o primeiro de ontem (12) caiu
-    // para a coluna 3.
+    posCapturar();                           // the frame before the network arrives
+    // The network brings the same row reordered: yesterday's first (12) fell
+    // to column 3.
     { CatItem t = rede[12]; rede[12] = rede[13]; rede[13] = rede[14];
       rede[14] = rede[15]; rede[15] = t; }
     cat_definir_tudo(rede, 48, ontem, 6);
@@ -219,14 +219,14 @@ int main(void) {
       assert(scrollX[r] == 0.0f);
     }
     assert(focoHero && foco.coluna == 0);
-    // Descer do destaque ate a fileira comeca no primeiro cartaz.
+    // Going down from the highlight to the row starts at the first poster.
     foco.fileira = idx("pos_3"); foco.coluna = foco.colunaLembrada[foco.fileira];
     assert(foco.coluna == 0);
-    // E o que a sessao escolheu continua seguindo o item: a pessoa foi para a
-    // coluna 2 (item 14 na ordem da rede) e a lista mudou de novo.
+    // And what the session chose keeps following the item: the person went to
+    // column 2 (item 14 in the network's order) and the list changed again.
     foco.coluna = 2;
-    // O instantaneo que home_atualizar tira a cada quadro, antes de o fio da
-    // descoberta trocar o bloco do catalogo.
+    // The snapshot home_atualizar takes every frame, before the discovery
+    // thread swaps the catalog block.
     posCapturar();
     { CatItem t = rede[12]; rede[12] = rede[14]; rede[14] = t; }
     cat_definir_tudo(rede, 48, ontem, 6);

@@ -11,12 +11,12 @@
 #include <string.h>
 #include <time.h>
 
-// Tamanho da chave da memoria do resolvedor (arfMem, mais abaixo): o still de
-// episodio tambem guarda nela.
+// Size of the resolver's memory key (arfMem, further below): the episode still
+// is stored in it too.
 #define ARF_CHAVE 32u
 
-// images.metahub.space/<tipo>/<tamanho>/<ttNNN>/img  ->  tipo e id.
-// So poster e background: logo nao tem par no /find.
+// images.metahub.space/<type>/<size>/<ttNNN>/img  ->  type and id.
+// Only poster and background: logo has no counterpart in /find.
 static int lerMetahub(const char *url, char *tipo, size_t tTipo, char *id, size_t tId) {
   static const char PREFIXO[] = "images.metahub.space/";
   const char *p = strstr(url, PREFIXO), *barra;
@@ -56,42 +56,41 @@ static int lerStill(const char *url, char *id, size_t tId, int *temp, int *ep) {
 }
 
 // ---------------------------------------------------------------------------
-// STILL DE EPISODIO QUANDO A NUMERACAO NAO BATE (23/09/2026, One Piece na C9).
+// EPISODE STILL WHEN THE NUMBERING DOES NOT MATCH (23/09/2026, One Piece on C9).
 //
-// MEDIDO com curl em tt0388629: o Cinemeta divide One Piece em 23 temporadas
-// de 8, 22, 17, 13... episodios contados de 1 em cada uma; o TMDB (37854)
-// divide em outras 23 — 61, 16, 14, 39... — e numera PELO ABSOLUTO (a
-// temporada 2 comeca no episodio 62). S2E3 do Cinemeta e o episodio 11 do
-// TMDB; /tv/37854/season/2/episode/3 responde 404, e o metahub tambem nao tem
-// essas imagens (404 em 2/3, 3/1...). So a temporada 1 do Cinemeta cabia na
-// do TMDB, por isso a arte sumia "da 2a temporada em diante".
+// MEASURED with curl on tt0388629: Cinemeta splits One Piece into 23 seasons of
+// 8, 22, 17, 13... episodes counted from 1 in each one; TMDB (37854) splits it
+// into another 23 — 61, 16, 14, 39... — and numbers it by the ABSOLUTE (season
+// 2 starts at episode 62). Cinemeta's S2E3 is TMDB's episode 11;
+// /tv/37854/season/2/episode/3 answers 404, and the metahub does not have
+// those images either (404 on 2/3, 3/1...). Only Cinemeta's season 1 fit
+// TMDB's, which is why the art vanished "from the 2nd season onwards".
 //
-// O casamento, nesta ordem (simulado nos 1179 episodios da serie):
-//   1. /tv/{id}/season/{t}/episode/{e} direto — e a conferencia pela data:
-//      com `released` do Cinemeta registrado, um episodio do TMDB exibido
-//      mais de um dia longe dele e OUTRO episodio, nao o pedido.
-//   2. pelo absoluto do Cinemeta (posicao entre os episodios de temporada > 0)
-//      acha-se a temporada do TMDB pelas contagens do /tv/{id}; dentro dela
-//      vence o episodio com a MESMA data de exibicao (ou +-1 dia), o mais
-//      proximo do absoluto quando ha dois no mesmo dia. 1120 de 1179 casam
-//      pelo titulo. So o absoluto daria 556: o Cinemeta pula e junta
-//      especiais, e a diferenca cresce ao longo da serie (S22E1 = absoluto
-//      1085 no Cinemeta, 1086 no TMDB).
-//   3. sem data que case, a posicao pelo absoluto.
-// Sem os episodios registrados (a pagina da serie ainda nao abriu nesta
-// sessao) so o passo 1 existe.
+// The matching, in this order (simulated on the series' 1179 episodes):
+//   1. /tv/{id}/season/{t}/episode/{e} directly — and the date check: with
+//      Cinemeta's `released` registered, a TMDB episode aired more than a day
+//      away from it is ANOTHER episode, not the requested one.
+//   2. by Cinemeta's absolute (position among the season > 0 episodes) the TMDB
+//      season is found by the /tv/{id} counts; inside it the episode with the
+//      SAME air date (or +-1 day) wins, the closest to the absolute when there
+//      are two on the same day. 1120 of 1179 match by title. The absolute alone
+//      would give 556: Cinemeta skips and merges specials, and the difference
+//      grows along the series (S22E1 = absolute 1085 on Cinemeta, 1086 on TMDB).
+//   3. with no matching date, the position by the absolute.
+// Without the registered episodes (the series page has not opened yet in this
+// session) only step 1 exists.
 //
-// Tudo que se aprende fica na memoria do resolvedor (arfMem): o id do TMDB,
-// as contagens das temporadas e o still de cada episodio — positivo para
-// sempre, "o TMDB respondeu e nao ha" por ARF_NEG_MS. Sem isso cada volta do
-// recuo do tex_cache (e cada rolagem que recria o card) repetia a /find e o
-// 404 do episodio: as tres linhas de "HTTP 404 em api.themoviedb.org" do log.
+// Everything learned stays in the resolver's memory (arfMem): the TMDB id, the
+// season counts and each episode's still — positive forever, "TMDB answered
+// and there is none" for ARF_NEG_MS. Without that, every round of tex_cache's
+// fallback (and every scroll that recreates the card) repeated the /find and the
+// episode's 404: the three "HTTP 404 em api.themoviedb.org" lines in the log.
 // ---------------------------------------------------------------------------
 static int arfLer(const char *chave, char *valor, size_t n);
 static void arfGravar(const char *chave, const char *valor);
 
-// Dias desde 1970-01-01 de "AAAA-MM-DD..." (algoritmo civil, sem fuso: e so
-// para comparar datas entre si). 0 = sem data.
+// Days since 1970-01-01 of "YYYY-MM-DD..." (civil algorithm, no time zone: it
+// is only to compare dates with each other). 0 = no date.
 static long diaCivil(const char *s) {
   int a, m, d;
   long era, ano, doy, doe;
@@ -105,9 +104,9 @@ static long diaCivil(const char *s) {
   return era * 146097L + doe - 719468L;
 }
 
-// EPISODIOS DO CINEMETA, POR SERIE: (temporada, episodio, dia de exibicao),
-// em ordem; o absoluto e a posicao + 1. Poucas series por sessao importam
-// (a que esta aberta e a de Continuar assistindo): 4 com LRU, ~38 KiB no BSS.
+// CINEMETA'S EPISODES, PER SERIES: (season, episode, air day), in order; the
+// absolute is the position + 1. Few series matter per session (the open one and
+// the Continue watching one): 4 with LRU, ~38 KiB in BSS.
 #define AEP_SERIES 4
 #define AEP_MAX 1200
 typedef struct { uint16_t temp, ep; int32_t dia; } AepItem;
@@ -156,7 +155,7 @@ int arte_reserva_episodios(const char *imdb, const char *corpo) {
   return n;
 }
 
-// 1 = achou (absoluto e dia); 0 = serie ou episodio nao registrados.
+// 1 = found (absolute and day); 0 = series or episode not registered.
 static int aepLer(const char *id, int temp, int ep, int *absoluto, long *dia) {
   int i, k, ok = 0;
   pthread_mutex_lock(&aepTrava);
@@ -172,9 +171,9 @@ static int aepLer(const char *id, int temp, int ep, int *absoluto, long *dia) {
   return ok;
 }
 
-// UMA TEMPORADA DO TMDB, reduzida a (dia, still). A temporada 21 de One Piece
-// sao 532 KB de JSON e 197 episodios: sem guardar, cada card dela baixaria o
-// arquivo inteiro de novo. 3 celulas com LRU, ~53 KiB no BSS.
+// ONE TMDB SEASON, reduced to (day, still). Season 21 of One Piece is 532 KB of
+// JSON and 197 episodes: without storing it, each of its cards would download
+// the whole file again. 3 cells with LRU, ~53 KiB in BSS.
 #define ATE_SLOTS 3
 #define ATE_MAX 400
 typedef struct { int32_t dia; char still[40]; } AteEp;
@@ -183,8 +182,8 @@ static AteTemp ate[ATE_SLOTS];
 static unsigned long ateUso;
 static pthread_mutex_t ateTrava = PTHREAD_MUTEX_INITIALIZER;
 
-// Copia a temporada para `dst` (da memoria ou do TMDB). 1 = ok, -2 = sem
-// resposta (rede ou 404: nada a guardar).
+// Copies the season into `dst` (from memory or from TMDB). 1 = ok, -2 = no
+// response (network or 404: nothing to store).
 static int ateTemporada(const char *chave, long idTv, int temp, AteTemp *dst) {
   char api[300];
   char *resp;
@@ -227,8 +226,8 @@ static int ateTemporada(const char *chave, long idTv, int temp, AteTemp *dst) {
   return 1;
 }
 
-// Contagens das temporadas (> 0) do TMDB, "numero:episodios,..." na memoria do
-// resolvedor. Devolve quantas; -2 sem resposta.
+// TMDB's season counts (> 0), "number:episodes,..." in the resolver's memory.
+// Returns how many; -2 no response.
 #define AR_TEMPS 128
 static int tmdbTemporadas(const char *chave, const char *id, long idTv, int *num, int *cnt) {
   char mem[ARF_CHAVE], valor[256], api[300], *resp;
@@ -256,16 +255,16 @@ static int tmdbTemporadas(const char *chave, const char *id, long idTv, int *num
     if (a <= 0 || b <= 0) continue;
     num[n] = a; cnt[n] = b; n++;
     if (L + 16 < sizeof valor) snprintf(valor + L, sizeof valor - L, "%s%d:%d", L ? "," : "", a, b);
-    else valor[0] = 1;             // nao coube: nao guarda (o pedido so se repete)
+    else valor[0] = 1;             // did not fit: does not store (the request just repeats)
   }
   free(resp);
   if (n && valor[0] != 1) arfGravar(mem, valor);
   return n;
 }
 
-// Dentro de uma temporada ja baixada: o indice do episodio exibido em `dia`
-// (exato, senao +-1), o mais perto de `pos` (0-based) quando ha mais de um.
-// -1 = nenhum.
+// Inside an already downloaded season: the index of the episode aired on `dia`
+// (exact, otherwise +-1), the closest to `pos` (0-based) when there is more than
+// one. -1 = none.
 static int ateCasarDia(const AteTemp *t, long dia, int pos) {
   int tol, i, melhor = -1, dist = 1 << 30;
   if (dia <= 0) return -1;
@@ -279,12 +278,12 @@ static int ateCasarDia(const AteTemp *t, long dia, int pos) {
   return melhor;
 }
 
-// Passos 2 e 3. 1 = `caminho` preenchido; -1 = o TMDB respondeu e nao ha;
-// -2 = sem resposta.
+// Steps 2 and 3. 1 = `caminho` filled; -1 = TMDB answered and there is none;
+// -2 = no response.
 static int stillPorAbsoluto(const char *chave, const char *id, long idTv, int absoluto,
                             long dia, char *caminho, size_t n) {
   int num[AR_TEMPS], cnt[AR_TEMPS], nt, k, antes = 0, i, idx, lado;
-  static AteTemp t;                  // 17 KiB: fora da pilha do fio de rede
+  static AteTemp t;                  // 17 KiB: off the network thread's stack
   static pthread_mutex_t tTrava = PTHREAD_MUTEX_INITIALIZER;
   int r = -1;
   nt = tmdbTemporadas(chave, id, idTv, num, cnt);
@@ -294,8 +293,9 @@ static int stillPorAbsoluto(const char *chave, const char *id, long idTv, int ab
   pthread_mutex_lock(&tTrava);
   if (ateTemporada(chave, idTv, num[k], &t) < 0) { pthread_mutex_unlock(&tTrava); return -2; }
   idx = ateCasarDia(&t, dia, absoluto - antes - 1);
-  // A data caiu fora desta temporada: a vizinha, uma vez so (o absoluto do
-  // Cinemeta anda um ou dois atras do TMDB, e isso atravessa a divisa).
+  // The date fell outside this season: the neighboring one, only once
+  // (Cinemeta's absolute runs one or two behind TMDB, and that crosses the
+  // boundary).
   if (idx < 0 && dia > 0 && t.n > 0) {
     long primeiro = 0, ultimo = 0;
     for (i = 0; i < t.n; i++) if (t.v[i].dia > 0) { if (!primeiro) primeiro = t.v[i].dia; ultimo = t.v[i].dia; }
@@ -319,8 +319,8 @@ static int stillPorAbsoluto(const char *chave, const char *id, long idTv, int ab
   return r;
 }
 
-// Still de episodio. So depois de o metahub falhar, e o still e o card de
-// Continue Watching inteiro — vale as viagens (e a memoria as poupa).
+// Episode still. Only after the metahub fails, and the still is the whole
+// Continue Watching card — worth the trips (and the memory spares them).
 static int reservaStill(const char *chave, const char *id, int temp, int ep,
                         char *saida, size_t tam) {
   char api[300], caminho[128] = "", mem[ARF_CHAVE], tid[24], d[24] = "";
@@ -330,7 +330,7 @@ static int reservaStill(const char *chave, const char *id, int temp, int ep,
   int absoluto = 0, temInfo, r = -1;
   snprintf(mem, sizeof mem, "still/%s/%d/%d", id, temp, ep);
   r = arfLer(mem, caminho, sizeof caminho);
-  if (r < 0) return 0;                               // ja se sabe que nao ha
+  if (r < 0) return 0;                               // it is already known that there is none
   if (r == 0) {
     char chaveId[ARF_CHAVE];
     snprintf(chaveId, sizeof chaveId, "tmdbid/%s", id);
@@ -350,8 +350,9 @@ static int reservaStill(const char *chave, const char *id, int temp, int ep,
     temInfo = aepLer(id, temp, ep, &absoluto, &dia);
     snprintf(api, sizeof api,
              "https://api.themoviedb.org/3/tv/%ld/season/%d/episode/%d?api_key=%s", idTv, temp, ep, chave);
-    // Com o codigo HTTP: 404 e "o TMDB nao tem este numero" (vale casar e
-    // guardar a negativa); sem resposta nenhuma e a rede, e nada se guarda.
+    // With the HTTP code: 404 is "TMDB does not have this number" (worth matching
+    // and storing the negative); with no response at all it is the network, and
+    // nothing is stored.
     { int st = 0;
       resp = rede_baixar_st(api, 8, NULL, &st);
       if (resp && (st < 200 || st >= 300)) { free(resp); resp = NULL; }
@@ -362,23 +363,23 @@ static int reservaStill(const char *chave, const char *id, int temp, int ep,
       js_texto_raiz(resp, "air_date", d, sizeof d);
       free(resp);
       if (caminho[0] == '/') r = 1;
-      // Mesmo numero, outro episodio: o TMDB exibiu este longe da data do
-      // Cinemeta. Vale o casamento pela data.
+      // Same number, another episode: TMDB aired this one far from Cinemeta's
+      // date. Matching by date applies.
       if (r > 0 && temInfo && dia > 0 && diaCivil(d) > 0 &&
           (diaCivil(d) > dia + 1 || diaCivil(d) < dia - 1)) { r = -1; caminho[0] = 0; }
     }
     if (r < 0 && temInfo) {
       r = stillPorAbsoluto(chave, id, idTv, absoluto, dia, caminho, sizeof caminho);
       if (r > 0) { printf("[tex] still de %s S%dE%d casado pelo absoluto %d / data\n", id, temp, ep, absoluto); fflush(stdout); }
-      if (r == -2) return 0;                          // sem resposta: nao guarda nada
+      if (r == -2) return 0;                          // no response: stores nothing
     }
     arfGravar(mem, r > 0 ? caminho : NULL);
     if (r < 0) return 0;
   }
   if (caminho[0] != '/') return 0;
-  // Na Samsung nunca `original`: o decode do navegador devolve o still inteiro
-  // (3840 px em varias series) e foi um fundo desses que zerou o heap no
-  // registro 1450 — ver fundoOriginal() em artehero.c.
+  // On Samsung never `original`: the browser's decode returns the whole still
+  // (3840 px on several series) and it was one such background that zeroed the
+  // heap in record 1450 — see fundoOriginal() in artehero.c.
 #ifdef __EMSCRIPTEN__
   snprintf(saida, tam, "https://image.tmdb.org/t/p/w1280%s", caminho);
 #else
@@ -389,18 +390,18 @@ static int reservaStill(const char *chave, const char *id, int temp, int ep,
   return 1;
 }
 
-// Tabela (url -> imdb) para arte de host que nao carrega o id na URL. O hash
-// e apenas o ponto inicial de um probing linear: a chave completa (bytes e
-// tamanho) continua sendo comparada, portanto uma colisao nunca escolhe a
-// reserva TMDB de outro titulo.
+// Table (url -> imdb) for art from hosts that do not carry the id in the URL.
+// The hash is only the starting point of a linear probe: the full key (bytes and
+// size) is still compared, so a collision never picks another title's TMDB
+// fallback.
 //
-// A arena guarda somente os bytes das URLs efetivamente registradas, sem
-// duplicar esses bytes em cada celula da tabela. O teto de 2 MiB continua
-// reservado no BSS por desenho (a tabela acrescenta cerca de 144 KiB), para
-// manter o uso previsivel no WASM/Tizen; nao e uma alocacao sob demanda.
-// O registry vive pela sessao do processo e nao tem reset: depois de 4096
-// URLs distintas, ou antes disso se a arena for preenchida por URLs longas,
-// novas reservas sao omitidas de forma explicita.
+// The arena stores only the bytes of the URLs actually registered, without
+// duplicating those bytes in every table cell. The 2 MiB ceiling remains
+// reserved in BSS by design (the table adds about 144 KiB), to keep usage
+// predictable on WASM/Tizen; it is not an on-demand allocation. The registry
+// lives for the process session and has no reset: after 4096 distinct URLs, or
+// earlier if the arena is filled by long URLs, new fallbacks are explicitly
+// omitted.
 #define AR_REG 4096u
 #define AR_URL_MAX 512u
 #define AR_TEXT_MAX (2u * 1024u * 1024u)
@@ -443,7 +444,7 @@ int arte_reserva_registrar(const char *url, const char *imdb, int poster) {
   int achou, slot;
   if (!url || !url[0] || !imdb || strncmp(imdb, "tt", 2)) return 0;
   if (strstr(url, "images.metahub.space") || strstr(url, "image.tmdb.org") ||
-      strstr(url, "episodes.metahub.space")) return 0; // esses ja se resolvem sozinhos
+      strstr(url, "episodes.metahub.space")) return 0; // those already resolve on their own
   n = strlen(url);
   if (n >= AR_URL_MAX) {
     pthread_mutex_lock(&regTrava);
@@ -509,8 +510,8 @@ int arte_reserva_url(const char *url, char *saida, size_t tam) {
   if (!url || !saida || tam < 80) return 0;
   chave = desc_chave_tmdb_reserva();
   if (!chave[0]) {
-    // UMA VEZ: e o unico jeito de saber pelo log que a reserva existe e nao
-    // pode agir (#67: "the fallback didn't help" sem uma linha para provar).
+    // ONCE: it is the only way to know from the log that the fallback exists and
+    // cannot act (#67: "the fallback didn't help" without a line to prove it).
     static int avisou;
     if (!avisou) { avisou = 1; printf("[tex] reserva do TMDB indisponivel: sem chave do TMDB neste pacote\n"); fflush(stdout); }
     return 0;
@@ -522,32 +523,34 @@ int arte_reserva_url(const char *url, char *saida, size_t tam) {
   snprintf(api, sizeof api,
            "https://api.themoviedb.org/3/find/%s?api_key=%s&external_source=imdb_id",
            id, chave);
-  // 8 s, como a imagem: isto roda no fio de decode e ja e o segundo pedido de
-  // uma arte que acabou de falhar.
+  // 8 s, like the image: this runs on the decode thread and is already the
+  // second request for an art that just failed.
   resp = rede_baixar(api, 8);
   if (!resp) return 0;
   corpo = resp;
-  // O /find responde os dois vetores sempre; o cheio diz o tipo do titulo, que
-  // a URL do metahub nao carrega.
+  // /find always answers both vectors; the full one tells the title's type,
+  // which the metahub URL does not carry.
   v = js_array(corpo, NULL, "movie_results");
   if (!v) v = js_array(corpo, NULL, "tv_results");
   if (v) js_texto(v, js_fim(v), poster ? "poster_path" : "backdrop_path",
                   caminho, sizeof caminho);
   free(resp);
   if (caminho[0] != '/') return 0;
-  // w342 e o que a fileira desenha (o card de 288 promove ate 2x sem perder);
-  // w1280 cobre o heroi e o detalhe pelo mesmo decode escalado do card.
+  // w342 is what the row draws (the 288 card promotes up to 2x without loss);
+  // w1280 covers the hero and the detail through the same scaled decode as the
+  // card.
   snprintf(saida, tam, "https://image.tmdb.org/t/p/%s%s", poster ? "w342" : "w1280", caminho);
   printf("[tex] reserva do TMDB para %s de %s\n", tipo, id);
   fflush(stdout);
   return 1;
 }
 
-// PRIMEIRA URL DE UMA LISTA DE IMAGENS do Trakt ("fanart":["media.trakt.tv/..."]).
-// Copia curta do imagemTrakt de trakt.c, que e static e vive num modulo que
-// este nao pode arrastar para o teste sem rede. MEDIDO em 22/09 com curl em
-// /search/imdb/tt0111161?extended=full,images: o bloco vem dentro de
-// movie/show, a url vem SEM esquema e em /medium/ (.jpg.webp — webp.c le).
+// FIRST URL OF A LIST OF Trakt IMAGES ("fanart":["media.trakt.tv/..."]).
+// Short copy of trakt.c's imagemTrakt, which is static and lives in a module
+// that this one cannot drag into the test without network. MEASURED on 22/09
+// with curl on /search/imdb/tt0111161?extended=full,images: the block comes
+// inside movie/show, the url comes WITHOUT scheme and in /medium/ (.jpg.webp —
+// webp.c reads it).
 static int fanartTrakt(const char *corpo, char *dst, size_t n) {
   const char *p = strstr(corpo, "\"fanart\""), *ini;
   size_t L;
@@ -565,38 +568,39 @@ static int fanartTrakt(const char *corpo, char *dst, size_t n) {
   return 1;
 }
 
-// MEMORIA DO RESOLVEDOR (22/09/2026). MEDIDO na C9: resolve_ms de 408 a
-// 640 ms em 12% dos downloads — cada url virtual pagava a consulta ao TMDB ou
-// ao Trakt, em serie e dentro do fio de rede, mesmo quando o MESMO titulo ja
-// tinha sido resolvido minutos antes (card w1280 e destaque original sao a
-// mesma foto; a arte que saiu da RAM e do disco volta a ser baixada). Guarda
-// aqui o que a consulta respondeu:
+// RESOLVER MEMORY (22/09/2026). MEASURED on C9: resolve_ms from 408 to
+// 640 ms in 12% of downloads — each virtual url paid the query to TMDB or
+// Trakt, serially and inside the network thread, even when the SAME title had
+// already been resolved minutes before (w1280 card and original highlight are
+// the same photo; art that left RAM and disk is downloaded again). It stores
+// here what the query answered:
 //
-//   chave = "<fonte>/<ttNNN>", SEM o tamanho: w1280 e original do TMDB sao o
-//           mesmo backdrop_path, medium e full do Trakt a mesma fanart. So
-//           fonte e id do IMDb, nunca chave de API nem cabecalho.
-//   valor = o backdrop_path (TMDB) ou a url medium da fanart (Trakt); o
-//           tamanho pedido e aplicado na saida, como antes.
-//   negativa = a API RESPONDEU e nao ha fundo: vale ARF_NEG_MS e expira, porque
-//           o TMDB ganha arte com o tempo. Falha de rede e falta de chave nao
-//           sao guardadas — sao da conexao/do pacote, nao do titulo.
+//   key = "<source>/<ttNNN>", WITHOUT the size: TMDB's w1280 and original are
+//         the same backdrop_path, Trakt's medium and full the same fanart. Only
+//         the source and IMDb id, never an API key or header.
+//   value = the backdrop_path (TMDB) or the fanart's medium url (Trakt); the
+//         requested size is applied on output, as before.
+//   negative = the API ANSWERED and there is no background: it is valid for
+//         ARF_NEG_MS and expires, because TMDB gains art over time. Network
+//         failure and a missing key are not stored — they belong to the
+//         connection/package, not to the title.
 //
-// Tabela FIXA de ARF_N entradas no BSS (~150 KiB), sem malloc: cheia, sai a
-// usada ha mais tempo (LRU por contador). A busca linear e sob mutex porque os
-// dois fios de rede do tex_cache resolvem ao mesmo tempo; 192 strcmp nao
-// aparecem perto de uma ida ao TMDB.
-// 384 e nao 192 (23/09): um titulo do TMDB agora ocupa ate tres celulas (o id
-// do TMDB, o padrao e o outro backdrop), mais Apple/anime.
-// 512 e nao 384 (23/09, One Piece): o still de episodio casado pela data
-// tambem mora aqui, um por episodio, e rolar uma temporada de 197 empurrava
-// para fora os fundos ja resolvidos.
+// FIXED table of ARF_N entries in BSS (~150 KiB), no malloc: when full, the
+// least recently used leaves (LRU by counter). The linear search is under a
+// mutex because tex_cache's two network threads resolve at the same time; 192
+// strcmp do not show up next to a trip to TMDB.
+// 384 and not 192 (23/09): a TMDB title now takes up to three cells (the TMDB
+// id, the default and the other backdrop), plus Apple/anime.
+// 512 and not 384 (23/09, One Piece): the episode still matched by date also
+// lives here, one per episode, and scrolling a 197-episode season pushed out
+// the backgrounds already resolved.
 #define ARF_N 512u
 #define ARF_VALOR 256u
 #define ARF_NEG_MS (5u * 60u * 1000u)
 typedef struct {
   char chave[ARF_CHAVE];
   char valor[ARF_VALOR];    // vazio = negativa
-  unsigned long long vence; // so para negativa; 0 = positiva, nao vence
+  unsigned long long vence; // only for negative; 0 = positive, does not win
   unsigned long uso;        // 0 = livre
 } ArteFonteMem;
 static ArteFonteMem arfMem[ARF_N];
@@ -644,8 +648,8 @@ static int arfLer(const char *chave, char *valor, size_t n) {
   return r;
 }
 
-// `valor` NULL/vazio = negativa. Valor maior que a celula nao e guardado (a
-// consulta so se repete; truncar daria url errada).
+// `valor` NULL/empty = negative. A value larger than the cell is not stored (the
+// query just repeats; truncating would give a wrong url).
 static void arfGravar(const char *chave, const char *valor) {
   unsigned i, alvo = 0;
   unsigned long menor = (unsigned long)-1;
@@ -664,10 +668,10 @@ static void arfGravar(const char *chave, const char *valor) {
   pthread_mutex_unlock(&arfTrava);
 }
 
-// O PEDIDO DE UMA URL VIRTUAL, ja lido:
-//   <fonte>/<tamanho>/<id>[/<resto>]
-// `resto` depende da fonte (artereserva.h): o id do TMDB ("m278"/"t1399") no
-// tmdb/tmdbalt, e tipo/ano/titulo na apple e no anime.
+// THE REQUEST FOR A VIRTUAL URL, already parsed:
+//   <source>/<size>/<id>[/<rest>]
+// `resto` depends on the source (artereserva.h): the TMDB id ("m278"/"t1399") in
+// tmdb/tmdbalt, and type/year/title in apple and anime.
 typedef struct {
   char fonte[10], tamanho[12], id[40];
   char tipoTmdb;          // 'm' filme, 't' serie, 0 = nao veio
@@ -689,7 +693,7 @@ static int idValido(const char *fonte, const char *id) {
   return !strncmp(id, "kitsu:", 6) || !strncmp(id, "mal:", 4) || !strncmp(id, "anilist:", 8);
 }
 
-// 1 = lido; 0 = nao e virtual; -1 = virtual malformada.
+// 1 = parsed; 0 = not virtual; -1 = malformed virtual.
 static int lerPedido(const char *url, ArfPedido *p) {
   static const char PRE[] = ARTE_VIRTUAL_PREFIXO;
   const char *s, *b;
@@ -720,9 +724,9 @@ static int lerPedido(const char *url, ArfPedido *p) {
     if (!strcmp(p->fonte, "apple") && (!p->titulo[0] || p->ano <= 0)) return -1;
   }
 #ifdef __EMSCRIPTEN__
-  // Samsung: nunca o fundo de 3840 (fundoOriginal() em artehero.c). A url
-  // virtual ja nasce pequena la; isto e a segunda trava, para uma url gravada
-  // por outra build ou montada por outro caminho.
+  // Samsung: never the 3840 background (fundoOriginal() in artehero.c). The
+  // virtual url is already born small there; this is the second lock, for a url
+  // saved by another build or assembled by another path.
   if (!strcmp(p->tamanho, "original")) snprintf(p->tamanho, sizeof p->tamanho, "w1280");
   if (!strcmp(p->tamanho, "full") && !strcmp(p->fonte, "trakt"))
     snprintf(p->tamanho, sizeof p->tamanho, "medium");
@@ -734,20 +738,20 @@ static int lerPedido(const char *url, ArfPedido *p) {
   } else if (!strcmp(p->fonte, "apple")) {
     if (strcmp(p->tamanho, "1920") && strcmp(p->tamanho, "1280")) return -1;
   } else if (!strcmp(p->fonte, "anime")) {
-    // A faixa larga do Kitsu usa sempre o tamanho large.
+    // Kitsu's wide strip always uses the large size.
   } else return -1;
   return 1;
 }
 
-// TMDB. `alt` 0 = o backdrop_path padrao, 1 = OUTRO backdrop (/images).
+// TMDB. `alt` 0 = the default backdrop_path, 1 = the OTHER backdrop (/images).
 //
-// COM O ID DO TMDB (o Cinemeta manda `moviedb_id` no catalogo: 49 de 49
-// filmes e 49 de 50 series do topo em 23/09, e o id bate com o do /find nos
-// 29 conferidos) nao ha /find: UM pedido,
+// WITH THE TMDB ID (Cinemeta sends `moviedb_id` in the catalog: 49 of 49 movies
+// and 49 of 50 series at the top on 23/09, and the id matches the /find one in
+// the 29 checked) there is no /find: ONE request,
 // /{movie|tv}/{id}?append_to_response=images&include_image_language=null,en,
-// responde o padrao e o outro de uma vez e enche as duas celulas da memoria.
-// Sem o id, o /find de sempre (e ele ja traz o padrao); o outro precisa de
-// mais um /images.
+// answers the default and the other at once and fills both memory cells.
+// Without the id, the usual /find (and it already brings the default); the other
+// needs one more /images.
 static int consultarTmdb(ArfPedido *p, int alt, char *valor, size_t n) {
   char api[400], chaveMem[ARF_CHAVE], padrao[160] = "", outro[160] = "", tid[24];
   const char *chave = desc_chave_tmdb_reserva(), *v;
@@ -787,8 +791,8 @@ static int consultarTmdb(ArfPedido *p, int alt, char *valor, size_t n) {
       return 1;
     }
     if (id <= 0) {
-      // O TMDB nao conhece o titulo: a negativa vale para o outro tambem
-      // (arte_fonte_resolver nao grava as celulas do tmdb por conta propria).
+      // TMDB does not know the title: the negative applies to the other one too
+      // (arte_fonte_resolver does not store the tmdb cells on its own).
       snprintf(chaveMem, sizeof chaveMem, "tmdbalt/%s", p->id);
       arfGravar(chaveMem, NULL);
       return -1;
@@ -803,8 +807,8 @@ static int consultarTmdb(ArfPedido *p, int alt, char *valor, size_t n) {
   }
   resp = rede_baixar(api, 8);
   if (!resp) return -2;
-  // O outro exclui o padrao que o /find deu, mesmo quando so veio o /images
-  // (sem backdrop_path na raiz).
+  // The other excludes the default that /find gave, even when only /images
+  // came (no backdrop_path at the root).
   { char padraoResp[160];
     af_tmdb_fundos(resp, padrao, padraoResp, sizeof padraoResp, outro, sizeof outro);
     if (padraoResp[0] == '/') snprintf(padrao, sizeof padrao, "%s", padraoResp); }
@@ -822,8 +826,8 @@ static int consultarTmdb(ArfPedido *p, int alt, char *valor, size_t n) {
 }
 
 static int consultarTrakt(ArfPedido *p, char *valor, size_t n) {
-  // Chave PUBLICA do aplicativo, sem token: a busca por id nao precisa de
-  // conta vinculada, e o fundo do Trakt nao pode depender de login.
+  // The app's PUBLIC key, no token: the lookup by id does not need a linked
+  // account, and Trakt's background cannot depend on login.
   const char *cab[4];
   char chave[160], api[200];
   char *resp;
@@ -838,9 +842,9 @@ static int consultarTrakt(ArfPedido *p, char *valor, size_t n) {
   return ok ? 1 : -1;
 }
 
-// Anime: id proprio (kitsu:/mal:/anilist:, como os addons de anime mandam) ou
-// busca pelo titulo+ano para um tt do Cinemeta. Kitsu primeiro (a faixa large
-// tem 3360 px), AniList se o Kitsu nao tiver.
+// Anime: its own id (kitsu:/mal:/anilist:, as the anime addons send) or a
+// search by title+year for a Cinemeta tt. Kitsu first (the large strip is
+// 3360 px), AniList if Kitsu does not have it.
 static int anilist(const char *consulta, int ano, char *valor, size_t n) {
   static const char *const CAB[] = { "Content-Type: application/json", "Accept: application/json", NULL };
   char *resp = rede_postar("https://graphql.anilist.co", 8, CAB, consulta);
@@ -883,7 +887,7 @@ static int consultarAnime(ArfPedido *p, char *valor, size_t n) {
     if (ok) return 1;
   }
   { char tit[200]; size_t i, k = 0;
-    // O titulo vai DENTRO de uma string JSON: aspas e barra invertida saem.
+    // The title goes INSIDE a JSON string: quotes and backslash are dropped.
     for (i = 0; p->titulo[i] && k + 1 < sizeof tit; i++)
       if (p->titulo[i] != '"' && p->titulo[i] != '\\') tit[k++] = p->titulo[i];
     tit[k] = 0;
@@ -900,8 +904,8 @@ static int consultarApple(ArfPedido *p, char *valor, size_t n) {
   return r > 0 ? 1 : r == 0 ? -1 : -2;
 }
 
-// A viagem de verdade. 1 = `valor` preenchido; -1 = a API respondeu sem
-// fundo (vira negativa); -2 = nao deu para perguntar (sem chave, rede).
+// The real trip. 1 = `valor` filled; -1 = the API answered with no background
+// (becomes a negative); -2 = could not ask (no key, network).
 static int arfConsultar(ArfPedido *p, char *valor, size_t n) {
   if (!strcmp(p->fonte, "tmdb"))    return consultarTmdb(p, 0, valor, n);
   if (!strcmp(p->fonte, "tmdbalt")) return consultarTmdb(p, 1, valor, n);
@@ -911,7 +915,8 @@ static int arfConsultar(ArfPedido *p, char *valor, size_t n) {
   return -2;
 }
 
-// Da resposta guardada a url que se baixa, no tamanho pedido.
+// From the stored response to the url that gets downloaded, at the requested
+// size.
 static int montarFinal(const ArfPedido *p, const char *valor, char *saida, size_t tam) {
   if (!strcmp(p->fonte, "tmdb") || !strcmp(p->fonte, "tmdbalt")) {
     snprintf(saida, tam, "https://image.tmdb.org/t/p/%s%s", p->tamanho, valor);
@@ -942,7 +947,7 @@ int arte_fonte_resolver(const char *url, char *saida, size_t tam) {
   if (r == 0) {
     r = arfConsultar(&p, valor, sizeof valor);
     if (r == -2) return -1;
-    // A tmdb ja grava as duas celulas (padrao e outro) por conta propria.
+    // tmdb already stores both cells (default and other) on its own.
     if (strcmp(p.fonte, "tmdb") && strcmp(p.fonte, "tmdbalt")) arfGravar(chave, r > 0 ? valor : NULL);
     if (r < 0) return -1;
     printf("[tex] fundo %s de %s: %.90s\n", p.fonte, p.id, valor);
@@ -960,12 +965,12 @@ int arte_fonte_resolvida(const char *url, char *saida, size_t tam) {
   return montarFinal(&p, valor, saida, tam);
 }
 
-// ASSINATURA DOS BYTES BAIXADOS: url -> (FNV-1a 64 do corpo, tamanho). Serve
-// para "a fonte escolhida devolveu a MESMA imagem do card" quando as urls
-// diferem mas o arquivo e o mesmo (o catalogo do Cinemeta e o metahub pelo id
-// sao o MESMO arquivo, 1763947 bytes nos dois no relatorio 1669). NAO pega a
-// mesma foto reencodada (metahub x TMDB, ver af_tmdb_fundos): isso so com a
-// imagem decodificada. Tabela fixa com LRU, como a memoria do resolvedor.
+// SIGNATURE OF THE DOWNLOADED BYTES: url -> (FNV-1a 64 of the body, size). It
+// serves for "the chosen source returned the SAME image as the card" when the
+// urls differ but the file is the same (the Cinemeta catalog and the metahub by
+// id are the SAME file, 1763947 bytes in both in report 1669). It does NOT catch
+// the same photo re-encoded (metahub x TMDB, see af_tmdb_fundos): that needs the
+// decoded image. Fixed table with LRU, like the resolver's memory.
 #define ARB_N 256u
 typedef struct {
   uint32_t hUrl;
@@ -977,10 +982,10 @@ static ArteBytes arb[ARB_N];
 static unsigned long arbUso;
 static pthread_mutex_t arbTrava = PTHREAD_MUTEX_INITIALIZER;
 
-// So os primeiros 256 KiB entram no hash (o tamanho inteiro e comparado a
-// parte): um fundo de 1,7 MB custaria alguns ms de CPU da TV a cada download,
-// e dois JPEGs diferentes com o mesmo tamanho e os mesmos 256 KiB iniciais
-// nao aparecem na pratica.
+// Only the first 256 KiB go into the hash (the whole size is compared
+// separately): a 1.7 MB background would cost a few ms of the TV's CPU on every
+// download, and two different JPEGs with the same size and the same initial
+// 256 KiB do not show up in practice.
 uint64_t arte_bytes_hash(const void *b, long n) {
   const unsigned char *p = (const unsigned char *)b;
   uint64_t h = 1469598103934665603ull;

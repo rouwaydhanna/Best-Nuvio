@@ -1,17 +1,17 @@
-// AGENDA: leitura do corpo /tv/<id> do TMDB, a frase que a tela de titulo
-// escreve, e os lembretes em disco.
+// AGENDA: reading the TMDB /tv/<id> body, the phrase the title screen
+// writes, and the reminders on disk.
 //
 //   bash tests/agenda.sh
 //
-// Inclui src/agenda.c de proposito, como tests/atualizacao.c faz: `lerCorpoTv`
-// e estatico — e o parse real, o mesmo que extras.c executa com o corpo vindo
-// da rede — e expo-lo so para o teste seria API a mais. O .sh compila tudo
-// MENOS src/agenda.c.
+// It includes src/agenda.c on purpose, as tests/atualizacao.c does: `lerCorpoTv`
+// is static — it is the real parse, the same that extras.c runs with the body coming
+// from the network — and exposing it only for the test would be extra API. The .sh compiles everything
+// EXCEPT src/agenda.c.
 //
-// ONDE ESTE TESTE ESCREVE, e por que ele confere isso antes de qualquer coisa:
-// um teste deste repositorio ja sobrescreveu os dados reais do dono. Aqui o .sh
-// exporta NUVIO_DADOS para uma pasta temporaria e a primeira conferencia e que
-// dados_dir() e EXATAMENTE ela. Se nao for, o teste aborta sem escrever nada.
+// WHERE THIS TEST WRITES, and why it checks that before anything else:
+// a test in this repository has already overwritten the owner's real data. Here the .sh
+// exports NUVIO_DADOS to a temporary folder and the first check is that
+// dados_dir() is EXACTLY it. If it is not, the test aborts without writing anything.
 #include "../src/agenda.c"
 #include "perfis.h"
 #include "ajustes.h"
@@ -31,13 +31,13 @@ static char *lerArquivo(const char *nome) {
   return s;
 }
 
-// --- A REDE FALSA -----------------------------------------------------------
+// --- THE FAKE NETWORK -------------------------------------------------------
 //
-// agenda_rede_teste troca o GET do fio. Cada URL cai numa fixture pelo host e
-// pelo caminho; o resto e 404 — um pedido que o teste nao previu aparece como
-// "fonte=nenhuma" no log e falha as conferencias, em vez de sair para a
-// internet. Os contadores sao a prova de ORDEM: com o TMDB respondendo, o
-// Cinemeta nao pode ter sido chamado.
+// agenda_rede_teste swaps the thread's GET. Each URL lands on a fixture by host and
+// path; the rest is 404 — a request the test did not foresee shows up as
+// "fonte=nenhuma" in the log and fails the checks, instead of going out to the
+// internet. The counters are the proof of ORDER: with TMDB answering, Cinemeta
+// must not have been called.
 static int nCinemeta, nTrakt, nTmdb;
 static int traktSemProximo;   // 1 = /next_episode responde 204
 
@@ -54,8 +54,8 @@ static char *falsoBaixar(const char *url, int segundos, const char *const *cab, 
   }
   if (strstr(url, "api.trakt.tv/shows/")) {
     nTrakt++;
-    // A CHAVE DO APLICATIVO TEM DE IR. Sem ela o Trakt responde 403 — e o
-    // teste falharia calado na rede de verdade.
+    // THE APP KEY MUST GO. Without it Trakt answers 403 — and the
+    // test would fail silently on the real network.
     { int i, tem = 0;
       for (i = 0; cab && cab[i]; i++) if (strstr(cab[i], "trakt-api-key: ")) tem = 1;
       if (!tem) { *st = 403; return NULL; } }
@@ -73,9 +73,9 @@ static char *falsoBaixar(const char *url, int segundos, const char *const *cab, 
   return NULL;
 }
 
-// "Reiniciar o app": esquece o que esta na RAM e obriga a releitura do disco.
-// E o unico jeito honesto de provar que o lembrete SOBREVIVEU — conferir a
-// variavel que acabou de ser escrita nao prova nada sobre o arquivo.
+// "Restart the app": forgets what is in RAM and forces a re-read from disk.
+// It is the only honest way to prove the reminder SURVIVED — checking the
+// variable that was just written proves nothing about the file.
 static void reiniciar(void) {
   perfilCarregado = -1;
   nCache = 0;
@@ -91,7 +91,7 @@ int main(void) {
 
   dados_iniciar(".");
 
-  // --- A CONFERENCIA QUE VEM ANTES DE TUDO ---------------------------------
+  // --- THE CHECK THAT COMES BEFORE EVERYTHING ---------------------------------
   if (!dirEsperado || !dirEsperado[0]) {
     printf("FALHA: NUVIO_DADOS nao esta definida. Rode por tests/agenda.sh.\n");
     return 1;
@@ -103,8 +103,8 @@ int main(void) {
   }
   printf("dados em %s\n", dados_dir());
 
-  // Relogio cravado: sem isto o teste passa hoje e falha em duas semanas, e a
-  // falha nao seria do codigo.
+  // Pinned clock: without this the test passes today and fails in two weeks, and the
+  // failure would not be the code's.
   agenda_definir_hoje("2026-09-16");
 
   // --- datas ---------------------------------------------------------------
@@ -116,18 +116,18 @@ int main(void) {
   CONFERE(agenda_dias("2027-09-16") == 365, "um ano = 365 dias");
   CONFERE(agenda_dias("") == AG_SEM_DATA, "vazio nao e data");
   CONFERE(agenda_dias("a definir") == AG_SEM_DATA, "texto nao e data");
-  // Virada de ano e ano bissexto: a conta e civil, nao mktime.
+  // Year rollover and leap year: the computation is civil, not mktime.
   agenda_definir_hoje("2026-12-31");
   CONFERE(agenda_dias("2027-01-01") == 1, "31/12 -> 01/01 = 1 dia");
   agenda_definir_hoje("2028-02-28");
   CONFERE(agenda_dias("2028-03-01") == 2, "2028 e bissexto: 28/02 -> 01/03 = 2");
   agenda_definir_hoje("2026-09-16");
 
-  // AS CONFERENCIAS DE TEXTO SAO CONTRA O i18n, e nao contra a palavra em
-  // portugues cravada aqui. O app roda nos dois idiomas e a tabela de traducao
-  // e mesclada por fora deste trabalho; comparar com "hoje" faria o teste
-  // quebrar no dia em que a chave entrar na tabela e a build estiver em ingles.
-  // O que se prova e o CAMINHO (a chave certa, a funcao certa), nao a palavra.
+  // THE TEXT CHECKS ARE AGAINST i18n, and not against the Portuguese word
+  // hardcoded here. The app runs in both languages and the translation table
+  // is merged from outside this work; comparing with "hoje" would make the test
+  // break the day the key enters the table and the build is in English.
+  // What is proved is the PATH (the right key, the right function), not the word.
   { char q[80], esp[80];
     printf("idioma da build: %s\n", ajustes_idioma_ingles() ? "en" : "pt");
     agenda_quando("2026-09-16", q, sizeof q);
@@ -137,9 +137,9 @@ int main(void) {
     agenda_quando("2026-09-19", q, sizeof q);
     snprintf(esp, sizeof esp, i18n("em %d dias"), 3);
     CONFERE(!strcmp(q, esp), "quando em 3 dias: [%s] vs [%s]", q, esp);
-    // Longe: a data por extenso, pela MESMA desc_data_extenso do resto do app.
-    // Esta e a conferencia que garante que nao nasceu um segundo formatador de
-    // data aqui — dois divergem, e divergem em silencio.
+    // Far away: the long-form date, through the SAME desc_data_extenso as the rest of the app.
+    // This is the check that guarantees a second date formatter was not
+    // born here — two diverge, and they diverge silently.
     agenda_quando("2026-11-04", q, sizeof q);
     desc_data_extenso("2026-11-04", esp, sizeof esp);
     CONFERE(!strcmp(q, esp), "quando longe = desc_data_extenso: [%s] vs [%s]", q, esp);
@@ -147,16 +147,16 @@ int main(void) {
     if (!ajustes_idioma_ingles())
       CONFERE(!strcmp(q, "4 de novembro de 2026"), "por extenso em pt: [%s]", q); }
 
-  // --- as pecas do calendario ----------------------------------------------
-  // A linha do tempo desenha o numeral do dia, o mes como cabecalho e o dia da
-  // semana em apoio. Cada peca e um recorte da data, e errar uma poe o numeral
-  // de um dia sob o nome de outro mes.
+  // --- the calendar pieces -------------------------------------------------
+  // The timeline draws the day numeral, the month as a header and the weekday
+  // as support. Each piece is a slice of the date, and getting one wrong puts the numeral
+  // of one day under the name of another month.
   CONFERE(agenda_dia("2026-09-16") == 16, "dia");
   CONFERE(agenda_mes("2026-09-16") == 9, "mes");
   CONFERE(agenda_ano("2026-09-16") == 2026, "ano");
   CONFERE(agenda_dia("nao e data") == 0, "dia de entrada invalida");
-  // 16/09/2026 e uma QUARTA. Conferido contra o calendario, nao contra a
-  // funcao: uma formula de dia da semana testada com ela mesma passa errada.
+  // 16/09/2026 is a WEDNESDAY. Checked against the calendar, not against the
+  // function: a weekday formula tested against itself passes wrong.
   CONFERE(agenda_semana("2026-09-16") == 3, "quarta, veio %d", agenda_semana("2026-09-16"));
   CONFERE(agenda_semana("2026-09-20") == 0, "domingo, veio %d", agenda_semana("2026-09-20"));
   CONFERE(agenda_semana("2026-09-19") == 6, "sabado, veio %d", agenda_semana("2026-09-19"));
@@ -165,9 +165,9 @@ int main(void) {
   CONFERE(agenda_mes_nome(0)[0] == 0 && agenda_mes_nome(13)[0] == 0, "mes fora da faixa");
   CONFERE(agenda_semana_nome(-1)[0] == 0 && agenda_semana_nome(7)[0] == 0, "semana fora da faixa");
 
-  // --- quanto falta, em forma curta para QUALQUER distancia ----------------
-  // Diferente de agenda_quando: a partir de uma semana ela devolve a data por
-  // extenso, que na linha do tempo ja esta desenhada no numeral ao lado.
+  // --- how long to go, in short form for ANY distance ----------------------
+  // Unlike agenda_quando: from one week on it returns the long-form date,
+  // which on the timeline is already drawn in the numeral beside it.
   { char f[64];
     agenda_falta("2026-09-16", f, sizeof f);
     CONFERE(!strcmp(f, i18n("hoje")), "falta hoje: [%s]", f);
@@ -183,8 +183,8 @@ int main(void) {
     agenda_falta("2027-03-16", f, sizeof f);
     CONFERE(strstr(f, "6") != NULL, "falta 6 meses: [%s]", f);
     printf("falta (16/03/27): %s\n", f);
-    // Data que JA PASSOU nao tem espera: a estacao dela mostra situacao, nao
-    // contagem. Devolver "em -3 dias" seria o metadado inventado de sempre.
+    // A date that HAS ALREADY PASSED has no wait: its station shows status, not a
+    // countdown. Returning "em -3 dias" would be the usual invented metadata.
     agenda_falta("2026-09-10", f, sizeof f);
     CONFERE(f[0] == 0, "passado nao tem falta: [%s]", f);
     agenda_falta("lixo", f, sizeof f);
@@ -203,7 +203,7 @@ int main(void) {
   CONFERE(agenda_situacao_de("") == AG_DESCONHECIDA, "vazio = desconhecida");
   CONFERE(agenda_situacao_de("Quem Sabe") == AG_DESCONHECIDA, "status novo = desconhecida");
 
-  // --- SERIE QUE VOLTA: a data sai do corpo, sem pedido nenhum -------------
+  // --- RETURNING SERIES: the date comes from the body, with no request at all -
   j = lerArquivo("tests/fixtures/tmdb_tv_voltando.json");
   CONFERE(j != NULL, "fixture tmdb_tv_voltando.json");
   if (j) {
@@ -218,23 +218,23 @@ int main(void) {
       CONFERE(r->temporada == 3, "temporada 3, veio %d", r->temporada);
       CONFERE(r->episodio == 9, "episodio 9, veio %d", r->episodio);
       CONFERE(!strcmp(r->nomeEp, "The Last Empress"), "nome do episodio: [%s]", r->nomeEp);
-      // O ULTIMO EPISODIO NAO PODE VIRAR O PROXIMO. Os dois blocos tem
-      // `air_date` e `name`; ler o errado poria 12/09 (passado) como estreia.
+      // THE LAST EPISODE MUST NOT BECOME THE NEXT. Both blocks have
+      // `air_date` and `name`; reading the wrong one would put 12/09 (past) as the premiere.
       CONFERE(!strcmp(r->dataUlt, "2026-09-12"), "ultimo ao ar: [%s]", r->dataUlt);
       CONFERE(r->situacao == AG_VOLTANDO, "situacao voltando, veio %d", r->situacao);
-      // OS CINCO CAMPOS QUE O PARSE JOGAVA FORA. Saem do MESMO corpo e sao o
-      // que a linha do tempo da Agenda desenha. Um teste por campo porque cada
-      // um sai de um lugar diferente do JSON, e quem quebrar um so nao quebra
-      // os outros — o sintoma seria uma linha da tela ficando em branco.
+      // THE FIVE FIELDS THE PARSE USED TO THROW AWAY. They come from the SAME body and are
+      // what the Agenda timeline draws. One test per field because each
+      // comes from a different place in the JSON, and whoever breaks one does not break
+      // the others — the symptom would be one row of the screen going blank.
       CONFERE(!strcmp(r->sinopse, "O Império responde."), "sinopse do proximo: [%s]", r->sinopse);
       CONFERE(!strcmp(r->tipoEp, "standard"), "episode_type do proximo: [%s]", r->tipoEp);
       CONFERE(!strcmp(r->rede, "Apple TV+"), "networks[0].name: [%s]", r->rede);
-      // runtime do EPISODIO, e nao episode_run_time — que nesta fixture e "[]",
-      // o caso real de uma serie cujo TMDB nao tem duracao media.
+      // the EPISODE's runtime, and not episode_run_time — which in this fixture is "[]",
+      // the real case of a series whose TMDB has no average duration.
       CONFERE(r->duracao == 58, "runtime do proximo, veio %d", r->duracao);
       CONFERE(r->temporadas == 3, "number_of_seasons, veio %d", r->temporadas);
-      // "standard" NAO e marco: um episodio comum nao tem nada a anunciar, e
-      // escrever "Episódio" ali seria ruido com cara de dado.
+      // "standard" is NOT a milestone: an ordinary episode has nothing to announce, and
+      // writing "Episódio" there would be noise dressed as data.
       { char m[80];
         CONFERE(!agenda_marco(r, m, sizeof m), "standard nao vira marco: [%s]", m); }
       { char ap[200];
@@ -242,9 +242,9 @@ int main(void) {
         CONFERE(strstr(ap, "Apple TV+") != NULL, "apoio traz a rede: [%s]", ap);
         CONFERE(strstr(ap, "58") != NULL, "apoio traz a duracao: [%s]", ap);
         printf("apoio (volta): %s\n", ap); }
-      // A SINOPSE ATRAVESSA O DISCO. O cache e TSV e os campos novos foram para
-      // o FIM da linha; se a gravacao e a leitura discordarem, a tela sai sem
-      // sinopse e ninguem descobre ate olhar uma captura.
+      // THE SYNOPSIS CROSSES THE DISK. The cache is TSV and the new fields went to
+      // the END of the line; if writing and reading disagree, the screen comes out
+      // without a synopsis and nobody finds out until looking at a capture.
       { const AgItem *r2;
         reiniciar();
         r2 = agenda_registro("tt10255564");
@@ -259,11 +259,11 @@ int main(void) {
       agenda_quando("2026-09-19", q, sizeof q);
       snprintf(esp, sizeof esp, i18n("Próximo episódio T%dE%d · %s"), 3, 9, q);
       CONFERE(!strcmp(frase, esp), "frase do proximo: [%s] vs [%s]", frase, esp); }
-    // O id COMPOSTO do episodio ("tt...:3:9") tem de cair no mesmo registro.
+    // The COMPOSITE episode id ("tt...:3:9") must land on the same record.
     CONFERE(agenda_registro("tt10255564:3:9") != NULL, "id composto acha a serie");
   }
 
-  // --- SERIE ENCERRADA: diz que acabou, NAO mostra data de estreia ---------
+  // --- ENDED SERIES: says it ended, does NOT show a premiere date ---------
   j = lerArquivo("tests/fixtures/tmdb_tv_encerrada.json");
   CONFERE(j != NULL, "fixture tmdb_tv_encerrada.json");
   if (j) {
@@ -274,14 +274,14 @@ int main(void) {
     r = agenda_registro("tt0903747");
     CONFERE(r != NULL, "registrou a serie encerrada");
     if (r) {
-      // ESTA E A CONFERENCIA CENTRAL DO TRABALHO: next_episode_to_air e null,
-      // e o registro TEM de ficar sem data. Cair no `last_episode_to_air`
-      // aqui mostraria "próximo episódio em 2013" numa serie que acabou.
+      // THIS IS THE CENTRAL CHECK OF THE WORK: next_episode_to_air is null,
+      // and the record MUST be left without a date. Falling back to `last_episode_to_air`
+      // here would show "próximo episódio em 2013" on a series that ended.
       CONFERE(r->dataProx[0] == 0, "encerrada nao tem proxima data: [%s]", r->dataProx);
       CONFERE(r->situacao == AG_ENCERRADA, "situacao encerrada, veio %d", r->situacao);
       CONFERE(!strcmp(r->dataUlt, "2013-09-29"), "ultimo ao ar: [%s]", r->dataUlt);
-      // SEM PROXIMO, a sinopse e o tipo vem do ULTIMO — e a unica coisa
-      // verdadeira que se pode dizer de uma serie que acabou.
+      // WITH NO NEXT, the synopsis and the type come from the LAST — and it is the only
+      // true thing that can be said of a series that ended.
       CONFERE(!strcmp(r->sinopse, "O acerto de contas."), "sinopse do ultimo: [%s]", r->sinopse);
       CONFERE(r->duracao == 55, "runtime do ultimo, veio %d", r->duracao);
       { char m[80];
@@ -293,8 +293,8 @@ int main(void) {
     { char esp[200], q[80];
       agenda_quando("2013-09-29", q, sizeof q);
       snprintf(esp, sizeof esp, i18n("Série encerrada · último episódio em %s"), q);
-      // A frase TEM de ser a do ramo "encerrada" — nao a do proximo episodio
-      // com a data do ultimo no lugar dela, que e o erro que se quer impedir.
+      // The phrase MUST be the "ended" branch's — not the next episode's
+      // with the last one's date in its place, which is the error to be prevented.
       CONFERE(!strcmp(frase, esp), "frase da encerrada: [%s] vs [%s]", frase, esp); }
     { char esp[200], q[80];
       agenda_quando("2013-09-29", q, sizeof q);
@@ -323,8 +323,8 @@ int main(void) {
     CONFERE(!agenda_pode_lembrar("tt9999991"), "cancelada nao ganha botao de lembrete");
   }
 
-  // Serie que volta mas nao tem data anunciada: a frase existe e NAO inventa
-  // dia nenhum. E o caso que o TMDB devolve entre temporadas.
+  // A series that returns but has no announced date: the phrase exists and does NOT invent
+  // any day. It is the case TMDB returns between seasons.
   agenda_registrar("tt7777777", "Entre temporadas", "", "Returning Series",
                    0, 0, "", "", "2026-05-02");
   { char frase[200];
@@ -334,12 +334,12 @@ int main(void) {
             "diz que nao ha data: [%s]", frase);
     CONFERE(!agenda_pode_lembrar("tt7777777"), "sem data nao ganha botao"); }
 
-  // Titulo desconhecido: NAO ha frase. A linha some, em vez de inventar.
+  // Unknown title: there is NO phrase. The line disappears, instead of inventing.
   { char frase[200];
     CONFERE(!agenda_frase("tt0000001", frase, sizeof frase), "titulo sem registro nao tem frase");
     CONFERE(frase[0] == 0, "e a frase sai vazia"); }
 
-  // --- LEMBRETE: liga, e sobrevive a um reinicio ---------------------------
+  // --- REMINDER: turns on, and survives a restart --------------------------
   CONFERE(agenda_pode_lembrar("tt10255564"), "data futura permite lembrete");
   CONFERE(agenda_alternar_lembrete("tt10255564") == 1, "ligou o lembrete");
   CONFERE(agenda_lembrete("tt10255564") == 1, "lembrete ligado em memoria");
@@ -354,11 +354,11 @@ int main(void) {
   CONFERE(agenda_alternar_lembrete("tt10255564") == 0, "desligou o lembrete");
   reiniciar();
   CONFERE(agenda_lembrete("tt10255564") == 0, "desligado SOBREVIVEU ao reinicio");
-  agenda_alternar_lembrete("tt10255564");   // liga de novo para o resto
+  agenda_alternar_lembrete("tt10255564");   // turn on again for the rest
 
-  // --- ISOLAMENTO POR PERFIL ----------------------------------------------
-  // O perfil 2 nao pode enxergar nem o lembrete nem o calendario do perfil 1.
-  // Numa TV de sala isto nao e detalhe: e a lista de series de outra pessoa.
+  // --- PER-PROFILE ISOLATION ----------------------------------------------
+  // Profile 2 must see neither profile 1's reminder nor its calendar.
+  // On a living-room TV this is not a detail: it is another person's series list.
   CONFERE(perfis_ativo() == 1, "o teste comeca no perfil 1 (veio %d)", perfis_ativo());
   perfis_definir_ativo(2);
   reiniciar();
@@ -373,9 +373,9 @@ int main(void) {
   CONFERE(agenda_lembrete("tt10255564") == 1, "perfil 1 recupera o seu lembrete");
   CONFERE(agenda_registro("tt1520211") == NULL, "perfil 1 NAO ve o que o perfil 2 gravou");
 
-  // --- ADIAMENTO: data nova zera o aviso ----------------------------------
-  // Se o TMDB adiar o episodio, o lembrete continua valendo e o aviso volta a
-  // estar por dar. Sem isto, um adiamento avisaria no dia velho e nunca mais.
+  // --- POSTPONEMENT: a new date resets the notice ------------------------
+  // If TMDB postpones the episode, the reminder stays valid and the notice is
+  // due again. Without this, a postponement would notify on the old day and never again.
   agenda_marcar_avisado("tt10255564");
   { int i, avisado = -1;
     for (i = 0; i < nLembretes; i++)
@@ -393,10 +393,10 @@ int main(void) {
     CONFERE(avisado == 0, "data nova zera o avisado");
     CONFERE(!strcmp(data, "2026-09-26"), "e adota a data nova: [%s]", data); }
 
-  // --- LEMBRETE VENCIDO ----------------------------------------------------
-  // O calendario e montado do catalogo, e o teste roda sem catalogo nenhum: o
-  // que sustenta a linha aqui e a terceira fonte de agenda_montar — quem tem
-  // lembrete entra na lista mesmo sem o catalogo ter publicado.
+  // --- EXPIRED REMINDER ----------------------------------------------------
+  // The calendar is built from the catalog, and the test runs without any catalog: what
+  // holds the line up here is the third agenda_montar source — whoever has a
+  // reminder enters the list even if the catalog has not published.
   agenda_registrar("tt10255564", "Fundação", "", "Returning Series", 3, 9,
                    "The Last Empress", "2026-09-16", "2026-09-12");
   agenda_montar();
@@ -408,23 +408,23 @@ int main(void) {
     q = agenda_devidos(dev, 4);
     CONFERE(q == 0, "avisado uma vez so, veio %d", q); }
 
-  // Data ainda futura nao vence.
+  // A still-future date does not expire.
   agenda_registrar("tt10255564", NULL, NULL, "Returning Series", 3, 9,
                    "The Last Empress", "2026-09-19", "2026-09-12");
   agenda_montar();
   { const AgItem *dev[4];
     CONFERE(agenda_devidos(dev, 4) == 0, "data futura nao vence"); }
 
-  // --- ORDEM DO CALENDARIO -------------------------------------------------
-  // Quem tem data vem antes de quem nao tem, da mais proxima para a mais
-  // distante. E o que faz a tela ser um calendario e nao uma lista.
+  // --- CALENDAR ORDER ------------------------------------------------------
+  // Those with a date come before those without, from the nearest to the
+  // furthest. It is what makes the screen a calendar and not a list.
   agenda_registrar("tt2222222", "Depois", "", "Returning Series", 1, 2, "",
                    "2026-10-20", "");
   agenda_registrar("tt3333333", "Antes", "", "Returning Series", 1, 5, "",
                    "2026-09-17", "");
   agenda_registrar("tt4444444", "Acabou", "", "Ended", 0, 0, "", "", "2020-01-01");
   { int i;
-    for (i = 0; i < nLembretes; i++) { }   /* nada: so os lembretes puxam a lista */
+    for (i = 0; i < nLembretes; i++) { }   /* nothing: only the reminders pull the list */
     agenda_alternar_lembrete("tt2222222");
     agenda_alternar_lembrete("tt3333333");
     agenda_montar();
@@ -441,11 +441,11 @@ int main(void) {
       if (pF >= 0) CONFERE(pD < pF, "sem data depois das com data (%d < %d)", pD, pF); } }
 
   // =========================================================================
-  // SEM CHAVE DO TMDB: a Agenda da Samsung do dono (22/09/2026)
+  // NO TMDB KEY: the owner's Samsung Agenda (22/09/2026)
   // =========================================================================
-  // O ajuste TMDB vem desligado para quem chega do app web. Antes desta
-  // revisao o fio voltava na hora e a serie ficava sem nome, sem cartaz e sem
-  // data. Agora o Cinemeta responde sozinho.
+  // The TMDB setting comes turned off for people arriving from the web app. Before this
+  // revision the thread returned at once and the series was left without name, poster and
+  // date. Now Cinemeta answers by itself.
   agenda_rede_teste(falsoBaixar);
   CONFERE(!desc_chave_tmdb()[0], "o teste comeca SEM chave do TMDB");
   CONFERE(!trakt_ativo(), "e sem Trakt");
@@ -456,15 +456,15 @@ int main(void) {
   { const AgItem *r = agenda_registro("tt10986410");
     CONFERE(r != NULL, "Cinemeta registrou a serie");
     if (r) {
-      // PROXIMO PELA DATA, e nao pela ordem do vetor: na fixture T4E8 (23/09)
-      // vem ANTES de T4E7 (10/09, passado), e o especial T0E3 (17/09) e mais
-      // cedo que os dois mas e temporada 0.
+      // NEXT BY DATE, and not by vector order: in the T4E8 fixture (23/09)
+      // comes BEFORE T4E7 (10/09, past), and the special T0E3 (17/09) is earlier
+      // than both but is season 0.
       CONFERE(!strcmp(r->dataProx, "2026-09-23"), "proximo pela data: [%s]", r->dataProx);
       CONFERE(r->temporada == 4 && r->episodio == 8, "T4E8, veio T%dE%d", r->temporada, r->episodio);
       CONFERE(!strcmp(r->nomeEp, "Follow the Anger"), "nome do episodio: [%s]", r->nomeEp);
       CONFERE(!strcmp(r->dataUlt, "2026-09-10"), "ultimo = maior data passada: [%s]", r->dataUlt);
-      // O que faltava na tela: nome no lugar de "TV Show" e cartaz no lugar
-      // do retangulo cinza. "small" sobe para "medium", a URL do resto do app.
+      // What was missing on the screen: a name in place of "TV Show" and a poster in place
+      // of the gray rectangle. "small" goes up to "medium", the rest of the app's URL.
       CONFERE(!strcmp(r->titulo, "Ted Lasso"), "nome da serie: [%s]", r->titulo);
       CONFERE(!strcmp(r->poster, "https://images.metahub.space/poster/medium/tt10986410/img"),
               "cartaz do Cinemeta: [%s]", r->poster);
@@ -475,14 +475,14 @@ int main(void) {
       CONFERE(!strcmp(r->sinopse, "As Greyhounds enfrentam um reves."), "sinopse: [%s]", r->sinopse);
       CONFERE(agenda_pode_lembrar("tt10986410"), "data do Cinemeta permite lembrete");
     }
-    // O genero atravessa o disco: e o campo NOVO no fim da linha do TSV.
+    // The genre crosses the disk: it is the NEW field at the end of the TSV line.
     reiniciar();
     r = agenda_registro("tt10986410");
     CONFERE(r && !strcmp(r->genero, "Comedy") && !strcmp(r->titulo, "Ted Lasso"),
             "genero e nome sobreviveram ao disco: [%s]", r ? r->genero : "(nulo)"); }
 
-  // Encerrada pelo Cinemeta: nenhum video futuro E a afirmacao de que nao ha
-  // proximo — e a data velha que estivesse no cache tem de sumir.
+  // Ended per Cinemeta: no future video IS the claim that there is no
+  // next — and the old date that was in the cache must vanish.
   agenda_registrar("tt0944947", "", "", "Returning Series", 9, 1, "Velho", "2026-10-01", "");
   buscarSerie("tt0944947", "", "", 0, "", "2026-09-16");
   { const AgItem *r = agenda_registro("tt0944947");
@@ -494,13 +494,13 @@ int main(void) {
     CONFERE(agenda_frase("tt0944947", frase, sizeof frase) && strstr(frase, "2019"),
             "frase de encerrada com o ultimo: [%s]", frase); }
 
-  // Serie que NENHUMA fonte conhece: nada gravado. Sem registro,
-  // precisaBuscar tenta de novo na proxima abertura em vez de congelar 12 h.
+  // A series that NO source knows: nothing written. Without a record,
+  // precisaBuscar tries again on the next opening instead of freezing for 12 h.
   buscarSerie("tt0000404", "", "", 0, "", "2026-09-16");
   CONFERE(agenda_registro("tt0000404") == NULL, "fonte nenhuma = nada gravado");
 
-  // O FIO DE VERDADE, ponta a ponta: fila montada no fio principal, busca no
-  // fio, e agenda_atualizando() volta a 0 no fim.
+  // THE REAL THREAD, end to end: queue built on the main thread, search on the
+  // thread, and agenda_atualizando() goes back to 0 at the end.
   nLista = 0;
   memset(&lista[0], 0, sizeof lista[0]);
   snprintf(lista[0].imdb, sizeof lista[0].imdb, "tt5550001");
@@ -513,15 +513,15 @@ int main(void) {
   { const AgItem *r = agenda_registro("tt5550001");
     CONFERE(r && !strcmp(r->dataProx, "2026-09-23") && r->poster[0] && r->titulo[0],
             "o fio gravou data, cartaz e nome"); }
-  // Registro fresco = nenhum fio (e nenhum pedido) na abertura seguinte.
+  // Fresh record = no thread (and no request) on the next opening.
   nCinemeta = 0;
   agenda_atualizar_seguidas();
   CONFERE(!agenda_atualizando() && nCinemeta == 0, "fresco: nada pedido");
 
-  // --- TRAKT LIGADO: ele decide as datas, o Cinemeta completa ---------------
-  // TZ cravado: `first_aired` e instante UTC e vira o DIA NO RELOGIO DA TV.
-  // 2026-09-23T01:00Z em Sao Paulo e 22/09 as 22 h — recortar a string daria
-  // 23, e o episodio de hoje a noite apareceria como "amanha".
+  // --- TRAKT ON: it decides the dates, Cinemeta fills in -------------------
+  // TZ pinned: `first_aired` is a UTC instant and becomes the DAY ON THE TV'S CLOCK.
+  // 2026-09-23T01:00Z in Sao Paulo is 22/09 at 22:00 — slicing the string would give
+  // 23, and tonight's episode would show up as "tomorrow".
   setenv("TZ", "America/Sao_Paulo", 1); tzset();
   trakt_definir("token-de-teste", "cliente-de-teste");
   CONFERE(trakt_ativo(), "Trakt ligado para o teste");
@@ -536,8 +536,8 @@ int main(void) {
     CONFERE(r && r->duracao == 52, "runtime do Trakt, veio %d", r ? r->duracao : -1);
     CONFERE(r && !strcmp(r->tipoEp, "finale"), "season_finale vira finale: [%s]", r ? r->tipoEp : "");
     CONFERE(r && !strcmp(r->titulo, "Ted Lasso") && r->poster[0], "nome e cartaz do Cinemeta"); }
-  // 204 = o Trakt AFIRMA que nao ha proximo, e o Cinemeta nao pode inventar
-  // um com a data dele.
+  // 204 = Trakt CLAIMS there is no next, and Cinemeta must not invent
+  // one with its own date.
   traktSemProximo = 1;
   buscarSerie("tt10986410", "", "", 0, "", "2026-09-16");
   { const AgItem *r = agenda_registro("tt10986410");
@@ -545,7 +545,7 @@ int main(void) {
   traktSemProximo = 0;
   trakt_esquecer();
 
-  // --- COM CHAVE: o TMDB continua mandando --------------------------------
+  // --- WITH A KEY: TMDB keeps leading -------------------------------------
   desc_tmdb_definir("0123456789abcdef0123456789abcdef");
   if (!desc_chave_tmdb()[0]) {
     CONFERE(0, "desc_chave_tmdb() vazio depois de desc_tmdb_definir (ajuste TMDB desligado no teste?)");

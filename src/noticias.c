@@ -35,7 +35,7 @@ static Entrada *achar(const char *imdb) {
 static Entrada *reservar(const char *imdb) {
   Entrada *e = achar(imdb);
   if (e) return e;
-  // Cheio: recicla a mais velha que nao esta em voo.
+  // Full: recycles the oldest one that is not in flight.
   if (nEnt < NOT_ENTRADAS) e = &ent[nEnt++];
   else {
     int i, v = -1;
@@ -63,8 +63,8 @@ static void codificar(const char *s, char *dst, size_t cap) {
   dst[z] = 0;
 }
 
-// Entidades que o Google poe no titulo dentro do XML: &amp; &#39; &quot; e
-// as numericas. So o que aparece de fato nas manchetes.
+// Entities that Google puts in the title inside the XML: &amp; &#39; &quot; and
+// the numeric ones. Only what actually appears in headlines.
 static void desentidar(char *s) {
   char *r = s, *w = s;
   while (*r) {
@@ -78,7 +78,7 @@ static void desentidar(char *s) {
         long v = strtol(r + 2 + (r[2] == 'x' || r[2] == 'X'), NULL, (r[2] == 'x' || r[2] == 'X') ? 16 : 10);
         char *fim = strchr(r, ';');
         if (fim && v > 0) {
-          // UTF-8 de ate 3 bytes: o que uma manchete usa.
+          // UTF-8 of up to 3 bytes: what a headline uses.
           if (v < 0x80) *w++ = (char)v;
           else if (v < 0x800) { *w++ = (char)(0xC0 | (v >> 6)); *w++ = (char)(0x80 | (v & 0x3F)); }
           else { *w++ = (char)(0xE0 | (v >> 12)); *w++ = (char)(0x80 | ((v >> 6) & 0x3F)); *w++ = (char)(0x80 | (v & 0x3F)); }
@@ -91,7 +91,7 @@ static void desentidar(char *s) {
   *w = 0;
 }
 
-// Copia o conteudo entre <tag> e </tag> a partir de `de`; devolve onde parou.
+// Copies the content between <tag> and </tag> from `de`; returns where it stopped.
 static const char *campo(const char *de, const char *fim, const char *tag, char *dst, size_t cap) {
   char ab[40], fe[40];
   const char *a, *b;
@@ -124,8 +124,8 @@ static long dataCurta(const char *rfc, char *dst, size_t cap) {
   if (sscanf(rfc, "%*[^,], %d %7s %d", &d, mes, &ano) < 2) return 0;
   for (i = 0; i < 12; i++) if (!strncmp(mes, EN[i], 3)) m = i;
   if (m < 0) return 0;
-  // O ANO so quando nao e o corrente: "25 set 2025" ao lado de "19 set" diz
-  // que uma e velha sem gastar a largura da linha nas novas.
+  // The YEAR only when it is not the current one: "25 set 2025" next to "19 set" says
+  // that one is old without spending the line's width on the new ones.
   { time_t agora = time(NULL); struct tm *tmp = gmtime(&agora);
     int anoAtual = tmp ? tmp->tm_year + 1900 : 0;
     if (ano && ano != anoAtual)
@@ -151,8 +151,8 @@ static void interpretar(Entrada *e, const char *xml) {
     if (campo(p, fim, "source", fonte, sizeof fonte)) {
       desentidar(fonte);
       snprintf(nt->fonte, sizeof nt->fonte, "%s", fonte);
-      // A manchete do Google termina em " - Veiculo"; tirar, que o veiculo vai
-      // na linha de baixo.
+      // Google's headline ends in " - Outlet"; strip it, since the outlet goes
+      // on the line below.
       { size_t lt = strlen(nt->titulo), lf = strlen(nt->fonte);
         if (lf && lt > lf + 3 && !strcmp(nt->titulo + lt - lf, nt->fonte) &&
             !strncmp(nt->titulo + lt - lf - 3, " - ", 3))
@@ -162,8 +162,8 @@ static void interpretar(Entrada *e, const char *xml) {
     if (nt->titulo[0]) e->n++;
     p = fim + 7;
   }
-  // DA MAIS NOVA PARA A MAIS VELHA. O RSS de busca vem por relevancia, e a
-  // linha da Agenda mostra so a primeira: tem de ser a ultima noticia.
+  // FROM NEWEST TO OLDEST. The search RSS comes by relevance, and the
+  // Agenda line shows only the first: it has to be the latest news.
   { int i, j;
     for (i = 1; i < e->n; i++)
       for (j = i; j > 0 && e->itens[j].chave > e->itens[j - 1].chave; j--) {
@@ -229,19 +229,19 @@ static void *buscar(void *arg) {
   char q[700], url[900], *xml;
   Entrada *e;
   int en = ajustes_idioma_ingles();
-  // Titulo entre aspas mais a palavra de apoio: "Silo" serie acha a serie e
-  // nao o armazem.
-  // A REDE entra entre aspas quando se sabe ("Foundation" "Apple TV+"): sem
-  // ela a busca por "Foundation" trazia a Wikimedia Foundation.
+  // Title in quotes plus the support word: "Silo" serie finds the series and
+  // not the warehouse.
+  // The NETWORK goes in quotes when known ("Foundation" "Apple TV+"): without
+  // it, searching "Foundation" brought up the Wikimedia Foundation.
   if (p->rede[0]) snprintf(q, sizeof q, "\"%s\" \"%s\"", p->titulo, p->rede);
   else snprintf(q, sizeof q, "\"%s\" %s", p->titulo,
                 p->serie ? (en ? "series" : "s\xc3\xa9rie") : (en ? "movie" : "filme"));
   { char qc[900]; codificar(q, qc, sizeof qc);
 #if defined(__EMSCRIPTEN__)
-    // SAMSUNG: o Google News nao manda CORS e o fetch do wgt morre (12 de 12
-    // "rede falhou" no registro de 21/09/2026). O servico de recomendacoes
-    // repassa o mesmo RSS com CORS (rota /v1/noticias, sem sessao). Sem
-    // NV_REC_URL na build nao ha por onde: fica sem noticias, sem erro.
+    // SAMSUNG: Google News sends no CORS and the wgt's fetch dies (12 of 12
+    // "rede falhou" in the 21/09/2026 log). The recommendations service
+    // relays the same RSS with CORS (route /v1/noticias, no session). Without
+    // NV_REC_URL in the build there is nowhere to go: it stays without news, without error.
     if (!NV_REC_URL[0]) { pthread_mutex_lock(&trava); e = achar(p->imdb);
       if (e) { e->n = 0; e->quando = (long)time(NULL); e->respondeu = 1; e->emVoo = 0; }
       pthread_mutex_unlock(&trava); free(p); return NULL; }
@@ -307,9 +307,9 @@ int noticias_n(const char *imdb) {
   pthread_mutex_unlock(&trava);
   return r;
 }
-// O ponteiro aponta para a tabela estatica; o laco de desenho le no mesmo fio
-// em que noticias_n foi chamada, e a entrada so e reciclada por noticias_pedir
-// (mesmo fio). E o mesmo contrato de agenda_lista.
+// The pointer points to the static table; the drawing loop reads on the same thread
+// where noticias_n was called, and the entry is only recycled by noticias_pedir
+// (same thread). It is the same contract as agenda_lista.
 const Noticia *noticias_item(const char *imdb, int i) {
   Entrada *e = imdb ? achar(imdb) : NULL;
   if (!e || !e->respondeu || i < 0 || i >= e->n) return NULL;

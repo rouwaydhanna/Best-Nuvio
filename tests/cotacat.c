@@ -1,9 +1,9 @@
-// A cota de catalogos por addon escolhe pela ESCOLHA da pessoa, e nao pela
-// posicao no manifesto (issue #126).
+// The per-addon catalog quota picks by the person's CHOICE, and not by position
+// in the manifest (issue #126).
 //
-// O relato, pelo log da LG 50NANO75SPA: "[desc] Ultra MAX: 32 catalogo(s)
-// declarado(s) (cota 32, manifesto tem 174 — 142 de fora por cota)". O que a
-// pessoa queria na home estava entre os 142 e nenhum ajuste o trazia.
+// The report, from the log of the LG 50NANO75SPA: "[desc] Ultra MAX: 32 catalogo(s)
+// declarado(s) (cota 32, manifesto tem 174 — 142 de fora por cota)". What the
+// person wanted on the home was among the 142 and no setting brought it in.
 //
 //   bash tests/cotacat.sh
 #include "cotacat.h"
@@ -83,9 +83,10 @@ int main(void) {
   confere("todos marcados", esc[0] && esc[19], 1);
   confere("sem promovidos", prom, 0);
 
-  // VAGA GARANTIDA (#37, restrita em 24/09). Janela de 4; addon 0 com tres
-  // candidatos na frente, addon 1 com um, addon 2 so no fim (posicoes 5 e 6).
-  // Candidatos: c0..c3 do addon 0 e 1 na janela, c4 do 0, c5 e c6 do addon 2.
+  // GUARANTEED SLOT (#37, restricted on 24/09). Window of 4; addon 0 with three
+  // candidates in front, addon 1 with one, addon 2 only at the end (positions 5
+  // and 6). Candidates: c0..c3 from addon 0 and 1 in the window, c4 from 0, c5
+  // and c6 from addon 2.
   printf("\nvaga garantida so para addon novo:\n");
   { static const int addonDe[7] = { 0, 0, 1, 0, 0, 2, 2 };
     char desl[7];
@@ -109,12 +110,12 @@ int main(void) {
     confere("e a ordem fica intacta", ordem[3] == 3 && ordem[5] == 5, 1);
 
     REINICIA();
-    ad[2].novo = 0;   // o perfil ja viu o addon, ou tirou fileira dele
+    ad[2].novo = 0;   // the profile has already seen the addon, or removed a row from it
     dadas = cota_vaga_garantida(ordem, 7, addonDe, desl, ad, 3, 4, 0, va, vc, 4);
     confere("addon ja visto (ou com fileira tirada) nao ganha vaga", dadas, 0);
 
     REINICIA();
-    ad[2].ativo = 0;  // desligado na conta
+    ad[2].ativo = 0;  // turned off on the account
     dadas = cota_vaga_garantida(ordem, 7, addonDe, desl, ad, 3, 4, 0, va, vc, 4);
     confere("addon desligado na conta nao ganha vaga", dadas, 0);
 
@@ -125,7 +126,7 @@ int main(void) {
     confere("nenhuma desligada entra na janela", ordem[3], 3);
 
     REINICIA();
-    desl[5] = 1;             // a primeira desligada, a segunda nao
+    desl[5] = 1;             // the first one off, the second not
     dadas = cota_vaga_garantida(ordem, 7, addonDe, desl, ad, 3, 4, 0, va, vc, 4);
     confere("a vaga pula a desligada e leva a ligada (c6)", dadas == 1 && ordem[3] == 6, 1);
 #undef REINICIA

@@ -1,32 +1,32 @@
-// CAPTURA DA FILEIRA DE TEMPORADAS E DE EPISODIOS da pagina de titulo, sem
-// rede nenhuma.
+// CAPTURE OF THE SEASON AND EPISODE ROWS on the title page, with no network at
+// all.
 //
-// POR QUE ESTA CAPTURA EXISTE, e nao basta tests/detail_secoes_shot.c: aquela
-// olha as secoes de BAIXO (audiencia e frases) e fixa uma serie so, toda
-// exibida e sem historico. O que decide a qualidade das duas fileiras de cima
-// sao justamente os estados que ela nao tem:
+// WHY THIS CAPTURE EXISTS, and tests/detail_secoes_shot.c isn't enough: that
+// one looks at the BOTTOM sections (audience and quotes) and pins a single
+// series, fully aired and with no history. What decides the quality of the two
+// top rows are exactly the states it doesn't have:
 //
-//   uma temporada com episodios que AINDA NAO FORAM AO AR — o card os desenha
-//     igual a um episodio que voce so nao viu, e a lista convida a abrir o que
-//     nao existe;
-//   uma temporada INTEIRA vista, e outra com NADA visto — os dois extremos da
-//     linha de progresso da temporada;
-//   o historico que NAO CHEGOU, que e diferente de "nada visto" e nao pode ser
-//     desenhado como zero (vistoep_estado devolve -1, ver vistoep.h);
-//   uma temporada de 24 episodios, onde a fileira rola de verdade;
-//   um FILME, que nao tem nem temporada nem episodio e onde as duas fileiras
-//     precisam sumir por inteiro.
+//   a season with episodes that HAVEN'T AIRED YET — the card draws them the
+//     same as an episode you just haven't watched, and the list invites opening
+//     something that doesn't exist;
+//   a WHOLE season watched, and another with NOTHING watched — the two extremes
+//     of the season's progress line;
+//   the history that DIDN'T ARRIVE, which is different from "nothing watched"
+//     and can't be drawn as zero (vistoep_estado returns -1, see vistoep.h);
+//   a season of 24 episodes, where the row really scrolls;
+//   a MOVIE, which has neither season nor episode and where both rows must
+//     disappear entirely.
 //
-// O CHAO E A ARTE DA OBRA A 15%, e nao um preto chapado. Os itens de ensaio
-// carregam `backdrop`, entao detail.c segue o caminho de verdade
-// (desenhaArteDetalhe com `1 - 0.85 * pg`). Uma captura em fundo chapado
-// aprova veu, selo translucido e barra de progresso que na TV aparecem por
-// cima de um rosto — ja aconteceu neste repositorio.
+// THE FLOOR IS THE WORK'S ART AT 15%, and not a flat black. The test items
+// carry `backdrop`, so detail.c follows the real path (desenhaArteDetalhe with
+// `1 - 0.85 * pg`). A capture on a flat background approves a veil, translucent
+// badge and progress bar that on the TV appear over a face — it has already
+// happened in this repository.
 //
-// SEM REDE: extras.h e interceptado por #define antes do include de detail.c
-// (mesma receita de tests/detail_secoes_shot.c). O mapa de vistos vem do
-// modulo REAL (vistoep.c), semeado aqui por vistoep_definir — e o mesmo caminho
-// que a leitura do Trakt usa, so que sem o Trakt.
+// NO NETWORK: extras.h is intercepted by #define before the include of
+// detail.c (same recipe as tests/detail_secoes_shot.c). The watched map comes
+// from the REAL module (vistoep.c), seeded here by vistoep_definir — the same
+// path Trakt's reading uses, just without Trakt.
 //
 //   bash tests/detail_eps_shot.sh /tmp/nuvio-deteps
 #include <SDL2/SDL.h>
@@ -37,10 +37,10 @@
 #include <string.h>
 #include <time.h>
 
-// --- INTERCEPTACAO DE extras.h ----------------------------------------------
-// So o que as fileiras de temporada e episodio consultam. O resto do modulo
-// continua ligado; estes nomes sao trocados ANTES do include, entao a troca
-// vale para detail.c e para mais nada.
+// --- INTERCEPTION OF extras.h -----------------------------------------------
+// Only what the season and episode rows query. The rest of the module stays
+// on; these names are swapped BEFORE the include, so the swap applies to
+// detail.c and nothing else.
 #define extras_pedir             fx_pedir
 #define extras_carregando        fx_carregando
 #define extras_n_temporadas      fx_n_temporadas
@@ -67,10 +67,11 @@
 #define extras_agenda_data       fx_agenda_data
 #define extras_agenda_status     fx_agenda_status
 
-// --- ESPIAO DO DESFOQUE (#133) ---------------------------------------------
-// gfx_desfocado e trocado so dentro de detail.c: o espiao anota QUAL arte a
-// pagina pediu desfocada e repassa ao modulo real (gfx.c), que gera a copia de
-// verdade no GL — a captura mostra o resultado, o espiao prova a regra.
+// --- BLUR SPY (#133) --------------------------------------------------------
+// gfx_desfocado is swapped only inside detail.c: the spy notes WHICH art the
+// page asked for blurred and forwards to the real module (gfx.c), which
+// generates the real copy on the GL — the capture shows the result, the spy
+// proves the rule.
 #define gfx_desfocado fx_desfocado
 
 #include "../src/detail.c"
@@ -96,32 +97,33 @@ static int fxDesfPediu(const char *chave) {
 
 #include "dados.h"
 
-// --- A SERIE DE ENSAIO -------------------------------------------------------
+// --- THE TEST SERIES ---------------------------------------------------------
 //
-// T1: 10 episodios de 2024, todos exibidos.
-// T2: 12 episodios de 2025, todos exibidos.
-// T3: 24 episodios SEMANAIS de 2026 — a temporada comprida, em exibicao: do E12
-//     em diante ainda nao foi ao ar, e e o que a agenda do TMDB publica
+// T1: 10 episodes from 2024, all aired.
+// T2: 12 episodes from 2025, all aired.
+// T3: 24 WEEKLY episodes from 2026 — the long season, airing: from E12 on it
+//     hasn't aired yet, and that's what the TMDB schedule publishes
 //     (next_episode_to_air = T3E12).
 //
-// A CONSISTENCIA DA MONTAGEM E PARTE DO TESTE. A primeira versao deste arquivo
-// punha o proximo episodio na T2 E dava a T3 datas passadas — uma serie que
-// ainda vai exibir a T2 nao pode ter a T3 no ar, e a captura mostrou o
-// resultado: 24 cards com "ESTREIA" e o selo de visto no mesmo card. O defeito
-// era da montagem, nao do desenho, mas so apareceu porque a foto foi olhada.
+// THE ASSEMBLY'S CONSISTENCY IS PART OF THE TEST. This file's first version put
+// the next episode in T2 AND gave T3 past dates — a series that still has T2 to
+// air can't have T3 on air, and the capture showed the result: 24 cards with
+// "ESTREIA" and the watched badge on the same card. The defect was in the
+// assembly, not the drawing, but it only showed up because the photo was
+// looked at.
 #define IMDB_SERIE "tt0903747"
 #define IMDB_FILME "tt0133093"
 
 #define T1_N 10
 #define T2_N 12
 #define T3_N 24
-#define T3_PROX_EP 12         // primeiro NAO exibido da T3
+#define T3_PROX_EP 12         // first UNAIRED one of T3
 
 static const int TEMP_NUM[3] = { 1, 2, 3 };
 static const int TEMP_N[3]   = { T1_N, T2_N, T3_N };
 
 // Estado do duble, trocado entre capturas.
-static int agendaLigada = 1;   // o TMDB respondeu com next_episode_to_air?
+static int agendaLigada = 1;   // did TMDB answer with next_episode_to_air?
 static int progVis, progExib;  // extras_progresso_serie
 
 void fx_pedir(const char *imdb, int serie, long tmdbId) {
@@ -139,14 +141,14 @@ static int ehSerieDeEnsaio(void) {
   const CatItem *ci = cat_item(idx);
   return ci && !strcmp(ci->imdb, IMDB_SERIE);
 }
-// TRAILERS DA SERIE (#123): a fileira que o layout de serie nao tinha. O
-// primeiro e o da temporada mais recente, como extras.c ordena.
+// SERIES TRAILERS (#123): the row the series layout didn't have. The first is
+// the most recent season's, as extras.c orders it.
 static int trailersLigados;
 static const char *const TR_NOME[] = {
   "Season 3 Official Trailer", "Season 2 Teaser", "Season 1 Official Trailer" };
 static const char *const TR_MINI[] = {
   "deploy/app/art/27.jpg", "deploy/app/art/07.jpg", "deploy/app/art/03.jpg" };
-// Filme tambem: a fileira e a mesma nos dois layouts, e o foco nela tambem.
+// Movie too: the row is the same in both layouts, and so is the focus on it.
 int fx_n_trailers(void) { return trailersLigados ? 3 : 0; }
 const char *fx_trailer_yt(int i) { return (i >= 0 && i < fx_n_trailers()) ? "s3TrailerEN" : ""; }
 const char *fx_trailer_nome(int i) { return (i >= 0 && i < fx_n_trailers()) ? TR_NOME[i] : ""; }
@@ -161,17 +163,17 @@ int fx_n_eps(int t) {
   return TEMP_N[t];
 }
 int fx_ep_numero(int t, int i) { (void)t; return i + 1; }
-// Notas plausiveis e VARIADAS — o card mostra o selo "Trakt 8.1" so quando ha
-// nota. Episodio nao exibido nao tem nota, e e o duble que precisa dizer isso:
-// inventar 7.8 para um episodio que nao foi ao ar seria o defeito que a
-// captura existe para pegar.
+// Plausible and VARIED ratings — the card shows the "Trakt 8.1" badge only when
+// there is a rating. An unaired episode has no rating, and it's the double that
+// has to say so: inventing 7.8 for an episode that hasn't aired would be the
+// defect the capture exists to catch.
 int fx_ep_nota(int t, int i) {
   if (t == 2 && i + 1 >= T3_PROX_EP && agendaLigada) return 0;
   return 74 + ((i * 3 + t * 5) % 16);
 }
 
-// O mapa do Trakt vive em vistoep.c neste teste; extras_ep_visto e a fonte
-// ANTIGA e continua respondendo "nao sei" para nao competir com ele.
+// Trakt's map lives in vistoep.c in this test; extras_ep_visto is the OLD
+// source and keeps answering "don't know" so it doesn't compete with it.
 int fx_ep_visto(int temporada, int episodio) { (void)temporada; (void)episodio; return 0; }
 int fx_progresso_pronto(void) { return 0; }
 int fx_proximo_episodio(int *t, int *e) { (void)t; (void)e; return 0; }
@@ -182,9 +184,9 @@ int fx_progresso_serie(int *vistosEp, int *exibidos) {
   return 1;
 }
 
-// A AGENDA: o TMDB diz qual e o PROXIMO episodio a estrear. E o unico sinal de
-// "ainda nao foi ao ar" que a pagina tem sem gastar pedido nenhum — ver a nota
-// em desenhaEpisodio.
+// THE SCHEDULE: TMDB says which is the NEXT episode to premiere. It's the only
+// "hasn't aired yet" signal the page has without spending any request — see the
+// note in desenhaEpisodio.
 int fx_agenda_temporada(void) { return agendaLigada && ehSerieDeEnsaio() ? 3 : 0; }
 int fx_agenda_episodio(void)  { return agendaLigada && ehSerieDeEnsaio() ? T3_PROX_EP : 0; }
 const char *fx_agenda_data(void) {
@@ -199,9 +201,9 @@ const char *fx_agenda_status(void) {
 static CatItem itens[2];
 static CatEp   episodios[T1_N + T2_N + T3_N];
 
-// Datas por extenso, como o Cinemeta entrega depois do desc_data_extenso. A T3
-// sai as tercas: os onze primeiros ja passaram (hoje e 17/09/2026) e do E12 em
-// diante estao no futuro — a mesma fronteira que a agenda publica.
+// Dates spelled out, as Cinemeta delivers them after desc_data_extenso. T3 airs
+// on Tuesdays: the first eleven have already passed (today is 17/09/2026) and
+// from E12 on they're in the future — the same boundary the schedule publishes.
 static const char *DATA_T3[T3_N] = {
   "7 de julho de 2026",       "14 de julho de 2026",
   "21 de julho de 2026",      "28 de julho de 2026",
@@ -241,7 +243,7 @@ static void montarCatalogo(void) {
            "base da tela, como acontece num titulo de verdade.");
   snprintf(itens[0].classificacao, sizeof itens[0].classificacao, "16");
   snprintf(itens[0].pais, sizeof itens[0].pais, "Brasil");
-  // O CHAO DE VERDADE: a arte da obra, que detail.c apaga a 15%. Ver o topo.
+  // THE REAL FLOOR: the work's art, which detail.c fades to 15%. See the top.
   snprintf(itens[0].backdrop, sizeof itens[0].backdrop, "deploy/app/art/03.jpg");
   itens[0].nota = 89;
   for (t = 0; t < 3; t++) itens[0].temporadas[t] = TEMP_NUM[t];
@@ -274,10 +276,10 @@ static void montarCatalogo(void) {
   }
   itens[1].nElenco = 6;
 
-  // NUVIO_SHOT_EN=1: a captura do heroi vai para as notas da release em
-  // ingles. O titulo passa a ser o da ARTE do pacote (27.jpg e a de Locke &
-  // Key), com sinopse curta escrita aqui, em vez de um nome de ensaio em
-  // portugues por cima da arte de outra obra.
+  // NUVIO_SHOT_EN=1: the hero capture goes into the release notes in English.
+  // The title becomes the package ART's (27.jpg is Locke & Key's), with a short
+  // synopsis written here, instead of a test name in Portuguese over another
+  // work's art.
   { const char *en = getenv("NUVIO_SHOT_EN");
     if (en && *en == '1') {
       snprintf(itens[0].titulo, sizeof itens[0].titulo, "Locke & Key");
@@ -314,12 +316,12 @@ static void montarCatalogo(void) {
   cat_definir_episodios(0, episodios, n);
 }
 
-// --- MAPA DE VISTOS ----------------------------------------------------------
-// Pelo modulo REAL. `ate` = quantos episodios da temporada estao marcados como
-// vistos; os outros entram como 0 EXPLICITO, que e o que a leitura do Trakt
-// faz (vistoep_ler_progresso escreve os dois estados). Nao chamar esta funcao
-// para uma serie deixa o mapa em "nao sei", que e o quarto estado e tem
-// captura propria.
+// --- WATCHED MAP -------------------------------------------------------------
+// Through the REAL module. `ate` = how many of the season's episodes are marked
+// as watched; the others go in as EXPLICIT 0, which is what Trakt's reading does
+// (vistoep_ler_progresso writes both states). Not calling this function for a
+// series leaves the map at "don't know", which is the fourth state and has its
+// own capture.
 static void semear(int temporada, int nEps, int ate) {
   int i;
   for (i = 1; i <= nEps; i++)
@@ -329,8 +331,8 @@ static void semear(int temporada, int nEps, int ate) {
 // --- CAPTURA -----------------------------------------------------------------
 
 static SDL_Window *janela;
-// Janela escondida e desenho num FBO (padrao de explorar_shot): nada aparece
-// na tela de quem roda.
+// Hidden window and drawing into an FBO (explorar_shot's pattern): nothing
+// appears on the screen of whoever runs it.
 static GLuint fbo, fboTex;
 
 static void gravar(const char *nome) {
@@ -352,18 +354,18 @@ static void gravar(const char *nome) {
   printf("captura: %s  (%d desenhos gfx no quadro)\n", nome, gfx_n_rect);
 }
 
-// Um quadro so nao basta: text.c rasteriza no maximo TXT_POR_QUADRO linhas por
-// quadro, e tex.c ainda esta decodificando a arte de fundo. Repetir e o que o
-// aparelho faz nos primeiros quadros da tela.
+// One frame isn't enough: text.c rasterizes at most TXT_POR_QUADRO lines per
+// frame, and tex.c is still decoding the background art. Repeating is what the
+// device does in the screen's first frames.
 static int parado;
 static void quadros(int n) {
   int i;
   for (i = 0; i < n; i++) {
     SDL_PumpEvents();
-    // BOMBEAR ANTES DE TUDO, como main.c faz. Sem isto nada decodifica: a fila
-    // de texturas so anda dentro do tex_bombear, e a captura sairia com a arte
-    // do backdrop e as miniaturas dos episodios em cinza — de volta ao chao
-    // chapado que este arquivo existe para nao ter.
+    // PUMP BEFORE ANYTHING ELSE, as main.c does. Without this nothing decodes: the
+    // texture queue only advances inside tex_bombear, and the capture would come
+    // out with the backdrop art and the episode thumbnails in gray — back to the
+    // flat floor this file exists to avoid.
     tex_bombear(3);
     if (!parado) detail_atualizar(1.0f / 60.0f, SDL_GetTicks());
     txt_novo_quadro();
@@ -377,9 +379,9 @@ static void quadros(int n) {
   }
 }
 
-// Abre a pagina do item `i` e deixa o foco na TEMPORADA `tc` (coluna da fileira
-// de temporadas). detail_atualizar reescreve `temporada` a partir da coluna a
-// cada quadro, entao cravar a variavel nao adianta — quem escolhe e o foco.
+// Opens the page for item `i` and leaves the focus on SEASON `tc` (column of the
+// seasons row). detail_atualizar rewrites `temporada` from the column every
+// frame, so pinning the variable is useless — the focus is what chooses.
 static void abrir(int i, int tc) {
   HomeItem hi;
   memset(&hi, 0, sizeof hi);
@@ -396,7 +398,7 @@ static void abrir(int i, int tc) {
   quadros(120);
 }
 
-// Desce para a fileira de episodios, na coluna pedida.
+// Goes down to the episodes row, on the requested column.
 static void nosEpisodios(int col) {
   foco.fileira = SEC_EPISODIOS;
   foco.coluna = col;
@@ -431,15 +433,15 @@ int main(int argc, char **argv) {
   assert(gfx_iniciar());
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(16);
-  gfx_icones_dir("deploy/app/art");   // o check do card visto e icone (#74)
+  gfx_icones_dir("deploy/app/art");   // the watched card's check is an icon (#74)
   ajustes_iniciar();
   dados_iniciar("deploy/app/art");
-  // EM PORTUGUES, e nao no padrao de fabrica. `valor[AJ_IDIOMA]` nasce em 1
-  // (ingles) e a captura saia com "Season 2 / EPISODE 9 / Cast & Crew" — o que
-  // se precisa julgar aqui e a largura das frases que o dono ve na TV dele, e
-  // sao as portuguesas, que sao as compridas ("ainda não exibidos" contra "not
-  // aired yet"). Escrever o arquivo e chamar ajustes_dir e o caminho de verdade
-  // do modulo; nao ha API para cravar uma opcao de fora.
+  // IN PORTUGUESE, and not the factory default. `valor[AJ_IDIOMA]` is born at 1
+  // (English) and the capture came out with "Season 2 / EPISODE 9 / Cast & Crew"
+  // — what needs judging here is the width of the phrases the owner sees on his
+  // TV, and those are the Portuguese ones, which are the long ones ("ainda não
+  // exibidos" against "not aired yet"). Writing the file and calling ajustes_dir
+  // is the module's real path; there is no API to pin an option from outside.
   { char cam[600]; FILE *f;
     snprintf(cam, sizeof cam, "%s/ajustes.txt", dados_dir());
     f = fopen(cam, "w");
@@ -450,14 +452,14 @@ int main(int argc, char **argv) {
 
   montarCatalogo();
 
-  // --- 1. HISTORICO NAO CHEGOU. Nada foi semeado: vistoep_estado devolve -1
-  //        em tudo. Nenhum check, e a temporada nao pode afirmar "0 vistos".
+  // --- 1. HISTORY DIDN'T ARRIVE. Nothing was seeded: vistoep_estado returns -1
+  //        for everything. No check, and the season can't claim "0 watched".
   progVis = progExib = 0;
   abrir(0, 0);
   snprintf(nome, sizeof nome, "%s-1-t1-sem-historico.png", saida);
   gravar(nome);
 
-  // --- 2. NADA VISTO, mas SABIDO: o mapa existe e diz 0. E outro estado.
+  // --- 2. NOTHING WATCHED, but KNOWN: the map exists and says 0. A different state.
   semear(1, T1_N, 0);
   semear(2, T2_N, 0);
   semear(3, T3_N, 0);
@@ -473,31 +475,31 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-3-t1-tudo-visto.png", saida);
   gravar(nome);
 
-  // --- 4. A TEMPORADA COMPRIDA E EM EXIBICAO, com o foco NA TEMPORADA: a
-  //        linha acima das pilulas tem de dar as tres contagens de uma vez.
-  semear(3, T3_N, T3_PROX_EP - 1);      // tudo o que ja foi ao ar, visto
+  // --- 4. THE LONG SEASON IS AIRING, with the focus ON THE SEASON: the line above
+  //        the pills must give all three counts at once.
+  semear(3, T3_N, T3_PROX_EP - 1);      // everything that has already aired, watched
   progVis = T1_N + (T3_PROX_EP - 1); progExib = T1_N + T2_N + (T3_PROX_EP - 1);
   abrir(0, 2);
   snprintf(nome, sizeof nome, "%s-4-t3-temporada-em-exibicao.png", saida);
   gravar(nome);
 
-  // --- 5. A MESMA T3 com o foco NA FRONTEIRA: o ultimo exibido e o primeiro
-  //        que ainda nao foi, lado a lado. E a comparacao que decide se a
-  //        marca funciona — um card so nunca prova diferenca.
+  // --- 5. THE SAME T3 with the focus ON THE BOUNDARY: the last aired and the first
+  //        unaired, side by side. It's the comparison that decides whether the
+  //        mark works — a single card never proves a difference.
   nosEpisodios(T3_PROX_EP - 2);
   snprintf(nome, sizeof nome, "%s-5-t3-fronteira-exibido-e-nao.png", saida);
   gravar(nome);
 
-  // --- 6. E o primeiro NAO EXIBIDO em FOCO: o anel branco por cima de um card
-  //        que a pessoa nao pode abrir e o caso mais perigoso do lote.
+  // --- 6. And the first UNAIRED one in FOCUS: the white ring over a card the
+  //        person can't open is the most dangerous case of the batch.
   nosEpisodios(T3_PROX_EP - 1);
   snprintf(nome, sizeof nome, "%s-6-t3-nao-exibido-focado.png", saida);
   gravar(nome);
 
-  // --- 7. AGENDA AUSENTE (o TMDB nao respondeu, ou a serie nao tem proximo
-  //        episodio publicado). A pagina NAO pode adivinhar: os mesmos cards
-  //        voltam a ser episodios comuns, e e o certo — afirmar "nao exibido"
-  //        sem fonte e o defeito que PRODUCT.md proibe.
+  // --- 7. SCHEDULE ABSENT (TMDB didn't answer, or the series has no published next
+  //        episode). The page MUST NOT guess: the same cards go back to being
+  //        ordinary episodes, and that's right — asserting "unaired" without a
+  //        source is the defect PRODUCT.md forbids.
   agendaLigada = 0;
   abrir(0, 2);
   nosEpisodios(T3_PROX_EP - 2);
@@ -505,44 +507,44 @@ int main(int argc, char **argv) {
   gravar(nome);
   agendaLigada = 1;
 
-  // --- 8. T2, temporada INTEIRA no ar e vista pela metade: o caso comum, sem
-  //        nenhuma clausula de "nao exibido".
+  // --- 8. T2, a WHOLE season on air and half watched: the common case, with no
+  //        "unaired" clause at all.
   semear(2, T2_N, 5);
   progVis = T1_N + 5 + (T3_PROX_EP - 1);
   abrir(0, 1);
   snprintf(nome, sizeof nome, "%s-8-t2-metade-vista.png", saida);
   gravar(nome);
 
-  // --- 9. A T3 no MEIO da fileira: com 24 cards ela rola de verdade, e o
-  //        check de visto e a marca de estreia tem de acompanhar a rolagem.
+  // --- 9. T3 in the MIDDLE of the row: with 24 cards it really scrolls, and the
+  //        watched check and the premiere mark have to follow the scroll.
   abrir(0, 2);
   nosEpisodios(15);
   snprintf(nome, sizeof nome, "%s-9-t3-meio-da-fileira.png", saida);
   gravar(nome);
 
-  // --- 10. FILME: nem temporada nem episodio. As duas fileiras somem e a
-  //         pagina empilha as secoes proprias do filme.
+  // --- 10. MOVIE: neither season nor episode. Both rows disappear and the page
+  //         stacks the movie's own sections.
   abrir(1, 0);
   foco.fileira = SEC_ELENCO; foco.coluna = 0;
   quadros(120);
   snprintf(nome, sizeof nome, "%s-10-filme.png", saida);
   gravar(nome);
 
-  // --- 13. SERIE COM TRAILERS (#123): a fileira empilhada abaixo do elenco,
-  //         com o cabecalho "Trailers", e o foco no primeiro card.
+  // --- 13. SERIES WITH TRAILERS (#123): the row stacked below the cast, with the
+  //         "Trailers" header, and the focus on the first card.
   trailersLigados = 1;
   abrir(0, 2);
   foco.fileira = SEC_TRAILERS; foco.coluna = 0;
   quadros(150);
   snprintf(nome, sizeof nome, "%s-13-serie-trailers.png", saida);
   gravar(nome);
-  // --- 14. A MESMA serie de volta nos episodios: temporadas e episodios no
-  //         lugar de sempre com a fileira nova la embaixo.
+  // --- 14. THE SAME series back on the episodes: seasons and episodes in the
+  //         usual place with the new row down below.
   nosEpisodios(3);
   snprintf(nome, sizeof nome, "%s-14-serie-trailers-episodios.png", saida);
   gravar(nome);
-  // --- 15. FILME COM TRAILERS, foco no SEGUNDO card: o anel de realce tem de
-  //         aparecer so nele, e o primeiro fica em repouso.
+  // --- 15. MOVIE WITH TRAILERS, focus on the SECOND card: the highlight ring must
+  //         appear only on it, and the first stays at rest.
   abrir(1, 0);
   foco.fileira = SEC_TRAILERS; foco.coluna = 1;
   quadros(150);
@@ -550,13 +552,13 @@ int main(int argc, char **argv) {
   gravar(nome);
   trailersLigados = 0;
 
-  // --- 11. BOTOES DO HERO NA COR DE REALCE (20/09/2026: "nenhum botao ta
-  //         ficando com a cor do accent"). Violeta e ESCURO: a tinta sobre ele
-  //         tem de sair BRANCA; no 12, carmesim claro, tinta escura.
+  // --- 11. HERO BUTTONS IN THE HIGHLIGHT COLOR (20/09/2026: "no button is getting
+  //         the accent color"). Violet is DARK: the ink over it must come out
+  //         WHITE; on 12, light crimson, dark ink.
   { char cam[600]; FILE *f;
     snprintf(cam, sizeof cam, "%s/ajustes.txt", dados_dir());
     f = fopen(cam, "w"); assert(f);
-    fprintf(f, "idioma 1\nselected_theme 3\n"); fclose(f);   // em ingles: e a captura das notas da release
+    fprintf(f, "idioma 1\nselected_theme 3\n"); fclose(f);   // in English: it's the release notes capture
     ajustes_dir(dados_dir()); }
   abrir(0, 0);
   nivel = 0; botao = 0; quadros(120);
@@ -574,8 +576,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-12-hero-dourado-primario.png", saida);
   gravar(nome);
 
-  // --- 16/17. TRAILERS EM INGLES com realce carmesim (tema 7): o anel segue a
-  //            cor escolhida, nao o branco de fabrica.
+  // --- 16/17. TRAILERS IN ENGLISH with crimson highlight (theme 7): the ring
+  //            follows the chosen color, not the factory white.
   trailersLigados = 1;
   abrir(0, 2);
   foco.fileira = SEC_TRAILERS; foco.coluna = 0;
@@ -589,13 +591,14 @@ int main(int argc, char **argv) {
   gravar(nome);
   trailersLigados = 0;
 
-  // --- 18/19. DESFOCAR NAO ASSISTIDOS (#133). O ajuste existia na tela e na
-  //            conta e NADA o lia: o card saia nitido em toda plataforma. A T2
-  //            ganha um still diferente por episodio (o espiao identifica o
-  //            card pela arte) e fica vista ate o E5, como no passo 8.
-  //            18 = ajuste desligado: nada pedido desfocado, cards nitidos.
-  //            19 = ligado: E1..E5 (vistos, com check) nitidos; do E6 em
-  //                 diante desfocados.
+  // --- 18/19. BLUR UNWATCHED (#133). The setting existed on the screen and on the
+  //            account and NOTHING read it: the card came out sharp on every
+  //            platform. T2 gets a different still per episode (the spy
+  //            identifies the card by the art) and is watched up to E5, as in
+  //            step 8.
+  //            18 = setting off: nothing asked blurred, sharp cards.
+  //            19 = on: E1..E5 (watched, with check) sharp; from E6 on
+  //                 blurred.
   { int t2ini = T1_N, k;
     static char stills[T2_N][64];
     for (k = 0; k < T2_N; k++) {
@@ -635,12 +638,12 @@ int main(int argc, char **argv) {
         printf("FALHA: E%d visto foi desfocado\n", k + 1);
         return 1;
       }
-    // Nao vistos na tela (o foco no E5 deixa E6 e E7 a direita): desfocados.
+    // Unwatched on screen (focus on E5 leaves E6 and E7 to the right): blurred.
     if (!fxDesfPediu(stills[5]) || !fxDesfPediu(stills[6])) {
       printf("FALHA: E6/E7 nao vistos sairam nitidos (%d artes pedidas)\n", fxDesfN);
       return 1;
     }
-    // E a copia existe de fato no GL, nao so o pedido.
+    // And the copy really exists on the GL, not just the request.
     if (fxDesfOk == 0) { printf("FALHA: gfx_desfocado nunca devolveu textura\n"); return 1; }
     printf("desfoque: %d artes desfocadas, %d desenhos com a copia pronta\n",
            fxDesfN, fxDesfOk);

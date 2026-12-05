@@ -1,31 +1,33 @@
-// DE ONDE VEM O TRAILER: a regra, sem rede, sem tela e sem plataforma cravada.
+// WHERE THE TRAILER COMES FROM: the rule, with no network, no screen and no
+// hard-coded platform.
 //
-// Pedido do dono (22/09/2026): "deixa o toggle no settings de qual o source do
-// trailer". Ajustes › Detalhes › "Fonte do trailer" (AJ_TRAILER_FONTE):
-//   0 Automatico  a ordem de sempre, Apple -> IMDb -> YouTube, pulando o que a
-//                 plataforma nao toca (IMDb na Samsung so com o servico de
-//                 recomendacoes na build, que faz a pergunta com o Referer que o
-//                 navegador nao deixa por; YouTube so na Samsung: o app nativo
-//                 da LG nao tem onde embutir o player dele);
-//   1 Apple TV, 2 IMDb, 3 YouTube  SO aquela. Sem ela para o titulo (ou sem
-//                 ela nesta TV), sem trailer — com uma linha de log dizendo
-//                 por que, para "o trailer sumiu" nao virar adivinhacao.
+// The owner's request (22/09/2026): "leave a toggle in settings for which the
+// trailer source is". Ajustes › Detalhes › "Fonte do trailer" (AJ_TRAILER_FONTE):
+//   0 Automatico  the usual order, Apple -> IMDb -> YouTube, skipping what the
+//                 platform does not play (IMDb on Samsung only with the
+//                 recommendations service in the build, which makes the request
+//                 with the Referer that the browser does not let through;
+//                 YouTube only on Samsung: the LG's native app has nowhere to
+//                 embed its player);
+//   1 Apple TV, 2 IMDb, 3 YouTube  ONLY that one. Without it for the title (or
+//                 without it on this TV), no trailer — with a log line saying
+//                 why, so "the trailer disappeared" does not become guesswork.
 //
-// A escolha mora aqui, e nao duplicada em detail.c e home.c, porque sao dois
-// consumidores (pagina de titulo e destaque) x dois alvos, e a mesma regra
-// escrita quatro vezes diverge na primeira mudanca. tests/trailer-fonte.sh
-// exercita estas funcoes com as duas plataformas no mesmo binario.
+// The choice lives here, and not duplicated in detail.c and home.c, because
+// there are two consumers (title page and hero) x two targets, and the same rule
+// written four times diverges at the first change. tests/trailer-fonte.sh
+// exercises these functions with both platforms in the same binary.
 #ifndef NV_TRAILERFONTE_H
 #define NV_TRAILERFONTE_H
 
-// Valores do ajuste = indice gravado em ajustes.txt ("trailerFonteLocal N").
-// NAO reordenar: o arquivo guarda o numero.
+// Setting values = index stored in ajustes.txt ("trailerFonteLocal N").
+// DO NOT reorder: the file stores the number.
 enum { TRF_AUTO = 0, TRF_APPLE = 1, TRF_IMDB = 2, TRF_YOUTUBE = 3 };
 
-// O que cada fonte tem para o titulo agora. `*_respondeu` = a busca terminou
-// (com ou sem trailer); enquanto 0, a fonte ainda pode chegar. YouTube nao tem
-// "respondeu" (a lista do TMDB chega sem marca de fim): quem chama poe 1 quando
-// ja desistiu de esperar.
+// What each source has for the title right now. `*_respondeu` = the search
+// finished (with or without a trailer); while 0, the source may still arrive.
+// YouTube has no "respondeu" (the TMDB list arrives without an end marker):
+// whoever calls sets 1 when it has already given up waiting.
 typedef struct {
   const char *apple;   int appleRespondeu, appleFalhou;
   const char *imdb;    int imdbRespondeu;
@@ -33,36 +35,39 @@ typedef struct {
 } TrailerCandidatos;
 
 typedef enum {
-  TRF_ESPERA  = 0,   // a fonte da vez ainda pode chegar: nao abrir nada
+  TRF_ESPERA  = 0,   // the current source may still arrive: do not open anything
   TRF_ABRE    = 1,   // *url/*qual preenchidos
-  TRF_NENHUMA = 2    // acabou a lista: sem trailer (logar uma vez)
+  TRF_NENHUMA = 2    // the list ended: no trailer (log once)
 } TrailerDecisao;
 
-// A ordem que o ajuste `ajuste` pede na plataforma (`tizen` 1 = Samsung).
-// Escreve ate 3 fontes TRF_* em `ordem` e devolve quantas.
+// The order that setting `ajuste` asks for on the platform (`tizen` 1 =
+// Samsung). Writes up to 3 TRF_* sources into `ordem` and returns how many.
 int  trailerfonte_ordem(int ajuste, int tizen, int ordem[3]);
-// Percorre a ordem: a primeira fonte com trailer abre; uma que ainda nao
-// respondeu segura a fila (senao a mais rapida ganharia sempre, e a Apple, que
-// e a melhor, e a mais lenta); a que respondeu vazia (ou falhou) cede a vez.
+// Walks the order: the first source with a trailer opens; one that has not yet
+// answered holds the queue (otherwise the fastest would always win, and Apple,
+// which is the best, is the slowest); one that answered empty (or failed) yields
+// its turn.
 TrailerDecisao trailerfonte_escolher(int ajuste, int tizen, const TrailerCandidatos *c,
                                      const char **url, int *qual);
-// Proxima fonte da ordem depois de `qual`, ou 0: e o que decide se o prazo
-// vencido "tenta a proxima" ou "fica a arte".
+// Next source in the order after `qual`, or 0: it is what decides whether the
+// expired deadline "tries the next" or "stays on the art".
 int  trailerfonte_depois(int ajuste, int tizen, int qual);
-// "apple" / "imdb" / "youtube", para o log.
+// "apple" / "imdb" / "youtube", for the log.
 const char *trailerfonte_nome(int qual);
-// 1 quando o trailer em tela cheia pode ter som. Samsung: NUNCA (decisao do
-// dono, 22/09/2026, "trailer fica mudo"): a Apple la e uma variante so de
-// video (trailerapple.c, varianteMidia) e trocar para o YouTube so por causa
-// do som punha na tela o player que cai em "Video player configuration error".
+// 1 when the full-screen trailer can have sound. Samsung: NEVER (owner's
+// decision, 22/09/2026, "trailer fica mudo"): Apple there is a video-only
+// variant (trailerapple.c, varianteMidia) and switching to YouTube just for the
+// sound put on screen the player that falls into "Video player configuration
+// error".
 int  trailerfonte_com_som(int tizen);
 
-// 1 quando o IMDb toca na Samsung: a build tem o servico de recomendacoes, por
-// onde passa a pergunta que exige Referer (#136). O definir e para os testes.
+// 1 when IMDb plays on Samsung: the build has the recommendations service,
+// through which the request that requires a Referer passes (#136). The set
+// function is for the tests.
 int  trailerfonte_imdb_tizen(void);
 void trailerfonte_definir_imdb_tizen(int sim);
 
-// Atalhos com o ajuste gravado e a plataforma deste build.
+// Shortcuts with the stored setting and this build's platform.
 int  trailerfonte_ajuste(void);
 int  trailerfonte_tizen(void);
 

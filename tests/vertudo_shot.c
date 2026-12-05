@@ -1,17 +1,19 @@
-// CAPTURA DAS ABAS DA PAGINA DE COLECAO, nos dois estados, sem rede.
+// CAPTURE OF THE COLLECTION PAGE TABS, in both states, no network.
 //
-// Pedido do dono (19/09/2026): "vamos melhorar essas abas que nao estao
-// legais, deixar mais parecido com o restante do app". As abas eram pilulas
-// de 304x58 com anel, sublinhado e escala no foco — tres sinais que o resto do
-// app ja abandonou (NV_COR_FOCO em layout.h; abas do painel de Salvos). Esta
-// captura prova a gramatica nova:
+// Owner's request (19/09/2026): "let's improve these tabs, they don't look
+// good, make them look more like the rest of the app". The tabs were 304x58
+// pills with a ring, underline and focus scale — three cues the rest of the
+// app has already dropped (NV_COR_FOCO in layout.h; Saved panel tabs). This
+// capture proves the new grammar:
 //
-//   com o D-pad nas abas:  a aba do cursor preenchida na cor de realce com
-//                          texto escuro, a aberta em superficie clara;
-//   com o D-pad na grade:  so a aberta clara, as outras quase transparentes.
+//   with the D-pad on the tabs:  the cursor tab filled in the highlight color
+//                                with dark text, the open one on a light surface;
+//   with the D-pad on the grid:  only the open one light, the others nearly
+//                                transparent.
 //
-// Inclui src/vertudo.c: `collection`, `tabFocus`, `tabCursor` e `source` sao
-// estaticos, e semear por dentro e o unico jeito de fotografar sem addon.
+// Includes src/vertudo.c: `collection`, `tabFocus`, `tabCursor` and `source`
+// are static, and seeding from the inside is the only way to photograph
+// without an addon.
 #include "../src/vertudo.c"
 #include "rail_shot.h"
 #include <SDL2/SDL_image.h>
@@ -106,7 +108,7 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-abas-grade.bmp", saida);
   captura(nome, w);
 
-  // Cursor no fim: a faixa rola para a ultima aba entrar inteira.
+  // Cursor at the end: the strip scrolls so the last tab fits entirely.
   tabFocus = 1; tabCursor = 6;
   snprintf(nome, sizeof nome, "%s-abas-fim.bmp", saida);
   captura(nome, w);

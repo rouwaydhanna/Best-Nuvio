@@ -1,13 +1,14 @@
-// A PONTE DE WEBP DO ALVO TIZEN, exercitada num Chromium de verdade.
+// THE TIZEN TARGET'S WEBP BRIDGE, exercised in a real Chromium.
 //
-// src/webp.c no Emscripten devolve o arquivo ao navegador (createImageBitmap
-// no fio principal) e dorme num futex ate a resposta. Nada disso da para
-// conferir com -fsyntax-only, e a Samsung nao esta na bancada — entao este
-// teste monta exatamente o mesmo arranjo: um pthread chama webp_carregar
-// enquanto o fio principal roda o laco de eventos.
+// src/webp.c under Emscripten hands the file back to the browser
+// (createImageBitmap on the main thread) and sleeps on a futex until the
+// answer. None of that can be checked with -fsyntax-only, and the Samsung is
+// not on the bench — so this test sets up exactly the same arrangement: a
+// pthread calls webp_carregar while the main thread runs the event loop.
 //
-// Roda por tests/webp-tizen.sh, que serve a pagina com COOP/COEP (sem os dois
-// cabecalhos nao ha SharedArrayBuffer, logo nao ha pthread, logo nao ha teste).
+// Runs through tests/webp-tizen.sh, which serves the page with COOP/COEP
+// (without both headers there is no SharedArrayBuffer, hence no pthread,
+// hence no test).
 #include "../src/webp.h"
 #include "../src/jpegrapido.h"
 #include <pthread.h>
@@ -52,9 +53,9 @@ static SDL_Surface *legacyPng(const unsigned char *dados, long n) {
 static void *fioDeDecode(void *arg) {
   SDL_Surface *s;
   (void)arg;
-  // PNG 4K pelo navegador. Este e o primeiro decode de proposito: webp.c
-  // imprime a origem do primeiro pedido, permitindo ao console provar
-  // "image/png, no worker"; uma execucao sem decodificador.js deve registrar
+  // 4K PNG through the browser. This is the first decode on purpose: webp.c
+  // prints the origin of the first request, letting the console prove
+  // "image/png, no worker"; a run without decodificador.js must record
   // "image/png, no fio principal".
   { unsigned char *dados; long n; FILE *f = fopen("/amostra-4k.png", "rb");
     Uint32 inicio;
@@ -86,16 +87,16 @@ static void *fioDeDecode(void *arg) {
   if (!s) { printf("FALHOU: webp_carregar devolveu NULL\n"); return NULL; }
   printf("ok  webp %dx%d formato=%s\n", s->w, s->h,
          s->format->format == SDL_PIXELFORMAT_ABGR8888 ? "ABGR8888" : "ERRADO");
-  // Um pixel do meio, para provar que veio imagem e nao um bloco de zeros.
-  // NADA DE EM_ASM AQUI. Este fio e um Worker: `window` nao existe nele, e a
-  // primeira versao deste teste morreu justamente assim — com a ponte ja tendo
-  // funcionado, o que faz o erro parecer da ponte. O console basta.
+  // A pixel from the middle, to prove an image arrived and not a block of zeros.
+  // NO EM_ASM HERE. This thread is a Worker: `window` doesn't exist in it, and
+  // the first version of this test died exactly that way — with the bridge having
+  // already worked, which makes the error look like the bridge's. The console is enough.
   { unsigned char *p = (unsigned char *)s->pixels + (s->h / 2) * s->pitch + (s->w / 2) * 4;
     printf("    pixel central rgba=%d,%d,%d,%d\n", p[0], p[1], p[2], p[3]);
   }
   SDL_FreeSurface(s);
-  // WEBP REDUZIDO PELO NAVEGADOR: pedido a 320 sai 320 e diz o tamanho do
-  // arquivo. E o caminho dos fundos 3840x2160 do Xperience no Tizen.
+  // WEBP DOWNSCALED BY THE BROWSER: asked at 320 it comes out 320 and reports
+  // the file's size. It is the path of Xperience's 3840x2160 backgrounds on Tizen.
   { int ow = 0, oh = 0;
     SDL_Surface *r = webp_carregar_larg("/amostra.webp", 320, &ow, &oh);
     if (!r) printf("FALHOU: webp reduzido devolveu NULL\n");
@@ -104,12 +105,12 @@ static void *fioDeDecode(void *arg) {
              (r->w == 320 && ow == 1477 && oh == 980) ? "ok " : "FALHOU:", r->w, r->h, ow, oh);
       SDL_FreeSurface(r);
     } }
-  // Nao e WebP: NULL sem alarde, o mesmo contrato do teste nativo.
+  // Not a WebP: NULL quietly, the same contract as the native test.
   if (webp_carregar("/nao-e-webp.txt") != NULL) printf("FALHOU: aceitou nao-webp\n");
   else printf("webp: tudo ok\n");
-  // JPEG PELO NAVEGADOR, JA REDUZIDO: um 640 pedido a 320 sai 320 de largura
-  // e diz que o arquivo tinha 640. E o caminho que substitui o IMG_Load em
-  // software no Tizen (ver jpegrapido.c).
+  // JPEG BY THE BROWSER, ALREADY DOWNSCALED: a 640 asked at 320 comes out 320 wide
+  // and reports that the file was 640. It is the path that replaces the
+  // software IMG_Load on Tizen (see jpegrapido.c).
   { int ow = 0, oh = 0;
     s = jpeg_rapido_carregar("/amostra.jpg", 320, &ow, &oh);
     if (!s) printf("FALHOU: jpeg_rapido_carregar devolveu NULL\n");
@@ -119,15 +120,15 @@ static void *fioDeDecode(void *arg) {
              s->w, s->h, ow, oh);
       SDL_FreeSurface(s);
     }
-    // Pedido maior que o arquivo: sai inteiro.
+    // Request larger than the file: comes out whole.
     s = jpeg_rapido_carregar("/amostra.jpg", 4000, &ow, &oh);
     if (!s) printf("FALHOU: jpeg inteiro devolveu NULL\n");
     else { printf("%s jpeg inteiro %dx%d\n", s->w == 640 ? "ok " : "FALHOU:", s->w, s->h); SDL_FreeSurface(s); }
     if (jpeg_rapido_carregar("/nao-e-webp.txt", 320, &ow, &oh) != NULL) printf("FALHOU: aceitou nao-imagem\n");
     else printf("jpeg: tudo ok\n"); }
-  // PNG PELO NAVEGADOR (21/09/2026, registro 1106): o caso pequeno preserva
-  // a regressao original, mas o caso 4K acima e a prova de que a reducao nao
-  // depende de um fixture pequeno.
+  // PNG BY THE BROWSER (21/09/2026, record 1106): the small case preserves
+  // the original regression, but the 4K case above is the proof that the
+  // downscale doesn't depend on a small fixture.
   { unsigned char *dados; long n; FILE *f = fopen("/amostra.png", "rb");
     if (!f) { printf("FALHOU: amostra.png nao preloadado\n"); return NULL; }
     fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
@@ -138,9 +139,9 @@ static void *fioDeDecode(void *arg) {
       s = jpeg_rapido_carregar_mem(dados, (size_t)n, 64, &ow, &oh);
       if (!s) printf("FALHOU: png reduzido devolveu NULL\n");
       else {
-        // 160x160 e PNG PEQUENO (<= 256): desde 22/09/2026 decodifica local,
-        // em tamanho de arquivo; a reducao a 64 fica para o tex_reduzir do
-        // tex_cache, como no LG. Ver jpegrapido.c.
+        // 160x160 is a SMALL PNG (<= 256): since 22/09/2026 it decodes locally,
+        // at file size; the reduction to 64 is left to tex_reduzir in
+        // tex_cache, as on the LG. See jpegrapido.c.
         printf("%s png pequeno local %dx%d (arquivo %dx%d, pedido 64)\n",
                (s->w == 160 && ow == 160 && oh == 160) ? "ok " : "FALHOU:", s->w, s->h, ow, oh);
         SDL_FreeSurface(s);
@@ -151,12 +152,12 @@ static void *fioDeDecode(void *arg) {
       else { printf("%s png inteiro %dx%d\n", s->w == 160 ? "ok " : "FALHOU:", s->w, s->h); SDL_FreeSurface(s); } }
     free(dados);
     printf("png: tudo ok\n"); }
-  // PNG transparente: sao os mesmos tres icones que a tela de menu usa.
-  // O teste 4K acima so tem alpha=255 e, portanto, nao detecta a regressao
-  // em que a ponte browser entregava um quadrado opaco. Medimos a superficie
-  // depois de jpeg_rapido_carregar_mem, isto e, depois da rota PNG do Tizen.
-  // Tambem repetimos a rota legada IMG_Load_RW -> SDL_ConvertSurfaceFormat;
-  // assim o resultado separa uma mudanca no arquivo de uma mudanca na ponte.
+  // Transparent PNG: these are the same three icons the menu screen uses.
+  // The 4K test above only has alpha=255 and therefore doesn't detect the regression
+  // in which the browser bridge delivered an opaque square. We measure the surface
+  // after jpeg_rapido_carregar_mem, that is, after the Tizen PNG route.
+  // We also repeat the legacy route IMG_Load_RW -> SDL_ConvertSurfaceFormat;
+  // that way the result separates a change in the file from a change in the bridge.
   { const char *nomes[] = { "/icone-home.png", "/icone-guide.png", "/icone-search.png", NULL };
     int i;
     for (i = 0; nomes[i]; i++) {
@@ -180,8 +181,8 @@ static void *fioDeDecode(void *arg) {
         SDL_GetSurfaceBlendMode(ic, &bm); SDL_GetSurfaceAlphaMod(ic, &am);
         chaveAusente = SDL_GetColorKey(ic, &key) == -1;
         direto = alphaStats(ic);
-        // Este e o ponto que o caminho de decode antigo fazia antes do
-        // upload. O resultado precisa conservar alpha0 e alpha255.
+        // This is the point the old decode path did before the
+        // upload. The result must preserve alpha0 and alpha255.
         cv = SDL_ConvertSurfaceFormat(ic, SDL_PIXELFORMAT_ABGR8888, 0);
         convertido = alphaStats(cv);
       }
@@ -198,8 +199,8 @@ static void *fioDeDecode(void *arg) {
                   legadoConvertido.max == legado.max;
       mesmaFonte = mesmaPonte && mesmaRota && convertido.zero == legadoConvertido.zero &&
                    convertido.opaque == legadoConvertido.opaque && convertido.max == legadoConvertido.max;
-      // Formato e metadata tambem fazem parte do contrato da ponte: gfx sobe
-      // o buffer como RGBA e o shader GFX_MARCA usa a alpha da textura.
+      // Format and metadata are also part of the bridge's contract: gfx uploads
+      // the buffer as RGBA and the GFX_MARCA shader uses the texture's alpha.
       printf("%s png transparente %s %dx%d arquivo %dx%d ponte=%d/%d/%d->%d/%d/%d legado=%d/%d/%d->%d/%d/%d formato=%s->%s old=%s->%s blend=%d alphaMod=%u colorkey=%s\n",
              mesmaFonte && ic->format->Amask != 0 && cv->format->Amask != 0 &&
              old->format->Amask != 0 && oldCv->format->Amask != 0 &&
@@ -219,15 +220,15 @@ static void *fioDeDecode(void *arg) {
       free(dados);
     }
   }
-  // WEBP COM O FIO PRINCIPAL OCUPADO (23/09/2026): blocos de 1 s com 20 ms
-  // livres entre eles, o papel das tarefas longas da Samsung 1.4.1. Os bytes
-  // sao lidos ANTES (fopen/fread de pthread tambem sao proxiados ao fio
-  // principal) e nada e impresso durante a medida (printf de pthread idem).
-  // Pelo canal direto o decode nao deve sentir; pela ponte antiga cada
-  // pedido espera o bloco em curso.
-  // GIF PELO NAVEGADOR (24/09/2026): o SDL_image do Tizen nao le GIF, e a
-  // foto de perfil .gif fora de foco ficava so na inicial. A ponte devolve o
-  // PRIMEIRO quadro (vermelho); o segundo (azul) nao pode aparecer.
+  // WEBP WITH THE MAIN THREAD BUSY (23/09/2026): 1 s blocks with 20 ms
+  // free between them, the role of the Samsung 1.4.1's long tasks. The bytes
+  // are read BEFORE (fopen/fread from a pthread are also proxied to the main
+  // thread) and nothing is printed during the measurement (printf from a pthread likewise).
+  // Through the direct channel the decode shouldn't feel it; through the old bridge
+  // each request waits for the block in progress.
+  // GIF BY THE BROWSER (24/09/2026): Tizen's SDL_image doesn't read GIF, and the
+  // .gif profile picture out of focus stayed as just the initial. The bridge returns the
+  // FIRST frame (red); the second (blue) must not appear.
   { int ow = 0, oh = 0;
     s = jpeg_rapido_carregar("/amostra.gif", 0, &ow, &oh);
     if (!s) printf("FALHOU: gif devolveu NULL\n");
@@ -271,11 +272,11 @@ static void *fioDeDecode(void *arg) {
 int main(void) {
   pthread_t t;
 #ifndef NV_SEM_INICIAR
-  navegador_iniciar();   // como em main.c: o decodificador nasce no arranque
+  navegador_iniciar();   // as in main.c: the decoder is born at startup
 #endif
-  // O fio principal PRECISA voltar ao laco de eventos: e nele que a chamada
-  // proxiada roda e que a promessa do createImageBitmap resolve. main() retorna
-  // e o runtime segue vivo (EXIT_RUNTIME=0), que e o mesmo desenho do app.
+  // The main thread MUST go back to the event loop: it is where the proxied call
+  // runs and where the createImageBitmap promise resolves. main() returns
+  // and the runtime stays alive (EXIT_RUNTIME=0), which is the same design as the app.
   pthread_create(&t, NULL, fioDeDecode, NULL);
   pthread_detach(t);
   return 0;

@@ -1,98 +1,98 @@
-// PORTAL IPTV STALKER (Ministra), como mais uma fonte de canais do guia.
+// STALKER (Ministra) IPTV PORTAL, as one more channel source for the guide.
 //
-// O QUE E: portais Stalker/Ministra falam um protocolo proprio de set-top box
-// — handshake por MAC, token de sessao, lista de canais paginada por genero, e
-// um link de reproducao pedido UM DE CADA VEZ, na hora de tocar. Nada disso e
-// Stremio; nao passa por addons.c nem por manifesto nenhum.
+// WHAT IT IS: Stalker/Ministra portals speak their own set-top-box protocol
+// — MAC handshake, session token, channel list paginated by genre, and
+// a playback link requested ONE AT A TIME, at the moment of playing. None of this
+// is Stremio; it goes through neither addons.c nor any manifest.
 //
-// POR QUE COUBE BARATO: o guia (guia.c) ja sabe montar grade por categoria,
-// favoritos, zap de CH+/-, overlay sobre o player e salto de categoria. O EPG
-// (epg.c) ja casa a grade XMLTV por nome. Este modulo so ENTREGA canais na
-// mesma forma e resolve a URL quando pedem — o resto da tela ja existia.
+// WHY IT WAS CHEAP: the guide (guia.c) already knows how to build a grid by category,
+// favorites, CH+/- zap, overlay over the player and category jump. The EPG
+// (epg.c) already matches the XMLTV grid by name. This module only DELIVERS channels in the
+// same shape and resolves the URL when asked — the rest of the screen already existed.
 //
-// AS TRES COISAS QUE TORNAM ISTO DIFERENTE DE UM ADDON:
+// THE THREE THINGS THAT MAKE THIS DIFFERENT FROM AN ADDON:
 //
-// 1. O LINK MORRE. `create_link` devolve uma URL valida por minutos. Ela NAO
-//    pode ser guardada em lugar nenhum que sobreviva a reproducao — nem cache
-//    de catalogo, nem favoritos, nem progresso. O que se guarda e o `cmd`, que
-//    e estavel. E o mesmo desenho de Stream.infoHash + debrid_resolver: a URL
-//    nasce vazia e so existe no instante de tocar.
+// 1. THE LINK DIES. `create_link` returns a URL valid for minutes. It CANNOT
+//    be stored anywhere that outlives playback — not catalog cache, not
+//    favorites, not progress. What is stored is the `cmd`, which
+//    is stable. It is the same design as Stream.infoHash + debrid_resolver: the URL
+//    is born empty and only exists at the moment of playing.
 //
-// 2. O TOKEN EXPIRA. Toda chamada passa por um wrapper que, ao ver 401/403 ou
-//    corpo sem `js`, refaz o handshake UMA vez e repete UMA vez. O mutex nao e
-//    zelo: o fio do guia (lista) e o fio da reproducao (create_link) chamam
-//    concorrente, e dois handshakes em paralelo invalidam o token um do outro.
+// 2. THE TOKEN EXPIRES. Every call goes through a wrapper that, on seeing 401/403 or a
+//    body without `js`, redoes the handshake ONCE and retries ONCE. The mutex is not
+//    excess zeal: the guide thread (list) and the playback thread (create_link) call
+//    concurrently, and two parallel handshakes invalidate each other's token.
 //
-// 3. O MAC E CREDENCIAL. Ele autentica a assinatura de quem configurou, do
-//    mesmo jeito que uma senha. Mora em stalker-p<N>.txt (por PERFIL, como
-//    listas.c), nunca sai em printf — registro.c le o stdout do app e o mostra
-//    NA TELA, num arquivo legivel por qualquer um com acesso a TV — e nunca
-//    entra no pacote nem no git. Ver a nota de ARQ_DE_PESSOA em tools/arm.sh:
-//    a lista de exclusao ja deixou vazar um segredo uma vez.
+// 3. THE MAC IS A CREDENTIAL. It authenticates the subscription of whoever configured it,
+//    just like a password. It lives in stalker-p<N>.txt (per PROFILE, like
+//    listas.c), never goes out in printf — registro.c reads the app's stdout and shows it
+//    ON SCREEN, in a file readable by anyone with access to the TV — and never
+//    goes into the package or git. See the ARQ_DE_PESSOA note in tools/arm.sh:
+//    the exclusion list has leaked a secret once before.
 #ifndef NV_STALKER_H
 #define NV_STALKER_H
 
 // ---------------------------------------------------------------- cadastro
 
-// Le a configuracao do perfil ATIVO. Barato e idempotente: quem ja leu o
-// perfil atual volta na hora. Chamar antes de qualquer uso.
+// Reads the ACTIVE profile's configuration. Cheap and idempotent: whoever already read the
+// current profile returns immediately. Call before any use.
 void stalker_carregar(void);
 
-// 1 quando ha portal e MAC configurados neste perfil.
+// 1 when a portal and MAC are configured in this profile.
 int  stalker_configurado(void);
 
-// Gravam a configuracao do perfil ativo, um campo por vez. Sao separados de
-// proposito: a tela edita um de cada vez, e um setter unico obrigaria a camada
-// de desenho a LER o MAC atual em claro so para reescreve-lo ao trocar o
-// endereco. `mac` no formato 00:1a:79:xx:xx:xx.
+// Write the active profile's configuration, one field at a time. They are separate on
+// purpose: the screen edits one at a time, and a single setter would force the draw
+// layer to READ the current MAC in clear text just to rewrite it when changing the
+// address. `mac` in the format 00:1a:79:xx:xx:xx.
 //
-// Qualquer um dos tres derruba a sessao em memoria: token e tabela de canais
-// pertencem ao cadastro que os produziu.
+// Any of the three drops the in-memory session: token and channel table
+// belong to the record that produced them.
 void stalker_definir_portal(const char *portal);
 void stalker_definir_mac(const char *mac);
-// Opcionais: a maioria dos portais nao confere, e os que conferem pedem
-// exatamente estes dois campos.
+// Optional: most portals do not check, and those that do ask for
+// exactly these two fields.
 void stalker_definir_aparelho(const char *deviceId, const char *serial);
 
-// Apaga a configuracao deste perfil e a sessao em memoria. Chamado no logout e
-// na troca de perfil, como debrid_esquecer().
+// Erases this profile's configuration and the in-memory session. Called on logout and
+// on profile switch, like debrid_esquecer().
 void stalker_esquecer(void);
 
-// Para a tela de Ajustes: nunca devolvem o valor inteiro. O MAC sai como
-// "··:··:··:··:E4:2A" e o portal sem esquema nem caminho. Os dois apontam para
-// memoria do modulo, validos ate a proxima chamada.
+// For the Settings screen: they never return the whole value. The MAC comes out as
+// "··:··:··:··:E4:2A" and the portal without scheme or path. Both point to
+// module memory, valid until the next call.
 const char *stalker_portal_curto(void);
 const char *stalker_mac_mascarado(void);
 
 // ----------------------------------------------------------------- canais
 
 typedef struct {
-  char id[80];        // "stalker:<id do canal no portal>"
+  char id[80];        // "stalker:<channel id on the portal>"
   char nome[140];
   char logo[480];
   char categoria[64];
 } StalkerCanal;
 
-// Baixa generos + lista ordenada e preenche `saida`. Devolve quantos, 0 quando
-// nao ha portal configurado ou quando o portal nao respondeu. BLOQUEIA: e para
-// ser chamada do fio do guia, nunca do fio de desenho.
+// Downloads genres + sorted list and fills `saida`. Returns how many, 0 when
+// no portal is configured or when the portal did not respond. BLOCKS: it is meant to
+// be called from the guide thread, never from the draw thread.
 //
-// Efeito colateral proposital: guarda internamente o `cmd` de cada canal, que e
-// o que stalker_resolver() precisa depois. Por isso a lista tem de ser baixada
-// pelo menos uma vez antes de tocar qualquer canal — o que o guia ja faz.
+// Deliberate side effect: it stores internally each channel's `cmd`, which is
+// what stalker_resolver() needs later. So the list has to be downloaded
+// at least once before playing any channel — which the guide already does.
 int stalker_canais(StalkerCanal *saida, int max);
 
 // ------------------------------------------------------------ reproducao
 
-// 1 quando o id veio deste modulo (prefixo "stalker:").
+// 1 when the id came from this module (prefix "stalker:").
 int stalker_e_id(const char *id);
 
-// Pede um link NOVO para este canal e escreve em `url`. Devolve 0 quando o
-// canal e desconhecido (lista ainda nao baixada nesta sessao) ou quando o
-// portal recusou. BLOQUEIA por ~200-600 ms na TV: fio proprio, sempre.
+// Requests a NEW link for this channel and writes it to `url`. Returns 0 when the
+// channel is unknown (list not yet downloaded this session) or when the
+// portal refused. BLOCKS for ~200-600 ms on the TV: own thread, always.
 //
-// Chamar A CADA reproducao, inclusive ao trocar de fonte depois de um
-// travamento. Guardar o resultado e o unico erro que este modulo nao perdoa.
+// Call it ON EVERY playback, including when switching source after a
+// stall. Storing the result is the one mistake this module does not forgive.
 int stalker_resolver(const char *id, char *url, unsigned n);
 
 #endif

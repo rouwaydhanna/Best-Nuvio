@@ -1,6 +1,6 @@
 #!/bin/bash
-# #37: canal clicado abria outro (colisao em cat_indice_por_imdb por causa do
-# corte em ':' pensado so para temporada:episodio de IMDb). Ver tests/canaisidx.c.
+# #37: clicked channel opened another one (collision in cat_indice_por_imdb due
+# to the cut at ':' meant only for IMDb season:episode). See tests/canaisidx.c.
 #
 #   bash tests/canaisidx.sh
 set -eu

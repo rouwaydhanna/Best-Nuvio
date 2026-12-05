@@ -1,16 +1,16 @@
-// libnvspike.so — spike de fase 0: 3 sondas chamadas via DllImport do app .NET.
-// nv_ping: prova que a .so carregou e o ABI (calling convention, ints) bate.
-// nv_thread_test: prova que pthread dentro da .so funciona (glibc/musl da
-//   TV, nao do host .NET).
-// nv_draw: mesmo caminho de src/gfx.c (VBO com quad, GL_TRIANGLE_STRIP) —
-//   se GLView do NUI aceita a .so desenhando nele, o port do renderer do
-//   Nuvio e viavel.
+// libnvspike.so — phase 0 spike: 3 probes called via DllImport from the .NET app.
+// nv_ping: proves the .so loaded and the ABI (calling convention, ints) matches.
+// nv_thread_test: proves pthread inside the .so works (the TV's glibc/musl,
+//   not the .NET host's).
+// nv_draw: same path as src/gfx.c (VBO with quad, GL_TRIANGLE_STRIP) —
+//   if NUI's GLView accepts the .so drawing into it, porting Nuvio's
+//   renderer is viable.
 #include <GLES2/gl2.h>
 #include <pthread.h>
 
-// Headers do rootstrap Tizen 10, mas LINK contra o Tizen 9 (glibc 2.30):
-// na glibc >= 2.34 pthread_create mudou para a libc com versao GLIBC_2.34 e
-// TV com glibc mais velha recusaria a .so inteira (ver tools/tizen-tpk-spike.sh).
+// Headers from the Tizen 10 rootstrap, but LINK against Tizen 9 (glibc 2.30):
+// on glibc >= 2.34 pthread_create moved to libc with version GLIBC_2.34 and a
+// TV with an older glibc would refuse the whole .so (see tools/tizen-tpk-spike.sh).
 #include <stdio.h>
 #include <string.h>
 
@@ -30,8 +30,8 @@ int nv_thread_test(void) {
   return ok;
 }
 
-// Um conjunto de programa/VBO por contexto GL (0 = GLView, 1 = GLWindow):
-// ids GL nao valem entre contextos, e os dois testes rodam ao mesmo tempo.
+// One program/VBO set per GL context (0 = GLView, 1 = GLWindow):
+// GL ids aren't valid across contexts, and both tests run at the same time.
 #define NV_CTX 2
 static GLuint progs[NV_CTX], vbos[NV_CTX];
 static GLint uCores[NV_CTX];
@@ -73,15 +73,15 @@ static int nv_draw_init(int c) {
   return 1;
 }
 
-// c: contexto (0/1). w,h: viewport. t: segundos, anima a cor. Devolve
-// glGetError() do quadro, ou -1 se o shader nao linkou.
+// c: context (0/1). w,h: viewport. t: seconds, animates the color. Returns
+// the frame's glGetError(), or -1 if the shader didn't link.
 int nv_draw(int c, int w, int h, float t) {
   if (c < 0 || c >= NV_CTX) return -2;
   if (progs[c] == 0 && !nv_draw_init(c)) return -1;
 
   glViewport(0, 0, w, h);
-  // onda triangular em vez de sin(): sin puxaria a libm (sem -lm a .so nem
-  // carrega) e mais uma versao de simbolo para casar com a TV.
+  // triangle wave instead of sin(): sin would pull in libm (without -lm the .so
+  // doesn't even load) and one more symbol version to match against the TV.
   float f = t * 0.5f;
   f -= (float)(int)f;
   float r = f < 0.5f ? 2.0f * f : 2.0f - 2.0f * f;

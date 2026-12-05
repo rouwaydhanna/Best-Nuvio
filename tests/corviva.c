@@ -1,6 +1,6 @@
-// Cor viva (src/corviva.c): extracao em imagens sinteticas, regra de contraste,
-// debounce, prioridade, interpolacao e o corviva.txt. So o modulo e este
-// arquivo — dados.c e trocado pelos dois stubs abaixo, em memoria.
+// Live color (src/corviva.c): extraction on synthetic images, contrast rule,
+// debounce, priority, interpolation and corviva.txt. Only the module and this
+// file — dados.c is swapped for the two in-memory stubs below.
 #include "../src/corviva.h"
 #include <math.h>
 #include <stdio.h>
@@ -58,9 +58,9 @@ static void regraDeContraste(const CorvivaPaleta *p, const char *nome) {
   char m[160];
   float cb = corviva_contraste(p->acento, BRANCO), cf = corviva_contraste(p->acento, FUNDO);
   float lumGama = 0.2126f * p->acento[0] + 0.7152f * p->acento[1] + 0.0722f * p->acento[2];
-  // 3,2:1 e o piso de TEXTO GRANDE do WCAG (3:1) com folga: o texto sobre o
-  // realce e rotulo de botao e de linha em foco, 26-30 px a 1080p. Ver
-  // CV_TEXTO_MIN em corviva.c para o porque de ter saido do 4,5.
+  // 3.2:1 is the WCAG LARGE TEXT floor (3:1) with margin: the text on the
+  // highlight is a button label and a focused-row label, 26-30 px at 1080p. See
+  // CV_TEXTO_MIN in corviva.c for why it left 4.5.
   snprintf(m, sizeof m, "%s: texto branco sobre o destaque %.2f:1 (>= 3,2)", nome, cb);
   ok(cb >= 3.2f, m);
   { int k; for (k = 0; k < 3; k++) {
@@ -69,8 +69,8 @@ static void regraDeContraste(const CorvivaPaleta *p, const char *nome) {
       ok(cg >= 3.0f, m); } }
   snprintf(m, sizeof m, "%s: destaque sobre #0D0D0D %.2f:1 (>= 3, anel de foco)", nome, cf);
   ok(cf >= 3.0f, m);
-  // ajustes_acento_tinta: tinta escura so acima de 0,88 — o destaque tem de
-  // cair no ramo da tinta BRANCA, senao o 4,5:1 acima nao e o que aparece.
+  // ajustes_acento_tinta: dark ink only above 0.88 — the highlight must fall in
+  // the WHITE ink branch, otherwise the 4.5:1 above is not what appears.
   snprintf(m, sizeof m, "%s: cai no ramo da tinta branca (lum %.2f <= 0,88)", nome, lumGama);
   ok(lumGama <= 0.88f, m);
   { float c = corviva_contraste(p->base, FUNDO);
@@ -94,7 +94,7 @@ int main(void) {
   const int W = 320, H = 180;
   char m[200];
 
-  // [1] quase toda azul, com sombras escuras e uma faixa cinza: sai azul.
+  // [1] almost all blue, with dark shadows and a gray strip: comes out blue.
   pinta(W, H, 0, 0, W, H, 30, 80, 180, 255, 12);
   pinta(W, H, 0, 0, W, 30, 10, 10, 14, 255, 4);
   pinta(W, H, 0, 150, W, H, 128, 128, 128, 255, 6);
@@ -107,12 +107,12 @@ int main(void) {
   ok(azul.base[2] >= azul.base[0], "azul: a base puxa para o azul");
   regraDeContraste(&azul, "azul");
 
-  // [2] tons de cinza: sem cor, cai no padrao.
+  // [2] shades of gray: no color, falls to the default.
   { int x; for (x = 0; x < W; x++) pinta(W, H, x, 0, x + 1, H, x * 255 / W, x * 255 / W, x * 255 / W, 255, 3); }
   ok(corviva_extrair(img, W, H, W * 4, &p) == 0 && !p.ok, "cinza: sem cor (usa o padrao)");
   ok(igual3(p.acento, BRANCO, 0.001f), "cinza: devolve o branco padrao");
 
-  // [3] P&B com um logo vermelho de 1% da area: continua sem cor.
+  // [3] B&W with a red logo of 1% of the area: still no color.
   pinta(W, H, 0, 0, W, H, 20, 20, 20, 255, 5);
   pinta(W, H, 0, 90, W, H, 230, 230, 230, 255, 5);
   pinta(W, H, 10, 10, 42, 28, 220, 30, 30, 255, 0);
@@ -122,7 +122,7 @@ int main(void) {
   pinta(W, H, 0, 0, W, H, 30, 80, 180, 0, 0);
   ok(corviva_extrair(img, W, H, W * 4, &p) == 0, "transparente: sem cor");
 
-  // [5] cartaz laranja com ceu azul dessaturado: o destaque e o saturado.
+  // [5] orange poster with desaturated blue sky: the highlight is the saturated one.
   pinta(W, H, 0, 0, W, H, 90, 110, 130, 255, 8);        // ceu cinza-azulado (60%)
   pinta(W, H, 0, 110, W, H, 235, 120, 20, 255, 10);     // laranja (40%)
   ok(corviva_extrair(img, W, H, W * 4, &laranja) == 1, "laranja: tem cor");
@@ -131,7 +131,7 @@ int main(void) {
     ok(difMatiz(matiz(laranja.acento), matiz(fonte)) <= 15.0f, m); }
   regraDeContraste(&laranja, "laranja");
 
-  // [6] cada matiz, claro e escuro: a regra de contraste vale para todos.
+  // [6] each hue, light and dark: the contrast rule holds for all.
   { static const int cores[][3] = {
       { 255, 40, 40 }, { 255, 150, 0 }, { 255, 230, 40 }, { 60, 220, 60 },
       { 40, 230, 230 }, { 60, 90, 255 }, { 160, 60, 230 }, { 255, 80, 180 },
@@ -148,7 +148,7 @@ int main(void) {
     }
   }
 
-  // [7] custo: 1280x720, a textura de destaque da LG em modo Desempenho.
+  // [7] cost: 1280x720, the LG's highlight texture in Performance mode.
   { int i, n = 2000; clock_t c0;
     double us;
     pinta(1280, 720, 0, 0, 1280, 720, 30, 80, 180, 255, 20);
@@ -165,12 +165,12 @@ int main(void) {
   quadros(1, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);          // arranque: branco
   { float a[3]; corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, BRANCO, 0.001f), "sem titulo: destaque padrao (branco)"); }
-  // alternando a cada 100 ms (rolagem rapida): nenhuma troca
+  // alternating every 100 ms (fast scrolling): no swap
   { int i;
     for (i = 0; i < 10; i++) quadros(6, 1 / 60.0f, CORVIVA_SIMPLES, 0,
                                      (i & 1) ? "https://arte/azul" : "https://arte/laranja", CORVIVA_HOME);
     ok(corviva_retargets() == 0, "rolagem rapida (100 ms por titulo): nenhuma troca de cor"); }
-  // assentou no azul: troca, e em 150 + 450 ms chega
+  // settled on blue: swaps, and in 150 + 450 ms it arrives
   quadros(9, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/azul", CORVIVA_HOME);   // 150 ms
   ok(corviva_retargets() == 1, "150 ms parado: uma troca");
   { float a[3], lab0[3], labA[3], d0, d1;
@@ -181,13 +181,13 @@ int main(void) {
     { float l[3]; corviva_srgb_para_oklab(a, l);
       d0 = sqrtf((l[0]-lab0[0])*(l[0]-lab0[0]) + (l[1]-lab0[1])*(l[1]-lab0[1]) + (l[2]-lab0[2])*(l[2]-lab0[2]));
       d1 = sqrtf((l[0]-labA[0])*(l[0]-labA[0]) + (l[1]-labA[1])*(l[1]-labA[1]) + (l[2]-labA[2])*(l[2]-labA[2])); }
-    // Saida suave: na metade do tempo ja percorreu bem mais que metade.
+    // Smooth exit: at half the time it has already covered well over half.
     snprintf(m, sizeof m, "metade do tempo: mais perto do alvo (%.3f) que da origem (%.3f)", d1, d0);
     ok(d1 < d0 && d0 > 0.02f, m);
     quadros(20, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/azul", CORVIVA_HOME);
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, azul.acento, 0.002f), "450 ms depois: exatamente o destaque do azul"); }
-  // prioridade: no mesmo quadro a home pede laranja e o detalhe pede azul
+  // priority: in the same frame the home asks for orange and the detail asks for blue
   { int r0 = corviva_retargets(), i; float a[3];
     for (i = 0; i < 60; i++) {
       corviva_definir("https://arte/laranja", CORVIVA_HOME);
@@ -200,12 +200,12 @@ int main(void) {
   { float a[3]; quadros(120, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, azul.acento, 0.002f), "tela sem titulo: fica a cor do ultimo"); }
-  // estilizado: o fundo passa a ser a base; simples: volta ao #0D0D0D
+  // stylized: the background becomes the base; simple: back to #0D0D0D
   quadros(40, 1 / 60.0f, CORVIVA_ESTILIZADA, 0, NULL, 0);
   ok(igual3(nv_cor_fundo_viva, azul.base, 0.002f), "estilizado: fundo = base tingida da arte");
   quadros(40, 1 / 60.0f, CORVIVA_SIMPLES, 0, NULL, 0);
   ok(igual3(nv_cor_fundo_viva, FUNDO, 0.002f), "simples: fundo volta a #0D0D0D");
-  // animacoes reduzidas: troca no primeiro quadro depois do assentar
+  // reduced animations: swaps on the first frame after settling
   { float a[3];
     quadros(10, 1 / 60.0f, CORVIVA_SIMPLES, 1, "https://arte/laranja", CORVIVA_PLAYER);
     corviva_acento(&a[0], &a[1], &a[2]);
@@ -214,7 +214,7 @@ int main(void) {
   { float a[3]; quadros(40, 1 / 60.0f, CORVIVA_DESLIGADA, 0, NULL, 0);
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, BRANCO, 0.002f), "desligado: branco"); }
-  // arte ainda sem paleta: espera, sem trocar
+  // art still without a palette: waits, no swap
   { int r0 = corviva_retargets();
     quadros(60, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/nao-decodificada", CORVIVA_HOME);
     ok(corviva_retargets() == r0 + 1, "arte sem paleta ainda: mantem a anterior (so a volta do desligado conta)");
@@ -226,9 +226,9 @@ int main(void) {
       ok(igual3(a, azul.acento, 0.002f), "o decode chegou: troca sozinha"); } }
 
 
-  // [10] PELE NAO GANHA DA CAMISA (a foto do dono, 25/09: "Prenda-me Se For
-  // Capaz", fundo branco, camisa azul, rosto e bracos): mais pele que azul
-  // na area, e o destaque tem de sair AZUL.
+  // [10] SKIN DOESN'T BEAT THE SHIRT (the owner's photo, 25/09: "Prenda-me Se For
+  // Capaz", white background, blue shirt, face and arms): more skin than blue
+  // in the area, and the highlight must come out BLUE.
   { CorvivaPaleta pc;
     pinta(W, H, 0, 0, W, H, 236, 236, 240, 255, 4);        // fundo branco
     pinta(W, H, 100, 0, 230, 110, 226, 150, 112, 255, 10); // rosto/bracos (40%)
@@ -238,14 +238,14 @@ int main(void) {
     { float azulF[3] = { 90 / 255.0f, 150 / 255.0f, 215 / 255.0f };
       snprintf(m, sizeof m, "pele x camisa: destaque azul (%.0f graus da camisa)", difMatiz(matiz(pc.acento), matiz(azulF)));
       ok(difMatiz(matiz(pc.acento), matiz(azulF)) <= 20.0f, m); }
-    // E pele sozinha continua dando cor (dominante de longe): um retrato sem
-    // mais nada nao cai no branco.
+    // And skin alone still gives color (dominant from afar): a portrait with
+    // nothing else doesn't fall to white.
     pinta(W, H, 0, 0, W, H, 20, 18, 16, 255, 3);
     pinta(W, H, 60, 20, 260, 170, 226, 150, 112, 255, 10);
     ok(corviva_extrair(img, W, H, W * 4, &pc) == 1, "so pele: ainda tem cor"); }
 
-  // [11] LOGO azul-claro + azul-marinho com transparencia: e logo, e o
-  // degrade tem as DUAS cores (a mais clara primeiro).
+  // [11] light-blue + navy LOGO with transparency: it's a logo, and the
+  // gradient has BOTH colors (the lighter one first).
   { CorvivaPaleta pl;
     pinta(W, H, 0, 0, W, H, 0, 0, 0, 0, 0);                  // transparente
     pinta(W, H, 40, 30, 280, 80, 40, 160, 240, 255, 0);      // azul-claro
@@ -258,13 +258,13 @@ int main(void) {
       snprintf(m, sizeof m, "logo: degrade do claro (L %.2f) ao escuro (L %.2f)", Lc, Le);
       ok(Lc - Le >= 0.10f, m);
       ok(matiz(pl.grad[0]) < -60.0f && matiz(pl.grad[2]) < -60.0f, "logo: as duas paradas sao azuis"); }
-    // Logo BRANCO: sem cor (cai na arte).
+    // WHITE logo: no color (falls to the art).
     pinta(W, H, 0, 0, W, H, 0, 0, 0, 0, 0);
     pinta(W, H, 40, 60, 280, 120, 250, 250, 250, 255, 0);
     ok(corviva_extrair(img, W, H, W * 4, &pl) == 0 && pl.transparente, "logo branco: sem cor"); }
 
-  // [12] COR DA LOGO: com o ajuste ligado o destaque vem do logo; desligado,
-  // da arte. O logo so vale junto do pedido de mesma prioridade.
+  // [12] LOGO COLOR: with the setting on, the highlight comes from the logo; off,
+  // from the art. The logo only counts alongside a same-priority request.
   { CorvivaPaleta logoAzul;
     float a[3];
     pinta(W, H, 0, 0, W, H, 0, 0, 0, 0, 0);
@@ -285,7 +285,7 @@ int main(void) {
         corviva_quadro(1 / 60.0f, CORVIVA_SIMPLES, 0, 0); } }
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, laranja.acento, 0.002f), "cor da logo desligada: destaque da arte");
-    // Logo da HOME nao vale para o pedido do DETALHE no mesmo quadro.
+    // The HOME's logo doesn't count for the DETAIL's request in the same frame.
     { int i; for (i = 0; i < 40; i++) {
         corviva_definir("arte/laranja", CORVIVA_DETALHE);
         corviva_definir_logo("logo/azul", CORVIVA_HOME);
@@ -293,7 +293,7 @@ int main(void) {
     corviva_acento(&a[0], &a[1], &a[2]);
     ok(igual3(a, laranja.acento, 0.002f), "logo de outra prioridade nao vale");
 
-    // [13] GRADIENTE e IMERSIVA: o degrade liga, a luz entra; SIMPLES os tira.
+    // [13] GRADIENT and IMMERSIVE: the gradient turns on, the light comes in; SIMPLE removes them.
     { int i; for (i = 0; i < 40; i++) {
         corviva_definir("arte/laranja", CORVIVA_DETALHE);
         corviva_definir_logo("logo/azul", CORVIVA_DETALHE);
@@ -307,7 +307,7 @@ int main(void) {
     ok(!nv_grad_ativo && nv_ambiente_forca < 0.001f, "simples: degrade e luz desligados");
   }
 
-  // [9] corviva.txt: o arranque seguinte ja nasce com a cor da ultima cena.
+  // [9] corviva.txt: the next startup is already born with the last scene's color.
   corviva_zerar();
   corviva_anotar("https://arte/azul", &azul);
   quadros(40, 1 / 60.0f, CORVIVA_SIMPLES, 0, "https://arte/azul", CORVIVA_HOME);

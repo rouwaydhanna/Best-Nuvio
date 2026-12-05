@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPIKE S2 (#92): quanto custa colher a faixa ASS de um MKV por HTTP Range,
-# sem baixar o filme. Estrategia: SeekHead -> Cues; CuePoints da faixa de
-# legenda (CueTrack == numero da faixa S_TEXT/ASS) dao CueClusterPosition +
-# CueRelativePosition; cada bloco e lido por um Range pequeno (cabecalho do
-# cluster + o bloco). Conta bytes e pedidos. Se o arquivo NAO tiver cues
-# para a faixa de legenda, cai no plano B: varrer clusters com janelas.
+# SPIKE S2 (#92): how much it costs to harvest an MKV's ASS track over HTTP
+# Range, without downloading the movie. Strategy: SeekHead -> Cues; the subtitle
+# track's CuePoints (CueTrack == number of the S_TEXT/ASS track) give
+# CueClusterPosition + CueRelativePosition; each block is read by a small Range
+# (cluster header + the block). Counts bytes and requests. If the file has NO
+# cues for the subtitle track, it falls back to plan B: scan clusters with windows.
 import sys, urllib.request, struct
 
 URL = sys.argv[1]
@@ -66,7 +66,7 @@ id_, l1 = eid(cab, i); assert id_ == 0x18538067, "nao e Segment"
 segsz, l2 = vint(cab, i + l1); seg_ini = i + l1 + l2
 print("Segment comeca em", seg_ini)
 
-# --- SeekHead: onde estao Tracks e Cues -------------------------------------
+# --- SeekHead: where Tracks and Cues are ------------------------------------
 pos = {}
 janela = cab
 j = seg_ini
@@ -127,15 +127,15 @@ print("cue points: %d no total, %d da faixa ASS, %d com CueRelativePosition" %
 # --- colher os blocos ---------------------------------------------------------
 falas = 0; bytes_ass = 0
 if pontos and all(p[1] is not None for p in pontos):
-    # Um Range por bloco: cabecalho do BlockGroup/SimpleBlock + o bloco. O
-    # tamanho do bloco so se sabe lendo o cabecalho, entao le uma janela
-    # de 256 B e completa se faltar.
+    # One Range per block: BlockGroup/SimpleBlock header + the block. The block's
+    # size is only known by reading the header, so it reads a 256 B window
+    # and completes it if short.
     ultimo_cluster = None
     cab_cluster = {}
     for cp, rp, tempo in pontos:
-        # CueRelativePosition conta a partir dos DADOS do Cluster (depois do
-        # id + tamanho), nao do inicio do elemento. Um Range de 12 B por
-        # cluster resolve isso; clusters repetidos nao pagam de novo.
+        # CueRelativePosition counts from the Cluster's DATA (after the id + size),
+        # not from the start of the element. A 12 B Range per cluster solves
+        # this; repeated clusters do not pay again.
         if cp not in cab_cluster:
             h = rng(cp, 12); cid, l1 = eid(h, 0); csz, l2 = vint(h, l1)
             assert cid == 0x1F43B675, "cue nao aponta para Cluster"

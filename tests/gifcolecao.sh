@@ -1,6 +1,6 @@
 #!/bin/bash
-# O GIF do cartaz de colecao em foco: capa GIF como fonte, motivo de nao
-# animar, URL saneada e troca de foco (#141). Ver tests/gifcolecao.c.
+# The GIF of the focused collection poster: GIF cover as a source, reason for not
+# animating, sanitized URL and focus change (#141). See tests/gifcolecao.c.
 #
 #   bash tests/gifcolecao.sh
 #   SANITIZE=1 bash tests/gifcolecao.sh

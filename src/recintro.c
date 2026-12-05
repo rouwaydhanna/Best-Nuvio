@@ -1,40 +1,42 @@
-// Cartao de primeira vez do SOCIAL — tres paginas, uma por recurso novo.
+// First-time card for SOCIAL — three pages, one per new feature.
 //
-// POR QUE EXISTE: recomendar um titulo a um amigo nao e um botao a mais, e uma
-// forma nova de usar o app — e ela nasce ESCONDIDA em tres lugares diferentes
-// (a aba Social atras da tecla AZUL, o aviaozinho na pagina do titulo, o menu
-// do cartaz) e, pior, comeca VAZIA: sem contato nenhum a aba nao tem o que
-// mostrar e o recurso parece quebrado. O dono pediu "um modal explicando as
-// novas funcionalidades, todos bem diagramados e com imagens".
+// WHY IT EXISTS: recommending a title to a friend is not just one more button,
+// it is a new way of using the app — and it is born HIDDEN in three different
+// places (the Social tab behind the BLUE key, the little paper plane on the
+// title page, the poster menu) and, worse, it starts EMPTY: with no contact the
+// tab has nothing to show and the feature looks broken. The owner asked for "um
+// modal explicando as novas funcionalidades, todos bem diagramados e com
+// imagens" (a modal explaining the new features, all well laid out and with
+// images).
 //
-// IRMAO DE novidades.c e pipintro.c: mesma anatomia (cartao central sobre a
-// home, figura a esquerda, recursos a direita, arquivo-marca na pasta de
-// dados). O que muda e que aqui sao TRES PAGINAS, porque sao tres recursos
-// distintos e empilhar doze linhas num cartao so daria um folheto, nao uma
-// explicacao. Esquerda/direita andam, os tres pontos dizem onde a pessoa esta,
-// e Voltar fecha em qualquer ponto — ninguem e obrigado a ler ate o fim.
+// SIBLING of novidades.c and pipintro.c: same anatomy (central card over the
+// home, figure on the left, features on the right, marker file in the data
+// folder). What changes is that here there are THREE PAGES, because they are
+// three distinct features and stacking twelve lines on one card would give a
+// brochure, not an explanation. Left/right move, the three dots say where the
+// person is, and Back closes at any point — nobody is forced to read to the end.
 //
-// O OK AVANCA, e nao fecha como nos irmaos de UMA pagina. Num cartao de tres
-// paginas o OK que fecha e uma armadilha: o gesto mais natural do controle
-// apagaria duas telas que a pessoa nunca veria existir. Na ULTIMA pagina ele
-// fecha, e o rodape diz qual dos dois ele e em cada momento.
+// OK ADVANCES, and doesn't close as in the ONE-page siblings. On a three-page
+// card an OK that closes is a trap: the controller's most natural gesture would
+// erase two screens that the person would never see existed. On the LAST page
+// it closes, and the footer says which of the two it is at each moment.
 //
-// A MARCA E POR CONTEUDO, nao por versao (a mesma regra de novidades.c):
-// "recintro-social.txt" cobre ESTA rodada. A proxima novidade ganha o seu
-// proprio arquivo e o seu proprio cartao.
+// THE MARK IS PER CONTENT, not per version (the same rule as novidades.c):
+// "recintro-social.txt" covers THIS round. The next novelty gets its own file
+// and its own card.
 //
-// AS FIGURAS NAO SAO IMAGEM. Nao ha renderizador de SVG neste app (ver gfx.h),
-// entao cada pagina desenha uma MINIATURA da tela de verdade com as mesmas
-// primitivas dela, nas mesmas proporcoes: o painel da tecla AZUL sai em 0.62
-// dos 776x1032 de salvospainel.c, os botoes circulares saem na proporcao
-// glifo/circulo de detail.c, e as seis caixas do codigo saem na forma de
-// recenviar.c. Os ROTULOS dentro das miniaturas sao as chaves de i18n que
-// aquelas telas ja usam ("SALVOS", "SOCIAL", "Recomendar a um amigo"), e nao
-// texto novo — assim a figura nao pode divergir da tela em outro idioma.
+// THE FIGURES ARE NOT IMAGES. There is no SVG renderer in this app (see gfx.h),
+// so each page draws a MINIATURE of the real screen with the same primitives,
+// in the same proportions: the BLUE key panel comes out at 0.62 of salvospainel.c's
+// 776x1032, the circular buttons come out in detail.c's glyph/circle proportion,
+// and the six code boxes come out in recenviar.c's shape. The LABELS inside the
+// miniatures are the i18n keys those screens already use ("SALVOS", "SOCIAL",
+// "Recomendar a um amigo"), and not new text — so the figure can't diverge from
+// the screen in another language.
 //
-// SEM NUVIO_REC_URL O CARTAO NAO EXISTE. Anunciar um recurso que nao esta
-// naquele pacote e pior que silencio: recomenda_ativo() decide, aqui e em
-// salvospainel.c, e as duas superficies somem juntas.
+// WITHOUT NUVIO_REC_URL THE CARD DOESN'T EXIST. Announcing a feature that isn't
+// in that package is worse than silence: recomenda_ativo() decides, here and in
+// salvospainel.c, and the two surfaces disappear together.
 #include "recintro.h"
 #include "recomenda.h"
 #include "dados.h"
@@ -50,8 +52,9 @@
 
 #define RI_ARQ "recintro-social.txt"
 
-// Mesma geometria de novidades.c e pipintro.c — a familia de anuncios fica
-// reconhecivel de longe, e quem ja viu um sabe onde olhar neste.
+// Same geometry as novidades.c and pipintro.c — the family of announcements
+// is recognizable from afar, and whoever has seen one knows where to look in
+// this one.
 #define RI_W        1440.0f
 #define RI_H         800.0f
 #define RI_X        ((NV_TELA_W - RI_W) * 0.5f)
@@ -72,18 +75,18 @@ static float entrada, passo = 1.0f;
 
 int recintro_aberto(void) { return aberto; }
 
-// Grava a marca. Sem pasta gravavel isto e no-op e o cartao volta no proximo
-// arranque; e honesto, e dados.c ja disse no log por que nao ha pasta. Mesma
-// escolha de novidades.c e de registro.c.
+// Writes the mark. Without a writable folder this is a no-op and the card comes
+// back on the next startup; it is honest, and dados.c already said in the log
+// why there is no folder. Same choice as novidades.c and registro.c.
 static void marcarVisto(void) { dados_gravar(RI_ARQ, "1\n"); }
 
 void recintro_primeira_vez(void) {
   char *s;
   if (decidido) return;
   decidido = 1;
-  // O PACOTE SEM SERVICO NAO ANUNCIA NADA, e nem grava marca: se o dono
-  // publicar depois um pacote COM NUVIO_REC_URL, o cartao ainda tem de
-  // aparecer naquela TV.
+  // THE PACKAGE WITHOUT THE SERVICE ANNOUNCES NOTHING, and doesn't even write a
+  // mark: if the owner later publishes a package WITH NUVIO_REC_URL, the card
+  // still has to appear on that TV.
   if (!recomenda_ativo()) { decidido = 0; return; }
   s = dados_ler(RI_ARQ);
   if (s) { free(s); return; }
@@ -112,7 +115,7 @@ void recintro_evento(const SDL_Event *e) {
   k = e->key.keysym.sym;
   if (k == SDLK_LEFT)  { ir(-1); return; }
   if (k == SDLK_RIGHT) { ir(+1); return; }
-  // OK AVANCA ATE A ULTIMA, e la fecha. Ver a nota no topo.
+  // OK ADVANCES UNTIL THE LAST, and there it closes. See the note at the top.
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     if (pagina < RI_PAGINAS - 1) ir(+1);
     else fechar();
@@ -123,8 +126,8 @@ void recintro_evento(const SDL_Event *e) {
     fechar();
     return;
   }
-  // CIMA/BAIXO ficam engolidos: nao ha o que focar, e vazar a tecla para a home
-  // moveria o foco dela embaixo do cartao. Mesma regra de novidades.c.
+  // UP/DOWN are swallowed: there is nothing to focus, and leaking the key to the
+  // home would move its focus underneath the card. Same rule as novidades.c.
 }
 
 void recintro_atualizar(float dt, Uint32 agora) {
@@ -135,13 +138,13 @@ void recintro_atualizar(float dt, Uint32 agora) {
                        aberto ? RI_ABRIR_MS : RI_FECHAR_MS);
 }
 
-// --- FIGURA 1: o painel da tecla AZUL na aba Social --------------------------
+// --- FIGURE 1: the BLUE key panel on the Social tab --------------------------
 //
-// ESCALA UNICA, 0.62, aplicada a TODAS as medidas de salvospainel.c (SP_W 776,
+// SINGLE SCALE, 0.62, applied to ALL of salvospainel.c's measures (SP_W 776,
 // SP_H 1032, SP_PAD 44, SP_ABAS_Y +56, SP_ABAS_H 52, SP_LISTA_Y 200,
-// SP_POSTER_W/H 92x138, SP_PASSO 160). Escalar cada pedaco "a olho" seria
-// desenhar OUTRA tela com o mesmo nome. A altura e a unica coisa CORTADA: 410
-// em vez dos 640 cheios, porque o que interessa sao as abas e tres linhas.
+// SP_POSTER_W/H 92x138, SP_PASSO 160). Scaling each piece "by eye" would be
+// drawing ANOTHER screen with the same name. The height is the only thing CUT:
+// 410 instead of the full 640, because what matters are the tabs and three rows.
 static void figPainel(float x, float y, float a) {
   const float e = 0.62f;
   const float pw = 776.0f * e, ph = 410.0f, pad = 44.0f * e;
@@ -165,9 +168,9 @@ static void figPainel(float x, float y, float a) {
     TxtLinha t = txt_linha(TXT_MINI, i18n(i == 0 ? "SALVOS" : "SOCIAL"),
                            cor, cor, cor, 255);
     GfxRect pil = { tx, ty, t.w + 44.0f * e, th };
-    // A aba aberta E em foco: preenchida na cor de realce com texto escuro,
-    // como a linha de abas de verdade (salvospainel.c) desenha desde
-    // 16/09/2026 — ver NV_COR_FOCO em layout.h.
+    // The open tab IS focused: filled in the highlight color with dark text, as
+    // the real tab row (salvospainel.c) has drawn since 16/09/2026 — see
+    // NV_COR_FOCO in layout.h.
     if (ativa) gfx_cor(pil, NV_RAIO_PILL, ar, ag, ab, a);
     else       gfx_cor(pil, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, 0.04f * a);
     txt_desenhar_alpha(t, pil.x + 22.0f * e, ty + (th - (float)t.h) * 0.5f, a);
@@ -182,26 +185,27 @@ static void figPainel(float x, float y, float a) {
     float lx = px + pad, ltx = px + 164.0f * e;
     float ltw = pw - pad - 164.0f * e;
     if (i == 0) {
-      // Anel de foco na primeira linha, na COR DO TEMA — e assim que a linha
-      // focada aparece no painel de verdade (salvospainel.c:desenhaRecLinha).
+      // Focus ring on the first row, in the THEME COLOR — that is how the focused
+      // row appears in the real panel (salvospainel.c:desenhaRecLinha).
       GfxRect anel = { lx - 7.0f, ry - 6.0f, pw - pad * 2.0f + 14.0f, ch + 12.0f };
       gfx_cor(anel, 0.10f, 0.112f, 0.116f, 0.132f, a);
       gfx_rect(anel, 0, GFX_ANEL, 0, 2.5f / anel.h, 0, 0.10f, ar, ag, ab, a);
     }
-    // Cartaz: retangulo de esqueleto, como a linha de verdade sem textura.
-    // MAIS CLARO QUE O PREENCHIMENTO DO ANEL DE FOCO (0.112): na primeira
-    // versao os dois mediam 0.16 e o cartaz da linha focada SUMIA dentro do
-    // proprio foco — so a captura mostrou. Mesma familia do anel branco sobre
-    // pilula clara que este recurso ja pagou uma vez. No painel de verdade nao
-    // ha choque porque ali o cartaz e uma IMAGEM.
+    // Poster: skeleton rectangle, like the real row without a texture.
+    // LIGHTER THAN THE FOCUS RING'S FILL (0.112): in the first version both
+    // measured 0.16 and the focused row's poster VANISHED inside the focus itself
+    // — only the capture showed it. Same family as the white ring over a light
+    // pill that this feature has already paid for once. In the real panel there
+    // is no clash because there the poster is an IMAGE.
     gfx_cor((GfxRect){ lx, ry, cw, ch }, 0.08f, 0.175f, 0.180f, 0.205f, a);
-    // Titulo e "quem mandou · ha quanto tempo": barras, e nao texto de mentira.
+    // Title is "who sent it · how long ago": bars, and not fake text.
     gfx_cor((GfxRect){ ltx, ry + 4.0f, ltw * (0.86f - 0.16f * (float)i), 13.0f },
             0.5f, 0.52f, 0.54f, 0.60f, a * 0.95f);
     gfx_cor((GfxRect){ ltx, ry + 30.0f, ltw * (0.50f - 0.08f * (float)i), 9.0f },
             0.5f, 0.32f, 0.34f, 0.39f, a * 0.9f);
-    // A FRASE E TEXTO DE VERDADE, e a chave ja existe: e um dos seis modelos
-    // de recomenda.c, entao em ingles a figura muda junto com a tela.
+    // THE PHRASE IS REAL TEXT, and the key already exists: it is one of the six
+    // templates of recomenda.c, so in English the figure changes along with the
+    // screen.
     if (i == 0) {
       char buf[96];
       snprintf(buf, sizeof buf, "\xe2\x80\x9c%s\xe2\x80\x9d",
@@ -212,18 +216,19 @@ static void figPainel(float x, float y, float a) {
       gfx_cor((GfxRect){ ltx, ry + 56.0f, ltw * (0.42f + 0.10f * (float)i), 9.0f },
               0.5f, 0.42f, 0.44f, 0.50f, a * 0.85f);
     }
-    // Ponto de "ainda nao lida" nas duas primeiras.
+    // "Not yet read" dot on the first two.
     if (i < 2)
       gfx_cor((GfxRect){ ltx - 20.0f, ry + 6.0f, 9.0f, 9.0f },
               0.5f, 0.42f, 0.72f, 0.98f, a);
   }
 
-  // --- legenda: os dois sinais que a pagina cita -----------------------------
+  // --- legend: the two signals the page cites --------------------------------
   //
-  // O SELO VERDE VIVE AQUI, e nao na aba da miniatura, porque no painel de
-  // verdade ele so aparece na aba FECHADA (salvospainel.c: `!ativa &&
-  // novas > 0`) — desenha-lo numa aba aberta seria inventar um estado que a
-  // tela nunca mostra. Na legenda ele diz a mesma coisa sem mentir na figura.
+  // THE GREEN BADGE LIVES HERE, and not on the miniature's tab, because in the
+  // real panel it only appears on the CLOSED tab (salvospainel.c: `!ativa &&
+  // novas > 0`) — drawing it on an open tab would be inventing a state that the
+  // screen never shows. In the legend it says the same thing without lying in
+  // the figure.
   { float ry = y + ph + 22.0f, bx = px;
     GfxRect selo = { bx, ry - 2.0f, 30.0f, 30.0f };
     TxtLinha n = txt_linha(TXT_MINI, "2", 12, 26, 16, 255);
@@ -241,12 +246,13 @@ static void figPainel(float x, float y, float a) {
       txt_desenhar_alpha(t, bx + 24.0f, ry, a * 0.85f); } }
 }
 
-// --- FIGURA 2: as duas portas do envio ---------------------------------------
+// --- FIGURE 2: the two doors of sending --------------------------------------
 //
-// Em cima a linha de botoes da pagina do titulo (detail.c), com o circular do
-// aviaozinho em FOCO — e o foco de la: o botao CRESCE e inverte a cor, sem
-// anel nenhum (NV_DETW2_FOCO_*). Embaixo o cartaz com o menu de contexto, na
-// unica linha que interessa. Sao os dois caminhos que abrem a mesma modal.
+// On top the button row of the title page (detail.c), with the paper plane's
+// circle in FOCUS — and it is the focus from there: the button GROWS and
+// inverts the color, with no ring at all (NV_DETW2_FOCO_*). Below, the poster
+// with the context menu, on the only row that matters. They are the two paths
+// that open the same modal.
 static void figEnviar(float x, float y, float a) {
   static const char *ICO[4] = { "mais", "naovisto", "fontes", "recomendar" };
   float bx, by;
@@ -258,7 +264,7 @@ static void figEnviar(float x, float y, float a) {
           0.55f, 0.57f, 0.63f, a * 0.95f);
   gfx_cor((GfxRect){ x + 24.0f, y + 58.0f, 300.0f, 10.0f }, 0.5f,
           0.30f, 0.31f, 0.36f, a * 0.9f);
-  // Pilula primaria: branca nos dois estados, como no aparelho.
+  // Primary pill: white in both states, as on the device.
   gfx_cor((GfxRect){ x + 24.0f, y + 98.0f, 150.0f, 50.0f }, NV_RAIO_PILL,
           0.96f, 0.96f, 0.97f, a);
 
@@ -277,7 +283,7 @@ static void figEnviar(float x, float y, float a) {
     gfx_icone(ig, ICO[i], ic, ic, ic, a);
   }
 
-  // --- o outro caminho: segurar OK no cartaz --------------------------------
+  // --- the other path: hold OK on the poster --------------------------------
   { float y2 = y + 218.0f;
     GfxRect cartaz = { x + 24.0f, y2, 108.0f, 162.0f };
     GfxRect menu   = { x + 156.0f, y2, 380.0f, 200.0f };
@@ -287,9 +293,9 @@ static void figEnviar(float x, float y, float a) {
       GfxRect l = { menu.x + 16.0f, menu.y + 12.0f + (float)i * 45.0f,
                     348.0f, 40.0f };
       if (i == 3) {
-        // FOCO INVERTIDO EM DEGRAU, como o menu de verdade: fundo claro e
-        // texto escuro. A chave ja existe (ctxmenu.c a usa), entao a figura
-        // acompanha o idioma da tela.
+        // INVERTED FOCUS IN A STEP, like the real menu: light background and dark
+        // text. The key already exists (ctxmenu.c uses it), so the figure
+        // follows the screen's language.
         TxtLinha t = txt_linha_corta(TXT_MINI, i18n("Recomendar a um amigo"),
                                      17, 17, 17, 255, l.w - 32.0f);
         gfx_cor(l, 12.0f / l.h, 0.961f, 0.961f, 0.961f, a);
@@ -303,11 +309,11 @@ static void figEnviar(float x, float y, float a) {
     } }
 }
 
-// --- FIGURA 3: o codigo e as duas portas de "adicionar amigo" ----------------
+// --- FIGURE 3: the code and the two doors of "add friend" --------------------
 //
-// As seis caixas saem na forma de recenviar.c (RE_COD_W/H 96x116, vao 14),
-// reduzidas para caber na coluna. O RAIO DO gfx_cor E FRACAO DA ALTURA, e nao
-// pixel — a mesma pedra em que a primeira versao daquela tela tropecou.
+// The six boxes come out in recenviar.c's shape (RE_COD_W/H 96x116, gap 14),
+// reduced to fit the column. gfx_cor's RADIUS IS A FRACTION OF THE HEIGHT, and
+// not pixels — the same stone that the first version of that screen tripped on.
 static void figCodigo(float x, float y, float a) {
   static const char COD[7] = "k7m2xq";
   const float bw = 68.0f, bh = 82.0f, vao = 10.0f;
@@ -329,8 +335,9 @@ static void figCodigo(float x, float y, float a) {
                        b.y + (b.h - (float)t.h) * 0.5f, a);
   }
 
-  // As duas linhas da tela "Adicionar um amigo", com o mesmo foco invertido
-  // em degrau de recenviar.c. Os dois rotulos sao as chaves de la.
+  // The two rows of the "Adicionar um amigo" (Add a friend) screen, with the same
+  // inverted focus in a step as recenviar.c. The two labels are the keys from
+  // there.
   for (k = 0; k < 2; k++) {
     GfxRect l = { x + 40.0f, y + 204.0f + (float)k * 68.0f,
                   RI_FIG_W - 80.0f, 56.0f };
@@ -347,8 +354,8 @@ static void figCodigo(float x, float y, float a) {
   }
 }
 
-// Uma linha de recurso: icone em disco + titulo + descricao de ate 2 linhas.
-// Mesmo desenho e mesmas medidas de novidades.c e pipintro.c.
+// A feature row: icon in a disc + title + description of up to 2 lines.
+// Same design and same measures as novidades.c and pipintro.c.
 static float feature(float x, float y, float w, const char *icone,
                      const char *tit, const char *desc, float a) {
   gfx_cor((GfxRect){ x, y + 6.0f, RI_FEAT_ICO, RI_FEAT_ICO },
@@ -364,9 +371,9 @@ static float feature(float x, float y, float w, const char *icone,
     return h > RI_FEAT_H - 40.0f ? h + 40.0f : RI_FEAT_H; }
 }
 
-// Os tres pontos. O ativo e MAIOR e sai na cor do tema; os outros sao cinza —
-// nunca um branco cravado, que e o defeito que ja foi corrigido em outros
-// pontos deste app.
+// The three dots. The active one is BIGGER and comes out in the theme color; the
+// others are gray — never a hardcoded white, which is the defect that has
+// already been fixed in other places in this app.
 static void pontos(float x, float y, float a) {
   float ar, ag, ab;
   int i;
@@ -393,9 +400,10 @@ void recintro_desenhar(Uint32 agora) {
     gfx_cor(p, 0.030f, 0.075f, 0.078f, 0.088f, 0.98f * a); }
   gfx_recorte(RI_X, RI_Y + dy, RI_W, RI_H);
 
-  // A TROCA DE PAGINA E UM DESLIZE CURTO, na direcao da tecla: sem ele as tres
-  // paginas parecem a MESMA tela piscando texto diferente, e a pessoa perde a
-  // nocao de que andou. O cartao e o rodape ficam parados; so o conteudo anda.
+  // THE PAGE CHANGE IS A SHORT SLIDE, in the direction of the key: without it the
+  // three pages look like the SAME screen flashing different text, and the
+  // person loses the sense that they moved. The card and the footer stay still;
+  // only the content moves.
   { float s = anim_suave(passo);
     dx = (1.0f - s) * 44.0f * (float)(sentido >= 0 ? 1 : -1);
     ap = a * (0.30f + 0.70f * s); }
@@ -471,7 +479,7 @@ void recintro_desenhar(Uint32 agora) {
           "mandou e você ainda não leu.", ap);
   }
 
-  // --- rodape: onde estou e o que a tecla faz -------------------------------
+  // --- footer: where I am and what the key does -----------------------------
   pontos(RI_TXT_X, RI_Y + dy + RI_H - 104.0f, a);
   { const char *dica = pagina < RI_PAGINAS - 1
         ? "OK ou → para continuar · Voltar fecha"

@@ -1,9 +1,9 @@
-// Captura do cartao de novidades da 1.4.8 SEM janela visivel — janela GL
-// escondida, desenho num FBO, quadro por glReadPixels, como
-// tests/novidades142_shot.c. Antes das capturas, confere as regras do cartao
-// por evento de tecla. As capturas pegam a previa em tres momentos do ciclo da
-// cor (primeiro titulo parado, no meio da passagem, terceiro titulo), em
-// portugues e em ingles.
+// Capture of the 1.4.8 what's-new card WITHOUT a visible window — hidden GL
+// window, drawing into an FBO, frame via glReadPixels, like
+// tests/novidades142_shot.c. Before the captures, it checks the card's rules
+// by key event. The captures take the preview at three moments of the color
+// cycle (first title still, in the middle of the pass, third title), in
+// Portuguese and in English.
 #include "novidades148.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -46,7 +46,7 @@ static int existe(const char *arq) {
 }
 
 static void regras(void) {
-  // OK com o foco inicial = Experimentar a cor viva.
+  // OK with the initial focus = Experimentar a cor viva.
   dados_apagar("novidades-150.txt");
   novidades148_abrir();
   tecla(SDLK_RETURN);
@@ -61,27 +61,27 @@ static void regras(void) {
   tecla(SDLK_RETURN);
   assert(novidades148_pedido() == N148_PEDIU_VELOCIDADE);
   assert(existe("novidades-150.txt"));
-  // Duas esquerdas (e uma a mais, que para na borda) + OK = Agora nao.
+  // Two lefts (and one extra, which stops at the edge) + OK = Agora nao.
   dados_apagar("novidades-150.txt");
   novidades148_abrir();
   tecla(SDLK_LEFT); tecla(SDLK_LEFT); tecla(SDLK_LEFT);
   tecla(SDLK_RETURN);
   assert(novidades148_pedido() == N148_PEDIU_NADA);
   assert(existe("novidades-150.txt"));
-  // Voltar = Agora nao, e grava a marca.
+  // Back = Agora nao, and saves the mark.
   dados_apagar("novidades-150.txt");
   novidades148_abrir();
-  tecla(SDLK_RIGHT);   // ja esta na borda direita
+  tecla(SDLK_RIGHT);   // already at the right edge
   tecla(SDLK_ESCAPE);
   assert(!novidades148_aberto());
   assert(novidades148_pedido() == N148_PEDIU_NADA);
   assert(existe("novidades-150.txt"));
-  // Com a marca gravada, primeira_vez nao abre.
+  // With the mark saved, primeira_vez does not open.
   novidades148_primeira_vez();
   assert(!novidades148_aberto());
-  // O pedido da cor pousa Ajustes NA LISTA, na linha da cor (Aparencia), e
-  // uma vez so: a abertura seguinte volta ao indice de categorias, que e onde
-  // a tela abre desde a arquitetura do web (merge da 1.5).
+  // The color request lands Settings IN THE LIST, on the color row (Aparencia), and
+  // only once: the next opening goes back to the category index, which is where
+  // the screen opens since the web architecture (1.5 merge).
   ajustes_abrir_na_cor();
   ajustes_iniciar();
   assert(!ajustes_foco_no_indice());
@@ -110,8 +110,8 @@ static void quadro(float dt) {
   glFinish();
 }
 
-// Abre o cartao, espera as paletas (decode de verdade, no fio do cache) e anda
-// `segundos` do ciclo em quadros de 1/60 s antes de gravar.
+// Opens the card, waits for the palettes (real decode, on the cache thread) and moves
+// `segundos` of the cycle in 1/60 s frames before saving.
 static void captura(const char *nome, float segundos, int foco) {
   int i, n = (int)(segundos * 60.0f + 0.5f);
   novidades148_abrir();
@@ -121,7 +121,7 @@ static void captura(const char *nome, float segundos, int foco) {
     SDL_Delay(4);
   }
   assert(novidades148_previa_pronta());
-  // Mais alguns quadros parados: texto e icones terminam de subir.
+  // A few more still frames: text and icons finish coming up.
   for (i = 0; i < 30; i++) { quadro(0.0f); SDL_Delay(2); }
   for (i = 0; i < n; i++) quadro(1.0f / 60.0f);
   for (i = 0; i < 10; i++) { quadro(0.0f); SDL_Delay(2); }
@@ -175,11 +175,11 @@ int main(int argc, char **argv) {
   gfx_tex_esquecer(0);
   gfx_icones_dir("deploy/app/art");
 
-  // Depois do cache de texturas: abrir o cartao ja pede as artes da previa.
+  // After the texture cache: opening the card already asks for the preview's art.
   regras();
 
-  // Tema fixo (2): o botao do cartao fica na cor da pessoa, e a previa na
-  // cor de cada titulo — as duas coisas lado a lado.
+  // Fixed theme (2): the card's button stays in the person's color, and the preview in the
+  // color of each title — the two things side by side.
   ajustesDeTeste(0, 0, 2);
   snprintf(nome, sizeof nome, "%s-pt-1.bmp", saida);
   captura(nome, 1.6f, 0);

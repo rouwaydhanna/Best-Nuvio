@@ -4,13 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
-// GUARDA OS INDICES, e nao um intervalo: a fileira escolhida pode encolher, o
-// catalogo pode ser republicado e o sorteio nao e contiguo por definicao. E a
-// mesma razao escrita em home.c:heroSet.
+// KEEPS THE INDICES, not a range: the chosen row can shrink, the catalog can
+// be republished and the draw is non-contiguous by definition. It is the same
+// reason written in home.c:heroSet.
 static int lista[PSFUNDO_MAX];
 static int listaN;
 
-// Assinatura do que a lista depende, para nao remontar a cada quadro.
+// Signature of what the list depends on, so as not to rebuild every frame.
 static int  montada;
 static int  catN;
 static char fonteAtual[192];
@@ -23,8 +23,8 @@ static void montar(const char *fonte, unsigned semente) {
   if (total <= 0) return;
 
   if (fonte[0] == '*' && !fonte[1] && semente) {
-    // Sorteio sem repeticao: Fisher-Yates PARCIAL, so os PSFUNDO_MAX primeiros
-    // passos. Duplicado de home.c de proposito (ver a nota em psfundo.h).
+    // Draw without repetition: PARTIAL Fisher-Yates, only the first PSFUNDO_MAX
+    // steps. Duplicated from home.c on purpose (see the note in psfundo.h).
     static int baralho[512];
     int teto = (int)(sizeof baralho / sizeof *baralho);
     int m = total < teto ? total : teto;
@@ -42,8 +42,8 @@ static void montar(const char *fonte, unsigned semente) {
   }
 
   if (fonte[0] && !(fonte[0] == '*' && !fonte[1])) {
-    // FILEIRA ESCOLHIDA. Nao existir nao e erro: o addon pode voltar, e ate la
-    // o fundo cai no automatico — o mesmo que a home faz.
+    // CHOSEN ROW. Not existing is not an error: the addon may come back, and until
+    // then the background falls back to automatic — the same as the home does.
     int nf = cat_n_fileiras();
     for (i = 0; i < nf; i++) {
       const CatFileira *f = cat_fileira(i);
@@ -80,9 +80,9 @@ int psfundo_indice(int pos) {
 }
 
 const char *psfundo_url(int pos) {
-  // COPIA a url: artehero_url devolve um buffer estatico proprio, que a
-  // chamada seguinte sobrescreve — e quem desenha guarda a string entre
-  // quadros para saber se a arte na tela ainda e a desejada.
+  // COPIES the url: artehero_url returns a static buffer of its own, which the
+  // next call overwrites — and whoever draws keeps the string between frames to
+  // know whether the art on screen is still the desired one.
   static char buf[512];
   const char *u;
   int idx = psfundo_indice(pos);
@@ -98,9 +98,9 @@ int psfundo_pos_no_tempo(unsigned agoraMs, unsigned inicioMs,
                          unsigned intervaloMs, int n) {
   unsigned passados;
   if (n <= 0 || intervaloMs == 0) return 0;
-  // SUBTRACAO DE unsigned, e nao de int: SDL_GetTicks passa de 2^31 depois de
-  // 24 dias de TV ligada, e a diferenca em unsigned continua certa mesmo
-  // quando o contador da a volta.
+  // SUBTRACTION of unsigned, not of int: SDL_GetTicks goes past 2^31 after 24
+  // days of the TV being on, and the unsigned difference stays correct even
+  // when the counter wraps around.
   passados = agoraMs - inicioMs;
   return (int)((passados / intervaloMs) % (unsigned)n);
 }

@@ -18,16 +18,16 @@
 #include <pthread.h>
 #include <stdatomic.h>
 
-// --- MEDIDAS -----------------------------------------------------------------
+// --- MEASURES ----------------------------------------------------------------
 //
-// UMA FILEIRA, nunca uma grade. A grade 4x4 que estava aqui obrigava o D-pad a
-// ter quatro direcoes numa tela cuja pergunta e linear ("qual destes?"), e com
-// 5 perfis deixava um orfao sozinho na segunda linha. Numa fileira o CIMA e o
-// BAIXO ficam livres — e e por isso que o teclado do PIN pode nascer embaixo
-// sem disputar tecla com nada.
+// ONE ROW, never a grid. The 4x4 grid that was here forced the D-pad to
+// have four directions on a screen whose question is linear ("which of these?"), and with
+// 5 profiles left an orphan alone on the second row. In a row UP and
+// DOWN stay free — and that's why the PIN keypad can be born below
+// without competing for a key with anything.
 //
-// A fileira inclui o cartao "Adicionar" quando ha espaco. O limite de seis
-// segue o app Enhanced; a criacao usa a mesma RPC de sincronizacao.
+// The row includes the "Adicionar" card when there is room. The limit of six
+// follows the Enhanced app; creation uses the same sync RPC.
 #define PS_MAX_PERFIS      6
 #define PS_AV_MAX      228.0f
 #define PS_AV_MIN      152.0f
@@ -45,9 +45,9 @@
 
 // --- PIN ---------------------------------------------------------------------
 //
-// Teclado 3x4, na ordem do telefone. O que havia aqui era 5 colunas com 12
-// teclas: as duas ultimas (apagar e OK) sobravam sozinhas numa terceira linha
-// encostada a esquerda, e o olho procurava o OK no canto errado toda vez.
+// 3x4 keypad, in phone order. What was here was 5 columns with 12
+// keys: the last two (delete and OK) were left alone on a third row
+// pushed to the left, and the eye looked for the OK in the wrong corner every time.
 #define PS_PIN_MAX       8
 #define PS_TECLA        96.0f
 #define PS_TECLA_GAP    18.0f
@@ -56,7 +56,7 @@
 #define PS_PIN_APAGAR       9
 #define PS_PIN_ZERO        10
 #define PS_PIN_OK          11
-#define PS_PONTO        22.0f    // diametro do ponto que mascara um digito
+#define PS_PONTO        22.0f    // diameter of the dot that masks a digit
 #define PS_PONTO_PASSO  40.0f
 
 static int foco;
@@ -84,8 +84,8 @@ static int aguardaSilencioOk;
 static Uint32 ultimoOkDoMenu;
 #define PS_OK_REPOUSO_MS 250u
 static float animFoco[CONTA_PERFIL_MAX + 1];
-static float animEntrada;        // 0..1: a tela sobe e aparece uma vez so
-static float animPin;            // 0..1: o veu e o teclado do PIN
+static float animEntrada;        // 0..1: the screen rises and appears just once
+static float animPin;            // 0..1: the veil and the PIN keypad
 static float fundoR = .80f, fundoG = .12f, fundoB = .09f;
 
 // Estado do PIN: -1 = nenhum perfil pedindo PIN.
@@ -112,10 +112,10 @@ static int corDe(const char *hex, float *r, float *g, float *b) {
   return 1;
 }
 
-// A cor da conta pode vir escura demais para ser vista contra o #0D0D0D do
-// fundo (MEDIDO: ha perfis com #1A1A1A no servidor). Sem um piso de
-// luminancia, o avatar desses perfis some e a tela mostra um buraco no lugar
-// da pessoa. Clareia proporcionalmente, preservando o matiz.
+// The account color may come too dark to be seen against the #0D0D0D of the
+// background (MEASURED: there are profiles with #1A1A1A on the server). Without a
+// luminance floor, the avatar of those profiles vanishes and the screen shows a hole in place
+// of the person. Lightens proportionally, preserving the hue.
 static void corLegivel(float *r, float *g, float *b) {
   float lum = 0.2126f * *r + 0.7152f * *g + 0.0722f * *b;
   if (lum >= 0.16f) return;
@@ -126,8 +126,8 @@ static void corLegivel(float *r, float *g, float *b) {
     *b = anim_clamp(*b * k + 0.10f, 0.0f, 1.0f); }
 }
 
-// Primeiro CARACTERE, nao primeiro byte: "Álvaro" tem dois bytes na primeira
-// letra e cortar no byte produz um glifo invalido.
+// First CHARACTER, not first byte: "Álvaro" has two bytes in the first
+// letter and cutting at the byte produces an invalid glyph.
 static void inicialDe(const char *nome, char *dst, size_t tam) {
   size_t z = 1;
   if (tam < 5) { if (tam) dst[0] = 0; return; }
@@ -311,8 +311,8 @@ void perfilsel_iniciar(void) {
   animPin = 0.0f;
   atomic_fetch_add(&pinGeracao, 1);
   atomic_store(&resultadoPin, 0);
-  // O cursor nasce no perfil ativo. A regra vive em perfis.c porque e ela que
-  // um teste sem SDL consegue provar.
+  // The cursor is born on the active profile. The rule lives in perfis.c because it's what
+  // a test without SDL can prove.
   foco = perfis_indice_sugerido();
   for (i = 0; i <= CONTA_PERFIL_MAX; i++) animFoco[i] = (i == foco) ? 1.0f : 0.0f;
   { const ContaPerfil *p = perfis_item(foco);
@@ -327,9 +327,9 @@ void perfilsel_iniciar_gerenciar(void) {
 void perfilsel_iniciar_trocar(void) {
   perfilsel_iniciar();
   modoTrocaManual = 1;
-  // O menu abre esta tela enquanto o OK longo ainda esta pressionado. Algumas
-  // TVs repetem KEYDOWN/KEYUP em pares: so a soltura nao distingue novo toque.
-  // Esperar um intervalo sem OK impede confirmar o perfil que nasce focado.
+  // The menu opens this screen while the long OK is still pressed. Some
+  // TVs repeat KEYDOWN/KEYUP in pairs: the release alone doesn't distinguish a new press.
+  // Waiting for an interval without OK keeps the profile that is born focused from being confirmed.
   aguardaSilencioOk = 1;
   ultimoOkDoMenu = SDL_GetTicks();
 }
@@ -348,15 +348,15 @@ int perfilsel_modo_gerenciar(void) { return modoGerenciar; }
 
 static void *fioVerificar(void *u) {
   PinTarefa *t = u;
-  // A verificacao mora em perfis.c, que e o unico lugar que monta o corpo da
-  // RPC. Aqui havia uma segunda copia com snprintf, e ela nao escapava o PIN:
-  // uma aspa digitada quebrava o JSON e o servidor recusava tudo.
-  // Tres respostas: 1 aceitou, 0 recusou, -1 nao deu para perguntar. O ultimo
-  // caso vira -2 aqui (o codigo de "sem conexao" desta tela), e nao -1: dizer
-  // "PIN incorreto" a quem esta sem rede e acusar a pessoa do erro do aparelho.
+  // The verification lives in perfis.c, the only place that builds the RPC body.
+  // There was a second copy here with snprintf, and it didn't escape the PIN:
+  // a typed quote broke the JSON and the server refused everything.
+  // Three answers: 1 accepted, 0 refused, -1 couldn't ask. The last
+  // case becomes -2 here (this screen's "no connection" code), and not -1: saying
+  // "PIN incorreto" to someone without network is blaming the person for the device's error.
   int v = perfis_verificar_pin(t->indice, t->valor);
-  // O PIN sai da memoria assim que deixa de ser necessario. Nao ha log dele em
-  // lugar nenhum deste arquivo, e nao pode passar a haver.
+  // The PIN leaves memory as soon as it's no longer needed. There is no log of it
+  // anywhere in this file, and there must never be.
   memset(t->valor, 0, sizeof t->valor);
   if (t->geracao == atomic_load(&pinGeracao) && pinDe == t->slot && verificando)
     atomic_store(&resultadoPin, v > 0 ? 1 : (v < 0 ? -2 : -1));
@@ -482,8 +482,8 @@ static void eventoPin(SDL_Keycode k) {
     verificando = 1;
     pinErrado = pinRede = 0;
     atomic_store(&resultadoPin, 0);
-    // Verificar BLOQUEIA (uma viagem ao servidor). Num fio, para a tela nao
-    // congelar por um segundo a cada tentativa.
+    // Verifying BLOCKS (a trip to the server). On a thread, so the screen doesn't
+    // freeze for a second on every attempt.
     if (pthread_create(&fioPin, NULL, fioVerificar, t) == 0) pthread_detach(fioPin);
     else { memset(t->valor, 0, sizeof t->valor); free(t); verificando = 0; pinRede = 1; }
     return;
@@ -543,8 +543,8 @@ void perfilsel_evento(const SDL_Event *e) {
   }
 
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) { sair = 1; return; }
-  // Com a lista na tela, o OK escolhe. Sem ela (rede caida), o OK e a unica
-  // acao que faz sentido: tentar de novo.
+  // With the list on screen, OK chooses. Without it (network down), OK is the only
+  // action that makes sense: try again.
   if (m == 0 && sync_estado() == SYNC_FALHOU &&
       (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { repetir = 1; return; }
   if (k == SDLK_RIGHT) { if (foco < m - 1 + temAdicionar(m)) foco++; }
@@ -588,8 +588,8 @@ void perfilsel_atualizar(float dt, Uint32 agora) {
     CorvivaPaleta pal;
     if (p) {
       corDe(p->corHex,&r,&g,&b);
-      // A imagem decide o degrade assim que sua textura termina de carregar.
-      // A cor configurada no perfil serve de fallback durante o carregamento.
+      // The image decides the gradient as soon as its texture finishes loading.
+      // The color configured in the profile serves as a fallback during loading.
       if (p->avatarUrl[0] && corviva_paleta(p->avatarUrl,&pal) && pal.ok) {
         r=pal.acento[0]; g=pal.acento[1]; b=pal.acento[2];
       }
@@ -618,7 +618,7 @@ void perfilsel_atualizar(float dt, Uint32 agora) {
         memset(pin, 0, sizeof pin);
       } else {
         const ContaPerfil *p = perfis_item(pinDe);
-        // O perfil so muda depois da verificacao do PIN no servidor.
+        // The profile only changes after the server verifies the PIN.
         if (p) perfis_definir_ativo(p->indice);
         memset(pin, 0, sizeof pin);
         pinDe = -1;
@@ -641,27 +641,27 @@ void perfilsel_atualizar(float dt, Uint32 agora) {
   if (foco >= perfis_n() + temAdicionar(perfis_n()))
     foco = perfis_n() > 0 ? perfis_n() - 1 + temAdicionar(perfis_n()) : 0;
 
-  // NAO concluir enquanto o ciclo que BUSCA os perfis ainda esta rodando E a
-  // lista ainda esta vazia.
+  // DO NOT conclude while the cycle that FETCHES the profiles is still running AND the
+  // list is still empty.
   //
-  // O defeito que isto conserta: app.c troca para esta tela logo depois de
-  // chamar sync_iniciar(), que e assincrono. No primeiro quadro perfis_n() e 0
-  // porque a resposta nao chegou — e "0 perfis" e indistinguivel de "conta de
-  // uma pessoa so". A tela se dispensava sozinha ANTES de existir, e uma conta
-  // de duas pessoas caia no perfil 1 em silencio: o app sincronizava e
-  // ESCREVIA progresso no perfil errado, sem nunca perguntar.
+  // The defect this fixes: app.c switches to this screen right after
+  // calling sync_iniciar(), which is asynchronous. On the first frame perfis_n() is 0
+  // because the response hasn't arrived — and "0 profiles" is indistinguishable from "a
+  // single-person account". The screen dismissed itself BEFORE existing, and an
+  // account of two people fell onto profile 1 silently: the app synced and
+  // WROTE progress to the wrong profile, never asking.
   //
-  // Com o cache em disco a lista costuma existir no primeiro quadro, e ai a
-  // tela ja e util enquanto o ciclo confirma — por isso a guarda olha tambem o
-  // perfis_n(), e nao so o estado do sync.
+  // With the disk cache the list usually exists on the first frame, and then the
+  // screen is already useful while the cycle confirms — that's why the guard also looks at
+  // perfis_n(), and not only at the sync state.
   if (sync_estado() == SYNC_RODANDO && perfis_n() == 0) return;
 
-  // Terminado o ciclo, "nenhum ou um destravado" e resposta de verdade: seguir
-  // direto. Um erro de rede nunca equivale a "uma conta sem perfis", entao so
-  // com SYNC_PRONTO. A pergunta e perfis_sem_escolha() e nao
-  // perfis_precisa_escolher(): esta tela tambem e aberta DE PROPOSITO pelo
-  // "trocar de perfil" do menu, e ali a bandeira de sessao ja esta ligada — a
-  // tela se fecharia sozinha no quadro seguinte.
+  // Once the cycle is finished, "none or one unlocked" is a real answer: go
+  // straight on. A network error never equals "an account without profiles", so only
+  // with SYNC_PRONTO. The question is perfis_sem_escolha() and not
+  // perfis_precisa_escolher(): this screen is also opened ON PURPOSE by the menu's
+  // "trocar de perfil", and there the session flag is already on — the
+  // screen would close itself on the next frame.
   if (!modoGerenciar && !modoTrocaManual && !infoAdicionar && sync_estado() == SYNC_PRONTO &&
       perfis_sem_escolha() && pinDe < 0) concluido = 1;
 }
@@ -669,28 +669,28 @@ void perfilsel_atualizar(float dt, Uint32 agora) {
 int perfilsel_quer_sair(void) { int v=sair; sair=0; return v; }
 int perfilsel_pediu_repetir(void) { int v=repetir; repetir=0; return v; }
 void perfilsel_continuar_ativo(void) {
-  // O Voltar so chega aqui depois de perfis_pode_dispensar(): ha um perfil
-  // gravado e ele nao esta protegido por PIN. E a mesma conclusao de uma
-  // escolha explicita, para que a Home e o trailer nao fiquem em estado
-  // intermediario depois de manter o perfil anterior.
+  // Back only gets here after perfis_pode_dispensar(): there is a saved
+  // profile and it isn't protected by a PIN. It's the same conclusion as an
+  // explicit choice, so Home and the trailer don't stay in an
+  // intermediate state after keeping the previous profile.
   concluido = 1;
 }
 
 // --- DESENHO -----------------------------------------------------------------
 
-// GIF NO AVATAR (issue #45). A foto de perfil pode ser um .gif subido pela
-// conta, e ate aqui ele virava a primeira imagem parada — todo arquivo passa
-// pelo decodificador de UM quadro. So o perfil em foco anima (gif.c segura
-// UMA animacao por vez) e so no Tizen: no webOS gif_textura devolve 0 e fica
-// a foto parada, a mesma regra das capas de colecao (#29).
+// GIF ON THE AVATAR (issue #45). The profile photo can be a .gif uploaded by the
+// account, and until now it became the first still image — every file goes
+// through the ONE-frame decoder. Only the focused profile animates (gif.c holds
+// ONE animation at a time) and only on Tizen: on webOS gif_textura returns 0 and the
+// still photo stays, the same rule as the collection covers (#29).
 static const ContaPerfil *gifDono;
 static int    gifAnima = -1;
 static GLuint gifTex;
 
-// O circulo do perfil: soquete escuro, cor da conta por cima e, quando ha,
-// a foto. Tres camadas e nao uma porque a cor precisa DIMINUIR fora do foco
-// sem virar um buraco preto sobre a arte de fundo — o soquete e o que garante
-// que o dimming seja igual com arte e sem arte.
+// The profile circle: dark socket, the account color on top and, when there is one,
+// the photo. Three layers and not one because the color has to DIM outside focus
+// without becoming a black hole over the background art — the socket is what guarantees
+// the dimming is the same with art and without art.
 static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa,
                   int focado) {
   float cr = 0.12f, cg = 0.53f, cb = 0.90f;
@@ -704,22 +704,22 @@ static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa,
   foto = p->avatarUrl[0] ? tex_obter_larg(p->avatarUrl, a.w) : 0;
   if (focado && gif_pode_animar() && !ajustes_animacoes_reduzidas()
       && p->avatarUrl[0] && strstr(p->avatarUrl, ".gif")) {
-    // O arquivo e pedido a cada quadro em que este perfil e o foco — fora
-    // dele nenhum download comeca (ver a nota de gif_pode_animar em gif.h).
+    // The file is requested on every frame in which this profile is the focus — outside
+    // it no download starts (see the gif_pode_animar note in gif.h).
     const char *arq = tex_arquivo(p->avatarUrl);
     if (gifDono != p) { gifDono = p; gifAnima = -1; gifTex = 0; gif_parar(); }
     if (gifAnima < 0 && arq) gifAnima = gif_animado(arq);
     if (arq && gifAnima > 0) {
-      // A cada desenho: o relogio e de gif.c, e sem quadro vencido a chamada
-      // nao sobe nada (1.4.7; o passo de 67 ms prendia o GIF a 15 fps).
+      // On every draw: the clock is gif.c's, and with no overdue frame the call
+      // uploads nothing (1.4.7; the 67 ms step pinned the GIF to 15 fps).
       GLuint m = gif_textura(arq, (int)a.w);
       if (m) gifTex = m;
       if (gifTex) { foto = gifTex; emGif = 1; }
     }
   }
   if (foto) {
-    // O GIF vem na proporcao dele: o aspecto registrado e da foto parada,
-    // que nao vale para o quadro animado. Zero deixa a moldura decidir.
+    // The GIF comes in its own proportion: the recorded aspect is the still photo's,
+    // which doesn't hold for the animated frame. Zero lets the frame decide.
     gfx_tex_aspect_atual = emGif ? 0 : tex_aspecto(p->avatarUrl);
     gfx_rect(a, foto, GFX_AVATAR, 0, 0, 0, 0, 1, 1, 1, vivo * alfa);
     gfx_tex_aspect_atual = 0;
@@ -733,7 +733,7 @@ static void disco(GfxRect a, const ContaPerfil *p, float f, float alfa,
   }
 }
 
-// A cor de fundo vem do avatar do perfil em foco e muda suavemente com o D-pad.
+// The background color comes from the focused profile's avatar and changes smoothly with the D-pad.
 static void desenhaFundo(void) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   gfx_cor(tela, 0, .012f+fundoR*.022f, .012f+fundoG*.022f,
@@ -762,9 +762,9 @@ static void desenhaPin(void) {
     gfx_cor(tela, 0.0f, 0.02f, 0.02f, 0.025f, 0.88f * a); }
   if (!p) return;
 
-  // Quem esta sendo destravado, com a cara dele. Sem o avatar aqui o teclado
-  // pode ser o de qualquer perfil, e num teclado numerico nao ha nada na tela
-  // que diga de quem e a fechadura.
+  // Who is being unlocked, with their face. Without the avatar here the keypad
+  // could be any profile's, and on a numeric keypad there is nothing on the screen
+  // that says whose lock it is.
   { GfxRect av = { (NV_TELA_W - 132.0f) * 0.5f, 176.0f, 132.0f, 132.0f };
     disco(av, p, 1.0f, a, 1); }
 
@@ -782,9 +782,9 @@ static void desenhaPin(void) {
     l = txt_linha(TXT_TITULO3, t, 255, 255, 255, 255);
     txt_desenhar_alpha(l, (NV_TELA_W - l.w) * 0.5f, 344.0f, a); }
 
-  // Pontos, nunca os digitos: alguem passando na sala nao precisa ler o PIN.
-  // Discos e nao asteriscos — o '*' da fonte fica na ALTURA DAS MAIUSCULAS, ou
-  // seja flutuando no alto da linha, e a fila lia como sujeira em vez de senha.
+  // Dots, never the digits: someone passing through the room doesn't need to read the PIN.
+  // Discs and not asterisks — the font's '*' sits at CAPITAL HEIGHT, that is
+  // floating at the top of the line, and the row read as dirt instead of a password.
   mostrar = n > 4 ? n : 4;
   if (mostrar > PS_PIN_MAX) mostrar = PS_PIN_MAX;
   { float total = (float)mostrar * PS_PONTO_PASSO - (PS_PONTO_PASSO - PS_PONTO);
@@ -814,10 +814,10 @@ static void desenhaPin(void) {
                   y0 + lin * (PS_TECLA + PS_TECLA_GAP), PS_TECLA, PS_TECLA };
     int f = (i == pinFoco && !verificando);
     TxtLinha l;
-    // FOCO EM SUPERFICIE: fundo ESCURO (--focus-bg #303030) com texto branco e
-    // o anel de 4px por fora. Esta tela fazia o contrario — pilula branca com
-    // texto preto —, que e exatamente o padrao que a nota de NV_COR_FOCO em
-    // layout.h descreve como o errado e manda nao repetir.
+    // FOCUS ON SURFACE: DARK background (--focus-bg #303030) with white text and
+    // the 4px ring outside. This screen did the opposite — white pill with
+    // black text —, which is exactly the pattern the NV_COR_FOCO note in
+    // layout.h describes as wrong and says not to repeat.
     if (f) {
       gfx_cor(r, NV_RAIO_PILL, NV_COR_FOCO_R, NV_COR_FOCO_G, NV_COR_FOCO_B, a);
       float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
@@ -970,8 +970,8 @@ void perfilsel_desenhar(Uint32 agora) {
                      GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, a);
   {
     const char *s = "BETTER";
-    // A referencia alinha BETTER ao inicio do wordmark, nao ao centro dele.
-    // O espacamento acompanha a proporcao da marca transparente do pacote.
+    // The reference aligns BETTER to the start of the wordmark, not to its center.
+    // The spacing follows the proportion of the package's transparent mark.
     txt_tracking(TXT_CAPTION, s, 252, 249, 246,
                  PS_MARCA_X + PS_MARCA_W * 0.355f,
                  PS_MARCA_Y + 7.0f + subida, a, 22.0f);
@@ -1036,9 +1036,9 @@ void perfilsel_desenhar(Uint32 agora) {
         gfx_cor((GfxRect){ cx - ladoMais*.5f, meioY - tracoMais*.5f,
                             ladoMais, tracoMais },
                 0.5f, cr, cg, cb, a);
-        // gfx_cor mede o raio como fracao da ALTURA. Na barra vertical, 0.5
-        // criava uma capsula de raio 25px numa largura de 6px: o miolo virava
-        // o losango visto na TV. Ambas as barras agora tem raio de 3px.
+        // gfx_cor measures the radius as a fraction of the HEIGHT. On the vertical bar, 0.5
+        // created a capsule of radius 25px on a width of 6px: the core became the
+        // diamond seen on the TV. Both bars now have a radius of 3px.
         gfx_cor((GfxRect){ cx - tracoMais*.5f, meioY - ladoMais*.5f,
                             tracoMais, ladoMais },
                 tracoMais/(2.0f*ladoMais), cr, cg, cb, a);

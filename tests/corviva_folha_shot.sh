@@ -1,13 +1,14 @@
 #!/bin/bash
-# Folha de contato da cor viva: fundo + logo de cada titulo com o destaque, o
-# degrade, as luzes de regiao e a base que corviva_extrair tira deles, e o
-# botao "Reproduzir" como sairia. E como a extracao foi afinada (25/09/2026);
-# nao entra na suite (precisa de REDE para baixar as artes e de olho humano).
+# Live color contact sheet: each title's background + logo with the highlight,
+# gradient, region lights and base that corviva_extrair pulls from them, and the
+# "Reproduzir" button as it would come out. This is how the extraction was
+# tuned (25/09/2026); it isn't in the suite (it needs NETWORK to download the
+# art and a human eye).
 #
 #   bash tests/corviva_folha_shot.sh /tmp/nuvio-folha        # -> /tmp/nuvio-folha.png
 #
-# As artes vem do metahub (fundo e logo pelo id do IMDb) e ficam em
-# <saida>-artes/ para a proxima rodada nao baixar de novo.
+# The art comes from metahub (background and logo by IMDb id) and stays in
+# <output>-artes/ so the next run doesn't download it again.
 set -eu
 cd "$(dirname "$0")/.."
 SAIDA="${1:-/tmp/nuvio-folha}"

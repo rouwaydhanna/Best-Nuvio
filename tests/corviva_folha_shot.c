@@ -1,7 +1,7 @@
-// FOLHA DE CONTATO da cor viva (tests/corviva_folha_shot.sh): cada titulo com o fundo, o logo e as cores que
-// corviva_extrair tirou de cada um. Uso:
+// LIVE COLOR CONTACT SHEET (tests/corviva_folha_shot.sh): each title with the background, the logo and the colors
+// corviva_extrair pulled from each. Usage:
 //   cv-folha saida.png titulo1 fundo1.jpg logo1.png [titulo2 fundo2 logo2 ...]
-// logo pode ser "-".
+// logo can be "-".
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>

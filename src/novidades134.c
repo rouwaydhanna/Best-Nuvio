@@ -1,8 +1,8 @@
-// Cartao de NOVIDADES DA 1.3.4 — uma pagina: a Samsung sem travar (#72, #77),
-// o card aberto da home com nota e tendencia, Ajustes por categoria e os
-// botoes na cor de realce. Mesmo molde de novidades133.c.
+// Card of NOVIDADES OF 1.3.4 — one page: Samsung without freezing (#72, #77),
+// the home's open card with rating and trend, Settings by category and the
+// buttons in the highlight color. Same mold as novidades133.c.
 //
-// A MARCA E POR CONTEUDO: "novidades-134.txt".
+// THE MARKER IS PER CONTENT: "novidades-134.txt".
 #include "novidades134.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -100,10 +100,10 @@ void novidades134_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // on the shorter side (the height), translucent background and ONE diffuse
+  // light in the highlight color entering from the top-left corner, anchored
+  // to the card's corners (GFX_LUZ). With the full-screen veil already paid for, it's the last big layer here.
   { GfxRect p = { N134_X, N134_Y + dy, N134_W, N134_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N134_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

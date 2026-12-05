@@ -1,15 +1,15 @@
 #!/bin/bash
-# TODA OPCAO DE AJUSTES TEM DE CABER NUMA CATEGORIA.
+# EVERY SETTINGS OPTION MUST FIT IN A CATEGORY.
 #
-# A tela de Ajustes desenha as linhas percorrendo as FAIXAS declaradas em
-# SECOES[]; uma opcao fora de toda faixa nao e desenhada por ninguem, continua
-# recebendo foco e continua desenhando o painel dela na coluna da direita. Foi
-# o que aconteceu com "Arredondamento do cartaz" e "Memória usada por imagens":
-# o dono viu o painel do cache de imagens a direita e nenhuma linha a esquerda.
+# The Settings screen draws the rows by walking the RANGES declared in
+# SECOES[]; an option outside every range is drawn by nobody, still
+# receives focus and still draws its panel in the right column. That is
+# what happened with "Arredondamento do cartaz" and "Memória usada por imagens":
+# the owner saw the image cache panel on the right and no row on the left.
 #
-# O teste le o CODIGO, nao o binario: nao precisa de SDL, de GL nem de linkar a
-# tela inteira, e falha por leitura de texto — que e exatamente o nivel em que o
-# defeito existia.
+# The test reads the CODE, not the binary: it does not need SDL, GL or linking the
+# whole screen, and it fails by reading text — which is exactly the level at which the
+# defect existed.
 #
 #   bash tests/ajustes_secoes.sh
 set -eu

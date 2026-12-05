@@ -1,7 +1,7 @@
-// spikebin — executavel estatico ARMv7, replica o padrao do tailscale-tizen:
-// Process.Start(spikebin) a partir do app .NET, escreve um arquivo, sai.
-// Prova o caminho "subprocesso" (sem janela/GL, so E/S e exit code) —
-// alternativa se DllImport de .so propria for barrado.
+// spikebin — static ARMv7 executable, replicates the tailscale-tizen pattern:
+// Process.Start(spikebin) from the .NET app, writes a file, exits.
+// Proves the "subprocess" path (no window/GL, just I/O and exit code) —
+// an alternative if DllImport of our own .so gets blocked.
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>

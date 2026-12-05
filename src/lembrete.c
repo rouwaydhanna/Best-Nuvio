@@ -1,4 +1,4 @@
-// Lembretes de programa do guia — ver lembrete.h.
+// Guide program reminders — see lembrete.h.
 #include "lembrete.h"
 #include "dados.h"
 #include <stdio.h>
@@ -12,8 +12,8 @@ static void nomeArquivo(char *dst, size_t tam, int perfil) {
   snprintf(dst, tam, "guia-lembretes-p%d.txt", perfil > 0 ? perfil : 1);
 }
 
-// Tabulacao e quebra de linha sao os separadores do arquivo: nao podem entrar
-// nos campos (titulo de XMLTV pode trazer qualquer coisa).
+// Tab and line break are the file's separators: they cannot get into
+// the fields (an XMLTV title can carry anything).
 static void copiarCampo(char *dst, size_t tam, const char *src) {
   size_t k = 0;
   if (!src) src = "";
@@ -56,7 +56,7 @@ int lembrete_de_texto(const char *t) {
       if (!q) break;
       *q++ = 0;
     }
-    if (k < 6) continue;   // linha quebrada: pula, nao derruba a lista
+    if (k < 6) continue;   // broken line: skip it, do not bring down the list
     { Lembrete *l = &lista[n];
       memset(l, 0, sizeof *l);
       l->ini = (time_t)strtoll(campo[0], NULL, 10);
@@ -73,7 +73,7 @@ int lembrete_de_texto(const char *t) {
 
 static void gravar(void) {
   char nome[48];
-  // 64 lembretes x ~1 KB no pior caso (base de 600): cabe folgado.
+  // 64 reminders x ~1 KB in the worst case (base of 600): fits comfortably.
   static char buf[LEMBRETE_MAX * 1100];
   if (perfilCarregado < 0) return;
   nomeArquivo(nome, sizeof nome, perfilCarregado);

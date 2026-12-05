@@ -1,10 +1,10 @@
 #!/bin/bash
-# Marcadores do TheIntroDB: leitura da resposta.
+# TheIntroDB markers: reading the response.
 #
 #   bash tests/intro.sh
 #
-# So src/intro.c e src/js.c — o leitor nao depende de rede (as cargas do teste
-# sao respostas reais capturadas com curl) nem de SDL.
+# Only src/intro.c and src/js.c — the reader does not depend on the network (the test
+# payloads are real responses captured with curl) nor on SDL.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

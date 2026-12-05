@@ -1,5 +1,5 @@
-// Ver tests/vazao.sh. Sem argumento: so a conta (vazao.c). Com a porta do
-// servidor local: tambem rede_medir_vazao contra ele.
+// See tests/vazao.sh. Without an argument: only the computation (vazao.c). With
+// the local server's port: also rede_medir_vazao against it.
 #include "vazao.h"
 #include "rede.h"
 #include <pthread.h>
@@ -93,7 +93,7 @@ static void rede(void) {
   char fim[256];
   unsigned long ms;
 
-  // /lento: 1 MB/s = 8000 kbps, com Range. Janela de 3 s.
+  // /lento: 1 MB/s = 8000 kbps, with Range. 3 s window.
   n = medir("/lento", 3, 5L * 1024 * 1024, kbps, &r, fim, sizeof fim, &ms);
   vazao_resumir(kbps, n, &s);
   printf("      /lento: %d amostras, mediana %d kbps, HTTP %d, %lld bytes, %lu ms\n",
@@ -102,11 +102,11 @@ static void rede(void) {
            "servidor a 1 MiB/s: 3 amostras de ~8400 kbps, Range 206");
   conferir(ms < 5000, "a janela conta do primeiro byte e fecha em ~3 s");
 
-  // Redirecionamento: o final sai para quem chama (e o host da dedup).
+  // Redirect: the final one goes out to the caller (and is the dedup's host).
   n = medir("/redir", 2, 0, kbps, &r, fim, sizeof fim, &ms);
   conferir(n == 2 && strstr(fim, "/lento") != NULL, "segue o 302 e devolve o endereco final");
 
-  // Corpo parado: 64 KB e silencio. A janela fecha pelo vigia, com zeros.
+  // Stalled body: 64 KB and silence. The window closes through the watchdog, with zeros.
   n = medir("/parado", 3, 0, kbps, &r, fim, sizeof fim, &ms);
   { int zeros = 0;
     for (i = 0; i < n; i++) if (kbps[i] == 0) zeros++;

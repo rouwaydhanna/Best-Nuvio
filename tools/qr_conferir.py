@@ -24,7 +24,7 @@ import sys
 import cv2
 import numpy as np
 
-# Um caso por motivo, nao por capricho:
+# One case per reason, not on a whim:
 CASOS = [
     "https://nuvio.tv/tv-login?code=fa0010cad8b5d2f512e58646ab82ca6b",  # o caso real
     "https://nuvio.tv/tv-login?code=00000000000000000000000000000000",  # dados quase todos iguais
@@ -37,7 +37,7 @@ CASOS = [
     "w" * 106,              # versao 5
     "k" * 134,              # versao 6, o limite do modulo
 ]
-# Acima do limite o app TEM de recusar em vez de desenhar algo truncado.
+# Above the limit the app MUST refuse instead of drawing something truncated.
 CASOS_QUE_DEVEM_FALHAR = ["q" * 135, ""]
 
 

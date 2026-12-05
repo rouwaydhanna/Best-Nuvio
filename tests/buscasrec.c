@@ -1,13 +1,13 @@
-// BUSCAS RECENTES: disco, dedupe, teto, ordem e separacao por perfil.
+// RECENT SEARCHES: disk, dedupe, cap, order and per-profile separation.
 //
-// perfis_ativo() e DESTE arquivo (o teste compila so buscasrec.c e dados.c):
-// trocar de perfil aqui e mudar uma variavel, sem conta nem rede — o que se
-// testa e que buscasrec rele o arquivo certo quando o perfil muda, nao perfis.c.
+// perfis_ativo() belongs to THIS file (the test compiles only buscasrec.c and dados.c):
+// switching profile here is changing a variable, with no account or network — what is
+// tested is that buscasrec re-reads the right file when the profile changes, not perfis.c.
 //
-// Cada checagem que le o disco passa por recarregar(): alterna o perfil para
-// um que nao se usa e volta, o que forca garantir() a ler o arquivo de novo.
-// Sem isso o teste conferiria so a lista em memoria e um gravar() quebrado
-// passaria.
+// Each check that reads the disk goes through recarregar(): it toggles the profile to
+// one that is not used and back, which forces garantir() to read the file again.
+// Without that the test would only check the in-memory list and a broken gravar()
+// would pass.
 #include "buscasrec.h"
 #include "dados.h"
 #include <stdio.h>

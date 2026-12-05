@@ -1,10 +1,10 @@
 #!/bin/bash
-# Segurar OK no painel de Salvos (menu do cartaz em modo painel: remover, mais
-# informacoes) e o atalho "Teste de velocidade" em Ajustes › Diagnóstico. Ver
-# tests/salvos_segurar.c. Precisa de GL (janela escondida); escreve so em
-# NUVIO_DADOS, uma pasta temporaria, e as capturas PNG na pasta pedida.
+# Holding OK on the Saved panel (poster menu in panel mode: remove, more
+# information) and the "Teste de velocidade" shortcut in Ajustes › Diagnóstico.
+# See tests/salvos_segurar.c. Needs GL (hidden window); writes only to
+# NUVIO_DADOS, a temporary folder, and the PNG captures to the requested folder.
 #
-#   bash tests/salvos_segurar.sh [pasta-das-capturas]
+#   bash tests/salvos_segurar.sh [captures-folder]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-segurar-XXXXXX")"

@@ -1,4 +1,4 @@
-// #92: o pipeline recebe a URL inteira; a sonda e o ASS precisam da mesma URL.
+// #92: the pipeline receives the whole URL; the probe and the ASS need the same URL.
 #include "../src/video.h"
 #include <assert.h>
 #include <stdio.h>

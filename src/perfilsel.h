@@ -1,43 +1,43 @@
-// Escolha de perfil no arranque e entrada de perfis a partir de Ajustes.
+// Profile choice at startup and profile entry from Settings.
 //
-// QUANDO ELA APARECE esta escrito em perfis_precisa_escolher() (perfis.h), que
-// e onde a regra pode ser testada. Em uma linha: uma vez por sessao, so quando
-// ha mais de um perfil (ou um so, travado por PIN), e nunca para quem nao tem
-// conta. Ela nao aparecia a cada arranque; aparecia uma vez por INSTALACAO, e
-// numa TV de sala isso faz o app herdar em silencio o perfil de quem desligou o
-// aparelho ontem.
+// WHEN IT APPEARS is written in perfis_precisa_escolher() (perfis.h), which is
+// where the rule can be tested. In one line: once per session, only when
+// there is more than one profile (or only one, locked by PIN), and never for someone with
+// no account. It used not to appear at every startup; it appeared once per INSTALLATION, and
+// on a living-room TV that makes the app silently inherit the profile of whoever turned off the
+// device yesterday.
 //
-// ELA NAO ATRASA O ARRANQUE. A home ja foi montada do cache dentro de
-// app_iniciar (o marco "catalogo do cache na tela", 844 ms medidos na TV) antes
-// de esta tela existir, e app.c continua chamando home_atualizar por tras dela
-// — quando a pessoa escolhe, a home ja esta pronta. A lista de perfis tambem
-// vem de um cache em disco, entao a tela desenha no primeiro quadro em vez de
-// esperar a rede.
+// IT DOES NOT DELAY STARTUP. The home was already built from the cache inside
+// app_iniciar (the "catalog from cache on screen" milestone, 844 ms measured on the TV) before
+// this screen exists, and app.c keeps calling home_atualizar behind it
+// — when the person chooses, the home is already ready. The profile list also
+// comes from a disk cache, so the screen draws on the first frame instead of
+// waiting for the network.
 //
-// O PIN e verificado NO SERVIDOR (verify_profile_pin). Guardar o PIN aqui para
-// comparar localmente seria guardar o segredo no aparelho — e um perfil
-// travado existe justamente para o aparelho nao poder abri-lo sozinho. O PIN
-// digitado nao vai para log nenhum, e nao pode passar a ir.
+// The PIN is verified ON THE SERVER (verify_profile_pin). Keeping the PIN here
+// to compare locally would be keeping the secret on the device — and a locked profile
+// exists precisely so the device can't open it by itself. The typed PIN
+// goes to no log, and must never start to.
 #ifndef NV_PERFILSEL_H
 #define NV_PERFILSEL_H
 #include <SDL2/SDL.h>
 #include "perfis.h"
 
 void perfilsel_iniciar(void);
-// Entrada por Ajustes: usa a mesma tela, sem dispensar contas de um perfil.
+// Entry via Settings: uses the same screen, without dismissing accounts with one profile.
 void perfilsel_iniciar_gerenciar(void);
-// Entrada voluntaria pelo avatar do menu: nao fecha sozinha com um perfil.
+// Voluntary entry via the menu avatar: doesn't close by itself with one profile.
 void perfilsel_iniciar_trocar(void);
-// Abre diretamente o perfil escolhido no menu compacto; pede PIN se houver.
+// Directly opens the profile chosen in the compact menu; asks for a PIN if there is one.
 void perfilsel_iniciar_trocar_para(int slot);
 int  perfilsel_modo_gerenciar(void);
 void perfilsel_evento(const SDL_Event *e);
 void perfilsel_atualizar(float dt, Uint32 agora);
 void perfilsel_desenhar(Uint32 agora);
 int  perfilsel_concluido(void);
-// Voltar mantendo o perfil ja gravado encerra a pergunta desta sessao. A
-// regra de poder dispensar continua em perfis_pode_dispensar(); este helper
-// apenas publica a mesma conclusao que uma escolha explicita publica.
+// Going back keeping the already saved profile ends this session's question. The
+// rule of being able to dismiss remains in perfis_pode_dispensar(); this helper
+// merely publishes the same conclusion that an explicit choice publishes.
 void perfilsel_continuar_ativo(void);
 int  perfilsel_quer_sair(void);
 int  perfilsel_pediu_repetir(void);

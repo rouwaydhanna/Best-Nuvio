@@ -1,17 +1,17 @@
-// CAPTURA DA BIBLIOTECA RENOVADA, sem interacao e sem rede.
+// CAPTURE OF THE RENEWED LIBRARY, with no interaction and no network.
 //
-// Existe pelo motivo que tests/player_regression.c ja registra: interface de TV
-// julgada so por codigo sai ilegivel a 3 m. Duas armadilhas deste app foram
-// pegas SO olhando — o raio do gfx_cor e uma FRACAO DA ALTURA, nao pixels, e
-// texto claro sobre superficie clara some. As duas so aparecem em BMP.
+// It exists for the reason tests/player_regression.c already records: a TV interface
+// judged by code alone comes out unreadable at 3 m. Two traps of this app were
+// caught ONLY by looking — gfx_cor's radius is a FRACTION OF THE HEIGHT, not pixels, and
+// light text on a light surface disappears. Both only show up in BMP.
 //
-// O QUE ELE CAPTURA: as duas exibicoes (cartaz e lista) das duas grades novas,
-// a lista aberta com a barra de acoes, o teclado da busca publica por cima, e a
-// degradacao da fonte Simkl sem vinculo.
+// WHAT IT CAPTURES: the two displays (poster and list) of the two new grids,
+// the open list with the actions bar, the public search keyboard on top, and the
+// degradation of the Simkl source without a link.
 //
-// ESCREVE EM NUVIO_DADOS, e recusa rodar se dados_dir() nao for essa pasta:
-// fixar uma lista GRAVA, e um teste deste repositorio ja sobrescreveu os dados
-// reais do dono.
+// IT WRITES TO NUVIO_DADOS, and refuses to run if dados_dir() is not that folder:
+// pinning a list WRITES, and a test in this repository has already overwritten the owner's
+// real data.
 #include "biblioteca.h"
 #include "listas.h"
 #include "ajustes.h"
@@ -54,18 +54,18 @@ static void quadros(int n) {
   }
 }
 
-// QUANTO A ARTE DESTA TELA ESTA OCUPANDO AGORA. `bytesQuentes` e o conjunto
-// desenhado neste quadro ou no anterior — exatamente o que a exibicao escolhida
-// obriga o cache a manter vivo. E o numero que separa "a lista e mais leve" de
-// uma suposicao.
+// HOW MUCH ART THIS SCREEN IS OCCUPYING RIGHT NOW. `bytesQuentes` is the set
+// drawn in this frame or in the previous one — exactly what the chosen display
+// forces the cache to keep alive. It is the number that separates "the list is lighter" from
+// an assumption.
 static void medir(const char *rotulo) {
   int itens = 0, pend = 0, quentes = 0;
   long bytes = 0, bytesQuentes = 0;
   tex_estatisticas(&itens, &pend, &bytes, &quentes, &bytesQuentes);
-  // O NUMERO QUE IMPORTA E O KB POR ITEM, e nao o total: quantos decodes
-  // terminaram dentro dos 50 quadros da captura varia entre execucoes (o decode
-  // e assincrono), mas o custo de CADA arte e estavel e e ele que a exibicao
-  // escolhe.
+  // THE NUMBER THAT MATTERS IS KB PER ITEM, not the total: how many decodes
+  // finished within the capture's 50 frames varies between runs (the decode
+  // is asynchronous), but the cost of EACH art is stable and it is what the display
+  // chooses.
   printf("  [arte] %-18s %d itens, %ld KB (%ld KB por arte) | quentes=%d, %ld KB\n",
          rotulo, itens, bytes / 1024, itens ? bytes / 1024 / itens : 0,
          quentes, bytesQuentes / 1024);
@@ -101,19 +101,19 @@ static void captura(const char *nome) {
   printf("captura: %s\n", nome);
 }
 
-// TITULOS DE MENTIRA, escolhidos para cobrir OS CASOS DA LINHA, e nao para
-// encher a grade. Cada um existe por um motivo:
+// FAKE TITLES, chosen to cover THE ROW'S CASES, and not to
+// fill the grid. Each exists for a reason:
 //
-//   0  metadado completo + nota + progresso  -> a linha cheia, com as duas
-//                                               celulas da direita ocupadas
-//   1  TITULO MUITO LONGO                    -> prova o corte com reticencias
-//                                               sem invadir a coluna da nota
-//   2  SEM meta e SEM generos, so "Filme"    -> o caso do item que veio da
-//                                               watchlist do Trakt e nunca foi
-//                                               enriquecido (ver linhaMeta)
-//   3  metadado completo, SEM NOTA           -> o travessao na coluna
-//   4  serie com temporadas                  -> "Série" derivado, nao do campo
-//   resto  variacao normal
+//   0  complete metadata + rating + progress  -> the full row, with both
+//                                               right-hand cells occupied
+//   1  VERY LONG TITLE                       -> proves the ellipsis cut
+//                                               without invading the rating column
+//   2  NO meta and NO genres, only "Filme"   -> the case of the item that came from the
+//                                               Trakt watchlist and was never
+//                                               enriched (see linhaMeta)
+//   3  complete metadata, NO RATING          -> the dash in the column
+//   4  series with seasons                   -> "Série" derived, not from the field
+//   rest   normal variation
 static const struct {
   const char *titulo, *meta, *genero, *sinopse;
   int serie, nota, progresso, restante;
@@ -161,8 +161,8 @@ static void povoar(void) {
     it.naColecao = (i % 2) == 0;
     v[i] = it;
   }
-  // cat_definir e nao cat_acrescentar em laco: aquele RECUSA quando o catalogo
-  // esta vazio (`n < 1`), que e justamente o estado de um teste sem rede.
+  // cat_definir and not cat_acrescentar in a loop: that one REFUSES when the catalog
+  // is empty (`n < 1`), which is precisely the state of a test without a network.
   cat_definir(v, (int)(sizeof AMOSTRA / sizeof AMOSTRA[0]));
 }
 
@@ -179,21 +179,21 @@ static char *lerArquivo(const char *caminho) {
   return b;
 }
 
-// As listas entram POR FIXTURE, no lugar do que a rede traria. Tem de ser
-// DEPOIS de o pedido da fonte terminar: lst_pedir dispara um fio que, sem rede,
-// volta zerando a tabela — injetar antes seria apagado por ele.
-// UMA GRADE CHEIA, gerada. O fixture de busca tem duas listas — o bastante para
-// conferir o CARTAO, e insuficiente para julgar DENSIDADE, que foi o pedido do
-// dono ("podia mostrar mais listas"). Aqui saem dezoito, com nomes de tamanhos
-// reais: curtos, um que ocupa duas linhas e um que nem em duas cabe.
+// The lists come in BY FIXTURE, in place of what the network would bring. It has to be
+// AFTER the source request finishes: lst_pedir fires a thread that, without a network,
+// comes back zeroing the table — injecting before would be erased by it.
+// A FULL GRID, generated. The search fixture has two lists — enough to
+// check the CARD, and insufficient to judge DENSITY, which was the owner's
+// request ("podia mostrar mais listas"). Here eighteen come out, with names of real
+// lengths: short ones, one that takes two lines and one that does not fit even in two.
 static void injetarMuitasListas(void) {
   static const char *NOMES[] = {
-    // NOMES EM INGLES porque isto e DADO, e nao interface: numa lista publica
-    // do Trakt o nome vem de quem a criou. Em ingles a mesma captura serve a
-    // conferencia daqui e ao album do post, sem a mistura de linguas que so
-    // parece defeito para quem le o album. O que importa para o layout e o
-    // comprimento, e ele foi preservado: um curto, um que ocupa duas linhas e
-    // um que nem em duas cabe.
+    // NAMES IN ENGLISH because this is DATA, and not interface: in a public
+    // Trakt list the name comes from whoever created it. In English the same capture serves
+    // the check here and the post's album, without the mix of languages that only
+    // looks like a defect to whoever reads the album. What matters for the layout is the
+    // length, and it was preserved: a short one, one that takes two lines and
+    // one that does not fit even in two.
     "Everything A24", "80s sci-fi",
     "Harry Potter and the Prisoner of Azkaban and All the Others",
     "Cult", "Oscars 2025", "Japanese horror", "Noir",
@@ -224,22 +224,22 @@ static void injetarListas(void) {
   lst_ler_trakt(j, 1);
   free(j);
   j = lerArquivo("tests/fixtures/trakt_minhas_listas.json");
-  /* As duas fontes juntas dao quatro cartoes, o bastante para a segunda linha
-     da grade aparecer. lst_ler_trakt substitui a tabela, entao a segunda
-     leitura sozinha nao serve — a de busca fica e esta so confere o caminho. */
+  /* The two sources together give four cards, enough for the grid's
+     second row to appear. lst_ler_trakt replaces the table, so the second
+     reading alone is no good — the search one stays and this one only checks the path. */
   free(j);
   quadros(4);
 }
 
 int main(int argc, char **argv) {
   const char *saida = argc > 1 ? argv[1] : "/tmp/nuvio-biblioteca";
-  // "lista" no segundo argumento COMECA em exibicao de lista, sem ter desenhado
-  // um quadro antes. E a unica forma de medir a arte das duas exibicoes com o
-  // cache FRIO nas duas: o tex_cache e indexado pelo CAMINHO, nao pela largura
-  // pedida, entao uma textura ja decodificada a 268 continua valendo para a
-  // miniatura de 64 — alternar a exibicao com o cache quente nao encolhe nada
-  // (quem encolhe e o LRU, quando a grande esfria). Os eventos de tecla nao
-  // desenham, entao a troca aqui nao aquece nada.
+  // "lista" as the second argument STARTS in list display, without having drawn
+  // a frame before. It is the only way to measure the art of the two displays with the
+  // cache COLD in both: tex_cache is indexed by PATH, not by the requested
+  // width, so a texture already decoded at 268 remains valid for the
+  // 64 thumbnail — switching display with a hot cache shrinks nothing
+  // (what shrinks is the LRU, when the large one cools). Key events do not
+  // draw, so the switch here warms nothing.
   int comecaLista = argc > 2 && !strcmp(argv[2], "lista");
   const char *quero = getenv("NUVIO_DADOS");
   char nome[600];
@@ -267,9 +267,9 @@ int main(int argc, char **argv) {
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(64);
   gfx_icones_dir("deploy/app/art");
-  // O wordmark do Trakt mora em art/marcas/, e quem sabe esse caminho e o
-  // extras.c. Sem isto o selo cai no texto e a captura nao prova nada sobre a
-  // marca.
+  // The Trakt wordmark lives in art/marcas/, and whoever knows that path is
+  // extras.c. Without this the badge falls back to text and the capture proves nothing about the
+  // brand.
   extras_carregar("deploy/app/art");
 
   dados_iniciar(quero);
@@ -280,9 +280,9 @@ int main(int argc, char **argv) {
   }
   printf("gravando em %s\n", dados_dir());
 
-  // A interface em PORTUGUES, que e a lingua em que estas telas sao escritas e
-  // revisadas. Sem ajustes_iniciar, `valor[AJ_IDIOMA]` fica no default estatico
-  // e a captura sai em ingles com as chaves novas cruas no meio.
+  // The interface in PORTUGUESE, which is the language these screens are written and
+  // reviewed in. Without ajustes_iniciar, `valor[AJ_IDIOMA]` stays at the static default
+  // and the capture comes out in English with the new keys raw in the middle.
   ajustes_iniciar();
   povoar();
   biblioteca_iniciar();
@@ -294,34 +294,34 @@ int main(int argc, char **argv) {
     tecla(SDLK_RETURN);
   }
 
-  // SUBIR ATE A BARRA DE MODOS com um numero fixo de UPs seria adivinhacao: a
-  // altura da grade muda com a exibicao. Oito e mais do que a tela tem de
-  // fileiras visiveis, e subir alem do topo nao faz nada.
+  // GOING UP TO THE MODES BAR with a fixed number of UPs would be guesswork: the
+  // grid's height changes with the display. Eight is more than the screen has
+  // visible rows, and going up past the top does nothing.
   #define AO_TOPO() do { int _k; for (_k = 0; _k < 8; _k++) tecla(SDLK_UP); } while (0)
-  // Anda ate o seletor `n` da faixa, vindo da barra de modos.
+  // Walks to the strip's selector `n`, coming from the modes bar.
   #define SELETOR(n) do { int _k; tecla(SDLK_DOWN); \
     for (_k = 0; _k < 3; _k++) tecla(SDLK_LEFT); \
     for (_k = 0; _k < (n); _k++) tecla(SDLK_RIGHT); } while (0)
-  // Escolhe o modo `n` da barra (0 = Salvos, 1 = Coleção, 2 = Listas).
+  // Chooses the bar's mode `n` (0 = Salvos, 1 = Coleção, 2 = Listas).
   #define MODO(n) do { int _k; AO_TOPO(); \
     for (_k = 0; _k < 3; _k++) tecla(SDLK_LEFT); \
     for (_k = 0; _k < (n); _k++) tecla(SDLK_RIGHT); } while (0)
 
-  // 1. Salvos em cartazes, com o foco NA GRADE: e onde se ve a pilula escolhida
-  // continuando marcada com o foco longe dela, e o contorno do cartaz.
+  // 1. Salvos as posters, with focus ON THE GRID: it is where the chosen pill is seen
+  // staying marked with focus away from it, and the poster's outline.
   tecla(SDLK_DOWN); tecla(SDLK_DOWN); tecla(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-salvos-cartaz.bmp", saida);
   captura(nome);
   medir(comecaLista ? "lista (frio)" : "cartazes (frio)");
 
-  // 2. A BARRA DE MODOS COM O FOCO NELA: escolhido + em foco, realce cheio.
+  // 2. THE MODES BAR WITH FOCUS ON IT: chosen + focused, full highlight.
   AO_TOPO();
   snprintf(nome, sizeof nome, "%s-modos-foco.bmp", saida);
   captura(nome);
 
-  // 3. A faixa de TRES seletores, com "Exibição" (o novo) em foco. Aqui a
-  // pilula escolhida da barra de cima aparece no OUTRO estado: escolhida, sem
-  // foco — realce a 60%, e sem contorno nenhum.
+  // 3. The strip of THREE selectors, with "Exibição" (the new one) in focus. Here the
+  // top bar's chosen pill appears in the OTHER state: chosen, without
+  // focus — highlight at 60%, and no outline at all.
   SELETOR(2);
   snprintf(nome, sizeof nome, "%s-seletores.bmp", saida);
   captura(nome);
@@ -340,7 +340,7 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-listas-lista.bmp", saida);
   captura(nome);
 
-  // 5. A mesma grade em CARTOES de lista.
+  // 5. The same grid as list CARDS.
   AO_TOPO();
   SELETOR(1);
   tecla(SDLK_RETURN);
@@ -348,49 +348,49 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-listas-cartao.bmp", saida);
   captura(nome);
 
-  // A MESMA grade com dezoito listas: e aqui que a densidade se julga.
+  // The SAME grid with eighteen lists: this is where density is judged.
   injetarMuitasListas();
   snprintf(nome, sizeof nome, "%s-listas-densidade.bmp", saida);
   captura(nome);
 
-  // 6, 7 e 8. Uma lista ABERTA: breadcrumb e barra de acoes. Sem rede nao ha
-  // itens, e o estado vazio e o certo. Depois, fixada e na Home.
+  // 6, 7 and 8. An OPEN list: breadcrumb and actions bar. Without a network there are no
+  // items, and the empty state is the right one. Then, pinned and on the Home.
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-lista-aberta.bmp", saida);
   captura(nome);
   tecla(SDLK_RETURN);      // acao 0: fixar
   snprintf(nome, sizeof nome, "%s-lista-fixada.bmp", saida);
   captura(nome);
-  // OS TRES ESTADOS NUM QUADRO SO. Na barra de MODOS eles nao cabem juntos: ali
-  // mover o foco TROCA o modo, entao "nao escolhido + em foco" nao existe por
-  // construcao. Na barra de acoes existe — "Fixada" fica escolhida com o foco
-  // na vizinha.
+  // THE THREE STATES IN A SINGLE FRAME. On the MODES bar they do not fit together: there
+  // moving focus SWITCHES the mode, so "not chosen + focused" does not exist by
+  // construction. On the actions bar it exists — "Fixada" stays chosen with focus
+  // on the neighbor.
   tecla(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-acoes-tres-estados.bmp", saida);
   captura(nome);
   tecla(SDLK_RETURN);      // acao 1: adicionar a Home
   snprintf(nome, sizeof nome, "%s-lista-home.bmp", saida);
   captura(nome);
-  tecla(SDLK_ESCAPE);      // volta para a lista de listas
+  tecla(SDLK_ESCAPE);      // goes back to the list of lists
 
-  // 9. A fonte SIMKL sem vinculo: a tela diz o que falta, e nao mostra aba
-  // vazia. O seletor de fonte cicla Trakt -> Simkl.
+  // 9. The SIMKL source without a link: the screen says what is missing, and does not show an empty
+  // tab. The source selector cycles Trakt -> Simkl.
   AO_TOPO();
   SELETOR(0);
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-simkl-sem-vinculo.bmp", saida);
   captura(nome);
 
-  // A aba FIXADAS e a unica grade MISTA: e nela, e so nela, que a marca da
-  // fonte volta ao cartao. Duas voltas a mais no seletor: Simkl -> Nuvio ->
-  // Fixadas.
+  // The PINNED tab is the only MIXED grid: it is in it, and only in it, that the source's
+  // mark comes back to the card. Two more turns on the selector: Simkl -> Nuvio ->
+  // Pinned.
   tecla(SDLK_RETURN); tecla(SDLK_RETURN);
   tecla(SDLK_DOWN); tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-fixadas-grade-mista.bmp", saida);
   captura(nome);
   AO_TOPO();
 
-  // 10. O teclado da busca publica, por cima da tela.
+  // 10. The public search keyboard, on top of the screen.
   SELETOR(2);
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-busca-teclado.bmp", saida);

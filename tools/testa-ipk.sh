@@ -1,21 +1,21 @@
 #!/bin/bash
-# Prova que o .ipk NAO leva credencial de pessoa — sem precisar de docker.
+# Proves the .ipk does NOT carry a person's credentials — without needing docker.
 #
-# Roda so o trecho de empacotamento do arm.sh (o mesmo palco, a mesma lista de
-# exclusao, a mesma conferencia) usando o nuvio-proto que ja esta em
-# deploy/app. Existe porque o ciclo normal exige compilar para ARM, e ninguem
-# vai rodar um build de 30s so para conferir uma lista de arquivos.
+# Runs only the packaging stretch of arm.sh (the same stage, the same exclusion
+# list, the same check) using the nuvio-proto already in
+# deploy/app. It exists because the normal cycle requires compiling for ARM, and nobody
+# is going to run a 30s build just to check a file list.
 #
-# DUAS ARMADILHAS que este teste existe para nao deixar voltar:
-#   1. `ares-package deploy/app` leva a pasta INTEIRA, e art/ tem o token do
-#      Trakt, as URLs de addon com chave de debrid, a chave do TMDB e a do
-#      mdblist (modo 0600).
-#   2. o .ipk e um pacote Debian: `tar tzf pacote.ipk` lista SEM ERRO apenas
-#      debian-binary / control.tar.gz / data.tar.gz. Uma conferencia escrita
-#      assim passa sempre, inclusive com o segredo dentro.
+# TWO TRAPS that this test exists to keep from coming back:
+#   1. `ares-package deploy/app` takes the WHOLE folder, and art/ has the Trakt
+#      token, addon URLs with the debrid key, the TMDB key and the
+#      mdblist one (mode 0600).
+#   2. the .ipk is a Debian package: `tar tzf package.ipk` lists WITHOUT ERROR only
+#      debian-binary / control.tar.gz / data.tar.gz. A check written
+#      that way always passes, even with the secret inside.
 #
-# Conferido nos dois sentidos: com a exclusao, sai limpo; deixando trakt.txt
-# entrar de proposito, o teste ACUSA e devolve 1.
+# Checked both ways: with the exclusion, it comes out clean; letting trakt.txt
+# in on purpose, the test ACCUSES and returns 1.
 set -e
 cd "$(dirname "$0")/.."
 ARES="../NuvioWeb-0.3.38-beta/node_modules/.bin/ares-package"

@@ -1,27 +1,27 @@
-// Animacao por mola criticamente amortecida, por propriedade.
+// Critically damped spring animation, per property.
 //
-// Por que mola e nao easing de duracao fixa: no D-pad o alvo muda no meio do
-// movimento (usuario segura a tecla), e uma tween com duracao precisa ser
-// reiniciada a cada troca — o que produz o "engasgo" tipico. A mola so persegue
-// o alvo novo a partir da posicao atual, sem descontinuidade.
+// Why a spring and not a fixed-duration easing: on the D-pad the target changes mid-
+// movement (the user holds the key), and a tween with a duration has to be
+// restarted at every change — which produces the typical "hiccup". The spring just chases
+// the new target from the current position, with no discontinuity.
 #ifndef NV_ANIM_H
 #define NV_ANIM_H
 #include <math.h>
 
-// POLITICA DE ANIMACOES REDUZIDAS, num lugar so.
+// REDUCED ANIMATIONS POLICY, in one place.
 //
-// Metade das telas (busca, biblioteca, detalhe, menu, player, guia, avisos...)
-// chamava anim_mola sem nunca perguntar pelo ajuste — ligar "Reduzidas" nao
-// mudava nada nelas, e o ajuste de acessibilidade valia so para a home. Aqui a
-// primitiva mesma obedece: com a bandeira ligada, mola e rampa vao DIRETO ao
-// alvo. Quem ja testava o ajuste na chamada continua funcionando igual.
+// Half the screens (search, library, detail, menu, player, guide, notices...)
+// called anim_mola without ever asking about the setting — turning on "Reduzidas" changed
+// nothing on them, and the accessibility setting only held for the home. Here the
+// primitive itself obeys: with the flag on, spring and ramp go STRAIGHT to the
+// target. Whoever already tested the setting at the call keeps working the same.
 //
-// Quem liga e o roteador (app_atualizar), uma vez por quadro, a partir de
-// ajustes_animacoes_reduzidas(). E `weak` para o cabecalho continuar sem .c:
-// os testes linkam subconjuntos de src/ e nao pode faltar o simbolo em nenhum.
+// What turns it on is the router (app_atualizar), once per frame, from
+// ajustes_animacoes_reduzidas(). And it is `weak` so the header keeps working without a .c:
+// the tests link subsets of src/ and the symbol cannot be missing in any of them.
 __attribute__((weak)) int anim_politica_reduzida = 0;
 
-// Independente de framerate: usa exp(-k*dt), nao um passo fixo por quadro.
+// Framerate independent: uses exp(-k*dt), not a fixed step per frame.
 static inline float anim_mola(float atual, float alvo, float dt, float rigidez) {
   if (anim_politica_reduzida) return alvo;
   return atual + (alvo - atual) * (1.0f - expf(-rigidez * dt));
@@ -31,34 +31,34 @@ static inline float anim_clamp(float v, float lo, float hi) {
 }
 static inline float anim_mistura(float a, float b, float t) { return a + (b - a) * t; }
 
-// MOLA DE SEGUNDA ORDEM, CRITICAMENTE AMORTECIDA (posicao + velocidade).
+// SECOND-ORDER, CRITICALLY DAMPED SPRING (position + velocity).
 //
-// POR QUE ELA EXISTE, ao lado da de cima. MEDIDO na referencia (video do
-// aparelho, quadros com carimbo de tempo, tecla DIREITA na fileira "Continuar
-// assistindo"): o anel de foco salta para o card novo em UM quadro e e a
-// FILEIRA que desliza um passo de card por baixo dele. O deslize chega a
-// metade do caminho em ~180 ms, a 83% em ~215 ms, e daí decai como uma
-// exponencial de k ~= 12,5 /s ate assentar por volta de 450 ms.
+// WHY IT EXISTS, alongside the one above. MEASURED on the reference (device
+// video, timestamped frames, RIGHT key on the "Continuar
+// assistindo" row): the focus ring jumps to the new card in ONE frame and it is the
+// ROW that slides one card step underneath it. The slide reaches
+// half the way in ~180 ms, 83% in ~215 ms, and then decays like an
+// exponential of k ~= 12.5 /s until settling at around 450 ms.
 //
-// Ou seja: comeca DEVAGAR, acelera, e termina com cauda exponencial. A
-// `anim_mola` de primeira ordem faz o contrario — parte com velocidade MAXIMA
-// e so desacelera. Ajustada para acertar o meio (k=4,8) ela ainda estaria em
-// 89% aos 470 ms, onde a referencia ja esta em 99%; ajustada para acertar a
-// cauda (k=12,5) ela cruza a metade aos 55 ms em vez de 180. Nenhum k unico
-// serve, porque a forma e outra.
+// That is: it starts SLOWLY, accelerates, and ends with an exponential tail. The
+// first-order `anim_mola` does the opposite — it starts at MAXIMUM speed
+// and only decelerates. Tuned to hit the middle (k=4.8) it would still be at
+// 89% at 470 ms, where the reference is already at 99%; tuned to hit the
+// tail (k=12.5) it crosses the half at 55 ms instead of 180. No single k
+// will do, because the shape is another.
 //
-// A criticamente amortecida tem exatamente essa forma: p(t) = 1-(1+wt)e^-wt.
-// Velocidade inicial zero (partida macia), cauda e^-wt (o k medido) e ZERO
-// overshoot — nao "passa do ponto e volta", que e o defeito que a mola crua
-// tem em bloco grande. E, como a de primeira ordem, ela PERSEGUE o alvo: se a
-// tecla fica presa e o alvo muda no meio do voo, nao ha o que reiniciar.
+// The critically damped one has exactly that shape: p(t) = 1-(1+wt)e^-wt.
+// Initial velocity zero (soft start), tail e^-wt (the measured k) and ZERO
+// overshoot — not "passes the point and comes back", which is the defect the raw spring
+// has on a big block. And, like the first-order one, it CHASES the target: if the
+// key stays pressed and the target changes mid-flight, there is nothing to restart.
 //
-// `v` e a velocidade, guardada pelo chamador junto da posicao. `w` e a
-// frequencia em rad/s e vale o k da cauda medida.
+// `v` is the velocity, kept by the caller along with the position. `w` is the
+// frequency in rad/s and is worth the k of the measured tail.
 static inline float anim_mola2(float *v, float atual, float alvo, float dt, float w) {
-  // Um quadro perdido (aba escondida, decode longo) nao pode virar um passo
-  // gigante. A forma fechada evita o overshoot do Euler semi-implicito e
-  // continua retargetavel quando o D-pad muda o alvo durante o movimento.
+  // A lost frame (hidden tab, long decode) must not become a
+  // giant step. The closed form avoids the semi-implicit Euler's overshoot and
+  // stays retargetable when the D-pad changes the target during the movement.
   if (anim_politica_reduzida) { *v = 0.0f; return alvo; }
   if (dt <= 0.0f || w <= 0.0f) return atual;
   if (dt > 0.05f) dt = 0.05f;
@@ -76,7 +76,7 @@ static inline float anim_mola2(float *v, float atual, float alvo, float dt, floa
   return novo;
 }
 
-// Reduced motion e uma politica, nao um detalhe de cada tela.
+// Reduced motion is a policy, not a detail of each screen.
 static inline float anim_reduzida(float atual, float alvo, int reduzida) {
   return reduzida ? alvo : atual;
 }
@@ -86,15 +86,15 @@ static inline float anim_mola2_reduzida(float *v, float atual, float alvo,
   return anim_mola2(v, atual, alvo, dt, w);
 }
 
-// Aceleracao e desaceleracao simetricas, para animacao com relogio proprio.
+// Symmetric acceleration and deceleration, for animation with its own clock.
 static inline float anim_suave(float t) {
   t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
   return t * t * (3.0f - 2.0f * t);
 }
 
-// Progresso 0..1 com RELOGIO PROPRIO: anda `dt` segundos em direcao a `alvo`
-// gastando `ms` no percurso inteiro. Usada onde o tempo precisa bater com uma
-// medida (o veu do menu), e nao apenas "assentar rapido".
+// Progress 0..1 with its OWN CLOCK: advances `dt` seconds towards `alvo`
+// spending `ms` over the whole path. Used where the time has to match a
+// measurement (the menu's veil), and not just "settle quickly".
 static inline float anim_rampa(float p, float alvo, float dt, float ms) {
   if (anim_politica_reduzida) return alvo;
   float passo = dt * (1000.0f / ms);

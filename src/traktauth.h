@@ -1,40 +1,40 @@
-// Vincular o Trakt na propria TV, pelo fluxo de DEVICE CODE do Trakt.
+// Link Trakt on the TV itself, via Trakt's DEVICE CODE flow.
 //
-// POR QUE ISTO EXISTE. MEDIDO na conta do dono: a RPC de credenciais do Nuvio
-// (`sync_pull_provider_credentials`) devolve tmdb, mdblist, animeskip, introdb
-// e os debrid — e NENHUM `trakt`. Como `art/trakt.txt` deixou de ir no pacote
-// (era credencial de quem montou), quem instalasse ficaria sem Trakt, e e dele
-// que sai o "Continuar assistindo". Esperar o app web escrever a linha na conta
-// resolveria so para quem ja usa o app web.
+// WHY THIS EXISTS. MEASURED on the owner's account: Nuvio's credentials RPC
+// (`sync_pull_provider_credentials`) returns tmdb, mdblist, animeskip, introdb
+// and the debrids — and NO `trakt`. Since `art/trakt.txt` stopped shipping in the package
+// (it was the credential of whoever built it), whoever installed would be left without Trakt, and it is
+// from Trakt that "Continuar assistindo" comes. Waiting for the web app to write the row to the
+// account would only solve it for those who already use the web app.
 //
-// O fluxo e o proprio do Trakt, o mesmo que o app web usa:
+// The flow is Trakt's own, the same the web app uses:
 //   POST https://api.trakt.tv/oauth/device/code  {client_id}
 //     -> {device_code, user_code, verification_url, expires_in, interval}
 //   POST /oauth/device/token  {code, client_id, client_secret}
-//     -> 200 com o token; 400 ainda nao autorizado; 409 ja usado;
-//        410 expirou; 418 negado; 429 devagar.
+//     -> 200 with the token; 400 not yet authorized; 409 already used;
+//        410 expired; 418 denied; 429 slow down.
 //
-// DIFERENCA IMPORTANTE PARA A TELA DE LOGIN DA CONTA: o `user_code` do Trakt e
-// CURTO (8 caracteres) e o endereco e fixo. Isso da para ler da TV e digitar no
-// celular — nao precisa de QR, ao contrario dos 32 digitos hexadecimais do
-// login da conta.
+// IMPORTANT DIFFERENCE FROM THE ACCOUNT LOGIN SCREEN: Trakt's `user_code` is
+// SHORT (8 characters) and the address is fixed. That can be read off the TV and typed
+// on the phone — no QR needed, unlike the 32 hexadecimal digits of the
+// account login.
 #ifndef NV_TRAKTAUTH_H
 #define NV_TRAKTAUTH_H
 
 typedef enum {
   TRA_PARADO = 0,
   TRA_PEDINDO,     // buscando o codigo
-  TRA_AGUARDANDO,  // codigo na tela, esperando a pessoa autorizar
+  TRA_AGUARDANDO,  // code on screen, waiting for the person to authorize
   TRA_LIGADO,      // token obtido
   TRA_ERRO,
-  TRA_INVALIDO     // token recusado (401) e refresh impossivel ou negado
+  TRA_INVALIDO     // token refused (401) and refresh impossible or denied
 } TraEstado;
 
-// Comeca o fluxo num fio proprio. Idempotente enquanto um estiver em andamento.
+// Starts the flow on its own thread. Idempotent while one is in progress.
 void traktauth_comecar(void);
 
-// Um passo. Chamar uma vez por quadro; nao bloqueia. E aqui que o poll e
-// reagendado — o intervalo vem do proprio Trakt, e sobe quando ele manda 429.
+// One step. Call once per frame; doesn't block. This is where the poll is
+// rescheduled — the interval comes from Trakt itself, and goes up when it sends 429.
 void traktauth_passo(unsigned agoraMs);
 
 TraEstado   traktauth_estado(void);
@@ -44,26 +44,26 @@ const char *traktauth_erro(void);
 
 void traktauth_cancelar(void);
 
-// O VINCULO E POR PERFIL (trakt-p<N>.txt). O trakt.txt antigo, de antes dos
-// perfis, e do perfil 1 e so dele: vira trakt-p1.txt na primeira leitura e
-// nunca e copiado para outro perfil. Ver a nota no topo de traktauth.c.
+// THE LINK IS PER PROFILE (trakt-p<N>.txt). The old trakt.txt, from before
+// profiles, is profile 1's and only its: it becomes trakt-p1.txt on the first read and
+// is never copied to another profile. See the note at the top of traktauth.c.
 //
-// Carrega o token guardado para o perfil em vigor (1 ate alguem dizer outro) e
-// o aplica em trakt.c. 1 quando havia token.
+// Loads the token stored for the profile in effect (1 until someone says otherwise) and
+// applies it in trakt.c. 1 when there was a token.
 int  traktauth_carregar(void);
-// O mesmo, escolhendo antes o perfil. Chamar no arranque, depois de
-// dados_iniciar e de perfis_carregar_ativo, com perfis_ativo().
+// The same, choosing the profile first. Call at startup, after
+// dados_iniciar and perfis_carregar_ativo, with perfis_ativo().
 int  traktauth_carregar_perfil(int perfil);
-// TROCA DE PERFIL: esquece a credencial em uso (trakt_esquecer — inclusive a
-// que veio da conta pelo sync) e carrega a do perfil novo, ou nenhuma. 0 quando
-// o perfil e o mesmo. Devolve 1 quando o Trakt estava ou ficou ligado, ou seja,
-// quando as fileiras do Trakt na tela sao do perfil errado e a home tem de ser
-// remontada. Um fio de poll ou de renovacao que ainda estiver no ar termina
-// gravando no arquivo do perfil que o pediu, nunca no novo.
+// PROFILE SWITCH: forgets the credential in use (trakt_esquecer — including the
+// one that came from the account via sync) and loads the new profile's, or none. 0 when
+// the profile is the same. Returns 1 when Trakt was or became on, that is,
+// when the Trakt rows on screen belong to the wrong profile and the home must be
+// rebuilt. A poll or renewal thread still in flight ends up
+// writing to the file of the profile that requested it, never the new one.
 int  traktauth_trocar_perfil(int perfil);
 int  traktauth_perfil(void);
 
-// Esquece o vinculo de TODOS os perfis (chamado ao sair da conta).
+// Forgets the link of ALL profiles (called on leaving the account).
 void traktauth_esquecer(void);
 
 #endif

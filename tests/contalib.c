@@ -1,20 +1,20 @@
-// A biblioteca e os vistos da conta chegam ao catalogo?
+// Do the account's library and watched items reach the catalog?
 //
-// ESTE TESTE EXISTE PORQUE O DEFEITO ERA MUDO. `puxarSoLeitura` em sync.c
-// chamava `sync_pull_library` e `sync_pull_watched_items`, contava as linhas e
-// liberava o corpo. Nao havia erro, nao havia log de falha: a conta respondia,
-// o resumo dos ajustes dizia "12 na lista" e a tela de Biblioteca continuava
-// vazia com o selo "LOCAL". Foi o issue do @Haylefal na LG webOS 4.
+// THIS TEST EXISTS BECAUSE THE DEFECT WAS SILENT. `puxarSoLeitura` in sync.c
+// called `sync_pull_library` and `sync_pull_watched_items`, counted the rows and
+// freed the body. There was no error, no failure log: the account answered, the
+// settings summary said "12 in the list" and the Library screen stayed empty
+// with the "LOCAL" badge. It was @Haylefal's issue on LG webOS 4.
 //
-// NAO PRECISA DE REDE. Os corpos abaixo sao transcritos do contrato da secao
-// 1.5 do PLANO-CONTA-SYNC.md, conferido contra o app web
-// (NuvioWeb-0.3.38-beta, js/core/profile/savedLibrarySyncService.js e
-// watchedItemsSyncService.js) — inclusive as variacoes que o servidor produz na
-// vida real: `poster` vazio, `background` null, `imdb_rating` como string,
-// `added_at` ora como numero em ms, ora como timestamp ISO.
+// DOES NOT NEED NETWORK. The bodies below are transcribed from the contract in
+// section 1.5 of PLANO-CONTA-SYNC.md, checked against the web app
+// (NuvioWeb-0.3.38-beta, js/core/profile/savedLibrarySyncService.js and
+// watchedItemsSyncService.js) — including the variations the server produces
+// in real life: empty `poster`, null `background`, `imdb_rating` as a string,
+// `added_at` sometimes a number in ms, sometimes an ISO timestamp.
 //
-// O catalogo aqui e um dubl: contalib.c so precisa de seis funcoes dele, e
-// linkar catalogo.c traria descoberta, rede e SDL junto.
+// The catalog here is a double: contalib.c only needs six functions from it,
+// and linking catalogo.c would bring discovery, network and SDL along.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,21 +43,21 @@ static void confereTexto(const char *o_que, const char *obtido, const char *espe
 static CatItem cat[FALSO_MAX];
 static int catN;
 
-// i18n() DEVOLVENDO A CHAVE, de proposito: este teste confere o PORTUGUES que
-// contalib compoe ("Programa de TV · Drama"), e um duble que traduzisse mudaria
-// o que esta sendo verificado. O que o duble prova, junto com o codigo, e que a
-// composicao PASSA pela traducao — se alguem tirar a chamada, o app volta a
-// misturar idiomas na home (#23) e este arquivo nem pisca. Por isso a assercao
-// que importa esta no i18n.sh, que varre as chaves; aqui so nao pode quebrar o
-// link.
+// i18n() RETURNING THE KEY, on purpose: this test checks the PORTUGUESE that
+// contalib composes ("Programa de TV · Drama"), and a double that translated
+// would change what is being verified. What the double proves, together with
+// the code, is that the composition GOES THROUGH translation — if someone
+// removes the call, the app goes back to mixing languages on the home (#23) and
+// this file doesn't even blink. That's why the assertion that matters is in
+// i18n.sh, which sweeps the keys; here it only must not break the link.
 const char *i18n(const char *s) { return s; }
 
 int cat_n(void) { return catN; }
 
 const CatItem *cat_item(int i) {
-  // O de verdade envolve o indice (`itens[((i % n) + n) % n]`) em vez de
-  // devolver NULL. Copiado de proposito: contalib_reconciliar depende desse
-  // comportamento para conferir a marca sem estourar o vetor.
+  // The real one wraps the index (`itens[((i % n) + n) % n]`) instead of
+  // returning NULL. Copied on purpose: contalib_reconciliar depends on this
+  // behavior to check the mark without overrunning the vector.
   if (catN < 1) return 0;
   return &cat[((i % catN) + catN) % catN];
 }
@@ -81,9 +81,9 @@ void cat_definir_na_lista(int i, int naLista) {
 
 int cat_acrescentar_lote(const CatItem *v, int qtd, int *saidaIdx) {
   int k;
-  // O de verdade RECUSA com catalogo vazio (`if (!v || qtd < 1 || n < 1)`), e
-  // essa recusa e o caso que a reconciliacao tem de sobreviver: no arranque sem
-  // cache o sync termina antes de existir catalogo nenhum.
+  // The real one REFUSES with an empty catalog (`if (!v || qtd < 1 || n < 1)`),
+  // and that refusal is the case the reconciliation has to survive: on a
+  // startup with no cache, sync finishes before any catalog exists.
   if (!v || qtd < 1 || catN < 1) return 0;
   if (catN + qtd > FALSO_MAX) qtd = FALSO_MAX - catN;
   for (k = 0; k < qtd; k++) {
@@ -111,7 +111,7 @@ static int histTem(const char *imdb) {
   return 0;
 }
 
-// Semeia o catalogo como a descoberta faria: titulos que vieram dos addons.
+// Seeds the catalog as discovery would: titles that came from the addons.
 static void semear(const char *const *ids, int n) {
   int i;
   memset(cat, 0, sizeof cat);
@@ -129,10 +129,10 @@ static int naListaDe(const char *imdb) {
   return i >= 0 ? cat[i].naLista : -1;
 }
 
-// TODA leitura de item passa por estes dois. Um teste de regressao tem de
-// REPROVAR contra o codigo antigo, e ali contalib_item devolve NULL e
-// cat_indice_por_imdb devolve -1 o tempo todo: deferenciar isso mata o processo
-// com sinal 11, e um teste que morre nao diz qual contrato quebrou.
+// EVERY item read goes through these two. A regression test has to FAIL against
+// the old code, and there contalib_item returns NULL and cat_indice_por_imdb
+// returns -1 all the time: dereferencing that kills the process with signal 11,
+// and a test that dies doesn't say which contract broke.
 static const ContaLibItem ITEM_VAZIO;
 static const CatItem CAT_VAZIO;
 
@@ -147,10 +147,10 @@ static const CatItem *catDe(const char *imdb) {
 
 // ---------------------------------------------------------------- corpos
 
-// Tres itens, no shape da secao 1.5. As variacoes sao de proposito:
-//   - Shawshank ja esta no catalogo (a descoberta trouxe) -> so recebe a marca
-//   - Breaking Bad tem poster vazio e background null     -> arte de reserva
-//   - Inception tem added_at ISO e genres vazio           -> outro caminho de data
+// Three items, in the shape of section 1.5. The variations are on purpose:
+//   - Shawshank is already in the catalog (discovery brought it) -> only gets the mark
+//   - Breaking Bad has empty poster and null background          -> fallback art
+//   - Inception has ISO added_at and empty genres                 -> other date path
 static const char *BIB =
   "[{\"content_id\":\"tt0111161\",\"content_type\":\"movie\","
     "\"name\":\"The Shawshank Redemption\",\"poster\":\"https://art/sr.jpg\","
@@ -169,9 +169,9 @@ static const char *BIB =
     "\"release_info\":\"2010\",\"imdb_rating\":8.8,\"genres\":[],"
     "\"added_at\":\"2026-09-01T10:00:00+00:00\"}]";
 
-// Vistos: um filme, uma serie inteira e DOIS episodios. Os episodios nao podem
-// virar "serie assistida" — trakt.c pula a linha com "episode" pelo mesmo
-// motivo, e sem isso um episodio de oito temporadas marcaria a obra toda.
+// Watched: a movie, a whole series and TWO episodes. The episodes can't become
+// "watched series" — trakt.c skips the row with "episode" for the same reason,
+// and without that an episode of an eight-season show would mark the whole work.
 static const char *VISTOS =
   "[{\"content_id\":\"tt0111161\",\"content_type\":\"movie\","
     "\"title\":\"The Shawshank Redemption\",\"season\":null,\"episode\":null,"
@@ -194,8 +194,8 @@ int main(void) {
   semear(SEMENTE, 3);
   confere("as tres linhas da conta sao lidas", contalib_ler_biblioteca(BIB), 3);
   confere("a conta e reconhecida como fonte", contalib_tem_conta(), 1);
-  // ESTE E O CASO QUE FALHAVA. Antes, o corpo era contado e liberado; o
-  // catalogo continuava com os tres titulos da descoberta e nenhuma marca.
+  // THIS IS THE CASE THAT FAILED. Before, the body was counted and freed; the
+  // catalog kept the three discovery titles and no mark.
   confere("aplicar marca e acrescenta", contalib_aplicar_catalogo(), 3);
   confere("o catalogo cresceu com os dois que faltavam", cat_n(), 5);
   confere("o que ja estava no catalogo so recebeu a marca",
@@ -208,9 +208,10 @@ int main(void) {
   printf("\ncampos da linha:\n");
   confereTexto("nome vira titulo", item(0)->titulo, "Inception");
   confereTexto("tipo normalizado", item(1)->tipo, "series");
-  // Ordem por added_at DESCRESCENTE: Inception (ISO de setembro/2026) na
-  // frente, depois Breaking Bad e Shawshank. Se `added_at` ISO fosse lido com
-  // js_num, ele viraria o ano 2026 em ms (1970) e Inception cairia para o fim.
+  // Order by added_at DESCENDING: Inception (ISO from September/2026) in front,
+  // then Breaking Bad and Shawshank. If the ISO `added_at` were read with
+  // js_num, it would become the year 2026 in ms (1970) and Inception would fall
+  // to the end.
   confereTexto("ISO em added_at ordena junto com os numericos",
                item(2)->titulo, "The Shawshank Redemption");
   confereTexto("release_info vira meta", item(2)->meta, "1994");
@@ -237,9 +238,9 @@ int main(void) {
   printf("\nreconciliacao depois de a descoberta trocar o catalogo:\n");
   confere("nada a refazer com o catalogo intacto", (contalib_reconciliar(), cat_n()), 5);
   confere("a marca continua onde estava", naListaDe("tt1375666"), 1);
-  // cat_definir_tudo: a descoberta publica um catalogo NOVO e tudo que a conta
-  // acrescentou desaparece. Sem reconciliar, a Biblioteca esvaziava sozinha uns
-  // 20 s depois do arranque.
+  // cat_definir_tudo: discovery publishes a NEW catalog and everything the
+  // account added disappears. Without reconciling, the Library emptied itself
+  // about 20 s after startup.
   semear(OUTRA, 2);
   confere("depois da troca, a conta sumiu do catalogo",
           cat_indice_por_imdb("tt0903747"), -1);
@@ -266,10 +267,10 @@ int main(void) {
   confere("reconciliar sem conta nao mexe no catalogo", cat_n(), 5);
 
   printf("\nconta com mais que o teto guarda os MAIS RECENTES (Owlphibia29):\n");
-  // 205 no contador e o titulo recem-salvo sumindo: o corte de CONTALIB_MAX era
-  // feito na ordem da resposta. Aqui o servidor responde do MAIS VELHO para o
-  // mais novo (o pior caso), com CONTALIB_MAX + 40 linhas e UMA repetida (duas
-  // paginas que se sobrepoem), e o mais novo de todos tem de ficar.
+  // 205 in the counter and the just-saved title vanishing: the CONTALIB_MAX cut
+  // was made in the response order. Here the server answers from OLDEST to
+  // newest (the worst case), with CONTALIB_MAX + 40 rows and ONE repeated (two
+  // overlapping pages), and the newest of all must stay.
   {
     int total = CONTALIB_MAX + 40, i, achouNovo = 0, achouVelho = 0;
     size_t cap = (size_t)(total + 1) * 200u + 16u, k = 0;
@@ -281,7 +282,7 @@ int main(void) {
                             "\"name\":\"T%d\",\"added_at\":%lld}",
                             i ? "," : "", 1000000 + i, i,
                             1700000000000LL + (long long)i * 1000LL);
-    // A repetida: a mesma linha mais velha de novo, mais antiga ainda.
+    // The repeated one: the same older row again, even older.
     k += (size_t)snprintf(json + k, cap - k,
                           ",{\"content_id\":\"tt%07d\",\"content_type\":\"movie\","
                           "\"name\":\"T0\",\"added_at\":1}]", 1000000);

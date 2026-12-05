@@ -1,17 +1,17 @@
-// Regras do registro no hub LS2 (LSRegister), sem nada de webOS dentro: o
-// video.c chama a lib por dlopen, e o que da para testar no Mac fica aqui.
+// Rules for registering with the LS2 hub (LSRegister), with nothing webOS inside: the
+// video.c calls the lib through dlopen, and what can be tested on the Mac lives here.
 //
-// POR QUE EXISTE (registros 1720-1774, webOS 4, 964 MB, 1.4.1): 1327
-// LSRegister recusados em 36 sessoes, um a cada 15 s enquanto o app ficava
-// aberto, e a linha do log com `msg=` em lixo. Duas coisas nossas:
-//   1. o LSError era lido errado. O campo `message` e um PONTEIRO (luna-service2,
+// WHY IT EXISTS (records 1720-1774, webOS 4, 964 MB, 1.4.1): 1327
+// LSRegister refusals in 36 sessions, one every 15 s while the app stayed
+// open, and the log line with `msg=` as garbage. Two things of ours:
+//   1. the LSError was read wrong. The `message` field is a POINTER (luna-service2,
 //      include/public/luna-service2/lunaservice.h: `int error_code; char
-//      *message; ...`), e o log imprimia os bytes do ponteiro como texto — por
-//      isso o lixo mudava a cada tentativa: era o endereco da mensagem nova;
-//   2. o trailer tentava de novo para sempre (recuo de 15 s sem teto), e cada
-//      recusa deixava a mensagem alocada, porque ninguem chamava LSErrorFree.
-// O codigo 4294966269 e -1027 = LS_ERROR_CODE_PERMISSION (-3 - 1024,
-// lunaservice-errors.h): o hub disse "Invalid permissions", nao "nome em uso".
+//      *message; ...`), and the log printed the pointer's bytes as text — that is
+//      why the garbage changed on every attempt: it was the address of the new message;
+//   2. the trailer retried forever (15 s backoff with no cap), and each
+//      refusal left the message allocated, because nobody called LSErrorFree.
+// The code 4294966269 is -1027 = LS_ERROR_CODE_PERMISSION (-3 - 1024,
+// lunaservice-errors.h): the hub said "Invalid permissions", not "name in use".
 #ifndef NV_LSREGISTRO_H
 #define NV_LSREGISTRO_H
 
@@ -27,28 +27,28 @@
 #define LSR_PROTOCOL        (-9 - 1024)
 #define LSR_EAGAIN          (-10 - 1024)
 
-// Nome curto do codigo ("PERMISSION"), ou NULL se nao e um dos publicos.
+// Short name of the code ("PERMISSION"), or NULL if it is not one of the public ones.
 const char *lsreg_nome_codigo(int codigo);
 
-// 1 quando a recusa nao muda sozinha dentro da sessao (permissao, privilegio,
-// protocolo): o hub decidiu pelo papel do processo, e repetir so gasta.
+// 1 when the refusal does not change by itself within the session (permission, privilege,
+// protocol): the hub decided by the process's role, and repeating only wastes effort.
 int lsreg_recusa_da_sessao(int codigo);
 
-// POLITICA DE NOVA TENTATIVA. `automatico` = ninguem pediu (o trailer que se
-// oferece no detalhe); o contrario e a pessoa apertando play.
-//   - automatico: recuo 3 s, 8 s, 15 s, 30 s, 60 s e DESISTE depois de 5
-//     falhas (2 se a recusa e da sessao);
-//   - pedido da pessoa: sempre tenta — e uma chamada, e ela quer ver o erro.
+// RETRY POLICY. `automatico` = nobody asked (the trailer that offers itself
+// on the detail); the opposite is the person pressing play.
+//   - automatic: backoff 3 s, 8 s, 15 s, 30 s, 60 s and GIVES UP after 5
+//     failures (2 if the refusal is session-wide);
+//   - person's request: always tries — it is a call, and they want to see the error.
 typedef struct {
   int falhas;          // seguidas, desde o ultimo sucesso
   int ultimoCodigo;    // da ultima recusa (0 = nenhuma)
-  unsigned proximaMs;  // antes disto o automatico nao tenta
+  unsigned proximaMs;  // before this the automatic one does not try
 } LsRegEstado;
 
 int  lsreg_pode_tentar(const LsRegEstado *e, unsigned agoraMs, int automatico);
 void lsreg_falhou(LsRegEstado *e, int codigo, unsigned agoraMs);
 void lsreg_deu_certo(LsRegEstado *e);
-// 1 quando o automatico ja desistiu nesta sessao (para o log dizer uma vez).
+// 1 when the automatic one has already given up in this session (so the log says it once).
 int  lsreg_desistiu(const LsRegEstado *e);
 
 #endif

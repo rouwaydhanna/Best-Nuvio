@@ -11,12 +11,12 @@
 #include <string.h>
 #include <time.h>
 
-// Os cinco segundos do web (playerScreen.js:567). Nao e um numero de gosto: e o
-// que separa "parei um instante" de "parei para ler". Encurtar faz o painel
-// pular na cara de quem so ajustou o volume.
+// The web's five seconds (playerScreen.js:567). It's not a matter of taste: it's
+// what separates "I paused for a moment" from "I paused to read". Shortening it makes the panel
+// jump in the face of someone who only adjusted the volume.
 #define PAUSAO_ESPERA_MS  5000u
 
-// Mesmas medidas do overlay de pausa do Enhanced webOS em 1920x1080.
+// Same measures as Enhanced webOS's pause overlay at 1920x1080.
 #define PAUSAO_X          56.0f
 #define PAUSAO_LARG     1808.0f
 #define PAUSAO_LD_SIN     40.0f
@@ -30,7 +30,7 @@
 
 static int    visivel;
 static float  anim;            // 0..1, a entrada por mola
-static Uint32 desdeQuando;     // quando a condicao passou a valer; 0 = nao vale
+static Uint32 desdeQuando;     // when the condition started to hold; 0 = it doesn't hold
 static int    idxItem = -1;
 static char   epLinha[220];
 
@@ -47,13 +47,13 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
   idxItem = idx;
   snprintf(epLinha, sizeof epLinha, "%s", linhaEp ? linhaEp : "");
 
-  // O ajuste e consultado AQUI e nao na abertura: desligar a opcao com o painel
-  // de pe tem de derrubar o painel, e nao valer so no filme seguinte.
+  // The setting is checked HERE and not on open: turning the option off with the panel
+  // up must bring the panel down, and not only apply to the next movie.
   if (!podeSubir || !ajustes_pausa_overlay()) {
-    // schedulePauseOverlay/syncPauseOverlayState (:7397): condicao que cai
-    // derruba o painel e ZERA o relogio. Rearmar de onde parou faria uma
-    // sequencia de pausas curtas somar cinco segundos e o painel subir sozinho
-    // no meio de uma cena.
+    // schedulePauseOverlay/syncPauseOverlayState (:7397): a condition that drops
+    // brings the panel down and RESETS the clock. Rearming from where it stopped would make a
+    // sequence of short pauses add up to five seconds and the panel come up by itself
+    // in the middle of a scene.
     visivel = 0;
     desdeQuando = 0;
   } else {
@@ -66,9 +66,9 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
   if (!visivel && anim < 0.004f) anim = 0.0f;
 }
 
-// Enquanto o painel ainda esta saindo ele continua desenhado, mas ja NAO e
-// visivel para quem pergunta: se fosse, o player manteria os controles
-// recolhidos durante a saida e a barra so voltaria depois do fade.
+// While the panel is still leaving it stays drawn, but is already NOT
+// visible to whoever asks: if it were, the player would keep the controls
+// collapsed during the exit and the bar would only come back after the fade.
 int pausao_visivel(void) { return visivel; }
 
 int pausao_evento(const SDL_Event *e) {
@@ -76,26 +76,26 @@ int pausao_evento(const SDL_Event *e) {
   if (!visivel || !e || e->type != SDL_KEYDOWN) return PAUSAO_LIVRE;
   k = e->key.keysym.sym;
 
-  // O Back NAO e tratado aqui, e essa e uma divergencia deliberada do web. La
-  // (:22138) o Back derruba o painel e ainda segue para a regra seguinte;
-  // aqui o Back e a unica saida da reproducao, e roubar o primeiro toque para
-  // fechar um painel informativo faria a pessoa apertar duas vezes para sair de
-  // um filme. Quem quer sair, sai.
+  // Back is NOT handled here, and that is a deliberate divergence from the web. There
+  // (:22138) Back brings the panel down and still goes on to the next rule;
+  // here Back is the only way out of playback, and stealing the first press to
+  // close an informational panel would make the person press twice to leave
+  // a movie. Whoever wants to leave, leaves.
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) return PAUSAO_LIVRE;
 
   visivel = 0;
   desdeQuando = 0;
 
-  // playerScreen.js:22212 — OK/Play com o painel de pe derruba o painel E
-  // retoma. E o gesto obvio: quem esta olhando a ficha e aperta o centro quer
-  // voltar ao filme, nao so fechar uma caixa.
+  // playerScreen.js:22212 — OK/Play with the panel up brings the panel down AND
+  // resumes. It's the obvious gesture: someone looking at the sheet and pressing the center wants
+  // to go back to the movie, not just close a box.
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
     return PAUSAO_RETOMAR;
 
-  // Qualquer outra tecla (:22218): derruba o painel e devolve os controles. O
-  // relogio dos 5s recomeca sozinho no proximo `pausao_atualizar`, porque
-  // `desdeQuando` foi zerado — que e o `schedulePauseOverlay()` do web.
+  // Any other key (:22218): brings the panel down and gives the controls back. The
+  // 5s clock restarts by itself on the next `pausao_atualizar`, because
+  // `desdeQuando` was zeroed — which is the web's `schedulePauseOverlay()`.
   return PAUSAO_CONSUMIU;
 }
 
@@ -130,7 +130,7 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   alt = (float)lKick.h + 14.0f + (logo ? logoH : (float)lTit.h) + 14.0f;
 
   meta[0] = 0;
-  // O Enhanced mostra apenas ano e codigo do episodio, sem genero/temporadas.
+  // Enhanced shows only the year and the episode code, without genre/seasons.
   if (c->meta[0] && c->meta[0] >= '0' && c->meta[0] <= '9')
     snprintf(meta, sizeof meta, "%.4s", c->meta);
   if (epLinha[0]) {
@@ -159,8 +159,8 @@ void pausao_desenhar(Uint32 agora, float baseY) {
     temEp = 1;
     alt += (float)lEp.h + 14.0f;
   }
-  // x = -1 mede sem desenhar. E o mesmo recurso que detail.c usa para saber a
-  // altura da sinopse antes de decidir o resto da coluna.
+  // x = -1 measures without drawing. It's the same resource detail.c uses to know the
+  // height of the synopsis before deciding the rest of the column.
   if (c->sinopse[0]) {
     hSin = txt_bloco(TXT_DET_SIN, c->sinopse, 214, 216, 222, -1.0f, 0.0f,
                      larg, PAUSAO_LD_SIN, 0.0f, PAUSAO_SIN_LINHAS);
@@ -174,8 +174,8 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   y = (NV_TELA_H - alt) * 0.5f;
   if (y < PAUSAO_TETO) y = PAUSAO_TETO;
 
-  // A sombra cobre a cena inteira, como as duas rampas do CSS. Um unico shader
-  // compoe a queda para a base e para a direita sem custo de blur na GPU da TV.
+  // The shadow covers the whole scene, like the CSS's two ramps. A single shader
+  // composes the fall toward the bottom and the right without the cost of blur on the TV's GPU.
   { GfxRect tela = {0, 0, NV_TELA_W, NV_TELA_H};
     gfx_cor(tela, 0, 0, 0, 0, 0.28f * a);
     gfx_rect(tela, 0, GFX_VEU, 0, 0, 0, 0, 0, 0, 0, 0.72f * a); }
@@ -198,18 +198,18 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   if (temMeta) { txt_desenhar_alpha(lMeta, PAUSAO_X, y, a * 0.72f); y += lMeta.h + 14.0f; }
   if (temEp)   { txt_desenhar_alpha(lEp, PAUSAO_X, y, a * 0.94f); y += lEp.h + 14.0f; }
   if (hSin > 0.0f) {
-    // PASSO ENTRE LINHAS, nao vao entre elas. O valor anterior era 8, e por
-    // isso as duas linhas da sinopse eram desenhadas quase uma sobre a outra —
-    // o "texto embolado" da foto. 40 e o mesmo passo que a pagina de titulo usa
-    // para este estilo (NV_DETW2_LD_SIN).
+    // STEP BETWEEN LINES, not the gap between them. The previous value was 8, and
+    // so the synopsis's two lines were drawn almost on top of each other —
+    // the "tangled text" in the photo. 40 is the same step the title page uses
+    // for this style (NV_DETW2_LD_SIN).
     txt_bloco(TXT_DET_SIN, c->sinopse, 214, 216, 222, PAUSAO_X, y, larg,
               PAUSAO_LD_SIN, a * 0.84f, PAUSAO_SIN_LINHAS);
     y += hSin + 14.0f;
   }
 
-  // ELENCO. Pastilhas so com o NOME, como o .player-pause-cast-chip do web
-  // (:7480) — o papel do personagem esta no CatItem, mas o web nao o mostra
-  // nesta tela e acrescenta-lo dobraria a largura de cada pastilha.
+  // CAST. Chips with only the NAME, like the web's .player-pause-cast-chip
+  // (:7480) — the character's role is in the CatItem, but the web doesn't show it
+  // on this screen and adding it would double the width of each chip.
   if (temCast) {
     float x = PAUSAO_X;
     y += 20.0f;
@@ -219,7 +219,7 @@ void pausao_desenhar(Uint32 agora, float baseY) {
       TxtLinha l = txt_linha(TXT_MINI, c->elenco[i].nome, 240, 241, 246, 255);
       float w = (float)l.w + PAUSAO_CHIP_PAD * 2.0f;
       GfxRect chip;
-      if (x + w > PAUSAO_X + larg) break;   // uma fileira so
+      if (x + w > PAUSAO_X + larg) break;   // a single row
       chip.x = x; chip.y = y; chip.w = w; chip.h = PAUSAO_CHIP_H;
       gfx_cor(chip, 12.0f / PAUSAO_CHIP_H, 1, 1, 1, 0.10f * a);
       txt_desenhar_alpha(l, x + PAUSAO_CHIP_PAD,

@@ -1,171 +1,171 @@
-// Legenda de texto EMBUTIDA num Matroska, colhida por HTTP Range e entregue ao
-// overlay do app — sem baixar o filme (#92, fase 3).
+// Text subtitle EMBEDDED in a Matroska, harvested by HTTP Range and delivered to the
+// app's overlay — without downloading the movie (#92, phase 3).
 //
-// POR QUE EXISTE. O pipeline uMS da LG desenha S_TEXT/ASS como texto corrido:
-// sem posicao, sem cor, e engolindo eventos simultaneos (a fala embaixo e o
-// letreiro em cima). O app ja tem um overlay que entende ASS (legenda.c +
-// player.c), mas so recebia arquivo EXTERNO. O que faltava era obter o TEXTO
-// da faixa de dentro do MKV que ja esta tocando.
+// WHY IT EXISTS. LG's uMS pipeline draws S_TEXT/ASS as running text:
+// no position, no color, and swallowing simultaneous events (the line at the bottom and the
+// sign at the top). The app already has an overlay that understands ASS (legenda.c +
+// player.c), but it only received an EXTERNAL file. What was missing was getting the TEXT
+// of the track from inside the MKV that is already playing.
 //
-// COMO. O spike tests/spike_mkv_ass.py provou que ffmpeg e mkvmerge escrevem
-// um CuePoint POR BLOCO da faixa de legenda, com CueRelativePosition. Entao:
-// SeekHead -> Cues (normalmente no FIM do arquivo) -> CuePoints da faixa ->
-// um Range pequeno por bloco. Custo medido: 0,07 % dos bytes; o custo real e
-// LATENCIA (~2 Ranges por fala), e por isso a colheita e feita A FRENTE DO
-// PLAYHEAD, numa janela de MKVASS_JANELA_SEG segundos, com teto de pedidos
-// por segundo — e nao tudo de uma vez.
+// HOW. The spike tests/spike_mkv_ass.py proved that ffmpeg and mkvmerge write
+// ONE CuePoint PER BLOCK of the subtitle track, with CueRelativePosition. So:
+// SeekHead -> Cues (normally at the END of the file) -> the track's CuePoints ->
+// one small Range per block. Measured cost: 0.07% of the bytes; the real cost is
+// LATENCY (~2 Ranges per line), which is why the harvest is done AHEAD OF THE
+// PLAYHEAD, in a window of MKVASS_JANELA_SEG seconds, with a cap on requests
+// per second — and not all at once.
 //
-// NAO E UM DEMUXER. Nao decodifica nada. Com indice da faixa, le SO os bytes
-// que ele aponta. SEM indice da faixa (mkvmerge --cues none, remux que so
-// indexa o video, CuePoint sem CueRelativePosition) VARRE os Clusters em
-// janelas, pulando o payload das outras faixas — custa banda, e por isso so
-// entra nesse caso e avisa no log (#92: antes era no-go e a faixa voltava ao
-// renderizador da TV, que pisca e corta metade da frase).
+// IT IS NOT A DEMUXER. It decodes nothing. With the track's index, it reads ONLY the bytes
+// it points to. WITHOUT the track's index (mkvmerge --cues none, a remux that only
+// indexes the video, a CuePoint without CueRelativePosition) it SCANS the Clusters in
+// windows, skipping the other tracks' payload — it costs bandwidth, and that is why it only
+// kicks in in that case and warns in the log (#92: before it was a no-go and the track went back to the
+// TV's renderer, which flickers and cuts half the sentence).
 //
-// SIDECAR. Ao terminar (ou ao sair com o que colheu), o corpo ASS ou SRT vai
-// para dados_dir()/mkvass-<hash da url>.ass; na proxima abertura da MESMA URL
-// ele volta de la sem um Range sequer. URL de debrid que muda a cada sessao
-// nao reaproveita — e o preco de nao ter outro identificador do arquivo.
+// SIDECAR. On finishing (or on leaving with what it harvested), the ASS or SRT body goes
+// to dados_dir()/mkvass-<url hash>.ass; on the next opening of the SAME URL
+// it comes back from there without a single Range. A debrid URL that changes every session
+// is not reused — it is the price of having no other identifier for the file.
 //
-// TEMPO. O Start de cada evento e o timestamp do Cluster + o relativo do
-// bloco, em TimestampScale do Segment (1 ms por padrao), contado do INICIO DO
-// ARQUIVO. O posSeg do player vem do currentTime do uMS, que TAMBEM conta do
-// inicio do arquivo — a mesma origem que a legenda externa SRT ja usa e que
-// funciona. Nao ha compensacao de offset: se um dia um arquivo comecar num
-// Cluster com Timestamp != 0 e o uMS reportar 0 ali, o desvio aparece igual
-// para o SRT externo, e o ajuste de "Atraso" da folha e o remedio.
+// TIME. Each event's Start is the Cluster's timestamp + the block's relative,
+// in the Segment's TimestampScale (1 ms by default), counted from the START OF THE
+// FILE. The player's posSeg comes from uMS's currentTime, which ALSO counts from the
+// start of the file — the same origin that the external SRT subtitle already uses and that
+// works. There is no offset compensation: if one day a file starts at a
+// Cluster with Timestamp != 0 and uMS reports 0 there, the drift shows up the same
+// for the external SRT, and the sheet's "Atraso" (delay) adjustment is the remedy.
 //
-// SAMSUNG (Tizen): a URL do AVPlay tambem alimenta este coletor. O overlay usa
-// Range via XHR do rede.c; enquanto coleta, a faixa nativa fica em silencio.
-// Se o servidor/arquivo nao permitir extracao recuperavel, o modulo devolve a
-// faixa ao AVPlay como fallback.
+// SAMSUNG (Tizen): the AVPlay URL also feeds this collector. The overlay uses
+// Range via rede.c's XHR; while it collects, the native track stays silent.
+// If the server/file does not allow recoverable extraction, the module hands the
+// track back to AVPlay as a fallback.
 #ifndef NV_MKVASS_H
 #define NV_MKVASS_H
 
-// Estados. Os >= MKVASS_NOGO sao terminais: a folha mostra o motivo e volta a
-// deixar o pipeline desenhar.
+// States. Those >= MKVASS_NOGO are terminal: the sheet shows the reason and goes back to
+// letting the pipeline draw.
 enum {
   MKVASS_OCIOSO = 0,       // nada pedido
   MKVASS_PREPARANDO,       // lendo cabecalho e Cues
-  MKVASS_COLHENDO,         // indice pronto, colhendo a frente do playhead
-  MKVASS_COMPLETO,         // todos os blocos entregues (ou sidecar completo)
+  MKVASS_COLHENDO,         // index ready, harvesting ahead of the playhead
+  MKVASS_COMPLETO,         // all blocks delivered (or complete sidecar)
   MKVASS_NOGO = 10,
-  MKVASS_NOGO_NAO_MKV = 10, // sem assinatura EBML (MP4, HTML de erro...)
-  MKVASS_NOGO_SEM_RANGE,   // servidor devolveu o inicio do arquivo onde pedimos o fim
-  MKVASS_NOGO_FAIXA,       // a faixa pedida nao e ASS/SSA nem S_TEXT/UTF8
-  MKVASS_NOGO_SEM_INDICE,  // sem Cues, ou sem CuePoint da faixa de legenda
-  MKVASS_NOGO_SEM_REL,     // CuePoints existem mas sem CueRelativePosition
+  MKVASS_NOGO_NAO_MKV = 10, // no EBML signature (MP4, error HTML...)
+  MKVASS_NOGO_SEM_RANGE,   // server returned the start of the file where we asked for the end
+  MKVASS_NOGO_FAIXA,       // the requested track is not ASS/SSA nor S_TEXT/UTF8
+  MKVASS_NOGO_SEM_INDICE,  // no Cues, or no CuePoint for the subtitle track
+  MKVASS_NOGO_SEM_REL,     // CuePoints exist but without CueRelativePosition
   MKVASS_NOGO_REDE,        // Range falhou repetidamente (PASSAGEIRO: timeout, 5xx, 429, 403 com varias conexoes)
-  MKVASS_NOGO_HTTP,        // o servidor RECUSOU de vez (404, 410, 401, 400, 416 no byte 0,
-                           // 403 com uma conexao so) — ver mkvass_ultima_falha
-  MKVASS_NOGO_RESTO        // o servidor recusou o RESTO de um Range cortado (0 bytes, #92
-                           // v1.4.7): PASSAGEIRO, mas com recuo longo (20, 30, 45, 60 s)
+  MKVASS_NOGO_HTTP,        // the server REFUSED for good (404, 410, 401, 400, 416 at byte 0,
+                           // 403 with a single connection) — see mkvass_ultima_falha
+  MKVASS_NOGO_RESTO        // the server refused the REST of a cut-off Range (0 bytes, #92
+                           // v1.4.7): TRANSIENT, but with a long backoff (20, 30, 45, 60 s)
 };
 
-// Comeca a colher a faixa `numeroFaixa` (TrackNumber do Matroska, o mesmo
-// `numero` do VideoFaixa) de `url`, em fio proprio. Substitui qualquer
-// colheita anterior. NAO bloqueia.
+// Starts harvesting track `numeroFaixa` (Matroska's TrackNumber, the same
+// `numero` as VideoFaixa) of `url`, in its own thread. Replaces any
+// previous harvest. Does NOT block.
 void mkvass_iniciar(const char *url, int numeroFaixa);
-// Variante Tizen: usa o ordinal de subtitleTrack publicado pelo AVPlay e o
-// resolve para TrackNumber lendo Tracks antes de consultar os CuePoints.
+// Tizen variant: uses the subtitleTrack ordinal published by AVPlay and
+// resolves it to TrackNumber by reading Tracks before querying the CuePoints.
 void mkvass_iniciar_ordinal(const char *url, int ordinalFaixa);
 
-// Chamar UMA VEZ POR QUADRO com a posicao do player: e o que move a janela de
-// colheita. Barato — so compara e acorda o fio quando a posicao andou.
+// Call ONCE PER FRAME with the player's position: it is what moves the harvest
+// window. Cheap — it only compares and wakes the thread when the position moved.
 void mkvass_passo(double posSeg);
-// A faixa do app so substitui a legenda nativa quando os blocos perto do
-// playhead ja foram publicados. Depois de um seek, volta a 0 ate a nova
-// janela estar pronta; evita silencio e falas que chegam atrasadas da rede.
+// The app's track only replaces the native subtitle when the blocks near the
+// playhead have already been published. After a seek, goes back to 0 until the new
+// window is ready; avoids silence and lines that arrive late from the network.
 int mkvass_janela_pronta(double posSeg, double adianteSeg);
-// Quanto buffer de VIDEO ha a frente do playhead, em segundos; negativo =
-// desconhecido. So a VARREDURA usa: abaixo de 20 s ela pausa, para nao
-// disputar a conexao com o video. Chamar junto com mkvass_passo.
+// How much VIDEO buffer there is ahead of the playhead, in seconds; negative =
+// unknown. Only the SCAN uses it: below 20 s it pauses, so as not to
+// compete for the connection with the video. Call together with mkvass_passo.
 void mkvass_folga(double segundosAFrente);
 
-// Nova tentativa da MESMA url e faixa do ultimo pedido, depois de um no-go
-// passageiro (ver mkvass_recuo_ms). O documento que ja esta no overlay
-// continua em tela: a primeira entrega do fio novo e uma atualizacao, nao uma
-// carga do zero — desde que a legenda ainda seja da mesma geracao.
+// New attempt at the SAME url and track as the last request, after a transient
+// no-go (see mkvass_recuo_ms). The document already in the overlay
+// stays on screen: the new thread's first delivery is an update, not a
+// load from scratch — as long as the subtitle is still of the same generation.
 void mkvass_retomar(void);
-// Igual, para quando a TV esta desenhando POR ENQUANTO (faixas.c): o fio NAO
-// entrega o que ja tinha (sidecar parcial) — so a partir do primeiro bloco
-// NOVO, ou do fim da faixa. Sem isto o overlay religava com o texto antigo por
-// cima da legenda da TV ate a rede voltar de verdade.
+// Same, for when the TV is drawing FOR NOW (faixas.c): the thread does NOT
+// deliver what it already had (partial sidecar) — only from the first NEW
+// block, or the end of the track. Without this the overlay turned back on with the old text
+// on top of the TV's subtitle until the network was really back.
 void mkvass_retomar_segurando(void);
 
-// POLITICA DE QUEDA PARA A TV. Recebe o no-go, quantas tentativas ja foram
-// feitas nesta escolha de faixa e quantas vezes o Range ja foi recusado.
-// Devolve o recuo em ms antes de tentar de novo, ou 0 quando a faixa deve
-// voltar a TV DE VEZ.
-//   PASSAGEIRA (rede, timeout, 5xx, freio do CDN, Range recusado uma vez):
-//     2, 5, 15, 30 s e depois 60 s, SEM LIMITE de tentativas (#92: tres falhas
-//     seguidas devolviam a faixa a TV para sempre, com "falha de rede").
-//   RESTO RECUSADO (MKVASS_NOGO_RESTO): 20, 30, 45 e depois 60 s. O servidor
-//     que recusou continuar um Range cortado recusa de novo 2 s depois.
-//   DEFINITIVA (nao e MKV, codec nao ASS, sem indice, Range recusado de novo,
-//     recusa HTTP definitiva): 0.
-// Quem chama (faixas.c) mantem o overlay do app nas primeiras
-// MKVASS_TENTATIVAS_OVERLAY tentativas; dali em diante a TV desenha POR
-// ENQUANTO e o app segue tentando em segundo plano — quando uma tentativa
-// volta a entregar, a faixa volta ao overlay.
+// FALLBACK-TO-TV POLICY. Receives the no-go, how many attempts have already been
+// made in this track choice and how many times the Range has already been refused.
+// Returns the backoff in ms before trying again, or 0 when the track must
+// go back to the TV FOR GOOD.
+//   TRANSIENT (network, timeout, 5xx, CDN brake, Range refused once):
+//     2, 5, 15, 30 s and then 60 s, with NO LIMIT on attempts (#92: three failures
+//     in a row handed the track to the TV forever, with "network failure").
+//   REST REFUSED (MKVASS_NOGO_RESTO): 20, 30, 45 and then 60 s. The server
+//     that refused to continue a cut-off Range refuses again 2 s later.
+//   DEFINITIVE (not MKV, codec not ASS, no index, Range refused again,
+//     definitive HTTP refusal): 0.
+// The caller (faixas.c) keeps the app's overlay for the first
+// MKVASS_TENTATIVAS_OVERLAY attempts; from there on the TV draws FOR NOW
+// and the app keeps trying in the background — when an attempt
+// delivers again, the track goes back to the overlay.
 #define MKVASS_TENTATIVAS_OVERLAY 2
 long mkvass_recuo_ms(int estado, int falhas, int recusasRange);
 
-// PRE-BUSCA ANTES DO VIDEO (#92, v1.4.7, webOS 25 + Real-Debrid). No registro
-// do relato, todo Range do mkvass feito COM O VIDEO TOCANDO era cortado (77465
-// e 11929 bytes, sempre os mesmos) e o pedido do resto voltava com zero bytes;
-// o video, do mesmo arquivo, tocava. Uma das hipoteses (nao provada) e o CDN
-// limitar conexoes ao mesmo arquivo enquanto o pipeline segura uma. Entao o
-// que a legenda precisa para comecar — cabecalho, Tracks, fontes anexadas,
-// Cues e os blocos dos primeiros minutos — e lido ANTES de a URL ir ao
-// pipeline, com teto de MKVASS_PREBUSCA_MS; vencido o teto o video comeca com
-// o que chegou e o fio segue em segundo plano, como sempre.
+// PREFETCH BEFORE THE VIDEO (#92, v1.4.7, webOS 25 + Real-Debrid). In the reporter's
+// log, every mkvass Range made WITH THE VIDEO PLAYING was cut (77465
+// and 11929 bytes, always the same) and the request for the rest came back with zero bytes;
+// the video, of the same file, played. One hypothesis (not proven) is the CDN
+// limiting connections to the same file while the pipeline holds one. So
+// what the subtitle needs to start — header, Tracks, attached fonts,
+// Cues and the blocks of the first minutes — is read BEFORE the URL goes to the
+// pipeline, with a cap of MKVASS_PREBUSCA_MS; once the cap is reached the video starts with
+// what arrived and the thread continues in the background, as always.
 //
-// `escolher` recebe os idiomas das legendas do arquivo NA ORDEM DAS TrackEntry
-// (a mesma do ordinal) e devolve o ordinal a colher, ou -1. Se a escolhida nao
-// for ASS/SSA nem S_TEXT/UTF8, ou nada casar, o fio termina depois do cabecalho.
-// `fracInicio` (0..1) e onde o player vai retomar, em fracao da duracao: a
-// janela pre-buscada comeca ali (a duracao vem do Info do proprio arquivo).
+// `escolher` receives the languages of the file's subtitles IN TrackEntry ORDER
+// (the same as the ordinal) and returns the ordinal to harvest, or -1. If the chosen one is
+// neither ASS/SSA nor S_TEXT/UTF8, or nothing matches, the thread ends after the header.
+// `fracInicio` (0..1) is where the player will resume, as a fraction of the duration: the
+// prefetched window starts there (the duration comes from the file's own Info).
 //
-// O fio NAO ENTREGA ao overlay enquanto ninguem o adota: quando faixas.c
-// chama mkvass_iniciar_ordinal com a MESMA url e o MESMO ordinal, o fio vivo e
-// ADOTADO — nada e pedido de novo — e a primeira entrega sai na hora. Faixa
-// diferente, mkvass_parar ou outra url encerram a pre-busca.
-// Devolve 1 se a pre-busca comecou.
+// The thread does NOT DELIVER to the overlay while nobody adopts it: when faixas.c
+// calls mkvass_iniciar_ordinal with the SAME url and the SAME ordinal, the live thread is
+// ADOPTED — nothing is requested again — and the first delivery goes out immediately. A different
+// track, mkvass_parar or another url end the prefetch.
+// Returns 1 if the prefetch started.
 #ifndef MKVASS_PREBUSCA_MS
 #define MKVASS_PREBUSCA_MS 4000
 #endif
 typedef int (*MkvassEscolher)(const char *const *idiomas, int n);
 int  mkvass_prebuscar(const char *url, MkvassEscolher escolher, double fracInicio);
-// 0 = nenhuma pre-busca; 1 = correndo; 2 = acabou (pronta, desistiu ou nao
-// havia faixa de texto compativel). O player segura o video ate != 1 ou o teto.
+// 0 = no prefetch; 1 = running; 2 = finished (ready, gave up, or there was no
+// compatible text track). The player holds the video until != 1 or the cap.
 int  mkvass_prebusca_fase(void);
-// Copia do INICIO do arquivo que a pre-busca leu (o mesmo trecho em que a
-// sonda do cabecalho procura Tracks), para a sonda de video.c nao pedir de
-// novo pela rede com o video tocando. 1 se havia; *buf e de quem chama.
-// Com buf ou n NULL so responde se ha, sem copiar.
+// Copy of the START of the file that the prefetch read (the same chunk where the
+// header probe looks for Tracks), so video.c's probe does not request it
+// again over the network while the video plays. 1 if there was one; *buf belongs to the caller.
+// With buf or n NULL it only answers whether there is one, without copying.
 int  mkvass_cabecalho(const char *url, unsigned char **buf, long *n);
-// O pipeline de video esta com a URL aberta? Diagnostico do #92: toda falha
-// de Range diz se aconteceu "com video aberto" ou "antes do video", para o
-// proximo registro separar "o CDN recusa enquanto o video toca" do resto.
+// Does the video pipeline have the URL open? Diagnostic for #92: every Range failure
+// says whether it happened "with the video open" or "before the video", so the
+// next log separates "the CDN refuses while the video plays" from the rest.
 void mkvass_video_aberto(int aberto);
 
-// A ultima falha de Range da colheita atual: codigo HTTP (0 = sem resposta) e
-// da libcurl (28 = prazo; 0 no Tizen). Para o log e o aviso da queda.
+// The last Range failure of the current harvest: HTTP code (0 = no response) and
+// libcurl's (28 = deadline; 0 on Tizen). For the log and the fallback notice.
 void mkvass_ultima_falha(int *http, int *curl);
 
-// Para a colheita e grava o sidecar parcial com o que ja veio. NAO bloqueia:
-// o fio termina sozinho (pode estar no meio de um Range).
+// Stops the harvest and writes the partial sidecar with what already came. Does NOT block:
+// the thread ends on its own (it may be in the middle of a Range).
 void mkvass_parar(void);
 
 int  mkvass_estado(void);
-// 1 quando o estado e um dos no-go.
+// 1 when the state is one of the no-gos.
 int  mkvass_nogo(void);
-// 1 quando a colheita e por VARREDURA dos Clusters (o indice nao apontava os
-// blocos da faixa: sem CuePoint dela, ou sem CueRelativePosition). Custa
-// banda; a folha diz isso ao lado da faixa.
+// 1 when the harvest is by SCANNING the Clusters (the index did not point to the
+// track's blocks: no CuePoint for it, or no CueRelativePosition). It costs
+// bandwidth; the sheet says so next to the track.
 int  mkvass_varredura(void);
-// 1 enquanto ha fio de colheita vivo (o teste espera por isto).
+// 1 while a harvest thread is alive (the test waits on this).
 int  mkvass_ocupado(void);
 
 // Telemetria: Ranges feitos, bytes baixados, blocos colhidos e total de

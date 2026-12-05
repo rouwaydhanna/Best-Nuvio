@@ -1,20 +1,20 @@
 #!/bin/bash
-# Build do spike .tpk (ver tizen-tpk-spike/README.md). Gera quatro pacotes em
-# tizen-tpk-spike/out/, um por faixa de TV:
-#   NvSpikeLegacy (tizen40, api 4)          TVs 2018-2020
-#   NvSpikeNui60  (tizen80, api 6.0)        TVs 2021
-#   NvSpikeNui65  (tizen90, api 6.5)        TVs 2022-2023
-#   NvSpikeNui    (net6.0-tizen8.0, api 8)  TVs 2024+
-# O .tpk sai com a assinatura de desenvolvedor padrao do SDK; o Apps2Samsung
-# reassina por DUID na instalacao (TizenInstallerService.cs, manualResign).
+# Build of the .tpk spike (see tizen-tpk-spike/README.md). Generates four packages in
+# tizen-tpk-spike/out/, one per TV range:
+#   NvSpikeLegacy (tizen40, api 4)          2018-2020 TVs
+#   NvSpikeNui60  (tizen80, api 6.0)        2021 TVs
+#   NvSpikeNui65  (tizen90, api 6.5)        2022-2023 TVs
+#   NvSpikeNui    (net6.0-tizen8.0, api 8)  2024+ TVs
+# The .tpk comes out with the SDK's default developer signature; Apps2Samsung
+# re-signs by DUID at install time (TizenInstallerService.cs, manualResign).
 set -euo pipefail
 cd "$(dirname "$0")/../tizen-tpk-spike"
 
 TIZEN_SDK="${TIZEN_SDK:-$HOME/tizen-studio}"
 BIN="$TIZEN_SDK/tools/arm-linux-gnueabi-gcc-14.2/bin"
-# Headers do Tizen 10 (os fixincludes do gcc-14.2 so casam com ele), mas LINK
-# contra o Tizen 9 (glibc 2.30): linkando no 10 (glibc 2.39) a .so pede
-# pthread_create@GLIBC_2.34 e TV com glibc anterior recusa carregar.
+# Tizen 10 headers (gcc-14.2's fixincludes only match those), but LINK
+# against Tizen 9 (glibc 2.30): linking against 10 (glibc 2.39) the .so asks for
+# pthread_create@GLIBC_2.34 and a TV with an earlier glibc refuses to load it.
 S10="$TIZEN_SDK/platforms/tizen-10.0/tizen/rootstraps/tizen-10.0-device.core"
 S9="$TIZEN_SDK/platforms/tizen-9.0/tizen/rootstraps/tizen-9.0-device.core"
 
@@ -36,8 +36,8 @@ VERSOES="$("$BIN/arm-linux-gnueabi-readelf" -V native/libnvspike.so)"
 if grep -q "GLIBC_2\.3[4-9]" <<<"$VERSOES"; then
   echo "libnvspike.so exige glibc >= 2.34, nao carregaria em TV antiga" >&2; exit 1
 fi
-# Carrega de verdade numa userland ARM softfp com glibc 2.28 (sem TV aqui).
-# Pula so se nao houver Docker; falha de carga derruba o build.
+# Actually loads on an ARM softfp userland with glibc 2.28 (no TV here).
+# Skips only if there is no Docker; a load failure brings the build down.
 if docker info >/dev/null 2>&1; then
   T="$(mktemp -d)"
   cp native/libnvspike.so native/spikebin native/teste/carrega.c "$T/"
@@ -56,9 +56,9 @@ else
 fi
 
 echo "[2/3] dotnet build + tpk"
-# Envio do relatorio: mesmo modo "diagnostico" da build #77 (tools/tizen.sh).
-# NUVIO_DIAG_TOKEN e o DIAG_TOKEN do worker; a URL vem do local.properties.
-# Sem token o app sai com envio desligado e pede foto da tela.
+# Report upload: the same "diagnostico" mode as build #77 (tools/tizen.sh).
+# NUVIO_DIAG_TOKEN is the worker's DIAG_TOKEN; the URL comes from local.properties.
+# Without a token the app goes out with upload disabled and asks for a screen photo.
 PROP="${NUVIO_PROPERTIES:-$(cd .. && cd .. && pwd)/NuvioWeb-0.3.38-beta/local.properties}"
 REC_URL=""
 [ -f "$PROP" ] && REC_URL=$(sed -n 's/^[[:space:]]*NUVIO_REC_URL[[:space:]]*=[[:space:]]*//p' "$PROP" | head -1 | tr -d '\r"')
@@ -89,7 +89,7 @@ done
 
 echo "[3/3] conferindo conteudo"
 for t in out/*.tpk; do
-  # listagem numa variavel: `unzip | grep -q` com pipefail morre de SIGPIPE
+  # listing into a variable: `unzip | grep -q` with pipefail dies of SIGPIPE
   lista="$(unzip -l "$t")"
   grep -q "lib/libnvspike.so" <<<"$lista" || { echo "$t sem lib/libnvspike.so" >&2; exit 1; }
   grep -q "shared/res/.*\.png" <<<"$lista" || { echo "$t sem icone" >&2; exit 1; }

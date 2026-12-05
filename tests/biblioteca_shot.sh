@@ -1,11 +1,11 @@
 #!/bin/bash
-# Capturas da Biblioteca renovada, em BMP, sem interacao e sem rede.
-# Nao entra na suite: precisa de janela GL e de olho humano para julgar.
+# Captures of the renewed Library, as BMP, with no interaction and no network.
+# Not part of the suite: it needs a GL window and a human eye to judge.
 #
 #   bash tests/biblioteca_shot.sh /tmp/nuvio-biblioteca
 #
-# NUVIO_DADOS e uma pasta temporaria e o programa recusa rodar se dados_dir()
-# nao for ela: fixar uma lista GRAVA.
+# NUVIO_DADOS is a temporary folder and the program refuses to run if dados_dir()
+# is not it: pinning a list WRITES.
 set -eu
 cd "$(dirname "$0")/.."
 saida="${1:-/tmp/nuvio-biblioteca}"
@@ -21,7 +21,7 @@ cc "${sources[@]}" tests/biblioteca_shot.c -Isrc -o "$tmp/shot" \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
   -Wno-deprecated-declarations -Wno-macro-redefined
 NUVIO_DADOS="$tmp/dados" "$tmp/shot" "$saida"
-# SEGUNDA VOLTA so para a MEDIDA: comeca em lista, com o cache de textura frio.
-# Ver a nota em tests/biblioteca_shot.c sobre por que uma volta so nao mede.
+# SECOND PASS only for the MEASUREMENT: starts in list, with the texture cache cold.
+# See the note in tests/biblioteca_shot.c on why a single pass does not measure.
 echo "--- segunda volta: lista com o cache frio ---"
 NUVIO_DADOS="$tmp/dados2" "$tmp/shot" "$tmp/descarte" lista | grep "\[arte\]"

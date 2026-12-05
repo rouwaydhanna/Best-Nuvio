@@ -1,14 +1,14 @@
-// Capitulos do Matroska: o parser e EBML escrito a mao e todo erro dele e
-// SILENCIOSO — um deslocamento de um byte devolve zero capitulos, ou pior, um
-// tempo mil vezes errado sem parecer errado. Este teste monta arquivos em
-// memoria com a arvore certa e confere o que sai.
+// Matroska chapters: the parser is hand-written EBML and every error in it is
+// SILENT — a one-byte offset returns zero chapters, or worse, a time a thousand
+// times wrong without looking wrong. This test builds files in memory with
+// the right tree and checks what comes out.
 #include "../src/mkv.h"
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
 
-// mkv.c le por rede; aqui exercitamos o parser pelo caminho publico, entao o
-// teste monta o buffer e chama a funcao interna via include do fonte.
+// mkv.c reads over the network; here we exercise the parser through the public path, so the
+// test builds the buffer and calls the internal function via include of the source.
 #define main mkv_main_nao_usado
 #include "../src/mkv.c"
 #undef main
@@ -31,8 +31,8 @@ static void id4(unsigned long v) {
                       (unsigned char)(v>>8),(unsigned char)v};
   put(b,4);
 }
-// Tamanho em 4 bytes: marcador 0x10 no primeiro, para nao ter que calcular
-// larguras diferentes a cada remendo.
+// Size in 4 bytes: marker 0x10 on the first, so as not to have to compute
+// different widths on every patch.
 static long tam4(void) { long p = n; unsigned char b[4]={0x10,0,0,0}; put(b,4); return p; }
 static void fecha(long p) {
   long v = n - p - 4;
@@ -79,20 +79,20 @@ int main(void) {
       capitulo(1800ULL*1000000000ULL, "Act Two");
       capitulo(5820ULL*1000000000ULL, "End Credits");
     fecha(e); fecha(c); }
-  // Pula o ID e o tamanho do Chapters para entregar o conteudo, como faz
-  // acharTracks quando encontra o elemento.
+  // Skips the ID and size of Chapters to hand over the content, as acharTracks
+  // does when it finds the element.
   k = lerCapitulos(buf + 8, n - 8, caps, MKV_MAX_CAPS);
   ok(k == 3, "tres capitulos lidos");
   ok(k == 3 && caps[0].inicio == 0.0, "primeiro comeca em 0s");
-  // NANOSSEGUNDOS, nao unidades de TimecodeScale: 5820s e 1h37, nao 5,8s.
+  // NANOSECONDS, not TimecodeScale units: 5820s is 1h37, not 5.8s.
   ok(k == 3 && caps[2].inicio > 5819.0 && caps[2].inicio < 5821.0,
      "ultimo em 5820s (nanossegundos, nao escala)");
   ok(k == 3 && !strcmp(caps[2].nome, "End Credits"), "nome do ultimo lido");
 
-  // 2. acharCreditos pelo NOME, mesmo nao sendo o ultimo.
+  // 2. acharCreditos by NAME, even when it is not the last one.
   ok(mkv_creditos_nomeados(caps, k) > 5819.0, "creditos achados pelo nome");
 
-  // 3. Nome em portugues e com acento.
+  // 3. Name in Portuguese and with an accent.
   comeca();
   { long c = abreChapters(); long e;
     id2(0x45B9UL); e = tam4();
@@ -102,8 +102,8 @@ int main(void) {
   k = lerCapitulos(buf + 8, n - 8, caps, MKV_MAX_CAPS);
   ok(k == 2 && mkv_creditos_nomeados(caps, k) > 4199.0, "creditos em portugues com acento");
 
-  // 4. Capitulos SEM nome: acharCreditos nao chuta — quem decide pela posicao
-  //    e video_creditos(), que conhece a duracao.
+  // 4. Chapters WITHOUT a name: acharCreditos does not guess — whoever decides by position
+  //    is video_creditos(), which knows the duration.
   comeca();
   { long c = abreChapters(); long e;
     id2(0x45B9UL); e = tam4();
@@ -114,8 +114,8 @@ int main(void) {
   ok(k == 2, "capitulos sem nome ainda sao lidos");
   ok(mkv_creditos_nomeados(caps, k) == 0.0, "sem nome, nao inventa creditos");
 
-  // 5. Nome que CONTEM a palavra mas nao e o capitulo (ex.: "Credits Roll" e,
-  //    mas "Discredited" tambem casaria com 'credit' — registra o limite).
+  // 5. Name that CONTAINS the word but is not the chapter (e.g. "Credits Roll" is,
+  //    but "Discredited" would also match 'credit' — records the limit).
   comeca();
   { long c = abreChapters(); long e;
     id2(0x45B9UL); e = tam4();
@@ -124,8 +124,8 @@ int main(void) {
   k = lerCapitulos(buf + 8, n - 8, caps, MKV_MAX_CAPS);
   ok(k == 1 && mkv_creditos_nomeados(caps, k) > 119.0, "\"Credits Roll\" casa");
 
-  // 5b. #115: "Opening Credits" no comeco E "End Credits" no fim. Vale o
-  //     ULTIMO: o primeiro punha o painel de relacionados aos 90 s de filme.
+  // 5b. #115: "Opening Credits" at the start AND "End Credits" at the end. The
+  //     LAST one counts: the first put the related panel at 90 s into the movie.
   comeca();
   { long c = abreChapters(); long e;
     id2(0x45B9UL); e = tam4();

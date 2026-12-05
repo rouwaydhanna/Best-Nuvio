@@ -1,15 +1,15 @@
 #!/bin/bash
-# GIF no navegador: o gif_textura NOVO (decode em C, pthread) contra o da 1.4.6
-# (quadro remontado e decodificado pelo navegador no Worker), no Chrome
-# headless, com WebGL e pthreads de verdade. Ver tests/gifbanco_tizen.c.
+# GIF in the browser: the NEW gif_textura (decode in C, pthread) against the 1.4.6 one
+# (frame reassembled and decoded by the browser in the Worker), in headless
+# Chrome, with real WebGL and pthreads. See tests/gifbanco_tizen.c.
 #
 #   bash tests/gifbanco-tizen.sh
-#   NV_GIFBANCO_REF=v1.4.6 bash tests/gifbanco-tizen.sh    # outra base do "antigo"
+#   NV_GIFBANCO_REF=v1.4.6 bash tests/gifbanco-tizen.sh    # another base for the "old" one
 #
-# Imprime uma linha BANCO por GIF e variante, e a linha "[gif] deu a volta" de
-# cada uma. O Chrome do Mac e varias vezes mais rapido que a CPU da AU7000: o
-# que vale daqui e a PROPORCAO entre as duas variantes e o custo no fio
-# principal, nao os milissegundos absolutos.
+# Prints one BANCO line per GIF and variant, and the "[gif] deu a volta" line of
+# each. The Mac's Chrome is several times faster than the AU7000's CPU: what counts here is the
+# RATIO between the two variants and the cost on the main thread, not the
+# absolute milliseconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
@@ -24,9 +24,9 @@ rm -rf "$OUT"; mkdir -p "$OUT/antigo/src" "$OUT/novo/src" "$OUT/antigo/tests" "$
 git show "$REF:src/gif.c" > "$OUT/antigo/src/gif.c"
 git show "$REF:src/gif.h" > "$OUT/antigo/src/gif.h"
 git show "$REF:tools/decodificador.js" > "$OUT/antigo/decodificador.js"
-# O Worker antigo ganha um cronometro: do pedido do quadro ao ImageBitmap
-# composto pronto (decode do navegador + composicao + reducao), por GIF. E o
-# numero que se compara ao "decode X ms por quadro" do fio novo.
+# The old Worker gets a stopwatch: from the frame request to the composed
+# ImageBitmap ready (browser decode + composition + reduction), per GIF. It is the
+# number to compare with the new thread's "decode X ms per frame".
 python3 - "$OUT/antigo/decodificador.js" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()

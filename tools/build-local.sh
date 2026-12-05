@@ -1,7 +1,7 @@
 #!/bin/bash
-# Build de verificacao local no Mac. Existe como arquivo porque o `eval` da
-# linha de comando do FERRAMENTAS.md nao passa pela checagem de isolamento do
-# worktree. Mesmas flags, credenciais vazias (o binario local nao faz login).
+# Local verification build on the Mac. It exists as a file because the `eval` of
+# the FERRAMENTAS.md command line doesn't go through the worktree isolation check.
+# Same flags, empty credentials (the local binary doesn't log in).
 set -e
 cd "$(dirname "$0")/.."
 cc src/*.c -o /tmp/nvbuild -O1 \

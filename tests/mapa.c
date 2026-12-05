@@ -1,8 +1,8 @@
-// Cruzamento do mapa do gosto (src/mapa.c), sem rede e sem GL: as respostas
-// sao recortes no formato real do TMDB, com as armadilhas que importam —
-// "vote_average" de last_episode_to_air antes do da raiz, "name" de
-// created_by[] antes do titulo, e "results" tanto em keywords quanto em
-// recommendations da serie.
+// Crossing of the taste map (src/mapa.c), no network and no GL: the responses
+// are excerpts in the real TMDB format, with the traps that matter —
+// "vote_average" of last_episode_to_air before the root's, "name" of
+// created_by[] before the title, and "results" in both keywords and
+// recommendations of the series.
 #include "mapa.h"
 #include <assert.h>
 #include <stdio.h>
@@ -81,12 +81,12 @@ int main(void) {
   assert(s[0].nGen == 2 && s[0].gen[0].id == 878);
   assert(s[0].nKw == 3);
   assert(s[0].nGente == 3 && s[0].gente[0].direcao == 1 && !strcmp(s[0].gente[0].nome, "Christopher Nolan"));
-  assert(s[0].nRec == 2);   // o sem poster fica de fora
+  assert(s[0].nRec == 2);   // the one without a poster stays out
   assert(s[0].rec[0].nGen == 2 && s[0].rec[0].generos[1] == 878);
 
   assert(mapa_ler_detalhe(FILME_B, 0, &s[1]));
   assert(mapa_ler_detalhe(SERIE_C, 1, &s[2]));
-  // A armadilha de /tv: nome e nota sao os da RAIZ, nao do episodio.
+  // The /tv trap: name and rating are the ROOT's, not the episode's.
   assert(!strcmp(s[2].obra.titulo, "Dark") && s[2].obra.nota == 84);
   assert(!strcmp(s[2].obra.tipo, "series") && s[2].obra.ano == 2017);
   assert(s[2].nKw == 2 && s[2].nRec == 1 && s[2].gente[0].direcao == 1);
@@ -100,7 +100,7 @@ int main(void) {
   mapa_cruzar(s, 3, cred, 1, NULL, 0, &m);
   assert(m.estado == MAPA_CRUZADO && m.nSem == 3);
   assert(m.nPontes >= 2);
-  // A Origem e recomendada pelas duas de Nolan: e a ponte mais forte.
+  // Inception is recommended by both of Nolan's: it is the strongest bridge.
   assert(!strcmp(m.pontes[0].obra.titulo, "A Origem"));
   assert((m.pontes[0].a == 0 && m.pontes[0].b == 1));
   assert(m.pontes[0].elo == MAPA_ELO_TEMA);
@@ -114,19 +114,19 @@ int main(void) {
   assert(!achouOrigem);    // semente nunca volta como sugestao
   assert(m.nFios == 1 && !strcmp(m.fios[0].nome, "Christopher Nolan"));
   assert(m.fios[0].n == 2 && m.fios[0].direcao == 1);
-  // Interestelar ja foi visto: a proxima do fio e o Batman.
+  // Interstellar has already been watched: the next one on the thread is Batman.
   assert(m.fios[0].temProxima && m.fios[0].proxima.tmdb == 155);
   assert(m.nTemas >= 1 && !strcmp(m.temas[0].nome, "viagem no tempo") && m.temas[0].n == 3);
   assert(m.anoMin == 2000 && m.anoMax >= 2017);
-  assert(mapa_tema_nome("wormhole") == NULL);   // sem traducao: nao vira tema
+  assert(mapa_tema_nome("wormhole") == NULL);   // no translation: does not become a theme
 
-  // Titulo ja comecado fora das sementes nao vira ponte.
+  // A title already started outside the seeds does not become a bridge.
   { unsigned v = mapa_hash_titulo("A Origem");
     mapa_cruzar(s, 3, cred, 1, &v, 1, &m);
     for (i = 0; i < m.nPontes; i++) assert(strcmp(m.pontes[i].obra.titulo, "A Origem"));
     for (i = 0; i < m.nSorte; i++) assert(strcmp(m.sorte[i].titulo, "A Origem")); }
 
-  // Uma semente so: ainda ha o que sugerir (a == b).
+  // Only one seed: there is still something to suggest (a == b).
   mapa_cruzar(s, 1, NULL, 0, NULL, 0, &m);
   assert(m.nPontes >= 1 && m.pontes[0].a == 0 && m.pontes[0].b == 0);
 

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Roda o player do alvo Tizen contra um DUBLE de webapis.avplay e imprime a
-# sequencia de chamadas. Ver o cabecalho de tools/teste-avplay.c para o que isto
-# prova e o que nao prova.
+# Runs the Tizen target's player against a DOUBLE of webapis.avplay and prints the
+# sequence of calls. See the header of tools/teste-avplay.c for what this
+# proves and what it doesn't.
 set -e
 cd "$(dirname "$0")/.."
 [ -n "$EMSDK" ] || source ~/emsdk/emsdk_env.sh >/dev/null 2>&1
@@ -10,8 +10,8 @@ LOG=${NUVIO_LOG:-/tmp/nvteste.txt}
 mkdir -p "$SAIDA"
 ENV_D=$(tools/env.sh)
 
-# tools/teste-avplay.c entra AQUI e so aqui. O duble vai por --pre-js, que roda
-# antes do main e portanto antes de video_iniciar procurar webapis.avplay.
+# tools/teste-avplay.c goes in HERE and only here. The double goes through --pre-js, which runs
+# before main and therefore before video_iniciar looks for webapis.avplay.
 eval emcc src/*.c tools/teste-avplay.c -o "$SAIDA/index.html" -O1 -g2 "$ENV_D" \
   -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sUSE_SDL_TTF=2 -sSDL2_IMAGE_FORMATS='["png","jpg"]' \
   -sMAX_WEBGL_VERSION=1 -sINITIAL_MEMORY=402653184 \

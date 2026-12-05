@@ -1,7 +1,7 @@
 #!/bin/bash
-# Capturas da Busca para revisao visual. A compilacao exclui novidades1312.c
-# porque o pacote de trabalho atual tem esse arquivo em edicao por outro agente;
-# os simbolos da tela ficam neutros neste harness e nenhuma fonte e revertida.
+# Search captures for visual review. The build excludes novidades1312.c
+# because the current work package has that file under edit by another agent;
+# the screen's symbols are left neutral in this harness and no source is reverted.
 set -eu
 cd "$(dirname "$0")/.."
 saida="${1:-/tmp/nuvio-busca}"
@@ -26,8 +26,8 @@ void novidades1312_evento(const void *e) { (void)e; }
 EOF
 dados="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-busca-dados-XXXXXX")"
 NUVIO_DADOS="$dados" "$tmp/shot" "$saida"
-# JPEG de 1400 px para olhar: o BMP de 1920x1080 tem 8 MB e nao abre em todo
-# visualizador. So no Mac (sips).
+# 1400 px JPEG to look at: the 1920x1080 BMP is 8 MB and does not open in every
+# viewer. Mac only (sips).
 if command -v sips >/dev/null 2>&1; then
   for b in "$saida"-*.bmp; do
     sips -s format jpeg -Z 1400 "$b" --out "${b%.bmp}.jpg" >/dev/null

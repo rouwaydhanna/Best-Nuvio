@@ -1,4 +1,4 @@
-// Captura isolada do toast da Central de avisos, sem rede ou estado real.
+// Isolated capture of the Notifications Center toast, with no network or real state.
 #include "avisos.h"
 #include "ajustes.h"
 #include "gfx.h"
@@ -11,8 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// A inclusao deixa o teste acionar o mesmo evento interno que chega de agenda,
-// atualizacao ou recomendacao, sem criar API publica so para fotografia.
+// The include lets the test trigger the same internal event that arrives from agenda,
+// update or recommendation, without creating a public API just for photography.
 #include "../src/avisos.c"
 
 static void captura(const char *nome, SDL_Window *win) {
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     Uint32 agora = SDL_GetTicks();
     avisos_atualizar(1.0f / 60.0f, agora);
     tex_novo_quadro();
-    tex_bombear(3);   /* o sino agora e PNG: sobe como as outras texturas */
+    tex_bombear(3);   /* the bell is now PNG: it goes up like the other textures */
     SDL_Delay(20);
     glClearColor(0.025f, 0.025f, 0.03f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);

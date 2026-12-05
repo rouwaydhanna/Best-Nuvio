@@ -1,85 +1,85 @@
-// Cartao de NOVIDADES DA 1.1 — sete paginas, uma por assunto.
+// Card of NOVIDADES OF 1.1 — seven pages, one per topic.
 //
-// POR QUE EXISTE: a 1.1 nao e "mais uma tela". Ela traz a Agenda, as listas da
-// Biblioteca, os paineis da pagina do titulo, a pergunta de consentimento do
-// Social e a atualizacao pelo proprio app — e, junto com isso, mexe em coisas
-// que dependem do APARELHO: o que cada botao colorido faz (ou nao faz) em cada
-// controle, o que o pacote do Tizen nao consegue, o que muda com e sem o
-// Homebrew Channel, e ate onde este binario alcanca em webOS 3, 4 e 5+. O dono
-// pediu isso de uma vez: "um modal quando entrar no app dizendo do update novo
-// para 1.1, explica tudo, lembrando da diferenca de botoes".
+// WHY IT EXISTS: 1.1 is not "just another screen". It brings the Agenda, the Biblioteca
+// lists, the title page's panels, the Social consent
+// question and updating through the app itself — and, along with that, it touches things
+// that depend on the DEVICE: what each colored button does (or does not do) on each
+// remote, what the Tizen package cannot do, what changes with and without the
+// Homebrew Channel, and even how far this binary reaches on webOS 3, 4 and 5+. The owner
+// asked for all of it at once: "a modal when entering the app saying about the new update
+// to 1.1, explains everything, reminding about the difference in buttons".
 //
-// IRMAO DE recintro.c E DE novidades.c: mesma anatomia (cartao central sobre a
-// home, figura a esquerda, quatro linhas de recurso a direita, arquivo-marca na
-// pasta de dados, esquerda/direita andam, tres... aqui SETE pontos dizem onde a
-// pessoa esta). Quem ja viu um dos outros sabe ler este sem aprender nada.
+// SIBLING OF recintro.c AND novidades.c: same anatomy (central card over the
+// home, figure on the left, four feature lines on the right, marker file in the
+// data folder, left/right move, three... here SEVEN dots say where the
+// person is). Whoever has seen one of the others knows how to read this one without learning anything.
 //
-// SETE PAGINAS E NAO UMA LONGA. A regra e a de recintro.c levada a serio: um
-// cartao de TV e lido em pe, e uma pagina que precisa de mais de quatro linhas
-// virou folheto. Cada pagina aqui responde UMA pergunta ("o que e a Agenda?",
-// "o que o botao amarelo faz?"), e a que nao coubesse em quatro linhas foi
-// cortada, nao espremida.
+// SEVEN PAGES AND NOT ONE LONG ONE. The rule is recintro.c's taken seriously: a
+// TV card is read standing up, and a page that needs more than four lines
+// became a brochure. Each page here answers ONE question ("what is the Agenda?",
+// "what does the yellow button do?"), and the one that did not fit in four lines was
+// cut, not squeezed.
 //
-// O OK AVANCA, e so fecha na ULTIMA — a mesma decisao de recintro.c, pela mesma
-// razao: num cartao de varias paginas o OK que fecha e uma armadilha, porque o
-// gesto mais natural do controle apagaria seis telas que a pessoa nunca saberia
-// que existiam. Voltar fecha em qualquer ponto; ninguem e obrigado a ler tudo.
+// OK ADVANCES, and only closes on the LAST — the same decision as recintro.c, for the same
+// reason: in a multi-page card an OK that closes is a trap, because the
+// remote's most natural gesture would erase six screens that the person would never know
+// existed. Back closes at any point; nobody is obliged to read everything.
 //
-// A MARCA E POR CONTEUDO, nao por versao. "novidades-11.txt" cobre ESTA rodada.
-// Nao reaproveita e nao sobrescreve "novidades-guia.txt": quem viu o cartao do
-// Guia de TV nao ve aquele de novo, e quem nunca viu nenhum dos dois recebe
-// so este.
+// THE MARKER IS PER CONTENT, not per version. "novidades-11.txt" covers THIS round.
+// It does not reuse and does not overwrite "novidades-guia.txt": whoever saw the TV
+// Guide card does not see that one again, and whoever never saw either receives
+// only this one.
 //
-// NENHUMA FIGURA E IMAGEM. Nao ha renderizador de SVG neste app (ver gfx.h), e
-// o orcamento de textura ja vive encostado no teto na TV do dono (tex_cache.c).
-// Entao cada pagina desenha uma MINIATURA da tela de verdade com as primitivas
-// dela: a linha do tempo sai com o eixo, o no e o numeral de agendaui.c; a
-// curva de qualidade sai com a MESMA tecnica de serieaud.c (o shader nao tem
-// rotacao, entao poligonal e sequencia de retangulos verticais); a barra de
-// progresso sai com o trilho e o cheio de atualizacao.c; e os rotulos dentro
-// das miniaturas sao as chaves de i18n que aquelas telas ja usam ("Exibição",
-// "Lista", "Atualizar agora"), nunca texto novo — assim a figura nao pode
-// divergir da tela em outro idioma.
+// NO FIGURE IS AN IMAGE. There is no SVG renderer in this app (see gfx.h), and
+// the texture budget already lives pressed against the cap on the owner's TV (tex_cache.c).
+// So each page draws a MINIATURE of the real screen with its primitives:
+// the timeline comes out with agendaui.c's axis, node and numeral; the quality
+// curve comes out with the SAME technique as serieaud.c (the shader has no
+// rotation, so a polyline is a sequence of vertical rectangles); the progress
+// bar comes out with atualizacao.c's track and fill; and the labels inside
+// the miniatures are the i18n keys those screens already use ("Exibição",
+// "Lista", "Atualizar agora"), never new text — so the figure cannot
+// diverge from the screen in another language.
 //
-// TODA AFIRMACAO SOBRE APARELHO FOI CONFERIDA NO CODIGO ANTES DE SER ESCRITA, e
-// as que nao passaram no teste ficaram de fora. Onde a fonte esta:
-//   botao vermelho   registro.c:26 (scancode 486) e tools/tizen-shell.html:546
-//                    (403 vira F9 sintetico). registro.c:19-24 diz que a
-//                    CHEGADA da tecla na LG nunca foi confirmada — e por isso a
-//                    pagina 6 diz isso, em vez de prometer.
-//   botao verde      so existe no shell do Tizen (tizen-shell.html:522), e
-//                    nunca chega ao C. Na LG nao ha scancode 487 em src/.
-//   botao amarelo    registrado no Tizen (tizen-shell.html:349) e SEM TRATADOR
-//                    em lugar nenhum. Nao faz nada nas duas.
-//   botao azul       NV_SCANCODE_BLUE 489 (layout.h:87) — app.c:405, app.c:460,
-//                    player.c:1285, guia.c:575. No Tizen quem faz isso e
-//                    CANAL + (tizen-shell.html:529), e salvosintro.c:296 ja
-//                    escreve "CANAL +" sob __EMSCRIPTEN__.
-//   sem root         atualizacao.c:266-272 — o app grava com uid 5152,
-//                    /usr/bin/luna-send e rwx------ root, e o que sobra e o
-//                    luna-send-pub falando com o Homebrew Channel. E ele que
-//                    baixa os 36 MB, nao nos (atualizacao.c:273).
-//   sem instalador   temInstalador() (atualizacao.c:349) abre o appinfo.json do
-//                    hbchannel; sem ele o cartao perde os botoes e fica so com
-//                    o endereco (atualizacao.c:536).
-//   Tizen            AT_INSTALA 0 (atualizacao.c:70) — la o cartao e sempre so
-//                    aviso; sem selo de HDR/Dolby (video_tizen.c:846) e sem o
-//                    zoom que corta a barra preta (video_tizen.c:68).
-//   webOS 3/4/5+     README.md:19-99. A 4 e MEDIDA (C9, 60 fps); a 5+ e
-//                    RELATADA por quem tem (issue #26, B4 de 2024); a 3 e um
-//                    pacote separado do ramo webos3. ATUALIZADO em 16/09: o
-//                    README ainda diz "ninguem aqui tem uma webOS 3", o que
-//                    continua verdade, mas ja NAO e a unica evidencia — um
-//                    testador rodou numa 3.4.3 e relatou, e quatro
-//                    pre-releases (exp.1..exp.4) sairam do que ele achou. Por
-//                    isso a linha desta pagina diz "relatado", o mesmo nivel
-//                    da webOS 5+, e nao "experimental": os dois casos sao a
-//                    mesma coisa — funciona no aparelho de outra pessoa, nao
-//                    no meu. O que ninguem aqui tem
-//                    aparelho. A pagina 7 usa essas tres palavras de proposito.
+// EVERY CLAIM ABOUT A DEVICE WAS CHECKED IN THE CODE BEFORE BEING WRITTEN, and
+// the ones that failed the test were left out. Where the source is:
+//   red button       registro.c:26 (scancode 486) and tools/tizen-shell.html:546
+//                    (403 becomes a synthetic F9). registro.c:19-24 says the
+//                    ARRIVAL of the key on LG was never confirmed — and that is why
+//                    page 6 says so, instead of promising.
+//   green button     only exists in the Tizen shell (tizen-shell.html:522), and
+//                    never reaches C. On LG there is no scancode 487 in src/.
+//   yellow button    registered on Tizen (tizen-shell.html:349) and WITH NO HANDLER
+//                    anywhere. It does nothing on either.
+//   blue button      NV_SCANCODE_BLUE 489 (layout.h:87) — app.c:405, app.c:460,
+//                    player.c:1285, guia.c:575. On Tizen what does this is
+//                    CHANNEL + (tizen-shell.html:529), and salvosintro.c:296 already
+//                    writes "CANAL +" under __EMSCRIPTEN__.
+//   no root          atualizacao.c:266-272 — the app writes as uid 5152,
+//                    /usr/bin/luna-send is rwx------ root, and what is left is
+//                    luna-send-pub talking to the Homebrew Channel. It is the one
+//                    that downloads the 36 MB, not us (atualizacao.c:273).
+//   no installer     temInstalador() (atualizacao.c:349) opens hbchannel's appinfo.json;
+//                    without it the card loses the buttons and is left with only
+//                    the address (atualizacao.c:536).
+//   Tizen            AT_INSTALA 0 (atualizacao.c:70) — there the card is always just a
+//                    notice; no HDR/Dolby badge (video_tizen.c:846) and no
+//                    zoom that cuts the black bar (video_tizen.c:68).
+//   webOS 3/4/5+     README.md:19-99. 4 is MEASURED (C9, 60 fps); 5+ is
+//                    REPORTED by those who have one (issue #26, B4 from 2024); 3 is a
+//                    separate package from the webos3 branch. UPDATED on 16/09: the
+//                    README still says "nobody here has a webOS 3", which
+//                    remains true, but is no longer the only evidence — a
+//                    tester ran it on a 3.4.3 and reported, and four
+//                    pre-releases (exp.1..exp.4) came out of what he found. That is
+//                    why this page's line says "relatado" (reported), the same level
+//                    as webOS 5+, and not "experimental": the two cases are the
+//                    same thing — it works on someone else's device, not
+//                    on mine. What nobody here has is
+//                    the device. Page 7 uses these three words on purpose.
 //
-// O QUE NAO ENTROU, por nao ter sido possivel confirmar: qualquer numero de
-// desempenho fora da C9, e a promessa de que o vermelho abre o painel numa LG.
+// WHAT DID NOT GO IN, for being impossible to confirm: any performance number
+// outside the C9, and the promise that red opens the panel on an LG.
 #include "novidades11.h"
 #include "agendaui.h"
 #include "dados.h"
@@ -96,8 +96,8 @@
 
 #define N11_ARQ "novidades-11.txt"
 
-// Mesma geometria de novidades.c e recintro.c — a familia de anuncios fica
-// reconhecivel de longe, e quem ja viu um sabe onde olhar neste.
+// Same geometry as novidades.c and recintro.c — the family of announcements
+// is recognizable from afar, and whoever has seen one knows where to look in this one.
 #define N11_W        1440.0f
 #define N11_H         800.0f
 #define N11_X        ((NV_TELA_W - N11_W) * 0.5f)
@@ -118,9 +118,9 @@ static float entrada, passo = 1.0f;
 
 int novidades11_aberto(void) { return aberto; }
 
-// Grava a marca. Sem pasta gravavel isto e no-op e o cartao volta no proximo
-// arranque; e honesto, e dados.c ja disse no log por que nao ha pasta. Mesma
-// escolha de novidades.c e de recintro.c.
+// Writes the marker. Without a writable folder this is a no-op and the card comes back on the next
+// startup; that is honest, and dados.c already said in the log why there is no folder. Same
+// choice as novidades.c and recintro.c.
 static void marcarVisto(void) { dados_gravar(N11_ARQ, "1\n"); }
 
 void novidades11_abrir(int pag) {
@@ -154,10 +154,10 @@ static void ir(int d) {
   if (nova < 0 || nova >= N11_PAGINAS) return;
   pagina = nova;
   sentido = d;
-  // COM ANIMACOES REDUZIDAS A PAGINA TROCA SECA. O deslize existe para dizer
-  // "voce andou"; quem desliga animacao continua sabendo disso pelos pontos do
-  // rodape, e um conteudo que aparece deslocado e meio transparente e
-  // exatamente o que esse ajuste pede para nao acontecer.
+  // WITH REDUCED ANIMATIONS THE PAGE SWAPS DRY. The slide exists to say
+  // "you moved"; whoever turns off animation still knows that from the footer
+  // dots, and content that appears shifted and half transparent is
+  // exactly what that setting asks not to happen.
   passo = ajustes_animacoes_reduzidas() ? 1.0f : 0.0f;
 }
 
@@ -167,7 +167,7 @@ void novidades11_evento(const SDL_Event *e) {
   k = e->key.keysym.sym;
   if (k == SDLK_LEFT)  { ir(-1); return; }
   if (k == SDLK_RIGHT) { ir(+1); return; }
-  // OK AVANCA ATE A ULTIMA, e la fecha. Ver a nota no topo.
+  // OK ADVANCES UNTIL THE LAST, and closes there. See the note at the top.
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     if (pagina < N11_PAGINAS - 1) ir(+1);
     else fechar();
@@ -178,8 +178,8 @@ void novidades11_evento(const SDL_Event *e) {
     fechar();
     return;
   }
-  // CIMA/BAIXO ficam engolidos: nao ha o que focar, e vazar a tecla para a home
-  // moveria o foco dela debaixo do cartao. Mesma regra de novidades.c.
+  // UP/DOWN are swallowed: there is nothing to focus, and leaking the key to the home would
+  // move its focus from under the card. Same rule as novidades.c.
 }
 
 void novidades11_atualizar(float dt, Uint32 agora) {
@@ -191,33 +191,32 @@ void novidades11_atualizar(float dt, Uint32 agora) {
                        aberto ? N11_ABRIR_MS : N11_FECHAR_MS);
 }
 
-// --- PRIMITIVAS ---------------------------------------------------------------
+// --- PRIMITIVES ---------------------------------------------------------------
 //
-// A poligonal e a MESMA TECNICA de serieaud.c: o shader nao tem rotacao, entao
-// um trecho inclinado vira uma sequencia de retangulos verticais que se cobrem.
-// Copiada e nao chamada de la porque la ela e `static` e vive junto do painel
-// de verdade — e esta miniatura nao deve poder quebrar aquele arquivo.
-// A CURVA DO ARCO DE QUALIDADE — suave e continua, e as duas palavras custam
-// coisas diferentes.
+// The polyline is the SAME TECHNIQUE as serieaud.c's: the shader has no rotation, so
+// a slanted stretch becomes a sequence of overlapping vertical rectangles.
+// Copied and not called from there because there it is `static` and lives next to the
+// real panel — and this miniature must not be able to break that file.
+// THE QUALITY ARC CURVE — smooth and continuous, and the two words cost
+// different things.
 //
-// CONTINUA: a versao anterior desenhava cada trecho como uma PILHA DE ATE 10
-// retangulos horizontais. Dez degraus para cobrir 60 px de queda sao degraus de
-// 6 px, e a 3 metros aquilo nao le como linha: le como escada. O dono viu na
-// captura. Aqui o passo e de 1 px em x, e cada amostra e um retangulo que vai
-// do y desta amostra ao y da proxima — com 1 px de passo os degraus somem
-// dentro da propria espessura do traco.
+// CONTINUOUS: the previous version drew each stretch as a STACK OF UP TO 10
+// horizontal rectangles. Ten steps to cover a 60 px drop are 6 px steps,
+// and at 3 meters that does not read as a line: it reads as a staircase. The owner saw it in
+// the capture. Here the step is 1 px in x, and each sample is a rectangle that goes
+// from this sample's y to the next one's — with a 1 px step the steps vanish
+// inside the stroke's own thickness.
 //
-// SUAVE: mesmo com passo de 1 px, ligar os pontos com RETAS deixa um bico em
-// cada episodio. Catmull-Rom passa exatamente pelos pontos (nao e aproximacao,
-// como Bezier: a nota do episodio 4 continua sendo desenhada na altura da nota
-// do episodio 4) e chega neles com a tangente dada pelos vizinhos, entao o bico
-// vira inflexao. Nas pontas o ponto e espelhado, senao a curva entra e sai reta
-// e a primeira e a ultima subida ficam diferentes das do meio.
+// SMOOTH: even with a 1 px step, connecting the points with STRAIGHT LINES leaves a kink at
+// each episode. Catmull-Rom passes exactly through the points (it is not an approximation,
+// like Bezier: the episode 4 rating is still drawn at the height of the episode 4
+// rating) and arrives at them with the tangent given by the neighbors, so the kink
+// becomes an inflection. At the ends the point is mirrored, otherwise the curve enters and leaves straight
+// and the first and last rise differ from the middle ones.
 //
-// NAO E O `alt` QUE MANDA no custo: sao ~330 retangulos por curva, todos
-// gfx_cor sem textura, e o painel de imagens da C9 ja mede o custo de
-// preenchimento como o recurso escasso. Se um dia isto pesar, o lugar de
-// economizar e o passo (2 px ainda le como linha), nao o numero de pontos.
+// IT IS NOT `alt` THAT DRIVES the cost: it is ~330 rectangles per curve, all
+// gfx_cor without texture, and the C9's image panel already measures fill cost
+// as the scarce resource. If one day this weighs, the place to save is the step (2 px still reads as a line), not the number of points.
 static float cr1(float p0, float p1, float p2, float p3, float t) {
   float t2 = t * t, t3 = t2 * t;
   return 0.5f * ((2.0f * p1) + (-p0 + p2) * t +
@@ -238,8 +237,8 @@ static void curva(float x0, float passoX, const float *ys, int n, float esp,
     int i0, i3;
     if (i > n - 2) { i = n - 2; t = 1.0f; }
     i0 = i - 1; i3 = i + 2;
-    // ESPELHAR a ponta em vez de repetir o extremo: repetindo, a tangente de
-    // entrada nasce zero e o primeiro trecho sai horizontal.
+    // MIRROR the end instead of repeating the extreme: repeating, the entry
+    // tangent is born zero and the first stretch comes out horizontal.
     yv = cr1(i0 < 0 ? 2.0f * ys[0] - ys[1] : ys[i0], ys[i], ys[i + 1],
              i3 > n - 1 ? 2.0f * ys[n - 1] - ys[n - 2] : ys[i3], t);
     { float cx = x0 + (float)(k - 1) / (float)amostras * largura;
@@ -257,17 +256,17 @@ static void disco(float cx, float cy, float d, float r, float g, float b,
   gfx_cor(p, 0.5f, r, g, b, a);
 }
 
-// Barra de texto falso. Toda figura daqui usa isto para o que e PROSA na tela
-// de verdade — escrever texto de mentira numa miniatura de 0,3 de escala da
-// uma linha ilegivel que o olho tenta ler e nao consegue, que e pior que uma
-// barra que ninguem tenta ler.
+// Fake-text bar. Every figure here uses this for what is PROSE on the real
+// screen — writing fake text on a miniature at 0.3 scale gives
+// an illegible line that the eye tries to read and cannot, which is worse than a
+// bar nobody tries to read.
 static void barra(float x, float y, float w, float h, float lum, float a) {
   gfx_cor((GfxRect){ x, y, w, h }, 0.5f, lum, lum + 0.01f, lum + 0.05f, a);
 }
 
-// A pilula de foco desta familia: superficie CLARA preenchida, sem anel. Quem
-// desenha texto por cima usa 17,17,17. Ver a nota de FOCO em agendaui.c.
-// Tinta que contrasta com a pilula de foco (0..255).
+// This family's focus pill: FILLED light surface, no ring. Whoever
+// draws text on top uses 17,17,17. See the FOCO note in agendaui.c.
+// Ink that contrasts with the focus pill (0..255).
 static int tintaFoco(void) { float r,g,b; return (int)(ajustes_acento_tinta(&r,&g,&b)*255.0f+0.5f); }
 static void focoPilula(GfxRect r, float raioPx, float a) {
   float fr, fg, fb;
@@ -275,17 +274,17 @@ static void focoPilula(GfxRect r, float raioPx, float a) {
   gfx_cor(r, raioPx / (r.w < r.h ? r.w : r.h), fr, fg, fb, a);
 }
 
-// --- FIGURA 1: a linha do tempo da Agenda -------------------------------------
+// --- FIGURE 1: the Agenda timeline -------------------------------------------
 //
-// As tres colunas de agendaui.c em miniatura: ESTACAO (numeral do dia + dia da
-// semana), EIXO com um no por serie, e CONTEUDO. O numeral e o no ficam no
-// MESMO y, que e o que faz a coluna ler como calendario em vez de rotulo — se
-// esta miniatura perder isso, ela vira a "pilha de pilulas" que aquela tela
-// deixou de ser.
+// agendaui.c's three columns in miniature: SEASON (day numeral + weekday),
+// AXIS with one node per series, and CONTENT. The numeral and the node stay at the
+// SAME y, which is what makes the column read as a calendar instead of a label — if
+// this miniature loses that, it becomes the "stack of pills" that screen
+// stopped being.
 //
-// O DESPERTADOR E O DE VERDADE: agendaui_despertador, a mesma funcao que a tela
-// e o cartao de lembrete chamam. Redesenha-lo aqui a mao seria um segundo
-// despertador com o mesmo nome, livre para divergir do primeiro.
+// THE ALARM CLOCK IS THE REAL ONE: agendaui_despertador, the same function that the screen
+// and the reminder card call. Redrawing it here by hand would be a second
+// alarm clock with the same name, free to diverge from the first.
 static void figAgenda(float x, float y, float a, Uint32 agora) {
   static const char *DIA[3] = { "16", "17", "19" };
   const float passoY = 104.0f, eixoX = x + 92.0f, cx = x + 132.0f;
@@ -294,12 +293,12 @@ static void figAgenda(float x, float y, float a, Uint32 agora) {
   int i;
   agendaui_cor_lembrete(1, 0, &cr, &cg, &cb);
 
-  // O eixo inteiro primeiro, para os nos caírem por cima dele.
+  // The whole axis first, so the nodes fall on top of it.
   //
-  // RAIO ZERO, e isto foi PAGO numa captura: num retangulo de 3 px de largura
-  // por 232 de altura o SDF arredondado com raio 0,5 erodiu a barra inteira e
-  // sobrou uma lasca de 50 px na altura do segundo no. Linha fina e retangulo
-  // reto — e o que serieaud.c ja faz na poligonal dele.
+  // ZERO RADIUS, and this was PAID FOR in a capture: on a rectangle 3 px wide
+  // by 232 tall the rounded SDF with radius 0.5 eroded the whole bar and
+  // left a 50 px sliver at the height of the second node. A thin line is a
+  // straight rectangle — and it is what serieaud.c already does in its polyline.
   gfx_cor((GfxRect){ eixoX - 2.0f, y + 16.0f, 4.0f, passoY * 2.0f + 28.0f },
           0.0f, 0.34f, 0.35f, 0.41f, a * 0.95f);
 
@@ -310,8 +309,8 @@ static void figAgenda(float x, float y, float a, Uint32 agora) {
     GfxRect linha = { cx, ry, cw, 84.0f };
     float lumTexto = foco ? 0.10f : 0.46f;
 
-    // ESTACAO: o numeral e texto de verdade (digito nao precisa de traducao) e
-    // a palavra "hoje" so na primeira, como na tela.
+    // SEASON: the numeral is real text (a digit needs no translation) and
+    // the word "hoje" (today) only on the first, as on the screen.
     { TxtLinha t = txt_linha(TXT_TITULO3, DIA[i],
                              foco ? 240 : 150, foco ? 242 : 154,
                              foco ? 248 : 165, 255);
@@ -324,21 +323,21 @@ static void figAgenda(float x, float y, float a, Uint32 agora) {
       txt_desenhar_alpha(t, eixoX - 30.0f - (float)t.w, ny + 20.0f, a * 0.95f);
     }
 
-    // LINHA FOCADA: superficie clara PREENCHIDA e so na coluna do conteudo.
-    // Preenchendo ate o eixo, o eixo e o numeral sumiriam dentro dela — e o
-    // defeito que agendaui.c descreve e evita.
+    // FOCUSED ROW: FILLED light surface and only on the content column.
+    // Filling all the way to the axis, the axis and the numeral would vanish inside it — and that is the
+    // defect agendaui.c describes and avoids.
     if (foco) focoPilula(linha, 14.0f, a);
 
-    // NO do eixo: cheio e maior na estreia de hoje. Os outros dois precisam
-    // vencer o proprio eixo em que estao — a 11 px e 0,42 eles sumiam dentro
-    // da linha.
+    // Axis NODE: filled and larger on today's premiere. The other two must
+    // beat the very axis they sit on — at 11 px and 0.42 they vanished inside
+    // the line.
     disco(eixoX, ny, foco ? 20.0f : 14.0f,
           foco ? cr : 0.56f, foco ? cg : 0.58f, foco ? cb : 0.64f, a);
 
-    // CONTEUDO: cartaz 2:3 e tres barras (titulo, episodio, apoio).
-    // O CARTAZ DA LINHA FOCADA E ESCURO, e nao claro: a 0,80 sobre a pilula de
-    // 0,961 ele virava um fantasma — a mesma pedra que recintro.c documenta
-    // ("o cartaz da linha focada SUMIA dentro do proprio foco").
+    // CONTENT: 2:3 poster and three bars (title, episode, support).
+    // THE FOCUSED ROW'S POSTER IS DARK, not light: at 0.80 over the 0.961
+    // pill it became a ghost — the same stumbling block that recintro.c documents
+    // ("the focused row's poster VANISHED inside the focus itself").
     gfx_cor((GfxRect){ cx + 14.0f, ry + 12.0f, 40.0f, 60.0f }, 0.16f,
             foco ? 0.62f : 0.175f, foco ? 0.62f : 0.180f,
             foco ? 0.66f : 0.205f, a);
@@ -349,25 +348,25 @@ static void figAgenda(float x, float y, float a, Uint32 agora) {
     barra(cx + 68.0f, ry + 54.0f, (cw - 160.0f) * (0.46f + 0.08f * (float)i),
           8.0f, foco ? 0.42f : 0.28f, a * 0.85f);
 
-    // DESPERTADOR: so nas duas com lembrete ligado, como na tela.
+    // ALARM CLOCK: only on the two with the reminder on, as on the screen.
     if (i != 1) {
       GfxRect ic = { cx + cw - 56.0f, ry + 24.0f, 36.0f, 36.0f };
       float dr = cr, dg = cg, db = cb;
-      // Sobre a pilula clara o esmeralda cheio some; agendaui_cor_lembrete ja
-      // devolve a variante escura quando o fundo e claro (segundo argumento).
+      // Over the light pill the full emerald vanishes; agendaui_cor_lembrete already
+      // returns the dark variant when the background is light (second argument).
       if (foco) agendaui_cor_lembrete(1, 1, &dr, &dg, &db);
       agendaui_despertador(ic, 1, dr, dg, db, a, agora, 0);
     }
   }
 }
 
-// --- FIGURA 2: a Biblioteca em exibicao de LISTA ------------------------------
+// --- FIGURE 2: the Biblioteca in LIST view ----------------------------------
 //
-// Em cima a faixa de tres seletores de biblioteca.c, com o do meio em foco; a
-// pilula traz o ROTULO e o VALOR de verdade ("Exibição" / "Lista"), que sao as
-// chaves daquela tela — em ingles a figura muda junto com ela. Embaixo, tres
-// linhas da exibicao nova (miniatura 2:3 a esquerda, linha inteira preenchida
-// no foco), que e a diferenca que a pagina anuncia.
+// On top the strip of three library selectors from biblioteca.c, with the middle one focused; the
+// pill carries the real LABEL and VALUE ("Exibição" / "Lista"), which are the
+// keys of that screen — in English the figure changes along with it. Below, three
+// rows of the new view (2:3 thumbnail on the left, whole row filled
+// on focus), which is the difference the page announces.
 static void figListas(float x, float y, float a) {
   const float pw = (N11_FIG_W - 2.0f * 12.0f) / 3.0f, ph = 62.0f;
   int i;
@@ -388,9 +387,9 @@ static void figListas(float x, float y, float a) {
       txt_desenhar_alpha(v, p.x + 16.0f, p.y + 30.0f, a); }
   }
 
-  // A LINHA E A EXIBICAO NOVA, entao ela e o assunto da figura e ganha o
-  // tamanho: 84 px de altura com a miniatura 2:3 de 44x66, que sao as medidas
-  // de biblioteca.c (BIB_LIN_H 108, mini 64x96) reduzidas pelo mesmo fator.
+  // THE ROW IS THE NEW VIEW, so it is the subject of the figure and gets
+  // the size: 84 px tall with the 2:3 thumbnail of 44x66, which are the measures
+  // of biblioteca.c (BIB_LIN_H 108, mini 64x96) scaled down by the same factor.
   for (i = 0; i < 3; i++) {
     float ry = y + ph + 28.0f + (float)i * 96.0f;
     GfxRect l = { x, ry, N11_FIG_W, 84.0f };
@@ -407,25 +406,25 @@ static void figListas(float x, float y, float a) {
   }
 }
 
-// --- FIGURA 3: o arco de qualidade e o radar de desistencia -------------------
+// --- FIGURE 3: the quality arc and the dropout radar ------------------------
 //
-// Os dois paineis de serieaud.c empilhados, com a FORMA que eles teriam numa
-// temporada de verdade: nota que cai no meio e sobe no fim, retencao que cai
-// monotona. As duas series sao inventadas e so podem ser (nao ha rede aqui);
-// o que nao pode ser inventado e o FORMATO, e ele e o de la.
+// serieaud.c's two panels stacked, with the SHAPE they would have in
+// a real season: a rating that falls in the middle and rises at the end, retention that falls
+// monotonically. The two series are invented and can only be (there is no network here);
+// what cannot be invented is the SHAPE, and it is the one from there.
 //
-// AS DUAS ESCALAS SAO NORMALIZADAS, e essa foi a correcao que a primeira
-// captura exigiu: desenhadas em escala absoluta (0 a 10 e 0 a 100%) as duas
-// series usavam um terco da altura do painel e saiam PLANAS — duas linhas
-// quase retas nao dizem "a temporada melhorou" nem "o pessoal desistiu", que e
-// a unica coisa que esta figura tem para dizer. serieaud.c faz o mesmo nos
-// paineis de verdade, pelo mesmo motivo.
+// BOTH SCALES ARE NORMALIZED, and that was the fix the first
+// capture demanded: drawn on an absolute scale (0 to 10 and 0 to 100%) the two
+// series used a third of the panel's height and came out FLAT — two
+// nearly straight lines say neither "the season improved" nor "people dropped out", which is
+// the only thing this figure has to say. serieaud.c does the same in the
+// real panels, for the same reason.
 static void figAudiencia(float x, float y, float a) {
-  // OS DOIS VETORES JA VEM NORMALIZADOS de 0 a 1 — a altura util do painel. Na
-  // primeira captura eles traziam a grandeza crua (nota 5,8 a 9,8 de 10;
-  // retencao 100% a 64%) e as duas series usavam menos de metade da altura:
-  // sairam PLANAS, e uma curva plana nao diz "a temporada melhorou". Normalizar
-  // aqui e o que serieaud.c faz nos paineis de verdade.
+  // BOTH VECTORS ALREADY COME NORMALIZED from 0 to 1 — the panel's useful height. In the
+  // first capture they carried the raw magnitude (rating 5.8 to 9.8 out of 10;
+  // retention 100% to 64%) and the two series used less than half the height:
+  // they came out FLAT, and a flat curve does not say "the season improved". Normalizing
+  // here is what serieaud.c does in the real panels.
   static const float NOTA[8] = { 0.34f, 0.10f, 0.52f, 0.42f,
                                  0.66f, 0.58f, 0.86f, 1.00f };
   static const float RET[8]  = { 1.00f, 0.78f, 0.66f, 0.60f,
@@ -442,8 +441,8 @@ static void figAudiencia(float x, float y, float a) {
                            150, 154, 165, 255);
     txt_desenhar_alpha(t, px, y + 14.0f, a * 0.9f); }
   { float base = y + altA - 34.0f, topo = y + 62.0f, alt = base - topo;
-    // Referencia tracejada: a media da temporada. Sem ela a curva e so um
-    // desenho bonito — e com ela da para ver QUAIS episodios ficaram acima.
+    // Dashed reference: the season's average. Without it the curve is just a
+    // pretty drawing — and with it you can see WHICH episodes ended up above.
     float media = 0.0f;
     for (i = 0; i < 8; i++) media += NOTA[i];
     media /= 8.0f;
@@ -457,19 +456,19 @@ static void figAudiencia(float x, float y, float a) {
     { float ys[8];
       for (i = 0; i < 8; i++) ys[i] = base - NOTA[i] * alt;
       curva(px, passoX, ys, 8, 5.0f, ar, ag, ab, a); }
-    // TODOS OS PONTOS DO MESMO TAMANHO. O ultimo era desenhado com 18 px
-    // contra 11 dos outros, para "terminar" a curva — e numa miniatura aquilo
-    // nao le como enfase, le como bolha fora de lugar no fim de uma linha que
-    // ja termina sozinha. Curva suave nao precisa de ponto final gordo.
+    // ALL POINTS THE SAME SIZE. The last one was drawn at 18 px
+    // against the others' 11, to "finish" the curve — and on a miniature that
+    // does not read as emphasis, it reads as a misplaced bubble at the end of a line that
+    // already ends on its own. A smooth curve does not need a fat end point.
     for (i = 0; i < 8; i++)
       disco(px + (float)i * passoX, base - NOTA[i] * alt,
             9.0f, 0.95f, 0.96f, 0.98f, a); }
 
   // --- RADAR DE DESISTENCIA -------------------------------------------------
   { float by = y + altA + 20.0f;
-    // A BASE DESCE E O TOPO SOBE: antes as barras viviam numa faixa de 76 px no
-    // meio de um painel de 168, e metade do painel ficava vazia embaixo delas.
-    // Barra curta no meio de espaco vazio nao le como barra, le como mancha.
+    // THE BASE GOES DOWN AND THE TOP GOES UP: before, the bars lived in a 76 px strip
+    // in the middle of a 168 panel, and half the panel was left empty below them.
+    // A short bar in the middle of empty space does not read as a bar, it reads as a smudge.
     float base = by + altB - 22.0f, topo = by + 46.0f, alt = base - topo;
     float bw = passoX * 0.44f;
     gfx_cor((GfxRect){ x, by, pw, altB }, 18.0f / altB, 0.105f, 0.108f, 0.122f, a);
@@ -477,22 +476,22 @@ static void figAudiencia(float x, float y, float a) {
                              150, 154, 165, 255);
       txt_desenhar_alpha(t, px, by + 14.0f, a * 0.9f); }
     for (i = 0; i < 8; i++) {
-      // O E1 E O DENOMINADOR — ele vale 100% por definicao, e por isso e a
-      // unica barra cheia. As outras sao a mesma cor com menos alfa: a queda
-      // tem de ser lida na ALTURA, nao no matiz.
+      // E1 IS THE DENOMINATOR — it is worth 100% by definition, and that is why it is the
+      // only full bar. The others are the same color with less alpha: the drop
+      // has to be read in the HEIGHT, not in the hue.
       float h = RET[i] * alt;
       GfxRect b = { px + (float)i * passoX - bw * 0.5f, base - h, bw, h };
-      // O RAIO E FRACAO DA ALTURA — nao do menor lado. A versao anterior
-      // dividia por min(largura,altura) achando que assim daria pixel
-      // constante, e o resultado esta na captura que o dono mandou: a primeira
-      // barra saiu capsula inteira e as ultimas quase retangulo. O `r` do SDF
-      // (ver FS_SDF em gfx.c) vive no espaco em que a ALTURA vale 1, entao
-      // 8/min() numa barra alta e estreita pede 8/29 da ALTURA, que sao 20 px,
-      // e nao 8. Dividir pela altura da 8 px em qualquer barra.
+      // THE RADIUS IS A FRACTION OF THE HEIGHT — not of the shorter side. The previous version
+      // divided by min(width,height) thinking that would give a constant
+      // pixel size, and the result is in the capture the owner sent: the first
+      // bar came out a full capsule and the last ones almost a rectangle. The SDF's `r`
+      // (see FS_SDF in gfx.c) lives in the space where the HEIGHT is worth 1, so
+      // 8/min() on a tall, narrow bar asks for 8/29 of the HEIGHT, which is 20 px,
+      // and not 8. Dividing by the height gives 8 px on any bar.
       //
-      // O teto nao e 0.5 e sim metade da LARGURA medida na mesma escala: numa
-      // barra mais larga que alta, 0.5 da altura ainda deixaria o canto reto
-      // na horizontal.
+      // The cap is not 0.5 but half of the WIDTH measured on the same scale: on a
+      // bar wider than tall, 0.5 of the height would still leave the corner straight
+      // horizontally.
       float raio = h > 0.1f ? 8.0f / h : 0.5f;
       float teto = h > 0.1f ? 0.5f * bw / h : 0.5f;
       if (raio > 0.5f) raio = 0.5f;
@@ -501,13 +500,13 @@ static void figAudiencia(float x, float y, float a) {
     } }
 }
 
-// --- FIGURA 4: a pergunta de consentimento do Social --------------------------
+// --- FIGURE 4: the Social consent question ----------------------------------
 //
-// A aba SOCIAL aberta com a pergunta ocupando a lista inteira, como
-// salvospainel.c a monta: sem recomendacao por baixo, porque "uma pergunta que
-// se pode ignorar rolando a tela nao foi feita". O "NAO" vem PRIMEIRO e leva o
-// foco — e a resposta padrao la, e inverter isso aqui ensinaria o contrario da
-// tela.
+// The SOCIAL tab open with the question occupying the whole list, as
+// salvospainel.c builds it: no recommendation underneath, because "a question that
+// can be ignored by scrolling the screen was not asked". The "NAO" (NO) comes FIRST and takes the
+// focus — it is the default answer there, and inverting that here would teach the opposite of the
+// screen.
 static void figSocial(float x, float y, float a) {
   const float e = 0.62f, pw = 776.0f * e, pad = 44.0f * e;
   float px = x + (N11_FIG_W - pw) * 0.5f, tx, ty, th;
@@ -520,7 +519,7 @@ static void figSocial(float x, float y, float a) {
   gfx_rect(p, 0, GFX_ANEL, 0, 2.0f / pw, 0, 0.036f, 0.32f, 0.34f, 0.40f,
            a * 0.7f);
 
-  // Linha de abas, com SOCIAL aberta — mesma escala de recintro.c:figPainel.
+  // Tab row, with SOCIAL open — same scale as recintro.c:figPainel.
   tx = px + pad; ty = y + 56.0f * e; th = 52.0f * e;
   for (i = 0; i < 2; i++) {
     int ativa = (i == 1), cor = ativa ? 20 : 176;
@@ -533,11 +532,11 @@ static void figSocial(float x, float y, float a) {
     tx += pil.w + 14.0f * e;
   }
 
-  // O enunciado, em duas barras: a pergunta e prosa na tela de verdade.
+  // The statement, in two bars: the question is prose on the real screen.
   barra(px + pad, y + 118.0f, pw - pad * 2.0f, 12.0f, 0.52f, a * 0.95f);
   barra(px + pad, y + 142.0f, (pw - pad * 2.0f) * 0.72f, 9.0f, 0.32f, a * 0.9f);
 
-  // As duas respostas, com os rotulos DE VERDADE e o "nao" em foco.
+  // The two answers, with the REAL labels and the "nao" (no) in focus.
   for (i = 0; i < 2; i++) {
     GfxRect l = { px + pad, y + 190.0f + (float)i * 76.0f,
                   pw - pad * 2.0f, 62.0f };
@@ -551,18 +550,18 @@ static void figSocial(float x, float y, float a) {
   }
 }
 
-// --- FIGURA 5: os DOIS estados do cartao de atualizacao -----------------------
+// --- FIGURE 5: the TWO states of the update card ----------------------------
 //
-// E a figura que carrega a pagina inteira, porque a diferenca entre ter e nao
-// ter o Homebrew Channel nao e uma frase: e um cartao com botoes e barra contra
-// um cartao com um endereco. Os dois desenhados juntos, um sobre o outro, com o
-// trilho e o cheio de atualizacao.c (NV_RAIO_PILL, acento no cheio).
+// It is the figure that carries the whole page, because the difference between having and not
+// having the Homebrew Channel is not a sentence: it is a card with buttons and a bar versus
+// a card with an address. The two drawn together, one over the other, with
+// atualizacao.c's track and fill (NV_RAIO_PILL, accent on the fill).
 static void figAtualizar(float x, float y, float a) {
   const float pw = N11_FIG_W;
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
 
-  // --- COM instalador: barra de progresso e os dois botoes.
+  // --- WITH installer: progress bar and the two buttons.
   { GfxRect c = { x, y, pw, 236.0f };
     float bx = x + 24.0f;
     int i;
@@ -589,9 +588,9 @@ static void figAtualizar(float x, float y, float a) {
       bx += b.w + 14.0f;
     } }
 
-  // --- SEM instalador: o mesmo cartao sem botao nenhum. Mais baixo e mais
-  // apagado de proposito — a pagina diz que este e o caso pobre, e a figura
-  // nao deve dar aos dois o mesmo peso.
+  // --- WITHOUT installer: the same card with no button at all. Lower and
+  // dimmer on purpose — the page says this is the poor case, and the figure
+  // must not give the two the same weight.
   { float y2 = y + 258.0f;
     GfxRect c = { x, y2, pw, 132.0f };
     gfx_cor(c, 16.0f / c.h, 0.085f, 0.088f, 0.098f, a);
@@ -606,68 +605,68 @@ static void figAtualizar(float x, float y, float a) {
                          a * 0.8f); } }
 }
 
-// --- FIGURA 6: a fileira colorida do controle ---------------------------------
+// --- FIGURE 6: the remote's colored row -------------------------------------
 //
-// O controle visto de frente, so a parte que importa: o anel do D-pad com o OK
-// no meio e, embaixo, as quatro teclas de cor. A que a LG usa (AZUL) fica
-// CHEIA; as que nao fazem nada no aparelho ficam em ANEL, com o miolo vazado —
-// e a unica forma de dizer "existe mas nao responde" sem escrever nada dentro
-// de um circulo de 40 px. A legenda embaixo diz qual e qual.
+// The remote seen from the front, only the part that matters: the D-pad ring with the OK
+// in the middle and, below, the four color keys. The one LG uses (BLUE) is
+// FILLED; the ones that do nothing on the device are a RING, with the middle hollowed out —
+// the only way to say "exists but does not respond" without writing anything inside
+// a 40 px circle. The caption below says which is which.
 static void figControle(float x, float y, float a) {
   static const float COR[4][3] = { { 0.86f, 0.24f, 0.24f },
                                    { 0.30f, 0.74f, 0.38f },
                                    { 0.92f, 0.76f, 0.20f },
                                    { 0.30f, 0.56f, 0.94f } };
-  // 1 = faz alguma coisa em pelo menos uma das duas TVs e CHEIA; 0 = so anel.
+  // 1 = does something on at least one of the two TVs and is FILLED; 0 = ring only.
   static const int VIVA[4] = { 1, 1, 0, 1 };
   const float ctlW = 176.0f, ctlH = 350.0f;
   float cx = x + (N11_FIG_W - ctlW) * 0.5f, meio = cx + ctlW * 0.5f;
   GfxRect corpo = { cx, y, ctlW, ctlH };
   int i;
 
-  // O RAIO E FRACAO DA ALTURA (ver FS_SDF em gfx.c: o `r` vive no espaco em
-  // que a altura vale 1). Este comentario dizia "menor lado" e estava errado:
-  // 40/176 aqui nao pede 40 px, pede 0,227 da altura, que sao 79 px. Como o
-  // que se queria era justamente ponta bem arredondada, o NUMERO ficou — o que
-  // muda e parar de contar mentira sobre ele para quem vier depois.
+  // THE RADIUS IS A FRACTION OF THE HEIGHT (see FS_SDF in gfx.c: the `r` lives in the space
+  // where the height is worth 1). This comment said "shorter side" and was wrong:
+  // 40/176 here does not ask for 40 px, it asks for 0.227 of the height, which is 79 px. Since
+  // what was wanted was precisely well-rounded ends, the NUMBER stayed — what
+  // changes is to stop telling a lie about it to whoever comes next.
   gfx_cor(corpo, 40.0f / ctlW, 0.125f, 0.128f, 0.142f, a);
 
-  // Anel do D-pad e o OK no meio, so para o objeto ser reconhecivel como
-  // controle antes de alguem ler qualquer palavra.
+  // D-pad ring and the OK in the middle, only so the object is recognizable as a
+  // remote before anyone reads a word.
   //
-  // TRES DISCOS, e nao um GFX_ANEL. O dono olhou a tela rodando e disse que
-  // este anel "nao ta redondo liso": ele saia com lado reto, um octogono. A
-  // nota dez linhas abaixo ja dizia isso dos botoes coloridos e eu deixei o
-  // D-pad de fora achando que 8 px em 124 era fino o bastante — nao era. Aqui
-  // nao ha o que ajustar: disco cheio com disco do fundo por dentro da um anel
-  // exato em qualquer diametro, porque os dois lados da espessura sao a mesma
-  // borda de circulo que o GFX_COR ja desenha lisa.
+  // THREE DISCS, and not a GFX_ANEL. The owner looked at the screen running and said
+  // this ring was "not smoothly round": it came out with a straight side, an octagon. The
+  // note ten lines below already said that about the colored buttons and I left the
+  // D-pad out thinking 8 px in 124 was thin enough — it was not. Here
+  // there is nothing to adjust: a full disc with the background disc inside gives an
+  // exact ring at any diameter, because both sides of the thickness are the same
+  // circle edge that GFX_COR already draws smooth.
   { disco(meio, y + 108.0f, 124.0f, 0.30f, 0.31f, 0.36f, a);
     disco(meio, y + 108.0f, 108.0f, 0.125f, 0.128f, 0.142f, a);
     disco(meio, y + 108.0f, 54.0f, 0.20f, 0.21f, 0.24f, a); }
 
-  // A FILEIRA DE CORES, que e o assunto da pagina.
+  // THE COLOR ROW, which is the page's subject.
   //
-  // O BOTAO INERTE E DOIS DISCOS, e nao um GFX_ANEL: a primeira captura saiu
-  // com um quadrado arredondado no lugar do circulo. O anel com raio 0,5 SO da
-  // circulo quando a espessura e pequena em relacao ao diametro (o anel do
-  // D-pad, 8 px em 124, sai redondo); a 3,6 px em 26 ele erode os cantos e
-  // vira um squircle. Disco de cor com um disco da COR DO CORPO por dentro da
-  // o anel exato, em qualquer tamanho.
+  // THE INERT BUTTON IS TWO DISCS, and not a GFX_ANEL: the first capture came out
+  // with a rounded square in place of the circle. The ring with radius 0.5 ONLY gives a
+  // circle when the thickness is small relative to the diameter (the
+  // D-pad ring, 8 px in 124, comes out round); at 3.6 px in 26 it erodes the corners and
+  // becomes a squircle. A color disc with a disc of the BODY's COLOR inside gives
+  // the exact ring, at any size.
   for (i = 0; i < 4; i++) {
     float bx = meio - 54.0f + (float)i * 36.0f, by = y + 232.0f;
     disco(bx, by, 30.0f, COR[i][0], COR[i][1], COR[i][2],
           a * (VIVA[i] ? 1.0f : 0.85f));
     if (!VIVA[i]) disco(bx, by, 19.0f, 0.125f, 0.128f, 0.142f, a);
   }
-  // Duas teclas anonimas embaixo, so para a fileira de cores nao ficar sendo o
-  // fim do controle — num controle de verdade ela nunca e.
+  // Two anonymous keys below, only so the color row is not the
+  // end of the remote — on a real remote it never is.
   for (i = 0; i < 2; i++)
     gfx_cor((GfxRect){ meio - 62.0f + (float)i * 68.0f, y + 288.0f, 56.0f, 22.0f },
             0.5f, 0.20f, 0.21f, 0.24f, a * 0.8f);
 
-  // LEGENDA: o que cheio e vazado querem dizer. Em TXT_CAPTION2 e nao TXT_MINI
-  // — e a unica coisa que explica a figura, e a 3 m o MINI daqui ja e o limite.
+  // CAPTION: what filled and hollow mean. In TXT_CAPTION2 and not TXT_MINI
+  // — it is the only thing that explains the figure, and at 3 m the MINI here is already the limit.
   { float ly = y + ctlH + 30.0f;
     disco(x + 16.0f, ly + 11.0f, 22.0f, 0.86f, 0.87f, 0.90f, a * 0.95f);
     { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("faz alguma coisa"),
@@ -680,22 +679,22 @@ static void figControle(float x, float y, float a) {
       txt_desenhar_alpha(t, x + 292.0f, ly, a * 0.9f); } }
 }
 
-// --- FIGURA 7: o app dentro da TV, e a legenda das tres certezas -------------
+// --- FIGURE 7: the app inside the TV, and the caption of the three certainties ---
 //
-// A TV com o app em miniatura diz o assunto ("este app, no seu aparelho") e a
-// LEGENDA embaixo diz a unica coisa que a coluna da direita nao consegue dizer
-// sozinha: que MEDIDO, RELATADO e EXPERIMENTAL sao tres graus diferentes de
-// certeza, e nao tres sinonimos de "funciona".
+// The TV with the app in miniature states the subject ("this app, on your device") and the
+// CAPTION below says the one thing the right column cannot say
+// alone: that MEASURED, REPORTED and EXPERIMENTAL are three different degrees of
+// certainty, and not three synonyms for "works".
 //
-// A primeira versao desta figura repetia, embaixo da TV, os quatro nomes de
-// plataforma que ja estao nos titulos da direita. Duas listas iguais lado a
-// lado nao informam o dobro: informam metade, porque o olho le a segunda
-// procurando a diferenca e nao acha nenhuma.
+// The first version of this figure repeated, below the TV, the four platform
+// names that are already in the titles on the right. Two identical lists side
+// by side do not inform twice as much: they inform half, because the eye reads the second
+// looking for the difference and finds none.
 static void figAparelhos(float x, float y, float a) {
-  // DOIS GRAUS, nao tres. A legenda tinha "experimental" para a webOS 3; ela
-  // passou a "relatado" em 16/09, quando um testador confirmou numa 3.4.3, e
-  // uma legenda com um nivel que nenhuma linha da direita usa e pior que
-  // legenda nenhuma: o olho procura a quem ela se refere e nao acha.
+  // TWO DEGREES, not three. The caption had "experimental" for webOS 3; it
+  // became "relatado" (reported) on 16/09, when a tester confirmed on a 3.4.3, and
+  // a caption with a level that no line on the right uses is worse than no
+  // caption: the eye looks for what it refers to and finds nothing.
   static const char *NIVEL[2] = { "medido aqui", "relatado" };
   const float tvW = 448.0f, tvH = 262.0f;
   float tx = x + (N11_FIG_W - tvW) * 0.5f;
@@ -709,17 +708,17 @@ static void figAparelhos(float x, float y, float a) {
   gfx_cor((GfxRect){ tx + tvW * 0.5f - 50.0f, y + tvH + 3.0f, 100.0f, 11.0f },
           0.5f, 0.20f, 0.21f, 0.24f, a);
 
-  // O app dentro dela: hero em cima e uma fileira de cartazes embaixo.
+  // The app inside it: hero on top and a row of posters below.
   { float sx = tx + 24.0f, sy = y + 24.0f, sw = tvW - 48.0f;
     gfx_cor((GfxRect){ sx, sy, sw, 100.0f }, 0.06f, 0.14f, 0.145f, 0.17f, a);
     barra(sx + 16.0f, sy + 28.0f, sw * 0.44f, 13.0f, 0.60f, a * 0.95f);
     barra(sx + 16.0f, sy + 54.0f, sw * 0.28f, 9.0f, 0.34f, a * 0.9f);
     for (i = 0; i < 5; i++) {
       GfxRect c = { sx + (float)i * 78.0f, sy + 118.0f, 66.0f, 66.0f };
-      // OS CINCO CARTAZES SAO A MESMA COR. Na primeira captura eu variava so o
-      // canal VERMELHO com o indice, e a fileira saia esmaecendo para marrom —
-      // uma cor que nao existe em lugar nenhum desta interface. Variar
-      // luminancia e variar os tres canais juntos.
+      // THE FIVE POSTERS ARE THE SAME COLOR. In the first capture I varied only the
+      // RED channel with the index, and the row came out fading to brown —
+      // a color that exists nowhere in this interface. Varying
+      // luminance is varying all three channels together.
       float lum = 0.19f + 0.022f * (float)i;
       if (i == 1)
         gfx_cor((GfxRect){ c.x - 5.0f, c.y - 5.0f, c.w + 10.0f, c.h + 10.0f },
@@ -727,9 +726,9 @@ static void figAparelhos(float x, float y, float a) {
       gfx_cor(c, 0.14f, lum, lum + 0.005f, lum + 0.035f, a);
     } }
 
-  // A LEGENDA DOS DOIS GRAUS: disco CHEIO para o que foi medido neste
-  // aparelho, disco VAZADO para o que so existe como relato de outra pessoa.
-  // A diferenca entre os dois e a coisa inteira que esta figura tem a dizer.
+  // THE CAPTION OF THE TWO DEGREES: FILLED disc for what was measured on this
+  // device, HOLLOW disc for what only exists as someone else's report.
+  // The difference between the two is the whole thing this figure has to say.
   for (i = 0; i < 2; i++) {
     float ly = y + tvH + 42.0f + (float)i * 44.0f;
     disco(x + 16.0f, ly + 11.0f, 22.0f, ar, ag, ab, a);
@@ -739,8 +738,8 @@ static void figAparelhos(float x, float y, float a) {
   }
 }
 
-// Uma linha de recurso: icone em disco + titulo + descricao de ate 2 linhas.
-// Mesmo desenho e mesmas medidas de novidades.c e recintro.c.
+// A feature line: icon in a disc + title + description of up to 2 lines.
+// Same design and measures as novidades.c and recintro.c.
 static float feature(float x, float y, float w, const char *icone,
                      const char *tit, const char *desc, float a) {
   gfx_cor((GfxRect){ x, y + 6.0f, N11_FEAT_ICO, N11_FEAT_ICO },
@@ -756,9 +755,9 @@ static float feature(float x, float y, float w, const char *icone,
     return h > N11_FEAT_H - 40.0f ? h + 40.0f : N11_FEAT_H; }
 }
 
-// Os sete pontos. O ativo e MAIOR e sai na cor do tema; os outros sao cinza —
-// nunca um branco cravado. Mesma regra de recintro.c; so o passo encolheu, de
-// 30 para 26, porque sete pontos a 30 encostavam no rodape da direita.
+// The seven dots. The active one is LARGER and comes out in the theme color; the others are gray —
+// never a hard-coded white. Same rule as recintro.c; only the step shrank, from
+// 30 to 26, because seven dots at 30 touched the right footer.
 static void pontos(float x, float y, float a) {
   float ar, ag, ab;
   int i;
@@ -772,16 +771,16 @@ static void pontos(float x, float y, float a) {
   }
 }
 
-// O TITULO DA PAGINA e o TOPO DA FIGURA andam juntos: cada miniatura tem a sua
-// altura, e uma origem unica deixaria a do controle encostada no rodape e a da
-// Agenda boiando. A tabela fica aqui, e nao espalhada por sete `if`.
+// THE PAGE TITLE and the TOP OF THE FIGURE move together: each miniature has its
+// own height, and a single origin would leave the remote's one pressed against the footer and the
+// Agenda's one floating. The table lives here, and not scattered over seven `if`s.
 //
-// AS SETE GANHARAM +36 em 16/09: o dono viu a captura e disse que o titulo
-// estava colado na figura. O titulo e TXT_TITULO3 desenhado a partir de
-// N11_Y+96, entao com a figura comecando em 152 sobravam pouco mais de 20 px
-// de folga sob a linha de base — a figura lia como parte do titulo. Nao da
-// para mexer so na menor: a distancia tem de ser a MESMA nas sete, senao a
-// troca de pagina faz o titulo pular.
+// ALL SEVEN GOT +36 on 16/09: the owner saw the capture and said the title
+// was glued to the figure. The title is TXT_TITULO3 drawn from
+// N11_Y+96, so with the figure starting at 152 little more than 20 px of
+// slack was left under the baseline — the figure read as part of the title. It is not
+// possible to touch only the smaller one: the distance has to be the SAME in all seven, otherwise
+// the page change makes the title jump.
 static const float FIG_Y[N11_PAGINAS] = {
   232.0f, 208.0f, 200.0f, 212.0f, 208.0f, 190.0f, 188.0f
 };
@@ -806,20 +805,20 @@ void novidades11_desenhar(Uint32 agora) {
           0.72f * entrada);
 
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N11_X, N11_Y + dy, N11_W, N11_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N11_H, 0.055f, 0.058f, 0.068f, 0.94f * a);
     gfx_luz_canto(p, 28.0f / N11_H, N11_H * 0.1f, -N11_H * 0.1f, N11_H * 0.65f, ar, ag, ab, 0.22f * a);
     gfx_recorte(N11_X, N11_Y + dy, N11_W, N11_H); }
 
-  // A TROCA DE PAGINA E UM DESLIZE CURTO, na direcao da tecla: sem ele sete
-  // paginas parecem a MESMA tela piscando texto diferente, e a pessoa perde a
-  // nocao de que andou. Com "reduzir animacoes" o `passo` ja nasce em 1 (ver
-  // ir()), entao dx e 0 e ap e `a`: a pagina troca seca, sem transparencia.
+  // THE PAGE CHANGE IS A SHORT SLIDE, in the direction of the key: without it seven
+  // pages look like the SAME screen flashing different text, and the person loses the
+  // sense of having moved. With "reduce animations" the `passo` is already born at 1 (see
+  // ir()), so dx is 0 and ap is `a`: the page swaps dry, without transparency.
   { float s = anim_suave(passo);
     dx = (1.0f - s) * 44.0f * (float)(sentido >= 0 ? 1 : -1);
     ap = a * (0.30f + 0.70f * s); }
@@ -936,12 +935,12 @@ void novidades11_desenhar(Uint32 agora) {
               "Lá o cartão é só aviso.", ap);
         break;
       case 5:
-        // AS FRASES SAO CURTAS porque txt_bloco corta na SEGUNDA linha.
+        // THE PHRASES ARE SHORT because txt_bloco cuts at the SECOND line.
         //
-        // E elas dizem o que a tecla FAZ, nao quanta prova eu tenho de que ela
-        // chega: o dono leu a primeira versao ("confirmado no Samsung; na LG a
-        // tecla esta ligada, mas sem confirmacao") e disse que era coisa de
-        // amador. Grau de evidencia e problema meu, nao de quem esta no sofa.
+        // And they say what the key DOES, not how much proof I have that it
+        // arrives: the owner read the first version ("confirmed on Samsung; on LG the
+        // key is wired, but unconfirmed") and said it was amateur stuff.
+        // Degree of evidence is my problem, not the problem of whoever is on the couch.
         y += feature(fx, y, fw, "menu_settings",
               "VERMELHO · o registro",
               "Abre o painel de log por cima de qualquer tela. É dali que sai "
@@ -968,10 +967,10 @@ void novidades11_desenhar(Uint32 agora) {
               "webOS 5 e mais novas",
               "A LG tirou a libAcbAPI na 5 e o app passou a usar a janela "
               "exportada do SDL. Roda até os aparelhos de 2024.", ap);
-        // MESMO ICONE do webOS 5, porque agora e o MESMO grau de certeza.
-        // Enquanto esta linha dizia "experimental" ela usava o icone de
-        // "oculto", o mesmo do AMARELO que nao faz nada — com "relatado" no
-        // titulo aquele icone passaria a contradizer o texto.
+        // SAME ICON as webOS 5, because now it is the SAME degree of certainty.
+        // While this line said "experimental" it used the "hidden"
+        // icon, the same as the YELLOW that does nothing — with "relatado" in the
+        // title that icon would come to contradict the text.
         y += feature(fx, y, fw, "play",
               "webOS 3",
               "Tem pacote próprio, do ramo webos3 — não é o mesmo arquivo. "
@@ -983,7 +982,7 @@ void novidades11_desenhar(Uint32 agora) {
         break;
     } }
 
-  // --- rodape: onde estou e o que a tecla faz -------------------------------
+  // --- footer: where I am and what the key does ------------------------------
   pontos(N11_TXT_X, N11_Y + dy + N11_H - 104.0f, a);
   { const char *dica = pagina < N11_PAGINAS - 1
         ? "OK ou → para continuar · Voltar fecha"

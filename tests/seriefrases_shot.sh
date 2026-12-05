@@ -1,12 +1,13 @@
 #!/bin/bash
-# Capturas dos paineis de frases e de ficha, em BMP, sem rede e sem interacao.
-# Nao entra na suite (o testa-tudo.sh pula *_shot.sh): precisa de janela GL e de
-# olho humano para julgar.
+# Captures of the quotes and sheet panels, in BMP, without network and without
+# interaction. Not part of the suite (testa-tudo.sh skips *_shot.sh): needs a GL
+# window and a human eye to judge.
 #
 #   bash tests/seriefrases_shot.sh /tmp/nuvio-seriefrases
 #
-# Compila tudo MENOS src/seriefrases.c, que a captura inclui para poder carregar os
-# numeros medidos direto nos vetores do modulo — sem rede, sem fio e sem cache.
+# Compiles everything EXCEPT src/seriefrases.c, which the capture includes so it
+# can load the measured numbers straight into the module's vectors — no network,
+# no thread and no cache.
 set -eu
 cd "$(dirname "$0")/.."
 sources=()

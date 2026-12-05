@@ -1,9 +1,9 @@
-// Contrato focalizado do trailer do hero.
+// Focused contract of the hero trailer.
 //
-// A parte importante deste teste executa os corpos EM_JS reais de
-// src/trailer.c em um DOM minimo. Assim, os eventos sao disparados nos
-// elementos que o app realmente cria; nao ha uma segunda maquina JS que possa
-// divergir do callback compilado para a Samsung.
+// The important part of this test executes the real EM_JS bodies of
+// src/trailer.c in a minimal DOM. This way, the events are fired on the
+// elements that the app really creates; there is no second JS machine that
+// could diverge from the callback compiled for Samsung.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
@@ -186,8 +186,8 @@ check('iframe antigo nao contamina reabertura da mesma URL', estado() === -1 && 
 estadoYoutube(frame3, 1);
 check('iframe reaberto aceita playback', estado() === 1);
 
-// DIAGNOSTICO do <video> (log 1646: HLS pedido e nenhuma linha depois). Uma
-// linha por transicao, pelo canal do app (window.__nvDiag), com medida.
+// <video> DIAGNOSTIC (log 1646: HLS requested and not a single line after). One
+// line per transition, through the app's channel (window.__nvDiag), with a measurement.
 fechar();
 diagLines.length = 0;
 timers.length = 0;
@@ -214,9 +214,9 @@ timers[timers.length - 1].fn();
 check('playing loga e cala o aviso de 8 s', diagLines.slice(doPlaying).some((l) => / playing \+/.test(l)) &&
   !diagLines.slice(doPlaying).some((l) => l.includes('sem playing')));
 
-// SESSAO NAO FICA PRESA (dono: "tocou um trailer e depois nenhum toca mais").
-// Um trailer toca e termina, ou falha, e fecha; o de OUTRO titulo, aberto
-// depois, tem de chegar a `playing` e ser visto pelo C como tocando.
+// SESSION DOES NOT GET STUCK (owner: "played a trailer and then none plays any
+// more"). A trailer plays and ends, or fails, and closes; the one for ANOTHER
+// title, opened afterwards, has to reach `playing` and be seen by the C as playing.
 fechar();
 abrir(...fonteVideo('https://vod.test/tituloA.m3u8'));
 const tA = ultimo();
@@ -251,11 +251,11 @@ check('hero pede retry idempotente no mesmo titulo', /if \(!heroTrailerTentado\)
 check('worker nao usa metadata ampla', /\/videos\?api_key=/.test(extras) && !/lacoHeroTrailer[\s\S]*extras_pedir\(/.test(extras));
 check('retry vazio tem cooldown e nao bloqueio permanente', extras.includes('HERO_TRAILER_RETRY_S') && !/heroTrailerTentativas >= 2/.test(extras));
 
-// Samsung: o <video> nunca recebe o master da Apple (o motor HLS da TV trava
-// no ABR dele — trailerapple.c, varianteMidia), so a playlist de midia.
+// Samsung: the <video> never receives Apple's master (the TV's HLS engine hangs
+// on its ABR — trailerapple.c, varianteMidia), only the media playlist.
 check('Samsung entrega a variante de midia, nao o master',
   /#ifdef __EMSCRIPTEN__\s*r = e->toca\[0\] \? e->toca : NULL;/.test(apple) && /varianteMidia\(m, /.test(apple));
-// Pagina de titulo: prazo e degrau seguinte, com log.
+// Title page: deadline and next step, with a log.
 const prep = number('NV_TRAILER_PREPARA_MS');
 check('detalhe tem prazo finito de preparo (~8 s)', prep >= 5000 && prep <= 10000);
 check('detalhe: sem playing no prazo ou erro sobe para a proxima fonte do ajuste e loga',
@@ -265,9 +265,9 @@ check('detalhe: sem playing no prazo ou erro sobe para a proxima fonte do ajuste
   /trailerEtapa = prox;/.test(detail) && /trailerEtapa = -1;/.test(detail) &&
   /while \(prox && !\(seg = trailerUrlDaFonte\(prox\)\)\)/.test(detail));
 check('hero loga a desistencia de cada fonte', /\[trailer\] hero: sem playing em %d ms/.test(home));
-// A ordem em si (Apple espera responder; fonte fixa e a unica) e provada em
-// tests/trailer-fonte.c, com as duas plataformas. Aqui: o hero usa aquela
-// regra e so segura enquanto a janela da Apple nao venceu.
+// The order itself (Apple waits to answer; a fixed source is the only one) is
+// proved in tests/trailer-fonte.c, with both platforms. Here: the hero uses that
+// rule and only holds while Apple's window has not expired.
 check('hero nao abre a proxima fonte antes de a Apple responder',
   /c\.appleRespondeu = trailerapple_respondeu\(ci->imdb\) \|\| venceu;/.test(home) &&
   /if \(d == TRF_ESPERA && !venceu\) goto trailer_hero_fim;/.test(home) &&
@@ -276,9 +276,9 @@ check('hero e detalhe escolhem pela regra do ajuste "Fonte do trailer"',
   /trailerfonte_escolher\(trailerfonte_ajuste\(\), trailerfonte_tizen\(\), &c, &u, &qual\)/.test(home) &&
   /trailerfonte_escolher\(aj, tz, &c, &u, &q\)/.test(detail));
 
-// SAMSUNG SEMPRE MUDA (dono, 22/09/2026: "trailer fica mudo"). Tres travas:
-// o OK em tela cheia nao escolhe fonte por som, pede o som da plataforma, e
-// trailer_abrir zera o som antes de chegar ao elemento.
+// SAMSUNG ALWAYS MUTES (owner, 22/09/2026: "trailer stays mute"). Three locks:
+// OK in full screen does not choose a source by sound, it asks for the platform's
+// sound, and trailer_abrir zeroes the sound before reaching the element.
 check('detalhe nao tem mais "com som -> YouTube primeiro"',
   !/if \(som && k < extras_n_trailers\(\)/.test(detail) && !/trailerFonte\(foco\.coluna, 1\)/.test(detail));
 check('tela cheia pede o som da plataforma, nao 1 cravado',
@@ -289,7 +289,7 @@ check('tela cheia pede o som da plataforma, nao 1 cravado',
   const js = trailer.indexOf('trailer_js_abrir(fonte, r.x, r.y, r.w, r.h, som', i);
   check('trailer_abrir zera o som antes do elemento na Samsung', i >= 0 && trava > i && js > trava);
 }
-// E com som 0 o elemento real sai mudo nas duas formas (video e embed).
+// And with sound 0 the real element comes out muted in both forms (video and embed).
 fechar();
 abrir('https://vod.test/mudo.m3u8', 0, 0, 1920, 1080, 0, 1);
 check('video da Apple com som 0 nasce mudo', ultimo().muted === true);
@@ -300,8 +300,8 @@ fechar();
 check('C loga cada transicao de estado e o estado a cada tentativa',
   /\[trailer\] estado %d -> %d/.test(trailer) && /\[trailer\] tentativa: aberto=%d/.test(trailer));
 
-// --- #136 (AU7000): YouTube pela pagina do servico, erro 153 anda, hero sem
-// iframe, Samsung nunca abre o navegador.
+// --- #136 (AU7000): YouTube through the service's page, error 153 moves on, hero
+// without an iframe, Samsung never opens the browser.
 const PROXY = 'https://rec.exemplo.dev';
 fechar();
 abrir('dQw4w9WgXcQ', 0, 0, 1920, 1080, 0, 1, PROXY);

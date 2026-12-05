@@ -1,13 +1,13 @@
 #!/bin/bash
-# Capturas das tres paginas do cartao de primeira vez do Social, em BMP, sem
-# interacao. Nao entra na suite: precisa de janela GL e de olho humano.
+# Captures of the three pages of the Social first-time card, in BMP, without
+# interaction. Not part of the suite: needs a GL window and a human eye.
 #
 #   bash tests/recintro_shot.sh /tmp/nuvio-recintro
 #
-# src/recomenda.c e INCLUIDO pelo teste (como em tests/social_shot.sh) para que
-# NV_REC_URL fique definida: sem ela recomenda_ativo() e 0 e o cartao nao abre —
-# que e o comportamento certo do pacote sem servico, e nao o que esta foto quer
-# provar.
+# src/recomenda.c is INCLUDED by the test (as in tests/social_shot.sh) so that
+# NV_REC_URL is defined: without it recomenda_ativo() is 0 and the card does not
+# open — which is the right behavior of the package without a service, and not
+# what this photo wants to prove.
 set -eu
 cd "$(dirname "$0")/.."
 

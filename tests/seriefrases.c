@@ -1,23 +1,23 @@
-// Frases (Wikiquote) e ficha de producao (Wikidata): leitura da resposta
-// SPARQL, limpeza de wikitexto, extracao das falas nos DOIS formatos que o
-// Wikiquote usa, e o cache de disco — inclusive o CACHE NEGATIVO, que e o que
-// impede um titulo sem nada de pagar dois pedidos por visita para sempre.
+// Quotes (Wikiquote) and production sheet (Wikidata): reading the SPARQL
+// response, wikitext cleaning, extraction of the lines in the TWO formats that
+// Wikiquote uses, and the disk cache — including the NEGATIVE CACHE, which is
+// what stops a title with nothing from paying two requests per visit forever.
 //
 //   bash tests/seriefrases.sh
 //
-// Inclui o .c, como tests/recomenda.c: o parse e o fio sao estaticos. O .sh
-// compila tudo MENOS src/seriefrases.c.
+// It includes the .c, like tests/recomenda.c: the parse and the thread are
+// static. The .sh compiles everything EXCEPT src/seriefrases.c.
 //
-// A RESPOSTA DO WIKIDATA E REAL, copiada de query.wikidata.org em 16/09/2026.
-// O WIKITEXTO do fixture reproduz as FORMAS DE MARCACAO observadas nas paginas
-// reais (cabecalho `== Personagem ==` com falas em `*`, do The Dark Knight
-// (film); dialogo em `: '''Quem''': fala`, do Severance (TV series); a linha de
-// creditos em italico; a linha de [[File:…]]) — e o que o parser tem de
-// aguentar. O TEXTO das falas e curto e proprio de proposito: o que esta sob
-// teste e a marcacao, e copiar paginas inteiras do Wikiquote para dentro do
-// repositorio nao e necessario para isso.
+// THE WIKIDATA RESPONSE IS REAL, copied from query.wikidata.org on 16/09/2026.
+// The fixture's WIKITEXT reproduces the MARKUP SHAPES observed on the real
+// pages (`== Personagem ==` header with lines in `*`, from The Dark Knight
+// (film); dialogue in `: '''Quem''': fala`, from Severance (TV series); the
+// italic credits line; the [[File:…]] line) — it is what the parser has to
+// handle. The TEXT of the lines is short and our own on purpose: what is under
+// test is the markup, and copying whole Wikiquote pages into the repository is
+// not necessary for that.
 //
-// ONDE ELE ESCREVE: exclusivamente em NUVIO_DADOS, e CONFERE antes de escrever.
+// WHERE IT WRITES: exclusively in NUVIO_DADOS, and it CHECKS before writing.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,8 +43,8 @@ static char *dup(const char *s) {
 char *teste_rede_com(const char *url, int seg, const char *const *cab) {
   (void)seg;
   nPedidos++;
-  // O cabecalho de identificacao nao e opcional na Wikimedia; um pedido sem ele
-  // volta 403 e o sintoma na tela seria "este titulo nao tem nada".
+  // The identification header is not optional at Wikimedia; a request without it
+  // comes back 403 and the symptom on screen would be "this title has nothing".
   if (!cab || !cab[0] || !strstr(cab[0], "User-Agent:")) {
     printf("FALHA: pedido sem User-Agent\n");
     return NULL;
@@ -80,14 +80,15 @@ static void simularArranque(void) {
 
 // --- FIXTURES ----------------------------------------------------------------
 
-// Resposta REAL de query.wikidata.org para tt0903747 (Breaking Bad), 16/09/2026,
-// COPIADA BYTE A BYTE — com o embelezamento e tudo. O espaco em `"qe" : {` NAO
-// e detalhe: a primeira versao do leitor procurava `"qe":{` cru, passava com um
-// fixture compacto feito a mao e devolvia ZERO contra o servidor de verdade,
-// em todo titulo. Fixture inventado nao pega esse tipo de defeito.
+// REAL response from query.wikidata.org for tt0903747 (Breaking Bad), 16/09/2026,
+// COPIED BYTE BY BYTE — with the pretty-printing and all. The space in `"qe" : {`
+// is NOT a detail: the first version of the reader looked for a raw `"qe":{`,
+// passed with a compact hand-made fixture and returned ZERO against the real
+// server, on every title. An invented fixture does not catch this kind of
+// defect.
 //
-// Repare tambem nos varios `"value"` do documento: e por isso que sparqlCampo
-// precisa recortar o objeto da variavel antes de procurar.
+// Also note the several `"value"` entries in the document: that is why
+// sparqlCampo needs to cut out the variable's object before searching.
 static const char *SPARQL_BB =
   "{\n  \"head\" : {\n    \"vars\" : [ \"qe\", \"qp\", \"o\", \"ou\", \"b\","
   " \"bu\", \"n\", \"d\", \"loc\", \"pr\", \"em\", \"ba\" ]\n  },\n"
@@ -103,9 +104,9 @@ static const char *SPARQL_BB =
   "      \"em\" : {\n        \"xml:lang\" : \"pt\",\n        \"type\" : \"literal\",\n"
   "        \"value\" : \"AMC\"\n      }\n    } ]\n  }\n}";
 
-// O mesmo formato, com uma moeda DESCONHECIDA no orcamento e dolar na
-// bilheteria: prova que o fato sem unidade reconhecida e OMITIDO em vez de sair
-// como um numero de nove digitos sem moeda.
+// The same format, with an UNKNOWN currency in the budget and dollars in the
+// box office: proves that a fact without a recognized unit is OMITTED instead
+// of coming out as a nine-digit number with no currency.
 static const char *SPARQL_MOEDA =
   "{\n  \"results\" : {\n    \"bindings\" : [ {\n"
   "      \"o\" : { \"type\" : \"literal\", \"value\" : \"185000000\" },\n"
@@ -114,15 +115,15 @@ static const char *SPARQL_MOEDA =
   "      \"bu\" : { \"type\" : \"uri\", \"value\" : \"http://www.wikidata.org/entity/Q4917\" }\n"
   "    } ]\n  }\n}";
 
-// Titulo sem item no Wikidata: uma linha de resultado com TODAS as variaveis
-// sem valor. E o caso da maioria das series (ver a medida em seriefrases.h).
+// Title with no item in Wikidata: one result row with ALL variables without a
+// value. It is the case of most series (see the measurement in seriefrases.h).
 static const char *SPARQL_VAZIO =
   "{\n  \"head\" : { \"vars\" : [ \"qe\" ] },\n"
   "  \"results\" : { \"bindings\" : [ { } ] }\n}";
 
-// Wikitexto: as formas de marcacao das paginas reais, com falas curtas.
-// Repare no que TEM de ser recusado: a linha de creditos em italico, a linha de
-// arquivo, e a secao "Taglines".
+// Wikitext: the markup shapes of the real pages, with short lines.
+// Note what MUST be refused: the italic credits line, the file line, and the
+// "Taglines" section.
 static const char *WIKI =
   "{\"parse\":{\"title\":\"Fixture\",\"wikitext\":{\"*\":\""
   "{{italic title}}\\n"
@@ -152,10 +153,10 @@ int main(void) {
     return 2;
   }
 
-  // --- 1. sparqlCampo PEGA A VARIAVEL CERTA ---------------------------------
-  // O documento tem "value" em toda variavel. Um js_texto cru devolveria o
-  // primeiro deles para qualquer pergunta — e a bilheteria apareceria como
-  // "local de filmagem" sem ninguem notar.
+  // --- 1. sparqlCampo PICKS THE RIGHT VARIABLE ------------------------------
+  // The document has "value" in every variable. A raw js_texto would return the
+  // first of them for any question — and the box office would show up as
+  // "filming location" without anyone noticing.
   { char v[300];
     CONFERE(sparqlCampo(SPARQL_BB, "qe", v, sizeof v) &&
             !strcmp(v, "https://en.wikiquote.org/wiki/Breaking_Bad"),
@@ -181,10 +182,10 @@ int main(void) {
     limparWiki(s, sizeof s);
     CONFERE(!strcmp(s, "Voce sabe."), "rubrica: \"%s\"", s); }
 
-  // --- 3. EXTRACAO DAS FALAS, NOS DOIS FORMATOS -----------------------------
+  // --- 3. EXTRACTION OF THE LINES, IN BOTH FORMATS --------------------------
   { SfFrase c[32];
     int n, i, temGordonSecao = 0, temDetetive = 0;
-    // Passa pelo MESMO desescape do fio, e nao por uma copia dele no teste.
+    // Goes through the SAME unescape as the thread, and not a copy of it in the test.
     char *corpo = dup(WIKI);
     char *w = desescapar(corpo);
     CONFERE(w != NULL, "desescapar nao achou o wikitexto");
@@ -192,7 +193,7 @@ int main(void) {
     for (i = 0; i < n; i++) {
       if (!strcmp(c[i].quem, "Comissario Gordon")) temGordonSecao = 1;
       if (!strcmp(c[i].quem, "Detetive")) temDetetive = 1;
-      // NADA do que foi recusado pode ter passado.
+      // NOTHING that was refused may have gotten through.
       CONFERE(!strstr(c[i].texto, "Directed by"), "credito virou fala: %s", c[i].texto);
       CONFERE(!strstr(c[i].texto, "thumb"), "imagem virou fala: %s", c[i].texto);
       CONFERE(!strstr(c[i].texto, "cartaz"), "tagline virou fala: %s", c[i].texto);
@@ -205,22 +206,23 @@ int main(void) {
     CONFERE(temDetetive, "o negrito antes dos dois-pontos nao virou quem fala");
     free(corpo); }
 
-  // --- 4. MOEDA DESCONHECIDA OMITE O FATO ------------------------------------
-  // Um numero de nove digitos sem unidade e pior que fato nenhum.
+  // --- 4. UNKNOWN CURRENCY OMITS THE FACT ------------------------------------
+  // A nine-digit number with no unit is worse than no fact at all.
   nPedidos = nSparql = nWiki = 0;
   respSparql = SPARQL_MOEDA;
   respWiki = NULL;
   simularArranque();
   seriefrases_abrir("tt0468569");
   esperar();
-  // O ROTULO E CONFERIDO PELA MESMA i18n() QUE O ESCREVEU, nao pela palavra
-  // portuguesa crua. Motivo medido em 16/09/2026: o teste roda com
-  // ajustes_idioma_ingles() = 1 (nada chamou ajustes_iniciar, entao o padrao
-  // vale), e no dia em que a tabela de idioma ganhou { "Bilheteria", "Box
-  // office" } este CONFERE passou a falhar sem que uma linha de seriefrases.c
-  // tivesse mudado. Um teste que quebra quando alguem TRADUZ uma palavra esta
-  // conferindo o idioma, nao o comportamento — e o comportamento aqui e "a
-  // bilheteria em dolar aparece, o orcamento em moeda desconhecida some".
+  // THE LABEL IS CHECKED BY THE SAME i18n() THAT WROTE IT, not by the raw
+  // Portuguese word. Reason measured on 16/09/2026: the test runs with
+  // ajustes_idioma_ingles() = 1 (nothing called ajustes_iniciar, so the default
+  // applies), and the day the language table gained { "Bilheteria", "Box
+  // office" } this CONFERE started failing without a single line of
+  // seriefrases.c having changed. A test that breaks when someone TRANSLATES a
+  // word is checking the language, not the behavior — and the behavior here is
+  // "the box office in dollars shows up, the budget in an unknown currency
+  // disappears".
   { int i, temOrc = 0, temBil = 0;
     for (i = 0; i < seriefrases_n_fatos(); i++) {
       if (!strcmp(seriefrases_fato_rotulo(i), i18n("Orçamento"))) temOrc = 1;
@@ -229,7 +231,7 @@ int main(void) {
     CONFERE(!temOrc, "orcamento em moeda desconhecida foi mostrado");
     CONFERE(temBil, "bilheteria em dolar nao apareceu"); }
 
-  // --- 5. FLUXO COMPLETO: DOIS PEDIDOS, NEM UM A MAIS -----------------------
+  // --- 5. FULL FLOW: TWO REQUESTS, NOT ONE MORE -----------------------------
   nPedidos = nSparql = nWiki = 0;
   respSparql = SPARQL_BB;
   respWiki = WIKI;
@@ -244,7 +246,7 @@ int main(void) {
   CONFERE(seriefrases_em_portugues() == 0, "marcou pt numa pagina en");
   CONFERE(seriefrases_n_fatos() >= 4, "fatos %d", seriefrases_n_fatos());
 
-  // --- 6. O CACHE SOBREVIVE AO ARRANQUE -------------------------------------
+  // --- 6. THE CACHE SURVIVES STARTUP ----------------------------------------
   simularArranque();
   nPedidos = nSparql = nWiki = 0;
   seriefrases_abrir("tt0903747");
@@ -258,9 +260,9 @@ int main(void) {
       if (!strcmp(seriefrases_fato_valor(i), "AMC")) achou = 1;
     CONFERE(achou, "a emissora nao voltou do cache"); }
 
-  // --- 7. CACHE NEGATIVO ----------------------------------------------------
-  // O caso comum, medido: a maioria das series nao tem nada. Sem gravar o
-  // "nada", toda visita a essas series paga dois pedidos de novo.
+  // --- 7. NEGATIVE CACHE ----------------------------------------------------
+  // The common case, measured: most series have nothing. Without recording the
+  // "nothing", every visit to those series pays two requests again.
   nPedidos = nSparql = nWiki = 0;
   respSparql = SPARQL_VAZIO;
   respWiki = NULL;
@@ -279,11 +281,11 @@ int main(void) {
   esperar();
   CONFERE(nPedidos == 0, "o cache negativo nao pegou (%d pedidos)", nPedidos);
 
-  // --- 8. FALHA DE TRANSPORTE NAO VIRA CACHE NEGATIVO -----------------------
-  // ACONTECEU DE VERDADE na conferencia ao vivo: o query.wikidata.org estourou
-  // o tempo (falha 28 da libcurl) e a versao anterior gravou "este titulo nao
-  // tem nada" — que valeria 30 dias. Sem resposta nao ha fato nenhum a guardar,
-  // e a proxima visita TEM de tentar de novo.
+  // --- 8. TRANSPORT FAILURE DOES NOT BECOME NEGATIVE CACHE ------------------
+  // IT REALLY HAPPENED in the live check: query.wikidata.org timed out
+  // (libcurl failure 28) and the previous version recorded "this title has
+  // nothing" — which would have been valid for 30 days. Without a response there
+  // is no fact to store, and the next visit MUST try again.
   nPedidos = nSparql = nWiki = 0;
   respSparql = NULL;                 /* rede_baixar_com devolve NULL em falha */
   respWiki = NULL;

@@ -48,8 +48,8 @@ int main(void) {
   confere("resposta remota aceita", catordem_ler(resposta), 1);
   confere("cache do perfil 3 gravado", catordem_cache_gravar(3, "conta-a", resposta), 1);
 
-  // Simula o que acontece num update: a memoria do processo desaparece, mas
-  // o arquivo da pasta de dados continua existindo.
+  // Simulates what happens on an update: the process memory disappears, but
+  // the file in the data folder still exists.
   catordem_esquecer();
   confere("ordem volta do cache depois do update",
           catordem_cache_carregar(3, "conta-a"), 1);

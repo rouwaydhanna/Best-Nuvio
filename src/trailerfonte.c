@@ -2,16 +2,17 @@
 #include "ajustes.h"
 #include <stddef.h>
 
-// Onde cada fonte toca. IMDb: a PERGUNTA a API deles exige Referer imdb.com
-// (403 sem ele) e nao manda CORS para um wgt — na Samsung ela passa pelo
-// servico de recomendacoes (/v1/trailer/imdb, #136); o MP4 que volta toca no
-// <video> sem Referer. Sem esse servico na build, o IMDb nao existe la.
-// YouTube: so ha player embutido onde ha pagina (Samsung); na LG o botao abre
-// o navegador do webOS (extras_trailer_abrir), que nao e trailer "no app".
+// Where each source plays. IMDb: the QUESTION to their API requires a Referer of
+// imdb.com (403 without it) and does not send CORS to a wgt — on Samsung it goes
+// through the recommendations service (/v1/trailer/imdb, #136); the MP4 that
+// comes back plays in the <video> without Referer. Without that service in the
+// build, IMDb does not exist there. YouTube: there is only an embedded player
+// where there is a page (Samsung); on the LG the button opens the webOS browser
+// (extras_trailer_abrir), which is not a trailer "in the app".
 #ifndef NV_REC_URL
 #define NV_REC_URL ""
 #endif
-static int imdbTizen = -1;   // -1: o que a build diz (NV_REC_URL)
+static int imdbTizen = -1;   // -1: what the build says (NV_REC_URL)
 void trailerfonte_definir_imdb_tizen(int sim) { imdbTizen = sim ? 1 : 0; }
 int  trailerfonte_imdb_tizen(void) { return imdbTizen >= 0 ? imdbTizen : NV_REC_URL[0] != 0; }
 
@@ -25,10 +26,11 @@ static int existe(int fonte, int tizen) {
 }
 
 int trailerfonte_ordem(int ajuste, int tizen, int ordem[3]) {
-  // A ordem de hoje, e por que: Apple e HLS matted ate 4K, sem tarja; IMDb e
-  // MP4 16:9 com a tarja embutida, no <video> do app; YouTube na Samsung e o
-  // embed que falha na AU7000 (#82/#86/#136). Melhor imagem primeiro, o que
-  // mais falha por ultimo — e tudo DENTRO do app antes do iframe de terceiro.
+  // Today's order, and why: Apple is matted HLS up to 4K, no bar; IMDb is a 16:9
+  // MP4 with the bar embedded, in the app's <video>; YouTube on Samsung is the
+  // embed that fails on the AU7000 (#82/#86/#136). Best image first, the one
+  // that fails most last — and everything INSIDE the app before the third-party
+  // iframe.
   static const int AUTO[3] = { TRF_APPLE, TRF_IMDB, TRF_YOUTUBE };
   int i, n = 0;
   if (ajuste == TRF_APPLE || ajuste == TRF_IMDB || ajuste == TRF_YOUTUBE) {

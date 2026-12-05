@@ -1,7 +1,7 @@
 #!/bin/bash
-# src/redeurl.c anda junto com src/rede.c: rede.c imprime URL redigida no log e
-# a redacao mora naquele arquivo (ver o cabecalho dele). Quem compila por glob
-# de src/*.c nao precisa pensar nisso; quem lista fontes a mao, sim.
+# src/redeurl.c goes along with src/rede.c: rede.c prints a redacted URL in the log and
+# the redaction lives in that file (see its header). Whoever compiles by glob of
+# src/*.c does not need to think about this; whoever lists sources by hand does.
 set -eu
 cd "$(dirname "$0")/.."
 cc -Isrc tests/mkv_caps.c src/rede.c src/redeurl.c -o /tmp/nuvio-mkv-caps-tests \

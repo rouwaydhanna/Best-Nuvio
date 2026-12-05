@@ -1,36 +1,37 @@
-// Idioma da interface.
+// Interface language.
 //
-// POR QUE A TRADUCAO MORA NA CAMADA DE TEXTO, e nao em cada tela: todo texto
-// que chega na tela passa por text.c. Traduzir ali e UM ponto; traduzir na
-// origem seriam ~400 lugares, e o proximo texto escrito por alguem que nao
-// conhece esta regra nasceria fora do sistema. O custo desta escolha esta
-// medido em i18n(): uma busca binaria por linha desenhada, e as linhas ja sao
-// cacheadas por text.c.
+// WHY THE TRANSLATION LIVES IN THE TEXT LAYER, and not in each screen: all
+// text that reaches the screen goes through text.c. Translating there is ONE
+// point; translating at the source would be ~400 places, and the next text
+// written by someone who doesn't know this rule would be born outside the
+// system. The cost of this choice is measured in i18n(): one binary search per
+// drawn line, and the lines are already cached by text.c.
 //
-// A CHAVE E O PROPRIO PORTUGUES. Nao ha catalogo de simbolos ("home.title"),
-// porque o portugues ja e escrito em toda a base e trocar tudo por simbolo era
-// a refatoracao que impediria isto de existir. Consequencia aceita e conhecida:
-// um texto DINAMICO que por acaso seja identico a uma chave tambem e traduzido
-// — um filme chamado exatamente "Fontes" viraria "Sources". Nenhum titulo do
-// catalogo colide com as chaves de hoje; se um dia colidir, a saida e tirar a
-// chave da tabela, nao traduzir na origem.
+// THE KEY IS PORTUGUESE ITSELF. There is no symbol catalog ("home.title"),
+// because Portuguese is already written all over the codebase and replacing
+// everything with symbols was the refactoring that would have prevented this
+// from existing. Accepted and known consequence: a DYNAMIC text that happens to
+// be identical to a key is also translated — a movie named exactly "Fontes"
+// would become "Sources". No catalog title collides with today's keys; if one
+// ever does, the way out is to remove the key from the table, not to translate
+// at the source.
 //
-// O QUE NAO PASSA POR AQUI: texto montado com snprintf ("Temporada %d"). A
-// string final nunca casa com uma chave. Esses ficam em portugues ate serem
-// tratados um a um, e a lista deles esta em FERRAMENTAS.md.
+// WHAT DOES NOT GO THROUGH HERE: text assembled with snprintf ("Temporada %d").
+// The final string never matches a key. Those stay in Portuguese until they are
+// handled one by one, and the list of them is in FERRAMENTAS.md.
 #ifndef NV_IDIOMA_H
 #define NV_IDIOMA_H
 
-// Devolve `s` traduzido quando o idioma e ingles e a chave existe; senao
-// devolve o proprio `s`. Nunca devolve NULL se `s` nao for NULL, e o ponteiro
-// devolvido vive tanto quanto o programa (tabela estatica).
+// Returns `s` translated when the language is English and the key exists;
+// otherwise returns `s` itself. Never returns NULL if `s` is not NULL, and the
+// returned pointer lives as long as the program (static table).
 const char *i18n(const char *s);
 
-// Levantamento das strings que REALMENTE chegam na tela, para montar a tabela
-// sem adivinhar. Ligado por ambiente:
+// Survey of the strings that REALLY reach the screen, to build the table
+// without guessing. Enabled by environment:
 //     NUVIO_TEXTO_DUMP=/tmp/textos.txt bash tools/mac.sh
-// Cada string nova e anexada uma vez. Sem a variavel nao custa nada alem de um
-// teste de ponteiro nulo.
+// Each new string is appended once. Without the variable it costs nothing
+// beyond a null pointer test.
 void idioma_registrar(const char *s);
 
 #endif

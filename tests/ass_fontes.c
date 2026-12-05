@@ -1,21 +1,21 @@
-// Queda da C9 em 22/09/2026 (#92): o app abortava em
+// C9 crash on 22/09/2026 (#92): the app aborted at
 //   ass_render.c:3069: ass_start_frame: Assertion
 //   `render_priv->library->num_fontdata > render_priv->num_emfonts' failed.
-// logo depois da SEGUNDA entrega de legenda do mkvass. Cada entrega fazia
-// assrender_limpar_fontes (ass_clear_fonts) e anexava as fontes de novo; a
-// conta do libass encolhia e o proximo quadro abortava.
+// right after the SECOND subtitle delivery from mkvass. Each delivery did
+// assrender_limpar_fontes (ass_clear_fonts) and attached the fonts again; libass's
+// count shrank and the next frame aborted.
 //
-// Aqui o src/assrender.c de verdade, com o libass do Homebrew, repete o que o
-// mkvass faz a cada lote e a cada troca de faixa/episodio, e renderiza um
-// quadro depois de cada passo. Com o codigo antigo este binario ABORTA no
-// passo [2] (conferido antes da correcao).
+// Here the real src/assrender.c, with Homebrew's libass, repeats what
+// mkvass does on every batch and on every track/episode switch, and renders one
+// frame after each step. With the old code this binary ABORTS at
+// step [2] (checked before the fix).
 #include "../src/assrender.h"
 #include "../src/gfx.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// assrender.c desenha por gfx_rect; aqui nao ha GL, e nada disso e chamado.
+// assrender.c draws via gfx_rect; here there is no GL, and none of that is called.
 float gfx_tex_aspect_atual;
 void gfx_tex_esquecer(GLuint tex) { (void)tex; }
 void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
@@ -48,7 +48,7 @@ static const char *NOMES[3] = { "InterDisplay-Regular.ttf", "InterDisplay-Bold.t
 static char *fonte[3]; static size_t tamFonte[3];
 static unsigned g;
 
-// O que mkvass.c:entregarCorpoSeAtual faz a cada lote: limpa, anexa, carrega.
+// What mkvass.c:entregarCorpoSeAtual does on every batch: clears, attaches, loads.
 static int entrega(int nFontes) {
   int i;
   assrender_geracao(++g);

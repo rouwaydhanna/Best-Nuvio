@@ -1,28 +1,28 @@
-// TESTE DE VELOCIDADE: a CONTA, sem rede, sem SDL e sem arquivo.
+// SPEED TEST: the CALCULATION, without network, without SDL and without a file.
 //
-// O pedido do dono: "medir a velocidade dos stream e addon para poder dizer o
-// tamanho maximo e otimo dos titulos para tocar sem parar". A medida em si
-// (baixar um trecho de fontes de verdade e contar bytes por segundo) mora em
-// rede.c (rede_medir_vazao) e em diagnostico.c; aqui fica so o que transforma
-// as amostras por segundo em "ate 12 GB por filme de 2 h", para
-// tests/vazao.sh prender a regra sem aparelho.
+// The owner's request: "measure the speed of the streams and addons so I can state the
+// maximum and optimal size of titles to play without stopping". The measurement itself
+// (downloading a chunk from real sources and counting bytes per second) lives in
+// rede.c (rede_medir_vazao) and in diagnostico.c; here stays only what turns
+// the per-second samples into "up to 12 GB per 2 h movie", so that
+// tests/vazao.sh can pin down the rule without a device.
 //
-// A REGRA, e por que cada numero:
-//   - OTIMO  = p20 x 0,75. O p20 e o "segundo ruim" tipico da conexao: 80% dos
-//     segundos medidos foram mais rapidos que ele. Um arquivo cuja taxa media
-//     cabe em 75% disso toca sem parar mesmo quando a rede cai para o pior
-//     trecho comum — a folga de 25% e o que o pico de bitrate de uma cena
-//     pesada (remux chega a 2x a media) come antes de o buffer esvaziar.
-//   - MAXIMO = mediana x 0,9. Cabe na velocidade tipica, mas nos trechos
-//     ruins o buffer esvazia e o player pode pausar para carregar.
-//   - GB = Mbps x segundos / 8 / 1000 (GB decimal, que e como addon e debrid
-//     escrevem o tamanho do arquivo). Filme de 2 h = 7200 s; episodio de
-//     45 min = 2700 s.
+// THE RULE, and why each number:
+//   - OPTIMAL = p20 x 0.75. The p20 is the connection's typical "bad second": 80% of the
+//     measured seconds were faster than it. A file whose average rate
+//     fits in 75% of that plays without stopping even when the network drops to the
+//     worst common stretch — the 25% headroom is what the bitrate peak of a
+//     heavy scene (remux reaches 2x the average) eats before the buffer empties.
+//   - MAXIMUM = median x 0.9. Fits the typical speed, but in the bad
+//     stretches the buffer empties and the player may pause to load.
+//   - GB = Mbps x seconds / 8 / 1000 (decimal GB, which is how addons and debrid
+//     write the file size). 2 h movie = 7200 s; 45 min episode =
+//     2700 s.
 #ifndef NV_VAZAO_H
 #define NV_VAZAO_H
 #include <stddef.h>
 
-// Amostras por fonte (1 por segundo) e no total (3 fontes).
+// Samples per source (1 per second) and in total (3 sources).
 #define VAZAO_SEG_MAX     16
 #define VAZAO_FONTES_MAX  3
 #define VAZAO_AMOSTRAS_MAX (VAZAO_SEG_MAX * VAZAO_FONTES_MAX)
@@ -38,33 +38,33 @@ typedef struct {
   int maximoKbps;   // mediana x 0,9
 } VazaoResumo;
 
-// Mediana e p20 (posicao mais proxima: o valor na posicao ceil(0,2 n) da
-// lista ordenada) das amostras em kbps. Amostra negativa e ignorada; zero
-// CONTA — um segundo sem byte nenhum e exatamente o trecho ruim que o otimo
-// precisa enxergar. Devolve 0 (e zera `r`) sem amostra valida.
+// Median and p20 (nearest position: the value at position ceil(0.2 n) of the
+// sorted list) of the samples in kbps. A negative sample is ignored; zero
+// COUNTS — a second with no byte at all is exactly the bad stretch the optimal
+// needs to see. Returns 0 (and zeroes `r`) with no valid sample.
 int vazao_resumir(const int *kbps, int n, VazaoResumo *r);
 
 // GB decimais de `kbps` sustentados por `segundos`.
 double vazao_gb(int kbps, int segundos);
 
-// "38" / "4,5" / "0,8": uma casa abaixo de 10, inteiro dali para cima.
-// `sep` e o separador decimal do idioma (',' ou '.').
+// "38" / "4,5" / "0,8": one decimal place below 10, integer from there up.
+// `sep` is the language's decimal separator (',' or '.').
 void vazao_fmt_mbps(char *dst, size_t n, int kbps, char sep);
 void vazao_fmt_gb(char *dst, size_t n, double gb, char sep);
 
-// Endereco de AVISO e nao de conteudo, o mesmo criterio da verificacao de
-// fonte (streams.c) mais os clipes de erro que o player descarta pela duracao:
-// slate do AIOStreams/ElfHosted, downloading.mp4 do Debridio e os clipes por
-// codigo de erro do static.debridio.com. Medir um desses mediria o servidor de
-// aviso, nao a fonte.
+// A WARNING address and not a content one, the same criterion as the source
+// check (streams.c) plus the error clips the player discards by duration:
+// slate from AIOStreams/ElfHosted, downloading.mp4 from Debridio and the error-code
+// clips from static.debridio.com. Measuring one of these would measure the warning
+// server, not the source.
 int vazao_url_aviso(const char *url);
 
-// "https://a.b:443" de "https://a.b:443/x?y" — a chave de "hosts diferentes".
-// So o esquema e o host; o caminho (onde vai a chave do debrid) nunca sai
-// daqui. Devolve 0 sem "://".
+// "https://a.b:443" from "https://a.b:443/x?y" — the key of "different hosts".
+// Only the scheme and the host; the path (where the debrid key goes) never leaves
+// here. Returns 0 without "://".
 int vazao_host(const char *url, char *dst, size_t n);
 
-// Dica de uma linha para a taxa ideal, em portugues (a tela passa por i18n).
+// One-line hint for the ideal rate, in Portuguese (the screen goes through i18n).
 const char *vazao_dica(int otimoKbps);
 
 #endif

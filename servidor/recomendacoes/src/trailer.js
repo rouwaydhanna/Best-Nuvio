@@ -1,21 +1,23 @@
-// TRAILER NA SAMSUNG (#136). Duas rotas sem sessao, como /v1/noticias: nada
-// da pessoa passa por aqui, so o id publico de um video.
+// TRAILER ON SAMSUNG (#136). Two routes without a session, like /v1/noticias:
+// nothing about the person passes through here, only the public id of a video.
 //
-// /v1/trailer/imdb?id=tt123  A API GraphQL do IMDb responde 403 sem
-//   `Referer: https://www.imdb.com/` e nao manda CORS para a origem de um wgt
-//   (file://, "null"): o fetch da TV morre antes de sair. O MP4 que ela
-//   devolve, esse sim, toca de qualquer lugar sem Referer (206 medido do Mac
-//   em 24/09/2026) — so a PERGUNTA precisa passar por aqui. A resposta vai
-//   crua (o cliente ja sabe ler, trailerimdb.c) e fica 6 h na borda: a URL
-//   assinada vale ~7 dias.
+// /v1/trailer/imdb?id=tt123  The IMDb GraphQL API answers 403 without
+//   `Referer: https://www.imdb.com/` and does not send CORS for the origin of
+//   a wgt (file://, "null"): the TV's fetch dies before leaving. The MP4 it
+//   returns, on the other hand, plays from anywhere without a Referer (206
+//   measured from the Mac on 09/24/2026) — only the QUESTION needs to go
+//   through here. The response goes raw (the client already knows how to read
+//   it, trailerimdb.c) and stays 6 h at the edge: the signed URL is valid for
+//   ~7 days.
 //
-// /v1/trailer/yt?id=XXXX&mute=1  Pagina que embute o player do YouTube. O
-//   embed direto de um wgt vai sem Referer e sem origem valida, e o YouTube
-//   recusa com "Video player configuration error" (erro 153). Aqui o iframe
-//   do player nasce dentro de uma pagina https deste worker, com `origin` e
-//   `widget_referrer` desta origem e Referrer-Policy que manda a origem. A
-//   pagina so repassa postMessage nos dois sentidos (player <-> app), para a
-//   IFrame API continuar dizendo `onReady`/`onStateChange`/`onError` ao app.
+// /v1/trailer/yt?id=XXXX&mute=1  Page that embeds the YouTube player. A direct
+//   embed from a wgt goes without a Referer and without a valid origin, and
+//   YouTube refuses with "Video player configuration error" (error 153). Here
+//   the player iframe is born inside an https page of this worker, with
+//   `origin` and `widget_referrer` of this origin and a Referrer-Policy that
+//   sends the origin. The page only relays postMessage in both directions
+//   (player <-> app), so the IFrame API keeps telling the app `onReady`/
+//   `onStateChange`/`onError`.
 
 const ID_IMDB = /^tt\d{5,10}$/;
 const ID_YT = /^[A-Za-z0-9_-]{6,20}$/;
@@ -26,7 +28,7 @@ const CORS = {
 };
 
 export function consultaImdb(id) {
-  // A mesma consulta de src/trailerimdb.c, para a resposta ter o mesmo formato.
+  // The same query as src/trailerimdb.c, so the response has the same format.
   const q = `{title(id:"${id}"){primaryVideos(first:1){edges{node{name{value}playbackURLs{url videoMimeType videoDefinition}}}}}}`;
   return "https://api.graphql.imdb.com/?query=" + encodeURIComponent(q);
 }

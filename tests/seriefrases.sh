@@ -1,14 +1,14 @@
 #!/bin/bash
-# Frases (Wikiquote) e ficha de producao (Wikidata): leitura da resposta SPARQL,
-# limpeza de wikitexto, extracao das falas nos dois formatos, e o cache — com o
-# CACHE NEGATIVO, que e o que segura o custo dos titulos que nao tem nada.
+# Quotes (Wikiquote) and production sheet (Wikidata): reading the SPARQL response,
+# wikitext cleaning, extraction of the lines in both formats, and the cache — with
+# the NEGATIVE CACHE, which is what holds down the cost of titles that have nothing.
 #
 #   bash tests/seriefrases.sh
 #
-# Compila tudo MENOS src/seriefrases.c, que o teste inclui.
+# Compiles everything EXCEPT src/seriefrases.c, which the test includes.
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA, e o proprio teste se recusa a
-# rodar se dados_dir() nao for ela.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER, and the test itself refuses to run
+# if dados_dir() is not it.
 set -eu
 cd "$(dirname "$0")/.."
 

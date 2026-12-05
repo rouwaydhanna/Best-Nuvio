@@ -1,17 +1,17 @@
 #!/bin/bash
-# Compila para Samsung Tizen: WebAssembly (Emscripten) dentro de um .wgt.
+# Builds for Samsung Tizen: WebAssembly (Emscripten) inside a .wgt.
 #
-# POR QUE WASM E NAO UM BINARIO NATIVO. O perfil TV do Tizen Studio so gera
-# .wgt; .tpk nativo e perfil mobile/wearable e o firmware da TV recusa sem
-# certificado de parceiro. Tizen .NET para TV acabou e o NaCl foi encerrado em
-# 2021. O que a Samsung oferece no lugar e WebAssembly, a partir do Tizen 5.5
-# (modelos 2020). Entao "nativo no Tizen" = este mesmo src/*.c compilado para
-# WASM, com o video pela API AVPlay atras de um canvas transparente.
+# WHY WASM AND NOT A NATIVE BINARY. Tizen Studio's TV profile only generates
+# .wgt; a native .tpk is a mobile/wearable profile and the TV firmware refuses it without a
+# partner certificate. Tizen .NET for TV is over and NaCl was discontinued in
+# 2021. What Samsung offers instead is WebAssembly, from Tizen 5.5
+# (2020 models). So "native on Tizen" = this same src/*.c compiled to
+# WASM, with video through the AVPlay API behind a transparent canvas.
 #
-# EMSDK UPSTREAM, NAO O FORK DA SAMSUNG. O fork so acrescenta as APIs de WASM
-# Player / ML deles, que este port nao usa — o video sai pelo AVPlay em JS, que
-# e API de web app comum. O emcc de upstream produz WASM padrao, que o Chromium
-# da TV executa igual.
+# UPSTREAM EMSDK, NOT SAMSUNG'S FORK. The fork only adds their WASM
+# Player / ML APIs, which this port doesn't use — the video goes out through AVPlay in JS, which
+# is an ordinary web app API. Upstream emcc produces standard WASM, which the TV's Chromium
+# runs the same.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -24,19 +24,19 @@ cd "$(dirname "$0")/.."
 # shellcheck disable=SC1091
 source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
 
-# --alto-cache: a mesma variante do tools/arm.sh --alto-cache, para quem tem
-# Samsung com RAM sobrando e quer testar o cache de texturas cravado em 300 MB
-# (NV_TEX_MB_FIXO). Sai em build/tizen-highcache, e o tizen-wgt.sh que vier
-# depois herda a pasta e o nome pelas mesmas variaveis. La as texturas moram
-# no processo da GPU, fora do heap de 256 MiB do wasm — ninguem mediu ate onde
-# o navegador da TV aguenta; e por isso e variante, e nao o padrao.
+# --alto-cache: the same variant as tools/arm.sh --alto-cache, for whoever has a
+# Samsung with RAM to spare and wants to test the texture cache pinned at 300 MB
+# (NV_TEX_MB_FIXO). Comes out in build/tizen-highcache, and the tizen-wgt.sh that follows
+# inherits the folder and the name through the same variables. There the textures live
+# in the GPU process, outside the wasm's 256 MiB heap — nobody measured how far
+# the TV's browser holds up; and that is why it is a variant, not the default.
 VARIANTE=""
-# --leve: BUILD DE DIAGNOSTICO A/B (20/09/2026). Uma Samsung que rodava bem a
-# 1.0.26 travou na 1.3.2 e na 1.3.3, sem log. Entre as duas versoes o pool de
-# fios foi de 12 para 20 e nasceram quatro trabalhos de fundo (canal de
-# avisos, recomendacoes, sync periodico, GIF de foco). Esta variante devolve
-# o pool a 12 e desliga os quatro (NV_LEVE em app.c/avisos.c/home.c) para a
-# pessoa comparar com a 1.0.26 e com a normal. Nao e para publicar.
+# --leve: A/B DIAGNOSTIC BUILD (20/09/2026). A Samsung that ran 1.0.26 well
+# hung on 1.3.2 and on 1.3.3, with no log. Between the two versions the thread pool
+# went from 12 to 20 and four background jobs were born (notices channel,
+# recommendations, periodic sync, focus GIF). This variant puts the pool back at 12
+# and turns off the four (NV_LEVE in app.c/avisos.c/home.c) so the
+# person can compare with 1.0.26 and with the normal one. Not for publishing.
 POOL=20
 if [ "${1:-}" = "--leve" ]; then
   VARIANTE="leve"
@@ -56,9 +56,9 @@ fi
 SAIDA="${NUVIO_SAIDA:-build/tizen}"
 mkdir -p "$SAIDA"
 
-# Os mesmos -D de servidor do Mac e da TV LG. O pacote principal precisa falhar
-# antes do emcc se URL, anon key ou base de login estiverem vazios. Harnesses de
-# diagnostico nao sao release: eles precisam declarar o opt-out explicitamente.
+# The same server -D flags as the Mac and the LG TV. The main package has to fail
+# before emcc if URL, anon key or login base are empty. Diagnostic
+# harnesses are not releases: they have to declare the opt-out explicitly.
 if [ "${NUVIO_TIZEN_DIAGNOSTIC:-0}" = "1" ]; then
   ENV_D=$(tools/env.sh --allow-unconfigured)
   echo "tizen.sh: diagnostico explicito — guarda de configuracao desativada"
@@ -66,81 +66,81 @@ else
   ENV_D=$(tools/env.sh --require-core)
 fi
 
-# -lidbfs.js NAO E OPCIONAL. Sem ele o objeto IDBFS simplesmente nao existe no
-# JS gerado, FS.mount lanca, e a unica pista e a linha "[dados] IDBFS nao
-# montou" — o app segue funcionando e esquece a sessao a cada recarga, que no
-# alvo Tizen significa refazer o login por QR toda vez.
+# -lidbfs.js IS NOT OPTIONAL. Without it the IDBFS object simply doesn't exist in the
+# generated JS, FS.mount throws, and the only clue is the line "[dados] IDBFS nao
+# montou" — the app keeps working and forgets the session on every reload, which on the
+# Tizen target means redoing the QR login every time.
 #
-# PTHREADS DE VERDADE, e nao uma emulacao cooperativa.
+# REAL PTHREADS, not a cooperative emulation.
 #
-# A duvida era se SharedArrayBuffer existe dentro de um .wgt — sem ele nao ha
-# pthread no navegador. A Samsung DOCUMENTA o contrario: a pagina de WebAssembly
-# deles manda usar exatamente `-pthread -sUSE_PTHREADS=1 -sPTHREAD_POOL_SIZE=N`
-# em app de TV. Com isso os 18 arquivos que criam fio (~40 pthread_create) ficam
-# INTOCADOS, e o leque paralelo de src/addons.c continua paralelo — foi ele que
-# derrubou de 16,5 s a busca de fontes, consultando os addons ao mesmo tempo.
+# The doubt was whether SharedArrayBuffer exists inside a .wgt — without it there is no
+# pthread in the browser. Samsung DOCUMENTS the opposite: their WebAssembly page
+# says to use exactly `-pthread -sUSE_PTHREADS=1 -sPTHREAD_POOL_SIZE=N`
+# in a TV app. With that the 18 files that create threads (~40 pthread_create) stay
+# UNTOUCHED, and src/addons.c's parallel fan-out stays parallel — it is what
+# brought the source search down from 16.5 s, querying the addons at the same time.
 #
-# POOL 12 com STRICT=0: 4 fios de fontes (ADD_FIOS) + legendas + sonda + sync +
-# descoberta + artes partindo no arranque. STRICT=0 deixa criar alem do pool em
-# vez de falhar; o pool so evita a pausa de criar o worker na hora.
+# POOL 12 with STRICT=0: 4 source threads (ADD_FIOS) + subtitles + probe + sync +
+# discovery + arts starting at startup. STRICT=0 lets it create beyond the pool
+# instead of failing; the pool only avoids the pause of creating the worker on the spot.
 #
-# UMA PENDENCIA CONHECIDA: a Samsung tambem passa `-s ENVIRONMENT_MAY_BE_TIZEN`,
-# que so existe no fork Emscripten deles. O emcc de upstream nao conhece a
-# flag. Se os workers nao subirem NA TV, e aqui que se olha primeiro — e a
-# saida e trocar este emsdk pelo fork da Samsung, nao mexer no codigo C.
+# ONE KNOWN PENDING ISSUE: Samsung also passes `-s ENVIRONMENT_MAY_BE_TIZEN`,
+# which only exists in their Emscripten fork. Upstream emcc doesn't know the
+# flag. If the workers don't come up ON THE TV, this is where to look first — and the
+# way out is to swap this emsdk for Samsung's fork, not to touch the C code.
 #
-# ASYNCIFY, e nao emscripten_set_main_loop: o laco de quadro em src/main.c tem
-# ~140 linhas de telemetria com estado em variaveis locais, e parti-lo num
-# callback trocaria uma mudanca de 6 linhas por uma reescrita. O custo e
-# tamanho e um pouco de desempenho — ambos a medir na TV, nao a supor.
+# ASYNCIFY, not emscripten_set_main_loop: the frame loop in src/main.c has
+# ~140 lines of telemetry with state in local variables, and splitting it into a
+# callback would trade a 6-line change for a rewrite. The cost is
+# size and a bit of performance — both to be measured on the TV, not assumed.
 #
-# 256 MiB RESERVADOS NO INICIO, SEM CRESCIMENTO.
-# A foto da TV de 2026-09-05 mostra o heap preso em 134217728 bytes:
-# Memory.grow e recusado, malloc falha e um novo pthread aborta no profiler.
-# Cada thread ativa reserva 8 MiB de pilha, alem de TLS; os workers do pool
-# ociosos nao equivalem a pilhas C alocadas. Arte, catalogo e imagens tambem
-# competem pelo heap. tests/tizen-memory.sh reproduz pressao sem crescimento.
-# 256 MiB passam no teste local; a reserva ainda precisa ser aceita na TV.
-# ABORTING_MALLOC evita prosseguir com NULL: este SDK usa malloc sem checar
-# em pthread_create, causando depois o enganoso erro de corrupcao no endereco 0.
-# Nao reduzir pilhas sem medir uso, nem reativar crescimento baseado so no Mac.
+# 256 MiB RESERVED UP FRONT, NO GROWTH.
+# The photo of the TV from 2026-09-05 shows the heap stuck at 134217728 bytes:
+# Memory.grow is refused, malloc fails and a new pthread aborts in the profiler.
+# Each active thread reserves 8 MiB of stack, plus TLS; idle pool workers
+# are not equivalent to allocated C stacks. Art, catalog and images also
+# compete for the heap. tests/tizen-memory.sh reproduces pressure without growth.
+# 256 MiB pass the local test; the reservation still needs to be accepted on the TV.
+# ABORTING_MALLOC avoids proceeding with NULL: this SDK uses malloc without checking
+# in pthread_create, later causing the misleading corruption error at address 0.
+# Do not reduce stacks without measuring usage, nor re-enable growth based only on the Mac.
 #
-# A ARTE VAI NO PACOTE, mas so um pedaco dela. deploy/app/art tem 236 MB, e
-# collections/ (165 MB) e o catalogo CURADO de quem empacota — quem instalasse
-# veria a colecao de outra pessoa. tools/tizen-art.sh escolhe o que pode sair
-# daqui e ABORTA se credencial ou catalogo pessoal entrar no estagio.
+# THE ART GOES IN THE PACKAGE, but only a piece of it. deploy/app/art is 236 MB, and
+# collections/ (165 MB) is the CURATED catalog of whoever packages — whoever installed
+# would see someone else's collection. tools/tizen-art.sh chooses what can leave
+# here and ABORTS if a credential or personal catalog gets into the stage.
 #
-# Sem isto o app abre com retangulo preto no lugar de cada icone, botao, logo,
-# foto de elenco e miniatura de episodio: MEDIDO no navegador, com o log
-# repetindo "[tex] decode falhou ... No such file or directory".
+# Without this the app opens with a black rectangle in place of every icon, button, logo,
+# cast photo and episode thumbnail: MEASURED in the browser, with the log
+# repeating "[tex] decode falhou ... No such file or directory".
 ARTE=$(bash tools/tizen-art.sh)
 
-# SO png e jpg em SDL2_IMAGE_FORMATS, e NAO webp: o Emscripten nao tem port de
-# libwebp, e pedir "webp" quebra o build do proprio SDL_image ("webp/decode.h
-# file not found"). Os 41 selos webp sao convertidos para png por tizen-art.sh.
+# ONLY png and jpg in SDL2_IMAGE_FORMATS, and NOT webp: Emscripten has no
+# libwebp port, and asking for "webp" breaks SDL_image's own build ("webp/decode.h
+# file not found"). The 41 webp badges are converted to png by tizen-art.sh.
 #
-# ARTE DE REDE EM WEBP nao passa por tizen-art.sh — vem do addon em tempo de
-# execucao, e um addon de posters manda webp. Quem le esse caso e src/webp.c,
-# que no alvo Emscripten devolve o arquivo ao proprio navegador
-# (createImageBitmap) em vez de procurar uma libwebp que nao existe em WASM.
+# NETWORK ART IN WEBP doesn't go through tizen-art.sh — it comes from the addon at
+# run time, and a posters addon sends webp. What reads that case is src/webp.c,
+# which on the Emscripten target hands the file back to the browser itself
+# (createImageBitmap) instead of looking for a libwebp that doesn't exist in WASM.
 #
-# E NAO PONHA COMENTARIO DENTRO DA LISTA DE ARGUMENTOS abaixo: um `#` no meio de
-# uma linha continuada por `\` encerra o comando ali. O shell entao executa o
-# resto como comando solto ("-sSDL2_IMAGE_FORMATS=[...]: comando nao encontrado"),
-# o emcc roda sem os argumentos seguintes — inclusive sem --preload-file — e o
-# build SAI, torto, sem arte nenhuma. Perdi uma rodada inteira nisso.
+# AND DON'T PUT A COMMENT INSIDE THE ARGUMENT LIST below: a `#` in the middle of
+# a line continued by `\` ends the command there. The shell then runs the
+# rest as a loose command ("-sSDL2_IMAGE_FORMATS=[...]: command not found"),
+# emcc runs without the following arguments — including without --preload-file — and the
+# build COMES OUT, crooked, with no art at all. I lost a whole round on this.
 
-# Chrome 76 tem BigInt em JS, mas NAO a passagem i64 entre JS e WASM
-# (Chrome 85). clock_gettime em marco_iniciar e a primeira chamada que a usa:
-# o modulo instancia e cria GL, depois falha com "wasm function signature
-# contains illegal type". esbuild nao altera a ABI do .wasm; WASM_BIGINT=0
-# faz o emcc converter esses parametros para pares de i32. Regressao:
-# tests/tizen-clock.sh, usando um V8 anterior ao suporte dessa integracao.
+# Chrome 76 has BigInt in JS, but NOT i64 passing between JS and WASM
+# (Chrome 85). clock_gettime in marco_iniciar is the first call that uses it:
+# the module instantiates and creates GL, then fails with "wasm function signature
+# contains illegal type". esbuild doesn't change the .wasm's ABI; WASM_BIGINT=0
+# makes emcc convert those parameters to pairs of i32. Regression:
+# tests/tizen-clock.sh, using a V8 older than the support for that integration.
 
-# COLETOR DE LOG OPCIONAL. Com NUVIO_LOG_URL setado, o shell recebe o endereco
-# e o app passa a MANDAR o log em vez de depender de foto da tela. Sem a
-# variavel o placeholder fica no arquivo e o envio nem e armado — desligado por
-# padrao porque log de app carrega titulo assistido e URL de fonte.
+# OPTIONAL LOG COLLECTOR. With NUVIO_LOG_URL set, the shell receives the address
+# and the app starts SENDING the log instead of depending on a screen photo. Without the
+# variable the placeholder stays in the file and the upload isn't even armed — off by
+# default because an app log carries the watched title and the source URL.
 #
 #   NUVIO_LOG_URL=http://192.168.1.10:8899/log bash tools/tizen.sh
 SHELL_USADO="${NUVIO_TIZEN_SHELL:-tools/tizen-shell.html}"
@@ -149,9 +149,9 @@ if [ -n "${NUVIO_LOG_URL:-}" ]; then
   sed "s|@NUVIO_LOG_URL@|${NUVIO_LOG_URL}|" tools/tizen-shell.html > "$SHELL_USADO"
   echo "tizen.sh: log sera enviado para $NUVIO_LOG_URL"
 fi
-# BUILD DE DIAGNOSTICO: NUVIO_DIAG_TOKEN (o DIAG_TOKEN do worker de
-# recomendacoes) arma no shell o envio automatico do registro para
-# NUVIO_REC_URL/v1/registro. Nunca na release: ver a nota em tizen-shell.html.
+# DIAGNOSTIC BUILD: NUVIO_DIAG_TOKEN (the recommendations worker's
+# DIAG_TOKEN) arms in the shell the automatic upload of the log to
+# NUVIO_REC_URL/v1/registro. Never in the release: see the note in tizen-shell.html.
 if [ -n "${NUVIO_DIAG_TOKEN:-}" ]; then
   PROP="${NUVIO_PROPERTIES:-$(cd "$(dirname "$0")/../.." && pwd)/NuvioWeb-0.3.38-beta/local.properties}"
   REC_URL=$(sed -n 's/^[[:space:]]*NUVIO_REC_URL[[:space:]]*=[[:space:]]*//p' "$PROP" | head -1 | tr -d '\r"')
@@ -180,9 +180,9 @@ if [ "${NUVIO_ASS_LIBASS:-1}" = "1" ]; then
     echo "  rode tools/build-ass-wasm.sh apos ativar o emsdk, ou use NUVIO_ASS_LIBASS=0 apenas para diagnostico" >&2
     exit 2
   fi
-  # As flags do emcc entram no eval abaixo; um caminho do checkout com espacos
-  # vira dois argumentos mesmo dentro de ASS_CFLAGS. O symlink fica fora do
-  # repositorio e nunca substitui um caminho preexistente que nao controlamos.
+  # The emcc flags go into the eval below; a checkout path with spaces
+  # becomes two arguments even inside ASS_CFLAGS. The symlink stays outside the
+  # repository and never replaces a preexisting path that we don't control.
   ASS_ROOT_SHORT="${TMPDIR:-/tmp}/nuvio-ass-wasm-root-$(id -u)"
   ASS_ROOT_CANON=$(cd "$ASS_ROOT_REAL" && pwd -P)
   if [ -L "$ASS_ROOT_SHORT" ]; then
@@ -280,63 +280,63 @@ eval emcc $SOURCES ${EXTRA_SOURCES} -o "$SAIDA/index.html" -O2 "$ENV_D" ${NUVIO_
   --preload-file deploy/app/fonts@/app/fonts \
   --preload-file "$ARTE"@/app/art \
   --shell-file "$SHELL_USADO"
-# O WORKER DE DECODE (#72) e um arquivo a parte, carregado por index.html como
-# `decodificador.js`; sem ele o app roda, mas cada arte custa fio principal.
+# THE DECODE WORKER (#72) is a separate file, loaded by index.html as
+# `decodificador.js`; without it the app runs, but each art costs main thread.
 cp tools/decodificador.js "$SAIDA/decodificador.js"
 
-# REBAIXAR O GLUE PARA CHROMIUM 76 — sem isto o app NAO ARRANCA na TV.
+# DOWNLEVEL THE GLUE FOR CHROMIUM 76 — without this the app DOES NOT START on the TV.
 #
-# MEDIDO NO APARELHO, nao suposto. O userAgent da TV Samsung diz
-# "SMART-TV; LINUX; Tizen 6.0 ... 76.0.3809.146". O emcc emite JS moderno e o
-# glue morre na PRIMEIRA LINHA com "Uncaught SyntaxError: Unexpected token" —
-# antes de uma linha sequer do nosso codigo. Na tela isso e PRETO depois de
-# 100%, sem nenhuma outra pista; foi exatamente assim que apareceu.
+# MEASURED ON THE DEVICE, not assumed. The Samsung TV's userAgent says
+# "SMART-TV; LINUX; Tizen 6.0 ... 76.0.3809.146". emcc emits modern JS and the
+# glue dies on the FIRST LINE with "Uncaught SyntaxError: Unexpected token" —
+# before a single line of our code. On screen that is BLACK after
+# 100%, with no other clue; that is exactly how it showed up.
 #
-# Contagem no index.js gerado: 45 optional chaining (?.), 36 nullish (??) e
-# 11 ??= mais 18 ||= — todos Chrome 80/85, todos numa unica linha minificada de
-# 278 KB, o que descarta remendo a mao.
+# Count in the generated index.js: 45 optional chaining (?.), 36 nullish (??) and
+# 11 ??= plus 18 ||= — all Chrome 80/85, all on a single minified line of
+# 278 KB, which rules out patching by hand.
 #
-# POR QUE NAO -sMIN_CHROME_VERSION=76, que seria o caminho obvio: este emsdk
-# recusa com "MIN_CHROME_VERSION older than 85 is not supported". A alternativa
-# seria instalar um emsdk antigo; transpilar a saida custa menos e nao prende o
-# projeto a uma versao de SDK obsoleta.
+# WHY NOT -sMIN_CHROME_VERSION=76, which would be the obvious path: this emsdk
+# refuses with "MIN_CHROME_VERSION older than 85 is not supported". The alternative
+# would be installing an old emsdk; transpiling the output costs less and doesn't tie
+# the project to an obsolete SDK version.
 #
-# Os workers de pthread nascem DESTE MESMO arquivo, entao rebaixa-lo cobre o
-# fio principal e os workers de uma vez.
-# CHROME69, E NAO CHROME76. O config.xml declara required_version 5.5, e a
-# tabela oficial de motores da Samsung diz que Tizen 5.5 (todos os modelos 2020)
-# e Chromium M69 — 6.0 que e M76. Rebaixar para 76 deixava o pacote incompativel
-# com o minimo que ele proprio anuncia.
+# The pthread workers are born from THIS SAME file, so downleveling it covers
+# the main thread and the workers at once.
+# CHROME69, NOT CHROME76. config.xml declares required_version 5.5, and
+# Samsung's official engine table says Tizen 5.5 (all 2020 models)
+# is Chromium M69 — 6.0 is M76. Downleveling to 76 left the package incompatible
+# with the minimum it itself announces.
 #
-# MEDIDO em 18/09, comparando as duas saidas do esbuild sobre o MESMO glue: a de
-# chrome69 sai 600 B maior, e o diff mostra o que sobrevivia ao 76 — CLASS
-# FIELDS, que chegaram no Chrome 72:
+# MEASURED on 18/09, comparing the two esbuild outputs over the SAME glue: the
+# chrome69 one comes out 600 B larger, and the diff shows what survived at 76 — CLASS
+# FIELDS, which arrived in Chrome 72:
 #
 #   class ExitStatus { name = "ExitStatus" }      <- M72+
 #   class FS         { shared = {} }
 #
-# Eles vem do glue gerado pelo PROPRIO Emscripten (ExitStatus, ErrnoError, as
-# classes do FS), entao estavam em toda build. Numa TV 2020 isso nao degrada:
-# e erro de sintaxe no parse, o script inteiro morre e a tela fica PRETA — o
-# mesmo sintoma que este rebaixamento existe para evitar no caso do "?.".
+# They come from the glue generated by Emscripten ITSELF (ExitStatus, ErrnoError, FS's
+# classes), so they were in every build. On a 2020 TV this doesn't degrade:
+# it is a syntax error at parse, the whole script dies and the screen goes BLACK — the
+# same symptom this downleveling exists to avoid in the "?." case.
 #
-# A CONFERENCIA ABAIXO TAMBEM ESTAVA CURTA: ela contava so ?. ?? e ||=, que sao
-# sintaxe pos-M76, e por isso dizia "0" enquanto os class fields passavam. Agora
-# procura tambem campo de classe.
+# THE CHECK BELOW WAS ALSO TOO SHORT: it counted only ?. ?? and ||=, which are
+# post-M76 syntax, and so said "0" while the class fields got through. Now it
+# also looks for class fields.
 if command -v npx >/dev/null 2>&1; then
   npx --yes esbuild@0.25.0 "$SAIDA/index.js" --target=chrome69 \
       --outfile="$SAIDA/index.chrome69.js" --log-level=warning
   mv "$SAIDA/index.chrome69.js" "$SAIDA/index.js"
   RESTO=$(grep -oE '\?\.|\?\?|\|\|=' "$SAIDA/index.js" | wc -l | tr -d ' ')
-  # CONFERENCIA POR IDEMPOTENCIA, e nao por grep.
+  # CHECK BY IDEMPOTENCE, not by grep.
   #
-  # Contar construcoes a mao nao serve: a primeira versao desta linha procurava
-  # so "?.", "??" e "||=" e dizia "0" com CENTENAS de class fields intactos no
-  # arquivo — sintaxe M72 passando por um alvo que se dizia M69. E um grep de
-  # class field casa atribuicao comum e acusa 417 num arquivo limpo.
+  # Counting constructs by hand doesn't work: the first version of this line looked
+  # only for "?.", "??" and "||=" and said "0" with HUNDREDS of class fields intact in the
+  # file — M72 syntax passing through a target that called itself M69. And a grep for a
+  # class field matches ordinary assignment and accuses 417 in a clean file.
   #
-  # Rebaixar de novo o que ja foi rebaixado nao pode mudar NADA. Se mudar,
-  # sobrou algo que o alvo transforma, e a TV 2020 daria tela preta no parse.
+  # Downleveling again what was already downleveled must change NOTHING. If it does,
+  # something is left that the target transforms, and the 2020 TV would give a black screen at parse.
   npx --yes esbuild@0.25.0 "$SAIDA/index.js" --target=chrome69 \
       --outfile="$SAIDA/index.conferencia.js" --log-level=error
   if cmp -s "$SAIDA/index.conferencia.js" "$SAIDA/index.js"; then
@@ -352,24 +352,24 @@ else
   echo "tizen.sh: AVISO — npx ausente, glue NAO rebaixado; a TV vai dar tela preta" >&2
 fi
 
-# globalThis NA TV 2020. O esbuild rebaixa SINTAXE, nao poe API que falta, e o
-# glue do Emscripten le globalThis ja na linha 6 (ENVIRONMENT_IS_WEB), antes de
-# qualquer codigo nosso. globalThis e Chrome 71; Tizen 5.5 e M69.
+# globalThis ON THE 2020 TV. esbuild downlevels SYNTAX, it doesn't supply a missing API, and the
+# Emscripten glue reads globalThis already on line 6 (ENVIRONMENT_IS_WEB), before
+# any code of ours. globalThis is Chrome 71; Tizen 5.5 is M69.
 #
-# MEDIDO em 23/09 com Node 10 (V8 6.8, sem globalThis), tests/tizen-globalthis.sh:
-# o index.js morre com "ReferenceError: globalThis is not defined" na linha 6,
-# tanto como pagina quanto como pthread. Na TV isso NAO foi medido.
+# MEASURED on 23/09 with Node 10 (V8 6.8, no globalThis), tests/tizen-globalthis.sh:
+# index.js dies with "ReferenceError: globalThis is not defined" on line 6,
+# both as a page and as a pthread. On the TV this was NOT measured.
 #
-# POR QUE PREPEND AQUI e nao --pre-js nem --banner do esbuild:
-#   * o emcc poe o pre-js DEPOIS do bloco ENVIRONMENT_IS_*, tarde demais;
-#   * o banner seria reimpresso pelo esbuild da conferencia acima e o cmp de
-#     idempotencia deixaria de bater.
-# Os workers de pthread fazem new Worker(<este index.js>), entao a primeira
-# linha deste arquivo vale para a pagina e para cada worker.
+# WHY PREPEND HERE and not --pre-js nor esbuild's --banner:
+#   * emcc puts the pre-js AFTER the ENVIRONMENT_IS_* block, too late;
+#   * the banner would be reprinted by the esbuild of the check above and the
+#     idempotence cmp would stop matching.
+# The pthread workers do new Worker(<this index.js>), so the first
+# line of this file applies to the page and to each worker.
 cat tools/tizen-globalthis.js "$SAIDA/index.js" > "$SAIDA/index.polyfill.js"
 mv "$SAIDA/index.polyfill.js" "$SAIDA/index.js"
-# Conferencia: com globalThis no corpo, a linha 1 TEM de ser o polyfill, e ele
-# so uma vez. A mesma guarda roda no tools/tizen-wgt.sh, contra build velho.
+# Check: with globalThis in the body, line 1 MUST be the polyfill, and it
+# only once. The same guard runs in tools/tizen-wgt.sh, against an old build.
 GT_USOS=$(tail -n +2 "$SAIDA/index.js" | grep -o 'globalThis' | wc -l | tr -d ' ')
 GT_SENT=$(grep -c 'nuvio:globalThis' "$SAIDA/index.js" || true)
 if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$SAIDA/index.js" | grep -q 'nuvio:globalThis'; }; then
@@ -379,10 +379,10 @@ if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$SAIDA/index.j
 fi
 echo "tizen.sh: globalThis: polyfill na linha 1 ($GT_USOS usos no glue)"
 
-# Proveniencia minima do artefato. O empacotador pode ser chamado horas depois
-# de uma compilacao, e um build/index.wasm velho com um local.properties valido
-# passaria apenas pela guarda de ambiente. Guardamos somente fingerprints: nem
-# a configuracao nem seus valores entram no arquivo de estagio.
+# Minimal provenance of the artifact. The packager can be called hours after
+# a compilation, and an old build/index.wasm with a valid local.properties
+# would pass only the environment guard. We keep only fingerprints: neither
+# the configuration nor its values go into the stage file.
 sha256() {
   if command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$@" | awk '{print $1}'

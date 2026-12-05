@@ -1,6 +1,6 @@
 #!/bin/bash
-# Ponteiro do Magic Remote (src/ponteiro.c, issue #99): hit-test, camadas,
-# hover, clique = OK, rodinha, seta que esconde e os avisos 484/485.
+# Magic Remote pointer (src/ponteiro.c, issue #99): hit-test, layers,
+# hover, click = OK, wheel, hiding arrow and the 484/485 notices.
 #
 #   bash tests/ponteiro.sh
 set -eu

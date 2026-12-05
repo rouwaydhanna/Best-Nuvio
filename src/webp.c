@@ -5,9 +5,9 @@
 #include <string.h>
 #include "sdlcompat.h"
 
-// Dois decodificadores atras da mesma porta. Ambos entregam um bloco RGBA
-// recem-alocado (bytes R,G,B,A na memoria) e dizem o tamanho; quem monta a
-// SDL_Surface e webp_carregar la embaixo, uma vez so.
+// Two decoders behind the same door. Both deliver a freshly allocated RGBA block
+// (bytes R,G,B,A in memory) and report the size; whoever builds the
+// SDL_Surface is webp_carregar down below, just once.
 static uint8_t *decodificar(const unsigned char *dados, size_t n, int largMax,
                             int *lw, int *lh, int *ow, int *oh);
 static void     soltar(uint8_t *px);
@@ -15,133 +15,132 @@ static void     soltar(uint8_t *px);
 #ifdef __EMSCRIPTEN__
 // ---------------------------------------------------------------- Tizen ----
 //
-// O NAVEGADOR JA SABE LER WEBP; o problema e que ele so sabe de forma
-// assincrona, e este codigo roda no fio de decode do tex_cache, que e
-// sincrono. O Emscripten nao tem port de libwebp (ver tools/tizen.sh) e o
-// dlopen do outro ramo nao existe em WASM — ele compila, devolve NULL sempre,
-// e era exatamente esse silencio que a TV do dono mostrava:
+// THE BROWSER ALREADY KNOWS HOW TO READ WEBP; the problem is that it only knows
+// asynchronously, and this code runs on tex_cache's decode thread, which is
+// synchronous. Emscripten has no libwebp port (see tools/tizen.sh) and the
+// dlopen of the other branch does not exist in WASM — it compiles, always returns NULL,
+// and that silence was exactly what the owner's TV showed:
 //
 //   [tex] decode falhou (Unsupported image format) tam=14312 magica=52494646
 //
-// 52494646 e "RIFF": WebP puro, vindo do addon de posters.
+// 52494646 is "RIFF": plain WebP, coming from the posters addon.
 //
-// COMO A PONTE FUNCIONA (protocolo novo, 22/09/2026). O fio de decode le o
-// tamanho no CABECALHO do arquivo (PNG IHDR, WebP VP8/VP8L/VP8X), calcula o
-// tamanho de saida com a mesma conta do Worker e ALOCA TUDO ANTES: um bloco
-// de job, uma COPIA dos bytes comprimidos e o bloco de pixels. Manda um
-// pedaco de JS ao FIO PRINCIPAL, que so REPASSA o pedido a um Worker proprio
-// (tools/decodificador.js), e dorme num futex. O Worker decodifica
-// (createImageBitmap), reduz (OffscreenCanvas), escreve os pixels no bloco
-// que ja existe e fecha o job com um compareExchange. Ninguem espera ninguem
-// do lado do Worker.
+// HOW THE BRIDGE WORKS (new protocol, 22/09/2026). The decode thread reads the
+// size from the file HEADER (PNG IHDR, WebP VP8/VP8L/VP8X), computes the output
+// size with the same formula as the Worker and ALLOCATES EVERYTHING BEFORE: a job
+// block, a COPY of the compressed bytes and the pixel block. It sends a piece of JS to the MAIN THREAD, which only
+// FORWARDS the request to a Worker of its own (tools/decodificador.js), and sleeps on a futex. The Worker decodes
+// (createImageBitmap), downscales (OffscreenCanvas), writes the pixels into the block
+// that already exists and closes the job with a compareExchange. Nobody waits on
+// anybody on the Worker side.
 //
-// POR QUE MUDOU (logs da Samsung 1.4.1): icone de 128x128 levando 8 a 17 s,
-// `decode lento: 17702 ms ... menu_home.png`, `8047 ms ... play.png`. O
-// protocolo antigo pedia o malloc DEPOIS do decode (estado 2 -> o C aloca ->
-// estado 3) e o Worker, que e um fio so, ficava em Atomics.wait ate 8 s por
-// esse malloc. Quando o C ja tinha desistido do pedido (o prazo dele conta
-// desde o envio, fila incluida), o Worker esperava os 8 s inteiros por
-// ninguem, e a fila INTEIRA atras dele estourava o prazo tambem — cada
-// estouro gerava outro abandono e outra espera de 8 s. tests/decodefila-tizen.sh
-// reproduz: com prazo de 300 ms e 1 pedido lento em 7, o protocolo antigo
-// perdeu 44 de 60 pedidos RAPIDOS (5 ms); o novo perde 0.
+// WHY IT CHANGED (Samsung 1.4.1 logs): a 128x128 icon taking 8 to 17 s,
+// `decode lento: 17702 ms ... menu_home.png`, `8047 ms ... play.png`. The old
+// protocol asked for the malloc AFTER the decode (state 2 -> C allocates ->
+// state 3) and the Worker, which is a single thread, sat in Atomics.wait for up to 8 s on
+// that malloc. When C had already given up on the request (its deadline counts
+// from the send, queue included), the Worker waited the full 8 s for
+// nobody, and the WHOLE queue behind it blew its deadline too — each
+// overrun generated another abandonment and another 8 s wait. tests/decodefila-tizen.sh
+// reproduces it: with a 300 ms deadline and 1 slow request out of 7, the old protocol
+// lost 44 of 60 FAST requests (5 ms); the new one loses 0.
 //
-// POSSE DO JOB. job[J_EST]:
-//   0 ABERTO      o C espera; Worker (ou fio principal) trabalha
-//   1 PRONTO      quem decodificou escreveu J_W/J_H e os pixels; o C consome
-//   4 ABANDONADO  o C passou do prazo e desistiu (CAS 0 -> 4); nada e liberado
-//   5 LARGADO     o Worker terminou um job abandonado (CAS 4 -> 5): so agora o
-//                 C pode liberar job, copia e pixels (varrer(), no proximo pedido)
-// O C NUNCA libera nada que o Worker ainda pode tocar, e um job so volta ao
-// allocator depois de 1 (consumido) ou 5 (largado) — entao nenhuma resposta
-// atrasada pode cair na memoria de outro pedido. J_SEQ e um numero unico por
-// pedido: o Worker confere antes de tocar no job, o que descarta tambem um
-// pedido reencaminhado pelo onerror depois de o job ter sido liberado.
+// JOB OWNERSHIP. job[J_EST]:
+//   0 OPEN        C waits; Worker (or main thread) works
+//   1 READY       whoever decoded wrote J_W/J_H and the pixels; C consumes
+//   4 ABANDONED   C passed the deadline and gave up (CAS 0 -> 4); nothing is freed
+//   5 RELEASED    the Worker finished an abandoned job (CAS 4 -> 5): only now can
+//                 C free the job, copy and pixels (varrer(), on the next request)
+// C NEVER frees anything the Worker can still touch, and a job only returns to the
+// allocator after 1 (consumed) or 5 (released) — so no late response
+// can land on another request's memory. J_SEQ is a unique number per
+// request: the Worker checks it before touching the job, which also discards a
+// request re-forwarded by onerror after the job was freed.
 //
-// POR QUE SAIU DO FIO PRINCIPAL (#72, AU7000, 1.3.2): a versao anterior fazia
-// drawImage + getImageData no `then`, no fio principal, e no AU7000 cada arte
-// custava ate 1 s de laco de quadro parado (`swap=1004` no [quadro], FPS=2
-// enquanto a fileira carregava, e o app caindo no meio). No Mac isso media
-// sub-milissegundo e por isso a nota antiga chamava de barato.
+// WHY IT LEFT THE MAIN THREAD (#72, AU7000, 1.3.2): the previous version did
+// drawImage + getImageData in the `then`, on the main thread, and on the AU7000 each artwork
+// cost up to 1 s of stalled frame loop (`swap=1004` in [quadro], FPS=2
+// while the row loaded, and the app crashing midway). On the Mac this measured
+// sub-millisecond and that is why the old note called it cheap.
 //
-// O CAMINHO PELO FIO PRINCIPAL CONTINUA COMO RESERVA: e o que roda se o Worker
-// nao subir (Chromium sem OffscreenCanvas, arquivo nao servido). O pedido em
-// voo e devolvido a ele pelo onerror, em vez de vencer o prazo aqui. Segue o
-// mesmo protocolo de posse.
+// THE MAIN-THREAD PATH REMAINS AS A FALLBACK: it is what runs if the Worker
+// does not come up (Chromium without OffscreenCanvas, file not served). The request in
+// flight is handed back to it by onerror, instead of blowing the deadline here. It follows the
+// same ownership protocol.
 //
-// POR QUE NAO ASYNCIFY AQUI, que seria mais curto: o laco de quadro em main.c
-// ja desenrola por asyncify a cada rAF, e por-lo tambem nos fios de decode
-// significaria confiar no unwinding dentro de Worker de pthread para uma
-// operacao que acontece centenas de vezes por sessao. O futex nao depende de
-// nada disso.
+// WHY NOT ASYNCIFY HERE, which would be shorter: the frame loop in main.c
+// already unwinds via asyncify on every rAF, and putting it on the decode threads too
+// would mean trusting unwinding inside a pthread Worker for an
+// operation that happens hundreds of times per session. The futex does not depend on
+// any of that.
 //
-// POR QUE UM WORKER PROPRIO E NAO O PTHREAD DE DECODE: o pthread esta
-// bloqueado no futex, e a promessa do createImageBitmap so resolveria quando
-// ele voltasse ao laco de eventos — nunca. O worker proprio nao roda C; so
-// espera pedidos.
+// WHY A WORKER OF ITS OWN AND NOT THE DECODE PTHREAD: the pthread is
+// blocked on the futex, and createImageBitmap's promise would only resolve when
+// it returned to the event loop — never. The own worker does not run C; it only
+// waits for requests.
 //
-// CANAL DIRETO, SEM O FIO PRINCIPAL (23/09/2026). Ate aqui todo pedido ia ao
-// Worker PASSANDO pelo fio principal (MAIN_THREAD_ASYNC_EM_ASM), e o Worker so
-// nascia no primeiro pedido, tambem pelo fio principal. Os logs da Samsung
-// 1.4.1 tem tarefas longas de 1 a 31 s nesse fio (manifestos, montagem da
-// home): o pedido esperava a tarefa inteira na fila, estourava os 8 s e o
-// icone local de 128 px levou 57 s (registro 1647). Agora:
-//   - navegador_iniciar(), chamado no arranque (main.c), cria o Worker de
-//     decode e uma SENTINELA (o mesmo decodificador.js, outro papel), ligados
-//     por um MessageChannel;
-//   - o fio de decode empilha o job numa pilha na memoria compartilhada
-//     (filaCabeca, CAS; so a sentinela desempilha, e sempre a pilha inteira,
-//     entao nao ha ABA) e acorda a sentinela com um futex;
-//   - a sentinela dorme em Atomics.wait, desempilha, e repassa ao Worker pela
-//     porta. Ela nunca volta ao laco de eventos — nao precisa: postMessage de
-//     uma porta nao depende dele.
-// O fio principal nao participa de nada disso. O caminho antigo (via fio
-// principal) continua para quando o canal nao esta de pe: antes de o Worker e
-// a sentinela confirmarem (canalEstado 1|2), sem MessageChannel, ou depois de
-// um deles morrer (bit 4).
+// DIRECT CHANNEL, WITHOUT THE MAIN THREAD (23/09/2026). Until now every request went to the
+// Worker PASSING through the main thread (MAIN_THREAD_ASYNC_EM_ASM), and the Worker was only
+// born on the first request, also via the main thread. The Samsung 1.4.1 logs
+// have long tasks of 1 to 31 s on that thread (manifests, home
+// assembly): the request waited the whole task in the queue, blew the 8 s and the
+// local 128 px icon took 57 s (log 1647). Now:
+//   - navegador_iniciar(), called at startup (main.c), creates the decode Worker
+//     and a SENTINEL (the same decodificador.js, another role), linked
+//     by a MessageChannel;
+//   - the decode thread pushes the job onto a stack in shared memory
+//     (filaCabeca, CAS; only the sentinel pops, and always the whole stack,
+//     so there is no ABA) and wakes the sentinel with a futex;
+//   - the sentinel sleeps in Atomics.wait, pops, and forwards to the Worker through the
+//     port. It never returns to the event loop — it does not need to: a port's postMessage
+//     does not depend on it.
+// The main thread takes no part in any of this. The old path (via main
+// thread) remains for when the channel is not up: before the Worker and
+// the sentinel confirm (canalEstado 1|2), without MessageChannel, or after
+// one of them dies (bit 4).
 //
-// E OS printf DESTE ARQUIVO SAO ASSINCRONOS (nvLog): no Emscripten o printf de
-// um pthread e um syscall PROXIADO de forma SINCRONA ao fio principal. Com ele
-// ocupado, o proprio aviso de "abandonado" segurava o fio de decode — medido
-// em tests/decodefila-tizen.sh: 2000 ms num pedido de prazo 300 ms.
+// AND THE printf CALLS IN THIS FILE ARE ASYNCHRONOUS (nvLog): in Emscripten a pthread's printf
+// is a syscall PROXIED SYNCHRONOUSLY to the main thread. With it
+// busy, even the "abandoned" warning held up the decode thread — measured
+// in tests/decodefila-tizen.sh: 2000 ms on a request with a 300 ms deadline.
 #include <emscripten.h>
 #include <emscripten/threading.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 
-// Prazo do fio de decode, em tempo de relogio desde o envio. O teste da fila
-// compila com um prazo curto para forcar abandono.
+// Decode thread deadline, in wall-clock time since the send. The queue test
+// compiles with a short deadline to force abandonment.
 #ifndef NV_NAV_PRAZO_MS
 #define NV_NAV_PRAZO_MS 8000
 #endif
-// Layout do job (int32 cada). Espelhado em tools/decodificador.js e no JS
-// logo abaixo — mudar aqui e mudar la.
-// J_ORIGEM: 0 fio principal, 1 Worker via fio principal, 2 Worker pelo canal
-// direto. J_FILA liga os jobs na pilha da sentinela; J_MIME (1 webp, 2 png, 3 gif) e
-// J_LARG sao o que a sentinela repassa ao Worker, que nao le string do C.
+// Job layout (int32 each). Mirrored in tools/decodificador.js and in the JS
+// just below — changing it here means changing it there.
+// J_ORIGEM: 0 main thread, 1 Worker via main thread, 2 Worker via the direct
+// channel. J_FILA links the jobs on the sentinel's stack; J_MIME (1 webp, 2 png, 3 gif) and
+// J_LARG are what the sentinel forwards to the Worker, which does not read strings from C.
 enum { J_EST, J_W, J_H, J_PTR, J_OW, J_OH, J_ORIGEM, J_SEQ, J_CAP, J_DADOS, J_N, J_PROX,
        J_FILA, J_MIME, J_LARG, J_INTS };
 enum { EST_ABERTO = 0, EST_PRONTO = 1, EST_ABANDONADO = 4, EST_LARGADO = 5 };
 
 static int jaContou;
-static int seqGlobal;   // __atomic_*: o C89 do projeto nao usa stdatomic
-// Jobs abandonados que o Worker ainda nao largou. Lista encadeada por J_PROX.
+static int seqGlobal;   // __atomic_*: the project's C89 does not use stdatomic
+// Abandoned jobs the Worker has not released yet. Linked list through J_PROX.
 static pthread_mutex_t lixoMtx = PTHREAD_MUTEX_INITIALIZER;
 static int32_t *lixo;
 static int nLixo;
 
-// CANAL DIRETO. filaCabeca: topo da pilha de jobs para a sentinela (0 =
-// vazia). canalEstado: bit 1 o Worker recebeu a porta, bit 2 a sentinela esta
-// no laco, bit 4 um dos dois morreu. So vale o canal com exatamente 1|2.
+// DIRECT CHANNEL. filaCabeca: top of the job stack for the sentinel (0 =
+// empty). canalEstado: bit 1 the Worker received the port, bit 2 the sentinel is
+// in its loop, bit 4 one of the two died. The channel is only valid with exactly 1|2.
 static int32_t filaCabeca;
 static int32_t canalEstado;
 static int iniciarPedido;
 enum { CANAL_DEC = 1, CANAL_SENT = 2, CANAL_MORTO = 4 };
 
-// printf SEM ESPERAR O FIO PRINCIPAL. Ver a nota do canal direto: o printf de
-// pthread e sincrono com o fio principal. A linha vai por um pedido assincrono
-// e o fio principal a imprime quando puder, na ordem em que chegou.
+// printf WITHOUT WAITING FOR THE MAIN THREAD. See the direct channel note: a
+// pthread's printf is synchronous with the main thread. The line goes out as an asynchronous
+// request and the main thread prints it when it can, in the order it arrived.
 static void nvLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void nvLog(const char *fmt, ...) {
   char *b = (char *)malloc(256);
@@ -160,8 +159,8 @@ static void soltarJob(int32_t *job) {
   free(job);
 }
 
-// Libera os abandonados que o Worker ja largou (estado 5). Barato: a lista so
-// tem o que passou do prazo, e o Worker novo termina cada um em milissegundos.
+// Frees the abandoned jobs the Worker has already released (state 5). Cheap: the list only
+// has what passed the deadline, and the new Worker finishes each one in milliseconds.
 static int varrer(void) {
   int32_t *j, *ant = NULL, *prox;
   int vivos;
@@ -184,10 +183,10 @@ int navegador_abandonados_vivos(void) { return varrer(); }
 static unsigned le32be(const unsigned char *p) { return ((unsigned)p[0] << 24) | ((unsigned)p[1] << 16) | ((unsigned)p[2] << 8) | p[3]; }
 static unsigned le24le(const unsigned char *p) { return p[0] | ((unsigned)p[1] << 8) | ((unsigned)p[2] << 16); }
 
-// Tamanho da imagem pelo CABECALHO, sem decodificar. PNG, WebP e GIF passam
-// por esta ponte (JPEG e software, jpegrapido.c). 0 quando nao reconhece. Do
-// GIF vale a TELA LOGICA, que e o tamanho do primeiro quadro que o
-// createImageBitmap devolve.
+// Image size from the HEADER, without decoding. PNG, WebP and GIF go through
+// this bridge (JPEG is software, jpegrapido.c). 0 when it does not recognize it. For
+// GIF the LOGICAL SCREEN counts, which is the size of the first frame that
+// createImageBitmap returns.
 static int dimensoes(const unsigned char *d, size_t n, int *w, int *h) {
   *w = *h = 0;
   if (n >= 24 && d[0] == 0x89 && !memcmp(d + 1, "PNG", 3) && !memcmp(d + 12, "IHDR", 4)) {
@@ -207,10 +206,10 @@ static int dimensoes(const unsigned char *d, size_t n, int *w, int *h) {
   return *w > 0 && *h > 0 && *w <= 32768 && *h <= 32768;
 }
 
-// NO FIO PRINCIPAL, uma vez, no arranque. Cria o Worker de decode e a
-// sentinela e liga os dois por um MessageChannel. Idempotente. Chamado de um
-// pthread, pede a si mesmo ao fio principal e volta na hora (o pedido corrente
-// segue pelo caminho antigo).
+// ON THE MAIN THREAD, once, at startup. Creates the decode Worker and the
+// sentinel and links the two through a MessageChannel. Idempotent. Called from a
+// pthread, it asks the main thread for itself and returns at once (the current
+// request goes through the old path).
 void navegador_iniciar(void) {
   if (!emscripten_is_main_browser_thread()) {
     if (!__atomic_exchange_n(&iniciarPedido, 1, __ATOMIC_ACQ_REL))
@@ -219,11 +218,11 @@ void navegador_iniciar(void) {
   }
   __atomic_store_n(&iniciarPedido, 1, __ATOMIC_RELEASE);
   EM_ASM({
-    // `Module.nvDec` guarda o worker e os pedidos em voo que foram PELO FIO
-    // PRINCIPAL, por numero de pedido; o Worker avisa `feito` e o pedido sai
-    // da lista. Se o worker morre, o que ainda esta na lista volta ao caminho
-    // antigo. Os pedidos do canal direto nao entram na lista (ver onerror).
-    // Sem virgula em nivel de chave (ver a nota do EM_ASM mais abaixo).
+    // `Module.nvDec` holds the worker and the in-flight requests that went THROUGH THE MAIN
+    // THREAD, by request number; the Worker reports `feito` and the request leaves
+    // the list. If the worker dies, what is still in the list goes back to the
+    // old path. Direct-channel requests are not in the list (see onerror).
+    // No comma at key level (see the EM_ASM note further below).
     if (Module.nvDec !== undefined) return;
     var pCanal = $1 >> 2;
     var D = {};
@@ -246,11 +245,11 @@ void navegador_iniciar(void) {
       D.w.onmessage = function (ev) {
         if (ev.data && ev.data.feito !== undefined) delete D.voo[ev.data.feito];
       };
-      // Worker morto: o canal direto sai (os pedidos novos voltam ao fio
-      // principal), e os pedidos que tinham ido pelo fio principal voltam ao
-      // decode no proprio fio principal. Os que estavam no canal direto
-      // vencem o prazo no C e ficam no aguardo para sempre — no maximo um
-      // por fio de decode, e so se o Worker morrer com eles em voo.
+      // Dead Worker: the direct channel is dropped (new requests go back to the main
+      // thread), and the requests that had gone through the main thread go back to
+      // decoding on the main thread itself. The ones that were on the direct channel
+      // blow the deadline in C and stay waiting forever — at most one
+      // per decode thread, and only if the Worker dies with them in flight.
       D.w.onerror = function (e) {
         D.morto = true;
         matarCanal('decodificador.js', e);
@@ -273,7 +272,7 @@ void navegador_iniciar(void) {
   }, (int)(intptr_t)&filaCabeca, (int)(intptr_t)&canalEstado);
 }
 
-// Codigo do mime para a sentinela (0 = so pelo caminho antigo).
+// Mime code for the sentinel (0 = old path only).
 static int mimeCodigo(const char *mime) {
   if (!mime) return 0;
   if (!strcmp(mime, "image/webp")) return 1;
@@ -294,16 +293,16 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
   if (ow) *ow = 0;
   if (oh) *oh = 0;
 
-  // Chamado do fio principal nao da: ele nao pode bloquear em Atomics.wait, e
-  // se pudesse seria ele mesmo quem deixaria de rodar o `then`. Hoje o unico
-  // chamador e o fio de decode do tex_cache; esta guarda existe para que
-  // amanha isto vire NULL em vez de travar o app.
+  // Called from the main thread it does not work: it cannot block in Atomics.wait, and
+  // if it could, it would itself be the one that stopped running the `then`. Today the only
+  // caller is tex_cache's decode thread; this guard exists so that
+  // tomorrow this becomes NULL instead of freezing the app.
   if (emscripten_is_main_browser_thread()) return NULL;
   varrer();
   if (!dimensoes(dados, n, &fw, &fh)) return NULL;
-  // A MESMA CONTA do Worker (Math.round = floor(x + 0.5)); a linha a mais no
-  // teto cobre um arredondamento diferente sem abrir espaco para estouro: o
-  // Worker so escreve se w*h*4 <= J_CAP.
+  // THE SAME COMPUTATION as the Worker's (Math.round = floor(x + 0.5)); the extra row in the
+  // cap covers a different rounding without opening room for overflow: the
+  // Worker only writes if w*h*4 <= J_CAP.
   sw = fw; sh = fh;
   if (largMax > 0 && fw > largMax) {
     sw = largMax;
@@ -311,13 +310,13 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
     if (sh < 1) sh = 1;
   }
   cap = (size_t)sw * (size_t)(sh + 1) * 4;
-  if (cap > 64u * 1024 * 1024) return NULL;   // 4K cheio e 33 MB; mais que isso nao e arte
+  if (cap > 64u * 1024 * 1024) return NULL;   // A full 4K is 33 MB; more than that is not artwork
   job = (int32_t *)calloc(J_INTS, sizeof(int32_t));
   copia = (unsigned char *)malloc(n);
   px = (uint8_t *)malloc(cap);
   if (!job || !copia || !px) { free(job); free(copia); free(px); return NULL; }
-  // COPIA dos bytes: `dados` e do chamador e morre quando esta funcao volta;
-  // num abandono o Worker ainda vai le-los. A copia morre com o job.
+  // COPY of the bytes: `dados` belongs to the caller and dies when this function returns;
+  // on an abandonment the Worker will still read them. The copy dies with the job.
   memcpy(copia, dados, n);
   seq = __atomic_add_fetch(&seqGlobal, 1, __ATOMIC_RELAXED) & 0x7fffffff;
   if (!seq) seq = __atomic_add_fetch(&seqGlobal, 1, __ATOMIC_RELAXED) & 0x7fffffff;
@@ -332,7 +331,7 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
   if (!__atomic_load_n(&iniciarPedido, __ATOMIC_ACQUIRE)) navegador_iniciar();
 
   if (codigo && __atomic_load_n(&canalEstado, __ATOMIC_ACQUIRE) == (CANAL_DEC | CANAL_SENT)) {
-    // CANAL DIRETO: empilha e acorda a sentinela. Sem fio principal.
+    // DIRECT CHANNEL: pushes and wakes the sentinel. No main thread.
     int32_t topo = __atomic_load_n(&filaCabeca, __ATOMIC_ACQUIRE);
     job[J_ORIGEM] = 2;
     do { job[J_FILA] = topo; }
@@ -340,17 +339,17 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
     emscripten_futex_wake(&filaCabeca, 1);
   } else MAIN_THREAD_ASYNC_EM_ASM({
-    // UMA DECLARACAO POR LINHA, sem `var a = 1, b = 2`: o bloco do EM_ASM
-    // passa pelo pre-processador de C, e la chave nao protege virgula — so
-    // parentese protege. Uma virgula solta aqui parte o bloco em dois
-    // argumentos de macro e o build morre em "undeclared identifier '$1'".
+    // ONE DECLARATION PER LINE, no `var a = 1, b = 2`: the EM_ASM block
+    // goes through the C preprocessor, and there a brace does not protect a comma — only
+    // a parenthesis does. A stray comma here splits the block into two
+    // macro arguments and the build dies on "undeclared identifier '$1'".
     var pJob = $0 >> 2;
     var seq = $1;
     var mime = UTF8ToString($2);
     var largMax = $3;
-    // So toca no job se ele ainda e ESTE pedido e ainda esta em aberto ou
-    // abandonado; um reencaminhamento tardio (onerror) de job ja liberado
-    // cai aqui e nao escreve nada.
+    // Only touches the job if it is still THIS request and it is still open or
+    // abandoned; a late re-forward (onerror) of an already freed job
+    // lands here and writes nothing.
     var vivo = function () {
       var e = Atomics.load(HEAP32, pJob);
       return HEAP32[pJob + 7] === seq && (e === 0 || e === 4);
@@ -360,17 +359,17 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
       HEAP32[pJob + 2] = h;
       HEAP32[pJob + 4] = ow;
       HEAP32[pJob + 5] = oh;
-      // 0 -> 1 entrega ao C; se o C ja desistiu (4), 4 -> 5 larga o job.
+      // 0 -> 1 delivers to C; if C has already given up (4), 4 -> 5 releases the job.
       if (Atomics.compareExchange(HEAP32, pJob, 0, 1) === 4) Atomics.compareExchange(HEAP32, pJob, 4, 5);
       Atomics.notify(HEAP32, pJob);
     };
-    // CAMINHO ANTIGO, no fio principal. Fica como reserva: e o que roda
-    // quando o Worker nao sobe (sem OffscreenCanvas, arquivo ausente, CSP).
+    // OLD PATH, on the main thread. It stays as a fallback: it is what runs
+    // when the Worker does not come up (no OffscreenCanvas, missing file, CSP).
     var noFioPrincipal = function () {
       if (!vivo()) return;
       HEAP32[pJob + 6] = 0;
-      // `slice` (e nao `subarray`) de proposito: copia para um ArrayBuffer
-      // comum. O Blob nao aceita vista sobre SharedArrayBuffer.
+      // `slice` (and not `subarray`) on purpose: copies into a plain
+      // ArrayBuffer. Blob does not accept a view over a SharedArrayBuffer.
       var bytes = HEAPU8.slice(HEAP32[pJob + 9], HEAP32[pJob + 9] + HEAP32[pJob + 10]);
       try {
         createImageBitmap(new Blob([bytes], { type: mime })).then(function (bmp) {
@@ -380,8 +379,8 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
           var h = oh;
           if (!vivo()) { if (bmp.close) bmp.close(); return; }
           if (Atomics.load(HEAP32, pJob) === 4) { if (bmp.close) bmp.close(); fim(0, 0, 0, 0); return; }
-          // REDUZ NO CANVAS, nao no heap: o bitmap inteiro vive na memoria do
-          // navegador; so o tamanho pedido atravessa para o WASM.
+          // DOWNSCALES ON THE CANVAS, not on the heap: the whole bitmap lives in the
+          // browser's memory; only the requested size crosses into the WASM.
           if (largMax > 0 && ow > largMax) {
             w = largMax;
             h = Math.max(1, Math.round(oh * largMax / ow));
@@ -400,9 +399,9 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
         }).catch(function () { if (vivo()) fim(0, 0, 0, 0); });
       } catch (e) { fim(0, 0, 0, 0); }
     };
-    // CAMINHO VIA FIO PRINCIPAL PARA O WORKER (#72): so repassa. O Worker e
-    // criado em navegador_iniciar; se ainda nao existe (iniciar pedido agora
-    // por este mesmo fio), este pedido decodifica aqui mesmo.
+    // PATH VIA MAIN THREAD TO THE WORKER (#72): only forwards. The Worker is
+    // created in navegador_iniciar; if it does not exist yet (iniciar requested just now
+    // by this same thread), this request decodes right here.
     var D = Module.nvDec;
     if (D === undefined) { noFioPrincipal(); return; }
     if (D.morto || !D.w) { noFioPrincipal(); }
@@ -413,9 +412,9 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
     }
   }, (int)(intptr_t)job, seq, (int)(intptr_t)mime, (int)largMax);
 
-  // Prazo em TEMPO DE RELOGIO desde o envio. A versao antiga somava so as
-  // fatias que venciam por timeout, e um futex acordado cedo nao contava:
-  // o log mostrou pedido de 17 s com "prazo" de 8.
+  // Deadline in WALL-CLOCK TIME since the send. The old version only summed the
+  // slices that expired by timeout, and a futex woken early did not count:
+  // the log showed a 17 s request with an 8 s "deadline".
   limite = emscripten_get_now() + NV_NAV_PRAZO_MS;
   for (;;) {
     double resta;
@@ -425,21 +424,21 @@ uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char 
       int32_t esperado = EST_ABERTO;
       if (__atomic_compare_exchange_n(&job[J_EST], &esperado, EST_ABANDONADO, 0,
                                       __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        // DESISTE SEM LIBERAR: job, copia e pixels ficam com o Worker ate
-        // ele largar (estado 5); varrer() devolve tudo depois.
+        // GIVES UP WITHOUT FREEING: job, copy and pixels stay with the Worker until
+        // it releases them (state 5); varrer() returns everything afterward.
         int origem = job[J_ORIGEM], aguardo;
         pthread_mutex_lock(&lixoMtx);
         job[J_PROX] = (int32_t)(intptr_t)lixo;
         lixo = job;
         aguardo = ++nLixo;
         pthread_mutex_unlock(&lixoMtx);
-        // Daqui em diante o job nao e mais deste fio: varrer() de outro fio
-        // pode libera-lo assim que o Worker largar. Nada de job[] abaixo.
+        // From here on the job is no longer this thread's: varrer() from another thread
+        // may free it as soon as the Worker releases it. No job[] below.
         nvLog("[webp] navegador nao respondeu em %d ms; pedido %d abandonado (%d no aguardo, %s)",
               NV_NAV_PRAZO_MS, seq, aguardo, origem == 2 ? "canal direto" : "via fio principal");
         return NULL;
       }
-      continue;   // perdeu a corrida para o 0 -> 1: o resultado chegou agora
+      continue;   // lost the race to the 0 -> 1: the result arrived just now
     }
     emscripten_futex_wait(&job[J_EST], EST_ABERTO, resta < 250.0 ? resta : 250.0);
   }
@@ -466,7 +465,7 @@ static uint8_t *decodificar(const unsigned char *dados, size_t n, int largMax,
   return navegador_decodificar(dados, n, "image/webp", largMax, lw, lh, ow, oh);
 }
 
-static void soltar(uint8_t *px) { free(px); }   // o _malloc do JS e este malloc
+static void soltar(uint8_t *px) { free(px); }   // the JS _malloc is this malloc
 
 #elif defined(__ANDROID__)
 // Android already ships a WebP decoder in BitmapFactory. Decode on the image
@@ -529,20 +528,20 @@ typedef int      (*FnInfo)(const uint8_t *, size_t, int *, int *);
 typedef uint8_t *(*FnRgba)(const uint8_t *, size_t, int *, int *);
 typedef void     (*FnFree)(void *);
 
-// A API AVANCADA da libwebp (decode.h), so o que a escala precisa. As structs
-// sao copiadas do cabecalho porque o alvo LG nao tem os headers no toolchain —
-// e a lib entra por dlopen justamente por isso. O layout e estavel desde o ABI
-// 0x0200 (os `pad[]` existem para isso), e WebPInitDecoderConfigInternal so
-// recusa quando o byte MAIOR da versao difere: 0x0209 casa com a libwebp 0.5
-// da TV e com a 1.x do Mac. Se recusar, o caminho antigo (tamanho cheio +
-// tex_reduzir) continua valendo — nada quebra, so gasta mais.
+// libwebp's ADVANCED API (decode.h), only what scaling needs. The structs
+// are copied from the header because the LG target does not have the headers in the toolchain —
+// and the lib comes in via dlopen precisely for that reason. The layout has been stable since ABI
+// 0x0200 (the `pad[]` fields exist for that), and WebPInitDecoderConfigInternal only
+// refuses when the HIGHER byte of the version differs: 0x0209 matches the TV's libwebp 0.5
+// and the Mac's 1.x. If it refuses, the old path (full size +
+// tex_reduzir) remains in force — nothing breaks, it just costs more.
 //
-// POR QUE ESCALAR DENTRO DO DECODER (19/09/2026): os fundos do Xperience
-// passaram a vir em 3840x2160 (~180 KB cada, 17 estilos por marca). Em
-// WebPDecodeRGBA um deles e 33 MB de RGBA em tamanho cheio ANTES da reducao
-// para os 1920 do heroi — na C9 de 2 GB e um pico por pasta focada, e na
-// Samsung e um oitavo do heap fixo. Com use_scaling a libwebp reduz linha a
-// linha e o bloco que nasce ja tem o tamanho pedido: 8 MB para 1920.
+// WHY SCALE INSIDE THE DECODER (19/09/2026): the Xperience backgrounds
+// started coming in 3840x2160 (~180 KB each, 17 styles per brand). With
+// WebPDecodeRGBA one of them is 33 MB of full-size RGBA BEFORE the reduction
+// to the hero's 1920 — on the 2 GB C9 that is a peak per focused folder, and on the
+// Samsung it is an eighth of the fixed heap. With use_scaling libwebp downscales line by
+// line and the block that is born already has the requested size: 8 MB for 1920.
 typedef struct { int width, height, has_alpha, has_animation, format; uint32_t pad[5]; } WpFeatures;
 typedef struct {
   int colorspace;                // 1 = MODE_RGBA
@@ -593,8 +592,8 @@ static void abrir(void) {
   }
 }
 
-// Decodifica ja reduzido a `lw` de largura. NULL quando a API avancada nao
-// existe ou recusou (versao, memoria): o chamador cai no tamanho cheio.
+// Decodes already downscaled to a width of `lw`. NULL when the advanced API does not
+// exist or refused (version, memory): the caller falls back to full size.
 static uint8_t *decodificarEscalado(const unsigned char *dados, size_t n, int w, int h, int lw, int *lh) {
   WpConfig cfg;
   uint8_t *px;
@@ -613,8 +612,8 @@ static uint8_t *decodificarEscalado(const unsigned char *dados, size_t n, int w,
   cfg.options.scaled_height = alto;
   cfg.output.colorspace     = WP_MODE_RGBA;
   if (pDecode(dados, n, &cfg) != 0 || !cfg.output.u.RGBA.rgba) { pFreeBuf(&cfg.output); return NULL; }
-  // Copia para um bloco proprio, contiguo, que `soltar` libera com free():
-  // o da libwebp tem stride proprio e so WebPFreeDecBuffer sabe solta-lo.
+  // Copies into a block of its own, contiguous, that `soltar` frees with free():
+  // libwebp's has its own stride and only WebPFreeDecBuffer knows how to release it.
   px = malloc(linha * (size_t)cfg.output.height);
   if (px)
     for (y = 0; y < (size_t)cfg.output.height; y++)
@@ -624,19 +623,19 @@ static uint8_t *decodificarEscalado(const unsigned char *dados, size_t n, int w,
   return px;
 }
 
-// WEBP ANIMADO: SO O PRIMEIRO QUADRO. Avatar de perfil pode vir animado
-// (VP8X com ANIM/ANMF), e a libwebp simples — a unica que a LG tem, sem a
-// libwebpdemux — responde WebPGetInfo com o tamanho do canvas e depois
-// RECUSA o WebPDecodeRGBA (VP8_STATUS_UNSUPPORTED_FEATURE). No log de campo
-// (LG 1.4.1-1.4.3) era o "[tex] decode falhou ... magica=52494646" de avatar
-// pequeno: RIFF certo, tamanho certo, e cartao vazio no lugar da foto.
+// ANIMATED WEBP: ONLY THE FIRST FRAME. A profile avatar can come animated
+// (VP8X with ANIM/ANMF), and plain libwebp — the only one LG has, without
+// libwebpdemux — answers WebPGetInfo with the canvas size and then
+// REFUSES WebPDecodeRGBA (VP8_STATUS_UNSUPPORTED_FEATURE). In the field log
+// (LG 1.4.1-1.4.3) it was the "[tex] decode falhou ... magica=52494646" of a small
+// avatar: right RIFF, right size, and an empty card in place of the photo.
 //
-// O quadro 1 e recortado do ANMF e embrulhado num WebP parado (VP8/VP8L
-// direto, ou VP8X+ALPH+VP8 quando o quadro tem alfa separado), que a libwebp
-// le. Como o quadro pode ser menor que o canvas (o img2webp corta a borda
-// transparente ja no primeiro), ele e colado na posicao dele num canvas
-// transparente do tamanho declarado. O navegador do Tizen ja faz isto sozinho
-// (createImageBitmap pega o primeiro quadro).
+// Frame 1 is cut out of the ANMF and wrapped in a still WebP (VP8/VP8L
+// directly, or VP8X+ALPH+VP8 when the frame has separate alpha), which libwebp
+// reads. Since the frame may be smaller than the canvas (img2webp trims the transparent
+// border already on the first one), it is pasted at its position onto a
+// transparent canvas of the declared size. Tizen's browser already does this by itself
+// (createImageBitmap takes the first frame).
 static unsigned le24(const unsigned char *p) { return p[0] | ((unsigned)p[1] << 8) | ((unsigned)p[2] << 16); }
 static unsigned le32(const unsigned char *p) { return le24(p) | ((unsigned)p[3] << 24); }
 static void pe32(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
@@ -649,7 +648,7 @@ static uint8_t *primeiroQuadro(const unsigned char *d, size_t n, int *lw, int *l
   cw = le24(d + 24) + 1; ch = le24(d + 27) + 1;
   if ((size_t)cw * ch > 4096u * 4096u) return NULL;
   fim = 8 + (size_t)le32(d + 4);
-  if (fim > n) fim = n;   // RIFF que declara mais do que tem: le o que veio
+  if (fim > n) fim = n;   // RIFF that declares more than it has: read what came
   while (pos + 8 <= fim) {
     size_t tam = le32(d + pos + 4), dado = pos + 8;
     if (tam > fim - dado) return NULL;
@@ -662,9 +661,9 @@ static uint8_t *primeiroQuadro(const unsigned char *d, size_t n, int *lw, int *l
       int ehVp8l = 0, w = 0, h = 0, y;
       unsigned char *parado; size_t np;
       uint8_t *fr, *tela;
-      // Subchunks do quadro: ALPH opcional, depois VP8 ou VP8L. Os tamanhos
-      // guardados (nAlph, nImg) sao os do campo, sem o byte de preenchimento;
-      // o embrulho repoe o preenchimento com zero.
+      // Frame subchunks: optional ALPH, then VP8 or VP8L. The stored sizes
+      // (nAlph, nImg) are the field's, without the padding byte;
+      // the wrapper restores the padding with zero.
       while (i + 8 <= nsub) {
         size_t t = le32(sub + i + 4);
         if (t > nsub - i - 8) return NULL;
@@ -676,7 +675,7 @@ static uint8_t *primeiroQuadro(const unsigned char *d, size_t n, int *lw, int *l
         i += 8 + t + (t & 1);
       }
       if (!nImg) return NULL;
-      if (ehVp8l) nAlph = 0;   // VP8L traz o alfa no proprio fluxo
+      if (ehVp8l) nAlph = 0;   // VP8L carries alpha in the stream itself
       { size_t pA = nAlph ? 8 + nAlph + (nAlph & 1) : 0, pI = 8 + nImg + (nImg & 1);
         np = 12 + (nAlph ? 18 + pA : 0) + pI;
         parado = calloc(1, np);
@@ -684,7 +683,7 @@ static uint8_t *primeiroQuadro(const unsigned char *d, size_t n, int *lw, int *l
         memcpy(parado, "RIFF", 4); pe32(parado + 4, (unsigned)(np - 8)); memcpy(parado + 8, "WEBP", 4);
         if (nAlph) {
           memcpy(parado + 12, "VP8X", 4); pe32(parado + 16, 10);
-          parado[20] = 0x10;   // so o bit de alfa
+          parado[20] = 0x10;   // only the alpha bit
           pe24(parado + 24, fw - 1); pe24(parado + 27, fh - 1);
           memcpy(parado + 30, sub + a, 8 + nAlph);
           memcpy(parado + 30 + pA, sub + img, 8 + nImg);
@@ -732,9 +731,9 @@ static uint8_t *decodificar(const unsigned char *dados, size_t n, int largMax,
   return px;
 }
 
-// O bloco da API avancada ja foi copiado para malloc; o do WebPDecodeRGBA e
-// da lib. Os dois passam por aqui: WebPFree e free() sao o mesmo alocador na
-// libwebp, e e por isso que a copia acima pode usar malloc.
+// The advanced API block has already been copied into malloc; the WebPDecodeRGBA one
+// belongs to the lib. Both pass through here: WebPFree and free() are the same allocator in
+// libwebp, and that is why the copy above may use malloc.
 static void soltar(uint8_t *px) { if (pFree) pFree(px); else free(px); }
 #endif
 
@@ -755,7 +754,7 @@ SDL_Surface *webp_carregar_larg(const char *caminho, int largMax, int *ow, int *
   return s;
 }
 
-/* Os bytes do download direto ao decode no LG (ver jpeg_rapido_carregar_mem). */
+/* The bytes from the direct download to the decode on LG (see jpeg_rapido_carregar_mem). */
 SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int largMax,
                                     int *ow, int *oh) {
   int w = 0, h = 0; uint8_t *px; SDL_Surface *s;
@@ -765,9 +764,9 @@ SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int la
   if (memcmp(dados, "RIFF", 4) || memcmp(dados + 8, "WEBP", 4)) return NULL;
   px = decodificar(dados, n, largMax, &w, &h, ow, oh);
   if (!px) return NULL;
-  // ABGR8888 no SDL = bytes R,G,B,A na memoria em little-endian, que e o que
-  // os dois decodificadores entregam. Copia para uma superficie propria: a do
-  // SDL_..From apontaria para memoria de fora.
+  // ABGR8888 in SDL = bytes R,G,B,A in memory on little-endian, which is what
+  // both decoders deliver. Copies into a surface of its own: the SDL_..From one
+  // would point to outside memory.
   s = nv_superficie(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
   if (s) {
     int y;

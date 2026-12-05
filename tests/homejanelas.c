@@ -1,28 +1,28 @@
-// JANELAS DAS FILEIRAS APONTANDO PARA ITENS DE OUTRO BLOCO.
+// ROW WINDOWS POINTING TO ITEMS FROM ANOTHER BLOCK.
 //
-// Medido na LG C9 do dono (A/B contra o master 226af57): com o trabalho do
-// Codex a fileira "Amigos assistindo" mostrava "The Martian" e "Project Hail
-// Mary" sem nome e sem acao, e "Continuar assistindo" mostrava Fallout/Widow's
-// Bay em vez de Imperfect Women/Adolescence. Titulos do CATALOGO DO PACOTE nas
-// janelas (ini, n) das fileiras sinteticas.
+// Measured on the owner's LG C9 (A/B against master 226af57): with Codex's
+// work the "Amigos assistindo" row showed "The Martian" and "Project Hail
+// Mary" with no name and no action, and "Continuar assistindo" showed Fallout/Widow's
+// Bay instead of Imperfect Women/Adolescence. Titles from the PACKAGE CATALOG in the
+// windows (ini, n) of the synthetic rows.
 //
-// A sequencia do log (codex-run.log): o pacote esta na tela (cat_n() > 0, logo
-// montar() NAO publica em partes); a assinatura do homeestado muda no meio da
-// montagem (perfil/colecoes/catordem chegando), o fim de montar() descarta o
-// lote SEM publicar — mas filsMontadas ja tinha as janelas desse lote; o sync
-// entrega as colecoes e chama desc_remontar_fileiras(), que republica
-// filsMontadas (janelas do lote descartado) por cima do bloco que esta na tela
-// (o do pacote). Resultado: "continue_watching" ini=0 n=2 aponta para os dois
-// primeiros titulos do pacote. A fileira social foi removida da Home.
+// The log sequence (codex-run.log): the package is on screen (cat_n() > 0, so
+// montar() does NOT publish in parts); the homeestado signature changes in the middle of
+// the assembly (profile/collections/catordem arriving), the end of montar() discards the
+// batch WITHOUT publishing — but filsMontadas already had that batch's windows; the sync
+// delivers the collections and calls desc_remontar_fileiras(), which republishes
+// filsMontadas (windows of the discarded batch) on top of the block that is on screen
+// (the package's). Result: "continue_watching" ini=0 n=2 points to the first two
+// titles of the package. The social row was removed from the Home.
 //
-// O catalogo aqui e um FALSO fiel: guarda o bloco publicado e corta as janelas
-// como catalogo.c (cat_definir_tudo / cat_republicar_fileiras), e
-// cat_copiar_fileira copia do bloco publicado. O teste confere, fileira por
-// fileira, que cada item veio de quem produziu aquela fileira.
+// The catalog here is a faithful FAKE: it keeps the published block and cuts the windows
+// like catalogo.c (cat_definir_tudo / cat_republicar_fileiras), and
+// cat_copiar_fileira copies from the published block. The test checks, row by
+// row, that each item came from whoever produced that row.
 #include <assert.h>
 #include <unistd.h>
-// Duples da remocao do Continuar assistindo (fix/cw-remover): este teste nao
-// exercita a remocao, e o catalogo aqui e falso.
+// Stubs for the Continue watching removal (fix/cw-remover): this test does not
+// exercise the removal, and the catalog here is fake.
 void prog_remover(const char *chave) { (void)chave; }
 void prog_marcar_removido(const char *imdb) { (void)imdb; }
 int  prog_removido_vence(const char *imdb, long long instanteMs) { (void)imdb; (void)instanteMs; return 0; }
@@ -52,9 +52,9 @@ int perfis_precisa_escolher(void)      { return 0; }
 const char *addons_base_por_id(const char *id) { return id && !strcmp(id, AID) ? BASE : ""; }
 void addons_manifesto_lido(int i, const char *c) { (void)i; (void)c; }
 
-// ------------------------------------------------------------ o homeestado
-// Fiel no que importa: a geracao muda quando o contexto muda, e o snapshot
-// so vale depois de salvo na geracao corrente.
+// ------------------------------------------------------------ the homeestado
+// Faithful in what matters: the generation changes when the context changes, and the snapshot
+// only holds after being saved in the current generation.
 static volatile unsigned geracaoEstado = 1;
 static int snapshotValido;
 static char snapChaves[CAT_FIL_MAX][192];
@@ -83,11 +83,11 @@ int homeestado_identidade_geracao(unsigned g, char *d, unsigned z, int *p) {
   if (p) *p = 1;
   return 1;
 }
-// DESDE A 1.4.5 a montagem pergunta O QUE mudou, e so identidade/addons
-// descartam. O que este teste muda no meio (colecoes/ordem chegando) e
-// ESTRUTURA: a geracao entra na parte das colecoes, e o fim de montar() segue
-// o caminho "publica e remonta sem rede" — que tambem tem de manter cada
-// janela apontando para os itens da propria fileira.
+// SINCE 1.4.5 the assembly asks WHAT changed, and only identity/addons
+// discard. What this test changes in the middle (collections/order arriving) is
+// STRUCTURE: the generation goes into the collections part, and the end of montar() follows
+// the "publish and reassemble without network" path — which also has to keep each
+// window pointing to the items of its own row.
 void homeestado_contexto(HomeContexto *c) {
   *c = (HomeContexto){0}; c->perfil = 1; c->colecoes = geracaoEstado; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) {
@@ -103,9 +103,9 @@ static int nPub;
 static CatFileira pubFils[CAT_FIL_MAX];
 static int nPubFils;
 
-// Mesmo corte de catalogo.c: janela fora do bloco sai, janela que passa do
-// fim e cortada. E exatamente esse corte que fazia a janela velha "caber" no
-// bloco do pacote.
+// Same cut as catalogo.c: a window outside the block goes out, a window that goes past the
+// end is cut. It is exactly this cut that made the old window "fit" in the
+// package's block.
 static void pubFileiras(const CatFileira *f, int q) {
   int k, v = 0;
   for (k = 0; k < q && k < CAT_FIL_MAX; k++) {
@@ -152,15 +152,15 @@ unsigned long cat_assinatura(void)    { return 0; }
 unsigned long cat_assinatura_de(const CatItem *l, int q, const CatFileira *f, int n) {
   (void)l; (void)q; (void)f; (void)n; return 1; }   // sempre "mudou": publica
 
-// ------------------------------------------------------------------ a rede
-// Cada catalogo devolve 3 titulos cujo nome comeca com o catId: e assim que a
-// conferencia sabe de onde o item veio.
+// ------------------------------------------------------------------ the network
+// Each catalog returns 3 titles whose name starts with the catId: that is how
+// the check knows where the item came from.
 static volatile int pedidosCatalogo, catBMudo;
 static char buscaLongaEsperada[1200];
 static char buscaLongaSerieEsperada[1200];
 static volatile int buscaLongaInteira, buscaLongaSerieInteira;
-// O ULTRA MAX DO #126: 174 catalogos declarados, e mais um que so responde com
-// busca (nao pode gastar vaga da cota).
+// THE ULTRA MAX FROM #126: 174 declared catalogs, and one more that only answers with
+// search (it cannot spend a quota slot).
 #define ULTRA_N 174
 static char *manifestoUltra(void) {
   size_t cap = 64u + (size_t)(ULTRA_N + 1) * 96u, k = 0;
@@ -199,8 +199,8 @@ char *rede_baixar(const char *url, int t) {
     return buscaLongaSerieInteira ? strdup("{\"metas\":[{\"id\":\"tt56789\",\"type\":\"series\",\"name\":\"Do Seriado\",\"poster\":\"p.jpg\"}]}") : NULL;
   }
   if (!strstr(url, "/catalog/")) return NULL;
-  // PERFIL/CONFIG MUDANDO NO MEIO DA PRIMEIRA MONTAGEM: no log da LG o
-  // "[perfis] ... ativo=1" e as colecoes chegam enquanto os catalogos baixam.
+  // PROFILE/CONFIG CHANGING IN THE MIDDLE OF THE FIRST ASSEMBLY: in the LG log the
+  // "[perfis] ... ativo=1" and the collections arrive while the catalogs download.
   if (__sync_fetch_and_add(&pedidosCatalogo, 1) == 0 && bumpNoPrimeiroCatalogo)
     geracaoEstado++;
   id = strstr(url, "cat_a") ? "cat_a" : strstr(url, "cat_b") ? "cat_b" : NULL;
@@ -228,8 +228,8 @@ int trakt_continuar(CatItem *s, int m) {
     s[i].progresso = 50; s[i].temporada = 1; s[i].episodio = i + 1;
   }
   if (++chamadasContinuar == 2) {
-    // A mudanca de estrutura acontece durante a segunda montagem. Conferir
-    // imediatamente evita que uma publicacao posterior esconda janela errada.
+    // The structure change happens during the second assembly. Checking
+    // immediately keeps a later publication from hiding a wrong window.
     desc_remontar_fileiras();
     errosNoRemontar = conferir("logo depois de desc_remontar_fileiras");
     geracaoEstado++;
@@ -277,8 +277,8 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return 16; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Stubs for the quota choice (#126): nothing chosen on the TV, and the log of the
+// catalogs outside the quota does not matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -301,13 +301,13 @@ int   ajustes_salvos_no_simkl(void)        { return 0; }
 int   trakt_enfeitar_lote(CatItem *s, int n) { (void)s; (void)n; return 0; }
 int   trakt_lista(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
 void  cat_trocar_continuar(const CatItem *l, int q) { (void)l; (void)q; }
-// trakt_lista devolve 0 aqui: nada para mesclar.
+// trakt_lista returns 0 here: nothing to merge.
 int   cat_mesclar_listas(const CatItem *v, int q) { (void)v; (void)q; return 0; }
 const char *nuvem_trakt_cliente(void)      { return ""; }
 
-// ------------------------------------------------------------------ o teste
-// Quieto = sem montagem no ar por 300 ms seguidos. O fim de montar() zera
-// `buscando` e pode disparar outra volta logo em seguida (repetirAoFim).
+// ------------------------------------------------------------------ the test
+// Quiet = no assembly in flight for 300 ms in a row. The end of montar() zeroes
+// `buscando` and may fire another round right after (repetirAoFim).
 static void esperarQuieto(void) {
   int i, quieto = 0;
   for (i = 0; i < 500 && !buscando; i++) usleep(2000);
@@ -341,7 +341,7 @@ static int conta_linha(const char *chave) {
   return -1;
 }
 
-// O CONTRATO: cada item publicado numa fileira foi produzido por ela.
+// THE CONTRACT: each item published in a row was produced by it.
 static int conferir(const char *rotulo) {
   int r, i, erros = 0;
   printf("    %s: %d fileiras, %d itens\n", rotulo, nPubFils, nPub);
@@ -374,8 +374,8 @@ int main(void) {
   desc_alvos_busca_zerar();
   assert(desc_busca_n_alvos() == 2);
   assert(!strcmp(desc_busca_alvo_addon(0), "Cinemeta"));
-  // Manifesto com catalogo de busca, mas sem o recurso "catalog" declarado:
-  // a origem real ainda deve substituir a reserva.
+  // Manifest with a search catalog, but without the "catalog" resource declared:
+  // the real origin must still replace the fallback.
   desc_alvo_busca(BASE, "movie", "search", "Filmes", "Xperience");
   buscaCinemetaConciliar(0);
   assert(desc_busca_n_alvos() == 1);
@@ -383,7 +383,7 @@ int main(void) {
   temCatalogo = 1;
   desc_alvos_busca_zerar();
   puts("ok  Cinemeta so entra na busca sem addon de catalogo");
-  // O download do manifesto libera a busca antes da montagem demorada de CW.
+  // The manifest download releases the search before the slow CW assembly.
   maniLargar();
   { int k;
     for (k = 0; k < 300 && desc_busca_n_alvos() == 0; k++) usleep(2000);
@@ -391,8 +391,8 @@ int main(void) {
     assert(!strcmp(desc_busca_alvo_addon(0), "Addon"));
   }
   desc_alvos_busca_zerar();
-  // A URL configurada do addon pode conter token e passar dos 300 bytes que
-  // o alvo de busca guardava. O pedido deve chegar inteiro ate a rede.
+  // The addon's configured URL may contain a token and exceed the 300 bytes the
+  // search target stored. The request must reach the network whole.
   { char base[550];
     const char *manifesto = "{\"id\":\"longo\",\"name\":\"Xperience\",\"catalogs\":["
       "{\"type\":\"movie\",\"id\":\"lookup\",\"name\":\"Resultados\","
@@ -423,10 +423,10 @@ int main(void) {
     desc_alvos_busca_zerar();
   }
   puts("ok  busca usa manifesto cedo e preserva URL longa do addon");
-  // ------------------------------------------------------------- caso 0
-  // #126: a cota de declaracoes le PELA ORDEM DA CONTA, e nao os primeiros do
-  // manifesto. O catalogo 151 do Ultra MAX, primeiro na ordem da conta, era um
-  // dos 142 cortados.
+  // ------------------------------------------------------------- case 0
+  // #126: the declaration quota reads IN THE ACCOUNT'S ORDER, and not the first ones in the
+  // manifest. Catalog 151 of the Ultra MAX, first in the account's order, was one of
+  // the 142 cut.
   { static Decl d[32];
     int real = 0, prom = 0, n, i, tem150 = 0, tem100 = 0, tem31 = 0, temBusca = 0;
     assert(catordem_ler("[{\"settings_json\":{\"items\":["
@@ -441,13 +441,13 @@ int main(void) {
       if (!strcmp(d[i].id, "busca")) temBusca = 1;
     }
     assert(n == 32);
-    assert(real == ULTRA_N);           // o que exige busca nao conta como declarado
-    assert(tem150 && tem100);          // os da conta entram, alem da posicao 32
-    assert(!tem31);                    // quem cede a vaga e o ultimo sem escolha
-    assert(!temBusca);                 // o de busca nao gasta vaga
+    assert(real == ULTRA_N);           // what requires search does not count as declared
+    assert(tem150 && tem100);          // the account's enter, beyond position 32
+    assert(!tem31);                    // the one that gives up the slot is the last one with no choice
+    assert(!temBusca);                 // the search one does not spend a slot
     assert(prom == 2);
-    assert(nForaCota == ULTRA_N - 32); // os de fora ficam para a lista de fileiras
-    // Ordem do manifesto preservada entre os escolhidos: u100 antes de u150.
+    assert(nForaCota == ULTRA_N - 32); // the ones outside stay for the row list
+    // Manifest order preserved among the chosen: u100 before u150.
     { int p100 = -1, p150 = -1;
       for (i = 0; i < n; i++) { if (!strcmp(d[i].id, "u100")) p100 = i; if (!strcmp(d[i].id, "u150")) p150 = i; }
       assert(p100 < p150); }
@@ -456,9 +456,9 @@ int main(void) {
     catordem_esquecer(); }
   puts("ok  a cota le os catalogos da ordem da conta, nao so os primeiros (#126)");
 
-  // Addon DESLIGADO na conta: o manifesto e lido (id aprendido), mas nenhum
-  // catalogo dele vira candidato, "fora da cota" ou alvo de busca. Na C9
-  // (24/09) Pluto TV, Minha TV e FrostView, desligados, ganhavam fileira.
+  // Addon TURNED OFF in the account: the manifest is read (id learned), but none of its
+  // catalogs becomes a candidate, "outside the quota" or a search target. On the C9
+  // (24/09) Pluto TV, Minha TV and FrostView, turned off, got a row.
   { static Decl d[32];
     int real = -1, prom = -1, n, alvos = desc_busca_n_alvos();
     n = lerManifesto(0, "https://ultramax.test", d, 32, 0, &real, &prom);
@@ -470,26 +470,26 @@ int main(void) {
     nSoBuscaVolta = 0; }
   puts("ok  addon desligado na conta nao declara fileira nem alvo de busca");
 
-  // ------------------------------------------------------------- caso 1
-  // A sequencia da LG: pacote na tela, perfil/config mudando no meio da
-  // primeira montagem, colecoes chegando no meio da segunda.
+  // ------------------------------------------------------------- case 1
+  // The LG sequence: package on screen, profile/config changing in the middle of the
+  // first assembly, collections arriving in the middle of the second.
   semear_pacote();
   desc_iniciar();
   esperarQuieto();
-  desc_repetir();          // o "[sync] addons: perfil 1 -> 12 linha(s)" do log
+  desc_repetir();          // the "[sync] addons: perfil 1 -> 12 linha(s)" from the log
   esperarQuieto();
   assert(chamadasSocial == 0);
   assert(errosNoRemontar == 0);
   assert(conferir("caso 1") == 0);
   assert(conta_linha("continue_watching") >= 0);
   assert(conta_linha("social_activity") < 0);
-  assert(conta_linha("pkg_0") < 0);   // a home da conta substituiu o pacote
+  assert(conta_linha("pkg_0") < 0);   // the account's home replaced the package
   puts("ok  janelas publicadas apontam para os itens da propria fileira");
 
-  // ------------------------------------------------------------- caso 2
-  // Snapshot valido (o caso 1 salvou) + cat_b sem resposta: a janela de cat_b
-  // sai do bloco publicado por cat_copiar_fileira (linhaAnterior) e entra no
-  // lote novo sem deslocar as vizinhas.
+  // ------------------------------------------------------------- case 2
+  // Valid snapshot (case 1 saved it) + cat_b with no answer: cat_b's window
+  // comes from the block published by cat_copiar_fileira (linhaAnterior) and goes into the
+  // new batch without shifting its neighbors.
   assert(snapshotValido && !homeestado_tem_fileira("social_activity"));
   catBMudo = 1;
   bumpNoPrimeiroCatalogo = 0;
@@ -503,9 +503,9 @@ int main(void) {
     assert(achou); }
   puts("ok  snapshot + timeout: fileira preservada traz os proprios itens");
 
-  // ------------------------------------------------------------- caso 3
-  // Snapshot valido + publicacao PROGRESSIVA (tela vazia): o bloco antecipado
-  // de continue_watching e as publicacoes por fileira.
+  // ------------------------------------------------------------- case 3
+  // Valid snapshot + PROGRESSIVE publication (empty screen): the early block
+  // of continue_watching and the per-row publications.
   catBMudo = 0;
   pthread_mutex_lock(&pubTravaT); nPub = 0; nPubFils = 0; pthread_mutex_unlock(&pubTravaT);
   desc_repetir();

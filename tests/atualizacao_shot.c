@@ -1,14 +1,14 @@
-// CAPTURA DO CARTAO DE ATUALIZACAO, nos quatro estados que importam.
+// CAPTURE OF THE UPDATE CARD, in the four states that matter.
 //
-// Existe porque este cartao e o unico da interface que NAO DA PARA FOTOGRAFAR
-// usando o app: ele so abre quando ha no GitHub uma versao mais nova que a
-// instalada, e o ramo com botoes e barra so existe onde ha o Homebrew Channel.
-// Fotografar de verdade exigiria segurar uma release, uma TV rooteada e o
-// momento certo ao mesmo tempo — foi por isso que a imagem 20-update.png ficou
-// faltando no album do segundo post por dois dias.
+// It exists because this card is the only one in the interface that CANNOT BE PHOTOGRAPHED
+// using the app: it only opens when there is a newer version on GitHub than the
+// installed one, and the branch with buttons and bar only exists where the Homebrew Channel is.
+// Photographing for real would require holding a release, a rooted TV and the
+// right moment all at once — that is why the image 20-update.png was
+// missing from the second post's album for two days.
 //
-// Inclui src/atualizacao.c: tagNova, notas, estado e a barra sao estaticos, e
-// semear por dentro e o unico jeito de encenar os quatro casos sem rede.
+// It includes src/atualizacao.c: tagNova, notas, estado and the bar are static, and
+// seeding from inside is the only way to stage the four cases without a network.
 #include "../src/atualizacao.c"
 #include "gfx.h"
 #include "text.h"
@@ -17,11 +17,11 @@
 #include <SDL2/SDL_image.h>
 #include <assert.h>
 
-// O CHAO IMPORTA, e isto ja custou duas rodadas de polimento nesta base: o
-// cartao vive SOBRE A HOME, e um harness que limpa a tela para preto valida um
-// desenho que na TV aparece sobre arte. Aqui a home nao esta montada, entao o
-// mais honesto que da para fazer e a arte de fundo com o mesmo veu que a home
-// usa atras de um cartao modal.
+// THE FLOOR MATTERS, and this has already cost two polishing rounds in this codebase: the
+// card lives ON TOP OF THE HOME, and a harness that clears the screen to black validates a
+// drawing that on the TV appears over art. Here the home is not assembled, so the
+// most honest thing that can be done is the background art with the same veil
+// that the home uses behind a modal card.
 static void chaoDeHome(GLuint arte) {
   if (arte) {
     gfx_tex_aspect_atual = 0.0f;
@@ -30,10 +30,10 @@ static void chaoDeHome(GLuint arte) {
   }
 }
 
-// Tamanho do quadro capturado. 1920x1080 e o da LG; 1280x720 e o das TVs
-// que desenham em 720p (Tizen antigo, LG 2015), onde o layout e o mesmo mas o
-// recorte (glScissor) e convertido para pixel de buffer — e onde um erro de
-// escala cortaria as notas no lugar errado.
+// Size of the captured frame. 1920x1080 is the LG's; 1280x720 is that of the TVs
+// that draw at 720p (older Tizen, LG 2015), where the layout is the same but the
+// clip (glScissor) is converted to buffer pixels — and where a scale error
+// would cut the notes in the wrong place.
 static int capW = 1920, capH = 1080;
 
 static void captura(const char *nome, SDL_Window *win, GLuint arte) {
@@ -70,9 +70,9 @@ static void captura(const char *nome, SDL_Window *win, GLuint arte) {
   printf("captura: %s\n", nome);
 }
 
-// As notas vem da release do GitHub em Markdown e passam por limparNotas antes
-// de chegar na tela. Semear o MARKDOWN CRU, e nao o texto ja limpo, e o que faz
-// a captura provar tambem o cortador de secao e o de marcacao.
+// The notes come from the GitHub release in Markdown and go through limparNotas before
+// reaching the screen. Seeding the RAW MARKDOWN, and not the already-cleaned text, is what makes
+// the capture also prove the section cutter and the markup cutter.
 static const char MD[] =
   "## Added\n"
   "- Schedule screen: every show you follow on a time axis, with reminders\n"
@@ -86,8 +86,8 @@ static const char MD[] =
   "## Notes\n"
   "Install with the Homebrew Channel or Developer Mode.\n";
 
-// As notas publicadas de verdade, lidas do catálogo. A captura acompanha a
-// próxima release longa sem manter uma cópia antiga do texto neste harness.
+// The notes as really published, read from the catalog. The capture follows
+// the next long release without keeping an old copy of the text in this harness.
 static char mdLongo[16384];
 static void lerNotasLongas(void) {
   FILE *f = fopen("lab-catalog/releases/latest.json", "rb");
@@ -125,8 +125,8 @@ static void semear(int comoEstado, float pct, const char *passo) {
   semearMd(MD, comoEstado, pct, passo);
 }
 
-// NOTAS LONGAS: o rodape nao pode sair do lugar e a rolagem tem de chegar ao
-// fim. `sufixo` distingue 1080p de 720p.
+// LONG NOTES: the footer must not move and the scroll must reach the
+// end. `sufixo` tells 1080p from 720p.
 static void longas(SDL_Window *w, GLuint arte, const char *saida, const char *sufixo) {
   char nome[600];
   int i;
@@ -135,19 +135,19 @@ static void longas(SDL_Window *w, GLuint arte, const char *saida, const char *su
   snprintf(nome, sizeof nome, "%s-longo-topo%s.bmp", saida, sufixo);
   captura(nome, w, arte);
   max = rolarMax();
-  // Foco comeca no primario, a janela das notas acaba antes do rodape e o
-  // texto da 1.4.5 nao cabe nela (senao este caso nao provaria nada).
+  // Focus starts on the primary, the notes window ends before the footer and the
+  // 1.4.5 text does not fit in it (otherwise this case would prove nothing).
   assert(foco == 0);
   assert(max > 0.0f);
   assert(AT_Y + AT_H - AT_RODAPE_H <= AT_Y + AT_H - 96.0f);
   for (i = 0; i < 40; i++) tecla(SDLK_DOWN);
   assert(rolarAlvo == max);
-  assert(foco == 0);            // rolar nao mexe no foco dos botoes
+  assert(foco == 0);            // scrolling does not move the buttons' focus
   snprintf(nome, sizeof nome, "%s-longo-fim%s.bmp", saida, sufixo);
   captura(nome, w, arte);
-  // Chegou ao fim (o desenho reclampa com o vistaH do quadro, dai a folga).
+  // Reached the end (the drawing re-clamps with the frame's vistaH, hence the slack).
   assert(rolar > max - 1.0f && rolar <= max + 1.0f);
-  // SEM INSTALADOR (o caso do Tizen): mesmo rodape fixo, com o endereco.
+  // NO INSTALLER (the Tizen case): same fixed footer, with the address.
   semearMd(mdLongo, AT_PARADO, 0.0f, "");
   ipkUrl[0] = 0;
   snprintf(nome, sizeof nome, "%s-longo-tizen%s.bmp", saida, sufixo);

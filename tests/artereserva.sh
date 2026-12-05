@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reserva de arte pelo TMDB. Sem rede: o teste substitui rede_baixar e a chave.
+# Art fallback via TMDB. No network: the test replaces rede_baixar and the key.
 #
 #   bash tests/artereserva.sh
 set -eu

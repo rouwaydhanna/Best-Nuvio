@@ -1,8 +1,8 @@
 #ifndef NV_LEGSYNC_H
 #define NV_LEGSYNC_H
 
-// Relogio da legenda externa. Um ponto corrige o atraso; dois ou mais
-// corrigem tambem a deriva de taxa (24/25 fps) e cortes locais.
+// External subtitle clock. One point corrects the delay; two or more
+// also correct the rate drift (24/25 fps) and local cuts.
 #define LEGSYNC_MAX_PONTOS 16
 typedef struct {
   int n;

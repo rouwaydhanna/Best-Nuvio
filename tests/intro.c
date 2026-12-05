@@ -1,13 +1,13 @@
-// LEITURA DOS MARCADORES DO TheIntroDB.
+// READING THE TheIntroDB MARKERS.
 //
-// As cargas abaixo sao RESPOSTAS REAIS da API, capturadas com curl antes de o
-// leitor existir — nao invencao minha. Sao elas que fixam as tres coisas que
-// mudaram junto com a fonte e que dariam erro silencioso se trocadas:
+// The payloads below are REAL API RESPONSES, captured with curl before the
+// reader existed — not my invention. They are what pins down the three things
+// that changed along with the source and that would give a silent error if swapped:
 //
-//   1. as chaves valem ARRAY e nao objeto (um tipo pode ter varios trechos);
-//   2. os tempos vem em MILISSEGUNDOS (segundos daria um numero mil vezes
-//      errado sem parecer errado);
-//   3. `null` tem significado: start = 0, end = "ate o fim da midia".
+//   1. the keys are ARRAYS and not objects (a type can have several segments);
+//   2. the times come in MILLISECONDS (seconds would give a number a thousand times
+//      wrong without looking wrong);
+//   3. `null` has meaning: start = 0, end = "until the end of the media".
 //
 //   bash tests/intro.sh
 #include "../src/intro.h"
@@ -15,10 +15,10 @@
 #include <stdio.h>
 #include <string.h>
 
-// DUBLE DE REDE. intro.c chama rede_baixar no fio de download; este teste so
-// exercita o LEITOR, entao o duble existe para linkar e nada mais. Devolver
-// NULL e o comportamento certo caso alguem chame intro_pedir aqui por engano:
-// zero marcadores, sem rede.
+// NETWORK STUB. intro.c calls rede_baixar in the download thread; this test only
+// exercises the READER, so the stub exists to link and nothing else. Returning
+// NULL is the right behavior if someone calls intro_pedir here by mistake:
+// zero markers, no network.
 char *rede_baixar(const char *url, int segundos) {
   (void)url; (void)segundos; return NULL;
 }
@@ -29,7 +29,7 @@ static const IntroTrecho *achar(const IntroTrecho *v, int n, int tipo) {
   return NULL;
 }
 
-// Compara em milissegundos para a assercao nao depender de ponto flutuante.
+// Compares in milliseconds so the assertion does not depend on floating point.
 static int mesmoSeg(double a, double esperado) {
   double d = a - esperado;
   return d < 0.001 && d > -0.001;
@@ -39,20 +39,20 @@ int main(void) {
   IntroTrecho v[8];
   int n;
 
-  // FILME: /v3/media?imdb_id=tt0111161 (Shawshank). So creditos, sem fim.
+  // MOVIE: /v3/media?imdb_id=tt0111161 (Shawshank). Only credits, no end.
   n = intro_extrair("{\"tmdb_id\":278,\"type\":\"movie\","
                     "\"credits\":[{\"start_ms\":8300000,\"end_ms\":null}]}", v, 8);
   assert(n == 1);
   { const IntroTrecho *c = achar(v, n, INTRO_CREDITOS);
     assert(c);
-    assert(mesmoSeg(c->inicio, 8300.0));   // 8.300.000 ms, e nao 8.300.000 s
-    // fim ZERO e o contrato de "ate o fim da midia" (end_ms nulo). Sem isto,
-    // um fim 0 seria lido como trecho vazio e o marcador sumiria.
+    assert(mesmoSeg(c->inicio, 8300.0));   // 8,300,000 ms, and not 8,300,000 s
+    // end ZERO is the contract of "until the end of the media" (null end_ms). Without this,
+    // an end of 0 would be read as an empty segment and the marker would vanish.
     assert(c->fim == 0.0); }
   puts("ok  filme: creditos em milissegundos, fim nulo vira 'ate o fim'");
 
-  // FILME com abertura e SEM creditos: /v3/media?imdb_id=tt0816692
-  // (Interstellar). start_ms nulo = comeca no zero.
+  // MOVIE with an opening and WITHOUT credits: /v3/media?imdb_id=tt0816692
+  // (Interstellar). null start_ms = starts at zero.
   n = intro_extrair("{\"tmdb_id\":157336,\"type\":\"movie\","
                     "\"intro\":[{\"start_ms\":null,\"end_ms\":53000}]}", v, 8);
   assert(n == 1);
@@ -72,8 +72,8 @@ int main(void) {
     assert(c && mesmoSeg(c->inicio, 3503.0)); }
   puts("ok  serie: abertura e creditos na mesma resposta");
 
-  // MAIS DE UM TRECHO DO MESMO TIPO — e a razao de a chave ser array. Um leitor
-  // que so pegasse o primeiro elemento passaria nos casos acima e falharia aqui.
+  // MORE THAN ONE SEGMENT OF THE SAME TYPE — and that is the reason the key is an array. A reader
+  // that only took the first element would pass the cases above and fail here.
   n = intro_extrair("{\"type\":\"tv\",\"intro\":["
                     "{\"start_ms\":1000,\"end_ms\":2000},"
                     "{\"start_ms\":5000,\"end_ms\":6000}]}", v, 8);
@@ -81,21 +81,21 @@ int main(void) {
   assert(mesmoSeg(v[0].inicio, 1.0) && mesmoSeg(v[1].inicio, 5.0));
   puts("ok  duas aberturas no mesmo episodio entram as duas");
 
-  // RESUMO tem tipo proprio: o player pula abertura e resumo, mas o posplay so
-  // se importa com creditos. Trocar os tipos faria o painel subir na abertura.
+  // RECAP has its own type: the player skips opening and recap, but the post-play
+  // only cares about credits. Swapping the types would make the panel come up during the opening.
   n = intro_extrair("{\"type\":\"tv\",\"recap\":[{\"start_ms\":0,\"end_ms\":30000}]}", v, 8);
   assert(n == 1 && v[0].tipo == INTRO_RESUMO);
   puts("ok  recap vira INTRO_RESUMO e nao abertura");
 
-  // TRECHO INVERTIDO OU VAZIO NAO ENTRA. Vem de dado errado na base, e um
-  // trecho com fim <= inicio deixaria intro_ativo verdadeiro para sempre.
+  // AN INVERTED OR EMPTY SEGMENT DOES NOT GO IN. It comes from bad data in the database, and
+  // a segment with end <= start would leave intro_ativo true forever.
   n = intro_extrair("{\"type\":\"tv\",\"intro\":["
                     "{\"start_ms\":9000,\"end_ms\":9000},"
                     "{\"start_ms\":9000,\"end_ms\":1000}]}", v, 8);
   assert(n == 0);
   puts("ok  trecho vazio ou invertido e descartado");
 
-  // O QUE A API RESPONDE QUANDO NAO CONHECE O TITULO, e o resto do lixo.
+  // WHAT THE API ANSWERS WHEN IT DOES NOT KNOW THE TITLE, and the rest of the garbage.
   assert(intro_extrair("{\"error\":\"media not found\"}", v, 8) == 0);
   assert(intro_extrair("{}", v, 8) == 0);
   assert(intro_extrair("nao e json", v, 8) == 0);

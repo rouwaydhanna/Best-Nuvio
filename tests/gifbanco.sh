@@ -1,18 +1,18 @@
 #!/bin/bash
-# Bancada do decodificador nativo de GIF (#84), no Mac.
+# Bench of the native GIF decoder (#84), on the Mac.
 #
-#   bash tests/gifbanco.sh              gera os GIFs e mede
-#   bash tests/gifbanco.sh --so-gerar   so gera (tests/gifbanco-tizen.sh usa)
+#   bash tests/gifbanco.sh              generates the GIFs and measures
+#   bash tests/gifbanco.sh --so-gerar   only generates (tests/gifbanco-tizen.sh uses it)
 #
-# OS GIFS SAO GERADOS, com o ffmpeg, nos tamanhos dos registros do #84 e do
-# orcamento da 1.4.6: 35 quadros 512x512 (avatar de 1050 ms), 75 quadros
-# 500x375 e 198 quadros 250x250 (o do rawldon; 198 x 250 x 250 x 4 cabe nos
-# 48 MB de 2 GB). O conteudo e FOTO em movimento (tests/amostra.jpg com zoom e
-# pan): quadro inteiro mudando e 256 cores e o pior caso do LZW — um avatar
-# de desenho animado custa menos. O encoder do ffmpeg recorta cada quadro ao
-# retangulo que mudou e usa transparencia, como os GIFs de verdade.
+# THE GIFS ARE GENERATED, with ffmpeg, at the sizes from the #84 records and the
+# 1.4.6 budget: 35 frames 512x512 (a 1050 ms avatar), 75 frames
+# 500x375 and 198 frames 250x250 (rawldon's; 198 x 250 x 250 x 4 fits in the
+# 48 MB of 2 GB). The content is a PHOTO in motion (tests/amostra.jpg with zoom and
+# pan): the whole frame changing with 256 colors is the worst case for LZW — a
+# cartoon avatar costs less. ffmpeg's encoder crops each frame to the
+# rectangle that changed and uses transparency, like real GIFs.
 #
-# Cada GIF tambem e decodificado pelo ffmpeg e comparado pixel a pixel.
+# Each GIF is also decoded by ffmpeg and compared pixel by pixel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v ffmpeg >/dev/null || { echo "gifbanco.sh: precisa do ffmpeg" >&2; exit 127; }

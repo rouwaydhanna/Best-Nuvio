@@ -1,10 +1,10 @@
-// Issue #120: no Tizen, o cartao "O app fechou sozinho" em todo arranque.
-// dados.c de producao em WASM, IDBFS real no Chrome headless, e o "processo
-// morre" simulado cortando o IndexedDB da pagina e recarregando: nada do que
-// ainda nao tinha chegado ao banco chega depois — o pior caso do
-// tizen...exit(). Recarregar sozinho NAO serve: a navegacao dispara pagehide,
-// a rede de seguranca de dados.c descarrega e o Chrome de mesa deixa a
-// transacao terminar.
+// Issue #120: on Tizen, the "O app fechou sozinho" card on every startup.
+// Production dados.c in WASM, real IDBFS in headless Chrome, and the "process
+// dies" simulated by cutting the page's IndexedDB and reloading: nothing that
+// had not yet reached the database arrives afterwards — the worst case of
+// tizen...exit(). Reloading on its own does NOT work: the navigation fires
+// pagehide, dados.c's safety net flushes and desktop Chrome lets the
+// transaction finish.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -40,9 +40,9 @@ const MARCA = '/nuvio/sessao-viva.txt';
     const page = await browser.newPage();
     const erros = [];
     page.on('pageerror', e => { if (!String(e).includes('processo morto')) erros.push(String(e)); });
-    // O processo morre AGORA: daqui em diante nada desta pagina chega ao
-    // IndexedDB nem ao localStorage — nem o que o pagehide e o
-    // visibilitychange da navegacao disparariam, que um processo morto nao tem.
+    // The process dies NOW: from here on nothing from this page reaches
+    // IndexedDB or localStorage — not even what the navigation's pagehide and
+    // visibilitychange would fire, which a dead process does not have.
     const morrer = () => page.evaluate(() => {
       const morto = () => { throw new Error('processo morto'); };
       IDBDatabase.prototype.transaction = morto;
@@ -52,8 +52,8 @@ const MARCA = '/nuvio/sessao-viva.txt';
     });
     const url = `http://127.0.0.1:${server.address().port}/`;
 
-    // Um "arranque": carrega o modulo e monta o IDBFS. Devolve a marca lida e
-    // a despedida da sessao anterior, como avisos_iniciar as consulta.
+    // A "startup": loads the module and mounts the IDBFS. Returns the mark read and
+    // the previous session's farewell, as avisos_iniciar queries them.
     async function arrancar() {
       await page.goto(url);
       await page.evaluate(() => { window.Module = { onRuntimeInitialized() { window.pronto = true; } }; });
@@ -67,13 +67,13 @@ const MARCA = '/nuvio/sessao-viva.txt';
         return { temMarca, despedida };
       }, MARCA);
     }
-    // Grava a marca e espera ela chegar ao IndexedDB (a sessao "de pe").
+    // Writes the mark and waits for it to reach IndexedDB (the "standing" session).
     async function gravarMarcaDuravel() {
       await page.evaluate(() => {
         Module.ccall('dados_gravar', 'number', ['string', 'string'], ['sessao-viva.txt', '1.4.2 2026-09-23 18:00\nultimo=arranque t=0s\n']);
         window.nvPoll = setInterval(() => Module.ccall('dados_sincronizar', null, [], []), 30);
       });
-      // (waitForFunction nao espera Promise: um Promise e "verdadeiro".)
+      // (waitForFunction does not wait for a Promise: a Promise is "truthy".)
       await page.evaluate(async () => {
         const temNoBanco = () => new Promise(r => {
           const q = indexedDB.open('/nuvio');
@@ -104,15 +104,15 @@ const MARCA = '/nuvio/sessao-viva.txt';
     await page.evaluate(() => new Promise(r => { const q = indexedDB.deleteDatabase('/nuvio'); q.onsuccess = q.onerror = () => r(); }));
     await page.evaluate(() => localStorage.clear());
 
-    // 0. O DEFEITO, reproduzido: saida limpa como era ate a 1.4.2 — apagar a
-    //    marca e sair na mesma tarefa. A remocao nao chega ao IndexedDB.
+    // 0. THE DEFECT, reproduced: clean exit as it was until 1.4.2 — erase the
+    //    mark and exit in the same task. The removal does not reach IndexedDB.
     await arrancar();
     await gravarMarcaDuravel();
     await page.evaluate(() => Module.ccall('dados_apagar', 'number', ['string'], ['sessao-viva.txt']));
     await morrer();
     confere('saida antiga: a marca apagada volta no arranque seguinte', (await arrancar()).temMarca, true);
 
-    // 1. Saida limpa corrigida: despedida + descarga antes do exit.
+    // 1. Fixed clean exit: farewell + flush before the exit.
     await gravarMarcaDuravel();
     await page.evaluate(() => new Promise(r => {
       Module.nvSair = r;
@@ -123,13 +123,13 @@ const MARCA = '/nuvio/sessao-viva.txt';
     await morrer();
     confere('saida pelo app: sem marca e com despedida=fim', await arrancar(), { temMarca: false, despedida: 1 });
 
-    // 2. A despedida vale uma sessao so: esta caiu (recarga sem nada).
+    // 2. The farewell is worth one session only: this one crashed (reload with nothing).
     await gravarMarcaDuravel();
     await morrer();
     confere('queda depois de uma saida limpa: marca e sem despedida', await arrancar(), { temMarca: true, despedida: 0 });
 
-    // 3. Pagina escondida e a TV mata o app (Home/Exit): marca fica, mas
-    //    a despedida diz "oculto" — nao e o app caindo.
+    // 3. Page hidden and the TV kills the app (Home/Exit): the mark stays, but
+    //    the farewell says "oculto" — it is not the app crashing.
     await gravarMarcaDuravel();
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
@@ -138,7 +138,8 @@ const MARCA = '/nuvio/sessao-viva.txt';
     await morrer();
     confere('morte em segundo plano: despedida=oculto', (await arrancar()).despedida, 2);
 
-    // 4. Escondeu e VOLTOU a tela: a despedida some; cair depois disso e crash.
+    // 4. Hid and the screen CAME BACK: the farewell goes away; crashing after that
+    //    is a crash.
     await gravarMarcaDuravel();
     await page.evaluate(() => {
       let v = 'hidden';

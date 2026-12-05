@@ -1,5 +1,5 @@
 #!/bin/bash
-# Capturas visuais do cartao 1.3.12 em portugues, ingles e animacoes reduzidas.
+# Visual captures of the 1.3.12 card in Portuguese, English and reduced animations.
 set -eu
 cd "$(dirname "$0")/.."
 NUVIO_DADOS=$(mktemp -d /tmp/nuvio-n1312-shot.XXXXXX)

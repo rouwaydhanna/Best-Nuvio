@@ -1,24 +1,24 @@
-// A ORDEM DA HOME VOLTA DO CACHE NO FLUXO DE VERDADE, e nao so na unidade.
+// THE HOME ORDER COMES BACK FROM THE CACHE IN THE REAL FLOW, and not just in the unit.
 //
-// Issue #125 ("metadata is delayed, messing up my home screen order"). O
-// cache local de catordemcache.c ja passava no seu proprio teste
-// (tests/catordemcache.sh) e mesmo assim a linha "ordem restaurada do cache
-// local" quase nunca aparecia nos logs de campo: o defeito estava em QUANDO
-// sync.c chama o cache, nao no cache. Este teste roda o sync.c REAL — fio de
-// verdade, sync_iniciar/sync_passo de verdade — com rede, perfis e disco
-// dublados, e reproduz as aberturas que o app faz:
+// Issue #125 ("metadata is delayed, messing up my home screen order"). The
+// local cache of catordemcache.c already passed its own test
+// (tests/catordemcache.sh) and even so the line "ordem restaurada do cache
+// local" almost never showed up in the field logs: the defect was in WHEN
+// sync.c calls the cache, not in the cache. This test runs the REAL sync.c — a
+// real thread, real sync_iniciar/sync_passo — with network, profiles and disk
+// doubled, and reproduces the openings the app does:
 //
-//   1. boot com perfil salvo, pergunta de perfil aberta, a pessoa responde
-//      depois do ciclo interrompido, DURANTE ele (perfis_puxar no ar) ou no
-//      quadro entre o fim do fio e o sync_passo que o recolhe;
-//   2. o mesmo trocando de perfil (salvo 1, escolhe 2 — o caso que falhava);
-//   3. a resposta da conta chega com a MESMA ordem: nada e refeito;
-//   4. o ciclo completo do perfil escolhido sempre roda, e nao so no
-//      sync_periodico cinco minutos depois.
+//   1. boot with a saved profile, profile question open, the person answers
+//      after the interrupted cycle, DURING it (perfis_puxar in the air) or in
+//      the frame between the end of the thread and the sync_passo that collects it;
+//   2. the same switching profiles (saved 1, chooses 2 — the case that failed);
+//   3. the account's response arrives with the SAME order: nothing is redone;
+//   4. the chosen profile's full cycle always runs, and not only in the
+//      sync_periodico five minutes later.
 //
-// Cada "sessao" e um processo novo (as estaticas de sync.c nao voltam a zero
-// dentro de um processo); o disco dublado e uma pasta de verdade, entao o
-// que uma sessao grava a seguinte le. Ver tests/syncordem.sh.
+// Each "session" is a new process (sync.c's statics do not go back to zero
+// within a process); the doubled disk is a real folder, so what one session
+// writes the next reads. See tests/syncordem.sh.
 #include "sync.h"
 #include "addons.h"
 #include "catordem.h"
@@ -72,9 +72,9 @@ int dados_apagar(const char *nome) {
 }
 const char *dados_cliente_id(void) { return "tv-teste"; }
 
-// ------------------------------------------------------------ perfis dublados
-// Mesma semantica de perfis.c: `ativo` nasce do perfil.txt, `escolhido` e de
-// sessao, a pergunta vale enquanto nao houver escolha nesta sessao.
+// ------------------------------------------------------------ doubled profiles
+// Same semantics as perfis.c: `ativo` is born from perfil.txt, `escolhido` is
+// per session, the question applies while there is no choice in this session.
 
 static int ativo = 1, escolhido;
 int  perfis_ativo(void)          { return ativo; }
@@ -104,9 +104,9 @@ static void escolher(int indice) {
   printf("[perfis] perfil ativo: %d\n", indice);
 }
 
-// O primeiro ciclo pode ser SEGURADO dentro de perfis_puxar: e o caso em que
-// a pessoa responde a pergunta (que abre do cache de perfis, no primeiro
-// quadro) antes de a rede devolver a lista.
+// The first cycle can be HELD inside perfis_puxar: it is the case where the
+// person answers the question (which opens from the profile cache, on the first
+// frame) before the network returns the list.
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  sinal = PTHREAD_COND_INITIALIZER;
 static int segurar, puxandoPerfis;
@@ -146,8 +146,8 @@ static const char *ORDEM_B =
 static volatile int rpcCatHome;
 static int rpcCredencial;
 static int modoQtdAddons, addonsRecebidos, ultimoAddonRecebido, pushAddonsChamado;
-// Modo "troca": a RPC das colecoes do perfil 1 fica presa ate a pessoa trocar
-// para o 2 — o ciclo do 1 termina com o 2 ja ativo.
+// "Switch" mode: profile 1's collections RPC stays stuck until the person
+// switches to 2 — 1's cycle ends with 2 already active.
 static int segurarCol, puxandoCol;
 char *sessao_rpc(const char *funcao, const char *corpo, int *st) {
   *st = 200;
@@ -162,11 +162,11 @@ char *sessao_rpc(const char *funcao, const char *corpo, int *st) {
   }
   if (!strcmp(funcao, "sync_pull_home_catalog_settings")) {
     rpcCatHome++;
-    // A conta guarda uma ordem por perfil: o 2 tem ORDEM_A, o 1 ORDEM_B.
+    // The account keeps one order per profile: 2 has ORDEM_A, 1 has ORDEM_B.
     return strdup(strstr(corpo, "\"p_profile_id\":2") ? ORDEM_A : ORDEM_B);
   }
   if (!strcmp(funcao, "sync_push_provider_credentials")) {
-    // Resposta do servidor de campo (tapmal5, 1.4.3) para trakt e simkl.
+    // Field server response (tapmal5, 1.4.3) for trakt and simkl.
     rpcCredencial++;
     *st = 400;
     return strdup("{\"code\":\"22023\",\"message\":\"Unsupported provider credential\"}");
@@ -198,9 +198,9 @@ int  nuvem_erro_ausente(const char *c) { (void)c; return 0; }
 const char *nuvem_trakt_cliente(void) { return ""; }
 void nuvem_url_escapar(const char *v, char *d, unsigned t) { snprintf(d, t, "%s", v); }
 
-// ------------------------------------------------------------ home dublada
-// desc_remontar_fileiras e o que reordena a home. Guardar a PRIMEIRA chave da
-// ordem no momento da remontagem prova em que ordem as fileiras sairam.
+// ------------------------------------------------------------ doubled home
+// desc_remontar_fileiras is what reorders the home. Keeping the FIRST key of the
+// order at the moment of reassembly proves in what order the rows came out.
 
 static int remontagens;
 static char primeiraNaRemontagem[200];
@@ -288,8 +288,8 @@ static void confere(const char *d, int ok) {
   if (!ok) falhas++;
 }
 
-// O laco principal durante a pergunta de perfil: app.c chama sync_passo a
-// cada quadro tambem em TELA_ESCOLHA_PERFIL.
+// The main loop during the profile question: app.c calls sync_passo every frame
+// in TELA_ESCOLHA_PERFIL too.
 static void quadros(int n) {
   static unsigned t = 1000;
   while (n-- > 0) { sync_passo(t += 16); usleep(2000); }
@@ -300,15 +300,16 @@ static void ateTerminar(void) {
   quadros(3);
 }
 
-// argv[1] = perfil que a pessoa escolhe; argv[2] = "segura" para responder
-// com o primeiro ciclo ainda no ar, "tarde" para responder depois de ele
-// acabar e antes de sync_passo o recolher; argv[3] = o que se espera ("frio" quando
-// nao ha cache: primeira vez deste perfil nesta TV).
+// argv[1] = profile the person chooses; argv[2] = "segura" to answer with the
+// first cycle still in the air, "tarde" to answer after it ends and before
+// sync_passo collects it; argv[3] = what is expected ("frio" when there is no
+// cache: first time for this profile on this TV).
 int main(int argc, char **argv) {
   int alvo = argc > 1 ? atoi(argv[1]) : 2;
   int segura = argc > 2 && !strcmp(argv[2], "segura");
-  // "tarde": o fio interrompido JA acabou, mas sync_passo ainda nao o viu —
-  // a resposta cai no mesmo quadro, entre o fim do fio e o passo seguinte.
+  // "tarde": the interrupted thread HAS ALREADY ended, but sync_passo has not
+  // seen it yet — the answer falls in the same frame, between the end of the
+  // thread and the next step.
   int tarde = argc > 2 && !strcmp(argv[2], "tarde");
   int frio = argc > 3 && !strcmp(argv[3], "frio");
   const char *esperada = alvo == 2 ? "xperience_movie_foryou" : "cinemeta_series_top";
@@ -316,8 +317,8 @@ int main(int argc, char **argv) {
 
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (argc > 1 && !strcmp(argv[1], "credencial")) {
-    // O servidor recusa a credencial: a primeira tentativa sai, as seguintes
-    // (renovacao do token, proximo ciclo) nao voltam a perguntar.
+    // The server refuses the credential: the first attempt goes out, the following
+    // ones (token renewal, next cycle) do not ask again.
     int a, b, c;
     printf("-- sessao: servidor recusa credencial trakt/simkl\n");
     a = sync_empurrar_credencial("trakt", "{\"access_token\":\"x\"}");
@@ -353,9 +354,9 @@ int main(int argc, char **argv) {
     return falhas ? 1 : 0;
   }
   if (argc > 1 && !strcmp(argv[1], "troca")) {
-    // Perfil 1 ja escolhido; a pessoa volta ao 2 com o ciclo do 1 no ar. Nada
-    // do ciclo do 1 pode ser aplicado no 2 (C9 do dono, 24/09: colecoes,
-    // biblioteca, Trakt e 103 linhas de progresso do 1 dentro do 2).
+    // Profile 1 already chosen; the person goes back to 2 with 1's cycle in the air.
+    // Nothing from 1's cycle may be applied to 2 (owner's C9, 24/09: collections,
+    // library, Trakt and 103 progress rows of 1 inside 2).
     printf("-- sessao: no perfil 1, troca para o 2 com o ciclo do 1 no ar\n");
     escolher(1);
     segurarCol = 1;
@@ -392,7 +393,7 @@ int main(int argc, char **argv) {
   sync_iniciar();                      // app.c, ramo da escolha
 
   if (!frio) {
-    // ANTES de qualquer resposta de rede do perfil escolhido.
+    // BEFORE any network response for the chosen profile.
     confere("ordem do perfil escolhido ja na memoria antes da rede",
             rpcCatHome == 0 && !strcmp(catordem_chave(0), esperada));
     confere("home remontada nessa ordem antes da rede",
@@ -402,9 +403,9 @@ int main(int argc, char **argv) {
   rpcAntes = rpcCatHome;
   if (segura) soltar();
   ateTerminar();
-  // O ciclo interrompido nao pode engolir o ciclo do perfil escolhido: se o
-  // fio ainda estava vivo quando a pessoa respondeu, o ciclo completo tem de
-  // partir quando ele acabar, e nao cinco minutos depois (sync_periodico).
+  // The interrupted cycle cannot swallow the chosen profile's cycle: if the
+  // thread was still alive when the person answered, the full cycle has to
+  // start when it ends, and not five minutes later (sync_periodico).
   ateTerminar();
   confere("ciclo completo do perfil escolhido rodou", rpcCatHome > rpcAntes);
   confere("ordem final e a da conta", !strcmp(catordem_chave(0), esperada));

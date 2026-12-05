@@ -1,21 +1,21 @@
-// Guia parental do titulo em reproducao — o painel que o app web mostra no
-// canto superior esquerdo do player quando os controles aparecem
-// (.player-parental-guide). Sao ate cinco linhas "Categoria · Gravidade" com
-// uma barra vertical na cor de destaque a esquerda.
+// Parental guide of the title being played — the panel the web app shows in the
+// top left corner of the player when the controls appear
+// (.player-parental-guide). Up to five "Category · Severity" lines with
+// a vertical bar in the highlight color on the left.
 //
-// O port desenhava ali outra coisa: um selo de classificacao com o GENERO do
-// titulo ao lado, que nao existe no web. Genero nao e advertencia de conteudo.
+// The port used to draw something else there: a rating badge with the title's GENRE
+// beside it, which doesn't exist on the web. Genre is not a content warning.
 #ifndef NV_PARENTAL_H
 #define NV_PARENTAL_H
 
 #define PG_MAX 5
 
-// Pede o guia de `imdb` (formato "tt1234567"). Nao bloqueia: dispara um fio e
-// devolve na hora. Chamar de novo com o MESMO id nao refaz o pedido.
+// Requests the guide for `imdb` (format "tt1234567"). Doesn't block: fires a thread and
+// returns immediately. Calling again with the SAME id doesn't redo the request.
 void parental_pedir(const char *imdb);
 
-// Quantas linhas ja chegaram (0 enquanto busca, ou quando o titulo nao tem
-// dado). `rotulo` e a categoria traduzida, `gravidade` o nivel.
+// How many lines have already arrived (0 while fetching, or when the title has no
+// data). `rotulo` is the translated category, `gravidade` the level.
 int  parental_n(void);
 const char *parental_rotulo(int i);
 const char *parental_gravidade(int i);

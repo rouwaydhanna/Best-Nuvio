@@ -1,5 +1,5 @@
-// Sem rede real: confirma que a busca nao aceita homonimo de ator e publica
-// a ficha somente depois de validar o nome e o departamento no TMDB.
+// No real network: confirms the search doesn't accept an actor namesake and
+// publishes the sheet only after validating the name and the department on TMDB.
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

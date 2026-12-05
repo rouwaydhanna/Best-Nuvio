@@ -1,8 +1,9 @@
-// Teste da rota /v1/xtream (src/xtream.js) em Node puro, sem wrangler e sem
-// rede: o fetch do painel e um duble que registra o que recebeu. Cobre a
-// allowlist de caminho/action, a remontagem da query, a recusa de destino
-// privado (SSRF), o crivo do redirect, o tipo de imagem, o teto de tamanho e
-// — o que mais importa — que usuario e senha NAO aparecem no log.
+// Test of the /v1/xtream route (src/xtream.js) in plain Node, without wrangler
+// and without network: the panel fetch is a double that records what it
+// received. Covers the path/action allowlist, the query rebuild, the refusal
+// of a private destination (SSRF), the redirect sieve, the image type, the
+// size cap and — what matters most — that username and password do NOT appear
+// in the log.
 //
 //   node servidor/recomendacoes/teste-xtream.mjs
 import assert from "node:assert/strict";
@@ -19,7 +20,7 @@ function painel(resp) {
     return typeof resp === "function" ? resp(u) : resp;
   };
 }
-// O cliente manda POST com a url crua em text/plain (ver o topo de xtream.js).
+// The client sends POST with the raw url in text/plain (see the top of xtream.js).
 const W = "https://w.test/v1/xtream";
 const rota = (alvo, buscar) =>
   rotaXtream(new Request(W, { method: "POST", headers: { "content-type": "text/plain" }, body: alvo }), new URL(W), buscar);
@@ -32,7 +33,7 @@ const json = (s, st = 200, cab = {}) =>
 
 let r, corpo;
 
-// Lista: passa, com CORS, sem cache, e a query remontada so com o conhecido.
+// List: passes, with CORS, no cache, and the query rebuilt with only what is known.
 pedidos = [];
 r = await rota(`http://painel.exemplo.tv:8080/player_api.php?username=${USUARIO}&password=${SENHA}&action=get_live_streams&extra=injetado`,
   painel(json("[]")));
@@ -46,14 +47,14 @@ assert.ok(!pedidos[0].u.includes("extra"), "parametro fora da allowlist nao cheg
 assert.equal(pedidos[0].op.redirect, "manual");
 console.error("ok  lista: repassa, CORS *, no-store, query remontada");
 
-// Login/info (sem action) e as outras actions de lista.
+// Login/info (no action) and the other list actions.
 for (const acao of ["", "&action=get_live_categories", "&action=get_vod_streams", "&action=get_series_info&series_id=3", "&action=get_short_epg&stream_id=9&limit=4"]) {
   r = await rota(`http://p.exemplo.tv/player_api.php?username=a&password=b${acao}`, painel(json("{}")));
   assert.equal(r.status, 200, acao);
 }
 console.error("ok  lista: actions da allowlist");
 
-// Action fora da allowlist e caminho de video: recusa sem buscar.
+// Action outside the allowlist and video path: refuse without fetching.
 pedidos = [];
 for (const alvo of [
   "http://p.exemplo.tv/player_api.php?username=a&password=b&action=create_line",
@@ -85,7 +86,7 @@ assert.ok(destinoPublico("http://172.32.0.1/player_api.php"));   // fora do 172.
 assert.ok(destinoPublico("https://8.8.8.8/player_api.php"));
 console.error("ok  ssrf: privado, loopback, 169.254, IPv6, numerico e intranet recusados");
 
-// Redirect: segue para destino publico no mesmo modo; recusa privado e video.
+// Redirect: follows to a public destination in the same mode; refuses private and video.
 pedidos = [];
 r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b",
   painel((u) => u.includes("p.exemplo.tv")
@@ -101,7 +102,7 @@ r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b",
 assert.equal(r.status, 403);
 console.error("ok  redirect: publico segue, privado e video recusados");
 
-// Status do painel passa como esta (credencial recusada, servidor fora).
+// Panel status passes as is (credential refused, server down).
 r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b", painel(json("{\"user_info\":{\"auth\":0}}", 401)));
 assert.equal(r.status, 401);
 r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b", painel(json("x", 503)));
@@ -110,7 +111,7 @@ r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b", async
 assert.equal(r.status, 504);
 console.error("ok  upstream: 4xx/5xx repassados, falha de rede vira 504");
 
-// Imagem: so image/*, com teto.
+// Image: only image/*, with a cap.
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 r = await rota("http://24horas.exemplo.cc/logos/espn.png", painel(new Response(png, { headers: { "content-type": "image/png" } })));
 assert.equal(r.status, 200);
@@ -120,7 +121,7 @@ r = await rota("http://24horas.exemplo.cc/index.html", painel(new Response("<htm
 assert.equal(r.status, 415);
 r = await rota("http://24horas.exemplo.cc/logo.png", painel(new Response("x", { headers: { "content-type": "image/png", "content-length": String(3 * 1024 * 1024) } })));
 assert.equal(r.status, 502);
-// Sem content-length: o corte e no fluxo.
+// No content-length: the cut is on the stream.
 const grande = new Uint8Array(3 * 1024 * 1024);
 r = await rota("http://24horas.exemplo.cc/logo.png", painel(new Response(grande, { headers: { "content-type": "image/png" } })));
 await assert.rejects(r.arrayBuffer());
@@ -128,7 +129,7 @@ console.error("ok  imagem: so image/*, teto de 2 MB por cabecalho e por fluxo");
 
 assert.equal((await rota("", painel(json("{}")))).status, 400);
 
-// POST com JSON {"u"} tambem vale; corpo gigante e recusado.
+// POST with JSON {"u"} is also valid; a giant body is refused.
 r = await rotaXtream(new Request(W, { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ u: "http://p.exemplo.tv/player_api.php?username=a&password=b" }) }), new URL(W), painel(json("[]")));
 assert.equal(r.status, 200);
@@ -136,7 +137,7 @@ r = await rota("http://p.exemplo.tv/" + "x".repeat(5000), painel(json("{}")));
 assert.equal(r.status, 413);
 console.error("ok  post: text/plain e JSON {u}; corpo > 4 KB recusado");
 
-// GET: so imagem. Lista por GET = 405; credencial no u= = 403 sem NENHUM log.
+// GET: image only. List via GET = 405; credential in u= = 403 with NO log at all.
 pedidos = [];
 r = await rotaGet("http://24horas.exemplo.cc/logos/espn.png", painel(new Response(png, { headers: { "content-type": "image/png" } })));
 assert.equal(r.status, 200);
@@ -151,7 +152,7 @@ assert.equal(r.status, 405);
 assert.equal(pedidos.length, 1, "so a imagem saiu");
 console.error("ok  get: imagem passa, lista 405, credencial na url 403 sem log");
 
-// Nenhuma linha de log tem usuario, senha ou query.
+// No log line has username, password or query.
 assert.ok(logs.length > 10, "houve log");
 for (const l of logs) {
   assert.ok(!l.includes(USUARIO) && !l.includes(SENHA) && !l.includes("password") && !l.includes("?"), l);

@@ -1,21 +1,22 @@
-// Recomendacoes: leitura do JSON do servico, o caminho do 304, o cursor
-// avancando, o cache de disco sobrevivendo a um arranque e a contagem do selo.
+// Recommendations: reading the service's JSON, the 304 path, the cursor
+// advancing, the disk cache surviving a startup and the badge count.
 //
 //   bash tests/recomenda.sh
 //
-// Inclui o .c de proposito, como tests/atualizacao.c: as funcoes de rede e de
-// parse sao estaticas, e expo-las so para o teste seria API a mais. O .sh
-// compila tudo MENOS src/recomenda.c.
+// It includes the .c on purpose, like tests/atualizacao.c: the network and
+// parse functions are static, and exposing them just for the test would be
+// extra API. The .sh compiles everything EXCEPT src/recomenda.c.
 //
-// A REDE E INTERCEPTADA POR #define, nao por servidor de mentira. Os tres
-// nomes de rede.h viram outros ANTES do include, entao recomenda.c chama os
-// dublês daqui e o rede.c de verdade continua linkado sem conflito. E o que
-// permite exercitar o 304 — que e o caso COMUM em producao e o mais facil de
-// quebrar sem ninguem notar, porque quebrado ele so custa banda.
+// THE NETWORK IS INTERCEPTED BY #define, not by a fake server. The three
+// names from rede.h become others BEFORE the include, so recomenda.c calls the
+// doubles here and the real rede.c remains linked without conflict. It is what
+// lets us exercise the 304 — which is the COMMON case in production and the
+// easiest to break without anyone noticing, because broken it only costs
+// bandwidth.
 //
-// ONDE ELE ESCREVE: exclusivamente em NUVIO_DADOS, e ele CONFERE isso antes de
-// qualquer escrita. Sem essa conferencia um teste de cache sobrescreve o
-// ~/.nuvio de quem o roda — as recomendacoes, a lista de salvos e a sessao.
+// WHERE IT WRITES: exclusively in NUVIO_DADOS, and it CHECKS that before any
+// write. Without that check a cache test overwrites the ~/.nuvio of whoever
+// runs it — the recommendations, the saved list and the session.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,7 @@
 
 #include "../src/recomenda.c"
 
-static const char *respCorpo;     // corpo que o proximo GET devolve
+static const char *respCorpo;     // body the next GET returns
 static int   respStatus = 200;
 static char  respEtag[96];
 static char  ultimaUrl[600];
@@ -111,9 +112,9 @@ static char *lerArquivo(const char *nome) {
   return s;
 }
 
-// Zera o modulo como se o processo tivesse acabado de nascer, sem tocar no
-// disco: e assim que se testa "o cache sobrevive ao arranque" sem precisar de
-// um segundo processo.
+// Zeroes the module as if the process had just been born, without touching the
+// disk: this is how "the cache survives startup" is tested without needing a
+// second process.
 static void simularArranque(void) {
   nItens = 0;
   nContatos = 0;
@@ -131,9 +132,9 @@ int main(void) {
   char *fixture;
 #endif
 
-  // A TRAVA. Sem ela este teste escreve recomendacoes.txt dentro do ~/.nuvio de
-  // quem o executa — e "o teste apagou meus dados" e um defeito que so aparece
-  // depois de ja ter apagado.
+  // THE LOCK. Without it this test writes recomendacoes.txt inside the ~/.nuvio
+  // of whoever runs it — and "the test erased my data" is a defect that only
+  // shows up after it has already erased.
   if (!dir || !dir[0]) {
     printf("recomenda: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
     return 2;
@@ -146,8 +147,8 @@ int main(void) {
   }
 
 #ifdef REC_TESTE_SEM_URL
-  // PACOTE SEM NUVIO_REC_URL: a funcao inteira tem de ser invisivel, e
-  // "invisivel" aqui quer dizer que NENHUMA chamada de rede acontece.
+  // PACKAGE WITHOUT NUVIO_REC_URL: the whole function must be invisible, and
+  // "invisible" here means that NO network call happens.
   CONFERE(!recomenda_ativo(), "sem URL, recomenda_ativo deve ser 0");
   recomenda_iniciar();
   recomenda_verificar();
@@ -172,7 +173,7 @@ int main(void) {
   cab[1] = "X-Nuvio-Auth: nuvio";
   cab[2] = NULL;
 
-  // --- 1. um item do JSON de verdade ---------------------------------------
+  // --- 1. a real JSON item -------------------------------------------------
   { const char *p = js_array(fixture, NULL, "itens");
     RecItem r;
     CONFERE(p != NULL, "o array itens existe");
@@ -182,9 +183,9 @@ int main(void) {
       CONFERE(!strcmp(r.imdb, "tt0111161"), "imdb: [%s]", r.imdb);
       CONFERE(!strcmp(r.tipo, "movie"), "tipo: [%s]", r.tipo);
       CONFERE(!strcmp(r.deNome, "Gustavo Lima"), "deNome: [%s]", r.deNome);
-      // A FOTO DE QUEM MANDOU E A NOTA DO TITULO vem do servidor na MESMA
-      // resposta. A nota vem em centesimos (93 = 9,3), como o `nota` do
-      // CatItem — se ela virar 9 ou 9.3 em algum lado, o selo desenha "0,9".
+      // THE SENDER'S PHOTO AND THE TITLE'S RATING come from the server in the SAME
+      // response. The rating comes in hundredths (93 = 9.3), like the `nota` of
+      // CatItem — if it becomes 9 or 9.3 on either side, the badge draws "0,9".
       CONFERE(strstr(r.deAvatar, "walter.trakt.tv") != NULL,
               "deAvatar: [%s]", r.deAvatar);
       CONFERE(r.nota == 93, "nota em centesimos: %d", r.nota);
@@ -196,7 +197,7 @@ int main(void) {
       CONFERE(strstr(r.poster, "tt0111161") != NULL, "poster: [%s]", r.poster);
     } }
 
-  // --- 2. a resposta inteira, com o cursor andando -------------------------
+  // --- 2. the whole response, with the cursor advancing --------------------
   respCorpo = fixture;
   respStatus = 200;
   snprintf(respEtag, sizeof respEtag, "\"9-3-2\"");
@@ -223,9 +224,10 @@ int main(void) {
   // --- 5. o texto livre chega inteiro --------------------------------------
   { RecItem r;
     recomenda_item(1, &r);
-    // AMIGO SEM FOTO E CASO NORMAL, e nao erro: conta Nuvio nao expoe avatar na
-    // verificacao de identidade (ver idNuvio no servidor). O campo chega vazio
-    // e quem desenha cai na inicial num disco colorido.
+    // A FRIEND WITHOUT A PHOTO IS A NORMAL CASE, not an error: a Nuvio account
+    // does not expose an avatar in the identity verification (see idNuvio on
+    // the server). The field arrives empty and whoever draws falls back to the
+    // initial on a colored disc.
     CONFERE(!r.deAvatar[0], "contato de conta Nuvio vem sem foto: [%s]",
             r.deAvatar);
     CONFERE(r.nota == 95, "nota da serie: %d", r.nota);
@@ -234,17 +236,17 @@ int main(void) {
             "frase do texto livre: [%s]", rec_frase(&r)); }
   { RecItem r;
     recomenda_item(0, &r);
-    // Compara com i18n(MODELOS[2]), nao com MODELOS[2] cru: desde que as
-    // chaves dos modelos entraram em idioma_tab.h, rec_frase devolve a frase
-    // TRADUZIDA quando a interface esta em ingles, e era isso que se queria.
-    // O teste checa que e a frase do modelo 2, em qualquer idioma.
+    // Compares with i18n(MODELOS[2]), not with the raw MODELOS[2]: since the
+    // model keys entered idioma_tab.h, rec_frase returns the TRANSLATED phrase
+    // when the interface is in English, and that is what was intended. The test
+    // checks that it is the phrase of model 2, in any language.
     CONFERE(!strcmp(rec_frase(&r), i18n(MODELOS[2])),
             "frase do modelo 2: [%s]", rec_frase(&r)); }
 
-  // --- 6. O 304 -------------------------------------------------------------
+  // --- 6. The 304 ----------------------------------------------------------
   //
-  // O caso COMUM em producao: uma vez por minuto, por TV, sem nada novo. Ele
-  // tem de mandar o ETag guardado, receber 304 e NAO mexer em nada.
+  // The COMMON case in production: once a minute, per TV, with nothing new. It
+  // must send the stored ETag, receive 304 and NOT touch anything.
   respStatus = 304;
   respCorpo = NULL;
   nGet = 0;
@@ -258,7 +260,7 @@ int main(void) {
   CONFERE(cursor == 3, "o 304 nao mexe no cursor (%lld)", cursor);
   CONFERE(!strcmp(etagRec, "\"9-3-2\""), "o 304 preserva o ETag: [%s]", etagRec);
 
-  // --- 7. o cache sobrevive ao arranque ------------------------------------
+  // --- 7. the cache survives startup ---------------------------------------
   simularArranque();
   CONFERE(recomenda_n() == 0, "o arranque simulado esvaziou a memoria");
   recomenda_iniciar();
@@ -268,8 +270,8 @@ int main(void) {
   CONFERE(recomenda_n_novas() == 2, "o selo sobreviveu: %d", recomenda_n_novas());
   { RecItem r;
     recomenda_item(0, &r);
-    // TITULO E POSTER E QUEM MANDOU, e nao so o id: e o que faz a aba desenhar
-    // no primeiro quadro, antes de a rede responder.
+    // TITLE AND POSTER AND SENDER, and not just the id: it is what makes the tab
+    // draw on the first frame, before the network responds.
     CONFERE(!strcmp(r.titulo, "Um Sonho de Liberdade"),
             "titulo veio do disco: [%s]", r.titulo);
     CONFERE(!strcmp(r.deNome, "Gustavo Lima"), "quem mandou veio do disco: [%s]",
@@ -283,7 +285,7 @@ int main(void) {
     CONFERE(!strcmp(r.texto, "olha isso hoje a noite"),
             "texto livre veio do disco: [%s]", r.texto); }
 
-  // --- 8. marcar como vistas apaga o selo, e isso tambem sobrevive ---------
+  // --- 8. marking as seen clears the badge, and this survives too ----------
   recomenda_marcar_vistas();
   CONFERE(recomenda_n_novas() == 0, "o selo zerou: %d", recomenda_n_novas());
   CONFERE(nVistoFila == 2, "duas a confirmar no servidor, nao %d", nVistoFila);
@@ -291,17 +293,17 @@ int main(void) {
   recomenda_iniciar();
   CONFERE(recomenda_n_novas() == 0, "o selo continua zerado depois do arranque");
 
-  // --- 9. envio: o corpo que sai e o que o servidor espera -----------------
+  // --- 9. sending: the body that goes out is what the server expects -------
   { CatItem ci;
     memset(&ci, 0, sizeof ci);
     snprintf(ci.imdb, sizeof ci.imdb, "%s", "tt0068646");
     snprintf(ci.tipo, sizeof ci.tipo, "%s", "movie");
     snprintf(ci.titulo, sizeof ci.titulo, "%s", "O Poderoso Chefão");
     snprintf(ci.poster, sizeof ci.poster, "%s", "https://exemplo/p.jpg");
-    // O CatItem nao tem campo de ano: ele guarda "1972 · 2h55" em `meta`.
+    // CatItem has no year field: it keeps "1972 · 2h55" in `meta`.
     snprintf(ci.meta, sizeof ci.meta, "%s", "1972 · 2h55");
-    // A NOTA SAI DO CatItem DE QUEM MANDA. E a unica origem possivel: quem
-    // recebe pode nao ter o titulo no catalogo dele.
+    // THE RATING COMES FROM THE SENDER'S CatItem. It is the only possible
+    // origin: the receiver may not have the title in their catalog.
     ci.nota = 92;
     respStatus = 200;
     respCorpo = "{\"ok\":1,\"id\":9}";
@@ -323,12 +325,12 @@ int main(void) {
             "nota no corpo: [%s]", ultimoCorpoPost);
     CONFERE(recomenda_envio_estado() == REC_ENVIO_OK, "estado do envio: %d",
             recomenda_envio_estado());
-    // Modelo fora da faixa nao vira requisicao: o servidor guardaria um indice
-    // que nenhuma TV sabe desenhar.
+    // A model outside the range does not become a request: the server would
+    // store an index that no TV knows how to draw.
     CONFERE(!recomenda_enviar(&ci, "trakt:gustavo", 99, ""), "modelo 99 recusado");
     CONFERE(!recomenda_enviar(&ci, "", 0, ""), "sem destinatario, recusado"); }
 
-  // --- 10. o JSON do envio escapa aspas ------------------------------------
+  // --- 10. the send JSON escapes quotes ------------------------------------
   { char esc[80];
     jsonEsc(esc, sizeof esc, "as\"pas\\e barra");
     CONFERE(!strcmp(esc, "as\\\"pas\\\\e barra"), "escape: [%s]", esc); }
@@ -341,13 +343,14 @@ int main(void) {
     dados_caminho(caminho, sizeof caminho, "recomendacoes.txt");
     CONFERE(fopen(caminho, "rb") == NULL, "recomendacoes.txt foi apagado"); }
 
-  // --- 12. O ARQUIVO DA VERSAO ANTERIOR CONTINUA CARREGANDO ----------------
+  // --- 12. THE PREVIOUS VERSION'S FILE KEEPS LOADING -----------------------
   //
-  // O cache v1 nao tem `nota` nem `deAvatar`, e as duas colunas novas entraram
-  // ANTES do titulo — que e lido como "o resto da linha". Sem o desvio por
-  // contagem de TAB, a linha v1 seria lida com o titulo no lugar da nota e a
-  // aba Social abriria com quatro linhas sem nome nenhum na TV de quem
-  // atualizar o app. Esta e a linha EXATA que a versao instalada hoje grava.
+  // The v1 cache has no `nota` or `deAvatar`, and the two new columns came in
+  // BEFORE the title — which is read as "the rest of the line". Without the
+  // detour by TAB count, the v1 line would be read with the title in place of
+  // the rating and the Social tab would open with four lines with no name at
+  // all on the TV of whoever updates the app. This is the EXACT line that the
+  // version installed today writes.
   { char caminho[600];
     FILE *f;
     RecItem r;
@@ -375,8 +378,8 @@ int main(void) {
     CONFERE(!strcmp(r.titulo, "Breaking Bad"), "segundo titulo v1: [%s]", r.titulo);
     CONFERE(!strcmp(r.texto, "olha isso"), "texto livre v1: [%s]", r.texto);
 
-    // E A PRIMEIRA GRAVACAO SOBE O ARQUIVO PARA v2, sem perder o que a v1
-    // tinha. marcar_vistas grava; conferimos a forma da linha, nao so o texto.
+    // AND THE FIRST WRITE UPGRADES THE FILE TO v2, without losing what v1 had.
+    // marcar_vistas writes; we check the shape of the line, not just the text.
     recomenda_marcar_vistas();
     { char *conteudo = lerArquivo(caminho);
       int tabs = 0;
@@ -400,18 +403,19 @@ int main(void) {
     CONFERE(!strcmp(r.titulo, "Um Sonho de Liberdade"),
             "titulo depois da subida: [%s]", r.titulo); }
 
-  // --- APARECER PARA OUTRAS PESSOAS ----------------------------------------
+  // --- APPEARING TO OTHER PEOPLE -------------------------------------------
   //
-  // O QUE ESTE BLOCO PROVA, e nada disso e visivel na captura: que o padrao e
-  // "nao perguntado" e nao "sim"; que a resposta e gravada ANTES de qualquer
-  // rede e sobrevive ao arranque; que sair da conta a apaga; e que `descobrivel
-  // = 1` vindo do servidor so e adotado por um aparelho que NUNCA perguntou.
+  // WHAT THIS BLOCK PROVES, and none of it is visible in the capture: that the
+  // default is "not asked" and not "yes"; that the answer is stored BEFORE any
+  // network and survives startup; that logging out erases it; and that
+  // `descobrivel = 1` coming from the server is only adopted by a device that
+  // NEVER asked.
   //
-  // O terceiro e o unico caminho pelo qual `aparecer` vira SIM sem alguem
-  // apertar OK nesta TV, e ele existe para a segunda TV da mesma pessoa. Se ele
-  // passasse a valer tambem para quem ja respondeu NAO, o "nao" duraria ate o
-  // proximo arranque — e um consentimento que se desfaz sozinho e o defeito que
-  // este bloco esta aqui para impedir.
+  // The third is the only path by which `aparecer` becomes YES without someone
+  // pressing OK on this TV, and it exists for the same person's second TV. If
+  // it also applied to someone who already answered NO, the "no" would last
+  // until the next startup — and a consent that undoes itself is the defect
+  // this block is here to prevent.
   { char caminho[600];
     char *conteudo;
     dados_apagar("recomendacoes-aparecer.txt");
@@ -436,15 +440,15 @@ int main(void) {
       free(conteudo);
     }
 
-    // SOBREVIVE AO ARRANQUE. Sem isto a pergunta voltaria toda vez que a TV
-    // liga, que e como um consentimento vira um obstaculo a ser clicado.
-    aparecer = REC_APARECER_SIM;        // lixo, para provar que a leitura manda
+    // SURVIVES STARTUP. Without this the question would come back every time the
+    // TV turns on, which is how a consent becomes an obstacle to be clicked.
+    aparecer = REC_APARECER_SIM;        // garbage, to prove that the read decides
     simularArranque();
     recomenda_iniciar();
     CONFERE(recomenda_aparecer() == REC_APARECER_NAO,
             "a resposta volta do disco: %d", recomenda_aparecer());
 
-    // UM SERVIDOR DIZENDO 1 NAO DESFAZ UM "NAO" DADO AQUI.
+    // A SERVER SAYING 1 DOES NOT UNDO A "NO" GIVEN HERE.
     aparecerPendente = -1;
     { int desc = 1;
       if (aparecer == REC_APARECER_NAO_PERGUNTADO) {
@@ -457,8 +461,8 @@ int main(void) {
     CONFERE(aparecerPendente == 0,
             "e o proximo ciclo corrige o servidor: %d", aparecerPendente);
 
-    // MAS UM APARELHO QUE NUNCA PERGUNTOU ADOTA O "SIM" de outra TV da mesma
-    // pessoa — senao a pergunta apareceria uma vez por aparelho.
+    // BUT A DEVICE THAT NEVER ASKED ADOPTS THE "YES" from the same person's other
+    // TV — otherwise the question would appear once per device.
     dados_apagar("recomendacoes-aparecer.txt");
     aparecer = REC_APARECER_NAO_PERGUNTADO;
     aparecerPendente = -1;
@@ -470,7 +474,7 @@ int main(void) {
             "quem nunca perguntou adota o sim do servidor: %d",
             recomenda_aparecer());
 
-    // SAIR DA CONTA APAGA A RESPOSTA. Quem entrar depois nao respondeu nada.
+    // LOGGING OUT ERASES THE ANSWER. Whoever signs in afterwards answered nothing.
     recomenda_esquecer();
     CONFERE(recomenda_aparecer() == REC_APARECER_NAO_PERGUNTADO,
             "logout devolve a pergunta: %d", recomenda_aparecer());
@@ -478,12 +482,12 @@ int main(void) {
     CONFERE(conteudo == NULL, "e apaga o arquivo da resposta");
     free(conteudo); }
 
-  // --- SUGESTOES ------------------------------------------------------------
+  // --- SUGGESTIONS ----------------------------------------------------------
   //
-  // A frase de origem e o unico texto da linha que explica por que um nome
-  // desconhecido esta na tela. Os tres casos tem de sair diferentes — e o
-  // terceiro (amigo sem nome do intermediario) e o que uma montagem ingenua
-  // deixaria em "Amigo de ".
+  // The origin phrase is the only text on the row that explains why an unknown
+  // name is on the screen. The three cases must come out different — and the
+  // third (a friend without the intermediary's name) is what a naive assembly
+  // would leave as "Amigo de ".
   { RecSugestao s;
     char frase[128];
     memset(&s, 0, sizeof s);
@@ -502,9 +506,10 @@ int main(void) {
     CONFERE(frase[0] && !strchr(frase, ':') && strlen(frase) > 8,
             "amigo sem nome do intermediario ainda diz algo: [%s]", frase);
 
-    // A LISTA SOME COM O LOGOUT, como a de recomendacoes e pela mesma razao:
-    // uma sugestao e "gente que VOCE talvez conheca", e ela na tela de quem
-    // acabou de entrar seria o pior vazamento possivel deste recurso.
+    // THE LIST GOES AWAY WITH THE LOGOUT, like the recommendations one and for the
+    // same reason: a suggestion is "people YOU may know", and on the screen of
+    // someone who just signed in it would be the worst possible leak of this
+    // feature.
     nSugestoes = 2;
     memset(sugestoes, 0, sizeof sugestoes);
     snprintf(sugestoes[0].id, sizeof sugestoes[0].id, "%s", "trakt:um");
@@ -514,7 +519,8 @@ int main(void) {
     CONFERE(recomenda_sugestao(0, &s) && !strcmp(s.id, "trakt:um"),
             "copia a sugestao 0: [%s]", s.id);
     CONFERE(!recomenda_sugestao(2, &s), "indice fora da faixa recusa");
-    // Aceitar uma sugestao a tira da lista NA HORA, sem esperar a rede.
+    // Accepting a suggestion removes it from the list AT ONCE, without waiting for
+    // the network.
     CONFERE(recomenda_adicionar_sugerido("trakt:um"), "enfileira o vinculo");
     CONFERE(recomenda_n_sugestoes() == 1,
             "a aceita sai da lista na hora: %d", recomenda_n_sugestoes());

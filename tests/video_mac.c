@@ -5,8 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
-// O teste exercita o decodificador sem uma janela GL; o app real fornece o
-// desenho do quadro com gfx_rect no fio principal.
+// The test exercises the decoder without a GL window; the real app supplies
+// the frame drawing with gfx_rect on the main thread.
 void gfx_rect(GfxRect r, GLuint t, GfxModo m, float f, float px, float py,
               float ra, float cr, float cg, float cb, float ca) {
   (void)r; (void)t; (void)m; (void)f; (void)px; (void)py;

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Cartao de atualizacao nos quatro estados, em BMP. Nao entra na suite
-# (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL e de olho humano.
+# Update card in the four states, as BMP. Not part of the suite
+# (tools/testa-tudo.sh skips *_shot.sh): it needs a GL window and a human eye.
 #
 #   bash tests/atualizacao_shot.sh /tmp/nuvio-update
 #
-# NV_AT_INSTALA=1 encena a TV COM Homebrew Channel, que e o ramo com botoes e
-# barra de progresso. Nenhum build de produto define esta macro.
+# NV_AT_INSTALA=1 stages the TV WITH Homebrew Channel, which is the branch with buttons
+# and progress bar. No product build defines this macro.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -18,8 +18,8 @@ for source in src/*.c; do
   case "$source" in src/main.c|src/atualizacao.c) continue;; esac
   sources+=("$source")
 done
-# tools/env.sh injeta -DNV_VERSAO a partir do appinfo.json: sem ele a linha
-# "Voce esta na X" sai como "dev", que nao e o que a TV mostra.
+# tools/env.sh injects -DNV_VERSAO from appinfo.json: without it the line
+# "Voce esta na X" comes out as "dev", which is not what the TV shows.
 ENV_D=$(tools/env.sh)
 eval cc "${sources[@]}" tests/atualizacao_shot.c -Isrc -o /tmp/nuvio-update-shot \
   -O1 -g -DNV_AT_INSTALA=1 "$ENV_D" \

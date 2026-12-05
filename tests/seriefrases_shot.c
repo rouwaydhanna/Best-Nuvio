@@ -1,29 +1,31 @@
-// CAPTURA DOS PAINEIS DE FRASES E DE FICHA DE PRODUCAO, sem rede.
+// CAPTURE OF THE QUOTES AND PRODUCTION-SHEET PANELS, without network.
 //
-// Mesmo motivo de tests/serieaud_shot.c: painel de texto longo numa TV e
-// julgado por olho, nao por assercao. O que esta sob olhar aqui e (a) se a
-// superficie de foco acompanha a altura da fala em vez de ter altura fixa, (b)
-// se a fala SELECIONADA le como selecionada no vocabulario desta base —
-// superficie clara preenchida, texto escuro, sem contorno — (c) se a coluna da
-// aspa segura o alinhamento vertical de falas de 1, 2 e 3 linhas, e (d) se o
-// credito da fonte cabe.
+// Same reason as tests/serieaud_shot.c: a long-text panel on a TV is judged by
+// eye, not by assertion. What is under the eye here is (a) whether the focus
+// surface follows the height of the line instead of having a fixed height, (b)
+// whether the SELECTED line reads as selected in this base's vocabulary —
+// filled light surface, dark text, no outline — (c) whether the quote-mark
+// column holds the vertical alignment of lines of 1, 2 and 3 rows, and (d)
+// whether the source credit fits.
 //
-// AS FALAS AQUI SAO TEXTO NEUTRO DE MEDIDA, e isso e DE PROPOSITO — nao e
-// preguica de copiar a fonte. Duas razoes, as duas praticas:
+// THE LINES HERE ARE NEUTRAL MEASUREMENT TEXT, and this is ON PURPOSE — it is
+// not laziness about copying the source. Two reasons, both practical:
 //
-//   1. A captura existe para julgar FORMA, e uma fala famosa e o pior material
-//      possivel para isso: quem olha le a fala, reconhece o filme e para de ver
-//      a tipografia. Texto que nao diz nada devolve o olho para a quebra de
-//      linha, a entrelinha e a coluna, que e o que esta sob julgamento.
-//   2. O comprimento aqui e ESCOLHIDO para bater nos limites do desenho — uma
-//      linha, duas, tres, e uma que estoura as tres e tem de fechar com "…".
-//      Fala de verdade cai onde cai, e nao cobre os quatro casos.
+//   1. The capture exists to judge FORM, and a famous line is the worst possible
+//      material for that: whoever looks reads the line, recognizes the film and
+//      stops seeing the typography. Text that says nothing returns the eye to
+//      the line break, the leading and the column, which is what is under
+//      judgment.
+//   2. The length here is CHOSEN to hit the limits of the drawing — one line,
+//      two, three, and one that overflows the three and has to end with "…".
+//      A real line falls where it falls, and does not cover the four cases.
 //
-// O caminho de dados REAL continua coberto, e por teste de verdade:
-// tests/seriefrases.c usa resposta do Wikidata e wikitexto do Wikiquote
-// copiados byte a byte do fio. Esta captura nao e sobre dado, e sobre desenho.
+// The REAL data path is still covered, and by a real test:
+// tests/seriefrases.c uses a Wikidata response and Wikiquote wikitext copied
+// byte by byte from the wire. This capture is not about data, it is about
+// drawing.
 //
-// NAO CHAMA dados_iniciar DE PROPOSITO: sem ela nada e lido nem gravado.
+// IT DOES NOT CALL dados_iniciar ON PURPOSE: without it nothing is read or written.
 #include "seriefrases.h"
 #include "gfx.h"
 #include "text.h"
@@ -40,22 +42,23 @@
 
 typedef struct { const char *quem, *texto; } Fx;
 
-// AS CINCO FORMAS QUE O DESENHO PRECISA AGUENTAR, uma por linha, na ordem em
-// que aparecem na captura. O NOME de quem fala e generico pelo mesmo motivo do
-// texto: "Personagem A" nao distrai, e o que importa nele e o comprimento.
+// THE FIVE SHAPES THE DRAWING NEEDS TO HANDLE, one per line, in the order in
+// which they appear in the capture. The speaker's NAME is generic for the same
+// reason as the text: "Personagem A" does not distract, and what matters about
+// it is the length.
 //
-//   0  tres linhas cheias           -> a superficie de foco tem de ter tres
-//                                      linhas de altura, nao uma fixa
-//   1  uma linha curta              -> a superficie encolhe junto; e o caso em
-//                                      que uma altura fixa apareceria na hora
-//   2  duas linhas SEM QUEM FALOU   -> a atribuicao some e nao deixa buraco
-//                                      nem empurra a proxima citacao
-//   3  estoura as tres linhas       -> tem de fechar com "…" em vez de acabar
-//                                      no meio de uma palavra
-//   4  duas linhas com aspas DENTRO -> a fala do Wikiquote muitas vezes ja traz
-//                                      aspas de dialogo no meio; a coluna da
-//                                      aspa grande NAO pode dancar por causa
-//                                      disso
+//   0  three full lines           -> the focus surface must be three
+//                                    lines tall, not a fixed height
+//   1  one short line             -> the surface shrinks with it; it is the case
+//                                    where a fixed height would show at once
+//   2  two lines WITHOUT SPEAKER  -> the attribution disappears and leaves no
+//                                    hole nor pushes the next quote
+//   3  overflows the three lines  -> must end with "…" instead of stopping
+//                                    in the middle of a word
+//   4  two lines with quotes INSIDE -> a Wikiquote line often already carries
+//                                    dialogue quotes in the middle; the big
+//                                    quote-mark column MUST NOT dance because
+//                                    of that
 static const Fx FALAS[] = {
   { "Personagem A",
     "Esta primeira fala de medida e comprida o bastante para ocupar tres "
@@ -75,10 +78,10 @@ static const Fx FALAS[] = {
     "Uma fala de medida com \"aspas de dialogo\" dentro dela, para conferir "
     "que a coluna da aspa grande continua no mesmo lugar." }
 };
-// A ficha vem com os rotulos ja em portugues porque e assim que addFato os
-// recebe do modulo (ele passa por i18n antes). Os valores sao inventados e
-// redondos; o que importa aqui e o COMPRIMENTO da lista de premios, que e o
-// campo que mais quebra linha no painel estreito.
+// The sheet comes with the labels already in Portuguese because that is how
+// addFato receives them from the module (it goes through i18n first). The values
+// are invented and round; what matters here is the LENGTH of the awards list,
+// which is the field that wraps the most in the narrow panel.
 static const Fx FICHA[] = {
   { "Orçamento", "US$ 185 mi" },
   { "Bilheteria", "US$ 1.01 bi" },
@@ -96,8 +99,8 @@ static void carregar(const Fx *q, int nq, const Fx *f, int nf,
     snprintf(frases[i].texto, SF_TEXTO, "%s", q[i].texto);
     nFrases++;
   }
-  // Passa pelo addFato de verdade: e ele que decide o corte de uma lista longa,
-  // e a captura existe justamente para olhar esse corte.
+  // Goes through the real addFato: it is what decides where a long list is cut,
+  // and the capture exists precisely to look at that cut.
   for (i = 0; i < nf; i++) {
     char v[300];
     snprintf(v, sizeof v, "%s", f[i].texto);
@@ -158,17 +161,17 @@ int main(int argc, char **argv) {
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(16);
 
-  // UMA CAPTURA POR FORMA DE FOCO, e nao uma so. A superficie de foco e o
-  // unico retangulo da lista e a altura dela sai da quebra do texto: se ela
-  // errar, erra DIFERENTE em cada forma de fala, e uma captura unica esconderia
-  // tres dos quatro erros. As tres primeiras mostram a MESMA lista com o foco
-  // andando, entao cada uma tambem serve de captura do estado NAO focado das
-  // outras quatro falas.
+  // ONE CAPTURE PER FOCUS SHAPE, and not just one. The focus surface is the
+  // only rectangle in the list and its height comes from the text wrapping: if
+  // it is wrong, it is wrong DIFFERENTLY for each line shape, and a single
+  // capture would hide three of the four errors. The first three show the SAME
+  // list with the focus moving, so each also serves as a capture of the
+  // UNFOCUSED state of the other four lines.
   { static const struct { int sel; const char *nome; } CASOS[] = {
       { 0, "foco-longo"    },  // foco numa fala de tres linhas
-      { 1, "foco-curto"    },  // foco numa fala de uma linha
+      { 1, "foco-curto"    },  // focus on a one-line quote
       { 2, "foco-sem-nome" },  // foco numa fala sem quem falou
-      { 3, "foco-cortado"  }   // foco na fala que estoura e fecha com "…"
+      { 3, "foco-cortado"  }   // focus on the line that overflows and ends with "…"
     };
     size_t c;
     for (c = 0; c < sizeof CASOS / sizeof *CASOS; c++) {
@@ -187,8 +190,9 @@ int main(int argc, char **argv) {
       gravar(nome, w);
     } }
 
-  // O ESTADO VAZIO, que e o comum em serie: a secao tem de DIZER que a fonte
-  // nao tem a pagina, e nao ficar em branco parecendo defeito.
+  // THE EMPTY STATE, which is the common one for series: the section must SAY
+  // that the source does not have the page, and not stay blank looking like a
+  // defect.
   nFrases = nFatos = 0;
   paginaWq[0] = 0;
   for (i = 0; i < 40; i++) {

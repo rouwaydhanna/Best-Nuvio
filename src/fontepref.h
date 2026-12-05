@@ -1,195 +1,195 @@
-// A FONTE QUE A PESSOA ESCOLHEU, lembrada por titulo e por perfil.
+// THE SOURCE THE PERSON CHOSE, remembered per title and per profile.
 //
-// O DEFEITO QUE ISTO CONSERTA sao os issues #56 e #57, e eles sao o MESMO
-// buraco visto de dois lados: o app nunca guardou qual fonte a pessoa escolheu
-// na folha. `stream_automatico()` pontua a lista e devolve a melhor pela regra
-// do dono (MP4 4K DV primeiro), e essa regra NAO SABE que a fonte que a pessoa
-// escolheu a mao era a unica com audio dublado. Entao:
+// THE DEFECT THIS FIXES is issues #56 and #57, and they are the SAME
+// hole seen from two sides: the app never stored which source the person chose
+// on the sheet. `stream_automatico()` scores the list and returns the best by the
+// owner's rule (MP4 4K DV first), and that rule DOES NOT KNOW that the source the person
+// chose by hand was the only one with dubbed audio. So:
 //
-//   #56  no episodio seguinte a pontuacao escolhe outra fonte — legendada,
-//        ou de outro provedor — e a pessoa volta a folha e procura a dela de
-//        novo, entre dezenas de linhas.
-//   #57  "Retomar" na pagina do titulo nunca retoma na MESMA fonte, porque
-//        nao ha nenhuma fonte guardada para retomar.
+//   #56  on the next episode the scoring picks another source — subtitled,
+//        or from another provider — and the person goes back to the sheet and looks for theirs
+//        again, among dozens of rows.
+//   #57  "Resume" on the title page never resumes on the SAME source, because
+//        there is no stored source to resume.
 //
-// --- A REGRA DE IGUALDADE, E POR QUE ESTA E NAO OUTRA -----------------------
+// --- THE EQUALITY RULE, AND WHY THIS ONE AND NOT ANOTHER -------------------
 //
-// "A mesma fonte" no episodio SEGUINTE nao pode ser a url: ela muda em todo
-// episodio, e nos links de debrid ela ainda e assinada e expira em minutos
-// (ver streams.h). Nao pode ser `arquivo` nem `tamanhoMB` pelo mesmo motivo.
-// Nao pode ser o indice na lista: a lista vem de addons em paralelo e a ordem
-// nao se repete.
+// "The same source" on the NEXT episode cannot be the url: it changes on every
+// episode, and on debrid links it is also signed and expires in minutes
+// (see streams.h). It cannot be `arquivo` nor `tamanhoMB` for the same reason.
+// It cannot be the index in the list: the list comes from addons in parallel and the order
+// does not repeat.
 //
-// O que sobra em `Stream` e que NAO muda de um episodio para o outro:
+// What remains in `Stream` that does NOT change from one episode to the next:
 //
-//   provedor  o addon que devolveu a fonte (Torrentio, AIOStreams, MediaFusion
-//             ...). E o campo mais estavel da struct — vem do cadastro de
-//             addons, nao da resposta.
-//   rotulo    o `name` do stream. No Torrentio e "Torrentio\n1080p", no
-//             AIOStreams e o servico + a qualidade: muda pouco entre
-//             episodios, mas MUDA (alguns addons enfiam o tamanho ali).
-//             Por isso ele e so DESEMPATE, nunca requisito.
-//   altura    a resolucao. Estavel por trilha de lancamento; tambem desempate.
+//   provedor  the addon that returned the source (Torrentio, AIOStreams, MediaFusion
+//             ...). It is the most stable field of the struct — it comes from the addon
+//             registry, not from the response.
+//   rotulo    the stream's `name`. In Torrentio it is "Torrentio\n1080p", in
+//             AIOStreams it is the service + the quality: it changes little between
+//             episodes, but it DOES change (some addons stuff the size in there).
+//             That is why it is only a TIEBREAK, never a requirement.
+//   altura    the resolution. Stable per release track; also a tiebreak.
 //
-// E o que o issue #56 diz em letras maiusculas: "a fonte que escolhi tem uma
-// dublagem especifica que as outras nao tem". Esse dado NAO tem campo proprio
-// na struct — ele vem escrito dentro de `rotulo` e `descricao`, em bandeira
-// (🇧🇷) ou por extenso ("Dual Audio", "Dublado", "Latino"). Por isso a chave e
-// PROVEDOR + TRILHA, onde a trilha e a assinatura de idioma/audio extraida
-// desses textos (ver fontepref_trilha). Sem a trilha, "mesmo provedor" devolve
-// a primeira fonte do Torrentio que aparecer — que e exatamente a legendada
-// que a pessoa nao quer.
+// It is what issue #56 says in capital letters: "the source I chose has a specific
+// dub that the others don't". That data has NO field of its own in the
+// struct — it comes written inside `rotulo` and `descricao`, as a flag
+// (🇧🇷) or spelled out ("Dual Audio", "Dublado", "Latino"). That is why the key is
+// PROVIDER + TRACK, where the track is the language/audio signature extracted from
+// those texts (see fontepref_trilha). Without the track, "same provider" returns
+// the first Torrentio source that shows up — which is exactly the subtitled one
+// the person does not want.
 //
-// CASAMENTO ESTRITO, DE PROPOSITO: provedor E trilha tem de bater. Uma segunda
-// camada "so o provedor" foi considerada e RECUSADA — ela entrega uma fonte do
-// addon certo com o audio errado, que e a queixa do issue, e faz isso
-// parecendo que o app lembrou. Nao casou nada: cai calado em
-// stream_automatico(), o comportamento de hoje.
+// STRICT MATCH, ON PURPOSE: provider AND track must match. A second
+// layer "provider only" was considered and REJECTED — it hands over a source from the
+// right addon with the wrong audio, which is the issue's complaint, and does it
+// looking like the app remembered. Matched nothing: falls silently to
+// stream_automatico(), today's behavior.
 //
-// --- E ANTES DE TUDO ISSO, O bingeGroup ------------------------------------
+// --- AND BEFORE ALL OF THIS, THE bingeGroup --------------------------------
 //
-// A assinatura acima nasceu porque o app NUNCA LIA o campo em que o addon ja
-// diz a resposta. O protocolo do Stremio tem `behaviorHints.bingeGroup`: um
-// rotulo que o addon poe em todo stream que ele considera A MESMA FONTE entre
-// episodios. Quem manda o campo resolve o casamento sem heuristica nenhuma —
-// nao ha o que adivinhar sobre idioma, resolucao ou grupo de lancamento,
-// porque quem produziu a lista ja agrupou.
+// The signature above was born because the app NEVER READ the field in which the addon already
+// says the answer. The Stremio protocol has `behaviorHints.bingeGroup`: a
+// label the addon puts on every stream it considers THE SAME SOURCE between
+// episodes. Whoever sends the field solves the match with no heuristic at all —
+// there is nothing to guess about language, resolution or release group,
+// because whoever produced the list has already grouped.
 //
-// A ordem, entao, e:
+// The order, then, is:
 //
-//   1. bingeGroup IGUAL. O addon declarou; acabou a conversa.
-//   2. provedor + trilha de audio. Para os addons que nao mandam o campo, que
-//      sao muitos, e para o episodio em que o addon MUDOU o bingeGroup (troca
-//      de servico de debrid, de cache, de versao do addon). A heuristica nao
-//      foi substituida: ela virou a rede embaixo.
-//   3. -1, e stream_automatico() assume, como sempre.
+//   1. EQUAL bingeGroup. The addon declared; end of conversation.
+//   2. provider + audio track. For the addons that do not send the field, which
+//      are many, and for the episode in which the addon CHANGED the bingeGroup (switch
+//      of debrid service, of cache, of addon version). The heuristic was
+//      not replaced: it became the net underneath.
+//   3. -1, and stream_automatico() takes over, as always.
 //
-// A camada 1 NAO EXIGE provedor: o bingeGroup e a declaracao do addon sobre
-// identidade de fonte, e e assim que o app web o usa (um `find` por
-// bingeGroup, sem olhar mais nada). A camada 2 continua exigindo as duas
-// coisas, pelo motivo do paragrafo anterior.
+// Layer 1 DOES NOT REQUIRE a provider: the bingeGroup is the addon's declaration about
+// source identity, and that is how the web app uses it (a `find` by
+// bingeGroup, looking at nothing else). Layer 2 still requires both
+// things, for the reason in the previous paragraph.
 //
-// --- POR QUE A PREFERENCIA VENCE --------------------------------------------
+// --- WHY THE PREFERENCE WINS ------------------------------------------------
 //
-// Ver FONTEPREF_VALIDADE_S. Uma preferencia de meses atras aponta para um
-// provedor que talvez nem esteja mais instalado.
+// See FONTEPREF_VALIDADE_S. A preference from months ago points to a
+// provider that may not even be installed anymore.
 //
-// CORRECAO DE 17/09: este trecho dizia que a preferencia "esconde a folha de
-// fontes, porque detail.c consulta fontepref_tem para decidir se pergunta ou
-// toca". Nao consulta mais. O toque curto no card de episodio hoje TOCA
-// SEMPRE, com ou sem preferencia — a folha continua no hold do card (menu do
-// episodio) e no hold do botao primario. Amarrar "tocar direto" a ter
-// preferencia gravada era o proprio defeito da issue #57: so a escolha manual
-// grava, entao quem nunca abriu a folha nunca tocava direto.
+// CORRECTION OF 17/09: this passage said the preference "hides the source
+// sheet, because detail.c queries fontepref_tem to decide whether to ask or
+// play". It does not query it anymore. A short tap on the episode card now PLAYS
+// ALWAYS, with or without a preference — the sheet remains on the card's hold (episode
+// menu) and on the primary button's hold. Tying "play directly" to having a
+// stored preference was the very defect of issue #57: only a manual choice
+// stores one, so whoever never opened the sheet never played directly.
 //
-// SO A ESCOLHA MANUAL E GRAVADA. O que o automatico escolhe nao vira
-// preferencia: quem nunca abriu a folha continua com a regra da pontuacao,
-// intocada, para sempre.
+// ONLY THE MANUAL CHOICE IS STORED. What the automatic one picks does not become a
+// preference: whoever never opened the sheet keeps the scoring rule,
+// untouched, forever.
 //
-// ONDE ELE PARA: nao fala com a rede e nao verifica link nenhum. Quem confere
-// se a fonte resolve continua sendo stream_primeira_boa; este modulo so diz
-// QUAL tentar primeiro.
+// WHERE IT STOPS: it does not talk to the network and does not verify any link. Whoever checks
+// whether the source resolves is still stream_primeira_boa; this module only says
+// WHICH to try first.
 #ifndef NV_FONTEPREF_H
 #define NV_FONTEPREF_H
 
 #include "streams.h"
 
-// Teto da tabela. 200 titulos x ~400 bytes = ~80 KB. Estatico, como salvos.c e
-// pelo mesmo motivo (esta TV ja bateu no limite de 128 MiB do WebAssembly).
-// Cheia, sai a preferencia MAIS ANTIGA — quem voltou a assistir um titulo
-// reescreve a linha dele e volta para o fim da fila sozinho.
+// Table ceiling. 200 titles x ~400 bytes = ~80 KB. Static, like salvos.c and
+// for the same reason (this TV has already hit WebAssembly's 128 MiB limit).
+// When full, the OLDEST preference goes — whoever went back to watching a title
+// rewrites its row and goes back to the end of the queue on their own.
 #define FONTEPREF_MAX 200
 
-// Tamanho da assinatura de idioma/audio. Oito marcas de 4 bytes mais os
-// separadores cabem com folga; o que passar disso e cortado, e cortar os dois
-// lados igual continua casando.
+// Size of the language/audio signature. Eight marks of 4 bytes plus the
+// separators fit with room to spare; what goes past that is cut, and cutting both
+// sides the same way still matches.
 #define FONTEPREF_TRILHA 64
 
-// Espelha Stream.bingeGroup. Guardado igual ao que veio, cortado igual dos
-// dois lados — como a trilha.
+// Mirrors Stream.bingeGroup. Stored the same as it came, cut the same on
+// both sides — like the track.
 #define FONTEPREF_BINGE 128
 
-// VALIDADE DA PREFERENCIA — 180 dias.
+// VALIDITY OF THE PREFERENCE — 180 days.
 //
-// O app web tambem expira a dele, e a comparacao importa porque os dois
-// guardam COISAS DIFERENTES:
+// The web app also expires its own, and the comparison matters because the two
+// store DIFFERENT THINGS:
 //
-//   - la, `getValid(..., streamReuseLastLinkCacheHours * 3600e3)` com padrao
-//     de 24 h (playerSettingsStore.js) protege um LINK guardado. Link de
-//     debrid e assinado e expira em minutos; 24 h ja e generoso para isso.
-//   - aqui nao ha link guardado nenhum. O que se guarda e IDENTIDADE
-//     (bingeGroup, provedor, assinatura de audio) e a url e sempre resolvida
-//     de novo, na lista de hoje, por stream_primeira_boa. O prazo curto do
-//     link nao tem o que fazer neste arquivo.
+//   - there, `getValid(..., streamReuseLastLinkCacheHours * 3600e3)` with a default
+//     of 24 h (playerSettingsStore.js) protects a stored LINK. A debrid
+//     link is signed and expires in minutes; 24 h is already generous for that.
+//   - here no link is stored at all. What is stored is IDENTITY
+//     (bingeGroup, provider, audio signature) and the url is always resolved
+//     again, in today's list, by stream_primeira_boa. The link's short deadline
+//     has nothing to do in this file.
 //
-// Entao o que 180 dias protege e outra coisa: um provedor que sumiu, um addon
-// desinstalado, uma assinatura de debrid que acabou. Passado meio ano, a
-// preferencia provavelmente aponta para nada, e insistir nela so atrasa a
-// verificacao — fontepref_escolher poe a lembrada na FRENTE da fila, entao uma
-// lembrada morta e a primeira a gastar timeout.
+// So what 180 days protects is something else: a provider that vanished, an addon
+// uninstalled, a debrid subscription that ended. After half a year, the
+// preference probably points to nothing, and insisting on it only delays the
+// verification — fontepref_escolher puts the remembered one at the FRONT of the queue, so a
+// dead remembered one is the first to burn a timeout.
 //
-// (Este paragrafo dizia que o dano era "detail.c NAO PERGUNTAR". Nao e mais:
-// o toque curto toca sempre, independente de preferencia. Ver acima.)
+// (This paragraph used to say the damage was "detail.c NOT ASKING". It no longer is:
+// the short tap always plays, regardless of preference. See above.)
 //
-// POR QUE NAO MENOS: uma temporada de lancamento semanal com 24 episodios leva
-// ~168 dias do primeiro ao ultimo. Um prazo mais curto expiraria NO MEIO da
-// serie, que e exatamente o caso que o issue #56 existe para atender.
+// WHY NOT LESS: a season of weekly releases with 24 episodes takes
+// ~168 days from the first to the last. A shorter deadline would expire IN THE MIDDLE of the
+// series, which is exactly the case issue #56 exists to serve.
 //
-// POR QUE NAO MAIS: seis meses ja e mais tempo do que a lista de addons desta
-// TV costuma ficar parada.
+// WHY NOT MORE: six months is already longer than the addon list of this
+// TV usually stays unchanged.
 #define FONTEPREF_VALIDADE_S (180LL * 24LL * 3600LL)
 
 typedef struct {
-  char id[24];                      // IMDb do TITULO, sem ":temporada:episodio"
+  char id[24];                      // IMDb of the TITLE, without ":season:episode"
   char provedor[96];
   char trilha[FONTEPREF_TRILHA];
-  char bingeGroup[FONTEPREF_BINGE]; // o que o addon declarou; vazio e comum
+  char bingeGroup[FONTEPREF_BINGE]; // what the addon declared; empty is common
   char rotulo[192];                 // desempate e log
   int  altura;
   long long quandoS;                // time(NULL) da escolha
 } FontePref;
 
-// Le o arquivo do perfil corrente. Chamar no arranque, depois de
-// dados_iniciar. Sem pasta de dados e no-op silencioso (dados.c ja explicou no
-// log por que nao ha pasta) e a tabela comeca vazia.
+// Reads the current profile's file. Call at startup, after
+// dados_iniciar. With no data folder it is a silent no-op (dados.c already explained in the
+// log why there is no folder) and the table starts empty.
 void fontepref_iniciar(void);
 
-// TROCA DE PERFIL: solta a tabela e le o arquivo do perfil novo na proxima
-// consulta. Mesma forma de fil_definir_perfil, e pelo mesmo motivo — numa TV
-// de sala a fonte dublada que a mae escolheu nao e a que o filho quer.
+// PROFILE SWITCH: drops the table and reads the new profile's file on the next
+// query. Same shape as fil_definir_perfil, and for the same reason — on a living-room
+// TV the dubbed source that the mother chose is not the one the son wants.
 void fontepref_definir_perfil(int perfil);
 
-// Apaga do aparelho. Chamar de sync_esquecer_usuario, junto de salvos_esquecer
-// e recomenda_esquecer: o que a pessoa assiste e com que audio e tao pessoal
-// quanto a lista dela.
+// Erases from the device. Call from sync_esquecer_usuario, alongside salvos_esquecer
+// and recomenda_esquecer: what the person watches and with what audio is as personal
+// as their list.
 void fontepref_esquecer(void);
 
-// "tt1234567:2:4" -> "tt1234567". A preferencia e do TITULO e nao do episodio:
-// e a serie inteira que tem de continuar no mesmo audio (issue #56).
+// "tt1234567:2:4" -> "tt1234567". The preference belongs to the TITLE and not the episode:
+// it is the whole series that must stay on the same audio (issue #56).
 void fontepref_id_base(const char *id, char *dst, unsigned tam);
 
-// Assinatura de idioma/audio da fonte: as marcas encontradas em rotulo,
-// descricao e arquivo, em codigo de duas ou tres letras, ORDENADAS e unidas por
-// "+" ("BR+DUB+POR"). Vazia quando a fonte nao declara nada — e duas fontes sem
-// declaracao nenhuma casam entre si, que e o certo: sem dado para distinguir,
-// "mesmo provedor" e a melhor resposta possivel.
+// Language/audio signature of the source: the marks found in label,
+// description and file, as two- or three-letter codes, SORTED and joined by
+// "+" ("BR+DUB+POR"). Empty when the source declares nothing — and two sources with no
+// declaration at all match each other, which is right: with no data to tell them apart,
+// "same provider" is the best possible answer.
 void fontepref_trilha(const Stream *s, char *dst, unsigned tam);
 
-// Guarda a escolha e GRAVA. `id` pode vir com episodio; e cortado aqui.
-// Devolve 1 quando a tabela mudou. Fonte sem provedor nao entra.
+// Stores the choice and WRITES. `id` may come with an episode; it is cut here.
+// Returns 1 when the table changed. A source with no provider does not enter.
 int fontepref_guardar(const char *id, const Stream *s);
 
-// A preferencia deste titulo, ou NULL. VENCIDA CONTA COMO INEXISTENTE (ver
-// FONTEPREF_VALIDADE_S): devolve NULL e a linha fica no arquivo, para ser
-// reescrita na proxima escolha ou descartada como a mais antiga quando a
-// tabela encher. Expirar nao grava — leitura que escreve em disco e como se
-// descobre, meses depois, que o arquivo foi reescrito num desligamento.
+// This title's preference, or NULL. EXPIRED COUNTS AS NONEXISTENT (see
+// FONTEPREF_VALIDADE_S): returns NULL and the row stays in the file, to be
+// rewritten at the next choice or discarded as the oldest when the
+// table fills up. Expiring does not write — a read that writes to disk is how
+// one discovers, months later, that the file was rewritten during a shutdown.
 const FontePref *fontepref_do_titulo(const char *id);
 int fontepref_tem(const char *id);
 
-// Indice, NA LISTA DE STREAMS CORRENTE, da fonte que casa com a preferencia
-// deste titulo. -1 quando nao ha preferencia ou quando nenhuma fonte de hoje
-// casa — e -1 quer dizer "siga o automatico", nunca "nao toque".
+// Index, IN THE CURRENT STREAM LIST, of the source that matches this title's
+// preference. -1 when there is no preference or when no source of today
+// matches — and -1 means "follow the automatic one", never "do not play".
 int fontepref_escolher(const char *id);
 
 #endif

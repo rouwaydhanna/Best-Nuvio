@@ -1,21 +1,22 @@
-// CAPTURA DOS TRES PAINEIS DE AUDIENCIA, sem rede e sem interacao.
+// CAPTURE OF THE THREE AUDIENCE PANELS, without network and without interaction.
 //
-// Existe pelo motivo que tests/ajustes_shot.c ja registra: interface de TV
-// julgada so por codigo sai ilegivel a 3 m. Grafico e pior ainda — o defeito
-// tipico (rotulo pequeno demais, ponto por cima de ponto, curva que some contra
-// o fundo) nao aparece em teste de logica nenhum.
+// It exists for the reason tests/ajustes_shot.c already records: a TV interface
+// judged only by code comes out unreadable at 3 m. A chart is even worse — the
+// typical defect (label too small, point on top of point, curve that vanishes
+// against the background) shows up in no logic test.
 //
-// OS NUMEROS SAO REAIS, medidos na api.trakt.tv em 16/09/2026. Nao ha dado de
-// mentira aqui de proposito: uma curva inventada e sempre bonita, e a pergunta
-// que a captura responde e se a curva DE VERDADE le bem.
+// THE NUMBERS ARE REAL, measured on api.trakt.tv on 16/09/2026. There is no
+// fake data here on purpose: an invented curve is always pretty, and the
+// question the capture answers is whether the REAL curve reads well.
 //
-// Dois conjuntos, porque desenham caminhos diferentes:
-//   breaking-bad T2  — temporada inteira, retencao quase plana (97% no fim).
-//   deep-space-nine T1 — o E2 tem MAIS gente que o E1 (retencao > 100%), e dois
-//     episodios entram SEM /stats para mostrar como o buraco e desenhado.
+// Two sets, because they draw different paths:
+//   breaking-bad S2  — whole season, nearly flat retention (97% at the end).
+//   deep-space-nine S1 — E2 has MORE people than E1 (retention > 100%), and two
+//     episodes come in WITHOUT /stats to show how the hole is drawn.
 //
-// NAO CHAMA dados_iniciar DE PROPOSITO: sem ela dados_dir() e "" e o modulo nao
-// le nem escreve arquivo nenhum — a captura nao encosta no cache de quem roda.
+// IT DOES NOT CALL dados_iniciar ON PURPOSE: without it dados_dir() is "" and
+// the module neither reads nor writes any file — the capture does not touch the
+// cache of whoever runs it.
 #include "serieaud.h"
 #include "gfx.h"
 #include "text.h"
@@ -32,8 +33,8 @@
 
 typedef struct { int ep, nota; long w, p; int com, vot; } Fix;
 
-// breaking-bad, temporada 2. notas de /seasons/2?extended=full e o resto de
-// /seasons/2/episodes/<n>/stats.
+// breaking-bad, season 2. ratings from /seasons/2?extended=full and the rest
+// from /seasons/2/episodes/<n>/stats.
 static const Fix BB[] = {
   {  1, 81, 364060, 423111, 10, 3445 },
   {  2, 84, 361321, 418989, 13, 3467 },
@@ -50,9 +51,9 @@ static const Fix BB[] = {
   { 13, 85, 353462, 407430, 20, 3171 }
 };
 
-// star-trek-deep-space-nine, temporada 1. Os episodios 5 e 9 entram com
-// watchers = 0: e o estado "o /stats nao respondeu", que TEM de ser desenhado
-// como buraco e nunca como zero espectadores.
+// star-trek-deep-space-nine, season 1. Episodes 5 and 9 come in with
+// watchers = 0: it is the state "/stats did not answer", which MUST be drawn
+// as a hole and never as zero viewers.
 static const Fix DS9[] = {
   {  1, 76, 25164, 38252, 13, 715 },
   {  2, 73, 25245, 31669,  4, 574 },
@@ -68,16 +69,17 @@ static const Fix DS9[] = {
   { 12, 71, 23465, 28961,  3, 477 }
 };
 
-// --- FORMAS DE DADO QUE NAO SAO A FELIZ ---------------------------------------
+// --- DATA SHAPES THAT ARE NOT THE HAPPY ONE -----------------------------------
 //
-// As duas temporadas acima sao reais e bem comportadas. O que quebra grafico
-// nao e o caso bonito: e a temporada estreando, a que desaba, a de 24
-// episodios e a de 3. Estas quatro sao SINTETICAS e estao marcadas como tal —
-// os numeros nao valem para nada alem de exercitar o desenho.
+// The two seasons above are real and well behaved. What breaks a chart is not
+// the pretty case: it is the season that is premiering, the one that collapses,
+// the one with 24 episodes and the one with 3. These four are SYNTHETIC and are
+// marked as such — the numbers are worth nothing beyond exercising the drawing.
 
-// ESTREANDO: seis episodios no ar e o setimo lancado ontem, com 4% das
-// marcacoes do E1. E o caso que achatava o eixo inteiro — o menor valor
-// puxava o piso a 0 e a temporada virava uma reta colada no teto.
+// PREMIERING: six episodes aired and the seventh released yesterday, with 4%
+// of E1's marks. It is the case that flattened the whole axis — the lowest
+// value pulled the floor to 0 and the season became a straight line stuck to
+// the ceiling.
 static const Fix ESTREIA[] = {
   {  1, 82, 41000, 44200, 31, 980 },
   {  2, 80, 39800, 42500, 22, 910 },
@@ -88,8 +90,8 @@ static const Fix ESTREIA[] = {
   {  7, 86,  1620,  1690, 44, 120 }
 };
 
-// DESABANDO de verdade: metade do publico sai ate o fim. Aqui NENHUM ponto e
-// discrepante e a escala tem de mostrar a queda inteira, sem excluir nada.
+// REALLY COLLAPSING: half the audience leaves by the end. Here NO point is an
+// outlier and the scale has to show the whole drop, excluding nothing.
 static const Fix QUEDA[] = {
   {  1, 74, 88000, 96000, 40, 2100 },
   {  2, 71, 79000, 84000, 22, 1800 },
@@ -101,17 +103,18 @@ static const Fix QUEDA[] = {
   {  8, 61, 43000, 44000, 14,  910 }
 };
 
-// SUBINDO, e com tres episodios so: o minimo que faz curva. Serve para ver se
-// o eixo de episodios e os rotulos de extremo aguentam n = 3.
+// RISING, and with only three episodes: the minimum that makes a curve. It
+// serves to see whether the episode axis and the extreme labels hold up at
+// n = 3.
 static const Fix CURTA[] = {
   {  1, 68, 12400, 13000,  5,  310 },
   {  2, 74, 12250, 13100,  9,  344 },
   {  3, 83, 12300, 14400, 21,  402 }
 };
 
-// VINTE E QUATRO episodios com buracos: o teto de SA_EP_MAX, que e onde os
-// rotulos e as barras ficam mais apertados. Tres episodios entram sem /stats e
-// dois sem nota.
+// TWENTY-FOUR episodes with holes: the SA_EP_MAX ceiling, which is where the
+// labels and bars get tightest. Three episodes come in without /stats and two
+// without a rating.
 static const Fix LONGA[] = {
   {  1, 78, 52000, 57000, 20, 1400 }, {  2, 76, 50800, 54000, 12, 1290 },
   {  3, 81, 50100, 53200, 18, 1330 }, {  4,  0, 49600, 52400,  9, 1210 },
@@ -127,18 +130,18 @@ static const Fix LONGA[] = {
   { 23, 83, 43100, 45600, 22, 1120 }, { 24, 88, 43000, 46900, 39, 1310 }
 };
 
-// --- OS DOIS CASOS QUE SO A TV MOSTROU ---------------------------------------
+// --- THE TWO CASES ONLY THE TV SHOWED ---------------------------------------
 //
-// Nenhuma das temporadas acima tem o PRIMEIRO episodio como extremo com nome, e
-// nenhuma cruza a media no meio. Foram justamente esses dois buracos de
-// cobertura que o dono fotografou na C9.
+// None of the seasons above has the FIRST episode as a named extreme, and none
+// crosses the average in the middle. Those were precisely the two coverage
+// holes the owner photographed on the C9.
 //
-// PRIMEIRO_MELHOR reproduz a captura de family-guy T1 numero a numero: sete
-// episodios, media 7,4, eixo 7,1-7,7, e o E1 como MELHOR da temporada com 7,5.
-// O rotulo "E1 · 7.5" nasce grampeado na borda esquerda da plotagem, que e
-// exatamente onde mora o rotulo do teto do eixo — e os dois se sobrepunham.
-// Ela tambem cruza a media a cerca de um terco da largura, que e o segundo
-// defeito: a tinta verde acabava numa parede vertical de canto vivo.
+// PRIMEIRO_MELHOR reproduces the family-guy S1 capture number by number: seven
+// episodes, average 7.4, axis 7.1-7.7, and E1 as the BEST of the season with
+// 7.5. The "E1 · 7.5" label is born clamped to the left edge of the plot, which
+// is exactly where the axis ceiling label lives — and the two overlapped. It
+// also crosses the average at about a third of the width, which is the second
+// defect: the green tint ended in a vertical wall with a sharp corner.
 static const Fix PRIMEIRO_MELHOR[] = {
   {  1, 75, 31000, 33800, 18, 720 },
   {  2, 74, 30100, 32400, 11, 664 },
@@ -149,9 +152,9 @@ static const Fix PRIMEIRO_MELHOR[] = {
   {  7, 74, 28100, 30200, 14, 655 }
 };
 
-// O ESPELHO: o E1 como PIOR da temporada. Ai o rotulo vai para BAIXO do ponto,
-// no canto inferior esquerdo, que e onde mora o rotulo do PISO do eixo. Se o
-// conserto so olhasse o topo, este caso continuaria quebrado.
+// THE MIRROR: E1 as the WORST of the season. There the label goes BELOW the
+// point, in the lower left corner, which is where the axis FLOOR label lives. If
+// the fix only looked at the top, this case would stay broken.
 static const Fix PRIMEIRO_PIOR[] = {
   {  1, 69, 22000, 23100,  6, 410 },
   {  2, 71, 21600, 22900,  9, 432 },
@@ -203,30 +206,31 @@ static void gravar(const char *nome, SDL_Window *win) {
   printf("captura: %s  (%d desenhos gfx no quadro)\n", nome, gfx_n_rect);
 }
 
-// Um quadro so nao basta: text.c rasteriza no maximo TXT_POR_QUADRO linhas por
-// quadro (o teto existe para nao engasgar a TV ao abrir tela), entao a primeira
-// passada sai com quase todo o texto faltando. Repetir ate o cache encher e
-// exatamente o que o aparelho faz nos primeiros quadros da secao.
-// O CHAO DE VERDADE DESTA PAGINA, e nao um preto chapado.
+// One frame is not enough: text.c rasterizes at most TXT_POR_QUADRO lines per
+// frame (the ceiling exists so the TV does not choke when opening a screen), so
+// the first pass comes out with almost all the text missing. Repeating until
+// the cache fills is exactly what the device does in the first frames of the
+// section.
+// THE REAL FLOOR OF THIS PAGE, and not a flat black.
 //
-// A captura limpava o quadro com NV_COR_FUNDO e desenhava os paineis por cima.
-// Isso NAO e o que a TV mostra: detail.c desenha estas secoes sobre o BACKDROP
-// DA OBRA APAGADO A 15% (medido na folha do web, `.detail-scrolled` leva o
-// backdrop a opacity 0.15), e e por isso que uma caixa de cor chapada atras do
-// grafico aparece la como uma placa colada por cima da arte — defeito que a
-// captura em preto chapado nao mostrava, porque nao havia arte para tapar.
+// The capture cleared the frame with NV_COR_FUNDO and drew the panels on top.
+// That is NOT what the TV shows: detail.c draws these sections over the WORK'S
+// BACKDROP FADED TO 15% (measured on the web stylesheet, `.detail-scrolled`
+// takes the backdrop to opacity 0.15), and that is why a flat-colored box behind
+// the chart shows up there as a plate stuck on top of the art — a defect that
+// the flat-black capture did not show, because there was no art to cover.
 //
-// Entao a captura agora pinta o mesmo chao: a mesma arte, o mesmo GFX_DETALHE,
-// o mesmo 0.15. Sem isto nao da para julgar "fundo mais transparente".
-// TRES CHAOS, e nao um. Um veu ajustado contra UMA arte e o mesmo erro de
-// classe que um harness limpado com preto: valida o desenho com confianca
-// total contra a unica imagem que nao o desafia.
+// So the capture now paints the same floor: the same art, the same GFX_DETALHE,
+// the same 0.15. Without this one cannot judge "more transparent background".
+// THREE FLOORS, and not one. A veil tuned against ONE art is the same class of
+// error as a harness cleared with black: it validates the drawing with total
+// confidence against the only image that does not challenge it.
 //
-// 00.jpg e o caso facil (deserto, escuro e de baixo contraste no meio da tela).
-// 03 e 07 vieram do harness de secoes de outro agente, e pelo menos uma delas
-// poe um ROSTO CLARO dentro da area de plotagem — que e onde o veu de 0.62
-// falhou: a tracejada da media cruzava a cara e os rotulos "8.7"/"7.6"
-// disputavam espaco com traco de sobrancelha.
+// 00.jpg is the easy case (desert, dark and low-contrast in the middle of the
+// screen). 03 and 07 came from another agent's sections harness, and at least
+// one of them puts a LIGHT FACE inside the plot area — which is where the 0.62
+// veil failed: the dashed average line crossed the face and the "8.7"/"7.6"
+// labels competed for space with eyebrow strokes.
 static const char *const FUNDOS[] = {
   "deploy/app/art/00.jpg",
   "deploy/app/art/03.jpg",
@@ -236,10 +240,10 @@ static const char *const FUNDOS[] = {
 static GLuint fundoTex;
 static const char *fundoArte;
 
-// tex_bombear NAO E OPCIONAL. A fila de decode so anda quando alguem a bombeia,
-// e main.c:757 e o unico lugar do app que faz isso. Um harness que esquece essa
-// chamada mostra TODA textura cinza e continua parecendo que funcionou — foi o
-// segundo defeito de chao encontrado no harness de secoes.
+// tex_bombear IS NOT OPTIONAL. The decode queue only moves when someone pumps
+// it, and main.c:757 is the only place in the app that does so. A harness that
+// forgets this call shows EVERY texture gray and still looks like it worked —
+// it was the second floor defect found in the sections harness.
 static void carregarFundo(int k) {
   int n;
   fundoArte = FUNDOS[k % N_FUNDOS];
@@ -258,9 +262,9 @@ static void chaoDaPagina(void) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   if (!fundoTex) return;
   gfx_tex_aspect_atual = tex_aspecto(fundoArte);
-  // 4o parametro = forca da vinheta; 0 = pagina ja rolada, que e o estado em
-  // que estas secoes sao vistas. alpha 0.15 = 1.0 * (1 - 0.85), a conta de
-  // detail.c com pg = 1.
+  // 4th parameter = vignette strength; 0 = page already scrolled, which is the
+  // state in which these sections are seen. alpha 0.15 = 1.0 * (1 - 0.85), the
+  // computation in detail.c with pg = 1.
   gfx_rect(tela, fundoTex, GFX_DETALHE, 0.0f, 0, 0, 0.0f, 0, 0, 0, 0.15f);
   gfx_tex_aspect_atual = 0.0f;
 }
@@ -317,8 +321,8 @@ int main(int argc, char **argv) {
   assert(gfx_iniciar());
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(16);
-  // Uma arte qualquer do pacote serve: o que se testa e se o grafico convive
-  // com um chao NAO UNIFORME e um pouco mais claro que o preto, nao qual obra.
+  // Any art from the package will do: what is tested is whether the chart
+  // coexists with a NON-UNIFORM floor a bit lighter than black, not which work.
   carregarFundo(0);
 
   // breaking-bad T2: 24126034 reproducoes / 404730 espectadores da serie.
@@ -341,8 +345,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-ds9-digital.bmp", saida);
   gravar(nome, w);
 
-  // As quatro formas sinteticas. O comentario de cada vetor diz o que ela
-  // exercita; a captura e a unica prova de que exercita mesmo.
+  // The four synthetic shapes. Each vector's comment says what it exercises; the
+  // capture is the only proof that it really does.
   carregar(ESTREIA, (int)(sizeof ESTREIA / sizeof ESTREIA[0]), "tt9000001", 1,
            240000L, 41000L, 6);
   desenharVarias(telaArcoRadar, w);
@@ -370,8 +374,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-curta-digital.bmp", saida);
   gravar(nome, w);
 
-  // A temporada de 24 entra com `truncada` levantada: e o estado real de quem
-  // tem mais episodios que o teto de pedidos, e o rodape tem de dizer isso.
+  // The 24-episode season comes in with `truncada` raised: it is the real state
+  // of someone with more episodes than the request ceiling, and the footer must
+  // say so.
   carregar(LONGA, (int)(sizeof LONGA / sizeof LONGA[0]), "tt9000004", 1,
            3100000L, 53000L, 11);
   truncada = 1;
@@ -394,8 +399,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-e1pior.bmp", saida);
   gravar(nome, w);
 
-  // A MESMA TEMPORADA NOS TRES CHAOS. E a comparacao que decide se o veu
-  // aguenta arte qualquer ou so a que eu escolhi.
+  // THE SAME SEASON ON THE THREE FLOORS. It is the comparison that decides
+  // whether the veil holds up with any art or only the one I picked.
   { int k;
     carregar(BB, (int)(sizeof BB / sizeof BB[0]), "tt0903747", 2,
              24126034L, 404730L, 7);

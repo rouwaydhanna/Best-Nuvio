@@ -33,7 +33,7 @@ int main(void) {
   assert(sinopse && !strcmp(sinopse, "Sinopse em português."));
   assert(pedidos == 2);
   assert(homelocal_obter(&item, &titulo, &sinopse) && pedidos == 2);
-  // Quando o Trakt ja mandou ids.tmdb, basta a resposta localizada.
+  // When Trakt has already sent ids.tmdb, the localized response is enough.
   snprintf(item.imdb, sizeof item.imdb, "tt1196947:1:1");
   item.tmdb = 5920;
   assert(!homelocal_obter(&item, &titulo, &sinopse));

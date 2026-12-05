@@ -1,9 +1,9 @@
-// O CARTAO DE PROXIMO EPISODIO, do OK ate o pedido chegar ao roteador.
+// THE NEXT EPISODE CARD, from the OK until the request reaches the router.
 //
-// Issue #14: "o aviso de proximo episodio aparece, eu aperto OK, e o proximo
-// nao comeca". O relato veio com video, e no video o cartao NEM SUME — fica na
-// tela depois do OK. Este teste cobre o caminho inteiro que o app.c consome:
-// posplay_evento -> posplay_pediu_episodio.
+// Issue #14: "the next episode notice appears, I press OK, and the next one
+// doesn't start". The report came with a video, and in the video the card
+// DOESN'T EVEN GO AWAY — it stays on screen after the OK. This test covers the
+// whole path that app.c consumes: posplay_evento -> posplay_pediu_episodio.
 #include "posplay.h"
 #include "catalogo.h"
 #include "player.h"
@@ -21,17 +21,18 @@ static int tecla(int k) {
   return posplay_evento(&e);
 }
 
-// DURACAO ESTAVEL (#115): o painel so decide depois de a duracao ficar parada
-// por alguns segundos. Os casos abaixo fingem esse tempo com dez quadros de 1 s
-// no comeco do titulo, onde nada pode subir.
+// STABLE DURATION (#115): the panel only decides after the duration has stood
+// still for a few seconds. The cases below fake that time with ten 1 s frames
+// at the start of the title, where nothing can come up.
 static void aquecer(double dur, int ehSerie) {
   int i;
   for (i = 0; i < 10; i++) posplay_atualizar(1.0f, 500, 0.0, dur, ehSerie, 0, 0);
 }
 
-// A DECISAO DO FILME, pela linha de log (ver a nota longa no main: sem
-// relacionados, posplay_visivel() diria "nao" em qualquer caso). Roda um
-// quadro com a saida desviada e diz se "[posplay] relacionados em" saiu.
+// THE MOVIE DECISION, by the log line (see the long note in main: without
+// related titles, posplay_visivel() would say "no" in any case). Runs one
+// frame with the output diverted and says whether "[posplay] relacionados em"
+// came out.
 static int quadroFilmeDecide(float dt, double pos, double dur) {
   char linha[256];
   FILE *f;
@@ -57,7 +58,7 @@ static int quadroFilmeDecide(float dt, double pos, double dur) {
   return decidiu;
 }
 
-// Deixa o painel no ar com a serie em T5E3, cujo proximo e T5E4.
+// Leaves the panel up with the series at T5E3, whose next is T5E4.
 static void abrirPainel(void) {
   posplay_fechar();
   aquecer(3600.0, 1);
@@ -73,7 +74,7 @@ int main(void) {
   snprintf(c.tipo, sizeof c.tipo, "series");
   snprintf(c.titulo, sizeof c.titulo, "Game of Thrones");
   snprintf(c.imdb, sizeof c.imdb, "tt0944947");
-  c.temporada = 5; c.episodio = 3;      // o que esta tocando
+  c.temporada = 5; c.episodio = 3;      // what is playing
   cat_definir(&c, 1);
   for (i = 0; i < 10; i++) {
     eps[i].temporada = 5; eps[i].episodio = i + 1;
@@ -82,24 +83,24 @@ int main(void) {
   cat_definir_episodios(0, eps, 10);
   assert(cat_n_episodios(0) == 10);
 
-  // 1. OK ARMA O PEDIDO. E o issue #14: posplay_evento gravava pedT/pedE e
-  //    chamava posplay_fechar em seguida, que zerava os dois.
+  // 1. OK ARMS THE REQUEST. It is issue #14: posplay_evento stored pedT/pedE and
+  //    then called posplay_fechar, which zeroed both.
   abrirPainel();
   assert(tecla(SDLK_RETURN) == 1);
   assert(!posplay_visivel());
   assert(posplay_pediu_episodio(&t, &e));
   assert(t == 5 && e == 4);
-  assert(!posplay_pediu_episodio(&t, &e));   // consumido uma vez so
+  assert(!posplay_pediu_episodio(&t, &e));   // consumed only once
   puts("ok  OK arma o proximo episodio");
 
-  // 2. E O CARTAO NAO VOLTA. Sem marcar dispensado, a condicao de aparecer
-  //    continua verdadeira e o painel reabre no quadro seguinte — que e
-  //    exatamente o que o video do relato mostra.
+  // 2. AND THE CARD DOES NOT COME BACK. Without marking it dismissed, the
+  //    condition to appear stays true and the panel reopens on the next frame
+  //    — which is exactly what the report's video shows.
   posplay_atualizar(0.016f, 1016, 3016.0, 3600.0, 1, 0, 1);
   assert(!posplay_visivel());
   puts("ok  o cartao nao reabre depois do OK");
 
-  // 3. VOLTAR fica no episodio: dispensa sem pedir nada.
+  // 3. BACK stays on the episode: dismisses without requesting anything.
   posplay_fechar();
   abrirPainel();
   assert(tecla(SDLK_AC_BACK) == 1);
@@ -108,17 +109,18 @@ int main(void) {
   assert(!posplay_visivel());
   puts("ok  Voltar dispensa sem pedir episodio");
 
-  // 4. BAIXO devolve os controles (2) e tambem nao pede nada.
+  // 4. DOWN gives the controls back (2) and also requests nothing.
   posplay_fechar();
   abrirPainel();
   assert(tecla(SDLK_DOWN) == 2);
   assert(!posplay_visivel() && !posplay_pediu_episodio(&t, &e));
   puts("ok  Baixo devolve o player sem pedir episodio");
 
-  // 5. CONTAGEM FINAL. O cabecalho "A seguir em %d s", a constante de 5 s e o
-  //    bloco que consome `fecharEm` existiam desde o inicio; faltava a linha
-  //    que arma o relogio, entao o painel ficava em "A seguir" para sempre e
-  //    nada tocava sozinho. No video do relato e o que se ve.
+  // 5. FINAL COUNTDOWN. The "A seguir em %d s" header, the 5 s constant and the
+  //    block that consumes `fecharEm` had existed from the start; what was
+  //    missing was the line that arms the clock, so the panel stayed on "A
+  //    seguir" forever and nothing played by itself. In the report's video
+  //    that is what you see.
   posplay_fechar();
   aquecer(3600.0, 1);
   posplay_atualizar(0.016f, 1000, 3597.0, 3600.0, 1, 0, 1);   // faltam 3 s
@@ -128,7 +130,7 @@ int main(void) {
   assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 4);
   puts("ok  a contagem final toca o proximo sozinha");
 
-  // 6. FORA DA JANELA nao arma contagem nenhuma.
+  // 6. OUTSIDE THE WINDOW arms no countdown.
   posplay_fechar();
   posplay_atualizar(0.016f, 1000, 1800.0, 3600.0, 1, 0, 0);
   assert(!posplay_visivel());
@@ -136,7 +138,7 @@ int main(void) {
   assert(!posplay_pediu_episodio(&t, &e));
   puts("ok  fora da janela nada e armado");
 
-  // 7. ULTIMO EPISODIO: nao ha proximo, o painel nao sobe.
+  // 7. LAST EPISODE: there is no next, the panel does not come up.
   posplay_fechar();
   { CatItem u = *cat_item(0);
     u.temporada = 5; u.episodio = 10;
@@ -149,38 +151,39 @@ int main(void) {
   assert(!posplay_pediu_episodio(&t, &e));
   puts("ok  ultimo episodio nao oferece proximo");
 
-  // 8. QUEM MANDA E O PLAYER, e nao o item do catalogo. Aparecido so na TV:
-  //    tocando T2E8 com o item ainda apontando para T2E6 (foi assim que a
-  //    serie entrou, por "Continuar assistindo"), o painel oferecia T2E7.
+  // 8. THE PLAYER DECIDES, not the catalog item. Seen only on the TV:
+  //    playing T2E8 with the item still pointing at T2E6 (which is how the
+  //    series came in, via "Continuar assistindo"), the panel offered T2E7.
   posplay_fechar();
   { CatItem u = *cat_item(0);
-    u.temporada = 5; u.episodio = 2;      // o item ficou para tras
+    u.temporada = 5; u.episodio = 2;      // the item was left behind
     cat_definir(&u, 1);
     cat_definir_episodios(0, eps, 10); }
   player_abrir(0, NULL);
-  player_definir_episodio(5, 8);          // o player esta em T5E8
+  player_definir_episodio(5, 8);          // the player is at T5E8
   aquecer(3600.0, 1);
   posplay_atualizar(0.016f, 1000, 3000.0, 3600.0, 1, 0, 1);
   assert(posplay_visivel());
   assert(tecla(SDLK_RETURN) == 1);
   assert(posplay_pediu_episodio(&t, &e));
-  assert(t == 5 && e == 9);               // e nao 3, o "proximo" de E2
+  assert(t == 5 && e == 9);               // and not 3, the "next" of E2
   puts("ok  o proximo sai do episodio que o player toca");
 
-  // O PAINEL DE FILME NAO PODE SUBIR NO COMECO. Relato: "More Like This
-  // aparece quando o filme comeca".
+  // THE MOVIE PANEL MUST NOT COME UP AT THE START. Report: "More Like This
+  // appears when the movie starts".
   //
-  // A estimativa de creditos tem piso de 150 s (PP_FILME_MIN_S). Sem teto, esse
-  // piso virava a regra em qualquer coisa mais curta: no segundo ZERO ja sobrava
-  // menos que a janela e o painel decidia subir. O mesmo no instante inicial em
-  // que o pipeline ainda informa uma duracao pequena.
+  // The credits estimate has a floor of 150 s (PP_FILME_MIN_S). Without a
+  // ceiling, that floor became the rule for anything shorter: at second ZERO
+  // there was already less left than the window and the panel decided to come
+  // up. The same at the initial instant when the pipeline still reports a
+  // small duration.
   //
-  // A ASSERCAO E SOBRE A LINHA DE LOG, e nao sobre posplay_visivel(). O caminho
-  // de filme so fica visivel quando ha titulos relacionados, que vem da rede e
-  // aqui sao zero — entao a visibilidade diria "nao apareceu" em TODOS os casos
-  // e o teste passaria com qualquer coisa, inclusive com a funcao desligada. A
-  // linha "[posplay] relacionados em ..." e impressa exatamente quando a decisao
-  // dispara, que e o que este teste quer medir.
+  // THE ASSERTION IS ON THE LOG LINE, not on posplay_visivel(). The movie path
+  // is only visible when there are related titles, which come from the network
+  // and here are zero — so visibility would say "did not appear" in EVERY case
+  // and the test would pass with anything, even with the function turned off.
+  // The line "[posplay] relacionados em ..." is printed exactly when the
+  // decision fires, which is what this test wants to measure.
   { struct { double dur, pos; int esperado; const char *nome; } casos[] = {
       { 3600.0,    0.0, 0, "filme de 1h no segundo zero" },
       { 3600.0,   30.0, 0, "filme de 1h aos 30 s" },
@@ -196,9 +199,10 @@ int main(void) {
       int decidiu = 0, salvo, arq;
       posplay_fechar();
       aquecer(casos[k2].dur, 0);
-      // dup/dup2 e nao freopen("/dev/tty"): o teste roda em pipe no
-      // testa-tudo.sh, onde /dev/tty nao existe — reabrir por la perderia a
-      // saida do resto do arquivo, e foi o que aconteceu na primeira versao.
+      // dup/dup2 and not freopen("/dev/tty"): the test runs in a pipe in
+      // testa-tudo.sh, where /dev/tty does not exist — reopening through it
+      // would lose the output of the rest of the file, which is what happened
+      // in the first version.
       fflush(stdout);
       salvo = dup(fileno(stdout));
       arq = open("/tmp/nuvio-posplay-log.txt", O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -226,23 +230,24 @@ int main(void) {
     posplay_fechar(); }
   puts("ok  o painel de filme nao sobe no comeco, e ainda sobe no fim");
 
-  // #115, Owlphibia29: "More like this aparece cedo demais — no comeco do
-  // filme". O marcador de creditos do filme passava sem conferencia: um
-  // capitulo "Opening Credits" aos 90 s (ou um trecho de creditos de abertura
-  // no TheIntroDB) abria o painel aos 90 s. A regra pura primeiro.
+  // #115, Owlphibia29: "More like this appears too early — at the start of the
+  // movie". The movie's credits marker went through unchecked: an "Opening
+  // Credits" chapter at 90 s (or an opening-credits stretch in TheIntroDB)
+  // opened the panel at 90 s. The pure rule first.
   { struct { const char *nome; double pos, dur, cred; int esperado; } cf[] = {
-      // O defeito: marcador no comeco. Antes daqui saia 1.
+      // The defect: marker at the start. Before this, it returned 1.
       { "creditos de abertura aos 90 s, em 95 s",  95.0, 7200.0,   90.0, 0 },
       { "creditos de abertura aos 90 s, em 1 h", 3600.0, 7200.0,   90.0, 0 },
-      // Marcador recusado nao cala o painel: a estimativa vale no fim.
+      // A refused marker does not silence the panel: the estimate applies at the end.
       { "marcador recusado, estimativa no fim",  7000.0, 7200.0,   90.0, 1 },
-      // Marcador no meio do filme tambem nao e credito final.
+      // A marker in the middle of the movie is not final credits either.
       { "marcador no meio do filme",             3700.0, 7200.0, 3600.0, 0 },
-      // Marcador bom: manda, e antes dele nada sobe (nem a estimativa).
+      // Good marker: it decides, and before it nothing comes up (not even the
+// estimate).
       { "marcador aceito, antes dele",           6800.0, 7200.0, 6900.0, 0 },
       { "marcador aceito, chegou nele",          6900.0, 7200.0, 6900.0, 1 },
-      // Nunca antes da metade, mesmo em video curto onde piso e janela se
-      // confundem.
+      // Never before the halfway point, even in a short video where floor and
+      // window get mixed up.
       { "video de 30 s aos 10 s",                  10.0,   30.0,    0.0, 0 },
       { "video de 30 s aos 16 s",                  16.0,   30.0,    0.0, 1 },
       { "sem duracao",                              0.0,    0.0,    0.0, 0 },
@@ -258,15 +263,16 @@ int main(void) {
     } }
   puts("ok  #115: marcador de creditos no comeco do filme e recusado");
 
-  // E a DURACAO PROVISORIA: se o pipeline informa 30 s no primeiro instante,
-  // "video de 30 s aos 16 s" acima e verdade para a regra — quem segura e a
-  // exigencia de duracao estavel. Um quadro com duracao nova nao decide nada,
-  // nem no filme nem na serie (cuja regra de 2 min valeria na hora).
+  // And the PROVISIONAL DURATION: if the pipeline reports 30 s at the first
+  // instant, "30 s video at 16 s" above is true for the rule — what holds it
+  // back is the stable-duration requirement. A frame with a new duration
+  // decides nothing, neither for the movie nor for the series (whose 2 min
+  // rule would apply immediately).
   posplay_fechar();
   aquecer(7200.0, 0);
   assert(!quadroFilmeDecide(0.5f, 16.0, 30.0));   // duracao mudou agora
   assert(!quadroFilmeDecide(0.5f, 16.5, 30.0));
-  // E a trava nao e para sempre: com a duracao parada, o fim decide.
+  // And the lock is not forever: with the duration still, the end decides.
   posplay_fechar();
   aquecer(30.0, 0);
   assert(quadroFilmeDecide(0.5f, 16.0, 30.0));
@@ -277,23 +283,24 @@ int main(void) {
   posplay_fechar();
   puts("ok  #115: duracao que acabou de mudar nao abre painel nenhum");
 
-  // O CARTAO DE PROXIMO EPISODIO, issue #34: "the play next option kicks in
-  // before the show has got to the credits". A causa era ordem de regras, nao
-  // marcador ausente: o marcador era lido e aprovado, e a regra dos 2 minutos
-  // logo abaixo dele abria o cartao primeiro em todo episodio cujos creditos
-  // comecassem a menos de 120 s do fim — que e a maioria.
+  // THE NEXT EPISODE CARD, issue #34: "the play next option kicks in
+  // before the show has got to the credits". The cause was rule order, not a
+  // missing marker: the marker was read and approved, and the 2-minute rule
+  // right below it opened the card first on every episode whose credits
+  // started less than 120 s from the end — which is most of them.
   { struct { const char *nome; double pos, dur, cred; int esperado; } cs[] = {
-      // 22,5 min com creditos a 60 s do fim. A 110 s do fim a regra velha ja
-      // abria o cartao; o marcador diz que ainda falta um minuto de episodio.
+      // 22.5 min with credits 60 s from the end. At 110 s from the end the old rule
+      // already opened the card; the marker says there is still a minute of
+      // episode left.
       { "marcador aceito, ainda antes dele",   1240.0, 1350.0, 1290.0, 0 },
       { "marcador aceito, chegou nele",        1290.0, 1350.0, 1290.0, 1 },
       { "marcador aceito, depois dele",        1330.0, 1350.0, 1290.0, 1 },
-      // Sem marcador nenhum a regra dos 2 minutos continua sendo a regra.
+      // With no marker at all, the 2-minute rule remains the rule.
       { "sem marcador, dentro dos 2 min",      1240.0, 1350.0,    0.0, 1 },
       { "sem marcador, fora dos 2 min",        1200.0, 1350.0,    0.0, 0 },
-      // Marcador absurdo (creditos no meio do episodio) e RECUSADO pela
-      // sanidade e nao pode calar a regra de baixo — senao o cartao nunca
-      // apareceria naquele episodio.
+      // Absurd marker (credits in the middle of the episode) is REFUSED by the
+      // sanity check and must not silence the rule below — otherwise the card
+      // would never appear on that episode.
       { "marcador recusado, meio do episodio", 2000.0, 3000.0, 1000.0, 0 },
       { "marcador recusado, fim do episodio",  2900.0, 3000.0, 1000.0, 1 },
       // Duracao invalida: nao decide nada.

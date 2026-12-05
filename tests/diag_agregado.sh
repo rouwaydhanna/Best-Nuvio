@@ -1,8 +1,8 @@
 #!/bin/bash
-# tools/diag-agregado.py contra relatorios sinteticos (formato de
-# diagnostico.c, 23/09): agrupa por plataforma x RAM, conta APARELHOS e nao
-# relatorios, nunca imprime pessoa nem addon, e propoe para o destaque com
-# outra arte a mais rapida que NAO repete o card (nunca metahub/catalogo).
+# tools/diag-agregado.py against synthetic reports (diagnostico.c format,
+# 23/09): groups by platform x RAM, counts DEVICES and not reports, never prints
+# a person or addon, and proposes for the highlight with another art the fastest
+# one that does NOT repeat the card (never metahub/catalog).
 #   bash tests/diag_agregado.sh
 set -eu
 cd "$(dirname "$0")/.."

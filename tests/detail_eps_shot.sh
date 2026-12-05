@@ -1,16 +1,17 @@
 #!/bin/bash
-# Capturas das fileiras de TEMPORADA e de EPISODIO da pagina de titulo, em PNG,
-# sem rede e sem interacao. Nao entra na suite (testa-tudo.sh pula *_shot.sh):
-# precisa de janela GL e de olho humano para julgar.
+# Captures of the SEASON and EPISODE rows of the title page, as PNG, with no
+# network and no interaction. Not in the suite (testa-tudo.sh skips *_shot.sh):
+# needs a GL window and a human eye to judge.
 #
 #   bash tests/detail_eps_shot.sh /tmp/nuvio-deteps
 #
-# Compila tudo MENOS src/main.c e src/detail.c, que a captura inclui — ela
-# precisa do foco, do nivel e da rolagem, que sao estaticos de detail.c, e
-# intercepta extras.h por #define para nao depender de rede nenhuma.
+# Compiles everything EXCEPT src/main.c and src/detail.c, which the capture
+# includes — it needs the focus, the level and the scroll, which are static in
+# detail.c, and it intercepts extras.h by #define so as not to depend on any
+# network.
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA: modulos da pagina gravam cache,
-# e sem isso escreveriam no ~/.nuvio de quem executa.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER: the page's modules write cache, and
+# without that they would write into the ~/.nuvio of whoever runs it.
 set -eu
 cd "$(dirname "$0")/.."
 

@@ -1,28 +1,28 @@
-// Cartao de NOVIDADES DA 1.4.8.
+// WHAT'S NEW IN 1.4.8 card.
 //
-// Pedido do dono: "o what's new com todas as mudancas [...] coloque um sneak
-// peek do match color com a logo, tipo uma logo e os componentes em
-// gradiente". Entao o cartao tem UM elemento que manda, a PREVIA: uma pagina de
-// titulo em miniatura (fundo, logo, ano, Reproduzir com o anel de foco, barra
-// de progresso) pintada com a paleta que a cor viva tira do logo e da arte.
-// A cada 4 s ela passa para outro dos tres titulos e as cores andam junto.
-// Do lado, as mudancas em cinco grupos de uma ou duas linhas.
+// Owner's request: "the what's new with all the changes [...] put in a sneak
+// peek of match color with the logo, like a logo and the components in
+// gradient". So the card has ONE element in charge, the PREVIEW: a miniature
+// title page (background, logo, year, Reproduzir with the focus ring,
+// progress bar) painted with the palette that the live color takes from the logo and art.
+// Every 4 s it moves to another of the three titles and the colors move along.
+// Beside it, the changes in five groups of one or two lines.
 //
-// NADA DE COR REIMPLEMENTADA AQUI. A paleta e a de corviva_extrair, anotada
-// pelo fio de decode de tex_cache (a arte pedida como heroi, o logo por ser
-// transparente) e lida com corviva_paleta; a mistura entre dois titulos e em
-// OKLab com as conversoes de corviva; o degrade do botao e do anel sao os
-// programas GFX_COR_GRAD e GFX_ANEL_GRAD, e a luz por tras e o GFX_AMBIENTE
-// (gfx_ambiente). Esses tres programas leem as cores de globais (nv_grad_viva,
-// nv_ambiente_viva): a previa VESTE as globais com a paleta dela so enquanto
-// desenha e as devolve logo depois (vestir/despir). A cor da interface nao
-// muda — o botao do proprio cartao continua na cor da pessoa.
+// NO COLOR REIMPLEMENTED HERE. The palette is corviva_extrair's, annotated
+// by tex_cache's decode thread (the art requested as hero, the logo because it is
+// transparent) and read with corviva_paleta; the blend between two titles is in
+// OKLab with corviva's conversions; the button and ring gradients are
+// the GFX_COR_GRAD and GFX_ANEL_GRAD programs, and the light behind is the GFX_AMBIENTE
+// (gfx_ambiente). These three programs read the colors from globals (nv_grad_viva,
+// nv_ambiente_viva): the preview DRESSES the globals with its palette only while
+// drawing and gives them back right after (vestir/despir). The interface color
+// doesn't change — the card's own button stays in the person's color.
 //
-// SEM REDE: os tres titulos vem de deploy/app/art (fundo, logo e a linha de
-// catalogo.txt), os mesmos da home do pacote.
+// NO NETWORK: the three titles come from deploy/app/art (background, logo and the line of
+// catalogo.txt), the same ones as the package's home.
 //
-// A MARCA E "novidades-150.txt" (a versao saiu como 1.5.0). Vem DEPOIS do cartao da 1.4.2 na fila de
-// app.c: quem pula da 1.4.1 le as duas na ordem em que chegaram.
+// THE MARK IS "novidades-150.txt" (the version came out as 1.5.0). It comes AFTER the 1.4.2 card in the queue of
+// app.c: someone jumping from 1.4.1 reads the two in the order they arrived.
 #include "novidades148.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -47,7 +47,7 @@
 #define N148_Y           ((NV_TELA_H - N148_H) * 0.5f)
 #define N148_PAD           52.0f
 #define N148_RAIO          32.0f
-// A previa: a coluna da esquerda inteira, acima do rodape.
+// The preview: the whole left column, above the footer.
 #define N148_PV_W         820.0f
 #define N148_PV_H         (N148_H - 2.0f * N148_PAD - 36.0f - BOTAO_H_PRIMARIO)
 #define N148_PV_RAIO       26.0f
@@ -58,7 +58,7 @@
 #define N148_ICONE         44.0f
 #define N148_ABRIR_MS     280.0f
 #define N148_FECHAR_MS    160.0f
-// O ciclo: 4 s por titulo, 700 ms de passagem (cores e arte juntas).
+// The cycle: 4 s per title, 700 ms of transition (colors and art together).
 #define N148_CICLO_S        4.0f
 #define N148_TROCA_S        0.7f
 
@@ -68,12 +68,12 @@ static int   aberto, decidido, foco = B_COR, pedido;
 static float entrada, relogio, fase;
 static char  dirArte[512] = "deploy/app/art";
 
-// ---------------------------------------------------------------- os titulos
+// ---------------------------------------------------------------- the titles
 //
-// Tres do pacote com logo COLORIDO e de matizes longe um do outro — o logo
-// de "June & John" vai do laranja ao magenta, o de "Lost" e azul-petroleo e o
-// de "Outcome" vai do laranja ao verde. Escolhidos na folha de contato da cor
-// viva (tests/corviva_folha_shot.sh) rodada sobre as 40 artes do pacote.
+// Three from the package with a COLORED logo and hues far from each other — the logo
+// of "June & John" goes from orange to magenta, the one of "Lost" is teal and the one
+// of "Outcome" goes from orange to green. Chosen on the live color contact sheet
+// (tests/corviva_folha_shot.sh) run over the package's 40 artworks.
 #define N148_NT 3
 static const int INDICES[N148_NT] = { 30, 21, 6 };
 
@@ -81,15 +81,15 @@ typedef struct {
   char fundo[600], logo[600];
   char ano[48], dur[48], idade[8];
   int  temPaleta;
-  // As nove cores na ordem de corviva_quadro: destaque, base, tres paradas do
-  // degrade e quatro luzes de regiao.
+  // The nine colors in corviva_quadro order: highlight, base, three gradient
+  // stops and four region lights.
   float cor[9][3];
 } Titulo;
 
 static Titulo tit[N148_NT];
 static int carregados;
 
-// Copia o campo `n` (0..) de uma linha "a|b|c" para `d`.
+// Copies field `n` (0..) of an "a|b|c" line into `d`.
 static void campo(const char *linha, int n, char *d, size_t tam) {
   const char *p = linha, *q;
   size_t k;
@@ -127,8 +127,8 @@ static void carregarTitulos(void) {
   memset(tit, 0, sizeof tit);
   snprintf(caminho, sizeof caminho, "%s/catalogo.txt", dirArte);
   f = fopen(caminho, "r");
-  // Sem catalogo a linha fica vazia e a previa desenha so fundo e logo: os
-  // nomes dos arquivos seguem a numeracao do pacote.
+  // Without a catalog the line is empty and the preview draws only background and logo: the
+  // file names follow the package's numbering.
   for (i = 0; i < N148_NT; i++) {
     snprintf(tit[i].fundo, sizeof tit[i].fundo, "%s/%02d.jpg", dirArte, INDICES[i]);
     snprintf(tit[i].logo, sizeof tit[i].logo, "%s/logo/%02d.png", dirArte, INDICES[i]);
@@ -151,8 +151,8 @@ static void carregarTitulos(void) {
   fclose(f);
 }
 
-// A mesma escolha de fonte de corviva_quadro: o logo da o destaque e o
-// degrade quando tem cor; a arte da a base e as luzes.
+// The same source choice as corviva_quadro: the logo gives the highlight and the
+// gradient when it has color; the art gives the base and the lights.
 static void buscarPaletas(void) {
   int i, k;
   for (i = 0; i < N148_NT; i++) {
@@ -178,8 +178,8 @@ int novidades148_previa_pronta(void) {
   return carregados;
 }
 
-// Pede as seis texturas. A arte vai pelo pedido de HEROI: e so a ele que o fio
-// de decode anota a paleta de uma arte opaca (tex_cache.c, heroiPedido).
+// Requests the six textures. The art goes through the HERO request: only for it does the
+// decode thread annotate the palette of an opaque art (tex_cache.c, heroiPedido).
 static void pedirArtes(void) {
   int i;
   for (i = 0; i < N148_NT; i++) {
@@ -252,8 +252,8 @@ void novidades148_atualizar(float dt, Uint32 agora) {
   if (aberto) {
     pedirArtes();
     buscarPaletas();
-    // O ciclo so anda com as tres paletas na mao: sem elas a previa ficaria
-    // parada num titulo sem cor e depois "pularia" para o meio do ciclo.
+    // The cycle only advances with the three palettes in hand: without them the preview would stay
+    // stuck on a colorless title and then "jump" to the middle of the cycle.
     if (novidades148_previa_pronta()) relogio += dt;
     if (!ajustes_animacoes_reduzidas()) fase += dt;
   }
@@ -262,11 +262,11 @@ void novidades148_atualizar(float dt, Uint32 agora) {
                        aberto ? N148_ABRIR_MS : N148_FECHAR_MS);
 }
 
-// ------------------------------------------------------------ a paleta viva
+// ------------------------------------------------------------ the live palette
 //
-// De qual titulo para qual, e quanto da passagem ja andou (0..1, com saida
-// cubica, a mesma curva de corviva_quadro). Com animacoes reduzidas a troca
-// continua a cada 4 s (e o conteudo da previa), mas sem passagem.
+// From which title to which, and how much of the transition has run (0..1, with cubic ease-out,
+// the same curve as corviva_quadro). With reduced animations the swap
+// still happens every 4 s (it's the preview's content), but with no transition.
 static void cicloAgora(int *de, int *para, float *e) {
   int volta = (int)floorf(relogio / N148_CICLO_S);
   float dentro = relogio - (float)volta * N148_CICLO_S;
@@ -299,7 +299,7 @@ static void misturar(void) {
   }
 }
 
-// VESTIR/DESPIR: as globais que os programas de degrade e de luz leem.
+// DRESS/UNDRESS: the globals that the gradient and light programs read.
 static float guardaGrad[3][3], guardaAmb[4][3], guardaForca, guardaTempo;
 static void vestir(void) {
   memcpy(guardaGrad, nv_grad_viva, sizeof guardaGrad);
@@ -346,7 +346,7 @@ static void desenhaArte(int i, GfxRect r, float a) {
   gfx_tex_aspect_atual = 0.0f;
 }
 
-// Linha de metadados: ano, duracao e a classificacao num selo com contorno.
+// Metadata line: year, duration and the rating in an outlined badge.
 static void desenhaMeta(int i, float x, float y, float a) {
   char s[128];
   TxtLinha l;
@@ -373,19 +373,19 @@ static void desenhaPrevia(float x, float y, float a) {
   int de, para;
   float e, aDe, aPara;
   cicloAgora(&de, &para, &e);
-  // Titulo que sai some na primeira metade da passagem; o que entra aparece a
-  // partir do comeco — assim nunca ha um quadro sem arte nenhuma.
+  // The outgoing title fades out in the first half of the transition; the incoming one appears
+  // from the start — so there is never a frame with no art at all.
   aPara = e;
   aDe = de == para ? 0.0f : 1.0f - anim_clamp(e * 1.4f, 0.0f, 1.0f);
   if (de == para) aPara = 1.0f;
 
-  // O "chao" da pagina: a base tingida da arte, como o tema estilizado pinta.
+  // The page's "floor": the art's tinted base, as the stylized theme paints it.
   gfx_cor(pv, N148_PV_RAIO / pv.h, base[0], base[1], base[2], a);
   desenhaArte(de, arte, a * aDe);
   desenhaArte(para, arte, a * aPara);
-  // A arte se dissolve na base, e escurece a esquerda para o logo.
-  // Duas passadas do veu: a segunda, so na metade de baixo, leva a base a
-  // ~100% na borda — com uma so a arte terminava numa linha visivel.
+  // The art dissolves into the base, and darkens on the left for the logo.
+  // Two veil passes: the second, only on the bottom half, takes the base to
+  // ~100% at the edge — with only one the art ended in a visible line.
   gfx_rect(arte, 0, GFX_VEU_CARD, 0, 0, 0, N148_PV_RAIO / arte.h,
            base[0], base[1], base[2], a);
   { GfxRect baixo = { arte.x, arte.y + arte.h * 0.55f, arte.w, arte.h * 0.45f };
@@ -393,13 +393,13 @@ static void desenhaPrevia(float x, float y, float a) {
              base[0], base[1], base[2], a); }
   gfx_luz_canto(arte, N148_PV_RAIO / arte.h, 0.0f, arte.h * 0.78f, arte.h * 0.95f,
                 base[0], base[1], base[2], 0.70f * a);
-  // A luz da arte subindo por baixo dos botoes: a parada do meio do degrade.
-  // DEPOIS da arte e do veu, senao ela para na borda da arte e desenha uma
-  // linha ali.
+  // The art's light rising from under the buttons: the gradient's middle stop.
+  // AFTER the art and the veil, otherwise it stops at the art's edge and draws a
+  // line there.
   gfx_luz_canto(pv, N148_PV_RAIO / pv.h, pv.w * 0.30f, pv.h * 1.05f, pv.h * 0.75f,
                 meio[0], meio[1], meio[2], 0.30f * a);
 
-  // Selo "Previa" no alto e os tres tracos do ciclo a direita.
+  // "Previa" badge at the top and the three cycle dashes on the right.
   { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("Prévia"), 236, 238, 244, 255);
     GfxRect s = { x + 28.0f, y + 28.0f, (float)t.w + 32.0f, 38.0f };
     gfx_cor(s, 0.5f, 0.02f, 0.02f, 0.03f, 0.52f * a);
@@ -417,9 +417,9 @@ static void desenhaPrevia(float x, float y, float a) {
       }
     } }
 
-  // Logo e metadados em SEQUENCIA, e nao cruzados como a arte: o que sai some
-  // nos primeiros 40% da passagem e so entao o outro entra. Cruzados, dois
-  // logos e duas linhas de ano no mesmo lugar viravam um borrao legivel.
+  // Logo and metadata in SEQUENCE, and not crossed like the art: the outgoing one fades
+  // out in the first 40% of the transition and only then does the other come in. Crossed, two
+  // logos and two year lines in the same place became a legible blur.
   { float fDe = de == para ? 0.0f : 1.0f - anim_clamp(e / 0.4f, 0.0f, 1.0f);
     float fPara = de == para ? 1.0f : anim_clamp((e - 0.4f) / 0.6f, 0.0f, 1.0f);
     desenhaLogo(de, lx, y + 440.0f, a * fDe);
@@ -427,8 +427,8 @@ static void desenhaPrevia(float x, float y, float a) {
     desenhaMeta(de, lx, y + 466.0f, a * fDe);
     desenhaMeta(para, lx, y + 466.0f, a * fPara); }
 
-  // Reproduzir: o degrade do logo no miolo, a luz dele por tras e o anel de
-  // foco com a luz girando — exatamente o que "Dinamica gradiente" desenha.
+  // Reproduzir: the logo's gradient in the core, its light behind and the focus
+  // ring with the rotating light — exactly what "Dinamica gradiente" draws.
   { const char *rot = i18n("Reproduzir");
     TxtLinha l = txt_linha(TXT_DET_BOTAO, rot, 255, 255, 255, 255);
     float ic = BOTAO_ICONE;
@@ -447,7 +447,7 @@ static void desenhaPrevia(float x, float y, float a) {
     botao_disco(d1, "mais", 0.0f, a);
     botao_disco(d2, "trailer", 0.0f, a);
 
-    // Continuar de onde parou: trilho, preenchimento no degrade e o que falta.
+    // Continue where you left off: track, fill in the gradient and what remains.
     { float py = b.y + b.h + 56.0f, pw = 420.0f;
       TxtLinha f = txt_linha(TXT_CAPTION2, i18n("Faltam 24 min"), 196, 202, 214, 255);
       gfx_cor((GfxRect){ lx, py, pw, 6.0f }, 0.5f, 1, 1, 1, 0.16f * a);
@@ -477,8 +477,8 @@ static const N148Grupo GRUPOS[] = {
 };
 #define N148_NG ((int)(sizeof GRUPOS / sizeof GRUPOS[0]))
 
-// O desenho pequeno de cada grupo, num disco discreto. O da cor viva e o
-// proprio degrade da previa: a paleta muda ali tambem.
+// The small drawing for each group, on a discreet disc. The live color's is
+// the preview's own gradient: the palette changes there too.
 static void icone(int g, float x, float y, float a) {
   GfxRect d = { x, y, N148_ICONE, N148_ICONE };
   float s = 24.0f, o = (N148_ICONE - s) * 0.5f;
@@ -506,9 +506,9 @@ static void icone(int g, float x, float y, float a) {
   }
 }
 
-// O resultado do teste em miniatura, na linha do titulo do grupo: uma conta
-// de verdade de vazao.c (mediana de 40 Mbps -> maximo de 36 Mbps -> 32 GB num
-// filme de 2 h), para a pessoa saber que tipo de resposta o teste da.
+// The test result in miniature, on the group's title line: a real
+// calculation from vazao.c (median of 40 Mbps -> maximum of 36 Mbps -> 32 GB in a
+// 2 h movie), so the person knows what kind of answer the test gives.
 static void amostraVelocidade(float xDir, float y, float a) {
   char mbps[16];
   TxtLinha n;
@@ -552,8 +552,8 @@ void novidades148_desenhar(Uint32 agora) {
   misturar();
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.76f * entrada);
-  // A LUZ DA ARTE VAZANDO pela tela em volta do cartao — o tema imersivo, com
-  // a paleta da previa.
+  // THE ART'S LIGHT LEAKING across the screen around the card — the immersive theme, with
+  // the preview's palette.
   if (temPaleta) { vestir(); gfx_ambiente(0.95f * a); despir(); }
 
   dy = (1.0f - a) * 34.0f;
@@ -564,7 +564,7 @@ void novidades148_desenhar(Uint32 agora) {
            N148_RAIO / N148_H, 1, 1, 1, 0.06f * a);
 
   if (temPaleta) {
-    // A luz da previa derramando no cartao em volta dela.
+    // The preview's light spilling onto the card around it.
     { float *c = paleta[3], m = 110.0f;
       gfx_rect((GfxRect){ N148_X + N148_PAD - m, y0 + N148_PAD - m * 0.6f,
                           N148_PV_W + 2.0f * m, N148_PV_H + 1.6f * m },
@@ -583,8 +583,8 @@ void novidades148_desenhar(Uint32 agora) {
     float y = y0 + N148_PAD + 104.0f;
     for (g = 0; g < N148_NG; g++) y += grupo(g, y, a) + 24.0f; }
 
-  // RODAPE: os tres botoes da tabela (botoes.h) encostados a direita, o
-  // primario por ultimo e com o foco ao abrir — OK sozinho abre a cor.
+  // FOOTER: the three buttons from the table (botoes.h) flush right, the
+  // primary last and with focus on open — OK alone opens the color.
   { float yBase = y0 + N148_H - N148_PAD;
     const char *rotC = i18n("Experimentar a cor viva");
     const char *rotV = i18n("Testar a velocidade");

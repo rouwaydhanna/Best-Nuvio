@@ -1,58 +1,61 @@
-// AGENDA: quando sai o proximo episodio das series que o dono acompanha, e o
-// lembrete para o dia em que sair.
+// AGENDA: when the next episode of the series the owner follows comes out, and
+// the reminder for the day it comes out.
 //
 // ---------------------------------------------------------------------------
-// DE ONDE VEM A DATA, e por que nao custa pedido novo na pagina de detalhe
+// WHERE THE DATE COMES FROM, and why it costs no new request on the detail page
 //
-// O corpo de /tv/<id> do TMDB — o MESMO que extras.c ja baixa para montar redes,
-// "mais como este" e a lista de temporadas — sempre traz tres campos que o
-// parse antigo lia e jogava fora:
+// The /tv/<id> body from TMDB — the SAME one that extras.c already downloads to
+// build networks, "more like this" and the season list — always brings three
+// fields that the old parse read and threw away:
 //
 //   "status": "Returning Series" | "Ended" | "Canceled" | "In Production" | ...
 //   "next_episode_to_air": { season_number, episode_number, name, air_date }
 //   "last_episode_to_air": { ... }
 //
-// Ou seja: na tela de titulo a agenda e DE GRACA, pelo mesmo argumento que
-// extras.h ja registra para a ficha tecnica do filme ("Nenhum pedido de rede
-// novo"). O unico ajuste foi tirar a serie da guarda de toggles: ver a nota em
-// extras.c.
+// That is: on the title screen the agenda is FREE, by the same argument that
+// extras.h already records for the movie's fact sheet ("Nenhum pedido de rede
+// novo" — No new network request). The only adjustment was to take the series
+// out of the toggles guard: see the note in extras.c.
 //
-// POR QUE TMDB E NAO TRAKT. O Trakt tem /shows/<id>/next_episode, e o app ja
-// fala com ele por IMDb id sem traducao. Perde em tres pontos medidos:
-//   1. E um pedido A MAIS — o corpo do TMDB ja esta na mao.
-//   2. Sem `?extended=full` ele nao devolve a data; com, sao dois pedidos
-//      (um para o episodio, outro para o `status` da serie).
-//   3. `first_aired` do Trakt e instante UTC; a data de estreia de um episodio
-//      e uma DATA de calendario. Converter UTC->local com o fuso do aparelho
-//      (que numa TV nem sempre esta certo) desloca a estreia em um dia.
-// O `status` do Trakt continua sendo lido por extras.c quando existe, e este
-// modulo aceita as duas grafias (o Trakt escreve em minusculas).
-//
-// ---------------------------------------------------------------------------
-// O LEMBRETE NUMA TV SEM PUSH
-//
-// Nao ha notificacao. Nem webOS nem Tizen entregam nada a um app fechado, e
-// este app nao tem servico de fundo. Dizer "avisamos voce" seria mentira.
-//
-// O que o lembrete FAZ, e e real:
-//   - grava a intencao em lembretes-p<N>.txt, por perfil, pela mesma
-//     dados_gravar atomica da sessao (padrao de fileirasui-p<N>.txt);
-//   - a serie sobe para o topo da tela Agenda, com o dia marcado;
-//   - quando o dia CHEGA, agenda_devidos() devolve os lembretes vencidos e
-//     ainda nao avisados, uma unica vez por episodio — a mesma disciplina de
-//     marca por conteudo de atualizacao.c e recintro.c. Quem abre o app ve o
-//     aviso; quem nao abre nao ve nada, e a interface nao promete o contrario.
+// WHY TMDB AND NOT TRAKT. Trakt has /shows/<id>/next_episode, and the app
+// already talks to it by IMDb id with no translation. It loses on three
+// measured points:
+//   1. It is ONE MORE request — the TMDB body is already in hand.
+//   2. Without `?extended=full` it does not return the date; with it, it is two
+//      requests (one for the episode, another for the series `status`).
+//   3. Trakt's `first_aired` is a UTC instant; the premiere date of an episode
+//      is a calendar DATE. Converting UTC->local with the device's time zone
+//      (which on a TV is not always right) shifts the premiere by one day.
+// Trakt's `status` is still read by extras.c when it exists, and this module
+// accepts both spellings (Trakt writes in lowercase).
 //
 // ---------------------------------------------------------------------------
-// QUE LISTA E "AS SERIES QUE EU SIGO"
+// THE REMINDER ON A TV WITHOUT PUSH
 //
-// Duas fontes, unidas:
-//   1. CatItem.naLista — a marca UNICA em que ja caem as tres superficies de
-//      "quero ver" (salvos.h local, watchlist do Trakt, biblioteca da conta).
-//      Ver a nota em salvos.h: existe UM destino de leitura, de proposito.
-//   2. progresso.h — series com posicao guardada no PERFIL ATIVO. Quem esta no
-//      meio da 3a temporada segue a serie mesmo sem nunca ter apertado "+".
-// Filme fica de fora: nao tem proximo episodio.
+// There is no notification. Neither webOS nor Tizen delivers anything to a
+// closed app, and this app has no background service. Saying "we will notify
+// you" would be a lie.
+//
+// What the reminder DOES, and it is real:
+//   - it stores the intent in lembretes-p<N>.txt, per profile, through the same
+//     atomic dados_gravar as the session (fileirasui-p<N>.txt pattern);
+//   - the series goes to the top of the Agenda screen, with the day marked;
+//   - when the day ARRIVES, agenda_devidos() returns the reminders that are due
+//     and not yet notified, once per episode — the same content-mark discipline
+//     as atualizacao.c and recintro.c. Whoever opens the app sees the notice;
+//     whoever does not sees nothing, and the interface does not promise otherwise.
+//
+// ---------------------------------------------------------------------------
+// WHAT LIST IS "THE SERIES I FOLLOW"
+//
+// Two sources, joined:
+//   1. CatItem.naLista — the SINGLE mark that the three "want to watch"
+//      surfaces already fall into (local salvos.h, Trakt watchlist, account
+//      library). See the note in salvos.h: there is ONE read destination, on purpose.
+//   2. progresso.h — series with a stored position in the ACTIVE PROFILE.
+//      Someone in the middle of season 3 follows the series even without ever
+//      having pressed "+".
+// A movie is left out: it has no next episode.
 #ifndef NV_AGENDA_H
 #define NV_AGENDA_H
 
@@ -60,7 +63,7 @@
 
 #define AG_MAX 120
 
-// Situacao da serie. A ordem importa para o agrupamento da tela.
+// Status of the series. The order matters for the screen's grouping.
 typedef enum {
   AG_DESCONHECIDA = 0,
   AG_VOLTANDO,      // "Returning Series" / "returning series"
@@ -77,166 +80,169 @@ typedef struct {
   int  temporada, episodio;
   char nomeEp[120];
   char dataProx[12];      // ISO "2026-09-18"; "" = nao ha data
-  char dataUlt[12];       // ISO do ultimo episodio que foi ao ar
-  int  lembrete;          // 1 = o dono pediu para ser lembrado
-  // --- O QUE VINHA NO MESMO CORPO E ERA JOGADO FORA -------------------------
+  char dataUlt[12];       // ISO date of the last episode that aired
+  int  lembrete;          // 1 = the owner asked to be reminded
+  // --- WHAT CAME IN THE SAME BODY AND WAS THROWN AWAY -----------------------
   //
-  // Os cinco campos abaixo saem do MESMO /tv/<id> que este modulo ja baixa
-  // para ler `status` e `next_episode_to_air`. Zero pedido novo — a mesma conta
-  // que a nota do topo deste arquivo ja faz para a data. Foram lidos porque a
-  // tela Agenda precisava de mais do que "titulo + dia" e a alternativa era
-  // inventar (noticia, citacao) ou pagar por consulta nova.
+  // The five fields below come out of the SAME /tv/<id> that this module already
+  // downloads to read `status` and `next_episode_to_air`. Zero new requests —
+  // the same math the note at the top of this file already does for the date.
+  // They were read because the Agenda screen needed more than "title + day"
+  // and the alternative was to make things up (news, quotes) or pay for a new
+  // lookup.
   //
-  // Vazio/zero = o TMDB nao tem o campo para esta serie, e quem desenha OMITE a
-  // linha. Nunca um valor de reserva: ver PRODUCT.md.
-  char sinopse[400];      // overview do proximo episodio; do ULTIMO quando nao ha proximo
+  // Empty/zero = TMDB does not have the field for this series, and whoever
+  // draws OMITS the line. Never a fallback value: see PRODUCT.md.
+  char sinopse[400];      // overview of the next episode; of the LAST one when there is no next
   char tipoEp[24];        // episode_type cru: "premiere", "finale", "mid_season", "standard"
   char rede[64];          // networks[0].name — "Apple TV+", "HBO"
-  int  duracao;           // minutos do episodio; 0 = nao ha
+  int  duracao;           // minutes of the episode; 0 = none
   int  temporadas;        // number_of_seasons
-  // Primeiro genero (TMDB genres[0].name ou Cinemeta genres[0]). A tela so usa
-  // quando o catalogo nao tem o item: com catalogo, o genero dele manda.
+  // First genre (TMDB genres[0].name or Cinemeta genres[0]). The screen only
+  // uses it when the catalog does not have the item: with a catalog, its genre wins.
   char genero[48];
 } AgItem;
 
-// Le o cache e os lembretes do perfil ativo. Chamar depois de dados_iniciar.
-// Repetir com o mesmo perfil nao custa nada; com outro perfil, recarrega.
+// Reads the active profile's cache and reminders. Call after dados_iniciar.
+// Repeating with the same profile costs nothing; with another profile, it reloads.
 void agenda_iniciar(void);
 
-// Classifica o `status` cru do TMDB OU do Trakt. Reconhece as duas grafias
-// porque extras.c sobrescreve o status do TMDB com o do Trakt quando ha token.
+// Classifies the raw `status` from TMDB OR from Trakt. Recognizes both
+// spellings because extras.c overwrites the TMDB status with Trakt's when there is a token.
 AgSituacao agenda_situacao_de(const char *cru);
 
-// Guarda o que o parse leu. Seguro entre fios. `titulo`/`poster` podem vir
-// vazios: o que ja estava guardado nao e apagado por um campo vazio.
+// Stores what the parse read. Safe across threads. `titulo`/`poster` may come
+// empty: what was already stored is not erased by an empty field.
 void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
                       const char *statusCru, int temporada, int episodio,
                       const char *nomeEp, const char *dataProx,
                       const char *dataUlt);
 
-// O resto do corpo /tv/<id>, gravado no MESMO registro. Separado de
-// agenda_registrar de proposito: extras.c chama so o primeiro (a pagina de
-// titulo ja tem estes dados em outras secoes) e o fio deste modulo chama os
-// dois. Campo vazio ou zero nao apaga o que ja estava.
+// The rest of the /tv/<id> body, stored in the SAME record. Separate from
+// agenda_registrar on purpose: extras.c only calls the first (the title page
+// already has this data in other sections) and this module's thread calls
+// both. An empty or zero field does not erase what was already there.
 void agenda_registrar_extra(const char *imdb, const char *sinopse,
                             const char *tipoEp, const char *rede,
                             const char *genero, int duracao, int temporadas);
 
-// Registro guardado, ou NULL. O ponteiro vale ate a proxima escrita — copie
-// se for atravessar um quadro.
+// Stored record, or NULL. The pointer is valid until the next write — copy
+// it if it will cross a frame.
 const AgItem *agenda_registro(const char *imdb);
 
-// UMA LINHA para a pagina de titulo, ja traduzida e pronta para desenhar.
-// Devolve 0 e escreve "" quando nao ha nada honesto a dizer (serie sem
-// registro, ou registro sem data e sem situacao conhecida) — a linha entao
-// SOME, em vez de mostrar um valor de reserva. Ver PRODUCT.md.
+// ONE LINE for the title page, already translated and ready to draw.
+// Returns 0 and writes "" when there is nothing honest to say (series with no
+// record, or a record with no date and no known status) — the line then
+// DISAPPEARS, instead of showing a fallback value. See PRODUCT.md.
 int agenda_frase(const char *imdb, char *dst, size_t tam);
 
-// 1 quando existe data FUTURA (ou de hoje) para lembrar. E a condicao do botao
-// "Lembrar-me": serie encerrada ou sem data nao ganha botao nenhum.
+// 1 when there is a FUTURE (or today's) date to remind about. It is the
+// condition for the "Lembrar-me" (Remind me) button: an ended series or one with no date gets no button.
 int agenda_pode_lembrar(const char *imdb);
 
 int agenda_lembrete(const char *imdb);            // 1 = ligado
-// Liga/desliga e GRAVA. Devolve o estado novo. Ignora quem nao pode lembrar.
+// Turns on/off and STORES. Returns the new state. Ignores whoever cannot be reminded.
 int agenda_alternar_lembrete(const char *imdb);
 
-// --- calendario -------------------------------------------------------------
-// Remonta a lista das series seguidas a partir do catalogo, do progresso e do
-// cache. Devolve quantas. FIO PRINCIPAL.
+// --- calendar ---------------------------------------------------------------
+// Rebuilds the list of followed series from the catalog, the progress and the
+// cache. Returns how many. MAIN THREAD.
 int agenda_montar(void);
 int agenda_n(void);
 const AgItem *agenda_lista(int i);
 
-// --- datas ------------------------------------------------------------------
-// "hoje" em ISO ("2026-09-16"). Substituivel para teste; passar NULL ou ""
-// devolve o relogio do sistema.
+// --- dates ------------------------------------------------------------------
+// "today" in ISO ("2026-09-16"). Replaceable for testing; passing NULL or ""
+// returns the system clock.
 void agenda_definir_hoje(const char *iso);
 const char *agenda_hoje(void);
 
 #define AG_SEM_DATA (-100000)
-// Dias de hoje ate `iso`. 0 = hoje, 1 = amanha, negativo = ja passou.
-// AG_SEM_DATA quando a entrada nao e uma data ISO.
+// Days from today to `iso`. 0 = today, 1 = tomorrow, negative = already passed.
+// AG_SEM_DATA when the input is not an ISO date.
 int agenda_dias(const char *iso);
 
-// "hoje", "amanhã", "em 6 dias", "18 de setembro de 2026" — a forma curta
-// quando esta perto, a data por extenso (desc_data_extenso, a mesma do resto
-// do app) quando esta longe. Vazia para entrada invalida.
+// "hoje", "amanhã", "em 6 dias", "18 de setembro de 2026" — the short form when
+// it is near, the full date (desc_data_extenso, the same as the rest of the
+// app) when it is far. Empty for invalid input.
 void agenda_quando(const char *iso, char *dst, size_t tam);
 
-// --- as pecas do calendario -------------------------------------------------
-// A tela Agenda desenha uma LINHA DO TEMPO: dia em numeral, mes como cabecalho
-// de secao e dia da semana como apoio. Nenhuma dessas tres pecas sai de
-// agenda_quando (que devolve a frase inteira), e formatar data em dois lugares
-// e como este repositorio ja perdeu uma tarde: ver a nota sobre desc_data_extenso
-// logo acima. Entao as pecas saem daqui.
+// --- the calendar pieces ----------------------------------------------------
+// The Agenda screen draws a TIMELINE: day as a numeral, month as a section
+// header and day of the week as support. None of these three pieces comes out
+// of agenda_quando (which returns the whole phrase), and formatting a date in
+// two places is how this repository has already lost an afternoon: see the
+// note about desc_data_extenso right above. So the pieces come from here.
 int agenda_dia(const char *iso);      // 1..31; 0 = entrada invalida
 int agenda_mes(const char *iso);      // 1..12; 0 = invalida
 int agenda_ano(const char *iso);      // 2026; 0 = invalida
-// 0 = domingo ... 6 = sabado. -1 quando a entrada nao e data.
+// 0 = Sunday ... 6 = Saturday. -1 when the input is not a date.
 int agenda_semana(const char *iso);
-// Nome do mes e abreviacao do dia da semana, ja como CHAVE de traducao — quem
-// desenha passa direto a txt_linha, que traduz (ver idioma.h). Os nomes dos
-// meses sao os MESMOS de desc_data_extenso, de proposito: duas tabelas de mes
-// divergem na primeira revisao de traducao.
+// Month name and abbreviation of the day of the week, already as a translation
+// KEY — whoever draws passes it straight to txt_linha, which translates (see
+// idioma.h). The month names are the SAME as desc_data_extenso, on purpose: two
+// month tables diverge on the first translation review.
 const char *agenda_mes_nome(int mes);
 const char *agenda_semana_nome(int dia);
 
-// Quanto FALTA, sempre em forma curta, para qualquer distancia: "hoje",
-// "amanhã", "em 6 dias", "em 7 semanas", "em 5 meses". Diferente de
-// agenda_quando, que a partir de uma semana devolve a data por extenso — na
-// linha do tempo a data ja esta desenhada no numeral ao lado, e repeti-la por
-// extenso e a tinta que este redesenho gastava sem dizer nada novo.
+// How much is LEFT, always in short form, for any distance: "hoje",
+// "amanhã", "em 6 dias", "em 7 semanas", "em 5 meses". Different from
+// agenda_quando, which from one week on returns the full date — on the
+// timeline the date is already drawn in the numeral beside it, and repeating
+// it in full is ink that this redesign was spending without saying anything new.
 void agenda_falta(const char *iso, char *dst, size_t tam);
 
-// O MARCO do episodio: "Estreia da temporada", "Final da temporada", "Final da
-// meia temporada". Sai do `episode_type` do TMDB, que e um campo do mesmo corpo
-// e diz exatamente isto — nao e inferido do numero do episodio, que erraria em
-// toda serie com temporada de tamanho irregular.
-// Devolve 0 e escreve "" quando o tipo e "standard" ou desconhecido: um
-// episodio comum nao tem marco, e escrever "episodio" ali seria ruido.
+// The episode's MILESTONE: "Estreia da temporada" (Season premiere), "Final da
+// temporada" (Season finale), "Final da meia temporada" (Mid-season finale).
+// It comes from TMDB's `episode_type`, which is a field of the same body and
+// says exactly this — it is not inferred from the episode number, which would
+// be wrong for every series with irregular season sizes.
+// Returns 0 and writes "" when the type is "standard" or unknown: an ordinary
+// episode has no milestone, and writing "episodio" (episode) there would be noise.
 int agenda_marco(const AgItem *it, char *dst, size_t tam);
 
-// A LINHA DE APOIO da tela Agenda: rede, duracao e numero de temporadas, na
-// ordem, separados por "·", pulando o que nao existe. "" quando nao ha nenhum
-// dos tres — e ai a linha some, em vez de mostrar separadores vazios.
+// The Agenda screen's SUPPORT LINE: network, duration and number of seasons, in
+// that order, separated by "·", skipping what does not exist. "" when none of
+// the three exists — and then the line disappears, instead of showing empty separators.
 void agenda_apoio(const AgItem *it, char *dst, size_t tam);
 
-// --- lembretes vencidos -----------------------------------------------------
-// Lembretes cuja data ja chegou e que ainda nao foram avisados. Preenche
-// `saida` com ponteiros para a lista montada. Chamar agenda_montar antes.
+// --- due reminders ----------------------------------------------------------
+// Reminders whose date has arrived and that have not yet been notified. Fills
+// `saida` with pointers into the built list. Call agenda_montar first.
 int agenda_devidos(const AgItem **saida, int max);
-// Marca como avisado e GRAVA: o mesmo episodio nao avisa duas vezes.
+// Marks as notified and STORES: the same episode does not notify twice.
 void agenda_marcar_avisado(const char *imdb);
 
-// --- atualizacao das seguidas ----------------------------------------------
-// Sobe um fio que busca as series seguidas cujo registro esta faltando ou
-// velho (> 12 h). ISTO E PEDIDO DE REDE NOVO, e e o unico do modulo: sem ele o
-// calendario so conhece as series que o dono abriu.
+// --- update of the followed series -----------------------------------------
+// Starts a thread that fetches the followed series whose record is missing or
+// old (> 12 h). THIS IS A NEW NETWORK REQUEST, and it is the module's only one:
+// without it the calendar only knows the series the owner opened.
 //
-// TRES FONTES, nesta ordem, e a seguinte so preenche o que a anterior deixou
-// vazio (ver a nota em agenda.c, "AS TRES FONTES"):
-//   1. TMDB /tv/<id>             — so com a chave (ajuste TMDB ligado);
-//   2. Trakt next/last_episode   — so com o Trakt vinculado (trakt_ativo);
-//   3. Cinemeta /meta/series     — sempre: sem chave, e o que sobra para quem
-//                                  chega do app web com o TMDB desligado.
-// Antes desta revisao era so o TMDB, e sem chave a funcao voltava na hora.
+// THREE SOURCES, in this order, and each following one only fills in what the
+// previous left empty (see the note in agenda.c, "AS TRES FONTES"):
+//   1. TMDB /tv/<id>             — only with the key (TMDB setting on);
+//   2. Trakt next/last_episode   — only with Trakt linked (trakt_ativo);
+//   3. Cinemeta /meta/series     — always: no key, and it is what is left for
+//                                  whoever arrives from the web app with TMDB off.
+// Before this revision it was TMDB only, and without a key the function returned immediately.
 void agenda_atualizar_seguidas(void);
 int  agenda_atualizando(void);
-// Sobe 1 a cada fio que TERMINA. A tela guarda o numero que viu e remonta
-// quando ele muda — contador e nao borda de agenda_atualizando(), porque um
-// fio que acaba antes do primeiro quadro (tudo em cache de rede, ou tudo
-// falhou rapido) nao deixaria borda nenhuma para ver.
+// Goes up by 1 on every thread that FINISHES. The screen stores the number it
+// saw and rebuilds when it changes — a counter and not an edge of
+// agenda_atualizando(), because a thread that ends before the first frame
+// (everything in the network cache, or everything failed fast) would leave no
+// edge to see.
 int  agenda_versao(void);
 
-// SO PARA TESTE: troca o GET do fio. Mesma forma de rede_baixar_st (corpo +
-// codigo HTTP em *status). NULL volta para a rede de verdade. Existe porque
-// tests/agenda_shot.c compila src/agenda.c inteiro e abre a tela, que dispara
-// o fio — sem isto a captura sairia para a internet.
+// FOR TESTING ONLY: swaps the thread's GET. Same shape as rede_baixar_st (body +
+// HTTP code in *status). NULL goes back to the real network. It exists because
+// tests/agenda_shot.c compiles all of src/agenda.c and opens the screen, which
+// fires the thread — without this the capture would go out to the internet.
 typedef char *(*AgBaixar)(const char *url, int segundos,
                           const char *const *cab, int *status);
 void agenda_rede_teste(AgBaixar f);
 
-// Apaga cache e lembretes de todos os perfis. Para o logout.
+// Erases the cache and reminders of all profiles. For logout.
 void agenda_esquecer(void);
 
 #endif

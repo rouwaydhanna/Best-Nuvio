@@ -1,10 +1,10 @@
-// CARTAO DE CONSENTIMENTO DO ENVIO AUTOMATICO DE REGISTRO (Tizen).
+// CONSENT CARD FOR AUTOMATIC LOG SENDING (Tizen).
 //
-// O dono (20/09/2026): "temos que pegar todos os logs para resolver a Samsung".
-// O app nunca manda registro sem a pessoa saber (avisos.h): aqui ela e
-// perguntada UMA vez, na primeira abertura desta versao, e a resposta vira o
-// ajuste "Enviar registros sozinho" (Sobre), que ela pode mudar depois. OK =
-// sim, Voltar = agora nao. So existe no alvo Tizen: e la que falta dado.
+// The owner (20/09/2026): "we have to get all the logs to fix Samsung".
+// The app never sends a log without the person knowing (avisos.h): here they are
+// asked ONCE, on the first opening of this version, and the answer becomes the
+// setting "Enviar registros sozinho" (About), which they can change later. OK =
+// yes, Back = not now. It only exists on the Tizen target: that is where data is missing.
 #ifndef NV_TELEMETRIA_H
 #define NV_TELEMETRIA_H
 #include <SDL2/SDL.h>

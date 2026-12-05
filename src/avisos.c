@@ -31,13 +31,14 @@
 #define NV_REC_URL ""
 #endif
 
-// O canal do dono: um arquivo no proprio repositorio. Sem servidor novo e sem
-// segredo: qualquer um pode ler, e e essa a intencao de um aviso.
-// -DAV_CANAL_HOST=<host>:<porta> na compilacao aponta para outro canal
-// (http://<host>/avisos.json): e como se olha um aviso antes de publica-lo para
-// todo mundo — previa no Mac ou na TV do dono. Host e nao URL porque a URL
-// inteira nao atravessa o docker do tools/arm.sh (as aspas nao chegam) e um
-// "//" num -D vira comentario para o pre-processador.
+// The owner's channel: a file in the repository itself. No new server and no
+// secret: anyone can read it, and that is the intent of a notice.
+// -DAV_CANAL_HOST=<host>:<port> at compile time points to another channel
+// (http://<host>/avisos.json): this is how a notice is previewed before
+// publishing it to everyone — preview on the Mac or on the owner's TV. Host and
+// not URL because the whole URL does not cross the docker of tools/arm.sh (the
+// quotes do not arrive) and a "//" in a -D becomes a comment for the
+// preprocessor.
 #define NV_STR2(x) #x
 #define NV_STR(x) NV_STR2(x)
 #ifdef AV_CANAL_HOST
@@ -51,8 +52,8 @@
 #define AV_MARCA_ARQ  "sessao-viva.txt"
 #define AV_LOG_ANTERIOR "/tmp/nuvio-anterior.log"
 #define AV_REGISTRO_MAX (200 * 1024)
-// 20 s, nao 6 (dono, 20/09/2026: "teria que ficar mais tempo"). Quem esta
-// olhando um card do outro lado da tela leva um tempo para notar o canto.
+// 20 s, not 6 (owner, 20/09/2026: "it should stay longer"). Someone looking at a
+// card on the other side of the screen takes a while to notice the corner.
 #define AV_TOAST_MS   20000.0f
 
 enum { AV_REC, AV_AGENDA, AV_UPDATE, AV_CANAL, AV_CRASH };
@@ -69,16 +70,16 @@ static Aviso itens[AV_MAX];
 static int   n;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 
-// Ids ja vistos, um por linha em avisos-vistos.txt. Um id que ja foi visto nao
-// dispara toast de novo — e o que impede o aviso do dono de aparecer a cada
-// arranque durante as duas semanas em que ele esta no ar.
+// Ids already seen, one per line in avisos-vistos.txt. An id that has been seen
+// does not trigger a toast again — this is what keeps the owner's notice from
+// appearing at every startup during the two weeks it is live.
 static char vistos[120][72];
 static int  nVistos, vistosLidos;
 
 // Painel e toast.
 static int   aberto, foco;
 static float entrada, rol;
-static float toastAte;          // SDL_GetTicks em que o toast some; 0 = sem toast
+static float toastAte;          // SDL_GetTicks at which the toast disappears; 0 = no toast
 static int   toastN;
 static float toastA;
 static int   vistosSujos;
@@ -87,16 +88,16 @@ static int   vistosSujos;
 static char pediuAbrir[24];
 static int  pediuCodigo;
 
-// Crash da sessao anterior e envio do registro.
+// Crash from the previous session and sending the log.
 static int   crashDetectado;
 static char  crashQuando[40];
 #ifdef __EMSCRIPTEN__
-// O LOG DA SESSAO ANTERIOR NO TIZEN. Nao ha arquivo: tools/tizen-shell.html
-// guarda as linhas do Module.print em localStorage (nv-log) e, no arranque
-// seguinte, gira para nv-log-anterior. E lido AQUI, no fio principal (o
-// unico com localStorage), em avisos_iniciar; enviarRegistro roda num
-// pthread e so pode usar o que ja esta na memoria. Ate a 1.3.3 o crash da
-// Samsung chegava com 0 bytes de texto — os 5 de #72 nao disseram nada.
+// THE PREVIOUS SESSION'S LOG ON TIZEN. There is no file: tools/tizen-shell.html
+// stores the Module.print lines in localStorage (nv-log) and, on the next
+// startup, rotates it to nv-log-anterior. It is read HERE, on the main thread
+// (the only one with localStorage), in avisos_iniciar; enviarRegistro runs in a
+// pthread and can only use what is already in memory. Up to 1.3.3 the Samsung
+// crash arrived with 0 bytes of text — the 5 from #72 said nothing.
 static char *logAnterior;
 #include <emscripten.h>
 static void lerLogAnterior(void) {
@@ -104,9 +105,9 @@ static void lerLogAnterior(void) {
     try {
       var t = localStorage.getItem('nv-log-anterior') || '';
       if (t.length > $0) t = t.slice(t.length - $0);
-      // TextEncoder e nao stringToUTF8: os helpers do runtime nao estao
-      // exportados neste build (so PThread), e com ASSERTIONS chamar um
-      // deles aborta.
+      // TextEncoder and not stringToUTF8: the runtime helpers are not
+      // exported in this build (only PThread), and with ASSERTIONS calling one
+      // of them aborts.
       var b = new TextEncoder().encode(t);
       var p = _malloc(b.length + 1);
       if (!p) return 0;
@@ -124,9 +125,9 @@ static void lerLogAnterior(void) {
 static int   envioEstado;       // 0 nada, 1 enviando, 2 ok, 3 falhou
 static pthread_t fioEnvio;
 
-// O CARTAO DO CRASH, na reabertura: uma pergunta, dois botoes. Abre uma vez
-// por crash (a marca e o id do item, gravada em vistos ao fechar) quando a
-// home esta de pe e nenhum outro cartao esta na frente, como agendaviso.c.
+// THE CRASH CARD, on reopening: one question, two buttons. Opens once
+// per crash (the mark is the item id, saved in vistos on close) when the
+// home is up and no other card is in front, like agendaviso.c.
 static int   cartao;            // 1 = aberto
 static int   cartaoFoco;        // 0 = Enviar, 1 = Agora nao
 static float cartaoA;
@@ -179,9 +180,9 @@ static void vistosGravar(void) {
   dados_gravar(AV_VISTOS_ARQ, buf);
 }
 
-// --- itens ------------------------------------------------------------------------
-// Mantem um item por id, atualizando titulo/texto quando ja existe. Devolve 1
-// se e NOVO (para o toast).
+// --- items ------------------------------------------------------------------------
+// Keeps one item per id, updating title/text when it already exists. Returns 1
+// if it is NEW (for the toast).
 static int por(const char *id, int tipo, const char *titulo, const char *texto, const char *alvo) {
   int i;
   for (i = 0; i < n; i++) if (!strcmp(itens[i].id, id)) {
@@ -207,10 +208,11 @@ static void tirar(const char *id) {
     n--; return;
   }
 }
-// O RELOGIO DO TOAST COMECA NO PRIMEIRO QUADRO EM QUE ELE PODE SER VISTO, e
-// nao quando o aviso chega: o do crash nasce no arranque, com a tela de perfil
-// na frente, e com o relogio correndo dali ele ja tinha expirado quando a home
-// aparecia (medido na previa do Mac: 32 s de arranque, toast de 6 s).
+// THE TOAST CLOCK STARTS AT THE FIRST FRAME IN WHICH IT CAN BE SEEN, not
+// when the notice arrives: the crash one is born at startup, with the profile
+// screen in front, and with the clock running from there it had already expired
+// by the time the home appeared (measured in the Mac preview: 32 s startup,
+// 6 s toast).
 static int toastPendente;
 static int demoAviso(const char *id, int tipo, const char *t, const char *x, const char *alvo) { return por(id, tipo, t, x, alvo); }
 static void toast(int novos) {
@@ -225,15 +227,15 @@ int avisos_n_novos(void) {
   return k;
 }
 
-// --- crash e registro ---------------------------------------------------------
-// A MARCA TEM DUAS LINHAS. A primeira ("1.4.1 2026-09-22 18:40") e a de
-// sempre: existir na abertura seguinte quer dizer que a sessao nao passou por
-// avisos_encerrar. A segunda e o ULTIMO SINAL DE VIDA — evento de janela,
-// segundos de sessao e rss — e existe porque "nao se despediu" sozinho nao
-// separava nada: 17 registros de 6 pessoas na 1.4.0 e nenhuma linha dizendo se
-// a TV matou o app em segundo plano (ultimo=oculto), se ele caiu no meio do uso
-// (ultimo=vivo com rss alto) ou se a TV foi desligada. O relatorio 22b pedia
-// exatamente isto.
+// --- crash and log ---------------------------------------------------------
+// THE MARK HAS TWO LINES. The first ("1.4.1 2026-09-22 18:40") is the usual
+// one: existing at the next opening means the session did not go through
+// avisos_encerrar. The second is the LAST SIGN OF LIFE — window event,
+// session seconds and rss — and exists because "did not say goodbye" alone
+// separated nothing: 17 logs from 6 people on 1.4.0 and not a single line saying
+// whether the TV killed the app in the background (last=hidden), whether it
+// crashed in the middle of use (last=alive with high rss) or whether the TV was
+// turned off. Report 22b asked for exactly this.
 static char marcaCab[64];
 static char marcaSinal[96];
 static void marcaEscrever(int leve) {
@@ -251,14 +253,15 @@ static void marcaGravar(void) {
   snprintf(marcaSinal, sizeof marcaSinal, "ultimo=arranque t=0s");
   marcaEscrever(0);
 }
-// `evento` NULL = batida periodica: so reescreve a cada 60 s e pela gravacao
-// LEVE (no Tizen, o relogio de 15 s do IDBFS em vez do de 700 ms). Evento de
-// janela grava na hora e pela gravacao normal: e o sinal que mais importa e o
-// que tem menos tempo para chegar ao disco antes de a TV matar o processo.
+// `evento` NULL = periodic beat: only rewrites every 60 s and through the
+// LIGHT write (on Tizen, the IDBFS 15 s clock instead of the 700 ms one). A
+// window event writes immediately and through the normal write: it is the signal
+// that matters most and the one with the least time to reach the disk before the
+// TV kills the process.
 void avisos_sinal(const char *evento, float rssMb) {
   static Uint32 ultBatida;
   Uint32 agora = SDL_GetTicks();
-  if (!marcaCab[0]) return;                    // antes de avisos_iniciar
+  if (!marcaCab[0]) return;                    // before avisos_iniciar
   if (!evento) {
     if (ultBatida && agora - ultBatida < 60000) return;
     ultBatida = agora;
@@ -312,8 +315,9 @@ static int extrairRegistroId(const char *json, char *dst, unsigned tam) {
          (unsigned char)*q > 0x20) q++;
   n = (size_t)(q - p);
   if (!n || n >= tam) return 0;
-  // `"registro_id": null` NAO e recibo: e o Worker dizendo que nao gravou. Sem
-  // isto o "null" era copiado como id e o diagnostico mostrava "enviado".
+  // `"registro_id": null` is NOT a receipt: it is the Worker saying it did not
+  // save. Without this the "null" was copied as the id and the diagnostics showed
+  // "sent".
   if (n == 4 && !strncmp(p, "null", 4)) return 0;
   memcpy(dst, p, n);
   dst[n] = 0;
@@ -362,15 +366,15 @@ fim:
   return ok;
 }
 
-// ENVIO MANUAL, pelos Ajustes (dono, 20/09/2026): o mesmo caminho do crash,
-// com o log DESTA sessao. `u` == &ATUAL escolhe a origem. No Tizen o log
-// atual e lido do localStorage no fio principal antes de o fio de envio
-// nascer (avisos_enviar_registro_atual); no LG o arquivo e o de sempre.
+// MANUAL SEND, from Settings (owner, 20/09/2026): the same path as the crash,
+// with THIS session's log. `u` == &ATUAL chooses the source. On Tizen the
+// current log is read from localStorage on the main thread before the send
+// thread is born (avisos_enviar_registro_atual); on LG the file is the usual one.
 static const int ATUAL = 1;
-// ENVIO AUTOMATICO (ajuste "Enviar registros sozinho", 20/09/2026): os mesmos
-// dois envios, sem botao. Nao mexem em envioEstado ao terminar, para a linha
-// "Enviar registro" dos Ajustes nao dizer "enviado" por algo que a pessoa
-// nao apertou.
+// AUTOMATIC SEND (setting "Enviar registros sozinho", 20/09/2026): the same
+// two sends, without a button. They do not touch envioEstado when they finish, so
+// the "Enviar registro" line in Settings does not say "sent" for something the
+// person did not press.
 static const int AUTO_ATUAL = 2, AUTO_ANTERIOR = 3;
 static const char *agoraTexto(void) {
   static char buf[40];
@@ -530,10 +534,10 @@ void avisos_iniciar(void) {
   char *m;
   vistosLer();
   m = dados_ler(AV_MARCA_ARQ);
-  // MARCA PRESENTE NAO E CRASH quando a sessao anterior se despediu por fora
-  // do IDBFS (issue #120; ver dados_despedida_ler). No Tizen a remocao da marca
-  // pode nao chegar ao IndexedDB antes de o processo morrer; e a TV fechar o
-  // app escondido (Home, Exit, desligar) nao e o app cair.
+  // A PRESENT MARK IS NOT A CRASH when the previous session said goodbye outside
+  // the IDBFS (issue #120; see dados_despedida_ler). On Tizen the removal of the
+  // mark may not reach IndexedDB before the process dies; and the TV closing the
+  // hidden app (Home, Exit, power off) is not the app crashing.
   { int desp = dados_despedida_ler();
     if (m && desp) {
       printf("[avisos] marca da sessao anterior presente, mas ela se despediu (%s): nao e crash\n",
@@ -544,8 +548,8 @@ void avisos_iniciar(void) {
   if (m) {
     char v[24] = "", sinal[96] = "";
     const char *nl;
-    // "1.3.1 2026-09-19 18:40" e, desde a 1.4.1, uma segunda linha com o
-    // ultimo sinal de vida (ver marcaGravar). Marca antiga nao tem a segunda.
+    // "1.3.1 2026-09-19 18:40" and, since 1.4.1, a second line with the
+    // last sign of life (see marcaGravar). An old mark has no second line.
     sscanf(m, "%23s %39[^\n]", v, crashQuando);
     nl = strchr(m, '\n');
     if (nl && nl[1]) sscanf(nl + 1, "%95[^\n]", sinal);
@@ -561,26 +565,26 @@ void avisos_iniciar(void) {
       snprintf(id, sizeof id, "crash:%s", crashQuando);
       snprintf(tit, sizeof tit, "%s", i18n("O app fechou sozinho"));
       snprintf(txt, sizeof txt, i18n("Em %s o Nuvio parou sem avisar. Se quiser, envie o registro daquela sessão para ajudar a encontrar a causa."), crashQuando);
-      // SEM CARTAO E SEM TOAST NO ARRANQUE (dono, 23/09/2026: "tira a
-      // mensagem de enviar o log quando entra no app, ja temos os logs"). A
-      // queda fica so na lista de Avisos, em silencio; quem ligou o envio
-      // automatico continua mandando o registro anterior (avisos_envio_auto_passo).
+      // NO CARD AND NO TOAST AT STARTUP (owner, 23/09/2026: "remove the
+      // message about sending the log when entering the app, we already have the
+      // logs"). The crash stays only in the Avisos list, silently; whoever turned
+      // on automatic sending keeps sending the previous log (avisos_envio_auto_passo).
       pthread_mutex_lock(&trava);
       (void)por(id, AV_CRASH, tit, txt, NULL);
       pthread_mutex_unlock(&trava); }
   }
   marcaGravar();
-  canalProximo = SDL_GetTicks() + 8000;   // depois da home, nao junto com ela
-  // DEMONSTRACAO: NUVIO_AVISOS_DEMO=1 poe um item de cada tipo na lista, para
-  // olhar o painel sem esperar amigo, estreia, versao nova ou crash de verdade.
-  // So na previa; a TV nao tem ambiente.
+  canalProximo = SDL_GetTicks() + 8000;   // after the home, not together with it
+  // DEMO: NUVIO_AVISOS_DEMO=1 puts one item of each type in the list, to
+  // look at the panel without waiting for a real friend, premiere, new version or
+  // crash. Preview only; the TV has no environment.
   { const char *demo = getenv("NUVIO_AVISOS_DEMO");
     if (demo && demo[0] == '1') {
       int novos = 0;
       pthread_mutex_lock(&trava);
-      // DADO DE MENTIRA, nao rotulo: os textos abaixo imitam o que a rede
-      // traria (nome de amigo, titulo, aviso do dono), por isso passam por
-      // demoAviso e nao por i18n — a varredura de i18n sabe disso.
+      // FAKE DATA, not a label: the texts below imitate what the network
+      // would bring (friend name, title, owner notice), so they go through
+      // demoAviso and not i18n — the i18n sweep knows this.
       novos += demoAviso("demo:rec", AV_REC, i18n("Recomendação de amigo"),
                    "Gustavo recomendou \"The Gentlemen\": \"vale cada minuto\". Abra Salvos para ver.", NULL);
       novos += demoAviso("demo:agenda", AV_AGENDA, i18n("Episódio novo"),
@@ -631,7 +635,7 @@ static int cartaoEvento(const SDL_Event *e) {
   if (k == SDLK_RIGHT) { cartaoFoco = 1; return 1; }
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || sc == NV_SCANCODE_BACK) { cartaoFechar(); return 1; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    if (envioEstado == 2 || envioEstado == 3) { cartaoFechar(); return 1; }   // "Fechar" depois do envio
+    if (envioEstado == 2 || envioEstado == 3) { cartaoFechar(); return 1; }   // "Fechar" after sending
     if (cartaoFoco == 0) enviarAgora();
     else cartaoFechar();
     return 1;
@@ -639,11 +643,11 @@ static int cartaoEvento(const SDL_Event *e) {
   return 1;
 }
 
-// Botao do cartao: a PILULA DA TABELA (botoes.h). "Enviar registro" e o
-// primario (72 px, superficie cheia), "Agora nao" o secundario (56 px, so
-// contorno) — a hierarquia e escala e peso, nao uma segunda cor. Os dois se
-// alinham pela BASE. `ar/ag/ab` sobraram da assinatura antiga; a tabela le o
-// realce sozinha.
+// Card button: the TABLE PILL (botoes.h). "Enviar registro" is the
+// primary (72 px, filled surface), "Agora nao" the secondary (56 px, outline
+// only) — the hierarchy is scale and weight, not a second color. Both
+// align by the BASE. `ar/ag/ab` are left over from the old signature; the table
+// reads the highlight by itself.
 static float botao(float x, float y, const char *rot, int foco, float a, float ar, float ag, float ab, int primario) {
   float h = primario ? BOTAO_H_PRIMARIO : BOTAO_H_SECUNDARIO;
   GfxRect r = { x, y + (BOTAO_H_PRIMARIO - h), botao_largura(rot, NULL, primario), h };
@@ -660,8 +664,8 @@ static void cartaoDesenhar(void) {
   if (a < 0.01f) return;
   ajustes_acento(&ar, &ag, &ab);
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.70f * a);
-  // Mantem a luz ambiente do cartao para dar profundidade sem tornar o estado
-  // de foco da acao um bloco saturado.
+  // Keeps the card's ambient light to give depth without making the action's
+  // focus state a saturated block.
   gfx_cor((GfxRect){ x, y, W, H }, 28.0f / H, 0.055f, 0.058f, 0.068f, 0.94f * a);
   gfx_luz_canto((GfxRect){ x, y, W, H }, 28.0f / H, W * 0.05f, -W * 0.15f, W * 0.5f, ar, ag, ab, 0.22f * a);
   gfx_cor((GfxRect){ x + 56.0f, y + 56.0f, 56.0f, 56.0f }, 0.5f, 0.16f, 0.17f, 0.20f, a);
@@ -686,12 +690,12 @@ static void cartaoDesenhar(void) {
 }
 
 void avisos_encerrar(void) {
-  dados_despedida_fim();   // no Tizen: sincrono, vale mesmo se o apagar abaixo nao chegar ao disco
+  dados_despedida_fim();   // on Tizen: synchronous, valid even if the erase below does not reach the disk
   dados_apagar(AV_MARCA_ARQ);
   vistosGravar();
 }
 
-// Fontes que o app ja tem: um item por estado, atualizado a cada volta.
+// Sources the app already has: one item per state, updated every loop.
 static void colherLocais(void) {
   int novos = 0;
   pthread_mutex_lock(&trava);
@@ -711,8 +715,8 @@ static void colherLocais(void) {
       snprintf(txt, sizeof txt, i18n("Versão %s disponível. Você está na %s."), v, NV_VERSAO);
       novos += por(id, AV_UPDATE, i18n("Atualização disponível"), txt, v);
     } }
-  // Agenda: lembretes vencidos (agendaviso.c continua abrindo o cartao dele;
-  // aqui fica o rastro na lista para quem fechou o cartao sem ler).
+  // Schedule: overdue reminders (agendaviso.c keeps opening its card;
+  // here the trace stays in the list for whoever closed the card without reading).
   { const AgItem *dev[8];
     int q = agenda_devidos(dev, 8), i;
     for (i = 0; i < q; i++) {
@@ -734,7 +738,7 @@ void avisos_atualizar(float dt, Uint32 agora) {
   cartaoA = anim_mola(cartaoA, cartao ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
   if (agora - ultColheita > 2000) { ultColheita = agora; colherLocais(); }
 #ifdef NV_LEVE
-  canalProximo = agora + AV_CANAL_INTERVALO_MS;   // build de diagnostico: sem canal
+  canalProximo = agora + AV_CANAL_INTERVALO_MS;   // diagnostic build: no channel
 #endif
   if (agora >= canalProximo && !canalVivo) {
     canalVivo = 1;
@@ -772,8 +776,8 @@ int avisos_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return aberto;
   k = e->key.keysym.sym; sc = e->key.keysym.scancode;
   if (!aberto) {
-    // O TOAST NA TELA e a unica hora em que AZUL/CH+ vem para ca: fora dela
-    // as duas teclas continuam sendo o que sempre foram (Salvos, secao do guia).
+    // THE TOAST ON SCREEN is the only time BLUE/CH+ comes here: outside it
+    // the two keys stay what they always were (Saved, guide section).
     if (toastA > 0.5f && !e->key.repeat &&
         (k == SDLK_s || sc == NV_SCANCODE_BLUE || sc == NV_SCANCODE_CH_UP || k == SDLK_PAGEUP)) {
       avisos_abrir();
@@ -810,17 +814,17 @@ static const char *icone(int tipo) {
 }
 
 static void desenharToast(Uint32 agora) {
-  // AVISO COM HIERARQUIA: icone + contexto + contagem + acao. A versao de uma
-  // linha era funcional, mas parecia uma legenda pequena perdida no canto da
-  // TV. O bloco agora tem uma leitura em dois tempos: "Central de avisos" como
-  // contexto, depois a contagem em corpo maior, e por fim a tecla desenhada.
-  // A tecla continua sendo o disco azul da LG ou o rocker CH+ da Samsung, nao
-  // texto — "AZUL" e uma cor a procurar entre quatro.
+  // NOTICE WITH HIERARCHY: icon + context + count + action. The one-line version
+  // was functional, but looked like a small caption lost in the corner of the
+  // TV. The block now reads in two beats: "Central de avisos" as
+  // context, then the count in larger body text, and finally the drawn key.
+  // The key is still the blue disc of the LG or the CH+ rocker of the Samsung, not
+  // text — "BLUE" is a color to hunt for among four.
   //
-  // PULSA na cor de acento (dono: "meio que piscar com a cor pra chamar
-  // atencao"): a luz difusa e o ponto respiram a ~1 Hz. Sem piscar de verdade
-  // — ligar/desligar num canto de TV le como defeito; a respiracao le como
-  // "tem algo aqui".
+  // PULSES in the accent color (owner: "sort of blink with the color to get
+  // attention"): the diffuse light and the dot breathe at ~1 Hz. No real blinking
+  // — switching on/off in a TV corner reads as a defect; breathing reads as
+  // "there is something here".
   char txt[120];
   TxtLinha cab, t1, t2;
   float w, h = 104.0f, x, y, ar, ag, ab, pulso, lado = 42.0f;
@@ -837,26 +841,27 @@ static void desenharToast(Uint32 agora) {
   t2 = txt_linha(TXT_CAPTION2, i18n("abre"), 178, 181, 190, 255);
   w = 24.0f + 56.0f + 18.0f + (cab.w > t1.w ? cab.w : t1.w) +
       30.0f + lado + 10.0f + t2.w + 24.0f;
-  // CANTO SUPERIOR DIREITO: o aviso sai da cena e nao compete com as fileiras
-  // de conteudo. A entrada vem de cima, com distancia suficiente para ser lida
-  // como um componente e nao como texto que piscou no canto.
+  // TOP RIGHT CORNER: the notice stays out of the scene and does not compete with
+  // the content rows. The entrance comes from above, with enough distance to be
+  // read as a component and not as text that flashed in the corner.
   x = NV_TELA_W - 64.0f - w;
   y = 40.0f - (1.0f - toastA) * 32.0f;
   bloco = (GfxRect){ x, y, w, h };
-  // Luz difusa de acento respirando POR TRAS da pilula, no lugar do anel de
-  // 2 px: a linguagem nova do app nao tem aneis (dono, 21/09/2026), e uma
-  // mancha que cresce e apaga chama tanto quanto o anel sem desenhar borda.
+  // Diffuse accent light breathing BEHIND the pill, in place of the 2 px
+  // ring: the app's new language has no rings (owner, 21/09/2026), and a
+  // stain that grows and fades calls attention as much as the ring without
+  // drawing a border.
   gfx_rect((GfxRect){ x - h * 0.7f, y - h * 0.7f, w + h * 1.4f, h * 2.4f }, 0, GFX_SOMBRA,
            1.0f, 0, 0, 0.5f, ar, ag, ab, (0.07f + 0.13f * pulso) * toastA);
   gfx_cor(bloco, 28.0f / h, 0.055f, 0.058f, 0.068f, 0.98f * toastA);
-  // Icone de notificacao: SO O SINO, sem disco (dono, 23/09/2026: "deixar so
-  // o sininho sem fundo"). O sino leva a cor de realce e cresce para ocupar o
-  // lugar do disco; o ponto que pulsa acompanha na mesma cor.
+  // Notification icon: ONLY THE BELL, no disc (owner, 23/09/2026: "leave just
+  // the little bell with no background"). The bell takes the highlight color and
+  // grows to take the disc's place; the pulsing dot follows in the same color.
   { GfxRect ic = { x + 24.0f, y + 24.0f, 56.0f, 56.0f };
     float d = 5.0f + 3.0f * pulso;
-    // (23/09) Sino PREENCHIDO do Phosphor (bell-fill, MIT) em art/icones/
-    // sino.png, no lugar do GFX_SINO de contorno fino — o dono pediu "tirar o
-    // contorno do sino e usar um sino mais bonito".
+    // (23/09) FILLED bell from Phosphor (bell-fill, MIT) in art/icones/
+    // sino.png, in place of the thin-outline GFX_SINO — the owner asked to "remove
+    // the bell outline and use a nicer bell".
     gfx_icone((GfxRect){ ic.x + 6.0f, ic.y + 6.0f, 44.0f, 44.0f }, "sino",
               ar, ag, ab, toastA);
     gfx_cor((GfxRect){ ic.x + ic.w - d - 1.0f, ic.y - d * 0.5f, d, d },
@@ -868,15 +873,15 @@ static void desenharToast(Uint32 agora) {
     txt_desenhar_alpha(t2, ax + lado + 10.0f, y + 25.0f + (lado - t2.h) * 0.5f, toastA); }
 }
 
-// A LISTA, desenhada dentro de qualquer caixa: o painel proprio usa, e a aba
-// AVISOS do painel de Salvos tambem (pedido do dono: abrir quando quiser, sem
-// depender do toast). `foco` e de quem chama; -1 = nenhuma linha em foco.
+// THE LIST, drawn inside any box: the own panel uses it, and the AVISOS tab
+// of the Saved panel too (owner's request: open whenever wanted, without
+// depending on the toast). `foco` belongs to the caller; -1 = no row in focus.
 #define AVL_ROW 164.0f
-// A LINHA EM FOCO DE UM AVISO DO CANAL CRESCE para o texto inteiro (20/09/2026,
-// visto na previa do aviso da 1.3.4-rc1: duas linhas cortavam justamente o
-// "onde baixar"). As outras ficam em AVL_ROW. A altura expandida e medida no
-// desenho (txt_bloco devolve o que ocupou) e vale a partir do quadro seguinte —
-// a mola do hospedeiro engole o quadro de diferenca.
+// THE FOCUSED ROW OF A CHANNEL NOTICE GROWS to the full text (20/09/2026,
+// seen in the preview of the 1.3.4-rc1 notice: two lines cut off precisely the
+// "where to download"). The others stay at AVL_ROW. The expanded height is measured
+// in the drawing (txt_bloco returns what it occupied) and applies from the next
+// frame — the host's spring swallows the difference frame.
 #define AVL_LINHAS_CANAL 8
 static float alturaCanalFoco = AVL_ROW + 4.0f * 27.0f;
 static int ehCanalExpansivel(int i) { return i >= 0 && i < n && itens[i].tipo == AV_CANAL; }
@@ -902,8 +907,8 @@ int avisos_lista_n(void) { int k; pthread_mutex_lock(&trava); k = n; pthread_mut
 void avisos_lista_desenhar(float x, float y0, float w, float a, int focoLinha) {
   float ar, ag, ab;
   int i;
-  // Tinta sobre o realce: branca, a nao ser que o realce seja branco
-  // (ajustes_acento_tinta). `tf` e o texto principal, `ts` o secundario.
+  // Ink over the highlight: white, unless the highlight is white
+  // (ajustes_acento_tinta). `tf` is the main text, `ts` the secondary.
   ajustes_acento(&ar, &ag, &ab);
   int tf = ajustes_tinta_foco(), ts = ajustes_tinta_foco2();
   pthread_mutex_lock(&trava);
@@ -919,8 +924,8 @@ void avisos_lista_desenhar(float x, float y0, float w, float a, int focoLinha) {
     float rowH = expande ? alturaCanalFoco : AVL_ROW;
     GfxRect row = { x, y, w, rowH - 10.0f };
     const char *acao = NULL;
-    // O cartao selecionado usa fill accent opaco; o halo reduzido fica atras
-    // dele e nao vaza para os avisos vizinhos.
+    // The selected card uses an opaque accent fill; the reduced halo stays behind
+    // it and does not leak onto neighboring notices.
     if (f) {
       botao_luz(row, .4f, a);
       gfx_cor(row, 14.0f / row.h, ar, ag, ab, a);
@@ -932,9 +937,9 @@ void avisos_lista_desenhar(float x, float y0, float w, float a, int focoLinha) {
     gfx_icone((GfxRect){ x + 32.0f, y + 34.0f, 28.0f, 28.0f }, icone(av->tipo),
               f ? tf / 255.0f : 0.62f, f ? tf / 255.0f : 0.80f,
               f ? tf / 255.0f : 0.96f, a);
-    // NOVO = um ponto na cor de acento colado ao icone, e nao uma pilula com
-    // palavra: a palavra competia com o titulo e o ponto e o vocabulario que
-    // a aba Social ja usa para "qual delas e nova".
+    // NEW = a dot in the accent color stuck to the icon, not a pill with a
+    // word: the word competed with the title and the dot is the vocabulary
+    // the Social tab already uses for "which of them is new".
     if (!av->visto && !f) gfx_cor((GfxRect){ x + 62.0f, y + 18.0f, 14.0f, 14.0f }, 0.5f, ar, ag, ab, a);
     { TxtLinha t = txt_linha_corta(TXT_BODY, av->titulo, f ? tf : 240, f ? tf : 241, f ? tf : 245, 255, w - 116.0f);
       txt_desenhar_alpha(t, x + 92.0f, y + 16.0f, a); }
@@ -964,9 +969,9 @@ void avisos_lista_desenhar(float x, float y0, float w, float a, int focoLinha) {
   pthread_mutex_unlock(&trava);
 }
 
-// OK numa linha, para quem hospeda a lista (o painel proprio ou a aba de
-// Salvos). Devolve 1 quando a linha pediu para o hospedeiro FECHAR (a acao
-// abre outra coisa); 0 quando a lista continua (canal, envio de registro).
+// OK on a row, for whoever hosts the list (the own panel or the Saved
+// tab). Returns 1 when the row asked the host to CLOSE (the action
+// opens something else); 0 when the list continues (channel, log sending).
 int avisos_lista_ok(int linha) {
   Aviso a;
   int ha = 0;
@@ -990,7 +995,7 @@ int avisos_lista_ok(int linha) {
   }
 }
 
-// Tudo lido: o hospedeiro chama ao fechar (o painel proprio e a aba).
+// All read: the host calls on close (the own panel and the tab).
 void avisos_marcar_lidos(void) {
   int i;
   pthread_mutex_lock(&trava);
@@ -1005,8 +1010,8 @@ void avisos_desenhar(Uint32 agora) {
   if (a < 0.01f) { cartaoDesenhar(); return; }
   dx = (1.0f - a) * 80.0f;
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.45f * a);
-  // O painel continua com luz ambiente suave; os cartoes e controles adotam
-  // a nova superficie tonal sem retirar a profundidade aprovada da camada.
+  // The panel keeps a soft ambient light; the cards and controls adopt
+  // the new tonal surface without removing the layer's approved depth.
   { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     GfxRect p = { AVP_X + dx, 24.0f, AVP_W, NV_TELA_H - 48.0f };
     gfx_cor(p, 28.0f / AVP_W, 0.055f, 0.058f, 0.068f, 0.94f * a);
@@ -1030,7 +1035,7 @@ void avisos_desenhar(Uint32 agora) {
 
 // --- envio manual (Ajustes) ---------------------------------------------------
 int avisos_envio_estado(void) { return envioEstado; }
-// Le o nv-log do localStorage para logAtual (fio principal; so no Tizen).
+// Reads nv-log from localStorage into logAtual (main thread; Tizen only).
 static void lerLogAtual(void) {
 #ifdef __EMSCRIPTEN__
   free(logAtual);
@@ -1049,10 +1054,10 @@ static void lerLogAtual(void) {
 #endif
 }
 
-// PASSO DO ENVIO AUTOMATICO, do laco principal. Com o ajuste ligado: uma vez,
-// o registro da sessao ANTERIOR (e o da sessao que travou, quando travou);
-// depois o desta sessao a cada minuto. Nunca dois envios ao mesmo tempo, e
-// nunca por cima de um envio manual em curso.
+// AUTOMATIC SEND STEP, from the main loop. With the setting on: once,
+// the log of the PREVIOUS session (and that of the session that crashed, when it
+// crashed); then this session's every minute. Never two sends at the same time,
+// and never on top of a manual send in progress.
 void avisos_envio_auto_passo(Uint32 agora) {
   static int anteriorFeito;
   static Uint32 proximo;
@@ -1075,13 +1080,13 @@ void avisos_envio_auto_passo(Uint32 agora) {
     return;
   }
   if (agora < proximo) return;
-  // 1 min no Tizen (e la que falta dado); 5 min no LG — o registro do LG com
-  // o player aberto enche os 200 KB em menos de um minuto (haylereader,
-  // 20/09: 200 KB por minuto de eventos [video]).
+  // 1 min on Tizen (that is where data is missing); 5 min on LG — the LG log with
+  // the player open fills the 200 KB in under a minute (haylereader,
+  // 20/09: 200 KB per minute of [video] events).
 #ifdef __EMSCRIPTEN__
-  // Depois dos 5 primeiros minutos, 5 em 5 tambem no Tizen: a cada minuto o
-  // registro inteiro (ate 200 KB) subia de novo — 18 envios em 16 minutos de
-  // uma TV so nos logs de 24/09, quase todos repetindo o que ja tinha ido.
+  // After the first 5 minutes, every 5 also on Tizen: every minute the
+  // whole log (up to 200 KB) went up again — 18 sends in 16 minutes from
+  // one TV in the 24/09 logs alone, almost all repeating what had already gone.
   proximo = agora + (agora < 300000 ? 60000 : 300000);
 #else
   proximo = agora + 300000;
@@ -1097,8 +1102,8 @@ void avisos_enviar_registro_atual(void) {
   if (envioEstado == 1) return;
   if (!NV_REC_URL[0]) { envioEstado = 3; return; }
 #ifdef __EMSCRIPTEN__
-  // Fio principal: e o unico com localStorage. O shell grava nv-log a cada
-  // 10 s, entao o que vai e o log ate a ultima gravacao.
+  // Main thread: it is the only one with localStorage. The shell writes nv-log every
+  // 10 s, so what goes is the log up to the last write.
   free(logAtual);
   logAtual = (char *)EM_ASM_PTR({
     try {
@@ -1113,7 +1118,7 @@ void avisos_enviar_registro_atual(void) {
     } catch (e) { return 0; }
   }, AV_REGISTRO_MAX);
 #endif
-  fflush(stdout);   // o que este fio ja imprimiu entra no arquivo antes da leitura
+  fflush(stdout);   // what this thread has already printed goes into the file before reading
   envioEstado = 1;
   if (pthread_create(&fioEnvio, NULL, enviarRegistro, (void *)&ATUAL) == 0) pthread_detach(fioEnvio);
   else envioEstado = 3;

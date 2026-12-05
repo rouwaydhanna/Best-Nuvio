@@ -1,52 +1,52 @@
-// CAPTURAS DA AGENDA, sem interacao e sem rede.
+// AGENDA CAPTURES, with no interaction and no network.
 //
-// Existe pelo motivo que tests/ajustes_shot.c e tests/social_shot.c ja
-// registram: interface de TV julgada so por codigo sai ilegivel a 3 m. Duas
-// armadilhas ja pegas neste repositorio SO aparecem olhando: o raio do
-// gfx_cor e FRACAO DA ALTURA (passar pixel desenha capsula), e texto claro
-// sobre superficie clara some.
+// It exists for the reason tests/ajustes_shot.c and tests/social_shot.c already
+// record: a TV interface judged by code alone comes out unreadable at 3 m. Two
+// traps already caught in this repository ONLY show up by looking: the
+// gfx_cor radius is a FRACTION OF THE HEIGHT (passing pixels draws a capsule), and light text
+// on a light surface disappears.
 //
-// O que cada foto prova:
-//   -vazia          o estado de quem nao acompanha nada — a tela tem de
-//                   explicar o que fazer, nao ficar preta;
-//   -hoje           a LINHA DO TEMPO no topo: a faixa de origem "HOJE", o no com
-//                   aura da estreia de hoje, os numerais alinhados contra o eixo
-//                   e a sinopse que a linha focada abre;
-//   -curta          a MESMA coluna da direita com uma sinopse de UMA linha: e o
-//                   caso que fazia a laje antiga ficar com o terco de baixo
-//                   vazio, e agora a linha tem a mesma altura das outras;
-//   -mes            a faixa de mes quando o calendario vira, a espera longa
-//                   ("em N semanas") sem a data por extenso engolindo a coluna,
-//                   e a linha focada SEM sinopse — a coluna da direita fica
-//                   vazia de proposito, em vez de receber enchimento;
-//   -mesvazio       hoje em AGOSTO com a primeira estreia em SETEMBRO. Prova o
-//                   defeito que o dono fotografou: saiam DOIS cabecalhos de mes
-//                   e o de cima nao tinha uma linha embaixo. Tem de sair UM.
-//   -semdata        o separador, o eixo TRACEJADO e as series encerradas /
-//                   canceladas com a SITUACAO no lugar do numeral;
-//   -reduzido       a mesma tela com "reduzir animacoes": o despertador nao
-//                   treme e as ondas ficam paradas e opacas — o estado do
-//                   lembrete NAO pode depender de animar;
-//   -aviso          o cartao do lembrete vencido, que e o unico aviso que uma
-//                   TV sem push consegue dar;
-//   -menu           a barra lateral aberta com o item Agenda e o icone novo;
-//   -semchave       a Agenda SEM chave do TMDB (a Samsung do dono, 22/09):
-//                   series que so o progresso/lembrete conhece, preenchidas
-//                   pelo Cinemeta FALSO desta captura — nome, cartaz, data e
-//                   genero no lugar de "Serie" e do retangulo cinza —, o
-//                   aviso ambar de fonte sob a legenda e "Sem data
-//                   confirmada" na serie que nenhuma fonte datou;
-//   -tmdbdesligado  o mesmo com a chave no pacote e o ajuste TMDB desligado:
-//                   o aviso passa a apontar Ajustes > Integracoes > TMDB;
-//   -lembrete-*     os quatro estados do botao circular do lembrete no hero:
-//                   desligado/ligado, em repouso/em foco. O ligado em repouso e
-//                   o circulo ESMERALDA; o focado e a superficie clara com o
-//                   relogio escuro, e a linha acima dele vira a legenda do
-//                   botao — que e o unico nome que um circular mudo tem.
+// What each photo proves:
+//   -vazia          the state of someone who follows nothing — the screen must
+//                   explain what to do, not stay black;
+//   -hoje           the TIMELINE at the top: the "HOJE" origin strip, the node with
+//                   the aura of today's premiere, the numerals aligned against the axis
+//                   and the synopsis the focused row opens;
+//   -curta          the SAME right column with a ONE-line synopsis: it is the
+//                   case that left the old slab with its bottom third
+//                   empty, and now the row has the same height as the others;
+//   -mes            the month strip when the calendar rolls over, the long wait
+//                   ("em N semanas") without the long-form date swallowing the column,
+//                   and the focused row WITHOUT a synopsis — the right column stays
+//                   empty on purpose, instead of getting filler;
+//   -mesvazio       today in AUGUST with the first premiere in SEPTEMBER. Proves the
+//                   defect the owner photographed: TWO month headers came out
+//                   and the upper one had no row beneath it. It must come out ONE.
+//   -semdata        the separator, the DASHED axis and the ended /
+//                   canceled series with the STATUS in place of the numeral;
+//   -reduzido       the same screen with "reduce animations": the alarm clock does not
+//                   shake and the waves stay still and opaque — the reminder's state
+//                   MUST NOT depend on animating;
+//   -aviso          the expired reminder card, which is the only notice that a
+//                   TV with no push can give;
+//   -menu           the sidebar open with the Agenda item and the new icon;
+//   -semchave       the Agenda WITHOUT a TMDB key (the owner's Samsung, 22/09):
+//                   series that only progress/reminder knows, filled in
+//                   by this capture's FAKE Cinemeta — name, poster, date and
+//                   genre in place of "Serie" and the gray rectangle —, the
+//                   amber source notice under the caption and "Sem data
+//                   confirmada" on the series that no source dated;
+//   -tmdbdesligado  the same with the key in the package and the TMDB setting off:
+//                   the notice now points to Ajustes > Integracoes > TMDB;
+//   -lembrete-*     the four states of the circular reminder button in the hero:
+//                   off/on, at rest/focused. On at rest is
+//                   the EMERALD circle; focused is the light surface with the
+//                   dark clock, and the line above it becomes the button's
+//                   caption — which is the only name a mute circular button has.
 //
-// OS DADOS ENTRAM PELO DISCO (agenda-p1.txt e lembretes-p1.txt dentro de
-// NUVIO_DADOS), como em social_shot.c: assim a foto prova tambem o FORMATO do
-// arquivo — se ele mudar e a leitura nao acompanhar, a tela sai vazia.
+// THE DATA COMES IN THROUGH THE DISK (agenda-p1.txt and lembretes-p1.txt inside
+// NUVIO_DADOS), as in social_shot.c: that way the photo also proves the file
+// FORMAT — if it changes and the reading does not follow, the screen comes out empty.
 #include "agenda.h"
 #include "agendaui.h"
 #include "noticias.h"
@@ -72,16 +72,16 @@
 #include <string.h>
 
 enum { DES_AGENDA = 0, DES_AVISO, DES_MENU, DES_DETALHE };
-// Ajustes gravados em disco e lidos por ajustes_dir: e o caminho publico para
-// escolher idioma e "reduzir animacoes" sem setter de teste. As chaves sao as
-// mesmas de ajustes.txt no aparelho.
-// NUVIO_SHOT_THEME e opcional para provar os estados accent sem mudar o padrao.
-// IDIOMA POR VARIAVEL DE AMBIENTE, com o padrao em portugues.
+// Settings written to disk and read by ajustes_dir: it is the public path for
+// choosing language and "reduce animations" without a test setter. The keys are the
+// same as ajustes.txt on the device.
+// NUVIO_SHOT_THEME is optional to prove the accent states without changing the default.
+// LANGUAGE BY ENVIRONMENT VARIABLE, with Portuguese as the default.
 //
-// As capturas deste harness servem a DOIS publicos: a conferencia do trabalho,
-// que e feita em portugues como o resto do repositorio, e o album do post em
-// ingles. Recompilar para trocar a lingua e o tipo de atrito que faz alguem
-// publicar a captura errada — NUVIO_SHOT_EN=1 resolve sem tocar no codigo.
+// The captures from this harness serve TWO audiences: the work's check,
+// which is done in Portuguese like the rest of the repository, and the post's
+// English album. Recompiling to switch language is the kind of friction that gets someone
+// to publish the wrong capture — NUVIO_SHOT_EN=1 solves it without touching the code.
 static void ajustesDeTeste(int idiomaIngles, int animReduzidas) {
   char caminho[600];
   const char *temaEnv = getenv("NUVIO_SHOT_THEME");
@@ -111,8 +111,8 @@ static void tecla(SDL_Keycode k) {
   if (oQue == DES_MENU) menu_evento(&e);
   else { agendaui_evento(&e); e.type = SDL_KEYUP; agendaui_evento(&e); }
 }
-// OK SEGURADO na Agenda: KEYDOWN, espera passar NV_HOLD_MS, KEYUP — e no
-// KEYUP que agendaui decide entre lembrete (toque) e menu de contexto.
+// OK HELD on the Agenda: KEYDOWN, wait for NV_HOLD_MS to pass, KEYUP — and it is on
+// KEYUP that agendaui decides between reminder (tap) and context menu.
 static void segurarOk(void) {
   SDL_Event e;
   memset(&e, 0, sizeof e);
@@ -140,10 +140,10 @@ static void captura(const char *nome, SDL_Window *win) {
     SDL_PumpEvents();
     txt_novo_quadro();
     tex_novo_quadro();
-    // ORCAMENTO LARGO de decodificacao por quadro. Com 6 (o valor do aparelho,
-    // onde a arte chega ao longo de varios segundos) as capturas do hero saiam
-    // com o fundo vazio ou nao, conforme a sorte da corrida — e uma foto que
-    // muda de uma rodada para a outra nao serve para julgar nada.
+    // WIDE decode BUDGET per frame. With 6 (the device's value,
+    // where artwork arrives over several seconds) the hero captures came out
+    // with the background empty or not, depending on the luck of the race — and a photo that
+    // changes from one run to the next is no use for judging anything.
     tex_bombear(32);
     gfx_novo_quadro();
     switch (oQue) {
@@ -178,26 +178,26 @@ static void captura(const char *nome, SDL_Window *win) {
     SDL_GL_SwapWindow(win);
   }
   printf("captura: %s\n", nome);
-  // CUSTO DE TEXTURA DA TELA, por captura. A Agenda desenha um cartaz por linha
-  // e o teto de decodificacao sai da LARGURA de desenho (tex_obter_larg), entao
-  // mexer no tamanho do cartaz mexe na memoria da tela — e sem numero a
-  // discussao vira gosto. `quentes` e o que foi desenhado neste quadro ou no
-  // anterior, que e exatamente o conjunto que a tela precisa.
+  // SCREEN TEXTURE COST, per capture. The Agenda draws a poster per row
+  // and the decode ceiling comes from the drawing WIDTH (tex_obter_larg), so
+  // changing the poster size changes the screen's memory — and without a number the
+  // discussion becomes taste. `quentes` is what was drawn in this frame or in the
+  // previous one, which is exactly the set the screen needs.
   { int it, pend, q; long b, bq;
     tex_estatisticas(&it, &pend, &b, &q, &bq);
     printf("[tex] %s: quentes=%d %ld KB (cache %d itens, %ld KB)\n",
            nome, q, bq / 1024, it, b / 1024); }
 }
 
-// Uma linha de agenda-p1.txt, no formato que agenda.c le:
+// A line of agenda-p1.txt, in the format agenda.c reads:
 // imdb TAB titulo TAB poster TAB situacao TAB temp TAB ep TAB nomeEp TAB
 // dataProx TAB dataUlt TAB visto TAB sinopse TAB tipoEp TAB rede TAB duracao
 // TAB temporadas
 //
-// Os cinco ultimos entraram com a linha do tempo. Escrever por AQUI, e nao por
-// agenda_registrar_extra, e o que faz a foto provar tambem o FORMATO do
-// arquivo: se a gravacao e a leitura discordarem, a tela sai sem sinopse e a
-// captura mostra.
+// The last five came in with the timeline. Writing through HERE, and not through
+// agenda_registrar_extra, is what makes the photo also prove the file
+// FORMAT: if writing and reading disagree, the screen comes out without a synopsis and the
+// capture shows it.
 static void poeLinha(char *dst, size_t tam, const char *imdb, const char *titulo,
                      const char *poster, int sit, int t, int e,
                      const char *nomeEp, const char *prox, const char *ult,
@@ -210,9 +210,9 @@ static void poeLinha(char *dst, size_t tam, const char *imdb, const char *titulo
            sinopse, tipoEp, rede, duracao, temporadas);
 }
 
-// O CINEMETA FALSO da captura -semchave. Os cartazes sao arquivos locais: a
-// captura nao tem rede, e tex_obter_larg le caminho de disco do mesmo jeito.
-// tt5550004 nao existe (404): e a serie que fica com o nome de reserva.
+// The FAKE CINEMETA of the -semchave capture. The posters are local files: the
+// capture has no network, and tex_obter_larg reads a disk path the same way.
+// tt5550004 does not exist (404): it is the series that is left with the fallback name.
 static char *cinemetaFalso(const char *url, int segundos, const char *const *cab, int *st) {
   static const struct { const char *id, *json; } R[] = {
     { "tt5550001", "{\"meta\":{\"name\":\"Slow Horses\",\"status\":\"Continuing\","
@@ -239,8 +239,8 @@ static char *cinemetaFalso(const char *url, int segundos, const char *const *cab
   return NULL;
 }
 
-// Espera o fio da agenda e deixa a tela remontar (agendaui_atualizar remonta
-// na borda 1 -> 0 de agenda_atualizando).
+// Waits for the agenda thread and lets the screen reassemble (agendaui_atualizar reassembles
+// on the 1 -> 0 edge of agenda_atualizando).
 static void esperaFio(void) {
   int k;
   for (k = 0; k < 300 && agenda_atualizando(); k++) SDL_Delay(10);
@@ -280,10 +280,10 @@ int main(int argc, char **argv) {
       return 1;
     } }
   agenda_definir_hoje("2026-09-16");
-  // Portugues: a chave da tabela de traducao E o portugues, e e nele que o dono
-  // julga a tela. Com a build em ingles as palavras novas (as que ainda nao
-  // entraram em idioma_tab.h) apareceriam soltas no meio do ingles e a foto
-  // diria mais sobre a tabela que sobre o desenho.
+  // Portuguese: the translation table's key IS Portuguese, and it is in it that the owner
+  // judges the screen. With the English build the new words (the ones that have not yet
+  // entered idioma_tab.h) would show up loose in the middle of English and the photo
+  // would say more about the table than about the design.
   ajustesDeTeste(0, 0);
 
   // --- 1. O ESTADO VAZIO ----------------------------------------------------
@@ -292,11 +292,11 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-vazia.bmp", saida);
   captura(nome, w);
 
-  // --- os dados, pelo disco -------------------------------------------------
+  // --- the data, through the disk -------------------------------------------
   //
-  // As sinopses sao INVENTADAS, e so podem ser aqui: o corpo do TMDB nao entra
-  // no teste (nao ha rede) e o que a foto precisa provar e que duas linhas de
-  // sinopse cabem e cortam. Nenhuma delas chega perto do aparelho.
+  // The synopses are MADE UP, and may only be here: the TMDB body does not enter
+  // the test (there is no network) and what the photo needs to prove is that two lines of
+  // synopsis fit and get cut. None of them gets anywhere near the device.
   poeLinha(cache, sizeof cache, "tt10255564", "Foundation",
            "deploy/app/art/00.jpg", AG_VOLTANDO, 3, 9, "The Last Empress",
            "2026-09-16", "2026-09-12",
@@ -328,21 +328,21 @@ int main(int argc, char **argv) {
            "deploy/app/art/06.jpg", AG_CANCELADA, 0, 0, "", "", "2023-05-26",
            "", "", "", 0, 1);
   dados_gravar("agenda-p1.txt", cache);
-  // Dois lembretes ligados, um deles VENCIDO (estreia hoje) — e o que o cartao
-  // de abertura vai mostrar.
+  // Two reminders on, one of them EXPIRED (premieres today) — it is what the opening
+  // card will show.
   dados_gravar("lembretes-p1.txt",
                "tt10255564\t2026-09-16\t0\n"
                "tt2661044\t2026-09-19\t0\n");
-  // RELER O DISCO. agenda_iniciar() so recarrega quando o PERFIL muda — e o
-  // que evita uma leitura de arquivo por quadro no aparelho. Aqui os arquivos
-  // nasceram depois da primeira leitura, entao a ida e volta ao perfil 2 e o
-  // caminho publico para forcar a releitura. A primeira versao desta captura
-  // saiu com o cartao fechado exatamente por causa disso.
+  // RE-READ THE DISK. agenda_iniciar() only reloads when the PROFILE changes — it is what
+  // avoids a file read per frame on the device. Here the files
+  // were born after the first read, so the round trip to profile 2 is the
+  // public path to force the re-read. The first version of this capture
+  // came out with the card closed precisely because of this.
   perfis_definir_ativo(2); agenda_iniciar();
   perfis_definir_ativo(1); agenda_iniciar();
 
-  // O catalogo entra tambem: a lista de "series que eu sigo" sai de
-  // CatItem.naLista, e sem ele so os dois com lembrete apareceriam.
+  // The catalog goes in too: the "series I follow" list comes from
+  // CatItem.naLista, and without it only the two with reminders would appear.
   { CatItem ci[7];
     static const char *ID[7] = { "tt10255564", "tt1520211", "tt2661044",
                                  "tt7366338", "tt0944947", "tt0903747",
@@ -374,14 +374,14 @@ int main(int argc, char **argv) {
     }
     cat_definir_tudo(ci, 7, NULL, 0); }
 
-  // --- 2. O TOPO DO EIXO: a origem "HOJE" e a estreia de hoje em foco -------
+  // --- 2. THE TOP OF THE AXIS: the "HOJE" origin and today's premiere in focus -
   agendaui_iniciar();
   snprintf(nome, sizeof nome, "%s-hoje.bmp", saida);
   captura(nome, w);
 
-  // --- 2b. A ULTIMA NOTICIA como citacao, o menu de contexto e o painel ------
-  // Rede de verdade (Google News): espera ate 8 s pela resposta da primeira
-  // linha. Sem rede a foto sai com a sinopse, que e o comportamento certo.
+  // --- 2b. THE LATEST NEWS as a quote, the context menu and the panel --------
+  // Real network (Google News): waits up to 8 s for the first row's
+  // response. Without network the photo comes out with the synopsis, which is the right behavior.
   { int i; for (i = 0; i < 80 && !noticias_respondeu("tt10255564"); i++) SDL_Delay(100); }
   printf("noticias Foundation: %d manchete(s)\n", noticias_n("tt10255564"));
   snprintf(nome, sizeof nome, "%s-noticia.bmp", saida);
@@ -394,31 +394,31 @@ int main(int argc, char **argv) {
   captura(nome, w);
   tecla(SDLK_ESCAPE); tecla(SDLK_ESCAPE);
 
-  // --- 3. UMA LINHA DE SINOPSE: The Last of Us --------------------------------
-  // O caso que o pedido do dono nomeia. Com a sinopse embaixo, uma frase curta
-  // abria os mesmos 86px e sobrava um terco de laje em branco; na coluna da
-  // direita ela simplesmente ocupa menos linhas e a altura nao muda.
+  // --- 3. A ONE-LINE SYNOPSIS: The Last of Us --------------------------------
+  // The case the owner's request names. With the synopsis below, a short phrase
+  // opened the same 86px and left a third of the slab blank; in the right
+  // column it simply takes fewer lines and the height does not change.
   tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-curta.bmp", saida);
   captura(nome, w);
 
-  // --- 4. A VIRADA DE MES: Andor estreia em novembro ------------------------
+  // --- 4. THE MONTH ROLLOVER: Andor premieres in November ------------------
   { int i; for (i = 0; i < 2; i++) tecla(SDLK_DOWN); }
   snprintf(nome, sizeof nome, "%s-mes.bmp", saida);
   captura(nome, w);
 
-  // --- 5. O FIM DA LISTA: o separador, o eixo tracejado e as sem data -------
+  // --- 5. THE END OF THE LIST: the separator, the dashed axis and the undated -
   { int i; for (i = 0; i < 3; i++) tecla(SDLK_DOWN); }
   snprintf(nome, sizeof nome, "%s-semdata.bmp", saida);
   captura(nome, w);
 
-  // --- 6. O CABECALHO DE MES SEM LINHAS EMBAIXO -----------------------------
+  // --- 6. THE MONTH HEADER WITH NO ROWS BENEATH IT --------------------------
   //
-  // Com "hoje" em 30 de agosto e a primeira estreia em 16 de setembro, a faixa
-  // de origem escrevia AGOSTO 2026 e o cabecalho de virada escrevia SETEMBRO
-  // 2026 logo abaixo, sem nada entre os dois. Era o que estava na captura do
-  // dono (SETEMBRO vazio, OUTUBRO com a primeira serie). A foto tem de mostrar
-  // UM cabecalho, o do mes que realmente comeca ali.
+  // With "today" on August 30 and the first premiere on September 16, the origin
+  // strip wrote AGOSTO 2026 and the rollover header wrote SETEMBRO
+  // 2026 right below, with nothing between the two. It was what was in the
+  // owner's capture (empty SETEMBRO, OUTUBRO with the first series). The photo must show
+  // ONE header, that of the month that really begins there.
   agenda_definir_hoje("2026-08-30");
   agenda_montar();
   agendaui_iniciar();
@@ -427,24 +427,24 @@ int main(int argc, char **argv) {
   agenda_definir_hoje("2026-09-16");
   agenda_montar();
 
-  // --- 7. REDUZIR ANIMACOES -------------------------------------------------
-  // O despertador nao treme e as ondas ficam PARADAS e opacas. A foto existe
-  // porque o estado ligado nao pode depender de movimento: quem liga este
-  // ajuste continua precisando de saber quais linhas estao marcadas.
+  // --- 7. REDUCE ANIMATIONS -------------------------------------------------
+  // The alarm clock does not shake and the waves stay STILL and opaque. The photo exists
+  // because the on state must not depend on motion: whoever turns this
+  // setting on still needs to know which rows are marked.
   ajustesDeTeste(0, 1);
   agendaui_iniciar();
   snprintf(nome, sizeof nome, "%s-reduzido.bmp", saida);
   captura(nome, w);
   ajustesDeTeste(0, 0);
 
-  // --- 8. O CARTAO DO LEMBRETE VENCIDO -------------------------------------
+  // --- 8. THE EXPIRED REMINDER CARD ----------------------------------------
   oQue = DES_AVISO;
   agendaviso_mostrar_se_houver();
   printf("cartao de lembrete aberto: %d\n", agendaviso_aberto());
   snprintf(nome, sizeof nome, "%s-aviso.bmp", saida);
   captura(nome, w);
 
-  // --- 9. A BARRA SUPERIOR com o item Agenda em foco ------------------------
+  // --- 9. THE TOP BAR with the Agenda item in focus ------------------------
   oQue = DES_MENU;
   menu_iniciar();
   menu_abrir();
@@ -452,11 +452,11 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-menu.bmp", saida);
   captura(nome, w);
 
-  // --- 10. OS QUATRO ESTADOS DO BOTAO DO LEMBRETE --------------------------
+  // --- 10. THE FOUR STATES OF THE REMINDER BUTTON --------------------------
   //
-  // O registro de tt10255564 no cache ganha data FUTURA, que e a condicao do
-  // botao: com a data de hoje ele apareceria tambem, mas a foto ficaria sem o
-  // caso mais comum ("em 3 dias").
+  // The tt10255564 record in the cache gets a FUTURE date, which is the button's
+  // condition: with today's date it would appear too, but the photo would be missing
+  // the most common case ("em 3 dias").
   agenda_registrar("tt10255564", "Foundation", "", "Returning Series", 3, 9,
                    "The Last Empress", "2026-09-19", "2026-09-12");
   oQue = DES_DETALHE;
@@ -468,35 +468,35 @@ int main(int argc, char **argv) {
     it.arte = "deploy/app/art/00.jpg";
     detail_abrir(&it); }
 
-  // LIGADO em repouso: o circulo esmeralda. (tt10255564 ja tem lembrete no
-  // arquivo de lembretes gravado acima.)
+  // ON at rest: the emerald circle. (tt10255564 already has a reminder in the
+  // reminders file written above.)
   printf("lembrete de tt10255564: %d\n", agenda_lembrete("tt10255564"));
   snprintf(nome, sizeof nome, "%s-lembrete-ligado.bmp", saida);
   captura(nome, w);
 
-  // LIGADO em foco: superficie clara, relogio escuro-esmeralda, e a linha acima
-  // vira a legenda do botao.
+  // ON in focus: light surface, dark-emerald clock, and the line above
+  // becomes the button's caption.
   teclaDet(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-lembrete-ligado-foco.bmp", saida);
   captura(nome, w);
 
-  // DESLIGADO em foco: o OK sobre o botao focado alterna e grava.
+  // OFF in focus: OK on the focused button toggles and saves.
   teclaDet(SDLK_RETURN);
   printf("lembrete depois do OK: %d\n", agenda_lembrete("tt10255564"));
   snprintf(nome, sizeof nome, "%s-lembrete-desligado-foco.bmp", saida);
   captura(nome, w);
 
-  // DESLIGADO em repouso: o foco volta para o botao primario.
+  // OFF at rest: focus goes back to the primary button.
   teclaDet(SDLK_LEFT);
   snprintf(nome, sizeof nome, "%s-lembrete-desligado.bmp", saida);
   captura(nome, w);
 
-  // --- 11. SEM CHAVE DO TMDB --------------------------------------------------
+  // --- 11. NO TMDB KEY --------------------------------------------------------
   //
-  // Perfil 3, cache VAZIO, catalogo sem nenhuma serie na lista: as cinco linhas
-  // saem so dos lembretes (terceira fonte de agenda_montar), que e o caso das
-  // series que o dono segue e o catalogo da TV nao publicou. O fio roda de
-  // verdade — so o GET e falso.
+  // Profile 3, EMPTY cache, catalog with no series on the list: the five rows
+  // come only from the reminders (the third agenda_montar source), which is the case of
+  // series the owner follows and the TV's catalog did not publish. The thread runs
+  // for real — only the GET is fake.
   agenda_rede_teste(cinemetaFalso);
   { CatItem ci;
     memset(&ci, 0, sizeof ci);
@@ -514,14 +514,14 @@ int main(int argc, char **argv) {
   esperaFio();
   snprintf(nome, sizeof nome, "%s-semchave.bmp", saida);
   captura(nome, w);
-  // O fim da lista: a serie que nenhuma fonte conhece e a sem data.
+  // The end of the list: the series no source knows and the undated one.
   { int i; for (i = 0; i < 4; i++) tecla(SDLK_DOWN); }
   snprintf(nome, sizeof nome, "%s-semchave-fim.bmp", saida);
   captura(nome, w);
 
-  // --- 12. CHAVE NO PACOTE, AJUSTE TMDB DESLIGADO --------------------------
-  // tmdb_enabled 1 = "Desligado" (V_LIGA). A chave e falsa e nunca e usada:
-  // com o ajuste desligado desc_chave_tmdb() devolve "".
+  // --- 12. KEY IN THE PACKAGE, TMDB SETTING OFF ----------------------------
+  // tmdb_enabled 1 = "Desligado" (V_LIGA). The key is fake and never used:
+  // with the setting off desc_chave_tmdb() returns "".
   desc_tmdb_definir("0123456789abcdef0123456789abcdef");
   { char caminho[600];
     FILE *f;

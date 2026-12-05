@@ -1,107 +1,107 @@
-// ORDENACAO DE "CONTINUAR ASSISTINDO" (issue #127).
+// SORTING OF "CONTINUE WATCHING" (issue #127).
 //
-// Ajustes -> Continuar assistindo -> Ordenacao sempre existiu (AJ_CW_ORDEM,
-// chave `continueWatchingSortMode` da conta), mas NINGUEM lia
-// ajustes_cw_ordem(): as tres escolhas davam a mesma fileira. "Separar
-// futuros" prometia uma fileira de proximos episodios que nunca aparecia.
+// Settings -> Continue watching -> Sorting has always existed (AJ_CW_ORDEM,
+// the account's `continueWatchingSortMode` key), but NOBODY read
+// ajustes_cw_ordem(): the three choices gave the same row. "Split
+// upcoming" promised a row of upcoming episodes that never showed up.
 //
-// A REGRA E A DO WEB (NuvioWeb 0.3.38, js/ui/screens/home/homeScreen.js):
-//   sortContinueWatchingItemsForDisplay (linha 1771) e
-//   partitionContinueWatchingRows (linha 1817).
-// La um item e "futuro" quando e NEXT UP (isNextUp) e o episodio ainda nao foi
-// ao ar (hasAired === false, que resolveNextUpReleaseState tira da data de
-// estreia: `released <= Date.now()`; sem data, conta como exibido).
+// THE RULE IS THE WEB'S (NuvioWeb 0.3.38, js/ui/screens/home/homeScreen.js):
+//   sortContinueWatchingItemsForDisplay (line 1771) and
+//   partitionContinueWatchingRows (line 1817).
+// There an item is "future" when it is NEXT UP (isNextUp) and the episode has not yet
+// aired (hasAired === false, which resolveNextUpReleaseState takes from the
+// premiere date: `released <= Date.now()`; with no date, it counts as aired).
 //
-//   default          -> mais recente primeiro, e so.
-//   streaming_style  -> os exibidos (em andamento e "a seguir" que ja foram ao
-//                       ar) pelo mais recente; DEPOIS os futuros, pela data de
-//                       estreia, a mais proxima primeiro.
-//   split_upcoming   -> a mesma lista, mas os futuros saem da fileira e viram
-//                       uma fileira propria logo abaixo ("Proximos", a
-//                       `upcoming_section` do web, titulo upcoming_section_title).
+//   default          -> most recent first, and that is all.
+//   streaming_style  -> the aired ones (in progress and "up next" that have already
+//                       aired) by most recent; THEN the future ones, by premiere
+//                       date, nearest first.
+//   split_upcoming   -> the same list, but the future ones leave the row and become
+//                       a row of their own right below ("Proximos", the web's
+//                       `upcoming_section`, title upcoming_section_title).
 //
-// Repare que streaming_style e split_upcoming dao a MESMA ordem: o web monta
-// [...main, ...upcoming] nos dois. A diferenca e so onde os futuros aparecem.
+// Note that streaming_style and split_upcoming give the SAME order: the web assembles
+// [...main, ...upcoming] in both. The difference is only where the future ones appear.
 //
-// O QUE O NATIVO CHAMA DE "A SEGUIR" e o item de progresso 0 que o Trakt (pelo
-// historico) ou o Simkl (next_to_watch) mandou como proximo episodio —
-// trakt_e_a_seguir/simkl_e_a_seguir. A DATA DE ESTREIA vem do `released` do
-// episodio no meta do Cinemeta, lido em trakt.c no mesmo GET que ja confirmava
-// que o episodio existe; ela mora numa tabela lateral aqui, e nao no CatItem,
-// porque sizeof(CatItem) e o cabecalho do cache em disco.
+// WHAT THE NATIVE APP CALLS "UP NEXT" is the progress-0 item that Trakt (through
+// history) or Simkl (next_to_watch) sent as the next episode —
+// trakt_e_a_seguir/simkl_e_a_seguir. THE PREMIERE DATE comes from the episode's `released` in
+// Cinemeta's meta, read in trakt.c in the same GET that already confirmed
+// the episode exists; it lives in a side table here, and not in the CatItem,
+// because sizeof(CatItem) is the disk cache's header.
 //
-// Modulo sem dependencia de rede, SDL ou catalogo: a regra roda num teste de
-// host (tests/cwordem.sh) do jeito que roda na TV.
+// A module with no dependency on network, SDL or catalog: the rule runs in a
+// host test (tests/cwordem.sh) the same way it runs on the TV.
 #ifndef NV_CWORDEM_H
 #define NV_CWORDEM_H
 #include <limits.h>
 #include <stddef.h>
 
-// Os valores de AJ_CW_ORDEM, na ordem de V_CW_ORDEM/W_CW_ORDEM em ajustes.c.
+// The values of AJ_CW_ORDEM, in the order of V_CW_ORDEM/W_CW_ORDEM in ajustes.c.
 enum { CWO_PADRAO = 0, CWO_STREAMING = 1, CWO_SEPARAR = 2 };
 
-// "Nao se sabe a data". LLONG_MIN pelo mesmo motivo de PROX_SEM_DATA: 0 e
-// uma data legitima (1/1/1970).
+// "The date is not known". LLONG_MIN for the same reason as PROX_SEM_DATA: 0 is
+// a legitimate date (1/1/1970).
 #define CWO_SEM_DATA LLONG_MIN
 
-// Um candidato da fileira, ja na ordem por instante (o mais recente primeiro)
-// que montarContinuar deu. So o que a regra precisa.
+// A candidate of the row, already in the order by instant (most recent first)
+// that montarContinuar gave. Only what the rule needs.
 typedef struct {
   int aSeguir;          // 1 = "a seguir" (progresso 0, proximo episodio)
-  long long estreiaMs;  // estreia do episodio, CWO_SEM_DATA se nao se sabe
+  long long estreiaMs;  // the episode's premiere, CWO_SEM_DATA if unknown
 } CwoItem;
 
-// 1 quando o item e futuro: "a seguir" com estreia conhecida e DEPOIS de agora.
-// Sem data conta como exibido, como o `hasAired !== false` do web.
+// 1 when the item is future: "up next" with a known premiere that is AFTER now.
+// With no date it counts as aired, like the web's `hasAired !== false`.
 int cwo_futuro(const CwoItem *it, long long agoraMs);
 
-// Reordena `perm` (indices em `v`, que chegam na ordem por instante) segundo o
-// modo. Estavel: dentro de cada grupo a ordem de entrada se mantem, e os
-// futuros vao pela estreia (empate: ordem de entrada). Devolve quantos itens
-// ficaram na parte principal — o resto, de perm[principal] em diante, sao os
-// futuros. No modo padrao nada se move e o retorno e `n`.
+// Reorders `perm` (indices into `v`, which arrive in the order by instant) according to the
+// mode. Stable: within each group the entry order is kept, and the
+// future ones go by premiere (tie: entry order). Returns how many items
+// stayed in the main part — the rest, from perm[principal] onward, are the
+// future ones. In default mode nothing moves and the return is `n`.
 int cwo_ordenar(const CwoItem *v, int n, int modo, long long agoraMs, int *perm);
 
-// O CORTE DA FILEIRA com futuros. `principal` exibidos e `nFut` futuros, na
-// ordem de cwo_ordenar, cabem em `max` lugares: devolve em *nPrincipal quantos
-// exibidos ficam (os primeiros) e em *nFuturos quantos futuros (os de estreia
-// mais proxima).
+// THE ROW'S CUT with future ones. `principal` aired and `nFut` future, in the
+// order of cwo_ordenar, fit in `max` places: returns in *nPrincipal how many
+// aired stay (the first ones) and in *nFuturos how many future (the ones with the
+// nearest premiere).
 //
-// POR QUE HA RESERVA (Brothers, C9, 24/09): o corte era um slice simples da
-// lista [exibidos..., futuros...], e a fileira do dono tem 22 candidatos para
-// 12 lugares — os futuros, sempre no fim, eram SEMPRE os cortados. "Separar
-// futuros" e "Estilo streaming" nao mudavam nada: o episodio que ainda nao foi
-// ao ar sumia da tela em vez de ir para o fim ou para "Proximos episodios". O
-// web nao tem esse problema porque o slice dele e de 300 (CW_MAX_VISIBLE_ITEMS);
-// aqui a fileira e de 12, entao os futuros ganham ate um terco dela (minimo 1).
-// Lugar que os futuros nao usam fica com os exibidos, e vice-versa.
+// WHY THERE IS A RESERVE (Brothers, C9, 24/09): the cut was a simple slice of the
+// list [aired..., future...], and the owner's row has 22 candidates for
+// 12 places — the future ones, always at the end, were ALWAYS the ones cut. "Split
+// upcoming" and "Streaming style" changed nothing: the episode that had not yet aired
+// vanished from the screen instead of going to the end or to "Proximos episodios". The
+// web does not have this problem because its slice is 300 (CW_MAX_VISIBLE_ITEMS);
+// here the row is 12, so the future ones get up to a third of it (minimum 1).
+// A place the future ones do not use goes to the aired ones, and vice versa.
 void cwo_corte(int principal, int nFut, int max, int *nPrincipal, int *nFuturos);
 
-// --- Datas de estreia (escritas por trakt.c, lidas por descoberta.c) --------
-// `id` e o composto "tt123:2:5". Chamada de varios fios do enfeite ao mesmo
-// tempo; protegida por trava.
+// --- Premiere dates (written by trakt.c, read by descoberta.c) --------------
+// `id` is the composite "tt123:2:5". Called from several decoration threads at the
+// same time; protected by a lock.
 void      cwo_marcar_estreia(const char *id, long long ms);
-long long cwo_estreia(const char *id);   // CWO_SEM_DATA se nao registrada
+long long cwo_estreia(const char *id);   // CWO_SEM_DATA if not recorded
 
-// --- Quem esta na fileira de futuros (escrito por descoberta.c, lido pela home)
-// montarContinuar decide UMA vez quem e futuro e publica os ids aqui antes de
-// publicar a fileira; a home so pergunta. Duas decisoes (uma na montagem, outra
-// no desenho) poderiam discordar na virada da estreia.
+// --- Who is in the future row (written by descoberta.c, read by the home) ----
+// montarContinuar decides ONCE who is future and publishes the ids here before
+// publishing the row; the home only asks. Two decisions (one in the assembly, another
+// in the draw) could disagree at the turn of the premiere.
 void cwo_publicar_futuros(const char *const *ids, int n);
 int  cwo_e_futuro(const char *id);
-// Sobe quando o CONJUNTO muda. A home a poe no hash das fileiras: a lista
-// publicada pode ser identica (mesmos ids, mesma ordem) e so a divisao mudar —
-// uma estreia que passou, por exemplo —, e sem este termo o guarda de
-// sincronizarFileiras achava que nada tinha mudado.
+// Goes up when the SET changes. The home puts it in the rows' hash: the published
+// list may be identical (same ids, same order) and only the split change —
+// a premiere that passed, for example —, and without this term the guard in
+// sincronizarFileiras thought nothing had changed.
 unsigned cwo_revisao(void);
 
-// --- O rotulo do card futuro ------------------------------------------------
-// O card de "Proximos episodios" dizia "A seguir", igual ao episodio que ja
-// foi ao ar e pode tocar agora — e o hero, "A SEGUIR" (C9 do dono, Brothers
-// T1E6, 24/09). O futuro diz QUANDO: "Estreia 21 out" / "Airs Oct 21".
-// Esta e so a data: "21 out" (PT) / "Oct 21" (EN), com o ano quando nao e o
-// de `agoraMs` ("21 out 2027" / "Oct 21, 2027"); `maiusc` para o hero
-// ("21 OUT"). Dia pelo calendario UTC. Devolve 0, com dst vazio, sem data.
+// --- The future card's label ------------------------------------------------
+// The "Proximos episodios" card said "A seguir", just like the episode that has already
+// aired and can play now — and the hero, "A SEGUIR" (owner's C9, Brothers
+// S1E6, 24/09). The future one says WHEN: "Estreia 21 out" / "Airs Oct 21".
+// This is only the date: "21 out" (PT) / "Oct 21" (EN), with the year when it is not
+// `agoraMs`'s ("21 out 2027" / "Oct 21, 2027"); `maiusc` for the hero
+// ("21 OUT"). Day by UTC calendar. Returns 0, with dst empty, without a date.
 int cwo_data_curta(long long estreiaMs, long long agoraMs, int ingles, int maiusc,
                    char *dst, size_t cap);
 

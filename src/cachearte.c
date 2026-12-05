@@ -305,13 +305,13 @@ static int idb_read(const char *url, int variant, unsigned char **bytes, long *n
   }
 }
 
-// SAMSUNG 1.4.3: O CACHE DE ARTE NO INDEXEDDB FICA DESLIGADO (NV_CACHEARTE_IDB=0).
-// Cada leitura passava pelo fio principal (MAIN_THREAD_ASYNC_EM_ASM) e esperava
-// ate 1,5 s num fio de rede; as leituras e gravacoes ainda entram na fila unica
-// A.enqueue. Nos logs da 1.4.2 (Tizen, 612 downloads) a rede mediana era 268 ms
-// e o fetch inteiro 1564 ms; a fila de rede subiu de 446 ms (1.4.1) para 3 s de
-// mediana e 15,6 s no p90 (#114). Sem ele a arte volta ao caminho da 1.4.1:
-// rede com o cache HTTP do proprio navegador.
+// SAMSUNG 1.4.3: THE ART CACHE IN INDEXEDDB STAYS OFF (NV_CACHEARTE_IDB=0).
+// Each read went through the main thread (MAIN_THREAD_ASYNC_EM_ASM) and waited
+// up to 1.5 s on a network thread; reads and writes still enter the single queue
+// A.enqueue. In the 1.4.2 logs (Tizen, 612 downloads) the median network was 268 ms
+// and the whole fetch 1564 ms; the network queue went up from 446 ms (1.4.1) to a 3 s
+// median and 15.6 s at p90 (#114). Without it the art goes back to the 1.4.1 path:
+// network with the browser's own HTTP cache.
 #ifndef NV_CACHEARTE_IDB
 #define NV_CACHEARTE_IDB 0
 #endif
@@ -498,17 +498,17 @@ void cachearte_limite_bytes(long bytes) {
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-/* NOME DO ARQUIVO CALCULADO UMA VEZ, NA CRIACAO DO PINO (22/09/2026).
+/* FILE NAME COMPUTED ONCE, AT PIN CREATION (22/09/2026).
  *
- * A versao anterior recalculava o FNV da URL de CADA pino para CADA arquivo
- * da pasta: atualizarInventarioNativo (tex_cache.c) varria o diretorio e
- * chamava cachearte_nativo_essencial por arquivo, que andava a lista de pinos
- * inteira fazendo hash. Com 3309 arquivos e ~500 pinos da home isso e 1,6
- * milhao de hashes de ~100 bytes, duas vezes por download e sob discoMtx.
- * MEDIDO no Mac (tests/texlento.c, 3000 arquivos, 500 pinos, disco
- * instantaneo): 447 ms por download so disso; na C9, ~10x mais lenta, e o
- * piso de ~3,9 s de persist_ms que o log mostrava em todo fetch http.
- * Aqui o nome fica no pino e a comparacao e um strcmp de 13 bytes. */
+ * The previous version recomputed the FNV of the URL of EACH pin for EACH file
+ * in the folder: atualizarInventarioNativo (tex_cache.c) swept the directory and
+ * called cachearte_nativo_essencial per file, which walked the whole pin list
+ * hashing. With 3309 files and ~500 home pins that is 1.6
+ * million hashes of ~100 bytes, twice per download and under discoMtx.
+ * MEASURED on the Mac (tests/texlento.c, 3000 files, 500 pins, instant
+ * disk): 447 ms per download from that alone; on the C9, ~10x slower, and it is
+ * the ~3.9 s floor of persist_ms that the log showed on every http fetch.
+ * Here the name stays on the pin and the comparison is a 13-byte strcmp. */
 typedef struct NativePin {
   char *url; char name[32]; unsigned long h;
   int group, essential, inUse; struct NativePin *next;
@@ -525,7 +525,7 @@ static unsigned long native_hash(const char *url) {
   for (; *p; p++) { h ^= (unsigned char)*p; h *= 16777619UL; }
   return h;
 }
-/* Mesmo nome que nomeDeCache (tex_cache.c) da: hash de 8 hex + extensao. */
+/* Same name that nomeDeCache (tex_cache.c) gives: 8-hex hash + extension. */
 static void native_name(const char *url, char *name, size_t cap) {
   unsigned long h = native_hash(url); const char *dot = strrchr(url, '.'); char ext[8] = ".jpg";
   if (dot && strlen(dot) <= 5 && !strchr(dot, '/')) snprintf(ext, sizeof ext, "%s", dot);
@@ -545,16 +545,16 @@ static NativePin *native_find(const char *url, int group, int create) {
   p->next = s_pins; s_pins = p; return p;
 }
 
-/* INDICE EM MEMORIA DA PASTA DE CACHE (22/09/2026).
+/* IN-MEMORY INDEX OF THE CACHE FOLDER (22/09/2026).
  *
- * Antes cada download relia a pasta inteira: prepararDisco -> readdir+lstat de
- * todos os arquivos, e de novo depois da gravacao, sempre sob discoMtx. Com
- * 3309 arquivos no eMMC da C9 isso segurava a trava por segundos, e o acerto de
- * disco dos OUTROS fios (garantirLocal, inclusive a chamada que o fio de decode
- * faz) esperava na mesma trava: `phase=disk-cache cache_ms=4568` e `ler 4479`.
- * Agora a pasta e lida UMA vez por sessao, num fio proprio, e daqui em diante
- * so o fio de gravacao, a poda e a invalidacao mexem no indice, em O(1).
- * A trava do indice so cobre operacoes de memoria: nenhum I/O e feito com ela. */
+ * Before, each download re-read the whole folder: prepararDisco -> readdir+lstat of
+ * all the files, and again after writing, always under discoMtx. With
+ * 3309 files on the C9's eMMC this held the lock for seconds, and the disk touch of the OTHER
+ * threads (garantirLocal, including the call the decode thread
+ * makes) waited on the same lock: `phase=disk-cache cache_ms=4568` and `ler 4479`.
+ * Now the folder is read ONCE per session, on its own thread, and from here on
+ * only the write thread, the prune and the invalidation touch the index, in O(1).
+ * The index lock only covers memory operations: no I/O is done with it held. */
 typedef struct NvEnt { char nome[24]; long bytes; long uso; struct NvEnt *prox; } NvEnt;
 #define NV_IDX_BALDES 4096
 static pthread_mutex_t s_idx_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -600,9 +600,9 @@ static int native_image_name(const char *name) {
   return !strcmp(p, ".jpg") || !strcmp(p, ".jpeg") || !strcmp(p, ".png") ||
          !strcmp(p, ".webp") || !strcmp(p, ".gif");
 }
-/* A UNICA VARREDURA DA SESSAO. Roda sem trava nenhuma durante o readdir/lstat;
- * so a insercao pega s_idx_mtx, e com "nao substituir": o que o fio de
- * gravacao registrou enquanto isto rodava e mais novo que o lstat daqui. */
+/* THE SESSION'S ONLY SWEEP. Runs with no lock at all during readdir/lstat;
+ * only the insertion takes s_idx_mtx, and with "do not replace": what the write
+ * thread registered while this was running is newer than the lstat here. */
 void cachearte_nativo_indice_construir(void) {
   char dir[512]; DIR *d; struct dirent *e; int esperado = 0; long n = 0, b = 0;
   if (!atomic_compare_exchange_strong(&s_idx_estado, &esperado, 1)) return;
@@ -637,7 +637,7 @@ void cachearte_nativo_indice_remover(const char *path) {
   atomic_store(&s_idx_bytes_pub, s_idx_bytes);
   pthread_mutex_unlock(&s_idx_mtx);
 }
-/* Acerto de disco: o LRU passa a ver o uso sem nenhuma escrita no eMMC. */
+/* Disk touch: the LRU now sees usage without any write to the eMMC. */
 void cachearte_nativo_indice_tocar(const char *path) {
   NvEnt *x;
   if (!path) return;
@@ -653,11 +653,11 @@ static int cand_ordem(const void *a, const void *b) {
   if (x->uso != y->uso) return x->uso < y->uso ? -1 : 1;
   return strcmp(x->nome, y->nome);
 }
-/* PODA PELO INDICE, com a mesma politica de nv_cache_podar (mais velho
- * primeiro, folga de 25%, reserva de espaco livre, protegidos ficam). A copia
- * dos candidatos e feita sob s_idx_mtx; o unlink e o callback de protecao,
- * que pega a trava das texturas, rodam sem ela. So o fio de gravacao chama
- * isto no caminho normal. */
+/* PRUNING BY THE INDEX, with the same policy as nv_cache_podar (oldest
+ * first, 25% slack, free-space reserve, protected ones stay). The copy
+ * of the candidates is made under s_idx_mtx; the unlink and the protection callback,
+ * which takes the textures lock, run without it. Only the write thread calls
+ * this in the normal path. */
 long cachearte_nativo_podar(long entrada, long teto, uint64_t reserva, int forcar,
                             NvCacheProtegido protegido, void *ctx) {
   static pthread_mutex_t so_uma = PTHREAD_MUTEX_INITIALIZER;
@@ -665,7 +665,7 @@ long cachearte_nativo_podar(long entrada, long teto, uint64_t reserva, int forca
   long total, alvo = teto, apagados = 0, liberados = 0;
   NvCand *lista = NULL; size_t n = 0, i;
   if (!cachearte_nativo_indice_pronto()) return 0;
-  if (pthread_mutex_trylock(&so_uma)) return 0;   /* outra poda ja esta nisso */
+  if (pthread_mutex_trylock(&so_uma)) return 0;   /* another prune is already on it */
   pthread_mutex_lock(&s_native_mtx);
   snprintf(dir, sizeof dir, "%s", s_native_dir);
   pthread_mutex_unlock(&s_native_mtx);
@@ -759,11 +759,11 @@ void cachearte_limpar_referencias_grupo(int grupo) {
   }
   pthread_mutex_unlock(&s_native_mtx);
 }
-/* INVENTARIO SEM VARRER A PASTA. Itens e bytes vem do indice; "essenciais
- * presentes" e uma consulta ao indice por pino essencial, O(pinos). A pasta so
- * e lida se o indice ainda nao existe, e ai num fio proprio, uma vez. Antes
- * main.c pedia isto a cada 3 s e cada pedido criava um fio que relia 3309
- * arquivos no eMMC e fazia o hash de todos os pinos por arquivo. */
+/* INVENTORY WITHOUT SWEEPING THE FOLDER. Items and bytes come from the index; "essential
+ * present" is an index query per essential pin, O(pins). The folder is only
+ * read if the index does not exist yet, and then on its own thread, once. Before,
+ * main.c asked for this every 3 s and each request created a thread that re-read 3309
+ * files on the eMMC and hashed all the pins per file. */
 static void publicar_inventario(void) {
   NativePin *p; long essential = 0;
   pthread_mutex_lock(&s_native_mtx);
@@ -804,8 +804,8 @@ void cachearte_estatisticas(NvCacheArteStats *out) {
   NativePin *p;
   long expected = 0;
   if (!out) return;
-  /* Deduplica por nome de arquivo (o hash compara primeiro): o mesmo arquivo
-   * pinado pela home e pelo perfil conta uma vez, como antes. */
+  /* Deduplicates by file name (the hash compares first): the same file
+   * pinned by the home and by the profile counts once, as before. */
   pthread_mutex_lock(&s_native_mtx);
   for (p = s_pins; p; p = p->next) if (p->essential) {
     NativePin *prior; int first = 1;

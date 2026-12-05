@@ -1,11 +1,11 @@
 #!/bin/bash
-# Home com cada combinacao de "Background do hero" x "Destaque com outra
-# arte", em BMP. Nao entra na suite (tools/testa-tudo.sh pula *_shot.sh):
-# precisa de janela GL, de REDE (metahub, TMDB, Trakt) e de olho humano.
+# Home with each combination of "Background do hero" x "Destaque com outra
+# arte", as BMP. It is not in the suite (tools/testa-tudo.sh skips *_shot.sh):
+# it needs a GL window, the NETWORK (metahub, TMDB, Trakt) and a human eye.
 #
-# As chaves do TMDB e do Trakt saem do local.properties do app web pelo
-# tools/env.sh, como em tools/mac.sh — sem elas as fontes virtuais falham e a
-# captura mostra a reserva (o que tambem e um caso valido de olhar).
+# The TMDB and Trakt keys come from the web app's local.properties through
+# tools/env.sh, as in tools/mac.sh — without them the virtual sources fail and the
+# capture shows the fallback (which is also a valid case to look at).
 #
 #   bash tests/heroarte_shot.sh /tmp/nuvio-heroarte
 set -eu

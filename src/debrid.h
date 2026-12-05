@@ -1,87 +1,101 @@
-// Resolucao LOCAL de torrent via debrid (Real-Debrid, TorBox, Premiumize),
-// directDebridResolver.js do app web.
+// LOCAL torrent resolution via debrid (Real-Debrid, TorBox, Premiumize),
+// directDebridResolver.js of the web app.
 //
-// Addons como Torrentio/Comet sem chave de debrid na URL devolvem streams so
-// com `infoHash`, sem `url`. O web pega a chave de debrid da CONTA
-// (sync_pull_provider_credentials, provider "debrid:realdebrid") e transforma
-// o hash num link direto na hora de tocar. Sem isto o app nativo descartava
-// todos esses streams e a lista vinha vazia — "addon streams don't work".
+// Addons like Torrentio/Comet without a debrid key in the URL return streams
+// with only `infoHash`, no `url`. The web app takes the debrid key from the
+// ACCOUNT (sync_pull_provider_credentials, provider "debrid:realdebrid") and
+// turns the hash into a direct link at play time. Without this the native
+// app discarded all those streams and the list came back empty — "addon
+// streams don't work".
 //
-// TRES SERVICOS: Real-Debrid, TorBox e Premiumize. Ate a 1.3.12 so o primeiro
-// tinha resolvedor, e quem tinha outro via "servico sem resolvedor aqui" no
-// log e depois perdia TODAS as fontes do torrent ("145 torrents sem debrid
-// descartados") — 13 das 26 pessoas cujo registro chegou dessa versao.
+// THREE SERVICES: Real-Debrid, TorBox and Premiumize. Up to 1.3.12 only the
+// first had a resolver, and anyone with another one saw "servico sem
+// resolvedor aqui" in the log and then lost ALL the torrent's sources ("145
+// torrents sem debrid descartados") — 13 of the 26 people whose report came
+// from that version.
 //
-// Regra do AUTOMATICO: so resolve o que JA ESTA EM CACHE no servico. Mandar
-// o servico comecar a baixar e ficar esperando nao e "tocar agora", e a TV
-// ficaria parada num fio de rede sem nada para mostrar. A escolha MANUAL de
-// um torrent fora de cache e a excecao: debrid_resolver_escolhido.
+// AUTOMATIC rule: only resolve what is ALREADY CACHED on the service.
+// Telling the service to start downloading and then waiting is not "play
+// now", and the TV would sit on a network thread with nothing to show. The
+// MANUAL choice of a non-cached torrent is the exception:
+// debrid_resolver_escolhido.
 #ifndef NV_DEBRID_H
 #define NV_DEBRID_H
 
-// Chave vinda da conta. `servico` e o sufixo de "debrid:<servico>":
-// realdebrid/real-debrid, torbox e premiumize (com ou sem hifen). Uma chave
-// por servico; chamar de novo para outro servico NAO apaga a anterior.
+// Key coming from the account. `servico` is the suffix of
+// "debrid:<servico>": realdebrid/real-debrid, torbox and premiumize (with or
+// without hyphen). One key per service; calling again for another service
+// does NOT erase the previous one.
 void debrid_definir_chave(const char *servico, const char *chave);
-int  debrid_ativo(void);          // ha chave de um servico que sabemos resolver
+int  debrid_ativo(void);          // there is a key for a service we know how to resolve
 void debrid_esquecer(void);       // logout
 
-// Episodio alvo da proxima resolucao (0,0 = filme). Serve para escolher o
-// arquivo certo dentro de um torrent de temporada inteira.
+// Target episode of the next resolution (0,0 = movie). Used to pick the
+// right file inside a full-season torrent.
 void debrid_definir_episodio(int temporada, int episodio);
 
-// BLOQUEIA. Devolve 1 e grava em `url` um link direto que toca; 0 se nao deu.
-// So conteudo EM CACHE: e o caminho da escolha AUTOMATICA.
+// BLOCKS. Returns 1 and writes into `url` a direct link that plays; 0 if it
+// didn't work out. CACHED content only: it is the path of the AUTOMATIC
+// choice.
 int  debrid_resolver(const char *infoHash, int fileIdx, char *url, unsigned n);
 
-// A PESSOA ESCOLHEU ESTE TORRENT NA FOLHA — e ai a regra "so o que esta em
-// cache" nao vale mais. E o "P2P" do TorBox: o torrent fora de cache que o
-// servico baixa por P2P. No Stremio/Nuvio oficial, escolher um desses manda o
-// servico baixar (o addon abre um link que faz o createtorrent) e toca quando
-// termina; aqui, ate esta correcao, o TorBox respondia "fora de cache" e a
-// fonte simplesmente nao tocava — e a escolha manual nem chegava ao debrid
-// (ver stream_resolver_escolhida em streams.h).
+// THE USER PICKED THIS TORRENT IN THE SHEET — and then the "only what is
+// cached" rule no longer applies. It is TorBox's "P2P": the non-cached
+// torrent that the service downloads via P2P. In official Stremio/Nuvio,
+// picking one of these tells the service to download (the addon opens a link
+// that does the createtorrent) and plays when it finishes; here, until this
+// fix, TorBox answered "not cached" and the source simply didn't play — and
+// the manual choice didn't even reach debrid (see stream_resolver_escolhida
+// in streams.h).
 //
-// Primeiro tenta como debrid_resolver (em cache em QUALQUER servico com
-// chave — cacheado no Premiumize nao manda o TorBox baixar). Nao havendo,
-// pede ao TorBox para BAIXAR (createtorrent SEM add_only_if_cached) e olha o
-// progresso por uns segundos; o Real-Debrid ja comeca a baixar no addMagnet.
-//   1               -> `url` pronta, toca
-//   DEBRID_BAIXANDO -> o servico esta baixando: `servico` recebe o nome
-//                      ("TorBox") e `*pct` o progresso 0-100 (-1 se nao sabe).
-//                      O torrent fica na conta; escolher de novo depois toca.
-//   0               -> nao deu (sem chave, conta recusou, sem video)
+// First it tries as debrid_resolver (cached on ANY service with a key —
+// cached on Premiumize doesn't make TorBox download). Failing that, it asks
+// TorBox to DOWNLOAD (createtorrent WITHOUT add_only_if_cached) and watches
+// the progress for a few seconds; Real-Debrid already starts downloading in
+// addMagnet.
+//   1               -> `url` ready, plays
+//   DEBRID_BAIXANDO -> the service is downloading: `servico` receives the name
+//                      ("TorBox") and `*pct` the 0-100 progress (-1 if
+//                      unknown). The torrent stays in the account; picking
+//                      it again later plays it.
+//   0               -> didn't work (no key, account refused, no video)
 #define DEBRID_BAIXANDO 2
 int  debrid_resolver_escolhido(const char *infoHash, int fileIdx, char *url,
                                unsigned n, char *servico, unsigned ns, int *pct);
 
-// Quantos torrents a busca atual achou FORA DE CACHE (o automatico nao os
-// toca). Zera em debrid_nova_busca. Serve ao cartao de "nenhuma fonte serve"
-// dizer que ha torrent a baixar e que a folha manda baixar.
+// How many torrents the current search found NOT CACHED (the automatic path
+// doesn't play them). Reset in debrid_nova_busca. Lets the "no source works"
+// card say there is a torrent to download and that the sheet sends the
+// download.
 int  debrid_fora_de_cache(void);
 
-// UMA BUSCA DE FONTES COMECOU (addons_buscar). Esquece as recusas de CONTA da
-// busca anterior: a proxima busca volta a tentar todo servico com chave.
+// A SOURCE SEARCH HAS STARTED (addons_buscar). Forgets the ACCOUNT refusals
+// of the previous search: the next search tries every service with a key
+// again.
 //
-// Por que existe (registro 1541, webOS 1.4.0): o TorBox devolveu HTTP 403 no
-// createtorrent para 8 torrents seguidos da MESMA busca. Erro de conta (plano,
-// limite, chave) nao muda de um torrent para o outro — cada tentativa a mais
-// era uma viagem de ate 15 s e a mesma linha no log. Ver debrid.c.
+// Why it exists (record 1541, webOS 1.4.0): TorBox returned HTTP 403 on
+// createtorrent for 8 consecutive torrents of the SAME search. An account
+// error (plan, limit, key) doesn't change from one torrent to the next —
+// each extra attempt was a trip of up to 15 s and the same line in the log.
+// See debrid.c.
 void debrid_nova_busca(void);
 
-// O servico que recusou pela CONTA nesta busca, como texto curto
-// ("TorBox 403"). Devolve 1 e escreve em `dst` quando houve; 0 se nao. Serve a
-// quem mostra "nenhuma fonte serve" dizer a causa em vez da frase generica.
+// The service that refused because of the ACCOUNT in this search, as short
+// text ("TorBox 403"). Returns 1 and writes to `dst` when there was one; 0 if
+// not. Lets whoever shows "no source works" state the cause instead of the
+// generic phrase.
 int  debrid_recusa(char *dst, unsigned n);
 
-// CONTA SEM PLANO (TorBox PLAN_RESTRICTED_FEATURE, Premiumize "Account not
-// premium."): o servico fica fora pela SESSAO, nao so pela busca. Ver debrid.c.
-//   debrid_eh_sem_plano    — a resposta (status + corpo) diz isso?
-//   debrid_sem_plano       — mascara dos servicos com chave nesse estado
-//   debrid_sem_plano_novo  — a mesma mascara, mas so dos que ainda nao foram
-//                            avisados; marca como avisados (um aviso por sessao)
-//   debrid_sem_plano_frase — a frase curta em portugues (chave de i18n) para a
-//                            mascara, ou NULL se ela for 0
+// ACCOUNT WITHOUT A PLAN (TorBox PLAN_RESTRICTED_FEATURE, Premiumize "Account
+// not premium."): the service is out for the SESSION, not just the search.
+// See debrid.c.
+//   debrid_eh_sem_plano    — does the response (status + body) say so?
+//   debrid_sem_plano       — mask of the services with a key in that state
+//   debrid_sem_plano_novo  — the same mask, but only for those not yet
+//                            warned about; marks them as warned (one warning
+//                            per session)
+//   debrid_sem_plano_frase — the short phrase in Portuguese (i18n key) for
+//                            the mask, or NULL if it is 0
 int  debrid_eh_sem_plano(int st, const char *corpo);
 int  debrid_sem_plano(void);
 int  debrid_sem_plano_novo(void);

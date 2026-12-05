@@ -11,7 +11,7 @@ OUT=build/tizen-globalthis-test
 RUNNER=tests/tizen-globalthis-runner.cjs
 mkdir -p "$OUT"
 
-# sem = glue sem o polyfill (tira a linha 1 se for ele); com = polyfill + sem.
+# sem = glue without the polyfill (drops line 1 if it is the polyfill); com = polyfill + sem.
 if head -n 1 "$GLUE" | grep -q 'nuvio:globalThis'; then
   tail -n +2 "$GLUE" > "$OUT/sem.js"
 else
@@ -28,7 +28,7 @@ for modo in pagina worker; do
   grep -q 'ReferenceError: globalThis is not defined' "$OUT/sem-$modo.log"
   echo "sem polyfill, $modo: $(cat "$OUT/sem-$modo.log")"
 
-  # Controle: o mesmo arquivo num motor com globalThis nao da esse erro.
+  # Control: the same file on an engine with globalThis does not give this error.
   node "$RUNNER" "$OUT/sem.js" "$modo" --moderno > "$OUT/moderno-$modo.log" 2>&1
   echo "sem polyfill, $modo, node $(node -v): $(cat "$OUT/moderno-$modo.log")"
 
@@ -37,7 +37,7 @@ for modo in pagina worker; do
   echo "com polyfill, $modo: $(cat "$OUT/com-$modo.log")"
 done
 
-# O artefato de verdade tem de trazer o polyfill (tools/tizen.sh).
+# The real artifact must carry the polyfill (tools/tizen.sh).
 if ! head -n 1 "$GLUE" | grep -q 'nuvio:globalThis'; then
   echo "FAIL: $GLUE nao comeca pelo polyfill; rode tools/tizen.sh" >&2
   exit 1

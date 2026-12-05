@@ -1,18 +1,18 @@
-// #129: IDIOMA DE LEGENDA E AUDIO ESCOLHIDO NA TV SOBREVIVE AO ARRANQUE.
+// #129: SUBTITLE AND AUDIO LANGUAGE CHOSEN ON THE TV SURVIVES STARTUP.
 //
-// O relato: "escolhi ingles para legenda e audio, saio dos ajustes e nao
-// fica salvo; o filme seguinte nao liga a legenda em ingles". O ajustes.txt
-// recebia "legendaIdioma 3" certinho — quem perdia era a LEITURA.
-// ajustes_dir le o arquivo passando cada valor por limita(), que para as duas
-// linhas de idioma consulta nValores() -> nLingua. E nLingua so era
-// preenchido por rotulosDeIdioma(), chamado DEPOIS do laco de leitura: no
-// arranque a lista tinha "1 valor", todo indice >= 1 era recusado como fora
-// da faixa, e a legenda voltava a "Da conta" e o audio ao "Original".
+// The report: "I chose English for subtitles and audio, I leave settings and it
+// is not saved; the next movie does not turn on the English subtitle". The ajustes.txt
+// received "legendaIdioma 3" just fine — what lost it was the READING.
+// ajustes_dir reads the file passing each value through limita(), which for the two
+// language lines consults nValores() -> nLingua. And nLingua was only
+// filled in by rotulosDeIdioma(), called AFTER the read loop: at
+// startup the list had "1 value", every index >= 1 was refused as out of
+// range, and the subtitle went back to "Da conta" and the audio to "Original".
 //
-// Este teste grava o arquivo como gravar() gravaria, le com ajustes_dir num
-// processo que nunca abriu a tela de Ajustes (nLingua zerado, igual ao
-// arranque) e confere o indice E o que chega em linguas.c, que e o que o
-// player consulta (ling_legenda/ling_audio).
+// This test writes the file as gravar() would write it, reads with ajustes_dir in
+// a process that never opened the Settings screen (nLingua zeroed, same as
+// startup) and checks the index AND what reaches linguas.c, which is what the
+// player consults (ling_legenda/ling_audio).
 #include "../src/ajustes.c"
 #include <assert.h>
 #include <unistd.h>
@@ -28,7 +28,7 @@ int main(void) {
     if (!strcmp(ling_opcao_codigo(i), "es")) es = i;
   }
   assert(en > 1 && es > 1);
-  assert(nLingua == 0);   // o estado do arranque: a tela nunca abriu
+  assert(nLingua == 0);   // the startup state: the screen never opened
 
   snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dir);
   f = fopen(caminho, "w");
@@ -44,8 +44,8 @@ int main(void) {
   assert(ling_favoritos_mascara() == 1);
   assert(ling_legenda_visivel("pt-BR") && !ling_legenda_visivel("pt-PT"));
 
-  // A conta com outro idioma nao desfaz a escolha desta TV (linguas.c: a
-  // local ganha). E o blob da linha "[ajustes] idiomas da conta" do relato.
+  // The account with another language does not undo this TV's choice (linguas.c: the
+  // local one wins). It is the blob of the "[ajustes] idiomas da conta" line in the report.
   ajustes_aplicar_blob("{\"features\":{\"player_settings\":{"
     "\"subtitle_preferred_language\":{\"type\":\"string\",\"value\":\"pt-br\"},"
     "\"preferred_audio_language\":{\"type\":\"string\",\"value\":\"\"}}}}");
@@ -54,16 +54,16 @@ int main(void) {
   assert(!strcmp(ling_legenda(), "en"));
   assert(!strcmp(ling_audio(), "es"));
 
-  // ABRIR A TELA DE AJUSTES nao zera a escolha (#129, a causa de campo):
-  // conferirPadroes comparava o idioma contra o n=2 da tabela e voltava tudo
-  // a "Da conta" — "padrao fora da lista em 4 (\"Idioma do áudio\")".
+  // OPENING THE SETTINGS SCREEN does not zero the choice (#129, the field cause):
+  // conferirPadroes compared the language against the table's n=2 and reset everything
+  // to "Da conta" — "padrao fora da lista em 4 (\"Idioma do áudio\")".
   ajustes_iniciar();
   assert(valor[AJ_LEG_LINGUA] == en);
 
-  // A modal de favoritos acumula escolhas e so salva ao concluir.
+  // The favorites modal accumulates choices and only saves on finishing.
   favoritosAberto = 1;
   favoritosTemp = ling_favoritos_mascara();
-  favoritosFoco = 2; // ingles, depois do portugues brasileiro
+  favoritosFoco = 2; // English, after Brazilian Portuguese
   eventoFavoritos(SDLK_RETURN);
   assert(ling_favoritos_mascara() == 1);
   favoritosFoco = ling_favorito_n() + 1;
@@ -74,7 +74,7 @@ int main(void) {
   ajustes_iniciar();
   assert(valor[AJ_LEG_LINGUA] == en);
 
-  // O que ficou em disco continua sendo a escolha, para o proximo arranque.
+  // What stayed on disk is still the choice, for the next startup.
   { char linha[96]; int achouLeg = 0, achouFav = 0;
     f = fopen(caminho, "r");
     assert(f);

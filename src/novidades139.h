@@ -1,5 +1,5 @@
-// Cartao de NOVIDADES DA 1.3.9 — uma pagina: fundos do Xperience, abas da
-// colecao e a Samsung sem engasgo ao rolar. Ver novidades139.c.
+// WHAT'S NEW IN 1.3.9 card — one page: Xperience backgrounds, collection
+// tabs and Samsung without stutter when scrolling. See novidades139.c.
 #ifndef NV_NOVIDADES139_H
 #define NV_NOVIDADES139_H
 #include <SDL2/SDL.h>

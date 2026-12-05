@@ -1,16 +1,16 @@
-// DUBLE DE webapis.avplay para o alvo Tizen.
+// DOUBLE FOR webapis.avplay for the Tizen target.
 //
-// Nao ha TV Samsung nesta bancada e webapis.avplay nao existe no Chrome, entao
-// o video_tizen.c nunca tinha sido EXECUTADO — so compilado. Este duble nao
-// prova que o video toca; prova que o app fala com o AVPlay na ORDEM e com os
-// ARGUMENTOS que a Samsung documenta. E o que da para verificar aqui.
+// There is no Samsung TV on this bench and webapis.avplay doesn't exist in Chrome, so
+// video_tizen.c had never been EXECUTED — only compiled. This double doesn't
+// prove the video plays; it proves the app talks to AVPlay in the ORDER and with the
+// ARGUMENTS Samsung documents. It is what can be verified here.
 (function () {
-  // SO NO FIO PRINCIPAL. O --pre-js e prependado ao glue do Emscripten, e esse
-  // mesmo glue roda DENTRO DE CADA WORKER de pthread — onde `window` nao
-  // existe. A primeira versao disto referenciava `window` direto e derrubava
-  // todos os workers com "Uncaught ReferenceError: window is not defined" no
-  // arranque; o app nao chegava a desenhar um quadro e o teste parecia nao
-  // fazer nada. O duble so faz sentido onde o DOM existe.
+  // ONLY ON THE MAIN THREAD. --pre-js is prepended to Emscripten's glue, and that
+  // same glue runs INSIDE EACH pthread WORKER — where `window` doesn't
+  // exist. The first version of this referenced `window` directly and brought down
+  // all the workers with "Uncaught ReferenceError: window is not defined" at
+  // startup; the app never got to draw a frame and the test seemed to do
+  // nothing. The double only makes sense where the DOM exists.
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
   var reg = [];
@@ -64,7 +64,7 @@
     }
   };
   window.__avReg = function () { return reg; };
-  // O listener instalado, para o teste disparar onsubtitlechange (#122).
+  // The installed listener, so the test can fire onsubtitlechange (#122).
   window.__avOuvinte = function () { return ouvinte; };
   window.__avLimpar = function () { reg = []; };
 })();

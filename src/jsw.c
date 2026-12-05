@@ -21,8 +21,8 @@ static void por(Jsw *w, const char *s, size_t n) {
 
 static void porc(Jsw *w, char c) { por(w, &c, 1); }
 
-// Chamado ANTES de todo valor: escreve a virgula que separa do anterior. E a
-// unica virgula do arquivo, e por isso ela nunca sobra no fim de uma lista.
+// Called BEFORE every value: writes the comma that separates it from the previous one. It is the
+// only comma in the file, and that is why it never ends up left over at the end of a list.
 static void separar(Jsw *w) {
   if (w->erro) return;
   if (w->prof > 0 && w->prof <= JSW_PROF) {
@@ -62,11 +62,11 @@ void jsw_obj_fim(Jsw *w) { sairNivel(w, '}'); }
 void jsw_arr_ini(Jsw *w) { entrar(w, '['); }
 void jsw_arr_fim(Jsw *w) { sairNivel(w, ']'); }
 
-// A string em si, SEM passar pelo separador. Existe por causa de um defeito
-// real: jsw_chave separava e depois chamava jsw_str, que separava de novo — e
-// como o primeiro separar ja tinha consumido a marca de "primeiro do nivel", o
-// segundo escrevia uma virgula. O corpo saia como {,"a":1} e o servidor
-// respondia "Empty or invalid json", sem dizer onde.
+// The string itself, WITHOUT going through the separator. It exists because of a real
+// defect: jsw_chave separated and then called jsw_str, which separated again — and
+// since the first separation had already consumed the "first of the level" mark, the
+// second wrote a comma. The body came out as {,"a":1} and the server
+// answered "Empty or invalid json", without saying where.
 static void escreverStr(Jsw *w, const char *s) {
   const unsigned char *p;
   porc(w, '"');
@@ -78,10 +78,10 @@ static void escreverStr(Jsw *w, const char *s) {
       case '\r': por(w, "\\r", 2);  break;
       case '\t': por(w, "\\t", 2);  break;
       default:
-        // Controle abaixo de 0x20 TEM de virar \u00XX; solto, ele torna o
-        // documento invalido e o servidor recusa o corpo inteiro. Acima de
-        // 0x7F o byte passa cru: o conteudo daqui e UTF-8, que e o que o JSON
-        // espera, e escapar byte a byte quebraria os acentos.
+        // A control character below 0x20 MUST become \u00XX; left raw, it makes the
+        // document invalid and the server refuses the whole body. Above
+        // 0x7F the byte passes raw: the content here is UTF-8, which is what JSON
+        // expects, and escaping byte by byte would break the accents.
         if (*p < 0x20) {
           char u[7];
           snprintf(u, sizeof u, "\\u%04x", (unsigned)*p);
@@ -100,8 +100,8 @@ void jsw_str(Jsw *w, const char *s) {
   escreverStr(w, s);
 }
 
-// A chave leva a virgula do nivel; o valor que vem depois dela nao leva outra,
-// e por isso a marca de "primeiro" e reposta logo em seguida.
+// The key carries the level's comma; the value that comes after it does not carry another,
+// and that is why the "first" mark is restored right afterwards.
 void jsw_chave(Jsw *w, const char *nome) {
   separar(w);
   escreverStr(w, nome ? nome : "");
@@ -112,8 +112,8 @@ void jsw_chave(Jsw *w, const char *nome) {
 void jsw_num(Jsw *w, double v) {
   char b[40];
   separar(w);
-  // %.17g reproduz o double exatamente; %g simples arredonda e um progresso de
-  // reproducao volta diferente do que foi enviado.
+  // %.17g reproduces the double exactly; plain %g rounds and a playback
+  // progress comes back different from what was sent.
   snprintf(b, sizeof b, "%.17g", v);
   por(w, b, strlen(b));
 }

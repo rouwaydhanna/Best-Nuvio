@@ -2,87 +2,87 @@
 #define NV_LEGENDA_H
 #include <stddef.h>
 
-// Quantos blocos podem estar no ar AO MESMO TEMPO.
+// How many blocks can be on the air AT THE SAME TIME.
 //
-// SRT nunca precisou disto: um bloco por vez, e o parser antigo devolvia so
-// um. ASS de fansub precisa — a fala embaixo e o letreiro traduzido no alto
-// sao dois eventos SIMULTANEOS, e mostrar so um e exatamente a "metade das
-// falas que some" do relato da issue #92.
+// SRT never needed this: one block at a time, and the old parser returned only
+// one. A fansub ASS does — the line at the bottom and the translated sign at the top
+// are two SIMULTANEOUS events, and showing only one is exactly the "half of the
+// lines that disappear" of the issue #92 report.
 //
-// TRES e nao mais: cada bloco custa ate quatro rasterizacoes de linha, e
-// text.c so rasteriza TXT_POR_QUADRO (4) por quadro. Com tres blocos o pior
-// caso ja leva tres quadros para assentar; com oito, a legenda apareceria
-// visivelmente em pedacos.
+// THREE and not more: each block costs up to four line rasterizations, and
+// text.c only rasterizes TXT_POR_QUADRO (4) per frame. With three blocks the worst
+// case already takes three frames to settle; with eight, the subtitle would appear
+// visibly in pieces.
 #define LEGENDA_SIMULTANEAS 3
 
 typedef struct {
   double inicio, fim;
   char texto[768];
 
-  // --- O QUE O ARQUIVO ASS DIZ SOBRE ESTE BLOCO -----------------------------
+  // --- WHAT THE ASS FILE SAYS ABOUT THIS BLOCK -------------------------------
   //
-  // Tudo aqui nasce ZERADO no caminho SRT/VTT, e o desenho trata zero como
-  // "o arquivo nao disse nada" — e ai quem manda e a preferencia da pessoa.
+  // Everything here is born ZEROED in the SRT/VTT path, and the drawing treats zero as
+  // "the file said nothing" — and then the person's preference rules.
 
-  // Ancora ASS 1..9 (1 = base-esquerda, 5 = meio-centro, 9 = topo-direita).
-  // 0 = o arquivo nao declarou; usa a posicao escolhida na folha de faixas.
+  // ASS anchor 1..9 (1 = bottom-left, 5 = middle-center, 9 = top-right).
+  // 0 = the file did not declare; uses the position chosen in the tracks sheet.
   short an;
   short negrito, italico;
-  // 0xRRGGBB, ou -1 quando o arquivo nao traz cor propria.
+  // 0xRRGGBB, or -1 when the file brings no color of its own.
   int   cor;
-  // \pos(x,y) em unidades de `resX`/`resY`. Negativo = sem \pos.
+  // \pos(x,y) in units of `resX`/`resY`. Negative = no \pos.
   float posX, posY;
-  // PlayResX/PlayResY do cabecalho (0 quando ausente). E a regra de tres que
-  // transforma o \pos do arquivo em pixel de tela: um fansub feito em 1280x720
-  // posiciona em 1280x720, e desenhar isso em 1920 sem converter joga o texto
-  // para a esquerda da tela.
+  // PlayResX/PlayResY from the header (0 when absent). It is the rule of three that
+  // turns the file's \pos into a screen pixel: a fansub made at 1280x720
+  // positions at 1280x720, and drawing that at 1920 without converting throws the text
+  // to the left of the screen.
   float resX, resY;
-  // Ordem de leitura no arquivo. Sobrevive a ordenacao por tempo e serve de
-  // criterio de desempate: dois eventos no mesmo instante empilham na ordem em
-  // que o fansub os escreveu, que e a ordem em que ele pensou a tela.
+  // Reading order in the file. It survives the sort by time and serves as a
+  // tie-breaker: two events at the same instant stack in the order in
+  // which the fansub wrote them, which is the order in which it thought out the screen.
   int   ordem;
 } LegendaCue;
 
-/* OpenSubtitles e desenhado pela UI, acima do plano de video. */
+/* OpenSubtitles is drawn by the UI, above the video plane. */
 void legenda_carregar(const char *url);
 void legenda_desligar(void);
-// Liga com um corpo ja em memoria (parser sincrono). Ver a nota em legenda.c.
+// Turns on with a body already in memory (synchronous parser). See the note in legenda.c.
 void legenda_definir_corpo(const char *corpo);
-/* O mesmo, para o lote seguinte da mesma faixa: sem apagar o quadro. */
+/* The same, for the next batch of the same track: without erasing the frame. */
 void legenda_atualizar_corpo(const char *corpo);
-/* GERACAO DA FAIXA ATIVA. Toda troca de dono da legenda (desligar, carregar,
- * definir) a incrementa. Quem entrega em segundo plano (o mkvass) guarda a
- * geracao que recebeu e entrega COM ela: se a legenda mudou de dono no meio
- * (outra faixa, externa, desligada), o lote e descartado em vez de religar a
- * faixa antiga. definir_se devolve a geracao nova (0 = descartado);
- * atualizar_se devolve 1 quando publicou (mesma geracao, legenda ligada). */
+/* GENERATION OF THE ACTIVE TRACK. Every change of subtitle owner (turn off, load,
+ * define) increments it. Whoever delivers in the background (mkvass) keeps the
+ * generation it received and delivers WITH it: if the subtitle changed owner in the middle
+ * (another track, external, turned off), the batch is discarded instead of turning the
+ * old track back on. definir_se returns the new generation (0 = discarded);
+ * atualizar_se returns 1 when it published (same generation, subtitle on). */
 unsigned legenda_geracao(void);
 int      legenda_ligada_em(unsigned geracao);
 unsigned legenda_definir_corpo_se(const char *corpo, unsigned geracao);
 int      legenda_atualizar_corpo_se(const char *corpo, unsigned geracao);
 int  legenda_texto(double posSeg, int atrasoMs, char *dst, size_t tam);
 
-// Todos os blocos vivos em `posSeg`, ate `max`. Devolve quantos preencheu.
-// Ordem: a do arquivo (ver `ordem`), que e a ordem de empilhamento na tela.
+// All the blocks alive at `posSeg`, up to `max`. Returns how many it filled.
+// Order: the file's (see `ordem`), which is the stacking order on screen.
 int  legenda_cues(double posSeg, int atrasoMs, LegendaCue *dst, int max);
-// Janela navegavel em torno da fala mais proxima de posSeg. `deslocamento`
-// percorre toda a faixa, sem copiar todos os cues para a memoria da UI.
-// `foco` e relativo a dst; `inicio` e o indice absoluto do primeiro cue.
+// Navigable window around the line nearest to posSeg. `deslocamento`
+// runs through the whole track, without copying all the cues to the UI's memory.
+// `foco` is relative to dst; `inicio` is the absolute index of the first cue.
 int  legenda_falas(double posSeg, int deslocamento, LegendaCue *dst, int max,
                    int *foco, int *inicio, int *total);
 
-/* Parser puro, tambem usado pela regressao. O chamador libera *saida.
- * RECONHECE O FORMATO SOZINHO: SRT/VTT pelo "-->" e ASS/SSA pelo cabecalho.
- * Era aqui que todo arquivo .ass morria em silencio — a varredura procurava
- * "-->" e um `Dialogue:` nao tem nenhum, entao um ASS perfeitamente valido
- * devolvia ZERO blocos e a tela ficava sem legenda sem dizer por que. */
+/* Pure parser, also used by the regression. The caller frees *saida.
+ * RECOGNIZES THE FORMAT BY ITSELF: SRT/VTT by the "-->" and ASS/SSA by the header.
+ * This is where every .ass file used to die silently — the scan looked for
+ * "-->" and a `Dialogue:` has none, so a perfectly valid ASS
+ * returned ZERO blocks and the screen had no subtitle without saying why. */
 int legenda_extrair(const char *corpo, LegendaCue **saida);
 
-/* Os dois parsers, expostos para o teste poder cobrir cada um sem depender da
- * heuristica de deteccao. */
+/* The two parsers, exposed so the test can cover each one without depending on the
+ * detection heuristic. */
 int legenda_extrair_srt(const char *corpo, LegendaCue **saida);
 int legenda_extrair_ass(const char *corpo, LegendaCue **saida);
-/* 1 quando o corpo se parece com ASS/SSA. */
+/* 1 when the body looks like ASS/SSA. */
 int legenda_eh_ass(const char *corpo);
 
 #endif

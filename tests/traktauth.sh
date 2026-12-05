@@ -1,12 +1,12 @@
 #!/bin/bash
-# Renovacao proativa do token Trakt. Sem SDL e sem rede: o teste substitui
-# rede_postar_st, dados_* e trakt_* por dubles; js/jsw sao os de verdade.
+# Proactive renewal of the Trakt token. No SDL and no network: the test replaces
+# rede_postar_st, dados_* and trakt_* with doubles; js/jsw are the real ones.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# ${arr[@]+...}: o bash 3.2 do macOS chama "${flags[@]}" de unbound quando o
-# vetor esta vazio e set -u esta ligado.
+# ${arr[@]+...}: macOS's bash 3.2 calls "${flags[@]}" unbound when the vector is
+# empty and set -u is on.
 cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
   tests/traktauth_renov.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
@@ -14,8 +14,8 @@ cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
   -Wall -Wno-deprecated-declarations -Wno-macro-redefined
 /tmp/nuvio-traktauth-tests
 
-# Vinculo por perfil: trakt-p<N>.txt, migracao do trakt.txt antigo so para o
-# perfil 1, troca de perfil com fio no ar. Disco e rede sao dubles em memoria.
+# Per-profile link: trakt-p<N>.txt, migration of the old trakt.txt only to
+# profile 1, profile switch with a thread in the air. Disk and network are in-memory doubles.
 cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
   tests/traktauth_perfil.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \

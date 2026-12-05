@@ -1,5 +1,6 @@
 #!/bin/bash
-# Lista local de salvos (salvos.c) sem SDL, sem rede e sem disco de verdade.
+# Local saved list (salvos.c) without SDL, without network and without a real
+# disk.
 #
 #   bash tests/salvos.sh
 set -eu

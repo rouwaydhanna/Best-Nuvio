@@ -1,18 +1,18 @@
-// PROVA DA ISSUE #42 ("Settings are not getting saved (in player caption
-// settings mainly)"): o estilo de legenda (art/player.txt) era gravado na
-// pasta de ARTE (SDL_GetBasePath()+"art"), nao na de DADOS — main.c so
-// resolvia isso para ajustes.c (ajustes_dir). Numa TV real, sem saida limpa
-// (o processo e MORTO, nao fechado), o que sobrevive e o que foi escrito no
-// diretorio de dados de verdade; a pasta de arte e tratada como cache.
+// PROOF OF ISSUE #42 ("Settings are not getting saved (in player caption
+// settings mainly)"): the caption style (art/player.txt) was saved in the
+// ART folder (SDL_GetBasePath()+"art"), not the DATA one — main.c only
+// resolved that for ajustes.c (ajustes_dir). On a real TV, without a clean exit
+// (the process is KILLED, not closed), what survives is what was written to the
+// real data directory; the art folder is treated as a cache.
 //
-// Este teste roda em DOIS PROCESSOS separados de proposito — "mata o
-// processo e reabre" so prova alguma coisa se for um processo NOVO, com os
-// `static` de player.c todos voltando ao valor inicial. Ver tests/player_prefs.sh.
+// This test runs in TWO separate PROCESSES on purpose — "kill the
+// process and reopen" only proves something if it is a NEW process, with
+// player.c's `static`s all back at their initial value. See tests/player_prefs.sh.
 //
-//   argv[1] == "escrever": abre uma sessao, muda leg_cor/leg_borda, fecha.
-//   argv[1] == "ler":      abre uma sessao NOVA e confere que o ajuste veio
-//                          do arquivo — e que o arquivo esta na pasta de
-//                          DADOS (NUVIO_DADOS), nao na de arte.
+//   argv[1] == "escrever": opens a session, changes leg_cor/leg_borda, closes.
+//   argv[1] == "ler":      opens a NEW session and checks that the setting came
+//                          from the file — and that the file is in the
+//                          DATA folder (NUVIO_DADOS), not the art one.
 #include "player.h"
 #include "video.h"
 #include "catalogo.h"
@@ -32,9 +32,9 @@ int main(int argc, char **argv) {
   assert(argc >= 2);
   assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) == 0);
 
-  // MESMA SEQUENCIA DE main.c: dados_iniciar resolve o diretorio real (honra
-  // NUVIO_DADOS), player_dir recebe dados_dir() com dirArte de reserva —
-  // exatamente as duas linhas acrescentadas em main.c por este conserto.
+  // SAME SEQUENCE AS main.c: dados_iniciar resolves the real directory (honors
+  // NUVIO_DADOS), player_dir receives dados_dir() with dirArte as a fallback —
+  // exactly the two lines added to main.c by this fix.
   dados_iniciar(arte);
   player_dir(dados_dir()[0] ? dados_dir() : arte);
 
@@ -42,20 +42,20 @@ int main(int argc, char **argv) {
   snprintf(caminhoArte,  sizeof caminhoArte,  "%s/player.txt", arte);
 
   if (!strcmp(argv[1], "escrever")) {
-    player_abrir(0, NULL);   // le o arquivo (ainda nao existe: fica no padrao)
+    player_abrir(0, NULL);   // reads the file (it does not exist yet: stays at the default)
     VideoLegendaEstilo *e = player_leg_estilo();
     e->cor = 3;          // azul (VIDEO_LEG_CORES: white,yellow,green,blue,...)
     e->borda = 2;         // sombra
     e->tamanho = 150;
-    e->atrasoMs = 1700;   // so desta reproducao, nunca vai ao arquivo
-    player_leg_estilo_mudou();   // GRAVA — e o que estava indo para a pasta errada
+    e->atrasoMs = 1700;   // only for this playback, never goes to the file
+    player_leg_estilo_mudou();   // WRITES — and it is what was going to the wrong folder
     { FILE *fd = fopen(caminhoDados, "r"); char linha[160];
       assert(fd);
       while (fgets(linha, sizeof linha, fd)) assert(strncmp(linha, "leg_atraso", 10));
       fclose(fd); }
     player_abrir(0, NULL); // outro titulo na mesma execucao
     assert(e->atrasoMs == 0 && e->cor == 3 && e->tamanho == 150);
-    // Simula uma instalacao anterior: a chave velha pode permanecer no disco.
+    // Simulates a previous installation: the old key may remain on disk.
     { FILE *fd = fopen(caminhoDados, "a"); assert(fd);
       fputs("leg_atraso 1700\n", fd); fclose(fd); }
     printf("[teste] gravado: cor=%d borda=%d tamanho=%d\n", e->cor, e->borda, e->tamanho);
@@ -63,8 +63,8 @@ int main(int argc, char **argv) {
   }
 
   if (!strcmp(argv[1], "ler")) {
-    // PROCESSO NOVO: legEstilo volta ao valor de fabrica (120,0,0,3,1,0,0,..)
-    // ate prefsLer() rodar dentro de player_abrir.
+    // NEW PROCESS: legEstilo goes back to the factory value (120,0,0,3,1,0,0,..)
+    // until prefsLer() runs inside player_abrir.
     player_abrir(0, NULL);
     VideoLegendaEstilo *e = player_leg_estilo();
     FILE *fd;

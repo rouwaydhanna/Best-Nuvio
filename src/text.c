@@ -9,61 +9,63 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-// Quantas linhas de texto ficam guardadas ao mesmo tempo.
+// How many lines of text are kept at the same time.
 //
-// 256 chegou ao limite quando a pagina de titulo passou a ter a secao de
-// comentarios: cada cartao sao ~7 linhas (nome, cinco de texto e o rodape) e
-// eles convivem com episodios, elenco, abas, sinopse e as duas linhas de meta.
-// Passando do teto, o LRU despeja linhas que a PROPRIA TELA ainda vai desenhar
-// no mesmo quadro; elas voltam pela fila de TXT_POR_QUADRO, duas por vez, e
-// sao despejadas de novo. E esse laco que aparece como o texto "piscando".
+// 256 hit the limit when the title page gained the comments section: each card
+// is ~7 lines (name, five of text and the footer) and they coexist with
+// episodes, cast, tabs, synopsis and the two meta lines. Past the ceiling, the
+// LRU evicts lines that the SCREEN ITSELF is still going to draw in the same
+// frame; they come back through the TXT_POR_QUADRO queue, two at a time, and are
+// evicted again. It is this loop that shows up as the text "flickering".
 //
-// 512 nao muda o custo de busca (a sondagem parte do hash e para no primeiro
-// buraco) nem o de rasterizacao. Custa memoria de textura para linhas que nao
-// estao na tela — o preco de nao rerasterizar as que estao.
+// 512 does not change the lookup cost (probing starts from the hash and stops
+// at the first hole) nor the rasterization cost. It costs texture memory for
+// lines that are not on screen — the price of not re-rasterizing the ones that
+// are.
 #define MAX_LINHAS 512
 
 typedef struct {
   char chave[288];
-  unsigned long hash;   // FNV-1a da chave, para pular o strcmp
+  unsigned long hash;   // FNV-1a of the key, to skip the strcmp
   TxtLinha linha;
   unsigned long uso;
   unsigned long quadroUso;
   int ocupado;
 } Entrada;
 
-// Fator entre o pixel do BUFFER e o pixel de layout. As fontes sao abertas em
-// `corpo * escala` e a linha cacheada guarda a medida DIVIDIDA por ele, entao
-// todo o resto do app continua medindo em 1920x1080 enquanto o glifo tem a
-// resolucao real da tela.
+// Factor between the BUFFER pixel and the layout pixel. Fonts are opened at
+// `corpo * escala` and the cached line stores the measurement DIVIDED by it, so
+// everything else in the app keeps measuring in 1920x1080 while the glyph has
+// the screen's real resolution.
 //
-// Sem isto o texto era rasterizado a 1080p e ampliado ao dobro na TV 4K — que
-// e exatamente o borrao que o dono viu comparando com o app web, onde o
-// navegador rasteriza no devicePixelRatio.
+// Without this the text was rasterized at 1080p and scaled up 2x on the 4K TV —
+// which is exactly the blur the owner saw comparing with the web app, where the
+// browser rasterizes at devicePixelRatio.
 static float escalaTxt = 1.0f;
 static TTF_Font *fontes[TXT_NFONTES];
 
-// Os arquivos TTF dos quatro pesos, LIDOS UMA VEZ e mantidos vivos enquanto o app
-// vive: as faces do FreeType leem deles sob demanda, entao liberar aqui e
-// leitura de memoria liberada no primeiro glifo novo. Sao ~1,6 MB no total.
-// `donoPeso` marca quais ponteiros sao proprios: pesos que apontam para o mesmo
-// arquivo compartilham o buffer e so um deles libera.
+// The TTF files of the four weights, READ ONCE and kept alive as long as the
+// app lives: the FreeType faces read from them on demand, so freeing here would
+// be reading freed memory at the first new glyph. They are ~1,6 MB in total.
+// `donoPeso` marks which pointers are owned: weights that point to the same
+// file share the buffer and only one of them frees it.
 static unsigned char *bytesPeso[4];
 static size_t         tamPeso[4];
 static int            donoPeso[4];
-// A familia editorial nao segue a escolha de fonte da interface. Os quatro
-// pesos ficam vivos ate txt_encerrar porque as faces SDL_ttf leem o buffer.
+// The editorial family does not follow the interface's font choice. The four
+// weights stay alive until txt_encerrar because the SDL_ttf faces read the
+// buffer.
 static unsigned char *bytesCond[4];
 static size_t         tamCond[4];
-// O RWops de cada estilo. Guardado porque abrimos com freesrc=0 (o buffer e
-// compartilhado, a fonte nao pode fecha-lo) e alguem tem de fechar em
+// Each style's RWops. Kept because we open with freesrc=0 (the buffer is
+// shared, the font cannot close it) and someone has to close it in
 // txt_encerrar.
 static SDL_RWops     *rwFonte[TXT_NFONTES];
 static char baseFontes[512];
 static int fonteAppEscolhida;
 static int fonteAppPronta;
 
-// Le o arquivo inteiro para um buffer novo. NULL se nao abrir.
+// Reads the whole file into a new buffer. NULL if it does not open.
 static unsigned char *lerTudo(const char *caminho, size_t *tam) {
   FILE *f = fopen(caminho, "rb");
   unsigned char *b;
@@ -81,9 +83,9 @@ static unsigned char *lerTudo(const char *caminho, size_t *tam) {
   *tam = (size_t)n;
   return b;
 }
-// As alternativas so sao abertas para os 16 estilos de legenda e sob demanda.
-// Abrir a matriz inteira (todas as familias x todos os estilos do app) gastaria
-// memoria numa TV fraca por uma preferencia que afeta no maximo quatro linhas.
+// The alternatives are only opened for the 16 subtitle styles and on demand.
+// Opening the whole matrix (all families x all of the app's styles) would spend
+// memory on a weak TV for a preference that affects four lines at most.
 #define TXT_LEG_N (TXT_LEG_200 - TXT_LEG_50 + 1)
 static TTF_Font *fontesLegAlt[TXT_FAMILIA_N][TXT_LEG_N];
 static TTF_Font *fontesLegInter[TXT_LEG_N];
@@ -104,28 +106,30 @@ const char *const TXT_FAMILIAS_PT[TXT_FAMILIA_N] = {
 
 static Entrada cache[MAX_LINHAS];
 
-// Quantas linhas NOVAS podem ser rasterizadas por quadro.
+// How many NEW lines can be rasterized per frame.
 //
-// Medido no aparelho: entrar na pagina de detalhe rasteriza 12 linhas de uma
-// vez e custa 12 ms — um quadro inteiro, e o tranco aparece exatamente na
-// transicao que se quer suave. Rasterizar em conta-gotas faz o texto assentar
-// um ou dois quadros depois, o que ninguem ve; o tranco, todo mundo ve.
-// 2 e nao 4: com 4 o pior quadro media 6 ms so de texto, e o objetivo aqui e
-// que NENHUMA parte sozinha coma mais que um terco do quadro.
-// QUATRO, e o numero e MEDIDO e nao escolhido.
+// Measured on the device: entering the detail page rasterizes 12 lines at once
+// and costs 12 ms — a whole frame, and the hitch shows up exactly in the
+// transition that is meant to be smooth. Rasterizing in a trickle makes the
+// text settle one or two frames later, which nobody sees; the hitch, everybody
+// sees.
+// 2 and not 4: with 4 the worst frame measured 6 ms on text alone, and the goal
+// here is that NO part alone eats more than a third of the frame.
+// FOUR, and the number is MEASURED and not chosen.
 //
-// Eram dois, e o teto existe por um motivo real: rasterizar custa, e uma tela
-// nova pede dezenas de linhas ineditas de uma vez. Mas com dois, ABRIR UM MODAL
-// deixava a maior parte do texto em branco por varios quadros — as linhas vao
-// entrando de duas em duas e, num aparelho mais lento, isso se le como "o texto
-// some". Foi o relato do dono no Tizen, e a mesma coisa que a foto do modal de
-// opcoes mostrou com uma linha vazia.
+// It was two, and the ceiling exists for a real reason: rasterizing costs, and a
+// new screen asks for dozens of never-seen lines at once. But with two, OPENING
+// A MODAL left most of the text blank for several frames — lines come in two at
+// a time and, on a slower device, that reads as "the text vanishes". That was
+// the owner's report on Tizen, and the same thing the options modal photo showed
+// with an empty line.
 //
-// MEDIDO na LG OLED65C9 antes de mexer: "texto 2.5ms em 2 linhas", pior quadro
-// 23,6 ms, 0 janks. Quatro linhas custam ~5 ms no quadro em que a tela abre, e
-// SO nesse — em regime a telemetria diz "texto 0.0ms em 0 linhas". O contador
-// de janks e quem decide se este numero pode subir mais; se ele sair de zero
-// abrindo tela, o certo e voltar a tres, nao ignorar.
+// MEASURED on the LG OLED65C9 before touching it: "texto 2.5ms em 2 linhas",
+// worst frame 23,6 ms, 0 janks. Four lines cost ~5 ms in the frame where the
+// screen opens, and ONLY in that one — in steady state the telemetry says "texto
+// 0.0ms em 0 linhas". The jank counter is what decides whether this number can
+// go higher; if it leaves zero when opening a screen, the right thing is to go
+// back to three, not to ignore it.
 #define TXT_POR_QUADRO 4
 static int rastNesteQuadro;
 static unsigned long quadroTxt = 1;
@@ -144,46 +148,47 @@ void txt_podar_inativas(unsigned quadros) {
 }
 static unsigned long relogio = 1;
 int    txt_rasterizadas = 0;
-// Quantas linhas foram DESPEJADAS para dar lugar a outras. Zero e o estado
-// saudavel. Se voltar a subir com a tela parada, a tabela encheu de novo e o
-// texto vai piscar — e melhor ler isso num contador do que descobrir pela
-// reclamacao de quem esta olhando a tela.
+// How many lines were EVICTED to make room for others. Zero is the healthy
+// state. If it goes back up with the screen still, the table filled up again and
+// the text will flicker — it is better to read that off a counter than to find
+// out from the complaint of whoever is looking at the screen.
 int    txt_despejos = 0;
 double txt_ms = 0.0;
 
-// Peso por estilo. As familias embarcadas usam arquivos de peso real quando
-// disponiveis (Inter Display nao inclui SemiBold: usa Medium nesse caso).
-// O negrito sintetico (TTF_SetFontStyle) so entra
-// nas familias de RESERVA (LG, Droid), que nao tem arquivo Bold proprio. Isso importa
-// porque negrito sintetico engorda os tracos sem redesenhar nada, e ao lado de
-// um Bold de verdade a diferenca aparece logo nos titulos grandes.
+// Weight per style. The embedded families use real-weight files when available
+// (Inter Display does not include SemiBold: it uses Medium in that case).
+// Synthetic bold (TTF_SetFontStyle) only comes in
+// for the FALLBACK families (LG, Droid), which have no Bold file of their own.
+// This matters because synthetic bold fattens the strokes without redrawing
+// anything, and next to a real Bold the difference shows right away in large
+// titles.
 //
-// A Inter comum embarcada alarga em torno de 10% as linhas da interface em
-// relacao à Inter Display. A ultima corresponde melhor à mancha compacta das
-// referencias da Home e dos cards. A Inter comum continua nas legendas.
+// The plain embedded Inter widens the interface lines by around 10% relative to
+// Inter Display. The latter matches better the compact look of the Home and
+// card references. The plain Inter stays in the subtitles.
 enum { PESO_REGULAR, PESO_MEDIUM, PESO_SEMIBOLD, PESO_BOLD, PESO_N };
 static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
-  { NV_FT_TITULO1,  PESO_BOLD   },   // titulo do filme na tela de detalhe
-  // ERA PESO_REGULAR, pelo cabecalho espacado da pagina de titulo do app da
-  // Apple. Esse cabecalho NAO EXISTE MAIS: a tela de detalhe do web e um
-  // documento rolavel sem cabecalho fixo, e o do app da Apple saiu do port.
-  // Hoje TXT_TITULO2 e usado so por "Biblioteca" (.library-page-title 56/600) e
-  // pelos titulos de estado vazio da busca e da biblioteca — os TRES em peso
-  // 600 no web. Regular errava 200 para baixo em todos.
+  { NV_FT_TITULO1,  PESO_BOLD   },   // movie title on the detail screen
+  // WAS PESO_REGULAR, because of the spaced header of the Apple app's title page.
+  // That header NO LONGER EXISTS: the web's detail screen is a scrollable
+  // document with no fixed header, and the Apple app's one left the port. Today
+  // TXT_TITULO2 is used only by "Biblioteca" (.library-page-title 56/600) and
+  // by the empty-state titles of search and library — all THREE at weight 600 on
+  // the web. Regular was off by 200 downward on all of them.
   { NV_FT_TITULO2,  PESO_SEMIBOLD }, // .library-page-title e estados vazios
   { NV_FT_TITULO3,  PESO_BOLD   },   // nome dentro do card destaque
   { NV_FT_HEADLINE, PESO_SEMIBOLD }, // cabecalho de fileira
-  { NV_FT_BODY,     PESO_MEDIUM },   // rotulo de botao, titulo de episodio
+  { NV_FT_BODY,     PESO_MEDIUM },   // button label, episode title
   { NV_FT_CALLOUT,  PESO_MEDIUM },   // linha de genero
   { NV_FT_CAPTION,  PESO_REGULAR },  // sinopse, texto corrido
   { NV_FT_CAPTION2, PESO_REGULAR },  // creditos, datas, rotulos
-  // Abaixo do minimo de 23px que o tvOS estabelece para TEXTO — mas isto nao e
-  // texto para ler, e um selo de classificacao indicativa, que no aparelho tem
-  // mesmo o tamanho de um icone.
+  // Below the 23px minimum that tvOS establishes for TEXT — but this is not text
+  // to read, it is a content-rating badge, which on the device really is the
+  // size of an icon.
   { NV_FT_MINI,     PESO_BOLD    },  // badge de classificacao
-  // Player, do app web: titulo em 700 e o corpo em 400 (.player-title tem
-  // font-weight 700; .player-subtitle e .player-time-label nao declaram peso e
-  // herdam o normal).
+  // Player, from the web app: title at 700 and body at 400 (.player-title has
+  // font-weight 700; .player-subtitle and .player-time-label do not declare a
+  // weight and inherit the normal one).
   { NV_FT_PLR_TITULO, PESO_BOLD    },
   { NV_FT_PLR_CORPO,  PESO_REGULAR },
   { NV_FT_ROW_TITULO, PESO_SEMIBOLD },// .home-row-title (600)
@@ -198,14 +203,14 @@ static const struct { int corpo, peso; } ESTILOS[TXT_NFONTES] = {
   { NV_FT_PG_FIM,     PESO_REGULAR },  // .player-ends-at (20/400)
   { NV_FT_PG_ROTULO,  PESO_SEMIBOLD},  // .player-parental-label (22/600)
   { NV_FT_PG_GRAV,    PESO_REGULAR },  // .player-parental-severity (22/400)
-  { 36, PESO_REGULAR },             // cabecalhos dos paineis do player oficial
-  { 24, PESO_BOLD },                // episodio/fonte dentro da lista
+  { 36, PESO_REGULAR },             // headers of the official player's panels
+  { 24, PESO_BOLD },                // episode/source inside the list
   { 28, PESO_MEDIUM },              // titulo no card Continuar assistindo
-  { 23, PESO_REGULAR },             // temporada e nome do episodio
-  { 20, PESO_MEDIUM },              // tempo restante no badge do card
-  { 110, PESO_BOLD },               // posição real no ranking
-  // Mesmo 4,4vh do overlay HTML do Enhanced em 1920x1080: 48 px a 100%.
-  // Antes 100% abria 40 px, entao a porcentagem nao batia com o app web.
+  { 23, PESO_REGULAR },             // season and episode name
+  { 20, PESO_MEDIUM },              // remaining time on the card badge
+  { 110, PESO_BOLD },               // real position in the ranking
+  // Same 4,4vh as the Enhanced HTML overlay at 1920x1080: 48 px at 100%.
+  // Before, 100% opened at 40 px, so the percentage did not match the web app.
   { 24, PESO_REGULAR }, { 29, PESO_REGULAR }, { 34, PESO_REGULAR },
   { 38, PESO_REGULAR }, { 43, PESO_REGULAR }, { 48, PESO_REGULAR },
   { 53, PESO_REGULAR }, { 58, PESO_REGULAR }, { 62, PESO_REGULAR },
@@ -248,8 +253,8 @@ static void fecharFontesApp(FontesApp *f) {
   memset(f, 0, sizeof *f);
 }
 
-// Abre todas as faces ANTES de mexer nas atuais: se faltar um arquivo no
-// pacote, a escolha anterior continua inteiramente funcional.
+// Opens all the faces BEFORE touching the current ones: if a file is missing
+// from the package, the previous choice stays fully functional.
 static int abrirFontesApp(int escolha, FontesApp *f) {
   static const char *const nomes[3][PESO_N] = {
     { "InterDisplay-Regular.ttf", "InterDisplay-Medium.ttf",
@@ -329,30 +334,32 @@ static void ativarFontesApp(FontesApp *novo) {
   fecharFontesApp(&antigo);
 }
 
-// RESERVA PARA O QUE A INTER NAO TEM.
+// FALLBACK FOR WHAT INTER DOES NOT HAVE.
 //
-// A Inter cobre latim, e so. Um titulo japones da filmografia de um ator (a
-// tela nova de pessoa mostra varios) saia como fileira de quadradinhos — a
-// fonte nao tem o glifo e o SDL_ttf desenha .notdef sem reclamar. A TV traz
-// /usr/share/fonts/DroidSansFallback.ttf, que cobre CJK; abrimos ela SOB
-// DEMANDA, no mesmo corpo do estilo, e so para as linhas que precisam.
+// Inter covers Latin, and only that. A Japanese title in an actor's filmography
+// (the new person screen shows several) came out as a row of little squares —
+// the font does not have the glyph and SDL_ttf draws .notdef without
+// complaining. The TV ships /usr/share/fonts/DroidSansFallback.ttf, which
+// covers CJK; we open it ON DEMAND, at the style's same size, and only for the
+// lines that need it.
 //
-// Nao e fallback por glifo (isso exigiria compor a linha caractere a caractere
-// e perder o kerning): a linha INTEIRA vai para a reserva quando o primeiro
-// caractere fora do ASCII nao existir na fonte principal. Titulo misto
-// "Deadpool & ウルヴァリン" sairia todo na reserva, o que e feio mas legivel —
-// e o caso raro; o comum e a linha ser toda de uma escrita so.
-// Uma reserva POR ESCRITA. A primeira versao tinha um arquivo so, escolhido
-// como "o CJK", e o nome de uma atriz iraniana continuava em quadradinhos: a
-// DroidSansFallback nao tem arabe. A TV traz arquivo separado para cada
-// familia de escrita, e e por isso que a escolha e por faixa de codepoint.
+// It is not per-glyph fallback (that would require composing the line character
+// by character and losing kerning): the WHOLE line goes to the fallback when
+// the first non-ASCII character does not exist in the main font. A mixed title
+// "Deadpool & ウルヴァリン" would come out entirely in the fallback, which is
+// ugly but legible — and it is the rare case; the common one is for the line to
+// be entirely in a single script.
+// One fallback PER SCRIPT. The first version had a single file, chosen as "the
+// CJK one", and an Iranian actress's name was still in little squares:
+// DroidSansFallback has no Arabic. The TV ships a separate file for each script
+// family, and that is why the choice is by codepoint range.
 typedef enum { ESC_CJK, ESC_ARABE, ESC_CIRILICO_ETC, ESC_N } Escrita;
 static TTF_Font *reservas[ESC_N][TXT_NFONTES];
 static char caminhoReserva[ESC_N][512];
 
-// Primeiro codepoint FORA do ASCII, ou 0. Decodifica UTF-8 na mao porque e o
-// unico ponto do app que precisa disso e puxar uma biblioteca por causa de tres
-// linhas nao se paga.
+// First codepoint OUTSIDE ASCII, or 0. Decodes UTF-8 by hand because it is the
+// only place in the app that needs this and pulling in a library for three
+// lines does not pay off.
 static Uint32 primeiroNaoAscii(const char *s) {
   const unsigned char *p = (const unsigned char *)s;
   for (; *p; p++) {
@@ -361,40 +368,40 @@ static Uint32 primeiroNaoAscii(const char *s) {
       return (Uint32)((*p & 0x1F) << 6 | (p[1] & 0x3F));
     if ((*p & 0xF0) == 0xE0 && p[1] && p[2])
       return (Uint32)((*p & 0x0F) << 12 | (p[1] & 0x3F) << 6 | (p[2] & 0x3F));
-    if ((*p & 0xF8) == 0xF0) return 0x10000;   // fora do BMP: nao tratamos
+    if ((*p & 0xF8) == 0xF0) return 0x10000;   // outside the BMP: we do not handle
     return 0;
   }
   return 0;
 }
 
-// Um codepoint DECORATIVO: simbolo, seta, pictograma, emoji, seletor de
-// variacao. Nao pertence a escrita nenhuma e por isso nao pode decidir com que
-// fonte a LINHA INTEIRA e desenhada.
+// A DECORATIVE codepoint: symbol, arrow, pictogram, emoji, variation selector.
+// It belongs to no script and so cannot decide which font the WHOLE LINE is
+// drawn with.
 //
-// POR QUE ISTO EXISTE, com a cobertura da Inter MEDIDA e nao suposta.
+// WHY THIS EXISTS, with Inter's coverage MEASURED and not assumed.
 //
-// fonteDe manda a linha toda para a fonte de reserva quando o primeiro
-// caractere fora do ASCII nao existe na Inter. A regra e certa para escrita
-// ("Deadpool & ウルヴァリン" sai legivel na DroidSansFallback) e ERRADA para
-// simbolo. Os nomes de fonte que os addons devolvem sao cheios de decoracao, e
-// um simbolo que a Inter nao tem bastava para a lista de fontes INTEIRA trocar
-// para a DroidSansFallback, que e uma fonte CJK: o latim dela e mais pesado e
-// com outro hinting, o que na tela le exatamente como o issue #7 — "todo o
-// texto aparece em negrito, a informacao fica pixelada". Era tambem trabalho a
-// mais (abrir um segundo arquivo de fonte por estilo e rasterizar com uma fonte
-// muito maior) na tela que o mesmo relato descreve como lenta.
+// fonteDe sends the whole line to the fallback font when the first non-ASCII
+// character does not exist in Inter. The rule is right for scripts
+// ("Deadpool & ウルヴァリン" comes out legible in DroidSansFallback) and WRONG
+// for symbols. The font names that addons return are full of decoration, and a
+// symbol that Inter does not have was enough for the WHOLE font list to switch
+// to DroidSansFallback, which is a CJK font: its Latin is heavier and with
+// other hinting, which on screen reads exactly like issue #7 — "all the text
+// shows up in bold, the information is pixelated". It was also extra work
+// (opening a second font file per style and rasterizing with a much larger
+// font) on the screen that the same report describes as slow.
 //
-// CONFERIDO na antiga Inter Display embarcada, por TTF_GlyphIsProvided:
-//   TEM      ← ↑ → ↓  •  …  –  —  " '  ★  ▶  ✓  ·
-//   NAO TEM  ⚡  ⚙  ⭐
-// Ou seja: quem derrubava a linha eram os que a Inter nao tem — e "⚡" e o mais
-// comum nos nomes do Torrentio e do AIOStreams. As setas e o "▶" que a PROPRIA
-// interface usa nos seus rotulos sempre passaram, e continuam passando: esta
-// funcao decide por glifo disponivel, nao por faixa de codepoint.
+// CHECKED on the old embedded Inter Display, by TTF_GlyphIsProvided:
+//   HAS      ← ↑ → ↓  •  …  –  —  " '  ★  ▶  ✓  ·
+//   DOES NOT ⚡  ⚙  ⭐
+// That is, what dropped the line were the ones Inter does not have — and "⚡" is
+// the most common in Torrentio and AIOStreams names. The arrows and the "▶" that
+// the interface ITSELF uses in its labels always passed, and still pass: this
+// function decides by available glyph, not by codepoint range.
 //
-// Emoji tinham o OUTRO sintoma, nao este: fonteDe devolve a fonte principal
-// para codepoint fora do BMP, entao "💾" e "🇧🇷" nunca trocaram a fonte da linha
-// — saiam como o retangulo do .notdef. Os dois casos morrem aqui.
+// Emoji had the OTHER symptom, not this one: fonteDe returns the main font for
+// a codepoint outside the BMP, so "💾" and "🇧🇷" never switched the line's font —
+// they came out as the .notdef rectangle. Both cases die here.
 static int decorativo(Uint32 cp) {
   if (cp >= 0x2000  && cp <= 0x2BFF)  return 1;  // pontuacao, setas, simbolos, dingbats
   if (cp >= 0x2E00  && cp <= 0x2E7F)  return 1;  // pontuacao suplementar
@@ -403,8 +410,8 @@ static int decorativo(Uint32 cp) {
   return 0;
 }
 
-// Decodifica um codepoint UTF-8 e diz quantos bytes ele ocupou. Sequencia
-// invalida devolve o byte cru com tamanho 1, para nunca travar o laco.
+// Decodes a UTF-8 codepoint and says how many bytes it took. An invalid
+// sequence returns the raw byte with size 1, so the loop never hangs.
 static Uint32 decodifica(const unsigned char *p, int *n) {
   if (*p < 0x80) { *n = 1; return *p; }
   if ((*p & 0xE0) == 0xC0 && p[1]) { *n = 2; return (Uint32)((*p & 0x1F) << 6 | (p[1] & 0x3F)); }
@@ -416,23 +423,25 @@ static Uint32 decodifica(const unsigned char *p, int *n) {
   *n = 1; return *p;
 }
 
-// Tira da linha os decorativos que a fonte principal NAO TEM, e so eles.
+// Removes from the line the decorative characters that the main font DOES NOT
+// HAVE, and only those.
 //
-// Sem isto sobrariam duas saidas ruins: manter o caractere e desenhar o
-// retangulo do .notdef (que e o que acontecia com os emoji, ja hoje), ou trocar
-// a fonte da linha inteira (que e o que acontecia com os simbolos do BMP).
-// Tirar e a terceira: "⚡ 1080p · 4.2 GB" continua sendo "1080p · 4.2 GB", na
-// Inter, sem quadradinho.
+// Without this there would be two bad outcomes: keeping the character and
+// drawing the .notdef rectangle (which is what happened with emoji, even today),
+// or switching the font of the whole line (which is what happened with BMP
+// symbols). Removing is the third: "⚡ 1080p · 4.2 GB" is still "1080p · 4.2 GB",
+// in Inter, with no little square.
 //
-// O que a fonte TEM fica: en-dash, reticencias, aspas curvas e o proprio "·"
-// estao na Inter e passam intactos — a decisao e por glifo disponivel, nao por
-// faixa. Emoji fora do BMP saem sempre: TTF_GlyphIsProvided recebe Uint16 e nao
-// alcanca esses codepoints, e nenhuma das fontes deste app os tem.
+// What the font HAS stays: en-dash, ellipsis, curly quotes and the "·" itself
+// are in Inter and pass through intact — the decision is by available glyph,
+// not by range. Emoji outside the BMP always go: TTF_GlyphIsProvided takes a
+// Uint16 and cannot reach those codepoints, and none of this app's fonts have
+// them.
 //
-// CUSTO: um passe por linha, e ele so acontece quando a linha tem byte fora do
-// ASCII — o caminho comum sai na primeira comparacao. A linha rasterizada e
-// cacheada por text.c, mas a CHAVE do cache e montada com o texto ja limpo,
-// entao este passe roda por quadro; e por isso que a saida rapida importa.
+// COST: one pass per line, and it only happens when the line has a non-ASCII
+// byte — the common path exits at the first comparison. The rasterized line is
+// cached by text.c, but the cache KEY is built from the already-cleaned text,
+// so this pass runs per frame; that is why the fast exit matters.
 static const char *semDecorativoSemGlifo(TxtEstilo estilo, const char *s,
                                          char *dst, size_t tam) {
   const unsigned char *p = (const unsigned char *)s;
@@ -440,8 +449,8 @@ static const char *semDecorativoSemGlifo(TxtEstilo estilo, const char *s,
   int algum = 0;
   for (; *p; p++) if (*p >= 0x80) { algum = 1; break; }
   if (!algum) return s;
-  // Linha maior que o buffer: fica como esta. Cortar texto visivel para caber
-  // num buffer meu seria trocar um defeito visual por perda de informacao.
+  // Line bigger than the buffer: stays as it is. Cutting visible text to fit in a
+  // buffer of mine would trade a visual defect for loss of information.
   if (strlen(s) + 1 > tam) return s;
   p = (const unsigned char *)s;
   while (*p) {
@@ -455,7 +464,8 @@ static const char *semDecorativoSemGlifo(TxtEstilo estilo, const char *s,
     p += n;
   }
   dst[k] = 0;
-  // Espaco duplo e espaco na borda sao restos do que saiu, nao do texto.
+  // Double spaces and spaces at the edge are leftovers of what was removed, not of
+  // the text.
   { size_t r = 0, w = 0;
     while (dst[r] == ' ') r++;
     for (; dst[r]; r++) {
@@ -467,9 +477,9 @@ static const char *semDecorativoSemGlifo(TxtEstilo estilo, const char *s,
   return dst;
 }
 
-// Qual reserva cobre este codepoint. As faixas sao as usuais do Unicode; o que
-// nao for arabe/hebraico nem CJK cai na terceira, que e a DroidSansFallback (ela
-// cobre cirilico, grego, tailandes e mais).
+// Which fallback covers this codepoint. The ranges are the usual Unicode ones;
+// whatever is not Arabic/Hebrew or CJK falls to the third, which is
+// DroidSansFallback (it covers Cyrillic, Greek, Thai and more).
 static Escrita escritaDe(Uint32 cp) {
   if (cp >= 0x0590 && cp <= 0x07FF) return ESC_ARABE;       // hebraico + arabe
   if (cp >= 0xFB50 && cp <= 0xFEFF) return ESC_ARABE;       // formas de apresentacao
@@ -479,14 +489,14 @@ static Escrita escritaDe(Uint32 cp) {
   return ESC_CIRILICO_ETC;
 }
 
-// Fonte com que a linha `s` deve ser desenhada. Devolve a principal quando ela
-// da conta — que e o caso da esmagadora maioria das linhas.
+// Font with which line `s` should be drawn. Returns the main one when it copes
+// — which is the case for the overwhelming majority of lines.
 static TTF_Font *fonteDe(TxtEstilo estilo, const char *s) {
   Uint32 cp = primeiroNaoAscii(s);
   Escrita e;
   if (!cp || cp >= 0x10000) return fontes[estilo];
-  // Acentos do portugues e do espanhol estao na Inter; so cai na reserva o que
-  // ela realmente nao tem.
+  // Portuguese and Spanish accents are in Inter; only what it really does not
+  // have falls to the fallback.
   if (TTF_GlyphIsProvided(fontes[estilo], (Uint16)cp)) return fontes[estilo];
   e = escritaDe(cp);
   if (!caminhoReserva[e][0]) return fontes[estilo];
@@ -500,8 +510,8 @@ static TTF_Font *fonteLegendaDe(TxtEstilo estilo, const char *s,
                                 TxtFamilia familia, int enfase) {
   int i;
   const char *caminho;
-  // "Inter" nas legendas continua sendo Inter mesmo quando os menus usam DM
-  // Sans ou Open Sans. Abre apenas os tamanhos de legenda efetivamente usados.
+  // "Inter" in subtitles is still Inter even when the menus use DM
+  // Sans or Open Sans. Opens only the subtitle sizes actually used.
   if (familia == TXT_FAMILIA_INTER && fonteAppEscolhida != 0 &&
       estilo >= TXT_LEG_50 && estilo <= TXT_LEG_200) {
     i = estilo - TXT_LEG_50;
@@ -553,7 +563,7 @@ static TTF_Font *fonteLegendaDe(TxtEstilo estilo, const char *s,
       if (!cp || cp >= 0x10000 ||
           TTF_GlyphIsProvided(fontesNetflix[peso][i], (Uint16)cp))
         return fontesNetflix[peso][i];
-      // Escritas que a Netflix Sans nao cobre continuam legiveis no fallback.
+      // Scripts that Netflix Sans does not cover stay legible in the fallback.
       return fonteDe(estilo, s);
     }
     return fonteDe(estilo, s);
@@ -585,8 +595,8 @@ int txt_iniciar(const char *dirRecursos, float escala) {
   if (escala < 0.5f) escala = 1.0f;
   escalaTxt = escala;
   if (TTF_Init() != 0) { printf("TTF_Init: %s\n", TTF_GetError()); return 0; }
-  // As tres familias da interface vao embarcadas; LG e Droid ficam como
-  // reserva se o pacote for instalado sem fonts/.
+  // The three interface families ship embedded; LG and Droid stay as a
+  // fallback if the package is installed without fonts/.
   baseFontes[0] = 0;
   if (dirRecursos && *dirRecursos) {
     snprintf(baseFontes, sizeof baseFontes, "%s/", dirRecursos);
@@ -610,11 +620,11 @@ int txt_iniciar(const char *dirRecursos, float escala) {
     }
   }
 
-  // Caminho da reserva CJK. Na TV e a DroidSansFallback; no Mac, a fonte do
-  // sistema que cobre CJK — ali isto e so para a previa nao mentir.
-  // Largura 5, nao 4: a linha do arabe tem quatro candidatos mais o NULL, e o
-  // laco abaixo para no NULL. Com [4] o terminador era descartado em silencio e
-  // a busca do arabe seguia lendo a linha do cirilico.
+  // Path of the CJK fallback. On the TV it is DroidSansFallback; on the Mac, the
+  // system font that covers CJK — there this is only so the preview does not lie.
+  // Width 5, not 4: the Arabic row has four candidates plus the NULL, and the
+  // loop below stops at the NULL. With [4] the terminator was silently dropped
+  // and the Arabic search kept reading into the Cyrillic row.
   { const char *cand[ESC_N][5] = {
       /* ESC_CJK          */ { "/usr/share/fonts/LG_Display_JP.ttf",
                                "/usr/share/fonts/DroidSansFallback.ttf",
@@ -673,8 +683,8 @@ int txt_definir_fonte_app(int escolha) {
 
 void txt_encerrar(void) {
   limparLinhas();
-  // ORDEM: a fonte primeiro, o RWops depois, o buffer por ultimo. A face do
-  // FreeType ainda referencia o stream, e o stream, os bytes.
+  // ORDER: the font first, the RWops after, the buffer last. The FreeType face
+  // still references the stream, and the stream, the bytes.
   for (int i = 0; i < TXT_NFONTES; i++) {
     if (fontes[i]) TTF_CloseFont(fontes[i]);
     fontes[i] = NULL;
@@ -712,20 +722,22 @@ void txt_encerrar(void) {
   fonteAppPronta = 0;
 }
 
-// `enfase` e a combinacao TXT_ENF_* pedida pela LEGENDA ASS, e so por ela.
+// `enfase` is the TXT_ENF_* combination requested by the ASS SUBTITLE, and only
+// by it.
 //
-// NEGRITO E ITALICO AQUI SAO SINTETICOS, e isso e uma escolha e nao um
-// descuido: o pacote nao embarca Inter Italic. O SDL_ttf inclina e engorda o
-// glifo por conta propria, que e pior do que uma face desenhada e melhor do
-// que perder a distincao: num ASS de anime o italico e o que separa o
-// pensamento da fala, e o negrito e o que separa o letreiro do dialogo.
+// BOLD AND ITALIC HERE ARE SYNTHETIC, and that is a choice and not an
+// oversight: the package does not embed Inter Italic. SDL_ttf slants and
+// fattens the glyph on its own, which is worse than a designed face and better
+// than losing the distinction: in an anime ASS the italic is what separates
+// thought from speech, and the bold is what separates the sign from the
+// dialogue.
 //
-// A ENFASE ENTRA NA CHAVE DO CACHE. Sem isso a mesma frase em italico e em
-// redondo dividiriam a mesma textura, e qual das duas a tela mostra dependeria
-// de quem rasterizou primeiro.
-// O Enhanced webOS usa tres text-shadows com blur 2/6/12 px. Desfocar uma
-// textura uma vez por fala (e guarda-la no cache) custa menos que dezenas de
-// quads deslocados em TODO quadro de uma TV antiga.
+// THE EMPHASIS GOES INTO THE CACHE KEY. Without that the same sentence in
+// italic and in roman would share the same texture, and which of the two the
+// screen shows would depend on who rasterized first.
+// The webOS Enhanced uses three text-shadows with blur 2/6/12 px. Blurring a
+// texture once per line of dialogue (and keeping it in the cache) costs less
+// than dozens of offset quads on EVERY frame of an old TV.
 static void desfocarAlfa(const Uint8 *src, Uint8 *meio, Uint8 *dst,
                          int w, int h, int raio) {
   int janela = raio * 2 + 1;
@@ -750,8 +762,8 @@ static void desfocarAlfa(const Uint8 *src, Uint8 *meio, Uint8 *dst,
 }
 
 static SDL_Surface *sombraLegenda(SDL_Surface *glifos) {
-  // A sombra ja e desfocada. Guarda-la em unidades de layout evita quatro
-  // vezes mais pixels e CPU numa TV 4K, enquanto o texto claro segue nitido.
+  // The shadow is already blurred. Keeping it in layout units avoids four times
+  // more pixels and CPU on a 4K TV, while the light text stays sharp.
   const int pad = 20;
   const int textoW = (int)(glifos->w / escalaTxt + .5f);
   const int textoH = (int)(glifos->h / escalaTxt + .5f);
@@ -811,13 +823,14 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   if (familia < TXT_FAMILIA_INTER || familia >= TXT_FAMILIA_N)
     familia = TXT_FAMILIA_INTER;
 
-  // ANTES DA CHAVE do cache, para que a linha limpa seja a linha guardada: duas
-  // entradas que diferem so por um emoji que ninguem desenha passam a ser a
-  // mesma, o que tambem alivia a tabela na tela de fontes.
-  // SO NA FAMILIA PRINCIPAL. A limpeza pergunta a fontes[estilo] se o glifo
-  // existe, e as familias de legenda usam outro vetor de fontes (fontesLegAlt):
-  // aplicar o mesmo teste ali tiraria de uma legenda um simbolo que a fonte
-  // DELA tem. A tela que motivou isto — a lista de fontes — usa a fonte do app.
+  // BEFORE THE cache KEY, so that the cleaned line is the stored line: two
+  // entries that differ only by an emoji nobody draws become the same one, which
+  // also relieves the table on the fonts screen.
+  // ONLY ON THE MAIN FAMILY. The cleanup asks fontes[estilo] whether the glyph
+  // exists, and the subtitle families use another font vector (fontesLegAlt):
+  // applying the same test there would remove from a subtitle a symbol that ITS
+  // font has. The screen that motivated this — the fonts list — uses the app's
+  // font.
   if (familia == TXT_FAMILIA_INTER && (estilo < TXT_LEG_50 || estilo > TXT_LEG_200)) {
     s = semDecorativoSemGlifo(estilo, s, limpo, sizeof limpo);
     if (!*s) return vazia;
@@ -827,23 +840,22 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   snprintf(chave, sizeof chave, "%d:%d:%d:%d|%02x%02x%02x|%.234s", (int)familia,
            (int)estilo, enfase & 3, !!sombra, r & 255, g & 255, b & 255, s);
 
-  // Hash da chave para evitar o strcmp em quase todas as entradas: a busca
-  // roda para CADA linha de CADA quadro, e comparar 288 bytes centenas de
-  // vezes por quadro custa mais que o desenho.
+  // Hash of the key to avoid the strcmp on almost every entry: the lookup
+  // runs for EVERY line of EVERY frame, and comparing 288 bytes hundreds of
+  // times per frame costs more than the drawing.
   unsigned long h = 2166136261UL;
   { const char *p = chave;
     for (; *p; p++) { h ^= (unsigned char)*p; h *= 16777619UL; } }
 
-  // Sondagem a partir de h % MAX_LINHAS, e nao varredura das 256 entradas.
-  // Esta busca roda para CADA linha de CADA quadro; a varredura completa
-  // custava em media 128 comparacoes por acerto. Sondando do ponto do hash o
-  // acerto sai nas primeiras casas, e a busca PARA no primeiro slot vazio:
-  // quem foi inserido por esta mesma regra nunca esta depois de um buraco.
+  // Probing from h % MAX_LINHAS, and not a sweep of the 256 entries.
+  // This lookup runs for EVERY line of EVERY frame; the full sweep cost on
+  // average 128 comparisons per hit. Probing from the hash point the hit comes
+  // out in the first few cells, and the search STOPS at the first empty slot:
+  // whatever was inserted by this same rule is never after a hole.
   //
-  // O despejo LRU pode abrir um buraco no meio de uma corrente antiga; o
-  // efeito e no maximo uma rerasterizacao daquela linha (que entra de novo
-  // mais perto do hash), nunca resultado errado — a chave e conferida por
-  // strcmp de qualquer forma.
+  // LRU eviction can open a hole in the middle of an old chain; the effect is at
+  // most one re-rasterization of that line (which goes in again closer to the
+  // hash), never a wrong result — the key is checked by strcmp anyway.
   int livre = -1;
   for (int k = 0; k < MAX_LINHAS; k++) {
     int i = (int)((h + (unsigned long)k) % MAX_LINHAS);
@@ -855,14 +867,14 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
     }
   }
 
-  // Orcamento estourado: devolve vazio e tenta de novo no proximo quadro. A
-  // linha aparece com um quadro de atraso em vez de travar o atual.
+  // Budget exceeded: returns empty and tries again on the next frame. The
+  // line shows up one frame late instead of stalling the current one.
   if (rastNesteQuadro >= TXT_POR_QUADRO) return vazia;
   rastNesteQuadro++;
   int slot = livre;
   if (slot < 0) {
-    // Tabela cheia: so agora vale a varredura completa atras do LRU. Isso
-    // acontece no maximo TXT_POR_QUADRO vezes por quadro, nao por linha.
+    // Table full: only now is the full sweep for the LRU worth it. That
+    // happens at most TXT_POR_QUADRO times per frame, not per line.
     unsigned long menor = ~0UL;
     for (int i = 0; i < MAX_LINHAS; i++)
       if (cache[i].ocupado && cache[i].quadroUso != quadroTxt &&
@@ -874,7 +886,7 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   if (slot < 0) return vazia;
   if (cache[slot].ocupado) txt_despejos++;
   if (cache[slot].ocupado && cache[slot].linha.tex) {
-    // avisa o gfx: o nome pode ser reutilizado pelo glGenTextures logo abaixo
+    // warns gfx: the name can be reused by glGenTextures right below
     gfx_tex_esquecer(cache[slot].linha.tex);
     glDeleteTextures(1, &cache[slot].linha.tex);
   }
@@ -882,9 +894,9 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   Uint64 t0 = SDL_GetPerformanceCounter();
   SDL_Color cor = { (Uint8)r, (Uint8)g, (Uint8)b, (Uint8)a };
   TTF_Font *fonte = fonteLegendaDe(estilo, s, familia, enfase);
-  // SOMA ao estilo que a fonte ja tem, e RESTAURA depois. As familias de
-  // reserva nascem com TTF_STYLE_BOLD ligado (ver txt_iniciar); zerar aqui
-  // tiraria delas o peso que o app inteiro conta com.
+  // ADDS to the style the font already has, and RESTORES afterwards. The
+  // fallback families are born with TTF_STYLE_BOLD on (see txt_iniciar);
+  // zeroing here would take away from them the weight the whole app counts on.
   int estiloAnt = TTF_GetFontStyle(fonte);
   if (enfase) {
     int novo = estiloAnt;
@@ -915,12 +927,12 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);  // o bind do upload passou por fora do gfx_rect
+  gfx_tex_esquecer(0);  // the upload's bind went through outside gfx_rect
 
   cache[slot].ocupado = 1;
   cache[slot].hash = h;
   strncpy(cache[slot].chave, chave, sizeof cache[slot].chave - 1);
-  // Medida em unidades de LAYOUT, nao em pixeis do buffer.
+  // Measured in LAYOUT units, not buffer pixels.
   cache[slot].linha.tex = t;
   cache[slot].linha.w = (int)(cv->w / (sombra ? 1.f : escalaTxt) + 0.5f);
   cache[slot].linha.h = (int)(cv->h / (sombra ? 1.f : escalaTxt) + 0.5f);
@@ -943,26 +955,27 @@ TxtLinha txt_linha_familia(TxtEstilo estilo, const char *s, int r, int g,
 
 void txt_desenhar(TxtLinha l, float x, float y) { txt_desenhar_alpha(l, x, y, 1.0f); }
 
-// ENCAIXE NO PIXEL DA TELA.
+// SNAPPING TO THE SCREEN PIXEL.
 //
-// A textura do glifo tem exatamente a resolucao em que vai ser desenhada, mas
-// o CANTO caia em coordenada fracionaria o tempo todo: centralizacao
-// (`(r.h - l.h) * 0.5f`), pilhas ancoradas na base, molas de rolagem. Com o
-// canto em 478.4 o GL_LINEAR amostra ENTRE dois texels e cada letra sai
-// espalhada por duas colunas de pixel — o texto inteiro fica meio pixel fora
-// de foco, em toda a tela, o tempo todo.
+// The glyph's texture has exactly the resolution it will be drawn at, but the
+// CORNER landed on a fractional coordinate all the time: centering
+// (`(r.h - l.h) * 0.5f`), stacks anchored to the bottom, scroll springs. With
+// the corner at 478.4 GL_LINEAR samples BETWEEN two texels and each letter comes
+// out spread over two pixel columns — the whole text is half a pixel out of
+// focus, across the whole screen, all the time.
 //
-// Era isso que restava do "borrao" depois de o 4K se provar impossivel: nao
-// falta resolucao, falta o texto cair em cima do pixel. O web nao tem esse
-// problema porque o navegador ja posiciona glifo na grade do dispositivo.
+// That is what was left of the "blur" after 4K proved impossible: it is not
+// lacking resolution, it is the text not landing on top of the pixel. The web
+// does not have this problem because the browser already positions glyphs on
+// the device grid.
 //
-// O arredondamento e feito na grade do DRAWABLE e nao na de layout: no Mac
-// retina meio pixel de layout e um pixel de tela inteiro, e arredondar na
-// grade errada jogaria o texto fora do lugar em vez de assenta-lo.
+// The rounding is done on the DRAWABLE grid and not on the layout one: on the
+// retina Mac half a layout pixel is a whole screen pixel, and rounding on the
+// wrong grid would throw the text out of place instead of settling it.
 //
-// So o TEXTO encaixa. Encaixar cartao e arte transformaria as molas em degraus
-// visiveis; o glifo nao sofre disso porque a letra em si nao se deforma, ela
-// so anda de um pixel para o outro.
+// Only TEXT snaps. Snapping cards and art would turn the springs into visible
+// steps; the glyph does not suffer from that because the letter itself does not
+// deform, it just moves from one pixel to the next.
 static float encaixa(float v) {
   float e = escalaTxt;
   return (float)((int)(v * e + (v < 0.0f ? -0.5f : 0.5f))) / e;
@@ -978,8 +991,8 @@ float txt_tracking(TxtEstilo estilo, const char *s, int r, int g, int b,
                    float x, float y, float alpha, float tracking) {
   if (!s || !*s) return 0.0f;
   float larg = 0.0f;
-  // Percorre por CARACTERE UTF-8, nao por byte: cortar no meio de um acento
-  // produz um glifo invalido, e a fonte da LG devolve um retangulo vazio.
+  // Walks by UTF-8 CHARACTER, not by byte: cutting in the middle of an accent
+  // produces an invalid glyph, and the LG's font returns an empty rectangle.
   for (const unsigned char *p = (const unsigned char *)s; *p; ) {
     int n = 1;
     if      ((*p & 0xF8) == 0xF0) n = 4;
@@ -996,10 +1009,10 @@ float txt_tracking(TxtEstilo estilo, const char *s, int r, int g, int b,
   return larg > 0.0f ? larg - tracking : 0.0f;
 }
 
-// Declarada em text.h desde o inicio e NUNCA implementada. Ninguem chamava,
-// entao o link passava; a primeira chamada derrubou o build ARM com
-// "undefined reference". No Mac isso NAO aparece: `cc -fsyntax-only` num
-// arquivo solto nao linka nada.
+// Declared in text.h from the start and NEVER implemented. Nobody called it,
+// so the link went through; the first call broke the ARM build with
+// "undefined reference". On the Mac this does NOT show up: `cc -fsyntax-only` on
+// a loose file links nothing.
 TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                          int a, float maxW) {
   return txt_linha_corta_familia(estilo, s, r, g, b, a, maxW,
@@ -1009,9 +1022,9 @@ TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
 static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
                              int b, int a, float maxW, TxtFamilia familia,
                              int enfase, int sombra) {
-  // Traduzir ANTES de cortar: o corte mede a largura e insere as reticencias,
-  // e medir o portugues para desenhar o ingles poe as reticencias no lugar
-  // errado — ou corta um texto que caberia inteiro.
+  // Translate BEFORE cutting: the cut measures the width and inserts the
+  // ellipsis, and measuring the Portuguese to draw the English puts the ellipsis
+  // in the wrong place — or cuts a text that would have fit whole.
   TxtLinha l;
   s = i18n(s);
   l = linhaFamilia(estilo, s, r, g, b, a, familia, enfase, sombra);
@@ -1020,14 +1033,14 @@ static TxtLinha cortaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   size_t n = strlen(s);
   if (n >= sizeof buf - 4) n = sizeof buf - 4;
   memcpy(buf, s, n); buf[n] = 0;
-  // Corta por PALAVRA enquanto houver espaco; so quando sobra uma palavra so e
-  // que se corta no meio dela. Cortar sempre por caractere deixa meia palavra
-  // antes das reticencias, e isso se le como texto corrompido, nao como corte.
+  // Cuts by WORD while there is room; only when a single word is left does it
+  // cut in the middle of it. Always cutting by character leaves half a word
+  // before the ellipsis, and that reads as corrupted text, not as a cut.
   while (n > 0) {
     size_t corte = n;
     while (corte > 0 && buf[corte - 1] != ' ') corte--;
     if (corte > 1) n = corte - 1; else n--;
-    // nunca parar no meio de um caractere UTF-8: meio caractere vira tofu
+    // never stop in the middle of a UTF-8 character: half a character becomes tofu
     while (n > 0 && ((unsigned char)buf[n] & 0xC0) == 0x80) n--;
     buf[n] = 0;
     if (!n) break;
@@ -1053,8 +1066,8 @@ TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
 
 TxtLinha txt_linha_sombra_enfase(TxtEstilo estilo, const char *s, float maxW,
                                  TxtFamilia familia, int enfase) {
-  // A textura inclui 20 px de margem em cada lado para o blur. O limite de
-  // largura continua sendo o do TEXTO, nao o da textura ampliada.
+  // The texture includes 20 px of margin on each side for the blur. The width
+  // limit is still the TEXT's, not the enlarged texture's.
   return cortaFamilia(estilo, s, 0, 0, 0, 255, maxW + 40.f,
                       familia, enfase, 1);
 }
@@ -1079,7 +1092,7 @@ float txt_medir_enfase(TxtEstilo estilo, const char *s, TxtFamilia familia,
 
 float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
                 float x, float y, float larg, float leading, float alpha, int maxLinhas) {
-  // Mesma razao do corte: a quebra de linha e feita no texto final.
+  // Same reason as the cut: the line break is done on the final text.
   s = i18n(s);
   if (!s || !*s) return 0.0f;
   char linha[512]; linha[0] = 0;
@@ -1092,15 +1105,15 @@ float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
     int quebra;
     while (*p && *p != ' ' && *p != '\n') p++;
     size_t np = (size_t)(p - ini);
-    // QUEBRA DURA NO \n, e isto e conserto de defeito visto em foto.
+    // HARD BREAK AT \n, and this is the fix of a defect seen in a photo.
     //
-    // Este laco separava palavras SO por espaco. Um \n no meio do texto virava
-    // parte da "palavra", chegava inteiro ao TTF_RenderUTF8_Blended e saia como
-    // .notdef — o quadradinho. Quem escreveu o rodape de ajuda dos Ajustes
-    // ("Navegar\nOK Abrir\nVoltar Ir para as categorias") via tres linhas no
-    // codigo e uma linha corrida com dois quadrados na TV. O relator do issue
-    // #12 fotografou exatamente isso e eu li a foto como texto sem traducao,
-    // que era outra coisa: sao dois defeitos na mesma tela.
+    // This loop separated words ONLY by space. A \n in the middle of the text
+    // became part of the "word", reached TTF_RenderUTF8_Blended whole and came
+    // out as .notdef — the little square. Whoever wrote the Settings help footer
+    // ("Navegar\nOK Abrir\nVoltar Ir para as categorias") saw three lines in the
+    // code and a single running line with two squares on the TV. The reporter of
+    // issue #12 photographed exactly that and I read the photo as untranslated
+    // text, which was something else: they are two defects on the same screen.
     quebra = (*p == '\n');
     while (*p == ' ' || *p == '\n') { if (*p == '\n') quebra = 1; p++; }
 
@@ -1114,7 +1127,7 @@ float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
 
     TxtLinha m = txt_linha(estilo, tentativa, r, g, b, 255);
     if (m.w > larg && linha[0]) {
-      // nao coube: fecha a linha atual e recomeca com a palavra
+      // did not fit: closes the current line and restarts with the word
       TxtLinha l = txt_linha(estilo, linha, r, g, b, 255);
       txt_desenhar_alpha(l, x, y + usado, alpha);
       usado += leading; nLinhas++;
@@ -1123,9 +1136,10 @@ float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
     } else {
       memcpy(linha, tentativa, nl + np + 1);
     }
-    // Fecha a linha AQUI quando o TEXTO pediu, em vez de esperar a largura
-    // acabar. `linha` pode estar vazia (dois \n seguidos): ai a linha em branco
-    // e desenhada de proposito — e o vao que quem escreveu o texto pediu.
+    // Closes the line HERE when the TEXT asked for it, instead of waiting for the
+    // width to run out. `linha` can be empty (two \n in a row): then the blank
+    // line is drawn on purpose — it is the gap that whoever wrote the text asked
+    // for.
     if (quebra && (maxLinhas <= 0 || nLinhas < maxLinhas)) {
       if (linha[0]) {
         TxtLinha l = txt_linha(estilo, linha, r, g, b, 255);
@@ -1143,13 +1157,13 @@ float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
   return usado;
 }
 
-// Quebra igual a txt_bloco, mas posiciona cada linha pela BORDA DIREITA. A
-// duplicacao com txt_bloco e pequena e proposital: unificar as duas exigiria um
-// parametro de alinhamento em todas as chamadas, e so este caso precisa.
+// Breaks the same as txt_bloco, but positions each line by the RIGHT EDGE. The
+// duplication with txt_bloco is small and deliberate: unifying the two would
+// require an alignment parameter in all the calls, and only this case needs it.
 float txt_bloco_dir(TxtEstilo estilo, const char *s, int r, int g, int b,
                     float xDir, float y, float larg, float leading,
                     float alpha, int maxLinhas) {
-  // Mesma razao do corte: a quebra de linha e feita no texto final.
+  // Same reason as the cut: the line break is done on the final text.
   s = i18n(s);
   if (!s || !*s) return 0.0f;
   char linha[512]; linha[0] = 0;
@@ -1161,15 +1175,15 @@ float txt_bloco_dir(TxtEstilo estilo, const char *s, int r, int g, int b,
     int quebra;
     while (*p && *p != ' ' && *p != '\n') p++;
     size_t np = (size_t)(p - ini);
-    // QUEBRA DURA NO \n, e isto e conserto de defeito visto em foto.
+    // HARD BREAK AT \n, and this is the fix of a defect seen in a photo.
     //
-    // Este laco separava palavras SO por espaco. Um \n no meio do texto virava
-    // parte da "palavra", chegava inteiro ao TTF_RenderUTF8_Blended e saia como
-    // .notdef — o quadradinho. Quem escreveu o rodape de ajuda dos Ajustes
-    // ("Navegar\nOK Abrir\nVoltar Ir para as categorias") via tres linhas no
-    // codigo e uma linha corrida com dois quadrados na TV. O relator do issue
-    // #12 fotografou exatamente isso e eu li a foto como texto sem traducao,
-    // que era outra coisa: sao dois defeitos na mesma tela.
+    // This loop separated words ONLY by space. A \n in the middle of the text
+    // became part of the "word", reached TTF_RenderUTF8_Blended whole and came
+    // out as .notdef — the little square. Whoever wrote the Settings help footer
+    // ("Navegar\nOK Abrir\nVoltar Ir para as categorias") saw three lines in the
+    // code and a single running line with two squares on the TV. The reporter of
+    // issue #12 photographed exactly that and I read the photo as untranslated
+    // text, which was something else: they are two defects on the same screen.
     quebra = (*p == '\n');
     while (*p == ' ' || *p == '\n') { if (*p == '\n') quebra = 1; p++; }
 
@@ -1191,9 +1205,10 @@ float txt_bloco_dir(TxtEstilo estilo, const char *s, int r, int g, int b,
     } else {
       memcpy(linha, tentativa, nl + np + 1);
     }
-    // Fecha a linha AQUI quando o TEXTO pediu, em vez de esperar a largura
-    // acabar. `linha` pode estar vazia (dois \n seguidos): ai a linha em branco
-    // e desenhada de proposito — e o vao que quem escreveu o texto pediu.
+    // Closes the line HERE when the TEXT asked for it, instead of waiting for the
+    // width to run out. `linha` can be empty (two \n in a row): then the blank
+    // line is drawn on purpose — it is the gap that whoever wrote the text asked
+    // for.
     if (quebra && (maxLinhas <= 0 || nLinhas < maxLinhas)) {
       if (linha[0]) {
         TxtLinha l = txt_linha(estilo, linha, r, g, b, 255);

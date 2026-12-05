@@ -1,10 +1,10 @@
-// Injeta teclas no device do controle remoto da TV.
+// Injects keys into the TV remote control's device.
 //
-// Existe para poder navegar em QUALQUER app — inclusive o da Apple, que e a
-// referencia — e capturar a mesma tela nos dois. Sem isto, comparar o nosso app
-// com o original dependia de alguem com o controle na mao.
+// It exists so we can navigate ANY app — including Apple's, which is the
+// reference — and capture the same screen in both. Without this, comparing our
+// app with the original depended on someone holding the remote.
 //
-// Uso: nvkey /dev/input/event1 up down left right ok back ...
+// Usage: nvkey /dev/input/event1 up down left right ok back ...
 #include <fcntl.h>
 #include <linux/input.h>
 #include <stdio.h>
@@ -20,8 +20,8 @@ static int codigo(const char *nome) {
   if (!strcmp(nome, "ok"))    return KEY_ENTER;
   if (!strcmp(nome, "back"))  return KEY_BACK;
   if (!strcmp(nome, "home"))  return KEY_HOMEPAGE;
-  // aceita codigo numerico cru: o Back do controle da LG nao e o KEY_BACK do
-  // kernel, e descobrir qual e exige tentar
+  // accepts a raw numeric code: the LG remote's Back is not the kernel's
+  // KEY_BACK, and finding out which one it is requires trying
   if (nome[0] >= '0' && nome[0] <= '9') return atoi(nome);
   return -1;
 }
@@ -43,8 +43,8 @@ int main(int argc, char **argv) {
     manda(fd, EV_KEY, c, 1); manda(fd, EV_SYN, SYN_REPORT, 0);
     usleep(60000);
     manda(fd, EV_KEY, c, 0); manda(fd, EV_SYN, SYN_REPORT, 0);
-    // pausa entre teclas: navegacao de TV tem animacao, e sem esperar o
-    // aplicativo engole as teclas seguintes
+    // pause between keys: TV navigation has animation, and without waiting the
+    // app swallows the following keys
     usleep(420000);
   }
   close(fd);

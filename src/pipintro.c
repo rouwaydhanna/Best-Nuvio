@@ -1,18 +1,18 @@
-// PiP DE CANAL — A PERGUNTA DA PRIMEIRA SAIDA.
+// CHANNEL PiP — THE FIRST-EXIT QUESTION.
 //
-// Sair de um canal pela primeira vez nao pode simplesmente encolher o video
-// para um canto: a pessoa apertou Voltar esperando "parar", e uma janela que
-// continua no ar sem aviso le como defeito. Este cartao aparece UMA vez, com
-// o canal ja em miniatura atras dele — a explicacao acontece sobre a coisa
-// viva — e pergunta: continuar no canto ou fechar de verdade.
+// Leaving a channel for the first time can't simply shrink the video
+// to a corner: the person pressed Back expecting it to "stop", and a window that
+// stays on without warning reads as a defect. This card appears ONCE, with
+// the channel already in miniature behind it — the explanation happens over the living
+// thing — and asks: keep it in the corner or really close it.
 //
-// A escolha grava em pip-modo.txt e vale para as saidas seguintes: "1" sai
-// para PiP direto, "0" encerra o player como sempre foi. Quem quiser mudar
-// depois apaga o arquivo — nao ha alternar em Ajustes ainda.
+// The choice is written to pip-modo.txt and holds for later exits: "1" exits
+// straight to PiP, "0" ends the player as it always was. Whoever wants to change it
+// later deletes the file — there is no toggle in Settings yet.
 //
-// Irmao do novidades.c: mesma anatomia (cartao central, figura a esquerda,
-// recursos a direita), mas com DOIS BOTOES — aqui ha uma pergunta de verdade,
-// e nao so um aviso.
+// Sibling of novidades.c: same anatomy (central card, figure on the left,
+// features on the right), but with TWO BUTTONS — here there is a real question,
+// and not just a notice.
 #include "pipintro.h"
 #include "ajustes.h"
 #include "dados.h"
@@ -25,10 +25,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PI_ARQ "pip-modo.txt"   // "1" = sai para PiP, "0" = fecha o video
+#define PI_ARQ "pip-modo.txt"   // "1" = exits to PiP, "0" = closes the video
 
-// Mesma geometria do cartao de novidades — a familia de anuncios fica
-// reconhecivel de longe.
+// Same geometry as the what's-new card — the family of announcements stays
+// recognizable from afar.
 #define PI_W        1440.0f
 #define PI_H         800.0f
 #define PI_X        ((NV_TELA_W - PI_W) * 0.5f)
@@ -58,7 +58,7 @@ int pipintro_decisao(void) {
 
 int  pipintro_aberto(void) { return aberto; }
 void pipintro_abrir(void) {
-  if (pipintro_decisao() >= 0) return;   // ja decidido: nao pergunta de novo
+  if (pipintro_decisao() >= 0) return;   // already decided: doesn't ask again
   aberto = 1; focoBtn = 0;
 }
 
@@ -74,7 +74,7 @@ void pipintro_evento(const SDL_Event *e) {
     if (focoBtn == 1) player_fechar_mini();
     return;
   }
-  // Voltar = "so sair do video": o gesto ja diz a resposta, o cartao so grava.
+  // Back = "just leave the video": the gesture already says the answer, the card only records it.
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     dados_gravar(PI_ARQ, "0\n");
@@ -90,9 +90,9 @@ void pipintro_atualizar(float dt, Uint32 agora) {
                        aberto ? PI_ABRIR_MS : PI_FECHAR_MS);
 }
 
-// A FIGURA: uma miniatura da home (fileiras escuras) com o video aceso no
-// canto inferior direito — e o que a pessoa ve atras do cartao neste exato
-// momento.
+// THE FIGURE: a miniature of the home (dark rows) with the video lit in the
+// bottom right corner — it's what the person sees behind the card at this exact
+// moment.
 static void desenhaFigura(float x, float y, float w, float a) {
   GfxRect tela = { x, y + 40.0f, w, w * 0.62f };
   int l;
@@ -110,7 +110,7 @@ static void desenhaFigura(float x, float y, float w, float a) {
                          84.0f, 44.0f },
               0.16f, 0.16f, 0.165f, 0.18f, a * 0.9f);
   }
-  // o PiP aceso por cima das fileiras
+  // the PiP lit on top of the rows
   { GfxRect pip = { tela.x + tela.w - 178.0f, tela.y + tela.h - 118.0f,
                     160.0f, 90.0f };
     gfx_cor(pip, 0.10f, 0.30f, 0.42f, 0.62f, a);
@@ -122,8 +122,8 @@ static void desenhaFigura(float x, float y, float w, float a) {
             0.5f, 0.92f, 0.93f, 0.95f, a * 0.9f); }
 }
 
-// Uma linha de recurso: icone em disco + titulo + descricao — mesmo desenho
-// do novidades.c, na mesma medida.
+// A feature line: disc icon + title + description — same design
+// as novidades.c, at the same measure.
 static float desenhaFeature(float x, float y, float w, const char *icone,
                             const char *tit, const char *desc, float a) {
   gfx_cor((GfxRect){ x, y + 6.0f, PI_FEAT_ICO, PI_FEAT_ICO },
@@ -140,8 +140,8 @@ static float desenhaFeature(float x, float y, float w, const char *icone,
 
 static void desenhaBotao(GfxRect r, const char *txt, int foco, int prim, float a) {
   float lum = prim ? 0.24f : 0.13f;
-  // Foco = preenchido na cor de realce com texto escuro, sem anel (a regra
-  // de NV_COR_FOCO em layout.h).
+  // Focus = filled in the highlight color with dark text, no ring (the rule
+  // of NV_COR_FOCO in layout.h).
   if (foco) { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
               gfx_cor(r, 0.28f, ar, ag, ab, a); }
   else gfx_cor(r, 0.28f, lum, lum + 0.01f, lum + 0.03f, a);
@@ -193,7 +193,7 @@ void pipintro_desenhar(Uint32 agora) {
         "O botão Voltar encerra a miniatura quando não quiser mais.", a);
 
 
-  // --- os dois botoes: a pergunta de verdade ------------------------------
+  // --- the two buttons: the real question ---------------------------------
   { float bw = (PI_TXT_W - 24.0f) * 0.5f;
     float by = PI_Y + dy + PI_H - PI_PAD - PI_BTN_H;
     desenhaBotao((GfxRect){ PI_TXT_X, by, bw, PI_BTN_H },

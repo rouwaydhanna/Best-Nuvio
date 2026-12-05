@@ -1,55 +1,57 @@
-// PÓS-REPRODUÇÃO: o que aparece quando o título está acabando.
+// POST-PLAYBACK: what appears when the title is ending.
 //
-// Portado do `postPlayRecommendationController` do app web 1.0.6, que por sua
-// vez veio do Android TV. As regras de QUANDO aparecer sao as de la, medidas no
-// fonte e nao escolhidas aqui:
-//   - FILME: quando o progresso passa de 90% da duracao
+// Ported from the web app 1.0.6's `postPlayRecommendationController`, which in
+// turn came from Android TV. The rules for WHEN to appear are the ones from
+// there, measured in the source and not chosen here:
+//   - MOVIE: when progress passes 90% of the duration
 //     (DEFAULT_POST_PLAY_MOVIE_THRESHOLD_PERCENT).
-//   - SERIE: nos ultimos segundos, com contagem regressiva de 5
+//   - SERIES: in the last seconds, with a countdown of 5
 //     (POST_PLAY_RECOMMENDATION_FINAL_COUNTDOWN_SECONDS).
-//   - Em qualquer caso, no fim do fluxo.
+//   - In any case, at the end of the stream.
 //
-// O QUE MOSTRA e diferente do web, e de proposito:
-//   - SERIE -> o PROXIMO EPISODIO, com contagem para tocar sozinho. E o que
-//     mais vale numa serie, e temos o dado: a lista de episodios agora e unica
-//     e cobre todas as temporadas.
-//   - FILME -> os RELACIONADOS que o extras.c ja busca do Trakt ao abrir o
-//     titulo. Sem trailer: nao ha reprodutor de YouTube neste port, e o web usa
-//     um proxy local que nos nao temos.
+// WHAT IT SHOWS differs from the web, and on purpose:
+//   - SERIES -> the NEXT EPISODE, with a countdown to play by itself. It is
+//     what matters most in a series, and we have the data: the episode list is
+//     now single and covers all seasons.
+//   - MOVIE -> the RELATED titles that extras.c already fetches from Trakt when
+//     the title opens. No trailer: there is no YouTube player in this port, and
+//     the web uses a local proxy that we don't have.
 #ifndef NV_POSPLAY_H
 #define NV_POSPLAY_H
 #include <SDL2/SDL.h>
 
-// Chamada por quadro pelo player, com a posicao e a duracao correntes.
-// `janelaSerie` diz se a serie ja esta na janela de "proximo episodio" — os
-// creditos rolando ou os dois minutos finais. Quem sabe isso e o player, que le
-// os marcos de introducao; o painel so decide o que mostrar.
+// Called per frame by the player, with the current position and duration.
+// `janelaSerie` says whether the series is already in the "next episode"
+// window — the credits rolling or the final two minutes. The one that knows
+// this is the player, which reads the intro markers; the panel only decides
+// what to show.
 void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
                        int ehSerie, int idxCatalogo, int janelaSerie);
 int  posplay_visivel(void);
-// A regra do FILME sozinha, sem estado: 1 quando os relacionados devem subir.
-// `creditosSeg` e o marcador (0 = nenhum). Nunca antes da metade da duracao;
-// marcador fora do ultimo quarto e recusado (#115). posplay_atualizar soma a
-// ela a exigencia de a duracao estar estavel.
+// The MOVIE rule alone, stateless: 1 when the related titles should come up.
+// `creditosSeg` is the marker (0 = none). Never before half the duration; a
+// marker outside the last quarter is refused (#115). posplay_atualizar adds
+// to it the requirement that the duration be stable.
 int  posplay_regra_filme(double posSeg, double durSeg, double creditosSeg);
 
-// Abre os relacionados a pedido (o botao do player), sem esperar o fim do
-// filme. Devolve 0 quando nao ha relacionado nenhum para mostrar. Necessario
-// porque a dispensa gruda: sem esta porta, um Voltar apagaria os relacionados
-// daquele filme para sempre.
+// Opens the related titles on request (the player's button), without waiting
+// for the end of the movie. Returns 0 when there is no related title to show.
+// Needed because dismissal sticks: without this door, one Back would erase the
+// related titles of that movie forever.
 int  posplay_abrir_relacionados(int idxCatalogo);
-// 0 nao consumiu; 1 consumiu; 2 consumiu E o player deve mostrar os controles
-// (e o BAIXO: tira o painel do caminho e devolve a barra de tempo).
+// 0 did not consume; 1 consumed; 2 consumed AND the player must show the
+// controls (it is DOWN: takes the panel out of the way and gives back the time
+// bar).
 int  posplay_evento(const SDL_Event *e);
-// `baseY` e a linha ACIMA da qual o painel cabe inteiro — o topo do que o
-// player ja desenha. Ancorar pela base, e nao por um y fixo, e o que impede o
-// painel de cair em cima da barra de tempo.
+// `baseY` is the line ABOVE which the panel fits entirely — the top of what
+// the player already draws. Anchoring by the base, and not by a fixed y, is
+// what keeps the panel from falling on top of the time bar.
 void posplay_desenhar(Uint32 agora, float baseY);
-// Fecha e zera. Chamado quando o player abre outra coisa.
+// Closes and zeroes. Called when the player opens something else.
 void posplay_fechar(void);
 
-// Pedidos para o roteador, consumidos uma vez:
-// proximo episodio (temporada/episodio) ou titulo relacionado (indice).
+// Requests for the router, consumed once:
+// next episode (season/episode) or related title (index).
 int  posplay_pediu_episodio(int *temporada, int *episodio);
 int  posplay_pediu_titulo(void);
 #endif

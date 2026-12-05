@@ -1,25 +1,25 @@
-// Cartao de NOVIDADES DA 1.2 — tres paginas: o guia, os canais, os addons.
+// Card of NOVIDADES OF 1.2 — three pages: the guide, the channels, the addons.
 //
-// POR QUE EXISTE: a regra em RELEASE.md. Toda versao que muda o que a pessoa
-// ve ou sente anuncia isso DENTRO do app, nao so nas notas do GitHub. A 1.2
-// refaz o Guia de TV — modo lista, addons de canal sem sair dele, canal
-// vizinho engatilhado — e quem abre o app depois de atualizar precisa saber
-// que aquilo mudou e como chegar la, senao a tela nova le como "mexeram no
-// meu guia".
+// WHY IT EXISTS: the rule in RELEASE.md. Every version that changes what the person
+// sees or feels announces it INSIDE the app, not only in the GitHub notes. 1.2
+// redoes the TV Guide — list mode, channel addons without leaving it, neighboring
+// channel primed — and whoever opens the app after updating needs to know
+// that it changed and how to get there, otherwise the new screen reads as "they messed with
+// my guide".
 //
-// O MOLDE E O DE novidades11.c: cartao central, figura a esquerda desenhada
-// com as primitivas de gfx.h (nao ha SVG), coluna de recursos a direita com
-// icone + titulo + texto, deslize curto entre paginas, pontos no rodape.
-// Copiado e nao chamado de la porque as funcoes de la sao `static` e este
-// cartao nao deve poder quebrar aquele.
+// THE MOLD IS novidades11.c's: central card, figure on the left drawn
+// with gfx.h's primitives (there is no SVG), feature column on the right with
+// icon + title + text, short slide between pages, dots in the footer.
+// Copied and not called from there because the functions there are `static` and this
+// card must not be able to break that one.
 //
-// A MARCA E POR CONTEUDO, nao por versao: "novidades-12.txt" cobre ESTA
-// rodada. Quem ja viu o cartao da 1.1 e nao viu este, ve so este. A regra de
+// THE MARKER IS PER CONTENT, not per version: "novidades-12.txt" covers THIS
+// round. Whoever saw the 1.1 card and did not see this one sees only this one. The rule from
 // novidades.c.
 //
-// O QUE ESTE CARTAO NAO DIZ, de proposito: nada de "mais rapido", "melhor",
-// numero de canais ou de addons. So o que existe e onde fica. Afirmacao sobre
-// desempenho sem medicao e o que a regra da casa proibe na tela.
+// WHAT THIS CARD DOES NOT SAY, on purpose: nothing about "faster", "better",
+// number of channels or of addons. Only what exists and where it is. A claim about
+// performance without measurement is what the house rule forbids on screen.
 #include "novidades12.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -54,8 +54,8 @@ static float entrada, passo = 1.0f;
 
 int novidades12_aberto(void) { return aberto; }
 
-// Sem pasta gravavel isto e no-op e o cartao volta no proximo arranque; e
-// honesto, e dados.c ja disse no log por que nao ha pasta.
+// Without a writable folder this is a no-op and the card comes back on the next startup; that is
+// honest, and dados.c already said in the log why there is no folder.
 static void marcarVisto(void) { dados_gravar(N12_ARQ, "1\n"); }
 
 void novidades12_abrir(int pag) {
@@ -89,8 +89,8 @@ static void ir(int d) {
   if (nova < 0 || nova >= N12_PAGINAS) return;
   pagina = nova;
   sentido = d;
-  // Com animacoes reduzidas a pagina troca seca; os pontos do rodape ja dizem
-  // que se andou.
+  // With reduced animations the page swaps dry; the footer dots already say
+  // that we moved.
   passo = ajustes_animacoes_reduzidas() ? 1.0f : 0.0f;
 }
 
@@ -110,7 +110,7 @@ void novidades12_evento(const SDL_Event *e) {
     fechar();
     return;
   }
-  // CIMA/BAIXO engolidos: vazar moveria o foco da home debaixo do cartao.
+  // UP/DOWN swallowed: leaking would move the home's focus from under the card.
 }
 
 void novidades12_atualizar(float dt, Uint32 agora) {
@@ -128,21 +128,21 @@ static void barra(float x, float y, float w, float h, float lum, float a) {
   gfx_cor((GfxRect){ x, y, w, h }, 0.0f, lum, lum, lum * 1.06f, a);
 }
 
-// Pilula de foco: preenchida, sem contorno — a regra de foco do app desde a
-// 1.1 (branco = onde voce esta).
+// Focus pill: filled, no outline — the app's focus rule since
+// 1.1 (white = where you are).
 static void focoPilula(GfxRect r, float raioPx, float a) {
   gfx_cor(r, raioPx / (r.h > 0 ? r.h : 1.0f), 0.96f, 0.96f, 0.97f, a);
 }
 
-// --- FIGURAS -----------------------------------------------------------------
+// --- FIGURES -----------------------------------------------------------------
 //
-// Cada figura e o proprio recurso em miniatura, desenhado com o que o app
-// desenha de verdade. Uma figura que "parece" o recurso mas nao e ele engana
-// a 3 metros — o mini-guia da 1.1 ja ensinou isso.
+// Each figure is the feature itself in miniature, drawn with what the app
+// really draws. A figure that "looks like" the feature but is not it misleads
+// at 3 meters — the 1.1 mini-guide already taught that.
 
-// Pagina 0: o guia em MODO LISTA. Tres linhas de canal, regua de horario com
-// a linha "agora", blocos de programa proporcionais. E a captura da C9 em
-// escala: 76 px por linha virou 44, 120 min de faixa virou o que cabe.
+// Page 0: the guide in LIST MODE. Three channel rows, a time ruler with
+// the "now" line, proportional program blocks. It is the C9 capture to
+// scale: 76 px per row became 44, 120 min of strip became whatever fits.
 static void figGuiaLista(float x, float y, float a, Uint32 agora) {
   const float LIN_H = 44.0f, NOME_W = 150.0f, FAIXA_X = x + NOME_W + 12.0f;
   const float FAIXA_W = N12_FIG_W - NOME_W - 12.0f;
@@ -150,7 +150,7 @@ static void figGuiaLista(float x, float y, float a, Uint32 agora) {
   int i;
   ajustes_acento(&ar, &ag, &ab);
 
-  // Cabecalho com o seletor de modo: Cartoes | Lista(ativo) | Addons.
+  // Header with the mode selector: Cards | List (active) | Addons.
   { const float PW[3] = { 92.0f, 70.0f, 92.0f };
     const char *R[3] = { "Cartões", "Lista", "Addons" };
     float px = x;
@@ -165,7 +165,7 @@ static void figGuiaLista(float x, float y, float a, Uint32 agora) {
       px += PW[i] + 8.0f;
     } }
 
-  // Regua de horario e a linha "agora".
+  // Time ruler and the "now" line.
   { float ry = y + 78.0f;
     const char *H[4] = { "16:30", "17:00", "17:30", "18:00" };
     for (i = 0; i < 4; i++) {
@@ -175,17 +175,17 @@ static void figGuiaLista(float x, float y, float a, Uint32 agora) {
       barra(hx, ry + 24.0f, 1.0f, 6.0f, 0.30f, a);
     }
     barra(FAIXA_X, ry + 30.0f, FAIXA_W, 1.0f, 0.22f, a);
-    // "agora" anda devagar: a linha viva e o que diz que isto e TV, nao lista.
+    // "now" moves slowly: the live line is what says this is TV, not a list.
     { float nx = FAIXA_X + 96.0f + (float)((agora / 90) % 60);
       gfx_cor((GfxRect){ nx, ry + 16.0f, 2.0f, LIN_H * 3.0f + 30.0f },
               0.0f, ar, ag, ab, a * 0.9f);
-      // O rotulo "AGORA" fica num degrau ACIMA das horas, como no guia real —
-      // na mesma linha ele pisa em cima do horario que a linha atravessa
-      // (viu-se "NOW" sobre "16:30" e depois sobre "17:00" na C9).
+      // The "AGORA" (NOW) label sits a step ABOVE the hours, as in the real guide —
+      // on the same line it steps on top of the time the line crosses
+      // ("NOW" was seen over "16:30" and then over "17:00" on the C9).
       { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("AGORA"), 90, 160, 255, 255);
         txt_desenhar_alpha(t, nx - t.w * 0.5f, ry - 26.0f, a); } } }
 
-  // Tres linhas de canal, a primeira em foco.
+  // Three channel rows, the first one focused.
   { const char *N[3] = { "PREMIERE", "SPORTV", "ESPN" };
     const float BLOCO[3][3] = { { 0.00f, 0.42f, 0.30f },
                                 { 0.10f, 0.35f, 0.40f },
@@ -210,8 +210,8 @@ static void figGuiaLista(float x, float y, float a, Uint32 agora) {
     } }
 }
 
-// Pagina 1: canal vizinho engatilhado. O foco num canal, o de baixo com um
-// "preparando" discreto — e o que acontece por baixo quando o foco descansa.
+// Page 1: neighboring channel primed. The focus on one channel, the one below with a
+// discreet "preparing" — it is what happens underneath when the focus rests.
 static void figVizinhos(float x, float y, float a, Uint32 agora) {
   const float LIN_H = 56.0f;
   const char *N[4] = { "PREMIERE 2", "PREMIERE 3", "PREMIERE 4", "PREMIERE 5" };
@@ -231,8 +231,8 @@ static void figVizinhos(float x, float y, float a, Uint32 agora) {
       TxtLinha t = txt_linha(TXT_CAPTION2, i18n("ASSISTINDO"), 20, 21, 25, 255);
       txt_desenhar_alpha(t, x + N12_FIG_W - t.w - 18.0f, ly + 19.0f, a * 0.8f);
     } else if (viz) {
-      // O "pronto" pulsa uma vez e assenta: mostra que houve trabalho, nao
-      // que ha espera.
+      // The "ready" pulses once and settles: it shows that work was done, not
+      // that there is a wait.
       float pulso = 0.55f + 0.45f * (float)(((agora / 40) % 50) < 25);
       GfxRect d = { x + N12_FIG_W - 30.0f, ly + LIN_H * 0.5f - 6.0f, 12.0f, 12.0f };
       gfx_cor(d, 0.5f, ar, ag, ab, a * pulso);
@@ -242,11 +242,11 @@ static void figVizinhos(float x, float y, float a, Uint32 agora) {
   }
 }
 
-// Pagina 2: o painel de addons de canal, com a pilula Ligado/Desligado e a
-// secao de recomendados com "Instalar".
+// Page 2: the channel addons panel, with the On/Off pill and the
+// recommended section with "Instalar" (Install).
 //
-// Os nomes sao DADO da figura, como os canais da pagina 0: nomes proprios de
-// addon nao se traduzem, e passa-los por i18n() so poria lixo na tabela.
+// The names are the figure's DATA, like page 0's channels: addon proper
+// names are not translated, and passing them through i18n() would only put garbage in the table.
 static const char *ADDONS_FIG[3] = { "FrostView TV", "Akashi TV", "Meu Futebol" };
 static const char *RECOMENDADO_FIG = "IMDB Catalogs";
 static void figAddons(float x, float y, float a) {
@@ -266,8 +266,8 @@ static void figAddons(float x, float y, float a) {
     { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("Fornece canais"),
                              f ? ajustes_tinta_foco2() : 150, f ? ajustes_tinta_foco2() : 154, f ? ajustes_tinta_foco2() : 165, 255);
       txt_desenhar_alpha(t, x + 18.0f, ly + 38.0f, a * 0.9f); }
-    // A pilula: preenchida = ligado, anel = desligado. Mesmo desenho do
-    // painel de verdade.
+    // The pill: filled = on, ring = off. Same design as the
+    // real panel.
     { GfxRect p = { x + N12_FIG_W - 120.0f, ly + 15.0f, 102.0f, 32.0f };
       if (L[i]) gfx_cor(p, 0.5f, f ? 0.13f : 0.22f, f ? 0.15f : 0.24f,
                         f ? 0.19f : 0.29f, a);
@@ -281,7 +281,7 @@ static void figAddons(float x, float y, float a) {
                                L[i] ? 245 : (f ? ajustes_tinta_foco() : 212), 255);
         txt_desenhar_alpha(t, p.x + (p.w - t.w) * 0.5f, p.y + 6.0f, a); } }
   }
-  // Recomendados: um so, com Instalar.
+  // Recommended: just one, with Install.
   { float ly = y + 8.0f + 3.0f * (LIN_H + 8.0f) + 18.0f;
     { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("RECOMENDADOS"), 120, 124, 134, 255);
       txt_desenhar_alpha(t, x, ly, a * 0.9f); }
@@ -345,10 +345,10 @@ void novidades12_desenhar(Uint32 agora) {
           0.72f * entrada);
 
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N12_X, N12_Y + dy, N12_W, N12_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N12_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

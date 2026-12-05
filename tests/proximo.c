@@ -1,5 +1,5 @@
-// As regras de "proximo episodio" sao logica pura: nao tocam rede, catalogo
-// nem tela. Entao rodam aqui contra vetores montados a mao, sem SDL.
+// The "next episode" rules are pure logic: they touch no network, catalog
+// or screen. So they run here against hand-built vectors, without SDL.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,36 +30,36 @@ int main(void) {
 
   // --- data ------------------------------------------------------------
   assert(prox_data_ms("27 de janeiro de 2023") == prox_data_ms("2023-01-27"));
-  assert(prox_data_ms("2026") == PROX_SEM_DATA);   // so o ano nao e data
+  assert(prox_data_ms("2026") == PROX_SEM_DATA);   // only the year is not a date
   assert(prox_data_ms("") == PROX_SEM_DATA);
   assert(prox_data_ms(NULL) == PROX_SEM_DATA);
-  // Data antes da epoca e um negativo legitimo, nao ausencia de data.
+  // A date before the epoch is a legitimate negative, not the absence of a date.
   assert(prox_data_ms("31 de dezembro de 1969") == -86400000LL);
 
-  // --- politica da serie nao acompanhada (nextUpWatchingPolicy.js) ------
+  // --- policy for the unfollowed series (nextUpWatchingPolicy.js) ------
   assert(!prox_mostrar_nao_acompanhada(0, PROX_SEM_DATA, AGORA));      // sem data
   assert(prox_mostrar_nao_acompanhada(0, AGORA, AGORA));                // hoje
   assert(prox_mostrar_nao_acompanhada(0, AGORA + PROX_JANELA_NOVIDADE_MS, AGORA));
   assert(!prox_mostrar_nao_acompanhada(0, AGORA + PROX_JANELA_NOVIDADE_MS + 1, AGORA));
   assert(!prox_mostrar_nao_acompanhada(0, AGORA - PROX_JANELA_NOVIDADE_MS - 1, AGORA));
-  // Lancado ANTES de a pessoa parar: nao e novidade, e acervo.
+  // Released BEFORE the user stopped: it is not news, it is back catalog.
   assert(!prox_mostrar_nao_acompanhada(AGORA, AGORA - 1000, AGORA));
 
   // --- ancora absoluta (nextUpEpisodeAnchor.js) -------------------------
   {
     CatEp v[4] = { ep(1,1,"a","1 de janeiro de 2026"), ep(1,2,"b",""),
                    ep(2,1,"c",""), ep(2,2,"d","") };
-    assert(prox_ancora_absoluta(v, 4, 1, 3) == 2);   // o 3o da lista inteira
+    assert(prox_ancora_absoluta(v, 4, 1, 3) == 2);   // the 3rd of the whole list
     assert(prox_ancora_absoluta(v, 4, 1, 5) == -1);  // passou do fim
     assert(prox_ancora_absoluta(v, 4, 1, 0) == -1);
     assert(prox_ancora_absoluta(v, 4, 2, 1) == -1);  // absoluta e sempre T1
-    // Sem o marcador explicito, S1E3 e S1E3 e nao existe.
+    // Without the explicit marker, S1E3 is S1E3 and does not exist.
     assert(prox_ancora(v, 4, 1, 3, 0) == -1);
     assert(prox_ancora(v, 4, 1, 3, 1) == 2);
     assert(prox_ancora(v, 4, 2, 2, 0) == 3);
   }
 
-  // --- lista com especiais: T0 nunca conta nem e oferecido --------------
+  // --- list with specials: T0 never counts and is never offered --------
   {
     CatEp v[4] = { ep(0,1,"especial",""), ep(1,1,"a",""),
                    ep(1,2,"b","1 de fevereiro de 2026"), ep(0,2,"outro","") };
@@ -69,7 +69,7 @@ int main(void) {
     assert(s.temporada == 1 && s.episodio == 2);
   }
 
-  // --- meio de uma temporada -------------------------------------------
+  // --- middle of a season ----------------------------------------------
   {
     CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"b","5 de fevereiro de 2026"),
                    ep(1,3,"c","") };
@@ -78,7 +78,7 @@ int main(void) {
     assert(s.temporada == 1 && s.episodio == 2 && !strcmp(s.nome, "b"));
   }
 
-  // --- ultimo episodio de uma temporada vai para a proxima --------------
+  // --- last episode of a season goes to the next -----------------------
   {
     CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"fim da T1",""),
                    ep(2,1,"estreia da T2","20 de janeiro de 2026") };
@@ -96,7 +96,7 @@ int main(void) {
     assert(s.episodio == 0);
   }
 
-  // --- serie sem progresso nenhum: o card fica como esta ---------------
+  // --- series with no progress at all: the card stays as it is ---------
   {
     CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de fevereiro de 2026") };
     CatItem c = serie(1, 1, 0);
@@ -121,7 +121,7 @@ int main(void) {
     assert(!prox_para_item(&c, v, 2, AGORA, &s));
   }
 
-  // --- filme e lista vazia nunca entram na regra -----------------------
+  // --- a movie and an empty list never enter the rule ------------------
   {
     CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de fevereiro de 2026") };
     CatItem c = serie(1, 1, 100);

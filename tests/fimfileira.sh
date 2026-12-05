@@ -1,12 +1,12 @@
 #!/bin/bash
-# Fim de fileira (issue #65): o foco chega a ultima coluna e continua recebendo
-# seta, com republicacao concorrente do catalogo. Ver tests/fimfileira.c.
+# End of row (issue #65): the focus reaches the last column and keeps receiving
+# arrows, with concurrent republication of the catalog. See tests/fimfileira.c.
 #
-# SEM SANITIZE POR PADRAO, e nao por preguica: com -fsanitize=address este
-# binario trava ANTES do main(), em inicializador do dyld (medido com `sample`
-# em 18/09: pilha em dyld4::runInitializers com um fio do ASan aberto). Nao e o
-# app — o mesmo binario sem ASan roda e passa. SANITIZE=1 continua aceito para
-# quem quiser investigar o dyld.
+# NO SANITIZE BY DEFAULT, and not out of laziness: with -fsanitize=address this
+# binary hangs BEFORE main(), in a dyld initializer (measured with `sample` on
+# 18/09: stack in dyld4::runInitializers with an ASan thread open). It isn't the
+# app — the same binary without ASan runs and passes. SANITIZE=1 is still
+# accepted for whoever wants to investigate dyld.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

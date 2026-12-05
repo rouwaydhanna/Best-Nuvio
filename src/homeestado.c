@@ -21,7 +21,7 @@ static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static unsigned geracao, donoHash;
 static int valido;
 static char contexto[HOMEESTADO_CTX], caminho[64];
-// As partes do contexto corrente, para o log dizer O QUE mudou.
+// The parts of the current context, so the log says WHAT changed.
 static HomeContexto partesAtuais;
 static char chaves[CAT_FIL_MAX][192];
 static int nChaves;
@@ -46,22 +46,22 @@ static void caminhoIdentidade(char *dst, size_t tam, unsigned dono, int perfil) 
   snprintf(dst, tam, "home-estado-%08x-p%d.txt", dono, perfil);
 }
 
-// A ASSINATURA E EM PARTES, e cada parte responde a uma pergunta diferente.
+// THE SIGNATURE IS IN PARTS, and each part answers a different question.
 //
-// Ate a 1.4.4 era um hash so, e qualquer mudanca nele descartava a montagem em
-// voo inteira ("montagem descartada: conta/perfil/config mudou no meio") e
-// recusava o cache no fim. MEDIDO no log de campo do @rawldon (Tizen 6, 241
-// colecoes): a home da conta so apareceu aos 85 s em vez de 49 s, e o cache da
-// segunda volta tambem foi recusado — o arranque seguinte comecava sem cache.
-// A mesma linha aparece 115 vezes nos logs de quase todo mundo.
+// Until 1.4.4 it was a single hash, and any change in it discarded the whole
+// in-flight assembly ("montagem descartada: conta/perfil/config mudou no
+// meio") and refused the cache at the end. MEASURED in @rawldon's field log
+// (Tizen 6, 241 collections): the account's home only appeared at 85 s instead
+// of 49 s, and the second pass's cache was also refused — the next startup
+// began without a cache. The same line appears 115 times in almost everyone's logs.
 //
-// A separacao que importa para quem esta montando:
-//   IDENTIDADE (dono, perfil, idioma) e ADDONS (quais bases estao ligadas)
-//     mudam O QUE foi buscado. Dado buscado sob a identidade velha nao pode ir
-//     para a tela nem para o disco da nova. Continua descartando.
-//   ESTRUTURA (ajustes da home, fileiras.c, ordem da conta, colecoes) muda so
-//     COMO o que ja chegou e arrumado. O que foi buscado continua valendo:
-//     publica e remonta sem rede (descoberta.c).
+// The separation that matters for whoever is assembling:
+//   IDENTITY (owner, profile, language) and ADDONS (which bases are on)
+//     change WHAT was fetched. Data fetched under the old identity cannot go
+//     to the new one's screen or disk. It keeps discarding.
+//   STRUCTURE (home settings, fileiras.c, account order, collections) only
+//     changes HOW what has already arrived is arranged. What was fetched is
+//     still valid: it publishes and reassembles without the network (descoberta.c).
 static unsigned hashAjustes(void) {
   unsigned h = 2166136261u;
   const char *fonte;
@@ -75,19 +75,19 @@ static unsigned hashAjustes(void) {
   return h;
 }
 
-// A lista escolhida de add-ons e configuracao explicita: inclui-la permite
-// incorporar catalogos quando um add-on e adicionado, sem seguir alteracoes
-// de payload no manifesto de um add-on ja configurado.
+// The chosen list of add-ons is explicit configuration: including it allows
+// incorporating catalogs when an add-on is added, without following payload
+// changes in the manifest of an already-configured add-on.
 //
-// `addons_ativo`, e NAO `addons_tem_catalogo`, que era o que estava aqui. A
-// capacidade "tem catalogo" e APRENDIDA do manifesto, e quem le o manifesto e
-// a propria montagem: a lista da conta chega com catalogo=1 (suposicao
-// otimista, addons.c) e o addon so de stream vira 0 no meio da volta. A
-// assinatura mudava por causa da leitura que a montagem acabou de fazer, e ela
-// se descartava sozinha no arranque de qualquer conta com um addon so de
-// stream ou so de legenda (pela leitura do codigo; o log de campo nao separa
-// esta causa das colecoes). Ligado/desligado e escolha da pessoa; capacidade
-// nao e.
+// `addons_ativo`, and NOT `addons_tem_catalogo`, which is what was here. The
+// "has a catalog" capability is LEARNED from the manifest, and whoever reads
+// the manifest is the assembly itself: the account's list arrives with
+// catalogo=1 (optimistic assumption, addons.c) and the stream-only addon
+// becomes 0 midway through the pass. The signature changed because of the
+// reading the assembly had just done, and it discarded itself on the startup
+// of any account with a stream-only or subtitle-only addon (from reading the
+// code; the field log doesn't separate this cause from the collections).
+// On/off is the person's choice; capability is not.
 static unsigned hashAddons(void) {
   unsigned h = 2166136261u;
   int i;
@@ -99,18 +99,19 @@ static unsigned hashAddons(void) {
   return h;
 }
 
-// fileiras.c e DUAS coisas na mesma tabela: a escolha da pessoa (oculta,
-// forma, tamanho, ordem local) e o REGISTRO de toda chave ja vista, que a
-// descoberta (fil_registrar de todos os candidatos) e a home (fileiras de
-// colecao, fil_espelhar_ordem) reescrevem sozinhas a cada montagem. Fazer hash
-// da tabela crua fazia o registro contar como "config mudou". No mesmo log o
-// cache da segunda montagem foi recusado 0,9 s depois de "[home] 24 fileiras
-// na tela" — que e quando a home registra as fileiras de colecao. A ligacao
-// e pela leitura do codigo, nao foi medida no aparelho.
+// fileiras.c is TWO things in the same table: the person's choice (hidden,
+// shape, size, local order) and the REGISTRY of every key ever seen, which
+// discovery (fil_registrar of all candidates) and the home (collection rows,
+// fil_espelhar_ordem) rewrite on their own on every assembly. Hashing the raw
+// table made the registry count as "config changed". In the same log the cache
+// of the second assembly was refused 0.9 s after "[home] 24 fileiras na tela"
+// — which is when the home registers the collection rows. The link is from
+// reading the code; it wasn't measured on the device.
 //
-// Sem ordem local a posicao na tabela e so espelho da home, entao entram so
-// as linhas com escolha, e sem ordem (soma, que nao depende da posicao). Com
-// ordem local a posicao E escolha, e a tabela inteira entra em sequencia.
+// Without a local order, position in the table is only a mirror of the home,
+// so only the lines with a choice enter, and without order (a sum, which
+// doesn't depend on position). With a local order the position IS a choice,
+// and the whole table enters in sequence.
 static unsigned hashFileiras(void) {
   unsigned h = 2166136261u, soma = 0;
   int i, n = fil_n(), ordem = fil_tem_ordem();
@@ -147,8 +148,8 @@ static unsigned hashOrdemConta(void) {
   return h;
 }
 
-// Colecoes definem fileiras estruturais. Nomes e ids fazem parte da
-// configuracao; URLs de arte podem atualizar sem criar outra fileira.
+// Collections define structural rows. Names and ids are part of the
+// configuration; art URLs may update without creating another row.
 static unsigned hashColecoes(void) {
   unsigned h = 2166136261u;
   int i;
@@ -176,8 +177,8 @@ static unsigned hashColecoes(void) {
 void homeestado_contexto(HomeContexto *c) {
   const char *u = sessao_usuario();
   if (!c) return;
-  // O hash so escolhe o nome do arquivo; a identidade completa no conteudo
-  // impede aceitar snapshot de outra conta mesmo em caso de colisao do hash.
+  // The hash only chooses the file name; the full identity in the content
+  // prevents accepting another account's snapshot even in case of a hash collision.
   snprintf(c->identidade, sizeof c->identidade, "owner=%zu:%s|p=%d|l=%d",
            u ? strlen(u) : 0, u ? u : "", c->perfil = perfis_ativo(),
            ajustes_idioma_ingles());
@@ -310,9 +311,9 @@ unsigned homeestado_geracao(void) {
   }
   g = geracao;
   pthread_mutex_unlock(&trava);
-  // O QUE MUDOU, com nome. Sem isto o log de campo so tinha o efeito ("montagem
-  // descartada") e nunca a causa — e foi preciso ler codigo para adivinhar que
-  // eram as colecoes chegando e o registro de fileiras.
+  // WHAT CHANGED, by name. Without this the field log only had the effect
+  // ("montagem descartada") and never the cause — and it took reading code to
+  // guess that it was the collections arriving and the row registry.
   if (trocou) {
     char txt[96];
     printf("[homeestado] contexto mudou (%s): geracao %u\n",
@@ -381,8 +382,8 @@ int homeestado_salvar_se_geracao(const CatFileira *fils, int n, unsigned esperad
     if (escrito < 0 || (size_t)escrito >= sizeof buf - used) break;
     used += (size_t)escrito;
   }
-  // A estrutura aceita em memoria/disco so avanca quando o snapshot inteiro
-  // foi gravado. Falha de armazenamento conserva a ultima configuracao boa.
+  // The structure accepted in memory/disk only advances when the whole snapshot
+  // was written. A storage failure keeps the last good configuration.
   if (used < sizeof buf && dados_gravar(arquivo, buf)) {
     nChaves = novoN;
     memcpy(chaves, novas, sizeof novas);

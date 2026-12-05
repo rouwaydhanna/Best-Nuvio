@@ -1,14 +1,14 @@
 #!/bin/bash
-# Capturas da Agenda em BMP, sem interacao e sem rede.
+# Agenda captures as BMP, with no interaction and no network.
 #
 #   bash tests/agenda_shot.sh /tmp/nuvio-agenda
 #
-# Nao entra na suite (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL
-# e de olho humano para julgar.
+# Not part of the suite (tools/testa-tudo.sh skips *_shot.sh): it needs a GL window
+# and a human eye to judge.
 #
-# NUVIO_DADOS aponta para uma pasta temporaria e o .c ABORTA se dados_dir() nao
-# for exatamente ela — a captura escreve agenda-p1.txt e lembretes-p1.txt, e um
-# teste deste repositorio ja escreveu por cima dos dados reais do dono.
+# NUVIO_DADOS points to a temporary folder and the .c ABORTS if dados_dir() is not
+# exactly it — the capture writes agenda-p1.txt and lembretes-p1.txt, and a
+# test in this repository has already written over the owner's real data.
 set -eu
 cd "$(dirname "$0")/.."
 

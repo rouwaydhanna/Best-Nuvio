@@ -1,18 +1,19 @@
-// Painel "Salvos" — a camada da direita que a tecla AZUL abre. Ver salvospainel.h
-// para o que ele substituiu e por que.
+// "Salvos" panel — the right-hand layer that the BLUE key opens. See
+// salvospainel.h for what it replaced and why.
 //
-// O QUE ELE MOSTRA, e a decisao nao e obvia: a UNIAO das tres fontes de "quero
-// ver", nao so a lista local. As tres caem na mesma marca (`CatItem.naLista`):
-// a watchlist do Trakt (descoberta.c), a biblioteca da conta (contalib.c) e a
-// lista local (salvos.c). A aba "Salvos" da tela de Biblioteca ja mostra essa
-// uniao, e duas telas chamadas "Salvos" mostrando conjuntos diferentes seria
-// exatamente o defeito que o app irmao teve com quatro botoes "+".
+// WHAT IT SHOWS, and the decision is not obvious: the UNION of the three "want
+// to watch" sources, not just the local list. The three land on the same mark
+// (`CatItem.naLista`): the Trakt watchlist (descoberta.c), the account's
+// library (contalib.c) and the local list (salvos.c). The "Salvos" tab of the
+// Library screen already shows that union, and two screens called "Salvos"
+// showing different sets would be exactly the defect the sibling app had with
+// four "+" buttons.
 //
-// A lista local entra por fora do catalogo de proposito. Ela guarda titulo,
-// poster e meta no proprio arquivo (ver salvos.h), entao o painel se desenha no
-// primeiro quadro do arranque — antes de a descoberta responder. Sem isso o
-// atalho mais rapido do controle abriria vazio por ~20 s toda vez que a TV
-// liga, que e justamente quando alguem aperta.
+// The local list comes in outside the catalog on purpose. It keeps title,
+// poster and meta in its own file (see salvos.h), so the panel draws itself on
+// the first frame of startup — before discovery answers. Without that the
+// remote's fastest shortcut would open empty for ~20 s every time the TV turns
+// on, which is precisely when someone presses it.
 #include "salvospainel.h"
 #include "salvos.h"
 #include "simkl.h"
@@ -35,117 +36,122 @@
 #include <string.h>
 #include <time.h>
 
-// Mesma pegada do painel "Sua atividade" que ele substitui (perfil.c desenhava
-// em x=1120, 776x1032): quem ja tinha o gesto na memoria muscular encontra a
-// camada no mesmo lugar, so com outro conteudo.
+// Same footprint as the "Sua atividade" panel that it replaces (perfil.c drew
+// at x=1120, 776x1032): whoever already had the gesture in muscle memory finds
+// the layer in the same place, only with other content.
 #define SP_X          1120.0f
 #define SP_W           776.0f
 #define SP_Y            24.0f
 #define SP_H          1032.0f
 #define SP_PAD          44.0f
 #define SP_INTERNO    (SP_W - SP_PAD * 2.0f)
-// ABAS. Elas so existem quando o servico de recomendacoes foi compilado
-// (recomenda_ativo); sem ele o painel e exatamente o que era, sem uma linha a
-// mais de cromo para uma funcao que nao existe naquele pacote.
-// AS ABAS OCUPAM O LUGAR DO TITULO GRANDE, e nao uma faixa a mais. A pilula
-// acesa ja diz em que secao a pessoa esta — repetir isso num "Salvos" de 40px
-// logo acima gastaria 76px de altura para dizer duas vezes a mesma coisa, e a
-// lista comecaria mais embaixo em todo pacote com o servico ligado.
+// TABS. They only exist when the recommendations service was compiled in
+// (recomenda_ativo); without it the panel is exactly what it was, without a
+// line more of chrome for a feature that does not exist in that package.
+// THE TABS TAKE THE PLACE OF THE BIG TITLE, and not an extra strip. The lit
+// pill already says which section the person is in — repeating that in a 40px
+// "Salvos" right above would spend 76px of height to say the same thing twice,
+// and the list would start lower in every package with the service on.
 #define SP_ABAS_Y      (SP_Y + 56.0f)
 #define SP_ABAS_H        52.0f
 #define SP_ABA_GAP       14.0f
-// 176, e nao 200: a secao ganhou 24 px de ar proprio acima do rotulo (ver
-// SP_SECAO_H), entao a lista sobe para o primeiro rotulo nao ficar a 90 px
-// das abas.
+// 176, and not 200: the section gained 24 px of air of its own above the label
+// (see SP_SECAO_H), so the list moves up so the first label is not 90 px from
+// the tabs.
 #define SP_LISTA_Y     176.0f
 #define SP_LISTA_BASE (SP_Y + SP_H - 24.0f)
 #define SP_POSTER_W     92.0f
 #define SP_POSTER_H    138.0f
-// 12 px entre linhas (dono, 21/09/2026); a pilula de foco tem 6 px de folga
-// vertical, entao duas pilulas vizinhas se tocariam sem se sobrepor.
+// 12 px between rows (owner, 21/09/2026); the focus pill has 6 px of vertical
+// slack, so two neighboring pills would touch without overlapping.
 #define SP_PASSO       150.0f
 #define SP_FOCO_PADY     6.0f
-// ROTULO DE SECAO: 24 px de ar acima, o texto (26), 8 px, uma linha de 1 px a
-// 8 % de branco e 13 px ate a primeira linha. O ar maior em cima e o que
-// separa "Continuar" da linha anterior sem precisar de caixa nenhuma.
+// SECTION LABEL: 24 px of air above, the text (26), 8 px, a 1 px line at 8 %
+// white and 13 px up to the first row. The larger air on top is what separates
+// "Continuar" from the previous row without needing any box.
 #define SP_SECAO_AR     24.0f
 #define SP_SECAO_H      72.0f
-// 28, e nao 20: o ponto de "nao lida" mora neste vao, e com 20 ele encostava
-// na primeira letra do titulo — foi o que o dono viu na foto ampliada.
+// 28, and not 20: the "unread" dot lives in this gap, and with 20 it touched
+// the first letter of the title — that is what the owner saw in the enlarged
+// photo.
 #define SP_TEXTO_X    (SP_PAD + SP_POSTER_W + 28.0f)
 #define SP_TEXTO_W    (SP_INTERNO - SP_POSTER_W - 28.0f)
-// Barra de progresso do card de retomada: a mesma altura da que a home usa nos
-// cards de "Continuar assistindo", para as duas lerem como a mesma coisa.
-// Trilho de 300 e o resto da coluna para "T3E4 · 43 min restantes", que e o
-// dado que importa e vai em tinta principal ao lado do trilho; o "≈35 min
-// assistidos" e secundario e fica embaixo.
+// Progress bar of the resume card: the same height as the one the home uses on
+// the "Continuar assistindo" cards, so the two read as the same thing.
+// A 300 track and the rest of the column for "T3E4 · 43 min restantes", which
+// is the data that matters and goes in primary ink beside the track; the "≈35
+// min assistidos" is secondary and goes below.
 #define SP_BARRA_W     300.0f
 #define SP_BARRA_LABEL_GAP 16.0f
 #define SP_BARRA_H       6.0f
-// Entrada e saida com o MESMO relogio do menu lateral (menu.c): as duas camadas
-// aparecem no mesmo app e tempos diferentes se leem como bug, nao como estilo.
+// Entry and exit with the SAME clock as the side menu (menu.c): the two layers
+// appear in the same app and different timings read as a bug, not as style.
 #define SP_ABRIR_MS    230.0f
 #define SP_FECHAR_MS   150.0f
 #define SP_VEU           0.58f
-// O RASTRO. A linha focada aqui e um bloco inteiro na cor de realce, e nao um
-// anel: com a mesma mola nos dois sentidos (95 % em 120 ms) e a tecla presa
-// descendo a ~10 linhas/s, duas ou tres linhas acima da focada ainda estavam
-// acesas pela metade — uma cauda de pilulas atras do foco. E a explicacao
-// mais provavel para o "deixando rastro" do dono (24/09/2026), somada ao
-// ritmo irregular de 52 fps; nao foi conferida na TV. A que perde o foco
-// apaga em ~50 ms (95 %);
-// a que ganha continua na mola do app. A mola e exp(-k*dt): o tempo e o mesmo
-// a 60 ou a 30 quadros por segundo.
+// THE TRAIL. The focused row here is a whole block in the highlight color, and
+// not a ring: with the same spring in both directions (95 % in 120 ms) and the
+// key held down going at ~10 rows/s, two or three rows above the focused one
+// were still half lit — a tail of pills behind the focus. It is the most likely
+// explanation for the owner's "leaving a trail" (24/09/2026), together with the
+// irregular rhythm of 52 fps; it was not checked on the TV. The one that loses
+// focus goes out in ~50 ms (95 %);
+// the one that gains it stays on the app's spring. The spring is exp(-k*dt): the
+// time is the same at 60 or at 30 frames per second.
 #define SP_MOLA_DESFOCO 60.0f
 
-// Teto de linhas do painel. ERA 200, com a lista local podendo ter 300 e a
-// conta mais 200: o que passasse de 200 sumia do painel sem aviso, e como a
-// lista local vem primeiro na ordem de insercao, sumia justamente o mais novo.
-// Agora cabe tudo que pode existir (lista local + catalogo inteiro); o vetor de
-// linhas mora no heap e cresce so ate o que a lista de verdade tem.
+// Row ceiling of the panel. IT WAS 200, with the local list able to have 300
+// and the account 200 more: whatever went past 200 vanished from the panel
+// without warning, and since the local list comes first in insertion order, the
+// newest is precisely what vanished. Now it fits everything that can exist
+// (local list + the whole catalog); the row vector lives on the heap and grows
+// only up to what the real list has.
 #define SP_MAX (SALVOS_MAX + CAT_MAX)
 
-// Linha ja resolvida: o desenho nao volta ao catalogo nem a lista local por
-// quadro.
+// An already resolved row: drawing does not go back to the catalog or the local
+// list per frame.
 //
-// OS TEXTOS SAO COPIADOS, E NAO APONTADOS — e isto derrubou o app na TV.
+// THE TEXTS ARE COPIED, NOT POINTED TO — and this brought the app down on the
+// TV.
 //
-// A primeira versao guardava `const char *titulo` apontando para dentro do
-// CatItem, com um comentario afirmando que a memoria era estavel. Nao e: o
-// vetor `itens` de catalogo.c e do heap e TROCA DE BLOCO a cada republicacao
-// (cat_definir_tudo/cat_acrescentar_lote fazem malloc do bloco novo e liberam o
-// antigo). O proprio catalogo.c documenta isso na linha da troca e segura UM
-// bloco velho em `lixo` justamente porque alguem ja leu memoria liberada ali —
-// mas uma folga de um bloco nao salva quem guarda o ponteiro por varios ciclos.
+// The first version kept `const char *titulo` pointing into the CatItem, with a
+// comment stating that the memory was stable. It is not: the `itens` vector in
+// catalogo.c is on the heap and CHANGES BLOCK on every republication
+// (cat_definir_tudo/cat_acrescentar_lote malloc the new block and free the old
+// one). catalogo.c itself documents this on the swap line and holds ONE old
+// block in `lixo` precisely because someone already read freed memory there —
+// but a one-block slack does not save whoever keeps the pointer for several
+// cycles.
 //
-// Na TV o resultado foi core dump de 218 MB alguns segundos depois do arranque,
-// quando o segundo ciclo de sync republicou o catalogo (o log parava logo apos
-// "[contalib] biblioteca da conta aplicada"). No Mac, sem conta, o catalogo
-// nunca era republicado e nada acontecia — o defeito so existia com dados reais.
+// On the TV the result was a 218 MB core dump a few seconds after startup, when
+// the second sync cycle republished the catalog (the log stopped right after
+// "[contalib] biblioteca da conta aplicada"). On the Mac, without an account,
+// the catalog was never republished and nothing happened — the defect only
+// existed with real data.
 //
-// Copiar custa ~800 bytes por linha, no heap e do tamanho da lista real. E o
-// preco de nao depender do tempo de vida de um bloco que outro modulo troca sem
-// avisar.
+// Copying costs ~800 bytes per row, on the heap and the size of the real list.
+// It is the price of not depending on the lifetime of a block that another
+// module swaps without warning.
 typedef struct {
   char  titulo[160], poster[512], meta[96];
   char  id[24];
   int   serie;
   int   nota;
   int   progresso, temporada, episodio, restanteMin;
-  long long quandoS;      // 0 = veio do Trakt/conta, nao sabemos quando entrou
-  // As duas legendas da barra de retomada, montadas na reconstrucao e nao a
-  // cada quadro: dependem so do progresso, que so muda com o catalogo (e ai
-  // a lista e reconstruida). A rasterizacao ja era cacheada em text.c — o log
-  // da C9 dizia "texto 0.0ms em 0 linhas" com o painel aberto —; isto poupa
-  // os snprintf e as buscas de i18n de cada linha visivel.
+  long long quandoS;      // 0 = came from Trakt/account, we do not know when it entered
+  // The two captions of the resume bar, built at rebuild and not on every frame:
+  // they depend only on the progress, which only changes with the catalog (and
+  // then the list is rebuilt). Rasterization was already cached in text.c — the
+  // C9 log said "texto 0.0ms em 0 linhas" with the panel open —; this saves the
+  // snprintfs and the i18n lookups of every visible row.
   char  txtRestante[96], txtVisto[96];
 } SPLinha;
 
 static SPLinha *linhas;
 static int nLinhas, capLinhas;
 
-// Vaga para `n` linhas. Cresce dobrando ate SP_MAX; 0 quando nao ha memoria, e
-// quem chama para de acrescentar (a lista fica curta, mas nao corrompe).
+// Room for `n` rows. Grows by doubling up to SP_MAX; 0 when there is no memory,
+// and the caller stops adding (the list ends up short, but does not corrupt).
 static int garantirLinhas(int n) {
   SPLinha *novo;
   int cap;
@@ -162,37 +168,37 @@ static int garantirLinhas(int n) {
 }
 static int nCont;            // quantas das primeiras linhas sao "Continuar"
 
-// A ABA SOCIAL. `foco == SP_FOCO_ABAS` e a linha de cima, onde esquerda e
-// direita trocam de aba; do zero para baixo o D-pad e o de sempre. Uma linha
-// de foco "fora da lista" em vez de um modo separado porque o resto do painel
-// (rolagem, animacao de foco, recorte) continua valendo sem mudanca nenhuma.
-// A ABA AVISOS e a central de avisos (avisos.h) dentro deste painel, para
-// abrir quando se quiser e nao so no toast. Existe SEMPRE; a Social so com o
-// servico de recomendacoes.
+// THE SOCIAL TAB. `foco == SP_FOCO_ABAS` is the top row, where left and right
+// switch tabs; from zero down the D-pad is the usual one. A "focus outside the
+// list" row instead of a separate mode because the rest of the panel (scroll,
+// focus animation, clipping) keeps working with no change at all.
+// THE AVISOS TAB is the notices center (avisos.h) inside this panel, to open
+// whenever wanted and not only on the toast. It ALWAYS exists; Social only with
+// the recommendations service.
 enum { SP_ABA_SALVOS = 0, SP_ABA_SOCIAL = 1, SP_ABA_AVISOS = 2 };
 #define SP_FOCO_ABAS (-1)
 static int aba;
 static RecItem recs[REC_MAX];
 static int nRecs;
 
-// A ABA SOCIAL DEIXOU DE SER UMA LISTA SO. Ela tem agora quatro tipos de linha
-// com ALTURAS DIFERENTES, e por isso existe este vetor em vez de um indice
-// direto na lista de recomendacoes: a rolagem, o foco e o desenho tem de
-// concordar sobre onde comeca a linha `i`, e a unica forma de garantir isso e
-// as tres perguntarem ao MESMO lugar.
+// THE SOCIAL TAB STOPPED BEING JUST A LIST. It now has four kinds of row with
+// DIFFERENT HEIGHTS, and that is why this vector exists instead of a direct
+// index into the recommendations list: scroll, focus and drawing have to agree
+// on where row `i` starts, and the only way to guarantee that is for the three
+// to ask the SAME place.
 //
-//   SPS_CONSENT_NAO / _SIM  as duas respostas da pergunta de primeira entrada
-//   SPS_REC                 uma recomendacao recebida
-//   SPS_SUG                 alguem que a pessoa talvez conheca
+//   SPS_CONSENT_NAO / _SIM  the two answers to the first-entry question
+//   SPS_REC                 a received recommendation
+//   SPS_SUG                 someone the person may know
 //   SPS_ADICIONAR           "Adicionar um amigo"
-//   SPS_APARECER            o interruptor de "apareco para os outros?"
+//   SPS_APARECER            the "do I appear to others?" switch
 //
-// COM A PERGUNTA NA TELA A LISTA TEM SO DUAS LINHAS, as duas respostas. Nao e
-// uma tela separada com laco proprio: o D-pad, a rolagem, a animacao de foco e
-// o recorte do painel ja funcionam para linhas, e uma segunda maquina de estado
-// para duas pilulas divergiria da primeira na primeira correcao.
-//   SPS_AMIGO               um contato ja adicionado (foto + nome), sob o
-//                           cabecalho "Seus amigos" (dono, 20/09/2026)
+// WITH THE QUESTION ON SCREEN THE LIST HAS ONLY TWO ROWS, the two answers. It
+// is not a separate screen with its own loop: the D-pad, scroll, focus
+// animation and panel clipping already work for rows, and a second state
+// machine for two pills would diverge from the first at the first fix.
+//   SPS_AMIGO               a contact already added (photo + name), under the
+//                           "Seus amigos" header (owner, 20/09/2026)
 enum { SPS_CONSENT_NAO = 0, SPS_CONSENT_SIM, SPS_REC, SPS_SUG,
        SPS_ADICIONAR, SPS_APARECER, SPS_AMIGO };
 typedef struct { unsigned char tipo; short idx; } SPSocial;
@@ -203,80 +209,82 @@ static RecSugestao sugs[REC_SUGESTOES_MAX];
 static int nSugs;
 static RecContato ctts[REC_CONTATOS_MAX];
 static int nCtts;
-// Retrato do estado do consentimento na ultima reconstrucao. O fio de rede pode
-// adotar um "sim" respondido em OUTRA TV no meio de um ciclo (ver a
-// reconciliacao em recomenda.c), e sem esta marca a pergunta continuaria na
-// tela depois de ja ter sido respondida.
+// Snapshot of the consent state at the last rebuild. The network thread may
+// adopt a "yes" answered on ANOTHER TV in the middle of a cycle (see the
+// reconciliation in recomenda.c), and without this mark the question would stay
+// on screen after already being answered.
 static int consentEstado = -1;
 
-// Alturas das linhas novas. A recomendacao mantem SP_POSTER_H + SPS_GAP, que e
-// exatamente o SP_PASSO de antes — a aba nao mudou de ritmo, so ganhou vizinhos.
-// AMIGO E MAIS COMPACTO: ele nao tem poster, selo nem botao, so identidade e a
-// ultima atividade. Dar a ele os mesmos 112px da sugestao fazia uma linha
-// simples parecer um cartao de destaque.
+// Heights of the new rows. The recommendation keeps SP_POSTER_H + SPS_GAP, which
+// is exactly the SP_PASSO from before — the tab did not change pace, it only
+// gained neighbors.
+// A FRIEND IS MORE COMPACT: it has no poster, badge or button, only identity
+// and last activity. Giving it the same 112px as the suggestion made a simple
+// row look like a featured card.
 #define SPS_GAP         18.0f
 #define SPS_H_CONSENT   84.0f
 #define SPS_H_SUG      112.0f
 #define SPS_H_AMIGO     88.0f
 #define SPS_H_ACAO      60.0f
 #define SPS_H_APARECER  88.0f
-// Alturas dos dois blocos de texto que NAO sao linha e por isso nao recebem
-// foco: o enunciado da pergunta e a explicacao do estado vazio. Sao constantes
-// e nao medidas porque a rolagem precisa delas ANTES do desenho — e as duas
-// foram conferidas na captura, que e o unico juiz util aqui.
+// Heights of the two text blocks that are NOT rows and therefore do not receive
+// focus: the question's statement and the explanation of the empty state. They
+// are constants and not measured because scroll needs them BEFORE drawing — and
+// both were checked on the capture, which is the only useful judge here.
 #define SPS_CONSENT_TOPO 400.0f
 #define SPS_VAZIO_TOPO   320.0f
 
-// O INTERRUPTOR DE "APARECER". As medidas sao para TRES METROS, e nao copiadas
-// de um telefone.
+// THE "APPEAR" SWITCH. The measurements are for THREE METERS, and not copied
+// from a phone.
 //
-// A conta: numa TV de 55" a 3 m, 80 px ainda deixam a trilha claramente
-// distinguivel, mas tiram o peso de um controle de telefone ampliado. Como o
-// foco da TV transforma a linha inteira em alvo, o switch pode ser visualmente
-// compacto sem reduzir a area de acao.
+// The math: on a 55" TV at 3 m, 80 px still leave the track clearly
+// distinguishable, but take away the weight of an enlarged phone control. Since
+// the TV focus turns the whole row into a target, the switch can be visually
+// compact without reducing the action area.
 //
-// A bola e 30 px com 5 px de folga de cada lado: continua legivel e deixa a
-// capsula respirar sem competir com o titulo.
+// The knob is 30 px with 5 px of slack on each side: it stays legible and lets
+// the capsule breathe without competing with the title.
 #define SPS_SW_W        80.0f
 #define SPS_SW_H        40.0f
 #define SPS_SW_PAD       5.0f
 #define SPS_SW_BOLA    (SPS_SW_H - SPS_SW_PAD * 2.0f)
-#define SPS_SW_GAP      24.0f   // do fim do texto ate a trilha
-// VAO EXTRA ANTES DO INTERRUPTOR. Os 18 px de SPS_GAP separam linhas do MESMO
-// tipo; aqui a lista de gente e de acoes acaba e comeca um ajuste que fica.
-// Sao 10 px, e nao um cabecalho de secao: um rotulo ali repetiria o titulo da
-// propria linha, que e exatamente o ar de formulario que se quer evitar.
+#define SPS_SW_GAP      24.0f   // from the end of the text to the track
+// EXTRA GAP BEFORE THE SWITCH. The 18 px of SPS_GAP separate rows of the SAME
+// kind; here the list of people and actions ends and a setting that stays
+// begins. It is 10 px, and not a section header: a label there would repeat the
+// row's own title, which is exactly the form-like air we want to avoid.
 #define SPS_SEP_APARECER 10.0f
 
 static int aberto, foco, marcaCatN = -1;
 static float entrada, scrollY;
-// Velocidade da rolagem de 2a ordem (anim_mola2): partida macia, como na home.
+// Speed of the 2nd-order scroll (anim_mola2): soft start, as on the home.
 static float velY;
 static float animFoco[SP_MAX];
-// POSICAO DA BOLA DO INTERRUPTOR, 0 = desligado, 1 = ligado. E estado PROPRIO
-// e nao uma leitura direta de recomenda_aparecer() por um motivo que e a razao
-// de ser desta linha inteira: o deslize e a unica coisa na tela que responde
-// "o OK MUDOU alguma coisa" em vez de "o OK ABRIU alguma coisa". Sem ele o
-// desenho pularia entre dois retratos e voltaria a ser um botao.
-// -1 = ainda nao lido; a primeira atualizacao assenta sem deslizar do nada.
+// POSITION OF THE SWITCH KNOB, 0 = off, 1 = on. It is its OWN state and not a
+// direct read of recomenda_aparecer() for a reason that is the whole purpose of
+// this row: the slide is the only thing on screen that answers "did the OK
+// CHANGE something" instead of "did the OK OPEN something". Without it the
+// drawing would jump between two snapshots and go back to being a button.
+// -1 = not read yet; the first update settles without sliding from nowhere.
 static float animSw = -1.0f;
 static char  pedido[24];
 static int   temPedido;
 
-// SEGURAR OK NUMA LINHA DE "SALVOS" abre o menu do cartaz (ctxmenu.c, modo
-// painel): remover, mais informacoes, assistido. O toque curto continua
-// abrindo o titulo — mas agora na SOLTURA, e nao no KEYDOWN: so no KEYUP se
-// sabe quanto o dedo ficou. E a mesma medida da home e da Agenda (NV_HOLD_MS),
-// e o menu abre NO LIMIAR, com o dedo ainda no botao, como na home: esperar a
-// soltura deixaria a barra cheia na tela sem nada acontecer.
-// 0 = nenhum OK afundado numa linha. So a aba Salvos arma; as outras abas
-// continuam decidindo no KEYDOWN, porque nelas nao ha o que segurar.
+// HOLDING OK ON A "SALVOS" ROW opens the poster menu (ctxmenu.c, panel mode):
+// remove, more information, watched. A short press still opens the title — but
+// now on RELEASE, and not on KEYDOWN: only on KEYUP do you know how long the
+// finger stayed. It is the same measure as the home and the Agenda
+// (NV_HOLD_MS), and the menu opens AT THE THRESHOLD, with the finger still on
+// the button, as on the home: waiting for the release would leave the full bar
+// on screen with nothing happening.
+// 0 = no OK pressed down on a row. Only the Salvos tab arms it; the other tabs
+// keep deciding on KEYDOWN, because there is nothing to hold in them.
 static Uint32 okDesde;
-// O FOCO SEGUE A REMOCAO. Ao abrir o menu, o painel guarda o titulo e o que vem
-// logo depois dele; quando a lista remontar sem o titulo, o foco vai para o
-// seguinte — e nao para "o mesmo indice", que depois de uma remocao pelo Trakt
-// (a linha local sai antes, a copia do catalogo so no 2xx) apontaria para
-// outra coisa no meio do caminho.
+// THE FOCUS FOLLOWS THE REMOVAL. On opening the menu, the panel keeps the title
+// and what comes right after it; when the list rebuilds without the title, the
+// focus goes to the next one — and not to "the same index", which after a
+// removal via Trakt (the local row leaves first, the catalog copy only on the
+// 2xx) would point to something else along the way.
 static char   menuId[24], menuProximo[24];
 
 int spainel_aberto(void)  { return aberto; }
@@ -292,15 +300,15 @@ static int ehSerie(const char *tipo, int nTemporadas) {
   return (tipo && !strcmp(tipo, "series")) || nTemporadas > 0;
 }
 
-// O QUE A LISTA MONTADA VIU: as revisoes do catalogo e da lista local no
-// instante da reconstrucao. Reconstruir quando uma delas sobe, e so entao.
+// WHAT THE BUILT LIST SAW: the catalog and local list revisions at the instant
+// of the rebuild. Rebuild when one of them goes up, and only then.
 //
-// ERA `cat_n() != marcaCatN || catTrocou()` — contagem e o id do item 0. O
-// retrato tinha dois defeitos opostos: nao via mudanca de MARCA (um titulo
-// salvo pela conta com o painel aberto nao aparecia) e, quando disparava, a
-// reconstrucao andava pelo catalogo inteiro. Com as revisoes a pergunta por
-// quadro e comparar dois inteiros, e a reconstrucao so acontece quando ha o
-// que mostrar de diferente (tests/salvospainel.sh conta quantas vezes).
+// IT WAS `cat_n() != marcaCatN || catTrocou()` — the count and the id of item
+// 0. The snapshot had two opposite defects: it did not see a MARK change (a
+// title saved by the account with the panel open did not show up) and, when it
+// fired, the rebuild walked the whole catalog. With revisions the per-frame
+// question is comparing two integers, and the rebuild only happens when there
+// is something different to show (tests/salvospainel.sh counts how many times).
 static unsigned marcaRevCat, marcaRevSalvos;
 static int reconstrucoes, fundosPintados;
 int spainel_n_reconstrucoes(void) { return reconstrucoes; }
@@ -310,29 +318,30 @@ static int listaVelha(void) {
          salvos_revisao() != marcaRevSalvos || cat_n() != marcaCatN;
 }
 
-// Monta a lista visivel. A uniao (lista local + catalogo) vem de salvos_uniao,
-// e a reordenacao e daqui:
-//   1. a lista LOCAL, na ordem de insercao (ela existe mesmo sem catalogo);
-//   2. cada TITULO que o catalogo tem marcado como naLista e ainda nao entrou;
-//   3. os itens COM progresso sobem para o topo, virando a secao "Continuar".
-// A reordenacao e uma insercao estavel: dentro de cada secao a ordem das duas
-// passadas e preservada, senao a lista dancaria a cada reconstrucao.
+// Builds the visible list. The union (local list + catalog) comes from
+// salvos_uniao, and the reordering is done here:
+//   1. the LOCAL list, in insertion order (it exists even without a catalog);
+//   2. each TITLE that the catalog has marked as naLista and has not yet gotten
+//      in;
+//   3. the items WITH progress go to the top, becoming the "Continuar" section.
+// The reordering is a stable insertion: within each section the order of the two
+// passes is preserved, otherwise the list would dance on every rebuild.
 //
-// A DEDUPLICACAO NAO E MAIS DAQUI. Ela era um strcmp dos ids ja postos
-// (`jaTem`), e o catalogo guarda a serie com progresso como "tt123:1:2" ao lado
-// do "tt123" da lista local e da conta: Widows Bay aparecia duas vezes, as duas
-// no mesmo episodio, porque a linha local puxava o progresso daquela copia e a
-// copia entrava de novo por conta propria. salvos_uniao compara por titulo, e e
-// a mesma regra que tests/salvos.sh cobra.
+// DEDUPLICATION IS NO LONGER DONE HERE. It was a strcmp of the ids already put
+// in (`jaTem`), and the catalog keeps the series with progress as "tt123:1:2"
+// next to the "tt123" of the local list and the account: Widows Bay showed up
+// twice, both at the same episode, because the local row pulled the progress
+// from that copy and the copy came in again on its own. salvos_uniao compares by
+// title, and it is the same rule that tests/salvos.sh enforces.
 static void legendasDaBarra(SPLinha *l);
 static void reconstruir(void) {
   static SalvosEntrada *uniao;
   static int capUniao;
   int i, n, escrita = 0;
-  // As revisoes sao lidas ANTES de ler a lista: se a descoberta mudar o
-  // catalogo no meio desta reconstrucao, a revisao guardada fica velha e o
-  // quadro seguinte reconstroi de novo, em vez de guardar a nova e perder a
-  // mudanca.
+  // The revisions are read BEFORE reading the list: if discovery changes the
+  // catalog in the middle of this rebuild, the stored revision stays stale and
+  // the next frame rebuilds again, instead of storing the new one and losing the
+  // change.
   unsigned revCat = cat_revisao_itens(), revSalvos = salvos_revisao();
   int catN = cat_n();
   reconstrucoes++;
@@ -367,9 +376,10 @@ static void reconstruir(void) {
       snprintf(l->meta, sizeof l->meta, "%s", c->meta);
       l->nota   = c->nota;
     }
-    // O PROGRESSO SO EXISTE NO CATALOGO. A lista local guarda o que e dela
-    // (titulo, poster, quando entrou); posicao de retomada e de progresso.c e
-    // muda sem passar por aqui. Guardar uma copia envelheceria em minutos.
+    // THE PROGRESS ONLY EXISTS IN THE CATALOG. The local list keeps what is its own
+    // (title, poster, when it entered); resume position belongs to progresso.c
+    // and changes without passing through here. Keeping a copy would go stale in
+    // minutes.
     if (c) {
       l->progresso = c->progresso;
       l->temporada = c->temporada;
@@ -382,7 +392,7 @@ static void reconstruir(void) {
     }
   }
   for (i = 0; i < nLinhas; i++) legendasDaBarra(&linhas[i]);
-  // Estavel: percorre uma vez e move para a frente quem tem progresso.
+  // Stable: walks once and moves to the front whoever has progress.
   for (i = 0; i < nLinhas; i++) {
     if (linhas[i].progresso <= 0) continue;
     if (i != escrita) {
@@ -397,14 +407,14 @@ static void reconstruir(void) {
   marcaCatN = catN;
   marcaRevCat = revCat;
   marcaRevSalvos = revSalvos;
-  // O FOCO DAS ABAS (-1) NAO E UM FOCO FORA DA FAIXA. Sem esta guarda, uma
-  // reconstrucao com a lista vazia jogaria o foco de volta para a linha 0, que
-  // nao existe, e a linha de abas perderia o anel debaixo do dedo.
+  // THE TABS' FOCUS (-1) IS NOT A FOCUS OUT OF RANGE. Without this guard, a
+  // rebuild with an empty list would throw the focus back to row 0, which does
+  // not exist, and the tabs row would lose its ring under the finger.
   if (menuId[0] && foco >= 0) {
-    // Com o menu do painel no ar (ou acabando de sair), o foco vai por
-    // IDENTIDADE: fica no titulo enquanto ele existir, e cai no seguinte quando
-    // ele sair. A animacao de foco nao e zerada — a linha que chega ao lugar
-    // acende pela mola, sem piscar.
+    // With the panel's menu up (or just leaving), the focus goes by IDENTITY: it
+    // stays on the title while it exists, and falls to the next one when it
+    // leaves. The focus animation is not zeroed — the row that arrives at the
+    // place lights up by the spring, without blinking.
     int achou = -1, prox = -1;
     for (i = 0; i < nLinhas; i++) {
       if (achou < 0 && salvos_mesmo_titulo(linhas[i].id, menuId)) achou = i;
@@ -416,10 +426,12 @@ static void reconstruir(void) {
   if (foco >= 0 && foco >= nLinhas) foco = nLinhas > 0 ? nLinhas - 1 : 0;
 }
 
-// 1 quando o pacote tem o servico de recomendacoes. Com 0 nao ha aba, nao ha
-// selo e nao ha uma linha de rede: o dono publica builds sem NUVIO_REC_URL.
+// 1 when the package has the recommendations service. With 0 there is no tab,
+// no badge and not a line of network: the owner publishes builds without
+// NUVIO_REC_URL.
 static int temAbas(void) { return 1; }
-// A Social so existe com o servico; sem ele as abas sao Salvos e Avisos.
+// Social only exists with the service; without it the tabs are Salvos and
+// Avisos.
 static int temSocial(void) { return recomenda_ativo(); }
 static int proximaAba(int de, int dir) {
   int a = de + dir;
@@ -429,16 +441,16 @@ static int proximaAba(int de, int dir) {
   return a;
 }
 
-// Quantas linhas a aba corrente desenha. Uma funcao so para as duas, senao a
-// rolagem e o desenho divergem na primeira mudanca.
+// How many rows the current tab draws. One function for both, otherwise scroll
+// and drawing diverge at the first change.
 static int nVisiveis(void) {
-  // A ABA SOCIAL TEM SEMPRE UMA LINHA A MAIS: "Adicionar um amigo".
+  // THE SOCIAL TAB ALWAYS HAS ONE EXTRA ROW: "Adicionar um amigo".
   //
-  // Vazia, ela era uma frase dizendo que nao havia nada e mais nada — o D-pad
-  // nao tinha para onde descer, e esse e exatamente o estado em que o dono
-  // ficou preso (1 pessoa registrada, 0 contatos no servidor). Cheia, a tela
-  // de amigos so seria alcancavel pelo menu de um cartaz — ou seja, para
-  // adicionar alguem era preciso escolher um filme primeiro.
+  // Empty, it was a sentence saying there was nothing and nothing more — the
+  // D-pad had nowhere to go down to, and that is exactly the state in which the
+  // owner got stuck (1 person registered, 0 contacts on the server). Full, the
+  // friends screen was only reachable from a poster's menu — that is, to add
+  // someone you had to pick a movie first.
   if (aba == SP_ABA_SOCIAL) return nSocial;
   if (aba == SP_ABA_AVISOS) return avisos_lista_n();
   return nLinhas;
@@ -446,7 +458,7 @@ static int nVisiveis(void) {
 
 static float listaTopo(void) { return SP_LISTA_Y; }
 
-// 1 enquanto a pergunta de primeira entrada esta na tela.
+// 1 while the first-entry question is on screen.
 static int consentindo(void) {
   return aba == SP_ABA_SOCIAL && nSocial > 0 && social[0].tipo == SPS_CONSENT_NAO;
 }
@@ -463,14 +475,14 @@ static float socialAlt(int i) {
   }
 }
 
-// Espaco ANTES da linha `i`, quando houver. Sao dois casos, e so um deles
-// carrega texto:
-//   SPS_SUG  o cabecalho que separa as recomendacoes das sugestoes. Sem ele,
-//            um nome desconhecido apareceria logo abaixo de uma recomendacao
-//            de um amigo e leria como remetente.
-//   SPS_APARECER  vao mudo. Ver SPS_SEP_APARECER.
-// Quem desenha tem de olhar o tipo para saber se escreve o rotulo — um vao
-// mudo com o cabecalho das sugestoes por cima seria pior que vao nenhum.
+// Space BEFORE row `i`, when there is one. There are two cases, and only one of
+// them carries text:
+//   SPS_SUG  the header that separates the recommendations from the suggestions.
+//            Without it, an unknown name would appear right below a friend's
+//            recommendation and read as the sender.
+//   SPS_APARECER  mute gap. See SPS_SEP_APARECER.
+// Whoever draws has to look at the type to know whether to write the label — a
+// mute gap with the suggestions header on top would be worse than no gap.
 static float socialAntes(int i) {
   if (i < 0 || i >= nSocial) return 0.0f;
   if (social[i].tipo == SPS_APARECER) return SPS_SEP_APARECER;
@@ -478,17 +490,17 @@ static float socialAntes(int i) {
   return (i == 0 || social[i - 1].tipo != social[i].tipo) ? SP_SECAO_H : 0.0f;
 }
 
-// Altura do bloco de texto que abre a lista e nao recebe foco.
+// Height of the text block that opens the list and does not receive focus.
 static float socialTopo(void) {
   if (aba != SP_ABA_SOCIAL) return 0.0f;
   if (consentindo()) return SPS_CONSENT_TOPO;
   return nRecs == 0 ? SPS_VAZIO_TOPO : 0.0f;
 }
 
-// Copia a lista de recomendacoes para dentro do painel. COPIA, e nao ponteiro:
-// a lista de recomenda.c vive atras de um mutex que o fio de rede reescreve, e
-// e exatamente o erro que derrubou este arquivo antes (ver a nota longa em
-// SPLinha).
+// Copies the recommendations list into the panel. A COPY, not a pointer: the
+// list in recomenda.c lives behind a mutex that the network thread rewrites,
+// and that is exactly the error that brought this file down before (see the
+// long note in SPLinha).
 static void reconstruirSocial(void) {
   int i;
   nRecs = 0;
@@ -499,14 +511,15 @@ static void reconstruirSocial(void) {
   if (!temAbas()) return;
   consentEstado = recomenda_aparecer();
 
-  // A PERGUNTA VEM ANTES DE TUDO, e ela e a lista inteira enquanto durar. Nao e
-  // um cartaz por cima de uma lista que da para ler por baixo: o pedido foi
-  // "quando entrar a primeira vez, perguntar", e uma pergunta que se pode
-  // ignorar rolando a tela nao foi feita.
+  // THE QUESTION COMES BEFORE EVERYTHING, and it is the whole list while it
+  // lasts. It is not a poster over a list that can be read underneath: the
+  // request was "when they enter the first time, ask", and a question that can
+  // be ignored by scrolling the screen was not asked.
   //
-  // O "NAO" VEM PRIMEIRO. E a resposta padrao, e a primeira linha e a que
-  // recebe o foco quando o D-pad desce — quem apertar OK duas vezes sem ler
-  // acaba em "nao", que e o unico lado em que errar nao custa nada a ninguem.
+  // THE "NO" COMES FIRST. It is the default answer, and the first row is the one
+  // that receives focus when the D-pad goes down — whoever presses OK twice
+  // without reading ends up on "no", which is the only side where erring costs
+  // nobody anything.
   if (consentEstado == REC_APARECER_NAO_PERGUNTADO) {
     social[nSocial].tipo = SPS_CONSENT_NAO; social[nSocial].idx = 0; nSocial++;
     social[nSocial].tipo = SPS_CONSENT_SIM; social[nSocial].idx = 0; nSocial++;
@@ -526,9 +539,9 @@ static void reconstruirSocial(void) {
   for (i = 0; i < nSugs && nSocial < SP_SOCIAL_MAX; i++) {
     social[nSocial].tipo = SPS_SUG; social[nSocial].idx = (short)i; nSocial++;
   }
-  // OS AMIGOS JA ADICIONADOS, com foto, antes de "Adicionar um amigo": a aba
-  // dizia o codigo e oferecia adicionar, mas nunca mostrava QUEM ja estava
-  // na lista.
+  // THE FRIENDS ALREADY ADDED, with photo, before "Adicionar um amigo": the tab
+  // said the code and offered to add, but never showed WHO was already in the
+  // list.
   nCtts = recomenda_contatos(ctts, REC_CONTATOS_MAX);
   for (i = 0; i < nCtts && nSocial < SP_SOCIAL_MAX; i++) {
     social[nSocial].tipo = SPS_AMIGO; social[nSocial].idx = (short)i; nSocial++;
@@ -536,10 +549,11 @@ static void reconstruirSocial(void) {
   if (nSocial < SP_SOCIAL_MAX) {
     social[nSocial].tipo = SPS_ADICIONAR; social[nSocial].idx = 0; nSocial++;
   }
-  // O INTERRUPTOR FECHA A ABA, e nao mora em Ajustes. Ele responde uma pergunta
-  // que so faz sentido olhando para esta lista ("quem me ve?"), e quem quiser
-  // mudar de ideia vai procura-lo onde a pergunta foi feita. A alternativa em
-  // Ajustes esta descrita no relatorio; as duas podem coexistir.
+  // THE SWITCH CLOSES THE TAB, and does not live in Ajustes. It answers a
+  // question that only makes sense looking at this list ("who sees me?"), and
+  // whoever wants to change their mind will look for it where the question was
+  // asked. The alternative in Ajustes is described in the report; the two can
+  // coexist.
   if (nSocial < SP_SOCIAL_MAX) {
     social[nSocial].tipo = SPS_APARECER; social[nSocial].idx = 0; nSocial++;
   }
@@ -553,20 +567,20 @@ static void trocarAba(int nova) {
   scrollY = 0.0f; velY = 0.0f;
   memset(animFoco, 0, sizeof animFoco);
   if (aba == SP_ABA_SOCIAL) {
-    // CONSULTA IMEDIATA ao entrar, para nao mostrar lista velha; e o selo some
-    // porque a pessoa esta olhando justamente para ela.
+    // IMMEDIATE QUERY on entering, so as not to show a stale list; and the badge
+    // goes away because the person is looking right at it.
     //
-    // A ORDEM IMPORTA: a copia acontece ANTES de marcar como vistas, entao o
-    // SELO da aba zera e os PONTOS das linhas ficam. Sao coisas diferentes —
-    // o selo responde "ha algo novo?" e o ponto responde "qual delas e nova?",
-    // e apagar os dois no mesmo instante deixaria a pessoa olhando uma lista
-    // sem saber por que foi avisada. Na proxima abertura do painel a copia ja
-    // le visto=1 e os pontos somem sozinhos.
+    // THE ORDER MATTERS: the copy happens BEFORE marking as seen, so the tab's
+    // BADGE zeroes and the rows' DOTS stay. They are different things — the
+    // badge answers "is there anything new?" and the dot answers "which one is
+    // new?", and erasing both at the same instant would leave the person looking
+    // at a list without knowing why they were notified. On the next opening of
+    // the panel the copy already reads visto=1 and the dots go away on their own.
     recomenda_pedir_agora();
     reconstruirSocial();
-    // COM A PERGUNTA NA TELA NADA E MARCADO COMO LIDO. A lista esta atras dela:
-    // apagar o selo agora diria "voce ja viu" sobre uma lista que ninguem viu,
-    // e o aviso nao voltaria.
+    // WITH THE QUESTION ON SCREEN NOTHING IS MARKED AS READ. The list is behind it:
+    // erasing the badge now would say "you have already seen it" about a list
+    // nobody saw, and the notice would not come back.
     if (!consentindo()) recomenda_marcar_vistas();
   }
 }
@@ -580,10 +594,10 @@ void spainel_abrir(void) {
   aba = SP_ABA_SALVOS;
   scrollY = 0.0f; velY = 0.0f;
   memset(animFoco, 0, sizeof animFoco);
-  // O INTERRUPTOR ABRE NO ESTADO, e nao deslizando ate ele. A resposta pode ter
-  // sido reconciliada com o servidor (respondida em OUTRA TV) com o painel
-  // fechado; sem isto a pessoa abriria o painel e veria a bola andar sozinha,
-  // que le como "alguem acabou de mexer aqui".
+  // THE SWITCH OPENS AT THE STATE, and not by sliding to it. The answer may have
+  // been reconciled with the server (answered on ANOTHER TV) with the panel
+  // closed; without this the person would open the panel and see the knob move
+  // by itself, which reads as "someone just touched this".
   animSw = -1.0f;
   reconstruir();
   reconstruirSocial();
@@ -594,16 +608,17 @@ void spainel_fechar(void) {
   aberto = 0;
 }
 
-// Altura ate o TOPO da linha `i`, contando o cabecalho de cada secao. Nao e
-// `i * SP_PASSO`: o rotulo "Não começados" empurra tudo que vem depois dele, e
-// sem contar esse empurrao a rolagem para a linha focada erra por 54px — o
-// suficiente para o card focado ficar meio escondido atras do cabecalho.
+// Height up to the TOP of row `i`, counting each section's header. It is not
+// `i * SP_PASSO`: the "Não começados" label pushes everything after it, and
+// without counting that push the scroll to the focused row is off by 54px —
+// enough for the focused card to end up half hidden behind the header.
 static float topoDe(int i) {
   float y;
-  // A ABA SOCIAL SOMA LINHA A LINHA, e nao multiplica por um passo fixo: as
-  // linhas dela tem quatro alturas diferentes. Era `i * SP_PASSO` enquanto
-  // todas eram recomendacoes; com uma sugestao de 112px no meio, a multiplicacao
-  // erraria a partir dali e a rolagem pararia o foco meio fora da janela.
+  // THE SOCIAL TAB ADDS UP ROW BY ROW, and does not multiply by a fixed step: its
+  // rows have four different heights. It was `i * SP_PASSO` while all of them
+  // were recommendations; with a 112px suggestion in the middle, the
+  // multiplication would be wrong from there on and the scroll would leave the
+  // focus half outside the window.
   if (aba == SP_ABA_SOCIAL) {
     int k;
     y = socialTopo();
@@ -612,24 +627,25 @@ static float topoDe(int i) {
     return y + socialAntes(i);
   }
   if (aba == SP_ABA_AVISOS) return avisos_lista_y(i, foco);
-  // Rotulo da primeira secao, sempre; mais o de "Não começados" para quem vem
-  // depois dele. Com nCont == 0 nao existe segunda secao — a unica que aparece
-  // e "Sua lista", e o segundo termo tem de ser zero para todo mundo.
+  // Label of the first section, always; plus that of "Não começados" for whoever
+  // comes after it. With nCont == 0 there is no second section — the only one
+  // that shows up is "Sua lista", and the second term has to be zero for
+  // everyone.
   y = SP_SECAO_H + (float)i * SP_PASSO;
   if (nCont > 0 && i >= nCont) y += SP_SECAO_H;
   return y;
 }
 
-// Uma linha de Salvos em foco, ou seja, algo que o OK longo pode segurar.
+// A Salvos row in focus, that is, something the long OK can hold.
 static int linhaSeguravel(void) {
   return aba == SP_ABA_SALVOS && foco >= 0 && foco < nLinhas;
 }
 
 int spainel_pode_opcoes_titulo(void) { return aberto && linhaSeguravel(); }
 
-// Abre o menu do cartaz sobre a linha focada. A linha vira um CatItem com o
-// que o painel sabe dela; o menu troca pela copia do catalogo quando ela
-// existe (ver o modo painel em ctxmenu.c).
+// Opens the poster menu over the focused row. The row becomes a CatItem with
+// what the panel knows about it; the menu swaps in the catalog copy when it
+// exists (see panel mode in ctxmenu.c).
 static void abrirMenu(void) {
   CatItem c;
   const SPLinha *l;
@@ -647,15 +663,15 @@ static void abrirMenu(void) {
   c.episodio = l->episodio;
   c.restanteMin = l->restanteMin;
   snprintf(menuId, sizeof menuId, "%s", l->id);
-  // O seguinte, ou o anterior quando a linha e a ultima: e para onde o foco
-  // vai se o titulo sair da lista.
+  // The next one, or the previous when the row is the last: it is where the focus
+  // goes if the title leaves the list.
   menuProximo[0] = 0;
   if (foco + 1 < nLinhas) snprintf(menuProximo, sizeof menuProximo, "%s", linhas[foco + 1].id);
   else if (foco > 0) snprintf(menuProximo, sizeof menuProximo, "%s", linhas[foco - 1].id);
   ctx_abrir_salvo(&c);
 }
 
-// O toque curto de sempre: entrega o IMDb e fecha, app.c abre o titulo.
+// The usual short press: hands over the IMDb and closes, app.c opens the title.
 static void abrirLinha(void) {
   if (foco >= 0 && foco < nLinhas) {
     snprintf(pedido, sizeof pedido, "%s", linhas[foco].id);
@@ -671,10 +687,11 @@ static int teclaOk(SDL_Keycode k) {
 void spainel_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto) return;
-  // A SOLTURA DO OK numa linha de Salvos: curto abre o titulo, longo abre o
-  // menu (se spainel_atualizar ainda nao o abriu no limiar — um quadro lento
-  // ou um teste sem quadro). Soltura sem o KEYDOWN daqui nao e clique: e o OK
-  // que fechou o menu do cartaz, ou o que abriu o painel por outra porta.
+  // THE RELEASE OF OK on a Salvos row: short opens the title, long opens the
+  // menu (if spainel_atualizar has not already opened it at the threshold — a
+  // slow frame or a test without a frame). A release without the KEYDOWN from
+  // here is not a click: it is the OK that closed the poster menu, or the one
+  // that opened the panel through another door.
   if (e->type == SDL_KEYUP) {
     if (okDesde && teclaOk(e->key.keysym.sym)) {
       Uint32 dur = SDL_GetTicks() - okDesde;
@@ -686,18 +703,19 @@ void spainel_evento(const SDL_Event *e) {
   }
   if (e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
-  // Qualquer outra tecla no meio desfaz o gesto, como na home (observarHold).
+  // Any other key in the middle undoes the gesture, as on the home
+  // (observarHold).
   if (!teclaOk(k)) okDesde = 0;
-  // Mesmo conjunto de "voltar" que o menu lateral aceita, mais a ESQUERDA: o
-  // painel encosta na borda direita da tela, entao sair por ele e ir para a
-  // esquerda. E o gesto que perfil.c ja tinha nesta mesma posicao.
+  // The same "back" set that the side menu accepts, plus LEFT: the panel sits
+  // against the right edge of the screen, so leaving through it is going left.
+  // It is the gesture that perfil.c already had in this same position.
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     spainel_fechar(); return;
   }
-  // ESQUERDA NA LINHA DE ABAS NAO FECHA SE HA PARA ONDE IR. Fora dela, e fora
-  // da primeira aba, ela continua sendo "sair pela borda" — o gesto que
-  // perfil.c ja tinha nesta posicao.
+  // LEFT ON THE TABS ROW DOES NOT CLOSE IF THERE IS SOMEWHERE TO GO. Outside it,
+  // and outside the first tab, it is still "leave through the edge" — the
+  // gesture that perfil.c already had in this position.
   if (k == SDLK_LEFT) {
     if (temAbas() && foco == SP_FOCO_ABAS && aba != SP_ABA_SALVOS) {
       trocarAba(proximaAba(aba, -1)); return;
@@ -714,15 +732,15 @@ void spainel_evento(const SDL_Event *e) {
     return;
   }
   if (k == SDLK_UP) {
-    // DE CIMA DA LISTA SOBE PARA AS ABAS, e nao para lugar nenhum. Sem isto a
-    // unica forma de trocar de aba seria fechar e reabrir o painel.
+    // FROM THE TOP OF THE LIST IT GOES UP TO THE TABS, and not nowhere. Without
+    // this the only way to switch tabs would be to close and reopen the panel.
     if (foco == 0 && temAbas()) { foco = SP_FOCO_ABAS; return; }
     if (foco > 0) foco--;
     return;
   }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
     if (foco == SP_FOCO_ABAS) {
-      // OK na linha de abas alterna, para quem nao descobriu a seta.
+      // OK on the tabs row toggles, for whoever did not discover the arrow.
       { int p = proximaAba(aba, 1); trocarAba(p == aba ? SP_ABA_SALVOS : p); }
       return;
     }
@@ -737,45 +755,46 @@ void spainel_evento(const SDL_Event *e) {
         case SPS_CONSENT_SIM:
           recomenda_responder_aparecer(social[foco].tipo == SPS_CONSENT_SIM);
           reconstruirSocial();
-          // A LISTA COMECA DO TOPO depois da resposta. Manter o foco na linha 1
-          // deixaria o dedo em cima de uma sugestao que a pessoa nem viu
-          // aparecer, e o proximo OK a adicionaria como contato.
+          // THE LIST STARTS FROM THE TOP after the answer. Keeping the focus on row 1
+          // would leave the finger on top of a suggestion the person did not even
+          // see appear, and the next OK would add it as a contact.
           foco = 0;
           scrollY = 0.0f; velY = 0.0f;
           memset(animFoco, 0, sizeof animFoco);
           recomenda_marcar_vistas();
           return;
         case SPS_SUG:
-          // UMA ACAO, como o pedido pediu: o OK vincula. O servidor recalcula
-          // as sugestoes antes de aceitar, entao um id que ja nao esta na lista
-          // (a pessoa revogou entre a tela e o OK) volta recusado.
+          // ONE ACTION, as the request asked: OK links. The server recomputes
+          // the suggestions before accepting, so an id that is no longer in the
+          // list (the person revoked between the screen and the OK) comes back
+          // refused.
           if (social[foco].idx >= 0 && social[foco].idx < nSugs)
             recomenda_adicionar_sugerido(sugs[social[foco].idx].id);
           reconstruirSocial();
           if (foco >= nSocial) foco = nSocial > 0 ? nSocial - 1 : 0;
           return;
         case SPS_ADICIONAR:
-          // A TELA DE AMIGOS. O painel FICA ABERTO atras: a modal e uma camada
-          // por cima dele e Voltar devolve o foco aqui, em vez de jogar a
-          // pessoa de volta na home.
+          // THE FRIENDS SCREEN. The panel STAYS OPEN behind: the modal is a layer
+          // on top of it and Back returns the focus here, instead of throwing
+          // the person back to the home.
           recenviar_abrir_amigos();
           return;
         case SPS_AMIGO:
-          // Sem acao por enquanto: a linha existe para mostrar quem ja esta
-          // na lista. Cair no `default` abriria o titulo de uma recomendacao
-          // pelo indice do contato.
+          // No action for now: the row exists to show who is already in the
+          // list. Falling into `default` would open a recommendation's title by
+          // the contact's index.
           return;
         case SPS_APARECER:
-          // MUDAR DE IDEIA CUSTA UM OK, nos dois sentidos. Sem confirmacao de
-          // proposito: desligar e a direcao segura, e pedir "tem certeza?" para
-          // sair de uma lista e o padrao que faz as pessoas desistirem de sair.
+          // CHANGING YOUR MIND COSTS ONE OK, in both directions. No confirmation on
+          // purpose: turning off is the safe direction, and asking "are you sure?"
+          // to leave a list is the pattern that makes people give up leaving.
           recomenda_responder_aparecer(recomenda_aparecer() != REC_APARECER_SIM);
           reconstruirSocial();
           return;
         default:
-          // A ACAO QUE IMPORTA E ABRIR O TITULO, e o contrato para isso ja
-          // existe: o painel entrega o IMDb e app.c resolve. Ele nao conhece
-          // detail.c nem a descoberta, exatamente como antes.
+          // THE ACTION THAT MATTERS IS OPENING THE TITLE, and the contract for that
+          // already exists: the panel hands over the IMDb and app.c resolves. It
+          // knows neither detail.c nor discovery, exactly as before.
           if (social[foco].idx >= 0 && social[foco].idx < nRecs) {
             snprintf(pedido, sizeof pedido, "%s", recs[social[foco].idx].imdb);
             temPedido = 1;
@@ -784,9 +803,9 @@ void spainel_evento(const SDL_Event *e) {
           return;
       }
     }
-    // A decisao fica para a soltura (ou para o limiar, em spainel_atualizar).
-    // A repeticao automatica do controle nao rearma: o relogio e do primeiro
-    // KEYDOWN.
+    // The decision is left to the release (or to the threshold, in
+    // spainel_atualizar). The remote's auto-repeat does not rearm: the clock
+    // belongs to the first KEYDOWN.
     if (linhaSeguravel() && !e->key.repeat && !okDesde) {
       okDesde = SDL_GetTicks();
       if (!okDesde) okDesde = 1;
@@ -799,43 +818,45 @@ void spainel_atualizar(float dt, Uint32 agora) {
   int i;
   float alvo, topo, base;
   (void)agora;
-  // A barra de "Segure OK" do menu do cartaz, centrada no painel enquanto ele e
-  // dono do D-pad; fora dele, no centro da tela como sempre.
+  // The "Segure OK" bar of the poster menu, centered on the panel while it owns
+  // the D-pad; outside it, at the center of the screen as always.
   ctx_centro_dica(aberto && aba == SP_ABA_SALVOS ? SP_X + SP_W * 0.5f : -1.0f);
   if (!aberto) okDesde = 0;
   if (!aberto && entrada < 0.002f) {
     if (entrada != 0.0f) entrada = 0.0f;
     return;
   }
-  // O catalogo pode ter sido republicado com o painel aberto (a descoberta faz
-  // isso varias vezes por ciclo), e a conta pode ter marcado um titulo. Sem
-  // reconstruir, a lista continuaria a do instante da abertura. Ver listaVelha:
-  // a pergunta por quadro sao duas revisoes, e nao um retrato do catalogo.
+  // The catalog may have been republished with the panel open (discovery does
+  // that several times per cycle), and the account may have marked a title.
+  // Without rebuilding, the list would stay the one from the moment of opening.
+  // See listaVelha: the per-frame question is two revisions, and not a snapshot
+  // of the catalog.
   if (aberto && listaVelha()) reconstruir();
-  // O LIMIAR DO OK LONGO, com o dedo ainda no botao (ver okDesde).
+  // THE LONG OK THRESHOLD, with the finger still on the button (see okDesde).
   if (aberto && okDesde && SDL_GetTicks() - okDesde >= NV_HOLD_MS) {
     okDesde = 0;
     abrirMenu();
   }
-  // "Mais informações" no menu do painel: o mesmo contrato do toque curto.
+  // "Mais informações" in the panel's menu: the same contract as the short press.
   { const char *id = ctx_pediu_detalhes_imdb();
     if (id && aberto) {
       snprintf(pedido, sizeof pedido, "%s", id);
       temPedido = 1;
       aberto = 0;
     } }
-  // O menu saiu e a lista ja remontou o que tinha de remontar: o foco volta a
-  // ser por indice, como sempre.
+  // The menu left and the list already rebuilt what it had to rebuild: the focus
+  // goes back to being by index, as always.
   if (menuId[0] && !ctx_aberto() && !listaVelha()) menuId[0] = menuProximo[0] = 0;
-  // A LISTA SOCIAL TAMBEM MUDA COM O PAINEL ABERTO: o fio de recomenda.c sonda
-  // a cada 60 s, e uma recomendacao que chega enquanto a aba esta na tela tem
-  // de aparecer. A copia e barata (memcpy de ate 60 registros) e so acontece
-  // com a aba Social visivel.
-  // A LISTA SOCIAL TAMBEM MUDA COM O PAINEL ABERTO, e agora por tres motivos e
-  // nao um: chegou recomendacao, chegou (ou saiu) sugestao, ou a resposta sobre
-  // aparecer foi reconciliada com o servidor — esta ultima acontece quando a
-  // pessoa respondeu SIM em outra TV e o registro deste aparelho adotou a
-  // resposta. Sem ela a pergunta continuaria na tela ja respondida.
+  // THE SOCIAL LIST ALSO CHANGES WITH THE PANEL OPEN: the recomenda.c thread
+  // polls every 60 s, and a recommendation that arrives while the tab is on
+  // screen has to show up. The copy is cheap (memcpy of up to 60 records) and
+  // only happens with the Social tab visible.
+  // THE SOCIAL LIST ALSO CHANGES WITH THE PANEL OPEN, and now for three reasons
+  // and not one: a recommendation arrived, a suggestion arrived (or left), or
+  // the answer about appearing was reconciled with the server — this last one
+  // happens when the person answered YES on another TV and this device's record
+  // adopted the answer. Without it the question would stay on screen already
+  // answered.
   if (aberto && aba == SP_ABA_SOCIAL &&
       (nRecs != recomenda_n() || nSugs != recomenda_n_sugestoes() ||
        consentEstado != recomenda_aparecer())) {
@@ -852,29 +873,30 @@ void spainel_atualizar(float dt, Uint32 agora) {
       : anim_mola(animFoco[i], a, dt,
                   a > animFoco[i] ? NV_MOLA_FOCO : SP_MOLA_DESFOCO);
   }
-  // A BOLA DO INTERRUPTOR, na mesma mola do foco (NV_MOLA_FOCO, 95% em 120 ms):
-  // as duas coisas acontecem no mesmo OK e tempos diferentes leriam como bug.
+  // THE SWITCH KNOB, on the same spring as the focus (NV_MOLA_FOCO, 95% in 120
+  // ms): the two things happen on the same OK and different timings would read
+  // as a bug.
   //
-  // COM ANIMACOES REDUZIDAS ELE SALTA, e continua legivel — o estado esta na
-  // POSICAO e no preenchimento, nunca no movimento. O deslize so acrescenta a
-  // leitura de "isto MUDOU", que e um ganho para quem pode ve-lo e nao uma
-  // condicao para entender o controle.
+  // WITH REDUCED ANIMATIONS IT JUMPS, and stays legible — the state is in the
+  // POSITION and the fill, never in the movement. The slide only adds the
+  // reading of "this CHANGED", which is a gain for whoever can see it and not a
+  // condition for understanding the control.
   { float alvoSw = (temAbas() && recomenda_aparecer() == REC_APARECER_SIM)
                    ? 1.0f : 0.0f;
     if (animSw < 0.0f) animSw = alvoSw;   // primeira leitura: assenta sem deslizar
     animSw = ajustes_animacoes_reduzidas()
            ? alvoSw : anim_mola(animSw, alvoSw, dt, NV_MOLA_FOCO); }
-  // Rola o MINIMO para a linha focada caber inteira, como a grade da
-  // Biblioteca. Alinhar a focada ao topo joga o cabecalho para fora na primeira
-  // descida e a pessoa perde de vista em que painel esta.
+  // Scrolls the MINIMUM for the focused row to fit entirely, like the Library
+  // grid. Aligning the focused one to the top throws the header out on the first
+  // descent and the person loses sight of which panel they are in.
   alvo = scrollY;
   if (foco == SP_FOCO_ABAS) alvo = 0.0f;
   else if (nVisiveis() > 0 && foco >= 0 && foco < nVisiveis()) {
     float janela = SP_LISTA_BASE - listaTopo();
     topo = topoDe(foco);
-    // A ALTURA DA LINHA FOCADA, e nao SP_POSTER_H sempre: na aba Social a linha
-    // pode ter 84, 112 ou 138px, e usar a maior empurraria a rolagem 54px alem
-    // do necessario num interruptor de 104.
+    // THE HEIGHT OF THE FOCUSED ROW, and not always SP_POSTER_H: on the Social tab
+    // the row can be 84, 112 or 138px, and using the largest would push the
+    // scroll 54px beyond what is needed on a 104 switch.
     base = topo + (aba == SP_ABA_SOCIAL ? socialAlt(foco) : aba == SP_ABA_AVISOS ? avisos_lista_altura_linha(foco, foco) - 10.0f : SP_POSTER_H);
     if (base - alvo > janela) alvo = base - janela;
     if (topo - alvo < 0.0f) alvo = topo;
@@ -884,9 +906,9 @@ void spainel_atualizar(float dt, Uint32 agora) {
                                 ajustes_animacoes_reduzidas());
 }
 
-// "Salvo há 2 horas". A FRASE INTEIRA passa por i18n como FORMATO, nao montada
-// de pedacos: "há" e "atrás" trocam de lugar na traducao e uma frase remendada
-// aqui sairia "2 horas ago" em ingles.
+// "Salvo há 2 horas". THE WHOLE PHRASE goes through i18n as a FORMAT, not
+// assembled from pieces: "há" and "atrás" swap places in the translation and a
+// phrase patched together here would come out "2 horas ago" in English.
 static void quandoTexto(char *dst, size_t tam, long long quandoS) {
   long long agora = (long long)time(NULL);
   long long d = agora - quandoS;
@@ -898,10 +920,10 @@ static void quandoTexto(char *dst, size_t tam, long long quandoS) {
   else                   snprintf(dst, tam, i18n("Salvo há %d dias"),(int)(d / 86400));
 }
 
-// O catalogo guarda a posicao como percentual e o restante em minutos. Com
-// os dois valores presentes, esta e uma aproximacao honesta da parte ja vista:
-// restante * p / (100 - p). Nao usamos p=100 (divisao por zero) nem inventamos
-// minutos quando a fonte so trouxe o percentual.
+// The catalog keeps the position as a percentage and the remainder in minutes.
+// With both values present, this is an honest approximation of the part already
+// seen: remaining * p / (100 - p). We do not use p=100 (division by zero) nor
+// invent minutes when the source only brought the percentage.
 static int minutosAssistidosAprox(const SPLinha *l) {
   int p = l ? l->progresso : 0;
   if (p <= 0 || p >= 100 || l->restanteMin <= 0) return 0;
@@ -937,32 +959,33 @@ static void legendasDaBarra(SPLinha *l) {
 }
 
 
-// O foco chega como uma mola, mas a superficie nao precisa obedecer a uma
-// reta. A smoothstep deixa os primeiros pixels assentarem no fundo escuro e
-// segura o ultimo brilho do accent — uma entrada mais "material" sem criar
-// overshoot ou uma animacao mais longa.
+// The focus arrives as a spring, but the surface does not need to obey a
+// straight line. The smoothstep lets the first pixels settle into the dark
+// background and holds the last glow of the accent — a more "material" entrance
+// without creating overshoot or a longer animation.
 static float focoVisual(float f) {
   f = anim_clamp(f, 0.0f, 1.0f);
   return f * f * (3.0f - 2.0f * f);
 }
 
-// Uma unica receita para a lateral: neutro em repouso; no foco, fill accent
-// solido, tinta por contraste e halo curto para destacar sem aureola excessiva.
+// A single recipe for the side: neutral at rest; on focus, solid accent fill,
+// ink by contrast and a short halo to stand out without an excessive aureole.
 static void superficieItem(GfxRect r, float raio, float f, float a) {
   float cr, cg, cb, v = focoVisual(f);
   ajustes_acento(&cr, &cg, &cb);
   gfx_cor(r, raio, .062f, .066f, .079f, .92f * a);
   if (v > .001f) {
-    // Cartoes sao bem mais altos que botoes; reduzir a luz evita que o halo
-    // invada a linha acima e a abaixo durante a rolagem.
+    // Cards are much taller than buttons; reducing the light keeps the halo from
+    // invading the row above and the one below during scroll.
     botao_luz(r, v * .5f, a);
     gfx_cor(r, raio, cr, cg, cb, v * a);
   }
 }
 
-// As duas cores ja ficam no cache de texto. O que muda por quadro e somente a
-// opacidade, nunca a chave de rasterizacao: o titulo e a meta fazem a mesma
-// travessia que a superficie, sem o estalo claro/escuro no meio da mola.
+// Both colors are already in the text cache. What changes per frame is only the
+// opacity, never the rasterization key: the title and the meta make the same
+// crossing as the surface, without the light/dark snap in the middle of the
+// spring.
 static void txt_foco_transicao(TxtLinha repouso, TxtLinha foco,
                                float x, float y, float f, float a) {
   if (f < 0.999f)
@@ -971,15 +994,15 @@ static void txt_foco_transicao(TxtLinha repouso, TxtLinha foco,
     txt_desenhar_alpha(foco, x, y, a * f);
 }
 
-// Os selos precisam acompanhar o texto principal. O fundo usa a mesma tabela
-// de BADGE_NEUTRO/BADGE_SOBRE_REALCE de badges.c, mas interpolada em uma unica
-// capsula para nao haver uma segunda pilula sobreposta durante o crossfade.
+// The badges need to follow the main text. The background uses the same table
+// as BADGE_NEUTRO/BADGE_SOBRE_REALCE in badges.c, but interpolated in a single
+// capsule so there is no second overlapping pill during the crossfade.
 static float badge_foco_transicao(float x, float y, const char *texto,
                                   float f, float a) {
   TxtLinha repouso, foco;
   GfxRect p;
-  // Selo interno e uma peca neutra, opaca; nao repete o accent do cartao nem
-  // depende de transparencia para separar metadado do fundo.
+  // The inner badge is a neutral, opaque piece; it does not repeat the card's
+  // accent nor depend on transparency to separate metadata from the background.
   repouso = txt_linha(TXT_CAPTION2, texto, 235, 235, 235, 255);
   foco = txt_linha(TXT_CAPTION2, texto, 226, 226, 226, 255);
   p.x = x; p.y = y; p.w = (float)repouso.w + BADGE_PADX * 2.0f; p.h = BADGE_H;
@@ -1000,8 +1023,8 @@ static void badge_imdb_foco_transicao(float x, float y, int nota,
   repouso = txt_linha(TXT_CAPTION2, texto, 235, 235, 235, 255);
   foco = txt_linha(TXT_CAPTION2, texto, tintaFoco, tintaFoco, tintaFoco, 255);
   p.x = x; p.y = y; p.w = BADGE_IMDB_W; p.h = BADGE_H;
-  // A marca amarela nao troca de estado; somente a nota acompanha o texto da
-  // linha. Assim nao ha um segundo amarelo semitransparente sobre o primeiro.
+  // The yellow mark does not change state; only the rating follows the row's
+  // text. That way there is no second semi-transparent yellow over the first.
   gfx_cor(p, 5.0f / BADGE_H, 0.961f, 0.773f, 0.094f, a);
   marca = txt_linha(TXT_MINI, "IMDb", 10, 10, 10, 255);
   txt_desenhar_alpha(marca, p.x + (p.w - (float)marca.w) * 0.5f,
@@ -1011,12 +1034,12 @@ static void badge_imdb_foco_transicao(float x, float y, int nota,
                      y + (BADGE_H - (float)repouso.h) * 0.5f, f, a);
 }
 
-// ROTULO DE SECAO ("Continuar", "Nao comecados", "Seus amigos"): CAPTION2 em
-// 165 com SP_SECAO_AR de ar acima e uma linha de 1 px a 8 % de branco por
-// baixo, de borda a borda da coluna. A linha e o que separa a secao da lista
-// anterior sem caixa nem cor — o rotulo colado na primeira linha (foto do
-// dono, 21/09/2026) lia como parte do titulo. `y` e o topo do bloco de
-// SP_SECAO_H que a proxima linha vai ocupar.
+// SECTION LABEL ("Continuar", "Nao comecados", "Seus amigos"): CAPTION2 at
+// 165 with SP_SECAO_AR of air above and a 1 px line at 8 % white below, from
+// edge to edge of the column. The line is what separates the section from the
+// previous list without a box or color — the label stuck to the first row
+// (owner's photo, 21/09/2026) read as part of the title. `y` is the top of the
+// SP_SECAO_H block that the next row will occupy.
 static void desenhaSecao(float x, float y, const char *rotulo, float a) {
   TxtLinha t = txt_linha(TXT_CAPTION2, rotulo, 165, 168, 178, 255);
   float ty = y + SP_SECAO_AR;
@@ -1025,10 +1048,10 @@ static void desenhaSecao(float x, float y, const char *rotulo, float a) {
           1.0f, 1.0f, 1.0f, 0.08f * a);
 }
 
-// `dx` e o deslocamento da animacao de entrada. Ele PRECISA chegar ate aqui: as
-// linhas sao desenhadas em coordenada absoluta, e sem somar o mesmo `dx` do
-// painel elas ficariam paradas no lugar final enquanto a moldura ainda desliza
-// — o conteudo apareceria antes da caixa que o contem.
+// `dx` is the entrance animation's offset. It MUST get all the way here: the
+// rows are drawn in absolute coordinates, and without adding the same `dx` as
+// the panel they would stay still at the final place while the frame is still
+// sliding — the content would appear before the box that contains it.
 static void desenhaLinha(int i, float dx, float y, float a) {
   const SPLinha *l = &linhas[i];
   float f = animFoco[i];
@@ -1049,39 +1072,40 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     superficieItem(r, 14.0f / r.h, 0.0f, a);
   }
 
-  // PELA LARGURA DE DESENHO (92), e nao tex_obter: este decodificava cada
-  // cartaz a 640 de largura (~2,4 MB) para desenha-lo a 92: 121 salvos rolados
-  // pedem ~290 MB a um cache de 300 (o log da C9 de 24/09, com o painel
-  // aberto, mostrava gpu-cache=221 269MB), e cada quadro amostrava texturas
-  // sete vezes maiores que o destino. tex_cache.h: "Prefira esta a tex_obter
-  // em qualquer arte de lista". A Biblioteca ja fazia assim (96).
+  // BY THE DRAW WIDTH (92), and not tex_obter: this one decoded each poster at
+  // 640 wide (~2.4 MB) to draw it at 92: 121 scrolled saved items ask for ~290 MB
+  // from a 300 cache (the C9 log of 24/09, with the panel open, showed
+  // gpu-cache=221 269MB), and each frame sampled textures seven times larger
+  // than the destination. tex_cache.h: "Prefira esta a tex_obter em qualquer arte
+  // de lista". The Library already did it this way (96).
   { GLuint tex = l->poster[0] ? tex_obter_larg(l->poster, SP_POSTER_W) : 0;
     if (tex) {
       gfx_tex_aspect_atual = tex_aspecto(l->poster);
       gfx_rect(poster, tex, GFX_CARD, 0.0f, 0.0f, 0.0f, 0.08f, 0, 0, 0, a);
       gfx_tex_aspect_atual = 0.0f;
     } else {
-      // Esqueleto VISIVEL (#2C2C2C), o mesmo da home e da biblioteca: um
-      // retangulo da cor do fundo le como card quebrado, nao como carregando.
+      // VISIBLE skeleton (#2C2C2C), the same as the home and the library: a
+      // rectangle in the background color reads as a broken card, not as loading.
       gfx_cor(poster, 0.08f, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
               NV_COR_ESQUELETO_B, a);
     } }
 
-  // A TINTA FAZ CROSSFADE entre duas texturas fixas do cache. Antes ela trocava
-  // em degrau no meio da mola: sobre o accent branco isso era exatamente o
-  // "flash" da captura — o cartao ja estava claro, mas o texto ainda parecia
-  // de repouso por um quadro. As duas chaves sao estaveis; so o alpha varia.
+  // THE INK CROSSFADES between two fixed textures from the cache. Before, it
+  // swapped in a step in the middle of the spring: over the white accent that was
+  // exactly the "flash" in the capture — the card was already light, but the text
+  // still looked like at-rest for one frame. The two keys are stable; only the
+  // alpha varies.
   {
-    // Nao somar canais a 255: o cache aceita bytes e o estouro transforma
-    // branco em vermelho quando o accent pede tinta clara.
+    // Do not add channels at 255: the cache accepts bytes and the overflow turns
+    // white into red when the accent asks for light ink.
     { TxtLinha repouso = txt_linha_corta(TXT_CALLOUT, l->titulo,
                                          245, 245, 245, 255, SP_TEXTO_W);
       TxtLinha foco = txt_linha_corta(TXT_CALLOUT, l->titulo,
                                       tintaFoco, tintaFoco, tintaFoco, 255, SP_TEXTO_W);
       txt_foco_transicao(repouso, foco, tx, y + 4.0f, v, a); }
-    // META: tipo, ano e nota sao selos da mesma tabela. A estrela solta que
-    // existia aqui nao dizia de onde vinha a nota e ainda duplicava o IMDb
-    // quando a marca era desenhada ao lado.
+    // META: type, year and rating are badges from the same table. The loose star
+    // that existed here did not say where the rating came from and even
+    // duplicated the IMDb when the mark was drawn beside it.
     { float bx = tx, by = y + 42.0f;
       float w;
       w = badge_foco_transicao(bx, by, i18n(l->serie ? "Série" : "Filme"), v, a);
@@ -1099,32 +1123,33 @@ static void desenhaLinha(int i, float dx, float y, float a) {
     GfxRect cheio  = { tx, y + 90.0f, SP_BARRA_W * p, SP_BARRA_H };
     float pr, pg, pb;
     ajustes_acento(&pr, &pg, &pb);
-    // TRILHO cinza escuro (branco a 14 % sobre o painel) e PREENCHIMENTO NA
-    // COR DE REALCE (dono, 21/09/2026) — era branco em repouso e a barra nao
-    // dizia que era a mesma coisa que a barra dos cards da home. Sobre a
-    // linha em foco (superficie na cor de realce) o trilho e a tinta a 22 % e
-    // o preenchimento e a tinta cheia: realce sobre realce sumia.
-    // A MESMA tinta do texto da linha (ajustes_acento_tinta), e nao um degrau
-    // proprio: com o degrau em 0,52 a barra saia escura sobre o azul enquanto
-    // o texto ao lado saia branco — dois criterios para a mesma superficie.
+    // Dark gray TRACK (white at 14 % over the panel) and FILL IN THE HIGHLIGHT
+    // COLOR (owner, 21/09/2026) — it was white at rest and the bar did not say it
+    // was the same thing as the home cards' bar. Over the focused row (surface in
+    // the highlight color) the track is the ink at 22 % and the fill is the full
+    // ink: highlight on highlight vanished.
+    // THE SAME ink as the row's text (ajustes_acento_tinta), and not a step of
+    // its own: with the step at 0.52 the bar came out dark over the blue while
+    // the text beside it came out white — two criteria for the same surface.
     { float ti = ajustes_acento_tinta(NULL, NULL, NULL);
-      // Duas camadas pequenas, ambas sobre a mesma barra: a leitura da
-      // progressao nunca some enquanto a linha troca de superficie.
+      // Two small layers, both over the same bar: the reading of the progression
+      // never disappears while the row changes surface.
       gfx_cor(trilho, 0.5f, 1.0f, 1.0f, 1.0f, 0.14f * (1.0f - v) * a);
       gfx_cor(trilho, 0.5f, ti, ti, ti, 0.22f * v * a);
       if (cheio.w > SP_BARRA_H) {
         gfx_cor(cheio, 0.5f, pr, pg, pb, (1.0f - v) * a);
         gfx_cor(cheio, 0.5f, ti, ti, ti, v * a);
       } }
-    // O tempo ja visto vem da mesma posicao/remaining reais do catalogo. Quando
-    // ha duracao suficiente para derivar minutos, o prefixo "≈" deixa claro o
-    // arredondamento; sem isso, cai para percentual em vez de fabricar tempo.
-    // A etiqueta fica ao lado da barra, em uma largura reservada fixa: assim a
-    // largura do trilho nao muda a cada quadro nem rasteriza uma linha nova.
-    // HIERARQUIA (dono, 21/09/2026): o que FALTA e o dado — "T3E4 · 43 min
-    // restantes" em tinta principal ao lado do trilho; o "≈35 min assistidos"
-    // e contexto e vai embaixo, em secundario. Antes os dois tinham a mesma
-    // cor e o restante ficava em segundo plano.
+    // The time already watched comes from the same real position/remaining of the
+    // catalog. When there is enough duration to derive minutes, the "≈" prefix
+    // makes the rounding clear; without that, it falls back to a percentage
+    // instead of fabricating time. The label sits beside the bar, in a fixed
+    // reserved width: that way the track width does not change every frame nor
+    // rasterize a new line.
+    // HIERARCHY (owner, 21/09/2026): what is LEFT is the data — "T3E4 · 43 min
+    // restantes" in primary ink beside the track; the "≈35 min assistidos" is
+    // context and goes below, in secondary. Before, both had the same color and
+    // the remainder stayed in the background.
       { int c2Repouso = 168;
         float labelX = tx + SP_BARRA_W + SP_BARRA_LABEL_GAP;
       { TxtLinha repouso = txt_linha_corta(TXT_CAPTION, l->txtRestante, 235, 235, 235, 255,
@@ -1150,41 +1175,44 @@ static void desenhaLinha(int i, float dx, float y, float a) {
   }
 }
 
-// Uma linha da aba Social: cartaz, titulo, a CARA e o nome de quem mandou,
-// filme-ou-serie, a nota do IMDb, a frase — e, quando ainda nao foi lida, a
-// barra de acento na borda esquerda.
+// A Social tab row: poster, title, the FACE and name of whoever sent it,
+// movie-or-series, the IMDb rating, the phrase — and, when not yet read, the
+// accent bar on the left edge.
 //
-// O cartaz e a MESMA tex_cache do resto do app; a recomendacao guarda a URL do
-// poster, a do avatar e a nota no proprio arquivo (recomenda.h), entao a linha
-// se desenha sem depender do catalogo. ISSO E O PONTO: o titulo recomendado
-// costuma NAO estar no catalogo de quem recebe — se a nota fosse procurada
-// ali, ela apareceria justamente nas linhas em que menos importa.
+// The poster is the SAME tex_cache as the rest of the app; the recommendation
+// keeps the poster URL, the avatar's and the rating in its own file
+// (recomenda.h), so the row draws itself without depending on the catalog. THAT
+// IS THE POINT: the recommended title is usually NOT in the recipient's catalog
+// — if the rating were looked up there, it would show up precisely on the rows
+// where it matters least.
 //
-// AS QUATRO FAIXAS, dentro dos 138px do cartaz:
-//   +0    titulo                       (TXT_CALLOUT, 28)
-//   +38   disco de 30 + "Nome · há 2 h"
-//   +76   selos: [Filme] [IMDb 8,3]    (REC_SELO_H = 30)
-//   +108  a frase entre aspas          (TXT_CAPTION, 22)
+// THE FOUR BANDS, inside the poster's 138px:
+//   +0    title                        (TXT_CALLOUT, 28)
+//   +38   30 disc + "Nome · há 2 h"
+//   +76   badges: [Filme] [IMDb 8,3]   (REC_SELO_H = 30)
+//   +108  the phrase between quotes    (TXT_CAPTION, 22)
 #define SPR_AVATAR   30.0f
 #define SPR_AV_GAP   12.0f
 #define SPR_Y_NOME   38.0f
 #define SPR_Y_SELOS  76.0f
 #define SPR_Y_FRASE 108.0f
-// Barra de "ainda nao lida" na borda esquerda da linha.
+// "Not yet read" bar on the row's left edge.
 #define SPR_BARRA_W   6.0f
-// A LINHA DE SUGESTAO. 56 e o mesmo disco do cartao de abertura (RC_AVATAR) e o
-// menor em que a INICIAL ainda se le a 3 m — sugestao de conta Nuvio quase
-// nunca tem foto, entao a inicial e o caso comum e nao a excecao.
+// THE SUGGESTION ROW. 56 is the same disc as the opening card (RC_AVATAR) and
+// the smallest in which the INITIAL can still be read at 3 m — a Nuvio account
+// suggestion almost never has a photo, so the initial is the common case and
+// not the exception.
 #define SPS_SUG_AV   56.0f
 #define SPS_SUG_GAP  18.0f
 #define SPS_SUG_PADX 14.0f
 #define SPS_AMIGO_AV 48.0f
 #define SPS_AMIGO_GAP 16.0f
 
-// `linha` e a posicao na lista da aba (de onde sai a animacao de foco) e `idx`
-// a posicao na lista de recomendacoes. Os dois coincidem hoje — as
-// recomendacoes vem primeiro — e sao parametros separados para que continuem
-// coincidindo por construcao e nao por sorte no dia em que algo entrar antes.
+// `linha` is the position in the tab's list (where the focus animation comes
+// from) and `idx` the position in the recommendations list. The two coincide
+// today — the recommendations come first — and are separate parameters so they
+// keep coinciding by construction and not by luck on the day something comes in
+// before.
 static void desenhaRecLinha(int linha, int idx, float dx, float y, float a) {
   const RecItem *r = &recs[idx];
   float f = (linha >= 0 && linha < SP_MAX) ? animFoco[linha] : 0.0f;
@@ -1197,26 +1225,27 @@ static void desenhaRecLinha(int linha, int idx, float dx, float y, float a) {
     superficieItem(card, 14.0f / card.h, f, a); }
 
   if (!r->visto) {
-    // A MARCA DE "NAO LIDA" E UMA BARRA, e nao mais um ponto de 10px.
+    // THE "UNREAD" MARK IS A BAR, and no longer a 10px dot.
     //
-    // O ponto morava no vao entre o cartaz e o texto, tinha a area de um grao
-    // de arroz a tres metros e sumia por completo quando a linha ganhava a
-    // pilula clara do foco (azul 0.42/0.72/0.98 sobre branco 0.96). A barra
-    // ocupa a altura INTEIRA do cartaz na borda da camada, onde nada mais
-    // desenha, e por isso continua visivel com e sem foco.
+    // The dot lived in the gap between the poster and the text, had the area of
+    // a grain of rice at three meters and vanished completely when the row gained
+    // the light focus pill (blue 0.42/0.72/0.98 over white 0.96). The bar takes
+    // the poster's WHOLE height at the layer's edge, where nothing else draws, and
+    // that is why it stays visible with and without focus.
     //
-    // NA COR DE ACENTO DO APARELHO, e nao no azul cravado de antes: o dono
-    // escolhe o acento em Ajustes e toda marca de estado do app ja o obedece.
+    // IN THE DEVICE'S ACCENT COLOR, and not the hardwired blue from before: the
+    // owner picks the accent in Ajustes and every state mark in the app already
+    // obeys it.
     //
-    // E POR ISSO ELA FICA FORA DA PILULA DO FOCO, em px-24 contra os px-12 em
-    // que a pilula comeca. O acento PADRAO e BRANCO: pintada por dentro da
-    // pilula clara, a barra sumiria justamente na linha em que o dedo esta.
-    // CONFERIDO nas duas capturas — tema OCEANO (azul) e tema padrao (branco).
+    // AND THAT IS WHY IT STAYS OUTSIDE THE FOCUS PILL, at px-24 against the px-12
+    // where the pill begins. The DEFAULT accent is WHITE: painted inside the light
+    // pill, the bar would vanish precisely on the row where the finger is.
+    // CHECKED in both captures — OCEANO theme (blue) and default theme (white).
     //
-    // O RAIO E 3px EXPRESSOS EM ALTURAS, e nao 0.5: o SDF de gfx.c normaliza
-    // pela ALTURA do retangulo (uAspect = w/h), entao 0.5 num retangulo de
-    // 6x138 pede um raio de 69px e o que sai e uma lente pontuda de 50px — foi
-    // exatamente o que a primeira captura mostrou.
+    // THE RADIUS IS 3px EXPRESSED IN HEIGHTS, and not 0.5: the SDF in gfx.c
+    // normalizes by the rectangle's HEIGHT (uAspect = w/h), so 0.5 on a 6x138
+    // rectangle asks for a 69px radius and what comes out is a pointed 50px
+    // lens — which is exactly what the first capture showed.
     float ar, ag, ab;
     GfxRect barra = { px - 24.0f, y, SPR_BARRA_W, SP_POSTER_H };
     ajustes_acento(&ar, &ag, &ab);
@@ -1244,21 +1273,22 @@ static void desenhaRecLinha(int linha, int idx, float dx, float y, float a) {
                                      ajustes_tinta_foco(), 255, SP_TEXTO_W);
     txt_foco_transicao(repouso, foco, tx, y + 2.0f, focoVisual(f), a); }
 
-  // "Gustavo · há 2 h" — as PARTES passam por i18n e a juncao nao, pela mesma
-  // razao de metaTexto: a chave da tabela e uma string inteira, e a frase
-  // montada nunca existiria como chave.
+  // "Gustavo · há 2 h" — the PARTS go through i18n and the join does not, for the
+  // same reason as metaTexto: the table key is a whole string, and the assembled
+  // phrase would never exist as a key.
   rec_quando_texto(quando, sizeof quando, r->criado);
   if (quando[0]) snprintf(buf, sizeof buf, "%s · %s", r->deNome, quando);
   else           snprintf(buf, sizeof buf, "%s", r->deNome);
-  // As DUAS linhas de baixo invertem junto com o titulo: com a pilula clara,
-  // cinza-claro sobre claro fica ilegivel — foi o que a captura mostrou antes
-  // de isto existir.
+  // The TWO lower lines invert together with the title: with the light pill,
+  // light gray on light is illegible — that is what the capture showed before
+  // this existed.
   { int esc = f > 0.5f;
     int c2 = esc ? ajustes_tinta_foco2() : 168;
     int c3 = esc ? ajustes_tinta_foco2() : 214;
-    // O DISCO DA FOTO ANTES DO NOME. Com quatro recomendacoes na tela, a cara
-    // e o que distingue uma linha da outra antes de qualquer leitura — era o
-    // pedido do dono, e e o unico item da linha que nao depende de ler.
+    // THE PHOTO DISC BEFORE THE NAME. With four recommendations on screen, the face
+    // is what tells one row from another before any reading — it was the owner's
+    // request, and it is the only item in the row that does not depend on
+    // reading.
     { GfxRect av = { tx, y + SPR_Y_NOME, SPR_AVATAR, SPR_AVATAR };
       rec_avatar(av, r->deAvatar, r->deNome, r->de, a); }
     { float nx = tx + SPR_AVATAR + SPR_AV_GAP;
@@ -1266,9 +1296,9 @@ static void desenhaRecLinha(int linha, int idx, float dx, float y, float a) {
                                    SP_TEXTO_W - (SPR_AVATAR + SPR_AV_GAP));
       txt_desenhar_alpha(t, nx, y + SPR_Y_NOME + (SPR_AVATAR - t.h) * 0.5f,
                          a * 0.95f); }
-    // FILME OU SÉRIE, E A NOTA. `tipo` sempre existiu no RecItem e nunca era
-    // desenhado: a linha nao dizia se o amigo estava mandando um filme de duas
-    // horas ou oito temporadas.
+    // MOVIE OR SERIES, AND THE RATING. `tipo` has always existed in RecItem and was
+    // never drawn: the row did not say whether the friend was sending a
+    // two-hour movie or eight seasons.
     { float sx = tx;
       sx += rec_selo_tipo(sx, y + SPR_Y_SELOS, r->tipo, esc, a) + REC_SELO_GAP;
       rec_selo_imdb(sx, y + SPR_Y_SELOS, r->nota, esc, a); }
@@ -1281,12 +1311,12 @@ static void desenhaRecLinha(int linha, int idx, float dx, float y, float a) {
       } } }
 }
 
-// A LINHA DE ABAS. Sem animacao de cor de proposito: a cor faz parte da chave
-// do cache de linhas de text.c, e uma cor por quadro cria uma rasterizacao TTF
-// e uma textura GL por quadro — estourado o orcamento, a linha simplesmente
-// NAO E DESENHADA (ver a nota longa em ctxmenu.c). O foco aparece no anel, que
-// e geometria e nao custa texto.
-// Largura da faixa de abas, para a contagem do cabecalho parar antes dela.
+// THE TABS ROW. No color animation on purpose: the color is part of the key of
+// text.c's line cache, and a color per frame creates a TTF rasterization and a
+// GL texture per frame — with the budget exceeded, the line is simply NOT DRAWN
+// (see the long note in ctxmenu.c). The focus shows in the ring, which is
+// geometry and costs no text.
+// Width of the tabs strip, so the header count stops before it.
 static float abasLargura(void) {
   const char *rot[3]; int i; float w = 0.0f;
   int novasRec = recomenda_n_novas(), novasAv = avisos_n_novos();
@@ -1317,18 +1347,19 @@ static void desenhaAbas(float dx, float a) {
     TxtLinha t;
     if (i == SP_ABA_SOCIAL && !temSocial()) continue;
     t = txt_linha(TXT_CALLOUT, i18n(rot[i]), cor, cor, cor, 255);
-    // O selo so aparece na aba que NAO esta aberta. Ele responde "ha algo
-    // novo la?"; com a aba Social na tela, a propria lista responde isso, e o
-    // numero ficaria repetido a dois centimetros da contagem do cabecalho.
-    // O SELO E PEQUENO E MORA DENTRO DA PILULA (dono, 20/09/2026: "o numero
-    // ta feio, menos amador"): 24 px, numeral TXT_MINI, 10 px depois do
-    // rotulo, e a pilula cresce para ele — antes eram 32 px encostados na
-    // borda, e a contagem do cabecalho vinha logo atras sem folga.
+    // The badge only appears on the tab that is NOT open. It answers "is there
+    // anything new there?"; with the Social tab on screen, the list itself
+    // answers that, and the number would be repeated two centimeters from the
+    // header count.
+    // THE BADGE IS SMALL AND LIVES INSIDE THE PILL (owner, 20/09/2026: "o numero
+    // ta feio, menos amador"): 24 px, TXT_MINI numeral, 10 px after the label,
+    // and the pill grows for it — before it was 32 px stuck to the edge, and the
+    // header count came right behind with no slack.
     float selo = (!ativa && novas > 0) ? 34.0f : 0.0f;
     float margem = ativa ? 20.0f : 0.0f;
     GfxRect p = { x, SP_ABAS_Y, t.w + margem + selo, SP_ABAS_H };
-    // Aba ativa fica como rotulo e indicador curto quando a lista tem foco;
-    // so vira pilula accent quando o D-pad esta realmente na faixa de abas.
+    // The active tab stays as a label and short indicator when the list has focus;
+    // it only becomes an accent pill when the D-pad is really on the tabs strip.
     if (focada) superficieItem(p, NV_RAIO_PILL, 1.0f, a);
     else if (ativa) {
       float ar, ag, ab;
@@ -1358,15 +1389,16 @@ static void desenhaAbas(float dx, float a) {
   }
 }
 
-// O ESTADO VAZIO DIZ POR QUE ESTA VAZIO, e nao so que esta.
+// THE EMPTY STATE SAYS WHY IT IS EMPTY, and not only that it is.
 //
-// A versao anterior dizia "quando um amigo mandar um filme, ele aparece aqui",
-// que e verdade e nao ajuda em nada: o dono tinha ZERO contatos e a tela nao
-// dava nenhuma pista de que faltava um passo — o vinculo do Trakt so alcanca
-// quem JA usa o servico, e em 15/09/2026 isso eram zero pessoas. Aqui a tela
-// diz a razao, mostra o codigo que ele precisa ditar e oferece a porta.
-// Devolve o y logo abaixo do texto, para a linha-botao nascer colada nele em
-// vez de boiar no fim do painel.
+// The previous version said "quando um amigo mandar um filme, ele aparece aqui",
+// which is true and helps with nothing: the owner had ZERO contacts and the
+// screen gave no hint that a step was missing — the Trakt link only reaches
+// whoever ALREADY uses the service, and on 15/09/2026 that was zero people. Here
+// the screen says the reason, shows the code they need to dictate and offers the
+// door.
+// Returns the y right below the text, so the button row is born stuck to it
+// instead of floating at the end of the panel.
 static void desenhaSocialVazio(float dx, float y0, float a) {
   float x = SP_X + dx + SP_PAD;
   float y = y0 + 8.0f;
@@ -1374,15 +1406,16 @@ static void desenhaSocialVazio(float dx, float y0, float a) {
   { TxtLinha t = txt_linha(TXT_CALLOUT, "Nenhuma recomendação ainda",
                            240, 242, 248, 255);
     txt_desenhar_alpha(t, x, y, a * 0.96f); y += t.h + 14.0f; }
-  // EM BLOCO: a coluna do painel tem 688px e a frase tem duas oracoes; numa
-  // linha so, a captura saiu cortada no meio.
+  // AS A BLOCK: the panel column is 688px and the sentence has two clauses; on
+  // a single line, the capture came out cut in the middle.
   y += txt_bloco(TXT_CAPTION,
       "Quando alguém da sua lista te recomendar um filme ou série, ele aparece aqui.",
       190, 194, 204, x, y, SP_INTERNO, 30.0f, a * 0.9f, 3) + 22.0f;
   if (cod[0]) {
-    // O CODIGO TAMBEM AQUI, e nao so na tela de amigos: este e o painel que o
-    // dono abre com uma tecla, e ditar seis caracteres ao telefone e a acao que
-    // resolve uma lista vazia sem depender de ninguem ter aceitado aparecer.
+    // THE CODE HERE TOO, and not only on the friends screen: this is the panel the
+    // owner opens with one key, and dictating six characters over the phone is the
+    // action that resolves an empty list without depending on anyone having
+    // agreed to appear.
     TxtLinha r = txt_linha(TXT_CAPTION2, "Seu código", 160, 164, 175, 255);
     TxtLinha c = txt_linha(TXT_TITULO2, cod, 246, 248, 255, 255);
     txt_desenhar_alpha(r, x, y, a * 0.88f);
@@ -1396,22 +1429,23 @@ static void desenhaSocialVazio(float dx, float y0, float a) {
     txt_desenhar_alpha(t, x, y, a * 0.85f); }
 }
 
-// A PERGUNTA DA PRIMEIRA ENTRADA, por extenso.
+// THE FIRST-ENTRY QUESTION, in full.
 //
-// AS QUATRO FRASES SAO A FUNCAO INTEIRA, e a ordem delas foi escolhida: o que
-// os OUTROS passam a ver vem primeiro, o que eles NAO veem vem logo depois, o
-// preco de recusar (nenhum) vem em terceiro e a reversibilidade fecha. Quem ler
-// so a primeira ja sabe o essencial; quem ler ate o fim nao encontra nenhuma
-// ressalva que contradiga o comeco. Nao ha frase aqui que o codigo nao cumpra:
-// o servidor so guarda nome, foto e contatos, e a consulta de sugestao filtra
-// por `descobrivel = 1` nos DOIS ramos justamente para esta lista ser verdade.
+// THE FOUR SENTENCES ARE THE WHOLE FUNCTION, and their order was chosen: what
+// OTHERS get to see comes first, what they do NOT see comes right after, the
+// price of refusing (none) comes third and reversibility closes. Whoever reads
+// only the first already knows the essential; whoever reads to the end finds no
+// caveat that contradicts the beginning. There is no sentence here that the
+// code does not fulfill: the server only keeps name, photo and contacts, and the
+// suggestion query filters by `descobrivel = 1` in BOTH branches precisely so
+// that this list is true.
 static void desenhaConsentimento(float dx, float y0, float a) {
   float x = SP_X + dx + SP_PAD;
   float y = y0 + 8.0f;
-  // TXT_CALLOUT E NAO TXT_TITULO2. Com o titulo grande a pergunta saiu da
-  // captura como "Aparecer para outras pessoa" — 688px de coluna nao cabem uma
-  // frase de 29 caracteres naquele corpo, e um enunciado cortado ao meio e
-  // pior que um enunciado menor.
+  // TXT_CALLOUT AND NOT TXT_TITULO2. With the big title the question came out of
+  // the capture as "Aparecer para outras pessoa" — a 688px column does not fit a
+  // 29-character sentence at that size, and a statement cut in half is worse
+  // than a smaller statement.
   { TxtLinha t = txt_linha(TXT_CALLOUT, "Aparecer para outras pessoas?",
                            246, 247, 252, 255);
     txt_desenhar_alpha(t, x, y, a); y += t.h + 18.0f; }
@@ -1429,13 +1463,13 @@ static void desenhaConsentimento(float dx, float y0, float a) {
       160, 164, 175, x, y, SP_INTERNO, 30.0f, a * 0.85f, 2);
 }
 
-// Uma linha-botao compacta: pilula que inverte no foco, com um subtitulo
-// opcional. A altura e menor que a de um card porque isto e uma acao da lista,
-// nao conteudo para consumir a tela.
-// Acao compacta da lista. A caixa neutra permanece visivel em repouso e recebe
-// o mesmo foco tonal dos cartoes: sem contorno fino e sem glow, que em 1080p
-// viravam um aro luminoso ao redor de uma acao pequena. `sub` e mantido porque
-// a assinatura atende os dois antigos chamadores.
+// A compact button row: a pill that inverts on focus, with an optional
+// subtitle. The height is smaller than a card's because this is a list action,
+// not content to consume the screen.
+// Compact list action. The neutral box stays visible at rest and receives the
+// same tonal focus as the cards: no thin outline and no glow, which at 1080p
+// turned into a luminous ring around a small action. `sub` is kept because the
+// signature serves the two old callers.
 static void desenhaBotaoLinha(int i, float dx, float y, float alt, float a,
                               const char *titulo, const char *sub,
                               const char *icone, int primario) {
@@ -1465,51 +1499,52 @@ static void desenhaBotaoLinha(int i, float dx, float y, float alt, float a,
                      r.y + (r.h - (float)repouso.h) * 0.5f, v, a);
 }
 
-// O INTERRUPTOR DE "APARECER PARA OUTRAS PESSOAS", e por que ele deixou de ser
-// mais uma desenhaBotaoLinha.
+// THE "APPEAR TO OTHER PEOPLE" SWITCH, and why it stopped being yet another
+// desenhaBotaoLinha.
 //
-// O DEFEITO: ele era a MESMA pilula, do MESMO tamanho, com o MESMO foco
-// invertido de "Adicionar um amigo" e das duas respostas do consentimento. Mas
-// "Adicionar um amigo" e uma ACAO — o OK abre um teclado e alguma coisa
-// acontece — e isto aqui e um ESTADO que fica, o interruptor de privacidade da
-// aba inteira. Duas especies de coisa com a mesma silhueta significa que, do
-// sofa, nao da para saber se o OK vai FAZER ou vai MUDAR. Num controle de
-// privacidade esse e o pior lugar possivel para ficar ambiguo.
+// THE DEFECT: it was the SAME pill, of the SAME size, with the SAME inverted
+// focus as "Adicionar um amigo" and the two consent answers. But "Adicionar um
+// amigo" is an ACTION — OK opens a keyboard and something happens — and this
+// here is a STATE that stays, the privacy switch of the whole tab. Two kinds of
+// thing with the same silhouette means that, from the couch, you cannot tell
+// whether OK will DO or will CHANGE. In a privacy control that is the worst
+// possible place to be ambiguous.
 //
-// O QUE FOI REJEITADO, e por que:
+// WHAT WAS REJECTED, and why:
 //
-// 1. A CONVENCAO DE AJUSTES — rotulo a esquerda e o valor em texto a direita
-//    ("Ligado"/"Desligado", V_LIGA em ajustes.c:135). Rejeitada por tres
-//    razoes, e a primeira e a que decide: la o valor a direita e uma COLUNA —
-//    TODA linha da tela tem uma, e e a coluna que faz uma palavra ser lida como
-//    valor. Aqui seria uma palavra solta na margem direita de uma lista de
-//    posteres e de rostos, sem nenhuma outra na mesma prumada; ela leria como
-//    um pedaco do subtitulo. Segunda: em Ajustes o OK ENTRA EM EDICAO e sao
-//    ESQUERDA/DIREITA que trocam o valor (o bloco `emEdicao` em ajustes.c:2051).
-//    Aqui o OK inverte na hora. Vestir a roupa de Ajustes com outro gesto e
-//    defeito pior que o que se esta corrigindo. Terceira: "Ligado" nao diz o
-//    que esta ligado.
-// 2. TRILHA SEMPRE EM COR DE ESTADO, como num telefone. A trilha desligada
-//    fica cinza neutro e a ligada usa o accent; a bola branca e a posicao
-//    mantem a leitura mesmo quando o foco altera a luminancia da linha.
-// 3. ESQUERDA = desligar, DIREITA = ligar. Rejeitada: ESQUERDA ja significa
-//    "sair do painel" nesta camada (ver spainel_evento), gesto herdado de
-//    perfil.c. Um interruptor em que um lado inverte e o outro fecha a tela
-//    inteira e pior que interruptor sem lados.
-// 4. UMA PALAVRA AO LADO DA BOLA ("Sim"/"Nao"). Rejeitada: se o controle diz o
-//    estado, a palavra e a segunda coisa dizendo a mesma coisa — e duas coisas
-//    dizendo o mesmo e o que da cara de formulario a uma linha.
+// 1. THE AJUSTES CONVENTION — label on the left and the value as text on the
+//    right ("Ligado"/"Desligado", V_LIGA in ajustes.c:135). Rejected for three
+//    reasons, and the first is the one that decides: there the value on the
+//    right is a COLUMN — EVERY row on the screen has one, and it is the column
+//    that makes a word read as a value. Here it would be a lone word on the
+//    right margin of a list of posters and faces, with no other on the same
+//    vertical; it would read as a piece of the subtitle. Second: in Ajustes OK
+//    ENTERS EDITING and it is LEFT/RIGHT that switch the value (the `emEdicao`
+//    block in ajustes.c:2051). Here OK flips right away. Dressing up as Ajustes
+//    with another gesture is a worse defect than the one being fixed. Third:
+//    "Ligado" does not say what is on.
+// 2. TRACK ALWAYS IN A STATE COLOR, as on a phone. The off track stays neutral
+//    gray and the on one uses the accent; the white knob and the position keep
+//    the reading even when the focus alters the row's luminance.
+// 3. LEFT = turn off, RIGHT = turn on. Rejected: LEFT already means "leave the
+//    panel" in this layer (see spainel_evento), a gesture inherited from
+//    perfil.c. A switch where one side flips and the other closes the whole
+//    screen is worse than a switch without sides.
+// 4. A WORD BESIDE THE KNOB ("Sim"/"Nao"). Rejected: if the control says the
+//    state, the word is the second thing saying the same — and two things
+//    saying the same is what gives a form look to a row.
 //
-// COMO O ESTADO E LIDO: a POSICAO da bola (48 px de percurso, ~35' de arco a
-// 3 m) e a diferenca entre a trilha neutra e a trilha accent. A bola permanece
-// branca para que o foco nao troque o significado da cor.
+// HOW THE STATE IS READ: the POSITION of the knob (48 px of travel, ~35' of arc
+// at 3 m) and the difference between the neutral track and the accent track.
+// The knob stays white so that the focus does not change the meaning of the
+// color.
 //
-// QUAL LADO E O SEGURO, sem sermao. O padrao — e a resposta que o produto
-// defende — e NAO aparecer, e esse e o lado da trilha VAZIA. Ligar acende
-// alguma coisa; desligado nao ha nada aceso. A assimetria esta na fisica do
-// interruptor, e nao num aviso, num alerta ou numa cor de perigo: o dono ja
-// recusou copy moralista neste app e um interruptor que repreende e a mesma
-// coisa desenhada.
+// WHICH SIDE IS SAFE, without a sermon. The default — and the answer the
+// product defends — is NOT appearing, and that is the side of the EMPTY track.
+// Turning on lights something up; off, nothing is lit. The asymmetry is in the
+// physics of the switch, and not in a warning, an alert or a danger color: the
+// owner already refused moralizing copy in this app and a switch that scolds is
+// the same thing drawn.
 static void desenhaAparecer(int i, float dx, float y, float alt, float a) {
   GfxRect r = { SP_X + dx + SP_PAD, y, SP_INTERNO, alt };
   GfxRect trilho, bola;
@@ -1518,28 +1553,28 @@ static void desenhaAparecer(int i, float dx, float y, float alt, float a) {
   int esc = f >= 0.5f;
   int c1 = esc ? ajustes_tinta_foco() : 240;
   int c2 = esc ? ajustes_tinta_foco2() : 168;
-  // Clamp de seguranca: animSw nasce em -1 e so assenta na primeira
-  // atualizacao. Um quadro desenhado antes dela (o painel abre e desenha no
-  // mesmo quadro) deslocaria a bola para fora da capsula.
+  // Safety clamp: animSw is born at -1 and only settles on the first update. A
+  // frame drawn before it (the panel opens and draws in the same frame) would
+  // shift the knob outside the capsule.
   float lig = animSw < 0.0f ? 0.0f : anim_clamp(animSw, 0.0f, 1.0f);
   float largTexto = SP_INTERNO - 64.0f - SPS_SW_W - SPS_SW_GAP;
   const char *sub = recomenda_aparecer() == REC_APARECER_SIM
-      // O SUBTITULO PAROU DE REPETIR O ESTADO. Ele dizia "Sim, voce aparece
+      // THE SUBTITLE STOPPED REPEATING THE STATE. It said "Sim, voce aparece
       // nas sugestoes de quem te conhece" / "Nao, voce nao aparece na lista de
-      // ninguem", que era a unica coisa na linha dizendo ligado ou desligado —
-      // agora quem diz isso e o interruptor. Sobrou para o subtitulo o que o
-      // interruptor NAO consegue dizer: ligado, QUEM passa a te achar; e
-      // desligado, o que voce NAO perde por recusar (nada) — que e a mesma
-      // promessa que a pergunta de primeira entrada ja faz, nas mesmas
-      // palavras, e a duvida real de quem esta com o dedo em cima.
+      // ninguem", which was the only thing on the row saying on or off —
+      // now the switch says that. What is left for the subtitle is what the
+      // switch CANNOT say: on, WHO starts to find you; and off, what you do NOT
+      // lose by refusing (nothing) — which is the same promise the first-entry
+      // question already makes, in the same words, and the real doubt of whoever
+      // has a finger on top of it.
       //
-      // AS DUAS TEM 36 CARACTERES, e isso foi medido e nao estimado: a coluna
-      // de texto tem 520 px (688 - 32 - 32 - 80 de trilha - 24 de vao) e o
-      // TXT_CAPTION de 22 px gasta ~10,8 px por caractere aqui. "Voce continua
-      // recebendo e enviando recomendacoes" pedia ~511 px e saiu da PRIMEIRA
-      // captura como "Voce continua recebendo e enviando…", com a palavra que
-      // importa cortada fora. "Trocando" diz os dois sentidos numa palavra e
-      // guarda o substantivo.
+      // BOTH ARE 36 CHARACTERS, and that was measured and not estimated: the text
+      // column is 520 px (688 - 32 - 32 - 80 of track - 24 of gap) and the
+      // 22 px TXT_CAPTION spends ~10.8 px per character here. "Voce continua
+      // recebendo e enviando recomendacoes" asked for ~511 px and came out of
+      // the FIRST capture as "Voce continua recebendo e enviando…", with the word
+      // that matters cut off. "Trocando" says both directions in one word and
+      // keeps the noun.
       ? "Quem te conhece te acha nas sugestões"
       : "Você continua trocando recomendações";
 
@@ -1554,73 +1589,75 @@ static void desenhaAparecer(int i, float dx, float y, float alt, float a) {
     txt_desenhar_alpha(s, r.x + 32.0f, y + (alt - h) * 0.5f + t.h + 8.0f,
                        a * 0.95f); }
 
-  // A TRILHA. Raio 0,5 numa caixa 80x40: o teto 0,5*w/h vale 1,0, entao os
-  // 0,5 passam inteiros e as pontas saem em semicirculo de 20 px. Capsula de
-  // verdade, e nao "quase".
+  // THE TRACK. Radius 0.5 in an 80x40 box: the 0.5*w/h cap is 1.0, so the
+  // 0.5 passes through whole and the ends come out as 20 px semicircles. A
+  // true capsule, not "almost".
   //
-  // OS 32 px DE RECUO SAO OS MESMOS DO TEXTO. Sem eles a capsula encostava na
-  // borda da pilula — apareceu na primeira captura e parecia a linha cortada.
+  // THE 32 px INSET IS THE SAME AS THE TEXT'S. Without it the capsule touched
+  // the pill's edge — it showed up in the first capture and looked like the
+  // line was clipped.
   trilho.x = r.x + SP_INTERNO - 32.0f - SPS_SW_W;
   trilho.y = y + (alt - SPS_SW_H) * 0.5f;
   trilho.w = SPS_SW_W;
   trilho.h = SPS_SW_H;
   //
-  // DESLIGADA A TRILHA E UM ANEL, e nao uma capsula chapada de alfa baixo. A
-  // primeira versao pintava tinta a 16% e MEDI o resultado na captura: a
-  // capsula saia em 76 sobre uma linha de 45, ou seja 1,56:1 — e em foco, 209
-  // sobre 245, 1,41:1. Nos dois casos a capsula praticamente nao existia, e
-  // sem ela a bola clara a esquerda flutua sem dizer que ha um percurso.
+  // OFF, THE TRACK IS A RING, not a flat low-alpha capsule. The first version
+  // painted ink at 16% and I MEASURED the result in the capture: the capsule
+  // came out at 76 over a line of 45, i.e. 1.56:1 — and when focused, 209
+  // over 245, 1.41:1. In both cases the capsule practically didn't exist, and
+  // without it the light knob on the left floats without saying there is a
+  // path.
   //
-  // O ANEL E EXATO, e nao GFX_ANEL: aquele modo sai losangudo (squircle) em
-  // diametro pequeno. Duas formas CONCENTRICAS preenchidas dao um anel exato,
-  // com 4 px de espessura e centro preservado mesmo depois da compactacao.
-  // A regra assentada e simples: trilho cinza quando desligado, accent quando
-  // ligado. Durante a animacao a mistura evita um salto de luminancia.
-  // O INTERRUPTOR (dono, 21/09/2026): trilho na COR DE REALCE ligado, cinza
-  // desligado, bola clara. A regra que faz isso valer em toda combinacao e
-  // "a bola contrasta com o trilho e o trilho com a linha":
-  //   linha em repouso  desligado: trilho branco a 30 %, bola branca
-  //                     ligado:    trilho realce, bola na TINTA do realce
-  //                                (branca sobre rosa, escura sobre branco)
-  //   linha em foco     desligado: trilho tinta a 25 %, bola tinta
-  //   (superficie=realce) ligado:  trilho tinta cheia, bola na cor de realce
-  // Sem isso, realce sobre realce sumia na linha em foco e bola branca sumia
-  // sobre trilho branco no tema padrao.
+  // THE RING IS EXACT, and it is not GFX_ANEL: that mode comes out diamond-
+  // shaped (squircle) at small diameters. Two CONCENTRIC filled shapes give an
+  // exact ring, 4 px thick, with the center preserved even after compaction.
+  // The settled rule is simple: gray track when off, accent when on. During
+  // the animation the blend avoids a luminance jump.
+  // THE SWITCH (owner, 21/09/2026): track in the HIGHLIGHT COLOR when on, gray
+  // when off, light knob. The rule that makes this hold in every combination
+  // is "the knob contrasts with the track and the track with the line":
+  //   line at rest      off: white track at 30%, white knob
+  //                     on:  highlight track, knob in the highlight's INK
+  //                                (white on pink, dark on white)
+  //   line focused      off: ink track at 25%, ink knob
+  //   (surface=highlight) on:  full ink track, knob in the highlight color
+  // Without this, highlight on highlight vanished on the focused line and a
+  // white knob vanished on a white track in the default theme.
   { float tr, tg, tb, ta;
     if (esc) { tr = tg = tb = ti; ta = anim_mistura(0.25f, 1.0f, lig); }
     else { tr = anim_mistura(0.30f, ar, lig); tg = anim_mistura(0.30f, ag, lig);
            tb = anim_mistura(0.30f, ab, lig); ta = 1.0f; }
     gfx_cor(trilho, 0.5f, tr, tg, tb, ta * a); }
 
-  // A BOLA. Quadrada com raio 0,5 = circulo EXATO pelo SDF (com asp = 1 a
-  // funcao vira length(p) - 0,5). Nao e GFX_ANEL: aquele sai losangudo em
-  // diametro pequeno, e aqui nem ha anel — sao dois discos preenchidos, que e
-  // a saida que gfx.h ja recomenda.
+  // THE KNOB. Square with radius 0.5 = EXACT circle via the SDF (with asp = 1 the
+  // function becomes length(p) - 0.5). It is not GFX_ANEL: that comes out
+  // diamond-shaped at small diameters, and here there isn't even a ring — they
+  // are two filled discs, which is the output gfx.h already recommends.
   bola.w = SPS_SW_BOLA;
   bola.h = SPS_SW_BOLA;
   bola.x = trilho.x + SPS_SW_PAD +
            (SPS_SW_W - SPS_SW_PAD * 2.0f - SPS_SW_BOLA) * lig;
   bola.y = trilho.y + SPS_SW_PAD;
-  // A bola e sempre branca; a sombra curta conserva a leitura sobre a linha
-  // clara quando o foco esta ativo.
+  // The knob is always white; the short shadow keeps it readable over the light
+  // line when focus is active.
   { GfxRect sombra = { bola.x - 2.0f, bola.y - 2.0f,
                        bola.w + 4.0f, bola.h + 4.0f };
     float br, bg, bb;
-    // Em DEGRAU no meio do percurso (um interruptor de verdade vira, nao
-    // esmaece): interpolada, a bola passaria pela cor do trilho e sumiria.
+    // In a STEP at the middle of the travel (a real switch flips, it doesn't
+    // fade): interpolated, the knob would pass through the track's color and vanish.
     if (esc) { if (lig > 0.5f) { br = ar; bg = ag; bb = ab; } else br = bg = bb = ti; }
     else     { if (lig > 0.5f) br = bg = bb = ti; else br = bg = bb = 0.96f; }
     gfx_cor(sombra, 0.5f, 0.0f, 0.0f, 0.0f, 0.18f * a);
     gfx_cor(bola, 0.5f, br, bg, bb, a); }
 }
 
-// Uma sugestao: a cara, o nome, POR ONDE ela chegou, e a pilula que diz o que
-// o OK faz.
+// A suggestion: the face, the name, HOW it arrived, and the pill that says what
+// OK does.
 //
-// A LINHA DA ORIGEM NAO E ENFEITE — e ela que separa "alguem que voce talvez
-// conheca" de "um estranho que o app resolveu mostrar". Sem "Segue no Trakt" ou
-// "Amigo de Gustavo", a resposta honesta a "quem e essa pessoa?" seria "nao
-// sei", e a de quem esta olhando seria recusar.
+// THE ORIGIN LINE IS NOT DECORATION — it is what separates "someone you might
+// know" from "a stranger the app decided to show". Without "Segue no Trakt" or
+// "Amigo de Gustavo", the honest answer to "who is this person?" would be "I
+// don't know", and the viewer's would be to refuse.
 static void desenhaSugLinha(int i, int idx, float dx, float y, float a) {
   const RecSugestao *s = &sugs[idx];
   float f = (i >= 0 && i < SP_MAX) ? animFoco[i] : 0.0f;
@@ -1636,9 +1673,9 @@ static void desenhaSugLinha(int i, int idx, float dx, float y, float a) {
     rec_avatar(av, s->avatar, s->nome, s->id, a); }
   rec_sugestao_origem(origem, sizeof origem, s);
   { float tx = px + SPS_SUG_AV + SPS_SUG_GAP;
-    // A PILULA DA ACAO E MEDIDA ANTES DO NOME, e o nome e cortado para caber ao
-    // lado dela: sem isso, "Carolina Menezes" passava por baixo de "Adicionar"
-    // e as duas ficavam ilegiveis na captura.
+    // THE ACTION PILL IS MEASURED BEFORE THE NAME, and the name is cut to fit
+    // beside it: without that, "Carolina Menezes" ran underneath "Adicionar"
+    // and both were illegible in the capture.
     int tinta = esc ? ajustes_tinta_foco() : 222;
     TxtLinha acao = txt_linha(TXT_CAPTION2, "Adicionar", tinta, tinta, tinta, 255);
     float pw = acao.w + SPS_SUG_PADX * 2.0f;
@@ -1651,8 +1688,9 @@ static void desenhaSugLinha(int i, int idx, float dx, float y, float a) {
     { TxtLinha t = txt_linha_corta(TXT_CAPTION2, origem, c2, c2 + 4, c2 + 14,
                                    255, larg);
       txt_desenhar_alpha(t, tx, y + 62.0f, a * 0.95f); }
-    // A acao e um botao quieto opaco, sem contorno; fica legivel sobre a linha
-    // neutra e tambem sobre o accent solido quando o cartao recebe foco.
+    // The action is an opaque quiet button, without an outline; it stays legible
+    // over the neutral line and also over the solid accent when the card gets
+    // focus.
     { GfxRect p = { px + SP_INTERNO - pw, y + (SPS_H_SUG - 36.0f) * 0.5f,
                     pw, 36.0f };
       gfx_cor(p, 0.5f, .095f, .102f, .116f, a);
@@ -1660,9 +1698,10 @@ static void desenhaSugLinha(int i, int idx, float dx, float y, float a) {
                          p.y + (36.0f - acao.h) * 0.5f, a); } }
 }
 
-// Linha de um AMIGO JA ADICIONADO: foto (ou inicial), nome e de onde veio
-// (Trakt ou codigo). Mesma caixa e mesmo foco da sugestao, sem o botao —
-// nao ha acao aqui alem de reconhecer quem esta na lista.
+// Row for an ALREADY ADDED FRIEND: photo (or initial), name and where they
+// came from (Trakt or code). Same box and same focus as the suggestion, without
+// the button — there is no action here other than acknowledging who is on the
+// list.
 static void desenhaAmigoLinha(int i, int idx, float dx, float y, float a) {
   const RecContato *c = &ctts[idx];
   float f = (i >= 0 && i < SP_MAX) ? animFoco[i] : 0.0f;
@@ -1679,10 +1718,10 @@ static void desenhaAmigoLinha(int i, int idx, float dx, float y, float a) {
     int tf = ajustes_tinta_foco(), tf2 = ajustes_tinta_foco2();
     const char *origem = !strcmp(c->origem, "trakt") ? "Amigo do Trakt" : "Adicionado pelo código";
     char linha2[220];
-    // O QUE ELE VIU POR ULTIMO (dono, 20/09/2026): a fileira "Amigos
-    // assistindo" da home ja carrega a ultima atividade de cada seguido do
-    // Trakt (socialSlug/socialAcao/titulo); o contato do Trakt tem id
-    // "trakt:<slug>". Sem atividade, fica a origem.
+    // WHAT THEY WATCHED LAST (owner, 20/09/2026): the "Amigos
+    // assistindo" row on the home already carries the latest activity of each
+    // followed Trakt user (socialSlug/socialAcao/titulo); the Trakt contact has
+    // id "trakt:<slug>". With no activity, the origin stays.
     snprintf(linha2, sizeof linha2, "%s", i18n(origem));
     if (!strncmp(c->id, "trakt:", 6)) {
       int r, k;
@@ -1704,9 +1743,9 @@ static void desenhaAmigoLinha(int i, int idx, float dx, float y, float a) {
         }
       }
     }
-    // AS DUAS TINTAS FAZEM CROSSFADE, como nas linhas de Salvos. A troca
-    // anterior por `f > 0,5` dava um estalo no meio da mola — especialmente
-    // visivel quando o branco do foco precisava virar quase preto.
+    // THE TWO INKS CROSSFADE, as in the Salvos rows. The earlier switch on
+    // `f > 0,5` gave a pop in the middle of the spring — especially visible
+    // when the focus white had to turn almost black.
     { TxtLinha repouso = txt_linha_corta(TXT_BODY, c->nome, 245, 245, 245, 255, larg);
       TxtLinha foco = txt_linha_corta(TXT_BODY, c->nome, tf, tf, tf, 255, larg);
       TxtLinha subRepouso = txt_linha_corta(TXT_CAPTION2, linha2,
@@ -1722,8 +1761,9 @@ static void desenhaAmigoLinha(int i, int idx, float dx, float y, float a) {
 
 static void desenhaVazio(float dx, float a) {
   float cx = SP_X + dx + SP_W * 0.5f;
-  // DESTINO SIMKL SEM VINCULO (issue #110): a lista vazia muda seria lida como
-  // "o Plan to Watch esta vazio". O que falta e o vinculo, e e isso que sai.
+  // SIMKL DESTINATION WITHOUT A LINK (issue #110): a silent empty list would be
+  // read as "the Plan to Watch is empty". What is missing is the link, and that
+  // is what is shown.
   const char *semSimkl = simkl_aviso_sem_vinculo(ajustes_salvos_no_simkl());
   TxtLinha t1 = txt_linha(TXT_CALLOUT, semSimkl ? semSimkl : "Nada salvo por enquanto",
                           240, 242, 248, 255);
@@ -1737,39 +1777,41 @@ static void desenhaVazio(float dx, float a) {
   txt_desenhar_alpha(t2, cx - t2.w * 0.5f, listaTopo() + 278.0f, a * 0.85f);
 }
 
-// 1 = o veu ja esta no fundo (a copia parada foi pintada com ele).
+// 1 = the veil is already in the background (the still copy was painted with it).
 static int veuNoFundo;
 
-// O veu usa a rampa CRUA e o painel a suavizada, pelo mesmo motivo do menu
-// lateral: a medida da referencia para o escurecimento e uma reta, e um bloco
-// deste tamanho parando de vez no fim do percurso le como corte.
+// The veil uses the RAW ramp and the panel the smoothed one, for the same
+// reason as the side menu: the reference's measure for the darkening is a
+// straight line, and a block this size stopping dead at the end of the travel
+// reads as a cut.
 static void veuInteiro(void) {
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, SP_VEU * entrada);
 }
 
-// O FUNDO PARADO. Com o painel inteiro na tela (a entrada terminou), o que
-// esta atras dele — a home escurecida pelo veu — nao muda de um quadro para o
-// outro: nao ha foco la, o trailer do destaque fecha com o painel aberto e a
-// troca de arte do destaque so acontece no desenho da home. Entao ele e pintado
-// UMA vez no FBO do snapshot (gfx_snap), com o veu por cima, e dali em diante o
-// quadro e a copia (uma textura de tela cheia, sem SDF) e o painel.
+// THE STILL BACKGROUND. With the whole panel on screen (the entrance has
+// finished), what is behind it — the home darkened by the veil — doesn't change
+// from one frame to the next: there is no focus there, the highlight's trailer
+// closes with the panel open and the highlight's art swap only happens in the
+// home's draw. So it is painted ONCE into the snapshot FBO (gfx_snap), with the
+// veil on top, and from then on the frame is the copy (a full-screen texture,
+// no SDF) and the panel.
 //
-// O PORQUE, MEDIDO na C9 do dono (24/09/2026): home sozinha a 60 fps; com o
-// painel aberto 52-54 fps, `clr` de 21-30 ms nos piores quadros (o glClear
-// esperando a GPU terminar o anterior) e fill=4,80x. A home inteira, mais um
-// veu de tela cheia, mais o painel, eram redesenhados a cada quadro para
-// mostrar uma imagem parada a 42 % de brilho — e gfx.c ja registrava que duas
-// camadas de tela cheia derrubam a Mali-G71 para ~40 fps.
+// THE REASON, MEASURED on the owner's C9 (24/09/2026): home alone at 60 fps;
+// with the panel open 52-54 fps, `clr` of 21-30 ms in the worst frames (the
+// glClear waiting for the GPU to finish the previous one) and fill=4.80x. The
+// whole home, plus a full-screen veil, plus the panel, were redrawn every
+// frame to show a still image at 42 % brightness — and gfx.c already recorded
+// that two full-screen layers drop the Mali-G71 to ~40 fps.
 //
-// `podeParar` e de quem chama (app.c: so na home, sem menu, detalhe ou outra
-// camada no meio). `rev` e o que invalida a copia — app.c passa cat_revisao,
-// que sobe quando as fileiras de baixo mudam. Sem FBO, ou com o painel
-// entrando ou saindo, `fundo` e desenhado direto, como sempre foi.
-// A COPIA E REFEITA TRES VEZES NOS PRIMEIROS SEGUNDOS (0,4 s, 1,5 s e 4 s
-// depois da primeira) e depois fica. Arte da home que ainda estava subindo
-// quando o painel abriu — um cartaz, o fundo do destaque logo depois do
-// arranque — ficaria congelada como esqueleto; tres pinturas a mais custam
-// tres quadros no ritmo de antes, e so na abertura.
+// `podeParar` is the caller's (app.c: only on the home, with no menu, detail or
+// other layer in between). `rev` is what invalidates the copy — app.c passes
+// cat_revisao, which goes up when the rows below change. Without an FBO, or
+// with the panel entering or leaving, `fundo` is drawn directly, as it always was.
+// THE COPY IS REDONE THREE TIMES IN THE FIRST SECONDS (0.4 s, 1.5 s and 4 s
+// after the first) and then it stays. Home art that was still loading when the
+// panel opened — a poster, the highlight's background right after
+// startup — would be frozen as a skeleton; three extra paints cost
+// three frames at the previous pace, and only at opening.
 static const Uint32 SP_FUNDO_REFAZ_MS[] = { 400, 1500, 4000 };
 void spainel_fundo(int podeParar, unsigned rev, void (*fundo)(void *), void *ctx) {
   static int pronto, refeitas;
@@ -1811,34 +1853,35 @@ void spainel_desenhar(Uint32 agora) {
   (void)agora;
   if (entrada < 0.002f) return;
 
-  // Entra deslizando da BORDA DIREITA. `x` e o deslocamento: em a=0 o painel
-  // esta inteiro fora da tela.
+  // Enters sliding from the RIGHT EDGE. `x` is the offset: at a=0 the panel
+  // is entirely off screen.
   x = (1.0f - a) * (NV_TELA_W - SP_X);
-  // Com o fundo parado o veu ja esta na copia (spainel_fundo).
+  // With the still background the veil is already in the copy (spainel_fundo).
   //
-  // O VEU CONTINUA INTEIRO, e nao so em volta do painel. Tentei faixas em volta
-  // (o painel e 94 % opaco, o veu debaixo dele e quase todo desperdicio): a
-  // borda de todo gfx_cor e suavizada em ~0,6 % da ALTURA do retangulo, e numa
-  // faixa de tela inteira isso sao ~6 px de meio-veu colados no contorno do
-  // painel — um fio claro na comparacao pixel a pixel. Com o fundo parado o
-  // veu ja nao custa nada por quadro; o que sobra sao a entrada, a saida e o
-  // painel sobre outras telas.
+  // THE VEIL STAYS WHOLE, and not just around the panel. I tried strips around
+  // it (the panel is 94 % opaque, the veil under it is almost all waste): the
+  // edge of every gfx_cor is smoothed over ~0.6 % of the rectangle's HEIGHT,
+  // and on a full-screen strip that is ~6 px of half-veil glued to the panel's
+  // outline — a light thread in the pixel-by-pixel comparison. With the still
+  // background the veil no longer costs anything per frame; what remains are
+  // the entrance, the exit and the panel over other screens.
   if (!veuNoFundo) veuInteiro();
-  // Painel flutuante escuro e neutro; o veu separa a camada do conteudo sem
-  // uma luz decorativa colorida competindo com posters e selos.
+  // Dark, neutral floating panel; the veil separates the layer from the content
+  // without a decorative colored light competing with posters and badges.
   { GfxRect p = { SP_X + x, SP_Y, SP_W, SP_H };
     gfx_cor(p, 28.0f / SP_W, 0.055f, 0.058f, 0.068f, 0.94f * a);
   }
 
-  // Tudo daqui para baixo fica preso ao painel: sem o recorte, a lista rolada
-  // desenha por cima do cabecalho e por baixo da borda inferior.
+  // Everything from here down is clipped to the panel: without the clip, the
+  // scrolled list draws over the header and under the bottom edge.
   gfx_recorte(SP_X + x, SP_Y, SP_W, SP_H);
 
-  // Cabecalho: a linha de resumo em cima e o nome grande embaixo, como na
-  // referencia. As PARTES passam por i18n; a juncao, nao (ver metaTexto).
-  // recomenda_n() E NAO nRecs: com a pergunta de consentimento na tela a lista
-  // local esta vazia de proposito, e escrever "0 recomendações" ao lado de uma
-  // aba com o selo em 2 seria o painel se contradizendo em dois centimetros.
+  // Header: the summary line on top and the big name below, as in the
+  // reference. The PARTS go through i18n; the join does not (see metaTexto).
+  // recomenda_n() AND NOT nRecs: with the consent question on screen the local
+  // list is empty on purpose, and writing "0 recomendações" next to a tab
+  // with the badge at 2 would be the panel contradicting itself within two
+  // centimeters.
   if (aba == SP_ABA_SOCIAL) {
     int n = recomenda_n();
     snprintf(buf, sizeof buf, "%d %s", n,
@@ -1854,16 +1897,16 @@ void spainel_desenhar(Uint32 agora) {
              i18n(nLinhas == 1 ? "título" : "títulos"),
              nCont, i18n("para retomar"));
   }
-  // COM ABAS a contagem vai para a DIREITA da propria linha de abas, e nao
-  // numa linha solta acima delas: sozinha la em cima ela lia como um titulo
-  // orfao, que foi a primeira coisa que saltou na foto ampliada.
-  { // Nunca por cima das abas: o que nao cabe entre a faixa e a borda sai
-    // com reticencias, em vez de a contagem colar no selo (foto de 20/09).
+  // WITH TABS the count goes to the RIGHT of the tab row itself, and not on a
+  // loose line above them: alone up there it read as an orphan title,
+  // which was the first thing that jumped out in the enlarged photo.
+  { // Never over the tabs: what doesn't fit between the strip and the edge comes out
+    // with an ellipsis, instead of the count sticking to the badge (photo of 20/09).
     float sobra = SP_W - 2.0f * SP_PAD - (temAbas() ? abasLargura() + 24.0f : 0.0f);
     TxtLinha t = txt_linha(TXT_CAPTION2, buf, 160, 164, 175, 255);
-    // Com tres abas nao sobra lugar para a contagem na mesma linha: ela
-    // SOME em vez de sair cortada ("124 titles · 2 to…" nao diz nada). A
-    // informacao continua na propria lista.
+    // With three tabs there is no room for the count on the same line: it
+    // DISAPPEARS instead of coming out cut off ("124 titles · 2 to…" says
+    // nothing). The information stays in the list itself.
     if (temAbas()) {
       if (t.w <= sobra)
         txt_desenhar_alpha(t, SP_X + x + SP_W - SP_PAD - t.w,
@@ -1887,9 +1930,9 @@ void spainel_desenhar(Uint32 agora) {
   if (aba == SP_ABA_SOCIAL) {
     gfx_recorte(SP_X + x, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo());
     y = listaTopo() - scrollY;
-    // O BLOCO DE TEXTO ROLA COM A LISTA, e nao fica preso no topo: ele explica
-    // a lista que vem logo abaixo, e um texto fixo com linhas passando por
-    // baixo dele leria como duas telas empilhadas.
+    // THE TEXT BLOCK SCROLLS WITH THE LIST, and is not pinned at the top: it explains
+    // the list that comes right below, and fixed text with rows passing
+    // underneath it would read as two stacked screens.
     if (consentindo())    desenhaConsentimento(x, y, a);
     else if (nRecs == 0)  desenhaSocialVazio(x, y, a);
     y += socialTopo();
@@ -1897,7 +1940,7 @@ void spainel_desenhar(Uint32 agora) {
       float alt = socialAlt(i);
       float cab = socialAntes(i);
       if (cab > 0.0f) {
-        // So a secao das sugestoes tem rotulo; o vao do interruptor e mudo.
+        // Only the suggestions section has a label; the switch's gap is silent.
         if ((social[i].tipo == SPS_SUG || social[i].tipo == SPS_AMIGO) &&
             y + cab >= listaTopo() && y <= SP_LISTA_BASE) {
           desenhaSecao(SP_X + x + SP_PAD, y + cab - SP_SECAO_H,
@@ -1906,22 +1949,22 @@ void spainel_desenhar(Uint32 agora) {
         }
         y += cab;
       }
-      // Fora da janela nao custa texto nem textura — mesma razao da lista de
-      // Salvos logo abaixo.
+      // Outside the window it costs no text nor texture — same reason as the
+      // Salvos list just below.
       if (y + alt >= listaTopo() && y <= SP_LISTA_BASE) {
         switch (social[i].tipo) {
           case SPS_REC: desenhaRecLinha(i, social[i].idx, x, y, a); break;
           case SPS_SUG: desenhaSugLinha(i, social[i].idx, x, y, a); break;
           case SPS_AMIGO: desenhaAmigoLinha(i, social[i].idx, x, y, a); break;
           case SPS_ADICIONAR:
-            // A linha de "Adicionar um amigo" fecha a lista, e nao um botao
-            // solto no rodape: ela rola com o resto e recebe foco como qualquer
-            // outra.
+            // The "Adicionar um amigo" row closes the list, and it is not a loose
+            // button in the footer: it scrolls with the rest and gets focus like
+            // any other.
             desenhaBotaoLinha(i, x, y, alt, a, "Adicionar um amigo", NULL, "mais", 0);
             break;
           case SPS_APARECER:
-            // NAO e desenhaBotaoLinha, e a diferenca e o ponto todo desta
-            // linha. Ver a nota longa em desenhaAparecer.
+            // It is NOT desenhaBotaoLinha, and the difference is the whole point of this
+            // row. See the long note in desenhaAparecer.
             desenhaAparecer(i, x, y, alt, a);
             break;
           case SPS_CONSENT_SIM:
@@ -1940,8 +1983,8 @@ void spainel_desenhar(Uint32 agora) {
 
   if (nLinhas == 0) { desenhaVazio(x, a); gfx_sem_recorte(); return; }
 
-  // A lista rola dentro da propria janela, com um segundo recorte: o cabecalho
-  // fica de fora dele e por isso nunca e coberto por um card subindo.
+  // The list scrolls inside its own window, with a second clip: the header
+  // stays outside it and so is never covered by a card coming up.
   gfx_recorte(SP_X + x, listaTopo(), SP_W, SP_LISTA_BASE - listaTopo());
   y = listaTopo() - scrollY;
 
@@ -1953,9 +1996,9 @@ void spainel_desenhar(Uint32 agora) {
       desenhaSecao(SP_X + x + SP_PAD, y, "Não começados", a);
       y += SP_SECAO_H;
     }
-    // Fora da janela nao custa texto nem textura: numa lista de 200 titulos
-    // rasterizar as 195 invisiveis estouraria o orcamento de linhas por quadro
-    // de text.c e as visiveis sairiam EM BRANCO (ver a nota em ctxmenu.c).
+    // Outside the window it costs no text nor texture: in a list of 200 titles
+    // rasterizing the 195 invisible ones would blow the text.c per-frame line
+    // budget and the visible ones would come out BLANK (see the note in ctxmenu.c).
     if (y + SP_POSTER_H >= listaTopo() && y <= SP_LISTA_BASE)
       desenhaLinha(i, x, y, a);
     y += SP_PASSO;

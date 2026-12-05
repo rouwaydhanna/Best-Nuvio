@@ -1,144 +1,144 @@
-// Cache de fontes POR CANAL, e o prefetch dos vizinhos no guia.
+// Cache of sources PER CHANNEL, and the prefetch of neighbors in the guide.
 //
-// O QUE ELE ENCURTA, e o que nao conserta. Abrir um canal pergunta as fontes a
-// todos os addons e so entao toca; zapear e repetir essa espera a cada canal.
-// Com o vizinho de cima e o de baixo ja perguntados enquanto a pessoa ainda
-// esta lendo o guia, o zap para eles nao espera a rede. Isto NAO mexe no
-// tempo que um addon leva para responder — o relato de "fonte demora minutos"
-// continua valendo para o primeiro canal, para quem pula tres de uma vez e para
-// todo canal cuja lista nao esta aqui. O cache tira a espera do caso comum;
-// a lentidao em si mora nos addons e em addons.c.
+// WHAT IT SHORTENS, and what it does not fix. Opening a channel asks the sources of
+// all addons and only then plays; zapping is repeating that wait on every channel.
+// With the upper and lower neighbors already asked while the person is still
+// reading the guide, the zap to them does not wait for the network. This does NOT touch the
+// time an addon takes to answer — the "source takes minutes" report
+// still holds for the first channel, for whoever jumps three at once and for
+// every channel whose list is not here. The cache removes the wait in the common case;
+// the slowness itself lives in the addons and in addons.c.
 //
-// POR QUE E UM MODULO A PARTE. addons.c guarda UM alvo por vez (alvoId,
-// resultado, estado, pendId): buscar o vizinho por aquele caminho atropelaria a
-// busca do canal que a pessoa acabou de pedir. Entao a busca do vizinho roda
-// por addons_consultar — a mesma consulta, mas reentrante, sem tocar em nada
-// daquilo — e o resultado fica aqui, chaveado por id, ate alguem pedir.
+// WHY IT IS A SEPARATE MODULE. addons.c holds ONE target at a time (alvoId,
+// resultado, estado, pendId): fetching the neighbor through that path would trample the
+// search for the channel the person just requested. So the neighbor's search runs
+// through addons_consultar — the same query, but reentrant, touching nothing of
+// that — and the result stays here, keyed by id, until someone asks for it.
 //
-// REGRAS, todas visiveis daqui:
-//   - So canal ao vivo (tipo "tv"/"channel"). Filme e serie ja tem renovacao
-//     de link propria em app.c (NV_LINK_VALIDO_MS) e nao zapeiam.
-//   - Validade CURTA (FONTECACHE_VALIDADE_MS): o link de canal e assinado e
-//     expira; ver stream_idade_ms em streams.h.
-//   - ACERTO CONSOME a entrada. A lista guardada e um "proximo passo pronto",
-//     nunca uma fonte para tentar de novo: quem reabre um canal que acabou de
-//     falhar vai a rede, como antes.
-//   - Lista VAZIA nao entra. Zero fontes e indistinguivel de rede fora, e o
-//     pedido real tem de ir ver por si.
-//   - O prefetch so ARRANCA com a busca principal ociosa e o player parado, e
-//     CEDE (fontecache_ceder) assim que um pedido real vai a rede.
+// RULES, all visible from here:
+//   - Live channel only (type "tv"/"channel"). Movies and series already have their own
+//     link renewal in app.c (NV_LINK_VALIDO_MS) and do not zap.
+//   - SHORT validity (FONTECACHE_VALIDADE_MS): the channel link is signed and
+//     expires; see stream_idade_ms in streams.h.
+//   - A HIT CONSUMES the entry. The stored list is a "next step ready",
+//     never a source to try again: whoever reopens a channel that just
+//     failed goes to the network, as before.
+//   - An EMPTY list does not enter. Zero sources is indistinguishable from the network being down,
+//     and the real request has to go and see for itself.
+//   - The prefetch only STARTS with the main search idle and the player stopped, and
+//     YIELDS (fontecache_ceder) as soon as a real request goes to the network.
 #ifndef NV_FONTECACHE_H
 #define NV_FONTECACHE_H
 #include "streams.h"
 
-// --- a chamada do guia --------------------------------------------------------
+// --- the guide call -----------------------------------------------------------
 //
-// O foco do guia mudou: `idAntes` e `idDepois` sao os ids dos canais vizinhos
-// (o de cima e o de baixo na lista publicada — os mesmos que CH-/CH+ dariam).
-// Qualquer um pode ser NULL ou "" (ponta da lista). Volta na hora; nada
-// bloqueia. Chamar a cada movimento e barato e e o esperado: o arranque so
-// acontece quando o foco DESCANSA (FONTECACHE_ESPERA_MS), entao segurar a seta
-// nao dispara nada pelo caminho.
+// The guide's focus changed: `idAntes` and `idDepois` are the ids of the neighboring channels
+// (the one above and the one below in the published list — the same ones CH-/CH+ would give).
+// Either may be NULL or "" (end of the list). Returns right away; nothing
+// blocks. Calling on every move is cheap and expected: the start
+// only happens when the focus RESTS (FONTECACHE_ESPERA_MS), so holding the arrow
+// triggers nothing along the way.
 //
-// ALCANCE: um vizinho de cada lado, e so. Cada prefetch e uma requisicao a
-// CADA addon de fonte por um canal que a pessoa talvez nunca abra; dois por
-// parada de foco e o que cobre CH+ e CH- sem transformar a leitura do guia num
-// rastreador de rede. A fileira inteira custaria N vezes isso por parada.
-// `base*` e o addon que publicou cada canal (GCanal.base no guia): o prefetch
-// pergunta so a ele. NULL/vazio = a todos.
+// REACH: one neighbor on each side, and that is all. Each prefetch is a request to
+// EACH source addon for a channel the person may never open; two per
+// focus stop is what covers CH+ and CH- without turning reading the guide into a
+// network crawler. The whole row would cost N times that per stop.
+// `base*` is the addon that published each channel (GCanal.base in the guide): the prefetch
+// asks only it. NULL/empty = all of them.
 void fontecache_engatilhar(const char *idAntes, const char *baseAntes,
                            const char *idDepois, const char *baseDepois);
 
-// --- o lado de addons.c ---------------------------------------------------------
+// --- the addons.c side ----------------------------------------------------------
 
-// A CONSULTA AOS ADDONS, SINCRONA E REENTRANTE — definida em addons.c e
-// declarada aqui porque addons.h nao pode depender de streams.h (ver la).
-// Pergunta a todos os addons de fonte por `id`/`tipo` com ate `fios` fios em
-// paralelo e devolve a lista em *saida (o chamador libera com free). Nao toca no
-// alvo, no estado nem no resultado de addons_buscar — e o que permite ao
-// prefetch correr ao lado de uma busca real sem atropela-la. BLOQUEIA: chamar
-// de fio proprio.
+// THE QUERY TO THE ADDONS, SYNCHRONOUS AND REENTRANT — defined in addons.c and
+// declared here because addons.h cannot depend on streams.h (see there).
+// Asks all source addons for `id`/`tipo` with up to `fios` threads in
+// parallel and returns the list in *saida (the caller frees it with free). It does not touch
+// the target, the state nor the result of addons_buscar — which is what lets the
+// prefetch run alongside a real search without trampling it. BLOCKS: call
+// from its own thread.
 //
-// `cancelado(ctx)`, quando dado, e consultado entre um addon e outro; devolvendo
-// 1, os addons que faltam nao sao perguntados, o que ja veio e descartado e a
-// funcao devolve -1 com *saida NULL. Devolve o numero de fontes (0 = nenhum
-// addon respondeu com fonte) nos demais casos.
+// `cancelado(ctx)`, when given, is queried between one addon and the next; returning
+// 1, the remaining addons are not asked, what has already come is discarded and the
+// function returns -1 with *saida NULL. Returns the number of sources (0 = no
+// addon answered with a source) in the other cases.
 int  addons_consultar(const char *id, const char *tipo, const char *base, int fios,
                       int (*cancelado)(void *), void *ctx, Stream **saida);
 
 enum { FC_NADA = 0, FC_ACERTO, FC_EM_CURSO };
 
-// Uma chamada so, sob uma trava so, para que "acabou de chegar" e "ainda esta
-// baixando" nao se percam entre duas perguntas:
-//   FC_ACERTO    *lista/*n recebem uma copia (o chamador libera com free) e a
-//                entrada e CONSUMIDA.
-//   FC_EM_CURSO  o prefetch deste id esta na rede agora e NAO foi cancelado:
-//                vale esperar por ele em vez de repetir as mesmas requisicoes.
-//   FC_NADA      nao ha nada: ir a rede.
+// One call, under one lock, so that "just arrived" and "still
+// downloading" are not lost between two questions:
+//   FC_ACERTO    *lista/*n receive a copy (the caller frees it with free) and the
+//                entry is CONSUMED.
+//   FC_EM_CURSO  the prefetch for this id is on the network now and was NOT cancelled:
+//                worth waiting for it instead of repeating the same requests.
+//   FC_NADA      there is nothing: go to the network.
 int  fontecache_pegar(const char *id, const char *tipo, Stream **lista, int *n);
 
-// Guarda uma lista que a busca principal acabou de receber (o canal que esta
-// no ar), para o zap de volta. Copia; o chamador continua dono de `lista`.
-// Lista vazia, tipo que nao e canal ou lista maior que o teto por entrada nao
-// entram — e isso e dito no log.
+// Stores a list that the main search just received (the channel that is
+// on the air), for the zap back. Copies; the caller remains owner of `lista`.
+// An empty list, a type that is not a channel or a list larger than the per-entry ceiling does not
+// enter — and that is said in the log.
 void fontecache_guardar(const char *id, const char *tipo, const Stream *lista, int n);
 
-// UM PEDIDO REAL VAI A REDE AGORA. O prefetch em curso, se houver, para de
-// pedir aos addons que faltam e descarta o que juntou: uma lista pela metade
-// nao pode ficar guardada como se fosse inteira. O download que ja esta no ar
-// termina sozinho (libcurl nao interrompe), por isso o custo do cancelamento e
-// no maximo UMA resposta a mais chegando.
+// A REAL REQUEST GOES TO THE NETWORK NOW. The prefetch in progress, if any, stops
+// asking the remaining addons and discards what it gathered: a half list
+// must not stay stored as if it were whole. The download already in flight
+// finishes on its own (libcurl does not interrupt), so the cost of cancelling is
+// at most ONE more response arriving.
 void fontecache_ceder(void);
 
-// A busca principal esta OCIOSA neste quadro: se ha prefetch pendente e as
-// condicoes deixam, arranca. addons_estado chama isto por quadro; e o que faz
-// o segundo vizinho ser buscado depois do primeiro, e o que faz um pedido
-// engatilhado durante uma busca real acontecer quando ela termina.
-// O CHAMADOR garante que a busca principal esta ociosa: esta funcao nao
-// pergunta, porque e de dentro de addons_estado que e chamada.
+// The main search is IDLE in this frame: if there is a pending prefetch and the
+// conditions allow, it starts. addons_estado calls this every frame; it is what makes
+// the second neighbor be fetched after the first, and what makes a request
+// triggered during a real search happen when it ends.
+// The CALLER guarantees the main search is idle: this function does not
+// ask, because it is called from inside addons_estado.
 void fontecache_avancar(void);
 
-// Cancela e espera o fio de prefetch, e esvazia o cache. addons_encerrar chama.
+// Cancels and waits for the prefetch thread, and empties the cache. addons_encerrar calls it.
 void fontecache_encerrar(void);
 
 // Quantas entradas VALIDAS ha agora. Diagnostico e teste.
 int  fontecache_n(void);
 
-// --- dimensoes, expostas porque o teste as exercita ------------------------------
+// --- dimensions, exposed because the test exercises them --------------------------
 //
-// TETO DE ENTRADAS E DE FONTES, com a conta. sizeof(Stream) e 7680 bytes
-// (url[4096] + descricao[2048] + arquivo[512] + cabecalhos[512] + o resto;
-// medido com o compilador do Mac, e o alinhamento no ARM/Wasm nao muda a
-// ordem de grandeza). O pior caso do cache inteiro e
-//   FONTECACHE_MAX * FONTECACHE_FONTES_MAX * 7680 = 4 * 16 * 7680 = 491.520 B,
-// 480 KiB, ou 0,18% dos 256 MiB fixos do heap no Tizen. A memoria so e pedida
-// quando a entrada e usada (malloc por entrada), entao o caso comum e menor.
+// CEILING OF ENTRIES AND SOURCES, with the math. sizeof(Stream) is 7680 bytes
+// (url[4096] + descricao[2048] + arquivo[512] + cabecalhos[512] + the rest;
+// measured with the Mac compiler, and the alignment on ARM/Wasm does not change the
+// order of magnitude). The worst case of the whole cache is
+//   FONTECACHE_MAX * FONTECACHE_FONTES_MAX * 7680 = 4 * 16 * 7680 = 491,520 B,
+// 480 KiB, or 0.18% of Tizen's fixed 256 MiB heap. The memory is only requested
+// when the entry is used (malloc per entry), so the common case is smaller.
 //
-// Quatro entradas: o canal no ar (guardado pela busca real, para o zap de
-// volta), os dois vizinhos, e uma de folga para o vizinho que acabou de ser
-// deixado para tras nao expulsar o que ainda serve.
+// Four entries: the channel on the air (stored by the real search, for the zap
+// back), the two neighbors, and one spare so the neighbor that was just
+// left behind does not evict what is still useful.
 //
-// Dezesseis fontes por canal: canal ao vivo raramente passa de dez, e quem
-// passa de dezesseis nao e cortado — e deixado fora do cache, para o cache
-// nunca entregar uma lista diferente da que a rede entregaria.
+// Sixteen sources per channel: a live channel rarely goes past ten, and whoever
+// goes past sixteen is not cut — it is left out of the cache, so the cache
+// never hands over a list different from the one the network would hand over.
 #define FONTECACHE_MAX        4
 #define FONTECACHE_FONTES_MAX 16
 
-// VALIDADE. Metade de NV_LINK_VALIDO_MS (60 s, app.c): stream_definir_lista
-// recomeca stream_idade_ms do zero quando o cache e servido, entao o app nao
-// tem como saber que a lista ja tinha idade. Trinta segundos de cache mais o
-// tempo de abrir ficam abaixo do que o app ja aceita para um link. Mais que
-// isso e entregar link expirado com cara de fresco — que e exatamente o modo
-// de falha que stream_idade_ms existe para evitar.
+// VALIDITY. Half of NV_LINK_VALIDO_MS (60 s, app.c): stream_definir_lista
+// restarts stream_idade_ms from zero when the cache is served, so the app has
+// no way to know that the list already had an age. Thirty seconds of cache plus the
+// time to open stay below what the app already accepts for a link. More than
+// that is handing over an expired link that looks fresh — which is exactly the failure
+// mode stream_idade_ms exists to avoid.
 #define FONTECACHE_VALIDADE_MS 30000
 
-// DESCANSO DO FOCO antes de arrancar. O auto-repeat da seta no controle da LG
-// fica em torno de 100 ms; 350 ms so acontece quando a pessoa parou num canal.
+// FOCUS REST before starting. The auto-repeat of the arrow on the LG remote
+// is around 100 ms; 350 ms only happens when the person has stopped on a channel.
 #define FONTECACHE_ESPERA_MS 350
 
-// Fios de rede do prefetch: dois, e nao os ADD_FIOS (4) da busca real. O
-// prefetch divide o mesmo enlace com o pedido real que pode chegar a qualquer
-// momento; metade dos fios e metade da concorrencia que ele impoe.
+// Prefetch network threads: two, and not the ADD_FIOS (4) of the real search. The
+// prefetch shares the same link with the real request, which may arrive at any
+// moment; half the threads is half the concurrency it imposes.
 #define FONTECACHE_FIOS 2
 
 #endif

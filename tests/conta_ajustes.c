@@ -1,13 +1,13 @@
-// O blob da conta chega nos ajustes com o SENTIDO certo?
+// Does the account blob reach the settings with the right MEANING?
 //
-// Este e o teste que importa mais nesta area, porque o defeito aqui e MUDO:
-// um mapeamento invertido nao da erro, nao trava, nao aparece no log — a
-// pessoa so acha que a TV "veio com outras opcoes". Cada caso abaixo foi
-// conferido contra o valor literal que o app web grava.
+// This is the test that matters most in this area, because the defect here is
+// SILENT: an inverted mapping gives no error, doesn't crash, doesn't show up in
+// the log — the person just thinks the TV "came with other options". Each case
+// below was checked against the literal value the web app writes.
 //
-// Dois casos sao propositalmente traicoeiros:
-//   - `true` do web vira INDICE 0 ("Ligado"), nao 1;
-//   - `collapseSidebar: true` vira "Recolhida", que tambem e o indice 0.
+// Two cases are deliberately treacherous:
+//   - the web's `true` becomes INDEX 0 ("On"), not 1;
+//   - `collapseSidebar: true` becomes "Collapsed", which is also index 0.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,12 +23,12 @@ static void confere(const char *o_que, int obtido, int esperado) {
 }
 
 int main(void) {
-  // Blob com TODO valor no oposto do padrao de fabrica, para que qualquer
-  // opcao que nao seja aplicada apareca como falha em vez de coincidir.
-  // FORMATO REAL, medido contra a conta na TV: version + features, chave em
-  // snake_case, valor embrulhado em {"type","value"}. O teste antigo usava um
-  // mapa plano de camelCase — passava, e o app nao aplicava NADA no aparelho.
-  // Teste que nao usa o formato do servidor nao prova nada.
+  // Blob with EVERY value opposite to the factory default, so that any option
+  // not applied shows up as a failure instead of coinciding.
+  // REAL FORMAT, measured against the account on the TV: version + features,
+  // snake_case key, value wrapped in {"type","value"}. The old test used a flat
+  // camelCase map — it passed, and the app applied NOTHING on the device.
+  // A test that doesn't use the server's format proves nothing.
   static const char *BLOB =
     "{\"version\":1,\"features\":{\"layout_settings\":{"
     "\"modern_landscape_posters_enabled\":{\"type\":\"boolean\",\"value\":true},"
@@ -85,10 +85,10 @@ int main(void) {
   confere("posterCardWidthDp 150",                        ajustes_largura_poster_dp(), 150);
   confere("posterCardCornerRadiusDp 12",                  ajustes_raio_poster_dp(), 12);
 
-  // Segunda rodada: valor de texto que este app NAO conhece (versao nova do
-  // web, opcao nova). A opcao tem de FICAR COMO ESTA. Cair num padrao aqui
-  // inventaria uma preferencia que a pessoa nunca marcou — e ela veria a TV
-  // mudar sozinha sem ter mexido em nada.
+  // Second round: a text value this app does NOT know (new web version, new
+  // option). The option must STAY AS IT IS. Falling back to a default here
+  // would invent a preference the person never set — and they'd see the TV
+  // change by itself without touching anything.
   printf("\nvalor desconhecido nao inventa preferencia:\n");
   { int antesDescobrir = ajustes_local_descobrir();
     int antesEstilo    = ajustes_cw_estilo();
@@ -99,8 +99,8 @@ int main(void) {
     confere("discoverLocation invalido -> mantido", ajustes_local_descobrir(), antesDescobrir);
     confere("cardStyle invalido -> mantido",        ajustes_cw_estilo(), antesEstilo); }
 
-  // E chave ausente tambem nao mexe: um blob de uma opcao so nao pode zerar as
-  // outras 39.
+  // And a missing key doesn't change anything either: a one-option blob can't
+  // zero the other 39.
   printf("\nchave ausente nao mexe no resto:\n");
   { int antes = ajustes_largura_poster_dp();
     ajustes_aplicar_blob("{\"features\":{\"layout_settings\":{"
@@ -108,11 +108,11 @@ int main(void) {
     confere("largura preservada por blob parcial", ajustes_largura_poster_dp(), antes);
     confere("a chave que veio foi aplicada",       ajustes_hero_ligado(), 1); }
 
-  // --- O CAMINHO DE VOLTA (#85) ---------------------------------------------
+  // --- THE WAY BACK (#85) ---------------------------------------------------
   //
-  // O defeito que estes casos cercam e o pior desta area: um push de ajustes
-  // mal formado nao da erro, ele APAGA da conta o que so o app web usa. Cada
-  // caso abaixo e uma das travas de ajustes_mesclar_blob.
+  // The defect these cases fence in is the worst of this area: a malformed
+  // settings push gives no error, it ERASES from the account what only the web
+  // app uses. Each case below is one of ajustes_mesclar_blob's locks.
   printf("\ncostura de subida (#85):\n");
   { static const char *BASE =
       "{\"version\":1,\"features\":{\"layout_settings\":{"
@@ -135,24 +135,25 @@ int main(void) {
               strstr(saida, "\"hero_section_enabled\":{\"type\":\"boolean\",\"value\":true}") != NULL, 1);
       confere("numero local sobe",
               strstr(saida, "\"poster_card_width_dp\":{\"type\":\"int\",\"value\":132}") != NULL, 1);
-      // CAIXA DO SERVIDOR: a base guardava "POSTER" em maiuscula, entao o valor
-      // novo tambem sai em maiuscula — o web guarda estes enums assim.
+      // SERVER CASING: the base stored "POSTER" in uppercase, so the new value
+      // also goes out in uppercase — the web stores these enums that way.
       confere("enum sobe na caixa que a conta usava",
               strstr(saida, "\"value\":\"WIDE\"") != NULL, 1);
-      // O QUE ESTE APP NAO CONHECE FICA INTACTO. E a trava que impede a TV de
-      // apagar da conta as preferencias que so o app web tem.
+      // WHAT THIS APP DOESN'T KNOW STAYS INTACT. It's the lock that keeps the TV
+      // from erasing from the account the preferences only the web app has.
       confere("chave desconhecida preservada",
               strstr(saida, "\"chave_que_este_app_nao_conhece\":{\"type\":\"string\",\"value\":\"x\"}") != NULL, 1);
       confere("feature inteira desconhecida preservada",
               strstr(saida, "\"coisa_do_web\":{\"type\":\"int\",\"value\":7}") != NULL, 1);
-      // E NADA E INVENTADO: chave que a conta nao tem nao aparece no blob.
+      // AND NOTHING IS INVENTED: a key the account doesn't have doesn't appear in
+    // the blob.
       confere("chave ausente na conta nao e criada",
               strstr(saida, "card_depth_enabled") == NULL, 1);
       free(saida);
     } else falhas++;
 
-    // Segunda costura, agora com o local IGUAL a base: nada a mandar. Serve de
-    // freio no sync — um ciclo sem diferenca real nao gera push.
+    // Second stitch, now with local EQUAL to the base: nothing to send. Acts as a
+    // brake on sync — a cycle with no real difference doesn't generate a push.
     saida = NULL;
     n = ajustes_mesclar_blob(
       "{\"features\":{\"layout_settings\":{"
@@ -160,12 +161,13 @@ int main(void) {
     confere("sem diferenca -> nada a subir", n, 0);
     confere("e sem saida alocada", saida == NULL, 1);
 
-    // Blob vazio/ausente: sem base nao ha costura (a trava 1 do empurrarAjustes).
+    // Empty/absent blob: without a base there is no stitch (lock 1 of
+    // empurrarAjustes).
     confere("sem base -> 0", ajustes_mesclar_blob(NULL, &saida), 0);
     confere("base vazia -> 0", ajustes_mesclar_blob("", &saida), 0);
 
-    // AJUSTE DE APARELHO NAO SOBE, nem que a conta tenha a chave: a TV da sala
-    // e a do quarto nao tem a mesma RAM nem a mesma tela.
+    // DEVICE SETTING DOESN'T GO UP, even if the account has the key: the living
+    // room TV and the bedroom one don't have the same RAM or the same screen.
     saida = NULL;
     n = ajustes_mesclar_blob(
       "{\"features\":{\"layout_settings\":{"
@@ -174,12 +176,13 @@ int main(void) {
     confere("ajuste de aparelho fica local", n, 0);
     free(saida); }
 
-  // --- TEMA DINAMICO (cor viva) ---------------------------------------------
+  // --- DYNAMIC THEME (live color) -------------------------------------------
   //
-  // "Dinâmica imersiva" so existe nesta TV. As duas travas:
-  // a conta nao desfaz a escolha local (o blob sempre traz um dos doze temas
-  // do web), e a subida nao toca selected_theme — nem com um valor que o web
-  // nao conhece, nem com o padrao, que apagaria o tema escolhido la.
+  // "Immersive dynamic" only exists on this TV. The two locks:
+  // the account doesn't undo the local choice (the blob always carries one of
+  // the web's twelve themes), and the upload doesn't touch selected_theme —
+  // neither with a value the web doesn't know, nor with the default, which would
+  // erase the theme chosen there.
   printf("\ntema dinamico e local:\n");
   { char dir[] = "/tmp/nuvio-conta-tema.XXXXXX", cam[200];
     static const char *CONTA_JADE =
@@ -202,8 +205,8 @@ int main(void) {
     confere("dinamico nao sobe (nada a costurar)", n, 0);
     confere("e o JADE da conta fica", saida == NULL, 1);
     free(saida); saida = NULL;
-    // Os quatro indices dinamicos das versoes anteriores viram a unica
-    // opcao dinamica visivel, inclusive o indice 12 que antes era simples.
+    // The four dynamic indexes from earlier versions become the single visible
+    // dynamic option, including index 12 which used to be a plain one.
     { int antigo;
       for (antigo = 12; antigo <= 15; antigo++) {
         char linha[40], nome[80];
@@ -215,7 +218,7 @@ int main(void) {
         confere(nome, ajustes_cor_viva(), CORVIVA_IMERSIVA);
       }
     }
-    // Tema FIXO aqui: a conta volta a mandar, e a subida volta a valer.
+    // FIXED theme here: the account sends again, and the upload counts again.
     f = fopen(cam, "w");
     fputs("selected_theme 2\n", f); fclose(f);         // Oceano
     ajustes_dir(dir);

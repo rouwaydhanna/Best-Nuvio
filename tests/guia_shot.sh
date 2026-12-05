@@ -1,6 +1,6 @@
 #!/bin/bash
-# Cartao de canal do Guia nos dois estados, em BMP. Nao entra na suite
-# (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL e de olho humano.
+# Guide channel card in both states, as BMP. It is not in the suite
+# (tools/testa-tudo.sh skips *_shot.sh): it needs a GL window and a human eye.
 #
 #   bash tests/guia_shot.sh /tmp/nuvio-guia
 set -eu
@@ -15,8 +15,8 @@ for source in src/*.c; do
   case "$source" in src/main.c|src/guia.c) continue;; esac
   sources+=("$source")
 done
-# src/guia.c e INCLUIDO pelo teste: desenharCard e a lista de canais sao
-# estaticos, e semear por dentro e o unico jeito de fotografar sem addon no ar.
+# src/guia.c is INCLUDED by the test: desenharCard and the channel list are
+# static, and seeding from inside is the only way to photograph without an addon up.
 cc "${sources[@]}" tests/guia_shot.c -Isrc -o /tmp/nuvio-guia-shot \
   -O1 -g \
   -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \

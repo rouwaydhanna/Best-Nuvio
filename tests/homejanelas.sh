@@ -1,7 +1,7 @@
 #!/bin/bash
-# Janelas (ini, n) das fileiras publicadas apontando para itens de OUTRO bloco:
-# "Amigos assistindo" com titulos do pacote e sem nome, medido na LG C9 com o
-# trabalho do Codex. Ver tests/homejanelas.c.
+# Windows (ini, n) of the published rows pointing to items from ANOTHER block:
+# "Amigos assistindo" with package titles and no name, measured on the LG C9 with
+# Codex's work. See tests/homejanelas.c.
 set -eu
 cd "$(dirname "$0")/.."
 flags=(-O1 -g -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -Wno-macro-redefined -Wno-deprecated-declarations)

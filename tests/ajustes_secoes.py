@@ -10,7 +10,7 @@ opcoes = [n.strip() for n in corpo.split(",") if n.strip() and n.strip() != "AJ_
 
 tabela = re.search(r"static const Item TELA\[\] = \{(.*?)\n\};", fonte, re.S).group(1)
 tabela = re.sub(r"//[^\n]*", "", tabela)
-# Os itens na ordem em que aparecem: SEC(...), GRP(...), ROT(...), OPC(AJ_X).
+# The items in the order they appear: SEC(...), GRP(...), ROT(...), OPC(AJ_X).
 itens = re.findall(r'\b(SEC|GRP|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)', tabela)
 
 falhas = []
@@ -41,7 +41,7 @@ for op in na_tela:
     if op not in opcoes:
         falhas.append("TELA[] cita %s, que nao existe no enum" % op)
 
-# Categoria ou grupo sem nenhuma opcao seria um alvo de foco que nao leva a nada.
+# A category or group with no option would be a focus target that leads nowhere.
 abertos = {}   # "SEC" / "GRP" -> [nome, opcoes]
 for t, v in itens + [("SEC", "<fim>")]:
     fecha = ("SEC", "GRP") if t == "SEC" else ("GRP",) if t in ("GRP", "ROT") else ()
@@ -56,7 +56,7 @@ for t, v in itens + [("SEC", "<fim>")]:
         for tipo in abertos:
             abertos[tipo][1] += 1
 
-# Uma frase de ajuda por categoria, na mesma ordem.
+# One help phrase per category, in the same order.
 ajuda = re.search(r"static const char \*SECAO_AJUDA\[\] = \{(.*?)\n\};", fonte, re.S).group(1)
 n_ajuda = len(re.findall(r'^\s*"', ajuda, re.M))
 n_sec = sum(1 for t, _ in itens if t == "SEC")

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Le as configuracoes do app web e as chaves opcionais do local.properties
-# deste Lab. Nada de segredo entra em arquivo de codigo: o valor viaja da
-# propriedade direto para a linha de comando do compilador.
+# Reads the web app's settings and the optional keys from this Lab's
+# local.properties. No secret goes into a code file: the value travels from the
+# property straight to the compiler command line.
 #
-# A anon key do Supabase e publica por projeto — e o que o RLS espera receber, e
-# o app web ja a publica no bundle. Quem NAO pode entrar no pacote e o que hoje
-# esta em art/trakt.txt e art/addons.txt: aquilo e credencial de PESSOA.
+# Supabase's anon key is public per project — it is what RLS expects to receive, and
+# the web app already publishes it in the bundle. What CANNOT go into the package is what
+# today lives in art/trakt.txt and art/addons.txt: that is a PERSON's credential.
 #
 #   eval "cc src/*.c $(tools/env.sh) ..."
 set -e
@@ -28,8 +28,8 @@ LAB_PROP="${NUVIO_LAB_PROPERTIES:-${NUVIO_SEEKR_PROPERTIES:-$RAIZ/local.properti
 if [ -n "${NUVIO_PROPERTIES:-}" ]; then
   PROP="$NUVIO_PROPERTIES"
 else
-  # O repositorio pode estar ao lado de "Nuvio Enhanced" ou dentro de
-  # "Better Nuvio". Procure a configuracao principal sem fixar uma pasta.
+  # The repository may be next to "Nuvio Enhanced" or inside
+  # "Better Nuvio". Look for the main configuration without fixing a folder.
   PROP="$RAIZ/local.properties"
   for candidato in \
     "$RAIZ/../Nuvio Enhanced/local.properties" \
@@ -64,19 +64,19 @@ SMK="${SIMKL_CLIENT_ID:-$(valor_lab_ou_web SIMKL_CLIENT_ID)}"
 SMA="${SIMKL_APP_NAME:-$(valor_lab_ou_web SIMKL_APP_NAME)}"
 [ -n "$SMA" ] || SMA="Better Nuvio"
 TMD=$(valor TMDB_API_KEY)
-# Credenciais privadas nunca entram no compilador nem no IPK. O Trakt troca
-# codigos no servidor; cada usuario informa sua propria chave do Seekr na TV.
-# Servico de recomendacoes entre amigos (servidor/recomendacoes). VAZIO E UM
-# ESTADO VALIDO E E O PADRAO: sem ele o app nao mostra a aba Social, nao mostra
-# o item "Recomendar a um amigo" e nao abre conexao nenhuma. O dono publica
-# builds com isto desligado, entao "esqueci de configurar" tem de ser invisivel
-# e nao um botao que da erro.
+# Private credentials never go into the compiler or the IPK. Trakt exchanges
+# codes on the server; each user enters their own Seekr key on the TV.
+# Friend recommendations service (servidor/recomendacoes). EMPTY IS A VALID
+# STATE AND IS THE DEFAULT: without it the app doesn't show the Social tab, doesn't show
+# the "Recomendar a um amigo" item and opens no connection at all. The owner publishes
+# builds with this off, so "I forgot to configure it" has to be invisible
+# and not a button that errors.
 REC=$(valor NUVIO_REC_URL)
-# A versao do app sai do appinfo.json — FONTE UNICA. Ela ja vivia em tres
-# lugares (appinfo.json, tizen-config.xml e um #define em ajustes.c) e o
-# terceiro ficou parado em 1.0.44 por nove releases: a tela de Ajustes mentia
-# a versao. O binario recebe -DNV_VERSAO e a conferencia do arm.sh exige
-# encontrar o valor dentro dele, como com as demais chaves.
+# The app version comes from appinfo.json — SINGLE SOURCE. It already lived in three
+# places (appinfo.json, tizen-config.xml and a #define in ajustes.c) and the
+# third stayed at 1.0.44 for nine releases: the Settings screen lied
+# about the version. The binary receives -DNV_VERSAO and arm.sh's check requires
+# finding the value inside it, as with the other keys.
 VER=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$RAIZ/deploy/app/appinfo.json" | head -1)
 VERT=$(grep -v "<?xml" "$RAIZ/tools/tizen-config.xml" | sed -n 's/.*[[:space:]]version="\([0-9.]*\)".*/\1/p' | head -1)
 if [ -z "$VER" ]; then
@@ -92,21 +92,21 @@ MISSING_CORE=()
 [ -n "$TVB" ] || MISSING_CORE+=(TV_LOGIN_WEB_BASE_URL)
 if [ "${#MISSING_CORE[@]}" -gt 0 ]; then
   if [ "$REQUIRE_CORE" -eq 1 ]; then
-    # A build produtiva nao pode instalar e so descobrir na tela de login que
-    # recebeu macros vazias. Liste apenas nomes, nunca valores ou caminhos.
+    # The production build can't install and only discover at the login screen that it
+    # received empty macros. List only names, never values or paths.
     echo "env.sh: configuracao obrigatoria ausente: ${MISSING_CORE[*]}" >&2
     exit 3
   elif [ "$ALLOW_UNCONFIGURED" -eq 0 ]; then
-    # O modo permissivo permanece para harnesses diagnosticos explicitos.
+    # Permissive mode remains for explicit diagnostic harnesses.
     echo "env.sh: configuracao de servidor incompleta; use --require-core na release" >&2
   fi
 fi
 
-# --env-file: escreve as variaveis num arquivo para o `docker run --env-file`.
-# Existe porque a compilacao ARM roda DENTRO de um container: passar os -D na
-# linha de comando exigiria aspas dentro de aspas dentro de `sh -c`, e o erro
-# ali e mudo — o compilador recebe a macro vazia e o app sai SEM LOGIN, que foi
-# exatamente o que aconteceu no primeiro deploy para a TV.
+# --env-file: writes the variables to a file for `docker run --env-file`.
+# It exists because the ARM build runs INSIDE a container: passing the -D flags on the
+# command line would need quotes inside quotes inside `sh -c`, and the error
+# there is silent — the compiler receives the empty macro and the app comes out WITHOUT LOGIN, which was
+# exactly what happened on the first deploy to the TV.
 if [ "$1" = "--env-file" ]; then
   [ -n "$2" ] || { echo "env.sh --env-file precisa do caminho" >&2; exit 2; }
   {

@@ -1,27 +1,30 @@
-// "TIRAR DE CONTINUAR ASSISTINDO" SAI NA HORA E NAO VOLTA COM O REMOTO VELHO.
+// "REMOVE FROM CONTINUE WATCHING" TAKES EFFECT AT ONCE AND DOESN'T COME BACK
+// WITH THE STALE REMOTE.
 //
-// Pedido do dono (22/09): "na samsung o remove watching nao ta atualizando a
-// fila na hora". Duas metades, uma por binario (ver tests/cwremover.sh):
+// The owner's request (22/09): "on the samsung the remove watching isn't
+// updating the queue right away". Two halves, one per binary (see
+// tests/cwremover.sh):
 //
-//   ESTE ARQUIVO — a fileira PUBLICADA e a refacao. descoberta.c inteiro entra
-//   por #include (como tests/cateps.c), com catalogo.c e progresso.c DE
-//   VERDADE; so a rede e duble: um "Trakt" falso cujo /sync/playback o teste
-//   controla, com o paused_at que quiser.
-//     1. remover -> a janela "continue_watching" publicada nao tem mais o
-//        item, as outras fileiras nao mudam de conteudo e cat_revisao sobe
-//        (sem ela a home do guarda curto nao remonta; tests/cwremover_home.c);
-//     2. uma refacao que recebe do Trakt o item com paused_at MAIS VELHO que a
-//        remocao (o DELETE ainda nao chegou la) nao o traz de volta;
-//     3. idem para a refacao que montou ANTES da remocao e publica DEPOIS
-//        (fio em voo) e para o ciclo completo (cat_definir_tudo);
-//     4. o retrato da ultima montagem (desc_remontar_fileiras, a cada sync)
-//        nao devolve a janela velha;
-//     5. com paused_at MAIS NOVO (assistiu de novo em outro aparelho) ele
-//        volta — e tambem quando o registro novo e LOCAL.
+//   THIS FILE — the PUBLISHED row and the redo. The whole descoberta.c comes in
+//   via #include (like tests/cateps.c), with the REAL catalogo.c and
+//   progresso.c; only the network is a double: a fake "Trakt" whose
+//   /sync/playback the test controls, with whatever paused_at it wants.
+//     1. remove -> the published "continue_watching" window no longer has the
+//        item, the other rows don't change content and cat_revisao goes up
+//        (without it the short-guard home doesn't reassemble;
+//        tests/cwremover_home.c);
+//     2. a redo that receives from Trakt the item with paused_at OLDER than the
+//        removal (the DELETE hasn't reached there yet) doesn't bring it back;
+//     3. same for the redo that assembled BEFORE the removal and publishes
+//        AFTER (thread in flight) and for the full cycle (cat_definir_tudo);
+//     4. the snapshot of the last assembly (desc_remontar_fileiras, on every
+//        sync) doesn't return the old window;
+//     5. with a NEWER paused_at (watched again on another device) it comes
+//        back — and also when the new record is LOCAL.
 //
 //   bash tests/cwremover.sh
-// Duples do estado da home (merge do Codex): sem snapshot valido aqui, que e
-// o caso de um primeiro arranque — a remocao e o que este teste cobra.
+// Home state doubles (Codex merge): no valid snapshot here, which is the case
+// of a first startup — the removal is what this test checks.
 #include "../src/homeestado.h"
 unsigned homeestado_geracao(void) { return 1; }
 int homeestado_contexto_valido(void) { return 0; }
@@ -37,7 +40,7 @@ int arte_reserva_episodios(const char *imdb, const char *corpo) { (void)imdb; (v
 #include <stdio.h>
 #include <unistd.h>
 
-// --- DUBLES: so fazem descoberta.c linkar (o conjunto de tests/cateps.c) -----
+// --- DOUBLES: they only make descoberta.c link (the set from tests/cateps.c) -
 int         ajustes_idioma_ingles(void) { return 0; }
 int   ajustes_cw_ordem(void)               { return 0; }   // Padrao (issue #127)
 int   ajustes_cw_mostrar_nao_exibidos(void) { return 1; }
@@ -69,8 +72,8 @@ int   addons_ativo(int i)                  { (void)i; return 1; }
 int   fil_limite(void)                     { return 16; }
 int   fil_oculta(const char *c)            { (void)c; return 0; }
 int   fil_ligada_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Quota-choice doubles (#126): nothing chosen on the TV, and the registry of
+// catalogs outside the quota doesn't matter to this test.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -78,8 +81,8 @@ void  fil_registrar(const char *c, const char *t, const char *a,
                     const char *tp, int itens) {
   (void)c; (void)t; (void)a; (void)tp; (void)itens;
 }
-// Contexto em partes (homeestado.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (homeestado.h, 1.4.5): constant here, so nothing changes
+// mid-assembly and its end follows the usual path.
 void homeestado_contexto(HomeContexto *c) { *c = (HomeContexto){0}; c->perfil = 1; }
 int homeestado_mudancas(const HomeContexto *a, const HomeContexto *b) { (void)a; (void)b; return 0; }
 const char *homeestado_mudancas_texto(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -120,8 +123,8 @@ char *rede_baixar_com(const char *u, int t, const char *const *c) {
 int   arte_reserva_registrar(const char *url, const char *imdb, int poster) {
   (void)url; (void)imdb; (void)poster; return 1; }
 
-// --- O "TRAKT" FALSO ---------------------------------------------------------
-// /sync/playback: tres filmes pausados. O teste mexe no paused_at de tt2.
+// --- THE FAKE "TRAKT" --------------------------------------------------------
+// /sync/playback: three paused movies. The test changes tt2's paused_at.
 static long long pausadoTt2 = 900000;
 int trakt_continuar(CatItem *s, int m) {
   static const char *ids[3] = { "tt1", "tt2", "tt3" };
@@ -140,7 +143,7 @@ int trakt_continuar(CatItem *s, int m) {
 static long long agora = 1000000;
 static long long relogioTeste(void) { return agora; }
 
-// --- O QUE O TESTE OLHA ------------------------------------------------------
+// --- WHAT THE TEST LOOKS AT --------------------------------------------------
 static const CatFileira *fileiraPorChave(const char *chave) {
   int r;
   for (r = 0; r < cat_n_fileiras(); r++)
@@ -159,8 +162,8 @@ static int nContinuar(void) {
   const CatFileira *f = fileiraPorChave("continue_watching");
   return f ? f->n : 0;
 }
-// A fileira de baixo tem de continuar mostrando OS MESMOS titulos: e o titulo
-// que a pessoa ve, nao o indice.
+// The row below must keep showing THE SAME titles: it's the title the person
+// sees, not the index.
 static void conferirLista(void) {
   const CatFileira *f = fileiraPorChave("lista");
   assert(f && f->n == 2);
@@ -168,8 +171,8 @@ static void conferirLista(void) {
   assert(!strcmp(cat_item(f->ini + 1)->imdb, "tt91"));
 }
 
-// Publica como montar() publica: a fileira de retomada em ini=0 e uma fileira
-// de catalogo depois dela. Guarda o retrato em filsMontadas, como montar().
+// Publishes as montar() publishes: the resume row at ini=0 and a catalog row
+// after it. Keeps the snapshot in filsMontadas, like montar().
 static void cicloCompleto(void) {
   CatItem lote[CONT_MAX + 2];
   int nc = montarContinuar(lote, CONT_MAX, NULL);
@@ -195,7 +198,7 @@ int main(void) {
   assert(nContinuar() == 3 && naContinuar("tt2"));
   conferirLista();
 
-  // 1. REMOVER: a fileira publicada ja nao tem o item, no mesmo passo.
+  // 1. REMOVE: the published row no longer has the item, in the same step.
   rev = cat_revisao();
   assert(desc_tirar_continuar("tt2", 0, 0) == 1);
   assert(!naContinuar("tt2"));
@@ -204,15 +207,16 @@ int main(void) {
   assert(cat_revisao() != rev);
   puts("ok  remover tira o card da fileira publicada e sobe a revisao");
 
-  // 2. REFACAO com o Trakt ainda devolvendo tt2, paused_at de ANTES da
-  //    remocao (900000 < 1000000): nao volta.
+  // 2. REDO with Trakt still returning tt2, paused_at from BEFORE the removal
+  //    (900000 < 1000000): it doesn't come back.
   agora = 1000500;
   fioContinuar(NULL);
   assert(!naContinuar("tt2") && nContinuar() == 2);
   conferirLista();
   puts("ok  refacao com paused_at mais velho que a remocao nao traz de volta");
 
-  // 3a. FIO EM VOO: montou antes da remocao (tt2 no lote), publica depois.
+  // 3a. THREAD IN FLIGHT: assembled before the removal (tt2 in the batch),
+  //     publishes after.
   { CatItem lote[CONT_MAX]; int k;
     memset(lote, 0, sizeof lote);
     for (k = 0; k < 3; k++) {
@@ -222,7 +226,7 @@ int main(void) {
     cat_trocar_continuar(lote, 3);
     assert(!naContinuar("tt2") && nContinuar() == 2);
     conferirLista(); }
-  // 3b. CICLO COMPLETO que montou a fileira antes e publica depois.
+  // 3b. FULL CYCLE that assembled the row before and publishes after.
   { CatItem lote[5]; CatFileira fs[2]; int k;
     memset(lote, 0, sizeof lote); memset(fs, 0, sizeof fs);
     for (k = 0; k < 3; k++) {
@@ -238,20 +242,21 @@ int main(void) {
     conferirLista(); }
   puts("ok  publicacao montada antes da remocao (refacao e ciclo) nao traz de volta");
 
-  // 4. O RETRATO DA MONTAGEM (desc_remontar_fileiras roda a cada sync) e o
-  //    de ANTES: continue_watching n=3 e "lista" em ini=3. cat_trocar_continuar
-  //    e a remocao deslocaram as janelas publicadas sem tocar filsMontadas;
-  //    republicar o retrato poria "lista" um titulo adiante e a retomada com
-  //    o primeiro da lista dentro. A janela publicada vence.
-  cicloCompleto();                 // retrato novo ja sem tt2 (n=2)
-  filsMontadas[0].n = 3;           // o retrato velho de antes da remocao
+  // 4. THE ASSEMBLY SNAPSHOT (desc_remontar_fileiras runs on every sync) is the
+  //    one from BEFORE: continue_watching n=3 and "lista" at ini=3.
+  //    cat_trocar_continuar and the removal shifted the published windows
+  //    without touching filsMontadas; republishing the snapshot would put
+  //    "lista" one title ahead and the resume with the first of the list
+  //    inside. The published window wins.
+  cicloCompleto();                 // new snapshot already without tt2 (n=2)
+  filsMontadas[0].n = 3;           // the old snapshot from before the removal
   filsMontadas[1].ini = 3;
   desc_remontar_fileiras();
   assert(!naContinuar("tt2") && nContinuar() == 2);
   conferirLista();
   puts("ok  remontar sem rede nao devolve a janela velha");
 
-  // 5a. ASSISTIU DE NOVO EM OUTRO APARELHO: paused_at depois da remocao.
+  // 5a. WATCHED AGAIN ON ANOTHER DEVICE: paused_at after the removal.
   pausadoTt2 = 1000200;
   agora = 1000800;
   fioContinuar(NULL);
@@ -259,8 +264,8 @@ int main(void) {
   conferirLista();
   puts("ok  paused_at mais novo que a remocao traz de volta");
 
-  // 5b. ASSISTIU DE NOVO AQUI: o Trakt ainda com o paused_at velho, mas o
-  //     player gravou local depois da remocao.
+  // 5b. WATCHED AGAIN HERE: Trakt still with the old paused_at, but the player
+  //     wrote locally after the removal.
   assert(desc_tirar_continuar("tt3", 0, 0) == 1 && !naContinuar("tt3"));
   agora = 1001000;
   fioContinuar(NULL);

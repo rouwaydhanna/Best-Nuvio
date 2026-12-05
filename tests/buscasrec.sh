@@ -1,11 +1,11 @@
 #!/bin/bash
-# Buscas recentes da tela de Busca: dedupe, teto de 10, ordem, disco e
-# separacao por perfil (src/buscasrec.c).
+# Recent searches on the Search screen: dedupe, cap of 10, order, disk and
+# per-profile separation (src/buscasrec.c).
 #
 #   bash tests/buscasrec.sh
 #
-# NUVIO_DADOS numa pasta temporaria, e o teste se recusa a rodar se dados_dir()
-# nao for ela — senao gravaria por cima do ~/.nuvio de quem roda.
+# NUVIO_DADOS in a temporary folder, and the test refuses to run if dados_dir()
+# is not it — otherwise it would write over the ~/.nuvio of whoever runs it.
 set -eu
 cd "$(dirname "$0")/.."
 NUVIO_DADOS=$(mktemp -d "${TMPDIR:-/tmp}/nuvio-buscasrec.XXXXXX")

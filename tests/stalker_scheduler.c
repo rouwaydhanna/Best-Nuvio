@@ -1,9 +1,9 @@
-// Teste comportamental do contrato de jobs de fonte em app.c.
+// Behavioral test of the source-job contract in app.c.
 //
-// O app.c e incluido para exercitar a implementacao real do scheduler. O
-// linker remove as telas que nao entram neste teste; os stubs abaixo isolam
-// somente player, streams e rede Stalker. A barreira do resolver permite
-// reproduzir uma resposta velha sem depender de rede ou de temporizacao.
+// app.c is included to exercise the real scheduler implementation. The linker
+// removes the screens that do not enter this test; the stubs below isolate only
+// player, streams and the Stalker network. The resolver barrier makes it possible
+// to reproduce a stale response without depending on network or timing.
 #define SDL_MAIN_HANDLED
 #include "../src/app.c"
 
@@ -132,7 +132,7 @@ static void concluir_job(void) {
   processarFonteJob();
 }
 
-// ---- Stubs do caminho alcançado por processarFonteJob/escolherFonte* ----
+// ---- Stubs of the path reached by processarFonteJob/escolherFonte* ----
 
 int stalker_resolver(const char *id, char *url, unsigned n) {
   pthread_mutex_lock(&resolverBarreira.trava);
@@ -191,8 +191,8 @@ static void test_gera_invalida_e_single_flight(void) {
   limpar_cenario();
   iniciar_stalker("stalker:A", 0);
 
-  // A primeira resposta fica presa. B entra como pendente, depois A substitui
-  // B: o resultado velho nao pode montar nada e so um novo worker deve nascer.
+  // The first response stays stuck. B comes in as pending, then A replaces B: the
+  // stale result cannot assemble anything and only one new worker should be born.
   unsigned gB = novo_pedido("xtream:B");
   assert(pedirFonteJob(FJOB_ADDON, gB, NULL, 0) == 1);
   unsigned gA2 = novo_pedido("stalker:A");
@@ -205,12 +205,12 @@ static void test_gera_invalida_e_single_flight(void) {
   assert(montagens == 0);
   assert(resolverBarreira.iniciadas == 2);
   assert(resolverBarreira.maxAtivas == 1);
-  // O segundo pedido e o A mais novo; B nunca deve aparecer no resolver.
+  // The second request is the newer A; B must never appear in the resolver.
   assert(!strcmp(resolverBarreira.ids[0], "stalker:A"));
   assert(!strcmp(resolverBarreira.ids[1], "stalker:A"));
   concluir_job();
   assert(montagens == 1);
-  assert(!strcmp(ultimaUrl, "")); // o caminho inicial publica a lista, nao o player
+  assert(!strcmp(ultimaUrl, "")); // the initial path publishes the list, not the player
 }
 
 static void test_troca_xtream_nao_espera_e_addon_serializa(void) {
@@ -233,7 +233,7 @@ static void test_troca_xtream_nao_espera_e_addon_serializa(void) {
   concluir_job();
   assert(montagens == 0);
 
-  // O slot liberado pode entao aceitar a busca de addon da nova tela.
+  // The freed slot can then accept the addon search of the new screen.
   limpar_cenario();
   iniciar_stalker("stalker:old", 0);
   unsigned gAddon = novo_pedido("");

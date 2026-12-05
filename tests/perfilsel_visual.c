@@ -1,16 +1,16 @@
-// CAPTURAS DA TELA DE ESCOLHA DE PERFIL, sem rede e sem conta.
+// CAPTURES OF THE PROFILE CHOICE SCREEN, no network and no account.
 //
-// Existe pelo mesmo motivo de tests/player_regression.c --profile: interface de
-// TV nao se revisa lendo codigo. A tela e olhada a 3 m, e coisas que so
-// aparecem no pixel (nome que estoura a coluna, cinza sobre cinza, foco que nao
-// se acha) sao invisiveis numa leitura.
+// It exists for the same reason as tests/player_regression.c --profile: TV interface
+// is not reviewed by reading code. The screen is looked at from 3 m, and things that only
+// show up in the pixel (a name that overflows the column, gray on gray, focus that cannot
+// be found) are invisible when reading.
 //
-// A LISTA VEM DO CACHE EM DISCO, pela API publica: o teste escreve perfis.txt
-// numa pasta temporaria e chama perfis_carregar_ativo(). Ou seja, alem de
-// desenhar a tela, ele exercita o mesmo caminho de arranque que a TV usa.
+// THE LIST COMES FROM THE DISK CACHE, through the public API: the test writes perfis.txt
+// in a temporary folder and calls perfis_carregar_ativo(). That is, besides
+// drawing the screen, it exercises the same startup path the TV uses.
 //
-// Os avatares apontam para arte do pacote; as capturas rodam sem rede e sem
-// tocar nos dados reais da conta.
+// The avatars point to package art; the captures run without network and without
+// touching the account's real data.
 //
 //   bash tests/perfilsel.sh --capturas
 #include "perfilsel.h"
@@ -76,8 +76,8 @@ static void ajustesDeTeste(int reduzidas) {
   ajustes_dir(dados_dir());
 }
 
-// 90 quadros: tempo de sobra para a mola do foco assentar (120 ms medidos) e
-// para o decode das texturas subir para a GPU.
+// 90 frames: plenty of time for the focus spring to settle (120 ms measured) and
+// for the texture decode to go up to the GPU.
 static void captura(const char *nome) {
   int i;
   for (i = 0; i < capturaQuadros; i++) {
@@ -86,13 +86,13 @@ static void captura(const char *nome) {
     perfilsel_atualizar(1.0f / 60.0f, SDL_GetTicks());
     glClearColor(0.051f, 0.051f, 0.051f, 1); glClear(GL_COLOR_BUFFER_BIT);
     perfilsel_desenhar(SDL_GetTicks());
-    // GL_BACK ainda e valido neste ponto. Depois do SwapWindow o back buffer
-    // pode ser descartado, portanto a captura do frame final fica aqui.
+    // GL_BACK is still valid at this point. After SwapWindow the back buffer
+    // may be discarded, so the capture of the final frame stays here.
     if (i == capturaQuadros - 1) salvarTela(shotPath(nome));
     SDL_GL_SwapWindow(win); SDL_Delay(4);
   }
-  // Captura o quadro realmente final da simulação. O antigo `if (i == 89)`
-  // fazia a captura cair no quadro 89 mesmo quando o settled tinha 600.
+  // Captures the really final frame of the simulation. The old `if (i == 89)`
+  // made the capture land on frame 89 even when settled was 600.
   printf("  %s  (preenchimento %.2f telas, %d desenhos)\n",
          shotPath(nome), gfx_fill, gfx_n_rect);
 }
@@ -149,11 +149,11 @@ int main(void) {
   tex_iniciar(64);
   gfx_icones_dir(arte);
   extras_carregar(arte);
-  // O ARGUMENTO DE dados_iniciar E A PASTA DE ARTE, nao um desvio dos dados: o
-  // desvio e a variavel NUVIO_DADOS. Passando a pasta temporaria aqui o teste
-  // escrevia em ~/.nuvio — os perfis REAIS de quem roda — e o perfis_esquecer()
-  // logo abaixo apagava os arquivos de la. Aconteceu uma vez; esta guarda
-  // existe para que nao aconteca duas.
+  // THE ARGUMENT OF dados_iniciar IS THE ART FOLDER, not a diversion of the data: the
+  // diversion is the NUVIO_DADOS variable. Passing the temporary folder here
+  // made the test write to ~/.nuvio — the REAL profiles of whoever runs it — and the
+  // perfis_esquecer() right below erased the files there. It happened once; this guard
+  // exists so it does not happen twice.
   dados_iniciar(NULL);
   { const char *d = dados_dir();
     const char *tmp = getenv("NUVIO_TESTE_DIR");
@@ -211,8 +211,8 @@ int main(void) {
     perfilsel_teste_estado(&e);
     assert(!e.opcoes_perfil); }
 
-  // A entrada pelo OK longo do avatar acontece antes do KEYUP. Os KEYDOWNs
-  // repetidos da mesma pressao nao podem confirmar o perfil ativo.
+  // Entering through the avatar's long OK happens before KEYUP. The repeated
+  // KEYDOWNs of the same press must not confirm the active profile.
   perfilsel_iniciar_trocar();
   { SDL_Event soltar = {0};
     int ativo = perfis_ativo();
@@ -234,8 +234,8 @@ int main(void) {
     tecla(SDLK_RETURN);
     assert(perfilsel_concluido() && perfis_ativo() != ativo); }
 
-  // A escolha no popup seleciona diretamente o slot tocado. Ela nao pode
-  // confirmar o perfil que estava focado antes de abrir a tela de troca.
+  // The choice in the popup directly selects the touched slot. It must not
+  // confirm the profile that was focused before the switch screen opened.
   perfilsel_iniciar_trocar_para(1);
   assert(perfilsel_concluido() && perfis_ativo() == 2);
 
@@ -257,26 +257,26 @@ int main(void) {
   captura("/tmp/nuvio-perfilsel-4.bmp");
   verificaAnimacoes();
 
-  // O terceiro perfil e o travado: tres DIREITA e a tela do selo de PIN em foco.
+  // The third profile is the locked one: three RIGHTs and the PIN badge screen in focus.
   tecla(SDLK_RIGHT); tecla(SDLK_RIGHT);
   captura("/tmp/nuvio-perfilsel-4-travado.bmp");
 
-  // OK sobre ele abre o teclado. Depois, quatro digitos e um erro de rede
-  // fabricado nao — este e o estado normal de digitacao.
+  // OK on it opens the keyboard. Then, four digits and a fabricated network error
+  // not — this is the normal typing state.
   tecla(SDLK_RETURN);
   { PerfilSelTesteEstado antes, depois;
     perfilsel_teste_estado(&antes);
     perfilsel_atualizar(10.0f, SDL_GetTicks());
     perfilsel_teste_estado(&depois);
     assert(depois.pin > antes.pin && depois.pin < 1.0f); }
-  tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_UP);   // sobe para a linha do "1"
+  tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_UP);   // goes up to the "1" row
   tecla(SDLK_RETURN);                               // 1
   tecla(SDLK_RIGHT); tecla(SDLK_RETURN);            // 2
   tecla(SDLK_DOWN); tecla(SDLK_RETURN);             // 5
   tecla(SDLK_DOWN); tecla(SDLK_RETURN);             // 8
   captura("/tmp/nuvio-perfilsel-pin.bmp");
 
-  // Oito perfis: o pior caso do layout (CONTA_PERFIL_MAX).
+  // Eight profiles: the worst case of the layout (CONTA_PERFIL_MAX).
   perfis_esquecer(); dados_iniciar(NULL);
   escreverCache("1\t0\t1\t0\t#1E88E5\tHenrique\t\tdeploy/app/art/03.jpg\n"
                 "2\t0\t0\t0\t#E53935\tÁlvaro\t\t\n"
@@ -291,7 +291,7 @@ int main(void) {
   perfilsel_iniciar();
   captura("/tmp/nuvio-perfilsel-8.bmp");
 
-  // Acessibilidade: o foco responde imediatamente com animacoes reduzidas.
+  // Accessibility: focus responds immediately with reduced animations.
   ajustesDeTeste(1);
   perfilsel_iniciar();
   verificaReducedMotion();

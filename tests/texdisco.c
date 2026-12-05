@@ -71,16 +71,16 @@ int main(void) {
   assert(!garantirLocal("https://teste/nao-webp.bin",dst,sizeof dst,NULL,NULL));
   assert(downloads==4 && access(dst,F_OK)!=0);
   puts("ok: RIFF que nao declara WEBP nao entra no cache");
-  /* Simula o item entregue para decode: nao pode ser podado nesse intervalo. */
+  /* Simulates the item delivered for decode: it cannot be pruned in that interval. */
   mtx=SDL_CreateMutex(); assert(mtx); nMax=1;
   snprintf(itens[0].caminho,sizeof itens[0].caminho,"https://teste/em-uso.jpg");
   itens[0].estado=PENDENTE; nomeDeCache(itens[0].caminho,dst,sizeof dst);
   assert(discoProtegido(dst,NULL)); itens[0].estado=PRONTO; assert(!discoProtegido(dst,NULL));
   SDL_DestroyMutex(mtx); mtx=NULL;
   puts("ok: protege arquivos entre rede e decode");
-  // O contador e lido pela thread de desenho a cada relatorio. Segurar a
-  // trava da fila de gravacao (discoMtx deixou de existir em 22/09/2026) deve
-  // continuar permitindo a leitura da ultima amostra.
+  // The counter is read by the drawing thread on each report. Holding the write
+  // queue's lock (discoMtx ceased to exist on 22/09/2026) must still allow
+  // reading the last sample.
   cacheDiscoBytes = 123456;
   publicarCacheDisco();
   assert(pthread_mutex_lock(&gravMtx) == 0);

@@ -1,22 +1,22 @@
-// MAPA DO GOSTO: o que a pessoa viu, cruzado pelo que as historias tem em
-// comum. E a camada de DADOS da tela Explorar (explorar.c so desenha).
+// TASTE MAP: what the person watched, crossed by what the stories have in
+// common. It is the DATA layer of the Explorar screen (explorar.c only draws).
 //
-// DE ONDE VEM CADA COISA
-//   Sementes  progresso local (prog_ler, mais recente primeiro), itens do
-//             catalogo com progresso ou na lista, salvos.txt. Sem nada disso,
-//             os titulos mais fortes do catalogo — o mapa nunca abre vazio.
-//   Cruzes    TMDB, uma chamada por semente com append_to_response de
-//             keywords, credits e recommendations (+ /find para sair do IMDb).
-//             A pessoa que atravessa duas sementes ganha um /combined_credits.
-//   Reserva   sem chave do TMDB (ou sem rede), o mesmo cruzamento roda so com o
-//             que o catalogo ja tem: generos, direcao e elenco dos CatItem, e o
-//             proprio catalogo como fonte de candidatos.
+// WHERE EACH THING COMES FROM
+//   Seeds     local progress (prog_ler, most recent first), catalog items
+//             with progress or on the list, salvos.txt. With none of that,
+//             the catalog's strongest titles — the map never opens empty.
+//   Crossings TMDB, one call per seed with append_to_response of
+//             keywords, credits and recommendations (+ /find to get out of IMDb).
+//             A person who crosses two seeds gets a /combined_credits.
+//   Fallback  without a TMDB key (or without network), the same crossing runs only on
+//             what the catalog already has: genres, directing and cast of the CatItem, and the
+//             catalog itself as a source of candidates.
 //
-// CUSTO. A montagem local roda no fio principal e e barata (dezenas de itens,
-// sem arquivo, sem rede). Tudo que faz rede ou le/grava o cache em disco roda
-// num fio proprio; o desenho so copia o retrato publicado quando a revisao
-// muda. O cache (dados_dir()/explorar-mapa.txt) guarda o JA PARSEADO de cada
-// semente por 7 dias, entao a segunda abertura nao faz rede nenhuma.
+// COST. Local assembly runs on the main thread and is cheap (dozens of items,
+// no file, no network). Everything that uses the network or reads/writes the disk cache runs
+// on its own thread; drawing only copies the published portrait when the revision
+// changes. The cache (dados_dir()/explorar-mapa.txt) keeps the ALREADY PARSED data of each
+// seed for 7 days, so the second opening does no network at all.
 #ifndef NV_MAPA_H
 #define NV_MAPA_H
 
@@ -33,7 +33,7 @@
 #define MAPA_CRED_MAX   6
 
 typedef struct {
-  char imdb[24];        // "tt..." quando se sabe
+  char imdb[24];        // "tt..." when known
   long tmdb;            // 0 = desconhecido
   char tipo[8];         // "movie" | "series"
   char titulo[120];
@@ -43,42 +43,42 @@ typedef struct {
   int  ano;             // 0 = desconhecido
   int  nota;            // 0..100 (vote_average * 10)
   int  votos;
-  int  catIndice;       // indice em cat_item no momento da montagem; -1 = fora
+  int  catIndice;       // index in cat_item at assembly time; -1 = outside
 } MapaObra;
 
-// O que liga duas sementes, do mais especifico ao mais vago.
+// What links two seeds, from the most specific to the vaguest.
 enum {
   MAPA_ELO_NADA = 0,
-  MAPA_ELO_TEMA,        // palavra-chave do TMDB em comum ("viagem no tempo")
-  MAPA_ELO_PESSOA,      // mesma pessoa na direcao ou no elenco
+  MAPA_ELO_TEMA,        // TMDB keyword in common ("viagem no tempo")
+  MAPA_ELO_PESSOA,      // same person in directing or cast
   MAPA_ELO_GENERO,      // mesmo genero
-  MAPA_ELO_DUPLA,       // o TMDB recomenda Z a partir das DUAS
-  MAPA_ELO_DECADA       // so a mesma decada
+  MAPA_ELO_DUPLA,       // TMDB recommends Z from BOTH
+  MAPA_ELO_DECADA       // just the same decade
 };
 
 enum {
   MAPA_ORIGEM_VISTO = 0,  // progresso >= 90%
   MAPA_ORIGEM_ANDAMENTO,
   MAPA_ORIGEM_LISTA,
-  MAPA_ORIGEM_ALTA        // sem historico: o melhor do catalogo
+  MAPA_ORIGEM_ALTA        // no history: the best of the catalog
 };
 
 typedef struct {
-  int a, b;             // sementes; a == b quando so ha uma
-  MapaObra obra;        // a historia que cruza as duas
+  int a, b;             // seeds; a == b when there is only one
+  MapaObra obra;        // the story that crosses the two
   int elo;              // MAPA_ELO_*
-  char motivo[64];      // o valor do elo: tema, nome, genero, decada
+  char motivo[64];      // the link's value: theme, name, genre, decade
   int forca;
 } MapaPonte;
 
 typedef struct {
-  long id;              // TMDB da pessoa; negativo = so nome (reserva local)
+  long id;              // the person's TMDB id; negative = name only (local fallback)
   char nome[64];
   char foto[200];
   int  direcao;         // 1 = direcao/criacao, 0 = atuacao
   int  sementes[MAPA_SEM_MAX];
   int  n;
-  MapaObra proxima;     // o proximo titulo DELA que a pessoa ainda nao viu
+  MapaObra proxima;     // THEIR next title that the person has not yet seen
   int  temProxima;
 } MapaFio;
 
@@ -93,11 +93,11 @@ enum { MAPA_VAZIO = 0, MAPA_LOCAL, MAPA_CRUZADO };
 typedef struct {
   unsigned revisao;
   int estado;           // MAPA_VAZIO | MAPA_LOCAL | MAPA_CRUZADO
-  int carregando;       // 1 enquanto o fio do TMDB trabalha
+  int carregando;       // 1 while the TMDB thread is working
   int nSem;
   MapaObra sem[MAPA_SEM_MAX];
   int semOrigem[MAPA_SEM_MAX];
-  int nPontes;          // pontes[0] e a "proxima historia" do centro
+  int nPontes;          // pontes[0] is the center's "next story"
   MapaPonte pontes[MAPA_PONTE_MAX];
   int nFios;
   MapaFio fios[MAPA_FIO_MAX];
@@ -108,20 +108,20 @@ typedef struct {
   int anoMin, anoMax;
 } Mapa;
 
-// Monta o mapa local na hora (fio principal) e, havendo chave do TMDB, dispara
-// o fio que cruza de verdade. Chamar ao abrir a tela. Repetir com as mesmas
-// sementes nao refaz rede.
+// Builds the local map right away (main thread) and, if there is a TMDB key, fires
+// the thread that does the real crossing. Call when opening the screen. Repeating with the same
+// seeds does not redo the network.
 void mapa_pedir(void);
 
-// Copia o retrato publicado quando a revisao e diferente de `*revisao`.
-// 1 quando copiou (e atualiza `*revisao`).
+// Copies the published portrait when the revision differs from `*revisao`.
+// 1 when it copied (and updates `*revisao`).
 int  mapa_copiar(Mapa *dst, unsigned *revisao);
 
-// Logout: apaga o cache em disco e o retrato em memoria.
+// Logout: erases the disk cache and the in-memory portrait.
 void mapa_esquecer(void);
 
 // ---------------------------------------------------------------------------
-// DAQUI PARA BAIXO: partes puras, expostas para tests/mapa.c.
+// FROM HERE DOWN: pure parts, exposed for tests/mapa.c.
 
 typedef struct { long id; char nome[48]; } MapaEtiqueta;
 typedef struct { long id; char nome[64]; char foto[200]; int direcao; } MapaPessoa;
@@ -130,7 +130,7 @@ typedef struct { MapaObra o; long generos[MAPA_GEN_MAX]; int nGen; } MapaRec;
 typedef struct {
   MapaObra obra;
   int origem;
-  long long quando;                     // time() da leitura no TMDB; 0 = local
+  long long quando;                     // time() of the TMDB read; 0 = local
   MapaEtiqueta gen[MAPA_GEN_MAX]; int nGen;
   MapaEtiqueta kw[MAPA_KW_MAX];   int nKw;
   MapaPessoa gente[MAPA_GENTE_MAX]; int nGente;
@@ -143,25 +143,25 @@ typedef struct {
   int n;
 } MapaCreditos;
 
-// Le a resposta de /movie|tv/<id>?append_to_response=keywords,credits,
-// recommendations. `serie` escolhe os nomes de campo de TV. Preserva o que ja
-// havia em `s->obra` quando a resposta nao traz o campo. 1 quando leu.
+// Reads the response of /movie|tv/<id>?append_to_response=keywords,credits,
+// recommendations. `serie` picks the TV field names. Preserves what was already
+// in `s->obra` when the response does not bring the field. 1 when it read.
 int  mapa_ler_detalhe(const char *json, int serie, MapaSemente *s);
-// /person/<id>/combined_credits: ate MAPA_CRED_MAX obras, as mais votadas,
-// do departamento certo (crew/Director quando `direcao`, senao cast).
+// /person/<id>/combined_credits: up to MAPA_CRED_MAX works, the most voted,
+// of the right department (crew/Director when `direcao`, otherwise cast).
 int  mapa_ler_creditos(const char *json, int direcao, MapaCreditos *c);
-// O cruzamento. `vistos` sao hashes de titulo (mapa_hash_titulo) que nunca
-// podem virar sugestao — o que a pessoa ja comecou fora das sementes.
+// The crossing. `vistos` are title hashes (mapa_hash_titulo) that can never
+// become a suggestion — what the person already started outside the seeds.
 void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
                  int nCred, const unsigned *vistos, int nVistos, Mapa *m);
 unsigned mapa_hash_titulo(const char *titulo);
-// Palavra-chave do TMDB (sempre em ingles) em portugues, que e a chave de
-// i18n(). NULL quando a palavra nao esta na tabela: melhor nao mostrar do que
-// misturar ingles cru numa frase em portugues.
+// TMDB keyword (always in English) in Portuguese, which is the i18n()
+// key. NULL when the word is not in the table: better not to show it than to
+// mix raw English into a Portuguese sentence.
 const char *mapa_tema_nome(const char *kw);
 
-// So para capturas (tests/explorar_shot.c): publica um cruzamento pronto, sem
-// rede, como se o fio do TMDB tivesse terminado.
+// Only for screenshots (tests/explorar_shot.c): publishes a ready crossing, without
+// network, as if the TMDB thread had finished.
 void mapa_publicar_teste(const MapaSemente *s, int n, const MapaCreditos *c, int nc);
 
 #endif

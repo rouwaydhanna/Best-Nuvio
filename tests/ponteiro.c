@@ -1,12 +1,12 @@
-// PONTEIRO (issue #99): hit-test, camadas, hover, clique = OK, rodinha,
-// seta que esconde, avisos 484/485 do webOS e o freio do conteudo que anda.
+// POINTER (issue #99): hit-test, layers, hover, click = OK, wheel,
+// hiding arrow, webOS notices 484/485 and the brake on moving content.
 //
 //   bash tests/ponteiro.sh
 //
-// Compila so src/ponteiro.c. O desenho do cursor usa gfx_cor e o recorte, que
-// aqui sao de mentira: o que se testa e a decisao (qual alvo, qual tecla), nao
-// o pixel. O relogio e a janela sao injetados para o teste nao depender de SDL
-// de video nem de tempo real.
+// Compiles only src/ponteiro.c. The cursor drawing uses gfx_cor and the clip,
+// which here are fakes: what is tested is the decision (which target, which
+// key), not the pixel. The clock and the window are injected so the test does
+// not depend on video SDL or on real time.
 #include "ponteiro.h"
 #include "gfx.h"
 #include <stdio.h>
@@ -24,7 +24,7 @@ static int falhas;
 static Uint32 relogio = 1000;
 static Uint32 agora(void) { return relogio; }
 
-// Teclas que o ponteiro entregou.
+// Keys the pointer delivered.
 static SDL_Event entregues[64];
 static int nEntregues;
 static void entregar(const SDL_Event *e) { if (nEntregues < 64) entregues[nEntregues++] = *e; }
@@ -51,7 +51,7 @@ static int tecla(Uint32 tipo, SDL_Keycode k, int sc) {
   return ponteiro_evento(&e, entregar);
 }
 
-// Um quadro: o que `desenhar` registra passa a valer para os eventos seguintes.
+// One frame: what `desenhar` registers takes effect for the next events.
 static void quadro(void (*desenhar)(void)) {
   ponteiro_quadro(relogio);
   if (desenhar) desenhar();
@@ -59,7 +59,7 @@ static void quadro(void (*desenhar)(void)) {
   relogio += 16;
 }
 
-// Duas fileiras de tres cards, 200x100, com 20 de vao. (a, b) = (fileira, coluna).
+// Two rows of three cards, 200x100, with a gap of 20. (a, b) = (row, column).
 static float rolagemY = 0.0f;
 static int nFileiras = 2;
 static void home(void) {
@@ -68,7 +68,7 @@ static void home(void) {
       ponteiro_alvo(100 + c * 220.0f, 100 + r * 120.0f - rolagemY, 200, 100,
                     focar, NULL, r, c);
 }
-// Uma folha por cima: fundo que fecha + dois itens.
+// A sheet on top: a closing backdrop + two items.
 static void homeComFolha(void) {
   home();
   ponteiro_camada();
@@ -99,9 +99,9 @@ int main(void) {
   CONFERE(!ponteiro_ativo(), "nasce escondido");
   quadro(home);
   zerar();
-  // Clique sem nunca ter mexido: a lista esta vazia (ninguem registrou com o
-  // cursor escondido), entao o clique cai no OK puro — o que o OK do controle
-  // faria no item em foco.
+  // Click without ever having moved: the list is empty (nobody registered with
+  // the cursor hidden), so the click falls to a plain OK — what the remote's
+  // OK would do on the focused item.
   botao(SDL_MOUSEBUTTONDOWN, 5, 5, SDL_BUTTON_LEFT);
   botao(SDL_MOUSEBUTTONUP, 5, 5, SDL_BUTTON_LEFT);
   CONFERE(nEntregues == 2 && entregues[0].type == SDL_KEYDOWN &&
@@ -120,21 +120,21 @@ int main(void) {
   relogio += 200;
   mover(560, 110);                      // coluna 2
   CONFERE(focoA == 0 && focoB == 2, "hover troca de coluna");
-  mover(310, 95);                       // no vao entre as fileiras? (y<100) nada
+  mover(310, 95);                       // in the gap between the rows? (y<100) nothing
   CONFERE(focoB == 2, "vao nao desfoca");
 
-  // --- o conteudo que anda nao arrasta o hover -----------------------------
-  // Tres fileiras. Foca a fileira 1; a "pagina" rola 120 para cima (como a
-  // home faz ao focar uma fileira) e a fileira 2 sobe para debaixo do cursor
-  // parado. O tremor seguinte da mao NAO pode foca-la — senao a pagina desce
-  // sozinha. Assentado, mexer de novo foca, porque ai e a pessoa.
+  // --- moving content does not drag the hover ------------------------------
+  // Three rows. Focus row 1; the "page" scrolls 120 up (as the home does when
+  // focusing a row) and row 2 rises under the stationary cursor. The hand's
+  // next tremor must NOT focus it — otherwise the page scrolls down by
+  // itself. Once settled, moving again focuses, because then it is the user.
   nFileiras = 3;
   quadro(home); quadro(home);
   relogio += 200;
   mover(110, 230);
   CONFERE(focoA == 1 && focoB == 0, "hover na fileira 1");
   rolagemY = 60.0f;  quadro(home);      // rolando
-  rolagemY = 120.0f; quadro(home);      // a fileira 2 esta sob o cursor
+  rolagemY = 120.0f; quadro(home);      // row 2 is under the cursor
   mover(111, 231);
   CONFERE(focoA == 1, "durante a rolagem o hover nao troca de fileira");
   quadro(home); relogio += 200; quadro(home);   // assentou
@@ -156,14 +156,14 @@ int main(void) {
   CONFERE(nEntregues == 2 && entregues[1].type == SDL_KEYUP &&
           entregues[1].key.keysym.sym == SDLK_RETURN, "botao sobe = KEYUP RETURN (duracao = segurar)");
 
-  // Clique no vazio de uma tela COM alvos nao dispara nada.
+  // A click on the emptiness of a screen WITH targets triggers nothing.
   quadro(home); zerar();
   relogio += 300;
   botao(SDL_MOUSEBUTTONDOWN, 1800, 900, SDL_BUTTON_LEFT);
   botao(SDL_MOUSEBUTTONUP, 1800, 900, SDL_BUTTON_LEFT);
   CONFERE(nEntregues == 0, "clique no vazio nao e OK");
 
-  // --- dedupe: OK de tecla colado no clique vale uma vez -------------------
+  // --- dedupe: a key OK stuck to the click counts once ---------------------
   quadro(home); zerar();
   relogio += 300;
   botao(SDL_MOUSEBUTTONDOWN, 110, 110, SDL_BUTTON_LEFT);
@@ -182,7 +182,7 @@ int main(void) {
   // --- camada: folha por cima ----------------------------------------------
   relogio += 300;
   quadro(homeComFolha); quadro(homeComFolha);
-  relogio += 200;                       // o card focado sumiu: um freio curto
+  relogio += 200;                       // the focused card disappeared: a short brake
   nFocar = 0;
   mover(110, 110);
   CONFERE(nFocar == 0, "card da home por baixo da folha nao foca");
@@ -200,7 +200,7 @@ int main(void) {
   botao(SDL_MOUSEBUTTONUP, 1600, 900, SDL_BUTTON_LEFT);
   CONFERE(nAtivar == 1 && nEntregues == 0, "vazio do corpo da folha: anteparo, nada");
 
-  // Modal que nao registra nada: o clique vira OK puro, para ninguem ficar preso.
+  // A modal that registers nothing: the click becomes a plain OK, so nobody gets stuck.
   relogio += 300;
   quadro(homeComModalSemAlvo); quadro(homeComModalSemAlvo);
   zerar();

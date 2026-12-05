@@ -1,13 +1,13 @@
-// Lembretes de programa do guia (src/lembrete.c): marcar, desmarcar, casar
-// com a grade que mudou de horario, avisar uma vez, expirar, sobreviver ao
-// reinicio (arquivo por perfil) e nao misturar perfis.
+// Guide program reminders (src/lembrete.c): set, unset, match
+// against the grid when it changed time, notify once, expire, survive
+// restart (per-profile file) and not mix profiles.
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/lembrete.h"
 
-// Disco de mentira: o que dados_gravar escreveu, dados_ler devolve.
+// Fake disk: what dados_gravar wrote, dados_ler returns.
 static char arqNome[4][64], *arqCorpo[4];
 static int acharArq(const char *nome, int criar) {
   int i;
@@ -37,7 +37,7 @@ static void confere(const char *o, int ok) {
 }
 
 int main(void) {
-  time_t agora = 1800000000;   // fixo: o teste nao depende do relogio
+  time_t agora = 1800000000;   // fixed: the test does not depend on the clock
   time_t ini = agora + 3600, fim = ini + 1800;
 
   lembrete_carregar(1);
@@ -60,7 +60,7 @@ int main(void) {
   lembrete_marcar_avisado(0);
   confere("avisado nao vence de novo", lembrete_vencido(ini + 700) < 0);
 
-  // Reinicio: o arquivo do perfil traz a lista e o "avisado".
+  // Restart: the profile's file brings the list and the "notified" state.
   lembrete_carregar(1);
   confere("reinicio le a lista do perfil", lembrete_n() == 1 && lembrete_item(0)->avisado);
   lembrete_carregar(2);

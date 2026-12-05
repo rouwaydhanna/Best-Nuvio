@@ -3,21 +3,21 @@
 #include <pthread.h>
 #include <time.h>
 
-// RELOGIO PROPRIO, e nao SDL_GetTicks.
+// OWN CLOCK, and not SDL_GetTicks.
 //
-// MEDIDO, com rastro de pilha: `montar` -> `marco` -> `SDL_GetTicks_REAL` ->
-// salto para 0x0, EXC_BAD_ACCESS. O SDL resolve as funcoes por uma tabela
-// dinamica preenchida no SDL_Init, e os testes que ligam o app inteiro
-// (tests/conta_logout.c e companhia) nunca inicializam o SDL — nao ha video.
-// Enquanto so o fio principal carimbava marcos, ninguem via; assim que um fio
-// de fundo (a descoberta) alcancou um marco antes do fim do processo, o teste
-// passou a falhar cerca de uma vez em vinte, DEPOIS de ja ter impresso "TUDO
-// APAGADO". Um teste que passa e depois segfalta e pior que um que falha: nao
-// da para saber se o que ele afirmou vale.
+// MEASURED, with a stack trace: `montar` -> `marco` -> `SDL_GetTicks_REAL` ->
+// jump to 0x0, EXC_BAD_ACCESS. SDL resolves functions through a dynamic table
+// filled in at SDL_Init, and the tests that bring up the whole app
+// (tests/conta_logout.c and company) never initialize SDL — there is no video.
+// As long as only the main thread stamped marks, nobody noticed; as soon as a background
+// thread (discovery) reached a mark before the end of the process, the test
+// started failing about once in twenty, AFTER it had already printed "TUDO
+// APAGADO". A test that passes and then segfaults is worse than one that fails: there is no
+// way to know whether what it asserted holds.
 //
-// clock_gettime(CLOCK_MONOTONIC) nao depende de inicializacao nenhuma, e
-// monotonico como o SDL_GetTicks e, e existe tanto no macOS quanto na TV. De
-// quebra sai a unica dependencia de SDL deste modulo.
+// clock_gettime(CLOCK_MONOTONIC) depends on no initialization, and is
+// monotonic like SDL_GetTicks is, and exists both on macOS and on the TV. As a
+// bonus this module's only SDL dependency goes away.
 static unsigned long long t0;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 
@@ -39,8 +39,8 @@ void marco(const char *nome) {
   FILE *f;
   unsigned long long ms;
   if (!nome) return;
-  // O relogio e seguro entre fios; o que precisa de trava e o arquivo, para
-  // dois fios nao intercalarem meia linha cada.
+  // The clock is safe across threads; what needs a lock is the file, so
+  // two threads do not interleave half a line each.
   ms = agoraMs() - t0;
   pthread_mutex_lock(&trava);
   f = fopen("/tmp/nuvio-marcos.txt", "a");

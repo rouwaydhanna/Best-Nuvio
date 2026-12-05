@@ -15,16 +15,16 @@
 #include <pthread.h>
 
 // ---------------------------------------------------------------------------
-// ESTADO
+// STATE
 //
-// Dois arquivos por perfil, pelo mesmo motivo de fileirasui-p<N>.txt: numa TV
-// de sala o calendario de uma pessoa nao e o da outra, e o lembrete muito
-// menos. Perfil <= 0 (ninguem escolheu ainda) usa o nome sem sufixo.
+// Two files per profile, for the same reason as fileirasui-p<N>.txt: on a
+// living-room TV one person's calendar is not another's, and the reminder
+// even less so. Profile <= 0 (nobody has chosen yet) uses the name without a suffix.
 //
-//   agenda-p<N>.txt     CACHE do que o TMDB disse. Re-obtivel: perder so custa
-//                       um pedido. Por isso vai por dados_gravar_leve.
-//   lembretes-p<N>.txt  INTENCAO DO DONO. Nao e re-obtivel de lugar nenhum —
-//                       vai por dados_gravar, a atomica, como a sessao.
+//   agenda-p<N>.txt     CACHE of what TMDB said. Re-obtainable: losing it only
+//                       costs one request. That is why it goes through dados_gravar_leve.
+//   lembretes-p<N>.txt  THE OWNER'S INTENT. Not re-obtainable from anywhere —
+//                       it goes through dados_gravar, the atomic one, like the session.
 // ---------------------------------------------------------------------------
 #define AG_CACHE_MAX 200
 
@@ -38,17 +38,17 @@ typedef struct {
   char dataProx[12];
   char dataUlt[12];
   long long visto;        // time(NULL) do registro; 0 = nunca
-  // Os cinco do mesmo corpo /tv/<id>. Ver a nota em agenda.h: entraram porque a
-  // tela Agenda precisava de mais que titulo e dia, e vinham de graca.
+  // The five from the same /tv/<id> body. See the note in agenda.h: they came in
+  // because the Agenda screen needed more than title and day, and they came for free.
   char sinopse[400];
   char tipoEp[24];
   char rede[64];
   int  duracao;
   int  temporadas;
-  // Primeiro genero da serie (TMDB genres[0].name ou Cinemeta genres[0]). So
-  // aparece na tela quando o CATALOGO nao tem o item — a serie que veio do
-  // progresso ou de um lembrete e que, sem isto, ficava com a linha de apoio
-  // vazia. Ultimo campo da linha do TSV, pela regra de gravarCache.
+  // First genre of the series (TMDB genres[0].name or Cinemeta genres[0]). It
+  // only shows on screen when the CATALOG does not have the item — the series
+  // that came from progress or from a reminder and that, without this, was left
+  // with an empty support line. Last field of the TSV line, per the gravarCache rule.
   char genero[48];
 } AgReg;
 
@@ -56,11 +56,11 @@ static AgReg cache[AG_CACHE_MAX];
 static int   nCache;
 static int   cacheSujo;
 
-// Lembrete: o titulo, a data que estava valendo quando o dono pediu, e se o
-// aviso daquela data ja foi dado. A data viaja junto de proposito — quando o
-// TMDB adia o episodio, o lembrete continua valendo e o "avisado" e zerado
-// porque a data mudou. Sem ela, um adiamento avisaria no dia velho e nunca
-// mais.
+// Reminder: the title, the date that was in effect when the owner asked, and
+// whether the notice for that date has already been given. The date travels
+// along on purpose — when TMDB postpones the episode, the reminder stays valid
+// and "avisado" (notified) is zeroed because the date changed. Without it, a
+// postponement would notify on the old day and never again.
 typedef struct { char imdb[24]; char data[12]; int avisado; } AgLembrete;
 #define AG_LEMB_MAX 120
 static AgLembrete lembretes[AG_LEMB_MAX];
@@ -87,11 +87,11 @@ static int ehIso(const char *s) {
   return 1;
 }
 
-// Dias desde 1970-01-01 pela formula civil (Howard Hinnant). NAO usa mktime de
-// proposito: mktime interpreta a data no fuso do APARELHO, e numa TV o fuso
-// costuma estar errado — "estreia hoje" viraria "estreia amanha" por causa de
-// um -03:00 mal configurado. Aqui a conta e puramente de calendario, que e o
-// que uma data de estreia e.
+// Days since 1970-01-01 by the civil formula (Howard Hinnant). It does NOT use
+// mktime on purpose: mktime interprets the date in the DEVICE's time zone, and
+// on a TV the time zone is usually wrong — "premieres today" would become
+// "premieres tomorrow" because of a badly configured -03:00. Here the
+// computation is purely calendar, which is what a premiere date is.
 static long diasCivis(int a, int m, int d) {
   long y = a;
   long era, yoe, doy, doe;
@@ -125,14 +125,14 @@ const char *agenda_hoje(void) {
   struct tm tmv;
   if (hojeForcado[0]) return hojeForcado;
   agora = time(NULL);
-  // UMA CONVERSAO POR SEGUNDO. A tela Agenda chama agenda_dias/agenda_quando
-  // dezenas de vezes por quadro e cada uma passava por localtime_r, que na
-  // libc da TV consulta o fuso a cada chamada; o dia nao muda dentro do
-  // mesmo segundo.
+  // ONE CONVERSION PER SECOND. The Agenda screen calls agenda_dias/agenda_quando
+  // dozens of times per frame and each one went through localtime_r, which in
+  // the TV's libc looks up the time zone on every call; the day does not change
+  // within the same second.
   if (agora == ultimo && hoje[0]) return hoje;
   ultimo = agora;
-  // localtime e o certo AQUI e so aqui: "hoje" para quem esta olhando a TV e o
-  // dia do relogio dela. A comparacao entre duas datas ja e civil (diasDeIso).
+  // localtime is right HERE and only here: "today" for whoever is looking at the
+  // TV is the day on its clock. The comparison between two dates is already civil (diasDeIso).
   if (!localtime_r(&agora, &tmv)) { hoje[0] = 0; return hoje; }
   snprintf(hoje, sizeof hoje, "%04d-%02d-%02d",
            tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
@@ -154,26 +154,26 @@ void agenda_quando(const char *iso, char *dst, size_t tam) {
   dst[0] = 0;
   d = agenda_dias(iso);
   if (d == AG_SEM_DATA) return;
-  // Perto = palavra; longe = a data por extenso. O corte em 7 dias e o mesmo
-  // do painel de episodios do web: dentro da semana o dia da semana nao ajuda
-  // numa TV (ninguem confere o calendario), a CONTAGEM ajuda.
+  // Near = a word; far = the full date. The cutoff at 7 days is the same as the
+  // web's episode panel: within the week the day of the week does not help on a
+  // TV (nobody checks the calendar), the COUNT does.
   if (d == 0)      snprintf(dst, tam, "%s", i18n("hoje"));
   else if (d == 1) snprintf(dst, tam, "%s", i18n("amanhã"));
   else if (d > 1 && d <= 7) snprintf(dst, tam, i18n("em %d dias"), d);
   else if (d == -1) snprintf(dst, tam, "%s", i18n("ontem"));
-  // Data por extenso — a MESMA funcao do resto do app (descoberta.c), que ja
-  // traduz o mes e a ordem das palavras. Nao ha segundo formatador de data
-  // aqui de proposito: dois divergem, e divergem em silencio.
+  // Full date — the SAME function as the rest of the app (descoberta.c), which
+  // already translates the month and the word order. There is no second date
+  // formatter here on purpose: two diverge, and they diverge silently.
   else desc_data_extenso(iso, dst, tam);
 }
 
 // ---------------------------------------------------------------------------
-// as pecas do calendario
+// the calendar pieces
 //
-// A linha do tempo desenha o dia em numeral grande, o mes como cabecalho de
-// secao e o dia da semana em apoio. Sao tres recortes da MESMA data, e ficam
-// aqui pelo motivo que agenda_quando ja registra: um segundo formatador de data
-// diverge, e diverge em silencio.
+// The timeline draws the day as a large numeral, the month as a section header
+// and the day of the week as support. They are three cuts of the SAME date, and
+// they live here for the reason agenda_quando already records: a second date
+// formatter diverges, and it diverges silently.
 // ---------------------------------------------------------------------------
 int agenda_dia(const char *iso) {
   if (!ehIso(iso)) return 0;
@@ -193,15 +193,15 @@ int agenda_semana(const char *iso) {
   if (!ehIso(iso)) return -1;
   d = diasDeIso(iso);
   if (!d) return -1;
-  // 1970-01-01 foi QUINTA (4, contando domingo = 0). O resto negativo do C
-  // obriga o "+ 7" antes do segundo modulo — sem ele uma data anterior a 1970
-  // devolveria indice negativo e leria fora da tabela de nomes.
+  // 1970-01-01 was a THURSDAY (4, counting Sunday = 0). C's negative remainder
+  // forces the "+ 7" before the second modulo — without it a date before 1970
+  // would return a negative index and read outside the table of names.
   return (int)(((d % 7) + 4 + 7) % 7);
 }
 
 const char *agenda_mes_nome(int mes) {
-  // OS MESMOS de desc_data_extenso, byte a byte: a tabela de traducao ja tem
-  // essas chaves e uma segunda lista aqui seria a que fica para tras.
+  // THE SAME as desc_data_extenso, byte for byte: the translation table already
+  // has these keys and a second list here would be the one that gets left behind.
   static const char *MES[12] = {
     "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
@@ -211,11 +211,11 @@ const char *agenda_mes_nome(int mes) {
 }
 
 const char *agenda_semana_nome(int dia) {
-  // ABREVIADO de proposito: o nome inteiro nao cabe sob o numeral do dia e, na
-  // linha do tempo, o dia da semana e apoio — quem procura "quando" ja leu
-  // "em 3 dias" ao lado.
-  // O "\xc3\xa1" de "s\xc3\xa1b" fecha em string PROPRIA: em C o escape hexadecimal e
-  // guloso e "\xc3\xa1b" seria lido como UM caractere 0xA1B, nao como "\xc3\xa1" mais 'b'.
+  // ABBREVIATED on purpose: the full name does not fit under the day numeral and,
+  // on the timeline, the day of the week is support — whoever looks for "when"
+  // has already read "em 3 dias" (in 3 days) next to it.
+  // The "\xc3\xa1" of "s\xc3\xa1b" closes in its OWN string: in C the hexadecimal escape is
+  // greedy and "\xc3\xa1b" would be read as ONE character 0xA1B, not as "\xc3\xa1" plus 'b'.
   static const char *SEM[7] = { "dom", "seg", "ter", "qua", "qui", "sex", ("s\xc3\xa1" "b") };
   if (dia < 0 || dia > 6) return "";
   return SEM[dia];
@@ -230,10 +230,10 @@ void agenda_falta(const char *iso, char *dst, size_t tam) {
   if (d == 0)      { snprintf(dst, tam, "%s", i18n("hoje")); return; }
   if (d == 1)      { snprintf(dst, tam, "%s", i18n("amanh\xc3\xa3")); return; }
   if (d <= 7)      { snprintf(dst, tam, i18n("em %d dias"), d); return; }
-  // ARREDONDA PARA BAIXO, e a data exata esta desenhada ao lado no numeral: o
-  // que esta frase faz e dar a ESCALA da espera de longe ("semanas" contra
-  // "meses"), nao substituir o dia. Arredondar para o mais proximo faria
-  // "em 2 meses" aparecer sobre um numeral de 45 dias, que le como erro.
+  // ROUNDS DOWN, and the exact date is drawn next to it in the numeral: what this
+  // phrase does is give the SCALE of the wait from afar ("weeks" versus
+  // "months"), not replace the day. Rounding to the nearest would make
+  // "in 2 months" appear over a 45-day numeral, which reads as an error.
   if (d < 56)      { snprintf(dst, tam, i18n("em %d semanas"), d / 7); return; }
   { int m = d / 30;
     if (m < 2) m = 2;
@@ -244,10 +244,10 @@ int agenda_marco(const AgItem *it, char *dst, size_t tam) {
   if (!dst || !tam) return 0;
   dst[0] = 0;
   if (!it || !it->tipoEp[0]) return 0;
-  // O `episode_type` do TMDB tem quatro valores e tres deles sao marco. NAO se
-  // infere do numero do episodio: temporada com 8, 10 ou 23 episodios nao tem
-  // um "ultimo" previsivel, e a serie que muda de tamanho entre temporadas faria
-  // a inferencia mentir justamente na temporada em que o dono esta.
+  // TMDB's `episode_type` has four values and three of them are milestones. It is
+  // NOT inferred from the episode number: a season with 8, 10 or 23 episodes has
+  // no predictable "last", and a series that changes size between seasons would
+  // make the inference lie precisely in the season the owner is on.
   if (!strcmp(it->tipoEp, "premiere"))
     snprintf(dst, tam, "%s", i18n("Estreia da temporada"));
   else if (!strcmp(it->tipoEp, "finale"))
@@ -263,9 +263,10 @@ void agenda_apoio(const AgItem *it, char *dst, size_t tam) {
   if (!dst || !tam) return;
   dst[0] = 0;
   if (!it) return;
-  // " \xc2\xb7 " e o ponto medio que o resto do app usa como separador de meta.
-  // O primeiro pedaco entra sem ele — juntar sempre e depois aparar o comeco ja
-  // deixou um separador orfao na esquerda de outra tela deste repositorio.
+  // " \xc2\xb7 " is the middle dot that the rest of the app uses as a meta separator.
+  // The first piece goes in without it — always joining and then trimming the
+  // start has already left an orphan separator on the left of another screen in
+  // this repository.
   if (it->rede[0])
     u += (size_t)snprintf(dst + u, tam - u, "%s", it->rede);
   if (it->duracao > 0 && u + 1 < tam)
@@ -296,9 +297,9 @@ static int prefixoIgual(const char *s, const char *p) {
 
 AgSituacao agenda_situacao_de(const char *cru) {
   if (!cru || !cru[0]) return AG_DESCONHECIDA;
-  // As duas grafias: o TMDB escreve "Returning Series" e "Canceled"; o Trakt
-  // escreve tudo em minusculas e usa "canceled" tambem. "Cancelled" com dois
-  // eles aparece em corpos antigos do TMDB — as duas entram.
+  // Both spellings: TMDB writes "Returning Series" and "Canceled"; Trakt writes
+  // everything in lowercase and uses "canceled" too. "Cancelled" with two l's
+  // shows up in old TMDB bodies — both go in.
   if (prefixoIgual(cru, "returning")) return AG_VOLTANDO;
   if (prefixoIgual(cru, "continuing")) return AG_VOLTANDO;   // grafia do Trakt
   if (prefixoIgual(cru, "cancel"))    return AG_CANCELADA;
@@ -321,8 +322,8 @@ static const char *arquivo(const char *base) {
   return nome;
 }
 
-// Campo de TSV: tabulacao e quebra de linha viram espaco. Um titulo com
-// tabulacao dentro parte a linha em duas e o arquivo seguinte le lixo.
+// TSV field: tab and line break become a space. A title with a tab inside
+// splits the line in two and the next file reads garbage.
 static void limpo(char *dst, size_t tam, const char *s) {
   size_t i = 0;
   if (!tam) return;
@@ -332,8 +333,8 @@ static void limpo(char *dst, size_t tam, const char *s) {
   dst[i] = 0;
 }
 
-// Proximo campo da linha, ate a tabulacao. Devolve o ponteiro para depois do
-// separador, ou NULL no fim da linha.
+// Next field of the line, up to the tab. Returns the pointer to after the
+// separator, or NULL at the end of the line.
 static const char *campo(const char *p, char *dst, size_t tam) {
   size_t i = 0;
   if (!tam) return NULL;
@@ -345,12 +346,12 @@ static const char *campo(const char *p, char *dst, size_t tam) {
   return NULL;
 }
 
-// OS CAMPOS NOVOS VAO NO FIM DA LINHA, e isso nao e arrumacao: `campo()`
-// devolve NULL quando a linha acaba e os leitores seguintes recebem "" sem
-// erro. Um agenda-p<N>.txt gravado pela versao anterior continua sendo lido —
-// perde a sinopse e ganha de volta na proxima passada do fio. Inserir no MEIO
-// deslocaria todos os campos seguintes em silencio, e o sintoma seria uma data
-// no lugar do nome do episodio.
+// THE NEW FIELDS GO AT THE END OF THE LINE, and that is not tidiness: `campo()`
+// returns NULL when the line ends and the following readers receive "" without
+// error. An agenda-p<N>.txt written by the previous version is still read — it
+// loses the synopsis and gets it back on the thread's next pass. Inserting in
+// the MIDDLE would silently shift all the following fields, and the symptom
+// would be a date in place of the episode name.
 #define AG_LINHA_BYTES 1600
 
 static void gravarCache(void) {
@@ -491,8 +492,8 @@ static AgReg *acharTrancado(const char *imdb) {
   return NULL;
 }
 
-// O id que o app usa para um episodio e composto ("tt123:4:9"). O registro da
-// agenda e da SERIE — corta no primeiro ':'.
+// The id the app uses for an episode is composite ("tt123:4:9"). The agenda
+// record is the SERIES' — cut at the first ':'.
 static void serieDe(char *dst, size_t tam, const char *imdb) {
   size_t i = 0;
   if (!tam) return;
@@ -513,9 +514,9 @@ void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
   r = acharTrancado(id);
   if (!r) {
     if (nCache >= AG_CACHE_MAX) {
-      // Teto batido: descarta o registro mais VELHO, que e o que menos custa
-      // reobter. Sem esta regra o cache congelava no primeiro cheio e series
-      // novas nunca entravam.
+      // Cap hit: discard the OLDEST record, which is the one that costs least to
+      // fetch again. Without this rule the cache froze at the first full state
+      // and new series never got in.
       int i, pior = 0;
       for (i = 1; i < nCache; i++)
         if (cache[i].visto < cache[pior].visto) pior = i;
@@ -527,15 +528,16 @@ void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
     }
     snprintf(r->imdb, sizeof r->imdb, "%s", id);
   }
-  // Campo vazio NAO apaga o que ja estava: o parse do detalhe pode chegar sem
-  // poster (a serie veio do Trakt) e o calendario perderia a arte que ja tinha.
+  // An empty field does NOT erase what was already there: the detail parse may
+  // arrive without a poster (the series came from Trakt) and the calendar would
+  // lose the art it already had.
   if (titulo && titulo[0]) snprintf(r->titulo, sizeof r->titulo, "%s", titulo);
   if (poster && poster[0]) snprintf(r->poster, sizeof r->poster, "%s", poster);
   if (statusCru && statusCru[0]) r->situacao = (int)agenda_situacao_de(statusCru);
-  // O bloco do proximo episodio vem inteiro ou nao vem: quando o TMDB devolve
-  // next_episode_to_air = null a serie DEIXOU de ter proximo (foi ao ar, ou
-  // acabou), e manter a data velha e exatamente a mentira que este modulo
-  // existe para nao contar.
+  // The next-episode block comes whole or not at all: when TMDB returns
+  // next_episode_to_air = null the series STOPPED having a next one (it aired,
+  // or ended), and keeping the old date is exactly the lie this module exists
+  // not to tell.
   if (dataProx && ehIso(dataProx)) {
     snprintf(r->dataProx, sizeof r->dataProx, "%.10s", dataProx);
     r->temporada = temporada; r->episodio = episodio;
@@ -547,8 +549,8 @@ void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
   if (dataUlt && ehIso(dataUlt)) snprintf(r->dataUlt, sizeof r->dataUlt, "%.10s", dataUlt);
   r->visto = (long long)time(NULL);
   cacheSujo = 1;
-  { // Adiamento: se a data do lembrete mudou, o aviso daquele dia nao vale
-    // mais e volta a estar por dar.
+  { // Postponement: if the reminder's date changed, the notice for that day is no
+    // longer valid and goes back to being pending.
     int i;
     for (i = 0; i < nLembretes; i++)
       if (!strcmp(lembretes[i].imdb, id) &&
@@ -570,9 +572,9 @@ void agenda_registrar_extra(const char *imdb, const char *sinopse,
   if (!id[0]) return;
   pthread_mutex_lock(&trava);
   r = acharTrancado(id);
-  // SEM CRIAR REGISTRO. Estes campos sao apoio: se agenda_registrar ainda nao
-  // passou por aqui, nao ha data nem situacao, e uma linha de agenda com rede e
-  // duracao e sem dia nao e nada que a tela saiba desenhar.
+  // WITHOUT CREATING A RECORD. These fields are support: if agenda_registrar has
+  // not passed through here yet, there is no date or status, and an agenda row
+  // with a network and a runtime but no day is nothing the screen knows how to draw.
   if (!r) { pthread_mutex_unlock(&trava); return; }
   if (sinopse && sinopse[0]) snprintf(r->sinopse, sizeof r->sinopse, "%s", sinopse);
   if (tipoEp && tipoEp[0])   snprintf(r->tipoEp, sizeof r->tipoEp, "%s", tipoEp);
@@ -613,7 +615,7 @@ const AgItem *agenda_registro(const char *imdb) {
 }
 
 // ---------------------------------------------------------------------------
-// frase da pagina de titulo
+// title page phrase
 // ---------------------------------------------------------------------------
 int agenda_frase(const char *imdb, char *dst, size_t tam) {
   const AgItem *r;
@@ -628,8 +630,8 @@ int agenda_frase(const char *imdb, char *dst, size_t tam) {
     agenda_quando(r->dataProx, quando, sizeof quando);
     if (d == AG_SEM_DATA || !quando[0]) return 0;
     if (r->temporada > 0 && r->episodio > 0) {
-      // O T/E tambem e traduzido: em ingles a abreviacao e S/E. Mesma regra do
-      // rotulo "Retomar T2E3" do botao primario (detail.c).
+      // The T/E is translated too: in English the abbreviation is S/E. Same rule as
+      // the "Retomar T2E3" (Resume S2E3) label on the primary button (detail.c).
       if (d < 0) snprintf(dst, tam, i18n("T%dE%d foi ao ar em %s"),
                           r->temporada, r->episodio, quando);
       else snprintf(dst, tam, i18n("Próximo episódio T%dE%d · %s"),
@@ -640,8 +642,8 @@ int agenda_frase(const char *imdb, char *dst, size_t tam) {
     return 1;
   }
 
-  // Sem data. So ha o que dizer quando a SITUACAO e conhecida — e ai a frase e
-  // sobre a serie ter acabado, nunca uma data inventada.
+  // No date. There is only something to say when the STATUS is known — and then
+  // the phrase is about the series having ended, never an invented date.
   switch (r->situacao) {
     case AG_ENCERRADA:
       if (r->dataUlt[0]) {
@@ -756,12 +758,12 @@ static int jaNaLista(const char *imdb) {
   return 0;
 }
 
-// Ordem do calendario, e ela e a tela inteira:
-//   1. o que tem data, da mais proxima para a mais distante — inclusive as que
-//      ja passaram HOJE (d == 0), que sao a razao de existir do lembrete;
-//   2. o que nao tem data, agrupado por situacao (voltando, producao,
-//      desconhecida, encerrada, cancelada) e depois por titulo.
-// Data que ja passou nao entra: um calendario que mostra ontem e um historico.
+// Calendar order, and it is the whole screen:
+//   1. what has a date, from nearest to furthest — including the ones that
+//      already aired TODAY (d == 0), which are the reason the reminder exists;
+//   2. what has no date, grouped by status (returning, in production,
+//      unknown, ended, canceled) and then by title.
+// A date that has passed does not go in: a calendar that shows yesterday is a history.
 static int chaveOrdem(const AgItem *a) {
   if (a->dataProx[0]) {
     int d = agenda_dias(a->dataProx);
@@ -800,8 +802,8 @@ static void poe(const char *imdb, const char *titulo, const char *poster) {
     snprintf(it->rede, sizeof it->rede, "%s", r->rede);
     snprintf(it->genero, sizeof it->genero, "%s", r->genero);
     it->duracao = r->duracao; it->temporadas = r->temporadas;
-    // O cache e quem tem o titulo bom quando o catalogo ainda nao publicou —
-    // e o caso do primeiro arranque, em que a tela abre antes da descoberta.
+    // The cache is what has the good title when the catalog has not published yet —
+    // it is the first-startup case, in which the screen opens before discovery.
     if (!it->titulo[0] && r->titulo[0])
       snprintf(it->titulo, sizeof it->titulo, "%s", r->titulo);
     if (!it->poster[0] && r->poster[0])
@@ -814,8 +816,8 @@ int agenda_montar(void) {
   int i, n;
   nLista = 0;
 
-  // 1. A marca UNICA de "quero ver" (salvos local + watchlist do Trakt +
-  //    biblioteca da conta). Ver salvos.h: existe UM destino de leitura.
+  // 1. The SINGLE "want to watch" mark (local saved + Trakt watchlist +
+  //    account library). See salvos.h: there is ONE read destination.
   n = cat_n();
   for (i = 0; i < n && nLista < AG_MAX; i++) {
     const CatItem *ci = cat_item(i);
@@ -823,8 +825,8 @@ int agenda_montar(void) {
     poe(ci->imdb, ci->titulo, ci->poster);
   }
 
-  // 2. O que o dono esta VENDO: progresso guardado no perfil ativo. Quem esta
-  //    no meio da 3a temporada segue a serie sem nunca ter apertado "+".
+  // 2. What the owner is WATCHING: progress stored in the active profile. Someone
+  //    in the middle of season 3 follows the series without ever having pressed "+".
   { ProgRegistro regs[PROG_MAX];
     int q = prog_ler(regs, PROG_MAX), k;
     for (k = 0; k < q && nLista < AG_MAX; k++) {
@@ -837,9 +839,10 @@ int agenda_montar(void) {
       poe(regs[k].contentId, ci ? ci->titulo : NULL, ci ? ci->poster : NULL);
     } }
 
-  // 3. Series que so o CACHE conhece (o catalogo ainda nao publicou, ou o
-  //    titulo saiu da lista mas o lembrete continua). Um lembrete que some da
-  //    tela sem o dono ter desligado e pior que uma linha a mais.
+  // 3. Series that only the CACHE knows (the catalog has not published yet, or
+  //    the title left the list but the reminder remains). A reminder that
+  //    disappears from the screen without the owner turning it off is worse
+  //    than one extra row.
   { char ids[AG_LEMB_MAX][24];
     int k, q;
     pthread_mutex_lock(&trava);
@@ -848,8 +851,8 @@ int agenda_montar(void) {
     pthread_mutex_unlock(&trava);
     for (k = 0; k < q && nLista < AG_MAX; k++) poe(ids[k], NULL, NULL); }
 
-  // Ordena por insercao direta: a lista tem dezenas de itens e acontece uma vez
-  // por abertura da tela.
+  // Sorts by straight insertion: the list has dozens of items and it happens once
+  // per screen opening.
   for (i = 1; i < nLista; i++) {
     AgItem chave = lista[i];
     int ck = chaveOrdem(&chave), j = i - 1;
@@ -870,42 +873,47 @@ const AgItem *agenda_lista(int i) {
 }
 
 // ---------------------------------------------------------------------------
-// ATUALIZACAO EM SEGUNDO PLANO — o unico pedido de rede deste modulo
+// BACKGROUND UPDATE — this module's only network request
 //
-// Uma busca por serie SEGUIDA cujo registro esta faltando ou tem mais de 12 h.
-// Isto E pedido novo: sem ele o calendario so conheceria as series que o dono
-// abriu na tela de titulo. O custo e proporcional a lista de quem segue, nao
-// ao catalogo, e acontece quando a tela Agenda abre — nao no arranque.
+// One lookup per FOLLOWED series whose record is missing or older than 12 h.
+// This IS a new request: without it the calendar would only know the series the
+// owner opened on the title screen. The cost is proportional to the list of
+// those followed, not to the catalog, and it happens when the Agenda screen
+// opens — not at startup.
 //
-// Fio UNICO e sequencial de proposito: sao dezenas de pedidos curtos e a TV
-// tem uma pilha de rede modesta; disparar todos juntos foi o que ja derrubou a
-// descoberta em aparelho antigo.
+// A SINGLE, sequential thread on purpose: they are dozens of short requests and
+// the TV has a modest network stack; firing them all together is what has
+// already brought discovery down on an old device.
 //
-// AS TRES FONTES (22/09/2026, relato da Samsung do dono: "muito titulo sem
-// imagem e sem TV show, e nao esta mapeando as datas"). Ate aqui o fio so
-// falava com o TMDB e voltava na hora sem a chave — e o ajuste TMDB vem
-// DESLIGADO para quem chega do app web (descoberta.c). Resultado: toda serie
-// que nao estava no catalogo ficava com o nome de reserva ("TV Show" em
-// ingles, o i18n de "Serie" em agendaui.c), retangulo cinza e sem data. Agora:
+// THE THREE SOURCES (09/22/2026, report from the owner's Samsung: "lots of
+// titles with no image and with 'TV show', and it isn't mapping the dates").
+// Until now the thread only talked to TMDB and returned immediately without the
+// key — and the TMDB setting comes OFF for whoever arrives from the web app
+// (descoberta.c). Result: every series that was not in the catalog was left
+// with the fallback name ("TV Show" in English, the i18n of "Serie" in
+// agendaui.c), a gray rectangle and no date. Now:
 //
-//   1. TMDB /tv/<id>, com chave. E o mais rico (rede, status, episode_type
-//      com o marco, temporadas) e continua mandando quando existe.
-//   2. Trakt /shows/<imdb>/next_episode e /last_episode ?extended=full, com o
-//      Trakt vinculado. Da season/number/title/overview/runtime/episode_type
-//      e `first_aired`. 204 = nao ha episodio — e isso E resposta (a serie nao
-//      tem proximo), diferente de falha de rede. MEDIDO em 22/09/2026 com a
-//      chave do aplicativo: tt10986410 next -> 200 (T4E8, first_aired
-//      2026-09-23T01:00Z), tt0944947 next -> 204.
-//   3. Cinemeta /meta/series/<imdb>.json, sem chave e sem conta — o mesmo
-//      host que descoberta.c ja usa, CORS aberto no Tizen. Da name, poster,
-//      status ("Continuing"/"Ended"), genres, runtime ("57 min") e videos[]
-//      com season/episode/released. MEDIDO em 22/09/2026: tt10986410 tem T4E8
-//      em 2026-09-23T08:00Z; tt7631058 tem T3E1..E4 todos em 2026-11-11.
+//   1. TMDB /tv/<id>, with a key. It is the richest (network, status,
+//      episode_type with the milestone, seasons) and it keeps being in charge
+//      when it exists.
+//   2. Trakt /shows/<imdb>/next_episode and /last_episode ?extended=full, with
+//      Trakt linked. Gives season/number/title/overview/runtime/episode_type
+//      and `first_aired`. 204 = there is no episode — and that IS an answer
+//      (the series has no next one), different from a network failure. MEASURED
+//      on 09/22/2026 with the application key: tt10986410 next -> 200 (T4E8,
+//      first_aired 2026-09-23T01:00Z), tt0944947 next -> 204.
+//   3. Cinemeta /meta/series/<imdb>.json, with no key and no account — the same
+//      host that descoberta.c already uses, open CORS on Tizen. Gives name,
+//      poster, status ("Continuing"/"Ended"), genres, runtime ("57 min") and
+//      videos[] with season/episode/released. MEASURED on 09/22/2026:
+//      tt10986410 has T4E8 on 2026-09-23T08:00Z; tt7631058 has T3E1..E4 all on
+//      2026-11-11.
 //
-// A seguinte so PREENCHE o que a anterior deixou vazio. Com o TMDB respondendo
-// nada mais e pedido (ele traz tudo); sem ele, o Trakt decide as datas e o
-// Cinemeta completa nome, cartaz, status e genero — que o Trakt de episodio
-// nao traz. Sem Trakt, o Cinemeta sozinho decide tudo: UM pedido por serie.
+// Each following one only FILLS IN what the previous left empty. With TMDB
+// answering nothing else is requested (it brings everything); without it,
+// Trakt decides the dates and Cinemeta completes name, poster, status and
+// genre — which the episode Trakt does not bring. Without Trakt, Cinemeta
+// alone decides everything: ONE request per series.
 // ---------------------------------------------------------------------------
 #define AG_VALIDADE_S (12 * 3600)
 #define AG_REDE_S 15
@@ -923,9 +931,9 @@ static int precisaBuscar(const char *imdb) {
 static AgBaixar baixarTeste;
 void agenda_rede_teste(AgBaixar f) { baixarTeste = f; }
 
-// GET com o codigo. Devolve o corpo so para 2xx: 4xx/5xx viram NULL como em
-// rede_baixar, mas quem chama ainda ve o codigo — e o 204 do Trakt ("nao ha
-// proximo") e a unica resposta deste modulo que e informacao sem corpo.
+// GET with the code. Returns the body only for 2xx: 4xx/5xx become NULL as in
+// rede_baixar, but the caller still sees the code — and Trakt's 204 ("there is
+// no next one") is the only response in this module that is information with no body.
 static char *baixar(const char *url, const char *const *cab, int *st) {
   int s = 0;
   char *c = baixarTeste ? baixarTeste(url, AG_REDE_S, cab, &s)
@@ -935,9 +943,10 @@ static char *baixar(const char *url, const char *const *cab, int *st) {
   return c;
 }
 
-// O que as fontes juntaram para UMA serie, antes de ir ao cache. Mesmos campos
-// de AgReg; `prox`/`ult` = alguma fonte ja AFIRMOU o proximo/ultimo episodio
-// (inclusive "nao ha"), e a seguinte nao mexe mais nele.
+// What the sources gathered for ONE series, before going to the cache. Same
+// fields as AgReg; `prox`/`ult` = some source has already ASSERTED the
+// next/last episode (including "there is none"), and the following ones no
+// longer touch it.
 typedef struct {
   char titulo[160], poster[512], status[32];
   int  temp, ep;
@@ -954,18 +963,19 @@ static void copiaSeVazio(char *dst, size_t tam, const char *src) {
 
 // --- 1. TMDB ----------------------------------------------------------------
 //
-// Le status / next_episode_to_air / last_episode_to_air de um corpo /tv/<id>.
-// Mesma forma do parse de extras.c — quem mexer num tem de olhar o outro.
-// O CORPO INTEIRO, e nao so a data.
+// Reads status / next_episode_to_air / last_episode_to_air from a /tv/<id> body.
+// Same shape as the parse in extras.c — whoever changes one must look at the other.
+// THE WHOLE BODY, and not just the date.
 //
-// Ate esta revisao este parse lia quatro campos e descartava o resto — e o
-// resto e justamente o que faltava a tela Agenda: sinopse do episodio, se ele e
-// estreia ou final de temporada, quanto dura, em que rede passa e quantas
-// temporadas a serie tem. Tudo isso ja estava dentro do MESMO corpo, pelo qual
-// o fio deste modulo ja pagou. Ler mais nao custa pedido nenhum; a alternativa
-// era pedir noticia ou citacao a uma API que este app nao tem.
-// Devolve 1 quando o corpo trouxe `status` ou data — e o que autoriza o
-// registro; um corpo de erro do TMDB nao tem nenhum dos dois.
+// Until this revision this parse read four fields and discarded the rest — and
+// the rest is exactly what the Agenda screen was missing: the episode synopsis,
+// whether it is a premiere or season finale, how long it runs, which network
+// it airs on and how many seasons the series has. All of that was already
+// inside the SAME body, which this module's thread had already paid for.
+// Reading more costs no request; the alternative was to ask for news or a
+// quote from an API this app does not have.
+// Returns 1 when the body brought `status` or a date — it is what authorizes
+// the record; a TMDB error body has neither.
 static int tmdbLer(AgBusca *b, const char *corpo) {
   const char *fim = corpo + strlen(corpo);
   const char *bl;
@@ -973,8 +983,8 @@ static int tmdbLer(AgBusca *b, const char *corpo) {
   bl = strstr(corpo, "\"next_episode_to_air\"");
   if (bl) {
     const char *o = strchr(bl, '{');
-    // `null` vem antes de qualquer '{' seguinte quando nao ha proximo — a
-    // guarda e a virgula/quebra entre a chave e o objeto.
+    // `null` comes before any following '{' when there is no next one — the
+    // guard is the comma/line break between the key and the object.
     const char *nulo = strstr(bl, "null");
     if (o && (!nulo || nulo > o)) {
       const char *of = js_fim(o);
@@ -994,44 +1004,45 @@ static int tmdbLer(AgBusca *b, const char *corpo) {
     if (o && (!nulo || nulo > o)) {
       const char *of = js_fim(o);
       js_texto(o, of, "air_date", b->dataUlt, sizeof b->dataUlt);
-      // SINOPSE DO ULTIMO so quando nao ha proximo: a serie encerrada e a que
-      // esperou anuncio sao as duas linhas da tela que ficariam so com o nome,
-      // e o que se pode dizer delas com verdade e o episodio que JA foi ao ar.
+      // SYNOPSIS OF THE LAST only when there is no next one: the ended series and the
+      // one that waited for an announcement are the two rows on the screen that
+      // would be left with only the name, and what can be said of them truthfully
+      // is the episode that HAS already aired.
       if (!b->sinopse[0]) js_texto(o, of, "overview", b->sinopse, sizeof b->sinopse);
       if (!b->tipoEp[0])  js_texto(o, of, "episode_type", b->tipoEp, sizeof b->tipoEp);
       if (b->duracao <= 0) b->duracao = (int)js_num(o, of, "runtime", 0.0);
     }
   }
   b->temporadas = (int)js_num(corpo, fim, "number_of_seasons", 0.0);
-  // A REDE e a primeira de networks[]. Uma serie pode ter varias (coproducao),
-  // e a primeira e a que o TMDB trata como principal — e a mesma que a fileira
-  // de logos da tela de titulo desenha primeiro. js_texto_raiz_em e nao
-  // js_texto: dentro do objeto da rede ha "logo_path" e "origin_country" antes
-  // do "name" em alguns corpos, e a leitura crua pegaria o campo errado se um
-  // dia aparecer um "name" aninhado.
+  // THE NETWORK is the first of networks[]. A series may have several
+  // (co-production), and the first is the one TMDB treats as the main one — and
+  // it is the same one that the logo row on the title screen draws first.
+  // js_texto_raiz_em and not js_texto: inside the network object there is
+  // "logo_path" and "origin_country" before the "name" in some bodies, and the
+  // raw read would pick the wrong field if a nested "name" ever shows up.
   { const char *o = js_array(corpo, fim, "networks");
     if (o) js_texto_raiz_em(o, js_fim(o), "name", b->rede, sizeof b->rede); }
-  // O GENERO pelo mesmo caminho: genres[0].name, ja no idioma pedido na URL.
+  // THE GENRE by the same path: genres[0].name, already in the language requested in the URL.
   { const char *o = js_array(corpo, fim, "genres");
     if (o && *o == '{') js_texto_raiz_em(o, js_fim(o), "name", b->genero, sizeof b->genero); }
-  // `episode_run_time` e um ARRAY de inteiros ("[52]") e serve de reserva
-  // quando o objeto do episodio nao traz runtime proprio — o TMDB so preenche o
-  // runtime do episodio depois que ele vai ao ar, e a agenda fala de episodio
-  // que ainda NAO foi.
+  // `episode_run_time` is an ARRAY of integers ("[52]") and serves as a fallback
+  // when the episode object does not bring its own runtime — TMDB only fills in
+  // the episode's runtime after it airs, and the agenda talks about an episode
+  // that has NOT aired yet.
   if (b->duracao <= 0) {
     const char *k = strstr(corpo, "\"episode_run_time\"");
     if (k) { const char *c = strchr(k, '['); if (c) b->duracao = atoi(c + 1); }
   }
-  // NOME E CARTAZ DO PROPRIO CORPO (serie seguida que nao esta no catalogo):
-  // sem isto a Agenda desenhava "Serie" e um retangulo cinza para uma serie com
-  // temporada, episodio e rede certos (foto da C9, 21/09/2026). `name` e
-  // `poster_path` sao da raiz do /tv.
+  // NAME AND POSTER FROM THE BODY ITSELF (a followed series that is not in the
+  // catalog): without this the Agenda drew "Serie" and a gray rectangle for a
+  // series with the right season, episode and network (C9 photo, 09/21/2026).
+  // `name` and `poster_path` are at the root of /tv.
   { char pp[200] = "";
     js_texto_raiz_em(corpo, fim, "name", b->titulo, sizeof b->titulo);
     js_texto_raiz_em(corpo, fim, "poster_path", pp, sizeof pp);
     if (pp[0] == '/') snprintf(b->poster, sizeof b->poster, "https://image.tmdb.org/t/p/w342%s", pp); }
-  // `status` sempre vem no corpo do TMDB; e ele que autoriza apagar uma data
-  // velha em agenda_registrar. Sem ele nao se conclui nada.
+  // `status` always comes in the TMDB body; it is what authorizes erasing an old
+  // date in agenda_registrar. Without it nothing can be concluded.
   if (!b->status[0] && !b->dataProx[0]) return 0;
   b->prox = b->ult = 1;
   b->fonte = "tmdb";
@@ -1043,8 +1054,8 @@ static int tmdbBuscar(AgBusca *b, const char *imdb, long idT, const char *chave)
   char *corpo;
   int ok;
   if (idT <= 0) {
-    // Mesmo caminho de extras.c: o id do TMDB so existe no catalogo depois
-    // do enriquecimento, e /find resolve por IMDb sem traducao no meio.
+    // Same path as extras.c: the TMDB id only exists in the catalog after
+    // enrichment, and /find resolves by IMDb with no translation in between.
     snprintf(url, sizeof url,
              "https://api.themoviedb.org/3/find/%s?api_key=%s"
              "&external_source=imdb_id", imdb, chave);
@@ -1067,11 +1078,11 @@ static int tmdbBuscar(AgBusca *b, const char *imdb, long idT, const char *chave)
 
 // --- 2. TRAKT ---------------------------------------------------------------
 //
-// `first_aired` e INSTANTE UTC ("2026-09-23T01:00:00.000Z" e a noite de 22 em
-// Nova York e as 22 h de 22 em Brasilia). A data que a Agenda desenha e o DIA
-// NO RELOGIO DA TV — o mesmo localtime de agenda_hoje(), senao o episodio de
-// hoje a noite apareceria como "amanha". Recortar os 10 primeiros caracteres
-// seria o dia em Greenwich, errado para todo o Brasil depois das 21 h.
+// `first_aired` is a UTC INSTANT ("2026-09-23T01:00:00.000Z" is the night of the
+// 22nd in New York and 10 pm on the 22nd in Brasilia). The date the Agenda draws
+// is the DAY ON THE TV'S CLOCK — the same localtime as agenda_hoje(), otherwise
+// tonight's episode would show up as "tomorrow". Cutting the first 10
+// characters would be the day in Greenwich, wrong for all of Brazil after 9 pm.
 static void diaLocalDeUtc(const char *iso, char *dst, size_t tam) {
   long long ms = js_ms_iso(iso);
   time_t t;
@@ -1083,9 +1094,9 @@ static void diaLocalDeUtc(const char *iso, char *dst, size_t tam) {
   snprintf(dst, tam, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
 }
 
-// O `episode_type` do Trakt tem sete valores; agenda_marco conhece os tres do
-// TMDB. "mid_season_*" vira "mid_season" (a volta da meia temporada), qualquer
-// "*_premiere" vira "premiere" e qualquer "*_finale" vira "finale".
+// Trakt's `episode_type` has seven values; agenda_marco knows TMDB's three.
+// "mid_season_*" becomes "mid_season" (the return of the mid-season), any
+// "*_premiere" becomes "premiere" and any "*_finale" becomes "finale".
 static void tipoDoTrakt(const char *cru, char *dst, size_t tam) {
   dst[0] = 0;
   if (!cru[0]) return;
@@ -1095,8 +1106,8 @@ static void tipoDoTrakt(const char *cru, char *dst, size_t tam) {
   else                                   snprintf(dst, tam, "%s", cru);
 }
 
-// Um episodio do Trakt. -1 = falhou (rede, 4xx: nao se conclui nada); 0 = 204,
-// a serie NAO TEM esse episodio; 1 = leu. `data` sai no dia local.
+// A Trakt episode. -1 = failed (network, 4xx: nothing is concluded); 0 = 204,
+// the series HAS NO such episode; 1 = read. `data` comes out as the local day.
 static int traktEpisodio(const char *imdb, const char *qual, const char *const *cab,
                          int *temp, int *ep, char *nome, size_t tNome,
                          char *sinopse, size_t tSin, char *tipo, size_t tTipo,
@@ -1111,9 +1122,9 @@ static int traktEpisodio(const char *imdb, const char *qual, const char *const *
   if (!c) return -1;
   fim = c + strlen(c);
   if (*c != '{') { free(c); return st >= 200 && st < 300 ? 0 : -1; }
-  // Chaves da RAIZ: "title" e "overview" nao aparecem aninhados neste corpo
-  // (so `ids` e objeto), mas js_texto_raiz_em custa o mesmo e nao depende
-  // disso continuar verdade.
+  // ROOT keys: "title" and "overview" do not appear nested in this body (only
+  // `ids` is an object), but js_texto_raiz_em costs the same and does not
+  // depend on that remaining true.
   *temp = (int)js_num(c, fim, "season", 0.0);
   *ep   = (int)js_num(c, fim, "number", 0.0);
   if (nome)    js_texto_raiz_em(c, fim, "title", nome, tNome);
@@ -1131,10 +1142,10 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
   const char *cab[3];
   char chave[160];
   int r;
-  // So com o Trakt VINCULADO (pedido do dono), mas com os cabecalhos PUBLICOS:
-  // /shows/<id>/next_episode responde so com a chave do aplicativo, e o token
-  // da pessoa num 401 dispararia a renovacao de traktauth por um pedido que
-  // nem precisava dele.
+  // Only with Trakt LINKED (owner's request), but with the PUBLIC headers:
+  // /shows/<id>/next_episode answers with just the application key, and the
+  // person's token on a 401 would trigger traktauth's renewal for a request that
+  // did not even need it.
   if (!trakt_ativo() || !trakt_cabecalhos_publicos(cab, chave, sizeof chave)) return;
   if (!b->prox) {
     int t = 0, e = 0, dur = 0;
@@ -1142,8 +1153,8 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
     r = traktEpisodio(imdb, "next_episode", cab, &t, &e, nome, sizeof nome,
                       sin, sizeof sin, tipo, sizeof tipo, &dur, data, sizeof data);
     if (r >= 0) { b->prox = 1; b->fonte = "trakt"; }
-    // Episodio SEM first_aired (anunciado, sem dia) nao e data: fica "sem
-    // data anunciada" pela situacao, como o TMDB faz com air_date nulo.
+    // An episode WITHOUT first_aired (announced, no day) is not a date: it stays
+    // "sem data anunciada" (no date announced) by status, as TMDB does with a null air_date.
     if (r == 1 && ehIso(data)) {
       b->temp = t; b->ep = e;
       snprintf(b->dataProx, sizeof b->dataProx, "%s", data);
@@ -1161,7 +1172,7 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
     if (r >= 0) b->ult = 1;
     if (r == 1 && ehIso(data)) {
       snprintf(b->dataUlt, sizeof b->dataUlt, "%s", data);
-      // Mesma regra do TMDB: a sinopse do ULTIMO so quando nao ha proximo.
+      // Same rule as TMDB: the synopsis of the LAST only when there is no next one.
       if (!b->dataProx[0]) copiaSeVazio(b->sinopse, sizeof b->sinopse, sin);
       if (!b->dataProx[0]) copiaSeVazio(b->tipoEp, sizeof b->tipoEp, tipo);
       if (b->duracao <= 0) b->duracao = dur;
@@ -1171,20 +1182,20 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
 
 // --- 3. CINEMETA ------------------------------------------------------------
 //
-// `released` e instante UTC como o do Trakt, mas NAO E a hora da exibicao: o
-// Cinemeta poe a data do TVDB num horario fixo por serie (05:00Z, 08:00Z,
-// 11:00Z nas medidas de 22/09). Converter para o fuso da TV fingiria uma
-// precisao que o campo nao tem; o DIA e o que ele diz de verdade, entao sao os
-// 10 primeiros caracteres. Nos fusos das Americas o resultado e o mesmo.
+// `released` is a UTC instant like Trakt's, but it is NOT the airing time:
+// Cinemeta puts the TVDB date at a fixed time per series (05:00Z, 08:00Z,
+// 11:00Z in the 09/22 measurements). Converting to the TV's time zone would
+// feign a precision the field does not have; the DAY is what it truly says, so
+// it is the first 10 characters. In the Americas' time zones the result is the same.
 //
-// Temporada 0 (especiais) fica de fora das duas datas: Severance tem T0E15 em
-// 2025, e um especial de bastidor nao e o "proximo episodio" de ninguem.
-// Empate de data (temporada lancada inteira no mesmo dia, Rings of Power T3):
-// o proximo e o de menor temporada/episodio.
+// Season 0 (specials) is left out of both dates: Severance has T0E15 in
+// 2025, and a behind-the-scenes special is nobody's "next episode".
+// Date tie (season released all on the same day, Rings of Power T3): the next
+// one is the one with the lowest season/episode.
 //
-// `hoje` vem de quem chama, e nao de agenda_dias(): este parse roda no FIO, e
-// agenda_hoje() reescreve um buffer estatico uma vez por segundo no fio
-// principal. ISO compara por strcmp, entao nao ha conta nenhuma a fazer.
+// `hoje` comes from the caller, and not from agenda_dias(): this parse runs on
+// the THREAD, and agenda_hoje() rewrites a static buffer once per second on the
+// main thread. ISO compares by strcmp, so there is no computation to do.
 static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
   const char *m = strstr(corpo, "\"meta\"");
   const char *fim, *v;
@@ -1199,9 +1210,9 @@ static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
     copiaSeVazio(b->titulo, sizeof b->titulo, s); achouAlgo = 1; }
   s[0] = 0;
   if (!b->poster[0] && js_texto_raiz_em(m, fim, "poster", b->poster, sizeof b->poster)) {
-    // O metahub "small" vira "medium": e a MESMA URL que a Biblioteca, o
-    // social e o Continuar ja pedem (contalib.c, social.c, trakt.c), entao o
-    // cartaz sai do cache de textura em vez de ser uma segunda copia.
+    // The metahub "small" becomes "medium": it is the SAME URL that the Library,
+    // social and Continue already request (contalib.c, social.c, trakt.c), so
+    // the poster comes out of the texture cache instead of being a second copy.
     char *k = strstr(b->poster, "/poster/small/");
     if (k) {
       char resto[512];
@@ -1246,9 +1257,9 @@ static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
     v = js_prox(vf);
   }
   if (b->temporadas <= 0) b->temporadas = maxT;
-  // A lista de videos e a grade inteira que o Cinemeta conhece: nenhum futuro
-  // nela E a afirmacao de que nao ha proximo — desde que tenha vindo uma
-  // `videos` (corpo sem ela nao afirma nada).
+  // The video list is the whole grid that Cinemeta knows: none in the future in
+  // it IS the assertion that there is no next one — as long as a `videos` came
+  // (a body without it asserts nothing).
   if (js_array(m, fim, "videos")) {
     if (!b->prox) {
       b->prox = 1; b->fonte = "cinemeta";
@@ -1278,9 +1289,10 @@ static void cinemetaBuscar(AgBusca *b, const char *imdb, const char *hoje) {
   free(corpo);
 }
 
-// Do AgBusca para o cache. `titulo` de quem chamou (o catalogo) ganha do que a
-// fonte trouxe. Nada util = nada gravado: sem registro, precisaBuscar tenta de
-// novo na proxima abertura em vez de congelar 12 h uma serie vazia.
+// From AgBusca to the cache. The caller's `titulo` (the catalog's) wins over
+// what the source brought. Nothing useful = nothing written: with no record,
+// precisaBuscar tries again on the next opening instead of freezing an empty
+// series for 12 h.
 static int gravarBusca(const char *imdb, const char *titulo, const AgBusca *b) {
   if (!b->status[0] && !b->dataProx[0] && !b->dataUlt[0] &&
       !b->titulo[0] && !b->poster[0]) return 0;
@@ -1292,31 +1304,32 @@ static int gravarBusca(const char *imdb, const char *titulo, const AgBusca *b) {
   return 1;
 }
 
-// O parse do /tv de antes, com a mesma assinatura: tests/agenda.c o chama com
-// as fixtures do TMDB.
+// The earlier /tv parse, with the same signature: tests/agenda.c calls it with
+// the TMDB fixtures.
 static void lerCorpoTv(const char *imdb, const char *titulo, const char *corpo) {
   AgBusca b;
   memset(&b, 0, sizeof b);
   if (tmdbLer(&b, corpo)) gravarBusca(imdb, titulo, &b);
 }
 
-// Uma serie, pelas tres fontes, e o registro no cache.
+// One series, through the three sources, and the record in the cache.
 static void buscarSerie(const char *imdb, const char *titulo, const char *poster,
                         long idT, const char *chave, const char *hoje) {
   AgBusca b;
   memset(&b, 0, sizeof b);
   if (chave && chave[0]) tmdbBuscar(&b, imdb, idT, chave);
   if (!b.prox || !b.ult) traktBuscar(&b, imdb);
-  // O Cinemeta entra quando falta DATA, ou quando falta o que a tela desenha e
-  // nem o catalogo nem a fonte anterior deram (nome, cartaz) ou o `status` que
-  // autoriza apagar uma data velha. Com o TMDB respondendo, nada disso falta.
+  // Cinemeta comes in when the DATE is missing, or when what the screen draws is
+  // missing and neither the catalog nor the previous source gave it (name,
+  // poster) or the `status` that authorizes erasing an old date. With TMDB
+  // answering, none of that is missing.
   if (!b.prox || !b.ult || !b.status[0] ||
       (!(titulo && titulo[0]) && !b.titulo[0]) ||
       (!(poster && poster[0]) && !b.poster[0]))
     cinemetaBuscar(&b, imdb, hoje);
-  // UMA LINHA POR SERIE, e e o que o proximo registro da Samsung tem de
-  // mostrar: de onde saiu a data e qual foi. `fonte=nenhuma` = as tres
-  // falharam (sem rede, ou serie que nenhuma conhece).
+  // ONE LINE PER SERIES, and it is what the Samsung's next log has to show:
+  // where the date came from and what it was. `fonte=nenhuma` (source=none) =
+  // all three failed (no network, or a series none of them knows).
   printf("[agenda] %s: fonte=%s prox=%s ult=%s\n", imdb,
          b.fonte ? b.fonte : "nenhuma",
          b.dataProx[0] ? b.dataProx : "nenhum",
@@ -1324,10 +1337,11 @@ static void buscarSerie(const char *imdb, const char *titulo, const char *poster
   gravarBusca(imdb, titulo, &b);
 }
 
-// A FILA E COPIADA NO FIO PRINCIPAL, antes do fio nascer. Ate aqui o fio lia
-// `lista` direto, e agenda_montar (fio principal, a cada lembrete alternado)
-// reescreve a mesma lista — a copia no comeco do fio corria contra ela. fioVivo
-// garante uma fila so por vez, entao os vetores podem ser estaticos.
+// THE QUEUE IS COPIED ON THE MAIN THREAD, before the thread is born. Until now
+// the thread read `lista` directly, and agenda_montar (main thread, on every
+// alternating reminder) rewrites the same list — the copy at the start of the
+// thread raced against it. fioVivo guarantees only one queue at a time, so the
+// vectors can be static.
 static char filaImdb[AG_MAX][24];
 static char filaTit[AG_MAX][160];
 static char filaPoster[AG_MAX][512];
@@ -1338,12 +1352,12 @@ static int  versaoFio;
 
 static void *fioAgenda(void *arg) {
   int i;
-  // A AGENDA USA A CHAVE DO TMDB MESMO COM O AJUSTE "TMDB" DESLIGADO (decisao
-  // do dono, 22/09). O ajuste existe para o CATALOGO nao virar TMDB para quem
-  // veio do app web; aqui o TMDB so enriquece a lista de series seguidas —
-  // rede, marco de temporada, data do proximo episodio — e sem ele metade das
-  // linhas ficava sem nada na Samsung. Pacote sem chave nenhuma cai no Trakt e
-  // no Cinemeta como antes.
+  // THE AGENDA USES THE TMDB KEY EVEN WITH THE "TMDB" SETTING OFF (owner's
+  // decision, 09/22). The setting exists so the CATALOG does not turn into TMDB
+  // for whoever came from the web app; here TMDB only enriches the list of
+  // followed series — network, season milestone, next-episode date — and
+  // without it half the rows were left with nothing on the Samsung. A package
+  // with no key at all falls back to Trakt and Cinemeta as before.
   const char *chave = desc_chave_tmdb_reserva();
   (void)arg;
   for (i = 0; i < nFila; i++)
@@ -1358,9 +1372,9 @@ static void *fioAgenda(void *arg) {
 void agenda_atualizar_seguidas(void) {
   pthread_t f;
   int i;
-  // SEM A GUARDA DA CHAVE: o Cinemeta nao pede chave nenhuma, e era esta linha
-  // que deixava a Agenda vazia com o ajuste TMDB desligado. Os testes nao
-  // tocam a rede porque trocam o GET por agenda_rede_teste.
+  // WITHOUT THE KEY GUARD: Cinemeta asks for no key at all, and it was this line
+  // that left the Agenda empty with the TMDB setting off. The tests do not
+  // touch the network because they swap the GET for agenda_rede_teste.
   pthread_mutex_lock(&trava);
   if (fioVivo) { pthread_mutex_unlock(&trava); return; }
   pthread_mutex_unlock(&trava);
@@ -1378,8 +1392,8 @@ void agenda_atualizar_seguidas(void) {
     filaTmdb[nFila] = ci ? ci->tmdb : 0;
     nFila++;
   }
-  // Nada a buscar = nenhum fio. Tambem e o que mantem as capturas (cache todo
-  // "fresco") longe da rede.
+  // Nothing to fetch = no thread. It is also what keeps the captures (cache all
+  // "fresh") away from the network.
   if (!nFila) return;
   pthread_mutex_lock(&trava);
   fioVivo = 1;

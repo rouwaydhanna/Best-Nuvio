@@ -1,6 +1,6 @@
-// Cor viva: o destaque (e o fundo, o degrade e a luz ambiente) seguindo a arte
-// do titulo em cena. O porque de cada peca esta em corviva.h; aqui ficam as
-// medidas.
+// Live color: the highlight (and the background, the gradient and the ambient light) following the art
+// of the title on stage. The reason for each piece is in corviva.h; here are
+// the measurements.
 #include "corviva.h"
 #include "dados.h"
 #include <math.h>
@@ -8,12 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-// --------------------------------------------------------------- cor (OKLab)
+// --------------------------------------------------------------- color (OKLab)
 //
-// OKLab e nao RGB para duas contas: a INTERPOLACAO (azul -> laranja em RGB
-// passa por um cinza lamacento no meio; em OKLab a luminosidade fica de pe) e
-// o LIMITE de luminosidade/croma do destaque, que em OKLab e uma coordenada so
-// em vez de uma conta por canal.
+// OKLab and not RGB for two calculations: the INTERPOLATION (blue -> orange in RGB
+// goes through a muddy gray in the middle; in OKLab the lightness holds up) and
+// the lightness/chroma LIMIT of the highlight, which in OKLab is a single coordinate
+// instead of a calculation per channel.
 static float linDeSrgb(float c) {
   return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
 }
@@ -58,10 +58,10 @@ float corviva_contraste(const float a[3], const float b[3]) {
   return ya > yb ? ya / yb : yb / ya;
 }
 
-// L, C, h -> sRGB, baixando o croma ate caber no gamute. Um OKLCh de croma alto
-// num matiz estreito (amarelo escuro, ciano escuro) cai FORA do sRGB, e o
-// grampo canal a canal torceria o matiz — baixar o croma preserva o matiz e a
-// luminosidade, que sao as duas coisas que o olho confere.
+// L, C, h -> sRGB, lowering the chroma until it fits the gamut. A high-chroma OKLCh
+// at a narrow hue (dark yellow, dark cyan) falls OUTSIDE sRGB, and
+// channel-by-channel clamping would twist the hue — lowering the chroma preserves the hue and
+// the lightness, which are the two things the eye checks.
 static void lchParaSrgb(float L, float C, float h, float rgb[3]) {
   int k;
   for (k = 0; k < 60; k++) {
@@ -83,28 +83,28 @@ static void lchDe(const float rgb[3], float *L, float *C, float *h) {
   *L = lab[0]; *C = sqrtf(lab[1] * lab[1] + lab[2] * lab[2]); *h = atan2f(lab[2], lab[1]);
 }
 
-// O DESTAQUE TEM DE CABER NA REGRA QUE JA EXISTE, e nao ganhar uma regra
-// propria. A tinta sobre o realce e BRANCA sempre que o realce nao e branco
-// (ajustes_acento_tinta, regra do dono de 21/09/2026), entao a cor extraida
-// precisa segurar texto branco; e do outro lado ela e anel de foco sobre
-// #0D0D0D, que abaixo de 3:1 some.
+// THE HIGHLIGHT HAS TO FIT THE RULE THAT ALREADY EXISTS, and not get a rule
+// of its own. The ink over the accent is ALWAYS WHITE when the accent is not white
+// (ajustes_acento_tinta, the owner's rule of 21/09/2026), so the extracted color
+// has to hold white text; and on the other side it is a focus ring over
+// #0D0D0D, which below 3:1 disappears.
 //
-// A FAIXA ERA ESTREITA DEMAIS (L 0,50-0,57, croma 0,12-0,16) e foi o que o dono
-// viu na TV em 25/09: "as cores muito parecidas". Com L travado em 7 centesimos
-// todo destaque tinha o mesmo peso, e o laranja de pele e o vermelho do vestido
-// saiam primos. Agora L vai de 0,46 a 0,68 e o croma de 0,10 a 0,24, e o que
-// segura o texto e a conta de verdade: branco sobre o destaque a >= 3,2:1. E o
-// piso de TEXTO GRANDE do WCAG (3:1), com folga — o texto sobre o realce e o
-// rotulo de botao e de linha em foco, 26-30 px a 1080p vistos a 3 m, que e
-// texto grande pela regra. O 4,5:1 anterior condenava todo destaque ao escuro.
+// THE BAND WAS TOO NARROW (L 0.50-0.57, chroma 0.12-0.16) and it was what the owner
+// saw on the TV on 25/09: "the colors are too similar". With L locked within 7 hundredths
+// every highlight had the same weight, and the skin orange and the dress red
+// came out as cousins. Now L goes from 0.46 to 0.68 and chroma from 0.10 to 0.24, and what
+// holds the text is the real calculation: white over the highlight at >= 3.2:1. It is
+// WCAG's LARGE TEXT floor (3:1), with margin — the text over the accent is the
+// button and focused-row label, 26-30 px at 1080p seen from 3 m, which is
+// large text by the rule. The previous 4.5:1 condemned every highlight to being dark.
 #define CV_L_MIN 0.50f
 #define CV_L_MAX 0.68f
 #define CV_C_MIN 0.10f
 #define CV_C_MAX 0.24f
 #define CV_TEXTO_MIN 3.2f
-// As DUAS regras de contraste, na conta de verdade (WCAG) e nao em L: texto
-// branco por cima a >= 3,2:1 e o anel sobre #0D0D0D a >= 3:1. Juntas pedem
-// luminancia relativa entre ~0,11 e ~0,28, e o laco anda L ate caber.
+// BOTH contrast rules, in the real calculation (WCAG) and not in L: white
+// text on top at >= 3.2:1 and the ring over #0D0D0D at >= 3:1. Together they ask for
+// relative luminance between ~0.11 and ~0.28, and the loop walks L until it fits.
 static void conferirContraste(float L, float C, float h, float saida[3]) {
   static const float branco[3] = { 1, 1, 1 }, fundo[3] = { 0.051f, 0.051f, 0.051f };
   int k;
@@ -121,20 +121,20 @@ static void ajustarCor(const float bruto[3], float saida[3], float lMin, float l
   lchDe(bruto, &L, &C, &h);
   if (L < lMin) L = lMin;
   if (L > lMax) L = lMax;
-  // O balde carrega junto o tom apagado do mesmo matiz (a areia e o sofa
-  // laranja caem no mesmo balde), e a media sai mais cinza que a cor que o
-  // olho ve na arte: +15% de croma devolve parte do que a media tirou.
+  // The bucket carries along the muted tone of the same hue (sand and the orange
+  // sofa fall in the same bucket), and the average comes out grayer than the color the
+  // eye sees in the art: +15% chroma gives back part of what the average took away.
   C *= 1.15f;
   if (C < CV_C_MIN) C = CV_C_MIN;
   if (C > CV_C_MAX) C = CV_C_MAX;
   conferirContraste(L, C, h, saida);
 }
 
-// A BASE do estilizado: o #0D0D0D (L ~0,16) com um sopro do matiz da arte.
-// Croma no maximo 0,032 e L 0,175: e o bastante para a tela inteira ler
-// "azul-noite" ou "vinho" ao lado de outra, e pouco para mudar o contraste dos
-// cinzas que foram calibrados um a um contra #0D0D0D (ver TEMA_ACENTO em
-// ajustes.c) — o cinza #8A8A8A cai de 5,5:1 para 5,1:1, ainda folgado.
+// THE BASE of the stylized mode: #0D0D0D (L ~0.16) with a breath of the art's hue.
+// Chroma at most 0.032 and L 0.175: it is enough for the whole screen to read
+// "midnight blue" or "wine" next to another, and little enough not to change the contrast of the
+// grays that were calibrated one by one against #0D0D0D (see TEMA_ACENTO in
+// ajustes.c) — the gray #8A8A8A drops from 5.5:1 to 5.1:1, still comfortable.
 #define CV_BASE_L     0.175f
 #define CV_BASE_C_MAX 0.032f
 static void ajustarBase(const float bruto[3], float saida[3]) {
@@ -146,10 +146,10 @@ static void ajustarBase(const float bruto[3], float saida[3]) {
   lchParaSrgb(CV_BASE_L, C, h, saida);
 }
 
-// A LUZ DE UMA REGIAO (imersiva): a media da regiao, com o croma realcado e a
-// luminosidade numa faixa de "luz de ambiente" — escura o bastante para o
-// texto branco por cima continuar lendo, clara o bastante para se ver que e
-// luz. O shader a pinta com alfa <= 0,5, entao o que chega a tela e metade.
+// THE LIGHT OF A REGION (immersive): the region's average, with the chroma boosted and the
+// lightness in an "ambient light" band — dark enough for the
+// white text on top to keep reading, light enough to see that it is
+// light. The shader paints it with alpha <= 0.5, so what reaches the screen is half.
 static void ajustarRegiao(const float bruto[3], float saida[3]) {
   float L, C, h;
   lchDe(bruto, &L, &C, &h);
@@ -160,45 +160,45 @@ static void ajustarRegiao(const float bruto[3], float saida[3]) {
   lchParaSrgb(L, C, h, saida);
 }
 
-// ------------------------------------------------------------------ extracao
+// ------------------------------------------------------------------ extraction
 //
-// GRADE DE 32x18 PONTOS, e nao a imagem inteira: a textura ja chega reduzida
-// (um destaque de 1280x720 tem 920 mil pixels), e 576 amostras dizem qual e a
-// cor dominante tao bem quanto elas. Ponto e nao media de area: a media num
-// bloco borra a borda entre duas cores e cria um terceiro tom que nao existe
-// na arte.
+// 32x18 POINT GRID, and not the whole image: the texture already arrives reduced
+// (a 1280x720 highlight has 920 thousand pixels), and 576 samples tell the dominant
+// color just as well. Point and not area average: averaging over a
+// block blurs the edge between two colors and creates a third tone that does not exist
+// in the art.
 //
-// QUANTIZACAO POR MATIZ E BRILHO: 24 baldes de 15 graus, cada um partido em
-// claro e escuro (luma 0,40). O matiz decide o destaque; a particao existe
-// para o degrade — o "catch me" azul-claro sobre azul-marinho da logo de
-// "Prenda-me Se For Capaz" e o mesmo matiz em dois brilhos, e sao exatamente as
-// duas cores que o degrade tem de ter. k-means nao entrou: varias passadas e
-// sementes para responder uma pergunta que o histograma responde numa.
+// QUANTIZATION BY HUE AND BRIGHTNESS: 24 buckets of 15 degrees, each split into
+// light and dark (luma 0.40). The hue decides the highlight; the partition exists
+// for the gradient — the light-blue "catch me" over the navy blue of the "Prenda-me Se For Capaz"
+// logo is the same hue at two brightnesses, and they are exactly the
+// two colors the gradient has to have. k-means did not get in: several passes and
+// seeds to answer a question that the histogram answers in one.
 //
-// O PESO de cada amostra cromatica e o CROMA AO QUADRADO (quem e mais colorido
-// vota muito mais) vezes a proximidade de uma luminosidade media. E, em FOTO
-// (arte opaca), o TOM DE PELE vota com 12% do peso: matiz 8-42 graus com
-// saturacao media. Foi o defeito do dono em 25/09 — "Prenda-me Se For Capaz":
-// fundo branco, camisa azul, logo azul, e o botao saiu laranja-avermelhado
-// porque o rosto e os bracos do DiCaprio somavam mais que a camisa. Se a pele
-// e a UNICA cor da arte ("dominante de longe"), o peso cheio volta: melhor um
-// laranja de pele que um branco padrao numa arte que so tem isso.
+// The WEIGHT of each chromatic sample is the CHROMA SQUARED (the more colorful vote
+// much more) times the proximity to a medium lightness. And, in a PHOTO
+// (opaque art), the SKIN TONE votes with 12% of the weight: hue 8-42 degrees with
+// medium saturation. That was the owner's defect on 25/09 — "Prenda-me Se For Capaz":
+// white background, blue shirt, blue logo, and the button came out reddish-orange
+// because DiCaprio's face and arms added up to more than the shirt. If the skin
+// is the ONLY color in the art ("dominant by far"), the full weight comes back: better
+// a skin orange than a default white on art that has only that.
 //
-// Fora: transparente, quase preto (v < 0,14), cinza (croma < 0,10) — o que
-// tira tambem o quase branco. Menos de 4% de amostras cromaticas = arte P&B,
-// ok = 0 e quem usa troca pelo destaque padrao (ou pela outra arte do titulo).
+// Out: transparent, nearly black (v < 0.14), gray (chroma < 0.10) — which
+// also removes near-white. Fewer than 4% chromatic samples = B&W art,
+// ok = 0 and whoever uses it swaps in the default highlight (or the title's other art).
 //
-// LOGO (arte com >= 20% de transparencia) nao tem desconto de pele: laranja em
-// logo e marca, nao rosto.
+// LOGO (art with >= 20% transparency) gets no skin discount: orange in a
+// logo is brand, not a face.
 //
-// CUSTO MEDIDO: ~15 us por arte no Mac, sem alocacao (a grade e fixa, o tamanho
-// quase nao pesa). Na TV roda no fio de decode, em prioridade baixa; o log
-// `[cor] extracao: N us` da a medida do aparelho.
+// MEASURED COST: ~15 us per art on the Mac, no allocation (the grid is fixed, the size
+// barely weighs). On the TV it runs on the decode thread, at low priority; the log
+// `[cor] extracao: N us` gives the device's measurement.
 #define CV_GX 32
 #define CV_GY 18
 #define CV_NB 24
 #define CV_NC (CV_NB * 2)
-typedef struct { float w, r, g, b, wc, rc, gc, bc; int n; } Celula;   // *c = sem desconto de pele
+typedef struct { float w, r, g, b, wc, rc, gc, bc; int n; } Celula;   // *c = no skin discount
 
 static void mediaCel(const Celula *c, float out[3]) {
   float W = c->w > 1e-6f ? c->w : 1e-6f;
@@ -239,9 +239,9 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
       if (q[3] < 200) { transp++; continue; }
       total++;
       r = q[0] * (1.0f / 255.0f); g = q[1] * (1.0f / 255.0f); b = q[2] * (1.0f / 255.0f);
-      // Regioes da luz ambiente: tercos da esquerda, direita, topo e base.
-      // Toda amostra opaca conta, cinza inclusive — a luz de um ceu cinza e
-      // cinza, e inventar cor ali seria mentir sobre a arte.
+      // Ambient light regions: thirds on the left, right, top and bottom.
+      // Every opaque sample counts, gray included — the light of a gray sky is
+      // gray, and inventing color there would be lying about the art.
       if (i * 3 < gx)      { reg[0][0] += r; reg[0][1] += g; reg[0][2] += b; regN[0]++; }
       if (i * 3 >= 2 * gx) { reg[1][0] += r; reg[1][1] += g; reg[1][2] += b; regN[1]++; }
       if (j * 3 < gy)      { reg[2][0] += r; reg[2][1] += g; reg[2][2] += b; regN[2]++; }
@@ -275,10 +275,10 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
   if (total < 8) return 0;
   p->transparente = transp * 5 >= (transp + total);     // >= 20% transparente
   if (p->transparente) {
-    // Logo: sem desconto de pele.
+    // Logo: no skin discount.
     for (i = 0; i < CV_NC; i++) pesoCheio(&cel[i]);
   }
-  // Regioes (valem mesmo sem cor: o cinza vira luz cinza e fraca).
+  // Regions (valid even without color: gray becomes a weak gray light).
   for (i = 0; i < 4; i++) {
     float m[3] = { 0.051f, 0.051f, 0.051f };
     if (regN[i]) { m[0] = reg[i][0] / regN[i]; m[1] = reg[i][1] / regN[i]; m[2] = reg[i][2] / regN[i]; }
@@ -296,8 +296,8 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
       sc = matizW[i] + 0.5f * (matizW[(i + CV_NB - 1) % CV_NB] + matizW[(i + 1) % CV_NB]);
       if (sc > melhorSc) { melhorSc = sc; melhor = i; }
     }
-    // Pele como unica cor: o desconto derrubou tudo abaixo do piso. Volta ao
-    // peso cheio (a arte so tem isso).
+    // Skin as the only color: the discount pushed everything below the floor. Back to the
+    // full weight (the art has only that).
     if (melhorSc < 0.0025f * (float)total) {
       melhorSc = -1.0f;
       for (i = 0; i < CV_NB; i++) {
@@ -316,20 +316,20 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
     bruto[2] = (cel[melhor*2].b + cel[melhor*2+1].b + 0.5f * (cel[a*2].b + cel[a*2+1].b + cel[z*2].b + cel[z*2+1].b)) / W;
     ajustarCor(bruto, p->acento, CV_L_MIN, CV_L_MAX);
 
-    // DEGRADE: ate tres celulas. A primeira e a mais pesada do matiz vencedor
-    // (ou dos vizinhos dele); as outras, as mais pesadas que sejam OUTRA cor —
-    // matiz a 2+ baldes (30 graus) ou o mesmo matiz no outro brilho — e que
-    // tenham ao menos 20% do peso da primeira. Menos que isso e ruido, e o
-    // degrade inventa as que faltam a partir da primeira.
+    // GRADIENT: up to three cells. The first is the heaviest of the winning hue
+    // (or of its neighbors); the others, the heaviest ones that are ANOTHER color —
+    // hue 2+ buckets away (30 degrees) or the same hue at the other brightness — and that
+    // have at least 20% of the first's weight. Less than that is noise, and the
+    // gradient invents the missing ones from the first.
     prim = melhor * 2;
     for (i = -1; i <= 1; i++) {
       int kk = (melhor + i + CV_NB) % CV_NB, f;
       for (f = 0; f < 2; f++) if (cel[kk * 2 + f].w > cel[prim].w) prim = kk * 2 + f;
     }
-    // E NO MAXIMO A 60 GRAUS (4 baldes) da primeira: degrade de cores
-    // ANALOGAS. A primeira folha de contato (25/09) tinha laranja -> vermelho
-    // -> azul no "Batman" e ouro -> azul na "Chegada" — duas cores da arte,
-    // sim, mas o botao virava bandeira. Complementar fica para a luz ambiente.
+    // AND AT MOST 60 DEGREES (4 buckets) from the first: a gradient of
+    // ANALOGOUS colors. The first contact sheet (25/09) had orange -> red
+    // -> blue on "Batman" and gold -> blue on "Arrival" — two colors from the art,
+    // yes, but the button became a flag. Complementary is left for the ambient light.
     for (i = 0; i < CV_NC; i++) {
       int dm = distMatiz(i / 2, prim / 2);
       if (i == prim || cel[i].w < 0.20f * cel[prim].w || dm > 4) continue;
@@ -348,9 +348,9 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
       mediaCel(&cel[prim], bruto); ajustarCor(bruto, st[n++], 0.44f, 0.70f);
       if (seg >= 0) { mediaCel(&cel[seg], bruto); ajustarCor(bruto, st[n++], 0.44f, 0.70f); }
       if (ter >= 0) { mediaCel(&cel[ter], bruto); ajustarCor(bruto, st[n++], 0.44f, 0.70f); }
-      // O QUE FALTA SE INVENTA DA PRIMEIRA: um passo mais claro e outro mais
-      // escuro, com o matiz girado 10 graus para cada lado — e o que o olho le
-      // como "a mesma cor com luz", e nao como duas cores.
+      // WHAT IS MISSING IS INVENTED FROM THE FIRST: one lighter step and one
+      // darker, with the hue rotated 10 degrees to each side — which is what the eye reads
+      // as "the same color with light", and not as two colors.
       if (n < 3) {
         float L0, C0, h0, t2[3];
         lchDe(st[0], &L0, &C0, &h0);
@@ -362,8 +362,8 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
         memcpy(st[2], t2, sizeof t2);
         n = 3;
       }
-      // Do mais claro ao mais escuro: o degrade anda sempre de cima-esquerda
-      // (luz) para baixo-direita (sombra).
+      // From lightest to darkest: the gradient always runs from top-left
+      // (light) to bottom-right (shadow).
       for (x = 0; x < 3; x++) { lchDe(st[x], &L[x], &C, &hh); }
       for (x = 0; x < 3; x++) for (y = x + 1; y < 3; y++) if (L[y] > L[x]) {
         float tl = L[x], tc[3];
@@ -373,13 +373,13 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
       memcpy(p->grad, st, sizeof st);
     }
 
-    // A BASE sai da celula mais POPULOSA (contagem, nao peso): o destaque e a
-    // cor que salta da arte, o fundo e a que a arte mais TEM (o azul do ceu
-    // atras do casaco vermelho). Croma proporcional a quanto da arte e colorida.
+    // The BASE comes from the most POPULOUS cell (count, not weight): the highlight is the
+    // color that jumps out of the art, the background is the one the art HAS most of (the blue of the sky
+    // behind the red coat). Chroma proportional to how much of the art is colored.
     { int povo = 0; float f, cc, hh2, Lb, lab[3];
-      // Celula que e quase so PELE nao vale como fundo: na foto do dono o rosto
-      // somava mais amostras que a camisa, e a base saia marrom sob um botao
-      // azul. So conta quem manteve ao menos metade do peso depois do desconto.
+      // A cell that is almost only SKIN does not count as a background: in the owner's photo the face
+      // added up to more samples than the shirt, and the base came out brown under a blue
+      // button. Only what kept at least half its weight after the discount counts.
       for (i = 1; i < CV_NC; i++) {
         int bom = cel[i].w * 2.0f >= cel[i].wc, bomP = cel[povo].w * 2.0f >= cel[povo].wc;
         if ((bom && !bomP) || (bom == bomP && cel[i].n > cel[povo].n)) povo = i;
@@ -396,12 +396,12 @@ int corviva_extrair(const unsigned char *px, int w, int h, int pitch,
   return 1;
 }
 
-// -------------------------------------------------------------- memoria
+// -------------------------------------------------------------- memory
 //
-// 256 artes, anel simples (a mais antiga sai). Chave = FNV-1a da url. So as
-// artes de TELA CHEIA e os LOGOS passam por aqui (tex_cache.c anota so o que
-// foi pedido no teto do destaque ou tem transparencia), entao 256 e horas de
-// navegacao.
+// 256 arts, simple ring (the oldest leaves). Key = FNV-1a of the url. Only
+// FULL-SCREEN arts and LOGOS go through here (tex_cache.c only records what
+// was requested at the highlight cap or has transparency), so 256 is hours of
+// browsing.
 #define CV_TAB 256
 typedef struct { unsigned int h; CorvivaPaleta p; } Entrada;
 static Entrada tab[CV_TAB];
@@ -448,22 +448,22 @@ int corviva_paleta(const char *chave, CorvivaPaleta *p) {
 }
 
 // ------------------------------------------------------------- quem manda
-static unsigned int pedidoH, pedidoLogoH;   // os pedidos de maior prioridade DESTE quadro
+static unsigned int pedidoH, pedidoLogoH;   // the highest-priority requests OF THIS frame
 static int pedidoPrio, pedidoLogoPrio;
-static unsigned int pendH, pendLogoH;       // o que esta pedido, esperando assentar
+static unsigned int pendH, pendLogoH;       // what is requested, waiting to settle
 static double pendDesde;
 static unsigned int cenaH, cenaLogoH;       // o titulo cuja cor vale agora
 static CorvivaPaleta cena, cenaLogo;
 static int temCena, temLogo;
-static double relogio;                      // ms, somando os dt do laco
+static double relogio;                      // ms, summing the loop's dt
 static double ultGravacao = -1e9;
 
-// 150 ms parado antes de trocar: quem rola o destaque depressa passa por um
-// titulo a cada ~120 ms (repeticao de tecla da TV), e cada um deles mudaria a
-// cor da tela inteira.
+// 150 ms still before switching: whoever scrolls the highlight fast passes through a
+// title every ~120 ms (TV key repeat), and each of them would change the
+// color of the whole screen.
 #define CV_ASSENTAR_MS 150.0
-// 450 ms, saida suave (cubica). O crossfade do destaque leva ~400 ms: a cor
-// chega junto com a arte, nem antes nem muito depois.
+// 450 ms, smooth exit (cubic). The highlight's crossfade takes ~400 ms: the color
+// arrives together with the art, not before and not much after.
 #define CV_DURACAO_S   0.45f
 
 void corviva_definir(const char *chave, int prioridade) {
@@ -477,11 +477,11 @@ void corviva_definir_logo(const char *chave, int prioridade) {
   pedidoLogoPrio = prioridade;
 }
 
-// ----------------------------------------------------------------- movimento
+// ----------------------------------------------------------------- motion
 //
-// NOVE CORES andam juntas, todas em OKLab: destaque, base, as tres paradas do
-// degrade e as quatro luzes de regiao. Mais a forca da luz ambiente, que e um
-// numero so (entra e sai com o modo imersivo).
+// NINE COLORS move together, all in OKLab: highlight, base, the three gradient
+// stops and the four region lights. Plus the ambient light's strength, which is a
+// single number (it fades in and out with the immersive mode).
 #define CV_NCOR 9
 static const float BRANCO[3] = { 1.0f, 1.0f, 1.0f };
 static const float FUNDO[3]  = { 0.051f, 0.051f, 0.051f };   // NV_COR_FUNDO
@@ -521,7 +521,7 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
   relogio += (double)dt * 1000.0;
   nv_tempo_viva = reduzido ? 0.0f : (float)(relogio / 1000.0);
 
-  // O pedido do quadro que ACABOU de ser desenhado vira o pendente.
+  // The request from the frame that JUST finished drawing becomes the pending one.
   if (pedidoPrio) {
     if (pedidoH != pendH) { pendH = pedidoH; pendDesde = relogio; }
     pendLogoH = (pedidoLogoPrio == pedidoPrio) ? pedidoLogoH : 0;
@@ -529,25 +529,25 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
   pedidoPrio = 0; pedidoLogoPrio = 0;
   if (pendH && pendH != cenaH && relogio - pendDesde >= CV_ASSENTAR_MS) {
     CorvivaPaleta p;
-    // Sem paleta ainda (a arte nao terminou de decodificar): espera, com a cor
-    // anterior de pe. Assim que o fio de decode anotar, este teste passa.
+    // No palette yet (the art has not finished decoding): wait, with the previous
+    // color standing. As soon as the decode thread records it, this test passes.
     if (buscar(pendH, &p)) {
       cenaH = pendH; cena = p; temCena = 1;
       cenaLogoH = 0; temLogo = 0;
       travar(); sujo = 1; soltar();
     }
   }
-  // O LOGO chega depois (url resolvida pela sessao, decode proprio): segue o
-  // titulo em cena e e procurado todo quadro ate aparecer — uma busca de 256
-  // inteiros, so enquanto falta.
+  // The LOGO arrives later (url resolved by the session, own decode): it follows the
+  // title on stage and is looked up every frame until it shows up — a search over 256
+  // integers, only while it is missing.
   if (cenaH && cenaH == pendH && pendLogoH != cenaLogoH) {
     cenaLogoH = pendLogoH; temLogo = 0;
     travar(); sujo = 1; soltar();
   }
   if (cenaLogoH && !temLogo) temLogo = buscar(cenaLogoH, &cenaLogo);
 
-  // A FONTE DA COR: o logo, quando o ajuste pede e ele tem cor (logo branco ou
-  // preto nao tem, e ai vale a arte); senao a arte.
+  // THE COLOR SOURCE: the logo, when the setting asks for it and it has color (a white
+  // or black logo has none, and then the art counts); otherwise the art.
   fonte = (usarLogo && temLogo && cenaLogo.ok) ? &cenaLogo : &cena;
   fonteOk = modo != CORVIVA_DESLIGADA && temCena && fonte->ok;
   if (!fonteOk && modo != CORVIVA_DESLIGADA && temLogo && cenaLogo.ok) {
@@ -567,7 +567,7 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
       corviva_srgb_para_oklab(alvo[k], paraL[k]);
     }
     deForca = nv_ambiente_forca; paraForca = forca; alvoForca = forca;
-    // Primeiro quadro (cor do arranque) e animacoes reduzidas: sem transicao.
+    // First frame (startup color) and reduced animations: no transition.
     t = (!iniciado || reduzido) ? 1.0f : 0.0f;
     if (iniciado) retargets++;
     iniciado = 1;
@@ -576,8 +576,8 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
       nv_ambiente_forca = paraForca;
     }
   }
-  // O degrade LIGA no inicio da transicao e DESLIGA no fim: durante ela as
-  // paradas andam junto com o destaque, entao ligar cedo nao mostra salto.
+  // The gradient turns ON at the start of the transition and OFF at the end: during it
+  // the stops move together with the highlight, so turning it on early shows no jump.
   if (grad) nv_grad_ativo = 1;
   alvoGrad = grad;
   if (t < 1.0f) {
@@ -600,11 +600,11 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
 
 // ------------------------------------------------------------- corviva.txt
 //
-// Texto e nao binario, como todo arquivo de dados deste app: da para abrir no
-// ssh e ler. "leve" (dados_gravar_leve): e cache re-obtivel, e no Tizen a
-// descarga para o IndexedDB pode esperar o relogio longo. Formato 2 (25/09):
-// "p" + hash + ok + transparente + as nove cores; linhas do formato 1 sao
-// ignoradas (e cache: a arte refaz a paleta no proximo decode).
+// Text and not binary, like every data file in this app: you can open it over
+// ssh and read it. "light" (dados_gravar_leve): it is a re-obtainable cache, and on Tizen the
+// flush to IndexedDB can wait for the long clock. Format 2 (25/09):
+// "p" + hash + ok + transparent + the nine colors; format 1 lines are
+// ignored (it is a cache: the art redoes the palette on the next decode).
 static void corHex(const float c[3], char *d) {
   snprintf(d, 7, "%02x%02x%02x", (int)(c[0] * 255.0f + 0.5f),
            (int)(c[1] * 255.0f + 0.5f), (int)(c[2] * 255.0f + 0.5f));
@@ -661,7 +661,7 @@ void corviva_gravar_se_preciso(int forcar) {
   ultGravacao = relogio;
   w += (size_t)snprintf(buf + w, sizeof buf - w, "cena %08x %08x\n", cenaH, cenaLogoH);
   travar();
-  // Do mais antigo ao mais novo, para o anel voltar na mesma ordem.
+  // From oldest to newest, so the ring comes back in the same order.
   for (k = 0; k < CV_TAB; k++) {
     const Entrada *e = &tab[(tabProx + k) % CV_TAB];
     char c[9][8];

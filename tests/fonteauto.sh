@@ -7,10 +7,10 @@ cd "$(dirname "$0")/.."
 cc -O1 -g -Wall -Wextra -Isrc src/fonteauto.c tests/fonteauto.c -o /tmp/nuvio-fonteauto-tests
 /tmp/nuvio-fonteauto-tests
 
-# CONTRATO: a verificacao de filme nao volta a abrir fios. O lote paralelo de
-# 4 fios era a causa dos 6 arquivos no TorBox; quem trouxer o paralelismo de
-# volta por velocidade tem de passar por este teste e pelo comentario de
-# streams.c antes.
+# CONTRACT: the movie check doesn't go back to opening threads. The parallel
+# batch of 4 threads was the cause of the 6 files on TorBox; whoever brings the
+# parallelism back for speed has to go through this test and streams.c's comment
+# first.
 corpo=$(awk '/^int stream_primeira_boa\(/,/^}/' src/streams.c)
 if [ -z "$corpo" ]; then echo "fonteauto: stream_primeira_boa sumiu de streams.c"; exit 1; fi
 if printf '%s' "$corpo" | grep -q 'pthread_create'; then

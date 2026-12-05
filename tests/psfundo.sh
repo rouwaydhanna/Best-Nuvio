@@ -1,7 +1,7 @@
 #!/bin/bash
-# Lista de arte de fundo da tela de escolha de perfil (issue #90). NAO precisa
-# de rede, de SDL nem de disco: o catalogo entra em memoria por cat_definir_tudo
-# e os dubles de identidade vivem em tests/psfundo.c (mesma razao de
+# Background-art list for the profile selection screen (issue #90). It does NOT
+# need network, SDL or disk: the catalog comes in memory via cat_definir_tudo
+# and the identity doubles live in tests/psfundo.c (same reason as
 # tests/catcache.sh).
 #
 #   bash tests/psfundo.sh

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Painel de Salvos por quadro: reconstrucao so quando a lista muda e o fundo
-# parado (a home pintada uma vez num FBO) igual ao desenho direto. Precisa de
-# GL (janela escondida); escreve so em NUVIO_DADOS, uma pasta temporaria.
+# Saved panel per frame: rebuild only when the list changes and the still
+# background (the home painted once in an FBO) identical to direct drawing.
+# Needs GL (hidden window); writes only to NUVIO_DADOS, a temporary folder.
 #
 #   bash tests/salvospainel.sh
 #
-# A medida de tempo por quadro e outra: tests/salvospainel_perf.sh.
+# The per-frame time measurement is another one: tests/salvospainel_perf.sh.
 set -eu
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-spainel-XXXXXX")"

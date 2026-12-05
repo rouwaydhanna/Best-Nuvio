@@ -1,60 +1,61 @@
-// PAINEL DE LOG NA TELA, e o aviso que ensina o gesto de abri-lo.
+// ON-SCREEN LOG PANEL, and the notice that teaches the gesture to open it.
 //
-// POR QUE EM C E NAO NO SHELL HTML. No alvo Tizen ja existe um painel de
-// diagnostico feito em DOM (tools/tizen-shell.html), e ele nasceu de uma
-// necessidade real: a TV dava tela preta e nao havia DevTools a mao. Mas no
-// webOS NAO EXISTE SHELL NENHUM — o app e um binario ARM nativo, o printf vai
-// para /tmp/nuvio.log por causa do freopen do arranque, e ler esse arquivo
-// exige telnet ou fotografar a tela. Ou seja: sem uma versao em C o dono teria
-// o log numa TV e nao teria na outra, com dois gestos diferentes. Este modulo e
-// o MESMO gesto (tecla vermelha) nas duas.
+// WHY IN C AND NOT IN THE HTML SHELL. On the Tizen target there is already a
+// diagnostic panel made in DOM (tools/tizen-shell.html), and it was born of a
+// real need: the TV showed a black screen and there was no DevTools at hand.
+// But on webOS THERE IS NO SHELL AT ALL — the app is a native ARM binary,
+// printf goes to /tmp/nuvio.log because of the startup freopen, and reading
+// that file requires telnet or photographing the screen. That is: without a C
+// version the owner would have the log on one TV and not on the other, with two
+// different gestures. This module is the SAME gesture (red key) on both.
 //
-// DE ONDE SAEM AS LINHAS: do log que o app JA produz, nao de um mecanismo novo.
-// O app tem centenas de printf espalhados; reescreve-los para passar por um
-// macro proprio seria a mudanca mais arriscada possivel e, pior, um anel
-// alimentado so pelos printf CONVERTIDOS mostraria um log pela metade — e um
-// painel de diagnostico que esconde metade das linhas mente sobre o que
-// aconteceu. Entao:
-//   - webOS (e Mac com NUVIO_LOG): le o FIM do arquivo quando o painel abre.
-//     Com o painel fechado nao custa nada: nenhum arquivo e aberto, nenhuma
-//     linha e formatada.
-//   - Tizen: nao ha arquivo util (o freopen nem acontece la). O printf vai para
-//     Module.print, que o shell manda para o console E guarda em texto puro em
-//     window.__nvLinhas — e dali que este painel le. Mesma fonte, sem um
-//     segundo mecanismo de captura.
+// WHERE THE LINES COME FROM: from the log the app ALREADY produces, not from a
+// new mechanism. The app has hundreds of printfs scattered around; rewriting
+// them to go through a macro of their own would be the riskiest possible change
+// and, worse, a ring fed only by the CONVERTED printfs would show half a log —
+// and a diagnostic panel that hides half the lines lies about what happened.
+// So:
+//   - webOS (and Mac with NUVIO_LOG): reads the END of the file when the panel
+//     opens. With the panel closed it costs nothing: no file is opened, no line
+//     is formatted.
+//   - Tizen: there is no useful file (the freopen does not even happen there).
+//     printf goes to Module.print, which the shell sends to the console AND
+//     keeps as plain text in window.__nvLinhas — and that is where this panel
+//     reads. Same source, without a second capture mechanism.
 //
-// O QUE E CORTADO NA EXIBICAO. O log de um app de video carrega titulo
-// assistido e URL de fonte, e as URLs de addon/debrid levam a chave do debrid
-// embutida no CAMINHO (ver debrid.c: "[debrid] %s -> %.60s"). Um painel na TV
-// da sala expoe isso para quem estiver na sala. Decisao: o TITULO fica (ele ja
-// esta na tela do app e e a informacao que faz o log servir para algo), a URL
-// e cortada no HOST — de "https://casa.exemplo/d/CHAVE/arquivo.mkv" sobra
-// "https://casa.exemplo/…". O host importa para diagnosticar ("qual addon
-// respondeu"), o caminho e credencial.
+// WHAT IS CUT ON DISPLAY. A video app's log carries the watched title and
+// source URLs, and the addon/debrid URLs carry the debrid key embedded in the
+// PATH (see debrid.c: "[debrid] %s -> %.60s"). A panel on the living room TV
+// exposes that to whoever is in the room. Decision: the TITLE stays (it is
+// already on the app's screen and it is the information that makes the log
+// useful for anything), the URL is cut at the HOST — from
+// "https://casa.exemplo/d/CHAVE/arquivo.mkv" what remains is
+// "https://casa.exemplo/…". The host matters for diagnosing ("which addon
+// answered"), the path is a credential.
 #ifndef NV_REGISTRO_H
 #define NV_REGISTRO_H
 #include <SDL2/SDL.h>
 
-// Caminho do arquivo para onde o app despeja stdout/stderr, ou NULL quando esta
-// compilacao nao redireciona nada. main.c usa ISTO no freopen do arranque: um
-// lugar so decide o caminho, e e o mesmo que o painel le. Sem isso os dois
-// lados combinariam "/tmp/nuvio.log" por coincidencia.
+// Path of the file where the app dumps stdout/stderr, or NULL when this build
+// redirects nothing. main.c uses THIS in the startup freopen: one place alone
+// decides the path, and it is the same one the panel reads. Without that the
+// two sides would agree on "/tmp/nuvio.log" by coincidence.
 const char *registro_arquivo(void);
 
-// 1 quando o evento foi CONSUMIDO. O chamador tem de devolver na hora — e a
-// mesma convencao das outras camadas de app.c.
+// 1 when the event was CONSUMED. The caller must return right away — it is the
+// same convention as the other layers of app.c.
 int  registro_evento(const SDL_Event *e);
 
-// Desenha por cima de TUDO. Com painel fechado e sem aviso pendente, custa um
-// teste de inteiro: nada de leitura de arquivo nem de formatacao por quadro.
+// Draws on top of EVERYTHING. With the panel closed and no pending notice, it
+// costs an integer test: no file read and no per-frame formatting.
 void registro_desenhar(void);
 
-// Abre o aviso de primeira execucao, se esta instalacao nunca o mostrou. Pode
-// ser chamada em todo quadro: a decisao acontece uma vez e fica em cache.
+// Opens the first-run notice, if this installation never showed it. Can be
+// called on every frame: the decision happens once and stays cached.
 void registro_aviso_primeira_vez(void);
 
-// 1 enquanto o painel esta aberto. app.c usa para nao pintar a interface por
-// baixo de um painel opaco.
+// 1 while the panel is open. app.c uses it so as not to paint the interface
+// under an opaque panel.
 int  registro_aberto(void);
 
 #endif

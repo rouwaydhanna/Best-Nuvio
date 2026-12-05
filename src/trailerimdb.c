@@ -16,8 +16,8 @@
 #endif
 
 #define TR_MAX 32
-// Ate quatro definicoes por titulo (o IMDb serve 1080p, 720p, 480p e SD);
-// quem le escolhe pelo teto dos Ajustes.
+// Up to four definitions per title (IMDb serves 1080p, 720p, 480p and SD); the
+// reader picks by the Settings ceiling.
 #define DEF_MAX 4
 typedef struct {
   char imdb[16];
@@ -64,7 +64,7 @@ static void caminhoDisco(const char *imdb, char *dst, unsigned tam) {
   snprintf(dst, tam, "%s/%s", pasta, imdb);
 }
 
-// Formato: linha 1 "expira nome", depois uma linha "altura url" por definicao.
+// Format: line 1 "expires name", then one "height url" line per definition.
 static int lerDisco(Entrada *e) {
   char c[600], linha[1200];
   FILE *f;
@@ -101,12 +101,12 @@ static void gravarDisco(const Entrada *e) {
 }
 
 static int valido(const Entrada *e) {
-  // Uma hora de folga: a URL nao pode vencer no meio do trailer.
+  // One hour of slack: the URL must not expire in the middle of the trailer.
   return e->respondeu && e->expira > (long)time(NULL) + 3600;
 }
 
-// Recolhe todos os MP4 de playbackURLs (uma URL por definicao) em `e`, em
-// ordem decrescente de altura. Devolve a maior altura, 0 sem MP4.
+// Collects all the MP4s from playbackURLs (one URL per definition) into `e`, in
+// descending order of height. Returns the largest height, 0 with no MP4.
 static int escolher(const char *json, Entrada *e) {
   const char *no = strstr(json, "\"node\"");
   const char *fim = json + strlen(json);
@@ -156,10 +156,10 @@ static void *buscar(void *arg) {
     "https://api.graphql.imdb.com/?query=%%7Btitle%%28id%%3A%%22%s%%22%%29%%7BprimaryVideos%%28first%%3A1%%29%%7Bedges%%7Bnode%%7Bname%%7Bvalue%%7DplaybackURLs%%7Burl%%20videoMimeType%%20videoDefinition%%7D%%7D%%7D%%7D%%7D%%7D",
     imdb);
 #ifdef __EMSCRIPTEN__
-  // SAMSUNG (#136): o navegador nao deixa por o Referer e a API nao manda
-  // CORS a um wgt — a mesma consulta vai pelo servico de recomendacoes, que
-  // devolve a resposta crua. Sem ele na build nao ha por onde (e
-  // trailerfonte_imdb_tizen ja tirou o IMDb da ordem).
+  // SAMSUNG (#136): the browser does not let the Referer through and the API does
+  // not send CORS to a wgt — the same query goes through the recommendations
+  // service, which returns the raw response. Without it in the build there is no
+  // way (and trailerfonte_imdb_tizen already took IMDb out of the order).
   (void)cabs;
   if (NV_REC_URL[0]) snprintf(consulta, sizeof consulta, "%s/v1/trailer/imdb?id=%s", NV_REC_URL, imdb);
   else consulta[0] = 0;
@@ -180,8 +180,8 @@ static void *buscar(void *arg) {
   memcpy(e->alt, lida.alt, sizeof e->alt);
   memcpy(e->url, lida.url, sizeof e->url);
   snprintf(e->nome, sizeof e->nome, "%s", lida.nome);
-  // Sem resposta: nao grava (tenta de novo na proxima abertura). Sem trailer:
-  // vale um dia. Com trailer: vale ate a assinatura vencer.
+  // No response: does not write (tries again on the next opening). No trailer:
+  // valid for a day. With a trailer: valid until the signature expires.
   e->expira = !corpo ? 0 : e->n ? expiraDe(e->url[0]) : (long)time(NULL) + 86400;
   if (corpo) gravarDisco(e);
   destrancar();
@@ -213,8 +213,8 @@ const char *trailerimdb_url(const char *imdb, const char **nome) {
   trancar();
   e = achar(imdb);
   if (e && valido(e) && e->n) {
-    // O teto dos Ajustes: a maior definicao que nao passa dele; sem nenhuma
-    // abaixo do teto, a menor que ha.
+    // The Settings ceiling: the largest definition that does not exceed it; with
+    // none below the ceiling, the smallest there is.
     int teto = ajustes_trailer_qualidade(), i, k = e->n - 1;
     for (i = 0; i < e->n; i++) if (!teto || e->alt[i] <= teto) { k = i; break; }
     r = e->url[k];

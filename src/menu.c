@@ -1,5 +1,5 @@
-// Navegacao superior: perfil a esquerda, destinos ao centro, ajustes e hora
-// a direita. O grupo central revela os rotulos ao receber foco ou hover.
+// Top navigation: profile on the left, destinations in the center, settings and time
+// on the right. The central group reveals the labels on focus or hover.
 #include "menu.h"
 #include "perfis.h"
 #include "tex_cache.h"
@@ -30,7 +30,7 @@
 #define NAV_ABRIR_MS     240.0f
 #define NAV_FECHAR_MS    170.0f
 
-// IDs legados continuam no enum. Ajustes fica fora do grupo central.
+// Legacy IDs stay in the enum. Settings stays outside the central group.
 static const MenuDestino VISIVEIS[] = {
   MENU_INICIO, MENU_BUSCAR, MENU_DESCUBRIR, MENU_BIBLIOTECA, MENU_AGENDA
 };
@@ -310,8 +310,8 @@ void menu_desenhar(Uint32 agora) {
   ajustes_acento(&ar, &ag, &ab);
   float corTinta = ajustes_acento_tinta(NULL, NULL, NULL);
 
-  // O menu de perfis toma o ponteiro inteiro. Um clique fora o fecha sem
-  // atravessar para o conteudo nem selecionar outro destino por acidente.
+  // The profile menu takes the whole pointer. A click outside closes it without
+  // passing through to the content or selecting another destination by accident.
   if (ponteiro_ativo()) {
     if (aberto) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H,
                             popupAberto ? NULL : ponteiroFora,
@@ -325,8 +325,8 @@ void menu_desenhar(Uint32 agora) {
       ponteiro_alvo(NAV_AJUSTES_X - 42, NAV_Y - 4, 84, NAV_H + 8,
                     ponteiroLinha, NULL, focoAjustes(), 0);
     } else {
-      // A margem do popup absorve o clique. No vao entre avatar e popup, o
-      // ponteiro pode passar pelo fundo sem fechar a lista antes da escolha.
+      // The popup's margin absorbs the click. In the gap between avatar and popup, the
+      // pointer can move across the background without closing the list before the choice.
       ponteiro_alvo(NAV_POP_X, NAV_POP_Y, NAV_POP_W, popupAltura(),
                     NULL, NULL, 0, 0);
       for (int i = 0; i < popupLinhas(); i++)
@@ -336,8 +336,8 @@ void menu_desenhar(Uint32 agora) {
     }
   }
 
-  // Perfil isolado a esquerda; o foco desenha um fundo leve e o menu fica
-  // ancorado sob ele, como na interface de referencia.
+  // Profile isolated on the left; focus draws a light background and the menu is
+  // anchored under it, as in the reference interface.
   if (aberto && linha == FOCO_PERFIL && !popupAberto)
     gfx_anel((GfxRect){NAV_PERFIL_X - 34, cy - 34, 68, 68},
              .5f, 3.0f, ar, ag, ab, animFoco[FOCO_PERFIL]);
@@ -346,8 +346,8 @@ void menu_desenhar(Uint32 agora) {
     gfx_anel((GfxRect){NAV_PERFIL_X - 31, cy - 31, 62, 62},
              .5f, 2.0f, ar, ag, ab, 1);
 
-  // A secao ativa e o foco usam a cor de destaque do tema. O grupo nao tem
-  // uma capsula de fundo, portanto a arte permanece aparente entre os itens.
+  // The active section and focus use the theme's accent color. The group has no
+  // background capsule, so the art remains visible between the items.
   for (int i = 0; i < nDestinos(); i++) {
     float ix = x + i * cell;
     int atual = VISIVEIS[indiceReal(i)] == destino;
@@ -363,9 +363,9 @@ void menu_desenhar(Uint32 agora) {
     int c = (int)(lum * 255.0f + .5f);
     TxtLinha t = txt_linha(TXT_BODY, ROTULOS[indiceReal(i)], c, c, c, 255);
     float contentW = NAV_ICONE + 15.0f + t.w;
-    // So revela o nome quando a celula ja tem largura para icone e texto.
-    // Durante a abertura, mostrar o texto desde o primeiro quadro fazia os
-    // rotulos se sobreporem no centro do menu.
+    // Only reveals the name when the cell is already wide enough for icon and text.
+    // During the opening, showing the text from the first frame made the
+    // labels overlap in the center of the menu.
     float labelAlpha = anim_suave(anim_clamp((cell - contentW - 4.0f) / 24.0f,
                                               0.0f, 1.0f));
     float expandedX = ix + (cell - contentW) * .5f + NAV_ICONE * .5f;

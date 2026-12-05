@@ -2,7 +2,7 @@
 #define NV_SEEKR_H
 #include "gl_compat.h"
 
-// A chave e o contador pertencem a conta logada nesta TV.
+// The key and the counter belong to the account logged in on this TV.
 int seekr_chave_configurada(void);
 int seekr_chave_pessoal_configurada(void);
 int seekr_chave_integrada(void);
@@ -10,13 +10,13 @@ int seekr_definir_chave(const char *chave); // string vazia remove; nunca expor 
 int seekr_usadas_hoje(void);
 
 void seekr_preparar(const char *imdb, long tmdb, int temporada, int episodio);
-void seekr_duracao(double segundos); // chamar so com duracao real do pipeline
-void seekr_prefetch(double segundos); // uma miniatura proxima da posicao inicial
-void seekr_bombear(void);            // upload GL, somente no fio de desenho
+void seekr_duracao(double segundos); // call only with a real pipeline duration
+void seekr_prefetch(double segundos); // a thumbnail close to the start position
+void seekr_bombear(void);            // GL upload, only on the draw thread
 int seekr_previa(double segundos, GLuint *tex, double *cueSegundos);
 void seekr_fechar(void);
 
-// Leitor WebVTT puro, usado pelo teste e pelo worker. Devolve o numero de cues.
+// Pure WebVTT reader, used by the test and by the worker. Returns the number of cues.
 typedef struct {
   double inicio, fim;
   char url[768];

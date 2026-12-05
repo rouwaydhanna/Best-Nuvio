@@ -1,4 +1,4 @@
-// Exercita o agrupamento real da folha, sem abrir janela ou acessar a rede.
+// Exercises the sheet's real grouping, without opening a window or accessing the network.
 #include "../src/faixas.c"
 #include <assert.h>
 
@@ -35,7 +35,7 @@ int main(void) {
   assert(!strcmp(grupos[3].codigo, "en") && grupos[3].total == 2);
   assert(faixaDaOpcao(1, 0) == 0 && faixaDaOpcao(1, 1) == 1);
   assert(grupoDaFaixa(0) == 1 && grupoDaFaixa(2) == 0);
-  // Uma legenda externa ativa permanece visivel mesmo fora do filtro.
+  // An active external subtitle stays visible even outside the filter.
   legExterna = 2; // primeira externa: frances
   montarGrupos();
   assert(nGrupos == 6 && !strcmp(grupos[4].codigo, "fr"));

@@ -1,20 +1,20 @@
-// Perfil e Stats: UMA TELA, sem rolagem.
+// Profile and Stats: ONE SCREEN, no scrolling.
 //
-// A versao anterior era um documento de 2180px com quatro secoes, ~49 numerais,
-// ~43 cores e sete estilos de texto. A 3 m nada daquilo se lia: tres violetas
-// quase iguais faziam tres trabalhos diferentes, o mesmo par de inteiros
-// aparecia em tres codificacoes (tiles, barra de proporcao e porcentagem) e o
-// unico texto de navegacao da tela estava em 15px, que text.c documenta como
-// tamanho de SELO e nao de leitura.
+// The previous version was a 2180px document with four sections, ~49 numerals,
+// ~43 colors and seven text styles. At 3 m none of it was readable: three nearly
+// equal violets did three different jobs, the same pair of integers
+// appeared in three encodings (tiles, proportion bar and percentage) and the
+// only navigation text on the screen was at 15px, which text.c documents as
+// a BADGE size and not a reading size.
 //
-// A regra desta tela agora e: ~7 fatos, duas paradas de foco (o calendario e a
-// lista de mais vistos), UM acento de dado (o violeta do streak e das celulas
-// acesas) e o anel de foco no acento do TEMA, como nas outras doze telas do
-// app. O que era terceira codificacao de um numero ja mostrado foi apagado, nao
-// re-estilizado.
+// The rule for this screen now is: ~7 facts, two focus stops (the calendar and the
+// most-watched list), ONE data accent (the violet of the streak and of the lit
+// cells) and the focus ring in the THEME's accent, like the other twelve screens of the
+// app. What was a third encoding of an already shown number was deleted, not
+// restyled.
 //
-// Sem rolagem nao ha PF_DOC_H, scroll, velScroll, SECAO_Y nem visivel(): todas
-// as coordenadas daqui sao a posicao final na tela de 1080.
+// With no scrolling there is no PF_DOC_H, scroll, velScroll, SECAO_Y or visivel(): all
+// the coordinates here are the final position on the 1080 screen.
 #include "perfil.h"
 #include "idioma.h"
 #include "anim.h"
@@ -31,24 +31,24 @@
 #define PF_X             ajustes_conteudo_x()
 #define PF_W            (NV_TELA_W-PF_X-NV_LEGACY_CONTENT_RIGHT)
 
-// BANDA 1: titulo da pagina, na margem de cima como em ajustes.c.
-// BANDA 2: identidade a esquerda e os quatro numeros a direita.
+// BAND 1: page title, in the top margin as in ajustes.c.
+// BAND 2: identity on the left and the four numbers on the right.
 #define PF_RESUMO_Y      196.0f
 #define PF_AVATAR        108.0f
 #define PF_NUM_N            4
-// BANDA 3: dois cabecalhos de secao e, abaixo, as duas colunas de conteudo.
+// BAND 3: two section headers and, below, the two content columns.
 #define PF_SECAO_Y       348.0f
 #define PF_CONT_Y        406.0f
 #define PF_DIR_X        (PF_X+PF_W*0.37f)
 #define PF_DIR_W        (PF_W*0.63f)
 
-// Calendario: 42px de celula e 6 linhas cobrem 31 dias com qualquer primeiro
-// dia da semana (31+6 = 37 celulas). Sem numeral dentro: a celula e cor.
+// Calendar: 42px cells and 6 rows cover 31 days with any first
+// day of the week (31+6 = 37 cells). No numeral inside: the cell is color.
 #define PF_CEL            42.0f
 #define PF_CEL_GAP        10.0f
 #define PF_CAL_PAD        28.0f
 #define PF_CAL_LINHAS      6
-#define PF_CAL_TOPO       74.0f   // topo do painel ate a 1a linha de celulas
+#define PF_CAL_TOPO       74.0f   // top of the panel to the 1st row of cells
 #define PF_CAL_W         (PF_CEL*7.0f+PF_CEL_GAP*6.0f+PF_CAL_PAD*2.0f)
 #define PF_CAL_H         (PF_CAL_TOPO+PF_CEL*PF_CAL_LINHAS \
                           +PF_CEL_GAP*(PF_CAL_LINHAS-1)+PF_CAL_PAD)
@@ -64,36 +64,36 @@
 
 #define PF_AVISO_H        54.0f
 #define PF_AVISO_Y       (NV_TELA_H-PF_AVISO_H-12.0f)
-// UMA linha de rodape, em posicao FIXA (ajustes.c:2612). Nao quatro dicas que
-// teleportam para a secao em foco.
+// ONE footer line, in a FIXED position (ajustes.c:2612). Not four hints
+// that teleport to the focused section.
 #define PF_RODAPE_Y      (PF_AVISO_Y-40.0f)
 #define PF_CONTEUDO_H    (PF_RODAPE_Y-6.0f)
 
 #define PF_SECOES          2   // 0 = calendario, 1 = mais vistos
 
-// PALETA DE TEXTO: tres niveis, e so. Os catorze cinzas anteriores colapsavam
-// em cinco faixas perceptuais de qualquer jeito.
+// TEXT PALETTE: three levels, and only that. The previous fourteen grays collapsed
+// into five perceptual bands anyway.
 #define PF_FORTE   244
 #define PF_MEDIO   206
 #define PF_FRACO   162
-// ACENTO DE DADO, um so: o numeral do streak e as celulas acesas do calendario.
-// O anel de FOCO nao usa este violeta — usa ajustes_acento(), o acento que a
-// pessoa escolheu, como nas outras telas.
+// DATA ACCENT, just one: the streak's numeral and the lit calendar cells.
+// The FOCUS ring doesn't use this violet — it uses ajustes_acento(), the accent the
+// person chose, as on the other screens.
 #define PF_AC_R   0.745f
 #define PF_AC_G   0.435f
 #define PF_AC_B   0.878f
 
-// Quatro matizes SEPARADOS entre si e do violeta da interface. A paleta antiga
-// tinha oito, quatro deles na mesma familia do acento — as pastilhas de genero
-// pareciam quatro vezes a mesma coisa.
+// Four hues SEPARATE from each other and from the interface violet. The old palette
+// had eight, four of them in the same family as the accent — the genre pills
+// looked like the same thing four times.
 static const uint32_t PALETA[PF_GEN_VIS] = {
   0x3C9FE8, 0xE8A33C, 0x4FC08D, 0xE8636F
 };
 
-// COLUNAS DE NUMERO, em fracao de PF_W: x de cada uma e a largura util dela.
-// NAO sao iguais de proposito. Com passo uniforme "39h 44min" em 56px saia
-// truncado como "39h…", e a ultima coluna cortava justamente o "no mês" que e a
-// ressalva do streak. A ultima vai ate a margem direita.
+// NUMBER COLUMNS, as a fraction of PF_W: x of each one and its usable width.
+// They are NOT equal on purpose. With a uniform step "39h 44min" in 56px came out
+// truncated as "39h…", and the last column cut off precisely the "no mês" that is the
+// streak's caveat. The last one goes to the right margin.
 static const float PF_NUM_FX[PF_NUM_N] = { 0.34f, 0.56f, 0.68f, 0.80f };
 static const float PF_NUM_FW[PF_NUM_N] = { 0.21f, 0.11f, 0.11f, 0.20f };
 
@@ -123,9 +123,9 @@ static void texto(TxtEstilo e, const char *s, int cor, float x, float y, float a
 static void corta(TxtEstilo e,const char *s,int c,float x,float y,float w,float a) {
   txt_desenhar_alpha(txt_linha_corta(e,s,c,c,c,255,w),x,y,a);
 }
-// O BRILHO DO FOCO e local, nao uma camada decorativa na tela inteira. A
-// folga usa a altura da superficie para manter a mesma leitura em cards e em
-// celulas; uma unica mancha por quadro fica dentro do limite de fill-rate.
+// THE FOCUS GLOW is local, not a decorative layer over the whole screen. The
+// slack uses the surface's height to keep the same look on cards and on
+// cells; a single blotch per frame stays within the fill-rate limit.
 static void brilhoFoco(GfxRect r, float f, float a) {
   float ar, ag, ab;
   GfxRect luz;
@@ -137,9 +137,9 @@ static void brilhoFoco(GfxRect r, float f, float a) {
            ar, ag, ab, 0.35f * f * a);
 }
 
-// Uma lista de conteudo usa superficie baixa em repouso e preenchimento de
-// realce em foco. O anel antigo deixava a linha com o mesmo cinza pesado das
-// telas legadas e, em foco, parecia um botao sem estado intermediario.
+// A content list uses a low surface at rest and a highlight fill
+// in focus. The old ring left the row in the same heavy gray as the legacy
+// screens and, in focus, looked like a button with no intermediate state.
 static int superficieLinha(GfxRect r, float raio, float f, float a) {
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
@@ -155,7 +155,7 @@ static void tempo(char *s, size_t n, int minutos) {
   if (minutos < 60) snprintf(s, n, "%d min", minutos);
   else snprintf(s, n, "%dh %02dmin", minutos / 60, minutos % 60);
 }
-// Quantos destaques cabem: a coluna da direita tem altura fixa e nao rola.
+// How many highlights fit: the right column has a fixed height and doesn't scroll.
 static int nCards(void) {
   return dados.nDestaques < PERFIL_MAX_DESTAQUES ? dados.nDestaques
                                                  : PERFIL_MAX_DESTAQUES;
@@ -173,10 +173,10 @@ int perfil_iniciar(void) {
 }
 void perfil_encerrar(void) { perfil_iniciar(); }
 void perfil_abrir(void) {
-  // Abre SEMPRE na primeira parada. Consultar `dados` aqui nao serve: a tela e
-  // aberta antes de o snapshot chegar da worker, entao nDias ainda e 0 e o foco
-  // nascia na coluna da direita. Quem corrige o estado impossivel e
-  // perfil_definir_dados, que e quem sabe o que chegou.
+  // ALWAYS opens on the first stop. Checking `dados` here doesn't work: the screen is
+  // opened before the snapshot arrives from the worker, so nDias is still 0 and the focus
+  // was born in the right column. Whoever fixes the impossible state is
+  // perfil_definir_dados, which knows what arrived.
   aberto = 1; sair = 0; escolhido = -1; item = 0; secao = 0;
   pedirAtualizar = 0;
 }
@@ -209,9 +209,9 @@ void perfil_definir_dados(const PerfilDados *d) {
     escolhido=-1;erro[0]=0;estado=PERFIL_ESTADO_CARREGANDO;return;
   }
   dados = *d;
-  // O produtor pode preencher buffers fixos ate o ultimo byte. Fechar todos
-  // aqui mantem as chamadas de texto e de textura seguras mesmo com payload
-  // truncado vindo da rede.
+  // The producer may fill fixed buffers up to the last byte. Closing all of them
+  // here keeps the text and texture calls safe even with a truncated
+  // payload coming from the network.
   dados.nome[sizeof(dados.nome)-1] = 0;
   dados.usuario[sizeof(dados.usuario)-1] = 0;
   dados.avatar[sizeof(dados.avatar)-1] = 0;
@@ -221,7 +221,7 @@ void perfil_definir_dados(const PerfilDados *d) {
   if(dados.plays<0)dados.plays=0;
   if(dados.filmes<0)dados.filmes=0;
   if(dados.episodios<0)dados.episodios=0;
-  // Calendario mensal: no maximo 31 dias, mesmo que o array tenha 42 slots.
+  // Monthly calendar: at most 31 days, even if the array has 42 slots.
   dados.nDias = limitar(dados.nDias, 0, 31);
   dados.primeiroDiaSemana = limitar(dados.primeiroDiaSemana, 0, 6);
   dados.nGeneros = limitar(dados.nGeneros, 0, PERFIL_MAX_GENEROS);
@@ -244,9 +244,9 @@ void perfil_definir_dados(const PerfilDados *d) {
   dia=limitar(dia,0,dados.nDias?dados.nDias-1:0);
   if(!temDados)secao=0;
   if (item >= nCards()) item = nCards() ? nCards() - 1 : 0;
-  // Uma parada so existe se tiver filho focavel. Sem calendario o foco cai nos
-  // cards; sem cards ele volta para o calendario. (Na tela antiga as secoes 0 e
-  // 3 nao tinham filho nenhum: focar nelas so mexia um ponto de 14px.)
+  // A stop only exists if it has a focusable child. Without a calendar the focus falls on the
+  // cards; without cards it goes back to the calendar. (On the old screen sections 0 and
+  // 3 had no child at all: focusing on them only moved a 14px dot.)
   if (secao == 0 && dados.nDias == 0 && nCards() > 0) secao = 1;
   if (secao == 1 && nCards() == 0) secao = 0;
 }
@@ -270,10 +270,10 @@ void perfil_evento(const SDL_Event *e) {
     return;
   }
   if (!temDados) return;
-  // DUAS paradas de verdade, lado a lado: o calendario a esquerda e a lista de
-  // mais vistos a direita. Esquerda/direita troca de coluna quando a coluna
-  // atual acaba; dentro do calendario as setas andam dia a dia, com
-  // continuidade entre semanas.
+  // TWO real stops, side by side: the calendar on the left and the list of
+  // most-watched on the right. Left/right switches column when the current column
+  // ends; inside the calendar the arrows move day by day, with
+  // continuity between weeks.
   if (secao == 0 && dados.nDias > 0) {
     if (k==SDLK_LEFT)  { if (dia>0) { dia--; return; } perfil_fechar(); return; }
     if (k==SDLK_RIGHT) { if (dia+1<dados.nDias) { dia++; return; }
@@ -311,8 +311,8 @@ void perfil_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// Cabecalho de SECAO no padrao da casa: TXT_HEADLINE, sem ponto violeta e sem
-// dica de navegacao pendurada (ajustes.c:2578, detail.c:3115).
+// SECTION header in the house standard: TXT_HEADLINE, no violet dot and no
+// navigation hint dangling off it (ajustes.c:2578, detail.c:3115).
 static void tituloSecao(const char *s, float x, float a) {
   texto(TXT_HEADLINE, s, PF_MEDIO, x, PF_SECAO_Y, a);
 }
@@ -320,8 +320,8 @@ static void tituloSecao(const char *s, float x, float a) {
 static void tituloPagina(float a) {
   TxtLinha t = txt_linha(TXT_TITULO1, "Perfil e Stats", PF_FORTE, PF_FORTE, PF_FORTE, 255);
   txt_desenhar_alpha(t, PF_X, NV_MARGEM_Y, a);
-  // O periodo fica AO LADO do titulo, alinhado pela base, como a linha de
-  // contexto dos Ajustes: e rotulo do recorte, nao um dado a mais.
+  // The period sits BESIDE the title, aligned at the baseline, like the Settings'
+  // context line: it's the label of the cut, not one more piece of data.
   if (dados.periodo[0]) {
     TxtLinha p = txt_linha(TXT_CAPTION, dados.periodo, PF_FRACO, PF_FRACO, PF_FRACO, 255);
     txt_desenhar_alpha(p, PF_X + PF_W - p.w,
@@ -329,9 +329,9 @@ static void tituloPagina(float a) {
   }
 }
 
-// Esqueleto: os MESMOS retangulos, nas MESMAS coordenadas do conteudo real, em
-// NV_COR_ESQUELETO. O anterior punha blocos em 144/214/342 e nada aparecia ali,
-// entao a tela inteira saltava quando o dado chegava.
+// Skeleton: the SAME rectangles, at the SAME coordinates as the real content, in
+// NV_COR_ESQUELETO. The previous one put blocks at 144/214/342 and nothing appeared there,
+// so the whole screen jumped when the data arrived.
 static void desenharLoading(Uint32 agora, float a) {
   float pulso = ajustes_animacoes_reduzidas()?.55f:.48f+.12f*sinf((float)agora*.004f);
   float p = pulso * a;
@@ -380,18 +380,18 @@ static void desenharVazio(float a) {
   corta(TXT_TITULO2, titulo, PF_FORTE, PF_X, 248, PF_W*.72f, a);
   txt_bloco(TXT_BODY, corpo, PF_MEDIO, PF_MEDIO, PF_MEDIO,
             PF_X, 340, 840, NV_LD_BODY, a, 3);
-  // Botao unico da tela, sempre em foco: preenchido na cor de realce com
-  // texto pela regra do tema, com brilho curto e sem anel.
+  // The screen's single button, always in focus: filled in the highlight color with
+  // text by the theme's rule, with a short glow and no ring.
   { float ar,ag,ab; ajustes_acento(&ar,&ag,&ab);
     brilhoFoco(btn,1.0f,a);
     gfx_cor(btn,NV_RAIO_PILL,ar,ag,ab,a); }
   texto(TXT_DET_BOTAO,"OK · Tentar novamente",ajustes_tinta_foco(),PF_X+28,472,a);
 }
 
-// Banda 2: quem e (esquerda) e os QUATRO numeros que sobraram (direita).
-// Todos no MESMO estilo — antes o total assistido usava TXT_TITULO1 (76), o
-// streak usava TXT_TITULO1 tambem e os contadores TXT_TITULO2 (56), maior que
-// os cabecalhos de secao.
+// Band 2: who it is (left) and the FOUR numbers that remained (right).
+// All in the SAME style — before, the total watched used TXT_TITULO1 (76), the
+// streak used TXT_TITULO1 too and the counters TXT_TITULO2 (56), larger than
+// the section headers.
 static void desenharResumo(float a) {
   char b[64], t[64];
   const char *rot[PF_NUM_N];
@@ -431,8 +431,8 @@ static void desenharResumo(float a) {
 
   for (int i=0;i<PF_NUM_N;i++) {
     float x = PF_X + PF_W*PF_NUM_FX[i], w = PF_W*PF_NUM_FW[i];
-    // O UNICO numeral com acento e o streak — a promessa de "um violeta, e so
-    // em dado" se cumpre aqui e nas celulas acesas do calendario.
+    // The ONLY numeral with an accent is the streak — the promise of "one violet, and only
+    // on data" is kept here and in the lit calendar cells.
     if (i==3) txt_desenhar_alpha(
         txt_linha_corta(TXT_TITULO2,val[i],(int)(PF_AC_R*255),(int)(PF_AC_G*255),
                         (int)(PF_AC_B*255),255,w),x,PF_RESUMO_Y,a);
@@ -449,8 +449,8 @@ static void desenharAtividade(float a) {
   char b[96];
 
   tituloSecao("Ritmo de atividade", PF_X, a);
-  // A grade e uma superficie de leitura, nao um painel cinza legado. O
-  // contraste vem das celulas e do foco, por isso a base fica fria e baixa.
+  // The grid is a reading surface, not a legacy gray panel. The
+  // contrast comes from the cells and the focus, so the base stays cool and low.
   gfx_cor(painel,NV_RAIO_CARD,0.10f,0.11f,0.13f,.96f*a);
   for(int c=0;c<7;c++) {
     TxtLinha l=txt_linha(TXT_CAPTION,diasSem[c],PF_FRACO,PF_FRACO,PF_FRACO,255);
@@ -462,9 +462,9 @@ static void desenharAtividade(float a) {
     int p=dados.primeiroDiaSemana+i, col=p%7, lin=p/7;
     GfxRect c={x0+col*(PF_CEL+PF_CEL_GAP),y0+lin*(PF_CEL+PF_CEL_GAP),PF_CEL,PF_CEL};
     if(lin>=PF_CAL_LINHAS) break;
-    // DUAS intensidades, nao cinco. O dia selecionado abandona o violeta de
-    // dado e usa o realce do tema, igual ao foco de uma linha; a escala de 6%
-    // cabe no espaco de 10px entre celulas e torna a selecao legivel de longe.
+    // TWO intensities, not five. The selected day abandons the data violet
+    // and uses the theme's highlight, like the focus of a row; the 6% scale
+    // fits in the 10px gap between cells and makes the selection legible from afar.
     { float f = i == dia ? focoCal : 0.0f;
       float esc = 1.0f + 0.06f * f;
       GfxRect dc = { c.x - c.w * (esc - 1.0f) * 0.5f,
@@ -494,9 +494,9 @@ static void desenharAtividade(float a) {
   corta(TXT_CAPTION,b,PF_FRACO,PF_X,PF_CAL_LEG_Y+NV_LD_CAPTION,PF_CAL_W,a);
 }
 
-// Generos: SO as pastilhas, em duas linhas de duas. A faixa proporcional de
-// oito cores que ficava acima delas dizia a mesma coisa pior, e quatro das oito
-// cores eram o mesmo violeta da interface.
+// Genres: ONLY the pills, in two rows of two. The eight-color proportional strip
+// that sat above them said the same thing worse, and four of the eight
+// colors were the same interface violet.
 static void desenharGeneros(float a) {
   int n = dados.nGeneros < PF_GEN_VIS ? dados.nGeneros : PF_GEN_VIS;
   float w = PF_W*0.36f*.5f;
@@ -507,10 +507,10 @@ static void desenharGeneros(float a) {
     char rot[80];
     rgb(dados.generos[i].cor?dados.generos[i].cor:PALETA[i],&r,&g,&bl);
     gfx_cor((GfxRect){xx,yy+6,14,14},NV_RAIO_BADGE,r,g,bl,a);
-    // i18n NO NOME, ANTES DE COMPOR. A tradução acontece dentro de txt_linha,
-    // sobre a string INTEIRA — e "Comédia · 32" nunca casa com chave nenhuma.
-    // Era o defeito da foto 06-profile.png: a tela toda em inglês com
-    // "Comédia", "Mistério" e "Terror" no meio. Mesma família do commit 81216de.
+    // i18n ON THE NAME, BEFORE COMPOSING. The translation happens inside txt_linha,
+    // on the WHOLE string — and "Comédia · 32" never matches any key.
+    // It was the defect in photo 06-profile.png: the whole screen in English with
+    // "Comédia", "Mistério" and "Terror" in the middle. Same family as commit 81216de.
     snprintf(rot,sizeof(rot),"%s · %d",i18n(dados.generos[i].nome),
              dados.generos[i].quantidade);
     corta(TXT_CAPTION,rot,PF_MEDIO,xx+26,yy,w-46,a);
@@ -533,9 +533,9 @@ static void desenharDestaques(float a) {
                                                   :dados.destaques[i].poster;
     GLuint tex=art[0]?tex_obter_larg(art,mini.w):0;
     char linha[200];
-    // O foco agora e a propria superficie, nao uma borda azul em volta do
-    // cinza antigo. A tinta acompanha a mola para nunca piscar claro sobre
-    // claro no meio da transicao.
+    // The focus is now the surface itself, not a blue border around the
+    // old gray. The tint follows the spring so it never flashes light on light
+    // in the middle of the transition.
     int tintaTitulo = superficieLinha(r,NV_RAIO_CARD,f,a);
     int tintaMeta = f > 0.5f ? ajustes_tinta_foco2() : PF_FRACO;
     if(tex){gfx_tex_aspect_atual=tex_aspecto(art);
@@ -544,11 +544,11 @@ static void desenharDestaques(float a) {
     else gfx_cor(mini,NV_RAIO_CARD,NV_COR_ESQUELETO_R,NV_COR_ESQUELETO_G,
                  NV_COR_ESQUELETO_B,a);
     corta(TXT_CALLOUT,dados.destaques[i].titulo,tintaTitulo,tx0,r.y+30,tw,a);
-    // UMA linha de apoio, nao duas encavaladas (as duas anteriores ficavam a 25px
-    // uma da outra contra NV_LD_CAPTION 29 — entrelinha NEGATIVA — e a de baixo
-    // ainda estourava o card). O "#N" do ranking saiu: a ordem da lista JA e a
-    // posicao. A duracao saiu junto: ela e plays x runtime, o mesmo numero ao
-    // lado outra vez, e era o que fazia a linha precisar de corte.
+    // ONE line of support, not two overlapping ones (the previous two were 25px
+    // from each other against NV_LD_CAPTION 29 — NEGATIVE leading — and the lower one
+    // still overflowed the card). The ranking's "#N" is gone: the list's order IS
+    // the position. The duration went with it: it's plays x runtime, the same number
+    // beside it again, and it was what made the line need truncation.
     snprintf(linha,sizeof linha,i18n("%d reproduções"),dados.destaques[i].plays);
     if(dados.destaques[i].detalhe[0]) {
       char junto[240];
@@ -563,10 +563,10 @@ void perfil_desenhar(Uint32 agora) {
   float a=entrada;
   gfx_cor((GfxRect){0,0,NV_TELA_W,NV_TELA_H},0,
           NV_COR_FUNDO_R,NV_COR_FUNDO_G,NV_COR_FUNDO_B,a);
-  // UM recorte, aberto aqui e fechado aqui. A versao anterior chamava
-  // gfx_sem_recorte() no fim dos destaques, o que DESLIGA a tesoura em vez de
-  // devolver o recorte externo — so nao dava defeito porque era o ultimo
-  // desenho da tela.
+  // ONE clip, opened here and closed here. The previous version called
+  // gfx_sem_recorte() at the end of the highlights, which TURNS OFF the scissor instead of
+  // restoring the outer clip — it only caused no defect because it was the last
+  // drawing on the screen.
   gfx_recorte(0,0,NV_TELA_W,PF_CONTEUDO_H);
   if(carregando && !temDados) desenharLoading(agora,a);
   else if(!temDados) desenharVazio(a);

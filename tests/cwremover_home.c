@@ -1,16 +1,16 @@
-// A HOME REMONTA NO MESMO QUADRO em que "Tirar de Continuar assistindo" tira o
-// card. Metade de tests/cwremover.sh; a outra (fileira publicada e refacao)
-// esta em tests/cwremover.c.
+// THE HOME REASSEMBLES IN THE SAME FRAME in which "Remove from Continue
+// watching" removes the card. Half of tests/cwremover.sh; the other half
+// (published row and redo) is in tests/cwremover.c.
 //
-// O DEFEITO MEDIDO AQUI (22/09): sincronizarFileiras ganhou na 1.4 um guarda
-// curto por contadores (cat_revisao, fil_revisao, col_revisao, numero de
-// fileiras). A remocao encolhia a janela sem subir nenhum deles, e a home
-// seguia com n=3 numa fileira que ja era n=2: o card tirado era coberto pelo
-// vizinho, o ultimo aparecia duas vezes (o slot orfao) e so a proxima
-// republicacao acertava. Sem janela, rede ou TV: inclui src/home.c direto,
-// como tests/fimfileira.c.
+// THE DEFECT MEASURED HERE (22/09): sincronizarFileiras got a short guard by
+// counters in 1.4 (cat_revisao, fil_revisao, col_revisao, number of rows). The
+// removal shrank the window without raising any of them, and the home carried
+// on with n=3 on a row that was already n=2: the removed card was covered by
+// its neighbor, the last one appeared twice (the orphan slot) and only the next
+// republication got it right. No window, network or TV: includes src/home.c
+// directly, like tests/fimfileira.c.
 #include <assert.h>
-// Duples do cache de arte do Codex (mesmos de tests/home_layout.c).
+// Codex art cache doubles (same as tests/home_layout.c).
 void cachearte_marcar_grupo(int grupo, const char *url, int variante, int essencial, int emUso) {
   (void)grupo; (void)url; (void)variante; (void)essencial; (void)emUso; }
 void cachearte_limpar_referencias_grupo(int grupo) { (void)grupo; }
@@ -27,7 +27,8 @@ char *dados_caminho(char *dst, unsigned tam, const char *nome) {
 }
 int   dados_apagar(const char *nome) { (void)nome; return 1; }
 void  dados_marcar_sujo(int leve) { (void)leve; }
-// ajustes_aplicar_blob (abaixo) fala com linguas.c; nada disso entra na regra.
+// ajustes_aplicar_blob (below) talks to linguas.c; none of that is part of the
+// rule.
 const char *ling_legenda(void) { return ""; }
 const char *ling_audio(void) { return ""; }
 int ling_favoritos_mascara(void) { return 0; }
@@ -71,8 +72,8 @@ int main(void) {
   const Fileira *cw, *lista;
   int i;
   fil_definir_limite(FIL_LIMITE_MAX);
-  // A fileira de retomada vem LIGADA do perfil; sem arquivo de ajustes o
-  // padrao deste binario a desliga, e a home nem a montaria.
+  // The resume row comes ON from the profile; without a settings file this
+  // binary's default turns it off, and the home wouldn't even assemble it.
   ajustes_aplicar_blob("{\"continueWatchingEnabled\":true}");
   for (i = 0; i < 5; i++) {
     snprintf(it[i].imdb, sizeof it[i].imdb, "tt%d", i);
@@ -93,8 +94,8 @@ int main(void) {
   cw = naHome("continue_watching");
   assert(cw && cw->n == 3);
 
-  // O gesto: a mesma chamada que desc_tirar_continuar faz (ctxmenu.c), e UM
-  // quadro de home_atualizar depois — o quadro em que o menu fecha.
+  // The gesture: the same call desc_tirar_continuar makes (ctxmenu.c), and ONE
+  // home_atualizar frame later — the frame in which the menu closes.
   assert(cat_tirar_continuar("tt1") == 1);
   quadro();
   cw = naHome("continue_watching");
@@ -110,7 +111,7 @@ int main(void) {
   assert(!strcmp(card(lista, 0), "tt3") && !strcmp(card(lista, 1), "tt4"));
   puts("ok  home remonta no mesmo quadro: tt1 fora, sem card repetido, lista intacta");
 
-  // O ULTIMO card: a fileira sai da home, nao fica um cabecalho vazio.
+  // The LAST card: the row leaves the home, no empty header is left.
   assert(cat_tirar_continuar("tt0") == 1 && cat_tirar_continuar("tt2") == 1);
   quadro();
   assert(!naHome("continue_watching"));

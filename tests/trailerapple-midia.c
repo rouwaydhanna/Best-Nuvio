@@ -1,9 +1,9 @@
-// Escolha da variante de MIDIA da Samsung (trailerapple.c, varianteMidia),
-// sem rede e sem TV. O master abaixo imita o da Apple nos pontos que importam:
-// tres pathways de CDN com as mesmas variantes, hvc1 mais largo que o avc1,
-// Dolby Vision, uma URI relativa e o grupo de I-frames. O motor HLS da Samsung
-// travava com o master inteiro (ver o comentario de varianteMidia); aqui se
-// prova que o <video> recebe UMA playlist de midia avc1, absoluta, no teto.
+// Choice of Samsung's MEDIA variant (trailerapple.c, varianteMidia), without
+// network and without a TV. The master below imitates Apple's in the points that
+// matter: three CDN pathways with the same variants, hvc1 wider than avc1, Dolby
+// Vision, a relative URI and the I-frames group. Samsung's HLS engine hung with
+// the whole master (see varianteMidia's comment); here it is proved that the
+// <video> receives ONE avc1 media playlist, absolute, at the ceiling.
 #define __EMSCRIPTEN__ 1
 #define static
 #include "../src/trailerapple.c"

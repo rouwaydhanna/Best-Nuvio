@@ -3,13 +3,13 @@
 #include "anim.h"
 #include "text.h"
 
-// Superficie de repouso do primario: o cinza do painel flutuante (0.055/0.058/
-// 0.068) um degrau acima, tingido para o azul do mesmo jeito. Nunca #000 nem
-// cinza neutro puro — sobre o painel translucido o neutro puro sai esverdeado.
+// Resting surface of the primary: the floating panel's gray (0.055/0.058/
+// 0.068) one step above, tinted toward blue the same way. Never #000 nor
+// pure neutral gray — over the translucent panel pure neutral comes out greenish.
 #define BT_REP_R 0.14f
 #define BT_REP_G 0.15f
 #define BT_REP_B 0.17f
-// Texto em repouso: 235, o mesmo dos selos (badges.h). 255 sobre 0.15 vibra.
+// Resting text: 235, the same as the seals (badges.h). 255 over 0.15 vibrates.
 #define BT_TEXTO_REP 235
 
 void botao_luz(GfxRect r, float foco, float a) {
@@ -17,8 +17,8 @@ void botao_luz(GfxRect r, float foco, float a) {
   GfxRect luz;
   if (foco < 0.01f) return;
   ajustes_acento(&fr, &fg, &fb);
-  // 0,9x a altura de folga em cada lado e alpha 0,35 x mola: a luz da pilula
-  // em foco do menu lateral, copiada e nao reinterpretada.
+  // 0.9x the height of slack on each side and alpha 0.35 x spring: the light of the
+  // focused pill of the side menu, copied and not reinterpreted.
   luz.x = r.x - r.h * 0.9f; luz.y = r.y - r.h * 0.9f;
   luz.w = r.w + r.h * 1.8f; luz.h = r.h * 2.8f;
   gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, fr, fg, fb, 0.35f * foco * a);
@@ -53,12 +53,12 @@ void botao_pilula(GfxRect r, const char *rotulo, const char *icone,
     botao_superficie(r, foco, a);
   } else {
     botao_luz(r, foco, a);
-    // O miolo so existe na medida do foco; em repouso e o contorno. A
-    // espessura do anel esta em fracao da ALTURA (o SDF normaliza por ela):
-    // 1,5 px em 56 px.
-    // (23/09) Em repouso tambem ha miolo: a superficie escura dos circulares
-    // vizinhos (BT_REP), um pouco translucida. So contorno sumia sobre arte
-    // clara e colorida — "Play from beginning" ilegivel sobre o One Piece.
+    // The core only exists to the extent of the focus; at rest it is the outline. The
+    // ring thickness is a fraction of the HEIGHT (the SDF normalizes by it):
+    // 1.5 px in 56 px.
+    // (23/09) At rest there is also a core: the dark surface of the neighboring
+    // circular ones (BT_REP), a little translucent. Outline only vanished over
+    // light, colorful art — "Play from beginning" illegible over One Piece.
     gfx_cor(r, raio, anim_mistura(BT_REP_R, fr, foco),
             anim_mistura(BT_REP_G, fg, foco), anim_mistura(BT_REP_B, fb, foco),
             (0.82f + 0.18f * foco) * a);
@@ -81,7 +81,7 @@ void botao_pilula(GfxRect r, const char *rotulo, const char *icone,
 void botao_disco(GfxRect r, const char *icone, float foco, float a) {
   float fr, fg, fb, ti = ajustes_acento_tinta(&fr, &fg, &fb);
   float ic = foco >= 0.5f ? ti : 1.0f;
-  // O glifo mede um terco do disco — proporcao medida no aparelho (detail.h,
+  // The glyph measures a third of the disc — proportion measured on the device (detail.h,
   // NV_DETW2_CIRC_GLIFO).
   float g = r.w * 0.333f;
   GfxRect ig = { r.x + (r.w - g) * 0.5f, r.y + (r.h - g) * 0.5f, g, g };

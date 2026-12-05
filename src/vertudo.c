@@ -18,21 +18,21 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-// MEDIDAS do web (catalogSeeAllScreen, .seeall-card): cartaz de 248 de largura
-// e raio 12. A 1920 cabem 5 colunas com o gutter da tela dos dois lados.
+// MEASUREMENTS from the web (catalogSeeAllScreen, .seeall-card): poster 248 wide
+// and radius 12. At 1920, 5 columns fit with the screen gutter on both sides.
 #define VT_COLS      (timeline ? 1 : 5)
 #define VT_CARD_W  248.0f
 #define VT_CARD_H  (timeline ? 236.0f : VT_CARD_W * 1.5f)
 #define VT_GAP_X    16.0f                 // .seeall-grid: gap 20px 16px
-#define VT_GAP_Y    (20.0f + 40.0f)       // gap + a linha de titulo sob o cartaz
+#define VT_GAP_Y    (20.0f + 40.0f)       // gap + the title line under the poster
 #define VT_TOPO    (collection ? 332.0f : 244.0f)
 
-// PAINEL DE DETALHE, a direita. Medidas do web (.seeall-detail), que as ancora
-// explicitamente na tela real de 1920x1080: top 170, right 104, largura 336.
+// DETAIL PANEL, on the right. Measurements from the web (.seeall-detail), which anchors it
+// explicitly to the real 1920x1080 screen: top 170, right 104, width 336.
 //
-// FIXO e nao rolando junto: o proprio CSS registra que `position: sticky` nao
-// existe no Chromium 53 da TV e que sem `fixed` o painel sumia assim que o dono
-// descia. Aqui nao ha fluxo nenhum — ele so nao recebe scrollY.
+// FIXED and not scrolling along: the CSS itself notes that `position: sticky` doesn't
+// exist in the TV's Chromium 53 and that without `fixed` the panel vanished as soon as the owner
+// scrolled down. Here there is no flow at all — it simply doesn't receive scrollY.
 #define VT_PAN_W   336.0f
 #define VT_PAN_X   (NV_TELA_W - 104.0f - VT_PAN_W)
 #define VT_PAN_Y   VT_TOPO
@@ -52,26 +52,26 @@ static char expId[64];
 static char expTitulo[160];
 static Uint32 expDesde;
 static float expAbre;
-// A fonte escolhida NAO TEM ENDERECO ainda: o addon dela nao esta instalado
-// nesta TV, ou a sonda de manifesto ainda nao respondeu. Ver openSource.
+// The chosen source HAS NO ADDRESS yet: its addon isn't installed
+// on this TV, or the manifest probe hasn't responded yet. See openSource.
 static int semFonte;
 static int grupo(const char *nome) {
   return collection && !strcmp(collection->group, nome);
 }
 static void corColecao(float *r,float *g,float *b) {
   col_cor(collection,r,g,b);
-  // Serviços preservam sua marca. Famílias editoriais sem marca própria usam
-  // cor apenas em seleção/estado, mantendo as superfícies neutras.
+  // Services keep their brand. Editorial families without a brand of their own use
+  // color only for selection/state, keeping the surfaces neutral.
   if (grupo("Genres")) {*r=.075f;*g=.34f;*b=.285f;}
   else if (grupo("Themes")) {*r=.34f;*g=.13f;*b=.38f;}
   else if (grupo("Film Collections") || grupo("TV Collections"))
     {*r=.12f;*g=.27f;*b=.40f;}
 }
 
-// As abas de fonte pertencem ao mesmo fluxo de selecao da folha de fontes.
-// Mantem o acento reconhecivel, mas o mistura ao fundo para nao virar uma
-// faixa azul/branca solta sobre a arte. A excecao para tons quase brancos
-// preserva a leitura da tinta escura nos temas Branco e Grafite.
+// The source tabs belong to the same selection flow as the sources sheet.
+// Keeps the accent recognizable, but blends it into the background so it doesn't become
+// a loose blue/white strip over the artwork. The exception for near-white tones
+// preserves the readability of the dark ink in the White and Graphite themes.
 static void corFocoFonte(float *r, float *g, float *b) {
   float ar, ag, ab, k = 0.74f;
   ajustes_acento(&ar, &ag, &ab);
@@ -118,12 +118,12 @@ static int yearOf(const CatItem *it) {
   return 9999;
 }
 static int viewItem(int i,CatItem *out) {return desc_vertudo_item(timeline&&i<orderN?order[i]:i,out);}
-// O ENDERECO DA FONTE, que pode nao existir ainda.
+// THE SOURCE ADDRESS, which may not exist yet.
 //
-// Uma pasta que veio da CONTA guarda o addonId (o "id" do manifesto) e, muitas
-// vezes, nenhuma URL: quem resolve e o mapa de addons, e ele so conhece o id
-// depois que a sonda leu o manifesto daquele addon. Uma pasta que veio do
-// PACOTE ja traz a base escrita.
+// A folder that came from the ACCOUNT stores the addonId (the manifest's "id") and,
+// often, no URL: what resolves it is the addon map, and it only knows the id
+// after the probe has read that addon's manifest. A folder that came from the
+// PACKAGE already carries the written base.
 static const char *baseDaFonte(const ColSource *s) {
   if (s->base[0]) return s->base;
   return s->addonId[0] ? addons_base_por_id(s->addonId) : "";
@@ -136,11 +136,11 @@ static void openSource(void) {
   ranked=strstr(s->catId,"top100")||strstr(s->catId,"top250")||strstr(s->catId,"top10");
   foco=0;scrollY=velY=0;orderN=-1;
   expFoco=-1;expId[0]=expTitulo[0]=0;expDesde=0;expAbre=0;
-  // FONTE NAO-ADDON (issue #44): "tmdb"/"trakt" vinda do site. Nao tem base
-  // de catalogo — o conteudo e pedido direto ao servico pelo
-  // desc_vertudo_fonte. "Sem fonte" aqui quer dizer servico nao configurado
-  // nesta TV (sem chave do TMDB / sem client id do Trakt), nao addon
-  // faltando.
+  // NON-ADDON SOURCE (issue #44): "tmdb"/"trakt" coming from the site. It has no catalog
+  // base — the content is requested directly from the service by
+  // desc_vertudo_fonte. "No source" here means service not configured
+  // on this TV (no TMDB key / no Trakt client id), not a missing
+  // addon.
   if (s->prov[0]) {
     semFonte = !strcmp(s->prov,"tmdb") ? !desc_chave_tmdb()[0]
                                       : !nuvem_trakt_cliente()[0];
@@ -154,14 +154,14 @@ static void openSource(void) {
     desc_vertudo_fonte(s);
     return;
   }
-  // BASE VAZIA NAO VIRA PEDIDO.
+  // AN EMPTY BASE DOESN'T BECOME A REQUEST.
   //
-  // desc_vertudo_filtro so recusa ponteiro NULO, e `base` e um vetor dentro da
-  // ColSource — nunca nulo, as vezes vazio. Com ele vazio a URL montada virava
-  // "/catalog/movie/<id>.json", um caminho RELATIVO: no Tizen o XHR resolve
-  // isso contra a origem do proprio widget, a resposta e o index.html e nada
-  // decodifica. O resultado na tela era a colecao abrindo sem um unico cartaz e
-  // sem explicacao (issue #10). Agora a tela DIZ o que falta.
+  // desc_vertudo_filtro only refuses a NULL pointer, and `base` is an array inside
+  // ColSource — never null, sometimes empty. With it empty the built URL became
+  // "/catalog/movie/<id>.json", a RELATIVE path: on Tizen the XHR resolves
+  // that against the widget's own origin, the response is index.html and nothing
+  // decodes. The result on screen was the collection opening without a single poster and
+  // with no explanation (issue #10). Now the screen SAYS what is missing.
   semFonte = !base[0];
   if (semFonte) {
     printf("[vertudo] fonte sem endereco: addonId=\"%s\" cat=%s/%s\n",
@@ -178,9 +178,9 @@ void vertudo_colecao(const ColFolder *folder) {
   memset(tabAnim, 0, sizeof tabAnim);
   collection=folder;source=tabCursor=0;tabFocus=folder->nSources>1;aberta=1;pedAbrir=-1;
   timeline=!strcmp(folder->group,"Directors");
-  // COMECAR NA PRIMEIRA FONTE QUE TEM ENDERECO, e nao teimosamente na fonte 0.
-  // Numa pasta com varias abas e comum que so parte dos addons esteja instalada
-  // aqui; abrir na aba morta faz a pasta inteira parecer vazia.
+  // START ON THE FIRST SOURCE THAT HAS AN ADDRESS, and not stubbornly on source 0.
+  // In a folder with several tabs it's common for only some of the addons to be installed
+  // here; opening on the dead tab makes the whole folder look empty.
   for (i = 0; i < folder->nSources; i++)
     if (folder->sources[i].prov[0] || baseDaFonte(&folder->sources[i])[0])
       { source = tabCursor = i; break; }
@@ -231,32 +231,32 @@ void vertudo_evento(const SDL_Event *e) {
                              else foco = n - 1; }
   else if (k == SDLK_UP) { if (foco >= VT_COLS) foco -= VT_COLS; }
   else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-    // O item da grade NAO esta no catalogo global — ele veio de uma pagina que
-    // so esta tela leu. Entra por cat_acrescentar para que a tela de titulo
-    // possa abri-lo por indice, que e como todo o app trabalha.
+    // The grid item is NOT in the global catalog — it came from a page that
+    // only this screen read. It enters via cat_acrescentar so that the title screen
+    // can open it by index, which is how the whole app works.
     CatItem it;
     if (viewItem(foco, &it)) {
-      // Fontes de colecao diferentes podem entregar o mesmo arco por IMDb ou
-      // TMDB. Aplique o mapa antes de escolher entre abrir e resolver o ID.
+      // Different collection sources may deliver the same arc by IMDb or
+      // TMDB. Apply the map before choosing between opening and resolving the ID.
       seriealias_aplicar(&it);
-      // Item de fonte TMDB (issue #44): o id e "tmdb:<n>", nao imdb. Quem
-      // resolve e o caminho sob-demanda ja usado pela filmografia de elenco:
-      // external_ids -> imdb -> meta do Cinemeta -> cat_acrescentar, e o
-      // desc_titulo_pronto do loop principal abre o detalhe.
-      // A antologia ja veio com card, arte e ID da serie principal. Resolver
-      // o tmdb: do arco de novo descarta essa identidade e pode nao abrir nada.
+      // TMDB source item (issue #44): the id is "tmdb:<n>", not imdb. What
+      // resolves it is the on-demand path already used by the cast filmography:
+      // external_ids -> imdb -> Cinemeta meta -> cat_acrescentar, and the
+      // main loop's desc_titulo_pronto opens the detail.
+      // The anthology already came with card, artwork and the main series' ID. Resolving
+      // the arc's tmdb: again discards that identity and may open nothing.
       if (!strncmp(it.imdb, "tmdb:", 5) && !it.imdbFonte[0]) {
         desc_pedir_titulo_tmdb(atol(it.imdb + 5),
                                !strcmp(it.tipo, "series") ? "tv" : "movie");
       } else {
         int idx = it.imdb[0] ? cat_indice_por_imdb(it.imdb) : -1;
         if (idx < 0) idx = cat_acrescentar(&it);
-        if (idx >= 0) pedAbrir = idx; // conserva a lista e a posição ao voltar
+        if (idx >= 0) pedAbrir = idx; // keeps the list and the position when going back
       }
     }
   }
-  // Chegando perto do fim, pede a proxima pagina. Antes de o dono ver o vazio,
-  // e nao quando ele ja esta olhando para ele.
+  // Nearing the end, requests the next page. Before the owner sees the emptiness,
+  // and not when he is already looking at it.
   if (foco >= n - VT_COLS * 2) desc_vertudo_mais();
 }
 
@@ -265,11 +265,11 @@ void vertudo_atualizar(float dt, Uint32 agora) {
   int n = nItens(), linhas;
   anim = anim_mola(anim, aberta ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
   if (!aberta) return;
-  // A SONDA PODE CHEGAR DEPOIS DA TELA. Enquanto a fonte nao tem endereco,
-  // reconferir por quadro custa uma varredura de poucas strings (addons_n e
-  // dezenas, nao milhares) e SO acontece no estado de erro — assim a colecao se
-  // preenche sozinha quando o manifesto responde, em vez de exigir sair e
-  // entrar de novo.
+  // THE PROBE MAY ARRIVE AFTER THE SCREEN. While the source has no address,
+  // rechecking per frame costs a scan of a few strings (addons_n is
+  // dozens, not thousands) and ONLY happens in the error state — so the collection
+  // fills in by itself when the manifest responds, instead of requiring leaving and
+  // entering again.
   if (semFonte && collection) {
     const ColSource *s = &collection->sources[source];
     if (baseDaFonte(s)[0]) openSource();
@@ -298,15 +298,15 @@ void vertudo_atualizar(float dt, Uint32 agora) {
         snprintf(expTitulo,sizeof expTitulo,"%s",it.titulo);
         expDesde=agora; expAbre=0;
       }
-      // A transição começa quando o backdrop está pronto, sem apagar a arte
-      // da coleção enquanto a rede ainda responde.
+      // The transition starts when the backdrop is ready, without erasing the collection's
+      // artwork while the network is still responding.
       if (agora-expDesde >= (Uint32)(ajustes_expandir_poster_atraso()*1000.0f)
           && tex_obter_hero(it.backdrop))
         expAbre=ajustes_animacoes_reduzidas()?1.0f:
                 anim_mola(expAbre,1.0f,dt,NV_MOLA_TELA);
     } }
   linhas = (n + VT_COLS - 1) / VT_COLS;
-  // Mira a linha focada a 30% da altura util, como o resto do app faz.
+  // Aims the focused row at 30% of the usable height, as the rest of the app does.
   alvo = VT_TOPO + (float)(foco / VT_COLS) * (VT_CARD_H + VT_GAP_Y)
        - NV_TELA_H * 0.30f;
   if(tabFocus)alvo=0;
@@ -317,17 +317,17 @@ void vertudo_atualizar(float dt, Uint32 agora) {
   scrollY = anim_mola2(&velY, scrollY, alvo, dt, NV_MOLA2_SCROLL);
 }
 
-// PAINEL DA DIREITA: o que a grade sozinha nao diz — sinopse, generos, nota.
+// RIGHT PANEL: what the grid alone doesn't say — synopsis, genres, rating.
 //
-// Sem ele o dono ve 50 cartazes e nenhuma informacao; era o que faltava para a
-// tela deixar de ser so uma parede de imagens.
+// Without it the owner sees 50 posters and no information; it was what was missing for the
+// screen to stop being just a wall of images.
 static void painel(float a) {
   CatItem it;
   float y = VT_PAN_Y;
   if (!viewItem(foco, &it)) return;
 
-  // O contexto lateral usa o cartaz, nunca repete a cena da timeline.
-  // Mantém a geometria 2:3 mesmo sem arte para não deslocar os metadados.
+  // The side context uses the poster, never repeats the timeline's scene.
+  // Keeps the 2:3 geometry even without artwork so as not to shift the metadata.
   { GfxRect r = { VT_PAN_X, y, VT_PAN_ART_W, VT_PAN_ART_H };
     const char *arte = it.poster[0] ? it.poster : it.backdrop;
     float raio = 12.0f / VT_PAN_ART_W;
@@ -345,8 +345,8 @@ static void painel(float a) {
   float badgeW=badges_desenhar(badges_provedor(it.provNome),VT_PAN_X,y,VT_PAN_W,28,a);
   if(badgeW>0)y+=40;
 
-  // LOGO no lugar do titulo quando existe (max 264x82 no web); o nome escrito
-  // com a fonte da interface so quando nao ha logo.
+  // LOGO in place of the title when it exists (max 264x82 on the web); the written name
+  // in the interface font only when there is no logo.
   { GLuint tl = it.logo[0] ? tex_obter_larg(it.logo, 264.0f) : 0;
     float ap = it.logo[0] ? tex_aspecto(it.logo) : 0.0f;
     if (tl && ap > 0.0f) {
@@ -370,7 +370,7 @@ static void painel(float a) {
     txt_desenhar_alpha(t, VT_PAN_X, y, a * 0.72f);
     y += t.h + 6.0f;
   }
-  // Pastilha da nota, no amarelo do IMDb que o web usa (245,197,24).
+  // Rating pill, in the IMDb yellow the web uses (245,197,24).
   if (it.nota > 0) {
     char n[16];
     snprintf(n, sizeof n, "%.1f", it.nota / 10.0f);
@@ -387,7 +387,7 @@ static void painel(float a) {
     y += t.h + 12.0f;
   }
   if (it.sinopse[0]) {
-    // Ate onde couber sem passar da base util (o web corta em
+    // As far as fits without passing the usable base (the web cuts at
     // max-height: 100% - 210).
     int linhas = (int)((NV_TELA_H - 48.0f - y) / 34.0f);
     if (linhas > 8) linhas = 8;
@@ -406,10 +406,10 @@ static const char *retratoLocal(const ColFolder *folder) {
   return access(caminho, R_OK) == 0 ? caminho : "";
 }
 
-// Uma única arte full-width, dissolvendo na mesma cor do corpo. Directors usa
-// o retrato vertical local quando o pacote ja o tem; o hero horizontal dessa
-// colecao e um placeholder neutro e so acrescenta uma camada sem informacao.
-// Usa os shaders e o cache existentes, sem blur ou novas texturas por frame.
+// A single full-width artwork, dissolving into the same color as the body. Directors uses
+// the local vertical portrait when the package already has it; this collection's horizontal
+// hero is a neutral placeholder and only adds a layer with no information.
+// Uses the existing shaders and cache, without blur or new per-frame textures.
 static void themeBackground(float a) {
   if(collection) {
     if(collection->editorial) {
@@ -432,9 +432,9 @@ static void themeBackground(float a) {
       }
       GLuint tp=foto[0]?tex_obter_larg(foto,260.0f):0;
       if(tp) {
-        // O painel do item selecionado começa em VT_PAN_Y. O retrato ocupa
-        // apenas o cabeçalho e termina antes dele, sem atravessar pôster ou
-        // sinopse como uma segunda camada.
+        // The selected item's panel starts at VT_PAN_Y. The portrait occupies
+        // only the header and ends before it, without crossing poster or
+        // synopsis like a second layer.
         GfxRect rp={1660,18,260,300};
         gfx_tex_aspect_atual=tex_aspecto(foto);
         gfx_rect(rp,tp,GFX_RETRATO,
@@ -496,16 +496,16 @@ static void themeHeader(float a,float x0) {
   TxtLinha eyebrow=txt_linha(TXT_COND_HERO_META,rotuloGrupo(),197,202,211,255);
   txt_desenhar_alpha(eyebrow,x0,40,a);
   int ehDiretor=collection&&!strcasecmp(collection->group,"Directors");
-  // O wordmark de uma coleção de diretores pode conter cabeça ou lettering
-  // composto. No cabeçalho da filmografia, o nome textual e o retrato limpo
-  // deixam a identidade legível sem duplicar a mesma informação visual.
+  // A director collection's wordmark may contain a head or composed
+  // lettering. In the filmography header, the textual name and the clean portrait
+  // keep the identity legible without duplicating the same visual information.
   GLuint logo=!ehDiretor&&collection&&!collection->editorial&&collection->logo[0]
              ?tex_obter_larg(collection->logo,560):0;
   float aspect=logo?tex_aspecto(collection->logo):0;
   if(logo&&aspect>0) {
-    // Wordmark oficial, grande o bastante para leitura a distancia. O PNG
-    // transparente e importado em ate 800px, portanto 560px nao interpola para
-    // cima nem perde a silhueta original da marca.
+    // Official wordmark, large enough to read from a distance. The transparent
+    // PNG is imported at up to 800px, so 560px neither interpolates
+    // upward nor loses the brand's original silhouette.
     float w=560.0f,h=w/aspect;if(h>108){h=108;w=h*aspect;}
     gfx_rect((GfxRect){x0,83,w,h},logo,tex_marca_escura(collection->logo)?GFX_MARCA:GFX_TEXTO,0,0,0,0,.96f,.97f,.98f,a);
   } else {TxtLinha title=txt_linha_corta(TXT_COND_TITULO1,titulo,242,243,247,255,940);txt_desenhar_alpha(title,x0,80,a);}
@@ -522,15 +522,15 @@ static void themeHeader(float a,float x0) {
   else snprintf(caption,sizeof caption,i18n("%d títulos%s  ·  %s"),n,desc_vertudo_fim()?"":i18n(" carregados"),i18n(legendaGrupo()));
   TxtLinha sub=txt_linha_corta(TXT_COND_DET_META2,caption,196,202,213,255,960);txt_desenhar_alpha(sub,x0,192,a);
   if(collection&&collection->nSources>1) {
-    // ABAS NO PADRAO DO APP (19/09/2026, "deixar mais parecido com o restante").
-    // Antes: pilula de 304x58 fixa com anel, sublinhado e escala no foco —
-    // tres sinais que o resto do app ja abandonou (ver NV_COR_FOCO em
-    // layout.h e as abas do painel de Salvos). Agora e a mesma gramatica das
-    // abas de Salvos: largura pelo texto, 52 de altura, FOCO = preenchimento
-    // na cor de realce graduada, com tinta contrastante e sem anel; ABERTA sem
-    // foco conserva uma marca mais baixa da mesma familia; as outras ficam
-    // quase transparentes. `tabAnim` cruza o repouso e o foco em vez de
-    // escalar.
+    // TABS IN THE APP'S STANDARD (09/19/2026, "make it look more like the rest").
+    // Before: a fixed 304x58 pill with ring, underline and scale on focus —
+    // three signals that the rest of the app has already abandoned (see NV_COR_FOCO in
+    // layout.h and the Salvos panel's tabs). Now it is the same grammar as the
+    // Salvos tabs: width by the text, 52 high, FOCUS = fill
+    // in the graded highlight color, with contrasting ink and no ring; OPEN without
+    // focus keeps a lower mark of the same family; the others stay
+    // almost transparent. `tabAnim` crosses between rest and focus instead of
+    // scaling.
     const float H=52.0f,PAD=22.0f,GAP=12.0f,W=NV_TELA_W-x0-90;
     float larg[COL_SOURCE_MAX],pos[COL_SOURCE_MAX],px=0;
     static char rot[COL_SOURCE_MAX][180];
@@ -538,22 +538,22 @@ static void themeHeader(float a,float x0) {
     for(int i=0;i<nAbas;i++) {
       const ColSource *s=&collection->sources[i];
       const char *nome=s->title;
-      // SEM TITULO NA CONTA, o nome vem do manifesto (#76): colecoes.c deixa o
-      // catId no lugar do titulo quando o export nao trouxe um, e "mdblist.13914"
-      // nao e nome de aba. Se o manifesto ainda nao passou, fica o id.
+      // WITH NO TITLE ON THE ACCOUNT, the name comes from the manifest (#76): colecoes.c leaves the
+      // catId in place of the title when the export didn't bring one, and "mdblist.13914"
+      // is not a tab name. If the manifest hasn't passed yet, the id stays.
       if(!nome[0]||!strcmp(nome,s->catId)) {
         const char *m=desc_nome_catalogo(baseDaFonte(s),s->type,s->catId);
         if(m[0]) nome=m;
       }
       snprintf(rot[i],sizeof rot[i],"%s · %s",nome,i18n(!strcmp(s->type,"series")?"Séries":"Filmes"));
-      // Medida com a cor de repouso; a cor certa e reaplicada no desenho (o
-      // cache de linhas guarda as duas).
+      // Measured with the rest color; the right color is reapplied at drawing (the
+      // line cache keeps both).
       larg[i]=txt_linha_corta(TXT_COND_HERO_META,rot[i],176,176,176,255,420).w+PAD*2;pos[i]=px;px+=larg[i]+GAP;
     }
-    // ROLAGEM PELO CURSOR, nao por indice: as abas tem larguras diferentes,
-    // entao "seis por vez" nao existe mais. A aba com o cursor (ou a aberta,
-    // quando o cursor esta na grade) entra inteira; a rolagem so anda o que
-    // precisa, e o resto da faixa fica onde estava.
+    // SCROLLING BY CURSOR, not by index: the tabs have different widths,
+    // so "six at a time" no longer exists. The tab with the cursor (or the open one,
+    // when the cursor is on the grid) enters whole; the scroll only moves what
+    // it needs to, and the rest of the strip stays where it was.
     static float rol; int alvo=tabFocus?tabCursor:source;
     float ini=pos[alvo],fim=pos[alvo]+larg[alvo];
     if(fim-rol>W)rol=fim-W; if(ini-rol<0)rol=ini;
@@ -581,7 +581,7 @@ static void themeHeader(float a,float x0) {
 static void timelineCard(int i,float cy,float a,float x0) {
   CatItem it;if(!viewItem(i,&it))return;
   int sel=i==foco&&!tabFocus;float r,g,b;corColecao(&r,&g,&b);
-  // A linha organiza a cronologia; não é uma borda decorativa de card.
+  // The line organizes the chronology; it is not a decorative card border.
   gfx_cor((GfxRect){x0+109,cy-30,2,VT_CARD_H+VT_GAP_Y},0,.48f,.47f,.46f,a*.6f);
   gfx_cor((GfxRect){x0+102,cy+24,16,16},.5f,sel?.95f:r,sel?.95f:g,sel?.97f:b,a);
   char year[16];int y=yearOf(&it);if(y==9999)snprintf(year,sizeof year,"—");else snprintf(year,sizeof year,"%d",y);
@@ -609,22 +609,22 @@ void vertudo_desenhar(Uint32 agora) {
   if(expAbre<0.99f) themeBackground(a*(1.0f-expAbre));
   focoBackground(a);
 
-  // A GRADE E RECORTADA ABAIXO DO CABECALHO.
+  // THE GRID IS CLIPPED BELOW THE HEADER.
   //
-  // O cabecalho ja era desenhado em posicao fixa, mas os cartazes passavam POR
-  // TRAS dele ao rolar — o titulo ficava sobre imagem em movimento e virava
-  // "fundo". O recorte resolve sem precisar de faixa opaca: o que sobe alem do
-  // topo simplesmente nao e desenhado.
+  // The header was already drawn at a fixed position, but the posters passed BEHIND
+  // it when scrolling — the title sat over moving image and became
+  // "background". The clipping solves it without needing an opaque strip: what goes up past the
+  // top is simply not drawn.
   gfx_recorte(0.0f, VT_TOPO - 12.0f, NV_TELA_W, NV_TELA_H - VT_TOPO + 12.0f);
   for (i = 0; i < n; i++) {
     float cx = x0 + (float)(i % VT_COLS) * (VT_CARD_W + VT_GAP_X);
     float cy = VT_TOPO + (float)(i / VT_COLS) * (VT_CARD_H + VT_GAP_Y) - scrollY;
     CatItem it;
     GLuint t;
-    // MESMO raio dos cartazes da home: `posterCardCornerRadiusDp` (12dp x 2 =
-    // 24px), fracao do MENOR lado porque o SDF do shader e normalizado. O
-    // NV_RAIO_CARD fixo que estava aqui dava um canto diferente do resto do
-    // app, e a grade lia como outra tela.
+    // SAME radius as the home posters: `posterCardCornerRadiusDp` (12dp x 2 =
+    // 24px), a fraction of the SMALLER side because the shader's SDF is normalized. The
+    // fixed NV_RAIO_CARD that was here gave a different corner from the rest of the
+    // app, and the grid read as another screen.
     float raio = ajustes_raio_poster_px() / VT_CARD_W;
     int sel = (i == foco);
     float extra=(VT_CARD_H*16.0f/9.0f-VT_CARD_W)*expAbre;
@@ -655,7 +655,7 @@ void vertudo_desenhar(Uint32 agora) {
         gfx_rect(r, t, GFX_CARD, sel ? 1.0f : 0.0f, 0, 0, raio, 0, 0, 0, a);
         gfx_tex_aspect_atual = 0.0f;
       } else {
-        // Esqueleto enquanto a arte nao chega — a mesma cor do resto do app.
+        // Skeleton while the artwork doesn't arrive — the same color as the rest of the app.
         gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                 NV_COR_ESQUELETO_B, a);
       } }
@@ -692,7 +692,7 @@ void vertudo_desenhar(Uint32 agora) {
     gfx_cor((GfxRect){x0+i*264,VT_TOPO,248,372},.06f,.12f,.13f,.15f,a);
   gfx_sem_recorte();
 
-  // CABECALHO por cima do recorte, entao ele nunca compete com a arte.
+  // HEADER over the clipping, so it never competes with the artwork.
   themeHeader(a*(1.0f-expAbre),x0);
   focoHeader(a,x0);
 

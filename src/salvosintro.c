@@ -1,22 +1,24 @@
-// Explicador de primeira vez do "Salvos". Ver salvosintro.h para o porque.
+// First-time explainer for "Salvos". See salvosintro.h for the why.
 //
-// A PERGUNTA DO MEIO DA TELA — "Onde o + deve salvar?" — e a parte que merece
-// leitura antes de mexer, porque o texto dela foi ESCRITO CONTRA a maquete.
+// THE QUESTION IN THE MIDDLE OF THE SCREEN — "Onde o + deve salvar?" — is the
+// part worth reading before touching anything, because its text was WRITTEN
+// AGAINST the mockup.
 //
-// A maquete (vinda do app irmao em tvOS) descreve a opcao "Lista do Nuvio"
-// como "Fica na sua conta e em todo aparelho onde você entrar". Neste app isso
-// SERIA MENTIRA. A conta so tem RPC de LEITURA da biblioteca: sync.c chama
-// `sync_pull_library` e o comentario dele diz, com todas as letras, que
-// `sync_push_library` nao existe e nao pode ganhar de graca — um push da lista
-// local antes do primeiro pull mandaria lista curta e APAGARIA itens nos outros
-// aparelhos da pessoa (PLANO-CONTA-SYNC.md, secao 1.6, regra 2).
+// The mockup (from the sibling tvOS app) describes the "Lista do Nuvio" option
+// as "Fica na sua conta e em todo aparelho onde você entrar". In this app that
+// WOULD BE A LIE. The account only has a library READ RPC: sync.c calls
+// `sync_pull_library` and its comment says, in so many words, that
+// `sync_push_library` does not exist and cannot be had for free — a push of the
+// local list before the first pull would send a short list and ERASE items on
+// the person's other devices (PLANO-CONTA-SYNC.md, section 1.6, rule 2).
 //
-// Entao a opcao existe, funciona e e util — ela e a lista local de salvos.c,
-// que e o que conserta "sem Trakt o + nao guarda nada" —, mas o texto na tela
-// promete exatamente o que ela entrega: fica nesta TV, e o que a conta mandar
-// do celular continua chegando (isso sim existe, e o pull). Prometer sincronia
-// de ida seria a mesma familia de defeito do selo "NUVIO" cravado na Biblioteca
-// e da classificacao "14" inventada: informacao com cara de dado.
+// So the option exists, works and is useful — it is salvos.c's local list,
+// which is what fixes "without Trakt the + saves nothing" —, but the text on
+// screen promises exactly what it delivers: it stays on this TV, and what the
+// account sends from the phone keeps arriving (that does exist, it is the
+// pull). Promising outbound sync would be the same family of defect as the
+// "NUVIO" badge hardwired on the Library and the invented "14" rating:
+// information that looks like data.
 #include "salvosintro.h"
 #include "salvos.h"
 #include "catalogo.h"
@@ -34,19 +36,20 @@
 
 #define SI_ARQ "salvos-intro.txt"
 
-// Mesma pegada do painel de Salvos, de proposito: o cartao que explica a
-// novidade ocupa o lugar exato onde a novidade vai aparecer. Quem fechar o
-// explicador e apertar a AZUL ve a camada nascer na mesma moldura.
+// Same footprint as the Salvos panel, on purpose: the card that explains the
+// novelty takes the exact place where the novelty will appear. Whoever closes
+// the explainer and presses BLUE sees the layer born in the same frame.
 #define SI_X        1120.0f
 #define SI_W         776.0f
 #define SI_Y          24.0f
 #define SI_H        1032.0f
 #define SI_PAD        44.0f
 #define SI_INT      (SI_W - SI_PAD * 2.0f)
-// 112 e nao 104: com 104 a descricao de DUAS linhas terminava exatamente na
-// borda inferior da pilula (titulo em y+14, descricao em y+52, duas linhas de
-// 26 = y+104). Na captura da TV os descendentes da segunda linha encostavam no
-// limite. A opcao de uma linha nao mostrava o problema — e por isso ele passou.
+// 112 and not 104: with 104 the TWO-line description ended exactly at the
+// pill's bottom edge (title at y+14, description at y+52, two lines of 26 =
+// y+104). In the TV capture the descenders of the second line touched the
+// limit. The one-line option did not show the problem — and that is why it
+// slipped through.
 #define SI_OPCAO_H   112.0f
 #define SI_MINI_W     84.0f
 #define SI_MINI_H    126.0f
@@ -56,27 +59,28 @@
 
 static int aberto, decidido, foco;
 static float entrada, animFoco[2];
-// Cartazes de quem ja esta salvo, resolvidos UMA vez na abertura. Resolver por
-// quadro voltaria ao catalogo 60 vezes por segundo para desenhar seis imagens
-// que nao mudam enquanto o cartao esta em pe.
+// Posters of what is already saved, resolved ONCE on opening. Resolving per
+// frame would go back to the catalog 60 times per second to draw six images
+// that do not change while the card is up.
 //
-// A URL E COPIADA, e nao apontada para dentro do CatItem. Ver a nota longa em
-// salvospainel.c: o vetor de itens do catalogo troca de bloco a cada
-// republicacao e o bloco antigo e liberado. Guardar o ponteiro aqui derrubou o
-// app na TV poucos segundos depois do arranque — e so na TV, porque no Mac sem
-// conta o catalogo nunca era republicado.
+// THE URL IS COPIED, and not pointed into the CatItem. See the long note in
+// salvospainel.c: the catalog's item vector changes block on every
+// republication and the old block is freed. Keeping the pointer here brought
+// the app down on the TV a few seconds after startup — and only on the TV,
+// because on the Mac without an account the catalog was never republished.
 static char minis[SI_N_MINI][512];
 static int nMinis;
 
 int sintro_aberto(void) { return aberto; }
 
-// Ate seis cartazes do que a pessoa ja tem salvo. A ordem e a mesma do painel:
-// primeiro a lista local, depois o que o catalogo marcou como naLista. Com
-// nenhum, o bloco inteiro some do cartao (ver o desenho) — uma fileira de seis
-// retangulos cinza dizendo "Já na sua lista" seria pior que nao ter a fileira.
+// Up to six posters of what the person already has saved. The order is the same
+// as the panel's: first the local list, then what the catalog marked as
+// naLista. With none, the whole block disappears from the card (see the
+// drawing) — a row of six gray rectangles saying "Já na sua lista" would be
+// worse than not having the row.
 static void juntarMinis(void) {
-  // A MESMA UNIAO DO PAINEL (salvos_uniao): um titulo com duas copias no
-  // catalogo ("tt123" e "tt123:1:2") nao vira dois cartazes iguais aqui.
+  // THE SAME UNION AS THE PANEL (salvos_uniao): a title with two copies in the
+  // catalog ("tt123" and "tt123:1:2") does not become two equal posters here.
   static SalvosEntrada u[SALVOS_MAX + CAT_MAX];
   int i, n = salvos_uniao(u, (int)(sizeof u / sizeof u[0]));
   nMinis = 0;
@@ -88,9 +92,9 @@ static void juntarMinis(void) {
   }
 }
 
-// Grava a marca. Sem pasta gravavel (dados_dir() vazio) isto e no-op e o cartao
-// volta no proximo arranque; e honesto, e o log de dados.c ja disse por que nao
-// ha pasta. Mesma escolha de registro.c.
+// Saves the mark. Without a writable folder (dados_dir() empty) this is a no-op
+// and the card returns on the next startup; that is honest, and the log in
+// dados.c already said why there is no folder. Same choice as registro.c.
 static void marcarVisto(void) { dados_gravar(SI_ARQ, "1\n"); }
 
 void sintro_primeira_vez(void) {
@@ -99,13 +103,13 @@ void sintro_primeira_vez(void) {
   decidido = 1;
   s = dados_ler(SI_ARQ);
   if (s) { free(s); return; }
-  // QUEM JA ESCOLHEU O SIMKL em Ajustes (#110) nao ve este cartao: ele so
-  // oferece Nuvio e Trakt, e o OK gravaria um dos dois por cima da escolha.
+  // WHOEVER ALREADY CHOSE SIMKL in Ajustes (#110) does not see this card: it only
+  // offers Nuvio and Trakt, and OK would write one of the two over the choice.
   if (ajustes_salvos_no_simkl()) return;
   aberto = 1;
-  // O foco NASCE na opcao em vigor, e nao sempre na primeira: o cartao e um
-  // mapa de onde a pessoa esta, e comecar em outra linha faria ela ler que a
-  // escolha ja mudou. Mesma regra de menu_abrir.
+  // The focus IS BORN on the option in effect, and not always on the first: the
+  // card is a map of where the person is, and starting on another row would make
+  // them read that the choice had already changed. Same rule as menu_abrir.
   foco = ajustes_salvos_no_trakt() ? 1 : 0;
   memset(animFoco, 0, sizeof animFoco);
   juntarMinis();
@@ -123,10 +127,11 @@ void sintro_evento(const SDL_Event *e) {
     marcarVisto();
     return;
   }
-  // VOLTAR TAMBEM ENCERRA, e tambem grava a marca. Um cartao de boas-vindas que
-  // reaparece a cada arranque ate ser respondido deixa de ser explicacao e vira
-  // obstaculo; quem dispensou fica com o ajuste que ja estava valendo, e a
-  // linha em Ajustes › Interface e conta continua la para mudar depois.
+  // BACK ALSO ENDS IT, and also saves the mark. A welcome card that reappears on
+  // every startup until answered stops being an explanation and becomes an
+  // obstacle; whoever dismissed it keeps the setting that was already in effect,
+  // and the line in Ajustes › Interface e conta is still there to change it
+  // later.
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     aberto = 0;
@@ -149,28 +154,29 @@ void sintro_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// A ILUSTRACAO. Nao ha renderizador de SVG neste app (ver gfx.h), entao "figura"
-// quer dizer primitivas compostas: tres cartazes em leque, cada um um pouco
-// mais claro que o de tras, e o disco branco do "+" encostado no da frente.
+// THE ILLUSTRATION. There is no SVG renderer in this app (see gfx.h), so
+// "figure" means composed primitives: three posters in a fan, each a bit
+// lighter than the one behind, and the white disc of the "+" touching the front
+// one.
 //
-// Tres retangulos e um disco custam quatro desenhos de area pequena. A conta
-// importa: gfx.c registra que DUAS camadas de tela cheia ja derrubavam esta
-// Mali-G71 para ~40 fps, e este cartao ja paga um veu de tela cheia.
-// O BOTAO, DESENHADO, ao lado da frase que o nomeia.
+// Three rectangles and a disc cost four small-area draws. The math matters:
+// gfx.c records that TWO full-screen layers already brought this Mali-G71 down
+// to ~40 fps, and this card already pays for a full-screen veil.
+// THE BUTTON, DRAWN, beside the sentence that names it.
 //
-// So o nome nao basta numa TV: "o botao AZUL" e uma cor que a pessoa procura
-// entre quatro, e "CANAL +" e um rocker que nem todo mundo associa a palavra.
-// O desenho responde antes da leitura — e e o que o dono pediu ao perguntar
-// pela imagem do aviso.
+// The name alone is not enough on a TV: "the BLUE button" is a color the person
+// looks for among four, and "CANAL +" is a rocker that not everyone associates
+// with the word. The drawing answers before the reading — and it is what the
+// owner asked for when asking about the notice's image.
 //
-// Duas formas, porque os dois botoes NAO se parecem: na LG e uma tecla REDONDA
-// e colorida na fileira de cores; na Samsung e a metade de cima de um rocker
-// retangular. Desenhar um circulo azul para quem tem um One Remote seria
-// mandar a pessoa procurar o que nao existe no controle dela.
+// Two shapes, because the two buttons do NOT look alike: on the LG it is a
+// ROUND, colored key in the row of colors; on the Samsung it is the top half of
+// a rectangular rocker. Drawing a blue circle for someone with a One Remote
+// would send the person looking for what does not exist on their remote.
 void sintro_tecla_atalho(float x, float y, float lado, float a) {
 #ifdef __EMSCRIPTEN__
-  // Rocker de canal: retangulo alto, com o "+" em cima e "CH" embaixo — que e
-  // a leitura de cima para baixo do proprio botao.
+  // Channel rocker: tall rectangle, with the "+" on top and "CH" below — which is
+  // the top-to-bottom reading of the button itself.
   GfxRect k = { x, y, lado * 0.78f, lado };
   gfx_cor(k, 0.30f, 0.22f, 0.23f, 0.26f, a);
   gfx_cor((GfxRect){ k.x + 3.0f, k.y + 3.0f, k.w - 6.0f, k.h * 0.5f - 3.0f },
@@ -182,11 +188,11 @@ void sintro_tecla_atalho(float x, float y, float lado, float a) {
     txt_desenhar_alpha(t, k.x + (k.w - (float)t.w) * 0.5f,
                        k.y + k.h * 0.72f - (float)t.h * 0.5f, a); }
 #else
-  // Tecla colorida da LG no FORMATO DO BOTAO (dono, 23/09/2026: "troca o
-  // circulo azul para o formato do botao mesmo, igual e o da Samsung"): no
-  // controle as quatro teclas de cor sao pastilhas retangulares arredondadas,
-  // nao discos. Mesma largura `lado` do disco antigo, para o texto ao lado nao
-  // mudar de lugar; altura de pastilha, centrada na linha.
+  // LG colored key in the BUTTON'S SHAPE (owner, 23/09/2026: "troca o
+  // circulo azul para o formato do botao mesmo, igual e o da Samsung"): on the
+  // remote the four color keys are rounded rectangular pills, not discs. Same
+  // width `lado` as the old disc, so the text beside it does not change place;
+  // pill height, centered on the line.
   float h = lado * 0.56f;
   GfxRect corpo = { x, y + (lado - h) * 0.5f, lado, h };
   GfxRect tecla = { corpo.x + 3.0f, corpo.y + 3.0f, corpo.w - 6.0f, corpo.h - 6.0f };
@@ -198,11 +204,11 @@ void sintro_tecla_atalho(float x, float y, float lado, float a) {
 static void desenhaFigura(float cx, float y, float a) {
   static const float lum[3] = { 0.15f, 0.20f, 0.27f };
   int i;
-  // O leque vai de cx-135 a cx+105 e o disco de cx+67 a cx+135: o conjunto fica
-  // simetrico em cx, e o disco ENCOSTA no cartao da frente. Na primeira versao
-  // ele comecava em cx+96, depois da borda do ultimo cartao — na captura da TV
-  // o "+" aparecia solto no ar, sem relacao visivel com a pilha, e o conjunto
-  // inteiro puxava para a direita.
+  // The fan goes from cx-135 to cx+105 and the disc from cx+67 to cx+135: the
+  // whole is symmetric about cx, and the disc TOUCHES the front card. In the
+  // first version it started at cx+96, after the edge of the last card — in the
+  // TV capture the "+" showed up floating in the air, with no visible relation
+  // to the stack, and the whole thing pulled to the right.
   for (i = 0; i < 3; i++) {
     float w = 86.0f, h = 124.0f + (float)i * 6.0f;
     GfxRect c = { cx - 126.0f + (float)i * 69.0f, y + (float)(2 - i) * 6.0f, w, h };
@@ -214,19 +220,19 @@ static void desenhaFigura(float cx, float y, float a) {
               "mais", 0.07f, 0.07f, 0.09f, a); }
 }
 
-// Uma das duas opcoes de destino. O escolhido em vigor fica marcado MESMO SEM
-// FOCO: sao dois estados diferentes e os dois precisam existir, senao mover o
-// foco apaga a indicacao de qual esta valendo — o mesmo erro que as abas de
-// temporada do detalhe ja cometeram.
+// One of the two destination options. The chosen one in effect stays marked
+// EVEN WITHOUT FOCUS: they are two different states and both need to exist,
+// otherwise moving the focus erases the indication of which one is in effect —
+// the same mistake the detail view's season tabs already made.
 static void desenhaOpcao(float x, float y, float f, int vigor,
                          const char *tit, const char *desc, float a) {
   GfxRect r = { x, y, SI_INT, SI_OPCAO_H };
   float lum = vigor ? 0.155f : 0.115f;
   int emFoco = f > 0.5f;
   gfx_cor(r, 0.16f, lum, lum + 0.004f, lum + 0.016f, a);
-  // Foco = preenchido na cor de realce com texto escuro, sem anel (a regra
-  // de NV_COR_FOCO em layout.h). O que esta EM VIGOR e sem foco guarda a
-  // borda cinza: e o "onde voce esta" separado do "onde esta o foco".
+  // Focus = filled in the highlight color with dark text, no ring (the rule of
+  // NV_COR_FOCO in layout.h). What is IN EFFECT and without focus keeps the gray
+  // border: it is the "where you are" separate from "where the focus is".
   if (f > 0.01f) { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
                    gfx_cor(r, 0.16f, ar, ag, ab, f * a); }
   else if (vigor)
@@ -254,9 +260,9 @@ void sintro_desenhar(Uint32 agora) {
     gfx_cor(p, 0.035f, 0.075f, 0.078f, 0.088f, 0.98f * a); }
   gfx_recorte(SI_X + dx, SI_Y, SI_W, SI_H);
 
-  // Na maquete o lugar deste rotulo e o nome do titulo aberto atras do cartao.
-  // Aqui o explicador nasce na HOME, nao sobre um titulo — e nao ha nome para
-  // pedir emprestado. O rotulo diz entao o que ele e de verdade.
+  // In the mockup the place of this label is the name of the title open behind
+  // the card. Here the explainer is born on the HOME, not over a title — and
+  // there is no name to borrow. So the label says what it really is.
   { TxtLinha t = txt_linha(TXT_CAPTION2, "NOVO NO NUVIO", 150, 154, 165, 255);
     txt_desenhar_alpha(t, x, SI_Y + 38.0f, a * 0.92f); }
   { TxtLinha t = txt_linha(TXT_TITULO2, "Salvando com +", 246, 247, 252, 255);
@@ -272,26 +278,28 @@ void sintro_desenhar(Uint32 agora) {
         196, 200, 210, x, y, SI_INT, 30.0f, a * 0.95f, 3);
   y += 24.0f;
 
-  // QUAL TECLA REABRE A LISTA — e ela NAO E A MESMA nos dois aparelhos.
+  // WHICH KEY REOPENS THE LIST — and it is NOT THE SAME on the two devices.
   //
-  // Sem esta linha o explicador ensinava a guardar e nao a encontrar: a pessoa
-  // salvava e ficava sem saber como ver o que salvou. Foi o dono quem notou.
+  // Without this line the explainer taught how to save and not how to find: the
+  // person saved and was left not knowing how to see what they saved. It was the
+  // owner who noticed.
   //
-  // Na LG e a AZUL, que e um botao de verdade no controle. No Tizen nao pode
-  // ser: os One Remote novos nao tem fileira de cores e chegar na azul exige
-  // abrir a barra de cores pelo botao de numeros. La e CANAL +, que e fisico em
-  // todo controle Samsung (ver tools/tizen-shell.html).
+  // On the LG it is BLUE, which is a real button on the remote. On Tizen it
+  // cannot be: the new One Remotes have no row of colors and reaching blue
+  // requires opening the color bar through the number button. There it is
+  // CHANNEL +, which is physical on every Samsung remote (see
+  // tools/tizen-shell.html).
   //
-  // Escolha em tempo de COMPILACAO porque cada build serve um alvo so — decidir
-  // em execucao exigiria perguntar ao aparelho algo que ele nao sabe responder.
-  // O botao a ESQUERDA e o texto recuado ao lado dele: os dois formam uma
-  // linha so, e o olho pega o desenho antes de ler a frase.
+  // A COMPILE-time choice because each build serves only one target — deciding
+  // at runtime would require asking the device something it cannot answer.
+  // The button on the LEFT and the text indented beside it: the two form a
+  // single line, and the eye catches the drawing before reading the sentence.
   //
-  // A FRASE E CURTA DE PROPOSITO. Recuada em `rec` para abrir lugar ao desenho,
-  // ela perde 62 px de largura; com a redacao longa ("do controle abre sua
-  // lista a qualquer momento") passava a quebrar em duas linhas e empurrava
-  // TUDO 30 px para baixo — na captura da TV a dica do rodape caiu em cima da
-  // pilula do Trakt e a linha dos Ajustes saiu cortada pela borda do cartao.
+  // THE SENTENCE IS SHORT ON PURPOSE. Indented by `rec` to make room for the
+  // drawing, it loses 62 px of width; with the long wording ("do controle abre
+  // sua lista a qualquer momento") it started to break into two lines and
+  // pushed EVERYTHING 30 px down — in the TV capture the footer hint fell onto
+  // the Trakt pill and the Ajustes line came out cut off by the card's edge.
   { const float lado = 46.0f, rec = 62.0f;
     float alturaTexto;
     sintro_tecla_atalho(x, y - 2.0f, lado, a);
@@ -302,15 +310,15 @@ void sintro_desenhar(Uint32 agora) {
           "Depois, o botão AZUL abre sua lista quando quiser.",
 #endif
           196, 200, 210, x + rec, y, SI_INT - rec, 30.0f, a * 0.95f, 2);
-    // QUEM MANDA E O MAIOR DOS DOIS. `y` e coordenada absoluta, entao a conta e
-    // sobre a ALTURA que esta linha ocupa — o botao tem `lado`, o texto tem o
-    // que txt_bloco devolveu. Comparar `y` com 46 (foi o meu primeiro reflexo)
-    // testa a posicao na tela, nao a altura, e deixaria o bloco seguinte subir
-    // por cima do desenho.
+    // WHOEVER DECIDES IS THE LARGER OF THE TWO. `y` is an absolute coordinate, so
+    // the calculation is about the HEIGHT this line occupies — the button has
+    // `lado`, the text has whatever txt_bloco returned. Comparing `y` with 46
+    // (my first reflex) tests the position on screen, not the height, and would
+    // let the next block rise over the drawing.
     y += alturaTexto > lado ? alturaTexto : lado; }
   y += 24.0f;
 
-  // O bloco de cartazes SO EXISTE se houver cartaz. Ver juntarMinis.
+  // The block of posters ONLY EXISTS if there is a poster. See juntarMinis.
   if (nMinis > 0) {
     float px = x, passo = (SI_INT - SI_MINI_W) / (float)(SI_N_MINI - 1);
     { TxtLinha t = txt_linha(TXT_CAPTION2, "Já na sua lista", 150, 154, 165, 255);

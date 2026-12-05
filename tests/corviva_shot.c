@@ -1,12 +1,12 @@
-// CAPTURA DO TEMA "Dinâmica" (cor viva, corviva.h) na home e na pagina de
-// titulo, SEM REDE: as artes sao as de deploy/app/art, escolhidas pela cor
-// que a extracao tira delas (07 = vermelho do vestido, 01 = mar turquesa, 28
-// = mata verde). Duas artes de cores opostas lado a lado sao o que prova que a
-// cor SEGUE o titulo, e nao so que ela mudou uma vez.
+// CAPTURE OF THE "Dinâmica" THEME (live color, corviva.h) on the home and on the
+// title page, WITHOUT NETWORK: the art is deploy/app/art's, chosen by the color
+// the extraction pulls from it (07 = dress red, 01 = turquoise sea, 28 = green
+// woods). Two arts of opposite colors side by side are what prove the color
+// FOLLOWS the title, and not just that it changed once.
 //
-// O laco de quadro e o de main.c na ordem que importa: tex_bombear, as
-// atualizacoes, corviva_quadro (UMA vez, antes do desenho) e so entao o
-// desenho — que e quem pede a cor do quadro seguinte.
+// The frame loop is main.c's, in the order that matters: tex_bombear, the
+// updates, corviva_quadro (ONCE, before drawing) and only then the drawing —
+// which is what asks for the next frame's color.
 #include "ajustes.h"
 #include "artehero.h"
 #include "catalogo.h"
@@ -100,7 +100,7 @@ static void tema(int t) {
   snprintf(cam, sizeof cam, "%s/ajustes.txt", dirDados);
   a = fopen(cam, "w");
   assert(a);
-  // 12 Dinâmica, 13 estilizada, 14 gradiente, 15 imersiva; idioma 0 = pt.
+  // 12 Dinâmica, 13 stylized, 14 gradient, 15 immersive; language 0 = pt.
   fprintf(a, "idioma 0\nselected_theme %d\ntrailerHero 1\ncorDaLogoLocal %d\n", t, corDaLogo);
   fclose(a);
   ajustes_dir(dirDados);
@@ -167,21 +167,21 @@ int main(int argc, char **argv) {
   cat_definir_tudo(itens, NT, &fil, 1);
   quadros(90, NULL);
 
-  // Foco na fileira, primeiro card: o destaque e o do card focado.
+  // Focus on the row, first card: the highlight is the focused card's.
   tecla(SDLK_DOWN);
   quadros(120, NULL);
   snprintf(bmp, sizeof bmp, "%s-1-home-dinamica-vermelho.bmp", saida);
   quadros(1, bmp);
 
-  // Um para a direita: o mar. Meia transicao (~250 ms depois do assentar) e
-  // a chegada.
+  // One to the right: the sea. Half a transition (~250 ms after settling) and
+  // the arrival.
   tecla(SDLK_RIGHT);
   quadros(120, NULL);
   snprintf(bmp, sizeof bmp, "%s-2-home-dinamica-turquesa.bmp", saida);
   quadros(1, bmp);
 
-  // Rolagem rapida por quatro cards (um a cada 100 ms): a cor nao pode piscar
-  // no meio — so a do ultimo, quando o foco para.
+  // Fast scroll through four cards (one every 100 ms): the color can't flicker
+  // in the middle — only the last one's, when the focus stops.
   { int k, r0 = corviva_retargets();
     for (k = 0; k < 3; k++) { tecla(SDLK_RIGHT); quadros(6, NULL); }
     for (k = 0; k < 3; k++) { tecla(SDLK_LEFT);  quadros(6, NULL); }
@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
            corviva_retargets() - r0);
     quadros(120, NULL); }
 
-  // Estilizada, no mesmo titulo: o fundo inteiro ganha o azul-noite.
+  // Stylized, on the same title: the whole background gets the night blue.
   tema(13);
   quadros(90, NULL);
   snprintf(bmp, sizeof bmp, "%s-3-home-estilizada-turquesa.bmp", saida);
@@ -199,7 +199,7 @@ int main(int argc, char **argv) {
   snprintf(bmp, sizeof bmp, "%s-4-home-estilizada-verde.bmp", saida);
   quadros(1, bmp);
 
-  // Pagina do titulo (estilizada): abre o focado.
+  // Title page (stylized): opens the focused one.
   { HomeItem hi;
     assert(home_item_focado(&hi));
     detail_abrir(&hi);
@@ -207,7 +207,7 @@ int main(int argc, char **argv) {
     quadros(150, NULL);
     snprintf(bmp, sizeof bmp, "%s-5-detalhe-estilizada-verde.bmp", saida);
     quadros(1, bmp); }
-  // Volta, vai ao vermelho e abre de novo.
+  // Back, goes to the red and opens again.
   tecla(SDLK_ESCAPE);
   quadros(60, NULL);
   detalhe = 0;
@@ -221,14 +221,14 @@ int main(int argc, char **argv) {
     quadros(150, NULL);
     snprintf(bmp, sizeof bmp, "%s-6-detalhe-estilizada-vermelho.bmp", saida);
     quadros(1, bmp); }
-  // A mesma pagina com "Dinâmica" (so o destaque): o fundo volta ao #0D0D0D.
+  // The same page with "Dinâmica" (highlight only): the background returns to #0D0D0D.
   tema(12);
   quadros(90, NULL);
   snprintf(bmp, sizeof bmp, "%s-7-detalhe-dinamica-vermelho.bmp", saida);
   quadros(1, bmp);
 
-  // Ajustes, na linha "Cor de destaque", com a estilizada: ninguem pede cor
-  // nesta tela, entao fica a do ultimo titulo (o vermelho da pagina acima).
+  // Settings, on the "Cor de destaque" row, with stylized: nobody asks for color
+  // on this screen, so the last title's stays (the red from the page above).
   tema(13);
   detalhe = 0;
   telaAjustes = 1;
@@ -242,8 +242,8 @@ int main(int argc, char **argv) {
   snprintf(bmp, sizeof bmp, "%s-8-ajustes-estilizada.bmp", saida);
   quadros(1, bmp);
 
-  // --- SEGUNDA PARTE: titulos com LOGO (argv[2] = pasta com <tt>-bg.jpg e
-  //     <tt>-logo.png, as do metahub). Sem a pasta, a captura para aqui.
+  // --- SECOND PART: titles with a LOGO (argv[2] = folder with <tt>-bg.jpg and
+  //     <tt>-logo.png, metahub's). Without the folder, the capture stops here.
   if (argc > 2) {
     static const struct { const char *tt, *nome; } COM_LOGO[] = {
       { "tt0264464", "Prenda-me Se For Capaz" }, { "tt1517268", "Barbie" },
@@ -283,7 +283,7 @@ int main(int argc, char **argv) {
       quadros(150, NULL);
       snprintf(bmp, sizeof bmp, "%s-10-detalhe-gradiente-catchme.bmp", saida);
       quadros(1, bmp);
-      corDaLogo = 1; tema(14);   // cor da logo DESLIGADA: volta a arte
+      corDaLogo = 1; tema(14);   // logo color OFF: back to the art
       quadros(90, NULL);
       snprintf(bmp, sizeof bmp, "%s-11-detalhe-gradiente-catchme-sem-logo.bmp", saida);
       quadros(1, bmp);

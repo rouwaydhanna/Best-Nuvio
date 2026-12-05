@@ -1,9 +1,9 @@
-// Lista LOCAL de salvos: cresce alem do antigo teto de 300, vai inteira para o
-// disco e, cheia, perde o MAIS ANTIGO — nunca o que acabou de ser salvo.
+// LOCAL saved list: grows beyond the old cap of 300, goes whole to disk and,
+// when full, loses the OLDEST — never the one just saved.
 //
-// O defeito (issue do Owlphibia29, "o contador nunca passou de 205; o que eu
-// adiciono agora nao aparece nem substitui os antigos"): o 301o titulo era
-// recusado com uma linha no log e o "+" acendia do mesmo jeito.
+// The defect (Owlphibia29's issue, "the counter never passed 205; what I add
+// now does not show up or replace the old ones"): the 301st title was refused
+// with a line in the log and the "+" lit up all the same.
 //
 //   bash tests/salvos.sh
 #include "salvos.h"
@@ -20,8 +20,8 @@ static void confere(const char *o_que, int obtido, int esperado) {
   if (!ok) falhas++;
 }
 
-// ---------------------------------------------------------------- dubles
-// O disco e uma string: o que dados_gravar escreve, dados_ler devolve.
+// ---------------------------------------------------------------- doubles
+// The disk is a string: what dados_gravar writes, dados_ler returns.
 static char *disco;
 int dados_gravar(const char *nome, const char *conteudo) {
   (void)nome; free(disco); disco = strdup(conteudo); return 1;
@@ -29,8 +29,8 @@ int dados_gravar(const char *nome, const char *conteudo) {
 char *dados_ler(const char *nome) { (void)nome; return disco ? strdup(disco) : NULL; }
 int dados_apagar(const char *nome) { (void)nome; free(disco); disco = NULL; return 1; }
 
-// Catalogo de mentira. Vazio na primeira parte (o que se prova e a lista
-// local); na parte da uniao ele recebe as copias que a TV tinha.
+// Fake catalog. Empty in the first part (what is proved is the local list); in
+// the union part it receives the copies the TV had.
 static CatItem cat[400];
 static int nCat;
 int cat_n(void) { return nCat; }
@@ -63,7 +63,7 @@ static const CatItem *comId(const char *imdb, const char *titulo) {
   snprintf(serie.titulo, sizeof serie.titulo, "%s", titulo);
   return &serie;
 }
-// Quantas entradas da uniao sao o titulo `id`.
+// How many entries in the union are the title `id`.
 static int quantasVezes(const SalvosEntrada *u, int n, const char *id) {
   int i, k = 0;
   for (i = 0; i < n; i++) {
@@ -84,10 +84,10 @@ static const CatItem *titulo(int i) {
 }
 
 
-// A UNIAO QUADRATICA DE ANTES, copiada como referencia. salvos_uniao passou a
-// ser uma passada so com tabela de espalhamento (o painel de Salvos a chama
-// em toda reconstrucao e, na TV, cada leitura de CatItem era um desencontro de
-// cache); a troca so vale se o resultado for IGUAL, na mesma ordem.
+// THE OLD QUADRATIC UNION, copied as a reference. salvos_uniao became a single
+// pass with a hash table (the Saved panel calls it on every rebuild and, on
+// the TV, each CatItem read was a cache miss); the swap is only valid if the
+// result is IDENTICAL, in the same order.
 static int refMelhorCopia(const char *id) {
   int i, primeira = -1;
   for (i = 0; i < nCat; i++) {
@@ -155,11 +155,11 @@ int main(void) {
   confere("esquecer zera a lista", salvos_n(), 0);
   confere("e apaga o arquivo", disco == NULL, 1);
 
-  // O RELATO DA C9: o painel de Salvos mostrou Widows Bay duas vezes, as duas
-  // no mesmo episodio. Lista local com "tt123", conta com "tt123" e o catalogo
-  // com a copia de "Continuar assistindo" em "tt123:1:2" (marcada naLista pela
-  // conta, porque cat_indice_por_imdb acha ela primeiro) e a da watchlist em
-  // "tt123". O painel deduplicava com strcmp.
+  // THE C9 REPORT: the Saved panel showed Widows Bay twice, both on the same
+  // episode. Local list with "tt123", account with "tt123" and the catalog with
+  // the "Continuar assistindo" copy at "tt123:1:2" (marked naLista by the
+  // account, because cat_indice_por_imdb finds it first) and the watchlist one
+  // at "tt123". The panel deduplicated with strcmp.
   printf("\no mesmo titulo com id de titulo e id de episodio:\n");
   {
     char b[64];
@@ -211,7 +211,7 @@ int main(void) {
     confere("a linha local leva a copia COM progresso (T1E2)",
             achou >= 0 && u[achou].cat == 0, 1);
 
-    // Copia sem progresso primeiro, com progresso depois, nenhuma local.
+    // Copy without progress first, with progress after, none local.
     salvos_definir(comId("tt14000001", "Widows Bay"), 0);
     nCat = 0;
     poeNoCatalogo("tt14000001", "Widows Bay", 1, 0, 0, 0);
@@ -255,9 +255,9 @@ int main(void) {
       salvos_esquecer();
       salvos_iniciar();
       nCat = 0;
-      // Poucos titulos, muitas copias: e onde as duas regras de copia
-      // (primeira com progresso; copia marcada so troca se so ela tem) se
-      // distinguem. Ids simples, com episodio, de canal e kitsu.
+      // Few titles, many copies: it is where the two copy rules (first with
+      // progress; a marked copy only swaps if it alone has it) are told apart.
+      // Simple ids, with episode, channel and kitsu.
       for (k = 0; k < 2 + sorteio(12); k++) {
         char idl[32];
         snprintf(idl, sizeof idl, "tt%07d", 100 + sorteio(nt));

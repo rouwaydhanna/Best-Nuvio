@@ -1,41 +1,41 @@
-// Sincronizacao com a conta: e isto que faz o app nativo se comportar como o
-// oficial na TV de outra pessoa.
+// Account synchronization: this is what makes the native app behave like the
+// official one on someone else's TV.
 //
-// O QUE ELE SUBSTITUI: hoje os addons e o token do Trakt sao arquivos de texto
-// dentro do pacote (art/addons.txt, art/trakt.txt), o que torna o .ipk
-// indistribuivel — ele entrega as credenciais de quem o montou. Depois deste
-// modulo, os dois vem da conta de quem logou.
+// WHAT IT REPLACES: today the addons and the Trakt token are text files
+// inside the package (art/addons.txt, art/trakt.txt), which makes the .ipk
+// undistributable — it hands over the credentials of whoever built it. After this
+// module, both come from the account of whoever logged in.
 //
-// ONDE ELE ESCREVE E ONDE NAO ESCREVE — a distincao mais importante do arquivo:
+// WHERE IT WRITES AND WHERE IT DOES NOT — the most important distinction in the file:
 //
-//   PUXA E EMPURRA (o app tem a informacao de verdade):
-//     addons, credenciais (Trakt, TMDB, mdblist), progresso de reproducao e —
-//     desde o #85 — os AJUSTES DO PERFIL, costurados no blob que a conta ja
-//     tinha (ver sync_proteger_ajustes_locais e ajustes_mesclar_blob).
+//   PULLS AND PUSHES (the app has the real information):
+//     addons, credentials (Trakt, TMDB, mdblist), playback progress and —
+//     since #85 — the PROFILE'S SETTINGS, stitched into the blob the account
+//     already had (see sync_proteger_ajustes_locais and ajustes_mesclar_blob).
 //
-// MEDIDO na conta do dono: sync_pull_provider_credentials devolve animeskip,
-// debrid:premiumize, debrid:realdebrid, debrid:torbox, introdb, mdblist e tmdb
-// — e NENHUM "trakt". O leitor de trakt fica aqui porque a RPC e a mesma e a
-// linha aparece sozinha assim que o app web a escrever; ate la o vinculo Trakt
-// deste app continua saindo de art/trakt.txt, que NAO pode ir no pacote.
-//   SO PUXA (o app le, mas nao tem edicao local para empurrar):
-//     perfis, vistos, biblioteca, colecoes, catalogos da home.
+// MEASURED on the owner's account: sync_pull_provider_credentials returns animeskip,
+// debrid:premiumize, debrid:realdebrid, debrid:torbox, introdb, mdblist and tmdb
+// — and NO "trakt". The trakt reader stays here because the RPC is the same and the
+// row shows up on its own as soon as the web app writes it; until then this app's
+// Trakt link keeps coming from art/trakt.txt, which CANNOT go in the package.
+//   ONLY PULLS (the app reads, but has no local editing to push):
+//     profiles, watched, library, collections, home catalogs.
 //
-// "SO PUXA" NAO QUER DIZER "SO CONTA". Era o que acontecia com a biblioteca e
-// com os vistos: as duas RPC eram chamadas, as linhas contadas para o resumo e
-// o corpo liberado. O relato do @Haylefal (webOS 4) — "Library is empty and not
-// carrying over from other instances", com o selo "Local" no canto — era isso.
-// Hoje as duas passam por contalib.c e chegam ao catalogo. A lista de "salvos"
-// saiu desta enumeracao porque ela nunca foi uma superficie separada: e a mesma
-// biblioteca (ver a nota em contalib.h).
+// "ONLY PULLS" DOES NOT MEAN "ONLY COUNTS". That is what used to happen with the library and
+// with watched: both RPCs were called, the rows counted for the summary and
+// the body freed. The report from @Haylefal (webOS 4) — "Library is empty and not
+// carrying over from other instances", with the "Local" badge in the corner — was this.
+// Today both go through contalib.c and reach the catalog. The "saved" list
+// left this enumeration because it was never a separate surface: it is the same
+// library (see the note in contalib.h).
 //
-// Isto NAO e preguica, e a regra de seguranca numero 2 da secao 1.6 do plano.
-// Empurrar uma superficie que o app nao edita significaria mandar uma lista
-// VAZIA para o servidor, e uma lista vazia apaga o que existe nos outros
-// aparelhos da pessoa. Empurrar so o que o app realmente possui e a unica
-// forma segura de participar de um sync bidirecional sem ter todas as telas.
+// This is NOT laziness, it is safety rule number 2 of section 1.6 of the plan.
+// Pushing a surface the app does not edit would mean sending an EMPTY list to the
+// server, and an empty list erases what exists on the person's other
+// devices. Pushing only what the app really owns is the only safe
+// way to take part in a bidirectional sync without having all the screens.
 //
-// Todas as chamadas de rede acontecem num fio proprio. A UI so consulta estado.
+// All network calls happen on their own thread. The UI only queries state.
 #ifndef NV_SYNC_H
 #define NV_SYNC_H
 
@@ -46,99 +46,99 @@ typedef enum {
   SYNC_FALHOU
 } SyncEstado;
 
-// Dispara um ciclo completo (puxa e, onde faz sentido, empurra). Volta na hora.
-// Idempotente enquanto um ciclo estiver em andamento.
+// Fires a complete cycle (pulls and, where it makes sense, pushes). Returns immediately.
+// Idempotent while a cycle is in progress.
 void sync_iniciar(void);
 
 SyncEstado  sync_estado(void);
-const char *sync_resumo(void);   // uma linha para a tela de ajustes
+const char *sync_resumo(void);   // one line for the settings screen
 
-// Marca uma superficie como suja: o proximo ciclo empurra. Chamar quando o
-// usuario mexe em algo local.
+// Marks a surface as dirty: the next cycle pushes. Call when the
+// user touches something local.
 void sync_sujar_progresso(void);
 void sync_sujar_addons(void);
 
-// Ultimo instante em que um ciclo terminou bem (SDL_GetTicks); 0 se nunca.
+// Last instant a cycle ended well (SDL_GetTicks); 0 if never.
 unsigned sync_ultimo_ok(void);
 
-// Intervalo entre ciclos automaticos. Ate agora o sync so rodava no arranque,
-// depois do login e ao trocar de perfil — entao parar um episodio no celular
-// nao aparecia na TV sem fechar e reabrir o app, que e o oposto do que a conta
-// promete.
+// Interval between automatic cycles. Until now sync only ran at startup,
+// after login and on profile switch — so stopping an episode on the phone
+// did not show up on the TV without closing and reopening the app, which is the opposite of what the account
+// promises.
 //
-// 5 minutos, e nao 30 segundos: o ciclo sao ~8 requisicoes (perfis, travas,
-// addons, credenciais, progresso e as so-leitura). A TV fica LIGADA horas na
-// mesma tela, entao um intervalo curto vira um martelo constante no backend —
-// e ja houve um episodio de estouro de cota neste projeto em que o efeito
-// colateral (login impossivel, sessao anonima, sync da conta errada) pareceu
-// bug do app. O ciclo tambem so roda com o app em uso, nunca durante o player.
+// 5 minutes, and not 30 seconds: the cycle is ~8 requests (profiles, locks,
+// addons, credentials, progress and the read-only ones). The TV stays ON for hours on the
+// same screen, so a short interval becomes a constant hammering of the backend —
+// and there has already been a quota-overrun episode in this project in which the side
+// effect (login impossible, anonymous session, sync from the wrong account) looked like an
+// app bug. The cycle also only runs while the app is in use, never during the player.
 #define SYNC_INTERVALO_MS 300000u
 
-// Chamar uma vez por quadro. Nao bloqueia: so recolhe o resultado do fio e
-// aplica no app (lista de addons, credencial do Trakt, progresso).
+// Call once per frame. Does not block: it only collects the thread's result and
+// applies it to the app (addon list, Trakt credential, progress).
 void sync_passo(unsigned agoraMs);
 
-// Dispara um ciclo se ja passou SYNC_INTERVALO_MS desde o ultimo que deu certo.
-// Nao roda com um ciclo em andamento, com o freio ativo, nem antes do primeiro
-// sucesso. 1 quando disparou.
+// Fires a cycle if SYNC_INTERVALO_MS has passed since the last successful one.
+// Does not run with a cycle in progress, with the brake active, nor before the first
+// success. 1 when it fired.
 int  sync_periodico(unsigned agoraMs);
 
-// Apaga do aparelho tudo que pertence a quem estava logado. Chamar JUNTO com
-// sessao_sair() — a sessao sozinha nao basta.
+// Erases from the device everything that belongs to whoever was logged in. Call TOGETHER with
+// sessao_sair() — the session alone is not enough.
 //
-// O defeito que isto conserta: sair da conta apagava o token e mais nada. A
-// lista de addons continuava em memoria (com as chaves de debrid embutidas nas
-// URLs), o token do Trakt continuava valido e ESCREVENDO o que a proxima
-// pessoa assistisse na conta de quem saiu, o perfil ativo continuava gravado —
-// entao o primeiro sync da conta seguinte escreveria progresso no
-// `p_profile_id` da anterior — e o progresso.txt da anterior seguia no disco.
+// The defect this fixes: leaving the account erased the token and nothing else. The
+// addon list stayed in memory (with the debrid keys embedded in the
+// URLs), the Trakt token stayed valid and WRITING what the next
+// person watched into the account of whoever left, the active profile stayed stored —
+// so the next account's first sync would write progress to the
+// previous one's `p_profile_id` — and the previous one's progresso.txt stayed on disk.
 //
-// Numa TV de sala, "sair" e a unica barreira entre duas pessoas. Ela tem de
-// apagar de verdade.
+// On a living-room TV, "log out" is the only barrier between two people. It has to
+// really erase.
 void sync_esquecer_usuario(void);
 
-// Faz o PROXIMO ciclo reaplicar os ajustes vindos da conta. Chamar ao entrar e
-// ao trocar de perfil.
+// Makes the NEXT cycle reapply the settings coming from the account. Call on login and
+// on profile switch.
 //
-// Por que nao aplicar em TODO ciclo: o app nativo le os ajustes do perfil mas
-// nao os escreve de volta. Reaplicar sempre desfaria, na volta seguinte, tudo
-// que a pessoa mudasse na propria TV — ela mexeria numa opcao e veria a opcao
-// voltar sozinha. Aplicando so na primeira volta depois de entrar (ou de trocar
-// de perfil), a conta define o ponto de partida e a mudanca local vale pelo
-// resto da sessao.
+// Why not apply on EVERY cycle: the native app reads the profile's settings but
+// does not write them back. Always reapplying would undo, on the next round, everything
+// the person changed on their own TV — they would touch an option and see the option
+// revert on its own. By applying only on the first round after logging in (or switching
+// profile), the account defines the starting point and the local change holds for the
+// rest of the session.
 void sync_reaplicar_ajustes(void);
 
-// A pessoa mudou um ajuste NESTA TV. Faz duas coisas, e as duas de proposito:
+// The person changed a setting ON THIS TV. It does two things, both on purpose:
 //
-//   1. MARCA PARA SUBIR. O proximo ciclo costura os valores locais no blob da
-//      conta e empurra (sync_push_profile_settings_blob). E isto que resolve a
-//      divergencia do issue #85 na origem: mudanca feita na TV passa a existir
-//      na conta, e os dois lados convergem em vez de o blob ser so web -> TV.
-//      O que sobe e o que fica esta em ajustes_mesclar_blob.
-//   2. SEGURA O BLOB da conta ate lá. O proximo arranque nao pode reaplicar o
-//      blob por cima — sem isto o restart desfazia largura, arredondamento,
-//      profundidade e cor de destaque. A protecao NAO foi removida com a
-//      chegada do push, e o motivo e concreto: o push pode nao acontecer (sem
-//      rede, 5xx, ou o servidor sem a funcao — medido que varias RPC deste
-//      plano nao existem neste servidor), e nesses casos ela e a unica defesa.
-//      Removê-la exigiria provar que o push sempre chega antes do proximo
-//      arranque, e isso nao se prova numa TV que pode ser desligada da tomada.
+//   1. MARKS FOR UPLOAD. The next cycle stitches the local values into the account
+//      blob and pushes (sync_push_profile_settings_blob). This is what resolves
+//      the divergence from issue #85 at the source: a change made on the TV now exists
+//      in the account, and the two sides converge instead of the blob being web -> TV only.
+//      What goes up and what stays is in ajustes_mesclar_blob.
+//   2. HOLDS THE account BLOB until then. The next startup cannot reapply the
+//      blob on top — without this the restart undid width, rounding,
+//      depth and highlight color. The protection was NOT removed when
+//      the push arrived, and the reason is concrete: the push may not happen (no
+//      network, 5xx, or the server without the function — measured that several RPCs of this
+//      plan do not exist on this server), and in those cases it is the only defense.
+//      Removing it would require proving that the push always arrives before the next
+//      startup, and that cannot be proven on a TV that can be unplugged.
 //
-// Limpa-se em sync_reaplicar_ajustes (login / troca de perfil / "Atualizar"),
-// que tambem descarta a pendencia de subida — ela e do perfil anterior.
+// Cleared in sync_reaplicar_ajustes (login / profile switch / "Refresh"),
+// which also discards the upward pending — it belongs to the previous profile.
 void sync_proteger_ajustes_locais(void);
 
-// Manda uma credencial de servico para a CONTA, para os outros aparelhos da
-// pessoa herdarem o vinculo. `credJson` e o objeto pronto (o servidor guarda o
-// que vier). BLOQUEIA — chamar de um fio, ou aceitar o custo de uma viagem.
+// Sends a service credential to the ACCOUNT, so the person's other devices
+// inherit the link. `credJson` is the ready object (the server stores
+// whatever comes). BLOCKS — call from a thread, or accept the cost of a trip.
 //
-// Existe por causa do Trakt: a conta do dono nao tinha a linha `trakt`, entao
-// vincular na TV nao ajudava o celular. Vincular aqui passa a ESCREVER na
-// conta, que e o que o app web faz.
-// 1 quando a conta aceitou; 0 sem resposta ou 5xx (vale tentar depois); -1 em
-// 4xx (o servidor recusou de proposito — repetir nao muda). MEDIDO: para
-// "trakt" este servidor responde 400 22023 "Unsupported provider credential",
-// e o proprio app web documenta a mesma recusa (traktCredentialSyncService.js).
+// It exists because of Trakt: the owner's account did not have the `trakt` row, so
+// linking on the TV did not help the phone. Linking here now WRITES to the
+// account, which is what the web app does.
+// 1 when the account accepted; 0 with no response or 5xx (worth retrying later); -1 on
+// 4xx (the server refused on purpose — repeating does not change it). MEASURED: for
+// "trakt" this server answers 400 22023 "Unsupported provider credential",
+// and the web app itself documents the same refusal (traktCredentialSyncService.js).
 int  sync_empurrar_credencial(const char *provider, const char *credJson);
 
 void sync_encerrar(void);

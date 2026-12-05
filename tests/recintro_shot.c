@@ -1,16 +1,17 @@
-// CAPTURA DAS TRES PAGINAS do cartao de primeira vez do Social (recintro.c),
-// sem interacao e sem rede.
+// CAPTURE OF THE THREE PAGES of the Social first-time card (recintro.c),
+// without interaction and without network.
 //
-// Existe pelo motivo que tests/ajustes_shot.c ja registra: interface de TV
-// julgada so por codigo sai ilegivel a 3 m. Aqui cada pagina e desenhada e
-// gravada em BMP para ser OLHADA — e duas pedras deste recurso so apareceram
-// olhando: o raio do gfx_cor e FRACAO DA ALTURA (nao pixel) e um anel branco
-// sobre pilula clara e invisivel.
+// It exists for the reason tests/ajustes_shot.c already records: a TV
+// interface judged only by code comes out unreadable at 3 m. Here each page is
+// drawn and saved as BMP to be LOOKED AT — and two pitfalls of this feature
+// only showed up by looking: the gfx_cor radius is a FRACTION OF THE HEIGHT
+// (not pixels) and a white ring on a light pill is invisible.
 //
-// -DNV_REC_URL pelo include: o cartao SO EXISTE com o servico compilado
-// (recomenda_ativo). Sem a bandeira ele nao abriria, que e o comportamento
-// certo do pacote sem servico e nao o que esta foto quer provar. Mesma manobra
-// de tests/social_shot.c — src/recomenda.c sai da lista do .sh e entra aqui.
+// -DNV_REC_URL via the include: the card ONLY EXISTS with the service compiled
+// in (recomenda_ativo). Without the flag it would not open, which is the right
+// behavior of the package without a service and not what this photo wants to
+// prove. Same maneuver as tests/social_shot.c — src/recomenda.c leaves the
+// .sh's list and comes in here.
 #define NV_REC_URL "http://127.0.0.1:8799"
 #include "../src/recomenda.c"
 #include "recintro.h"
@@ -73,9 +74,9 @@ int main(int argc, char **argv) {
   SDL_Window *w;
   SDL_GLContext gl;
 
-  // A MESMA TRAVA de tests/social_shot.c, e pelo mesmo motivo: este teste
-  // ESCREVE ajustes.txt e, ao fechar o cartao, escreveria a marca. Sem a
-  // conferencia ele mexeria na pasta de verdade de quem o executa.
+  // THE SAME LOCK as tests/social_shot.c, and for the same reason: this test
+  // WRITES ajustes.txt and, on closing the card, would write the mark. Without
+  // the check it would touch the real folder of whoever runs it.
   if (!dir || !dir[0]) {
     printf("recintro_shot: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
     return 2;
@@ -87,10 +88,11 @@ int main(int argc, char **argv) {
     return 2;
   }
 
-  // IDIOMA DO DISCO, pelo caminho real. O padrao de fabrica e o INGLES
-  // (ajustes.c) e quem revisa estas capturas le portugues. "selected_theme 2" e
-  // o acento OCEANO: os pontos das paginas e os aneis das miniaturas tem de
-  // sair AZUIS, provando que vieram de ajustes_acento e nao de branco cravado.
+  // DISK LANGUAGE, through the real path. The factory default is ENGLISH
+  // (ajustes.c) and whoever reviews these captures reads Portuguese.
+  // "selected_theme 2" is the OCEANO accent: the page dots and the thumbnail
+  // rings must come out BLUE, proving they came from ajustes_acento and not
+  // from hard-coded white.
   { char caminho[700]; FILE *f;
     snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dados_dir());
     f = fopen(caminho, "w");
@@ -132,9 +134,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-3.bmp", saida);
   captura(nome, w);
 
-  // A DIREITA NA ULTIMA NAO FAZ NADA e o OK fecha — as duas regras valem a
-  // conferencia, porque um cartao de primeira vez que nao fecha e um app
-  // travado na primeira abertura.
+  // RIGHT ON THE LAST ONE DOES NOTHING and OK closes — both rules deserve the
+  // check, because a first-time card that does not close is an app stuck on
+  // first launch.
   tecla(SDLK_RIGHT);
   assert(recintro_aberto());
   tecla(SDLK_RETURN);

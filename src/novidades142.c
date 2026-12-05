@@ -1,20 +1,22 @@
-// Cartao de NOVIDADES DA 1.4.2.
+// WHAT'S NEW IN 1.4.2 card.
 //
-// Mesmo painel e mesma gramatica do cartao da 1.4 (novidades1312.c): coluna
-// da esquerda com titulo e uma ilustracao nativa, coluna da direita com os
-// destaques. A diferenca e o rodape: em vez de um "Continuar" solitario, um
-// convite para rodar o diagnostico AGORA, com o que ele faz em uma frase.
+// Same panel and same grammar as the 1.4 card (novidades1312.c): left
+// column with a title and a native illustration, right column with the
+// highlights. The difference is the footer: instead of a lone "Continuar", an
+// invitation to run the diagnostic NOW, with what it does in one sentence.
 //
-// UM CARTAO SO. Quem vem de antes da 1.4 e ainda nao viu o cartao dela veria
-// os dois em fila; ao fechar este, a marca da 1.4 tambem e gravada (o que
-// importa daquela rodada ja esta nesta ou na propria versao).
+// ONE CARD ONLY. Someone coming from before 1.4 who hasn't seen its card yet
+// would see both in a row; when this one is closed, the 1.4 mark is also
+// written (what mattered from that round is already in this one or in the
+// version itself).
 //
-// A APRESENTACAO DO DIAGNOSTICO ("Antes de comecar", diagnostico.c) NAO vem
-// logo depois deste cartao. Enquanto ele esta pendente app.c nao decide a
-// apresentacao global, e ao fechar este cartao ela e dispensada nesta sessao.
-// "Rodar o diagnostico" grava a apresentacao como vista: a frase do rodape ja
-// diz o que o teste faz (mede, ajusta, envia o relatorio) e a tela abre direto
-// na escolha do objetivo, sem um terceiro aviso.
+// THE DIAGNOSTIC PRESENTATION ("Antes de comecar", diagnostico.c) does NOT
+// come right after this card. While it is pending app.c doesn't decide the
+// global presentation, and when this card is closed it is dismissed for this
+// session. "Rodar o diagnostico" records the presentation as seen: the
+// footer sentence already says what the test does (measures, adjusts, sends
+// the report) and the screen opens straight on the goal choice, without a
+// third notice.
 #include "novidades142.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -32,7 +34,7 @@
 #include <string.h>
 
 #define N142_ARQ        "novidades-142.txt"
-#define N142_ARQ_14     "novidades-14-celebracao.txt"   // o de novidades1312.c
+#define N142_ARQ_14     "novidades-14-celebracao.txt"   // the one in novidades1312.c
 #define N142_W          1536.0f
 #define N142_H           840.0f
 #define N142_X          ((NV_TELA_W - N142_W) * 0.5f)
@@ -97,8 +99,8 @@ static void fechar(int rodar) {
   dados_gravar(N142_ARQ, "1\n");
   dados_gravar(N142_ARQ_14, "1\n");
   vistoCache = 1;
-  // 1 = grava a apresentacao como vista (a tela abre direto no objetivo);
-  // 0 = so nao a mostra nesta sessao.
+  // 1 = records the presentation as seen (the screen opens straight on the goal);
+  // 0 = just doesn't show it this session.
   diagnostico_intro_dispensar(rodar);
   pedido = rodar;
 }
@@ -134,7 +136,7 @@ void novidades142_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// A mesma paleta de quatro cores da ilustracao da 1.4.
+// The same four-color palette as the 1.4 illustration.
 static const float PALETA[4][3] = {
   { 0.98f, 0.37f, 0.36f },  // coral
   { 1.00f, 0.74f, 0.18f },  // amarelo
@@ -142,9 +144,9 @@ static const float PALETA[4][3] = {
   { 0.62f, 0.46f, 0.96f }   // violeta
 };
 
-// Segmento curto com GFX_LINHA (ver gfx.h): o envelope e o proprio segmento
-// mais o halo, e todos aqui sao pequenos — nao precisa partir em pedacos como
-// a constelacao da Explorar.
+// Short segment with GFX_LINHA (see gfx.h): the envelope is the segment itself
+// plus the halo, and all of them here are small — no need to split into pieces
+// like the Explorar constellation.
 static void linha(float x0, float y0, float x1, float y1, float esp, float halo,
                   float r, float g, float b, float a) {
   GfxRect q;
@@ -155,8 +157,8 @@ static void linha(float x0, float y0, float x1, float y1, float esp, float halo,
            0, halo / q.h, r, g, b, a);
 }
 
-// O cursor do Magic Remote como ponteiro.c o desenha: disco branco, miolo
-// escuro e sombra. `sobre` cresce o disco como quando ha alvo embaixo.
+// The Magic Remote cursor as ponteiro.c draws it: white disc, dark core
+// and shadow. `sobre` grows the disc as when there is a target underneath.
 static void cursor(float px, float py, float d, float a) {
   gfx_cor((GfxRect){ px - d * 0.5f - 3.0f, py - d * 0.5f - 1.0f, d + 6.0f, d + 6.0f },
           0.5f, 0, 0, 0, 0.45f * a);
@@ -166,9 +168,9 @@ static void cursor(float px, float py, float d, float a) {
           0.10f, 0.11f, 0.13f, 0.75f * a);
 }
 
-// A ILUSTRACAO: a TV da 1.4, agora com o ceu das historias na tela — cinco
-// estrelas ligadas — e o cursor do controle pousado numa delas. Conta tres
-// destaques de uma vez sem depender de arte de catalogo.
+// THE ILLUSTRATION: the 1.4 TV, now with the sky of stories on the screen —
+// five connected stars — and the remote's cursor resting on one of them.
+// It conveys three highlights at once without depending on catalog art.
 static void desenhaFigura(float x, float y, float w, float h, float a, float t) {
   static const float NOS[5][2] = {
     { -78.0f, -30.0f }, { -24.0f, -58.0f }, { 30.0f, -14.0f },
@@ -178,22 +180,22 @@ static void desenhaFigura(float x, float y, float w, float h, float a, float t) 
   float ar, ag, ab;
   float cx = x + w * 0.5f;
   float cy = y + h * 0.52f + sinf(t * 1.4f) * 3.0f;
-  float sx = cx - 6.0f, sy = cy - 10.0f;   // centro da tela da TV
+  float sx = cx - 6.0f, sy = cy - 10.0f;   // center of the TV screen
   int i;
   ajustes_acento(&ar, &ag, &ab);
 
   gfx_cor((GfxRect){ x, y, w, h }, 28.0f / h, 0.035f, 0.055f, 0.105f, a);
   gfx_rect((GfxRect){ cx - 200.0f, cy - 200.0f, 400.0f, 400.0f },
            0, GFX_DISCO, 0, 0, 0, 0, ar, ag, ab, 0.075f * a);
-  // SEM GFX_ANEL aqui: o anel e `abs(d) < espessura` no SDF do proprio
-  // retangulo, e a metade de fora e cortada pelo quad — num circulo grande isso
-  // aparece como quatro trechos retos. Um segundo disco, violeta e fraco, faz
-  // o mesmo papel de moldura.
+  // NO GFX_ANEL here: the ring is `abs(d) < thickness` in the SDF of the
+  // rectangle itself, and the outer half is cut off by the quad — on a big circle that
+  // shows up as four straight stretches. A second disc, violet and faint, does
+  // the same job as a frame.
   gfx_rect((GfxRect){ cx - 176.0f, cy - 176.0f, 352.0f, 352.0f },
            0, GFX_DISCO, 0, 0, 0, 0,
            PALETA[3][0], PALETA[3][1], PALETA[3][2], 0.10f * a);
 
-  // Estrelas soltas fora da TV: o ceu continua alem da moldura.
+  // Loose stars outside the TV: the sky continues beyond the frame.
   { static const float SOLTAS[8][3] = {
       { -176.0f, -120.0f, 5.0f }, { 150.0f, -150.0f, 4.0f }, { 188.0f, 30.0f, 6.0f },
       { -190.0f, 70.0f, 4.0f }, { -120.0f, 168.0f, 5.0f }, { 128.0f, 150.0f, 4.0f },
@@ -223,8 +225,8 @@ static void desenhaFigura(float x, float y, float w, float h, float a, float t) 
     linha(sx + p0[0], sy + p0[1], sx + p1[0], sy + p1[1], 2.2f, 7.0f,
           ar, ag, ab, 0.80f * a);
   }
-  // O realce da estrela em que o cursor pousou: disco do acento por baixo
-  // da estrela branca (o foco da Explorar), e nao um anel — ver acima.
+  // The highlight of the star the cursor landed on: accent disc under
+  // the white star (the Explorar focus), and not a ring — see above.
   gfx_cor((GfxRect){ sx + NOS[2][0] - 17.0f, sy + NOS[2][1] - 17.0f, 34.0f, 34.0f },
           0.5f, ar, ag, ab, a);
   for (i = 0; i < 5; i++) {
@@ -242,7 +244,7 @@ static void desenhaFigura(float x, float y, float w, float h, float a, float t) 
   gfx_cor((GfxRect){ cx + 66.0f, cy + 98.0f, 44.0f, 20.0f }, 0.22f,
           PALETA[3][0], PALETA[3][1], PALETA[3][2], a);
 
-  // O cursor chega pela diagonal e pousa ao lado da estrela em foco.
+  // The cursor arrives diagonally and lands next to the focused star.
   cursor(sx + NOS[2][0] + 24.0f + sinf(t) * 4.0f,
          sy + NOS[2][1] + 26.0f + cosf(t * 1.3f) * 3.0f, 30.0f, a);
 }
@@ -260,7 +262,7 @@ static const N142Destaque DESTAQUES[] = {
     "O app mede esta TV e se ajusta a ela." }
 };
 
-// Um desenho pequeno por destaque, no disco de realce a 18 % da 1.4.
+// One small drawing per highlight, on the 18 % highlight disc from 1.4.
 static void miniGrafico(float x, float y, int tipo, float ar, float ag, float ab, float a) {
   float xr = 0.93f, xg = 0.95f, xb = 0.99f;
   gfx_rect((GfxRect){ x, y, N142_ICON, N142_ICON }, 0, GFX_DISCO, 0, 0, 0, 0,
@@ -348,9 +350,9 @@ void novidades142_desenhar(Uint32 agora) {
     for (i = 0; i < (int)(sizeof DESTAQUES / sizeof DESTAQUES[0]); i++)
       destaque(N142_TXT_X, y0 + (float)i * N142_FEAT_H, N142_TXT_W, i, a); }
 
-  // O RODAPE: um filete, a frase do diagnostico e os dois botoes da tabela
-  // (botoes.h) alinhados pela base, o primario a direita e com o foco ao
-  // abrir — OK sozinho ja roda o diagnostico.
+  // THE FOOTER: a thin rule, the diagnostic sentence and the two buttons from the table
+  // (botoes.h) aligned at the bottom, the primary on the right and with focus
+  // on open — OK alone already runs the diagnostic.
   { float yBase = N142_Y + dy + N142_H - N142_PAD;   // base dos botoes
     float yFilete = N142_Y + dy + 58.0f +
                     (float)(sizeof DESTAQUES / sizeof DESTAQUES[0]) * N142_FEAT_H + 14.0f;

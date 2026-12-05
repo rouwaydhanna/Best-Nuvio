@@ -19,18 +19,18 @@ static void localiza(char *value,size_t cap,const char *dir) {
 int col_n(void) { return count; }
 int col_tem_conta(void) { return contaRecebida; }
 
-// SOBE A CADA TROCA DO CONJUNTO DE PASTAS. A home decide se remonta por uma
-// assinatura, e ate agora essa assinatura so olhava as fileiras de CATALOGO —
-// nada de colecao. Como as colecoes da conta chegam DEPOIS de o catalogo se
-// acomodar, a assinatura nao mudava e a remontagem nao acontecia: as pastas
-// existiam em memoria e nao entravam na tela. E o #30.
+// GOES UP ON EVERY CHANGE OF THE SET OF FOLDERS. The home decides whether to reassemble by
+// a signature, and until now that signature only looked at the CATALOG rows —
+// nothing about collections. Since the account's collections arrive AFTER the catalog
+// settles, the signature did not change and the reassembly did not happen: the folders
+// existed in memory and did not make it to the screen. That is #30.
 //
-// Contador e nao `count`: trocar quinze pastas por outras quinze deixa o
-// numero igual e a home errada.
+// A counter and not `count`: swapping fifteen folders for another fifteen leaves the
+// number the same and the home wrong.
 static unsigned revisao;
 unsigned col_revisao(void) { return revisao; }
-// Tira as extras que estao em folders[] e poe de volta as de agora. Chamada
-// depois de TODA reconstrucao (pacote ou conta) e a cada troca do conjunto.
+// Removes the extras that are in folders[] and puts back the current ones. Called
+// after EVERY rebuild (package or account) and on every change of the set.
 static void aplicarExtras(void) {
   int i, k = 0;
   for (i = 0; i < count; i++) if (!folders[i].extra) folders[k++] = folders[i];
@@ -46,19 +46,19 @@ int col_extra_definir(const ColFolder *v, int n) {
   for (i = 0; i < n && v; i++) {
     extras[nExtras] = v[i];
     extras[nExtras].extra = 1;
-    extras[nExtras].local = 0;   // nao e do pacote: nao disputa a arte curada
+    extras[nExtras].local = 0;   // not from the package: does not compete for the curated art
     nExtras++;
   }
   aplicarExtras();
-  // A home so remonta quando ESTE numero muda. Sem o bump, fixar uma lista na
-  // Home so apareceria no proximo ciclo de rede.
+  // The home only reassembles when THIS number changes. Without the bump, pinning a list on
+  // the Home would only show up on the next network cycle.
   revisao++;
   return nExtras;
 }
 
-// Fonte da conta vem com addonId e sem URL; a URL so existe depois que a sonda
-// leu o manifesto daquele addon. Resolver no acesso deixa a pasta pronta assim
-// que a sonda passar, sem ninguem precisar avisar.
+// The account's source comes with addonId and without URL; the URL only exists after the probe
+// has read that addon's manifest. Resolving on access leaves the folder ready as soon
+// as the probe passes, without anyone needing to notify.
 static void resolverBases(ColFolder *v) {
   for (int s = 0; s < v->nSources; s++)
     if (!v->sources[s].prov[0] && !v->sources[s].base[0] && v->sources[s].addonId[0])
@@ -69,13 +69,13 @@ const ColFolder *col_folder(int i) {
   resolverBases(&folders[i]);
   return &folders[i];
 }
-// O ADDON DE UM GRUPO DE COLECOES, quando ha um so. Um grupo e um conjunto de
-// pastas, cada pasta com fontes de varios addons (ou TMDB/Trakt), entao o
-// "addon da colecao" nao existe em geral — mas na pratica quase toda colecao
-// aponta para um addon so, e e assim que a tela de fileiras consegue agrupa-la
-// junto dos catalogos dele em vez de num bloco "Colecao" a parte. Devolve o
-// addonId dominante quando ele responde por TODAS as fontes de addon do grupo,
-// senao "" (grupo misto fica como "Colecao").
+// THE ADDON OF A COLLECTION GROUP, when there is just one. A group is a set of
+// folders, each folder with sources from several addons (or TMDB/Trakt), so the
+// "collection's addon" does not exist in general — but in practice almost every collection
+// points to a single addon, and that is how the rows screen manages to group it
+// together with its catalogs instead of in a separate "Collection" block. Returns the
+// dominant addonId when it accounts for ALL the group's addon sources,
+// otherwise "" (a mixed group stays as "Collection").
 int col_grupo_addon(const char *name, char *dst, unsigned n) {
   int i, k;
   char dono[96] = "";
@@ -84,7 +84,7 @@ int col_grupo_addon(const char *name, char *dst, unsigned n) {
     if (strcasecmp(name, folders[i].group)) continue;
     for (k = 0; k < folders[i].nSources; k++) {
       const ColSource *sc = &folders[i].sources[k];
-      if (sc->prov[0] || !sc->addonId[0]) continue;   // TMDB/Trakt nao e addon
+      if (sc->prov[0] || !sc->addonId[0]) continue;   // TMDB/Trakt is not an addon
       if (!dono[0]) snprintf(dono, sizeof dono, "%s", sc->addonId);
       else if (strcmp(dono, sc->addonId)) return 0;   // misto
     }
@@ -97,43 +97,43 @@ int col_grupo_addon(const char *name, char *dst, unsigned n) {
 int col_grupo(const char *name,int *indices,int max) {
   int n=0;for(int i=0;i<count&&n<max;i++) if(!strcasecmp(name,folders[i].group)) indices[n++]=i;return n;
 }
-// RESOLVE A BASE ANTES DE COMPARAR, e isso e o conserto de verdade do #18.
+// RESOLVES THE BASE BEFORE COMPARING, and this is the real fix for #18.
 //
-// Era o unico leitor de `folders[]` que NAO passava por col_folder(), e por
-// isso o unico que via a fonte crua. Uma fonte da CONTA chega com `addonId` e
-// SEM URL (ver lerColecaoWeb), e a URL so existe depois que alguem le o
-// manifesto daquele addon. A sequencia esta medida na C9 e anotada em
-// descoberta.c (geracaoPedida): desc_iniciar() em 0,9 s, o sync aplica o que
-// veio da conta em ~2 s, e os manifestos so sao lidos em ~7 s — colecoes e
-// addons chegam no MESMO bloco de sync_passo, entao a colecao e sempre guardada
-// antes de qualquer manifesto ter sido lido. Ou seja: no instante em que
-// col_definir_json guarda a fonte, addons_base_por_id ainda devolve "" — a
-// fonte fica com base VAZIA e esta funcao nunca casava com a base real que a
-// descoberta lhe passa.
+// It was the only reader of `folders[]` that did NOT go through col_folder(), and
+// so the only one that saw the raw source. An ACCOUNT source arrives with `addonId` and
+// NO URL (see lerColecaoWeb), and the URL only exists after someone reads that
+// addon's manifest. The sequence is measured on the C9 and noted in
+// descoberta.c (geracaoPedida): desc_iniciar() at 0.9 s, sync applies what
+// came from the account at ~2 s, and the manifests are only read at ~7 s — collections and
+// addons arrive in the SAME sync_passo block, so the collection is always stored
+// before any manifest has been read. That is, at the instant
+// col_definir_json stores the source, addons_base_por_id still returns "" — the
+// source ends up with an EMPTY base and this function never matched the real base that
+// discovery passes it.
 //
-// Resultado: o catalogo que esta dentro de uma colecao nao era reconhecido como
-// tal e virava fileira solta na home, exatamente o que o relator do #18 continua
-// vendo depois do v1.0.11. O conserto daquela versao (pular o catalogo que ja
-// aparece numa pasta) estava certo e simplesmente nunca disparava para quem tem
-// colecao da CONTA — que no Tizen e o unico caminho possivel, porque o
-// collections.json nao vai no .wgt (ver #10). No aparelho de quem consertou as
-// pastas vinham do pacote, com `base` escrita no arquivo, e por isso funcionava.
+// Result: the catalog inside a collection was not recognized as such and
+// became a loose row on the home, exactly what the reporter of #18 still
+// sees after v1.0.11. That version's fix (skipping the catalog that already
+// appears in a folder) was right and simply never fired for whoever has an
+// ACCOUNT collection — which on Tizen is the only possible path, because
+// collections.json does not go in the .wgt (see #10). On the device of whoever fixed it, the
+// folders came from the package, with `base` written in the file, and so it worked.
 //
-// O unico caminho que resolvia a base era col_folder(), chamado do DESENHO da
-// home — uma corrida contra o fio da descoberta, o que explica "as vezes".
+// The only path that resolved the base was col_folder(), called from the home's DRAW
+// — a race against the discovery thread, which explains "sometimes".
 //
-// CUSTO, medido e nao suposto (tests/colcusto.c no Mac M-series, -O1, 32 pastas
-// x 8 fontes = 256 fontes, 1.000.000 de chamadas no PIOR caso, em que nada casa
-// e as duas varreduras vao ate o fim): 2048 e 2053 ms antes, 2101 e 2116 ms
-// depois. Sao ~53 ns a mais por chamada, 2,6%, para 256 fontes — resolverBases
-// vira um teste de `base[0]` por fonte e nao chama addons_base_por_id nenhuma
-// vez depois que a base entrou. A montagem chama isto uma vez por catalogo
-// declarado: com os 605 do Xperience sao ~32 us a mais no ciclo inteiro.
-// QUANTAS FONTES DE COLECAO AINDA NAO TEM BASE. Enquanto a base e "", a fonte
-// nao casa com nada e o catalogo dela vira fileira solta (#18). A base so
-// aparece depois que o manifesto do addon e lido — na LG, 14 s depois do
-// arranque. Este numero e o que separa "a colecao nao chegou" de "a colecao
-// chegou mas ainda nao da para reconhece-la", que produzem o MESMO sintoma.
+// COST, measured and not assumed (tests/colcusto.c on a Mac M-series, -O1, 32 folders
+// x 8 sources = 256 sources, 1,000,000 calls in the WORST case, in which nothing matches
+// and both sweeps run to the end): 2048 and 2053 ms before, 2101 and 2116 ms
+// after. That is ~53 ns more per call, 2.6%, for 256 sources — resolverBases
+// becomes a test of `base[0]` per source and does not call addons_base_por_id at all
+// once the base has been filled in. The assembly calls this once per declared
+// catalog: with Xperience's 605 that is ~32 us more over the whole cycle.
+// HOW MANY COLLECTION SOURCES STILL HAVE NO BASE. While the base is "", the source
+// matches nothing and its catalog becomes a loose row (#18). The base only
+// appears after the addon's manifest is read — on the LG, 14 s after
+// startup. This number is what separates "the collection did not arrive" from "the collection
+// arrived but cannot be recognized yet", which produce the SAME symptom.
 int col_fontes_sem_base(void) {
   int i, s, n = 0;
   for (i = 0; i < count; i++) {
@@ -144,8 +144,8 @@ int col_fontes_sem_base(void) {
   return n;
 }
 
-// O OUTRO LADO DA COMPARACAO. Base REDIGIDA: a fonte do Xperience carrega um
-// JWT no caminho e este log vai para relato de defeito.
+// THE OTHER SIDE OF THE COMPARISON. REDACTED base: the Xperience source carries a
+// JWT in the path and this log goes into a bug report.
 void col_despejar_fontes(int max) {
   char seg[120];
   int i, s2, n = 0;
@@ -153,14 +153,14 @@ void col_despejar_fontes(int max) {
     resolverBases(&folders[i]);
     for (s2 = 0; s2 < folders[i].nSources && n < max; s2++, n++) {
       const ColSource *v = &folders[i].sources[s2];
-      // O addonId ENTRA no despejo, e ele e o campo que decide.
+      // The addonId GOES INTO the dump, and it is the deciding field.
       //
-      // Uma fonte sem base nao esta "meio pronta": ela quer um addon que o app
-      // nao soube apontar. Sem o id nao da para dizer se o addon nao esta
-      // instalado, se o manifesto dele falhou, ou se o id mudou dos dois lados
-      // — tres causas com o mesmo "fontes-sem-base>0". Um relator do #18 mandou
-      // colecoes=137 e fontes-sem-base=360: sem esta linha nao havia como saber
-      // QUAIS 360.
+      // A source without a base is not "half ready": it wants an addon the app
+      // did not know how to point to. Without the id there is no way to tell whether the addon is not
+      // installed, whether its manifest failed, or whether the id changed on both
+      // sides — three causes with the same "fontes-sem-base>0". A reporter of #18 sent
+      // colecoes=137 and fontes-sem-base=360: without this line there was no way to know
+      // WHICH 360.
       if (v->prov[0])
         printf("[col]   fonte[%s/%s]: prov=%s tmdbTipo=%s tmdbId=%ld lista=%ld midia=%s\n",
                folders[i].group, folders[i].title, v->prov, v->tmdbTipo,
@@ -176,27 +176,27 @@ void col_despejar_fontes(int max) {
   }
 }
 
-// POR QUE ESTA FILEIRA NAO FOI ENGOLIDA. O despejo de fontes nao respondia
-// isso: com 137 pastas ele mostra as 6 primeiras, todas da MESMA pasta, e um
-// relator do #18 mandou exatamente isso — seis fontes de "Streaming/Netflix"
-// que nao tem nada a ver com as fileiras soltas dele. Amostra cega nao serve
-// para comparar dois lados.
+// WHY THIS ROW WAS NOT SWALLOWED. The source dump did not answer
+// that: with 137 folders it shows the first 6, all from the SAME folder, and a
+// reporter of #18 sent exactly that — six sources from "Streaming/Netflix"
+// that have nothing to do with his loose rows. A blind sample is no good
+// for comparing two sides.
 //
-// Aqui a pergunta e feita ao contrario: dada a fileira, ATE ONDE ela chegou
-// antes de nao casar. Os niveis sao cumulativos e a ordem e a da comparacao em
+// Here the question is asked the other way round: given the row, HOW FAR it got
+// before failing to match. The levels are cumulative and the order is that of the comparison in
 // col_por_catalogo:
 //
-//   0  nenhuma fonte tem esta base       — o addon nao esta em colecao nenhuma
-//   1  base casa, `type` nao             — a colecao pede movie e a fileira e series
-//   2  base e `type` casam, `catId` nao  — id de catalogo diferente dos dois lados
-//   3  os tres casam                     — e ai o motivo NAO e o casamento: o
-//                                          grupo esta oculto (ver
+//   0  no source has this base          — the addon is in no collection
+//   1  base matches, `type` does not    — the collection asks for movie and the row is series
+//   2  base and `type` match, `catId` does not — different catalog id on the two sides
+//   3  all three match                  — and then the reason is NOT the matching: the
+//                                          group is hidden (see
 //                                          dentroDeColecaoVisivelBase)
 //
-// Nada de URL sai daqui de proposito. O que o relator precisa mandar e o
-// NIVEL, e a base do Xperience leva um JWT no caminho — imprimi-la redigida
-// esconderia justamente o trecho que diferencia duas bases, e imprimi-la
-// inteira publicaria a credencial dele num relato de defeito.
+// No URL comes out of here, on purpose. What the reporter needs to send is the
+// LEVEL, and the Xperience base carries a JWT in the path — printing it redacted
+// would hide precisely the stretch that tells two bases apart, and printing it
+// whole would publish their credential in a bug report.
 int col_diagnostico(const char *base, const char *type, const char *id,
                     char *grupo, unsigned n) {
   int i, s, melhor = 0;
@@ -207,7 +207,7 @@ int col_diagnostico(const char *base, const char *type, const char *id,
     for (s = 0; s < folders[i].nSources; s++) {
       const ColSource *v = &folders[i].sources[s];
       int nivel;
-      if (v->prov[0]) continue;   // fonte tmdb/trakt nao casa com catalogo de addon
+      if (v->prov[0]) continue;   // a tmdb/trakt source does not match an addon catalog
       if (strcmp(v->base, base)) continue;
       nivel = 1;
       if (!strcmp(v->type, type)) {
@@ -225,9 +225,9 @@ int col_diagnostico(const char *base, const char *type, const char *id,
 }
 
 const ColFolder *col_por_catalogo(const char *base,const char *type,const char *id) {
-  // Base vazia nao pergunta nada: sem esta guarda uma consulta sem URL casava
-  // com QUALQUER fonte cuja base ainda estivesse vazia — um falso positivo que
-  // esconderia a fileira errada.
+  // An empty base asks nothing: without this guard a query without a URL matched
+  // ANY source whose base was still empty — a false positive that
+  // would hide the wrong row.
   if(!base||!base[0]||!type||!id) return NULL;
   for(int i=0;i<count;i++) { resolverBases(&folders[i]);
     for(int s=0;s<folders[i].nSources;s++) {
@@ -235,16 +235,16 @@ const ColFolder *col_por_catalogo(const char *base,const char *type,const char *
       if(!strcmp(v->base,base)&&!strcmp(v->type,type)&&!strcmp(v->catId,id)) return &folders[i];
     } }return NULL;
 }
-/* Arte editorial: JPEG primeiro, PNG depois.
+/* Editorial art: JPEG first, PNG after.
  *
- * O gerador escrevia PNG 4K e os heros somavam 142 MB — 45% do pacote inteiro,
- * para imagens SEM canal alfa (colortype 2, conferido nos arquivos), ou seja
- * pagando o preco do PNG sem usar nada do que ele oferece. Em JPEG a mesma arte
- * cabe numa fracao disso e a TV nao ve diferenca.
+ * The generator wrote 4K PNG and the heroes added up to 142 MB — 45% of the whole package,
+ * for images WITHOUT an alpha channel (colortype 2, checked in the files), that is,
+ * paying the price of PNG without using anything it offers. In JPEG the same art
+ * fits in a fraction of that and the TV sees no difference.
  *
- * A ordem importa e o PNG FICA como reserva: quem ja tem o pacote antigo
- * instalado, ou quem regerar a arte com a ferramenta antiga, continua com a
- * pagina ilustrada em vez de cair no fundo chapado. */
+ * The order matters and the PNG STAYS as a fallback: whoever already has the old package
+ * installed, or whoever regenerates the art with the old tool, keeps the
+ * illustrated page instead of falling to the flat background. */
 static int arteEditorial(char *saida,size_t n,const char *dir,const char *sub,
                          const char *id,const char *sufixo) {
   snprintf(saida,n,"%s/%s/%s-%s.jpg",dir,sub,id,sufixo);
@@ -316,15 +316,15 @@ static void tirarManifest(char *base) {
   else while (k && base[k - 1] == '/') base[--k] = 0;
 }
 
-// Uma colecao do web -> N pastas em `folders`. Mesma traducao de
-// tools/import-collections.mjs, sem baixar arte: cover/hero/logo ficam como URL
-// e tex_cache baixa quando desenhar.
-// POR QUE UMA PASTA SOME INTEIRA, contado em vez de silencioso.
+// A web collection -> N folders in `folders`. Same translation as
+// tools/import-collections.mjs, without downloading art: cover/hero/logo stay as URL
+// and tex_cache downloads when it draws.
+// WHY A FOLDER VANISHES ENTIRELY, counted instead of silent.
 //
-// Uma pasta so entra com pelo menos UMA fonte utilizavel e um titulo. As
-// descartadas nao deixavam rastro nenhum: quem instalava uma colecao na conta e
-// nao a via na TV nao tinha como saber se ela nao chegou, se chegou vazia, ou se
-// foi recusada aqui — e os tres tem conserto diferente. E o issue #13.
+// A folder only gets in with at least ONE usable source and a title. The discarded
+// ones left no trace at all: whoever installed a collection on the account and did not
+// see it on the TV had no way to know whether it did not arrive, arrived empty, or
+// was rejected here — and the three have different fixes. That is issue #13.
 static int fPulProvedor, fPulSemFonte, fPulSemTitulo, fPulCheio, fGifCortado;
 static char fPrimeiraPulada[128];
 
@@ -342,18 +342,18 @@ static void lerColecaoWeb(const char *c, const char *ce) {
     js_texto(p, pe, "coverImageUrl", v->cover, sizeof v->cover);
     if (!js_texto(p, pe, "heroBackdropUrl", v->hero, sizeof v->hero)) snprintf(v->hero, sizeof v->hero, "%s", fundo);
     js_texto(p, pe, "titleLogoUrl", v->logo, sizeof v->logo);
-    // GIF DE FOCO (#29). Fica como URL, igual a cover/hero/logo: quem for
-    // anima-lo pede o arquivo ao cache de disco (tex_arquivo) na hora em que o
-    // cartaz recebe foco. O campo pode simplesmente nao vir — pasta sem
-    // animacao e o caso comum, e ai `focusGif` continua vazio.
+    // FOCUS GIF (#29). Stays as a URL, like cover/hero/logo: whoever is going to
+    // animate it asks the disk cache (tex_arquivo) for the file at the moment the
+    // poster receives focus. The field may simply not come — a folder without
+    // animation is the common case, and then `focusGif` stays empty.
     //
-    // focusGifEnabled:false DESLIGA a animacao mesmo com a URL presente, que e
-    // a mesma regra de tools/import-collections.mjs. Ausente vale como ligado.
+    // focusGifEnabled:false TURNS OFF the animation even with the URL present, which is
+    // the same rule as tools/import-collections.mjs. Absent counts as on.
     js_texto(p, pe, "focusGifUrl", v->focusGif, sizeof v->focusGif);
-    // URL QUE NAO COUBE (#141): js_texto corta calado no tamanho do campo, e
-    // uma URL cortada nao e URL — baixaria um 404 ou outra coisa, e o cartaz
-    // ficaria parado sem dizer nada. Cheia ate o ultimo byte = cortada:
-    // descarta e conta (a linha do fim diz quantas).
+    // URL THAT DID NOT FIT (#141): js_texto silently cuts at the field's size, and
+    // a cut URL is not a URL — it would download a 404 or something else, and the poster
+    // would sit still saying nothing. Full to the last byte = cut:
+    // discard and count (the last line says how many).
     if (strlen(v->focusGif) >= sizeof v->focusGif - 1) { v->focusGif[0] = 0; fGifCortado++; }
     if (strlen(v->cover) >= sizeof v->cover - 1) { v->cover[0] = 0; fGifCortado++; }
     { char b[8]; v->hideTitle = js_bruto(p, pe, "hideTitle", b, sizeof b) && strstr(b, "true") ? 1 : 0; }
@@ -365,13 +365,13 @@ static void lerColecaoWeb(const char *c, const char *ce) {
       const char *se = js_fim(s); ColSource *a = &v->sources[v->nSources]; char prov[16] = "";
       memset(a, 0, sizeof *a);
       js_texto(s, se, "provider", prov, sizeof prov);
-      // Fontes nao-addon (issue #44): o editor do site grava provider "tmdb"
-      // (listas, colecoes, pessoas/diretores, empresas, redes ou um discover
-      // com filtros) e "trakt" (listas publicas). Nao sao catalogos de addon:
-      // carregam campos proprios e quem busca os itens e o vertudo, via
-      // desc_vertudo_fonte. Antes disto a pasta ficava com nSources==0 e era
-      // descartada inteira — era a colecao "instalada no site" que nunca
-      // aparecia na TV.
+      // Non-addon sources (issue #44): the site's editor saves provider "tmdb"
+      // (lists, collections, people/directors, companies, networks or a discover
+      // with filters) and "trakt" (public lists). They are not addon catalogs:
+      // they carry their own fields and whoever fetches the items is vertudo, via
+      // desc_vertudo_fonte. Before this the folder ended up with nSources==0 and was
+      // discarded entirely — it was the collection "installed on the site" that never
+      // showed up on the TV.
       if (!strcasecmp(prov, "tmdb")) {
         js_texto(s, se, "title", a->title, sizeof a->title);
         js_texto(s, se, "tmdbSourceType", a->tmdbTipo, sizeof a->tmdbTipo);
@@ -404,7 +404,7 @@ static void lerColecaoWeb(const char *c, const char *ce) {
         snprintf(a->title, sizeof a->title, "%s", a->catId);
       js_texto(s, se, "genre", a->genre, sizeof a->genre);
       if (!strcmp(a->genre, "None")) a->genre[0] = 0;
-      // Sem base MAS com addonId entra: a base chega quando a sonda ler o manifesto.
+      // Without base BUT with addonId gets in: the base arrives when the probe reads the manifest.
       if ((a->base[0] || a->addonId[0]) && a->type[0] && a->catId[0]) v->nSources++;
     }
     if (v->nSources && v->title[0]) count++;
@@ -416,8 +416,8 @@ static void lerColecaoWeb(const char *c, const char *ce) {
   }
 }
 
-// URL de fundo do Xperience com estilo escolhido: covers/<estilo>/ que nao e
-// o default. So o host e o sufixo importam; o nome do estilo e do CDN.
+// Xperience background URL with a chosen style: covers/<style>/ that is not
+// the default. Only the host and the suffix matter; the style name belongs to the CDN.
 static int xperienceEstilo(const char *url) {
   const char *c;
   if (!url || !strstr(url, "cdn.xperience-app.com/")) return 0;
@@ -432,7 +432,7 @@ int col_definir_json(const char *json) {
   const char *arr, *fim;
   int antes = count, novas;
   if (!json || !*json) return 0;
-  // Linha da RPC: [{collections_json: ...}] ou {collections_json: ...}.
+  // RPC row: [{collections_json: ...}] or {collections_json: ...}.
   { const char *linha = *json == '[' ? js_raiz_array(json) : json;
     const char *cj = linha ? strstr(linha, "\"collections_json\"") : NULL;
     if (cj) {
@@ -447,15 +447,15 @@ int col_definir_json(const char *json) {
       } else if (v) json = v;
     } }
   fim = json + strlen(json);
-  // MEDIDO na conta real: collections_json e o ARRAY direto, nao {collections}.
-  // js_raiz_array pula o '[' e para no primeiro elemento, como js_array faz.
+  // MEASURED on the real account: collections_json is the ARRAY directly, not {collections}.
+  // js_raiz_array skips the '[' and stops at the first element, as js_array does.
   arr = *json == '[' ? js_raiz_array(json) : js_array(json, fim, "collections");
   if (!arr) { free(solto); return 0; }
-  // A conta manda o CONJUNTO e a ordem. Mas o pacote traz as mesmas pastas
-  // (mesmo id: o collections.json e gerado do perfil do dono) com arte editorial,
-  // quadros de animacao e ajustes curados que a conta nao tem — a versao local
-  // da pasta e a que fica, com grupo e titulo da conta. Sem isto cada pull
-  // trocava a arte curada pela capa crua do CDN.
+  // The account sends the SET and the order. But the package carries the same folders
+  // (same id: collections.json is generated from the owner's profile) with editorial art,
+  // animation frames and curated settings that the account does not have — the local version
+  // of the folder is the one that stays, with the account's group and title. Without this every pull
+  // swapped the curated art for the CDN's raw cover.
   ColFolder *antigas = malloc(sizeof(ColFolder) * (size_t)(antes > 0 ? antes : 1));
   if (antigas) memcpy(antigas, folders, sizeof(ColFolder) * (size_t)antes);
   count = 0;
@@ -467,9 +467,9 @@ int col_definir_json(const char *json) {
       lerColecaoWeb(c, js_fim(c));
     } }
   novas = count;
-  // UMA LINHA QUE RESPONDE "cade a colecao que eu instalei". Cada contagem e um
-  // conserto diferente: provedor sem equivalente e falta de recurso, pasta sem
-  // fonte e dado incompleto do lado da conta, e teto cheio e limite nosso.
+  // A LINE THAT ANSWERS "where is the collection I installed". Each count is a
+  // different fix: a provider with no equivalent is a missing feature, a folder with no
+  // source is incomplete data on the account side, and a full cap is our limit.
   if (fPulProvedor || fPulSemFonte || fPulSemTitulo || fPulCheio)
     printf("[colecoes] descartadas: %d fonte(s) de provedor nao-addon, "
            "%d pasta(s) sem fonte utilizavel, %d sem titulo, %d alem do teto de "
@@ -484,29 +484,29 @@ int col_definir_json(const char *json) {
       snprintf(v.group, sizeof v.group, "%s", folders[i].group);
       snprintf(v.groupId, sizeof v.groupId, "%s", folders[i].groupId);
       snprintf(v.title, sizeof v.title, "%s", folders[i].title);
-      // O GIF DA CONTA SO ENTRA ONDE NAO HA SEQUENCIA LOCAL, e isso nao abre
-      // excecao na regra acima: a versao local nao tem GIF nenhum para perder.
-      // col_carregar nunca preenche focusGif — no pacote o GIF ja virou
-      // 001.jpg..090.jpg na importacao e o que resta dele e frames+frameDir.
+      // THE ACCOUNT'S GIF ONLY GOES IN WHERE THERE IS NO LOCAL SEQUENCE, and that does not open an
+      // exception to the rule above: the local version has no GIF at all to lose.
+      // col_carregar never fills in focusGif — in the package the GIF has already become
+      // 001.jpg..090.jpg at import and what remains of it is frames+frameDir.
       //
-      // Entao ha dois casos, e so um deles muda de mao:
-      //   frames > 0  — a pasta ja anima pela sequencia curada. Fica como esta.
-      //   frames == 0 — nao ha animacao nenhuma para preservar (117 das 169
-      //                 pastas do collections.json do pacote estao assim, por
-      //                 falta de focusGifUrl no perfil na hora da importacao).
-      //                 Descartar a URL da conta aqui seria jogar fora a unica
-      //                 animacao que existe, sem nada no lugar.
+      // So there are two cases, and only one of them changes hands:
+      //   frames > 0  — the folder already animates through the curated sequence. Stays as it is.
+      //   frames == 0 — there is no animation at all to preserve (117 of the 169
+      //                 folders in the package's collections.json are like this, for lack
+      //                 of focusGifUrl in the profile at import time).
+      //                 Discarding the account's URL here would throw away the only
+      //                 animation that exists, with nothing in its place.
       if (!v.frames) snprintf(v.focusGif, sizeof v.focusGif, "%s", folders[i].focusGif);
-      // FUNDO ESCOLHIDO NO XPERIENCE (19/09/2026). O CDN passou a ter 17
-      // estilos de fundo por marca, em covers/<estilo>/<pasta>.backdrop.webp
-      // (3840x2160), e quem escolhe e o dono, no Xperience, por pasta ou por
-      // colecao inteira. A escolha chega aqui como heroBackdropUrl. Ate entao
-      // a versao do pacote ganhava sempre — e o hero.jpg importado E o fundo
-      // "default", o degrade chapado. Estilo escolhido e intencao expressa:
-      // vence o pacote, inclusive o par cinematic, e desliga o modo editorial
-      // para o heroi desenhar full-bleed com a logo da marca por cima, que e
-      // como esses fundos foram feitos para aparecer. "default" nao e escolha:
-      // fica o pacote, que nao precisa baixar nada.
+      // BACKGROUND CHOSEN IN XPERIENCE (19/09/2026). The CDN now has 17
+      // background styles per brand, in covers/<style>/<folder>.backdrop.webp
+      // (3840x2160), and the owner chooses, in Xperience, per folder or per
+      // whole collection. The choice arrives here as heroBackdropUrl. Until then
+      // the package version always won — and the imported hero.jpg IS the "default"
+      // background, the flat gradient. A chosen style is express intent:
+      // it beats the package, including the cinematic pair, and turns off editorial mode
+      // so the hero draws full-bleed with the brand logo on top, which is
+      // how these backgrounds were made to appear. "default" is not a choice:
+      // the package stays, which does not need to download anything.
       if (xperienceEstilo(folders[i].hero)) {
         snprintf(v.hero, sizeof v.hero, "%s", folders[i].hero);
         v.editorial = 0;
@@ -526,15 +526,15 @@ int col_definir_json(const char *json) {
   }
   else {
     contaRecebida = 1;
-    // SO AQUI, e nao na entrada da funcao. Bumpar de saida faria a assinatura
-    // da home mudar a CADA ciclo de sync, inclusive quando a conta veio vazia e
-    // as pastas locais foram mantidas — uma remontagem por ciclo, de graca, que
-    // reinicia animacoes e refaz o foco.
+    // ONLY HERE, and not at the function's entry. Bumping on the way out would make the
+    // home's signature change on EVERY sync cycle, even when the account came empty and
+    // the local folders were kept — a reassembly per cycle, for free, that
+    // restarts animations and redoes focus.
     revisao++;
-    // QUANTAS TEM GIF (#141): "Netflix anima e Apple TV nao" comeca aqui — se
-    // a conta so mandou focusGifUrl para uma pasta, o resto nao e defeito de
-    // animacao. Capa .gif na URL e so indicio (a decisao e pelos bytes, ver
-    // gifcolecao.h); conta aqui para o log ja responder o caso comum.
+    // HOW MANY HAVE A GIF (#141): "Netflix animates and Apple TV doesn't" starts here — if
+    // the account only sent focusGifUrl for one folder, the rest is not an animation
+    // defect. A .gif cover in the URL is only a hint (the decision is by bytes, see
+    // gifcolecao.h); it counts here so the log already answers the common case.
     { int comGif = 0, capaGif = 0;
       for (int i = 0; i < count; i++) {
         if (folders[i].focusGif[0]) comGif++;

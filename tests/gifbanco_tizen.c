@@ -1,16 +1,16 @@
-// BANCADA DO GIF NO NAVEGADOR (tests/gifbanco-tizen.sh, #84): o gif_textura
-// de verdade, com WebGL e pthreads, tocando cada GIF ate a primeira volta
-// completa. Compila contra o gif.c NOVO ou contra o da 1.4.6 (-DNV_BANCO_ANTIGO,
-// com o decodificador.js dela), e mede o mesmo nos dois:
+// GIF BENCH IN THE BROWSER (tests/gifbanco-tizen.sh, #84): the real gif_textura,
+// with WebGL and pthreads, playing each GIF up to the first complete
+// loop. It compiles against the NEW gif.c or against the 1.4.6 one (-DNV_BANCO_ANTIGO,
+// with its decodificador.js), and measures the same in both:
 //
-//   volta     ms da primeira volta completa (a linha "[gif] deu a volta")
-//   fio       ms gastos DENTRO de gif_textura no fio principal, por quadro do GIF
-//   pior      a chamada mais longa (ms)
-//   quadros   quadros de tela (rAF) no periodo, e quantos passaram de 50 ms
+//   volta     ms of the first complete loop (the "[gif] deu a volta" line)
+//   fio       ms spent INSIDE gif_textura on the main thread, per GIF frame
+//   pior      the longest call (ms)
+//   quadros   screen frames (rAF) in the period, and how many went over 50 ms
 //
-// O ANTIGO e chamado a cada 67 ms, como home.c e perfilsel.c chamavam (e,
-// com -DPASSO_MS=0, a cada desenho, para separar o passo do decode); o NOVO a
-// cada desenho, como chamam agora.
+// The OLD one is called every 67 ms, as home.c and perfilsel.c called it (and,
+// with -DPASSO_MS=0, on every draw, to separate the step from the decode); the NEW one
+// on every draw, as they call it now.
 #include "../src/gif.h"
 #include <emscripten.h>
 #include <emscripten/html5.h>
@@ -18,7 +18,7 @@
 #include <string.h>
 
 #ifdef NV_BANCO_ANTIGO
-// O gif.c da 1.4.6 pergunta ao cache de arte se ha arte na fila; aqui nao ha.
+// The 1.4.6 gif.c asks the art cache whether there is art in the queue; here there is none.
 void tex_estatisticas(int *itens, int *pend, long *bytes, int *quentes, long *bq) {
   if (itens) *itens = 0;
   if (pend) *pend = 0;

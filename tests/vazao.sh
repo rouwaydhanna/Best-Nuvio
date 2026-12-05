@@ -1,17 +1,17 @@
 #!/bin/bash
-# TESTE DE VELOCIDADE do diagnostico: a conta (src/vazao.c) e a medida
-# (rede_medir_vazao em src/rede.c) contra um servidor HTTP local com Range e
-# vazao LIMITADA, sem rede de fora:
-#   /lento     arquivo "de 1 GB" (nada alocado) a 1 MB/s, com Range 206/416
-#   /redir     302 para /lento (o endereco final volta para quem chama)
-#   /parado    64 KB e silencio com a conexao aberta
-#   /proibido  403 com pagina de erro
-#   /curto     200 KB inteiros, sem Range
-#   /addon/stream/movie/<id>.json  seis fontes (3 mediveis, 2 hosts: 127.0.0.1
-#              e localhost; torrent, aviso e fora de cache); /sem-fontes/ 404
-# e depois o FLUXO da tela (tests/vazao_fluxo.c): botao, fio, resultado,
-# relatorio sem url/host e o Voltar no meio, com a janela encurtada para 2 s.
-# O Tizen (XHR em pedacos) nao roda aqui: precisa do navegador da TV.
+# SPEED TEST of the diagnostic: the computation (src/vazao.c) and the measurement
+# (rede_medir_vazao in src/rede.c) against a local HTTP server with Range and
+# LIMITED throughput, without outside network:
+#   /lento     "1 GB" file (nothing allocated) at 1 MB/s, with Range 206/416
+#   /redir     302 to /lento (the final address returns to the caller)
+#   /parado    64 KB and silence with the connection open
+#   /proibido  403 with an error page
+#   /curto     200 KB whole, without Range
+#   /addon/stream/movie/<id>.json  six sources (3 measurable, 2 hosts: 127.0.0.1
+#              and localhost; torrent, notice and not cached); /sem-fontes/ 404
+# and then the screen's FLOW (tests/vazao_fluxo.c): button, thread, result,
+# report without url/host and Back in the middle, with the window shortened to 2 s.
+# Tizen (chunked XHR) does not run here: it needs the TV's browser.
 #   bash tests/vazao.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -47,7 +47,7 @@ class H(http.server.BaseHTTPRequestHandler):
         bloco = b"v" * PEDACO
         falta = fim - ini + 1
         try:
-            # 1 MB/s: 64 pedacos de 16 KB por segundo, no relogio (sem deriva).
+            # 1 MB/s: 64 chunks of 16 KB per second, on the clock (no drift).
             t0, k = time.monotonic(), 0
             while falta > 0:
                 n = min(PEDACO, falta)

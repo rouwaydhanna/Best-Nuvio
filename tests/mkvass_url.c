@@ -1,5 +1,5 @@
-// #92: exercita estado, worker, pool e retomada com a URL completa.
-// Transporte local de Range: nenhum socket, parser/extrator reais.
+// #92: exercises state, worker, pool and resume with the full URL.
+// Local Range transport: no socket, real parser/extractor.
 #include "mkvass.h"
 #include "legenda.h"
 #include "dados.h"
@@ -13,13 +13,13 @@
 static char esperado[4096];
 static const char *arquivo;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-// Cinco falhas seguidas: desde o recuo dentro do fio, uma falha so e
-// absorvida sem no-go; cinco (MKVASS_FALHAS_MAX) levam a NOGO_REDE e a retomada.
+// Five failures in a row: since the backoff inside the thread, a single failure is
+// absorbed without a no-go; five (MKVASS_FALHAS_MAX) lead to NOGO_REDE and the resume.
 static int falhar = 5, pedidos, cortados;
 char *rede_baixar(const char *url, int s) { (void)url; (void)s; return NULL; }
-// O mkvass pede por rede_baixar_trecho_st (status, erro e url final); o
-// transporte local responde como um servidor sem redirecionamento: a url
-// final e a propria, e a falha e "sem resposta" (HTTP 0).
+// mkvass asks through rede_baixar_trecho_st (status, error and final url); the
+// local transport answers like a server without redirection: the final
+// url is its own, and the failure is "no response" (HTTP 0).
 const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
   (void)url; snprintf(dst, tam, "local"); return dst;
 }

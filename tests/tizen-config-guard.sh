@@ -1,6 +1,6 @@
 #!/bin/bash
-# Contrato sintético da guarda de configuração Tizen. Não compila nem imprime
-# valores: prova somente o bloqueio release e o opt-out diagnóstico explícito.
+# Synthetic contract of the Tizen configuration guard. It neither compiles nor
+# prints values: it proves only the release block and the explicit diagnostic opt-out.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,7 +32,7 @@ TV_LOGIN_WEB_BASE_URL=https://login.example.invalid
 EOF
 NUVIO_PROPERTIES="$TMP/completo.properties" tools/env.sh --require-core >"$TMP/out" 2>"$TMP/err"
 
-# Harness diagnóstico: o modo permissivo só passa com a opção explícita.
+# Diagnostic harness: the permissive mode only passes with the explicit option.
 NUVIO_PROPERTIES="$TMP/incompleto.properties" tools/env.sh --allow-unconfigured >"$TMP/out" 2>"$TMP/err"
 
 echo "tizen-config-guard: PASS release bloqueia config ausente; diagnostico exige opt-out explicito"

@@ -1,33 +1,34 @@
-// Tela AGENDA — a LINHA DO TEMPO das series acompanhadas.
+// AGENDA screen — the TIMELINE of the series being followed.
 //
 // ---------------------------------------------------------------------------
-// O PASSO "MENOS TINTA, MAIS AR" (set/2026)
+// THE "LESS INK, MORE AIR" STEP (Sep/2026)
 //
-// A estrutura nao mudou — estacao, eixo, conteudo — porque ela ja era a
-// resposta certa para a pergunta da tela. O que mudou foi o PESO de cada
-// peca, na direcao do pedido "mais elegante, mais minimalista":
-//   - o eixo emagreceu (2px, alfa 0,22) e os nos encolheram (13/21): a linha
-//     do tempo segura a tela sem gritar;
-//   - os rotulos pequenos (dia da semana, meses, "sem data") viraram caps
-//     espacadas — a voz que so o "HOJE" tinha, estendida a tela inteira;
-//   - o canto superior direito, vazio desde sempre, ganhou a data de hoje por
-//     extenso: a unica peca de calendario que a estacao nao da;
-//   - a laje de foco ganhou canto de 26px e mais respiro em volta do cartaz;
-//   - as tres linhas de texto da linha respiram mais (7/6 em vez de 5/4).
-// Nenhuma string nova: a data do cabecalho e composta de pecas que ja existem
-// traduzidas (agenda_semana_nome, desc_data_extenso).
+// The structure did not change — station, axis, content — because it was
+// already the right answer to the screen's question. What changed was the
+// WEIGHT of each piece, in the direction of the request "more elegant, more
+// minimalist":
+//   - the axis got thinner (2px, alpha 0.22) and the nodes shrank (13/21): the
+//     timeline holds the screen without shouting;
+//   - the small labels (day of the week, months, "sem data" / no date) became
+//     spaced caps — the voice that only "HOJE" (TODAY) had, extended to the whole screen;
+//   - the top-right corner, empty forever, gained today's date in full: the
+//     only calendar piece that the station does not give;
+//   - the focus slab got a 26px corner and more breathing room around the poster;
+//   - the row's three lines of text breathe more (7/6 instead of 5/4).
+// No new strings: the header date is composed of pieces that already exist
+// translated (agenda_semana_nome, desc_data_extenso).
 //
 // ---------------------------------------------------------------------------
-// POR QUE UM EIXO, e nao a lista de pilulas que estava aqui
+// WHY AN AXIS, and not the list of pills that was here
 //
-// A pergunta da tela e temporal ("o que sai, e quando"). A versao anterior ja
-// acertava em nao ser uma grade de cartazes, mas respondia com uma PILHA DE
-// PILULAS de altura igual: sete retangulos escuros, sete datas soltas a
-// esquerda, e nada dizendo que aquelas datas estao numa mesma reta de tempo. O
-// dono viu a captura e pediu "a agenda ser mais elegante, como uma timeline,
-// calendario, minimalista, mas com muita informacao util".
+// The screen's question is temporal ("what comes out, and when"). The previous
+// version was already right not to be a grid of posters, but it answered with a
+// STACK OF PILLS of equal height: seven dark rectangles, seven loose dates on
+// the left, and nothing saying those dates are on the same line of time. The
+// owner saw the capture and asked for "the agenda to be more elegant, like a
+// timeline, calendar, minimalist, but with a lot of useful information".
 //
-// Entao a tela virou o que ela ja queria ser:
+// So the screen became what it already wanted to be:
 //
 //   HOJE  ──────────────────────────────  setembro 2026
 //    qui
@@ -38,97 +39,101 @@
 //     19  ●  [cartaz]  The Last of Us      Imperio anuncia o fim da…
 //  amanha │            T2E4 · Day One
 //
-// Tres colunas fixas e um eixo entre elas: a ESTACAO (dia da semana, numeral do
-// dia, quanto falta), o EIXO com um no por serie, e o CONTEUDO. O numeral e o
-// no ficam no MESMO y — e o que faz a coluna de datas ler como calendario em
-// vez de como rotulo.
+// Three fixed columns and an axis between them: the STATION (day of the week,
+// day numeral, how long is left), the AXIS with one node per series, and the
+// CONTENT. The numeral and the node stay at the SAME y — it is what makes the
+// date column read as a calendar rather than as a label.
 //
-// MINIMALISTA E SOBRE TINTA, NAO SOBRE INFORMACAO. A linha nao focada mostra
-// tres textos (titulo, episodio, apoio) e nenhum retangulo de fundo: o que
-// desenha a estrutura e o eixo de 3px, nao sete caixas. A linha FOCADA e a
-// unica que ganha superficie.
-//
-// ---------------------------------------------------------------------------
-// A LINHA FOCADA NAO CRESCE MAIS, ela PREENCHE o que ja tinha vazio
-//
-// Ate aqui a linha focada abria 86px por baixo para caber a sinopse, e o
-// resultado era uma laje de 254px de altura com o terco de baixo vazio e a
-// METADE DIREITA INTEIRA vazia. O dono olhou a tela e disse: "quando ta
-// selecionado nao ta bonito, ta destoando, ta muito grande sem informacoes,
-// podemos diminuir e colocar mais informacoes no canto direito".
-//
-// As duas queixas tem UMA correcao so, e e por isso que ela e esta: o conteudo
-// que estava embaixo passou para a direita. A linha focada agora tem a MESMA
-// altura da nao focada (177px, medidos: 153 de cartaz + 12 de respiro dos dois
-// lados), a coluna da direita deixou de ser espaco morto, e a tela parou de
-// empurrar tres linhas para baixo toda vez que o foco anda um passo — que era,
-// a 3 m, o movimento que mais chamava atencao nesta tela.
-//
-// A coluna do conteudo virou DUAS sub-colunas de largura fixa nos dois estados
-// (58% / 42% do que sobra depois do cartaz e da faixa do despertador):
-//
-//   ESQUERDA  titulo, T<n>E<n> · nome, marco · rede · duracao · temporadas
-//   DIREITA   quando foi o episodio ANTERIOR, e a sinopse do proximo
-//
-// A largura da esquerda e a MESMA focada ou nao. Encolher a coluna so no foco
-// faria o titulo passar a caber/nao caber conforme o foco, e um titulo que
-// muda de reticencia ao receber foco le como defeito.
-//
-// O QUE FOI REJEITADO NA DIREITA, e por que:
-//   - repetir rede/duracao/temporadas: ja estao na terceira linha da esquerda,
-//     e o pedido foi "mais informacoes", nao "as mesmas duas vezes";
-//   - repetir o marco ("Final da temporada"): ele e a razao de alguem marcar o
-//     lembrete e por isso tem de aparecer TAMBEM na linha nao focada — tirar da
-//     esquerda para enfeitar a direita perderia informacao onde ela conta mais;
-//   - repetir a data por extenso: o numeral, o dia da semana e "em 3 dias" ja
-//     estao na estacao, a 300px dali;
-//   - preencher a direita com qualquer coisa quando a serie nao tem sinopse nem
-//     episodio anterior: ai a coluna fica VAZIA mesmo. Ver PRODUCT.md — nao se
-//     inventa metadado para tapar espaco. A linha continua com 177px, que e o
-//     tamanho certo para o que ela diz.
-//
-// O que SOBROU e o que a esquerda nunca disse: a sinopse do proximo episodio
-// (que so existia no estado focado e vivia embaixo) e a DATA DO EPISODIO
-// ANTERIOR, que ja estava no cache (`dataUlt`) e so era usada quando nao havia
-// proximo — e e a resposta de "eu estou em dia com esta serie?".
+// MINIMALIST IS ABOUT INK, NOT ABOUT INFORMATION. The unfocused row shows three
+// texts (title, episode, support) and no background rectangle: what draws the
+// structure is the 3px axis, not seven boxes. The FOCUSED row is the only one
+// that gets a surface.
 //
 // ---------------------------------------------------------------------------
-// FOCO: superficie clara PREENCHIDA com texto ESCURO, sem contorno — a mesma
-// regra do menu lateral e das linhas de Ajustes. Texto claro sobre superficie
-// clara ja sumiu duas vezes neste repositorio. A troca de cor do texto e um
-// DEGRAU em f > 0,5 e nao uma mistura continua: txt_linha cacheia por cor, e
-// interpolar geraria uma textura nova por quadro.
+// THE FOCUSED ROW NO LONGER GROWS, it FILLS what it already had empty
 //
-// A superficie preenchida cobre so a coluna do CONTEUDO. Preenchendo a linha
-// inteira, o eixo e o numeral do dia sumiam dentro dela e a tela deixava de ser
-// calendario justamente na linha em que o dono esta olhando.
+// Until now the focused row opened 86px at the bottom to fit the synopsis, and
+// the result was a 254px-tall slab with the bottom third empty and the ENTIRE
+// RIGHT HALF empty. The owner looked at the screen and said: "when it's
+// selected it doesn't look good, it clashes, it's too big with no information,
+// we could make it smaller and put more information on the right side".
+//
+// Both complaints have ONE fix, and that is why it is this one: the content that
+// was at the bottom moved to the right. The focused row now has the SAME height
+// as the unfocused one (177px, measured: 153 of poster + 12 of breathing room
+// on both sides), the right column stopped being dead space, and the screen
+// stopped pushing three rows down every time the focus moves one step — which
+// was, from 3 m away, the movement that drew the most attention on this screen.
+//
+// The content column became TWO sub-columns of fixed width in both states (58% /
+// 42% of what is left after the poster and the alarm-clock strip):
+//
+//   LEFT   title, T<n>E<n> · name, milestone · network · duration · seasons
+//   RIGHT  when the PREVIOUS episode aired, and the synopsis of the next
+//
+// The left width is the SAME focused or not. Shrinking the column only on focus
+// would make the title start fitting/not fitting depending on focus, and a title
+// that changes its ellipsis on receiving focus reads as a defect.
+//
+// WHAT WAS REJECTED ON THE RIGHT, and why:
+//   - repeating network/duration/seasons: they are already on the left's third
+//     line, and the request was "more information", not "the same twice";
+//   - repeating the milestone ("Final da temporada"): it is the reason someone
+//     sets the reminder and so has to appear ALSO on the unfocused row —
+//     taking it off the left to decorate the right would lose information where
+//     it counts most;
+//   - repeating the full date: the numeral, the day of the week and "em 3 dias"
+//     are already in the station, 300px away;
+//   - filling the right with anything when the series has neither synopsis nor
+//     previous episode: then the column stays EMPTY. See PRODUCT.md — metadata
+//     is not invented to plug a space. The row stays at 177px, which is the
+//     right size for what it says.
+//
+// What was LEFT is what the left never said: the synopsis of the next episode
+// (which only existed in the focused state and lived at the bottom) and the
+// DATE OF THE PREVIOUS EPISODE, which was already in the cache (`dataUlt`) and
+// was only used when there was no next one — and it is the answer to "am I up
+// to date with this series?".
 //
 // ---------------------------------------------------------------------------
-// O QUE A LINHA DIZ, e de onde vem cada pedaco
+// FOCUS: light surface FILLED with DARK text, no outline — the same rule as
+// the side menu and the Settings rows. Light text on a light surface has
+// already vanished twice in this repository. The text color change is a STEP
+// at f > 0.5 and not a continuous blend: txt_linha caches by color, and
+// interpolating would generate a new texture per frame.
 //
-// Todo texto desta tela sai do corpo /tv/<id> que agenda.c JA BAIXA. Nenhum
-// pedido novo, nenhuma API nova, nada inventado:
-//   titulo/cartaz    catalogo local
-//   T<n>E<n> · nome  next_episode_to_air
-//   marco            next_episode_to_air.episode_type ("Final da temporada")
-//   rede/duracao     networks[0].name, runtime / episode_run_time
-//   temporadas       number_of_seasons
-//   sinopse          next_episode_to_air.overview — so na linha FOCADA
-//   anterior         last_episode_to_air.air_date — so na linha FOCADA, na
-//                    coluna da direita, e so quando ha data futura (sem ela a
-//                    coluna da esquerda ja gasta a segunda linha com a mesma
-//                    frase — ver desenhaConteudo)
+// The filled surface covers only the CONTENT column. Filling the whole row, the
+// axis and the day numeral vanished inside it and the screen stopped being a
+// calendar precisely on the row the owner is looking at.
 //
-// O dono pediu tambem "noticias sobre a serie" e "citacoes importantes". Nao ha
-// fonte para nenhuma das duas neste app: nao existe API de noticia ligada aqui,
-// e o TMDB nao tem endpoint de citacao. O que existe e o MARCO do episodio, que
-// e literalmente "o que importa nesta data" dito pela propria fonte — estreia,
-// final de temporada, volta da meia temporada. E o mais perto que da para
-// chegar sem inventar, e inventar e o que PRODUCT.md proibe.
+// ---------------------------------------------------------------------------
+// WHAT THE ROW SAYS, and where each piece comes from
 //
-// SEM DATA nao vira data. As series encerradas, canceladas ou sem anuncio caem
-// depois de um separador, com o eixo TRACEJADO e a situacao no lugar do
-// numeral. "A definir" escrito onde deveria haver um dia e metadado inventado.
+// All text on this screen comes out of the /tv/<id> body that agenda.c ALREADY
+// DOWNLOADS. No new request, no new API, nothing made up:
+//   title/poster     local catalog
+//   T<n>E<n> · name  next_episode_to_air
+//   milestone        next_episode_to_air.episode_type ("Final da temporada")
+//   network/duration networks[0].name, runtime / episode_run_time
+//   seasons          number_of_seasons
+//   synopsis         next_episode_to_air.overview — only on the FOCUSED row
+//   previous         last_episode_to_air.air_date — only on the FOCUSED row, in
+//                    the right column, and only when there is a future date
+//                    (without it the left column already spends the second
+//                    line on the same phrase — see desenhaConteudo)
+//
+// The owner also asked for "news about the series" and "important quotes".
+// There is no source for either in this app: there is no news API wired in
+// here, and TMDB has no quote endpoint. What exists is the episode's
+// MILESTONE, which is literally "what matters on this date" said by the source
+// itself — premiere, season finale, return of the mid-season. It is the
+// closest one can get without making things up, and making things up is what
+// PRODUCT.md forbids.
+//
+// NO DATE does not become a date. Series that are ended, canceled or with no
+// announcement fall after a separator, with a DASHED axis and the status in
+// place of the numeral. "A definir" (TBD) written where a day should be is
+// invented metadata.
 #include "agendaui.h"
 #include "agenda.h"
 #include "gfx.h"
@@ -146,115 +151,120 @@
 #include <string.h>
 #include <math.h>
 
-// Reserva a altura do menu superior, como nas outras telas principais.
+// Reserves the height of the top menu, as on the other main screens.
 #define AG_TOPO        138.0f
-// A estacao comeca na mesma coluna de HOJE; o eixo vem logo depois dela.
+// The station starts at the same column as HOJE; the axis comes right after it.
 #define AG_CHIP_W       88.0f
 #define AG_EIXO_GAP      8.0f
 #define AG_TEXTO_DATA_W AG_CHIP_W
-// 2px e nao 3: o eixo segura a estrutura da tela inteira, e a 3 m um traco de
-// 2px com alfa baixo le como fio de pauta — 3px lia como regua desenhada.
+// 2px and not 3: the axis holds the structure of the whole screen, and from 3 m
+// a 2px stroke with low alpha reads as a staff line — 3px read as a drawn ruler.
 #define AG_EIXO_W        2.0f
 #define AG_CONT_GAP     48.0f
-// Nos menores (eram 16/25): com o eixo fino, o disco de 16 cobria o fio; 13 e
-// o diametro em que o disco cheio ainda se distingue do anel vazado do "sem
-// data" sem ampliar, e o de hoje desce junto para guardar a proporcao.
+// Smaller nodes (they were 16/25): with the thin axis, the 16 disc covered the
+// line; 13 is the diameter at which the filled disc can still be told apart
+// from the hollow ring of "sem data" (no date) without enlarging, and today's
+// goes down with it to keep the proportion.
 #define AG_NO_D         13.0f
 #define AG_NO_HOJE      21.0f
-#define AG_TRACO        10.0f   // traco e vao do eixo tracejado
-// Vermelho de calendario (#e53935), fixo para que HOJE continue sendo HOJE
-// mesmo quando o usuario troca o tema de foco para branco, azul ou violeta.
+#define AG_TRACO        10.0f   // dash and gap of the dashed axis
+// Calendar red (#e53935), fixed so that HOJE stays HOJE even when the user
+// switches the focus theme to white, blue or violet.
 #define AG_HOJE_R        0.898f
 #define AG_HOJE_G        0.224f
 #define AG_HOJE_B        0.208f
 
-// ALTURA DA LINHA — ela sai do CARTAZ, e nao o contrario.
+// ROW HEIGHT — it comes from the POSTER, and not the other way around.
 //
-// Era 126, com o cartaz de 70x105 sobrando 10,5 px em cima e embaixo. Nessa
-// medida o cartaz ficava mais baixo que o bloco de texto ao lado (titulo em
-// TXT_COND_HEADLINE + episodio + apoio medem ~99) e lia como miniatura de apoio, nao
-// como a arte da serie — foi o que o dono viu ("aumentar o poster da agenda
-// para ficar mais bonito"). Depois foi 168 com cartaz de 144, e agora e 177 com
-// cartaz de 153, sempre com 12 de respiro dos dois lados. O cartaz e o elemento
-// mais alto da linha, que e o que faz ele virar a arte.
+// It was 126, with the 70x105 poster leaving 10.5 px at the top and bottom. At
+// that size the poster was shorter than the text block beside it (title in
+// TXT_COND_HEADLINE + episode + support measure ~99) and read as a supporting
+// thumbnail, not as the series' art — which is what the owner saw ("make the
+// agenda poster bigger to look prettier"). Then it was 168 with a 144 poster,
+// and now it is 177 with a 153 poster, always with 12 of breathing room on both
+// sides. The poster is the tallest element in the row, which is what makes it
+// become the art.
 //
-// 177 E A ALTURA DOS DOIS ESTADOS. Ate aqui a linha focada somava mais 86px
-// para abrir a sinopse por baixo e ia a 254; a sinopse mudou de lugar (ver a
-// nota longa no topo) e a linha parou de crescer. Na tela isso vale mais do que
-// os 9px que o cartaz cobrou: nos 758px entre listaTopo e listaBase cabem 4,0
-// linhas em vez de 4,2, mas nenhuma delas pula de lugar quando o foco anda.
+// 177 IS THE HEIGHT OF BOTH STATES. Until now the focused row added 86px more to
+// open the synopsis at the bottom and went to 254; the synopsis changed place
+// (see the long note at the top) and the row stopped growing. On screen that is
+// worth more than the 9px the poster charged: in the 758px between listaTopo
+// and listaBase 4.0 rows fit instead of 4.2, but none of them jumps place when
+// the focus moves.
 //
-// O NUMERAL E O NO NAO PRECISAM DE AJUSTE. Os dois sao desenhados em
-// `y + AG_LINHA_H * 0,5` (ver agendaui_desenhar), entao seguem a altura nova
-// sozinhos — o alinhamento numeral/no, que e o que faz a coluna de datas ler
-// como calendario, e estrutural e nao um literal repetido em tres lugares.
+// THE NUMERAL AND THE NODE NEED NO ADJUSTMENT. Both are drawn at
+// `y + AG_LINHA_H * 0.5` (see agendaui_desenhar), so they follow the new height
+// on their own — the numeral/node alignment, which is what makes the date
+// column read as a calendar, is structural and not a literal repeated in three places.
 #define AG_LINHA_H     177.0f
 #define AG_LINHA_GAP    12.0f
-// O cartao termina na margem direita do conteudo, junto com a regua do mes e
-// a data do cabecalho. O limite fixo anterior deixava uma coluna vazia muito
-// maior que a margem esquerda. 16 e o recuo do cartao atras do cartaz.
+// The card ends at the content's right margin, together with the month ruler
+// and the header date. The previous fixed limit left an empty column much
+// bigger than the left margin. 16 is the card's inset behind the poster.
 #define AG_CARTAO_PAD    16.0f
-// A QUARTA LINHA (citacao/sinopse) comeca AG_EXTRA_SOBE acima da base dos 177
-// — o bloco de tres linhas e mais baixo que o cartaz e sobra espaco embaixo
-// dele — e no maximo AG_CIT_MAX linhas: a citacao e uma manchete, e uma
-// manchete que precisa de tres linhas e um paragrafo.
+// The FOURTH LINE (quote/synopsis) starts AG_EXTRA_SOBE above the base of the
+// 177 — the three-line block is shorter than the poster and there is room left
+// below it — and at most AG_CIT_MAX lines: the quote is a headline, and a
+// headline that needs three lines is a paragraph.
 #define AG_EXTRA_SOBE    20.0f
 #define AG_CIT_MAX          2
-// O passo das linhas de texto corrido (citacao, sinopse) e o teto do cache de
-// quebra (AG_SIN_MAX, tambem o tamanho do buffer de agQuebra — quem pede mais
-// linhas que isso recebe AG_SIN_MAX).
+// The pitch of the running-text lines (quote, synopsis) and the cap of the wrap
+// cache (AG_SIN_MAX, also the size of agQuebra's buffer — whoever asks for more
+// lines than that receives AG_SIN_MAX).
 #define AG_SIN_LD       30.0f
 #define AG_SIN_MAX         3
 #define AG_FAIXA_H      72.0f   // cabecalho de mes / separador
-#define AG_HOJE_H       68.0f   // aproxima HOJE do cabecalho sem apertar os cartoes
-// O cartaz e o que faz reconhecer a serie antes de ler o nome, e a 3 m ele tem
-// de ter tamanho para isso. 102x153, 2:3 como todo cartaz do app.
+#define AG_HOJE_H       68.0f   // brings HOJE closer to the header without squeezing the cards
+// The poster is what makes the series recognizable before reading the name, and
+// from 3 m it has to be sized for that. 102x153, 2:3 like every poster in the app.
 //
-// 102 E O TETO DE GRACA, nao um arredondamento a olho. tex_obter_larg decide o
-// teto de decodificacao por capDeLargura: ceil32(largura x escala x 1,25), com
-// PISO DE 128. Na TV (escala 1) qualquer largura de desenho ate 102 cai no
-// mesmo piso de 128 — 102 x 1,25 = 127,5, que arredonda para 128. O primeiro
-// degrau real e 103: 128,75 sobe o teto para 160 e a arte junto.
+// 102 IS THE FREE CEILING, not an eyeballed rounding. tex_obter_larg decides
+// the decoding ceiling by capDeLargura: ceil32(width x scale x 1.25), with a
+// FLOOR OF 128. On the TV (scale 1) any draw width up to 102 falls on the same
+// floor of 128 — 102 x 1.25 = 127.5, which rounds to 128. The first real step
+// is 103: 128.75 raises the ceiling to 160 and the art with it.
 //
-// MEDIDO com tex_estatisticas nas capturas desta tela (o `[tex]` que
-// tests/agenda_shot.c imprime por foto), e os tres numeros sao de rodadas de
-// verdade, nao de conta de cabeca:
+// MEASURED with tex_estatisticas in this screen's captures (the `[tex]` that
+// tests/agenda_shot.c prints per photo), and the three numbers are from real
+// runs, not from back-of-the-envelope math:
 //
-//   cartaz 96   captura -hoje: 5 texturas quentes, 277 KB
-//   cartaz 102  captura -hoje: 5 texturas quentes, 277 KB   <- o mesmo byte
-//   cartaz 103  captura -hoje: 5 texturas quentes, 386 KB   <- +109 KB (+39%)
+//   poster 96   capture -hoje: 5 hot textures, 277 KB
+//   poster 102  capture -hoje: 5 hot textures, 277 KB   <- the same byte
+//   poster 103  capture -hoje: 5 hot textures, 386 KB   <- +109 KB (+39%)
 //
-// Ou seja: +6px de arte por linha custaram ZERO, e o 7o pixel custa 109 KB.
-// (Na -semdata o mesmo degrau vai de 192 para 300 KB.) Um pixel de largura nao
-// se ve a 3 m; 109 KB numa TV que ja anda perto do teto de textura se veem
-// quando a arte da fileira seguinte nao carrega.
+// That is: +6px of art per row cost ZERO, and the 7th pixel costs 109 KB. (On
+// -semdata the same step goes from 192 to 300 KB.) One pixel of width cannot
+// be seen from 3 m; 109 KB on a TV that already runs near the texture ceiling
+// can be seen when the next row's art does not load.
 #define AG_CARTAZ_W    102.0f
 #define AG_CARTAZ_H    153.0f
-// Canto do cartaz em PIXEIS, convertido aqui. O raio do gfx_cor/gfx_rect e
-// fracao da ALTURA do retangulo, e nao do menor lado: o fragmento normaliza com
-// `p = (uv-0.5) * vec2(asp,1.0)`, entao a meia-extensao vertical e sempre 0,5 e
-// `raio * h` e o raio em pixeis (ver FS_SDF em gfx.c e a secao 5 do DESIGN.md).
+// Poster corner in PIXELS, converted here. The radius of gfx_cor/gfx_rect is a
+// fraction of the rectangle's HEIGHT, not of the shorter side: the fragment
+// normalizes with `p = (uv-0.5) * vec2(asp,1.0)`, so the vertical half-extent
+// is always 0.5 and `raio * h` is the radius in pixels (see FS_SDF in gfx.c and
+// section 5 of DESIGN.md).
 //
-// O QUE ESTAVA AQUI ESTAVA ERRADO, e o comentario dizia o contrario do codigo:
-// dividia por AG_CARTAZ_W "porque o raio e fracao do menor lado". Nos 96x144
-// isso pedia 10/96 = 0,104 da ALTURA, ou seja 15 px de canto — 50% a mais do
-// que os 10 px que o comentario afirmava ter conferido na captura. Dividindo
-// pela altura o numero passa a ser o que esta escrito. 12 e nao 10 porque o
-// cartaz cresceu: a proporcao canto/altura de antes (10/144) mantida em 153 da
-// 10,6, e 12 e o canto do resto dos cartazes do app a este tamanho.
+// WHAT WAS HERE WAS WRONG, and the comment said the opposite of the code: it
+// divided by AG_CARTAZ_W "because the radius is a fraction of the shorter
+// side". On the 96x144 that asked for 10/96 = 0.104 of the HEIGHT, i.e. a 15 px
+// corner — 50% more than the 10 px the comment claimed to have checked in the
+// capture. Dividing by the height, the number becomes what is written. 12 and
+// not 10 because the poster grew: the earlier corner/height proportion
+// (10/144) kept at 153 gives 10.6, and 12 is the corner of the rest of the
+// app's posters at this size.
 #define AG_CARTAZ_RAIO (12.0f / AG_CARTAZ_H)
-// O DISCO DO SINO e a coluna dele, fixa em toda linha para o texto acabar no
-// mesmo x em todas — a disciplina de calendario desta tela. 120 cabe o disco
-// de 60 com folga e a legenda em duas linhas (ver desenhaConteudo).
+// THE BELL'S DISC is its column, fixed on every row so the text ends at the
+// same x on all of them — the calendar discipline of this screen. 120 fits the
+// 60 disc with room to spare and the caption on two lines (see desenhaConteudo).
 #define AG_SINO         60.0f
 #define AG_SINO_COL    120.0f
 
 void agendaui_cor_lembrete(int ligado, int sobreClaro,
                            float *r, float *g, float *b) {
-  // O relogio deixou de ser disco colorido: a diferenca entre os estados agora
-  // esta no diametro/espessura do anel e na legenda, entao o desenho pode ser
-  // branco e silencioso como a referencia. No foco, a tinta ainda respeita a
-  // regra global para o raro tema de realce branco.
+  // The clock stopped being a colored disc: the difference between the states now
+  // lies in the ring's diameter/thickness and in the caption, so the drawing can
+  // be white and quiet like the reference. On focus, the ink still respects the
+  // global rule for the rare white highlight theme.
   if (sobreClaro) {
     *r = *g = *b = ajustes_acento_tinta(NULL, NULL, NULL);
     return;
@@ -268,33 +278,33 @@ void agendaui_despertador(GfxRect r, int ligado, float cr, float cg, float cb,
   float s = r.w < r.h ? r.w : r.h;
   (void)ligado; (void)agora; (void)desde;
   if (s <= 0.0f || a <= 0.001f) return;
-  // O relogio feito a mao parecia um simbolo de fonte. O sino Lucide mora em
-  // asset rasterizado, como os demais glifos do app; sem moldura externa ele
-  // respira e nao parece um botao dentro de outro botao. O glifo cresce para
-  // ocupar a presenca que antes vinha do circulo, sem introduzir fill.
+  // The hand-made clock looked like a font symbol. The Lucide bell lives in a
+  // rasterized asset, like the app's other glyphs; with no outer frame it
+  // breathes and does not look like a button inside another button. The glyph
+  // grows to take up the presence that used to come from the circle, without introducing a fill.
   { GfxRect glifo = { r.x + s * 0.04f, r.y, s * 0.92f, s * 0.92f };
     gfx_icone(glifo, "sino", cr, cg, cb, a); }
 }
 
-// A QUEBRA POR PALAVRA, num lugar so, para quem MEDE e para quem DESENHA.
-// Preenche ate `max - 1` linhas inteiras e devolve quantas sairam; o que sobrou
-// fica em *resto e vai por txt_linha_corta, que e quem sabe fechar com "…".
+// THE WORD WRAP, in one place, for whoever MEASURES and whoever DRAWS. It fills
+// up to `max - 1` whole lines and returns how many came out; what is left stays
+// in *resto and goes through txt_linha_corta, which knows how to close with "…".
 //
-// A COR ENTRA NA MEDIDA de proposito. A largura nao depende dela, mas o cache
-// de txt_linha e indexado por (estilo, texto, cor): medir numa cor que nao vai
-// ser desenhada rasteriza uma segunda copia de cada prefixo de linha. Quem mede
-// passa a MESMA cor de quem desenha.
-// A QUEBRA E LEMBRADA. agQuebra mede palavra por palavra com txt_linha, e a
-// linha em foco a chama duas vezes por quadro (medir e desenhar) para a
-// sinopse ou a citacao — na C9 isso era ~11 ms de CPU por quadro em
-// agendaui_desenhar (des=11,5 com gfx=0,0 no nuvio-fps.txt de 21/09/2026),
-// e a tela parada ficava em 30 fps. Oito entradas bastam: o foco esta numa
-// linha, e o texto/largura/estilo so mudam quando ele anda.
+// THE COLOR ENTERS THE MEASUREMENT on purpose. The width does not depend on it,
+// but txt_linha's cache is indexed by (style, text, color): measuring in a
+// color that will not be drawn rasterizes a second copy of every line prefix.
+// Whoever measures passes the SAME color as whoever draws.
+// THE WRAP IS REMEMBERED. agQuebra measures word by word with txt_linha, and
+// the focused row calls it twice per frame (measure and draw) for the synopsis
+// or the quote — on the C9 this was ~11 ms of CPU per frame in
+// agendaui_desenhar (des=11.5 with gfx=0.0 in nuvio-fps.txt of 09/21/2026),
+// and the idle screen sat at 30 fps. Eight entries are enough: the focus is on
+// one row, and the text/width/style only change when it moves.
 #define AGQ_CACHE 8
 typedef struct {
   unsigned hash; float larg; int estilo, max, r, g, b, n;
   char linhas[AG_SIN_MAX][512];
-  size_t restoOff;   // deslocamento de `resto` dentro de `s`
+  size_t restoOff;   // offset of `resto` inside `s`
   int vivo;
 } AgQuebra;
 static AgQuebra agqCache[AGQ_CACHE];
@@ -312,8 +322,8 @@ static int agQuebra(TxtEstilo estilo, const char *s, float larg, int max,
   unsigned h; int i, n;
   *resto = "";
   if (!s || !s[0] || larg <= 0.0f || max <= 0) return 0;
-  // A lista pode ser medida antes de txt_iniciar. Uma medida de largura zero
-  // faria a frase inteira caber e ficaria guardada no cache apos a fonte abrir.
+  // The list may be measured before txt_iniciar. A measurement of zero width
+  // would make the whole phrase fit and it would be stored in the cache after the font opens.
   if (!txt_linha(estilo, "Hg", r, g, b, 255).w) return 0;
   if (max > AG_SIN_MAX) max = AG_SIN_MAX;
   h = agqHash(s);
@@ -328,8 +338,8 @@ static int agQuebra(TxtEstilo estilo, const char *s, float larg, int max,
     }
   }
   n = agQuebraCru(estilo, s, larg, max, linhas, resto, r, g, b);
-  // Mesmo com a fonte principal aberta, uma rasterizacao inicial pode falhar
-  // temporariamente. Nao memorize uma linha que so "coube" por medir zero.
+  // Even with the main font open, an initial rasterization may fail
+  // temporarily. Do not memorize a line that only "fit" by measuring zero.
   for (i = 0; i < n; i++) {
     int w = txt_linha(estilo, linhas[i], r, g, b, 255).w;
     if (w <= 0 || (float)w > larg + 1.0f) {
@@ -342,7 +352,7 @@ static int agQuebra(TxtEstilo estilo, const char *s, float larg, int max,
     c->vivo = 1; c->hash = h; c->larg = larg; c->estilo = (int)estilo; c->max = max;
     c->r = r; c->g = g; c->b = b; c->n = n;
     for (k = 0; k < n; k++) memcpy(c->linhas[k], linhas[k], strlen(linhas[k]) + 1);
-    // `resto` pode ser o literal "" (nada sobrou): guardar o fim de `s`.
+    // `resto` may be the literal "" (nothing left): store the end of `s`.
     c->restoOff = (**resto) ? (size_t)(*resto - s) : strlen(s); }
   return n;
 }
@@ -367,9 +377,9 @@ static int agQuebraCru(TxtEstilo estilo, const char *s, float larg, int max,
       if (nl) tent[nl++] = ' ';
       memcpy(tent + nl, ini, np);
       tent[nl + np] = 0;
-      // A MEDIDA E A MESMA QUE VAI DESENHAR. Estimar por largura media de glifo
-      // erra em nome proprio e em maiuscula, e o erro aparece como uma linha
-      // estourando a coluna — que e o defeito que este corte existe para evitar.
+      // THE MEASUREMENT IS THE SAME ONE THAT WILL DRAW. Estimating by average glyph
+      // width is wrong on proper names and capitals, and the error shows up as a
+      // line overflowing the column — which is the defect this cut exists to avoid.
       if ((float)txt_linha(estilo, tent, r, g, b, 255).w > larg && l[0]) {
         p = ini;
         break;
@@ -415,37 +425,37 @@ int agendaui_sinopse(TxtEstilo estilo, const char *s, float x, float y,
   return n;
 }
 
-// O relogio do quadro e o instante da ultima troca de lembrete, guardados para
-// o despertador. Ficam aqui em vez de viajar por parametro porque desenhaLinha
-// ja recebe cinco, e o relogio e do QUADRO, nao da linha.
+// The frame's clock and the instant of the last reminder toggle, stored for the
+// alarm clock. They live here instead of traveling by parameter because
+// desenhaLinha already receives five, and the clock belongs to the FRAME, not to the row.
 static Uint32 relogio, trocaEm;
 
 static int   foco;
 static int   versaoVista;   // agenda_versao() da ultima montagem; ver agendaui_atualizar
 static float animFoco[AG_MAX];
 static float scrollY;
-// Velocidade da mola de 2a ordem da rolagem (anim_mola2): partida macia e
-// cauda exponencial, a MESMA curva que a home mede. A de 1a ordem que estava
-// aqui partia na velocidade maxima e o primeiro quadro ja saltava 12%.
+// Speed of the scroll's 2nd-order spring (anim_mola2): soft start and
+// exponential tail, the SAME curve that the home measures. The 1st-order one
+// that was here started at full speed and the first frame already jumped 12%.
 static float velY;
 static int   sair;
-// MENU DE CONTEXTO (segurar OK numa linha): abrir o titulo, ver as ultimas
-// noticias, ligar/desligar o lembrete. Toque curto continua sendo o lembrete,
-// que e a acao da tela. `ctxAberto` 1 = menu, 2 = painel de noticias.
+// CONTEXT MENU (hold OK on a row): open the title, see the latest news,
+// turn the reminder on/off. A short tap is still the reminder, which is the
+// screen's action. `ctxAberto` 1 = menu, 2 = news panel.
 static int    ctxAberto, ctxFoco, ctxItem, notFoco;
 static float  ctxA;
 static Uint32 okDesde;
 static char   pediuAbrir[40];
 
-// Onde a lista comeca a rolar, e onde ela termina. O cabecalho ocupa o topo e
-// nao rola junto: numa TV perder o titulo da tela ao descer uma linha faz a
-// pessoa esquecer onde esta.
+// Where the list starts to scroll, and where it ends. The header takes the top
+// and does not scroll along: on a TV, losing the screen title when going down
+// one row makes the person forget where they are.
 static float topoLista = AG_TOPO + 214.0f;
 static float listaTopo(void) { return topoLista; }
 static float listaBase(void) { return NV_TELA_H - NV_MARGEM_Y; }
 
-// A linha do separador "sem data prevista": a PRIMEIRA linha da lista que nao
-// tem data futura. -1 quando todas tem (ou quando a lista esta vazia).
+// The row of the "sem data prevista" (no date expected) separator: the FIRST
+// row in the list that has no future date. -1 when all have one (or when the list is empty).
 static int indiceSeparador(void) {
   int i;
   for (i = 0; i < agenda_n(); i++) {
@@ -462,36 +472,37 @@ static int temData(const AgItem *it) {
 
 static float alturaExtra(const AgItem *it);
 
-// A LINHA TEM UMA ALTURA SO, focada ou nao.
+// THE ROW HAS ONE HEIGHT, focused or not.
 //
-// Era `AG_LINHA_H + animFoco[i] * 86` — a linha focada abria por baixo para a
-// sinopse. A funcao continua existindo, e com o mesmo nome, porque ela e quem
-// yDe/alturaDoc/a rolagem chamam: se a altura voltar a depender do estado, e
-// aqui que ela volta, e nao espalhada em tres contas que podem discordar.
+// It was `AG_LINHA_H + animFoco[i] * 86` — the focused row opened at the bottom
+// for the synopsis. The function still exists, with the same name, because it
+// is what yDe/alturaDoc/the scroll call: if the height goes back to depending
+// on the state, this is where it goes back, and not spread across three
+// computations that may disagree.
 //
-// O QUE MUDOU COM ISSO, alem do tamanho: a rolagem parou de ter alvo movel. O
-// `alvoY` de agendaui_atualizar era recalculado a cada quadro porque a altura
-// da linha focada estava correndo junto com a mola, e o resultado a 3 m era a
-// lista inteira deslizando a cada passo do D-pad. Agora o documento tem altura
-// fixa e so o foco anda.
+// WHAT CHANGED WITH THAT, besides the size: the scroll stopped having a moving
+// target. The `alvoY` of agendaui_atualizar was recomputed every frame because
+// the focused row's height was running together with the spring, and the result
+// from 3 m was the whole list sliding on every D-pad step. Now the document has
+// a fixed height and only the focus moves.
 //
-// VOLTOU A CRESCER, e de proposito (set/2026): a citacao da ultima noticia
-// passou para uma QUARTA LINHA por baixo das tres (a coluna da direita que a
-// abrigava colidia com o sino — foto do dono), e a linha em foco abre o que
-// alturaExtra mede para ela caber. O alvo movel da rolagem que a nota acima
-// descreve continua valendo, mas agora e um degrau de 34 a 68 px numa linha
-// so, nao 86 em todas; e a guarda por animFoco poupa a conta nas linhas
-// paradas — sem ela yDe faria n*n chamadas por quadro.
+// IT GREW AGAIN, and on purpose (Sep/2026): the quote of the latest news moved
+// to a FOURTH LINE below the three (the right column that housed it collided
+// with the bell — owner's photo), and the focused row opens what alturaExtra
+// measures for it to fit. The scroll's moving target that the note above
+// describes still holds, but now it is a step of 34 to 68 px on a single row,
+// not 86 on all of them; and the guard by animFoco spares the computation on
+// the resting rows — without it yDe would make n*n calls per frame.
 static float alturaLinha(int i) {
   if (i < 0 || i >= AG_MAX || animFoco[i] < 0.002f) return AG_LINHA_H;
   return AG_LINHA_H + animFoco[i] * alturaExtra(agenda_lista(i));
 }
 
-// As FAIXAS que abrem a linha `i`: a de origem ("HOJE"), a de mes quando o mes
-// muda, e a de "sem data prevista". UMA funcao so mede e desenha, para que a
-// conta da rolagem nao possa discordar do desenho — foi assim que o separador
-// da versao anterior saiu 24px fora do lugar. alturaFaixas e a mesma chamada
-// com `desenhar` = 0.
+// The BANDS that open row `i`: the origin one ("HOJE"), the month one when the
+// month changes, and the "sem data prevista" one. ONE function both measures and
+// draws, so the scroll's math cannot disagree with the drawing — that is how
+// the previous version's separator came out 24px out of place. alturaFaixas is
+// the same call with `desenhar` = 0.
 static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
                     float y, int desenhar);
 
@@ -499,9 +510,9 @@ static float alturaFaixas(int i) {
   return faixas(i, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
 }
 
-// y do TOPO DA LINHA `i` (ja depois das faixas dela) em coordenada de
-// DOCUMENTO, antes da rolagem. O(n) por chamada e O(n2) no quadro; com o teto
-// de 120 itens sao 14 mil somas de float, que nao aparecem em medicao nenhuma.
+// y of the TOP OF ROW `i` (already after its bands) in DOCUMENT coordinates,
+// before the scroll. O(n) per call and O(n2) per frame; with the cap of 120
+// items that is 14 thousand float sums, which do not show up in any measurement.
 static float yDe(int i) {
   float y = 0.0f;
   int j;
@@ -525,12 +536,12 @@ int agendaui_iniciar(void) {
   agenda_iniciar();
   agenda_montar();
   versaoVista = agenda_versao();
-  // Uma passada de rede por abertura da tela, e so para as series seguidas com
-  // registro faltando ou velho. Ver a nota longa em agenda.c: este e o unico
-  // pedido do recurso que nao vem de graca.
+  // One network pass per screen opening, and only for the followed series with a
+  // missing or old record. See the long note in agenda.c: this is the only
+  // request of the feature that does not come for free.
   agenda_atualizar_seguidas();
-  // As manchetes de cada titulo, em fio proprio e com cache de 6 h: e o que a
-  // citacao da linha e o painel do menu de contexto mostram.
+  // The headlines of each title, on their own thread and with a 6 h cache: it is
+  // what the row's quote and the context menu's panel show.
   { int i, n = agenda_n();
     for (i = 0; i < n && i < 16; i++) {
       const AgItem *it = agenda_lista(i);
@@ -546,8 +557,8 @@ static void alternarLembrete(void) {
   if (it && it->imdb[0]) {
     agenda_alternar_lembrete(it->imdb);
     trocaEm = SDL_GetTicks();
-    // Remonta para o estado do lembrete voltar na linha no mesmo quadro. A
-    // ordem nao muda (a chave e a data), entao o foco continua onde estava.
+    // Rebuilds so the reminder's state returns to the row in the same frame. The
+    // order does not change (the key is the date), so the focus stays where it was.
     agenda_montar();
   }
 }
@@ -561,8 +572,8 @@ void agendaui_evento(const SDL_Event *e) {
   int volta = 0;
   k = e->key.keysym.sym;
   volta = (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || k == SDLK_DELETE);
-  // SEGURAR OK abre o menu de contexto; o toque curto e decidido no KEYUP,
-  // como na home (NV_HOLD_MS): so ali se sabe quanto durou.
+  // HOLDING OK opens the context menu; the short tap is decided on KEYUP, as on
+  // the home (NV_HOLD_MS): only there is it known how long it lasted.
   if (e->type == SDL_KEYUP && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) {
     Uint32 dur = okDesde ? SDL_GetTicks() - okDesde : 0;
     int era = okDesde != 0;
@@ -604,7 +615,7 @@ void agendaui_evento(const SDL_Event *e) {
   if (k == SDLK_DOWN && foco < n - 1) foco++;
   else if (k == SDLK_UP && foco > 0)  foco--;
   else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e->key.repeat) okDesde = SDL_GetTicks();
-  // Esquerda na borda permanece na Agenda; o menu fica acima.
+  // Left at the edge stays on the Agenda; the menu is above.
 }
 
 const char *agendaui_pediu_abrir(void) {
@@ -620,11 +631,12 @@ void agendaui_atualizar(float dt, Uint32 agora) {
   int i, n;
   float alvoY, topo, base, y, h;
   (void)agora;
-  // O FIO TERMINOU: remonta, para o que ele trouxe aparecer JA. Ate aqui o
-  // resultado so entrava na proxima abertura da tela — o dono abria a Agenda,
-  // o fio preenchia nome, cartaz e data no cache, e a tela continuava com
-  // "TV Show" e o retangulo cinza ate ele sair e voltar. A ordem pode mudar (a
-  // serie ganhou data), entao o foco segue o TITULO, nao o indice.
+  // THE THREAD FINISHED: rebuild, so what it brought shows up RIGHT AWAY. Until
+  // now the result only came in on the next opening of the screen — the owner
+  // opened the Agenda, the thread filled in name, poster and date in the cache,
+  // and the screen stayed on "TV Show" and the gray rectangle until they left
+  // and came back. The order may change (the series gained a date), so the focus
+  // follows the TITLE, not the index.
   { int v = agenda_versao();
     if (v != versaoVista) {
       char id[24] = "";
@@ -636,11 +648,11 @@ void agendaui_atualizar(float dt, Uint32 agora) {
         if (!strcmp(agenda_lista(i)->imdb, id)) { foco = i; break; }
     } }
   n = agenda_n();
-  // REDUZIR ANIMACOES: o alvo entra direto, sem mola, tanto no foco quanto na
-  // rolagem. Mesma forma de ajustes.c — o estado final e o mesmo e nada da tela
-  // depende de estar a meio caminho. Continua valendo agora que a linha nao
-  // cresce mais: o que a mola ainda move e a ROLAGEM, e e ela que quem liga o
-  // ajuste pediu para nao deslizar.
+  // REDUCE ANIMATIONS: the target goes in directly, with no spring, both for
+  // focus and for scroll. Same shape as ajustes.c — the final state is the same
+  // and nothing on the screen depends on being halfway. It still holds now that
+  // the row no longer grows: what the spring still moves is the SCROLL, and it
+  // is what whoever turns on the setting asked not to slide.
   int reduz = ajustes_animacoes_reduzidas();
   ctxA = reduz ? (ctxAberto ? 1.0f : 0.0f) : anim_mola(ctxA, ctxAberto ? 1.0f : 0.0f, dt, 18.0f);
   if (foco >= n) foco = n > 0 ? n - 1 : 0;
@@ -650,13 +662,13 @@ void agendaui_atualizar(float dt, Uint32 agora) {
                         : anim_mola(animFoco[i], a, dt,
                                     a > animFoco[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   }
-  // ROLAGEM MINIMA para a linha focada caber, e nao "alinhar ao topo": alinhar
-  // empurra o cabecalho para fora na primeira descida. Mesma regra da
-  // Biblioteca — ver a nota 2 no topo de biblioteca.c.
+  // MINIMUM SCROLL for the focused row to fit, and not "align to top": aligning
+  // pushes the header out on the first descent. Same rule as the Library — see
+  // note 2 at the top of biblioteca.c.
   //
-  // Levar em conta as FAIXAS da linha tambem: rolar so o suficiente para a
-  // linha aparecer deixaria o cabecalho do mes fora da tela, e o mes e o que da
-  // sentido ao numeral logo abaixo.
+  // Take the row's BANDS into account too: scrolling just enough for the row to
+  // appear would leave the month header off screen, and the month is what gives
+  // meaning to the numeral right below it.
   topo = listaTopo(); base = listaBase();
   y = yDe(foco) - alturaFaixas(foco);
   h = alturaFaixas(foco) + alturaLinha(foco);
@@ -670,10 +682,10 @@ void agendaui_atualizar(float dt, Uint32 agora) {
   scrollY = anim_mola2_reduzida(&velY, scrollY, alvoY, dt, NV_MOLA2_SCROLL, reduz);
 }
 
-// MAIUSCULA que nao quebra acento. O nome do mes vem em minusculas de
-// agenda.c (os MESMOS de desc_data_extenso) e o cabecalho do calendario quer
-// caixa alta; toupper() byte a byte transformaria o 0xC3 de "marco" em lixo.
-// A regra do bloco Latin-1 e uma so: 0xC3 0xAn/0xBn -> 0xC3 (0xAn - 0x20).
+// UPPERCASE that does not break accents. The month name comes in lowercase from
+// agenda.c (the SAME as desc_data_extenso) and the calendar header wants
+// capitals; toupper() byte by byte would turn the 0xC3 of "marco" (March) into garbage.
+// The rule for the Latin-1 block is just one: 0xC3 0xAn/0xBn -> 0xC3 (0xAn - 0x20).
 static void maiusc(char *dst, size_t tam, const char *s) {
   size_t i = 0, o = 0;
   if (!tam) return;
@@ -694,27 +706,27 @@ static void maiusc(char *dst, size_t tam, const char *s) {
   dst[o] = 0;
 }
 
-// "setembro de 2026" em caixa alta, pronto para o cabecalho.
+// "setembro de 2026" in capitals, ready for the header.
 static void rotuloMes(const char *iso, char *dst, size_t tam) {
   char nome[48];
   int m = agenda_mes(iso), a = agenda_ano(iso);
   dst[0] = 0;
   if (m < 1) return;
-  // i18n aqui e nao no desenho: a string sai composta com o ano e nunca casaria
-  // com uma chave da tabela (ver idioma.h). O nome do mes e traduzido sozinho.
+  // i18n here and not in the drawing: the string comes out composed with the year
+  // and would never match a key in the table (see idioma.h). The month name is translated on its own.
   maiusc(nome, sizeof nome, i18n(agenda_mes_nome(m)));
   snprintf(dst, tam, "%s %d", nome, a);
 }
 
-// Uma regua de 1px atravessando a coluna do conteudo. E a unica linha
-// horizontal desta tela: o que separa as series e o espaco, nao um traco.
+// A 1px ruler crossing the content column. It is this screen's only horizontal
+// line: what separates the series is space, not a stroke.
 static void regua(float x0, float x1, float y, float lum, float a) {
   GfxRect r = { x0, y, x1 - x0, 1.0f };
   if (r.w <= 0.0f) return;
   gfx_cor(r, 0.0f, lum, lum, lum, a);
 }
 
-// `y` e o topo da FAIXA (antes da linha). Devolve a altura ocupada.
+// `y` is the top of the BAND (before the row). Returns the height taken.
 static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
                     float y, int desenhar) {
   const AgItem *it = agenda_lista(i), *ant = i > 0 ? agenda_lista(i - 1) : NULL;
@@ -722,31 +734,31 @@ static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
   char rot[80];
 
   if (i == 0) {
-    // A ORIGEM DO EIXO. "Hoje" precisa estar desenhado mesmo quando nenhuma
-    // serie estreia hoje: sem ele o primeiro numeral da coluna nao tem contra o
-    // que ser lido, e "18" sozinho nao diz se falta um dia ou um ano.
+    // THE ORIGIN OF THE AXIS. "Hoje" (Today) needs to be drawn even when no series
+    // premieres today: without it the column's first numeral has nothing to be
+    // read against, and "18" alone does not say whether a day or a year is missing.
     float ar, ag, ab, yl = y + AG_HOJE_H - 26.0f;
     ajustes_acento(&ar, &ag, &ab);
     if (desenhar) {
       const char *hj = i18n("HOJE");
       float xHoje = xChipDir - AG_CHIP_W;
-      // ESPACADO. "HOJE" com 4 letras em corpo 21 e um borrao a tres metros; o
-      // espacamento e o que faz quatro maiusculas lerem como rotulo de secao e
-      // nao como palavra cortada. Toda a coluna de datas comeca neste x.
-      // O MES DESTA FAIXA E O DA PRIMEIRA LINHA, e nao o de hoje.
+      // SPACED. "HOJE" with 4 letters at size 21 is a blur from three meters; the
+      // spacing is what makes four capitals read as a section label and not as
+      // a cut-off word. The whole date column starts at this x.
+      // THIS BAND'S MONTH IS THE FIRST ROW'S, and not today's.
       //
-      // Aqui nascia um defeito que o dono fotografou: "SETEMBRO 2026" sem uma
-      // linha embaixo, e logo em seguida "OUTUBRO 2026" com a primeira serie.
-      // Esta faixa escrevia o mes de HOJE, e o cabecalho de virada de mes logo
-      // abaixo comparava a primeira linha contra hoje — entao, sempre que a
-      // proxima estreia caia num mes seguinte, saiam DOIS cabecalhos e o de
-      // cima nao tinha conteudo nenhum. Um cabecalho de secao vazia e uma
-      // promessa que a tela nao cumpre.
+      // A defect that the owner photographed was born here: "SETEMBRO 2026" with
+      // no row under it, and right after "OUTUBRO 2026" with the first series.
+      // This band wrote TODAY's month, and the month-turn header just below
+      // compared the first row against today — so, whenever the next premiere
+      // fell in a following month, TWO headers came out and the top one had no
+      // content at all. A section header with an empty section is a promise the
+      // screen does not keep.
       //
-      // Escrevendo aqui o mes da PRIMEIRA linha, esta faixa vira o cabecalho
-      // dela, e a comparacao de virada passa a ser so entre linhas vizinhas
-      // (ver o bloco `muda` adiante). Sem data nenhuma na lista, nao ha mes a
-      // anunciar e o rotulo some — o "HOJE" e a regua bastam como origem.
+      // Writing the FIRST row's month here, this band becomes its header, and the
+      // turn comparison becomes only between neighboring rows (see the `muda`
+      // block further on). With no date at all in the list, there is no month to
+      // announce and the label disappears — the "HOJE" and the ruler suffice as the origin.
       rot[0] = 0;
       if (temData(it)) rotuloMes(it->dataProx, rot, sizeof rot);
       txt_tracking(TXT_COND_CAPTION2, hj, (int)(AG_HOJE_R * 255.0f + 0.5f),
@@ -766,13 +778,13 @@ static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
   if (i == indiceSeparador()) {
     float yl = y + usado + AG_FAIXA_H - 22.0f;
     if (desenhar) {
-      // Caps espacadas, como os cabecalhos de mes: e um rotulo de secao, nao
-      // uma frase — e uma voz so para todos os rotulos da tela.
+      // Spaced caps, like the month headers: it is a section label, not a
+      // sentence — and one voice for all the labels on the screen.
       maiusc(rot, sizeof rot, i18n("Sem data prevista"));
       txt_tracking(TXT_COND_CAPTION2, rot, 132, 134, 142, xCont, yl - 26.0f,
                    1.0f, 2.0f);
-      // TRACEJADA, como o eixo daqui para baixo: o tempo acaba de ser
-      // interrompido, e uma regua continua diria que a contagem segue.
+      // DASHED, like the axis from here down: time has just been interrupted, and a
+      // continuous ruler would say that the count goes on.
       { float x = xEixo;
         while (x < xDir) {
           float w = AG_TRACO;
@@ -784,11 +796,11 @@ static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
     usado += AG_FAIXA_H;
   }
 
-  // A VIRADA DE MES E ENTRE LINHAS VIZINHAS, e so isso. O `i == 0` que existia
-  // aqui comparava a primeira linha contra HOJE e duplicava o cabecalho que a
-  // faixa de origem ja desenha — era metade do defeito do mes vazio; a outra
-  // metade estava la em cima. A primeira linha nao tem virada por definicao: o
-  // mes dela e o mes de abertura da tela.
+  // THE MONTH TURN IS BETWEEN NEIGHBORING ROWS, and only that. The `i == 0` that
+  // existed here compared the first row against TODAY and duplicated the header
+  // that the origin band already draws — it was half of the empty-month defect;
+  // the other half was up above. The first row has no turn by definition: its
+  // month is the screen's opening month.
   if (temData(it) && i > 0 && temData(ant)) {
     int muda = agenda_mes(it->dataProx) != agenda_mes(ant->dataProx) ||
                agenda_ano(it->dataProx) != agenda_ano(ant->dataProx);
@@ -806,10 +818,10 @@ static float faixas(int i, float xChipDir, float xEixo, float xCont, float xDir,
   return usado;
 }
 
-// A ESTACAO: dia da semana, numeral do dia, quanto falta. Todos comecam no
-// mesmo x de HOJE para a coluna acompanhar a margem do titulo Agenda.
+// THE STATION: day of the week, day numeral, how long is left. All start at the
+// same x as HOJE so the column follows the margin of the Agenda title.
 //
-// Sem data, o numeral da lugar a SITUACAO. Nunca um traco, nunca "a definir".
+// With no date, the numeral gives way to the STATUS. Never a dash, never "a definir" (TBD).
 static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
                            int hoje, float f) {
   char falta[64];
@@ -845,33 +857,33 @@ static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
     return;
   }
 
-  { // A pilha inteira e medida antes de desenhar e centrada no no do eixo: os
-    // tres corpos mudam de altura com a fonte, e empilhar por offset fixo ja
-    // pos o subtitulo por cima do "g" do titulo em outro ponto deste arquivo.
+  { // The whole stack is measured before drawing and centered on the axis node: the
+    // three bodies change height with the font, and stacking by a fixed offset has
+    // already put the subtitle on top of the title's "g" elsewhere in this file.
     char num[8];
     char semM[20], primeira[64];
     TxtLinha sem, dia, fal, fal2 = {0};
-    // O NUMERAL E SEMPRE BRANCO, inclusive no dia de hoje: pedido do dono. O
-    // vermelho ja aparece tres vezes na mesma coluna (o rotulo HOJE, o no do
-    // eixo e o "hoje" embaixo) e tingir tambem o corpo 48 fazia a estacao de
-    // hoje virar um bloco vermelho que puxava mais atencao do que a linha em
-    // foco. O dia continua marcado — pelo no e pelo rotulo, nao pelo numero.
+    // THE NUMERAL IS ALWAYS WHITE, including on today's date: owner's request. Red
+    // already appears three times in the same column (the HOJE label, the axis
+    // node and the "hoje" below) and tinting the size-48 body too made today's
+    // station become a red block that drew more attention than the focused row.
+    // The day is still marked — by the node and by the label, not by the number.
     int cN = f > 0.5f ? 246 : 232, cNg = cN, cNb = cN;
     (void)hoje;
     float alt, y;
     snprintf(num, sizeof num, "%d", agenda_dia(it->dataProx));
     agenda_falta(it->dataProx, falta, sizeof falta);
-    // O dia da semana em CAPS ESPACADAS, a voz dos rotulos de mes. A altura
-    // vem de uma sonda ("Hg", com ascendente e descendente): medir a string
-    // real faria a linha de base oscilar entre fileiras ("TER" nao tem
-    // descendente, a caixa de "SAB" difere), e a pilha e centrada pela soma
-    // das tres alturas — altura instavel aqui e numeral fora da reta.
+    // The day of the week in SPACED CAPS, the voice of the month labels. The height
+    // comes from a probe ("Hg", with ascender and descender): measuring the real
+    // string would make the baseline wobble between rows ("TER" has no
+    // descender, the box of "SAB" differs), and the stack is centered by the sum
+    // of the three heights — unstable height here is a numeral off the line.
     maiusc(semM, sizeof semM,
            i18n(agenda_semana_nome(agenda_semana(it->dataProx))));
     sem = txt_linha(TXT_COND_CAPTION2, "Hg", 118, 120, 128, 255);
     dia = txt_linha(TXT_COND_TITULO3, num, cN, cNg, cNb, 255);
-    // "hoje" e "amanha" saem na cor de realce: sao as duas unicas respostas que
-    // fazem alguem mudar o que ia assistir hoje a noite.
+    // "hoje" and "amanha" come out in the highlight color: they are the only two
+    // answers that make someone change what they were going to watch tonight.
     { int cr = d == 0 ? (int)(AG_HOJE_R * 255.0f + 0.5f) :
                 d == 1 ? (int)(ar * 255.0f + 0.5f) : 146;
       int cg = d == 0 ? (int)(AG_HOJE_G * 255.0f + 0.5f) :
@@ -879,7 +891,7 @@ static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
       int cb = d == 0 ? (int)(AG_HOJE_B * 255.0f + 0.5f) :
                 d == 1 ? (int)(ab * 255.0f + 0.5f) : 156;
       fal = txt_linha(TXT_COND_CAPTION2, falta, cr, cg, cb, 255);
-      // Prazos como "em 7 semanas" ficam em duas linhas, sem perder a unidade.
+      // Deadlines like "em 7 semanas" (in 7 weeks) stay on two lines, without losing the unit.
       if ((float)fal.w > AG_TEXTO_DATA_W) {
         const char *div = strrchr(falta, ' ');
         if (div && (size_t)(div - falta) < sizeof primeira) {
@@ -903,8 +915,8 @@ static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
   }
 }
 
-// Segunda linha do conteudo: o episodio. Vazio quando nao ha nada verdadeiro a
-// dizer — e ai a linha some.
+// Second line of the content: the episode. Empty when there is nothing true to
+// say — and then the line disappears.
 static void linhaEpisodio(const AgItem *it, char *dst, size_t tam) {
   dst[0] = 0;
   if (it->dataProx[0] && it->temporada > 0 && it->episodio > 0) {
@@ -920,25 +932,25 @@ static void linhaEpisodio(const AgItem *it, char *dst, size_t tam) {
     if (q[0]) snprintf(dst, tam, i18n("Último episódio em %s"), q);
     return;
   }
-  // NENHUMA DATA, NEM A DO ULTIMO, depois de todas as fontes (pedido do dono,
-  // 22/09/2026: "avisar na agenda tambem para que o usuario saiba"). A linha
-  // vazia deixava o cartao so com o nome e parecia defeito de carga; esta frase
-  // diz o que e verdade — nenhuma fonte confirmou dia. Enquanto o fio ainda
-  // busca a frase fica de fora: ali "sem data" seria so "ainda nao chegou".
-  // Situacao conhecida (encerrada, cancelada) ja esta escrita na estacao.
+  // NO DATE, NOT EVEN THE LAST'S, after all the sources (owner's request,
+  // 09/22/2026: "notify in the agenda too so the user knows"). The empty line
+  // left the card with only the name and looked like a loading defect; this
+  // phrase says what is true — no source confirmed a day. While the thread is
+  // still fetching the phrase is left out: there "no date" would just mean "has
+  // not arrived yet". A known status (ended, canceled) is already written in the station.
   if (it->situacao == AG_DESCONHECIDA && !agenda_atualizando())
     snprintf(dst, tam, "%s", i18n("Sem data confirmada"));
 }
 
-// --- O QUE O CATALOGO ACRESCENTA A LINHA ------------------------------------
+// --- WHAT THE CATALOG ADDS TO THE ROW ---------------------------------------
 //
-// O corpo /tv/<id> (agenda.h) da rede, duracao, temporadas, nome e sinopse do
-// episodio. Tres coisas que o dono pediu ("mais informacoes") ele NAO da, mas
-// o catalogo local ja tem para toda serie seguida: o GENERO (CatItem.genero,
-// "Programa de TV · Drama · Misterio"), o ANO (os quatro digitos de
-// CatItem.meta, "2022 · 3 temporadas") e a NOTA (CatItem.nota, 0..100, a mesma
-// que a home e o detalhe mostram com a marca do IMDb). Zero pedido de rede:
-// cat_indice_por_imdb e uma busca em memoria.
+// The /tv/<id> body (agenda.h) gives network, duration, seasons, episode name
+// and synopsis. Three things the owner asked for ("more information") it does
+// NOT give, but the local catalog already has for every followed series: the
+// GENRE (CatItem.genero, "Programa de TV · Drama · Misterio"), the YEAR (the
+// four digits of CatItem.meta, "2022 · 3 temporadas") and the RATING
+// (CatItem.nota, 0..100, the same one that the home and the detail show with
+// the IMDb mark). Zero network requests: cat_indice_por_imdb is an in-memory lookup.
 static const CatItem *agendaCatalogoItem(const AgItem *it) {
   int i;
   if (!it || !it->imdb[0]) return NULL;
@@ -946,8 +958,8 @@ static const CatItem *agendaCatalogoItem(const AgItem *it) {
   return i >= 0 ? cat_item(i) : NULL;
 }
 
-// O ANO sao os primeiros quatro digitos seguidos de `meta`. "" quando nao ha —
-// e ai o selo some, nunca "----".
+// The YEAR is the first four consecutive digits of `meta`. "" when there is
+// none — and then the badge disappears, never "----".
 static void agendaCatalogoAno(const CatItem *ci, char *dst, size_t tam) {
   const char *p;
   dst[0] = 0;
@@ -959,10 +971,10 @@ static void agendaCatalogoAno(const CatItem *ci, char *dst, size_t tam) {
     }
 }
 
-// O PRIMEIRO GENERO DE VERDADE. O primeiro segmento de `genero` e o tipo
-// ("Programa de TV", "Filme") e nao conta — ver a nota em catalogo.c:1259; o
-// segundo e o genero principal. Um so, porque a linha ja diz rede, duracao e
-// temporadas e a 3 m tres generos viram uma frase que ninguem le.
+// THE FIRST REAL GENRE. The first segment of `genero` is the type
+// ("Programa de TV", "Filme") and does not count — see the note in catalogo.c:1259;
+// the second is the main genre. Just one, because the row already says network,
+// duration and seasons and from 3 m three genres become a sentence nobody reads.
 static void agendaCatalogoGenero(const CatItem *ci, char *dst, size_t tam) {
   const char *p, *fim;
   size_t n = 0;
@@ -979,19 +991,19 @@ static void agendaCatalogoGenero(const CatItem *ci, char *dst, size_t tam) {
   dst[n] = 0;
 }
 
-// Terceira linha: o MARCO primeiro, depois rede · duracao · temporadas · genero.
-// O marco vem na frente porque e a unica coisa desta linha que muda de um
-// episodio para o seguinte — "Final da temporada" e a razao de alguem marcar
-// o lembrete. O genero fecha a linha: e o que menos muda.
+// Third line: the MILESTONE first, then network · duration · seasons · genre.
+// The milestone goes in front because it is the only thing on this line that
+// changes from one episode to the next — "Final da temporada" is the reason
+// someone sets the reminder. The genre closes the line: it is what changes least.
 static void linhaApoio(const AgItem *it, char *dst, size_t tam) {
   char marco[64], apoio[240], genero[80];
   dst[0] = 0;
   agenda_marco(it, marco, sizeof marco);
   agenda_apoio(it, apoio, sizeof apoio);
   agendaCatalogoGenero(agendaCatalogoItem(it), genero, sizeof genero);
-  // Sem catalogo (serie que veio do progresso ou de um lembrete), o genero que
-  // o fio da agenda trouxe do TMDB ou do Cinemeta. O do catalogo manda quando
-  // existe: e o que o resto do app mostra para o mesmo titulo.
+  // Without a catalog (series that came from progress or from a reminder), the
+  // genre that the agenda thread brought from TMDB or Cinemeta. The catalog's
+  // wins when it exists: it is what the rest of the app shows for the same title.
   if (!genero[0] && it->genero[0]) snprintf(genero, sizeof genero, "%s", it->genero);
   if (genero[0]) {
     size_t n = strlen(apoio);
@@ -1003,10 +1015,11 @@ static void linhaApoio(const AgItem *it, char *dst, size_t tam) {
   else                      snprintf(dst, tam, "%s", apoio);
 }
 
-// A QUARTA LINHA, so na linha em foco: a ultima manchete como citacao (dono,
-// 21/09/2026: "embaixo, em forma de citacao, a ultima noticia e escrito hold
-// to read more") ou, sem manchete, a sinopse do proximo episodio. `noticia`
-// diz qual das duas saiu — e o que decide se a dica de segurar OK aparece.
+// THE FOURTH LINE, only on the focused row: the latest headline as a quote
+// (owner, 09/21/2026: "below, in the form of a quote, the latest news and
+// written hold to read more") or, with no headline, the synopsis of the next
+// episode. `noticia` says which of the two came out — it is what decides
+// whether the hold-OK hint appears.
 static int linhaExtra(const AgItem *it, char *dst, size_t tam, int *noticia) {
   const Noticia *nt;
   *noticia = 0;
@@ -1022,17 +1035,18 @@ static int linhaExtra(const AgItem *it, char *dst, size_t tam, int *noticia) {
   return 0;
 }
 
-// --- AS MEDIDAS DO CARTAO, num lugar so ------------------------------------
+// --- THE CARD'S MEASUREMENTS, in one place ---------------------------------
 //
-// O cartao vai de xCont - AG_CARTAO_PAD ate xDir. Dentro dele, da esquerda
-// para a direita: cartaz, 26 de vao, o TEXTO, 20 de folga e a COLUNA DO SINO
-// (AG_SINO_COL, fixa). Quem mede a altura (alturaLinha, para a rolagem) e
-// quem desenha (desenhaConteudo) chamam a MESMA conta — separadas, elas ja
-// discordaram neste arquivo e o sintoma foi texto passando por baixo do icone.
+// The card goes from xCont - AG_CARTAO_PAD to xDir. Inside it, from left to
+// right: poster, 26 of gap, the TEXT, 20 of slack and the BELL COLUMN
+// (AG_SINO_COL, fixed). Whoever measures the height (alturaLinha, for the
+// scroll) and whoever draws (desenhaConteudo) call the SAME computation —
+// separate, they have already disagreed in this file and the symptom was text
+// running under the icon.
 typedef struct {
   float xCartao, wCartao;   // o retangulo pintado
-  float xTexto, wTexto;     // a coluna de texto (titulo, episodio, apoio, citacao)
-  float xSino;              // centro da coluna do sino
+  float xTexto, wTexto;     // the text column (title, episode, support, quote)
+  float xSino;              // center of the bell column
 } AgMedidas;
 
 static AgMedidas medidas(float xCont, float xDir) {
@@ -1047,18 +1061,18 @@ static AgMedidas medidas(float xCont, float xDir) {
   return m;
 }
 
-// A conta de agendaui_desenhar, repetida aqui para alturaLinha nao precisar
-// de parametro: xCont e xDir saem so de ajustes e de layout.h.
+// The computation of agendaui_desenhar, repeated here so alturaLinha needs no
+// parameter: xCont and xDir come only from ajustes and layout.h.
 static AgMedidas medidasDaTela(void) {
   float x = ajustes_conteudo_x();
   float xCont = x + AG_CHIP_W + AG_EIXO_GAP + AG_CONT_GAP;
   return medidas(xCont, NV_TELA_W - NV_MARGEM_X);
 }
 
-// QUANTO A LINHA EM FOCO CRESCE para caber a quarta linha: 0 sem citacao nem
-// sinopse. Medido com a MESMA largura e cor que o desenho usa, para que a
-// entrada do agQuebra seja a mesma (uma medida em cor diferente rasterizaria
-// uma segunda copia de cada prefixo — ver a nota de agQuebra).
+// HOW MUCH THE FOCUSED ROW GROWS to fit the fourth line: 0 without a quote or
+// synopsis. Measured with the SAME width and color that the drawing uses, so
+// agQuebra's entry is the same (a measurement in a different color would
+// rasterize a second copy of every prefix — see agQuebra's note).
 static float alturaExtra(const AgItem *it) {
   char extra[300];
   int noticia, n;
@@ -1068,37 +1082,36 @@ static float alturaExtra(const AgItem *it) {
   m = medidasDaTela();
   n = agendaui_sinopse_linhas(TXT_COND_CAPTION, extra, m.wTexto, AG_CIT_MAX, qc, qc, qc);
   if (n < 1) n = 1;
-  // 12 de vao acima, as linhas em passo AG_SIN_LD, 8 ate a dica (so com
-  // noticia), 16 de respiro ate a borda do cartao — menos os 20 que a quarta
-  // linha ja ganha ao comecar acima da base dos 177 (ver desenhaConteudo).
+  // 12 of gap above, the lines at pitch AG_SIN_LD, 8 up to the hint (only with
+  // news), 16 of breathing room up to the card's edge — minus the 20 that the
+  // fourth line already gains by starting above the base of the 177 (see desenhaConteudo).
   return 12.0f + AG_SIN_LD * (float)(n - 1) + 26.0f
        + (noticia ? 8.0f + 26.0f : 0.0f) + 16.0f - AG_EXTRA_SOBE;
 }
 
-// --- O SINO -------------------------------------------------------------------
+// --- THE BELL -----------------------------------------------------------------
 //
-// O MESMO DESENHO do botao de lembrete do detalhe (desenhaLembrete em
-// detail.c, 21/09/2026), no tamanho da linha: um DISCO e o glifo do sino por
-// cima, e o estado vai pela cor do disco — nao por ondas, tremor ou orelhas.
+// THE SAME DRAWING as the detail's reminder button (desenhaLembrete in
+// detail.c, 09/21/2026), at the row's size: a DISC with the bell glyph on top,
+// and the state goes by the disc's color — not by waves, shaking or ears.
 //
-//   DESLIGADO, fora do foco   sem disco; so o contorno do sino em cinza 170,
-//                             o piso de cinza sobre escuro (regra do dono)
-//   LIGADO, fora do foco      disco CHEIO na cor de realce, sino na tinta que
-//                             contrasta com ela (ajustes_acento_tinta) — o
-//                             mesmo "armado" do detalhe
-//   DESLIGADO, em foco        sobre a pilula de realce: o sino na tinta
-//                             secundaria, sem disco
-//   LIGADO, em foco           o disco INVERTIDO: tinta do realce como fundo e
-//                             o sino na cor de realce. Um disco de realce
-//                             sobre a pilula de realce sumiria; invertido ele
-//                             continua sendo "o disco", que e o sinal.
-// Quatro estados, e em nenhum deles o sinal e so cor: ligado tem DISCO,
-// desligado nao tem. E o que sobrevive a "reduzir animacoes" e a quem nao
-// separa verde de cinza.
+//   OFF, unfocused            no disc; only the bell outline in gray 170,
+//                             the gray floor on dark (owner's rule)
+//   ON, unfocused             FILLED disc in the highlight color, bell in the
+//                             ink that contrasts with it (ajustes_acento_tinta)
+//                             — the same "armed" as the detail
+//   OFF, focused              on the highlight pill: the bell in the secondary
+//                             ink, no disc
+//   ON, focused               the INVERTED disc: highlight ink as background and
+//                             the bell in the highlight color. A highlight
+//                             disc on the highlight pill would vanish; inverted
+//                             it is still "the disc", which is the signal.
+// Four states, and in none of them is the signal just color: on has a DISC, off
+// does not. It is what survives "reduce animations" and whoever cannot tell green from gray.
 //
-// O glifo ocupa 0,54 do disco (32 px em 60): no detalhe e 0,333 de 96, mas la
-// o disco e um botao entre botoes; aqui ele e a unica coisa na coluna e a 3 m
-// um sino de 20 px dentro de 60 lia como ponto.
+// The glyph takes 0.54 of the disc (32 px in 60): in the detail it is 0.333 of
+// 96, but there the disc is a button among buttons; here it is the only thing
+// in the column and from 3 m a 20 px bell inside 60 read as a dot.
 static void desenhaSino(float cx, float cy, int ligado, int emFoco, float a) {
   float ar, ag, ab, tinta = ajustes_acento_tinta(&ar, &ag, &ab);
   float g = AG_SINO * 0.54f;
@@ -1119,24 +1132,25 @@ static void desenhaSino(float cx, float cy, int ligado, int emFoco, float a) {
   agendaui_despertador(ic, ligado, cr, cg, cb, a, relogio, trocaEm);
 }
 
-// O CONTEUDO DA LINHA: o cartao, o cartaz, tres linhas de texto (quatro em
-// foco) e a coluna do sino.
+// THE ROW'S CONTENT: the card, the poster, three lines of text (four when
+// focused) and the bell column.
 //
-// O CARTAO EXISTE NOS DOIS ESTADOS (dono, 21/09/2026, olhando a captura com
-// as linhas ate a borda: "diminuir a largura de cada item da lista"). Fora do
-// foco e a superficie 0.10/0.11/0.13 dos selos (badges.h), com o mesmo canto
-// da pilula de foco; em foco e a PILULA NA COR DE REALCE com a luz difusa
-// atras (GFX_SOMBRA a 0,35 — a mesma do menu lateral e dos botoes do
-// detalhe). O texto sobre o realce vai na tinta de ajustes_tinta_foco.
+// THE CARD EXISTS IN BOTH STATES (owner, 09/21/2026, looking at the capture
+// with the rows running to the edge: "reduce the width of each list item").
+// Unfocused it is the 0.10/0.11/0.13 surface of the badges (badges.h), with the
+// same corner as the focus pill; focused it is the PILL IN THE HIGHLIGHT COLOR
+// with the diffuse light behind (GFX_SOMBRA at 0.35 — the same as the side menu
+// and the detail's buttons). Text on the highlight goes in the ink from
+// ajustes_tinta_foco.
 //
-// A luz usa 0,6 de altura de folga e nao os 0,9 do menu porque a pilula aqui
-// e larga: a mancha do menu nesta largura viraria meia tela.
+// The light uses 0.6 of height slack and not the menu's 0.9 because the pill
+// here is wide: the menu's blotch at this width would become half the screen.
 //
-// AS TRES LINHAS ficam CENTRADAS nos 177 de base, focada ou nao — a quarta
-// linha (citacao) entra POR BAIXO delas, a partir de AG_EXTRA_SOBE acima da
-// base dos 177, e e so ela que faz o cartao crescer. Centrar o bloco inteiro
-// na altura nova faria titulo e cartaz pularem 40 px para cima a cada passo do
-// foco, que e o movimento que mais se ve a 3 m.
+// THE THREE LINES stay CENTERED on the base 177, focused or not — the fourth
+// line (quote) comes in BELOW them, starting AG_EXTRA_SOBE above the base of
+// the 177, and it alone makes the card grow. Centering the whole block on the
+// new height would make title and poster jump 40 px up on every focus step,
+// which is the movement that is seen most from 3 m.
 static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
                             float y, float h, float f) {
   AgMedidas m = medidas(xCont, xDir);
@@ -1152,8 +1166,8 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
   TxtLinha t, l2, l3;
   GfxRect card = { m.xCartao, y, m.wCartao, h };
 
-  // A SUPERFICIE. O canto e o dos selos e do menu (20 px sobre a altura
-  // base) e fica em pixels: com a linha crescendo, `20 / h` mantem o raio.
+  // THE SURFACE. The corner is that of the badges and the menu (20 px over the
+  // base height) and stays in pixels: with the row growing, `20 / h` keeps the radius.
   gfx_cor(card, 20.0f / h, 0.10f, 0.11f, 0.13f, 1.0f);
   if (f > 0.01f) {
     float ar, ag, ab;
@@ -1172,19 +1186,19 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
       gfx_rect(cz, tex, GFX_CARD, 0, 0, 0, AG_CARTAZ_RAIO, 0, 0, 0, 1.0f);
       gfx_tex_aspect_atual = 0.0f;
     } else {
-      // Sem cartaz, um retangulo neutro — e nao a inicial do titulo: a linha ja
-      // tem o nome escrito ao lado, e a letra viraria ruido.
+      // Without a poster, a neutral rectangle — and not the title's initial: the row
+      // already has the name written beside it, and the letter would be noise.
       gfx_cor(cz, AG_CARTAZ_RAIO, 0.18f, 0.19f, 0.21f, 1.0f);
     } }
 
   linhaEpisodio(it, ep, sizeof ep);
   linhaApoio(it, apoio, sizeof apoio);
   agendaCatalogoAno(ci, ano, sizeof ano);
-  // O ANO fecha o texto de apoio como mais um segmento, e nao como selo: o
-  // selo neutro tem o MESMO fundo 0.10/0.11/0.13 do cartao e sumia na linha
-  // sem foco (captura de 22/09) — um selo que so existe em foco le como
-  // defeito. A MARCA DO IMDb com a nota vem DEPOIS do texto, e o texto e
-  // cortado para ela caber sempre — uma marca cortada nao existe.
+  // THE YEAR closes the support text as one more segment, and not as a badge: the
+  // neutral badge has the SAME 0.10/0.11/0.13 background as the card and
+  // vanished on the unfocused row (capture of 09/22) — a badge that only exists
+  // on focus reads as a defect. THE IMDb MARK with the rating comes AFTER the
+  // text, and the text is cut so it always fits — a cut-off mark does not exist.
   if (ano[0]) {
     size_t n = strlen(apoio);
     if (n) snprintf(apoio + n, sizeof apoio - n, " \xc2\xb7 %s", ano);
@@ -1200,7 +1214,7 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
              : (TxtLinha){ 0, 0, 0 };
   l3 = apoio[0] ? txt_linha_corta(TXT_COND_CAPTION2, apoio, c3, c3, c3, 255, apoioW)
                 : (TxtLinha){ 0, 0, 0 };
-  // A terceira linha tem a altura do SELO quando ha selo: o texto centra nele.
+  // The third line has the BADGE's height when there is a badge: the text centers on it.
   l3h = selosW > 0.0f ? BADGE_H : (float)l3.h;
 
   blocoH = (float)t.h + (l2.h ? 7.0f + (float)l2.h : 0.0f)
@@ -1216,7 +1230,7 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
     yb += l3h;
   }
 
-  // --- A QUARTA LINHA, so em foco ------------------------------------------
+  // --- THE FOURTH LINE, only on focus --------------------------------------
   temExtra = emFoco && linhaExtra(it, extra, sizeof extra, &noticia);
   if (temExtra) {
     int qc = ajustes_tinta_foco2();
@@ -1229,18 +1243,18 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
     }
   }
 
-  // --- A COLUNA DO SINO -------------------------------------------------------
+  // --- THE BELL COLUMN --------------------------------------------------------
   //
-  // FORA DO FOCO so aparece LIGADO: um sino apagado em toda linha seria um
-  // campo de ruido, e o que interessa de longe e quais poucas linhas estao
-  // marcadas. NA LINHA FOCADA aparece nos dois estados com a legenda
-  // ("Lembrete ativo" / "Lembrar-me"): e a linha que o OK vai atingir, e ali
-  // o desligado deixa de ser ruido e passa a ser o alvo do botao.
+  // OUT OF FOCUS it only appears ON: a dimmed bell on every row would be a field
+  // of noise, and what matters from afar is which few rows are marked. ON THE
+  // FOCUSED ROW it appears in both states with the caption
+  // ("Lembrete ativo" / "Lembrar-me"): it is the row that OK will hit, and
+  // there the off state stops being noise and becomes the button's target.
   //
-  // A LEGENDA QUEBRA EM DUAS LINHAS dentro da coluna de 120: "Lembrete ativo"
-  // mede ~153 em TXT_COND_CAPTION2, e cortar em "Lembrete a…" deixaria a mesma
-  // palavra nos dois estados. Icone e legenda centrados no MESMO eixo, o da
-  // coluna, e o par inteiro centrado nos 177 de base.
+  // THE CAPTION WRAPS TO TWO LINES inside the 120 column: "Lembrete ativo"
+  // measures ~153 in TXT_COND_CAPTION2, and cutting at "Lembrete a…" would leave
+  // the same word in both states. Icon and caption centered on the SAME axis,
+  // the column's, and the whole pair centered on the base 177.
   { int pode = agenda_pode_lembrar(it->imdb);
     int mostra = it->lembrete || (emFoco && pode);
     if (mostra) {
@@ -1264,29 +1278,29 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
     } }
 }
 
-// UM ANEL EXATO SAO DOIS DISCOS CONCENTRICOS, e nao GFX_ANEL.
+// AN EXACT RING IS TWO CONCENTRIC DISCS, and not GFX_ANEL.
 //
-// GFX_ANEL contorna o MESMO SDF de retangulo arredondado do resto do shader, e
-// num diametro pequeno o raio 0,5 nao chega a fechar a curva: o no "sem data"
-// de 20px saia com topo, base e laterais RETOS e quatro cantos arredondados —
-// um squircle, nao um circulo. Esta fotografado na captura -semdata, ampliado.
-// O comentario que estava aqui culpava a ESPESSURA e afinava o anel; afinar nao
-// arruma a forma, so deixa o defeito menor. E o limite e mais alto do que
-// parece — o mesmo squircle ja apareceu num anel de 124px noutra tela deste
-// repositorio. Entao a regra e: GFX_ANEL nao serve para circulo, em tamanho
-// nenhum.
+// GFX_ANEL outlines the SAME rounded-rectangle SDF as the rest of the shader,
+// and at a small diameter the 0.5 radius does not manage to close the curve:
+// the 20px "sem data" node came out with a STRAIGHT top, bottom and sides and
+// four rounded corners — a squircle, not a circle. It is photographed in the
+// -semdata capture, enlarged. The comment that was here blamed the THICKNESS
+// and thinned the ring; thinning does not fix the shape, it only makes the
+// defect smaller. And the limit is higher than it seems — the same squircle
+// has already appeared in a 124px ring on another screen of this repository.
+// So the rule is: GFX_ANEL is not for circles, at any size.
 //
-// Dois discos resolvem exato em qualquer diametro, porque gfx_cor com raio 0,5
-// num QUADRADO e um circulo de verdade (o SDF vira uma capsula que fecha nos
-// dois eixos). O de fora leva a cor do anel, o de dentro leva a cor do FUNDO DA
-// PAGINA — e isso conserta de brinde um segundo defeito da mesma captura: o
-// eixo tracejado atravessava o interior do anel e fazia o "sem data" parecer um
-// "O" cortado ao meio.
+// Two discs solve it exactly at any diameter, because gfx_cor with radius 0.5
+// on a SQUARE is a real circle (the SDF becomes a capsule that closes on both
+// axes). The outer one takes the ring's color, the inner one takes the PAGE
+// BACKGROUND color — and that fixes for free a second defect of the same
+// capture: the dashed axis crossed the interior of the ring and made the "sem
+// data" look like an "O" cut in half.
 //
-// O disco de dentro pode ser opaco porque o no NUNCA cai sobre a superficie
-// clara: a laje da linha focada comeca em xCont - 16 e o eixo esta 48px antes
-// dela (AG_CONT_GAP). Atras do no ha sempre o fundo da tela.
-#define AG_FUNDO 0.051f   // #0D0D0D, o mesmo do glClearColor e do DESIGN.md
+// The inner disc may be opaque because the node NEVER falls on the light
+// surface: the focused row's slab starts at xCont - 16 and the axis is 48px
+// before it (AG_CONT_GAP). Behind the node there is always the screen background.
+#define AG_FUNDO 0.051f   // #0D0D0D, the same as glClearColor and DESIGN.md
 
 static void aneis(float xEixo, float y, float d, float esp,
                   float r, float g, float b, float a) {
@@ -1298,9 +1312,8 @@ static void aneis(float xEixo, float y, float d, float esp,
   if (di > 0.0f) gfx_cor(dentro, 0.5f, AG_FUNDO, AG_FUNDO, AG_FUNDO, 1.0f);
 }
 
-// O NO do eixo. Disco cheio para data confirmada, ANEL VAZADO para o que nao
-// tem data: a diferenca continua legivel sem cor, que e a regra desta tela
-// inteira.
+// The axis NODE. Filled disc for a confirmed date, HOLLOW RING for what has no
+// date: the difference stays legible without color, which is the rule of this whole screen.
 static void desenhaNo(float xEixo, float y, const AgItem *it, int hoje, float f) {
   float ar, ag, ab, d = AG_NO_D + f * 5.0f;
   float lum = 0.52f + f * 0.40f;
@@ -1311,19 +1324,18 @@ static void desenhaNo(float xEixo, float y, const AgItem *it, int hoje, float f)
   no.x = xEixo - d * 0.5f;
   no.y = y - d * 0.5f;
   if (!temData(it)) {
-    // 3px de espessura sobre um no de 17 a 25: fino o bastante para ler como
-    // contorno e nao como rosquinha, grosso o bastante para sobreviver ao
-    // downscale de uma TV que nao esta em 1080 nativo.
+    // 3px thick on a 17 to 25 node: thin enough to read as an outline and not as a
+    // doughnut, thick enough to survive the downscale of a TV that is not at native 1080.
     aneis(xEixo, y, d + 4.0f, 3.0f, lum, lum, lum, 0.9f);
     return;
   }
   if (hoje) {
-    // A AURA de hoje: um anel largo e apagado em volta do no. E o unico ponto
-    // da tela com dois elementos concentricos, e por isso o olho cai nele antes
-    // de ler qualquer palavra — que e exatamente o trabalho de uma ancora.
+    // TODAY'S AURA: a wide, faded ring around the node. It is the only point on
+    // the screen with two concentric elements, and so the eye lands on it before
+    // reading any word — which is exactly the job of an anchor.
     //
-    // DESENHADA ANTES DO NO, ao contrario de como estava: o disco de dentro da
-    // aura e opaco, entao ele apagaria o no se viesse depois.
+    // DRAWN BEFORE THE NODE, unlike how it was: the aura's inner disc is opaque,
+    // so it would erase the node if it came after.
     aneis(xEixo, y, d * 1.9f, 3.0f,
           AG_HOJE_R, AG_HOJE_G, AG_HOJE_B, 0.38f);
   }
@@ -1332,14 +1344,14 @@ static void desenhaNo(float xEixo, float y, const AgItem *it, int hoje, float f)
   else                  gfx_cor(no, 0.5f, lum, lum, lum, 1.0f);
 }
 
-// O EIXO. Continuo ate o separador, tracejado depois dele — e o tracejado nao e
-// enfeite: dali para baixo nao ha tempo, so situacao.
+// THE AXIS. Solid up to the separator, dashed after it — and the dashes are
+// not decoration: below that point there is no time, only status.
 static void desenhaEixo(float xEixo, float y0, float y1, int tracejado) {
-  // SO O QUE ESTA NA TELA. O eixo vai do "hoje" ao fim do documento, e o
-  // documento de 32 series tem milhares de pixels; tracejado, isso eram
-  // centenas de retangulos por quadro, quase todos fora do recorte — a tela
-  // parada ficava em 46 fps na C9 (medido 21/09/2026) enquanto a home faz 60.
-  // O recorte de gfx_recorte ja esconde o excesso; aqui e so nao pagar por ele.
+  // ONLY WHAT IS ON SCREEN. The axis runs from "today" to the end of the
+  // document, and a 32-series document is thousands of pixels tall; dashed,
+  // that was hundreds of rectangles per frame, almost all outside the clip —
+  // the idle screen sat at 46 fps on the C9 (measured 21/09/2026) while home
+  // does 60. The gfx_recorte clip already hides the excess; here we just avoid paying for it.
   if (y0 < -AG_TRACO * 2.0f) y0 = -AG_TRACO * 2.0f + fmodf(y0, AG_TRACO * 2.0f);
   if (y1 > NV_TELA_H + AG_TRACO * 2.0f) y1 = NV_TELA_H + AG_TRACO * 2.0f;
   if (y1 <= y0) return;
@@ -1360,18 +1372,18 @@ static void desenhaEixo(float xEixo, float y0, float y1, int tracejado) {
     } }
 }
 
-// --- menu de contexto e noticias ----------------------------------------------
+// --- context menu and news ----------------------------------------------------
 //
-// Cartao central com tres linhas (abrir o titulo / ultimas noticias / lembrete)
-// e, atras dele, um painel de manchetes do Google News (noticias.h): so
-// manchete, veiculo e dia — a TV nao abre link, entao e leitura, nao indice.
+// Central card with three rows (open the title / latest news / reminder)
+// and, behind it, a panel of Google News headlines (noticias.h): headline,
+// outlet and day only — the TV cannot open links, so it is reading, not an index.
 //
-// NA LINGUAGEM DOS PAINEIS FLUTUANTES (menu.c, 21/09/2026): superficie
-// 0.055/0.058/0.068 quase opaca com canto de 28, a luz na cor de realce
-// entrando pelo topo (gfx_luz_canto, recortada pelo proprio canto) e a linha
-// em foco como PILULA de realce com a mancha difusa atras (GFX_SOMBRA 0,35).
-// Antes era uma laje 0.075 chapada com uma pilula sem luz — o unico painel do
-// app que ainda nao falava a lingua do menu.
+// IN THE LANGUAGE OF THE FLOATING PANELS (menu.c, 21/09/2026): nearly opaque
+// surface 0.055/0.058/0.068 with a 28 corner, light in the accent colour
+// entering from the top (gfx_luz_canto, clipped by the corner itself) and the
+// focused row as an accent PILL with the diffuse smear behind it (GFX_SOMBRA 0,35).
+// It used to be a flat 0.075 slab with a pill that had no light — the only
+// panel in the app that still did not speak the menu's language.
 #define AGC_W     760.0f
 #define AGC_LINHA  84.0f
 #define AGN_W    1180.0f
@@ -1380,8 +1392,8 @@ static void painelFlutuante(GfxRect r, float ar, float ag, float ab, float a) {
   gfx_cor(r, 28.0f / r.h, 0.055f, 0.058f, 0.068f, 0.96f * a);
   gfx_luz_canto(r, 28.0f / r.h, r.w * 0.5f, 0.0f, r.w * 0.9f, ar, ag, ab, 0.22f * a);
 }
-// A pilula de foco das linhas dos dois paineis: luz atras, pilula na cor de
-// realce por cima. O raio e 16 px sobre a altura da linha, como era.
+// The focus pill of the rows in both panels: light behind, accent-colour pill
+// on top. The radius is 16 px over the row height, as it was.
 static void pilulaFoco(GfxRect lr, float ar, float ag, float ab, float a) {
   GfxRect luz = { lr.x - lr.h * 0.9f, lr.y - lr.h * 0.9f, lr.w + lr.h * 1.8f, lr.h * 2.8f };
   gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f * a);
@@ -1471,17 +1483,17 @@ void agendaui_desenhar(Uint32 agora) {
   float yc = AG_TOPO;
   relogio = agora;
 
-  // CABECALHO EMPILHADO PELA ALTURA MEDIDA, e nao por offsets cravados: o
-  // TXT_COND_TITULO1 tem caixa alta e o "48 + 74" que estava aqui punha o subtitulo
-  // POR CIMA do "g" de "Agenda". Um deslocamento fixo so acerta numa fonte.
+  // HEADER STACKED BY MEASURED HEIGHT, not by hard-coded offsets: the
+  // TXT_COND_TITULO1 is upper case and the "48 + 74" that used to be here put the subtitle
+  // ON TOP OF the "g" in "Agenda". A fixed offset is only right for one font.
   { TxtLinha t = txt_linha(TXT_COND_TITULO1, i18n("Agenda"), 255, 255, 255, 255);
     txt_desenhar(t, x, yc);
-    // A DATA DE HOJE no canto superior direito, com a base alinhada a do
-    // titulo. O quadrante era vazio desde sempre, e a data por extenso e a
-    // unica peca de calendario que a estacao nao da: "em 6 dias" nao diz em
-    // que dia da semana HOJE cai. Caps espacadas, a voz dos rotulos de mes;
-    // composta de pecas ja traduzidas (txt_tracking nao traduz a string
-    // inteira — ver text.c), entao nenhuma chave nova de i18n.
+    // TODAY'S DATE in the top-right corner, with its baseline aligned to the
+    // title's. That quadrant had always been empty, and the full-length date is the
+    // one piece of calendar the season does not give: "in 6 days" does not say
+    // which day of the week TODAY falls on. Spaced caps, the voice of the month
+    // labels; composed of pieces that are already translated (txt_tracking does not
+    // translate the whole string — see text.c), so no new i18n key.
     { const char *hj = agenda_hoje();
       int ds = agenda_semana(hj);
       if (ds >= 0) {
@@ -1490,11 +1502,11 @@ void agendaui_desenhar(Uint32 agora) {
         float w;
         maiusc(sem, sizeof sem, i18n(agenda_semana_nome(ds)));
         desc_data_extenso(hj, ext, sizeof ext);
-        // `maiusc` limpa o destino antes de escrever; nao passe o mesmo buffer
-        // como origem e destino, ou a data some e sobra apenas "DIA ·".
+        // `maiusc` clears the destination before writing; do not pass the same buffer
+        // as source and destination, or the date vanishes and only "DIA ·" is left.
         maiusc(extM, sizeof extM, ext);
         snprintf(rot, sizeof rot, "%s \xc2\xb7 %s", sem, extM);
-        // "Hg" so pela altura da caixa do CAPTION2 (ver desenhaEstacao).
+        // "Hg" only for the box height of CAPTION2 (see desenhaEstacao).
         m = txt_linha(TXT_COND_CAPTION2, "Hg", 118, 120, 128, 255);
         w = txt_tracking(TXT_COND_CAPTION2, rot, 118, 120, 128,
                          -1.0f, 0.0f, 1.0f, 2.0f);
@@ -1507,10 +1519,10 @@ void agendaui_desenhar(Uint32 agora) {
     int comData = 0;
     for (i = 0; i < n; i++)
       if (temData(agenda_lista(i))) comData++;
-    // A LINHA QUE DIZ O QUE ESTA TELA NAO FAZ. Numa TV nao ha notificacao:
-    // nem webOS nem Tizen entregam nada a um app fechado, e este app nao tem
-    // servico de fundo. Prometer aviso seria mentira, entao a tela conta a
-    // verdade uma vez, no lugar onde a pessoa vai marcar o primeiro lembrete.
+    // THE LINE THAT SAYS WHAT THIS SCREEN DOES NOT DO. A TV has no notifications:
+    // neither webOS nor Tizen deliver anything to a closed app, and this app has no
+    // background service. Promising an alert would be a lie, so the screen tells
+    // the truth once, in the place where the person will set the first reminder.
     if (n == 0)
       snprintf(sub, sizeof sub, "%s",
                i18n("Salve uma série ou comece a assistir para ela aparecer aqui"));
@@ -1528,15 +1540,15 @@ void agendaui_desenhar(Uint32 agora) {
     txt_desenhar(l, x, yc);
     yc += (float)l.h + 8.0f; }
 
-  // O AVISO DE FONTE, so quando o TMDB esta fora E falta dado na lista. Sem o
-  // TMDB o fio cai para o Trakt e o Cinemeta (agenda.c, "AS TRES FONTES"), que
-  // nao tem rede nem marco de temporada e as vezes nem data — e o dono pediu
-  // que a tela dissesse isso em vez de a pessoa achar que a Agenda quebrou.
-  // Duas frases porque sao duas causas com saidas diferentes: ajuste
-  // desligado tem conserto em Ajustes (o caminho e o de ajustes.c: secao
-  // "Integracoes", bloco e chave "TMDB"); pacote sem chave nenhuma nao tem, e
-  // mandar a pessoa a um ajuste que nao resolve seria mentir.
-  // Cabe entre a legenda e a lista, ambas deslocadas abaixo do menu superior.
+  // THE SOURCE NOTICE, only when TMDB is off AND the list is missing data. Without
+  // TMDB the feed falls back to Trakt and Cinemeta (agenda.c, "AS TRES FONTES"), which
+  // have no network or season milestone and sometimes not even a date — and the owner asked
+  // that the screen say so instead of the person thinking the Agenda broke.
+  // Two sentences because there are two causes with different ways out: setting
+  // switched off can be fixed in Ajustes (the path is the one from ajustes.c: section
+  // "Integracoes", block and key "TMDB"); a build with no key at all cannot, and
+  // sending the person to a setting that does not fix anything would be lying.
+  // It fits between the legend and the list, both shifted below the top menu.
   { const char *chave = desc_chave_tmdb_reserva();   /* ver fioAgenda em agenda.c */
     int falta = 0;
     if (!chave || !chave[0]) {
@@ -1552,21 +1564,21 @@ void agendaui_desenhar(Uint32 agora) {
       const char *msg = (res && res[0])
         ? i18n("TMDB desligado: datas e cartazes vêm do Cinemeta e podem faltar em algumas séries · Ajustes › Integrações › TMDB")
         : i18n("Sem chave do TMDB: datas e cartazes vêm do Cinemeta e podem faltar em algumas séries");
-      // Ambar apagado e nao o vermelho do realce: e informacao, nao erro, e o
-      // vermelho ja e o "HOJE" da linha do tempo logo abaixo.
+      // Muted amber and not the accent red: it is information, not an error, and
+      // red is already the "HOJE" on the timeline right below.
       TxtLinha l = txt_linha_corta(TXT_COND_CAPTION, msg, 214, 178, 110, 255, xDir - x);
       txt_desenhar(l, x, yc);
       yc += (float)l.h;
     } }
 
-  // A faixa HOJE segue o fim real do cabecalho, com ou sem o aviso do TMDB.
-  // A altura fixa anterior deixava um vao visivel sobretudo sem o aviso.
+  // The HOJE band follows the real end of the header, with or without the TMDB notice.
+  // The previous fixed height left a visible gap, mostly without the notice.
   topoLista = yc + 8.0f;
   topo = listaTopo();
 
-  // ESTADO VAZIO: o despertador DESLIGADO, grande e apagado, no lugar onde a
-  // lista vai ficar. Uma tela so com duas frases cinzas nao diz se ela esta
-  // vazia ou se quebrou; o icone diz do que a tela trata antes de a pessoa ler.
+  // EMPTY STATE: the alarm clock OFF, big and dimmed, where the list
+  // will go. A screen with only two grey sentences does not say whether it is
+  // empty or broken; the icon says what the screen is about before the person reads.
   if (n == 0) {
     float lado = 220.0f;
     GfxRect ic = { x + (xDir - x - lado) * 0.5f,
@@ -1575,14 +1587,14 @@ void agendaui_desenhar(Uint32 agora) {
     return;
   }
 
-  // As reguas das faixas (HOJE, mes, separador) acabam onde o cartao acaba.
+  // The rules of the bands (HOJE, month, separator) end where the card ends.
   { AgMedidas m = medidas(xCont, xDir); xDir = m.xCartao + m.wCartao; }
 
   gfx_recorte(0, topo, NV_TELA_W, base - topo);
 
-  // O EIXO PRIMEIRO, atras de tudo. Em duas partes: continua da origem ate o
-  // ultimo no com data, tracejada dali ate o fim. Desenhar por linha faria o
-  // eixo aparecer com emendas nas faixas de mes.
+  // THE AXIS FIRST, behind everything. In two parts: solid from the origin to the
+  // last dated node, dashed from there to the end. Drawing it per row would make the
+  // axis show seams at the month bands.
   { float yIni = topo + yDe(0) - alturaFaixas(0) + AG_HOJE_H - 26.0f - scrollY;
     float yFim = topo + yDe(n - 1) + AG_LINHA_H * 0.5f - scrollY;
     float yCorte = yFim;
@@ -1602,9 +1614,9 @@ void agendaui_desenhar(Uint32 agora) {
     if (y - hFaixa > base || y + h < topo) continue;
     faixas(i, xChipDir, xEixo, xCont, xDir, y - hFaixa, 1);
     hoje = temData(it) && agenda_dias(it->dataProx) == 0;
-    // Numeral e no ficam no centro dos 177 DE BASE, nao da altura viva: a
-    // quarta linha abre por baixo e o numeral tem de continuar na altura do
-    // cartaz e do titulo, senao a estacao desce quando o foco chega.
+    // Numeral and node sit at the centre of the BASE 177, not of the live height: the
+    // fourth line opens downward and the numeral must stay at the height of the
+    // poster and the title, otherwise the station drops when focus arrives.
     desenhaEstacao(it, x, y + AG_LINHA_H * 0.5f, hoje, animFoco[i]);
     desenhaNo(xEixo, y + AG_LINHA_H * 0.5f, it, hoje, animFoco[i]);
     desenhaConteudo(it, xCont, xDir, y, h, animFoco[i]);

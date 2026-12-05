@@ -1,17 +1,17 @@
-// Guia de TV: o EPG externo (epg.c) precisa casar o NOME que o addon da com o
-// canal da grade XMLTV, e responder "o que esta no ar" e "o que vem a seguir".
+// TV Guide: the external EPG (epg.c) has to match the NAME the addon gives to the
+// channel in the XMLTV grid, and answer "what is on now" and "what comes next".
 //
-// Molde minimo de XMLTV com os casos medidos no FrostView real:
-//   - "Globo RJ" no addon vs "Globo.RJ.br" na grade (chave pelo id);
-//   - "RecordTV Paulista" vs "Record TV" (prefixo depois de normalizar);
-//   - "Canal Sony" vs "SONY" (palavra inutil na variante curta);
-//   - "H2" vs "History 2" (apelido da tabela);
-//   - "Sao.Paulo/SP..Cartoonito.br": id regional — a chave sai depois do "..";
-//   - "TV.Aparecida.(aberta).br": parentese nao entra na chave;
-//   - "SBT Thathi Vale": afiliada herda a rede "sbt" pelo primeiro token;
-//   - "TV Cidade - RecordTV": substring — a chave mais comprida ("recordtv")
-//     vence "record", e a mesma chave em dois canais nao e ambiguidade;
-//   - canal "24h" sem grade nenhuma (nao casa, nunca).
+// Minimal XMLTV template with the cases measured on the real FrostView:
+//   - "Globo RJ" in the addon vs "Globo.RJ.br" in the grid (key by id);
+//   - "RecordTV Paulista" vs "Record TV" (prefix after normalizing);
+//   - "Canal Sony" vs "SONY" (useless word in the short variant);
+//   - "H2" vs "History 2" (nickname from the table);
+//   - "Sao.Paulo/SP..Cartoonito.br": regional id — the key comes out after the "..";
+//   - "TV.Aparecida.(aberta).br": parenthesis does not go into the key;
+//   - "SBT Thathi Vale": affiliate inherits the "sbt" network via the first token;
+//   - "TV Cidade - RecordTV": substring — the longest key ("recordtv")
+//     beats "record", and the same key on two channels is not ambiguity;
+//   - channel "24h" with no schedule at all (never matches).
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@
 #include <time.h>
 #include "../src/epg.h"
 
-// dubles do que epg.c referencia mas o teste nao exercita
+// stubs for what epg.c references but the test does not exercise
 char *rede_baixar_bin(const char *u, int s, long *n) { (void)u;(void)s;(void)n; return 0; }
 char *dados_ler(const char *n)        { (void)n; return 0; }
 int   dados_gravar_leve(const char *n, const char *c) { (void)n;(void)c; return 1; }
@@ -36,7 +36,7 @@ static void confere(const char *o_que, int ok) {
   if (!ok) falhas++;
 }
 
-// Datas relativas a agora, em formato XMLTV, para o teste nao depender do dia.
+// Dates relative to now, in XMLTV format, so the test does not depend on the day.
 static void xtvtime(char *dst, time_t t) {
   struct tm *m = gmtime(&t);
   strftime(dst, 24, "%Y%m%d%H%M%S +0000", m);

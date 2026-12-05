@@ -1,5 +1,5 @@
 #!/bin/bash
-# Captura isolada do toast de avisos, com tema Ocean e sem servico de rede.
+# Isolated capture of the notices toast, with the Ocean theme and no network service.
 set -eu
 cd "$(dirname "$0")/.."
 NUVIO_DADOS=$(mktemp -d /tmp/nuvio-avisos-toast-dados.XXXXXX)

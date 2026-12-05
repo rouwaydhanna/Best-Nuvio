@@ -1,45 +1,44 @@
-// CAPTURA DA PAGINA DE TITULO COM AS DUAS SECOES NOVAS — audiencia (serieaud)
-// e frases + ficha de producao (seriefrases) —, sem rede nenhuma.
+// CAPTURE OF THE TITLE PAGE WITH THE TWO NEW SECTIONS — audience (serieaud) and
+// quotes + production sheet (seriefrases) —, with no network at all.
 //
-// POR QUE ESTA CAPTURA EXISTE, e nao bastam tests/serieaud_shot.c e
-// tests/seriefrases_shot.c: aqueles desenham os paineis SOZINHOS, num retangulo
-// escolhido a mao. O que este responde e outra coisa, e e o que decide se a
-// fiacao presta:
+// WHY THIS CAPTURE EXISTS, and tests/serieaud_shot.c and
+// tests/seriefrases_shot.c aren't enough: those draw the panels ALONE, in a
+// hand-picked rectangle. What this one answers is something else, and it's what
+// decides whether the wiring is any good:
 //
-//   a secao aparece no lugar certo DENTRO do documento rolavel?
-//   ela empurra o que vem depois (comentarios, estudios) em vez de cair por
-//     cima, como a secao do Trakt ja caiu sobre os avatares do elenco?
-//   o que se ve ANTES de alguem entrar nela nao mente?
-//   o destaque anda com o D-pad?
-//   o caso VAZIO — que e o comum em serie, ver a cobertura medida em
-//     seriefrases.h — le como informacao ou como defeito?
+//   does the section appear in the right place INSIDE the scrollable document?
+//   does it push what comes after (comments, studios) instead of falling on
+//     top, as the Trakt section once fell over the cast avatars?
+//   does what you see BEFORE someone enters it not lie?
+//   does the highlight move with the D-pad?
+//   does the EMPTY case — which is the common one for series, see the coverage
+//     measured in seriefrases.h — read as information or as a defect?
 //
-// SEM REDE E SEM CREDENCIAL, de proposito, e por dois caminhos:
+// NO NETWORK AND NO CREDENTIAL, on purpose, and through two paths:
 //
-//   extras.h e INTERCEPTADO por #define antes do include de detail.c (a mesma
-//     receita de tests/serieaud.c). Quem responde pelas temporadas e pelas
-//     notas por episodio e a tabela deste arquivo. Assim a captura nao depende
-//     do Trakt estar de pe, do token do dono estar vivo, nem traz para dentro
-//     do quadro o conteudo escrito por terceiros que a secao de comentarios
-//     mostraria.
+//   extras.h is INTERCEPTED by #define before the include of detail.c (the same
+//     recipe as tests/serieaud.c). What answers for seasons and per-episode
+//     ratings is this file's table. That way the capture doesn't depend on Trakt
+//     being up, on the owner's token being alive, nor does it bring into the
+//     frame the third-party content the comments section would show.
 //
-//   serieaud e seriefrases leem o CACHE DE DISCO, e este arquivo escreve o
-//     cache antes de abrir a pagina. E o caminho de verdade dos dois modulos
-//     (aplicarCache), com zero pedidos — o mesmo que uma segunda visita faz.
+//   serieaud and seriefrases read the DISK CACHE, and this file writes the cache
+//     before opening the page. It's the real path of both modules
+//     (aplicarCache), with zero requests — the same as a second visit does.
 //
-// OS TEXTOS DAS FRASES SAO DE ENCHIMENTO E ISSO E DELIBERADO. Eles nao estao
-// aqui para ser lidos, e sim para EXERCITAR OS LIMITES do painel: uma fala que
-// quebra em tres linhas, uma de uma linha so, uma SEM autor (metade das falas
-// do Wikiquote nao diz quem falou) e uma que estoura o teto de SF_LINHAS e tem
-// de terminar em reticencias. Os numeros de audiencia, esses sim, sao os
-// medidos na api em 16/09/2026 e copiados de tests/serieaud_shot.c — curva
-// inventada e sempre bonita.
+// THE QUOTE TEXTS ARE FILLER AND THAT IS DELIBERATE. They aren't here to be
+// read, but to EXERCISE THE PANEL'S LIMITS: a quote that breaks into three
+// lines, one of a single line, one WITHOUT an author (half of Wikiquote's quotes
+// don't say who spoke) and one that overflows the SF_LINHAS ceiling and has to
+// end in an ellipsis. The audience numbers, those yes, are the ones measured on
+// the api on 16/09/2026 and copied from tests/serieaud_shot.c — an invented
+// curve is always pretty.
 //
 //   bash tests/detail_secoes_shot.sh /tmp/nuvio-detsec
 //
-// NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA e o proprio arquivo se recusa a
-// rodar se dados_dir() nao for ela: ele ESCREVE cache, e sem a trava escreveria
-// dentro do ~/.nuvio de quem executa.
+// NUVIO_DADOS POINTS TO A TEMPORARY FOLDER and the file itself refuses to run if
+// dados_dir() isn't it: it WRITES cache, and without the guard it would write
+// into the ~/.nuvio of whoever runs it.
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <assert.h>
@@ -48,10 +47,10 @@
 #include <string.h>
 #include <time.h>
 
-// --- INTERCEPTACAO DE extras.h ----------------------------------------------
-// So o que detail.c consulta nas secoes que interessam aqui. O resto do modulo
-// continua ligado normalmente; estes nomes sao trocados ANTES do include, entao
-// a troca vale para detail.c e para mais nada.
+// --- INTERCEPTION OF extras.h -----------------------------------------------
+// Only what detail.c queries in the sections of interest here. The rest of the
+// module stays on as normal; these names are swapped BEFORE the include, so the
+// swap applies to detail.c and nothing else.
 #define extras_pedir            fx_pedir
 #define extras_carregando       fx_carregando
 #define extras_n_temporadas     fx_n_temporadas
@@ -80,11 +79,11 @@
 
 #include "dados.h"
 
-// --- A SERIE DE ENSAIO -------------------------------------------------------
-// 13 episodios numa temporada 2, com as notas que o Trakt publica. As notas
-// entram pela tabela abaixo (extras_ep_nota), e os watchers/plays pelo cache de
-// disco — que e exatamente a divisao do modulo real: nota vem de graca do
-// `seasons?extended=episodes,full`, audiencia vem do /stats.
+// --- THE TEST SERIES ---------------------------------------------------------
+// 13 episodes in a season 2, with the ratings Trakt publishes. The ratings come
+// in through the table below (extras_ep_nota), and the watchers/plays through
+// the disk cache — which is exactly the real module's split: the rating comes
+// free from `seasons?extended=episodes,full`, the audience comes from /stats.
 typedef struct { int ep, nota; long w, p; int com, vot; } Fix;
 
 static const Fix SERIE_T2[] = {
@@ -113,9 +112,9 @@ void fx_pedir(const char *imdb, int serie, long tmdbId) {
   (void)imdb; (void)serie; (void)tmdbId;
 }
 int fx_carregando(void)       { return 0; }
-// COMENTARIOS DE ENSAIO, so no filme: a captura 12 e o cartao de comentario
-// no tamanho novo (600x340, 19/09/2026), com um texto que estoura as seis
-// linhas e outro curto — o rodape tem de ficar no mesmo lugar nos dois.
+// TEST COMMENTS, on the movie only: capture 12 is the comment card at the new
+// size (600x340, 19/09/2026), with a text that overflows the six lines and a
+// short one — the footer has to stay in the same place in both.
 static int comentariosLigados;
 static const char *const COM_USU[] = { "robertaajr", "demarisp", "kfilms" };
 static const char *const COM_TXT[] = {
@@ -151,14 +150,14 @@ const char *fx_estudio_logo(int i) { (void)i; return ""; }
 int fx_n_trailers(void)       { return 0; }
 int fx_nota_trakt(void)       { return 82; }
 
-// SO a serie de ensaio tem temporadas. O filme devolve zero, que e o estado
-// real de um filme — e e o que faz a secao de audiencia nao existir nele.
+// ONLY the test series has seasons. The movie returns zero, which is a movie's
+// real state — and it's what makes the audience section not exist on it.
 static int ehSerieDeEnsaio(void) {
   const CatItem *ci = cat_item(idx);
   return ci && !strcmp(ci->imdb, IMDB_SERIE);
 }
 int fx_n_temporadas(void) { return ehSerieDeEnsaio() ? 2 : 0; }
-// Temporadas 1 e 2; a pagina abre na 2, que e onde o cache esta.
+// Seasons 1 and 2; the page opens on 2, which is where the cache is.
 int fx_temporada_numero(int t) { return t + 1; }
 int fx_n_eps(int t) { return ehSerieDeEnsaio() ? (t == 1 ? N_T2 : 8) : 0; }
 int fx_ep_numero(int t, int i) { (void)t; return i + 1; }
@@ -167,10 +166,11 @@ int fx_ep_nota(int t, int i) {
   return SERIE_T2[i].nota;
 }
 
-// --- SEMEADURA DO CACHE ------------------------------------------------------
-// O formato e o que serieaud.c/seriefrases.c gravam e leem. Escrever por aqui
-// (e nao chamar o modulo) e o que mantem a captura sem rede: aplicarCache e o
-// primeiro passo do fio dos dois, e com cobertura total ele encerra ali mesmo.
+// --- CACHE SEEDING -----------------------------------------------------------
+// The format is what serieaud.c/seriefrases.c write and read. Writing through
+// here (and not calling the module) is what keeps the capture network-free:
+// aplicarCache is the first step of both modules' thread, and with full coverage
+// it ends right there.
 
 static void cacheAudiencia(const char *imdb, int temp, int ate) {
   char nome[80], buf[4096];
@@ -187,9 +187,9 @@ static void cacheAudiencia(const char *imdb, int temp, int ate) {
   assert(dados_gravar_leve(nome, buf));
 }
 
-// UMA fala por linha: "Q<TAB>quem<TAB>texto". Os quatro casos que o painel tem
-// de aguentar, nesta ordem, e nenhum deles e uma fala de verdade — ver a nota
-// do topo.
+// ONE quote per line: "Q<TAB>who<TAB>text". The four cases the panel has to
+// withstand, in this order, and none of them is a real quote — see the note at
+// the top.
 static void cacheFrases(const char *imdb, int comConteudo) {
   char nome[80];
   char buf[4096];
@@ -200,7 +200,7 @@ static void cacheFrases(const char *imdb, int comConteudo) {
                         (long long)time(NULL),
                         comConteudo ? "Pagina de exemplo" : "");
   if (!comConteudo) { assert(dados_gravar_leve(nome, buf)); return; }
-  // FICHA: um valor curto, um que quebra em duas linhas e um rotulo comprido.
+  // SHEET: a short value, one that breaks into two lines and a long label.
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "F\tOrçamento\t63 milhões de dólares\n");
   k += (size_t)snprintf(buf + k, sizeof buf - k,
@@ -211,19 +211,19 @@ static void cacheFrases(const char *imdb, int comConteudo) {
       "linha dentro da coluna estreita da direita\n");
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "F\tPrêmio recebido\tQuatro prêmios técnicos\n");
-  // FALA 1 — tres linhas cheias, com autor de nome curto.
+  // QUOTE 1 — three full lines, with a short-named author.
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "Q\tPersonagem Um\tEsta linha de enchimento existe para ocupar tres "
       "linhas inteiras da coluna larga da esquerda e mostrar como fica a "
       "superficie de foco quando a fala e das compridas.\n");
-  // FALA 2 — uma linha so.
+  // QUOTE 2 — a single line.
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "Q\tPersonagem Dois\tUma linha curta, e nada mais.\n");
-  // FALA 3 — SEM autor: nao pode deixar buraco onde a atribuicao estaria.
+  // QUOTE 3 — NO author: it can't leave a hole where the attribution would be.
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "Q\t\tFala de enchimento sem nenhum autor, que e o caso de metade das "
       "falas que a fonte publica.\n");
-  // FALA 4 — estoura o teto de linhas e tem de terminar em reticencias.
+  // QUOTE 4 — overflows the line ceiling and has to end in an ellipsis.
   k += (size_t)snprintf(buf + k, sizeof buf - k,
       "Q\tPersonagem de Nome Bem Mais Comprido\tTexto de enchimento escrito de "
       "proposito para passar bem do teto de tres linhas que o painel desenha, "
@@ -257,28 +257,29 @@ static void montarCatalogo(void) {
            "base da tela, como acontece num titulo de verdade.");
   snprintf(itens[0].classificacao, sizeof itens[0].classificacao, "16");
   snprintf(itens[0].pais, sizeof itens[0].pais, "Brasil");
-  // O CHAO DE VERDADE DESTA PAGINA, e nao um preto chapado.
+  // THIS PAGE'S REAL FLOOR, and not a flat black.
   //
-  // Sem `backdrop` o arteDe() devolve NULL, desenhaArteDetalhe pinta #0D0D0D
-  // chapado e a captura valida os cards contra um fundo que a TV NUNCA mostra:
-  // la eles caem sobre a ARTE DA OBRA apagada a 15% (detail_desenhar, o
-  // `1 - 0.85 * pg`). A diferenca nao e sutil — sobre arte, um veu fraco deixa
-  // passar rosto e lettering justo onde o texto do card fica, e um selo
-  // translucido que parecia opaco no preto vira uma janela para a imagem.
+  // Without `backdrop` arteDe() returns NULL, desenhaArteDetalhe paints flat
+  // #0D0D0D and the capture validates the cards against a background the TV
+  // NEVER shows: there they fall over the WORK'S ART faded to 15%
+  // (detail_desenhar, the `1 - 0.85 * pg`). The difference isn't subtle — over
+  // art, a weak veil lets a face and lettering through right where the card's
+  // text sits, and a translucent badge that looked opaque on black becomes a
+  // window onto the image.
   //
-  // Esta e a mesma correcao que tests/serieaud_shot.c ja tinha feito por conta
-  // propria (o chaoDaPagina de la); aqui sai mais barato e mais fiel: em vez de
-  // pintar a arte por fora, DA a arte ao item e deixa detail.c seguir o caminho
-  // de verdade — mesmo GFX_DETALHE, mesma vinheta, mesmo 0,15.
+  // This is the same fix tests/serieaud_shot.c already made on its own (its
+  // chaoDaPagina); here it comes cheaper and more faithful: instead of painting
+  // the art from outside, GIVE the art to the item and let detail.c follow the
+  // real path — same GFX_DETALHE, same vignette, same 0.15.
   snprintf(itens[0].backdrop, sizeof itens[0].backdrop,
            "deploy/app/art/03.jpg");
   itens[0].nota = 89;
   itens[0].temporadas[0] = 1; itens[0].temporadas[1] = 2;
   itens[0].nTemporadas = 2;
-  // ELENCO DE ENCHIMENTO, e nao e decoracao: sem ele a faixa da aba fica vazia e
-  // a captura nao prova a coisa que mais importa aqui — que a banda de
-  // audiencia comeca ABAIXO do conteudo da aba ativa, em vez de cair por cima
-  // dele como a secao do Trakt ja caiu sobre os avatares.
+  // FILLER CAST, and it isn't decoration: without it the tab strip is empty and
+  // the capture doesn't prove the thing that matters most here — that the
+  // audience band starts BELOW the active tab's content, instead of falling on
+  // top of it as the Trakt section once fell over the avatars.
   for (i = 0; i < 6; i++) {
     snprintf(itens[0].elenco[i].nome, sizeof itens[0].elenco[i].nome,
              "Elenco de Ensaio %d", i + 1);
@@ -298,8 +299,8 @@ static void montarCatalogo(void) {
            "verdade.");
   snprintf(itens[1].classificacao, sizeof itens[1].classificacao, "14");
   snprintf(itens[1].pais, sizeof itens[1].pais, "Estados Unidos");
-  // Arte DIFERENTE da serie, de proposito: se as duas fossem a mesma, uma
-  // captura trocada passaria despercebida.
+  // DIFFERENT art from the series, on purpose: if both were the same, a swapped
+  // capture would go unnoticed.
   snprintf(itens[1].backdrop, sizeof itens[1].backdrop,
            "deploy/app/art/07.jpg");
   itens[1].nota = 87;
@@ -316,7 +317,7 @@ static void montarCatalogo(void) {
   snprintf(fil.tipo, sizeof fil.tipo, "series");
   cat_definir_tudo(itens, 2, &fil, 1);
 
-  // 8 episodios na T1 e 13 na T2 — a mesma contagem que o duble de extras diz.
+  // 8 episodes in T1 and 13 in T2 — the same count the extras double says.
   for (i = 0; i < 8; i++) {
     episodios[n].temporada = 1; episodios[n].episodio = i + 1;
     snprintf(episodios[n].nome, sizeof episodios[n].nome,
@@ -355,22 +356,22 @@ static void gravar(const char *nome) {
   printf("captura: %s  (%d desenhos gfx no quadro)\n", nome, gfx_n_rect);
 }
 
-// Um quadro so nao basta: text.c rasteriza no maximo TXT_POR_QUADRO linhas por
-// quadro, entao a primeira passada sai com quase todo o texto faltando. Repetir
-// e o que o aparelho faz nos primeiros quadros da secao.
+// One frame isn't enough: text.c rasterizes at most TXT_POR_QUADRO lines per
+// frame, so the first pass comes out with almost all the text missing. Repeating
+// is what the device does in the section's first frames.
 //
-// `parado` desliga o detail_atualizar: serve as capturas que empurram scrollY a
-// mao para olhar uma parte do documento que o foco nao alcanca. Com a
-// atualizacao ligada a mola puxaria a rolagem de volta no quadro seguinte.
+// `parado` turns off detail_atualizar: it serves the captures that push scrollY
+// by hand to look at a part of the document the focus doesn't reach. With the
+// update on, the spring would pull the scroll back in the next frame.
 static int parado;
 static void quadros(int n) {
   int i;
   for (i = 0; i < n; i++) {
     SDL_PumpEvents();
-    // BOMBEAR ANTES DE TUDO, como main.c faz. Sem isto nada decodifica: a fila
-    // de texturas so anda dentro do tex_bombear, e a captura sairia com a arte
-    // do backdrop e as miniaturas dos episodios em cinza — de volta ao chao
-    // chapado que este arquivo existe para nao ter.
+    // PUMP BEFORE ANYTHING ELSE, as main.c does. Without this nothing decodes: the
+    // texture queue only advances inside tex_bombear, and the capture would come
+    // out with the backdrop art and the episode thumbnails in gray — back to the
+    // flat floor this file exists to avoid.
     tex_bombear(3);
     if (!parado) detail_atualizar(1.0f / 60.0f, SDL_GetTicks());
     txt_novo_quadro();
@@ -383,8 +384,8 @@ static void quadros(int n) {
   }
 }
 
-// Abre a pagina do item `i`, poe o foco na secao pedida e deixa as molas
-// assentarem. `col` e a coluna dentro da secao.
+// Opens the page for item `i`, puts the focus on the requested section and lets
+// the springs settle. `col` is the column inside the section.
 static void abrir(int i, int secao, int col) {
   HomeItem hi;
   memset(&hi, 0, sizeof hi);
@@ -396,12 +397,12 @@ static void abrir(int i, int secao, int col) {
   parado = 0;
   detail_abrir(&hi);
   nivel = 1;
-  // A T2 E A QUE TEM CACHE, e escolher a temporada aqui NAO e cravar
-  // `temporada`: detail_atualizar reescreve essa variavel a partir da COLUNA da
-  // fileira de temporadas a cada quadro (o seletor troca no movimento do foco).
-  // Cravar e deixar o foco em SEC_TEMPORADAS coluna 0 punha a pagina de volta
-  // na T1 no primeiro quadro — e a captura saia com a temporada errada, que e
-  // justamente o defeito que este arquivo existe para pegar.
+  // T2 IS THE ONE WITH CACHE, and choosing the season here is NOT pinning
+  // `temporada`: detail_atualizar rewrites that variable from the seasons row's
+  // COLUMN every frame (the selector switches on focus movement). Pinning it and
+  // leaving the focus at SEC_TEMPORADAS column 0 put the page back on T1 in the
+  // first frame — and the capture came out with the wrong season, which is
+  // precisely the defect this file exists to catch.
   if (!strcmp(itens[i].imdb, IMDB_SERIE)) {
     foco.fileira = SEC_TEMPORADAS;
     foco.coluna = 1;
@@ -414,10 +415,10 @@ static void abrir(int i, int secao, int col) {
   quadros(150);
 }
 
-// A ABA ESCOLHIDA. `abaInfo` so muda dentro do tratamento do OK, e a captura nao
-// manda tecla nenhuma — sem isto a pagina fica sempre na aba de elenco e a
-// grade de notas por episodio, que e a vizinha de cima da audiencia, nunca
-// aparece na foto.
+// THE CHOSEN TAB. `abaInfo` only changes inside the OK handling, and the capture
+// sends no key — without this the page always stays on the cast tab and the
+// per-episode ratings grid, which is audience's upstairs neighbor, never shows
+// up in the photo.
 static void escolherAba(int visivel) { abaInfo = visivel; quadros(60); }
 
 int main(int argc, char **argv) {
@@ -444,8 +445,9 @@ int main(int argc, char **argv) {
   tex_iniciar(16);
   ajustes_iniciar();
 
-  // A TRAVA. Este arquivo ESCREVE cache; sem ela escreveria no ~/.nuvio de quem
-  // executa. Mesma guarda de tests/serieaud.sh, pelo mesmo motivo.
+  // THE GUARD. This file WRITES cache; without it, it would write into the
+  // ~/.nuvio of whoever runs it. Same guard as tests/serieaud.sh, for the same
+  // reason.
   dados_iniciar("deploy/app/art");
   dd = dados_dir();
   if (!dd || !strstr(dd, "nuvio-detsec-dados")) {
@@ -456,66 +458,66 @@ int main(int argc, char **argv) {
 
   montarCatalogo();
 
-  // --- 1. SERIE, foco nas ABAS: a banda de audiencia aparece logo abaixo e
-  //        mostra a CHAMADA, porque ninguem entrou nela ainda.
+  // --- 1. SERIES, focus on the TABS: the audience band appears right below and
+  //        shows the CALL, because nobody has entered it yet.
   cacheAudiencia(IMDB_SERIE, 2, N_T2);
-  cacheFrases(IMDB_SERIE, 0);           // serie SEM pagina de frases: o comum
-  abrir(0, SEC_ABAS_INFO, 1);           // aba "Avaliações"
+  cacheFrases(IMDB_SERIE, 0);           // series WITHOUT a quotes page: the common case
+  abrir(0, SEC_ABAS_INFO, 1);           // "Avaliações" tab
   escolherAba(1);
   snprintf(nome, sizeof nome, "%s-1-serie-chamada.png", saida);
   gravar(nome);
 
-  // --- 2. SERIE, foco na primeira banda: o arco de qualidade.
+  // --- 2. SERIES, focus on the first band: the quality arc.
   abrir(0, SEC_AUD_ARCO, 0);
   snprintf(nome, sizeof nome, "%s-2-serie-arco.png", saida);
   gravar(nome);
 
-  // --- 3. Uma descida: o radar entra nos mesmos 33% da tela.
+  // --- 3. One step down: the radar comes in at the same 33% of the screen.
   foco.fileira = SEC_AUD_RADAR; foco.coluna = 0;
   quadros(90);
   snprintf(nome, sizeof nome, "%s-3-serie-radar.png", saida);
   gravar(nome);
 
-  // --- 4. Outra descida: a impressao digital, com o primeiro episodio escolhido.
+  // --- 4. Another step down: the fingerprint, with the first episode chosen.
   foco.fileira = SEC_AUD_DIGITAL; foco.coluna = 0;
   quadros(90);
   snprintf(nome, sizeof nome, "%s-4-serie-digital-e1.png", saida);
   gravar(nome);
 
-  // --- 5. D-pad andado ate o episodio 8: o destaque e o rodape de numeros
-  //        crus tem de acompanhar.
+  // --- 5. D-pad walked to episode 8: the highlight and the raw-numbers footer
+  //        have to follow.
   foco.coluna = 7;
   quadros(60);
   snprintf(nome, sizeof nome, "%s-5-serie-digital-e8.png", saida);
   gravar(nome);
 
-  // --- 6. SERIE, foco nas FRASES, caso VAZIO — o que acontece em 10 de 12
-  //        series. As duas colunas dizem o que a fonte nao tem.
+  // --- 6. SERIES, focus on the QUOTES, EMPTY case — what happens in 10 of 12
+  //        series. Both columns say what the source doesn't have.
   abrir(0, SEC_FRASES, 0);
   snprintf(nome, sizeof nome, "%s-6-serie-frases-vazio.png", saida);
   gravar(nome);
 
-  // --- 7. SERIE com cache PARCIAL (3 de 13): buracos na curva, o estado de uma
-  //        visita interrompida. Passa pela T1 primeiro para o modulo largar a
-  //        temporada que ja tem em memoria — repetir a MESMA nao refaz nada, e
-  //        e assim que ele deve se comportar.
+  // --- 7. SERIES with PARTIAL cache (3 of 13): holes in the curve, the state of
+  //        an interrupted visit. Goes through T1 first so the module drops the
+  //        season it already has in memory — repeating the SAME one redoes
+  //        nothing, and that's how it should behave.
   cacheAudiencia(IMDB_SERIE, 2, 3);
   abrir(0, SEC_TEMPORADAS, 0);          // T1: sem cache, fica vazia
   foco.fileira = SEC_AUD_ARCO; foco.coluna = 0;
   quadros(30);
-  foco.fileira = SEC_TEMPORADAS; foco.coluna = 1;   // volta para a T2
+  foco.fileira = SEC_TEMPORADAS; foco.coluna = 1;   // back to T2
   quadros(30);
   foco.fileira = SEC_AUD_ARCO; foco.coluna = 0;
   quadros(120);
   snprintf(nome, sizeof nome, "%s-7-serie-arco-parcial.png", saida);
   gravar(nome);
 
-  // --- 11. SEM DADOS DE AUDIENCIA: a T1 nao tem cache e esta captura nao tem
-  //         chave do Trakt, entao as bandas dizem que nao ha o que mostrar. E o
-  //         estado de quem abre a secao numa instalacao sem credencial, e e
-  //         tambem o que prova o PISO DE ALTURA: o cabecalho do radar tem de
-  //         ficar abaixo do arco mesmo com o arco vazio. Sem o piso, a captura
-  //         anterior mostrava "Drop-off radar" escrito por cima da curva.
+  // --- 11. NO AUDIENCE DATA: T1 has no cache and this capture has no Trakt key, so
+  //         the bands say there's nothing to show. It's the state of someone
+  //         opening the section on an install without credentials, and it's also
+  //         what proves the HEIGHT FLOOR: the radar's header has to stay below
+  //         the arc even with the arc empty. Without the floor, the previous
+  //         capture showed "Drop-off radar" written over the curve.
   foco.fileira = SEC_TEMPORADAS; foco.coluna = 0;   // T1: sem cache
   quadros(3);
   foco.fileira = SEC_AUD_ARCO; foco.coluna = 0;
@@ -523,40 +525,42 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-11-serie-aud-sem-dados.png", saida);
   gravar(nome);
 
-  // O ESTADO "Carregando…" NAO TEM CAPTURA PROPRIA AQUI, e vale dizer por que
-  // em vez de deixar o buraco sem explicacao.
+  // THE "Carregando…" STATE HAS NO CAPTURE OF ITS OWN HERE, and it's worth saying
+  // why instead of leaving the hole unexplained.
   //
-  // Ele e desenhado pelo MESMO ramo que a captura 11 mostra — o `vazio()` de
-  // serieaud.c, que escolhe entre "Carregando…" e "Sem dados desta temporada"
-  // conforme serieaud_carregando(). O que a fiacao precisa provar e que essa
-  // linha cai DENTRO da banda e dentro da altura reservada, e e isso que a 11
-  // prova; a palavra em si e do modulo e ja esta em tests/serieaud_shot.sh.
+  // It's drawn by the SAME branch that capture 11 shows — serieaud.c's
+  // `vazio()`, which chooses between "Carregando…" and "Sem dados desta
+  // temporada" depending on serieaud_carregando(). What the wiring needs to
+  // prove is that this line falls INSIDE the band and inside the reserved
+  // height, and that's what 11 proves; the word itself belongs to the module and
+  // is already in tests/serieaud_shot.sh.
   //
-  // Fabricar o estado aqui exigiria segurar o fio, e segurar o fio exige rede:
-  // sem cache e sem chave ele nasce e morre no mesmo milissegundo. Tentou-se com
-  // a credencial de art/trakt.txt e NAO FUNCIONOU — trakt_cabecalhos() ganha de
-  // trakt_cabecalhos_publicos() quando existe token, e o token daquele arquivo
-  // esta vencido: as chamadas voltam 401 depressa e o estado que aparece e o de
-  // "sem dados", nao o de carregando. Um teste que depende de um token vivo para
-  // capturar um estado de meio segundo nao paga o que custa.
+  // Fabricating the state here would require holding the thread, and holding the
+  // thread requires network: with no cache and no key it is born and dies in the
+  // same millisecond. We tried with the credential in art/trakt.txt and it did
+  // NOT WORK — trakt_cabecalhos() wins over trakt_cabecalhos_publicos() when a
+  // token exists, and that file's token is expired: the calls come back 401
+  // quickly and the state that shows up is "no data", not loading. A test that
+  // depends on a live token to capture a half-second state doesn't pay for what
+  // it costs.
 
-  // --- 8. FILME, foco nas FRASES, populado — a cobertura alta e no filme
-  //        (11 de 14). Sem banda de audiencia: filme nao tem temporada.
+  // --- 8. MOVIE, focus on the QUOTES, populated — the high coverage is on the
+  //        movie (11 of 14). No audience band: a movie has no season.
   cacheFrases(IMDB_FILME, 1);
   abrir(1, SEC_FRASES, 0);
   snprintf(nome, sizeof nome, "%s-8-filme-frases.png", saida);
   gravar(nome);
 
-  // --- 9. FILME, a MESMA secao com a ultima citacao escolhida: a superficie
-  //        clara anda, o filete ao redor dela some dos dois lados e a fileira
-  //        PANORAMIZA para a citacao escolhida nao ficar abaixo da dobra.
+  // --- 9. MOVIE, the SAME section with the last quote chosen: the light surface
+  //        moves, the hairline around it disappears on both sides and the row
+  //        PANS so the chosen quote doesn't end up below the fold.
   seriefrases_selecionar(3);
   quadros(90);
   snprintf(nome, sizeof nome, "%s-9-filme-frases-fim.png", saida);
   gravar(nome);
 
-  // --- 10. FILME, foco no ELENCO e a pagina empurrada a mao ate a secao de
-  //         frases: e o que se ve ANTES de descer ate ela — a chamada.
+  // --- 10. MOVIE, focus on the CAST and the page pushed by hand to the quotes
+  //         section: it's what you see BEFORE going down to it — the call.
   abrir(1, SEC_ELENCO, 0);
   parado = 1;
   scrollY = conteudoSec[SEC_FRASES] - 260.0f;
@@ -564,15 +568,15 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-10-filme-chamada.png", saida);
   gravar(nome);
 
-  // --- 12. FILME, foco nos COMENTARIOS: o cartao no tamanho novo, o segundo
-  //         em foco (superficie clara), texto longo cortado antes do rodape.
+  // --- 12. MOVIE, focus on the COMMENTS: the card at the new size, the second one
+  //         in focus (light surface), long text cut before the footer.
   comentariosLigados = 1;
   abrir(1, SEC_COMENTARIOS, 1);
   snprintf(nome, sizeof nome, "%s-12-filme-comentarios.png", saida);
   gravar(nome);
 
-  // --- 13. FILME, Relacionados em foco: cartao de vidro com accent dinamico.
-  // Usa OCEANO em vez do branco padrao para comparar com a fileira de Studios.
+  // --- 13. MOVIE, Related in focus: glass card with dynamic accent.
+  // Uses OCEANO instead of the default white to compare with the Studios row.
   { char caminho[600]; FILE *f;
     snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dd);
     f = fopen(caminho, "w"); assert(f);
@@ -583,7 +587,7 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-13-filme-relacionados-accent.png", saida);
   gravar(nome);
 
-  // --- 14. SERIE, Studios em foco: surface de vidro no accent ativo.
+  // --- 14. SERIES, Studios in focus: glass surface in the active accent.
   abrir(0, SEC_ESTUDIOS, 1);
   snprintf(nome, sizeof nome, "%s-14-serie-studios-accent.png", saida);
   gravar(nome);

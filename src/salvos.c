@@ -1,6 +1,6 @@
-// Lista local de "Salvos". Ver a nota longa em salvos.h — em especial por que
-// ela existe (sem Trakt, o "+" nao guardava nada) e por que ela nao e uma
-// quarta superficie de biblioteca.
+// Local "Salvos" (Saved) list. See the long note in salvos.h — in particular
+// why it exists (without Trakt, the "+" saved nothing) and why it is not a
+// fourth library surface.
 #include "salvos.h"
 #include "dados.h"
 #include <stdio.h>
@@ -29,21 +29,22 @@ static int garantir(int n) {
   return 1;
 }
 static int carregado;
-// Sobe a cada mudanca da lista (leitura do arquivo, salvar, remover, esquecer).
-// O painel de Salvos reconstroi por ela, e nao por contagem: remover um e
-// salvar outro no mesmo quadro deixaria a contagem igual.
+// Goes up on every change to the list (file read, save, remove, forget). The
+// Salvos panel rebuilds by it, and not by count: removing one and saving
+// another in the same frame would leave the count the same.
 static unsigned revisao;
 unsigned salvos_revisao(void) { return revisao; }
 
-// Marca de reconciliacao, igual a de contalib.c: quantos itens o catalogo tinha
-// e QUAL era o ultimo item que tocamos. Contagem igual nao prova catalogo
-// igual — a descoberta republica o mesmo numero de titulos com outro conteudo.
+// Reconciliation mark, same as contalib.c's: how many items the catalog had and
+// WHICH was the last item we touched. An equal count does not prove an equal
+// catalog — discovery republishes the same number of titles with other content.
 static int  marcaCatN = -1;
 static int  marcaIdx  = -1;
 static char marcaId[24];
 
-// ":<digitos>:<digitos>" e so isso. Copia de ehSufixoEp em catalogo.c: linkar
-// catalogo.c aqui arrastaria descoberta e rede para dentro de tests/salvos.sh.
+// ":<digits>:<digits>" and nothing else. Copy of ehSufixoEp in catalogo.c:
+// linking catalogo.c here would drag discovery and network into
+// tests/salvos.sh.
 static int sufixoEp(const char *r) {
   int k = 0;
   if (*r != ':') return 0;
@@ -71,13 +72,14 @@ void salvos_id_titulo(const char *id, char *out, size_t tam) {
   out[0] = 0;
   if (!id) return;
   k = strlen(id);
-  // O sufixo sao os DOIS ultimos ':' — procura o penultimo de tras para frente.
+  // The suffix is the LAST TWO ':' — look for the second-to-last from back to
+// front.
   c = strrchr(id, ':');
   if (c && c > id) {
     const char *d = c - 1;
     while (d > id && *d != ':') d--;
-    // O que sobra tem de ser um id de titulo: "tt..." ou "<fonte>:<id>".
-    // "kitsu:12:1" e episodio 1 do anime 12, e "kitsu" nao e titulo nenhum.
+    // What is left has to be a title id: "tt..." or "<source>:<id>".
+    // "kitsu:12:1" is episode 1 of anime 12, and "kitsu" is no title at all.
     if (*d == ':' && d > id && sufixoEp(d) &&
         (!strncmp(id, "tt", 2) || memchr(id, ':', (size_t)(d - id))))
       k = (size_t)(d - id);
@@ -101,21 +103,22 @@ const SalvoItem *salvos_item(int i) {
 }
 int salvos_tem(const char *imdb) { return acharLocal(imdb) >= 0; }
 
-// --- ARQUIVO ----------------------------------------------------------------
+// --- FILE -------------------------------------------------------------------
 //
-// Uma linha por titulo, campos separados por TAB. Nao e JSON de proposito: o
-// app ja carrega um leitor (js.c) mas ele e para RESPOSTA DE REDE, e escrever
-// um gerador so para este arquivo custaria mais que o formato inteiro. TAB e
-// nao ";" ou "|" porque titulo de filme tem os dois e nao tem tabulacao.
+// One line per title, fields separated by TAB. Not JSON on purpose: the app
+// already carries a reader (js.c) but it is for NETWORK RESPONSES, and writing
+// a generator just for this file would cost more than the whole format. TAB and
+// not ";" or "|" because movie titles have both and have no tab.
 //
-// Campo que faltar na leitura vira vazio, e a linha continua valida: uma versao
-// futura que acrescente coluna nao pode invalidar o arquivo de quem ja usa o
-// app — foi assim que ajustes.c se protegeu (ver a nota de CHAVE la).
+// A field missing on read becomes empty, and the line stays valid: a future
+// version that adds a column cannot invalidate the file of someone already
+// using the app — that is how ajustes.c protected itself (see the KEY note
+// there).
 
 static void gravar(void) {
-  // ~800 bytes de campos por item + folga, do tamanho da lista DE AGORA. No
-  // heap e nao na pilha: a pilha do fio principal no webOS nao tem centenas de
-  // KB de sobra para um buffer temporario.
+  // ~800 bytes of fields per item + slack, sized to the list AS IT IS NOW. On the
+  // heap and not on the stack: the main thread's stack on webOS does not have
+  // hundreds of KB to spare for a temporary buffer.
   size_t cap = (size_t)nItens * 900u + 64u;
   char *buf = (char *)malloc(cap);
   size_t k = 0;
@@ -131,8 +134,9 @@ static void gravar(void) {
   free(buf);
 }
 
-// Recorta o proximo campo ate o TAB, avanca `p` e devolve o inicio. Escreve NUL
-// no separador: o buffer e nosso e morre no fim de salvos_iniciar.
+// Cuts the next field up to the TAB, advances `p` and returns the start. Writes
+// NUL at the separator: the buffer is ours and dies at the end of
+// salvos_iniciar.
 static char *campo(char **p) {
   char *ini = *p, *t;
   if (!ini) return (char *)"";
@@ -161,14 +165,14 @@ void salvos_iniciar(void) {
     nota   = campo(&p);
     meta   = campo(&p);
     poster = campo(&p);
-    // O TITULO E O ULTIMO CAMPO de proposito: ele e o unico que pode conter
-    // qualquer coisa, e sendo o ultimo nao precisa de separador depois dele.
+    // THE TITLE IS THE LAST FIELD ON PURPOSE: it is the only one that may contain
+    // anything, and being last it needs no separator after it.
     titulo = p ? p : (char *)"";
-    if (strncmp(id, "tt", 2)) continue;   // linha sem IMDb nao serve para nada
-    // ARQUIVO GRAVADO POR VERSAO ANTERIOR pode ter o mesmo titulo duas vezes:
-    // salvar pelo card de "Continuar assistindo" guardava "tt123:1:2", e o
-    // mesmo titulo salvo pelo detalhe entrava de novo como "tt123". A primeira
-    // (a mais antiga) fica; a outra nao entra, e o proximo gravar() limpa.
+    if (strncmp(id, "tt", 2)) continue;   // a line without an IMDb is of no use
+    // A FILE WRITTEN BY AN EARLIER VERSION may have the same title twice: saving
+    // from the "Continuar assistindo" card stored "tt123:1:2", and the same
+    // title saved from the detail view came in again as "tt123". The first (the
+    // oldest) stays; the other does not get in, and the next gravar() cleans up.
     if (acharLocal(id) >= 0) continue;
     if (!garantir(nItens + 1)) break;
     { SalvoItem *s = &itens[nItens++];
@@ -190,16 +194,16 @@ void salvos_iniciar(void) {
 int salvos_definir(const CatItem *ci, int salvo) {
   int k;
   if (!ci || !ci->imdb[0]) return 0;
-  // Carregar sob demanda: se alguem salvar antes de salvos_iniciar (nao deveria,
-  // mas o roteador tem muitos caminhos), gravar por cima de uma lista nao lida
-  // APAGARIA o arquivo inteiro. Ler primeiro custa uma vez.
+  // Load on demand: if someone saves before salvos_iniciar (they should not, but
+  // the router has many paths), writing over an unread list would ERASE the
+  // whole file. Reading first costs once.
   if (!carregado) salvos_iniciar();
   k = acharLocal(ci->imdb);
   if (salvo) {
     if (k >= 0) return 0;
-    // CHEIA: sai o MAIS ANTIGO (o primeiro, a lista e na ordem de insercao) e
-    // o novo entra. Recusar o novo era o defeito — o "+" acendia e o titulo
-    // nao ia para lugar nenhum.
+    // FULL: the OLDEST goes out (the first one, the list is in insertion order) and
+    // the new one comes in. Refusing the new one was the defect — the "+" lit up
+    // and the title went nowhere.
     if (nItens >= SALVOS_MAX || !garantir(nItens + 1)) {
       if (nItens < 1) return 0;
       printf("[salvos] lista cheia (%d); saiu o mais antigo \"%s\" para "
@@ -210,9 +214,9 @@ int salvos_definir(const CatItem *ci, int salvo) {
     }
     { SalvoItem *s = &itens[nItens++];
       memset(s, 0, sizeof *s);
-      // O ID DO TITULO, nunca o do episodio: o "+" do card de "Continuar
-      // assistindo" chega com "tt123:1:2", e guardado assim ele nao batia com
-      // o "tt123" da conta nem da watchlist.
+      // THE TITLE'S ID, never the episode's: the "+" on the "Continuar
+      // assistindo" card arrives with "tt123:1:2", and stored that way it did not
+      // match the account's or the watchlist's "tt123".
       salvos_id_titulo(ci->imdb, s->id, sizeof s->id);
       snprintf(s->tipo, sizeof s->tipo, "%s", ci->tipo[0] ? ci->tipo : "movie");
       snprintf(s->titulo, sizeof s->titulo, "%s", ci->titulo);
@@ -222,9 +226,9 @@ int salvos_definir(const CatItem *ci, int salvo) {
       s->quandoS = (long long)time(NULL); }
   } else {
     if (k < 0) return 0;
-    // Ordem preservada na remocao: a lista e desenhada na ordem de insercao e
-    // trocar o removido pelo ultimo reordenaria o painel debaixo do dedo de
-    // quem acabou de apertar OK.
+    // Order preserved on removal: the list is drawn in insertion order and swapping
+    // the removed one for the last would reorder the panel under the finger of
+    // whoever just pressed OK.
     memmove(&itens[k], &itens[k + 1],
             sizeof(SalvoItem) * (size_t)(nItens - k - 1));
     nItens--;
@@ -237,8 +241,8 @@ int salvos_definir(const CatItem *ci, int salvo) {
 int salvos_aplicar_catalogo(void) {
   int i, marcados = 0, ultimo = -1;
   if (nItens < 1) return 0;
-  // Catalogo vazio nao tem onde marcar. Sair sem tocar na marca faz a
-  // reconciliacao tentar de novo assim que o catalogo existir.
+  // An empty catalog has nowhere to mark. Leaving without touching the mark makes
+  // the reconciliation try again as soon as the catalog exists.
   if (cat_n() < 1) return 0;
   for (i = 0; i < nItens; i++) {
     int k = cat_indice_por_imdb(itens[i].id);
@@ -247,13 +251,13 @@ int salvos_aplicar_catalogo(void) {
     marcados++;
     ultimo = k;
   }
-  // NAO ACRESCENTA AO CATALOGO, e a diferenca para contalib_aplicar_catalogo e
-  // deliberada. La os itens da conta PRECISAM entrar no catalogo, senao a tela
-  // de Biblioteca nao teria o que mostrar. Aqui o painel de Salvos desenha da
-  // PROPRIA lista (titulo e poster estao guardados no arquivo), entao inflar o
-  // catalogo com 300 titulos so para marca-los custaria memoria nesta TV sem
-  // dar nada em troca. Quem estiver no catalogo fica marcado; quem nao estiver
-  // aparece no painel do mesmo jeito.
+  // DOES NOT ADD TO THE CATALOG, and the difference from
+  // contalib_aplicar_catalogo is deliberate. There the account's items MUST get
+  // into the catalog, otherwise the Library screen would have nothing to show.
+  // Here the Salvos panel draws from its OWN list (title and poster are stored in
+  // the file), so inflating the catalog with 300 titles just to mark them would
+  // cost memory on this TV without giving anything in return. Whoever is in the
+  // catalog stays marked; whoever is not shows up in the panel just the same.
   marcaCatN = cat_n();
   marcaIdx = ultimo;
   marcaId[0] = 0;
@@ -274,26 +278,26 @@ void salvos_reconciliar(void) {
   salvos_aplicar_catalogo();
 }
 
-// A UNIAO EM UMA PASSADA PELO CATALOGO, com uma tabela de espalhamento por id
-// de titulo.
+// THE UNION IN ONE PASS OVER THE CATALOG, with a hash table by title id.
 //
-// A versao anterior era quadratica e, pior, andava pelo catalogo de novo para
-// cada salvo local (melhorCopia) e pela uniao ja montada para cada copia
-// marcada (uniaoAchar), relendo o CatItem de cada uma. Um CatItem passa de
-// 15 KB: com 2000 no catalogo, cada leitura de `imdb` e um desencontro de
-// cache e de TLB no ARM da TV, e a conta chegava a dezenas de milhares por
-// reconstrucao do painel de Salvos (0,5 ms no Mac, varios ms na C9). Aqui cada
-// item do catalogo e lido UMA vez e cada id vira chave uma vez.
+// The previous version was quadratic and, worse, walked the catalog again for
+// each local saved item (melhorCopia) and the already built union for each
+// marked copy (uniaoAchar), rereading each one's CatItem. A CatItem is over
+// 15 KB: with 2000 in the catalog, each read of `imdb` is a cache and TLB miss
+// on the TV's ARM, and the count reached tens of thousands per rebuild of the
+// Salvos panel (0.5 ms on the Mac, several ms on the C9). Here each catalog
+// item is read ONCE and each id becomes a key once.
 //
-// O RESULTADO E O MESMO, na mesma ordem, e tests/salvos.sh cobra os casos:
-//   - salvo local: aponta para a PRIMEIRA copia com progresso, senao a
-//     primeira copia de qualquer fileira (marcada ou nao);
-//   - so do catalogo: uma entrada por titulo, na ordem da primeira copia
-//     marcada; outra copia marcada so toma o lugar se so ELA tem progresso.
+// THE RESULT IS THE SAME, in the same order, and tests/salvos.sh enforces the
+// cases:
+//   - local saved: points to the FIRST copy with progress, otherwise the first
+//     copy in any row (marked or not);
+//   - catalog only: one entry per title, in the order of the first marked copy;
+//     another marked copy only takes its place if only IT has progress.
 typedef struct { unsigned h; int ent; } UniaoSlot;
 static UniaoSlot *tabU;
 static unsigned   capTabU;
-static unsigned char *progU;   // entrada ja aponta para copia com progresso
+static unsigned char *progU;   // entry already points to a copy with progress
 static int        capProgU;
 
 static unsigned hashTitulo(const char *id, char *chave, size_t tam) {
@@ -304,7 +308,7 @@ static unsigned hashTitulo(const char *id, char *chave, size_t tam) {
   return h ? h : 1u;   // 0 marca vaga livre
 }
 
-// Id de titulo da entrada `e` da uniao, para conferir colisao de hash.
+// Title id of entry `e` of the union, to check for hash collisions.
 static const char *idDaEntrada(const SalvosEntrada *out, int e) {
   const CatItem *c;
   if (out[e].local >= 0) return itens[out[e].local].id;
@@ -312,7 +316,7 @@ static const char *idDaEntrada(const SalvosEntrada *out, int e) {
   return c ? c->imdb : "";
 }
 
-// Entrada com a mesma chave, ou -1; `*vaga` recebe onde inserir.
+// Entry with the same key, or -1; `*vaga` receives where to insert.
 static int tabAchar(const SalvosEntrada *out, unsigned h, const char *chave,
                     unsigned *vaga) {
   unsigned m = capTabU - 1, i = h & m;
@@ -333,8 +337,8 @@ int salvos_uniao(SalvosEntrada *out, int cap) {
   unsigned precisa = 16;
   char chave[64];
   if (!out || cap < 1) return 0;
-  // Tabela no minimo com o dobro de vagas das entradas possiveis: a sondagem
-  // linear fica curta. Cresce e fica (fio principal apenas).
+  // A table with at least twice the slots of possible entries: linear probing
+  // stays short. It grows and stays (main thread only).
   while (precisa < (unsigned)(nItens + n) * 2u) precisa <<= 1;
   if (precisa > capTabU) {
     UniaoSlot *t = (UniaoSlot *)realloc(tabU, sizeof *tabU * precisa);
@@ -350,8 +354,8 @@ int salvos_uniao(SalvosEntrada *out, int cap) {
 
   for (i = 0; i < nItens && k < cap; i++) {
     unsigned vaga, h = hashTitulo(itens[i].id, chave, sizeof chave);
-    // Arquivo antigo pode ter o mesmo titulo duas vezes; acharLocal acha o
-    // primeiro, e e o primeiro que responde pelo titulo.
+    // An old file may have the same title twice; acharLocal finds the first, and
+    // the first is the one that answers for the title.
     if (tabAchar(out, h, chave, &vaga) >= 0) {
       out[k].local = i; out[k].cat = -1; progU[k] = 0; k++;
       continue;
@@ -370,13 +374,13 @@ int salvos_uniao(SalvosEntrada *out, int cap) {
     j = tabAchar(out, h, chave, &vaga);
     if (j >= 0) {
       if (out[j].local >= 0) {
-        // Copia de um salvo local, marcada ou nao: a primeira com progresso,
-        // senao a primeira.
+        // Copy of a local saved item, marked or not: the first with progress,
+        // otherwise the first.
         if (out[j].cat < 0) { out[j].cat = i; progU[j] = c->progresso > 0; }
         else if (!progU[j] && c->progresso > 0) { out[j].cat = i; progU[j] = 1; }
       } else if (c->naLista && c->progresso > 0 && !progU[j]) {
-        // Segunda copia marcada do mesmo titulo: nao vira linha. Se so ELA tem
-        // o progresso, passa a ser a copia da linha que ja existe.
+        // Second marked copy of the same title: does not become a row. If only IT
+        // has the progress, it becomes the copy of the row that already exists.
         out[j].cat = i; progU[j] = 1;
       }
       continue;
@@ -398,7 +402,7 @@ void salvos_esquecer(void) {
   marcaId[0] = 0;
   revisao++;
   dados_apagar(SALVOS_ARQ);
-  // O arquivo foi apagado: ler de novo da vazio, e deixa salvos_iniciar valer
-  // para o proximo usuario em vez de ficar preso no "ja carreguei".
+  // The file was deleted: reading again gives empty, and lets salvos_iniciar
+  // count for the next user instead of getting stuck on "already loaded".
   carregado = 0;
 }

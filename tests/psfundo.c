@@ -1,14 +1,14 @@
-// A lista de arte de fundo da tela de escolha de perfil (issue #90).
+// The background-art list for the profile selection screen (issue #90).
 //
-// O que este arquivo prova, e que so se prova sem TV:
-//   - catalogo vazio -> lista vazia (a tela continua como era, preto liso)
-//   - nenhum indice fora de cat_n(), em nenhuma das tres fontes
-//   - a mesma semente na sessao da a MESMA ordem (sorteio estavel)
-//   - a rotacao no tempo e uma funcao pura, inclusive quando SDL_GetTicks da
-//     a volta em 2^32
+// What this file proves, and which can only be proven without a TV:
+//   - empty catalog -> empty list (the screen stays as it was, plain black)
+//   - no index outside cat_n(), in any of the three sources
+//   - the same seed in the session gives the SAME order (stable draw)
+//   - the rotation over time is a pure function, even when SDL_GetTicks
+//     wraps around at 2^32
 //
-// So src/psfundo.c + src/catalogo.c + src/artehero.c, com dubles para o resto:
-// nada disto depende de SDL, de rede nem de disco (mesma razao de
+// Only src/psfundo.c + src/catalogo.c + src/artehero.c, with doubles for the
+// rest: none of this depends on SDL, network or disk (same reason as
 // tests/catcache.sh).
 #include <assert.h>
 #include <stdio.h>
@@ -17,9 +17,9 @@
 #include "../src/catalogo.h"
 #include "../src/progresso.h"
 
-// --- DUBLES ------------------------------------------------------------------
-// catalogo.c pede identidade e pasta gravavel para o cache em disco. Aqui nada
-// e gravado: o catalogo entra por cat_definir_tudo, em memoria.
+// --- DOUBLES -----------------------------------------------------------------
+// catalogo.c asks for identity and a writable folder for the disk cache. Here
+// nothing is written: the catalog comes in through cat_definir_tudo, in memory.
 int ajustes_idioma_ingles(void) { return 0; }
 const char *i18n(const char *s) { return s; }
 const char *dados_dir(void)      { return ""; }
@@ -65,14 +65,14 @@ static void confere(const char *o_que, int ok) {
 int main(void) {
   int i;
 
-  // --- CATALOGO VAZIO: a tela fica exatamente como era -----------------------
+  // --- EMPTY CATALOG: the screen stays exactly as it was ---------------------
   semear(0, 0);
   psfundo_garantir("", 0);
   confere("catalogo vazio -> lista vazia", psfundo_n() == 0);
   confere("catalogo vazio -> sem url", psfundo_url(0) == NULL);
   confere("posicao negativa nao e indice", psfundo_indice(-1) == -1);
 
-  // --- FONTE "" : os primeiros do catalogo ----------------------------------
+  // --- SOURCE "" : the first ones in the catalog -----------------------------
   semear(25, 2);
   psfundo_garantir("", 0);
   confere("topo do catalogo enche a lista", psfundo_n() == PSFUNDO_MAX);
@@ -82,12 +82,12 @@ int main(void) {
           !strcmp(psfundo_url(3), "https://image.tmdb.org/t/p/w1280/art3.jpg"));
   confere("pos fora da faixa nao devolve url", psfundo_url(PSFUNDO_MAX) == NULL);
 
-  // Catalogo menor que a lista: sem indice inventado.
+  // Catalog smaller than the list: no invented index.
   semear(3, 1);
   psfundo_garantir("", 0);
   confere("catalogo de 3 -> lista de 3", psfundo_n() == 3);
 
-  // --- FONTE "*" : sorteio ESTAVEL na sessao --------------------------------
+  // --- SOURCE "*" : STABLE draw in the session -------------------------------
   semear(25, 2);
   psfundo_garantir("*", 12345u);
   {
@@ -98,8 +98,8 @@ int main(void) {
     psfundo_garantir("*", 12345u);
     for (i = 0; i < n; i++) confere("mesma semente, mesma ordem",
                                     psfundo_indice(i) == primeiro[i]);
-    // Sem repeticao e dentro do catalogo — o Fisher-Yates parcial garante os
-    // dois, e e justamente o que um sorteio ingenuo com % erra.
+    // No repetition and inside the catalog — the partial Fisher-Yates guarantees
+    // both, and it is precisely what a naive draw with % gets wrong.
     for (i = 0; i < n; i++) {
       int j;
       confere("indice dentro do catalogo",
@@ -117,19 +117,20 @@ int main(void) {
     confere("semente diferente muda a lista", mudou);
   }
 
-  // --- FONTE = chave de fileira ---------------------------------------------
+  // --- SOURCE = row key ------------------------------------------------------
   semear(25, 2);
   psfundo_garantir("addon_movie_top", 0);
   confere("fileira escolhida da os itens dela", psfundo_n() == 4);
   for (i = 0; i < psfundo_n(); i++)
     confere("fileira: indices na janela dela", psfundo_indice(i) == i);
 
-  // Chave que nao existe NAO e erro: cai no automatico, como na home.
+  // A key that does not exist is NOT an error: it falls back to automatic, as
+    // on the home.
   psfundo_garantir("addon_que_nao_existe", 0);
   confere("chave ausente cai no topo do catalogo", psfundo_n() == PSFUNDO_MAX);
   confere("chave ausente: topo em ordem", psfundo_indice(0) == 0);
 
-  // O catalogo encolher nao pode deixar indice velho para tras.
+  // The catalog shrinking must not leave a stale index behind.
   psfundo_garantir("addon_movie_top", 0);
   semear(2, 1);
   psfundo_garantir("addon_movie_top", 0);
@@ -145,8 +146,8 @@ int main(void) {
   confere("tempo: quarto passo", psfundo_pos_no_tempo(28000, 0, 7000, 5) == 4);
   confere("tempo: da a volta na lista", psfundo_pos_no_tempo(35000, 0, 7000, 5) == 0);
   confere("tempo: inicio deslocado", psfundo_pos_no_tempo(10000, 3000, 7000, 5) == 1);
-  // SDL_GetTicks passa de 2^32 depois de 49 dias de TV ligada. A subtracao em
-  // unsigned continua certa por cima da volta; em int seria negativa.
+  // SDL_GetTicks goes past 2^32 after 49 days of the TV being on. Unsigned
+  // subtraction stays correct across the wrap; in int it would be negative.
   confere("tempo: sobrevive a volta do contador",
           psfundo_pos_no_tempo(1000u, 0xFFFFFFFFu - 6000u, 7000, 5) == 1);
 

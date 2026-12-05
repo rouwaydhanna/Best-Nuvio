@@ -1,21 +1,22 @@
-// Cartao de ATUALIZACAO — "saiu a 1.0.54, e isto e o que mudou".
+// UPDATE card — "1.0.54 is out, and this is what changed".
 //
-// POR QUE EXISTE: o app se instala a mao (.ipk pelo Homebrew Channel, .wgt
-// assinado pelo proprio usuario) e nao ha loja que avise. Quem instalou a
-// 1.0.50 continua nela ate ler o GitHub por conta propria — e os relatos de
-// defeito ja corrigido ("still doing the same thing") sao em parte isso.
+// WHY IT EXISTS: the app is installed by hand (.ipk via the Homebrew Channel,
+// .wgt signed by the user) and there is no store to notify. Whoever installed
+// 1.0.50 stays on it until they read GitHub on their own — and the reports of
+// an already fixed defect ("still doing the same thing") are partly this.
 //
-// DE ONDE VEM: a release mais recente do repositorio, pela API publica do
-// GitHub (60 consultas por hora por IP sem token — uma por abertura do app
-// nao chega perto). `tag_name` diz a versao, `body` sao as notas em Markdown.
-// As notas sao mostradas como texto: titulos "##" viram linhas de secao,
-// "- **x**" vira "• x", o resto da marcacao cai. A secao "## Notes" (como
-// instalar) e o que vem depois dela nao entram: e boilerplate de toda release.
+// WHERE IT COMES FROM: the repository's latest release, through GitHub's public
+// API (60 queries per hour per IP without a token — one per app opening does not
+// come close). `tag_name` gives the version, `body` is the notes in Markdown.
+// The notes are shown as text: "##" headings become section lines, "- **x**"
+// becomes "• x", the rest of the markup drops. The "## Notes" section (how to
+// install) and what comes after it are left out: it is boilerplate on every
+// release.
 //
-// UMA VEZ POR VERSAO: o arquivo-marca guarda a tag mostrada. Nova release,
-// nova tag, novo cartao; a mesma nao volta.
+// ONCE PER VERSION: the marker file stores the tag shown. New release, new tag,
+// new card; the same one does not come back.
 //
-// O irmao e novidades.c: mesmo cartao central, mesma regra de fechamento.
+// The sibling is novidades.c: same central card, same closing rule.
 #include "atualizacao.h"
 #include "dados.h"
 #include "rede.h"
@@ -58,43 +59,44 @@
 #define AT_PAD        64.0f
 #define AT_ABRIR_MS   280.0f
 #define AT_FECHAR_MS  160.0f
-// Linhas de NOTAS guardadas (secao, paragrafo ou item). Era 14, e com as notas
-// sem rolagem isso nao importava: o cartao ja cortava antes. Agora a area das
-// notas rola, entao o teto so protege o buffer.
+// Stored NOTES lines (section, paragraph or item). It was 14, and with the notes
+// not scrolling that did not matter: the card already cut off before. Now the
+// notes area scrolls, so the ceiling only protects the buffer.
 #define AT_LINHAS_MAX  48
 #define AT_LEADING    34.0f
-// RODAPE FIXO: os botoes (ou o endereco da pagina) moram nos ultimos
-// AT_RODAPE_H px do cartao e as notas NUNCA descem ate la. Ver atualizacao_desenhar.
+// FIXED FOOTER: the buttons (or the page's address) live in the card's last
+// AT_RODAPE_H px and the notes NEVER go down to there. See atualizacao_desenhar.
 #define AT_RODAPE_H  132.0f
-// Um aperto de cima/baixo rola tres linhas de notas.
+// One up/down press scrolls three lines of notes.
 #define AT_PASSO     (AT_LEADING * 3.0f)
-// Linhas por item. Com rolagem nao ha por que cortar um item no meio; o teto
-// so impede que um paragrafo gigante vire uma parede.
+// Lines per item. With scrolling there is no reason to cut an item in the
+// middle; the ceiling only keeps a giant paragraph from becoming a wall.
 #define AT_ITEM_LINHAS 8
 
 static SDL_mutex *mtx;
 static SDL_Thread *fio;
 static int disparado, pronto, aberto, mostrado;
 static float entrada;
-static char tagNova[32];          // "1.0.54", vazio se nao ha nada mais novo
+static char tagNova[32];          // "1.0.54", empty if there is nothing newer
 static char notas[6144];          // texto ja limpo, linhas separadas por \n
-// URL do .ipk da release. Vazia quando a release nao anexou um (ou quando este
-// alvo nao sabe instalar, e ai nem se procura).
+// URL of the release's .ipk. Empty when the release did not attach one (or when
+// this target does not know how to install, and then it is not even looked for).
 static char ipkUrl[512];
-static char ipkHash[80];          // sha256 em hex; vazio quando a release nao diz
+static char ipkHash[80];          // sha256 in hex; empty when the release does not say
 
-// INSTALAR DE DENTRO DO APP so existe no webOS, e a razao e de plataforma:
-// aqui o app roda como ROOT (webosbrew) e alcanca o luna-send, que e quem fala
-// com o appInstallService. No Tizen o .wgt vive num runtime de navegador
-// isolado, sem API para instalar widget — la o cartao continua sendo so o
-// aviso. No Mac nao ha o que instalar.
+// INSTALLING FROM INSIDE THE APP only exists on webOS, and the reason is
+// platform-related: here the app runs as ROOT (webosbrew) and reaches luna-send,
+// which is what talks to the appInstallService. On Tizen the .wgt lives in an
+// isolated browser runtime, with no API to install a widget — there the card
+// stays only a notice. On Mac there is nothing to install.
 //
-// A CAPTURA PRECISA DO CASO DA LG RODANDO NO MAC. Este cartao so existe quando
-// ha versao nova, e o ramo com botoes e barra so existe onde ha instalador —
-// ou seja, fotografa-lo de verdade exigiria segurar uma release, uma TV e o
-// Homebrew Channel ao mesmo tempo. NV_AT_INSTALA e o unico jeito de o harness
-// alcancar esse ramo; ele NAO e definido por nenhum build de produto (ver
-// tools/env.sh e tools/arm.sh), so por tests/atualizacao_shot.sh.
+// THE CAPTURE NEEDS THE CASE OF THE LG RUNNING ON THE MAC. This card only exists
+// when there is a new version, and the branch with buttons and bar only exists
+// where there is an installer — that is, photographing it for real would
+// require holding a release, a TV and the Homebrew Channel at the same time.
+// NV_AT_INSTALA is the only way for the harness to reach that branch; it is NOT
+// defined by any product build (see tools/env.sh and tools/arm.sh), only by
+// tests/atualizacao_shot.sh.
 #if defined(NV_AT_INSTALA)
 #define AT_INSTALA NV_AT_INSTALA
 #elif !defined(__EMSCRIPTEN__) && !defined(__APPLE__) && !defined(__ANDROID__)
@@ -104,30 +106,30 @@ static char ipkHash[80];          // sha256 em hex; vazio quando a release nao d
 #endif
 
 enum { AT_PARADO = 0, AT_BAIXANDO, AT_INSTALANDO, AT_PRONTO, AT_FALHOU };
-// Quanto o instalador ja andou (0..100) e em que passo ele esta. Os dois saem
-// do log do proprio servico, que publica `progress` e `statusText` a cada
-// volta — sem isso a tela ficaria com uma frase parada por dois minutos, que e
-// exatamente o tempo em que a pessoa acha que travou.
+// How far the installer has gone (0..100) and what step it is on. Both come from
+// the service's own log, which publishes `progress` and `statusText` on every
+// round — without that the screen would sit on a frozen phrase for two minutes,
+// which is exactly the time when the person thinks it hung.
 static float instPct;
 static char  instPasso[48];
 static int estado;
 static int foco;                  // 0 = "Atualizar agora", 1 = "Depois"
-// ROLAGEM DAS NOTAS. Relato de mackojanko (Samsung Tizen 6.0, 1.4.5): "quando
-// o aviso aparece nao consigo descer e nao vejo o botao de atualizar". As
-// notas da 1.4.4 e da 1.4.5 sao longas, e o laco de desenho so parava de COMECAR itens perto do
-// rodape — o ultimo item, com ate 3 linhas, descia por cima dos botoes (e, no
-// Tizen, por cima do endereco e do "OK para fechar"), e cima/baixo nao faziam
-// nada. Agora o rodape e fixo, as notas ficam recortadas na area de cima e
-// cima/baixo rolam essa area. `rolarAlvo` e para onde o controle mandou,
-// `rolar` e onde o desenho esta (anda ate o alvo); `notasH` e a altura do texto
-// inteiro medida no quadro anterior e `vistaH` a da janela visivel.
+// SCROLLING THE NOTES. Report from mackojanko (Samsung Tizen 6.0, 1.4.5): "when
+// the notice appears I can't scroll down and I don't see the update button". The
+// notes of 1.4.4 and 1.4.5 are long, and the drawing loop only stopped STARTING items near the
+// footer — the last item, with up to 3 lines, went down over the buttons (and, on
+// Tizen, over the address and the "OK to close"), and up/down did nothing. Now
+// the footer is fixed, the notes are clipped in the top area and up/down scroll
+// that area. `rolarAlvo` is where the remote sent it, `rolar` is where the
+// drawing is (it moves toward the target); `notasH` is the height of the whole
+// text measured in the previous frame and `vistaH` that of the visible window.
 static float rolar, rolarAlvo, notasH, vistaH;
 static SDL_Thread *fioInst;
 
 const char *atualizacao_nova(void) { return tagNova; }
 int atualizacao_aberta(void) { return aberto; }
 
-// "1.0.54" > "1.0.53"? Compara numero a numero; o que nao e numero vale 0.
+// "1.0.54" > "1.0.53"? Compares number by number; what is not a number is 0.
 static int maisNova(const char *a, const char *b) {
   while (*a || *b) {
     long na = strtol(a, (char **)&a, 10), nb = strtol(b, (char **)&b, 10);
@@ -141,9 +143,10 @@ static int maisNova(const char *a, const char *b) {
   return 0;
 }
 
-// Copia o valor da string JSON `chave` decodificando escapes de verdade —
-// js_texto troca \n por espaco, e aqui a QUEBRA DE LINHA e a estrutura das
-// notas. \uXXXX vira espaco (emoji nas notas nao merece decodificador UTF-16).
+// Copies the value of the JSON string `chave` decoding escapes for real —
+// js_texto swaps \n for a space, and here the LINE BREAK is the structure of the
+// notes. \uXXXX becomes a space (emoji in the notes do not deserve a UTF-16
+// decoder).
 static int textoJson(const char *corpo, const char *chave, char *dst, size_t tam) {
   char busca[64];
   const char *p;
@@ -171,30 +174,30 @@ static int textoJson(const char *corpo, const char *chave, char *dst, size_t tam
   return 1;
 }
 
-// O .ipk DENTRO DE assets[]. textoJson acha a PRIMEIRA ocorrencia de uma chave
-// e serve para "tag_name"/"body", que sao da raiz; aqui a chave se repete uma
-// vez por anexo (o .ipk e o .wgt) e o que decide e o SUFIXO. Por isso o laco:
-// varre todas as ocorrencias e fica com a que termina em ".ipk".
-// SUFIXO DO ANEXO QUE ESTA BUILD DEVE BAIXAR.
+// The .ipk INSIDE assets[]. textoJson finds the FIRST occurrence of a key and
+// serves for "tag_name"/"body", which are at the root; here the key repeats once
+// per attachment (the .ipk and the .wgt) and what decides is the SUFFIX. Hence
+// the loop: it sweeps all occurrences and keeps the one ending in ".ipk".
+// SUFFIX OF THE ATTACHMENT THIS BUILD MUST DOWNLOAD.
 //
-// Desde a v1.1.0 a release traz DOIS .ipk — o normal e o "-highcache", que so
-// muda o teto de textura (NV_TEX_MB_FIXO). O id do pacote e a versao sao
-// IGUAIS nos dois, entao instalar um por cima do outro troca a variante sem
-// dizer nada.
+// Since v1.1.0 the release carries TWO .ipk — the normal one and the
+// "-highcache" one, which only changes the texture ceiling (NV_TEX_MB_FIXO). The
+// package id and the version are the SAME in both, so installing one over the
+// other swaps the variant without saying anything.
 //
-// E era isso que acontecia: acharIpk devolvia o PRIMEIRO anexo terminado em
-// ".ipk", e o GitHub lista em ordem alfabetica, onde "_arm-highcache.ipk" vem
-// antes de "_arm.ipk" ('-' e menor que '.'). Ou seja, "Atualizar agora"
-// instalava a highcache em TODA LG, inclusive em quem nunca a escolheu.
+// And that is what was happening: acharIpk returned the FIRST attachment ending
+// in ".ipk", and GitHub lists in alphabetical order, where "_arm-highcache.ipk"
+// comes before "_arm.ipk" ('-' is less than '.'). That is, "Update now"
+// installed the highcache on EVERY LG, including whoever never chose it.
 //
-// DOIS NOMES POR VARIANTE, desde 20/09/2026. As releases 1.3.1 e 1.3.2 subiram
-// os anexos como "NuvioTV-1.3.N-webos.ipk" / "-webos-highcache.ipk" — nome
-// mais legivel, mas "-webos.ipk" nao termina em "_arm.ipk", entao toda LG
-// normal ficou SEM o botao "Atualizar agora" por duas versoes (a highcache
-// nao sentiu: "-webos-highcache.ipk" ainda termina em "-highcache.ipk"). A
-// 1.3.3 volta ao nome de contrato, e este codigo passa a aceitar os dois para
-// o proximo nome bonito nao quebrar de novo. A regra que nao muda: a normal
-// NUNCA casa com um nome que tenha "highcache".
+// TWO NAMES PER VARIANT, since 20/09/2026. Releases 1.3.1 and 1.3.2 uploaded the
+// attachments as "NuvioTV-1.3.N-webos.ipk" / "-webos-highcache.ipk" — a more
+// readable name, but "-webos.ipk" does not end in "_arm.ipk", so every normal LG
+// was left WITHOUT the "Atualizar agora" (Update now) button for two versions
+// (the highcache did not notice: "-webos-highcache.ipk" still ends in
+// "-highcache.ipk"). 1.3.3 goes back to the contract name, and this code now
+// accepts both so the next pretty name does not break it again. The rule that
+// does not change: the normal one NEVER matches a name that has "highcache".
 #ifdef NV_TEX_MB_FIXO
 #  define AT_SUFIXO "-highcache.ipk"
 #  define AT_SUFIXO2 "-highcache.ipk"
@@ -210,9 +213,9 @@ static int terminaEm(const char *s, size_t n, const char *sufixo) {
   return n >= k && !strncmp(s + n - k, AT_SUFIXO2, k);
 }
 
-// `sufixo` obrigatorio. NAO ha reserva para "qualquer .ipk": uma release sem o
-// anexo desta variante e motivo para NAO oferecer o botao e mandar a pessoa
-// para a pagina — trocar de variante calada e justamente o defeito.
+// `sufixo` is mandatory. There is NO fallback for "any .ipk": a release without
+// this variant's attachment is a reason NOT to offer the button and to send the
+// person to the page — silently switching variants is precisely the defect.
 static int acharIpk(const char *corpo, char *dst, size_t tam,
                    char *hash, size_t tamHash, const char *sufixo) {
   const char *p = corpo;
@@ -230,16 +233,16 @@ static int acharIpk(const char *corpo, char *dst, size_t tam,
     n = (size_t)(p - ini);
     if (n > 4 && n < tam && terminaEm(ini, n, sufixo)) {
       memcpy(dst, ini, n); dst[n] = 0;
-      // O SHA-256 DO MESMO ANEXO, e ele e obrigatorio na pratica: sem ele o
-      // instalador do Homebrew Channel compara o hash calculado contra
-      // `undefined` e responde `returnValue: false` com "Invalid file
-      // checksum" — MEDIDO na C9, e o arquivo ate chegou a ser instalado, o
-      // que e pior: sucesso reportado como falha.
+      // THE SAME ATTACHMENT'S SHA-256, and it is mandatory in practice: without it
+      // the Homebrew Channel installer compares the computed hash against
+      // `undefined` and answers `returnValue: false` with "Invalid file
+      // checksum" — MEASURED on C9, and the file even ended up installed, which is
+      // worse: success reported as failure.
       //
-      // O campo vem ANTES do browser_download_url dentro do mesmo anexo (a
-      // ordem do JSON do GitHub e ... size, digest, download_count, ...,
-      // browser_download_url), entao a busca e PARA TRAS a partir da url. Ir
-      // para frente pegaria o digest do anexo SEGUINTE.
+      // The field comes BEFORE browser_download_url inside the same attachment
+      // (the order of GitHub's JSON is ... size, digest, download_count, ...,
+      // browser_download_url), so the search goes BACKWARDS from the url. Going
+      // forward would pick up the NEXT attachment's digest.
       if (hash && tamHash) {
         const char *d = NULL, *q = corpo;
         while (q < ini) {
@@ -252,7 +255,7 @@ static int acharIpk(const char *corpo, char *dst, size_t tam,
           if (d) {
             const char *e;
             d++;
-            if (!strncmp(d, "sha256:", 7)) d += 7;   // so o hex interessa
+            if (!strncmp(d, "sha256:", 7)) d += 7;   // only the hex matters
             e = strchr(d, '"');
             if (e && (size_t)(e - d) < tamHash) {
               memcpy(hash, d, (size_t)(e - d)); hash[e - d] = 0;
@@ -266,7 +269,7 @@ static int acharIpk(const char *corpo, char *dst, size_t tam,
   return 0;
 }
 
-// Markdown das notas -> linhas de tela. Devolve em `dst`, linhas por \n.
+// Notes Markdown -> screen lines. Returns in `dst`, lines separated by \n.
 static void limparNotas(const char *md, char *dst, size_t tam) {
   size_t k = 0;
   const char *p = md;
@@ -287,10 +290,10 @@ static void limparNotas(const char *md, char *dst, size_t tam) {
       const char *t = linha;
       while (*t == '#') t++;
       while (*t == ' ') t++;
-      // "Notes" e o rodape fixo de toda release: instalar, assinar.
+      // "Notes" is the fixed footer of every release: install, sign.
       if (!strncmp(t, "Notes", 5) || !strncmp(t, "Notas", 5)) break;
-      // `t` aponta para dentro de `linha`: snprintf na mesma area tem
-      // comportamento indefinido e podia corromper o titulo da secao.
+      // `t` points inside `linha`: snprintf on the same area has undefined
+      // behavior and could corrupt the section title.
       { char titulo[sizeof linha];
         snprintf(titulo, sizeof titulo, "%s", t);
         j = (size_t)snprintf(linha, sizeof linha, "\x01%s", titulo); }
@@ -323,8 +326,8 @@ static int fioConsulta(void *arg) {
   else {
     textoJson(corpo, "tag_name", tag, sizeof tag);
     textoJson(corpo, "body", body, sizeof body);
-    // Sem anexo da variante desta build, ipkUrl fica vazio e podeInstalar()
-    // devolve 0: o cartao aparece so com a URL da pagina.
+    // With no attachment for this build's variant, ipkUrl stays empty and
+    // podeInstalar() returns 0: the card appears with only the page's URL.
     if (AT_INSTALA) acharIpk(corpo, ipkUrl, sizeof ipkUrl, ipkHash, sizeof ipkHash, AT_SUFIXO);
     free(corpo);
   }
@@ -344,22 +347,23 @@ static int fioConsulta(void *arg) {
   return 0;
 }
 
-// MANDA O SISTEMA INSTALAR o .ipk da release.
+// TELLS THE SYSTEM TO INSTALL the release's .ipk.
 //
-// MEDIDO NA C9, e foi o que derrubou a primeira versao disto: o app NAO roda
-// como root. O arquivo que ele grava sai com uid 5152, e `/usr/bin/luna-send`
-// e `-rwx------ root root` — a chamada morria com "can't execute 'luna-send':
-// Permission denied" no log do nohup, depois de ja ter baixado 36 MB. Root
-// nesta TV e o que EU tenho por SSH; o app continua no jail.
+// MEASURED ON C9, and it is what brought down the first version of this: the app
+// does NOT run as root. The file it writes comes out with uid 5152, and
+// `/usr/bin/luna-send` is `-rwx------ root root` — the call died with "can't
+// execute 'luna-send': Permission denied" in the nohup log, after already
+// downloading 36 MB. Root on this TV is what I have over SSH; the app stays in
+// the jail.
 //
-// O que o app alcanca: `/usr/bin/luna-send-pub` (-rwxr-xr-x) e, por ele, o
-// servico do Homebrew Channel, que ESTE roda como root e existe justamente
-// para instalar ipk. Ele tem os metodos install/uninstall/exec/spawn, e o
-// install aceita `ipkUrl` — entao passamos a URL da release direto e nem
-// baixamos: quem baixa e ele, sem 36 MB passando pelo nosso heap.
+// What the app can reach: `/usr/bin/luna-send-pub` (-rwxr-xr-x) and, through it,
+// the Homebrew Channel service, which THIS one runs as root and exists precisely
+// to install ipk. It has the install/uninstall/exec/spawn methods, and install
+// accepts `ipkUrl` — so we pass the release URL directly and do not even
+// download: it does the downloading, with no 36 MB passing through our heap.
 //
-// Sem o Homebrew Channel instalado nao ha caminho nenhum, e o cartao volta a
-// ser so aviso (ver podeInstalar).
+// Without the Homebrew Channel installed there is no path at all, and the card
+// goes back to being just a notice (see podeInstalar).
 static int fioInstalar(void *arg) {
   char cmd[900];
   (void)arg;
@@ -376,12 +380,13 @@ static int fioInstalar(void *arg) {
     printf("[atualizacao] o instalador nao aceitou o pedido\n"); fflush(stdout);
     return 0;
   }
-  // ACOMPANHA O LOG. O servico responde por subscribe e o luna-send vai
-  // escrevendo cada resposta no arquivo; ler o arquivo e mais simples e mais
-  // robusto do que abrir o barramento aqui — e o arquivo tem poucos KB.
+  // FOLLOWS THE LOG. The service answers by subscribe and luna-send keeps
+  // writing each response to the file; reading the file is simpler and more
+  // robust than opening the bus here — and the file is only a few KB.
   //
-  // Teto de 8 minutos: sao ~36 MB numa TV, e passar disso e sinal de que a
-  // resposta nao vem mais. Sem teto o fio ficaria vivo para sempre.
+  // 8-minute ceiling: it is ~36 MB on a TV, and going past that is a sign the
+  // response is not coming anymore. Without a ceiling the thread would stay
+  // alive forever.
   { Uint32 ate = SDL_GetTicks() + 8 * 60 * 1000;
     while (SDL_GetTicks() < ate) {
       FILE *f = fopen(AT_LOG_INST, "rb");
@@ -395,8 +400,8 @@ static int fioInstalar(void *arg) {
         int fim = 0, erro = 0;
         fclose(f);
         buf[n] = 0;
-        // O ARQUIVO CRESCE, entao o que vale e a ULTIMA ocorrencia de cada
-        // campo — a primeira e o comeco do download, e ficaria congelada.
+        // THE FILE GROWS, so what counts is the LAST occurrence of each field —
+        // the first is the start of the download, and would stay frozen.
         for (p = buf, ult = NULL; (p = strstr(p, "\"progress\":")) != NULL; p += 11) ult = p;
         if (ult) pct = (float)atof(ult + 11);
         for (p = buf, ult = NULL; (p = strstr(p, "\"statusText\":")) != NULL; p += 13) ult = p;
@@ -426,16 +431,17 @@ static int fioInstalar(void *arg) {
   return 0;
 }
 
-// 1 quando existe o que instalar: alvo que sabe, release com .ipk anexado e
-// nenhuma instalacao em andamento.
-// O Homebrew Channel precisa ESTAR no aparelho: sem ele o servico nao existe e
-// o botao prometeria o que nao acontece. Conferido uma vez, no primeiro uso.
+// 1 when there is something to install: a target that knows how, a release with
+// an attached .ipk and no installation in progress.
+// The Homebrew Channel must BE on the device: without it the service does not
+// exist and the button would promise what does not happen. Checked once, on
+// first use.
 static int temInstalador(void) {
   static int visto = -1;
   FILE *f;
 #if defined(NV_AT_INSTALA)
-  // No harness nao ha Homebrew Channel em disco para achar; quem forcou
-  // AT_INSTALA esta dizendo justamente "encene a TV que tem".
+  // In the harness there is no Homebrew Channel on disk to find; whoever forced
+  // AT_INSTALA is saying precisely "stage the TV that has it".
   return NV_AT_INSTALA;
 #endif
   if (visto >= 0) return visto;
@@ -449,13 +455,15 @@ static int podeInstalar(void) {
   return AT_INSTALA && ipkUrl[0] && estado == AT_PARADO && temInstalador();
 }
 
-// Quanto da para rolar: o que sobra das notas alem da janela. 0 = cabe tudo.
+// How much can scroll: what is left of the notes beyond the window. 0 = it all
+// fits.
 static float rolarMax(void) {
   float m = notasH - vistaH;
   return m > 0.0f ? m : 0.0f;
 }
 
-// Cada abertura comeca do topo das notas e com o foco no botao de atualizar.
+// Each opening starts at the top of the notes and with focus on the update
+// button.
 static void reiniciarVista(void) {
   foco = 0;
   rolar = rolarAlvo = 0.0f;
@@ -488,7 +496,7 @@ void atualizacao_mostrar_se_houver(void) {
   reiniciarVista();
 }
 
-// Fecha e ANOTA a versao vista: o cartao e uma vez por tag.
+// Closes and NOTES the version seen: the card is once per tag.
 static void fechar(void) {
   char s[40];
   aberto = 0;
@@ -507,13 +515,13 @@ void atualizacao_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto || e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
-  // VOLTAR sempre fecha, inclusive durante o download: quem desistiu no meio
-  // nao fica preso olhando uma barra. O fio termina sozinho e, se chegar a
-  // instalar, o sistema mata o app de qualquer jeito.
+  // BACK always closes, even during the download: whoever gave up midway is not
+  // stuck staring at a bar. The thread ends on its own and, if it does get to
+  // install, the system kills the app anyway.
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) { fechar(); return; }
-  // CIMA/BAIXO ROLAM AS NOTAS, em qualquer estado (inclusive baixando): o
-  // rodape nao depende delas, entao rolar nunca tira o botao da tela.
+  // UP/DOWN SCROLL THE NOTES, in any state (including downloading): the footer
+  // does not depend on them, so scrolling never takes the button off screen.
   if (k == SDLK_UP || k == SDLK_DOWN) {
     rolarAlvo += k == SDLK_DOWN ? AT_PASSO : -AT_PASSO;
     if (rolarAlvo > rolarMax()) rolarAlvo = rolarMax();
@@ -544,8 +552,8 @@ void atualizacao_atualizar(float dt, Uint32 agora) {
   if (!aberto && entrada < 0.002f) { entrada = 0.0f; return; }
   entrada = anim_rampa(entrada, aberto ? 1.0f : 0.0f, dt,
                        aberto ? AT_ABRIR_MS : AT_FECHAR_MS);
-  // Rolagem suave, mas curta (~120 ms para chegar): quem segura a seta quer
-  // ver o texto andar, nao esperar.
+  // Smooth scrolling, but short (~120 ms to arrive): whoever holds the arrow
+  // wants to see the text move, not wait.
   { float d = rolarAlvo - rolar, f = dt * 1000.0f / 120.0f;
     if (f > 1.0f) f = 1.0f;
     rolar = (d > -0.5f && d < 0.5f) ? rolarAlvo : rolar + d * f; }
@@ -560,11 +568,11 @@ void atualizacao_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, a luz e a segunda e ultima
-  // camada grande desta tela.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners by the
+  // shorter side (the height), translucent background and ONE diffuse light in
+  // the highlight color coming in from the top-left corner, attached to the
+  // card's corners (GFX_LUZ). With the full-screen veil already paid for, the
+  // light is the second and last large layer of this screen.
   { GfxRect c = { AT_X, AT_Y + dy, AT_W, AT_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(c, 28.0f / AT_H, 0.055f, 0.058f, 0.068f, 0.94f * a);
@@ -580,8 +588,8 @@ void atualizacao_desenhar(Uint32 agora) {
   snprintf(buf, sizeof buf, i18n("Better Nuvio %s"), tagNova);
   { TxtLinha t = txt_linha(TXT_TITULO1, buf, 246, 247, 252, 255);
     txt_desenhar_alpha(t, x, y, a); y += t.h + 6.0f; }
-  // A VARIANTE NO CARTAO. Sem isto a pessoa le "Você está na 1.1.2" e vai para
-  // uma pagina com dois .ipk sem saber qual e o dela.
+  // THE VARIANT ON THE CARD. Without this the person reads "You are on 1.1.2" and
+  // lands on a page with two .ipk files, not knowing which one is theirs.
 #ifdef NV_TEX_MB_FIXO
   snprintf(buf, sizeof buf, i18n("Você está na %s · cache grande"), NV_VERSAO);
 #else
@@ -590,10 +598,10 @@ void atualizacao_desenhar(Uint32 agora) {
   { TxtLinha t = txt_linha(TXT_CAPTION, buf, 176, 180, 190, 255);
     txt_desenhar_alpha(t, x, y, a * 0.9f); y += t.h + 28.0f; }
 
-  // NOTAS, linha a linha; \x01 marca secao. Janela fixa entre o cabecalho e o
-  // rodape, recortada: o que nao cabe fica para a rolagem, nunca por cima dos
-  // botoes. A altura total sai do proprio desenho e vale para o quadro
-  // seguinte (o texto nao muda enquanto o cartao esta aberto).
+  // NOTES, line by line; \x01 marks a section. Fixed window between the header
+  // and the footer, clipped: what does not fit is left for scrolling, never on
+  // top of the buttons. The total height comes from the drawing itself and
+  // applies to the next frame (the text does not change while the card is open).
   { float topo = y, base = AT_Y + dy + AT_H - AT_RODAPE_H, y0;
   vistaH = base - topo;
   if (rolarAlvo > rolarMax()) rolarAlvo = rolarMax();
@@ -618,8 +626,9 @@ void atualizacao_desenhar(Uint32 agora) {
     }
   }
   notasH = y - y0;
-  // DICA DE QUE HA MAIS: o fim da janela some no fundo do cartao (em vez de
-  // cortar uma linha ao meio) e uma trilha fina a direita diz onde se esta.
+  // HINT THAT THERE IS MORE: the end of the window fades into the bottom of the
+  // card (instead of cutting a line in half) and a thin track on the right shows
+  // where you are.
   if (rolarMax() > 0.5f) {
     float ar, ag, ab, tH = vistaH - 16.0f, pH, pY;
     if (rolar < rolarMax() - 0.5f) {
@@ -631,8 +640,8 @@ void atualizacao_desenhar(Uint32 agora) {
     pH = tH * vistaH / notasH;
     if (pH < 40.0f) pH = 40.0f;
     pY = topo + 8.0f + (tH - pH) * (rolar / rolarMax());
-    // O raio do SDF e relativo a ALTURA: NV_RAIO_PILL numa trilha em pe vira
-    // uma lente. Meia largura sobre a altura e que da a pilula.
+    // The SDF radius is relative to HEIGHT: NV_RAIO_PILL on an upright track turns
+    // into a lens. Half the width over the height is what gives the pill.
     gfx_cor((GfxRect){ AT_X + AT_W - 30.0f, topo + 8.0f, 6.0f, tH },
             3.0f / tH, 1.0f, 1.0f, 1.0f, 0.12f * a);
     gfx_cor((GfxRect){ AT_X + AT_W - 30.0f, pY, 6.0f, pH },
@@ -640,15 +649,15 @@ void atualizacao_desenhar(Uint32 agora) {
   }
   gfx_recorte(AT_X, AT_Y + dy, AT_W, AT_H); }
 
-  // RODAPE. Onde ha como instalar, ele vira dois botoes; onde nao ha, continua
-  // sendo o endereco da pagina, que e a unica coisa util a dizer. Posicao FIXA,
-  // abaixo da janela das notas: por mais longas que elas sejam, o botao esta
-  // sempre na tela.
+  // FOOTER. Where there is a way to install, it becomes two buttons; where there
+  // is not, it stays as the page address, the only useful thing to say. FIXED
+  // position, below the notes window: however long they are, the button is
+  // always on screen.
   y = AT_Y + dy + AT_H - 96.0f;
   if (estado == AT_INSTALANDO || estado == AT_PRONTO) {
-    // BARRA E PORCENTAGEM, e nao uma frase parada. O numero e o passo vem do
-    // proprio instalador (progress/statusText); enquanto ele nao disse nada a
-    // barra fica vazia em vez de inventar movimento.
+    // BAR AND PERCENTAGE, not a static sentence. The number and the step come from
+    // the installer itself (progress/statusText); until it has said anything the
+    // bar stays empty instead of inventing motion.
     float pct, larg = w * 0.62f;
     char passo[48];
     SDL_LockMutex(mtx);
@@ -669,8 +678,8 @@ void atualizacao_desenhar(Uint32 agora) {
       float ar, ag, ab;
       ajustes_acento(&ar, &ag, &ab);
       gfx_cor(trilho, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, 0.14f * a);
-      // Menos de meia altura de barra nao desenha: um retangulo de 2 px com
-      // canto arredondado vira um pontinho torto no canto esquerdo.
+      // Less than half a bar height is not drawn: a 2 px rectangle with a rounded
+      // corner becomes a crooked little dot at the left edge.
       if (cheio.w > 12.0f) gfx_cor(cheio, NV_RAIO_PILL, ar, ag, ab, a);
       { char n[16];
         TxtLinha t;
@@ -683,8 +692,8 @@ void atualizacao_desenhar(Uint32 agora) {
     int i;
     rot[0] = i18n("Atualizar agora");
     rot[1] = i18n("Depois");
-    // A PILULA DA TABELA (botoes.h): "Atualizar agora" e o primario (72 px,
-    // cheio), "Depois" o secundario (56 px, contorno), alinhados pela base.
+    // THE TABLE PILL (botoes.h): "Atualizar agora" is the primary (72 px,
+    // filled), "Depois" the secondary (56 px, outline), aligned by the base.
     for (i = 0; i < 2; i++) {
       int primario = (i == 0);
       float h = primario ? BOTAO_H_PRIMARIO : BOTAO_H_SECUNDARIO;

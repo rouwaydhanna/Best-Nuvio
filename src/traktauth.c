@@ -15,33 +15,33 @@
 #include <pthread.h>
 #include <time.h>
 
-// O VINCULO E POR PERFIL: trakt-p<N>.txt e trakt-fluxo-p<N>.txt.
+// THE LINK IS PER PROFILE: trakt-p<N>.txt and trakt-fluxo-p<N>.txt.
 //
-// Ate aqui era UM trakt.txt por aparelho, e o perfil 2 de uma conta usava o
-// Trakt do perfil 1 — watchlist, "continuar assistindo", historico, tudo.
-// Relato do dono na C9 (conta com 2 perfis): "o perfil 2 mostra o mesmo Trakt
-// do 1", com "[trakt] vinculo desta TV mantido" no log logo depois da troca. O
-// app oficial guarda as credenciais de provedor por perfil
-// (sync_pull_provider_credentials leva p_profile_id), e este arquivo passa a
-// dizer o mesmo.
+// Until now it was ONE trakt.txt per device, and profile 2 of an account used
+// profile 1's Trakt — watchlist, "continuar assistindo", history, everything.
+// Owner's report on C9 (account with 2 profiles): "profile 2 shows the same Trakt
+// as 1", with "[trakt] vinculo desta TV mantido" in the log right after the switch. The
+// official app keeps provider credentials per profile
+// (sync_pull_provider_credentials takes p_profile_id), and this file now
+// says the same.
 //
-// MIGRACAO DO trakt.txt ANTIGO: ele e do PERFIL 1, e so dele. Antes dos perfis
-// o app sincronizava sempre o perfil 1 (perfis.h), entao quem vinculou o Trakt
-// nesta TV vinculou o perfil 1. Ele e RENOMEADO para trakt-p1.txt na primeira
-// leitura (ver migrarLegado) e nao e copiado para nenhum outro perfil — copiar
-// seria recriar exatamente o vazamento que esta separacao existe para fechar.
-// Se o perfil 1 ja tem arquivo proprio, o antigo esta velho e so e apagado. O
-// mesmo vale para o pedido pendente (trakt-fluxo.txt).
+// MIGRATION OF THE OLD trakt.txt: it belongs to PROFILE 1, and only to it. Before profiles
+// the app always synced profile 1 (perfis.h), so whoever linked Trakt
+// on this TV linked profile 1. It is RENAMED to trakt-p1.txt on the first
+// read (see migrarLegado) and is not copied to any other profile — copying
+// would be recreating exactly the leak this separation exists to close.
+// If profile 1 already has its own file, the old one is stale and is only deleted. The
+// same goes for the pending request (trakt-fluxo.txt).
 #define TRA_ARQ_LEGADO   "trakt.txt"
 #define TRA_FLUXO_LEGADO "trakt-fluxo.txt"
 #define TRA_ARQ_FMT      "trakt-p%d.txt"
 #define TRA_FLUXO_FMT    "trakt-fluxo-p%d.txt"
-// Quantos perfis o logout varre. Mesmo teto de fontepref/buscasrec (o dobro
-// de CONTA_PERFIL_MAX): dados_apagar em arquivo que nao existe custa nada.
+// How many profiles logout sweeps. Same ceiling as fontepref/buscasrec (double
+// CONTA_PERFIL_MAX): dados_apagar on a file that doesn't exist costs nothing.
 #define TRA_PERFIS 16
 #define TRA_BASE "https://auth.trakt.tv"
 #define TRA_TOKEN_PROXY "https://betternuvio.vercel.app/api/trakt-token"
-// Quando o Trakt nao manda `interval`, 5s e o que a documentacao dele sugere.
+// When Trakt doesn't send `interval`, 5s is what its documentation suggests.
 #define TRA_POLL_PADRAO 5000u
 
 static TraEstado estado = TRA_PARADO;
@@ -50,40 +50,40 @@ static char userCode[32];
 static char url[160];
 static char erro[200];
 static char token[300], refresh[300];
-// 1 quando o carregar achou o access token vencido no papel mas com refresh
-// valido: a renovacao sai no primeiro passo, sem esperar o primeiro 401 e sem
-// gastar as chamadas do ciclo de descoberta com uma credencial morta.
+// 1 when carregar found the access token expired on paper but with a valid
+// refresh: renewal goes out in the first step, without waiting for the first 401 and without
+// spending the discovery cycle's calls on a dead credential.
 static int renovacaoPend;
 static unsigned pollMs = TRA_POLL_PADRAO;
 static unsigned proximoPoll, comecouMs, limiteMs;
-// Prazo em RELOGIO DE PAREDE, nao em ticks: o pedido tem de sobreviver a um
-// reinicio do app, e SDL_GetTicks zera junto com o processo.
+// Deadline in WALL-CLOCK time, not in ticks: the request must survive an
+// app restart, and SDL_GetTicks resets along with the process.
 static long expiraEm;
 
 static pthread_t fio;
 static int fioVivo, fioPronto;
 
-// DE QUEM E O ESTADO ACIMA. `perfil` escolhe os arquivos; `geracao` sobe a
-// cada troca de perfil. Um fio que saiu antes da troca (poll do codigo,
-// renovacao) volta com a resposta do perfil ANTERIOR: publicar nas variaveis
-// daqui entregaria o token do 1 ao 2 — o mesmo vazamento, so que por corrida.
-// O fio leva a geracao e o perfil de quando saiu, compara sob a trava e, se
-// mudou, grava o resultado no arquivo do perfil dele sem tocar no estado vivo.
-// Gravar e nao descartar porque a renovacao ROTACIONA o refresh: jogar fora a
-// resposta mataria o vinculo do perfil anterior.
+// WHOSE THE STATE ABOVE IS. `perfil` chooses the files; `geracao` goes up on
+// each profile switch. A thread that left before the switch (code poll,
+// renewal) returns with the response for the PREVIOUS profile: publishing into the variables
+// here would hand profile 1's token to 2 — the same leak, only through a race.
+// The thread carries the generation and profile from when it left, compares under the lock and, if
+// changed, writes the result to its own profile's file without touching the live state.
+// It writes rather than discards because renewal ROTATES the refresh: throwing away the
+// response would kill the previous profile's link.
 static int perfil = 1;
 static unsigned geracao;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-// Copiados no fio principal por soltar(), antes do pthread_create: o fio nao
-// le `refresh`/`deviceCode` vivos, que a troca de perfil zera.
+// Copied on the main thread by soltar(), before pthread_create: the thread doesn't
+// read the live `refresh`/`deviceCode`, which the profile switch zeroes.
 static unsigned gerFio;
 static int perfilFio;
 static char refreshFio[300], deviceCodeFio[128];
-// 1 quando o fio acabou de conseguir o token e o laco principal ainda nao o
-// aplicou. Aplicar dentro do fio mexeria em trakt.c enquanto a UI le dele.
+// 1 when the thread just got the token and the main loop hasn't applied it
+// yet. Applying inside the thread would touch trakt.c while the UI reads from it.
 static int tokenNovo;
-static long criadoEm, expiraSeg;   // do token: o web exige os dois na conta
-static int  pushPendente;          // a conta ainda nao tem este token (push falhou ou nunca saiu)
+static long criadoEm, expiraSeg;   // of the token: the web requires both on the account
+static int  pushPendente;          // the account doesn't have this token yet (push failed or never went out)
 
 static char *postar(const char *caminho, const char *corpo, int *status) {
   char completo[300], chave[160], bearer[1400];
@@ -98,7 +98,7 @@ static char *postar(const char *caminho, const char *corpo, int *status) {
   }
   snprintf(completo, sizeof completo, "%s%s", TRA_BASE, caminho);
   snprintf(chave, sizeof chave, "trakt-api-key: %s", nuvem_trakt_cliente());
-  // As chamadas de autenticacao usam os mesmos cabecalhos da API do Trakt.
+  // The authentication calls use the same headers as the Trakt API.
   cab[0] = "trakt-api-version: 2";
   cab[1] = chave;
   cab[2] = NULL;
@@ -107,16 +107,16 @@ static char *postar(const char *caminho, const char *corpo, int *status) {
 
 // ---------------------------------------------------------------- disco
 
-// O PEDIDO PENDENTE vai para o disco. Sem isto o codigo do dispositivo vivia so
-// na memoria: bastava o app reiniciar — ou o proprio deploy — para a
-// autorizacao feita no celular nao ter mais ninguem perguntando por ela. Foi
-// exatamente o que aconteceu: o dono autorizou e o app "nao atualizou", porque
-// a instancia que tinha pedido o codigo ja nao existia. O app web guarda o
-// mesmo estado (TraktAuthStore.saveDeviceFlow).
-// O NOME VOLTA POR VALOR, e nao num buffer estatico: os fios de poll e de
-// renovacao montam o nome do arquivo do perfil DELES enquanto o laco principal
-// monta o do perfil novo. Um buffer compartilhado podia trocar um pelo outro
-// no meio — gravar o token do 1 em trakt-p2.txt, que e o defeito inteiro.
+// THE PENDING REQUEST goes to disk. Without this the device code lived only in
+// memory: it was enough for the app to restart — or the deploy itself — for the
+// authorization done on the phone to have no one left asking for it. That is
+// exactly what happened: the owner authorized and the app "didn't update", because
+// the instance that had requested the code no longer existed. The web app keeps the
+// same state (TraktAuthStore.saveDeviceFlow).
+// THE NAME RETURNS BY VALUE, and not in a static buffer: the poll and renewal
+// threads build the file name for THEIR profile while the main loop
+// builds the new profile's. A shared buffer could swap one for the other
+// midway — writing profile 1's token to trakt-p2.txt, which is the whole defect.
 typedef struct { char s[40]; } TraNome;
 static TraNome arqToken(int p) {
   TraNome n;
@@ -141,13 +141,13 @@ static void esquecerFluxo(void) {
   dados_apagar(arqFluxo(perfil).s);
 }
 
-// Um arquivo antigo vira o do perfil 1 (ver a nota no topo). Idempotente: sem
-// o arquivo antigo nao faz nada, e roda a cada carregar.
+// An old file becomes profile 1's (see the note at the top). Idempotent: without
+// the old file it does nothing, and it runs on every carregar.
 static void migrarUm(const char *legado, const char *novo) {
   char *b = dados_ler(legado), *ja;
   char alvo[40];
   if (!b) return;
-  snprintf(alvo, sizeof alvo, "%s", novo);   // `novo` e temporario de arq*()
+  snprintf(alvo, sizeof alvo, "%s", novo);   // `novo` is a temporary of arq*()
   ja = dados_ler(alvo);
   if (ja) {
     free(ja);
@@ -168,12 +168,12 @@ static void migrarLegado(void) {
 static void gravarLinha(int p, const char *tk, const char *rf, long criado,
                         long expira, int pendente) {
   char buf[800];
-  // Mesmo formato do art/trakt.txt de antes ("token<TAB>clientId"), para o
-  // arquivo continuar legivel por quem ja conhecia o de la. A diferenca e o
-  // LUGAR: aqui e a pasta da instalacao, nao o pacote.
-  // Colunas 3-6 (refresh, created_at, expires_in, pendente) sao novas: sem o
-  // refresh guardado o token nao pode ser reenviado a conta depois de um
-  // reinicio, e o push falhado ficava perdido para sempre.
+  // Same format as the previous art/trakt.txt ("token<TAB>clientId"), so the
+  // file stays readable to whoever already knew that one. The difference is the
+  // LOCATION: here it is the installation folder, not the package.
+  // Columns 3-6 (refresh, created_at, expires_in, pending) are new: without the
+  // refresh stored the token can't be resent to the account after a
+  // restart, and the failed push was lost forever.
   snprintf(buf, sizeof buf, "%s\t%s\t%s\t%ld\t%ld\t%d\n", tk, nuvem_trakt_cliente(),
            rf, criado, expira, pendente);
   dados_gravar(arqToken(p).s, buf);
@@ -183,7 +183,7 @@ static void gravar(void) {
   gravarLinha(perfil, token, refresh, criadoEm, expiraSeg, pushPendente);
 }
 
-// Zera o que e do perfil em memoria. NAO apaga arquivo nem mexe em trakt.c.
+// Zeroes what belongs to the profile in memory. Does NOT delete a file nor touch trakt.c.
 static void zerarEstado(void) {
   token[0] = refresh[0] = url[0] = erro[0] = 0;
   deviceCode[0] = userCode[0] = 0;
@@ -208,7 +208,7 @@ int traktauth_carregar(void) {
   { int i; col[0] = b;
     for (i = 1; i < 6 && col[i - 1]; i++) { col[i] = strchr(col[i - 1], '\t'); if (col[i]) *col[i]++ = 0; } }
   if (!col[1] || strcmp(col[1], nuvem_trakt_cliente())) {
-    // Tokens da aplicacao anterior deixam de valer depois da rotacao.
+    // Tokens from the previous application stop being valid after rotation.
     free(b);
     dados_apagar(arqToken(perfil).s);
     dados_apagar(arqFluxo(perfil).s);
@@ -217,16 +217,16 @@ int traktauth_carregar(void) {
   if (col[2]) snprintf(refresh, sizeof refresh, "%s", col[2]);
   criadoEm  = col[3] ? atol(col[3]) : 0;
   expiraSeg = col[4] ? atol(col[4]) : 0;
-  // Arquivo antigo (2 colunas) nao diz se a conta recebeu: assume que nao e
-  // tenta uma vez — o servidor responde, e a resposta fica no log.
+  // An old file (2 columns) doesn't say whether the account received it: assume not and
+  // try once — the server responds, and the response goes to the log.
   pushPendente = col[5] ? atoi(col[5]) : 1;
   if (b[0]) {
     snprintf(token, sizeof token, "%s", b);
-    // Vencido no papel: criadoEm+expiraSeg ja passaram. Definir este token faria
-    // cada chamada do primeiro ciclo de descoberta sair para a rede e voltar
-    // 401 — segundos por chamada, no pool que o resto da home tambem usa. Com
-    // refresh na mao a renovacao resolve antes; o passo aplica o token novo e
-    // manda remontar as fileiras.
+    // Expired on paper: criadoEm+expiraSeg have already passed. Setting this token would make
+    // every call of the first discovery cycle go out to the network and come back
+    // 401 — seconds per call, in the pool the rest of the home also uses. With
+    // a refresh in hand, renewal resolves it first; the step applies the new token and
+    // triggers a rebuild of the rows.
     if (refresh[0] && criadoEm > 0 && expiraSeg > 0 &&
         (long)time(NULL) >= criadoEm + expiraSeg - 300) {
       renovacaoPend = 1;
@@ -240,7 +240,7 @@ int traktauth_carregar(void) {
   if (token[0]) return 1;
 
 fluxo:
-  // Sem token, mas pode haver um pedido em andamento de antes do reinicio.
+  // No token, but there may be a request in progress from before the restart.
   { char *f = dados_ler(arqFluxo(perfil).s);
     if (f) {
       char *c[4] = { f, NULL, NULL, NULL };
@@ -284,10 +284,10 @@ int traktauth_trocar_perfil(int p) {
   if (p <= 0) p = 1;
   if (p == perfil) return 0;
   antes = trakt_ativo() || token[0];
-  // A credencial EM USO sai inteira, venha ela deste arquivo ou da conta
-  // (sync.c, temTraktRem): trakt_esquecer zera o token de trakt.c e as tabelas
-  // da ultima leitura. O que o perfil novo tiver chega por traktauth_carregar
-  // (vinculo local) ou pelo proximo ciclo de sync (credencial da conta dele).
+  // The credential IN USE goes out entirely, whether it comes from this file or from the account
+  // (sync.c, temTraktRem): trakt_esquecer zeroes trakt.c's token and the tables
+  // of the last read. What the new profile has arrives through traktauth_carregar
+  // (local link) or the next sync cycle (its account credential).
   trakt_esquecer();
   traktauth_carregar_perfil(p);
   printf("[trakt] perfil %d: %s\n", perfil,
@@ -303,9 +303,9 @@ void traktauth_esquecer(void) {
   pthread_mutex_lock(&trava);
   geracao++;
   zerarEstado();
-  // LOGOUT: o vinculo de TODOS os perfis sai, e o arquivo antigo tambem. O
-  // proximo a entrar comeca no perfil 1 da conta dele (perfis_esquecer), e um
-  // trakt-p1.txt que sobrasse seria o Trakt de quem saiu.
+  // LOGOUT: the link of ALL profiles goes out, and the old file too. The
+  // next one to enter starts on profile 1 of their account (perfis_esquecer), and a
+  // leftover trakt-p1.txt would be the Trakt of whoever left.
   for (p = 0; p <= TRA_PERFIS; p++) {
     dados_apagar(arqToken(p).s);
     dados_apagar(arqFluxo(p).s);
@@ -316,7 +316,7 @@ void traktauth_esquecer(void) {
   pthread_mutex_unlock(&trava);
 }
 
-// 1 quando o fio ainda fala pelo perfil em vigor. Chamar com a trava.
+// 1 when the thread still speaks for the profile in effect. Call with the lock.
 static int fioAtual(void) { return gerFio == geracao; }
 
 // ---------------------------------------------------------------- fluxo
@@ -330,8 +330,8 @@ static void *fioPedir(void *u) {
   (void)u;
 
   if (!nuvem_trakt_cliente()[0] || !sessao_token()[0]) {
-    // Caso de COMPILACAO, nao do usuario: o pacote saiu sem as chaves do
-    // aplicativo. Dizer isso evita a pessoa tentar de novo para sempre.
+    // A COMPILATION case, not the user's: the package came out without the application
+    // keys. Saying so keeps the person from trying again forever.
     pthread_mutex_lock(&trava);
     if (fioAtual()) {
       snprintf(erro, sizeof erro, "entre na conta para conectar o Trakt");
@@ -361,8 +361,8 @@ static void *fioPedir(void *u) {
     if (expira > 30.0 && expira < 3600.0) novoLimite = (unsigned)(expira * 1000.0);
   }
   pthread_mutex_lock(&trava);
-  // Pedido de um perfil que ja nao esta na tela: o codigo nao e mostrado a
-  // ninguem, entao nao ha o que guardar.
+  // Request from a profile that is no longer on screen: the code isn't shown to
+  // anyone, so there is nothing to keep.
   if (!fioAtual()) {
     pthread_mutex_unlock(&trava);
     free(r);
@@ -406,9 +406,9 @@ static void *fioPoll(void *u) {
 
   pthread_mutex_lock(&trava);
   if (!fioAtual()) {
-    // O perfil mudou com o poll no ar. Autorizado: o vinculo e do perfil que
-    // pediu o codigo, e vai para o arquivo DELE — o perfil em vigor nao ve
-    // nada. Qualquer outra resposta e so descartada.
+    // The profile changed with the poll in flight. Authorized: the link belongs to the profile that
+    // requested the code, and goes to ITS file — the profile in effect sees
+    // nothing. Any other response is simply discarded.
     char t[300], rf[300] = "";
     if (r && st >= 200 && st < 300 &&
         js_texto(r, r + strlen(r), "access_token", t, sizeof t)) {
@@ -429,13 +429,13 @@ static void *fioPoll(void *u) {
     char t[300];
     if (js_texto(r, r + strlen(r), "access_token", t, sizeof t)) {
       snprintf(token, sizeof token, "%s", t);
-      // O refresh vai junto para a conta: sem ele, o vinculo morre no dia em
-      // que o access token vencer e o app web nao teria como renovar.
+      // The refresh goes along to the account: without it, the link dies on the day
+      // the access token expires and the web app would have no way to renew it.
       if (!js_texto(r, r + strlen(r), "refresh_token", refresh, sizeof refresh))
         refresh[0] = 0;
-      // O web guarda created_at e expires_in na conta e e por eles que decide
-      // renovar. Sem os dois o servidor recusa a linha (HTTP 400) e o vinculo
-      // fica so nesta TV.
+      // The web stores created_at and expires_in on the account and decides to renew
+      // by them. Without both the server refuses the row (HTTP 400) and the link
+      // stays only on this TV.
       criadoEm  = (long)js_num(r, r + strlen(r), "created_at", (double)time(NULL));
       expiraSeg = (long)js_num(r, r + strlen(r), "expires_in", 86400);
       tokenNovo = 1;
@@ -446,9 +446,9 @@ static void *fioPoll(void *u) {
       estado = TRA_ERRO;
     }
   } else if (st == 400) {
-    /* ainda nao autorizado: seguir perguntando */
+    /* not authorized yet: keep asking */
   } else if (st == 429) {
-    // O Trakt mandou ir mais devagar. Subir o intervalo, com teto.
+    // Trakt said to slow down. Raise the interval, with a ceiling.
     pollMs += 5000u;
     if (pollMs > 60000u) pollMs = 60000u;
   } else if (st == 409) {
@@ -473,8 +473,8 @@ static void *fioPoll(void *u) {
   return NULL;
 }
 
-// Manda o token para a CONTA, para os outros aparelhos da pessoa herdarem o
-// vinculo. A forma do credential_json e a do app web (credentialJsonFromState):
+// Sends the token to the ACCOUNT, so the person's other devices inherit the
+// link. The credential_json shape is the web app's (credentialJsonFromState):
 // access_token, refresh_token, token_type, created_at, expires_in.
 static void empurrarParaConta(void) {
   Jsw c;
@@ -487,17 +487,17 @@ static void empurrarParaConta(void) {
   jsw_ci(&c, "created_at", (int)(criadoEm ? criadoEm : (long)time(NULL)));
   jsw_ci(&c, "expires_in", (int)(expiraSeg > 0 ? expiraSeg : 86400));
   jsw_obj_fim(&c);
-  // Recusa 4xx tambem encerra a pendencia: este servidor nao aceita "trakt"
-  // (400 22023, igual ao que o web ve) e insistir a cada ciclo seria ruido.
-  // O vinculo continua valendo nesta TV, guardado em disco.
+  // A 4xx refusal also ends the pending state: this server doesn't accept "trakt"
+  // (400 22023, same as what the web sees) and insisting on every cycle would be noise.
+  // The link remains valid on this TV, kept on disk.
   if (sync_empurrar_credencial("trakt", jsw_texto_final(&c)) != 0) { pushPendente = 0; gravar(); }
   jsw_livre(&c);
 }
 
-// RENOVAR PELO REFRESH TOKEN. O refresh sempre foi GRAVADO (coluna 3 do
-// trakt.txt) mas nunca usado — um access token vencido ficava para sempre,
-// e a tela dizia "conectado" com tudo voltando 401. grant_type padrao OAuth;
-// o Trakt responde com um refresh NOVO (rotacao), que vai junto para a conta.
+// RENEW VIA REFRESH TOKEN. The refresh was always WRITTEN (column 3 of
+// trakt.txt) but never used — an expired access token stayed forever,
+// and the screen said "connected" with everything returning 401. Standard OAuth grant_type;
+// Trakt responds with a NEW refresh (rotation), which goes along to the account.
 static void *fioRenovar(void *u) {
   Jsw w;
   char *r;
@@ -514,9 +514,9 @@ static void *fioRenovar(void *u) {
 
   pthread_mutex_lock(&trava);
   if (!fioAtual()) {
-    // Renovacao do perfil ANTERIOR. O refresh velho morreu nesta resposta, entao
-    // descartar mataria o vinculo daquele perfil: o par novo vai para o arquivo
-    // dele, com pendencia de envio a conta (sai quando ele voltar a ser o ativo).
+    // Renewal for the PREVIOUS profile. The old refresh died in this response, so
+    // discarding would kill that profile's link: the new pair goes to its
+    // file, with a pending push to the account (goes out when it becomes active again).
     char t[300], rf[300] = "";
     if (r && st >= 200 && st < 300 &&
         js_texto(r, r + strlen(r), "access_token", t, sizeof t)) {
@@ -537,7 +537,7 @@ static void *fioRenovar(void *u) {
     const char *fim = r + strlen(r);
     if (js_texto(r, fim, "access_token", t, sizeof t)) {
       snprintf(token, sizeof token, "%s", t);
-      // O refresh ROTACIONA: o velho morre nesta resposta.
+      // The refresh ROTATES: the old one dies in this response.
       if (!js_texto(r, fim, "refresh_token", refresh, sizeof refresh))
         refresh[0] = 0;
       criadoEm  = (long)js_num(r, fim, "created_at", (double)time(NULL));
@@ -550,13 +550,13 @@ static void *fioRenovar(void *u) {
       estado = TRA_INVALIDO;
     }
   } else if (st == 400 || st == 401 || st == 403 || st == 404) {
-    // invalid_grant: o refresh tambem morreu — so re-pareando.
+    // invalid_grant: the refresh died too — only re-pairing helps.
     snprintf(erro, sizeof erro, "%s",
              i18n("a sessão do Trakt expirou — conecte de novo"));
     estado = TRA_INVALIDO;
   }
-  // Falha de TRANSPORTE (st==0): estado nao muda; traktauth_passo tenta de
-  // novo, porque uma TV sem rede por um minuto nao e sessao morta.
+  // TRANSPORT failure (st==0): state doesn't change; traktauth_passo tries
+  // again, because a TV without network for a minute is not a dead session.
   pthread_mutex_unlock(&trava);
   free(r);
   fioPronto = 1;
@@ -586,25 +586,25 @@ void traktauth_comecar(void) {
 void traktauth_passo(unsigned agoraMs) {
   if (fioVivo && fioPronto) { fioVivo = 0; fioPronto = 0; }
   if (fioVivo) return;
-  // PEDINDO sem fio no ar: o pedido foi feito enquanto um fio do perfil
-  // anterior ainda respondia, e soltar() recusou. Sai agora.
+  // REQUESTING with no thread in flight: the request was made while a thread of the previous
+  // profile was still responding, and soltar() refused. Goes out now.
   if (estado == TRA_PEDINDO) { soltar(fioPedir); return; }
 
-  // 401 NA SESSAO: a rede marcou a credencial como recusada. Com refresh
-  // guardado, renova — uma tentativa por minuto, porque falha de transporte
-  // nao derruba o estado. Sem refresh (credencial do pacote ou vinda da conta
-  // sem ele), nao ha caminho: o estado cai para INVALIDO e a tela finalmente
-  // diz a verdade ("expirou", nao "conectado").
+  // 401 IN THE SESSION: the network marked the credential as refused. With a stored
+  // refresh, renews — one attempt per minute, because a transport failure
+  // doesn't bring the state down. Without a refresh (package credential or one from the account
+  // without it), there is no path: the state falls to INVALID and the screen finally
+  // tells the truth ("expirou", not "conectado").
   //
-  // A guarda nao e `estado == TRA_LIGADO`: um token carregado do pacote deixa
-  // o estado em PARADO com trakt_ativo() ligado, e era justamente esse o caso
-  // que mostrava "conectado" com tudo falhando.
+  // The guard isn't `estado == TRA_LIGADO`: a token loaded from the package leaves
+  // the state at PARADO with trakt_ativo() on, and that was precisely the case
+  // that showed "connected" with everything failing.
   if (((trakt_recusada() && trakt_ativo()) || renovacaoPend) &&
       estado != TRA_PEDINDO && estado != TRA_AGUARDANDO &&
       estado != TRA_INVALIDO) {
-    // ultimaRenovacao==0 e "nunca tentei", nao "tentei no instante zero" —
-    // sem este caso um 401 no primeiro minuto de app so renovava depois dos
-    // 60 s de uptime, que era o "demora para o Trakt aparecer".
+    // ultimaRenovacao==0 means "never tried", not "tried at instant zero" —
+    // without this case a 401 in the app's first minute only renewed after
+    // 60 s of uptime, which was the "Trakt takes a while to show up".
     static unsigned ultimaRenovacao;
     if (refresh[0]) {
       if (!ultimaRenovacao || agoraMs - ultimaRenovacao > 60000u) {
@@ -618,13 +618,13 @@ void traktauth_passo(unsigned agoraMs) {
     }
   }
 
-  // Token que a conta ainda nao tem (push falhou, ou veio de um arquivo antigo):
-  // uma tentativa por ciclo de sync concluido, nunca em laco.
+  // A token the account doesn't have yet (push failed, or came from an old file):
+  // one attempt per completed sync cycle, never in a loop.
   { static unsigned ultimaTentativa;
     if (pushPendente && token[0] && estado == TRA_LIGADO && sync_estado() == SYNC_PRONTO
         && agoraMs - ultimaTentativa > 60000u) { ultimaTentativa = agoraMs; empurrarParaConta(); } }
 
-  // Aplicar o token no LACO PRINCIPAL, nunca no fio: trakt.c e lido pela UI.
+  // Apply the token on the MAIN LOOP, never on the thread: trakt.c is read by the UI.
   if (tokenNovo) {
     tokenNovo = 0;
     renovacaoPend = 0;
@@ -632,9 +632,9 @@ void traktauth_passo(unsigned agoraMs) {
     pushPendente = 1;
     empurrarParaConta();
     gravar();
-    // O catalogo foi montado SEM Trakt: continuar assistindo, "entre amigos" e
-    // as listas dele nao existem nas fileiras que estao na tela. Sem esta
-    // remontagem, vincular so tinha efeito visivel no proximo arranque.
+    // The catalog was built WITHOUT Trakt: continue watching, "entre amigos" and
+    // his lists don't exist in the rows on screen. Without this rebuild,
+    // linking only had a visible effect on the next startup.
     desc_repetir();
     printf("[trakt] vinculado nesta TV (perfil %d)\n", perfil);
     fflush(stdout);

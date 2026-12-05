@@ -1,12 +1,12 @@
-// Regressao do parser ASS/SSA (#92). Sem SDL, sem rede: le as fixtures de
-// tests/fixtures/ass e confere o que a tela vai receber por legenda_cues.
+// ASS/SSA parser regression (#92). No SDL, no network: reads the fixtures from
+// tests/fixtures/ass and checks what the screen will receive through legenda_cues.
 #include "legenda.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// Stub de rede.h: legenda.c chama rede_baixar no fio de download, que este
-// teste nunca dispara.
+// Stub of rede.h: legenda.c calls rede_baixar in the download thread, which this
+// test never triggers.
 char *rede_baixar(const char *url, int segundos) { (void)url; (void)segundos; return NULL; }
 
 static int falhas;
@@ -68,8 +68,8 @@ int main(void) {
   OK(n == 1 && !strcmp(v[0].texto, "oi") && v[0].an == 0 && v[0].cor == -1, "SRT por legenda_extrair: 1 bloco, sem ancora nem cor");
   free(v);
 
-  // O seletor por fala mostra 7 linhas, mas precisa percorrer TODA a faixa.
-  // Usa um corpo real ligado para exercitar a leitura protegida pelo mutex.
+  // The per-line selector shows 7 lines, but it needs to traverse the WHOLE track.
+  // It uses a real connected body to exercise the read protected by the mutex.
   {
     char corpo[2048] = "";
     LegendaCue janela[7];
@@ -103,15 +103,15 @@ int main(void) {
        "sincronizacao: faixa desligada nao devolve falas antigas");
   }
 
-  // VTT compartilha o caminho SRT: cabecalho WEBVTT, identificador opcional e
-  // settings depois do fim nao podem virar parte do timestamp.
+  // VTT shares the SRT path: WEBVTT header, optional identifier and
+  // settings after the end cannot become part of the timestamp.
   n = legenda_extrair("WEBVTT\n\nintro\n00:00:01.000 --> 00:00:02.500 align:start\nola &amp; mundo\n\n", &v);
   OK(n == 1 && !strcmp(v[0].texto, "ola & mundo") && v[0].inicio == 1.0 && v[0].fim == 2.5,
      "VTT: 1 cue, settings e entidades preservados");
   free(v);
 
-  // SSA reduzido sem secoes e com caixa/recuo diferentes ainda e reconhecido
-  // como Dialogue, em vez de ser descartado pelo detector ASS.
+  // A reduced SSA without sections and with different case/indentation is still recognized
+  // as Dialogue, instead of being discarded by the ASS detector.
   n = legenda_extrair("  dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,SSA reduzido\n", &v);
   OK(n == 1 && !strcmp(v[0].texto, "SSA reduzido") && legenda_eh_ass("dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,x\n"),
      "SSA reduzido: detector case-insensitive e com recuo");

@@ -1,26 +1,26 @@
-// Tres micro-animacoes de card, sem estado global e sem alocacao: cada tela
-// guarda os proprios registros (um por lugar na grade) e pergunta a cada
-// quadro. Todas obedecem a anim_politica_reduzida (anim.h): com animacoes
-// reduzidas elas devolvem o estado final no mesmo quadro.
+// Three card micro-animations, with no global state and no allocation: each
+// screen keeps its own records (one per place in the grid) and asks every
+// frame. All of them obey anim_politica_reduzida (anim.h): with reduced
+// animations they return the final state in the same frame.
 //
-//   revela_arte   a ARTE CHEGANDO. O card que esperou com o esqueleto na tela
-//                 recebe a textura e aparece por ~220 ms de esvanecimento, em
-//                 vez de trocar o cinza pela foto num quadro so (o "pop-in").
-//                 O card cuja arte ja estava no cache NUNCA esvanece: so quem
-//                 foi visto esperando ganha a entrada, entao rolar uma fileira
-//                 ja carregada continua instantaneo.
+//   revela_arte   the ARTWORK ARRIVING. The card that waited with the skeleton
+//                 on screen receives the texture and appears with a ~220 ms
+//                 fade, instead of swapping the gray for the photo in a single
+//                 frame (the "pop-in"). The card whose art was already in the
+//                 cache NEVER fades: only one seen waiting gets the entrance, so
+//                 scrolling an already loaded row stays instantaneous.
 //
-//   revela_varre  a LUZ DO FOCO. O especular do GFX_CARD (a faixa diagonal
-//                 clara do cartaz em foco) entra deslizando do canto inferior
-//                 esquerdo ate o lugar de repouso, uma vez por foco. Com a
-//                 tecla presa (passos a menos de NV_VARRE_REPETE_MS) a luz ja
-//                 nasce assentada: uma varredura por card atravessado seria
-//                 ruido. Custo: um uniforme a mais no desenho que ja existe.
+//   revela_varre  the FOCUS LIGHT. The GFX_CARD specular (the light diagonal
+//                 strip of the focused poster) slides in from the lower left
+//                 corner to its resting place, once per focus. With the key held
+//                 down (steps under NV_VARRE_REPETE_MS) the light is born
+//                 already settled: one sweep per card crossed would be noise.
+//                 Cost: one more uniform in the drawing that already exists.
 //
-//   revela_entra  a FILEIRA CHEGANDO. Cada card sobe alguns pixels e ganha
-//                 opacidade com um atraso proporcional a coluna VISIVEL (o
-//                 "stagger"). Nao ha passada extra: e o mesmo desenho com a
-//                 opacidade de grupo e o y deslocados.
+//   revela_entra  the ROW ARRIVING. Each card rises a few pixels and gains
+//                 opacity with a delay proportional to the VISIBLE column (the
+//                 "stagger"). There is no extra pass: it is the same drawing
+//                 with the group opacity and y shifted.
 #ifndef NV_REVELA_H
 #define NV_REVELA_H
 #include "anim.h"
@@ -29,18 +29,19 @@
 #define NV_REVELA_MS        220.0f
 #define NV_VARRE_MS         520.0f
 #define NV_VARRE_REPETE_MS  180u
-// Distancia de partida da faixa, na unidade do shader (projecao na diagonal
-// do card; o card inteiro cobre ~+-0.68). 1.0 nasce fora do canto.
+// Starting distance of the strip, in the shader's unit (projection on the
+// card's diagonal; the whole card covers ~+-0.68). 1.0 is born outside the
+// corner.
 #define NV_VARRE_INICIO     1.0f
 #define NV_ENTRA_MS         300.0f
 #define NV_ENTRA_PASSO_MS    38.0f   // atraso entre colunas visiveis
 #define NV_ENTRA_FIL_MS      70.0f   // atraso entre fileiras visiveis
-#define NV_ENTRA_MAX_COL        7    // depois disso o atraso para de crescer
+#define NV_ENTRA_MAX_COL        7    // after that the delay stops growing
 #define NV_ENTRA_DY          22.0f   // quanto o card sobe ate assentar
 
-// Saida rapida e cauda longa, sem passar do ponto: o "ease-out" exponencial
-// que tvOS e Google TV usam para o que ENTRA. Cubica, e nao expf, porque tem
-// fim exato em t = 1.
+// Fast exit and long tail, without overshooting: the exponential "ease-out"
+// that tvOS and Google TV use for what ENTERS. Cubic, and not expf, because it
+// ends exactly at t = 1.
 static inline float revela_saida(float t) {
   t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
   float u = 1.0f - t;
@@ -48,12 +49,12 @@ static inline float revela_saida(float t) {
 }
 
 typedef struct {
-  Uint32 chegou;           // quando a textura apareceu depois da espera
-  unsigned char esperou;   // 1 = este lugar ja mostrou o esqueleto
+  Uint32 chegou;           // when the texture appeared after the wait
+  unsigned char esperou;   // 1 = this place has already shown the skeleton
 } RevelaArte;
 
-// Chame com `temArte` = a textura existe neste quadro. Devolve a opacidade
-// da arte (1 = assentada). Enquanto for < 1, desenhe o esqueleto por baixo.
+// Call with `temArte` = the texture exists in this frame. Returns the art's
+// opacity (1 = settled). While it is < 1, draw the skeleton underneath.
 static inline float revela_arte(RevelaArte *r, int temArte, Uint32 agora) {
   if (!temArte) { r->esperou = 1; r->chegou = 0; return 0.0f; }
   if (!r->esperou) return 1.0f;
@@ -66,13 +67,13 @@ static inline float revela_arte(RevelaArte *r, int temArte, Uint32 agora) {
 
 typedef struct {
   int alvo;                // identidade do foco atual (-1 = nenhum)
-  Uint32 desde;            // quando a varredura comecou (0 = assentada)
+  Uint32 desde;            // when the sweep started (0 = settled)
   Uint32 ultimoPasso;
 } RevelaVarre;
 
-// `alvo` identifica o lugar em foco (ex.: fileira*64+coluna). Devolve o
-// deslocamento da faixa para gfx_varre_atual: NV_VARRE_INICIO no primeiro
-// quadro, 0 assentada.
+// `alvo` identifies the focused place (e.g.: row*64+column). Returns the strip's
+// offset for gfx_varre_atual: NV_VARRE_INICIO on the first frame, 0 when
+// settled.
 static inline float revela_varre(RevelaVarre *v, int alvo, Uint32 agora) {
   if (alvo != v->alvo) {
     int repete = v->ultimoPasso && agora - v->ultimoPasso < NV_VARRE_REPETE_MS;
@@ -87,11 +88,11 @@ static inline float revela_varre(RevelaVarre *v, int alvo, Uint32 agora) {
   return NV_VARRE_INICIO * (1.0f - revela_saida(t));
 }
 
-// Progresso 0..1 da entrada de um card: `inicio` e quando a fileira comecou a
-// entrar (0 = ja entrou), `ordem` a posicao visivel (coluna + fileiras).
+// Progress 0..1 of a card's entrance: `inicio` is when the row started to enter
+// (0 = already entered), `ordem` the visible position (column + rows).
 static inline float revela_entra(Uint32 inicio, float atrasoMs, Uint32 agora) {
   if (!inicio || anim_politica_reduzida) return 1.0f;
-  // Com sinal: `inicio` pode estar no futuro (atraso da fileira).
+  // Signed: `inicio` may be in the future (the row's delay).
   float t = ((float)(Sint32)(agora - inicio) - atrasoMs) / NV_ENTRA_MS;
   if (t <= 0.0f) return 0.0f;
   return revela_saida(t);

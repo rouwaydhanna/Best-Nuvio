@@ -6,31 +6,31 @@
 #ifdef __EMSCRIPTEN__
 // ---------------------------------------------------------------- Tizen ----
 //
-// SOFTWARE DE NOVO, DE PROPOSITO (20/09/2026, #72, registro 10 do AU7000).
+// SOFTWARE AGAIN, ON PURPOSE (20/09/2026, #72, AU7000 log 10).
 //
-// A 1.3.2 mandou o decode ao navegador (createImageBitmap + canvas) e a 1.3.3
-// levou isso a um Worker. Os dois engasgam a tela do mesmo jeito: o log
-// mostra `swap=3279 ms` com CINCO fios vivos e ZERO arquivo — o fio principal
-// preso no SwapWindow do WebGL enquanto artes decodificam. A leitura que
-// fecha com tudo: canvas e getImageData nesta TV passam pelo processo de
-// GPU, o MESMO que o nosso WebGL espera; cada readback de arte serializa
-// com o quadro. A 1.0.26, que a pessoa lembra como "rapida", decodificava
-// em software (IMG_Load) — arte lenta, tela fluida.
+// 1.3.2 sent the decode to the browser (createImageBitmap + canvas) and 1.3.3
+// moved that to a Worker. Both choke the screen the same way: the log shows
+// `swap=3279 ms` with FIVE live threads and ZERO files — the main thread stuck
+// in WebGL's SwapWindow while art decodes. The reading that fits everything:
+// canvas and getImageData on this TV go through the GPU process, the SAME one
+// our WebGL waits on; every art readback serializes with the frame. 1.0.26,
+// which the person remembers as "fast", decoded in software (IMG_Load) — slow
+// art, fluid screen.
 //
-// Entao JPEG volta ao software, mas nao ao IMG_Load de tamanho cheio (13 s
-// num 4K, #69): a libjpeg do port do Emscripten com scale_denom, o mesmo
-// truque do ramo nativo abaixo. PNG e WebP vao ao navegador (webp.c):
-// createImageBitmap + canvas devolve os pixels JA no tamanho pedido, o
-// bitmap cheio fica fora do heap do WASM. Nao ha port de libpng nem libwebp
-// no Emscripten aqui.
+// So JPEG goes back to software, but not to full-size IMG_Load (13 s on a 4K,
+// #69): the Emscripten port's libjpeg with scale_denom, the same trick as the
+// native branch below. PNG and WebP go to the browser (webp.c):
+// createImageBitmap + canvas returns the pixels ALREADY at the requested size,
+// and the full bitmap stays outside the WASM heap. There is no libpng or libwebp
+// port in Emscripten here.
 //
-// PNG ENTROU NO NAVEGADOR EM 21/09/2026 (registro 1106, D1): um PNG de
-// 3840x2160 do CDN de colecoes (cdn.jsdelivr.net/gh/luckynumb3rs/...) ia pelo
-// IMG_Load de tamanho cheio — 33 MB no heap fixo de 256 MiB, decode de 1,5 a
-// 3,5 s repetido 81 vezes na mesma sessao, tela travada enquanto isso. O
-// navegador ja reduzia o WebP assim; faltava so o PNG entrar pela mesma
-// ponte (navegador_decodificar, mime generico — o Worker so repassa ao
-// Blob). Se o Worker nao subir, cai no IMG_Load_RW de sempre.
+// PNG WENT TO THE BROWSER ON 21/09/2026 (log 1106, D1): a 3840x2160 PNG from the
+// collections CDN (cdn.jsdelivr.net/gh/luckynumb3rs/...) went through the
+// full-size IMG_Load — 33 MB in the fixed 256 MiB heap, a 1.5 to 3.5 s decode
+// repeated 81 times in the same session, screen frozen meanwhile. The browser
+// was already shrinking WebP that way; only PNG was missing from the same
+// bridge (navegador_decodificar, generic mime — the Worker only passes it on to
+// the Blob). If the Worker doesn't come up, it falls back to the usual IMG_Load_RW.
 #include "webp.h"
 #include <stdlib.h>
 #include <setjmp.h>
@@ -68,14 +68,14 @@ static SDL_Surface *jpegEscalado(const unsigned char *dados, size_t n, int largM
   jpeg_read_header(&cinfo, TRUE);
   if (larguraOriginal) *larguraOriginal = (int)cinfo.image_width;
   if (alturaOriginal) *alturaOriginal = (int)cinfo.image_height;
-  // A maior reducao que ainda cobre o pedido, igual ao ramo nativo.
+  // The largest reduction that still covers the request, same as the native branch.
   cinfo.scale_num = 1; cinfo.scale_denom = 1;
   if (largMax > 0)
     while (cinfo.scale_denom < 8 &&
            (int)((cinfo.image_width + cinfo.scale_denom * 2 - 1) / (cinfo.scale_denom * 2)) >= largMax)
       cinfo.scale_denom *= 2;
-  // A libjpeg 9 do port nao tem JCS_EXT_RGBA (e da turbo): sai RGB e a linha
-  // ganha o alfa aqui.
+  // The port's libjpeg 9 has no JCS_EXT_RGBA (that is a turbo feature): it
+  // outputs RGB and the row gets its alpha here.
   cinfo.out_color_space = JCS_RGB;
   if (cinfo.scale_denom > 1) { cinfo.dct_method = JDCT_IFAST; cinfo.do_fancy_upsampling = FALSE; }
   jpeg_calc_output_dimensions(&cinfo);
@@ -100,10 +100,11 @@ static SDL_Surface *jpegEscalado(const unsigned char *dados, size_t n, int largM
   return s;
 }
 
-// PONTE COMUM PNG/WEBP: manda ao navegador (navegador_decodificar, em
-// webp.c) e monta a SDL_Surface do jeito que os dois formatos precisam —
-// mesma montagem, so muda o mime. NULL quando o Worker nao respondeu (nao
-// subiu, ou os 8 s do futex estouraram): o chamador cai no decoder local.
+// COMMON PNG/WEBP BRIDGE: sends the data to the browser (navegador_decodificar,
+// in webp.c) and builds the SDL_Surface the way both formats need it — same
+// construction, only the mime changes. NULL when the Worker did not answer (it
+// did not start, or the 8 s futex timeout expired): the caller falls back to
+// the local decoder.
 static SDL_Surface *viaNavegador(const unsigned char *dados, size_t n, const char *mime, int largMax,
                                  int *larguraOriginal, int *alturaOriginal) {
   int w = 0, h = 0, ow = 0, oh = 0; uint8_t *px; SDL_Surface *s;
@@ -125,16 +126,16 @@ SDL_Surface *jpeg_rapido_carregar_mem(const unsigned char *dados, size_t n, int 
   if (dados[0] == 0xFF && dados[1] == 0xD8)
     return jpegEscalado(dados, n, largMax, larguraOriginal, alturaOriginal);
   if (dados[0] == 0x89 && dados[1] == 'P' && dados[2] == 'N' && dados[3] == 'G') {
-    // PNG PEQUENO NAO VAI AO NAVEGADOR (22/09/2026). A ponte existe para o
-    // PNG de 3840x2160 (33 MB cheio no heap); um icone de 128x128 e 64 KB e o
-    // libpng do SDL_image o decodifica em 0,07 a 0,21 ms (medido no Node/WASM,
-    // audio/menu_home/play/legenda.png, 50 rodadas). Pela ponte, na Samsung
-    // 1.4.1, os mesmos icones levaram 8 a 17 s na fila do Worker, e foi com
-    // eles nesse caminho que o player mostrou quadrado branco e o logo da NBC
-    // no lugar de icone — a ponte C/JS nao troca pixel sob teste
-    // (tests/decodefila-tizen.sh), o que sobra de suspeito e o proprio canvas
-    // do navegador da TV. Ate 256x256 (IHDR) fica aqui: sem fila, sem canvas,
-    // sem prazo, identico ao LG.
+    // A SMALL PNG DOES NOT GO TO THE BROWSER (22/09/2026). The bridge exists for
+    // the 3840x2160 PNG (33 MB in full on the heap); a 128x128 icon is 64 KB and
+    // SDL_image's libpng decodes it in 0.07 to 0.21 ms (measured in Node/WASM,
+    // audio/menu_home/play/legenda.png, 50 rounds). Through the bridge, on the
+    // Samsung 1.4.1, the same icons took 8 to 17 s in the Worker queue, and with
+    // them on that path the player showed a white square and the NBC logo in
+    // place of an icon — the C/JS bridge does not swap pixels under test
+    // (tests/decodefila-tizen.sh), so the remaining suspect is the TV browser's
+    // own canvas. Up to 256x256 (IHDR) stays here: no queue, no canvas,
+    // no deadline, identical to LG.
     SDL_Surface *s;
     if (n >= 24 && !memcmp(dados + 12, "IHDR", 4)) {
       unsigned long w = ((unsigned long)dados[16] << 24) | ((unsigned long)dados[17] << 16) | ((unsigned long)dados[18] << 8) | dados[19];
@@ -146,8 +147,8 @@ SDL_Surface *jpeg_rapido_carregar_mem(const unsigned char *dados, size_t n, int 
         return s;
       }
     }
-    // Grande: navegador primeiro (ja reduzido, fora do heap do WASM);
-    // IMG_Load_RW de tamanho cheio so quando o Worker nao respondeu.
+    // Large: browser first (already downscaled, outside the WASM heap);
+    // full-size IMG_Load_RW only when the Worker did not answer.
     s = viaNavegador(dados, n, "image/png", largMax, larguraOriginal, alturaOriginal);
     if (s) return s;
     { SDL_RWops *rw = SDL_RWFromConstMem(dados, (int)n);
@@ -157,15 +158,15 @@ SDL_Surface *jpeg_rapido_carregar_mem(const unsigned char *dados, size_t n, int 
   }
   if (!memcmp(dados, "RIFF", 4) && !memcmp(dados + 8, "WEBP", 4))
     return viaNavegador(dados, n, "image/webp", largMax, larguraOriginal, alturaOriginal);
-  // GIF: O PRIMEIRO QUADRO, PARADO (24/09/2026). O SDL_image do Tizen nao le
-  // GIF ("Unsupported image format", magica 47494638): a foto de perfil .gif
-  // fora de foco ficava so na inicial, e o cache tentava de novo a cada recuo
-  // (registros 2340/2351: o mesmo GIF de 3,4 MB lido e recusado a cada 3 s).
-  // O createImageBitmap de um GIF animado devolve o primeiro quadro; e ele que
-  // fica quando gif.c nao anima (fora de foco, ou fora do orcamento de RAM).
+  // GIF: THE FIRST FRAME, STILL (24/09/2026). Tizen's SDL_image does not read
+  // GIF ("Unsupported image format", magic 47494638): the .gif profile photo
+  // out of focus showed only the initial, and the cache retried on every
+  // backoff (records 2340/2351: the same 3.4 MB GIF read and refused every 3 s).
+  // createImageBitmap on an animated GIF returns the first frame; and that is
+  // what stays when gif.c does not animate (out of focus, or over the RAM budget).
   if (!memcmp(dados, "GIF8", 4))
     return viaNavegador(dados, n, "image/gif", largMax, larguraOriginal, alturaOriginal);
-  return NULL;   // o resto: IMG_Load de sempre
+  return NULL;   // the rest: the usual IMG_Load
 }
 
 SDL_Surface *jpeg_rapido_carregar(const char *caminho, int largMax,
@@ -191,11 +192,11 @@ SDL_Surface *jpeg_rapido_carregar(const char *caminho, int largMax,
 #include <setjmp.h>
 #include <pthread.h>
 #include <stddef.h>
-// O CABECALHO CERTO PARA CADA BIBLIOTECA. Na TV a .so.62 tem o layout 6b, e
-// o cabecalho vendorado diz JPEG_LIB_VERSION 62; no Mac a libjpeg do brew e
-// API 8 e o cabecalho e o do proprio brew. Trocar um pelo outro da
-// "Wrong JPEG library version" na jpeg_CreateDecompress — que este modulo
-// pega e responde com NULL, sem derrubar nada.
+// THE RIGHT HEADER FOR EACH LIBRARY. On the TV the .so.62 has the 6b layout, and
+// the vendored header says JPEG_LIB_VERSION 62; on the Mac the brew libjpeg is
+// API 8 and the header is brew's own. Swapping one for the other gives
+// "Wrong JPEG library version" in jpeg_CreateDecompress — which this module
+// catches and answers with NULL, without bringing anything down.
 #ifdef __APPLE__
 #include <jpeglib.h>
 #else
@@ -255,14 +256,14 @@ static int abrir(void) {
   return lib.ok;
 }
 
-// ERRO DA libjpeg E longjmp, como manda o manual: error_exit nao pode voltar.
-// O jmp_buf mora junto do cinfo, um por decode, entao dois fios de decode nao
-// se atropelam.
+// A libjpeg ERROR IS A longjmp, as the manual says: error_exit must not return.
+// The jmp_buf lives with the cinfo, one per decode, so two decode threads do
+// not trample each other.
 typedef struct { struct jpeg_error_mgr pub; jmp_buf salto; } ErroSalto;
 static void erroSai(j_common_ptr cinfo) {
   ErroSalto *e = (ErroSalto *)cinfo->err;
-  // A mensagem fica no log uma vez por arquivo: e a unica pista de que uma
-  // arte caiu no caminho lento. Sem credencial nenhuma numa url de arte.
+  // The message goes to the log once per file: it is the only clue that an
+  // artwork fell onto the slow path. No credential at all in an artwork url.
   { char msg[JMSG_LENGTH_MAX];
     (*cinfo->err->format_message)(cinfo, msg);
     printf("[jpeg] %s\n", msg); fflush(stdout); }
@@ -276,7 +277,7 @@ static SDL_Surface *carregarDeFILE(FILE *f, int largMax,
   ErroSalto erro;
   SDL_Surface * volatile s = NULL;   /* volatile: sobrevive ao longjmp */
   unsigned char magia[2];
-  // So JPEG entra: PNG e WebP seguem pelos leitores de sempre.
+  // Only JPEG gets in: PNG and WebP keep going through the usual readers.
   if (fread(magia, 1, 2, f) != 2 || magia[0] != 0xFF || magia[1] != 0xD8) { fclose(f); return NULL; }
   rewind(f);
 
@@ -296,20 +297,20 @@ static SDL_Surface *carregarDeFILE(FILE *f, int largMax,
   if (larguraOriginal) *larguraOriginal = (int)cinfo.image_width;
   if (alturaOriginal) *alturaOriginal = (int)cinfo.image_height;
 
-  // A MAIOR REDUCAO QUE AINDA COBRE O PEDIDO: 1/2 enquanto a metade for >=
-  // largMax, e assim por diante ate 1/8. Um 1920 pedido a 736 sai 960; pedido
-  // a 1920 sai inteiro; um 500 pedido a 256 sai inteiro (250 nao cobriria).
+  // THE LARGEST REDUCTION THAT STILL COVERS THE REQUEST: 1/2 while the half is >=
+  // largMax, and so on up to 1/8. A 1920 requested at 736 comes out 960; requested
+  // at 1920 it comes out whole; a 500 requested at 256 comes out whole (250 would not cover).
   cinfo.scale_num = 1; cinfo.scale_denom = 1;
   while (cinfo.scale_denom < 8 &&
          (int)((cinfo.image_width + cinfo.scale_denom * 2 - 1) / (cinfo.scale_denom * 2)) >= largMax)
     cinfo.scale_denom *= 2;
-  // Bytes R,G,B,A na memoria = SDL_PIXELFORMAT_ABGR8888, o formato de toda
-  // textura do app: nada a converter depois. JCS_EXT_RGBA existe na turbo
-  // desde a 1.1 — a .so.62 da TV e 1.5.
+  // R,G,B,A bytes in memory = SDL_PIXELFORMAT_ABGR8888, the format of every app
+  // texture: nothing to convert afterwards. JCS_EXT_RGBA has existed in turbo
+  // since 1.1 — the TV's .so.62 is 1.5.
   cinfo.out_color_space = JCS_EXT_RGBA;
-  // Mais barato onde nao se ve: o DCT rapido e o upsampling simples custam
-  // menos e a diferenca some numa arte que ainda vai ser reduzida. Em escala
-  // 1:1 (o heroi de 1920) fica o decode de sempre, pixel por pixel.
+  // Cheaper where it is not noticed: the fast DCT and simple upsampling cost
+  // less and the difference vanishes in artwork that will still be downscaled. At
+  // 1:1 scale (the 1920 hero) the usual decode stays, pixel by pixel.
   if (cinfo.scale_denom > 1) { cinfo.dct_method = JDCT_IFAST; cinfo.do_fancy_upsampling = FALSE; }
   lib.calc(&cinfo);
 
@@ -317,7 +318,7 @@ static SDL_Surface *carregarDeFILE(FILE *f, int largMax,
                     SDL_PIXELFORMAT_ABGR8888);
   if (!s) { lib.destroy(&cinfo); fclose(f); return NULL; }
   lib.start(&cinfo);
-  if (cinfo.output_components != 4) {   // a biblioteca recusou o RGBA: nao arrisca
+  if (cinfo.output_components != 4) {   // the library refused RGBA: do not risk it
     lib.destroy(&cinfo); fclose(f); SDL_FreeSurface(s); return NULL;
   }
   while (cinfo.output_scanline < cinfo.output_height) {
@@ -342,12 +343,13 @@ SDL_Surface *jpeg_rapido_carregar(const char *caminho, int largMax,
   return carregarDeFILE(f, largMax, larguraOriginal, alturaOriginal);
 }
 
-// OS BYTES DO DOWNLOAD, SEM PASSAR PELO DISCO (22/09/2026). No LG o fio de
-// rede agora entrega o corpo ao decode na hora e a gravacao no cache vai para
-// um fio de fundo (tex_cache.c, filaGrav). fmemopen e nao jpeg_mem_src: a
-// .so.62 da TV e ABI 6b, onde jpeg_mem_src nao e garantido; o stdio_src de
-// sempre le do FILE de memoria igual le do arquivo. So JPEG: PNG e WebP tem
-// leitores proprios na memoria (IMG_Load_RW, webp_carregar_larg_mem).
+// THE DOWNLOAD BYTES, WITHOUT GOING THROUGH THE DISK (22/09/2026). On LG the
+// network thread now hands the body to the decode right away and the cache write
+// goes to a background thread (tex_cache.c, filaGrav). fmemopen and not
+// jpeg_mem_src: the TV's .so.62 is ABI 6b, where jpeg_mem_src is not guaranteed;
+// the usual stdio_src reads from the memory FILE just as it reads from the file.
+// JPEG only: PNG and WebP have their own in-memory readers (IMG_Load_RW,
+// webp_carregar_larg_mem).
 SDL_Surface *jpeg_rapido_carregar_mem(const unsigned char *dados, size_t n, int largMax,
                                       int *larguraOriginal, int *alturaOriginal) {
   FILE *f;

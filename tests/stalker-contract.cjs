@@ -1,6 +1,6 @@
-// Contrato estático dos jobs de fonte Stalker. Os detalhes de rede continuam
-// fora do teste; aqui evitamos regressões nos ciclos que perderam o handle ou
-// aplicaram uma resposta velha durante a integração.
+// Static contract of the Stalker source jobs. The network details stay outside
+// the test; here we avoid regressions in the cycles that lost the handle or
+// applied a stale response during integration.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 

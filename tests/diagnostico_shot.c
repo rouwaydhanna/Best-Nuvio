@@ -1,20 +1,21 @@
-// CAPTURAS DA TELA "Diagnostico e otimizacao", sem rede e sem interacao.
+// CAPTURES OF THE "Diagnostico e otimizacao" SCREEN, with no network and no
+// interaction.
 //
-// Os estados sao montados a mao em `d` (o .c e incluido) com os NUMEROS DO
-// RELATORIO DA C9 de 22/09 (manifestos 2513 ms, catalogos 1402, artes 1886,
-// fontes 5446, 35 de 300 MB), para a tela ser julgada com valores do tamanho
-// real — os defeitos de sobreposicao so apareciam com eles. Idioma ingles por
-// padrao, porque e como o app do dono esta; NUVIO_SHOT_PT=1 troca.
+// The states are built by hand in `d` (the .c is included) with the NUMBERS FROM
+// THE C9 REPORT OF 22/09 (manifests 2513 ms, catalogs 1402, arts 1886, sources
+// 5446, 35 of 300 MB), so the screen is judged with real-size values — the
+// overlap defects only showed up with them. English by default, because that's
+// how the owner's app is; NUVIO_SHOT_PT=1 switches.
 //
-// NUVIO_DADOS e uma pasta temporaria (ver o .sh): ajustes.txt e o perfil
-// aprovado sao escritos la, nunca nos dados de quem roda.
+// NUVIO_DADOS is a temporary folder (see the .sh): ajustes.txt and the approved
+// profile are written there, never into the data of whoever runs it.
 #include "../src/diagnostico.c"
 #include "rail_shot.h"
 #include <SDL2/SDL_image.h>
 #include <assert.h>
 
-// Janela escondida e desenho num FBO (padrao de explorar_shot): nada aparece
-// na tela de quem roda.
+// Hidden window and drawing into an FBO (explorar_shot's pattern): nothing
+// appears on the screen of whoever runs it.
 static GLuint fbo, fboTex;
 
 static void captura(const char *nome, SDL_Window *win, int tela) {
@@ -123,8 +124,9 @@ int main(int argc, char **argv) {
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(64);
   gfx_icones_dir("deploy/app/art");
-  // A C9: 2245 MB de RAM nao existem no Mac (sem /proc); o que a tela mostra
-  // de perfil sai do tex_cache real desta maquina, os tempos sao os da TV.
+  // The C9: 2245 MB of RAM don't exist on the Mac (no /proc); what the screen
+  // shows of the profile comes from this machine's real tex_cache, the times are
+  // the TV's.
 
   diagnostico_iniciar();
   d.intro = 0;
@@ -147,8 +149,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-4-resultado.bmp", saida);
   captura(nome, w, 0);
 
-  // O outro desfecho: reteste pior, restaurado sozinho; sugestao desfeita;
-  // envio sem recibo, com o botao de reenviar; foco no segundo botao.
+  // The other outcome: worse retest, restored on its own; suggestion undone;
+  // submission without a receipt, with the resend button; focus on the second
+  // button.
   resultadoC9();
   d.medDepois = (PtvMedida){ 2710, 10, 0, 64, 0 };
   d.aplicacao = DA_RESTAURADO_AUTO;
@@ -160,8 +163,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-5-restaurado.bmp", saida);
   captura(nome, w, 0);
 
-  // TESTE DE VELOCIDADE. Addons de mentira so para o nome na linha (nenhum
-  // pedido sai: o fio nao e criado, o estado e montado a mao).
+  // SPEED TEST. Fake addons just for the name on the line (no request goes out:
+  // the thread isn't created, the state is built by hand).
   d.botao = 0;
   atomic_store(&d.estado, 0);
   focoLinha = 1;
@@ -206,7 +209,7 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-9-velocidade-resultado.bmp", saida);
   captura(nome, w, 0);
 
-  // Samsung com CDN sem CORS: diz que nao mediu, sem numero inventado.
+  // Samsung with a CDN without CORS: says it didn't measure, no invented number.
   atomic_store(&vz.nFonte, 0);
   vz.nAmostra = 0;
   memset(&vz.resumo, 0, sizeof vz.resumo);
@@ -215,7 +218,7 @@ int main(int argc, char **argv) {
   captura(nome, w, 0);
   memset(&vz, 0, sizeof vz);
 
-  // Cabecalho de Ajustes com a contagem de categorias.
+  // Settings header with the category count.
   ajustes_iniciar();
   snprintf(nome, sizeof nome, "%s-6-ajustes.bmp", saida);
   captura(nome, w, 1);

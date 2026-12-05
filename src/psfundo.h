@@ -1,55 +1,57 @@
-// A ARTE DE FUNDO DA TELA DE ESCOLHA DE PERFIL, vinda do catalogo (issue #90).
+// THE PROFILE PICKER SCREEN'S BACKGROUND ART, coming from the catalog (issue #90).
 //
-// A tela de perfil ja tinha uma camada de arte, mas ela e OUTRA COISA: sai de
-// `profile_background_url` da conta (`perfis.h:fundoUrl`). A maioria das contas
-// nao tem esse campo, e para elas a tela e preto liso — que e literalmente a
-// queixa da issue. Este modulo e a SEGUNDA fonte: dado o catalogo que ja esta
-// em memoria quando a tela abre, devolve uma lista estavel de URLs de arte.
+// The profile screen already had an art layer, but it is SOMETHING ELSE: it
+// comes from the account's `profile_background_url` (`perfis.h:fundoUrl`). Most
+// accounts don't have that field, and for them the screen is plain black —
+// which is literally the issue's complaint. This module is the SECOND source:
+// given the catalog that is already in memory when the screen opens, it returns
+// a stable list of art URLs.
 //
-// NAO FAZ REDE E NAO TOCA DISCO. A tela de perfil abre no primeiro segundo do
-// app, disputando com sync_iniciar() e com os manifestos; a regra aqui e usar
-// so o que `cat_ler_cache` ja pos na memoria (a ordem esta documentada em
-// catalogo.c: home_iniciar roda dentro de app_iniciar, antes de
-// TELA_ESCOLHA_PERFIL). Catalogo vazio = lista vazia = a tela fica como era.
+// IT DOES NO NETWORK AND DOESN'T TOUCH DISK. The profile screen opens in the
+// app's first second, competing with sync_iniciar() and with the manifests; the
+// rule here is to use only what `cat_ler_cache` has already put in memory (the
+// order is documented in catalogo.c: home_iniciar runs inside app_iniciar,
+// before TELA_ESCOLHA_PERFIL). Empty catalog = empty list = the screen stays as
+// it was.
 //
-// DUPLICA O SORTEIO de home.c (heroMontarSet) de proposito. Extrair a funcao
-// para ca seria o certo, mas `src/home.c` esta sendo editado em paralelo e a
-// extracao viraria conflito garantido. A unificacao fica para um commit
-// proprio, quando aquele arquivo estabilizar.
+// IT DUPLICATES home.c's draw (heroMontarSet) on purpose. Extracting the
+// function to here would be right, but `src/home.c` is being edited in parallel
+// and the extraction would be a guaranteed conflict. Unification is left for a
+// commit of its own, when that file stabilizes.
 #ifndef NV_PSFUNDO_H
 #define NV_PSFUNDO_H
 
-// Dez, o mesmo HOME_HERO_LISTA da home: e quanto de arte diferente uma sessao
-// de escolha de perfil consegue mostrar antes de alguem apertar OK.
+// Ten, the same HOME_HERO_LISTA as the home: it is how much different art a
+// profile-picker session can show before someone presses OK.
 #define PSFUNDO_MAX 10
 
-// Monta a lista se ela ainda nao existe, ou se o catalogo/a fonte mudaram.
-// `fonte` tem a mesma semantica de `fil_hero_fonte()`:
-//   ""   os primeiros do catalogo
-//   "*"  um sorteio do catalogo
-//   ...  a chave (`CatFileira.chave`) de uma fileira
-// `semente` e usada so no sorteio; 0 = a lista sai na ordem do catalogo, o que
-// deixa o modulo determinista para os testes.
+// Builds the list if it doesn't exist yet, or if the catalog/the source
+// changed. `fonte` has the same semantics as `fil_hero_fonte()`:
+//   ""   the first ones of the catalog
+//   "*"  a draw from the catalog
+//   ...  the key (`CatFileira.chave`) of a row
+// `semente` is used only in the draw; 0 = the list comes out in catalog order,
+// which makes the module deterministic for tests.
 void psfundo_garantir(const char *fonte, unsigned semente);
 
 // Quantas artes a lista tem (0..PSFUNDO_MAX).
 int psfundo_n(void);
 
-// URL de arte de tela cheia na posicao `pos`, ou NULL fora da faixa / sem arte.
-// O buffer e proprio deste modulo e sobrevive a chamada seguinte de artehero_*.
+// Full-screen art URL at position `pos`, or NULL out of range / without art.
+// The buffer is this module's own and survives the next artehero_* call.
 const char *psfundo_url(int pos);
 
-// Indice de catalogo na posicao `pos`, ou -1. Para quem quiser o titulo.
+// Catalog index at position `pos`, or -1. For whoever wants the title.
 int psfundo_indice(int pos);
 
-// QUAL POSICAO A ROTACAO MOSTRA no instante `agoraMs`, tendo comecado em
-// `inicioMs` com um passo de `intervaloMs`. Funcao PURA e exportada de proposito:
-// e o unico jeito de testar a rotacao sem GL e sem TV.
-// Devolve 0 quando `n` <= 0 ou o intervalo e invalido.
+// WHICH POSITION THE ROTATION SHOWS at instant `agoraMs`, having started at
+// `inicioMs` with a step of `intervaloMs`. PURE function and exported on
+// purpose: it is the only way to test the rotation without GL and without a TV.
+// Returns 0 when `n` <= 0 or the interval is invalid.
 int psfundo_pos_no_tempo(unsigned agoraMs, unsigned inicioMs,
                          unsigned intervaloMs, int n);
 
-// Esquece a lista (a tela chama no iniciar; o proximo garantir remonta).
+// Forgets the list (the screen calls it on start; the next garantir rebuilds).
 void psfundo_limpar(void);
 
 #endif

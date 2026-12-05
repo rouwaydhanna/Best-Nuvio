@@ -1,7 +1,7 @@
 #!/bin/bash
-# "Marcar como assistido" em Trakt, Simkl e conta Nuvio (visto.c) e a
-# temporada inteira num pedido so (issue #108). Rede falsa em tests/visto.c;
-# os modulos de verdade, sem SDL linkado, sem rede.
+# "Mark as watched" on Trakt, Simkl and the Nuvio account (visto.c) and the
+# whole season in a single request (issue #108). Fake network in tests/visto.c;
+# the real modules, no SDL linked, no network.
 set -eu
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-visto-XXXXXX")"

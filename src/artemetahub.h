@@ -1,19 +1,20 @@
-// Arte deterministica pelo id do IMDb — sem consultar o Cinemeta.
+// Deterministic art by IMDb id — without querying Cinemeta.
 //
-// images.metahub.space responde poster/background/logo por `tt…`. A mesma
-// regra ja existia em trakt_lista / contalib / social; o enfeite de Continuar
-// assistindo ainda ia ao Cinemeta so para descobrir essas URLs, e uma falha
-// la APAGAVA o item da fileira. Preencher aqui e o caminho rapido; o Cinemeta
-// fica so para o que ele ainda e unico (episodios, sinopse, runtime).
+// images.metahub.space answers poster/background/logo by `tt…`. The same rule
+// already existed in trakt_lista / contalib / social; the Continue watching
+// garnish still went to Cinemeta just to discover these URLs, and a failure
+// there ERASED the item from the row. Filling in here is the fast path;
+// Cinemeta is left only for what it is still unique at (episodes, synopsis,
+// runtime).
 #ifndef NV_ARTEMETAHUB_H
 #define NV_ARTEMETAHUB_H
 #include "catalogo.h"
 #include <stdio.h>
 #include <string.h>
 
-// Preenche poster/backdrop/logo VAZIOS. Nao sobrescreve o que ja veio do
-// catalogo, do Trakt ou de um addon. Ids que nao comecam com "tt" ficam
-// intactos (kitsu/anime nao tem metahub). Devolve 1 se ha poster depois.
+// Fills EMPTY poster/backdrop/logo. Does not overwrite what already came from
+// the catalog, Trakt or an addon. Ids that do not start with "tt" stay intact
+// (kitsu/anime has no metahub). Returns 1 if there is a poster afterwards.
 static inline int arte_metahub_preencher(CatItem *d) {
   char serie[24];
   const char *dp;
@@ -25,7 +26,7 @@ static inline int arte_metahub_preencher(CatItem *d) {
     return d->poster[0] != 0;
   if (!d->poster[0])
     snprintf(d->poster, sizeof d->poster,
-             // medium = JPEG nesta TV; small = WEBP que o SDL2_image nao abre.
+             // medium = JPEG on this TV; small = WEBP that SDL2_image does not open.
              "https://images.metahub.space/poster/medium/%s/img", serie);
   if (!d->backdrop[0])
     snprintf(d->backdrop, sizeof d->backdrop,

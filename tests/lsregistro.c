@@ -1,6 +1,6 @@
-// Registro no hub LS2 (lsregistro.c): decodificacao do codigo e politica de
-// nova tentativa. Registros 1720-1774 (webOS 4, 964 MB): 1327 LSRegister
-// recusados com code=4294966269, um a cada 15 s pela sessao inteira.
+// Registration with the LS2 hub (lsregistro.c): code decoding and retry
+// policy. Records 1720-1774 (webOS 4, 964 MB): 1327 LSRegister calls
+// refused with code=4294966269, one every 15 s for the whole session.
 #include "lsregistro.h"
 #include <assert.h>
 #include <stdio.h>
@@ -13,7 +13,7 @@ int main(void) {
   unsigned t = 1000;
   int n, i;
 
-  // 4294966269 lido como int e -1027: PERMISSION, nao DUPLICATE_NAME
+  // 4294966269 read as int is -1027: PERMISSION, not DUPLICATE_NAME
   assert((int)4294966269u == -1027);
   assert(!strcmp(lsreg_nome_codigo((int)4294966269u), "PERMISSION"));
   assert(!strcmp(lsreg_nome_codigo(-1028), "DUPLICATE_NAME"));
@@ -21,8 +21,8 @@ int main(void) {
   assert(lsreg_recusa_da_sessao(-1027) && !lsreg_recusa_da_sessao(-1028));
   OK("code=4294966269 e LS_ERROR_CODE_PERMISSION (-3 - 1024)");
 
-  // AUTOMATICO (trailer) com PERMISSION: 2 tentativas e desiste — antes eram
-  // ilimitadas. Simula 30 min de tela chamando a cada quadro de 16 ms.
+  // AUTOMATIC (trailer) with PERMISSION: 2 attempts and gives up — before they were
+  // unlimited. Simulates 30 min of screen calling on every 16 ms frame.
   memset(&e, 0, sizeof e);
   for (n = 0, i = 0; i < 30 * 60 * 60; i++, t += 16)
     if (lsreg_pode_tentar(&e, t, 1)) { n++; lsreg_falhou(&e, -1027, t); }
@@ -34,7 +34,7 @@ int main(void) {
   assert(lsreg_pode_tentar(&e, t, 0));
   OK("play continua tentando depois da desistencia do automatico");
 
-  // recusa que pode passar (nome ainda preso apos deploy): 5, com recuo
+  // refusal that may pass (name still held after a deploy): 5, with backoff
   memset(&e, 0, sizeof e); t = 5000;
   assert(lsreg_pode_tentar(&e, t, 1));
   lsreg_falhou(&e, -1028, t);
@@ -48,7 +48,7 @@ int main(void) {
   // sucesso zera tudo
   lsreg_deu_certo(&e);
   assert(!lsreg_desistiu(&e) && lsreg_pode_tentar(&e, t, 1));
-  // volta do relogio (49 dias): nao trava
+  // clock going back (49 days): does not hang
   memset(&e, 0, sizeof e);
   lsreg_falhou(&e, -1028, 0xFFFFF000u);
   assert(!lsreg_pode_tentar(&e, 0xFFFFF100u, 1));

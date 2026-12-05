@@ -7,8 +7,8 @@ for source in src/*.c; do
 done
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# Liga o app inteiro menos o main, como tests/player.sh: ctxmenu.c fala com
-# catalogo, trakt e gfx. Nenhuma janela e aberta: o teste so manda eventos.
+# Links the whole app except main, like tests/player.sh: ctxmenu.c talks to
+# catalogo, trakt and gfx. No window is opened: the test only sends events.
 #
 cc ${flags[@]+"${flags[@]}"} "${sources[@]}" tests/hold.c -Isrc -o /tmp/nuvio-hold-tests \
   -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \

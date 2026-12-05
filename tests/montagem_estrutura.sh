@@ -1,11 +1,11 @@
 #!/bin/bash
-# Estrutura (colecoes/ordem/limite) mudando no meio da montagem nao descarta o
-# que chegou; identidade (dono/perfil/addons) continua descartando.
+# Structure (collections/order/limit) changing in the middle of the assembly does not discard
+# what arrived; identity (owner/profile/addons) still discards.
 #
 #   bash tests/montagem_estrutura.sh
 #
-# montar() de verdade (descoberta.c por #include) com homeestado.c, catalogo.c,
-# colecoes.c e catordem.c de verdade. Ver o cabecalho de tests/montagem_estrutura.c.
+# Real montar() (descoberta.c via #include) with the real homeestado.c, catalogo.c,
+# colecoes.c and catordem.c. See the header of tests/montagem_estrutura.c.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

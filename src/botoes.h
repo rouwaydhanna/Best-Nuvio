@@ -1,30 +1,30 @@
-// A TABELA UNICA DE BOTOES (dono, 21/09/2026: "botoes e badge — cada
-// detalhe"). Ate aqui cada modal desenhava a sua pilula com numeros proprios:
-// 64 px em avisos.c e atualizacao.c, 86 em ctxmenu.c, 72 em detail.c, 76 no
-// painel de Salvos; repouso em 0.176, 0.20 ou 0.133 conforme o arquivo. O
-// registro de PRODUTO pede um vocabulario so — se o "salvar" tem duas caras,
-// uma esta errada. Esta e a cara.
+// THE SINGLE TABLE OF BUTTONS (owner, 21/09/2026: "buttons and badge — every
+// detail"). Until now each modal drew its own pill with its own numbers:
+// 64 px in avisos.c and atualizacao.c, 86 in ctxmenu.c, 72 in detail.c, 76 in the
+// Saved panel; rest at 0.176, 0.20 or 0.133 depending on the file. The
+// PRODUCT record asks for a single vocabulary — if "save" has two faces,
+// one is wrong. This is the face.
 //
-//   PRIMARIO    72 px de altura (a medida do Play em detail.c), raio pilula
-//               (0,5), TXT_DET_BOTAO 25/500. Repouso: superficie 0.14/0.15/
-//               0.17 (o cinza tingido do painel, um degrau acima dele) com
-//               texto 235. Foco: cor de realce, tinta por ajustes_acento_tinta
-//               (branca salvo realce claro) e o brilho difuso GFX_SOMBRA 0,35
-//               por tras — a mesma luz da pilula do menu lateral.
-//   SECUNDARIO  56 px, mesmo raio e mesmo corpo de texto. Repouso: SEM miolo,
-//               contorno de 1,5 px a 22% de branco, texto 235. Foco: igual ao
-//               primario. O secundario e mais baixo E mais leve de proposito:
-//               a hierarquia vem de escala e peso, nao de uma segunda cor.
-//   DISCO       botao redondo so com icone (os tres da tela de titulo):
-//               repouso 0.14/0.15/0.17, foco realce + tinta + brilho.
+//   PRIMARY     72 px high (the Play measure in detail.c), pill radius
+//               (0.5), TXT_DET_BOTAO 25/500. Rest: surface 0.14/0.15/
+//               0.17 (the panel's tinted gray, one step above it) with
+//               text 235. Focus: highlight color, ink by ajustes_acento_tinta
+//               (white except light highlight) and the diffuse glow GFX_SOMBRA 0.35
+//               behind — the same light as the side menu's pill.
+//   SECONDARY   56 px, same radius and same text size. Rest: NO core,
+//               1.5 px outline at 22% white, text 235. Focus: same as the
+//               primary. The secondary is lower AND lighter on purpose:
+//               the hierarchy comes from scale and weight, not from a second color.
+//   DISC        round button with icon only (the three on the title screen):
+//               rest 0.14/0.15/0.17, focus highlight + ink + glow.
 //
-// `foco` e a MOLA (0..1), nao um booleano: o fundo interpola, o texto troca em
-// DEGRAU em 0,5 — a cor faz parte da chave do cache de text.c e uma cor por
-// quadro rasterizaria uma textura nova a cada frame (ver ctxmenu.c).
+// `foco` is the SPRING (0..1), not a boolean: the background interpolates, the text switches
+// in a STEP at 0.5 — the color is part of the text.c cache key
+// and a color per frame would rasterize a new texture every frame (see ctxmenu.c).
 //
-// O icone e um nome de deploy/app/art/icones (gfx_icone): "mais", "visto",
-// "avancar", "recomendar", ... NULL = sem icone. Ele vai a ESQUERDA do rotulo
-// e o par (icone + rotulo) fica centrado na pilula.
+// The icon is a name from deploy/app/art/icones (gfx_icone): "mais", "visto",
+// "avancar", "recomendar", ... NULL = no icon. It goes to the LEFT of the label
+// and the pair (icon + label) stays centered in the pill.
 #ifndef NV_BOTOES_H
 #define NV_BOTOES_H
 #include "gfx.h"
@@ -33,32 +33,32 @@
 #define BOTAO_H_SECUNDARIO 56.0f
 #define BOTAO_PAD_X        36.0f   // folga lateral do primario
 #define BOTAO_PAD_X2       28.0f   // do secundario (mais baixo, menos ar)
-#define BOTAO_ICONE        26.0f   // lado do icone dentro da pilula
-#define BOTAO_ICONE_GAP    14.0f   // do icone ate o rotulo
+#define BOTAO_ICONE        26.0f   // side of the icon inside the pill
+#define BOTAO_ICONE_GAP    14.0f   // from the icon to the label
 #define BOTAO_GAP          16.0f   // entre botoes lado a lado
 
-// Largura que botao_pilula vai ocupar, para quem alinha pela direita ou
-// empilha varios: e a mesma conta, entao nunca desencontra do desenho.
+// Width that botao_pilula will occupy, for whoever aligns to the right or
+// stacks several: it is the same calculation, so it never diverges from the drawing.
 float botao_largura(const char *rotulo, const char *icone, int primario);
 
-// Desenha a pilula em `r` (a altura vem de quem chama, para o rect ser o
-// mesmo do teste de foco; use BOTAO_H_*). `alinhar`: 0 centra o par no
-// botao, 1 encosta a esquerda com BOTAO_PAD_X (linhas de lista, como o menu
-// do cartaz, onde os rotulos tem de alinhar entre si).
+// Draws the pill in `r` (the height comes from the caller, so the rect is
+// the same as the focus test; use BOTAO_H_*). `alinhar`: 0 centers the pair in the
+// button, 1 pushes it left with BOTAO_PAD_X (list rows, like the poster's
+// menu, where the labels have to align with each other).
 void botao_pilula(GfxRect r, const char *rotulo, const char *icone,
                   float foco, int primario, int alinhar, float a);
 
-// So a SUPERFICIE do primario (luz + preenchimento repouso->realce), para uma
-// linha que leva mais que icone e rotulo — a do amigo, com a foto dele. Devolve
-// a cor do texto em 0..255 para ESSE foco: a tinta do realce a partir de 0,5,
-// o 235 de repouso antes. Assim a linha custom e a pilula nunca divergem.
+// Only the primary's SURFACE (light + fill rest->highlight), for a
+// row that carries more than icon and label — the friend's, with their photo. Returns
+// the text color in 0..255 for THIS focus: the highlight's ink from 0.5,
+// the resting 235 before. That way the custom row and the pill never diverge.
 int  botao_superficie(GfxRect r, float foco, float a);
 
-// Botao redondo so com icone. `r` e o quadrado do disco.
+// Round button with icon only. `r` is the disc's square.
 void botao_disco(GfxRect r, const char *icone, float foco, float a);
 
-// So a luz difusa por tras de um botao em foco, para quem ja tem a pilula
-// desenhada de outro jeito (o Play de detail.c, que cresce no foco).
+// Only the diffuse light behind a focused button, for whoever already has the pill
+// drawn in another way (the Play in detail.c, which grows on focus).
 void botao_luz(GfxRect r, float foco, float a);
 
 #endif

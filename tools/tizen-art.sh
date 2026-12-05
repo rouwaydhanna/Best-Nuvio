@@ -1,38 +1,38 @@
 #!/bin/bash
-# Monta, num diretorio temporario, o SUBCONJUNTO da arte que pode ser
-# distribuido — e so ele. Imprime o caminho no stdout, para tools/tizen.sh
-# passar em --preload-file.
+# Assembles, in a temporary directory, the SUBSET of the art that can be
+# distributed — and only it. Prints the path on stdout, for tools/tizen.sh
+# to pass in --preload-file.
 #
-# POR QUE ESCOLHER EM VEZ DE LEVAR TUDO. deploy/app/art tem 236 MB, e a maior
-# parte NAO E ASSET DO APP: e o acervo de quem empacotou.
+# WHY CHOOSE INSTEAD OF TAKING EVERYTHING. deploy/app/art is 236 MB, and most of it
+# IS NOT APP ASSETS: it is the collection of whoever packaged.
 #
-#   collections/   165 MB, 3197 arquivos  -> o catalogo CURADO do dono do build.
-#                                            Quem instalasse veria a colecao de
-#                                            outra pessoa como se fosse sua. Ja
-#                                            e pendencia conhecida do .ipk da LG.
-#   cache/          18 MB                 -> poster baixado da rede, descartavel
-#                                            por construcao; o tex_cache rebaixa.
-#   catalogo-rede.bin 1,7 MB              -> retrato do catalogo pessoal. Cada
-#                                            fileira leva a `base` do addon, e
-#                                            no Xperience o JWT viaja DENTRO do
-#                                            caminho: e credencial, com extensao
-#                                            que nao parece. Hoje ele nasce em
-#                                            dados_dir() (/nuvio, IDBFS) e nao
-#                                            mais aqui, mas uma copia antiga do
-#                                            deploy/ ainda o tem no lugar velho.
-#   *.txt                                 -> CREDENCIAL DE PESSOA (trakt, tmdb,
-#                                            mdblist) e ajustes. Nunca.
+#   collections/   165 MB, 3197 files  -> the CURATED catalog of the build's owner.
+#                                         Whoever installed would see someone
+#                                         else's collection as if it were theirs. It is
+#                                         already a known pending item of the LG .ipk.
+#   cache/          18 MB              -> poster downloaded from the network, disposable
+#                                         by construction; tex_cache downscales.
+#   catalogo-rede.bin 1.7 MB           -> snapshot of the personal catalog. Each
+#                                         row carries the addon's `base`, and
+#                                         on Xperience the JWT travels INSIDE the
+#                                         path: it is a credential, with an extension
+#                                         that doesn't look like one. Today it is born in
+#                                         dados_dir() (/nuvio, IDBFS) and no
+#                                         longer here, but an old copy of
+#                                         deploy/ still has it in the old place.
+#   *.txt                              -> A PERSON'S CREDENTIAL (trakt, tmdb,
+#                                         mdblist) and settings. Never.
 #
-# O que sobra e o que o app precisa para nao nascer sem cara:
-#   icones/ badges/ marcas/ prov/  532 KB  -> cromo da interface. Sem icones/ a
-#                                             interface fica sem icone nenhum.
-#   *.jpg da raiz                  8,1 MB  -> os backdrops da home. Sem eles o
-#                                             log diz "home: nenhum backdrop".
-#   editorial/ logo/ poster/        12 MB  -> arte curada das fileiras.
-#   cinematic/                      24 MB  -> herois curados opcionais. Nao e
-#                                             usado pelo seletor de fonte real
-#                                             do hero e continua fora do pacote
-#                                             padrao.
+# What is left is what the app needs so as not to be born faceless:
+#   icones/ badges/ marcas/ prov/  532 KB  -> interface chrome. Without icones/ the
+#                                             interface has no icons at all.
+#   *.jpg in the root              8.1 MB  -> the home backdrops. Without them the log
+#                                             says "home: nenhum backdrop".
+#   editorial/ logo/ poster/        12 MB  -> curated art for the rows.
+#   cinematic/                      24 MB  -> optional curated heroes. Not
+#                                             used by the hero's real source
+#                                             selector and stays out of the
+#                                             default package.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -45,23 +45,23 @@ mkdir -p "$DESTINO"
 for d in icones badges marcas prov editorial logo poster ep elenco; do
   [ -d "$ORIGEM/$d" ] && cp -R "$ORIGEM/$d" "$DESTINO/"
 done
-# Backdrops da home: os .jpg numerados na raiz.
+# Home backdrops: the numbered .jpg files in the root.
 cp "$ORIGEM"/*.jpg "$DESTINO"/ 2>/dev/null || true
 [ "${NUVIO_ARTE_CINEMATIC:-0}" = "1" ] && [ -d "$ORIGEM/cinematic" ] && cp -R "$ORIGEM/cinematic" "$DESTINO/"
 
-# WEBP VIRA PNG, porque o alvo Tizen NAO SABE LER WEBP.
+# WEBP BECOMES PNG, because the Tizen target CANNOT READ WEBP.
 #
-# O Emscripten nao tem port de libwebp: pedir -sSDL2_IMAGE_FORMATS com "webp"
-# COMPILA a intencao e falha no meio do build do proprio SDL_image
-# ("webp/decode.h file not found"). E sem o formato o arquivo esta no pacote e
-# o app recusa em silencio, com o log dizendo "decode falhou (Unsupported image
-# format)" — nao "No such file". Sao os 41 selos de badges/ (p-netflix, r-4k,
-# a-dtshdma, co-x265...), ou seja, TODOS eles.
+# Emscripten has no libwebp port: asking for -sSDL2_IMAGE_FORMATS with "webp"
+# COMPILES the intent and fails midway through SDL_image's own build
+# ("webp/decode.h file not found"). And without the format the file is in the package and
+# the app silently refuses it, with the log saying "decode falhou (Unsupported image
+# format)" — not "No such file". These are the 41 badges in badges/ (p-netflix, r-4k,
+# a-dtshdma, co-x265...), that is, ALL of them.
 #
-# Converter no estagio, e nao no repositorio: deploy/app/art continua como esta
-# para os alvos LG e Mac, que leem webp sem problema. O nome do arquivo sai do
-# campo "image" de badges/index.json, entao trocar a extensao la fecha o
-# circuito sem mexer em uma linha de C (ver src/badges.c:63).
+# Convert at the stage, not in the repository: deploy/app/art stays as it is
+# for the LG and Mac targets, which read webp with no problem. The file name comes from the
+# "image" field of badges/index.json, so changing the extension there closes the
+# circuit without touching a line of C (see src/badges.c:63).
 if find "$DESTINO" -name '*.webp' | grep -q .; then
   command -v sips >/dev/null || { echo "tizen-art.sh: sips ausente, nao da para converter webp" >&2; exit 1; }
   N=0
@@ -70,21 +70,21 @@ if find "$DESTINO" -name '*.webp' | grep -q .; then
       echo "tizen-art.sh: falhou convertendo $w" >&2; exit 1; }
     rm -f "$w"; N=$((N+1))
   done
-  # O indice aponta para os nomes antigos; sem isto o app procura .webp que nao
-  # existe mais e troca um defeito silencioso por outro.
+  # The index points to the old names; without this the app looks for .webp that no longer
+  # exists and swaps one silent defect for another.
   [ -f "$DESTINO/badges/index.json" ] && sed -i '' 's/\.webp"/.png"/g' "$DESTINO/badges/index.json"
   echo "tizen-art.sh: $N webp convertidos para png" >&2
 fi
 
-# CONFERE QUE NADA DE PESSOA ENTROU. Nao e paranoia: o .ipk ja saiu uma vez com
-# art/trakt.txt dentro, entregando o token do dono a quem instalasse. A checagem
-# vale mais que a intencao de quem editar este script depois.
+# CHECKS THAT NOTHING PERSONAL GOT IN. It is not paranoia: the .ipk once went out with
+# art/trakt.txt inside, handing the owner's token to whoever installed. The check
+# is worth more than the intention of whoever edits this script later.
 #
-# *.tmp entrou na varredura junto com *.bin: cat_gravar_cache escreve num
-# temporario e so entao renomeia, e uma escrita interrompida deixa para tras um
-# catalogo-rede.bin.tmp que ja tem as fileiras dentro — mesma credencial, outra
-# extensao. "Outra extensao" e exatamente como collections.json passou pela
-# lista de .txt do .ipk uma vez.
+# *.tmp went into the sweep along with *.bin: cat_gravar_cache writes to a
+# temporary and only then renames, and an interrupted write leaves behind a
+# catalogo-rede.bin.tmp that already has the rows inside — same credential, another
+# extension. "Another extension" is exactly how collections.json got past the
+# .ipk's .txt list once.
 if find "$DESTINO" \( -name '*.txt' -o -name '*.bin' -o -name '*.tmp' \) | grep -q .; then
   echo "tizen-art.sh: ARQUIVO DE CREDENCIAL OU CATALOGO no estagio — abortado" >&2
   find "$DESTINO" \( -name '*.txt' -o -name '*.bin' -o -name '*.tmp' \) >&2
@@ -95,12 +95,12 @@ if [ -d "$DESTINO/collections" ] || [ -d "$DESTINO/cache" ]; then
   exit 1
 fi
 
-# A UNICA EXCECAO A "NENHUM .txt", e ela entra DEPOIS da conferencia de
-# proposito: addons-recomendados.txt e a lista curada que o guia mostra em
-# "Sugestoes" — conteudo de pacote, nao de pessoa, com a regra de nunca conter
-# URL com chave escrita no proprio cabecalho. Sem ele o guia Samsung abria a
-# secao vazia (o 1.2.0 quase saiu assim). Se um dia esta linha for
-# generalizada para "*.txt", o trakt.txt do dono volta a viajar no .wgt.
+# THE ONLY EXCEPTION TO "NO .txt", and it goes in AFTER the check on
+# purpose: addons-recomendados.txt is the curated list the guide shows in
+# "Sugestoes" — package content, not a person's, with the rule of never containing a
+# URL with a key written in its own header. Without it the Samsung guide opened the
+# section empty (1.2.0 almost went out like that). If this line is ever
+# generalized to "*.txt", the owner's trakt.txt goes back to traveling in the .wgt.
 cp "$ORIGEM/addons-recomendados.txt" "$DESTINO/" 2>/dev/null || true
 
 echo "tizen-art.sh: $(du -sh "$DESTINO" | cut -f1) em $DESTINO" >&2

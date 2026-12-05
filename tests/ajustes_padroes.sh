@@ -1,5 +1,5 @@
 #!/bin/bash
-# Padroes de fabrica de ajustes.c (vetor posicional `valor[]`). Ver o .c.
+# Factory defaults of ajustes.c (positional vector `valor[]`). See the .c.
 #
 #   bash tests/ajustes_padroes.sh
 set -eu

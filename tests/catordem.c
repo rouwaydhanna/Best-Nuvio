@@ -1,13 +1,14 @@
-// A ordem das fileiras da home vinda da conta chega com o sentido certo?
+// Does the home row order coming from the account arrive the right way round?
 //
-// Este teste existe porque TODO defeito desta area e mudo. Uma ordem que nao e
-// aplicada nao da erro: a pessoa so acha que a TV ignora o que ela arrumou no
-// app web. E o defeito oposto e pior — aplicar a ordem remota CRUA remove os
-// catalogos que passaram a existir depois de ela ter sido gravada, e o sintoma
-// medido na OLED65C9 foi `{"localItems":54,"remoteItems":43}` em todo boot, com
-// a home reescrita e reinvalidada sem nunca convergir.
+// This test exists because EVERY defect in this area is silent. An order that
+// isn't applied gives no error: the person just thinks the TV ignores what they
+// arranged in the web app. And the opposite defect is worse — applying the raw
+// remote order removes the catalogs that came to exist after it was saved, and
+// the symptom measured on the OLED65C9 was `{"localItems":54,"remoteItems":43}`
+// on every boot, with the home rewritten and reinvalidated without ever
+// converging.
 //
-// Os casos abaixo sao o contrato do Anexo C1, na ordem em que ele o descreve.
+// The cases below are the Annex C1 contract, in the order it describes it.
 #include <stdio.h>
 #include <string.h>
 #include "catordem.h"
@@ -28,9 +29,9 @@ static void confereTexto(const char *o_que, const char *obtido, const char *espe
   if (!ok) falhas++;
 }
 
-// A uniao como a descoberta a aplica: chaves locais na ordem em que ja estavam,
-// devolvidas na ordem final. Escreve o resultado como "a,b,c" para poder ser
-// comparado de uma vez — meia ordem certa nao e ordem certa.
+// The union as discovery applies it: local keys in the order they already
+// were, returned in the final order. Writes the result as "a,b,c" so it can be
+// compared at once — half a right order is not a right order.
 static void unir(const char *const *locais, int n, char *dst, size_t tam) {
   int saida[16], q, i;
   size_t k = 0;
@@ -43,16 +44,16 @@ static void unir(const char *const *locais, int n, char *dst, size_t tam) {
 int main(void) {
   char linha[400];
 
-  // Tres catalogos que este aparelho realmente tem, na ordem em que os addons
-  // os declararam. "cinemeta_movie_top" e o que a conta NAO conhece: ele foi
-  // instalado depois de a ordem ter sido gravada.
+  // Three catalogs this device really has, in the order the addons declared
+  // them. "cinemeta_movie_top" is the one the account does NOT know: it was
+  // installed after the order was saved.
   static const char *LOCAIS[3] = {
     "xperience_movie_foryou", "cinemeta_movie_top", "cinemeta_series_trending"
   };
 
   printf("formato moderno (items[]):\n");
-  // `order` fora de ordem no array de proposito: quem manda e o campo, nao a
-  // posicao. E o `type` vem em MAIUSCULA, que o web normaliza.
+  // `order` deliberately out of order in the array: the field rules, not the
+  // position. And `type` comes in UPPERCASE, which the web normalizes.
   confere("resposta com ordem nova muda o estado", catordem_ler(
     "[{\"settings_json\":{\"items\":["
     "{\"addon_id\":\"cinemeta\",\"type\":\"SERIES\",\"catalog_id\":\"trending\",\"order\":1},"
@@ -110,9 +111,10 @@ int main(void) {
 
   printf("\nformato legado (arrays de chaves soltas):\n");
   catordem_esquecer();
-  // `home_catalog_order` e o SEGUNDO nome da lista: o primeiro nao esta aqui, e
-  // o leitor tem de cair nele em vez de desistir. A chave de DESATIVAR e a
-  // longa, com base e nome — a mesma que o web grava pela tela de ajustes.
+  // `home_catalog_order` is the list's SECOND name: the first isn't here, and
+  // the reader has to fall back to it instead of giving up. The DISABLE key is
+  // the long one, with base and name — the same one the web writes from the
+  // settings screen.
   confere("blob legado e aceito", catordem_ler(
     "[{\"settings_json\":{"
     "\"home_catalog_order\":[\"cinemeta_series_trending\",\"xperience_movie_foryou\"],"
@@ -129,8 +131,8 @@ int main(void) {
           catordem_oculta("cinemeta_movie_top", ""), 0);
 
   printf("\nresposta vazia NAO destroi a ordem local:\n");
-  // O caso que apaga a home de alguem. Blob sem ordem nenhuma e "a pessoa nunca
-  // configurou", nao "a pessoa apagou tudo".
+  // The case that wipes someone's home. A blob with no order at all means "the
+  // person never configured it", not "the person deleted everything".
   confere("blob sem ordem nao muda nada", catordem_ler("[{\"settings_json\":{}}]"), 0);
   confere("a ordem anterior continua de pe", catordem_n(), 2);
   confere("resposta vazia da RPC nao muda nada", catordem_ler("[]"), 0);

@@ -1,53 +1,55 @@
-// Texto: SDL_ttf rasteriza para textura, com cache por (fonte,tamanho,string).
-// Sem cache, cada quadro rasterizaria os mesmos titulos de fileira de novo —
-// rasterizacao de texto e cara e o conteudo aqui muda pouco.
+// Text: SDL_ttf rasterizes to a texture, with a cache by (font,size,string).
+// Without a cache, each frame would rasterize the same row titles again —
+// text rasterization is expensive and the content here changes little.
 #ifndef NV_TEXT_H
 #define NV_TEXT_H
 #include "gl_compat.h"
 
-// Escala do tvOS. Cada estilo carrega tamanho E peso: no aparelho a diferenca
-// entre um titulo e um subtitulo vem tanto do peso quanto do corpo, e usar um
-// peso so achata a hierarquia inteira — foi o que deixava a tela com cara de
-// "tudo do mesmo tamanho, uns maiores".
+// tvOS scale. Each style carries size AND weight: on the device the difference
+// between a title and a subtitle comes from the weight as much as from the size,
+// and using a single weight flattens the whole hierarchy — it is what made the
+// screen look "everything the same size, some bigger".
 typedef enum {
   TXT_TITULO1, TXT_TITULO2, TXT_TITULO3, TXT_HEADLINE,
   TXT_BODY, TXT_CALLOUT, TXT_CAPTION, TXT_CAPTION2, TXT_MINI,
-  // Os dois do player vem do app web, nao da escala do tvOS. Ficam no FIM do
-  // enum de proposito: a tabela ESTILOS em text.c e indexada por esta ordem, e
-  // inserir no meio desloca todos os estilos seguintes em silencio.
+  // The two player ones come from the web app, not from the tvOS scale. They stay
+  // at the END of the enum on purpose: the ESTILOS table in text.c is indexed by
+  // this order, and inserting in the middle silently shifts all the following
+  // styles.
   TXT_PLR_TITULO, TXT_PLR_CORPO, TXT_ROW_TITULO, TXT_HERO_SEC,
-  // Tela de DETALHE, medidos no app web. Nao reaproveitam nenhum estilo do
-  // tvOS porque nenhum bate: a sinopse la e 26/400 e o TXT_CAPTION daqui e
-  // 22/400 — quatro pixels que mudam quantas linhas cabem no bloco.
+  // DETAIL screen, measured on the web app. They do not reuse any tvOS style
+  // because none matches: the synopsis there is 26/400 and TXT_CAPTION here is
+  // 22/400 — four pixels that change how many lines fit in the block.
   TXT_DET_BOTAO,   // .series-primary-btn      25 / 600
   TXT_DET_META,    // .series-detail-support   25 / 400
   TXT_DET_SIN,     // .series-detail-description 26 / 400
   TXT_DET_META2,   // .detail-meta-row.secondary 23 / 400
-  // Linha de meta do HERO: 21 / 500, rgb(179,179,179). Nao e o TXT_CAPTION
-  // (22/400) nem o TXT_CALLOUT (28/500) — um erra o peso, o outro o corpo, e a
-  // linha ficava ou apagada demais ou grossa demais contra a arte.
+  // HERO meta line: 21 / 500, rgb(179,179,179). It is not TXT_CAPTION
+  // (22/400) nor TXT_CALLOUT (28/500) — one gets the weight wrong, the other the
+  // size, and the line ended up either too faded or too heavy against the art.
   TXT_HERO_META,
-  // Sinopse do hero: .home-hero-description, 22/400 branco cheio. O TXT_CAPTION
-  // tem o mesmo corpo mas e cinza — a cor vem de quem desenha, o estilo nao.
+  // Hero synopsis: .home-hero-description, 22/400 solid white. TXT_CAPTION has
+  // the same size but is gray — the color comes from whoever draws, the style
+  // does not.
   TXT_HERO_SIN,
-  // Canto superior do PLAYER, do bloco #playerUiRoot do web:
+  // Top corner of the PLAYER, from the web's #playerUiRoot block:
   //   .player-clock          26 / 600
   //   .player-ends-at        20 / 400
   //   .player-parental-label 22 / 600
-  //   .player-parental-severity e .player-parental-separator 22 / 400
+  //   .player-parental-severity and .player-parental-separator 22 / 400
   TXT_PG_RELOGIO, TXT_PG_FIM, TXT_PG_ROTULO, TXT_PG_GRAV,
   TXT_PAINEL_TITULO, TXT_PAINEL_ITEM,
   TXT_CW_TITULO, TXT_CW_META, TXT_CW_BADGE,
   TXT_RANK,
-  // Legenda externa: 50%..200%, em passos de 10. O firmware da C9 oferece
-  // apenas cinco degraus; estas fontes pertencem ao overlay do proprio app.
+  // External subtitle: 50%..200%, in steps of 10. The C9 firmware offers only
+  // five steps; these fonts belong to the app's own overlay.
   TXT_LEG_50, TXT_LEG_60, TXT_LEG_70, TXT_LEG_80,
   TXT_LEG_90, TXT_LEG_100, TXT_LEG_110, TXT_LEG_120,
   TXT_LEG_130, TXT_LEG_140, TXT_LEG_150, TXT_LEG_160,
   TXT_LEG_170, TXT_LEG_180, TXT_LEG_190, TXT_LEG_200,
-  // Roboto Condensed nas superficies de conteudo: Home, detalhes, colecoes,
-  // Explorar, Biblioteca e Agenda. IDs proprios impedem que a fonte dos
-  // menus altere esses textos ou reutilize texturas do cache com outra face.
+  // Roboto Condensed on the content surfaces: Home, details, collections,
+  // Explore, Library and Schedule. Own IDs prevent the menus' font from
+  // altering these texts or reusing cache textures with another face.
   TXT_COND_TITULO1, TXT_COND_TITULO2, TXT_COND_TITULO3,
   TXT_COND_HEADLINE, TXT_COND_CALLOUT, TXT_COND_CAPTION,
   TXT_COND_CAPTION2, TXT_COND_MINI, TXT_COND_PLR_CORPO,
@@ -61,9 +63,9 @@ typedef enum {
 
 typedef struct { GLuint tex; int w, h; } TxtLinha;
 
-// Familias alternativas usadas SOMENTE pelo renderer de legenda externa.
-// O valor historico INTER identifica a fonte principal da interface, que agora
-// pode ser Inter, DM Sans ou Open Sans; a escolha da legenda segue separada.
+// Alternative families used ONLY by the external subtitle renderer.
+// The historical value INTER identifies the interface's main font, which can now
+// be Inter, DM Sans or Open Sans; the subtitle choice remains separate.
 typedef enum {
   TXT_FAMILIA_INTER = 0,
   TXT_FAMILIA_LG,
@@ -74,68 +76,70 @@ typedef enum {
 
 extern const char *const TXT_FAMILIAS_PT[TXT_FAMILIA_N];
 
-// Instrumentacao: quantas linhas foram RASTERIZADAS (nao vieram do cache) no
-// quadro e quanto tempo isso custou. Rasterizar texto e a operacao mais cara
-// que acontece dentro de um quadro, e sem contador nao da para saber se um
-// jank veio dai ou do upload de textura.
+// Instrumentation: how many lines were RASTERIZED (did not come from the cache)
+// in the frame and how long that cost. Rasterizing text is the most expensive
+// operation that happens inside a frame, and without a counter there is no way
+// to know whether a jank came from there or from the texture upload.
 extern int    txt_rasterizadas;
-// Despejos do cache de linhas. Diferente de zero com a tela parada = a tabela
-// nao cabe no que a tela desenha, e o texto pisca.
+// Evictions from the line cache. Nonzero with the screen still = the table does
+// not fit what the screen draws, and the text flickers.
 extern int    txt_despejos;
 extern double txt_ms;
 
-// `dirRecursos` e a pasta que contem fonts/. No aparelho e a pasta do app; no
-// Mac, a pasta do pacote — sem esse parametro a fonte so era procurada ao lado
-// do executavel, e rodar local caia direto no fallback.
-// `escala` e a razao entre o buffer e o canvas de layout (2 numa TV 4K, 1 em
-// 1080p). As fontes sao abertas nesse tamanho e a linha devolvida continua
-// medindo em unidades de layout — ver text.c.
+// `dirRecursos` is the folder that contains fonts/. On the device it is the
+// app's folder; on the Mac, the package's folder — without this parameter the
+// font was only searched next to the executable, and running locally fell
+// straight to the fallback.
+// `escala` is the ratio between the buffer and the layout canvas (2 on a 4K TV,
+// 1 at 1080p). The fonts are opened at that size and the returned line still
+// measures in layout units — see text.c.
 int  txt_iniciar(const char *dirRecursos, float escala);
 void txt_encerrar(void);
-// 0 Inter Display (mostrada como Inter), 1 DM Sans, 2 Open Sans.
-// Antes de txt_iniciar escolhe a fonte de
-// arranque; depois troca as faces e invalida as linhas ja rasterizadas.
-// Retorna 0 se os arquivos da familia escolhida nao puderem ser abertos.
+// 0 Inter Display (shown as Inter), 1 DM Sans, 2 Open Sans.
+// Before txt_iniciar it chooses the startup font; afterwards
+// it swaps the faces and invalidates the already-rasterized lines.
+// Returns 0 if the chosen family's files cannot be opened.
 int  txt_definir_fonte_app(int escolha);
 
-// Devolve linha cacheada. Cor em 0..255. Nunca devolve NULL; em falha, w/h = 0.
-// Zera o orcamento de rasterizacao do quadro. Chamar uma vez por quadro, antes
-// de desenhar; sem isso o orcamento se esgota e o texto some.
+// Returns a cached line. Color in 0..255. Never returns NULL; on failure, w/h = 0.
+// Resets the frame's rasterization budget. Call once per frame, before drawing;
+// without it the budget runs out and the text vanishes.
 void txt_novo_quadro(void);
-// Descarta texturas de linhas nao usadas recentemente; util antes de abrir
-// paineis durante o video, quando a Home ja nao esta visivel.
+// Discards textures of lines not recently used; useful before opening panels
+// during the video, when the Home is no longer visible.
 void txt_podar_inativas(unsigned quadros);
 
 TxtLinha txt_linha(TxtEstilo estilo, const char *s, int r, int g, int b, int a);
 
-// Igual a txt_linha, mas escolhe uma das familias seguras para a legenda. Se a
-// fonte do sistema nao existir (por exemplo na previa do Mac), cai na Inter
-// embarcada e registra o fallback uma vez no log.
+// Same as txt_linha, but picks one of the safe families for the subtitle. If the
+// system font does not exist (for example in the Mac preview), it falls back to
+// the embedded Inter and logs the fallback once.
 TxtLinha txt_linha_familia(TxtEstilo estilo, const char *s, int r, int g,
                            int b, int a, TxtFamilia familia);
 
-// Linha que NUNCA passa de `maxW`: corta por palavra (ou por caractere, se uma
-// palavra so ja estourar) e fecha com "…". Conteudo que vem de fora (nome de
-// addon, genero do TMDB) nao tem comprimento garantido, e sem corte ele invade
-// a coluna vizinha — foi o que apareceu no Top 10 e na folha de faixas.
+// A line that NEVER exceeds `maxW`: cuts by word (or by character, if a single
+// word already overflows) and closes with "…". Content that comes from outside
+// (addon name, TMDB genre) has no guaranteed length, and without a cut it
+// invades the neighboring column — which is what showed up in the Top 10 and in
+// the tracks sheet.
 TxtLinha txt_linha_corta(TxtEstilo estilo, const char *s, int r, int g, int b,
                          int a, float maxW);
 TxtLinha txt_linha_corta_familia(TxtEstilo estilo, const char *s, int r, int g,
                                  int b, int a, float maxW, TxtFamilia familia);
 
-// ENFASE para as legendas. Netflix Sans usa Regular ou Medium de verdade;
-// apenas o italico continua sintetico, pois nao ha face italica no pacote.
+// EMPHASIS for subtitles. Netflix Sans uses real Regular or Medium; only the
+// italic is still synthetic, since there is no italic face in the package.
 #define TXT_ENF_NEGRITO 1
 #define TXT_ENF_ITALICO 2
 TxtLinha txt_linha_corta_enfase(TxtEstilo estilo, const char *s, int r, int g,
                                 int b, int a, float maxW, TxtFamilia familia,
                                 int enfase);
-// Text-shadow do overlay HTML do Enhanced: 0/1/2, 0/3/6 e 0/6/12.
-// A textura inclui margem de 20 px; desenhar em (x-20,y-20).
+// Text-shadow of the Enhanced HTML overlay: 0/1/2, 0/3/6 and 0/6/12.
+// The texture includes a 20 px margin; draw at (x-20,y-20).
 TxtLinha txt_linha_sombra_enfase(TxtEstilo estilo, const char *s, float maxW,
                                  TxtFamilia familia, int enfase);
-// Mede uma linha sem rasterizar ou ocupar o cache; usado para quebrar legendas
-// longas na largura do overlay, como o white-space: pre-wrap do app web.
+// Measures a line without rasterizing or taking up the cache; used to break long
+// subtitles at the overlay's width, like the web app's white-space: pre-wrap.
 float txt_medir_enfase(TxtEstilo estilo, const char *s, TxtFamilia familia,
                         int enfase);
 
@@ -143,23 +147,23 @@ float txt_medir_enfase(TxtEstilo estilo, const char *s, TxtFamilia familia,
 void txt_desenhar(TxtLinha l, float x, float y);
 void txt_desenhar_alpha(TxtLinha l, float x, float y, float alpha);
 
-// Desenha com ESPACAMENTO entre letras (tracking) e devolve a largura total.
-// SDL_ttf nao tem tracking, e o titulo da pagina do tvOS depende dele: sem o
-// espacamento largo o mesmo texto em maiusculas fica com cara de grito, nao de
-// cabecalho. Passe x = -1 para so medir, sem desenhar.
+// Draws with SPACING between letters (tracking) and returns the total width.
+// SDL_ttf has no tracking, and the tvOS page title depends on it: without the
+// wide spacing the same text in capitals looks like shouting, not like a
+// header. Pass x = -1 to only measure, without drawing.
 float txt_tracking(TxtEstilo estilo, const char *s, int r, int g, int b,
                    float x, float y, float alpha, float tracking);
 
-// Desenha texto QUEBRADO em linhas que cabem em `larg`, devolvendo a altura
-// usada. Sem isso, qualquer texto de tamanho variavel (sinopse de episodio,
-// nome de titulo) vaza para a coluna vizinha — nao existe "escrever curto o
-// suficiente" quando o conteudo vem de fora.
+// Draws text BROKEN into lines that fit in `larg`, returning the height used.
+// Without this, any variable-size text (episode synopsis, title name) leaks into
+// the neighboring column — there is no "write short enough" when the content
+// comes from outside.
 float txt_bloco(TxtEstilo estilo, const char *s, int r, int g, int b,
                 float x, float y, float larg, float leading, float alpha, int maxLinhas);
 
-// Mesmo bloco, mas ALINHADO A DIREITA: cada linha termina em `xDir`. Os
-// creditos do canto inferior direito precisam disso — alinhados a esquerda,
-// eles ficam com a borda picotada contra a margem do cartao.
+// Same block, but RIGHT-ALIGNED: each line ends at `xDir`. The credits in the
+// bottom right corner need this — left-aligned, they end up with a ragged edge
+// against the card's margin.
 float txt_bloco_dir(TxtEstilo estilo, const char *s, int r, int g, int b,
                     float xDir, float y, float larg, float leading,
                     float alpha, int maxLinhas);

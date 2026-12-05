@@ -1,156 +1,160 @@
-// GIF ANIMADO nas capas de colecao.
+// ANIMATED GIF on the collection covers.
 //
-// As colecoes que vem do PACOTE animam por uma sequencia de JPEG numerado
-// (folder->frames + frameDir/001.jpg), tocada a ~15 fps em home.c. As que vem
-// da CONTA entregam um GIF, e ai a animacao nao acontecia: o app manda todo
-// arquivo para um decodificador que devolve UM quadro, entao a capa virava a
-// primeira imagem parada. E o issue #29.
+// The collections that come from the PACKAGE animate through a numbered JPEG
+// sequence (folder->frames + frameDir/001.jpg), played at ~15 fps in home.c.
+// The ones that come from the ACCOUNT deliver a GIF, and there the animation
+// did not happen: the app sends every file to a decoder that returns ONE
+// frame, so the cover became the first still image. That is issue #29.
 //
-// ONDE ANIMA E ONDE NAO ANIMA, e o porque:
+// WHERE IT ANIMATES AND WHERE IT DOES NOT, and why:
 //
-//   Tizen  — anima, e desde a 1.4.7 o GIF e decodificado AQUI, em C: LZW,
-//            paleta, descarte e reducao ao tamanho do card num fio proprio
-//            (gif_fio_*). O navegador nao decodifica quadro nenhum; o fio
-//            principal so sobe as linhas que mudaram para a textura. Ver a
-//            nota "por que nativo" em gif.c (#84).
+//   Tizen  — animates, and since 1.4.7 the GIF is decoded HERE, in C: LZW,
+//            palette, disposal and reduction to the card size on its own
+//            thread (gif_fio_*). The browser decodes no frame at all; the
+//            main thread only uploads the rows that changed to the texture.
+//            See the "why native" note in gif.c (#84).
 //
-//   webOS  — NAO anima, e devolve 0. O decodificador daqui compila e roda no
-//            LG (e o mesmo C, testado no Mac), mas ligar a animacao la e outra
-//            mudanca, nao medida no aparelho: gif_pode_animar segue 0 e o
-//            chamador desenha a capa parada, como sempre.
+//   webOS  — does NOT animate, and returns 0. The decoder here compiles and
+//            runs on the LG (it is the same C, tested on the Mac), but turning
+//            the animation on there is another change, not measured on the
+//            device: gif_pode_animar stays 0 and the caller draws the still
+//            cover, as always.
 #ifndef NV_GIF_H
 #define NV_GIF_H
 #include <stddef.h>
 #include "gl_compat.h"
 
-// ESTE APARELHO ANIMA GIF? 0 no webOS e no Mac; no Tizen, 1 quando o
-// orcamento abaixo nao e zero (TV de 1 GB: 0, fica a foto parada). Existe para
-// quem CHAMA nao pagar nada onde a resposta e nao: sem ela, o cartaz em foco
-// pediria o download do GIF a cada foco, para gif_textura devolver 0 no fim —
-// banda e espaco de cache gastos num arquivo que nunca vai ser desenhado.
+// DOES THIS DEVICE ANIMATE GIF? 0 on webOS and Mac; on Tizen, 1 when the
+// budget below is not zero (1 GB TV: 0, the still photo stays). It exists so
+// the CALLER pays nothing where the answer is no: without it, the focused
+// poster would request the GIF download on every focus, only for gif_textura
+// to return 0 in the end — bandwidth and cache space spent on a file that
+// will never be drawn.
 int gif_pode_animar(void);
 
-// ORCAMENTO DE ANIMACAO POR RAM (24/09/2026, TV de 1 GB que morria na tela de
-// perfis e na home). O custo de um GIF e o que ele decodifica por volta:
-// quadros x tela logica x 4 bytes (gif_custo) — o que o decodificador compoe
-// por volta. `memGB` e o
-// navigator.deviceMemory (0 = o navegador nao disse). Devolve bytes; 0 = nao
-// anima; GIF_SEM_TETO = sem limite (o comportamento de antes). A tabela, e de
-// onde veio cada numero, esta em gif.c. Aritmetica pura: testada no Mac.
+// ANIMATION BUDGET BY RAM (24/09/2026, 1 GB TV that died on the profile
+// screen and on the home). The cost of a GIF is what it decodes per lap:
+// frames x logical screen x 4 bytes (gif_custo) — what the decoder composes
+// per lap. `memGB` is
+// navigator.deviceMemory (0 = the browser did not say). Returns bytes; 0 = does not
+// animate; GIF_SEM_TETO = no limit (the previous behavior). The table, and
+// where each number came from, is in gif.c. Pure arithmetic: tested on the Mac.
 #define GIF_SEM_TETO ((size_t)-1)
 size_t gif_orcamento_para(double memGB);
 size_t gif_custo(int quadros, int telaW, int telaH);
 
-// Chamar UMA VEZ POR QUADRO de tela (main.c). Solta a animacao corrente
-// quando ninguem pediu gif_textura ha mais de NV_GIF_OCIOSO_MS: e o que
-// termina o fio de decode e libera o arquivo e os buffers quando a
-// tela de perfis fecha ou o foco sai do cartaz — antes disso eles ficavam
-// presos ate o PROXIMO GIF. Fora do Tizen nao faz nada.
+// Call ONCE PER SCREEN FRAME (main.c). Releases the current animation
+// when nobody has requested gif_textura for more than NV_GIF_OCIOSO_MS: it is
+// what ends the decode thread and frees the file and the buffers when the
+// profile screen closes or the focus leaves the poster — before this they stayed
+// held until the NEXT GIF. Outside Tizen it does nothing.
 void gif_ocioso(void);
 
-// O arquivo e um GIF com MAIS DE UM quadro? Le so a estrutura de blocos, que e
-// toda prefixada por tamanho — nao decodifica pixel nenhum.
+// Is the file a GIF with MORE THAN ONE frame? Reads only the block structure,
+// which is all prefixed by size — it decodes no pixel.
 int gif_animado(const char *caminho);
 
-// UM QUADRO LOCALIZADO NO ARQUIVO, sem nenhum pixel decodificado.
+// ONE FRAME LOCATED IN THE FILE, with no pixel decoded.
 //
-// `descarte` e o metodo de descarte do GIF (campo do Graphic Control
-// Extension), e ele decide o que sobra na tela ANTES do proximo quadro ser
-// desenhado por cima:
-//   0/1 = deixa como esta   2 = limpa a area deste quadro   3 = volta ao estado anterior
-// Sem honrar isso, GIF de quadro parcial (que e a maioria dos GIF animados,
-// porque so a parte que muda vai em cada quadro) vira sujeira acumulada.
+// `descarte` is the GIF disposal method (a field of the Graphic Control
+// Extension), and it decides what remains on screen BEFORE the next frame is
+// drawn over it:
+//   0/1 = leave as is   2 = clear this frame's area   3 = go back to the previous state
+// Without honoring it, partial-frame GIFs (which are most animated GIFs,
+// because only the part that changes goes in each frame) turn into
+// accumulated dirt.
 typedef struct {
-  int atraso;                 // ms que este quadro fica na tela
+  int atraso;                 // ms this frame stays on screen
   int descarte;               // 0..3, ver acima
-  int esq, topo, larg, alt;   // retangulo deste quadro dentro da tela logica
-  // Faixas de BYTES no arquivo original. Uso do decodificador; nao interpretar.
+  int esq, topo, larg, alt;   // rectangle of this frame inside the logical screen
+  // BYTE ranges in the original file. For the decoder's use; do not interpret.
   size_t gce, gceN, ini, fim;
 } GifQuadro;
 
-// Caminha pelos blocos de um GIF ja lido na memoria e preenche ate `max`
-// quadros. Devolve quantos achou (0 quando nao e GIF, ou quando o arquivo
-// acaba antes do primeiro quadro fechar). So conta quadro cuja cadeia de
-// sub-blocos FECHOU: arquivo truncado nao vira quadro pela metade.
+// Walks the blocks of a GIF already read into memory and fills up to `max`
+// frames. Returns how many it found (0 when it is not a GIF, or when the file
+// ends before the first frame closes). Only counts a frame whose sub-block
+// chain CLOSED: a truncated file does not become a half frame.
 int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max);
 
-// --- DECODIFICADOR (C puro, sem GL nem navegador) --------------------------
+// --- DECODER (pure C, no GL or browser) ------------------------------------
 //
-// Um GIF inteiro na memoria vira uma sequencia de quadros JA COMPOSTOS (tela
-// logica com descarte honrado) e REDUZIDOS a saidaW x saidaH. So um quadro
-// composto existe por vez: memoria = tela logica x 4 (x 2 com descarte 3) +
-// saida x 4, e nao quadros x tela.
+// A whole GIF in memory becomes a sequence of ALREADY COMPOSED frames (logical
+// screen with disposal honored) and REDUCED to saidaW x saidaH. Only one
+// composed frame exists at a time: memory = logical screen x 4 (x 2 with
+// disposal 3) + output x 4, and not frames x screen.
 typedef struct GifDec GifDec;
 
-// Tamanho da saida para um card de `largAlvo` px: nunca maior que a tela
-// logica (ampliar e trabalho da GPU, de graca), proporcao da tela logica.
+// Output size for a card of `largAlvo` px: never larger than the logical
+// screen (enlarging is the GPU's job, for free), aspect of the logical screen.
 void gif_tamanho_saida(int telaW, int telaH, int largAlvo, int *saidaW, int *saidaH);
 
-// GifDec passa a ser DONO de `b` (vindo de malloc) e o libera em
-// gif_dec_fechar — e ja o libera quando gif_dec_abrir falha. NULL quando nao e GIF de
-// 2+ quadros ou a tela passa de GIF_TELA_MAX pixels.
+// GifDec becomes the OWNER of `b` (coming from malloc) and frees it in
+// gif_dec_fechar — and already frees it when gif_dec_abrir fails. NULL when it
+// is not a GIF of 2+ frames or the screen exceeds GIF_TELA_MAX pixels.
 #define GIF_TELA_MAX (1280 * 1280)
 GifDec *gif_dec_abrir(unsigned char *b, size_t n, int saidaW, int saidaH);
 int  gif_dec_quadros(const GifDec *d);
 void gif_dec_tela(const GifDec *d, int *w, int *h);
-// Decodifica o PROXIMO quadro (volta ao 0 no fim). Devolve o indice dele e as
-// linhas da saida que mudaram, [*y0, *y1) — o quadro 0 sempre muda tudo.
-// Devolve -1 so se o GifDec e invalido. Dados LZW corrompidos nao falham: o
-// quadro fica com o que deu para ler, como no navegador.
+// Decodes the NEXT frame (back to 0 at the end). Returns its index and the
+// output rows that changed, [*y0, *y1) — frame 0 always changes everything.
+// Returns -1 only if the GifDec is invalid. Corrupt LZW data does not fail:
+// the frame keeps what could be read, as in the browser.
 int  gif_dec_proximo(GifDec *d, int *y0, int *y1);
 int  gif_dec_atraso(const GifDec *d, int quadro);   // ms
 const unsigned char *gif_dec_saida(const GifDec *d); // RGBA, saidaW*saidaH*4
-const unsigned char *gif_dec_composta(const GifDec *d); // RGBA da tela logica
+const unsigned char *gif_dec_composta(const GifDec *d); // RGBA of the logical screen
 void gif_dec_fechar(GifDec *d);
 
-// --- FIO DE DECODE ------------------------------------------------------------
+// --- DECODE THREAD ------------------------------------------------------------
 //
-// O GifDec rodando num pthread proprio, GIF_FILA quadros a frente. Quem
-// consome (o fio principal) nunca espera: gif_fio_pegar devolve 0 quando o
-// proximo quadro ainda nao esta pronto. Cada quadro chega como uma FAIXA de
-// linhas inteiras da saida (contiguas na memoria: sobem com um
-// glTexSubImage2D so), e as faixas tem de ser consumidas EM ORDEM — somadas
-// sobre o quadro anterior, reconstroem a saida.
+// The GifDec running on its own pthread, GIF_FILA frames ahead. The consumer
+// (the main thread) never waits: gif_fio_pegar returns 0 when the next frame
+// is not ready yet. Each frame arrives as a SLICE of whole output rows
+// (contiguous in memory: they go up with a single glTexSubImage2D), and the
+// slices must be consumed IN ORDER — added onto the previous frame, they
+// rebuild the output.
 #define GIF_FILA 3
 typedef struct GifFio GifFio;
 typedef struct {
-  int quadro, atraso;         // indice e ms que ele fica na tela
+  int quadro, atraso;         // index and ms it stays on screen
   int y0, y1;                 // linhas [y0, y1) da saida
   const unsigned char *px;    // (y1 - y0) * saidaW * 4 bytes, linha y0 primeiro
 } GifFaixa;
-// Dono de `b`, como gif_dec_abrir. NULL em falha (e `b` ja foi liberado).
+// Owner of `b`, like gif_dec_abrir. NULL on failure (and `b` has already been freed).
 GifFio *gif_fio_abrir(unsigned char *b, size_t n, int saidaW, int saidaH);
 void gif_fio_tamanho(const GifFio *f, int *saidaW, int *saidaH, int *quadros);
-int  gif_fio_nominal(const GifFio *f);            // ms de uma volta, pelo arquivo
+int  gif_fio_nominal(const GifFio *f);            // ms of one lap, by the file
 int  gif_fio_pegar(GifFio *f, GifFaixa *faixa);   // 1 = ha faixa; nao bloqueia
-void gif_fio_devolver(GifFio *f);                 // depois de subir a faixa
-// Nao bloqueia: o fio termina sozinho e libera tudo. `f` nao vale mais.
+void gif_fio_devolver(GifFio *f);                 // after uploading the slice
+// Does not block: the thread finishes by itself and frees everything. `f` is no longer valid.
 void gif_fio_fechar(GifFio *f);
-// Medida (bancada, registro): quadros decodificados e ms de CPU gastos neles.
+// Measure (bench, log): frames decoded and ms of CPU spent on them.
 void gif_fio_medida(const GifFio *f, int *quadros, double *ms);
 
-// Textura com o quadro que a animacao esta mostrando AGORA, ou 0 quando o alvo
-// nao anima, o arquivo nao e GIF animado, o GIF passa do orcamento acima (e ai
-// devolve 0 para sempre, sem reler o arquivo), ou o quadro ainda nao
-// decodificou. Em todos esses casos quem chama desenha a foto parada.
-// A textura e reaproveitada entre chamadas: e sempre a mesma, com o conteudo
-// trocado. So um cartaz anima por vez (o que esta em foco), e e nisso que esta
-// funcao se apoia para nao guardar quadro nenhum.
+// Texture with the frame the animation is showing RIGHT NOW, or 0 when the
+// target does not animate, the file is not an animated GIF, the GIF exceeds
+// the budget above (and then returns 0 forever, without rereading the file),
+// or the frame has not decoded yet. In all those cases the caller draws the
+// still photo.
+// The texture is reused between calls: it is always the same, with the
+// content swapped. Only one poster animates at a time (the focused one), and
+// this function relies on that so as not to keep any frame.
 //
-// O RELOGIO E DAQUI, e nao de quem chama: chamar A CADA DESENHO. Sem quadro
-// novo vencido a chamada nao sobe nada (uma comparacao e um load atomico); com
-// quadro vencido sobe so as linhas que mudaram. Quem chamava a cada 67 ms
-// prendia o GIF a 15 fps, abaixo do ritmo do proprio arquivo.
+// THE CLOCK IS HERE, not the caller's: call it ON EVERY DRAW. With no new
+// frame due the call uploads nothing (one comparison and one atomic load);
+// with a frame due it uploads only the rows that changed. A caller that
+// called every 67 ms pinned the GIF to 15 fps, below the file's own pace.
 GLuint gif_textura(const char *caminho, int largAlvo);
 
-// Solta o que estiver preso ao caminho corrente. Chamar quando o foco sai.
+// Releases whatever is held for the current path. Call when the focus leaves.
 void gif_parar(void);
 
-// gif_textura JA DESISTIU deste caminho (orcamento, ou o decodificador nao
-// abriu)? 1 so para o caminho preso agora. Existe para o cartaz de colecao
-// (#141) dizer no log POR QUE nao anima: sem isto "recusado" e "o primeiro
-// quadro ainda nao decodificou" sao o mesmo 0 devolvido por gif_textura.
-// Fora do Tizen, 0.
+// gif_textura HAS ALREADY GIVEN UP on this path (budget, or the decoder did
+// not open)? 1 only for the path pinned right now. It exists so the
+// collection poster (#141) can say in the log WHY it does not animate:
+// without it "refused" and "the first frame has not decoded yet" are the
+// same 0 returned by gif_textura. Outside Tizen, 0.
 int gif_recusou(const char *caminho);
 
 #endif

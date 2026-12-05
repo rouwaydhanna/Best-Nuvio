@@ -1,6 +1,6 @@
 #!/bin/bash
-# Captura da folha de fontes com a marca "Sua escolha anterior" (issue #56).
-# Nao entra na suite: precisa de janela GL e de olho humano para julgar.
+# Capture of the sources sheet with the "Sua escolha anterior" mark (issue #56).
+# It is not in the suite: it needs a GL window and a human eye to judge.
 #
 #   bash tests/fontepref_shot.sh /tmp/nuvio-fontepref
 set -eu

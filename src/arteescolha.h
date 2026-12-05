@@ -1,59 +1,62 @@
-// A ARTE QUE A PESSOA ESCOLHEU A MAO, por titulo e por perfil (#142).
+// THE ART THE PERSON PICKED BY HAND, per title and per profile (#142).
 //
-// POR QUE EXISTE: a politica automatica (artehero.h) acerta quase sempre, mas
-// "quase" tem cara: o backdrop padrao do TMDB com o nome gigante do filme atras
-// do nosso logo, a foto escura que apaga a Cor viva, o logo em polones que o
-// TMDB marcou como sem idioma. Nenhuma regra conserta o gosto de quem esta no
-// sofa — a tela "Trocar arte" da pagina do titulo (trocaarte.h) deixa a pessoa
-// apontar a foto e o logo, e este modulo LEMBRA a escolha.
+// WHY IT EXISTS: the automatic policy (artehero.h) is right almost always, but
+// "almost" has a face: TMDB's default backdrop with the movie's giant name
+// behind our logo, the dark photo that kills the live Color, the Polish logo
+// that TMDB marked as language-less. No rule fixes the taste of whoever is on
+// the couch — the "Trocar arte" (Change art) screen on the title page
+// (trocaarte.h) lets the person point at the photo and the logo, and this
+// module REMEMBERS the choice.
 //
-// O QUE GUARDA: id do titulo -> url do fundo e url do logo, cada uma opcional.
-// Url vazia = "Automatico" (a regra de sempre). Titulo com as duas vazias sai
-// da tabela.
+// WHAT IT STORES: title id -> background url and logo url, each optional. An
+// empty url = "Automatico" (the usual rule). A title with both empty leaves the
+// table.
 //
-// A CHAVE E O TITULO, NAO O EPISODIO: "tt0903747:2:3" vira "tt0903747" — o
-// fundo escolhido vale para a serie inteira, inclusive o destaque de
-// Continuar assistindo (que e um episodio). Ids de addon de anime
-// ("kitsu:7442:3") cortam no SEGUNDO ':' pelo mesmo motivo.
+// THE KEY IS THE TITLE, NOT THE EPISODE: "tt0903747:2:3" becomes "tt0903747" —
+// the chosen background applies to the whole series, including the Continue
+// watching highlight (which is an episode). Anime addon ids ("kitsu:7442:3")
+// cut at the SECOND ':' for the same reason.
 //
-// UM ARQUIVO POR PERFIL (arte-escolhida-p<N>.txt), como fontepref-p<N>.txt e
-// fileirasui-p<N>.txt: a foto que o pai escolheu nao e a do filho. Apagado no
-// logout (sync_esquecer_usuario), junto de salvos e da fonte lembrada.
+// ONE FILE PER PROFILE (arte-escolhida-p<N>.txt), like fontepref-p<N>.txt and
+// fileirasui-p<N>.txt: the photo the parent chose is not the child's. Deleted
+// on logout (sync_esquecer_usuario), together with saved items and the
+// remembered source.
 //
-// CUSTO NO QUADRO: a home pergunta por titulo desenhado, varias vezes por
-// quadro (artehero_url_destaque, o logo do card). Tabela vazia devolve na
-// primeira linha; com escolhas, um hash FNV e um strcmp — nunca uma varredura.
-// Sem SDL e sem rede: so dados.h, para o teste compilar sozinho.
+// COST PER FRAME: the home asks per drawn title, several times per frame
+// (artehero_url_destaque, the card's logo). An empty table returns on the
+// first line; with choices, an FNV hash and a strcmp — never a sweep.
+// No SDL and no network: only dados.h, so the test compiles on its own.
 #ifndef NV_ARTEESCOLHA_H
 #define NV_ARTEESCOLHA_H
 #include <stddef.h>
 
-// Teto da tabela. 160 titulos x ~800 bytes = ~128 KB estaticos — a Samsung ja
-// bateu no heap de 256 MiB do WASM, e ninguem escolhe arte de 160 titulos a
-// mao. Cheia, a escolha nova toma o lugar da MAIS ANTIGA.
+// Table ceiling. 160 titles x ~800 bytes = ~128 KB static — Samsung has
+// already hit the WASM's 256 MiB heap, and nobody hand-picks art for 160
+// titles. When full, the new choice takes the place of the OLDEST.
 #define ARTEESC_MAX 160
-// Url cabe com folga: TMDB ~70, virtual da Apple com titulo codificado ~250.
+// A url fits with room to spare: TMDB ~70, Apple virtual with encoded title
+// ~250.
 #define ARTEESC_URL 384
 
-// Le o arquivo do perfil corrente (uma vez; as consultas chamam sozinhas).
+// Reads the current profile's file (once; the queries call it by themselves).
 void arteesc_iniciar(void);
-// Troca de perfil: solta a tabela; o arquivo do perfil novo e lido na proxima
-// consulta. Mesma forma de fontepref_definir_perfil.
+// Profile switch: drops the table; the new profile's file is read on the next
+// query. Same shape as fontepref_definir_perfil.
 void arteesc_definir_perfil(int perfil);
-// Apaga o arquivo de TODOS os perfis e esvazia a tabela (logout).
+// Deletes the file of ALL profiles and empties the table (logout).
 void arteesc_esquecer(void);
 
-// "tt123:2:4" -> "tt123"; "kitsu:7442:3" -> "kitsu:7442". `dst` vazio quando
-// o id nao serve de chave.
+// "tt123:2:4" -> "tt123"; "kitsu:7442:3" -> "kitsu:7442". `dst` empty when the
+// id does not work as a key.
 void arteesc_chave(const char *id, char *dst, size_t n);
 
-// A escolha deste titulo, ou NULL quando e Automatico. `id` pode vir com
-// episodio. O ponteiro vale ate a proxima escrita na tabela.
+// This title's choice, or NULL when it is Automatic. `id` may come with an
+// episode. The pointer is valid until the next write to the table.
 const char *arteesc_fundo(const char *id);
 const char *arteesc_logo(const char *id);
 
-// Grava a escolha e o arquivo. `url` NULL ou "" = volta ao Automatico.
-// Devolve 1 quando a tabela mudou.
+// Saves the choice and the file. `url` NULL or "" = back to Automatic.
+// Returns 1 when the table changed.
 int arteesc_definir_fundo(const char *id, const char *url);
 int arteesc_definir_logo(const char *id, const char *url);
 

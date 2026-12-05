@@ -6,16 +6,16 @@
 #include <string.h>
 #include <pthread.h>
 
-// O relogio e um macro para o teste poder avancar o tempo sem dormir. No app
-// e SDL_GetTicks, o mesmo relogio de stream_idade_ms.
+// The clock is a macro so the test can advance time without sleeping. In the app
+// it is SDL_GetTicks, the same clock as stream_idade_ms.
 #ifndef FC_AGORA
 #define FC_AGORA() SDL_GetTicks()
 #endif
 
-// O tipo que o prefetch pede. E o que tocarCanal (app.c) pede para um canal do
-// guia — e a chave do cache e id+tipo, entao os dois tem de coincidir para o
-// acerto acontecer. addons_consultar tenta "channel" sozinho quando "tv" nao
-// responde, como a busca real.
+// The type the prefetch requests. It is what tocarCanal (app.c) requests for a guide
+// channel — and the cache key is id+type, so the two must coincide for the
+// hit to happen. addons_consultar tries "channel" on its own when "tv" does not
+// answer, like the real search.
 #define FC_TIPO "tv"
 
 typedef struct {
@@ -23,30 +23,30 @@ typedef struct {
   char    tipo[16];
   Stream *lista;          // malloc de n * sizeof(Stream); NULL = vaga
   int     n;
-  Uint32  quando;         // FC_AGORA() de quando a lista chegou
+  Uint32  quando;         // FC_AGORA() from when the list arrived
 } Entrada;
 
-// TUDO ABAIXO E COMPARTILHADO entre o fio da UI (engatilhar/pegar/avancar), o
-// fio da busca principal (guardar) e o fio do prefetch. Uma trava so, no
-// padrao de addTrava/legTrava em addons.c: as secoes sao curtas e nenhuma faz
-// rede com a trava tomada.
+// EVERYTHING BELOW IS SHARED between the UI thread (engatilhar/pegar/avancar), the
+// main search thread (guardar) and the prefetch thread. A single lock, in the
+// pattern of addTrava/legTrava in addons.c: the sections are short and none does
+// network with the lock held.
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static Entrada cache[FONTECACHE_MAX];
 
-// Os pedidos do guia: no maximo dois (um vizinho de cada lado). Substituidos
-// inteiros a cada engatilhar — o foco mudou, os vizinhos de antes nao
-// interessam mais.
+// The guide's requests: at most two (one neighbor on each side). Replaced
+// whole on every engatilhar — the focus changed, the previous neighbors
+// no longer matter.
 static char   pend[2][64];
-// A base do addon que publicou cada vizinho, para o prefetch perguntar SO a
-// ele (mesma regra de alvoBase em addons.c; sem ela cada prefetch ia a todos
-// os addons de fonte). Vazia = todos.
+// The base of the addon that published each neighbor, so the prefetch asks ONLY
+// it (same rule as alvoBase in addons.c; without it each prefetch went to all
+// the source addons). Empty = all.
 static char   pendBase[2][600];
 static char   emCursoBase[600];
 static Uint32 pedidoEm;
 
-// O prefetch em curso. `emCurso` e o id na rede; `cancelar` e lido pelo fio de
-// rede entre um addon e outro; `criado` diz se ha um pthread_t para juntar
-// (o padrao de fioLegCriado), porque um fio terminado que ninguem junta vaza.
+// The prefetch in progress. `emCurso` is the id on the network; `cancelar` is read by the
+// network thread between one addon and the next; `criado` says whether there is a pthread_t to join
+// (the fioLegCriado pattern), because a finished thread that nobody joins leaks.
 static pthread_t fio;
 static int    vivo, criado;
 static char   emCurso[64];
@@ -56,15 +56,15 @@ static int expirada(const Entrada *e, Uint32 agora) {
   return (Uint32)(agora - e->quando) > FONTECACHE_VALIDADE_MS;
 }
 
-// Com a trava tomada.
+// With the lock held.
 static void soltar(Entrada *e) {
   free(e->lista);
   memset(e, 0, sizeof *e);
 }
 
-// Com a trava tomada. Indice da entrada valida deste id+tipo, ou -1. Expiradas
-// que encontra pelo caminho sao soltas na hora — memoria que nao serve mais
-// nao fica ocupada esperando alguem pedir justamente aquele canal.
+// With the lock held. Index of the valid entry for this id+type, or -1. Expired
+// ones found along the way are released right away — memory that no longer serves
+// is not left occupied waiting for someone to request exactly that channel.
 static int achar(const char *id, const char *tipo, Uint32 agora) {
   int i, r = -1;
   for (i = 0; i < FONTECACHE_MAX; i++) {
@@ -79,9 +79,9 @@ static int ehCanal(const char *tipo) {
   return tipo && (!strcmp(tipo, "tv") || !strcmp(tipo, "channel"));
 }
 
-// Com a trava tomada. Copia a lista para a entrada certa: a do mesmo id (a
-// lista nova substitui a velha), senao uma vaga, senao a MAIS ANTIGA — que e
-// a mais perto de expirar e a que menos provavelmente o proximo zap quer.
+// With the lock held. Copies the list into the right entry: the one with the same id (the
+// new list replaces the old one), otherwise a free slot, otherwise the OLDEST — which is
+// the closest to expiring and the one the next zap least likely wants.
 static void guardarSemTrava(const char *id, const char *tipo, const Stream *lista, int n,
                             Uint32 agora) {
   int i, alvo = -1;
@@ -108,7 +108,7 @@ static void guardarSemTrava(const char *id, const char *tipo, const Stream *list
 void fontecache_guardar(const char *id, const char *tipo, const Stream *lista, int n) {
   if (!id || !*id || !lista || n <= 0 || !ehCanal(tipo)) return;
   if (n > FONTECACHE_FONTES_MAX) {
-    // Fora, e nao cortada: ver a conta em fontecache.h.
+    // Out, and not cut: see the math in fontecache.h.
     printf("[fontecache] %s: %d fontes passam do teto de %d; nao guardo\n",
            id, n, FONTECACHE_FONTES_MAX);
     return;
@@ -126,8 +126,8 @@ int fontecache_pegar(const char *id, const char *tipo, Stream **lista, int *n) {
   pthread_mutex_lock(&trava);
   i = achar(id, tipo, FC_AGORA());
   if (i >= 0) {
-    // CONSOME: a entrada sai do cache e a propriedade da lista passa ao
-    // chamador, sem copiar.
+    // CONSUMES: the entry leaves the cache and ownership of the list passes to the
+    // caller, without copying.
     if (lista) { *lista = cache[i].lista; cache[i].lista = NULL; }
     if (n) *n = cache[i].n;
     soltar(&cache[i]);
@@ -149,7 +149,7 @@ int fontecache_n(void) {
   return k;
 }
 
-// --- o fio de prefetch ------------------------------------------------------------
+// --- the prefetch thread ----------------------------------------------------------
 
 static int cancelado(void *u) {
   int c;
@@ -172,14 +172,14 @@ static void *prefetch(void *u) {
 
   pthread_mutex_lock(&trava);
   if (cancelar) {
-    // Cedeu a um pedido real, ou o app esta fechando. O que veio pode estar
-    // pela metade: fora.
+    // Yielded to a real request, or the app is closing. What came back may be
+    // half done: out.
     printf("[fontecache] %s: prefetch cedeu (%d fontes descartadas)\n", id, n > 0 ? n : 0);
   } else if (n > 0) {
     guardarSemTrava(id, FC_TIPO, lista, n, FC_AGORA());
     printf("[fontecache] %s: %d fontes engatilhadas\n", id, n);
   } else {
-    // Nada ou erro: nao guarda. O pedido real vai a rede e ve por si.
+    // Nothing or error: do not store. The real request goes to the network and sees for itself.
     printf("[fontecache] %s: prefetch sem fontes\n", id);
   }
   emCurso[0] = 0;
@@ -190,9 +190,9 @@ static void *prefetch(void *u) {
   return NULL;
 }
 
-// SEM a trava. Arranca o proximo pedido pendente que ainda nao esta no cache,
-// se nao ha fio no ar e o foco ja descansou. Quem chama ja garantiu que a
-// busca principal esta ociosa e que o player nao esta carregando.
+// WITHOUT the lock. Starts the next pending request that is not yet in the cache,
+// if there is no thread running and the focus has already rested. Whoever calls has already guaranteed that the
+// main search is idle and that the player is not loading.
 static void tentar(void) {
   char id[64] = "", base[600] = "";
   int k, juntar;
@@ -213,7 +213,7 @@ static void tentar(void) {
   juntar = criado;
   pthread_mutex_unlock(&trava);
 
-  // O fio anterior ja terminou (vivo == 0), mas ainda precisa ser juntado.
+  // The previous thread has already finished (vivo == 0), but still needs to be joined.
   if (juntar) pthread_join(fio, NULL);
 
   pthread_mutex_lock(&trava);
@@ -232,24 +232,24 @@ void fontecache_engatilhar(const char *idAntes, const char *baseAntes,
   int mantem = 0;
   if (!addons_n()) return;
   pthread_mutex_lock(&trava);
-  // O de BAIXO primeiro: e para onde a mesma seta que trouxe o foco ate aqui
-  // continua indo, e e o CH+ do controle.
+  // The one BELOW first: it is where the same arrow that brought the focus here
+  // keeps going, and it is the remote's CH+.
   snprintf(pend[0], sizeof pend[0], "%s", idDepois ? idDepois : "");
   snprintf(pend[1], sizeof pend[1], "%s", idAntes  ? idAntes  : "");
   snprintf(pendBase[0], sizeof pendBase[0], "%s", baseDepois ? baseDepois : "");
   snprintf(pendBase[1], sizeof pendBase[1], "%s", baseAntes  ? baseAntes  : "");
   pedidoEm = FC_AGORA();
-  // O prefetch que esta na rede continua se ainda e vizinho do foco novo;
-  // senao para de pedir aos addons que faltam — era vizinho de um foco que ja
-  // nao existe, e cada requisicao a mais e custo por nada.
+  // The prefetch that is on the network continues if it is still a neighbor of the new focus;
+  // otherwise it stops asking the remaining addons — it was a neighbor of a focus that
+  // no longer exists, and every extra request is cost for nothing.
   if (vivo && !cancelar) {
     mantem = (pend[0][0] && !strcmp(emCurso, pend[0])) ||
              (pend[1][0] && !strcmp(emCurso, pend[1]));
     if (!mantem) cancelar = 1;
   }
   pthread_mutex_unlock(&trava);
-  // Um pedido pendente com a busca principal ocupada espera por
-  // fontecache_avancar, que addons_estado chama quando ela solta.
+  // A pending request with the main search busy waits for
+  // fontecache_avancar, which addons_estado calls when it lets go.
   if (addons_ocupado() || player_carregando()) return;
   tentar();
 }

@@ -4,9 +4,9 @@
 #include <string.h>
 #include <ctype.h>
 
-// Chave de DESATIVAR do web (<base>_<tipo>_<catalogoId>_<nome>) nao cabe em 192:
-// so a base do Xperience tem 367 caracteres. A lista de ocultos guarda as duas
-// formas misturadas, entao ela usa o tamanho da maior.
+// The web's DISABLE key (<base>_<tipo>_<catalogoId>_<nome>) does not fit in 192:
+// the Xperience base alone has 367 characters. The hidden list stores both
+// forms mixed, so it uses the size of the larger one.
 #define CATORD_DESL 384
 
 static char ordem[CATORD_MAX][CATORD_CHAVE];
@@ -20,9 +20,9 @@ static int  temNLanc, valNLanc, temSublinhado, valSublinhado;
 
 // ---------------------------------------------------------------- leitura
 
-// Fim de UM elemento de array. js_fim so sabe andar sobre objeto e array; a
-// forma legada e um array de STRINGS, e sem isto js_prox nunca avancava — a
-// ordem legada seria lida com um item so, em silencio.
+// End of ONE array element. js_fim only knows how to walk over an object and array; the
+// legacy form is an array of STRINGS, and without this js_prox never advanced —
+// the legacy order would be read with a single item, silently.
 static const char *fimElemento(const char *p) {
   if (*p == '"') {
     const char *q = p + 1;
@@ -50,10 +50,10 @@ static void addOculto(const char *chave) {
   snprintf(ocultos[nOcultos++], CATORD_DESL, "%s", chave);
 }
 
-// syncItemKey() do web: colecao vira `collection_<id>`, catalogo vira
-// `<addonId>_<tipo>_<catalogoId>`. Sem as tres partes o item NAO tem
-// identidade e e descartado — casar pela metade poria a fileira errada no
-// lugar da que a pessoa escolheu.
+// the web's syncItemKey(): a collection becomes `collection_<id>`, a catalog becomes
+// `<addonId>_<tipo>_<catalogoId>`. Without all three parts the item has NO
+// identity and is discarded — matching by halves would put the wrong row in
+// the place of the one the person chose.
 static int chaveDoItem(const char *ini, const char *fim, char *dst, size_t tam) {
   char addon[96], tipo[32], cat[96], col[96], b[32];
   if (js_bruto(ini, fim, "is_collection", b, sizeof b) ||
@@ -79,17 +79,17 @@ static int chaveDoItem(const char *ini, const char *fim, char *dst, size_t tam) 
   return 1;
 }
 
-// Formato moderno: `items: [{addon_id, type, catalog_id, enabled, order}]`.
-// `order` manda, e nao a posicao no array — o web ordena por ele antes de
-// gravar, mas nada garante que o servidor devolva ja ordenado.
+// Modern format: `items: [{addon_id, type, catalog_id, enabled, order}]`.
+// `order` rules, and not the position in the array — the web sorts by it before
+// saving, but nothing guarantees the server returns it already sorted.
 static int lerItens(const char *ini, const char *fim) {
   typedef struct { char chave[CATORD_CHAVE]; int ordem, ligado; } Ent;
   Ent v[CATORD_MAX];
   int nv = 0, i, j;
   const char *p = js_array(ini, fim, "items");
   if (!p) {
-    // O Xperience pode gravar zero linhas da Home. `js_array` devolve NULL
-    // para [], mas isso e uma selecao vazia, nao ausencia de configuracao.
+    // Xperience may save zero Home rows. `js_array` returns NULL
+    // for [], but that is an empty selection, not the absence of configuration.
     char vazio[8];
     return js_bruto(ini, fim, "items", vazio, sizeof vazio) &&
            vazio[0] == '[' && vazio[1] == ']';
@@ -100,8 +100,8 @@ static int lerItens(const char *ini, const char *fim) {
     if (*p != '{') continue;
     if (!chaveDoItem(p, f, v[nv].chave, CATORD_CHAVE)) continue;
     v[nv].ordem  = (int)js_num(p, f, "order", nv);
-    // `enabled !== false`: ausente significa LIGADO. Tratar ausencia como
-    // desligado esconderia toda fileira que o web nunca precisou marcar.
+    // `enabled !== false`: absent means ON. Treating absence as
+    // off would hide every row the web never needed to mark.
     v[nv].ligado = !(js_bruto(p, f, "enabled", b, sizeof b) && strstr(b, "false"));
     nv++;
   }
@@ -119,17 +119,17 @@ static int lerItens(const char *ini, const char *fim) {
   return 1;
 }
 
-// Formato legado: arrays de chaves soltas, sob o PRIMEIRO nome que existir.
-// Os cinco nomes nao sao invencao: e o que `firstStringArrayFromRaw` procura,
-// nessa ordem, porque o blob mudou de nome tres vezes na vida do app web.
+// Legacy format: arrays of loose keys, under the FIRST name that exists.
+// The five names are no invention: it is what `firstStringArrayFromRaw` looks for,
+// in that order, because the blob changed its name three times in the web app's life.
 static int lerLista(const char *ini, const char *fim, const char *const *nomes,
                     int nNomes, void (*add)(const char *)) {
   int i, achou = 0;
   for (i = 0; i < nNomes && !achou; i++) {
     const char *p = js_array(ini, fim, nomes[i]);
     char bruto[64];
-    // Presente porem VAZIO tambem conta como resposta: js_array devolve NULL
-    // para `[]`, e sem esta conferencia o leitor cairia no nome seguinte.
+    // Present but EMPTY also counts as an answer: js_array returns NULL
+    // for `[]`, and without this check the reader would fall to the next name.
     if (!p && js_bruto(ini, fim, nomes[i], bruto, sizeof bruto) && bruto[0] == '[')
       return 1;
     if (!p) continue;
@@ -149,9 +149,9 @@ static int lerLista(const char *ini, const char *fim, const char *const *nomes,
   return achou;
 }
 
-// O objeto de ajustes dentro da resposta. A RPC devolve `[{...}]`, o campo
-// pode chamar `settings_json` ou `settingsJson`, e — como no web — a propria
-// linha serve de blob quando nenhum dos dois existe.
+// The settings object inside the response. The RPC returns `[{...}]`, the field
+// may be called `settings_json` or `settingsJson`, and — as on the web — the row
+// itself serves as the blob when neither of the two exists.
 static const char *blobDe(const char *resposta, const char **fimOut) {
   const char *p = js_raiz_array(resposta);
   const char *obj = p ? p : resposta;
@@ -169,7 +169,7 @@ static const char *blobDe(const char *resposta, const char **fimOut) {
       if (!k) continue;
       k++;
       while (*k && (unsigned char)*k <= ' ') k++;
-      if (*k != '{') continue;   // string serializada nao e aplicada pela metade
+      if (*k != '{') continue;   // a serialized string is not applied by halves
       *fimOut = js_fim(k);
       return k;
     }
@@ -193,16 +193,16 @@ int catordem_ler(const char *resposta) {
   };
   if (!resposta || !*resposta) { printf("[catordem] resposta vazia\n"); return 0; }
   blob = blobDe(resposta, &fim);
-  // DIZ QUAL DOS CASOS E. Este ponto ja devolveu 0 em silencio uma vez, e do
-  // lado de fora "a home nao obedeceu" ficava indistinguivel de "o servidor
-  // nao tem a funcao".
+  // SAYS WHICH OF THE CASES IT IS. This point has already returned 0 silently once, and from
+  // the outside "the home did not obey" was indistinguishable from "the server
+  // does not have the function".
   //
-  // E separa o `[]` do resto: MEDIDO na conta real, a RPC responde 200 com
-  // array VAZIO quando ninguem gravou ordem naquele perfil. Isso e o servidor
-  // funcionando e a conta sem configuracao — chamar de "blob irreconhecivel"
-  // mandaria procurar defeito onde nao ha. Os 80 primeiros bytes bastam para
-  // reconhecer a forma das outras respostas sem despejar o blob inteiro no log
-  // a cada ciclo de sync.
+  // And it separates `[]` from the rest: MEASURED on the real account, the RPC answers 200 with
+  // an EMPTY array when nobody saved an order in that profile. That is the server
+  // working and the account having no configuration — calling it an "unrecognizable blob"
+  // would send people looking for a defect where there is none. The first 80 bytes are enough to
+  // recognize the shape of the other responses without dumping the whole blob in the log
+  // every sync cycle.
   if (!blob) {
     const char *q = resposta;
     while (*q && (unsigned char)*q <= ' ') q++;
@@ -220,8 +220,8 @@ int catordem_ler(const char *resposta) {
   if (!lerItens(blob, fim)) {
     int a = lerLista(blob, fim, NOMES_ORDEM, 4, addOrdem);
     int d = lerLista(blob, fim, NOMES_OFF, 5, addOculto);
-    // Nenhum dos dois formatos respondeu: a conta nao tem ordem gravada. Nao e
-    // ordem VAZIA — devolver a lista local para o comeco aqui apagaria a home.
+    // Neither of the two formats answered: the account has no saved order. It is not an
+    // EMPTY order — returning the local list to the start here would wipe the home.
     if (!a && !d) {
       printf("[catordem] a conta nao gravou ordem nem catalogos ocultos\n");
       memcpy(ordem, antesOrdem, sizeof ordem);
@@ -249,9 +249,9 @@ int catordem_ler(const char *resposta) {
     if (strcmp(ocultos[i], antesOcultos[i])) mudou = 1;
   temOrdem = nOrdem > 0 || nOcultos > 0;
   if (mudou) revisao++;
-  // Imprime TAMBEM quando nao mudou nada, e dizendo qual dos dois casos e. Uma
-  // conta sem ordem configurada e uma leitura que falhou davam a mesma linha
-  // (nenhuma), e "a home nao obedeceu" nao tem como ser respondido assim.
+  // Prints ALSO when nothing changed, and says which of the two cases it is. An
+  // account with no configured order and a read that failed gave the same line
+  // (none), and "the home did not obey" could not be answered like that.
   if (mudou)
     printf("[catordem] %d na ordem da conta, %d desligadas\n", nOrdem, nOcultos);
   else if (!temOrdem)
@@ -286,9 +286,9 @@ int catordem_unir(const char *const *locais, int nLocais, int *saida, int max) {
       if (!usado[j] && locais[j] && !strcmp(locais[j], ordem[i])) {
         saida[n++] = j; usado[j] = 1; break;
       }
-  // O QUE O REMOTO NAO CONHECE NAO SE PERDE: vai para o fim, na ordem em que
-  // ja estava. Sem este laco, todo catalogo instalado depois de a ordem ter
-  // sido gravada sumiria da home a cada sync.
+  // WHAT THE REMOTE DOES NOT KNOW IS NOT LOST: it goes to the end, in the order it
+  // already had. Without this loop, every catalog installed after the order had
+  // been saved would vanish from the home on every sync.
   for (j = 0; j < nLocais && n < max; j++) if (!usado[j]) saida[n++] = j;
   return n;
 }

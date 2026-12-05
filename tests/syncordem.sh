@@ -1,7 +1,7 @@
 #!/bin/bash
-# Issue #125: a ordem da home volta do cache local no fluxo real de sync.c
-# (boot -> pergunta de perfil -> escolha), e a resposta da conta com a mesma
-# ordem nao reordena nada. Ver o cabecalho de tests/syncordem.c. Sem rede.
+# Issue #125: the home order comes back from the local cache in the real flow of
+# sync.c (boot -> profile question -> choice), and the account's response with the
+# same order reorders nothing. See the header of tests/syncordem.c. No network.
 #
 #   bash tests/syncordem.sh
 set -eu
@@ -23,32 +23,33 @@ sessao() {
   SAIDA="$saida"
 }
 
-# 1. Primeira vez nesta TV: nada salvo, escolhe o 2, a conta manda a ordem.
+# 1. First time on this TV: nothing saved, chooses 2, the account sends the order.
 sessao 2 livre frio
 echo "$SAIDA" | grep -qF '[catordem] ordem guardada no cache local (perfil 2)' \
   || { echo "FALHOU: sessao 1 nao gravou o cache"; exit 1; }
-# 2. Abertura seguinte, mesma pessoa, respondendo depois do ciclo interrompido.
+# 2. Next opening, same person, answering after the interrupted cycle.
 sessao 2
 echo "$SAIDA" | grep -qF '[catordem] ordem restaurada do cache local (perfil 2)' \
   || { echo "FALHOU: sessao 2 nao restaurou o cache"; exit 1; }
-# 3. Mesma pessoa respondendo com o primeiro ciclo ainda no ar.
+# 3. Same person answering with the first cycle still in the air.
 sessao 2 segura
-# 4. Troca para o perfil 1, que nunca rodou nesta TV.
+# 4. Switch to profile 1, which never ran on this TV.
 sessao 1 livre frio
-# 5. O caso do log de campo: salvo 1, a pessoa escolhe 2 com o fio vivo.
+# 5. The field log case: saved 1, the person chooses 2 with the thread alive.
 sessao 2 segura
 echo "$SAIDA" | grep -qF '[catordem] ordem restaurada do cache local (perfil 2)' \
   || { echo "FALHOU: sessao 5 nao restaurou o cache do perfil escolhido"; exit 1; }
-# 6. Salvo 2, escolhe 1 no quadro em que o fio interrompido acabou: o ciclo
-#    completo nao pode ficar para o sync_periodico (5 min).
+# 6. Saved 2, chooses 1 in the frame where the interrupted thread ended: the
+#    full cycle cannot be left for the sync_periodico (5 min).
 sessao 1 tarde
-# 7. No perfil 1, volta ao 2 com o ciclo do 1 no ar: o ciclo do 1 inteiro e
-#    descartado, e o do 2 roda.
+# 7. On profile 1, goes back to 2 with 1's cycle in the air: 1's whole cycle is
+#    discarded, and 2's runs.
 sessao troca
 echo "$SAIDA" | grep -qF '[sync] ciclo do perfil 1 descartado' \
   || { echo "FALHOU: sessao 7 nao descartou o ciclo do perfil 1"; exit 1; }
-# 8. Servidor que nao aceita credencial trakt/simkl (400 "Unsupported provider
-#    credential"): uma pergunta por provedor na sessao, nao uma por ciclo.
+# 8. Server that does not accept a trakt/simkl credential (400 "Unsupported
+#    provider credential"): one question per provider in the session, not one
+#    per cycle.
 sessao credencial
 echo "$SAIDA" | grep -qF 'nao tento de novo nesta sessao' \
   || { echo "FALHOU: sessao 8 nao anotou a recusa"; exit 1; }

@@ -1,9 +1,9 @@
-// Cartao de NOVIDADES DA 1.3.3 — uma pagina: o fundo escolhido no Xperience
-// vira o heroi da colecao, as abas da pagina de colecao entraram no padrao do
-// app, e na Samsung o decode saiu do fio principal (#72). Mesmo molde de
+// Card of NOVIDADES OF 1.3.3 — one page: the background chosen in Xperience
+// becomes the collection's hero, the collection page's tabs entered the app's
+// standard, and on Samsung the decode left the main thread (#72). Same mold as
 // novidades132.c.
 //
-// A MARCA E POR CONTEUDO: "novidades-133.txt".
+// THE MARKER IS PER CONTENT: "novidades-133.txt".
 #include "novidades133.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -101,10 +101,10 @@ void novidades133_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N133_X, N133_Y + dy, N133_W, N133_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N133_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

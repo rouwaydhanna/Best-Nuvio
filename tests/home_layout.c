@@ -1,5 +1,5 @@
-// Sem janela, rede ou TV: valida composição editorial e foco sobre dados reais
-// de catálogo (fixtures), usando a implementação da Home e do catálogo.
+// No window, network or TV: validates editorial composition and focus over real
+// catalog data (fixtures), using the Home and catalog implementation.
 #include <assert.h>
 #include "../src/home.c"
 
@@ -15,13 +15,13 @@ int tex_falhou(const char *url) { return url && strstr(url, "poster-falhou"); }
 int tex_largura_fonte(const char *url) { (void)url; return 0; }
 Uint32 SDL_GetTicks(void) { return 0; }
 
-// catalogo.c agora le o progresso de progresso.c, que fala com dados.c e
-// perfis.c. Aqui nao ha disco nem conta: dublês vazios bastam.
+// catalogo.c now reads progress from progresso.c, which talks to dados.c and
+// perfis.c. There is no disk or account here: empty stubs are enough.
 char *dados_ler(const char *nome) { (void)nome; return NULL; }
 int   dados_gravar(const char *nome, const char *c) { (void)nome; (void)c; return 1; }
-// NULL de proposito: fileiras.c sai cedo em carregar() e a lista nasce vazia,
-// que e o estado de quem nunca abriu o app. O teste de layout nao tem opiniao
-// sobre escolha local de fileiras.
+// NULL on purpose: fileiras.c exits early in carregar() and the list is born empty,
+// which is the state of someone who never opened the app. The layout test has no
+// opinion on the local choice of rows.
 char *dados_caminho(char *dst, unsigned tam, const char *nome) {
   (void)dst; (void)tam; (void)nome; return NULL;
 }
@@ -40,10 +40,10 @@ int main(void) {
     assert(!strcmp(arte_por_formato(&card, 0), card.backdrop));
     puts("ok  poster com falha usa a arte alternativa do titulo");
   }
-  // O TETO DE FILEIRAS NO MAXIMO, porque este teste e sobre COMPOSICAO e FOCO.
+  // THE ROW CAP AT THE MAXIMUM, because this test is about COMPOSITION and FOCUS.
   //
-  // O limite legado é 16 linhas visíveis. O fixture valida a composição sem a
-  // antiga fileira social do Trakt.
+  // The legacy limit is 16 visible rows. The fixture validates composition without the
+  // old Trakt social row.
   fil_definir_limite(FIL_LIMITE_MAX);
   assert(MAX_FIL <= FOCUS_MAX_FILEIRAS);
   assert(perfilCatalogo("Oscars 2026 - Filme") == FILEIRA_COLECAO);
@@ -86,8 +86,8 @@ int main(void) {
   snprintf(fils[15].titulo, sizeof fils[15].titulo, "Oscar - Filme");
   cat_definir_tudo(itensTeste, 48, fils, 16);
   sincronizarFileiras();
-  // Os 16 catalogos continuam presentes, sem ocupar uma vaga com o antigo
-  // card vazio de amigos.
+  // The 16 catalogs are still present, without taking a slot for the old
+  // empty friends card.
   assert(nFileiras == 16);
   assert(foco.nFileiras == 16);
   assert(fileiras[1].tipo == FILEIRA_DESTAQUE);
@@ -95,7 +95,7 @@ int main(void) {
     int achou = 0;
     for (int r = 0; r < nFileiras; r++)
       if (!strcmp(fileiras[r].chave, fils[i].chave)) achou++;
-    assert(achou == 1); // nenhum catálogo removido ou duplicado
+    assert(achou == 1); // no catalog removed or duplicated
   }
   foco.fileira = 0; foco.coluna = 0;
   for (int i = 0; i < 15; i++) assert(focus_mover(&foco, 0, 1));
@@ -117,23 +117,23 @@ int main(void) {
   const char *ids[]={"", "now_playing_movies","trending_movies","trending_series",
     "ai_movies_for_you","ai_series_for_you","snoak_top100_movies","snoak_top100_series"};
   for(int i=1;i<8;i++)snprintf(fils[i].catId,sizeof fils[i].catId,"%s",ids[i]);
-  // TOP10 sai do TITULO que o catalogo trouxe (perfilCatalogo), nao do catId —
-  // o id e do addon e pode ser qualquer coisa.
+  // TOP10 comes from the TITLE the catalog brought (perfilCatalogo), not from the catId —
+  // the id belongs to the addon and can be anything.
   snprintf(fils[6].titulo,sizeof fils[6].titulo,"Top 100 - Filme");
   snprintf(fils[7].titulo,sizeof fils[7].titulo,"Top 100 - Serie");
   cat_definir_tudo(itensTeste,48,fils,16);filsAplicadas=-1;sincronizarFileiras();
-  // SEM TABELA DE CURADORIA: a ordem e a da conta (catordem) ou a local
-  // (fil_unir) — a montagem nao renomeia nem reordena por cima da escolha.
-  // Os grupos de colecao entram no fim, na ordem declarada.
+  // NO CURATION TABLE: the order is the account's (catordem) or the local one
+  // (fil_unir) — the assembly neither renames nor reorders on top of the choice.
+  // The collection groups go at the end, in the declared order.
   assert(nFileiras>=11);
-  // O primeiro catalogo com conteudo vira o destaque; o resto segue a ordem.
+  // The first catalog with content becomes the highlight; the rest follows the order.
   assert(fileiras[1].tipo==FILEIRA_DESTAQUE);
   assert(!strcmp(fileiras[1].chave,"catalogo_1"));
   assert(fileiras[nFileiras-2].tipo==FILEIRA_CATALOGOS);
   assert(!strcmp(fileiras[nFileiras-2].titulo,"Streaming"));
   assert(!strcmp(col_folder(fileiras[nFileiras-2].folders[0])->title,"Netflix"));
   assert(!strcmp(fileiras[nFileiras-1].titulo,"Themes"));
-  // Colecoes com banners e retratos nao devem herdar uma unica moldura 2:3.
+  // Collections with banners and portraits must not inherit a single 2:3 frame.
   assert(formatoCapaColecao(16.0f / 9.0f) == 4);
   assert(formatoCapaColecao(4.0f / 3.0f) == 3);
   assert(formatoCapaColecao(1.0f) == 2);
@@ -161,12 +161,12 @@ int main(void) {
   cat_definir_tudo(itensTeste,48,fils,16);sincronizarFileiras();
   int sociais=0;
   for(int i=0;i<nFileiras;i++)if(fileiras[i].tipo==FILEIRA_SOCIAL) sociais++;
-  assert(sociais==0); // mesmo um snapshot antigo nao reintroduz a fileira
+  assert(sociais==0); // even an old snapshot does not reintroduce the row
   assert(fileiras[9].stackN==0 && fileiras[9].n==3 && fileiras[9].verTudo);
 
-  // O destaque continua mostrando uma terceira alternativa quando a primeira
-  // fonte entrega só dois títulos: o item extra vem de um catálogo já carregado
-  // e mantém seu índice real, sem fallback de arte de outro título.
+  // The highlight keeps showing a third alternative when the first
+  // source delivers only two titles: the extra item comes from an already loaded catalog
+  // and keeps its real index, with no art fallback from another title.
   { CatFileira curtas[2] = {0};
     snprintf(curtas[0].chave, sizeof curtas[0].chave, "curated_movies");
     snprintf(curtas[0].titulo, sizeof curtas[0].titulo, "Destaques");
@@ -193,9 +193,9 @@ int main(void) {
     }
   }
 
-  // Arte de outro titulo nunca e fallback silencioso, mesmo quando o indice
-  // esta alem do acervo local. Sem catalogo, os vetores locais continuam
-  // disponiveis apenas na mesma posicao.
+  // Art from another title is never a silent fallback, even when the index
+  // is beyond the local collection. Without a catalog, the local vectors are still
+  // available only at the same position.
   snprintf(itensTeste[0].poster,sizeof itensTeste[0].poster,"own-poster.jpg");
   snprintf(itensTeste[0].backdrop,sizeof itensTeste[0].backdrop,"own-backdrop.jpg");
   snprintf(itensTeste[1].poster,sizeof itensTeste[1].poster,"other-poster.jpg");
@@ -209,8 +209,8 @@ int main(void) {
   assert(!strcmp(arte_por_identidade(1,0),"other-poster.jpg"));
   assert(arte_por_identidade(999,0)==NULL);
 
-  // A integracao de segunda ordem retargeta sem overshoot, e reduced motion
-  // pode saltar ao destino sem deixar velocidade residual.
+  // The second-order integration retargets without overshoot, and reduced motion
+  // can jump to the destination without leaving residual velocity.
   { float x=0, v=0;
     for (int i=0; i<60; i++) {
       x=anim_mola2(&v,x,1.0f,0.016f,NV_MOLA2_SCROLL);
@@ -223,17 +223,17 @@ int main(void) {
   }
   assert(NV_HERO_FADE_MS>=180.0f && NV_HERO_FADE_MS<=250.0f);
 
-  // --- #103: o cartaz EM FOCO cabe inteiro, tambem no fim da fileira -------
+  // --- #103: the FOCUSED poster fits whole, also at the end of the row -------
   //
-  // O relato veio com foto: fileira de 12 titulos, foco no 11o, e o cartao
-  // aberto passando por baixo da borda direita da tela ("part of the focused
-  // tile is cut off"). A causa estava no alvo da rolagem — ele media o cartao
-  // EM REPOUSO e somava so metade da escala de foco, entao nem a abertura 16:9
-  // nem o anel de 4 px entravam na conta.
+  // The report came with a photo: a row of 12 titles, focus on the 11th, and the open
+  // card going under the screen's right edge ("part of the focused
+  // tile is cut off"). The cause was in the scroll target — it measured the card
+  // AT REST and added only half the focus scale, so neither the 16:9 opening
+  // nor the 4 px ring entered the computation.
   //
-  // A asserção refaz, a partir do alvo, a MESMA conta que o desenho faz para
-  // achar a borda direita do cartao focado; e a unica forma de o teste falhar
-  // pelo motivo certo se alguem mexer num dos dois lados sozinho.
+  // The assertion redoes, from the target, the SAME computation the draw does to
+  // find the focused card's right edge; and it is the only way for the test to fail
+  // for the right reason if someone touches one of the two sides alone.
   {
     fileiras[0].tipo = FILEIRA_NORMAL;
     fileiras[0].n = 12;
@@ -248,8 +248,8 @@ int main(void) {
     const float anel  = ajustes_borda_foco() ? NV_ANEL_FOCO : 0.0f;
     const float limite = NV_TELA_W - NV_HOME_SAFE_RIGHT;
 
-    // As duas maneiras de o cartao ficar maior que a caixa em repouso: so a
-    // escala de foco (abre 0) e a abertura em repouso ja completa (abre 1).
+    // The two ways for the card to be bigger than the box at rest: only the
+    // focus scale (opening 0) and the opening at rest already complete (opening 1).
     for (int k = 0; k < 2; k++) {
       float abre = (float)k;
       for (int col = 0; col < fileiras[0].n; col++) {
@@ -258,41 +258,41 @@ int main(void) {
                  + (alturaFil(0) * esc * NV_EXP_ASPECTO - lw * esc) * abre;
         float cx = ajustes_conteudo_x() + (float)col * passo - sx
                  + lw * 0.5f + (w - lw * esc) * 0.5f;
-        // Meio pixel de tolerancia: o alvo e float e o corte e visual.
+        // Half a pixel of tolerance: the target is float and the cut is visual.
         assert(cx + w * 0.5f + anel <= limite + 0.5f);
-        // E nada some pela esquerda: a caixa em repouso do cartao focado nunca
-        // comeca antes da margem de conteudo.
+        // And nothing disappears on the left: the focused card's box at rest never
+        // starts before the content margin.
         assert(ajustes_conteudo_x() + (float)col * passo - sx >= -0.5f);
       }
     }
-    // A primeira coluna nao rola: a fileira comeca onde sempre comecou.
+    // The first column does not scroll: the row starts where it always started.
     assert(alvoScrollFil(0, 0, 0.0f, 0.0f) == 0.0f);
     assert(alvoScrollFil(0, 0, 0.0f, 1.0f) == 0.0f);
-    // E o ULTIMO cartaz, que e o da foto, exige rolagem MAIOR que a que a
-    // conta antiga (so meia escala de foco) produzia.
+    // And the LAST poster, which is the one in the photo, requires MORE scroll than the
+    // old computation (only half a focus scale) produced.
     { int ult = fileiras[0].n - 1;
       float antigo = (float)ult * passo + lw
                    + lw * escalaDe(FILEIRA_NORMAL) * 0.5f
                    - (NV_TELA_W - ajustes_conteudo_x() - NV_HOME_SAFE_RIGHT);
       assert(alvoScrollFil(0, ult, 0.0f, 1.0f) > antigo + 1.0f); }
 
-    // AS TRES PARCELAS, cada uma cobrada sozinha — sem isto, uma delas pode
-    // sumir e o teste acima continuar verde porque as outras duas sobram.
+    // THE THREE TERMS, each one charged alone — without this, one of them can
+    // vanish and the test above stay green because the other two make up for it.
     //
-    // A parcela da ABERTURA e a que mais cresce e a que menos aparece nesta
-    // execucao: com os ajustes de fabrica "Pôsteres horizontais" esta LIGADO,
-    // o cartaz ja mede 16:9 (318x183 medidos aqui) e abrir quase nao o
-    // aumenta. Quem relatou o #103 tem a opcao desligada — cartaz 2:3 — e ai
-    // o aberto mede altura*16/9 contra a largura em pe: o pulo e de centenas
-    // de pixels, e era ele que faltava. A asserção compara com a formula do
-    // desenho para valer nas duas configuracoes.
+    // The OPENING term is the one that grows most and shows least in this
+    // run: with the factory settings "Pôsteres horizontais" is ON,
+    // the poster already measures 16:9 (318x183 measured here) and opening barely
+    // enlarges it. Whoever reported #103 has the option off — 2:3 poster — and there
+    // the open one measures height*16/9 against the standing width: the jump is hundreds
+    // of pixels, and it was the one missing. The assertion compares with the draw's
+    // formula to hold in both configurations.
     assert(sobraDireitaFoco(0, 1.0f) > sobraDireitaFoco(0, 0.0f));
     { float e = 1.0f + escalaDe(FILEIRA_NORMAL);
       float abertura = alturaFil(0) * e * NV_EXP_ASPECTO - lw * e;
       assert(fabsf(sobraDireitaFoco(0, 1.0f) - sobraDireitaFoco(0, 0.0f)
                    - abertura) < 0.01f); }
-    // O anel so entra quando existe, e a escala so quando o card cresce: as
-    // duas nunca valem juntas (ver escalaDe).
+    // The ring only enters when it exists, and the scale only when the card grows: the
+    // two never hold together (see escalaDe).
     assert(fabsf(sobraDireitaFoco(0, 0.0f)
                  - (lw * escalaDe(FILEIRA_NORMAL) * 0.5f
                     + (ajustes_borda_foco() ? NV_ANEL_FOCO : 0.0f))) < 0.01f);

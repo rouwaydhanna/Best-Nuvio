@@ -1,12 +1,12 @@
-// Captura a tela Explorar (o ceu das historias) SEM janela visivel: a janela
-// GL nasce escondida, o desenho vai para um FBO e o quadro sai por
-// glReadPixels. Dois momentos:
-//   1. "local": so o catalogo sintetico, como abre sem TMDB;
-//   2. "cruzado": um cruzamento pronto publicado por mapa_publicar_teste, com
-//      titulos e cartazes do pacote (deploy/app/art) — os ELOS sao dados de
-//      exemplo escritos aqui, nao resposta do TMDB.
-// Tambem imprime o custo de cada quadro capturado (desenhos, trocas de
-// programa, area preenchida em telas cheias, ms de CPU no desenho).
+// Captures the Explorar screen (the sky of stories) WITHOUT a visible window:
+// the GL window is born hidden, the drawing goes to an FBO and the frame comes
+// out through glReadPixels. Two moments:
+//   1. "local": only the synthetic catalog, as it opens without TMDB;
+//   2. "cruzado": a ready crossing published by mapa_publicar_teste, with titles
+//      and posters from the package (deploy/app/art) — the LINKS are example
+//      data written here, not a TMDB response.
+// Also prints the cost of each captured frame (draws, program switches, area
+// filled in full screens, CPU ms in drawing).
 #include "explorar.h"
 #include "mapa.h"
 #include "catalogo.h"
@@ -77,7 +77,7 @@ static void quadros(int n, const char *nome) {
   }
 }
 
-// --- catalogo sintetico: titulos e cartazes do pacote ---------------------------
+// --- synthetic catalog: package titles and posters ------------------------------
 
 typedef struct { const char *titulo, *genero, *meta, *poster, *tipo; int nota; } Linha;
 static const Linha CAT[] = {
@@ -106,9 +106,9 @@ static void poster(char *dst, size_t n, const char *id) {
   snprintf(dst, n, "deploy/app/art/poster/%s.jpg", id);
 }
 
-// Com NUVIO_SHOT_EN=1 a captura vai para as notas da release em ingles: uma
-// frase curta por titulo (texto nosso, nao do TMDB) no lugar do texto de
-// medida em portugues. Sem a variavel, o texto de medida continua.
+// With NUVIO_SHOT_EN=1 the capture goes into the release notes in English: one
+// short phrase per title (our text, not TMDB's) in place of the Portuguese
+// measurement text. Without the variable, the measurement text stays.
 static const char *SINOPSE_EN[] = {
   "Two rival stage magicians push their obsession to a dangerous limit.",
   "A son talks to his late father through an old radio across thirty years.",
@@ -152,7 +152,7 @@ static void semearCatalogo(void) {
              "com o comprimento de uma sinopse real do TMDB.");
     if (sinopseEn(i)) snprintf(c->sinopse, sizeof c->sinopse, "%s", sinopseEn(i));
     c->nota = CAT[i].nota;
-    // As oito primeiras sao o "historico": progresso visto ou em andamento.
+    // The first eight are the "history": watched or in-progress.
     if (i < 8) c->progresso = (i % 3 == 0) ? 45 : 96;
   }
   cat_definir_tudo(itens, NCAT, NULL, 0);
@@ -224,7 +224,7 @@ static void publicarCruzado(void) {
   kw(&s[5], 4379, "time travel"); gen(&s[5], 9648, "Mistério");
   kw(&s[6], 6149, "small town"); gen(&s[6], 878, "Ficção científica");
   kw(&s[7], 1, "memory");
-  rec(&s[3], 8); rec(&s[4], 8);            // Project Hail Mary: das duas do espaco
+  rec(&s[3], 8); rec(&s[4], 8);            // Project Hail Mary: of the two about space
   rec(&s[6], 9); rec(&s[2], 9);            // From: cidade pequena
   rec(&s[1], 10); rec(&s[5], 10);          // Space/Time: viagem no tempo
   rec(&s[0], 11); rec(&s[2], 11);          // Mr. K
@@ -235,7 +235,7 @@ static void publicarCruzado(void) {
   c[0].n = 1;
   c[0].obras[0] = obra(17, 263115);
   snprintf(c[0].obras[0].titulo, sizeof c[0].obras[0].titulo, "%s", "Logan");
-  c[0].obras[0].poster[0] = 0;            // sem cartaz no pacote: o painel mostra o vazio
+  c[0].obras[0].poster[0] = 0;            // no poster in the package: the panel shows the empty state
   c[0].obras[0].ano = 2017;
   c[0].obras[0].nota = 78;
   mapa_publicar_teste(s, 8, c, 1);
@@ -245,10 +245,10 @@ int main(int argc, char **argv) {
   SDL_Window *win;
   SDL_GLContext gl;
   if (argc > 1) saida = argv[1];
-  // Idioma, acento e animacoes pelo caminho de verdade (ajustes.txt na pasta
-  // de dados temporaria), como em social_shot: NUVIO_SHOT_EN=1 para ingles,
-  // NUVIO_SHOT_THEME=<n> para o acento, NUVIO_SHOT_REDUZ=1 para animacoes
-  // reduzidas.
+  // Language, accent and animations through the real path (ajustes.txt in the
+  // temporary data folder), as in social_shot: NUVIO_SHOT_EN=1 for English,
+  // NUVIO_SHOT_THEME=<n> for the accent, NUVIO_SHOT_REDUZ=1 for reduced
+  // animations.
   ajustes_iniciar();
   dados_iniciar("deploy/app/art");
   { char caminho[700]; FILE *f;
@@ -261,7 +261,7 @@ int main(int argc, char **argv) {
             en && *en == '1', tema && *tema ? atoi(tema) : 2, reduz && *reduz == '1');
     fclose(f);
     ajustes_dir(dados_dir()); }
-  // Nada na tela do Mac: sem icone no Dock e janela escondida.
+  // Nothing on the Mac's screen: no Dock icon and hidden window.
   SDL_SetHint("SDL_MAC_BACKGROUND_APP", "1");
   assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) == 0);
   IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
@@ -298,7 +298,7 @@ int main(int argc, char **argv) {
   tecla(SDLK_RIGHT); quadros(50, "foco-dir");
   tecla(SDLK_RIGHT); quadros(50, "foco-dir2");
   tecla(SDLK_DOWN);  quadros(50, "foco-baixo");
-  // O dado mora no canto de baixo a direita: direita ate o fim, depois desce.
+  // The data lives in the bottom right corner: right to the end, then down.
   { int i; for (i = 0; i < 6; i++) tecla(SDLK_RIGHT); tecla(SDLK_DOWN); tecla(SDLK_DOWN); }
   quadros(50, "dado");
   tecla(SDLK_RETURN); quadros(40, "giro");

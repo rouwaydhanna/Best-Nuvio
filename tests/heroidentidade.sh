@@ -1,6 +1,6 @@
 #!/bin/bash
-# O hero desenha a arte do titulo em foco, nao a do anterior (issue #118).
-# Ver tests/heroidentidade_home.c.
+# The hero draws the art of the focused title, not the previous one (issue #118).
+# See tests/heroidentidade_home.c.
 set -eu
 cd "$(dirname "$0")/.."
 cc src/catalogo.c src/progresso.c src/focus.c src/ajustes.c src/colecoes.c src/js.c src/catordem.c src/fileiras.c src/artehero.c src/cwordem.c tests/heroidentidade_home.c \

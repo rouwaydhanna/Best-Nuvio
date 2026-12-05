@@ -1,15 +1,15 @@
 #!/bin/bash
-# Simkl no "Continuar assistindo" e no "+" (issue #110).
+# Simkl in "Continuar assistindo" and in the "+" (issue #110).
 #
-# Duas metades. A primeira le o CODIGO: o rotulo de cada indice gravado de
-# "Fonte do Continuar assistindo" (cwFonteLocal) e de "Onde o + salva"
-# (salvosDestino) tem de continuar o mesmo — quem ja tinha "cwFonteLocal 2"
-# escolheu Trakt e tem de continuar no Trakt depois de atualizar. Os numeros
-# com nome (AJ_CWF_*, AJ_SALVOS_*) sao conferidos por _Static_assert no .c.
+# Two halves. The first reads the CODE: the label of each stored index of
+# "Fonte do Continuar assistindo" (cwFonteLocal) and of "Onde o + salva"
+# (salvosDestino) must stay the same — whoever already had "cwFonteLocal 2"
+# chose Trakt and must stay on Trakt after updating. The named numbers
+# (AJ_CWF_*, AJ_SALVOS_*) are checked by _Static_assert in the .c.
 #
-# A segunda roda src/simkl.c contra uma rede falsa (tests/simkl_cw.c): so
-# simkl.c e js.c entram, o resto (token, nuvem, enfeite) e stub. Sem SDL
-# linkado, sem rede.
+# The second runs src/simkl.c against a fake network (tests/simkl_cw.c): only
+# simkl.c and js.c come in, the rest (token, cloud, decoration) is a stub. No SDL
+# linked, no network.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -30,15 +30,15 @@ esperado_cw = ["Ambas", "Conta Nuvio", "Trakt", "Simkl"]
 esperado_sv = ["Lista do Nuvio", "Watchlist do Trakt", "Plan to Watch do Simkl"]
 assert cw == esperado_cw, cw
 assert sv == esperado_sv, sv
-# A contagem do ESC tem de cobrir o vetor inteiro, senao o valor novo nunca
-# e alcancavel pelas setas (e limita() o jogaria fora na leitura do arquivo).
+# The ESC count must cover the whole vector, otherwise the new value is never
+# reachable by the arrows (and limita() would throw it away when reading the file).
 assert qtd("V_CW_FONTE") == len(cw), qtd("V_CW_FONTE")
 assert qtd("V_SALVOS") == len(sv), qtd("V_SALVOS")
-# As duas chaves continuam locais: nao sobem para a conta, que o app web nao
-# conhece "Simkl" aqui.
+# The two keys remain local: they do not go up to the account, since the web app
+# does not know "Simkl" here.
 m = re.search(r'static int somenteDesteAparelho\(int op\) \{(.*?)\n\}', src, re.S)
 assert m and "case AJ_CW_FONTE:" in m.group(1) and "case AJ_SALVOS_DEST:" in m.group(1)
-# E a fonte do CW nao le literais do web (antes lia os de V_CW, por engano).
+# And the CW source does not read web literals (it used to read V_CW's, by mistake).
 m = re.search(r'static const char \*const \*literaisDe\(int op\) \{(.*?)\n\}', src, re.S)
 assert m and "case AJ_CW_FONTE:" not in m.group(1)
 print("ok  indices antigos de V_CW_FONTE e V_SALVOS com o mesmo rotulo; Simkl no fim; locais")

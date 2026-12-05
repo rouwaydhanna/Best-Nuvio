@@ -9,8 +9,8 @@
 // Endereco em js/config.js do app web: PARENTAL_GUIDE_API_URL.
 #define PG_URL "https://api.tiffara.com/titles/%s/parentsGuide"
 
-// A ORDEM importa: e a mesma em que o web lista as categorias
-// (parentalGuideRepository.js:86), e por isso a mesma em que aparecem na tela.
+// THE ORDER matters: it's the same one the web lists the categories in
+// (parentalGuideRepository.js:86), and so the same one they appear in on screen.
 static const struct { const char *chave, *rotulo; } CATS[PG_MAX] = {
   { "SEXUAL_CONTENT",              "Nudez" },
   { "VIOLENCE",                    "Viol\xc3\xaa" "ncia" },
@@ -41,10 +41,10 @@ static const char *rotuloNivel(const char *nivel) {
   return NULL;
 }
 
-// Gravidade DOMINANTE de uma categoria, pela regra do web (resolveSeverity):
-// o nivel mais votado entre os diferentes de "none"; descartado quando "none"
-// tem tantos votos quanto ele ou mais. Sem essa segunda metade, todo filme
-// mostraria as cinco linhas, porque sempre ha algum voto em tudo.
+// DOMINANT severity of a category, by the web's rule (resolveSeverity):
+// the most-voted level among those different from "none"; discarded when "none"
+// has as many votes as it or more. Without that second half, every movie
+// would show all five lines, because there is always some vote on everything.
 static const char *dominante(const char *ini, const char *fim) {
   const char *bq = js_array(ini, fim, "severityBreakdowns");
   char melhor[16] = "";
@@ -67,21 +67,21 @@ static const char *dominante(const char *ini, const char *fim) {
   return rotuloNivel(melhor);
 }
 
-// O FIO ATENDE O ULTIMO PEDIDO, e nao so o primeiro.
+// THE THREAD SERVES THE LAST REQUEST, and not just the first.
 //
-// Era: `parental_pedir` guardava o id novo em `idPedido` e, se ja houvesse um
-// fio no ar, VOLTAVA SEM FAZER NADA. O fio no ar estava buscando o id ANTIGO e,
-// no fim, so publica se `id == idPedido` — que agora nao bate mais. Ou seja: o
-// pedido novo era registrado e nunca atendido, e o resultado do antigo era
-// descartado. Ninguem retentava.
+// It used to be: `parental_pedir` stored the new id in `idPedido` and, if a thread was already
+// in flight, RETURNED DOING NOTHING. The thread in flight was fetching the OLD id and,
+// at the end, only publishes if `id == idPedido` — which no longer matches. That is: the
+// new request was registered and never served, and the old one's result
+// was discarded. Nobody retried.
 //
-// Na tela isso e o relato do rawldon (#31): "sometimes the badges appear
-// correctly, but most of the time they are missing". Abrir um titulo enquanto
-// a consulta do anterior ainda estava em voo — que e o caso comum, porque a
-// consulta leva ate 8 s — deixava aquele titulo sem selo para sempre.
+// On screen this is rawldon's report (#31): "sometimes the badges appear
+// correctly, but most of the time they are missing". Opening a title while
+// the previous one's query was still in flight — which is the common case, because
+// the query takes up to 8 s — left that title without a badge forever.
 //
-// O conserto e o mesmo padrao de desc_episodios/desc_episodios_pendente: em vez
-// de desistir, o fio olha de novo antes de morrer e recomeca se o alvo mudou.
+// The fix is the same pattern as desc_episodios/desc_episodios_pendente: instead of
+// giving up, the thread looks again before dying and restarts if the target changed.
 static void *buscar(void *arg) {
   char url[160], id[16];
   char *corpo;
@@ -96,8 +96,8 @@ static void *buscar(void *arg) {
   if (corpo) {
     struct { const char *r, *g; } achado[PG_MAX];
     int n = 0, k;
-    // Uma passada por categoria e nao uma pelo array: assim a ordem da tela e
-    // a de CATS, e nao a ordem em que a API devolveu.
+    // One pass per category and not one over the array: this way the screen's order is
+    // that of CATS, and not the order the API returned.
     for (k = 0; k < PG_MAX; k++) {
       const char *q = js_array(corpo, NULL, "parentsGuide");
       while (q) {
@@ -114,8 +114,8 @@ static void *buscar(void *arg) {
     }
     free(corpo);
     pthread_mutex_lock(&trava);
-    // So publica se o titulo ainda e este: trocar de filme durante a busca
-    // deixaria o aviso do anterior na tela do seguinte.
+    // Only publishes if the title is still this one: switching movies during the search
+    // would leave the previous one's warning on the next one's screen.
     if (!strcmp(id, idPedido)) {
       for (k = 0; k < n; k++) {
         linhas[k].rotulo = achado[k].r;
@@ -126,8 +126,8 @@ static void *buscar(void *arg) {
     pthread_mutex_unlock(&trava);
     printf("[parental] %s -> %d linhas\n", id, n); fflush(stdout);
   }
-  // O ALVO MUDOU ENQUANTO EU BUSCAVA? Entao ha um pedido pendente que ninguem
-  // mais vai atender: `parental_pedir` nao cria fio quando ja existe um.
+  // DID THE TARGET CHANGE WHILE I WAS FETCHING? Then there is a pending request nobody
+  // else will serve: `parental_pedir` doesn't create a thread when one already exists.
   pthread_mutex_lock(&trava);
   if (strcmp(idPedido, id)) {
     snprintf(idEmCurso, sizeof idEmCurso, "%s", idPedido);
@@ -161,11 +161,11 @@ int parental_n(void) {
   pthread_mutex_unlock(&trava);
   return n;
 }
-// SOB A TRAVA, como parental_n. Estes dois liam `nLinhas` e `linhas` enquanto
-// o fio de busca os reescrevia segurando o mutex — o desenho podia ver a
-// contagem nova com a linha velha. Sao ~10 chamadas por quadro; o mutex nao
-// custa nada aqui, e o ponteiro devolvido aponta para literal (CATS/NIVEIS),
-// que nao muda depois de solto.
+// UNDER THE LOCK, like parental_n. These two read `nLinhas` and `linhas` while
+// the search thread rewrote them holding the mutex — the drawing could see
+// the new count with the old line. It's ~10 calls per frame; the mutex
+// costs nothing here, and the returned pointer points to a literal (CATS/NIVEIS),
+// which doesn't change after release.
 const char *parental_rotulo(int i) {
   const char *r = "";
   pthread_mutex_lock(&trava);

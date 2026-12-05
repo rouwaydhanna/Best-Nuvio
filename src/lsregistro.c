@@ -34,7 +34,7 @@ int lsreg_desistiu(const LsRegEstado *e) {
 int lsreg_pode_tentar(const LsRegEstado *e, unsigned agora, int automatico) {
   if (!e || !automatico) return 1;
   if (lsreg_desistiu(e)) return 0;
-  // Comparacao por diferenca com sinal: SDL_GetTicks da a volta em 49 dias.
+  // Comparison by signed difference: SDL_GetTicks wraps around in 49 days.
   return e->falhas == 0 || (int)(agora - e->proximaMs) >= 0;
 }
 

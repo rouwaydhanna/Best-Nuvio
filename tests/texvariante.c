@@ -1,17 +1,17 @@
-/* A VARIANTE DO TAMANHO NO CACHE DE TEXTURA (23/09/2026, artetamanho.h).
+/* THE SIZE VARIANT IN THE TEXTURE CACHE (23/09/2026, artetamanho.h).
  *
- * O que tem de continuar valendo com a URL de download diferente da chave:
- *   1. o card baixa a variante (w780), grava no disco sob o nome DELA e o
- *      item continua com a URL original como chave;
- *   2. o decode grava tetoUsado = teto da variante e fonteW desconhecido, e
- *      a promocao a heroi (1920) acontece e baixa a original;
- *   3. um w1280 decodificado a 1280 nao bloqueia a promocao a 1920 — sem a
- *      correcao, fonteW=1280 = w e a condicao `fonteW > w` travava o heroi;
- *   4. o card de novo, com a variante ja no disco: sem rede, e o decode le o
- *      arquivo da variante (e nao tenta baixar a original).
+ * What has to keep holding with the download URL different from the key:
+ *   1. the card downloads the variant (w780), writes to disk under ITS name and
+ *      the item keeps the original URL as the key;
+ *   2. the decode records tetoUsado = the variant's ceiling and fonteW unknown,
+ *      and the promotion to hero (1920) happens and downloads the original;
+ *   3. a w1280 decoded at 1280 does not block the promotion to 1920 — without
+ *      the fix, fonteW=1280 = w and the condition `fonteW > w` blocked the hero;
+ *   4. the card again, with the variant already on disk: no network, and the
+ *      decode reads the variant's file (and does not try to download the original).
  *
- * A rede e substituida: cada tamanho do TMDB devolve um JPEG da largura
- * real daquele tamanho (argv[1..3]: 780, 1280 e 1600 de largura). */
+ * The network is replaced: each TMDB size returns a JPEG of that size's real
+ * width (argv[1..3]: 780, 1280 and 1600 wide). */
 #include <stdio.h>
 #include <assert.h>
 #include <unistd.h>
@@ -46,7 +46,7 @@ static const char *W780 = "https://image.tmdb.org/t/p/w780/fIhXD6m9LJgC7yDMOHMpY
 
 static int existe(const char *p) { return access(p, F_OK) == 0; }
 
-/* Um slot com o pedido, como tex_obter_limite o deixa. */
+/* A slot with the request, as tex_obter_limite leaves it. */
 static void pedido(int idx, const char *url, int limite) {
   memset(&itens[idx], 0, sizeof itens[idx]);
   itens[idx].estado = PENDENTE;
@@ -56,7 +56,7 @@ static void pedido(int idx, const char *url, int limite) {
   snprintf(itens[idx].caminho, sizeof itens[idx].caminho, "%s", url);
 }
 
-/* Roda o fio de decode ate o item sair de PENDENTE. */
+/* Runs the decode thread until the item leaves PENDENTE. */
 static void decodificar(int idx) {
   SDL_Thread *th;
   int k;
@@ -72,14 +72,14 @@ static void decodificar(int idx) {
   SDL_LockMutex(mtx); rodando = 0; SDL_CondSignal(condDec); SDL_UnlockMutex(mtx);
   SDL_WaitThread(th, NULL);
   assert(itens[idx].estado == DECODIFICADO && itens[idx].sup);
-  /* O que tex_bombear faria, sem GL: textura publicada na largura que saiu. */
+  /* What tex_bombear would do, without GL: texture published at the width that came out. */
   itens[idx].w = itens[idx].sup->w; itens[idx].h = itens[idx].sup->h;
   SDL_FreeSurface(itens[idx].sup); itens[idx].sup = NULL;
   itens[idx].tex = 1;
   itens[idx].estado = PRONTO;
 }
 
-/* A promocao pede de novo pela API: 1 se o item voltou para a fila de rede. */
+/* The promotion asks again through the API: 1 if the item went back to the network queue. */
 static int promoveu(int idx, int limite) {
   int antes = filaFim;
   (void)tex_obter_limite(itens[idx].caminho, limite, 1, 0);
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     fm = fopen(m, "w"); if (fm) { fputs("1\n", fm); fclose(fm); } }
   tex_cache_dir(dir);
 
-  /* O pin da Home deve proteger o nome que o download realmente grava. */
+  /* The Home pin must protect the name that the download really writes. */
   { char variante[600], arquivo[600];
     int cap = capDeLargura(200.0f);
     assert(arte_tamanho_url(ORIG, cap, variante, sizeof variante));
@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
     cachearte_limpar_referencias_grupo(NV_CACHE_ARTE_GRUPO_HOME);
     puts("ok  pin protege a variante do poster gravada no disco"); }
 
-  /* 1. Card a 704: baixa w780, chave continua a original. */
+  /* 1. Card at 704: downloads w780, key stays the original. */
   { int foi = 0;
     pedido(0, ORIG, 704);
     assert(baixarParaItem(0, ORIG, dst, sizeof dst, &foi, NULL) == 1);
@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
     nomeDeCache(ORIG, arq, sizeof arq); assert(!existe(arq));
     puts("ok  card a 704 baixa o w780 e grava sob o nome dele; a chave e a original"); }
 
-  /* 2. Decode e promocao a heroi. */
+  /* 2. Decode and promotion to hero. */
   decodificar(0);
   printf("    card: %dx%d tetoUsado=%d fonteW=%d\n", itens[0].w, itens[0].h,
          itens[0].tetoUsado, itens[0].fonteW);
@@ -141,10 +141,10 @@ int main(int argc, char **argv) {
   assert(!promoveu(0, 1920));
   puts("ok  promocao a heroi baixa a original e para quando a fonte acaba");
 
-  /* 3. Heroi de 1280 (perfil Desempenho) em w1280, depois 1920. */
+  /* 3. 1280 hero (Desempenho profile) at w1280, then 1920. */
   { int foi = 0;
     filaIni = filaFim = 0;
-    memset(&itens[0], 0, sizeof itens[0]);   /* mesma chave: a busca acharia o 0 */
+    memset(&itens[0], 0, sizeof itens[0]);   /* same key: the search would find 0 */
     pedido(1, ORIG, 1280);
     assert(baixarParaItem(1, ORIG, dst, sizeof dst, &foi, NULL) == 1);
     assert(strstr(ultimaUrl, "/t/p/w1280/") && itens[1].limiteTamanho == 1280); }
@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
   assert(promoveu(1, 1920));
   puts("ok  w1280 decodificado a 1280 nao trava a promocao a 1920");
 
-  /* 4. Card de novo, w780 no disco: sem rede no fio de rede nem no decode. */
+  /* 4. Card again, w780 on disk: no network on the network thread nor in the decode. */
   { int foi = 1, antes;
     filaIni = filaFim = 0;
     antes = downloads;
@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     assert(downloads == antes && itens[2].w == 704);
     puts("ok  variante no disco: acerto sem rede e o decode le o arquivo dela"); }
 
-  /* 5. Host desconhecido: a URL do item e a do download. */
+  /* 5. Unknown host: the item's URL is the download's. */
   { int foi = 0;
     const char *png = "https://pub-x.r2.dev/Backdrops/Untitled%20design.png";
     pedido(3, png, 704);

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exercita o scheduler real de src/app.c com resolver Stalker bloqueavel.
+# Exercises the real scheduler of src/app.c with a blockable Stalker resolver.
 set -eu
 cd "$(dirname "$0")/.."
 cc src/cwordem.c tests/stalker_scheduler.c -Isrc \

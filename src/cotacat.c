@@ -1,4 +1,4 @@
-// Regra da cota de catalogos por addon. Ver cotacat.h.
+// Rule of the per-addon catalog quota. See cotacat.h.
 #include "cotacat.h"
 #include <stdlib.h>
 #include <string.h>
@@ -17,12 +17,12 @@ int cota_escolher(const CotaPrio *pr, int n, int max, char *escolhido) {
   memset(escolhido, 0, (size_t)n);
   ord = (int *)malloc(sizeof(int) * (size_t)n);
   if (!ord) {
-    // Sem memoria para ordenar: a regra antiga, os primeiros do manifesto.
+    // No memory to sort: the old rule, the first ones in the manifest.
     memset(escolhido, 1, (size_t)max);
     return 0;
   }
-  // Insercao sobre INDICES: no pior caso (o Xperience, ~600 catalogos) sao
-  // ~90 mil comparacoes de inteiros, uma vez por volta da descoberta.
+  // Insertion over INDICES: in the worst case (Xperience, ~600 catalogs) it is
+  // ~90 thousand integer comparisons, once per discovery round.
   for (i = 0; i < n; i++) {
     for (j = i - 1; j >= 0 && menor(pr, i, ord[j]); j--) ord[j + 1] = ord[j];
     ord[j + 1] = i;
@@ -48,8 +48,8 @@ int cota_vaga_garantida(int *ordem, int nOrdem, const int *addonDe,
     for (q = janela; q < nOrdem; q++)
       if (addonDe[ordem[q]] == i && !desligado[ordem[q]]) { alvo = q; break; }
     if (alvo < 0) continue;                     // nada dele que possa entrar
-    // Cede a ULTIMA posicao da janela cujo addon ja aparece antes dela: quem
-    // perde e a segunda fileira de quem tem duas, nunca a unica de alguem.
+    // Gives up the LAST position in the window whose addon already appears before it: whoever
+    // loses is the second row of whoever has two, never someone's only one.
     { int r, s;
       for (r = janela - 1; r > 0 && ceder < 0; r--) {
         int ar = addonDe[ordem[r]];

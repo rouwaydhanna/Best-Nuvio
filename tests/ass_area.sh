@@ -1,6 +1,6 @@
 #!/bin/bash
-# ASS na area do video (4:3, 2.39:1, escala). Ver tests/ass_area.c.
-# Precisa do libass do Homebrew; sem ele, pula.
+# ASS in the video area (4:3, 2.39:1, scale). See tests/ass_area.c.
+# Needs Homebrew's libass; without it, skips.
 set -eu
 cd "$(dirname "$0")/.."
 if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists libass; then

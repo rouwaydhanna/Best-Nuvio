@@ -12,9 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-// O servidor entrega um codigo hexadecimal de 32 caracteres, nao o codigo
-// curto do layout de referencia. O QR continua sendo o caminho principal;
-// a URL sem query e o codigo ficam abaixo como alternativa manual.
+// The server delivers a 32-character hexadecimal code, not the short
+// code of the reference layout. The QR remains the main path;
+// the URL without a query and the code stay below as a manual alternative.
 #define LG_PAINEL_X       980.0f
 #define LG_PAINEL_Y       105.0f
 #define LG_PAINEL_W       840.0f
@@ -27,20 +27,20 @@
 #define LG_MARCA_H        (LG_MARCA_W * 344.0f / 1085.0f)
 #define LG_PILL_W         360.0f
 #define LG_PILL_H          72.0f
-// Zona de silencio: 4 modulos claros em volta, exigidos pela norma. Vao DENTRO
-// da textura para que nenhum ajuste de layout possa comer a margem por
-// acidente — sem ela, leitor nenhum acha o simbolo.
+// Quiet zone: 4 light modules around it, required by the standard. They go INSIDE
+// the texture so that no layout adjustment can eat the margin by
+// accident — without it, no reader finds the symbol.
 #define LG_QR_MARGEM       4
 
 static float animBotao;
 static float pulso;
 
 static GLuint texQr;
-static char   qrDe[512];   // conteudo ja desenhado, para nao refazer por quadro
+static char   qrDe[512];   // content already drawn, so it is not redone per frame
 
-// Sobe o simbolo como textura em vez de desenhar um retangulo por modulo: a
-// versao 4 tem 33x33 = 1089 modulos, e mil chamadas de desenho por quadro
-// custam mais que a tela inteira.
+// Uploads the symbol as a texture instead of drawing a rectangle per module: version
+// 4 has 33x33 = 1089 modules, and a thousand draw calls per frame
+// cost more than the whole screen.
 static void gerarTexQr(const char *texto) {
   Qr q;
   int n, lado, x, y;
@@ -62,8 +62,8 @@ static void gerarTexQr(const char *texto) {
 
   if (!texQr) glGenTextures(1, &texQr);
   glBindTexture(GL_TEXTURE_2D, texQr);
-  // NEAREST, nao LINEAR: um modulo borrado com o vizinho e o jeito mais rapido
-  // de tornar o simbolo ilegivel numa camera de celular.
+  // NEAREST, not LINEAR: a module blurred into its neighbor is the fastest way
+  // to make the symbol unreadable to a phone camera.
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, lado, lado, 0, GL_RGB, GL_UNSIGNED_BYTE, px);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -78,9 +78,9 @@ static void gerarTexQr(const char *texto) {
 void login_iniciar(void) {
   animBotao = 0.0f;
   pulso = 0.0f;
-  // Pedir o codigo JA, sem esperar o OK: a pessoa que acabou de instalar o app
-  // nao tem nada para decidir nesta tela, e um botao "entrar" antes do codigo
-  // so acrescenta um toque e uns segundos de espera depois dele.
+  // Request the code NOW, without waiting for OK: the person who just installed the app
+  // has nothing to decide on this screen, and a "log in" button before the code
+  // only adds a tap and a few seconds of waiting after it.
   if (!sessao_logada()) sessao_login_comecar();
 }
 
@@ -88,9 +88,9 @@ void login_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   { SDL_Keycode k = e->key.keysym.sym;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      // OK so faz sentido quando ha o que refazer. Com o codigo na tela ele nao
-      // faz nada de proposito: reiniciar o fluxo aqui trocaria o codigo que a
-      // pessoa acabou de digitar no celular.
+      // OK only makes sense when there is something to redo. With the code on screen it
+      // does nothing on purpose: restarting the flow here would swap the code the
+      // person just typed on the phone.
       if (sessao_estado() == SES_ERRO || sessao_estado() == SES_DESLOGADO)
         sessao_login_comecar();
     } }
@@ -117,8 +117,8 @@ void login_desenhar(Uint32 agora) {
 
   { GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     gfx_cor(tela, 0.0f, 0.032f, 0.035f, 0.041f, 1.0f); }
-  // A marca e a mesma da escolha de perfis. O arquivo tem o simbolo e NUVIO;
-  // BETTER ocupa o espaco acima do wordmark, sem criar outra arte no pacote.
+  // The mark is the same as the profile picker's. The file has the symbol and NUVIO;
+  // BETTER takes the space above the wordmark, without creating another art in the package.
   if (logo) gfx_rect((GfxRect){ LG_MARCA_X, LG_MARCA_Y, LG_MARCA_W, LG_MARCA_H },
                      logo, GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, 1);
   txt_tracking(TXT_CAPTION, "BETTER", 252, 249, 246,
@@ -137,9 +137,9 @@ void login_desenhar(Uint32 agora) {
   linhaPainel(TXT_HEADLINE, "Conecte sua conta", 248, 248, 250, 158.0f, 1.0f);
 
   if (!nuvem_pronta()) {
-    // Este caso e de COMPILACAO, nao do usuario: o pacote saiu sem a
-    // configuracao do servidor. Dizer "erro ao entrar" mandaria a pessoa tentar
-    // de novo para sempre contra algo que nunca vai funcionar.
+    // This case is a BUILD one, not the user's: the package shipped without the
+    // server configuration. Saying "error logging in" would send the person to try
+    // again forever against something that will never work.
     linhaPainel(TXT_HEADLINE, "Este pacote foi montado sem servidor.",
                 236, 108, 108, 430.0f, 1.0f);
     linhaPainel(TXT_BODY,
@@ -173,17 +173,17 @@ void login_desenhar(Uint32 agora) {
         linhaPainel(TXT_BODY, "não consegui desenhar o código",
                     236, 108, 108, 450.0f, 1.0f);
       }
-      // O codigo longo e o que o servidor realmente aceita. A URL exibida
-      // nao contem a query do QR, para continuar legivel na TV.
+      // The long code is what the server really accepts. The displayed URL
+      // does not contain the QR's query, to stay legible on the TV.
       linhaPainel(TXT_CAPTION2, "Ou acesse no celular:",
                   153, 156, 165, 700.0f, 1.0f);
       if (base[0]) linhaPainel(TXT_BODY, base, 226, 228, 233, 730.0f, 1.0f);
       linhaPainel(TXT_CAPTION2, "Código de acesso", 153, 156, 165, 777.0f, 1.0f);
       if (codigo[0]) linhaPainel(TXT_BODY, codigo, 244, 245, 249, 807.0f, 1.0f);
 
-      // Sinal de vida. Sem ele a tela fica parada por minutos e parece travada
-      // — e a pessoa reinicia o app no meio do login. Respiracao lenta (ciclo
-      // de 2s), nao piscada: piscar em texto de espera le como alerta.
+      // Sign of life. Without it the screen stays still for minutes and looks frozen
+      // — and the person restarts the app in the middle of the login. Slow breathing (2s
+      // cycle), not blinking: blinking on waiting text reads as an alert.
       { float a = 0.5f + 0.5f * sinf(pulso * 3.14159f);
         GfxRect espera = { LG_PAINEL_X + 36.0f, 872.0f,
                            LG_PAINEL_W - 72.0f, 62.0f };

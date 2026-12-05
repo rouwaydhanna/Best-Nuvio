@@ -1,194 +1,203 @@
-// Camada de desenho: um shader unico com SDF de retangulo arredondado, capaz de
-// desenhar card com textura, sombra difusa, retangulo de cor e o hero com
-// gradiente. Um so programa GL evita troca de estado a cada primitiva, que e o
-// que mais custa nesta GPU.
+// Drawing layer: a single shader with a rounded-rectangle SDF, able to
+// draw a card with texture, diffuse shadow, color rectangle and the hero with
+// gradient. A single GL program avoids state switching on every primitive,
+// which is what costs the most on this GPU.
 #ifndef NV_GFX_H
 #define NV_GFX_H
 #include "gl_compat.h"
 
 typedef enum {
-  GFX_CARD   = 0,  // textura com cantos, parallax e especular
+  GFX_CARD   = 0,  // texture with corners, parallax and specular
   GFX_SOMBRA = 1,  // mancha difusa (cor de uCor; `foco` = intensidade)
   GFX_COR    = 2,  // retangulo/pill de cor solida
-  GFX_HERO   = 3,  // arte com gradiente para o fundo (aceita alpha p/ crossfade)
-  GFX_VEU    = 4,  // veu escuro na base do card, sob texto sobreposto
-  GFX_TEXTO  = 5,  // glifo: a forma vem do alpha da textura, nao do RGB
+  GFX_HERO   = 3,  // art with gradient for the background (accepts alpha for crossfade)
+  GFX_VEU    = 4,  // dark veil at the base of the card, under overlaid text
+  GFX_TEXTO  = 5,  // glyph: the shape comes from the texture alpha, not the RGB
   GFX_FUNDO  = 6,  // arte desfocada por mipmap; `foco` carrega o bias
-  GFX_VEU_TOPO = 7,// degrade escuro do topo para baixo (barra de cabecalho)
-  GFX_SNAP   = 8,  // imagem ja pronta: sem SDF, sem efeito, so o quad
-  GFX_PLAY   = 9,  // triangulo de "reproduzir", apontando para a direita
-  GFX_BLUR   = 10, // uma passada de desfoque gaussiano; uPar da a direcao
-  // Fundo da tela de DETALHE: a arte em "cover" ja fundida na vinheta
-  // horizontal do app web. Um modo so, e nao arte + veu por cima, porque sao
-  // duas camadas de tela CHEIA — nesta GPU o custo e de preenchimento, e a
-  // segunda passada sozinha derrubava o quadro.
+  GFX_VEU_TOPO = 7,// dark gradient from top to bottom (header bar)
+  GFX_SNAP   = 8,  // ready-made image: no SDF, no effect, just the quad
+  GFX_PLAY   = 9,  // "play" triangle, pointing right
+  GFX_BLUR   = 10, // one gaussian blur pass; uPar gives the direction
+  // DETAIL screen background: the art in "cover" already merged with the web
+  // app's horizontal vignette. A single mode, and not art + veil on top,
+  // because those are two FULL-screen layers — on this GPU the cost is fill,
+  // and the second pass alone dropped the frame rate.
   GFX_DETALHE = 11,
-  // Hero em tela cheia. Mesma ideia do GFX_HERO, com as rampas do OUTRO estado
-  // da preferencia: cobrem mais da tela e sao mais fundas. Dois modos e nao um
-  // parametrizado porque as paradas estao anotadas junto das medidas, e e assim
-  // que este shader vem sendo mantido.
+  // Full-screen hero. Same idea as GFX_HERO, with the ramps of the OTHER state
+  // of the preference: they cover more of the screen and are deeper. Two modes
+  // and not one parameterized because the stops are annotated alongside the
+  // measurements, and that is how this shader has been maintained.
   GFX_HERO_CHEIO = 12,
-  // Contorno sem miolo, cheio ou tracejado. Usa o mesmo SDF dos outros modos —
-  // o traco e `-espessura < d < 0`, POR DENTRO do rect —, entao serve para
-  // retangulo arredondado tanto quanto para circulo (raio 0.5 = circulo).
-  // Prefira gfx_anel / gfx_anel_fora, que recebem a espessura em pixels.
+  // Hollow outline, solid or dashed. Uses the same SDF as the other modes —
+  // the stroke is `-thickness < d < 0`, INSIDE the rect —, so it works for
+  // rounded rectangles as well as for circles (radius 0.5 = circle).
+  // Prefer gfx_anel / gfx_anel_fora, which take the thickness in pixels.
   //
-  // Passe a espessura em `parx`, na mesma escala normalizada de `raio`, e o
-  // numero de tracos do pontilhado em `pary` (0 = anel continuo). Exemplo, o
-  // circulo tracejado de "episodio nao assistido":
+  // Pass the thickness in `parx`, in the same normalized scale as `raio`, and
+  // the number of dashes of the dotted pattern in `pary` (0 = continuous
+  // ring). Example, the dashed circle for "unwatched episode":
   //
   //   gfx_rect(r, 0, GFX_ANEL, 0, 0.06f, 12.0f, 0.5f, 1,1,1, 0.55f);
   //
-  // Nao pinte o miolo da cor do fundo para simular anel: onde o veu esta em
-  // 0.06 o fundo aparece atraves dele e o tampao se ve como mancha clara.
+  // Do not paint the center with the background color to fake a ring: where
+  // the veil is at 0.06 the background shows through it and the plug looks
+  // like a light smudge.
   GFX_ANEL = 13,
-  // Icones dos botoes redondos da tela de titulo. Existem como SDF pelo mesmo
-  // motivo do GFX_PLAY: os glifos sao SVG no web e a familia embarcada nao
-  // garante simbolo nenhum. Antes os tres botoes eram "+" e dois "...", que nao
-  // dizem o que fazem.
+  // Icons of the round buttons on the title screen. They exist as SDF for the
+  // same reason as GFX_PLAY: the glyphs are SVG on the web and the embedded
+  // family does not guarantee any symbol. Before, the three buttons were "+"
+  // and two "...", which do not say what they do.
   //
-  // GFX_OLHO — "marcar como assistido". Lente (dois arcos), iris cheia e, com
-  // `parx > 0.5`, o risco na diagonal do estado "nao assistido".
+  // GFX_OLHO — "mark as watched". Lens (two arcs), solid iris and, with
+  // `parx > 0.5`, the diagonal slash of the "unwatched" state.
   GFX_OLHO = 14,
-  // GFX_FONTES — tres barras empilhadas, simbolo de "lista de fontes". Ocupou o
-  // lugar do glifo do YouTube: este app nao toca trailer do YouTube (nao ha
-  // extrator de stream), e um botao que promete o que nao faz e pior que um
-  // botao com outra funcao. Fontes e coisa que o app SABE fazer.
+  // GFX_FONTES — three stacked bars, the "source list" symbol. It took the
+  // place of the YouTube glyph: this app does not play YouTube trailers (there
+  // is no stream extractor), and a button that promises what it does not do is
+  // worse than a button with another function. Sources are something the app
+  // KNOWS how to do.
   GFX_FONTES = 15,
-  // GFX_MARCA — logo de UMA COR: a forma vem do ALPHA da textura e a cor vem de
-  // uCor. E o oposto do GFX_TEXTO, que preserva o RGB da textura.
+  // GFX_MARCA — ONE-COLOR logo: the shape comes from the texture's ALPHA and
+  // the color comes from uCor. It is the opposite of GFX_TEXTO, which
+  // preserves the texture's RGB.
   //
-  // Existe para o logo do titulo. O TMDB serve logos claros e escuros sem
-  // marcar qual e qual, e logo preto sobre backdrop escuro some. Tingir pelo
-  // GFX_TEXTO nao serve: la o RGB da textura passa direto, e TEM de passar —
-  // senao o logo do IMDb vira silhueta branca e todo texto colorido da tela
-  // perde a cor, que ja vem assada pelo SDL_ttf.
+  // It exists for the title logo. TMDB serves light and dark logos without
+  // marking which is which, and a black logo over a dark backdrop vanishes.
+  // Tinting through GFX_TEXTO does not work: there the texture RGB passes
+  // straight through, and it HAS to — otherwise the IMDb logo becomes a white
+  // silhouette and all colored text on the screen loses its color, which
+  // already comes baked in by SDL_ttf.
   //
-  // Use SO com arte de uma cor. Logo colorido (o dourado, o vermelho) vai por
-  // GFX_CARD, senao vira mancha chapada.
+  // Use ONLY with one-color art. A colored logo (the gold, the red) goes
+  // through GFX_CARD, otherwise it becomes a flat smudge.
   GFX_MARCA = 16,
-  // GFX_VEU_BAIXO — degrade PURAMENTE VERTICAL, transparente em cima e opaco
-  // na base. E o par do GFX_VEU_TOPO.
+  // GFX_VEU_BAIXO — PURELY VERTICAL gradient, transparent at the top and opaque
+  // at the base. It is the pair of GFX_VEU_TOPO.
   //
-  // A COR DA BASE E A QUE VOCE PASSA (uCor.rgb). Para escurecer, passe 0,0,0.
-  // Para APAGAR uma arte contra o fundo da pagina, passe a cor do fundo e
-  // alfa 1: convergir para preto onde a pagina e #0D0D0D deixa uma emenda reta
-  // na altura em que a arte acaba.
+  // THE BASE COLOR IS THE ONE YOU PASS (uCor.rgb). To darken, pass 0,0,0.
+  // To ERASE an art against the page background, pass the background color
+  // and alpha 1: converging to black where the page is #0D0D0D leaves a
+  // straight seam at the height where the art ends.
   //
-  // O player usava GFX_VEU aqui, que escurece a base E A ESQUERDA. Aquele veu
-  // foi feito para o hero da home, onde o texto fica no canto inferior
-  // esquerdo; no player a componente lateral deixava o canto superior esquerdo
-  // do retangulo escuro enquanto o direito era transparente, e a borda entre os
-  // dois lia como uma placa — o "retangulo reto" que o dono apontou.
+  // The player used GFX_VEU here, which darkens the base AND THE LEFT. That
+  // veil was made for the home hero, where the text sits in the bottom-left
+  // corner; in the player the lateral component left the rectangle's top-left
+  // corner dark while the right one was transparent, and the edge between the
+  // two read like a slab — the "straight rectangle" the owner pointed out.
   //
-  // A curva e o smoothstep ELEVADO AO QUADRADO: um smoothstep simples ainda
-  // deixa uma banda percebivel onde a rampa comeca, porque o olho enxerga a
-  // segunda derivada. Ao quadrado o inicio e quase plano e a transicao some.
+  // The curve is the smoothstep RAISED TO THE SQUARE: a plain smoothstep
+  // still leaves a noticeable band where the ramp starts, because the eye
+  // sees the second derivative. Squared, the start is nearly flat and the
+  // transition vanishes.
   GFX_VEU_BAIXO = 17,
   GFX_SOCIAL = 18, // static wine/coral ambient background, no texture or blur
-  // Foto circular sem o SDF de card. O disco tem sua propria mascara radial,
-  // para a borda ficar uniforme e sem rebarbas em qualquer tamanho.
+  // Circular photo without the card SDF. The disc has its own radial mask,
+  // so the edge is uniform and burr-free at any size.
   GFX_AVATAR = 19,
-  // Retrato editorial: foto limpa ancorada a direita, dessaturada e dissolvida
-  // no fundo. Feito para pessoas, nao para backdrops 16:9 com texto embutido.
+  // Editorial portrait: clean photo anchored to the right, desaturated and
+  // dissolved into the background. Made for people, not for 16:9 backdrops
+  // with embedded text.
   GFX_RETRATO = 20,
-  // Disco geometrico sólido. Usado como base do avatar e do foco para que o
-  // contorno seja sempre concentrico, em vez de ser pintado sobre a foto.
+  // Solid geometric disc. Used as the base of the avatar and of the focus so
+  // the outline is always concentric, instead of being painted over the photo.
   GFX_DISCO = 21,
   GFX_EDITORIAL = 22, // unmodified cinematic art, edge fade only; caller fits aspect
-  // GFX_VEU_CARD — o veu do card de episodio, com a rampa AVALIADA POR PIXEL e
-  // respeitando os cantos arredondados.
+  // GFX_VEU_CARD — the episode card's veil, with the ramp EVALUATED PER PIXEL
+  // and respecting the rounded corners.
   //
-  // Existia como 14 retangulos empilhados, um por degrau da rampa. Numa TV de
-  // 55" isso e visivel: o dono mandou a foto do card com as faixas contadas a
-  // olho, "da pra ver a graduacao do degrade". Nao adianta subir o numero de
-  // degraus — o olho enxerga a SEGUNDA derivada, e a emenda entre faixas
-  // continua aparecendo (e a mesma razao por que GFX_VEU_BAIXO eleva o
-  // smoothstep ao quadrado). Cada faixa ainda era um quad de largura inteira
-  // com SDF, entao eram 14 passadas de preenchimento por card.
+  // It used to be 14 stacked rectangles, one per ramp step. On a 55" TV that
+  // is visible: the owner sent the card photo with the bands counted by eye,
+  // "you can see the gradient steps". Raising the number of steps does not
+  // help — the eye sees the SECOND derivative, and the seam between bands
+  // keeps showing (it is the same reason GFX_VEU_BAIXO squares the
+  // smoothstep). Each band was also a full-width quad with SDF, so that was
+  // 14 fill passes per card.
   //
-  // A rampa e a MESMA de antes, a do `linear-gradient` do app web: alfa 0.06 no
-  // topo, 0.18 a 22%, 0.62 a 52%, 0.86 a 82% e 0.95 na base — so que agora
-  // interpolada no fragmento.
+  // The ramp is the SAME as before, the one from the web app's
+  // `linear-gradient`: alpha 0.06 at the top, 0.18 at 22%, 0.62 at 52%, 0.86
+  // at 82% and 0.95 at the base — only now interpolated in the fragment.
   GFX_VEU_CARD = 23,
-  // GFX_BRILHO_TOPO — realce CLARO no alto do card, com a rampa por pixel e
-  // respeitando os cantos arredondados. E o par claro do GFX_VEU_CARD.
+  // GFX_BRILHO_TOPO — LIGHT highlight at the top of the card, with the ramp per
+  // pixel and respecting the rounded corners. It is the light pair of
+  // GFX_VEU_CARD.
   //
-  // Existe porque o "efeito de profundidade" (cardDepth* do web) era desenhado
-  // com DOIS RETANGULOS CHAPADOS: um branco de 12 a 30 px no topo e outro
-  // cobrindo 28% da altura. O dono descreveu o resultado como "uma barra grossa
-  // no topo, fica estranho", e era literalmente isso — inclusive passando por
-  // cima dos cantos arredondados, porque gfx_cor com raio proprio nao
-  // acompanha o canto do card embaixo.
+  // It exists because the "depth effect" (cardDepth* from the web) was drawn
+  // with TWO FLAT RECTANGLES: a 12 to 30 px white one at the top and another
+  // covering 28% of the height. The owner described the result as "a thick
+  // bar at the top, it looks odd", and that was literally it — even passing
+  // over the rounded corners, because gfx_cor with its own radius does not
+  // follow the card corner underneath.
   //
-  // uPar.x = ate onde a rampa vai, em fracao da ALTURA DESTE retangulo. A cor
-  // vem de uCor.rgb (branco para realce), o alfa de uCor.a.
+  // uPar.x = how far the ramp goes, as a fraction of THIS rectangle's HEIGHT.
+  // The color comes from uCor.rgb (white for highlight), the alpha from uCor.a.
   GFX_BRILHO_TOPO = 24,
-  // GFX_ARTE — a imagem como ela e, so que com os CANTOS ARREDONDADOS.
+  // GFX_ARTE — the image as it is, only with ROUNDED CORNERS.
   //
-  // Existe por causa do logo de canal que traz fundo proprio (o quadrado preto
-  // do HBO Max, o cinza do Disney+): ele era desenhado por GFX_TEXTO, que nao
-  // tem SDF nenhum, entao o quadrado do arquivo aparecia com canto vivo dentro
-  // de um cartao arredondado — foi o que o dono viu.
+  // It exists because of the channel logo that comes with its own background
+  // (HBO Max's black square, Disney+'s gray): it was drawn by GFX_TEXTO,
+  // which has no SDF at all, so the file's square showed with a sharp corner
+  // inside a rounded card — that is what the owner saw.
   //
-  // Nenhum dos modos que ja tinham SDF servia: o GFX_CARD escurece a arte em
-  // 20% quando `foco` e 0 e ainda recorta 3% de cada borda para o parallax
-  // (over-scan), o que num logo come a margem que o proprio arquivo reserva; o
-  // GFX_MARCA joga fora o RGB e pinta de uma cor so. Aqui o RGB e o alpha vao
-  // inteiros, multiplicados so pela mascara do SDF.
+  // None of the modes that already had SDF would do: GFX_CARD darkens the art
+  // by 20% when `foco` is 0 and also crops 3% off each edge for the parallax
+  // (over-scan), which on a logo eats the margin the file itself reserves;
+  // GFX_MARCA throws away the RGB and paints one color. Here the RGB and the
+  // alpha go in whole, multiplied only by the SDF mask.
   GFX_ARTE = 25,
-  // GFX_LUZ — luz difusa DENTRO de um retangulo arredondado: a queda radial
-  // do GFX_SOMBRA, so que recortada pelos cantos do painel (uRaio) em vez de
-  // pela tesoura. Existe para a "luz entrando pelo canto" dos paineis
-  // flutuantes (menu.c, 21/09/2026): com gfx_recorte a mancha pintava o
-  // canto por fora do arredondado e o cartao saia com um canto QUADRADO — foi
-  // o que a captura do cartao de lembrete mostrou. Aqui um so desenho do
-  // tamanho do painel faz os dois, e ainda custa menos preenchimento que uma
-  // mancha de 1,3x a largura sob a tesoura.
+  // GFX_LUZ — diffuse light INSIDE a rounded rectangle: the radial falloff
+  // of GFX_SOMBRA, only clipped by the panel corners (uRaio) instead of by
+  // the scissor. It exists for the "light entering through the corner" of the
+  // floating panels (menu.c, 21/09/2026): with gfx_recorte the stain painted
+  // the corner outside the rounding and the card came out with a SQUARE
+  // corner — that is what the reminder card's capture showed. Here a single
+  // draw the size of the panel does both, and still costs less fill than a
+  // stain 1.3x the width under the scissor.
   //
-  //   uPar.xy = centro da luz, em fracao do retangulo (pode ficar fora dele)
-  //   uFoco   = alcance da luz, em fracao da ALTURA do retangulo
-  //   uCor    = cor e alfa no centro; falloff suave usa highp quando disponivel
-  //             e smoothstep cubico elevado ao quadrado para abrir a penumbra.
+  //   uPar.xy = center of the light, as a fraction of the rectangle (may be outside it)
+  //   uFoco   = reach of the light, as a fraction of the rectangle's HEIGHT
+  //   uCor    = color and alpha at the center; smooth falloff uses highp when
+  //             available and cubic smoothstep raised to the square to open
+  //             up the penumbra.
   //
-  // Use gfx_luz_canto, que faz essa conta em pixels.
+  // Use gfx_luz_canto, which does this math in pixels.
   GFX_LUZ = 26,
-  // GFX_SINO — glifo vetorial do toast de avisos. O toast aparece antes que o
-  // cache de texturas tenha necessariamente terminado de carregar, entao o
-  // sino nao pode depender de PNG assincrono para existir no primeiro quadro.
+  // GFX_SINO — vector glyph of the notices toast. The toast appears before the
+  // texture cache has necessarily finished loading, so the bell cannot depend
+  // on an asynchronous PNG to exist on the first frame.
   GFX_SINO = 27,
-  // GFX_ESQUELETO — superficie de card CARREGANDO com uma faixa de luz que
-  // atravessa a tela (skeleton shimmer). Use gfx_esqueleto, que calcula a onda
-  // e cai no GFX_COR parado com animacoes reduzidas.
+  // GFX_ESQUELETO — LOADING card surface with a band of light that crosses the
+  // screen (skeleton shimmer). Use gfx_esqueleto, which computes the wave and
+  // falls back to static GFX_COR with reduced animations.
   GFX_ESQUELETO = 28,
-  // GFX_LINHA — segmento de reta com nucleo e halo, resolvido no fragmento.
-  // Existe para a constelacao da tela Explorar: nao havia primitiva de linha
-  // (so retangulos alinhados), e pontilhar com dezenas de discos custava um
-  // desenho por ponto. O segmento vai de um canto ao oposto do retangulo,
-  // descontada a margem do halo:
-  //   uPar.x = 0 -> do alto-esquerda ao baixo-direita; 1 -> baixo-esq ao alto-dir
-  //   uFoco  = meia espessura do nucleo, em fracao da ALTURA do retangulo
-  //   uRaio  = alcance do halo (e margem), na mesma unidade
-  // O retangulo e o envelope do segmento: quem chama parte linhas longas em
-  // pedacos para o envelope nao virar area de tela cheia (ver explorar.c).
+  // GFX_LINHA — straight line segment with core and halo, resolved in the
+  // fragment shader. It exists for the Explore screen's constellation: there
+  // was no line primitive (only aligned rectangles), and dotting with dozens
+  // of discs cost one draw per dot. The segment goes from one corner to the
+  // opposite of the rectangle, discounting the halo margin:
+  //   uPar.x = 0 -> from top-left to bottom-right; 1 -> bottom-left to top-right
+  //   uFoco  = half thickness of the core, as a fraction of the rectangle's HEIGHT
+  //   uRaio  = reach of the halo (and margin), in the same unit
+  // The rectangle is the segment's envelope: the caller splits long lines into
+  // pieces so the envelope does not become a full-screen area (see explorar.c).
   GFX_LINHA = 29,
-  // GFX_CEU — ceu procedural da Explorar numa passada: base escura, nebulosa
-  // tingida por uCor e estrelas por celula de grade com cintilacao.
-  //   uPar  = deriva da grade (parallax), em celulas
-  //   uFoco = tempo em segundos (0 = parado, para animacoes reduzidas)
-  // Substitui o preenchimento de fundo da tela, entao nao soma camada cheia.
+  // GFX_CEU — Explore's procedural sky in one pass: dark base, nebula tinted by
+  // uCor and stars per grid cell with twinkle.
+  //   uPar  = grid drift (parallax), in cells
+  //   uFoco = time in seconds (0 = still, for reduced animations)
+  // It replaces the screen's background fill, so it adds no full layer.
   GFX_CEU = 30,
-  // COR VIVA (corviva.h). Os dois primeiros NAO se pedem pelo nome: gfx_rect
-  // troca GFX_COR e GFX_ANEL por eles quando a cor passada e exatamente o
-  // destaque vivo e o tema e "Dinâmica gradiente" ou "imersiva" — e assim que
-  // o botao, a linha em foco e o anel de ~40 arquivos viram degrade sem que
-  // nenhum mude. As paradas vem de nv_grad_viva, e a luz anda devagar com
-  // nv_tempo_viva (o degrade "respira"; parado com animacoes reduzidas).
+  // LIVE COLOR (corviva.h). The first two are NOT requested by name: gfx_rect
+  // swaps GFX_COR and GFX_ANEL for them when the color passed is exactly the
+  // live highlight and the theme is "Dinâmica gradiente" or "imersiva" — and
+  // that is how the button, the focused row and the ring in ~40 files become
+  // a gradient without any of them changing. The stops come from nv_grad_viva,
+  // and the light moves slowly with nv_tempo_viva (the gradient "breathes";
+  // static with reduced animations).
   GFX_COR_GRAD = 31,
   GFX_ANEL_GRAD = 32,
-  // GFX_AMBIENTE — a cor da arte VAZANDO na interface: quatro luzes grandes e
-  // macias (esquerda, direita, topo, base) com as cores de regiao da arte,
-  // numa passada so de tela cheia, com dither contra faixas. Use gfx_ambiente.
+  // GFX_AMBIENTE — the art's color LEAKING into the interface: four large, soft
+  // lights (left, right, top, bottom) with the art's region colors, in a
+  // single full-screen pass, with dither against banding. Use gfx_ambiente.
   GFX_AMBIENTE = 33,
   GFX_NMODOS = 34
 } GfxModo;
@@ -197,53 +206,53 @@ typedef struct {
   float x, y, w, h;
 } GfxRect;
 
-// Proporcao (w/h) da textura a desenhar. 0 = mapeia direto (texto, veu).
-// Definir ANTES de gfx_rect para que a arte seja recortada, nunca esticada.
+// Aspect ratio (w/h) of the texture to draw. 0 = map directly (text, veil).
+// Set BEFORE gfx_rect so the art is cropped, never stretched.
 extern float gfx_tex_aspect_atual;
-// 1 = o GFX_CARD deve sempre preencher a moldura com cover. Usado pela forma
-// editorial 4:3, que nao pode cair no contain quando recebe arte 16:9.
+// 1 = GFX_CARD must always fill the frame with cover. Used by the editorial
+// 4:3 shape, which cannot fall back to contain when it receives 16:9 art.
 extern float gfx_card_forcar_cover_atual;
-// 1 = o cartaz em foco ganha o rebordo claro no GFX_CARD; 0 = nao ganha. E um
-// ajuste da pessoa (Ajustes > Foco no cartaz), lido uma vez por quadro pela
-// tela que desenha; o brilho e o especular do foco nao dependem dele.
+// 1 = the focused poster gets the light rim in GFX_CARD; 0 = it does not. It
+// is a user setting (Settings > Foco no cartaz), read once per frame by the
+// screen that draws; the focus glow and specular do not depend on it.
 extern float gfx_borda_foco_atual;
-// Deslocamento da luz do foco no GFX_CARD (revela.h, revela_varre): 0 = faixa
-// especular no repouso. Quem define para um card devolve a 0 logo depois.
+// Offset of the focus light in GFX_CARD (revela.h, revela_varre): 0 = specular
+// band at rest. Whoever sets it for a card puts it back to 0 right after.
 extern float gfx_varre_atual;
-// Opacidade de grupo: deve voltar a 1 ao terminar o grupo.
+// Group opacity: must return to 1 when the group ends.
 extern float gfx_opacidade_grupo;
 
-// Snapshot: renderiza uma tela inteira para textura, para poder redesenha-la
-// como um unico quad. Existe porque a home continua visivel pela moldura da
-// tela de detalhe, e redesenhar hero + ~20 cards a cada quadro so para preencher
-// uma borda de 120px derrubava o app para 30fps. A home nao muda enquanto o
-// detalhe esta aberto, entao basta guardar a imagem dela.
+// Snapshot: renders a whole screen to a texture, so it can be redrawn
+// as a single quad. It exists because the home stays visible through the
+// detail screen's frame, and redrawing hero + ~20 cards every frame just to fill
+// a 120px border dropped the app to 30fps. The home does not change while the
+// detail is open, so it is enough to keep its image.
 //
-// A meia resolucao e deliberada: o snapshot aparece escurecido e so nas bordas,
-// e ninguem distingue — mas o custo de preenchimento cai a um quarto.
-// Recorte de tesoura: limita o desenho a um retangulo da tela. Serve para
-// pintar so a parte que aparece — no detalhe, o cartao cobre o centro e a home
-// atras so e vista pela moldura, entao pintar a tela inteira por baixo dele e
-// trabalho jogado fora.
+// Half resolution is deliberate: the snapshot appears darkened and only at the
+// edges, and nobody can tell — but the fill cost drops to a quarter.
+// Scissor clip: limits drawing to a rectangle of the screen. It serves to
+// paint only the part that shows — in the detail, the card covers the center
+// and the home behind it is only seen through the frame, so painting the
+// whole screen underneath is wasted work.
 void gfx_recorte(float x, float y, float w, float h);
 
-// --- ICONES ------------------------------------------------------------------
+// --- ICONS -------------------------------------------------------------------
 //
-// Os glifos da interface vinham DESENHADOS NO SHADER (GFX_OLHO, GFX_FONTES, o
-// "+" feito de dois retangulos). Cada um era uma aproximacao a mao do SVG
-// original, e o resultado o dono resumiu assim: "ta muito feio esses icones,
-// nao invente essas merdas, usa SVG reais".
+// The interface glyphs used to be DRAWN IN THE SHADER (GFX_OLHO, GFX_FONTES,
+// the "+" made of two rectangles). Each one was a hand approximation of the
+// original SVG, and the owner summed up the result like this: "these icons
+// are really ugly, don't make this shit up, use real SVGs".
 //
-// Agora sao os ARQUIVOS DE VERDADE. Os .svg do app web foram rasterizados a
-// 128px para deploy/app/art/icones/ (script /tmp/svg2png.py: injeta
-// width/height, troca currentColor por branco e chama sips). O PNG guarda a
-// forma no ALPHA, entao gfx_icone desenha com GFX_MARCA e a COR vem do
-// chamador — o mesmo arquivo serve preto sobre pilula branca e branco sobre
-// circulo escuro.
+// Now they are the REAL FILES. The web app's .svg files were rasterized at
+// 128px into deploy/app/art/icones/ (script /tmp/svg2png.py: injects
+// width/height, swaps currentColor for white and calls sips). The PNG keeps
+// the shape in the ALPHA, so gfx_icone draws with GFX_MARCA and the COLOR
+// comes from the caller — the same file serves black on a white pill and
+// white on a dark circle.
 //
-// `nome` e o basename sem extensao: "mais", "visto", "naovisto", "fontes",
-// "play", "pause", "legenda", "audio", "aspecto", "avancar", "episodios",
-// "trailer".
+// `nome` is the basename without extension: "mais", "visto", "naovisto",
+// "fontes", "play", "pause", "legenda", "audio", "aspecto", "avancar",
+// "episodios", "trailer".
 void gfx_icones_dir(const char *dirArte);
 void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float ca);
 void gfx_sem_recorte(void);
@@ -251,121 +260,125 @@ void gfx_sem_recorte(void);
 int  gfx_snap_iniciar(int w, int h);
 unsigned int gfx_snap_textura(void);
 
-// Desfoque por REDUCAO, no lugar do mipmap. O mipmap parecia a saida barata,
-// mas as texturas de arte nao tem lado potencia de dois, e em GLES2 a piramide
-// de uma textura NPOT e mal definida — o resultado era um padrao de listras
-// verticais no fundo da pagina, bem visivel contra a referencia. Aqui a arte e
-// desenhada num alvo minusculo e depois esticada com filtro linear: o borrao
-// sai liso e custa uma leitura por pixel.
-// `via` escolhe o alvo: 0 = detalhe, 1 = home, 2 = modal de Ajustes. Os alvos
-// independentes evitam sobrescrever o fundo de outra tela ainda em uso.
+// Blur by REDUCTION, in place of the mipmap. The mipmap looked like the cheap
+// way out, but the art textures do not have power-of-two sides, and in GLES2
+// the pyramid of an NPOT texture is poorly defined — the result was a pattern
+// of vertical stripes on the page background, very visible against the
+// reference. Here the art is drawn onto a tiny target and then stretched with
+// linear filtering: the blur comes out smooth and costs one read per pixel.
+// `via` picks the target: 0 = detail, 1 = home, 2 = Settings modal. The
+// independent targets avoid overwriting the background of another screen
+// still in use.
 int  gfx_borrao_iniciar(int w, int h);
 int  gfx_borrao_disponivel(int via);
 void gfx_borrao_gerar(int via, unsigned int tex, float texAspecto);
 void gfx_borrao_desenhar(int via, GfxRect r, float alpha);
 void gfx_borrao_encerrar(void);
-// Copia DESFOCADA e pequena (96x54) de uma textura de arte, para o ajuste
-// "Desfocar nao assistidos" (#133). Gerada na primeira chamada e guardada; as
-// seguintes devolvem a mesma textura. `chave` e o caminho da arte, e com o
-// nome GL identifica a copia (o nome sozinho volta de glGenTextures com outra
-// imagem depois de um despejo). Desenhe como qualquer arte, por GFX_CARD e
-// com gfx_tex_aspect_atual = tex_aspecto(caminho): a copia guarda a imagem
-// INTEIRA e ja sai de pe.
+// Small BLURRED copy (96x54) of an art texture, for the "Desfocar nao
+// assistidos" (blur unwatched) setting (#133). Generated on the first call and
+// kept; later calls return the same texture. `chave` is the art's path, and
+// together with the GL name it identifies the copy (the name alone comes back
+// from glGenTextures with another image after an eviction). Draw it like any
+// art, through GFX_CARD and with gfx_tex_aspect_atual = tex_aspecto(caminho):
+// the copy keeps the WHOLE image and already comes out upright.
 //
-// Devolve 0 enquanto nao ha copia (limite de geracoes por quadro, ou alvo de
-// render indisponivel). Nesse caso NAO desenhe a arte nitida no lugar — o
-// ajuste existe para esconder o spoiler; pinte o fundo do card.
+// Returns 0 while there is no copy (per-frame generation limit, or render
+// target unavailable). In that case DO NOT draw the sharp art in its place —
+// the setting exists to hide the spoiler; paint the card's background.
 GLuint gfx_desfocado(GLuint src, const char *chave);
-int  gfx_snap_ok(void);        // 1 quando o FBO do snapshot existe
-void gfx_snap_comecar(void);   // redireciona o desenho para o snapshot
-void gfx_snap_terminar(void);  // volta para a tela
-void gfx_snap_desenhar(void);  // pinta o snapshot ocupando a tela toda
+int  gfx_snap_ok(void);        // 1 when the snapshot FBO exists
+void gfx_snap_comecar(void);   // redirects drawing to the snapshot
+void gfx_snap_terminar(void);  // goes back to the screen
+void gfx_snap_desenhar(void);  // paints the snapshot covering the whole screen
 void gfx_snap_encerrar(void);
 
 void gfx_tamanho_alvo(int w, int h);   // drawable real, para restaurar viewport
 int  gfx_iniciar(void);
 void gfx_encerrar(void);
 
-// O gfx_rect lembra a ultima textura que ele mesmo bindou e pula rebinds
-// repetidos. Quem binda ou destroi textura POR FORA dele precisa avisar:
-// passe o nome destruido, ou 0 para "esqueca tudo" (apos um upload).
+// gfx_rect remembers the last texture it bound itself and skips repeated
+// rebinds. Whoever binds or destroys a texture OUTSIDE it must notify it:
+// pass the destroyed name, or 0 for "forget everything" (after an upload).
 void gfx_tex_esquecer(GLuint tex);
 
-// Desenha um retangulo. `foco` 0..1 controla especular/sombra; `parx/pary`
-// deslocam a arte dentro do card (parallax); `raio` em fracao do menor lado.
-// TELEMETRIA DE QUADRO. Zerados por gfx_novo_quadro, uma vez por quadro.
+// Draws a rectangle. `foco` 0..1 controls specular/shadow; `parx/pary`
+// shift the art inside the card (parallax); `raio` as a fraction of the shorter side.
+// FRAME TELEMETRY. Zeroed by gfx_novo_quadro, once per frame.
 //
-// O QUE ESTES NUMEROS JA RESPONDERAM (medido na TV, home rolando, 1920x1080):
-// o pior quadro gastava ~20ms dentro de app_desenhar e a suspeita era travessia
-// de GL. Nao era: com 123 desenhos por quadro, gfx_rect somava 1,9ms — menos de
-// 10% do quadro. O custo estava em CPU de layout/texto, fora deste arquivo.
+// WHAT THESE NUMBERS HAVE ALREADY ANSWERED (measured on the TV, home scrolling, 1920x1080):
+// the worst frame spent ~20ms inside app_desenhar and the suspicion was GL
+// traversal. It was not: with 123 draws per frame, gfx_rect added up to 1.9ms
+// — less than 10% of the frame. The cost was in layout/text CPU, outside this file.
 //
-// `gfx_fill` e o que sobrou de util no dia a dia: a nota no topo do gfx.c diz
-// que DUAS camadas de tela cheia derrubavam esta Mali para ~40fps, e sem medir
-// a area "quantas camadas cheias tem esta tela" e chute. Medido: home 1,4-1,9
-// telas de preenchimento; DETALHE 2,2-3,5 telas, com 2 desenhos cobrindo mais
-// de meia tela cada. A tela de detalhe e a que anda perto do limite.
+// `gfx_fill` is what remains useful day to day: the note at the top of gfx.c
+// says TWO full-screen layers dropped this Mali to ~40fps, and without
+// measuring the area "how many full layers does this screen have" is a
+// guess. Measured: home 1.4-1.9 fill screens; DETAIL 2.2-3.5 screens, with 2
+// draws covering more than half the screen each. The detail screen is the one
+// that runs near the limit.
 //
-// Os relogios finos (gfx_ms_rect, tex_ms_busca) ficam atras de NV_PERF_FINO
-// porque custam DUAS leituras de relogio por desenho — cerca de 250 chamadas
-// por quadro so para medir. Ligue com -DNV_PERF_FINO quando a pergunta voltar.
+// The fine clocks (gfx_ms_rect, tex_ms_busca) sit behind NV_PERF_FINO
+// because they cost TWO clock reads per draw — about 250 calls per frame just
+// to measure. Turn on with -DNV_PERF_FINO when the question comes back.
 extern int    gfx_n_rect;   // chamadas de gfx_rect
 extern int    gfx_n_prog;   // trocas de programa GL (glUseProgram)
 extern int    gfx_n_bind;   // trocas de textura (glBindTexture)
-extern double gfx_ms_rect;  // ms de CPU dentro de gfx_rect
+extern double gfx_ms_rect;  // ms of CPU inside gfx_rect
 extern int    gfx_n_outros;  // chamadas de recorte/FBO/desfoque
-extern double gfx_ms_outros; // ms de CPU nesses pontos de GL
+extern double gfx_ms_outros; // ms of CPU at those GL points
 extern double gfx_fill;      // area submetida no quadro, em telas cheias
-extern int    gfx_n_cheio;   // desenhos cobrindo >= 50% da tela
+extern int    gfx_n_cheio;   // draws covering >= 50% of the screen
 void gfx_novo_quadro(void);
 
 void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
               float parx, float pary, float raio,
               float cr, float cg, float cb, float ca);
 
-// Atalhos legiveis para os casos comuns.
+// Readable shortcuts for the common cases.
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca);
-// A luz ambiente do tema "Dinâmica imersiva", tela cheia, com `alfa` a mais
-// por cima da forca que corviva ja anima. Nao desenha nada fora dele: o custo
-// e zero nos outros temas. main.c chama logo depois do glClear.
-// Assa a luz imersiva no quadro pequeno. Chamar ANTES do clear da tela (ver gfx.c).
+// The ambient light of the "Dinâmica imersiva" theme, full screen, with an
+// extra `alfa` on top of the strength corviva already animates. It draws
+// nothing outside it: the cost is zero in the other themes. main.c calls it
+// right after glClear.
+// Bakes the immersive light into the small frame. Call BEFORE the screen clear (see gfx.c).
 void gfx_ambiente_preparar(void);
 void gfx_ambiente(float alfa);
-// Contorno de `esp` PIXELS por dentro de r: a borda de fora do anel e a borda
-// de r, entao anel e miolo no mesmo rect dao uma borda so. `raio` e o de r,
-// normalizado pela altura, como em gfx_cor.
+// Outline of `esp` PIXELS inside r: the ring's outer edge is the edge of r,
+// so ring and fill on the same rect give a single border. `raio` is r's,
+// normalized by the height, as in gfx_cor.
 void gfx_anel(GfxRect r, float raio, float esp,
               float cr, float cg, float cb, float ca);
-// Parcela do anel preenchida no sentido horario, com inicio no topo.
-// `progresso` vai de 0 a 1; o trilho pode ser desenhado com gfx_anel.
+// Portion of the ring filled clockwise, starting at the top.
+// `progresso` goes from 0 to 1; the track can be drawn with gfx_anel.
 void gfx_anel_progresso(GfxRect r, float esp, float progresso,
                         float cr, float cg, float cb, float ca);
-// Anel de foco POR FORA de uma peca: `folga` px de vao e `esp` px de traco,
-// concentrico com ela (o raio em pixels cresce folga + esp). `raio` e o da
-// PECA. E o jeito de desenhar anel em volta de botao, cartao ou celula.
+// Focus ring OUTSIDE a piece: `folga` px of gap and `esp` px of stroke,
+// concentric with it (the radius in pixels grows folga + esp). `raio` is the
+// PIECE's. It is the way to draw a ring around a button, card or cell.
 void gfx_anel_fora(GfxRect peca, float raio, float folga, float esp,
                    float cr, float cg, float cb, float ca);
-// Cartao focado com material tipo vidro: mancha de accent atras, base escura
-// translucida, lavagem em degrade por pixel e reflexo de topo muito leve.
-// A area extra fica limitada a um unico item focado, nunca a tela inteira.
+// Focused card with a glass-like material: accent stain behind, translucent
+// dark base, per-pixel gradient wash and a very light top reflection.
+// The extra area is limited to a single focused item, never the whole screen.
 void gfx_cartao_foco_vidro(GfxRect r, float raio, float foco, float alfa,
                            float cr, float cg, float cb);
-// A luz de realce dos paineis flutuantes (ver GFX_LUZ): `raio` e o dos cantos
-// do painel, na mesma fracao do menor lado que gfx_cor usa; (cx, cy) e o
-// centro da luz em pixels RELATIVOS ao canto superior esquerdo de `r` (pode
-// ser negativo, para a luz entrar de fora); `alcance` e onde ela morre, em
-// pixels. Um desenho do tamanho do painel — conte-o como tal em gfx_fill.
+// The highlight light of the floating panels (see GFX_LUZ): `raio` is that of
+// the panel's corners, in the same fraction of the shorter side that gfx_cor
+// uses; (cx, cy) is the center of the light in pixels RELATIVE to the top-left
+// corner of `r` (may be negative, so the light enters from outside); `alcance`
+// is where it dies, in pixels. One draw the size of the panel — count it as
+// such in gfx_fill.
 void gfx_luz_canto(GfxRect r, float raio, float cx, float cy, float alcance,
                    float cr, float cg, float cb, float ca);
-// Zera cor E alpha do retangulo, com blend desligado, abrindo a superficie para
-// o plano de video que fica atras dela. Ver video.h.
+// Zeroes the rectangle's color AND alpha, with blend off, opening the surface to
+// the video plane that sits behind it. See video.h.
 void gfx_furo(GfxRect r);
-// O mesmo furo com cantos arredondados (raio em fracao do menor lado, como o
-// gfx_cor): o que fica fora do SDF mantem a alpha da superficie e o plano de
-// video so aparece pela area arredondada.
+// The same hole with rounded corners (radius as a fraction of the shorter side,
+// like gfx_cor): what falls outside the SDF keeps the surface's alpha and the
+// video plane only shows through the rounded area.
 void gfx_furo_raio(GfxRect r, float raio);
 void gfx_textura(GfxRect r, GLuint tex);
-// Card carregando: a superficie do esqueleto com a luz passando (GFX_ESQUELETO).
+// Loading card: the skeleton surface with the light passing (GFX_ESQUELETO).
 void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca);
 
 #endif

@@ -12,10 +12,10 @@
 #include <pthread.h>
 #include <time.h>
 
-// O VINCULO E POR PERFIL (simkl-p<N>.txt), pelo mesmo motivo e com a mesma
-// migracao do Trakt (ver o topo de traktauth.c): o simkl.txt antigo e do
-// perfil 1 — antes dos perfis o app so sincronizava o 1 — e e RENOMEADO para
-// simkl-p1.txt, nunca copiado para outro perfil.
+// THE LINK IS PER PROFILE (simkl-p<N>.txt), for the same reason and with the same
+// migration as Trakt (see the top of traktauth.c): the old simkl.txt belongs to
+// profile 1 — before profiles the app only synced 1 — and is RENAMED to
+// simkl-p1.txt, never copied to another profile.
 #define SMK_ARQ_LEGADO "simkl.txt"
 #define SMK_ARQ_FMT    "simkl-p%d.txt"
 #define SMK_PERFIS     16   // o logout varre p0..16, como fontepref/traktauth
@@ -34,18 +34,18 @@ static long expiraEm;
 static pthread_t fio;
 static int fioVivo, fioPronto, tokenNovo;
 
-// DE QUEM E O ESTADO ACIMA. Mesma costura de traktauth.c: a troca de perfil
-// sobe `geracao`, e um fio que saiu antes dela nunca publica nas variaveis
-// vivas — um PIN autorizado depois da troca vai para o arquivo do perfil que
-// o pediu.
+// WHOSE THE STATE ABOVE IS. Same seam as traktauth.c: the profile switch
+// raises `geracao`, and a thread that left before it never publishes into the
+// live variables — a PIN authorized after the switch goes to the file of the profile that
+// requested it.
 static int perfil = 1;
 static unsigned geracao, gerFio;
 static int perfilFio;
 static char deviceCodeFio[300], refreshFio[300];
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 
-// A chave desta instalacao e AUTH V2. Os endpoints /oauth/pin (AUTH V1)
-// respondem unauthorized_client para ela; V2 usa POST form-urlencoded.
+// This installation's key is AUTH V2. The /oauth/pin endpoints (AUTH V1)
+// answer unauthorized_client for it; V2 uses a form-urlencoded POST.
 static char *postarOauth(const char *caminho, const char *campos, int *status) {
   char completo[200];
   const char *cab[] = { "Accept: application/json",
@@ -77,8 +77,8 @@ static void corpoToken(char *dst, size_t tam, const char *grant,
 
 // ---------------------------------------------------------------- disco
 
-// Por valor, nao em buffer estatico: o fio do poll monta o nome do perfil dele
-// enquanto o laco principal monta o do perfil novo (ver arqToken em traktauth.c).
+// By value, not in a static buffer: the poll thread builds its profile name
+// while the main loop builds the new profile's (see arqToken in traktauth.c).
 typedef struct { char s[40]; } SmkNome;
 static SmkNome arq(int p) {
   SmkNome n;
@@ -99,7 +99,7 @@ static void gravarEm(int p, const char *tk, const char *rf, long prazo) {
 }
 static void gravar(void) { gravarEm(perfil, token, refresh, expiraEm); }
 
-// simkl.txt antigo -> simkl-p1.txt. Idempotente; ver a nota no topo.
+// old simkl.txt -> simkl-p1.txt. Idempotent; see the note at the top.
 static void migrarLegado(void) {
   char *b = dados_ler(SMK_ARQ_LEGADO), *ja;
   if (!b) return;
@@ -170,7 +170,7 @@ void simklauth_esquecer(void) {
   pthread_mutex_lock(&trava);
   geracao++;
   zerarEstado();
-  // LOGOUT: todos os perfis e o arquivo antigo.
+  // LOGOUT: all profiles and the old file.
   for (p = 0; p <= SMK_PERFIS; p++) dados_apagar(arq(p).s);
   dados_apagar(SMK_ARQ_LEGADO);
   perfil = 1;
@@ -212,7 +212,7 @@ static void *fioPedir(void *u) {
     if (expira >= 1.0 && expira < 60.0) novoPoll = (unsigned)(expira * 1000.0);
   }
   pthread_mutex_lock(&trava);
-  // PIN pedido por um perfil que ja saiu da tela: ninguem vai digita-lo.
+  // PIN requested by a profile that already left the screen: nobody will type it.
   if (gerFio != geracao) {
     pthread_mutex_unlock(&trava);
     free(r);
@@ -261,7 +261,7 @@ static void *fioPoll(void *u) {
   if (r) js_texto(r, r + strlen(r), "error", resposta, sizeof resposta);
   pthread_mutex_lock(&trava);
   if (gerFio != geracao) {
-    // Autorizado depois da troca de perfil: e do perfil que pediu o PIN.
+    // Authorized after the profile switch: it belongs to the profile that asked for the PIN.
     if (tk[0] && perfilFio != perfil) {
       gravarEm(perfilFio, tk, rf, prazo);
       printf("[simkl] autorizacao do perfil %d chegou depois da troca; guardada no arquivo dele\n",
@@ -279,7 +279,7 @@ static void *fioPoll(void *u) {
     tokenNovo = 1;
     estado = SMK_LIGADO;
   } else if (!strcmp(resposta, "authorization_pending")) {
-    /* ainda nao autorizado */
+    /* not authorized yet */
   } else if (!strcmp(resposta, "slow_down")) {
     pollMs += 5000u;
     proximoPoll += 5000u;
@@ -347,7 +347,7 @@ void simklauth_comecar(void) {
 void simklauth_passo(unsigned agoraMs) {
   if (fioVivo && fioPronto) { fioVivo = 0; fioPronto = 0; }
   if (fioVivo) return;
-  // Pedido feito com um fio do perfil anterior ainda no ar: sai agora.
+  // Request made with a thread from the previous profile still in flight: leaves now.
   if (estado == SMK_PEDINDO) { soltar(fioPedir); return; }
 
   if (tokenNovo) {
@@ -366,8 +366,8 @@ void simklauth_passo(unsigned agoraMs) {
     fflush(stdout);
   }
 
-  // Tokens V2 duram sete dias. Renovar antes da expiracao e guardar o novo
-  // par; uma falha temporaria tenta novamente mais tarde, sem pedir login.
+  // V2 tokens last seven days. Renew before expiry and store the new
+  // pair; a temporary failure retries later, without asking for a login.
   if (estado == SMK_LIGADO && refresh[0] && expiraEm > 0 &&
       time(NULL) >= expiraEm - 86400 && agoraMs >= proximoRefresh) {
     proximoRefresh = agoraMs + 60000u;
@@ -394,7 +394,7 @@ void simklauth_passo(unsigned agoraMs) {
 void simklauth_cancelar(void) {
   if (estado == SMK_PEDINDO || estado == SMK_AGUARDANDO || estado == SMK_ERRO) {
     pthread_mutex_lock(&trava);
-    geracao++;  // uma resposta que chegar depois do fechamento nao reabre o PIN
+    geracao++;  // a response that arrives after closing does not reopen the PIN
     estado = token[0] ? SMK_LIGADO : SMK_PARADO;
     pthread_mutex_unlock(&trava);
   }

@@ -1,10 +1,10 @@
-// Resolve o trailer pela API da Apple de verdade (rede). Sem disco.
+// Resolves the trailer through Apple's real API (network). No disk.
 #include "../src/trailerapple.h"
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-// Pasta temporaria de verdade: o reduzido de uma variante e um arquivo, e
-// sem ele trailerapple_url devolve NULL de proposito.
+// A real temporary folder: a variant's reduced file is a file, and without it
+// trailerapple_url returns NULL on purpose.
 #include <stdlib.h>
 char *dados_caminho(char *dst, unsigned tam, const char *nome) { snprintf(dst, tam, "/tmp/nuvio-trailerapple-teste/%s", nome); return dst; }
 void dados_marcar_sujo(int leve) { (void)leve; }
@@ -25,7 +25,7 @@ int main(void) {
     fclose(f);
     if (inf != 1 || uri != 1) { printf("FALHOU: reduzido com %d variantes e %d uris\n", inf, uri); return 1; }
     printf("ok  reduzido com uma variante\n"); }
-  // Teto de 720p: a variante escolhida tem de caber em 1280 de largura.
+  // 720p ceiling: the chosen variant has to fit in 1280 of width.
   qualidade = 720;
   u = trailerapple_url("tt26581740");
   { FILE *f = u ? fopen(u + 7, "r") : NULL; char l[2048]; int w = 0;
@@ -35,12 +35,12 @@ int main(void) {
     printf("ok  teto 720p -> %dpx\n", w); }
   qualidade = 0;
   printf("ok  Weapons 2025 -> %.80s\n", u);
-  // Titulo com acento e '&': normalizacao. "Tom & Jerry" (2021).
+  // Title with an accent and '&': normalization. "Tom & Jerry" (2021).
   trailerapple_pedir("tt1361336", "Tom & Jerry", "2021", 0);
   esperar("tt1361336");
   u = trailerapple_url("tt1361336");
   printf("%s  Tom & Jerry 2021 -> %.60s\n", u ? "ok " : "sem", u ? u : "(nada; aceitavel se a Apple nao tem)");
-  // Sem ano: nao busca.
+  // No year: does not search.
   trailerapple_pedir("tt0000001", "Weapons", "", 0);
   esperar("tt0000001");
   if (trailerapple_url("tt0000001")) { printf("FALHOU: sem ano nao devia achar\n"); return 1; }

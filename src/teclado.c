@@ -1,4 +1,4 @@
-// Ver teclado.h para por que esta modal existe e o que ela NAO tenta ser.
+// See teclado.h for why this modal exists and what it does NOT try to be.
 #include "teclado.h"
 #include "gfx.h"
 #include "text.h"
@@ -9,70 +9,70 @@
 #include <stdio.h>
 #include <string.h>
 
-// AS MESMAS MEDIDAS DA GRADE DA BUSCA (busca.c): tecla de 74 com vao de 12, e
-// o mesmo crescimento de 10% no foco. Nao e coincidencia nem copia — e o
-// tamanho ja medido para uma tecla que se acerta com o D-pad a tres metros, e
-// duas grades do mesmo app com teclas de tamanhos diferentes leem como dois
-// aplicativos.
+// THE SAME MEASUREMENTS AS THE SEARCH GRID (busca.c): 74 key with a 12 gap, and
+// the same 10% growth on focus. Not a coincidence nor a copy — it is the
+// size already measured for a key you can hit with the D-pad at three meters, and
+// two grids in the same app with different key sizes read as two
+// apps.
 #define TE_TECLA     74.0f
 #define TE_GAP       12.0f
 #define TE_COLS       6
-// ALFABETO LONGO GANHA COLUNAS, NAO FILEIRAS (#88). O de usuario/senha Xtream
-// tem 73 simbolos: em 6 colunas pedia 13 fileiras, o teto e 7 de caractere
-// (8 com apagar/limpar/pronto = 1080 px de modal, a tela inteira), e tudo
-// depois do indice 42 — 'Q' em diante, TODOS os digitos — ficava fora da grade,
-// nem desenhado nem alcancavel. O usuario fotografou o teclado cortado em "P".
+// A LONG ALPHABET GETS COLUMNS, NOT ROWS (#88). The Xtream user/password one
+// has 73 symbols: in 6 columns it needed 13 rows, the ceiling is 7 character rows
+// (8 with delete/clear/done = 1080 px of modal, the whole screen), and everything
+// after index 42 — 'Q' onward, ALL the digits — was outside the grid,
+// neither drawn nor reachable. The user photographed the keyboard cut off at "P".
 //
-// 13 e metade do alfabeto latino: a grade le a-m / n-z / A-M / N-Z /
-// 0-9._- / @!#$%&*+=, cada fileira uma metade de algo que a pessoa ja conhece,
-// e cabe em 6 fileiras — a MESMA altura do teclado padrao (994 px). Largura:
-// 13 x 74 + 12 x 12 = 1106 de grade, 1194 de modal, folga de 363 de cada lado
-// em 1920. Rolagem foi descartada: com tudo a vista nao ha "tem mais embaixo"
-// para a pessoa adivinhar, e cada tecla a mais de distancia no D-pad custa o
-// mesmo que numa grade rolada.
+// 13 is half the Latin alphabet: the grid reads a-m / n-z / A-M / N-Z /
+// 0-9._- / @!#$%&*+=, each row half of something the person already knows,
+// and it fits in 6 rows — the SAME height as the default keyboard (994 px). Width:
+// 13 x 74 + 12 x 12 = 1106 of grid, 1194 of modal, 363 of slack on each side
+// at 1920. Scrolling was discarded: with everything in view there is no "there is more below"
+// for the person to guess, and each extra key of distance on the D-pad costs the
+// same as on a scrolled grid.
 //
-// So entra acima de 42 (7 x 6): padrao (36), portal (39) e MAC (17) continuam
-// em 6 colunas, pixel por pixel o layout de antes.
+// Only kicks in above 42 (7 x 6): default (36), portal (39) and MAC (17) stay
+// at 6 columns, pixel for pixel the layout from before.
 #define TE_COLS_LONGO 13
-// Teto de colunas: alfabeto que nem em 13 x 7 coubesse (91+) alarga ate aqui,
-// 20 x 74 + 19 x 12 = 1708 + 88 = 1796 < 1920. Acima de 140 simbolos o resto
-// fica de fora, como ficava antes — nenhum chamador chega perto.
+// Column ceiling: an alphabet that would not fit even in 13 x 7 (91+) widens up to here,
+// 20 x 74 + 19 x 12 = 1708 + 88 = 1796 < 1920. Above 140 symbols the rest
+// is left out, as it was before — no caller comes close.
 #define TE_COLS_MAX  20
-// TETO das fileiras de caractere + a de apagar/limpar/pronto. O alfabeto
-// PADRAO ocupa 6 (36 caracteres); o do portal IPTV precisa de ponto, dois
-// pontos e hifen alem de a-z0-9, e nao cabe em 36. Quem abre escolhe o
-// alfabeto, e a modal se ajusta — as fileiras de verdade sao `nFileiras`.
+// CEILING on character rows + the delete/clear/done one. The DEFAULT alphabet
+// takes 6 (36 characters); the IPTV portal's needs a dot, colon
+// and hyphen besides a-z0-9, and does not fit in 36. Whoever opens picks the
+// alphabet, and the modal adjusts — the real rows are `nFileiras`.
 #define TE_FILEIRAS_MAX 8
-#define TE_FILEIRAS_PAD 7          // 6 de a-z0-9 + 1 de apagar/limpar/pronto
+#define TE_FILEIRAS_PAD 7          // 6 of a-z0-9 + 1 of delete/clear/done
 #define TE_PASSO     (TE_TECLA + TE_GAP)
 
 #define TE_ESCALA     0.10f
 
-// Caixa de um caractere digitado. 6 delas com vao de 12 cabem nos 504 da
-// grade de 6 colunas, e a caixa por caractere e o que torna o codigo DITAVEL ao telefone:
-// separada, ninguem confunde "rn" com "m" nem conta letra errada.
+// Box for one typed character. 6 of them with a 12 gap fit in the 504 of the
+// 6-column grid, and the per-character box is what makes the code DICTATABLE over the phone:
+// separate, nobody confuses "rn" with "m" nor counts a wrong letter.
 #define TE_CX        76.0f
 #define TE_CY        92.0f
 #define TE_CGAP      12.0f
-// Piso de largura da caixa por caractere: abaixo disto o glifo de TXT_TITULO2
-// nao cabe e as letras se sobrepoem. Medido na captura do dono com maxN=24,
-// onde a conta dava 9,5 px por caixa.
+// Floor for the per-character box width: below this the TXT_TITULO2 glyph
+// does not fit and the letters overlap. Measured on the owner's screenshot with maxN=24,
+// where the math gave 9.5 px per box.
 #define TE_CX_MIN    44.0f
 #define TE_CAMPO_PAD 18.0f
 
 #define TE_PAD       44.0f
-// TITULO (46) + DICA em ate duas linhas (2 x 28) + CAIXAS (92) + folgas.
+// TITLE (46) + HINT in up to two lines (2 x 28) + BOXES (92) + gaps.
 //
-// ERA 176, DE CABECA, e a primeira captura mostrou o resultado: as caixas do
-// que foi digitado nasciam ACIMA da linha de dica e as duas se sobrepunham. A
-// altura do cabecalho de uma modal nao se estima — ela e a soma do que esta
-// dentro dela.
+// IT WAS 176, OFF THE TOP OF THE HEAD, and the first screenshot showed the result: the boxes for
+// what was typed were born ABOVE the hint line and the two overlapped. The
+// height of a modal's header is not estimated — it is the sum of what is
+// inside it.
 #define TE_DICA_Y    (TE_PAD + 50.0f)
 #define TE_DICA_H     56.0f
 #define TE_CAIXA_Y   (TE_DICA_Y + TE_DICA_H + 10.0f)
-// 44 DE FOLGA ATE A GRADE, e nao 26: as caixas do que foi digitado tem a
-// mesma largura das teclas, e coladas nelas a primeira captura leu como uma
-// SETIMA FILEIRA do teclado em vez de "o que voce ja digitou".
+// 44 OF SLACK UP TO THE GRID, and not 26: the boxes for what was typed have the
+// same width as the keys, and stuck against them the first screenshot read as a
+// SEVENTH ROW of the keyboard instead of "what you already typed".
 #define TE_CAB       (TE_CAIXA_Y + TE_CY + 44.0f)
 #define TE_RODAPE    64.0f
 #define TE_W        (gradeW() + TE_PAD * 2.0f)
@@ -83,9 +83,9 @@
 static const char *ALFABETO = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 static int   aberto, fileira, coluna;
-// Coluna de caractere de onde o foco desceu para apagar/limpar/pronto. Sem ela,
-// subir de "pronto" (coluna 2) numa grade de 13 caia no 'c', a dez teclas de
-// onde a pessoa estava; com ela, volta para a mesma tecla.
+// Character column from which the focus went down to delete/clear/done. Without it,
+// going up from "done" (column 2) on a 13-wide grid landed on 'c', ten keys from
+// where the person was; with it, it returns to the same key.
 static int   colunaAntes;
 static float anim, focoAnim[TE_FILEIRAS_MAX][TE_COLS_MAX];
 static const char *alfabetoAtual = NULL;   // NULL = o padrao
@@ -96,8 +96,8 @@ static float gradeW(void) {
   return (float)nCols * TE_TECLA + (float)(nCols - 1) * TE_GAP;   // 504 com 6
 }
 
-// A altura da modal depende de quantas fileiras o alfabeto pediu, entao as tres
-// medidas que dela dependem viraram funcao. Continuam sendo a mesma conta.
+// The modal's height depends on how many rows the alphabet asked for, so the three
+// measurements that depend on it became a function. They are still the same calculation.
 static float gradeH(void) {
   return (float)nFileiras * TE_TECLA + (float)(nFileiras - 1) * TE_GAP;
 }
@@ -127,8 +127,8 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
   int letras;
   alfabetoAtual = (alfabeto && *alfabeto) ? alfabeto : NULL;
   letras = (int)strlen(alfa());
-  // Colunas: 6, ou 13 quando 7 fileiras de 6 nao bastam (ver TE_COLS_LONGO),
-  // ou o que fizer caber em 7 fileiras, ate TE_COLS_MAX.
+  // Columns: 6, or 13 when 7 rows of 6 are not enough (see TE_COLS_LONGO),
+  // or whatever makes it fit in 7 rows, up to TE_COLS_MAX.
   nCols = TE_COLS;
   if (letras > (TE_FILEIRAS_MAX - 1) * TE_COLS) {
     nCols = TE_COLS_LONGO;
@@ -136,9 +136,9 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
       nCols = (letras + TE_FILEIRAS_MAX - 2) / (TE_FILEIRAS_MAX - 1);
     if (nCols > TE_COLS_MAX) nCols = TE_COLS_MAX;
   }
-  // Fileiras de caractere = quantas o alfabeto pede, arredondando para cima,
-  // mais a de apagar/limpar/pronto. O teto existe porque `focoAnim` e vetor
-  // fixo e porque uma grade mais alta que isto nao cabe na tela.
+  // Character rows = as many as the alphabet asks for, rounding up,
+  // plus the delete/clear/done one. The ceiling exists because `focoAnim` is a fixed
+  // vector and because a grid taller than this does not fit on the screen.
   nFileiras = (letras + nCols - 1) / nCols + 1;
   if (nFileiras > TE_FILEIRAS_MAX) nFileiras = TE_FILEIRAS_MAX;
   if (nFileiras < 2) nFileiras = 2;
@@ -147,9 +147,9 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
   fileira = 0; coluna = 0; colunaAntes = 0;
   resultado = TECLADO_NADA;
   maxN = max > 0 && max <= TECLADO_MAX ? max : TECLADO_MAX;
-  // TEXTO INICIAL: editar um portal ja cadastrado nao pode obrigar a redigitar
-  // o endereco inteiro. Cortado em maxN, nunca truncado no meio de nada porque
-  // o alfabeto e de um byte por caractere.
+  // INITIAL TEXT: editing an already registered portal must not force retyping
+  // the whole address. Cut at maxN, never truncated in the middle of anything because
+  // the alphabet is one byte per character.
   snprintf(texto, sizeof texto, "%s", inicial ? inicial : "");
   texto[maxN] = 0;
   n = (int)strlen(texto);
@@ -161,9 +161,9 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
 static int colunasDe(int f) {
   int n;
   if (f >= nFileiras - 1) return 3;         // apagar / limpar / pronto
-  // A ULTIMA FILEIRA DE CARACTERE PODE SER PARCIAL: um alfabeto de 39 enche
-  // seis colunas em seis fileiras e deixa tres na setima. Sem isto o foco
-  // entraria em celula vazia e "digitaria" o byte depois do fim da string.
+  // THE LAST CHARACTER ROW MAY BE PARTIAL: a 39-symbol alphabet fills
+  // six columns in six rows and leaves three on the seventh. Without this the focus
+  // would enter an empty cell and "type" the byte after the end of the string.
   n = (int)strlen(alfa()) - f * nCols;
   return n > nCols ? nCols : (n > 0 ? n : 1);
 }
@@ -182,8 +182,8 @@ static GfxRect retangulo(int f, int c) {
   return r;
 }
 
-// O rotulo da ultima fileira. As tres teclas sao o unico ponto da modal com
-// palavra em vez de caractere, e por isso as tres estao na tabela de i18n.
+// The label of the last row. The three keys are the only point in the modal with a
+// word instead of a character, and that is why all three are in the i18n table.
 static const char *rotuloExtra(int c) {
   return c == 0 ? "apagar" : (c == 1 ? "limpar" : "pronto");
 }
@@ -195,9 +195,9 @@ static void aplicar(void) {
   }
   if (coluna == 0) { if (n > 0) texto[--n] = 0; return; }
   if (coluna == 1) { n = 0; texto[0] = 0; return; }
-  // "pronto" com o campo vazio nao e uma confirmacao de nada: quem chega ali
-  // sem digitar quis olhar o teclado, e fechar a modal com resultado PRONTO
-  // mandaria a tela de amigos tentar vincular uma string vazia.
+  // "pronto" (done) with an empty field confirms nothing: whoever gets there
+  // without typing wanted to look at the keyboard, and closing the modal with a DONE result
+  // would make the friends screen try to link an empty string.
   if (n < 1) return;
   aberto = 0;
   SDL_StopTextInput();
@@ -244,7 +244,7 @@ void teclado_evento(const SDL_Event *e) {
   if (k == SDLK_LEFT)  { if (coluna > 0) coluna--; return; }
   if (k == SDLK_RIGHT) { if (coluna + 1 < colunasDe(fileira)) coluna++; return; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    if (e->key.repeat) return;   // manter OK apertado nao digita a mesma letra
+    if (e->key.repeat) return;   // holding OK down does not type the same letter
     aplicar();
     return;
   }
@@ -279,27 +279,27 @@ void teclado_desenhar(Uint32 agora) {
   y = teY() + dy + TE_PAD;
   { TxtLinha t = txt_linha(TXT_HEADLINE, tituloAtual, 245, 248, 255, 255);
     txt_desenhar_alpha(t, x, y, a); }
-  // EM BLOCO: a dica nao cabe numa linha de 504px em portugues, e na captura
-  // ela saiu terminando em "...que ele te...".
+  // AS A BLOCK: the hint does not fit on a 504px line in Portuguese, and in the screenshot
+  // it came out ending in "...que ele te...".
   if (dicaAtual[0])
     txt_bloco(TXT_CAPTION2, dicaAtual, 160, 164, 175,
               x, teY() + dy + TE_DICA_Y, gradeW(), 28.0f, a * 0.9f, 2);
 
-  // O QUE FOI DIGITADO — em CAIXAS ou em LINHA, e quem decide e a conta, nao
-  // quem chamou.
+  // WHAT WAS TYPED — in BOXES or in a LINE, and the calculation decides, not
+  // the caller.
   //
-  // Uma caixa por caractere so funciona enquanto a caixa couber o glifo. Com
-  // maxN = 4 (o codigo do amigo) cada caixa tem 117 px e a fileira de casas
-  // vazias diz "faltam tres" sem precisar de frase nenhuma. Com maxN = 24 (a
-  // busca de listas publicas) a mesma conta da 9,5 px por caixa, e o glifo de
-  // TXT_TITULO2 tem mais de 30: as letras se sobrepunham umas nas outras e o
-  // dono fotografou o resultado — tres "a" viraram uma mancha em cima de uma
-  // cerca de barrinhas.
+  // One box per character only works while the box fits the glyph. With
+  // maxN = 4 (the friend code) each box is 117 px and the row of empty slots
+  // says "three missing" without needing any phrase. With maxN = 24 (the
+  // public list search) the same calculation gives 9.5 px per box, and the TXT_TITULO2
+  // glyph is over 30: the letters overlapped each other and the
+  // owner photographed the result — three "a"s became a smudge on top of a
+  // fence of little bars.
   //
-  // Entao: caixa so quando ela cabe o glifo (TE_CX_MIN), senao CAMPO DE TEXTO
-  // com cursor, que e a forma certa para texto livre de qualquer tamanho. E a
-  // fileira de casas vazias nao faz falta aqui — numa busca nao ha numero de
-  // caracteres a completar.
+  // So: a box only when it fits the glyph (TE_CX_MIN), otherwise a TEXT FIELD
+  // with a cursor, which is the right form for free text of any length. And the
+  // row of empty slots is not needed here — in a search there is no number of
+  // characters to complete.
   if ((gradeW() - (float)(maxN - 1) * TE_CGAP) / (float)maxN >= TE_CX_MIN) {
     float bw = (gradeW() - (float)(maxN - 1) * TE_CGAP) / (float)maxN;
     float bx, by = teY() + dy + TE_CAIXA_Y;
@@ -308,11 +308,11 @@ void teclado_desenhar(Uint32 agora) {
     for (i = 0; i < maxN; i++) {
       GfxRect b = { bx, by, bw, TE_CY };
       char ch[2];
-      // 0.055 do menor lado, como NV_RAIO_CARD: o raio do gfx_cor e FRACAO,
-      // nao pixel, e um 12 aqui viraria uma pilula.
-      // A CHEIA BEM MAIS CLARA QUE A VAZIA, pelo mesmo motivo: com 0,13
-      // contra 0,09 de uma tecla em repouso, cheia e vazia eram a mesma
-      // mancha a tres metros.
+      // 0.055 of the shorter side, like NV_RAIO_CARD: gfx_cor's radius is a FRACTION,
+      // not pixels, and a 12 here would become a pill.
+      // THE FILLED ONE MUCH LIGHTER THAN THE EMPTY ONE, for the same reason: with 0.13
+      // against 0.09 for a resting key, filled and empty were the same
+      // smudge at three meters.
       gfx_cor(b, NV_RAIO_CARD, 1.0f, 1.0f, 1.0f, (i < n ? 0.22f : 0.04f) * a);
       if (i < n) {
         TxtLinha t;
@@ -330,8 +330,8 @@ void teclado_desenhar(Uint32 agora) {
     gfx_cor(campo, NV_RAIO_CARD, 1.0f, 1.0f, 1.0f, 0.07f * a);
     if (n) {
       TxtLinha t = txt_linha(TXT_TITULO2, texto, 246, 248, 255, 255);
-      // TEXTO MAIS LARGO QUE O CAMPO ROLA PELO FIM, nao pelo comeco: quem
-      // digita precisa ver a ultima letra que apertou, nao a primeira.
+      // TEXT WIDER THAN THE FIELD SCROLLS FROM THE END, not from the start: whoever
+      // types needs to see the last letter they pressed, not the first.
       float larg = campo.w - TE_CAMPO_PAD * 2.0f;
       float ox = t.w > larg ? t.w - larg : 0.0f;
       gfx_recorte(campo.x + TE_CAMPO_PAD, campo.y,
@@ -340,8 +340,8 @@ void teclado_desenhar(Uint32 agora) {
       gfx_sem_recorte();
       cursorX = tx + (t.w - ox);
     }
-    // CURSOR SEM PISCA-PISCA quando as animacoes estao reduzidas — piscar e
-    // movimento, e a regra vale aqui como vale no resto do app.
+    // CURSOR WITHOUT BLINKING when animations are reduced — blinking is
+    // motion, and the rule holds here as it does in the rest of the app.
     { float op = ajustes_animacoes_reduzidas()
                    ? 0.85f
                    : 0.35f + 0.5f * (((agora / 500) % 2) ? 0.0f : 1.0f);
@@ -364,8 +364,8 @@ void teclado_desenhar(Uint32 agora) {
       t.w = base.w * esc; t.h = base.h * esc;
       t.x = base.x - (t.w - base.w) * 0.5f;
       t.y = base.y - (t.h - base.h) * 0.5f;
-      // INVERTE no foco, como a grade da busca: a tres metros, numa grade de
-      // 39 alvos iguais, a inversao e o unico contraste que se ve de relance.
+      // INVERTS on focus, like the search grid: at three meters, in a grid of
+      // 39 equal targets, the inversion is the only contrast you see at a glance.
       gfx_cor(t, NV_RAIO_CARD, 1.0f, 1.0f, 1.0f, anim_mistura(0.09f, 1.0f, k) * a);
       if (f < nFileiras - 1) {
         ch[0] = alfa()[f * nCols + c]; ch[1] = 0;
@@ -373,11 +373,11 @@ void teclado_desenhar(Uint32 agora) {
       } else {
         s = rotuloExtra(c);
       }
-      // A COR DO TEXTO EM DEGRAU e nao interpolada: ela faz parte da chave do
-      // cache de linhas de text.c, e uma cor por quadro em 39 teclas estoura o
-      // orcamento de rasterizacao — e ai a tecla sai SEM GLIFO (a nota longa
-      // esta em ctxmenu.c). O degrau cai em k=0,5, onde o fundo esta a 0,55 de
-      // luminancia e as duas cores ainda sao legiveis.
+      // THE TEXT COLOR IN A STEP and not interpolated: it is part of the key of
+      // text.c's line cache, and a color per frame on 39 keys blows the
+      // rasterization budget — and then the key comes out WITHOUT A GLYPH (the long note
+      // is in ctxmenu.c). The step falls at k=0.5, where the background is at 0.55
+      // luminance and both colors are still legible.
       tom = k >= 0.5f ? 26 : 236;
       { TxtLinha l = txt_linha(f < nFileiras - 1 ? TXT_TITULO3 : TXT_BODY,
                                s, tom, tom, tom, 255);

@@ -1,4 +1,4 @@
-// Ponteiro do Magic Remote: estado, hit-test e cursor. Ver ponteiro.h.
+// Magic Remote pointer: state, hit-test and cursor. See ponteiro.h.
 #include "ponteiro.h"
 #include "gfx.h"
 #include "layout.h"
@@ -10,28 +10,28 @@
 #define NV_PONT_WEBOS 1
 #endif
 
-// Scancodes sinteticos do SDL_webOS.h (SDK openlgtv). Transcritos porque o
-// header do SDK nao e incluido no build do Mac nem no da Samsung.
+// Synthetic scancodes from SDL_webOS.h (openlgtv SDK). Transcribed because
+// the SDK header isn't included in the Mac build nor in the Samsung one.
 #define PONT_SC_CURSOR_SHOW 484
 #define PONT_SC_CURSOR_HIDE 485
 
 #define PONT_MAX_ALVOS   512
-// Parado este tempo, o cursor some. O do sistema no webOS dorme sozinho
-// tambem (SDL_WEBOS_CURSOR_SLEEP_TIME); este e o do app.
+// After this much time idle, the cursor disappears. The system's on webOS
+// also sleeps by itself (SDL_WEBOS_CURSOR_SLEEP_TIME); this one is the app's.
 #define PONT_DORME_MS    4000
-// Janela em que um OK de tecla e um clique sao O MESMO aperto. Nao esta
-// provado se o webOS manda os dois quando o cursor esta na tela; se mandar,
-// sem isto o OK valeria duas vezes (abrir e ja reproduzir).
+// Window in which a key OK and a click are THE SAME press. It isn't proven
+// whether webOS sends both when the cursor is on screen; if it does, without
+// this the OK would count twice (open and already play).
 #define PONT_DEDUPE_MS   150
-// Quanto o alvo sob o cursor tem de ficar parado antes de o hover poder trocar
-// o foco. Ver `conteudoMexeuEm`.
+// How long the target under the cursor must stay still before hover can
+// switch focus. See `conteudoMexeuEm`.
 #define PONT_ASSENTA_MS  150
 #define PONT_RODA_MS      70
 
 static PonteiroAlvo lista[2][PONT_MAX_ALVOS];
 static int nLista[2];
-static int escreve = 0;          // a que o desenho deste quadro preenche
-static int pronto  = 1;          // a do quadro anterior, que o hit-test le
+static int escreve = 0;          // the one this frame's drawing fills
+static int pronto  = 1;          // the previous frame's, which the hit-test reads
 
 static float px = NV_TELA_W * 0.5f, py = NV_TELA_H * 0.5f;
 static int visivel = 0;
@@ -39,16 +39,16 @@ static Uint32 ultimoMov = 0;
 static int janelaW = 0, janelaH = 0;
 static Uint32 (*relogio)(void) = NULL;
 
-// Identidade do alvo que o hover focou por ultimo. Um alvo e "o mesmo" entre
-// quadros pelas funcoes e pelos dois inteiros — o retangulo muda (rolagem,
-// escala de foco) e nao serve de chave.
+// Identity of the target the hover focused last. A target is "the same"
+// between frames by the functions and the two integers — the rectangle changes
+// (scroll, focus scale) and doesn't work as a key.
 typedef struct { PonteiroFn focar, ativar; int a, b; int ok; float cx, cy; } Ident;
 static Ident hover;
-// O CONTEUDO ANDA SOB O CURSOR PARADO. Focar uma fileira da home rola a pagina
-// para ela; o card seguinte sobe para debaixo do cursor e, no proximo
-// micro-movimento da mao, seria focado — que rola de novo. Sem freio a pagina
-// desce sozinha. Enquanto o alvo focado pelo hover estiver se mexendo na tela
-// (rolagem, expansao), o hover nao troca de alvo.
+// THE CONTENT MOVES UNDER THE STILL CURSOR. Focusing a home row scrolls the
+// page to it; the next card rises under the cursor and, on the hand's next
+// micro-movement, would be focused — which scrolls again. Without a brake the
+// page descends on its own. While the target focused by hover is moving on
+// screen (scroll, expansion), hover doesn't switch targets.
 static Uint32 conteudoMexeuEm = 0;
 
 static int okPendente = 0;          // KEYDOWN RETURN entregue, falta o KEYUP
@@ -73,10 +73,10 @@ float ponteiro_x(void) { return px; }
 float ponteiro_y(void) { return py; }
 int ponteiro_ativo(void) { return visivel; }
 
-// DIAGNOSTICO DE ENTRADA (#99, segunda volta). Na C9 chegaram os avisos
-// 484/485 e a rodinha, e NENHUM movimento nem clique. Para saber o que o SDL
-// da LG entrega de fato, todo evento que nao e tecla sai no log por 30 s
-// depois do arranque e por 30 s depois de cada 484 — com teto, para nao afogar.
+// INPUT DIAGNOSTICS (#99, second round). On the C9 the 484/485 notices and
+// the wheel arrived, and NO movement or click. To know what the LG's SDL
+// actually delivers, every non-key event goes to the log for 30 s after
+// startup and for 30 s after each 484 — with a cap, so as not to drown it.
 static Uint32 diagAte = 30000;
 static int diagN;
 static const char *nomeTipo(Uint32 t) {
@@ -154,8 +154,9 @@ void ponteiro_iniciar(void) {
     printf("[ponteiro] janela=%dx%d drawable=%dx%d toque=%d\n", ww, wh, dw, dh,
            SDL_GetNumTouchDevices()); }
 #ifdef NV_PONT_WEBOS
-  // dlopen(NULL) = o proprio processo: o SDL ja esta carregado, o que se quer
-  // saber e se ESTA firmware o exporta. (RTLD_DEFAULT pediria _GNU_SOURCE.)
+  // dlopen(NULL) = the process itself: SDL is already loaded, what we want to
+  // know is whether THIS firmware exports it. (RTLD_DEFAULT would need
+  // _GNU_SOURCE.)
   { void *eu = dlopen(NULL, RTLD_NOW);
     if (eu) *(void **)(&cursorSistema) = dlsym(eu, "SDL_webOSCursorVisibility"); }
   printf("[ponteiro] ShowCursor=%d\n", SDL_ShowCursor(SDL_QUERY));
@@ -177,7 +178,7 @@ static void esconder(const char *porque) {
   hover.ok = 0;
   (void)porque;
 #ifdef NV_PONT_WEBOS
-  // Mesmo gesto do RetroArch: seta apertada, cursor do sistema fora tambem.
+  // Same gesture as RetroArch: arrow pressed, system cursor off too.
   if (cursorSistema) cursorSistema(SDL_FALSE);
 #endif
 }
@@ -190,8 +191,8 @@ static void primeiro(int tipo, const char *nome, int x, int y) {
   fflush(stdout);
 }
 
-// Janela -> logico. O layout e SEMPRE 1920x1080; a janela no Mac pode ser
-// menor que isso (tela pequena) e na TV e 1920x1080 mesmo.
+// Window -> logical. The layout is ALWAYS 1920x1080; the window on the Mac may
+// be smaller than that (small screen) and on the TV it is 1920x1080 for real.
 static void converter(Uint32 janelaId, int x, int y) {
   int w = janelaW, h = janelaH;
   if (w <= 0 || h <= 0) {
@@ -232,8 +233,9 @@ static void tecla(void (*entregar)(const SDL_Event *), Uint32 tipo, SDL_Keycode 
   entregar(&t);
 }
 
-// Rastro para conferir na TV (/tmp/nuvio.log) sem afogar o log: as primeiras
-// trocas de foco e cliques da sessao, com o alvo e quantos havia na lista.
+// Trail to check on the TV (/tmp/nuvio.log) without drowning the log: the
+// session's first focus changes and clicks, with the target and how many
+// there were in the list.
 static int nRastro;
 static void rastro(const char *o_que, const PonteiroAlvo *al, int n) {
   if (nRastro >= 40) return;
@@ -272,8 +274,8 @@ int ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *)) {
       ultimoMov = agora;
       visivel = 1;
       if (e->button.button == SDL_BUTTON_RIGHT) {
-        // Nao ha botao direito no Magic Remote; no Mac ele e o Voltar, que e
-        // o que falta para testar sem teclado.
+        // There is no right button on the Magic Remote; on the Mac it is Back, which
+        // is what's missing to test without a keyboard.
         tecla(entregar, SDL_KEYDOWN, SDLK_AC_BACK); voltarPendente = 1;
         return 1;
       }
@@ -286,15 +288,17 @@ int ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *)) {
         rastro("clique", i >= 0 ? &v[i] : NULL, n);
         ativarPendente.ok = 0;
         if (i >= 0 && v[i].ativar) { guardar(&ativarPendente, &v[i]); return 1; }
-        // Alvo sem nenhuma das duas funcoes e um ANTEPARO: o corpo de uma folha
-        // absorve o clique no vazio em vez de deixa-lo cair no fundo que fecha.
+        // A target with neither of the two functions is a BULKHEAD: a sheet's body
+        // absorbs the click on empty space instead of letting it fall onto the
+        // background that closes.
         if (i >= 0 && !v[i].focar) return 1;
         if (i >= 0) {
           if (!mesmo(&hover, &v[i])) guardar(&hover, &v[i]);
           if (v[i].focar) v[i].focar(v[i].a, v[i].b);
         }
-        // Sem alvo: so vale como OK numa camada que nao registra nada. Numa
-        // que registra, clicar no vazio nao pode disparar o item em foco.
+        // No target: only counts as OK in a layer that registers nothing. In one
+        // that does register, clicking on empty space must not trigger the
+        // focused item.
         if (i >= 0 || n == 0) {
           tecla(entregar, SDL_KEYDOWN, SDLK_RETURN);
           okPendente = 1;
@@ -324,8 +328,8 @@ int ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *)) {
       int dy = e->wheel.y, dx = e->wheel.x;
       primeiro(2, "rodinha", dx, dy);
       if (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) { dy = -dy; dx = -dx; }
-      // Um passo por dente, com freio: o trackpad do Mac manda dezenas de
-      // eventos por gesto e cada um viraria uma seta.
+      // One step per notch, with a brake: the Mac trackpad sends dozens of
+      // events per gesture and each would become an arrow.
       if (agora - rodaEm < PONT_RODA_MS) return 1;
       if (!dy && !dx) return 1;
       rodaEm = agora;
@@ -341,7 +345,7 @@ int ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *)) {
       int sc = (int)e->key.keysym.scancode;
       SDL_Keycode k = e->key.keysym.sym;
       if (sc == PONT_SC_CURSOR_SHOW || sc == PONT_SC_CURSOR_HIDE) {
-        // Aviso do sistema, nao tecla: nenhuma tela deve ve-lo.
+        // System notice, not a key: no screen should see it.
         if (e->type == SDL_KEYDOWN) {
           primeiro(sc == PONT_SC_CURSOR_SHOW ? 3 : 4,
                    sc == PONT_SC_CURSOR_SHOW ? "cursor-mostrou" : "cursor-escondeu",
@@ -376,22 +380,23 @@ int ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *)) {
 void ponteiro_quadro(Uint32 agora) {
   nLista[escreve] = 0;
 #ifndef NV_PONT_WEBOS
-  // No webOS quem faz o cursor dormir e o sistema, e ele avisa com o 485; um
-  // relogio proprio aqui desligaria o hover com a seta ainda na tela.
+  // On webOS it is the system that puts the cursor to sleep, and it warns with
+  // the 485; a clock of our own here would turn hover off with the arrow still
+  // on screen.
   if (visivel && agora - ultimoMov > PONT_DORME_MS && !okPendente) esconder("parado");
 #else
   (void)agora;
 #endif
 }
 
-// Fecha o quadro: a lista que o desenho acabou de montar passa a ser a que os
-// eventos do PROXIMO laco consultam — e o que esta na tela quando a mao mexe.
+// Closes the frame: the list the drawing just built becomes the one the
+// NEXT loop's events consult — it is what is on screen when the hand moves.
 static void fecharQuadro(void) {
   Uint32 agora = agoraMs();
   pronto = escreve;
   escreve ^= 1;
   nLista[escreve] = 0;
-  // O alvo que o hover focou ainda esta onde estava?
+  // Is the target that hover focused still where it was?
   if (visivel && hover.ok) {
     const PonteiroAlvo *v = lista[pronto];
     int achou = 0;
@@ -404,8 +409,8 @@ static void fecharQuadro(void) {
         achou = 1;
         break;
       }
-    // Sumiu (rolou para fora, uma folha abriu por cima): um freio so, e a
-    // identidade vai embora — guardada, ela travaria o hover para sempre.
+    // It's gone (scrolled out, a sheet opened on top): one brake only, and the
+    // identity goes away — kept, it would lock hover forever.
     if (!achou) { conteudoMexeuEm = agora; hover.ok = 0; }
   }
 }
@@ -429,13 +434,14 @@ void ponteiro_desenhar(void) {
   float g, d, sobre;
   if (!visivel) { fecharQuadro(); return; }
 #ifdef NV_PONT_WEBOS
-  // A seta no webOS e a do sistema (main.c deixa SDL_ShowCursor ligado: sem
-  // ele o SDL da LG nao entrega movimento). Desenhar outra seria cursor duplo.
+  // The arrow on webOS is the system's (main.c leaves SDL_ShowCursor on:
+  // without it the LG's SDL doesn't deliver movement). Drawing another would
+  // be a double cursor.
   fecharQuadro();
   return;
 #endif
-  // O cursor nao pode herdar o recorte nem o fade de grupo de quem desenhou
-  // por ultimo (as fileiras da home deixam os dois ligados).
+  // The cursor must not inherit the clip or the group fade from whoever drew
+  // last (the home rows leave both on).
   g = gfx_opacidade_grupo;
   gfx_opacidade_grupo = 1.0f;
   gfx_sem_recorte();

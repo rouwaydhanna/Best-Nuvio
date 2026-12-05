@@ -1,5 +1,5 @@
-// Cartao de NOVIDADES DA 1.3.2 — uma pagina: velocidade da arte, medida, e
-// o ajuste de qualidade de imagem. Ver novidades132.c.
+// Card of NOVIDADES OF 1.3.2 — one page: art speed, measured, and
+// the image quality setting. See novidades132.c.
 #ifndef NV_NOVIDADES132_H
 #define NV_NOVIDADES132_H
 #include <SDL2/SDL.h>

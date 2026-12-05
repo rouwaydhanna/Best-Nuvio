@@ -1,4 +1,4 @@
-// Addons via QR no celular e ordem local de catalogos/colecoes na Home.
+// Addons via QR on the phone and local order of catalogs/collections on the Home.
 #ifndef NV_ADDONSUI_H
 #define NV_ADDONSUI_H
 #include <SDL2/SDL.h>

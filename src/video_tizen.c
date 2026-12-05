@@ -1,83 +1,83 @@
-// Reproducao de video no alvo Samsung Tizen, pela API AVPlay do firmware.
+// Video playback on the Samsung Tizen target, via the firmware's AVPlay API.
 //
-// POR QUE UM ARQUIVO SEPARADO E NAO MAIS UM #else DENTRO DE video.c. O video.c
-// tem 1600 linhas de LS2, dlopen e libAcbAPI — nada disso existe no navegador
-// da TV Samsung, e o pior e que TUDO AQUILO COMPILA sob o emcc: o dlfcn.h do
-// Emscripten traz cotos de dlopen/dlsym que devolvem NULL sem erro. O alvo
-// Tizen caia nesse ramo por engano, linkava, subia, e simplesmente nao tinha
-// video — sem uma linha de log dizendo por que. Agora video.c inteiro esta
-// dentro de #ifndef __EMSCRIPTEN__ e o corpo do alvo Tizen e este arquivo, no
-// mesmo padrao que src/rede.c ja usa para o mesmo problema (la a libcurl por
-// dlopen virou XHR).
+// WHY A SEPARATE FILE AND NO LONGER AN #else INSIDE video.c. video.c
+// has 1600 lines of LS2, dlopen and libAcbAPI — none of that exists in the Samsung
+// TV's browser, and the worst part is that ALL OF THAT COMPILES under emcc: Emscripten's dlfcn.h
+// brings dlopen/dlsym stubs that return NULL without error. The Tizen
+// target fell into that branch by mistake, linked, came up, and simply had no
+// video — without a log line saying why. Now all of video.c is
+// inside #ifndef __EMSCRIPTEN__ and the Tizen target's body is this file, in the
+// same pattern src/rede.c already uses for the same problem (there libcurl via
+// dlopen became XHR).
 //
-// O MODELO DE COMPOSICAO E O MESMO DO webOS E NAO MUDA. O video toca num PLANO
-// DE HARDWARE atras da pagina (o <object type="application/avplayer"> do
-// tools/tizen-shell.html, z-index 0); o canvas GL fica por cima (z-index 1) com
-// fundo transparente, e gfx_furo() escreve alpha 0 na area do video para abrir
-// o buraco por onde o plano aparece. Consequencia herdada: glReadPixels NUNCA
-// vai fotografar o video, aqui como na LG.
-//
-// -----------------------------------------------------------------------------
-// FIO: como este arquivo garante que o AVPlay so e tocado no fio principal
-// -----------------------------------------------------------------------------
-// As funcoes video_* sao chamadas do laco de quadro E de fios de trabalho (o
-// caminho da legenda, por exemplo). `webapis.avplay` e um objeto do DOM da
-// pagina: ele NAO existe no escopo de um Web Worker. Um EM_JS chamado de um
-// worker roda no JS DO WORKER, onde `webapis` e undefined — a excecao morre
-// dentro do worker e o unico sintoma e o video nunca comecar, calado.
-//
-// A solucao aqui e uma PORTA UNICA: existe exatamente UM ponto de contato com o
-// JS (a funcao nv_av abaixo), e todo mundo passa por avChamar(), que confere
-// emscripten_is_main_browser_thread() e, quando nao esta no fio principal,
-// entrega o pedido por emscripten_sync_run_in_main_runtime_thread(). O pedido
-// viaja como PONTEIRO para uma struct na pilha do chamador — com -pthread a
-// memoria e compartilhada, e a chamada e SINCRONA, entao a pilha ainda esta
-// viva quando o fio principal le. Uma assinatura so (EM_FUNC_SIG_II, "int
-// f(int)") serve para as ~15 operacoes, em vez de uma por funcao.
-//
-// O fio principal escoa essa fila ao ceder o quadro (nv_ceder_quadro em
-// main.c, que aguarda requestAnimationFrame): enquanto houver quadro, ha
-// escoamento. Um fio de trabalho que peca algo durante um quadro caro espera no
-// maximo esse quadro.
-//
-// POR QUE NAO MAIN_THREAD_EM_ASM, que faria o mesmo: o corpo dele e argumento
-// de macro variadica e o pre-processador C QUEBRA NA PRIMEIRA VIRGULA de
-// primeiro nivel do JS — literal de objeto, `var a = 1, b = 2`, lista de
-// argumentos. Com um bloco de JS deste tamanho isso e questao de tempo. EM_JS e
-// variadico no CORPO justamente para aceitar virgulas, e por isso o JS todo
-// mora em EM_JS e so o desvio de fio e feito em C.
-//
-// POR QUE NAO EM_ASYNC_JS, mesmo com -sASYNCIFY ligado: aguardar promessa nao
-// resolve nada aqui. prepareAsync do AVPlay nao devolve promessa, entrega dois
-// callbacks; e ASYNCIFY suspenderia o fio CHAMADOR, que pode ser um worker —
-// exatamente o lugar onde o AVPlay nao existe. O que faz falta e mudar de fio,
-// nao esperar.
+// THE COMPOSITION MODEL IS THE SAME AS webOS AND DOES NOT CHANGE. The video plays on a HARDWARE
+// PLANE behind the page (the <object type="application/avplayer"> of
+// tools/tizen-shell.html, z-index 0); the GL canvas sits on top (z-index 1) with a
+// transparent background, and gfx_furo() writes alpha 0 in the video's area to open
+// the hole through which the plane shows. An inherited consequence: glReadPixels will NEVER
+// photograph the video, here as on the LG.
 //
 // -----------------------------------------------------------------------------
-// O QUE NAO TEM EQUIVALENTE NO AVPlay (degrada com honestidade, nao inventa)
+// THREAD: how this file guarantees AVPlay is only touched on the main thread
 // -----------------------------------------------------------------------------
-//   * hdrType e Dolby Atmos: no webOS saem do videoInfo/sourceInfo do uMS. O
-//     AVPlay nao expoe nem um nem outro. video_hdr() devolve "desconhecido" e
-//     video_tem_atmos()/video_tem_dolby_vision() devolvem 0 — com isso
-//     player.c simplesmente NAO DESENHA selo nenhum (ver player.c:1480), que e
-//     o resultado certo: selo ausente e honesto, selo inventado mente para o
-//     dono justamente no ponto em que ele confia para saber se pegou a versao
-//     boa do arquivo.
-//   * recorte de FONTE (video_janela_fonte): FEITO com setVideoRoi. Esta nota
-//     dizia o contrario ate 17/09, quando listar webapis.avplay na TV mostrou
-//     os 46 metodos que ela tem de verdade — setVideoRoi entre eles. O que
-//     faltava era ler o objeto em vez da documentacao.
-//   * legenda externa por URL: ver video_legenda_externa.
-//   * fim do buffer (video_buffer_fim): o AVPlay so informa PORCENTAGEM de
-//     buffering (onbufferingprogress), nunca um instante. Devolve 0, que
-//     video.h ja define como "desconhecido".
+// The video_* functions are called from the frame loop AND from worker threads (the
+// subtitle path, for example). `webapis.avplay` is a page DOM object:
+// it does NOT exist in the scope of a Web Worker. An EM_JS called from a
+// worker runs in the WORKER'S JS, where `webapis` is undefined — the exception dies
+// inside the worker and the only symptom is the video never starting, silently.
 //
-// NADA AQUI FOI EXECUTADO EM TV SAMSUNG — nao ha uma nesta bancada, e
-// `webapis.avplay` nao existe no Chrome do desktop. O que esta verificado e:
-// compila e linka; com o AVPlay ausente todas as funcoes falham sem derrubar o
-// app; e, contra um duble de `webapis.avplay` que registra chamadas, a
-// sequencia de abertura sai open -> setListener -> setDisplayMethod ->
-// prepareAsync -> setDisplayRect -> play com os argumentos certos.
+// The solution here is a SINGLE GATE: there is exactly ONE point of contact with
+// JS (the function nv_av below), and everyone goes through avChamar(), which checks
+// emscripten_is_main_browser_thread() and, when not on the main thread,
+// hands the request over via emscripten_sync_run_in_main_runtime_thread(). The request
+// travels as a POINTER to a struct on the caller's stack — with -pthread the
+// memory is shared, and the call is SYNCHRONOUS, so the stack is still
+// alive when the main thread reads. A single signature (EM_FUNC_SIG_II, "int
+// f(int)") serves the ~15 operations, instead of one per function.
+//
+// The main thread drains this queue when it yields the frame (nv_ceder_quadro in
+// main.c, which awaits requestAnimationFrame): as long as there is a frame, there is
+// draining. A worker thread that asks for something during an expensive frame waits at
+// most that frame.
+//
+// WHY NOT MAIN_THREAD_EM_ASM, which would do the same: its body is the
+// argument of a variadic macro and the C preprocessor BREAKS AT THE FIRST top-level
+// comma of the JS — object literal, `var a = 1, b = 2`, argument list. With a
+// JS block of this size that is a matter of time. EM_JS is variadic in the BODY
+// precisely to accept commas, and that is why all the JS
+// lives in EM_JS and only the thread detour is done in C.
+//
+// WHY NOT EM_ASYNC_JS, even with -sASYNCIFY on: awaiting a promise
+// solves nothing here. AVPlay's prepareAsync doesn't return a promise, it delivers two
+// callbacks; and ASYNCIFY would suspend the CALLING thread, which may be a worker —
+// exactly the place where AVPlay doesn't exist. What is needed is to change thread,
+// not to wait.
+//
+// -----------------------------------------------------------------------------
+// WHAT HAS NO EQUIVALENT IN AVPlay (degrades honestly, doesn't invent)
+// -----------------------------------------------------------------------------
+//   * hdrType and Dolby Atmos: on webOS they come from uMS's videoInfo/sourceInfo. AVPlay
+//     exposes neither one nor the other. video_hdr() returns "unknown" and
+//     video_tem_atmos()/video_tem_dolby_vision() return 0 — with that
+//     player.c simply DOESN'T DRAW any badge (see player.c:1480), which is
+//     the right result: an absent badge is honest, an invented badge lies to the
+//     owner precisely at the point where he trusts it to know whether he got the good
+//     version of the file.
+//   * SOURCE crop (video_janela_fonte): DONE with setVideoRoi. This note
+//     said the opposite until 09/17, when listing webapis.avplay on the TV showed
+//     the 46 methods it really has — setVideoRoi among them. What
+//     was missing was reading the object instead of the documentation.
+//   * external subtitle by URL: see video_legenda_externa.
+//   * end of the buffer (video_buffer_fim): AVPlay only reports the PERCENTAGE of
+//     buffering (onbufferingprogress), never an instant. Returns 0, which
+//     video.h already defines as "unknown".
+//
+// NOTHING HERE WAS EXECUTED ON A SAMSUNG TV — there isn't one on this bench, and
+// `webapis.avplay` doesn't exist in desktop Chrome. What is verified is:
+// it compiles and links; with AVPlay absent all the functions fail without taking down the
+// app; and, against a double of `webapis.avplay` that records calls, the
+// opening sequence goes out open -> setListener -> setDisplayMethod ->
+// prepareAsync -> setDisplayRect -> play with the right arguments.
 #ifdef __EMSCRIPTEN__
 
 #include "video.h"
@@ -97,35 +97,35 @@
 #include <strings.h>
 
 // ============================================================================
-// A PORTA UNICA PARA O JS
+// THE SINGLE GATE TO JS
 // ============================================================================
 //
-// Uma funcao so, com um comando em texto. O comando em TEXTO e nao um enum
-// numerico de proposito: e ele que aparece no log do duble de teste, e um
-// numero ali obrigaria a consultar esta tabela para ler a sequencia de
-// chamadas — que e justamente o unico teste que da para fazer sem a TV.
+// A single function, with a text command. The command is TEXT and not a numeric enum
+// on purpose: it is what shows up in the test double's log, and a number there would force
+// consulting this table to read the sequence of calls —
+// which is precisely the only test that can be done without the TV.
 //
-// `dst`/`dstTam` sao o buffer de saida quando a operacao devolve dados. Duas
-// regras que ja custaram tempo em outros pontos deste port:
-//   * o buffer vem de malloc/pilha do C e a escrita e feita DEPOIS, entao a
-//     view (HEAPF64/HEAPU8) tem de ser indexada na hora do uso — nunca guardada
-//     entre chamadas. Aqui isso e automatico porque cada operacao reindexa.
-//   * "estado" devolve SO DOUBLES, oito deles, e nao uma struct mista. Um
-//     campo int no meio obrigaria a acertar deslocamento e alinhamento em duas
-//     linguagens; um vetor de um tipo so nao tem como sair de fase.
+// `dst`/`dstTam` are the output buffer when the operation returns data. Two
+// rules that already cost time at other points of this port:
+//   * the buffer comes from C's malloc/stack and the write happens LATER, so the
+//     view (HEAPF64/HEAPU8) has to be indexed at the time of use — never kept
+//     between calls. Here that is automatic because each operation reindexes.
+//   * "estado" returns ONLY DOUBLES, eight of them, and not a mixed struct. An
+//     int field in the middle would force getting offset and alignment right in two
+//     languages; a vector of a single type can't go out of phase.
 EM_JS(double, nv_av, (const char *cmd, const char *txt,
                       double a, double b, double c, double d,
                       char *dst, int dstTam), {
   var op = UTF8ToString(cmd);
   var s  = txt ? UTF8ToString(txt) : "";
 
-  // Estado da sessao, no escopo da PAGINA. Nao pode viver num var de modulo:
-  // este mesmo codigo JS e emitido tambem no bundle dos workers, e cada worker
-  // teria a sua copia. Pendurar no objeto global deixa claro que a unica copia
-  // que vale e a do fio principal — que e o unico que chega ate aqui.
-  // window, e nao globalThis: globalThis e Chrome 71 e a TV 2020 (Tizen 5.5) e
-  // M69. O polyfill de tools/tizen-globalthis.js ja cobriria, mas este codigo
-  // nao precisa depender da ordem em que o tizen.sh monta o arquivo.
+  // Session state, in the PAGE scope. It can't live in a module var:
+  // this same JS code is also emitted in the workers' bundle, and each worker
+  // would have its own copy. Hanging it on the global object makes clear that the only copy
+  // that counts is the main thread's — which is the only one that gets here.
+  // window, and not globalThis: globalThis is Chrome 71 and the 2020 TV (Tizen 5.5) is
+  // M69. The polyfill in tools/tizen-globalthis.js would already cover it, but this code
+  // doesn't need to depend on the order in which tizen.sh assembles the file.
   var G = (typeof window !== "undefined") ? window : self;
   if (!G.__nvav) {
     G.__nvav = {
@@ -138,18 +138,18 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
       fim: 0,
       bufPct: 0,
       larg: 0, alt: 0,
-      trilhas: null,     // cache de getTotalTrackInfo(), ver a nota em "prepareAsync"
-      geracao: 0,        // identidade monotônica da sessão que instalou callbacks
+      trilhas: null,     // cache of getTotalTrackInfo(), see the note in "prepareAsync"
+      geracao: 0,        // monotonic identity of the session that installed callbacks
       legTxt: "",        // ultimo texto do onsubtitlechange (issue #122)
-      legAte: 0,         // posMs em que ele vence; 0 = ate o proximo evento
+      legAte: 0,         // posMs at which it takes effect; 0 = until the next event
       legN: 0,           // eventos recebidos nesta sessao (diagnostico)
       rect: [0, 0, 1920, 1080]
     };
   }
   var S = G.__nvav;
 
-  // O AVPlay so existe dentro do .wgt na TV. No Chrome do desktop nao existe, e
-  // isso NAO E DEFEITO: e o modo degradado que o app tem de aguentar de pe.
+  // AVPlay only exists inside the .wgt on the TV. In desktop Chrome it doesn't exist, and
+  // that is NOT A DEFECT: it is the degraded mode the app has to withstand standing up.
   function pl() {
     if (S.pl) return S.pl;
     try {
@@ -161,32 +161,32 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     return null;
   }
 
-  // IDENTIDADE, DE PROPOSITO: o espaco de coordenadas do app JA E o que o
-  // setDisplayRect quer.
+  // IDENTITY, ON PURPOSE: the app's coordinate space IS ALREADY what
+  // setDisplayRect wants.
   //
-  // A Samsung documenta que "the TV screen resolution is always treated as
-  // 1920x1080 px, regardless of the application resolution", e manda converter
-  // do viewport da aplicacao PARA esse espaco. O nosso buffer de desenho e
-  // 1920x1080 fixo (atributos width/height do canvas) e video.h entrega
-  // retangulo nessa mesma escala — entao a conversao pedida e a identidade.
+  // Samsung documents that "the TV screen resolution is always treated as
+  // 1920x1080 px, regardless of the application resolution", and tells you to convert
+  // from the application's viewport TO that space. Our drawing buffer is
+  // fixed 1920x1080 (the canvas's width/height attributes) and video.h delivers a
+  // rectangle at that same scale — so the requested conversion is the identity.
   //
-  // ESTA FUNCAO JA FEZ A CONTA AO CONTRARIO: escalava de 1920 PARA o tamanho do
-  // canvas na tela, usando getBoundingClientRect. Era invisivel enquanto o
-  // viewport CSS da TV fosse exatamente 1920 (razao 1), e poria o video a 2/3
-  // do tamanho no canto superior esquerdo numa TV cujo viewport CSS fosse 1280.
-  // A escala existia para o DESKTOP, onde o CSS reduz o canvas — mas no desktop
-  // NAO HA webapis.avplay, entao nenhuma das duas chamadas daqui chega a rodar
-  // la. Era conveniencia de teste contaminando o unico caminho que importa.
+  // THIS FUNCTION ONCE DID THE CALCULATION BACKWARDS: it scaled from 1920 TO the size of the
+  // canvas on screen, using getBoundingClientRect. It was invisible while the TV's
+  // CSS viewport was exactly 1920 (ratio 1), and would put the video at 2/3
+  // of the size in the top-left corner on a TV whose CSS viewport was 1280.
+  // The scale existed for the DESKTOP, where CSS shrinks the canvas — but on the desktop
+  // THERE IS NO webapis.avplay, so neither of the calls here ever runs
+  // there. It was test convenience contaminating the only path that matters.
   function paraTela(x, y, w, h) {
     return [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
   }
 
   function ouvir(p, geracao) {
-    // Os quatro eventos que o video.h precisa espelhar. No webOS eles chegam
-    // pela assinatura LS2 e caem no aoEvento; aqui chegam por callback e caem
-    // neste mesmo objeto S, que o "estado" abaixo entrega ao C uma vez por
-    // quadro. O C nunca e chamado DE DENTRO do callback: reentrar no C a partir
-    // do JS a qualquer momento e como o app trava sem mensagem.
+    // The four events that video.h needs to mirror. On webOS they arrive
+    // via the LS2 subscription and fall into aoEvento; here they arrive by callback and fall into
+    // this same object S, which the "estado" below hands to C once per
+    // frame. C is never called FROM INSIDE the callback: re-entering C from
+    // JS at any moment is how the app hangs without a message.
     try {
       p.setListener({
         onbufferingprogress: function (pct) {
@@ -210,12 +210,12 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
           S.erro = "" + e; S.tocando = 0;
         },
         onevent:             function () {},
-        // A LEGENDA EMBUTIDA E DO APP (issue #122). O AVPlay entrega o texto
-        // aqui e NAO o desenha: a amostra oficial da Samsung
-        // (SamsungDForum/PlayerAVPlaySubtitle, main.js) faz
-        // innerHTML = text neste callback. Ate a 1.4.2 isto era vazio e a
-        // faixa escolhida nunca aparecia. `duration` em ms a partir de agora;
-        // texto vazio apaga.
+        // THE EMBEDDED SUBTITLE BELONGS TO THE APP (issue #122). AVPlay hands over
+        // the text here and does NOT draw it: Samsung's official sample
+        // (SamsungDForum/PlayerAVPlaySubtitle, main.js) does
+        // innerHTML = text in this callback. Up to 1.4.2 this was empty and the
+        // chosen track never showed up. `duration` in ms from now on;
+        // empty text clears.
         onsubtitlechange:    function (duration, text) {
           if (S.geracao !== geracao) return;
           var d = parseInt(duration, 10) || 0;
@@ -228,12 +228,12 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     } catch (e) {}
   }
 
-  // MARCA CADA CHAMADA SINCRONA DO AVPLAY QUE FICA DENTRO DO CALLBACK DE
-  // prepareAsync. O registro D1 1106 mostrou um longtask de 6,4 s antes de
-  // "avplay prepared", mas sem esta separacao nao da para saber se o tempo
-  // veio do firmware em prepareAsync, de setDisplayRect/play ou da leitura de
-  // metadados. O shell ja expõe __nvDiag; em Chrome/contrato ele pode nao
-  // existir, entao o medidor precisa ser inerte fora da build de diagnostico.
+  // MARKS EVERY SYNCHRONOUS AVPLAY CALL THAT SITS INSIDE THE prepareAsync
+  // CALLBACK. Log D1 1106 showed a 6.4 s longtask before "avplay prepared", but
+  // without this separation there is no way to tell whether the time came
+  // from the firmware in prepareAsync, from setDisplayRect/play or from reading
+  // metadata. The shell already exposes __nvDiag; in Chrome/contract it may
+  // not exist, so the meter must be inert outside the diagnostic build.
   function avAgora() {
     try {
       if (typeof performance !== "undefined" && performance && performance.now)
@@ -255,35 +255,35 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     var p = pl();
     if (!p) return 0;
     var geracao = ++S.geracao;
-    // Fechar antes de abrir. Sem isto o segundo titulo da sessao encontra o
-    // player em estado PLAYING e o open() e recusado — o mesmo formato do bug
-    // "abrir -> sair -> abrir" que o caminho da LG ja tinha.
+    // Close before opening. Without this the session's second title finds the
+    // player in the PLAYING state and open() is refused — the same shape as the
+    // "open -> leave -> open" bug the LG path already had.
     try { if (S.aberto) { p.stop(); p.close(); } } catch (e) {}
     S.aberto = 0; S.tocando = 0; S.pronto = 0; S.posMs = 0;
     S.erro = ""; S.fim = 0; S.bufPct = 0; S.larg = 0; S.alt = 0;
-    S.trilhas = null;   // titulo novo: a lista de faixas do titulo anterior nao vale
+    S.trilhas = null;   // new title: the previous title's track list no longer applies
     S.legTxt = ""; S.legAte = 0; S.legN = 0;
     try { p.open(s); } catch (e) { S.erro = "open: " + e; return 0; }
     S.aberto = 1;
     ouvir(p, geracao);
-    // PLAYER_DISPLAY_MODE_FULL_SCREEN preenche o retangulo pedido, sem
-    // letterbox proprio. E o certo aqui: player.c JA calculou o destino a
-    // partir da proporcao do quadro (ver player.c:594), e deixar o AVPlay
-    // encaixar de novo dentro dele aplicaria a mesma barra preta duas vezes.
+    // PLAYER_DISPLAY_MODE_FULL_SCREEN fills the requested rectangle, with no
+    // letterbox of its own. That is right here: player.c ALREADY computed the
+    // destination from the frame's aspect ratio (see player.c:594), and letting
+    // AVPlay fit again inside it would apply the same black bar twice.
     try { p.setDisplayMethod("PLAYER_DISPLAY_MODE_FULL_SCREEN"); } catch (e) {}
-    // Dois tempos diferentes: `retorno` mede se a chamada JS bloqueou antes de
-    // devolver; `ate-callback` inclui a espera normal de rede/demuxer ate o
-    // firmware avisar que terminou. Sem os dois, um callback tardio parece
-    // automaticamente um bloqueio do nosso fio.
+    // Two different timings: `retorno` measures whether the JS call blocked before
+    // returning; `ate-callback` includes the normal network/demuxer wait until
+    // the firmware signals it is done. Without both, a late callback looks
+    // automatically like a block of our thread.
     var tPrepare = avAgora();
     try {
       p.prepareAsync(function () {
         if (S.geracao !== geracao) return;
         avMedir("prepareAsync.ate-callback", tPrepare);
         S.pronto = 0;
-        // Reaplica o retangulo apos o preparo. A API tambem permite IDLE;
-        // o duble nao prova que uma chamada anterior se perderia na TV.
-        // Ordem deste callback:
+        // Reapplies the rectangle after prepare. The API also allows IDLE;
+        // the test double does not prove that an earlier call would be lost on the TV.
+        // Order of this callback:
         // open -> setListener -> setDisplayMethod -> prepareAsync ->
         // setDisplayRect -> play -> getTotalTrackInfo.
         var r = paraTela(S.rect[0], S.rect[1], S.rect[2], S.rect[3]);
@@ -291,8 +291,8 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
         try { p.setDisplayRect(r[0], r[1], r[2], r[3]); }
         catch (e) {}
         finally { avMedir("prepare.setDisplayRect", tRect); }
-        // READY permite getTotalTrackInfo apenas com prepare SINCRONO.
-        // Aqui usamos prepareAsync: entrar em PLAYING antes de ler metadados.
+        // READY allows getTotalTrackInfo only with a SYNCHRONOUS prepare.
+        // Here we use prepareAsync: enter PLAYING before reading metadata.
         var tPlay = avAgora();
         try { p.play(); S.tocando = 1; S.pronto = 1; }
         catch (e) {
@@ -304,29 +304,29 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
           return;
         }
         finally { avMedir("prepare.play", tPlay); }
-        // Dimensoes usadas pelos modos de zoom do player.
+        // Dimensions used by the player's zoom modes.
         //
-        // A LISTA FICA EM CACHE (S.trilhas), e nao so as dimensoes: getTotalTrackInfo
-        // e uma chamada sincrona do firmware, e ate 21/09/2026 este mesmo prepare
-        // pedia essa lista DUAS VEZES — aqui, so para achar a faixa VIDEO, e de
-        // novo pela op "faixas" (lerFaixas em video_tizen.c), so para AUDIO/TEXT,
-        // a poucos quadros de distancia. Registro 1106 (D1, Tizen 6) mede
-        // raf-max=7508 bem em cima da marca "avplay prepared", que e exatamente
-        // esta janela: prepareAsync -> play -> getTotalTrackInfo (aqui) seguido,
-        // no proximo quadro, de mais getTotalTrackInfo (faixas) e getCurrentStreamInfo
-        // (infofluxo). Nao ha prova de que ESTA chamada sozinha custe segundos —
-        // sem TV Samsung na bancada nao da para medir o firmware — mas chama-la
-        // duas vezes custa o dobro do que uma custaria, e a segunda nao precisa
-        // existir: a "faixas" abaixo agora le S.trilhas em vez de pedir de novo.
+        // THE LIST STAYS CACHED (S.trilhas), not just the dimensions: getTotalTrackInfo
+        // is a synchronous firmware call, and until 21/09/2026 this same prepare
+        // asked for that list TWICE — here, only to find the VIDEO track, and
+        // again via the "faixas" op (lerFaixas in video_tizen.c), only for AUDIO/TEXT,
+        // a few frames later. Log 1106 (D1, Tizen 6) measures
+        // raf-max=7508 right on top of the "avplay prepared" mark, which is exactly
+        // this window: prepareAsync -> play -> getTotalTrackInfo (here) followed,
+        // on the next frame, by another getTotalTrackInfo (faixas) and getCurrentStreamInfo
+        // (infofluxo). There is no proof that THIS call alone costs seconds —
+        // without a Samsung TV on the bench the firmware cannot be measured — but calling it
+        // twice costs double what once would, and the second one need not
+        // exist: the "faixas" op below now reads S.trilhas instead of asking again.
         var tTracks = avAgora();
         try {
           var tr = p.getTotalTrackInfo();
           if (!tr) tr = [];
           S.trilhas = tr;
-          // Diagnóstico somente de forma/quantidade: não registra extra_info,
-          // nomes ou qualquer valor que pudesse carregar URL. Esta é a leitura
-          // bruta feita após play; a operação `faixas` abaixo pode reutilizar o
-          // mesmo vetor sem transformar cache vazio em "sem legenda" silencioso.
+          // Diagnostic of shape/count only: does not log extra_info,
+          // names or any value that could carry a URL. This is the raw read
+          // done after play; the `faixas` operation below may reuse the
+          // same vector without turning an empty cache into a silent "no subtitle".
           if (window.__nvDiag) {
             var tiposBrutos = [];
             for (var ti = 0; ti < (tr || []).length; ti++)
@@ -377,16 +377,16 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
   if (op === "buscar") {
     var p4 = pl();
     if (!p4 || !S.aberto) return 0;
-    // seekTo quer MILISSEGUNDOS. Os dois callbacks sao obrigatorios em varios
-    // firmwares: omitir lanca TypeError e o seek nao sai.
-    // MEDIDO NOS REGISTROS DE 20/09/2026 (muresis, Tizen 6.0; 5ac57481): cada
-    // seek deixa o fio principal parado de 1 a 8,5 s DENTRO de video_bombear
-    // ([quadro] upd=8280 logo depois de "[t] seek para 820s"). Este relogio
-    // diz se e o proprio seekTo que bloqueia (a documentacao o chama de
-    // assincrono, os callbacks existem, mas o firmware pode esperar o demuxer
-    // aqui mesmo) ou outra coisa no mesmo quadro. So depois disso vale
-    // tentar pause/seek/play ou outra estrategia.
-    S.legTxt = ""; S.legAte = 0;   // a fala de antes do salto nao vale no destino
+    // seekTo wants MILLISECONDS. Both callbacks are mandatory on several
+    // firmwares: omitting them throws TypeError and the seek does not happen.
+    // MEASURED IN THE LOGS OF 20/09/2026 (muresis, Tizen 6.0; 5ac57481): each
+    // seek leaves the main thread stalled for 1 to 8.5 s INSIDE video_bombear
+    // ([quadro] upd=8280 right after "[t] seek para 820s"). This clock
+    // tells whether seekTo itself blocks (the documentation calls it
+    // asynchronous, the callbacks exist, but the firmware may wait for the demuxer
+    // right here) or something else in the same frame. Only after that is it worth
+    // trying pause/seek/play or another strategy.
+    S.legTxt = ""; S.legAte = 0;   // the speech from before the jump does not apply at the destination
     var t0 = performance.now();
     try { p4.seekTo(a | 0, function () {}, function () {}); } catch (e) { return 0; }
     var dt = performance.now() - t0;
@@ -394,18 +394,18 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     return 1;
   }
 
-  // RECORTE DE FONTE DE VERDADE: setVideoRoi.
+  // SOURCE-CROP GROUND TRUTH: setVideoRoi.
   //
-  // Este arquivo afirmava em tres lugares que o AVPlay "nao recorta a FONTE" e
-  // que so havia setDisplayRect. Errado. Listando webapis.avplay na propria
-  // QN85Q70AAGXZD em 17/09 aparecem 46 metodos, e entre eles setVideoRoi — o
-  // equivalente Samsung do par sourceInput/displayOutput do tv.display da LG.
+  // This file claimed in three places that AVPlay "does not crop the SOURCE" and
+  // that there was only setDisplayRect. Wrong. Listing webapis.avplay on the
+  // QN85Q70AAGXZD itself on 17/09 shows 46 methods, and among them setVideoRoi — the
+  // Samsung equivalent of the sourceInput/displayOutput pair of LG's tv.display.
   //
-  // A afirmacao nasceu de ler a documentacao, nao o objeto. O aparelho estava a
-  // um Object.keys de distancia o tempo todo.
+  // The claim came from reading the documentation, not the object. The device was
+  // one Object.keys away the whole time.
   //
-  // Devolve 1 so quando a chamada passou: quem chama precisa saber, porque a
-  // alternativa (aumentar o destino para fora da tela) nao funciona aqui.
+  // Returns 1 only when the call went through: the caller needs to know, because the
+  // alternative (growing the destination beyond the screen) does not work here.
   if (op === "roi") {
     var p8 = pl();
     if (!p8 || !S.aberto) return 0;
@@ -427,16 +427,16 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
   }
 
   if (op === "estado") {
-    // OITO DOUBLES, nesta ordem, e a mesma no C (ver EST_*). Um tipo so: sem
-    // deslocamento a acertar, sem alinhamento a supor.
-    // dstTam vem em BYTES, como em "faixas": um so contrato para o buffer.
+    // EIGHT DOUBLES, in this order, and the same in C (see EST_*). A single type: no
+    // offset to get right, no alignment to assume.
+    // dstTam comes in BYTES, as in "faixas": one contract for the buffer.
     if (!dst || dstTam < 64) return 0;
     var p6 = pl();
     var dur = 0;
     if (p6 && S.aberto && S.pronto) {
       try { dur = (+p6.getDuration() || 0) / 1000.0; } catch (e) {}
-      // oncurrentplaytime cobre o caso normal; getCurrentTime cobre o instante
-      // logo apos um seek, em que o evento ainda nao veio.
+      // oncurrentplaytime covers the normal case; getCurrentTime covers the instant
+      // right after a seek, when the event has not come yet.
       try { var t = +p6.getCurrentTime(); if (t >= 0) S.posMs = t; } catch (e) {}
     }
     var o = dst >> 3;
@@ -451,20 +451,20 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     return 1;
   }
 
-  // O QUE O DECODER ESTA REALMENTE RECEBENDO: getCurrentStreamInfo.
+  // WHAT THE DECODER IS ACTUALLY RECEIVING: getCurrentStreamInfo.
   //
-  // Descoberto junto com setVideoRoi, listando webapis.avplay na TV. Este
-  // arquivo dizia que "o AVPlay nao publica hdrType" e que getTotalTrackInfo
-  // traz "codec e idioma, nada sobre HDR" — as duas afirmacoes saem da
-  // documentacao, nao do objeto.
+  // Discovered along with setVideoRoi, by listing webapis.avplay on the TV. This
+  // file said that "AVPlay does not publish hdrType" and that getTotalTrackInfo
+  // brings "codec and language, nothing about HDR" — both claims come from the
+  // documentation, not the object.
   //
-  // getCurrentStreamInfo descreve a faixa EM USO, que e a diferenca que importa
-  // para o selo: a afirmacao do addon mente (a LG ja provou isso com um arquivo
-  // anunciado como DV que chegava HDR10), e isto aqui e o que chegou.
+  // getCurrentStreamInfo describes the track IN USE, which is the difference that matters
+  // for the badge: the addon's claim lies (LG already proved this with a file
+  // advertised as DV that arrived as HDR10), and this is what arrived.
   //
-  // Devolve o JSON cru. Quem interpreta e o C, uma vez por titulo. Enquanto o
-  // formato exato nao estiver visto numa TV, isto serve de DIAGNOSTICO: a linha
-  // sai no log e o proximo passo e escrito com o dado na mao, nao com palpite.
+  // Returns the raw JSON. C interprets it, once per title. While the
+  // exact format has not been seen on a TV, this serves as DIAGNOSTICS: the line
+  // goes to the log and the next step is written with the data in hand, not with a guess.
   if (op === "infofluxo") {
     var p9 = pl();
     if (!p9 || !S.pronto || !dst || dstTam < 8) return 0;
@@ -477,10 +477,10 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     return 1;
   }
 
-  // O TEXTO DO ERRO, e nao so o "houve erro" do estado. O C so via o 1 de
-  // EST_ERRO e escrevia "avplay: onerror": um log de campo mostrou oito fontes
-  // seguidas caindo assim, sem uma pista de por que (rede, codec, DRM, formato)
-  // — e a razao estava aqui, em S.erro, desde sempre. Lido uma vez por erro.
+  // THE ERROR TEXT, and not just the state's "there was an error". C only saw the 1 of
+  // EST_ERRO and wrote "avplay: onerror": a field log showed eight sources
+  // in a row failing like that, with no hint as to why (network, codec, DRM, format)
+  // — and the reason was here, in S.erro, all along. Read once per error.
   if (op === "erro") {
     if (!S.erro || !dst || dstTam < 2) return 0;
     stringToUTF8("" + S.erro, dst, dstTam);
@@ -490,9 +490,9 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
   if (op === "faixas") {
     var p7 = pl();
     if (!p7 || !S.pronto || !dst || dstTam < 4) return 0;
-    // Reusa a lista que o prepare ja pediu (ver a nota la em cima, S.trilhas):
-    // so cai em getTotalTrackInfo() de novo se o cache nao existir (prepare
-    // caiu no catch, ou algo limpou S.trilhas antes desta chamada chegar).
+    // Reuses the list that prepare already asked for (see the note up top, S.trilhas):
+    // only falls back to getTotalTrackInfo() again if the cache does not exist (prepare
+    // fell into the catch, or something cleared S.trilhas before this call arrived).
     var lista = S.trilhas;
     if (!lista) {
       var tTracksFallback = avAgora();
@@ -508,14 +508,14 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
         window.__nvDiag("[video] getTotalTrackInfo bruto n=0 na leitura de faixas", 1);
       return 0;
     }
-    // Uma linha por faixa: "<A|T>\t<indice>\t<idioma>\t<rotulo>\n". Texto e nao
-    // uma struct porque o numero de faixas e o tamanho dos rotulos variam, e
-    // atravessar isso como vetor de structs obrigaria a combinar o layout dos
-    // dois lados por nada — sao doze faixas no maximo, uma vez por titulo.
+    // One line per track: "<A|T>\t<indice>\t<idioma>\t<rotulo>\n". Text and not
+    // a struct because the number of tracks and the size of the labels vary, and
+    // crossing that as a vector of structs would force both sides to agree on the layout
+    // for nothing — it is twelve tracks at most, once per title.
     var out = "", n = 0;
-    // Letra ASCII, e caractere que pode fazer parte de um NOME de campo. Sao
-    // duas perguntas diferentes: "_" nao e letra mas continua um nome, e e por
-    // isso que "lang" nao pode casar dentro de "track_lang".
+    // An ASCII letter, and a character that may be part of a field NAME. These are
+    // two different questions: "_" is not a letter but is still part of a name, and that is
+    // why "lang" must not match inside "track_lang".
     function ehLetra(c) { return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z"); }
     function ehNome(c) { return ehLetra(c) || (c >= "0" && c <= "9") || c === "_"; }
     for (var i = 0; i < lista.length; i++) {
@@ -524,43 +524,43 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
       var x = lista[i].extra_info;
       var cru = typeof x === "string" ? x : "";
       if (typeof x === "string") { try { x = JSON.parse(x); } catch (e) { x = null; } }
-      // O EXTRA_INFO NEM SEMPRE E JSON. O dono reportou em 17/09 que na
-      // QN85Q70AAGXZD as faixas de audio saem como "Audio 1", "Audio 2" — ou
-      // seja, idioma E rotulo vazios. Se o firmware entrega uma string que nao
-      // e JSON, o catch de cima transformava tudo num objeto vazio e o conteudo
-      // era descartado sem deixar rastro.
+      // EXTRA_INFO IS NOT ALWAYS JSON. The owner reported on 17/09 that on the
+      // QN85Q70AAGXZD the audio tracks come out as "Audio 1", "Audio 2" — that
+      // is, language AND label empty. If the firmware delivers a string that is not
+      // JSON, the catch above turned everything into an empty object and the content
+      // was discarded without a trace.
       //
-      // Duas saidas, nesta ordem: continua preferindo o objeto quando ele
-      // existe, e cai numa busca por texto na string crua quando nao existe. A
-      // busca cobre os nomes que o proprio firmware usa nas duas formas que ja
-      // se viu em campo (JSON e "chave=valor").
+      // Two ways out, in this order: keep preferring the object when it
+      // exists, and fall back to a text search in the raw string when it does not. The
+      // search covers the names the firmware itself uses in the two forms already
+      // seen in the field (JSON and "key=value").
       if (!x) x = {};
       var lang = x.language || x.lang || x.track_lang || x.Language || "";
-      // SEM REGEX AQUI, de proposito: o corpo de um EM_JS e ARGUMENTO DE MACRO
-      // do pre-processador C, e ele separa argumentos por virgula olhando so
-      // PARENTESES. Um quantificador como {2,3} tem virgula fora de parenteses
-      // e parte a macro ao meio — o erro sai como "unterminated function-like
-      // macro invocation" apontando para a linha do EM_JS, dezenas de linhas
-      // acima do culpado. Ja custou um build.
+      // NO REGEX HERE, on purpose: the body of an EM_JS is a C PREPROCESSOR
+      // MACRO ARGUMENT, and it separates arguments by commas looking only at
+      // PARENTHESES. A quantifier like {2,3} has a comma outside parentheses
+      // and splits the macro in half — the error comes out as "unterminated function-like
+      // macro invocation" pointing at the EM_JS line, dozens of lines
+      // above the culprit. It already cost a build.
       //
-      // A VERSAO ANTERIOR DESTA BUSCA LIA O CAMPO SEGUINTE COMO IDIOMA. Ela
-      // procurava "lang" em qualquer lugar e colhia as 3 primeiras letras que
-      // aparecessem depois. Contra o TEXT que esta MEDIDO logo acima
-      // ({"track_num":"0","track_lang":"","subtitle_type":"-1"}) ela achava
-      // "lang" dentro de track_lang, atravessava o valor vazio e devolvia
-      // "sub", de subtitle_type. Toda legenda virava idioma "sub": a tela
-      // mostrava "SUB" e, pior, aplicarIdiomasDoMkv pula faixa que ja tem
-      // idioma, entao o idioma REAL vindo da sonda de MKV nunca era aplicado —
-      // anulando o proprio conserto que esta busca existe para apoiar. De
-      // quebra, "language=eng", a forma que ela dizia cobrir, devolvia vazio:
-      // ao achar "uag" o laco terminava antes do valor.
+      // THE PREVIOUS VERSION OF THIS SEARCH READ THE NEXT FIELD AS THE LANGUAGE. It
+      // looked for "lang" anywhere and took the first 3 letters that
+      // showed up after it. Against the TEXT that is MEASURED just above
+      // ({"track_num":"0","track_lang":"","subtitle_type":"-1"}) it found
+      // "lang" inside track_lang, crossed the empty value and returned
+      // "sub", from subtitle_type. Every subtitle became language "sub": the screen
+      // showed "SUB" and, worse, aplicarIdiomasDoMkv skips a track that already has a
+      // language, so the REAL language coming from the MKV probe was never applied —
+      // defeating the very fix this search exists to support. On top of that,
+      // "language=eng", the form it claimed to cover, returned empty:
+      // on finding "uag" the loop ended before the value.
       //
-      // Agora a chave tem de casar em FRONTEIRA e tem de vir seguida de
-      // separador (":" ou "="). Valor vazio encerra a busca daquela chave em
-      // vez de seguir colhendo letras do campo seguinte.
+      // Now the key must match on a BOUNDARY and must be followed by a
+      // separator (":" or "="). An empty value ends the search for that key instead of
+      // continuing to harvest letters from the next field.
       if (!lang && cru) {
-        // split(" ") em vez de literal com virgula: o corpo de um EM_JS e
-        // argumento de macro do pre-processador C. Ver a nota logo acima.
+        // split(" ") instead of a literal with a comma: the body of an EM_JS is a
+        // C preprocessor macro argument. See the note right above.
         var chaves = "track_lang language lang".split(" ");
         var bc = cru.toLowerCase();
         for (var ni = 0; ni < chaves.length; ni++) {
@@ -586,17 +586,17 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
               q++;
             }
             if (ac.length >= 2) lang = ac;
-            // Achou a chave: o valor dela e a resposta, mesmo vazio. Seguir
-            // procurando letras adiante e o defeito que se esta consertando.
+            // Found the key: its value is the answer, even if empty. Continuing
+            // to look for letters further on is the very defect being fixed.
             break;
           }
         }
       }
       if (lang === "und" || lang === "(null)" || lang === "null") lang = "";
-      // DIAGNOSTICO, uma vez por sessao e so quando nao houve idioma: sem o
-      // extra_info CRU nao da para saber se o firmware nao manda o idioma ou se
-      // manda com outro nome. Adivinhar nome de chave sem ver o dado foi o que
-      // deixou este defeito de pe.
+      // DIAGNOSTICS, once per session and only when there was no language: without the
+      // RAW extra_info there is no way to know whether the firmware does not send the language or
+      // sends it under another name. Guessing a key name without seeing the data is what
+      // kept this defect alive.
       if (!lang && !S.avisouFaixa) {
         S.avisouFaixa = 1;
         try {
@@ -604,15 +604,15 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
                       (cru || JSON.stringify(lista[i].extra_info)));
         } catch (e) {}
       }
-      // Rotulo cru do firmware, quando houver. O nome legivel do idioma e
-      // montado do lado C, que ja tem a tabela (linguas.c) — duplicar aqui
-      // criaria uma segunda lista de idiomas para divergir da primeira.
+      // Raw label from the firmware, when there is one. The readable language name is
+      // built on the C side, which already has the table (linguas.c) — duplicating it here
+      // would create a second language list to diverge from the first.
       var rot = x.track_name || x.name || "";
-      // ATENCAO: as barras invertidas vao DOBRADAS. O corpo de um EM_JS
-      // atravessa o compilador C como literal de string, entao "\n" viraria uma
-      // QUEBRA DE LINHA de verdade dentro do literal JS — que e erro de sintaxe,
-      // e o build morre no acorn com "Unterminated regular expression", a
-      // dezenas de milhares de colunas de distancia do culpado. Ja aconteceu.
+      // WARNING: the backslashes go DOUBLED. The body of an EM_JS
+      // crosses the C compiler as a string literal, so "\n" would become a
+      // real LINE BREAK inside the JS literal — which is a syntax error,
+      // and the build dies in acorn with "Unterminated regular expression", tens
+      // of thousands of columns away from the culprit. It has already happened.
       var ordinalMkv = parseInt(x.track_num, 10);
       if (isNaN(ordinalMkv) || ordinalMkv < 0) ordinalMkv = -1;
       out += (t === "AUDIO" ? "A" : "T") + "\\t" + (lista[i].index | 0) +
@@ -633,8 +633,8 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
   }
 
   if (op === "leg_mudo") {
-    // O AVPlay nao tem "desligar a faixa de texto": tem setSilentSubtitle, que
-    // manda o player parar de DESENHAR a legenda. E o mais proximo que existe.
+    // AVPlay has no "turn off the text track": it has setSilentSubtitle, which
+    // tells the player to stop DRAWING the subtitle. It is the closest thing that exists.
     var p9 = pl();
     if (!p9 || !S.aberto) return 0;
     if (a) { S.legTxt = ""; S.legAte = 0; }
@@ -642,8 +642,8 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
     return 1;
   }
 
-  // O TEXTO DA LEGENDA EMBUTIDA EM VIGOR, para o player desenhar (#122).
-  // Devolve o numero de eventos recebidos (+1), e o texto em dst quando vale.
+  // THE EMBEDDED SUBTITLE TEXT IN EFFECT, for the player to draw (#122).
+  // Returns the number of events received (+1), and the text in dst when valid.
   if (op === "leg_texto") {
     if (!dst || dstTam < 2) return 0;
     var vale = S.aberto && S.legTxt && (!S.legAte || S.posMs < S.legAte);
@@ -669,14 +669,14 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
   return 0;
 });
 
-// Indices do vetor devolvido por "estado". Precisam casar com a ordem escrita
-// no JS acima, e sao a UNICA coisa combinada entre os dois lados.
+// Indices of the vector returned by "estado". They must match the order written
+// in the JS above, and are the ONLY thing agreed upon between the two sides.
 enum { EST_POS, EST_DUR, EST_TOCANDO, EST_PRONTO, EST_ABERTO,
        EST_LARG, EST_ALT, EST_ERRO, EST_N };
 
-// O pedido que atravessa para o fio principal. Fica na PILHA do chamador: com
-// -pthread a memoria e compartilhada e avChamar() e sincrona, entao o quadro
-// ainda esta vivo quando o fio principal le.
+// The request that crosses to the main thread. It lives on the caller's STACK: with
+// -pthread memory is shared and avChamar() is synchronous, so the frame
+// is still alive when the main thread reads it.
 typedef struct {
   const char *cmd;
   const char *txt;
@@ -692,15 +692,15 @@ static int executarNoPrincipal(int p) {
   return 0;
 }
 
-// Fila de proxy criada UMA VEZ: por chamada vazaria uma fila por operacao de
-// video, e duas threads chegando juntas na primeira criariam duas.
+// Proxy queue created ONCE: per call it would leak one queue per video
+// operation, and two threads arriving together at the first one would create two.
 static em_proxying_queue *filaPrincipal;
 static pthread_once_t filaUmaVez = PTHREAD_ONCE_INIT;
 static void criarFila(void) { filaPrincipal = em_proxying_queue_create(); }
 
-// emscripten_proxy_sync quer void(void*); executarNoPrincipal e int(int) porque
-// nasceu para a assinatura EM_FUNC_SIG_II da API antiga. O resultado nao se
-// perde: sai em p.res, dentro do proprio Pedido.
+// emscripten_proxy_sync wants void(void*); executarNoPrincipal is int(int) because
+// it was born for the EM_FUNC_SIG_II signature of the old API. The result is not
+// lost: it comes out in p.res, inside the Pedido itself.
 static void executarNoPrincipalV(void *arg) { (void)executarNoPrincipal((int)(uintptr_t)arg); }
 
 
@@ -716,13 +716,13 @@ static double avChamar(const char *cmd, const char *txt,
   if (emscripten_is_main_browser_thread()) {
     executarNoPrincipal((int)(uintptr_t)&p);
   } else {
-    // emscripten_sync_run_in_main_runtime_thread FOI REMOVIDA do runtime. Ela
-    // ainda e DECLARADA em emscripten/threading_legacy.h, entao o compilador
-    // aceita e so o wasm-ld reclama, com "undefined symbol:
-    // emscripten_sync_run_in_main_runtime_thread_" repetido por chamada — e
-    // nada na mensagem aponta para o cabecalho legado. A substituta e
-    // emscripten_proxy_sync, de emscripten/proxying.h, que troca a assinatura
-    // EM_FUNC_SIG por uma funcao void(void*) e uma fila explicita.
+    // emscripten_sync_run_in_main_runtime_thread WAS REMOVED from the runtime. It
+    // is still DECLARED in emscripten/threading_legacy.h, so the compiler
+    // accepts it and only wasm-ld complains, with "undefined symbol:
+    // emscripten_sync_run_in_main_runtime_thread_" repeated per call — and
+    // nothing in the message points to the legacy header. The replacement is
+    // emscripten_proxy_sync, from emscripten/proxying.h, which swaps the EM_FUNC_SIG
+    // signature for a void(void*) function and an explicit queue.
     pthread_once(&filaUmaVez, criarFila);
     emscripten_proxy_sync(filaPrincipal,
                           emscripten_main_runtime_thread_id(),
@@ -736,18 +736,18 @@ static double avChamar(const char *cmd, const char *txt,
 #define AVN(cmd, n)           avChamar((cmd), NULL, (n), 0, 0, 0, NULL, 0)
 
 // ============================================================================
-// ESTADO, espelhando o que video.h expoe
+// STATE, mirroring what video.h exposes
 // ============================================================================
 //
-// Os mesmos campos que o aoEvento do webOS preenche (video.c:519). O C nunca e
-// chamado de dentro de um callback JS: video_bombear() puxa o estado UMA VEZ
-// POR QUADRO, no fio principal, e todos os getters passam a ler memoria C. Duas
-// razoes: um getter como video_pos() e chamado varias vezes por quadro e uma
-// travessia de fio por chamada seria cara; e reentrar no C a partir de um
-// callback do navegador e um dos jeitos conhecidos de travar tudo sem mensagem.
+// The same fields that webOS's aoEvento fills in (video.c:519). C is never
+// called from inside a JS callback: video_bombear() pulls the state ONCE PER
+// FRAME, on the main thread, and all getters come to read C memory. Two
+// reasons: a getter like video_pos() is called several times per frame and a
+// thread crossing per call would be expensive; and re-entering C from a
+// browser callback is one of the known ways to hang everything with no message.
 static int    ligado;        // video_iniciar deu certo
 static int    temAvplay;     // o firmware oferece webapis.avplay
-static int    ativo;         // ha sessao aberta — e o que abre o furo
+static int    ativo;         // there is an open session — and that is what opens the hole
 static int    tocando, pronto;
 static double posSeg, durSeg;
 static int    vidW, vidH;
@@ -755,12 +755,12 @@ static int    houveErro;
 
 static char   urlAtual[1024];
 static int    fonteMp4;
-static int    dvPedido;      // afirmacao do addon; sem uso no AVPlay (ver hdr)
+static int    dvPedido;      // addon's claim; unused in AVPlay (see hdr)
 
-// URLs de addons podem conter credenciais, tokens ou assinaturas na query.
-// O diagnóstico precisa correlacionar duas operações sem despejar a fonte no
-// log, então usa somente um identificador FNV-1a estável e não reversível na
-// prática para este volume de eventos.
+// Addon URLs may contain credentials, tokens or signatures in the query.
+// The diagnostics must correlate two operations without dumping the source into the
+// log, so it uses only an FNV-1a identifier that is stable and, for this volume
+// of events, not reversible in practice.
 static unsigned video_id_fonte(const char *url) {
   unsigned h = 2166136261u;
   const unsigned char *p = (const unsigned char *)url;
@@ -773,23 +773,23 @@ static VideoFaixa faixaAudio[NV_FAIXA_MAX], faixaLeg[NV_FAIXA_MAX];
 static int nAudio, nLeg, audioAtual, legAtual = -1;
 static int faixasLidas;
 
-// Retangulo pedido pela interface, em 1920x1080. Guardado para nao repetir a
-// mesma chamada a cada quadro — o mesmo cuidado do caminho da LG.
+// Rectangle requested by the interface, in 1920x1080. Stored so the
+// same call is not repeated every frame — the same care as the LG path.
 static int janX, janY, janW = 1920, janH = 1080;
 
-// AVANCO COM REPOUSO, identico ao do webOS e pela mesma razao medida la:
-// segurar a seta produzia quatro seeks em 0,8 s, e os tres primeiros sao
-// descartados assim que o quarto chega. A posicao MOSTRADA muda na hora; o
-// comando ao player e que espera.
+// ADVANCE WITH REST, identical to webOS's and for the same reason measured
+// there: holding the arrow key produced four seeks in 0.8 s, and the first three are
+// discarded as soon as the fourth arrives. The DISPLAYED position changes at once; the
+// command to the player is what waits.
 #define SEEK_REPOUSO_MS 350
 static double seekAlvo;
 static Uint32 seekEm;
 
-// Sonda de MKV: mesma da LG (le capitulos por Range para saber onde comecam os
-// creditos), com OUTRO gatilho. Na LG ela espera 20 s de buffer a frente, que
-// o bufferRange do uMS informa; o AVPlay nao informa instante nenhum de buffer,
-// so porcentagem. Aqui o gatilho e "a posicao ja andou 5 s de verdade", que e o
-// mesmo sinal indireto — se o tempo corre, a fonte esta entregando.
+// MKV probe: same as LG's (reads chapters by Range to find out where the
+// credits start), with a DIFFERENT trigger. On LG it waits for 20 s of buffer ahead, which
+// uMS's bufferRange reports; AVPlay reports no buffer instant at all,
+// only a percentage. Here the trigger is "the position has really advanced 5 s", which is the
+// same indirect signal — if time runs, the source is delivering.
 static double creditosNomeado, creditosUltimo;
 static pthread_t fioMkv;
 static int       fioMkvVivo, mkvPendente;
@@ -804,9 +804,9 @@ int video_iniciar(void) {
   temAvplay = (int)AV0("disp");
   ligado = 1;
   if (!temAvplay) {
-    // NAO e fatal e nao pode parecer fatal: e exatamente o que acontece no
-    // Chrome do desktop, onde o resto do app tem de continuar utilizavel. O
-    // aviso existe para que "o video nao toca" na TV nao vire caca ao fantasma.
+    // It is NOT fatal and must not look fatal: it is exactly what happens in desktop
+    // Chrome, where the rest of the app has to remain usable. The
+    // warning exists so that "the video does not play" on the TV does not become a ghost hunt.
     printf("[video] webapis.avplay ausente: sem plano de video neste ambiente\n");
     fflush(stdout);
     marco("avplay ausente");
@@ -824,16 +824,16 @@ int video_tocar(const char *url) {
   if (!ligado) video_iniciar();
   if (!temAvplay) return 0;
 
-  // Titulo novo: o marcador do anterior nao vale. Sem isto um filme sem
-  // capitulos herdaria os creditos do filme de antes.
+  // New title: the previous one's marker does not apply. Without this a movie with no
+  // chapters would inherit the credits of the previous movie.
   creditosNomeado = creditosUltimo = 0.0;
   snprintf(urlAtual, sizeof urlAtual, "%s", url);
   nAudio = nLeg = 0; audioAtual = 0; legAtual = -1; faixasLidas = 0;
   posSeg = durSeg = 0; vidW = vidH = 0; houveErro = 0;
   seekEm = 0;
-  // Sonda de MKV so faz sentido em MKV. Num MP4 e descida garantidamente
-  // perdida pela MESMA conexao que esta transmitindo — o log da LG dizia
-  // "nenhuma faixa lida" toda vez.
+  // The MKV probe only makes sense for MKV. On an MP4 it is a download guaranteed to be
+  // lost over the SAME connection that is streaming — the LG log said
+  // "nenhuma faixa lida" every time.
   mkvPendente = !fonteMp4;
 
   printf("[video] fonte id=%08x\n", video_id_fonte(url)); fflush(stdout);
@@ -843,15 +843,15 @@ int video_tocar(const char *url) {
     ativo = 0;
     return 0;
   }
-  // ativo=1 JA, antes do prepare terminar: e ele que abre o furo em player.c, e
-  // abrir o buraco cedo nao custa nada (atras dele so ha o plano de video),
-  // enquanto esperar o evento deixaria a interface desenhada por cima do video
-  // caso o evento nao venha. Mesma decisao do caminho da LG (video_ativo la usa
-  // o mediaId, nao o loadCompleted).
+  // ativo=1 ALREADY, before prepare finishes: it is what opens the hole in player.c, and
+  // opening the hole early costs nothing (behind it there is only the video plane),
+  // whereas waiting for the event would leave the interface drawn on top of the video
+  // if the event never comes. Same decision as the LG path (video_ativo there uses
+  // the mediaId, not loadCompleted).
   ativo = 1;
   marco("avplay open");
-  // O retangulo corrente vai junto: quem pediu a janela antes de haver sessao
-  // (main.c faz exatamente isso) seria ignorado de outra forma.
+  // The current rectangle goes along: whoever asked for the window before there was a session
+  // (main.c does exactly that) would be ignored otherwise.
   avChamar("rect", NULL, janX, janY, janW, janH, NULL, 0);
   return 1;
 }
@@ -859,26 +859,26 @@ int video_tocar(const char *url) {
 // Definida bem abaixo (API publica): escolherAudioPreferido a usa.
 void video_escolher_audio(int i);
 
-// APLICA A PREFERENCIA DE AUDIO. Esta metade tambem nao tinha sido portada: o
-// video.c (LG) escolhe a faixa que casa com ling_audio() e este arquivo nunca
-// escolheu nada, entao no Tizen o ajuste de idioma de audio nao fazia efeito
-// nenhum.
+// APPLIES THE AUDIO PREFERENCE. This half had not been ported either: LG's
+// video.c picks the track that matches ling_audio() and this file never
+// picked anything, so on Tizen the audio language setting had no
+// effect at all.
 //
-// RODA DEPOIS DO IDIOMA CHEGAR, e por isso e chamada de dois lugares: do
-// lerFaixas (caso o player ja soubesse o idioma) e do fim de
-// aplicarIdiomasDoMkv (o caso real nesta TV, em que o idioma so existe depois
-// da sonda). Chamar so no primeiro nunca acertaria aqui.
+// RUNS AFTER THE LANGUAGE ARRIVES, and that is why it is called from two places: from
+// lerFaixas (in case the player already knew the language) and from the end of
+// aplicarIdiomasDoMkv (the real case on this TV, where the language only exists after
+// the probe). Calling only the first would never get it right here.
 //
-// SEM PREFERENCIA, OU SEM FAIXA QUE CASE, NAO SE MEXE: a escolha do pipeline e
-// melhor que uma trocada por chute, e quem quer outra abre a folha de faixas.
-// Mesma regra do video.c, palavra por palavra.
+// WITH NO PREFERENCE, OR NO MATCHING TRACK, DO NOT TOUCH ANYTHING: the pipeline's choice is
+// better than one switched by a guess, and whoever wants another opens the track sheet.
+// Same rule as video.c, word for word.
 static void escolherAudioPreferido(void) {
   const char *pref = ling_audio();
   int i;
   if (!pref[0] || nAudio < 2) return;
   if (audioAtual >= 0 && audioAtual < nAudio &&
       faixaAudio[audioAtual].idioma[0] &&
-      ling_casa(faixaAudio[audioAtual].idioma, pref)) return;   // ja esta boa
+      ling_casa(faixaAudio[audioAtual].idioma, pref)) return;   // is already good
   for (i = 0; i < nAudio; i++) {
     if (!faixaAudio[i].idioma[0] || !ling_casa(faixaAudio[i].idioma, pref)) continue;
     printf("[video] audio preferido: %s (faixa %d de %d)\n",
@@ -892,33 +892,33 @@ static void escolherAudioPreferido(void) {
   fflush(stdout);
 }
 
-// O IDIOMA DAS FAIXAS VEM DO CONTAINER, porque o AVPlay nao o entrega.
+// THE TRACKS' LANGUAGE COMES FROM THE CONTAINER, because AVPlay does not deliver it.
 //
-// MEDIDO em 17/09 na QN85Q70AAGXZD, em dois filmes diferentes, lendo
-// getTotalTrackInfo ao vivo pelo inspector:
+// MEASURED on 17/09 on the QN85Q70AAGXZD, on two different movies, reading
+// getTotalTrackInfo live through the inspector:
 //   AUDIO #1 {"language":"","channels":"6","fourCC":"audio/x-eac3"}
 //   TEXT  #3 {"track_num":"0","track_lang":"","subtitle_type":"-1"}
-// `language` e `track_lang` vem SEMPRE vazios. Por isso a tela mostrava
-// "Audio 1", "Audio 2", "Legenda 1"... — nao era parse errado deste lado, e o
-// firmware que nao le a etiqueta do MKV.
+// `language` and `track_lang` ALWAYS come empty. That is why the screen showed
+// "Audio 1", "Audio 2", "Legenda 1"... — it was not a parse error on this side, it is the
+// firmware that does not read the MKV's tag.
 //
-// A sonda de MKV ja rodava aqui e ja lia as faixas para `fx`, mas o porte
-// aproveitava SO OS CAPITULOS (creditos) e descartava o vetor. A metade que
-// faltava e esta.
+// The MKV probe already ran here and already read the tracks into `fx`, but the port
+// used ONLY THE CHAPTERS (credits) and discarded the vector. The half that
+// was missing is this one.
 //
-// CASAMENTO POR ORDINAL DENTRO DO TIPO, e nao por TrackNumber. Na LG o
-// sourceInfo entrega o TrackNumber do Matroska e video.c casa por ele, com uma
-// nota dizendo que casar por ordem trocaria os idiomas de lugar. Aqui nao ha
-// essa chave: o getTotalTrackInfo da o `index` da lista dele (1,2 para audio;
-// 3,4,5,6 para legenda) e um `track_num` que e 0,1,2,3 — ordinal entre as
-// legendas, nao o TrackNumber do container.
+// MATCHING BY ORDINAL WITHIN THE TYPE, and not by TrackNumber. On LG
+// sourceInfo delivers Matroska's TrackNumber and video.c matches by it, with a
+// note saying that matching by order would swap the languages around. Here there is no
+// such key: getTotalTrackInfo gives the `index` of its own list (1,2 for audio;
+// 3,4,5,6 for subtitles) and a `track_num` that is 0,1,2,3 — an ordinal among the
+// subtitles, not the container's TrackNumber.
 //
-// A GUARDA QUE TORNA ISSO ACEITAVEL: so aplica quando a QUANTIDADE de faixas
-// daquele tipo bate entre o container e o AVPlay. Se as duas listas tem
-// tamanhos diferentes, uma delas filtrou algo e o ordinal ja nao alinha —
-// nesse caso nao escreve nada. Idioma errado e pior que idioma nenhum: a
-// pessoa escolhe "Portugues" e ouve ingles, e nao tem como saber que foi o app
-// que mentiu.
+// THE GUARD THAT MAKES THIS ACCEPTABLE: it only applies when the COUNT of tracks
+// of that type matches between the container and AVPlay. If the two lists have
+// different sizes, one of them filtered something and the ordinal no longer lines up —
+// in that case nothing is written. A wrong language is worse than no language: the
+// person picks "Portugues" and hears English, and has no way of knowing that it was the
+// app that lied.
 static void aplicarIdiomasDoMkv(const MkvFaixa *fx, int n) {
   int j, kA = 0, kL = 0, nA = 0, nL = 0, casou = 0;
   const int TIPO_AUDIO = 2, TIPO_LEG = 17;   // TrackType do Matroska
@@ -941,12 +941,12 @@ static void aplicarIdiomasDoMkv(const MkvFaixa *fx, int n) {
     else if (fx[j].tipo == TIPO_LEG && nL == nLeg && kL < nLeg)
       f = &faixaLeg[kL++];
     if (!f) continue;
-    if (f->idioma[0]) continue;                 // o player ja sabia: nao mexer
+    if (f->idioma[0]) continue;                 // the player already knew: do not touch
     if (!fx[j].idioma[0] || !strcmp(fx[j].idioma, "und")) continue;
     snprintf(f->idioma, sizeof f->idioma, "%s", fx[j].idioma);
     casou++;
-    // O rotulo por ULTIMO, depois do idioma, e de uma vez so — a mesma regra do
-    // lerFaixas: e ele que a tela desenha e este arquivo nao tem mutex.
+    // The label LAST, after the language, and all at once — the same rule as
+    // lerFaixas: it is what the screen draws and this file has no mutex.
     if (fx[j].nome[0])
       snprintf(f->rotulo, sizeof f->rotulo, "%s  \xc2\xb7  %s",
                i18n(ling_nome(f->idioma)), fx[j].nome);
@@ -958,16 +958,16 @@ static void aplicarIdiomasDoMkv(const MkvFaixa *fx, int n) {
   if (casou) escolherAudioPreferido();
 }
 
-// DESPEJA O getCurrentStreamInfo NO LOG, uma vez por titulo.
+// DUMPS getCurrentStreamInfo TO THE LOG, once per title.
 //
-// Nao interpreta nada de proposito. O dono relatou em 17/09 que na Samsung o
-// HDR nao aparece e que as faixas de audio saem como "Audio 1"/"Audio 2"; as
-// duas coisas dependem de campos cujo NOME este lado nunca viu. Escrever o
-// parse agora seria adivinhar pela terceira vez no mesmo arquivo — as duas
-// primeiras (nao ha recorte de fonte; nao ha informacao de HDR) sairam da
-// documentacao e as duas estavam erradas.
+// It interprets nothing, on purpose. The owner reported on 17/09 that on Samsung HDR
+// does not show up and that the audio tracks come out as "Audio 1"/"Audio 2"; both
+// things depend on fields whose NAME this side has never seen. Writing the
+// parse now would be guessing for the third time in the same file — the first
+// two (there is no source crop; there is no HDR information) came from the
+// documentation and both were wrong.
 //
-// Com a linha no log, o proximo passo e escrito a partir do dado.
+// With the line in the log, the next step is written from the data.
 static void lerInfoFluxo(void) {
   char buf[2048];
   if (avChamar("infofluxo", NULL, 0, 0, 0, 0, buf, (int)sizeof buf) < 1) return;
@@ -976,9 +976,9 @@ static void lerInfoFluxo(void) {
   fflush(stdout);
 }
 
-// A razao que o AVPlay deu (S.erro no JS: o objeto do onerror, ou o
-// "open:/prepare:/play:" que os catch gravam). 200 bytes cobrem a mensagem do
-// AVPlay sem despejar pilha no log.
+// The reason AVPlay gave (S.erro in the JS: the onerror object, or the
+// "open:/prepare:/play:" that the catch blocks record). 200 bytes cover AVPlay's
+// message without dumping a stack into the log.
 static void logarErro(const char *onde) {
   char buf[200];
   buf[0] = 0;
@@ -988,9 +988,9 @@ static void logarErro(const char *onde) {
   fflush(stdout);
 }
 
-// Le do JS as faixas de audio e legenda e monta os rotulos. Chamada uma vez por
-// sessao, quando o prepare termina — antes disso getTotalTrackInfo devolve
-// vazio.
+// Reads the audio and subtitle tracks from the JS and builds the labels. Called once per
+// session, when prepare finishes — before that getTotalTrackInfo returns
+// empty.
 static void lerFaixas(void) {
   char buf[4096];
   char *linha, *fim;
@@ -1032,14 +1032,14 @@ static void lerFaixas(void) {
     f->numero = idx;
     f->ordinalMkv = tipo == 'T' ? ordinalMkv : -1;
     snprintf(f->idioma, sizeof f->idioma, "%s", idioma);
-    // O rotulo e escrito por ULTIMO, depois do idioma, e de uma vez so: e o
-    // campo que a tela desenha, e este arquivo — como o da LG — nao tem mutex
-    // nenhum. O dano possivel e um rotulo lido pela metade em UM quadro.
+    // The label is written LAST, after the language, and all at once: it is the
+    // field the screen draws, and this file — like the LG one — has no mutex
+    // at all. The possible damage is a label read half-written in ONE frame.
     //
-    // i18n() ANTES de montar, e nao depois: "Português  ·  AAC 5.1" (idioma +
-    // rot) nunca casa com chave nenhuma da tabela (varredura-i18n.py, porta
-    // 2), entao ficava em portugues mesmo com o app em ingles. Mesmo bug do
-    // video.c (LG) — este arquivo e o espelho Tizen, ver #42.
+    // i18n() BEFORE building, and not after: "Português  ·  AAC 5.1" (language +
+    // rot) never matches any key in the table (varredura-i18n.py, port
+    // 2), so it stayed in Portuguese even with the app in English. Same bug as
+    // video.c (LG) — this file is the Tizen mirror, see #42.
     if (idioma[0] && rot[0])
       snprintf(f->rotulo, sizeof f->rotulo, "%s  \xc2\xb7  %s", i18n(ling_nome(idioma)), rot);
     else if (idioma[0])
@@ -1056,9 +1056,9 @@ static void lerFaixas(void) {
   escolherAudioPreferido();
 }
 
-// Le o cabecalho do Matroska pela rede para descobrir onde comecam os creditos.
-// O modulo mkv.c usa src/rede.c, que no alvo Tizen ja e XHR — nada aqui e
-// especifico do webOS.
+// Reads the Matroska header over the network to find out where the credits start.
+// The mkv.c module uses src/rede.c, which on the Tizen target is already XHR — nothing here is
+// specific to webOS.
 static void *lerMkv(void *arg) {
   MkvFaixa fx[MKV_MAX_FAIXAS];
   MkvCap   caps[MKV_MAX_CAPS];
@@ -1084,9 +1084,9 @@ void video_bombear(void) {
   double est[EST_N];
   int estavaPronto = pronto;
 
-  // Avanco pendente que ja repousou. Fica ANTES da leitura do estado para que a
-  // posicao lida ja seja a de depois do seek quando os dois caem no mesmo
-  // quadro.
+  // Pending advance that has already rested. It goes BEFORE the state read so that the
+  // position read is already the post-seek one when the two fall in the same
+  // frame.
   if (seekEm && SDL_GetTicks() >= seekEm) {
     seekEm = 0;
     AVN("buscar", seekAlvo * 1000.0);
@@ -1116,14 +1116,14 @@ void video_bombear(void) {
   }
   if (pronto && !faixasLidas) lerFaixas();
 
-  // SONDA DE MKV. Gatilho diferente do da LG e explicado no bloco de
-  // `mkvPendente`: sem bufferRange, o sinal de que ha banda sobrando e o tempo
-  // ja ter andado.
+  // MKV PROBE. A different trigger from LG's, explained in the block on
+  // `mkvPendente`: without bufferRange, the signal that there is spare bandwidth is the
+  // time having already advanced.
   if (mkvPendente && !fioMkvVivo && urlAtual[0] && posSeg >= 5.0)
     video_sondar_mkv_agora();
 }
 
-// Ver video.h e a mesma dupla em video.c.
+// See video.h and the same pair in video.c.
 int video_mkv_sondado(void) {
   if (!urlAtual[0] || fonteMp4) return 2;
   return (mkvPendente || fioMkvVivo) ? 0 : 1;
@@ -1146,8 +1146,8 @@ void video_parar(void) {
   urlAtual[0] = 0;
 }
 
-// Trailer mudo no fundo nao passa pelo AVPlay neste alvo (trailer.c usa o
-// embed do YouTube); o volume fica por conta da TV.
+// A muted trailer in the background does not go through AVPlay on this target (trailer.c uses
+// the YouTube embed); the volume is up to the TV.
 void video_volume(int pct) { (void)pct; }
 void video_recorte_reaplicar(void) {}
 
@@ -1160,30 +1160,30 @@ void video_pausar(int pausado) {
 void video_buscar(double segundos) {
   if (!temAvplay || !ativo) return;
   if (segundos < 0) segundos = 0;
-  posSeg   = segundos;         // a barra responde na hora
+  posSeg   = segundos;         // the bar responds at once
   seekAlvo = segundos;
   seekEm   = SDL_GetTicks() + SEEK_REPOUSO_MS;
 }
 
-// O retangulo do plano, em 1920x1080. O limite de tela e o mesmo do caminho da
-// LG e por precaucao equivalente: um plano de hardware nao recorta o excedente,
-// e nao ha razao para descobrir na TV Samsung se o comportamento e "recorta" ou
-// "apaga".
-// Aplica o retangulo COMO VEIO, sem grampear. E o ponto unico que fala com o
-// AVPlay e que lembra o que ja esta valendo — a lembranca importa porque quem
-// pede a janela antes de haver sessao (main.c faz isso) precisa que ela seja
-// reenviada no open.
+// The plane's rectangle, in 1920x1080. The screen limit is the same as the LG path's
+// and out of an equivalent precaution: a hardware plane does not crop the overflow,
+// and there is no reason to find out on the Samsung TV whether the behavior is "crops" or
+// "blanks".
+// Applies the rectangle AS IT CAME, without clamping. It is the single point that talks to
+// AVPlay and that remembers what is already in effect — the memory matters because whoever
+// asks for the window before there is a session (main.c does this) needs it to be
+// resent on open.
 static int aplicarRect(int x, int y, int w, int h) {
   if (w < 1 || h < 1) return 0;
   if (x == janX && y == janY && w == janW && h == janH) return 1;
   if (!temAvplay || !ativo) { janX = x; janY = y; janW = w; janH = h; return 1; }
   printf("[video] plano %d,%d %dx%d\n", x, y, w, h); fflush(stdout);
-  // O RETORNO IMPORTA, e era jogado fora. A op "rect" do JS devolve 0 quando o
-  // setDisplayRect levanta excecao, e este lado ja tinha gravado janX/janY/
-  // janW/janH ANTES de chamar. Resultado: o plano continuava onde estava, o C
-  // passava a acreditar que estava no lugar novo, e a proxima chamada com o
-  // mesmo retangulo saia pelo `return` de igualdade sem tentar de novo. O
-  // fracasso era silencioso nos dois sentidos — nem log, nem nova tentativa.
+  // THE RETURN MATTERS, and it was being thrown away. The JS "rect" op returns 0 when
+  // setDisplayRect throws an exception, and this side had already written janX/janY/
+  // janW/janH BEFORE calling. Result: the plane stayed where it was, C
+  // came to believe it was in the new place, and the next call with the
+  // same rectangle left via the equality `return` without trying again. The
+  // failure was silent both ways — no log, no retry.
   if (avChamar("rect", NULL, x, y, w, h, NULL, 0) < 1) {
     printf("[video] o setDisplayRect RECUSOU %d,%d %dx%d (a tela e 1920x1080)\n",
            x, y, w, h);
@@ -1195,9 +1195,9 @@ static int aplicarRect(int x, int y, int w, int h) {
 }
 
 void video_janela(int x, int y, int w, int h) {
-  // GRAMPEIA A TELA, e so este caminho grampeia. Ver video_janela_fonte: o
-  // recorte emulado PRECISA de um retangulo que saia da tela, e passar por aqui
-  // era o que anulava o zoom inteiro.
+  // CLAMPS THE SCREEN, and only this path clamps. See video_janela_fonte: the emulated
+  // crop NEEDS a rectangle that goes off-screen, and passing through here
+  // was what nullified the whole zoom.
   if (w < 1 || h < 1) return;
   if (x < 0) { w += x; x = 0; }
   if (y < 0) { h += y; y = 0; }
@@ -1206,62 +1206,62 @@ void video_janela(int x, int y, int w, int h) {
   aplicarRect(x, y, w, h);
 }
 
-// RECORTE DE FONTE: setVideoRoi (ver a op "roi" no JS).
+// SOURCE CROP: setVideoRoi (see the "roi" op in the JS).
 //
-// No webOS o zoom de verdade e o par sourceInput/displayOutput do tv.display
-// (via AcbAPI_setCustomDisplayWindow): pedir um pedaco MENOR do quadro
-// decodificado para o mesmo destino e o que tira da vista a barra preta
-// embutida no arquivo. O AVPlay so tem setDisplayRect, que e o DESTINO, e
-// setDisplayMethod, que escolhe entre encaixar e preencher — nenhum dos dois le
-// coordenadas do quadro decodificado.
+// On webOS the real zoom is the sourceInput/displayOutput pair of tv.display
+// (via AcbAPI_setCustomDisplayWindow): asking for a SMALLER piece of the decoded
+// frame for the same destination is what takes the black bar embedded in the file
+// out of view. AVPlay only has setDisplayRect, which is the DESTINATION, and
+// setDisplayMethod, which chooses between fit and fill — neither reads
+// coordinates of the decoded frame.
 //
-// Entao aqui o recorte de fonte e DESCARTADO e vale so o destino. O efeito
-// pratico: os modos de zoom continuam mudando o tamanho da area de video na
-// tela (o que player.c ja calcula), mas um arquivo 2.39:1 entregue dentro de um
-// quadro 16:9 mantem a barra preta embutida. Preferi perder o zoom a fingir que
-// ele existe — inflar o destino para alem da tela seria o outro caminho, e e
-// justamente o que APAGA o plano na LG.
-// RECORTE EMULADO PELO RETANGULO DE DESTINO.
+// So here the source crop is DISCARDED and only the destination counts. The practical
+// effect: the zoom modes keep changing the size of the video area on
+// screen (what player.c already computes), but a 2.39:1 file delivered inside a
+// 16:9 frame keeps its embedded black bar. I preferred to lose the zoom rather than pretend
+// it exists — inflating the destination beyond the screen would be the other path, and it is
+// precisely what BLANKS the plane on LG.
+// CROP EMULATED BY THE DESTINATION RECTANGLE.
 //
-// O webOS recorta pela FONTE: o ACB aceita (sx,sy,sw,sh) do quadro decodificado
-// mais um destino, e os modos de aspecto do player saem disso. O AVPlay NAO TEM
-// retangulo de fonte — so setDisplayRect. A primeira versao disto descartava a
-// fonte e aplicava so o destino, e o resultado era que TODO modo de aspecto
-// desenhava o mesmo retangulo: na TV o botao de recorte nao mudava nada, em
-// nenhum modo. Foi assim que o defeito apareceu.
+// webOS crops by the SOURCE: ACB accepts (sx,sy,sw,sh) of the decoded frame
+// plus a destination, and the player's aspect modes come out of that. AVPlay HAS NO
+// source rectangle — only setDisplayRect. The first version of this discarded the
+// source and applied only the destination, and the result was that EVERY aspect mode
+// drew the same rectangle: on the TV the crop button changed nothing, in
+// any mode. That is how the defect showed up.
 //
-// A conta que substitui: desenhar o recorte (sx,sy,sw,sh) dentro de (dx,dy,dw,dh)
-// e o MESMO que desenhar o quadro INTEIRO num retangulo maior, deslocado para
-// que o pedaco desejado caia sobre o destino.
+// The computation that replaces it: drawing the crop (sx,sy,sw,sh) inside (dx,dy,dw,dh)
+// is the SAME as drawing the WHOLE frame in a larger rectangle, shifted
+// so that the desired piece falls over the destination.
 //
-//   escala = dw/sw            (quanto a fonte e ampliada)
-//   W = qw * escala           (o quadro inteiro nessa escala)
-//   X = dx - sx * escala      (recua a origem para o recorte cair em dx)
+//   escala = dw/sw            (how much the source is enlarged)
+//   W = qw * escala           (the whole frame at that scale)
+//   X = dx - sx * escala      (moves the origin back so the crop lands at dx)
 //
-// O que sobra para fora da tela e o que o recorte descartaria.
+// What is left over off-screen is what the crop would have discarded.
 //
-// QUEM GRAMPEAVA ERA ESTE CODIGO, E NAO O FIRMWARE. O comentario anterior aqui
-// dizia "nao verificado se o firmware aceita retangulo que sai da tela; se ele
-// grampear, o zoom continua sem efeito" — e a suspeita apontava para fora. A
-// causa estava duas chamadas acima: este calculo produzia o retangulo maior que
-// a tela, de proposito, e entregava a video_janela, que GRAMPEIA (x<0 vira 0 e
-// encolhe a largura junto). O recorte era desfeito no caminho, sempre, e o
-// botao de aspecto nao mudava nada — que e o relato "no Tizen nao funciona o
-// zoom da imagem no player".
+// IT WAS THIS CODE THAT CLAMPED, NOT THE FIRMWARE. The previous comment here
+// said "not verified whether the firmware accepts a rectangle that goes off-screen; if it
+// clamps, the zoom stays without effect" — and the suspicion pointed outward. The
+// cause was two calls above: this computation produced the rectangle larger than
+// the screen, on purpose, and handed it to video_janela, which CLAMPS (x<0 becomes 0 and
+// shrinks the width along with it). The crop was undone along the way, always, and the
+// aspect button changed nothing — which is the report "on Tizen the image
+// zoom in the player does not work".
 //
-// Agora vai por aplicarRect, que nao grampeia. Continua NAO VERIFICADO se o
-// firmware da Samsung honra um retangulo fora da tela ou se ele proprio
-// grampeia; a diferenca e que agora, se nao funcionar, a causa esta do lado
-// dele — e o log abaixo mostra exatamente o retangulo pedido.
+// Now it goes through aplicarRect, which does not clamp. It remains NOT VERIFIED whether
+// Samsung's firmware honors an off-screen rectangle or clamps it itself;
+// the difference is that now, if it does not work, the cause is on its
+// side — and the log below shows exactly the rectangle requested.
 void video_janela_fonte(int sx, int sy, int sw, int sh,
                         int dx, int dy, int dw, int dh) {
   double qw = video_largura(), qh = video_altura();
   double ex, ey;
   int X, Y, W, H;
 
-  // Sem as dimensoes do quadro, ou sem recorte de verdade, o destino cru serve.
+  // Without the frame dimensions, or without a real crop, the raw destination will do.
   if (qw < 2.0 || qh < 2.0 || sw <= 0 || sh <= 0) { video_janela(dx, dy, dw, dh); return; }
-  // Recorte que cobre o quadro inteiro E o caso sem zoom: mesma coisa.
+  // A crop that covers the whole frame IS the no-zoom case: the same thing.
   if (sx <= 0 && sy <= 0 && sw >= (int)qw && sh >= (int)qh) { video_janela(dx, dy, dw, dh); return; }
 
   ex = (double)dw / (double)sw;
@@ -1275,13 +1275,13 @@ void video_janela_fonte(int sx, int sy, int sw, int sh,
          sx, sy, sw, sh, qw, qh, X, Y, W, H);
   fflush(stdout);
 
-  // PRIMEIRO O CAMINHO CERTO: setVideoRoi recorta a FONTE, que e exatamente o
-  // que sx/sy/sw/sh descrevem. Com ele o destino continua sendo o retangulo
-  // GRAMPEADO, sempre valido, e nao ha aposta nenhuma sobre o que o plano faz
-  // com coordenadas fora da tela.
+  // THE RIGHT PATH FIRST: setVideoRoi crops the SOURCE, which is exactly
+  // what sx/sy/sw/sh describe. With it the destination remains the CLAMPED
+  // rectangle, always valid, and there is no bet at all on what the plane does
+  // with off-screen coordinates.
   //
-  // A Samsung documenta o ROI junto do PLAYER_DISPLAY_MODE_FULL_SCREEN, que e
-  // o modo que este arquivo ja seleciona no open (ver a nota la em cima).
+  // Samsung documents the ROI together with PLAYER_DISPLAY_MODE_FULL_SCREEN, which is
+  // the mode this file already selects on open (see the note up top).
   if (avChamar("roi", NULL, sx, sy, sw, sh, NULL, 0) >= 1) {
     printf("[video] roi %d,%d %dx%d de %.0fx%.0f (recorte na fonte)\n",
            sx, sy, sw, sh, qw, qh);
@@ -1290,22 +1290,22 @@ void video_janela_fonte(int sx, int sy, int sw, int sh,
     return;
   }
 
-  // SE O PLANO NAO ACEITAR, VOLTA PARA UM RETANGULO VALIDO.
+  // IF THE PLANE DOES NOT ACCEPT IT, FALL BACK TO A VALID RECTANGLE.
   //
-  // O recorte aqui e emulado: o AVPlay nao recorta a FONTE, entao a unica saida
-  // e aumentar o DESTINO para alem da tela e contar que o excedente seja
-  // descartado. Isso e uma APOSTA sobre o comportamento do plano, e no webOS a
-  // mesma aposta se provou errada (ver player.c: retangulo invalido nao vira
-  // recorte, o plano apaga). Este arquivo nunca rodou numa TV Samsung quando
-  // foi escrito.
+  // The crop here is emulated: AVPlay does not crop the SOURCE, so the only way out
+  // is to enlarge the DESTINATION beyond the screen and hope the excess is
+  // discarded. That is a BET on the plane's behavior, and on webOS the
+  // same bet proved wrong (see player.c: an invalid rectangle does not become a
+  // crop, the plane blanks). This file had never run on a Samsung TV when
+  // it was written.
   //
-  // O dono reportou em 17/09 que o botao de recorte "nao funciona" nesta TV.
-  // Sem este ramo, um setDisplayRect recusado deixava o video parado no
-  // retangulo anterior para sempre — que e exatamente "o botao nao faz nada".
+  // The owner reported on 17/09 that the crop button "does not work" on this TV.
+  // Without this branch, a refused setDisplayRect left the video stuck at the
+  // previous rectangle forever — which is exactly "the button does nothing".
   //
-  // Agora: tenta o recorte; se o plano recusar, cai no destino GRAMPEADO, que e
-  // sempre valido. O zoom nao acontece — o AVPlay nao tem como — mas a imagem
-  // continua na tela e o log diz qual dos dois aconteceu.
+  // Now: try the crop; if the plane refuses, fall back to the CLAMPED destination, which is
+  // always valid. The zoom does not happen — AVPlay has no way to — but the image
+  // stays on screen and the log says which of the two happened.
   if (!aplicarRect(X, Y, W, H)) {
     printf("[video] recorte nao suportado nesta TV: usando o destino inteiro\n");
     fflush(stdout);
@@ -1316,22 +1316,22 @@ void video_janela_fonte(int sx, int sy, int sw, int sh,
 const char *video_url_atual(void) { return urlAtual; }
 double video_pos(void)        { return posSeg; }
 double video_duracao(void)    { return durSeg; }
-// O AVPlay so informa PORCENTAGEM de buffering (onbufferingprogress), nunca um
-// instante. 0 e o que video.h define como "desconhecido"; quem chama ja trata.
+// AVPlay only reports a buffering PERCENTAGE (onbufferingprogress), never an
+// instant. 0 is what video.h defines as "unknown"; the caller already handles it.
 double video_buffer_fim(void) { return 0; }
-// O AVPlay nao expoe o par bufferingStart/End; sem sinal, nunca afirma travo.
+// AVPlay does not expose the bufferingStart/End pair; with no signal, it never claims a stall.
 unsigned video_bufferando_ms(void) { return 0; }
 int    video_tocando(void)    { return tocando; }
 int    video_pronto(void)     { return pronto; }
 int    video_ativo(void)      { return ativo; }
-// 1 depois de um onerror do AVPlay na fonte atual. E o mesmo contrato do
-// video.c (webOS): app.c usa isto no watchdog de canal para pular a fonte
-// morta sem esperar o prazo. Sem esta definicao o alvo Tizen nem linkava.
+// 1 after an AVPlay onerror on the current source. It is the same contract as
+// video.c (webOS): app.c uses this in the channel watchdog to skip the dead
+// source without waiting for the deadline. Without this definition the Tizen target did not even link.
 int    video_falhou(void)     { return houveErro; }
-// O AVPlay nao separa "audio nao suportado" de erro geral; sem sinal proprio.
+// AVPlay does not separate "audio not supported" from a general error; no signal of its own.
 int    video_audio_nao_suportado(void) { return 0; }
-// O trailer deste alvo nao passa pelo AVPlay (ver trailer.c); nao ha fim a
-// contar aqui.
+// This target's trailer does not go through AVPlay (see trailer.c); there is no end
+// to count here.
 int    video_terminou(void)   { return 0; }
 
 double video_creditos(void) {
@@ -1351,19 +1351,19 @@ int video_legenda_ordinal_mkv(int i) { return i >= 0 && i < nLeg ? faixaLeg[i].o
 int  video_audio_atual(void)   { return audioAtual; }
 int  video_legenda_atual(void) { return legAtual; }
 
-// SEM EQUIVALENTE, e por isso devolvem "nao sei" em vez de um palpite.
+// NO EQUIVALENT, and that is why they return "I don't know" instead of a guess.
 //
-// No webOS estes tres saem do videoInfo/sourceInfo do uMS, que descreve a
-// camada que CHEGOU ao decoder. O AVPlay nao publica hdrType nem a marca
-// "immersive"/ATMOS de faixa de audio — getTotalTrackInfo traz codec e idioma,
-// nada sobre HDR ou objeto de audio.
+// On webOS these three come out of uMS's videoInfo/sourceInfo, which describes the
+// layer that ARRIVED at the decoder. AVPlay does not publish hdrType nor the
+// "immersive"/ATMOS mark of an audio track — getTotalTrackInfo brings codec and language,
+// nothing about HDR or audio objects.
 //
-// Com "desconhecido" e 0, player.c (linhas 1480-1482) nao desenha selo nenhum:
-// nem "Dolby Vision", nem "HDR10", nem "Dolby Atmos". E o resultado correto. O
-// caminho da LG ja aprendeu isso do jeito caro — um arquivo anunciado como DV
-// voltava HDR10 no videoInfo, e o selo tirado da AFIRMACAO DA FONTE mentia. Ler
-// a afirmacao do addon aqui (dvPedido esta guardado logo abaixo) repetiria
-// exatamente esse erro, agora sem nem ter o pipeline para desmentir.
+// With "unknown" and 0, player.c (lines 1480-1482) draws no badge at all:
+// neither "Dolby Vision", nor "HDR10", nor "Dolby Atmos". That is the correct result. The
+// LG path already learned this the expensive way — a file advertised as DV
+// came back HDR10 in videoInfo, and the badge taken from the SOURCE'S CLAIM lied. Reading
+// the addon's claim here (dvPedido is stored right below) would repeat
+// exactly that mistake, now without even having the pipeline to refute it.
 int  video_tem_atmos(void)        { return 0; }
 int  video_tem_dolby_vision(void) { return 0; }
 const char *video_hdr(void)       { return "desconhecido"; }
@@ -1371,24 +1371,24 @@ const char *video_hdr(void)       { return "desconhecido"; }
 int  video_largura(void)          { return vidW; }
 int  video_altura(void)           { return vidH; }
 
-// SEM EQUIVALENTE NESTE ALVO, e por isso responde 0 em vez de fingir.
+// NO EQUIVALENT ON THIS TARGET, and that is why it answers 0 instead of pretending.
 //
-// No webOS o app NEGOCIA o hdrType com o ACB e pode renegociar sem HDR; aqui
-// quem decide o pipeline de HDR e o AVPlay do firmware, a partir do proprio
-// fluxo — nao ha campo que este lado possa contradizer. A interface le
-// video_pode_forcar_sdr justamente para nao oferecer um botao inerte.
-// Ver a nota em video.h: as tres APIs foram testadas nesta TV e nenhuma
-// recorta a fonte de video comum.
+// On webOS the app NEGOTIATES hdrType with ACB and can renegotiate without HDR; here
+// the one that decides the HDR pipeline is the firmware's AVPlay, from the
+// stream itself — there is no field this side could contradict. The interface reads
+// video_pode_forcar_sdr precisely so as not to offer an inert button.
+// See the note in video.h: the three APIs were tested on this TV and none
+// crops plain video source.
 int  video_recorte_fonte(void) { return 0; }
 
 int  video_pode_forcar_sdr(void) { return 0; }
 void video_forcar_sdr(void) { }
 
-// Guardado e NAO USADO no AVPlay: nao ha como pedir uma camada de Dolby Vision
-// ao player. Fica registrado para nao parecer esquecimento, e para o dia em que
-// a Samsung expuser algo equivalente.
-// CABECALHOS DO ADDON NO ALVO TIZEN: AINDA NAO IMPLEMENTADO, DE PROPOSITO.
-// Ver a nota longa no fim deste arquivo.
+// Stored and NOT USED in AVPlay: there is no way to request a Dolby Vision layer
+// from the player. It stays on record so it does not look like an oversight, and for the day
+// Samsung exposes something equivalent.
+// ADDON HEADERS ON THE TIZEN TARGET: NOT IMPLEMENTED YET, ON PURPOSE.
+// See the long note at the end of this file.
 void video_definir_cabecalhos(const char *cabs) { (void)cabs; }
 
 void video_definir_dv(int dv) { dvPedido = dv ? 1 : 0; (void)dvPedido; }
@@ -1397,8 +1397,8 @@ void video_definir_mp4(int ehMp4) { fonteMp4 = ehMp4; }
 void video_escolher_audio(int i) {
   const VideoFaixa *f = video_audio(i);
   if (!temAvplay || !ativo || !f) return;
-  // setSelectTrack quer o tipo em MAIUSCULA e o indice ABSOLUTO devolvido pelo
-  // getTotalTrackInfo — nao a posicao na nossa lista filtrada. Por isso f->numero.
+  // setSelectTrack wants the type in UPPERCASE and the ABSOLUTE index returned by
+  // getTotalTrackInfo — not the position in our filtered list. Hence f->numero.
   avChamar("faixa", "AUDIO", f->numero, 0, 0, 0, NULL, 0);
   audioAtual = i;
 }
@@ -1424,8 +1424,8 @@ int video_legenda_nativa(char *dst, int tam) {
   dst[0] = 0;
   if (!temAvplay || !ativo || legAtual < 0) return 0;
   n = (int)avChamar("leg_texto", NULL, 0, 0, 0, 0, dst, tam) - 1;
-  // Uma linha por processo quando o primeiro texto chega: e a prova, nos
-  // registros, de que o firmware entrega a legenda embutida por callback.
+  // One line per process when the first text arrives: it is the proof, in the
+  // logs, that the firmware delivers the embedded subtitle via callback.
   if (n > 0 && !avisou) {
     avisou = 1;
     printf("[video] legenda embutida: onsubtitlechange entregando texto (%d evento(s))\n", n);
@@ -1434,24 +1434,24 @@ int video_legenda_nativa(char *dst, int tam) {
   return dst[0] != 0;
 }
 
-// SEM EQUIVALENTE UTIL: setExternalSubtitlePath so aceita CAMINHO LOCAL.
+// NO USEFUL EQUIVALENT: setExternalSubtitlePath only accepts a LOCAL PATH.
 //
-// O uMS da LG baixa a URL sozinho — o app so aponta o setSubtitleSource. O
-// AVPlay nao: setExternalSubtitlePath quer um arquivo no sistema de arquivos do
-// widget, e a legenda do OpenSubtitles chega pela rede (src/legenda.c). Gravar
-// no MEMFS do Emscripten nao resolve, porque esse sistema de arquivos e uma
-// invencao do WASM que o firmware nao enxerga; gravaria num caminho que o
-// AVPlay nao consegue abrir, e o sintoma seria o silencio de sempre.
+// LG's uMS downloads the URL by itself — the app only points setSubtitleSource. AVPlay
+// does not: setExternalSubtitlePath wants a file on the widget's file system,
+// and the OpenSubtitles subtitle arrives over the network (src/legenda.c). Writing
+// to Emscripten's MEMFS does not solve it, because that file system is an
+// invention of WASM that the firmware cannot see; it would write to a path that
+// AVPlay cannot open, and the symptom would be the usual silence.
 //
-// Entao esta funcao FALHA de proposito, com log. O plano B ja existe e ja e
-// usado: o app sabe desenhar legenda em GL por conta propria (src/legenda.c faz
-// o download e o desenho, e VideoLegendaEstilo.familia foi criado justamente
-// para esse overlay). Quem chama nao perde nada alem da sincronizacao feita
-// pelo pipeline.
+// So this function FAILS on purpose, with a log. Plan B already exists and is already
+// in use: the app knows how to draw subtitles in GL on its own (src/legenda.c does
+// the download and the drawing, and VideoLegendaEstilo.familia was created precisely
+// for this overlay). The caller loses nothing except the synchronization done
+// by the pipeline.
 //
-// Um caminho local so passaria a existir se o .wgt gravasse o .srt via
-// tizen.filesystem numa pasta do app e passasse esse caminho aqui — e um
-// pedido ao lado JS/config.xml, nao a este arquivo, e nao foi feito.
+// A local path would only come to exist if the .wgt wrote the .srt via
+// tizen.filesystem to an app folder and passed that path here — and that is a
+// request to the JS/config.xml side, not to this file, and it has not been made.
 void video_legenda_externa(const char *url) {
   if (!url || !*url) return;
   printf("[video] legenda externa nao vai pelo AVPlay (so aceita caminho local); "
@@ -1461,13 +1461,13 @@ void video_legenda_externa(const char *url) {
   marco("avplay: legenda externa recusada (URL de rede)");
 }
 
-// GUARDADO, nao aplicado ao player.
+// STORED, not applied to the player.
 //
-// Os cinco metodos de estilo do uMS (setSubtitleFontSize, charColor, bgOpacity,
-// position, charEdgeType) nao tem par no AVPlay: a API de legenda dele e um
-// caminho de arquivo e o evento onsubtitlechange. Esta copia ainda nao tem
-// consumidor: player.c usa seu proprio legEstilo para o overlay EXTERNO.
-// Legendas embutidas seguem o desenho nativo solicitado por leg_mudo=0.
+// uMS's five style methods (setSubtitleFontSize, charColor, bgOpacity,
+// position, charEdgeType) have no counterpart in AVPlay: its subtitle API is
+// a file path and the onsubtitlechange event. This copy has no consumer yet:
+// player.c uses its own legEstilo for the EXTERNAL overlay.
+// Embedded subtitles follow the native rendering requested by leg_mudo=0.
 void video_legenda_estilo(const VideoLegendaEstilo *e) {
   if (!e) return;
   estilo = *e;

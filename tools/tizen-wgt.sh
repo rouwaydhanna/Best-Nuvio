@@ -1,28 +1,28 @@
 #!/bin/bash
-# Monta o .wgt a partir do que tools/tizen.sh compilou.
+# Assembles the .wgt from what tools/tizen.sh compiled.
 #
-# O .wgt E O ENTREGAVEL. Nao existe .tpk nativo para TV Samsung: o perfil TV do
-# Tizen Studio so gera widget, .tpk nativo e perfil mobile/wearable e o firmware
-# recusa sem certificado de parceiro, Tizen .NET para TV acabou e o NaCl foi
-# encerrado em 2021.
+# THE .wgt IS THE DELIVERABLE. There is no native .tpk for a Samsung TV: Tizen Studio's
+# TV profile only generates a widget, a native .tpk and a mobile/wearable profile and the firmware
+# refuses it without a partner certificate, Tizen .NET for TV is over and NaCl was
+# discontinued in 2021.
 #
 # ---------------------------------------------------------------------------
-# QUEM ASSINA E QUEM INSTALA, E ISSO NAO E ESCOLHA NOSSA
+# WHO SIGNS AND WHO INSTALLS, AND THAT IS NOT OUR CHOICE
 #
-# O certificado de DISTRIBUIDOR do Tizen carrega uma LISTA BRANCA DE DUIDs — o
-# identificador de cada TV. Cabem ate 50, e ela NAO PODE SER ALTERADA depois de
-# criada. Um .wgt assinado aqui so instalaria nas TVs que estivessem nessa lista
-# no momento em que o certificado foi gerado; na TV de qualquer outra pessoa ele
-# e recusado.
+# Tizen's DISTRIBUTOR certificate carries a WHITELIST OF DUIDs — the
+# identifier of each TV. Up to 50 fit, and it CANNOT BE CHANGED after it
+# is created. A .wgt signed here would only install on the TVs that were on that list
+# at the moment the certificate was generated; on anyone else's TV it
+# is refused.
 #
-# Ou seja: distribuir um pacote assinado por nos e IMPOSSIVEL, nao inconveniente.
-# O entregavel e o .wgt SEM ASSINATURA, e quem instala assina com o proprio
-# certificado, gerado com o DUID da propria TV. E o que Jellyfin e o resto do
-# catalogo da comunidade fazem.
+# That is: distributing a package signed by us is IMPOSSIBLE, not inconvenient.
+# The deliverable is the UNSIGNED .wgt, and whoever installs signs it with their own
+# certificate, generated with their own TV's DUID. It is what Jellyfin and the rest of the
+# community catalog do.
 #
-# Este script produz o pacote sem assinatura SEMPRE. Se a CLI `tizen` estiver no
-# PATH e TIZEN_PERFIL apontar para um perfil de certificado, produz TAMBEM um
-# assinado — util so para testar na propria TV de quem compilou.
+# This script ALWAYS produces the unsigned package. If the `tizen` CLI is on
+# PATH and TIZEN_PERFIL points to a certificate profile, it ALSO produces a
+# signed one — useful only for testing on the compiler's own TV.
 # ---------------------------------------------------------------------------
 set -e
 cd "$(dirname "$0")/.."
@@ -33,8 +33,8 @@ NOME="${NUVIO_WGT_NOME:-NuvioTV-native}"
 
 [ -f "$ENTRADA/index.html" ] || { echo "tizen-wgt.sh: rode tools/tizen.sh antes" >&2; exit 2; }
 
-# Nunca empacote um estagio antigo sem servidor por acidente. O harness ASS usa
-# o opt-out explicito NUVIO_TIZEN_DIAGNOSTIC=1 e tem package/config proprios.
+# Never package an old stage without a server by accident. The ASS harness uses
+# the explicit opt-out NUVIO_TIZEN_DIAGNOSTIC=1 and has its own package/config.
 if [ "${NUVIO_TIZEN_DIAGNOSTIC:-0}" != "1" ]; then
   tools/env.sh --require-core >/dev/null
   STAMP="$ENTRADA/.nuvio-build-stamp"
@@ -78,14 +78,14 @@ cp "$ENTRADA"/index.html "$ENTRADA"/index.js "$ENTRADA"/index.wasm "$ENTRADA"/de
 CONFIG="${NUVIO_TIZEN_CONFIG:-tools/tizen-config.xml}"
 [ -s "$CONFIG" ] || { echo "tizen-wgt.sh: config ausente: $CONFIG" >&2; exit 2; }
 cp "$CONFIG" "$ESTAGIO"/config.xml
-# ICONE OFICIAL DO SAMSUNG, e nao o deploy/app/icon.png do LG.
+# OFFICIAL SAMSUNG ICON, not the LG's deploy/app/icon.png.
 #
-# O do LG e 80x80, que e o tamanho que o webOS pede e que na grade de apps da
-# Samsung apareceria interpolado para cima. (Ele era um marcador chapado de 211
-# bytes ate a versao 1.0.7, quando virou a marca de verdade — mas o tamanho
-# continua sendo o do outro alvo.) deploy/app/tizen/icon.png e o
-# store-assets/samsung/icon-512x423.png do app web, que e a arte oficial no
-# tamanho que a Samsung especifica para a grade (512 de largura).
+# The LG one is 80x80, which is the size webOS asks for and which on Samsung's app
+# grid would show up interpolated upward. (It was a flat 211-byte placeholder
+# until version 1.0.7, when it became the real brand — but the size
+# is still the other target's.) deploy/app/tizen/icon.png is the web app's
+# store-assets/samsung/icon-512x423.png, which is the official art at the
+# size Samsung specifies for the grid (512 wide).
 if [ -f deploy/app/tizen/icon.png ]; then
   cp deploy/app/tizen/icon.png "$ESTAGIO"/icon.png
 else
@@ -93,25 +93,25 @@ else
   cp deploy/app/icon.png "$ESTAGIO"/icon.png
 fi
 
-# CONFERE ANTES DE FECHAR. Um .wgt sem o .wasm instala, abre e fica preto — o
-# mesmo tipo de falha muda que ja mordeu o empacotamento Tizen do fork em
-# JavaScript, que saiu sem player.chunk.js e so falhou na TV.
+# CHECK BEFORE CLOSING. A .wgt without the .wasm installs, opens and stays black — the
+# same kind of silent failure that already bit the JavaScript fork's Tizen
+# packaging, which went out without player.chunk.js and only failed on the TV.
 for f in index.html index.js index.wasm decodificador.js config.xml icon.png; do
   [ -s "$ESTAGIO/$f" ] || { echo "tizen-wgt.sh: FALTA $f no estagio" >&2; exit 1; }
 done
-# O GLUE TEM DE ESTAR REBAIXADO PARA CHROME69 (Tizen 5.5, o required_version).
+# THE GLUE MUST BE DOWNLEVELED TO CHROME69 (Tizen 5.5, the required_version).
 #
-# tools/tizen.sh passa o index.js pelo esbuild porque o Chromium da TV nao
-# entende "?.", "??" nem "||=" — com eles a TV instala o pacote, abre e fica
-# PRETA, sem erro em lugar nenhum.
+# tools/tizen.sh runs index.js through esbuild because the TV's Chromium doesn't
+# understand "?.", "??" or "||=" — with them the TV installs the package, opens it and stays
+# BLACK, with no error anywhere.
 #
-# Esta guarda existe porque o passo pode falhar SEM derrubar o estagio. Em
-# 17/09 o cache do npm apontava para um SSD desmontado: o tizen.sh abortou
-# certo (set -e, exit 1), mas deixou build/tizen/index.js com 109 ocorrencias
-# de sintaxe nova. Nada aqui reclamaria disso — os arquivos existem e nao estao
-# vazios —, e o .wgt sairia pronto para dar tela preta. Rodar o empacotador
-# depois de um build que falhou e o caminho normal de quem nao viu o erro
-# passar na tela.
+# This guard exists because the step can fail WITHOUT bringing the stage down. On
+# 17/09 the npm cache pointed to an unmounted SSD: tizen.sh aborted
+# correctly (set -e, exit 1), but left build/tizen/index.js with 109 occurrences
+# of new syntax. Nothing here would complain about that — the files exist and aren't
+# empty —, and the .wgt would come out ready to give a black screen. Running the packager
+# after a failed build is the normal path of someone who didn't see the error
+# go by on screen.
 NOVA=$(grep -oE '\?\.|\?\?|\|\|=' "$ESTAGIO/index.js" 2>/dev/null | wc -l | tr -d ' ')
 if [ "${NOVA:-0}" -gt 0 ]; then
   echo "tizen-wgt.sh: index.js tem $NOVA ocorrencias de sintaxe pos-chrome69 —" >&2
@@ -119,9 +119,9 @@ if [ "${NOVA:-0}" -gt 0 ]; then
   echo "  Rode tools/tizen.sh de novo e confira a linha 'glue rebaixado'." >&2
   exit 1
 fi
-# E O POLYFILL DE globalThis TEM DE SER A LINHA 1 (ver tools/tizen.sh). Sem
-# ele o glue morre na linha 6 num Chromium M69 — pagina e pthreads, que carregam
-# este mesmo arquivo. Mesma razao da guarda acima: build velho ou parcial.
+# AND THE globalThis POLYFILL MUST BE LINE 1 (see tools/tizen.sh). Without
+# it the glue dies on line 6 in a Chromium M69 — page and pthreads, which load
+# this same file. Same reason as the guard above: old or partial build.
 GT_USOS=$(tail -n +2 "$ESTAGIO/index.js" | grep -o 'globalThis' | wc -l | tr -d ' ')
 GT_SENT=$(grep -c 'nuvio:globalThis' "$ESTAGIO/index.js" || true)
 if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$ESTAGIO/index.js" | grep -q 'nuvio:globalThis'; }; then
@@ -130,45 +130,45 @@ if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$ESTAGIO/index
   exit 1
 fi
 
-# A arte empacotada entra pelo index.data (--preload-file em tools/tizen.sh), que
-# tools/tizen-art.sh ja filtra: sem collections/, sem cache/, sem *.txt de
-# credencial. Aqui so se confere que ninguem contornou aquilo copiando a mao.
+# The packaged art comes in through index.data (--preload-file in tools/tizen.sh), which
+# tools/tizen-art.sh already filters: no collections/, no cache/, no credential *.txt.
+# Here we only check that nobody got around that by copying by hand.
 if find "$ESTAGIO" -name '*.txt' | grep -q .; then
   echo "tizen-wgt.sh: arquivo .txt solto no estagio — pode ser credencial" >&2
   exit 1
 fi
 
-# .wgt e um zip com config.xml na raiz. Sem assinatura, de proposito.
+# .wgt is a zip with config.xml at the root. Unsigned, on purpose.
 rm -f "$NOME.wgt"
 ( cd "$ESTAGIO" && zip -q -r -X "../../$NOME.wgt" . )
 echo "tizen-wgt.sh: $NOME.wgt ($(du -h "$NOME.wgt" | cut -f1)) — SEM ASSINATURA"
 
-# ROTACAO DOS PACOTES ANTIGOS.
+# ROTATION OF OLD PACKAGES.
 #
-# Cada entrega usa um NUVIO_WGT_NOME novo ("NuvioTV-1.0.57-tizen"), entao nada
-# aqui sobrescreve nada: os .wgt so se EMPILHAM na raiz do repositorio. Em
-# 17/09 eram 49 deles, 1,1 GB, e o disco do Mac encheu — com o disco cheio o
-# harness nao conseguia nem abrir o arquivo de saida de um comando, ou seja,
-# nenhuma ferramenta rodava. O arm.sh ja fazia o equivalente para os .ipk
-# ("rm -f ./*.ipk"); aqui faltava.
+# Each delivery uses a new NUVIO_WGT_NOME ("NuvioTV-1.0.57-tizen"), so nothing
+# here overwrites anything: the .wgt files only STACK UP at the repository root. On
+# 17/09 there were 49 of them, 1.1 GB, and the Mac's disk filled up — with the disk full the
+# harness couldn't even open a command's output file, that is,
+# no tool ran. arm.sh already did the equivalent for the .ipk
+# ("rm -f ./*.ipk"); it was missing here.
 #
-# CONSERVADOR DE PROPOSITO, porque *.wgt esta no .gitignore e apagar aqui e
-# irreversivel — nao ha copia no git, so refazendo o build daquela tag:
-#   - so mexe em nome COM VERSAO (NuvioTV-<n>.<n>.<n>...), nunca nos batizados a
-#     mao como NuvioTV-native.wgt ou NuvioTV-teste-samsung.wgt;
-#   - guarda os NUVIO_WGT_MANTER mais recentes (5 por padrao; 0 desliga);
-#   - imprime cada arquivo que apaga, para aparecer no log da entrega.
+# CONSERVATIVE ON PURPOSE, because *.wgt is in .gitignore and deleting here is
+# irreversible — there is no copy in git, only by redoing that tag's build:
+#   - it only touches names WITH A VERSION (NuvioTV-<n>.<n>.<n>...), never ones
+#     named by hand like NuvioTV-native.wgt or NuvioTV-teste-samsung.wgt;
+#   - it keeps the most recent NUVIO_WGT_MANTER (5 by default; 0 turns it off);
+#   - it prints each file it deletes, to show up in the delivery log.
 MANTER="${NUVIO_WGT_MANTER:-5}"
 if [ "$MANTER" -gt 0 ] 2>/dev/null; then
-  # -t ordena por mtime (mais novo primeiro); o tail corta a cauda velha. O
-  # `|| true` cobre o caso de nao haver nenhum, em que o ls falha.
-  # `while read`, e nao `for v in $(...)`: o for quebra em ESPACO, entao um
-  # "NuvioTV-1.0.49 beta.wgt" virava dois fragmentos, `rm -f` de fragmento
-  # inexistente devolve 0 e o log imprimia "apagado" duas vezes sem ter apagado
-  # nada. Log que mente sobre o que apagou e pior que nao ter log.
+  # -t sorts by mtime (newest first); tail cuts the old tail. The
+  # `|| true` covers the case of there being none, in which ls fails.
+  # `while read`, not `for v in $(...)`: for splits on SPACE, so a
+  # "NuvioTV-1.0.49 beta.wgt" became two fragments, `rm -f` on a nonexistent
+  # fragment returns 0 and the log printed "apagado" twice without having deleted
+  # anything. A log that lies about what it deleted is worse than no log.
   #
-  # `rm -f` tambem devolve 0 para arquivo ausente, entao o teste e a AUSENCIA
-  # depois da remocao, nao o codigo de saida.
+  # `rm -f` also returns 0 for a missing file, so the test is the ABSENCE
+  # after removal, not the exit code.
   ls -t NuvioTV-[0-9]*.[0-9]*.[0-9]*.wgt 2>/dev/null | tail -n +$((MANTER + 1)) |
   while IFS= read -r v; do
     [ -n "$v" ] || continue

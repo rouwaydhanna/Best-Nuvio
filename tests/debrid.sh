@@ -1,8 +1,9 @@
 #!/bin/bash
-# src/redeurl.c entra aqui e src/rede.c NAO: tests/debrid.c finge o transporte
-# (rede_postar_st / rede_baixar_st), entao linkar rede.c inteiro daria simbolo
-# duplicado. redeurl.c e so a redacao de credencial do log, sem rede nenhuma —
-# e o teste exercita a de verdade em vez de um stub que nao esconde nada.
+# src/redeurl.c comes in here and src/rede.c does NOT: tests/debrid.c fakes the
+# transport (rede_postar_st / rede_baixar_st), so linking the whole rede.c would
+# give a duplicate symbol. redeurl.c is just the log's credential redaction,
+# with no network at all — and the test exercises the real one instead of a stub
+# that hides nothing.
 set -eu
 cd "$(dirname "$0")/.."
 cc -O1 -g -Wall -Wextra -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 -Wno-deprecated-declarations \

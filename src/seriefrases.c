@@ -1,33 +1,33 @@
-// Frases (Wikiquote) e ficha de producao (Wikidata). Ver seriefrases.h para O
-// QUE existe e o que foi medido e descartado; aqui esta o custo e o parse.
+// Quotes (Wikiquote) and production sheet (Wikidata). See seriefrases.h for WHAT
+// exists and what was measured and discarded; here are the cost and the parse.
 //
-// --- ORCAMENTO DE REDE --------------------------------------------------------
+// --- NETWORK BUDGET -----------------------------------------------------------
 //
-//   QUANDO — so em seriefrases_abrir(), chamado quando a pessoa ENTRA na secao.
-//     Abrir a pagina do titulo nao dispara nada.
+//   WHEN — only in seriefrases_abrir(), called when the person ENTERS the section.
+//     Opening the title's page triggers nothing.
 //
-//   QUANTO — 2 pedidos por titulo, no maximo:
-//     1) UMA consulta ao Wikidata (SPARQL) que traz de uma vez os fatos JA COM
-//        rotulo em portugues E o endereco da pagina do Wikiquote. MEDIDO:
-//        0,7 a 1,5 KB de resposta e ~750 ms. A alternativa obvia
-//        (wbgetentities do item inteiro) devolve 252 KB para o mesmo titulo —
-//        foi medida e recusada por isso, e ainda precisaria de um segundo
-//        pedido so para traduzir os Q-id em nomes.
-//     2) UM parse=wikitext da pagina do Wikiquote, quando ela existe.
-//     Titulo sem pagina no Wikiquote custa 1 pedido; titulo sem item no
-//     Wikidata custa 1 e acaba ali.
+//   HOW MUCH — 2 requests per title, at most:
+//     1) ONE query to Wikidata (SPARQL) that brings at once the facts ALREADY WITH
+//        a Portuguese label AND the address of the Wikiquote page. MEASURED:
+//        0.7 to 1.5 KB of response and ~750 ms. The obvious alternative
+//        (wbgetentities of the whole item) returns 252 KB for the same title —
+//        it was measured and refused for that reason, and would still need a second
+//        request just to translate the Q-ids into names.
+//     2) ONE parse=wikitext of the Wikiquote page, when it exists.
+//     A title without a Wikiquote page costs 1 request; a title without an item in
+//     Wikidata costs 1 and ends there.
 //
-//   CACHE — `frases-<imdb>.txt` em dados_dir(), validade 30 DIAS. Wikiquote e
-//     Wikidata mudam em escala de meses, e a coisa mais cara aqui e a viagem,
-//     nao o dado. O CACHE NEGATIVO E GRAVADO TAMBEM: sem ele, todo titulo que
-//     nao tem nada (a maioria das series, ver a medida em seriefrases.h) pagaria
-//     dois pedidos a cada visita para descobrir de novo que nao tem nada.
+//   CACHE — `frases-<imdb>.txt` in dados_dir(), valid for 30 DAYS. Wikiquote and
+//     Wikidata change on a scale of months, and the most expensive thing here is the trip,
+//     not the data. THE NEGATIVE CACHE IS WRITTEN TOO: without it, every title that
+//     has nothing (most series, see the measurement in seriefrases.h) would pay
+//     two requests on every visit to rediscover that it has nothing.
 //
-//   ABANDONO — seriefrases_fechar() e conferido entre os dois pedidos.
+//   ABANDONMENT — seriefrases_fechar() is checked between the two requests.
 //
-// --- DESENHO ------------------------------------------------------------------
-// So gfx_* e texto, pelo mesmo motivo de serieaud.c: o orcamento de texturas ja
-// vive encostado no teto na TV do reporter.
+// --- DRAWING ------------------------------------------------------------------
+// Only gfx_* and text, for the same reason as serieaud.c: the texture budget already
+// lives pressed against the ceiling on the reporter's TV.
 #include "seriefrases.h"
 #include "rede.h"
 #include "js.h"
@@ -71,8 +71,8 @@ static void soImdb(char *dst, unsigned tam, const char *s) {
   dst[k] = 0;
 }
 
-// Percent-encoding. Existe porque a consulta vai NA URL e tem aspas, chaves,
-// colchetes e acentos — nada disso sobrevive cru num GET.
+// Percent-encoding. It exists because the query goes IN THE URL and has quotes, braces,
+// brackets and accents — none of that survives raw in a GET.
 static void urlenc(char *dst, size_t tam, const char *s) {
   static const char HEX[] = "0123456789ABCDEF";
   size_t k = 0;
@@ -88,17 +88,17 @@ static void urlenc(char *dst, size_t tam, const char *s) {
   dst[k] = 0;
 }
 
-// Valor de uma variavel do resultado SPARQL. O corpo e
+// Value of a variable of the SPARQL result. The body is
 //   {"head":…,"results":{"bindings":[{"qe":{"type":"uri","value":"…"},…}]}}
-// e um js_texto(corpo, NULL, "value") pegaria o PRIMEIRO "value" do documento,
-// que e o de outra variavel. Aqui a faixa e recortada no objeto da variavel
-// pedida antes de procurar.
-// O ESPACO IMPORTA: o endpoint responde JSON EMBELEZADO — `"qe" : {` com
-// espacos dos dois lados dos dois-pontos. A primeira versao daqui procurava
-// `"qe":{` cru e nao achava NADA, em nenhum titulo, contra o servidor de
-// verdade; o teste passava porque o fixture tinha sido gerado compacto. Por
-// isso a busca aqui pula espaco, e o fixture do teste agora e a resposta como
-// ela chega no fio.
+// and a js_texto(corpo, NULL, "value") would pick the FIRST "value" of the document,
+// which is another variable's. Here the span is cut at the requested variable's
+// object before searching.
+// THE SPACE MATTERS: the endpoint responds with PRETTY-PRINTED JSON — `"qe" : {` with
+// spaces on both sides of the colon. The first version here looked for the raw
+// `"qe":{` and found NOTHING, on any title, against the real server; the
+// test passed because the fixture had been generated compact. That is why
+// the search here skips whitespace, and the test's fixture is now the response as
+// it arrives on the wire.
 static int sparqlCampo(const char *corpo, const char *var, char *dst, size_t tam) {
   char chave[24];
   const char *p = corpo;
@@ -119,17 +119,17 @@ static int sparqlCampo(const char *corpo, const char *var, char *dst, size_t tam
   return 0;
 }
 
-// "185000000" -> "185 mi". Sem casa decimal acima de 100 milhoes: a terceira
-// casa de uma bilheteria nao diz nada a 3 m de distancia.
+// "185000000" -> "185 mi". No decimal place above 100 million: the third
+// decimal of a box office says nothing at 3 m of distance.
 static void dinheiro(char *dst, size_t tam, double v, const char *simbolo) {
   if (v >= 1000000000.0) snprintf(dst, tam, i18n("%s %.2f bi"), simbolo, v / 1e9);
   else if (v >= 1000000.0) snprintf(dst, tam, i18n("%s %.0f mi"), simbolo, v / 1e6);
   else snprintf(dst, tam, i18n("%s %.0f mil"), simbolo, v / 1e3);
 }
 
-// Simbolo da moeda pelo Q-id da unidade. So as tres que aparecem de fato; para
-// qualquer outra o FATO E OMITIDO em vez de sair um numero sem unidade —
-// "185.000.000" sem moeda e pior que nao mostrar nada.
+// Currency symbol by the unit's Q-id. Only the three that actually appear; for
+// any other the FACT IS OMITTED instead of coming out as a number without a unit —
+// "185.000.000" without a currency is worse than showing nothing.
 static const char *moeda(const char *unidade) {
   if (strstr(unidade, "Q4917"))  return "US$";
   if (strstr(unidade, "Q4916"))  return "€";
@@ -137,11 +137,11 @@ static const char *moeda(const char *unidade) {
   return NULL;
 }
 
-// Deixa no maximo `max` itens de uma lista separada por " · ". As listas do
-// Wikidata sao longas (Breaking Bad tem onze premios com rotulo em portugues) e
-// o painel tem quatro linhas: sem este corte, o limite de linhas do txt_bloco
-// engolia o ULTIMO item pela metade. Foi o que a primeira captura mostrou —
-// "vencedores do MTV Movie Award" sem o resto do nome do premio.
+// Leaves at most `max` items of a list separated by " · ". Wikidata's lists are
+// long (Breaking Bad has eleven awards with a Portuguese label) and
+// the panel has four lines: without this cut, txt_bloco's line limit
+// swallowed the LAST item halfway. That is what the first capture showed —
+// "vencedores do MTV Movie Award" without the rest of the award's name.
 static void primeirosItens(char *s, int max) {
   char *p = s;
   int n = 1;
@@ -151,9 +151,9 @@ static void primeirosItens(char *s, int max) {
   }
 }
 
-// Quando o valor ainda assim nao cabe no campo, CORTA NO SEPARADOR — nunca no
-// meio da palavra. Uma lista com menos itens continua verdadeira; meio nome de
-// premio nao.
+// When the value still doesn't fit in the field, CUT AT THE SEPARATOR — never
+// in the middle of a word. A list with fewer items remains true; half an
+// award name doesn't.
 static void addFato(const char *rotulo, const char *valor) {
   char *d;
   size_t tam;
@@ -177,22 +177,22 @@ static void addFato(const char *rotulo, const char *valor) {
   nFatos++;
 }
 
-// --- LIMPEZA DE WIKITEXT -----------------------------------------------------
+// --- WIKITEXT CLEANUP --------------------------------------------------------
 //
-// Nao e um parser de MediaWiki e nao pretende ser. O alvo e uma linha de
-// dialogo, e o que estraga uma linha de dialogo e sempre a mesma meia duzia de
-// marcacoes: [[ligação|texto]], {{modelo}}, ''italico''/'''negrito''',
-// <ref>…</ref> e as rubricas entre colchetes ([pausa]).
-// `tam` e o tamanho de `s`, e NAO ha corte silencioso: quem chama compara o
-// comprimento depois e descarta a fala longa demais em vez de mostrar meia
-// frase. A primeira versao truncava aqui dentro e o resultado aparecia na tela
-// como "…os que est o f" — uma frase cortada no meio de uma palavra.
+// It is not a MediaWiki parser and doesn't pretend to be. The target is a line of
+// dialogue, and what ruins a line of dialogue is always the same half dozen
+// markups: [[link|text]], {{template}}, ''italic''/'''bold''',
+// <ref>…</ref> and the bracketed stage directions ([pause]).
+// `tam` is the size of `s`, and there is NO silent cut: the caller compares the
+// length afterwards and discards the too-long line instead of showing half a
+// sentence. The first version truncated in here and the result showed up on screen
+// as "…os que est o f" — a sentence cut in the middle of a word.
 static void limparWiki(char *s, size_t tam) {
   char saida[1400];
   size_t k = 0, i = 0, n = strlen(s);
   while (i < n && k + 1 < sizeof saida) {
     if (s[i] == '[' && s[i + 1] == '[') {
-      // [[alvo|texto]] fica com o texto; [[alvo]] fica com o alvo.
+      // [[target|text]] keeps the text; [[target]] keeps the target.
       const char *fim = strstr(s + i, "]]");
       const char *bar = NULL, *q;
       size_t ini;
@@ -211,9 +211,9 @@ static void limparWiki(char *s, size_t tam) {
     }
     if (s[i] == '<') {
       const char *fim;
-      // <ref>…</ref> vai INTEIRO, conteudo junto. Tirar so as etiquetas deixa o
-      // texto da nota grudado na fala ("…agora" + "x" = "agorax"), que foi
-      // exatamente o que o teste pegou.
+      // <ref>…</ref> goes WHOLE, content included. Removing only the tags leaves the
+      // note's text glued to the line ("…agora" + "x" = "agorax"), which was
+      // exactly what the test caught.
       if (!strncmp(s + i, "<ref", 4)) {
         fim = strstr(s + i, "</ref>");
         if (fim) { i = (size_t)(fim - s) + 6; continue; }
@@ -245,26 +245,26 @@ static void limparWiki(char *s, size_t tam) {
     }
     while (w > 0 && (saida[w - 1] == ' ' || saida[w - 1] == '\t')) w--;
     saida[w] = 0; }
-  // Aspas em volta da frase inteira: a pagina portuguesa envolve toda fala em
-  // aspas, e o cartao ja apresenta a frase como frase. Duas camadas de aspas
-  // saem na tela como ""assim"".
+  // Quotes around the whole sentence: the Portuguese page wraps every line in
+  // quotes, and the card already presents the sentence as a sentence. Two layers of quotes
+  // come out on screen as ""assim"".
   { char *a = saida;
     size_t w = strlen(a);
     if (w >= 2 && a[0] == '"' && a[w - 1] == '"') { a[w - 1] = 0; a++; }
     snprintf(s, tam, "%s", a); }
 }
 
-// O wikitexto vem como UMA string JSON gigante em parse.wikitext.* — dezenas de
-// KB. Nao cabe em buffer de pilha e js_texto nao serve (copia para tamanho
-// fixo), entao a string e DESESCAPADA NO PROPRIO BUFFER da resposta: os \n
-// escapados viram quebras de verdade e o texto fica pronto para ser lido linha
-// a linha. Devolve o inicio do wikitexto dentro de `corpo`, ou NULL.
+// The wikitext comes as ONE giant JSON string in parse.wikitext.* — tens of
+// KB. It doesn't fit in a stack buffer and js_texto won't do (it copies to a fixed
+// size), so the string is UNESCAPED IN THE RESPONSE'S OWN BUFFER: the escaped \n
+// become real breaks and the text is ready to be read line
+// by line. Returns the start of the wikitext inside `corpo`, or NULL.
 //
-// A busca da chave pula espaco em vez de cravar `"*":"`. O MediaWiki responde
-// compacto hoje, mas isso e configuracao do servidor, e o endpoint do Wikidata
-// ja provou o contrario: la a resposta vem embelezada, e a primeira versao do
-// leitor de SPARQL, que cravava o formato, nao achava NADA contra o servidor de
-// verdade enquanto passava no teste.
+// The key search skips whitespace instead of pinning `"*":"`. MediaWiki responds
+// compact today, but that is server configuration, and the Wikidata endpoint
+// already proved the opposite: there the response comes pretty-printed, and the first version of the
+// SPARQL reader, which pinned the format, found NOTHING against the real server
+// while passing the test.
 static char *desescapar(char *corpo) {
   char *w = strstr(corpo, "\"wikitext\"");
   char *le, *es;
@@ -282,16 +282,16 @@ static char *desescapar(char *corpo) {
     if (*le == '\\' && le[1] == '"') { *es++ = '"';  le += 2; continue; }
     if (*le == '\\' && le[1] == '\\') { *es++ = '\\'; le += 2; continue; }
     if (*le == '\\' && le[1] == 't') { *es++ = ' ';  le += 2; continue; }
-    // \uXXXX VIRA UTF-8 DE VERDADE, e nao um espaco. O js.h troca \u por espaco
-    // de proposito (la os textos sao para exibicao e vem cheios de emoji), mas
-    // aqui isso APAGOU TODOS OS ACENTOS: a pagina portuguesa do Matrix saiu
-    // como "Eu sei que voc esta ai fora". O MediaWiki escapa todo caractere
-    // fora do ASCII, entao sem esta conversao o pt-wikiquote e ilegivel.
+    // \uXXXX BECOMES REAL UTF-8, and not a space. js.h swaps \u for a space
+    // on purpose (there the texts are for display and come full of emoji), but
+    // here that ERASED ALL THE ACCENTS: the Portuguese Matrix page came out
+    // as "Eu sei que voc esta ai fora". MediaWiki escapes every character
+    // outside ASCII, so without this conversion pt-wikiquote is unreadable.
     //
-    // A codificacao e feita NO PROPRIO BUFFER: \uXXXX ocupa 6 bytes e o UTF-8
-    // de um caractere do BMP ocupa no maximo 3, entao o texto so encolhe.
-    // O par substituto (emoji, fora do BMP) vira espaco — nao ha fala de filme
-    // que dependa disso, e juntar os dois meios exigiria olhar para frente.
+    // The encoding is done IN THE BUFFER ITSELF: \uXXXX takes 6 bytes and the UTF-8
+    // of a BMP character takes at most 3, so the text only shrinks.
+    // The surrogate pair (emoji, outside the BMP) becomes a space — there is no movie
+    // line that depends on that, and joining the two halves would require looking ahead.
     if (*le == '\\' && le[1] == 'u') {
       unsigned v = 0;
       int d;
@@ -321,8 +321,8 @@ static char *desescapar(char *corpo) {
   return w;
 }
 
-// Secoes que NAO sao personagem. Sem esta lista, o "quem" de metade das frases
-// de filme sairia como "Taglines" ou "Cast".
+// Sections that are NOT a character. Without this list, the "who" of half the
+// movie quotes would come out as "Taglines" or "Cast".
 static int secaoDeFala(const char *t) {
   static const char *NAO[] = { "Taglines", "Cast", "External links", "See also",
                                "About", "Quotes about", "Songs", "Contents",
@@ -333,20 +333,20 @@ static int secaoDeFala(const char *t) {
   return 1;
 }
 
-// Extrai ate `max` candidatos do wikitext. Dois formatos convivem no Wikiquote
-// e os dois aparecem nos titulos medidos:
-//   FILME  `== Personagem ==` seguido de `* fala`   (Dark Knight, Matrix)
-//   SERIE  `: '''Personagem''': fala`               (Severance, The Bear)
-// Devolve quantos achou.
+// Extracts up to `max` candidates from the wikitext. Two formats coexist on Wikiquote
+// and both appear in the measured titles:
+//   MOVIE   `== Character ==` followed by `* line`   (Dark Knight, Matrix)
+//   SERIES  `: '''Character''': line`               (Severance, The Bear)
+// Returns how many it found.
 static int extrairFalas(const char *wikitexto, SfFrase *saida, int max) {
   const char *p = wikitexto;
   char secao[SF_QUEM] = "";
-  // secaoValida acompanha o cabecalho de NIVEL 2, e uma subsecao NAO o
-  // reescreve. MEDIDO na pagina do Breaking Bad: ela e um indice, e a unica
-  // coisa parecida com dialogo esta em `=== Dialogue ===` DENTRO de
-  // `== About ''{{PAGENAME}}'' ==` — sao citacoes de entrevista da Rolling
-  // Stone, nao falas da serie. Sem o nivel, "Dialogue" reabria a secao e o
-  // painel enchia de declaracao do Vince Gilligan como se fosse fala do Walter.
+  // secaoValida follows the LEVEL 2 header, and a subsection does NOT
+  // rewrite it. MEASURED on the Breaking Bad page: it is an index, and the only
+  // thing resembling dialogue is in `=== Dialogue ===` INSIDE
+  // `== About ''{{PAGENAME}}'' ==` — they are interview quotes from Rolling
+  // Stone, not lines from the series. Without the level, "Dialogue" reopened the section and the
+  // panel filled with Vince Gilligan's statements as if they were Walter's lines.
   int secaoValida = 1;
   int n = 0;
   while (p && *p && n < max) {
@@ -374,15 +374,15 @@ static int extrairFalas(const char *wikitexto, SfFrase *saida, int max) {
       continue;
     }
     if (linha[0] != '*' && linha[0] != ':') continue;
-    // SECAO QUE NAO E DE PERSONAGEM NAO RENDE FALA, nem com "quem" declarado.
-    // "Taglines" traz publicidade, "Cast" traz a ficha de elenco e
-    // "About ''X''" traz entrevista — os tres com a mesma marcacao de fala.
+    // A SECTION THAT IS NOT A CHARACTER YIELDS NO LINES, even with a declared "who".
+    // "Taglines" brings advertising, "Cast" brings the cast sheet and
+    // "About ''X''" brings interviews — all three with the same line markup.
     if (!secaoValida) continue;
     { char *q = linha + 1;
       char quem[SF_QUEM] = "";
       while (*q == ' ' || *q == '*' || *q == ':') q++;
-      // `'''Personagem''': fala` — o negrito seguido de dois-pontos e o unico
-      // sinal confiavel de quem fala.
+      // `'''Character''': line` — bold followed by a colon is the only
+      // reliable sign of who is speaking.
       if (!strncmp(q, "'''", 3)) {
         char *f = strstr(q + 3, "''':");
         if (f) {
@@ -395,18 +395,18 @@ static int extrairFalas(const char *wikitexto, SfFrase *saida, int max) {
           while (*q == ' ') q++;
         }
       }
-      // Linha inteiramente em italico e credito ou rubrica ("''Directed by
-      // …''"), nao fala. Descartar ANTES de limpar, que e quando o italico
-      // ainda da para ver.
+      // A line entirely in italics is a credit or stage direction ("''Directed by
+      // …''"), not a line. Discard BEFORE cleaning, which is when the italics
+      // can still be seen.
       if (!quem[0] && q[0] == '\'' && q[1] == '\'') continue;
-      // SECAO QUE NAO E PERSONAGEM SO VALE COM QUEM FALA DECLARADO. Sem esta
-      // linha, os itens de "Taglines" (frases de cartaz, publicidade) entravam
-      // como se fossem fala — o teste pegou "Uma frase de cartaz…" na lista.
+      // A SECTION THAT IS NOT A CHARACTER ONLY COUNTS WITH A DECLARED SPEAKER. Without this
+      // line, the "Taglines" items (poster phrases, advertising) came in
+      // as if they were lines — the test caught "Uma frase de cartaz…" in the list.
       if (!quem[0] && secao[0]) snprintf(quem, sizeof quem, "%s", secao);
       limparWiki(q, sizeof linha - (size_t)(q - linha));
-      // FALA LONGA DEMAIS E DESCARTADA, nunca cortada: um cartao que termina no
-      // meio de uma palavra parece defeito, e "…" no fim de uma citacao sugere
-      // que a frase continua sendo dela quando ninguem sabe.
+      // A TOO-LONG LINE IS DISCARDED, never cut: a card that ends in the
+      // middle of a word looks like a defect, and "…" at the end of a quote suggests
+      // that the sentence goes on being theirs when nobody knows.
       if (strlen(q) < 25 || strlen(q) > SF_TEXTO - 1) continue;
       if (strchr(q, '|') || !strncmp(q, "File:", 5)) continue;
       snprintf(saida[n].texto, SF_TEXTO, "%s", q);
@@ -431,9 +431,9 @@ static void nomeArquivo(char *dst, unsigned tam, const char *imdb) {
   snprintf(dst, tam, "frases-%s.txt", limpo);
 }
 
-// Uma linha por registro, com o tipo na frente. Campos separados por TAB, e por
-// isso TAB e quebra de linha sao trocados por espaco na hora de gravar: uma
-// aspa de dialogo com TAB dentro partiria o registro em dois.
+// One line per record, with the type in front. Fields separated by TAB, and so
+// TAB and line break are replaced by a space when writing: a dialogue
+// quote with a TAB inside would split the record in two.
 static void gravarCache(void) {
   char nome[64];
   char *buf;
@@ -455,12 +455,12 @@ static void gravarCache(void) {
   free(buf);
 }
 
-// 1 quando havia cache VALIDO (inclusive o cache negativo, que e um arquivo com
-// cabecalho e nenhum registro).
+// 1 when there was a VALID cache (including the negative cache, which is a file with
+// a header and no records).
 //
-// A LEITURA DO DISCO E DE QUEM CHAMA, e acontece SEM a trava do modulo: pela
-// mesma razao anotada em serieaud.c, segurar a trava durante um I/O faria o
-// laco de desenho esperar por um arquivo no seriefrases_carregando() seguinte.
+// THE DISK READ BELONGS TO THE CALLER, and happens WITHOUT the module lock: for the
+// same reason noted in serieaud.c, holding the lock during I/O would make the
+// draw loop wait for a file in the next seriefrases_carregando().
 static int aplicarCache(char *b, const char *imdb) {
   char *p;
   long long quando = 0;
@@ -514,18 +514,18 @@ static int aplicarCache(char *b, const char *imdb) {
   return 1;
 }
 
-// --- A CONSULTA --------------------------------------------------------------
+// --- THE QUERY ---------------------------------------------------------------
 //
-// UMA consulta traz tudo. O `wdt:P345 "<imdb>"` e a unica ligacao honesta entre
-// o id que este app tem e o mundo da Wikimedia: e o proprio Wikidata afirmando
-// "este item E este filme do IMDb", nao um casamento por nome (que erra em
-// remake, em traducao de titulo e em serie homonima).
+// ONE query brings everything. The `wdt:P345 "<imdb>"` is the only honest link between the
+// id this app has and the Wikimedia world: it is Wikidata itself asserting
+// "this item IS this IMDb film", not a match by name (which fails on a
+// remake, on a title translation and on a homonymous series).
 //
-// MAX(?bil) e a bilheteria MUNDIAL: o Wikidata guarda tambem a domestica e a
-// internacional como declaracoes irmas, e a maior das tres e a mundial. A
-// unidade vem por SAMPLE e nao por MAX — sao todas a mesma moeda no mesmo
-// titulo; se um dia nao forem, o pior caso e o simbolo errado, e por isso
-// moeda() so aceita tres Q-id conhecidos e omite o resto.
+// MAX(?bil) is the WORLDWIDE box office: Wikidata also stores the domestic and the
+// international as sibling statements, and the largest of the three is the worldwide one. The
+// unit comes by SAMPLE and not by MAX — they are all the same currency in the same
+// title; if one day they aren't, the worst case is the wrong symbol, and that is why
+// moeda() only accepts three known Q-ids and omits the rest.
 static const char *CONSULTA =
   "SELECT (SAMPLE(?wqE) AS ?qe)(SAMPLE(?wqP) AS ?qp)(MAX(?orc) AS ?o)"
   "(SAMPLE(?orcU) AS ?ou)(MAX(?bil) AS ?b)(SAMPLE(?bilU) AS ?bu)"
@@ -544,10 +544,10 @@ static const char *CONSULTA =
   "OPTIONAL{?f wdt:P449 ?emi. ?emi rdfs:label ?emiL FILTER(lang(?emiL)=\"pt\")}"
   "OPTIONAL{?f wdt:P144 ?bas. ?bas rdfs:label ?basL FILTER(lang(?basL)=\"pt\")}}";
 
-// O User-Agent nao e cortesia: a Wikimedia recusa cliente sem identificacao, e
-// um 403 aqui chegaria como "o titulo nao tem nada". Fica EM INGLES de
-// proposito — e cabecalho de protocolo, nao texto de tela, e em portugues o
-// tests/i18n.sh o acusava de string sem i18n().
+// The User-Agent is not a courtesy: Wikimedia refuses an unidentified client, and
+// a 403 here would arrive as "the title has nothing". It stays IN ENGLISH on
+// purpose — it is a protocol header, not screen text, and in Portuguese
+// tests/i18n.sh flagged it as a string without i18n().
 static const char *const CAB[] = {
   "User-Agent: NuvioTV/1.0 (TV app; contact via the project repository)",
   "Accept: application/sparql-results+json",
@@ -558,8 +558,8 @@ static const char *const CAB_WQ[] = {
   NULL
 };
 
-// Mesmo motivo do finalizar() de serieaud.c: sem esta continuacao, trocar de
-// titulo enquanto a busca esta no ar deixa a pagina seguinte vazia para sempre.
+// Same reason as serieaud.c's finalizar(): without this continuation, switching
+// title while the search is in flight leaves the next page empty forever.
 static void *buscar(void *arg);
 static void finalizar(const char *imdb) {
   int continuar = 0;
@@ -587,14 +587,14 @@ static int deveParar(void) {
   return p;
 }
 
-// "https://en.wikiquote.org/wiki/The_Dark_Knight_(film)" -> o titulo da pagina.
+// "https://en.wikiquote.org/wiki/The_Dark_Knight_(film)" -> the page title.
 static void tituloDaUrl(const char *url, char *dst, size_t tam) {
   const char *p = strstr(url, "/wiki/");
   size_t k = 0;
   if (tam) dst[0] = 0;
   if (!p) return;
   p += 6;
-  // O sitelink vem percent-encoded; desfaz para poder pedir a pagina por nome.
+  // The sitelink comes percent-encoded; undoes it so the page can be requested by name.
   while (*p && k + 1 < tam) {
     if (*p == '%' && p[1] && p[2]) {
       int hi = p[1] <= '9' ? p[1] - '0' : (p[1] | 32) - 'a' + 10;
@@ -624,7 +624,7 @@ static void *buscar(void *arg) {
   { int achou;
     char nomeC[64], *bruto;
     nomeArquivo(nomeC, sizeof nomeC, imdb);
-    bruto = dados_ler(nomeC);            /* I/O FORA da trava do modulo */
+    bruto = dados_ler(nomeC);            /* I/O OUTSIDE the module lock */
     pthread_mutex_lock(&trava);
     achou = aplicarCache(bruto, imdb);
     pthread_mutex_unlock(&trava);
@@ -637,7 +637,7 @@ static void *buscar(void *arg) {
       return NULL;
     } }
 
-  // 2. WIKIDATA: fatos + endereco do Wikiquote, num pedido so.
+  // 2. WIKIDATA: facts + Wikiquote address, in a single request.
   snprintf(consulta, sizeof consulta, CONSULTA, imdb);
   urlenc(cod, sizeof cod, consulta);
   snprintf(url, sizeof url, "https://query.wikidata.org/sparql?query=%s", cod);
@@ -671,11 +671,11 @@ static void *buscar(void *arg) {
         snprintf(d, sizeof d, i18n("%d episódios"), atoi(v));
         addFato(i18n("Ao todo"), d);
       }
-      // OS PREMIOS SAO LISTADOS, NUNCA CONTADOS. MEDIDO: a consulta so enxerga
-      // o premio que tem nome em portugues no Wikidata, entao "3" nos premios
-      // do Dark Knight seria "3 premios com rotulo pt", e escrever "ganhou 3
-      // premios" seria falso. A lista nao promete completude; um numero
-      // prometeria.
+      // AWARDS ARE LISTED, NEVER COUNTED. MEASURED: the query only sees
+      // the award that has a Portuguese name in Wikidata, so "3" in the Dark Knight's
+      // awards would be "3 awards with a pt label", and writing "won 3
+      // awards" would be false. The list doesn't promise completeness; a number
+      // would.
       if (sparqlCampo(corpo, "pr", v, sizeof v)) {
         primeirosItens(v, 3);
         addFato(i18n("Prêmios"), v);
@@ -687,7 +687,7 @@ static void *buscar(void *arg) {
     free(corpo);
   }
 
-  // 3. WIKIQUOTE, so se houver pagina.
+  // 3. WIKIQUOTE, only if there is a page.
   if (!deveParar() && (wqP[0] || wqE[0])) {
     char pagina[220], cod2[700];
     int pt = wqP[0] != 0;
@@ -698,10 +698,10 @@ static void *buscar(void *arg) {
              "&prop=wikitext&page=%s", pt ? "pt" : "en", cod2);
     corpo = rede_baixar_com(url, 20, CAB_WQ);
     if (corpo) {
-      // O wikitexto vem como UMA string JSON gigante em parse.wikitext.*. Nao
-      // cabe em buffer de pilha, e js_texto nao serve: ele copia para tamanho
-      // fixo. O que importa sao as LINHAS, entao os \n escapados viram quebras
-      // de verdade no proprio buffer e o resto e lido direto.
+      // The wikitext comes as ONE giant JSON string in parse.wikitext.*. It doesn't
+      // fit in a stack buffer, and js_texto won't do: it copies to a fixed
+      // size. What matters are the LINES, so the escaped \n become real
+      // breaks in the buffer itself and the rest is read directly.
       char *w = desescapar(corpo);
       if (w) {
         SfFrase cand[64];
@@ -710,10 +710,10 @@ static void *buscar(void *arg) {
         pthread_mutex_lock(&trava);
         if (!strcmp(imdb, imdbPedido)) {
           nFrases = 0;
-          // ESPALHADAS pelo documento, e nao as primeiras: a pagina de um filme
-          // e organizada por personagem, entao as seis primeiras seriam todas
-          // do mesmo. Um passo uniforme atravessa a lista inteira e traz gente
-          // diferente.
+          // SPREAD OUT across the document, and not the first ones: a movie's page
+          // is organized by character, so the first six would all be
+          // from the same one. A uniform step crosses the whole list and brings
+          // different people.
           for (k = 0; k < SF_FRASE_MAX && n > 0; k++) {
             int idx = n <= SF_FRASE_MAX ? k : (k * n) / SF_FRASE_MAX;
             if (idx >= n) break;
@@ -729,16 +729,16 @@ static void *buscar(void *arg) {
   }
 
   pthread_mutex_lock(&trava);
-  // GRAVA MESMO VAZIO — mas SO SE O SERVIDOR RESPONDEU. A diferenca nao e
-  // detalhe: "este titulo nao tem nada" e um fato que vale 30 dias de cache;
-  // "o endpoint nao respondeu" nao vale nada, e gravar o segundo como se fosse
-  // o primeiro faz o titulo ficar VAZIO POR UM MES por causa de um tempo
-  // esgotado de uma vez.
+  // WRITES EVEN IF EMPTY — but ONLY IF THE SERVER RESPONDED. The difference is not
+  // a detail: "this title has nothing" is a fact worth 30 days of cache;
+  // "the endpoint didn't respond" is worth nothing, and writing the second as if it were
+  // the first leaves the title EMPTY FOR A MONTH because of a single
+  // timeout.
   //
-  // ACONTECEU NA CONFERENCIA AO VIVO (16/09/2026): o query.wikidata.org
-  // respondeu com falha 28 (tempo esgotado) para tt0468569, e a versao anterior
-  // gravou o vazio. O Wikidata e um servico publico com limite de uso; isto vai
-  // acontecer de novo.
+  // IT HAPPENED IN THE LIVE CHECK (16/09/2026): query.wikidata.org
+  // responded with failure 28 (timeout) for tt0468569, and the previous version
+  // wrote the empty result. Wikidata is a public service with a usage limit; this will
+  // happen again.
   if (!strcmp(imdb, imdbPedido) && respondeu) gravarCache();
   printf("[frases] %s: %d frases, %d fatos\n", imdb, nFrases, nFatos);
   fflush(stdout);
@@ -812,127 +812,126 @@ void seriefrases_selecionar(int i) {
 }
 int seriefrases_selecionado(void) { return selecionado; }
 
-// --- DESENHO -----------------------------------------------------------------
+// --- DRAWING -----------------------------------------------------------------
 //
-// POR QUE ISTO NAO SAO MAIS CARTOES.
+// WHY THESE ARE NO LONGER CARDS.
 //
-// A primeira versao empilhava uma caixa cinza arredondada por fala, com o nome
-// do personagem em cinza menor logo abaixo. Na captura, a 3 m, o que se lia
-// eram SEIS BOLHAS IGUAIS, uma embaixo da outra — conversa de aplicativo de
-// mensagem, nao citacao. O dono olhou a mesma captura e pediu em uma linha:
-// "deixa o escrito em forma de citacao". O problema e tipografico, e a correcao
-// tambem: nao ha dado novo aqui, nem pedido de rede novo.
+// The first version stacked one rounded gray box per line, with the character's
+// name in smaller gray right below. In the capture, at 3 m, what you read
+// was SIX IDENTICAL BUBBLES, one under the other — a messaging-app
+// conversation, not a quotation. The owner looked at the same capture and asked in one line:
+// "make the writing look like a quotation". The problem is typographic, and the fix
+// too: there is no new data here, nor a new network request.
 //
-// O QUE FAZ UM TEXTO LER COMO CITACAO, e de onde veio cada escolha:
+// WHAT MAKES A TEXT READ AS A QUOTATION, and where each choice came from:
 //
-//   ASPA DE ABERTURA GRANDE, num vao fixo a esquerda (SF_VAO). E o unico sinal
-//     que diz "isto e fala de outra pessoa" ANTES de a primeira palavra ser
-//     lida. Fica em TXT_TITULO1 (76) com alfa baixo porque e MOBILIA, nao
-//     pontuacao: uma aspa no corpo do texto some a 3 m, e uma aspa opaca
-//     competiria com a propria frase. O vao e FIXO e nao acompanha a aspa, para
-//     que toda fala comece na mesma coluna — varias falas do Wikiquote ja
-//     comecam com aspas de dialogo dentro do texto, e uma coluna que dancasse
-//     com isso desalinharia a leitura vertical.
+//   LARGE OPENING QUOTE MARK, in a fixed gutter on the left (SF_VAO). It is the only
+//     signal that says "this is another person's line" BEFORE the first word is
+//     read. It sits in TXT_TITULO1 (76) at low alpha because it is FURNITURE, not
+//     punctuation: a quote mark in the body text disappears at 3 m, and an opaque quote mark would
+//     compete with the sentence itself. The gutter is FIXED and doesn't follow the quote mark, so
+//     that every line starts in the same column — several Wikiquote lines already
+//     start with dialogue quote marks inside the text, and a column that danced
+//     with that would misalign the vertical reading.
 //
-//     O 76 FOI ESCOLHIDO OLHANDO, e o 56 que estava aqui antes foi REJEITADO
-//     olhando. Na captura, a aspa em 56 saia com uns 18 px de tinta dentro de
-//     uma coluna de 56 e lia como SIMBOLO DE POLEGADA perdido na margem — o
-//     desenho tinha a forma certa e a escala errada, que e o pior dos dois
-//     mundos, porque parece descuido em vez de escolha. 76 e o maior corpo que
-//     esta base tem (TXT_TITULO1, o titulo do filme na tela de detalhe) e e
-//     Bold, e a aspa em Bold aguenta a alfa baixa sem virar um fiapo. Nao ha
-//     passo entre 56 e 76.
+//     THE 76 WAS CHOSEN BY LOOKING, and the 56 that was here before was REJECTED
+//     by looking. In the capture, the quote mark at 56 came out with about 18 px of ink inside
+//     a 56 column and read as an INCH SYMBOL lost in the margin — the
+//     drawing had the right shape and the wrong scale, which is the worst of both
+//     worlds, because it looks like carelessness instead of a choice. 76 is the largest size
+//     this codebase has (TXT_TITULO1, the movie title on the detail screen) and is
+//     Bold, and the Bold quote mark withstands low alpha without turning into a sliver. There is no
+//     step between 56 and 76.
 //
-//     E ELA SE REPETE EM TODAS AS FALAS, de proposito. Uma aspa sozinha e
-//     ambigua na Inter, cujo glifo “ e feito de dois blocos quase retos; cinco
-//     na mesma coluna deixam de ser lidas uma a uma e viram a coluna das
-//     citacoes. A repeticao e que resolve a ambiguidade do desenho do glifo.
+//     AND IT REPEATS ON EVERY LINE, on purpose. A lone quote mark is
+//     ambiguous in Inter, whose glyph “ is made of two nearly straight blocks; five
+//     in the same column stop being read one by one and become the column of
+//     quotations. The repetition is what resolves the ambiguity of the glyph's design.
 //
-//   A FALA E A HEROINA DA LINHA: TXT_CALLOUT (28/500) no lugar do TXT_DET_SIN
-//     (26/400) de antes, com entrelinha 38 (1,36 do corpo) no lugar de 34
-//     (1,31). NAO subiu para TXT_HEADLINE (38/500), que era o passo seguinte,
-//     por uma razao concreta: TXT_HEADLINE e o estilo do proprio titulo do
-//     painel ("Frases"), e fala e cabecalho no mesmo corpo e no mesmo peso
-//     apagam a hierarquia — o cabecalho deixa de ser cabecalho. Entre 26 e 38
-//     so existe o 28, e e ele.
+//   THE LINE IS THE HEROINE OF THE ROW: TXT_CALLOUT (28/500) in place of the
+//     TXT_DET_SIN (26/400) from before, with leading 38 (1.36 of the body) in place of 34
+//     (1.31). It did NOT go up to TXT_HEADLINE (38/500), which was the next step,
+//     for a concrete reason: TXT_HEADLINE is the style of the panel's own title ("Frases"),
+//     and line and header at the same size and weight
+//     erase the hierarchy — the header stops being a header. Between 26 and 38
+//     only 28 exists, and that is it.
 //
-//   ATRIBUICAO COM TRAVESSAO, em linha propria e menor: "— <nome>" e como se
-//     assina uma citacao; o nome solto embaixo e legenda de foto. O travessao
-//     NAO e string de tela — e marca tipografica, e a varredura de i18n o
-//     classifica como formato puro (sobra so o "%s"). Conferido: bash
-//     tests/i18n.sh passa limpo com ele, nas tres varreduras.
+//   ATTRIBUTION WITH A DASH, on its own smaller line: "— <name>" is how a
+//     quotation is signed; the bare name underneath is a photo caption. The dash
+//     is NOT a screen string — it is a typographic mark, and the i18n scan
+//     classifies it as a pure format (only the "%s" remains). Checked: bash
+//     tests/i18n.sh passes clean with it, in all three scans.
 //
-//   SEM CAIXA. O separador e vao branco mais um FILETE, a mesma licao que a
-//     Agenda aprendeu ao trocar as caixas das linhas por um eixo. O filete
-//     copia a `regua()` da Agenda, nao o eixo dela — os numeros exatos e a
-//     unica diferenca que sobrou estao em sfFilete().
+//   NO BOX. The separator is white space plus a RULE, the same lesson that the
+//     Agenda learned when it swapped the rows' boxes for an axis. The rule
+//     copies the Agenda's `regua()`, not its axis — the exact numbers and the
+//     one remaining difference are in sfFilete().
 //
-//     E O FILETE NAO ENCOSTA NA CITACAO EM FOCO, dos dois lados; a razao (uma
-//     assimetria que a captura mostrou) esta no fim do laco de desenho.
+//     AND THE RULE DOES NOT TOUCH THE FOCUSED QUOTATION, on either side; the reason (an
+//     asymmetry that the capture showed) is at the end of the draw loop.
 //
-// O QUE FOI MEDIDO E RECUSADO:
+// WHAT WAS MEASURED AND REFUSED:
 //
-//   ITALICO. Conferido no arquivo, nao suposto: deploy/app/fonts/ tem
-//     Inter Regular, Medium, SemiBold e Bold e NENHUM italico, e as familias de
-//     reserva da TV (LG_Display-Light/Regular, DroidSans) tambem nao tem. So
-//     restaria TTF_SetFontStyle(TTF_STYLE_ITALIC), que e cisalhamento — e o
-//     proprio text.c so aceita sintetico para o NEGRITO das reservas, e ja
-//     anota por que (engorda o traco sem redesenhar nada). Oblíquo falso a 3 m
-//     nao le como voz, le como defeito de renderizacao. Entao: sem italico.
+//   ITALIC. Checked in the file, not assumed: deploy/app/fonts/ has
+//     Inter Regular, Medium, SemiBold and Bold and NO italic, and the TV's
+//     fallback families (LG_Display-Light/Regular, DroidSans) don't have one either. All that
+//     would remain is TTF_SetFontStyle(TTF_STYLE_ITALIC), which is shearing — and
+//     text.c itself only accepts synthetic for the fallbacks' BOLD, and already notes
+//     why (it thickens the stroke without redrawing anything). A fake oblique at 3 m
+//     doesn't read as voice, it reads as a rendering defect. So: no italic.
 //
-//   ASPA DE FECHAMENTO. Uma citacao aberta e fechada com aspas grandes vira
-//     cartao de felicitacao, e a de fechamento teria de flutuar no fim de uma
-//     linha de comprimento imprevisivel (a fala quebra em 1, 2 ou 3 linhas).
-//     A de abertura sozinha, na coluna, marca a natureza do texto e nao se
-//     mexe.
+//   CLOSING QUOTE MARK. A quotation opened and closed with big quote marks becomes
+//     a greeting card, and the closing one would have to float at the end of a
+//     line of unpredictable length (the line breaks into 1, 2 or 3 lines).
+//     The opening one alone, in the column, marks the nature of the text and stays put.
 //
-// FOCO — o vocabulario nao mudou e nao pode mudar: superficie clara PREENCHIDA
-// com texto escuro, sem contorno, em DEGRAU (`sel`, sem meio-termo), como em
-// streams.c e salvospainel.c. O que mudou e que a superficie clara agora e a
-// UNICA superficie da lista: antes ela disputava com cinco caixas cinza a 5% de
-// alfa e o foco era "a caixa mais clara"; agora e "a unica caixa".
+// FOCUS — the vocabulary has not changed and cannot change: FILLED light surface
+// with dark text, without an outline, in a STEP (`sel`, no middle ground), as in
+// streams.c and salvospainel.c. What changed is that the light surface is now the
+// ONLY surface in the list: before, it competed with five gray boxes at 5%
+// alpha and focus was "the lightest box"; now it is "the only box".
 
-#define SF_VAO     56.0f   // coluna da aspa de abertura
-#define SF_ASPA_Y  -22.0f  // quanto a aspa sobe para casar com a 1a linha
+#define SF_VAO     56.0f   // opening quote mark column
+#define SF_ASPA_Y  -22.0f  // how far the quote mark rises to match the 1st line
 #define SF_LEAD    38.0f   // entrelinha da fala (TXT_CALLOUT 28 * 1,36)
-#define SF_ATRIB   12.0f   // vao entre a ultima linha da fala e a atribuicao
-#define SF_PAD_V   16.0f   // folga da superficie de foco acima e abaixo
-#define SF_GAP     30.0f   // vao entre uma citacao e a proxima
-// 16, e nao 22, por DUAS medidas que deram no mesmo numero. (a) E o mesmo
-// avanco que a linha da Agenda usa (o `x - 16.0f` de desenhaConteudo em
-// agendaui.c) — as duas telas passam a recortar o foco na mesma distancia. (b)
-// A safe area lateral e NV_MARGEM_X = 80 e o painel comeca em NV_CONTENT_PAD =
-// 104: com 22 a superficie de foco caia em x = 82, dois pixeis DENTRO da faixa
-// de overscan, e o canto arredondado do item selecionado seria a primeira coisa
-// que a TV aparia. Com 16 ela para em 88.
-#define SF_PAD_H   16.0f   // quanto a superficie de foco avanca para a esquerda
+#define SF_ATRIB   12.0f   // gap between the last line of the quote and the attribution
+#define SF_PAD_V   16.0f   // slack of the focus surface above and below
+#define SF_GAP     30.0f   // gap between one quotation and the next
+// 16, and not 22, for TWO measurements that came to the same number. (a) It is the same
+// advance that the Agenda row uses (the `x - 16.0f` of desenhaConteudo in
+// agendaui.c) — the two screens come to cut out the focus at the same distance. (b)
+// The side safe area is NV_MARGEM_X = 80 and the panel starts at NV_CONTENT_PAD =
+// 104: with 22 the focus surface landed at x = 82, two pixels INSIDE the overscan
+// band, and the selected item's rounded corner would be the first thing
+// the TV trimmed. With 16 it stops at 88.
+#define SF_PAD_H   16.0f   // how far the focus surface advances to the left
 #define SF_LINHAS  3       // maximo de linhas por fala
 
-// Quebra `s` em ate `maxLinhas` linhas de largura `larg`, FECHANDO COM
-// RETICENCIAS quando sobrou texto, e devolve a altura usada. Com `desenhar` = 0
-// so mede.
+// Breaks `s` into up to `maxLinhas` lines of width `larg`, CLOSING WITH
+// AN ELLIPSIS when text was left over, and returns the height used. With `desenhar` = 0
+// it only measures.
 //
-// POR QUE NAO txt_bloco. Ele corta NO SECO no limite de linhas, sem reticencia
-// — defeito real desta base, ja anotado em agendaui.h. Numa citacao isso e pior
-// do que numa sinopse: a frase acaba no meio e quem le nao tem como saber se
-// foi o Wikiquote que aparou (o cabecalho AVISA que isso acontece) ou se foi o
-// app. Com "…" a resposta e nossa e esta dita.
+// WHY NOT txt_bloco. It cuts DEAD at the line limit, without an ellipsis — a real
+// defect of this codebase, already noted in agendaui.h. In a quotation that is worse
+// than in a synopsis: the sentence ends in the middle and the reader has no way of knowing whether
+// it was Wikiquote that trimmed it (the header WARNS that this happens) or whether it was the
+// app. With "…" the answer is ours and is stated.
 //
-// POR QUE NAO agendaui_sinopse(). E a mesma forma — preencher palavra a palavra
-// medindo com o PROPRIO txt_linha e entregar o resto a txt_linha_corta, que ja
-// sabe fechar com "…" — mas ela e fixa em DUAS linhas e nao devolve altura, e
-// aqui a caixa de foco precisa da altura que saiu desta mesma quebra.
+// WHY NOT agendaui_sinopse(). It is the same shape — fill word by word
+// measuring with txt_linha ITSELF and hand the rest to txt_linha_corta, which already
+// knows how to close with "…" — but it is fixed at TWO lines and returns no height, and
+// here the focus box needs the height that came out of this same break.
 //
-// MEDIR E DESENHAR SAO O MESMO CODIGO, com um interruptor. A versao anterior
-// media chamando txt_bloco com alfa 0 e desenhava com alfa 1 — mesma funcao,
-// entao nao divergia. Manter essa propriedade e o unico jeito de a superficie
-// de foco nunca errar por uma linha: duas implementacoes da mesma quebra
-// divergem, e divergem caladas.
+// MEASURING AND DRAWING ARE THE SAME CODE, with a switch. The previous version
+// measured by calling txt_bloco with alpha 0 and drew with alpha 1 — the same function,
+// so it didn't diverge. Keeping that property is the only way for the focus
+// surface to never be off by one line: two implementations of the same break
+// diverge, and diverge silently.
 //
-// TRADUZ ANTES DE QUEBRAR, pelo mesmo motivo escrito em txt_bloco e em
-// txt_linha_corta: a quebra acontece no texto FINAL. Se a frase fosse partida
-// em portugues e cada pedaco entregue a txt_linha, nenhum pedaco casaria com
-// chave da tabela e o estado vazio ficaria em portugues sob o app em ingles.
+// TRANSLATES BEFORE BREAKING, for the same reason written in txt_bloco and in
+// txt_linha_corta: the break happens on the FINAL text. If the sentence were split
+// in Portuguese and each piece handed to txt_linha, no piece would match a
+// table key and the empty state would stay in Portuguese under the app in English.
 static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
                      float x, float y, float larg, float lead,
                      int maxLinhas, int desenhar) {
@@ -943,8 +942,8 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
   p = s;
   while (*p && linha < maxLinhas) {
     if (linha == maxLinhas - 1) {
-      // ULTIMA LINHA: txt_linha_corta mede, corta por palavra e fecha com "…"
-      // — e nao faz nada disso quando o resto ja cabe.
+      // LAST LINE: txt_linha_corta measures, cuts by word and closes with "…"
+      // — and does none of that when the rest already fits.
       if (desenhar)
         txt_desenhar(txt_linha_corta(est, p, r, g, b, 255, larg),
                      x, y + lead * (float)linha);
@@ -966,10 +965,10 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
         if (k) tent[k++] = ' ';
         memcpy(tent + k, ini, np);
         tent[k + np] = 0;
-        // A MEDIDA E A MESMA QUE VAI DESENHAR. Estimar por largura media de
-        // glifo erra em nome proprio e em maiuscula, e o erro sai como uma
-        // linha estourando a coluna — o defeito que este corte existe para
-        // evitar.
+        // THE MEASURE IS THE SAME ONE THAT WILL DRAW. Estimating by average glyph
+        // width is wrong on proper names and capitals, and the error comes out as a
+        // line overflowing the column — the defect this cut exists to
+        // avoid.
         if ((float)txt_linha(est, tent, r, g, b, 255).w > larg && l[0]) {
           p = ini;
           break;
@@ -986,44 +985,44 @@ static float sfBloco(TxtEstilo est, const char *s, int r, int g, int b,
   return (float)linha * lead;
 }
 
-// O FILETE que separa duas citacoes (e dois campos da ficha).
+// THE RULE that separates two quotations (and two fields of the sheet).
 //
-// DE ONDE SAI CADA NUMERO, conferido no arquivo e nao de memoria. A referencia
-// e a `regua()` da Agenda (agendaui.c), que e a linha horizontal neutra
-// daquela tela: `regua(xEixo, xDir, yl, 0.62f, 0.14f)`, 1 px de altura. NAO e o
-// eixo vertical — esse e 3 px a 0,30 de alfa, mobilia estrutural, forte demais
-// para um separador. Uma versao anterior deste comentario dizia "mesma alfa do
-// eixo" e estava errada nos dois valores; quem fosse casar as duas telas por
-// esse texto erraria por mais que o dobro.
+// WHERE EACH NUMBER COMES FROM, checked in the file and not from memory. The reference
+// is the Agenda's `regua()` (agendaui.c), which is that screen's neutral
+// horizontal line: `regua(xEixo, xDir, yl, 0.62f, 0.14f)`, 1 px tall. It is NOT
+// the vertical axis — that one is 3 px at 0.30 alpha, structural furniture, too strong
+// for a separator. An earlier version of this comment said "same alpha as the
+// axis" and was wrong on both values; whoever matched the two screens by that text
+// would be off by more than double.
 //
-// A DIFERENCA QUE SOBRA e a altura, 2 px aqui contra 1 px la, e ela e
-// deliberada: a linha da Agenda corre ao lado de um eixo de 3 px que ja da
-// estrutura a tela, e aqui o filete e a UNICA linha desenhada entre duas
-// citacoes. A alfa desce de 0,14 para 0,13 na mesma conta — o dobro de altura
-// com a mesma massa de tinta aproximada. Na captura a 1920 ele aparece de
-// perto e some a distancia, que e o que um filete tem de fazer: quem separa as
-// citacoes a 3 m e o vao branco, nao o traco.
+// THE REMAINING DIFFERENCE is the height, 2 px here against 1 px there, and it is
+// deliberate: the Agenda's line runs beside a 3 px axis that already gives the screen
+// structure, and here the rule is the ONLY line drawn between two
+// quotations. The alpha drops from 0.14 to 0.13 in the same calculation — double the height
+// with about the same mass of ink. In the 1920 capture it shows up from
+// up close and vanishes at a distance, which is what a rule has to do: what separates the
+// quotations at 3 m is the white space, not the stroke.
 static void sfFilete(float x, float y, float larg) {
   GfxRect f;
   f.x = x; f.y = y; f.w = larg; f.h = 2.0f;
   gfx_cor(f, 0.0f, 0.70f, 0.71f, 0.76f, 0.13f);
 }
 
-// Cabecalho comum aos dois paineis. A linha de procedencia GANHOU DUAS LINHAS
-// de espaco em vez de uma com reticencias: o que ela diz no FIM ("podem estar
-// aparadas") e a parte honesta da frase, e um corte por largura apagaria
-// justamente essa parte. Com sfBloco ela quebra; so se nao couber em duas e que
-// perde algo, e ai com "…" dizendo isso.
+// Header common to the two panels. The provenance line GOT TWO LINES
+// of space instead of one with an ellipsis: what it says at the END ("podem estar
+// aparadas") is the honest part of the sentence, and a cut by width would erase
+// precisely that part. With sfBloco it wraps; only if it doesn't fit in two does it
+// lose something, and then with "…" saying so.
 //
-// O VAO DE BAIXO E 26 + SF_PAD_V, e o SF_PAD_V nao e enfeite. O vao tem de ser
-// medido contra a coisa mais ALTA que pode nascer logo abaixo dele, e essa
-// coisa nao e o texto da primeira citacao: e a SUPERFICIE DE FOCO dela, que
-// comeca SF_PAD_V acima do texto. Com 26 puro, a captura com a primeira citacao
-// em foco mostrava a superficie clara subindo ate 10 px da linha de
-// procedencia, quase encostando nos descendentes dela — o painel parecia ter
-// duas coisas grudadas. Somando SF_PAD_V, a superficie para a 26 px da linha,
-// que e exatamente o vao que o texto teria se a citacao nao estivesse em foco:
-// o cabecalho deixa de se mexer conforme o foco anda.
+// THE BOTTOM GAP IS 26 + SF_PAD_V, and SF_PAD_V is not decoration. The gap has to be
+// measured against the TALLEST thing that can be born right below it, and that
+// thing is not the first quotation's text: it is its FOCUS SURFACE, which
+// starts SF_PAD_V above the text. With a plain 26, the capture with the first quotation
+// in focus showed the light surface rising to 10 px from the provenance
+// line, almost touching its descenders — the panel looked like it had
+// two things glued together. Adding SF_PAD_V, the surface stops 26 px from the line,
+// which is exactly the gap that the text would have if the quotation weren't in focus:
+// the header stops moving as focus moves.
 static float cabecalho(GfxRect r, const char *titulo, const char *fonte) {
   TxtLinha t = txt_linha(TXT_HEADLINE, i18n(titulo), 255, 255, 255, 255);
   float hf;
@@ -1037,9 +1036,9 @@ float seriefrases_desenhar(GfxRect r) {
   char fonte[300];
   float y;
   int i;
-  // A PROCEDENCIA E O IDIOMA vao no cabecalho. Frase em ingles sob um app em
-  // portugues sem aviso parece defeito de traducao; e o Wikiquote e transcrito
-  // por gente, entao "pode estar aparada" nao e modestia, e o estado da fonte.
+  // THE PROVENANCE AND THE LANGUAGE go in the header. An English line under an app in
+  // Portuguese without a notice looks like a translation defect; and Wikiquote is transcribed
+  // by people, so "may be trimmed" is not modesty, it is the state of the source.
   if (paginaWq[0])
     snprintf(fonte, sizeof fonte,
              i18n("Wikiquote (%s) · “%s” — transcritas por colaboradores, podem estar aparadas"),
@@ -1049,20 +1048,20 @@ float seriefrases_desenhar(GfxRect r) {
   y = r.y + cabecalho(r, "Frases", fonte);
 
   if (nFrases == 0) {
-    // DOIS ESTADOS DIFERENTES, ditos diferente. "Nao ha pagina no Wikiquote" e
-    // um fato sobre a fonte; "carregando" e um estado nosso.
+    // TWO DIFFERENT STATES, stated differently. "There is no page on Wikiquote" is
+    // a fact about the source; "loading" is a state of ours.
     //
-    // O estado vazio e o COMUM em serie (ver a cobertura medida em
-    // seriefrases.h), entao ele nao pode parecer uma falha: quebra em duas
-    // linhas em vez de terminar em reticencias.
+    // The empty state is the COMMON one in series (see the coverage measured in
+    // seriefrases.h), so it cannot look like a failure: it breaks into two
+    // lines instead of ending in an ellipsis.
     //
-    // ELE COMECA RENTE A MARGEM (r.x), e nao na coluna das falas. Antes vinha
-    // com o vao de SF_VAO "para cair na mesma coluna que as falas cairiam", e a
-    // captura do estado vazio desmentiu o argumento: nao HA fala nenhuma na
-    // tela para alinhar com ele, e o que sobra e uma linha recuada 56 px sob um
-    // cabecalho rente a margem, ao lado de um painel de ficha cuja frase de
-    // vazio esta rente a margem. O recuo so se lia como desalinho. A coluna da
-    // aspa existe para dar lugar a aspa; sem aspa, ela nao existe.
+    // IT STARTS FLUSH WITH THE MARGIN (r.x), and not in the lines' column. Before it came
+    // with the SF_VAO gutter "to land in the same column that the lines would land in", and the
+    // empty-state capture refuted the argument: there is NO line on
+    // screen to align with, and what is left is a line indented 56 px under a
+    // header flush with the margin, beside a sheet panel whose empty
+    // sentence is flush with the margin. The indent only read as misalignment. The quote mark
+    // column exists to make room for the quote mark; without a quote mark, it doesn't exist.
     const char *s = seriefrases_carregando()
                       ? "Carregando…"
                       : "Este título não tem página de frases no Wikiquote";
@@ -1072,16 +1071,16 @@ float seriefrases_desenhar(GfxRect r) {
 
   for (i = 0; i < nFrases; i++) {
     int sel = (i == selecionado);
-    // Texto quase branco fora do foco, quase preto dentro dele. A atribuicao
-    // fica um degrau mais apagada dos dois lados: ela e credito, nao fala.
+    // Almost white text outside focus, almost black inside it. The attribution
+    // stays one step fainter on both sides: it is credit, not a line.
     //
-    // O CINZA DA ATRIBUICAO SOBRE O FOCO E 62, e nao 86. Como a superficie
-    // passou a ser ajustes_acento(), ela pode ser o violeta #ab47bc, que e a
-    // mais escura da tabela de temas (6,6:1 contra o fundo, diz ajustes.c): um
-    // 86 em cima dele quase soma com a propria superficie. 62 e o mesmo valor
-    // que a Agenda usa na linha secundaria da linha focada (AG_TEXTO_ESCURO e
-    // 20, o secundario dela e 62) — aguenta o tema mais escuro e continua um
-    // degrau claro abaixo do 18 da fala.
+    // THE ATTRIBUTION GRAY ON FOCUS IS 62, and not 86. Since the surface
+    // became ajustes_acento(), it can be the violet #ab47bc, which is the
+    // darkest in the theme table (6.6:1 against the background, says ajustes.c): an
+    // 86 on top of it nearly merges with the surface itself. 62 is the same value
+    // that the Agenda uses on the focused row's secondary line (AG_TEXTO_ESCURO is
+    // 20, its secondary is 62) — it withstands the darkest theme and remains
+    // a step lighter below the 18 of the line.
     int cr = sel ? ajustes_tinta_foco() : 232, cg = sel ? ajustes_tinta_foco() : 234, cb = sel ? ajustes_tinta_foco() : 240;
     int ar = sel ? ajustes_tinta_foco2() : 150, ag = sel ? ajustes_tinta_foco2() : 153, ab = sel ? ajustes_tinta_foco2() : 162;
     float largTexto = r.w - SF_VAO - 24.0f;
@@ -1090,15 +1089,15 @@ float seriefrases_desenhar(GfxRect r) {
     TxtLinha atrib = { 0, 0, 0 };
     char assinatura[SF_QUEM + 8];
 
-    // MEDE ANTES DE PINTAR: a superficie de foco acompanha o texto, e nao o
-    // contrario — uma fala de uma linha dentro de uma superficie de tres le
-    // como erro de layout. A medida sai da MESMA sfBloco que desenha.
+    // MEASURES BEFORE PAINTING: the focus surface follows the text, and not the
+    // other way around — a one-line quote inside a three-line surface reads
+    // as a layout error. The measure comes from the SAME sfBloco that draws.
     alturaTexto = sfBloco(TXT_CALLOUT, frases[i].texto, cr, cg, cb,
                           xTexto, y, largTexto, SF_LEAD, SF_LINHAS, 0);
     conteudoH = alturaTexto;
-    // ATRIBUICAO AUSENTE NAO DEIXA BURACO: metade das falas do Wikiquote nao
-    // diz quem falou (seriefrases_quem() devolve ""), e aqui isso nao reserva
-    // espaco nem desloca a proxima citacao — a altura e somada so quando existe.
+    // A MISSING ATTRIBUTION LEAVES NO HOLE: half of Wikiquote's lines
+    // don't say who spoke (seriefrases_quem() returns ""), and here that reserves no
+    // space nor shifts the next quotation — the height is added only when it exists.
     if (frases[i].quem[0]) {
       snprintf(assinatura, sizeof assinatura, "— %s", frases[i].quem);
       atrib = txt_linha_corta(TXT_DET_META2, assinatura, ar, ag, ab, 255,
@@ -1106,23 +1105,23 @@ float seriefrases_desenhar(GfxRect r) {
       conteudoH += SF_ATRIB + (float)atrib.h;
     }
 
-    // FOCO: superficie clara PREENCHIDA com texto escuro, sem contorno, em
-    // DEGRAU. E o vocabulario decidido em 16/09 e escrito em layout.h. Ela
-    // avanca SF_PAD_H para a esquerda para engolir a coluna da aspa: uma
-    // superficie que comecasse na coluna do texto deixaria a aspa da fala
-    // selecionada clara sobre o claro, invisivel.
+    // FOCUS: FILLED light surface with dark text, without an outline, in a
+    // STEP. It is the vocabulary decided on 16/09 and written in layout.h. It
+    // advances SF_PAD_H to the left to swallow the quote mark column: a
+    // surface that started at the text column would leave the selected line's quote mark
+    // light on light, invisible.
     //
-    // FORA DO FOCO NAO HA SUPERFICIE NENHUMA. O 0,05 de alfa da versao anterior
-    // era o que fazia as seis falas lerem como seis bolhas de conversa.
+    // OUTSIDE FOCUS THERE IS NO SURFACE AT ALL. The 0.05 alpha of the previous version
+    // was what made the six lines read as six conversation bubbles.
     //
-    // A COR DA SUPERFICIE E ajustes_acento(), e NAO um branco cravado. Estava
-    // cravada em (0,94 0,94 0,96) e passava despercebido porque o tema de
-    // fabrica E branco — o defeito so apareceria na TV de quem trocou o tema,
-    // onde esta seria a unica superficie de foco do aplicativo inteiro que
-    // ignora a escolha. layout.h diz a regra com todas as letras no comentario
-    // de NV_COR_FOCO ("FOCO = preenchimento na COR DE REALCE (ajustes_acento,
-    // branco por padrao) com texto escuro, SEM anel"), e streams.c, agendaui.c,
-    // salvospainel.c e ajustes.c todos chamam ajustes_acento aqui.
+    // THE SURFACE COLOR IS ajustes_acento(), and NOT a hard-coded white. It was
+    // hard-coded at (0.94 0.94 0.96) and went unnoticed because the factory
+    // theme IS white — the defect would only appear on the TV of someone who changed the theme,
+    // where this would be the only focus surface in the entire app
+    // that ignores the choice. layout.h states the rule in so many words in the comment
+    // of NV_COR_FOCO ("FOCO = preenchimento na COR DE REALCE (ajustes_acento,
+    // branco por padrao) com texto escuro, SEM anel"), and streams.c, agendaui.c,
+    // salvospainel.c and ajustes.c all call ajustes_acento here.
     if (sel) {
       GfxRect caixa;
       float ar_, ag_, ab_;
@@ -1131,15 +1130,15 @@ float seriefrases_desenhar(GfxRect r) {
       caixa.y = y - SF_PAD_V;
       caixa.w = r.w + SF_PAD_H;
       caixa.h = conteudoH + SF_PAD_V * 2.0f;
-      // O raio do gfx_cor e FRACAO DA ALTURA, nao pixeis: 14 px so viram 14 px
-      // depois de divididos pela altura viva desta citacao, que muda com o
-      // numero de linhas.
+      // gfx_cor's radius is a FRACTION OF THE HEIGHT, not pixels: 14 px only become 14 px
+      // after being divided by this quotation's live height, which changes with the
+      // number of lines.
       gfx_cor(caixa, 14.0f / caixa.h, ar_, ag_, ab_, 1.0f);
     }
 
     { TxtLinha aspa = txt_linha(TXT_TITULO1, "\xe2\x80\x9c", cr, cg, cb, 255);
-      // A aspa desce SF_ASPA_Y para o desenho dela alinhar com a PRIMEIRA LINHA
-      // da fala: o glifo mora no alto da caixa da fonte de 76 px, e a fala tem
+      // The quote mark goes down SF_ASPA_Y so its drawing aligns with the line's FIRST LINE
+      // : the glyph lives at the top of the 76 px font's box, and the line is
       // 28.
       txt_desenhar_alpha(aspa, r.x - 8.0f, y + SF_ASPA_Y, sel ? 0.20f : 0.24f); }
 
@@ -1148,19 +1147,19 @@ float seriefrases_desenhar(GfxRect r) {
     if (atrib.h) txt_desenhar(atrib, xTexto, y + alturaTexto + SF_ATRIB);
 
     y += conteudoH + SF_PAD_V * 2.0f;
-    // FILETE no meio do vao, e nunca depois da ultima: um filete sob o ultimo
-    // item promete uma linha que nao existe.
+    // RULE in the middle of the gap, and never after the last one: a rule under the last
+    // item promises a line that doesn't exist.
     //
-    // E NUNCA ENCOSTADO NA CITACAO EM FOCO, dos DOIS lados. A primeira versao
-    // so tinha a condicao do fim da lista, e a captura mostrou o defeito: o
-    // filete de CIMA sumia sozinho — ele e desenhado na volta anterior do laco e
-    // a superficie de foco, desenhada depois, passava por cima dele — enquanto o
-    // de BAIXO ficava. O item selecionado nascia com um traco de um lado so,
-    // assimetria que se le como falha de desenho antes de se ler como foco.
-    // Podia ter sido resolvido pintando a superficie antes do filete; foi
-    // resolvido TIRANDO OS DOIS, que e o que o desenho quer dizer: a superficie
-    // clara ja separa esta citacao das vizinhas, e um filete encostado nela
-    // seria o mesmo trabalho feito duas vezes.
+    // AND NEVER TOUCHING THE FOCUSED QUOTATION, on BOTH sides. The first version
+    // only had the end-of-list condition, and the capture showed the defect: the
+    // rule ABOVE vanished by itself — it is drawn in the previous pass of the loop and
+    // the focus surface, drawn afterwards, went over it — while the one BELOW
+    // stayed. The selected item was born with a stroke on one side only, an
+    // asymmetry that reads as a drawing failure before it reads as focus.
+    // It could have been solved by painting the surface before the rule; it was
+    // solved by REMOVING BOTH, which is what the drawing means: the light
+    // surface already separates this quotation from its neighbors, and a rule touching it
+    // would be the same work done twice.
     if (i + 1 < nFrases && !sel && i + 1 != selecionado)
       sfFilete(r.x, y + SF_GAP * 0.5f, r.w);
     y += SF_GAP;
@@ -1168,21 +1167,21 @@ float seriefrases_desenhar(GfxRect r) {
   return y - r.y - SF_GAP;
 }
 
-// A FICHA AO LADO TEM DE PARECER A MESMA TELA. Ela continua sendo o que era —
-// uma tabela de rotulo e valor, e o dono disse que esta boa — entao o que muda
-// aqui e so o que a ligava ao desenho antigo das frases:
+// THE SHEET BESIDE IT HAS TO LOOK LIKE THE SAME SCREEN. It remains what it was —
+// a table of label and value, and the owner said it is good — so what changes
+// here is only what tied it to the old drawing of the quotes:
 //
-//   O ROTULO SOBE PARA TXT_DET_META2 (23). Estava em TXT_CAPTION (22), abaixo
-//     do piso de 23 px que text.c registra como minimo do tvOS para TEXTO — e
-//     agora e o MESMO estilo da atribuicao da citacao e da linha de
-//     procedencia. Tres coisas com a mesma funcao (dizer de onde veio) no mesmo
-//     corpo: e isso que faz os dois paineis lerem como uma tela so.
-//   O MESMO FILETE entre campos, no mesmo cinza e na mesma alfa.
-//   O MESMO RITMO vertical do painel de frases.
+//   THE LABEL GOES UP TO TXT_DET_META2 (23). It was at TXT_CAPTION (22), below
+//     the 23 px floor that text.c records as the tvOS minimum for TEXT — and
+//     now it is the SAME style as the quotation's attribution and the
+//     provenance line. Three things with the same function (saying where it came from) in the same
+//     size: that is what makes the two panels read as a single screen.
+//   THE SAME RULE between fields, in the same gray and the same alpha.
+//   THE SAME vertical RHYTHM as the quotes panel.
 //
-// A coluna do rotulo encolheu de 220 para 196: no painel estreito da direita
-// (592 px na captura) cada pixel que sai do rotulo entra na lista de premios,
-// que e o valor que mais quebra linha.
+// The label column shrank from 220 to 196: in the narrow panel on the right
+// (592 px in the capture) every pixel that leaves the label goes into the awards list,
+// which is the value that wraps the most.
 float seriefrases_desenhar_fatos(GfxRect r) {
   float y = r.y + cabecalho(r, "Ficha de produção",
                             i18n("Campos do Wikidata — não é curiosidade escrita por nós"));
@@ -1199,9 +1198,9 @@ float seriefrases_desenhar_fatos(GfxRect r) {
     float xv = r.x + 196.0f;
     float h;
     txt_desenhar(rot, r.x, y + 2.0f);
-    // O valor QUEBRA EM LINHAS: a lista de premios e de locais passa facil de
-    // uma linha. Agora com reticencias quando estoura as quatro — antes o
-    // txt_bloco cortava no seco e o ultimo premio terminava no meio.
+    // The value WRAPS INTO LINES: the awards and locations list easily exceeds
+    // one line. Now with an ellipsis when it overflows the four — before,
+    // txt_bloco cut dead and the last award ended in the middle.
     h = sfBloco(TXT_BODY, fatos[i].valor, 226, 228, 236, xv, y,
                 r.w - 196.0f, 34.0f, 4, 1);
     y += (h > (float)rot.h ? h : (float)rot.h) + SF_GAP * 0.5f;

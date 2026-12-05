@@ -1,8 +1,8 @@
 #!/bin/bash
-# #92: MKV com VARIAS legendas (ASS, SRT, ASS) — o caso dos lancamentos de
-# anime "Multi-Subs". Prova que o trackNum da LG (ordinal entre as legendas)
-# casa com a TrackEntry certa, e que o mkvass colhe a faixa pedida e nao a
-# vizinha. Ver tests/mkv_legendas.c.
+# #92: MKV with SEVERAL subtitles (ASS, SRT, ASS) — the case of "Multi-Subs"
+# anime releases. Proves that the LG's trackNum (ordinal among the subtitles)
+# matches the right TrackEntry, and that mkvass harvests the requested track and not
+# the neighboring one. See tests/mkv_legendas.c.
 #   bash tests/mkv_legendas.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
 DIR=$(mktemp -d /tmp/nuvio-mkvleg.XXXXXX)
 trap 'kill $SRV 2>/dev/null || true; rm -rf "$DIR"' EXIT
 
-# Tres legendas com texto que denuncia a origem: "Faixa A n", "Faixa B n"...
+# Three subtitles with text that gives away the origin: "Faixa A n", "Faixa B n"...
 python3 - "$DIR" <<'PY'
 import sys
 d = sys.argv[1]
@@ -54,8 +54,8 @@ PY
   -metadata:s:s:0 language=eng -metadata:s:s:1 language=por -metadata:s:s:2 language=spa \
   "$DIR/multi.mkv"
 
-# O muxer live omite Cues. Exercita a cobertura da varredura antes de desligar
-# a legenda nativa, sem depender de mkvmerge instalado no Mac.
+# The live muxer omits Cues. Exercises the sweep coverage before turning off
+# the native subtitle, without depending on mkvmerge installed on the Mac.
 "$FFMPEG" -v error -y -i "$DIR/multi.mkv" -map 0 -c copy -live 1 "$DIR/no-cues.mkv"
 
 python3 tests/servidor_range.py "$DIR" > "$DIR/porta.txt" &

@@ -1,7 +1,8 @@
-// Contrato do progresso com a conta: o corpo do push tem o formato do web, o
-// pull aceita os formatos que o servidor devolve, e o cenario de rollback
-// (pull antigo aplicado por cima do local recem-assistido) NAO regride.
-// Sem rede: sessao_rpc e um duble que grava o pedido e devolve o combinado.
+// Contract of progress with the account: the push body has the web's format, the
+// pull accepts the formats the server returns, and the rollback scenario (an old
+// pull applied on top of the just-watched local) does NOT regress.
+// No network: sessao_rpc is a double that records the request and returns what
+// was agreed.
 #include "syncprog.h"
 #include "progresso.h"
 #include <assert.h>
@@ -9,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// ---- dublês ----------------------------------------------------------------
+// ---- doubles ---------------------------------------------------------------
 static char *arquivo;
 static int   perfil = 1;
 static long long agora = 1757000000000LL;
@@ -32,7 +33,7 @@ char *sessao_rpc(const char *funcao, const char *corpo, int *status) {
   return strdup(proximaResposta);
 }
 
-// Catalogo: so tt1234567 e tt7654321 existem.
+// Catalog: only tt1234567 and tt7654321 exist.
 static int aplicadosNoCatalogo;
 static double ultimaPosAplicada;
 int cat_indice_por_imdb(const char *imdb) {
@@ -91,12 +92,12 @@ static void pushNoFormatoDoWeb(void) {
   assert(tem("\"video_id\":\"tt7654321\""));
   assert(tem("\"season\":null") && tem("\"episode\":null"));
   assert(tem("\"progress_key\":\"tt7654321\""));
-  // O antigo formato NAO aparece.
+  // The old format does NOT appear.
   assert(!tem("tt1234567:4:9"));
   assert(!tem("tt5550000"));
-  // 2xx: as duas enviadas deixam de ser pendentes; a curta continua.
+  // 2xx: the two sent stop being pending; the short one stays.
   assert(prog_pendentes(r, 8) == 1 && !strcmp(r[0].chave, "tt5550000"));
-  // Sem pendentes que valham, nao ha pedido.
+  // With no worthwhile pending ones, there is no request.
   chamadas = 0;
   assert(syncprog_empurrar() == 0 && chamadas == 0);
   puts("ok  push: formato do web, so pendentes, marca empurrados em 2xx");
@@ -124,12 +125,12 @@ static void pullAceitaOsFormatosDoServidor(void) {
     "  \"position\":5400000,\"duration\":7200000,\"last_watched\":1757000150000},"
     " {\"content_id\":\"tt5550000:2:3\",\"position\":1000,\"duration\":100000,\"last_watched\":1757000150},"
     " {\"content_id\":\"tt9990000\",\"position_ms\":10,\"duration_ms\":500}]";
-  assert(syncprog_puxar() == 3);            // a de dur <= 1s fica de fora
+  assert(syncprog_puxar() == 3);            // the one with dur <= 1s is left out
   assert(!strcmp(ultimaFuncao, "sync_pull_watch_progress") && tem("\"p_profile_id\":1"));
   assert(syncprog_puxadas() == 3);
   { int casaram = -1;
     assert(syncprog_aplicar(&casaram) == 3);
-    assert(casaram == 2 && aplicadosNoCatalogo == 2);   // tt5550000 nao esta no catalogo
+    assert(casaram == 2 && aplicadosNoCatalogo == 2);   // tt5550000 is not in the catalog
     assert(syncprog_puxadas() == 0); }
   s = porChave("tt1234567_s4e9");
   assert(s.chave[0] && s.posSeg == 900 && s.durSeg == 2640 && !s.pendente);
@@ -166,8 +167,8 @@ static void pullEpisodioDoNuvioComCamposAlternativos(void) {
 static void pullArcoComPosicaoSemDuracao(void) {
   ProgRegistro s;
   zerar();
-  // Formato encontrado no app anterior: card do arco no content_id, episodio
-  // da serie principal no video_id. Valores de posicao e data sao sinteticos.
+  // Format found in the previous app: the arc's card in content_id, the main
+  // series' episode in video_id. Position and date values are synthetic.
   proximaResposta =
     "[{\"content_id\":\"tmdb:299939\",\"content_type\":\"series\","
     "\"season\":1,\"episode\":1,\"video_id\":\"tt13207736:4:1\","
@@ -193,23 +194,23 @@ static void rollbackNaoAcontece(void) {
     "[{\"content_id\":\"tt1234567\",\"season\":4,\"episode\":9,"
     "  \"position\":900000,\"duration\":2640000,\"last_watched\":1757000000000}]";
   assert(syncprog_puxar() == 1);
-  // 3. ... e empurra o novo.
+  // 3. ... and pushes the new one.
   assert(syncprog_empurrar() == 1);
   assert(tem("\"position\":1500000"));
-  // 4. No fio principal, o puxado e aplicado. Antes do conserto, aqui a posicao
-  //    voltava para 900 e o arquivo era regravado com ela.
+  // 4. On the main thread, the pulled one is applied. Before the fix, here the
+  //    position went back to 900 and the file was rewritten with it.
   assert(syncprog_aplicar(NULL) == 0);
   assert(aplicadosNoCatalogo == 0);
   s = porChave("tt1234567_s4e9");
-  assert(s.posSeg == 1500 && !s.pendente);           // ja subiu, e continua 1500
-  // 5. Proximo ciclo: o servidor agora tem o nosso (ou algo mais novo). Entra.
+  assert(s.posSeg == 1500 && !s.pendente);           // already went up, and stays 1500
+  // 5. Next cycle: the server now has ours (or something newer). It comes in.
   proximaResposta =
     "[{\"content_id\":\"tt1234567\",\"season\":4,\"episode\":9,"
     "  \"position\":1600000,\"duration\":2640000,\"last_watched\":1757000400000}]";
   assert(syncprog_puxar() == 1 && syncprog_aplicar(NULL) == 1);
   assert(aplicadosNoCatalogo == 1 && ultimaPosAplicada == 1600);
   assert(porChave("tt1234567_s4e9").posSeg == 1600);
-  // 6. Um eco velho depois disso nao regride.
+  // 6. An old echo after that does not regress.
   proximaResposta =
     "[{\"content_id\":\"tt1234567\",\"season\":4,\"episode\":9,"
     "  \"position\":900000,\"duration\":2640000,\"last_watched\":1757000000000}]";
@@ -220,7 +221,7 @@ static void rollbackNaoAcontece(void) {
 
 static void migradoSobeComChaveCerta(void) {
   zerar();
-  // Arquivo do formato antigo: serie de catalogo (5 colunas) e item do Trakt.
+  // File in the old format: catalog series (5 columns) and a Trakt item.
   arquivo = strdup("tt1234567\t1432\t2640\t4\t9\ntt7654321:1:2\t100\t3000\n");
   prog_invalidar();
   agora = 1757000500000LL;
@@ -228,7 +229,7 @@ static void migradoSobeComChaveCerta(void) {
   assert(tem("\"progress_key\":\"tt1234567_s4e9\"") && tem("\"content_type\":\"series\""));
   assert(tem("\"progress_key\":\"tt7654321_s1e2\"") && tem("\"content_id\":\"tt7654321\""));
   assert(!tem("tt7654321:1:2"));
-  // Sem hora conhecida, vai a de agora — nunca 0.
+  // With no known time, the current one goes — never 0.
   assert(tem("\"last_watched\":1757000500000"));
   puts("ok  linhas antigas sobem como serie, com a chave do web");
 }

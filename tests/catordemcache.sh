@@ -1,5 +1,5 @@
 #!/bin/bash
-# Persistencia local da ordem remota entre update/boot, perfil e logout.
+# Local persistence of the remote order across update/boot, profile and logout.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

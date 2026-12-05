@@ -1,16 +1,16 @@
 #!/bin/bash
-# Audiencia da serie: /stats, retencao (com a armadilha do E2 > E1), buracos na
-# temporada, teto de pedidos, abandono e o cache de disco sobrevivendo a um
-# arranque.
+# Series audience: /stats, retention (with the E2 > E1 trap), holes in the
+# season, request ceiling, abandonment and the disk cache surviving a
+# startup.
 #
 #   bash tests/serieaud.sh
 #
-# Compila tudo MENOS src/serieaud.c, que o teste inclui — o parser e o fio sao
-# estaticos (mesma receita de tests/recomenda.sh).
+# Compiles everything EXCEPT src/serieaud.c, which the test includes — the
+# parser and the thread are static (same recipe as tests/recomenda.sh).
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA, e o proprio teste se recusa a
-# rodar se dados_dir() nao for ela. Este teste ESCREVE serieaud-*.txt; sem esta
-# linha ele escreveria dentro do ~/.nuvio de quem o executa.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER, and the test itself refuses to run
+# if dados_dir() is not it. This test WRITES serieaud-*.txt; without this line
+# it would write inside the ~/.nuvio of whoever runs it.
 set -eu
 cd "$(dirname "$0")/.."
 

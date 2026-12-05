@@ -1,13 +1,13 @@
-// Recomendacoes entre amigos do Nuvio nativo.
+// Recommendations between friends for the native Nuvio.
 //
-// POR QUE ESTE SERVICO EXISTE: o Supabase do Nuvio nao tem nada social. Medido
-// em 15/09/2026 no indice OpenAPI do PostgREST (`GET /rest/v1/` com a anon
-// key): 13 tabelas e 52 RPC, nenhuma de amigo, recomendacao ou aviso. E este
-// repositorio e um fork nao oficial — criar tabela la nao e uma decisao nossa.
-// Ver PLANO-SOCIAL-RECOMENDACOES.md.
+// WHY THIS SERVICE EXISTS: Nuvio's Supabase has nothing social. Measured on
+// 09/15/2026 on the PostgREST OpenAPI index (`GET /rest/v1/` with the anon
+// key): 13 tables and 52 RPCs, none about friends, recommendations or
+// notices. And this repository is an unofficial fork — creating a table there
+// is not our decision. See PLANO-SOCIAL-RECOMENDACOES.md.
 //
-// O QUE ELE NAO GUARDA, de proposito: token (so o SHA-256, e por 10 min),
-// e-mail, IP. A identidade e um identificador estavel e um nome de exibicao.
+// WHAT IT DELIBERATELY DOES NOT STORE: token (only the SHA-256, and for 10
+// min), e-mail, IP. The identity is a stable identifier and a display name.
 
 import { rotaXtream } from "./xtream.js";
 import { rotaTrailerImdb, rotaTrailerYoutube } from "./trailer.js";
@@ -18,18 +18,19 @@ const SESSAO_TTL = 600;          // 10 min de cache da verificacao de identidade
 const LIM_DIA = 20;              // recomendacoes enviadas por pessoa por dia
 const LIM_PAR = 5;               // ... para a MESMA pessoa
 const TEXTO_MAX = 60;
-// Teto da lista de sugestoes. Vinte porque a TV desenha uma linha por sugestao
-// numa coluna de 688px e ninguem rola quarenta nomes com um controle remoto; e
-// porque a consulta de amigo-de-amigo cresce com o QUADRADO do tamanho da roda
-// de contatos, e um teto no SQL e mais barato que um teto no cliente.
+// Cap on the suggestion list. Twenty because the TV draws one row per
+// suggestion in a 688px column and nobody scrolls forty names with a remote
+// control; and because the friend-of-friend query grows with the SQUARE of the
+// size of the contact circle, and a cap in the SQL is cheaper than a cap in
+// the client.
 const SUG_MAX = 20;
 const CODIGO_ABC = "abcdefghijkmnpqrstuvwxyz23456789"; // sem l/o/0/1
 
 const agora = () => Math.floor(Date.now() / 1000);
 
-// CORS aberto: o cliente e o app na TV (o .wgt dispensa a checagem, mas o
-// mesmo codigo roda no Chrome de mesa nos testes) e nenhuma rota responde
-// nada sem o Bearer — a origem nao e o que protege aqui.
+// Open CORS: the client is the app on the TV (the .wgt skips the check, but
+// the same code runs in desktop Chrome in tests) and no route answers
+// anything without the Bearer — the origin is not what protects here.
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type, x-nuvio-auth, if-none-match",
@@ -49,8 +50,8 @@ async function sha256(s) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-// O teclado da TV e `a-z0-9` minusculo (busca.c:106). Tudo que nao cabe nele
-// tambem nao precisa entrar no banco.
+// The TV keyboard is lowercase `a-z0-9` (busca.c:106). Anything that does not
+// fit in it does not need to get into the database either.
 function limparTexto(s) {
   return String(s || "")
     .toLowerCase()
@@ -61,22 +62,24 @@ function limparTexto(s) {
 }
 const limpar = (s, n) => String(s == null ? "" : s).slice(0, n);
 
-// --- Identidade --------------------------------------------------------------
+// --- Identity ----------------------------------------------------------------
 //
-// O cliente diz quem acha que e; o servidor confirma com quem emitiu o token.
-// Nunca se confia no corpo do pedido para isso.
+// The client says who it thinks it is; the server confirms with whoever issued
+// the token. The request body is never trusted for this.
 
-// O USER-AGENT NAO E ENFEITE, e foi o que custou a primeira TV real: o fetch
-// do Workers nao manda User-Agent nenhum, e o Trakt responde 403 a requisicao
-// SEM ele — o mesmo 403 que ele daria a um client id errado. Medido com curl:
-// token invalido COM user-agent da 401, o MESMO pedido com `-A ""` da 403.
+// THE USER-AGENT IS NOT DECORATION, and it is what cost us the first real TV:
+// the Workers fetch sends no User-Agent at all, and Trakt answers 403 to a
+// request WITHOUT it — the same 403 it would give for a wrong client id.
+// Measured with curl: invalid token WITH a user-agent gives 401, the SAME
+// request with `-A ""` gives 403.
 const UA = "better-nuvio-recomendacoes/1 (+https://github.com/alenkpedro/better-nuvio)";
 
-// `?extended=full` NAO E ENFEITE: sem ele o Trakt devolve o usuario sem o bloco
-// `images`, e a foto de perfil simplesmente nao vem. trakt.c ja pede assim pelo
-// mesmo motivo (ver a chamada de users/settings em trakt.c, "o avatar pode ser
-// WebP no Trakt novo"). O slug, que e a identidade, vem nos dois casos — entao
-// a falta do parametro custava so a foto, calada.
+// `?extended=full` IS NOT DECORATION: without it Trakt returns the user
+// without the `images` block, and the profile picture simply does not come.
+// trakt.c already asks this way for the same reason (see the users/settings
+// call in trakt.c, "the avatar may be WebP on the new Trakt"). The slug, which
+// is the identity, comes in both cases — so the missing parameter only cost
+// the picture, silently.
 async function idTrakt(token, env) {
   const r = await fetch("https://api.trakt.tv/users/settings?extended=full", {
     headers: {
@@ -87,9 +90,10 @@ async function idTrakt(token, env) {
     },
   });
   if (!r.ok) {
-    // O CODIGO DO TRAKT VAI PARA O LOG, e so ele. Sem isto o cliente ve um 401
-    // nosso e nao ha como saber se o token venceu, se o client id e de outro
-    // aplicativo ou se o Trakt estava fora — tres consertos diferentes.
+    // THE TRAKT CODE GOES TO THE LOG, and only that. Without this the client sees
+    // a 401 from us and there is no way to tell whether the token expired,
+    // whether the client id belongs to another application or whether Trakt was
+    // down — three different fixes.
     console.log(`trakt /users/settings -> ${r.status}`);
     return null;
   }
@@ -99,9 +103,10 @@ async function idTrakt(token, env) {
   return {
     id: `trakt:${slug}`,
     nome: limpar(d?.user?.name || d?.user?.username || slug, 64),
-    // `full` e a maior das tres (full/medium/thumb) e e a unica que o Trakt
-    // preenche sempre. A TV reduz na textura; pedir a `thumb` daria uma foto de
-    // 64px esticada num disco de 56 na tela de 1080p.
+    // `full` is the largest of the three (full/medium/thumb) and the only one
+    // Trakt always fills in. The TV downsizes it in the texture; asking for
+    // `thumb` would give a 64px picture stretched over a 56 disc on the 1080p
+    // screen.
     avatar: limpar(d?.user?.images?.avatar?.full || "", 512),
   };
 }
@@ -118,11 +123,12 @@ async function idNuvio(token, env) {
   const d = await r.json();
   if (!d?.id) return null;
   const nome = d?.user_metadata?.name || d?.user_metadata?.full_name || "";
-  // SEM FOTO, E ISSO E DEFINITIVO AQUI. `/auth/v1/user` devolve a identidade da
-  // conta, nao o perfil escolhido na TV — e a foto do Nuvio mora em `profiles`,
-  // que este servico nao tem permissao (nem motivo) para ler. Chutar
-  // `user_metadata.avatar_url` seria inventar um campo que nao foi medido. Quem
-  // resolve este caso e o cliente, com a inicial num disco colorido.
+  // NO PICTURE, AND THAT IS FINAL HERE. `/auth/v1/user` returns the account
+  // identity, not the profile chosen on the TV — and the Nuvio picture lives in
+  // `profiles`, which this service has no permission (nor reason) to read.
+  // Guessing `user_metadata.avatar_url` would be inventing a field that was not
+  // measured. The client resolves this case, with the initial on a colored
+  // disc.
   return { id: `nuvio:${d.id}`, nome: limpar(nome, 64), avatar: "" };
 }
 
@@ -136,10 +142,10 @@ async function quemE(req, env) {
   const t = agora();
   const cache = await env.DB.prepare("SELECT id, nome FROM sessao WHERE hash = ? AND expira > ?")
     .bind(hash, t).first();
-  // A SESSAO EM CACHE NAO CARREGA FOTO, e nao falta coluna nenhuma para isso:
-  // `avatar: ""` aqui quer dizer "nao perguntei agora", e `registrar` so
-  // sobrescreve a foto guardada quando ela vem de uma verificacao DE VERDADE.
-  // Sem essa regra, os 10 min de cache apagariam a foto de todo mundo.
+  // THE CACHED SESSION CARRIES NO PICTURE, and there is no missing column for
+  // that: `avatar: ""` here means "I did not ask just now", and `registrar`
+  // only overwrites the stored picture when it comes from a REAL verification.
+  // Without this rule, the 10 min of cache would erase everyone's picture.
   if (cache) return { id: cache.id, nome: cache.nome, avatar: "" };
 
   const quem = via === "trakt" ? await idTrakt(token, env) : await idNuvio(token, env);
@@ -161,13 +167,14 @@ async function codigoLivre(db) {
   return null;
 }
 
-// Registra ou atualiza a pessoa. E o unico ponto que cria linha em `pessoa`.
+// Registers or updates the person. It is the only point that creates a row in
+// `pessoa`.
 async function registrar(env, quem) {
   const t = agora();
-  // `descobrivel` SAI DAQUI E NAO ENTRA. Esta funcao roda em TODA requisicao
-  // autenticada: se ela escrevesse a coluna, qualquer sondagem de 60 s poderia
-  // desfazer a escolha da pessoa por omissao do cliente. Quem escreve e so
-  // `/v1/descobrivel`, que existe para isso e nao faz mais nada.
+  // `descobrivel` GOES OUT OF HERE AND DOES NOT COME IN. This function runs on
+  // EVERY authenticated request: if it wrote the column, any 60 s poll could
+  // undo the person's choice by a client omission. Only `/v1/descobrivel`
+  // writes it, which exists for that and does nothing else.
   const ja = await env.DB.prepare(
     "SELECT id, nome, codigo, avatar, descobrivel FROM pessoa WHERE id = ?"
   ).bind(quem.id).first();
@@ -178,9 +185,10 @@ async function registrar(env, quem) {
       await env.DB.prepare("UPDATE pessoa SET codigo = ? WHERE id = ?").bind(codigo, quem.id).run();
     }
     const nome = quem.nome || ja.nome;
-    // MESMA REGRA DO NOME: o que veio vazio nao apaga o que estava guardado.
-    // Uma verificacao servida pelo cache da sessao chega sem foto, e uma pessoa
-    // que troca de foto no Trakt tem a nova na proxima verificacao de verdade.
+    // SAME RULE AS THE NAME: what came empty does not erase what was stored.
+    // A verification served from the session cache arrives without a picture,
+    // and a person who changes their picture on Trakt gets the new one on the
+    // next real verification.
     const avatar = quem.avatar || ja.avatar || "";
     await env.DB.prepare("UPDATE pessoa SET nome = ?, avatar = ?, visto = ? WHERE id = ?")
       .bind(nome, avatar, t, quem.id).run();
@@ -188,9 +196,9 @@ async function registrar(env, quem) {
   }
   const codigo = await codigoLivre(env.DB);
   const avatar = quem.avatar || "";
-  // A COLUNA `descobrivel` NAO APARECE NO INSERT de proposito: o DEFAULT 0 do
-  // esquema e quem responde, e escreve-la aqui seria dar ao codigo a chance de
-  // um dia inserir 1 sem ninguem ter respondido a pergunta.
+  // THE `descobrivel` COLUMN DOES NOT APPEAR IN THE INSERT on purpose: the
+  // schema's DEFAULT 0 answers for it, and writing it here would give the code
+  // the chance to one day insert 1 without anyone having answered the question.
   await env.DB.prepare(
     "INSERT INTO pessoa (id, nome, codigo, avatar, criado, visto) VALUES (?, ?, ?, ?, ?, ?)"
   ).bind(quem.id, quem.nome, codigo, avatar, t, t).run();
@@ -245,10 +253,11 @@ async function rotaContatoRemover(env, quem, corpo) {
   return json({ ok: 1 });
 }
 
-// O amigo do Trakt ja e contato por construcao: os dois se seguem la. Em vez de
-// obrigar a parear de novo, o cliente manda a lista de slugs que o Trakt
-// respondeu e o servidor vincula os que ja usam este servico. Quem nunca abriu
-// o app nao vira contato — nao ha ninguem para receber.
+// A Trakt friend is already a contact by construction: they follow each other
+// there. Instead of forcing a new pairing, the client sends the list of slugs
+// that Trakt answered and the server links the ones that already use this
+// service. Whoever never opened the app does not become a contact — there is
+// nobody to receive.
 async function rotaContatosTrakt(env, quem, corpo) {
   if (!quem.id.startsWith("trakt:")) return erro("so para conta trakt", 400);
   const slugs = Array.isArray(corpo?.slugs) ? corpo.slugs.slice(0, 200) : [];
@@ -269,20 +278,20 @@ async function rotaContatosTrakt(env, quem, corpo) {
   return json({ vinculados: (r.results || []).length });
 }
 
-// --- "Posso aparecer para outras pessoas?" ------------------------------------
+// --- "May I appear to other people?" -----------------------------------------
 //
-// A ROTA NAO ACEITA UM ID, e essa ausencia e o mecanismo inteiro. Quem escreve
-// e sempre `quem.id`, que saiu da verificacao do token contra o Trakt ou o
-// Supabase — nao ha campo no corpo que aponte para outra pessoa, entao nao
-// existe pedido malformado, falsificado ou bem-intencionado que ligue o
-// sinalizador de terceiro. Um `{"id":"...","descobrivel":1}` e aceito e o `id`
-// e ignorado: o efeito recai sobre quem mandou.
+// THE ROUTE DOES NOT ACCEPT AN ID, and that absence is the whole mechanism.
+// The writer is always `quem.id`, which came out of verifying the token
+// against Trakt or Supabase — there is no body field that points to another
+// person, so there is no malformed, forged or well-intentioned request that
+// turns on a third party's flag. A `{"id":"...","descobrivel":1}` is accepted
+// and the `id` is ignored: the effect falls on whoever sent it.
 //
-// DESLIGAR TEM DE SER TAO BARATO QUANTO LIGAR. E o mesmo POST com 0, sem
-// confirmacao e sem periodo de carencia — e, como a consulta de sugestoes le a
-// coluna a cada pedido, no instante seguinte a pessoa sumiu da sugestao de todo
-// mundo. Nao ha copia da lista de "descobriveis" em lugar nenhum para
-// envelhecer.
+// TURNING IT OFF MUST BE AS CHEAP AS TURNING IT ON. It is the same POST with
+// 0, with no confirmation and no grace period — and, since the suggestion
+// query reads the column on every request, the instant after that the person
+// vanished from everyone's suggestions. There is no copy of the "discoverable"
+// list anywhere to go stale.
 async function rotaDescobrivel(env, quem, corpo) {
   const v = corpo?.descobrivel ? 1 : 0;
   await env.DB.prepare("UPDATE pessoa SET descobrivel = ? WHERE id = ?")
@@ -290,32 +299,33 @@ async function rotaDescobrivel(env, quem, corpo) {
   return json({ ok: 1, descobrivel: v });
 }
 
-// --- Sugestoes de gente para adicionar ---------------------------------------
+// --- Suggestions of people to add --------------------------------------------
 //
-// AS DUAS FONTES, e nada alem delas. Nenhuma das duas precisa de um dado novo
-// saindo da TV:
+// THE TWO SOURCES, and nothing beyond them. Neither needs new data leaving
+// the TV:
 //
-//   (a) QUEM ELA JA SEGUE NO TRAKT e tambem usa este servico. A lista de slugs
-//       e a MESMA que `/v1/contatos/trakt` ja recebe hoje — nao e informacao
-//       nova, e o proprio Trakt a publica. A diferenca e o que se faz com ela:
-//       la vira contato na hora, aqui vira uma SUGESTAO que a pessoa aceita.
+//   (a) WHO THEY ALREADY FOLLOW ON TRAKT and also use this service. The list
+//       of slugs is the SAME one that `/v1/contatos/trakt` already receives
+//       today — it is not new information, and Trakt itself publishes it. The
+//       difference is what is done with it: there it becomes a contact right
+//       away, here it becomes a SUGGESTION that the person accepts.
 //
-//   (b) AMIGO DE UM AMIGO: um JOIN de `contato` com ele mesmo. O cliente nao
-//       manda nada para isto, e nem poderia — ele nao conhece a lista de
-//       contatos dos contatos dele, e nunca vai conhecer: o que volta daqui e
-//       "fulano, alcancavel por Gustavo", nunca a lista de amigos do Gustavo.
+//   (b) FRIEND OF A FRIEND: a JOIN of `contato` with itself. The client sends
+//       nothing for this, and could not — it does not know its contacts'
+//       contact lists, and never will: what comes back from here is "so and
+//       so, reachable through Gustavo", never Gustavo's friend list.
 //
-// O FILTRO `descobrivel = 1` VALE PARA AS DUAS. Ele podia valer so para (b) —
-// em (a) a pessoa ja segue o outro no Trakt e portanto ja sabe que ele existe.
-// Vale para as duas assim mesmo, porque a pergunta que a tela de consentimento
-// faz e "voce aceita aparecer nas sugestoes dos outros?" e uma excecao
-// silenciosa faria daquela frase uma mentira.
+// THE `descobrivel = 1` FILTER APPLIES TO BOTH. It could apply only to (b) —
+// in (a) the person already follows the other on Trakt and therefore already
+// knows they exist. It applies to both anyway, because the question the
+// consent screen asks is "do you accept appearing in other people's
+// suggestions?" and a silent exception would make that sentence a lie.
 //
-// CUSTO: (a) e um `IN (...)` sobre a chave primaria de `pessoa`, ou seja uma
-// busca por linha pedida, no maximo 200. (b) percorre os contatos DELA e, para
-// cada um, os contatos DELE — as duas pernas pela PK de `contato` — e corta em
-// SUG_MAX. Para uma roda de 20 contatos com 20 contatos cada, sao 400 linhas
-// examinadas por indice. Nao ha varredura de tabela em nenhuma das duas.
+// COST: (a) is an `IN (...)` over the primary key of `pessoa`, i.e. one lookup
+// per requested row, at most 200. (b) walks HER contacts and, for each one,
+// THEIR contacts — both legs by the PK of `contato` — and cuts at SUG_MAX. For
+// a circle of 20 contacts with 20 contacts each, that is 400 rows examined by
+// index. There is no table scan in either one.
 async function sugestoesDe(env, quem, corpo) {
   const vistos = new Set([quem.id]);
   const saida = [];
@@ -330,8 +340,9 @@ async function sugestoesDe(env, quem, corpo) {
     const r = await env.DB.prepare(
       `SELECT p.id AS id, p.nome AS nome, p.avatar AS avatar FROM pessoa p ` +
       `WHERE p.id IN (${marcas}) AND p.descobrivel = 1 ` +
-      // JA E CONTATO NAO E SUGESTAO. Sem este NOT EXISTS a aba abriria pedindo
-      // para adicionar quem ja esta na lista de contatos logo acima.
+      // ALREADY A CONTACT IS NOT A SUGGESTION. Without this NOT EXISTS the tab would
+      // open asking you to add someone who is already in the contact list right
+      // above.
       `AND NOT EXISTS (SELECT 1 FROM contato c WHERE c.a = ? AND c.b = p.id) ` +
       `ORDER BY p.nome LIMIT ?`
     ).bind(...ids, quem.id, SUG_MAX).all();
@@ -345,12 +356,13 @@ async function sugestoesDe(env, quem, corpo) {
 
   const r2 = await env.DB.prepare(
     `SELECT p.id AS id, p.nome AS nome, p.avatar AS avatar, ` +
-    // O NOME DO INTERMEDIARIO, e so ele: e o que a linha da TV mostra ("amigo
-    // de Gustavo"). MIN() porque o GROUP BY colapsa varios caminhos ate a mesma
-    // pessoa num so, e mostrar "amigo de Gustavo, Marina e mais 3" contaria a
-    // quem recebe quantos contatos em comum existem — que e informacao sobre os
-    // OUTROS dois, nao sobre ela. COALESCE/NULLIF porque quem nunca preencheu o
-    // nome no Trakt tem `nome` vazio e "amigo de" sozinho nao diz nada.
+    // THE INTERMEDIARY'S NAME, and only that: it is what the TV row shows
+    // ("friend of Gustavo"). MIN() because the GROUP BY collapses several paths
+    // to the same person into one, and showing "friend of Gustavo, Marina and 3
+    // more" would tell the recipient how many contacts in common exist — which
+    // is information about the OTHER two, not about her. COALESCE/NULLIF
+    // because someone who never filled in their name on Trakt has an empty
+    // `nome` and "friend of" alone says nothing.
     `MIN(COALESCE(NULLIF(v.nome, ''), v.id)) AS viaNome ` +
     `FROM contato c1 ` +
     `JOIN contato c2 ON c2.a = c1.b ` +
@@ -373,14 +385,14 @@ async function sugestoesDe(env, quem, corpo) {
 const rotaSugestoes = async (env, quem, corpo) =>
   json({ sugestoes: await sugestoesDe(env, quem, corpo) });
 
-// Adiciona UMA sugestao como contato.
+// Adds ONE suggestion as a contact.
 //
-// ELA RECALCULA A LISTA EM VEZ DE CONFIAR NO ID QUE CHEGOU, e e a mesma funcao
-// que desenhou a tela — nao uma segunda regra parecida. Sem isto a rota seria
-// "vincule-me a qualquer id", e quem soubesse (ou adivinhasse) o `nuvio:<sub>`
-// de alguem viraria contato dele sem passar por codigo, por Trakt, nem pelo
-// consentimento. Custa uma consulta a mais num pedido que acontece quando
-// alguem aperta OK, e nao por sondagem.
+// IT RECOMPUTES THE LIST INSTEAD OF TRUSTING THE ID THAT ARRIVED, and it is
+// the same function that drew the screen — not a second, similar rule. Without
+// this the route would be "link me to any id", and whoever knew (or guessed)
+// someone's `nuvio:<sub>` would become their contact without going through a
+// code, through Trakt, or through consent. It costs one extra query on a
+// request that happens when someone presses OK, not on a poll.
 async function rotaContatoSugerido(env, quem, corpo) {
   const alvo = limpar(corpo?.id, 96);
   if (!alvo) return erro("sem id", 400);
@@ -417,10 +429,10 @@ async function rotaEnviar(env, quem, corpo) {
   const texto = modelo === -1 ? limparTexto(corpo?.texto) : "";
   if (modelo === -1 && !texto) return erro("texto vazio", 400);
 
-  // A NOTA VEM DE QUEM MANDA, em centesimos (83 = 8,3), porque so ele tem o
-  // titulo na mao. Fora da faixa vira 0 em vez de 400: o cliente desenha "0,0"
-  // para qualquer numero que chegue, e um envio nao deve morrer por causa de um
-  // campo decorativo.
+  // THE RATING COMES FROM THE SENDER, in hundredths (83 = 8.3), because only
+  // they have the title at hand. Out of range it becomes 0 instead of 400: the
+  // client draws "0.0" for any number that arrives, and a send should not die
+  // because of a decorative field.
   const nota = Number.isFinite(corpo?.nota) ? Math.round(corpo.nota) : 0;
   const notaOk = nota >= 0 && nota <= 100 ? nota : 0;
 
@@ -441,11 +453,12 @@ async function rotaEnviar(env, quem, corpo) {
 async function rotaReceber(env, quem, url, req) {
   const desde = Math.max(0, parseInt(url.searchParams.get("desde") || "0", 10) || 0);
   const r = await env.DB.prepare(
-    // `deAvatar` sai do JOIN e nao da linha de `rec`: a foto e de QUEM MANDOU,
-    // nao da recomendacao, e copia-la para dentro de `rec` deixaria a TV
-    // mostrando a foto velha de um amigo que trocou a dele.
-    // COALESCE porque o LEFT JOIN nao acha ninguem quando a pessoa que mandou
-    // foi apagada — a linha continua valida, so fica sem nome e sem foto.
+    // `deAvatar` comes from the JOIN and not from the `rec` row: the picture
+    // belongs to WHOEVER SENT IT, not to the recommendation, and copying it
+    // into `rec` would leave the TV showing the old picture of a friend who
+    // changed theirs.
+    // COALESCE because the LEFT JOIN finds nobody when the person who sent it
+    // was deleted — the row remains valid, it just has no name and no picture.
     "SELECT r.id, r.de, COALESCE(p.nome, '') AS deNome, " +
     "COALESCE(p.avatar, '') AS deAvatar, r.criado, r.imdb, r.tipo, r.titulo, " +
     "r.poster, r.ano, r.modelo, r.texto, r.nota, r.visto " +
@@ -456,11 +469,11 @@ async function rotaReceber(env, quem, url, req) {
   const maiorId = itens.reduce((m, x) => (x.id > m ? x.id : m), desde);
   const naoVistas = itens.filter((x) => !x.visto).length;
 
-  // ETag barato: no caso comum (nada novo) a TV gasta um 304 e nenhum corpo.
-  // Ele conta ID e NAO VISTAS, e nao o conteudo: trocar a foto de perfil (ou o
-  // nome) de quem mandou nao invalida o 304, entao a cara nova so aparece na
-  // proxima recomendacao. E o preco combinado de uma sondagem por minuto por
-  // TV, e nao um esquecimento.
+  // Cheap ETag: in the common case (nothing new) the TV spends a 304 and no
+  // body. It counts IDs and UNSEEN ones, not the content: changing the profile
+  // picture (or the name) of the sender does not invalidate the 304, so the new
+  // face only appears on the next recommendation. It is the agreed price of one
+  // poll per minute per TV, not an oversight.
   const etag = `"${quem.id.length}-${maiorId}-${naoVistas}"`;
   if (req.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers: { etag } });
@@ -479,10 +492,11 @@ async function rotaVisto(env, quem, corpo) {
   return json({ ok: 1, n: r.meta?.changes || 0 });
 }
 
-// REGISTRO DE UMA SESSAO QUE MORREU (avisos.h no cliente). So chega quando a
-// pessoa aperta "Enviar registro": o app nunca manda sozinho. O texto ja vem
-// sem credencial (rede_url_publica no cliente) e e cortado aqui em 200 KB de
-// qualquer jeito; fica 30 dias e sai na limpeza diaria.
+// LOG OF A SESSION THAT DIED (avisos.h on the client). It only arrives when
+// the person presses "Enviar registro" (Send log): the app never sends it by
+// itself. The text already comes without credentials (rede_url_publica on the
+// client) and is cut here at 200 KB anyway; it is kept 30 days and goes out in
+// the daily cleanup.
 const REGISTRO_MAX = 200 * 1024;
 const REGISTRO_RETENCAO = 30 * 24 * 3600;
 async function rotaRegistro(env, quem, corpo) {
@@ -494,10 +508,11 @@ async function rotaRegistro(env, quem, corpo) {
   const res = await env.DB.prepare(
     "INSERT INTO registro (pessoa, versao, plataforma, quando, texto, criado) VALUES (?, ?, ?, ?, ?, ?)"
   ).bind(quem.id, versao, plataforma, quando, texto, agora()).run();
-  // RECIBO: a TV (avisos_enviar_diagnostico -> extrairRegistroId) so da o
-  // envio por concluido se o corpo trouxer o id da linha gravada; sem ele o
-  // registro dizia "HTTP 200 (sem recibo desta execucao)" com o envio feito.
-  // execucao_id volta ecoado para a TV casar o recibo com a execucao dela.
+  // RECEIPT: the TV (avisos_enviar_diagnostico -> extrairRegistroId) only counts
+  // the send as done if the body carries the id of the stored row; without it
+  // the log said "HTTP 200 (sem recibo desta execucao)" (HTTP 200, no receipt
+  // for this run) with the send done.
+  // execucao_id comes back echoed so the TV matches the receipt to its run.
   const recibo = { ok: 1, bytes: texto.length, registro_id: res?.meta?.last_row_id ?? null };
   const exec = String(corpo?.execucao_id ?? "").replace(/[^\w-]/g, "").slice(0, 64);
   if (exec) recibo.execucao_id = exec;
@@ -519,11 +534,11 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (rota === "/v1/saude") return json({ ok: 1, t: agora() });
 
-    // BUILD DE DIAGNOSTICO (#77, 20/09/2026): uma TV que nao chega nem ao
-    // login nao tem sessao nem Trakt para assinar o envio, e o dono pediu uma
-    // build que manda o registro sozinha. Ela vem com o token DIAG_TOKEN
-    // (segredo do worker) e so pode fazer ISTO: gravar registro sob a pessoa
-    // "diag:<marca da TV>". Nenhuma outra rota aceita esse token.
+    // DIAGNOSTIC BUILD (#77, 09/20/2026): a TV that does not even reach the
+    // login has no session or Trakt to sign the send, and the owner asked for
+    // a build that sends the log by itself. It comes with the token DIAG_TOKEN
+    // (a worker secret) and can only do THIS: store a log under the person
+    // "diag:<TV mark>". No other route accepts this token.
     if (rota === "/v1/registro" && req.method === "POST" &&
         (req.headers.get("x-nuvio-auth") || "").toLowerCase() === "diagnostico") {
       const aut = req.headers.get("authorization") || "";
@@ -535,26 +550,27 @@ export default {
       return rotaRegistro(env, { id: "diag:" + tv }, corpo);
     }
 
-    // PROXY DO XTREAM PARA A SAMSUNG (#112): sem sessao, como /v1/noticias,
-    // porque quem autentica e o painel do Xtream com a credencial que passa
-    // na url. Regras (allowlist, SSRF, sem log nem cache de credencial) e o
-    // porque da rota em xtream.js.
-    // O preflight (OPTIONS) ja e respondido acima com CORS * e content-type
-    // permitido; o cliente manda text/plain, que nem pede preflight.
+    // XTREAM PROXY FOR SAMSUNG (#112): no session, like /v1/noticias, because
+    // whoever authenticates is the Xtream panel, with the credential that
+    // travels in the url. Rules (allowlist, SSRF, no credential log or cache)
+    // and the reason for the route are in xtream.js.
+    // The preflight (OPTIONS) is already answered above with CORS * and
+    // content-type allowed; the client sends text/plain, which does not even
+    // need a preflight.
     if (rota === "/v1/xtream" && (req.method === "POST" || req.method === "GET"))
       return rotaXtream(req, url);
 
-    // TRAILER NA SAMSUNG (#136): a pergunta ao IMDb (que exige Referer) e a
-    // pagina que embute o YouTube com origem valida. Regras em trailer.js.
+    // TRAILER ON SAMSUNG (#136): the query to IMDb (which requires a Referer) and
+    // the page that embeds YouTube with a valid origin. Rules in trailer.js.
     if (rota === "/v1/trailer/imdb" && req.method === "GET") return rotaTrailerImdb(url, fetch, caches.default);
     if (rota === "/v1/trailer/yt" && req.method === "GET") return rotaTrailerYoutube(url);
 
-    // NOTICIAS DE UM TITULO (Agenda, 1.3.11). O RSS de busca do Google News
-    // nao manda CORS, e na Samsung (wgt em file://) o fetch morre antes de
-    // sair — 12 de 12 "rede falhou" no registro de 21/09. Este worker so
-    // repassa o XML com CORS, sem chave e sem sessao: a consulta e um titulo
-    // de serie, nada da pessoa. Cache de 1 h na borda; consulta limitada a
-    // 200 caracteres e so os quatro parametros que o cliente usa.
+    // NEWS FOR A TITLE (Agenda, 1.3.11). The Google News search RSS does not
+    // send CORS, and on Samsung (wgt on file://) the fetch dies before leaving
+    // — 12 of 12 "rede falhou" (network failed) in the 09/21 log. This worker
+    // only relays the XML with CORS, with no key and no session: the query is
+    // a series title, nothing about the person. 1 h cache at the edge; query
+    // limited to 200 characters and only the four parameters the client uses.
     if (rota === "/v1/noticias" && req.method === "GET") {
       const q = (url.searchParams.get("q") || "").slice(0, 200);
       if (!q) return erro("sem consulta", 400);
@@ -565,10 +581,10 @@ export default {
       const chave = new Request(alvo);
       let r = await cache.match(chave);
       if (!r) {
-        // O Google devolve 503 a rede da Cloudflare (medido no deploy de
-        // 21/09). Tenta com UA de navegador; se recusar, o Bing News tem o
-        // mesmo RSS (title/pubDate; a fonte vem como <News:Source>, que aqui
-        // vira <source> para o cliente ler um formato so).
+        // Google returns 503 to Cloudflare's network (measured on the 09/21
+        // deploy). Try with a browser UA; if it refuses, Bing News has the
+        // same RSS (title/pubDate; the source comes as <News:Source>, which here
+        // becomes <source> so the client reads a single format).
         const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36";
         let xml = null;
         try {
@@ -593,8 +609,9 @@ export default {
     const quemBruto = await quemE(req, env);
     if (!quemBruto) return erro("nao autenticado", 401);
 
-    // Corpo VAZIO e legitimo: `/v1/eu` nao tem nada a dizer alem de quem manda,
-    // e o cliente em C nao vai montar um "{}" so para agradar o parser.
+    // An EMPTY body is legitimate: `/v1/eu` has nothing to say beyond who is
+    // sending, and the C client is not going to build a "{}" just to please the
+    // parser.
     let corpo = {};
     if (req.method === "POST") {
       const cru = (await req.text()).trim();
@@ -603,7 +620,7 @@ export default {
       }
     }
 
-    // `/v1/eu` tambem e o registro: a primeira chamada de uma TV cria a pessoa.
+    // `/v1/eu` is also the registration: a TV's first call creates the person.
     if (rota === "/v1/eu" && req.method === "POST") return json(await registrar(env, quemBruto));
 
     const quem = await registrar(env, quemBruto);

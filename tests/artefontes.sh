@@ -1,8 +1,8 @@
 #!/bin/bash
-# Leitura das respostas das fontes de arte do destaque (src/artefontes.c) e a
-# escolha na busca da Apple (trailerapple.c), contra respostas REAIS gravadas
-# em tests/fixtures/arte (TMDB, Kitsu, AniList e Apple por curl em 23/09).
-# Sem rede.
+# Reading of the responses from the highlight art sources (src/artefontes.c) and the
+# choice in the Apple search (trailerapple.c), against REAL responses recorded
+# in tests/fixtures/arte (TMDB, Kitsu, AniList and Apple via curl on 23/09).
+# No network.
 #   bash tests/artefontes.sh
 set -eu
 cd "$(dirname "$0")/.."

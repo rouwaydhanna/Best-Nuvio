@@ -9,14 +9,14 @@
 
 #define TMDB "https://api.themoviedb.org/3"
 
-// Nomeada porque a ordenacao por popularidade precisa de uma variavel
-// temporaria do mesmo tipo, e struct anonima nao permite declarar outra.
+// Named because sorting by popularity needs a temporary variable of
+// the same type, and an anonymous struct doesn't allow declaring another.
 typedef struct {
   char t[120], p[80], y[8], po[160], im[16];
-  // O credito de combined_credits NAO tem imdb_id — esse campo so existe no
-  // endpoint detalhado do titulo. Sem guardar o id do TMDB e o tipo, nao havia
-  // como traduzir o credito em nada que o Cinemeta entenda, e o OK nao fazia
-  // coisa nenhuma (o `im` ficava sempre vazio).
+  // The combined_credits credit does NOT have an imdb_id — that field only exists on the
+  // title's detailed endpoint. Without keeping the TMDB id and the type, there was no
+  // way to translate the credit into anything Cinemeta understands, and OK did
+  // nothing (the `im` stayed always empty).
   long tmdb;
   char tipo[8];          // "movie" ou "tv"
   double pop;
@@ -31,7 +31,7 @@ static int  pronta, fioVivo;
 static pthread_t fio;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 
-// known_for_department vem em ingles do TMDB mesmo com language=pt-BR.
+// known_for_department comes in English from TMDB even with language=pt-BR.
 static const char *traduzArea(const char *s) {
   if (!strcmp(s, "Acting"))    return "Atua\xc3\xa7\xc3\xa3" "o";
   if (!strcmp(s, "Directing")) return "Dire\xc3\xa7\xc3\xa3" "o";
@@ -56,9 +56,9 @@ static void *buscar(void *arg) {
     return NULL;
   }
 
-  // O MESMO pedido do web (castDetailScreen.js:204): a ficha e os creditos
-  // combinados numa chamada so. Separado seriam dois pedidos para desenhar uma
-  // tela — e o segundo so serve se o primeiro deu certo.
+  // The SAME request as the web (castDetailScreen.js:204): the profile and the combined
+  // credits in a single call. Separate would be two requests to draw one
+  // screen — and the second only serves if the first succeeded.
   snprintf(url, sizeof url,
            "%s/person/%ld?api_key=%s&language=%s"
            "&append_to_response=combined_credits", TMDB, id, chave, desc_tmdb_idioma());
@@ -81,9 +81,9 @@ static void *buscar(void *arg) {
           caminho[0] == '/')
         snprintf(f, sizeof f, "https://image.tmdb.org/t/p/w342%s", caminho); }
 
-    // `combined_credits.cast` — o array vem depois da chave, e js_array acha o
-    // primeiro "cast" do documento. O objeto raiz nao tem outro "cast", entao
-    // e este.
+    // `combined_credits.cast` — the array comes after the key, and js_array finds the
+    // first "cast" in the document. The root object has no other "cast", so
+    // it's this one.
     { const char *p = js_array(corpo, NULL, "cast");
       while (p && k < PES_MAX) {
         const char *fim = js_fim(p);
@@ -109,9 +109,9 @@ static void *buscar(void *arg) {
         p = js_prox(fim);
       } }
 
-    // Por POPULARIDADE, como o web (`right.popularity - left.popularity`). A
-    // ordem que o TMDB devolve e cronologica, e com ela os trabalhos pelos
-    // quais a pessoa e conhecida ficam no fim da lista.
+    // By POPULARITY, like the web (`right.popularity - left.popularity`). The
+    // order TMDB returns is chronological, and with it the works the person is
+    // known for end up at the end of the list.
     { int i, j;
       for (i = 1; i < k; i++) {
         Credito tmp = ach[i];
@@ -154,8 +154,8 @@ void pessoa_pedir(long tmdbId, const char *nomeConhecido, const char *fotoConhec
   if (idPedido == tmdbId) { pthread_mutex_unlock(&trava); return; }
   idPedido = tmdbId;
   nCred = 0; pronta = 0; bio[0] = 0; area[0] = 0;
-  // O nome e a foto que o elenco ja tinha entram na hora, para a tela abrir
-  // com conteudo em vez de vazia enquanto a rede responde.
+  // The name and photo the cast already had go in right away, so the screen opens
+  // with content instead of empty while the network responds.
   snprintf(nomeSemente, sizeof nomeSemente, "%s", nomeConhecido ? nomeConhecido : "");
   snprintf(fotoSemente, sizeof fotoSemente, "%s", fotoConhecida ? fotoConhecida : "");
   snprintf(nome, sizeof nome, "%s", nomeSemente);

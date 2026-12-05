@@ -1,12 +1,12 @@
-// A ARTE ESCOLHIDA A MAO (#142): a tabela, o disco por perfil, o logout e a
-// PRECEDENCIA sobre a politica automatica de artehero.c.
+// HAND-PICKED ART (#142): the table, the per-profile disk, the logout and the
+// PRECEDENCE over artehero.c's automatic policy.
 //
-// Sem SDL, sem GL e sem rede: arteescolha.c so fala com dados.c, e artehero.c
-// recebe a tabela pelas funcoes registradas (artehero_definir_escolha), do
-// mesmo jeito que o main registra.
+// No SDL, no GL and no network: arteescolha.c only talks to dados.c, and artehero.c
+// receives the table through the registered functions (artehero_definir_escolha), in the
+// same way main registers them.
 //
-// ONDE ELE ESCREVE: so em NUVIO_DADOS, e ele confere antes de gravar — sem
-// isto o teste escreveria no ~/.nuvio de quem o roda.
+// WHERE IT WRITES: only in NUVIO_DADOS, and it checks before writing — without
+// this the test would write to the ~/.nuvio of whoever runs it.
 //
 //   bash tests/arteescolha.sh
 #include "arteescolha.h"
@@ -23,7 +23,7 @@ static int falhas;
   if (!x_ || !y_ || strcmp(x_, y_)) { printf("FALHOU %s:%d  \"%s\" != \"%s\"\n", __FILE__, __LINE__, \
     x_ ? x_ : "(null)", y_ ? y_ : "(null)"); falhas++; } } while (0)
 
-// tex_falhou de mentira: a url que esta aqui "deu 404".
+// fake tex_falhou: the url that is here "returned 404".
 static char morta[512];
 static int falhouDeMentira(const char *u) { return morta[0] && u && !strcmp(u, morta); }
 
@@ -63,18 +63,18 @@ static void tabela(void) {
   CONFERE(arteesc_fundo("tt0133093") == NULL);
   CONFERE(arteesc_definir_fundo("tt0133093", "https://image.tmdb.org/t/p/w1280/escolhido.jpg"));
   IGUAL(arteesc_fundo("tt0133093"), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
-  CONFERE(arteesc_logo("tt0133093") == NULL);          // so o fundo foi escolhido
-  // A MESMA escolha de novo nao muda nada (e nao grava).
+  CONFERE(arteesc_logo("tt0133093") == NULL);          // only the background was chosen
+  // The SAME choice again changes nothing (and does not write).
   CONFERE(!arteesc_definir_fundo("tt0133093", "https://image.tmdb.org/t/p/w1280/escolhido.jpg"));
-  // Episodio acha a escolha da serie.
+  // An episode finds the series' choice.
   CONFERE(arteesc_definir_logo("tt0903747", "https://image.tmdb.org/t/p/w500/logoSerie.png"));
   IGUAL(arteesc_logo("tt0903747:5:14"), "https://image.tmdb.org/t/p/w500/logoSerie.png");
   CONFERE(arteesc_n() == 2);
-  // Url estranha nao entra (linha estragada nao vira pedido de textura).
+  // A strange url does not get in (a corrupted line does not become a texture request).
   CONFERE(!arteesc_definir_fundo("tt1", "javascript:alert(1)"));
   CONFERE(!arteesc_definir_fundo("tt1", "https://nuvio.invalid/arte/fanart/full/tt1/m/1"));
   CONFERE(arteesc_n() == 2);
-  // AUTOMATICO apaga a escolha; com as duas vazias a linha sai.
+  // AUTOMATIC erases the choice; with both empty the line goes away.
   CONFERE(arteesc_definir_logo("tt0903747", NULL));
   CONFERE(arteesc_logo("tt0903747") == NULL);
   CONFERE(arteesc_n() == 1);
@@ -85,17 +85,17 @@ static void tabela(void) {
 }
 
 static void perfis(void) {
-  // PERFIL 2 NAO VE A ESCOLHA DO PERFIL 1.
+  // PROFILE 2 DOES NOT SEE PROFILE 1'S CHOICE.
   arteesc_definir_perfil(2);
   CONFERE(arteesc_fundo("tt0133093") == NULL);
   CONFERE(arteesc_definir_fundo("tt0133093", "https://image.tmdb.org/t/p/w1280/doFilho.jpg"));
-  // Voltar ao 1 RELE DO DISCO (arranque frio da tabela).
+  // Going back to 1 RE-READS FROM DISK (cold start of the table).
   arteesc_definir_perfil(1);
   IGUAL(arteesc_fundo("tt0133093"), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
   IGUAL(arteesc_logo("tt0133093"), "https://images.metahub.space/logo/medium/tt0133093/img");
   arteesc_definir_perfil(2);
   IGUAL(arteesc_fundo("tt0133093"), "https://image.tmdb.org/t/p/w1280/doFilho.jpg");
-  // Linha estragada no arquivo nao derruba a leitura das outras.
+  // A corrupted line in the file does not bring down the reading of the others.
   CONFERE(dados_gravar("arte-escolhida-p3.txt",
     "# nuvio arte v1\n"
     "tt1\tlixo sem protocolo\t\n"
@@ -122,7 +122,7 @@ static void cheia(void) {
     snprintf(id, sizeof id, "tt%07d", i);
     CONFERE(arteesc_fundo(id) != NULL);
   }
-  // A 161a toma o lugar da MAIS ANTIGA (tt0000000).
+  // The 161st takes the place of the OLDEST (tt0000000).
   CONFERE(arteesc_definir_fundo("tt9999999", "https://image.tmdb.org/t/p/w1280/nova.jpg"));
   CONFERE(arteesc_n() == ARTEESC_MAX);
   CONFERE(arteesc_fundo("tt0000000") == NULL);
@@ -137,21 +137,21 @@ static void precedencia(void) {
   artehero_definir_falhou(falhouDeMentira);
   artehero_definir_escolha(arteesc_fundo, arteesc_logo);
   artehero_qualidade(1);
-  // SEM ESCOLHA: a regra de sempre (a foto do catalogo).
+  // NO CHOICE: the usual rule (the catalog's photo).
   IGUAL(artehero_url_destaque(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/catalogo.jpg");
   CONFERE(artehero_url_escolhida(&it) == NULL);
   CONFERE(artehero_logo_escolhido(&it) == NULL);
 
   CONFERE(arteesc_definir_fundo("tt0133093", "https://image.tmdb.org/t/p/w1280/escolhido.jpg"));
   CONFERE(arteesc_definir_logo("tt0133093", "https://image.tmdb.org/t/p/w500/logoEsc.png"));
-  // A ESCOLHA VENCE em todo lugar de tela cheia, qualquer que seja o ajuste.
+  // THE CHOICE WINS everywhere on a full screen, whatever the setting.
   IGUAL(artehero_url_destaque(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
   IGUAL(artehero_url_destaque(&it, ARTEHERO_METAHUB, 0), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
   IGUAL(artehero_url_destaque(&it, ARTEHERO_TMDB, 1), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
   IGUAL(artehero_url(&it), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
-  // O CARD NAO MUDA: a escolha e de tela cheia.
+  // THE CARD DOES NOT CHANGE: the choice is for full screen.
   IGUAL(artehero_url_card_fonte(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/catalogo.jpg");
-  // Tamanho pela qualidade: baixa w780, alta original (so na LG).
+  // Size by quality: low w780, high original (only on LG).
   artehero_qualidade(0);
   IGUAL(artehero_url_escolhida(&it), "https://image.tmdb.org/t/p/w780/escolhido.jpg");
   artehero_qualidade(2);
@@ -161,39 +161,39 @@ static void precedencia(void) {
   IGUAL(artehero_url_escolhida(&it), "https://image.tmdb.org/t/p/original/escolhido.jpg");
 #endif
   artehero_qualidade(1);
-  // O LOGO escolhido, no tamanho unico de artehero_url_logo (w1280 no padrao),
-  // na sessao do detalhe, na observacao do hero e no card aberto.
+  // The chosen LOGO, at the single size of artehero_url_logo (w1280 by default),
+  // in the detail session, in the hero's observation and in the open card.
   IGUAL(artehero_logo_escolhido(&it), "https://image.tmdb.org/t/p/w1280/logoEsc.png");
   artehero_logo_sessao_iniciar(&it);
   IGUAL(artehero_logo_sessao(&it), "https://image.tmdb.org/t/p/w1280/logoEsc.png");
   IGUAL(artehero_logo_sessao_observar(&it), "https://image.tmdb.org/t/p/w1280/logoEsc.png");
   IGUAL(artehero_logo_sessao_larg(&it, 300.0f), "https://image.tmdb.org/t/p/w1280/logoEsc.png");
-  // EPISODIO de Continuar assistindo acha a escolha da serie/filme pelo id.
+  // A Continue Watching EPISODE finds the series/movie choice by id.
   ep = it;
   snprintf(ep.imdb, sizeof ep.imdb, "tt0133093:1:2");
   ep.temporada = 1; ep.episodio = 2;
   IGUAL(artehero_url_escolhida(&ep), "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
-  // SUSPENSA (a miniatura "Automatico" da tela de escolha): a regra volta.
+  // SUSPENDED (the "Automatico" thumbnail on the choice screen): the rule comes back.
   artehero_escolha_suspender(1);
   IGUAL(artehero_url_destaque(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/catalogo.jpg");
   CONFERE(artehero_logo_escolhido(&it) == NULL);
   artehero_escolha_suspender(0);
-  // ESCOLHA QUE DEU 404 nao prende a tela: vale a regra, e o disco fica.
+  // A CHOICE THAT RETURNED 404 does not trap the screen: the rule applies, and the disk stays.
   snprintf(morta, sizeof morta, "https://image.tmdb.org/t/p/w1280/escolhido.jpg");
   IGUAL(artehero_url_destaque(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/catalogo.jpg");
   CONFERE(arteesc_fundo("tt0133093") != NULL);
   morta[0] = 0;
-  // AUTOMATICO pela tela: a escolha sai e a regra volta.
+  // AUTOMATIC via the screen: the choice goes away and the rule comes back.
   CONFERE(arteesc_definir_fundo("tt0133093", NULL));
   IGUAL(artehero_url_destaque(&it, ARTEHERO_AUTO, 0), "https://image.tmdb.org/t/p/w1280/catalogo.jpg");
-  // Item sem imdb, com id do TMDB: a chave e "tmdb:m<id>".
+  // Item without imdb, with a TMDB id: the key is "tmdb:m<id>".
   { CatItem t = filme(); char k[64];
     t.imdb[0] = 0; t.tmdb = 603;
     artehero_id_escolha(&t, k, sizeof k);
     IGUAL(k, "tmdb:m603");
     CONFERE(arteesc_definir_fundo(k, "https://image.tmdb.org/t/p/w1280/pelotmdb.jpg"));
     IGUAL(artehero_url_escolhida(&t), "https://image.tmdb.org/t/p/w1280/pelotmdb.jpg"); }
-  // Sem registro (o teste do artehero roda assim): nada muda.
+  // With no registration (the artehero test runs this way): nothing changes.
   artehero_definir_escolha(NULL, NULL);
   CONFERE(artehero_url_escolhida(&it) == NULL);
   (void)u;

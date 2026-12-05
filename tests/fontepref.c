@@ -1,21 +1,21 @@
-// A FONTE LEMBRADA: assinatura, casamento entre episodios, disco e perfil.
+// THE REMEMBERED SOURCE: signature, matching across episodes, disk and profile.
 //
 //   bash tests/fontepref.sh
 //
-// Cobre os issues #56 (o episodio seguinte tem de continuar na mesma fonte) e
-// #57 (Retomar nao pode abrir a folha de fontes quando ja ha uma escolha), e a
-// camada que veio depois deles: o `behaviorHints.bingeGroup` que o addon
-// declara, a ordem entre ele e a assinatura de audio, e o vencimento.
+// Covers issues #56 (the next episode must stay on the same source) and
+// #57 (Resume must not open the sources sheet when there is already a choice), and the
+// layer that came after them: the `behaviorHints.bingeGroup` that the addon
+// declares, the order between it and the audio signature, and expiry.
 //
-// Inclui o .c de proposito, como tests/atualizacao.c e tests/recomenda.c:
-// normalizar(), tokenEm() e a tabela sao estaticas, e o teste tambem precisa
-// forcar um ARRANQUE FRIO (`carregado = 0`), que e a unica forma honesta de
-// provar que a escolha volta do disco e nao da memoria. O .sh compila tudo
-// MENOS src/fontepref.c.
+// It includes the .c on purpose, like tests/atualizacao.c and tests/recomenda.c:
+// normalizar(), tokenEm() and the table are static, and the test also needs to
+// force a COLD START (`carregado = 0`), which is the only honest way to
+// prove the choice comes back from disk and not from memory. The .sh compiles everything
+// EXCEPT src/fontepref.c.
 //
-// ONDE ELE ESCREVE: exclusivamente em NUVIO_DADOS, e ele CONFERE isso antes de
-// qualquer escrita. Sem essa conferencia o teste grava fontepref-p1.txt dentro
-// do ~/.nuvio de quem o roda. Ja aconteceu neste repositorio.
+// WHERE IT WRITES: exclusively to NUVIO_DADOS, and it CHECKS this before
+// any write. Without that check the test writes fontepref-p1.txt inside the
+// ~/.nuvio of whoever runs it. That has already happened in this repository.
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -29,12 +29,12 @@ static int falhas;
     if (cond) { printf("ok    "); } else { printf("FALHA "); falhas++; } \
     printf(__VA_ARGS__); printf("\n"); } while (0)
 
-// --- fontes de mentira -------------------------------------------------------
+// --- fake sources ------------------------------------------------------------
 //
-// Os textos imitam o que os addons mandam de verdade: o Torrentio poe as
-// bandeiras no `title` (que vira `descricao`) e o nome do arquivo junto; o
-// AIOStreams escreve "Dual Audio" por extenso. O NOME DO ARQUIVO MUDA DE
-// EPISODIO PARA EPISODIO — e esse o ponto do teste inteiro.
+// The texts imitate what the addons really send: Torrentio puts the flags
+// in the `title` (which becomes `descricao`) along with the file name;
+// AIOStreams writes "Dual Audio" in full. THE FILE NAME CHANGES FROM
+// EPISODE TO EPISODE — and that is the whole point of the test.
 static void fonte(Stream *s, const char *provedor, const char *rotulo,
                   const char *descricao, const char *url, int altura,
                   int mp4, int dv) {
@@ -48,9 +48,9 @@ static void fonte(Stream *s, const char *provedor, const char *rotulo,
   s->dolbyVision = dv;
 }
 
-// A mesma coisa, mais o campo que o addon declara. Separada de `fonte` de
-// proposito: as listas das secoes 1 a 7 NAO tem bingeGroup nenhum, e e assim
-// que se prova que tudo que existia antes continua funcionando sem o campo.
+// The same thing, plus the field the addon declares. Kept separate from `fonte` on
+// purpose: the lists in sections 1 to 7 have NO bingeGroup at all, and that is how
+// we prove that everything that existed before keeps working without the field.
 static void fonteBinge(Stream *s, const char *provedor, const char *rotulo,
                        const char *descricao, const char *url, int altura,
                        const char *binge) {
@@ -58,55 +58,55 @@ static void fonteBinge(Stream *s, const char *provedor, const char *rotulo,
   snprintf(s->bingeGroup, sizeof s->bingeGroup, "%s", binge);
 }
 
-// A RESPOSTA DE UM ADDON, com behaviorHints.
+// AN ADDON'S RESPONSE, with behaviorHints.
 //
-// DE ONDE VEM ESTE FORMATO: nao ha, nesta maquina, nenhuma resposta de addon
-// gravada com bingeGroup dentro — nem no repositorio, nem nos .wgt/.ipk, nem
-// no NuvioWeb-0.3.38-beta (o unico bingeGroup por la esta em codigo JS e num
-// mock de teste, scripts/test-plugin-system.mjs). O formato aqui e DEDUZIDO do
-// leitor do app web (streamAutoPlaySelector.js:94, que le
-// stream.behaviorHints.bingeGroup) e da convencao do Stremio. O que o teste
-// prova e o LEITOR, nao o formato.
+// WHERE THIS FORMAT COMES FROM: there is, on this machine, no addon response
+// recorded with a bingeGroup in it — not in the repository, not in the .wgt/.ipk, nor
+// in NuvioWeb-0.3.38-beta (the only bingeGroup there is in JS code and in a
+// test mock, scripts/test-plugin-system.mjs). The format here is DEDUCED from the
+// web app's reader (streamAutoPlaySelector.js:94, which reads
+// stream.behaviorHints.bingeGroup) and from the Stremio convention. What the test
+// proves is the READER, not the format.
 static const char *JSON_BINGE =
   "{\"streams\":["
-    /* 0: o caso normal. filename e proxyHeaders convivem com bingeGroup. */
+    /* 0: the normal case. filename and proxyHeaders coexist with bingeGroup. */
     "{\"name\":\"Torrentio\\n1080p\","
      "\"title\":\"Serie.S01E01.1080p.DUBLADO.mkv\","
      "\"url\":\"https://exemplo.invalido/dub/1.mkv\","
      "\"behaviorHints\":{\"filename\":\"Serie.S01E01.1080p.DUBLADO.mkv\","
        "\"bingeGroup\":\"torrentio|1080p|dublado\","
        "\"proxyHeaders\":{\"request\":{\"Referer\":\"https://exemplo.invalido\"}}}},"
-    /* 1: SEM behaviorHints nenhum. O bingeGroup do 2 vem logo depois no
-       texto — e o que a guarda `bh < fim` impede de ser herdado. */
+    /* 1: NO behaviorHints at all. The bingeGroup of 2 comes right after in the
+       text — and it is what the `bh < fim` guard prevents from being inherited. */
     "{\"name\":\"Torrentio\\n4k\",\"title\":\"Serie.S01E01.2160p.WEB-DL.mp4\","
      "\"url\":\"https://exemplo.invalido/4k/1.mp4\"},"
-    /* 2: so o bingeGroup dentro do behaviorHints. */
+    /* 2: only the bingeGroup inside behaviorHints. */
     "{\"name\":\"AIOStreams\\n1080p\",\"title\":\"Dual Audio\","
      "\"url\":\"https://exemplo.invalido/dual/1.mkv\","
      "\"behaviorHints\":{\"bingeGroup\":\"aiostreams|realdebrid|1080p\"}},"
-    /* 3: bingeGroup NULO. pluginManager.js:341 emite exatamente isso, entao
-       nao e caso inventado: tem de virar campo vazio, nao a palavra "null". */
+    /* 3: NULL bingeGroup. pluginManager.js:341 emits exactly this, so
+       it is not an invented case: it must become an empty field, not the word "null". */
     "{\"name\":\"Comet\",\"title\":\"Serie.S01E01.720p.mkv\","
      "\"url\":\"https://exemplo.invalido/sd/1.mkv\","
      "\"behaviorHints\":{\"bingeGroup\":null}},"
-    /* 4: SINTETICO, e assumido como tal — nenhum addon real escreve um
-       cabecalho chamado bingeGroup. Esta aqui porque e o unico jeito de provar
-       que a leitura e de PROFUNDIDADE 1 dentro de behaviorHints: uma busca
-       solta devolveria "NAO-E-ESTE". */
+    /* 4: SYNTHETIC, and admitted as such — no real addon writes a
+       header called bingeGroup. It is here because it is the only way to prove
+       that the read is DEPTH 1 inside behaviorHints: a loose search
+       would return "NAO-E-ESTE". */
     "{\"name\":\"MediaFusion\",\"title\":\"Serie.S01E01.1080p.mkv\","
      "\"url\":\"https://exemplo.invalido/mf/1.mkv\","
      "\"behaviorHints\":{\"proxyHeaders\":{\"request\":{\"bingeGroup\":\"NAO-E-ESTE\"}},"
        "\"bingeGroup\":\"mediafusion|pt|1080p\"}}"
   "]}";
 
-// A lista de um episodio. `ep` entra no nome do arquivo e na url, que e
-// exatamente o que muda entre um episodio e o seguinte.
+// The list for one episode. `ep` goes into the file name and the url, which is
+// exactly what changes between one episode and the next.
 //
-//   0  Torrentio 4K DV MP4, sem marca de idioma   <- a que a pontuacao escolhe
-//   1  Torrentio 1080p legendado (EN)
+//   0  Torrentio 4K DV MP4, no language mark   <- the one the scoring picks
+//   1  Torrentio 1080p subtitled (EN)
 //   2  AIOStreams 1080p Dual Audio
-//   3  Torrentio 1080p DUBLADO, bandeira do Brasil  <- a que a pessoa escolhe
-//   4  Outro Addon 720p
+//   3  Torrentio 1080p DUBBED, Brazil flag  <- the one the person picks
+//   4  Other Addon 720p
 static int listaDoEpisodio(Stream *v, int ep, int comDublado) {
   char d[300], u[200];
   int n = 0;
@@ -134,8 +134,8 @@ static int listaDoEpisodio(Stream *v, int ep, int comDublado) {
   return n;
 }
 
-// Arranque frio: e o que acontece quando a TV e desligada. A tabela em memoria
-// some e a proxima consulta tem de ir ao disco.
+// Cold start: it is what happens when the TV is turned off. The in-memory table
+// is gone and the next query has to go to disk.
 static void reiniciar(void) { nTab = 0; carregado = 0; }
 
 static int arquivoExiste(const char *dir, const char *nome) {
@@ -153,7 +153,7 @@ int main(void) {
   int n, k, auto1;
   char t[FONTEPREF_TRILHA];
 
-  // A TRAVA, antes de tudo. Ver o cabecalho.
+  // THE LOCK, before anything else. See the header.
   if (!dir || !dir[0]) {
     printf("fontepref: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
     return 2;
@@ -166,17 +166,17 @@ int main(void) {
   }
   printf("fontepref: escrevendo em %s\n", dados_dir());
 
-  // ------------------------------------------ 0. o campo que o addon declara
-  // O LEITOR, antes de tudo: sem ele nao ha camada 1 nenhuma. Ver a nota em
-  // JSON_BINGE sobre de onde o formato veio.
+  // ------------------------------------------ 0. the field the addon declares
+  // THE READER, before anything else: without it there is no layer 1 at all. See the note on
+  // JSON_BINGE about where the format came from.
   { Stream *w = NULL;
     int nb = stream_extrair(JSON_BINGE, "Fixture", &w);
     CONFERE(nb == 5, "as cinco fontes do fixture entraram (%d)", nb);
     if (nb == 5) {
       CONFERE(!strcmp(w[0].bingeGroup, "torrentio|1080p|dublado"),
               "bingeGroup lido de dentro de behaviorHints: \"%s\"", w[0].bingeGroup);
-      // A GUARDA `bh < fim`. Sem ela, strstr acha o behaviorHints da fonte
-      // SEGUINTE e esta fonte sai com o bingeGroup de outra — calada.
+      // THE `bh < fim` GUARD. Without it, strstr finds the NEXT source's
+      // behaviorHints and this source comes out with another one's bingeGroup — silently.
       CONFERE(!w[1].bingeGroup[0],
               "fonte sem behaviorHints NAO herda o da seguinte: \"%s\"", w[1].bingeGroup);
       CONFERE(!strcmp(w[2].bingeGroup, "aiostreams|realdebrid|1080p"),
@@ -187,8 +187,8 @@ int main(void) {
       CONFERE(!strcmp(w[4].bingeGroup, "mediafusion|pt|1080p"),
               "a leitura e de profundidade 1: proxyHeaders nao vence: \"%s\"",
               w[4].bingeGroup);
-      // O que ja se lia continua lido: o campo novo nao pode ter deslocado
-      // nada do que stream_parse.c ja extraia do mesmo objeto.
+      // What was already read is still read: the new field must not have shifted
+      // anything stream_parse.c already extracted from the same object.
       CONFERE(!strcmp(w[0].arquivo, "Serie.S01E01.1080p.DUBLADO.mkv"),
               "behaviorHints.filename continua lido: \"%s\"", w[0].arquivo);
       CONFERE(w[1].altura == 2160, "a altura continua saindo do texto (%d)", w[1].altura);
@@ -202,9 +202,9 @@ int main(void) {
   fontepref_trilha(&v[0], t, sizeof t);
   CONFERE(!strcmp(t, "BR+DUB"), "bandeira e palavra viram uma assinatura so: \"%s\"", t);
 
-  // MESMA FONTE, OUTRA ORDEM E COM ACENTO: a assinatura nao pode mudar. Sem a
-  // ordenacao e sem normalizar(), o mesmo grupo escrevendo "Dublado 🇧🇷" no
-  // episodio seguinte geraria outra chave e o casamento morreria em silencio.
+  // SAME SOURCE, OTHER ORDER AND WITH ACCENT: the signature must not change. Without
+  // the sorting and without normalizar(), the same group writing "Dublado 🇧🇷" in the
+  // next episode would generate another key and the match would die silently.
   fonte(&v[1], "Torrentio", "Torrentio\n1080p",
         "Serie.S01E04.1080p.DUBLADO.mkv\nDUBLAGEM \xf0\x9f\x87\xa7\xf0\x9f\x87\xb7",
         "https://x.invalido/b", 1080, 0, 0);
@@ -221,8 +221,8 @@ int main(void) {
   fontepref_trilha(&v[3], t, sizeof t);
   CONFERE(!t[0], "fonte sem marca de idioma tem assinatura vazia: \"%s\"", t);
 
-  // "Dubai" nao e dublagem e "Legacy" nao e legenda: a fronteira de token e o
-  // que separa os dois, e ela ja custou caro em stream_parse.c.
+  // "Dubai" is not dubbing and "Legacy" is not subtitles: the token boundary is
+  // what separates the two, and it has already cost dearly in stream_parse.c.
   fonte(&v[4], "Torrentio", "Dubai.Legacy.2024.1080p", "Dubai Legacy",
         "https://x.invalido/e", 1080, 0, 0);
   fontepref_trilha(&v[4], t, sizeof t);
@@ -239,9 +239,9 @@ int main(void) {
           "sem preferencia, fontepref_escolher devolve -1");
   CONFERE(!fontepref_tem("tt1000001"), "sem preferencia, fontepref_tem e 0");
 
-  // ------------------------------------------- 2. a lembrada e preferida depois
-  // A pessoa abre a folha e escolhe a DUBLADA (indice 3), que a pontuacao
-  // nunca escolheria.
+  // ------------------------------------------- 2. the remembered one is preferred afterwards
+  // The person opens the sheet and picks the DUBBED one (index 3), which the scoring
+  // would never pick.
   CONFERE(fontepref_guardar("tt1000001:1:1", stream_item(3)) == 1,
           "a escolha manual e guardada");
   CONFERE(fontepref_tem("tt1000001:1:9"),
@@ -257,22 +257,22 @@ int main(void) {
   CONFERE(strstr(stream_item(k)->url, "/dub/") != NULL,
           "e a fonte reencontrada e mesmo a dublada: %s", stream_item(k)->url);
 
-  // MESMO PROVEDOR, OUTRO AUDIO, NAO SERVE. A fonte 1 tambem e "Torrentio
-  // 1080p"; casar so pelo provedor devolveria a legendada — que e a queixa do
-  // issue #56, nao a solucao dele.
+  // SAME PROVIDER, OTHER AUDIO, DOES NOT QUALIFY. Source 1 is also "Torrentio
+  // 1080p"; matching by provider alone would return the subtitled one — which is the
+  // complaint in issue #56, not its solution.
   CONFERE(k != 1, "casar por provedor sozinho nao pode devolver a legendada");
 
-  // ---------------------------- 2b. MESMA MARCA E UMA A MAIS: ainda e a mesma
-  // O episodio seguinte vem "BR DUB 5.1 Dual" no mesmo addon: a trilha de hoje
-  // ("BR+DUAL+DUB") CONTEM a lembrada ("BR+DUB"). Casar aqui e o que evita a
-  // folha reabrir em Retomar com "escolher a fonte" ligado (rawldon, #72).
+  // ---------------------------- 2b. SAME MARK PLUS ONE MORE: still the same
+  // The next episode comes as "BR DUB 5.1 Dual" on the same addon: today's track
+  // ("BR+DUAL+DUB") CONTAINS the remembered one ("BR+DUB"). Matching here is what keeps
+  // the sheet from reopening on Resume with "choose the source" on (rawldon, #72).
   n = listaDoEpisodio(v, 2, 1);
   snprintf(v[3].descricao, sizeof v[3].descricao,
            "Serie.S01E02.1080p.DUBLADO.DUAL.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado Dual Audio");
   stream_definir_lista(v, n);
   k = fontepref_escolher("tt1000001:1:2");
   CONFERE(k == 3, "trilha de hoje que contem a lembrada casa (%d)", k);
-  // E COM UMA MARCA A MENOS, NAO: "Dual Audio" sozinho nao promete o DUB.
+  // AND WITH ONE MARK FEWER, NO: "Dual Audio" alone does not promise the DUB.
   n = listaDoEpisodio(v, 2, 1);
   snprintf(v[3].descricao, sizeof v[3].descricao, "Serie.S01E02.1080p.DUAL.mkv\nDual Audio");
   stream_definir_lista(v, n);
@@ -301,8 +301,8 @@ int main(void) {
     CONFERE(f && !strcmp(f->provedor, "Torrentio"), "provedor lido do disco");
     CONFERE(f && !strcmp(f->trilha, "BR+DUB"), "trilha lida do disco: \"%s\"",
             f ? f->trilha : "(nulo)");
-    // O rotulo do Torrentio traz um \n de verdade. Se ele fosse gravado cru, a
-    // linha do arquivo viraria duas e a leitura seguinte perderia a tabela.
+    // Torrentio's label carries a real \n. If it were written raw, the
+    // file's line would become two and the next read would lose the table.
     CONFERE(f && !strchr(f->rotulo, '\n'), "o rotulo gravado nao tem quebra de linha"); }
 
   // -------------------------------------------- 5. outro perfil nao herda
@@ -310,7 +310,7 @@ int main(void) {
   CONFERE(!fontepref_tem("tt1000001"), "o perfil 2 nao herda a escolha do perfil 1");
   CONFERE(fontepref_escolher("tt1000001:1:4") == -1,
           "e por isso o perfil 2 segue o automatico");
-  // O perfil 2 escolhe OUTRA fonte no MESMO titulo.
+  // Profile 2 picks ANOTHER source on the SAME title.
   CONFERE(fontepref_guardar("tt1000001", stream_item(2)) == 1,
           "o perfil 2 guarda a escolha dele");
   k = fontepref_escolher("tt1000001");
@@ -321,9 +321,9 @@ int main(void) {
   k = fontepref_escolher("tt1000001");
   CONFERE(k == 3, "de volta ao perfil 1, a escolha dele esta intacta (%d)", k);
 
-  // ------------------------------------------------- 6. o indice preferido
-  // stream_preferir guarda um indice DA LISTA CORRENTE. Uma lista nova tem de
-  // zerar: o mesmo indice apontaria para outra fonte no episodio seguinte.
+  // ------------------------------------------------- 6. the preferred index
+  // stream_preferir stores an index INTO THE CURRENT LIST. A new list must
+  // reset it: the same index would point to another source in the next episode.
   stream_preferir(k);
   CONFERE(stream_preferida() == k, "stream_preferir guarda o indice");
   n = listaDoEpisodio(v, 5, 1);
@@ -332,11 +332,11 @@ int main(void) {
   stream_preferir(99);
   CONFERE(stream_preferida() == -1, "indice fora da lista e recusado");
 
-  // ------------------------------- 7. bingeGroup igual vence a heuristica
-  // A CAMADA 1. A pessoa escolhe uma fonte que declara bingeGroup; no episodio
-  // seguinte a MESMA fonte chega com outro provedor no cadastro de addons e
-  // SEM marca de idioma nenhuma no texto — a heuristica de audio nao teria
-  // como reencontra-la. O bingeGroup tem.
+  // ------------------------------- 7. equal bingeGroup beats the heuristic
+  // LAYER 1. The person picks a source that declares bingeGroup; in the next
+  // episode the SAME source arrives with another provider in the addon registry and
+  // WITH NO language mark at all in the text — the audio heuristic would have
+  // no way to find it again. The bingeGroup does.
   fontepref_definir_perfil(3);
   fonte(&v[0], "Torrentio", "Torrentio\n4k", "Serie.S02E01.2160p.WEB-DL.DV.mp4",
         "https://exemplo.invalido/4k/1.mp4", 2160, 1, 1);
@@ -355,8 +355,8 @@ int main(void) {
     CONFERE(f && !strcmp(f->bingeGroup, "torrentio|1080p|dub"),
             "e o bingeGroup foi junto: \"%s\"", f ? f->bingeGroup : "(nulo)"); }
 
-  // EPISODIO SEGUINTE. A fonte lembrada agora vem por OUTRO provedor e sem
-  // nenhuma palavra de idioma: so o bingeGroup a identifica.
+  // NEXT EPISODE. The remembered source now comes from ANOTHER provider and with
+  // no language word at all: only the bingeGroup identifies it.
   fonte(&v[0], "Torrentio", "Torrentio\n4k", "Serie.S02E02.2160p.WEB-DL.DV.mp4",
         "https://exemplo.invalido/4k/2.mp4", 2160, 1, 1);
   fonteBinge(&v[1], "Outro Addon", "Outro Addon 1080p", "Serie.S02E02.1080p.mkv",
@@ -377,8 +377,8 @@ int main(void) {
   CONFERE(k != stream_automatico(), "e nao e a que a pontuacao escolheria (%d)",
           stream_automatico());
 
-  // O CAMPO NOVO TEM DE SOBREVIVER AO DISCO. Ele entrou no FIM da linha, e uma
-  // coluna a mais so vale se voltar inteira depois de a TV desligar.
+  // THE NEW FIELD MUST SURVIVE THE DISK. It went at the END of the line, and
+  // an extra column is only worth it if it comes back whole after the TV is turned off.
   reiniciar();
   { const FontePref *f = fontepref_do_titulo("tt1000003");
     CONFERE(f && !strcmp(f->bingeGroup, "torrentio|1080p|dub"),
@@ -391,9 +391,9 @@ int main(void) {
   k = fontepref_escolher("tt1000003:2:2");
   CONFERE(k == 1, "e depois do arranque frio o bingeGroup ainda casa (%d)", k);
 
-  // ARQUIVO DA 1.0.55, com SEIS campos e sem a coluna nova. Ele tem de ser
-  // lido inteiro: se o bingeGroup tivesse entrado ANTES do rotulo, o rotulo
-  // desta linha pousaria dentro do bingeGroup e casaria com nada.
+  // 1.0.55 FILE, with SIX fields and without the new column. It must be
+  // read in full: if the bingeGroup had gone BEFORE the label, this line's label
+  // would land inside the bingeGroup and match nothing.
   { char c[700];
     FILE *g;
     snprintf(c, sizeof c, "%s/fontepref-p5.txt", dir);
@@ -419,10 +419,10 @@ int main(void) {
               f ? f->bingeGroup : "(nulo)"); } }
   fontepref_definir_perfil(3);
 
-  // ------------------------- 8. bingeGroup que mudou cai na heuristica
-  // O addon trocou o rotulo de agrupamento (versao nova, outro servico de
-  // debrid) sem trocar de fonte. A camada 1 erra o alvo e a camada 2 — a
-  // assinatura de audio da 1.0.55 — tem de pegar.
+  // ------------------------- 8. bingeGroup that changed falls back to the heuristic
+  // The addon changed the grouping label (new version, another debrid
+  // service) without changing the source. Layer 1 misses the target and layer 2 — the
+  // 1.0.55 audio signature — has to catch it.
   fonte(&v[0], "Torrentio", "Torrentio\n4k", "Serie.S02E03.2160p.WEB-DL.DV.mp4",
         "https://exemplo.invalido/4k/3.mp4", 2160, 1, 1);
   fonteBinge(&v[1], "Torrentio", "Torrentio\n1080p",
@@ -441,10 +441,10 @@ int main(void) {
   CONFERE(k >= 0 && strstr(stream_item(k)->url, "/dub/") != NULL,
           "e e mesmo a dublada: %s", k >= 0 ? stream_item(k)->url : "(nenhuma)");
 
-  // -------------------- 9. lista sem o campo se comporta como na 1.0.55
-  // Preferencia guardada de uma fonte SEM bingeGroup, lista SEM bingeGroup: a
-  // camada 1 tem de ficar inerte e o resultado tem de ser exatamente o da
-  // versao anterior.
+  // -------------------- 9. list without the field behaves as in 1.0.55
+  // Stored preference of a source WITHOUT bingeGroup, list WITHOUT bingeGroup:
+  // layer 1 must stay inert and the result must be exactly that of the
+  // previous version.
   fontepref_definir_perfil(4);
   n = listaDoEpisodio(v, 8, 1);
   stream_definir_lista(v, n);
@@ -461,48 +461,48 @@ int main(void) {
   k = fontepref_escolher("tt1000004:1:9");
   CONFERE(k == 3, "e o resultado e o mesmo da 1.0.55 (%d)", k);
 
-  // ----------------------------------------- 10. preferencia vencida
-  // O prazo esta em FONTEPREF_VALIDADE_S. Aqui o relogio nao anda: o que se
-  // mexe e o carimbo da linha, que e o mesmo efeito visto de tras para frente.
+  // ----------------------------------------- 10. expired preference
+  // The deadline is in FONTEPREF_VALIDADE_S. Here the clock does not move: what is
+  // moved is the line's stamp, which is the same effect seen from back to front.
   { int idx = achar("tt1000004");
     long long agora = (long long)time(NULL);
     CONFERE(idx >= 0, "a linha do tt1000004 esta na tabela (%d)", idx);
 
-    // NO LIMITE AINDA VALE. `>` e nao `>=` em venceu(): um dia a menos que o
-    // prazo nao pode expirar.
+    // AT THE LIMIT IT STILL HOLDS. `>` and not `>=` in venceu(): one day less than the
+    // deadline must not expire.
     tabela[idx].quandoS = agora - FONTEPREF_VALIDADE_S;
     CONFERE(fontepref_tem("tt1000004"), "exatamente no prazo ainda vale");
 
     tabela[idx].quandoS = agora - FONTEPREF_VALIDADE_S - 24 * 3600;
     CONFERE(fontepref_do_titulo("tt1000004") == NULL,
             "um dia depois do prazo a preferencia some");
-    // ISSUE #57 DO OUTRO LADO: e fontepref_tem que decide se detail.c toca
-    // direto ou abre a folha. Vencida, ele tem de voltar a perguntar.
+    // ISSUE #57 FROM THE OTHER SIDE: it is fontepref_tem that decides whether detail.c plays
+    // directly or opens the sheet. Once expired, it must go back to asking.
     CONFERE(!fontepref_tem("tt1000004"), "e fontepref_tem volta a ser 0");
     CONFERE(fontepref_escolher("tt1000004:1:9") == -1,
             "vencida, fontepref_escolher devolve -1");
     CONFERE(stream_automatico() == 0, "e o automatico assume (%d)", stream_automatico());
 
-    // A LINHA NAO FOI APAGADA. Leitura nao grava; ela morre na proxima escolha
-    // ou como a mais antiga quando a tabela encher.
+    // THE LINE WAS NOT ERASED. Reading does not write; it dies on the next choice
+    // or as the oldest when the table fills up.
     CONFERE(achar("tt1000004") == idx, "mas a linha continua no arquivo (%d)",
             achar("tt1000004"));
 
-    // RELOGIO PARA TRAS. Esta TV arranca antes de a rede subir, e ai tudo que
-    // foi gravado parece estar no futuro. Isso NAO pode expirar nada — e o
-    // ponto em que este arquivo diverge do app web de proposito.
+    // CLOCK GOING BACKWARDS. This TV boots before the network comes up, and then everything that
+    // was written looks like it is in the future. That must NOT expire anything — and it is
+    // the point where this file deliberately diverges from the web app.
     tabela[idx].quandoS = agora + 30LL * 24 * 3600;
     CONFERE(fontepref_tem("tt1000004"), "carimbo no futuro nao expira (relogio da TV)");
 
-    // SEM CARIMBO vale para sempre: linha de arquivo velho, ou atoll que
-    // falhou. Expirar por ausencia de data apagaria a escolha de todo mundo na
-    // primeira atualizacao.
+    // NO STAMP holds forever: a line from an old file, or from an atoll that
+    // failed. Expiring for lack of a date would erase everyone's choice on the
+    // first update.
     tabela[idx].quandoS = 0;
     CONFERE(fontepref_tem("tt1000004"), "linha sem carimbo nao expira");
 
-    // E REESCOLHER RECARIMBA. Sem a excecao do venceu() em fontepref_guardar,
-    // a mesma escolha seria recusada por ser igual e a linha ficaria vencida
-    // para sempre.
+    // AND RE-CHOOSING RE-STAMPS. Without the venceu() exception in fontepref_guardar,
+    // the same choice would be refused for being equal and the line would stay expired
+    // forever.
     tabela[idx].quandoS = agora - FONTEPREF_VALIDADE_S - 24 * 3600;
     CONFERE(fontepref_guardar("tt1000004:1:9", stream_item(3)) == 1,
             "escolher de novo a MESMA fonte recarimba a linha vencida");

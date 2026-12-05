@@ -70,25 +70,25 @@ void badges_carregar(const char *dir) {
     for(size_t i=0;i<NB;i++)if(!strcmp(ids[i],id)){snprintf(art[i].image,sizeof art[i].image,"%s/badges/%s",dir,file);snprintf(art[i].name,sizeof art[i].name,"%s",name);}
   }
 }
-// FILEIRA DE BADGES, clara ou escura. A escura existe porque desde 16/09 a
-// linha SELECIONADA e uma superficie CLARA (ver o comentario do preenchimento
-// em streams.c): arte branca sobre linha branca nao se ve. Relato do dono:
-// "nas fontes as badges inferiores ... nao mudaram de cor para preto quando
-// selecionadas".
+// BADGE ROW, light or dark. The dark one exists because since 16/09 the
+// SELECTED row is a LIGHT surface (see the fill comment in streams.c): white
+// art on a white row cannot be seen. Owner's report:
+// "in the sources the lower badges ... did not change color to black when
+// selected".
 //
-// DA PARA TINGIR porque as 41 artes de badges/ sao MONOCROMATICAS BRANCAS — a
-// forma mora no alfa e o RGB e 255 em todas (conferido arquivo por arquivo).
-// Entao o escuro vai por GFX_MARCA, que pega a forma do alfa e a cor de uCor.
+// IT CAN BE TINTED because the 41 art files in badges/ are MONOCHROME WHITE — the
+// shape lives in the alpha and the RGB is 255 in all of them (checked file by file).
+// So the dark one goes through GFX_MARCA, which takes the shape from the alpha and the color from uCor.
 //
-// O CLARO CONTINUA EM GFX_TEXTO de proposito. Os dois modos dao o mesmo pixel
-// para arte branca opaca, mas divergem na borda reduzida (o GFX_TEXTO filtra o
-// RGB junto, o GFX_MARCA nao), e o claro e o que detail.c, home.c e vertudo.c
-// ja desenham hoje. Trocar o modo deles nao e o defeito relatado.
+// THE LIGHT ONE STAYS ON GFX_TEXTO ON PURPOSE. The two modes give the same pixel
+// for opaque white art, but diverge on the downscaled edge (GFX_TEXTO filters the
+// RGB too, GFX_MARCA does not), and the light one is what detail.c, home.c and vertudo.c
+// already draw today. Changing their mode is not the reported defect.
 static float fileira(uint64_t mask,float x,float y,float maxW,float h,float a,int escuro) {
   float start=x;
-  // A TINTA ESCURA E A SUPERFICIE DE REPOUSO da linha nao selecionada
-  // (.135,.135,.14 em streams.c). Sobre a linha clara ela e a tinta que o app
-  // ja usa, e nao um cinza inventado so para esta fileira.
+  // THE DARK INK IS THE RESTING SURFACE of the unselected row
+  // (.135,.135,.14 in streams.c). Over the light row it is the ink the app
+  // already uses, and not a gray invented just for this row.
   float cr=escuro?.135f:1.f,cg=escuro?.135f:1.f,cb=escuro?.14f:1.f;
   int t1=escuro?26:225,t2=escuro?28:228,t3=escuro?34:235;
   for(size_t i=0;i<NB;i++)if((mask&(UINT64_C(1)<<i))&&art[i].image[0]) {
@@ -119,8 +119,8 @@ float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, fl
   switch (estilo) {
     case BADGE_APAGADO: c = 170; break;
     case BADGE_REALCE:
-      // 18 % da cor de realce sobre o painel escuro: le como "aceso" sem
-      // disputar com a linha em foco, que e realce cheio.
+      // 18 % of the highlight color over the dark panel: reads as "lit" without
+      // competing with the focused row, which is a full highlight.
       ajustes_acento(&fr, &fg, &fb); fa = 0.18f; break;
     case BADGE_REALCE_CHEIO:
       c = (int)(ajustes_acento_tinta(&fr, &fg, &fb) * 255.0f + 0.5f); fa = 1.0f; break;
@@ -154,8 +154,8 @@ float badge_imdb(float x, float y, int nota, int escuro, float a) {
   notaTexto(t, sizeof t, nota);
   l = txt_linha(TXT_CAPTION2, t, c, c, c, 255);
   m.x = x; m.y = y; m.w = BADGE_IMDB_W; m.h = BADGE_H;
-  // #F5C518 e o amarelo da marca; o texto e preto porque e assim que ela
-  // existe — nao segue o realce nem a tinta da linha.
+  // #F5C518 is the brand yellow; the text is black because that is how it
+  // exists — it follows neither the highlight nor the row's ink.
   gfx_cor(m, BADGE_IMDB_R / BADGE_H, 0.961f, 0.773f, 0.094f, a);
   lm = txt_linha(TXT_MINI, "IMDb", 10, 10, 10, 255);
   txt_desenhar_alpha(lm, m.x + (m.w - (float)lm.w) * 0.5f, m.y + (m.h - (float)lm.h) * 0.5f, a);

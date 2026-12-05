@@ -1,16 +1,17 @@
 #!/bin/bash
-# Capturas da tela "Trocar arte" (#142) sobre a pagina do titulo, em PNG, sem
-# rede. Nao entra na suite (testa-tudo.sh pula *_shot.sh): precisa de janela
-# GL e de olho humano — mas as asserts de fluxo (abrir pelo circular, previa,
-# OK grava, Automatico apaga, Voltar nao grava) derrubam a captura se falharem.
+# Captures of the "Trocar arte" screen (#142) over the title page, in PNG, without
+# network. Not part of the suite (testa-tudo.sh skips *_shot.sh): needs a GL
+# window and a human eye — but the flow asserts (open via the circular, preview,
+# OK saves, Automatico erases, Back does not save) bring the capture down if
+# they fail.
 #
 #   bash tests/trocaarte_shot.sh /tmp/nuvio-trocaarte
 #
-# Compila tudo MENOS src/main.c e src/detail.c, que a captura inclui (precisa
-# de nivel, botao e arteDe, que sao estaticos de detail.c).
+# Compiles everything EXCEPT src/main.c and src/detail.c, which the capture
+# includes (it needs nivel, botao and arteDe, which are static in detail.c).
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA: a captura GRAVA a escolha, e
-# o proprio programa se recusa a rodar se dados_dir() nao for ela.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER: the capture WRITES the choice, and
+# the program itself refuses to run if dados_dir() is not it.
 set -eu
 cd "$(dirname "$0")/.."
 

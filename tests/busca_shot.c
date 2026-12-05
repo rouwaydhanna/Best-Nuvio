@@ -1,8 +1,8 @@
-// CAPTURAS DA BUSCA, sem depender da resposta de rede.
+// SEARCH CAPTURES, without depending on the network response.
 //
-// O teste existe para olhar a distancia de sofa: campo ativo, foco da grade,
-// cursor, Descobrir no campo vazio e estado sem resultados depois de duas letras. A lista real e assincrona e fica
-// para o teste manual do aparelho; aqui o importante e a casca da interacao.
+// The test exists to look from couch distance: active field, grid focus,
+// cursor, Discover on the empty field and the no-results state after two letters. The real list is asynchronous and is left
+// for the manual test on the device; here what matters is the interaction shell.
 #include "busca.h"
 #include "discover.h"
 #include "catalogo.h"
@@ -107,9 +107,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-digitado.bmp", saida);
   captura(nome);
 
-  // Com o campo vazio, Descobrir permanece visivel mesmo com historico.
-  // Termos de tamanhos diferentes e um longo, para a quebra de linha e o
-  // "Limpar" no fim aparecerem; registrados do mais antigo para o mais novo.
+  // With the field empty, Discover stays visible even with history.
+  // Terms of different sizes and a long one, so the line wrap and the
+  // "Limpar" at the end appear; recorded from oldest to newest.
   { static const char *termos[] = {
       "up", "interestelar", "the office", "dune", "o senhor dos aneis",
       "breaking bad", "matrix", "fundacao", "stranger things", "cidade de deus" };
@@ -118,8 +118,8 @@ int main(int argc, char **argv) {
   busca_iniciar();
   snprintf(nome, sizeof nome, "%s-descobrir.bmp", saida);
   captura(nome);
-  // Da tecla "a" ate a ultima coluna e mais um: a ponte leva aos filtros de
-  // Descobrir. Esquerda volta ao teclado, Tab abre as buscas recentes.
+  // From the "a" key to the last column and one more: the bridge leads to the Discover
+  // filters. Left returns to the keyboard, Tab opens the recent searches.
   { int i; for (i = 0; i < 6; i++) tecla(SDLK_RIGHT); }
   snprintf(nome, sizeof nome, "%s-descobrir-foco.bmp", saida);
   captura(nome);
@@ -133,11 +133,11 @@ int main(int argc, char **argv) {
   tecla(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-recentes-foco2.bmp", saida);
   captura(nome);
-  // Ate o "Limpar": fim da ultima linha.
+  // Up to "Limpar": end of the last row.
   { int i; tecla(SDLK_DOWN); for (i = 0; i < 10; i++) tecla(SDLK_RIGHT); }
   snprintf(nome, sizeof nome, "%s-recentes-limpar.bmp", saida);
   captura(nome);
-  // Catálogo local do pacote: verifica a grade integrada com pôsteres reais.
+  // Package's local catalog: checks the integrated grid with real posters.
   assert(cat_carregar("deploy/app/art"));
   busca_iniciar();
   snprintf(nome, sizeof nome, "%s-descobrir-grade.bmp", saida);
@@ -161,10 +161,10 @@ int main(int argc, char **argv) {
   tecla(SDLK_LEFT);
   assert(!busca_quer_sair());
   tecla(SDLK_UP);
-  assert(!busca_quer_sair()); // da primeira letra para a linha de ações
+  assert(!busca_quer_sair()); // from the first letter to the actions row
   tecla(SDLK_UP);
   assert(busca_quer_sair() && !busca_quer_sair());
-  // Confere o espaço entre a barra superior e o conteúdo de Explorar.
+  // Checks the space between the top bar and the Explore content.
   menu_fechar();
   discover_iniciar_tela();
   emExplore = 1;

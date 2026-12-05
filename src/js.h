@@ -1,90 +1,90 @@
-// Leitura tolerante de JSON, compartilhada.
+// Tolerant JSON reading, shared.
 //
-// Nao e um analisador completo e nao pretende ser: os formatos daqui (Stremio,
-// Cinemeta, Trakt) sao conhecidos e rasos, e o que importa e NUNCA travar com
-// campo faltando ou tipo inesperado. Cada funcao devolve o que achou ou nada, e
-// quem chama decide. Esta logica nasceu duplicada em addons.c e video.c; virou
-// modulo quando o terceiro consumidor apareceu.
+// It is not a full parser and does not pretend to be: the formats here (Stremio,
+// Cinemeta, Trakt) are known and shallow, and what matters is to NEVER hang on
+// a missing field or unexpected type. Each function returns what it found or
+// nothing, and the caller decides. This logic was born duplicated in addons.c and
+// video.c; it became a module when the third consumer appeared.
 #ifndef NV_JS_H
 #define NV_JS_H
 #include <stddef.h>
 
-// Fim do objeto/array que comeca em `p` (que aponta para '{' ou '['),
-// respeitando aspas e escapes.
+// End of the object/array that begins at `p` (which points to '{' or '['),
+// respecting quotes and escapes.
 const char *js_fim(const char *p);
 
-// Valor textual de "chave" dentro de [ini,fim). 1 se achou. Decodifica
-// escapes Unicode; quebras de linha viram espaco na versao padrao.
+// Text value of "chave" within [ini,fim). 1 if found. Decodes Unicode
+// escapes; line breaks become a space in the default version.
 int js_texto(const char *ini, const char *fim, const char *chave,
              char *dst, size_t tam);
-// Igual a js_texto, mas preserva \n para descricoes com linhas do addon.
+// Same as js_texto, but preserves \n for the addon's multi-line descriptions.
 int js_texto_linhas(const char *ini, const char *fim, const char *chave,
                     char *dst, size_t tam);
 
-// Numero de "chave". Exige que o caractere apos a chave seja digito/sinal, o
-// que evita casar com um OBJETO de mesmo nome — o caso real e
-// {"currentTime":{"currentTime":8580}}, onde a primeira ocorrencia da 0.
+// Number of "chave". Requires the character after the key to be a digit/sign,
+// which avoids matching an OBJECT of the same name — the real case is
+// {"currentTime":{"currentTime":8580}}, where the first occurrence gives 0.
 double js_num(const char *ini, const char *fim, const char *chave, double padrao);
 
-// Primeiro elemento do array de nome `chave`; NULL se nao houver. Avance com
+// First element of the array named `chave`; NULL if there is none. Advance with
 // js_prox.
 const char *js_array(const char *ini, const char *fim, const char *chave);
 
-// Proximo elemento do array a partir do fim do anterior; NULL no fim.
+// Next element of the array from the end of the previous one; NULL at the end.
 const char *js_prox(const char *fimAnterior);
 
-// Primeiro elemento de um array que e a RAIZ do documento. Toda RPC do
-// Supabase responde `[{...},{...}]` sem chave em volta, e js_array — que
-// procura por nome — nao tem o que procurar ali. Avance com js_prox.
+// First element of an array that is the ROOT of the document. Every Supabase
+// RPC answers `[{...},{...}]` with no key around it, and js_array — which
+// searches by name — has nothing to search for there. Advance with js_prox.
 const char *js_raiz_array(const char *corpo);
 
-// Copia o valor de `chave` como TEXTO JSON CRU, com as chaves e colchetes.
-// Existe para o `credential_json` das credenciais: o app repassa aquele objeto
-// ao servidor sem interpretar, e reconstrui-lo campo a campo perderia tudo que
-// esta versao do app nao conhece. 1 se achou e coube.
+// Copies the value of `chave` as RAW JSON TEXT, with the braces and brackets.
+// It exists for the credentials' `credential_json`: the app passes that object
+// on to the server without interpreting it, and rebuilding it field by field would lose everything
+// this version of the app does not know about. 1 if found and it fit.
 int js_bruto(const char *ini, const char *fim, const char *chave,
              char *dst, size_t tam);
 
-// Instante ISO-8601 de dentro de um JSON, em ms desde a epoca. 0 quando nao da
-// para ler. Aceita "2026-09-04T18:52:07.123456+00:00", o mesmo com "Z", e
+// ISO-8601 instant from inside a JSON, in ms since the epoch. 0 when it cannot
+// be read. Accepts "2026-09-04T18:52:07.123456+00:00", the same with "Z", and
 // "2026-09-04 18:52:07".
 //
-// SO UTC, e de proposito: e o que o Postgres e o Trakt devolvem, e o aparelho
-// pode estar com o relogio certo e o fuso errado. O que importa e comparar
-// instantes entre si, nao mostrar hora local.
+// UTC ONLY, and on purpose: it is what Postgres and Trakt return, and the device
+// may have the right clock and the wrong time zone. What matters is comparing
+// instants with each other, not showing local time.
 //
-// Nasceu private em syncprog.c (last_watched/updated_at). Virou compartilhada
-// quando o segundo consumidor apareceu: o `paused_at` do /sync/playback do
-// Trakt, que e o que ordena a fileira "Continuar assistindo" quando as duas
-// fontes falam da mesma obra. Duas copias de um parser de data divergem — e
-// divergem em silencio, porque o sintoma e uma ORDEM errada, nao um erro.
+// It was born private in syncprog.c (last_watched/updated_at). It became shared
+// when the second consumer appeared: the `paused_at` of Trakt's /sync/playback,
+// which is what orders the "Continue watching" row when the two sources talk
+// about the same title. Two copies of a date parser diverge — and they
+// diverge silently, because the symptom is a wrong ORDER, not an error.
 long long js_ms_iso(const char *s);
 
-// Valor textual de uma chave da RAIZ do documento, ignorando as internas.
+// Text value of a ROOT key of the document, ignoring the inner ones.
 //
-// POR QUE NAO BASTA js_texto. Ele varre o texto e para na PRIMEIRA ocorrencia
-// da chave, o que e certo nos documentos rasos para os quais nasceu e errado
-// sempre que a mesma chave existe aninhada. Dois casos reais, os dois com
-// sintoma silencioso:
-//   - manifesto Stremio: ha "id" dentro de catalogs[] e de behaviorHints. Se o
-//     autor do addon poe "catalogs" antes de "id", a leitura crua devolve o id
-//     de um CATALOGO como se fosse o do addon — e a partir dai
-//     addons_base_por_id nunca acha o addon.
-//   - resposta /tv do TMDB: "name" aparece em created_by[], genres[],
-//     networks[], seasons[] e production_companies[], e os primeiros vem ANTES
-//     do "name" da raiz na ordem que o TMDB emite. A leitura crua devolveria um
-//     GENERO no lugar do titulo da serie.
+// WHY js_texto IS NOT ENOUGH. It scans the text and stops at the FIRST occurrence
+// of the key, which is right in the shallow documents it was born for and wrong
+// whenever the same key exists nested. Two real cases, both with
+// silent symptoms:
+//   - Stremio manifest: there is an "id" inside catalogs[] and behaviorHints. If
+//     the addon's author puts "catalogs" before "id", the raw reading returns the id
+//     of a CATALOG as if it were the addon's — and from then on
+//     addons_base_por_id never finds the addon.
+//   - TMDB /tv response: "name" appears in created_by[], genres[],
+//     networks[], seasons[] and production_companies[], and the first ones come BEFORE
+//     the root "name" in the order TMDB emits. The raw reading would return a
+//     GENRE in place of the series title.
 //
-// Anda pelas chaves de profundidade 1, que sao as unicas fora de qualquer { }
-// ou [ ] interno. Nao e um analisador: respeita aspas e escape e nada mais.
-// 1 quando achou e coube. Valor que nao e string devolve 0.
+// It walks the depth-1 keys, which are the only ones outside any inner { } or
+// [ ]. It is not a parser: it respects quotes and escapes and nothing more.
+// 1 when found and it fit. A value that is not a string returns 0.
 int js_texto_raiz(const char *corpo, const char *chave, char *dst, size_t tam);
-// O mesmo, para um objeto que nao e o documento inteiro: le as chaves de
-// profundidade 1 do primeiro '{' em [ini,fim). E o leitor certo para o "name"
-// de um catalogo dentro de catalogs[] — js_texto(p, f, "name") devolve o
-// primeiro "name" que encontrar na faixa, e se o objeto escreve `extra` antes
-// de `name` (o Bingecat escreve) o primeiro e o nome de um EXTRA. `fim` NULL
-// significa "ate o fim da string".
+// The same, for an object that is not the whole document: reads the depth-1
+// keys of the first '{' in [ini,fim). It is the right reader for the "name"
+// of a catalog inside catalogs[] — js_texto(p, f, "name") returns the
+// first "name" it finds in the range, and if the object writes `extra` before
+// `name` (Bingecat does) the first one is the name of an EXTRA. `fim` NULL
+// means "up to the end of the string".
 int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
                      char *dst, size_t tam);
 

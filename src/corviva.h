@@ -1,107 +1,107 @@
-// COR VIVA: o tema "Dinâmica" de "Cor de destaque" (dono, 25/09/2026: "a cor
-// do accent e a cor predominante do hero [...] vai ser uma interface viva").
+// LIVE COLOR: the "Dinâmica" theme of "Cor de destaque" (owner, 25/09/2026: "the accent
+// color is the hero's predominant color [...] it is going to be a living interface").
 //
-// Tres pecas, e so tres:
-//   1. EXTRACAO (corviva_extrair): uma cor de destaque e uma cor de base a
-//      partir dos pixels que o fio de decode de tex_cache.c JA TEM na mao. Nao
-//      ha leitura de volta da GPU nem decode a mais: e a mesma superficie que
-//      vira textura, amostrada numa grade de 32x18.
-//   2. QUEM MANDA NA COR (corviva_definir): home, detalhe e player dizem, no
-//      desenho, qual arte e a do titulo em cena. Vale o pedido de MAIOR
-//      prioridade do quadro (o player ganha do detalhe, que ganha da home), e
-//      so depois de ele ficar parado 150 ms — rolar o destaque depressa nao
-//      pisca a interface inteira.
-//   3. MOVIMENTO (corviva_quadro): uma vez por quadro, no laco principal, a
-//      cor corrente anda ate o alvo em 450 ms com saida suave, interpolada em
-//      OKLab. ajustes_acento() so LE o resultado — o caminho quente continua
-//      sendo tres floats copiados.
+// Three pieces, and only three:
+//   1. EXTRACTION (corviva_extrair): a highlight color and a base color from
+//      the pixels that tex_cache.c's decode thread ALREADY has in hand. There is no
+//      read-back from the GPU nor extra decode: it is the same surface that
+//      becomes a texture, sampled on a 32x18 grid.
+//   2. WHO COMMANDS THE COLOR (corviva_definir): home, detail and player say, in
+//      the draw, which art is the title on stage's. The request of HIGHEST
+//      priority in the frame wins (the player beats the detail, which beats the home), and
+//      only after it stays still for 150 ms — scrolling the highlight fast does not
+//      flash the whole interface.
+//   3. MOTION (corviva_quadro): once per frame, in the main loop, the
+//      current color walks to the target in 450 ms with smooth exit, interpolated in
+//      OKLab. ajustes_acento() only READS the result — the hot path stays
+//      three copied floats.
 //
-// Fora de home, detalhe e player (Ajustes, guia, busca, biblioteca) ninguem
-// pede nada, e a cor FICA a do ultimo titulo: e o que faz "viva" nao virar
-// "piscando" ao abrir os Ajustes. Sem titulo nenhum ainda (primeiro arranque),
-// e a cor padrao (branco) — mas o ultimo titulo sobrevive ao fechamento em
-// corviva.txt, entao o primeiro quadro do arranque seguinte ja nasce colorido.
+// Outside home, detail and player (Settings, guide, search, library) nobody
+// requests anything, and the color STAYS the last title's: it is what keeps "live" from turning into
+// "flashing" when opening Settings. With no title at all yet (first startup),
+// it is the default color (white) — but the last title survives shutdown in
+// corviva.txt, so the first frame of the next startup is already born colored.
 //
-// DEPOIS DO RELATO DO DONO (25/09/2026, "as cores muito parecidas, nao ta
-// pegando direito"), mais tres coisas: o destaque pode vir do LOGO do titulo
-// ("Cor da logo"), as superficies de destaque podem ser um DEGRADE das cores
-// dele ("Dinâmica gradiente") e as cores da arte podem VAZAR na interface como
-// luz ambiente ("Dinâmica imersiva", gfx_ambiente).
+// AFTER THE OWNER'S REPORT (25/09/2026, "the colors are too similar, it is not
+// picking right"), three more things: the highlight can come from the title's LOGO
+// ("Cor da logo"), the highlight surfaces can be a GRADIENT of its
+// colors ("Dinâmica gradiente") and the art's colors can LEAK into the interface as
+// ambient light ("Dinâmica imersiva", gfx_ambiente).
 //
-// Este modulo NAO depende de ajustes, gfx nem SDL: quem chama passa o modo e o
-// relogio. E o que deixa tests/corviva.sh compilar so ele.
+// This module does NOT depend on settings, gfx or SDL: the caller passes the mode and the
+// clock. It is what lets tests/corviva.sh compile only it.
 #ifndef NV_CORVIVA_H
 #define NV_CORVIVA_H
 
-// Modo, na ordem das opcoes de "Cor de destaque" que o ligam. Cada um contem
-// o anterior.
+// Mode, in the order of the "Cor de destaque" options that turn it on. Each one contains
+// the previous.
 #define CORVIVA_DESLIGADA  0
-#define CORVIVA_SIMPLES    1   // "Dinâmica": so o destaque segue a arte
-#define CORVIVA_ESTILIZADA 2   // "Dinâmica estilizada": destaque + base tingida
-#define CORVIVA_GRADIENTE  3   // "Dinâmica gradiente": + superficies de destaque em degrade
-#define CORVIVA_IMERSIVA   4   // "Dinâmica imersiva": + a cor da arte vazando como luz
+#define CORVIVA_SIMPLES    1   // "Dinâmica": only the highlight follows the art
+#define CORVIVA_ESTILIZADA 2   // "Dinâmica estilizada": highlight + tinted base
+#define CORVIVA_GRADIENTE  3   // "Dinâmica gradiente": + highlight surfaces as a gradient
+#define CORVIVA_IMERSIVA   4   // "Dinâmica imersiva": + the art's color leaking as light
 
-// Prioridade de quem pede (maior ganha dentro do mesmo quadro).
+// Priority of the requester (the higher wins within the same frame).
 #define CORVIVA_HOME     1
 #define CORVIVA_DETALHE  2
 #define CORVIVA_PLAYER   3
 
 typedef struct {
-  int   ok;           // 0 = arte sem cor que preste (cinza, preto e branco)
-  int   transparente; // >= 20% das amostras transparentes: e um LOGO
-  float acento[3];    // sRGB 0..1, ja com luminosidade/croma no limite
+  int   ok;           // 0 = art with no usable color (gray, black and white)
+  int   transparente; // >= 20% of the samples transparent: it is a LOGO
+  float acento[3];    // sRGB 0..1, already with lightness/chroma at the limit
   float base[3];      // sRGB 0..1, o fundo escuro tingido (estilizado em diante)
-  float grad[3][3];   // tres paradas do degrade, da mais clara a mais escura
-  float regiao[4][3]; // luz de esquerda, direita, topo e base (imersiva)
+  float grad[3][3];   // three gradient stops, from lightest to darkest
+  float regiao[4][3]; // light from left, right, top and bottom (immersive)
 } CorvivaPaleta;
 
-// Pixels R,G,B,A (ABGR8888 do SDL em little endian), `pitch` em bytes. Pura:
-// sem estado, sem alocacao. Devolve p->ok.
+// Pixels R,G,B,A (SDL's ABGR8888 on little endian), `pitch` in bytes. Pure:
+// no state, no allocation. Returns p->ok.
 int  corviva_extrair(const unsigned char *px, int w, int h, int pitch,
                      CorvivaPaleta *p);
-// Guarda a paleta de `chave` (a url da arte, a mesma do cache de texturas).
-// Pode ser chamada de QUALQUER fio: o fio de decode e quem chama.
+// Stores the palette of `chave` (the art's url, the same as the texture cache's).
+// May be called from ANY thread: the decode thread is the one that calls it.
 void corviva_anotar(const char *chave, const CorvivaPaleta *p);
-// A paleta ja anotada de `chave`, sem pedir nada nem mexer na cena: 1 se ha.
-// E o que a previa do cartao da 1.4.8 (novidades148.c) usa para mostrar tres
-// titulos com as cores de cada um sem trocar a cor da interface.
+// The already-recorded palette of `chave`, without requesting anything or touching the scene: 1 if there is one.
+// It is what the 1.4.8 card preview (novidades148.c) uses to show three
+// titles with the colors of each without changing the interface color.
 int  corviva_paleta(const char *chave, CorvivaPaleta *p);
-// Diz qual arte esta em cena neste quadro. Do fio de desenho. Barato: um hash
-// de string e uma comparacao; chamar todo quadro e o uso esperado.
+// Says which art is on stage this frame. From the draw thread. Cheap: a string
+// hash and a comparison; calling it every frame is the expected use.
 void corviva_definir(const char *chave, int prioridade);
-// O LOGO do mesmo titulo (url do clearlogo). Vale junto do pedido de mesma
-// prioridade; com "Cor da logo" ligado, o destaque e o degrade saem dele, e a
-// arte fica com a base e a luz ambiente. Logo branco/preto cai na arte.
+// The LOGO of the same title (the clearlogo's url). It counts together with the request of the same
+// priority; with "Cor da logo" on, the highlight and the gradient come from it, and the
+// art keeps the base and the ambient light. A white/black logo falls back to the art.
 void corviva_definir_logo(const char *chave, int prioridade);
-// Uma vez por quadro, antes do desenho. `dt` em segundos.
+// Once per frame, before the draw. `dt` in seconds.
 void corviva_quadro(float dt, int modo, int usarLogo, int reduzido);
 
-// A cor corrente (animada). So faz sentido com o modo ligado.
+// The current color (animated). Only makes sense with the mode on.
 void corviva_acento(float *r, float *g, float *b);
-// Fundo corrente: NV_COR_FUNDO (#0D0D0D) fora do estilizado. E este vetor que
-// NV_COR_FUNDO_R/G/B leem (layout.h), e gfx.c o passa as rampas do destaque e
-// do detalhe — por isso o fundo tingido nao exige editar cada tela.
+// Current background: NV_COR_FUNDO (#0D0D0D) outside the stylized mode. It is this vector that
+// NV_COR_FUNDO_R/G/B read (layout.h), and gfx.c passes it to the highlight's and the
+// detail's ramps — that is why the tinted background does not require editing each screen.
 extern float nv_cor_fundo_viva[3];
-// O MESMO destaque que corviva_acento devolve, e o degrade dele: gfx.c pinta em
-// degrade todo GFX_COR/GFX_ANEL cuja cor seja EXATAMENTE nv_acento_viva quando
-// nv_grad_ativo — e assim que as superficies de destaque de ~40 arquivos viram
-// degrade sem nenhum deles mudar. Ver gfx_rect.
+// The SAME highlight that corviva_acento returns, and its gradient: gfx.c paints as a
+// gradient every GFX_COR/GFX_ANEL whose color is EXACTLY nv_acento_viva when
+// nv_grad_ativo — and that is how the highlight surfaces of ~40 files become a
+// gradient with none of them changing. See gfx_rect.
 extern float nv_acento_viva[3];
 extern float nv_grad_viva[3][3];
 extern int   nv_grad_ativo;
-// Luz ambiente (imersiva): as quatro cores de regiao, a forca 0..1 (entra e
-// sai com o modo) e o relogio em segundos para a "respiracao" (0 com
-// animacoes reduzidas: a luz fica parada).
+// Ambient light (immersive): the four region colors, the strength 0..1 (fades in and
+// out with the mode) and the clock in seconds for the "breathing" (0 with
+// reduced animations: the light stays still).
 extern float nv_ambiente_viva[4][3];
 extern float nv_ambiente_forca;
 extern float nv_tempo_viva;
 
-// corviva.txt: carregar no arranque (depois de dados_iniciar) e gravar quando
-// houver novidade. A gravacao se limita sozinha a uma a cada 20 s.
+// corviva.txt: load at startup (after dados_iniciar) and save when
+// there is news. Saving limits itself to once every 20 s.
 void corviva_carregar(void);
 void corviva_gravar_se_preciso(int forcar);
 
-// Para os testes: conversoes e a contagem de retargets.
+// For the tests: conversions and the retarget count.
 void corviva_srgb_para_oklab(const float rgb[3], float lab[3]);
 void corviva_oklab_para_srgb(const float lab[3], float rgb[3]);
 float corviva_contraste(const float a[3], const float b[3]);   // WCAG, >= 1

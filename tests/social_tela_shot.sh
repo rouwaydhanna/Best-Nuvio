@@ -1,6 +1,7 @@
 #!/bin/bash
-# Capturas da tela "Entre amigos" (social.c) em BMP, sem rede e sem interacao.
-# Nao entra na suite: precisa de janela GL e de olho humano para julgar.
+# Captures of the "Entre amigos" screen (social.c) in BMP, without network and
+# without interaction. Not part of the suite: needs a GL window and a human eye
+# to judge.
 #
 #   bash tests/social_tela_shot.sh /tmp/nuvio-social-tela
 #   NUVIO_RAIL=fixa bash tests/social_tela_shot.sh /tmp/nuvio-social-fixa

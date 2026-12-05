@@ -1,36 +1,39 @@
-// TRAILER PELA API DA APPLE TV (UTS), como HLS.
+// TRAILER THROUGH THE APPLE TV API (UTS), as HLS.
 //
-// Pedido do dono (20/09/2026): "usar a API da Apple TV para os filmes e
-// deixar so YouTube como fallback" — e a fonte que o app dele para tvOS ja
-// usa (NuvioTVOS, AppleTrailerService.swift). tv.apple.com/api/uts/v3 e o
-// backend do proprio app da Apple TV, sem documentacao publica: busca por
-// titulo (pfm=appletv, senao so aparecem originais Apple), casa titulo
-// normalizado EXATO e ano +-1, e a pagina do filme traz
-// data.content.backgroundVideo.assets.hlsUrl — um master HLS limpo (video +
-// audio, sem chave, sem login) com HEVC ate 3840 de largura, MATTED no
-// aspecto do filme (3836x1606, 1920x804): sem tarja embutida, ao contrario
-// do MP4 do IMDb. O `utsk` da query e exigido mas nao validado hoje.
+// The owner's request (20/09/2026): "use the Apple TV API for movies and leave
+// only YouTube as a fallback" — and it is the source that his tvOS app already
+// uses (NuvioTVOS, AppleTrailerService.swift). tv.apple.com/api/uts/v3 is the
+// backend of Apple's own Apple TV app, with no public documentation: search by
+// title (pfm=appletv, otherwise only Apple originals show up), matches the
+// EXACT normalized title and year +-1, and the movie page brings
+// data.content.backgroundVideo.assets.hlsUrl — a clean HLS master (video +
+// audio, no key, no login) with HEVC up to 3840 wide, MATTED to the movie's
+// aspect (3836x1606, 1920x804): no embedded bar, unlike the IMDb MP4. The
+// query's `utsk` is required but not validated today.
 //
-// Nota que o dono ja viu e aceitou no tvOS: o robots.txt da Apple nao
-// permite, e nao ha licenca de conteudo promocional cobrindo isto. Se este
-// arquivo incomodar, apaga-lo deixa o resto da escada (IMDb, YouTube) de pe.
+// A note the owner has already seen and accepted on tvOS: Apple's robots.txt
+// does not allow it, and there is no promotional-content license covering this.
+// If this file bothers anyone, deleting it leaves the rest of the ladder (IMDb,
+// YouTube) standing.
 //
-// Cache em memoria por IMDb e em disco (dados_dir()/trailer/<imdb>-apple):
-// acerto vale 1 h, falta vale 12 h ("este filme nao tem trailer na Apple" e
-// propriedade do catalogo, nao falha passageira).
+// Cache in memory by IMDb and on disk (dados_dir()/trailer/<imdb>-apple):
+// a hit is valid for 1 h, a miss for 12 h ("this movie has no trailer on Apple"
+// is a property of the catalog, not a passing failure).
 #ifndef NV_TRAILERAPPLE_H
 #define NV_TRAILERAPPLE_H
 
-// Pede em fio proprio. `meta` e a linha "2022 · 3 temporadas" do catalogo,
-// de onde sai o ano; sem ano nao ha busca (a Apple tem cinco "Weapons").
+// Requests on its own thread. `meta` is the catalog's "2022 · 3 temporadas"
+// line, which the year comes from; without a year there is no search (Apple has
+// five "Weapons").
 void        trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, int serie);
 const char *trailerapple_url(const char *imdb);
 int         trailerapple_respondeu(const char *imdb);
 
-// ARTE-CHAVE da Apple TV (fonte "Apple TV" do destaque): o modelo da url do
-// mzstatic ("...{w}x{h}.{f}") do item que a busca casou. Reusa a busca do
-// trailer quando ela ja rodou; senao faz UMA busca, SINCRONA — chame so de fio
-// de rede (arte_fonte_resolver). 1 achou, 0 a Apple nao tem, -1 sem resposta.
+// Apple TV KEY ART ("Apple TV" source of the hero): the mzstatic url template
+// ("...{w}x{h}.{f}") of the item the search matched. Reuses the trailer's search
+// when it has already run; otherwise makes ONE search, SYNCHRONOUS — call only
+// from a network thread (arte_fonte_resolver). 1 found, 0 Apple does not have
+// it, -1 no response.
 #include <stddef.h>
 int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
                       char *modelo, size_t n);

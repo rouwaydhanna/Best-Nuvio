@@ -1,7 +1,7 @@
-// A fonte escolhida a mao, lembrada por titulo e por perfil. Ver a nota longa
-// em fontepref.h — em especial a ordem de casamento (bingeGroup declarado pelo
-// addon, depois provedor + trilha de audio), por que a chave nao pode ser a
-// url, e por que a preferencia vence.
+// The source chosen by hand, remembered per title and per profile. See the long note
+// in fontepref.h — in particular the matching order (bingeGroup declared by the
+// addon, then provider + audio track), why the key cannot be the
+// url, and why the preference wins.
 #include "fontepref.h"
 #include "dados.h"
 #include <ctype.h>
@@ -16,15 +16,15 @@ static int nTab;
 static int carregado;
 static int perfil;
 
-// UM ARQUIVO POR PERFIL (fontepref-p<N>.txt), como fileirasui-p<N>.txt em
-// fileiras.c e pelo mesmo motivo: sem a separacao, a escolha de audio de um
-// perfil mandaria na reproducao do outro — que e o defeito que a separacao das
-// fileiras existiu para consertar. p0 e "ninguem escolheu perfil ainda", que e
-// o caso de quem nao tem conta.
+// ONE FILE PER PROFILE (fontepref-p<N>.txt), like fileirasui-p<N>.txt in
+// fileiras.c and for the same reason: without the separation, one profile's audio choice
+// would rule over the other's playback — which is the defect the separation of the
+// rows existed to fix. p0 is "nobody has chosen a profile yet", which is
+// the case of whoever has no account.
 //
-// FONTEPREF_PERFIS e ate onde fontepref_esquecer varre. CONTA_PERFIL_MAX e 8
-// hoje (perfis.h); 16 cobre o dobro sem custo — sao dados_apagar em arquivo
-// que nao existe.
+// FONTEPREF_PERFIS is how far fontepref_esquecer sweeps. CONTA_PERFIL_MAX is 8
+// today (perfis.h); 16 covers double at no cost — they are dados_apagar on a file
+// that does not exist.
 #define FONTEPREF_PERFIS 16
 
 static const char *arquivoDoPerfil(void) {
@@ -33,13 +33,13 @@ static const char *arquivoDoPerfil(void) {
   return nome;
 }
 
-// --- assinatura de idioma/audio ---------------------------------------------
+// --- language/audio signature -----------------------------------------------
 //
-// BANDEIRA E DUAS LETRAS, e e por isso que ela e decodificada em vez de
-// comparada como texto. 🇧🇷 sao dois "regional indicator": U+1F1E7 U+1F1F7, em
-// UTF-8 F0 9F 87 A7 e F0 9F 87 B7. O ultimo byte menos 0xA6 da a letra ASCII.
-// Decodificar transforma a bandeira num codigo comparavel ("BR") em vez de
-// exigir uma tabela de 250 sequencias de bytes.
+// A FLAG IS TWO LETTERS, and that is why it is decoded instead of
+// compared as text. 🇧🇷 is two "regional indicator" characters: U+1F1E7 U+1F1F7, in
+// UTF-8 F0 9F 87 A7 and F0 9F 87 B7. The last byte minus 0xA6 gives the ASCII letter.
+// Decoding turns the flag into a comparable code ("BR") instead of
+// requiring a table of 250 byte sequences.
 #define RI_BASE 0xA6
 
 static int bandeira(const unsigned char *p, char *dst) {
@@ -53,18 +53,18 @@ static int bandeira(const unsigned char *p, char *dst) {
   return 1;
 }
 
-// TERMOS ESCRITOS. A lista e curta de proposito: cada entrada a mais e uma
-// chance de duas fontes que eram iguais deixarem de casar por causa de uma
-// palavra que so uma delas traz. Entram as marcas que os addons realmente
-// escrevem no `name`/`description` e que uma pessoa notaria trocada.
+// WRITTEN TERMS. The list is short on purpose: each extra entry is a
+// chance for two sources that were equal to stop matching because of a
+// word that only one of them carries. The marks that addons actually write in
+// `name`/`description` and that a person would notice swapped go in.
 //
-// "dublado" vira DUB e nao POR: dublado diz que HA dublagem, nao em que
-// idioma. "nacional", no jargao de lancamento em portugues, diz o idioma.
+// "dublado" becomes DUB and not POR: dublado says that a dub EXISTS, not in what
+// language. "nacional", in Portuguese release jargon, says the language.
 //
-// TUDO SEM ACENTO de proposito: o texto da fonte passa por normalizar() antes,
-// que rebaixa "Portugues"/"Português"/"PORTUGUÊS" a uma forma so. Sem isso a
-// mesma fonte anunciada com e sem acento em dois episodios geraria duas
-// assinaturas diferentes e o casamento falharia sem ninguem entender por que.
+// ALL WITHOUT ACCENTS on purpose: the source text goes through normalizar() first,
+// which lowers "Portugues"/"Português"/"PORTUGUÊS" to a single form. Without that, the
+// same source advertised with and without an accent in two episodes would generate two different
+// signatures and the match would fail with nobody understanding why.
 static const struct { const char *termo; const char *cod; } TERMOS[] = {
   { "dual audio",  "DUAL" }, { "dual-audio", "DUAL" }, { "dualaudio", "DUAL" },
   { "multi audio", "MULTI" }, { "multi-audio", "MULTI" }, { "multiaudio", "MULTI" },
@@ -88,12 +88,12 @@ static const struct { const char *termo; const char *cod; } TERMOS[] = {
 };
 #define N_TERMOS ((int)(sizeof TERMOS / sizeof *TERMOS))
 
-// MINUSCULA E SEM ACENTO. Os addons escrevem a mesma coisa de tres jeitos
-// ("Dual Audio", "DUAL AUDIO", "Dual Áudio") e o que a assinatura precisa e que
-// os tres virem o mesmo texto. So a faixa latina do UTF-8 (0xC3 0x80..0xBF) e
-// rebaixada: e onde moram os acentos do portugues, do espanhol e do frances. O
-// resto dos bytes passa intacto — inclusive as bandeiras, que sao 0xF0 e nao
-// entram nesta faixa.
+// LOWERCASE AND WITHOUT ACCENTS. Addons write the same thing three ways
+// ("Dual Audio", "DUAL AUDIO", "Dual Áudio") and what the signature needs is for
+// the three to become the same text. Only the Latin range of UTF-8 (0xC3 0x80..0xBF) is
+// lowered: it is where the accents of Portuguese, Spanish and French live. The
+// rest of the bytes pass through intact — including the flags, which are 0xF0 and do not
+// fall in this range.
 static void normalizar(const char *src, char *dst, size_t tam) {
   static const char *BASE = "aaaaaaaceeeeiiiidnooooo*ouuuuy";  /* C0..DE */
   size_t k = 0;
@@ -102,8 +102,8 @@ static void normalizar(const char *src, char *dst, size_t tam) {
     unsigned char c = (unsigned char)*src;
     if (c == 0xC3 && (unsigned char)src[1] >= 0x80 && (unsigned char)src[1] <= 0xBE) {
       unsigned char d = (unsigned char)src[1];
-      // 0x80..0x9E e a metade maiuscula, 0xA0..0xBE a minuscula: o mesmo
-      // indice serve para as duas.
+      // 0x80..0x9E is the uppercase half, 0xA0..0xBE the lowercase: the same
+      // index serves both.
       unsigned idx = (d >= 0xA0 ? d - 0xA0 : d - 0x80);
       if (idx < 30) { dst[k++] = BASE[idx]; src++; continue; }
     }
@@ -112,9 +112,9 @@ static void normalizar(const char *src, char *dst, size_t tam) {
   dst[k] = 0;
 }
 
-// Token isolado, a mesma disciplina de stream_parse.c: "dub" nao pode casar
-// dentro de "Dubai", e "leg" nao pode casar dentro de "legacy". A fronteira e
-// alfanumerica ASCII.
+// Isolated token, the same discipline as stream_parse.c: "dub" must not match
+// inside "Dubai", and "leg" must not match inside "legacy". The boundary is
+// ASCII alphanumeric.
 static int tokenEm(const char *s, const char *t) {
   size_t n = strlen(t);
   const char *p;
@@ -140,10 +140,10 @@ void fontepref_trilha(const Stream *s, char *dst, unsigned tam) {
   if (!dst || !tam) return;
   dst[0] = 0;
   if (!s) return;
-  // ROTULO + DESCRICAO + ARQUIVO, nesta ordem, porque cada addon escreve a
-  // lingua num lugar: o Torrentio manda as bandeiras no `title` (que vira
-  // descricao), o AIOStreams escreve "Dual Audio" no `name`, e alguns grupos so
-  // deixam a marca no nome do arquivo.
+  // LABEL + DESCRIPTION + FILE, in this order, because each addon writes the
+  // language in a different place: Torrentio sends the flags in `title` (which becomes
+  // description), AIOStreams writes "Dual Audio" in `name`, and some groups only
+  // leave the mark in the file name.
   { char bruto[6000];
     snprintf(bruto, sizeof bruto, "%s %s %s", s->rotulo, s->descricao, s->arquivo);
     normalizar(bruto, texto, sizeof texto); }
@@ -151,10 +151,10 @@ void fontepref_trilha(const Stream *s, char *dst, unsigned tam) {
 
   for (i = 0; i < len && n < TRILHA_MARCAS; i++) {
     char cod[4];
-    // 8 bytes a frente: bandeira() le o par inteiro. Sem esta guarda ela leria
-    // depois do NUL na ultima bandeira da string. O comprimento e medido UMA
-    // vez: strlen dentro do laco num texto de 6 KB e trabalho quadratico numa
-    // funcao chamada por fonte da lista.
+    // 8 bytes ahead: bandeira() reads the whole pair. Without this guard it would read
+    // past the NUL on the last flag of the string. The length is measured ONCE:
+    // strlen inside the loop on a 6 KB text is quadratic work in a
+    // function called per source of the list.
     if ((unsigned char)texto[i] == 0xF0 && i + 8 <= len &&
         bandeira((const unsigned char *)texto + i, cod)) {
       if (!jaTem(marcas, n, cod)) snprintf(marcas[n++], 6, "%s", cod);
@@ -165,9 +165,9 @@ void fontepref_trilha(const Stream *s, char *dst, unsigned tam) {
     if (tokenEm(texto, TERMOS[j].termo) && !jaTem(marcas, n, TERMOS[j].cod))
       snprintf(marcas[n++], 6, "%s", TERMOS[j].cod);
 
-  // ORDENADA: a assinatura tem de ser a mesma quando as marcas chegam em ordem
-  // diferente, e chegam — o mesmo grupo escreve "🇧🇷 / 🇺🇸" num episodio e
-  // "🇺🇸 / 🇧🇷" no seguinte. Insercao, porque sao no maximo dez.
+  // SORTED: the signature must be the same when the marks arrive in a different
+  // order, and they do — the same group writes "🇧🇷 / 🇺🇸" in one episode and
+  // "🇺🇸 / 🇧🇷" in the next. Insertion, because there are at most ten.
   for (i = 1; i < n; i++) {
     char tmp[6];
     snprintf(tmp, sizeof tmp, "%s", marcas[i]);
@@ -195,9 +195,9 @@ static int achar(const char *base) {
   return -1;
 }
 
-// Tira TAB e controle. O rotulo do Torrentio e "Torrentio\n1080p" — com a
-// quebra de linha dentro, o arquivo de uma linha por titulo viraria duas e a
-// leitura seguinte perderia metade da tabela em silencio.
+// Strips TAB and control characters. Torrentio's label is "Torrentio\n1080p" — with the
+// line break inside, the one-line-per-title file would become two and the next
+// read would lose half the table in silence.
 static void limpar(char *s) {
   for (; *s; s++) if ((unsigned char)*s < 32) *s = ' ';
 }
@@ -210,18 +210,18 @@ static char *campo(char **p) {
   return ini;
 }
 
-// O bingeGroup ENTROU NO FIM DA LINHA, depois do rotulo, e nao no meio.
+// The bingeGroup WENT AT THE END OF THE LINE, after the label, and not in the middle.
 //
-// O arquivo da 1.0.55 tem seis campos. Enfiar o setimo antes do rotulo faria a
-// leitura do arquivo ja existente pousar o ROTULO dentro do bingeGroup —
-// silenciosamente, porque campo que falta vira vazio e a linha continua
-// valida. No fim, o arquivo velho le igualzinho e so nao tem bingeGroup, que e
-// a verdade: a 1.0.55 nao sabia o que e isso.
+// The 1.0.55 file has six fields. Wedging the seventh in before the label would make
+// reading the already-existing file land the LABEL inside the bingeGroup —
+// silently, because a missing field becomes empty and the line stays
+// valid. At the end, the old file reads exactly the same and just has no bingeGroup, which is
+// the truth: 1.0.55 did not know what that was.
 //
-// O rotulo deixa de ser "o campo que pode conter qualquer coisa" e passa a ser
-// separado por TAB como os outros. Pode: limpar() ja troca TODO byte abaixo de
-// 32 por espaco antes de gravar, e o TAB e um deles. O ultimo campo agora e o
-// bingeGroup, que passa pelo mesmo limpar().
+// The label stops being "the field that may contain anything" and is now
+// separated by TAB like the others. It can: limpar() already replaces EVERY byte below
+// 32 with a space before writing, and TAB is one of them. The last field is now the
+// bingeGroup, which goes through the same limpar().
 static void gravar(void) {
   size_t cap = (size_t)FONTEPREF_MAX * 560u + 64u;
   char *buf = (char *)malloc(cap);
@@ -258,14 +258,14 @@ void fontepref_iniciar(void) {
     trilha   = campo(&p);
     provedor = campo(&p);
     rotulo   = campo(&p);
-    // O bingeGroup E O ULTIMO campo, como o titulo em salvos.txt: sendo o
-    // ultimo nao precisa de separador depois dele. Campo que faltar vira vazio
-    // e a linha continua valida — que e exatamente o que acontece ao ler o
-    // arquivo de seis campos gravado pela 1.0.55, e o certo: aquela versao nao
-    // lia bingeGroup nenhum.
+    // The bingeGroup IS THE LAST field, like the title in salvos.txt: being the
+    // last it needs no separator after it. A missing field becomes empty
+    // and the line stays valid — which is exactly what happens when reading the
+    // six-field file written by 1.0.55, and is right: that version
+    // read no bingeGroup at all.
     binge = p ? p : (char *)"";
     if (strncmp(id, "tt", 2)) continue;
-    if (!provedor[0]) continue;      // sem provedor a linha nao casa com nada
+    if (!provedor[0]) continue;      // with no provider the line matches nothing
     { FontePref *f = &tabela[nTab++];
       memset(f, 0, sizeof *f);
       snprintf(f->id, sizeof f->id, "%s", id);
@@ -291,33 +291,33 @@ void fontepref_definir_perfil(int p) {
 
 void fontepref_esquecer(void) {
   int p;
-  // APAGA O ARQUIVO DE TODOS OS PERFIS, e nao so o do perfil corrente. Ao
-  // sair da conta os perfis somem junto (perfis_esquecer), entao um arquivo
-  // de perfil 3 que ficasse para tras seria lido pela proxima pessoa que
-  // acabasse no perfil 3 da conta dela.
+  // DELETES THE FILE OF ALL PROFILES, and not only the current profile's. When
+  // signing out of the account the profiles go away with it (perfis_esquecer), so a
+  // profile-3 file left behind would be read by the next person who
+  // ended up as profile 3 of their account.
   for (p = 0; p <= FONTEPREF_PERFIS; p++) {
     char nome[48];
     snprintf(nome, sizeof nome, "fontepref-p%d.txt", p);
     dados_apagar(nome);
   }
   nTab = 0;
-  carregado = 1;   // ja sabemos o que ha no disco: nada
+  carregado = 1;   // we already know what is on disk: nothing
 }
 
-// VENCEU? Ver FONTEPREF_VALIDADE_S em fontepref.h para o prazo e o porque.
-// Aqui ficam as duas bordas, que sao as que mordem numa TV:
+// EXPIRED? See FONTEPREF_VALIDADE_S in fontepref.h for the deadline and the why.
+// Here are the two edges, which are the ones that bite on a TV:
 //
-//   quandoS <= 0  vale para sempre. Linha sem carimbo e linha que veio de um
-//                 arquivo que nao tinha a coluna, ou de um atoll que falhou.
-//                 Tratar ausencia de data como "velhissima" apagaria a escolha
-//                 de todo mundo no primeiro arranque da versao seguinte — o
-//                 lado errado para errar.
-//   agora < quandoS  (preferencia "do futuro") TAMBEM vale. O app web recusa
-//                 esse caso; aqui nao, de proposito: esta TV arranca com o
-//                 relogio errado e so acerta quando a rede sobe, entao "do
-//                 futuro" e o estado NORMAL dos primeiros segundos de uso. Uma
-//                 preferencia honrada a mais custa uma fonte; expirar a tabela
-//                 inteira a cada tomada tirada da parede custa o recurso.
+//   quandoS <= 0  valid forever. A row without a stamp is a row that came from
+//                 a file that did not have the column, or from an atoll that failed.
+//                 Treating a missing date as "very old" would erase everyone's
+//                 choice on the first startup of the next version — the
+//                 wrong side to err on.
+//   agora < quandoS  (preference "from the future") ALSO valid. The web app refuses
+//                 that case; here it does not, on purpose: this TV starts up with the
+//                 wrong clock and only gets it right when the network comes up, so "from
+//                 the future" is the NORMAL state of the first seconds of use. One
+//                 preference honored too many costs one source; expiring the whole
+//                 table every time the plug is pulled from the wall costs the feature.
 static int venceu(const FontePref *f) {
   long long agora = (long long)time(NULL);
   if (!f || f->quandoS <= 0) return 0;
@@ -333,9 +333,9 @@ const FontePref *fontepref_do_titulo(const char *id) {
   k = achar(base);
   if (k < 0) return NULL;
   if (venceu(&tabela[k])) {
-    // Nao apaga e nao grava: ver a nota em fontepref.h. A linha morre sozinha
-    // na proxima escolha (reescrita) ou quando a tabela encher (a mais antiga
-    // sai primeiro, e vencida e velha por definicao).
+    // Does not erase and does not write: see the note in fontepref.h. The row dies on its own
+    // at the next choice (rewrite) or when the table fills up (the oldest
+    // goes first, and an expired one is old by definition).
     printf("[fonte] preferencia de %s venceu (%lld dias); perguntando de novo\n",
            tabela[k].id,
            ((long long)time(NULL) - tabela[k].quandoS) / (24LL * 3600LL));
@@ -352,8 +352,8 @@ int fontepref_guardar(const char *id, const Stream *s) {
   int k;
   FontePref novo;
   if (!s || !s->provedor[0]) return 0;
-  // Carregar sob demanda, pela mesma razao de salvos_definir: gravar por cima
-  // de uma tabela nao lida APAGARIA o arquivo inteiro.
+  // Load on demand, for the same reason as salvos_definir: writing over
+  // a table that was not read would ERASE the whole file.
   if (!carregado) fontepref_iniciar();
   fontepref_id_base(id, base, sizeof base);
   if (!base[0]) return 0;
@@ -374,8 +374,8 @@ int fontepref_guardar(const char *id, const Stream *s) {
   k = achar(base);
   if (k < 0) {
     if (nTab >= FONTEPREF_MAX) {
-      // Cheia: sai a mais antiga. Nunca falhar em guardar — a alternativa e
-      // uma tabela que para de aprender no titulo 200 e ninguem descobre.
+      // Full: the oldest goes. Never fail to store — the alternative is
+      // a table that stops learning at title 200 and nobody finds out.
       int i, velho = 0;
       for (i = 1; i < nTab; i++)
         if (tabela[i].quandoS < tabela[velho].quandoS) velho = i;
@@ -389,9 +389,9 @@ int fontepref_guardar(const char *id, const Stream *s) {
              !strcmp(tabela[k].rotulo, novo.rotulo) &&
              tabela[k].altura == novo.altura &&
              !venceu(&tabela[k])) {
-    // Mesma escolha de novo: nao reescrever o arquivo por um carimbo de tempo.
-    // MENOS quando ela venceu — ai o carimbo E a novidade, e sem reescrever a
-    // pessoa reescolheria a mesma fonte a cada abertura ate o fim dos tempos.
+    // The same choice again: do not rewrite the file over a timestamp.
+    // EXCEPT when it expired — then the stamp IS the news, and without rewriting the
+    // person would re-choose the same source on every open until the end of time.
     return 0;
   }
   tabela[k] = novo;
@@ -403,11 +403,11 @@ int fontepref_guardar(const char *id, const Stream *s) {
   return 1;
 }
 
-// DESEMPATE, o mesmo das duas camadas. Varias fontes podem dividir o mesmo
-// bingeGroup (o addon agrupa por servico/qualidade, nao por arquivo), e varias
-// podem dividir provedor + trilha. Resolucao igual vale 2, rotulo igual vale 4
-// — o rotulo e o sinal mais forte porque e o texto que a pessoa leu na folha
-// quando escolheu.
+// TIEBREAK, the same in both layers. Several sources may share the same
+// bingeGroup (the addon groups by service/quality, not by file), and several
+// may share provider + track. Equal resolution is worth 2, equal label is worth 4
+// — the label is the strongest signal because it is the text the person read on the sheet
+// when they chose.
 static int nota(const Stream *s, const FontePref *p) {
   int n = 0;
   if (s->altura == p->altura) n += 2;
@@ -415,10 +415,10 @@ static int nota(const Stream *s, const FontePref *p) {
   return n;
 }
 
-// CAMADA 1: o bingeGroup que o addon declarou. Sem provedor na condicao, como
-// no app web (um `find` por bingeGroup e mais nada): o campo JA E a declaracao
-// de identidade de fonte, e exigir provedor por cima so criaria um jeito novo
-// de nao casar.
+// LAYER 1: the bingeGroup the addon declared. No provider in the condition, as
+// in the web app (a `find` by bingeGroup and nothing else): the field IS ALREADY the
+// declaration of source identity, and requiring a provider on top would only create a new way
+// of not matching.
 static int porBinge(const FontePref *p) {
   int i, melhor = -1, melhorNota = -1, total = stream_n();
   if (!p->bingeGroup[0]) return -1;
@@ -428,18 +428,18 @@ static int porBinge(const FontePref *p) {
     if (!s || !s->bingeGroup[0]) continue;
     if (strcmp(s->bingeGroup, p->bingeGroup)) continue;
     n = nota(s, p);
-    // `>` e nao `>=`, a mesma disciplina de stream_automatico: em empate fica
-    // o PRIMEIRO da lista, que e a ordem em que o addon devolveu.
+    // `>` and not `>=`, the same discipline as stream_automatico: on a tie
+    // the FIRST of the list stays, which is the order the addon returned.
     if (n > melhorNota) { melhorNota = n; melhor = i; }
   }
   return melhor;
 }
 
-// CAMADA 2: a heuristica da 1.0.55, intacta. Ela atende os addons que nao
-// mandam bingeGroup — que sao muitos — e o episodio em que o addon MUDOU o
-// rotulo de agrupamento.
-// A trilha `t` de hoje CONTEM todas as marcas da lembrada? "BR+DUB" contem
-// "DUB"; "" nao contem nada e e contida por tudo.
+// LAYER 2: the 1.0.55 heuristic, intact. It serves the addons that do not
+// send bingeGroup — which are many — and the episode in which the addon CHANGED the
+// grouping label.
+// Does today's track `t` CONTAIN all the remembered marks? "BR+DUB" contains
+// "DUB"; "" contains nothing and is contained by everything.
 static int contemMarcas(const char *t, const char *lembrada) {
   const char *p = lembrada;
   while (*p) {
@@ -463,14 +463,14 @@ static int contemMarcas(const char *t, const char *lembrada) {
 
 static int porTrilha(const FontePref *p) {
   int i, melhor = -1, melhorNota = -1, total = stream_n(), passo;
-  // DOIS PASSOS. 1: provedor E trilha iguais (o casamento estrito de
-  // sempre). 2: mesmo provedor e a trilha de hoje CONTEM as marcas da
-  // lembrada — o episodio seguinte do mesmo addon costuma vir com uma marca
-  // a mais no rotulo ("Dual Audio" hoje, "BR DUB" amanha), e o estrito
-  // falhava; com "escolher a fonte ao reproduzir" ligado isso reabria a folha
-  // em Retomar (rawldon, #72 na rc1: "sometimes pressing Resume opens the
-  // source list"). A regra de fontepref.h continua: nenhuma marca lembrada
-  // some — quem escolheu DUB nao cai num ORIGINAL.
+  // TWO PASSES. 1: provider AND track equal (the strict match of
+  // always). 2: same provider and today's track CONTAINS the remembered
+  // marks — the next episode from the same addon usually comes with one more mark
+  // in the label ("Dual Audio" today, "BR DUB" tomorrow), and the strict one
+  // failed; with "choose the source on playback" turned on that reopened the sheet
+  // on Resume (rawldon, #72 in rc1: "sometimes pressing Resume opens the
+  // source list"). The rule in fontepref.h still holds: no remembered mark
+  // disappears — whoever chose DUB does not fall on an ORIGINAL.
   for (passo = 0; passo < 2 && melhor < 0; passo++) {
     for (i = 0; i < total; i++) {
       const Stream *s = stream_item(i);
@@ -503,10 +503,10 @@ int fontepref_escolher(const char *id) {
     fflush(stdout);
     return melhor;
   }
-  // BINGEGROUP GUARDADO QUE NAO CASOU NAO ENCERRA A BUSCA. O app web tem um
-  // modo (`bingeGroupOnly`) em que a falha abre a folha; aqui nao ha esse
-  // modo, e cair na heuristica e o certo: o addon que troca de servico de
-  // debrid troca o bingeGroup inteiro sem trocar de fonte nenhuma.
+  // A STORED BINGEGROUP THAT DID NOT MATCH DOES NOT END THE SEARCH. The web app has a
+  // mode (`bingeGroupOnly`) in which failure opens the sheet; here there is no such
+  // mode, and falling back to the heuristic is right: an addon that switches debrid
+  // service switches the whole bingeGroup without changing any source.
   melhor = porTrilha(p);
 
   if (melhor >= 0)

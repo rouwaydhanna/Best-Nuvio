@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Teto do lote: o mesmo do Simkl, que e o menor dos tres (Trakt aceita 256
-// desde este mesmo conserto; a conta nao tem teto no cliente).
+// Batch cap: the same as Simkl's, which is the smallest of the three (Trakt accepts 256
+// since this same fix; the account has no cap on the client).
 #define VT_LOTE SMK_LOTE_MAX
 #define VT_TEMPS 64
 
@@ -24,8 +24,8 @@ int visto_episodios_ja(const char *imdb, const char *tipo, const VistoPar *pares
   int ok = 1;
   if (!imdb || !imdb[0] || !pares || n < 1) return 0;
   if (n > VT_LOTE) n = VT_LOTE;
-  // Ordem: Trakt, Simkl, conta. Nenhum depende do outro; a falha de um nao
-  // impede os seguintes (cada um diz no log o que aconteceu).
+  // Order: Trakt, Simkl, account. None depends on the other; one failing does not
+  // stop the following ones (each says in the log what happened).
   if (destinos & VISTO_TRAKT) ok &= trakt_episodios_marcar(imdb, pares, n, visto) ? 1 : 0;
   if (destinos & VISTO_SIMKL) ok &= simkl_episodios_marcar(imdb, pares, n, visto) ? 1 : 0;
   if (destinos & VISTO_CONTA) ok &= syncep_empurrar(imdb, tipo, pares, n, visto) ? 1 : 0;
@@ -41,8 +41,8 @@ int visto_titulo_ja(const char *imdb, const char *tipo, const int *temporadas,
   return ok;
 }
 
-// A COPIA E DO FIO: quem chamou pode ter o CatItem trocado de bloco pela
-// descoberta antes de o fio ler (mesma razao do Envio de episodios.c).
+// THE COPY BELONGS TO THE THREAD: the caller may have had the CatItem swapped out of its block by
+// discovery before the thread reads it (same reason as the Envio in episodios.c).
 typedef struct {
   char imdb[24], tipo[12];
   VistoPar pares[VT_LOTE];
@@ -69,7 +69,7 @@ int visto_episodios(const char *imdb, const char *tipo, const VistoPar *pares,
                     int n, int visto, int destinos) {
   Envio *e;
   if (!imdb || !imdb[0] || !pares || n < 1) return 0;
-  if (!destinos) return 1;   // so local: nao ha o que mandar
+  if (!destinos) return 1;   // local only: there is nothing to send
   e = (Envio *)calloc(1, sizeof *e);
   if (!e) return 0;
   if (n > VT_LOTE) n = VT_LOTE;

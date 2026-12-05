@@ -1,17 +1,17 @@
-// "Marcar como assistido" para os tres destinos (visto.c), contra rede FALSA.
+// "Mark as watched" for the three destinations (visto.c), against a FAKE network.
 //
-// O pedido do dono: "o mark as watch tem que funcionar tanto no nuvio, como no
-// simkl ... e tem que da pra marcar watched all season direto do botao da
-// season" (issue #108). Quatro perguntas, na ordem do pedido:
-//   (a) sem Trakt, o gesto grava local e monta o corpo da conta Nuvio;
-//   (b) com Simkl, o corpo e a rota de /sync/history sao os da doc oficial;
-//   (c) a temporada inteira e UM pedido por destino, com todos os episodios;
-//   (d) com Trakt ligado, o pedido do Trakt e o mesmo de antes, byte a byte.
+// The owner's request: "mark as watched has to work both on nuvio and on
+// simkl ... and I have to be able to mark watched all season straight from the
+// season button" (issue #108). Four questions, in the order of the request:
+//   (a) without Trakt, the gesture saves locally and builds the Nuvio account body;
+//   (b) with Simkl, the body and the /sync/history route are the official doc's;
+//   (c) the whole season is ONE request per destination, with all episodes;
+//   (d) with Trakt on, the Trakt request is the same as before, byte for byte.
 //
-// Entram os modulos DE VERDADE: visto.c, simkl.c, syncprog.c (+progresso.c),
-// trakt.c, vistoep.c, js.c e jsw.c. Stub e so a borda: rede, sessao, token,
-// nuvem, catalogo. STDOUT E CAPTURADO e conferido no fim: nenhum token pode
-// aparecer no que os modulos imprimem. O progresso do teste sai por stderr.
+// The REAL modules go in: visto.c, simkl.c, syncprog.c (+progresso.c),
+// trakt.c, vistoep.c, js.c and jsw.c. Only the edge is stubbed: network,
+// session, token, cloud, catalog. STDOUT IS CAPTURED and checked at the end:
+// no token may appear in what the modules print. The test's progress goes to stderr.
 #include "../src/visto.h"
 #include "../src/vistoep.h"
 #include "../src/simkl.h"
@@ -51,9 +51,9 @@ const char *desc_chave_tmdb(void) { return ""; }
 const char *desc_tmdb_idioma(void) { return "pt-BR"; }
 void rede_avisar_401(void (*f)(const char *url)) { (void)f; }
 
-// ---------------------------------------------------------------- rede falsa
-// Um registro por pedido. So POST importa aqui; GET/DELETE contam como "outro"
-// e o teste exige zero deles.
+// ---------------------------------------------------------------- fake network
+// One record per request. Only POST matters here; GET/DELETE count as "other"
+// and the test requires zero of them.
 #define MAXP 16
 static struct { char url[400], corpo[8192]; } post[MAXP];
 static int nPost, nOutro, bearerSimkl, bearerTrakt;
@@ -104,7 +104,7 @@ int main(void) {
   fflush(stdout);
   dup2(fd, 1);
 
-  // ---------- (a) sem Trakt, sem Simkl, conta logada
+  // ---------- (a) no Trakt, no Simkl, account logged in
   assert(visto_destinos() == VISTO_CONTA);
   zerar();
   assert(vistoep_marcar_lote("tt0903747", tres, 3, 1) == 3);
@@ -136,8 +136,8 @@ int main(void) {
   assert(strstr(rpc[0].corpo, "\"p_keys\":[{\"content_id\":\"tt1375666\"}]"));
   OK("(a) filme inteiro na conta: season/episode nulos no push, so content_id no delete");
 
-  // O lote da temporada sem Trakt: o mapa so conhece S1E1..3 (marcados acima);
-  // o catalogo lista S1E1..S1E10 e S2E1; a agenda diz que S1E9 ainda nao saiu.
+  // The season batch without Trakt: the map only knows S1E1..3 (marked above);
+  // the catalog lists S1E1..S1E10 and S2E1; the schedule says S1E9 isn't out yet.
   { VistoPar cat[11], lote[64]; int i, n;
     for (i = 0; i < 10; i++) { cat[i].temporada = 1; cat[i].episodio = (short)(i + 1); }
     cat[10].temporada = 2; cat[10].episodio = 1;
@@ -145,7 +145,7 @@ int main(void) {
     assert(n == 8);
     for (i = 0; i < n; i++) assert(lote[i].temporada == 1 && lote[i].episodio <= 8);
     assert(vistoep_lote("tt0903747", 0, 1, 0, cat, 11, 0, 0, NULL, 0) == 10);
-    // Mapa vazio (serie nunca vista) e SEM catalogo: nada, como antes.
+    // Empty map (series never watched) and NO catalog: nothing, as before.
     assert(vistoep_lote("tt9999999", 0, 1, 0, NULL, 0, 0, 0, NULL, 0) == 0);
     OK("(a) temporada sem Trakt sai do catalogo+mapa, sem repetir e sem o que nao foi ao ar"); }
 
@@ -169,7 +169,7 @@ int main(void) {
     assert(!strcmp(c, "{\"movies\":[{\"ids\":{\"imdb\":\"tt1375666\"}}]}"));
     assert(simkl_corpo_historico_titulo(c, sizeof c, "tt0903747", "series", NULL, 0, 1));
     assert(!strcmp(c, "{\"shows\":[{\"ids\":{\"imdb\":\"tt0903747\"}}]}"));
-    // Desmarcar serie sem temporadas apagaria a serie da biblioteca: recusa.
+    // Unmarking a series without seasons would erase the series from the library: refuse.
     assert(!simkl_corpo_historico_titulo(c, sizeof c, "tt0903747", "series", NULL, 0, 0));
     { int t[2] = { 1, 2 };
       assert(simkl_corpo_historico_titulo(c, sizeof c, "tt0903747", "series", t, 2, 0));
@@ -180,14 +180,14 @@ int main(void) {
     assert(nPost == 0);
     OK("(b) titulo no Simkl: movies/shows so com ids; desmarcar serie exige temporadas"); }
 
-  // not_found com ids: 201 nao e sucesso (a doc manda olhar o not_found).
+  // not_found with ids: 201 is not success (the doc says to look at not_found).
   respostaSimkl = "{\"added\":{},\"not_found\":{\"movies\":[],\"shows\":[{\"ids\":{\"imdb\":\"tt0903747\"}}]}}";
   zerar();
   assert(!simkl_episodios_marcar("tt0903747", tres, 3, 1));
   respostaSimkl = "{\"added\":{\"episodes\":3},\"not_found\":{\"movies\":[],\"shows\":[]}}";
   OK("(b) 201 com not_found preenchido conta como falha");
 
-  // ---------- (c) temporada inteira com os tres destinos: UM pedido cada
+  // ---------- (c) whole season with the three destinations: ONE request each
   assert(trakt_definir(TK_TRAKT, "cli-trakt"));
   assert(visto_destinos() == (VISTO_TRAKT | VISTO_SIMKL | VISTO_CONTA));
   { VistoPar temp[12]; int i; char ep[32];
@@ -206,7 +206,7 @@ int main(void) {
     assert(conta(rpc[0].corpo, "\"season\":2,\"episode\"") == 12);
     OK("(c) temporada de 12: 1 POST no Trakt, 1 no Simkl, 1 RPC na conta, todos com os 12"); }
 
-  // ---------- (d) caminho do Trakt: mesma URL e mesmo corpo de 226af57
+  // ---------- (d) Trakt path: same URL and same body as 226af57
   { VistoPar cruza[3] = { {2, 5}, {1, 9}, {2, 6} };
     zerar();
     assert(visto_episodios_ja("tt0903747", "series", cruza, 3, 1, VISTO_TRAKT));
@@ -219,14 +219,14 @@ int main(void) {
     zerar();
     assert(visto_episodios_ja("tt0903747:2:5", "series", cruza, 1, 0, VISTO_TRAKT));
     assert(!strcmp(post[0].url, "https://api.trakt.tv/sync/history/remove"));
-    // visto_titulo NUNCA fala com o Trakt: o titulo segue por
-    // trakt_assistido_tipo, intocado, com o estado que o ctxmenu espera.
+    // visto_titulo NEVER talks to Trakt: the title goes through
+    // trakt_assistido_tipo, untouched, with the state ctxmenu expects.
     zerar();
     assert(visto_titulo_ja("tt1375666", "movie", NULL, 0, 1, VISTO_TRAKT));
     assert(nPost == 0 && nRpc == 0);
     OK("(d) Trakt ligado: /sync/history com o corpo de antes; titulo continua fora daqui"); }
 
-  assert(bearerSimkl > 0 && bearerTrakt > 0);   // os tokens foram, no cabecalho
+  assert(bearerSimkl > 0 && bearerTrakt > 0);   // the tokens are gone, in the header
 
   fflush(stdout);
   dup2(salvo, 1);

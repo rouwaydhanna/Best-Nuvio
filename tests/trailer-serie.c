@@ -1,6 +1,7 @@
-// #123: serie sem trailer. A ficha /tv/<id> nao pedia `videos`, o parse
-// pulava serie, e com language=pt-BR sem include_video_language o TMDB so
-// devolve video em portugues — trailer de serie costuma ser en ou sem idioma.
+// #123: series without a trailer. The /tv/<id> sheet did not ask for `videos`, the
+// parse skipped series, and with language=pt-BR without include_video_language
+// TMDB only returns video in Portuguese — a series trailer is usually en or
+// language-less.
 #include "../src/extras.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +63,7 @@ int main(void) {
   check("promo de episodio fica de fora", !temEp);
   check("so YouTube Trailer/Teaser (3 validos)", n == 3);
 
-  // HERO: o mesmo /videos, a mesma escolha.
+  // HERO: the same /videos, the same choice.
   extras_teste_url_hero(url, sizeof url, 1, 1399, "pt-BR");
   check("hero de serie pede /tv/<id>/videos com pt,en,null",
         strstr(url, "/tv/1399/videos?") &&

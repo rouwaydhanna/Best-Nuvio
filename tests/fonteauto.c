@@ -1,9 +1,9 @@
-// ISSUE #130: QUANTAS URLS A ESCOLHA AUTOMATICA TOCA ANTES DE TOCAR O VIDEO.
+// ISSUE #130: HOW MANY URLS THE AUTOMATIC CHOICE TOUCHES BEFORE PLAYING THE VIDEO.
 //
-// O relator viu 6 arquivos da mesma serie no painel do TorBox depois de UMA
-// reproducao. Cada "tocar" aqui e o que custa um arquivo na conta de debrid:
-// o GET com Range no link do AIOStreams ou o createtorrent de debrid.c. O
-// teste nao tem rede — conta as chamadas de verificar() que streams.c faria.
+// The reporter saw 6 files of the same series in TorBox's panel after ONE
+// playback. Each "touch" here is what costs a file on the debrid account: the
+// GET with Range on the AIOStreams link or debrid.c's createtorrent. The test
+// has no network — it counts the verificar() calls streams.c would make.
 //
 //   bash tests/fonteauto.sh
 #include "fonteauto.h"
@@ -17,8 +17,8 @@ static int falhas;
 #define N 12
 typedef struct {
   int boa[N];            // 1 = a verificacao aprova
-  int tocou[N];          // quantas vezes a URL desta fonte foi tocada
-  unsigned char excl[N]; // a exclusao da lista (stream_automatico_excluir)
+  int tocou[N];          // how many times this source's URL was touched
+  unsigned char excl[N]; // the exclusion from the list (stream_automatico_excluir)
   int total;             // toques somados
 } Cena;
 
@@ -45,17 +45,17 @@ static int escolher(Cena *c, int modo, int pedidas, int preferida,
   return fonteauto_primeira(fila, nf, verificar, falhou, c, tocadas);
 }
 
-// A REPRODUCAO INTEIRA, como app.c a conduz: escolhe, entrega ao player, e se
-// o player falhar (ou, em "Primeira da lista", se a conferencia falhar) tenta
-// a proxima enquanto couber em 1 + repor. `tocaNoPlayer[i]` = 1 se o player
-// abre aquela fonte. Devolve o indice que tocou ou -1.
+// THE WHOLE PLAYBACK, as app.c conducts it: picks, hands to the player, and if
+// the player fails (or, in "Primeira da lista", if the check fails) tries the
+// next while it fits in 1 + repor. `tocaNoPlayer[i]` = 1 if the player opens
+// that source. Returns the index that played or -1.
 static int reproduzir(Cena *c, int modo, int repor, const int *tocaNoPlayer,
                       const long *pontos) {
   int tentativas = 0, maximo = 1 + repor;
   for (;;) {
     int e = escolher(c, modo, 8, -1, pontos, NULL, NULL);
     if (e < 0) {
-      // app.c: so "Primeira da lista" reenvia depois de conferencia vazia.
+      // app.c: only "Primeira da lista" resends after an empty check.
       if (modo == FONTEAUTO_PRIMEIRA && ++tentativas < maximo) continue;
       return -1;
     }
@@ -73,39 +73,40 @@ int main(void) {
   unsigned char acima[N];
   int player[N];
 
-  for (i = 0; i < N; i++) pts[i] = 1000 + i;   // a MELHOR e a ultima
+  for (i = 0; i < N; i++) pts[i] = 1000 + i;   // the BEST is the last
 
-  // 1) O caso do relato: tudo em cache, tudo serve. "Primeira da lista" toca
-  //    UMA URL — a do indice 0, na ordem do addon.
+  // 1) The report's case: everything cached, everything works. "Primeira da lista"
+  //    touches ONE URL — index 0's, in the addon's order.
   cena(&c, 1);
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == 0, "primeira da lista escolheu %d", e);
   CONFERE(tocadas == 1 && c.total == 1, "primeira da lista tocou %d URLs", c.total);
 
-  // 2) "Melhor fonte" com tudo servindo: tambem UMA URL, a de maior pontuacao.
-  //    O lote paralelo de antes tocava no minimo 4 aqui (4 fios saindo juntos).
+  // 2) "Melhor fonte" with everything working: also ONE URL, the highest-scoring
+  //    one. The parallel batch from before touched at least 4 here (4 threads
+  //    leaving together).
   cena(&c, 1);
   e = escolher(&c, FONTEAUTO_MELHOR, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == N - 1, "melhor fonte escolheu %d", e);
   CONFERE(c.total == 1, "melhor fonte tocou %d URLs com a primeira servindo", c.total);
 
-  // 3) A preferida (fontepref) entra na frente nos dois modos, e continua
-  //    sendo UMA candidata no modo "Primeira da lista".
+  // 3) The preferred one (fontepref) goes in front in both modes, and remains ONE
+  //    candidate in "Primeira da lista" mode.
   cena(&c, 1);
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, 5, pts, NULL, &tocadas);
   CONFERE(e == 5 && c.total == 1, "preferida: escolheu %d, tocou %d", e, c.total);
 
-  // 4) "Primeira da lista" nunca confere uma segunda, mesmo quando a primeira
-  //    nao serve: quem decide se tenta outra e o orcamento de app.c.
+  // 4) "Primeira da lista" never checks a second one, even when the first doesn't
+  //    work: whoever decides whether to try another is app.c's budget.
   cena(&c, 1); c.boa[0] = 0;
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == -1 && c.total == 1, "primeira que falha: escolheu %d, tocou %d", e, c.total);
   CONFERE(c.excl[0] == 1, "a que falhou nao saiu da fila");
-  //    ...e a chamada seguinte vai para a 1, sem tocar a 0 de novo.
+  //    ...and the next call goes to 1, without touching 0 again.
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == 1 && c.tocou[0] == 1 && c.total == 2, "reenvio: %d, 0 tocada %dx", e, c.tocou[0]);
 
-  // 5) Teto de qualidade: a de fora do teto vai para o fim, sem sair.
+  // 5) Quality ceiling: the one over the ceiling goes to the end, without leaving.
   cena(&c, 1);
   memset(acima, 0, sizeof acima); acima[0] = acima[1] = 1;
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, -1, pts, acima, &tocadas);
@@ -115,21 +116,21 @@ int main(void) {
   e = escolher(&c, FONTEAUTO_PRIMEIRA, 8, -1, pts, acima, &tocadas);
   CONFERE(e == 0, "tudo acima do teto: escolheu %d (tem de tocar mesmo assim)", e);
 
-  // 6) "Melhor fonte" com as duas melhores falhando: em serie, para na
-  //    terceira — 3 URLs, nunca a quarta.
+  // 6) "Melhor fonte" with the two best failing: in series, stops at the third —
+  //    3 URLs, never the fourth.
   cena(&c, 1); c.boa[N - 1] = c.boa[N - 2] = 0;
   e = escolher(&c, FONTEAUTO_MELHOR, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == N - 3 && c.total == 3, "melhor com 2 falhas: %d, tocou %d", e, c.total);
   CONFERE(c.tocou[N - 4] == 0, "tocou uma candidata depois da que serviu");
 
-  // 7) O limite de `tentativas` vale: nada serve, 8 pedidas, 8 tocadas.
+  // 7) The `tentativas` limit holds: nothing works, 8 requested, 8 touched.
   cena(&c, 0);
   e = escolher(&c, FONTEAUTO_MELHOR, 8, -1, pts, NULL, &tocadas);
   CONFERE(e == -1 && c.total == 8, "nada serve: tocou %d", c.total);
 
-  // 8) A REPRODUCAO INTEIRA em "Primeira da lista" com o padrao (repor = 2):
-  //    a 0 nao passa na conferencia, a 1 trava no player, a 2 toca.
-  //    3 URLs, cada uma UMA vez.
+  // 8) THE WHOLE PLAYBACK in "Primeira da lista" with the default (repor = 2):
+  //    0 fails the check, 1 hangs in the player, 2 plays.
+  //    3 URLs, each ONE time.
   cena(&c, 1); c.boa[0] = 0;
   for (i = 0; i < N; i++) player[i] = 1;
   player[1] = 0;
@@ -137,7 +138,7 @@ int main(void) {
   CONFERE(e == 2 && c.total == 3, "fluxo repor=2: tocou %d, total %d", e, c.total);
   for (i = 0; i < N; i++) CONFERE(c.tocou[i] <= 1, "URL %d tocada %dx", i, c.tocou[i]);
 
-  // 9) "Outra fonte se falhar" desligado: uma URL e acabou.
+  // 9) "Outra fonte se falhar" turned off: one URL and done.
   cena(&c, 1);
   for (i = 0; i < N; i++) player[i] = 0;
   e = reproduzir(&c, FONTEAUTO_PRIMEIRA, 0, player, pts);
@@ -148,7 +149,7 @@ int main(void) {
   e = reproduzir(&c, FONTEAUTO_PRIMEIRA, 3, player, pts);
   CONFERE(e == -1 && c.total == 4, "repor=3, nada toca: %d URLs", c.total);
 
-  // 11) "Melhor fonte" no fluxo inteiro com tudo servindo: UMA URL.
+  // 11) "Melhor fonte" in the whole flow with everything working: ONE URL.
   cena(&c, 1);
   for (i = 0; i < N; i++) player[i] = 1;
   e = reproduzir(&c, FONTEAUTO_MELHOR, 2, player, pts);

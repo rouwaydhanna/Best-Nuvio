@@ -25,8 +25,8 @@
 #include <string.h>
 #include "ponteiro.h"
 
-// Mantem o header publico de Trakt estavel: estas leituras sao o contrato
-// interno entre a modal e as escritas assincronas do proprio port.
+// Keeps Trakt's public header stable: these reads are the internal contract
+// between the modal and the port's own asynchronous writes.
 extern int trakt_operacao_estado(int tipo);
 extern int trakt_watchlist_tipo(const char *imdb, const char *tipo, int adicionar);
 extern int trakt_assistido_tipo(const char *imdb, const char *tipo, int marcar);
@@ -37,19 +37,19 @@ extern void cat_historico_definir_id(const char *imdb, const char *tipo, int vis
 enum { CTX_OP_NENHUMA, CTX_OP_LISTA = 1, CTX_OP_HISTORICO = 2 };
 enum { CTX_PENDENTE = 1, CTX_CONFIRMADA = 2, CTX_FALHA = 3 };
 
-// MEDIDO no bundle 1.0.4: o dialogo tem 37,5vw de largura (720 px em 1920).
+// MEASURED in the 1.0.4 bundle: the dialog is 37.5vw wide (720 px at 1920).
 #define CTX_W      720.0f
 #define CTX_PAD     44.0f
-#define CTX_LINHA   BOTAO_H_PRIMARIO // mesma altura do botao primario do detalhe
-#define CTX_GAP     BOTAO_GAP         // o mesmo ritmo entre acoes do app
-#define CTX_CAB    158.0f     // titulo, estados e rotulo do grupo
+#define CTX_LINHA   BOTAO_H_PRIMARIO // same height as the detail's primary button
+#define CTX_GAP     BOTAO_GAP         // the same rhythm between the app's actions
+#define CTX_CAB    158.0f     // title, states and the group's label
 #define CTX_RODAPE  70.0f
 
-// SALVO E UM FATO DO TITULO, NAO DO CARTAO. Segurar OK num cartao do
-// "Trending" de um titulo que esta nos Salvos oferecia "Salvar", porque aquela
-// copia do CatItem nao tem a marca — so a da watchlist tem. Pergunta a todas as
-// fontes que sabem: a copia do cartao, a lista local, qualquer outra copia do
-// catalogo (watchlist do Trakt) e o Plan to Watch do Simkl.
+// SAVED IS A FACT ABOUT THE TITLE, NOT THE CARD. Holding OK on a card in
+// "Trending" of a title that is in Saved offered "Save", because that
+// CatItem copy does not have the mark — only the watchlist's does. It asks all the
+// sources that know: the card's copy, the local list, any other copy of the
+// catalog (Trakt watchlist) and Simkl's Plan to Watch.
 static int tituloSalvo(const CatItem *ci) {
   if (!ci) return 0;
   if (ci->naLista) return 1;
@@ -62,60 +62,60 @@ static int   aberto, idx = -1, foco, pedDetalhes = -1;
 static float anim;
 static int   operacao, intencao, estadoOperacao;
 static int   espelhoAplicado;
-// A ESCRITA EM ANDAMENTO E DO SIMKL, e nao do Trakt (issue #110): diz a
-// ctx_atualizar qual estado consultar. Os numeros dos dois estados sao os
-// mesmos (SMK_OP_* = CTX_*), entao o resto do jogo de estados nao muda.
+// THE WRITE IN PROGRESS BELONGS TO SIMKL, and not to Trakt (issue #110): it tells
+// ctx_atualizar which state to query. The numbers of the two states are the
+// same (SMK_OP_* = CTX_*), so the rest of the state machinery does not change.
 static int   opSimkl;
-// Frase no lugar de "Biblioteca atualizada" quando o destino e o Simkl e nao
-// ha vinculo: a lista desta TV foi escrita, o Simkl nao — e a tela diz.
+// Phrase in place of "Biblioteca atualizada" when the target is Simkl and there is no
+// link: this TV's list was written, Simkl's was not — and the screen says so.
 static const char *avisoOp;
 static char  operacaoImdb[16];
 static volatile int holdAtivo, holdCancelado, holdPronto;
-// O OK QUE ABRIU O MODAL AINDA ESTA AFUNDADO.
+// THE OK THAT OPENED THE MODAL IS STILL PRESSED DOWN.
 //
-// O menu do cartaz abre NO LIMIAR, com o dedo ainda no botao (home.c dispara
-// em home_atualizar, nao no KEYUP) — e isso e de proposito: esperar a soltura
-// faria o indicador completar na tela sem nada acontecer. O preco e que a repeticao
-// automatica do controle continua mandando KEYDOWN de OK, e o modal recem-
-// aberto os tratava como escolha: "quando abre o modal e eu ainda estou
-// segurando, ele ja clica sozinho".
+// The poster's menu opens AT THE THRESHOLD, with the finger still on the button (home.c
+// fires in home_atualizar, not on KEYUP) — and that is on purpose: waiting for the
+// release would make the indicator complete on screen with nothing happening. The price is that the
+// remote's auto-repeat keeps sending KEYDOWN of OK, and the just-
+// opened modal treated them as a choice: "when the modal opens and I'm still
+// holding, it clicks by itself".
 //
-// Enquanto esta marca vale, OK nao escolhe nada aqui. Ela cai no primeiro
-// KEYUP de OK — ou seja, exige um toque NOVO, que e o que o dono espera.
+// While this mark holds, OK chooses nothing here. It drops on the first
+// KEYUP of OK — that is, it requires a NEW tap, which is what the owner expects.
 static volatile int esperandoSoltura;
 static Uint32 holdDesde;
 
-// MODO PAINEL: o mesmo menu, aberto SEGURANDO OK numa linha do painel de
-// Salvos (salvospainel.c, dono 25/09/2026: "segurar e remover, ou more
-// infos").
+// PANEL MODE: the same menu, opened by HOLDING OK on a row of the Saved
+// panel (salvospainel.c, owner 25/09/2026: "hold to remove, or more
+// info").
 //
-// POR QUE UMA COPIA E NAO O INDICE. O painel mostra titulos que NAO estao no
-// catalogo — a lista local se desenha do proprio arquivo, antes de a descoberta
-// responder (ver salvospainel.c) — e para esses nao existe indice nenhum. A
-// copia e o titulo; o catalogo, quando tem o mesmo IMDb, continua sendo quem
-// responde (itemAtual), porque e ele que tem progresso, temporadas e a marca.
+// WHY A COPY AND NOT THE INDEX. The panel shows titles that are NOT in the
+// catalog — the local list is drawn from its own file, before discovery
+// answers (see salvospainel.c) — and for those no index exists. The
+// copy is the title; the catalog, when it has the same IMDb, is still what
+// answers (itemAtual), because it has progress, seasons and the mark.
 //
-// O RESTO E O MESMO MENU: mesmo cartao, mesmas pilulas, mesma espera pelo 2xx
-// do Trakt e o mesmo caminho de escrita de OP_LISTA (salvos_definir + Trakt ou
-// Simkl + espelho). Um "Remover" proprio do painel seria a quinta porta
-// escrevendo a mesma marca, e o defeito dos quatro "+" do app irmao (salvos.h)
-// comecou exatamente assim.
+// THE REST IS THE SAME MENU: same card, same pills, same wait for Trakt's
+// 2xx and the same write path of OP_LISTA (salvos_definir + Trakt or
+// Simkl + mirror). A panel-specific "Remove" would be the fifth door
+// writing the same mark, and the defect of the four "+" of the sibling app (salvos.h)
+// started exactly like this.
 static int     doPainel;
 static CatItem copiaPainel;
-// Removeu pelo painel: o menu sai sozinho quando a remocao CONFIRMA — a linha
-// ja nao existe mais atras dele, e o foco do painel foi para a seguinte.
+// Removed through the panel: the menu leaves by itself when the removal CONFIRMS — the row
+// no longer exists behind it, and the panel's focus went to the next one.
 static int     fecharAoConfirmar;
 static char    pedDetalhesImdb[24];
-static float   dicaCx = -1.0f;   // centro do indicador circular; <0 = tela
+static float   dicaCx = -1.0f;   // center of the circular indicator; <0 = screen
 
 static int teclaOk(SDL_Keycode k) {
   return k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE;
 }
 
-// A home e quem conhece o item focado, por isso ela continua decidindo qual
-// indice entregar a ctx_abrir no KEYUP. Este observador fornece o feedback
-// durante a retenção e arma a janela longa; setas/Voltar invalidam o gesto
-// antes que a home possa transformá-lo em ação.
+// The home is what knows the focused item, so it keeps deciding which
+// index to hand to ctx_abrir on KEYUP. This observer provides the feedback
+// during the hold and arms the long window; arrows/Back invalidate the gesture
+// before the home can turn it into an action.
 static int observarHold(void *u, SDL_Event *e) {
   (void)u;
   if (e->type == SDL_KEYDOWN) {
@@ -140,26 +140,26 @@ static int observarHold(void *u, SDL_Event *e) {
   return 0;
 }
 
-// QUATRO: detalhes, salvar, assistido (so em filme/serie) e tirar de
-// Continuar assistindo (so em item com progresso).
+// FOUR: details, save, watched (only on movie/series) and remove from
+// Continue watching (only on an item with progress).
 //
-// ERA TRES, E O QUARTO EXISTIA MESMO ASSIM. Em filme com progresso as quatro
-// condicoes valem ao mesmo tempo e montar() escrevia em ops[3] — fora do
-// vetor. O sintoma que chegou (issue #36) foi o mais brando dos possiveis:
-// focoAnim so era animado ate CTX_MAX, entao a ultima linha do menu NUNCA
-// acendia ("doesn't go white to show it is selected"). O desenho ia ate nOps e
-// lia focoAnim[3], que ninguem escrevia.
+// IT WAS THREE, AND THE FOURTH EXISTED ANYWAY. On a movie with progress all four
+// conditions hold at the same time and montar() wrote to ops[3] — outside the
+// vector. The symptom that arrived (issue #36) was the mildest possible:
+// focoAnim was only animated up to CTX_MAX, so the menu's last row NEVER
+// lit up ("doesn't go white to show it is selected"). The draw went up to nOps and
+// read focoAnim[3], which nobody wrote.
 //
-// A opcao de Continuar assistindo entrou depois das outras tres, e o teto
-// ficou onde estava. Por isso o append agora passa por juntar(), que confere o
-// teto num lugar so: uma quinta opcao deixa de aparecer, em vez de corromper
-// memoria.
-// CINCO desde que "Recomendar a um amigo" entrou. O teto tem de subir JUNTO
-// com a opcao nova: a quarta opcao existiu antes de CTX_MAX virar 4 e o
-// sintoma foi escrita fora do vetor (issue #36). juntar() confere o teto num
-// lugar so, entao uma sexta opcao deixa de aparecer em vez de corromper
-// memoria — mas "deixa de aparecer" tambem e defeito, e por isso o numero sobe
-// aqui e nao em silencio.
+// The Continue watching option came in after the other three, and the cap
+// stayed where it was. That is why the append now goes through juntar(), which checks the
+// cap in one place: a fifth option stops appearing, instead of corrupting
+// memory.
+// FIVE since "Recomendar a um amigo" came in. The cap has to go up ALONG WITH
+// the new option: the fourth option existed before CTX_MAX became 4 and the
+// symptom was a write outside the vector (issue #36). juntar() checks the cap in
+// one place, so a sixth option stops appearing instead of corrupting
+// memory — but "stops appearing" is also a defect, and that is why the number goes up
+// here and not silently.
 #define CTX_MAX 5
 static struct { const char *rot; int acao; } ops[CTX_MAX];
 static int nOps;
@@ -167,18 +167,18 @@ static float focoAnim[CTX_MAX];
 static int holdObservador;
 enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR };
 
-// --- RECOMENDAR: O FLUXO NAO MORA MAIS AQUI ---------------------------------
+// --- RECOMMEND: THE FLOW NO LONGER LIVES HERE -------------------------------
 //
-// "Para quem" e "o que dizer" foram DUAS PAGINAS DENTRO DESTE MODAL ate a tela
-// de detalhe pedir o mesmo fluxo pelo botao circular. Duas copias das mesmas
-// listas divergiriam na primeira mudanca — e a primeira mudanca ja estava
-// pedida: o pareamento por codigo e o estado vazio honesto. As telas viraram
-// recenviar.c, e este arquivo faz o que a tela de detalhe tambem faz: abre a
-// modal compartilhada e sai da frente.
+// "Who to" and "what to say" were TWO PAGES INSIDE THIS MODAL until the detail
+// screen asked for the same flow through the circular button. Two copies of the same
+// lists would diverge at the first change — and the first change was already
+// requested: pairing by code and the honest empty state. The screens became
+// recenviar.c, and this file does what the detail screen also does: it opens the
+// shared modal and gets out of the way.
 
-// Os DELETE remotos de "Tirar de Continuar assistindo", fora do fio de
-// desenho. Nenhum dos dois e obrigatorio: sem Trakt nao ha id de playback, sem
-// conta nao ha RPC. Os dois dizem no log o que fizeram.
+// The remote DELETEs of "Remove from Continue watching", off the draw
+// thread. Neither is mandatory: without Trakt there is no playback id, without an
+// account there is no RPC. Both say in the log what they did.
 typedef struct { char imdb[64]; char chave[192]; } TirarRemoto;
 static void *fioTirarRemoto(void *u) {
   TirarRemoto *tr = (TirarRemoto *)u;
@@ -191,21 +191,21 @@ static void *fioTirarRemoto(void *u) {
 static int indiceAtual(void) {
   int n = cat_n();
   int achado;
-  // No modo painel o indice e so "o catalogo tem este titulo?" — pode nao ter,
-  // e ai quem responde e a copia (itemAtual).
+  // In panel mode the index is just "does the catalog have this title?" — it may not,
+  // and then the copy answers (itemAtual).
   if (doPainel) return copiaPainel.imdb[0] ? cat_indice_por_imdb(copiaPainel.imdb) : -1;
   if (n < 1 || idx < 0 || idx >= n) return -1;
   if (operacaoImdb[0]) {
     achado = cat_indice_por_imdb(operacaoImdb);
-    // A resposta pode chegar depois de a descoberta trocar o bloco. Nunca
-    // reutilizar `idx` nesse caso, pois ele pode ser outro titulo.
+    // The response may arrive after discovery swaps the block. Never
+    // reuse `idx` in that case, since it may be another title.
     return achado;
   }
   return idx;
 }
 
-// O titulo do menu: a copia do catalogo quando ela existe, senao (so no modo
-// painel) a copia que o painel entregou. NULL quando nao ha mais titulo.
+// The menu's title: the catalog's copy when it exists, otherwise (only in panel
+// mode) the copy the panel handed over. NULL when there is no title anymore.
 static const CatItem *itemAtual(void) {
   int i = indiceAtual();
   const CatItem *ci = i >= 0 ? cat_item(i) : NULL;
@@ -213,12 +213,12 @@ static const CatItem *itemAtual(void) {
   return ci;
 }
 
-// -1 nao consultado, 0 nao visto, 1 visto. Por id, para valer tambem na copia.
+// -1 not queried, 0 not watched, 1 watched. By id, so it holds for the copy too.
 static int historicoDe(const CatItem *ci) {
   return ci ? cat_historico_estado_id(ci->imdb, ci->tipo) : -1;
 }
 
-// O UNICO CAMINHO PARA DENTRO DE ops[]. Ver a nota em CTX_MAX.
+// THE ONLY PATH INTO ops[]. See the note on CTX_MAX.
 static void juntar(const char *rot, int acao) {
   if (nOps >= CTX_MAX) return;
   ops[nOps].rot = rot; ops[nOps].acao = acao; nOps++;
@@ -229,28 +229,28 @@ static void montar(void) {
   const CatItem *ci = itemAtual();
   nOps = 0;
   if (!ci) return;
-  // "Mais informações" no painel, que e o nome que o dono deu ao pedir; o
-  // efeito e o mesmo "Ver detalhes" do cartaz (a pagina do titulo).
+  // "Mais informações" in the panel, which is the name the owner gave when asking; the
+  // effect is the same as the poster's "Ver detalhes" (the title's page).
   juntar(doPainel ? "Mais informações" : "Ver detalhes", OP_DETALHES);
-  // Sem IMDb nao ha endpoint remoto suportado para esta acao. Nao oferecer
-  // um botao que so aparentaria funcionar e inventaria estado local.
+  // Without an IMDb there is no supported remote endpoint for this action. Do not offer
+  // a button that would only seem to work and would invent local state.
   if (ci->imdb[0]) {
-    // O MESMO VERBO DO PAINEL E DO BOTAO "+". Estava "Adicionar à biblioteca",
-    // e "Biblioteca" e o nome de uma TELA — a pessoa lia o rotulo, ia ate a
-    // tela Biblioteca e nao encontrava relacao com o "+" que tinha apertado no
-    // detalhe. Agora as tres portas da mesma acao (o "+", esta linha e o painel
-    // da tecla AZUL) usam a palavra "salvar", e todas escrevem no mesmo lugar.
+    // THE SAME VERB AS THE PANEL AND THE "+" BUTTON. It used to be "Adicionar à biblioteca",
+    // and "Library" is the name of a SCREEN — the person read the label, went to the
+    // Library screen and found no relation to the "+" they had pressed in the
+    // detail. Now the three doors of the same action (the "+", this row and the BLUE
+    // key's panel) use the word "save", and all of them write to the same place.
     juntar(estadoOperacao == CTX_PENDENTE && operacao == CTX_OP_LISTA
              ? (intencao ? "Salvando..." : "Removendo dos Salvos...")
              : (tituloSalvo(ci) ? "Remover dos Salvos" : "Salvar"),
            OP_LISTA);
   }
-  // O web so oferece "assistido" em filme e serie — nao em canal nem evento,
-  // que sao tipos que os addons do dono tambem declaram.
+  // The web only offers "watched" on movies and series — not on channels or events,
+  // which are types the owner's addons also declare.
   //
-  // NO PAINEL, SERIE SO COM O CATALOGO. A copia da lista local nao tem as
-  // temporadas, e desmarcar uma serie no Simkl sem elas apaga a serie da
-  // biblioteca de la (ver visto.c/simkl.c). Filme nao tem esse risco.
+  // IN THE PANEL, SERIES ONLY WITH THE CATALOG. The local list's copy does not have the
+  // seasons, and unmarking a series on Simkl without them erases the series from its
+  // library there (see visto.c/simkl.c). Movies do not have this risk.
   if (ci->imdb[0] && (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")) &&
       (!doPainel || i >= 0 || !strcmp(ci->tipo, "movie"))) {
     juntar(estadoOperacao == CTX_PENDENTE && operacao == CTX_OP_HISTORICO
@@ -260,37 +260,37 @@ static void montar(void) {
                                      : "Marcar como assistido"),
            OP_ASSISTIDO);
   }
-  // TIRAR DE "CONTINUAR ASSISTINDO".
+  // REMOVE FROM "CONTINUE WATCHING".
   //
-  // So aparece em item que TEM progresso — e o unico caso em que a acao quer
-  // dizer alguma coisa, e oferecer em todo card poluiria o menu com um botao
-  // que nao faz nada. `progresso` e o campo que a home usa para decidir se
-  // desenha a barra, entao a condicao aqui e a mesma que poe o item na fileira.
+  // Only shows on an item that HAS progress — it is the only case where the action
+  // means anything, and offering it on every card would clutter the menu with a button
+  // that does nothing. `progresso` is the field the home uses to decide whether to
+  // draw the bar, so the condition here is the same one that puts the item in the row.
   //
-  // Distinta de "marcar como assistido": aquela e historico no Trakt e vale
-  // para o titulo; esta apaga a POSICAO DE RETOMADA local, que e o que faz o
-  // card aparecer na fileira. Quem terminou um filme quer as duas; quem
-  // desistiu no meio quer so esta.
-  // O menu do painel e o curto que o dono pediu (remover, mais informacoes,
-  // assistido): esta e a de baixo sao acoes do cartaz da home.
+  // Distinct from "mark as watched": that one is history on Trakt and applies to
+  // the title; this one erases the local RESUME POSITION, which is what makes the
+  // card appear in the row. Whoever finished a movie wants both; whoever gave up
+  // midway wants only this one.
+  // The panel's menu is the short one the owner asked for (remove, more info,
+  // watched): this one and the one below are the home poster's actions.
   if (!doPainel && ci->progresso > 0 && ci->imdb[0]) {
     juntar("Tirar de Continuar assistindo", OP_TIRAR_CONTINUAR);
   }
-  // SO EXISTE SE O PACOTE TEM O SERVICO. Sem NUVIO_REC_URL compilada,
-  // recomenda_ativo() e 0 e esta linha nunca aparece — o dono publica builds
-  // assim, e um item de menu que so da erro e pior que item nenhum.
+  // ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL compiled in,
+  // recomenda_ativo() is 0 and this row never shows — the owner publishes builds
+  // like that, and a menu item that only gives an error is worse than no item.
   if (!doPainel && recomenda_ativo() && ci->imdb[0] &&
       (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series"))) {
     juntar("Recomendar a um amigo", OP_RECOMENDAR);
   }
-  // O FOCO TEM DE CABER NA LISTA QUE ACABOU DE SER MONTADA.
+  // THE FOCUS HAS TO FIT THE LIST THAT WAS JUST BUILT.
   //
-  // montar() roda de novo a cada confirmacao, e a lista ENCOLHE em casos
-  // reais: marcar como assistido apaga a posicao de retomada, e com isso
-  // "Tirar de Continuar assistindo" deixa de existir. Se o foco estava nela,
-  // `foco` passa a apontar para fora — e ai o desenho nao pinta linha nenhuma
-  // ali (o laco vai ate nOps) e aplicar() sai cedo em `foco >= nOps`. Na TV
-  // isso e exatamente "ele pula e nao faz nada".
+  // montar() runs again on every confirmation, and the list SHRINKS in real
+  // cases: marking as watched erases the resume position, and with that
+  // "Tirar de Continuar assistindo" ceases to exist. If the focus was on it,
+  // `foco` now points outside — and then the draw paints no row
+  // there (the loop goes up to nOps) and aplicar() exits early on `foco >= nOps`. On the TV
+  // that is exactly "it jumps and does nothing".
   if (foco >= nOps) foco = nOps > 0 ? nOps - 1 : 0;
   if (foco < 0) foco = 0;
 }
@@ -307,13 +307,13 @@ void ctx_abrir(int indice) {
   abrirComum(indice);
 }
 
-// O que as duas portas fazem igual. Separado para o modo painel nao ser uma
-// segunda copia da inicializacao que diverge na primeira correcao.
+// What the two doors do the same. Kept separate so panel mode is not a
+// second copy of the initialization that diverges at the first fix.
 static void abrirComum(int indice) {
-  // A longa ja consumiu o gesto na home. Limpar a sentinela aqui evita que o
-  // KEYUP seguinte seja reaproveitado como uma selecao dentro da modal.
+  // The long press already consumed the gesture on the home. Clearing the sentinel here keeps the
+  // next KEYUP from being reused as a selection inside the modal.
   holdPronto = 0;
-  esperandoSoltura = 1;   // o OK que abriu ainda esta afundado; ver a nota acima
+  esperandoSoltura = 1;   // the OK that opened it is still pressed down; see the note above
   idx = indice; foco = 0; aberto = 1; pedDetalhes = -1;
   pedDetalhesImdb[0] = 0;
   fecharAoConfirmar = 0;
@@ -332,8 +332,8 @@ void ctx_abrir_salvo(const CatItem *titulo) {
   }
   if (!titulo || !titulo->imdb[0]) return;
   copiaPainel = *titulo;
-  // O ID DO TITULO, nunca o do episodio: e o que a lista local, a watchlist e
-  // a conta guardam (salvos.h), e o que o Trakt recebe no DELETE.
+  // THE TITLE'S ID, never the episode's: it is what the local list, the watchlist and
+  // the account store (salvos.h), and what Trakt receives on the DELETE.
   salvos_id_titulo(titulo->imdb, copiaPainel.imdb, sizeof copiaPainel.imdb);
   if (!copiaPainel.tipo[0]) snprintf(copiaPainel.tipo, sizeof copiaPainel.tipo, "movie");
   doPainel = 1;
@@ -362,31 +362,31 @@ void ctx_fechar(void) {
 }
 int ctx_pediu_detalhes(void) { int v = pedDetalhes; pedDetalhes = -1; return v; }
 
-// O ESPELHO LOCAL DE "ASSISTIDO", separado de quem confirma: com Trakt ele
-// roda depois do 2xx (ctx_atualizar); sem Trakt roda na hora (aplicar), porque
-// nao ha resposta nenhuma a esperar.
+// THE LOCAL MIRROR OF "WATCHED", separate from whoever confirms: with Trakt it
+// runs after the 2xx (ctx_atualizar); without Trakt it runs right away (aplicar), because
+// there is no response to wait for.
 static void espelharAssistido(int atual, const CatItem *ci, int intencao) {
   cat_historico_definir_id(ci->imdb, ci->tipo, intencao);
-  // MARCAR COMO ASSISTIDO APAGA A POSICAO DE RETOMADA.
+  // MARKING AS WATCHED ERASES THE RESUME POSITION.
   //
-  // cat_historico_definir_id so escreve numa tabela lateral de
-  // historico, e a fileira "Continuar assistindo" nao le dela: ela
-  // le progresso/restanteMin/temporada/episodio do proprio item. Sem
-  // isto o card continuava ali com a barra cheia depois de o titulo
-  // ter sido marcado como visto — o "removo do watch e o card nao
-  // sai" do relato.
+  // cat_historico_definir_id only writes to a side table of
+  // history, and the "Continue watching" row does not read from it: it
+  // reads progresso/restanteMin/temporada/episodio from the item itself. Without
+  // this the card stayed there with a full bar after the title
+  // was marked as seen — the report's "I remove it from watch and the card does
+  // not leave".
   //
-  // E o MESMO par que "Tirar de Continuar assistindo" faz logo
-  // abaixo, e pelo mesmo motivo: quem terminou nao tem o que
-  // retomar. So na direcao "assistido"; desmarcar nao inventa uma
-  // posicao que ninguem gravou.
+  // It is the SAME pair that "Tirar de Continuar assistindo" does just
+  // below, and for the same reason: whoever finished has nothing to
+  // resume. Only in the "watched" direction; unmarking does not invent a
+  // position that nobody saved.
   if (intencao) {
     char chave[192];
     prog_chave(chave, sizeof chave, ci->imdb, ci->temporada, ci->episodio);
     prog_remover(chave);
-    // As mesmas tres fontes de "Tirar de Continuar assistindo": quem
-    // marcou como visto tambem nao quer o card de retomada de volta
-    // no proximo ciclo.
+    // The same three sources as "Tirar de Continuar assistindo": whoever
+    // marked as seen also does not want the resume card back
+    // on the next cycle.
     trakt_playback_remover(ci->imdb);
     simkl_playback_remover(ci->imdb);
     syncprog_remover(chave);
@@ -400,27 +400,27 @@ static void aplicar(void) {
   int acao;
   if (!ci || foco < 0 || foco >= nOps) return;
   acao = ops[foco].acao;
-  // SO A ESPERA BLOQUEIA, e nao "ja houve uma operacao".
+  // ONLY WAITING BLOCKS, and not "there has already been an operation".
   //
-  // A guarda antiga era `operacao != CTX_OP_NENHUMA && estado != FALHA`, e
-  // como `operacao` nunca volta a NENHUMA enquanto o modal esta aberto, a
-  // PRIMEIRA acao confirmada trancava todas as outras: depois de adicionar a
-  // biblioteca, "Desmarcar como assistido" no mesmo modal simplesmente nao
-  // fazia nada. Era preciso fechar e reabrir, e ninguem adivinha isso.
+  // The old guard was `operacao != CTX_OP_NENHUMA && estado != FALHA`, and
+  // since `operacao` never goes back to NENHUMA while the modal is open, the
+  // FIRST confirmed action locked all the others: after adding to the
+  // library, "Desmarcar como assistido" in the same modal simply did
+  // nothing. You had to close and reopen, and nobody guesses that.
   //
-  // Enquanto a requisicao esta no ar continua valendo esperar: duas escritas
-  // simultaneas na mesma superficie e que nao podem acontecer.
+  // While the request is in flight, waiting still applies: two
+  // simultaneous writes to the same surface are what cannot happen.
   if (acao != OP_DETALHES && estadoOperacao == CTX_PENDENTE) return;
   switch (acao) {
     case OP_DETALHES:
-      // O painel resolve pelo IMDb (spainel_pediu_abrir -> app.c), porque o
-      // titulo dele pode nao ter indice; a home continua pelo indice.
+      // The panel resolves by IMDb (spainel_pediu_abrir -> app.c), because its
+      // title may have no index; the home keeps going by index.
       if (doPainel) snprintf(pedDetalhesImdb, sizeof pedDetalhesImdb, "%s", ci->imdb);
       else pedDetalhes = idx;
       break;
     case OP_LISTA:
-      // Captura a intencao ANTES de qualquer escrita. O mesmo valor segue para
-      // o POST e so chega ao espelho local depois de uma resposta 2xx.
+      // Captures the intent BEFORE any write. The same value goes on to
+      // the POST and only reaches the local mirror after a 2xx response.
       intencao = !tituloSalvo(ci);
       snprintf(operacaoImdb, sizeof operacaoImdb, "%s", ci->imdb);
       operacao = CTX_OP_LISTA;
@@ -429,37 +429,37 @@ static void aplicar(void) {
       avisoOp = NULL;
       espelhoAplicado = 0;
       estadoOperacao = CTX_PENDENTE;
-      // LOCAL PRIMEIRO E SEMPRE. E sincrono e nao pode falhar por rede, entao
-      // acontece fora do jogo de estados abaixo; ver salvos.h para por que ele
-      // e o unico destino que sobrevive ao fechamento do app.
+      // LOCAL FIRST AND ALWAYS. It is synchronous and cannot fail over the network, so it
+      // happens outside the state machinery below; see salvos.h for why it
+      // is the only destination that survives closing the app.
       salvos_definir(ci, intencao);
-      // TRAKT ESCOLHIDO E SEM VINCULO cai no ramo local, como o Simkl sem
-      // vinculo ja caia. Antes era CTX_FALHA com a lista local JA escrita: o
-      // titulo saia do arquivo, a marca do catalogo ficava, e o "Remover" do
-      // painel de Salvos (o padrao de "Onde o + salva" e o Trakt) deixava a
-      // linha na tela com "Nao foi possivel". O "+" do detalhe (app.c) sempre
-      // marcou o local nesse caso; agora as duas portas concordam.
+      // TRAKT CHOSEN AND NOT LINKED falls into the local branch, as Simkl without
+      // a link already did. Before it was CTX_FALHA with the local list ALREADY written: the
+      // title left the file, the catalog's mark stayed, and the Saved panel's
+      // "Remover" (the default of "Where + saves" is Trakt) left the
+      // row on screen with "Nao foi possivel". The detail's "+" (app.c) always
+      // marked the local one in this case; now both doors agree.
       if (ajustes_salvos_no_trakt() && trakt_ativo()) {
         if (!trakt_watchlist_tipo(ci->imdb, ci->tipo, intencao))
           estadoOperacao = CTX_FALHA;
       } else if (ajustes_salvos_no_simkl() && simkl_ativo() &&
                  (intencao || simkl_na_plantowatch(ci->imdb))) {
-        // PLAN TO WATCH DO SIMKL. O "-" so vai ao Simkl quando o titulo esta
-        // no Plan to Watch conhecido: /sync/history/remove apaga o historico
-        // do titulo inteiro (ver simkl.h). Fora dele o "-" e so local, pelo
-        // ramo de baixo — o mesmo de quem salva na lista do Nuvio.
+        // SIMKL'S PLAN TO WATCH. The "-" only goes to Simkl when the title is
+        // in the known Plan to Watch: /sync/history/remove erases the history
+        // of the whole title (see simkl.h). Outside it the "-" is local only, through the
+        // branch below — the same as whoever saves to the Nuvio list.
         opSimkl = 1;
         if (!simkl_lista_tipo(ci->imdb, ci->tipo, intencao))
           estadoOperacao = CTX_FALHA;
       } else {
-        // Simkl escolhido e sem vinculo: a lista local ja foi escrita, e o
-        // modal diz por que o Simkl nao recebeu.
+        // Simkl chosen and not linked: the local list was already written, and the
+        // modal says why Simkl did not receive it.
         avisoOp = simkl_aviso_sem_vinculo(ajustes_salvos_no_simkl());
-        // SEM TRAKT NAO HA O QUE ESPERAR, e deixar CTX_PENDENTE aqui seria um
-        // modal travado para sempre: ctx_atualizar so sai da espera consultando
-        // trakt_operacao_estado, e nenhuma operacao foi aberta la. A escrita
-        // local ja terminou, entao o estado correto e "confirmada" — e e ele
-        // que faz o espelho (cat_definir_na_lista) rodar no proximo quadro.
+        // WITHOUT TRAKT THERE IS NOTHING TO WAIT FOR, and leaving CTX_PENDENTE here would be a
+        // modal stuck forever: ctx_atualizar only leaves the wait by querying
+        // trakt_operacao_estado, and no operation was opened there. The local write
+        // has already finished, so the correct state is "confirmed" — and it is what
+        // makes the mirror (cat_definir_na_lista) run on the next frame.
         estadoOperacao = CTX_CONFIRMADA;
         espelhoAplicado = 1;
         cat_definir_na_lista(atual, intencao);
@@ -470,8 +470,8 @@ static void aplicar(void) {
       montar();
       break;
     case OP_ASSISTIDO:
-      // Progresso e posicao de retomada, nao historico. So um retrato de
-      // historico confirmado pode inverter a acao para "desmarcar".
+      // Progress and resume position, not history. Only a confirmed history
+      // snapshot can flip the action to "unmark".
       intencao = historicoDe(ci) == 1 ? 0 : 1;
       snprintf(operacaoImdb, sizeof operacaoImdb, "%s", ci->imdb);
       operacao = CTX_OP_HISTORICO;
@@ -479,23 +479,23 @@ static void aplicar(void) {
       avisoOp = NULL;
       espelhoAplicado = 0;
       estadoOperacao = CTX_PENDENTE;
-      // SIMKL E CONTA NUVIO, em fio (visto.c), com ou sem Trakt. Antes daqui
-      // so havia o Trakt, e sem ele esta acao era "[trakt] historico recusado:
-      // Trakt desligado" e CTX_FALHA — o "sem o traktv nao ta dando o watched"
-      // do dono. As temporadas vao junto porque desmarcar serie no Simkl sem
-      // elas apagaria a serie da biblioteca de la (ver simkl.c).
+      // SIMKL AND NUVIO ACCOUNT, on a thread (visto.c), with or without Trakt. Before this there
+      // was only Trakt, and without it this action was "[trakt] historico recusado:
+      // Trakt desligado" and CTX_FALHA — the owner's "without trakt the watched
+      // is not working". The seasons go along because unmarking a series on Simkl without
+      // them would erase the series from its library there (see simkl.c).
       visto_titulo(ci->imdb, ci->tipo, ci->temporadas, ci->nTemporadas, intencao,
                    visto_destinos());
       if (trakt_ativo()) {
-        // O caminho do Trakt NAO MUDOU: mesmo pedido, mesma espera, espelho so
-        // depois do 2xx em ctx_atualizar.
+        // The Trakt path DID NOT CHANGE: same request, same wait, mirror only
+        // after the 2xx in ctx_atualizar.
         if (!trakt_assistido_tipo(ci->imdb, ci->tipo, intencao))
           estadoOperacao = CTX_FALHA;
       } else {
-        // SEM TRAKT NAO HA RESPOSTA A ESPERAR (o mesmo raciocinio do "+" na
-        // Lista do Nuvio, acima): o local e a verdade desta TV, aplicado agora,
-        // e a conta o devolve no proximo pull (sync.c aplica os vistos da
-        // conta justamente quando o Trakt esta desligado).
+        // WITHOUT TRAKT THERE IS NO RESPONSE TO WAIT FOR (the same reasoning as the "+" on the
+        // Nuvio List, above): the local state is this TV's truth, applied now,
+        // and the account gives it back on the next pull (sync.c applies the account's
+        // watched items precisely when Trakt is off).
         espelharAssistido(atual, ci, intencao);
         estadoOperacao = CTX_CONFIRMADA;
         espelhoAplicado = 1;
@@ -504,52 +504,52 @@ static void aplicar(void) {
       montar();
       break;
     case OP_RECOMENDAR:
-      // FECHA ESTE MODAL E ABRE O COMPARTILHADO. O menu do cartaz falou de um
-      // INDICE da home; dali em diante quem manda e uma copia do CatItem, pela
-      // mesma razao que salvospainel.c copia: o vetor do catalogo troca de
-      // bloco a cada republicacao da descoberta.
+      // CLOSES THIS MODAL AND OPENS THE SHARED ONE. The poster's menu spoke of a
+      // home INDEX; from there on what rules is a copy of the CatItem, for the
+      // same reason salvospainel.c copies: the catalog vector swaps its block
+      // on every republish by discovery.
       if (recenviar_abrir(ci)) aberto = 0;
       break;
     case OP_TIRAR_CONTINUAR: {
-      // COPIA ANTES: `ci` aponta para dentro do bloco do catalogo, e
-      // desc_tirar_continuar desloca esse bloco (o item seguinte ocupa o
-      // lugar). Depois dela `ci->imdb` ja e OUTRO titulo.
+      // COPY FIRST: `ci` points into the catalog's block, and
+      // desc_tirar_continuar shifts that block (the next item takes its
+      // place). After it, `ci->imdb` is already ANOTHER title.
       TirarRemoto *tr = (TirarRemoto *)calloc(1, sizeof *tr);
       char imdb[sizeof ci->imdb];
       int temp = ci->temporada, ep = ci->episodio;
       pthread_t t;
       snprintf(imdb, sizeof imdb, "%s", ci->imdb);
-      // Efeito local e imediato, ANTES da rede: zera o que a legenda desenha
-      // neste indice (o card pode estar numa fileira de catalogo com barra) e
-      // desc_tirar_continuar apaga o registro, carimba a remocao e tira o card
-      // de "Continuar assistindo" por identidade, subindo a revisao — a home
-      // remonta neste mesmo quadro. Antes a revisao nao subia e a home (guarda
-      // curto da 1.4) seguia com a contagem velha: o card era coberto pelo
-      // vizinho e o ultimo aparecia repetido ate a proxima republicacao
-      // (medido em tests/cwremover.sh; ver tirarDaJanela em catalogo.c).
+      // Local and immediate effect, BEFORE the network: zeroes what the caption draws
+      // at this index (the card may be in a catalog row with a bar) and
+      // desc_tirar_continuar erases the record, stamps the removal and removes the card
+      // from "Continue watching" by identity, raising the revision — the home
+      // reassembles in this same frame. Before, the revision did not rise and the home (short
+      // guard from 1.4) kept the old count: the card was covered by its
+      // neighbor and the last one showed up repeated until the next republish
+      // (measured in tests/cwremover.sh; see tirarDaJanela in catalogo.c).
       cat_zerar_progresso(atual);
       desc_tirar_continuar(imdb, temp, ep);
-      // AS TRES FONTES, e nao so a local — issue #22.
+      // THE THREE SOURCES, and not just the local one — issue #22.
       //
-      // A fileira de retomada e a fusao do registro local, do /sync/playback
-      // do Trakt (e do Simkl, #110) e do progresso da conta Nuvio. Apagar so a
-      // local fazia a entrada voltar no ciclo seguinte, vinda de qualquer uma
-      // das outras: "seleciono remover, o prompt some e nada e removido".
+      // The resume row is the merge of the local record, Trakt's /sync/playback
+      // (and Simkl's, #110) and the Nuvio account's progress. Erasing only the
+      // local one made the entry come back on the next cycle, from any
+      // of the others: "I select remove, the prompt goes away and nothing is removed".
       //
-      // EM FIO, e nao aqui: os dois pedidos eram sincronos no fio de DESENHO.
-      // Na Samsung isso e XHR sincrono no fio principal do navegador — a tela
-      // congela ate os dois servidores responderem, e o menu so fechava
-      // depois. Com o carimbo de desc_tirar_continuar a ordem deixou de
-      // importar: uma refacao que leia o Trakt antes do DELETE chegar recebe o
-      // paused_at velho, e a remocao vence (prog_removido_vence).
+      // ON A THREAD, and not here: both requests were synchronous on the DRAW thread.
+      // On Samsung that is a synchronous XHR on the browser's main thread — the screen
+      // freezes until both servers answer, and the menu only closed
+      // afterwards. With the desc_tirar_continuar stamp the order stopped
+      // mattering: a rebuild that reads Trakt before the DELETE arrives gets
+      // the old paused_at, and the removal wins (prog_removido_vence).
       if (tr) {
         snprintf(tr->imdb, sizeof tr->imdb, "%s", imdb);
         prog_chave(tr->chave, sizeof tr->chave, imdb, temp, ep);
         if (pthread_create(&t, NULL, fioTirarRemoto, tr) == 0) pthread_detach(t);
-        else fioTirarRemoto(tr);   // sem fio: faz aqui, como antes
+        else fioTirarRemoto(tr);   // no thread: do it here, as before
       }
-      // O Simkl tambem guarda o pausado (issue #110). Ja sai em fio proprio;
-      // sem id conhecido (item que nao veio do Simkl) nao faz nada.
+      // Simkl also stores the paused state (issue #110). It already goes out on its own thread;
+      // with no known id (an item that did not come from Simkl) it does nothing.
       simkl_playback_remover(imdb);
       aberto = 0;
       break;
@@ -561,28 +561,28 @@ static void aplicar(void) {
 void ctx_evento(const SDL_Event *e) {
   int k;
   if (!aberto) return;
-  // A SOLTURA VEM POR AQUI TAMBEM, e nao so pelo SDL_AddEventWatch de
-  // observarHold: com o modal aberto, app.c entrega o evento a esta funcao e
-  // nao ha garantia de que o watch tenha visto o mesmo KEYUP (as teclas
-  // injetadas de /tmp/nuvio-key, por exemplo, nao passam pela fila do SDL).
-  // Sem esta linha a marca nunca cairia por esse caminho e o modal ficaria
-  // surdo ao OK.
+  // THE RELEASE COMES THROUGH HERE TOO, and not only through observarHold's
+  // SDL_AddEventWatch: with the modal open, app.c hands the event to this function and
+  // there is no guarantee the watch saw the same KEYUP (keys injected
+  // from /tmp/nuvio-key, for example, do not go through SDL's queue).
+  // Without this line the mark would never drop by this path and the modal would stay
+  // deaf to OK.
   if (e->type == SDL_KEYUP && teclaOk(e->key.keysym.sym)) esperandoSoltura = 0;
   if (e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
-  // Repeticao automatica NUNCA e uma segunda escolha: quem quer clicar duas
-  // vezes solta e aperta de novo.
+  // Auto-repeat is NEVER a second choice: whoever wants to click twice
+  // releases and presses again.
   if (e->key.repeat && teclaOk(k)) return;
   if (esperandoSoltura && teclaOk(k)) return;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) { aberto = 0; return; }
-  // Enquanto a requisicao esta no ar, OK nao repete a escrita. O foco continua
-  // sendo o do modal e Voltar sempre pode cancelar a espera visual.
+  // While the request is in flight, OK does not repeat the write. The focus stays
+  // the modal's and Back can always cancel the visual wait.
   //
-  // DEPOIS que ela termina, o OK volta a ser OK. Antes ele virava "fechar" —
-  // o modal ficava com os botoes na tela, respondendo ao foco, e o unico
-  // efeito de aperta-los era sumir. Somado a guarda de aplicar() logo acima,
-  // era a metade visivel do "nao faz nada" no botao de desmarcar.
+  // AFTER it finishes, OK is OK again. Before it became "close" —
+  // the modal kept its buttons on screen, responding to focus, and the only
+  // effect of pressing them was vanishing. Added to the guard in aplicar() just above,
+  // it was the visible half of the "does nothing" on the unmark button.
   if (operacao != CTX_OP_NENHUMA && estadoOperacao == CTX_PENDENTE) return;
   if (k == SDLK_UP)   { if (foco > 0) foco--; return; }
   if (k == SDLK_DOWN) { if (foco + 1 < nOps) foco++; return; }
@@ -625,22 +625,22 @@ void ctx_atualizar(float dt, Uint32 agora) {
           }
         }
         espelhoAplicado = 1;
-        // A HOME TEM DE MUDAR NA HORA.
+        // THE HOME HAS TO CHANGE ON THE SPOT.
         //
-        // cat_historico_definir_id so mexe na tabela lateral de historico, e
-        // nenhuma fileira le dela: quem monta as fileiras e a descoberta, a
-        // partir do que o Trakt respondeu. Sem este pedido a mudanca so
-        // aparecia no ciclo seguinte — o "tiro de assistido e a home nao da
-        // refresh, tenho que sair e voltar" do relato.
+        // cat_historico_definir_id only touches the side history table, and
+        // no row reads from it: whoever assembles the rows is discovery,
+        // from what Trakt answered. Without this request the change only
+        // showed up on the next cycle — the report's "I mark watched and the home does not
+        // refresh, I have to leave and come back".
         //
-        // desc_remontar_fileiras remonta SEM REDE, a partir do que ja esta em
-        // memoria; e a mesma porta que a mudanca de limite de fileiras usa.
+        // desc_remontar_fileiras reassembles WITHOUT NETWORK, from what is already in
+        // memory; it is the same door that the row-limit change uses.
         desc_remontar_fileiras();
         montar();
       }
-      // Remocao pelo painel confirmada: o menu sai e a lista, que ja se
-      // remontou pela revisao, fica com o foco na linha seguinte. Falhou: o
-      // menu fica, com o "Nao foi possivel" do subtitulo.
+      // Removal through the panel confirmed: the menu leaves and the list, which has already
+      // reassembled by the revision, keeps the focus on the next row. Failed: the
+      // menu stays, with the "Nao foi possivel" of the subtitle.
       if (fecharAoConfirmar) {
         if (novo == CTX_CONFIRMADA) aberto = 0;
         fecharAoConfirmar = 0;
@@ -649,8 +649,8 @@ void ctx_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// PONTEIRO (#99): passar por cima de uma opcao a foca (a mesma variavel de
-// cima/baixo); o clique e o OK. Clicar fora do cartao fecha, como o Voltar.
+// POINTER (#99): hovering over an option focuses it (the same variable as
+// up/down); the click is OK. Clicking outside the card closes, like Back.
 static void ponteiroCtxOpcao(int i, int b) { (void)b; if (i >= 0 && i < nOps) foco = i; }
 static void ponteiroCtxFora(int a, int b) { (void)a; (void)b; aberto = 0; }
 
@@ -662,7 +662,7 @@ void ctx_desenhar(Uint32 agora) {
   int i, nEstados = 1;
   if (!aberto && holdAtivo) {
     float p = (float)(agora - holdDesde) / (float)NV_HOLD_MS;
-    // O centro acompanha o painel de Salvos quando a pressao acontece nele.
+    // The center follows the Saved panel when the press happens on it.
     float cx = dicaCx >= 0.0f ? dicaCx : NV_TELA_W * 0.5f;
     GfxRect anel = { cx - 24.0f, NV_TELA_H - 124.0f, 48.0f, 48.0f };
     if (p < 0.0f) p = 0.0f;
@@ -707,15 +707,15 @@ void ctx_desenhar(Uint32 agora) {
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, ponteiroCtxFora, 0, 0);
     ponteiro_alvo(x, y, CTX_W, alt, NULL, NULL, 0, 0);
   }
-  // Sobe do fundo enquanto aparece, como as outras folhas do app.
+  // Rises from the bottom as it appears, like the app's other sheets.
   y += (1.0f - a) * 40.0f;
 
-  // CARTAO FLUTUANTE (a "cara nova" da barra lateral, dono, 21/09/2026):
-  // cantos de 28 px de verdade (raio normalizado pelo menor lado, senao o
-  // canto muda com o numero de opcoes), fundo translucido e UMA luz difusa na
-  // cor de realce entrando pelo canto superior esquerdo, presa aos cantos do
-  // cartao (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada
-  // grande daqui — e mede o cartao, nao a tela.
+  // FLOATING CARD (the sidebar's "new look", owner, 21/09/2026):
+  // truly 28 px corners (radius normalized by the shorter side, otherwise the
+  // corner changes with the number of options), translucent background and ONE diffuse light in
+  // the accent color coming in from the upper left corner, pinned to the card's
+  // corners (GFX_LUZ). With the full-screen veil already paid for, it is the last
+  // big layer here — and it measures the card, not the screen.
   float ar_, ag_, ab_; ajustes_acento(&ar_, &ag_, &ab_);
   { GfxRect p = { x, y, CTX_W, alt };
     float menor = alt < CTX_W ? alt : CTX_W, raio = 28.0f / menor;
@@ -731,17 +731,17 @@ void ctx_desenhar(Uint32 agora) {
     TxtLinha t = txt_linha(TXT_DET_META2, subtitulo, 150, 154, 163, 255);
     txt_desenhar_alpha(t, x + CTX_PAD, y + CTX_PAD + 70.0f, a * 0.9f); }
 
-  // OS SELOS DE ESTADO SAO DA TABELA (badges.h) e TEM HIERARQUIA: o estado
-  // POSITIVO ("Na biblioteca", "Assistido") acende em realce a 18 %; o
-  // negativo ou desconhecido ("Fora da biblioteca", "Historico nao
-  // consultado") e cinza com texto apagado. Antes eram duas pilulas cinza
-  // iguais e a pessoa tinha de LER para saber se o titulo ja era dela.
+  // THE STATE BADGES COME FROM THE TABLE (badges.h) and HAVE A HIERARCHY: the
+  // POSITIVE state ("Na biblioteca", "Assistido") lights up in accent at 18 %; the
+  // negative or unknown one ("Fora da biblioteca", "Historico nao
+  // consultado") is gray with muted text. Before they were two identical gray
+  // pills and the person had to READ to know whether the title was already theirs.
   { float sx = x + CTX_PAD;
     float sy = y + CTX_PAD + 106.0f;
     int historico = historicoDe(ci);
     for (i = 0; i < nEstados; i++) {
       int positivo = i == 0 ? tituloSalvo(ci) : historico == 1;
-      // "Progresso salvo" e o unico estado nem positivo nem negativo: neutro.
+      // "Progresso salvo" is the only state neither positive nor negative: neutral.
       int fraco = i == 0 ? !tituloSalvo(ci) : !(historico < 0 && ci->progresso > 0);
       sx += badge_desenhar(sx, sy, estados[i],
                            positivo ? BADGE_REALCE : fraco ? BADGE_APAGADO : BADGE_NEUTRO,
@@ -754,15 +754,15 @@ void ctx_desenhar(Uint32 agora) {
     float f = focoAnim[i];
     if (aberto && a > 0.5f)
       ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);
-    // O menu usava uma pilula propria: 86px, cinza fixo, TXT_PLR_CORPO e uma
-    // seta desenhada a mao. Isso fazia as acoes parecerem de outra tela. O
-    // componente comum concentra altura, raio, luz, acento e tinta legivel;
-    // aqui ele so recebe a opcao como uma acao primaria alinhada a esquerda.
-    // O ICONE DIZ O QUE A OPCAO FAZ antes de a pessoa ler — os mesmos PNG
-    // dos botoes redondos da tela de titulo (gfx.h), para o menu e o detalhe
-    // falarem o mesmo vocabulario: seta = abrir, "+"/olho = biblioteca,
-    // olho riscado/aberto = historico, oculto = tirar da fileira, aviao =
-    // recomendar.
+    // The menu used its own pill: 86px, fixed gray, TXT_PLR_CORPO and a
+    // hand-drawn arrow. That made the actions look like they were from another screen. The
+    // shared component concentrates height, radius, light, accent and legible ink;
+    // here it only receives the option as a left-aligned primary action.
+    // THE ICON SAYS WHAT THE OPTION DOES before the person reads — the same PNGs
+    // as the round buttons of the title screen (gfx.h), so the menu and the detail
+    // speak the same vocabulary: arrow = open, "+"/eye = library,
+    // crossed/open eye = history, hidden = remove from the row, plane =
+    // recommend.
     const char *icone = "avancar";
     switch (ops[i].acao) {
       case OP_LISTA:     icone = tituloSalvo(ci) ? "visto" : "mais"; break;

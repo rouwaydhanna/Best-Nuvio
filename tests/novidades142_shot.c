@@ -1,7 +1,7 @@
-// Captura do cartao de novidades da 1.4.2 (PT, EN, foco em "Depois" e
-// animacoes reduzidas) SEM janela visivel — janela GL escondida, desenho num
-// FBO, quadro por glReadPixels, como tests/explorar_shot.c. Antes das
-// capturas, confere as regras do cartao por evento de tecla.
+// Capture of the 1.4.2 what's-new card (PT, EN, focus on "Depois" and
+// reduced animations) WITHOUT a visible window — hidden GL window, drawing into an
+// FBO, frame via glReadPixels, like tests/explorar_shot.c. Before the
+// captures, it checks the card's rules by key event.
 #include "novidades142.h"
 #include "diagnostico.h"
 #include "dados.h"
@@ -51,7 +51,7 @@ static void apagarMarcas(void) {
 }
 
 static void regras(void) {
-  // OK com o foco inicial = rodar o diagnostico.
+  // OK with the initial focus = run the diagnostic.
   apagarMarcas();
   novidades142_abrir();
   tecla(SDLK_RETURN);
@@ -61,8 +61,8 @@ static void regras(void) {
   assert(existe("novidades-142.txt") && existe("novidades-14-celebracao.txt"));
   assert(existe("diagnostico-otimizacao-intro.cfg"));
   assert(!diagnostico_intro_aberto());
-  // Voltar = Depois: fecha, marca as duas versoes, nao pede diagnostico e nao
-  // grava a apresentacao do diagnostico como vista.
+  // Back = Depois: closes, marks both versions, does not ask for the diagnostic and does not
+  // save the diagnostic's presentation as seen.
   apagarMarcas();
   novidades142_abrir();
   tecla(SDLK_ESCAPE);
@@ -78,7 +78,7 @@ static void regras(void) {
   assert(!novidades142_aberto());
   assert(novidades142_pediu_diagnostico() == 0);
   assert(!novidades142_pendente());
-  // Com a apresentacao dispensada nesta sessao, primeira_vez nao a reabre.
+  // With the presentation dismissed in this session, primeira_vez does not reopen it.
   diagnostico_intro_primeira_vez();
   assert(!diagnostico_intro_aberto());
   puts("PASS: regras do cartao da 1.4.2");

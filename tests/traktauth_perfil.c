@@ -1,17 +1,18 @@
-// O VINCULO DO TRAKT E POR PERFIL.
+// THE TRAKT LINK IS PER PROFILE.
 //
-// Relato do dono (LG C9, conta com 2 perfis): "o perfil 2 mostra as mesmas
-// fileiras, o Trakt, tudo do perfil 1". O log da troca dizia "[trakt] vinculo
-// desta TV mantido": o token vivia num trakt.txt por APARELHO, e o perfil 2 —
-// que nao tem credencial Trakt na conta — seguia com o do 1.
+// Owner's report (LG C9, account with 2 profiles): "profile 2 shows the same
+// rows, the Trakt, everything from profile 1". The switch log said "[trakt] vinculo
+// desta TV mantido": the token lived in a trakt.txt per DEVICE, and profile 2 —
+// which has no Trakt credential on the account — kept using 1's.
 //
-// Aqui: perfil 1 vinculado e 2 nao; trocar para o 2 nao deixa token nem estado;
-// voltar para o 1 restaura; autorizar no 2 grava so o arquivo do 2; o trakt.txt
-// antigo vira o do perfil 1 e de mais ninguem; uma renovacao que volta depois
-// da troca vai para o arquivo do perfil que a pediu; sair apaga todos.
+// Here: profile 1 linked and 2 not; switching to 2 leaves no token or state;
+// going back to 1 restores; authorizing on 2 writes only 2's file; the old
+// trakt.txt becomes profile 1's and nobody else's; a renewal that comes back
+// after the switch goes to the file of the profile that asked for it; logging out
+// erases all.
 //
-// Sem SDL, sem rede e sem disco: o "disco" e uma tabela em memoria e a rede
-// devolve respostas fixas. Os tokens sao de mentira.
+// No SDL, no network and no disk: the "disk" is an in-memory table and the
+// network returns fixed responses. The tokens are fake.
 #include "traktauth.h"
 #include <assert.h>
 #include <pthread.h>
@@ -73,7 +74,7 @@ static int contem(const char *nome, const char *trecho) {
   return sim;
 }
 
-// ---- trakt.c e o resto --------------------------------------------------------
+// ---- trakt.c and the rest -----------------------------------------------------
 
 static char definido[300];
 static int  ativo, nEsquecer, nDefinir;
@@ -97,9 +98,9 @@ static int nRepetir;
 void desc_repetir(void)   { nRepetir++; }
 const char *i18n(const char *s) { return s; }
 
-// A rede: codigo de dispositivo, token do codigo e renovacao. `segurar` prende
-// a resposta ate o teste soltar — e assim que a troca de perfil acontece com o
-// fio no ar.
+// The network: device code, the code's token and renewal. `segurar` holds the
+// response until the test releases it — which is how the profile switch happens
+// with a thread in the air.
 static volatile int segurar, noAr;
 static char tokenDoCodigo[64] = "FALSO-P2";
 char *rede_postar_st(const char *url, int segundos, const char *const *cab,
@@ -159,9 +160,9 @@ int main(void) {
   char linha[256];
   long agora = (long)time(NULL);
 
-  // 1. MIGRACAO: o trakt.txt antigo e do perfil 1, e so dele. O app abre no
-  //    perfil 2 (gravado de ontem): o arquivo antigo vira trakt-p1.txt, o 2
-  //    fica SEM vinculo e nenhum trakt-p2.txt aparece.
+  // 1. MIGRATION: the old trakt.txt is profile 1's, and only its. The app opens on
+  //    profile 2 (saved from yesterday): the old file becomes trakt-p1.txt, 2
+  //    stays WITHOUT a link and no trakt-p2.txt appears.
   traktauth_esquecer();
   linhaToken(linha, sizeof linha, "FALSO-P1", agora, 7776000);
   dados_gravar("trakt.txt", linha);
@@ -174,26 +175,26 @@ int main(void) {
   assert(traktauth_perfil() == 2);
   printf("ok  trakt.txt antigo migra para o perfil 1 e o 2 nao herda\n");
 
-  // 2. VOLTAR AO PERFIL 1 restaura o vinculo dele.
+  // 2. GOING BACK TO PROFILE 1 restores its link.
   assert(traktauth_trocar_perfil(1) == 1);
   assert(ativo && !strcmp(definido, "FALSO-P1"));
   assert(traktauth_estado() == TRA_LIGADO);
-  // Trocar para o MESMO perfil nao mexe em nada.
+  // Switching to the SAME profile touches nothing.
   nEsquecer = 0;
   assert(traktauth_trocar_perfil(1) == 0);
   assert(nEsquecer == 0 && ativo);
   printf("ok  perfil 1 volta com o vinculo dele; mesmo perfil e no-op\n");
 
-  // 3. PERFIL 1 LIGADO -> PERFIL 2: nada do 1 fica. Nem o token em trakt.c
-  //    (trakt_esquecer), nem o estado, nem codigo pendente.
+  // 3. PROFILE 1 LINKED -> PROFILE 2: nothing of 1 stays. Neither the token in
+  //    trakt.c (trakt_esquecer), nor the state, nor a pending code.
   nEsquecer = 0;
   assert(traktauth_trocar_perfil(2) == 1);   // estava ligado: home remonta
   assert(nEsquecer == 1);
   assert(!ativo && !definido[0]);
   assert(traktauth_estado() == TRA_PARADO);
   assert(!traktauth_codigo()[0] && !traktauth_erro()[0]);
-  // A credencial da CONTA aplicada por cima (sync.c chama trakt_definir) sai
-  // na proxima troca do mesmo jeito: trocar_perfil esquece o que estiver em uso.
+  // The ACCOUNT's credential applied on top (sync.c calls trakt_definir) goes out on
+  // the next switch the same way: trocar_perfil forgets whatever is in use.
   trakt_definir("DA-CONTA-P2", "cliente-teste");
   assert(traktauth_trocar_perfil(1) == 1);
   assert(!strcmp(definido, "FALSO-P1"));
@@ -201,7 +202,7 @@ int main(void) {
   assert(!ativo);
   printf("ok  troca para o perfil 2 nao deixa token nem estado do 1\n");
 
-  // 4. AUTORIZAR NO PERFIL 2 grava so o arquivo do 2.
+  // 4. AUTHORIZING ON PROFILE 2 writes only 2's file.
   traktauth_comecar();
   assert(rodaAte(aguardando, 3000));
   assert(!strcmp(traktauth_codigo(), "ABCD1234"));
@@ -214,21 +215,21 @@ int main(void) {
   assert(!existe("trakt.txt"));
   printf("ok  autorizar no perfil 2 grava trakt-p2.txt e nao toca no 1\n");
 
-  // E cada um volta com o seu.
+  // And each one comes back with its own.
   assert(traktauth_trocar_perfil(1) == 1 && !strcmp(definido, "FALSO-P1"));
   assert(traktauth_trocar_perfil(2) == 1 && !strcmp(definido, "FALSO-P2"));
   printf("ok  cada perfil carrega o proprio vinculo\n");
 
-  // 5. RENOVACAO NO AR DURANTE A TROCA. Perfil 1 com token vencido no papel:
-  //    a renovacao sai no primeiro passo, fica presa na rede, e a pessoa troca
-  //    para o perfil 3. A resposta e do 1: vai para trakt-p1.txt (o refresh
-  //    velho morreu nela) e o 3 nao ve nada.
+  // 5. RENEWAL IN THE AIR DURING THE SWITCH. Profile 1 with a token expired on
+  //    paper: the renewal goes out on the first step, stays stuck on the network,
+  //    and the person switches to profile 3. The response is 1's: it goes to
+  //    trakt-p1.txt (the old refresh died in it) and 3 sees nothing.
   linhaToken(linha, sizeof linha, "VENCIDO-P1", agora - 9000, 60);
   dados_gravar("trakt-p1.txt", linha);
   assert(traktauth_trocar_perfil(1) == 1);
-  assert(!ativo);                          // vencido: nao definido, renova antes
+  assert(!ativo);                          // expired: not set, renews first
   segurar = 1;
-  relogio += 5; traktauth_passo(relogio);  // solta o fio da renovacao
+  relogio += 5; traktauth_passo(relogio);  // releases the renewal thread
   { int t; for (t = 0; t < 2000 && !noAr; t++) usleep(1000); }
   assert(noAr);
   nDefinir = 0;
@@ -240,19 +241,19 @@ int main(void) {
   assert(nDefinir == 0 && !ativo);         // nada aplicado no perfil 3
   assert(!existe("trakt-p3.txt"));
   assert(traktauth_estado() == TRA_PARADO);
-  assert(nRepetir == 1);                   // so a remontagem do vinculo do 2
+  assert(nRepetir == 1);                   // only the reassembly of 2's link
   assert(traktauth_trocar_perfil(1) == 1 && !strcmp(definido, "RENOVADO-P1"));
   printf("ok  renovacao que volta depois da troca vai para o perfil que pediu\n");
 
-  // 6. ARQUIVO ANTIGO COM O PERFIL 1 JA SEPARADO: o antigo esta velho e sai, sem
-  //    sobrescrever o do 1.
+  // 6. OLD FILE WITH PROFILE 1 ALREADY SEPARATED: the old one is stale and goes
+  //    out, without overwriting 1's.
   dados_gravar("trakt.txt", "VELHO\tcliente-teste\n");
   assert(traktauth_carregar_perfil(1) == 1);
   assert(!existe("trakt.txt"));
   assert(contem("trakt-p1.txt", "RENOVADO-P1"));
   printf("ok  trakt.txt antigo nao passa por cima do trakt-p1.txt\n");
 
-  // 7. SAIR DA CONTA apaga o vinculo de TODOS os perfis.
+  // 7. LOGGING OUT erases the link of ALL profiles.
   traktauth_esquecer();
   assert(!existe("trakt-p1.txt") && !existe("trakt-p2.txt") && !existe("trakt.txt"));
   assert(traktauth_estado() == TRA_PARADO && traktauth_perfil() == 1);

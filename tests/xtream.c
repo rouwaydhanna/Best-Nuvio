@@ -1,8 +1,8 @@
-// Xtream (src/xtream.c): cadastro, lista de canais e URL, sem rede e sem disco.
+// Xtream (src/xtream.c): registration, channel list and URL, no network and no disk.
 //
-// rede_baixar e dados_* sao DUBLES: a lista vem de um corpo canned no formato
-// que os paineis Xtream Codes emitem (category_id ora "5" ora 5, stream_id
-// numero), e o cadastro vive num buffer em memoria.
+// rede_baixar and dados_* are DOUBLES: the list comes from a canned body in the
+// format Xtream Codes panels emit (category_id sometimes "5" sometimes 5,
+// stream_id a number), and the registration lives in an in-memory buffer.
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -27,12 +27,12 @@ static const char *respStreams =
   " {\"num\":4,\"name\":\"Sem categoria\",\"stream_id\":404}]";
 static const char *respAuth0 = "{\"user_info\":{\"auth\":0,\"status\":\"Disabled\"}}";
 static int recusar, mudo;
-static char ultimaUrl[1200];      // a url DO PAINEL (desfeito o proxy)
-static char ultimaPedida[4000];   // o endereco que a rede recebeu de fato
-static char ultimoCorpo[1200];    // o corpo do POST ao proxy (Tizen)
+static char ultimaUrl[1200];      // the PANEL's url (proxy undone)
+static char ultimaPedida[4000];   // the address the network actually received
+static char ultimoCorpo[1200];    // the POST body to the proxy (Tizen)
 static int ultimoPost;
-// Build do teste do Tizen (-DNV_XTREAM_PROXY_TESTE): a chamada chega como
-// POST <NV_REC_URL>/v1/xtream com a url do painel crua no corpo.
+// Tizen test build (-DNV_XTREAM_PROXY_TESTE): the call arrives as
+// POST <NV_REC_URL>/v1/xtream with the panel's raw url in the body.
 static char *responder(const char *url);
 char *rede_baixar(const char *url, int segundos) {
   (void)segundos;
@@ -68,7 +68,7 @@ int main(void) {
   int n;
 
   assert(!xtream_configurado());
-  assert(xtream_canais(c, 16) == 0);          // sem cadastro: nada, sem rede
+  assert(xtream_canais(c, 16) == 0);          // no registration: nothing, no network
 
   xtream_definir_servidor(" http://meu.servidor.tv:8080/ ");
   xtream_definir_usuario("joao@x");
@@ -77,13 +77,13 @@ int main(void) {
   assert(!strcmp(xtream_servidor_curto(), "meu.servidor.tv:8080"));
   assert(!strcmp(xtream_usuario(), "joao@x"));
   assert(strstr(xtream_senha_mascarada(), "\xe2\x80\xa2") && !strstr(xtream_senha_mascarada(), "nha"));
-  // Recarrega do "disco": o que foi gravado e o que volta.
+  // Reload from "disk": what was saved is what comes back.
   assert(strstr(disco, "servidor\thttp://meu.servidor.tv:8080\n"));
   assert(strstr(disco, "# CREDENCIAL"));
   puts("ok  cadastro: normaliza, mascara, grava com aviso");
 
   n = xtream_canais(c, 16);
-  assert(n == 3);                              // o de nome vazio fica de fora
+  assert(n == 3);                              // the one with an empty name is left out
   assert(xtream_ultima_falha() == XT_OK);
   assert(!strcmp(c[0].id, "xtream:101") && !strcmp(c[0].nome, "ESPN HD"));
   assert(!strcmp(c[0].categoria, "Esportes") && !strcmp(c[0].epgId, "espn.br"));
@@ -93,10 +93,10 @@ int main(void) {
   assert(strstr(ultimaUrl, "username=joao%40x&password=s%26nha%201&action=get_live_streams"));
   puts("ok  canais: id numero ou texto, categoria por id, sem categoria = Outros");
 #ifdef NV_XTREAM_PROXY_TESTE
-  // Tizen: painel http vai pelo worker, com a url INTEIRA escapada num
-  // parametro so (o & da senha nao pode virar outro parametro do worker).
-  // Tizen: painel http vai pelo worker, com a url no CORPO e o endereco de
-  // entrada sem nada da pessoa (o que a plataforma registra).
+  // Tizen: an http panel goes through the worker, with the WHOLE url escaped in
+  // a single parameter (the & in the password can't become another worker parameter).
+  // Tizen: an http panel goes through the worker, with the url in the BODY and the
+  // entry address with nothing from the person (what the platform logs).
   assert(ultimoPost && !strcmp(ultimaPedida, "https://rec.teste/v1/xtream"));
   assert(!strcmp(ultimoCorpo, "http://meu.servidor.tv:8080/player_api.php?username=joao%40x&password=s%26nha%201&action=get_live_streams"));
   puts("ok  tizen: lista http por POST NV_REC_URL/v1/xtream, url no corpo");
@@ -117,8 +117,8 @@ int main(void) {
   recusar = 0;
   puts("ok  credencial recusada: zero canais, sem lixo");
 
-  // #112: servidor que nao responde (o "falhou em http://..." do registro
-  // 1647) e distinto de credencial recusada, e a proxima resposta boa limpa.
+  // #112: a server that doesn't respond (the "falhou em http://..." from record
+  // 1647) is distinct from a refused credential, and the next good response clears it.
   mudo = 1;
   assert(xtream_canais(c, 16) == 0);
   assert(xtream_ultima_falha() == XT_SEM_RESPOSTA);
@@ -135,11 +135,11 @@ int main(void) {
   assert(!strcmp(xtream_servidor_curto(), "seguro.tv"));
   assert(strstr(disco, "servidor\thttps://seguro.tv\n"));
   puts("ok  https preservado quando digitado");
-  // https nao tem o bloqueio: vai direto nos dois alvos, sem terceiro no meio.
+  // https doesn't have the block: it goes straight on both targets, with no third party in between.
   xtream_definir_usuario("u"); xtream_definir_senha("p");
   assert(xtream_canais(c, 16) == 3);
   assert(!ultimoPost && !strncmp(ultimaPedida, "https://seguro.tv/player_api.php?username=u&password=p&action=", 62));
-  // O video nunca passa pelo proxy: e a url do painel, que vai ao AVPlay.
+  // The video never goes through the proxy: it is the panel's url, which goes to AVPlay.
   assert(xtream_url("xtream:9", url, sizeof url) && !strcmp(url, "https://seguro.tv/live/u/p/9.m3u8"));
   xtream_definir_servidor("http://meu.servidor.tv:8080");
   assert(xtream_url("xtream:9", url, sizeof url) && !strcmp(url, "http://meu.servidor.tv:8080/live/u/p/9.m3u8"));

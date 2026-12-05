@@ -31,9 +31,9 @@ static char traktCliente[128] = NV_TRAKT_CLIENT_ID;
 static char simklCliente[200] = NV_SIMKL_CLIENT_ID;
 static char simklApp[80] = NV_SIMKL_APP;
 
-// Freio: instante (em segundos) ate quando ninguem tenta, e quantas falhas
-// seguidas ja aconteceram. O intervalo dobra a cada falha ate o teto — o mesmo
-// desenho do syncBackoffPolicy do web.
+// Brake: the instant (in seconds) until when nobody tries, and how many consecutive
+// failures have already happened. The interval doubles on each failure up to the cap — the same
+// design as the web's syncBackoffPolicy.
 #define FREIO_MIN   5
 #define FREIO_MAX 300
 static long freioAte = 0;
@@ -58,16 +58,16 @@ int nuvem_configurar(const char *dirArte) {
       printf("[nuvem] configuracao de art/nuvem.txt\n");
     }
   }
-  // Barra no fim quebraria toda concatenacao com o caminho da RPC: o web
-  // normaliza a base do mesmo jeito.
+  // A trailing slash would break every concatenation with the RPC path: the web
+  // normalizes the base the same way.
   { char *fim = url + strlen(url);
     while (fim > url && fim[-1] == '/') *--fim = 0; }
   { char *fim = baseLogin + strlen(baseLogin);
     while (fim > baseLogin && fim[-1] == '/') *--fim = 0; }
 
   if (!url[0] || !anon[0]) {
-    // Dizer isto alto importa: sem configuracao o app nao "fica sem sync", ele
-    // fica sem LOGIN, e a tela vai parecer quebrada sem explicar por que.
+    // Saying this loudly matters: without configuration the app doesn't "go without sync", it
+    // goes without LOGIN, and the screen will look broken without explaining why.
     printf("[nuvem] SEM CONFIGURACAO (url=%s chave=%s): login e sync desligados\n",
            url[0] ? "ok" : "vazia", anon[0] ? "ok" : "vazia");
     return 0;
@@ -100,7 +100,7 @@ char *nuvem_post(const char *caminho, const char *corpoJson,
   cab[0] = cabApi;
   cab[1] = cabAut;
   cab[2] = NULL;
-  // Content-Type: application/json ja e posto por rede_postar.
+  // Content-Type: application/json is already set by rede_postar.
   return rede_postar_st(completo, 25, cab, corpoJson ? corpoJson : "{}", status);
 }
 

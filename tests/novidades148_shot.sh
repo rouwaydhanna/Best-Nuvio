@@ -1,11 +1,11 @@
 #!/bin/bash
-# Capturas do cartao da 1.4.8 em BMP: a previa da cor viva em tres momentos do
-# ciclo (primeiro titulo, meio da passagem, terceiro titulo) em pt, o segundo
-# titulo e o foco em "Testar a velocidade" em en, e animacoes reduzidas. Antes,
-# as regras: OK abre a cor, Esquerda + OK o teste de velocidade, Voltar = Agora
-# nao, e todos gravam a marca da 1.4.8. Janela GL ESCONDIDA e desenho num FBO:
-# nada aparece na tela de quem roda. Fica fora da suite (*_shot.sh): precisa de
-# GL e de olho humano. Sem rede: as artes sao as do pacote (deploy/app/art).
+# Captures of the 1.4.8 card as BMP: the live color preview at three moments of the
+# cycle (first title, middle of the pass, third title) in pt, the second
+# title and the focus on "Testar a velocidade" in en, and reduced animations. Before that,
+# the rules: OK opens the color, Left + OK the speed test, Back = Agora
+# nao, and all save the 1.4.8 mark. HIDDEN GL window and drawing into an FBO:
+# nothing shows up on the screen of whoever runs it. It stays outside the suite (*_shot.sh): it needs
+# GL and a human eye. No network: the art is the package's (deploy/app/art).
 #
 #   bash tests/novidades148_shot.sh /tmp/nuvio-novidades148
 set -eu

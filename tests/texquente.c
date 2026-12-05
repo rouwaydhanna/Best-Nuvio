@@ -1,13 +1,13 @@
-// O despejo do cache de textura: arte QUENTE (na tela) sai por ultimo, e a
-// promocao que nao termina devolve a textura pequena em vez de perde-la.
+// The texture cache eviction: HOT art (on screen) goes out last, and a
+// promotion that does not finish gives back the small texture instead of losing it.
 //
-// POR QUE ESTE TESTE EXISTE. Log da LG de 16/09/2026: texturas=152 a 95.9 MB
-// de 96 em quase toda amostra — o cache vivia no teto. O LRU cru escolhia o
-// menor `uso` entre os PRONTOS, e o primeiro card desenhado num quadro e
-// sempre o de menor `uso` entre os VISIVEIS: cada arte que entrava despejava
-// uma que estava na tela, o desenho pedia de novo, e o ciclo era o "pisca"
-// que o dono relatou. Nenhuma tela mostra "despejei o que voce esta olhando";
-// a regra so se prova aqui.
+// WHY THIS TEST EXISTS. LG log of 16/09/2026: texturas=152 at 95.9 MB of 96 in
+// almost every sample — the cache lived at the ceiling. The raw LRU picked the
+// lowest `uso` among the READY ones, and the first card drawn in a frame is
+// always the one with the lowest `uso` among the VISIBLE ones: each art that came
+// in evicted one that was on screen, the drawing asked for it again, and the
+// cycle was the "flicker" the owner reported. No screen shows "I evicted what you
+// are looking at"; the rule is only proved here.
 #include "../src/tex_cache.c"
 #include <assert.h>
 #include <stdio.h>
@@ -18,9 +18,9 @@ static void limpar(void) {
   tex_despejos = 0; tex_despejos_quentes = 0;
 }
 
-// Um PRONTO de 100x100 (40 KB, sem piramide para a conta ficar redonda: w>=1024
-// nao tem, entao usa 1024x10). `tex` fica 0 de proposito: o teste nao tem
-// contexto GL e o glDeleteTextures so roda quando ha textura.
+// A READY of 100x100 (40 KB, no pyramid so the math comes out round: w>=1024
+// has none, so it uses 1024x10). `tex` is 0 on purpose: the test has no GL
+// context and glDeleteTextures only runs when there is a texture.
 static void pronto(int i, unsigned long uso, unsigned long quadro) {
   itens[i].estado = PRONTO; itens[i].uso = uso; itens[i].ultimoQuadro = quadro;
   itens[i].w = 1024; itens[i].h = 10;
@@ -29,9 +29,9 @@ static void pronto(int i, unsigned long uso, unsigned long quadro) {
 }
 
 int main(void) {
-  // 1. FRIO SAI ANTES DE QUENTE, mesmo com `uso` maior. O item 0 e o mais
-  //    velho por `uso` (o primeiro card da fileira) mas foi desenhado neste
-  //    quadro; o 1 foi desenhado ha 10 quadros. Sai o 1.
+  // 1. COLD GOES OUT BEFORE HOT, even with a higher `uso`. Item 0 is the oldest
+  //    by `uso` (the row's first card) but was drawn in this frame; 1 was drawn
+  //    10 frames ago. 1 goes out.
   limpar();
   pronto(0, 1, 100);
   pronto(1, 50, 90);
@@ -47,8 +47,9 @@ int main(void) {
   assert(despejar(0) == 1);
   puts("ok  entre frios continua LRU");
 
-  // 3. SO QUENTES: podar() NAO despeja (estoura o orcamento por um quadro em
-  //    vez de apagar a tela), e slotLivre() despeja o LRU e CONTA como quente.
+  // 3. ONLY HOT ONES: podar() does NOT evict (it blows the budget for one frame
+  //    instead of erasing the screen), and slotLivre() evicts the LRU and COUNTS
+  //    it as hot.
   limpar();
   pronto(0, 7, 100); pronto(1, 2, 99); pronto(2, 9, 100);
   assert(despejar(0) == -1);
@@ -60,16 +61,16 @@ int main(void) {
   assert(tex_despejos == 1 && tex_despejos_quentes == 1);
   puts("ok  so quentes: podar segura, slotLivre forca e conta");
 
-  // 4. O QUADRO ANTERIOR ainda e quente (o bombear roda antes de o quadro
-  //    avancar); dois atras nao e.
+  // 4. THE PREVIOUS FRAME is still hot (bombear runs before the frame
+  //    advances); two back is not.
   limpar();
   pronto(0, 1, 99); pronto(1, 2, 98);
   assert(despejar(0) == 1);
   puts("ok  quente = este quadro ou o anterior");
 
-  // 5. PROMOCAO DESFEITA devolve PRONTO com a textura pequena, sem VAZIO e sem
-  //    mexer em bytesUsados — antes disso virava VAZIO com a textura orfa e os
-  //    bytes dela somados para sempre.
+  // 5. UNDONE PROMOTION returns READY with the small texture, without VAZIO and
+  //    without touching bytesUsados — before this it became VAZIO with the
+  //    orphaned texture and its bytes summed forever.
   limpar();
   pronto(0, 1, 100);
   itens[0].tex = 77; itens[0].limite = 1920; itens[0].estado = PENDENTE;
@@ -88,21 +89,21 @@ int main(void) {
   assert(itens[0].estado == VAZIO && itens[0].caminho[0] == 0);
   puts("ok  pedido novo desfeito vira VAZIO");
 
-  // 7. O DESENHO RECEBE A TEXTURA ANTIGA DURANTE A PROMOCAO quando ela tem
-  //    pelo menos metade da largura pedida (poster 288 -> card aberto 544),
-  //    e NAO quando e miniatura (128 -> hero 1920: seria um borrao de tela
-  //    cheia; ali o certo e esperar, como antes).
+  // 7. THE DRAWING RECEIVES THE OLD TEXTURE DURING THE PROMOTION when it has at
+  //    least half the requested width (poster 288 -> open card 544), and NOT when
+  //    it is a thumbnail (128 -> hero 1920: it would be a full-screen blur;
+  //    there the right thing is to wait, as before).
   limpar();
   mtx = SDL_CreateMutex(); cond = SDL_CreateCond();
   pronto(0, 1, 100); itens[0].tex = 77; itens[0].limite = 288; itens[0].w = 288;
   itens[0].hash = hashCaminho(itens[0].caminho);
   assert(tex_obter_limite("a0", 288, 0, 0) == 77);
-  // Promove a 544: volta a PENDENTE (a fila recebe) e o desenho SEGUE com a 77.
+  // Promotes to 544: goes back to PENDENTE (the queue receives) and the drawing CONTINUES with the 77.
   assert(tex_obter_limite("a0", 544, 0, 0) == 77);
   assert(itens[0].estado == PENDENTE && itens[0].limite == 544);
   assert(tex_obter_limite("a0", 544, 0, 0) == 77);
   assert(tex_aspecto("a0") > 20.0f);    // 288/10, mesmo PENDENTE
-  // Miniatura de 128 pedida como hero: sem textura ate a grande chegar.
+  // 128 thumbnail requested as hero: no texture until the big one arrives.
   limpar();
   pronto(1, 1, 100); itens[1].tex = 78; itens[1].limite = 128; itens[1].w = 128;
   itens[1].hash = hashCaminho(itens[1].caminho);
@@ -110,13 +111,13 @@ int main(void) {
   assert(itens[1].estado == PENDENTE && itens[1].tex == 78);
   puts("ok  promocao: textura antiga serve se tem metade da largura; miniatura nao");
 
-  // 8. ARTE DE PASSAGEM FRIA ALEM DE TRES SAI ANTES DO CARTAZ, mesmo sendo
-  //    mais recente por `uso`. Dois herois (limite 1920) e dois quadros de
-  //    sequencia (passageiro) frios, mais um cartaz frio bem velho: sai o de
-  //    passagem mais velho, o cartaz fica. Com tres de passagem, volta a ser
-  //    LRU comum e o cartaz velho sai.
+  // 8. COLD PASS-THROUGH ART BEYOND THREE GOES OUT BEFORE THE POSTER, even though
+  //    it is more recent by `uso`. Two heroes (limit 1920) and two sequence
+  //    frames (passenger) cold, plus a very old cold poster: the oldest
+  //    pass-through goes out, the poster stays. With three pass-through ones, it
+  //    goes back to ordinary LRU and the old poster goes out.
   limpar();
-  pronto(0, 1, 10);                       // cartaz, o mais velho de todos
+  pronto(0, 1, 10);                       // poster, the oldest of all
   pronto(1, 20, 10); itens[1].limite = 1920;
   pronto(2, 30, 10); itens[2].passageiro = 1;
   pronto(3, 40, 10); itens[3].limite = 1920;
@@ -126,7 +127,7 @@ int main(void) {
   assert(despejar(0) == 0);
   puts("ok  arte de passagem fria alem de tres sai antes do cartaz");
 
-  // 9. tex_obter_passageira MARCA o slot; tex_obter_larg nao.
+  // 9. tex_obter_passageira MARKS the slot; tex_obter_larg does not.
   limpar();
   assert(tex_obter_passageira("q1", 480) == 0);
   assert(tex_obter_larg("c1", 212) == 0);
@@ -139,35 +140,35 @@ int main(void) {
     assert(c >= 0 && itens[c].passageiro == 0); }
   puts("ok  passageira marca o slot; cartaz nao");
 
-  // 10. PROMOCAO COM A FILA CHEIA TENTA DE NOVO NO PEDIDO SEGUINTE.
+  // 10. PROMOTION WITH THE QUEUE FULL TRIES AGAIN ON THE NEXT REQUEST.
   //
-  // O DEFEITO que este caso prende: `limite` era escrito no PEDIDO e a
-  // re-decodificacao so era enfileirada se houvesse vaga na fila naquele
-  // instante. Sem vaga, o pedido caia no chao com `limite` ja em 1920 — e a
-  // condicao de promocao (`limite > itens[i].limite`) nunca mais era
-  // verdadeira. O heroi ficava com a textura do cartaz esticada ate o item ser
-  // despejado, o que numa home que nao despeja e a sessao inteira.
+  // THE DEFECT this case pins down: `limite` was written on the REQUEST and the
+  // re-decode was only queued if there was room in the queue at that instant.
+  // With no room, the request fell on the floor with `limite` already at 1920 —
+  // and the promotion condition (`limite > itens[i].limite`) was never true
+  // again. The hero stayed with the poster's texture stretched until the item was
+  // evicted, which on a home that does not evict is the whole session.
   limpar();
   mtx = SDL_CreateMutex(); cond = SDL_CreateCond();
   pronto(0, 1, 100); itens[0].tex = 91;
   itens[0].w = 544; itens[0].limite = 544; itens[0].tetoUsado = 544;
-  itens[0].fonteW = 1920;   // a fonte tem mais pixels: promover vale a pena
+  itens[0].fonteW = 1920;   // the source has more pixels: promoting is worth it
   itens[0].hash = hashCaminho(itens[0].caminho);
   filaIni = 0; filaFim = MAX_FILA - 1;   // cheia: (filaFim+1)%MAX_FILA == filaIni
-  // Sem vaga: o desenho segue com a textura pequena (melhor que cinza) e o
-  // item continua PRONTO — nada foi enfileirado.
+  // No room: the drawing continues with the small texture (better than gray) and
+  // the item stays READY — nothing was queued.
   assert(tex_obter_limite("a0", 1920, 1, 0) == 91);
   assert(itens[0].estado == PRONTO);
   filaIni = 0; filaFim = 0;              // fila vazia de novo
-  // Com vaga, o MESMO pedido enfileira. O retorno vira 0 porque 544 nao chega a
-  // metade de 1920: ver o caso 7 — miniatura esticada a tela cheia e pior que
-  // esperar o crossfade.
+  // With room, the SAME request queues. The return becomes 0 because 544 does not
+  // reach half of 1920: see case 7 — a thumbnail stretched to full screen is
+  // worse than waiting for the crossfade.
   assert(tex_obter_limite("a0", 1920, 1, 0) == 0);
   assert(itens[0].estado == PENDENTE);
   puts("ok  promocao com fila cheia tenta de novo no pedido seguinte");
 
-  // 11. FONTE ESGOTADA NAO E RE-DECODIFICADA. Cartaz da Cinemeta com 250px de
-  //     origem pedido a 320: refazer devolveria os mesmos 250.
+  // 11. EXHAUSTED SOURCE IS NOT RE-DECODED. A Cinemeta poster with 250px of
+  //     origin requested at 320: redoing it would return the same 250.
   limpar();
   mtx = SDL_CreateMutex(); cond = SDL_CreateCond();
   pronto(1, 1, 100); itens[1].tex = 92;

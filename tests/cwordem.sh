@@ -1,16 +1,16 @@
 #!/bin/bash
-# A Ordenacao de "Continuar assistindo" faz efeito (issue #127).
+# The "Continue watching" ordering takes effect (issue #127).
 #
 #   bash tests/cwordem.sh
 #
-# Tres binarios, pelo mesmo motivo de tests/cwremover.sh (descoberta.c e home.c
-# nao cabem no mesmo #include):
-#   tests/cwordem.c       — a regra pura (src/cwordem.c): ordem por modo,
-#                           estreias, conjunto de futuros;
-#   tests/cwordem_desc.c  — montarContinuar com um "Trakt" falso: a ordem que
-#                           sai em cada modo e o showUnairedNextUp;
-#   tests/cwordem_home.c  — a HOME parte a retomada e poe "Proximos episodios"
-#                           logo abaixo dela so em "Separar futuros".
+# Three binaries, for the same reason as tests/cwremover.sh (descoberta.c and
+# home.c don't fit in the same #include):
+#   tests/cwordem.c       — the pure rule (src/cwordem.c): order by mode,
+#                           premieres, set of futures;
+#   tests/cwordem_desc.c  — montarContinuar with a fake "Trakt": the order that
+#                           comes out in each mode and showUnairedNextUp;
+#   tests/cwordem_home.c  — the HOME splits the resume row and puts "Proximos
+#                           episodios" right below it only in "Separar futuros".
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

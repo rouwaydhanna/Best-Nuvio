@@ -1,21 +1,21 @@
-// O CARTAO DO LEMBRETE — o que "Lembrar-me" faz numa TV que nao tem push.
+// THE REMINDER CARD — what "Lembrar-me" (Remind me) does on a TV that has no push.
 //
-// Nem webOS nem Tizen entregam notificacao a um app fechado, e este app nao
-// tem servico de fundo: nao existe como avisar alguem que nao esta com o Nuvio
-// aberto. O que EXISTE e o mecanismo que o app ja usa para falar uma vez sobre
-// uma coisa — o cartao de atualizacao (atualizacao.c) e o explicador do Social
-// (recintro.c), os dois com marca por conteudo em disco.
+// Neither webOS nor Tizen deliver notifications to a closed app, and this app has no
+// background service: there is no way to alert someone who does not have Nuvio
+// open. What DOES exist is the mechanism the app already uses to speak once about
+// something — the update card (atualizacao.c) and the Social explainer
+// (recintro.c), both with a per-content mark on disk.
 //
-// Este cartao segue a mesma disciplina: abre na home, uma unica vez por
-// EPISODIO (a marca e a data do lembrete, gravada em lembretes-p<N>.txt), e
-// lista o que estreou. Fechado, nao volta — a nao ser que o TMDB anuncie uma
-// data nova, e ai e outro episodio.
+// This card follows the same discipline: it opens on the home, once per
+// EPISODE (the mark is the reminder date, saved in lembretes-p<N>.txt), and
+// lists what premiered. Once closed, it does not come back — unless TMDB announces a new
+// date, and then it is another episode.
 #ifndef NV_AGENDAVISO_H
 #define NV_AGENDAVISO_H
 #include <SDL2/SDL.h>
 
-// Abre se houver lembrete vencido ainda nao avisado. Chamar com a home de pe e
-// nenhum outro cartao aberto, como atualizacao_mostrar_se_houver.
+// Opens if there is an overdue reminder not yet notified. Call with the home up and
+// no other card open, like atualizacao_mostrar_se_houver.
 void agendaviso_mostrar_se_houver(void);
 int  agendaviso_aberto(void);
 void agendaviso_evento(const SDL_Event *e);

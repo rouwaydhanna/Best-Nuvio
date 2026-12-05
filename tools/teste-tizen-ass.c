@@ -1,5 +1,5 @@
-// Harness Tizen separado para a fixture ASS conhecida.
-// Reutiliza video_tizen.c, legenda.c e player.c, sem conta ou catálogo.
+// Separate Tizen harness for the known ASS fixture.
+// Reuses video_tizen.c, legenda.c and player.c, without account or catalog.
 #ifdef __EMSCRIPTEN__
 
 #include <emscripten.h>
@@ -60,9 +60,9 @@ static void *sondarCabecalho(void *arg) {
     sondaFaixaNumero = faixas[i].numero;
     copia(sondaCodec, sizeof sondaCodec, faixas[i].codec); break;
   }
-  // Os campos acima pertencem ao worker. O release publica todos eles antes
-  // de o estado da tela fazer o primeiro acquire; assim a captura não observa
-  // codec pela metade durante a leitura do cabeçalho Range.
+  // The fields above belong to the worker. The release publishes all of them before
+  // the screen state does its first acquire; that way the capture doesn't observe a
+  // half-set codec while the Range header is being read.
   atomic_store_explicit(&sondaPronta, 1, memory_order_release);
   printf("[ASS-DIAG] cabecalho: faixas=%d ass=%d track=%d codec=%s\n",
          n, sondaAss, sondaFaixaNumero,
@@ -109,8 +109,8 @@ int nv_tizen_ass_start(const char *video, const char *ass) {
   video_iniciar();
   video_janela(0, 0, 1920, 1080);
   player_abrir(0, urlVideo);
-  // player_abrir limpa a sessão anterior; esta é a rota de produção do
-  // overlay externo, com download e parser reais.
+  // player_abrir clears the previous session; this is the production route of the
+  // external overlay, with real download and parser.
   legenda_carregar(urlAss);
   if (!fioSondaVivo && pthread_create(&fioSonda, NULL, sondarCabecalho, NULL) == 0)
     fioSondaVivo = 1;
@@ -159,25 +159,25 @@ int nv_tizen_ass_pump(void) {
   if (fase == FASE_EMBEDDING && video_pronto()) {
     int n = video_n_legenda();
     if (n > 0) {
-      // O ordinal vira índice absoluto no video_tizen.c; não se supõe que o
-      // número do TrackEntry Matroska seja o que o firmware espera.
+      // The ordinal becomes an absolute index in video_tizen.c; it is not assumed that
+      // the Matroska TrackEntry number is what the firmware expects.
       video_escolher_legenda(0);
       fase = FASE_EMBUTIDA;
       printf("[ASS-DIAG] embedded TEXT selecionada: ordinal=0 total=%d codec=%s\n",
              n, sondaCodec[0] ? sondaCodec : "cabecalho-pendente");
       fflush(stdout);
     } else if (embeddingAt && SDL_GetTicks() - embeddingAt > 5000) {
-      // O cabeçalho MKV já confirmou S_TEXT/ASS; esta fase registra somente
-      // que getTotalTrackInfo não expôs TEXT nesta sessão AVPlay. Não vira
-      // prova de limitação de firmware sem uma consulta independente.
+      // The MKV header already confirmed S_TEXT/ASS; this phase only records
+      // that getTotalTrackInfo did not expose TEXT in this AVPlay session. It does not become
+      // proof of a firmware limitation without an independent query.
       fase = FASE_EMBEDDED_SEM_TEXT;
       video_pausar(1);
       printf("[ASS-DIAG] embedded TEXT não exposta por getTotalTrackInfo; sessão pausada\n");
       fflush(stdout);
     }
   }
-  // Um pacote separado não possui sessão. Este pump mantém player.c vivo
-  // mesmo quando app_atualizar retorna cedo na tela de login.
+  // A separate package has no session. This pump keeps player.c alive
+  // even when app_atualizar returns early on the login screen.
   player_atualizar(1.0f / 60.0f, SDL_GetTicks());
   if (fase == FASE_EMBUTIDA && video_terminou()) fase = FASE_CONCLUIDA;
   return 1;
@@ -219,10 +219,10 @@ int nv_tizen_ass_pause(void) {
   return 1;
 }
 
-// O app de produção desenha a tela de login antes de player_desenhar(); isso é
-// correto para NuvioTV002, mas esconderia o overlay no pacote diagnóstico sem
-// uma sessão. Este entrypoint tem seu próprio loop SDL/GL e chama o mesmo
-// player_desenhar de produção após cada pump do AVPlay.
+// The production app draws the login screen before player_desenhar(); that is
+// correct for NuvioTV002, but would hide the overlay in the diagnostic package without
+// a session. This entrypoint has its own SDL/GL loop and calls the same
+// production player_desenhar after each AVPlay pump.
 EM_ASYNC_JS(void, nv_tizen_ass_frame, (), {
   await new Promise(function (resolve) { requestAnimationFrame(resolve); });
 });

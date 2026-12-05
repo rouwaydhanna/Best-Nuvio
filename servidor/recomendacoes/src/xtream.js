@@ -1,51 +1,54 @@
-// PROXY DO XTREAM PARA A SAMSUNG (#112, rota POST /v1/xtream, url do painel
-// no CORPO).
+// XTREAM PROXY FOR SAMSUNG (#112, route POST /v1/xtream, panel url in the
+// BODY).
 //
-// POR QUE EXISTE: no Tizen TODA requisicao `http://` que o app faz morre antes
-// de sair, e `https://` passa (log D1 id 1647, Samsung 1.4.1: "servidor nao
-// respondeu a lista de canais" e os icones http de 24horas.cc, com o mesmo
-// servidor respondendo CORS). E o Chromium do Tizen barrando http puro vindo
-// do app, e a maioria dos paineis Xtream so fala http. Este worker e https, e
-// daqui para o painel e servidor falando com servidor: o bloqueio nao existe.
-// A LG (libcurl) continua indo direto — so o ramo __EMSCRIPTEN__ usa isto.
+// WHY IT EXISTS: on Tizen EVERY `http://` request the app makes dies before
+// leaving, and `https://` goes through (D1 log id 1647, Samsung 1.4.1: "servidor
+// nao respondeu a lista de canais" (server did not answer the channel list)
+// and the http icons from 24horas.cc, with the same server answering CORS).
+// It is Tizen's Chromium blocking plain http coming from the app, and most
+// Xtream panels only speak http. This worker is https, and from here to the
+// panel it is server talking to server: the block does not exist. LG (libcurl)
+// still goes direct — only the __EMSCRIPTEN__ branch uses this.
 //
-// O QUE ELA VE, e por isso as regras abaixo: a url do player_api.php leva
-// usuario e senha do Xtream NA QUERY. Elas passam por aqui em transito e nao
-// sao guardadas: sem D1, sem cache (nem o da borda — resposta com
-// `cache-control: no-store` e nenhum cache.put), e o log so tem host e action.
-// NUNCA logar `u`, a url montada, nem e.message de fetch (a mensagem pode
-// trazer a url).
+// WHAT IT SEES, and hence the rules below: the player_api.php url carries the
+// Xtream username and password IN THE QUERY. They pass through here in transit
+// and are not stored: no D1, no cache (not even the edge one — response with
+// `cache-control: no-store` and no cache.put), and the log only has host and
+// action. NEVER log `u`, the built url, nor the fetch e.message (the message
+// may carry the url).
 //
-// POR QUE POST E NAO GET: a primeira versao (deploy 748f61f7) era GET ?u=, e
-// o `wrangler tail` imprimiu a url de ENTRADA inteira — com a credencial
-// dentro do u= — antes de qualquer linha nossa. Sanear o console.log nao
-// adianta para o que a propria plataforma registra. No corpo, a url nao
-// aparece nem no tail nem no Workers Logs. O corpo e a url crua em
-// text/plain (tipo "simples" do CORS: o XHR nem faz preflight) ou JSON
-// {"u": "..."}. O GET ficou SO para imagem sem credencial — e o que um
-// cliente antigo ou um teste manual manda —, e um u= com username/password
-// e recusado sem log (o vazamento ja aconteceu na plataforma, mas ao menos
-// o painel nao recebe e ninguem acostuma a usar assim). O VIDEO NAO PASSA POR AQUI: a url do .m3u8 vai direto para o
-// AVPlay, que nao e o XHR do navegador e nao sofre o bloqueio.
+// WHY POST AND NOT GET: the first version (deploy 748f61f7) was GET ?u=, and
+// `wrangler tail` printed the whole INCOMING url — with the credential inside
+// u= — before any line of ours. Sanitizing console.log does not help with what
+// the platform itself records. In the body, the url appears neither in tail
+// nor in Workers Logs. The body is the raw url in text/plain (a CORS "simple"
+// type: the XHR does not even preflight) or JSON {"u": "..."}. GET was kept
+// ONLY for credential-free images — it is what an old client or a manual test
+// sends —, and a u= with username/password is refused without logging (the
+// leak already happened on the platform, but at least the panel does not
+// receive it and nobody gets used to doing it this way). THE VIDEO DOES NOT
+// GO THROUGH HERE: the .m3u8 url goes straight to AVPlay, which is not the
+// browser's XHR and does not suffer the block.
 //
-// DOIS MODOS, pelo caminho da url:
-//  - LISTA: `/player_api.php` (e `/xmltv.php` NAO: o app le o EPG por outras
-//    fontes, e caminho que ninguem usa e superficie sem motivo). So as actions
-//    de LISTA_ACOES, e a query e REMONTADA so com os parametros conhecidos —
-//    nada do que o cliente mandar alem disso chega ao painel.
-//  - IMAGEM: qualquer outro caminho, mas a resposta so volta se o painel
-//    disser `image/*`. E o icone de canal (stream_icon), que vem http do mesmo
-//    painel ou de um CDN dele. Nao e proxy aberto de pagina: HTML, JSON e
-//    video sao recusados pelo tipo, e o teto de tamanho e menor.
+// TWO MODES, by the url path:
+//  - LIST: `/player_api.php` (and `/xmltv.php` NO: the app reads the EPG from
+//    other sources, and a path nobody uses is surface with no reason). Only
+//    the actions in LISTA_ACOES, and the query is REBUILT with only the known
+//    parameters — nothing else the client sends reaches the panel.
+//  - IMAGE: any other path, but the response only comes back if the panel
+//    says `image/*`. It is the channel icon (stream_icon), which comes http
+//    from the same panel or from a CDN of its own. It is not an open page
+//    proxy: HTML, JSON and video are refused by type, and the size cap is
+//    smaller.
 //
-// SSRF: o destino tem de ser host PUBLICO. Recusa localhost, nome sem ponto,
-// .local/.internal/.lan/.home.arpa, IPv6 literal e IPv4 privado, loopback,
-// CGNAT, link-local (169.254 = metadados de nuvem) e multicast. O parser de
-// URL normaliza 2130706433 e 0x7f.1 para 127.0.0.1 antes do teste. Redirect e
-// seguido A MAO (ate 3) para o destino de cada salto passar pelo mesmo crivo.
-// Nome publico que resolve para IP privado (rebinding) nao e resolvido aqui:
-// o fetch do Workers sai da rede da Cloudflare, que nao roteia para a rede
-// privada de ninguem.
+// SSRF: the destination must be a PUBLIC host. Refuses localhost, a name
+// without a dot, .local/.internal/.lan/.home.arpa, IPv6 literal and private
+// IPv4, loopback, CGNAT, link-local (169.254 = cloud metadata) and multicast.
+// The URL parser normalizes 2130706433 and 0x7f.1 to 127.0.0.1 before the
+// test. Redirects are followed BY HAND (up to 3) so the destination of each
+// hop goes through the same sieve. A public name that resolves to a private IP
+// (rebinding) is not resolved here: the Workers fetch leaves from Cloudflare's
+// network, which does not route to anyone's private network.
 
 const LISTA_ACOES = new Set([
   "get_live_categories", "get_live_streams",
@@ -53,15 +56,15 @@ const LISTA_ACOES = new Set([
   "get_series_categories", "get_series", "get_series_info",
   "get_short_epg",
 ]);
-// Parametros que o player_api.php conhece e o app (ou um app Xtream qualquer)
-// usa. Tudo fora disto e descartado na remontagem.
+// Parameters that player_api.php knows and the app (or any Xtream app) uses.
+// Everything outside this is discarded on rebuild.
 const LISTA_PARAMS = ["username", "password", "action", "category_id", "stream_id",
                       "vod_id", "series_id", "limit"];
 const LISTA_MAX = 20 * 1024 * 1024;  // 20 mil canais dao ~5 MB; 20 e folga
 const IMAGEM_MAX = 2 * 1024 * 1024;  // icone de canal; 2 MB ja e absurdo
 const PRAZO_MS = 20000;              // o mesmo XT_PRAZO_S do cliente
 const SALTOS = 3;
-// UA de player: ha painel que recusa o UA de datacenter/navegador.
+// Player UA: some panels refuse a datacenter/browser UA.
 const UA = "VLC/3.0.20 LibVLC/3.0.20";
 
 const CORS = {
@@ -77,7 +80,7 @@ function falha(msg, status) {
   });
 }
 
-// IPv4 em dotted-quad (o parser de URL ja normalizou) -> privado/reservado?
+// IPv4 in dotted-quad (the URL parser already normalized it) -> private/reserved?
 function ipv4Reservado(h) {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   if (!m) return false;
@@ -91,8 +94,8 @@ function ipv4Reservado(h) {
     (a === 198 && (b === 18 || b === 19));  // benchmark
 }
 
-// Devolve a URL validada, ou null. So http/https, sem usuario:senha@ na
-// autoridade (seria outra credencial viajando), host publico.
+// Returns the validated URL, or null. Only http/https, no user:password@ in
+// the authority (it would be another credential traveling), public host.
 export function destinoPublico(texto) {
   let u;
   try { u = new URL(texto); } catch { return null; }
@@ -106,7 +109,8 @@ export function destinoPublico(texto) {
   return u;
 }
 
-// Modo da url: "lista" (com a url remontada), "imagem", ou null (recusa).
+// Url mode: "lista" (list, with the rebuilt url), "imagem" (image), or null
+// (refuse).
 export function classificar(u) {
   if (u.pathname === "/player_api.php") {
     const acao = u.searchParams.get("action");
@@ -118,14 +122,14 @@ export function classificar(u) {
     }
     return { modo: "lista", url: limpa, acao: acao || "info" };
   }
-  // O resto do painel (live/, movie/, series/ = VIDEO, e o proprio
-  // xmltv/get.php/panel_api) nao e imagem: recusa sem nem buscar.
+  // The rest of the panel (live/, movie/, series/ = VIDEO, and xmltv/get.php/
+  // panel_api itself) is not an image: refuse without even fetching.
   if (/^\/(live|movie|series|timeshift|hls|streaming)\//.test(u.pathname)) return null;
   if (/\.(php|m3u8?|ts|mp4|mkv|avi)$/i.test(u.pathname)) return null;
   return { modo: "imagem", url: u, acao: "imagem" };
 }
 
-// Corta o corpo no teto sem guardar tudo na memoria do worker.
+// Cuts the body at the cap without keeping all of it in the worker's memory.
 function limitar(corpo, max) {
   let n = 0;
   return corpo.pipeThrough(new TransformStream({
@@ -139,8 +143,8 @@ function limitar(corpo, max) {
 
 const CORPO_MAX = 4096;   // uma url; o cliente monta no maximo ~3,3 KB
 
-// A url do painel: do corpo (POST) ou do u= (GET, so imagem). null + resposta
-// de erro quando nao da.
+// The panel url: from the body (POST) or from u= (GET, image only). null + an
+// error response when it does not work out.
 async function lerAlvo(req, url) {
   if (req.method === "POST") {
     const cl = Number(req.headers.get("content-length") || 0);
@@ -154,7 +158,7 @@ async function lerAlvo(req, url) {
     return { u, get: false };
   }
   const u = url.searchParams.get("u") || "";
-  // Credencial na url de entrada: 403 SEM log, nem de host.
+  // Credential in the incoming url: 403 WITHOUT a log, not even of the host.
   if (/username|password/i.test(u)) return { erro: falha("credencial na url: use POST", 403) };
   return { u, get: true };
 }
@@ -183,8 +187,8 @@ export async function rotaXtream(req, url, buscar = fetch) {
       if (r.status < 300 || r.status >= 400) break;
       const loc = r.headers.get("location");
       if (!loc || salto >= SALTOS) { console.log(`xtream ${host} ${tipo.acao} -> redirect demais`); return falha("redirect demais", 502); }
-      // O salto passa pelo mesmo crivo, e o modo nao pode mudar: um
-      // player_api que redireciona para /live/ nao vira proxy de video.
+      // The hop goes through the same sieve, and the mode cannot change: a
+      // player_api that redirects to /live/ does not become a video proxy.
       const prox = destinoPublico(new URL(loc, tipo.url).toString());
       const t2 = prox && classificar(prox);
       if (!t2 || t2.modo !== tipo.modo) { console.log(`xtream ${host} ${tipo.acao} -> redirect recusado`); return falha("redirect recusado", 403); }
@@ -206,9 +210,9 @@ export async function rotaXtream(req, url, buscar = fetch) {
   }
   const cl = Number(r.headers.get("content-length") || 0);
   if (cl > max) { clearTimeout(relogio); return falha("resposta grande demais", 502); }
-  // O status do painel passa como esta (401/403/404/5xx): o cliente distingue
-  // "credencial recusada" de "servidor fora" pelo corpo e pelo status, como
-  // quando ia direto. O relogio continua valendo durante o corpo.
+  // The panel's status passes as is (401/403/404/5xx): the client tells
+  // "credential refused" from "server down" by the body and the status, as
+  // when it went direct. The clock keeps running during the body.
   const corpo = r.body ? limitar(r.body, max) : null;
   if (!corpo) clearTimeout(relogio);
   return new Response(corpo ? corpoComPrazo(corpo, relogio) : null, {
@@ -221,8 +225,8 @@ export async function rotaXtream(req, url, buscar = fetch) {
   });
 }
 
-// Solta o relogio quando o corpo termina (ou falha), para o abort nao
-// disparar depois de a resposta ja ter saido inteira.
+// Releases the clock when the body ends (or fails), so the abort does not
+// fire after the response has already gone out in full.
 function corpoComPrazo(corpo, relogio) {
   return corpo.pipeThrough(new TransformStream({
     flush() { clearTimeout(relogio); },

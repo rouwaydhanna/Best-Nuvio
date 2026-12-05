@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mapa de episodios vistos. Sem SDL, sem rede: so vistoep.c e o leitor de JSON.
+# Watched-episodes map. No SDL, no network: only vistoep.c and the JSON reader.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

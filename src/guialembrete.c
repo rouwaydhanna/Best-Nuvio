@@ -1,4 +1,4 @@
-// O aviso do lembrete de programa — ver guialembrete.h.
+// The program reminder notice — see guialembrete.h.
 #include "guialembrete.h"
 #include "lembrete.h"
 #include "perfis.h"
@@ -51,16 +51,16 @@ int glem_cartao_aberto(void) { return modo == 1; }
 void glem_passo(float dt, Uint32 agora) {
   if (modo && agora - desde > (modo == 1 ? GLEM_CARTAO_MS : GLEM_CURTO_MS)) modo = 0;
   anim = anim_mola(anim, modo ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
-  // Perfil trocado: a lista e a do perfil novo.
+  // Profile switched: the list is the new profile's.
   if (lembrete_perfil() != perfis_ativo()) lembrete_carregar(perfis_ativo());
-  // Uma vez por segundo, e so.
+  // Once per second, and that's it.
   if (ultConferido && agora - ultConferido < 1000u) return;
   ultConferido = agora ? agora : 1;
   if (!lembrete_n()) return;
   { time_t t = time(NULL);
     int i;
     lembrete_podar(t);
-    if (modo == 1) return;   // um cartao de cada vez; o proximo espera
+    if (modo == 1) return;   // one card at a time; the next one waits
     i = lembrete_vencido(t);
     if (i >= 0) {
       const Lembrete *l = lembrete_item(i);
@@ -110,8 +110,8 @@ int glem_pediu_assistir(char *id, size_t tam, char *nome, size_t tamNome,
   return 1;
 }
 
-// Pilula de acao do cartao: preenchida na cor de realce com texto escuro em
-// foco (a linguagem das pilulas do app), vidro translucido em repouso.
+// Card action pill: filled in the accent color with dark text when focused
+// (the app's pill language), translucent glass at rest.
 static float botao(const char *rot, float x, float y, int f, float a) {
   float ar, ag, ab;
   int tf = ajustes_tinta_foco();
@@ -131,7 +131,7 @@ void glem_desenhar(Uint32 agora) {
   if (a < 0.01f) return;
   ajustes_acento(&ar, &ag, &ab);
   if ((modo ? modo : ultimoModo) == 2) {
-    // AVISO CURTO: uma pilula no alto, sino + frase.
+    // SHORT NOTICE: a pill at the top, bell + phrase.
     TxtLinha t = txt_linha_corta(TXT_BODY, aTexto, 240, 241, 246, 255, 900.0f);
     float w = (float)t.w + 96.0f, h = 60.0f;
     GfxRect r = { NV_TELA_W - NV_MARGEM_X - w, 44.0f - 16.0f * (1.0f - a), w, h };
@@ -145,8 +145,8 @@ void glem_desenhar(Uint32 agora) {
     GfxRect r = { NV_TELA_W - NV_MARGEM_X - W, 44.0f - 20.0f * (1.0f - a), W, H };
     float x = r.x + 32.0f, y = r.y + 26.0f;
     float resta = 1.0f - (float)(SDL_GetTicks() - desde) / (float)GLEM_CARTAO_MS;
-    // Uma luz difusa na cor de realce por tras: o cartao chama o olho sem
-    // precisar piscar.
+    // A diffuse light in the accent color behind it: the card catches the eye
+    // without needing to blink.
     gfx_rect((GfxRect){ r.x - 40.0f, r.y - 40.0f, r.w + 80.0f, r.h + 80.0f }, 0, GFX_SOMBRA,
              1.0f, 0, 0, 0.5f, ar, ag, ab, 0.16f * a);
     gfx_cor(r, 24.0f / H, 0.055f, 0.058f, 0.068f, 0.98f * a);
@@ -159,7 +159,7 @@ void glem_desenhar(Uint32 agora) {
     { float bx = x;
       bx += botao(i18n("Assistir"), bx, y, foco == 0, a) + 12.0f;
       botao(i18n("Dispensar"), bx, y, foco == 1, a); }
-    // O tempo que falta para o cartao sumir, numa linha fina na base.
+    // The time left before the card disappears, in a thin line at the bottom.
     if (resta > 0.0f)
       gfx_cor((GfxRect){ r.x + 24.0f, r.y + H - 10.0f, (W - 48.0f) * resta, 3.0f }, 0.5f,
               ar, ag, ab, 0.55f * a); }

@@ -15,14 +15,14 @@ int plugins_global_ativo(void);
 int plugins_agrupados(void);
 void plugins_definir_global(int ativo);
 void plugins_definir_agrupamento(int agrupados);
-// Repositórios adicionados nesta TV são guardados por conta e perfil; uma
-// linha remota desativada pode ser reativada localmente após escolha explícita.
+// Repositories added on this TV are stored per account and profile; a disabled
+// remote line can be re-enabled locally after an explicit choice.
 void plugins_local_perfil(const char *dono, int perfil);
 int plugins_adicionar_local(const char *url);
 int plugins_remover_local(const char *url);
 int plugins_eh_local(const char *url);
-// Consulta os provedores JS da conta no executor local webOS. A chamada
-// bloqueia e pertence apenas ao fio de busca de fontes.
+// Queries the account's JS providers in the local webOS executor. The call
+// blocks and belongs only to the source search thread.
 int plugins_consultar(const char *imdb, const char *tipo, Stream **saida);
 
 #endif

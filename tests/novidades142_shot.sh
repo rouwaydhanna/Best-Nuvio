@@ -1,9 +1,9 @@
 #!/bin/bash
-# Capturas do cartao da 1.4.2 (pt, en, foco em "Depois", reduzido) em BMP, e
-# as regras do cartao: OK roda o diagnostico, Voltar = Depois, e os dois gravam
-# a marca da 1.4.2 E a da 1.4. Janela GL ESCONDIDA e desenho num FBO: nada
-# aparece na tela de quem roda. Fica fora da suite (*_shot.sh): precisa de GL
-# e de olho humano.
+# Captures of the 1.4.2 card (pt, en, focus on "Depois", reduced) as BMP, and
+# the card's rules: OK runs the diagnostic, Back = Depois, and both save
+# the 1.4.2 mark AND the 1.4 one. HIDDEN GL window and drawing into an FBO: nothing
+# shows up on the screen of whoever runs it. It stays outside the suite (*_shot.sh): it needs GL
+# and a human eye.
 #
 #   bash tests/novidades142_shot.sh /tmp/nuvio-novidades142
 set -eu

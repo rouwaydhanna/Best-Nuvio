@@ -1,18 +1,18 @@
-// Cartao de NOVIDADES DA 1.3 — uma pagina: IPTV por Xtream Codes.
+// Card of NOVIDADES OF 1.3 — one page: IPTV via Xtream Codes.
 //
-// POR QUE EXISTE: a regra em RELEASE.md. A 1.3 abre uma porta que nao existia
-// — servidor, usuario e senha de Xtream em Ajustes, e os canais no Guia de TV
-// — e quem chegou com "colei meu endereco Xtream e nada acontece" precisa
-// saber que agora ha um lugar certo para ele, e que o campo de antes era o do
-// portal Stalker (MAC).
+// WHY IT EXISTS: the rule in RELEASE.md. 1.3 opens a door that did not exist
+// — Xtream server, user and password in Settings, and the channels in the TV Guide
+// — and whoever arrived with "I pasted my Xtream address and nothing happens" needs to
+// know there is now a proper place for it, and that the earlier field was the Stalker
+// portal's (MAC).
 //
-// O MOLDE E O DE novidades12.c, reduzido a uma pagina: cartao central, figura
-// a esquerda com as primitivas de gfx.h, coluna de recursos a direita. Copia
-// e nao chamada porque as funcoes de la sao `static`, e um cartao nao deve
-// poder quebrar o outro.
+// THE MOLD IS novidades12.c's, reduced to one page: central card, figure
+// on the left with gfx.h's primitives, feature column on the right. Copied
+// and not called because the functions there are `static`, and one card must not be able to
+// break the other.
 //
-// A MARCA E POR CONTEUDO: "novidades-13.txt". Quem viu o da 1.2 e nao este,
-// ve so este.
+// THE MARKER IS PER CONTENT: "novidades-13.txt". Whoever saw 1.2's and not this one
+// sees only this one.
 #include "novidades13.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -68,7 +68,7 @@ void novidades13_evento(const SDL_Event *e) {
     fechar();
     return;
   }
-  // Setas engolidas: vazar moveria o foco da home debaixo do cartao.
+  // Arrows swallowed: leaking would move the home's focus from under the card.
 }
 
 void novidades13_atualizar(float dt, Uint32 agora) {
@@ -79,7 +79,7 @@ void novidades13_atualizar(float dt, Uint32 agora) {
                        aberto ? N13_ABRIR_MS : N13_FECHAR_MS);
 }
 
-// --- FIGURA: tres linhas de Ajustes e uma fileira do guia -------------------
+// --- FIGURE: three Settings rows and one guide row -------------------------
 
 static void focoPilula(GfxRect r, float raioPx, float a) {
   gfx_cor(r, raioPx / (r.h > 0 ? r.h : 1.0f), 0.96f, 0.96f, 0.97f, a);
@@ -102,12 +102,12 @@ static void linhaAjuste(float x, float y, const char *rotulo, const char *valor,
 static void figXtream(float x, float y, float a) {
   const float H = 62.0f, GAP = 8.0f;
   int i;
-  // O valor do servidor e ficticio de proposito: um endereco real na tela
-  // seria um endereco real numa foto. A senha e so bolinhas, como na tela.
+  // The server value is fictitious on purpose: a real address on screen
+  // would be a real address in a photo. The password is only dots, as on the screen.
   linhaAjuste(x, y,                    "Servidor Xtream", "meu-servidor.tv:8080", 1, a);
   linhaAjuste(x, y + (H + GAP),        "Usuário Xtream",  "joao",  0, a);
   linhaAjuste(x, y + 2.0f * (H + GAP), "Senha Xtream",    "\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2", 0, a);
-  // Uma fileira do guia, com os canais que o servidor mandou.
+  // One guide row, with the channels the server sent.
   { float ly = y + 3.0f * (H + GAP) + 26.0f;
     static const char *CATS[3] = { "Esportes", "Notícias", "Filmes" };
     { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("NO GUIA DE TV"), 120, 124, 134, 255);
@@ -119,8 +119,8 @@ static void figXtream(float x, float y, float a) {
       gfx_cor((GfxRect){ cx, ly, cw, 96.0f }, 0.10f, 0.13f, 0.15f, 0.19f, a * 0.95f);
       { TxtLinha t = txt_linha(TXT_CAPTION2, i18n(CATS[i]), 200, 203, 212, 255);
         txt_desenhar_alpha(t, cx + 14.0f, ly + 12.0f, a); }
-      // Tres "canais" por categoria, so barras: nomes reais seriam marcas
-      // reais, e o cartao nao e propaganda de nenhum provedor.
+      // Three "channels" per category, only bars: real names would be real
+      // brands, and the card is not an ad for any provider.
       { int k;
         for (k = 0; k < 3; k++)
           gfx_cor((GfxRect){ cx + 14.0f, ly + 42.0f + (float)k * 16.0f,
@@ -153,10 +153,10 @@ void novidades13_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N13_X, N13_Y + dy, N13_W, N13_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N13_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

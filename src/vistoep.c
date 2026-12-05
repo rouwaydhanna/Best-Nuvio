@@ -4,23 +4,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-// TETO. Uma pessoa que acompanha 100 series com 50 episodios cada tem 5000
-// entradas; a 24 bytes sao 120 KB, que cabem com folga ate no heap FIXO de
-// 256 MiB do alvo Tizen (tools/tizen.sh). O teto existe para uma resposta
-// absurda nao virar consumo sem limite, e nao porque 8000 seja um numero
-// especial. Estourado, o mapa PARA DE CRESCER e diz no log — o que ja entrou
-// continua valendo, porque meio mapa e melhor que nenhum.
+// CAP. A person who follows 100 series with 50 episodes each has 5000
+// entries; at 24 bytes that is 120 KB, which fits comfortably even in the FIXED 256 MiB
+// heap of the Tizen target (tools/tizen.sh). The cap exists so that an
+// absurd response does not become unbounded consumption, and not because 8000 is a special
+// number. Once exceeded, the map STOPS GROWING and says so in the log — what has
+// already gone in remains valid, because half a map is better than none.
 #define VE_MAX 8000
-// Teto de um lote de gesto (ver vistoep_lote): o SMK_LOTE_MAX do Simkl.
+// Cap on a gesture batch (see vistoep_lote): Simkl's SMK_LOTE_MAX.
 #define VE_LOTE 256
 
 typedef struct { char id[16]; short temp, ep; unsigned char visto; } Marca;
 static Marca *mapa;
 static int n, cap, avisouTeto;
 
-// So o id do titulo. "tt123:2:8" e "tt123" tem de casar: o primeiro e o formato
-// que CatItem.imdb carrega num item de "Continuar assistindo", e quem chama
-// daqui nem sempre sabe qual dos dois tem na mao.
+// Only the title id. "tt123:2:8" and "tt123" must match: the first is the format
+// that CatItem.imdb carries in a "Continuar assistindo" item, and whoever calls
+// from here does not always know which of the two they have in hand.
 static void base(const char *origem, char *dst, size_t tam) {
   size_t k = 0;
   if (!dst || !tam) return;
@@ -107,10 +107,10 @@ int vistoep_marcar_lote(const char *imdb, const VistoPar *pares, int qtd, int vi
   return mudou;
 }
 
-// ORDEM DE EPISODIO E (temporada, numero), nesta ordem — nao o numero sozinho.
-// A temporada 0 dos especiais fica ANTES da 1, que e onde o Trakt tambem a
-// coloca; marcar "ate aqui" no episodio 3 da temporada 2 nao pode arrastar a
-// temporada 3 so porque o numero dela e menor.
+// EPISODE ORDER IS (season, number), in that order — not the number alone.
+// Season 0 of specials comes BEFORE 1, which is where Trakt also places it;
+// marking "up to here" on episode 3 of season 2 must not drag in
+// season 3 just because its number is smaller.
 static int antesOuIgual(int t, int e, int tAlvo, int eAlvo) {
   if (t != tAlvo) return t < tAlvo;
   return e <= eAlvo;
@@ -122,10 +122,10 @@ int vistoep_ate_aqui(const char *imdb, int temporada, int episodio,
   int i, k = 0;
   base(imdb, id, sizeof id);
   if (!id[0]) return 0;
-  // `saida` NULO E MODO CONTAGEM, e `max` e ignorado nele. A tela precisa do
-  // NUMERO antes de decidir se cabe pedir a acao ("Ate aqui (7 episodios)"), e
-  // sem isto ela teria de alocar um vetor so para descobrir o tamanho — ou,
-  // pior, passar max=0 e receber 0 sempre, que foi o primeiro erro aqui.
+  // `saida` NULL IS COUNT MODE, and `max` is ignored in it. The screen needs the
+  // NUMBER before deciding whether it makes sense to offer the action ("Ate aqui (7 episodios)"), and
+  // without this it would have to allocate a vector just to find out the size — or,
+  // worse, pass max=0 and always receive 0, which was the first mistake here.
   for (i = 0; i < n; i++) {
     if (strcmp(mapa[i].id, id)) continue;
     if (!antesOuIgual(mapa[i].temp, mapa[i].ep, temporada, episodio)) continue;
@@ -166,7 +166,7 @@ int vistoep_lote(const char *imdb, int ateAqui, int temporada, int episodio,
   for (i = 0; cat && i < nCat && k < VE_LOTE; i++) {
     int t = cat[i].temporada, e = cat[i].episodio, dentro;
     if (e < 1) continue;
-    // Nao foi ao ar: a partir de (agT, agE), o proximo episodio da agenda.
+    // Has not aired: from (agT, agE) on, the next episode in the schedule.
     if (agT > 0 && agE > 0 && (t != agT ? t > agT : e >= agE)) continue;
     dentro = ateAqui ? t > 0 && antesOuIgual(t, e, temporada, episodio)
                      : t == temporada;
@@ -196,11 +196,11 @@ void vistoep_esquecer(void) {
 //   { aired, completed, seasons: [ { number, aired, completed,
 //       episodes: [ { number, completed, last_watched_at } ] } ] }
 //
-// AQUI `completed` E EXPLICITO, e por isso este leitor escreve 0 TAMBEM. E a
-// diferenca com um mapa montado de "o que foi assistido": ali a ausencia de um
-// episodio nao prova nada, aqui a resposta enumera a serie inteira e diz sim ou
-// nao para cada linha. Depois desta leitura, vistoep_estado so devolve -1 para
-// serie que nunca foi consultada — e a tela pode confiar no 0.
+// HERE `completed` IS EXPLICIT, and that is why this reader writes 0 TOO. That is the
+// difference from a map built from "what was watched": there the absence of an
+// episode proves nothing, here the response enumerates the whole series and says yes or
+// no for each row. After this read, vistoep_estado only returns -1 for a
+// series that was never queried — and the screen can trust the 0.
 int vistoep_ler_progresso(const char *imdb, const char *json) {
   const char *temps;
   const char *fim;
@@ -219,7 +219,7 @@ int vistoep_ler_progresso(const char *imdb, const char *json) {
       int ne, feito;
       if (!fe) break;
       ne = (int)js_num(eps, fe, "number", -1.0);
-      // js_bool nao existe nesta camada; `completed` e true/false cru.
+      // js_bool does not exist in this layer; `completed` is a raw true/false.
       { const char *c = strstr(eps, "\"completed\"");
         feito = (c && c < fe && strstr(c, "true") && strstr(c, "true") < fe &&
                  (size_t)(strstr(c, "true") - c) < 16) ? 1 : 0; }

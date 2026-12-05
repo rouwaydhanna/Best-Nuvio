@@ -1,61 +1,61 @@
-// FRASES E FICHA DE PRODUCAO, para SERIE E FILME. E o segundo pedido do dono
-// sobre a pagina de titulo, e a parte dele que mais dependia de pesquisa: quase
-// tudo que parece existir para "curiosidades" e "frases famosas" nao tem fonte
-// consultavel.
+// QUOTES AND PRODUCTION SHEET, for SERIES AND MOVIES. It is the owner's second request
+// about the title page, and the part of it that depended most on research: almost
+// everything that seems to exist for "trivia" and "famous quotes" has no
+// queryable source.
 //
-// O QUE FOI MEDIDO ANTES DE ESCREVER ISTO (16/09/2026) — leia antes de propor
-// qualquer outra fonte:
+// WHAT WAS MEASURED BEFORE WRITING THIS (16/09/2026) — read before proposing
+// any other source:
 //
-//   IMDb        tem trivia e quotes, e NAO TEM API publica. Raspar esta fora.
-//   TMDB        NAO tem trivia nem quotes. Conferido contra a api de verdade:
-//               `append_to_response=trivia,quotes` e aceito e IGNORADO em
-//               silencio, e /movie/<id> nao devolve nenhuma dessas chaves.
-//   Wikiquote   TEM, e livre, e tem api (MediaWiki). E a fonte das frases.
-//   Wikidata    TEM os fatos de producao em campo estruturado (orcamento,
-//               bilheteria, local de filmagem, premio, emissora, episodios) e
-//               TEM o vinculo do imdb id ate a pagina do Wikiquote. E a fonte
-//               da ficha, e o unico caminho honesto de "imdb id -> Wikiquote".
+//   IMDb        has trivia and quotes, and HAS NO public API. Scraping is out.
+//   TMDB        has NO trivia nor quotes. Checked against the real api:
+//               `append_to_response=trivia,quotes` is accepted and silently IGNORED,
+//               and /movie/<id> returns none of those keys.
+//   Wikiquote   HAS them, is free, and has an api (MediaWiki). It is the source of the quotes.
+//   Wikidata    HAS the production facts in structured fields (budget,
+//               box office, filming location, award, broadcaster, episodes) and
+//               HAS the link from the imdb id to the Wikiquote page. It is the source
+//               of the sheet, and the only honest path from "imdb id -> Wikiquote".
 //
-// COBERTURA MEDIDA do Wikiquote (nao suposta — 30 titulos consultados):
-//   FILME: 11 de 14 tinham pagina com falas (Matrix, Duna 2, Dark Knight, Good
+// MEASURED COVERAGE of Wikiquote (not assumed — 30 titles queried):
+//   MOVIE: 11 of 14 had a page with lines (Matrix, Dune 2, Dark Knight, Good
 //     Will Hunting, Pulp Fiction, Forrest Gump, Barbie, Knives Out, EEAAO, Kung
-//     Fu Panda 4, HTTYD 2025). Sem pagina: The Holdovers, The Menu, Planeta
-//     Terra II (documentario).
-//   SERIE: 4 de 12 tinham falas na pagina PRINCIPAL (Severance 62, The Bear
+//     Fu Panda 4, HTTYD 2025). No page: The Holdovers, The Menu, Planet
+//     Earth II (documentary).
+//   SERIES: 4 of 12 had lines on the MAIN page (Severance 62, The Bear
 //     153, Rick and Morty 21, Breaking Bad 11). Friends, Avatar, Game of
-//     Thrones, The Sopranos, The Office e House of Cards tem pagina SEM falas —
-//     sao indices que apontam para subpaginas por temporada, e O NOME DESSAS
-//     SUBPAGINAS NAO E DEDUZIVEL: "Stranger Things/Season 1" existe, "Breaking
-//     Bad/Season 1" nao. Por isso este modulo NAO persegue subpagina: seria uma
-//     viagem de rede que falha na maioria das vezes.
+//     Thrones, The Sopranos, The Office and House of Cards have a page WITHOUT lines —
+//     they are indexes that point to per-season subpages, and THE NAME OF THOSE
+//     SUBPAGES IS NOT DEDUCIBLE: "Stranger Things/Season 1" exists, "Breaking
+//     Bad/Season 1" doesn't. That is why this module does NOT chase subpages: it would be
+//     a network trip that fails most of the time.
 //
-// Consequencia aceita e dita na tela: em serie, a secao muitas vezes nao
-// aparece. Nao ha frase inventada para preencher.
+// Accepted consequence, stated on screen: for series, the section often
+// doesn't appear. No invented quote is used to fill it.
 //
-// --- O PULO PARA A MINUTAGEM: MEDIDO E DESCARTADO -----------------------------
+// --- THE JUMP TO THE TIMESTAMP: MEASURED AND DISCARDED -------------------------
 //
-// O dono perguntou se da para ligar a fala ao minuto do filme e abrir direto
-// ali. O caminho tecnico existe (legenda.h ja converte SRT/VTT em cue com
-// tempo, e o addon de legenda ja responde por imdb id), e ele FOI MEDIDO:
+// The owner asked whether the line could be linked to the movie's minute and open straight
+// there. The technical path exists (legenda.h already converts SRT/VTT into cues
+// with time, and the subtitle addon already answers by imdb id), and it WAS MEASURED:
 //
-//   casando as falas do Wikiquote contra a legenda inglesa do OpenSubtitles,
-//   normalizando pontuacao e caixa:
-//     The Dark Knight     80 falas testadas -> 21 exatas + 16 aproximadas = 46%
-//     Forrest Gump        55                -> 13 + 14                    = 49%
-//     Pulp Fiction        78                -> 21 + 23                    = 56%
-//     Good Will Hunting   79                ->  6 +  5                    = 13%
-//     The Matrix          NAO HA legenda em ingles no addon (27 em outros
-//                         idiomas) — nem da para tentar.
+//   matching the Wikiquote lines against the English OpenSubtitles subtitle,
+//   normalizing punctuation and case:
+//     The Dark Knight     80 lines tested -> 21 exact + 16 approximate = 46%
+//     Forrest Gump        55              -> 13 + 14                   = 49%
+//     Pulp Fiction        78              -> 21 + 23                   = 56%
+//     Good Will Hunting   79              ->  6 +  5                   = 13%
+//     The Matrix          THERE IS NO English subtitle in the addon (27 in other
+//                         languages) — can't even try.
 //
-// Ou seja: metade das falas nao casa, e mesmo as que casam trazem um tempo que
-// vale para AQUELE arquivo de legenda — outra remontagem, outra codificacao,
-// com ou sem "anteriormente em", e o tempo anda de segundos a minutos. Um botao
-// que erra a cena em metade dos casos e pior que nenhum botao.
+// That is, half of the lines don't match, and even those that match bring a time that
+// is valid for THAT subtitle file — another cut, another encoding, with
+// or without "previously on", and the time drifts from seconds to minutes. A button
+// that gets the scene wrong in half the cases is worse than no button.
 //
-// Entao ficam SO AS FRASES na pagina de detalhe, que foi o que o dono disse
-// para fazer se nao desse ("se nao der deixe so as frase tb na pagina de
-// detalhes"). O que esta medido acima e o que precisaria mudar para isso voltar
-// a ser discutivel: uma fonte de falas JA COM tempo, por lancamento.
+// So ONLY THE QUOTES remain on the detail page, which is what the owner said
+// to do if it wasn't possible ("se nao der deixe so as frase tb na pagina de
+// detalhes"). What is measured above is what would need to change for this to become
+// discussable again: a source of lines ALREADY WITH time, per release.
 #ifndef NV_SERIEFRASES_H
 #define NV_SERIEFRASES_H
 #include "gfx.h"
@@ -63,26 +63,26 @@
 #define SF_FRASE_MAX 6
 #define SF_FATO_MAX  6
 
-// Abre a secao. SO CHAMAR QUANDO A PESSOA ENTRA NELA. `imdb` aceita
-// "tt1234567" e a chave composta "tt1234567:2:4". Serve a filme e a serie — a
-// consulta e por obra, nao por episodio.
+// Opens the section. ONLY CALL WHEN THE PERSON ENTERS IT. `imdb` accepts
+// "tt1234567" and the composite key "tt1234567:2:4". It serves movies and series — the
+// query is per work, not per episode.
 void seriefrases_abrir(const char *imdb);
 void seriefrases_fechar(void);
 int  seriefrases_carregando(void);
 
 // --- FRASES ------------------------------------------------------------------
 int  seriefrases_n(void);
-const char *seriefrases_quem(int i);    // personagem; "" quando a pagina nao diz
+const char *seriefrases_quem(int i);    // character; "" when the page doesn't say
 const char *seriefrases_texto(int i);
-// Nome da pagina do Wikiquote de onde vieram, para o credito na tela.
+// Name of the Wikiquote page they came from, for the on-screen credit.
 const char *seriefrases_pagina(void);
-// 1 quando a pagina lida e a portuguesa; 0 quando e a inglesa. Muda o rotulo:
-// frase em ingles sob um app em portugues precisa dizer que esta em ingles.
+// 1 when the page read is the Portuguese one; 0 when it is the English one. Changes the label:
+// an English line under an app in Portuguese needs to say it is in English.
 int  seriefrases_em_portugues(void);
 
-// --- FICHA DE PRODUCAO -------------------------------------------------------
-// NAO se chama "Curiosidades". Sao campos do Wikidata, cada um com rotulo
-// proprio; nao ha nada aqui reescrito de sinopse.
+// --- PRODUCTION SHEET --------------------------------------------------------
+// It is NOT called "Curiosidades". They are Wikidata fields, each with its own
+// label; there is nothing here rewritten from a synopsis.
 int  seriefrases_n_fatos(void);
 const char *seriefrases_fato_rotulo(int i);
 const char *seriefrases_fato_valor(int i);

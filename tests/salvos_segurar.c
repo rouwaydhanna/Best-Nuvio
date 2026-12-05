@@ -1,26 +1,29 @@
-// SEGURAR OK NO PAINEL DE SALVOS e o ATALHO DO TESTE DE VELOCIDADE (dono,
-// 25/09/2026). Dois pedidos pequenos, um teste so, porque os dois precisam da
-// mesma janela GL escondida e das mesmas capturas para serem OLHADOS.
+// HOLDING OK ON THE SAVED PANEL and the SPEED TEST SHORTCUT (owner,
+// 25/09/2026). Two small requests, one test only, because both need the same
+// hidden GL window and the same captures to be LOOKED AT.
 //
-// O que se cobra no painel:
-//   1. toque curto continua abrindo o titulo (agora na soltura, nao no KEYDOWN);
-//   2. segurar abre o menu do cartaz NO LIMIAR (NV_HOLD_MS), com o dedo ainda
-//      no botao, e em modo painel — por cima dele, com as teclas dele;
-//   3. "Remover dos Salvos" tira da lista local E da marca do catalogo (o mesmo
-//      OP_LISTA do cartaz da home), o menu sai sozinho e o foco fica na linha
-//      SEGUINTE; a lista remonta pela revisao, sem reconstrucao em rajada;
-//   4. "Mais informações" entrega o IMDb pelo contrato de sempre
-//      (spainel_pediu_abrir) e fecha o painel.
-// E no atalho:
-//   5. Ajustes › Diagnóstico tem "Teste de velocidade" logo abaixo do
-//      diagnostico, e o OK nele e o pedido que app.c le;
-//   6. diagnostico_abrir_velocidade + diagnostico_iniciar abre direto no teste
-//      e o Voltar do resultado sai da tela.
+// What is checked on the panel:
+//   1. a short tap still opens the title (now on release, not on KEYDOWN);
+//   2. holding opens the poster menu AT THE THRESHOLD (NV_HOLD_MS), with the
+//      finger still on the button, and in panel mode — on top of it, with its
+//      keys;
+//   3. "Remover dos Salvos" takes it off the local list AND off the catalog
+//      mark (the same OP_LISTA of the home poster), the menu leaves by itself
+//      and the focus stays on the NEXT row; the list is rebuilt by revision,
+//      without a burst rebuild;
+//   4. "Mais informações" hands the IMDb over through the usual contract
+//      (spainel_pediu_abrir) and closes the panel.
+// And on the shortcut:
+//   5. Ajustes › Diagnóstico has "Teste de velocidade" right below the
+//      diagnostic, and OK on it is the request that app.c reads;
+//   6. diagnostico_abrir_velocidade + diagnostico_iniciar opens straight onto
+//      the test and the result's Back leaves the screen.
 //
-// O Trakt NAO esta vinculado e "Onde o + salva" esta no padrao (Trakt): e o
-// caso que o menu do cartaz tratava como falha com a lista local ja escrita.
+// Trakt is NOT linked and "Onde o + salva" is at the default (Trakt): it is
+// the case the poster menu treated as a failure with the local list already
+// written.
 //
-//   bash tests/salvos_segurar.sh [pasta-das-capturas]
+//   bash tests/salvos_segurar.sh [captures-folder]
 #include "ajustes.h"
 #include "catalogo.h"
 #include "ctxmenu.h"
@@ -50,8 +53,8 @@ static void confere(const char *o_que, int ok) {
 static const char *saida;
 static int naTela;   // 0 home + painel, 1 ajustes, 2 diagnostico
 
-// O ROTEADOR, na ordem de app.c: com o painel aberto a tecla e do menu do
-// cartaz se ele estiver no ar, senao do painel.
+// THE ROUTER, in app.c's order: with the panel open the key belongs to the
+// poster menu if it is up, otherwise to the panel.
 static void rotear(const SDL_Event *e) {
   if (naTela == 1) { ajustes_evento(e); return; }
   if (naTela == 2) { diagnostico_evento(e); return; }
@@ -88,7 +91,7 @@ static void quadro(void) {
   home_atualizar(1.0f / 60.0f, agora);
   ctx_atualizar(1.0f / 60.0f, agora);
   spainel_atualizar(1.0f / 60.0f, agora);
-  // O desenho de app.c: com o painel na tela o menu vai POR CIMA dele.
+  // app.c's drawing: with the panel on screen the menu goes ON TOP of it.
   spainel_fundo(!ctx_aberto() || ctx_do_painel(), cat_revisao(), homeFundo, NULL);
   if (spainel_visivel()) { spainel_desenhar(agora); ctx_desenhar(agora); }
   else ctx_desenhar(agora);
@@ -97,16 +100,16 @@ static void quadros(SDL_Window *w, int n) {
   int i;
   for (i = 0; i < n; i++) { quadro(); SDL_GL_SwapWindow(w); }
 }
-// Espera `ms` de relogio de verdade desenhando: o limiar do OK longo e medido
-// em SDL_GetTicks, como na TV.
+// Waits `ms` of real clock while drawing: the long-OK threshold is measured in
+// SDL_GetTicks, as on the TV.
 static void durante(SDL_Window *w, Uint32 ms) {
   Uint32 t0 = SDL_GetTicks();
   while (SDL_GetTicks() - t0 < ms) { quadro(); SDL_GL_SwapWindow(w); SDL_Delay(8); }
 }
 
-// PELA FILA DO SDL, e nao direto no modulo: o observador de pressao longa do
-// menu (SDL_AddEventWatch em ctxmenu.c) so ve o que passa pela fila, e e ele
-// que desenha o indicador circular da pressao longa.
+// THROUGH THE SDL QUEUE, and not directly into the module: the menu's
+// long-press watcher (SDL_AddEventWatch in ctxmenu.c) only sees what passes
+// through the queue, and it is what draws the circular long-press indicator.
 static void empurrar(Uint32 tipo, SDL_Keycode k) {
   SDL_Event e;
   memset(&e, 0, sizeof e);
@@ -139,7 +142,7 @@ static void captura(const char *nome) {
   free(pix);
   printf("  captura: %s\n", caminho);
 }
-// Desenha ate assentar e captura o ULTIMO quadro, antes da troca de buffer.
+// Draws until settled and captures the LAST frame, before the buffer swap.
 static void capturaAssentada(SDL_Window *w, const char *nome, int n) {
   int i;
   for (i = 0; i < n; i++) {
@@ -211,9 +214,9 @@ int main(int argc, char **argv) {
   assert(home_iniciar("deploy/app/art"));
   salvos_iniciar();
 
-  // Catalogo de uma fileira. Os dois primeiros titulos salvos TAMBEM estao
-  // nele (tem indice, e o reconciliador os marca); os outros so existem na
-  // lista local — o caso do painel no arranque, antes da descoberta.
+  // One-row catalog. The first two saved titles are ALSO in it (they have an
+  // index, and the reconciler marks them); the others only exist in the local
+  // list — the case of the panel at startup, before discovery.
   memset(itens, 0, sizeof itens);
   snprintf(fil.chave, sizeof fil.chave, "teste_movie_top");
   snprintf(fil.titulo, sizeof fil.titulo, "Em alta");
@@ -271,7 +274,7 @@ int main(int argc, char **argv) {
   durante(w, NV_HOLD_MS / 2 + 120);
   confere("no limiar, com o dedo no botao, o menu abre", ctx_aberto());
   confere("em modo painel (por cima do painel)", ctx_do_painel() && spainel_aberto());
-  // A repeticao do controle com o dedo ainda la nao escolhe nada.
+  // The remote's repeat with the finger still there picks nothing.
   { SDL_Event e; memset(&e, 0, sizeof e);
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; e.key.repeat = 1;
     SDL_PushEvent(&e); }
@@ -303,7 +306,7 @@ int main(int argc, char **argv) {
   spainel_abrir();
   durante(w, 400);
   toque(w, SDLK_DOWN); toque(w, SDLK_DOWN);    // quarta linha (a segunda saiu),
-  toque(w, SDLK_DOWN);                         // que so existe na lista local
+  toque(w, SDLK_DOWN);                         // that only exists in the local list
   empurrar(SDL_KEYDOWN, SDLK_RETURN);
   durante(w, NV_HOLD_MS + 120);
   confere("titulo sem indice no catalogo tambem abre o menu", ctx_do_painel());
@@ -324,7 +327,7 @@ int main(int argc, char **argv) {
   toque(w, SDLK_ESCAPE);                       // coluna de categorias
   for (i = 0; i < 12; i++) toque(w, SDLK_DOWN); // ate a ultima: Diagnostico
   toque(w, SDLK_RETURN);
-  toque(w, SDLK_DOWN);                         // a linha de baixo
+  toque(w, SDLK_DOWN);                         // the row below
   capturaAssentada(w, "ajustes-velocidade.png", 60);
   toque(w, SDLK_RETURN);
   confere("OK em \"Teste de velocidade\" e o pedido que app.c le",
@@ -335,7 +338,7 @@ int main(int argc, char **argv) {
   diagnostico_abrir_velocidade();
   diagnostico_iniciar();
   capturaAssentada(w, "diagnostico-velocidade.png", 30);
-  // Sem addons o teste termina em instantes (resultado "sem medida").
+  // Without addons the test ends in an instant (result "sem medida").
   durante(w, 2500);
   capturaAssentada(w, "diagnostico-velocidade-resultado.png", 10);
   confere("aberto pelo atalho, ainda nao quer sair", !diagnostico_quer_sair());

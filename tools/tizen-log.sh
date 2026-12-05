@@ -1,15 +1,15 @@
 #!/bin/bash
-# Grava o log da TV Samsung num arquivo, sem foto e sem servidor.
+# Saves the Samsung TV's log to a file, without a photo and without a server.
 #
-# POR QUE ESTE SCRIPT EXISTE: o port inteiro foi investigado por FOTO DA TELA.
-# O painel guarda 34 linhas, o comeco rola, e cada pergunta nova custava outra
-# viagem ate o aparelho. O log completo sempre esteve no console do Chromium da
-# TV, que o `sdb dlog` carrega — o que faltava era o comando pronto.
+# WHY THIS SCRIPT EXISTS: the whole port was investigated by SCREEN PHOTO.
+# The panel keeps 34 lines, the beginning scrolls off, and each new question cost
+# another trip to the device. The full log was always in the TV's Chromium
+# console, which `sdb dlog` carries — what was missing was the ready-made command.
 #
 #   bash tools/tizen-log.sh 192.168.1.50
-#   bash tools/tizen-log.sh 192.168.1.50 tudo     # sem filtro
+#   bash tools/tizen-log.sh 192.168.1.50 tudo     # no filter
 #
-# Deixe rodando enquanto usa a TV. Ctrl+C encerra e o arquivo fica.
+# Leave it running while you use the TV. Ctrl+C ends it and the file stays.
 set -u
 IP="${1:-}"
 MODO="${2:-nuvio}"
@@ -30,9 +30,9 @@ sdb connect "$IP" >/dev/null 2>&1
 sdb devices | grep -q device || { echo "nao conectou em $IP" >&2; exit 1; }
 echo "conectado. Gravando em $SAIDA — use a TV normalmente, Ctrl+C para parar."
 
-# ConsoleMessage e a tag do Chromium da TV; os nossos prefixos entram por ela.
-# O modo "tudo" serve quando o app morre ANTES de imprimir qualquer coisa, que e
-# quando a pista esta no log do sistema e nao no nosso.
+# ConsoleMessage is the TV's Chromium tag; our prefixes come in through it.
+# The "tudo" (all) mode is for when the app dies BEFORE printing anything, which is
+# when the clue is in the system log and not in ours.
 if [ "$MODO" = "tudo" ]; then
   sdb dlog 2>&1 | tee "$SAIDA"
 else

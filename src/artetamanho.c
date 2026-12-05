@@ -2,12 +2,12 @@
 #include <stdio.h>
 #include <string.h>
 
-// `original` nao tem largura fixa (3840 no backdrop, 2000 no cartaz, 1920 ou
-// 3840 no still do metahub): conta como maior que qualquer variante.
+// `original` has no fixed width (3840 on the backdrop, 2000 on the poster, 1920
+// or 3840 on the metahub still): it counts as larger than any variant.
 #define ORIGINAL 1000000
 
-// "original" -> ORIGINAL, "wNNN" -> NNN, qualquer outro (hNNN do perfil,
-// token desconhecido) -> 0, que quer dizer "nao mexer".
+// "original" -> ORIGINAL, "wNNN" -> NNN, anything else (the profile's hNNN,
+// unknown token) -> 0, which means "do not touch".
 static int larguraDoToken(const char *t, size_t n) {
   size_t i;
   int v = 0;
@@ -20,8 +20,8 @@ static int larguraDoToken(const char *t, size_t n) {
   return v;
 }
 
-// A menor da escada que cobre o teto, se ela for ao menos 1,5x menor que a
-// atual. 0 = fica como esta.
+// The smallest on the ladder that covers the ceiling, if it is at least 1.5x
+// smaller than the current one. 0 = stays as it is.
 static int escolher(const int *escada, int n, int atual, int limite) {
   int i;
   for (i = 0; i < n; i++)
@@ -36,8 +36,8 @@ static int trocar(const char *url, const char *tok, size_t nTok,
   return r > 0 && (size_t)r < tam;
 }
 
-// O host tem de vir logo depois do esquema: "algo.com/?u=https://image.tmdb..."
-// nao e do TMDB.
+// The host must come right after the scheme: "algo.com/?u=https://image.tmdb..."
+// is not TMDB's.
 static const char *depoisDoHost(const char *url, const char *host) {
   const char *p;
   if (!strncmp(url, "https://", 8)) p = url + 8;
@@ -60,9 +60,9 @@ static int tmdb(const char *url, int limite, char *saida, size_t tam) {
   return trocar(url, tok, (size_t)(fim - tok), novo, saida, tam);
 }
 
-// episodes.metahub.space/<tt>/<temporada>/<episodio>/<tamanho>.jpg — a escada
-// que artehero.h descreve: w780 780x439, w1280 1280x720, original o que a
-// fonte tiver.
+// episodes.metahub.space/<tt>/<season>/<episode>/<size>.jpg — the ladder that
+// artehero.h describes: w780 780x439, w1280 1280x720, original whatever the
+// source has.
 static int episodio(const char *url, int limite, char *saida, size_t tam) {
   static const int ESCADA[] = { 780, 1280 };
   const char *p = depoisDoHost(url, "episodes.metahub.space/"), *tok, *ponto;
@@ -82,9 +82,9 @@ static int episodio(const char *url, int limite, char *saida, size_t tam) {
   return trocar(url, tok, (size_t)(ponto - tok), novo, saida, tam);
 }
 
-// images.metahub.space/background/<tamanho>/<tt>/img: small e 480x270 e o
-// resto e o mesmo 1920x1080. So o fundo: cartaz e logo do metahub nao tem
-// escada medida.
+// images.metahub.space/background/<size>/<tt>/img: small is 480x270 and the
+// rest is the same 1920x1080. Background only: the metahub's poster and logo
+// have no measured ladder.
 static int fundoMetahub(const char *url, int limite, char *saida, size_t tam) {
   static const char *GRANDES[] = { "medium", "big", "large", "original" };
   const char *tok = depoisDoHost(url, "images.metahub.space/background/"), *fim;

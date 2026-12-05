@@ -1,10 +1,10 @@
-// CAPTURA DA TELA "ENTRE AMIGOS" (social.c), sem rede. tests/social_shot.c
-// fotografa o PAINEL da tecla azul, e nao esta tela; ela so aparecia no
-// aparelho. Existe para a correcao da rail fixa (26/09): com
-// NUVIO_RAIL=fixa|moderna|recolhida a rail e pintada por cima, como em app.c.
+// CAPTURE OF THE "ENTRE AMIGOS" SCREEN (social.c), without network.
+// tests/social_shot.c photographs the blue key's PANEL, and not this screen; it
+// only showed up on the device. It exists for the fixed-rail fix (26/09): with
+// NUVIO_RAIL=fixa|moderna|recolhida the rail is painted on top, as in app.c.
 //
-// src/social.c e INCLUIDO: `dados` e estatico do modulo e semea-lo por dentro e
-// o unico jeito de ter a lista cheia sem o Trakt no ar.
+// src/social.c is INCLUDED: `dados` is static in the module and seeding it from
+// the inside is the only way to have the full list without Trakt up.
 #include "../src/social.c"
 #include "rail_shot.h"
 #include "dados.h"

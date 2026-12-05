@@ -1,16 +1,16 @@
-// O MAPA DE EPISODIOS VISTOS. Sem rede: alimenta o leitor com o corpo que o
-// Trakt devolve, transcrito do contrato de /sync/watched/shows.
+// THE WATCHED-EPISODES MAP. No network: feeds the reader the body that
+// Trakt returns, transcribed from the /sync/watched/shows contract.
 //
-// O que este teste protege, e que a tela vai depender: a diferenca entre 0
-// ("sabe-se que nao viu") e -1 ("nao se sabe"). Confundir os dois faz a lista
-// de episodios afirmar "nao assistido" sobre uma serie que ela nunca consultou
-// — a mesma familia de defeito que o heroi mostrando a arte do titulo anterior.
+// What this test protects, and what the screen will depend on: the difference
+// between 0 ("known not to have been watched") and -1 ("not known"). Confusing
+// the two makes the episode list claim "not watched" for a series it never
+// queried — the same family of defect as the hero showing the previous title's art.
 #include "vistoep.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-// /shows/<id>/progress/watched, com o `completed` explicito por episodio.
+// /shows/<id>/progress/watched, with `completed` explicit per episode.
 static const char *PROG =
 "{\"aired\":15,\"completed\":4,\"seasons\":["
  "{\"number\":1,\"aired\":10,\"completed\":3,\"episodes\":["
@@ -25,7 +25,7 @@ static const char *PROG =
 int main(void) {
   int n;
 
-  // Antes de qualquer leitura NADA e conhecido, e isso nao e "nao visto".
+  // Before any read NOTHING is known, and that is not "not watched".
   assert(vistoep_estado("tt14688458", 1, 1) == -1);
   assert(!vistoep_conhecido("tt14688458"));
   puts("ok  sem dado, o estado e -1 e nao 0");
@@ -35,9 +35,9 @@ int main(void) {
   assert(vistoep_n() == 6);
   puts("ok  o progresso da serie entra inteiro");
 
-  // AQUI O 0 E AFIRMACAO, e nao ausencia: a resposta enumera a serie inteira e
-  // diz sim ou nao por episodio. E o que permite a tela escrever "nao
-  // assistido" sem mentir.
+  // HERE 0 IS AN ASSERTION, not an absence: the response enumerates the whole
+  // series and says yes or no per episode. That is what lets the screen write
+  // "not watched" without lying.
   assert(vistoep_estado("tt14688458", 1, 3) == 0);
   assert(vistoep_estado("tt14688458", 2, 2) == 0);
   puts("ok  completed:false vira 0, e nao -1");
@@ -47,14 +47,14 @@ int main(void) {
   assert(vistoep_estado("tt14688458", 2, 1) == 1);
   puts("ok  temporadas e episodios casam");
 
-  // SERIE NUNCA CONSULTADA continua -1. O 0 so existe onde a resposta afirmou.
+  // A SERIES NEVER QUERIED stays -1. 0 only exists where the response asserted it.
   assert(vistoep_estado("tt14688458", 9, 9) == -1);
   assert(vistoep_estado("tt99999999", 1, 1) == -1);
   puts("ok  serie nao consultada continua -1");
 
-  // A CHAVE COMPOSTA CASA COM A SIMPLES. "tt123:2:8" e o formato que
-  // CatItem.imdb carrega num item de "Continuar assistindo", e quem chama nem
-  // sempre sabe qual dos dois tem na mao.
+  // THE COMPOSITE KEY MATCHES THE SIMPLE ONE. "tt123:2:8" is the format
+  // CatItem.imdb carries on a "Continue watching" item, and the caller doesn't
+  // always know which of the two it holds.
   assert(vistoep_estado("tt14688458:2:1", 2, 1) == 1);
   assert(vistoep_conhecido("tt14688458:9:9"));
   puts("ok  id composto e id simples sao a mesma chave");
@@ -63,17 +63,17 @@ int main(void) {
   assert(vistoep_contar("tt99999999") == 0);
   puts("ok  a contagem por titulo conta so os vistos");
 
-  // MARCAR E DESMARCAR na TV: efeito local imediato, sem esperar a rede.
+  // MARK AND UNMARK on the TV: immediate local effect, without waiting for the network.
   vistoep_definir("tt14688458", 1, 1, 0);
   assert(vistoep_estado("tt14688458", 1, 1) == 0);
   assert(vistoep_contar("tt14688458") == 3);
   vistoep_definir("tt14688458", 1, 1, 1);
   assert(vistoep_contar("tt14688458") == 4);
-  // Marcar de novo nao duplica a linha.
+  // Marking again doesn't duplicate the row.
   assert(vistoep_n() == 6);
   puts("ok  marcar e desmarcar sem duplicar");
 
-  // Episodio novo entra; temporada 0 (especiais) e valida, episodio 0 nao.
+  // A new episode goes in; season 0 (specials) is valid, episode 0 is not.
   vistoep_definir("tt14688458", 0, 1, 1);
   assert(vistoep_estado("tt14688458", 0, 1) == 1);
   vistoep_definir("tt14688458", 1, 0, 1);
@@ -89,15 +89,15 @@ int main(void) {
   assert(vistoep_ler_progresso(NULL, PROG) == -1);
   puts("ok  corpo invalido devolve -1 sem escrever nada");
 
-  // --- OS TRES GESTOS DA TELA, que sao o mesmo lote em tamanhos diferentes ---
+  // --- THE SCREEN'S THREE GESTURES, which are the same batch in different sizes ---
   vistoep_esquecer();
   vistoep_ler_progresso("tt14688458", PROG);
   { VistoPar lote[32];
     int k;
 
-    // ATE AQUI. A ordem e (temporada, numero) NESTA ordem: parar no T2E1 leva
-    // a temporada 1 inteira mais o primeiro da 2 — e nao "todo episodio de
-    // numero <= 1", que pegaria o T1E1 e deixaria o T1E4 para tras.
+    // UP TO HERE. The order is (season, number) IN THAT ORDER: stopping at S2E1
+    // takes the whole of season 1 plus the first of season 2 — and not "every
+    // episode with number <= 1", which would catch S1E1 and leave S1E4 behind.
     k = vistoep_ate_aqui("tt14688458", 2, 1, lote, 32);
     assert(k == 5);
     { int i, achouT1E4 = 0, achouT2E2 = 0;
@@ -106,7 +106,7 @@ int main(void) {
         if (lote[i].temporada == 2 && lote[i].episodio == 2) achouT2E2 = 1;
       }
       assert(achouT1E4);    // temporada anterior inteira entra
-      assert(!achouT2E2); } // o que vem depois na mesma temporada, nao
+      assert(!achouT2E2); } // what comes after in the same season, no
     puts("ok  \"ate aqui\" respeita (temporada, numero) e nao so o numero");
 
     // TEMPORADA INTEIRA.
@@ -118,10 +118,10 @@ int main(void) {
     assert(k == 0);
     puts("ok  a temporada inteira, e temporada inexistente devolve zero");
 
-    // O LOTE SO CONTA QUEM MUDOU. Marcar o que ja estava visto devolve 0, e e
-    // isso que impede a tela de mandar um POST ao Trakt para nada.
+    // THE BATCH ONLY COUNTS WHO CHANGED. Marking what was already watched returns
+    // 0, and that is what stops the screen from sending a POST to Trakt for nothing.
     k = vistoep_temporada("tt14688458", 1, lote, 32);
-    assert(vistoep_marcar_lote("tt14688458", lote, k, 1) == 1);  // so o T1E3
+    assert(vistoep_marcar_lote("tt14688458", lote, k, 1) == 1);  // only S1E3
     assert(vistoep_marcar_lote("tt14688458", lote, k, 1) == 0);
     assert(vistoep_contar("tt14688458") == 5);
     assert(vistoep_marcar_lote("tt14688458", lote, k, 0) == 4);
@@ -133,10 +133,10 @@ int main(void) {
     assert(k == 3);
     puts("ok  o teto do vetor e respeitado");
 
-    // MODO CONTAGEM. A tela precisa do numero para escrever "Ate aqui (7
-    // episodios)" ANTES de decidir agir, e a primeira versao passava max=0
-    // com um vetor de verdade — o laco parava em `k < max` e o rotulo dizia
-    // zero em toda linha.
+    // COUNT MODE. The screen needs the number to write "Up to here (7
+    // episodes)" BEFORE deciding to act, and the first version passed max=0
+    // with a real vector — the loop stopped at `k < max` and the label said
+    // zero on every row.
     assert(vistoep_ate_aqui("tt14688458", 2, 2, NULL, 0) == 6);
     assert(vistoep_temporada("tt14688458", 1, NULL, 0) == 4);
     assert(vistoep_temporada("tt14688458", 9, NULL, 0) == 0);

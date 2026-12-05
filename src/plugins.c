@@ -38,8 +38,8 @@ static int repositorio_binario(const char *url, const char *tipo) {
 static void recombinar(void) {
   PluginRepo novo[PLUGIN_REPO_MAX];
   int n=0,i,j;
-  // Os adicionados nesta TV têm prioridade inclusive quando a conta já tem
-  // 32 linhas; uma linha desconhecida/desativada não os expulsa da lista.
+  // Those added on this TV have priority even when the account already has
+  // 32 lines; an unknown/disabled line doesn't expel them from the list.
   for(i=0;i<nLocais && n<PLUGIN_REPO_MAX;i++) novo[n++]=locais[i];
   for(i=0;i<nRemotos;i++) {
     for(j=0;j<n;j++) if(!strcmp(novo[j].url,remotos[i].url)) break;
@@ -73,8 +73,8 @@ void plugins_local_perfil(const char *dono, int perfil) {
   char novoOpcoes[sizeof arquivoOpcoes];
   int i=0;
   if (!dono || !*dono || perfil<1) return;
-  // O identificador da conta é UUID; qualquer caractere inesperado vira
-  // sublinhado para não escapar da pasta gravável.
+  // The account identifier is a UUID; any unexpected character becomes an
+  // underscore so it doesn't escape the writable folder.
   snprintf(novoArquivo,sizeof novoArquivo,"plugins-local-%.72s-p%d.txt",dono,perfil);
   for (i=0;novoArquivo[i];i++)
     if (!(novoArquivo[i]>='a'&&novoArquivo[i]<='z') &&
@@ -293,14 +293,15 @@ int plugins_consultar(const char *imdb, const char *tipo, Stream **saida) {
   if (strchr(imdb,':')) sscanf(strchr(imdb,':')+1,"%d:%d",&temporada,&episodio);
   idx=cat_indice_por_imdb(imdb);
   if (idx>=0) { const CatItem *item=cat_item(idx); if(item) tmdb=item->tmdb; }
-  // A busca de origem ja roda num fio; o ping apenas acorda o servico local.
+  // The origin search already runs on a thread; the ping only wakes the local
+  // service.
   if (!iniciou) {
     char *health=rede_baixar("http://127.0.0.1:2742/health",1);
     iniciou=health && !strcmp(health,"ok"); free(health);
     if (!iniciou) {
-      // O app empacotado roda sem root. Na TV, /usr/bin/luna-send e executavel
-      // apenas por root; o barramento publico usa luna-send-pub. O comando
-      // privado falhava em silencio e o executor nunca iniciava.
+      // The packaged app runs without root. On the TV, /usr/bin/luna-send is
+      // executable only by root; the public bus uses luna-send-pub. The private
+      // command failed silently and the executor never started.
       int tentativa, ping=system("/usr/bin/luna-send-pub -n 1 -f luna://com.bestnuvio.app.plugin/ping '{}' >/dev/null 2>&1");
       for(tentativa=0;tentativa<3 && !iniciou;tentativa++) {
         health=rede_baixar("http://127.0.0.1:2742/health",2);
@@ -318,10 +319,10 @@ int plugins_consultar(const char *imdb, const char *tipo, Stream **saida) {
   jsw_obj_ini(&w);
   jsw_cs(&w,"imdb",imdb);
   jsw_ci(&w,"tmdbId",tmdb);
-  // A chave pode vir da conta depois do login; o pacote publicado nao precisa
-  // embuti-la. Sem ela, titulos cujo catalogo so tem IMDb davam zero plugins.
-  // O mapeamento IMDb -> TMDB e necessario para o plugin mesmo quando a
-  // integracao de enriquecimento TMDB estiver desligada nos ajustes.
+  // The key may come from the account after login; the published package
+  // doesn't need to embed it. Without it, titles whose catalog only has IMDb
+  // gave zero plugins. The IMDb -> TMDB mapping is necessary for the plugin even
+  // when the TMDB enrichment integration is turned off in the settings.
   jsw_cs(&w,"tmdbKey",desc_chave_tmdb_reserva());
   jsw_cs(&w,"mediaType",serie?"tv":"movie");
   jsw_cb(&w,"groupByRepository",agrupar);

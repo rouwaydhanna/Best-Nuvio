@@ -17,17 +17,17 @@
 #include <string.h>
 #include <strings.h>
 
-// O painel webOS do Enhanced mede 640px e fica a 64px da borda direita.
+// The webOS Enhanced panel is 640px wide and sits 64px from the right edge.
 #define FX_LINHA   76.0f
 #define FX_X       1216.0f
 #define FX_W       640.0f
 #define FX_MAX_GRUPOS (LEG_MAX + 2)
 
 static int aberta, coluna, foco[3];
-// Rolagem do audio e do estilo; idiomas e opcoes de legenda tem janelas proprias.
+// Scrolling of audio and style; languages and subtitle options have their own windows.
 static int rolagem[3];
-// Quantas linhas cabem no painel. Calculada no desenho (depende da altura
-// escolhida ali) e lida pelo tratamento de tecla, que roda antes.
+// How many lines fit in the panel. Computed at draw time (it depends on the height
+// chosen there) and read by the key handling, which runs earlier.
 static int visiveis = 8;
 static void ajustarRolagem(void);
 static float anim;
@@ -55,65 +55,65 @@ static void corFocoFaixa(float *r, float *g, float *b) {
   *b = 0.068f + (ab - 0.068f) * k;
 }
 
-// Qual legenda EXTERNA (OpenSubtitles) esta valendo, em indice da lista
-// combinada — ou -1 quando a ativa e embutida ou nao ha nenhuma.
+// Which EXTERNAL subtitle (OpenSubtitles) is in effect, as an index into the
+// combined list — or -1 when the active one is embedded or there is none.
 //
-// Isto vive aqui e nao no video.c porque o pipeline nao devolve essa
-// informacao: video_legenda_externa manda o setSubtitleSource com a URL e o
-// legAtual do video.c fica intocado, apontando para a legenda EMBUTIDA de
-// antes. Sem esta variavel, escolher uma legenda do OpenSubtitles fazia a
-// marca de "ativa" ficar em outra linha (ou em "Desativada") e a folha
-// reabria com o foco no lugar errado — a legenda certa tocava, so a folha
-// mentia sobre qual era.
+// This lives here and not in video.c because the pipeline does not return that
+// information: video_legenda_externa sends setSubtitleSource with the URL and
+// video.c's legAtual stays untouched, pointing to the previous EMBEDDED
+// subtitle. Without this variable, choosing an OpenSubtitles subtitle made the
+// "active" mark land on another row (or on "Desativada" (Off)) and the sheet
+// reopened with focus in the wrong place — the right subtitle played, only the sheet
+// lied about which one it was.
 static int legExterna = -1;
 
-// LEGENDA EMBUTIDA DE TEXTO PELO OVERLAY (#92). `legOverlay` e o indice da
-// faixa embutida cujo texto o mkvass.c esta colhendo do MKV por Range para o
-// overlay do app desenhar. A TV continua desenhando ate o trecho atual estar
-// publicado; so entao o app desliga o renderer nativo. Nesse estado,
-// video_legenda_atual() diz -1 e a folha precisa de legOverlay para marcar a
-// faixa certa como ativa. Mesmo motivo do legExterna acima.
+// EMBEDDED TEXT SUBTITLE THROUGH THE OVERLAY (#92). `legOverlay` is the index of
+// the embedded track whose text mkvass.c is harvesting from the MKV by Range for the
+// app's overlay to draw. The TV keeps drawing until the current stretch is
+// published; only then does the app turn off the native renderer. In that state,
+// video_legenda_atual() says -1 and the sheet needs legOverlay to mark the
+// right track as active. Same reason as legExterna above.
 //
-// `legOverlayNoGo` e a faixa em que o mkvass DESISTIU (arquivo sem indice da
-// legenda, servidor sem Range): a folha voltou a entregar a faixa ao pipeline
-// e mostra o motivo; escolher a mesma faixa de novo vai direto ao pipeline,
-// sem tentar outra vez.
+// `legOverlayNoGo` is the track mkvass GAVE UP on (file without a subtitle index,
+// server without Range): the sheet went back to handing the track to the pipeline
+// and shows the reason; choosing the same track again goes straight to the pipeline,
+// without trying once more.
 //
-// Na LG o player nativo e silenciado enquanto o app coleta e compoe a faixa;
-// em no-go, a selecao volta ao uMS. NA SAMSUNG ESTE RAMO NAO RODA: o
-// video_tizen.c nao preenche `codec`, entao ehAss e sempre falso la e a faixa
-// vai ao AVPlay, cujo texto o player desenha pelo onsubtitlechange (#122).
+// On LG the native player is muted while the app collects and composes the track;
+// on no-go, the selection goes back to uMS. ON SAMSUNG THIS BRANCH DOES NOT RUN:
+// video_tizen.c does not fill in `codec`, so ehAss is always false there and the track
+// goes to AVPlay, whose text the player draws through onsubtitlechange (#122).
 static int legOverlay = -1, legOverlayNoGo = -1;
 
-// Faixa embutida escolhida ANTES de a sonda do cabecalho voltar (#92, webOS
-// 25). Sem a sonda nao se sabe o codec nem o ordinal, e a 1.4.2 mandava a
-// faixa para a TV EM SILENCIO — sem log, sem aviso — e la ficava: era o "liga
-// e desliga, metade da frase" do relato, numa TV em que o buffer demorava a
-// dar os 20 s que disparavam a sonda. Agora a faixa vai a TV so ENQUANTO a
-// sonda corre (disparada na hora); quando ela volta, faixas_atualizar decide
-// e diz no log por que ficou onde ficou.
+// Embedded track chosen BEFORE the header probe returns (#92, webOS
+// 25). Without the probe the codec and the ordinal are unknown, and 1.4.2 sent the
+// track to the TV IN SILENCE — no log, no warning — and there it stayed: it was the "on
+// and off, half the sentence" from the report, on a TV where the buffer took a while to
+// reach the 20 s that triggered the probe. Now the track goes to the TV only WHILE the
+// probe runs (fired immediately); when it returns, faixas_atualizar decides
+// and says in the log why it stayed where it did.
 static int legOverlayEsperando = -1;
 
-// LEGENDA AUTOMATICA DA SESSAO (#129): 1 do inicio de uma reproducao ate a
-// decisao (ligou, nao havia o que ligar, ou a pessoa escolheu na folha).
-// `legAutoDesde` e o instante em que o video ficou pronto, base dos prazos.
+// AUTOMATIC SUBTITLE OF THE SESSION (#129): 1 from the start of a playback until
+// the decision (turned on, there was nothing to turn on, or the person chose in the sheet).
+// `legAutoDesde` is the moment the video became ready, the base of the deadlines.
 static int legAuto;
 static Uint32 legAutoDesde;
 
-// NO-GO PASSAGEIRO x DEFINITIVO. Um Range que falhou (rede, timeout, 5xx,
-// freio do CDN, o servidor que devolveu o arquivo inteiro uma vez) nao e
-// motivo para entregar a faixa a TV DE VEZ: o mkvass tenta de novo com recuo
-// (mkvass_recuo_ms: 2, 5, 15, 30, 60 s...), SEM LIMITE enquanto a faixa estiver
-// escolhida. Nas primeiras MKVASS_TENTATIVAS_OVERLAY o overlay fica com o que
-// ja colheu; dali em diante (ou logo, se nao colheu nada) a TV desenha POR
-// ENQUANTO (`legOverlayTV`) e, quando uma tentativa volta a entregar fala
-// nova, a faixa volta ao app. So o definitivo (nao e MKV, codec, sem indice,
-// Range recusado de novo, recusa HTTP definitiva) devolve a faixa de vez, com o
-// motivo no log e no aviso. Contado por ESCOLHA de faixa; `legOverlayFalhas`
-// zera quando chega fala nova (`legOverlayColhidos` e a marca).
+// TRANSIENT NO-GO x DEFINITIVE. A Range that failed (network, timeout, 5xx,
+// CDN brake, the server that returned the whole file once) is not
+// a reason to hand the track to the TV FOR GOOD: mkvass tries again with backoff
+// (mkvass_recuo_ms: 2, 5, 15, 30, 60 s...), WITH NO LIMIT while the track is
+// chosen. For the first MKVASS_TENTATIVAS_OVERLAY attempts the overlay keeps what
+// it has already harvested; from then on (or right away, if it harvested nothing) the TV draws FOR THE
+// TIME BEING (`legOverlayTV`) and, when an attempt delivers new
+// speech again, the track goes back to the app. Only the definitive (not MKV, codec, no index,
+// Range refused again, definitive HTTP refusal) hands the track back for good, with the
+// reason in the log and in the notice. Counted per track CHOICE; `legOverlayFalhas`
+// resets when new speech arrives (`legOverlayColhidos` is the mark).
 //
-// #92, 1.4.5: tres falhas seguidas davam "a TV vai desenhar (falha de rede)"
-// e a faixa ficava na TV — que corta metade das falas — ate o fim do episodio.
+// #92, 1.4.5: three failures in a row gave "the TV will draw (network failure)"
+// and the track stayed on the TV — which cuts off half the lines — until the end of the episode.
 static int legOverlayFalhas, legOverlayRecusas, legOverlayNoGoEstado;
 static int legOverlayTV, legOverlayColhidos;
 int faixas_legenda_embutida_na_tv(void) { return legOverlay >= 0 && legOverlayTV; }
@@ -129,12 +129,12 @@ static int ehTextoSimples(const VideoFaixa *f) {
 
 static int ehOverlay(const VideoFaixa *f) { return ehAss(f) || ehTextoSimples(f); }
 
-// Comeca a colher a faixa embutida `i` (ordinal `ord` no arquivo). A TV
-// continua desenhando ate o overlay ter o trecho atual pronto.
+// Starts harvesting the embedded track `i` (ordinal `ord` in the file). The TV
+// keeps drawing until the overlay has the current stretch ready.
 static void overlayAssumir(int i, int ord) {
   const VideoFaixa *f = video_legenda(i);
-  // O Enhanced so esconde o renderer nativo DEPOIS de ter cues utilizaveis.
-  // Range pode levar segundos no CDN: manter a faixa selecionada nesse tempo.
+  // Enhanced only hides the native renderer AFTER having usable cues.
+  // Range can take seconds on the CDN: keep the track selected during that time.
   if (video_legenda_atual() != i) video_escolher_legenda(i);
   mkvass_iniciar_ordinal(video_url_atual(), ord);
   legOverlay = i;
@@ -145,8 +145,8 @@ static void overlayAssumir(int i, int ord) {
   fflush(stdout);
 }
 
-// Por que a faixa embutida `i` NAO vai ao overlay do app. Uma string, para o
-// log e para a folha nao divergirem.
+// Why the embedded track `i` does NOT go to the app's overlay. One string, so the
+// log and the sheet do not diverge.
 static const char *motivoTV(int i) {
   const VideoFaixa *f = video_legenda(i);
   int sond = video_mkv_sondado();
@@ -161,9 +161,9 @@ static const char *motivoTV(int i) {
   return "?";
 }
 
-// Chamada quando uma sessao de reproducao nova comeca: a legenda externa e da
-// sessao, nao do aparelho. Sem isto o titulo seguinte abriria a folha marcando
-// como ativa uma legenda que nao foi escolhida para ele.
+// Called when a new playback session starts: the external subtitle belongs to the
+// session, not to the device. Without this, the next title would open the sheet marking
+// as active a subtitle that was not chosen for it.
 void faixas_reiniciar(void) {
   legExterna = -1; legOverlay = legOverlayNoGo = legOverlayEsperando = -1; aberta = 0;
   syncFala = 0;
@@ -173,16 +173,16 @@ void faixas_reiniciar(void) {
   legAuto = 1; legAutoDesde = 0;
 }
 
-// Indice da legenda que a folha deve marcar como ATIVA.
+// Index of the subtitle the sheet should mark as ACTIVE.
 static int legendaAtiva(void) {
   if (legExterna >= 0) return legExterna;
   if (legOverlay >= 0) return legOverlay;
   return video_legenda_atual();
 }
 
-// Paineis separados: 0 = Audio, 1 = Legendas. Cada um tem cabecalho e paginas.
+// Separate panels: 0 = Audio, 1 = Subtitles. Each has a header and pages.
 static int modo;
-// O painel de legenda tem idiomas e faixas empilhados; Estilo e outra pagina.
+// The subtitle panel has languages and tracks stacked; Style is another page.
 #define FX_COL_ESTILO 2
 #define FX_N_ESTILO   10
 
@@ -220,8 +220,8 @@ static void montarGrupos(void) {
     const Legenda *l = addons_legenda(i);
     const char *cod = l ? l->idioma : "";
     if (!cod || !*cod) cod = "und";
-    // O filtro de favoritos limita as buscas externas. A faixa selecionada
-    // permanece visivel para que a folha nunca pareca ter perdido a selecao.
+    // The favorites filter limits external searches. The selected track
+    // stays visible so the sheet never looks like it lost the selection.
     if (!ling_legenda_visivel(cod) && video_n_legenda() + i != legendaAtiva()) continue;
     cod = ling_grupo_codigo(cod);
     int g;
@@ -236,8 +236,8 @@ static void montarGrupos(void) {
     }
     grupos[g].total++;
   }
-  // Desativada, Embutidas, idiomas preferidos e depois os demais em ordem
-  // alfabetica. Desconhecido fica no fim.
+  // Off, Embedded, preferred languages and then the rest in alphabetical
+  // order. Unknown goes last.
   for (int i = video_n_legenda() > 0 ? 2 : 1; i < nGrupos; i++) {
     FxGrupo atual = grupos[i];
     int j = i;
@@ -284,7 +284,7 @@ static int nLinhas(int col);
 
 void faixas_abrir(void) { faixas_abrir_em(0); }
 
-// Abre o painel pedido pelo icone do player, na pagina de faixas.
+// Opens the panel requested by the player's icon, on the tracks page.
 void faixas_abrir_em(int col) {
   int n;
   aberta = 1;
@@ -302,16 +302,16 @@ void faixas_abrir_em(int col) {
   for (int i = 0; i < grupos[focoIdioma].total; i++)
     if (faixaDaOpcao(focoIdioma, i) == legendaAtiva()) { focoOpcao = i; break; }
   foco[0] = video_audio_atual();
-  // A legenda pode estar desligada (-1); a primeira linha da coluna e sempre
-  // "Desativada", entao o indice da lista e deslocado em um.
+  // The subtitle may be off (-1); the first row of the column is always
+  // "Desativada" (Off), so the list index is shifted by one.
   foco[1] = legendaAtiva() + 1;
-  // A folha pode abrir enquanto o video e varias buscas ainda disputam RAM.
-  // A sonda do MKV continua no primeiro uso de uma faixa embutida (aplicar),
-  // quando codec/ordinal sao de fato necessarios para reproduzi-la.
+  // The sheet may open while the video and several searches are still competing for RAM.
+  // The MKV probe continues on the first use of an embedded track (aplicar),
+  // when codec/ordinal are actually needed to play it.
   if (modo) txt_podar_inativas(120);
-  // Clamp nas duas colunas. A lista de legendas CRESCE durante a sessao (as do
-  // OpenSubtitles chegam depois) e a de audio so existe apos o sourceInfo:
-  // guardar um indice de antes e reabrir sem conferir poe o foco fora do vetor.
+  // Clamp on both columns. The subtitle list GROWS during the session (the ones from
+  // OpenSubtitles arrive later) and the audio one only exists after sourceInfo:
+  // keeping an index from before and reopening without checking puts focus outside the vector.
   { int c; for (c = 0; c < 3; c++) {
       n = nLinhas(c);
       if (foco[c] >= n) foco[c] = n > 0 ? n - 1 : 0;
@@ -333,10 +333,10 @@ static int nLinhas(int col) {
   return nLegendas() + 1;   // +1 pela linha "Desativada"
 }
 
-// --- COLUNA DE ESTILO --------------------------------------------------------
+// --- STYLE COLUMN ------------------------------------------------------------
 //
-// Oito linhas "rotulo: valor". OK cicla o valor e aplica NA HORA. A ultima
-// linha restaura o conjunto inteiro sem exigir dezenas de toques no controle.
+// Eight "label: value" rows. OK cycles the value and applies it RIGHT AWAY. The last
+// row restores the whole set without requiring dozens of remote presses.
 static const char *const EST_ROT[FX_N_ESTILO] = {
   "Tamanho", "Negrito", "Cor", "Opacidade", "Fundo", "Posição", "Contorno", "Atraso",
   "Sincronizar por fala", "Restaurar padrão"
@@ -380,7 +380,7 @@ static void ajustarEstilo(int linha, int dir) {
       if (e->tamanho < 50) e->tamanho = 200;
       break;
     case 1: e->negrito = !e->negrito; break;
-    // A cor escolhida vale para legendas simples e para as falas ASS.
+    // The chosen color applies to simple subtitles and to ASS lines.
     case 2: e->cor     = voltaIndice(e->cor,dir,VIDEO_LEG_NCORES); player_leg_estilo_tocou(PLR_LEG_COR); break;
     case 3: e->opacidade = voltaIndice(e->opacidade,dir,4); break;
     case 4: e->fundo   = voltaIndice(e->fundo,dir,5); break;
@@ -390,8 +390,8 @@ static void ajustarEstilo(int linha, int dir) {
       if (e->posicao > 50) e->posicao = 50;
       break;
     case 6: e->borda   = e->borda ? 0 : 2; break;
-    // O alcance e o passo seguem o Enhanced. Na borda mantemos o valor, sem
-    // saltar de +180 s para -180 s ao pressionar mais uma vez.
+    // The range and the step follow Enhanced. At the edge we keep the value, without
+    // jumping from +180 s to -180 s when pressing once more.
     case 7:
       e->atrasoMs += dir * 100;
       if (e->atrasoMs > 180000) e->atrasoMs = 180000;
@@ -400,24 +400,24 @@ static void ajustarEstilo(int linha, int dir) {
     case 8: return;
     default:
       *e = (VideoLegendaEstilo){ 100, 0, 0, 5, 2, 0, 0, 0 };
-      // Restaurar o estilo padrao do app.
+      // Restore the app's default style.
       player_leg_estilo_tocou(PLR_LEG_NADA);
       break;
   }
   player_leg_estilo_mudou();
 }
 
-// Rotulo da linha `i` da coluna de legenda. Ate video_n_legenda() sao as
-// embutidas; depois vem as do OpenSubtitles.
+// Label of row `i` of the subtitle column. Up to video_n_legenda() they are the
+// embedded ones; after that come the OpenSubtitles ones.
 static const char *rotuloLegenda(int i, const char **marca) {
   int emb = video_n_legenda();
   *marca = NULL;
   if (i < emb) {
     const VideoFaixa *f = video_legenda(i);
-    // SELO "ASS" (#92): a faixa S_TEXT/ASS e a que o pipeline da TV desenha
-    // sem posicao e comendo eventos simultaneos. Dizer isso na folha e o que
-    // permite a pessoa preferir uma legenda externa enquanto a faixa
-    // embutida nao passa pelo overlay proprio.
+    // "ASS" BADGE (#92): the S_TEXT/ASS track is the one the TV's pipeline draws
+    // without position and swallowing simultaneous events. Saying so in the sheet is what
+    // lets the person prefer an external subtitle while the embedded
+    // track does not go through its own overlay.
     if (i == legOverlayEsperando)
       *marca = i18n("Incorporada (lendo o \xc3\xadndice do arquivo\xe2\x80\xa6)");
     else if (ehOverlay(f)) {
@@ -450,10 +450,10 @@ static const char *rotuloLegenda(int i, const char **marca) {
     return l->rotulo; }
 }
 
-// Liga a legenda `i` da lista combinada (-1 desliga; embutidas primeiro, depois
-// as de addon). E o OK da folha, e tambem o que a legenda automatica usa: os
-// dois tem de passar pelo mesmo caminho, senao uma faixa ASS escolhida sozinha
-// iria a TV sem o overlay e sem a linha de log que a folha deixa.
+// Turns on subtitle `i` of the combined list (-1 turns off; embedded first, then
+// the addon ones). It is the sheet's OK, and also what the automatic subtitle uses: the
+// two must go through the same path, otherwise an ASS track chosen on its own would
+// go to the TV without the overlay and without the log line the sheet leaves.
 static void escolherLegenda(int i) {
   player_leg_sincronizacao_limpar();
   {
@@ -461,12 +461,12 @@ static void escolherLegenda(int i) {
     const VideoFaixa *fe = (i >= 0 && i < emb) ? video_legenda(i) : NULL;
     int vaiAoApp = fe && ehOverlay(fe) && i != legOverlayNoGo && video_url_atual()[0] &&
                    video_legenda_ordinal_mkv(i) >= 0;
-    // Qualquer escolha encerra a colheita anterior: o fio do mkvass nao pode
-    // continuar entregando ao overlay uma faixa que a pessoa acabou de trocar.
-    // MENOS quando a escolha vai ao overlay: mkvass_iniciar_ordinal ja troca a
-    // geracao (o fio velho sai sozinho) e, se for a faixa da PRE-BUSCA (#92,
-    // v1.4.7), adota o fio vivo com o que ele ja leu antes do video — parar
-    // aqui jogaria isso fora.
+    // Any choice ends the previous harvest: the mkvass thread must not
+    // keep delivering to the overlay a track the person just switched away from.
+    // EXCEPT when the choice goes to the overlay: mkvass_iniciar_ordinal already swaps the
+    // generation (the old thread exits on its own) and, if it is the PRE-FETCH track (#92,
+    // v1.4.7), adopts the live thread with what it already read before the video — stopping
+    // here would throw that away.
     if (!vaiAoApp) mkvass_parar();
     legOverlay = -1; legOverlayEsperando = -1; legOverlayRetomar = 0; legOverlayTV = 0;
     if (i < 0)        { video_escolher_legenda(-1); legenda_desligar(); legExterna = -1; }
@@ -474,21 +474,21 @@ static void escolherLegenda(int i) {
       const VideoFaixa *f = video_legenda(i);
       int ord = video_legenda_ordinal_mkv(i);
       legenda_desligar(); legExterna = -1;
-      // FAIXA DE TEXTO: o overlay do app assume. O pipeline fica com a legenda
-      // desligada e o mkvass colhe o texto do MKV a frente do playhead; se ele
-      // declarar no-go, faixas_atualizar devolve a faixa ao pipeline. Uma
-      // faixa em que ja desistimos vai direto ao pipeline.
+      // TEXT TRACK: the app's overlay takes over. The pipeline keeps the subtitle
+      // off and mkvass harvests the MKV text ahead of the playhead; if it
+      // declares no-go, faixas_atualizar hands the track back to the pipeline. A
+      // track we have already given up on goes straight to the pipeline.
       //
-      // PELO ORDINAL NOS DOIS ALVOS (#92). Na LG isto passava f->numero — o
-      // trackNum da TV — como se fosse TrackNumber do Matroska, e o overlay
-      // colhia a faixa de outra lingua. O ordinal e resolvido contra as
-      // TrackEntry na sonda do cabecalho.
+      // BY ORDINAL ON BOTH TARGETS (#92). On LG this passed f->numero — the
+      // TV's trackNum — as if it were the Matroska TrackNumber, and the overlay
+      // harvested the track of another language. The ordinal is resolved against the
+      // TrackEntry in the header probe.
       //
-      // SEM ORDINAL AINDA (sonda nao voltou): a faixa vai a TV por enquanto,
-      // a sonda e disparada ja e faixas_atualizar troca para o overlay quando
-      // ela voltar com o par. NUNCA em silencio: cada caminho deixa uma linha
-      // "[legenda] faixa N -> TV: motivo" — e a linha que faltou no #92 para
-      // separar "o app desistiu" de "a TV desenha mal".
+      // NO ORDINAL YET (probe has not returned): the track goes to the TV for now,
+      // the probe is fired right away and faixas_atualizar switches to the overlay when
+      // it comes back with the pair. NEVER in silence: every path leaves a line
+      // "[legenda] faixa N -> TV: reason" — it is the line that was missing in #92 to
+      // tell "the app gave up" from "the TV draws badly".
       if (vaiAoApp)
         overlayAssumir(i, ord);
       else {
@@ -505,10 +505,10 @@ static void escolherLegenda(int i) {
     }
     else {
       const Legenda *l = addons_legenda(i - emb);
-      // So marca como ativa se houve o que aplicar: sem a URL o uMS nao recebe
-      // nada, e a folha diria "ativa" sobre uma legenda que nunca subiu.
+      // Only marks as active if there was something to apply: without the URL uMS receives
+      // nothing, and the sheet would say "active" over a subtitle that never went up.
       if (l) {
-        /* A fonte e os 16 tamanhos agora sao nossos, nao do firmware webOS. */
+        /* The font and the 16 sizes are now ours, not the webOS firmware's. */
         video_escolher_legenda(-1); legenda_carregar(l->url); legExterna = i;
       }
     }
@@ -519,31 +519,31 @@ static void aplicar(void) {
   if (coluna == 0) {
     if (video_n_audio() > 0) video_escolher_audio(foco[0]);
   } else {
-    // A pessoa escolheu: a automatica nao mexe mais nesta sessao, nem se a
-    // escolha foi "Desativada".
+    // The person chose: the automatic one no longer interferes in this session, not even if the
+    // choice was "Desativada" (Off).
     legAuto = 0;
     escolherLegenda(foco[1] - 1);
   }
 }
 
-// LEGENDA AUTOMATICA (#129). Roda a cada quadro enquanto `legAuto` esta de pe,
-// e so decide quando da para decidir bem (ling_legenda_auto). Os prazos existem
-// porque as duas listas podem nunca "fechar": a sonda do MKV so dispara com
-// buffer saudavel, e numa fonte lenta isso demora; o fio de legendas consulta
-// cada addon com 25 s de teto. Vencido o prazo, decide-se com o que ha.
+// AUTOMATIC SUBTITLE (#129). Runs every frame while `legAuto` is up,
+// and only decides when it can decide well (ling_legenda_auto). The deadlines exist
+// because the two lists may never "close": the MKV probe only fires with a
+// healthy buffer, and on a slow source that takes a while; the subtitle thread queries
+// each addon with a 25 s ceiling. Once the deadline passes, it decides with what there is.
 #define FX_AUTO_EMB_MS  30000u   // espera pelos idiomas das embutidas
-#define FX_AUTO_FIM_MS  60000u   // desiste de vez: legenda ligada no minuto 5 assusta
+#define FX_AUTO_FIM_MS  60000u   // gives up for good: a subtitle turning on at minute 5 is unsettling
 static void legendaAutomatica(Uint32 agora) {
   const char *emb[NV_FAIXA_MAX], *add[LEG_MAX];
   const CatItem *ci;
   int nEmb, nAdd = 0, embFechado, addFechado = 1, i, r;
   Uint32 passou;
   if (!legAuto || aberta || !player_aberto() || !player_com_video()) return;
-  // Canal ao vivo nao tem legenda de addon nem idioma no arquivo que valha.
+  // A live channel has no addon subtitle nor worthwhile language in the file.
   if (player_id_canal()[0]) { legAuto = 0; return; }
-  // A lista de faixas so existe depois do sourceInfo (LG) / lerFaixas (Tizen).
-  // Antes dele a sonda "ja voltou" por falta de pendencia (ver
-  // video_mkv_sondado) e as embutidas pareceriam fechadas e vazias.
+  // The track list only exists after sourceInfo (LG) / lerFaixas (Tizen).
+  // Before it, the probe "has already returned" for lack of a pending request (see
+  // video_mkv_sondado) and the embedded ones would look closed and empty.
   if (!legAutoDesde) legAutoDesde = agora | 1u;
   passou = agora - legAutoDesde;
   if (!video_n_audio() && !video_n_legenda() && passou < 8000u) return;
@@ -551,8 +551,8 @@ static void legendaAutomatica(Uint32 agora) {
   if (nEmb > NV_FAIXA_MAX) nEmb = NV_FAIXA_MAX;
   for (i = 0; i < nEmb; i++) { const VideoFaixa *f = video_legenda(i); emb[i] = f ? f->idioma : ""; }
   embFechado = video_mkv_sondado() != 0 || passou >= FX_AUTO_EMB_MS;
-  // So confia na lista dos addons quando ela e DESTE titulo: sem imdb o app
-  // nao pede legenda nenhuma (app.c), e o que estiver em memoria e do anterior.
+  // Only trusts the addons' list when it is for THIS title: without imdb the app
+  // requests no subtitle at all (app.c), and whatever is in memory belongs to the previous one.
   ci = cat_item(player_indice());
   if (ci && ci->imdb[0]) {
     nAdd = addons_n_legendas();
@@ -571,9 +571,9 @@ static void legendaAutomatica(Uint32 agora) {
     fflush(stdout);
     return;
   }
-  // Ja esta nela (o arquivo marcou a faixa como padrao): nao religa — a nao
-  // ser que seja ASS com a TV desenhando: ai o overlay do app assume, que e o
-  // motivo do #92 (e o que adota a pre-busca feita antes do video).
+  // It is already on (the file marked the track as default): don't turn it on again — unless
+  // it is ASS with the TV drawing: then the app's overlay takes over, which is the
+  // reason for #92 (and what adopts the pre-fetch done before the video).
   if (r == legendaAtiva() &&
       !(r < nEmb && legOverlay != r && ehOverlay(video_legenda(r)) && video_legenda_ordinal_mkv(r) >= 0))
     return;
@@ -592,8 +592,8 @@ void faixas_evento(const SDL_Event *e) {
     if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
       syncFala = 0;
     } else if (!syncCapturado && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)) {
-      // Captura no mesmo relogio que desenha a legenda. posSeg sozinho e a
-      // ultima amostra do pipeline e pode atrasar ate uma atualizacao inteira.
+      // Capture on the same clock that draws the subtitle. posSeg alone is the
+      // pipeline's last sample and may lag by a whole update.
       syncTempo = player_posicao_legenda_seg();
       syncDeslocamento = 0;
       syncN = carregarFalas(syncDeslocamento);
@@ -614,8 +614,8 @@ void faixas_evento(const SDL_Event *e) {
           syncAviso = 1;
         }
       } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-        // legenda_cues consulta posicao + atraso: este e o sinal inverso ao
-        // atraso do HTML. Compensamos 300 ms do tempo de reacao ao controle.
+        // legenda_cues queries position + delay: this is the inverse signal of the
+        // HTML delay. We compensate 300 ms of reaction time to the remote.
         int ajuste;
         ajuste = player_leg_sincronizar_fala(syncTempo, syncCues[syncFoco].inicio);
         if (!ajuste) { syncAviso = 3; return; }
@@ -723,8 +723,8 @@ static const char *motivoNoGo(int e) {
        : e == MKVASS_NOGO_RESTO      ? "servidor recusou o resto" : "?";
 }
 
-// O aviso da queda DEFINITIVA, com o motivo que o mkvass viu. Antes todo
-// no-go que nao fosse "sem Range" ou "rede" dizia "arquivo sem indice".
+// The notice of the DEFINITIVE drop, with the reason mkvass saw. Before, every
+// no-go that was not "no Range" or "network" said "file without index".
 static void avisarQueda(int e) {
   char b[160]; int http = 0;
   mkvass_ultima_falha(&http, NULL);
@@ -743,29 +743,29 @@ static void avisarQueda(int e) {
 void faixas_atualizar(float dt, Uint32 agora) {
   anim = anim_mola(anim, aberta ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
   legendaAutomatica(agora);
-  // Recuo vencido: a MESMA faixa de novo. O overlay nao foi desligado — o que
-  // ja estava colhido continua na tela, e o fio novo retoma do sidecar parcial.
+  // Backoff expired: the SAME track again. The overlay was not turned off — what
+  // was already harvested stays on screen, and the new thread resumes from the partial sidecar.
   if (legOverlay >= 0 && legOverlayRetomar && (Sint32)(agora - legOverlayRetomar) >= 0) {
     legOverlayRetomar = 0;
     printf("[legenda] faixa %d: nova tentativa %d do mkvass (%s)\n", legOverlay, legOverlayFalhas,
            legOverlayTV ? "a TV desenha enquanto isso" : "overlay do app mantido");
     fflush(stdout);
-    // Com a TV desenhando, o fio novo so religa o overlay com fala NOVA: o
-    // sidecar parcial nao volta por cima da legenda da TV.
+    // With the TV drawing, the new thread only turns the overlay back on with NEW speech: the
+    // partial sidecar does not come back on top of the TV's subtitle.
     if (legOverlayTV) mkvass_retomar_segurando(); else mkvass_retomar();
   }
-  // O Enhanced troca de renderer depois de instalar a janela extraida.
-  // Verificamos a mesma janela no tempo de ARQUIVO usado pelo desenho (inclui
-  // o ajuste de sincronizacao), para que o seek nao mostre falas atrasadas.
+  // Enhanced switches renderer after installing the extracted window.
+  // We check the same window in the FILE time used by the drawing (including
+  // the sync adjustment), so that a seek does not show lines that are late.
   if (legOverlay >= 0) {
     int col = 0, e = mkvass_estado();
     double posArquivo = player_leg_tempo_arquivo(player_posicao_legenda_seg());
-    // Entrar exige folga para a rede. Depois de entrar, uma janela menor
-    // evita piscar entre TV e app na fronteira do proximo bloco.
+    // Entering requires slack for the network. After entering, a smaller window
+    // avoids flicker between TV and app at the boundary of the next block.
     int pronta = mkvass_janela_pronta(posArquivo, legOverlayTV ? 12.0 : 2.0);
     mkvass_estatisticas(NULL, NULL, &col, NULL);
     if (!pronta && !legOverlayTV) {
-      // Seek para trecho ainda nao extraido: nenhuma fala deve chegar tarde.
+      // Seek to a stretch not yet extracted: no line should arrive late.
       legOverlayTV = 1;
       video_escolher_legenda(legOverlay);
       printf("[legenda] faixa %d: janela nao pronta em %.1fs; TV assume durante a leitura\n",
@@ -783,11 +783,11 @@ void faixas_atualizar(float dt, Uint32 agora) {
       legOverlayColhidos = col;
     }
   }
-  // O mkvass declarou no-go. Passageiro: agenda outra tentativa — sempre — e
-  // a faixa fica com o app nas primeiras; depois a TV desenha por enquanto.
-  // Definitivo: devolve a faixa ao pipeline da TV de vez, e a folha diz por
-  // que. Polling por quadro e o que ha: o no-go nasce num fio de rede e este
-  // modulo nao tem callback — e uma comparacao de inteiro.
+  // mkvass declared no-go. Transient: schedules another attempt — always — and
+  // the track stays with the app for the first ones; after that the TV draws for the time being.
+  // Definitive: hands the track back to the TV pipeline for good, and the sheet says
+  // why. Per-frame polling is what there is: the no-go is born on a network thread and this
+  // module has no callback — and it is an integer comparison.
   if (legOverlay >= 0 && !legOverlayRetomar && mkvass_nogo()) {
     int i = legOverlay, e = mkvass_estado(), http = 0, curl = 0, col = 0;
     long recuo = mkvass_recuo_ms(e, legOverlayFalhas, legOverlayRecusas);
@@ -801,15 +801,15 @@ void faixas_atualizar(float dt, Uint32 agora) {
       printf("[legenda] mkvass falha PASSAGEIRA %d (%s, HTTP %d, curl %d) na faixa %d: tentativa %d em %ld ms, %s\n",
              e, motivoNoGo(e), http, curl, i, legOverlayFalhas, recuo,
              legOverlayTV ? "a TV segue desenhando por enquanto" : "overlay do app mantido");
-      // Recuo LONGO, e dito com todas as letras: o registro do relato mostrava
-      // tentativas a 2 s e 5 s batendo na mesma recusa.
+      // LONG backoff, and said in plain words: the report's log showed
+      // attempts at 2 s and 5 s hitting the same refusal.
       if (e == MKVASS_NOGO_RESTO)
         printf("[mkvass] servidor recusou o resto: esperando %ld s\n", recuo / 1000);
       fflush(stdout);
-      // Sem nada colhido nao ha o que manter no overlay; depois de
-      // MKVASS_TENTATIVAS_OVERLAY tentativas sem fala nova, a pessoa ja
-      // ficou tempo demais sem legenda. Nos dois casos a TV desenha POR
-      // ENQUANTO, e a tentativa seguinte que entregar traz a faixa de volta.
+      // With nothing harvested there is nothing to keep on the overlay; after
+      // MKVASS_TENTATIVAS_OVERLAY attempts with no new speech, the person has
+      // already gone too long without subtitles. In both cases the TV draws FOR THE
+      // TIME BEING, and the next attempt that delivers brings the track back.
       if (!legOverlayTV && (col == 0 || legOverlayFalhas > MKVASS_TENTATIVAS_OVERLAY)) {
         legOverlayTV = 1;
         printf("[legenda] faixa %d: a TV desenha POR ENQUANTO (%d colhidos), o app segue tentando\n", i, col);
@@ -823,20 +823,20 @@ void faixas_atualizar(float dt, Uint32 agora) {
       printf("[legenda] mkvass no-go %d (%s, HTTP %d, curl %d) na faixa %d: a legenda VOLTA para a TV "
              "(nativa religada)\n", e, motivoNoGo(e), http, curl, i);
       fflush(stdout);
-      // Aviso na tela: antes a queda era muda e a pessoa so via a legenda
-      // piscar e cortar, sem saber que o app tinha desistido.
+      // On-screen notice: before, the drop was silent and the person only saw the subtitle
+      // flicker and cut off, not knowing the app had given up.
       avisarQueda(e);
-      // O overlay tinha o que colheu antes de desistir: sai, senao a TV e o
-      // app desenhariam a mesma fala.
+      // The overlay had what it harvested before giving up: it goes out, otherwise the TV and the
+      // app would draw the same line.
       legenda_desligar();
       if (!estavaNaTV) video_escolher_legenda(i);
     }
   }
-  // A sonda voltou para uma faixa escolhida antes dela: agora da para decidir.
+  // The probe came back for a track chosen before it: now it is possible to decide.
   if (legOverlayEsperando >= 0) {
     int i = legOverlayEsperando;
     const VideoFaixa *f = video_legenda(i);
-    video_sondar_mkv_agora();          // se o sourceInfo chegou depois da escolha
+    video_sondar_mkv_agora();          // if sourceInfo arrived after the choice
     if (video_mkv_sondado() != 0) {
       int ord = video_legenda_ordinal_mkv(i);
       legOverlayEsperando = -1;
@@ -847,8 +847,8 @@ void faixas_atualizar(float dt, Uint32 agora) {
         printf("[legenda] sonda voltou: faixa %d (%s, codec=%s) fica na TV: %s\n", i,
                f ? f->rotulo : "?", f && f->codec[0] ? f->codec : "?", motivoTV(i));
         fflush(stdout);
-        // Sem par no arquivo e uma falha do casamento, nao da TV: avisa, para
-        // a pessoa poder mandar o log em vez de achar que a legenda e assim.
+        // No pair in the file is a matching failure, not the TV's: warn, so
+        // the person can send the log instead of thinking the subtitle is just like that.
         if (f && !f->codec[0] && video_mkv_sondado() == 1)
           player_toast(i18n("Legenda: n\xc3\xa3o deu para casar as faixas com o arquivo; a TV desenha"), 6000);
       }
@@ -856,9 +856,9 @@ void faixas_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// Traz a linha focada para dentro da janela visivel, mexendo o MINIMO: so
-// quando o foco passa de uma das bordas. Rolar sempre para centralizar faria a
-// lista inteira andar a cada tecla, que num D-pad e desorientador.
+// Brings the focused row into the visible window, moving the MINIMUM: only
+// when focus crosses one of the edges. Always scrolling to center would make the
+// whole list move on every key, which is disorienting on a D-pad.
 static void ajustarRolagem(void) {
   int n = nLinhas(coluna), f = foco[coluna], *r = &rolagem[coluna];
   if (visiveis < 1) return;

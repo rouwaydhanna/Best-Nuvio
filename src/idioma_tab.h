@@ -1,5 +1,5 @@
-// GERADO A MAO, mantido ordenado por BYTES UTF-8 (o que strcmp compara).
-// Chave = o portugues que esta no codigo. Ver idioma.h.
+// HAND-GENERATED, kept sorted by UTF-8 BYTES (what strcmp compares).
+// Key = the Portuguese that is in the code. See idioma.h.
   { "  ·  %d título", "  ·  %d title" },
   { "  ·  %d títulos", "  ·  %d titles" },
   { " carregados", " loaded" },

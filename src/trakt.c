@@ -20,16 +20,16 @@
 static char token[128], cliente[80];
 static int  ligado;
 
-// Estado da ultima escrita iniciada pelo menu. O corpo de um POST nao e prova
-// de sucesso: o Trakt tambem devolve corpo em 4xx. O consumidor usa este
-// estado para so espelhar a intencao local depois de um HTTP 2xx.
+// State of the last write started by the menu. A POST's body is not proof of
+// success: Trakt also returns a body on 4xx. The consumer uses this state to
+// only mirror the local intent after an HTTP 2xx.
 enum { TK_OP_NENHUMA, TK_OP_PENDENTE, TK_OP_CONFIRMADA, TK_OP_FALHA };
 enum { TK_OP_LISTA = 1, TK_OP_HISTORICO = 2 };
 static volatile int listaEstado, historicoEstado;
 
-// Mantem o contrato antigo (so IMDb) sem perder o tipo quando o item ja esta
-// no catalogo. O sufixo de episodio continua sendo um fallback para chamadas
-// antigas feitas antes de o catalogo estar montado.
+// Keeps the old contract (IMDb only) without losing the type when the item is
+// already in the catalog. The episode suffix remains a fallback for old calls
+// made before the catalog was built.
 extern const char *cat_tipo_por_imdb(const char *imdb);
 extern void cat_historico_definir_id(const char *imdb, const char *tipo, int visto);
 
@@ -49,8 +49,9 @@ static int estadoLer(const volatile int *estado) {
   return __atomic_load_n(estado, __ATOMIC_ACQUIRE);
 }
 
-// API pequena e interna ao port: a declaracao fica no consumidor porque o
-// contrato publico historico de trakt_watchlist/trakt_assistido continua void.
+// Small API internal to the port: the declaration stays in the consumer because
+// the historical public contract of trakt_watchlist/trakt_assistido is still
+// void.
 int trakt_operacao_estado(int tipo) {
   if (tipo == TK_OP_LISTA) return estadoLer(&listaEstado);
   if (tipo == TK_OP_HISTORICO) return estadoLer(&historicoEstado);
@@ -59,27 +60,29 @@ int trakt_operacao_estado(int tipo) {
 
 int trakt_ativo(void) { return ligado; }
 
-// Definida junto de trakt_social; declarada aqui porque trakt_definir a chama.
+// Defined alongside trakt_social; declared here because trakt_definir calls it.
 void trakt_social_reavaliar(void);
 
-// A CREDENCIAL FOI RECUSADA (HTTP 401). O 401 so chegava ao log — a tela
-// seguia dizendo "conectado" e o dono so percebia quando o "Continuar
-// assistindo" nao vinha. Quem avisa e a camada de rede (rede_avisar_401),
-// porque o 401 pode vir de qualquer chamada — continuar, historico, extras.
-// traktauth_passo e quem age: tenta renovar pelo refresh guardado e, se o
-// refresh tambem morreu, derruba o estado para invalido.
+// THE CREDENTIAL WAS REFUSED (HTTP 401). The 401 only reached the log — the
+// screen kept saying "connected" and the owner only noticed when "Continue
+// watching" did not come. The one who warns is the network layer
+// (rede_avisar_401), because the 401 can come from any call — continue,
+// history, extras. traktauth_passo is the one that acts: it tries to renew
+// through the stored refresh and, if the refresh died too, drops the state to
+// invalid.
 static volatile int credRecusada;
 static void avisoHttp401(const char *url) {
-  // /oauth/* responde 401 por credencial de APLICATIVO ruim — e problema do
-  // pacote, nao da sessao do usuario.
+  // /oauth/* answers 401 for a bad APPLICATION credential — it is a problem of the
+  // package, not of the user's session.
   //
-  // .../activities TAMBEM NAO E PROVA DE NADA. MEDIDO na LG com o token bom
-  // desta TV: friends/activities e following/activities respondem 401 SEMPRE
-  // (o feed agregado exige um escopo que esta conta nao tem), enquanto
-  // sync/playback, sync/history e as listas respondem 200 com o MESMO token.
-  // Como este aviso disparava neles, TODO arranque marcava "credencial
-  // recusada", gastava o refresh token (que o Trakt gira a cada uso) e ainda
-  // pedia remontagem da home. O fallback honesto ja existe em socialPorSeguidos.
+  // .../activities IS ALSO NO PROOF OF ANYTHING. MEASURED on the LG with this
+  // TV's good token: friends/activities and following/activities ALWAYS answer
+  // 401 (the aggregated feed requires a scope this account does not have), while
+  // sync/playback, sync/history and the lists answer 200 with the SAME token.
+  // Since this warning fired on them, EVERY startup marked "credential
+  // refused", spent the refresh token (which Trakt rotates on every use) and
+  // even asked for a rebuild of the home. The honest fallback already exists in
+  // socialPorSeguidos.
   if (!strstr(url, "api.trakt.tv") || strstr(url, "/oauth/") ||
       strstr(url, "/activities")) return;
   if (ligado && !estadoLer(&credRecusada)) {
@@ -90,19 +93,20 @@ static void avisoHttp401(const char *url) {
 }
 int trakt_recusada(void) { return estadoLer(&credRecusada); }
 
-// As tabelas da ultima leitura (definidas mais abaixo, junto de quem as
-// preenche). Os contadores ficam aqui porque trakt_esquecer os zera.
+// The tables of the last read (defined further below, next to whoever fills
+// them). The counters are here because trakt_esquecer zeroes them.
 static int nUlt, nProxIds, nPlay;
 
 void trakt_esquecer(void) {
   token[0] = 0;
   cliente[0] = 0;
   ligado = 0;
-  // E O QUE A ULTIMA LEITURA DEIXOU. Esquecer vale tambem na TROCA DE PERFIL
-  // (traktauth_trocar_perfil), e ai o "a seguir" e os ids de playback do perfil
-  // anterior continuariam respondendo trakt_e_a_seguir/trakt_playback_remover
-  // para os cards do perfil novo. Zerar contadores so encurta uma varredura que
-  // o fio da descoberta esteja fazendo — nunca a faz passar do fim.
+  // AND IT IS WHAT THE LAST READ LEFT BEHIND. Forgetting also applies on a
+  // PROFILE SWITCH (traktauth_trocar_perfil), and there the "up next" and the
+  // previous profile's playback ids would keep answering
+  // trakt_e_a_seguir/trakt_playback_remover for the new profile's cards.
+  // Zeroing counters only shortens a sweep that the discovery thread may be
+  // doing — it never makes it go past the end.
   nUlt = nProxIds = nPlay = 0;
   estadoEscrever(&credRecusada, 0);
   trakt_social_reavaliar();
@@ -120,8 +124,8 @@ int trakt_definir(const char *tk, const char *cli) {
   snprintf(token, sizeof token, "%s", tk);
   if (cli && *cli) snprintf(cliente, sizeof cliente, "%s", cli);
   ligado = token[0] && cliente[0];
-  // Token NOVO limpa a marca de recusa — e o mesmo caminho por onde a
-  // renovacao (traktauth) e o pareamento novo chegam.
+  // A NEW token clears the refusal mark — it is the same path through which the
+  // renewal (traktauth) and the new pairing arrive.
   estadoEscrever(&credRecusada, 0);
   trakt_social_reavaliar();
   rede_avisar_401(avisoHttp401);
@@ -140,10 +144,11 @@ int trakt_cabecalhos(const char **cab, char *aut, size_t nAut,
   return 1;
 }
 
-// A chave do APLICATIVO, venha ela de onde vier. Duas fontes e nesta ordem:
-// o `cliente` deste modulo (vinculo desta TV, ou art/trakt.txt) e, faltando
-// ele, a chave compilada no pacote que nuvem.c guarda. A segunda e a que
-// interessa aqui: e a unica que existe em quem nunca vinculou conta nenhuma.
+// The APPLICATION's key, wherever it comes from. Two sources and in this order:
+// this module's `cliente` (this TV's link, or art/trakt.txt) and, in its
+// absence, the key compiled into the package that nuvem.c keeps. The second is
+// the one that matters here: it is the only one that exists in someone who never
+// linked any account.
 static const char *chaveApp(void) {
   if (cliente[0]) return cliente;
   return nuvem_trakt_cliente();
@@ -160,10 +165,10 @@ int trakt_cabecalhos_publicos(const char **cab, char *chave, size_t nChave) {
 int trakt_carregar(const char *dirArte) {
   char caminho[600], linha[300], *tab;
   FILE *f;
-  // Vinculo feito NESTA TV (traktauth_carregar, que roda antes) ganha do
-  // arquivo do pacote. MEDIDO: art/trakt.txt de desenvolvimento, com token de
-  // 31/08 ja vencido, sobrescrevia o token recem-autorizado a cada arranque e
-  // tudo do Trakt voltava a 401 — "autorizei e continua sem".
+  // A link made on THIS TV (traktauth_carregar, which runs earlier) beats the
+  // package file. MEASURED: the development art/trakt.txt, with a token from
+  // 08/31 already expired, overwrote the freshly authorized token on every
+  // startup and everything Trakt went back to 401 — "I authorized and it still doesn't work".
   if (token[0]) { printf("[trakt] vinculo deste perfil mantido; arquivo do pacote ignorado\n"); return 1; }
   snprintf(caminho, sizeof caminho, "%s/trakt.txt", dirArte ? dirArte : ".");
   f = fopen(caminho, "r");
@@ -181,26 +186,26 @@ int trakt_carregar(const char *dirArte) {
   }
   fclose(f);
   ligado = token[0] && cliente[0];
-  // O ouvinte de 401 tambem vale para a credencial do PACOTE: este caminho nao
-  // passa por trakt_definir, e sem o registro a sessao morta do arquivo seguia
-  // invisivel — exatamente o caso que o dono relatou.
+  // The 401 listener also applies to the PACKAGE credential: this path does
+  // not go through trakt_definir, and without the registration the dead
+  // session from the file stayed invisible — exactly the case the owner reported.
   rede_avisar_401(avisoHttp401);
   printf("[trakt] %s\n", ligado ? "credencial carregada" : "credencial incompleta");
   return ligado;
 }
 
 
-// A PRIMEIRA URL DE UMA LISTA DE IMAGENS do bloco "images" do Trakt.
+// THE FIRST URL OF AN IMAGE LIST from Trakt's "images" block.
 //
-// `?extended=full` ja devolve, dentro de cada movie/show, um objeto assim:
+// `?extended=full` already returns, inside each movie/show, an object like this:
 //   "images":{"logo":["media.trakt.tv/.../x.png.webp"],"fanart":[...],
 //             "poster":[...],"thumb":[],"banner":[],"clearart":[]}
-// MEDIDO na LG: os 39 itens de /sync/playback traziam poster e fanart, 37
-// traziam logo. Cada uma dessas artes custava um GET ao Cinemeta que agora nao
-// precisa acontecer.
+// MEASURED on the LG: the 39 items of /sync/playback brought poster and fanart,
+// 37 brought logo. Each of those artworks cost a GET to Cinemeta that now
+// no longer needs to happen.
 //
-// js_texto nao serve: o valor e um ARRAY de strings, nao uma string. As URLs
-// vem SEM esquema ("media.trakt.tv/..."), entao o https:// e colado aqui.
+// js_texto won't do: the value is an ARRAY of strings, not a string. The URLs
+// come WITHOUT a scheme ("media.trakt.tv/..."), so https:// is glued on here.
 static int imagemTrakt(const char *bloco, const char *fim, const char *chave,
                        char *dst, size_t n) {
   char alvo[24];
@@ -214,7 +219,7 @@ static int imagemTrakt(const char *bloco, const char *fim, const char *chave,
   if (!p || (fim && p >= fim)) return 0;
   p = strchr(p + strlen(alvo), '[');
   if (!p) return 0;
-  // Lista VAZIA ("thumb":[]) nao e arte: nao inventar uma.
+  // An EMPTY list ("thumb":[]) is not artwork: don't invent one.
   while (*++p && (unsigned char)*p <= ' ') { }
   if (*p != '"') return 0;
   ini = ++p;
@@ -226,16 +231,16 @@ static int imagemTrakt(const char *bloco, const char *fim, const char *chave,
   return 1;
 }
 
-// O QUE O PROPRIO TRAKT JA MANDOU, aproveitado em vez de rebaixado.
-// Preenche arte, sinopse e a legenda (ano/duracao/minutos que faltam) a partir
-// do bloco movie/show de `?extended=full`. Quem sai daqui com poster, backdrop
-// e sinopse nao volta ao Cinemeta — ver a guarda em trakt_enfeitar_lote.
+// WHAT TRAKT ITSELF ALREADY SENT, used instead of downgraded.
+// Fills in artwork, synopsis and the caption (year/duration/minutes left) from
+// the movie/show block of `?extended=full`. Whoever leaves here with poster,
+// backdrop and synopsis doesn't go back to Cinemeta — see the guard in trakt_enfeitar_lote.
 static void doBlocoTrakt(CatItem *d, const char *bloco, const char *fim,
                          const char *tipo) {
   int minutos, ano;
   if (!bloco) return;
-  // O playback extended=full ja traz ids.tmdb do filme/serie. Guardar o id
-  // evita uma busca /find por IMDb quando a Home pede o titulo localizado.
+  // The extended=full playback already brings the movie/show's ids.tmdb. Keeping
+  // the id avoids an /find-by-IMDb lookup when the Home asks for the localized title.
   { const char *ids = strstr(bloco, "\"ids\"");
     if (ids && (!fim || ids < fim)) {
       const char *obj = strchr(ids, '{');
@@ -257,40 +262,40 @@ static void doBlocoTrakt(CatItem *d, const char *bloco, const char *fim,
     snprintf(d->meta, sizeof d->meta, "%s%s%s", a,
              (a[0] && r[0]) ? "  \xc2\xb7  " : "", r);
   }
-  // Mesma conta de enfeitar: a porcentagem e do Trakt, a duracao e daqui.
+  // Same logic as enfeitar: the percentage is from Trakt, the duration from here.
   if (minutos > 0) {
     if (d->progresso > 0 && d->progresso < 100)
       d->restanteMin = minutos - (minutos * d->progresso) / 100;
     else if (d->progresso == 0)
       d->restanteMin = minutos;
   }
-  // ROTULO DE TIPO PASSA PELA TABELA. Este campo vai direto para a tela (a
-  // linha "Programa de TV · 2025 · 51 min" do destaque), e composto ele nunca
-  // casa com chave — o mesmo motivo que ja esta escrito em contalib.c, que
-  // corrigiu a metade dele. Com o app em ingles a linha saia em portugues.
+  // THE TYPE LABEL GOES THROUGH THE TABLE. This field goes straight to the screen (the
+  // "Programa de TV · 2025 · 51 min" line of the highlight), and once composed it never
+  // matches a key — the same reason already written in contalib.c, which
+  // fixed half of it. With the app in English the line came out in Portuguese.
   snprintf(d->genero, sizeof d->genero, "%s",
            i18n((tipo && !strcmp(tipo, "series")) ? "Programa de TV" : "Filme"));
   if (!d->classificacao[0]) snprintf(d->classificacao, sizeof d->classificacao, "14");
 }
 
-// Arte e sinopse por id do IMDb. O Trakt devolve so identificadores e
-// progresso; quem tem imagem e o Cinemeta, que e o mesmo indice que os addons
-// usam — entao o que aparece na tela e o que da para pedir fonte.
-// O ULTIMO EPISODIO VISTO DE CADA SERIE, pelo historico (issue #66).
+// Artwork and synopsis by IMDb id. Trakt only returns identifiers and
+// progress; the one with images is Cinemeta, which is the same index the
+// addons use — so what shows on screen is what can be requested from a source.
+// THE LAST WATCHED EPISODE OF EACH SERIES, from the history (issue #66).
 //
-// /sync/playback so traz o que esta PAUSADO no meio. Quem assiste um episodio
-// ate o fim e para ali nao tem registro de playback — e a serie sumia de
-// "Continuar assistindo" ate o proximo episodio ser comecado em algum lugar.
-// E o "missing shows" do relato. O historico (/sync/history, que este ciclo
-// ja baixa para marcar vistos) diz qual foi o ultimo episodio visto de cada
-// serie; o proximo dele e o "a seguir". Tabela lateral e nao campo em
-// CatItem, pelo motivo dito em `play[]`: sizeof(CatItem) e o cabecalho do
-// cache em disco.
+// /sync/playback only brings what is PAUSED midway. Someone who watches an
+// episode to the end and stops there has no playback record — and the series
+// vanished from "Continuar assistindo" until the next episode was started somewhere.
+// That is the "missing shows" from the report. The history (/sync/history, which this cycle
+// already downloads to mark watched) says which was the last episode watched of each
+// series; the next one after it is the "up next". Side table rather than a field in
+// CatItem, for the reason stated in `play[]`: sizeof(CatItem) is the disk
+// cache header.
 #define TK_ULT_MAX 64
 typedef struct { char imdb[24]; int temporada, episodio; long long quandoMs; } TkUltimo;
 static TkUltimo ult[TK_ULT_MAX];   // nUlt: ver trakt_esquecer
-// Os ids ("tt:S:E") dos itens "a seguir" desta rodada, para enfeitar() saber
-// que precisa CONFERIR que o episodio existe antes de publicar.
+// The ids ("tt:S:E") of the "up next" items in this round, so enfeitar() knows
+// it must CHECK that the episode exists before publishing.
 static char proxIds[TK_ULT_MAX][32];   // nProxIds: ver trakt_esquecer
 static int ehProximo(const char *id) {
   int i;
@@ -298,7 +303,7 @@ static int ehProximo(const char *id) {
   return 0;
 }
 int trakt_e_a_seguir(const char *id) { return id && ehProximo(id); }
-// O episodio existe no meta do Cinemeta? Os ids em videos[] sao "tt:S:E".
+// Does the episode exist in Cinemeta's meta? The ids in videos[] are "tt:S:E".
 static int episodioExiste(const char *corpo, const char *serie, int t, int e) {
   char chave[48];
   snprintf(chave, sizeof chave, "\"id\":\"%s:%d:%d\"", serie, t, e);
@@ -310,33 +315,33 @@ static int enfeitar(CatItem *d, const char *tipo) {
   char serie[24];
   const char *dp;
   int precisaCinemeta;
-  // Arte PRIMEIRO, sem rede: mesma URL que trakt_lista ja monta. Antes cada
-  // item do historico/local fazia GET ao Cinemeta so para ler poster/logo —
-  // medido 2,1 s no Mac com paralelismo, e pior: se o Cinemeta falhava o
-  // item SUMIA da fileira (compactacao). Metahub e deterministico pelo tt.
+  // Artwork FIRST, without network: same URL that trakt_lista already builds. Before, each
+  // history/local item did a GET to Cinemeta just to read poster/logo —
+  // measured 2.1 s on the Mac with parallelism, and worse: if Cinemeta failed the
+  // item VANISHED from the row (compaction). Metahub is deterministic by tt.
   arte_metahub_preencher(d);
   snprintf(serie, sizeof serie, "%s", d->imdb);
   dp = strchr(serie, ':');
   if (dp) *(char *)dp = 0;
-  // Cinemeta so para o que o metahub nao tem: validar "a seguir", sinopse,
-  // runtime/meta e nota. Arte ja esta; falha la NAO apaga o item.
+  // Cinemeta only for what metahub doesn't have: validate "up next", synopsis,
+  // runtime/meta and rating. Artwork is already there; a failure here does NOT erase the item.
   precisaCinemeta = ehProximo(d->imdb) || !d->sinopse[0] ||
                     !d->meta[0] || d->nota <= 0;
   if (!precisaCinemeta)
     return d->poster[0] != 0;
 
   snprintf(url, sizeof url, "%s/meta/%s/%s.json", CINEMETA, tipo, serie);
-  // 8 s e nao 20: ate oito destes em paralelo antes da primeira fileira.
-  // Medido no Mac: 2,1 s no caso bom; com um item lento eram 20 s vazios.
+  // 8 s and not 20: up to eight of these in parallel before the first row.
+  // Measured on the Mac: 2.1 s in the good case; with one slow item it was 20 empty seconds.
   corpo = rede_baixar(url, 8);
   if (!corpo) {
-    // "A seguir" sem meta: nao da para confirmar que o episodio existe.
+    // "Up next" without meta: can't confirm the episode exists.
     if (ehProximo(d->imdb)) return 0;
     return d->poster[0] != 0;
   }
-  // "A SEGUIR" SO ENTRA SE O EPISODIO EXISTE. Depois do ultimo da temporada o
-  // proximo e o primeiro da seguinte; depois do ultimo da serie nao ha
-  // proximo, e a serie nao entra — nao e "continuar", e "acabou".
+  // "UP NEXT" ONLY ENTERS IF THE EPISODE EXISTS. After the last one of the season the
+  // next is the first of the following; after the last of the series there is no
+  // next, and the series doesn't enter — it's not "continue", it's "finished".
   if (ehProximo(d->imdb)) {
     if (!episodioExiste(corpo, serie, d->temporada, d->episodio)) {
       if (episodioExiste(corpo, serie, d->temporada + 1, 1)) {
@@ -344,19 +349,19 @@ static int enfeitar(CatItem *d, const char *tipo) {
         snprintf(d->imdb, sizeof d->imdb, "%s:%d:%d", serie, d->temporada, d->episodio);
       } else { free(corpo); return 0; }
     }
-    // O nome do episodio, para a legenda do card.
+    // The episode name, for the card caption.
     { char chave[48]; const char *v;
       snprintf(chave, sizeof chave, "\"id\":\"%s:%d:%d\"", serie, d->temporada, d->episodio);
       v = strstr(corpo, chave);
       if (v) { const char *ini = v; while (ini > corpo && *ini != '{') ini--;
                js_texto(ini, js_fim(ini), "name", d->nomeEpisodio, sizeof d->nomeEpisodio); } }
   }
-  // A DATA DE ESTREIA DO EPISODIO "A SEGUIR" (issue #127), do mesmo videos[]
-  // que acabou de confirmar que ele existe. E ela que separa o que ja foi ao ar
-  // do que ainda vai — a Ordenacao de Continuar assistindo (cwordem.h) poe os
-  // futuros no fim ou numa fileira propria. Vale para o Simkl tambem: o lote
-  // dele passa por aqui (simkl_continuar -> trakt_enfeitar_lote). Episodio sem
-  // `released` fica sem data, e sem data conta como exibido, como no web.
+  // THE AIR DATE OF THE "UP NEXT" EPISODE (issue #127), from the same videos[]
+  // that just confirmed it exists. It separates what has already aired
+  // from what is still to come — the Continue watching ordering (cwordem.h) puts
+  // the future ones at the end or in a row of their own. It applies to Simkl too: its
+  // batch passes through here (simkl_continuar -> trakt_enfeitar_lote). An episode without
+  // `released` has no date, and no date counts as aired, as on the web.
   if (d->progresso == 0 && d->temporada > 0 && d->episodio > 0 && !strcmp(tipo, "series")) {
     char chave[48], quando[40] = "";
     const char *v;
@@ -377,13 +382,13 @@ static int enfeitar(CatItem *d, const char *tipo) {
       printf("[trakt] estreia: %s fora do videos[] do Cinemeta; sem data\n", d->imdb);
     }
   }
-  // So completa buracos: nao trocar metahub por vazio se o Cinemeta omitir.
+  // Only fills gaps: don't swap metahub for empty if Cinemeta omits it.
   if (!d->poster[0])   js_texto(corpo, NULL, "poster", d->poster, sizeof d->poster);
   if (!d->backdrop[0]) js_texto(corpo, NULL, "background", d->backdrop, sizeof d->backdrop);
   if (!d->logo[0])     js_texto(corpo, NULL, "logo", d->logo, sizeof d->logo);
-  // Continuar assistindo SEM arte: ids sem "tt" (ou metahub sem o titulo).
-  // Com `tmdb_enrich_continue_watching`, o TMDB completa. Com tt o metahub
-  // ja preencheu; este bloco quase nao roda mais no caminho quente.
+  // Continue watching WITHOUT artwork: ids without "tt" (or metahub without the title).
+  // With `tmdb_enrich_continue_watching`, TMDB fills it in. With tt, metahub
+  // already filled it; this block almost never runs anymore on the hot path.
   if (ajustes_tmdb_cw() && (!d->backdrop[0] || !d->poster[0])) {
     const char *chave = desc_chave_tmdb();
     if (chave[0]) {
@@ -409,8 +414,8 @@ static int enfeitar(CatItem *d, const char *tipo) {
             if (!d->backdrop[0] &&
                 js_texto(c2, NULL, "backdrop_path", pp, sizeof pp) &&
                 pp[0] == '/')
-              // w1280 como no resto do app: w780 esticado para o hero de
-              // 1421 (ou 1920 em tela cheia) saia borrado — #54.
+              // w1280 as in the rest of the app: w780 stretched to the hero of
+              // 1421 (or 1920 in full screen) came out blurry — #54.
               snprintf(d->backdrop, sizeof d->backdrop,
                        "https://image.tmdb.org/t/p/w1280%s", pp);
             pp[0] = 0;
@@ -436,7 +441,7 @@ static int enfeitar(CatItem *d, const char *tipo) {
     if (!d->meta[0])
       snprintf(d->meta, sizeof d->meta, "%.20s%s%.20s", ano,
                (ano[0] && r[0]) ? "  \xc2\xb7  " : "", r);
-    // Minutos que faltam: Trakt da a %, Cinemeta a duracao.
+    // Minutes left: Trakt gives the %, Cinemeta the duration.
     if (d->restanteMin <= 0) {
       if (d->progresso > 0 && d->progresso < 100) {
         int total = atoi(r);
@@ -449,8 +454,8 @@ static int enfeitar(CatItem *d, const char *tipo) {
   if (!d->genero[0])
     snprintf(d->genero, sizeof d->genero, "%s",
              i18n(strcmp(tipo, "series") ? "Filme" : "Programa de TV"));
-  // A NOTA VEM DA RAIZ: em serie o meta tem videos[] embaixo, mas imdbRating
-  // so existe no objeto de fora (mesmo campo do catalogo). x10, issue #87.
+  // THE RATING COMES FROM THE ROOT: in a series the meta has videos[] below, but imdbRating
+  // only exists on the outer object (same field as the catalog). x10, issue #87.
   if (d->nota <= 0) {
     double nota = js_num(corpo, NULL, "imdbRating", 0.0);
     if (nota > 0.0) {
@@ -463,15 +468,15 @@ static int enfeitar(CatItem *d, const char *tipo) {
   return d->poster[0] != 0;
 }
 
-// ENFEITAR EM PARALELO.
+// ENFEITAR IN PARALLEL.
 //
-// Arte vem do metahub (sem GET). O Cinemeta so entra quando falta sinopse/
-// runtime/nota ou para validar "a seguir". Ate 8 GETs em paralelo no pior
-// caso; quem ja veio do Trakt `extended=full` pula tudo.
+// Artwork comes from metahub (no GET). Cinemeta only comes in when synopsis/
+// runtime/rating is missing or to validate "up next". Up to 8 GETs in parallel in the
+// worst case; whatever already came from Trakt `extended=full` skips everything.
 //
-// Cada `enfeitar` so escreve no seu proprio CatItem e nao toca estado
-// compartilhado, entao a paralelizacao e direta. A ordem do historico e
-// preservada porque cada fio escreve na posicao que ja era dele.
+// Each `enfeitar` only writes to its own CatItem and doesn't touch shared
+// state, so the parallelization is straightforward. The history order is
+// preserved because each thread writes to the position that was already its own.
 #define TK_FIOS 3
 
 typedef struct { CatItem *d; char tipo[8]; int ok; } TarefaEnf;
@@ -488,28 +493,28 @@ static void *fioEnfeitar(void *u) {
     meu = enfProx++;
     pthread_mutex_unlock(&enfTrava);
     { CatItem *d = enfTarefas[meu].d;
-      // Pronto = arte + sinopse. Arte so (metahub) ainda pode querer o
-      // Cinemeta para texto; `ok` 1 sobrevive a compactacao.
+      // Ready = artwork + synopsis. Artwork only (metahub) may still want
+      // Cinemeta for text; `ok` 1 survives compaction.
       if (d->poster[0] && d->backdrop[0] && d->sinopse[0]) enfTarefas[meu].ok = 1;
       else enfTarefas[meu].ok = enfeitar(d, enfTarefas[meu].tipo); }
   }
 }
 
-// ENFEITAR os n itens em TK_FIOS fios, e so entao compactar. Compacta quem
-// ficou sem poster (id sem tt / sem metahub) ou "a seguir" cujo episodio o
-// Cinemeta nao confirma — NAO compacta mais por falha generica do Cinemeta:
-// a arte ja veio do metahub.
+// ENFEITAR the n items in TK_FIOS threads, and only then compact. Compacts whoever
+// is left without a poster (id without tt / without metahub) or an "up next" whose episode
+// Cinemeta doesn't confirm — it NO LONGER compacts for a generic Cinemeta failure:
+// the artwork already came from metahub.
 //
-// Publico porque a fileira "Continuar assistindo" montada do progresso LOCAL
-// (descoberta.c, sem Trakt) precisa exatamente do mesmo enfeite: tem imdb,
-// tipo e porcentagem, e falta arte, sinopse e minutos restantes.
+// Public because the "Continuar assistindo" row built from LOCAL progress
+// (descoberta.c, without Trakt) needs exactly the same decoration: it has imdb,
+// type and percentage, and lacks artwork, synopsis and remaining minutes.
 int trakt_enfeitar_lote(CatItem *saida, int n) {
   int jaFeitos = 0, q0;
   if (n <= 0) return 0;
-  // QUEM JA TEM TUDO NAO VOLTA A REDE. O item vindo do Trakt com
-  // `?extended=full` chega com arte e sinopse (ver doBlocoTrakt); o item vindo
-  // do progresso LOCAL chega zerado — metahub cobre a arte sem Cinemeta, e o
-  // Cinemeta so e tentado para texto. Guarda por CONTEUDO, nao por origem.
+  // WHOEVER ALREADY HAS EVERYTHING DOESN'T GO BACK TO THE NETWORK. The item coming from Trakt with
+  // `?extended=full` arrives with artwork and synopsis (see doBlocoTrakt); the item from
+  // LOCAL progress arrives zeroed — metahub covers the artwork without Cinemeta, and
+  // Cinemeta is only tried for text. Guard by CONTENT, not by origin.
   for (q0 = 0; q0 < n; q0++)
     if (saida[q0].poster[0] && saida[q0].backdrop[0] && saida[q0].sinopse[0])
       jaFeitos++;
@@ -527,7 +532,7 @@ int trakt_enfeitar_lote(CatItem *saida, int n) {
     enfN = n; enfProx = 0;
     for (q = 0; q < TK_FIOS; q++)
       if (pthread_create(&fios[criados], NULL, fioEnfeitar, NULL) == 0) criados++;
-    if (!criados) fioEnfeitar(NULL);      // sem fios: em serie, mesmo resultado
+    if (!criados) fioEnfeitar(NULL);      // without threads: in a series, same result
     for (q = 0; q < criados; q++) pthread_join(fios[q], NULL);
 
     for (r = 0, w = 0; r < n; r++)
@@ -535,7 +540,7 @@ int trakt_enfeitar_lote(CatItem *saida, int n) {
     n = w;
     free(enfTarefas); enfTarefas = NULL; enfN = 0;
   } else {
-    // Sem memoria para a fila: em serie, no proprio fio.
+    // No memory for the queue: in a series, on the thread itself.
     int r, w;
     for (r = 0, w = 0; r < n; r++)
       if ((saida[r].poster[0] && saida[r].backdrop[0] && saida[r].sinopse[0]) ||
@@ -545,19 +550,19 @@ int trakt_enfeitar_lote(CatItem *saida, int n) {
   return n;
 }
 
-// OS IDS DOS REGISTROS DE PLAYBACK da ultima leitura, para poder APAGAR.
-// Preenchida em trakt_continuar; consumida por trakt_playback_remover. Cabe a
-// mesma quantidade que a fileira mostra com folga.
+// THE IDS OF THE PLAYBACK RECORDS from the last read, so they can be DELETED.
+// Filled in trakt_continuar; consumed by trakt_playback_remover. It holds the
+// same amount the row shows, with room to spare.
 #define TK_PLAY_MAX 64
 static struct { char chave[28]; long long id; } play[TK_PLAY_MAX];   // nPlay: ver trakt_esquecer
 
-// Remove o item da barra de retomada do Trakt. `imdb` e a chave COMPOSTA, do
-// mesmo jeito que trakt_continuar a montou ("tt123:2:8" em serie, "tt123" em
-// filme) — que e exatamente o que CatItem.imdb carrega num item da fileira.
+// Removes the item from Trakt's resume bar. `imdb` is the COMPOSITE key, the
+// same way trakt_continuar built it ("tt123:2:8" for a series, "tt123" for a
+// movie) — which is exactly what CatItem.imdb carries in a row item.
 //
-// Devolve 0 quando nao ha o que apagar: Trakt desligado, ou id desconhecido
-// porque a fileira veio do progresso da CONTA e nao do Trakt. Nao e erro; o
-// chamador tem a sua propria remocao a fazer de qualquer jeito.
+// Returns 0 when there is nothing to delete: Trakt disabled, or unknown id
+// because the row came from the ACCOUNT's progress and not from Trakt. It is not an error; the
+// caller has its own removal to do anyway.
 int trakt_playback_remover(const char *imdb) {
   const char *cab[4];
   char aut[200], chaveCab[140], url[96];
@@ -585,30 +590,30 @@ int trakt_playback_remover(const char *imdb) {
   printf("[trakt] playback remover %s (id %lld) -> %s (HTTP %d)\n",
          imdb, id, ok ? "ok" : "falhou", st);
   fflush(stdout);
-  // SO ESQUECE O ID SE O SERVIDOR ACEITOU. Apagar a linha da tabela num 5xx
-  // faria a segunda tentativa dizer "sem id" e a pessoa nunca mais conseguiria
-  // remover aquele item sem reabrir o app.
+  // ONLY FORGET THE ID IF THE SERVER ACCEPTED. Deleting the table row on a 5xx
+  // would make the second attempt say "no id" and the person could never again
+  // remove that item without reopening the app.
   if (ok)
     for (i = 0; i < nPlay; i++)
       if (!strcmp(play[i].chave, imdb)) { play[i].chave[0] = 0; break; }
   return ok;
 }
 
-// MARCA OU DESMARCA UM LOTE DE EPISODIOS NO TRAKT.
+// MARKS OR UNMARKS A BATCH OF EPISODES ON TRAKT.
 //
-// Um POST, nao um por episodio: /sync/history e /sync/history/remove aceitam
-// shows[{ids:{imdb}, seasons:[{number, episodes:[{number}]}]}], e e essa forma
-// que torna "ate aqui" e "a temporada inteira" uma requisicao so. Marcar 20
-// episodios um a um seriam 20 viagens e 20 chances de terminar pela metade.
+// One POST, not one per episode: /sync/history and /sync/history/remove accept
+// shows[{ids:{imdb}, seasons:[{number, episodes:[{number}]}]}], and it is this shape
+// that makes "up to here" and "the whole season" a single request. Marking 20
+// episodes one by one would be 20 round trips and 20 chances of ending halfway.
 //
-// SINCRONO, no fio de quem chamou. A tela ja aplicou o efeito local antes de
-// chegar aqui (vistoep_marcar_lote), entao o que se espera aqui e a
-// confirmacao, nao o desenho. Quem chamar do fio de desenho tem de mandar para
-// um fio proprio — hoje o unico chamador vem de episodios.c por app.c.
+// SYNCHRONOUS, on the caller's thread. The screen already applied the local effect before
+// getting here (vistoep_marcar_lote), so what is awaited here is the
+// confirmation, not the drawing. Whoever calls from the drawing thread must hand it off to
+// its own thread — today the only caller comes from episodios.c via app.c.
 //
-// O lote chega ORDENADO por temporada, mas nao se assume isso: o laco agrupa
-// procurando cada temporada uma vez, que para os poucos episodios de um gesto
-// custa menos que ordenar.
+// The batch arrives ORDERED by season, but that isn't assumed: the loop groups
+// by looking up each season once, which for the few episodes of one gesture
+// costs less than sorting.
 int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
                            int visto) {
   const char *cab[4];
@@ -616,8 +621,8 @@ int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
   Jsw w;
   char *r;
   int i, j, st = 0, ok;
-  // 256 e nao 64: o lote da temporada agora vem do catalogo tambem (visto.c),
-  // e temporada de anime passa de 64 — com 64 o resto era cortado calado.
+  // 256 and not 64: the season batch now comes from the catalog too (visto.c),
+  // and an anime season exceeds 64 — with 64 the rest was silently cut off.
   char feita[256];
   if (!ligado || !imdb || imdb[0] != 't' || !pares || qtd < 1) return 0;
   if (qtd > (int)sizeof feita) qtd = (int)sizeof feita;
@@ -676,11 +681,11 @@ int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
   return ok;
 }
 
-// A barra de retomada vem de /sync/playback e nao informa se o titulo foi
-// marcado como assistido. Consultamos o historico real uma vez no mesmo ciclo
-// de descoberta para que a modal nao trate progresso alto como prova de visto.
-// Para series, registros com `episode` sao deliberadamente ignorados: ter
-// visto um episodio nao significa ter marcado a serie inteira como assistida.
+// The resume bar comes from /sync/playback and doesn't say whether the title was
+// marked as watched. We query the real history once in the same discovery
+// cycle so the modal doesn't treat high progress as proof of having watched.
+// For series, records with `episode` are deliberately ignored: having
+// watched one episode doesn't mean the whole series was marked as watched.
 static void carregarHistoricoReal(const char *const *cab) {
   char *corpo = rede_baixar_com("https://api.trakt.tv/sync/history?limit=100&extended=full", 25, cab);
   const char *p;
@@ -697,9 +702,9 @@ static void carregarHistoricoReal(const char *const *cab) {
     f = js_fim(p);
     { const char *ep = strstr(p, "\"episode\"");
       if (ep && ep < f) {
-        // EPISODIO: nao marca a serie como vista (ver acima), mas anota o
-        // ultimo visto de cada serie. O historico vem do mais recente para o
-        // mais antigo, entao a primeira ocorrencia de cada serie e a ultima.
+        // EPISODE: doesn't mark the series as watched (see above), but notes the
+        // last watched of each series. The history comes from most recent to
+        // oldest, so the first occurrence of each series is the last.
         const char *sh = strstr(p, "\"show\"");
         char id[24] = "";
         if (sh && sh < f) js_texto(sh, js_fim(strchr(sh, '{')), "imdb", id, sizeof id);
@@ -752,7 +757,7 @@ int trakt_continuar(CatItem *saida, int max) {
   nPlay = 0;
   corpo = rede_baixar_com("https://api.trakt.tv/sync/playback?extended=full", 25, cab);
   if (!corpo) { printf("[trakt] sem resposta\n"); return 0; }
-  // O corpo e um array na raiz; js_array procura por chave, entao anda-se a mao.
+  // The body is an array at the root; js_array searches by key, so we walk it by hand.
   p = strchr(corpo, '[');
   p = p ? p + 1 : NULL;
   while (p && *p && n < max) {
@@ -767,16 +772,16 @@ int trakt_continuar(CatItem *saida, int max) {
       char imdb[24] = "";
       memset(d, 0, sizeof *d);
       d->progresso = (int)js_num(p, f, "progress", 0.0);
-      // QUANDO foi pausado. E o unico dado desta resposta que permite comparar
-      // um item do Trakt com um do progresso da conta Nuvio: sem ele a fileira
-      // "Continuar assistindo" tinha de chutar a ordem entre as duas fontes.
-      // Ver retomadoMs em catalogo.h e montarContinuar em descoberta.c.
+      // WHEN it was paused. It is the only datum in this response that allows comparing
+      // a Trakt item with one from the Nuvio account's progress: without it the
+      // "Continuar assistindo" row had to guess the order between the two sources.
+      // See retomadoMs in catalogo.h and montarContinuar in descoberta.c.
       { char quando[40];
         if (js_texto(p, f, "paused_at", quando, sizeof quando))
           d->retomadoMs = js_ms_iso(quando); }
-      // O bloco "movie"/"show" tem o titulo e os ids; o "episode" traz
-      // temporada e numero. Procurar "imdb" na faixa inteira pegaria o do
-      // episodio, que os addons tambem aceitam mas nao identifica a obra.
+      // The "movie"/"show" block has the title and ids; the "episode" brings
+      // season and number. Searching for "imdb" in the whole span would pick the
+      // episode's, which the addons also accept but which doesn't identify the work.
       { const char *bloco = strstr(p, serie ? "\"show\"" : "\"movie\"");
         if (bloco && bloco < f) {
           const char *fb = js_fim(strchr(bloco, '{'));
@@ -787,7 +792,7 @@ int trakt_continuar(CatItem *saida, int max) {
         const char *fe = js_fim(strchr(ep, '{'));
         d->temporada = (int)js_num(ep, fe, "season", 0);
         d->episodio  = (int)js_num(ep, fe, "number", 0);
-        (void)fe; // o nome do episodio vem do addon de metadados
+        (void)fe; // the episode name comes from the metadata addon
         snprintf(d->imdb, sizeof d->imdb, "%s:%d:%d", imdb,
                  d->temporada ? d->temporada : 1, d->episodio ? d->episodio : 1);
         snprintf(d->tipo, sizeof d->tipo, "series");
@@ -795,21 +800,21 @@ int trakt_continuar(CatItem *saida, int max) {
         snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
         snprintf(d->tipo, sizeof d->tipo, "movie");
       }
-      // O ID DO REGISTRO DE PLAYBACK, guardado aqui e em lugar nenhum mais.
+      // THE PLAYBACK RECORD ID, kept here and nowhere else.
       //
-      // O Trakt remove um item da barra de retomada por DELETE
-      // /sync/playback/<id>, e esse <id> e do REGISTRO — nao do titulo, nao do
-      // IMDb. Sem guarda-lo na leitura nao ha como apaga-lo depois, e era essa
-      // a metade que faltava do issue #22: "seleciono remover, o prompt some e
-      // nada e removido". O local era apagado; o do Trakt voltava no ciclo
-      // seguinte.
+      // Trakt removes an item from the resume bar by DELETE
+      // /sync/playback/<id>, and this <id> is the RECORD's — not the title's, not
+      // the IMDb's. Without keeping it on read there's no way to delete it later, and that was
+      // the missing half of issue #22: "I select remove, the prompt disappears and
+      // nothing is removed". The local one was deleted; the Trakt one came back in the next
+      // cycle.
       //
-      // TABELA LATERAL, e nao um campo em CatItem: sizeof(CatItem) faz parte do
-      // cabecalho do cache em disco (catalogo.c), e crescer a struct invalida
-      // todo cache de Home ja gravado.
+      // SIDE TABLE, and not a field in CatItem: sizeof(CatItem) is part of the
+      // disk cache header (catalogo.c), and growing the struct invalidates
+      // every Home cache already saved.
       //
-      // O "id" do topo do objeto e o do registro; os blocos aninhados trazem
-      // "ids" (plural), que nao casa com a busca por "id".
+      // The "id" at the top of the object is the record's; the nested blocks bring
+      // "ids" (plural), which doesn't match the search for "id".
       if (nPlay < TK_PLAY_MAX) {
         double pid = js_num(p, f, "id", 0.0);
         if (pid > 0.0) {
@@ -818,8 +823,8 @@ int trakt_continuar(CatItem *saida, int max) {
           nPlay++;
         }
       }
-      // O progresso e o IMDb bastam aqui. A arte, o titulo e a sinopse so
-      // entram depois da resposta do addon de metadados da conta.
+      // Progress and IMDb are enough here. Artwork, title and synopsis only
+      // come in after the response from the account's metadata addon.
       n++;
     }
     p = js_prox(f);
@@ -827,9 +832,9 @@ int trakt_continuar(CatItem *saida, int max) {
   free(corpo);
   carregarHistoricoReal(cab);
   printf("[trakt] historico: %d serie(s) com ultimo episodio visto\n", nUlt);
-  // "A SEGUIR": serie cujo ultimo episodio visto terminou e que nao esta
-  // pausada em nada. Entra com progresso 0 no episodio seguinte; os metadados
-  // do addon sao resolvidos antes de publicar o card. Ver ult[].
+  // "UP NEXT": a series whose last watched episode ended and which isn't
+  // paused anywhere. Enters with progress 0 on the following episode; the addon
+  // metadata is resolved before publishing the card. See ult[].
   nProxIds = 0;
   { int u;
     for (u = 0; u < nUlt; u++) {
@@ -840,10 +845,10 @@ int trakt_continuar(CatItem *saida, int max) {
         if (!strncmp(saida[k].imdb, ult[u].imdb, L) &&
             (saida[k].imdb[L] == 0 || saida[k].imdb[L] == ':')) { ja = 1; break; }
       if (ja) continue;
-      // LISTA CHEIA: o "a seguir" entra no lugar do item mais antigo se for
-      // mais novo que ele. Sem isto, com `max` pausados a fileira nunca
-      // mostrava um "a seguir", por mais recente que fosse (medido: 12 de 12
-      // pausados, 25 series no historico, zero "a seguir").
+      // FULL LIST: the "up next" takes the place of the oldest item if it is
+      // newer than it. Without this, with `max` paused items the row never
+      // showed an "up next", however recent it was (measured: 12 of 12
+      // paused, 25 series in the history, zero "up next").
       if (n < max) alvo = n++;
       else {
         int vel = 0;
@@ -864,31 +869,31 @@ int trakt_continuar(CatItem *saida, int max) {
         printf("[trakt] a seguir: %s (ultimo visto T%dE%d, %lld)\n", d->imdb, ult[u].temporada, ult[u].episodio, ult[u].quandoMs);
       }
     } }
-  // MAIS RECENTE PRIMEIRO, pausado ou "a seguir" — e a ordem em que a fileira
-  // corta quando ha mais itens que lugares. Insercao: n <= CONT_MAX.
+  // MOST RECENT FIRST, paused or "up next" — which is the order in which the row cuts off when there are
+  // more items than slots. Insertion: n <= CONT_MAX.
   { int a, b;
     for (a = 1; a < n; a++) {
       CatItem t = saida[a];
       for (b = a - 1; b >= 0 && saida[b].retomadoMs < t.retomadoMs; b--) saida[b + 1] = saida[b];
       saida[b + 1] = t;
     } }
-  // O MAPA DE EPISODIOS VISTOS NAO SAI DAQUI. Ele e buscado por SERIE, em
-  // extras.c, quando a lista de episodios daquele titulo abre — e de la
-  // alimenta vistoep.h. Uma tentativa anterior usou /sync/watched/shows, que a
-  // documentacao descreve como o mapa completo por temporada; MEDIDO na TV com
-  // 75 series, ela devolveu 90675 bytes com ZERO ocorrencias de "seasons" e
-  // "number", mesmo com ?extended=full. Nao retentar sem medicao nova.
+  // THE MAP OF WATCHED EPISODES DOES NOT COME FROM HERE. It is fetched per SERIES, in
+  // extras.c, when that title's episode list opens — and from there it
+  // feeds vistoep.h. A previous attempt used /sync/watched/shows, which the
+  // documentation describes as the complete map by season; MEASURED on the TV with
+  // 75 series, it returned 90675 bytes with ZERO occurrences of "seasons" and
+  // "number", even with ?extended=full. Don't retry without a new measurement.
 
-  // Continuar assistindo usa apenas o /meta do addon do perfil. O acabamento
-  // antigo consultava Cinemeta e publicava ingles antes de o addon responder.
+  // Continue watching uses only the profile addon's /meta. The old decoration
+  // queried Cinemeta and published English before the addon responded.
 
   printf("[trakt] %d em andamento\n", n);
   fflush(stdout);
   return n;
 }
 
-// Alguns clientes recebem 401 apenas no feed agregado. O grafo e o
-// historico publico dos perfis continuam acessiveis com a mesma credencial.
+// Some clients get 401 only on the aggregated feed. The graph and the
+// profiles' public history remain accessible with the same credential.
 static char *socialPorSeguidos(const char *const *cab, int max) {
   char *lista=rede_baixar_com("https://api.trakt.tv/users/me/following?extended=full",10,cab);
   if(!lista)return NULL;
@@ -923,7 +928,7 @@ static char *socialPorSeguidos(const char *const *cab, int max) {
   return out;
 }
 
-// Zerada por trakt_definir: credencial nova pode ter o escopo que faltava.
+// Reset by trakt_definir: a new credential may have the scope that was missing.
 static volatile int socialSemFeed;
 void trakt_social_reavaliar(void) { socialSemFeed = 0; }
 
@@ -932,10 +937,10 @@ int trakt_social(CatItem *saida, int max) {
   char aut[200], chave[140], *corpo;
   const char *p;
   int n = 0;
-  // O FEED AGREGADO NAO EXISTE PARA ESTA CONTA, e isso nao muda no meio da
-  // sessao. MEDIDO na LG: os dois /activities respondem 401 sempre, e o app
-  // pagava os dois em TODO ciclo da home antes de cair no fallback. Um token
-  // novo (trakt_definir) zera a marca, porque ai a resposta pode mudar.
+  // THE AGGREGATED FEED DOES NOT EXIST FOR THIS ACCOUNT, and that doesn't change mid-
+  // session. MEASURED on the LG: both /activities always answer 401, and the app
+  // paid for both on EVERY home cycle before falling back. A new token
+  // (trakt_definir) clears the flag, because then the response may change.
   if (!ligado || max < 1) return 0;
   if (!trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave)) return 0;
   corpo = NULL;
@@ -943,9 +948,9 @@ int trakt_social(CatItem *saida, int max) {
     corpo = rede_baixar_com(
       "https://api.trakt.tv/users/me/friends/activities?extended=full&page=1&limit=12",
       20, cab);
-    // Contas sem o escopo social novo podem receber 401 no grafo `friends`,
-    // embora o token continue valido para historico. `following` e o fallback
-    // honesto: ainda sao pessoas escolhidas pelo dono, nunca atividade global.
+    // Accounts without the new social scope may get 401 on the `friends` graph,
+    // although the token remains valid for history. `following` is the honest
+    // fallback: still people chosen by the owner, never global activity.
     if (!corpo) corpo = rede_baixar_com(
       "https://api.trakt.tv/users/me/following/activities?extended=full&page=1&limit=12",
       20, cab);
@@ -999,10 +1004,10 @@ int trakt_social(CatItem *saida, int max) {
         d->temporada = (int)js_num(be, fe, "season", 0);
         d->episodio = (int)js_num(be, fe, "number", 0);
         js_texto(be, fe, "title", d->nomeEpisodio, sizeof d->nomeEpisodio);
-        // i18n aqui, num fio de trabalho: e seguro. A tabela e const e
-        // idioma_registrar sai na primeira linha quando NUVIO_TEXTO_DUMP nao
-        // esta ligado. O rotulo fica GUARDADO no item, entao trocar o idioma
-        // exige remontar — e ajustes.c ja chama desc_repetir() nessa troca.
+        // i18n here, on a worker thread: it is safe. The table is const and
+        // idioma_registrar returns on the first line when NUVIO_TEXTO_DUMP is not
+        // on. The label is KEPT in the item, so changing the language
+        // requires a rebuild — and ajustes.c already calls desc_repetir() on that change.
         snprintf(d->direcao, sizeof d->direcao, i18n("T%dE%d%s%s"), d->temporada,
                  d->episodio, d->nomeEpisodio[0] ? "  \xc2\xb7  " : "",
                  d->nomeEpisodio);
@@ -1021,8 +1026,8 @@ int trakt_social(CatItem *saida, int max) {
     p = js_prox(f);
   }
   free(corpo);
-  // O feed ja vem ordenado do mais recente. A arte e resolvida em paralelo,
-  // com o mesmo limite de tres conexoes usado pelo Continue Assistindo.
+  // The feed already comes ordered from most recent. Artwork is resolved in parallel,
+  // with the same three-connection limit used by Continue Assistindo.
   if (n > 0) {
     TarefaEnf *tarefasSoc = calloc((size_t)n, sizeof *tarefasSoc);
     if (tarefasSoc) {
@@ -1036,7 +1041,7 @@ int trakt_social(CatItem *saida, int max) {
         if (pthread_create(&fios[criados], NULL, fioEnfeitar, NULL) == 0) criados++;
       if (!criados) fioEnfeitar(NULL);
       for (q = 0; q < criados; q++) pthread_join(fios[q], NULL);
-      // Arte indisponivel nao pode apagar uma pessoa real do feed.
+      // Unavailable artwork can't erase a real person from the feed.
       free(tarefasSoc); enfTarefas = NULL; enfN = 0;
     }
   }
@@ -1084,18 +1089,18 @@ int trakt_perfil(PerfilDados *d) {
   memset(d,0,sizeof *d);
   if (!trakt_cabecalhos(cab,aut,sizeof aut,chave,sizeof chave)) return 0;
   static const char *meses[]={"Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"};
-  // O MES PASSA PELA TABELA AQUI, na composicao: "Setembro 2026" e uma string
-  // montada, e a traducao de text.c casa a string inteira — ela nunca acharia
-  // chave para isso. A foto 06-profile.png mostrava "Setembro 2026" no meio de
-  // uma tela em ingles.
+  // THE MONTH GOES THROUGH THE TABLE HERE, at composition: "Setembro 2026" is a built
+  // string, and text.c's translation matches the whole string — it would never find
+  // a key for it. The photo 06-profile.png showed "Setembro 2026" in the middle of
+  // an English screen.
   snprintf(d->periodo,sizeof d->periodo,"%s %d",i18n(meses[tmv.tm_mon]),tmv.tm_year+1900);
   struct tm primeiro=tmv;
   primeiro.tm_mday=1;primeiro.tm_hour=primeiro.tm_min=primeiro.tm_sec=0;primeiro.tm_isdst=-1;
   time_t limite=mktime(&primeiro);struct tm utc;
   gmtime_r(&limite,&utc);
   strftime(inicio,sizeof inicio,"%Y-%m-%dT%H%%3A%M%%3A%SZ",&utc);
-  // Perfil e avatar. O avatar pode ser WebP no Trakt novo; o renderer so o
-  // pede se o firmware aceitar, e a tela continua completa sem ele.
+  // Profile and avatar. The avatar may be WebP on the new Trakt; the renderer only
+  // requests it if the firmware accepts it, and the screen remains complete without it.
   corpo=rede_baixar_com("https://api.trakt.tv/users/settings?extended=full",15,cab);
   if(corpo){ const char *u=strstr(corpo,"\"user\""); const char *fu=u?js_fim(strchr(u,'{')):NULL;
     if(u&&fu){js_texto(u,fu,"name",d->nome,sizeof d->nome);js_texto(u,fu,"username",d->usuario,sizeof d->usuario);
@@ -1153,10 +1158,10 @@ int trakt_perfil(PerfilDados *d) {
   d->nDias=diasNoMes;
   {struct tm primeiro=tmv;primeiro.tm_mday=1;mktime(&primeiro);d->primeiroDiaSemana=primeiro.tm_wday;}
   for(int i=0;i<d->nDias;i++)if(d->atividade[i])d->diasAtivosMes++;
-  // Um recorte mensal nao comprova a atividade anual.
+  // A monthly slice doesn't prove annual activity.
   d->diasAtivosAno=0;
   for(int i=tmv.tm_mday-1;i>=0&&i<d->nDias;i--){if(!d->atividade[i])break;d->streakAtual++;}
-  // Ordena destaques e generos por volume para a leitura visual ser honesta.
+  // Sorts highlights and genres by volume so the visual reading is honest.
   for(int i=0;i<d->nDestaques;i++)for(int j=i+1;j<d->nDestaques;j++)if(d->destaques[j].plays>d->destaques[i].plays){PerfilDestaque x=d->destaques[i];d->destaques[i]=d->destaques[j];d->destaques[j]=x;}
   for(int i=0;i<d->nGeneros;i++)for(int j=i+1;j<d->nGeneros;j++)if(d->generos[j].quantidade>d->generos[i].quantidade){PerfilGenero x=d->generos[i];d->generos[i]=d->generos[j];d->generos[j]=x;}
   printf("[trakt] perfil: %d plays, %d min, %d destaques\n",d->plays,d->minutos,d->nDestaques);fflush(stdout);
@@ -1173,8 +1178,8 @@ int trakt_lista(const char *qual, CatItem *saida, int max) {
   snprintf(chave, sizeof chave, "trakt-api-key: %s", cliente);
   cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = chave; cab[3] = NULL;
 
-  // Filmes e series vem em endpoints separados; misturar as duas listas na
-  // mesma fileira e o que o dono ve como "Minha Lista".
+  // Movies and series come from separate endpoints; mixing the two lists in the
+  // same row is what the owner sees as "Minha Lista".
   for (passo = 0; passo < 2 && n < max; passo++) {
     const char *tipo = passo ? "shows" : "movies";
     snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s", qual, tipo);
@@ -1202,8 +1207,8 @@ int trakt_lista(const char *qual, CatItem *saida, int max) {
           snprintf(d->tipo, sizeof d->tipo, "%s", passo ? "series" : "movie");
           if (!strcmp(qual, "watchlist")) d->naLista = 1;
           else                            d->naColecao = 1;
-          // Arte SEM consultar: metahub deterministico pelo IMDb (ver
-          // artemetahub.h). Uma consulta por item limitava a lista a dez.
+          // Artwork WITHOUT querying: deterministic metahub by IMDb (see
+          // artemetahub.h). One query per item limited the list to ten.
           arte_metahub_preencher(d);
           snprintf(d->genero, sizeof d->genero, "%s",
                    i18n(passo ? "Programa de TV" : "Filme"));
@@ -1246,8 +1251,8 @@ static void *enviarMarca(void *u) {
   snprintf(chave, sizeof chave, "trakt-api-key: %s", cliente);
   cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = chave; cab[3] = NULL;
 
-  // Pause preserva o ponto; stop registra a conclusao. Mantemos o limiar
-  // conservador de 90% deste cliente. Pause sozinho nunca conclui o episodio.
+  // Pause preserves the position; stop records completion. We keep this client's
+  // conservative 90% threshold. Pause alone never completes the episode.
   if (t > 0 && e > 0)
     snprintf(corpo, sizeof corpo,
              "{\"show\":{\"ids\":{\"imdb\":\"%s\"}},"
@@ -1276,16 +1281,16 @@ void trakt_marcar(const char *imdb, double posSeg, double durSeg) {
   else pthread_detach(fioMarca);
 }
 
-// --- WATCHLIST: escrever e ler ------------------------------------------------
+// --- WATCHLIST: write and read ------------------------------------------------
 //
-// O botao "+" da tela de titulo so mexia num vetor local (biblioteca.c), entao
-// a lista do dono nos outros aparelhos nunca soube. Agora ele fala com o Trakt,
-// que ja e a fonte de verdade do resto do app.
+// The "+" button on the title screen only touched a local vector (biblioteca.c), so
+// the owner's list on other devices never knew. Now it talks to Trakt,
+// which is already the source of truth for the rest of the app.
 //
-// O ESTADO tambem importa: sem ler de volta, o botao mostrava "+" mesmo para um
-// titulo que ja estava na lista, e um segundo toque adicionaria de novo.
-// ci->naLista ja e preenchido por trakt_lista na descoberta; o que faltava era
-// manter esse campo em dia depois de uma escrita nossa.
+// THE STATE matters too: without reading it back, the button showed "+" even for a
+// title that was already on the list, and a second tap would add it again.
+// ci->naLista is already filled in by trakt_lista during discovery; what was missing was
+// keeping that field up to date after a write of ours.
 static char alvoLista[24];
 static char alvoListaTipo[8];
 static int  alvoAdicionar, fioListaVivo;
@@ -1308,8 +1313,8 @@ static void *enviarLista(void *u) {
     pthread_mutex_lock(&travaLista); fioListaVivo = 0; pthread_mutex_unlock(&travaLista);
     return NULL;
   }
-  // O tipo faz parte da intencao: mandar filme e serie juntos deixa a API
-  // resolver o IMDb no escopo errado e torna a confirmacao ambigua.
+  // The type is part of the intent: sending movie and series together lets the API
+  // resolve the IMDb in the wrong scope and makes the confirmation ambiguous.
   if (!strcmp(tipoItemBuf, "series"))
     snprintf(corpo, sizeof corpo, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
   else
@@ -1328,16 +1333,16 @@ static void *enviarLista(void *u) {
   return NULL;
 }
 
-// --- marcar/desmarcar como ASSISTIDO -----------------------------------------
+// --- mark/unmark as WATCHED -----------------------------------------
 //
-// Endpoint DIFERENTE do trakt_marcar: aquele e /scrobble/pause ("parei aqui"),
-// que o player usa ao sair. Este e /sync/history ("assisti"), que e o que o
-// botao do olho quer dizer.
+// A DIFFERENT endpoint from trakt_marcar: that one is /scrobble/pause ("I stopped here"),
+// which the player uses on exit. This one is /sync/history ("I watched"), which is what the
+// eye button means.
 //
-// Nao dava para reaproveitar trakt_marcar: ele guarda `durSeg <= 1.0 -> return`
-// para nao mandar scrobble com duracao invalida, e o chamador do olho passava
-// exatamente dur=1.0 — a funcao voltava na primeira linha e NADA era enviado. O
-// botao parecia funcionar (o espelho local mudava) e o Trakt nunca sabia.
+// trakt_marcar couldn't be reused: it has a `durSeg <= 1.0 -> return` guard
+// to avoid sending a scrobble with an invalid duration, and the eye's caller passed
+// exactly dur=1.0 — the function returned on the first line and NOTHING was sent. The
+// button seemed to work (the local mirror changed) and Trakt never knew.
 static pthread_t fioHist;
 static int       fioHistVivo, histAdicionar;
 static char      alvoHist[24];
@@ -1360,8 +1365,8 @@ static void *enviarHistorico(void *u) {
     pthread_mutex_lock(&travaHistorico); fioHistVivo = 0; pthread_mutex_unlock(&travaHistorico);
     return NULL;
   }
-  // O escopo do comando e explicito. Para serie, o alvo e o show, nao um
-  // episodio derivado de progresso e nem um segundo vetor de tipo oposto.
+  // The command's scope is explicit. For a series, the target is the show, not an
+  // episode derived from progress nor a second vector of the opposite type.
   if (!strcmp(tipoItemBuf, "series"))
     snprintf(corpo, sizeof corpo, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
   else
@@ -1383,10 +1388,10 @@ static void *enviarHistorico(void *u) {
 
 int trakt_assistido_tipo(const char *imdb, const char *tipo, int marcar) {
   const char *dp;
-  // TODA RECUSA FALA. As duas saidas daqui eram MUDAS, e o relato do dono foi
-  // exatamente "clico e nao aparece nada no log" — sem uma linha nao ha como
-  // separar "o Trakt esta desligado" de "ja ha um pedido no ar" de "o pedido
-  // saiu e o servidor recusou". Silencio nao se diagnostica.
+  // EVERY REFUSAL SPEAKS. Both exits here were SILENT, and the owner's report was
+  // exactly "I click and nothing shows up in the log" — without a line there's no way to
+  // tell "Trakt is disabled" from "there's already a request in flight" from "the request
+  // went out and the server refused". Silence can't be diagnosed.
   if (!ligado || !imdb || imdb[0] != 't') {
     printf("[trakt] historico recusado: %s (id=%s)\n",
            !ligado ? "Trakt desligado" : "id invalido", imdb ? imdb : "(nulo)");
@@ -1397,16 +1402,16 @@ int trakt_assistido_tipo(const char *imdb, const char *tipo, int marcar) {
   pthread_mutex_lock(&travaHistorico);
   if (fioHistVivo) {
     pthread_mutex_unlock(&travaHistorico);
-    // ESTA E A SAIDA QUE MAIS ENGANA: o pedido anterior ainda esta no ar (ate
-    // 20 s de timeout), a funcao devolve 0 e o modal mostra falha sem que nada
-    // tenha sido tentado. Agora ela DIZ, e escreve o estado — sem isso o modal
-    // ficava com a mesma cara de "nao fez nada" que uma recusa do servidor.
+    // THIS IS THE EXIT THAT MISLEADS THE MOST: the previous request is still in flight (up to
+    // 20 s of timeout), the function returns 0 and the modal shows failure though nothing
+    // was attempted. Now it SAYS so, and writes the state — without this the modal
+    // had the same "did nothing" look as a server refusal.
     printf("[trakt] historico ocupado: ja ha um pedido no ar, %s ignorado\n", imdb);
     fflush(stdout);
     estadoEscrever(&historicoEstado, TK_OP_FALHA);
     return 0;
   }
-  // "tt123:2:5" (episodio) vira "tt123": o historico e do TITULO.
+  // "tt123:2:5" (episode) becomes "tt123": the history is of the TITLE.
   dp = strchr(imdb, ':');
   { size_t k = dp ? (size_t)(dp - imdb) : strlen(imdb);
     if (k >= sizeof alvoHist) k = sizeof alvoHist - 1;

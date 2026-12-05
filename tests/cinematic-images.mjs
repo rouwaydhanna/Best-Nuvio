@@ -1,20 +1,20 @@
-// A arte cinematografica e GERADA, nao desenhada aqui. Este teste existe para
-// impedir uma coisa so: que alguem substitua uma imagem aprovada por uma
-// aproximacao feita a mao e ninguem perceba.
+// The cinematic art is GENERATED, not drawn here. This test exists to prevent
+// one thing only: someone replacing an approved image with a hand-made
+// approximation and nobody noticing.
 //
-// A arte ENVIADA no pacote e JPEG (o PNG custava 145 MB). O PNG original de
-// cada par continua no diretorio de geracao, e e ele que carrega a prova: o
-// registro guarda o sha256 do PNG de origem E o do JPEG derivado. Conferir so
-// o JPEG nao provaria nada, porque quem substituisse a arte tambem gravaria o
-// hash novo.
+// The art SHIPPED in the package is JPEG (the PNG cost 145 MB). Each pair's
+// original PNG stays in the generation directory, and it is what carries the
+// proof: the registry stores the sha256 of the source PNG AND of the derived
+// JPEG. Checking only the JPEG would prove nothing, because whoever replaced
+// the art would also write the new hash.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
 const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
-// Dimensoes de JPEG: varrer os marcadores ate um SOF. Nao ha offset fixo como
-// no PNG — segmentos de metadado (EXIF, quantizacao) vem antes e variam.
+// JPEG dimensions: scan the markers up to a SOF. There's no fixed offset as in
+// PNG — metadata segments (EXIF, quantization) come before and vary.
 function jpegDims(buf) {
   let i = 2;
   while (i < buf.length) {
@@ -40,11 +40,11 @@ for (const j of jobs) {
   const r = records.findLast(r => r.id === j.id && r.variant === j.variant);
   assert.ok(r, `Sem proveniencia de geracao: ${j.output}`);
 
-  // O JPEG do pacote confere com o registro...
+  // The package's JPEG matches the registry...
   assert.equal(sha(j.output), r.sha256Jpeg, 'Nao substituir a arte gerada por aproximacoes');
-  // ...e o registro confere com o PNG original, que este repo nao carrega.
-  // Sem esta linha o teste so provaria que o arquivo nao mudou desde o ultimo
-  // `git add`, o que nao e a pergunta.
+  // ...and the registry matches the original PNG, which this repo doesn't carry.
+  // Without this line the test would only prove the file hasn't changed since
+  // the last `git add`, which isn't the question.
   if (fs.existsSync(r.source)) assert.equal(sha(r.source), r.sha256, `Original divergiu: ${r.source}`);
 
   assert.ok(!hashes.has(r.sha256Jpeg), 'Home e detalhe usam artes distintas');

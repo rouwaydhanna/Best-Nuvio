@@ -1,22 +1,22 @@
-// CAPTURAS DA TELA DE PERFIL E STATS, sem rede e sem conta do Trakt.
+// CAPTURES OF THE PROFILE AND STATS SCREEN, no network and no Trakt account.
 //
-// Existe pelo mesmo motivo de tests/perfilsel_visual.c: interface de TV nao se
-// revisa lendo codigo. A tela e olhada a 3 m, e colisao de texto, cinza sobre
-// cinza e foco que nao se acha sao invisiveis numa leitura do fonte — foi assim
-// que o aviso do topo ficou desenhado DUAS vezes e que o numeral do streak
-// passou por cima da legenda dele.
+// It exists for the same reason as tests/perfilsel_visual.c: TV interface is not
+// reviewed by reading code. The screen is looked at from 3 m, and text collisions,
+// gray on gray and focus that cannot be found are invisible when reading the source — that is how
+// the top notice ended up drawn TWICE and how the streak numeral
+// went over its own caption.
 //
-// O snapshot e PerfilDados de mentira, com a forma que o trakt.c produz de
-// verdade: `parcial` ligado, `aviso` preenchido (os dois juntos eram o caso em
-// que o aviso aparecia em duplicata), nome + usuario + periodo, um mes cheio de
-// atividade irregular e quatro destaques com arte do PACOTE — nenhuma URL de
-// rede, nenhum dado de pessoa.
+// The snapshot is a fake PerfilDados, with the shape trakt.c really produces:
+// `parcial` on, `aviso` filled in (both together were the case where the notice
+// appeared duplicated), name + user + period, a full month of
+// irregular activity and four highlights with art from the PACKAGE — no network
+// URL, no personal data.
 //
-// ONDE ESCREVE. Este teste NAO grava dado de app, mas chama dados_iniciar()
-// como o app chama, e por isso se recusa a rodar se dados_dir() nao for a pasta
-// descartavel que tests/perfil_shot.sh exporta. A regra do repo: nunca ~/.nuvio.
+// WHERE IT WRITES. This test does NOT write app data, but it calls dados_iniciar()
+// as the app does, and so it refuses to run if dados_dir() is not the
+// disposable folder that tests/perfil_shot.sh exports. The repo rule: never ~/.nuvio.
 //
-//   bash tests/perfil_shot.sh [prefixo]
+//   bash tests/perfil_shot.sh [prefix]
 #include "perfil.h"
 #include "ajustes.h"
 #include "rail_shot.h"
@@ -39,8 +39,8 @@ static void tecla(SDL_Keycode k) {
   perfil_evento(&e);
 }
 
-// 90 quadros: sobra para a mola de entrada assentar (NV_MOLA_TELA), para a do
-// foco fechar os 120 ms medidos e para o decode das artes subir para a GPU.
+// 90 frames: enough for the entry spring to settle (NV_MOLA_TELA), for the focus one
+// to close the measured 120 ms and for the art decode to go up to the GPU.
 static void captura(const char *nome) {
   int i;
   rail_shot_aplicar();
@@ -70,9 +70,9 @@ static void captura(const char *nome) {
          nome, gfx_fill, gfx_n_rect);
 }
 
-// A FORMA REAL do snapshot do trakt.c: mes de 30 dias comecando numa terca
-// (primeiroDiaSemana = 2), atividade irregular com um pico, streak em curso e
-// os avisos de recorte que o produtor sempre liga.
+// THE REAL SHAPE of trakt.c's snapshot: a 30-day month starting on a Tuesday
+// (primeiroDiaSemana = 2), irregular activity with a peak, a streak in progress and
+// the clipping notices the producer always turns on.
 static void montar(PerfilDados *d) {
   static const unsigned short ATIV[30] = {
     0,2,0,1,0,0,3, 1,0,0,0,4,1,0, 0,1,1,0,7,2,0, 0,0,1,2,3,1, 2,1,1
@@ -110,7 +110,7 @@ static void montar(PerfilDados *d) {
     snprintf(p->backdrop, sizeof p->backdrop, "deploy/app/art/0%d.jpg", i);
     p->plays = 9 - i * 2; p->minutos = 480 - i * 90;
   }
-  // Os dois que o trakt.c sempre liga, e que faziam o aviso sair duplicado.
+  // The two that trakt.c always turns on, and that made the notice come out duplicated.
   d->parcial = 1;
   snprintf(d->aviso, sizeof d->aviso,
            "Recorte das 100 reproduções mais recentes do mês. Durações informadas pelo Trakt.");
@@ -140,9 +140,9 @@ int main(int argc, char **argv) {
   tex_iniciar(64);
   gfx_icones_dir("deploy/app/art");
 
-  // GUARDA DE PASTA. O argumento de dados_iniciar e a pasta de ARTE, nao um
-  // desvio dos dados: o desvio e a variavel NUVIO_DADOS. Sem esta conferencia
-  // um teste grafico escreve em ~/.nuvio, os dados REAIS de quem roda.
+  // FOLDER GUARD. The argument of dados_iniciar is the ART folder, not a
+  // diversion of the data: the diversion is the NUVIO_DADOS variable. Without this check
+  // a graphical test writes to ~/.nuvio, the REAL data of whoever runs it.
   dados_iniciar(NULL);
   { const char *dir = dados_dir();
     const char *tmp = getenv("NUVIO_TESTE_DIR");
@@ -155,15 +155,15 @@ int main(int argc, char **argv) {
       return 1;
     } }
 
-  // IDIOMA E TEMA VINDOS DO DISCO, pelo caminho real (ajustes_dir le
-  // ajustes.txt da pasta de dados). Duas razoes:
-  //   - "idioma 0" poe a interface em portugues; o padrao de fabrica e o INGLES
-  //     (ajustes.c:620), e quem revisa esta tela le portugues;
-  //   - "selected_theme 2" e o acento OCEANO. O anel de foco tem de sair AZUL:
-  //     ele estava cravado em branco nesta tela (o antigo anel() usava
-  //     0.96/0.96/0.98), entao o tema nao fazia nada aqui. Azul ao lado das
-  //     celulas violeta tambem mostra que o acento do TEMA e o violeta do DADO
-  //     sao dois papeis, e nao a mesma cor.
+  // LANGUAGE AND THEME COMING FROM DISK, through the real path (ajustes_dir reads
+  // ajustes.txt from the data folder). Two reasons:
+  //   - "idioma 0" puts the interface in Portuguese; the factory default is ENGLISH
+  //     (ajustes.c:620), and whoever reviews this screen reads Portuguese;
+  //   - "selected_theme 2" is the OCEAN accent. The focus ring has to come out BLUE:
+  //     it was hardcoded white on this screen (the old anel() used
+  //     0.96/0.96/0.98), so the theme did nothing here. Blue next to the violet
+  //     cells also shows that the THEME's accent and the DATA's violet
+  //     are two roles, and not the same color.
   { char caminho[700]; FILE *f;
     snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dados_dir());
     f = fopen(caminho, "w");
@@ -174,32 +174,32 @@ int main(int argc, char **argv) {
 
   montar(&d);
 
-  // 1. CARREGANDO: o esqueleto tem de cair nas mesmas caixas do conteudo real.
-  //    Compare esta captura com a seguinte — nada pode saltar de lugar.
+  // 1. LOADING: the skeleton has to fall into the same boxes as the real content.
+  //    Compare this capture with the next one — nothing may jump out of place.
   perfil_iniciar(); perfil_abrir(); perfil_definir_carregando(1);
   snprintf(nome, sizeof nome, "%s-carregando.bmp", prefixo);
   captura(nome);
 
-  // 2. PRONTO, foco no calendario (a primeira parada).
+  // 2. READY, focus on the calendar (the first stop).
   perfil_definir_dados(&d);
   snprintf(nome, sizeof nome, "%s-calendario.bmp", prefixo);
   captura(nome);
 
-  // 3. Andando pelo calendario: uma semana para baixo e tres dias a direita,
-  //    para o anel cair num dia aceso no meio da grade.
+  // 3. Walking through the calendar: one week down and three days right,
+  //    so the ring lands on a lit-up day in the middle of the grid.
   tecla(SDLK_DOWN); tecla(SDLK_DOWN);
   for (i = 0; i < 4; i++) tecla(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-dia.bmp", prefixo);
   captura(nome);
 
-  // 4. A segunda parada: direita ate o fim do mes passa para os destaques.
+  // 4. The second stop: right until the end of the month passes to the highlights.
   for (i = 0; i < 40; i++) tecla(SDLK_RIGHT);
   tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-destaques.bmp", prefixo);
   captura(nome);
 
-  // 5. SEM IDENTIDADE E SEM GENERO: o caso do Trakt que so devolve historico.
-  //    A banda de numeros nao pode desabar nem deslocar as secoes de baixo.
+  // 5. NO IDENTITY AND NO GENRE: the Trakt case that only returns history.
+  //    The numbers band must not collapse or shift the sections below.
   { PerfilDados m = d;
     m.nome[0] = m.usuario[0] = m.avatar[0] = 0;
     m.nGeneros = 0; m.minutos = 0; m.streakCompleto = 1;

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Parser ASS/SSA (#92). So legenda.c + adaptador ASS + stub de rede: sem SDL,
-# sem rede.
+# ASS/SSA parser (#92). Only legenda.c + ASS adapter + network stub: no SDL,
+# no network.
 #   bash tests/legenda_ass.sh
 set -eu
 cd "$(dirname "$0")/.."

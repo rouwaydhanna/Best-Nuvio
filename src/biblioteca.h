@@ -1,9 +1,9 @@
-// Tela Biblioteca: abas no topo e uma grade de posteres embaixo.
+// Library screen: tabs at the top and a grid of posters below.
 //
-// Ela e a unica tela do app onde o conteudo e um CONJUNTO do usuario, nao uma
-// vitrine editorial. Por isso as abas nao sao decoracao: "Minha Lista" e
-// "Comprados" existem no aparelho como estado de conta e mudam durante o uso,
-// e a tela precisa continuar legivel quando esse conjunto esta vazio.
+// It is the only screen of the app where the content is a user's SET, not an
+// editorial showcase. That is why the tabs are not decoration: "Minha Lista" and
+// "Comprados" exist on the device as account state and change during use,
+// and the screen needs to stay legible when that set is empty.
 #ifndef NV_BIBLIOTECA_H
 #define NV_BIBLIOTECA_H
 #include <SDL2/SDL.h>
@@ -12,18 +12,18 @@ int  biblioteca_iniciar(void);
 void biblioteca_evento(const SDL_Event *e);
 void biblioteca_atualizar(float dt, Uint32 agora);
 void biblioteca_desenhar(Uint32 agora);
-int  biblioteca_quer_sair(void);   // 1 quando o Back deve fechar a tela
+int  biblioteca_quer_sair(void);   // 1 when Back should close the screen
 void biblioteca_encerrar(void);
 
-// OK pressionado sobre um poster: consome o pedido e devolve 1, escrevendo em
-// *indiceCatalogo o indice do item NO CATALOGO (nao a posicao na grade — a
-// grade e filtrada, e quem abre o detalhe precisa do item real).
+// OK pressed on a poster: consumes the request and returns 1, writing in
+// *indiceCatalogo the index of the item IN THE CATALOG (not the position in the grid — the
+// grid is filtered, and whoever opens the detail needs the real item).
 int  biblioteca_pediu_abrir(int *indiceCatalogo);
 
-// Estado de conta, em memoria. Exposto porque quem marca um titulo e a tela de
-// detalhe (o botao "+"), nao a biblioteca: sem isto a aba "Minha Lista" so
-// poderia ser alimentada por dentro deste modulo, e o "+" do detalhe nao teria
-// onde escrever.
+// Account state, in memory. Exposed because whoever marks a title is the detail screen
+// (the "+" button), not the library: without this the "Minha Lista" tab could only
+// be fed from inside this module, and the detail's "+" would have
+// nowhere to write.
 int  biblioteca_na_lista(int indiceCatalogo);
 void biblioteca_alternar_lista(int indiceCatalogo);
 int  biblioteca_comprado(int indiceCatalogo);

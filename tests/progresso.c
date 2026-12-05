@@ -1,13 +1,13 @@
-// Testes do registro local de progresso. Sem rede, sem SDL, sem disco: dados_*
-// e perfis_ativo sao substituidos aqui por versoes em memoria.
+// Tests of the local progress record. No network, no SDL, no disk: dados_*
+// and perfis_ativo are replaced here by in-memory versions.
 #include "progresso.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// ---- dublês ----------------------------------------------------------------
-static char *arquivo;          // conteudo de progresso.txt, ou NULL
+// ---- doubles ---------------------------------------------------------------
+static char *arquivo;          // content of progresso.txt, or NULL
 static int   perfil = 1;
 static long long agora = 1757000000000LL;
 
@@ -16,7 +16,7 @@ int   dados_gravar(const char *nome, const char *c) { (void)nome; free(arquivo);
 int   dados_apagar(const char *nome) { (void)nome; free(arquivo); arquivo = NULL; return 1; }
 int   perfis_ativo(void) { return perfil; }
 static long long relogio(void) { return agora; }
-// No teste ha um fio so: um ponteiro para uma copia estatica basta.
+// In the test there is a single thread: a pointer to a static copy is enough.
 static const ProgRegistro *porChave(const char *chave) {
   static ProgRegistro c;
   return prog_por_chave(chave, &c) ? &c : NULL;
@@ -72,7 +72,7 @@ static void migraFormatoAntigo(void) {
   { const ProgRegistro *t = porChave("tt5550000_s2e3");
     assert(t && !strcmp(t->contentId, "tt5550000") && t->temporada == 2 && t->episodio == 3); }
   assert(!porChave("tt9990000"));
-  // Tudo antigo e pendente: vai subir de novo com a chave certa.
+  // Everything old and pending: it will go up again with the right key.
   assert(prog_pendentes(r, 8) == 3);
   // Primeira gravacao converte o arquivo.
   agora += 1000;
@@ -92,17 +92,17 @@ static void gravarLocalEhPendenteComHora(void) {
   assert(prog_gravar_local("tt1234567", 4, 9, 1432, 2640));
   s = porChave("tt1234567_s4e9");
   assert(s && s->pendente && s->lastWatchedMs == agora && !strcmp(s->tipo, "series"));
-  // serie: id composto sem explicitos (caso do Trakt)
+  // series: composite id with no explicit ones (the Trakt case)
   assert(prog_gravar_local("tt1234567:4:10", 0, 0, 5, 2640));
   s = porChave("tt1234567_s4e10");
   assert(s && s->temporada == 4 && s->episodio == 10 && !strcmp(s->contentId, "tt1234567"));
-  // regravar a mesma chave substitui, nao duplica
+  // rewriting the same key replaces, does not duplicate
   agora += 60000;
   assert(prog_gravar_local("tt1234567", 4, 9, 1500, 2640));
   s = porChave("tt1234567_s4e9");
   assert(s && s->posSeg == 1500 && s->lastWatchedMs == agora);
   { ProgRegistro r[8]; assert(prog_ler(r, 8) == 2); }
-  // ruido do player nao grava
+  // player noise does not record
   assert(!prog_gravar_local("tt1234567", 4, 9, 0, 0));
   assert(!prog_gravar_local("tt1234567", 4, 9, 1, 1));
   puts("ok  escrita local: pendente, com hora, sem duplicata");
@@ -116,7 +116,7 @@ static void pendenteVenceServidor(void) {
   agora = 1757000200000LL;
   assert(prog_gravar_local("tt1234567", 4, 9, 1500, 2640));
 
-  // Cenario 1.3 do plano: pull traz o servidor ANTIGO depois de assistir aqui.
+  // Plan scenario 1.3: pull brings the OLD server after watching here.
   memset(&rem, 0, sizeof rem);
   snprintf(rem.contentId, sizeof rem.contentId, "tt1234567");
   rem.temporada = 4; rem.episodio = 9; rem.posSeg = 900; rem.durSeg = 2640;
@@ -124,12 +124,12 @@ static void pendenteVenceServidor(void) {
   assert(prog_aplicar_remoto(&rem) == 0);
   s = porChave("tt1234567_s4e9"); assert(s->posSeg == 1500);
 
-  // Mesmo um remoto MAIS NOVO nao passa enquanto o local nao subiu.
+  // Even a NEWER remote does not get through while the local one has not gone up.
   rem.lastWatchedMs = agora + 60000; rem.posSeg = 2000;
   assert(prog_aplicar_remoto(&rem) == 0);
   s = porChave("tt1234567_s4e9"); assert(s->posSeg == 1500 && s->pendente);
 
-  // Depois do push, remoto mais novo vence; mais velho nao.
+  // After the push, a newer remote wins; an older one does not.
   prog_marcar_empurrados(chaves, 1);
   s = porChave("tt1234567_s4e9"); assert(!s->pendente);
   assert(prog_aplicar_remoto(&rem) == 1);
@@ -141,7 +141,7 @@ static void pendenteVenceServidor(void) {
   rem.lastWatchedMs = agora + 60000; rem.posSeg = 1;
   assert(prog_aplicar_remoto(&rem) == 0);
 
-  // Titulo que nao existe aqui e RETIDO (item 1.4), com a chave do web.
+  // A title that does not exist here is RETAINED (item 1.4), with the web's key.
   memset(&rem, 0, sizeof rem);
   snprintf(rem.contentId, sizeof rem.contentId, "tt4444444");
   rem.posSeg = 10; rem.durSeg = 5000; rem.lastWatchedMs = agora;

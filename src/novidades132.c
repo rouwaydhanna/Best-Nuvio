@@ -1,10 +1,10 @@
-// Cartao de NOVIDADES DA 1.3.2 — uma pagina: o guia abre na hora, a arte
-// tem reserva, o MP4 vai na frente na LG e o Samsung decodifica pelo
-// navegador. Mesmo molde de novidades131.c, sem a figura de medicoes: o que
-// mudou aqui nao tem um numero unico medido que valha mostrar (o guia foi
-// medido por causa — GETs em serie — e nao por cronometro na TV do dono).
+// Card of NOVIDADES OF 1.3.2 — one page: the guide opens instantly, the art
+// has a reserve, MP4 goes first on LG and Samsung decodes through the
+// browser. Same mold as novidades131.c, without the measurements figure: what
+// changed here has no single measured number worth showing (the guide was
+// measured by cause — serial GETs — and not by stopwatch on the owner's TV).
 //
-// A MARCA E POR CONTEUDO: "novidades-132.txt".
+// THE MARKER IS PER CONTENT: "novidades-132.txt".
 #include "novidades132.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -102,10 +102,10 @@ void novidades132_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { N132_X, N132_Y + dy, N132_W, N132_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N132_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

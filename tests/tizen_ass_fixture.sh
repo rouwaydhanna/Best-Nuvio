@@ -1,6 +1,6 @@
 #!/bin/bash
-# Gera um MKV ASS pequeno e deterministico para o emulador/TV Tizen.
-# Nao baixa midia, nao usa credenciais e so serve a pasta indicada.
+# Generates a small, deterministic ASS MKV for the Tizen emulator/TV.
+# Downloads no media, uses no credentials and only serves the indicated folder.
 set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:-/tmp/nuvio-tizen-ass}

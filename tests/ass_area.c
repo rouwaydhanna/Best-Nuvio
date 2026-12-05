@@ -1,11 +1,11 @@
-// ASS na AREA DO VIDEO, nao na tela (25/09/2026). O src/assrender.c de
-// verdade, libass do Homebrew e GL de mentira (tests/ass_pisca_gl.h); o
-// gfx_rect do teste guarda a caixa de tudo que foi desenhado.
-//  [1] 4:3 pillarbox: placa \an7\pos(64,48) cai DENTRO da imagem (x >= 240).
-//      Antes, com o quadro 1920x1080 fixo, caia em x=195, na barra preta.
-//  [2] 2.39:1 letterbox: a mesma placa cai abaixo do topo da imagem (y >= 140).
-//  [3] troca de layout com o video PARADO (mesmo instante) move a legenda.
-//  [4] escala de fonte 1,5 deixa a fala ~1,5x mais larga, mesmo centro.
+// ASS in the VIDEO AREA, not on the screen (25/09/2026). The real
+// src/assrender.c, Homebrew's libass and a fake GL (tests/ass_pisca_gl.h); the test's
+// gfx_rect stores the box of everything that was drawn.
+//  [1] 4:3 pillarbox: sign \an7\pos(64,48) falls INSIDE the image (x >= 240).
+//      Before, with the fixed 1920x1080 frame, it fell at x=195, in the black bar.
+//  [2] 2.39:1 letterbox: the same sign falls below the top of the image (y >= 140).
+//  [3] a layout change with the video PAUSED (same instant) moves the subtitle.
+//  [4] font scale 1.5 makes the line ~1.5x wider, same center.
 #include "../src/assrender.h"
 #include "../src/gfx.h"
 #include <math.h>
@@ -57,7 +57,7 @@ static char *ler(const char *c, size_t *n) {
   fclose(f); *n = (size_t)t; return b;
 }
 
-/* Desenha a 60 Hz ate a caixa estabilizar em `t` (o worker e assincrono). */
+/* Draws at 60 Hz until the box stabilizes at `t` (the worker is asynchronous). */
 static int caixa(double t) {
   int k, n = 0;
   float px0 = -1, py0 = -1;

@@ -4,12 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-// ---------------------------------------------------------------- tabela
+// ---------------------------------------------------------------- table
 //
-// ORDENADA POR CHAVE, e a ordem e conferida em tempo de execucao no primeiro
-// uso (ver conferirOrdem). Uma tabela desordenada faria a busca binaria falhar
-// em SILENCIO: alguns textos traduziriam, outros nao, e o padrao pareceria
-// aleatorio. Nao ha teste que pegue isso melhor que a propria busca.
+// SORTED BY KEY, and the order is checked at run time on first use (see
+// conferirOrdem). An unsorted table would make the binary search fail
+// SILENTLY: some texts would translate, others wouldn't, and the pattern would
+// seem random. No test catches this better than the search itself.
 typedef struct { const char *pt, *en; } Par;
 
 static const Par TAB[] = {
@@ -17,10 +17,10 @@ static const Par TAB[] = {
 };
 #define TAB_N ((int)(sizeof TAB / sizeof *TAB))
 
-// ---------------------------------------------------------------- registro
+// ---------------------------------------------------------------- registry
 //
-// Levantamento das strings vivas. Guarda o que ja viu para nao reescrever a
-// mesma linha a cada quadro — sao ~200 linhas por quadro a 60fps.
+// Survey of the live strings. Stores what it has already seen so it doesn't
+// rewrite the same line on every frame — it is ~200 lines per frame at 60fps.
 #define REG_MAX 1024
 static char *vistos[REG_MAX];
 static int   nVistos;
@@ -52,8 +52,8 @@ static void conferirOrdem(void) {
   ordemOk = 1;
   for (i = 1; i < TAB_N; i++) {
     if (strcmp(TAB[i - 1].pt, TAB[i].pt) >= 0) {
-      // Falar alto uma vez. Uma tabela fora de ordem nao quebra o app, ela
-      // traduz PELA METADE — o pior defeito possivel, porque parece escolha.
+      // Speak up once. An out-of-order table doesn't break the app, it translates
+      // HALF — the worst possible defect, because it looks like a choice.
       printf("[idioma] TABELA FORA DE ORDEM em %d: \"%s\" antes de \"%s\"\n",
              i, TAB[i - 1].pt, TAB[i].pt);
       fflush(stdout);
@@ -63,15 +63,15 @@ static void conferirOrdem(void) {
   }
 }
 
-// CACHE DA BUSCA. text.c chama i18n em TODA linha desenhada, todo quadro;
-// com o ingles ligado cada chamada era uma busca binaria de ~11 strcmp em
-// 1500 entradas. Medido no Mac (perfil CDP, 35 s de home): 268 ms dentro de
-// i18n, a segunda funcao mais cara do fio principal depois de main — e na
-// Samsung o mesmo trabalho custa varias vezes mais. Tabela direta de 1024
-// posicoes chaveada pelo hash FNV-1a do texto: acerto = 1 passada pelo texto
-// + 1 strcmp (positivo) ou 0 strcmp (negativo, confiado pelo hash de 64 bits
-// mais o tamanho). Titulo de filme e fragmento de sinopse tambem entram — sao
-// justamente os negativos que antes pagavam a busca inteira.
+// SEARCH CACHE. text.c calls i18n on EVERY drawn line, every frame; with
+// English on each call was a binary search of ~11 strcmp over 1500 entries.
+// Measured on the Mac (CDP profile, 35 s of home): 268 ms inside i18n, the
+// second most expensive function on the main thread after main — and on the
+// Samsung the same work costs several times more. Direct table of 1024
+// positions keyed by the text's FNV-1a hash: hit = 1 pass over the text +
+// 1 strcmp (positive) or 0 strcmp (negative, trusted by the 64-bit hash plus
+// the length). Movie titles and synopsis fragments also go in — they are
+// precisely the negatives that used to pay for the full search.
 #define I18N_CACHE 1024
 static struct { unsigned long long h; unsigned n; int idx; } cache[I18N_CACHE];
 
@@ -95,13 +95,14 @@ const char *i18n(const char *s) {
     if (c < 0) hi = m - 1; else lo = m + 1;
   }
   cache[slot].h = h; cache[slot].n = n; cache[slot].idx = -1;
-  // NAO ADIANTA RECLAMAR AQUI, e eu tentei: text.c chama i18n em cada linha
-  // DESENHADA, entao esta funcao ve tambem titulo de filme, sinopse e cada
-  // fragmento de quebra de linha. Uma medicao de 25 s no Mac produziu 96
-  // avisos — sinopse do Fallout palavra a palavra, letras soltas do relogio —
-  // e encheu o teto antes de qualquer texto de interface aparecer. O sinal
-  // real ficaria enterrado no log de quem relata. Separar interface de
-  // conteudo aqui exigiria a mesma heuristica de portugues que ja falhou tres
-  // vezes na varredura estatica, e ela erra igual em "Detalhes" e "Cartazes".
+  // THERE IS NO POINT COMPLAINING HERE, and I tried: text.c calls i18n on every
+  // DRAWN line, so this function also sees movie titles, synopses and each
+  // line-break fragment. A 25 s measurement on the Mac produced 96 warnings —
+  // Fallout's synopsis word by word, the clock's loose letters — and filled
+  // the cap before any interface text showed up. The real signal would be
+  // buried in the log of whoever reports. Separating interface from content
+  // here would require the same Portuguese heuristic that has already failed
+  // three times in the static scan, and it errs equally on "Detalhes" and
+  // "Cartazes".
   return s;
 }

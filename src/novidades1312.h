@@ -1,5 +1,5 @@
-// Cartao de NOVIDADES DA 1.3.12 — uma pagina celebrando fluidez, historias e
-// a comunidade que faz o Nuvio continuar crescendo.
+// Card of NOVIDADES OF 1.3.12 — one page celebrating fluidity, stories and
+// the community that keeps Nuvio growing.
 #ifndef NV_NOVIDADES1312_H
 #define NV_NOVIDADES1312_H
 #include <SDL2/SDL.h>

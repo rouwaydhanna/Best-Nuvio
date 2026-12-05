@@ -2,22 +2,22 @@
 #include <stdio.h>
 #include <string.h>
 
-// SO ESTA FUNCAO, e num arquivo proprio de proposito.
+// ONLY THIS FUNCTION, and in a file of its own on purpose.
 //
-// Ela e a redacao de credencial dos logs (ver rede.h) e nao toca em rede
-// nenhuma: nao ha socket, nao ha curl, nao ha dlopen, nao ha estado. O resto de
-// rede.c tem tudo isso.
+// It is the credential redaction for the logs (see rede.h) and touches no
+// network at all: there is no socket, no curl, no dlopen, no state. The rest of
+// rede.c has all of that.
 //
-// O QUE ISSO CONSERTA: tests/debrid.sh finge o transporte (define os seus
-// proprios rede_postar_st e rede_baixar_st) e por isso NAO PODE linkar rede.c —
-// os simbolos colidiriam. Enquanto esta funcao morava la, o teste simplesmente
-// nao linkava, e a alternativa obvia — um stub no teste — seria a pior das
-// saidas: o unico lugar onde debrid.c esconde o segmento /d/<chave>/ do link do
-// Real-Debrid passaria a ser codigo que o teste NAO exercita, e uma regressao
-// que vazasse a chave no log sairia verde.
+// WHAT THIS FIXES: tests/debrid.sh fakes the transport (it defines its own
+// rede_postar_st and rede_baixar_st) and therefore CANNOT link rede.c — the
+// symbols would collide. While this function lived there, the test simply did
+// not link, and the obvious alternative — a stub in the test — would be the
+// worst way out: the only place where debrid.c hides the /d/<key>/ segment of
+// the Real-Debrid link would become code that the test does NOT exercise, and a
+// regression that leaked the key into the log would come out green.
 //
-// Quem linka src/*.c (Mac, ARM, Tizen — os tres fazem glob) nao percebe
-// diferenca: e a mesma funcao, no mesmo cabecalho.
+// Whoever links src/*.c (Mac, ARM, Tizen — all three glob) notices no
+// difference: it is the same function, in the same header.
 const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
   const char *e, *h, *at = NULL, *p;
   unsigned n;
@@ -28,9 +28,9 @@ const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
   if (!e) { snprintf(dst, tam, "%.*s", (int)tam - 1, url); return dst; }
   h = e + 3;
   while (*h && *h != '/' && *h != '?' && *h != '#') h++;
-  // A autoridade tambem pode trazer userinfo (comum em addons IPTV). O
-  // caminho ja era cortado, mas deixar `usuario:senha@` antes do host ainda
-  // vazaria uma credencial no log. Conservamos esquema, host e porta.
+  // The authority may also carry userinfo (common in IPTV addons). The path was
+  // already cut, but leaving `user:password@` before the host would still leak a
+  // credential into the log. We keep scheme, host and port.
   for (p = e + 3; p < h; p++) if (*p == '@') at = p;
   { const char *inicio = at ? at + 1 : e + 3;
     n = (unsigned)(inicio - url);
@@ -45,8 +45,8 @@ const char *rede_url_publica(const char *url, char *dst, unsigned tam) {
     }
     dst[n] = 0;
   }
-  // O "/..." avisa que havia caminho: sem ele, um log com host nu parece um
-  // pedido a raiz do servidor, que e uma leitura errada.
+  // The "/..." signals that there was a path: without it, a log with a bare host
+  // looks like a request to the server root, which is a wrong reading.
   if (*h && n + 4 < tam) { memcpy(dst + n, "/...", 4); dst[n + 4] = 0; }
   return dst;
 }

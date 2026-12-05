@@ -1,17 +1,17 @@
-// Recomendacoes entre amigos — ver a nota longa em recomenda.h para o porque
-// do servico proprio e por que "realtime" aqui e sondagem.
+// Recommendations between friends — see the long note in recomenda.h for why
+// the service is our own and why "realtime" here is polling.
 //
-// O QUE ESTE ARQUIVO GUARDA EM DISCO, e por que nao so o id: `recomendacoes.txt`
-// leva titulo, poster, quem mandou e a frase. A aba Social precisa desenhar no
-// PRIMEIRO quadro do arranque, antes de existir catalogo e antes de a rede
-// responder — exatamente a razao pela qual salvos.c guarda titulo e poster em
-// vez de uma lista de ids nus (ver a nota em salvos.h). O cursor e o ETag ficam
-// em `recomendacoes-cursor.txt`: sem persistir o ETag, a primeira sondagem
-// depois de cada arranque baixaria a lista inteira para descobrir que nada
-// mudou.
+// WHAT THIS FILE KEEPS ON DISK, and why not just the id: `recomendacoes.txt`
+// carries title, poster, who sent it and the phrase. The Social tab needs to
+// draw on the FIRST frame of startup, before there is a catalog and before the
+// network answers — exactly the reason salvos.c stores title and poster
+// instead of a list of bare ids (see the note in salvos.h). The cursor and the
+// ETag stay in `recomendacoes-cursor.txt`: without persisting the ETag, the
+// first poll after each startup would download the whole list just to find out
+// that nothing changed.
 //
-// O QUE ELE NAO GUARDA: token. A identidade e montada a cada ciclo a partir de
-// trakt.c ou de sessao.c e vai so no cabecalho do pedido.
+// WHAT IT DOESN'T KEEP: token. The identity is built on each cycle from
+// trakt.c or from sessao.c and goes only in the request header.
 #include "recomenda.h"
 #include "dados.h"
 #include "rede.h"
@@ -30,9 +30,9 @@
 #include <string.h>
 #include <time.h>
 
-// VAZIO E O PADRAO, e nao um esquecimento: tools/env.sh so emite -DNV_REC_URL
-// quando NUVIO_REC_URL existe em local.properties, e o dono publica builds sem
-// ele. Ver recomenda_ativo().
+// EMPTY IS THE DEFAULT, and not an oversight: tools/env.sh only emits
+// -DNV_REC_URL when NUVIO_REC_URL exists in local.properties, and the owner
+// publishes builds without it. See recomenda_ativo().
 #ifndef NV_REC_URL
 #define NV_REC_URL ""
 #endif
@@ -40,28 +40,29 @@
 #define REC_ARQ        "recomendacoes.txt"
 #define REC_ARQ_CURSOR "recomendacoes-cursor.txt"
 #define REC_ARQ_CARTAO "recomendacoes-cartao.txt"
-// Quem eu sou para o servico: id estavel e codigo de pareamento. Separado
-// dos outros dois porque tem outro tempo de vida — a lista e o cursor mudam a
-// cada ciclo, isto muda uma vez na vida da conta.
+// Who I am to the service: stable id and pairing code. Separate from the other
+// two because it has another lifetime — the list and the cursor change on every
+// cycle, this changes once in the account's life.
 #define REC_ARQ_EU     "recomendacoes-eu.txt"
-// A RESPOSTA SOBRE APARECER PARA OS OUTROS, em arquivo PROPRIO e nao numa
-// coluna de `recomendacoes-eu.txt`. Os dois tem o mesmo tempo de vida, mas nao
-// o mesmo dono: `eu` e devolvido pelo servidor e reescrito a cada arranque,
-// isto e uma escolha da PESSOA e so ela escreve. Um campo a mais no arquivo do
-// servidor seria uma linha de codigo a menos e uma chance a mais de a resposta
-// dela ser sobrescrita por uma resposta de rede.
+// THE ANSWER ABOUT APPEARING TO OTHERS, in its OWN file and not in a column of
+// `recomendacoes-eu.txt`. The two have the same lifetime, but not the same
+// owner: `eu` is returned by the server and rewritten on every startup, this
+// is a choice of the PERSON and only they write it. One more field in the
+// server's file would be one line of code less and one more chance for their
+// answer to be overwritten by a network response.
 #define REC_ARQ_APARECER "recomendacoes-aparecer.txt"
 
-#define REC_INTERVALO_MS  60000u   // sondagem com o app aberto
-#define REC_ESPERA_MS      2000u   // sem identidade ainda: tentar de novo logo
-#define REC_CONTATOS_MS  600000u   // a lista de contatos muda devagar
+#define REC_INTERVALO_MS  60000u   // polling with the app open
+#define REC_ESPERA_MS      2000u   // no identity yet: try again soon
+#define REC_CONTATOS_MS  600000u   // the contact list changes slowly
 #define REC_TEMPO_REDE       12    // segundos por requisicao
 
-// Cartao de abertura, com a mesma pegada do de atualizacao.c.
-// LARGO E COM O CARTAZ MENOR, e a medida saiu da primeira captura: com 1120 de
-// largura e um cartaz de 260, a coluna de texto ficava com 704px e
-// "Um Sonho de Liberdade" saia cortado em "Um Sonho de...". O titulo e o unico
-// dado que a pessoa precisa ler daqui — se ele nao cabe, o cartao nao serve.
+// Opening card, with the same feel as atualizacao.c's.
+// WIDE AND WITH THE SMALLER POSTER, and the measure came out of the first
+// capture: with 1120 width and a 260 poster, the text column was left with 704px
+// and "Um Sonho de Liberdade" (The Shawshank Redemption) came out cut to "Um
+// Sonho de...". The title is the only piece of data the person needs to read
+// from here — if it doesn't fit, the card is no use.
 #define RC_W        1280.0f
 #define RC_H         470.0f
 #define RC_X        ((NV_TELA_W - RC_W) * 0.5f)
@@ -71,21 +72,23 @@
 #define RC_POSTER_H  330.0f
 #define RC_ABRIR_MS  280.0f
 #define RC_FECHAR_MS 160.0f
-// Disco da foto de quem mandou, no cartao. 56 e o menor em que a INICIAL ainda
-// se le a 3 m — a mesma conta que PS_AV_MIN faz em perfilsel.c, so que ali o
-// disco e a tela inteira e aqui ele divide a linha com o nome.
+// Disc for the sender's photo, on the card. 56 is the smallest where the
+// INITIAL still reads at 3 m — the same calculation that PS_AV_MIN does in
+// perfilsel.c, except that there the disc is the whole screen and here it
+// shares the row with the name.
 #define RC_AVATAR     56.0f
 #define RC_AVATAR_GAP 18.0f
 
-// REC_SELO_H e REC_SELO_GAP moram em recomenda.h: quem desenha precisa deles
-// para posicionar a linha dos selos.
-// A marca amarela do IMDb, na mesma proporcao do selo de detail.c (60x30)
-// reduzida para caber na coluna de 568px do painel. As medidas moram em
-// recomenda.h — ver o comentario la.
+// REC_SELO_H and REC_SELO_GAP live in recomenda.h: whoever draws needs them
+// to position the row of badges.
+// The yellow IMDb mark, in the same proportion as detail.c's badge (60x30)
+// reduced to fit the panel's 568px column. The measures live in
+// recomenda.h — see the comment there.
 
-// Os modelos prontos. O TEXTO FINAL passa por i18n na hora de desenhar, como
-// todo o resto; o que viaja ao servidor e o INDICE, nao a frase — assim a
-// mesma recomendacao chega em portugues numa TV e em ingles na outra.
+// The ready-made templates. The FINAL TEXT goes through i18n at drawing time,
+// like everything else; what travels to the server is the INDEX, not the
+// phrase — that way the same recommendation arrives in Portuguese on one TV
+// and in English on the other.
 static const char *MODELOS[REC_MODELOS] = {
   "Assiste isso hoje",
   "Melhor do ano",
@@ -110,60 +113,62 @@ static int        registrado;
 static char       meuId[96];
 static char       meuCodigo[16];
 
-// APARECER PARA OUTRAS PESSOAS. `aparecer` e um dos tres REC_APARECER_*;
-// `aparecerPendente` e -1 quando nao ha nada a dizer ao servidor, ou 0/1 para
-// enviar. Sao dois campos e nao um porque "a resposta dela" e "o que falta
-// avisar" tem tempos de vida diferentes: a resposta e definitiva no disco no
-// mesmo instante em que ela aperta OK, o aviso pode levar tres ciclos de rede.
+// APPEARING TO OTHER PEOPLE. `aparecer` is one of the three REC_APARECER_*;
+// `aparecerPendente` is -1 when there is nothing to tell the server, or 0/1 to
+// send. They are two fields and not one because "their answer" and "what is
+// left to notify" have different lifetimes: the answer is final on disk the
+// instant they press OK, the notice can take three network cycles.
 static int aparecer;
 static int aparecerPendente = -1;
 
 static RecSugestao sugestoes[REC_SUGESTOES_MAX];
 static int         nSugestoes;
-// Um de cada vez, como `removerId` e pela mesma razao: e sempre um OK numa tela
-// que fica esperando a resposta.
+// One at a time, like `removerId` and for the same reason: it is always an OK
+// on a screen that waits for the answer.
 static char        sugAdicionar[96];
-// Pede a lista de sugestoes fora da hora (ao abrir a aba Social). Fora disso
-// ela acompanha o relogio dos contatos — ver REC_CONTATOS_MS.
+// Asks for the suggestions list out of schedule (when opening the Social tab).
+// Otherwise it follows the contacts' clock — see REC_CONTATOS_MS.
 static int         pedirSugestoes;
 
-// PEDIDOS DE CONTATO. Sao tres e nenhum e uma fila: vincular por codigo,
-// remover alguem e revarrer o Trakt acontecem um por vez, disparados por um OK
-// numa tela que fica esperando a resposta. Um vetor aqui seria estrutura sem
-// uso — a mesma conta que a nota da `fila` de envio ja faz.
+// CONTACT REQUESTS. There are three and none is a queue: linking by code,
+// removing someone and rescanning Trakt happen one at a time, triggered by an
+// OK on a screen that waits for the answer. A vector here would be unused
+// structure — the same calculation that the note on the send `fila` already
+// makes.
 static char vincCodigo[16];
 static char vincNome[64];
 static int  vincEstado;
 static char removerId[96];
 static int  pedirTrakt, traktEstado, traktAchados;
 
-// Fila de envio: UMA de cada vez, de proposito. O fluxo e "escolho amigo,
-// escolho frase, confirmo" — nao ha como o dono disparar dois antes de ver o
-// resultado do primeiro, e uma fila de verdade seria estrutura sem uso.
+// Send queue: ONE at a time, on purpose. The flow is "I pick friend, I pick
+// phrase, I confirm" — there is no way for the owner to trigger two before
+// seeing the first one's result, and a real queue would be unused structure.
 static struct {
   char imdb[24], tipo[8], titulo[160], poster[512], ano[16];
   char para[96], texto[72];
   int  modelo;
-  int  nota;                  // centesimos, como o `nota` do CatItem
+  int  nota;                  // hundredths, like CatItem's `nota`
   int  cheia;
 } fila;
 static int envioEstado;
-// Ids a confirmar como vistos no servidor. Cabe uma sondagem inteira (o
-// servidor devolve no maximo 50 por vez).
+// Ids to confirm as seen on the server. Fits an entire poll (the server
+// returns at most 50 at a time).
 static long long vistoFila[REC_MAX];
 static int       nVistoFila;
 
 static int      pedidoAgora;
 static Uint32   proximoMs, contatosMs;
 
-// GERACAO, incrementada por recomenda_esquecer. Um ciclo que ja estava no ar
-// quando alguem saiu da conta voltaria com a lista de quem saiu e a GRAVARIA de
-// volta em disco — apagar tudo e ver reaparecer segundos depois e o pior tipo
-// de defeito, porque quem viu nao consegue reproduzir. O fio le a geracao antes
-// do pedido e joga fora a resposta se ela mudou.
+// GENERATION, incremented by recomenda_esquecer. A cycle that was already in
+// the air when someone logged out would come back with the list of whoever left
+// and WRITE it back to disk — erasing everything and seeing it reappear seconds
+// later is the worst kind of defect, because whoever saw it can't reproduce it.
+// The thread reads the generation before the request and throws the response
+// away if it changed.
 static unsigned geracao;
 
-// Cartao de abertura (so o fio principal toca nisto).
+// Opening card (only the main thread touches this).
 static int   cartaoAberto, cartaoMostrado;
 static float cartaoEntrada;
 static RecItem cartaoItem;
@@ -183,28 +188,28 @@ const char *recomenda_pediu_abrir(void) {
   return pedido;
 }
 
-// --- ARQUIVO -----------------------------------------------------------------
+// --- FILE --------------------------------------------------------------------
 //
-// Uma linha por recomendacao, campos separados por TAB e o TITULO por ULTIMO —
-// o mesmo formato e a mesma razao de salvos.c: TAB porque titulo de filme tem
-// ";" e "|" e nunca tabulacao, e o ultimo campo nao precisa de separador
-// depois dele. Campo que faltar na leitura vira vazio e a linha continua
-// valida, para que uma versao futura com mais colunas nao invalide o arquivo
-// de quem ja usa o app.
+// One line per recommendation, fields separated by TAB and the TITLE LAST —
+// the same format and the same reason as salvos.c: TAB because a movie title
+// has ";" and "|" and never a tab, and the last field doesn't need a separator
+// after it. A field that is missing on reading becomes empty and the line stays
+// valid, so that a future version with more columns doesn't invalidate the file
+// of whoever already uses the app.
 //
 // v1: id criado visto modelo tipo ano de deNome imdb poster texto | titulo
 // v2: ... os mesmos, mais NOTA e DEAVATAR                          | titulo
 //
-// AS COLUNAS NOVAS ENTRAM ANTES DO TITULO porque o titulo e o unico campo que
-// pode conter qualquer coisa e por isso e lido como "o resto da linha".
+// THE NEW COLUMNS GO BEFORE THE TITLE because the title is the only field that
+// can contain anything and so it is read as "the rest of the line".
 //
-// QUEM DECIDE A VERSAO E A CONTAGEM DE TABS DA PROPRIA LINHA, e nao o cabecalho
-// "# nuvio recomendacoes vN". Sao 11 tabs na v1 e 13 na v2, sempre — campo
-// vazio ainda gasta o seu separador, e semTab garante que nenhum VALOR contem
-// tabulacao. Pelo cabecalho, um arquivo truncado na primeira linha (ou copiado
-// sem ela) seria lido com o deslocamento errado e o titulo viraria a nota; pela
-// contagem, cada linha se explica sozinha. O cabecalho continua sendo escrito
-// como v2, para quem abrir o arquivo com o olho.
+// WHAT DECIDES THE VERSION IS THE TAB COUNT OF THE LINE ITSELF, and not the
+// header "# nuvio recomendacoes vN". There are 11 tabs in v1 and 13 in v2,
+// always — an empty field still spends its separator, and semTab guarantees no
+// VALUE contains a tab. By the header, a file truncated at the first line (or
+// copied without it) would be read with the wrong offset and the title would
+// become the rating; by the count, each line explains itself. The header is
+// still written as v2, for whoever opens the file with their eyes.
 #define REC_TABS_V1 11
 #define REC_TABS_V2 13
 
@@ -214,9 +219,10 @@ static int contaTabs(const char *s) {
   return n;
 }
 
-// Tira TAB e quebra de linha do que veio da rede. O servidor ja limita tamanho
-// e o texto livre a a-z0-9, mas o NOME de exibicao vem do Trakt e do Supabase
-// sem essa limpeza — um nome com tabulacao partiria a linha em duas.
+// Strips TAB and line breaks from what came from the network. The server
+// already limits size and free text to a-z0-9, but the display NAME comes from
+// Trakt and Supabase without this cleaning — a name with a tab would split the
+// line in two.
 static void semTab(char *s) {
   for (; *s; s++) if (*s == '\t' || *s == '\n' || *s == '\r') *s = ' ';
 }
@@ -229,11 +235,11 @@ static char *campo(char **p) {
   return ini;
 }
 
-// Chamar com o mutex TOMADO.
+// Call with the mutex HELD.
 static void gravar(void) {
-  // 1400 E NAO 1000 desde a v2: poster (512) + deAvatar (256) + titulo (160) +
-  // de (96) + deNome (64) + o resto ja passam de 1100 bytes numa linha cheia, e
-  // com o teto antigo a ultima linha sairia cortada no meio de uma URL.
+  // 1400 AND NOT 1000 since v2: poster (512) + deAvatar (256) + title (160) +
+  // de (96) + deNome (64) + the rest already pass 1100 bytes on a full line, and
+  // with the old cap the last line would come out cut in the middle of a URL.
   size_t cap = (size_t)REC_MAX * 1400u + 64u;
   char *buf = (char *)malloc(cap);
   size_t k = 0;
@@ -253,27 +259,27 @@ static void gravar(void) {
   free(buf);
 }
 
-// Chamar com o mutex TOMADO. O ETag vai junto do cursor porque os dois so
-// fazem sentido em par: um ETag guardado com o cursor errado pede um 304 para
-// uma pergunta diferente da que foi feita.
+// Call with the mutex HELD. The ETag goes along with the cursor because the two
+// only make sense as a pair: an ETag stored with the wrong cursor asks for a
+// 304 for a different question than the one that was asked.
 static void gravarCursor(void) {
   char s[160];
   snprintf(s, sizeof s, "%lld\t%s\n", cursor, etagRec);
   dados_gravar(REC_ARQ_CURSOR, s);
 }
 
-// Chamar com o mutex TOMADO.
+// Call with the mutex HELD.
 static void gravarEu(void) {
   char t[160];
   snprintf(t, sizeof t, "%s\t%s\n", meuId, meuCodigo);
   dados_gravar(REC_ARQ_EU, t);
 }
 
-// Chamar com o mutex TOMADO. `dados_gravar` e nao `dados_gravar_leve`: esta e
-// uma resposta da PESSOA e nao um dado re-obtivel. Perder a lista de posters
-// custa um download; perder um "nao" custa perguntar de novo a alguem que ja
-// tinha respondido — e uma pergunta de consentimento que reaparece ensina a
-// responder sem ler.
+// Call with the mutex HELD. `dados_gravar` and not `dados_gravar_leve`: this is
+// an answer from the PERSON and not re-obtainable data. Losing the poster list
+// costs a download; losing a "no" costs asking again someone who had already
+// answered — and a consent question that reappears teaches people to answer
+// without reading.
 static void gravarAparecer(void) {
   char s[32];
   snprintf(s, sizeof s, "%d\n", aparecer);
@@ -294,7 +300,7 @@ void recomenda_iniciar(void) {
     prox = fim ? fim + 1 : NULL;
     if (fim) *fim = 0;
     if (linha[0] == '#' || !linha[0]) continue;
-    // ANTES de campo(), que troca cada TAB por um terminador.
+    // BEFORE campo(), which swaps each TAB for a terminator.
     tabs = contaTabs(linha);
     p = linha;
     r = &itens[nItens];
@@ -310,9 +316,10 @@ void recomenda_iniciar(void) {
     snprintf(r->imdb,   sizeof r->imdb,   "%s", campo(&p));
     snprintf(r->poster, sizeof r->poster, "%s", campo(&p));
     snprintf(r->texto,  sizeof r->texto,  "%s", campo(&p));
-    // v1 NAO TEM ESTES DOIS, e nao e um arquivo corrompido: e o cache gravado
-    // pela versao instalada hoje na TV do dono. Sem este desvio, o titulo dele
-    // seria lido como a nota e a lista abriria com quatro linhas sem nome.
+    // v1 DOESN'T HAVE THESE TWO, and it is not a corrupted file: it is the cache
+    // written by the version installed today on the owner's TV. Without this
+    // detour, his title would be read as the rating and the list would open with
+    // four rows without a name.
     if (tabs >= REC_TABS_V2) {
       r->nota = atoi(campo(&p));
       snprintf(r->deAvatar, sizeof r->deAvatar, "%s", campo(&p));
@@ -330,10 +337,10 @@ void recomenda_iniciar(void) {
     snprintf(etagRec, sizeof etagRec, "%s", p ? p : "");
     free(b);
   }
-  // O CODIGO VEM DO DISCO ANTES DA REDE. `registrado` continua 0 de proposito:
-  // o ciclo ainda chama /v1/eu (e ele que atualiza o `visto` da pessoa no
-  // servidor). O que este bloco evita e a tela de amigos abrir com o campo do
-  // codigo em branco por um ou dois segundos toda vez que a TV liga.
+  // THE CODE COMES FROM DISK BEFORE THE NETWORK. `registrado` stays 0 on
+  // purpose: the cycle still calls /v1/eu (it is what updates the person's
+  // `visto` on the server). What this block avoids is the friends screen opening
+  // with the code field blank for a second or two every time the TV turns on.
   b = dados_ler(REC_ARQ_EU);
   if (b) {
     char *p = b, *fimLinha = strchr(b, '\n');
@@ -342,10 +349,10 @@ void recomenda_iniciar(void) {
     snprintf(meuCodigo, sizeof meuCodigo, "%s", p ? p : "");
     free(b);
   }
-  // A RESPOSTA SOBRE APARECER VEM DO DISCO E NAO DA REDE, e por isso ela e lida
-  // aqui e nao no primeiro ciclo: a aba Social pode abrir no primeiro segundo,
-  // e um estado "nao perguntado" por falta de resposta do servidor mostraria a
-  // tela de consentimento de novo a quem ja respondeu.
+  // THE ANSWER ABOUT APPEARING COMES FROM DISK AND NOT FROM THE NETWORK, and that
+  // is why it is read here and not in the first cycle: the Social tab can open in
+  // the first second, and a "not asked" state for lack of a server answer would
+  // show the consent screen again to someone who already answered.
   aparecer = REC_APARECER_NAO_PERGUNTADO;
   b = dados_ler(REC_ARQ_APARECER);
   if (b) {
@@ -396,9 +403,9 @@ int recomenda_contatos(RecContato *saida, int max) {
 
 int recomenda_aparecer(void) {
   int v;
-  // SEM SERVICO NAO HA PERGUNTA. Um pacote sem NUVIO_REC_URL nao tem aba
-  // Social, e devolver "nao perguntado" aqui faria a tela de consentimento
-  // existir num app onde ela nao pode levar a lugar nenhum.
+  // WITHOUT THE SERVICE THERE IS NO QUESTION. A package without NUVIO_REC_URL has
+  // no Social tab, and returning "not asked" here would make the consent screen
+  // exist in an app where it can't lead anywhere.
   if (!recomenda_ativo() || !mtx) return REC_APARECER_NAO;
   SDL_LockMutex(mtx); v = aparecer; SDL_UnlockMutex(mtx);
   return v;
@@ -412,8 +419,8 @@ void recomenda_responder_aparecer(int sim) {
   aparecerPendente = sim ? 1 : 0;
   gravarAparecer();
   SDL_UnlockMutex(mtx);
-  // PEDE UM CICLO AGORA porque um "sim" so vale quando o servidor souber, e o
-  // efeito visivel dele (as sugestoes) vem no mesmo ciclo.
+  // ASKS FOR A CYCLE NOW because a "yes" only counts once the server knows, and
+  // its visible effect (the suggestions) comes in the same cycle.
   recomenda_pedir_agora();
 }
 
@@ -439,9 +446,10 @@ int recomenda_adicionar_sugerido(const char *id) {
   SDL_LockMutex(mtx);
   if (sugAdicionar[0]) { SDL_UnlockMutex(mtx); return 0; }
   snprintf(sugAdicionar, sizeof sugAdicionar, "%s", id);
-  // TIRA DA LISTA LOCAL NA HORA, como recomenda_remover_contato faz com o
-  // contato removido e pela mesma razao: sem isto o nome continua sugerido por
-  // ate 200 ms, que e tempo de sobra para um segundo OK mandar o mesmo pedido.
+  // REMOVES FROM THE LOCAL LIST AT ONCE, as recomenda_remover_contato does with
+  // the removed contact and for the same reason: without this the name stays
+  // suggested for up to 200 ms, which is plenty of time for a second OK to send
+  // the same request.
   { int i, k = 0;
     for (i = 0; i < nSugestoes; i++)
       if (strcmp(sugestoes[i].id, id)) sugestoes[k++] = sugestoes[i];
@@ -452,9 +460,9 @@ int recomenda_adicionar_sugerido(const char *id) {
 }
 
 const char *recomenda_meu_codigo(void) {
-  // ESTATICO E COPIADO, e nao um ponteiro para `meuCodigo`: o fio de rede
-  // reescreve aquele vetor quando /v1/eu responde, e quem desenha guardaria um
-  // ponteiro para memoria que muda debaixo dele. Sao 16 bytes.
+  // STATIC AND COPIED, and not a pointer to `meuCodigo`: the network thread
+  // rewrites that vector when /v1/eu answers, and whoever draws would hold a
+  // pointer to memory that changes underneath it. It is 16 bytes.
   static char copia[16];
   if (!recomenda_ativo() || !mtx) return "";
   SDL_LockMutex(mtx);
@@ -467,10 +475,11 @@ int recomenda_vincular(const char *codigo) {
   char limpo[16];
   size_t k = 0;
   if (!recomenda_ativo() || !codigo) return 0;
-  // A LIMPEZA E AQUI, e nao no servidor: o teclado da TV so entrega a-z0-9,
-  // mas um codigo ditado por telefone chega com espaco no meio e com a letra
-  // maiuscula de quem leu de uma foto. Seis caracteres exatos ou nada — assim o
-  // 400 de "codigo invalido" nunca chega a sair do aparelho.
+  // THE CLEANING IS HERE, and not on the server: the TV's keyboard only delivers
+  // a-z0-9, but a code dictated over the phone arrives with a space in the middle
+  // and with the capital letter of someone who read it from a photo. Exactly six
+  // characters or nothing — that way the 400 of "codigo invalido" (invalid code)
+  // never leaves the device.
   for (; *codigo && k + 1 < sizeof limpo; codigo++) {
     char c = *codigo;
     if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
@@ -552,10 +561,10 @@ int recomenda_remover_contato(const char *id) {
   SDL_LockMutex(mtx);
   if (removerId[0]) { SDL_UnlockMutex(mtx); return 0; }
   snprintf(removerId, sizeof removerId, "%s", id);
-  // TIRA DA LISTA LOCAL NA HORA. A confirmacao do servidor chega no proximo
-  // ciclo e a lista e relida depois dele; sem isto o nome removido continua na
-  // tela ate 200 ms depois, que e tempo suficiente para a pessoa apertar OK de
-  // novo e mandar a mesma remocao duas vezes.
+  // REMOVES FROM THE LOCAL LIST AT ONCE. The server's confirmation arrives on the
+  // next cycle and the list is reread after it; without this the removed name
+  // stays on screen for up to 200 ms, which is enough time for the person to
+  // press OK again and send the same removal twice.
   { int i, k = 0;
     for (i = 0; i < nContatos; i++)
       if (strcmp(contatos[i].id, id)) contatos[k++] = contatos[i];
@@ -604,11 +613,11 @@ void recomenda_esquecer(void) {
   nSugestoes = 0;
   sugAdicionar[0] = 0;
   pedirSugestoes = 0;
-  // A RESPOSTA VOLTA A "NAO PERGUNTADO", e nao a "nao". Quem entra na conta
-  // depois nao respondeu nada, e herdar o "nao" de quem saiu seria esconder a
-  // pergunta de alguem que nunca a viu. Herdar o "sim" seria pior ainda. O
-  // servidor guarda a resposta POR IDENTIDADE, entao a de quem saiu continua
-  // valendo para ela, e a de quem entrar e relida no primeiro registro.
+  // THE ANSWER GOES BACK TO "NOT ASKED", and not to "no". Whoever logs in later
+  // answered nothing, and inheriting the "no" of whoever left would hide the
+  // question from someone who never saw it. Inheriting the "yes" would be worse
+  // still. The server keeps the answer PER IDENTITY, so the one who left keeps
+  // theirs, and the one who logs in has theirs reread at the first registration.
   aparecer = REC_APARECER_NAO_PERGUNTADO;
   aparecerPendente = -1;
   nVistoFila = 0;
@@ -619,9 +628,9 @@ void recomenda_esquecer(void) {
   registrado = 0;
   fila.cheia = 0;
   envioEstado = REC_ENVIO_NADA;
-  // OS PEDIDOS DE CONTATO TAMBEM MORREM AQUI. Um vinculo por codigo no ar
-  // quando alguem sai da conta voltaria vinculando a pessoa ERRADA — a
-  // identidade do cabecalho ja e a da conta seguinte.
+  // THE CONTACT REQUESTS ALSO DIE HERE. A link-by-code in the air when someone
+  // logs out would come back linking the WRONG person — the header's identity
+  // is already that of the next account.
   vincCodigo[0] = 0; vincNome[0] = 0; vincEstado = REC_VINC_NADA;
   removerId[0] = 0;
   pedirTrakt = 0; traktEstado = REC_TRAKT_NADA; traktAchados = 0;
@@ -635,24 +644,25 @@ void recomenda_esquecer(void) {
   cartaoMostrado = 0;
 }
 
-// --- REDE --------------------------------------------------------------------
+// --- NETWORK -----------------------------------------------------------------
 //
-// Tudo daqui para baixo roda NO FIO, com uma excecao anotada. O mutex e tomado
-// so para ler a identidade e para publicar o resultado — nunca durante a
-// requisicao, senao o desenho travaria pelo tempo da rede.
+// Everything from here down runs ON THE THREAD, with one annotated exception.
+// The mutex is taken only to read the identity and to publish the result —
+// never during the request, otherwise the drawing would freeze for the length of
+// the network time.
 
-// Buffers do fio. ESTATICOS e nao na pilha porque o token do Supabase tem ate
-// 3000 caracteres e a pilha de um fio no webOS nao e lugar para isso; so o fio
-// de rede os toca, e ele e um so.
+// Thread buffers. STATIC and not on the stack because the Supabase token is up
+// to 3000 characters and a thread's stack on webOS is no place for that; only
+// the network thread touches them, and there is only one.
 static char fioAut[3200];
 static char fioVia[32];
 static char fioUrl[600];
 
-// Monta os dois cabecalhos que TODA rota do servico exige. Preferencia pelo
-// Trakt quando os dois existem: e a unica identidade que ja tem lista de
-// amigos pronta (users/me/following), entao ela vira contatos sem o dono
-// digitar codigo nenhum. 0 quando nao ha identidade — e "nao ha" e um estado
-// normal, nao um erro: o app pode estar no primeiro segundo do arranque.
+// Builds the two headers that EVERY route of the service requires. Preference
+// for Trakt when both exist: it is the only identity that already has a ready
+// friends list (users/me/following), so it becomes contacts without the owner
+// typing any code. 0 when there is no identity — and "there is none" is a
+// normal state, not an error: the app may be in the first second of startup.
 static int identidade(const char **cab) {
   const char *tcab[4];
   char chave[160];
@@ -675,8 +685,9 @@ static void url(const char *caminho) {
   snprintf(fioUrl, sizeof fioUrl, "%s%s", NV_REC_URL, caminho);
 }
 
-// Escapa para dentro de uma string JSON. So o necessario: aspas, barra e os
-// controles. Um gerador completo seria mais codigo do que o app inteiro usa.
+// Escapes into a JSON string. Only what's necessary: quotes, backslash and the
+// control characters. A complete generator would be more code than the whole
+// app uses.
 static void jsonEsc(char *dst, size_t tam, const char *s) {
   size_t k = 0;
   if (!s) s = "";
@@ -689,8 +700,8 @@ static void jsonEsc(char *dst, size_t tam, const char *s) {
   dst[k] = 0;
 }
 
-// POST /v1/eu. Cria a pessoa na primeira chamada de cada TV e devolve o id
-// estavel. Sem ele nenhuma outra rota tem a quem responder.
+// POST /v1/eu. Creates the person on the first call from each TV and returns
+// the stable id. Without it no other route has anyone to answer.
 static int registrar(const char **cab) {
   char *r;
   char id[96] = "", codigo[16] = "";
@@ -698,13 +709,13 @@ static int registrar(const char **cab) {
   url("/v1/eu");
   r = rede_postar_st(fioUrl, REC_TEMPO_REDE, cab, "", &st);
   if (r && st >= 200 && st < 300) {
-    // O QUE O SERVIDOR GUARDOU SOBRE APARECER. Ele e a autoridade por
-    // IDENTIDADE, e este aparelho pode ser o segundo da mesma pessoa.
+    // WHAT THE SERVER KEPT ABOUT APPEARING. It is the authority per IDENTITY,
+    // and this device may be the second one of the same person.
     desc = (int)js_num(r, r + strlen(r), "descobrivel", 0.0) ? 1 : 0;
     js_texto_raiz(r, "id", id, sizeof id);
-    // O CODIGO SEMPRE VEM NESTA RESPOSTA e o cliente o ignorava. Era o unico
-    // ponto onde ele existe: nao ha rota para perguntar "qual e o meu codigo?"
-    // depois, porque /v1/eu ja e ela.
+    // THE CODE ALWAYS COMES IN THIS RESPONSE and the client ignored it. It was the
+    // only place where it exists: there is no route to ask "what is my code?"
+    // afterwards, because /v1/eu already is that.
     js_texto_raiz(r, "codigo", codigo, sizeof codigo);
   }
   free(r);
@@ -718,18 +729,19 @@ static int registrar(const char **cab) {
   if (codigo[0]) snprintf(meuCodigo, sizeof meuCodigo, "%s", codigo);
   registrado = 1;
   gravarEu();
-  // RECONCILIACAO EM UM SO SENTIDO, e o sentido importa.
+  // ONE-WAY RECONCILIATION, and the direction matters.
   //
-  // Se este aparelho nunca perguntou e o servidor ja diz 1, a pessoa respondeu
-  // SIM em outra TV: adotar isso e a resposta certa, e e o unico caminho pelo
-  // qual `aparecer` vira SIM sem alguem apertar OK aqui. O contrario NAO vale:
-  // servidor em 0 com este aparelho em "nao perguntado" continua "nao
-  // perguntado", porque 0 e tambem o estado de quem nunca respondeu nada e
-  // adota-lo como "nao" apagaria a pergunta sem ela ter sido feita.
+  // If this device never asked and the server already says 1, the person
+  // answered YES on another TV: adopting that is the right answer, and it is the
+  // only path through which `aparecer` becomes YES without someone pressing OK
+  // here. The opposite does NOT hold: server at 0 with this device at "not
+  // asked" stays "not asked", because 0 is also the state of someone who never
+  // answered anything and adopting it as "no" would erase the question without
+  // it having been asked.
   //
-  // Quando este aparelho TEM uma resposta e o servidor discorda, quem manda e a
-  // resposta daqui — ela e mais nova por construcao: ou foi dada nesta TV, ou
-  // veio de um /v1/eu anterior.
+  // When this device HAS an answer and the server disagrees, the one here rules
+  // — it is newer by construction: it was either given on this TV, or came from
+  // an earlier /v1/eu.
   if (aparecer == REC_APARECER_NAO_PERGUNTADO) {
     if (desc) { aparecer = REC_APARECER_SIM; gravarAparecer(); }
   } else if (desc != (aparecer == REC_APARECER_SIM)) {
@@ -742,16 +754,17 @@ static int registrar(const char **cab) {
   return 1;
 }
 
-// Monta `{"slugs":[...]}` com quem o dono segue no Trakt, e devolve quantos
-// entraram. 0 quando nao ha Trakt ligado ou a lista voltou vazia — e nesse caso
-// `corpo` fica com um `{}` valido, porque as duas rotas que o usam aceitam
-// corpo sem slugs (a de sugestoes ainda tem o ramo de amigo-de-amigo).
+// Builds `{"slugs":[...]}` with whoever the owner follows on Trakt, and returns
+// how many went in. 0 when Trakt isn't linked or the list came back empty — and
+// in that case `corpo` is left with a valid `{}`, because the two routes that
+// use it accept a body without slugs (the suggestions one still has the
+// friend-of-friend branch).
 //
-// A LISTA E CACHEADA POR REC_CONTATOS_MS. Ela e pedida por DUAS rotas agora
-// (sugestoes e o vinculo manual do Trakt), e a aba Social pede um ciclo toda
-// vez que abre: sem o cache, abrir e fechar o painel tres vezes custaria tres
-// downloads de `users/me/following` ao Trakt, que tem limite de requisicao por
-// aplicativo — nao por aparelho.
+// THE LIST IS CACHED BY REC_CONTATOS_MS. It is now requested by TWO routes
+// (suggestions and the manual Trakt link), and the Social tab asks for a cycle
+// every time it opens: without the cache, opening and closing the panel three
+// times would cost three downloads of `users/me/following` from Trakt, which has
+// a request limit per application — not per device.
 static char     fioSlugs[6000];
 static int      fioSlugsN;
 static Uint32   fioSlugsMs;
@@ -804,10 +817,10 @@ static int corpoSlugsTrakt(char *corpo, size_t tam) {
   return n;
 }
 
-// POST /v1/contatos/trakt com os slugs de quem o dono segue.
+// POST /v1/contatos/trakt with the slugs of whoever the owner follows.
 //
-// SO PELO BOTAO "PROCURAR AMIGOS DO TRAKT", e nao mais no primeiro ciclo. Ver a
-// nota longa em ciclo().
+// ONLY VIA THE "PROCURAR AMIGOS DO TRAKT" (Search Trakt friends) BUTTON, and no
+// longer in the first cycle. See the long note in ciclo().
 static int vincularTrakt(const char **cab) {
   char corpo[6000];
   int n = corpoSlugsTrakt(corpo, sizeof corpo);
@@ -815,9 +828,10 @@ static int vincularTrakt(const char **cab) {
   url("/v1/contatos/trakt");
   { int st = 0, vinculados = 0;
     char *r = rede_postar_st(fioUrl, REC_TEMPO_REDE, cab, corpo, &st);
-    // QUANTOS DELES JA USAM O SERVICO, que e a unica resposta que interessa a
-    // tela: "2 seguidos oferecidos" e trabalho do cliente, "0 vinculados" e o
-    // que a pessoa precisa ler para entender por que a lista continua vazia.
+    // HOW MANY OF THEM ALREADY USE THE SERVICE, which is the only answer that
+    // matters to the screen: "2 followed offered" is the client's work, "0
+    // linked" is what the person needs to read to understand why the list is
+    // still empty.
     if (r && st >= 200 && st < 300)
       vinculados = (int)js_num(r, r + strlen(r), "vinculados", 0.0);
     printf("[recomenda] %d seguidos do Trakt oferecidos, %d vinculados (HTTP %d)\n",
@@ -844,8 +858,9 @@ static void lerContatos(const char **cab) {
     js_texto(p, f, "avatar", novos[n].avatar, sizeof novos[n].avatar);
     js_texto(p, f, "origem", novos[n].origem, sizeof novos[n].origem);
     semTab(novos[n].nome);
-    // Contato sem nome nao e contato quebrado: quem nunca preencheu o perfil
-    // no Trakt aparece so com o slug, e o slug e o que o dono reconhece.
+    // A contact without a name is not a broken contact: whoever never filled in
+    // the profile on Trakt shows up with just the slug, and the slug is what the
+    // owner recognizes.
     if (!novos[n].nome[0] && novos[n].id[0]) {
       const char *dp = strchr(novos[n].id, ':');
       snprintf(novos[n].nome, sizeof novos[n].nome, "%s", dp ? dp + 1 : novos[n].id);
@@ -860,13 +875,15 @@ static void lerContatos(const char **cab) {
   SDL_UnlockMutex(mtx);
 }
 
-// POST /v1/descobrivel. So sai quando ha resposta a dar: `aparecerPendente` e
-// -1 no caso comum e o ciclo inteiro custa um teste de inteiro.
+// POST /v1/descobrivel. Only goes out when there is an answer to give:
+// `aparecerPendente` is -1 in the common case and the whole cycle costs one
+// integer test.
 //
-// FALHA NAO DESFAZ A RESPOSTA NO DISCO, e por isso o pendente SO e limpo com o
-// servidor confirmando. Com a rede fora, a escolha continua gravada aqui e o
-// aviso sai no proximo ciclo; a pessoa nao e perguntada de novo e tambem nao
-// fica com a tela dizendo "sim" enquanto o servidor pensa "nao".
+// A FAILURE DOESN'T UNDO THE ANSWER ON DISK, and that is why the pending one IS
+// only cleared with the server confirming. With the network down, the choice
+// stays saved here and the notice goes out on the next cycle; the person isn't
+// asked again and also doesn't end up with the screen saying "yes" while the
+// server thinks "no".
 static void enviarAparecer(const char **cab) {
   char corpo[48];
   char *r;
@@ -883,17 +900,17 @@ static void enviarAparecer(const char **cab) {
   free(r);
   if (st >= 200 && st < 300) {
     SDL_LockMutex(mtx);
-    // SO LIMPA SE NINGUEM MUDOU DE IDEIA NO MEIO. A pessoa pode ter apertado o
-    // interruptor de novo enquanto este pedido estava no ar; limpar cegamente
-    // perderia a segunda resposta, que e a que vale.
+    // ONLY CLEARS IF NOBODY CHANGED THEIR MIND IN THE MEANTIME. The person may
+    // have pressed the switch again while this request was in the air; clearing
+    // blindly would lose the second answer, which is the one that counts.
     if (aparecerPendente == quer) aparecerPendente = -1;
     SDL_UnlockMutex(mtx);
   }
 }
 
-// POST /v1/sugestoes. O corpo leva os slugs do Trakt (cacheados) e nada mais —
-// o ramo de amigo-de-amigo e um JOIN do servidor sobre a tabela de contatos,
-// que este aparelho nao tem e nao vai ter.
+// POST /v1/sugestoes. The body carries the Trakt slugs (cached) and nothing
+// else — the friend-of-friend branch is a server JOIN over the contacts table,
+// which this device doesn't have and won't have.
 static void lerSugestoes(const char **cab) {
   char corpo[6000];
   char *r;
@@ -919,8 +936,9 @@ static void lerSugestoes(const char **cab) {
     js_texto(p, f, "viaNome", novos[n].viaNome, sizeof novos[n].viaNome);
     semTab(novos[n].nome);
     semTab(novos[n].viaNome);
-    // Sem nome, o slug. Mesma regra de lerContatos: quem nunca preencheu o
-    // perfil no Trakt aparece so com o slug, e o slug e o que se reconhece.
+    // Without a name, the slug. Same rule as lerContatos: whoever never filled in
+    // the profile on Trakt shows up with just the slug, and the slug is what is
+    // recognized.
     if (!novos[n].nome[0] && novos[n].id[0]) {
       const char *dp = strchr(novos[n].id, ':');
       snprintf(novos[n].nome, sizeof novos[n].nome, "%s", dp ? dp + 1 : novos[n].id);
@@ -930,8 +948,9 @@ static void lerSugestoes(const char **cab) {
   }
   free(r);
   SDL_LockMutex(mtx);
-  // Saiu da conta enquanto isto estava no ar: sugestao de outra pessoa na tela
-  // de quem acabou de entrar seria o pior tipo de vazamento deste recurso.
+  // Logged out while this was in the air: another person's suggestion on the
+  // screen of whoever just logged in would be the worst kind of leak of this
+  // feature.
   if (ger == geracao) {
     memcpy(sugestoes, novos, sizeof(RecSugestao) * (size_t)n);
     nSugestoes = n;
@@ -939,17 +958,18 @@ static void lerSugestoes(const char **cab) {
   SDL_UnlockMutex(mtx);
 }
 
-// POST /v1/contatos/sugerido. Devolve 1 quando vinculou — quem chama releia a
-// lista de contatos depois.
+// POST /v1/contatos/sugerido. Returns 1 when it linked — the caller rereads the
+// contacts list afterwards.
 static int adicionarSugerido(const char **cab, const char *id) {
   char corpo[6200], slugs[6000], esc[120];
   char *r;
   int st = 0, ok;
   jsonEsc(esc, sizeof esc, id);
-  // OS SLUGS VAO JUNTO porque o servidor RECALCULA as sugestoes antes de
-  // vincular, e sem eles o ramo do Trakt nao existe naquele recalculo — um
-  // seguido do Trakt seria recusado com 403 na hora de adicionar, depois de ter
-  // aparecido na tela. O ramo de amigo-de-amigo nao precisa de nada.
+  // THE SLUGS GO ALONG because the server RECALCULATES the suggestions before
+  // linking, and without them the Trakt branch doesn't exist in that
+  // recalculation — someone followed on Trakt would be refused with a 403 at the
+  // moment of adding, after having appeared on screen. The friend-of-friend
+  // branch needs nothing.
   corpoSlugsTrakt(slugs, sizeof slugs);
   { const char *interno = strchr(slugs, '[');
     if (interno) {
@@ -969,21 +989,22 @@ static int adicionarSugerido(const char **cab, const char *id) {
   return ok;
 }
 
-// Insere `r` na posicao certa por id DECRESCENTE. Chamar com o mutex TOMADO.
+// Inserts `r` at the right position by DESCENDING id. Call with the mutex HELD.
 //
-// NAO E "SEMPRE NO TOPO", e a diferenca aparece na primeira leitura: o servidor
-// devolve a pagina em ordem DECRESCENTE (ORDER BY r.id DESC), entao empilhar
-// cada item no topo entregaria a pagina invertida — a recomendacao mais velha
-// em cima, que e exatamente a linha que ninguem quer ver primeiro.
+// IT IS NOT "ALWAYS AT THE TOP", and the difference shows on the first read:
+// the server returns the page in DESCENDING order (ORDER BY r.id DESC), so
+// stacking each item at the top would deliver the page inverted — the oldest
+// recommendation on top, which is exactly the row nobody wants to see first.
 //
-// Duplicata (mesmo id) nao entra duas vezes: o cursor evita o caso comum, mas
-// um cache de disco antigo com o cursor zerado nao.
+// A duplicate (same id) doesn't go in twice: the cursor avoids the common case,
+// but an old disk cache with the cursor zeroed doesn't.
 static int inserir(const RecItem *r) {
   int i, k;
   for (i = 0; i < nItens; i++) if (itens[i].id == r->id) return 0;
   for (k = 0; k < nItens && itens[k].id > r->id; k++) { }
-  // Lista cheia e o recem-chegado e mais velho que todos: ele nao entra. A que
-  // sai por baixo quando ele entra e sempre a mais velha, e nao a ultima lida.
+  // List full and the newcomer is older than all: it doesn't go in. The one that
+  // drops off the bottom when it goes in is always the oldest, and not the last
+  // read.
   if (k >= REC_MAX) return 0;
   if (nItens < REC_MAX) nItens++;
   if (k < nItens - 1)
@@ -993,8 +1014,8 @@ static int inserir(const RecItem *r) {
   return 1;
 }
 
-// Le UM item do JSON. Separada de lerRecs porque e a unica parte que o teste
-// consegue exercitar sem rede — ver tests/recomenda.c.
+// Reads ONE item from the JSON. Separate from lerRecs because it is the only
+// part the test can exercise without a network — see tests/recomenda.c.
 static void lerItem(const char *p, const char *f, RecItem *r) {
   memset(r, 0, sizeof *r);
   r->id     = (long long)js_num(p, f, "id", 0.0);
@@ -1002,9 +1023,9 @@ static void lerItem(const char *p, const char *f, RecItem *r) {
   r->modelo = (int)js_num(p, f, "modelo", 0.0);
   r->nota   = (int)js_num(p, f, "nota", 0.0);
   r->visto  = (int)js_num(p, f, "visto", 0.0);
-  // FORA DA FAIXA VIRA 0 e nao um selo com "25,5": o servidor ja recusa, mas o
-  // cache em disco pode ter vindo de uma versao futura, e desenhar lixo e pior
-  // que nao desenhar.
+  // OUT OF RANGE BECOMES 0 and not a badge with "25,5": the server already
+  // refuses, but the disk cache may have come from a future version, and drawing
+  // garbage is worse than not drawing.
   if (r->nota < 0 || r->nota > 100) r->nota = 0;
   js_texto(p, f, "de",     r->de,     sizeof r->de);
   js_texto(p, f, "deNome", r->deNome, sizeof r->deNome);
@@ -1026,8 +1047,9 @@ static void lerItem(const char *p, const char *f, RecItem *r) {
   }
 }
 
-// GET /v1/rec?desde=<cursor>, com If-None-Match. Devolve 1 quando falou com o
-// servidor (inclusive no 304, que e a resposta NORMAL e nao uma falha).
+// GET /v1/rec?desde=<cursor>, with If-None-Match. Returns 1 when it talked to
+// the server (including on the 304, which is the NORMAL response and not a
+// failure).
 static int lerRecs(const char **cab) {
   const char *cabs[4];
   char cabEtag[160];
@@ -1048,18 +1070,19 @@ static int lerRecs(const char **cab) {
   }
   SDL_UnlockMutex(mtx);
 
-  // MONTADA EM DOIS PASSOS, e nao num snprintf so. "desde" e o nome do
-  // parametro que o servidor espera, e tambem uma palavra em portugues: num
-  // formato unico a varredura de i18n (tools/varredura-i18n.py) acusa esta URL
-  // como frase nao traduzida. Separar o texto fixo do numero tira o falso
-  // positivo sem inventar um nome de parametro que o servidor nao conhece.
+  // BUILT IN TWO STEPS, and not in a single snprintf. "desde" is the name of the
+  // parameter the server expects, and also a word in Portuguese: in a single
+  // format the i18n sweep (tools/varredura-i18n.py) flags this URL as an
+  // untranslated phrase. Separating the fixed text from the number removes the
+  // false positive without inventing a parameter name that the server doesn't
+  // know.
   url("/v1/rec?desde=");
   { size_t k = strlen(fioUrl);
     snprintf(fioUrl + k, sizeof fioUrl - k, "%lld", desde); }
   r = rede_baixar_etag(fioUrl, REC_TEMPO_REDE, cabs, &st,
                        etagNovo, sizeof etagNovo);
-  // 304: nada mudou desde a ultima vez, e e o caso comum. Sem corpo, sem
-  // trabalho, e o ETag guardado continua valendo.
+  // 304: nothing changed since last time, and it is the common case. No body, no
+  // work, and the stored ETag remains valid.
   if (st == 304) { free(r); return 1; }
   if (!r || st < 200 || st >= 300) {
     free(r);
@@ -1081,8 +1104,8 @@ static int lerRecs(const char **cab) {
     p = js_prox(f);
   }
   SDL_LockMutex(mtx);
-  // Saiu da conta enquanto isto estava no ar: nada do que voltou e desta
-  // pessoa, e gravar seria desfazer o logout.
+  // Logged out while this was in the air: nothing that came back is this
+  // person's, and saving would undo the logout.
   if (ger != geracao) { SDL_UnlockMutex(mtx); free(r); return 1; }
   snprintf(etagRec, sizeof etagRec, "%s", etagNovo);
   if (novos) gravar();
@@ -1129,13 +1152,14 @@ static void enviarFila(const char **cab) {
   SDL_UnlockMutex(mtx);
 }
 
-// OS TRES PEDIDOS DE CONTATO, num ciclo so: vincular por codigo, remover
-// alguem e revarrer os seguidos do Trakt.
+// THE THREE CONTACT REQUESTS, in a single cycle: link by code, remove someone
+// and rescan the Trakt follows.
 //
-// A LISTA E RELIDA DEPOIS DE CADA UM, e nao remendada aqui: o servidor e quem
-// sabe o nome de quem entrou e a origem dele, e uma copia montada de memoria
-// divergiria da lista de verdade na primeira diferenca de nome. Custa um GET
-// que so acontece quando alguem apertou OK numa tela de amigos.
+// THE LIST IS REREAD AFTER EACH ONE, and not patched up here: the server is the
+// one who knows the name of whoever joined and their origin, and a copy built
+// from memory would diverge from the real list at the first name difference.
+// It costs one GET that only happens when someone pressed OK on a friends
+// screen.
 static void tratarContatos(const char **cab) {
   char codigo[16], remover[96], sugerido[96];
   int querTrakt, mudou = 0;
@@ -1147,19 +1171,20 @@ static void tratarContatos(const char **cab) {
   querTrakt = pedirTrakt; pedirTrakt = 0;
   SDL_UnlockMutex(mtx);
 
-  // ADICIONAR UMA SUGESTAO USA O MESMO ESTADO DE "VINCULAR POR CODIGO"
-  // (REC_VINC_*), e nao um par de enums parecido: as duas acoes terminam do
-  // mesmo jeito para quem esta olhando — "fulano virou contato" ou "nao deu" —
-  // e duas maquinas de estado para uma frase so divergiriam na primeira
-  // correcao, como o desenho da frase do modelo divergiu antes de rec_frase.
+  // ADDING A SUGGESTION USES THE SAME STATE AS "LINK BY CODE"
+  // (REC_VINC_*), and not a similar pair of enums: the two actions end the same
+  // way for whoever is looking — "so-and-so became a contact" or "it didn't
+  // work" — and two state machines for one phrase would diverge at the first
+  // fix, as the drawing of the template phrase diverged before rec_frase.
   if (sugerido[0]) {
     int ok = adicionarSugerido(cab, sugerido);
     SDL_LockMutex(mtx);
     vincEstado = ok ? REC_VINC_OK : REC_VINC_FALHA;
     vincNome[0] = 0;
-    // RELE AS SUGESTOES NO MESMO CICLO, e nao daqui a dez minutos. Quem entrou
-    // como contato tem de sair da lista de sugeridos, e quem o servidor recusou
-    // (a pessoa revogou entre a tela e o OK) tem de sair tambem.
+    // REREADS THE SUGGESTIONS IN THE SAME CYCLE, and not ten minutes from now.
+    // Whoever came in as a contact has to leave the suggested list, and whoever
+    // the server refused (the person revoked between the screen and the OK) has
+    // to leave too.
     pedirSugestoes = 1;
     SDL_UnlockMutex(mtx);
     mudou = 1;
@@ -1172,18 +1197,19 @@ static void tratarContatos(const char **cab) {
     url("/v1/contatos");
     r = rede_postar_st(fioUrl, REC_TEMPO_REDE, cab, corpo, &st);
     if (st >= 200 && st < 300 && r) {
-      // "nome" so existe dentro de "contato" nesta resposta, entao a primeira
-      // ocorrencia e a certa.
+      // "nome" only exists inside "contato" in this response, so the first
+      // occurrence is the right one.
       js_texto(r, r + strlen(r), "nome", nome, sizeof nome);
       estado = REC_VINC_OK;
       mudou = 1;
     } else if (st == 404) {
       estado = REC_VINC_NAO_ACHOU;
     } else if (st == 400) {
-      // O SERVIDOR DA 400 PARA DOIS CASOS e o corpo e o unico jeito de separar:
-      // "codigo invalido" (que recomenda_vincular ja impede de sair daqui) e
-      // "esse codigo e seu". Dizer "codigo nao encontrado" para quem digitou o
-      // proprio codigo manda a pessoa conferir uma coisa que esta certa.
+      // THE SERVER GIVES 400 FOR TWO CASES and the body is the only way to tell them
+      // apart: "codigo invalido" (invalid code; recomenda_vincular already
+      // prevents it from leaving here) and "esse codigo e seu" (that code is
+      // yours). Saying "codigo nao encontrado" (code not found) to someone who
+      // typed their own code sends the person to check something that is right.
       estado = (r && strstr(r, "seu")) ? REC_VINC_EU_MESMO : REC_VINC_FALHA;
     } else {
       estado = REC_VINC_FALHA;
@@ -1212,9 +1238,9 @@ static void tratarContatos(const char **cab) {
   if (querTrakt) {
     int achados = 0, estado;
     if (!trakt_ativo()) {
-      // SEM TRAKT NAO HA O QUE PROCURAR, e isto nao e falha: quem entrou so com
-      // conta Nuvio nao tem lista de seguidos em lugar nenhum. A tela diz isso
-      // em vez de girar para sempre.
+      // WITHOUT TRAKT THERE IS NOTHING TO SEARCH, and this is not a failure: whoever
+      // logged in with only a Nuvio account has no follows list anywhere. The
+      // screen says that instead of spinning forever.
       estado = REC_TRAKT_SEM_CONTA;
     } else {
       achados = vincularTrakt(cab);
@@ -1230,9 +1256,9 @@ static void tratarContatos(const char **cab) {
   if (mudou) lerContatos(cab);
 }
 
-// POST /v1/rec/visto. O selo ja sumiu localmente quando a aba abriu; isto e so
-// para os OUTROS aparelhos da mesma pessoa concordarem. Falhar aqui nao
-// desfaz nada — a marca local e a que manda na tela.
+// POST /v1/rec/visto. The badge already went away locally when the tab opened;
+// this is only so the person's OTHER devices agree. Failing here undoes
+// nothing — the local mark is what rules on screen.
 static void confirmarVistas(const char **cab) {
   char corpo[900];
   size_t k;
@@ -1253,8 +1279,9 @@ static void confirmarVistas(const char **cab) {
   free(rede_postar_st(fioUrl, REC_TEMPO_REDE, cab, corpo, NULL));
 }
 
-// Um ciclo completo. 1 quando falou com o servidor (ou tentou); 0 quando nem
-// havia identidade para tentar, que e o caso do primeiro segundo do arranque.
+// A complete cycle. 1 when it talked to the server (or tried); 0 when there
+// wasn't even an identity to try with, which is the case in the first second of
+// startup.
 static int ciclo(void) {
   const char *cab[3];
   int reg, querSug;
@@ -1263,18 +1290,20 @@ static int ciclo(void) {
   reg = registrado;
   SDL_UnlockMutex(mtx);
   if (!reg) {
-    if (!registrar(cab)) return 1;   // servidor fora; tentar de novo no proximo
-    // O VINCULO AUTOMATICO DOS SEGUIDOS DO TRAKT SAIU DAQUI, e a troca e
-    // deliberada. Ele transformava em contato, sem ninguem apertar nada, toda
-    // pessoa que o dono segue no Trakt e que tambem usa o servico — dos dois
-    // lados, e a cada arranque do app. O pedido que originou esta mudanca diz
-    // "mostrar os que instalaram o app ... e adicionar como amigo": mostrar e
-    // adicionar sao dois passos, e o segundo e de quem esta olhando.
+    if (!registrar(cab)) return 1;   // server down; try again on the next one
+    // THE AUTOMATIC LINK OF THE TRAKT FOLLOWS LEFT HERE, and the swap is
+    // deliberate. It turned into a contact, without anyone pressing anything,
+    // every person the owner follows on Trakt who also uses the service — on both
+    // sides, and at every app startup. The request that originated this change
+    // says "mostrar os que instalaram o app ... e adicionar como amigo" (show
+    // those who installed the app ... and add as a friend): showing and adding are
+    // two steps, and the second belongs to whoever is looking.
     //
-    // O QUE NAO MUDOU: a rota /v1/contatos/trakt continua existindo e continua
-    // vinculando na hora — ela e o botao "procurar amigos do Trakt" da tela de
-    // amigos, que e uma acao que alguem toma. O que deixou de existir e a
-    // varredura silenciosa no arranque. Reverter e recolocar uma linha aqui.
+    // WHAT DIDN'T CHANGE: the /v1/contatos/trakt route still exists and still
+    // links at once — it is the "procurar amigos do Trakt" (search Trakt friends)
+    // button on the friends screen, which is an action that someone takes. What
+    // ceased to exist is the silent sweep at startup. Reverting is putting one
+    // line back here.
     lerContatos(cab);
     lerSugestoes(cab);
     contatosMs = SDL_GetTicks() + REC_CONTATOS_MS;
@@ -1290,10 +1319,11 @@ static int ciclo(void) {
   SDL_LockMutex(mtx);
   querSug = pedirSugestoes; pedirSugestoes = 0;
   SDL_UnlockMutex(mtx);
-  // FORA DO RELOGIO DE DEZ MINUTOS so quando alguem pediu: abrir a aba Social
-  // ou aceitar uma sugestao. A sondagem de 60 s NAO pede sugestao — a lista de
-  // quem a pessoa talvez conheca nao muda de minuto em minuto, e cada pedido
-  // custa um JOIN no servidor e, no ramo do Trakt, uma leitura do cache.
+  // OUTSIDE THE TEN-MINUTE CLOCK only when someone asked: opening the Social tab
+  // or accepting a suggestion. The 60 s polling does NOT ask for suggestions —
+  // the list of people the person may know doesn't change minute by minute, and
+  // each request costs a JOIN on the server and, on the Trakt branch, a cache
+  // read.
   if (querSug) lerSugestoes(cab);
   lerRecs(cab);
   return 1;
@@ -1312,9 +1342,9 @@ static int fioLaco(void *arg) {
       int falou = ciclo();
       proximoMs = SDL_GetTicks() + (falou ? REC_INTERVALO_MS : REC_ESPERA_MS);
     }
-    // 200 ms e a granularidade de reacao a um envio ou a abertura da aba. Com
-    // a sondagem em 60 s, o laco acorda 300 vezes para fazer uma requisicao —
-    // e cada despertar e uma leitura de inteiro atras do mutex.
+    // 200 ms is the granularity of reaction to a send or to the tab opening. With
+    // polling at 60 s, the loop wakes up 300 times to make one request — and each
+    // wake-up is an integer read behind the mutex.
     SDL_Delay(200);
   }
   return 0;
@@ -1323,10 +1353,10 @@ static int fioLaco(void *arg) {
 void recomenda_verificar(void) {
   if (!recomenda_ativo()) return;
   if (!mtx) mtx = SDL_CreateMutex();
-  // SAIR CEDO E O PONTO DESTA FUNCAO, e nao uma micro-otimizacao. app.c a
-  // chama no bloco `homePronta`, que roda uma vez POR QUADRO; marcar
-  // `pedidoAgora` aqui faria o fio rodar um ciclo a cada 200 ms — 300 vezes a
-  // sondagem combinada, contra o mesmo servidor, de todas as TVs.
+  // LEAVING EARLY IS THE POINT OF THIS FUNCTION, and not a micro-optimization.
+  // app.c calls it in the `homePronta` block, which runs once PER FRAME; marking
+  // `pedidoAgora` here would make the thread run a cycle every 200 ms — 300 times
+  // the agreed polling, against the same server, from all the TVs.
   if (fioLigado) return;
   fioLigado = 1;
   SDL_LockMutex(mtx);
@@ -1343,15 +1373,15 @@ void recomenda_verificar(void) {
 
 void recomenda_pedir_agora(void) {
   if (!recomenda_ativo()) return;
-  recomenda_verificar();            // garante o fio de pe
+  recomenda_verificar();            // ensures the thread is up
   if (!mtx) return;
   SDL_LockMutex(mtx);
   pedidoAgora = 1;
-  // AS SUGESTOES ACOMPANHAM O PEDIDO MANUAL, e nao a sondagem de 60 s. Quem
-  // chama esta funcao e sempre uma acao de quem esta na sala — abrir a aba
-  // Social, vincular alguem, responder a pergunta do consentimento — e depois
-  // de qualquer uma delas a lista de sugeridos pode ter mudado. A sondagem
-  // periodica continua sem pedir nada disso.
+  // THE SUGGESTIONS FOLLOW THE MANUAL REQUEST, and not the 60 s polling. Whoever
+  // calls this function is always an action by someone in the room — opening the
+  // Social tab, linking someone, answering the consent question — and after any
+  // of them the suggested list may have changed. The periodic polling still
+  // doesn't ask for any of that.
   pedirSugestoes = 1;
   SDL_UnlockMutex(mtx);
 }
@@ -1369,19 +1399,20 @@ int recomenda_enviar(const CatItem *ci, const char *paraId, int modelo,
   snprintf(fila.tipo,   sizeof fila.tipo,   "%s", ci->tipo[0] ? ci->tipo : "movie");
   snprintf(fila.titulo, sizeof fila.titulo, "%s", ci->titulo);
   snprintf(fila.poster, sizeof fila.poster, "%s", ci->poster);
-  // O ANO E OS PRIMEIROS QUATRO DIGITOS DO META. O CatItem nao tem campo de ano
-  // — ele guarda "2022 · 3 temporadas" em `meta` — e mandar a linha inteira
-  // encheria a coluna `ano` do servidor com texto que ninguem le.
+  // THE YEAR IS THE FIRST FOUR DIGITS OF META. CatItem has no year field — it
+  // keeps "2022 · 3 temporadas" in `meta` — and sending the whole line would
+  // fill the server's `ano` column with text that nobody reads.
   { int i, k = 0;
     for (i = 0; ci->meta[i] && k < 4; i++)
       if (ci->meta[i] >= '0' && ci->meta[i] <= '9') fila.ano[k++] = ci->meta[i];
       else if (k) break;
     fila.ano[k] = 0;
     if (k != 4) fila.ano[0] = 0; }
-  // A NOTA SAI DAQUI, do CatItem de quem MANDA, e nao do catalogo de quem
-  // recebe: o titulo recomendado pode nao existir no catalogo do amigo — e esse
-  // e justamente o caso em que uma recomendacao e util. A unidade e a do
-  // CatItem (centesimos, 83 = 8,3); fora da faixa vira 0 e o selo some.
+  // THE RATING COMES FROM HERE, from the CatItem of whoever SENDS, and not from
+  // the catalog of whoever receives: the recommended title may not exist in the
+  // friend's catalog — and that is precisely the case where a recommendation is
+  // useful. The unit is CatItem's (hundredths, 83 = 8.3); out of range becomes 0
+  // and the badge goes away.
   fila.nota = (ci->nota >= 0 && ci->nota <= 100) ? ci->nota : 0;
   snprintf(fila.para,  sizeof fila.para,  "%s", paraId);
   snprintf(fila.texto, sizeof fila.texto, "%s", texto ? texto : "");
@@ -1403,13 +1434,13 @@ void recomenda_mostrar_se_houver(void) {
   if (cartaoMostrado || cartaoAberto) return;
   SDL_LockMutex(mtx);
   for (i = 0; i < nItens; i++)
-    if (!itens[i].visto) { achou = i; break; }   // a lista ja vem da mais nova
+    if (!itens[i].visto) { achou = i; break; }   // the list already comes newest first
   if (achou >= 0) cartaoItem = itens[achou];
   SDL_UnlockMutex(mtx);
   if (achou < 0) return;
   cartaoMostrado = 1;
-  // UMA VEZ POR RECOMENDACAO. A marca guarda o maior id ja anunciado; uma
-  // recomendacao mais velha que ela nunca volta a abrir cartao.
+  // ONCE PER RECOMMENDATION. The mark keeps the highest id already announced; a
+  // recommendation older than it never opens a card again.
   visto = dados_ler(REC_ARQ_CARTAO);
   if (visto) { ultimo = atoll(visto); free(visto); }
   if (cartaoItem.id <= ultimo) return;
@@ -1432,8 +1463,9 @@ void recomenda_evento(const SDL_Event *e) {
   }
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
-    // FECHAR NAO E LER. O selo continua na aba; quem dispensou o cartao nao
-    // disse que ja viu a recomendacao, disse que nao quer decidir agora.
+    // CLOSING IS NOT READING. The badge stays on the tab; whoever dismissed the
+    // card didn't say they had seen the recommendation, they said they don't want
+    // to decide now.
     cartaoAberto = 0;
   }
 }
@@ -1445,57 +1477,60 @@ void recomenda_atualizar(float dt, Uint32 agora) {
                              cartaoAberto ? RC_ABRIR_MS : RC_FECHAR_MS);
 }
 
-// "há 2 h". A FRASE INTEIRA passa por i18n como FORMATO, nao montada de
-// pedacos: "há" e "atrás" trocam de lugar na traducao (mesma regra de
-// salvospainel.c).
+// "há 2 h" (2 h ago). THE WHOLE PHRASE goes through i18n as a FORMAT, not
+// assembled from pieces: "há" and "atrás" (ago) swap places in the translation
+// (same rule as salvospainel.c).
 void rec_quando_texto(char *dst, size_t tam, long long quandoS) {
   long long d = (long long)time(NULL) - quandoS;
   if (quandoS <= 0) { dst[0] = 0; return; }
   if (d < 0) d = 0;
-  // "agora mesmo" e nao "agora": uma chave de UMA palavra comum e um risco real
-  // neste sistema, porque a chave da tabela e o proprio portugues e qualquer
-  // texto dinamico identico a ela tambem seria traduzido (ver a nota em
-  // idioma.h). Duas palavras tornam a colisao improvavel.
+  // "agora mesmo" (right now) and not "agora" (now): a key of ONE common word is a
+  // real risk in this system, because the table's key is Portuguese itself and
+  // any dynamic text identical to it would also be translated (see the note in
+  // idioma.h). Two words make the collision unlikely.
   if (d < 90)          snprintf(dst, tam, "%s", i18n("agora mesmo"));
   else if (d < 5400)   snprintf(dst, tam, i18n("há %d min"), (int)(d / 60));
   else if (d < 172800) snprintf(dst, tam, i18n("há %d h"),   (int)(d / 3600));
   else                 snprintf(dst, tam, i18n("há %d dias"), (int)(d / 86400));
 }
 
-// "Segue no Trakt" / "Amigo de Gustavo". A FRASE INTEIRA passa por i18n como
-// FORMATO, e nao montada de "Amigo de" + nome: em ingles a preposicao e a ordem
-// mudam, e a chave da tabela e sempre uma string inteira.
+// "Segue no Trakt" (Follows on Trakt) / "Amigo de Gustavo" (Friend of Gustavo).
+// THE WHOLE PHRASE goes through i18n as a FORMAT, and not assembled from "Amigo
+// de" + name: in English the preposition and the order change, and the table's
+// key is always a whole string.
 void rec_sugestao_origem(char *dst, size_t tam, const RecSugestao *s) {
   if (!dst || tam < 2) return;
   dst[0] = 0;
   if (!s) return;
   if (!strcmp(s->origem, "trakt")) {
-    // "VOCE SEGUE", com o sujeito. `users/me/following` e quem o dono segue, e
-    // nao quem o segue — "Segue no Trakt" sozinho le como o contrario, e a
-    // frase existe justamente para a pessoa decidir se conhece o sugerido.
+    // "VOCE SEGUE" (YOU FOLLOW), with the subject. `users/me/following` is whoever
+    // the owner follows, and not whoever follows them — "Segue no Trakt" alone
+    // reads as the opposite, and the phrase exists precisely for the person to
+    // decide whether they know the suggested one.
     snprintf(dst, tam, "%s", i18n("Você segue no Trakt"));
     return;
   }
-  // SEM O NOME DO INTERMEDIARIO ainda ha o que dizer, e dizer importa: a frase
-  // e a unica coisa na linha que explica por que um estranho esta sendo
-  // sugerido. Vazio acontece quando quem faz a ponte nunca preencheu o perfil.
+  // WITHOUT THE INTERMEDIARY'S NAME there is still something to say, and saying
+  // it matters: the phrase is the only thing on the row that explains why a
+  // stranger is being suggested. Empty happens when whoever makes the bridge
+  // never filled in their profile.
   if (s->viaNome[0]) snprintf(dst, tam, i18n("Amigo de %s"), s->viaNome);
   else               snprintf(dst, tam, "%s", i18n("Amigo de um contato seu"));
 }
 
-// Frase da recomendacao: o modelo traduzido, ou o texto livre como veio.
+// Recommendation phrase: the translated template, or the free text as it came.
 const char *rec_frase(const RecItem *r) {
   if (!r) return "";
   if (r->modelo >= 0 && r->modelo < REC_MODELOS) return i18n(MODELOS[r->modelo]);
   return r->texto;
 }
 
-// --- AS TRES MARCAS DA LINHA -------------------------------------------------
+// --- THE THREE MARKS OF THE ROW ----------------------------------------------
 
-// Primeiro CARACTERE, e nao primeiro byte: "Álvaro" tem dois bytes na primeira
-// letra e cortar no byte produz um glifo invalido. Copiada de perfilsel.c de
-// proposito — la ela e estatica, e exportar uma funcao de uma tela de perfil
-// para um modulo de rede seria a dependencia errada.
+// First CHARACTER, and not first byte: "Álvaro" has two bytes in the first
+// letter and cutting at the byte produces an invalid glyph. Copied from
+// perfilsel.c on purpose — there it is static, and exporting a function from a
+// profile screen to a network module would be the wrong dependency.
 static void recInicial(const char *nome, char *dst, size_t tam) {
   size_t z = 1;
   if (tam < 5) { if (tam) dst[0] = 0; return; }
@@ -1505,17 +1540,17 @@ static void recInicial(const char *nome, char *dst, size_t tam) {
   dst[z] = 0;
 }
 
-// A COR DO DISCO SAI DO ID, e nao de um acaso nem do acento do aparelho.
+// THE DISC COLOR COMES FROM THE ID, and not from chance nor the device's accent.
 //
-// perfilsel.c usa a cor que a CONTA guarda para cada perfil; um contato deste
-// servico nao tem cor nenhuma no servidor, e inventar uma nova a cada quadro
-// faria o mesmo amigo mudar de cor entre duas linhas. Um hash do id estavel
-// resolve os dois: a cor e sempre a mesma para a mesma pessoa, e duas pessoas
-// diferentes quase sempre caem em discos diferentes.
+// perfilsel.c uses the color that the ACCOUNT stores for each profile; a contact
+// of this service has no color at all on the server, and inventing a new one on
+// every frame would make the same friend change color between two rows. A hash of
+// the stable id solves both: the color is always the same for the same person,
+// and two different people almost always land on different discs.
 //
-// As seis cores sao as da paleta de acentos que ajustes.c ja oferece, e nao um
-// arco-iris novo: elas ja foram escolhidas para ter contraste contra o #0D0D0D
-// do fundo e para a letra branca se ler por cima.
+// The six colors are those of the accent palette that ajustes.c already offers,
+// and not a new rainbow: they were already chosen to have contrast against the
+// background's #0D0D0D and for the white letter to read on top.
 static void recCorDoId(const char *id, float *r, float *g, float *b) {
   static const float PALETA[6][3] = {
     { 0.180f, 0.490f, 0.910f },   // azul
@@ -1525,8 +1560,8 @@ static void recCorDoId(const char *id, float *r, float *g, float *b) {
     { 0.910f, 0.650f, 0.200f },   // ambar
     { 0.180f, 0.680f, 0.700f },   // turquesa
   };
-  unsigned h = 2166136261u;       // FNV-1a: oito linhas a menos que um md5 e
-  const char *p = id ? id : "";   // com a unica propriedade que interessa aqui
+  unsigned h = 2166136261u;       // FNV-1a: eight lines fewer than an md5 and
+  const char *p = id ? id : "";   // with the only property that matters here
   for (; *p; p++) { h ^= (unsigned char)*p; h *= 16777619u; }
   h %= 6u;
   *r = PALETA[h][0]; *g = PALETA[h][1]; *b = PALETA[h][2];
@@ -1535,9 +1570,9 @@ static void recCorDoId(const char *id, float *r, float *g, float *b) {
 void rec_avatar(GfxRect a, const char *url, const char *nome, const char *id,
                 float alfa) {
   GLuint foto = (url && url[0]) ? tex_obter_larg(url, a.w) : 0;
-  // SOQUETE ESCURO POR BAIXO SEMPRE, como perfilsel.c: enquanto a foto nao
-  // chega da rede, o lugar dela e um disco e nao um buraco com o fundo do
-  // painel aparecendo — e um buraco redondo le como defeito.
+  // DARK SOCKET UNDERNEATH ALWAYS, like perfilsel.c: while the photo doesn't
+  // arrive from the network, its place is a disc and not a hole with the panel's
+  // background showing — and a round hole reads as a defect.
   gfx_rect(a, 0, GFX_DISCO, 0, 0, 0, 0, 0.09f, 0.09f, 0.10f, alfa);
   if (foto) {
     gfx_tex_aspect_atual = tex_aspecto(url);
@@ -1556,23 +1591,23 @@ void rec_avatar(GfxRect a, const char *url, const char *nome, const char *id,
 }
 
 float rec_selo_tipo(float x, float y, const char *tipo, int escuro, float alfa) {
-  // "Série" e "Filme" JA SAO CHAVES DA TABELA — as mesmas que metaTexto usa na
-  // aba Salvos. Reaproveita-las e o que faz a aba Social e a aba Salvos dizerem
-  // "Série" com a mesma palavra em qualquer idioma.
+  // "Série" and "Filme" ARE ALREADY TABLE KEYS — the same ones metaTexto uses in
+  // the Salvos tab. Reusing them is what makes the Social tab and the Salvos tab
+  // say "Série" with the same word in any language.
   //
-  // O DESENHO E O DA TABELA UNICA (badges.h, 21/09/2026): neutro sobre o
-  // painel, e a variante SOBRE_REALCE quando a linha esta em foco — a pilula
-  // clara do foco engolia um preenchimento branco a 0.10, entao `escuro`
-  // troca o estilo e nao so a cor.
+  // THE DRAWING IS THAT OF THE SINGLE TABLE (badges.h, 21/09/2026): neutral on
+  // the panel, and the SOBRE_REALCE variant when the row is in focus — the
+  // focus's light pill swallowed a white fill at 0.10, so `escuro` switches the
+  // style and not just the color.
   int serie = tipo && !strncmp(tipo, "series", 6);
   return badge_desenhar(x, y, serie ? "Série" : "Filme",
                         escuro ? BADGE_SOBRE_REALCE : BADGE_NEUTRO, alfa);
 }
 
 float rec_selo_imdb(float x, float y, int nota, int escuro, float alfa) {
-  // A MARCA da tabela unica: amarelo #F5C518 e "IMDb" preto em todo lugar
-  // (home, card de Continuar, detalhe, aqui). Separador decimal pelo idioma
-  // fica dentro de badge_imdb.
+  // The brand from the single table: yellow #F5C518 and black "IMDb" everywhere
+  // (home, Continue card, detail, here). The decimal separator by language
+  // lives inside badge_imdb.
   return badge_imdb(x, y, nota, escuro, alfa);
 }
 
@@ -1607,15 +1642,17 @@ void recomenda_desenhar(Uint32 agora) {
   { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("RECOMENDAÇÃO DE UM AMIGO"),
                            150, 154, 165, 255);
     txt_desenhar_alpha(t, x, y, a * 0.92f); y += t.h + 14.0f; }
-  // A CARA DE QUEM MANDOU AO LADO DO NOME. Era so o nome, e um nome sozinho num
-  // cartao que aparece no arranque nao diz de quem e ate a pessoa LER — a foto
-  // diz antes. Sem foto (conta Nuvio) o disco leva a inicial, exatamente como
-  // perfilsel.c faz com perfil sem foto.
+  // THE FACE OF WHOEVER SENT IT NEXT TO THE NAME. It was only the name, and a
+  // name alone on a card that appears at startup doesn't say who it is from until
+  // the person READS — the photo says it before. Without a photo (Nuvio account)
+  // the disc carries the initial, exactly as perfilsel.c does with a profile
+  // without a photo.
   { GfxRect av = { x, y + 2.0f, RC_AVATAR, RC_AVATAR };
     float tx2 = x + RC_AVATAR + RC_AVATAR_GAP;
     rec_avatar(av, cartaoItem.deAvatar, cartaoItem.deNome, cartaoItem.de, a);
-    // Formato inteiro em i18n: em ingles o nome vem antes do verbo e depois do
-    // objeto, e uma frase remendada aqui sairia na ordem errada.
+    // Whole format in i18n: in English the name comes before the verb and after the
+    // object, and a phrase patched together here would come out in the wrong
+    // order.
     snprintf(buf, sizeof buf, i18n("%s te recomendou"), cartaoItem.deNome);
     { TxtLinha t = txt_linha_corta(TXT_CALLOUT, buf, 200, 204, 214, 255,
                                    RC_W - (tx2 - RC_X) - RC_PAD);
@@ -1630,9 +1667,9 @@ void recomenda_desenhar(Uint32 agora) {
       y += txt_bloco(TXT_BODY, buf, 214, 218, 228, x, y,
                      RC_W - (x - RC_X) - RC_PAD, 38.0f, a * 0.96f, 2) + 16.0f;
     } }
-  // FILME OU SÉRIE, A NOTA E O QUANDO, NA MESMA LINHA. Sao as tres coisas que
-  // se olham de relance e nenhuma delas merece uma linha propria — juntas elas
-  // custam os mesmos 30px que o "há 2 h" sozinho custava.
+  // MOVIE OR SERIES, THE RATING AND THE WHEN, ON THE SAME LINE. They are the
+  // three things you glance at and none of them deserves a row of its own —
+  // together they cost the same 30px that the "há 2 h" alone used to cost.
   { float sx = x;
     sx += rec_selo_tipo(sx, y, cartaoItem.tipo, 0, a * 0.95f) + REC_SELO_GAP;
     { float w = rec_selo_imdb(sx, y, cartaoItem.nota, 0, a * 0.95f);

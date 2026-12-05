@@ -1,12 +1,12 @@
 #!/bin/bash
-# Medida por quadro do painel de Salvos (tecla AZUL) com a home por baixo.
-# Nao entra na suite: precisa de janela GL, e o numero e para comparar, nao
-# para passar/falhar. A trava que passa/falha e tests/salvospainel.sh.
+# Per-frame measurement of the Saved panel (BLUE key) with the home underneath.
+# Not part of the suite: needs a GL window, and the number is for comparing, not
+# for pass/fail. The pass/fail lock is tests/salvospainel.sh.
 #
-#   bash tests/salvospainel_perf.sh            # esta arvore
-#   bash tests/salvospainel_perf.sh /outra/arvore   # ex.: worktree da v1.4.5
+#   bash tests/salvospainel_perf.sh            # this tree
+#   bash tests/salvospainel_perf.sh /other/tree   # e.g.: v1.4.5 worktree
 #
-# PERF_SEM_HOME=1 mede so o painel.
+# PERF_SEM_HOME=1 measures only the panel.
 set -eu
 aqui="$(cd "$(dirname "$0")/.." && pwd)"
 raiz="${1:-$aqui}"

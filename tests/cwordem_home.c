@@ -1,13 +1,14 @@
-// "SEPARAR FUTUROS" DA UMA FILEIRA PROPRIA NA HOME (issue #127). Parte de
-// tests/cwordem.sh; a regra pura esta em tests/cwordem.c e a montagem em
-// tests/cwordem_desc.c. Inclui src/home.c direto, como tests/cwremover_home.c.
+// "SEPARAR FUTUROS" GIVES THEIR OWN ROW ON THE HOME (issue #127). Part of
+// tests/cwordem.sh; the pure rule is in tests/cwordem.c and the assembly in
+// tests/cwordem_desc.c. Includes src/home.c directly, like
+// tests/cwremover_home.c.
 //
-// O que se cobra: com a ordenacao em "Separar futuros", os cards que a
-// montagem publicou como futuros (cwo_publicar_futuros) saem de "Continuar
-// assistindo" e aparecem numa fileira "Proximos episodios" LOGO ABAIXO dela;
-// nos outros modos a fileira fica inteira e a de futuros nao existe.
+// What it checks: with the ordering on "Separar futuros", the cards the assembly
+// published as futures (cwo_publicar_futuros) leave "Continue watching" and
+// appear in a "Proximos episodios" row RIGHT BELOW it; in the other modes the
+// row stays whole and the futures one doesn't exist.
 #include <assert.h>
-// Duples do cache de arte do Codex (mesmos de tests/home_layout.c).
+// Codex art cache doubles (same as tests/home_layout.c).
 void cachearte_marcar_grupo(int grupo, const char *url, int variante, int essencial, int emUso) {
   (void)grupo; (void)url; (void)variante; (void)essencial; (void)emUso; }
 void cachearte_limpar_referencias_grupo(int grupo) { (void)grupo; }
@@ -48,8 +49,8 @@ void vertudo_abrir(const char *b, const char *t, const char *c, const char *ti) 
 }
 void vertudo_colecao(const ColFolder *f) { (void)f; }
 const char *i18n(const char *s) { return s; }
-// A troca de ordenacao em Ajustes refaz a fileira pela descoberta; aqui a
-// montagem nao existe, entao o pedido so e contado.
+// Changing the ordering in Settings redoes the row through discovery; here the
+// assembly doesn't exist, so the request is only counted.
 void desc_refazer_continuar(void) {}
 
 static Uint32 relogio = 1000;
@@ -90,7 +91,7 @@ int main(void) {
   }
   snprintf(it[0].imdb, sizeof it[0].imdb, "tt0");     it[0].progresso = 40;
   snprintf(it[1].imdb, sizeof it[1].imdb, "tt1:1:2"); // a seguir, estreia futura
-  snprintf(it[2].imdb, sizeof it[2].imdb, "tt2:1:5"); // a seguir, ja exibido
+  snprintf(it[2].imdb, sizeof it[2].imdb, "tt2:1:5"); // up next, already aired
   snprintf(it[3].imdb, sizeof it[3].imdb, "tt3");
   snprintf(it[4].imdb, sizeof it[4].imdb, "tt4");
   snprintf(fs[0].chave, sizeof fs[0].chave, "continue_watching");
@@ -105,7 +106,7 @@ int main(void) {
   cat_definir_tudo(it, 5, fs, 2);
   quadro(); quadro();
 
-  // PADRAO: a fileira inteira, sem a de futuros.
+  // DEFAULT: the whole row, without the futures one.
   assert(ajustes_cw_ordem() == CWO_PADRAO);
   cw = naHome("continue_watching");
   assert(cw && cw->n == 3 && !naHome("upcoming_section"));
@@ -118,7 +119,7 @@ int main(void) {
   assert(cw && cw->n == 3 && !naHome("upcoming_section"));
   puts("ok  streaming: ainda uma fileira so");
 
-  // SEPARAR: o futuro sai e ganha fileira logo abaixo.
+  // SPLIT: the future one leaves and gets a row right below.
   ajustes_aplicar_blob("{\"continueWatchingSortMode\":\"split_upcoming\"}");
   assert(ajustes_cw_ordem() == CWO_SEPARAR);
   quadro();
@@ -134,12 +135,13 @@ int main(void) {
   assert(!strcmp(card(naHome("lista"), 0), "tt3"));
   puts("ok  separar: futuro numa fileira propria, logo abaixo, lista intacta");
 
-  // A HOME REMONTADA N VEZES DA A MESMA HOME. Na C9 do dono (24/09) o log
-  // subia "19 fileiras na tela" -> 20 -> 21 com o catalogo parado em 16, e ele
-  // viu "Proximos episodios" duplicada. Cada caminho que republica passa aqui
-  // varias vezes: quadro sem mudanca, refacao de Continuar assistindo (a
-  // mesma e a do Trakt cedo), remontagem sem rede, o mesmo conjunto de
-  // futuros de novo, ida e volta da Ordenacao, catalogo inteiro de novo.
+  // THE HOME REASSEMBLED N TIMES GIVES THE SAME HOME. On the owner's C9 (24/09)
+  // the log climbed "19 fileiras na tela" -> 20 -> 21 with the catalog stuck at
+  // 16, and he saw "Proximos episodios" duplicated. Every path that republishes
+  // goes through here several times: a frame with no change, the redo of
+  // Continue watching (the same one as early Trakt), reassembly without
+  // network, the same set of futures again, a round trip of the Ordering, the
+  // whole catalog again.
   { int base = nFileiras, pos = posicao("upcoming_section"), k;
     assert(contar("upcoming_section") == 1);
     for (k = 0; k < 18; k++) {
@@ -161,8 +163,8 @@ int main(void) {
     printf("ok  separar: 18 remontagens, %d fileiras e uma so de futuros\n", base);
   }
 
-  // Chave repetida vinda de baixo (catalogo publicado com a mesma fileira duas
-  // vezes) sai com uma so: a home e idempotente sobre o que chega.
+  // A repeated key coming from below (catalog published with the same row twice)
+  // comes out as a single one: the home is idempotent over what arrives.
   { static CatFileira dup[3];
     int base = nFileiras;
     dup[0] = fs[0]; dup[1] = fs[1]; dup[2] = fs[1];
@@ -176,7 +178,7 @@ int main(void) {
     puts("ok  chave repetida no catalogo: uma fileira so");
   }
 
-  // TUDO FUTURO: nao sobra cabecalho vazio de Continuar assistindo.
+  // ALL FUTURE: no empty Continue watching header is left.
   cwo_publicar_futuros(futTodos, 3);
   cat_trocar_continuar(it, 3);
   quadro();
@@ -184,7 +186,7 @@ int main(void) {
   assert(!naHome("continue_watching") && prox && prox->n == 3);
   puts("ok  separar: so futuros -> so a fileira de futuros");
 
-  // Continuar assistindo DESLIGADO leva a de futuros junto.
+  // Continue watching OFF takes the futures one with it.
   ajustes_aplicar_blob("{\"continueWatchingEnabled\":false}");
   quadro();
   assert(!naHome("continue_watching") && !naHome("upcoming_section"));

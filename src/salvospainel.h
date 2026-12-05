@@ -1,28 +1,28 @@
-// PAINEL "SALVOS": a camada que desliza da direita na tecla AZUL.
+// "SALVOS" PANEL: the layer that slides in from the right on the BLUE key.
 //
-// Ele SUBSTITUI o painel "Sua atividade" que perfil.c desenhava no mesmo lugar
-// (perfil_abrir_lateral / perfil_lateral, removidos). A troca foi pedida assim:
-// o atalho mais rapido do controle passa a responder "o que eu guardei para
-// ver?" em vez de "quantos minutos assisti este mes?" — a primeira e uma
-// pergunta que leva a uma acao, a segunda e um relatorio, e relatorio tem tela
-// propria (MENU_PERFIL, agora abrindo TELA_PERFIL direto).
+// It REPLACES the "Sua atividade" panel that perfil.c drew in the same place
+// (perfil_abrir_lateral / perfil_lateral, removed). The swap was requested
+// that way: the remote's fastest shortcut now answers "what have I saved to
+// watch?" instead of "how many minutes did I watch this month?" — the first is
+// a question that leads to an action, the second is a report, and a report has
+// its own screen (MENU_PERFIL, now opening TELA_PERFIL directly).
 //
-// Ele nao e uma tela: e uma camada por cima do conteudo, e enquanto esta
-// visivel toma o D-pad. Mesma disciplina de menu.h — sem encerrar (usa os
-// caches de text.c/tex_cache.c) e sem quer_sair (fechar o painel nunca fecha o
-// app).
+// It is not a screen: it is a layer over the content, and while it is
+// visible it takes the D-pad. Same discipline as menu.h — no exit (it uses the
+// caches of text.c/tex_cache.c) and no quer_sair (closing the panel never
+// closes the app).
 #ifndef NV_SALVOSPAINEL_H
 #define NV_SALVOSPAINEL_H
 #include <SDL2/SDL.h>
 
 void spainel_abrir(void);
 void spainel_fechar(void);
-// 1 enquanto a camada e dona do D-pad. Cai para 0 no instante da escolha, com a
-// animacao de saida ainda rodando — e esse o sinal para o conteudo voltar a
-// responder as teclas, senao o D-pad fica morto durante o recolhimento (a mesma
-// regra de menu_aberto).
+// 1 while the layer owns the D-pad. Drops to 0 at the instant of the choice,
+// with the exit animation still running — and that is the signal for the
+// content to respond to keys again, otherwise the D-pad is dead during the
+// collapse (the same rule as menu_aberto).
 int  spainel_aberto(void);
-// 1 enquanto ainda ha pixel para desenhar, incluindo a saida.
+// 1 while there are still pixels to draw, including the exit.
 int  spainel_visivel(void);
 int  spainel_pode_opcoes_titulo(void); // foco numa linha de Salvos
 
@@ -30,20 +30,20 @@ void spainel_evento(const SDL_Event *e);
 void spainel_atualizar(float dt, Uint32 agora);
 void spainel_desenhar(Uint32 agora);
 
-// O que fica ATRAS do painel. Chame no lugar de desenhar o fundo direto:
-// com o painel inteiro na tela e `podeParar`, `fundo` e pintado uma vez num
-// FBO com o veu por cima e os quadros seguintes so copiam; `rev` diferente da
-// ultima refaz a copia. Fora disso, `fundo` e desenhado direto. Ver a nota
-// em salvospainel.c.
+// What stays BEHIND the panel. Call it instead of drawing the background
+// directly: with the whole panel on screen and `podeParar`, `fundo` is painted
+// once into an FBO with the veil on top and the following frames only copy;
+// a `rev` different from the last one redoes the copy. Otherwise, `fundo` is
+// drawn directly. See the note in salvospainel.c.
 void spainel_fundo(int podeParar, unsigned rev, void (*fundo)(void *), void *ctx);
-// Quantas vezes a lista foi montada desde o arranque (tests/salvospainel.sh).
+// How many times the list has been built since startup (tests/salvospainel.sh).
 int  spainel_n_reconstrucoes(void);
-// Quantas vezes o fundo parado foi pintado no FBO.
+// How many times the still background has been painted into the FBO.
 int  spainel_n_fundos(void);
 
-// IMDb do titulo que o dono escolheu, ou NULL. Consumido uma vez. Quem resolve
-// o id no catalogo e abre o detalhe e o roteador (app.c) — o painel nao conhece
-// nem detail.c nem a descoberta, exatamente como perfil.c nao conhecia.
+// IMDb of the title the owner chose, or NULL. Consumed once. The one who
+// resolves the id in the catalog and opens the detail is the router (app.c) —
+// the panel knows neither detail.c nor discovery, exactly as perfil.c didn't.
 const char *spainel_pediu_abrir(void);
 
 #endif

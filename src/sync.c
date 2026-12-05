@@ -49,27 +49,27 @@ static unsigned ultimoErro;
 static int sujoProgresso, sujoAddons, sujoAjustes;
 static int falhaAddons, falhaPlugins;
 
-// O fio NAO toca no app: ele so preenche estas caixas, e sync_passo aplica no
-// laco principal. Sem essa separacao, uma resposta de rede reescreveria a lista
-// de addons no meio de um quadro que ja estava lendo dela.
+// The thread does NOT touch the app: it only fills these boxes, and sync_passo applies them on the
+// main loop. Without this separation, a network response would rewrite the addon list
+// in the middle of a frame that was already reading from it.
 static AddonRemoto addonsRem[SY_ADD_MAX];
 static int nAddonsRem, temAddonsRem;
-// A tela de perfis pode buscar as listas de TODOS os perfis em uma leitura,
-// mas nenhuma URL (que pode conter chave) entra na lista ativa antes do PIN e
-// da escolha. Cada grupo permanece privado ate sync_passo aplicar o escolhido.
+// The profiles screen can fetch the lists of ALL profiles in one read,
+// but no URL (which may contain a key) enters the active list before the PIN and
+// the choice. Each group stays private until sync_passo applies the chosen one.
 static struct {
   int perfil, n;
   AddonRemoto lista[SY_ADD_MAX];
 } addonsAntes[CONTA_PERFIL_MAX];
 static int nAddonsAntes, addonsAntesProntos;
 static char donoAddonsAntes[80];
-// Uma lista maior que o limite pode ser usada parcialmente nesta TV, mas nao
-// pode voltar para a conta por push: isso apagaria os itens que ficaram fora.
+// A list larger than the limit can be used partially on this TV, but
+// cannot go back to the account by push: that would erase the items that were left out.
 static int addonsRemCortados;
-// Addons prontos ANTES do fim do ciclo. Ver a publicacao antecipada em
-// sync_passo. `volatile` porque quem escreve e o fio de sync e quem le e o fio
-// principal, e a barreira aqui e a mesma que `fioPronto` sempre foi: o valor so
-// e ligado DEPOIS de o buffer estar cheio.
+// Addons ready BEFORE the end of the cycle. See the early publishing in
+// sync_passo. `volatile` because the writer is the sync thread and the reader is the
+// main thread, and the barrier here is the same as `fioPronto` has always been: the value is only
+// set AFTER the buffer is full.
 static volatile int addonsCedo;
 static PluginRepo pluginsRem[PLUGIN_REPO_MAX];
 static int nPluginsRem, temPluginsRem;
@@ -77,9 +77,9 @@ static volatile int pluginsCedo;
 static int cachePerfil = -1;
 static char cacheDono[80];
 
-// A conta e a origem da verdade, mas uma falha temporaria nela nao deve
-// deixar a TV sem as fontes que ja funcionavam na sessao anterior. O arquivo
-// fica no diretorio privado de dados e e separado por conta e perfil.
+// The account is the source of truth, but a temporary failure in it must not
+// leave the TV without the sources that already worked in the previous session. The file
+// stays in the private data directory and is separated by account and profile.
 static void nomeCache(char *dst, size_t tam, const char *classe,
                       const char *dono, int perfil) {
   char seguro[73];
@@ -140,8 +140,8 @@ static void restaurarFontesCache(void) {
   perfil = perfis_ativo();
   snprintf(dono, sizeof dono, "%s", perfis_dono());
   if (cachePerfil == perfil && !strcmp(cacheDono, dono)) return;
-  // Nenhuma lista do perfil anterior pode servir de fonte enquanto a conta
-  // busca a lista do perfil novo.
+  // No list from the previous profile may serve as a source while the account
+  // fetches the new profile's list.
   if (addons_perfil_da_lista() > 0 && addons_perfil_da_lista() != perfil)
     addons_esquecer();
   plugins_definir_lista(NULL, 0);
@@ -159,8 +159,8 @@ static void restaurarFontesCache(void) {
       memset(&lista[k], 0, sizeof lista[k]);
       if (!js_texto(p, f, "url", lista[k].url, sizeof lista[k].url) ||
           strncmp(lista[k].url, "https://", 8)) continue;
-      // Caches anteriores tinham url[600] e podiam guardar uma configuracao
-      // cortada exatamente no byte 599. O pull da conta repovoa esta entrada.
+      // Earlier caches had url[600] and could store a configuration
+      // cut exactly at byte 599. The account pull repopulates this entry.
       if (strlen(lista[k].url) == 599 ||
           strlen(lista[k].url) == sizeof lista[k].url - 1) continue;
       js_texto(p, f, "name", lista[k].nome, sizeof lista[k].nome);
@@ -208,38 +208,38 @@ static void restaurarFontesCache(void) {
 static char traktTok[300];
 static int  temTraktRem;
 
-// Chaves de servico que a conta guarda e o app lia de arquivo do dono.
-// MEDIDO na conta real: os provedores presentes sao animeskip, debrid:*,
-// introdb, mdblist e tmdb — e NAO ha "trakt". O leitor de trakt continua aqui
-// porque a RPC e a mesma e a linha aparece assim que o app web a escrever.
+// Service keys that the account stores and the app used to read from the owner's file.
+// MEASURED on the real account: the providers present are animeskip, debrid:*,
+// introdb, mdblist and tmdb — and there is NO "trakt". The trakt reader stays here
+// because the RPC is the same and the row shows up as soon as the web app writes it.
 static char tmdbKey[120], mdbKey[120];
 static int  temTmdb, temMdb;
 
 
-// Contagens do ultimo ciclo, para o resumo da tela de ajustes poder dizer a
-// verdade em vez de "sincronizado" sem qualificar. Vistos e biblioteca deixaram
-// de ser SO contagem — ver a nota grande na secao "so leitura".
+// Counts from the last cycle, so the settings screen summary can tell
+// the truth instead of an unqualified "synced". Watched and library stopped being ONLY a count
+// — see the big note in the "read-only" section.
 static int cVistos, cBiblio, cColecoes, temAjustesPerfil, temCatHome;
 
-// Blob de ajustes do perfil, cru, esperando ser aplicado no fio principal — e,
-// desde o push de ajustes (#85), GUARDADO depois disso: ele e a BASE da costura
-// que sobe. Ver ajustes_mesclar_blob.
-// `aplicarAjustes` comeca ligado: no arranque nao ha mudanca local para
-// preservar, e e ai que a conta tem de mandar.
+// The profile's settings blob, raw, waiting to be applied on the main thread — and,
+// since the settings push (#85), KEPT after that: it is the BASE of the stitch
+// that goes up. See ajustes_mesclar_blob.
+// `aplicarAjustes` starts on: at startup there is no local change to
+// preserve, and that is when the account has to dictate.
 //
-// ALOCADO, e nao um vetor fixo. MEDIDO na TV com uma conta de verdade: o blob
-// nao coube em 4096 bytes e o app recusou aplicar — a recusa estava certa
-// (aplicar metade das opcoes traria metade da conta e metade do padrao), mas o
-// efeito era o recurso simplesmente nao funcionar. O app web guarda no mesmo
-// objeto muito mais chaves do que este app conhece, e escolher um teto aqui e
-// escolher uma conta que nao vai funcionar.
+// ALLOCATED, and not a fixed vector. MEASURED on the TV with a real account: the blob
+// did not fit in 4096 bytes and the app refused to apply it — the refusal was right
+// (applying half the options would bring half the account and half the default), but the
+// effect was that the feature simply did not work. The web app stores in the same
+// object many more keys than this app knows, and picking a ceiling here is
+// picking an account that will not work.
 static char *ajustesBlob;
 static int  temAjustesBlob;
 static int  aplicarAjustes = 1;
-// Flag em disco: a pessoa ja mudou ajustes nesta TV depois do ultimo
-// sync_reaplicar_ajustes. Sem ela, CADA arranque comecava com aplicarAjustes=1
-// e o blob da conta (ainda sem as mudancas locais — a TV nao empurra layout)
-// sobrescrevia ajustes.txt. Ver sync_proteger_ajustes_locais.
+// On-disk flag: the person already changed settings on this TV after the last
+// sync_reaplicar_ajustes. Without it, EVERY startup began with aplicarAjustes=1
+// and the account blob (still without the local changes — the TV does not push layout)
+// overwrote ajustes.txt. See sync_proteger_ajustes_locais.
 #define SY_AJUSTES_LOCAIS "ajustes-locais.txt"
 
 static void carregarProtecaoAjustes(void) {
@@ -256,23 +256,23 @@ static void carregarProtecaoAjustes(void) {
   free(t);
 }
 
-// A ordem das fileiras da home, crua, tambem esperando o fio principal. Nao e
-// contada como as outras so-leitura: ela e a home da pessoa, e ate agora a
-// resposta chegava, virava um numero no resumo e era jogada fora.
+// The home rows' order, raw, also waiting for the main thread. It is not
+// counted like the other read-only ones: it is the person's home, and until now the
+// response arrived, became a number in the summary and was thrown away.
 static char *catHomeBlob;
 static int   temCatHomeBlob;
-// O cache da ordem e por perfil. Quando a pessoa troca de perfil, a ordem
-// anterior precisa sair antes de a nova entrar; quando o app atualiza, ela
-// entra antes da primeira resposta de rede.
+// The order cache is per profile. When the person switches profile, the
+// previous order has to leave before the new one enters; when the app updates, it
+// enters before the first network response.
 static int catordemCachePerfil = -1;
-// De qual perfil e o ciclo no ar, e o que ele deixou pendente. Ver
-// sync_iniciar (pedido com o fio vivo) e sync_passo (repeticao ao terminar).
+// Which profile the in-flight cycle belongs to, and what it left pending. See
+// sync_iniciar (request with the thread alive) and sync_passo (repeat on finishing).
 static int perfilDoCiclo, cicloInterrompido, pedidoComFioVivo;
 static char *colBlob;       // sync_pull_collections, lido por colecoes.c no fio principal
 static int   temColBlob;
-// sync_pull_library e sync_pull_watched_items, crus, lidos por contalib.c no
-// fio principal. Guardar o corpo em vez de contar e o conserto deste issue: as
-// duas respostas eram liberadas depois de contadas.
+// sync_pull_library and sync_pull_watched_items, raw, read by contalib.c on the
+// main thread. Keeping the body instead of counting is this issue's fix: the
+// two responses were freed after being counted.
 static char *bibBlob;
 static int   temBibBlob;
 static char *vistosBlob;
@@ -344,17 +344,17 @@ static void puxarAddons(void) {
   snprintf(donoOriginal, sizeof donoOriginal, "%s", perfis_dono());
   perfilFonte = perfis_ativo_addons();
   nuvem_url_escapar(perfis_dono(), dono, sizeof dono);
-  // MEDIDO: `sync_pull_addons` NAO EXISTE neste servidor (PGRST202), e a
-  // tabela `tv_addons` tambem nao (PGRST205). O unico caminho que responde e a
-  // tabela `addons`, que e exatamente o caminho feliz do app web.
-  // perfis_ativo_addons(), nao perfis_ativo(): um perfil marcado com
-  // uses_primary_plugins LE os addons do perfil 1. Pedindo pelo indice dele a
-  // resposta vinha vazia e o perfil abria sem addon nenhum.
+  // MEASURED: `sync_pull_addons` DOES NOT EXIST on this server (PGRST202), and the
+  // `tv_addons` table does not either (PGRST205). The only path that answers is the
+  // `addons` table, which is exactly the web app's happy path.
+  // perfis_ativo_addons(), not perfis_ativo(): a profile marked
+  // uses_primary_plugins READS profile 1's addons. Asking by its own index
+  // the response came back empty and the profile opened with no addons at all.
   snprintf(consulta, sizeof consulta,
            "user_id=eq.%s&profile_id=eq.%d&select=*&order=sort_order.asc",
            dono, perfilFonte);
-  // Com a chave anonima o RLS responde 401 "permission denied for table
-  // addons": ler as linhas de alguem exige o token de quem esta pedindo.
+  // With the anonymous key RLS answers 401 "permission denied for table
+  // addons": reading someone's rows requires the token of whoever is asking.
   r = sessao_tabela("addons", consulta, &st);
   if (!ok2xx(r, st)) {
     falhaAddons = 1;
@@ -373,8 +373,8 @@ static void puxarAddons(void) {
       continue;
     }
     js_texto(p, f, "name", addonsRem[k].nome, sizeof addonsRem[k].nome);
-    // Ausente conta como LIGADO: e assim que o web le, e um addon que some por
-    // causa de um campo que o servidor nao mandou e pior que um a mais.
+    // Absent counts as ON: that is how the web reads it, and an addon that disappears
+    // because of a field the server did not send is worse than one extra.
     addonsRem[k].ativo = js_bruto(p, f, "enabled", b, sizeof b)
                          ? (strcmp(b, "false") != 0) : 1;
     k++;
@@ -388,12 +388,12 @@ static void puxarAddons(void) {
   if (k && !addonsRemCortados && perfilDoCiclo == perfis_ativo() &&
       !strcmp(donoOriginal, perfis_dono()))
     guardarAddonsCache(donoOriginal, perfilFonte);
-  // REGISTRA O PERFIL PEDIDO, e nao so o resultado. O defeito que levou a esta
-  // linha (perfil secundario com "0 addons", relato do Mane155) era um pedido
-  // BEM FORMADO para o perfil errado: o PostgREST responde 200 com array vazio,
-  // sem erro nenhum, e nao havia no log uma unica pista de qual profile_id
-  // tinha sido consultado. `perfil != ativo` com `0 linha(s)` e a assinatura
-  // exata dessa classe de erro.
+  // RECORDS THE REQUESTED PROFILE, and not just the result. The defect that led to this
+  // line (secondary profile with "0 addons", report from Mane155) was a
+  // WELL-FORMED request for the wrong profile: PostgREST answers 200 with an empty array,
+  // with no error at all, and the log had not a single clue about which profile_id
+  // had been queried. `perfil != ativo` with `0 linha(s)` is the exact
+  // signature of this class of error.
   printf("[sync] addons: perfil %d (ativo %d) -> %d linha(s)\n",
          perfilFonte, perfis_ativo(), k);
 }
@@ -446,16 +446,16 @@ static void empurrarAddons(void) {
     return;
   }
   n = addons_exportar(atuais, SY_ADD_MAX);
-  // Lista local vazia NAO vira push. Um push vazio apaga os addons da pessoa em
-  // todos os aparelhos dela, e "ainda nao carreguei nada" e indistinguivel de
-  // "o usuario removeu tudo" deste lado.
+  // An empty local list does NOT become a push. An empty push erases the person's addons on
+  // all their devices, and "I have not loaded anything yet" is indistinguishable from
+  // "the user removed everything" from this side.
   if (n <= 0) return;
 
   jsw_iniciar(&w);
   jsw_obj_ini(&w);
-  // O MESMO perfil da leitura. Ler do perfil 1 e escrever no indice do perfil
-  // atual criaria uma copia divergente a cada sync; escrever no 1 sem ler dele
-  // sobrescreveria os addons de quem compartilha.
+  // The SAME profile as the read. Reading from profile 1 and writing to the current profile's
+  // index would create a diverging copy on every sync; writing to 1 without reading from it
+  // would overwrite the addons of whoever shares.
   jsw_ci(&w, "p_profile_id", perfis_ativo_addons());
   jsw_chave(&w, "p_addons");
   jsw_arr_ini(&w);
@@ -492,16 +492,16 @@ static void puxarCredenciais(void) {
   jsw_livre(&w);
   if (!ok2xx(r, st)) { free(r); return; }
 
-  // Trakt, debrid e mdblist compartilham as MESMAS RPC, separados so pelo campo
-  // `provider`. Uma leitura serve para os tres.
+  // Trakt, debrid and mdblist share the SAME RPC, separated only by the
+  // `provider` field. One read serves all three.
   for (p = js_raiz_array(r); p; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p);
     char prov[48], cred[900];
     if (!js_texto(p, f, "provider", prov, sizeof prov)) continue;
     if (!js_bruto(p, f, "credential_json", cred, sizeof cred)) continue;
     if (!strcmp(prov, "trakt")) {
-      // O credential_json pode vir como OBJETO ou como string JSON — o web
-      // trata os dois. Aqui basta procurar a chave dentro do texto cru.
+      // The credential_json may come as an OBJECT or as a JSON string — the web
+      // handles both. Here it is enough to look for the key inside the raw text.
       char tk[300];
       if (js_texto(cred, cred + strlen(cred), "access_token", tk, sizeof tk)) {
         snprintf(traktTok, sizeof traktTok, "%s", tk);
@@ -517,8 +517,8 @@ static void puxarCredenciais(void) {
         temMdb = 1;
     }
     else if (!strncmp(prov, "debrid:", 7)) {
-      // A chave solta serve para resolver torrent sem url (debrid.c). Quem tem
-      // a chave embutida na URL do addon nao e afetado: esses ja vem com url.
+      // The loose key serves to resolve a torrent without url (debrid.c). Whoever has
+      // the key embedded in the addon URL is not affected: those already come with a url.
       char k[200];
       if (js_texto(cred, cred + strlen(cred), "api_key", k, sizeof k))
         debrid_definir_chave(prov + 7, k);
@@ -527,31 +527,31 @@ static void puxarCredenciais(void) {
   free(r);
 }
 
-// ---------------------------------------------------------------- progresso
+// ---------------------------------------------------------------- progress
 //
-// Vive em syncprog.c (pull/push/aplicar) sobre progresso.c (o registro local).
-// Saiu daqui por dois motivos: para ter teste sem subir o ciclo inteiro, e
-// porque o formato que este arquivo mandava divergia do web em tres pontos
-// (chave, tipo de serie, hora) — PLANO-PROGRESSO.md, Parte 1.
+// Lives in syncprog.c (pull/push/apply) on top of progresso.c (the local record).
+// It left here for two reasons: to have a test without bringing up the whole cycle, and
+// because the format this file sent diverged from the web in three points
+// (key, series type, time) — PLANO-PROGRESSO.md, Part 1.
 
 // ---------------------------------------------------------------- so leitura
 
-// ESTAS SUPERFICIES ERAM CONTADAS E JOGADAS FORA, e era o defeito relatado.
+// THESE SURFACES WERE COUNTED AND THROWN AWAY, and that was the reported defect.
 //
-// O que estava escrito aqui antes — "o app nativo nao tem tela propria para
-// elas" — era verdade para os SALVOS e para os VISTOS quando este arquivo
-// nasceu, e deixou de ser: a tela de Biblioteca existe (src/biblioteca.c) e o
-// historico de "assistido" existe (cat_historico_definir_id). O codigo nao
-// acompanhou. O efeito medido pelo relator (@Haylefal, webOS 4) foi uma
-// Biblioteca vazia com o selo "LOCAL" numa conta que tinha itens: a resposta
-// chegava, virava um numero no resumo dos ajustes e o corpo era liberado.
+// What was written here before — "the native app has no screen of its own for
+// them" — was true for SAVED and for WATCHED when this file
+// was born, and stopped being so: the Library screen exists (src/biblioteca.c) and the
+// "watched" history exists (cat_historico_definir_id). The code did not
+// keep up. The effect measured by the reporter (@Haylefal, webOS 4) was an empty
+// Library with the "LOCAL" badge on an account that had items: the response
+// arrived, became a number in the settings summary and the body was freed.
 //
-// Continua valendo o outro lado da regra: o app PUXA e nao EMPURRA nenhuma
-// destas. Empurrar uma lista que este app nao edita mandaria lista vazia, e
-// lista vazia apaga o dado nos outros aparelhos da pessoa (secao 1.6, regra 2).
+// The other side of the rule still holds: the app PULLS and does not PUSH any
+// of these. Pushing a list this app does not edit would send an empty list,
+// and an empty list erases the data on the person's other devices (section 1.6, rule 2).
 //
-// RPC que o servidor nao tem NAO e perguntada de novo — uma viagem por ciclo,
-// para sempre, contra um erro que nunca muda.
+// An RPC the server does not have is NOT asked again — one trip per cycle,
+// forever, against an error that never changes.
 #define SY_AUSENTES 8
 static const char *ausentes[SY_AUSENTES];
 static int nAusentes;
@@ -563,18 +563,18 @@ static int jaAusente(const char *funcao) {
   return 0;
 }
 
-// Puxa uma RPC de array, CONTA as linhas e GUARDA o corpo em *destino, para o
-// fio principal interpretar. Devolve a contagem, ou -1 quando nao houve
-// resposta util (e ai *destino fica como estava).
+// Pulls an array RPC, COUNTS the rows and KEEPS the body in *destino, for the
+// main thread to interpret. Returns the count, or -1 when there was no useful
+// response (and then *destino stays as it was).
 //
-// Substituiu um `contarRpc` que so devolvia o numero. As colecoes ja mostravam
-// por que ele nao servia: para ficar com o corpo, elas chamavam a MESMA RPC
-// DUAS VEZES por ciclo — uma para contar, outra para guardar. O ciclo tinha
-// oito requisicoes e uma delas era uma copia exata da anterior.
+// It replaced a `contarRpc` that only returned the number. The collections already showed
+// why it was no good: to keep the body, they called the SAME RPC
+// TWICE per cycle — once to count, once to store. The cycle had
+// eight requests and one of them was an exact copy of the previous one.
 //
-// O corpo NAO e interpretado aqui. Este e o fio de rede; mexer no catalogo, nas
-// colecoes ou nas fileiras daqui e mexer num vetor que o desenho esta lendo no
-// mesmo instante — a mesma razao pela qual os addons esperam sync_passo.
+// The body is NOT interpreted here. This is the network thread; touching the catalog, the
+// collections or the rows from here is touching a vector that the draw code is reading
+// at the same instant — the same reason the addons wait for sync_passo.
 static int puxarBlob(const char *funcao, const char *corpo, char **destino) {
   char *r;
   int st = 0, k = 0;
@@ -597,9 +597,9 @@ static int puxarBlob(const char *funcao, const char *corpo, char **destino) {
   return k;
 }
 
-// Cola o array JSON `pagina` no fim do array `*acum` (os dois `[...]`, como
-// toda RPC do Supabase responde). Devolve 1 se colou. Nao valida o JSON: quem
-// le e o contalib, com js.c, que ja tolera o que vier.
+// Appends the JSON array `pagina` to the end of the array `*acum` (both `[...]`, as
+// every Supabase RPC answers). Returns 1 if it appended. Does not validate the JSON: the one that
+// reads is contalib, with js.c, which already tolerates whatever comes.
 static int colarArray(char **acum, const char *pagina) {
   const char *a, *b, *fa;
   size_t na, nb;
@@ -618,7 +618,7 @@ static int colarArray(char **acum, const char *pagina) {
   novo = (char *)malloc(na + nb + 3);
   if (!novo) return 0;
   memcpy(novo, *acum, na);
-  // Array acumulado vazio ("[]") nao ganha virgula antes do primeiro item.
+  // An empty accumulated array ("[]") gets no comma before the first item.
   { size_t z = na;
     while (z > 0 && (unsigned char)novo[z - 1] <= ' ') z--;
     na = z;
@@ -631,11 +631,11 @@ static int colarArray(char **acum, const char *pagina) {
   return 1;
 }
 
-// `sync_pull_library` inteira, em paginas de CONTALIB_PAGINA, ate uma vir
-// incompleta ou CONTALIB_PAGINAS paginas. Devolve o total de linhas (-1 quando
-// a PRIMEIRA pagina falhou — as seguintes falhando so encurtam a lista, e a
-// lista curta ainda e melhor que nenhuma: o contalib guarda as mais recentes do
-// que chegou).
+// The whole `sync_pull_library`, in CONTALIB_PAGINA pages, until one comes
+// incomplete or CONTALIB_PAGINAS pages. Returns the total rows (-1 when
+// the FIRST page failed — the following ones failing only shorten the list, and
+// a short list is still better than none: contalib keeps the most recent of
+// what arrived).
 static int puxarBiblioteca(int perfil, char **destino) {
   char corpo[160];
   char *acum = NULL, *pag = NULL;
@@ -672,23 +672,23 @@ static int puxarBiblioteca(int perfil, char **destino) {
   return total;
 }
 
-// O blob de ajustes NAO e contado, e lido: ele e o layout da pessoa. Ate agora
-// esta RPC so alimentava um numero no resumo, e as ~40 preferencias vinham dos
-// padroes transcritos a mao do perfil de quem montou o pacote.
+// The settings blob is NOT counted, it is read: it is the person's layout. Until now
+// this RPC only fed a number in the summary, and the ~40 preferences came from
+// the defaults transcribed by hand from the profile of whoever built the package.
 static int puxarAjustesPerfil(const char *corpo) {
   char *r;
   int st = 0, ok = 0;
   const char *p;
   carregarProtecaoAjustes();
-  // PUXA SEMPRE, inclusive com a protecao local ligada — e a mudanca desta
-  // versao. O blob e a BASE da costura de subida: sem ele, empurrarAjustes nao
-  // tem o que reescrever e ficaria calado para sempre justamente na TV que
-  // acabou de proteger os ajustes locais. O que a protecao decide agora e so se
-  // o blob e APLICADO (temAjustesBlob abaixo), nao se ele e buscado.
+  // ALWAYS PULLS, even with local protection on — and that is this version's
+  // change. The blob is the BASE of the upward stitch: without it, empurrarAjustes has
+  // nothing to rewrite and would stay silent forever, precisely on the TV that
+  // just protected the local settings. What the protection decides now is only whether
+  // the blob is APPLIED (temAjustesBlob below), not whether it is fetched.
   r = sessao_rpc("sync_pull_profile_settings_blob", corpo, &st);
   if (!ok2xx(r, st)) { free(r); return 0; }
-  // A resposta e [{ "settings_json": { ... } }]; o que interessa e o objeto de
-  // dentro, cru e INTEIRO.
+  // The response is [{ "settings_json": { ... } }]; what matters is the object
+  // inside, raw and WHOLE.
   p = js_raiz_array(r);
   if (p) {
     const char *fimObj = js_fim(p);
@@ -712,9 +712,9 @@ static int puxarAjustesPerfil(const char *corpo) {
             printf("[sync] blob de ajustes: %d bytes\n", (int)n);
           }
         } else {
-          // O web aceita o blob tambem como STRING JSON serializada. Este
-          // servidor devolve objeto; se um dia devolver string, o certo e
-          // dizer, nao aplicar um pedaco.
+          // The web also accepts the blob as a serialized JSON STRING. This
+          // server returns an object; if one day it returns a string, the right thing is to
+          // say so, not to apply a piece.
           printf("[sync] blob de ajustes nao veio como objeto; nao aplicado\n");
         }
       }
@@ -724,25 +724,25 @@ static int puxarAjustesPerfil(const char *corpo) {
   return ok;
 }
 
-// AJUSTES DESTA TV -> CONTA (#85). Empurra o blob COSTURADO: o que veio da
-// conta, com os valores locais escritos por cima das chaves que este app
-// conhece. Ver ajustes_mesclar_blob para a regra do que sobe.
+// SETTINGS FROM THIS TV -> ACCOUNT (#85). Pushes the STITCHED blob: what came from the
+// account, with the local values written over the keys this app
+// knows. See ajustes_mesclar_blob for the rule on what goes up.
 //
-// TRES TRAVAS, todas contra a mesma familia de defeito — o aparelho apagar dado
-// da conta:
-//   1. SEM BASE, SEM PUSH. Se nenhum pull deste perfil trouxe blob (rede fora,
-//      primeiro arranque, perfil sem ajustes salvos), nao ha o que costurar e
-//      nao se manda nada. Montar um blob do zero aqui mandaria as ~40 chaves
-//      deste app e apagaria da conta todas as outras — a "lista vazia apaga
-//      tudo" da secao 1.6, na versao de ajustes.
-//   2. DEPOIS DO PULL DESTE MESMO CICLO. A base e sempre a mais nova que o
-//      servidor deu, entao o que so o web mudou nao e sobrescrito por um blob
-//      velho guardado em memoria.
-//   3. SO CHAVE QUE JA EXISTE, so o valor dela (ajustes_mesclar_blob).
+// THREE LOCKS, all against the same family of defect — the device erasing data from the
+// account:
+//   1. NO BASE, NO PUSH. If no pull for this profile brought a blob (network down,
+//      first startup, profile with no saved settings), there is nothing to stitch and
+//      nothing is sent. Building a blob from scratch here would send this app's ~40 keys
+//      and erase all the others from the account — the "empty list erases
+//      everything" of section 1.6, in its settings version.
+//   2. AFTER THIS SAME CYCLE'S PULL. The base is always the newest the
+//      server gave, so what only the web changed is not overwritten by an old blob
+//      kept in memory.
+//   3. ONLY A KEY THAT ALREADY EXISTS, only its value (ajustes_mesclar_blob).
 //
-// A base guardada e trocada pelo que foi ACEITO: sem isso, o ciclo seguinte
-// costuraria sobre um blob que o servidor ja nao tem mais e mandaria a mesma
-// diferenca de novo.
+// The stored base is swapped for what was ACCEPTED: without that, the next cycle
+// would stitch over a blob the server no longer has and would send the same
+// difference again.
 static void empurrarAjustes(void) {
   char *mesclado = NULL, *r;
   Jsw w;
@@ -754,7 +754,7 @@ static void empurrarAjustes(void) {
     return;
   }
   if (ajustes_mesclar_blob(ajustesBlob, &mesclado) <= 0 || !mesclado) {
-    // Nada diferente do que a conta ja tem: pendencia resolvida sem viagem.
+    // Nothing different from what the account already has: pending resolved without a trip.
     free(mesclado);
     sujoAjustes = 0;
     return;
@@ -772,44 +772,44 @@ static void empurrarAjustes(void) {
     sujoAjustes = 0;
     free(ajustesBlob);
     ajustesBlob = mesclado;
-    // NAO liga temAjustesBlob: o blob agora E o estado local: aplica-lo seria
-    // trabalho para nao mudar nada.
+    // Does NOT set temAjustesBlob: the blob now IS the local state: applying it
+    // would be work to change nothing.
     printf("[sync] ajustes desta TV guardados na conta\n");
   } else {
     free(mesclado);
     if (r && nuvem_erro_ausente(r)) {
-      // O SERVIDOR NAO TEM A FUNCAO. E o caso que mantem `ajustes-locais.txt`
-      // existindo: sem push, a unica defesa contra o proximo arranque desfazer
-      // a mudanca local continua sendo nao aplicar o blob.
+      // THE SERVER DOES NOT HAVE THE FUNCTION. It is the case that keeps `ajustes-locais.txt`
+      // existing: without push, the only defense against the next startup undoing
+      // the local change remains not applying the blob.
       printf("[sync] sync_push_profile_settings_blob nao existe neste servidor: "
              "ajustes ficam locais (ajustes-locais.txt)\n");
       if (nAusentes < SY_AUSENTES)
         ausentes[nAusentes++] = "sync_push_profile_settings_blob";
     } else {
-      // `sujoAjustes` FICA LIGADO: 5xx e rede fora sao para tentar de novo no
-      // proximo ciclo. Um 4xx tambem fica — e barato, e o ciclo e de 5 minutos.
+      // `sujoAjustes` STAYS ON: 5xx and network down are to be retried on the
+      // next cycle. A 4xx stays too — it is cheap, and the cycle is 5 minutes.
       printf("[sync] push de ajustes falhou (HTTP %d)\n", st);
     }
   }
   free(r);
 }
 
-// A resposta inteira e guardada, nao interpretada aqui: quem le e catordem.c,
-// no fio principal. Interpretar neste fio e mexer na ordem das fileiras no meio
-// de um quadro que ja esta desenhando a home — a mesma razao que faz os addons
-// esperarem sync_passo.
+// The whole response is stored, not interpreted here: the one that reads is catordem.c,
+// on the main thread. Interpreting on this thread is changing the order of the rows in the middle of
+// a frame that is already drawing the home — the same reason that makes the addons
+// wait for sync_passo.
 static int puxarCatHome(const char *corpo) {
   char *r;
   int st = 0;
   if (jaAusente("sync_pull_home_catalog_settings")) return 0;
   r = sessao_rpc("sync_pull_home_catalog_settings", corpo, &st);
   if (!ok2xx(r, st)) {
-    // IMPRIME, como o contarRpc que estava aqui antes ja fazia. Sem esta linha
-    // a RPC ausente e a resposta vazia ficam com o MESMO sintoma no log —
-    // silencio — e foi exatamente o que aconteceu no primeiro deploy: nao dava
-    // para saber se o servidor nao tem a funcao ou se a conta nao configurou
-    // ordem nenhuma. Um caso e limitacao do servidor, o outro e o app
-    // funcionando; confundi-los custa uma sessao de investigacao.
+    // PRINTS, as the contarRpc that used to be here already did. Without this line
+    // the missing RPC and the empty response have the SAME symptom in the log —
+    // silence — and that is exactly what happened on the first deploy: there was no way
+    // to tell whether the server lacks the function or the account configured no
+    // order at all. One case is a server limitation, the other is the app
+    // working; confusing them costs an investigation session.
     printf("[sync] ordem de catalogos: HTTP %d%s\n", st,
            (r && nuvem_erro_ausente(r)) ? " (funcao nao existe neste servidor)" : "");
     if (r && nuvem_erro_ausente(r) && nAusentes < SY_AUSENTES)
@@ -818,7 +818,7 @@ static int puxarCatHome(const char *corpo) {
     return 0;
   }
   free(catHomeBlob);
-  catHomeBlob = r;          // o fio principal libera depois de ler
+  catHomeBlob = r;          // the main thread frees it after reading
   temCatHomeBlob = 1;
   return 1;
 }
@@ -832,36 +832,36 @@ static void puxarSoLeitura(void) {
   if (cColecoes > 0) temColBlob = 1;
   if (nuvem_freio_ativo()) return;
 
-  // A BIBLIOTECA E PAGINADA, e o codigo antigo nao mandava a pagina.
+  // THE LIBRARY IS PAGINATED, and the old code did not send the page.
   //
-  // LIDO no app web (NuvioWeb-0.3.38-beta,
-  // js/core/profile/savedLibrarySyncService.js:7): o servico que ele chama de
-  // "saved library" usa a RPC `sync_pull_library` com
-  // { p_profile_id, p_limit, p_offset } e soma paginas de 500 ate uma vir
-  // incompleta.
+  // READ in the web app (NuvioWeb-0.3.38-beta,
+  // js/core/profile/savedLibrarySyncService.js:7): the service it calls
+  // "saved library" uses the RPC `sync_pull_library` with
+  // { p_profile_id, p_limit, p_offset } and sums pages of 500 until one comes
+  // incomplete.
   //
-  // A CHAMADA MORTA QUE SAIU DAQUI: havia um segundo pedido a
-  // `sync_pull_saved_library`, com estes mesmos parametros. Essa funcao nao
-  // existe — nem neste servidor (PGRST202, medido e registrado na secao 1.4 do
-  // PLANO-CONTA-SYNC.md, linha 114) nem em lugar nenhum: o proprio web,
-  // no arquivo acima, chama `sync_pull_library`. A tabela da secao 1.4 lista
-  // "Biblioteca" e "Biblioteca salva" como duas superficies; sao a MESMA, e o
-  // codigo antigo tinha as duas metades trocadas — chamava `sync_pull_library`
-  // sem os parametros de pagina e `sync_pull_saved_library` com eles.
+  // THE DEAD CALL THAT LEFT HERE: there was a second request to
+  // `sync_pull_saved_library`, with these same parameters. That function does not
+  // exist — not on this server (PGRST202, measured and recorded in section 1.4 of
+  // PLANO-CONTA-SYNC.md, line 114) nor anywhere else: the web itself,
+  // in the file above, calls `sync_pull_library`. The table in section 1.4 lists
+  // "Library" and "Saved library" as two surfaces; they are the SAME, and the
+  // old code had the two halves swapped — it called `sync_pull_library`
+  // without the page parameters and `sync_pull_saved_library` with them.
   //
-  // PAGINAS ATE UMA VIR INCOMPLETA, como o web. Era UMA pagina do tamanho do
-  // teto (200), e isso escondia o titulo recem-salvo de quem tem mais que isso:
-  // o servidor nao promete ordem, entao a primeira pagina nao e a dos mais
-  // novos (issue do Owlphibia29, "o contador nunca passou de 205"). As paginas
-  // sao COLADAS num array so e o contalib guarda as CONTALIB_MAX mais recentes.
+  // PAGES UNTIL ONE COMES INCOMPLETE, like the web. It was ONE page of the ceiling's size
+  // (200), and that hid the newly saved title for whoever has more than that:
+  // the server does not promise an order, so the first page is not the newest
+  // ones (issue from Owlphibia29, "the counter never went past 205"). The pages
+  // are GLUED into a single array and contalib keeps the most recent CONTALIB_MAX.
   cBiblio = puxarBiblioteca(perfil, &bibBlob);
   if (cBiblio >= 0) temBibBlob = 1;
   if (nuvem_freio_ativo()) return;
 
-  // MEDIDO: `p_page` comeca em 1. Com 0 o servidor responde 400 "OFFSET must
-  // not be negative" — a conta dele e (p_page - 1) * p_page_size.
-  // 900 e o tamanho de pagina do web (WATCHED_ITEMS_PAGE_SIZE), nao um numero
-  // escolhido aqui.
+  // MEASURED: `p_page` starts at 1. With 0 the server answers 400 "OFFSET must
+  // not be negative" — its calculation is (p_page - 1) * p_page_size.
+  // 900 is the web's page size (WATCHED_ITEMS_PAGE_SIZE), not a number
+  // picked here.
   snprintf(corpo, sizeof corpo,
            "{\"p_profile_id\":%d,\"p_page\":1,\"p_page_size\":900}", perfil);
   cVistos = puxarBlob("sync_pull_watched_items", corpo, &vistosBlob);
@@ -891,26 +891,26 @@ static void *rodar(void *u) {
     return NULL;
   }
   if (perfis_precisa_escolher()) prebuscarAddons();
-  // ESCOLHA DE PERFIL PENDENTE: PARA AQUI, e nao adivinha o perfil 1.
+  // PENDING PROFILE CHOICE: STOP HERE, and do not guess profile 1.
   //
   // Issue #19, "Random Profile Data Appears Briefly Before My Trakt Profile
-  // Loads". Todo o resto deste ciclo e POR PERFIL — addons, credenciais,
-  // progresso, biblioteca, vistos, colecoes, ajustes, catalogos da home; cada
-  // RPC leva p_profile_id. `ativo` nasce em 1 (perfis.c) e so vira o perfil de
-  // verdade quando alguem escolhe. Numa conta com mais de um perfil e nenhuma
-  // escolha salva NESTA TV, o primeiro ciclo puxava tudo do perfil 1, a home
-  // montava com o dado dele, a pessoa escolhia o perfil dela e tudo trocava —
-  // que e exatamente o que o relator descreve e filmou.
+  // Loads". Everything else in this cycle is PER PROFILE — addons, credentials,
+  // progress, library, watched, collections, settings, home catalogs; each
+  // RPC carries p_profile_id. `ativo` is born as 1 (perfis.c) and only becomes the real
+  // profile when someone chooses. On an account with more than one profile and no
+  // saved choice ON THIS TV, the first cycle pulled everything from profile 1, the home
+  // was built with its data, the person chose their profile and everything switched —
+  // which is exactly what the reporter describes and filmed.
   //
-  // Isto ERA CONHECIDO e estava escrito em app.c, no ponto que roda o segundo
-  // ciclo: "traz os addons e o progresso DESTE perfil, e nao os do perfil 1 que
-  // o primeiro ciclo pegou por falta de escolha". A segunda volta consertava o
-  // dado; nao consertava o que a pessoa ja tinha visto na tela.
+  // This WAS KNOWN and was written in app.c, at the point that runs the second
+  // cycle: "brings THIS profile's addons and progress, and not profile 1's that the
+  // first cycle picked up for lack of a choice". The second round fixed the
+  // data; it did not fix what the person had already seen on screen.
   //
-  // Home vazia por alguns segundos e melhor que a home de outro perfil. E nao
-  // custa nada a quem ja escolheu: com perfil salvo, perfis_precisa_escolher()
-  // e falso e o ciclo segue inteiro, como sempre. app.c abre a tela de escolha
-  // e chama sync_iniciar() de novo assim que houver escolha.
+  // An empty home for a few seconds is better than another profile's home. And it
+  // costs nothing for whoever already chose: with a saved profile, perfis_precisa_escolher()
+  // is false and the cycle proceeds in full, as always. app.c opens the choice screen
+  // and calls sync_iniciar() again as soon as there is a choice.
   if (perfis_precisa_escolher()) {
     printf("[sync] ciclo interrompido: %d perfis e nenhum escolhido nesta TV\n",
            perfis_n());
@@ -921,30 +921,30 @@ static void *rodar(void *u) {
     fioPronto = 1;
     return NULL;
   }
-  // Lido DEPOIS da porteira: quando a pessoa responde enquanto perfis_puxar
-  // ainda esta no ar, este ciclo ja segue com o perfil escolhido.
+  // Read AFTER the gate: when the person answers while perfis_puxar
+  // is still in flight, this cycle already proceeds with the chosen profile.
   perfilDoCiclo = perfis_ativo();
   puxarAddons();
-  // OS ADDONS SAO A SEGUNDA RPC DO CICLO, E ERAM APLICADOS NA ULTIMA LINHA DELE.
+  // THE ADDONS ARE THE CYCLE'S SECOND RPC, AND WERE APPLIED ON ITS LAST LINE.
   //
-  // MEDIDO NA C9, no arranque com conta: os addons da conta chegam em ~2 s e
-  // eram aplicados em t=28 s, porque sync_passo so olha o buffer quando
-  // `fioPronto` — e `fioPronto` e o fim de rodar(), depois de puxarSoLeitura(),
-  // que faz sete RPCs. O efeito nao era atraso, era TRABALHO REFEITO: a
-  // descoberta comecava em t=0,8 s com os addons LOCAIS, gastava 24 s (14 s de
-  // Trakt em serie + 7 s de manifestos) para publicar a home, e ai o
-  // `remontar` deste ciclo jogava tudo fora e refazia com os 7 addons da conta,
-  // terminando em t=40 s. Duas voltas completas, e a primeira nao servia para
-  // nada — num pacote distribuido ela nem tem addon local para usar.
+  // MEASURED ON THE C9, at startup with an account: the account's addons arrive in ~2 s and
+  // were applied at t=28 s, because sync_passo only looks at the buffer when
+  // `fioPronto` — and `fioPronto` is the end of rodar(), after puxarSoLeitura(),
+  // which makes seven RPCs. The effect was not delay, it was REDONE WORK: the
+  // discovery started at t=0.8 s with the LOCAL addons, spent 24 s (14 s of
+  // Trakt in series + 7 s of manifests) to publish the home, and then this cycle's
+  // `remontar` threw everything away and redid it with the account's 7 addons,
+  // finishing at t=40 s. Two complete rounds, and the first was useless —
+  // in a distributed package it does not even have a local addon to use.
   //
-  // Publicando aqui, o remontar acontece com ~1,5 s de trabalho jogado fora em
-  // vez de 27 s.
+  // Publishing here, the remontar happens with ~1.5 s of work thrown away instead
+  // of 27 s.
   //
-  // SO QUANDO NAO HA MUDANCA LOCAL PENDENTE. Com `sujoAddons`, a ordem antiga e
-  // que esta certa: `empurrarAddons` (abaixo) manda a lista DESTA TV, com o
-  // addon que a pessoa acabou de ligar, e so depois a lista da conta e
-  // aplicada. Antecipar ali sobrescreveria a escolha antes de ela ser enviada,
-  // e a pessoa veria o proprio toque desaparecer.
+  // ONLY WHEN THERE IS NO PENDING LOCAL CHANGE. With `sujoAddons`, the old order is
+  // the right one: `empurrarAddons` (below) sends THIS TV's list, with the
+  // addon the person just turned on, and only then is the account's list
+  // applied. Anticipating there would overwrite the choice before it was sent,
+  // and the person would see their own tap disappear.
   if (temAddonsRem && !sujoAddons) addonsCedo = 1;
   puxarPlugins();
   if (temPluginsRem) pluginsCedo = 1;
@@ -975,16 +975,16 @@ static void *rodar(void *u) {
     fioPronto = 1;
     return NULL;
   }
-  // Empurrar DEPOIS de puxar, como o startupSyncService do web: puxar depois
-  // de empurrar faria o aparelho sobrescrever com o que ele mesmo mandou.
-  // O puxado NAO e aplicado aqui, e sim em sync_passo, no fio principal — e
-  // la a regra e "pendente local vence": o que se assistiu entre o pull e o
-  // push nao volta atras.
-  // A PESSOA TROCOU DE PERFIL NO MEIO DO CICLO: nada sobe. Cada push leva
-  // p_profile_id = perfis_ativo() (agora o perfil NOVO), mas a base da costura
-  // (o blob de ajustes, a lista de addons) veio do perfil ANTERIOR — subir
-  // seria escrever o perfil 1 dentro do 2 na conta. sync_passo descarta o que
-  // foi puxado e pede a volta certa.
+  // Push AFTER pull, like the web's startupSyncService: pulling after
+  // pushing would make the device overwrite with what it itself sent.
+  // What was pulled is NOT applied here, but in sync_passo, on the main thread — and
+  // there the rule is "local pending wins": what was watched between the pull and the
+  // push does not go back.
+  // THE PERSON SWITCHED PROFILE IN THE MIDDLE OF THE CYCLE: nothing goes up. Each push carries
+  // p_profile_id = perfis_ativo() (now the NEW profile), but the stitch's base
+  // (the settings blob, the addon list) came from the PREVIOUS profile — going up
+  // would be writing profile 1 into profile 2 on the account. sync_passo discards what
+  // was pulled and asks for the right round.
   if (perfis_ativo() != perfilDoCiclo) {
     printf("[sync] perfil trocado no meio do ciclo (%d -> %d): nada sobe\n",
            perfilDoCiclo, perfis_ativo());
@@ -995,11 +995,11 @@ static void *rodar(void *u) {
     return NULL;
   }
   if (sujoAddons) empurrarAddons();
-  // DEPOIS de puxarSoLeitura, pelo mesmo motivo dos addons e com um agravante:
-  // a base da costura e o blob que acabou de chegar. Ver empurrarAjustes.
+  // AFTER puxarSoLeitura, for the same reason as the addons and with an aggravating factor:
+  // the stitch's base is the blob that just arrived. See empurrarAjustes.
   empurrarAjustes();
-  // Sempre, nao so quando `sujoProgresso`: linhas migradas do formato antigo
-  // nascem pendentes sem ninguem ter marcado nada.
+  // Always, not only when `sujoProgresso`: rows migrated from the old format
+  // are born pending without anyone having marked anything.
   if (syncprog_empurrar() >= 0) sujoProgresso = 0;
 
   snprintf(resumo, sizeof resumo,
@@ -1017,27 +1017,27 @@ static void *rodar(void *u) {
   return NULL;
 }
 
-// A ORDEM LOCAL NAO DEPENDE DE REDE, E TAMBEM NAO DEPENDE DO FIO (#125).
+// THE LOCAL ORDER DOES NOT DEPEND ON THE NETWORK, AND ALSO DOES NOT DEPEND ON THE THREAD (#125).
 //
-// Isto morava DEPOIS de `if (fioVivo) return` em sync_iniciar. O arranque com
-// conta de varios perfis chama sync_iniciar com o perfil salvo, o fio para em
-// "ciclo interrompido" esperando a pergunta, e a pessoa responde. Se ela
-// responde antes de sync_passo ver o fio acabar — a pergunta abre do cache de
-// perfis no primeiro quadro, e perfis_puxar ainda esta na rede —, o
-// sync_iniciar da escolha voltava na primeira linha: o cache do perfil
-// escolhido nunca era lido, e a home ficava na ordem do perfil salvo (ou na
-// padrao) ate o blob da conta chegar e reordenar tudo. MEDIDO em
-// tests/syncordem.sh, sessao 5: salvo 1, escolhe 2 com o fio vivo -> nenhuma
-// "ordem restaurada ... (perfil 2)", e depois "3 na ordem da conta" + "ordem
-// guardada" — o mesmo par de linhas dos logs de campo.
+// This used to live AFTER `if (fioVivo) return` in sync_iniciar. Startup with
+// a multi-profile account calls sync_iniciar with the saved profile, the thread stops at
+// "cycle interrupted" waiting for the question, and the person answers. If they
+// answer before sync_passo sees the thread finish — the question opens from the profile
+// cache on the first frame, and perfis_puxar is still on the network —, the
+// chosen profile's sync_iniciar returned on the first line: the chosen profile's
+// cache was never read, and the home stayed in the saved profile's order (or the
+// default) until the account blob arrived and reordered everything. MEASURED in
+// tests/syncordem.sh, session 5: saved 1, picks 2 with the thread alive -> no
+// "ordem restaurada ... (perfil 2)", and afterwards "3 na ordem da conta" + "ordem
+// guardada" — the same pair of lines as the field logs.
 //
-// Restaurar tambem antes do freio, como antes: num boot apos update, sem
-// internet ou com o servidor em pausa, a Home ainda precisa abrir com a
-// escolha que ja estava no aparelho.
+// Restore also before the brake, as before: on a boot after an update, with no
+// internet or with the server paused, the Home still needs to open with the
+// choice that was already on the device.
 //
-// REMONTA TAMBEM QUANDO O PERFIL NOVO NAO TEM CACHE, se havia ordem na
-// memoria: catordem_cache_carregar esquece a ordem anterior antes de ler, e a
-// home ficaria desenhada na ordem do OUTRO perfil ate a rede responder.
+// REBUILD ALSO WHEN THE NEW PROFILE HAS NO CACHE, if there was an order in
+// memory: catordem_cache_carregar forgets the previous order before reading, and the
+// home would stay drawn in the OTHER profile's order until the network answered.
 static void restaurarOrdemLocal(void) {
   int tinha, mudou;
   if (!sessao_logada() || catordemCachePerfil == perfis_ativo()) return;
@@ -1051,12 +1051,12 @@ void sync_iniciar(void) {
   restaurarOrdemLocal();
   if (!sessao_logada()) return;
   restaurarFontesCache();
-  // PEDIDO COM O FIO VIVO NAO SE PERDE. Voltar calado deixava um buraco: o
-  // fio que estava no ar pode ser justamente o interrompido pela pergunta de
-  // perfil, e ai o ciclo completo do perfil escolhido so partia com
-  // sync_periodico, cinco minutos depois (o ciclo interrompido marca
-  // SYNC_PRONTO e conta como `ultimoOk`). sync_passo decide, quando o fio
-  // acabar, se precisa de outra volta.
+  // A REQUEST WITH THE THREAD ALIVE IS NOT LOST. Returning quietly left a hole: the
+  // thread that was in flight may be precisely the one interrupted by the profile
+  // question, and then the chosen profile's complete cycle only started with
+  // sync_periodico, five minutes later (the interrupted cycle sets
+  // SYNC_PRONTO and counts as `ultimoOk`). sync_passo decides, when the thread
+  // finishes, whether another round is needed.
   if (fioVivo) { pedidoComFioVivo = 1; return; }
   pedidoComFioVivo = 0;
   if (nuvem_freio_ativo()) return;
@@ -1068,16 +1068,16 @@ void sync_iniciar(void) {
   else { estado = SYNC_FALHOU; snprintf(resumo, sizeof resumo, "sem fio para sincronizar"); }
 }
 
-// Um ciclo automatico, se ja passou o intervalo. Devolve 1 quando disparou.
-// Separado de sync_passo porque quem chama sabe se a hora e boa: durante a
-// reproducao NAO e — uma rajada de HTTP no meio do video disputa CPU e rede
-// com o decodificador, e um engasgo de imagem custa mais que 5 minutos de
-// atraso no progresso.
+// One automatic cycle, if the interval has passed. Returns 1 when it fired.
+// Separate from sync_passo because the caller knows whether the time is right: during
+// playback it is NOT — a burst of HTTP in the middle of the video competes for CPU and network
+// with the decoder, and a picture stutter costs more than 5 minutes of
+// progress delay.
 int sync_periodico(unsigned agoraMs) {
   if (!sessao_logada() || fioVivo) return 0;
   if (nuvem_freio_ativo()) return 0;
-  // Sem nenhum ciclo bem-sucedido ainda, quem manda e quem chamou sync_iniciar
-  // — nao adianta insistir por cima de uma falha que o freio ja esta segurando.
+  // With no successful cycle yet, whoever calls sync_iniciar is in charge
+  // — there is no point insisting on top of a failure that the brake is already holding.
   if (estado == SYNC_FALHOU) {
     if (agoraMs - ultimoErro < 30000u) return 0;
     sync_iniciar();
@@ -1091,8 +1091,8 @@ int sync_periodico(unsigned agoraMs) {
 
 void sync_passo(unsigned agoraMs) {
   restaurarFontesCache();
-  // O ciclo da tela de perfis terminou. Aplicar somente o grupo cuja origem
-  // corresponde ao perfil confirmado (incluindo heranca do primario).
+  // The profiles screen's cycle finished. Apply only the group whose origin
+  // matches the confirmed profile (including inheritance from the primary).
   if (addonsAntesProntos && !perfis_precisa_escolher() &&
       sessao_logada()) {
     int q, fonte = perfis_ativo_addons();
@@ -1110,17 +1110,17 @@ void sync_passo(unsigned agoraMs) {
     nAddonsAntes = addonsAntesProntos = 0;
     donoAddonsAntes[0] = 0;
   }
-  // ANTES DA PORTEIRA de `fioPronto`: ver o comentario em rodar(). O resto do
-  // ciclo continua sendo aplicado de uma vez, no fim — so os addons saem na
-  // frente, porque so eles mudam O QUE a descoberta vai buscar.
+  // BEFORE THE `fioPronto` GATE: see the comment in rodar(). The rest of the
+  // cycle is still applied all at once, at the end — only the addons go
+  // ahead, because only they change WHAT the discovery will fetch.
   if (addonsCedo) {
     addonsCedo = 0;
     if (temAddonsRem && perfilDoCiclo == perfis_ativo()) {
-      // _addons: a volta que ainda nao leu a lista (o caso do arranque e da
-      // escolha de perfil) atende o pedido sozinha, sem ser jogada fora.
-      // A lista vale para a poda de fileiras SO DEPOIS de marcada como deste
-      // perfil — e antes de desc_repetir_addons, para a volta que ela dispara
-      // ja poder podar. Ver addons_marcar_da_conta.
+      // _addons: the round that has not read the list yet (the startup and
+      // profile choice case) answers the request by itself, without being thrown away.
+      // The list is valid for pruning rows ONLY AFTER being marked as this
+      // profile's — and before desc_repetir_addons, so the round it triggers
+      // can already prune. See addons_marcar_da_conta.
       { int perfilAnterior = addons_perfil_da_lista();
         int mudou = addons_definir_lista(addonsRem, nAddonsRem);
         if (nAddonsRem > 0) addons_marcar_da_conta(perfilDoCiclo);
@@ -1130,8 +1130,8 @@ void sync_passo(unsigned agoraMs) {
       temAddonsRem = 0;
     }
   }
-  // Repositorios locais e os que vieram da conta ficam disponiveis mesmo se
-  // biblioteca, historico ou ajustes ainda estiverem sincronizando.
+  // Local repositories and the ones that came from the account stay available even if
+  // library, history or settings are still syncing.
   if (pluginsCedo) {
     pluginsCedo = 0;
     if (temPluginsRem && perfilDoCiclo == perfis_ativo()) {
@@ -1140,29 +1140,29 @@ void sync_passo(unsigned agoraMs) {
       temPluginsRem = 0;
     }
   }
-  // TAMBEM ANTES DA PORTEIRA, e por um motivo diferente do dos addons: a
-  // descoberta republica o catalogo inteiro varias vezes por ciclo
-  // (cat_definir_tudo), e cada republicacao apaga os itens que a conta
-  // acrescentou. Sem esta linha a Biblioteca da conta funcionava do fim do sync
-  // ate o fim da descoberta e depois esvaziava sozinha — um defeito
-  // intermitente e mudo, que e o pior tipo que esta area produz.
+  // ALSO BEFORE THE GATE, and for a different reason than the addons': the
+  // discovery republishes the whole catalog several times per cycle
+  // (cat_definir_tudo), and each republication erases the items the account
+  // added. Without this line the account Library worked from the end of the sync
+  // until the end of the discovery and then emptied itself — an
+  // intermittent and silent defect, which is the worst kind this area produces.
   //
-  // Custo no caso comum: uma comparacao de inteiro (cat_n) e um strcmp de 16
-  // bytes. Nada e refeito enquanto o catalogo for o mesmo.
+  // Cost in the common case: an integer comparison (cat_n) and a 16-byte strcmp.
+  // Nothing is redone while the catalog is the same.
   contalib_reconciliar();
   if (!fioVivo || !fioPronto) return;
   fioVivo = 0;
   fioPronto = 0;
   if (estado == SYNC_FALHOU) ultimoErro = agoraMs;
 
-  // O CICLO INTEIRO E DE UM PERFIL SO. Trocar de perfil com o fio no ar (a
-  // pessoa entra no 1 e volta ao 2 antes de o ciclo acabar) fazia o ciclo do 1
-  // ser aplicado no 2: colecoes, biblioteca, vistos, credencial do Trakt e o
-  // PROGRESSO — prog_aplicar_remoto grava com perfis_ativo(), entao as linhas
-  // do 1 entravam no arquivo como se fossem do 2 e o "Continuar assistindo" do
-  // 2 passava a ser o do 1 (medido na C9 do dono, 24/09: 103 linhas aceitas).
-  // Descartar tudo e pedir a volta do perfil certo; o que ja estava na tela e
-  // do perfil novo (invalidarPerfil em app.c).
+  // THE WHOLE CYCLE BELONGS TO ONE PROFILE. Switching profile with the thread in flight (the
+  // person enters 1 and goes back to 2 before the cycle ends) made profile 1's cycle
+  // be applied to 2: collections, library, watched, Trakt credential and
+  // PROGRESS — prog_aplicar_remoto writes with perfis_ativo(), so 1's rows
+  // went into the file as if they were 2's and 2's "Continue watching"
+  // became 1's (measured on the owner's C9, 24/09: 103 rows accepted).
+  // Discard everything and ask for the right profile's round; what was already on screen
+  // is the new profile's (invalidarPerfil in app.c).
   if (!cicloInterrompido && perfilDoCiclo != perfis_ativo()) {
     printf("[sync] ciclo do perfil %d descartado: o perfil ativo agora e %d\n",
            perfilDoCiclo, perfis_ativo());
@@ -1182,24 +1182,24 @@ void sync_passo(unsigned agoraMs) {
     return;
   }
 
-  // Uma credencial que muda o CONTEUDO do catalogo obriga a remontar. Vale
-  // para o Trakt (fileiras proprias) e para os addons (sao a fonte dos
-  // catalogos). A chave do TMDB e do mdblist so enriquecem o que ja esta la.
-  // DOIS SINAIS, e nao um. `remontar` juntava quatro causas com custos muito
-  // diferentes: addons e Trakt mudam O QUE BUSCAR e exigem um ciclo de rede
-  // novo; ordem de catalogos e colecoes mudam so QUAIS FILEIRAS EXISTEM e em que
-  // sequencia — nenhum item muda. Disparar desc_repetir() por causa das duas
-  // ultimas refazia Trakt e todos os manifestos por nada, e como o ciclo novo
-  // publica um conjunto diferente do anterior, a home carregava um catalogo,
-  // trocava por outro e so entao assentava na ordem final.
+  // A credential that changes the catalog's CONTENT forces a rebuild. It applies
+  // to Trakt (own rows) and to addons (they are the catalogs' source).
+  // The TMDB and mdblist keys only enrich what is already there.
+  // TWO SIGNALS, and not one. `remontar` lumped together four causes with very
+  // different costs: addons and Trakt change WHAT TO FETCH and require a new network
+  // cycle; catalog order and collections change only WHICH ROWS EXIST and in what
+  // sequence — no item changes. Triggering desc_repetir() because of the last two
+  // redid Trakt and all the manifests for nothing, and since the new cycle
+  // publishes a different set from the previous one, the home loaded one catalog,
+  // swapped it for another and only then settled on the final order.
   { int remontar = 0, soFileiras = 0, soAddons = 0;
-  // SO REMONTA QUANDO A LISTA MUDOU DE VERDADE. Ligar `remontar` porque a
-  // resposta chegou fazia um ciclo de descoberta completo a cada cinco minutos
-  // com a lista identica — ver listaIgual em addons.c.
+  // ONLY REBUILD WHEN THE LIST ACTUALLY CHANGED. Setting `remontar` because the
+  // response arrived caused a complete discovery cycle every five minutes
+  // with an identical list — see listaIgual in addons.c.
   if (temAddonsRem) {
     int perfilAnterior = addons_perfil_da_lista();
     if (addons_definir_lista(addonsRem, nAddonsRem)) soAddons = 1;
-    // O ciclo de outro perfil ja foi descartado acima: esta lista e do ativo.
+    // The other profile's cycle was already discarded above: this list is the active one's.
     if (nAddonsRem > 0) addons_marcar_da_conta(perfilDoCiclo);
     if (nAddonsRem > 0 && (soAddons || perfilAnterior != perfis_ativo()))
       desc_refazer_continuar();
@@ -1210,20 +1210,20 @@ void sync_passo(unsigned agoraMs) {
     plugins_definir_lista(pluginsRem,nPluginsRem);
     temPluginsRem=0;
   }
-  // Vinculo feito NESTA TV ganha do que a conta manda: o servidor nao aceita o
-  // push de "trakt" (400 22023), entao a linha da conta pode ser um token
-  // antigo e vencido — aplica-lo por cima do novo devolvia 401 em tudo logo
-  // depois de a pessoa ter acabado de autorizar.
-  // "NESTA TV" QUER DIZER "DESTE PERFIL NESTA TV": o vinculo local e por perfil
-  // (trakt-p<N>.txt, traktauth.c) e traktauth_estado() e o do perfil ativo. A
-  // credencial da conta deste ciclo tambem e do perfil ativo — um ciclo de outro
-  // perfil ja foi descartado acima —, entao o perfil 2 sem vinculo local recebe
-  // o Trakt da conta DELE, e nunca o vinculo local do 1.
-  // A MESMA CREDENCIAL DE NOVO NAO REMONTA. A conta manda o token do Trakt em
-  // TODO ciclo, e `remontar` ligava sempre: um desc_repetir por sync — a cada
-  // cinco minutos um ciclo de rede inteiro, e no arranque a montagem em voo
-  // descartada ("remontagem pedida no meio") por uma credencial que ela ja
-  // estava usando.
+  // A link made ON THIS TV beats what the account sends: the server does not accept the
+  // push of "trakt" (400 22023), so the account's row may be an old, expired
+  // token — applying it over the new one returned 401 on everything right
+  // after the person had just authorized.
+  // "ON THIS TV" MEANS "THIS PROFILE ON THIS TV": the local link is per profile
+  // (trakt-p<N>.txt, traktauth.c) and traktauth_estado() is the active profile's. The
+  // account credential of this cycle is also the active profile's — another
+  // profile's cycle was already discarded above —, so profile 2 without a local link receives
+  // THEIR account's Trakt, and never profile 1's local link.
+  // THE SAME CREDENTIAL AGAIN DOES NOT REBUILD. The account sends the Trakt token on
+  // EVERY cycle, and `remontar` was always set: one desc_repetir per sync — every
+  // five minutes a whole network cycle, and at startup the in-flight assembly
+  // discarded ("remontagem pedida no meio") over a credential it was
+  // already using.
   if (temTraktRem)  { if (traktauth_estado() != TRA_LIGADO) {
                         if (!trakt_credencial_igual(traktTok, nuvem_trakt_cliente())) {
                           trakt_definir(traktTok, nuvem_trakt_cliente()); remontar = 1; } }
@@ -1231,18 +1231,18 @@ void sync_passo(unsigned agoraMs) {
                       temTraktRem = 0; }
   if (temTmdb)      { desc_tmdb_definir(tmdbKey);   temTmdb = 0; }
   if (temMdb)       { extras_definir_chave(mdbKey); temMdb = 0; }
-  // A ordem da home entra no MESMO remontar, e so quando MUDOU de verdade.
-  // Uma remontagem por ciclo de sync custaria a home inteira a cada 5 minutos,
-  // e o baseline de jank desta TV nao tem essa folga; duas remontagens no mesmo
-  // quadro (addons e ordem) custariam o dobro por nada.
+  // The home's order goes into the SAME remontar, and only when it actually CHANGED.
+  // One rebuild per sync cycle would cost the whole home every 5 minutes,
+  // and this TV's jank baseline has no room for that; two rebuilds in the same
+  // frame (addons and order) would cost double for nothing.
   if (temCatHomeBlob && catHomeBlob) {
     if (catordem_ler(catHomeBlob)) {
       catordem_cache_gravar(perfis_ativo(), sessao_usuario(), catHomeBlob);
       if (catordem_tem_ocultar_nao_lancados())
         ajustes_definir_ocultar_nao_lancados(catordem_ocultar_nao_lancados());
-      // `hide_catalog_underline` e lido e NAO aplicado: nao ha sublinhado de
-      // catalogo desenhado neste app. Ler ja evita confundir "a conta nao
-      // mandou" com "a conta mandou false" quando a fileira ganhar rotulo.
+      // `hide_catalog_underline` is read and NOT applied: there is no catalog
+      // underline drawn in this app. Reading it already avoids confusing "the account did not
+      // send it" with "the account sent false" when the row gets a label.
       soFileiras = 1;
     }
     free(catHomeBlob);
@@ -1253,72 +1253,72 @@ void sync_passo(unsigned agoraMs) {
     if (col_definir_json(colBlob) > 0) soFileiras = 1;
     free(colBlob); colBlob = NULL; temColBlob = 0;
   }
-  // A BIBLIOTECA DA CONTA. Ler e aplicar sao passos separados de proposito:
-  // contalib_ler_biblioteca pode RECUSAR a resposta (lista remota vazia com
-  // lista guardada — secao 1.6, regra 1), e nesse caso o que ja esta no
-  // catalogo continua onde esta.
+  // THE ACCOUNT'S LIBRARY. Reading and applying are separate steps on purpose:
+  // contalib_ler_biblioteca may REFUSE the response (empty remote list with a
+  // stored list — section 1.6, rule 1), and in that case what is already in the
+  // catalog stays where it is.
   //
-  // NAO liga `remontar` nem `soFileiras`: os itens da conta entram no fim do
-  // vetor de itens e nao criam nem reordenam fileira nenhuma. Pedir uma
-  // remontagem aqui custaria o ciclo de rede inteiro por nada, a cada cinco
-  // minutos — foi o erro que a ordem de catalogos ja cometeu neste arquivo.
+  // It does NOT set `remontar` nor `soFileiras`: the account's items go at the end of the
+  // item vector and neither create nor reorder any row. Asking for a
+  // rebuild here would cost the entire network cycle for nothing, every five
+  // minutes — it was the mistake the catalog order already made in this file.
   //
-  // O QUE ISTO AINDA NAO FAZ, escrito para nao virar surpresa: tirar um titulo
-  // pelo "+" do detalhe fala com o TRAKT (app.c), nao com a conta. A linha
-  // continua em `sync_pull_library` e volta no ciclo seguinte. Fechar isso
-  // exige `sync_push_library`, que este app nao tem — e nao pode ganhar de
-  // qualquer jeito: um push da lista LOCAL antes de o primeiro pull chegar
-  // mandaria lista curta e apagaria itens nos outros aparelhos da pessoa
-  // (secao 1.6, regra 2). O caminho certo e um push de DELECAO por chave, como
-  // o `sync_delete_watched_items` faz com os vistos.
+  // WHAT THIS STILL DOES NOT DO, written down so it is not a surprise: removing a title
+  // with the detail's "+" talks to TRAKT (app.c), not to the account. The row
+  // stays in `sync_pull_library` and comes back on the next cycle. Closing that
+  // requires `sync_push_library`, which this app does not have — and cannot gain it
+  // just like that: a push of the LOCAL list before the first pull arrives
+  // would send a short list and erase items on the person's other devices
+  // (section 1.6, rule 2). The right path is a DELETE push by key, as
+  // `sync_delete_watched_items` does with watched.
   if (temBibBlob && bibBlob) {
     if (contalib_ler_biblioteca(bibBlob) > 0) contalib_aplicar_catalogo();
     free(bibBlob); bibBlob = NULL; temBibBlob = 0;
   }
-  // OS VISTOS DA CONTA, e so quando o Trakt NAO esta no ar.
+  // THE ACCOUNT'S WATCHED, and only when Trakt is NOT live.
   //
-  // E o que o web faz: `shouldUseSupabaseWatchProgressSync` em
-  // js/core/profile/watchedItemsSyncService.js pula esta sincronizacao inteira
-  // quando ha provedor (Trakt ou Simkl) escolhido. O motivo aqui e concreto: o
-  // historico do Trakt e escrito pelo proprio app quando a pessoa marca algo na
-  // TV (trakt.c, cat_historico_definir_id depois do 2xx), e uma linha antiga da
-  // conta aplicada por cima desfaria essa marca no ciclo seguinte — a pessoa
-  // desmarcaria um titulo e ele voltaria marcado sozinho.
+  // It is what the web does: `shouldUseSupabaseWatchProgressSync` in
+  // js/core/profile/watchedItemsSyncService.js skips this whole sync
+  // when a provider (Trakt or Simkl) is chosen. The reason here is concrete: Trakt's
+  // history is written by the app itself when the person marks something on the
+  // TV (trakt.c, cat_historico_definir_id after the 2xx), and an old account row
+  // applied on top would undo that mark on the next cycle — the person
+  // would unmark a title and it would come back marked on its own.
   //
-  // Sem Trakt, esta e a UNICA fonte de "assistido" que o app tem, e ate agora
-  // ela nao existia: era a mesma queixa do issue por outro angulo.
+  // Without Trakt, this is the ONLY source of "watched" the app has, and until now
+  // it did not exist: it was the same complaint from the issue from another angle.
   if (temVistosBlob && vistosBlob) {
     if (contalib_ler_vistos(vistosBlob) > 0 && !trakt_ativo())
       contalib_aplicar_vistos();
     free(vistosBlob); vistosBlob = NULL; temVistosBlob = 0;
   }
-  // Rede so quando muda o que buscar. Quando as duas coisas mudam no mesmo
-  // ciclo, o ciclo de rede ja remonta as fileiras no fim — nao ha o que somar.
-  // Credencial nova pede a volta inteira de novo (o Trakt ja lido e o velho);
-  // so a lista de addons, nem sempre — ver desc_repetir_addons.
+  // Network only when what to fetch changes. When both change in the same
+  // cycle, the network cycle already rebuilds the rows at the end — there is nothing to add.
+  // A new credential asks for the whole round again (the Trakt already read is the old one);
+  // only the addon list, not always — see desc_repetir_addons.
   if (remontar) desc_repetir();
   else if (soAddons) desc_repetir_addons();
   else if (soFileiras) desc_remontar_fileiras(); }
   if (temAjustesBlob && ajustesBlob) {
     ajustes_aplicar_blob(ajustesBlob);
-    // O BLOB NAO E LIBERADO AQUI (mudou em #85): ele e a base da costura que
-    // sobe no proximo ciclo. Quem o libera e o pull seguinte, que o substitui,
-    // e o logout.
+    // THE BLOB IS NOT FREED HERE (changed in #85): it is the base of the stitch that
+    // goes up on the next cycle. Whoever frees it is the next pull, which replaces it,
+    // and logout.
     temAjustesBlob = 0;
-    aplicarAjustes = 0;   // daqui para frente, o que a pessoa mudar na TV fica
+    aplicarAjustes = 0;   // from here on, what the person changes on the TV stays
   }
-  // Progresso da conta: progresso.c decide linha a linha (pendente local vence,
-  // senao o mais novo), guarda ate o que nao tem titulo no catalogo ainda, e
-  // o catalogo recebe so o que foi aceito.
-  // Aceito novo refaz a fileira: sem isto o que o celular assistiu so aparecia
-  // em "Continuar assistindo" no proximo ciclo de descoberta (issue #38).
+  // Account progress: progresso.c decides row by row (local pending wins,
+  // otherwise the newest), keeps even what has no title in the catalog yet, and
+  // the catalog receives only what was accepted.
+  // A newly accepted one rebuilds the row: without this, what the phone watched only showed up
+  // in "Continue watching" on the next discovery cycle (issue #38).
   if (syncprog_aplicar(NULL) > 0) desc_refazer_continuar();
   if (estado == SYNC_PRONTO) ultimoOk = agoraMs;
-  // A VOLTA QUE FOI PEDIDA COM O FIO VIVO. So quando ela serve para algo: o
-  // ciclo que acabou parou na pergunta de perfil (e a pergunta ja foi
-  // respondida) ou puxou para um perfil que nao e mais o ativo. Quando a
-  // pessoa responde durante perfis_puxar, o proprio ciclo segue inteiro com o
-  // perfil escolhido — repetir ali seria o ciclo de rede duas vezes por nada.
+  // THE ROUND THAT WAS REQUESTED WITH THE THREAD ALIVE. Only when it serves a purpose: the
+  // cycle that just ended stopped at the profile question (and the question has already been
+  // answered) or pulled for a profile that is no longer the active one. When the
+  // person answers during perfis_puxar, the cycle itself proceeds in full with the
+  // chosen profile — repeating there would be the network cycle twice for nothing.
   if (pedidoComFioVivo) {
     pedidoComFioVivo = 0;
     if ((cicloInterrompido && !perfis_precisa_escolher()) ||
@@ -1332,11 +1332,11 @@ const char *sync_resumo(void)      { return resumo; }
 unsigned    sync_ultimo_ok(void)   { return ultimoOk; }
 void        sync_sujar_progresso(void) { sujoProgresso = 1; }
 void        sync_sujar_addons(void)    { sujoAddons = 1; }
-// Provedor que o servidor recusou com "Unsupported provider credential": o
-// servidor de hoje nao guarda trakt/simkl, e a resposta nao muda ate o app
-// reiniciar. Perguntar de novo a cada renovacao do token era um 400 no log por
-// ciclo, sempre igual. Anota o provedor e para de perguntar nesta sessao; o
-// vinculo continua valendo nesta TV, guardado em disco.
+// Provider that the server refused with "Unsupported provider credential": today's
+// server does not store trakt/simkl, and the response does not change until the app
+// restarts. Asking again at every token renewal was a 400 in the log per
+// cycle, always the same. Notes the provider and stops asking this session; the
+// link remains valid on this TV, stored on disk.
 #define SY_CRED_RECUSADAS 4
 static char credRecusada[SY_CRED_RECUSADAS][16];
 static int nCredRecusadas;
@@ -1383,19 +1383,19 @@ int sync_empurrar_credencial(const char *provider, const char *credJson) {
 }
 
 void sync_reaplicar_ajustes(void) {
-  // A conta ou o perfil ativo mudou: solta pins dos dois grupos para que cada
-  // superfície publique em seguida o conjunto pertencente ao novo contexto.
+  // The account or the active profile changed: release the pins of both groups so that each
+  // surface then publishes the set belonging to the new context.
   cachearte_limpar_referencias();
   aplicarAjustes = 1;
-  // Conta manda de novo: a protecao local deixa de valer ate a pessoa mexer.
+  // The account sends again: local protection stops applying until the person touches something.
   dados_apagar(SY_AJUSTES_LOCAIS);
-  // E A PENDENCIA DE SUBIDA CAI COM ELA. Esta funcao e chamada ao entrar e ao
-  // TROCAR DE PERFIL: uma pendencia do perfil anterior empurrada depois da troca
-  // escreveria os valores de um perfil no blob do outro. Quem manda agora e a
-  // conta; a pessoa mexer de novo marca de novo.
+  // AND THE UPWARD PENDING GOES WITH IT. This function is called on entering and when
+  // SWITCHING PROFILE: a pending change from the previous profile pushed after the switch
+  // would write one profile's values into the other's blob. The one in charge now is the
+  // account; the person touching again marks again.
   sujoAjustes = 0;
-  // A base velha e do perfil velho. Solta-la aqui tambem evita que um push do
-  // primeiro ciclo costure sobre o blob de outro perfil.
+  // The old base belongs to the old profile. Releasing it here also prevents a push in the
+  // first cycle from stitching over another profile's blob.
   free(ajustesBlob);
   ajustesBlob = NULL;
   temAjustesBlob = 0;
@@ -1404,89 +1404,89 @@ void sync_reaplicar_ajustes(void) {
 void sync_proteger_ajustes_locais(void) {
   aplicarAjustes = 0;
   dados_gravar(SY_AJUSTES_LOCAIS, "1\n");
-  // E MARCA PARA SUBIR (#85). As duas coisas andam juntas de proposito: a
-  // protecao segura o blob da conta ATE o push acontecer, e o push e o que
-  // resolve a divergencia na origem. Se o push funcionar, as duas dizem a mesma
-  // coisa; se o servidor nao tiver a funcao ou a rede estiver fora, a protecao
-  // continua sendo a unica defesa — e e por isso que ela nao foi removida.
+  // AND MARKS FOR UPLOAD (#85). The two things go together on purpose: the
+  // protection holds the account blob UNTIL the push happens, and the push is what
+  // resolves the divergence at the source. If the push works, the two say the same
+  // thing; if the server lacks the function or the network is down, the protection
+  // remains the only defense — and that is why it was not removed.
   sujoAjustes = 1;
 }
 
 void sync_esquecer_usuario(void) {
-  // A ordem importa pouco, mas o CONJUNTO nao: cada linha aqui corresponde a
-  // uma coisa que sobrevivia ao logout.
+  // The order matters little, but the SET does not: each line here corresponds to
+  // something that survived logout.
   catordem_esquecer();
   catordem_cache_esquecer();
   catordemCachePerfil = -1;
   pedidoComFioVivo = 0;
   homeestado_esquecer();
   cachearte_limpar_referencias();
-  // O CACHE DO CATALOGO TAMBEM. Ele guarda o catalogo montado da conta que
-  // saiu — watchlist, continuar assistindo, feed de amigos com nome e avatar —
-  // e, pior, a `base` de cada fileira, que no Xperience carrega um JWT dentro
-  // do caminho (catalogo.h:236). Sem esta linha, a proxima abertura mostrava a
-  // home de quem saiu ate a rede substituir, com a credencial dele em disco.
+  // THE CATALOG CACHE TOO. It stores the assembled catalog of the account that
+  // left — watchlist, continue watching, friends feed with name and avatar —
+  // and, worse, the `base` of each row, which in Xperience carries a JWT inside
+  // the path (catalogo.h:236). Without this line, the next opening showed the
+  // home of whoever left until the network replaced it, with their credential on disk.
   //
-  // O cache tambem se recusa sozinho por nao bater o usuario no cabecalho, mas
-  // recusar so serve a quem ABRE; apagar e o que tira o arquivo do aparelho.
+  // The cache also refuses itself for not matching the user in the header,
+  // but refusing only serves whoever OPENS; deleting is what takes the file off the device.
   cat_apagar_cache();
-  // O mapa de episodios vistos e da conta que saiu, como todo o resto.
+  // The map of watched episodes belongs to the account that left, like everything else.
   vistoep_esquecer();
   free(catHomeBlob);
   catHomeBlob = NULL;
   temCatHomeBlob = 0;
-  // A biblioteca e os vistos da conta anterior. Numa TV de sala isto nao e
-  // detalhe: sem esta linha, a proxima pessoa a entrar veria a lista de filmes
-  // salvos de quem saiu na tela de Biblioteca dela.
+  // The library and watched of the previous account. On a living-room TV this is not a
+  // detail: without this line, the next person to log in would see the saved movies list
+  // of whoever left on their Library screen.
   contalib_esquecer();
-  // A LISTA LOCAL DE SALVOS, pelo mesmo motivo da linha acima e com um agravante:
-  // ela nao depende de conta nenhuma para existir, entao sem esta chamada ela
-  // sobreviveria ao logout em disco e a proxima pessoa abriria o painel da tecla
-  // AZUL com os filmes de quem saiu.
+  // THE LOCAL LIST OF SAVED, for the same reason as the line above and with an aggravating factor:
+  // it does not depend on any account to exist, so without this call it
+  // would survive logout on disk and the next person would open the BLUE key's panel
+  // with the movies of whoever left.
   salvos_esquecer();
-  // O mapa do gosto da Explorar e derivado do historico de quem saiu.
+  // The Explore taste map is derived from the history of whoever left.
   mapa_esquecer();
-  // E A AGENDA: o calendario e os lembretes sao a lista de series de quem
-  // saiu, com o dia em que cada uma volta. Mesmo argumento dos salvos, e com o
-  // agravante de a tela Agenda mostrar essa lista inteira de uma vez.
+  // AND THE AGENDA: the calendar and reminders are the series list of whoever
+  // left, with the day each one returns. Same argument as the saved ones, and with the
+  // aggravating factor that the Agenda screen shows that whole list at once.
   agenda_esquecer();
-  // E os lembretes de programa do guia, pelo mesmo motivo.
+  // And the guide's program reminders, for the same reason.
   lembrete_esquecer_todos();
-  // E AS RECOMENDACOES, pela mesma razao com um agravante proprio: elas trazem
-  // o NOME de quem mandou. Sem esta linha a proxima pessoa a entrar abriria a
-  // aba Social com a lista de amigos de quem saiu.
+  // AND THE RECOMMENDATIONS, for the same reason with an aggravating factor of their own: they carry
+  // the NAME of whoever sent them. Without this line the next person to log in would open
+  // the Social tab with the friends list of whoever left.
   recomenda_esquecer();
-  // E A FONTE LEMBRADA DE CADA TITULO. Ela nao chega a ser um segredo, mas diz
-  // o que a pessoa assistiu e em que idioma — e, como a lista de salvos, ela
-  // nao depende de conta nenhuma para existir, entao sem esta linha ela
-  // sobreviveria ao logout em disco e passaria a mandar na reproducao da
-  // proxima pessoa.
+  // AND EACH TITLE'S REMEMBERED SOURCE. It is not exactly a secret, but it says
+  // what the person watched and in what language — and, like the saved list, it
+  // does not depend on any account to exist, so without this line it would
+  // survive logout on disk and would start dictating playback for the
+  // next person.
   fontepref_esquecer();
-  // E A ARTE ESCOLHIDA A MAO (#142): diz o que a pessoa abriu e guardou, e
-  // sem esta linha a proxima conta herdaria as fotos de quem saiu.
+  // AND THE ART PICKED BY HAND (#142): it says what the person opened and kept, and
+  // without this line the next account would inherit the photos of whoever left.
   arteesc_esquecer();
-  // E AS BUSCAS RECENTES. Nao sobem para a conta (sao deste aparelho), mas sao
-  // o que a pessoa procurou — a proxima a entrar abriria a Busca com a lista
-  // de quem saiu nas pilulas, a um OK de refazer cada uma.
+  // AND RECENT SEARCHES. They do not go up to the account (they are this device's), but they are
+  // what the person looked for — the next one to log in would open Search with the list
+  // of whoever left in the pills, one OK away from redoing each one.
   buscasrec_esquecer();
   free(bibBlob);    bibBlob = NULL;    temBibBlob = 0;
   free(vistosBlob); vistosBlob = NULL; temVistosBlob = 0;
-  // colBlob estava de fora desta lista desde que foi criado, ao lado de um
-  // catHomeBlob que ja era liberado. Um ciclo que terminou logo antes do logout
-  // deixava as colecoes da conta anterior esperando o proximo sync_passo, que
-  // as aplicaria na sessao seguinte.
+  // colBlob was missing from this list since it was created, next to a
+  // catHomeBlob that was already being freed. A cycle that ended right before logout
+  // left the previous account's collections waiting for the next sync_passo, which
+  // would apply them in the next session.
   free(colBlob);    colBlob = NULL;    temColBlob = 0;
   addons_esquecer();
-  desc_esquecer();   // solta a cache de manifestos da conta que saiu
+  desc_esquecer();   // releases the manifest cache of the account that left
   debrid_esquecer();
-  // O portal IPTV vai junto, e tem de ir: o MAC autentica a assinatura de
-  // QUEM SAIU. Deixar o arquivo no aparelho entregaria o acesso pago dessa
-  // pessoa para a proxima que logasse nesta TV.
+  // The IPTV portal goes along too, and it has to: the MAC authenticates the subscription of
+  // WHOEVER LEFT. Leaving the file on the device would hand that person's paid access
+  // to the next one who logged in on this TV.
   stalker_esquecer();
-  xtream_esquecer();   // mesma razao: usuario e senha sao a assinatura de quem saiu
+  xtream_esquecer();   // same reason: user and password are the subscription of whoever left
   trakt_esquecer();
-  // As URLs guardadas podem conter credenciais de addons. Apagar a copia de
-  // todos os perfis desta conta ao sair, como a lista ativa acima.
+  // The stored URLs may contain addon credentials. Delete the copy for
+  // all of this account's profiles on logout, like the active list above.
   if (perfis_dono()[0]) {
     char arquivo[150];
     int p;
@@ -1502,8 +1502,8 @@ void sync_esquecer_usuario(void) {
   prog_esquecer_tudo();
   syncprog_esquecer();
 
-  // As caixas que o fio preenche tambem: um ciclo que terminou logo antes do
-  // logout aplicaria os addons da conta anterior no proximo sync_passo.
+  // The boxes the thread fills too: a cycle that ended right before
+  // logout would apply the previous account's addons on the next sync_passo.
   memset(addonsRem, 0, sizeof addonsRem);
   nAddonsRem = 0; temAddonsRem = 0; addonsCedo = 0;
   memset(addonsAntes, 0, sizeof addonsAntes);

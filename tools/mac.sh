@@ -1,15 +1,15 @@
 #!/bin/bash
-# Compila e roda o Native Lab no Mac, com a mesma pasta de arte do pacote da TV.
+# Builds and runs the Native Lab on the Mac, with the same art folder as the TV package.
 #
-# A sessão do Lab fica em ~/.nuvio-native-enhanced-lab por padrão, separada
-# do fork original e do Enhanced web. NUVIO_DADOS permite trocar essa pasta.
+# The Lab's session stays in ~/.nuvio-native-enhanced-lab by default, separate
+# from the original fork and from Enhanced web. NUVIO_DADOS lets you change that folder.
 #
-# Para testar como um usuario NOVO (a primeira execucao de quem instala),
-# aponte a variavel para uma pasta vazia:
+# To test as a NEW user (the first run of whoever installs),
+# point the variable at an empty folder:
 #     NUVIO_DADOS=/tmp/nuvio-novo bash tools/mac.sh
 #
-# No Mac, FFmpeg decodifica o video no mesmo player para testar controles,
-# progresso e fontes. --build apenas compila, sem abrir outra janela.
+# On the Mac, FFmpeg decodes the video in the same player to test controls,
+# progress and sources. --build only compiles, without opening another window.
 set -e
 cd "$(dirname "$0")/.."
 # tools/env.sh encontra a configuracao existente; NUVIO_PROPERTIES pode
@@ -40,8 +40,8 @@ if [ "${1:-}" = "--build" ]; then
   exit 0
 fi
 echo "Abrindo Better Nuvio (dados: $NUVIO_DADOS)"
-# No webOS o serviço de plugins é acordado pelo Luna; no Mac não existe Luna.
-# Subir o mesmo executor local antes do app permite testar plugins na build PC.
+# On webOS the plugin service is woken by Luna; on the Mac there is no Luna.
+# Starting the same local executor before the app lets you test plugins on the PC build.
 PLUGIN_PID=""
 if command -v node >/dev/null 2>&1 &&
    ! curl --silent --fail --max-time 1 http://127.0.0.1:2742/health >/dev/null 2>&1; then

@@ -1,18 +1,20 @@
-// A FILA DO DECODIFICADOR DO NAVEGADOR, sob prazo curto e pedidos concorrentes.
+// THE BROWSER DECODER QUEUE, under a short deadline and concurrent requests.
 //
-// Reproduz a cascata dos logs da Samsung 1.4.1 (icone de 128x128 levando 8 a
-// 17 s) e confere as duas promessas da ponte (src/webp.c + tools/decodificador.js):
+// Reproduces the cascade in the Samsung 1.4.1 logs (a 128x128 icon taking 8 to
+// 17 s) and checks the two promises of the bridge (src/webp.c +
+// tools/decodificador.js):
 //
-//   1. NENHUMA RESPOSTA CAI NO PEDIDO ERRADO: cada pedido tem uma cor unica, e
-//      o bloco devolvido tem de ter exatamente essa cor em todos os pixels. A
-//      memoria liberada entre um pedido e outro e envenenada com a cor-isca
-//      (ISCA_*), o papel do logo da NBC: se ela aparece num resultado, a ponte
-//      devolveu bloco que ninguem escreveu, ou escreveu com bytes de outro.
-//   2. A FILA NAO TRAVA: um pedido abandonado (o C desistiu no prazo) nao pode
-//      segurar os seguintes. Mede-se a latencia de cada pedido rapido.
+//   1. NO RESPONSE LANDS ON THE WRONG REQUEST: each request has a unique color,
+//      and the returned block must have exactly that color in every pixel. The
+//      memory freed between one request and the next is poisoned with the decoy
+//      color (ISCA_*), the role of the NBC logo: if it shows up in a result, the
+//      bridge returned a block nobody wrote, or wrote with another's bytes.
+//   2. THE QUEUE DOESN'T JAM: an abandoned request (C gave up at the deadline)
+//      can't hold back the following ones. The latency of each fast request is
+//      measured.
 //
-// Dois fios, como NV_TEX_FIOS. Um pedido em cada SETE e lento (atraso maior que
-// o prazo do C), para forcar abandono; os demais respondem em 5 ms.
+// Two threads, like NV_TEX_FIOS. One request in every SEVEN is slow (delay
+// greater than C's deadline), to force abandonment; the others answer in 5 ms.
 #include "../src/webp.h"
 #include <emscripten.h>
 #include <emscripten/threading.h>
@@ -35,8 +37,8 @@
 static atomic_int nOk, nNulo, nTrocado, nIsca, nLixo, nLentoRapido, fiosFim;
 static atomic_int maxMsRapido, maxMsPrintf;
 
-// PNG de verdade ate o IHDR (webp.c tira o tamanho dali) + registro FAKE que o
-// codec falso de tests/decodefila-shim.js entende.
+// Real PNG up to the IHDR (webp.c takes the size from there) + FAKE record that
+// the fake codec in tests/decodefila-shim.js understands.
 #define TAM_IMG 40
 static void imagem(unsigned char *b, int w, int h, int r, int g, int bl, int atraso) {
   static const unsigned char sig[16] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R' };
@@ -50,8 +52,8 @@ static void imagem(unsigned char *b, int w, int h, int r, int g, int bl, int atr
   f[12] = atraso & 255; f[13] = atraso >> 8;
 }
 
-// Deixa a cor-isca no que o allocator acabou de liberar: um bloco do tamanho
-// dos pixels e um do tamanho dos bytes comprimidos, com uma imagem-isca valida.
+// Leaves the decoy color in what the allocator just freed: a block the size of
+// the pixels and one the size of the compressed bytes, with a valid decoy image.
 static void envenenar(void) {
   unsigned char *p = malloc(LADO * (LADO + 1) * 4), *q = malloc(TAM_IMG);
   int i;
@@ -95,8 +97,8 @@ static void *fio(void *arg) {
       int m = (int)ms, ant = atomic_load(&maxMsRapido);
       while (m > ant && !atomic_compare_exchange_weak(&maxMsRapido, &ant, m)) {}
     }
-    // O QUE UM printf DE pthread CUSTA com o fio principal ocupado: e um
-    // syscall proxiado de forma sincrona. So medida, nao entra no PASS.
+    // WHAT A pthread printf COSTS with the main thread busy: it's a synchronously
+    // proxied syscall. Measurement only, doesn't count toward PASS.
     if (i % 12 == 0) {
       double tp = emscripten_get_now();
       int m, ant;
@@ -110,8 +112,9 @@ static void *fio(void *arg) {
   return NULL;
 }
 
-// Depois dos fios, espera os lentos abandonados terminarem no Worker (atraso
-// de 3x o prazo) e confere que o C devolveu tudo ao allocator.
+// After the threads, waits for the abandoned slow ones to finish in the Worker
+// (delay of 3x the deadline) and checks that C returned everything to the
+// allocator.
 static double fimEm;
 static void fim(void *u) {
   int vivos, ruim;
@@ -128,9 +131,9 @@ static void fim(void *u) {
   emscripten_force_exit(ruim ? 2 : 0);
 }
 
-// Como no app (main.c): o decodificador nasce no arranque, e os fios de
-// decode so comecam depois — aqui, 300 ms depois, tempo de o Worker e a
-// sentinela subirem.
+// As in the app (main.c): the decoder is born at startup, and the decode
+// threads only start afterwards — here, 300 ms later, time for the Worker and
+// the sentinel to come up.
 static void partir(void *u) {
   static pthread_t t[FIOS];
   int i;

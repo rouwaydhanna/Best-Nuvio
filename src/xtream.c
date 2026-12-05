@@ -15,19 +15,19 @@
 #ifndef NV_REC_URL
 #define NV_REC_URL ""
 #endif
-// Proxy do Xtream so no Tizen (ver chamar). NV_XTREAM_PROXY_TESTE liga o ramo
-// numa build nativa para tests/xtream.sh conferir a url montada sem emcc.
+// Xtream proxy only on Tizen (see chamar). NV_XTREAM_PROXY_TESTE turns the branch
+// on in a native build so tests/xtream.sh can check the built url without emcc.
 #if defined(__EMSCRIPTEN__) || defined(NV_XTREAM_PROXY_TESTE)
 #define XT_PROXY 1
 #else
 #define XT_PROXY 0
 #endif
 
-// --- cadastro -------------------------------------------------------------
-// O mesmo desenho de stalker.c: uma trava para o cadastro, lido pelo fio do
-// guia e pelo de desenho (Ajustes mostra o servidor), recarregado quando o
-// perfil ativo muda.
-static char servidor[256];      // com esquema, sem barra no fim
+// --- registration ---------------------------------------------------------
+// The same design as stalker.c: a lock for the registration, read by the guide thread
+// and the drawing one (Settings shows the server), reloaded when the active
+// profile changes.
+static char servidor[256];      // with scheme, no trailing slash
 static char usuario[96];
 static char senha[96];
 static int  perfilLido = -1;
@@ -41,9 +41,9 @@ static const char *arquivo(void) {
 }
 
 // "meu.servidor.tv:8080", "http://meu.servidor.tv:8080/", "https://x/y" —
-// tudo vira "<esquema>://<host[:porta]>". Sem esquema, http: e o que os
-// provedores de Xtream entregam na esmagadora maioria, e a porta 8080 nao tem
-// TLS por tras.
+// everything becomes "<scheme>://<host[:port]>". Without a scheme, http: is what
+// Xtream providers deliver in the overwhelming majority, and port 8080 has no
+// TLS behind it.
 static void normalizarServidor(const char *entrada, char *dst, unsigned tam) {
   const char *p = entrada ? entrada : "";
   const char *esquema = "http://";
@@ -101,8 +101,8 @@ static void gravar(void) {
   dados_gravar(arquivo(), txt);
 }
 
-// Tres setters e nao um: a tela edita um campo por vez, e um setter unico a
-// obrigaria a ler a senha em claro so para regrava-la ao trocar o servidor.
+// Three setters and not one: the screen edits one field at a time, and a single setter would
+// force it to read the password in clear just to rewrite it when changing the server.
 void xtream_definir_servidor(const char *s) {
   pthread_mutex_lock(&trava);
   carregarTravado();
@@ -172,8 +172,8 @@ const char *xtream_senha_mascarada(void) {
   n = strlen(senha);
   if (!n) snprintf(m, sizeof m, "-");
   else {
-    // "•" e 3 bytes em UTF-8; ate 12 bolinhas, que e o que cabe na linha e ja
-    // diz "ha senha" sem dizer quanto.
+    // "•" is 3 bytes in UTF-8; up to 12 dots, which is what fits on the line and already
+    // says "there is a password" without saying how long.
     if (n > 12) n = 12;
     for (; n; n--) { m[k++] = (char)0xe2; m[k++] = (char)0x80; m[k++] = (char)0xa2; }
     m[k] = 0;
@@ -197,8 +197,8 @@ static void urlenc(const char *s, char *dst, unsigned tam) {
   dst[k] = 0;
 }
 
-// Copia do cadastro sob a trava e a chamada fora dela: uma resposta de 2 MB
-// (servidor com 20 mil canais) nao pode segurar a tela de Ajustes.
+// Copy of the registration under the lock and the call outside it: a 2 MB response
+// (server with 20 thousand channels) must not hold up the Settings screen.
 static char *chamar(const char *acao) {
   char srv[256], u[300], s[300], url[1100];
   pthread_mutex_lock(&trava);
@@ -211,18 +211,18 @@ static char *chamar(const char *acao) {
   snprintf(url, sizeof url, "%s/player_api.php?username=%s&password=%s&action=%s",
            srv, u, s, acao);
 #if XT_PROXY
-  // SAMSUNG (#112): o Chromium do Tizen barra TODO `http://` que sai do app
-  // (log D1 1647, 1.4.1: a lista morria aqui com o painel respondendo CORS),
-  // e quase todo painel Xtream e http. O servico de recomendacoes (https)
-  // repassa so o player_api.php — ver servidor/recomendacoes/src/xtream.js,
-  // que tambem diz o que ele ve (a credencial em transito, nunca guardada nem
-  // logada). https:// continua direto: nao tem bloqueio e nao precisa de
-  // terceiro no meio. O video NAO passa por la: xtream_url vai direto ao
-  // AVPlay. Sem NV_REC_URL na build fica como antes (direto, e falha).
+  // SAMSUNG (#112): Tizen's Chromium blocks EVERY `http://` leaving the app
+  // (log D1 1647, 1.4.1: the list died here with the panel answering CORS),
+  // and almost every Xtream panel is http. The recommendations service (https)
+  // relays only player_api.php — see servidor/recomendacoes/src/xtream.js,
+  // which also says what it sees (the credential in transit, never stored nor
+  // logged). https:// stays direct: it has no block and does not need a
+  // third party in the middle. The video does NOT go through there: xtream_url goes straight
+  // to AVPlay. Without NV_REC_URL in the build it stays as before (direct, and fails).
   //
-  // POST COM A URL NO CORPO, e nao GET ?u=: com GET o `wrangler tail`
-  // imprimia a url de entrada com usuario e senha (medido no deploy
-  // 748f61f7). text/plain e tipo "simples" do CORS: sem preflight.
+  // POST WITH THE URL IN THE BODY, and not GET ?u=: with GET `wrangler tail`
+  // printed the incoming url with user and password (measured on deploy
+  // 748f61f7). text/plain is a CORS "simple" type: no preflight.
   if (NV_REC_URL[0] && !strncmp(srv, "http://", 7)) {
     static const char *const cab[] = { "Content-Type: text/plain", NULL };
     char via[300];
@@ -230,8 +230,8 @@ static char *chamar(const char *acao) {
     char *r;
     snprintf(via, sizeof via, "%s/v1/xtream", NV_REC_URL);
     r = rede_postar_st(via, XT_PRAZO_S, cab, url, &st);
-    // O mesmo contrato do GET direto: 4xx/5xx (do painel, repassado, ou do
-    // proprio worker) e "nao respondeu", NULL.
+    // The same contract as the direct GET: 4xx/5xx (from the panel, relayed, or from the
+    // worker itself) is "did not respond", NULL.
     if (r && st >= 400) { free(r); r = NULL; }
     return r;
   }
@@ -242,8 +242,8 @@ static char *chamar(const char *acao) {
 // --- canais -------------------------------------------------------------
 typedef struct { char id[24]; char nome[64]; } XtCat;
 
-// Um campo que o servidor manda ora como texto ("5") ora como numero (5):
-// tenta os dois. E o caso de category_id e stream_id, conforme o painel.
+// A field the server sends sometimes as text ("5") and sometimes as a number (5):
+// tries both. It is the case of category_id and stream_id, depending on the panel.
 static int campoTextoOuNumero(const char *ini, const char *fim, const char *chave,
                               char *dst, unsigned tam) {
   double v;
@@ -282,8 +282,8 @@ static const char *nomeDaCategoria(const XtCat *cats, int n, const char *id) {
   return "Outros";
 }
 
-// Escrito so pelo fio do guia (o unico que chama xtream_canais) e lido pelo
-// mesmo fio antes de publicar: nao precisa de trava.
+// Written only by the guide thread (the only one that calls xtream_canais) and read by the
+// same thread before publishing: needs no lock.
 static int ultimaFalha = XT_OK;
 int xtream_ultima_falha(void) { return ultimaFalha; }
 
@@ -301,8 +301,8 @@ int xtream_canais(XtreamCanal *saida, int max) {
     ultimaFalha = XT_SEM_RESPOSTA;
     return 0;
   }
-  // Credencial errada nao e "[]": o servidor responde {"user_info":{"auth":0}}
-  // ou uma pagina de erro. Sem array na raiz, e isso.
+  // A wrong credential is not "[]": the server answers {"user_info":{"auth":0}}
+  // or an error page. With no array at the root, that is what it is.
   p = strchr(corpo, '[');
   if (!p || (corpo[0] != '[' && strstr(corpo, "\"auth\":0"))) {
     printf("[xtream] servidor recusou a credencial (auth 0)\n");
@@ -332,8 +332,8 @@ int xtream_canais(XtreamCanal *saida, int max) {
     p = js_prox(fim);
   }
   free(corpo);
-  // Contagem, e so: servidor, usuario e senha nao entram em log (registro.c
-  // desenha o stdout na tela).
+  // Count, and only that: server, user and password do not go into the log (registro.c
+  // draws stdout on the screen).
   printf("[xtream] %d canal(is) em %d categoria(s)\n", n, nCat);
   return n;
 }
@@ -351,9 +351,9 @@ int xtream_url(const char *id, char *url, unsigned n) {
   if (!servidor[0] || !usuario[0] || !senha[0]) { pthread_mutex_unlock(&trava); return 0; }
   urlenc(usuario, u, sizeof u);
   urlenc(senha, s, sizeof s);
-  // .m3u8 e nao .ts: o pipeline da LG toca HLS ao vivo bem (e o que os
-  // addons de canal entregam); o .ts cru e um fluxo sem indice, que o uMS
-  // aceita mas sem buffer previsivel.
+  // .m3u8 and not .ts: LG's pipeline plays live HLS well (it is what the channel
+  // addons deliver); raw .ts is a stream with no index, which uMS
+  // accepts but with unpredictable buffering.
   snprintf(url, n, "%s/live/%s/%s/%s.m3u8", servidor, u, s, id + 7);
   pthread_mutex_unlock(&trava);
   return 1;

@@ -1,16 +1,18 @@
 #!/bin/bash
-# Cache em disco do catalogo: onde ele e gravado e de quem ele e.
+# Catalog disk cache: where it is written and whose it is.
 #
 #   bash tests/catcache.sh
 #
-# So src/catalogo.c: o cache nao depende de SDL, de rede nem da descoberta, e
-# linkar o app inteiro aqui so tornaria o teste lento e fragil (mesma razao de
-# tests/catordem.sh). A pasta gravavel, o usuario logado e o perfil ativo entram
-# por dubles em tests/catcache.c — sao ENTRADAS do teste, nao do ambiente.
+# Only src/catalogo.c: the cache doesn't depend on SDL, network or discovery,
+# and linking the whole app here would only make the test slow and fragile
+# (same reason as tests/catordem.sh). The writable folder, the logged-in user
+# and the active profile come in through doubles in tests/catcache.c — they
+# are test INPUTS, not environment.
 #
-# PARA RODAR CONTRA A VERSAO ANTERIOR AO CONSERTO (git stash), acrescente
-# -DNV_CACHE_SEM_APAGAR: cat_apagar_cache ainda nao existia la e sem isso o
-# teste falharia no link em vez de falhar na assercao, que e o que interessa.
+# TO RUN AGAINST THE VERSION BEFORE THE FIX (git stash), add
+# -DNV_CACHE_SEM_APAGAR: cat_apagar_cache didn't exist there yet and without
+# it the test would fail at link time instead of at the assertion, which is
+# what matters.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

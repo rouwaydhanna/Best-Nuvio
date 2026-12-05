@@ -1,5 +1,5 @@
 #!/bin/bash
-# #123: trailers de serie no detalhe (ficha TMDB com videos en/null, pt-BR).
+# #123: series trailers on the detail screen (TMDB sheet with videos en/null, pt-BR).
 set -eu
 cd "$(dirname "$0")/.."
 cc -O1 -g -Wall -Wextra -DNUVIO_TRAILER_TEST -Isrc \

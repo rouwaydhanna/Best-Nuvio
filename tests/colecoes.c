@@ -1,4 +1,4 @@
-// Colecoes da conta no shape do web -> ColFolder, e a chave de fileira por id.
+// Account collections in the web's shape -> ColFolder, and the row key by id.
 #include "../src/colecoes.h"
 #include <assert.h>
 #include <stdio.h>
@@ -23,9 +23,9 @@ int main(void) {
   assert(!strcmp(f->hero, "https://img/bg.jpg") && !strcmp(f->cover, "https://img/nf.jpg") && f->hideTitle == 1);
   assert(f->nSources == 3);
   assert(!strcmp(f->sources[0].base, "https://addon/abc") && !strcmp(f->sources[0].catId, "nf_movies") && !f->sources[0].genre[0]);
-  // A fonte tmdb ENTRA (issue #44): antes ela era descartada e uma pasta so
-  // de fontes tmdb/trakt sumia inteira — a colecao "instalada no site" que
-  // nunca aparecia na TV.
+  // The tmdb source ENTERS (issue #44): before, it was discarded and a folder
+  // made only of tmdb/trakt sources vanished entirely — the collection
+  // "installed on the site" that never showed up on the TV.
   assert(!strcmp(f->sources[1].prov, "tmdb") && !strcmp(f->sources[1].tmdbTipo, "DISCOVER"));
   assert(!strcmp(f->sources[2].title, "Series") && !strcmp(f->sources[2].type, "series"));
   puts("ok  shape do web: linha da RPC, manifest.json cortado, fonte tmdb entra, genre None vazio");
@@ -35,7 +35,7 @@ int main(void) {
   col_chave_grupo("Outro", chave, sizeof chave);     assert(!strcmp(chave, "collection_Outro"));
   puts("ok  chave por id da colecao, nome quando nao ha id");
 
-  // Fonte trakt do editor do site: lista publica por id, com ordenacao.
+  // Trakt source from the site's editor: public list by id, with sorting.
   assert(col_definir_json("{\"collections\":[{\"id\":\"ct\",\"title\":\"T\",\"folders\":[{\"id\":\"g\",\"title\":\"G\",\"sources\":["
     "{\"provider\":\"trakt\",\"traktListId\":1234,\"mediaType\":\"MOVIE\",\"sortBy\":\"rank\",\"sortHow\":\"asc\",\"title\":\"Top filmes\"},"
     "{\"provider\":\"tmdb\",\"tmdbSourceType\":\"PERSON\",\"tmdbId\":6384,\"mediaType\":\"MOVIE\",\"filters\":{\"withGenres\":\"28\"}},"
@@ -56,17 +56,19 @@ int main(void) {
   // vazio nao apaga
   assert(col_definir_json("{\"collections\":[]}") == 0 && col_n() == 1);
   puts("ok  vazio mantem o que havia");
-  // fonte so com addonId (como a conta manda): entra, e a base resolve no acesso
+  // source with only an addonId (as the account sends it): enters, and the base
+// resolves on access
   assert(col_definir_json("{\"collections\":[{\"id\":\"c\",\"title\":\"T\",\"folders\":[{\"id\":\"g\",\"title\":\"G\",\"sources\":[{\"provider\":\"addon\",\"addonId\":\"org.x\",\"type\":\"movie\",\"catalogId\":\"k\"}]}]}]}") == 1);
   assert(!strcmp(col_folder(0)->sources[0].base, "https://resolvido"));
   puts("ok  addonId sem URL resolve pela sonda");
-  // a RPC real: collections_json e o array direto
+  // the real RPC: collections_json is the array directly
   assert(col_definir_json("[{\"profile_id\":1,\"collections_json\":[{\"id\":\"r\",\"title\":\"R\",\"folders\":[{\"id\":\"g\",\"title\":\"G\",\"sources\":[{\"addonId\":\"a\",\"type\":\"movie\",\"catalogId\":\"k\"}]}]}],\"updated_at\":\"x\"}]") == 1);
   assert(!strcmp(col_folder(0)->groupId, "r"));
   puts("ok  linha da RPC com o array direto");
-  // GIF DE FOCO (#29). O pacote nao guarda URL nenhuma — ele converte o GIF em
-  // 001.jpg..090.jpg na importacao —, entao a URL so chega por aqui. Sem esta
-  // leitura as colecoes da conta nunca animam, que e o issue inteiro.
+  // FOCUS GIF (#29). The package keeps no URL at all — it converts the GIF into
+  // 001.jpg..090.jpg on import —, so the URL only arrives through here. Without
+  // this reading the account's collections never animate, which is the whole
+  // issue.
   assert(col_definir_json("{\"collections\":[{\"id\":\"c\",\"title\":\"T\",\"folders\":["
     "{\"id\":\"g1\",\"title\":\"Com GIF\",\"focusGifUrl\":\"https://cdn/a.gif\","
       "\"sources\":[{\"addonId\":\"a\",\"type\":\"movie\",\"catalogId\":\"k\"}]},"
@@ -75,10 +77,11 @@ int main(void) {
     "{\"id\":\"g3\",\"title\":\"Desligado\",\"focusGifUrl\":\"https://cdn/c.gif\",\"focusGifEnabled\":false,"
       "\"sources\":[{\"addonId\":\"a\",\"type\":\"movie\",\"catalogId\":\"k\"}]}]}]}") == 3);
   assert(!strcmp(col_folder(0)->focusGif, "https://cdn/a.gif"));
-  assert(!col_folder(1)->focusGif[0]);   // campo ausente e o caso comum
+  assert(!col_folder(1)->focusGif[0]);   // absent field is the common case
   assert(!col_folder(2)->focusGif[0]);   // focusGifEnabled:false desliga
   puts("ok  focusGifUrl entra, campo ausente fica vazio, focusGifEnabled:false desliga");
-  // pacote + conta com o mesmo id: fica a arte local, grupo/titulo da conta
+  // package + account with the same id: local art stays, group/title from the
+// account
   { char dir[] = "/tmp/nuvio-col-XXXXXX"; char caminho[300]; FILE *f;
     assert(mkdtemp(dir));
     snprintf(caminho, sizeof caminho, "%s/collections.json", dir); f = fopen(caminho, "w");
@@ -91,11 +94,13 @@ int main(void) {
     assert(!strcmp(col_folder(0)->group, "Streaming Renomeado") && !strcmp(col_folder(0)->sources[0].base, "https://addon/abc"));
     assert(!strcmp(col_folder(1)->cover, "https://cdn/n.webp") && !col_folder(1)->local);
     puts("ok  pasta do pacote guarda arte e quadros; a conta da grupo, titulo e pastas novas"); }
-  // O GIF DA CONTA CONTRA A ARTE DO PACOTE. A regra e "a versao local fica
-  // inteira", e o GIF nao a contradiz: o pacote nao TEM focusGif para perder.
-  //   frames > 0  — ja anima pela sequencia curada; a URL da conta e ignorada.
-  //   frames == 0 — nao ha animacao nenhuma; a URL entra, senao a pasta ficaria
-  //                 parada tendo GIF disponivel.
+  // THE ACCOUNT'S GIF AGAINST THE PACKAGE'S ART. The rule is "the local version
+  // stays whole", and the GIF doesn't contradict it: the package has no
+  // focusGif to lose.
+  //   frames > 0  — already animates through the curated sequence; the
+  //                 account's URL is ignored.
+  //   frames == 0 — there is no animation at all; the URL enters, otherwise the
+  //                 folder would stay still despite having a GIF available.
   { char dir[] = "/tmp/nuvio-colgif-XXXXXX"; char caminho[300]; FILE *f;
     const char *conta =
       "{\"collections\":[{\"id\":\"c1\",\"title\":\"G\",\"folders\":["
@@ -119,12 +124,12 @@ int main(void) {
     assert(col_folder(0)->local && col_folder(1)->local);
     remove(caminho); rmdir(dir);
     puts("ok  o GIF da conta so entra na pasta local que nao tem sequencia de quadros"); }
-  // OS QUATRO NIVEIS DE col_diagnostico. O que este teste guarda nao e a
-  // funcao e sim a CAPACIDADE DE SEPARAR causas: os quatro casos abaixo
-  // produzem hoje o mesmo sintoma na tela (fileira solta na home, #18) e o
-  // nivel e a unica coisa que diz qual deles aconteceu. Se dois deles voltarem
-  // a devolver o mesmo numero, o diagnostico volta a ser inutil e o relator
-  // volta a mandar log que nao decide nada.
+  // THE FOUR LEVELS OF col_diagnostico. What this test guards is not the
+  // function but the ABILITY TO TELL causes APART: the four cases below
+  // produce today the same symptom on screen (a stray row on the home, #18) and
+  // the level is the only thing that says which of them happened. If two of
+  // them go back to returning the same number, the diagnosis becomes useless
+  // again and the reporter goes back to sending logs that decide nothing.
   { char g[64];
     assert(col_definir_json("{\"collections\":[{\"id\":\"c\",\"title\":\"Streaming\","
            "\"folders\":[{\"id\":\"g\",\"title\":\"G\",\"sources\":["
@@ -133,17 +138,18 @@ int main(void) {
     assert(col_diagnostico("https://x", "series", "top", g, sizeof g) == 1);
     assert(col_diagnostico("https://x", "movie", "imdbRating", g, sizeof g) == 2);
     assert(col_diagnostico("https://x", "movie", "top", g, sizeof g) == 3);
-    // O grupo sai junto: sem ele o nivel 3 diz "casou" e nao diz ONDE, e o
-    // nivel 3 e exatamente o caso em que a pessoa precisa ir desocultar algo.
+    // The group goes out too: without it, level 3 says "matched" and doesn't say
+    // WHERE, and level 3 is exactly the case where the person has to go unhide
+    // something.
     assert(!strcmp(g, "Streaming"));
-    // Base vazia nao casa com nada. Sem esta guarda uma fileira sem base
-    // casaria com toda fonte ainda nao resolvida — o falso positivo que
-    // col_por_catalogo ja evita, repetido aqui porque sao duas varreduras.
+    // An empty base matches nothing. Without this guard a row with no base would
+    // match every source not yet resolved — the false positive that
+    // col_por_catalogo already avoids, repeated here because there are two scans.
     assert(col_diagnostico("", "movie", "top", g, sizeof g) == 0);
     puts("ok  col_diagnostico separa os quatro motivos de nao engolir"); }
 
-  // Perfil real: 14 colecoes e 296 pastas. O limite antigo de 256 pastas
-  // cortava os tres ultimos grupos, embora eles estivessem salvos na conta.
+  // Real profile: 14 collections and 296 folders. The old limit of 256 folders
+  // cut the last three groups, even though they were saved on the account.
   { const size_t capacidade = 80000;
     char *json = malloc(capacidade);
     size_t usado = 0;

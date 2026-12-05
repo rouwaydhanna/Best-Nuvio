@@ -1,27 +1,27 @@
-// Tela de reproducao, no formato do NOSSO APP WEB.
+// Playback screen, in the format of OUR WEB APP.
 //
-// A referencia mudou: esta variante legacy segue o player do app web (o bloco
-// #playerUiRoot em css/components.css), nao o do app da Apple TV que o
-// prototipo nuvio-native desenha. O que veio de la e a MECANICA — mola de
-// foco, auto-esconder, furo do pipeline — porque essa parte nao e questao de
-// estilo. O arranjo e as medidas sao do web, anotadas uma a uma abaixo.
+// The reference changed: this legacy variant follows the web app's player (the
+// #playerUiRoot block in css/components.css), not the Apple TV app's that the
+// nuvio-native prototype draws. What came from there is the MECHANICS — focus
+// spring, auto-hide, pipeline hole — because that part is not a matter of
+// style. The arrangement and the measures are the web's, annotated one by one below.
 //
-// O webOS Enhanced separa as acoes de reproducao em pilulas no canto inferior
-// esquerdo e as acoes rapidas no canto direito acima da barra. O tempo decorrido
-// e o restante ficam abaixo da barra, e o logo do titulo substitui o texto
-// quando ja esta carregado.
+// webOS Enhanced separates the playback actions into pills in the bottom
+// left corner and the quick actions in the right corner above the bar. The elapsed time
+// and the remaining time sit below the bar, and the title logo replaces the text
+// when it is already loaded.
 //
-// Sao tres comportamentos observados no aparelho, e cada um deles muda o
-// desenho inteiro:
+// There are three behaviors observed on the device, and each one changes the
+// whole drawing:
 //
-//   1. Enquanto toca, a tela e SO o quadro. Zero interface. Nenhuma barra
-//      residual, nenhum relogio de canto — o que aparece por cima da imagem
-//      quando ninguem pediu e ruido.
-//   2. Qualquer direcao no D-pad SOBE os controles pela base. Eles nao piscam
-//      para dentro: entram com mola, deslizando de baixo, junto com o veu.
-//   3. Parado alguns segundos, eles somem sozinhos — mas nao enquanto o video
-//      esta pausado. Pausado sem controles o usuario fica olhando um quadro
-//      congelado sem saber o que houve.
+//   1. While playing, the screen is ONLY the frame. Zero interface. No residual
+//      bar, no corner clock — what appears over the image when
+//      nobody asked is noise.
+//   2. Any direction on the D-pad RAISES the controls from the base. They don't
+//      blink in: they come in with a spring, sliding from below, along with the veil.
+//   3. Left idle for a few seconds, they disappear on their own — but not while the video
+//      is paused. Paused without controls the user is left staring at a
+//      frozen frame without knowing what happened.
 #include "player.h"
 #include "dados.h"
 #include "progresso.h"
@@ -44,13 +44,13 @@
 #include "artehero.h"
 #include "corviva.h"
 
-// A CASCA DO TIZEN PRECISA SABER SE O PLAYER ESTA NA TELA. tools/tizen-shell.html
-// traduz as teclas de midia do controle Samsung (play/pause, stop, avancar,
-// voltar) para as teclas que este arquivo ja entende — e so pode fazer isso
-// enquanto o player existe. Fora dele, play/pause viraria "OK" em cima do que
-// estivesse em foco, inclusive um item de menu que marca coisa como vista. Um
-// OK perdido ja fez exatamente isso uma vez na conta do dono (#36). O aviso e
-// dado nas TRES transicoes de `aberto`, e so nelas: nada por quadro.
+// THE TIZEN SHELL NEEDS TO KNOW IF THE PLAYER IS ON SCREEN. tools/tizen-shell.html
+// translates the Samsung remote's media keys (play/pause, stop, forward,
+// back) into the keys this file already understands — and may only do so
+// while the player exists. Outside it, play/pause would become "OK" on top of whatever
+// was in focus, including a menu item that marks things as watched. A
+// stray OK once did exactly that on the owner's account (#36). The notice is
+// given on the THREE transitions of `aberto`, and only on them: nothing per frame.
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 static void avisarCascaAberto(int v) { EM_ASM({ window.nvPlayerAberto = $0; }, v); }
@@ -70,8 +70,8 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include "relogio.h"
 #include "intro.h"
 #include "seekr.h"
-#include "visto.h"     /* fim de episodio/filme para Simkl e conta */
-#include "vistoep.h"   /* o check de "assistido" na lista de episodios (issue #100) */
+#include "visto.h"     /* end of episode/movie for Simkl and account */
+#include "vistoep.h"   /* the "watched" check in the episode list (issue #100) */
 #include "pausao.h"
 #include "home.h"
 #include "descoberta.h"
@@ -81,58 +81,58 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>   // strcasecmp, para comparar o hdrType do pipeline
+#include <strings.h>   // strcasecmp, to compare the pipeline's hdrType
 #include <math.h>
 #include "ponteiro.h"
 
-// Quanto tempo os controles ficam de pe sem receber tecla. Medido a olho no
-// aparelho: perto de 4s. Menos que isso e o usuario perde a barra no meio de
-// uma leitura; muito mais e a interface some tarde demais e atrapalha a cena.
+// How long the controls stay up without receiving a key. Measured by eye on the
+// device: close to 4s. Less than that and the user loses the bar in the middle of
+// a read; much more and the interface disappears too late and gets in the way of the scene.
 #define PLR_ESCONDE_MS   4000u
-// Salto de 10s do avanca/retrocede. E o passo do controle da Apple, e ele so
-// vale com os controles em pe: cegamente, seta seria um pulo invisivel.
+// 10s skip of forward/back. It's the Apple remote's step, and it only
+// counts with the controls up: blindly, an arrow would be an invisible jump.
 #define PLR_SALTO_SEG    10.0f
-// AVANCO SEGURADO: o passo cresce enquanto a tecla continua repetindo. Sem
-// isto, atravessar meia hora de filme a 10 s por toque sao 180 toques — foi a
-// queixa. Os degraus dobram e param em 120 s: mais que isso e impossivel parar
-// onde se quer, porque cada repeticao pula mais do que a pessoa consegue ler.
+// HELD SEEK: the step grows while the key keeps repeating. Without
+// this, crossing half an hour of movie at 10 s per tap is 180 taps — that was the
+// complaint. The steps double and stop at 120 s: more than that and it's impossible to stop
+// where you want, because each repeat jumps more than the person can read.
 #define PLR_SALTO_D1      6     // repeticoes ate 30 s
 #define PLR_SALTO_D2     14     // ate 60 s
 #define PLR_SALTO_D3     26     // ate 120 s
-// Sem tecla por este tempo, o avanco termina: manda a posicao ao pipeline e
-// retoma. 420 ms e maior que o intervalo de repeticao do controle (que na C9
-// fica perto de 100 ms) e menor que o tempo de reacao de quem soltou de
-// proposito.
+// With no key for this long, the seek ends: sends the position to the pipeline and
+// resumes. 420 ms is greater than the remote's repeat interval (which on the C9
+// is close to 100 ms) and less than the reaction time of someone who let go on
+// purpose.
 #define PLR_SCRUB_FIM_MS  420u
-// O salto e confirmado logo depois que a tecla para, mas a imagem precisa
-// ficar tempo suficiente para a pessoa reconhecer o quadro escolhido.
+// The jump is confirmed right after the key stops, but the image needs to
+// stay long enough for the person to recognize the chosen frame.
 #define PLR_PREVIA_MS    2800u
-// Duracao de reserva, em segundos, para quando o `meta` do catalogo nao traz
-// tempo de filme (as series trazem "3 temporadas", que nao e duracao de nada).
-// 1h54 e so um numero plausivel para o layout ter o que mostrar — assim que o
-// video real entrar, a duracao vem do decodificador e esta constante morre.
+// Fallback duration, in seconds, for when the catalog's `meta` carries no
+// movie time (series carry "3 temporadas", which is not a duration of anything).
+// 1h54 is just a plausible number so the layout has something to show — as soon as the
+// real video comes in, the duration comes from the decoder and this constant dies.
 #define PLR_DUR_PADRAO   (114.0f * 60.0f)
-// Geometria do bloco de controles, de baixo para cima. Tudo ancorado na BASE
-// da tela: e ela que nao se mexe quando o bloco desliza para dentro.
+// Geometry of the controls block, from bottom to top. Everything anchored to the BASE
+// of the screen: it's the one that doesn't move when the block slides in.
 // ---------------------------------------------------------------------------
-// MEDIDAS DO PLAYER DO APP WEB
+// MEASURES OF THE WEB APP'S PLAYER
 //
-// Esta tela nao segue mais o player do app da Apple: segue o nosso app web, que
-// e a referencia desta variante legacy. Os valores sao os do CSS resolvidos em
-// 1920x1080, que e onde o app roda — no arquivo eles sao min(Xvw, Ypx) e a TV
-// cai sempre no teto. A origem de cada um esta anotada para poder conferir.
+// This screen no longer follows the Apple app's player: it follows our web app, which
+// is the reference of this legacy variant. The values are the CSS's resolved at
+// 1920x1080, which is where the app runs — in the file they are min(Xvw, Ypx) and the TV
+// always hits the cap. The origin of each one is annotated so it can be checked.
 //
-// O override webOS em components-60.css define 64px para botoes, 34px para
-// icones, trilho de 6/14px, margem lateral de 64px e 48px na base. Mantemos
-// apenas os gradientes de 300/400px que sustentam a leitura sobre video claro.
+// The webOS override in components-60.css defines 64px for buttons, 34px for
+// icons, a 6/14px track, a 64px side margin and 48px at the base. We keep
+// only the 300/400px gradients that support reading over bright video.
 #define PLR_PAD_X         64.0f
 #define PLR_PAD_Y         48.0f
-// Margem lateral do conteúdo do rodapé, incluindo o trilho de progresso.
+// Side margin of the footer content, including the progress track.
 #define PLR_MARGEM        64.0f
 #define PLR_BTN_D         64.0f
 #define PLR_BTN_GAP        8.0f
-// A barra recebe foco pelo D-pad e engrossa de 6 para 14px, como no webOS.
-// O raio e fracao da altura nessa API: 0.5 representa a capsula do CSS.
+// The bar gets focus via the D-pad and thickens from 6 to 14px, as on webOS.
+// The radius is a fraction of the height in this API: 0.5 represents the CSS capsule.
 #define PLR_TRILHO_H       6.0f
 #define PLR_TRILHO_H_FOCO 14.0f
 #define PLR_TRILHO_R       0.5f
@@ -142,49 +142,49 @@ static void avisarCascaAberto(int v) { (void)v; }
 #define PLR_TIME_GAP      12.0f
 #define PLR_GRAD_BAIXO   400.0f
 #define PLR_GRAD_TOPO    300.0f
-// #f5f5f5 = --secondary-color, que e o que preenche a barra no web.
+// #f5f5f5 = --secondary-color, which is what fills the bar on the web.
 #define PLR_FILL_C      (245.0f / 255.0f)
 
 #define PLR_ICONE_H       34.0f
-// De quanto o bloco desliza para baixo quando escondido. Pequeno de proposito:
-// o que faz o movimento ser lido nao e a distancia, e a mola somada ao fade.
+// How far the block slides down when hidden. Small on purpose:
+// what makes the movement read is not the distance, it's the spring plus the fade.
 #define PLR_DESLIZE       46.0f
-// Guia parental (.player-parental-*): barra de 6, lista recuada 20, linha de
-// 36 com 4 de vao. Nao passam pela conversao x2 do bloco ATV — a regra base
-// nao e refeita la.
+// Parental guide (.player-parental-*): bar of 6, list indented 20, line of
+// 36 with a gap of 4. They don't go through the x2 conversion of the ATV block — the base rule
+// isn't redone there.
 #define PG_BARRA_W         6.0f
-// Quanto tempo a guia parental fica na tela, contando do primeiro quadro com
-// imagem, e quanto dura o esmaecimento final. Depois disso ela nao volta nesta
-// reproducao.
+// How long the parental guide stays on screen, counting from the first frame with
+// an image, and how long the final fade lasts. After that it doesn't come back in this
+// playback.
 //
-// ERAM SETE SEGUNDOS, e a conta que os justificava media LEITURA, nao quadros.
-// Sete segundos sao o bastante para ler quatro linhas curtas a 60 fps. No
-// Samsung do relator do #31 o app estava a 1,3-2,6 fps nos trechos ruins (ver
-// #33): a entrada escalonada sozinha leva ~1 s, e os sete segundos inteiros
-// cabem em cerca de DEZ quadros desenhados. Para quem esta na frente da TV isso
-// e exatamente o relato — "aparece por uma fracao de segundo e some".
+// IT WAS SEVEN SECONDS, and the math that justified them measured READING, not frames.
+// Seven seconds is enough to read four short lines at 60 fps. On the
+// Samsung of the #31 reporter the app was at 1.3-2.6 fps in the bad stretches (see
+// #33): the staggered entrance alone takes ~1 s, and the whole seven seconds
+// fit in about TEN drawn frames. For someone in front of the TV that
+// is exactly the report — "it appears for a fraction of a second and vanishes".
 //
-// Doze segundos nao consertam o fps, e nao e para isso que estao aqui: eles
-// fazem o aviso sobreviver a um aparelho lento, que e a unica coisa que este
-// numero pode fazer sozinho.
+// Twelve seconds don't fix the fps, and that's not what they're here for: they
+// make the notice survive a slow device, which is the only thing this
+// number can do on its own.
 #define PG_SEG_TOTAL      12.0f
-// Depois disto o aviso nao entra mais: e um aviso do comeco do filme, e a
-// resposta pode chegar tarde. Ver a nota no desenho.
+// After this the notice no longer comes in: it's a notice from the start of the movie, and the
+// answer may arrive late. See the note in the drawing.
 #define PG_LIMITE_SEG     45.0f
 #define PG_SEG_SAIDA       0.8f
 #define PG_LISTA_PADX     20.0f
 #define PG_LINHA_H        36.0f
 #define PG_LINHA_GAP       4.0f
-// O veu virou os dois degrades do web (PLR_GRAD_TOPO/BAIXO). Ele existe para o
-// texto ler sobre a imagem — sem ele, uma cena clara apaga o nome do titulo.
+// The veil became the web's two gradients (PLR_GRAD_TOPO/BAIXO). It exists so the
+// text reads over the image — without it, a bright scene erases the title's name.
 
-// Ordem de foco do Enhanced webOS: ações de reprodução e, em seguida, ações
-// rápidas. A barra de progresso continua como alvo separado.
+// Focus order of Enhanced webOS: playback actions and then quick
+// actions. The progress bar remains a separate target.
 enum { PLR_PLAY, PLR_RESTART, PLR_NEXT, PLR_EPISODIOS,
        PLR_CC, PLR_AUDIO, PLR_FONTES, PLR_ASPECTO, PLR_INFO, PLR_MORE,
        PLR_NBTNS };
 
-// Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
+// Seek in progress: while it holds, posSeg is the OWNER's and not the pipeline's.
 static int    scrubbing, scrubPassos, scrubTocava;
 static Uint32 scrubUltimo;
 static Uint32 previaAte;
@@ -193,42 +193,42 @@ static float  previaSeg;
 static int   aberto = 0, saindo = 0, pediuSair = 0;
 static int   idx = 0;
 static int   tocando = 1;
-// Botao em foco na fileira de transporte. Comeca no PLAY porque e a resposta
-// que nove de cada dez aberturas quer: o dedo para no centro e o OK decide.
+// Button in focus on the transport row. Starts on PLAY because it's the answer
+// that nine out of ten openings want: the finger stops at the center and OK decides.
 static int   botao = PLR_PLAY;
-// Guarda a ultima acao de transporte ao visitar CC/Audio/Fontes. Ao descer
-// da barra, o D-pad volta a ela sem obrigar a atravessar os atalhos pela esquerda.
+// Keeps the last transport action when visiting CC/Audio/Sources. When going down
+// from the bar, the D-pad returns to it without forcing a trip across the shortcuts from the left.
 static int   botaoTransporte = PLR_PLAY;
 static int   maisAcoes = 0, statsVisivel = 0;
-// A barra de progresso e um alvo de foco, como no web: `.player-progress-shell`
-// engorda de 6 para 10px e clareia o trilho quando focada. Fica FORA do enum
-// dos botoes porque nao e um botao — o OK nela nao 'aperta' nada, e o
-// ESQUERDA/DIREITA muda de significado (procura, em vez de trocar de foco).
+// The progress bar is a focus target, as on the web: `.player-progress-shell`
+// fattens from 6 to 10px and lightens the track when focused. It stays OUTSIDE the enum
+// of buttons because it isn't a button — OK on it doesn't 'press' anything, and
+// LEFT/RIGHT changes meaning (seeks, instead of switching focus).
 static int   barraFoco = 0;
 static int   visivel = 0;          // alvo dos controles (1 = em pe)
 static float anim = 0.0f;          // 0..1 seguindo `visivel`, por mola
-// SO A BARRA (#128). A busca que comeca com os controles escondidos (#121)
-// sobe so o trilho e o tempo: titulo, botoes, relogio e selos continuam fora,
-// porque quem procura um ponto no filme esta olhando o video, e o resto da
-// interface na frente dele "distrai". Qualquer outra tecla (BAIXO, OK, CIMA)
-// ou o ponteiro devolve os controles inteiros, como antes. `cheio` e a mola
-// desse resto: 0 com so a barra, 1 com tudo.
+// ONLY THE BAR (#128). A seek that starts with the controls hidden (#121)
+// raises only the track and the time: title, buttons, clock and badges stay out,
+// because whoever is looking for a point in the movie is looking at the video, and the rest of the
+// interface in front of it "distracts". Any other key (DOWN, OK, UP)
+// or the pointer returns the full controls, as before. `cheio` is the spring
+// of that rest: 0 with only the bar, 1 with everything.
 static int   soBarra = 0;
 static float cheio = 1.0f;
-static float focoB[PLR_NBTNS];     // mola de foco de cada botao
-static float entrada = 0.0f;       // 0..1 fade de abertura/fechamento da tela
+static float focoB[PLR_NBTNS];     // focus spring of each button
+static float entrada = 0.0f;       // 0..1 fade for opening/closing the screen
 static Uint32 ultimoInput = 0;
-// Foco no botao "Pular abertura/resumo". Ele e um alvo de foco de verdade no
-// web (.player-skip-intro-btn.focused); aqui ele vive ACIMA da barra: CIMA da
-// barra vai para ele, BAIXO volta, OK pula. Quando os controles acordam com um
-// trecho no ar o foco ja nasce nele — e o que a mao faz: "pra cima" e OK.
+// Focus on the "Pular abertura/resumo" button. It's a real focus target on the
+// web (.player-skip-intro-btn.focused); here it lives ABOVE the bar: UP from the
+// bar goes to it, DOWN goes back, OK skips. When the controls wake up with a
+// segment in the air the focus is already born on it — it's what the hand does: "up" and OK.
 static int skipFoco = 0;
 static int trechoPulavel(double *fim);
 
-// O player fica sobre a imagem e precisa de um foco que sobreviva tanto a uma
-// cena clara quanto a uma escura. A cor configurada continua sendo a fonte,
-// mas o miolo recebe a mesma mistura suave usada nos outros paineis: assim o
-// controle e reconhecivel sem virar um adesivo neon sobre o filme.
+// The player sits over the image and needs a focus that survives both a bright
+// and a dark scene. The configured color is still the source,
+// but the core gets the same soft blend used on the other panels: this way the
+// control is recognizable without becoming a neon sticker over the movie.
 static void corFocoPlayer(float *r, float *g, float *b) {
   float ar, ag, ab, lum, k = 0.74f;
   ajustes_acento(&ar, &ag, &ab);
@@ -253,25 +253,25 @@ static void superficieFocoPlayer(GfxRect r, float raio, float mola, float a) {
   gfx_rect(r, 0, GFX_BRILHO_TOPO, raio, 0.20f, 0, 0.5f,
            1, 1, 1, 0.10f * a);
 }
-// Instante em que a IMAGEM comecou (nao a abertura da tela: entre uma coisa e
-// outra ha a busca de fonte, que pode levar segundos). Zero enquanto nao houve.
-// A guia parental se apoia nisto para aparecer UMA vez, no comeco, e sumir.
+// Instant at which the IMAGE started (not the screen opening: between the two
+// there is the source search, which can take seconds). Zero while there hasn't been one.
+// The parental guide relies on this to appear ONCE, at the start, and vanish.
 static Uint32 inicioImagem = 0;
-// Quando os selos do guia parental entraram na tela. Ver a nota no desenho.
+// When the parental guide badges came onto the screen. See the note in the drawing.
 static Uint32 pgDesde;
-// AS DUAS VARIAVEIS DE MIDIA. Todo o resto do arquivo le so daqui — quando o
-// video real entrar, sao elas que passam a ser preenchidas pelo decodificador.
+// THE TWO MEDIA VARIABLES. Everything else in the file reads only from here — when the
+// real video comes in, they are what the decoder starts to fill.
 static int   comVideo = 0;
 static int   pedFaixas = 0;
-static int   esperandoFonte = 0;   // aberto sem URL, esperando o addon responder
-// Pre-busca da legenda ASS segurando o video (ver player_definir_fonte): a url
-// que vai ao pipeline quando ela acabar. "" = nenhuma.
+static int   esperandoFonte = 0;   // opened without a URL, waiting for the addon to respond
+// Pre-fetch of the ASS subtitle holding the video (see player_definir_fonte): the url
+// that goes to the pipeline when it finishes. "" = none.
 static char   prebuscaUrl[4096];
 static Uint32 prebuscaDesde;
 static float posSeg = 0.0f;
-// Relogio da LEGENDA (#92): posSeg e o ultimo currentTime do pipeline, que na
-// C9 chega a cada ~200 ms. A legenda desenhada com ele andava aos degraus e em
-// media 100 ms atras; relogio.c interpola entre as amostras.
+// SUBTITLE clock (#92): posSeg is the pipeline's last currentTime, which on the
+// C9 arrives every ~200 ms. The subtitle drawn with it moved in steps and on
+// average 100 ms behind; relogio.c interpolates between the samples.
 static Relogio relLeg;
 static double monoSeg(void) {
   struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -281,51 +281,51 @@ static double posLegenda(void) {
   if (!relLeg.temAmostra || scrubbing) return posSeg;
   return relogio_ler(&relLeg, monoSeg());
 }
-// Creditos tambem sao pulaveis — e o "Skip Outro" do web.
+// Credits are skippable too — it's the web's "Skip Outro".
 static int trechoPulavel(double *fim) { int tipo; return intro_ativo(posSeg, fim, &tipo); }
 static float duracaoSeg = PLR_DUR_PADRAO;
-// O fim ZERO do TheIntroDB quer dizer "ate o fim da midia" (intro.c): mirar
-// fim+0.25 ai seria um salto para o COMECO do arquivo — o alvo resolve o nulo.
+// TheIntroDB's end ZERO means "until the end of the media" (intro.c): aiming at
+// fim+0.25 there would be a jump to the START of the file — the target resolves the null.
 static double puloDestino(double fim) { return fim > 0.0 ? fim + .25 : duracaoSeg; }
 
 static char linhaEp[220];          // "T1, E1 · <sinopse curta>", montada na abertura
 
-// CANAL DE TV (tipo "channel"/"tv"): sem progresso a gravar, sem episodio a
-// seguir, sem fim — e com o GUIA como menu de contexto (BAIXO/azul abrem o
-// overlay, CH+/- trocam de canal).
+// TV CHANNEL ("channel"/"tv" type): no progress to record, no episode to
+// follow, no end — and with the GUIDE as a context menu (DOWN/blue open the
+// overlay, CH+/- switch channels).
 //
-// O item fica CONGELADO na abertura, nao relido do catalogo a cada chamada: a
-// descoberta republica o vetor de itens inteiro por fileira (cat_definir_tudo)
-// DURANTE a reproducao, e a troca faz `idx` apontar para outro titulo — o
-// canal no ar virava "nao-canal", o Baixo voltava a so acordar a interface e
-// o overlay nunca abria. CatItem e so arrays, a copia e segura.
+// The item is FROZEN at opening, not re-read from the catalog on every call: discovery
+// republishes the whole item vector per row (cat_definir_tudo)
+// DURING playback, and the swap makes `idx` point to another title — the
+// channel on air became "not a channel", Down went back to just waking the interface and
+// the overlay never opened. CatItem is only arrays, the copy is safe.
 static int     canalSessao;
 static CatItem itemCanal;
-// MINI-PLAYER (PiP): o canal saiu da tela cheia mas segue no ar num canto.
-// `querMini` e o pedido do CH+/- feito dentro do PiP: so ele mantem a
-// miniatura na troca de canal — OK num canal (guia, home) volta a tela cheia.
+// MINI-PLAYER (PiP): the channel left full screen but stays on air in a corner.
+// `querMini` is the CH+/- request made inside the PiP: only it keeps the
+// miniature on a channel switch — OK on a channel (guide, home) returns to full screen.
 static int     mini, querMini;
-// MINI NO GUIA (25/09/2026): a mesma sessao "mini", mas o destino e o
-// PREVIEW 800x450 do guia e nao o canto da tela, e sem moldura, etiqueta nem
-// dica — quem fura a superficie e desenha em volta e o guia. E o que faz o
-// canal no ar ir da tela cheia para o preview (e voltar) SEM recarregar: o
-// pipeline e o mesmo, so o retangulo muda. O PiP de canto continua existindo
-// fora do guia (canal aberto pela home).
+// MINI IN THE GUIDE (25/09/2026): the same "mini" session, but the destination is the
+// guide's 800x450 PREVIEW and not the screen corner, and without a frame, label or
+// hint — whoever punches through the surface and draws around it is the guide. It's what makes the
+// channel on air go from full screen to the preview (and back) WITHOUT reloading: the
+// pipeline is the same, only the rectangle changes. The corner PiP still exists
+// outside the guide (channel opened from the home).
 static int     miniGuia;
-// O TITULO ABERTO E UMA COPIA, NAO UM INDICE.
+// THE OPEN TITLE IS A COPY, NOT AN INDEX.
 //
-// `idx` e uma posicao no catalogo, e o catalogo e REPUBLICADO durante a sessao
-// — sync da conta, remontagem da descoberta, colecoes chegando. Depois de uma
-// republicacao a mesma posicao aponta para OUTRO titulo, e tudo que lia
-// cat_item(idx) passava a falar dele: a arte e o nome na tela de carregamento,
-// o alvo da busca de fontes, e ate a GRAVACAO DE PROGRESSO (que ia para o
-// titulo errado). O relato do @rawldon foi o sintoma visivel: ao trocar de
-// fonte, a tela de carregamento piscava a arte de um titulo visto antes —
-// porque player_abrir reabria pelo indice velho.
+// `idx` is a position in the catalog, and the catalog is REPUBLISHED during the session
+// — account sync, discovery reassembly, collections arriving. After a
+// republish the same position points to ANOTHER title, and everything that read
+// cat_item(idx) started talking about it: the art and name on the loading screen,
+// the target of the source search, and even the PROGRESS RECORDING (which went to the
+// wrong title). @rawldon's report was the visible symptom: when switching
+// source, the loading screen flashed the art of a previously seen title —
+// because player_abrir reopened by the old index.
 //
-// O canal ja tinha exatamente esta protecao (itemCanal / player_marcar_canal),
-// pelo mesmo motivo. Agora TODO titulo e copiado na abertura e e a copia que
-// vale; o indice e re-resolvido pelo IMDb quando alguem precisa dele (ver
+// The channel already had exactly this protection (itemCanal / player_marcar_canal),
+// for the same reason. Now EVERY title is copied at opening and the copy is what
+// counts; the index is re-resolved by IMDb when someone needs it (see
 // idxAtual).
 static CatItem itemFixo; static int temFixo;
 static const CatItem *item(void) {
@@ -333,9 +333,9 @@ static const CatItem *item(void) {
   if (temFixo) return &itemFixo;
   return cat_item(idx);
 }
-// O indice CORRENTE do titulo aberto: re-resolvido pelo IMDb, porque o que foi
-// guardado em `idx` pode ter sido deslocado por uma republicacao. Cai em `idx`
-// quando o titulo nao esta mais no catalogo (ou nao tem IMDb).
+// The CURRENT index of the open title: re-resolved by IMDb, because what was
+// stored in `idx` may have been shifted by a republish. Falls back to `idx` when
+// the title is no longer in the catalog (or has no IMDb).
 static int idxAtual(void) {
   if (temFixo && itemFixo.imdb[0]) {
     int i = cat_indice_por_imdb(itemFixo.imdb);
@@ -345,34 +345,34 @@ static int idxAtual(void) {
 }
 static int ehCanal(void) { return canalSessao; }
 const char *player_id_canal(void) { return canalSessao ? itemCanal.imdb : ""; }
-// Marcacao deterministica para quem JA SABE que e canal (o guia): cobre a
-// janela em que uma republicacao cai entre o cat_acrescentar e o player_abrir
-// — o item no indice ja pode ser outro quando player_abrir le.
+// Deterministic marking for whoever ALREADY KNOWS it's a channel (the guide): covers the
+// window in which a republish falls between cat_acrescentar and player_abrir
+// — the item at the index may already be another when player_abrir reads.
 void player_marcar_canal(const CatItem *it) {
   if (!it) return;
   canalSessao = 1;
   itemCanal = *it;
 }
 static int epT, epE, pedFontes, erroFonte, pedProxT, pedProxE;
-// Dentro de player_abrir: o episodio ainda e o do progresso, nao o que vai
-// tocar. Ver a nota la — segura a invalidacao da lista de fontes (#101).
+// Inside player_abrir: the episode is still the progress one, not the one that will
+// play. See the note there — it holds the invalidation of the source list (#101).
 static int abrindoSessao;
-static int pedGuia, pedZap;   // pedidos de canal: overlay do guia / CH+/-
-// Indice EPG do canal no ar, resolvido uma vez por abertura (-2 = sem grade).
+static int pedGuia, pedZap;   // channel requests: guide overlay / CH+/-
+// EPG index of the channel on air, resolved once per opening (-2 = no grid).
 static int epgIdx = -1;
-// Diagnostico da janela do cartao de proximo episodio. Zerados a cada episodio
-// por player_definir_episodio: um `static int` dentro da funcao registraria a
-// PRIMEIRA reproducao da sessao e ficaria mudo em todas as outras — que e
-// justamente quando o relato acontece.
+// Diagnostic of the next-episode card window. Zeroed on every episode by
+// player_definir_episodio: a `static int` inside the function would record the
+// FIRST playback of the session and stay silent in all the others — which is
+// exactly when the report happens.
 static int credAvisado, credFimAvisado;
 static double credAvisadoEm;
 static int introIdx=-1, introT=-1, introE=-1;
 static int retomadaAplicada, retomarPct;
 static double retomarSeg;
-// "Assistir do comeco" (issue #46): trava da sessao, armada por
-// player_do_inicio depois de player_abrir. Tem de sobreviver as CHAMADAS
-// REPETIDAS de player_definir_episodio — uma delas dispara quando o nome do
-// episodio chega tarde (player_atualizar) e reatribuiria retomarPct.
+// "Assistir do comeco" (issue #46): session lock, armed by
+// player_do_inicio after player_abrir. It has to survive the REPEATED
+// CALLS of player_definir_episodio — one of them fires when the episode
+// name arrives late (player_atualizar) and would reassign retomarPct.
 static int semRetomada;
 int player_indice(void) { return idxAtual(); }
 const char *player_linha_episodio(void) { return linhaEp; }
@@ -394,49 +394,49 @@ const CatEp *player_proximo_episodio(void) {
   }
   return melhor;
 }
-// O MOTIVO DO CARTAO DE ERRO (issue #112). O cartao dizia sempre "Nao foi
-// possivel abrir a fonte / Abra Fontes para escolher outra opcao" — e para um
-// canal sem fonte nenhuma as duas frases sao falsas: nada foi aberto, e a
-// folha de Fontes estaria vazia. No log do #112 (Samsung, id 1647) foram oito
-// canais seguidos em "nenhuma fonte serve", e o relato e "tela preta". Com o
-// motivo, o cartao diz QUEM respondeu o que ("FrostView TV nao tem fonte para
-// este canal agora"). Vazio = as frases genericas. Ja traduzido por quem
-// chama; txt_linha tenta traduzir de novo, nao acha chave e deixa como esta.
+// THE REASON FOR THE ERROR CARD (issue #112). The card always said "Nao foi
+// possivel abrir a fonte / Abra Fontes para escolher outra opcao" — and for a
+// channel with no source at all both sentences are false: nothing was opened, and the
+// Sources sheet would be empty. In the #112 log (Samsung, id 1647) there were eight
+// channels in a row on "nenhuma fonte serve", and the report is "black screen". With the
+// reason, the card says WHO answered what ("FrostView TV nao tem fonte para
+// este canal agora"). Empty = the generic sentences. Already translated by whoever
+// calls; txt_linha tries to translate again, finds no key and leaves it as is.
 static char erroTitulo[160], erroDica[160];
 void player_erro_fonte(void) {
   esperandoFonte = 0; erroFonte = 1; visivel = 1; tocando = 0; soBarra = 0;
-  prebuscaUrl[0] = 0;                // erro no meio da pre-busca: o video nao sai
-  erroTitulo[0] = erroDica[0] = 0;   // erro sem motivo nao herda o do anterior
+  prebuscaUrl[0] = 0;                // error in the middle of the pre-fetch: the video doesn't come out
+  erroTitulo[0] = erroDica[0] = 0;   // an error without a reason doesn't inherit the previous one's
 }
 void player_erro_fonte_motivo(const char *titulo, const char *dica) {
   player_erro_fonte();
   snprintf(erroTitulo, sizeof erroTitulo, "%s", titulo ? titulo : "");
   snprintf(erroDica, sizeof erroDica, "%s", dica ? dica : "");
 }
-// O VIDEO NAO ABRIU. Quase sempre e a fonte; mas quando o hub LS2 negou o
-// registro (registros 1720-1774: PERMISSION em toda sessao) nenhuma fonte
-// abriria, e "nao foi possivel abrir a fonte" mandava a pessoa trocar de fonte
-// a toa. A dica diz "pode": que reiniciar/reinstalar resolve nao foi provado.
+// THE VIDEO DIDN'T OPEN. It's almost always the source; but when the LS2 hub denied
+// the registration (records 1720-1774: PERMISSION in every session) no source
+// would open, and "nao foi possivel abrir a fonte" sent the person to switch source
+// for nothing. The hint says "may": that restarting/reinstalling fixes it wasn't proven.
 static void erroSemVideo(void) {
   if (video_registro_negado())
     player_erro_fonte_motivo(i18n("A TV não deixou o app usar o player de vídeo"),
         i18n("Reiniciar a TV ou reinstalar o app pode resolver."));
   else player_erro_fonte();
 }
-// Desfaz o de cima quando a fonte que parecia morta volta a entregar. Ver a
-// nota no watchdog de canal em app.c.
+// Undoes the one above when the source that seemed dead starts delivering again. See the
+// note in the channel watchdog in app.c.
 void player_limpar_erro_fonte(void) { if (erroFonte) { erroFonte = 0; tocando = 1; } }
-// Leitura do estado para o watchdog de canal do app.c: uma fonte ao vivo que
-// falhou (ou nao abre no prazo) deve trocar para a proxima da lista sozinha.
+// Reads the state for app.c's channel watchdog: a live source that
+// failed (or doesn't open by the deadline) should switch to the next one on the list by itself.
 int  player_fonte_falhou(void) { return erroFonte; }
-// O pipeline de video e COMPARTILHADO: o trailer do detalhe toca por ele
-// tambem. "O video esta entregando" so desmente o cartao de erro se o video
-// que entrega foi aberto POR ESTA SESSAO do player — ver app.c.
+// The video pipeline is SHARED: the detail page's trailer plays through it
+// too. "The video is delivering" only disproves the error card if the video
+// delivering was opened BY THIS player session — see app.c.
 int  player_tem_video(void) { return comVideo; }
-// Arma DEPOIS de player_abrir + player_definir_episodio: daqui em diante a
-// sessao ignora o ponto salvo, inclusive nas re-chamadas tardias de
-// player_definir_episodio. O progresso gravado NAO e apagado — comecar do
-// zero nao desmarca nada (mesma regra do web: startOver so pula o seek).
+// Arms AFTER player_abrir + player_definir_episodio: from here on the
+// session ignores the saved point, including on late re-calls of
+// player_definir_episodio. The recorded progress is NOT erased — starting from
+// zero doesn't unmark anything (same rule as the web: startOver only skips the seek).
 void player_do_inicio(void) { semRetomada = 1; retomarPct = 0; retomarSeg = 0; }
 static void zerarAtrasoLegenda(void);
 void player_definir_episodio(int t, int e) {
@@ -445,8 +445,8 @@ void player_definir_episodio(int t, int e) {
   epT = t; epE = e; linhaEp[0] = 0;
   retomarPct = 0;
   retomarSeg = 0;
-  // !canalSessao: canal nao tem retomada, e se o indice ja foi remapeado o
-  // "progresso" lido ali seria de outro titulo qualquer.
+  // !canalSessao: a channel has no resume, and if the index has already been remapped the
+  // "progress" read there would be from some other title.
   if (c && !canalSessao && !semRetomada && c->progresso > 0 && c->progresso < 90 &&
       (strcmp(c->tipo,"series") || (t==c->temporada && e==c->episodio))) retomarPct=c->progresso;
   if (retomarPct > 0 && c && t > 0 && e > 0) {
@@ -455,11 +455,11 @@ void player_definir_episodio(int t, int e) {
     if (prog_por_chave(chave, &r) && r.durSeg <= 1.0 && r.posSeg >= 60.0)
       retomarSeg = r.posSeg;
   }
-  // FILME TAMBEM PEDE MARCADOR, e ate agora nao pedia: esta linha desligava o
-  // modulo e voltava. Fazia sentido enquanto a fonte era o api.introdb.app, que
-  // e indexado por episodio; o TheIntroDB responde por imdb sozinho e devolve os
-  // creditos do filme (ver intro.h). Sem isto, filme so tinha o capitulo do
-  // Matroska — e num MP4, nada.
+  // MOVIES ALSO ASK FOR A MARKER, and until now didn't: this line turned the
+  // module off and returned. It made sense while the source was api.introdb.app, which
+  // is indexed by episode; TheIntroDB answers by imdb alone and returns the
+  // movie's credits (see intro.h). Without this, a movie only had the Matroska
+  // chapter — and on an MP4, nothing.
   if (!c) { epT = epE = 0; intro_desligar(); seekr_fechar(); return; }
   if (strcmp(c->tipo, "series")) {
     epT = epE = 0;
@@ -478,36 +478,36 @@ void player_definir_episodio(int t, int e) {
     previaAte = 0;
     seekr_preparar(cat_id_fonte(c), c->imdbFonte[0] ? 0 : c->tmdb, epT, epE);
   }
-  // O acerto de tempo pertence ao episodio reproduzido. Esta funcao pode ser
-  // chamada repetidamente para o MESMO episodio enquanto os dados chegam.
+  // The timing correction belongs to the episode being played. This function may be
+  // called repeatedly for the SAME episode while the data arrives.
   if (!abrindoSessao && (epT != episodioAnteriorT || epE != episodioAnteriorE)) {
     zerarAtrasoLegenda();
   }
-  // AS FONTES SAO DESTE EPISODIO, E SO DELE — issue #101.
+  // THE SOURCES ARE THIS EPISODE'S, AND ONLY ITS — issue #101.
   //
-  // A lista de streams.c e uma so, global, e nada a invalidava ao trocar de
-  // episodio: descer do E5 para o E6 no carrossel reproduzia a fonte do E5, e
-  // a folha de "Fontes" dentro do player listava as do E5. O unico caminho que
-  // acertava era o hold-OK no card, que refaz a busca antes de abrir a folha —
-  // e por isso o relator (#101) descreveu esse como o jeito de "confirmar".
+  // The streams.c list is a single, global one, and nothing invalidated it when switching
+  // episode: going down from E5 to E6 in the carousel played E5's source, and
+  // the "Fontes" sheet inside the player listed E5's. The only path that
+  // got it right was hold-OK on the card, which redoes the search before opening the sheet —
+  // and that's why the reporter (#101) described it as the way to "confirm".
   //
-  // ESTA FUNCAO E O FUNIL: todo caminho que troca de episodio passa por ela
-  // (folha de episodios, proximo automatico, card do detalhe, CW). Descartar
-  // aqui vale para os quatro de uma vez, em vez de uma guarda por chamador.
+  // THIS FUNCTION IS THE FUNNEL: every path that switches episode goes through it
+  // (episode sheet, automatic next, detail card, CW). Discarding
+  // here holds for all four at once, instead of a guard per caller.
   //
-  // SO QUANDO A LISTA E DE OUTRO ALVO. A busca que o detalhe ja fez para ESTE
-  // episodio continua valendo; jogar fora sempre custaria uma busca a mais (e
-  // segundos de tela de carregamento) em toda reproducao que ja estava certa.
-  // E esta funcao e re-chamada por quadro enquanto o nome do episodio nao
-  // chega (player_atualizar), entao "sempre" seria a cada quadro.
+  // ONLY WHEN THE LIST IS FOR ANOTHER TARGET. The search the detail page already did for THIS
+  // episode stays valid; always throwing it away would cost one extra search (and
+  // seconds of loading screen) on every playback that was already right.
+  // And this function is re-called per frame while the episode name hasn't
+  // arrived (player_atualizar), so "always" would mean every frame.
   if (cat_id_fonte(c)[0]) {
     char alvo[64];
     snprintf(alvo, sizeof alvo, "%s:%d:%d", cat_id_fonte(c), epT, epE);
     if (!abrindoSessao && stream_n() > 0 && !stream_lista_do_alvo(alvo))
       stream_invalidar("episode changed");
   }
-  // T/E vira S/E em ingles, e a frase montada nao casa com chave nenhuma:
-  // i18n vai no FORMATO. Ver idioma.h e o issue #12.
+  // T/E becomes S/E in English, and the built sentence matches no key:
+  // i18n goes in the FORMAT. See idioma.h and issue #12.
   snprintf(linhaEp, sizeof linhaEp, i18n("T%dE%d"), epT, epE);
   if (epT == c->temporada && epE == c->episodio && c->nomeEpisodio[0])
     snprintf(linhaEp, sizeof linhaEp, i18n("T%dE%d · %s"), epT, epE, c->nomeEpisodio);
@@ -524,12 +524,12 @@ void player_definir_episodio(int t, int e) {
   }
 }
 
-// --- duracao a partir do texto livre do catalogo -----------------------------
-// O campo `meta` e prosa, nao dado: "2023 · 3 h 28 min" num filme e
-// "2022 · 3 temporadas" numa serie. Em vez de um parser posicional (que quebra
-// no primeiro titulo com formato diferente), procuro apenas os dois pares
-// numero+unidade em qualquer lugar da string. Nao achando NENHUM dos dois,
-// devolvo 0 e quem chama cai no padrao — que e o caso correto para series.
+// --- duration from the catalog's free text -----------------------------------
+// The `meta` field is prose, not data: "2023 · 3 h 28 min" on a movie and
+// "2022 · 3 temporadas" on a series. Instead of a positional parser (which breaks
+// on the first title with a different format), I look only for the two number+unit
+// pairs anywhere in the string. If NEITHER is found,
+// I return 0 and the caller falls back to the default — which is the right case for series.
 static float duracaoDeMeta(const char *meta) {
   if (!meta) return 0.0f;
   float h = 0.0f, m = 0.0f;
@@ -539,9 +539,9 @@ static float duracaoDeMeta(const char *meta) {
     float v = 0.0f;
     while (*p >= '0' && *p <= '9') { v = v * 10.0f + (*p - '0'); p++; }
     while (*p == ' ') p++;
-    // "min" tem que ser testado ANTES de "m": senao todo "min" vira minuto por
-    // acidente do prefixo — o que ate daria certo aqui, mas escondia o bug do
-    // dia em que aparecer uma unidade nova comecando com m.
+    // "min" has to be tested BEFORE "m": otherwise every "min" becomes minutes by
+    // accident of the prefix — which would even work here, but hid the bug of the
+    // day a new unit starting with m shows up.
     if (!strncmp(p, "min", 3))    { m = v; achou = 1; p += 2; }
     else if (*p == 'h')           { h = v; achou = 1; }
     if (!*p) break;
@@ -549,9 +549,9 @@ static float duracaoDeMeta(const char *meta) {
   return achou ? (h * 3600.0f + m * 60.0f) : 0.0f;
 }
 
-// Corta a sinopse na primeira frase, sem passar de `maxBytes`. O corte respeita
-// UTF-8: os titulos do catalogo sao em portugues e cortar no meio de um "ç" ou
-// "ã" produz um retangulo vazio na fonte, nao um acento faltando.
+// Cuts the synopsis at the first sentence, without going past `maxBytes`. The cut respects
+// UTF-8: the catalog's titles are in Portuguese and cutting in the middle of a "ç" or
+// "ã" produces an empty rectangle in the font, not a missing accent.
 static void frasePrimeira(char *dst, size_t n, const char *src, size_t maxBytes) {
   if (!src || !*src) { dst[0] = 0; return; }
   if (maxBytes > n - 4) maxBytes = n - 4;
@@ -560,7 +560,7 @@ static void frasePrimeira(char *dst, size_t n, const char *src, size_t maxBytes)
     if (src[i] == '.') { corte = i; break; }
   if (!corte) {
     corte = i;
-    // volta ate o inicio de um caractere (bytes de continuacao sao 10xxxxxx)
+    // goes back to the start of a character (continuation bytes are 10xxxxxx)
     while (corte > 0 && ((unsigned char)src[corte] & 0xC0) == 0x80) corte--;
     while (corte > 0 && src[corte - 1] == ' ') corte--;
   }
@@ -569,50 +569,50 @@ static void frasePrimeira(char *dst, size_t n, const char *src, size_t maxBytes)
   if (src[i] && src[i] != '.') strncat(dst, "\xe2\x80\xa6", n - strlen(dst) - 1);
 }
 
-// --- MODOS DE PROPORCAO ------------------------------------------------------
-// A porta do web para o nativo. No web o modo mexe em duas coisas do elemento
-// <video>: o `object-fit` e um `transform: scale()`. Aqui nao ha elemento — ha
-// um plano de hardware posicionado por video_janela() — entao os dois viram UMA
-// coisa so: o retangulo do plano.
+// --- ASPECT MODES ------------------------------------------------------------
+// The web's port to native. On the web the mode touches two things of the
+// <video> element: the `object-fit` and a `transform: scale()`. Here there is no element — there is
+// a hardware plane positioned by video_janela() — so the two become ONE
+// thing: the plane's rectangle.
 //
-// A traducao e literal e nesta ordem, igual ao resolveAspectRender do web:
-//   1. o retangulo que o object-fit do modo produziria (contain/cover/fill);
-//   2. multiplicado pela escala do modo (resolveAspectScale), em torno do
-//      CENTRO da tela — que e o `transform-origin: center center` de la.
-// O retangulo aqui e VIRTUAL: ele pode sair da tela, e sair da tela e o que
-// significa "recortar". Mas ele NAO e o que se manda ao plano — ver
-// aplicarAspecto, que o converte em fonte + destino.
+// The translation is literal and in this order, like the web's resolveAspectRender:
+//   1. the rectangle that the mode's object-fit would produce (contain/cover/fill);
+//   2. multiplied by the mode's scale (resolveAspectScale), around the
+//      CENTER of the screen — which is the `transform-origin: center center` over there.
+// The rectangle here is VIRTUAL: it may go off screen, and going off screen is what
+// "crop" means. But it is NOT what gets sent to the plane — see
+// aplicarAspecto, which converts it into source + destination.
 //
-// ERRO MEDIDO, e vale ficar escrito porque a leitura do web induz a ele: eu
-// mandava este retangulo direto ao ACB, com x/y negativos e tamanho maior que a
-// tela. O ACB aceitou as quatro chamadas sem reclamar e o log ficou bonito —
+// MEASURED ERROR, and worth writing down because reading the web leads into it: I
+// was sending this rectangle straight to the ACB, with negative x/y and a size larger than the
+// screen. The ACB accepted all four calls without complaint and the log looked nice —
 //   [video] janela -144,-81  2208x1242 cheia=0   <- Zoom leve   (1.15)
 //   [video] janela -326,-184 2573x1447 cheia=0   <- Zoom cinema (1.34)
 //   [video] janela -528,-297 2976x1674 cheia=0   <- Zoom ultra  (1.55)
-// — batendo ate o pixel com o resolveAspectRender do web. E a TELA FICOU PRETA
-// em todos os tres. Aceitar a chamada nao e exibir: um plano de hardware nao
-// descarta o excedente como o compositor do navegador faz com transform:
-// scale(), entao retangulo fora do painel nao vira recorte, vira retangulo
-// invalido e o plano apaga. So o ORIGINAL mostrava imagem, por ser o unico com
-// escala 1. A licao: `resolveAspectScale` era justamente a parte do web que NAO
-// se traduz, porque a metade que fazia o recorte no web nem esta no arquivo.
+// — matching the web's resolveAspectRender down to the pixel. AND THE SCREEN WENT BLACK
+// in all three. Accepting the call is not displaying: a hardware plane doesn't
+// discard the excess the way the browser's compositor does with transform:
+// scale(), so a rectangle outside the panel doesn't become a crop, it becomes an
+// invalid rectangle and the plane goes dark. Only ORIGINAL showed an image, being the only one with
+// scale 1. The lesson: `resolveAspectScale` was precisely the part of the web that does NOT
+// translate, because the half that did the cropping on the web isn't even in the file.
 //
-// NAO da para conferir isto por captura de tela: durante a reproducao o
-// /tmp/nuvio-shot.bmp sai PRETO onde esta o video, porque o plano fica atras da
-// superficie GL e o glReadPixels nao o enxerga. E foi essa cegueira que deixou
-// o erro passar — o log dizia sucesso, a captura era preta de qualquer jeito, e
-// so quem olhou a TV viu. Conferir zoom exige olhar o aparelho.
+// You can't check this by screenshot: during playback
+// /tmp/nuvio-shot.bmp comes out BLACK where the video is, because the plane sits behind the
+// GL surface and glReadPixels doesn't see it. And it was that blindness that let
+// the error through — the log said success, the capture was black either way, and
+// only whoever looked at the TV saw it. Checking zoom requires looking at the device.
 static int    aspecto = PLR_ASP_ORIGINAL;
-static Uint32 toastAte = 0;      // ate quando o aviso de modo fica de pe
-// Texto do aviso quando NAO e o modo de proporcao (vazio = rotulo do modo).
-// Hoje so o audio nao suportado usa: um aviso por fonte, ver player_atualizar.
+static Uint32 toastAte = 0;      // until when the mode notice stays up
+// Notice text when it is NOT the aspect mode (empty = the mode's label).
+// Today only unsupported audio uses it: one notice per source, see player_atualizar.
 static char   toastTexto[160];
 static int    avisouAudio;
 static char   dirPrefs[512];
 
-// Rotulos em portugues. Os do web sao "Fit (Original)", "Crop", "Stretch",
-// "Slight/Cinema/Ultra Zoom", "Fit Height", "Fit Width" — o resto do app fala
-// portugues, entao traduzir aqui e o que mantem a tela coerente.
+// Labels in Portuguese. The web's are "Fit (Original)", "Crop", "Stretch",
+// "Slight/Cinema/Ultra Zoom", "Fit Height", "Fit Width" — the rest of the app speaks
+// Portuguese, so translating here is what keeps the screen consistent.
 static const char *ASP_ROTULO[PLR_ASP_N] = {
   "Original", "Recortar", "Esticar", "Zoom leve",
   "Zoom cinema", "Zoom ultra", "Ajustar altura", "Ajustar largura"
@@ -624,19 +624,19 @@ const char *player_aspecto_rotulo(int modo) {
 }
 int player_aspecto(void) { return aspecto; }
 
-// Onde o modo escolhido fica gravado. ERA SDL_GetBasePath()+"art" direto — a
-// pasta de ARTE (cache de poster/backdrop), nao a de DADOS. No Mac as duas
-// convivem no mesmo lugar e ninguem notava; no aparelho de verdade sao
-// diretorios diferentes (ver dados_iniciar/dados_dir), e so o de DADOS e o que
-// main.c trata como persistente — e o que ajustes_dir tambem recebe. Gravar
-// legenda/aspecto na pasta errada e o tipo de bug que some ao reabrir o app: a
-// TV mata o processo (nunca ha saida limpa), e o que sobrevive e so o que foi
-// escrito no diretorio de dados de verdade. ISSUE #42: "Settings are not
+// Where the chosen mode is saved. IT WAS SDL_GetBasePath()+"art" directly — the
+// ART folder (poster/backdrop cache), not the DATA one. On the Mac the two
+// live in the same place and nobody noticed; on the real device they are
+// different directories (see dados_iniciar/dados_dir), and only the DATA one is what
+// main.c treats as persistent — and what ajustes_dir also receives. Saving
+// subtitles/aspect in the wrong folder is the kind of bug that vanishes when reopening the app: the
+// TV kills the process (there is never a clean exit), and what survives is only what was
+// written to the real data directory. ISSUE #42: "Settings are not
 // getting saved (player caption settings)".
 //
-// player_dir() e chamada por main.c com dados_dir() (o mesmo valor que
-// ajustes_dir recebe); SDL_GetBasePath()+"art" continua como ultimo recurso
-// para quem chama player_abrir sem ter passado por main.c (testes).
+// player_dir() is called by main.c with dados_dir() (the same value that
+// ajustes_dir receives); SDL_GetBasePath()+"art" stays as a last resort
+// for whoever calls player_abrir without having gone through main.c (tests).
 void player_dir(const char *dir) {
   if (!dir || !*dir) return;
   snprintf(dirPrefs, sizeof dirPrefs, "%s", dir);
@@ -652,9 +652,9 @@ static const char *prefsArquivo(void) {
   return caminho;
 }
 
-// ESTILO DA LEGENDA: preferencia DO APARELHO, como o aspecto — nao vai em
-// ajustes.txt, que espelha as chaves de layout do app web. Padrao: Netflix
-// Sans Regular, branco, sem fundo, posicao central e sombra projetada.
+// SUBTITLE STYLE: a preference OF THE DEVICE, like the aspect — it doesn't go in
+// ajustes.txt, which mirrors the web app's layout keys. Default: Netflix
+// Sans Regular, white, no background, center position and drop shadow.
 static VideoLegendaEstilo legEstilo = { 100, 0, 0, 5, 2, 0, 0, 0 };
 static void corLegenda(int i, int *r, int *g, int *b);
 static LegSync legSincronia;
@@ -663,9 +663,9 @@ static void zerarAtrasoLegenda(void) {
   legEstilo.atrasoMs = 0;
   video_legenda_estilo(&legEstilo);
 }
-// Ver player_leg_estilo_tocou, em player.h: o que a pessoa mexeu vence o que o
-// arquivo ASS pede. Persistido junto com o resto — a preferencia nao pode
-// valer so ate desligar a TV.
+// See player_leg_estilo_tocou, in player.h: what the person touched wins over what the
+// ASS file asks for. Persisted along with the rest — the preference can't
+// hold only until the TV is turned off.
 static int legTocado = PLR_LEG_NADA;
 
 static void prefsLer(void) {
@@ -674,11 +674,11 @@ static void prefsLer(void) {
   int temTamanho = 0, escalaWeb = 0;
   if (!f) return;
   while (fscanf(f, "%63s %d", chave, &v) == 2) {
-    // Valor de outra versao (ou arquivo editado a mao) cai no padrao em vez de
-    // indexar fora do vetor de rotulos.
+    // A value from another version (or a hand-edited file) falls back to the default instead of
+    // indexing outside the labels vector.
     if (!strcmp(chave, "aspecto") && v >= 0 && v < PLR_ASP_N) aspecto = v;
     else if (!strcmp(chave, "leg_tamanho")) {
-      /* Migra o arquivo antigo 0..4 sem perder a preferencia do aparelho. */
+      /* Migrates the old 0..4 file without losing the device's preference. */
       static const int antigo[5]={60,80,120,160,200};
       if(v>=0&&v<=4) { legEstilo.tamanho=antigo[v]; temTamanho=1; }
       else if(v>=50&&v<=200) { legEstilo.tamanho=(v/10)*10; temTamanho=1; }
@@ -696,8 +696,8 @@ static void prefsLer(void) {
     else if (!strcmp(chave, "leg_tocado")  && v >= 0) legTocado = v;
   }
   fclose(f);
-  // A tabela antiga abria 40 px em 100%; o Enhanced abre 48 px. Conservar o
-  // tamanho VISUAL dos ajustes existentes ao passar para a mesma escala web.
+  // The old table opened at 40 px at 100%; Enhanced opens at 48 px. Keep the
+  // VISUAL size of existing settings when moving to the same web scale.
   if (temTamanho && !escalaWeb) {
     int pct = ((legEstilo.tamanho * 5 + 3) / 6 + 5) / 10 * 10;
     legEstilo.tamanho = pct < 50 ? 50 : pct > 200 ? 200 : pct;
@@ -718,10 +718,10 @@ static void prefsGravar(void) {
   fprintf(f, "leg_negrito %d\n", legEstilo.negrito);
   fprintf(f, "leg_tocado %d\n", legTocado);
   fclose(f);
-  dados_marcar_sujo(0);   // IDBFS (Samsung): ver o gravador de ajustes.c
+  dados_marcar_sujo(0);   // IDBFS (Samsung): see the ajustes.c writer
 }
 
-// Lidos pela folha de faixas, que e quem desenha os controles.
+// Read by the tracks sheet, which is what draws the controls.
 VideoLegendaEstilo *player_leg_estilo(void) { return &legEstilo; }
 void player_leg_sincronizacao_limpar(void) {
   legsync_limpar(&legSincronia);
@@ -753,9 +753,9 @@ void player_leg_estilo_tocou(int campos) {
 }
 int player_leg_estilo_tocado(int campo) { return (legTocado & campo) != 0; }
 
-// Proporcao do QUADRO decodificado. Sem videoInfo ainda, 16:9 — que e a
-// proporcao de quase todo arquivo entregue, e a suposicao que faz "Original"
-// abrir em tela cheia em vez de piscar uma faixa errada por um segundo.
+// Aspect ratio of the decoded FRAME. Without videoInfo yet, 16:9 — which is the
+// proportion of almost every delivered file, and the assumption that makes "Original"
+// open in full screen instead of flashing a wrong strip for a second.
 static float aspectoQuadro(void) {
   int w = video_largura(), h = video_altura();
   if (w > 0 && h > 0) return (float)w / (float)h;
@@ -764,11 +764,11 @@ static float aspectoQuadro(void) {
 
 typedef struct { float x, y, w, h; } PlrRect;
 static PlrRect miniDestino(void);
-// ANIMACAO DA JANELA DE VIDEO entre dois retangulos (tela cheia <-> preview
-// do guia). Em degraus espacados, como o recuo do painel de creditos: cada
-// degrau e uma mensagem ao pipeline, entao ha PLR_ENC_PASSOS delas em
-// ~450 ms, e nao uma por quadro. Enquanto anima, aplicarAspecto nao mexe no
-// plano — o fim da animacao e quem entrega o destino definitivo.
+// VIDEO WINDOW ANIMATION between two rectangles (full screen <-> guide
+// preview). In spaced steps, like the credits panel's retreat: each
+// step is a message to the pipeline, so there are PLR_ENC_PASSOS of them in
+// ~450 ms, and not one per frame. While animating, aplicarAspecto doesn't touch the
+// plane — the end of the animation is what delivers the final destination.
 static int     janAtiva;
 static float   janT;
 static Uint32  janEm;
@@ -781,7 +781,7 @@ static PlrRect aspectoRect(int modo) {
   PlrRect r;
   if (q <= 0.0f) q = tela;
 
-  // 1) o object-fit do modo. Os tres casos sao os do ASPECT_MODE_DEFINITIONS.
+  // 1) the mode's object-fit. The three cases are those of ASPECT_MODE_DEFINITIONS.
   switch (modo) {
     case PLR_ASP_ESTICAR:                       // fill
       bw = NV_TELA_W; bh = NV_TELA_H;
@@ -799,7 +799,7 @@ static PlrRect aspectoRect(int modo) {
       break;
   }
 
-  // 2) a escala do modo, copiada linha a linha do resolveAspectScale.
+  // 2) the mode's scale, copied line by line from resolveAspectScale.
   switch (modo) {
     case PLR_ASP_CROP:        sx = sy = (q > tela) ? q / tela : tela / q; break;
     case PLR_ASP_ESTICAR:     if (q > tela) sy = q / tela; else sx = tela / q; break;
@@ -818,8 +818,8 @@ static PlrRect aspectoRect(int modo) {
   return r;
 }
 
-// O retangulo VISIVEL do modo: o retangulo virtual cortado pela tela. E ele que
-// o furo do GL segue e que vira o destino do plano.
+// The mode's VISIBLE rectangle: the virtual rectangle cut by the screen. It's what
+// the GL hole follows and what becomes the plane's destination.
 static PlrRect aspectoVisivel(int modo) {
   PlrRect r = aspectoRect(modo), d;
   d.x = r.x < 0.0f ? 0.0f : r.x;
@@ -831,49 +831,49 @@ static PlrRect aspectoVisivel(int modo) {
   return d;
 }
 
-// ENCOLHER O VIDEO PARA O PAINEL DE CREDITOS.
+// SHRINKING THE VIDEO FOR THE CREDITS PANEL.
 //
-// Pedido do dono, "que nem o Netflix": quando os creditos comecam, o filme
-// recua para um canto e os cartoes ficam FORA da imagem, em vez de por cima
-// dela. Aqui isso nao e um transform de CSS — o video e um plano de hardware
-// atras da superficie GL, e recuar significa mandar ao ACB um retangulo de
-// destino menor (ver a nota extensa em video_janela).
+// Owner's request, "like Netflix": when the credits start, the movie
+// retreats to a corner and the cards stay OUTSIDE the image, instead of on top of
+// it. Here that's not a CSS transform — the video is a hardware plane
+// behind the GL surface, and retreating means sending the ACB a smaller
+// destination rectangle (see the extensive note in video_janela).
 //
-// NAO ANIMADO POR QUADRO, e essa e a decisao que importa: cada mudanca e uma
-// chamada luna ao pipeline, e este arquivo ja registra que mandar quatro
-// posicoes seguidas de seek precedeu a morte do pipeline. Sao poucos degraus,
-// espacados, e o resultado le como movimento sem transformar um efeito visual
-// numa enxurrada de comandos no aparelho.
-// 0.52 e 48 nao sao gosto, sao a conta de caber. O painel de relacionados mede
-// cabecalho (~40) + 18 + cartaz (318) + rotulo (44) = ~420. Com o video a 52%
-// de 1080 e 48 de respiro no topo, ele termina em 609 e sobram 471 ate a
-// margem inferior — o painel entra inteiro ABAIXO da imagem, que era o pedido.
-// Subir para 0.62 devolve 346 de espaco e os cartoes voltam a cobrir o filme.
-#define PLR_ENC_ALVO      0.52f   // fracao da tela que o video ocupa recuado
-#define PLR_ENC_TOPO      48.0f   // respiro acima do video quando recuado
-// Mais degraus e mais curtos que a primeira versao (eram 6 x 70 ms), e com
-// CURVA em vez de passo constante: o dono viu e pediu mais fluidez. O custo
-// continua sendo uma chamada ao pipeline por degrau, entao a fluidez vem
-// principalmente da curva — comecar e terminar devagar esconde a natureza
-// discreta do movimento muito melhor que dobrar o numero de chamadas.
+// NOT ANIMATED PER FRAME, and that's the decision that matters: each change is a
+// luna call to the pipeline, and this file already records that sending four
+// seek positions in a row preceded the pipeline's death. There are few steps, spaced
+// out, and the result reads as movement without turning a visual effect
+// into a flood of commands on the device.
+// 0.52 and 48 are not taste, they are the math of fitting. The related panel measures
+// header (~40) + 18 + poster (318) + label (44) = ~420. With the video at 52%
+// of 1080 and 48 of breathing room at the top, it ends at 609 and 471 remain to the
+// bottom margin — the panel fits whole BELOW the image, which was the request.
+// Raising to 0.62 gives back 346 of space and the cards cover the movie again.
+#define PLR_ENC_ALVO      0.52f   // fraction of the screen the video occupies when retreated
+#define PLR_ENC_TOPO      48.0f   // breathing room above the video when retreated
+// More steps and shorter than the first version (were 6 x 70 ms), and with a
+// CURVE instead of a constant step: the owner saw it and asked for more fluidity. The cost
+// is still one pipeline call per step, so the fluidity comes
+// mainly from the curve — starting and ending slowly hides the discrete
+// nature of the movement far better than doubling the number of calls.
 #define PLR_ENC_PASSOS      12
-#define PLR_ENC_MS         38u    // entre um degrau e o seguinte
+#define PLR_ENC_MS         38u    // between one step and the next
 
 static float  encolhe = 1.0f;     // 1 = tela cheia
 static float  encolheAlvo = 1.0f;
 static float  encolheT;           // 0 = tela cheia, 1 = recuado
 static Uint32 encolheEm;
 
-// Aceleracao e desaceleracao simetricas (smoothstep). Sem ela os degraus sao
-// todos do mesmo tamanho e o olho le cada um deles.
+// Symmetric acceleration and deceleration (smoothstep). Without it the steps are
+// all the same size and the eye reads each one of them.
 static float suaveEnc(float t) {
   if (t <= 0.0f) return 0.0f;
   if (t >= 1.0f) return 1.0f;
   return t * t * (3.0f - 2.0f * t);
 }
 
-// O destino do plano, ja com o recuo aplicado. Ancorado no ALTO: o painel vive
-// no rodape, entao o espaco que se abre tem de ser embaixo.
+// The plane's destination, with the retreat already applied. Anchored at the TOP: the panel lives
+// in the footer, so the space that opens up has to be at the bottom.
 static PlrRect destinoComRecuo(PlrRect d) {
   float k = encolhe;
   PlrRect o;
@@ -887,24 +887,24 @@ static PlrRect destinoComRecuo(PlrRect d) {
   return o;
 }
 
-// Manda o modo ao plano de hardware. Chamado na abertura, na troca de modo e
-// quando o videoInfo chega — antes dele a proporcao do quadro e chute, e o modo
-// calculado com o chute estaria errado justamente nos filmes widescreen, que
-// sao o motivo de tudo isto existir.
+// Sends the mode to the hardware plane. Called on opening, on mode change and
+// when videoInfo arrives — before it the frame's aspect is a guess, and the mode
+// computed from the guess would be wrong precisely on widescreen movies, which
+// are the reason all this exists.
 //
-// AQUI ESTAVA O ERRO que deixava a tela preta em todo modo com zoom. Eu mandava
-// o retangulo VIRTUAL direto ao plano — com x/y negativos e tamanho maior que a
-// tela — na suposicao de que o excedente sairia pela borda, como sai no web. No
-// web quem descarta o excedente e o compositor do navegador; um plano de
-// hardware nao tem esse passo, e retangulo fora do painel nao e recorte, e
-// retangulo invalido: o plano apaga. So o ORIGINAL sobrevivia, por ser o unico
-// com escala 1.
+// HERE WAS THE ERROR that left the screen black in every zoom mode. I was sending the
+// VIRTUAL rectangle straight to the plane — with negative x/y and a size larger than the
+// screen — assuming the excess would go out the edge, as it does on the web. On the
+// web the one that discards the excess is the browser's compositor; a hardware
+// plane has no such step, and a rectangle outside the panel is not a crop, it's an
+// invalid rectangle: the plane goes dark. Only ORIGINAL survived, being the only one
+// with scale 1.
 //
-// A conta certa e a INVERSA: o destino nunca sai da tela, e o zoom vira um
-// pedaco MENOR da FONTE. O retangulo virtual continua sendo o mesmo do web —
-// ele so deixa de ser o que se manda e passa a ser o que se USA PARA CALCULAR
-// que fatia do quadro cai dentro da tela.
-// Definida abaixo, junto do ciclo de modos: quem aplica precisa dela antes.
+// The right math is the INVERSE: the destination never leaves the screen, and zoom becomes a
+// SMALLER piece of the SOURCE. The virtual rectangle is still the web's —
+// it just stops being what gets sent and becomes what is USED TO COMPUTE
+// which slice of the frame falls inside the screen.
+// Defined below, along with the mode cycle: whoever applies needs it before.
 static int modoPrecisaRecorte(int modo);
 
 static void aplicarAspecto(void) {
@@ -914,18 +914,18 @@ static void aplicarAspecto(void) {
   if (!comVideo) return;
   if (janAtiva) return;
 
-  // No PiP todo recalculo cai na miniatura — o videoInfo da fonte nova num
-  // zap, por exemplo, chega DEPOIS do video_janela do canto e sem esta
-  // guarda reexpandiria o plano para a tela cheia com a moldura la embaixo.
+  // In PiP every recalculation falls on the miniature — the new source's videoInfo on a
+  // zap, for example, arrives AFTER the corner's video_janela and without this
+  // guard it would re-expand the plane to full screen with the frame down there.
   if (mini) { PlrRect o = miniDestino();
               video_janela((int)(o.x + 0.5f), (int)(o.y + 0.5f),
                            (int)(o.w + 0.5f), (int)(o.h + 0.5f));
               return; }
 
-  // VALOR HERDADO. `aspecto` e gravado por aparelho, mas um arquivo copiado —
-  // ou um modo que existia numa versao anterior — pode trazer um modo que esta
-  // TV nao honra. Cair no ORIGINAL e melhor que esticar a imagem: esticar muda
-  // a proporcao das pessoas na tela e ninguem pediu isso.
+  // INHERITED VALUE. `aspecto` is saved per device, but a copied file —
+  // or a mode that existed in a previous version — may bring a mode that this
+  // TV doesn't honor. Falling back to ORIGINAL is better than stretching the image: stretching changes
+  // the proportions of the people on screen and nobody asked for that.
   if (!video_recorte_fonte() && modoPrecisaRecorte(aspecto))
     aspecto = PLR_ASP_ORIGINAL;
 
@@ -935,9 +935,9 @@ static void aplicarAspecto(void) {
 
   qw = (float)video_largura();
   qh = (float)video_altura();
-  // Sem as dimensoes do quadro nao da para falar em coordenadas de fonte. Cai
-  // no caminho antigo, que serve ao caso sem recorte — e o unico em que ele
-  // funciona. Assim que o videoInfo chegar, aplicarAspecto roda de novo.
+  // Without the frame's dimensions we can't talk in source coordinates. Falls back
+  // to the old path, which serves the no-crop case — and is the only one where it
+  // works. As soon as videoInfo arrives, aplicarAspecto runs again.
   if (qw < 2.0f || qh < 2.0f) {
     PlrRect o = destinoComRecuo(d);
     video_janela((int)(o.x + 0.5f), (int)(o.y + 0.5f),
@@ -945,23 +945,23 @@ static void aplicarAspecto(void) {
     return;
   }
 
-  // Que fatia do quadro cai dentro do destino: o quadro inteiro mapeia no
-  // retangulo virtual `r`, entao a fatia e a regra de tres de `d` dentro de `r`.
+  // Which slice of the frame falls inside the destination: the whole frame maps to the
+  // virtual rectangle `r`, so the slice is the rule of three of `d` inside `r`.
   sx = (int)((d.x - r.x) / r.w * qw + 0.5f);
   sy = (int)((d.y - r.y) / r.h * qh + 0.5f);
   sw = (int)(d.w / r.w * qw + 0.5f);
   sh = (int)(d.h / r.h * qh + 0.5f);
-  // Par: o escalonador trabalha em 4:2:0 e origem ou tamanho impar em croma da
-  // meio pixel de deslocamento de cor na borda do recorte.
+  // Even: the scaler works in 4:2:0 and an odd origin or size in chroma gives
+  // half a pixel of color shift at the crop's edge.
   sx &= ~1; sy &= ~1; sw &= ~1; sh &= ~1;
   if (sx < 0) sx = 0;
   if (sy < 0) sy = 0;
   if (sx + sw > (int)qw) sw = (int)qw - sx;
   if (sy + sh > (int)qh) sh = (int)qh - sy;
 
-  // A FONTE sai do `d` inteiro e o DESTINO e o recuado: e o mesmo conteudo,
-  // menor. Calcular a fonte a partir do retangulo ja recuado espremeria a
-  // imagem, porque o recuo mudaria a regra de tres sem mudar o quadro.
+  // The SOURCE comes from the whole `d` and the DESTINATION is the retreated one: it's the same content,
+  // smaller. Computing the source from the already-retreated rectangle would squeeze the
+  // image, because the retreat would change the rule of three without changing the frame.
   { PlrRect o = destinoComRecuo(d);
     video_janela_fonte(sx, sy, sw, sh,
                        (int)(o.x + 0.5f), (int)(o.y + 0.5f),
@@ -975,25 +975,25 @@ void player_aspecto_definir(int modo) {
   aplicarAspecto();
 }
 
-// O MODO PRECISA RECORTAR? Depende do modo E do quadro.
+// DOES THE MODE NEED TO CROP? It depends on the mode AND the frame.
 //
-// "Fit Width" num filme 2.39:1 cabe na tela inteira e nao recorta nada; no
-// mesmo modo com um 4:3 a altura estoura e vira recorte. Por isso a pergunta e
-// feita com o retangulo JA calculado, e nao por uma lista de modos.
+// "Fit Width" on a 2.39:1 movie fits the whole screen and crops nothing; in the
+// same mode with a 4:3 the height overflows and becomes a crop. That's why the question is
+// asked with the rectangle ALREADY computed, and not by a list of modes.
 static int modoPrecisaRecorte(int modo) {
   PlrRect r = aspectoRect(modo);
   return r.x < -0.5f || r.y < -0.5f ||
          r.x + r.w > NV_TELA_W + 0.5f || r.y + r.h > NV_TELA_H + 0.5f;
 }
 
-// ONDE O ALVO NAO RECORTA, O MODO NAO ENTRA NO CICLO.
+// WHERE THE TARGET DOESN'T CROP, THE MODE DOESN'T ENTER THE CYCLE.
 //
-// O Tizen so tem encaixar e esticar (ver a nota em video.h: as tres APIs foram
-// testadas na TV). Sem esta guarda o botao oferecia os oito modos, escrevia o
-// nome do modo na tela e a imagem ou nao mudava ou esticava — o dono viu isso
-// como "escala funcionou mas nao parece estar recortando, parece que ta
-// esticando". Oferecer dois modos que fazem o que dizem e melhor que oito em
-// que seis mentem.
+// Tizen only has fit and stretch (see the note in video.h: the three APIs were
+// tested on the TV). Without this guard the button offered all eight modes, wrote the
+// mode's name on the screen and the image either didn't change or stretched — the owner saw this
+// as "scale worked but doesn't seem to be cropping, it seems to be
+// stretching". Offering two modes that do what they say is better than eight in
+// which six lie.
 static int modoDisponivel(int modo) {
   if (video_recorte_fonte()) return 1;
   return !modoPrecisaRecorte(modo);
@@ -1007,8 +1007,8 @@ void player_toast(const char *texto, unsigned ms) {
 
 void player_aspecto_ciclar(void) {
   int m = aspecto, i;
-  // No maximo uma volta: se nada mais estiver disponivel, fica onde esta em vez
-  // de girar para sempre.
+  // At most one lap: if nothing else is available, it stays where it is instead of
+  // spinning forever.
   for (i = 0; i < PLR_ASP_N; i++) {
     m = (m + 1) % PLR_ASP_N;
     if (modoDisponivel(m)) break;
@@ -1019,51 +1019,51 @@ void player_aspecto_ciclar(void) {
 }
 
 void player_abrir(int indiceCatalogo, const char *url) {
-  // O trailer usa o mesmo plano de video (LG) — solta antes de o player
-  // carregar a fonte, senao o load novo pisa no mediaId do trailer.
+  // The trailer uses the same video plane (LG) — release it before the player
+  // loads the source, otherwise the new load steps on the trailer's mediaId.
   trailer_fechar();
-  // QUAL E O IDIOMA ORIGINAL DESTE TITULO. A escolha "Original" em Ajustes
-  // resolve para isto; sem aviso ela se comporta como "nao trocar de faixa".
+  // WHICH IS THIS TITLE'S ORIGINAL LANGUAGE. The "Original" choice in Settings
+  // resolves to this; without a notice it behaves like "don't switch track".
   //
-  // A ficha e do titulo que a tela de detalhe abriu, que e por onde a
-  // reproducao passa. Quem manda tocar direto da home sem abrir o detalhe
-  // chega aqui com a ficha vazia — e ai o certo e mesmo nao trocar nada.
+  // The sheet is that of the title the detail screen opened, which is where
+  // playback passes through. Whoever orders playback straight from the home without opening the detail
+  // arrives here with an empty sheet — and then the right thing is indeed to switch nothing.
   ling_definir_original(extras_idioma_original());
 
   int ficaMini = querMini; querMini = 0;
   int n = cat_n(); if (n < 1) n = 1;
   idx = ((indiceCatalogo % n) + n) % n;
   aberto = 1; saindo = 0; pediuSair = 0; barraFoco = 0;
-  // Titulo novo: um avanco em curso do anterior mandaria a posicao velha ao
-  // pipeline novo assim que o silencio vencesse.
+  // New title: a seek in progress from the previous one would send the old position to the new
+  // pipeline as soon as the silence expires.
   scrubbing = 0; scrubPassos = 0; scrubTocava = 0;
   previaAte = 0; previaSeg = 0.0f;
   seekr_fechar();
   encolhe = 1.0f; encolheAlvo = 0.0f; encolheT = 0.0f; encolheEm = 0;
-  posplay_fechar();   // titulo novo, painel do anterior nao vale mais
+  posplay_fechar();   // new title, the previous one's panel no longer holds
   pgDesde = 0;
   epgIdx = -1;
-  // Canal ao vivo nao tem classificacao por titulo: o id "cs:channel:..." nao
-  // existe na base parental e o pedido so gastaria uma requisicao.
+  // A live channel has no per-title rating: the id "cs:channel:..." doesn't
+  // exist in the parental database and the request would only waste a request.
   { const CatItem *ci = cat_item(idx);
-    // A COPIA e feita AQUI, no unico instante em que o indice e sabidamente o
-    // do titulo pedido. Ver item().
+    // The COPY is made HERE, at the only instant when the index is known to be
+    // that of the requested title. See item().
     if (ci) { itemFixo = *ci; temFixo = 1; } else temFixo = 0;
     artehero_logo_sessao_iniciar(temFixo ? &itemFixo : NULL);
     canalSessao = ci && (!strcmp(ci->tipo, "channel") || !strcmp(ci->tipo, "tv"));
     if (canalSessao) itemCanal = *ci;
-    // So o CH+/- feito dentro do PiP (player_manter_mini) mantem a miniatura
-    // na troca — o stream velho segue no ar ate a fonte nova chegar pelo
-    // fluxo de sempre. Qualquer outra abertura (OK no guia, filme, serie)
-    // volta a tela cheia e para o video do canto.
+    // Only CH+/- done inside the PiP (player_manter_mini) keeps the miniature
+    // on the switch — the old stream stays on air until the new source arrives through
+    // the usual flow. Any other opening (OK in the guide, movie, series)
+    // returns to full screen and stops the corner's video.
     if (ficaMini && canalSessao) { mini = 1; aberto = 0; }
     else if (mini || ficaMini) { mini = 0; miniGuia = 0; video_parar(); }
     else miniGuia = 0;
     janAtiva = 0;
     avisarCascaAberto(aberto);
     if (ci && ci->imdb[0] && !canalSessao) parental_pedir(ci->imdb);
-    // A grade EPG comeca a baixar ja: o banner "agora/a seguir" do OSD e o
-    // overlay do guia dependem dela. Idempotente.
+    // The EPG grid starts downloading now: the OSD's "now/next" banner and the
+    // guide overlay depend on it. Idempotent.
     if (canalSessao) { epg_iniciar(); guia_carregar(); } }
   tocando = 1; visivel = 1; anim = 0.0f; entrada = 0.0f; soBarra = 0; cheio = 1.0f;
   pedFontes = erroFonte = pedFaixas = pedProxT = pedProxE = 0; inicioImagem = 0;
@@ -1076,13 +1076,13 @@ void player_abrir(int indiceCatalogo, const char *url) {
   posSeg = 0.0f; relogio_zerar(&relLeg);
   ultimoInput = SDL_GetTicks();
   esperandoFonte = (url == NULL);
-  // Legenda externa e da sessao que acabou, nao desta.
+  // An external subtitle belongs to the session that ended, not this one.
   faixas_reiniciar();
-  // O modo de proporcao e do APARELHO, nao da sessao: reler aqui e o que faz
-  // "Zoom cinema" continuar valendo no filme seguinte, como no web.
+  // The aspect mode belongs to the DEVICE, not the session: rereading here is what makes
+  // "Zoom cinema" keep holding on the next movie, as on the web.
   prefsLer();
-  // O atraso e so desta reproducao: nem outro titulo nem outro episodio deve
-  // herdar a sincronizacao. O pipeline nativo guarda uma copia do estilo.
+  // The delay is only for this playback: neither another title nor another episode should
+  // inherit the sync. The native pipeline keeps a copy of the style.
   zerarAtrasoLegenda();
   toastAte = 0; toastTexto[0] = 0; avisouAudio = 0;
   prebuscaUrl[0] = 0;
@@ -1094,18 +1094,18 @@ void player_abrir(int indiceCatalogo, const char *url) {
   float d = c ? duracaoDeMeta(c->meta) : 0.0f;
   duracaoSeg = d > 1.0f ? d : PLR_DUR_PADRAO;
 
-  // Identidade do episodio e independente do foco no painel de navegacao.
+  // The episode's identity is independent of focus on the navigation panel.
   //
-  // AQUI O EPISODIO AINDA NAO E DEFINITIVO, e por isso esta chamada nao pode
-  // descartar a lista de fontes (issue #101): o que entra e o progresso do
-  // item ("Continuar assistindo"), e quem abriu diz o episodio de verdade na
-  // linha seguinte (episodioDoDetalhe / cwTocar / player_definir_episodio em
-  // app.c). Sem esta trava, tocar o E6 com o progresso no E5 jogaria fora a
-  // busca que o detalhe ja tinha feito para o E6 — correto no resultado, e
-  // alguns segundos de "abrindo fonte" cobrados por nada.
+  // HERE THE EPISODE IS NOT YET FINAL, and that's why this call must not
+  // discard the source list (issue #101): what comes in is the item's progress
+  // ("Continuar assistindo"), and whoever opened says the real episode on the
+  // next line (episodioDoDetalhe / cwTocar / player_definir_episodio in
+  // app.c). Without this lock, playing E6 with progress on E5 would throw away the
+  // search the detail page had already done for E6 — correct in the result, and
+  // a few seconds of "abrindo fonte" charged for nothing.
   //
-  // Nada fica descoberto: app.c confere o dono da lista (stream_lista_do_alvo)
-  // antes de reproduzir e refaz a busca se ela for de outro alvo.
+  // Nothing is left uncovered: app.c checks the list's owner (stream_lista_do_alvo)
+  // before playing and redoes the search if it's for another target.
   abrindoSessao = 1;
   player_definir_episodio(c ? c->temporada : 0, c ? c->episodio : 0);
   abrindoSessao = 0;
@@ -1115,21 +1115,21 @@ void player_abrir(int indiceCatalogo, const char *url) {
 int player_aberto(void)    { return aberto; }
 int player_quer_sair(void) { return pediuSair; }
 
-// --- PRE-BUSCA DA LEGENDA ASS ANTES DO VIDEO (#92, v1.4.7) -------------------
+// --- ASS SUBTITLE PRE-FETCH BEFORE THE VIDEO (#92, v1.4.7) -------------------
 //
-// No registro do relato (webOS 25, Torrentio -> Real-Debrid) todo Range do
-// mkvass feito com o video tocando era cortado (77465 e 11929 bytes, sempre)
-// e o resto era recusado, enquanto o video — o mesmo arquivo — tocava. Nao se
-// sabe se e o CDN limitando conexoes ao arquivo com o pipeline segurando uma
-// (hipotese, nao provada), a rede da pessoa ou o webOS 25. O que se pode fazer
-// sem saber: ler o que a legenda precisa ANTES de a URL ir ao pipeline. A tela
-// fica em "abrindo fonte" (esperandoFonte) ate a pre-busca acabar ou vencer
-// MKVASS_PREBUSCA_MS; dai o video comeca com o que chegou e o fio segue.
+// In the report's log (webOS 25, Torrentio -> Real-Debrid) every mkvass Range
+// made while the video was playing was cut off (77465 and 11929 bytes, always)
+// and the rest was refused, while the video — the same file — played. It's not
+// known whether it's the CDN limiting connections to the file with the pipeline holding
+// one (hypothesis, not proven), the person's network or webOS 25. What can be done
+// without knowing: read what the subtitle needs BEFORE the URL goes to the pipeline. The screen
+// stays on "abrindo fonte" (esperandoFonte) until the pre-fetch finishes or hits
+// MKVASS_PREBUSCA_MS; then the video starts with what arrived and the thread carries on.
 //
-// SO PARA MKV COM LEGENDA A COLHER: sessao de VOD em tela cheia, preferencia
-// de legenda ligada e a fonte DIZENDO que e .mkv (url, arquivo ou descricao).
-// MP4, HLS, canal, PiP e quem nao quer legenda nao esperam nada. Um MKV cuja
-// legenda no idioma nao e ASS custa um Range (o cabecalho) antes do video.
+// ONLY FOR MKV WITH A SUBTITLE TO HARVEST: a full-screen VOD session, subtitle
+// preference on and the source SAYING it's .mkv (url, file or description).
+// MP4, HLS, channel, PiP and whoever doesn't want a subtitle wait for nothing. An MKV whose
+// subtitle in the language isn't ASS costs one Range (the header) before the video.
 #ifndef __EMSCRIPTEN__
 static int temMkv(const char *t) {
   const char *p;
@@ -1138,9 +1138,9 @@ static int temMkv(const char *t) {
   return 0;
 }
 
-// O ordinal da legenda que a legenda AUTOMATICA vai ligar, pela mesma regra
-// (ling_legenda_auto, embutida primeiro). Os idiomas vem do cabecalho do
-// arquivo, na ordem das TrackEntry — a mesma ordem da lista da TV.
+// The ordinal of the subtitle that the AUTOMATIC subtitle will turn on, by the same rule
+// (ling_legenda_auto, embedded first). The languages come from the file's
+// header, in TrackEntry order — the same order as the TV's list.
 static int escolherLegendaPrebusca(const char *const *idiomas, int n) {
   int r = ling_legenda_auto(ling_legenda(), idiomas, n, 1, NULL, 0, 1);
   return r >= 0 && r < n ? r : -1;
@@ -1151,7 +1151,7 @@ static int prebuscaCabe(const char *url) {
   const Stream *s = stream_item(stream_atual());
   if (mini || ehCanal() || !url || !*url) return 0;
   if (!pref || !*pref || !strcasecmp(pref, "none")) return 0;
-  if (s && strcmp(s->url, url)) s = NULL;     // torrent resolvido: a url e outra
+  if (s && strcmp(s->url, url)) s = NULL;     // torrent resolved: the url is another
   if (s && s->mp4) return 0;
   return temMkv(url) || (s && (temMkv(s->arquivo) || temMkv(s->descricao) || temMkv(s->rotulo)));
 }
@@ -1161,16 +1161,16 @@ static void tocarFonte(const char *url) {
   comVideo = video_tocar(url);
   mkvass_video_aberto(comVideo);
   if (!comVideo) erroSemVideo();
-  // No PiP a fonte nova retoca o mesmo canto — o destino de tela cheia do
-  // aplicarAspecto so vale com a tela aberta.
+  // In PiP the new source retouches the same corner — aplicarAspecto's full-screen
+  // destination only holds with the screen open.
   if (mini) { PlrRect r = miniDestino();
               video_janela((int)(r.x + 0.5f), (int)(r.y + 0.5f),
                            (int)(r.w + 0.5f), (int)(r.h + 0.5f)); }
   else aplicarAspecto();
 }
-// So depois do loadCompleted. Antes disso o pipeline ainda nao pos nada no
-// plano de hardware, e furar a superficie cedo trocava a arte por um retangulo
-// PRETO enquanto o fluxo abria — que era o "clica em reproduzir e fica preto".
+// Only after loadCompleted. Before that the pipeline hasn't put anything on the
+// hardware plane yet, and punching the surface early swapped the art for a BLACK
+// rectangle while the stream opened — which was the "click play and it stays black".
 void player_definir_fonte(const char *url) {
   if ((!aberto && !mini) || !url || !*url) return;
   esperandoFonte = 0;
@@ -1178,7 +1178,7 @@ void player_definir_fonte(const char *url) {
 #ifndef __EMSCRIPTEN__
   prebuscaUrl[0] = 0;
   if (prebuscaCabe(url) && mkvass_prebuscar(url, escolherLegendaPrebusca, retomarPct / 100.0)) {
-    // O video espera (player_atualizar solta): a tela segue em "abrindo fonte".
+    // The video waits (player_atualizar releases it): the screen stays on "abrindo fonte".
     if (comVideo) { video_parar(); comVideo = 0; mkvass_video_aberto(0); }
     snprintf(prebuscaUrl, sizeof prebuscaUrl, "%s", url);
     prebuscaDesde = SDL_GetTicks();
@@ -1189,12 +1189,12 @@ void player_definir_fonte(const char *url) {
   tocarFonte(url);
 }
 
-// Consome o pedido de abrir a folha de faixas: quem le, zera.
+// Consumes the request to open the tracks sheet: whoever reads, zeroes.
 int  player_pediu_faixas(void) { int v = pedFaixas; pedFaixas = 0; return v; }
 
 int  player_com_video(void) { return comVideo && video_pronto(); }
 
-// Esta abrindo o fluxo: ha video pedido, mas ainda nao ha imagem.
+// It's opening the stream: there is a video requested, but there is no image yet.
 int  player_carregando(void) { return esperandoFonte || (comVideo && !video_pronto()); }
 int  player_controles_visiveis(void) { return visivel; }
 int   player_foco_na_barra(void) { return barraFoco; }
@@ -1205,24 +1205,24 @@ double player_posicao_legenda_seg(void) { return posLegenda(); }
 void player_encerrar(void) {
   previaAte = 0;
   seekr_fechar();
-  // Salvar ANTES de parar: video_parar descarrega o pipeline e a posicao some
-  // junto. Titulo quase no fim conta como visto por inteiro — voltar a um card
-  // marcando "2 min restantes" que na verdade acabou e pior que arredondar.
-  // CLIPE DE ERRO NAO E PROGRESSO. Em 17/09 o scraper do Debridio caiu e passou
-  // a responder 302 para https://static.debridio.com/scraperV2/500.mp4 — um mp4
-  // de 26 KB, 1280x720, 30 s e ZERO faixas de audio. Eles tem um clipe por
-  // codigo de erro (400/401/403/404/429/500), entao isto nao e um acidente de
-  // um provedor so: e como a familia toda avisa que falhou.
+  // Save BEFORE stopping: video_parar unloads the pipeline and the position goes
+  // with it. A title nearly at the end counts as fully watched — going back to a card
+  // saying "2 min remaining" that actually ended is worse than rounding.
+  // AN ERROR CLIP IS NOT PROGRESS. On 17/09 the Debridio scraper went down and
+  // started answering 302 to https://static.debridio.com/scraperV2/500.mp4 — a
+  // 26 KB mp4, 1280x720, 30 s and ZERO audio tracks. They have one clip per
+  // error code (400/401/403/404/429/500), so this is not an accident of
+  // a single provider: it's how the whole family signals that it failed.
   //
-  // O webOS carrega esse arquivo sem reclamar — loadCompleted, playing, tudo
-  // "No Error" — e o clipe termina em 30 s. O app leu isso como "acabou o
-  // episodio" e mandou /scrobble/stop com 100%: TRES episodios do dono foram
-  // marcados como assistidos no Trakt de verdade sem ninguem ter visto nada.
+  // webOS loads that file without complaint — loadCompleted, playing, all
+  // "No Error" — and the clip ends in 30 s. The app read that as "the episode
+  // ended" and sent /scrobble/stop with 100%: THREE of the owner's episodes were
+  // marked as watched on real Trakt without anyone having seen anything.
   //
-  // O limiar e de duracao porque e o unico sinal que chega aqui sem depender do
-  // provedor. Dois minutos nao descartam nada que este catalogo toque: filme e
-  // episodio de serie. Canal ao vivo ja sai pelo ehCanal() logo abaixo, e a
-  // duracao dele nem e comparavel.
+  // The threshold is on duration because it's the only signal that gets here without depending on the
+  // provider. Two minutes don't discard anything this catalog plays: movie and
+  // series episode. A live channel already leaves through ehCanal() just below, and its
+  // duration isn't even comparable.
   if (comVideo && video_pronto() && duracaoSeg > 1.0f && duracaoSeg < 120.0f &&
       !ehCanal()) {
     printf("[player] fluxo de %.0f s: curto demais para ser o titulo, "
@@ -1230,59 +1230,59 @@ void player_encerrar(void) {
     fflush(stdout);
   }
   if (comVideo && video_pronto() && duracaoSeg >= 120.0f && !ehCanal()) {
-    // CANAL nao grava progresso: uma transmissao ao vivo nao tem "onde parou" —
-    // guardar posSeg contra a duracao reserva colocaria "Globo 68%" em
-    // Continuar assistindo, que e justamente o que nao pode acontecer.
-    // O FIM E O MESMO PARA OS DOIS LADOS DA CASA — issue #100.
+    // A CHANNEL doesn't record progress: a live broadcast has no "where it stopped" —
+    // storing posSeg against the fallback duration would put "Globo 68%" in
+    // Continuar assistindo, which is precisely what must not happen.
+    // THE END IS THE SAME FOR BOTH SIDES OF THE HOUSE — issue #100.
     //
-    // Era `posSeg >= duracaoSeg - 60`: so os ultimos 60 s arredondavam para o
-    // fim, e so com o arredondamento o trakt.c manda /scrobble/stop (ele exige
-    // >= 90%; abaixo disso vira /scrobble/pause, que nao marca nada). Mas o
-    // cartao de "proximo episodio" declara o episodio terminado 120 s antes do
-    // fim, ou no marcador de creditos — e num episodio de 18 min isso da 88,9%.
-    // Quem aceitava o proximo episodio que o PROPRIO APP ofereceu saia abaixo
-    // dos 90% e nada marcava: o relato #100, "tenho de marcar a mao".
+    // It was `posSeg >= duracaoSeg - 60`: only the last 60 s rounded to the
+    // end, and only with the rounding does trakt.c send /scrobble/stop (it requires
+    // >= 90%; below that it becomes /scrobble/pause, which marks nothing). But the
+    // "next episode" card declares the episode finished 120 s before the
+    // end, or at the credits marker — and on an 18 min episode that gives 88.9%.
+    // Whoever accepted the next episode that the APP ITSELF offered left below
+    // 90% and nothing was marked: report #100, "I have to mark it by hand".
     //
-    // Agora ha um numero so, e e o do cartao (player_regra_concluiu). As duas
-    // fontes de marcador sao lidas na mesma ordem de ofertaProximo: o capitulo
-    // do Matroska descreve ESTA copia, o TheIntroDB descreve o lancamento.
+    // Now there is a single number, and it's the card's (player_regra_concluiu). The two
+    // marker sources are read in the same order as ofertaProximo: the Matroska
+    // chapter describes THIS copy, TheIntroDB describes the release.
     double cred = video_creditos();
     int concluiu;
     if (cred <= 1.0) cred = intro_creditos_seg();
     concluiu = player_regra_concluiu(posSeg, duracaoSeg, cred);
     float pos = concluiu ? duracaoSeg : posSeg;
-    // Pelo indice CORRENTE do titulo, nao pelo guardado: depois de uma
-    // republicacao o guardado grava o progresso no titulo errado.
+    // By the CURRENT index of the title, not the stored one: after a
+    // republish the stored one records progress on the wrong title.
     int ia = idxAtual();
     const CatItem *ci = item();
     home_registrar_retorno(ia, pos, duracaoSeg);
     cat_salvar_progresso_ep(ia, pos, duracaoSeg,epT,epE);
-    // E tambem para o Trakt, que e de onde o "continue assistindo" vem: gravar
-    // so aqui deixaria este app discordando dos outros aparelhos do dono.
+    // And also for Trakt, which is where "continue watching" comes from: recording
+    // only here would leave this app disagreeing with the owner's other devices.
     if (ci && ci->imdb[0]) {
       char id[64];
       if (epT > 0 && epE > 0) snprintf(id, sizeof id, "%s:%d:%d", cat_id_fonte(ci), epT, epE);
       else snprintf(id, sizeof id, "%s", cat_id_fonte(ci));
       trakt_marcar(id, pos, duracaoSeg);
-      // O CHECK NA LISTA, LOCALMENTE E AGORA — a outra metade do #100.
+      // THE CHECK ON THE LIST, LOCALLY AND NOW — the other half of #100.
       //
-      // O relato e preciso: "mostra a barra de progresso mas nao fica com o
-      // check". Sao dois dados diferentes e o player so escrevia UM. A barra
-      // sai de cat_salvar_progresso_ep, logo acima; o check sai de vistoep, e
-      // ate aqui NADA no player tocava nesse mapa — ele so era preenchido pela
-      // leitura de /shows/<id>/progress/watched, que acontece ao abrir a pagina
-      // de detalhe. Ou seja: mesmo com o Trakt aceitando o scrobble, o check so
-      // aparecia na visita seguinte.
+      // The report is precise: "it shows the progress bar but doesn't keep
+      // the check". They are two different pieces of data and the player only wrote ONE. The bar
+      // comes from cat_salvar_progresso_ep, just above; the check comes from vistoep, and
+      // until now NOTHING in the player touched that map — it was only filled by
+      // reading /shows/<id>/progress/watched, which happens when opening the detail
+      // page. That is: even with Trakt accepting the scrobble, the check only
+      // appeared on the next visit.
       //
-      // Otimista de proposito, como o gesto manual da folha ja e ("o efeito
-      // LOCAL ja aconteceu antes de o fio nascer", episodios.c): a proxima
-      // leitura do Trakt corrige se o servidor tiver recusado.
-      // CONCLUIU TAMBEM E "VISTO" NO SIMKL E NA CONTA, e so quando concluiu:
-      // um episodio largado aos 0,8% gera `[trakt] pause ... 0.8%` (scrobble,
-      // "parei aqui") e nao pode virar historico em lugar nenhum. O Trakt fica
-      // de fora da mascara porque o scrobble acima ja fecha o visto la. Um
-      // pedido por conclusao, e so quando o check local ainda nao existia —
-      // rever um episodio ja visto nao reescreve historico.
+      // Optimistic on purpose, as the sheet's manual gesture already is ("the LOCAL
+      // effect already happened before the thread was born", episodios.c): the next
+      // Trakt read corrects it if the server refused.
+      // COMPLETING IS ALSO "WATCHED" ON SIMKL AND THE ACCOUNT, and only when it completed:
+      // an episode dropped at 0.8% generates `[trakt] pause ... 0.8%` (scrobble,
+      // "I stopped here") and must not become history anywhere. Trakt is left
+      // out of the mask because the scrobble above already closes the watched there. One
+      // request per completion, and only when the local check didn't exist yet —
+      // rewatching an already watched episode doesn't rewrite history.
       if (concluiu) {
         int dest = visto_destinos() & ~VISTO_TRAKT;
         if (epT > 0 && epE > 0) {
@@ -1295,37 +1295,37 @@ void player_encerrar(void) {
         }
       }
       if (concluiu && epT > 0 && epE > 0) vistoep_definir(cat_id_fonte(ci), epT, epE, 1);
-      // E para a CONTA. Trakt e conta sao dois destinos diferentes: nem todo
-      // usuario liga o Trakt, e o progresso do app oficial vem da conta.
+      // And for the ACCOUNT. Trakt and account are two different destinations: not every
+      // user turns on Trakt, and the official app's progress comes from the account.
       sync_sujar_progresso();
     }
-    // A fileira "Continuar assistindo" so era refeita no ciclo completo da
-    // descoberta (issue #38): sem isto o titulo terminado ficava nela e o que
-    // comecou agora nao entrava ate a proxima volta.
+    // The "Continuar assistindo" row was only rebuilt in discovery's full cycle
+    // (issue #38): without this the finished title stayed on it and the one that
+    // just started didn't enter until the next round.
     desc_refazer_continuar();
   }
-  // QUANTO CUSTA CADA PASSO DA SAIDA, e por que isto e uma medida e nao um
-  // conserto.
+  // WHAT EACH EXIT STEP COSTS, and why this is a measurement and not a
+  // fix.
   //
-  // O relato e "saio do filme e trava", no Tizen. Duas hipoteses cairam antes
-  // de virarem codigo: trakt_marcar ja roda em fio proprio e detached (nao
-  // bloqueia nada), e o progresso local so mexe em memoria e num arquivo curto.
-  // O que sobra no fio do desenho e o desmonte do AVPlay — p.stop() seguido de
-  // p.close(), sincronos, e `webapis.avplay` so existe no fio principal, entao
-  // nao ha para onde mover.
+  // The report is "I leave the movie and it freezes", on Tizen. Two hypotheses fell before
+  // becoming code: trakt_marcar already runs on its own detached thread (it doesn't
+  // block anything), and local progress only touches memory and a short file.
+  // What remains on the draw thread is the AVPlay teardown — p.stop() followed by
+  // p.close(), synchronous, and `webapis.avplay` only exists on the main thread, so
+  // there is nowhere to move it.
   //
-  // Se esses milissegundos forem milhares, a resposta nao e "tirar do fio
-  // principal" (impossivel): e a tela DIZER que esta saindo em vez de parecer
-  // travada. Medir antes de escolher.
+  // If those milliseconds turn out to be thousands, the answer is not "take it off the main
+  // thread" (impossible): it's the screen SAYING it is leaving instead of looking
+  // frozen. Measure before choosing.
   { Uint32 t0 = SDL_GetTicks(), tv;
     if (comVideo) video_parar();
     tv = SDL_GetTicks();
     pausao_fechar();
     episodios_fechar();
     intro_desligar(); introIdx=introT=introE=-1;
-    // Antes do legenda_desligar: o fio do mkvass ainda entregaria um lote ao
-    // overlay depois do desligamento, e o proximo titulo abriria com a legenda
-    // do anterior. mkvass_parar grava o sidecar parcial com o que ja veio.
+    // Before legenda_desligar: the mkvass thread would still deliver a batch to the
+    // overlay after the shutdown, and the next title would open with the previous
+    // one's subtitle. mkvass_parar writes the partial sidecar with what has arrived.
     mkvass_parar();
     mkvass_video_aberto(0);
     prebuscaUrl[0] = 0;
@@ -1336,29 +1336,29 @@ void player_encerrar(void) {
   comVideo = 0; esperandoFonte = 0; aberto = 0; saindo = 0; pediuSair = 0;
   mini = 0; querMini = 0; miniGuia = 0; janAtiva = 0;
   avisarCascaAberto(0);
-  // Os DOIS relogios, e nao so o do primeiro quadro. `pgDesde` sobrevivendo ao
-  // fechamento faria a proxima reproducao achar que a janela do aviso ja tinha
-  // corrido — o aviso simplesmente nao entraria, sem nada no log dizendo por
-  // que. Ver a nota no desenho da guia parental.
+  // BOTH clocks, and not just the first frame's. `pgDesde` surviving the
+  // closing would make the next playback think the notice window had already
+  // run out — the notice simply wouldn't come in, with nothing in the log saying
+  // why. See the note in the parental guide drawing.
   inicioImagem = 0; pgDesde = 0;
 }
 
-// MINI-PLAYER (PiP) DE CANAL AO VIVO.
+// MINI-PLAYER (PiP) OF A LIVE CHANNEL.
 //
-// Sair de um canal para a home nao precisa matar a transmissao: o plano de
-// video aceita qualquer retangulo de destino (video_janela), entao "sair"
-// encolhe o destino para um canto e o desenho fura a superficie ali — o
-// decode, que era o custo de verdade, continua exatamente o mesmo, e voltar a
-// tela cheia e instantaneo porque o fluxo nunca parou. So canal entra: um
-// filme no canto tem progresso, episodio e fim para cuidar; um canal ao vivo
-// nao perde nada.
+// Leaving a channel for the home doesn't need to kill the broadcast: the video plane
+// accepts any destination rectangle (video_janela), so "leaving"
+// shrinks the destination to a corner and the drawing punches the surface there — the
+// decode, which was the real cost, stays exactly the same, and going back to
+// full screen is instant because the stream never stopped. Only a channel enters: a
+// movie in the corner has progress, episode and end to take care of; a live channel
+// loses nothing.
 #define PLR_PIP_W  460.0f
 #define PLR_PIP_H  259.0f
 #define PLR_PIP_X  (NV_TELA_W - PLR_PIP_W - 56.0f)
 #define PLR_PIP_Y  (NV_TELA_H - PLR_PIP_H - 96.0f)
 
-// O destino em miniatura: a caixa e 16:9 e a proporcao do quadro e respeitada
-// DENTRO dela — um canal 4:3 letterboxa na caixa em vez de esticar.
+// The miniature destination: the box is 16:9 and the frame's aspect is respected
+// INSIDE it — a 4:3 channel letterboxes in the box instead of stretching.
 static PlrRect miniGuiaCaixa = { 1040.0f, 108.0f, 800.0f, 450.0f };
 static PlrRect miniDestino(void) {
   PlrRect o = { PLR_PIP_X, PLR_PIP_Y, PLR_PIP_W, PLR_PIP_H };
@@ -1386,9 +1386,9 @@ void player_minimizar(void) {
                (int)(r.w + 0.5f), (int)(r.h + 0.5f));
 }
 
-// Tela cheia "contain" pela proporcao do quadro: o fim da animacao de
-// crescer. O modo de proporcao de verdade (zoom, recorte) entra no ultimo
-// degrau, por aplicarAspecto.
+// Full screen "contain" by the frame's aspect: the end of the grow
+// animation. The real aspect mode (zoom, crop) enters on the last
+// step, via aplicarAspecto.
 static PlrRect telaCheia(void) {
   PlrRect o = { 0.0f, 0.0f, NV_TELA_W, NV_TELA_H };
   float q = aspectoQuadro(), t = NV_TELA_W / NV_TELA_H;
@@ -1402,8 +1402,8 @@ static void janelaMandar(PlrRect r) {
 static void janelaAnimar(PlrRect de, PlrRect para) {
   janDe = de; janPara = para; janAgora = de; janT = 0.0f; janEm = 0; janAtiva = 1;
 }
-// Um degrau por PLR_ENC_MS. Curva ease-out (1-(1-t)^3): parte rapido e
-// assenta devagar, que e o que se le como "o video veio para a frente".
+// One step per PLR_ENC_MS. Ease-out curve (1-(1-t)^3): starts fast and
+// settles slowly, which is what reads as "the video came to the front".
 static void janelaPasso(Uint32 agora) {
   float k, u;
   if (!janAtiva || agora < janEm) return;
@@ -1436,7 +1436,7 @@ void player_mini_no_guia(float x, float y, float w, float h) {
   int eraCanto = mini && !miniGuia;
   miniGuiaCaixa = (PlrRect){ x, y, w, h };
   miniGuia = 1;
-  // Um PiP de canto que vira preview do guia desliza do canto ate o preview.
+  // A corner PiP that becomes the guide's preview slides from the corner to the preview.
   if (eraCanto && comVideo) janelaAnimar(de, miniDestino());
 }
 int  player_mini_no_guia_ativo(void) { return mini && miniGuia; }
@@ -1456,8 +1456,8 @@ void player_minimizar_para_guia(float x, float y, float w, float h) {
 void player_restaurar(void) {
   if (!mini) return;
   if (miniGuia && comVideo) {
-    // Do preview do guia para a tela cheia, crescendo, com o MESMO fluxo: nada
-    // de video_tocar, nada de busca de fonte.
+    // From the guide's preview to full screen, growing, with the SAME stream: no
+    // video_tocar, no source search.
     PlrRect de = miniDestino();
     miniGuia = 0;
     mini = 0; aberto = 1; saindo = 0; entrada = 0.0f;
@@ -1470,24 +1470,24 @@ void player_restaurar(void) {
   mini = 0; aberto = 1; saindo = 0; entrada = 0.0f;
   visivel = 1; soBarra = 0; ultimoInput = SDL_GetTicks();
   avisarCascaAberto(1);
-  aplicarAspecto();   // devolve o destino de tela cheia ao plano
+  aplicarAspecto();   // gives the full-screen destination back to the plane
 }
 
 void player_fechar_mini(void) {
   if (!mini) return;
   mini = 0; miniGuia = 0; janAtiva = 0;
-  // comVideo pode ja ser 0 (zap em transito: a fonte nova nao chegou) e o
-  // stream velho continuaria no ar — parar e seguro mesmo sem pipeline ativo.
+  // comVideo may already be 0 (zap in transit: the new source hasn't arrived) and the
+  // old stream would stay on air — stopping is safe even without an active pipeline.
   video_parar();
   player_encerrar();
 }
 
-// O PiP por cima de qualquer tela: o furo abre a superficie para o plano de
-// video, o anel vira moldura e a etiqueta do canal desenha DENTRO do furo —
-// o alpha do blend se soma ali, entao a faixa escurece sobre a imagem sem a
-// tampar (mesma propriedade que o veu dos controles usa). O destino e
-// reenviado so quando muda: cada chamada ao plano e uma mensagem ao ACB, e a
-// proporcao real do quadro pode chegar segundos depois da miniatura abrir.
+// The PiP over any screen: the hole opens the surface for the video plane,
+// the ring becomes a frame and the channel label draws INSIDE the hole —
+// the blend's alpha adds up there, so the strip darkens over the image without
+// covering it (same property the controls' veil uses). The destination is
+// resent only when it changes: each call to the plane is a message to the ACB, and the
+// frame's real aspect may arrive seconds after the miniature opens.
 void player_mini_desenhar(Uint32 agora) {
   static float lx = -1.0f, ly, lw, lh;
   PlrRect r; GfxRect f;
@@ -1501,23 +1501,23 @@ void player_mini_desenhar(Uint32 agora) {
                  (int)(r.w + 0.5f), (int)(r.h + 0.5f));
     lx = r.x; ly = r.y; lw = r.w; lh = r.h;
   }
-  // No guia quem desenha e o guia (furo no preview, selo, bordas).
+  // In the guide, the guide is the one drawing (hole in the preview, badge, borders).
   if (miniGuia) return;
   f = (GfxRect){ r.x, r.y, r.w, r.h };
   corFocoPlayer(&fr, &fg, &fb);
-  // Furo com o MESMO raio do anel: sem ele o plano de video e retangular e
-  // os cantos do quadro escapam por fora da moldura arredondada.
+  // Hole with the SAME radius as the ring: without it the video plane is rectangular and
+  // the frame's corners escape outside the rounded frame.
 #if defined(__APPLE__) && defined(NV_MAC_VIDEO)
   mac_video_desenhar();
 #else
   gfx_furo_raio(f, 0.14f);
 #endif
-  // Espessura em pixels (gfx_anel): NV_ANEL_FOCO / f.w dava 2,25 px num
-  // quadro 16:9, porque o anel mede em fracao da ALTURA.
+  // Thickness in pixels (gfx_anel): NV_ANEL_FOCO / f.w gave 2.25 px on a
+  // 16:9 frame, because the ring measures in a fraction of the HEIGHT.
   gfx_anel(f, 0.14f, NV_ANEL_FOCO, fr, fg, fb, 0.85f);
-  // A etiqueta e UMA linha so dentro do furo: ponto vermelho + AO VIVO +
-  // canal + programa do ar, cortada na borda direita do quadro para nomes
-  // longos nao vazarem por cima do anel.
+  // The label is ONE line only inside the hole: red dot + AO VIVO +
+  // channel + program on air, cut at the frame's right edge so long names
+  // don't spill over the ring.
   gfx_cor((GfxRect){ f.x, f.y + f.h - 50.0f, f.w, 50.0f },
           0.0f, 0.02f, 0.02f, 0.03f, 0.78f);
   { char rot[160];
@@ -1541,9 +1541,9 @@ void player_mini_desenhar(Uint32 agora) {
     lx2 += lv.w + 14.0f;
     txt_desenhar_alpha(nm, lx2, ly2, 0.96f);
     gfx_sem_recorte(); }
-  // A dica de teclas mora num pill escuro sob o quadro: texto solto sobre a
-  // home se perdia no fundo, e "flutuava" quando a miniatura cobria outra
-  // tela.
+  // The key hint lives in a dark pill under the frame: loose text over the
+  // home got lost in the background, and "floated" when the miniature covered another
+  // screen.
   { TxtLinha l = txt_linha(TXT_MINI,
         i18n("Azul: tela cheia · Voltar: fechar"), 205, 208, 216, 255);
     gfx_cor((GfxRect){ f.x, PLR_PIP_Y + PLR_PIP_H + 10.0f,
@@ -1553,9 +1553,9 @@ void player_mini_desenhar(Uint32 agora) {
                        PLR_PIP_Y + PLR_PIP_H + 10.0f + 7.0f, 0.9f); }
 }
 
-// O ultimo botao da fileira: "Episodios" numa serie, "Relacionados" num filme
-// que tenha o que mostrar. Num filme sem relacionado nenhum ele some, em vez de
-// ficar la sem fazer nada.
+// The last button of the row: "Episodios" on a series, "Relacionados" on a movie
+// that has something to show. On a movie with no related items it disappears, instead of
+// sitting there doing nothing.
 static int controlesVisiveis(int *out) {
   int n = 0;
   out[n++] = PLR_PLAY;
@@ -1573,23 +1573,23 @@ static int controlesVisiveis(int *out) {
   return n;
 }
 
-// A JANELA DO CARTAO DE PROXIMO EPISODIO.
+// THE NEXT EPISODE CARD WINDOW.
 //
-// O marcador de creditos vem de fora (intro.c, dados de terceiro) e as vezes
-// esta simplesmente errado: o relato foi "teve alguns que apareceram bem
-// antes". Um marcador que dispara com meia hora de episodio pela frente nao e
-// credito, e obedece-lo cegamente tira o dono do episodio que ele esta vendo.
+// The credits marker comes from outside (intro.c, third-party data) and is sometimes
+// simply wrong: the report was "some appeared well
+// before". A marker that fires with half an hour of episode ahead is not
+// credits, and obeying it blindly takes the owner out of the episode he is watching.
 //
-// SANIDADE PROPORCIONAL COM TETO, e nao so uma fracao.
+// PROPORTIONAL SANITY WITH A CAP, and not just a fraction.
 //
-// A primeira versao desta guarda aceitava o marcador com ate 20% do episodio
-// pela frente, e 20% de 50 min sao DEZ MINUTOS — o relato depois dela continuou
-// sendo "ainda aparece antes do final", e com razao: dez minutos antes do fim
-// nao e credito por nenhuma medida. A fracao sozinha erra no episodio longo.
+// The first version of this guard accepted the marker with up to 20% of the episode
+// ahead, and 20% of 50 min is TEN MINUTES — the report after it kept
+// being "it still appears before the end", and rightly so: ten minutes before the end
+// is not credits by any measure. The fraction alone fails on the long episode.
 //
-// Agora: no maximo 10% do episodio, no maximo 5 minutos, e nunca menos que os
-// 2 minutos da regra de baixo (senao a guarda seria mais apertada que o
-// fallback e o marcador nunca valeria nada).
+// Now: at most 10% of the episode, at most 5 minutes, and never less than the
+// 2 minutes of the rule below (otherwise the guard would be tighter than the
+// fallback and the marker would never be worth anything).
 //     22 min -> 132 s     50 min -> 300 s     80 min -> 300 s
 #define PLR_CRED_FRACAO 0.10
 #define PLR_CRED_TETO_S 300.0
@@ -1603,20 +1603,20 @@ static double credJanelaDe(double durSeg) {
 }
 static double credJanela(void) { return credJanelaDe(duracaoSeg); }
 
-// A REGRA SOZINHA, sem o estado do player e sem log: e o que o teste consegue
-// chamar. ofertaProximo() abaixo e ela mais a leitura das duas fontes de
-// marcador e as duas linhas de diagnostico.
+// THE RULE ALONE, without the player's state and without log: it's what the test can
+// call. ofertaProximo() below is it plus the reading of the two marker
+// sources and the two diagnostic lines.
 int player_regra_proximo(double posSeg, double durSeg, double cred) {
   if (durSeg <= 1.0) return 0;
   if (cred > 1.0 && durSeg - cred <= credJanelaDe(durSeg))
-    return posSeg >= cred;   // marcador aceito: ele manda, e so ele
+    return posSeg >= cred;   // marker accepted: it rules, and only it
   return durSeg - posSeg <= PLR_CRED_PISO_S;
 }
 
-// Ver a nota longa em player.h. Aqui so a conta: a mesma regra do cartao, mais
-// a folga de 60 s que player_encerrar ja aplicava — ela cobre quem sai por
-// cima do fim num titulo sem marcador e com duracao curta demais para os 120 s
-// valerem alguma coisa.
+// See the long note in player.h. Here only the math: the same rule as the card, plus
+// the 60 s slack that player_encerrar already applied — it covers whoever leaves
+// over the end on a title with no marker and a duration too short for the 120 s
+// to be worth anything.
 int player_regra_concluiu(double posSeg, double durSeg, double cred) {
   if (durSeg <= 1.0) return 0;
   if (posSeg >= durSeg - 60.0) return 1;
@@ -1626,23 +1626,23 @@ int player_regra_concluiu(double posSeg, double durSeg, double cred) {
 static int ofertaProximo(void) {
   const CatEp *p=player_proximo_episodio();
   if(!p||duracaoSeg<=1)return 0;
-  // DUAS FONTES, NESTA ORDEM, e e a mesma ordem do posplay.c: o capitulo do
-  // Matroska descreve ESTA copia, o TheIntroDB descreve o lancamento. Esta
-  // funcao so olhava o TheIntroDB (por intro_ativo), entao um episodio em MKV
-  // com capitulo de creditos tinha o capitulo ignorado aqui e obedecido no
-  // painel de filme — duas leituras diferentes do mesmo arquivo.
+  // TWO SOURCES, IN THIS ORDER, and it's the same order as posplay.c: the Matroska
+  // chapter describes THIS copy, TheIntroDB describes the release. This
+  // function only looked at TheIntroDB (via intro_ativo), so an MKV episode
+  // with a credits chapter had the chapter ignored here and obeyed in the
+  // movie panel — two different readings of the same file.
   double cred = video_creditos();
   if (cred <= 1.0) cred = intro_creditos_seg();
   if (cred > 1.0) {
-    // SANIDADE: ver a nota de credJanela acima. Marcador que sobra mais que a
-    // janela nao e credito, e dado errado — cai na regra de baixo.
+    // SANITY: see the credJanela note above. A marker with more left than the
+    // window is not credits, it's wrong data — it falls to the rule below.
     double resta = duracaoSeg - cred, janela = credJanela();
     int aceito = resta <= janela;
-    // UMA LINHA POR MARCADOR, e nao por quadro. Os dois lados sao registrados
-    // de proposito: so o recusado aparecia no log, e por isso "ainda aparece
-    // antes do final" nao tinha como ser medido — nao dava para saber se quem
-    // abriu o cartao foi o marcador aceito ou a regra dos 2 minutos com uma
-    // duracao errada.
+    // ONE LINE PER MARKER, and not per frame. Both sides are recorded on
+    // purpose: only the refused one appeared in the log, and so "it still appears
+    // before the end" couldn't be measured — there was no way to know whether whoever
+    // opened the card was the accepted marker or the 2-minute rule with a wrong
+    // duration.
     if (!credAvisado || credAvisadoEm != cred) {
       credAvisado = 1; credAvisadoEm = cred;
       printf("[posplay] creditos %s: comecam em %.0fs de %.0fs (sobram %.0fs, janela %.0fs)\n",
@@ -1650,21 +1650,21 @@ static int ofertaProximo(void) {
              resta, janela);
       fflush(stdout);
     }
-    // HA MARCADOR ACEITO: ELE MANDA, E SO ELE.
+    // THERE IS AN ACCEPTED MARKER: IT RULES, AND ONLY IT.
     //
-    // Este `return` e o conserto do #34. Antes, um marcador aceito nao impedia
-    // a regra dos 2 minutos logo abaixo de rodar primeiro: em todo episodio
-    // cujos creditos comecam a MENOS de 120 s do fim — que e a maioria — o
-    // cartao subia antes do marcador que existia justamente para segura-lo.
-    // O marcador era lido, era aprovado, e nao servia para nada.
+    // This `return` is the fix for #34. Before, an accepted marker didn't prevent
+    // the 2-minute rule just below from running first: in every episode
+    // whose credits start LESS than 120 s from the end — which is most of them — the
+    // card came up before the marker that existed precisely to hold it back.
+    // The marker was read, was approved, and was good for nothing.
     //
-    // E a mesma guarda que o filme ganhou na 1.0.35 (posplay.c: "ha marcador e
-    // ele ainda nao chegou: NAO cair no plano B"). A serie tinha ficado de
-    // fora.
+    // It's the same guard the movie gained in 1.0.35 (posplay.c: "there is a marker and
+    // it hasn't arrived yet: do NOT fall to plan B"). The series had been left
+    // out.
     if (aceito) return player_regra_proximo(posSeg, duracaoSeg, cred);
   }
-  // FALLBACK sem dado de ninguem. Se a duracao estiver errada, e ELE quem abre
-  // o cartao cedo — por isso a linha abaixo diz de onde veio.
+  // FALLBACK with nobody's data. If the duration is wrong, it's IT that opens
+  // the card early — that's why the line below says where it came from.
   if (duracaoSeg - posSeg <= PLR_CRED_PISO_S) {
     if (!credFimAvisado) {
       credFimAvisado = 1;
@@ -1677,28 +1677,28 @@ static int ofertaProximo(void) {
   return 0;
 }
 
-// Toda tecla acorda os controles, inclusive a que ja executou alguma acao: no
-// aparelho nao existe comando que aconteca com a barra escondida sem trazer a
-// barra junto — o usuario precisa ver o efeito do que apertou.
+// Every key wakes the controls, including the one that already executed some action: on the
+// device there is no command that happens with the bar hidden without bringing the
+// bar along — the user needs to see the effect of what they pressed.
 static void acordar(void) {
-  // A Home deixa centenas de linhas rasterizadas no cache de texto. Ao mostrar
-  // os controles depois de um tempo de video, solte as que ja nao sao usadas
-  // antes de criar as linhas novas do OSD na memoria da TV.
+  // The Home leaves hundreds of rasterized lines in the text cache. When showing
+  // the controls after some time of video, release the ones that are no longer used
+  // before creating the OSD's new lines in the TV's memory.
   if (!visivel) txt_podar_inativas(120);
   visivel = 1; ultimoInput = SDL_GetTicks();
 }
 
-// AS DUAS LINHAS DO CANAL no OSD: "AGORA hh:mm–hh:mm · titulo" e "A SEGUIR
-// hh:mm · titulo", da grade EPG. Sem grade real o canal se mostra como
-// "AO VIVO" — a verdade, em vez de um programa inventado.
+// THE CHANNEL'S TWO LINES on the OSD: "AGORA hh:mm–hh:mm · title" and "A SEGUIR
+// hh:mm · title", from the EPG grid. Without a real grid the channel shows itself as
+// "AO VIVO" — the truth, instead of an invented program.
 static void linhasCanal(char *l1, size_t n1, char *l2, size_t n2) {
   time_t agoraT = time(NULL);
   EpgProg ag, px;
   struct tm lt;
   if (n1) l1[0] = 0;
   if (n2) l2[0] = 0;
-  // item() ja devolve o canal congelado da sessao — o indice no catalogo pode
-  // ter sido remapeado por uma republicacao da descoberta.
+  // item() already returns the session's frozen channel — the index in the catalog may
+  // have been remapped by a discovery republish.
   if (!itemCanal.titulo[0]) { if (n1) snprintf(l1, n1, "%s", i18n("AO VIVO")); return; }
   if (epgIdx == -1 && epg_estado() == EPG_PRONTO) {
     epgIdx = epg_match(itemCanal.titulo);
@@ -1720,9 +1720,9 @@ static void linhasCanal(char *l1, size_t n1, char *l2, size_t n2) {
   }
 }
 
-// A barra do CANAL mostra o progresso do PROGRAMA no ar, nao do fluxo — um
-// ao vivo nao tem fim, e a posSeg contra a duracao reserva diria "1h12 de
-// 1h54" sobre uma transmissao que nao termina.
+// The CHANNEL's bar shows the progress of the PROGRAM on air, not of the stream — a
+// live stream has no end, and posSeg against the fallback duration would say "1h12 of
+// 1h54" about a broadcast that doesn't end.
 static float fracCanal(void) {
   time_t agoraT = time(NULL);
   EpgProg ag;
@@ -1765,25 +1765,25 @@ static void ativarBotao(int id) {
   acordar();
 }
 
-// AVANCO. So vale com os controles em pe: cegamente, seta seria um pulo
-// invisivel — com os botoes, quem aperta esta olhando para a barra.
+// SEEK. Only counts with the controls up: blindly, an arrow would be an
+// invisible jump — with the buttons, whoever presses is looking at the bar.
 //
-// TRES COISAS QUE ESTAVAM ERRADAS AQUI, todas relatadas depois de usar:
+// THREE THINGS THAT WERE WRONG HERE, all reported after use:
 //
-// 1. Passo fixo de 10 s. Segurando a tecla, chegar ao fim de um filme levava
-//    centenas de repeticoes. Agora o passo cresce com a insistencia.
+// 1. Fixed 10 s step. Holding the key, getting to the end of a movie took
+//    hundreds of repeats. Now the step grows with insistence.
 //
-// 2. A barra VOLTAVA sozinha para onde estava. A causa nao era o salto: e que
-//    player_atualizar reescreve posSeg com video_pos() a cada quadro, e o
-//    comando ao pipeline e adiado 350 ms de proposito (SEEK_REPOUSO_MS, para
-//    nao mandar quatro posicoes quando o dono quis uma). No vao entre uma coisa
-//    e outra, a posicao real ainda era a antiga e apagava a que o dono acabou
-//    de escolher. Enquanto se avanca, quem manda em posSeg e o avanco.
+// 2. The bar RETURNED by itself to where it was. The cause wasn't the jump: it's that
+//    player_atualizar rewrites posSeg with video_pos() every frame, and the
+//    command to the pipeline is deferred 350 ms on purpose (SEEK_REPOUSO_MS, so as
+//    not to send four positions when the owner wanted one). In the gap between the one and the
+//    other, the real position was still the old one and erased the one the owner had just
+//    chosen. While seeking, the seek is what rules posSeg.
 //
-// 3. Avancar TOCANDO fazia o icone de carga e o painel piscarem: cada salto
-//    mexia no pipeline com o video correndo. Agora o video PAUSA ao comecar o
-//    avanco e volta a tocar sozinho ao terminar, se estava tocando — e o
-//    pipeline recebe UMA posicao, no fim, em vez de uma por toque.
+// 3. Seeking WHILE PLAYING made the loading icon and the panel flash: each
+//    jump touched the pipeline with the video running. Now the video PAUSES when the
+//    seek starts and plays again by itself at the end, if it was playing — and the
+//    pipeline gets ONE position, at the end, instead of one per tap.
 static void saltar(int dir) {
   float passo = PLR_SALTO_SEG;
   if (!scrubbing) {
@@ -1803,7 +1803,7 @@ static void saltar(int dir) {
   previaAte = scrubUltimo + PLR_PREVIA_MS;
 }
 
-// Fim do avanco: manda a posicao escolhida e devolve o estado de antes.
+// End of the seek: sends the chosen position and gives back the previous state.
 static void terminarSalto(void) {
   if (!scrubbing) return;
   scrubbing = 0;
@@ -1816,10 +1816,10 @@ static void terminarSalto(void) {
 }
 
 void player_evento(const SDL_Event *e) {
-  // O painel de pos-reproducao come a tecla quando esta no ar; ele e a coisa
-  // mais recente na tela e o dono esta olhando para ele. O 2 e o BAIXO: ele
-  // dispensa o painel E pede a barra de tempo de volta, que e o gesto que o
-  // dono descreveu ("se clicar para baixo ele sobe e mostra o player").
+  // The post-playback panel eats the key when it's on air; it's the most recent
+  // thing on the screen and the owner is looking at it. The 2 is DOWN: it
+  // dismisses the panel AND asks for the time bar back, which is the gesture the
+  // owner described ("if I click down it comes up and shows the player").
   { int r = posplay_evento(e);
     if (r) { if (r == 2) acordar(); return; } }
   if (!aberto || saindo || e->type != SDL_KEYDOWN) return;
@@ -1831,18 +1831,18 @@ void player_evento(const SDL_Event *e) {
     return;
   }
 
-  // PAINEL DE PAUSA: com ele de pe, a tecla e DELE. Vem antes de tudo o que
-  // sobra (inclusive da tecla de proporcao) porque e o que o web faz — la o
-  // ramo `if (this.pauseOverlayVisible)` engole o evento inteiro
-  // (playerScreen.js:22191). Um painel que cobre a informacao da tela e nao
-  // responde ao primeiro toque le como travamento.
-  // TECLA FISICA DE PLAY/PAUSE (#109): alterna e poe o foco no Play, em
-  // qualquer estado dos controles. Antes a Samsung traduzia Play/Pause em
-  // Enter (tools/tizen-shell.html) — com os controles em pe e o foco em
-  // Legendas, Audio ou Proporcao, "Pause" abria a folha daquele botao em vez
-  // de pausar. Agora a casca manda a tecla Pause do teclado (keyCode 19 ->
-  // SDLK_PAUSE) e o C trata como o que e. SDLK_AUDIOPLAY/STOP cobrem o SDL que
-  // mapeia teclas de midia (Mac; LG, se o firmware entregar — nao verificado).
+  // PAUSE PANEL: with it up, the key is ITS. It comes before everything that
+  // remains (including the aspect key) because it's what the web does — there
+  // the `if (this.pauseOverlayVisible)` branch swallows the whole event
+  // (playerScreen.js:22191). A panel that covers the screen's information and doesn't
+  // respond to the first press reads as a freeze.
+  // PHYSICAL PLAY/PAUSE KEY (#109): toggles and puts focus on Play, in
+  // any state of the controls. Before, Samsung translated Play/Pause into
+  // Enter (tools/tizen-shell.html) — with the controls up and focus on
+  // Subtitles, Audio or Aspect, "Pause" opened that button's sheet instead of
+  // pausing. Now the shell sends the keyboard's Pause key (keyCode 19 ->
+  // SDLK_PAUSE) and the C handles it as what it is. SDLK_AUDIOPLAY/STOP cover the SDL that
+  // maps media keys (Mac; LG, if the firmware delivers — not verified).
   if (k == SDLK_PAUSE || k == SDLK_AUDIOPLAY) {
     alternarTocando(); botao = botaoTransporte = PLR_PLAY; barraFoco = 0; skipFoco = 0;
     acordar(); return;
@@ -1853,21 +1853,21 @@ void player_evento(const SDL_Event *e) {
     if (r == PAUSAO_CONSUMIU) { acordar(); return; }
   }
 
-  // CONTROLES ESCONDIDOS: qualquer direcao so acorda a interface. O OK direto
-  // pausa/retoma sem navegar nada — e o gesto do aparelho: um toque no centro
-  // e o video obedece, sem passos no meio.
-  // A TECLA DE PROPORCAO vale sempre, com controles em pe ou escondidos. No web
-  // o modo so se troca por um botao dentro de "More Actions" — dois passos com
-  // um cursor que aqui nao existe. Numa TV o gesto tem que ser um toque, e o
-  // aviso que sobe na troca ja diz em que modo se entrou, entao a tecla nem
-  // precisa da interface aberta. O 0 e a tecla livre no controle da LG.
+  // CONTROLS HIDDEN: any direction only wakes the interface. A direct OK
+  // pauses/resumes without navigating anything — it's the device's gesture: a tap on the center
+  // and the video obeys, with no steps in between.
+  // THE ASPECT KEY always counts, with controls up or hidden. On the web the mode
+  // is only switched by a button inside "More Actions" — two steps with
+  // a cursor that doesn't exist here. On a TV the gesture has to be one tap, and the
+  // notice that comes up on the switch already says which mode it entered, so the key doesn't even
+  // need the interface open. 0 is the free key on the LG remote.
   if (k == SDLK_0 || k == SDLK_KP_0) { player_aspecto_ciclar(); return; }
 
-  // CANAL AO VIVO: o guia e o controle remoto dele. BAIXO e o botao AZUL abrem
-  // o overlay do guia em qualquer estado — controles em pe ou escondidos — e
-  // e la que mora "o que esta passando / trocar de canal". CH+/- (scancodes
-  // 480/481 do SDL_webOS.h da LG) zapeiam na ordem do guia sem overlay no
-  // meio; no Tizen o CH+ ja chega aqui como "s" pela casca (tizen-shell.html).
+  // LIVE CHANNEL: the guide is its remote control. DOWN and the BLUE button open
+  // the guide overlay in any state — controls up or hidden — and
+  // that's where "what's on / switch channel" lives. CH+/- (scancodes
+  // 480/481 of LG's SDL_webOS.h) zap in the guide's order without an overlay
+  // in between; on Tizen the CH+ already arrives here as "s" via the shell (tizen-shell.html).
   if (ehCanal()) {
     int sc = e->key.keysym.scancode;
     if (sc == NV_SCANCODE_CH_UP)   { pedZap = 1;  return; }
@@ -1878,32 +1878,32 @@ void player_evento(const SDL_Event *e) {
   }
 
   if (!visivel) {
-    // Tudo que acorda daqui acorda INTEIRO; so a busca abaixo volta a pedir
-    // so a barra. Sem isto um soBarra de uma busca antiga, ja apagada, ficava
-    // valendo para o BAIXO seguinte.
+    // Everything that wakes from here wakes WHOLE; only the seek below goes back to asking
+    // for just the bar. Without this a soBarra from an old seek, already erased, stayed
+    // in force for the next DOWN.
     soBarra = 0;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      // O proximo episodio NAO e mais tratado aqui: posplay_evento roda antes
-      // de tudo em player_evento e ja consome o OK enquanto o cartao esta no
-      // ar. Manter esta linha faria o OK disparar a troca duas vezes.
+      // The next episode is NO LONGER handled here: posplay_evento runs before
+      // everything in player_evento and already consumes OK while the card is on
+      // air. Keeping this line would make OK fire the switch twice.
       { double fim;if(trechoPulavel(&fim)){
           posSeg=(float)puloDestino(fim);if(comVideo)video_buscar(posSeg);return; } }
-      // O OK com os controles escondidos e o Play/Pause: os controles sobem
-      // com o foco NO PLAY, nao onde ficou da ultima vez (Legendas, Audio,
-      // Proporcao). Sem isto o OK seguinte abria aquela folha (#109).
+      // OK with the controls hidden is Play/Pause: the controls come up
+      // with focus ON PLAY, not where it was last time (Subtitles, Audio,
+      // Aspect). Without this the next OK opened that sheet (#109).
       botao = botaoTransporte = PLR_PLAY; barraFoco = 0;
       alternarTocando(); acordar(); return;
     }
-    // ESQUERDA/DIREITA ESCONDIDOS SAO BUSCA (#121), o gesto do YouTube e da
-    // Netflix: os controles sobem com o foco NA BARRA e o primeiro toque ja
-    // anda. Antes so acordavam, com o foco nos botoes, e o toque seguinte
-    // trocava de botao — "pressiono para avancar e o foco vai para os botoes".
-    // A fileira continua a um BAIXO (ou um OK, #109). Canal ao vivo nao tem
-    // para onde buscar: la continua so acordando.
+    // LEFT/RIGHT HIDDEN ARE SEEK (#121), the YouTube and Netflix gesture: the
+    // controls come up with focus ON THE BAR and the first tap already
+    // moves. Before they only woke, with focus on the buttons, and the next tap
+    // switched button — "I press to seek and the focus goes to the buttons".
+    // The row stays one DOWN away (or one OK, #109). A live channel has
+    // nowhere to seek: there it still only wakes.
     if ((k == SDLK_LEFT || k == SDLK_RIGHT) && !ehCanal()) {
       acordar();
       barraFoco = 1; skipFoco = 0; soBarra = 1;
-      if (anim < 0.05f) cheio = 0.0f;   // de tudo apagado: o resto nem comeca a subir
+      if (anim < 0.05f) cheio = 0.0f;   // from fully erased: the rest doesn't even start to come up
       saltar(k == SDLK_RIGHT ? 1 : -1);
       return;
     }
@@ -1915,24 +1915,24 @@ void player_evento(const SDL_Event *e) {
     return;
   }
 
-  // Na busca so com a barra (#128), ESQUERDA/DIREITA seguem buscando sem
-  // trazer o resto; qualquer outra tecla traz os controles inteiros e segue
-  // valendo pelo caminho de sempre (BAIXO leva a fileira, OK confirma/pausa).
+  // In the bar-only seek (#128), LEFT/RIGHT keep seeking without
+  // bringing the rest; any other key brings the full controls and keeps
+  // counting through the usual path (DOWN takes to the row, OK confirms/pauses).
   if (soBarra && !(barraFoco && (k == SDLK_LEFT || k == SDLK_RIGHT))) soBarra = 0;
 
-  // OK no meio de um avanco CONFIRMA o avanco, em vez de alternar play/pausa.
-  // Quem aperta o centro com a barra correndo quer parar ali, e alternar o
-  // estado deixaria o filme pausado no ponto novo — meio comando executado.
+  // OK in the middle of a seek CONFIRMS the seek, instead of toggling play/pause.
+  // Whoever presses the center with the bar running wants to stop there, and toggling the
+  // state would leave the movie paused at the new point — half a command executed.
   if (scrubbing && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)) {
     terminarSalto();
     acordar();
     return;
   }
 
-  // CONTROLES EM PE: o foco anda pelos botoes e o OK aperta o botao em foco.
+  // CONTROLS UP: the focus moves through the buttons and OK presses the focused button.
   if (skipFoco) {
     double fim;
-    if (!trechoPulavel(&fim)) skipFoco = 0;          // o trecho acabou por baixo do foco
+    if (!trechoPulavel(&fim)) skipFoco = 0;          // the segment ended under the focus
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
       posSeg = (float)puloDestino(fim); if (comVideo) video_buscar(posSeg);
       skipFoco = 0; acordar(); return;
@@ -1941,19 +1941,19 @@ void player_evento(const SDL_Event *e) {
     else { acordar(); return; }                         // esquerda/direita: nada ao lado
   }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    // Na barra o OK pausa/retoma: e o que sobra de util, ja que a barra nao
-    // tem acao propria no web.
+    // On the bar OK pauses/resumes: it's what's left that's useful, since the bar has
+    // no action of its own on the web.
     if (barraFoco) { alternarTocando(); acordar(); return; }
     ativarBotao(botao);
     return;
   }
-  // CIMA sobe para a BARRA, que no web e um alvo de foco de verdade
-  // (`.player-progress-shell.focused` engorda o trilho de 6 para 10px). Sem
-  // isso nao havia como adiantar o filme pela barra — so os saltos de 10s dos
-  // botoes, que e o defeito que o dono relatou.
+  // UP goes up to the BAR, which on the web is a real focus target
+  // (`.player-progress-shell.focused` fattens the track from 6 to 10px). Without
+  // this there was no way to advance the movie via the bar — only the 10s jumps of the
+  // buttons, which is the defect the owner reported.
   //
-  // No Enhanced, CIMA da barra vai aos atalhos do canto direito. A folha so
-  // abre com OK em Legendas ou Audio, nunca por um segundo CIMA na barra.
+  // On Enhanced, UP from the bar goes to the shortcuts in the right corner. The sheet only
+  // opens with OK on Subtitles or Audio, never by a second UP on the bar.
   if (k == SDLK_UP) {
     if (!barraFoco) {
       barraFoco = 1;
@@ -1966,7 +1966,7 @@ void player_evento(const SDL_Event *e) {
     return;
   }
   if (barraFoco) {
-    // Na barra, ESQUERDA e DIREITA procuram no filme em vez de trocar de botao.
+    // On the bar, LEFT and RIGHT seek in the movie instead of switching button.
     if (k == SDLK_LEFT)       saltar(-1);
     else if (k == SDLK_RIGHT) saltar(1);
     else if (k == SDLK_DOWN) {
@@ -1977,15 +1977,15 @@ void player_evento(const SDL_Event *e) {
     return;
   }
   if (k == SDLK_DOWN) {
-    // Os atalhos do canto direito ficam ACIMA da barra no Enhanced. BAIXO
-    // deles volta a barra; so BAIXO da fileira de transporte oculta o painel.
+    // The shortcuts in the right corner sit ABOVE the bar on Enhanced. DOWN from
+    // them goes back to the bar; only DOWN from the transport row hides the panel.
     if (botao >= PLR_CC) { barraFoco = 1; acordar(); return; }
     barraFoco = 0;
     visivel = 0;
     ultimoInput = SDL_GetTicks();
     return;
   }
-  // Ações opcionais (próximo episódio e painel Mais) não deixam lacunas no D-pad.
+  // Optional actions (next episode and More panel) leave no gaps in the D-pad.
   if (k == SDLK_LEFT || k == SDLK_RIGHT) {
     int vis[PLR_NBTNS], n = controlesVisiveis(vis), pos = 0;
     for (int i = 0; i < n; i++) if (vis[i] == botao) { pos = i; break; }
@@ -1996,9 +1996,9 @@ void player_evento(const SDL_Event *e) {
 }
 
 void player_atualizar(float dt, Uint32 agora) {
-  // AUDIO QUE A TV NAO TOCA (uMS errorCode 200, registro 1545): o video segue
-  // mudo, e sem isto a pessoa nao tinha como saber que era a fonte e nao o
-  // volume. Um aviso por sessao, 6 s, no lugar do de proporcao.
+  // AUDIO THE TV DOESN'T PLAY (uMS errorCode 200, record 1545): the video goes on
+  // mute, and without this the person had no way to know it was the source and not the
+  // volume. One notice per session, 6 s, in place of the aspect one.
   if (comVideo && !avisouAudio && video_audio_nao_suportado()) {
     avisouAudio = 1;
     snprintf(toastTexto, sizeof toastTexto, "%s",
@@ -2011,9 +2011,9 @@ void player_atualizar(float dt, Uint32 agora) {
     return;
   }
 
-  // PRE-BUSCA: solta o video quando ela acabou (pronta, desistiu, nada a
-  // colher) ou quando o teto venceu — o que nao chegou vem em segundo plano.
-  // (Na Samsung prebuscaUrl nunca e preenchida: o bloco nao roda.)
+  // PRE-FETCH: releases the video when it has finished (ready, gave up, nothing to
+  // harvest) or when the cap expired — what didn't arrive comes in the background.
+  // (On Samsung prebuscaUrl is never filled: the block doesn't run.)
   if (prebuscaUrl[0]) {
     int fase = mkvass_prebusca_fase();
     Uint32 esperou = agora - prebuscaDesde;
@@ -2033,31 +2033,31 @@ void player_atualizar(float dt, Uint32 agora) {
   }
 
   entrada = anim_mola(entrada, saindo ? 0.0f : 1.0f, dt, NV_MOLA_TELA);
-  // Marca o primeiro quadro COM IMAGEM. E daqui que a guia parental conta o
-  // tempo dela — contar da abertura da tela faria a guia gastar o prazo
-  // enquanto o app ainda procurava fonte, e ela sumiria antes de o filme
-  // aparecer.
+  // Marks the first frame WITH IMAGE. It's from here that the parental guide counts
+  // its time — counting from the screen opening would make the guide burn its deadline
+  // while the app was still looking for a source, and it would vanish before the movie
+  // appeared.
   if (!inicioImagem && comVideo && video_pronto()) { inicioImagem = agora; acordar(); }
   if (saindo && entrada < 0.02f) { aberto = 0; saindo = 0; entrada = 0.0f; avisarCascaAberto(0); return; }
 
-  // Havendo pipeline, posicao e duracao vem DELE; o dt so serve para as
-  // animacoes. O relogio somado continua existindo para quando nao ha video
-  // (no Mac, ou se a fonte falhar): sem ele a barra ficaria parada em zero e a
-  // tela mentiria dizendo que nada acontece.
-  // O retangulo depende da proporcao do QUADRO, e ela so existe quando o
-  // videoInfo chega — segundos depois da abertura. Sem esta releitura o modo
-  // ficaria calculado com o chute de 16:9 para sempre, e num arquivo 3840x1606
-  // (que e o caso real medido nesta TV) o "Original" cortaria a imagem.
+  // With a pipeline, position and duration come from IT; dt only serves the
+  // animations. The summed clock still exists for when there is no video
+  // (on the Mac, or if the source fails): without it the bar would stay stuck at zero and the
+  // screen would lie, saying nothing is happening.
+  // The rectangle depends on the FRAME's aspect, and it only exists when
+  // videoInfo arrives — seconds after opening. Without this re-read the mode
+  // would stay computed with the 16:9 guess forever, and on a 3840x1606 file
+  // (which is the real case measured on this TV) "Original" would crop the image.
   if (comVideo) {
     static int ultLarg, ultAlt;
     int lw = video_largura(), lh = video_altura();
     if (lw != ultLarg || lh != ultAlt) { ultLarg = lw; ultAlt = lh; aplicarAspecto(); }
   }
 
-  // RECUO DO VIDEO: alvo pelo painel de creditos, e o caminho ate ele em poucos
-  // degraus espacados. `encolheEm` e o proximo instante permitido — sem ele
-  // isto viraria uma chamada ao pipeline por quadro.
-  encolheAlvo = (posplay_visivel() && comVideo) ? 1.0f : 0.0f;   // agora e o T
+  // VIDEO RETREAT: target by the credits panel, and the path to it in a few
+  // spaced steps. `encolheEm` is the next allowed instant — without it
+  // this would become one pipeline call per frame.
+  encolheAlvo = (posplay_visivel() && comVideo) ? 1.0f : 0.0f;   // now it's T
   if (encolheT != encolheAlvo && agora >= encolheEm) {
     float passo = 1.0f / (float)PLR_ENC_PASSOS;
     if (encolheT < encolheAlvo) {
@@ -2072,20 +2072,20 @@ void player_atualizar(float dt, Uint32 agora) {
     aplicarAspecto();
   }
 
-  // Fim do avanco por inatividade: o controle nao manda KEYUP confiavel, entao
-  // quem decide que a pessoa soltou e o silencio.
+  // End of the seek by inactivity: the remote doesn't send a reliable KEYUP, so
+  // it's the silence that decides the person let go.
   if (scrubbing && agora - scrubUltimo > PLR_SCRUB_FIM_MS) terminarSalto();
 
   if (comVideo && video_ativo()) {
     double d = video_duracao();
-    // AVANCANDO, a posicao e a que o dono escolheu. Ler video_pos() aqui era o
-    // que fazia a barra pular de volta a cada repeticao de tecla.
+    // SEEKING, the position is the one the owner chose. Reading video_pos() here was
+    // what made the bar jump back on every key repeat.
     if (!scrubbing) posSeg = (float)video_pos();
-    // Move a janela de colheita da legenda ASS embutida (#92). Barato: so
-    // acorda o fio quando a posicao andou meio segundo.
+    // Moves the harvest window of the embedded ASS subtitle (#92). Cheap: it only
+    // wakes the thread when the position moved half a second.
     mkvass_passo(posSeg);
-    // Folga do buffer de video para a VARREDURA pausar (webOS informa o fim
-    // do buffer; no Tizen video_buffer_fim e 0 = desconhecido, sem pausa).
+    // Video buffer slack for the SWEEP to pause (webOS reports the end
+    // of the buffer; on Tizen video_buffer_fim is 0 = unknown, no pause).
     { double bf = video_buffer_fim();
       mkvass_folga(bf > 0.5 ? bf - (double)posSeg : -1.0); }
     if (d > 1.0) {
@@ -2100,8 +2100,8 @@ void player_atualizar(float dt, Uint32 agora) {
     }
     tocando = video_tocando();
     relogio_amostra(&relLeg, video_pos(), monoSeg(), tocando && !scrubbing);
-    // A cada 10 s: o numero cru do pipeline e o do relogio da legenda, no
-    // mesmo instante. A diferenca e o que a interpolacao acrescenta (0..~250).
+    // Every 10 s: the pipeline's raw number and the subtitle clock's, at the
+    // same instant. The difference is what the interpolation adds (0..~250).
     { static double ultRel;
       double m = monoSeg();
       if (tocando && m - ultRel >= 10.0) {
@@ -2112,65 +2112,65 @@ void player_atualizar(float dt, Uint32 agora) {
       } }
   } else if (tocando && !esperandoFonte && !erroFonte) {
     posSeg += dt;
-    // Canal ao vivo nao "termina": o relogio reserva estourar em ~1h54 nao pode
-    // derrubar o estado para pausado com a transmissao ainda no ar.
+    // A live channel doesn't "end": the fallback clock overflowing at ~1h54 mustn't
+    // drop the state to paused with the broadcast still on air.
     if (posSeg >= duracaoSeg) { posSeg = duracaoSeg; if (!ehCanal()) tocando = 0; }
   }
 
-  // PÓS-REPRODUÇÃO: o proximo episodio ou os relacionados, no fim do titulo.
+  // POST-PLAYBACK: the next episode or the related ones, at the end of the title.
   { const CatItem *ci = item();
     int eSerie = ci && !strcmp(ci->tipo, "series");
-    // Canal ao vivo nao tem "fim": sem a guarda, o relogio reserva cruzaria os
-    // 90% em ~1h42 de exibicao e abriria o painel de relacionados no meio da
-    // programacao.
+    // A live channel has no "end": without the guard, the fallback clock would cross
+    // 90% at ~1h42 of airtime and open the related panel in the middle of the
+    // programming.
     if (!ehCanal())
       posplay_atualizar(dt, agora, posSeg, duracaoSeg, eSerie, idx,
                         eSerie && ofertaProximo()); }
-  // Com o painel no ar os controles nao somem: eles sao a saida do dono.
+  // With the panel on air the controls don't disappear: they are the owner's way out.
   if (posplay_visivel()) ultimoInput = agora;
 
-  // Pausado, os controles ficam. Sumir com eles deixaria o usuario diante de um
-  // quadro parado sem nenhuma pista de que foi ele quem pausou.
+  // Paused, the controls stay. Making them disappear would leave the user facing a
+  // frozen frame with no hint that it was them who paused.
   if (visivel && tocando && !player_carregando() && !episodios_aberto() &&
       !stream_folha_aberta() && !faixas_aberta() && agora - ultimoInput > PLR_ESCONDE_MS) visivel = 0;
   if (epT > 0 && !strstr(linhaEp, " · ")) player_definir_episodio(epT, epE);
 
-  // PAINEL DE PAUSA. A condicao e a traducao de canShowPauseOverlay
-  // (playerScreen.js:7299): pausado, com imagem na tela, sem nenhuma folha
-  // aberta por cima. `!player_carregando()` cobre o `loadingVisible` do web e
-  // `!ofertaProximo()` cobre o cartao de proximo episodio (:8241) — os dois sao
-  // convites a uma acao, e um painel informativo nao pode competir com eles.
+  // PAUSE PANEL. The condition is the translation of canShowPauseOverlay
+  // (playerScreen.js:7299): paused, with an image on screen, with no sheet
+  // open on top. `!player_carregando()` covers the web's `loadingVisible` and
+  // `!ofertaProximo()` covers the next episode card (:8241) — both are
+  // invitations to an action, and an informational panel can't compete with them.
   //
-  // `!posplay_visivel()` nao vem do web: la o pos-reproducao e outra tela. Aqui
-  // os dois sao faixa inferior, o pos-reproducao desenha DEPOIS (mais abaixo
-  // nesta funcao) e cobriria a ficha. Pausar no fim de um episodio e comum
-  // justamente porque a contagem esta correndo — sem esta linha o painel
-  // subiria invisivel, atras dela.
+  // `!posplay_visivel()` doesn't come from the web: there post-playback is another screen. Here
+  // both are a bottom strip, post-playback draws AFTER (further down
+  // in this function) and would cover the sheet. Pausing at the end of an episode is common
+  // precisely because the countdown is running — without this line the panel would
+  // come up invisible, behind it.
   pausao_atualizar(dt, agora,
-                   // `!scrubbing`: durante o avanco o video fica pausado por
-                   // conta do player, e nao porque o dono parou para olhar. Sem
-                   // esta condicao o painel subia sozinho no meio de um avanco
-                   // longo — o "componente que aparece quando ta pausado
-                   // piscando" do relato.
+                   // `!scrubbing`: during the seek the video is paused on
+                   // the player's account, and not because the owner stopped to look. Without
+                   // this condition the panel came up by itself in the middle of a long
+                   // seek — the "component that appears when it's paused
+                   // flashing" from the report.
                    !tocando && !scrubbing && !saindo && !erroFonte &&
                    !player_carregando() &&
                    !episodios_aberto() && !stream_folha_aberta() &&
                    !faixas_aberta() && !ofertaProximo() && !posplay_visivel(),
                    idx, linhaEp);
-  // Com o painel de pe os controles SAEM de cena. Este ponto ja foi das duas
-  // formas: com os controles visiveis o dono achou pior e pediu de volta o
-  // comportamento original, com o painel ocupando o rodape sozinho, so que
-  // ancorado mais abaixo — onde a barra ficaria. Um lugar, um conteudo.
+  // With the panel up the controls LEAVE the scene. This point has gone both
+  // ways: with the controls visible the owner found it worse and asked for the
+  // original behavior back, with the panel alone occupying the footer, only
+  // anchored lower — where the bar would be. One place, one content.
   if (pausao_visivel()) visivel = 0;
-  // O painel de pos-reproducao tambem toma o rodape para si. BAIXO devolve os
-  // controles (posplay_evento responde 2), que e a saida documentada.
+  // The post-playback panel also takes the footer for itself. DOWN gives the
+  // controls back (posplay_evento answers 2), which is the documented exit.
   if (posplay_visivel()) visivel = 0;
 
   anim = anim_mola(anim, visivel ? 1.0f : 0.0f, dt,
                    visivel ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
-  // Com os controles apagando, `cheio` NAO volta a 1: o resto nao pode
-  // reaparecer no meio do fade-out da barra. Ele so sobe quando alguem pediu
-  // os controles inteiros com eles em pe.
+  // With the controls fading out, `cheio` does NOT go back to 1: the rest must
+  // not reappear in the middle of the bar's fade-out. It only goes up when
+  // someone asked for the full controls while they were up.
   if (visivel || soBarra)
     cheio = anim_mola(cheio, soBarra ? 0.0f : 1.0f, dt,
                       soBarra ? NV_MOLA_DESFOCO : NV_MOLA_FOCO);
@@ -2181,8 +2181,8 @@ void player_atualizar(float dt, Uint32 agora) {
   }
 }
 
-// hh:mm:ss so quando passa de uma hora — "0:03:12" num episodio curto le como
-// erro de formatacao, nao como tempo.
+// hh:mm:ss only past one hour — "0:03:12" on a short episode reads as a
+// formatting error, not as a time.
 static void fmtTempo(char *b, size_t n, float seg, int negativo) {
   if (seg < 0.0f) seg = 0.0f;
   int t = (int)(seg + 0.5f);
@@ -2192,15 +2192,15 @@ static void fmtTempo(char *b, size_t n, float seg, int negativo) {
   else       snprintf(b, n, "%s%d:%02d", sinal, m, s);
 }
 
-// --- icones -----------------------------------------------------------------
-// ARQUIVOS DE VERDADE, de art/icones (os .svg do app web rasterizados a 128px).
-// Antes cada glifo era montado com as primitivas — o play de um triangulo, a
-// pausa de dois retangulos, a legenda de barras, o aspecto de quatro linhas de
-// 3px — e cada um era uma aproximacao do original.
+// --- icons ------------------------------------------------------------------
+// REAL FILES, from art/icones (the web app's .svg files rasterized at 128px).
+// Before, each glyph was built from primitives — play from a triangle, pause
+// from two rectangles, subtitles from bars, aspect from four 3px lines — and
+// each one was an approximation of the original.
 //
-// A cor continua vindo daqui: gfx_icone desenha com GFX_MARCA, que tira a forma
-// do ALPHA do arquivo, entao o mesmo PNG serve escuro sobre o circulo branco do
-// foco e claro sobre o circulo translucido.
+// The color still comes from here: gfx_icone draws with GFX_MARCA, which takes
+// the shape from the file's ALPHA, so the same PNG serves dark on the white
+// focus circle and light on the translucent circle.
 //
 static void iconeArquivo(float cx, float cy, float a, float lum,
                          const char *nome, float tam) {
@@ -2224,8 +2224,9 @@ static void iconeAspecto(float cx, float cy, float a, float lum) {
   iconeArquivo(cx, cy, a, lum, "aspecto", PLR_ICONE_H);
 }
 
-// Um botao circular do transporte: translucido quando solto, na cor do tema
-// quando em foco, e o glifo sempre com o contraste certo contra o fundo dele.
+// A circular transport button: translucent when idle, in the theme color
+// when focused, and the glyph always with the right contrast against its
+// background.
 static void botaoCirculo(float cx, float cy, float f, float a, int sel) {
   float d = PLR_BTN_D * (1.0f + 0.03f * f);
   GfxRect r = { cx - d * 0.5f, cy - d * 0.5f, d, d };
@@ -2249,13 +2250,13 @@ static void corLegenda(int i,int *r,int *g,int *b){
   if(i<0||i>=VIDEO_LEG_NCORES)i=0;*r=c[i][0];*g=c[i][1];*b=c[i][2];
 }
 
-// Um bloco ASS na tela: quem manda em cada coisa.
-//   tamanho, peso, sombra, opacidade, fundo -> SEMPRE a pessoa (acessibilidade)
-//   cor  -> o arquivo, a nao ser que a pessoa tenha mexido na cor (PLR_LEG_COR)
-//   lugar -> \pos / \an do arquivo; sem eles, a posicao da folha
-// O \pos vem em PlayResX/PlayResY do cabecalho e vira pixel de tela por regra
-// de tres. A ancora ASS e a do libass: 1-3 base, 4-6 meio, 7-9 topo; 1/4/7
-// esquerda, 2/5/8 centro, 3/6/9 direita.
+// An ASS block on screen: who decides each thing.
+//   size, weight, shadow, opacity, background -> ALWAYS the person (accessibility)
+//   color -> the file, unless the person changed the color (PLR_LEG_COR)
+//   place -> the file's \pos / \an; without them, the sheet's position
+// \pos comes in the header's PlayResX/PlayResY and becomes screen pixels by
+// rule of three. The ASS anchor is libass's: 1-3 bottom, 4-6 middle, 7-9 top;
+// 1/4/7 left, 2/5/8 center, 3/6/9 right.
 #define LEG_LINHAS_MAX 6
 #define LEG_LARGURA_MAX 1492.f
 typedef struct { TxtLinha cor[LEG_LINHAS_MAX], borda[LEG_LINHAS_MAX]; int n; float w, h, linhaH; } LegBloco;
@@ -2273,10 +2274,10 @@ static void adicionarLinhaLegenda(LegBloco *bl, TxtEstilo est, const char *linha
   bl->n++;
 }
 
-// SRT e o texto entregue pelo player nativo frequentemente trazem quebras
-// fixas para outra largura de tela. Juntar a mesma fala deixa a largura real
-// deste overlay decidir onde quebrar; uma nova fala marcada por travessao
-// continua em linha propria. ASS posicionado preserva a diagramacao do autor.
+// SRT and the text delivered by the native player often carry hard breaks
+// for another screen width. Joining the same line of speech lets this
+// overlay's real width decide where to break; a new line of speech marked by
+// a dash stays on its own line. Positioned ASS keeps the author's layout.
 static int novaFalaLegenda(const char *s) {
   return (s[0] == '-' && s[1] == ' ') ||
          (!strncmp(s, "\xe2\x80\x93", 3) && s[3] == ' ') ||
@@ -2298,14 +2299,14 @@ static void juntarLinhasLegenda(const char *src, char *dst, size_t capacidade) {
   dst[n] = 0;
 }
 
-// Se uma fala nao couber em uma linha, divide perto do meio. O corte guloso
-// anterior podia deixar uma segunda linha com so uma ou duas palavras.
+// If a line of speech doesn't fit on one line, split it near the middle. The
+// previous greedy cut could leave a second line with only one or two words.
 static void equilibrarLegenda(char *texto, TxtEstilo est, TxtFamilia fam, int enf,
                               int tinhaQuebras) {
   char *melhor = NULL;
   float diferenca = LEG_LARGURA_MAX;
-  // Quem ja tinha quebras conserva duas linhas quando a fala e comprida;
-  // para uma fala escrita em uma linha, so quebra se passar da area segura.
+  // Text that already had breaks keeps two lines when the speech is long;
+  // for a speech written on one line, it only breaks if it exceeds the safe area.
   float limiteUma = tinhaQuebras ? 1050.f : LEG_LARGURA_MAX;
   if (strchr(texto, '\n') || txt_medir_enfase(est, texto, fam, enf) <= limiteUma)
     return;
@@ -2328,7 +2329,7 @@ static void montarBloco(const LegendaCue *c, TxtEstilo est, int r, int g, int b,
   int enf = ((legEstilo.negrito || c->negrito) ? TXT_ENF_NEGRITO : 0) |
             (c->italico ? TXT_ENF_ITALICO : 0);
   bl->n = 0; bl->w = 0; bl->h = 0;
-  // No Enhanced webOS a folha usa 4,4vh a 100% e line-height 1.2, sem gap.
+  // On Enhanced webOS the sheet uses 4.4vh at 100% and line-height 1.2, no gap.
   bl->linhaH = 48.f * (50 + (est - TXT_LEG_50) * 10) / 100.f * 1.2f;
   if (c->an == 0 && c->resX == 0.f && c->resY == 0.f) {
     juntarLinhasLegenda(c->texto, texto, sizeof texto);
@@ -2359,23 +2360,23 @@ static void desenharBloco(const LegBloco *bl, float x0, float y,
   int i;
   for (i = 0; i < bl->n; i++) {
     TxtLinha l = bl->cor[i];
-    // alinha: 0 esquerda (x0 e a borda esquerda), 1 centro (x0 e o centro),
-    // 2 direita (x0 e a borda direita).
+    // align: 0 left (x0 is the left edge), 1 center (x0 is the center),
+    // 2 right (x0 is the right edge).
     float x = alinha == 0 ? x0 : alinha == 1 ? x0 - l.w * .5f : x0 - l.w;
     float yy = y + (bl->linhaH - l.h) * .5f;
     if (legEstilo.fundo) { float fa = legEstilo.fundo * .25f * alphaSombra; gfx_cor((GfxRect){x-4,y,l.w+8,bl->linhaH},0,0,0,0,fa); }
     if (bl->borda[i].tex) {
-      // A sombra tem alpha proprio no web; a opacidade da pessoa afeta so o
-      // glifo claro. A textura ja contem as tres camadas desfocadas.
+      // The shadow has its own alpha on the web; the person's opacity affects only
+      // the light glyph. The texture already contains the three blurred layers.
       txt_desenhar_alpha(bl->borda[i], x-20, yy-20, alphaSombra);
     }
     txt_desenhar_alpha(l, x, yy, alphaTexto); y += bl->linhaH;
   }
 }
 
-// LIMPA o texto que o AVPlay entrega no onsubtitlechange (#122): SRT vem com
-// <i>, <b>, <font ...> e <br>; ASS com {\\tags} e \\N. O overlay desenha texto
-// puro, linha por linha. Exposto para a regressao.
+// CLEANS the text AVPlay delivers in onsubtitlechange (#122): SRT comes with
+// <i>, <b>, <font ...> and <br>; ASS with {\\tags} and \\N. The overlay draws
+// plain text, line by line. Exposed for the regression test.
 void player_limpar_legenda_nativa(char *s) {
   char *r = s, *w = s;
   while (*r) {
@@ -2396,7 +2397,7 @@ void player_limpar_legenda_nativa(char *s) {
     else *w++ = *r++;
   }
   *w = 0;
-  // Sem linhas vazias nas pontas: um "\n" final viraria um bloco mais alto.
+  // No empty lines at the ends: a trailing "\n" would become a taller block.
   while (w > s && (w[-1] == '\n' || w[-1] == ' ')) *--w = 0;
   r = s; while (*r == '\n' || *r == ' ') r++;
   if (r != s) memmove(s, r, strlen(r) + 1);
@@ -2408,14 +2409,15 @@ int player_texto_legenda_nativa(char *dst, int tam) {
   return dst[0] != 0;
 }
 
-/* O uMS da C9 limita fonte e escala. OpenSubtitles passa por este overlay
- * SDL/GLES, exatamente como o overlay HTML do app web. Desde o #92 tambem
- * desenha ASS: varios blocos ao mesmo tempo, cada um no seu lugar. */
-/* Onde o video esta NESTE quadro — e ali que o ASS e composto: as placas do
- * arquivo sao posicionadas em cima da imagem, nao da tela. Segue o mesmo
- * caminho do plano de hardware: miniatura, animacao da janela, modo de
- * proporcao (inclusive o retangulo virtual que passa da tela no zoom) e o
- * recuo do painel de creditos. Sem as dimensoes do quadro, a tela inteira. */
+/* The C9's uMS limits font and scale. OpenSubtitles goes through this
+ * SDL/GLES overlay, exactly like the web app's HTML overlay. Since #92 it
+ * also draws ASS: several blocks at the same time, each in its own place. */
+/* Where the video is IN THIS frame — that is where ASS is composited: the
+ * file's signs are positioned over the image, not over the screen. It follows
+ * the same path as the hardware plane: thumbnail, window animation, aspect
+ * mode (including the virtual rectangle that exceeds the screen when zoomed)
+ * and the credits panel inset. Without the frame dimensions, the whole
+ * screen. */
 static PlrRect areaVideoLegenda(void) {
   PlrRect r = { 0.0f, 0.0f, NV_TELA_W, NV_TELA_H }, d, o;
   if (video_largura() < 2 || video_altura() < 2) return r;
@@ -2431,8 +2433,8 @@ static PlrRect areaVideoLegenda(void) {
   return r;
 }
 
-/* Tamanho da folha aplicado ao ASS: 100 % usa a base do app nas falas; o
- * resto escala junto com os eventos especiais que mantem o estilo do arquivo. */
+/* Sheet size applied to ASS: 100 % uses the app's base for dialogue; the
+ * rest scales together with the special events that keep the file's style. */
 static double escalaFonteAss(void) {
   int pct = legEstilo.tamanho;
   if (pct < 50) pct = 50;
@@ -2441,11 +2443,12 @@ static double escalaFonteAss(void) {
 }
 
 static void desenharLegendaExterna(void){
-  // A faixa embutida so aparece pelo overlay quando a janela extraida cobre
-  // a cena. Durante leitura/seek a TV ainda a desenha, sem duplicar linhas.
+  // The embedded track only appears through the overlay when the extracted
+  // window covers the scene. During reading/seek the TV still draws it, with
+  // no duplicated lines.
   if (faixas_legenda_embutida_na_tv()) return;
-  /* ASS completo: libass preserva a composicao de placas e efeitos, mas as
-   * falas recebem o mesmo estilo do overlay SRT. */
+  /* Full ASS: libass preserves the composition of signs and effects, but the
+   * dialogue gets the same style as the SRT overlay. */
   int r, g, b;
   assrender_aplicar_invalidacao();
   corLegenda(legEstilo.cor, &r, &g, &b);
@@ -2465,8 +2468,8 @@ static void desenharLegendaExterna(void){
   }
   LegendaCue cues[LEGENDA_SIMULTANEAS];
   int n = legenda_cues(player_leg_tempo_arquivo(posLegenda()), 0, cues, LEGENDA_SIMULTANEAS), i;
-  // Sem legenda externa, a EMBUTIDA que o player nativo nao desenha (#122):
-  // o mesmo overlay, com a mesma folha de estilo da pessoa.
+  // Without an external subtitle, the EMBEDDED one that the native player does
+  // not draw (#122): the same overlay, with the person's same style sheet.
   if (n <= 0 && comVideo && player_texto_legenda_nativa(cues[0].texto, sizeof cues[0].texto)) {
     cues[0].inicio = cues[0].fim = 0; cues[0].an = 0; cues[0].negrito = cues[0].italico = 0;
     cues[0].cor = -1; cues[0].posX = cues[0].posY = -1.f; cues[0].resX = cues[0].resY = 0.f;
@@ -2477,12 +2480,12 @@ static void desenharLegendaExterna(void){
   int pct=legEstilo.tamanho;if(pct<50)pct=50;if(pct>200)pct=200;pct=(pct/10)*10;
   TxtEstilo est=(TxtEstilo)(TXT_LEG_50+(pct-50)/10);corLegenda(legEstilo.cor,&r,&g,&b);
   float alpha=(legEstilo.opacidade==3?.25f:legEstilo.opacidade==2?.5f:legEstilo.opacidade==1?.75f:1.f)*entrada;
-  // A pilha "normal" (sem \pos e sem \an, ou \an 2): empilha de baixo para
-  // cima a partir da base da folha, como o SRT sempre fez.
+  // The "normal" stack (no \pos and no \an, or \an 2): stacks from bottom to
+  // top starting at the sheet's base, as SRT always did.
   float base=NV_TELA_H * .92f; // bottom: 8vh, inclusive com controles abertos
-  // Mesmo deslocamento do Enhanced: cada 5 pontos sobe 2vh (21,6 px em 1080).
+  // Same offset as Enhanced: every 5 points raises 2vh (21.6 px at 1080).
   base-=(legEstilo.posicao-5)*4.32f;
-  float baseTopo = 80.f;             // pilha do \an8 (letreiros), de cima para baixo
+  float baseTopo = 80.f;             // \an8 stack (signs), from top to bottom
   float baseMeio = NV_TELA_H * .5f;
   for (i = 0; i < n; i++) {
     const LegendaCue *c = &cues[i];
@@ -2495,8 +2498,8 @@ static void desenharLegendaExterna(void){
     montarBloco(c, est, cr, cg, cb, &bl);
     if (!bl.n) continue;
     if (c->posX >= 0.f && c->posY >= 0.f && c->resX > 0.f && c->resY > 0.f) {
-      // \pos: o ponto e a ANCORA do bloco (libass): x conforme alinha, y a
-      // base/meio/topo do bloco conforme a fila.
+      // \pos: the point is the block's ANCHOR (libass): x according to align, y at
+      // the bottom/middle/top of the block according to the row.
       float x = c->posX * NV_TELA_W / c->resX, y = c->posY * NV_TELA_H / c->resY;
       float yTopo = fila == 0 ? y - bl.h : fila == 1 ? y - bl.h * .5f : y;
       if (yTopo < 0) yTopo = 0; if (yTopo + bl.h > NV_TELA_H) yTopo = NV_TELA_H - bl.h;
@@ -2511,10 +2514,10 @@ static void desenharLegendaExterna(void){
   }
 }
 
-// PONTEIRO (#99). Os alvos mexem nas MESMAS variaveis das setas (botao,
-// barraFoco, skipFoco) e todos acordam os controles: mexer a mao sobre o
-// video e o "toque" que faz a barra subir. Clicar no video (fora dos
-// controles) e o OK dos controles escondidos: Play/Pause.
+// POINTER (#99). The targets touch the SAME variables as the arrows (botao,
+// barraFoco, skipFoco) and all of them wake the controls: moving the hand
+// over the video is the "touch" that raises the bar. Clicking the video
+// (outside the controls) is the OK of the hidden controls: Play/Pause.
 static float barraPtrX, barraPtrW = NV_TELA_W;
 static int ponteiroNoPlayer(void) {
   return ponteiro_ativo() && aberto && !saindo &&
@@ -2540,8 +2543,8 @@ static void ponteiroClicarBotao(int i, int b) {
   ativarBotao(i);
 }
 static void ponteiroBarra(int a, int b) { (void)a; (void)b; barraFoco = 1; skipFoco = 0; acordar(); }
-// Clique na barra PROCURA ali — o que o mouse faz em qualquer player. Canal ao
-// vivo nao tem para onde ir.
+// Clicking the bar SEEKS there — what the mouse does in any player. A live
+// channel has nowhere to go.
 static void ponteiroBuscar(int a, int b) {
   float f;
   (void)a; (void)b;
@@ -2556,27 +2559,28 @@ static void ponteiroSkip(int a, int b) { (void)a; (void)b; skipFoco = 1; barraFo
 static void desenharAcoesEpisodio(void){
   const CatEp *prox=player_proximo_episodio();double fim;int tipo=0;
   int trecho=intro_ativo(posSeg,&fim,&tipo);
-  // A CAIXA DE "Próximo episódio" QUE FICAVA AQUI FOI APAGADA. Era um retangulo
-  // de posicao fixa em {420,720} que caia por cima da barra de tempo, sem foco
-  // e sem parecer clicavel — o dono fotografou. O proximo episodio agora e um
-  // cartao no molde do de episodios.c, desenhado por posplay.c, ancorado acima
-  // dos controles e com a mesma janela de aparicao que esta caixa usava
-  // (ofertaProximo). Duas interfaces para a mesma coisa na mesma tela era o
-  // defeito de fundo; sobrou uma.
+  // THE "Próximo episódio" BOX THAT USED TO BE HERE WAS DELETED. It was a
+  // fixed-position rectangle at {420,720} that fell on top of the time bar,
+  // with no focus and not looking clickable — the owner photographed it. The
+  // next episode is now a card in the mold of the one in episodios.c, drawn by
+  // posplay.c, anchored above the controls and with the same appearance
+  // window this box used (ofertaProximo). Two interfaces for the same thing on
+  // the same screen was the underlying defect; one is left.
   (void)prox;
   if(!trecho){skipFoco=0;return;}
   {
-    // .player-skip-intro: left 64, bottom 60; com controles em pe sobe para
-    // cima deles (.is-raised). O deslize acompanha `anim`, a mesma mola dos
-    // controles, para o botao nao pular de lugar.
+    // .player-skip-intro: left 64, bottom 60; with the controls up it rises
+    // above them (.is-raised). The slide follows `anim`, the same spring as
+    // the controls, so the button doesn't jump around.
     const char *rot=tipo==INTRO_RESUMO?i18n("Pular resumo"):
                     tipo==INTRO_CREDITOS?i18n("Pular créditos"):
                     i18n("Pular abertura");
     int sel=skipFoco&&visivel;
     int tinta = ajustes_tinta_foco();
     TxtLinha t=sel?txt_linha(TXT_BODY,rot,tinta,tinta,tinta,255):txt_linha(TXT_BODY,rot,250,250,252,255);
-    // Com controles visiveis, ancora em 664: deixa 72 px de ar ate o titulo
-    // (que comeca em ~808) e o botao compacto de 72 px nao invade essa area.
+    // With the controls visible, anchors at 664: leaves 72 px of air up to the
+    // title (which starts at ~808) and the compact 72 px button doesn't
+    // invade that area.
     const float h=72.0f, lado=28.0f, ladoIcone=36.0f, intervalo=16.0f;
     float w=t.w+lado*2.0f+ladoIcone+intervalo;
     float y=(NV_TELA_H-60.0f-h)-anim*(NV_TELA_H-60.0f-h-664.0f);
@@ -2587,8 +2591,8 @@ static void desenharAcoesEpisodio(void){
     { float tintaIcone = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
       gfx_icone((GfxRect){64.0f+lado,y+(h-ladoIcone)*0.5f,ladoIcone,ladoIcone},
                 "avancar",tintaIcone,tintaIcone,tintaIcone,entrada); }
-    // O icone e o texto formam um unico grupo: padding simetrico e cada um
-    // centralizado pela propria caixa evitam o aspecto de icone solto na pilula.
+    // The icon and the text form a single group: symmetric padding and each one
+    // centered by its own box avoid the look of a loose icon in the pill.
     txt_desenhar_alpha(t,64.0f+lado+ladoIcone+intervalo,
                        y+(h-t.h)*0.5f,entrada);
   }
@@ -2628,47 +2632,49 @@ void player_desenhar(Uint32 agora) {
   if (!aberto) return;
   seekr_bombear();
   const CatItem *c = item();
-  // COR VIVA: o titulo que TOCA manda na cor (abrindo, OSD, pausa, pos-play),
-  // acima de tudo. A chave e a arte da tela de abertura logo abaixo; se ela
-  // ainda nao tem paleta, fica a do detalhe, que e o mesmo titulo. Canal ao
-  // vivo nao pede: o logo do canal nao e cor de titulo, e o zap trocaria a
-  // cor da tela a cada canal.
+  // LIVE COLOR: the title that PLAYS decides the color (opening, OSD, pause,
+  // post-play), above everything. The key is the artwork of the opening screen
+  // right below; if it doesn't have a palette yet, the detail page's is kept,
+  // which is the same title. A live channel doesn't ask for it: the channel
+  // logo is not a title color, and zapping would change the screen color on
+  // every channel.
   if (c && c->backdrop[0] && !player_id_canal()[0]) {
     corviva_definir(artehero_url(c), CORVIVA_PLAYER);
     if (c->logo[0]) corviva_definir_logo(artehero_logo_sessao(c), CORVIVA_PLAYER);
   }
 
-  // --- o quadro de video ---
-  // Com pipeline nao ha o que desenhar: o video esta num plano de hardware ATRAS
-  // desta superficie, e o que se faz aqui e abrir o buraco por onde ele aparece.
-  // O furo tem de sair DAQUI e nao no fim do quadro: feito por ultimo ele
-  // apagaria os proprios controles. Tudo o que vem depois (veu, barra, textos)
-  // desenha por cima do buraco e continua visivel, porque o alpha do blend e
-  // somado — um veu a 60% sobre o furo devolve 0.6 de opacidade, que e
-  // exatamente o escurecimento que se quer sobre o video.
+  // --- the video frame ---
+  // With a pipeline there is nothing to draw: the video is on a hardware plane
+  // BEHIND this surface, and what is done here is open the hole through which
+  // it shows. The hole has to come from HERE and not at the end of the frame:
+  // done last it would erase the controls themselves. Everything that comes
+  // after (veil, bar, texts) draws over the hole and stays visible, because
+  // the blend's alpha is summed — a 60% veil over the hole gives back 0.6
+  // opacity, which is exactly the darkening wanted over the video.
   //
-  // Sem pipeline, o lugar do quadro fica com a arte-chave parada. GFX_CARD com
-  // raio 0 e o quad de tela inteira: o recorte (cover) do shader e o que impede
-  // a arte 16:9 de esticar quando a tela nao for exatamente 16:9.
+  // Without a pipeline, the frame's place gets the still key art. GFX_CARD with
+  // radius 0 is the full-screen quad: the shader's crop (cover) is what keeps
+  // the 16:9 art from stretching when the screen isn't exactly 16:9.
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   if (player_com_video() && !player_carregando()) {
 #if defined(__APPLE__) && defined(NV_MAC_VIDEO)
     gfx_cor(tela, 0, 0, 0, 0, 1);
     mac_video_desenhar();
 #else
-    // O furo acompanha o MESMO retangulo que foi ao plano de hardware, cortado
-    // na tela. Furar sempre a tela inteira, como antes, deixava faixa preta nos
-    // modos que nao ocupam tudo ("Original" num 2.39:1 entregue como 2.39:1):
-    // o furo mostrava o nada atras do plano em vez de mostrar o plano.
+    // The hole follows the SAME rectangle that went to the hardware plane, cut
+    // to the screen. Always punching the whole screen, as before, left a black
+    // strip in modes that don't fill everything ("Original" on a 2.39:1 delivered
+    // as 2.39:1): the hole showed nothing behind the plane instead of showing
+    // the plane.
     PlrRect r = destinoComRecuo(aspectoVisivel(aspecto));
     GfxRect furo;
     furo.x = r.x; furo.y = r.y; furo.w = r.w; furo.h = r.h;
-    // Fora do furo fica PRETO, e nao a arte-chave: e o que a TV mostra ao lado
-    // do plano de video, e pintar outra coisa ali criaria uma borda que nao
-    // existe no aparelho.
-    // CRESCENDO DO PREVIEW DO GUIA: o furo segue o retangulo do degrau, com
-    // canto arredondado, e fora dele NAO ha preto — o guia continua a vista
-    // em volta ate o video tomar a tela.
+    // Outside the hole it is BLACK, not the key art: it is what the TV shows next
+    // to the video plane, and painting something else there would create a
+    // border that doesn't exist on the device.
+    // GUIDE PREVIEW GROWING: the hole follows the step's rectangle, with a
+    // rounded corner, and outside it there is NO black — the guide stays in
+    // view around it until the video takes the screen.
     if (janAtiva) {
       GfxRect fa = { janAgora.x, janAgora.y, janAgora.w, janAgora.h };
       gfx_furo_raio(fa, (16.0f * (1.0f - janT)) / (fa.h > 1.0f ? fa.h : 1.0f));
@@ -2679,46 +2685,47 @@ void player_desenhar(Uint32 agora) {
     }
 #endif
   } else {
-    // CANAL NAO TEM BACKDROP, TEM LOGO. O addon de canais manda a MESMA imagem
-    // em poster/background, e ela e a marca do canal — um PNG pequeno, com
-    // fundo proprio. Esticada para 1920x1080 ela vira um borrao gigante atras da
-    // interface, que foi o que o dono viu e pediu para tirar: "deixe o fundo
-    // preto ao inves do logo no background". A marca passa a ser desenhada no
-    // tamanho dela, no centro, onde antes ficava o nome em texto.
-    // A MESMA POLITICA DE TELA CHEIA do destaque e do detalhe: o fundo guardado
-    // no catalogo e o do card, e aqui ele ocupa 1920.
+    // A CHANNEL HAS NO BACKDROP, IT HAS A LOGO. The channels addon sends the SAME
+    // image in poster/background, and it is the channel's brand — a small PNG,
+    // with its own background. Stretched to 1920x1080 it becomes a giant blur
+    // behind the interface, which is what the owner saw and asked to remove:
+    // "deixe o fundo preto ao inves do logo no background" (leave the background
+    // black instead of the logo). The brand is now drawn at its own size, in
+    // the center, where the name in text used to be.
+    // THE SAME FULL-SCREEN POLICY as the highlight and the detail: the
+    // background stored in the catalog is the card's, and here it takes 1920.
     const char *arte = (c && c->backdrop[0] && !player_id_canal()[0])
                      ? artehero_url(c) : NULL;
-    GLuint tex = arte ? tex_obter_hero(arte) : 0;   // ocupa a tela inteira
+    GLuint tex = arte ? tex_obter_hero(arte) : 0;   // takes the whole screen
     if (tex) {
       gfx_tex_aspect_atual = tex_aspecto(arte);
       gfx_rect(tela, tex, GFX_CARD, 0, 0, 0, 0.0f, 0, 0, 0, entrada);
       gfx_tex_aspect_atual = 0.0f;
     } else if (player_id_canal()[0]) {
-      // PRETO de verdade no canal, e nao o quase-preto da interface: com o
-      // video entrando por tras da pagina, qualquer tinta aqui e uma camada a
-      // mais sobre o plano de hardware.
+      // REAL BLACK on the channel, not the interface's near-black: with the video
+      // coming in behind the page, any tint here is one more layer over the
+      // hardware plane.
       gfx_cor(tela, 0.0f, 0.0f, 0.0f, 0.0f, entrada);
     } else {
       gfx_cor(tela, 0.0f, 0.04f, 0.04f, 0.05f, entrada);
     }
   }
 
-  // Indicador de abertura: pontos pulsando no centro, sobre a arte escurecida.
-  // Um giro exigiria rotacao no shader; tres pontos em contrafase dizem a mesma
-  // coisa com o que ja existe, e leem bem de longe.
+  // Opening indicator: pulsing dots in the center, over the darkened art. A
+  // spinner would require rotation in the shader; three dots in counterphase
+  // say the same thing with what already exists, and read well from afar.
   if (player_carregando()) {
     GfxRect escuro = { 0, 0, NV_TELA_W, NV_TELA_H };
     int k;
     gfx_cor(escuro, 0.0f, 0, 0, 0, 0.55f * entrada);
-    // A MARCA DO CANAL VEM DO BACKDROP QUANDO NAO HA `logo`. O FrostView (e os
-    // addons de canal em geral) nao preenche `logo`: manda a marca em poster e
-    // background. Sem esta linha caia-se no nome em texto — que e justamente o
-    // texto que o dono pediu para trocar pela marca.
+    // THE CHANNEL BRAND COMES FROM THE BACKDROP WHEN THERE IS NO `logo`. FrostView
+    // (and channel addons in general) doesn't fill `logo`: it sends the brand in
+    // poster and background. Without this line it fell back to the name in text
+    // — which is precisely the text the owner asked to replace with the brand.
     const char *marca = c ? artehero_logo_sessao(c) : NULL;
     if (!marca && c && player_id_canal()[0] && c->backdrop[0]) marca = c->backdrop;
-    // Home/detalhe já normalizam logos TMDB; o player era o único consumidor
-    // que usava c->logo cru e criava uma segunda chave para a mesma arte.
+    // Home/detail already normalize TMDB logos; the player was the only consumer
+    // that used the raw c->logo and created a second key for the same art.
     GLuint logo = marca ? tex_obter_larg_qualquer(marca, 520) : 0;
     if (logo) {
       float ar = tex_aspecto(marca), w = 520, h = ar > 0 ? w / ar : 120;
@@ -2729,7 +2736,7 @@ void player_desenhar(Uint32 agora) {
       TxtLinha t = txt_linha_corta(TXT_COND_TITULO2,c?c->titulo:"Reproduzindo",240,241,244,255,680);
       txt_desenhar_alpha(t,(NV_TELA_W-t.w)*.5f,NV_TELA_H*.5f-150,entrada);
     }
-    // Anel com cauda luminosa, animado sem novas texturas por quadro.
+    // Ring with a luminous tail, animated without new textures per frame.
     { float fr, fg, fb;
       corFocoPlayer(&fr, &fg, &fb);
       for (k = 0; k < 12; k++) {
@@ -2750,10 +2757,12 @@ void player_desenhar(Uint32 agora) {
   }
   if (erroFonte) {
     gfx_cor(tela,0,.02f,.02f,.025f,.65f);
-    // Cortadas na largura: o motivo leva o nome do addon, que e da pessoa.
+    // Cut to the width: the reason carries the addon's name, which is the
+// person's.
 #if defined(__APPLE__) && !defined(NV_MAC_VIDEO)
-    // O Mac e um ambiente de teste da interface: nao possui AVPlay da TV.
-    // O erro de fonte generico era enganoso ao testar a miniatura Seekr aqui.
+    // The Mac is a UI testing environment: it has no TV AVPlay.
+    // The generic source error was misleading when testing the Seekr thumbnail
+    // here.
     const char *tituloErro="Reprodução de vídeo disponível na TV";
     const char *dicaErro="Para testar a prévia no Mac, aponte para a barra de progresso.";
 #else
@@ -2765,22 +2774,22 @@ void player_desenhar(Uint32 agora) {
     TxtLinha aj=txt_linha_corta(TXT_PG_FIM,dicaErro,192,194,200,255,NV_TELA_W-240);
     txt_desenhar_alpha(aj,(NV_TELA_W-aj.w)*.5f,448,entrada);
   }
-  // Enquanto a fonte abre, so a arte e o estado de carregamento ficam visiveis.
-  // O OSD abaixo ainda pode estar aberto pela fonte anterior e mostraria uma
-  // barra em 0:00 e controles que nao fazem sentido antes do video ficar pronto.
+  // While the source opens, only the art and the loading state are visible.
+  // The OSD below may still be open from the previous source and would show a
+  // bar at 0:00 and controls that make no sense before the video is ready.
   if (player_carregando()) return;
 
-  // --- aviso de troca de modo de proporcao ---------------------------------
-  // O #playerAspectToast do web, com as medidas do bloco de TV do CSS:
-  //   top min(8.33vw,160px)=160  altura min(6.67vw,128px)=128
-  //   padding lateral min(3.33vw,64px)=64  fonte min(2.92vw,56px)=56
-  //   fundo rgba(9,13,20,0.88), borda rgba(255,255,255,0.18), raio 999 (pilula)
-  // Ele e desenhado ANTES do corte por `a`: a tecla de proporcao funciona com
-  // os controles escondidos, e um aviso que so aparecesse com a barra em pe
-  // deixaria a troca sem nenhuma confirmacao no caso mais comum.
+  // --- aspect mode change notice ---------------------------------------------
+  // The web's #playerAspectToast, with the measures of the CSS TV block:
+  //   top min(8.33vw,160px)=160  height min(6.67vw,128px)=128
+  //   side padding min(3.33vw,64px)=64  font min(2.92vw,56px)=56
+  //   background rgba(9,13,20,0.88), border rgba(255,255,255,0.18), radius 999 (pill)
+  // It is drawn BEFORE the cut by `a`: the aspect key works with the controls
+  // hidden, and a notice that only appeared with the bar up would leave the
+  // change with no confirmation in the most common case.
   if (toastAte > agora) {
-    // Some com fade nos ultimos 200ms, que e a `transition: opacity 200ms` do
-    // bloco de TV. Aparecer e sumir de estalo le como falha de desenho.
+    // Fades out in the last 200ms, which is the TV block's `transition: opacity
+    // 200ms`. Popping in and out abruptly reads as a drawing glitch.
     float resta = (float)(toastAte - agora);
     float at = (resta < 200.0f ? resta / 200.0f : 1.0f) * entrada;
     int tinta = ajustes_tinta_foco();
@@ -2793,7 +2802,7 @@ void player_desenhar(Uint32 agora) {
                     tinta, tinta, tinta, 242);
     float pw = (float)l.w + 128.0f, ph = 128.0f;
     GfxRect pil = { (NV_TELA_W - pw) * 0.5f, 160.0f, pw, ph };
-    // Raio e FRACAO do menor lado (ver gfx.h): 0.5 e a pilula completa.
+    // Radius is a FRACTION of the shorter side (see gfx.h): 0.5 is the full pill.
     gfx_cor(pil, 0.5f, fr, fg, fb, 0.88f * at);
     gfx_rect(pil, 0, GFX_BRILHO_TOPO, 0.5f, 0.20f, 0, 0.5f,
              1, 1, 1, 0.10f * at);
@@ -2801,101 +2810,105 @@ void player_desenhar(Uint32 agora) {
                        pil.y + (ph - (float)l.h) * 0.5f, at);
   }
 
-  // ANTES do corte por `a`: desenha-lo depois do `return` de "tocando limpo"
-  // faria dele um painel que so aparece quando ja ha barra na tela.
+  // BEFORE the cut by `a`: drawing it after the "clean playback" `return`
+  // would make it a panel that only appears when there is already a bar on
+  // screen.
   //
-  // O overlay de pausa usa a tela inteira, como no Enhanced. O argumento de
-  // base permanece apenas para manter a interface do modulo.
+  // The pause overlay uses the whole screen, as in Enhanced. The base argument
+  // remains only to keep the module's interface.
   pausao_desenhar(agora, NV_TELA_H - PLR_PAD_Y);
 
-  // O PAINEL DE POS-REPRODUCAO DESENHA AQUI, e o lugar importa.
+  // THE POST-PLAYBACK PANEL DRAWS HERE, and the place matters.
   //
-  // Ele estava no FIM desta funcao, depois do `return` de "tocando limpo" logo
-  // abaixo. Enquanto ele nao mexia nos controles, tudo bem — havia barra na
-  // tela, `a` era alto e o return nao disparava. Quando ele passou a recolher
-  // os controles para ocupar o rodape sozinho, passou a se apagar: `a` caia a
-  // zero, a funcao voltava antes da ultima linha e o painel nunca era
-  // desenhado. O video encolhia (isso mora em player_atualizar) e o que sobrava
-  // era tela preta — os dois sintomas relatados, o "pisca e nao aparece" ao
-  // abrir pelo botao e o "diminuiu mas ficou tudo preto" nos creditos, eram
-  // este mesmo return.
+  // It was at the END of this function, after the "clean playback" `return`
+  // right below. While it didn't touch the controls, fine — there was a bar on
+  // screen, `a` was high and the return didn't fire. When it started pulling
+  // the controls back to take the footer alone, it started erasing itself: `a`
+  // dropped to zero, the function returned before the last line and the panel
+  // was never drawn. The video shrank (that lives in player_atualizar) and what
+  // was left was a black screen — the two reported symptoms, the "blinks and
+  // doesn't show" when opening via the button and the "shrank but everything
+  // went black" in the credits, were this same return.
   //
-  // BASE NA MARGEM INFERIOR: com o video recuado, o painel ocupa o espaco que
-  // se abriu. Ancorar acima da barra desperdicaria a faixa que o recuo existe
-  // para criar.
+  // BASE AT THE BOTTOM MARGIN: with the video inset, the panel takes the space
+  // that opened up. Anchoring above the bar would waste the strip that the
+  // inset exists to create.
   posplay_desenhar(agora, NV_TELA_H - PLR_PAD_Y);
 
-  // GUIA PARENTAL, canto superior esquerdo (.player-parental-guide).
+  // PARENTAL GUIDE, top left corner (.player-parental-guide).
   //
-  // MOVIDO PARA ANTES DO RETORNO DE "TOCANDO LIMPO" (issue #31, "it needs me
-  // to toggle the player menu to see it"). Este bloco inteiro morava depois
-  // do `if (a <= 0.005f) return;` abaixo — o MESMO retorno que ja tinha
-  // prendido o painel de pos-reproducao (ver o comentario dele, logo acima).
-  // `a` e o alpha da OSD (anim * entrada) e cai a zero assim que os controles
-  // terminam de sumir, poucos segundos depois de abrir o titulo; a guia usa
-  // seu PROPRIO relogio (pgDesde/entrada/saida, nada de `anim`) mas dependia
-  // do mesmo `return` antecipado so por estar depois dele no arquivo. Sem
-  // mexer no menu a OSD nunca fica de pe por tempo nenhum e a funcao nunca
-  // chegava a esta linha; abrir e fechar o menu uma vez bastava para o `a`
-  // ficar alto o suficiente numa passada e o painel finalmente desenhar. Os
-  // diagnosticos `[pg] abriu`/`[pg] derrubado` (abaixo) continuavam mudos
-  // porque pgDesde so e escrito aqui dentro — a funcao nunca alcancava esta
-  // linha para escrever nada.
+  // MOVED TO BEFORE THE "CLEAN PLAYBACK" RETURN (issue #31, "it needs me
+  // to toggle the player menu to see it"). This whole block lived after the
+  // `if (a <= 0.005f) return;` below — the SAME return that had already
+  // trapped the post-playback panel (see its comment, right above).
+  // `a` is the OSD alpha (anim * entrada) and drops to zero as soon as the
+  // controls finish disappearing, a few seconds after opening the title; the
+  // guide uses its OWN clock (pgDesde/entrada/saida, no `anim`) but depended
+  // on the same early `return` just for being after it in the file. Without
+  // touching the menu the OSD never stays up for any time and the function
+  // never reached this line; opening and closing the menu once was enough for
+  // `a` to get high enough in one pass and the panel finally drew. The
+  // `[pg] abriu`/`[pg] derrubado` diagnostics (below) stayed silent because
+  // pgDesde is only written in here — the function never reached this line to
+  // write anything.
   //
-  // Aqui havia um selo de classificacao com o GENERO do titulo ao lado, que
-  // nao existe no app web — genero nao e advertencia de conteudo, e "Drama"
-  // dentro de um selo laranja se le como aviso. O web mostra ate cinco linhas
-  // "Categoria · Gravidade" vindas do guia parental do IMDb, com uma barra
-  // vertical de 6px na cor de destaque encostada a esquerda.
+  // There used to be a rating badge here with the title's GENRE next to it,
+  // which doesn't exist in the web app — genre is not a content warning, and
+  // "Drama" inside an orange badge reads as a warning. The web shows up to five
+  // "Category · Severity" lines from IMDb's parental guide, with a 6px vertical
+  // bar in the accent color against the left.
   //
   //   .player-parental-guide  left 64, top 48
-  //   .player-parental-line   6 de largura, raio 3, altura = a da lista
+  //   .player-parental-line   6 wide, radius 3, height = the list's
   //   .player-parental-list   padding-left 20, gap 4
-  //   .player-parental-item   36 de altura
-  //   rotulo 22/600 branco 85% · separador 22/400 branco 40% ·
-  //   gravidade 22/400 branco 50%
+  //   .player-parental-item   36 high
+  //   label 22/600 white 85% · separator 22/400 white 40% ·
+  //   severity 22/400 white 50%
   //
-  // TEMPO PROPRIO, e nao o alpha do OSD. Esta guia e um AVISO DE ABERTURA: diz
-  // o que o filme contem antes de a cena comecar a valer. Presa ao OSD ela
-  // reaparecia toda vez que o dono mexia no controle, no meio do filme, quando
-  // a informacao ja nao serve para nada — "ele deveria so aparecer animado no
-  // inicio do filme e depois nao deveria aparecer mais".
+  // OWN TIMING, and not the OSD's alpha. This guide is an OPENING NOTICE: it
+  // says what the movie contains before the scene starts to count. Tied to the
+  // OSD it reappeared every time the owner touched the control, in the middle
+  // of the movie, when the information is no longer useful — "ele deveria so
+  // aparecer animado no inicio do filme e depois nao deveria aparecer mais"
+  // (it should only appear animated at the start of the movie and then should
+  // not appear anymore).
   //
-  // Conta de inicioImagem (o primeiro quadro com imagem, nao a abertura da
-  // tela): entra escalonada linha a linha, fica PG_SEG_VISIVEL e sai. Depois
-  // disso nao volta nesta reproducao.
+  // Counted from inicioImagem (the first frame with image, not the screen
+  // opening): enters staggered line by line, stays PG_SEG_VISIVEL and leaves.
+  // After that it doesn't come back in this playback.
   {
     int np = parental_n();
-    // A JANELA COMECA QUANDO A RESPOSTA CHEGA, e nao no primeiro quadro.
+    // THE WINDOW STARTS WHEN THE RESPONSE ARRIVES, and not at the first frame.
     //
-    // Era `tg < PG_SEG_TOTAL`, com tg contado do primeiro quadro: sete
-    // segundos. A consulta a api.tiffara.com tem timeout de OITO. Numa rede
-    // comum ela chega depois de a janela ter fechado, e os selos nunca
-    // aparecem — sem erro, sem nada na tela. E a metade lenta do relato do
-    // rawldon (#31): "sometimes the badges appear correctly, but most of the
-    // time they are missing". A outra metade era o pedido descartado quando
-    // outro estava em voo (ver parental.c).
+    // It was `tg < PG_SEG_TOTAL`, with tg counted from the first frame: seven
+    // seconds. The query to api.tiffara.com has an EIGHT-second timeout. On an
+    // ordinary network it arrives after the window has closed, and the badges
+    // never appear — no error, nothing on screen. And it is the slow half of
+    // rawldon's report (#31): "sometimes the badges appear correctly, but most of
+    // the time they are missing". The other half was the request being dropped
+    // when another was in flight (see parental.c).
     //
-    // O teto de PG_LIMITE_SEG segura a intencao original: isto e um aviso do
-    // COMECO do filme. Se a resposta demorar mais do que isso, quem esta
-    // assistindo ja passou do ponto em que um aviso faz sentido, e ele nao
-    // entra mais.
+    // The PG_LIMITE_SEG ceiling keeps the original intent: this is a notice
+    // from the START of the movie. If the response takes longer than that, whoever
+    // is watching is already past the point where a notice makes sense, and it
+    // doesn't come in anymore.
     float tg = inicioImagem ? (float)(agora - inicioImagem) / 1000.0f : -1.0f;
-    // POR QUE ELE ABRIU, E POR QUE FECHOU. Issue #31 na segunda rodada: "I can
+    // WHY IT OPENED, AND WHY IT CLOSED. Issue #31 in the second round: "I can
     // sometimes see the advisory line for only a fraction of a second, and then
-    // it disappears". Com so o "[parental] -> N linhas" nao da para separar as
-    // tres causas — a guia nunca chegou, chegou e a janela ja tinha fechado, ou
-    // chegou, abriu e algo a derrubou antes dos sete segundos. Uma linha por
-    // abertura e uma por fechamento, nunca por quadro.
+    // it disappears". With only the "[parental] -> N linhas" you can't separate
+    // the three causes — the guide never arrived, arrived and the window had
+    // already closed, or arrived, opened and something knocked it down before
+    // the seven seconds. One line per opening and one per closing, never per
+    // frame.
     if (np > 0 && tg >= 0.0f && !pgDesde && tg < PG_LIMITE_SEG) {
       pgDesde = agora;
       printf("[pg] abriu: %d selos, %.1fs depois da imagem\n", np, tg);
       fflush(stdout);
     }
     if (np < 1 && pgDesde) {
-      // Caiu a zero COM O PAINEL NO AR. So parental_pedir zera nLinhas, e ele
-      // so zera quando o imdb pedido muda — ou seja, alguem trocou de titulo
-      // por baixo desta reproducao.
+      // Dropped to zero WITH THE PANEL ON SCREEN. Only parental_pedir zeroes
+      // nLinhas, and it only does so when the requested imdb changes — that is,
+      // someone switched titles underneath this playback.
       printf("[pg] derrubado: a guia zerou com o painel no ar (%.1fs de %.1f)\n",
              (float)(agora - pgDesde) / 1000.0f, PG_SEG_TOTAL);
       fflush(stdout);
@@ -2908,8 +2921,8 @@ void player_desenhar(Uint32 agora) {
       float lin = PG_LINHA_H, gap = PG_LINHA_GAP;
       float alt = np * lin + (np - 1) * gap;
       float y0 = PLR_PAD_Y;
-      // A barra so cresce depois que a primeira linha entrou, senao ela aparece
-      // sozinha apontando para o vazio.
+      // The bar only grows after the first line has entered, otherwise it appears
+      // alone pointing at nothing.
       float eB = anim_clamp((tg - 0.10f) / 0.34f, 0.0f, 1.0f);
       eB = 1.0f - (1.0f - eB) * (1.0f - eB);
       float fr, fg, fb;
@@ -2944,108 +2957,111 @@ void player_desenhar(Uint32 agora) {
   }
 
   float a = anim * entrada;
-  // O que NAO e barra nem tempo (titulo, meta, botoes, relogio, selos, veu de
-  // cima) segue `ac`: some na busca so com a barra (#128).
+  // What is NOT bar or time (title, meta, buttons, clock, badges, top veil)
+  // follows `ac`: disappears when seeking with only the bar (#128).
   float ac = a * cheio;
   if (ponteiroNoPlayer())
     ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, ponteiroAcordar, ponteiroPlayPause, 0, 0);
   desenharStatsPlayer();
-  // O botao de pular fica POR CIMA dos degrades e dos controles: desenhado
-  // antes deles, o veu de 400px do rodape o afogava assim que a barra subia —
-  // era o "aparece e some" do relato. Sem controles ele e a unica coisa na tela.
+  // The skip button goes ON TOP of the gradients and the controls: drawn
+  // before them, the footer's 400px veil drowned it as soon as the bar came
+  // up — that was the "appears and disappears" in the report. Without controls
+  // it is the only thing on screen.
   if (a <= 0.005f) {
-    // O chrome pode estar completamente recolhido enquanto a legenda ainda
-    // e conteudo do filme. Desenha-la antes do retorno preserva ASS/SRT/VTT
-    // durante a maior parte da reproducao, quando a barra nao esta na tela.
+    // The chrome may be completely collapsed while the subtitle is still movie
+    // content. Drawing it before the return preserves ASS/SRT/VTT during most
+    // of the playback, when the bar isn't on screen.
     desenharLegendaExterna();
     desenharAcoesEpisodio(); return;
   }   // tocando limpo
 
-  // Dois degrades, como no web: .player-controls-gradient-top (150px, 0.7 -> 0)
-  // e .player-controls-gradient-bottom (200px, 0 -> 0.8). O de baixo sustenta o
-  // titulo e a barra; o de cima existe porque os selos e a classificacao ficam
-  // no alto e sem ele sumiriam sobre cena clara. Ambos acompanham a animacao
-  // dos controles: fixos, deixariam sombra permanente em toda cena.
+  // Two gradients, as on the web: .player-controls-gradient-top (150px, 0.7 -> 0)
+  // and .player-controls-gradient-bottom (200px, 0 -> 0.8). The bottom one
+  // supports the title and the bar; the top one exists because the badges and
+  // the rating sit at the top and without it would vanish over a bright scene.
+  // Both follow the controls animation: fixed, they would leave a permanent
+  // shadow on every scene.
   GfxRect veu = { 0, NV_TELA_H - PLR_GRAD_BAIXO, NV_TELA_W, PLR_GRAD_BAIXO };
-  // GFX_VEU_BAIXO e nao GFX_VEU: aquele escurece tambem a ESQUERDA (feito para
-  // o hero da home) e deixava o canto superior esquerdo deste retangulo escuro
-  // com o direito transparente — a borda entre os dois lia como uma placa.
-  // Na busca so com a barra o veu de baixo fica mais leve: sustenta o tempo
-  // sem escurecer o rodape do video que a pessoa esta procurando.
+  // GFX_VEU_BAIXO and not GFX_VEU: that one also darkens the LEFT (made for
+  // the home hero) and left this rectangle's top left corner dark with the
+  // right one transparent — the edge between the two read as a plaque.
+  // When seeking with only the bar the bottom veil is lighter: it supports the
+  // time without darkening the footer of the video the person is looking for.
   gfx_rect(veu, 0, GFX_VEU_BAIXO, 0, 0, 0, 0.0f, 0, 0, 0, 0.86f * a * (0.5f + 0.5f * cheio));
   { GfxRect topo = { 0, 0, NV_TELA_W, PLR_GRAD_TOPO };
     gfx_rect(topo, 0, GFX_VEU_TOPO, 0, 0, 0, 0.0f, 0, 0, 0, 0.70f * ac); }
 
   /*
-   * Legenda e conteudo, enquanto o degrade e chrome do player. Ela precisa
-   * ficar acima dele: caso contrario um ASS amarelo ou vermelho recebe a
-   * opacidade preta dos controles e parece oliva/marrom nas capturas com a
-   * barra aberta. Mantemos esta chamada antes dos textos dos controles para
-   * que a legenda continue abaixo dos botoes quando o usuario os revela;
-   * quando o chrome some, o retorno acima ja desenhou a legenda sozinha.
+   * Subtitle is content, while the gradient is player chrome. It needs to
+   * stay above it: otherwise a yellow or red ASS gets the controls' black
+   * opacity and looks olive/brown in captures with the bar open. We keep this
+   * call before the controls' texts so that the subtitle stays below the
+   * buttons when the user reveals them; when the chrome disappears, the
+   * return above has already drawn the subtitle alone.
    */
   desenharLegendaExterna();
 
-  // O bloco inteiro desliza junto: titulo, barra e icones sao UM objeto que
-  // sobe. Animar cada linha por conta propria produz um escalonamento que o
-  // aparelho nao tem.
-  // O deslize acompanha as DUAS coisas: o OSD aparecendo/sumindo (`anim`) e a
-  // TELA abrindo (`entrada`). Antes so o primeiro entrava aqui, entao abrir o
-  // player era um fade seco — os controles nasciam no lugar final, so que
-  // transparentes. Com a abertura tambem deslizando, o bloco entra de baixo e a
-  // tela deixa de "piscar" para o estado final.
+  // The whole block slides together: title, bar and icons are ONE object that
+  // rises. Animating each line on its own produces a staggering that the
+  // device doesn't have.
+  // The slide follows BOTH things: the OSD appearing/disappearing (`anim`) and
+  // the SCREEN opening (`entrada`). Before, only the first entered here, so
+  // opening the player was a dry fade — the controls were born in their final
+  // place, only transparent. With the opening also sliding, the block enters
+  // from below and the screen stops "blinking" to the final state.
   //
-  // A curva da abertura e uma desaceleracao (1-(1-t)^3) e nao a mola crua: a
-  // mola passa do ponto e volta, e num bloco de 200px de altura esse repique le
-  // como tremida.
+  // The opening curve is a deceleration (1-(1-t)^3) and not the raw spring: the
+  // spring overshoots and comes back, and on a 200px-tall block that bounce
+  // reads as a shake.
   float eEnt  = 1.0f - (1.0f - entrada) * (1.0f - entrada) * (1.0f - entrada);
   float desce = (1.0f - anim) * PLR_DESLIZE
               + (1.0f - eEnt) * PLR_DESLIZE * 1.8f;
 
-  // Ancoragem de baixo para cima, na ordem da coluna .player-controls-bottom do
-  // web lida ao contrario: a fileira de botoes encosta na margem inferior, a
-  // barra fica 16px acima dela e a meta 12px acima da barra. A margem e
-  // --player-controls-y (48), nao a margem geral do app.
+  // Anchoring from bottom to top, in the order of the web's .player-controls-bottom
+  // column read backwards: the row of buttons sits against the bottom margin,
+  // the bar is 16px above it and the meta 12px above the bar. The margin is
+  // --player-controls-y (48), not the app's general margin.
   float yRowTopo = NV_TELA_H - PLR_PAD_Y - PLR_BTN_D + desce;
   float cyBotoes = yRowTopo + PLR_BTN_D * 0.5f;
   float yBarra   = yRowTopo - PLR_GAP_ROW - PLR_TIME_H
                  - PLR_TIME_GAP - PLR_TRILHO_H;
 
-  // --- barra de progresso ---
-  // A barra ocupa a largura util inteira, entre as margens do player. A
-  // bolinha na ponta indica a posicao de reproducao ou a posicao em foco.
-  // DE PONTA A PONTA: encosta nas duas bordas da tela. Com margem ela lia como
-  // um componente solto no meio do rodape; encostada, ela e a borda do video.
+  // --- progress bar ---
+  // The bar takes the whole usable width, between the player's margins. The
+  // dot at the tip indicates the playback position or the focused position.
+  // EDGE TO EDGE: it touches both screen edges. With a margin it read as a
+  // loose component in the middle of the footer; touching, it is the edge of
+  // the video.
   float bx = PLR_MARGEM, bw = NV_TELA_W - PLR_MARGEM * 2.0f;
-  // MARGEM DE SEGURANCA para o CONTEUDO (titulo, meta, botoes, relogio).
+  // SAFETY MARGIN for the CONTENT (title, meta, buttons, clock).
   //
-  // O trilho continua de ponta a ponta de proposito — encostado, ele le como a
-  // borda do video. O que nao pode encostar e o TEXTO: em x=0 ele cai na zona
-  // que a TV corta por overscan, e o dono viu o titulo e o tempo cortados nas
-  // duas beiradas. Sao dois papeis diferentes que estavam compartilhando o
-  // mesmo x so porque nasceram juntos.
+  // The track stays edge to edge on purpose — touching, it reads as the
+  // video's edge. What can't touch is the TEXT: at x=0 it falls in the zone
+  // the TV cuts off due to overscan, and the owner saw the title and the time
+  // cut off on both edges. They are two different roles that were sharing
+  // the same x only because they were born together.
   //
-  // 96 e a mesma margem lateral da pagina de titulo (NV_DETP_X, o
-  // --tv-safe-gutter-width do web), entao o player deixa de ser o unico lugar
-  // do app com uma regra propria de borda. Fica como constante local porque
-  // player.c nao inclui detail.h — e nao deve incluir so por um numero.
+  // 96 is the same side margin as the title page (NV_DETP_X, the web's
+  // --tv-safe-gutter-width), so the player stops being the only place in the
+  // app with its own edge rule. It stays as a local constant because
+  // player.c doesn't include detail.h — and shouldn't just for a number.
   float cx = bx;
   float cw = bw;
   float frac = ehCanal()
              ? fracCanal()
              : (duracaoSeg > 0.0f ? anim_clamp(posSeg / duracaoSeg, 0.0f, 1.0f) : 0.0f);
-  // Com foco o trilho engorda de 6 para 10 e clareia de 0.30 para 0.45, e ele
-  // cresce para BAIXO a partir da mesma linha de base — subir moveria tambem a
-  // meta e o titulo, que estao ancorados nela.
-  // O trilho cresce para BAIXO a partir da mesma linha de base — subir moveria
-  // tambem o titulo, que esta ancorado nela.
+  // With focus the track gets fatter from 6 to 10 and lighter from 0.30 to
+  // 0.45, and it grows DOWNWARD from the same baseline — going up would also
+  // move the meta and the title, which are anchored to it.
+  // The track grows DOWNWARD from the same baseline — going up would also
+  // move the title, which is anchored to it.
   float hTrilho = barraFoco ? PLR_TRILHO_H_FOCO : PLR_TRILHO_H;
   GfxRect trilho = { bx, yBarra, bw, hTrilho };
   float fr, fg, fb;
   corFocoPlayer(&fr, &fg, &fb);
   gfx_cor(trilho, PLR_TRILHO_R, 1, 1, 1, (barraFoco ? 0.45f : 0.30f) * a);
-  // A area clicavel da barra e mais alta que o trilho de 4-8 px: um fio desse
-  // tamanho nao se acerta com a mao no ar.
+  // The bar's clickable area is taller than the 4-8 px track: a thread that
+  // size can't be hit with a hand in the air.
   barraPtrX = bx; barraPtrW = bw;
   if (ponteiroNoPlayer() && a > 0.3f)
     ponteiro_alvo(bx, yBarra - 14.0f, bw, hTrilho + 28.0f, ponteiroBarra, ponteiroBuscar, 0, 0);
@@ -3055,21 +3071,22 @@ void player_desenhar(Uint32 agora) {
   float marcadorFrac = sobreBarra && !ehCanal()
                       ? anim_clamp((ponteiro_x()-bx)/bw,0,1) : frac;
   GfxRect andado = { bx, yBarra, bw * marcadorFrac, hTrilho };
-  // O buffer do pipeline, entre o andado e o fim: e o que mostra que o video
-  // esta a frente do relogio. Sem dado do pipeline o segmento nao existe —
-  // inventar "quase todo carregado" seria pior que a barra simples. No web ele
-  // e a MESMA cor do preenchimento a 0.35 (.player-progress-buffered).
+  // The pipeline buffer, between what has been played and the end: it shows
+  // that the video is ahead of the clock. Without pipeline data the segment
+  // doesn't exist — inventing "almost fully loaded" would be worse than the
+  // plain bar. On the web it is the SAME color as the fill at 0.35
+  // (.player-progress-buffered).
   { float bufFrac = (!ehCanal() && duracaoSeg > 0.0f) ? anim_clamp(video_buffer_fim() / duracaoSeg, 0.0f, 1.0f) : 0.0f;
     if (bufFrac > marcadorFrac + 0.004f) {
       GfxRect buf = { bx + bw * marcadorFrac, yBarra, bw * (bufFrac - marcadorFrac), hTrilho };
       gfx_cor(buf, PLR_TRILHO_R, PLR_FILL_C, PLR_FILL_C, PLR_FILL_C, 0.35f * a);
     } }
-  // Meio pixel ja conta: com o teste em 1.0 o inicio do filme nao desenhava
-  // nada, e a barra parecia so comecar a andar depois de um tempo.
+  // Half a pixel already counts: with the test at 1.0 the start of the movie
+  // drew nothing, and the bar seemed to only start moving after a while.
   if (andado.w > 0.5f)
     gfx_cor(andado, PLR_TRILHO_R, fr, fg, fb, a);
-  // Disco claro e miolo de acento: o marcador precisa continuar distinto do
-  // preenchimento da barra na TV, mesmo quando ambos usam a mesma cor viva.
+  // Light disc and accent core: the marker needs to remain distinct from the
+  // bar's fill on the TV, even when both use the same live color.
   {
     float mx=bx+bw*marcadorFrac, my=yBarra+hTrilho*.5f;
     float d=(barraFoco || scrubbing || sobreBarra) ? 36.0f : 28.0f;
@@ -3082,13 +3099,13 @@ void player_desenhar(Uint32 agora) {
             .5f,fr,fg,fb,a);
   }
 
-  // Filme: somente nome. Serie: nome seguido de T/E e titulo do episodio.
-  // O arquivo e o provedor pertencem a folha de fontes, nao ao transporte.
+  // Movie: name only. Series: name followed by S/E and the episode title.
+  // The file and the provider belong to the sources sheet, not the transport.
   float yMetaBase = yBarra - PLR_GAP_BARRA;
   if (ehCanal()) {
-    // Canal: no lugar do "T/E · episodio" vai a programacao — o que esta no
-    // ar e o que vem depois, que e a parte do guia que interessa enquanto
-    // toca. A mesma informacao que o overlay abre com BAIXO.
+    // Channel: in place of the "S/E · episode" goes the schedule — what is on
+    // air and what comes next, which is the part of the guide that matters
+    // while it plays. The same information the overlay opens with DOWN.
     char l1[300], l2[300];
     linhasCanal(l1, sizeof l1, l2, sizeof l2);
     { TxtLinha le = txt_linha_corta(TXT_PLR_CORPO, l1, 218,220,224,255, cw*.67f);
@@ -3108,8 +3125,8 @@ void player_desenhar(Uint32 agora) {
     yMetaBase-=6;
   }
 
-  // No Enhanced webOS o logo ocupa o lugar do titulo quando existe; o nome em
-  // texto e a reserva durante o carregamento ou para filmes sem key art.
+  // On Enhanced webOS the logo takes the title's place when it exists; the
+  // name in text is the fallback during loading or for movies with no key art.
   { const char *marca = c ? artehero_logo_sessao(c) : NULL;
     GLuint logo = marca ? tex_obter_larg_qualquer(marca, 480) : 0;
     if (logo) {
@@ -3126,8 +3143,8 @@ void player_desenhar(Uint32 agora) {
       txt_desenhar_alpha(lt, cx, yMetaBase - (float)lt.h, ac);
     } }
 
-  // O webOS Enhanced divide o transporte em pilulas no rodape e icones
-  // discretos acima, alinhados a direita do titulo.
+  // Enhanced webOS splits the transport into pills in the footer and discreet
+  // icons above, aligned to the right of the title.
   {
     int vis[PLR_NBTNS], n = controlesVisiveis(vis), inicioRapido = n;
     float px = cx, qx, qy = yMetaBase - 50.0f;
@@ -3186,8 +3203,8 @@ void player_desenhar(Uint32 agora) {
     }
   }
 
-  // Os dois tempos ficam abaixo da barra no webOS; o restante tem sinal
-  // negativo. Ao vivo so mostra o estado, porque nao ha duracao de arquivo.
+  // The two times sit below the bar on webOS; the rest has a negative sign.
+  // Live only shows the state, because there is no file duration.
   {
     char dec[24], rest[24];
     if (ehCanal()) {
@@ -3206,8 +3223,8 @@ void player_desenhar(Uint32 agora) {
     }
   }
 
-  // A imagem acompanha o arrasto e permanece por um momento depois do ultimo
-  // toque ou depois de o ponteiro sair do trilho.
+  // The image follows the drag and stays for a moment after the last touch or
+  // after the pointer leaves the track.
   if ((scrubbing || sobreBarra || (Sint32)(previaAte - agora) > 0) && !ehCanal()) {
     GLuint imagem=0; double instante=0;
     if (scrubbing || sobreBarra) {
@@ -3218,10 +3235,10 @@ void player_desenhar(Uint32 agora) {
                    ? anim_clamp(previaSeg / duracaoSeg, 0.0f, 1.0f) : 0.0f;
     int previaReal=seekr_previa(duracaoSeg*alvoFrac,&imagem,&instante);
 #ifdef __APPLE__
-    // O Mac nao tem o pipeline de video do webOS. So ao interagir com a barra,
-    // usar a duracao do catalogo para tentar a miniatura real do Seekr. Se ela
-    // ainda nao chegou (ou nao existe), mostrar a arte do titulo como amostra
-    // VISUAL do layout; nunca confundi-la com um frame obtido do Seekr.
+    // The Mac has no webOS video pipeline. Only when interacting with the bar,
+    // use the catalog duration to try the real Seekr thumbnail. If it hasn't
+    // arrived yet (or doesn't exist), show the title art as a VISUAL sample of
+    // the layout; never confuse it with a frame obtained from Seekr.
     const char *artePrevia=NULL;
     if (!comVideo && c && duracaoDeMeta(c->meta)>1.0f) {
       seekr_duracao(duracaoSeg);
@@ -3234,9 +3251,10 @@ void player_desenhar(Uint32 agora) {
     }
 #endif
     if (previaReal || imagem) {
-      // Preview compacto, com moldura fina, ponta no instante escolhido e horario
-      // separado da barra. Perto das bordas o cartao recua, mas a ponta segue
-      // o marcador para nao fingir que a imagem pertence a outro instante.
+      // Compact preview, with a thin frame, tip at the chosen instant and time
+      // separate from the bar. Near the edges the card pulls back, but the tip
+      // follows the marker so as not to pretend the image belongs to another
+      // instant.
       const float w=384.0f, h=216.0f;
       float alvoX=bx+bw*alvoFrac;
       float px=anim_clamp(alvoX-w*.5f,PLR_MARGEM,NV_TELA_W-PLR_MARGEM-w);
@@ -3276,10 +3294,11 @@ void player_desenhar(Uint32 agora) {
     }
   }
 
-  // Selos de formato no alto a direita. Vem do FLUXO, nao de constante: os
-  // dois estavam fixos e anunciavam Dolby Vision em arquivo HDR10 e Atmos em
-  // faixa estereo. Selo que mente e pior que selo ausente, porque e nele que o
-  // dono confia para saber se pegou a versao boa.
+  // Format badges at the top right. They come from the STREAM, not from a
+  // constant: both were fixed and advertised Dolby Vision on an HDR10 file and
+  // Atmos on a stereo track. A badge that lies is worse than a missing badge,
+  // because it is what the owner trusts to know whether they got the good
+  // version.
   if (!statsVisivel) {
     const char *selos[3];
     int nSelos = 0;
@@ -3287,22 +3306,22 @@ void player_desenhar(Uint32 agora) {
     if (video_largura() >= 3840)      snprintf(res, sizeof res, "4K");
     else if (video_largura() >= 1920) snprintf(res, sizeof res, "HD");
     if (res[0]) selos[nSelos++] = res;
-    // MEDIDO nesta TV, linha do proprio log durante a reproducao de um MKV que
-    // o addon anunciava como Dolby Vision:
+    // MEASURED on this TV, line from the log itself during playback of an MKV
+    // that the addon advertised as Dolby Vision:
     //   [video] HDR do pipeline: HDR10 (fonte afirmava DV=1)
-    // Era exatamente esse o caso em que o selo mentia.
+    // This was exactly the case where the badge lied.
     //
-    // "Dolby Vision" so quando o PIPELINE devolveu DolbyVision no videoInfo —
-    // video_tem_dolby_vision nao le mais a afirmacao do addon. Esta MEDIDO que
-    // nesta TV um MKV anunciado como DV volta HDR10; o selo dizia Dolby Vision
-    // por cima de um fluxo HDR10, e o dono confia nele justamente para saber se
-    // pegou a versao boa. Quando o pipeline diz HDR10, o selo diz HDR10 — calar
-    // seria esconder metade da resposta.
+    // "Dolby Vision" only when the PIPELINE returned DolbyVision in videoInfo —
+    // video_tem_dolby_vision no longer reads the addon's claim. It is MEASURED
+    // that on this TV an MKV advertised as DV comes back HDR10; the badge said
+    // Dolby Vision over an HDR10 stream, and the owner trusts it precisely to
+    // know whether they got the good version. When the pipeline says HDR10, the
+    // badge says HDR10 — staying silent would hide half of the answer.
     if (video_tem_dolby_vision())                  selos[nSelos++] = "Dolby Vision";
     else if (!strcasecmp(video_hdr(), "HDR10"))    selos[nSelos++] = "HDR10";
 #ifdef __EMSCRIPTEN__
     else {
-      // AVPlay nao confirma HDR ativo. Identifica apenas a fonte selecionada.
+      // AVPlay doesn't confirm active HDR. It only identifies the selected source.
       const Stream *fonte = stream_item(stream_atual());
       const char *hdr = fonte ? badges_fonte_hdr(fonte->badges) : NULL;
       if (hdr) selos[nSelos++] = hdr;
@@ -3310,12 +3329,12 @@ void player_desenhar(Uint32 agora) {
 #endif
     if (video_tem_atmos())        selos[nSelos++] = "Dolby Atmos";
 
-    // RELOGIO e "Termina as", que sao o que o web poe neste canto
-    // (.player-controls-top, playerScreen.js:5846). Os selos de qualidade sao
-    // acrescimo do port e passam a ficar ABAIXO deles, nao no lugar.
+    // CLOCK and "Ends at", which is what the web puts in this corner
+    // (.player-controls-top, playerScreen.js:5846). The quality badges are an
+    // addition of the port and now go BELOW them, not in their place.
     //
-    //   .player-clock    26/600 branco 96%
-    //   .player-ends-at  20/400 branco 78%, logo abaixo
+    //   .player-clock    26/600 white 96%
+    //   .player-ends-at  20/400 white 78%, right below
     float yRel = PLR_PAD_Y + desce;
     {
       time_t agoraT = time(NULL);
@@ -3328,10 +3347,10 @@ void player_desenhar(Uint32 agora) {
         struct tm lf; char h2[8];
         localtime_r(&t2, &lf);
         strftime(h2, sizeof h2, "%H:%M", &lf);
-        // i18n NO FORMATO: frase montada nao casa com chave. Escapou da
-        // primeira varredura do issue #12 porque o "a" com crase esta escrito
-        // como \xc3\xa0 e o literal esta partido em dois — a busca por palavra
-        // acentuada nao encontrava nenhum dos dois pedacos.
+        // i18n IN THE FORMAT: an assembled phrase doesn't match a key. It escaped the
+        // first sweep of issue #12 because the "a" with a grave accent is written
+        // as \xc3\xa0 and the literal is split in two — the search for an accented
+        // word found neither of the two pieces.
         snprintf(fim, sizeof fim, i18n("Termina \xc3\xa0" "s %s"), h2); }
       TxtLinha lh = txt_linha(TXT_PG_RELOGIO, hora, 255, 255, 255, 255);
       TxtLinha lf = txt_linha(TXT_PG_FIM, fim, 255, 255, 255, 255);
@@ -3343,16 +3362,17 @@ void player_desenhar(Uint32 agora) {
 
     { float sy = yRel + 16.0f;
       int i;
-      // ENTRADA ESCALONADA. Estes selos ja apareciam um a um, mas por acidente:
-      // o rasterizador de texto faz no maximo TXT_POR_QUADRO linhas por quadro
-      // (text.c:40, e ha razao medida para isso), entao o terceiro selo chegava
-      // dois quadros depois do primeiro. Lido na TV isso e um defeito — "vai
-      // aparecendo e mostrando um por um", nas palavras do dono.
+      // STAGGERED ENTRY. These badges already appeared one by one, but by accident:
+      // the text rasterizer does at most TXT_POR_QUADRO lines per frame
+      // (text.c:40, and there is a measured reason for that), so the third badge
+      // arrived two frames after the first. Read on the TV this is a defect —
+      // "vai aparecendo e mostrando um por um" (it keeps appearing and showing
+      // one by one), in the owner's words.
       //
-      // A correcao nao e apressar o rasterizador: e ASSUMIR o escalonamento e
-      // dar a ele uma curva. Cada selo entra 90 ms depois do anterior, subindo
-      // 10px e ganhando opacidade. O que era artefato vira cadencia, e o atraso
-      // do raster fica escondido dentro da propria animacao.
+      // The fix is not to rush the rasterizer: it is to EMBRACE the staggering
+      // and give it a curve. Each badge enters 90 ms after the previous one,
+      // rising 10px and gaining opacity. What was an artifact becomes cadence,
+      // and the raster delay is hidden inside the animation itself.
       float t0 = (float)(agora - ultimoInput) / 1000.0f;
       for (i = 0; i < nSelos; i++) {
         float ts = anim_clamp((t0 - i * 0.09f) / 0.26f, 0.0f, 1.0f);
@@ -3365,15 +3385,16 @@ void player_desenhar(Uint32 agora) {
       } }
   }
 
-  // POR CIMA DE TUDO: o painel de pos-reproducao e o mais recente na tela.
-  // Ancorado pela MESMA base do painel de pausa, para nao cair sobre a barra.
+  // ON TOP OF EVERYTHING: the post-playback panel is the most recent on screen.
+  // Anchored by the SAME base as the pause panel, so it doesn't fall on the bar.
 
-  // O BOTAO DE PULAR TAMBEM COM OS CONTROLES EM PE. Ate aqui ele so era
-  // desenhado no ramo "tocando limpo" (a <= 0.005, acima) — com os controles na
-  // tela ele sumia, mas CONTINUAVA COM O FOCO: qualquer seta dentro da abertura
-  // sobe os controles com skipFoco = 1, e o OK seguinte pulava a abertura sem
-  // botao nenhum a vista. Visto na C9 em 22/09 (S1E2 de Imperfect Women: o OK
-  // que devia pausar deu "seek para 149s", o fim da abertura). A posicao ja
-  // acompanha `anim` (sobe acima dos controles), era so a chamada que faltava.
+  // THE SKIP BUTTON ALSO WITH THE CONTROLS UP. Until now it was only drawn in
+  // the "clean playback" branch (a <= 0.005, above) — with the controls on
+  // screen it disappeared, but KEPT THE FOCUS: any arrow inside the opening
+  // raises the controls with skipFoco = 1, and the next OK skipped the opening
+  // with no button in sight. Seen on the C9 on 22/09 (S1E2 of Imperfect Women:
+  // the OK that should pause gave "seek para 149s", the end of the opening).
+  // The position already follows `anim` (rises above the controls), only the
+  // call was missing.
   desenharAcoesEpisodio();
 }

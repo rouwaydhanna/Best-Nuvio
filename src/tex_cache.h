@@ -1,212 +1,218 @@
-// Cache de texturas com decode FORA da thread de desenho.
+// Texture cache with decoding OFF the draw thread.
 //
-// Por que thread: decode medido no aparelho custa ~30ms por imagem. A 60fps o
-// quadro inteiro tem 16,6ms — decodificar em linha significa perder 2 quadros
-// por card que entra na tela. A thread decodifica para memoria; a thread de
-// desenho so faz o upload GL (que precisa do contexto e e barato).
+// Why a thread: decoding measured on the device costs ~30ms per image. At 60fps
+// the whole frame is 16,6ms — decoding inline means losing 2 frames for each
+// card that enters the screen. The thread decodes into memory; the draw thread
+// only does the GL upload (which needs the context and is cheap).
 //
-// Politica: LRU com teto de itens. Sem teto, percorrer o catalogo inteiro
-// estoura a memoria do app — a TV tem orcamento apertado e ja vimos o web app
-// em 266MB.
+// Policy: LRU with an item ceiling. Without a ceiling, walking the whole
+// catalog blows the app's memory — the TV has a tight budget and we have already
+// seen the web app at 266MB.
 #ifndef NV_TEX_CACHE_H
 #define NV_TEX_CACHE_H
 #include "gl_compat.h"
 
 int  tex_iniciar(int max_itens);
 
-// Pasta onde as imagens vindas de URL sao guardadas em disco. Sem ela,
-// tex_obter com http(s) simplesmente nao carrega — o app nao quebra, so fica
-// sem arte.
+// Folder where images coming from URLs are stored on disk. Without it,
+// tex_obter with http(s) simply does not load — the app does not break, it just
+// stays without art.
 void tex_cache_dir(const char *dir);
-/* Marca a variante que a política de decode realmente pedirá para esta
- * largura de layout (inclui escala/qualidade e o corte small do Metahub). */
+/* Marks the variant that the decode policy will actually request for this
+ * layout width (includes scale/quality and Metahub's small cut). */
 void tex_cache_marcar_larg(int grupo, const char *url, float largLayout,
                            int essencial, int emUso);
 void tex_encerrar(void);
 
-// Devolve a textura se ja estiver pronta; senao 0 e enfileira o decode.
-// Nunca bloqueia a thread de desenho.
+// Returns the texture if it is already ready; otherwise 0 and enqueues the
+// decode. Never blocks the draw thread.
 GLuint tex_obter(const char *caminho);
-// Mesma coisa, com teto de 1920: para a arte que ocupa a tela inteira (hero da
-// home, backdrop do detalhe, arte do player). Com o teto comum de 960 essas
-// tres eram decodificadas com metade da resolucao e ampliadas na tela.
+// Same thing, with a 1920 ceiling: for art that takes up the whole screen (home
+// hero, detail backdrop, player art). With the common ceiling of 960 those three
+// were decoded at half resolution and scaled up on screen.
 GLuint tex_obter_hero(const char *caminho);
 
-// Escala entre o pixel do BUFFER e o pixel de layout (1 na TV, 2 no Mac
-// retina). Definir uma vez no arranque, junto com a do texto.
+// Scale between the BUFFER pixel and the layout pixel (1 on the TV, 2 on the
+// retina Mac). Set once at startup, together with the text one.
 void tex_escala(float e);
 
-// QUALIDADE DA IMAGEM: 0 baixa, 1 padrão, 2 alta. Vem da tela de Ajustes.
+// IMAGE QUALITY: 0 low, 1 default, 2 high. Comes from the Settings screen.
 //
-// Muda o TETO DE DECODIFICAÇÃO de cada pedido — quanto pixel de origem a arte
-// carrega para o mesmo desenho — e o teto da arte de tela cheia. Vale para o
-// que entrar daqui para frente; o que já está decodificado continua como está.
+// Changes the DECODE CEILING of each request — how many source pixels the art
+// carries for the same drawing — and the full-screen art ceiling. It applies to
+// what comes in from now on; what is already decoded stays as it is.
 void tex_qualidade(int nivel);
-// Reduz uma superficie por media de area para lw x lh, em ABGR8888. Publica
-// para tests/reduzir.c; o decode usa a mesma funcao.
+// Shrinks a surface by area average to lw x lh, in ABGR8888. Public for
+// tests/reduzir.c; the decode uses the same function.
 struct SDL_Surface *tex_reduzir(struct SDL_Surface *src, int lw, int lh);
 
-// Como tex_obter, mas dizendo COM QUE LARGURA a arte vai ser desenhada, em
-// pixels de layout. O teto de decodificacao sai dai, em vez do padrao unico de
-// 640 — que foi dimensionado pela maior arte de card e cobrava o mesmo preco de
-// um poster de 212. Ver a nota em tex_cache.c: e a diferenca entre caber ~40
-// texturas no orcamento e caber ~230.
+// Like tex_obter, but saying WHAT WIDTH the art will be drawn at, in layout
+// pixels. The decode ceiling comes from there, instead of the single default of
+// 640 — which was sized for the largest card art and charged the same price as
+// for a 212 poster. See the note in tex_cache.c: it is the difference between
+// fitting ~40 textures in the budget and fitting ~230.
 //
-// Prefira esta a tex_obter em qualquer arte de lista: e onde o cache estoura.
+// Prefer this over tex_obter for any list art: it is where the cache blows up.
 GLuint tex_obter_larg(const char *caminho, float largLayout);
-// Entrega a textura menor ja existente enquanto a maior e reprocessada.
+// Delivers the smaller texture that already exists while the bigger one is
+// reprocessed.
 GLuint tex_obter_larg_qualquer(const char *caminho, float largLayout);
 
-// Como tex_obter_larg, para arte QUE SO VALE POR UM INSTANTE: o quadro de uma
-// sequencia animada, que a tela mostra por 67 ms e troca. O cache a despeja
-// antes de qualquer cartaz assim que ela sai da tela — senao noventa quadros
-// por volta varrem do cache as fileiras que a pessoa ainda vai rever. Ver a
-// nota em despejar(), tex_cache.c.
+// Like tex_obter_larg, for art THAT IS ONLY WORTH AN INSTANT: the frame of an
+// animated sequence, which the screen shows for 67 ms and swaps. The cache
+// evicts it before any poster as soon as it leaves the screen — otherwise
+// ninety frames per lap sweep out of the cache the rows the person is still
+// going to revisit. See the note in despejar(), tex_cache.c.
 GLuint tex_obter_passageira(const char *caminho, float largLayout);
 
-// Caminho do ARQUIVO local de uma URL, ou NULL enquanto ele nao chegou. Um
-// caminho que ja e local volta como veio. Nunca bloqueia: quando o arquivo
-// ainda nao esta no cache de disco, pede o download pela MESMA fila de rede das
-// imagens e devolve NULL — chamar de novo no quadro seguinte e o esperado.
+// Path of a URL's local FILE, or NULL while it has not arrived. A path that is
+// already local comes back as it came. Never blocks: when the file is not yet
+// in the disk cache, it requests the download through the SAME network queue as
+// the images and returns NULL — calling again on the next frame is expected.
 //
-// Existe para o GIF de foco das colecoes (#29): gif_textura() precisa do
-// ARQUIVO para montar o blob que a <img> anima, e nao de uma textura. tex_obter
-// nao serve porque devolve UM quadro decodificado e nenhum caminho de volta.
+// It exists for the collections' focus GIF (#29): gif_textura() needs the FILE
+// to build the blob that the <img> animates, and not a texture. tex_obter does
+// not fit because it returns ONE decoded frame and no way back.
 //
-// Devolve ponteiro para buffer ESTATICO: use antes da proxima chamada, e so da
-// thread de desenho.
+// Returns a pointer to a STATIC buffer: use it before the next call, and only
+// from the draw thread.
 const char *tex_arquivo(const char *url);
 
-// Os 4 PRIMEIROS BYTES do que a rede entregou para `caminho` (1), ou 0 quando
-// o item nao existe ou ainda nao baixou. Nao pede nada. Existe para o cartaz
-// de colecao (#141): decidir se a CAPA e um GIF animavel e dizer no log em
-// que formato um "GIF" chegou. No Tizen so GIF vira arquivo; o resto vive na
-// memoria do item e some no decode, e esta e a unica testemunha que sobra.
+// The FIRST 4 BYTES of what the network delivered for `caminho` (1), or 0 when
+// the item does not exist or has not downloaded yet. Requests nothing. It
+// exists for the collection poster (#141): to decide whether the COVER is an
+// animatable GIF and to say in the log what format a "GIF" arrived in. On Tizen
+// only GIF becomes a file; the rest lives in the item's memory and vanishes at
+// decode, and this is the only witness left.
 int tex_magica(const char *caminho, unsigned char magica[4]);
 
-// Proporcao (w/h) da textura ja carregada; 0 se ainda nao esta pronta.
-// Necessaria para o "cover" do shader — sem ela a arte estica.
+// Aspect ratio (w/h) of the already-loaded texture; 0 if it is not ready yet.
+// Needed for the shader's "cover" — without it the art stretches.
 float tex_aspecto(const char *caminho);
-// Largura da IMAGEM DE ORIGEM (o arquivo, antes de reduzir), 0 se desconhecida
-// ou ainda nao decodificada. Serve para recusar uma arte pequena demais para o
-// lugar (still de episodio de 400 px esticado no destaque, #85).
+// Width of the SOURCE IMAGE (the file, before shrinking), 0 if unknown or not
+// yet decoded. Used to refuse art that is too small for the place (a 400 px
+// episode still stretched in the hero, #85).
 int   tex_largura_fonte(const char *caminho);
 
-// ESTA ARTE JA FALHOU? 1 quando o cache tentou e nao conseguiu (404, corpo
-// vazio, formato que nenhum leitor aceita).
+// HAS THIS ART ALREADY FAILED? 1 when the cache tried and did not succeed (404,
+// empty body, a format no reader accepts).
 //
-// Existe para quem tem UMA RESERVA e precisa decidir entre esperar e trocar: o
-// still do episodio nao existe para toda serie, e o destaque tem de cair na
-// arte do titulo em vez de ficar cinza. Sem isto, "ainda carregando" e "nunca
-// vai vir" sao o mesmo 0 devolvido por tex_obter_*.
+// It exists for whoever has A FALLBACK and needs to decide between waiting and
+// switching: the episode still does not exist for every series, and the hero has
+// to fall back to the title's art instead of staying gray. Without this,
+// "still loading" and "will never come" are the same 0 returned by tex_obter_*.
 int tex_falhou(const char *caminho);
 
-// 1 quando a arte e uma marca ESCURA E ACROMATICA — o caso do logo preto — e
-// portanto deve ser desenhada tingida (GFX_MARCA) em vez de com as cores dela.
+// 1 when the art is a DARK AND ACHROMATIC mark — the black logo case — and so
+// must be drawn tinted (GFX_MARCA) instead of with its own colors.
 //
-// Existe por causa do LOGO DO TITULO. O TMDB serve a mesma marca em versao
-// clara e escura e NAO diz qual e qual: nao ha campo para isso, e o ranking do
-// proprio app web ordena so por idioma e nota. Quando cai a escura, ela some
-// sobre o backdrop escuro.
+// It exists because of the TITLE LOGO. TMDB serves the same mark in a light and
+// a dark version and does NOT say which is which: there is no field for that,
+// and the web app's own ranking sorts only by language and rating. When the
+// dark one comes up, it disappears against the dark backdrop.
 //
-// SAO DUAS CONDICOES, e a segunda importa tanto quanto a primeira: escura o
-// bastante (luminancia) E sem cor propria (croma). So a luminancia tingiria de
-// branco tambem um logo de marca vermelho-escuro, que e cor deliberada e nao a
-// variante errada — trocaria um defeito por outro. Ambas medidas uma unica vez,
-// na thread de decode, amostrando 1/16 dos pixels opacos.
+// THERE ARE TWO CONDITIONS, and the second matters as much as the first: dark
+// enough (luminance) AND without a color of its own (chroma). Luminance alone
+// would also tint white a dark-red brand logo, which is a deliberate color and
+// not the wrong variant — it would trade one defect for another. Both measured
+// a single time, on the decode thread, sampling 1/16 of the opaque pixels.
 //
-// Responde 0 enquanto a textura nao carregou: nao tingir e o padrao seguro.
+// Answers 0 while the texture has not loaded: not tinting is the safe default.
 int  tex_marca_escura(const char *caminho);
 
-// O logo e de UM TOM SO (marca de uma cor, sem nada dentro)? 1 sim, 0 nao
-// (varios tons: azulejo claro com a marca escura, logo colorido com
-// detalhe), -1 enquanto nao carregou. So o de tom unico pode ser tingido pela
-// forma do alfa (GFX_MARCA) sem virar um bloco chapado.
+// Is the logo of A SINGLE TONE (a one-color mark, with nothing inside)? 1 yes, 0
+// no (several tones: light tile with the dark mark, colored logo with detail),
+// -1 while it has not loaded. Only the single-tone one can be tinted by the
+// alpha shape (GFX_MARCA) without becoming a flat block.
 #define NV_LOGO_TOM_UNICO_DESVIO 28
 int  tex_logo_tom_unico(const char *caminho);
 
-// Identificador estável derivado do caminho, usado apenas no trace de uma
-// sessão. Não imprime nem armazena a URL original.
+// Stable identifier derived from the path, used only in a session's trace. It
+// neither prints nor stores the original URL.
 unsigned long tex_hash_public(const char *caminho);
 
-// A COR DE FUNDO da arte — a media da borda, quando a borda e opaca (logo com
-// fundo proprio, como o quadrado cinza do Disney+). Devolve 1 com a cor; 2
-// quando a borda e transparente (logo recortado: nao ha fundo, quem desenha
-// usa o proprio azulejo); 0 enquanto a textura nao carregou. Para o guia
-// pintar o cartao em foco com a cor por tras do logo do canal.
+// The art's BACKGROUND COLOR — the border average, when the border is opaque
+// (a logo with its own background, like Disney+'s gray square). Returns 1 with
+// the color; 2 when the border is transparent (cut-out logo: there is no
+// background, whoever draws uses its own tile); 0 while the texture has not
+// loaded. For the guide to paint the focused card with the color behind the
+// channel's logo.
 int  tex_cor_fundo(const char *caminho, float *r, float *g, float *b);
-// Luminancia media dos pixels opacos, 0..255; -1 enquanto nao carregou. E a
-// mesma medida de tex_marca_escura, exposta crua: o guia a usa para escolher
-// um azulejo ESCURO sob logo claro (o Paramount+ branco sumia no claro).
+// Average luminance of the opaque pixels, 0..255; -1 while not loaded. It is
+// the same measurement as tex_marca_escura, exposed raw: the guide uses it to
+// pick a DARK tile under a light logo (the white Paramount+ vanished on the
+// light one).
 int  tex_luminancia(const char *caminho);
 
-// Chamar uma vez por quadro, na thread de desenho: sobe para a GPU o que a
-// thread de decode terminou. Devolve quantas subiu.
+// Call once per frame, on the draw thread: uploads to the GPU what the decode
+// thread finished. Returns how many it uploaded.
 int tex_bombear(int max_por_quadro);
 
-// Telemetria de quadro do cache: quantas buscas por caminho e quanto custaram.
-// acharIndice era LINEAR sobre 192 slots e cada card da lista chama 2-3 vezes
-// por quadro; estes numeros dizem se isso pesa de verdade ou nao.
-// QUANTO O QUADRO GASTOU SUBINDO PIXEL PARA A GPU, e nao so quanto tempo o
-// bombeamento levou. Uma unica arte de heroi e 1920x1080x4 = 8 MB num
-// glTexImage2D so; saber que `bomb` custou 90 ms sem saber se foi UMA textura
-// grande ou trinta pequenas leva a consertos diferentes. Zerados por quadro
-// por quem mede (main.c).
+// Cache frame telemetry: how many lookups by path and how much they cost.
+// acharIndice was LINEAR over 192 slots and each list card calls it 2-3 times
+// per frame; these numbers say whether that really weighs or not.
+// HOW MUCH THE FRAME SPENT UPLOADING PIXELS TO THE GPU, and not just how long
+// the pumping took. A single hero art is 1920x1080x4 = 8 MB in one
+// glTexImage2D; knowing that `bomb` cost 90 ms without knowing whether it was
+// ONE big texture or thirty small ones leads to different fixes. Zeroed per
+// frame by whoever measures (main.c).
 extern int    tex_upl_n;
 extern long   tex_upl_bytes;
 extern int    tex_n_busca;
 extern double tex_ms_busca;
 void tex_novo_quadro(void);
 
-// `quentes` e o que foi desenhado neste quadro ou no anterior — o conjunto
-// que a tela precisa. Se ele passa do orcamento, o cache nao tem como parar de
-// despejar, e o numero diz isso antes de qualquer hipotese.
+// `quentes` is what was drawn in this frame or the previous one — the set the
+// screen needs. If it goes past the budget, the cache has no way to stop
+// evicting, and the number says so before any hypothesis.
 void tex_estatisticas(int *itens, int *pendentes, long *bytes,
                       int *quentes, long *bytesQuentes);
-// Despejos de TEXTURA desde a ultima zerada (quem mede zera), e quantos deles
-// levaram arte que estava na tela. O `despejos=` do relatorio de FPS conta o
-// cache de TEXTO, e por muito tempo foi lido como se fosse este.
+// TEXTURE evictions since the last reset (whoever measures resets), and how
+// many of them took art that was on screen. The FPS report's `despejos=` counts
+// the TEXT cache, and for a long time it was read as if it were this one.
 extern int tex_despejos;
 extern int tex_despejos_quentes;
-// Os mesmos, acumulados desde o arranque (ninguem zera): para a tela de Ajustes.
+// The same, accumulated since startup (nobody resets): for the Settings screen.
 extern long tex_despejos_total;
 extern long tex_despejos_quentes_total;
 
-// O orcamento decidido no arranque (ver orcamentoMB em tex_cache.c): MB, a RAM
-// total lida (0 sem /proc), como foi decidido (0 = pela RAM, 1 = cravado na
-// build, 2 = NUVIO_TEX_MB) e quantos slots o cache tem.
+// The budget decided at startup (see orcamentoMB in tex_cache.c): MB, the total
+// RAM read (0 without /proc), how it was decided (0 = by RAM, 1 = fixed in the
+// build, 2 = NUVIO_TEX_MB) and how many slots the cache has.
 void tex_orcamento_info(int *mb, long *memTotal, int *fixo, int *slots);
-// Fios que participam do caminho de artes. O diagnostico mostra estes
-// limites reais do build, em vez de pedir que a pessoa configure threads.
+// Threads that take part in the art path. The diagnostic shows these real
+// limits of the build, instead of asking the person to configure threads.
 void tex_threads_info(int *usadas, int *disponiveis);
-// Teto escolhido em Ajustes, em MB, aplicado ao vivo e travado pelo que a RAM
-// da TV suporta; 0 volta ao automatico. `fixo` passa a 3 quando esta em vigor.
+// Ceiling chosen in Settings, in MB, applied live and capped by what the TV's
+// RAM supports; 0 goes back to automatic. `fixo` becomes 3 when it is in effect.
 void tex_definir_orcamento_mb(int mb);
-// O valor que "Automatico" significa: o perfil aprovado pelo diagnostico, ou
-// o padrao do aparelho com 0. Travado pelo teto da RAM; nao passa por cima de
-// Ajustes, de NV_TEX_MB_FIXO nem de NUVIO_TEX_MB.
+// The value that "Automatico" means: the profile approved by the diagnostic, or
+// the device default with 0. Capped by the RAM ceiling; it does not override
+// Settings, NV_TEX_MB_FIXO or NUVIO_TEX_MB.
 void tex_definir_orcamento_auto_mb(int mb);
-// PARAMETROS DO PERFIL QUE MUDAM AO VIVO, sem reiniciar (ver perfiltv.h):
-// quantos fios de rede de arte ficam ativos (1..criados; o excedente espera)
-// e o teto de decodificacao do heroi (0 = so a regra de qualidade). O teto do
-// heroi vale para o que for decodificado daqui em diante.
+// PROFILE PARAMETERS THAT CHANGE LIVE, without restarting (see perfiltv.h):
+// how many art network threads stay active (1..created; the excess waits) and
+// the hero decode ceiling (0 = only the quality rule). The hero ceiling applies
+// to what is decoded from here on.
 void tex_definir_fios_rede(int n);
 int  tex_fios_rede(void);
 void tex_definir_teto_heroi(int larg);
-// Efetivo (perfil e qualidade juntos) e so o do perfil (0 = sem teto proprio).
+// Effective (profile and quality together) and the profile's alone (0 = no
+// ceiling of its own).
 int  tex_teto_heroi(void);
 int  tex_teto_heroi_perfil(void);
-// Esquece uma arte PRONTA (ou falhada) para ela ser pedida de novo do zero —
-// o reteste do diagnostico mede o decode com o perfil novo. Arte em voo nao e
-// tocada. Devolve 1 se esqueceu. So da thread de desenho.
+// Forgets a READY (or failed) art so it can be requested again from scratch —
+// the diagnostic's retest measures the decode with the new profile. In-flight
+// art is not touched. Returns 1 if it forgot. Only from the draw thread.
 int  tex_esquecer(const char *caminho);
-// Ocupacao em bytes, uma amostra por segundo, do mais antigo ao mais novo.
-// Devolve quantas escreveu (ate `max`, no maximo 120).
+// Occupancy in bytes, one sample per second, from oldest to newest. Returns how
+// many it wrote (up to `max`, at most 120).
 int  tex_historico(long *saida, int max);
 long tex_orcamento_bytes(void);
 
 #endif
 
-// Quanto o cache de DISCO ocupa. No Tizen o "disco" e MEMFS: isto e RAM que
-// cresce a sessao inteira e nao aparece no [mem] nem no total de texturas.
+// How much the DISK cache takes up. On Tizen the "disk" is MEMFS: this is RAM
+// that grows the whole session and does not show up in [mem] or in the textures
+// total.
 long tex_cache_disco_bytes(void);

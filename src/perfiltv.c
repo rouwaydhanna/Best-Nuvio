@@ -1,53 +1,53 @@
-// Tabela de padroes por aparelho e regra de comparacao do otimizador. Ver
-// perfiltv.h para o porque de morar tudo aqui.
+// Table of per-device defaults and the optimizer's comparison rule. See
+// perfiltv.h for why it all lives here.
 //
-// A TABELA (RAM = MemTotal na LG, navigator.deviceMemory no Tizen):
+// THE TABLE (RAM = MemTotal on LG, navigator.deviceMemory on Tizen):
 //
-//   aparelho            textura  teto   fios rede  heroi
-//   LG sem MemTotal       96     160       4       1920
-//   LG  < 800 MB          48      64       2       1280   webOS 3 de 2016
-//   LG  < 1,2 GB          48      64       2       1280   webOS 3/4 de 1 GB
-//   LG  < 2 GB           128     160       4       1920   webOS 4/5 menores
-//   LG  < 3 GB (C9)      128     300       4       1920   medido na C9
+//   device              texture  cap   net threads  hero
+//   LG without MemTotal   96     160       4       1920
+//   LG  < 800 MB          48      64       2       1280   webOS 3 from 2016
+//   LG  < 1.2 GB          48      64       2       1280   webOS 3/4 with 1 GB
+//   LG  < 2 GB           128     160       4       1920   smaller webOS 4/5
+//   LG  < 3 GB (C9)      128     300       4       1920   measured on the C9
 //   LG >= 3 GB           192     512       4       1920   C1/C2/C3
-//   Samsung sem devMem    96      96       2       1280
+//   Samsung without devMem 96     96       2       1280
 //   Samsung <= 1 GB       64      64       2       1280
 //   Samsung 2 GB          96      96       2       1280*
 //   Samsung >= 4 GB      128     128       2       1280*
-//   (* 1920 so com Qualidade da imagem = Alta, regra de tetoDoHeroi)
+//   (* 1920 only with Image quality = High, tetoDoHeroi rule)
 //
-// DE ONDE SAIU CADA COLUNA:
-// - textura/teto: a escada que ja existia em tex_cache.c (orcamentoMB e
-//   tetoPermitidoMB), movida para ca SEM mudar numero. O relatorio da C9 de
-//   22/09 (2245 MB, build alto-cache de 300 MB) confirma o degrau de 128: a
-//   sessao inteira de diagnostico usou 35 MB e 44 texturas, zero pendentes e
-//   zero quentes despejadas — 128 cobre isso com 3,6x de folga, e 300 fica
-//   como TETO que o modo Qualidade pode pedir, nao como padrao.
-// - LG < 1,2 GB desceu de 64/96 para 48/64 (23/09/2026, registros 1720-1774,
-//   MemTotal=964 MB, 36 sessoes). O rss acompanha o orcamento cheio: sessoes
-//   com texturas em ~25 MB ficaram em rss ~125 MB, e as que encheram os 64 MB
-//   (63,9) ficaram em rss 188-198 MB. Nove sessoes dessa pessoa morreram sem
-//   se despedir com ultimo=vivo e rss 112-195 MB. QUE A TV MATOU POR MEMORIA E
-//   HIPOTESE (nao ha log do sistema); o que e medido e o rss subir com as
-//   texturas. A tela mais cheia do registro usou 26 MB (tela=27/26.2MB), entao
-//   48 ainda cobre a tela com folga, e o preco e redecodificar mais ao voltar.
-//   O agregado de 23/09 (tools/diag-agregado.py) propunha 96 para esta faixa,
-//   mas so porque a replica da tabela no script ainda dizia 64/96; os
-//   relatorios com pico 61,7/64 MB sao de builds de antes do 48. Fica 48/64.
-// - LG 1,2-2 GB subiu de 96 para 128 (23/09/2026, agregado de ~38 relatorios
-//   diagnostico=v2): nesta faixa o pico chegou a 160 de 160 MB e houve arte
-//   VISIVEL despejada em 12 de 27 relatorios. 128 e o degrau seguinte da
-//   escada, abaixo do teto de 160 que ja valia; fios e heroi nao mudam.
-// - fios de rede: o build cria 4 na LG e 2 no Tizen (NV_TEX_FIOS_REDE). Na LG
-//   de 1 GB ficam 2 ativos: cada fio segura um corpo baixado ate o decode
-//   (ate 12 MB de fundo), e 4 corpos em voo numa TV com ~300 MB livres e o
-//   caminho do OOM que no webOS fecha o app sem aviso. No Tizen os 2 seguem:
-//   cada fetch passa pelo fio principal (nota de ADD_FIOS em addons.c), e
-//   ninguem mediu 1 melhor que 2 na Samsung.
-// - heroi: 1920 e a largura do painel (8,3 MB por arte). 1280 custa 3,7 MB e
-//   e o teto de fabrica do Tizen (heap fixo de 256 MiB; registro 1450: fundos
-//   grandes levaram o heap a 5,7 MiB livres e a Aborted(OOM)). Na LG abaixo de
-//   1,2 GB o heroi desce ao mesmo 1280 pelo mesmo motivo de RAM.
+// WHERE EACH COLUMN CAME FROM:
+// - texture/cap: the ladder that already existed in tex_cache.c (orcamentoMB and
+//   tetoPermitidoMB), moved here WITHOUT changing numbers. The C9 report from
+//   22/09 (2245 MB, high-cache build of 300 MB) confirms the 128 step: the whole
+//   diagnostic session used 35 MB and 44 textures, zero pending and
+//   zero hot ones evicted — 128 covers that with 3.6x of slack, and 300 stays
+//   as the CAP that Quality mode can ask for, not as the default.
+// - LG < 1.2 GB went down from 64/96 to 48/64 (23/09/2026, records 1720-1774,
+//   MemTotal=964 MB, 36 sessions). The rss follows the full budget: sessions
+//   with textures at ~25 MB stayed at rss ~125 MB, and those that filled the 64 MB
+//   (63.9) stayed at rss 188-198 MB. Nine sessions from this person died
+//   without saying goodbye with last=alive and rss 112-195 MB. THAT THE TV KILLED IT FOR MEMORY
+//   IS A HYPOTHESIS (there is no system log); what is measured is the rss rising
+//   with the textures. The fullest screen in the record used 26 MB (screen=27/26.2MB), so
+//   48 still covers the screen with room to spare, and the price is re-decoding more on returning.
+//   The 23/09 aggregate (tools/diag-agregado.py) proposed 96 for this tier,
+//   but only because the table's replica in the script still said 64/96; the
+//   reports with a peak of 61.7/64 MB are from builds before the 48. It stays 48/64.
+// - LG 1.2-2 GB went up from 96 to 128 (23/09/2026, aggregate of ~38 reports
+//   diagnostico=v2): in this tier the peak reached 160 of 160 MB and there was VISIBLE
+//   art evicted in 12 of 27 reports. 128 is the next step of the
+//   ladder, below the 160 cap that already applied; threads and hero don't change.
+// - network threads: the build creates 4 on LG and 2 on Tizen (NV_TEX_FIOS_REDE). On the
+//   1 GB LG, 2 stay active: each thread holds a downloaded body until the decode
+//   (up to 12 MB of background), and 4 bodies in flight on a TV with ~300 MB free is the
+//   path to the OOM that on webOS closes the app without warning. On Tizen the 2 stay:
+//   every fetch goes through the main thread (ADD_FIOS note in addons.c), and
+//   nobody measured 1 as better than 2 on Samsung.
+// - hero: 1920 is the panel width (8.3 MB per art). 1280 costs 3.7 MB and
+//   is Tizen's factory cap (fixed 256 MiB heap; record 1450: large backgrounds
+//   took the heap to 5.7 MiB free and to Aborted(OOM)). On LG below
+//   1.2 GB the hero drops to the same 1280 for the same RAM reason.
 #include "perfiltv.h"
 #include "layout.h"
 #include <stdio.h>
@@ -71,7 +71,7 @@ int ptv_tex_auto_mb(PtvPlataforma p, long mem) {
   }
   if (!mem) return NV_TEX_ORCAMENTO_MB;
   if (mem < 1200) return 48;
-  if (mem < 3000) return 128;   // 1,2-2 GB e a C9: ver a tabela no topo
+  if (mem < 3000) return 128;   // 1.2-2 GB and the C9: see the table at the top
   return 192;
 }
 
@@ -86,18 +86,18 @@ int ptv_tex_teto_mb(PtvPlataforma p, long mem) {
 
 int ptv_fios_rede_max(PtvPlataforma p) { return p == PTV_TIZEN ? 2 : 4; }
 
-// Fios que a RAM aceita: a LG abaixo de 1,2 GB fica nos 2 da tabela em
-// QUALQUER perfil — padrao, candidato de Qualidade ou perfil salvo. Antes so
-// o padrao respeitava isso; o candidato de Qualidade pedia ptv_fios_rede_max
-// (4), e LGs de 658 MB aprovaram 64 MB com 4 fios (diagnostico de campo,
-// pessoas 80cd1a98 e f9f204be) — os 4 corpos em voo que a tabela evita.
+// Threads that the RAM accepts: the LG below 1.2 GB stays at the table's 2 in
+// ANY profile — default, Quality candidate or saved profile. Before, only
+// the default respected this; the Quality candidate asked for ptv_fios_rede_max
+// (4), and 658 MB LGs approved 64 MB with 4 threads (field diagnostic,
+// people 80cd1a98 and f9f204be) — the 4 bodies in flight that the table avoids.
 static int fiosTeto(PtvPlataforma p, long mem) {
   if (p == PTV_LG && mem && mem < 1200) return 2;
   return ptv_fios_rede_max(p);
 }
 
-// Teto de heroi que a RAM aceita. No Tizen 1920 so passa com 2 GB ou mais
-// (a mesma linha de tetoDoHeroi); abaixo disso, 1280 sempre.
+// Hero cap that the RAM accepts. On Tizen 1920 only passes with 2 GB or more
+// (the same line as tetoDoHeroi); below that, always 1280.
 int ptv_heroi_max(PtvPlataforma p, long mem) {
   if (p == PTV_TIZEN) return mem >= 2000 ? 1920 : 1280;
   if (mem && mem < 1200) return 1280;
@@ -108,14 +108,14 @@ void ptv_padrao(PtvPlataforma p, long mem, PtvPerfil *out) {
   if (!out) return;
   out->texMb = ptv_tex_auto_mb(p, mem);
   out->fiosRede = fiosTeto(p, mem);
-  // Padrao do Tizen e 1280 mesmo com 2 GB: 1920 la e escolha de quem pos a
-  // qualidade em Alta, nunca o padrao (ver a tabela no topo).
+  // Tizen's default is 1280 even with 2 GB: 1920 there is the choice of whoever set
+  // quality to High, never the default (see the table at the top).
   out->heroiLarg = p == PTV_TIZEN ? 1280 : ptv_heroi_max(p, mem);
 }
 
-// QUALIDADE = o teto que a RAM permite em tudo. DESEMPENHO = menos pressao:
-// o orcamento automatico, metade dos fios (nunca menos que 2 na LG; o Tizen
-// ja esta no minimo medido) e heroi em 1280.
+// QUALITY = the cap the RAM allows on everything. PERFORMANCE = less pressure:
+// the automatic budget, half the threads (never fewer than 2 on LG; Tizen
+// is already at the measured minimum) and hero at 1280.
 void ptv_candidato(PtvPlataforma p, long mem, PtvModo modo, int travado,
                    PtvPerfil *out) {
   if (!out) return;
@@ -127,9 +127,9 @@ void ptv_candidato(PtvPlataforma p, long mem, PtvModo modo, int travado,
     out->texMb = ptv_tex_teto_mb(p, mem);
     out->fiosRede = ptv_fios_rede_max(p);
     out->heroiLarg = ptv_heroi_max(p, mem);
-    // Tizen: o candidato de Qualidade nao sobe o heroi por conta propria. O
-    // 1920 continua dependendo da escolha Alta (tetoDoHeroi), e o teto aqui so
-    // deixa de ser o gargalo quando ela existe.
+    // Tizen: the Quality candidate doesn't raise the hero on its own. The
+    // 1920 still depends on the High choice (tetoDoHeroi), and the cap here only
+    // stops being the bottleneck when it exists.
   }
   if (travado > 0) out->texMb = travado;
   ptv_limitar(p, mem, out);
@@ -148,15 +148,15 @@ int ptv_limitar(PtvPlataforma p, long mem, PtvPerfil *pf) {
   return mudou;
 }
 
-// A REGRA DE RESTAURAR. Os dois lados sao a MESMA amostra com o cache em disco
-// quente (o passe frio vem antes e nao entra na conta), entao a diferenca que
-// sobra e o que o perfil mudou: fila de decode, fios e teto do heroi.
+// THE RESTORE RULE. Both sides are the SAME sample with the disk cache
+// warm (the cold pass comes before and doesn't count), so the difference that
+// remains is what the profile changed: decode queue, threads and hero cap.
 //
-// As folgas existem porque a rede de uma TV oscila e um reteste nao e um
-// laboratorio: 25% + 150 ms no tempo de artes (a amostra da C9 levou ~1,9 s;
-// 150 ms e menos de um cartaz), 50% + 20 ms no pior quadro e so a partir de
-// 50 ms (tres quadros a 60 Hz: abaixo disso nao ha tranco que alguem veja).
-// Falha a mais e arte da tela despejada nao tem folga: qualquer uma reprova.
+// The tolerances exist because a TV's network fluctuates and a retest is not
+// a laboratory: 25% + 150 ms on the art time (the C9 sample took ~1.9 s;
+// 150 ms is less than one poster), 50% + 20 ms on the worst frame and only from
+// 50 ms (three frames at 60 Hz: below that there is no stutter anyone sees).
+// An extra failure and evicted on-screen art have no tolerance: any one fails.
 int ptv_depois_pior(const PtvMedida *a, const PtvMedida *b, const char **motivo) {
   const char *m = NULL;
   if (!a || !b) return 0;
@@ -169,27 +169,27 @@ int ptv_depois_pior(const PtvMedida *a, const PtvMedida *b, const char **motivo)
   return m != NULL;
 }
 
-// A MARGEM (23/09/2026). Com so "nao piorou", o mesmo aparelho trocava de
-// perfil a cada rodada por ruido de rede: uma LG foi de 96|4|1920 para
-// 160|4|1920 com artes 316 -> 297 ms (6%, 19 ms) e na rodada seguinte de
-// 160|4|1920 para 96|2|1280 com 320 -> 360 ms (pior, mas dentro da folga de
-// restaurar). Outras duas LGs fizeram o mesmo vaivem em rodadas seguidas.
-// Agora, depois de passar por ptv_depois_pior, o candidato precisa de UM
-// motivo medido para ficar:
-//   GANHO: artes ao menos max(15%, 80 ms) mais rapidas SEM piorar o pior
-//     quadro alem de um quadro (17 ms, so conta a partir de 50 ms) e sem
-//     arte falhando ou despejada a mais; ou menos falhas; ou menos arte
-//     visivel despejada. Contagem que cai nao e ruido de tempo.
-//   MEMORIA: subir o orcamento de texturas vale quando ja houve arte VISIVEL
-//     despejada (no passe ANTES ou na sessao). Sem isso, mais MB nao compra
-//     nada: o cache enche ate qualquer orcamento, e o tempo da amostra com
-//     disco quente nao depende dele.
-//   HEROI: subir o teto do heroi e a propria qualidade que o modo Qualidade
-//     pede (a arte de tela cheia fica nitida); nao precisa ser mais rapido,
-//     so nao pode piorar — e ptv_depois_pior ja reprovou o que piorou.
-// DESCER qualquer campo (menos textura, menos fios, heroi menor) so com
-// GANHO: nunca por uma diferenca que cabe no ruido.
-// O resto e ruido: o anterior volta e o relatorio diz mantido_ruido.
+// THE MARGIN (23/09/2026). With only "didn't get worse", the same device switched
+// profile every round because of network noise: an LG went from 96|4|1920 to
+// 160|4|1920 with art 316 -> 297 ms (6%, 19 ms) and in the next round from
+// 160|4|1920 to 96|2|1280 with 320 -> 360 ms (worse, but within the restore
+// tolerance). Two other LGs did the same back and forth in consecutive rounds.
+// Now, after passing ptv_depois_pior, the candidate needs ONE measured
+// reason to stay:
+//   GAIN: art at least max(15%, 80 ms) faster WITHOUT worsening the worst
+//     frame by more than one frame (17 ms, only counts from 50 ms) and without
+//     art failing or being evicted more; or fewer failures; or less visible
+//     art evicted. A count that drops is not timing noise.
+//   MEMORY: raising the texture budget is worth it when VISIBLE art has already been
+//     evicted (in the pass BEFORE or in the session). Without that, more MB buys
+//     nothing: the cache fills up to any budget, and the sample's time with a
+//     warm disk doesn't depend on it.
+//   HERO: raising the hero cap is the very quality that Quality mode
+//     asks for (full-screen art gets sharp); it doesn't need to be faster,
+//     it just can't get worse — and ptv_depois_pior already failed what got worse.
+// LOWERING any field (less texture, fewer threads, smaller hero) only with
+// GAIN: never for a difference that fits in the noise.
+// The rest is noise: the previous one returns and the report says mantido_ruido.
 static int ganhoMedido(const PtvMedida *a, const PtvMedida *b) {
   int margem = a->artesMs * PTV_GANHO_PCT / 100;
   if (margem < PTV_GANHO_MIN_MS) margem = PTV_GANHO_MIN_MS;
@@ -243,8 +243,8 @@ static int campo(const char *txt, const char *chave, int *v) {
 int ptv_ler(const char *txt, PtvPerfil *pf) {
   int versao = 0;
   if (!txt || !pf) return 0;
-  // A versao 1 so guardava o modo e o orcamento de ANTES: nao diz o que foi
-  // aprovado, entao nao vale como perfil.
+  // Version 1 only stored the mode and the budget from BEFORE: it doesn't say what was
+  // approved, so it doesn't count as a profile.
   if (!campo(txt, "versao", &versao) || versao != 2) return 0;
   return campo(txt, "tex_mb", &pf->texMb) && campo(txt, "fios_rede", &pf->fiosRede) &&
          campo(txt, "heroi", &pf->heroiLarg);
@@ -302,8 +302,8 @@ int ptv_ajuste_da_fonte(int f, int diferente) {
   if (f < 1 || f > PTV_FONTE_FUNDO_MAX) return -1;
   if (f == PTV_FONTE_FANART) return -1;
   if (f == PTV_FONTE_ANIME) return 6;
-  // Com outra arte, "TMDB" ja e o outro backdrop; o padrao do TMDB nao tem
-  // valor de ajuste que o alcance. Sem outra arte e o contrario.
+  // With another art, "TMDB" is already the other backdrop; TMDB's default has no
+  // setting value that reaches it. Without another art it's the opposite.
   if (f == PTV_FONTE_TMDB_OUTRO) return diferente ? PTV_FONTE_TMDB : -1;
   if (f == PTV_FONTE_TMDB && diferente) return -1;
   return f;
@@ -311,8 +311,8 @@ int ptv_ajuste_da_fonte(int f, int diferente) {
 
 static int lenta(const PtvFonte *f, int h, int b) {
   int mh = ptv_fonte_ms(&f[h]), mb = ptv_fonte_ms(&f[b]);
-  if (mb < 0) return 0;                  // base sem medida: nada a comparar
-  if (mh < 0) return f[h].falhas > 0;    // a do destaque so falhou
+  if (mb < 0) return 0;                  // base without a measurement: nothing to compare
+  if (mh < 0) return f[h].falhas > 0;    // the highlight's only failed
   return mh > 2 * mb && mh > 800;
 }
 
@@ -336,7 +336,7 @@ int ptv_sugerir_destaque(const PtvFonte f[PTV_N_FONTES], int hero, int card,
     o->motivo = igual ? PTV_MOTIVO_IGUAL : PTV_MOTIVO_LENTA;
     if (melhor > 0) { o->fonte = ptv_ajuste_da_fonte(melhor, 1); o->diferente = 1; o->alvo = melhor; }
     else if (devagar) { o->fonte = ajuste; o->diferente = 0; o->alvo = card; }
-    else return 0;       // igual ao card e sem outra de verdade: nada a propor
+    else return 0;       // same as the card and no real other one: nothing to propose
   } else {
     if (ajuste <= 0) return 0;
     for (k = 1; k <= PTV_FONTE_FUNDO_MAX; k++) {

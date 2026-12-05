@@ -18,9 +18,9 @@ static int nomeCache(char *dst, size_t tam, int perfil) {
   return 1;
 }
 
-// Le uma linha curta do envelope. O corpo JSON comeca depois da terceira
-// linha, e fica intacto para catordem_ler interpretar — nao duplicamos aqui o
-// contrato da RPC.
+// Reads a short line of the envelope. The JSON body starts after the third
+// line, and stays intact for catordem_ler to interpret — we do not duplicate here
+// the RPC's contract.
 static const char *linha(const char *p, char *dst, size_t tam) {
   const char *fim;
   size_t n;

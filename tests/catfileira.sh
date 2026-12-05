@@ -1,10 +1,10 @@
 #!/bin/bash
-# Janelas de fileira: tirar um item sem quebrar as outras (#22).
+# Row windows: removing an item without breaking the others (#22).
 #
 #   bash tests/catfileira.sh
 #
-# So src/catalogo.c, como tests/catcache.sh: a regra e sobre indices e nao
-# depende de SDL, de rede nem da descoberta.
+# Only src/catalogo.c, like tests/catcache.sh: the rule is about indexes and
+# doesn't depend on SDL, network or discovery.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

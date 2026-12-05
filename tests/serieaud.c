@@ -1,20 +1,20 @@
-// Audiencia da serie: leitura do /stats, a conta da retencao (inclusive a
-// armadilha do episodio com MAIS gente que o E1), temporada com buracos, e o
-// cache de disco sobrevivendo a um arranque.
+// Series audience: reading /stats, the retention calculation (including the
+// trap of the episode with MORE people than E1), a season with holes, and the
+// disk cache surviving a startup.
 //
 //   bash tests/serieaud.sh
 //
-// Inclui o .c de proposito, como tests/atualizacao.c e tests/recomenda.c: a
-// leitura do JSON e o fio sao estaticos, e expo-los so para o teste seria API a
-// mais. O .sh compila tudo MENOS src/serieaud.c.
+// It includes the .c on purpose, like tests/atualizacao.c and tests/recomenda.c:
+// the JSON reading and the thread are static, and exposing them just for the
+// test would be extra API. The .sh compiles everything EXCEPT src/serieaud.c.
 //
-// A REDE E O TRAKT SAO INTERCEPTADOS POR #define, antes do include. As
-// respostas sao CORPOS REAIS, copiados da api em 16/09/2026 — inventar um
-// corpo de mentira e como testar o parser contra ele mesmo.
+// THE NETWORK AND TRAKT ARE INTERCEPTED BY #define, before the include. The
+// responses are REAL BODIES, copied from the api on 16/09/2026 — inventing a
+// fake body is like testing the parser against itself.
 //
-// ONDE ELE ESCREVE: exclusivamente em NUVIO_DADOS, e ele CONFERE isso antes de
-// qualquer escrita. Um teste desta pasta ja sobrescreveu os dados de verdade do
-// dono uma vez; a trava abaixo existe por causa disso.
+// WHERE IT WRITES: exclusively in NUVIO_DADOS, and it CHECKS that before any
+// write. A test in this folder has already overwritten the owner's real data
+// once; the lock below exists because of that.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,8 +29,8 @@
 
 static int  nPedidos;
 static char ultimaUrl[300];
-// Respostas por episodio: indice = numero do episodio. NULL = o servidor
-// respondeu nada (o que rede_baixar_com devolve em 4xx e em falha de rede).
+// Responses per episode: index = episode number. NULL = the server answered
+// nothing (what rede_baixar_com returns on 4xx and on a network failure).
 static const char *respEp[40];
 static const char *respSerie;
 
@@ -70,8 +70,9 @@ static int falhas;
 #define CONFERE(c, ...) do { if (!(c)) { falhas++; printf("FALHA: " __VA_ARGS__); \
                                          printf("\n"); } } while (0)
 
-// Espera o fio terminar. O duble da rede e instantaneo, entao isto sai em
-// poucos milissegundos; o teto existe para o teste falhar em vez de travar.
+// Waits for the thread to finish. The network double is instantaneous, so this
+// takes a few milliseconds; the ceiling exists so the test fails instead of
+// hanging.
 static void esperar(void) {
   int k;
   for (k = 0; k < 2000 && serieaud_carregando(); k++) {
@@ -81,9 +82,9 @@ static void esperar(void) {
   CONFERE(!serieaud_carregando(), "o fio nao terminou em 4 s");
 }
 
-// Zera o modulo como se o processo tivesse acabado de nascer, SEM TOCAR NO
-// DISCO — e assim que se prova "o cache sobrevive ao arranque" sem precisar de
-// um segundo processo.
+// Zeroes the module as if the process had just been born, WITHOUT TOUCHING THE
+// DISK — this is how "the cache survives startup" is proved without needing a
+// second process.
 static void simularArranque(void) {
   memset(eps, 0, sizeof eps);
   nEps = 0;
@@ -102,9 +103,9 @@ static void limparRespostas(void) {
   nPedidos = 0;
 }
 
-// --- CORPOS REAIS ------------------------------------------------------------
-// Copiados da api.trakt.tv em 16/09/2026, com APENAS o client id no cabecalho
-// (sem Authorization) — foi assim que se descobriu que /stats nao exige token.
+// --- REAL BODIES -------------------------------------------------------------
+// Copied from api.trakt.tv on 16/09/2026, with ONLY the client id in the header
+// (no Authorization) — this is how we found out /stats does not require a token.
 
 #define BB_E1 "{\"watchers\":387823,\"plays\":460619,\"collectors\":621573," \
               "\"comments\":29,\"lists\":867,\"votes\":4935}"
@@ -113,8 +114,8 @@ static void limparRespostas(void) {
 #define BB_SERIE "{\"collectors\":848887,\"comments\":568,\"favorited\":25383," \
                  "\"lists\":270394,\"plays\":24126034,\"votes\":72017," \
                  "\"watchers\":404730}"
-// star-trek-deep-space-nine T1: o E2 tem MAIS watchers que o E1. E o caso que
-// quebra qualquer codigo que grampeie a retencao em 100%.
+// star-trek-deep-space-nine S1: E2 has MORE watchers than E1. It is the case
+// that breaks any code that clamps retention at 100%.
 #define DS9_E1 "{\"watchers\":25164,\"plays\":38252,\"collectors\":176555," \
                "\"comments\":13,\"lists\":358,\"votes\":715}"
 #define DS9_E2 "{\"watchers\":25245,\"plays\":31669,\"collectors\":175071," \
@@ -127,8 +128,8 @@ int main(void) {
   int epNum[8], nota[8];
   int i;
 
-  // A TRAVA. Sem ela este teste grava serieaud-*.txt dentro do ~/.nuvio de quem
-  // o executa.
+  // THE LOCK. Without it this test writes serieaud-*.txt inside the ~/.nuvio of
+  // whoever runs it.
   if (!dir || !dir[0]) {
     printf("serieaud: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
     return 2;
@@ -140,7 +141,7 @@ int main(void) {
     return 2;
   }
 
-  // --- 1. LEITURA DE UM /stats DE VERDADE -----------------------------------
+  // --- 1. READING A REAL /stats ---------------------------------------------
   { SaEp d;
     memset(&d, 0, sizeof d);
     CONFERE(lerStats(BB_E1, &d) == 1, "o corpo real do E1 nao foi lido");
@@ -148,8 +149,8 @@ int main(void) {
     CONFERE(d.plays == 460619, "plays %ld", d.plays);
     CONFERE(d.comentarios == 29, "comments %d", d.comentarios);
     CONFERE(d.votos == 4935, "votes %d", d.votos);
-    // Corpo vazio, corpo de erro e NULL nao podem virar "0 espectadores": zero
-    // e um numero, e um grafico com zero diz uma coisa que ninguem mediu.
+    // Empty body, error body and NULL cannot become "0 viewers": zero is a number,
+    // and a chart with zero says something that nobody measured.
     memset(&d, 0, sizeof d);
     CONFERE(lerStats(NULL, &d) == 0, "NULL virou dado");
     CONFERE(lerStats("{\"error\":\"not found\"}", &d) == 0, "erro virou dado");
@@ -163,7 +164,7 @@ int main(void) {
   for (i = 0; i < 7; i++) { epNum[i] = i + 1; nota[i] = 80 + i; }
   serieaud_abrir("tt0903747", 1, epNum, nota, 7);
   esperar();
-  // 1 pedido da serie + 7 dos episodios.
+  // 1 request for the series + 7 for the episodes.
   CONFERE(nPedidos == 8, "pedidos %d, esperava 8", nPedidos);
   CONFERE(serieaud_pronto(), "E1 chegou e serieaud_pronto() e falso");
   CONFERE(serieaud_retencao(0) == 1000, "retencao do E1 %d", serieaud_retencao(0));
@@ -177,9 +178,9 @@ int main(void) {
   CONFERE(serieaud_melhor() == 6 && serieaud_pior() == 0,
           "melhor %d pior %d", serieaud_melhor(), serieaud_pior());
 
-  // --- 3. TEMPORADA COM BURACOS ---------------------------------------------
-  // Os episodios 2..6 nao responderam. O que NAO pode acontecer: virarem zero,
-  // contaminarem a media, ou fazerem a retencao do E7 mudar.
+  // --- 3. SEASON WITH HOLES -------------------------------------------------
+  // Episodes 2..6 did not answer. What must NOT happen: becoming zero,
+  // contaminating the average, or making E7's retention change.
   CONFERE(serieaud_tem_stats(0) == 1, "E1 sem stats");
   CONFERE(serieaud_tem_stats(1) == 0, "E2 devia estar sem stats");
   CONFERE(serieaud_retencao(1) == -1, "E2 sem dado devolveu %d", serieaud_retencao(1));
@@ -188,10 +189,10 @@ int main(void) {
           serieaud_watchers(1));
   CONFERE(serieaud_retencao(6) == 949, "buraco mexeu na retencao do E7");
 
-  // --- 4. A ARMADILHA: E2 COM MAIS GENTE QUE O E1 ---------------------------
-  // MEDIDO no Trakt (star-trek-deep-space-nine T1, 16/09/2026). Grampear em
-  // 100% aqui esconderia o unico caso em que a curva tem algo a dizer sobre o
-  // piloto.
+  // --- 4. THE TRAP: E2 WITH MORE PEOPLE THAN E1 -----------------------------
+  // MEASURED on Trakt (star-trek-deep-space-nine S1, 16/09/2026). Clamping at
+  // 100% here would hide the only case in which the curve has something to say
+  // about the pilot.
   limparRespostas();
   respEp[1] = DS9_E1; respEp[2] = DS9_E2; respEp[3] = DS9_E3;
   for (i = 0; i < 3; i++) { epNum[i] = i + 1; nota[i] = 75; }
@@ -201,10 +202,10 @@ int main(void) {
           serieaud_retencao(1));
   CONFERE(serieaud_retencao(2) == 990, "retencao do E3 %d", serieaud_retencao(2));
 
-  // --- 5. O CACHE SOBREVIVE AO ARRANQUE -------------------------------------
-  // O arquivo foi gravado no passo 4. Um "arranque" zera a memoria e reabre a
-  // MESMA temporada: nao pode sair pedido nenhum, e os numeros tem de voltar
-  // identicos.
+  // --- 5. THE CACHE SURVIVES STARTUP ----------------------------------------
+  // The file was written in step 4. A "startup" zeroes memory and reopens the
+  // SAME season: no request may go out, and the numbers must come back
+  // identical.
   simularArranque();
   limparRespostas();
   for (i = 0; i < 3; i++) { epNum[i] = i + 1; nota[i] = 75; }
@@ -216,9 +217,9 @@ int main(void) {
   CONFERE(serieaud_rever_serie() == -1 || serieaud_rever_serie() > 0,
           "indice da serie incoerente");
 
-  // --- 6. O CACHE NAO SERVE PARA OUTRA TEMPORADA NEM PARA OUTRA SERIE -------
-  // Um arquivo da temporada errada desenharia um grafico com a cara certa e os
-  // numeros de outra coisa.
+  // --- 6. THE CACHE DOES NOT SERVE ANOTHER SEASON OR ANOTHER SERIES ---------
+  // A file from the wrong season would draw a chart that looks right with the
+  // numbers of something else.
   simularArranque();
   limparRespostas();
   respEp[1] = BB_E1;
@@ -227,10 +228,10 @@ int main(void) {
   esperar();
   CONFERE(nPedidos == 4, "T2 sem cache gastou %d pedidos, esperava 4", nPedidos);
 
-  // --- 7. CACHE VENCIDO ------------------------------------------------------
-  // Um arquivo com data velha tem de ser ignorado: watchers de serie nova ainda
-  // sobe rapido, e um grafico de duas semanas atras apresentado como atual e
-  // numero errado com cara de certo.
+  // --- 7. EXPIRED CACHE ------------------------------------------------------
+  // A file with an old date must be ignored: watchers of a new series still
+  // climbs fast, and a chart from two weeks ago presented as current is a wrong
+  // number that looks right.
   { char nome[80], buf[400];
     FILE *f;
     char caminho[600];
@@ -252,15 +253,16 @@ int main(void) {
     CONFERE(nPedidos == 3, "cache vencido foi usado (pedidos %d, esperava 3)",
             nPedidos); }
 
-  // --- 7b. CACHE PARCIAL: A VISITA SEGUINTE COMPLETA, NAO REFAZ -------------
-  // Uma visita interrompida (a pessoa saiu no meio) ou com /stats falhando
-  // deixa o arquivo com PARTE da temporada. O que nao pode acontecer: nem
-  // refazer tudo, nem congelar os buracos ate o cache vencer — os episodios que
-  // faltam pareceriam "sem dado" por duas semanas por causa de uma queda.
+  // --- 7b. PARTIAL CACHE: THE NEXT VISIT COMPLETES, DOES NOT REDO -----------
+  // An interrupted visit (the user left midway) or one with /stats failing
+  // leaves the file with PART of the season. What must not happen: neither
+  // redoing everything, nor freezing the holes until the cache expires — the
+  // missing episodes would look "without data" for two weeks because of one
+  // outage.
   { simularArranque();
     limparRespostas();
     respSerie = BB_SERIE;
-    respEp[1] = BB_E1;              /* so o E1 responde */
+    respEp[1] = BB_E1;              /* only E1 answers */
     for (i = 0; i < 3; i++) { epNum[i] = i + 1; nota[i] = 75; }
     serieaud_abrir("tt4444444", 1, epNum, nota, 3);
     esperar();
@@ -278,9 +280,9 @@ int main(void) {
     CONFERE(serieaud_tem_stats(1) && serieaud_tem_stats(2),
             "os episodios que faltavam nao foram completados"); }
 
-  // --- 8. TETO DE EPISODIOS --------------------------------------------------
-  // Uma temporada maior que SA_EP_MAX nao pode virar SA_EP_MAX+1 pedidos nem
-  // fingir que a temporada acaba no teto.
+  // --- 8. EPISODE CEILING ----------------------------------------------------
+  // A season larger than SA_EP_MAX cannot become SA_EP_MAX+1 requests nor
+  // pretend the season ends at the ceiling.
   { int muitos[40], notas[40];
     simularArranque();
     limparRespostas();
@@ -293,13 +295,13 @@ int main(void) {
             nPedidos, SA_EP_MAX + 1);
     CONFERE(truncada == 1, "a temporada truncada nao ficou marcada"); }
 
-  // --- 9. ABANDONO -----------------------------------------------------------
-  // Sair da secao no meio precisa PARAR os pedidos. Aqui o abandono e levantado
-  // antes do fio comecar, que e o caso limite: zero pedidos.
+  // --- 9. ABANDONMENT --------------------------------------------------------
+  // Leaving the section midway needs to STOP the requests. Here the abandonment
+  // is raised before the thread starts, which is the edge case: zero requests.
   { simularArranque();
     limparRespostas();
     pthread_mutex_lock(&trava);
-    /* estado de "ja ha um fio vivo" para serieaud_abrir nao criar outro */
+    /* "there is already a live thread" state so serieaud_abrir does not create another */
     pthread_mutex_unlock(&trava);
     for (i = 0; i < 3; i++) { epNum[i] = i + 1; nota[i] = 70; }
     serieaud_abrir("tt8888888", 1, epNum, nota, 3);

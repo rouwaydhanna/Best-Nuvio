@@ -1,17 +1,17 @@
 #!/bin/bash
-# Capturas da tela de Ajustes e de Addons > Reordenar Home, em BMP.
-# Nao entra na suite: precisa de janela GL e de olho humano para julgar.
+# Captures of the Settings screen and of Addons > Reorder Home, as BMP.
+# Not part of the suite: it needs a GL window and a human eye to judge.
 #
 #   bash tests/ajustes_shot.sh /tmp/nuvio-ajustes-antes
 #   NUVIO_RAIL=fixa bash tests/ajustes_shot.sh /tmp/nuvio-ajustes-fixa
 #   bash tests/ajustes_shot.sh /tmp/nuvio-addons --addons
 #
-# O roteiro (tests/ajustes_shot.c) segue a navegacao da arquitetura do web:
-# indice de categorias -> lista -> grupo. Alem das telas de sempre, grava
-# Aparencia com as linhas da cor (-aparencia-cor), Avancado > Diagnostico com o
-# teste de velocidade (-avancado-velocidade), a abertura pelo cartao de
-# novidades (-abrir-na-cor) e TODAS as linhas, categoria a categoria e grupo a
-# grupo (-todas-c<N>[-g<M>]-<pagina>).
+# The script (tests/ajustes_shot.c) follows the web architecture's navigation:
+# category index -> list -> group. Besides the usual screens, it records
+# Appearance with the color rows (-aparencia-cor), Advanced > Diagnostics with the
+# speed test (-avancado-velocidade), the opening via the what's-new
+# card (-abrir-na-cor) and ALL the rows, category by category and group by
+# group (-todas-c<N>[-g<M>]-<pagina>).
 set -eu
 cd "$(dirname "$0")/.."
 sources=()

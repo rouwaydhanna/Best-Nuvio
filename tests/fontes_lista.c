@@ -1,14 +1,14 @@
-// Issue #132: "so 1 fonte listada, e os addons tem mais".
+// Issue #132: "only 1 source listed, and the addons have more".
 //
-// A folha de Fontes lista TUDO o que os addons mandaram (a lista de
-// stream_definir_lista). O que pode tirar linha dela e so o que a pessoa liga
-// na propria folha (provedor, tipo, resolucao) e o descarte de torrent sem url quando nao
-// ha debrid nenhum (uma linha que nunca tocaria). Nada do automatico entra
-// aqui: nem "Fonte automatica" (Melhor fonte / Primeira da lista), nem a
-// "Qualidade maxima", nem as candidatas que a verificacao recusou, nem a marca
-// de fora de cache do TorBox.
+// The Sources sheet lists EVERYTHING the addons sent (the list from
+// stream_definir_lista). What can remove a row from it is only what the person turns on in
+// the sheet itself (provider, type, resolution) and the discarding of url-less torrents when there is
+// no debrid at all (a row that would never play). Nothing automatic goes in
+// here: neither "Fonte automatica" (Melhor fonte / Primeira da lista), nor
+// "Qualidade maxima", nor the candidates the verification rejected, nor the
+// TorBox not-cached mark.
 //
-// Sem rede e sem SDL de video: so a lista em memoria e a contagem da folha.
+// No network and no video SDL: only the in-memory list and the sheet's count.
 #include "streams.h"
 #include "ajustes.h"
 #include "debrid.h"
@@ -19,9 +19,9 @@
 #include <string.h>
 #include <unistd.h>
 
-#define N_A 7   // "AIOStreams": direta, com fora de cache no meio
-#define N_B 9   // "Torrentio": so infoHash (torrent sem url)
-#define N_C 4   // "MediaFusion": direta, uma 4K acima do teto
+#define N_A 7   // "AIOStreams": direct, with a not-cached one in the middle
+#define N_B 9   // "Torrentio": only infoHash (torrent without url)
+#define N_C 4   // "MediaFusion": direct, a 4K above the cap
 #define N_TOTAL (N_A + N_B + N_C)
 
 static void direta(Stream *s, const char *prov, int k, int altura, int mp4) {
@@ -47,7 +47,7 @@ static int montar(Stream *l) {
   for (k = 0; k < N_A; k++) {
     direta(&l[q], "AIOStreams", k, k % 2 ? 1080 : 2160, k == 3);
     snprintf(l[q].addonNome, sizeof l[q].addonNome, "%s", "AIOStreams | Idioma Original");
-    l[q].foraCache = (k == 1 || k == 4);   // o "⏳" do AIOStreams
+    l[q].foraCache = (k == 1 || k == 4);   // the AIOStreams "⏳"
     q++;
   }
   for (k = 0; k < N_B; k++) torrent(&l[q++], "Torrentio", k, 1080);
@@ -55,8 +55,8 @@ static int montar(Stream *l) {
   return q;
 }
 
-// Ajustes do teste num diretorio proprio: "Fonte automatica" e "Qualidade
-// maxima" sao lidas de ajustes.txt como na TV.
+// Test settings in their own directory: "Fonte automatica" and "Qualidade
+// maxima" are read from ajustes.txt as on the TV.
 static void ajustes(const char *dir, int primeira, int qualidade) {
   char caminho[512];
   FILE *f;
@@ -77,14 +77,14 @@ static void tecla(SDL_Keycode k) {
   stream_folha_evento(&e);
 }
 
-// A folha inteira, com o que o automatico faz com a lista de verdade: a
-// preferida lembrada, a fonte tocando, e as candidatas que falharam.
+// The whole sheet, with what the automatic mode really does with the list: the
+// remembered preferred one, the source playing, and the candidates that failed.
 static void conferirFolhaCheia(const Stream *l, int n, const char *cenario) {
   int i;
   stream_definir_lista(l, n);
   assert(stream_n() == N_TOTAL);
-  // O que a verificacao em serie (fonteauto) faz com quem nao serviu, e o
-  // que tentarProximaFonteVOD faz com a que travou: sai da FILA, nao da lista.
+  // What the serial verification (fonteauto) does with one that did not work, and
+  // what tentarProximaFonteVOD does with one that stalled: it leaves the QUEUE, not the list.
   for (i = 0; i < N_TOTAL; i += 2) stream_automatico_excluir(i);
   stream_preferir(5);
   stream_definir_atual(N_A + 2);
@@ -94,8 +94,8 @@ static void conferirFolhaCheia(const Stream *l, int n, const char *cenario) {
            stream_folha_n(), N_TOTAL);
     exit(1);
   }
-  // Toda linha continua escolhivel pela folha, inclusive as recusadas pelo
-  // automatico e as fora de cache: descer ate o fim e dar OK escolhe a ultima.
+  // Every row is still pickable from the sheet, including the ones rejected by
+  // the automatic mode and the not-cached ones: going down to the end and pressing OK picks the last.
   for (i = 0; i < N_TOTAL + 3; i++) tecla(SDLK_DOWN);
   tecla(SDLK_RETURN);
   { int esc = -1;
@@ -112,20 +112,20 @@ int main(void) {
   n = montar(l);
   assert(n == N_TOTAL);
 
-  // Com debrid: os torrents sem url ficam (debrid_resolver os resolve).
+  // With debrid: url-less torrents stay (debrid_resolver resolves them).
   debrid_definir_chave("torbox", "chave-de-teste");
   assert(debrid_ativo());
 
-  ajustes(dir, 0, 0);   // Melhor fonte, sem teto
+  ajustes(dir, 0, 0);   // Melhor fonte, no cap
   conferirFolhaCheia(l, n, "melhor fonte");
   ajustes(dir, 1, 0);   // Primeira da lista
   conferirFolhaCheia(l, n, "primeira da lista");
-  ajustes(dir, 1, 2);   // Primeira da lista + teto 1080p: teto e preferencia
+  ajustes(dir, 1, 2);   // Primeira da lista + 1080p cap: cap and preference
   conferirFolhaCheia(l, n, "primeira da lista, teto 1080p");
   ajustes(dir, 0, 3);   // Melhor fonte + teto 720p
   conferirFolhaCheia(l, n, "melhor fonte, teto 720p");
 
-  // Os addons ficam na faixa acima da lista; os demais filtros ficam no painel.
+  // The addons stay in the strip above the list; the other filters stay in the panel.
   stream_definir_lista(l, n);
   stream_folha_abrir();
   assert(stream_folha_n() == N_TOTAL);
@@ -142,8 +142,8 @@ int main(void) {
   tecla(SDLK_ESCAPE);
   puts("fontes_lista: filtro de provedor e escolha da pessoa, e reabrir volta a todas");
 
-  // Tipo e resolução são independentes: torrent 1080p fica visível após
-  // ligar ambos, e reabrir limpa os filtros.
+  // Type and resolution are independent: a 1080p torrent stays visible after
+  // turning on both, and reopening clears the filters.
   stream_folha_abrir();
   tecla(SDLK_UP);        // addons
   tecla(SDLK_UP);        // Filtros e Recarregar
@@ -151,7 +151,7 @@ int main(void) {
   tecla(SDLK_RIGHT);      // Torrent
   tecla(SDLK_RETURN);
   assert(stream_folha_n() == N_B);
-  tecla(SDLK_DOWN);       // resolução
+  tecla(SDLK_DOWN);       // resolution
   tecla(SDLK_RIGHT);
   tecla(SDLK_RIGHT);      // 1080p
   tecla(SDLK_RETURN);
@@ -164,7 +164,7 @@ int main(void) {
   tecla(SDLK_ESCAPE);
   puts("fontes_lista: filtros de tipo e resolução funcionam e não persistem");
 
-  // Recarregar tem botão próprio no topo da tela de fontes.
+  // Reload has its own button at the top of the sources screen.
   stream_folha_abrir();
   tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_RIGHT); tecla(SDLK_RETURN);
   assert(stream_folha_aberta());
@@ -173,7 +173,7 @@ int main(void) {
   tecla(SDLK_ESCAPE);
   puts("fontes_lista: Recarregar acessível no topo");
 
-  // Com mais addons que o espaço visível, o controle alcança a última aba.
+  // With more addons than visible space, the control reaches the last tab.
   {
     Stream muitos[7];
     for (int i=0;i<7;i++) {
@@ -192,8 +192,8 @@ int main(void) {
     puts("fontes_lista: última aba acessível com faixa de addons cheia");
   }
 
-  // SEM DEBRID NENHUM os torrents sem url saem (nunca tocariam), e o log diz
-  // quantos. As diretas dos outros dois addons ficam todas.
+  // WITH NO DEBRID AT ALL url-less torrents are dropped (they would never play), and the log says
+  // how many. The direct ones from the other two addons all stay.
   debrid_esquecer();
   assert(!debrid_ativo());
   stream_definir_lista(l, n);

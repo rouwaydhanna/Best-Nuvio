@@ -1,9 +1,9 @@
-// O VINCULO DO SIMKL E POR PERFIL, como o do Trakt (ver traktauth_perfil.c).
+// THE SIMKL LINK IS PER PROFILE, like Trakt's (see traktauth_perfil.c).
 //
-// simkl.txt era um por aparelho: o perfil 2 lia as listas e o "continuar" do
-// Simkl do perfil 1. Aqui: o arquivo antigo vira o do perfil 1 e so dele, a
-// troca nao deixa token, autorizar no 2 grava so o do 2, sair apaga todos.
-// Disco e rede sao dubles em memoria; tokens de mentira.
+// simkl.txt used to be one per device: profile 2 read profile 1's Simkl lists
+// and "continue". Here: the old file becomes profile 1's and only its, the
+// switch leaves no token behind, authorizing on 2 writes only 2's, logging out
+// erases all of them. Disk and network are in-memory doubles; fake tokens.
 #include "simklauth.h"
 #include <assert.h>
 #include <pthread.h>
@@ -92,7 +92,7 @@ static unsigned relogio = 1000;
 static int rodaAte(int (*c)(void), int ms) {
   int t;
   for (t = 0; t < ms; t += 5) {
-    relogio += 5000;   // o poll do Simkl e de 5 s; o relogio anda por ele
+    relogio += 5000;   // the Simkl poll is 5 s; the clock moves by it
     simklauth_passo(relogio);
     if (c()) return 1;
     usleep(5000);

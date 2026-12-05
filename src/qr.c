@@ -1,12 +1,12 @@
 #include "qr.h"
 #include <string.h>
 
-// --------------------------------------------------------------- tabelas
+// --------------------------------------------------------------- tables
 //
-// Versoes 1..6, correcao L. Cada linha: total de codewords, codewords de
-// correcao POR BLOCO, e numero de blocos. Numeros da ISO 18004; a versao 6 e a
-// unica destas que se divide em dois blocos, e e por isso que o entrelacamento
-// abaixo e generico em vez de assumir bloco unico.
+// Versions 1..6, correction L. Each row: total codewords, correction codewords
+// PER BLOCK, and number of blocks. Numbers from ISO 18004; version 6 is the
+// only one of these that splits into two blocks, and that is why the
+// interleaving below is generic instead of assuming a single block.
 static const struct { int total, ecPorBloco, blocos; } VER[7] = {
   { 0,   0,  0 },
   { 26,  7,  1 },
@@ -17,8 +17,8 @@ static const struct { int total, ecPorBloco, blocos; } VER[7] = {
   { 172,18,  2 }
 };
 
-// Centro do unico padrao de alinhamento de cada versao (o outro centro e
-// sempre 6, e as tres combinacoes com ele caem em cima dos localizadores).
+// Center of the single alignment pattern of each version (the other center is
+// always 6, and the three combinations with it fall on top of the finders).
 static const int ALINHA[7] = { 0, 0, 18, 22, 26, 30, 34 };
 
 // --------------------------------------------------------------- GF(256)
@@ -42,14 +42,14 @@ static unsigned char gfMul(unsigned char a, unsigned char b) {
   return gfExp[gfLog[a] + gfLog[b]];
 }
 
-// Divisao polinomial: o resto sao os codewords de correcao.
+// Polynomial division: the remainder is the correction codewords.
 static void rs(const unsigned char *dados, int nDados, int nEc, unsigned char *saida) {
   unsigned char ger[32], resto[32];
   int i, j, grau = 1;
   gfIniciar();
   memset(ger, 0, sizeof ger);
   ger[0] = 1;
-  // Gerador = produto de (x - a^i). Construido no lugar, do grau 1 para cima.
+  // Generator = product of (x - a^i). Built in place, from degree 1 up.
   for (i = 0; i < nEc; i++) {
     for (j = grau; j > 0; j--) ger[j] = (unsigned char)(ger[j - 1] ^ gfMul(ger[j], gfExp[i]));
     ger[0] = gfMul(ger[0], gfExp[i]);
@@ -67,9 +67,9 @@ static void rs(const unsigned char *dados, int nDados, int nEc, unsigned char *s
 
 // --------------------------------------------------------------- matriz
 
-// `func` marca os modulos de FUNCAO (localizadores, tempo, formato): eles nao
-// recebem dados nem mascara. Sem essa marca separada, a mascara inverteria o
-// padrao de tempo e nenhum leitor acharia o simbolo.
+// `func` marks the FUNCTION modules (finders, timing, format): they receive no
+// data nor mask. Without this separate mark, the mask would invert the timing
+// pattern and no reader would find the symbol.
 static unsigned char func[QR_MAX_LADO * QR_MAX_LADO];
 
 static void por(Qr *q, int x, int y, int v) {
@@ -85,7 +85,7 @@ static int ehFuncao(const Qr *q, int x, int y) { return func[y * q->lado + x]; }
 
 static void localizador(Qr *q, int cx, int cy) {
   int dx, dy;
-  // Inclui a faixa de separacao (raio 4), que e clara e tambem e funcao.
+  // Includes the separator strip (radius 4), which is light and is also function.
   for (dy = -4; dy <= 4; dy++) {
     for (dx = -4; dx <= 4; dx++) {
       int x = cx + dx, y = cy + dy;
@@ -125,7 +125,7 @@ static void padroes(Qr *q, int versao) {
 
   por(q, 8, n - 8, 1); marcar(q, 8, n - 8);   // modulo escuro fixo
 
-  // Area do formato: reservada agora, escrita depois de escolher a mascara.
+  // Format area: reserved now, written after choosing the mask.
   for (i = 0; i <= 8; i++) { marcar(q, i, 8); marcar(q, 8, i); }
   for (i = 0; i < 8; i++)  { marcar(q, n - 1 - i, 8); marcar(q, 8, n - 1 - i); }
 }
@@ -145,12 +145,12 @@ static int mascara(int m, int x, int y) {
   }
 }
 
-// As quatro penalidades da norma. Sem elas o simbolo ate e valido, mas escolhe
-// mascaras ruins e a leitura falha em angulo ou com pouca luz.
+// The four penalties of the standard. Without them the symbol is still valid,
+// but it picks bad masks and reading fails at an angle or in low light.
 static int penalidade(const Qr *q) {
   int n = q->lado, p = 0, x, y, escuros = 0;
 
-  for (y = 0; y < n; y++) {          // N1: corridas de 5 ou mais
+  for (y = 0; y < n; y++) {          // N1: runs of 5 or more
     int corrida = 1;
     for (x = 1; x < n; x++) {
       if (pegar(q, x, y) == pegar(q, x - 1, y)) { corrida++; }
@@ -172,8 +172,9 @@ static int penalidade(const Qr *q) {
       if (v == pegar(q, x + 1, y) && v == pegar(q, x, y + 1) && v == pegar(q, x + 1, y + 1))
         p += 3;
     }
-  // N3: o padrao 1:1:3:1:1 com quatro claros de um lado — o mesmo desenho do
-  // localizador, que confundiria o leitor se aparecesse no meio dos dados.
+  // N3: the 1:1:3:1:1 pattern with four light modules on one side — the same
+  // design as the finder, which would confuse the reader if it appeared in the
+  // middle of the data.
   for (y = 0; y < n; y++)
     for (x = 0; x < n; x++) {
       static const int alvo[7] = { 1, 0, 1, 1, 1, 0, 1 };
@@ -211,27 +212,28 @@ static int penalidade(const Qr *q) {
 
 static void escreverFormato(Qr *q, int m) {
   int n = q->lado, i;
-  // L = 01. BCH(15,5) com o gerador 0x537 e mascara final 0x5412 — os dois
-  // numeros sao da norma; o XOR final existe para o formato nunca sair todo
-  // zero, que seria indistinguivel de area em branco.
+  // L = 01. BCH(15,5) with generator 0x537 and final mask 0x5412 — both
+  // numbers are from the standard; the final XOR exists so the format never
+  // comes out all zero, which would be indistinguishable from a blank area.
   unsigned dados = (unsigned)((1 << 3) | m);
   unsigned bch = dados << 10;
   for (i = 14; i >= 10; i--) if (bch & (1u << i)) bch ^= 0x537u << (i - 10);
   { unsigned f = ((dados << 10) | bch) ^ 0x5412u;
-    // ORDEM: a primeira posicao recebe o bit MAIS significativo, nao o menos.
-    // Este foi o erro que custou mais tempo — escrito ao contrario o simbolo
-    // desenha perfeito, os localizadores estao certos, o olho nao ve nada, e
-    // NENHUM leitor decodifica. Conferido lendo o formato de um simbolo gerado
-    // por outra implementacao e comparando com o valor calculado aqui.
+    // ORDER: the first position receives the MOST significant bit, not the
+    // least. This was the mistake that cost the most time — written backwards
+    // the symbol draws perfectly, the finders are right, the eye sees nothing
+    // wrong, and NO reader decodes. Checked by reading the format of a symbol
+    // generated by another implementation and comparing with the value computed
+    // here.
     #define BIT_F(k) ((f >> (14 - (k))) & 1)
     for (i = 0; i <= 5; i++)  por(q, i, 8, BIT_F(i));
     por(q, 7, 8, BIT_F(6));
     por(q, 8, 8, BIT_F(7));
     por(q, 8, 7, BIT_F(8));
     for (i = 9; i <= 14; i++) por(q, 8, 14 - i, BIT_F(i));
-    // Segunda copia: os 7 primeiros bits descem pela COLUNA 8 a partir da base,
-    // e os 8 ultimos correm pela LINHA 8 ate a borda direita. A divisao NAO e
-    // 8+7 como a da primeira copia.
+    // Second copy: the first 7 bits go down COLUMN 8 from the base, and the last 8
+    // run along ROW 8 to the right edge. The split is NOT 8+7 like the first
+    // copy's.
     for (i = 0; i <= 6; i++)  por(q, 8, n - 1 - i, BIT_F(i));
     for (i = 7; i <= 14; i++) por(q, n - 15 + i, 8, BIT_F(i));
     #undef BIT_F
@@ -250,8 +252,9 @@ int qr_gerar(Qr *q, const char *texto) {
   nTexto = (int)strlen(texto);
   if (nTexto <= 0) return 0;
 
-  // Menor versao que cabe. O cabecalho do modo byte custa 12 bits (4 de modo +
-  // 8 de contagem), o que da 1,5 byte — por isso a conta usa bits e nao bytes.
+  // Smallest version that fits. The byte mode header costs 12 bits (4 of mode +
+  // 8 of count), which gives 1.5 bytes — that is why the calculation uses bits
+  // and not bytes.
   for (versao = 1; versao <= 6; versao++) {
     nDados = VER[versao].total - VER[versao].ecPorBloco * VER[versao].blocos;
     if (4 + 8 + nTexto * 8 <= nDados * 8) break;
@@ -269,8 +272,8 @@ int qr_gerar(Qr *q, const char *texto) {
     POR_BITS(4, 4);            // modo byte
     POR_BITS(nTexto, 8);       // contagem (8 bits ate a versao 9)
     for (i = 0; i < nTexto; i++) { POR_BITS((unsigned char)texto[i], 8); }
-    // Terminador de ate 4 zeros e alinhamento ao byte; depois o enchimento
-    // alternado da norma.
+    // Terminator of up to 4 zeros and byte alignment; then the standard's
+    // alternating padding.
     { int falta = nDados * 8 - nBits;
       int term = falta > 4 ? 4 : falta;
       POR_BITS(0, term); }
@@ -307,8 +310,8 @@ int qr_gerar(Qr *q, const char *texto) {
   q->lado = 17 + 4 * versao;
   padroes(q, versao);
 
-  // Zigue-zague de baixo para cima, em pares de colunas, pulando a coluna 6
-  // (padrao de tempo vertical).
+  // Zigzag from bottom to top, in column pairs, skipping column 6 (vertical
+  // timing pattern).
   { int bit = 0, total = VER[versao].total * 8;
     int col, linha, cima = 1;
     for (col = q->lado - 1; col > 0; col -= 2) {
@@ -328,7 +331,7 @@ int qr_gerar(Qr *q, const char *texto) {
     }
   }
 
-  // --- mascara: aplica as 8, pontua, fica com a melhor
+  // --- mask: applies all 8, scores, keeps the best
   { int melhor = -1, melhorP = 0;
     unsigned char base[QR_MAX_LADO * QR_MAX_LADO];
     memcpy(base, q->m, sizeof base);

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Queda da C9 no libass (ass_start_frame assert) ao reentregar fontes. Ver
-# tests/ass_fontes.c. Precisa do libass do Homebrew; sem ele, pula.
+# C9 libass crash (ass_start_frame assert) when re-delivering fonts. See
+# tests/ass_fontes.c. Needs Homebrew's libass; without it, skips.
 set -eu
 cd "$(dirname "$0")/.."
 if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists libass; then

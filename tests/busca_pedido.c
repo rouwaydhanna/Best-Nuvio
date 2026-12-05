@@ -1,5 +1,5 @@
-// O clique do Magic Remote foca o cartaz e sintetiza OK no mesmo evento.
-// A escolha deve ser o cartaz clicado, mesmo antes do proximo desenho.
+// The Magic Remote click focuses the poster and synthesizes OK in the same event.
+// The choice must be the clicked poster, even before the next draw.
 #include <assert.h>
 #include <string.h>
 #include "../src/busca.c"

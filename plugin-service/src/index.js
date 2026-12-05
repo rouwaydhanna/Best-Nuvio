@@ -11,8 +11,8 @@ const ROOT = path.join(__dirname, "..");
 const PORT = 2742;
 const FETCH_PORT = 2743;
 const MAX_BODY = 1024 * 1024;
-// A fonte nativa aguarda no maximo 70 s. Um provedor travado nao pode manter
-// os addons normais escondidos atras de uma busca de plugins de dois minutos.
+// The native source waits at most 70 s. A stuck provider must not keep the
+// normal addons hidden behind a two-minute plugin search.
 const FETCH_TIMEOUT = 15000;
 const serviceId = "com.bestnuvio.app.plugin";
 const fetchServer = require("../runtime/plugin-http.cjs").createPluginHttpServer({port: FETCH_PORT});
@@ -132,8 +132,8 @@ async function streams(request, loadText=fetchText) {
       if (match && match.id) args.tmdbId=String(match.id);
     } catch (error) {console.warn("[plugin] TMDB id lookup failed",String(error.message || error));}
   }
-  // A maioria dos titulos vindos de historico ou busca tem apenas IMDb. O
-  // Cinemeta publica moviedb_id sem depender de chave pessoal do TMDB.
+  // Most titles coming from history or search only have an IMDb id. Cinemeta
+  // publishes moviedb_id without depending on a personal TMDB key.
   if (!args.tmdbId && /^tt\d+(?::|$)/.test(request.imdb || "")) {
     try {
       const imdb = String(request.imdb).split(":",1)[0];

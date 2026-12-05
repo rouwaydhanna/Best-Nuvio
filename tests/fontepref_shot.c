@@ -1,14 +1,14 @@
-// CAPTURA DA FOLHA DE FONTES com a marca "Sua escolha anterior".
+// CAPTURE OF THE SOURCES SHEET with the "Sua escolha anterior" mark.
 //
-// Existe porque duas regressoes deste repositorio so foram vistas OLHANDO: o
-// raio de gfx_cor e uma FRACAO DA ALTURA (nao pixels), e um anel de foco branco
-// sobre pilula clara e invisivel. Uma marca de texto nova a 3 m de distancia
-// entra na mesma categoria — cabe na linha? some sob o realce? colide com o
-// provedor?
+// It exists because two regressions in this repository were only seen by LOOKING: the
+// gfx_cor radius is a FRACTION OF THE HEIGHT (not pixels), and a white focus ring
+// over a light pill is invisible. A new text mark at 3 m distance falls into the
+// same category — does it fit on the line? does it vanish under the highlight? does it collide with the
+// provider?
 //
-// NAO ENTRA NA SUITE (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL
-// e de olho humano. Nao chama dados_iniciar: sem pasta de dados, fontepref nao
-// le nem escreve arquivo nenhum e a captura nao toca no ~/.nuvio de quem roda.
+// IT IS NOT IN THE SUITE (tools/testa-tudo.sh skips *_shot.sh): it needs a GL window
+// and a human eye. It does not call dados_iniciar: with no data folder, fontepref neither
+// reads nor writes any file and the capture does not touch the ~/.nuvio of whoever runs it.
 #include "streams.h"
 #include "fontepref.h"
 #include "badges.h"
@@ -32,10 +32,10 @@ static void fonte(Stream *s, const char *provedor, const char *rotulo,
   snprintf(s->url, sizeof s->url, "https://exemplo.invalido/%s.mkv", provedor);
   s->altura = altura; s->mp4 = mp4; s->dolbyVision = dv;
   s->tamanhoMB = altura >= 2160 ? 11264 : 2048;
-  // A FILEIRA DE BADGES E O SEGUNDO ITEM QUE A CAPTURA PRECISA MOSTRAR: no app
-  // ela e preenchida por stream_parse, que esta captura nao usa. Sem esta
-  // linha a base da linha sai vazia e a regressao de "badge branca sobre linha
-  // clara" fica invisivel justamente na ferramenta que existe para ve-la.
+  // THE BADGE ROW IS THE SECOND ITEM THE CAPTURE NEEDS TO SHOW: in the app
+  // it is filled in by stream_parse, which this capture does not use. Without this
+  // line the base of the row comes out empty and the "white badge on a light row"
+  // regression goes invisible in exactly the tool that exists to see it.
   s->badges = badges_detectar(descricao);
 }
 
@@ -84,8 +84,8 @@ int main(int argc, char **argv) {
   Stream v[5];
   int i;
 
-  // A captura de foco usa o mesmo accent Ocean do album de sidebar quando
-  // NUVIO_DADOS vem do wrapper; o tema continua selecionavel no ambiente.
+  // The focus capture uses the same Ocean accent as the sidebar album when
+  // NUVIO_DADOS comes from the wrapper; the theme is still selectable from the environment.
   { const char *dir = getenv("NUVIO_DADOS");
     if (dir && *dir) {
       const char *temaEnv = getenv("NUVIO_SHOT_THEME");
@@ -117,7 +117,7 @@ int main(int argc, char **argv) {
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(64);
   gfx_icones_dir("deploy/app/art");
-  badges_carregar("deploy/app/art");   // quem faz isto no app e home.c
+  badges_carregar("deploy/app/art");   // whoever does this in the app is home.c
 
   fonte(&v[0], "Torrentio", "Torrentio\n4k",
         "Silo.S02E05.2160p.WEB-DL.DV.HDR.Atmos.mp4\n11.2 GB", 2160, 1, 1);
@@ -125,34 +125,34 @@ int main(int argc, char **argv) {
         "Silo.S02E05.1080p.WEB.x264.mkv\nEnglish", 1080, 0, 0);
   fonte(&v[2], "AIOStreams", "AIOStreams\n1080p",
         "Silo.S02E05.1080p.DUAL.mkv\nDual Audio", 1080, 0, 0);
-  // A LEMBRADA CARREGA BADGES DE PROPOSITO: e a linha que recebe A MARCA e o
-  // realce ao mesmo tempo, entao e nela que "pilula clara sobre linha clara" e
-  // "badge branca sobre linha clara" aparecem juntas.
-  // O NOME DE ADDON E LONGO DE PROPOSITO: e o corte por wProv que decide se a
-  // linha do provedor encosta na marca, e com um "Torrentio" de 9 letras a
-  // folga nunca e exercida — a captura passava sem provar nada.
+  // THE REMEMBERED ONE CARRIES BADGES ON PURPOSE: it is the row that receives THE MARK and the
+  // highlight at the same time, so it is there that "light pill on light row" and
+  // "white badge on light row" show up together.
+  // THE ADDON NAME IS LONG ON PURPOSE: it is the wProv cut that decides whether
+  // the provider line touches the mark, and with a 9-letter "Torrentio" the
+  // slack is never exercised — the capture passed without proving anything.
   fonte(&v[3], "Torrentio · RealDebrid · Cached", "Torrentio\n1080p",
         "Silo.S02E05.1080p.WEB-DL.x265.DDP5.1.DUBLADO.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado", 1080, 0, 0);
   fonte(&v[4], "Outro Addon", "Outro Addon 720p", "Silo.S02E05.720p.mkv", 720, 0, 0);
   stream_definir_lista(v, 5);
   stream_folha_contexto("T2:E5 · Silo");
 
-  // A DUBLADA E A LEMBRADA (indice 3), e a que esta TOCANDO e a 4K (indice 0):
-  // e o caso que interessa olhar, porque as duas marcas aparecem na mesma
-  // coluna em linhas diferentes.
+  // THE DUBBED ONE IS THE REMEMBERED ONE (index 3), and the one PLAYING is the 4K (index 0):
+  // it is the case worth looking at, because the two marks appear in the same
+  // column on different rows.
   stream_definir_atual(0);
   stream_preferir(3);
   stream_folha_abrir();
-  // stream_folha_abrir poe o foco na que esta tocando; descer ate a lembrada
-  // mostra tambem como a marca se comporta SOB o realce.
-  tecla(SDLK_DOWN);   // do grupo de botoes para a lista
+  // stream_folha_abrir puts the focus on the one that is playing; going down to the remembered one
+  // also shows how the mark behaves UNDER the highlight.
+  tecla(SDLK_DOWN);   // from the button group to the list
   snprintf(nome, sizeof nome, "%s-folha.bmp", saida);
   captura(nome, w);
 
-  // A LEMBRADA (indice 3) SOB O REALCE. E a unica combinacao que prova as duas
-  // coisas de uma vez: a marca e a fileira de badges sobre a superficie CLARA.
-  // Sem esta captura sobra so a linha 1 (badges sem marca) e a linha 4 (marca
-  // nenhuma) — e foi assim que "pilula clara sobre linha clara" passou batido.
+  // THE REMEMBERED ONE (index 3) UNDER THE HIGHLIGHT. It is the only combination that proves
+  // both things at once: the mark and the badge row over the LIGHT surface.
+  // Without this capture only row 1 is left (badges without a mark) and row 4 (no mark
+  // at all) — and that is how "light pill on light row" slipped by.
   for (i = 0; i < 2; i++) tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-folha-marca.bmp", saida);
   captura(nome, w);

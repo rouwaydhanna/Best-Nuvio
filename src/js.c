@@ -22,16 +22,16 @@ const char *js_fim(const char *p) {
   return p;
 }
 
-// Acha `"chave"` dentro da faixa, ignorando ocorrencias dentro de textos.
+// Finds `"chave"` within the range, ignoring occurrences inside strings.
 //
-// BUSCA LIMITADA A [ini,fim), e nao strstr. Medido no registro de uma Samsung
-// (Tizen 9, 2 GB, 20/09/2026): 256 pastas de colecao vindas da conta custavam
-// 12,4 s de fio principal parado — `upd=12737` no [quadro] — e 157 pastas,
-// 1,2 s. O strstr procurava a chave ate o FIM DO DOCUMENTO inteiro e so
-// depois a faixa recusava o achado: cada chave ausente numa pasta
-// (heroBackdropUrl, focusGifUrl, genre...) era uma varredura do blob inteiro,
-// e sao oito chaves assim por pasta. Quadratico no numero de pastas, e a
-// escolha de perfil e o sync pagavam por ele. Agora a varredura para em `fim`.
+// SEARCH LIMITED TO [ini,fim), not strstr. Measured in a Samsung log
+// (Tizen 9, 2 GB, 20/09/2026): 256 collection folders coming from the account cost
+// 12.4 s of stalled main thread — `upd=12737` in the [quadro] — and 157 folders,
+// 1.2 s. strstr looked for the key up to the END OF THE WHOLE DOCUMENT and only
+// then did the range reject the match: each key absent from a folder
+// (heroBackdropUrl, focusGifUrl, genre...) was a scan of the entire blob, and
+// there are eight such keys per folder. Quadratic in the number of folders, and
+// profile selection and sync paid for it. Now the scan stops at `fim`.
 static const char *achaChaveEm(const char *ini, const char *fim, const char *busca, size_t n) {
   const char *p = ini;
   if (!fim) fim = ini + strlen(ini);
@@ -57,12 +57,12 @@ static const char *achaChave(const char *ini, const char *fim, const char *chave
   return NULL;
 }
 
-// \uXXXX VIRA UTF-8, e nao espaco. PHP json_encode — o que todo painel Xtream
-// Codes roda — escapa TODO caractere fora do ASCII por padrao, entao
-// "Not\u00edcias" e o caso comum e nao a excecao, e virava "Not cias" na tela.
-// Par de substitutos (emoji, e o que os addons de canal poem no nome) vira um
-// codepoint de 4 bytes. Sequencia invalida vira espaco, como antes. Devolve
-// quantos caracteres de `p` (depois do 'u') foram consumidos: 4 ou 10.
+// \uXXXX BECOMES UTF-8, not a space. PHP json_encode — what every Xtream
+// Codes panel runs — escapes EVERY non-ASCII character by default, so
+// "Notícias" is the common case, not the exception, and it became "Not cias" on screen.
+// Surrogate pair (emoji, which channel addons put in the name) becomes a
+// 4-byte codepoint. Invalid sequence becomes a space, as before. Returns
+// how many characters of `p` (after the 'u') were consumed: 4 or 10.
 static int hexVal(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -101,7 +101,7 @@ static int textoModo(const char *ini, const char *fim, const char *chave,
   while (*p && *p != '"' && k + 1 < tam) {
     if (*p == '\\' && p[1]) {
       p++;
-      if (*p == 'u') { int u = escapeU(p + 1, dst, &k, tam); p += 1 + u; continue; }   /* invalido: so o "u" sai, o resto e texto */
+      if (*p == 'u') { int u = escapeU(p + 1, dst, &k, tam); p += 1 + u; continue; }   /* invalid: only the "u" goes out, the rest is text */
       if (*p == 'n' || *p == 't' || *p == 'r') {
         dst[k++] = *p == 'n' && linhas ? '\n' : ' ';
         p++;
@@ -137,10 +137,10 @@ double js_num(const char *ini, const char *fim, const char *chave, double padrao
     q = pula(p + n);
     if (*q == ':') {
       q = pula(q + 1);
-      // O valor pode vir ENTRE ASPAS. O Cinemeta manda `"imdbRating": "8.1"`
-      // como string, e recusar a aspa aqui fazia js_num devolver o padrao —
-      // por isso a nota era sempre 0: nem o selo do IMDb no hero nem a aba de
-      // avaliacoes chegavam a aparecer, sem erro nenhum no caminho.
+      // The value may come IN QUOTES. Cinemeta sends `"imdbRating": "8.1"`
+      // as a string, and refusing the quote here made js_num return the default —
+      // which is why the rating was always 0: neither the IMDb badge in the
+      // hero nor the ratings tab ever appeared, with no error anywhere on the path.
       if (*q == '"') q++;
       if ((*q >= '0' && *q <= '9') || *q == '-' || *q == '.') return atof(q);
     }
@@ -186,8 +186,8 @@ int js_bruto(const char *ini, const char *fim, const char *chave,
   if (*p == '{' || *p == '[') {
     f = js_fim(p);
   } else if (*p == '"') {
-    // String: o valor pode ser o proprio JSON serializado (o app web aceita as
-    // duas formas). Devolve com as aspas; quem consome decide.
+    // String: the value may be the serialized JSON itself (the web app accepts
+    // both forms). Returns it with the quotes; the consumer decides.
     const char *q = p + 1;
     while (*q && *q != '"') { if (*q == '\\' && q[1]) q++; q++; }
     f = *q ? q + 1 : q;
@@ -203,8 +203,8 @@ int js_bruto(const char *ini, const char *fim, const char *chave,
   return 1;
 }
 
-// Ver a nota em js.h. Veio de syncprog.c, onde era private, quando o segundo
-// consumidor apareceu (o `paused_at` do Trakt).
+// See the note in js.h. It came from syncprog.c, where it was private, when the
+// second consumer appeared (Trakt's `paused_at`).
 long long js_ms_iso(const char *s) {
   struct tm tm;
   int ano, mes, dia, h = 0, m = 0, seg = 0, frac = 0, n;
@@ -224,18 +224,18 @@ long long js_ms_iso(const char *s) {
   return (long long)t * 1000 + frac;
 }
 
-// Ver a nota em js.h. Veio de addons.c, onde era o leitor do "id" do manifesto,
-// quando o segundo consumidor apareceu (o titulo localizado do TMDB).
+// See the note in js.h. It came from addons.c, where it was the reader of the
+// manifest "id", when the second consumer appeared (TMDB's localized title).
 int js_texto_raiz(const char *corpo, const char *chave, char *dst, size_t tam) {
   return js_texto_raiz_em(corpo, NULL, chave, dst, tam);
 }
 
-// Ver a nota em js.h. Nasceu quando o mesmo defeito do "id" do manifesto
-// apareceu UM NIVEL ABAIXO: o "name" de cada catalogo era lido com js_texto
-// sobre a faixa do objeto, e o Bingecat escreve `extra` ANTES de `name` — a
-// fileira saia batizada de "Skip", "Genre" ou "Search", que sao os nomes dos
-// EXTRAS (skip e o de paginacao do Stremio). Foi esse rotulo que fez o relato
-// da issue #24 parecer "catalogo que so responde com parametro".
+// See the note in js.h. It was born when the same defect as the manifest "id"
+// appeared ONE LEVEL DOWN: each catalog's "name" was read with js_texto
+// over the object's range, and Bingecat writes `extra` BEFORE `name` — the
+// row came out named "Skip", "Genre" or "Search", which are the names of the
+// EXTRAS (skip is Stremio's pagination one). That label is what made the report
+// in issue #24 look like "a catalog that only answers with a parameter".
 int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
                      char *dst, size_t tam) {
   const char *p;
@@ -255,8 +255,8 @@ int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
           !strncmp(ini2, chave, nChave)) {
         const char *v = q + 1;
         while (*v == ' ' || *v == ':' || *v == '\n' || *v == '\t' || *v == '\r') v++;
-        // Valor nao-string (numero, null, objeto) devolve 0 em vez de meia
-        // leitura: quem chama decide o que fazer com a ausencia.
+        // A non-string value (number, null, object) returns 0 instead of a half
+        // reading: the caller decides what to do about the absence.
         if (*v != '"') return 0;
         { size_t k = 0;
           for (v++; *v && *v != '"' && k + 1 < tam; v++) {

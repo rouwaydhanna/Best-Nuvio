@@ -1,13 +1,13 @@
-// DUBLE do tex_cache para tests/home.sh, que linka home.c sem SDL nem GL.
+// STUB of tex_cache for tests/home.sh, which links home.c without SDL or GL.
 //
-// arte_hero_do_item (home.c) pergunta ao cache se o still do episodio falhou
-// e qual a largura dele. Em 226af57 o link passava sem isto: o -dead_strip
-// levava o ramo de tela cheia embora. Com a escolha de fonte indo para
-// artehero_url_destaque (22/09), `-Wl,-why_live,_arte_hero_do_item` mostra a
-// funcao viva por arte_por_identidade <- main, e o link quebrava em
-// _tex_falhou/_tex_largura_fonte antes de o teste rodar um caso — o que
-// escondia a falha deliberada dele (nFileiras == 17). "Nada falhou, largura
-// desconhecida" e o estado de um cache que ainda nao viu a url.
+// arte_hero_do_item (home.c) asks the cache whether the episode's still failed
+// and what its width is. In 226af57 the link passed without this: -dead_strip
+// took the full-screen branch away. With the source choice going to
+// artehero_url_destaque (22/09), `-Wl,-why_live,_arte_hero_do_item` shows the
+// function alive via arte_por_identidade <- main, and the link broke on
+// _tex_falhou/_tex_largura_fonte before the test ran a case — which
+// hid its deliberate failure (nFileiras == 17). "Nothing failed, width
+// unknown" is the state of a cache that has not yet seen the url.
 #include <string.h>
 int tex_falhou(const char *caminho) { (void)caminho; return 0; }
 int tex_largura_fonte(const char *caminho) { (void)caminho; return 0; }

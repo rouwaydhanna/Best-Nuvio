@@ -1,17 +1,17 @@
-// Tela de perfil e estatisticas do Trakt.
+// Trakt profile and statistics screen.
 //
-// O modulo e deliberadamente "burro" sobre rede: ele recebe um snapshot de
-// dados pronto, guarda uma copia e desenha. Isso permite ao app buscar Trakt em
-// uma worker sem jamais bloquear o quadro de SDL/GLES da TV.
+// The module is deliberately "dumb" about the network: it receives a ready snapshot of
+// data, keeps a copy and draws. This lets the app fetch Trakt in
+// a worker without ever blocking the TV's SDL/GLES frame.
 #ifndef NV_PERFIL_H
 #define NV_PERFIL_H
 
 #include <SDL2/SDL.h>
 #include <stdint.h>
 
-// QUATRO, e nao oito e seis. A tela nao rola mais: cabem quatro cards de
-// destaque e quatro pastilhas de genero, e buscar mais do que se desenha so
-// produz campo morto no snapshot.
+// FOUR, and not eight and six. The screen no longer scrolls: four highlight
+// cards and four genre pills fit, and fetching more than is drawn only
+// produces dead fields in the snapshot.
 #define PERFIL_MAX_GENEROS    4
 #define PERFIL_MAX_DESTAQUES  4
 #define PERFIL_MAX_DIAS       42
@@ -19,7 +19,7 @@
 typedef struct {
   char nome[40];
   int  quantidade;
-  uint32_t cor;              // 0xRRGGBB; zero usa a paleta da tela
+  uint32_t cor;              // 0xRRGGBB; zero uses the screen's palette
 } PerfilGenero;
 
 typedef struct {
@@ -44,8 +44,8 @@ typedef struct {
   int episodios;
 
   int streakAtual;
-  // streakAnterior FOI REMOVIDO: era declarado, zerado por memset e nunca lido
-  // nem escrito por ninguem — nem pelo produtor (trakt.c), nem pela tela.
+  // streakAnterior WAS REMOVED: it was declared, zeroed by memset and never read
+  // or written by anyone — neither the producer (trakt.c) nor the screen.
   int diasAtivosMes;
   int diasAtivosAno;
   int primeiroDiaSemana;     // 0=domingo..6=sabado
@@ -56,8 +56,8 @@ typedef struct {
   PerfilGenero generos[PERFIL_MAX_GENEROS];
   int nDestaques;
   PerfilDestaque destaques[PERFIL_MAX_DESTAQUES];
-  // Zero e o padrao seguro para produtores antigos. O snapshot mensal nao
-  // comprova cobertura anual nem uma sequencia que cruza a virada do mes.
+  // Zero is the safe default for old producers. The monthly snapshot doesn't
+  // prove yearly coverage or a streak that crosses the month boundary.
   int parcial;
   int anoCompleto;
   int streakCompleto;
@@ -76,8 +76,8 @@ typedef enum {
   PERFIL_ESTADO_INDISPONIVEL
 } PerfilEstado;
 
-// Identificador opaco de uma obra selecionada. O roteador resolve o item no
-// catalogo atual antes de abrir o detalhe, sem inventar metadados.
+// Opaque identifier of a selected work. The router resolves the item in the
+// current catalog before opening the detail, without inventing metadata.
 typedef struct {
   char id[64];
   char titulo[128];
@@ -87,24 +87,24 @@ int  perfil_iniciar(void);
 void perfil_encerrar(void);
 
 void perfil_abrir(void);
-// perfil_abrir_lateral / perfil_lateral / perfil_pediu_completo FORAM REMOVIDAS.
+// perfil_abrir_lateral / perfil_lateral / perfil_pediu_completo WERE REMOVED.
 //
-// Eram o painel "Sua atividade": um cartao de 776px na direita, com "Fechar",
-// "Atualizar" e "Ver perfil completo", aberto pela tecla AZUL e pelo item
-// "Perfil e Stats" do menu. Os dois caminhos agora vao direto ao que
-// prometiam — a AZUL abre o painel de Salvos (salvospainel.h) e o item do menu
-// abre esta tela inteira. Sem chamador, o modo lateral era codigo morto
-// desenhando um terceiro estado que ninguem mais alcancava.
+// They were the "Sua atividade" panel: a 776px card on the right, with "Fechar",
+// "Atualizar" and "Ver perfil completo", opened by the BLUE key and by the
+// "Perfil e Stats" menu item. Both paths now go straight to what they
+// promised — BLUE opens the Salvos panel (salvospainel.h) and the menu item
+// opens this full screen. With no caller, the side mode was dead code
+// drawing a third state nobody reached anymore.
 void perfil_fechar(void);
 int  perfil_aberto(void);
-int  perfil_quer_sair(void);       // consome o pedido de voltar
+int  perfil_quer_sair(void);       // consumes the back request
 
-// Enquanto carrega, a tela preserva a estrutura com esqueletos. Um snapshot
-// NULL/sem atividade produz o estado vazio, nunca numeros inventados.
+// While loading, the screen preserves the structure with skeletons. A
+// NULL snapshot/no activity produces the empty state, never invented numbers.
 void perfil_definir_carregando(int carregando);
 void perfil_definir_dados(const PerfilDados *dados);
-// Preserva o ultimo snapshot ao falhar uma atualizacao. Sem snapshot, OK
-// pede nova tentativa. O chamador faz a rede e consome a flag abaixo.
+// Preserves the last snapshot when an update fails. Without a snapshot, OK
+// asks for a retry. The caller does the network and consumes the flag below.
 void perfil_definir_erro(const char *mensagem);
 void perfil_definir_estado(PerfilEstado estado, const char *mensagem);
 PerfilEstado perfil_estado(void);
@@ -114,8 +114,8 @@ void perfil_evento(const SDL_Event *e);
 void perfil_atualizar(float dt, Uint32 agora);
 void perfil_desenhar(Uint32 agora);
 
-// Retorna 1 uma vez apos OK num destaque. `saida`, se nao NULL, recebe copia
-// estavel do item para o app abrir detalhes sem depender do storage interno.
+// Returns 1 once after OK on a highlight. `saida`, if not NULL, receives a stable
+// copy of the item so the app can open details without depending on internal storage.
 int perfil_item_selecionado(PerfilDestaque *saida);
 
 #endif

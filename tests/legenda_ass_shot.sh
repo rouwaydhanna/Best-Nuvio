@@ -1,5 +1,5 @@
 #!/bin/bash
-# Capturas do overlay ASS. Nao entra na suite (*_shot.sh): janela GL.
+# Captures of the ASS overlay. It is not in the suite (*_shot.sh): GL window.
 #   bash tests/legenda_ass_shot.sh /tmp/nuvio-legass
 set -eu
 cd "$(dirname "$0")/.."
@@ -7,9 +7,9 @@ sources=()
 for source in src/*.c; do [ "$source" != src/main.c ] && sources+=("$source"); done
 ass_flags=()
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists libass; then
-  # O mesmo binario de captura exercita o caminho completo quando libass esta
-  # instalado. Em builders sem a dependencia, o parser legado continua sendo
-  # coberto e o diagnostico deixa claro que o backend nao entrou.
+  # The same capture binary exercises the full path when libass is
+  # installed. On builders without the dependency, the legacy parser is still
+  # covered and the diagnostic makes it clear that the backend did not come in.
   ass_flags+=( -DNV_ASS_LIBASS )
   # shellcheck disable=SC2207
   ass_flags+=( $(pkg-config --cflags libass) )

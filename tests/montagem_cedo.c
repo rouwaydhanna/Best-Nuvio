@@ -1,6 +1,6 @@
-// O TRAKT NAO ESPERA OS ADDONS, E A VOLTA CONDENADA NAO VAI ATE O FIM.
+// TRAKT DOES NOT WAIT FOR THE ADDONS, AND THE CONDEMNED ROUND DOES NOT GO ALL THE WAY.
 //
-// Log da C9 do dono (1.4.6-dev, master), escolhendo o perfil 1:
+// Log from the owner's C9 (1.4.6-dev, master), choosing profile 1:
 //   ~315s montar: inicio
 //   ~315s [sync] addons: perfil 1 (ativo 1) -> 12 linha(s)
 //   ~315s [desc] remontagem pedida; roda ao fim do ciclo atual
@@ -10,21 +10,21 @@
 //   ~360s [desc] montagem descartada: remontagem pedida no meio; recomecando
 //   ~360s montar: inicio                          (segunda volta inteira)
 //
-// descoberta.c inteiro por #include, montar() de verdade, com catalogo.c,
-// homeestado.c, colecoes.c e catordem.c de verdade (o mesmo arranjo de
-// tests/montagem_estrutura.c). So a rede, o Trakt e fileiras.c sao dubles.
+// The whole of descoberta.c via #include, the real montar(), with the real catalogo.c,
+// homeestado.c, colecoes.c and catordem.c (the same arrangement as
+// tests/montagem_estrutura.c). Only the network, Trakt and fileiras.c are stubs.
 //
-//   1. itens do pacote sem fileiras nao impedem a publicacao progressiva;
-//   2. mais de 12 addons tem manifestos preparados, inclusive com cache parcial;
-//   3. addons novos DEPOIS de a lista ser lida: condena, para esperando os
-//      catalogos, recomeca;
-//   4. tela vazia: watchlist na tela ENQUANTO os catalogos ainda estao na rede,
-//      e no fim uma copia so de cada titulo;
-//   5. home inteira na tela: a lista nova e mesclada (marca + acrescenta) sem
-//      esperar os catalogos;
-//   6. um catalogo pendurado nao segura a rodada: publica sem ele e segue.
+//   1. package items without rows do not prevent progressive publication;
+//   2. more than 12 addons have manifests prepared, including with a partial cache;
+//   3. new addons AFTER the list was read: condemns, stops waiting for the
+//      catalogs, restarts;
+//   4. empty screen: watchlist on screen WHILE the catalogs are still on the network,
+//      and in the end a single copy of each title;
+//   5. whole home on screen: the new list is merged (mark + append) without
+//      waiting for the catalogs;
+//   6. a hanging catalog does not hold the round: publishes without it and moves on.
 //
-//   bash tests/montagem_cedo.sh      (SANITIZE=1 para ASan/UBSan)
+//   bash tests/montagem_cedo.sh      (SANITIZE=1 for ASan/UBSan)
 #include <assert.h>
 #include <limits.h>
 #include <sys/stat.h>
@@ -74,9 +74,9 @@ int dados_apagar(const char *nome) {
   char p[PATH_MAX + 64]; caminhoDado(p, sizeof p, nome); return unlink(p) == 0;
 }
 
-// ------------------------------------------------------------------ o addon
-// A lista "nova" do caso 1 troca a URL do addon (outro token no caminho, como
-// a conta faz): e isso que torna inutil o manifesto largado com a velha.
+// ------------------------------------------------------------------ the addon
+// The "new" list in case 1 changes the addon's URL (another token in the path, as
+// the account does): that is what makes the manifest dropped with the old one useless.
 static volatile unsigned versaoAddons = 1;
 static int nAddonsStub = 1;
 static char basesStub[32][96];
@@ -105,8 +105,8 @@ static volatile int listaViuAntesDoCatalogo = -1;
 static char imdbEsperado[32];
 static volatile int pedidosCatalogo, pendurados;
 static volatile int pedidosManifesto;
-// Manifesto baixado NO FIO DA MONTAGEM = o rede_baixar serial de lerManifesto,
-// e nao os fios de maniLargar.
+// Manifest downloaded ON THE ASSEMBLY THREAD = lerManifesto's serial rede_baixar,
+// and not the maniLargar threads.
 static pthread_t fioDaMontagem;
 static volatile int temFioDaMontagem, manifestosEmSerie;
 static pthread_mutex_t pedTrava = PTHREAD_MUTEX_INITIALIZER;
@@ -142,11 +142,11 @@ char *rede_baixar(const char *url, int t) {
   if (armado == ADDONS_NA_1A_FILEIRA || armado == ESPERAR_LISTA) armadoCatalogo = NADA;
   pthread_mutex_unlock(&pedTrava);
   if (armado == ADDONS_NA_1A_FILEIRA) {
-    // A lista JA foi lida: e o caso que tem de condenar a volta.
+    // The list HAS ALREADY been read: it is the case that has to condemn the round.
     desc_repetir_addons();
   } else if (armado == ESPERAR_LISTA) {
-    // O CATALOGO SEGURA A RESPOSTA ate a watchlist aparecer na tela (ou 3 s).
-    // Se ela so entrasse no fim, como antes, isto esperaria os 3 s em vao.
+    // THE CATALOG HOLDS THE RESPONSE until the watchlist shows up on screen (or 3 s).
+    // If it only came in at the end, as before, this would wait the 3 s in vain.
     int i, viu = 0;
     for (i = 0; i < 300 && !viu; i++) {
       viu = imdbNaTela(imdbEsperado, ehNaLista) > 0;
@@ -155,7 +155,7 @@ char *rede_baixar(const char *url, int t) {
     listaViuAntesDoCatalogo = viu;
   } else if (armado == PENDURAR_C && !strcmp(id, "cat_c")) {
     __atomic_add_fetch(&pendurados, 1, __ATOMIC_SEQ_CST);
-    usleep(2500 * 1000);          // bem mais que o teto de espera do teste
+    usleep(2500 * 1000);          // well above the test's wait cap
     __atomic_sub_fetch(&pendurados, 1, __ATOMIC_SEQ_CST);
   }
   snprintf(buf, sizeof buf,
@@ -184,7 +184,7 @@ int trakt_lista(const char *q, CatItem *s, int m) {
   }
   return i;
 }
-// O "sync" que chega entre o Trakt e a leitura da lista de addons.
+// The "sync" that arrives between Trakt and the reading of the addon list.
 enum { S_NADA, S_ADDONS, S_CREDENCIAL };
 static volatile int armadoSocial = S_NADA;
 int trakt_social(CatItem *s, int m) {
@@ -192,7 +192,7 @@ int trakt_social(CatItem *s, int m) {
   (void)s; (void)m;
   armadoSocial = S_NADA;
   fioDaMontagem = pthread_self(); temFioDaMontagem = 1;
-  // Lista nova = versao nova: o manifesto largado no comeco nao serve mais.
+  // New list = new version: the manifest dropped at the start no longer serves.
   if (a == S_ADDONS) { versaoAddons++; desc_repetir_addons(); }
   else if (a == S_CREDENCIAL) desc_repetir();
   return 0;
@@ -219,7 +219,7 @@ int   fil_podar_catalogos(const char *const *ids, const char *const *bases, int 
 int   fil_addon_novo(const char *id, const char *base) { (void)id; (void)base; return 0; }
 int   addons_perfil_da_lista(void)         { return 0; }
 int   fil_limite(void)                     { return 3; }
-// Dubles da escolha da cota (#126), como em homejanelas.c.
+// Stubs for the quota choice (#126), as in homejanelas.c.
 int fil_escolhida(const char *c) { (void)c; return -1; }
 void fil_registrar_se_couber(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -313,8 +313,8 @@ int main(void) {
   assert(mkdir(dirDados, 0700) == 0);
   desc_tmdb(dirDados);
   homeestado_iniciar();
-  // O app abre com itens de exemplo, mas sem fileiras da conta. Isto ainda
-  // precisa ser tratado como primeira carga para publicar o addon cedo.
+  // The app opens with sample items, but without account rows. This still
+  // needs to be treated as a first load so the addon is published early.
   { CatItem pacote = {0};
     snprintf(pacote.imdb, sizeof pacote.imdb, "ttpacote");
     snprintf(pacote.titulo, sizeof pacote.titulo, "Exemplo");
@@ -322,8 +322,8 @@ int main(void) {
   }
   assert(cat_n() == 1 && cat_n_fileiras() == 0);
 
-  // ---------------------------------------------------------------- caso 4
-  // Primeiro, com apenas o exemplo do pacote na tela.
+  // ---------------------------------------------------------------- case 4
+  // First, with only the package's sample on screen.
   printf("==> pacote sem fileiras: watchlist na tela antes dos catalogos\n");
   nListaWl = 2;
   snprintf(listaWl[0], sizeof listaWl[0], "ttW1");
@@ -337,7 +337,7 @@ int main(void) {
   assert(listaViuAntesDoCatalogo == 1);
   assert(montagens == 1 && listasPedidas == 1);
   assert(cat_n_fileiras() == 3 && temFileira("cat_a") && temFileira("cat_b") && temFileira("cat_c"));
-  // O rascunho de rabo das publicacoes em partes nao vira copia a mais.
+  // The tail draft of the partial publications does not become an extra copy.
   assert(imdbNaTela("ttW1", ehNaLista) == 1 && imdbNaTela("ttW2", ehNaLista) == 1);
   assert(!parcialNaTela);
   puts("ok  watchlist na tela enquanto os catalogos estao na rede; uma copia no fim");
@@ -381,22 +381,22 @@ int main(void) {
     esperarQuieto();
     listar("tela");
     printf("    volta em %llu ms (o pendurado leva 2500)\n", agoraMs() - t0 - 300);
-    // cat_c ficou de fora nesta volta (ou com a linha anterior, que o snapshot
-    // guarda) e a rodada seguinte trouxe cat_d para a vaga que sobrou.
+    // cat_c was left out in this round (or with the previous row, which the snapshot
+    // keeps) and the next round brought cat_d into the slot that was left.
     assert(agoraMs() - t0 < 2500 + 300);
     assert(__atomic_load_n(&pendurados, __ATOMIC_SEQ_CST) == 1);
     assert(temFileira("cat_a") && temFileira("cat_b"));
-    // O fio largado termina depois, sozinho, sem escrever em memoria de ninguem
-    // (SANITIZE=1 confere).
+    // The dropped thread ends later, on its own, without writing into anyone's memory
+    // (SANITIZE=1 checks).
     for (i = 0; i < 400 && __atomic_load_n(&pendurados, __ATOMIC_SEQ_CST); i++) usleep(10000);
     assert(pendurados == 0);
     usleep(50000);
     armadoCatalogo = NADA; }
   puts("ok  catalogo lento largado: a home segue, o fio termina sozinho");
 
-  // Mais addons que o antigo teto de 12: todos os manifests devem ter sido
-  // preparados. Numa segunda volta, mesmo com os primeiros no cache, os
-  // restantes continuam sendo baixados pelos fios.
+  // More addons than the old cap of 12: all manifests must have been
+  // prepared. In a second round, even with the first ones in the cache, the
+  // remaining ones are still downloaded by the threads.
   nAddonsStub = 17;
   for (int i = 0; i < nAddonsStub; i++)
     snprintf(basesStub[i], sizeof basesStub[i], "https://addon.example/%d", i);

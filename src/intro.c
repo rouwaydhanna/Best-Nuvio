@@ -9,9 +9,9 @@
 static pthread_mutex_t trava=PTHREAD_MUTEX_INITIALIZER;
 static IntroTrecho trechos[8];static int nTrechos;static unsigned geracao;
 
-// AS TRES CHAVES QUE A API DEVOLVE, e o tipo de cada uma. "preview" existe no
-// servico e fica de fora de proposito: e o trecho do PROXIMO episodio, que este
-// app nao pula nem anuncia.
+// THE THREE KEYS THE API RETURNS, and the type of each one. "preview" exists in
+// the service and is left out on purpose: it is the NEXT episode's excerpt,
+// which this app neither skips nor announces.
 static const struct { const char *chave; int tipo; } CHAVES[] = {
   { "intro",   INTRO_ABERTURA },
   { "recap",   INTRO_RESUMO   },
@@ -22,20 +22,20 @@ int intro_extrair(const char *j,IntroTrecho *out,int max){
   size_t k;int n=0;
   if(!j||!out||max<1)return 0;
   for(k=0;k<sizeof CHAVES/sizeof CHAVES[0];k++){
-    // ARRAY e nao objeto: o TheIntroDB devolve uma LISTA por chave, porque um
-    // episodio pode ter mais de um trecho do mesmo tipo. O servico anterior
-    // mandava um objeto so, e por isso o leitor antigo usava strstr + js_fim.
+    // ARRAY and not object: TheIntroDB returns a LIST per key, because an episode
+    // may have more than one segment of the same type. The previous service
+    // sent a single object, and that is why the old reader used strstr + js_fim.
     const char *p=js_array(j,NULL,CHAVES[k].chave);
     for(;p&&n<max;p=js_prox(js_fim(p))){
       const char *f=js_fim(p);
-      // MILISSEGUNDOS, nao segundos — a outra diferenca de formato. Trocar as
-      // unidades daria um numero mil vezes errado sem parecer errado.
+      // MILLISECONDS, not seconds — the other format difference. Swapping the
+      // units would give a number a thousand times wrong without looking wrong.
       double a=js_num(p,f,"start_ms",-1),b=js_num(p,f,"end_ms",-1);
-      // `start_ms: null` quer dizer ZERO (o trecho comeca junto com a midia) e
-      // `end_ms: null` quer dizer ATE O FIM. js_num devolve o padrao nos dois
-      // casos, entao -1 aqui e "veio nulo", nao "veio errado".
+      // `start_ms: null` means ZERO (the segment starts with the media) and
+      // `end_ms: null` means UNTIL THE END. js_num returns the default in both
+      // cases, so -1 here is "came null", not "came wrong".
       if(a<0)a=0;
-      if(b<0)b=-1000.0;             // marcador de "sem fim", tratado abaixo
+      if(b<0)b=-1000.0;             // "no end" marker, handled below
       if(b>=0&&b<=a)continue;       // trecho invertido ou vazio: descarta
       out[n].inicio=a/1000.0;
       out[n].fim=(b<0)?0.0:b/1000.0;
@@ -61,13 +61,13 @@ static void *baixar(void *u){
 
 void intro_pedir(const char *imdb,int t,int e){
   Pedido*p;pthread_t fio;int nId;
-  // FILME PASSA. A guarda antiga exigia temporada e episodio, porque o servico
-  // antigo exigia — era ela que deixava todo filme sem marcador.
+  // MOVIE PASSES. The old guard required season and episode, because the old
+  // service required them — it was what left every movie without a marker.
   if(!imdb||strncmp(imdb,"tt",2)){intro_desligar();return;}
   p=calloc(1,sizeof*p);if(!p)return;
   pthread_mutex_lock(&trava);nTrechos=0;p->g=++geracao;pthread_mutex_unlock(&trava);
-  // O id do catalogo pode vir como "tt123:1:2" (serie com episodio embutido);
-  // a API quer so a parte do imdb.
+  // The catalog id may come as "tt123:1:2" (series with the episode embedded);
+  // the API wants only the imdb part.
   nId=(int)strcspn(imdb,":");
   if(t>0&&e>0)
     snprintf(p->url,sizeof p->url,
@@ -84,7 +84,7 @@ void intro_desligar(void){pthread_mutex_lock(&trava);geracao++;nTrechos=0;pthrea
 int intro_ativo(double pos,double*fim,int*tipo){
   int ok=0;pthread_mutex_lock(&trava);
   for(int i=0;i<nTrechos;i++){
-    // fim ZERO = ate o fim da midia: basta ter passado do inicio.
+    // end ZERO = until the end of the media: it is enough to have passed the start.
     int dentro=trechos[i].fim>0.0
                ? (pos>=trechos[i].inicio&&pos<trechos[i].fim)
                : (pos>=trechos[i].inicio);
@@ -93,9 +93,9 @@ int intro_ativo(double pos,double*fim,int*tipo){
   pthread_mutex_unlock(&trava);return ok;
 }
 
-// O trecho de creditos que comeca POR ULTIMO, e nao o primeiro da lista
-// (#115): a API devolve uma lista por tipo, e um filme com creditos de abertura
-// e finais marcados punha o painel de relacionados no comeco.
+// The credits segment that starts LAST, and not the first in the list (#115):
+// the API returns a list per type, and a movie with opening and end credits
+// marked put the related panel at the beginning.
 double intro_creditos_seg(void){
   double s=0.0;pthread_mutex_lock(&trava);
   for(int i=0;i<nTrechos;i++)

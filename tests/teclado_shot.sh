@@ -1,7 +1,7 @@
 #!/bin/bash
-# Capturas da modal de teclado (Xtream, portal, MAC, padrao) + prova de que
-# todo simbolo do alfabeto Xtream e alcancavel com o D-pad (#88). Nao entra na
-# suite: precisa de janela GL e de olho humano para julgar as capturas.
+# Captures of the keyboard modal (Xtream, portal, MAC, default) + proof that
+# every symbol of the Xtream alphabet is reachable with the D-pad (#88). Not part
+# of the suite: needs a GL window and a human eye to judge the captures.
 #
 #   bash tests/teclado_shot.sh /tmp/nuvio-teclado
 set -eu

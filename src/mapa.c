@@ -1,7 +1,7 @@
-// Mapa do gosto — ver mapa.h. Tres partes, nesta ordem no arquivo:
-//   1. leitura pura do JSON do TMDB (testada em tests/mapa.c);
-//   2. o cruzamento, tambem puro;
-//   3. o que tem estado: sementes do fio principal, o fio do TMDB e o cache.
+// Taste map — see mapa.h. Three parts, in this order in the file:
+//   1. pure reading of TMDB's JSON (tested in tests/mapa.c);
+//   2. the crossing, also pure;
+//   3. what has state: seeds from the main thread, the TMDB thread and the cache.
 #include "mapa.h"
 #include "js.h"
 #include <ctype.h>
@@ -26,11 +26,11 @@
 // ---------------------------------------------------------------------------
 // 1. LEITURA
 
-// Valor de uma chave de PROFUNDIDADE 1 do objeto que comeca em `ini`.
-// js_texto/js_num param na primeira ocorrencia do nome, e o TMDB repete os
-// nomes dentro de objetos aninhados: em /tv, "vote_average" de
-// last_episode_to_air vem ANTES do da raiz, e "name" de created_by[] antes do
-// titulo. Devolve o ponteiro para o primeiro caractere do valor.
+// Value of a DEPTH 1 key of the object that starts at `ini`.
+// js_texto/js_num stop at the first occurrence of the name, and TMDB repeats
+// names inside nested objects: in /tv, "vote_average" of
+// last_episode_to_air comes BEFORE the root one, and "name" of created_by[] before the
+// title. Returns the pointer to the first character of the value.
 static const char *valorRaiz(const char *ini, const char *fim, const char *chave) {
   const char *p = ini;
   size_t k = strlen(chave);
@@ -66,7 +66,7 @@ static double numRaiz(const char *corpo, const char *chave, double padrao) {
   return atof(v);
 }
 
-// Copia texto e troca o que quebraria o cache (tab, fim de linha) por espaco.
+// Copies text and replaces what would break the cache (tab, end of line) with a space.
 static void copiaLimpa(char *dst, size_t n, const char *src) {
   size_t i;
   if (!dst || !n) return;
@@ -85,7 +85,7 @@ static int anoDe(const char *data) {
   return atoi(data) > 1870 ? atoi(data) : 0;
 }
 
-// Um elemento de recommendations.results / combined_credits.
+// One element of recommendations.results / combined_credits.
 static void lerObraLista(const char *p, const char *f, MapaObra *o, long *gen, int *nGen) {
   char t[160] = "", cam[128] = "", data[16] = "", mt[12] = "";
   memset(o, 0, sizeof *o);
@@ -110,7 +110,7 @@ static void lerObraLista(const char *p, const char *f, MapaObra *o, long *gen, i
   o->nota = (int)(js_num(p, f, "vote_average", 0.0) * 10.0 + 0.5);
   o->votos = (int)js_num(p, f, "vote_count", 0.0);
   if (gen && nGen) {
-    // js_array so entrega elementos objeto/texto; genre_ids e de numeros.
+    // js_array only delivers object/text elements; genre_ids is numbers.
     const char *g = valorRaiz(p, f, "genre_ids");
     *nGen = 0;
     if (g && *g == '[') { g++; while (*g == ' ') g++; } else g = NULL;
@@ -194,7 +194,7 @@ int mapa_ler_detalhe(const char *json, int serie, MapaSemente *s) {
     }
   }
 
-  // Direcao/criacao primeiro: e o fio mais forte entre duas historias.
+  // Directing/creating first: it is the strongest thread between two stories.
   s->nGente = 0;
   if (serie) {
     v = valorRaiz(json, NULL, "created_by");
@@ -291,7 +291,7 @@ int mapa_ler_creditos(const char *json, int direcao, MapaCreditos *c) {
     if (o.tmdb <= 0 || !o.poster[0] || o.votos < 50) continue;
     for (i = 0; i < c->n; i++) if (c->obras[i].tmdb == o.tmdb) break;
     if (i < c->n) continue;
-    // Insercao ordenada por votos: o que a pessoa fez de mais visto primeiro.
+    // Insertion sorted by votes: what the person did that is most seen comes first.
     for (i = 0; i < c->n && c->obras[i].votos >= o.votos; i++) {}
     if (i >= MAPA_CRED_MAX) continue;
     if (c->n < MAPA_CRED_MAX) c->n++;
@@ -302,11 +302,11 @@ int mapa_ler_creditos(const char *json, int direcao, MapaCreditos *c) {
 }
 
 // ---------------------------------------------------------------------------
-// TEMAS. As palavras-chave do TMDB nao tem traducao na API (vem em ingles com
-// qualquer `language`). A tabela cobre as que mais aparecem em filme e serie
-// popular; fora dela a palavra nao vira tema — o genero (esse sim traduzido
-// pelo TMDB) cobre a lacuna. Em ingles o nome volta pela tabela de idioma
-// (idioma_tab.h), como qualquer outro texto.
+// THEMES. TMDB keywords have no translation in the API (they come in English with
+// any `language`). The table covers the ones that most often appear in popular movies and
+// series; outside it the word does not become a theme — the genre (which is
+// translated by TMDB) covers the gap. In English the name comes back through the language table
+// (idioma_tab.h), like any other text.
 static const char *const TEMAS[][2] = {
   { "alien", "alienígenas" }, { "alien invasion", "invasão alienígena" },
   { "alternate history", "história alternativa" }, { "amnesia", "amnésia" },
@@ -358,8 +358,8 @@ static const char *const TEMAS[][2] = {
 const char *mapa_tema_nome(const char *kw) {
   size_t i;
   if (!kw || !kw[0]) return NULL;
-  // Sempre o portugues: a chave da tabela de idioma E o portugues, e quem
-  // desenha passa por i18n() como todo texto do app (idioma.h).
+  // Always Portuguese: the language table's key IS Portuguese, and whoever
+  // draws goes through i18n() like all of the app's text (idioma.h).
   for (i = 0; i < sizeof TEMAS / sizeof TEMAS[0]; i++)
     if (!strcmp(TEMAS[i][0], kw)) return TEMAS[i][1];
   return NULL;
@@ -407,12 +407,12 @@ static int genComum(const MapaSemente *s, const long *gen, int nGen) {
   return n;
 }
 
-// O melhor elo entre duas sementes. Devolve MAPA_ELO_* e preenche o motivo.
+// The best link between two seeds. Returns MAPA_ELO_* and fills in the reason.
 static int eloDe(const MapaSemente *s, int n, int a, int b, char *motivo, size_t tam) {
   const MapaSemente *A = &s[a], *B = &s[b];
   int i, j, melhor = -1, melhorN = 0;
   motivo[0] = 0;
-  // Tema: a palavra em comum MAIS RARA no mapa e a mais especifica.
+  // Theme: the RAREST common word on the map is the most specific.
   for (i = 0; i < A->nKw; i++) {
     const char *nome = mapa_tema_nome(A->kw[i].nome);
     if (!nome) continue;
@@ -467,7 +467,7 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
     if (s[i].quando) m->estado = MAPA_CRUZADO;
   }
 
-  // Candidatos: a uniao das recomendacoes, com a mascara de quem recomendou.
+  // Candidates: the union of the recommendations, with the mask of who recommended.
   for (i = 0; i < n; i++)
     for (j = 0; j < s[i].nRec; j++) {
       const MapaRec *r = &s[i].rec[j];
@@ -486,8 +486,8 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
         cands[nc].o = r->o;
         memcpy(cands[nc].gen, r->generos, sizeof r->generos);
         cands[nc].nGen = r->nGen;
-        // Nota vale mais que popularidade, mas um 9,0 com 12 votos nao e um
-        // 9,0: os votos entram com peso logaritmico e teto.
+        // Rating is worth more than popularity, but a 9.0 with 12 votes is not a
+        // 9.0: votes enter with logarithmic weight and a cap.
         cands[nc].q = r->o.nota / 10.0f +
                       (r->o.votos > 0 ? fminf(logf((float)r->o.votos + 1.0f), 9.0f) * 0.45f : 1.5f);
         nc++;
@@ -495,7 +495,7 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
       cands[k].de |= 1u << i;
     }
 
-  // Pontes. Para cada par, as tres melhores historias que atravessam os dois.
+  // Bridges. For each pair, the three best stories that cross both.
   for (i = 0; i < n; i++)
     for (j = (n == 1 ? i : i + 1); j < n; j++) {
       char motivo[64];
@@ -542,8 +542,8 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
   }
   memset(usoSem, 0, sizeof usoSem);
   { int passo;
-    // Primeira passada espalha (cada semente em no maximo 2 pontes); a
-    // segunda aceita repetir para nao deixar o mapa com uma ponte so.
+    // First pass spreads (each seed in at most 2 bridges); the
+    // second accepts repeats so the map is not left with a single bridge.
     for (passo = 0; passo < 2 && m->nPontes < MAPA_PONTE_MAX; passo++)
       for (i = 0; i < nOps && m->nPontes < MAPA_PONTE_MAX; i++) {
         Opcao *o = &ops[i];
@@ -565,7 +565,7 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
       }
   }
 
-  // Fios: gente que aparece em duas ou mais sementes.
+  // Threads: people who appear in two or more seeds.
   { static struct { long id; int n, dir; unsigned mask; int si, gi; } g[64];
     int ng = 0;
     for (i = 0; i < n; i++)
@@ -595,8 +595,8 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
         snprintf(f->foto, sizeof f->foto, "%s", p->foto);
         f->direcao = g[best].dir;
         for (i = 0; i < n; i++) if (g[best].mask & (1u << i)) f->sementes[f->n++] = i;
-        // A proxima obra da pessoa: dos creditos do TMDB quando vieram; senao
-        // um candidato do catalogo que ja cite o mesmo nome.
+        // The person's next work: from TMDB's credits when they arrived; otherwise
+        // a catalog candidate that already cites the same name.
         for (k = 0; k < nCred && !f->temProxima; k++) {
           int q;
           if (cred[k].pessoa != f->id) continue;
@@ -616,7 +616,7 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
     }
   }
 
-  // Temas: palavras que voltam em mais de uma semente, depois generos.
+  // Themes: words that return in more than one seed, then genres.
   { static struct { long id; char nome[48]; int n; unsigned mask; } t[96];
     int nt = 0, fase;
     for (fase = 0; fase < 2; fase++) {
@@ -654,7 +654,7 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
     }
   }
 
-  // Sorte: o resto dos candidatos, pelo mesmo gosto.
+  // Luck: the rest of the candidates, by the same taste.
   { int escolhidos = 0;
     while (escolhidos < MAPA_SORTE_MAX) {
       int best = -1;
@@ -693,15 +693,15 @@ void mapa_cruzar(const MapaSemente *s, int n, const MapaCreditos *cred,
 #define VISTOS_MAX   96
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-// mapa_cruzar usa vetores estaticos (cabem no fio principal do WebAssembly,
-// que tem pilha curta); esta trava garante um cruzamento por vez.
+// mapa_cruzar uses static vectors (they fit in WebAssembly's main thread,
+// which has a short stack); this lock guarantees one crossing at a time.
 static pthread_mutex_t travaMontagem = PTHREAD_MUTEX_INITIALIZER;
 static Mapa publicado;
 static unsigned revisaoPub = 1;
 static int fioVivo;
-static unsigned assinaturaFeita;   // sementes do ultimo cruzamento pelo TMDB
+static unsigned assinaturaFeita;   // seeds of the last crossing via TMDB
 
-// Entrada do fio: copia das sementes, feita no fio principal.
+// Thread input: copy of the seeds, made on the main thread.
 static MapaSemente semTrab[MAPA_SEM_MAX];
 static int nSemTrab;
 static unsigned vistosTrab[VISTOS_MAX];
@@ -711,12 +711,12 @@ static char idiomaTmdb[12];
 
 static void publicar(const MapaSemente *s, int n, const MapaCreditos *cred, int nCred,
                      const unsigned *vistos, int nVistos, int carregando) {
-  static Mapa novo;          // montado fora da trava: o desenho so espera a copia
+  static Mapa novo;          // assembled outside the lock: drawing only waits for the copy
   static MapaSemente vis[MAPA_SEM_MAX];
   int i, k = 0;
   pthread_mutex_lock(&travaMontagem);
-  // Semente que so tem o id (o TMDB ainda nao respondeu) nao vira estrela
-  // sem nome: fica fora deste retrato e entra no seguinte.
+  // A seed that only has the id (TMDB has not answered yet) does not become a star
+  // without a name: it stays out of this portrait and enters the next one.
   for (i = 0; i < n && k < MAPA_SEM_MAX; i++) if (s[i].obra.titulo[0]) vis[k++] = s[i];
   novo.revisao = 0;
   mapa_cruzar(vis, k, cred, nCred, vistos, nVistos, &novo);
@@ -754,7 +754,7 @@ void mapa_esquecer(void) {
   dados_apagar(CACHE_NOME);
 }
 
-// --- sementes a partir do que o app ja tem -----------------------------------
+// --- seeds from what the app already has -----------------------------------
 
 static int anoDoMeta(const char *meta) {
   const char *p = meta;
@@ -772,7 +772,7 @@ static int anoDoMeta(const char *meta) {
 
 static long hashNome(const char *s) { return -(long)(mapa_hash_titulo(s) & 0x3fffffff) - 1; }
 
-// "Filme  ·  Ação  ·  Drama": o primeiro pedaco e o tipo, o resto sao generos.
+// "Filme  ·  Ação  ·  Drama": the first piece is the type, the rest are genres.
 static void generosLocais(const char *g, MapaSemente *s) {
   char buf[160], *p, *tok;
   int primeiro = 1;
@@ -828,7 +828,7 @@ static void sementeDoItem(const CatItem *ci, int indice, int origem, MapaSemente
   for (i = 0; i < ci->nElenco && i < 6; i++)
     addPessoa(s, ci->elenco[i].tmdb > 0 ? ci->elenco[i].tmdb : hashNome(ci->elenco[i].nome),
               ci->elenco[i].nome, NULL, 0);
-  // elenco[].foto ja e URL pronta; addPessoa espera caminho do TMDB.
+  // elenco[].foto is already a ready URL; addPessoa expects a TMDB path.
   for (i = 0; i < s->nGente; i++) {
     int k;
     for (k = 0; k < ci->nElenco; k++)
@@ -873,7 +873,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
   total = cat_n();
   *nVistos = 0;
 
-  // 1) o que a pessoa assistiu por ultimo, na ordem do progresso local
+  // 1) what the person watched last, in the order of local progress
   nr = prog_ler(regs, PROG_MAX);
   for (i = 0; i < nr && n < max; i++) {
     const char *id = regs[i].contentId;
@@ -888,8 +888,8 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
       if (!ci || jaTem(s, n, NULL, ci->titulo)) continue;
       sementeDoItem(ci, idx, origem, &s[n++]);
     } else if (comTmdb && !strncmp(id, "tt", 2)) {
-      // Fora do catalogo: so o id. O fio do TMDB resolve titulo e arte; sem
-      // ele nao ha o que desenhar e a semente nem entra (comTmdb = 0).
+      // Outside the catalog: only the id. The TMDB thread resolves title and art; without
+      // it there is nothing to draw and the seed does not even enter (comTmdb = 0).
       memset(&s[n], 0, sizeof s[n]);
       snprintf(s[n].obra.imdb, sizeof s[n].obra.imdb, "%s", id);
       snprintf(s[n].obra.tipo, sizeof s[n].obra.tipo, "%s",
@@ -899,7 +899,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
       n++;
     }
   }
-  // 2) catalogo: o que tem progresso ou esta na lista
+  // 2) catalog: what has progress or is on the list
   for (i = 0; i < total && n < max; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci || !ci->titulo[0] || !(ci->progresso > 0 || ci->naLista)) continue;
@@ -925,7 +925,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
     s[n].origem = MAPA_ORIGEM_LISTA;
     n++;
   }
-  // 4) sem historico suficiente: o que o catalogo tem de mais forte
+  // 4) not enough history: the strongest the catalog has
   while (n < 4 && n < max) {
     int melhor = -1, mp = -1;
     for (i = 0; i < total; i++) {
@@ -938,7 +938,7 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
     if (melhor < 0) break;
     sementeDoItem(cat_item(melhor), melhor, MAPA_ORIGEM_ALTA, &s[n++]);
   }
-  // O que a pessoa ja comecou nunca volta como sugestao.
+  // What the person already started never comes back as a suggestion.
   for (i = 0; i < total && *nVistos < VISTOS_MAX; i++) {
     const CatItem *ci = cat_item(i);
     if (ci && ci->progresso > 0) vistos[(*nVistos)++] = mapa_hash_titulo(ci->titulo);
@@ -946,8 +946,8 @@ static int coletar(MapaSemente *s, int max, unsigned *vistos, int *nVistos,
   return n;
 }
 
-// Reserva local: cada semente "recomenda" o que o catalogo tem com os mesmos
-// generos. E o mesmo cruzamento, so que com o catalogo no papel do TMDB.
+// Local fallback: each seed "recommends" what the catalog has with the same
+// genres. It is the same crossing, only with the catalog in TMDB's role.
 static void recomendarDoCatalogo(MapaSemente *s, int n) {
   int i, k, total = cat_n();
   for (i = 0; i < n; i++) {
@@ -980,12 +980,12 @@ static unsigned assinatura(const MapaSemente *s, int n) {
   return h ? h : 1;
 }
 
-// --- cache em disco -----------------------------------------------------------
+// --- disk cache ---------------------------------------------------------------
 //
-// Uma linha por fato, campos separados por TAB (os textos ja chegam sem TAB por
-// copiaLimpa). S abre uma semente; G/K/P/R pertencem a ultima S; C guarda um
-// credito de pessoa. Texto e nao binario porque dados_gravar_leve e de texto e
-// porque sobrevive a qualquer mudanca de struct.
+// One line per fact, fields separated by TAB (the texts already arrive without TAB thanks to
+// copiaLimpa). S opens a seed; G/K/P/R belong to the last S; C holds a
+// person credit. Text and not binary because dados_gravar_leve is text-based and
+// because it survives any struct change.
 
 typedef struct { MapaSemente *s; int n; MapaCreditos *c; int nc; } Cache;
 
@@ -1149,9 +1149,9 @@ static int lerDoTmdb(MapaSemente *s) {
   corpo = rede_baixar(url, 20);
   if (!corpo) return 0;
   {
-    // A leitura substitui os dados locais (generos com id do TMDB, pessoas
-    // com id real). O titulo e o poster do catalogo ficam se o TMDB nao tiver.
-    static MapaSemente lido;   // 18 KB: fora da pilha do fio
+    // The read replaces the local data (genres with TMDB id, people
+    // with real id). The catalog's title and poster stay if TMDB does not have them.
+    static MapaSemente lido;   // 18 KB: off the thread's stack
     lido = *s;
     lido.nGen = lido.nKw = lido.nGente = lido.nRec = 0;
     ok = mapa_ler_detalhe(corpo, serie, &lido);
@@ -1220,16 +1220,16 @@ static void *trabalhar(void *arg) {
     }
     if (!achou) {
       lerDoTmdb(&sem[i]);
-      // O mapa cresce enquanto chega: a cada duas sementes o desenho ganha
-      // estrelas novas em vez de esperar as oito.
+      // The map grows as data arrives: every two seeds the drawing gains
+      // new stars instead of waiting for all eight.
       if (i % 2 == 1) publicar(sem, n, NULL, 0, vistos, nv, 1);
     }
   }
-  // Sementes que nem o TMDB resolveu (sem titulo) saem.
+  // Seeds that not even TMDB resolved (no title) are dropped.
   for (i = k = 0; i < n; i++) if (sem[i].obra.titulo[0]) sem[k++] = sem[i];
   n = k;
 
-  // Fios: os creditos das pessoas que atravessam o mapa.
+  // Threads: the credits of the people who cross the map.
   { static Mapa prova;
     prova.revisao = 0;
     pthread_mutex_lock(&travaMontagem);
@@ -1246,8 +1246,8 @@ static void *trabalhar(void *arg) {
 
   publicar(sem, n, cred, nCred, vistos, nv, 0);
 
-  // Regrava: as sementes de agora primeiro, depois o que o cache ja tinha e
-  // ainda vale (uma semente que saiu hoje pode voltar amanha).
+  // Rewrites: today's seeds first, then what the cache already had and
+  // is still valid (a seed that dropped out today may come back tomorrow).
   { Cache novo;
     novo.s = calloc(CACHE_MAX, sizeof *novo.s);
     novo.c = calloc(CACHE_MAX, sizeof *novo.c);
@@ -1290,14 +1290,14 @@ void mapa_pedir(void) {
 
   pthread_mutex_lock(&trava);
   if (fioVivo || (comTmdb && ass == assinaturaFeita && publicado.estado == MAPA_CRUZADO)) {
-    // Ja cruzado para estas sementes (ou cruzando): nada a refazer.
+    // Already crossed for these seeds (or crossing): nothing to redo.
     pthread_mutex_unlock(&trava);
     return;
   }
   pthread_mutex_unlock(&trava);
 
-  // Retrato local imediato. Com TMDB, as sementes sem titulo (so id) ficam de
-  // fora dele: aparecem quando o fio resolver.
+  // Immediate local portrait. With TMDB, seeds without a title (id only) stay
+  // out of it: they appear when the thread resolves.
   { static MapaSemente vis[MAPA_SEM_MAX];
     int i, k = 0;
     for (i = 0; i < n; i++) if (sem[i].obra.titulo[0]) vis[k++] = sem[i];
@@ -1318,11 +1318,11 @@ void mapa_pedir(void) {
   { pthread_t fio;
     pthread_attr_t at;
     pthread_attr_init(&at);
-    // Pilha explicita: o padrao do WebAssembly e pequeno. Os vetores grandes
-    // do fio sao estaticos; a pilha so leva o parser e as URLs.
+    // Explicit stack: WebAssembly's default is small. The thread's big vectors
+    // are static; the stack only carries the parser and the URLs.
     pthread_attr_setstacksize(&at, 256 * 1024);
     if (pthread_create(&fio, &at, trabalhar, NULL) != 0) {
-      // Sem fio, o retrato local fica — mas sem o "cruzando" eterno.
+      // Without the thread, the local portrait stays — but without the eternal "cruzando" ("crossing").
       pthread_mutex_lock(&trava);
       fioVivo = 0; assinaturaFeita = 0;
       publicado.carregando = 0; publicado.revisao = ++revisaoPub;

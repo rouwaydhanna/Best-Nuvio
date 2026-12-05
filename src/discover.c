@@ -1,4 +1,4 @@
-// Descobrir funciona na Busca e como tela própria na navegação superior.
+// Discover works in Search and as a screen of its own in the top navigation.
 #include "discover.h"
 #include "idioma.h"
 #include "descoberta.h"
@@ -43,17 +43,17 @@ static const struct { const char *id, *nome; } generos[] = {
 
 static int tipo, catalogo, genero, campo, lista, cursor, foco, sair, pedido;
 static int visiveis[DC_MAX], nVisiveis, ultimoN = -1;
-// Índices abertos por IMDb: catálogos diferentes repetem o mesmo título.
-// A revisão do catálogo pode mudar durante o carregamento, então reconstruir
-// a grade precisa custar O(n), inclusive na TV.
+// Indexes opened by IMDb: different catalogs repeat the same title.
+// The catalog revision may change during loading, so rebuilding
+// the grid has to cost O(n), including on the TV.
 static int vistos[4096];
 static unsigned ultimaRevisao;
 static float scrollY, velY;
 static float chevronAberto[3], chevronVel[3];
 static DescCatalogo escolhido;
 static int temEscolhido;
-// "Todos" começa com a Home e continua, página a página, pelos catálogos.
-// Guardamos as páginas fora de cat_* para não alterar as fileiras da Home.
+// "Todos" starts with the Home and continues, page by page, through the
+// catalogs. We keep the pages outside cat_* so as not to alter the Home's rows.
 static CatItem *maisItens;
 static int maisN, maisCap, todosCat, todosLidos, todosAberto;
 
@@ -99,7 +99,7 @@ static void reconstruir(void) {
     CatItem it;
     if (!itemBruto(i, &it) || strcmp(it.tipo, tipoId()) ||
         !it.titulo[0] || !passaGenero(&it)) continue;
-    // O mesmo filme pode chegar em várias fileiras da Home.
+    // The same movie may arrive in several Home rows.
     if (!catalogo && it.imdb[0]) {
       unsigned hash = 2166136261u;
       for (const unsigned char *p = (const unsigned char *)it.imdb; *p; p++)
@@ -190,7 +190,7 @@ void discover_evento(const SDL_Event *e) {
     else if (k == SDLK_LEFT && !telaCheia) sair = 1;
     else if (k == SDLK_RIGHT && campo < 2) campo++;
     else if (k == SDLK_DOWN && nVisiveis) { campo = -1; foco = 0; }
-    else if (k == SDLK_UP) sair = 1; // devolve o foco ao teclado da Busca
+    else if (k == SDLK_UP) sair = 1; // returns focus to the Search keyboard
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
       lista = campo + 1;
       cursor = campo == 0 ? tipo : campo == 1 ? catalogo : genero;
@@ -285,8 +285,8 @@ static void tracoChevron(float ax, float ay, float bx, float by,
 }
 static void desenhaChevron(float cx, float cy, float aberto,
                            float ar, float ag, float ab) {
-  // Os tres vertices giram em torno do centro geometrico do filtro. Um glifo
-  // de texto muda de caixa e alinhamento conforme a fonte usada pela TV.
+  // The three vertices rotate around the geometric center of the filter. A text
+  // glyph changes box and alignment depending on the font the TV uses.
   const float px[3] = {-9.0f, 0.0f, 9.0f};
   const float py[3] = {-5.0f, 5.0f, -5.0f};
   float x[3], y[3], ang = 3.14159265f * aberto;
@@ -364,7 +364,7 @@ void discover_desenhar(Uint32 agora, int ativo) {
       "Nenhum título para estes filtros.";
     linha(TXT_COND_CALLOUT,estado,DC_X,DC_Y+30,DC_RIGHT-DC_X,188);
   }
-  // O menu fica por cima da grade, ancorado ao filtro ativo.
+  // The menu sits on top of the grid, anchored to the active filter.
   if (lista) {
     int total = opcoes(), inicio = cursor > 4 ? cursor - 4 : 0;
     if (inicio + 6 > total) inicio = total > 6 ? total - 6 : 0;

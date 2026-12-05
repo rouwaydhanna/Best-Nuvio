@@ -1,24 +1,25 @@
-// Explorar: o ceu das historias da pessoa.
+// Explorar: the sky of the person's stories.
 //
-// CONCEITO. Cada coisa que ela viu e uma estrela (disco com o cartaz); as
-// linhas ligam o que as historias tem em comum; entre duas estrelas nasce uma
-// historia nova que CRUZA as duas ("porque voce viu X e Y"), e a mais forte
-// fica no centro como a proxima. Quem atravessa duas estrelas (diretor, ator)
-// vira um fio proprio, com o proximo titulo dessa pessoa. Os temas que se
-// repetem aparecem como nebulosas de texto; uma linha do tempo embaixo mostra
-// quantas decadas o gosto atravessa; e um dado de "sorte guiada" sorteia entre
-// o resto dos candidatos, pelo mesmo gosto.
+// CONCEPT. Each thing they watched is a star (a disc with the poster); the
+// lines connect what the stories have in common; between two stars a new story
+// is born that CROSSES the two ("because you watched X and Y"), and the
+// strongest stays in the center as the next one. Whoever crosses two stars
+// (director, actor) becomes a thread of their own, with that person's next
+// title. The themes that repeat appear as text nebulae; a timeline below shows
+// how many decades the taste crosses; and a "guided luck" die draws among the
+// rest of the candidates, by the same taste.
 //
-// OS DADOS vem de mapa.c (fio proprio + cache). Esta tela so copia o retrato
-// quando a revisao muda, e desenha.
+// THE DATA comes from mapa.c (own thread + cache). This screen only copies the
+// snapshot when the revision changes, and draws.
 //
-// REMOTO: as setas andam pelo ceu por DIRECAO (o no mais proximo naquele
-// sentido), OK abre a pagina do titulo (ou gira o dado), Voltar sai. Esquerda
-// sem nada a esquerda devolve a barra lateral, como nas outras telas.
+// REMOTE: the arrows move through the sky by DIRECTION (the nearest node in
+// that direction), OK opens the title page (or spins the die), Back leaves.
+// Left with nothing to the left returns the side bar, as in the other screens.
 //
-// CUSTO, medido pelo contador de gfx: um ceu procedural de tela cheia (que ja
-// e o fundo, nao uma camada a mais), linhas partidas em pedacos de 120 px para
-// o envelope do GFX_LINHA nao virar area cheia, e nenhuma alocacao por quadro.
+// COST, measured by gfx's counter: a full-screen procedural sky (which is
+// already the background, not an extra layer), lines broken into 120 px pieces
+// so GFX_LINHA's envelope doesn't become a filled area, and no allocation per
+// frame.
 #include "explorar.h"
 #include "mapa.h"
 #include "catalogo.h"
@@ -52,8 +53,8 @@ enum { LI_ANEL = 0, LI_PONTE, LI_FIO, LI_SORTE };
 typedef struct {
   int tipo, ref;
   float x, y;
-  float raio;       // para o layout e a navegacao
-  float atraso;     // entrada escalonada, do centro para fora
+  float raio;       // for layout and navigation
+  float atraso;     // staggered entrance, from the center outward
   float foco;       // 0..1, animado
   unsigned chave;
 } ExNo;
@@ -91,8 +92,8 @@ static float suave(float t) {            // ease-out-quart
 
 static void acento(float *r, float *g, float *b) { ajustes_acento(r, g, b); }
 
-// Cor de texto clara puxada para o acento, fixa por sessao (texto com cor nova
-// e rasterizacao nova: a cor muda so quando o tema muda).
+// Light text color pulled toward the accent, fixed per session (text with a new
+// color is a new rasterization: the color changes only when the theme changes).
 static void tintaAcento(int *r, int *g, int *b) {
   float ar, ag, ab;
   acento(&ar, &ag, &ab);
@@ -158,14 +159,14 @@ static void montar(void) {
   unsigned chaveFoco = (foco >= 0 && foco < nNos) ? nos[foco].chave : 0;
   float x0 = ajustes_conteudo_x();
   nNos = nLinhas = 0;
-  // A elipse deixa uma coluna livre a direita (x > EX_ANEL_DIR): e ali que
-  // moram o dado e o sorteado, sem disputar lugar com as estrelas.
+  // The ellipse leaves a free column on the right (x > EX_ANEL_DIR): that is where
+  // the die and the drawn one live, without competing for room with the stars.
   centroX = (x0 + EX_ANEL_DIR) * 0.5f;
   centroY = 575.0f;
   raioX = (EX_ANEL_DIR - x0) * 0.5f - 80.0f;
   raioY = 270.0f;
 
-  // Sementes numa elipse, em ordem de ano: o anel tambem le como um relogio.
+  // Seeds on an ellipse, in year order: the ring also reads as a clock.
   for (i = 0; i < n; i++) ordem[i] = i;
   for (i = 1; i < n; i++) {
     int t = ordem[i];
@@ -183,8 +184,8 @@ static void montar(void) {
     addLinha(noSem[ordem[i]], noSem[ordem[(i + 1) % n]], LI_ANEL);
   }
 
-  // Pontes: a primeira no centro; as outras entre as duas sementes que cruzam,
-  // puxadas para dentro do anel.
+  // Bridges: the first in the center; the others between the two seeds they
+  // cross, pulled inward into the ring.
   for (k = 0; k < mapa.nPontes; k++) {
     const MapaPonte *p = &mapa.pontes[k];
     float mx, my, x, y;
@@ -199,7 +200,7 @@ static void montar(void) {
     if (p->b != p->a) addLinha(noSem[p->b], no, LI_PONTE);
   }
 
-  // Fios: por fora do anel, na direcao das sementes que a pessoa atravessa.
+  // Threads: outside the ring, in the direction of the seeds the person crosses.
   for (k = 0; k < mapa.nFios; k++) {
     const MapaFio *f = &mapa.fios[k];
     float sx = 0, sy = 0, dx, dy, d;
@@ -213,9 +214,9 @@ static void montar(void) {
     for (i = 0; i < f->n; i++) addLinha(noSem[f->sementes[i]], no, LI_FIO);
   }
 
-  // O dado da sorte, embaixo do centro; o sorteado nasce ao lado dele.
+  // The luck die, below the center; the drawn one is born beside it.
   if (mapa.nSorte > 0) {
-    // Canto de baixo a direita: fora da elipse, e a ultima parada das setas.
+    // Bottom-right corner: outside the ellipse, and the last stop of the arrows.
     int dado = addNo(NO_SORTE, 0, EX_CEU_DIR - 75.0f, 862.0f, 42.0f);
     if (sorteado >= 0 && sorteado < mapa.nSorte) {
       int s = addNo(NO_SORTEADO, sorteado, EX_CEU_DIR - 75.0f, 672.0f, 58.0f);
@@ -224,8 +225,8 @@ static void montar(void) {
     }
   }
 
-  // Relaxamento: afasta o que ficou encostado. Sementes e centro nao se
-  // movem; roda so aqui, nunca por quadro.
+  // Relaxation: pushes apart what ended up touching. Seeds and center don't
+  // move; it runs only here, never per frame.
   for (k = 0; k < 48; k++)
     for (i = 0; i < nNos; i++)
       for (j = 0; j < nNos; j++) {
@@ -235,7 +236,7 @@ static void montar(void) {
             (a->tipo == NO_PONTE && a->ref == 0)) continue;
         dx = a->x - b->x; dy = a->y - b->y;
         d = sqrtf(dx * dx + dy * dy);
-        // A folga conta o rotulo que fica embaixo de cada no.
+        // The slack counts the label that sits below each node.
         min = a->raio + b->raio + 66.0f;
         if (d >= min) continue;
         if (d < 1.0f) { dx = 1.0f; dy = 0.3f; d = 1.04f; }
@@ -294,8 +295,8 @@ static void abrirObra(const MapaObra *o) {
     if (ci && !strcmp(ci->titulo, o->titulo)) idx = o->catIndice;
   }
   if (idx >= 0) { pediuIndice = idx; pediuAbrir = 1; return; }
-  // Fora do catalogo: a descoberta busca o meta num fio e o roteador (app.c,
-  // trocaDeTituloSeSolicitada) abre quando ele entrar.
+  // Outside the catalog: discovery fetches the meta on a thread and the router
+  // (app.c, trocaDeTituloSeSolicitada) opens it when it arrives.
   if (desc_titulo_buscando()) return;
   if (o->tmdb > 0) desc_pedir_titulo_tmdb(o->tmdb, !strcmp(o->tipo, "series") ? "tv" : "movie");
   else if (o->imdb[0]) desc_pedir_titulo(o->imdb);
@@ -311,8 +312,8 @@ static unsigned proximoSorteio(void) {
 static void girar(void) {
   int i, total = 0, alvo;
   if (mapa.nSorte <= 0 || girando) return;
-  // Peso decrescente: os primeiros do vetor sao os mais alinhados ao gosto,
-  // mas o ultimo ainda pode sair — e sorte, nao ranking.
+  // Decreasing weight: the first ones in the vector are the most aligned with
+  // taste, but the last can still come out — it is luck, not a ranking.
   for (i = 0; i < mapa.nSorte; i++) total += mapa.nSorte - i + 2;
   alvo = (int)(proximoSorteio() % (unsigned)total);
   for (i = 0; i < mapa.nSorte; i++) {
@@ -419,8 +420,9 @@ static int temaLigado(const MapaTema *t) {
   return 0;
 }
 
-// Temas que se repetem, numa linha sob o titulo. Os ligados ao no em foco
-// acendem; e o cruzamento lido em palavras, sem disputar espaco com o ceu.
+// Themes that repeat, on a line under the title. The ones linked to the focused
+// node light up; it is the crossing read in words, without competing for space
+// with the sky.
 static void desenharTemas(void) {
   int i, tr, tg, tb;
   float x = ajustes_conteudo_x(), e = suave((entrada - 0.5f) / 0.8f);
@@ -459,8 +461,8 @@ static void desenharLinhas(int reduzida) {
     else if (l->tipo == LI_FIO)  { cr = 0.56f; cg = 0.64f; cb = 1.00f; al = aceso ? 0.85f : 0.20f; esp = 1.6f; }
     else                         { cr = ar;    cg = ag;    cb = ab;    al = aceso ? 0.90f : 0.22f; esp = aceso ? 2.4f : 1.5f; }
     linha(x0, y0, x1, y1, esp, aceso ? 11.0f : 6.0f, cr, cg, cb, al);
-    // Cometa: a historia correndo PARA o no em foco. Sem animacao, a linha
-    // acesa ja diz o mesmo.
+    // Comet: the story running TOWARD the focused node. Without animation, the lit
+    // line already says the same.
     if (aceso && !reduzida && k >= 1.0f && l->tipo != LI_ANEL) {
       float t = fmodf(tempo * 0.55f + (float)i * 0.37f, 1.0f);
       float fx, fy, px, py, v;
@@ -579,7 +581,7 @@ static void desenharTempo(void) {
     if (!o || !o->ano) continue;
     x = XANO(o->ano);
     if (f > 0.05f) {
-      // O fio do no ate o seu ano: a mesma estrela vista no tempo.
+      // The node's thread to its year: the same star seen in time.
       float nx = nos[i].x + camX, ny = nos[i].y + camY + 60.0f;
       linha(nx, ny, x, y - 12.0f, 1.2f, 8.0f, ar, ag, ab, 0.38f * f * e);
       brilho(x, y, 24.0f, ar, ag, ab, 0.7f * f * e);
@@ -677,7 +679,7 @@ static void desenharPainel(void) {
     char frase[160];
     rotuloEspacado(i18n(n->ref == 0 ? "SUA PRÓXIMA HISTÓRIA" : "UMA PONTE ENTRE HISTÓRIAS"), x, y, a);
     y += 42.0f;
-    // As duas de onde ela vem, em miniatura: o "porque voce viu" desenhado.
+    // The two it comes from, in miniature: the "because you watched" drawn.
     { GfxRect m = { x, y, 58.0f, 87.0f };
       TxtLinha pq = txt_linha(TXT_CAPTION2, i18n("Porque você viu"), 170, 174, 188, 255);
       float tx = x + (p->a != p->b ? 140.0f : 74.0f);
@@ -777,7 +779,7 @@ static void desenharPainel(void) {
   }
 }
 
-// Uma curiosidade por dia, tirada do proprio cruzamento.
+// One curiosity per day, taken from the crossing itself.
 static void curiosidade(char *dst, size_t n) {
   char fatos[5][200];
   int nf = 0, i, dec[16] = { 0 };
@@ -878,8 +880,8 @@ void explorar_atualizar(float dt, Uint32 agora) {
   int reduzida = ajustes_animacoes_reduzidas(), i;
   (void)agora;
   if (mapa_copiar(&mapa, &mapaRev)) {
-    // O mapa cresce enquanto o TMDB responde; a entrada continua de onde
-    // estava para nao reapresentar o ceu inteiro a cada semente nova.
+    // The map grows while TMDB answers; the entrance continues from where it was so
+    // as not to re-present the whole sky for every new seed.
     if (sorteado >= mapa.nSorte) sorteado = -1;
     montar();
   }
@@ -894,7 +896,7 @@ void explorar_atualizar(float dt, Uint32 agora) {
   if (foco != mostrouPainel) { mostrouPainel = foco; if (!reduzida) painelA = 0.0f; }
   painelA = reduzida ? 1.0f : anim_mola(painelA, 1.0f, dt, 9.0f);
   if (foco >= 0 && foco < nNos) {
-    // Deriva de camera: o ceu inclina de leve para o no em foco.
+    // Camera drift: the sky tilts slightly toward the focused node.
     float cx = (centroX - nos[foco].x) * 0.05f, cy = (centroY - nos[foco].y) * 0.05f;
     camX = reduzida ? cx : anim_mola(camX, cx, dt, 3.0f);
     camY = reduzida ? cy : anim_mola(camY, cy, dt, 3.0f);
@@ -903,8 +905,8 @@ void explorar_atualizar(float dt, Uint32 agora) {
     float t;
     giroT += dt;
     if (reduzida || giroT >= EX_GIRO_S) { terminarGiro(); return; }
-    // Desacelera como uma roleta: muitos cartazes no inicio, poucos no fim,
-    // e o ultimo mostrado e o sorteado.
+    // Slows down like a roulette: many posters at the start, few at the end,
+    // and the last one shown is the drawn one.
     t = 1.0f - powf(1.0f - giroT / EX_GIRO_S, 3.0f);
     giroMostra = ((giroFinal - 24 + (int)(t * 24.0f)) % mapa.nSorte + mapa.nSorte) % mapa.nSorte;
   }

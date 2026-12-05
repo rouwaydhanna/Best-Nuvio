@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Nao esta em catalogo.h — ctxmenu.c e trakt.c ja a declaram assim. Repetir a
-// declaracao em vez de mexer no cabecalho mantem a mudanca dentro dos arquivos
-// deste conserto; o lugar certo dela e catalogo.h, e isso esta no relatorio.
+// It is not in catalogo.h — ctxmenu.c and trakt.c already declare it like this. Repeating the
+// declaration instead of touching the header keeps the change inside the files
+// of this fix; its right place is catalogo.h, and that is in the report.
 extern void cat_historico_definir_id(const char *imdb, const char *tipo, int visto);
 
 static ContaLibItem *itens;
@@ -18,9 +18,9 @@ static ContaVisto *vistos;
 static int nVistos;
 static int temConta;
 
-// Marca de reconciliacao. `marcaCatN` comeca em -1 de proposito: catalogo com
-// zero itens e um estado real (arranque sem cache), e -1 garante que a primeira
-// conferencia com o catalogo ja publicado nao seja confundida com "igual".
+// Reconciliation mark. `marcaCatN` starts at -1 on purpose: a catalog with
+// zero items is a real state (startup without cache), and -1 ensures that the first
+// check against the already-published catalog is not mistaken for "equal".
 static int aplicado, marcaIdx = -1, marcaCatN = -1;
 static char marcaId[24];
 
@@ -39,47 +39,47 @@ static int contarLinhas(const char *json) {
   return k;
 }
 
-// `added_at` chega das duas formas. O web faz `Number(row.added_at)` e cai em
-// Date.now() quando nao e finito, ou seja ele espera NUMERO; mas a mesma coluna
-// sai do Postgres como timestamp ISO em varias RPC deste servidor (o
-// `watched_at` e o `updated_at` do progresso ja obrigaram js_ms_iso a existir).
-// Ler as duas custa uma comparacao e evita uma ordem embaralhada em silencio.
+// `added_at` arrives in both forms. The web does `Number(row.added_at)` and falls back to
+// Date.now() when it is not finite, i.e. it expects a NUMBER; but the same column
+// comes out of Postgres as an ISO timestamp in several RPCs of this server (the
+// progress's `watched_at` and `updated_at` already forced js_ms_iso to exist).
+// Reading both costs one comparison and avoids a silently scrambled order.
 static long long instante(const char *ini, const char *fim, const char *chave) {
   char t[48];
   double d;
   if (js_texto(ini, fim, chave, t, sizeof t)) {
-    // VALOR ENTRE ASPAS, e a ordem destes dois testes importa. js_num pula a
-    // aspa de abertura e chama atof, entao para "2026-09-01T10:00:00+00:00" ele
-    // devolve 2026 — um instante de 1970 disfarcado de sucesso, que sairia como
-    // uma ordem embaralhada e nenhum erro. Perguntar primeiro se o valor e
-    // texto, e so depois o que ele parece, e o que separa os dois casos.
+    // QUOTED VALUE, and the order of these two tests matters. js_num skips the
+    // opening quote and calls atof, so for "2026-09-01T10:00:00+00:00" it
+    // returns 2026 — an instant in 1970 disguised as success, which would come out as
+    // a scrambled order and no error. Asking first whether the value is
+    // text, and only then what it looks like, is what separates the two cases.
     if (strchr(t, '-') || strchr(t, 'T') || strchr(t, ' ')) return js_ms_iso(t);
     d = atof(t);
   } else {
     d = js_num(ini, fim, chave, 0.0);
   }
   if (d <= 0.0) return 0;
-  // Menor que 1e12 e SEGUNDO, nao milissegundo — a mesma regra que syncprog.c
-  // aplica ao `last_watched`, e pelo mesmo motivo: 1e12 ms e setembro de 2001,
-  // entao qualquer valor abaixo disso so faz sentido em segundos.
+  // Less than 1e12 is SECONDS, not milliseconds — the same rule syncprog.c
+  // applies to `last_watched`, and for the same reason: 1e12 ms is September 2001,
+  // so any value below that only makes sense in seconds.
   return (long long)(d < 1e12 ? d * 1000.0 : d);
 }
 
-// "Filme · Drama · Crime". Os generos NAO sao traduzidos aqui: desc_genero_pt
-// vive em descoberta.c, e depender dele arrastaria a descoberta inteira para
-// dentro deste modulo e do teste. Quem desenha a linha (o detalhe) ja recebe
-// texto pronto de varias fontes em ingles.
+// "Filme · Drama · Crime". The genres are NOT translated here: desc_genero_pt
+// lives in descoberta.c, and depending on it would drag the whole discovery
+// into this module and its test. Whoever draws the line (the detail) already receives
+// ready-made text from several English sources.
 static void comporGenero(char *dst, size_t tam, const char *tipo,
                          const char *ini, const char *fim) {
   char cru[600];
   const char *p;
   int k;
-  // PASSA POR i18n() COMO TODO ROTULO DE TIPO. Este campo vai direto para a
-  // tela (CatItem.genero, a linha "Programa de TV · Drama"), e a traducao que
-  // existe em catalogo.c so roda no catalogo do PACOTE, na leitura do extra.txt
-  // — item vindo da CONTA nao passa por la. Com o app em ingles a linha saia
-  // "TV Show" nos titulos do pacote e "Programa de TV" nos da conta, na mesma
-  // home. E a metade do #23 que a correcao da 1.0.28 nao alcancou.
+  // GOES THROUGH i18n() LIKE EVERY TYPE LABEL. This field goes straight to the
+  // screen (CatItem.genero, the "Programa de TV · Drama" line), and the translation that
+  // exists in catalogo.c only runs on the PACKAGE catalog, when reading extra.txt
+  // — an item coming from the ACCOUNT does not go through there. With the app in English the line came out
+  // "TV Show" for the package's titles and "Programa de TV" for the account's, on the same
+  // home. It is the half of #23 that the 1.0.28 fix did not reach.
   k = snprintf(dst, tam, "%s",
                i18n(strcmp(tipo, "series") ? "Filme" : "Programa de TV"));
   if (k < 0 || (size_t)k + 1 >= tam) return;
@@ -100,16 +100,16 @@ static void comporGenero(char *dst, size_t tam, const char *tipo,
   }
 }
 
-// Onde a linha `v` entra num vetor que ja tem `k` de `cap` vagas: -2 quando o
-// titulo ja esta la e a copia guardada e tao nova quanto ela; o indice da vaga
-// a sobrescrever quando o titulo repete (pagina que se sobrepoe a anterior) ou
-// quando o vetor esta cheio e `v` e mais nova que a MAIS VELHA guardada; -1
-// quando nao ha lugar para ela.
+// Where line `v` goes in a vector that already has `k` of `cap` slots: -2 when the
+// title is already there and the stored copy is as new as it is; the index of the slot
+// to overwrite when the title repeats (a page that overlaps the previous one) or
+// when the vector is full and `v` is newer than the OLDEST stored; -1
+// when there is no room for it.
 //
-// A VELHA SAI, NUNCA A NOVA. Era o defeito do issue do Owlphibia29 ("o contador
-// nunca passou de 205; o que eu acabei de adicionar nao aparece"): o teto
-// cortava a resposta na ORDEM EM QUE O SERVIDOR RESPONDE, que nao e contrato
-// nenhum, e o titulo recem-salvo era justamente o que ficava de fora.
+// THE OLD ONE LEAVES, NEVER THE NEW. It was the defect in Owlphibia29's issue ("the counter
+// never went past 205; what I just added does not show up"): the cap
+// cut the response in the ORDER THE SERVER ANSWERS, which is no contract
+// at all, and the newly saved title was precisely what got left out.
 static int vagaPara(const ContaLibItem *novo, int k, int cap,
                     const ContaLibItem *v) {
   int i, velho = -1;
@@ -130,15 +130,15 @@ int contalib_ler_biblioteca(const char *json) {
   int total, cap, k = 0, lidas = 0, fora = 0, i, j;
 
   total = contarLinhas(json);
-  // A REGRA 1 DA SECAO 1.6, e ela e a razao de esta funcao devolver -1 em vez
-  // de 0. Resposta vazia com lista guardada NAO substitui nada: pode ser perfil
-  // errado, 401 mal tratado ou o servidor fora do ar, e trocar uma lista boa
-  // por nada e a unica falha desta area que a pessoa nao consegue desfazer.
+  // RULE 1 OF SECTION 1.6, and it is the reason this function returns -1 instead
+  // of 0. An empty response with a stored list replaces NOTHING: it may be the wrong profile,
+  // a mishandled 401 or the server being down, and swapping a good list
+  // for nothing is the only failure in this area that the person cannot undo.
   if (total < 1) return nItens > 0 ? -1 : 0;
-  // LE TODAS AS LINHAS e guarda as CONTALIB_MAX mais recentes. O vetor tem o
-  // tamanho do teto, nao o da resposta: a memoria continua limitada por
-  // CONTALIB_MAX, e a resposta inteira ja esta no corpo que sync.c baixou
-  // (limitado por CONTALIB_PAGINAS paginas).
+  // READS ALL THE LINES and keeps the most recent CONTALIB_MAX. The vector has
+  // the size of the cap, not of the response: memory stays bounded by
+  // CONTALIB_MAX, and the whole response is already in the body that sync.c downloaded
+  // (bounded by CONTALIB_PAGINAS pages).
   cap = total > CONTALIB_MAX ? CONTALIB_MAX : total;
   novo = (ContaLibItem *)calloc((size_t)cap, sizeof *novo);
   seq = (int *)calloc((size_t)cap, sizeof *seq);
@@ -149,10 +149,10 @@ int contalib_ler_biblioteca(const char *json) {
     ContaLibItem *d = &linha;
     char t[24];
     int vaga;
-    // ZERA A LINHA a cada volta. A linha seguinte nao pode herdar os campos que
-    // ela mesma nao trouxer — o caso real e um poster: linha sem content_id com
-    // poster, linha seguinte com content_id e sem poster, e o titulo aparecia
-    // com a arte do vizinho.
+    // ZEROES THE ROW on every iteration. The next row must not inherit the fields
+    // that it does not bring itself — the real case is a poster: a row without content_id with
+    // a poster, the next row with content_id and no poster, and the title showed up
+    // with the neighbor's art.
     memset(d, 0, sizeof *d);
     if (!js_texto(p, f, "content_id", d->id, sizeof d->id)) continue;
     snprintf(d->tipo, sizeof d->tipo, "%s",
@@ -163,19 +163,19 @@ int contalib_ler_biblioteca(const char *json) {
     js_texto(p, f, "background", d->backdrop, sizeof d->backdrop);
     js_texto(p, f, "release_info", d->meta, sizeof d->meta);
     comporGenero(d->genero, sizeof d->genero, d->tipo, p, f);
-    // imdb_rating vem 0..10 (e as vezes como string; js_num aceita as duas).
-    // CatItem.nota e porcentagem, que e o que o selo do detalhe desenha.
+    // imdb_rating comes 0..10 (and sometimes as a string; js_num accepts both).
+    // CatItem.nota is a percentage, which is what the detail's badge draws.
     d->nota = (int)(js_num(p, f, "imdb_rating", 0.0) * 10.0 + 0.5);
     if (d->nota < 0 || d->nota > 100) d->nota = 0;
     d->addedMs = instante(p, f, "added_at");
-    // `poster_shape` e `addon_base_url` sao LIDOS pelo web e nao tem onde
-    // morar aqui: a grade da biblioteca e 2:3 fixa (NV_BIB_POSTER_H) e o
-    // detalhe pergunta fontes a todos os addons instalados, nao a um so.
-    // Registrado para a proxima pessoa nao achar que foram esquecidos.
+    // `poster_shape` and `addon_base_url` are READ by the web and have nowhere to
+    // live here: the library grid is a fixed 2:3 (NV_BIB_POSTER_H) and the
+    // detail asks all installed addons for sources, not just one.
+    // Recorded so the next person does not think they were forgotten.
     lidas++;
     vaga = vagaPara(novo, k, cap, d);
-    if (vaga == -2) continue;                 // repetida, e a guardada vale
-    if (vaga == -1) { fora++; continue; }     // mais velha que todas as guardadas
+    if (vaga == -2) continue;                 // repeated, and the stored one stands
+    if (vaga == -1) { fora++; continue; }     // older than all the stored ones
     if (vaga < k && strcmp(novo[vaga].id, d->id)) fora++;   // desalojou a mais velha
     novo[vaga] = *d;
     seq[vaga] = lidas;
@@ -186,14 +186,14 @@ int contalib_ler_biblioteca(const char *json) {
     printf("[contalib] biblioteca da conta tem %d itens; guardando os %d mais "
            "recentes (teto %d)\n", k + fora, k, CONTALIB_MAX);
 
-  // Ordem por `added_at` decrescente. O seletor "Ordenar" da biblioteca tem
-  // "Ordem da lista" como padrao, e sem isto essa ordem seria a que o servidor
-  // resolvesse devolver — que nao e contrato nenhum. Empate (as duas sem
-  // `added_at`) fica na ordem em que as linhas chegaram.
+  // Order by `added_at` descending. The library's "Sort" selector has
+  // "List order" as the default, and without this that order would be whatever the server
+  // decided to return — which is no contract at all. A tie (both without
+  // `added_at`) stays in the order the rows arrived.
   //
-  // ORDENA INDICES, nao os itens. Com o teto em 500 uma insercao sobre o vetor
-  // de itens moveria ate ~90 MB de struct por ciclo de sync nesta TV; sobre
-  // inteiros sao ~60 mil trocas de 4 bytes, e os itens sao copiados uma vez so.
+  // SORTS INDICES, not the items. With the cap at 500 an insertion over the vector
+  // of items would move up to ~90 MB of struct per sync cycle on this TV; over
+  // integers it is ~60 thousand swaps of 4 bytes, and the items are copied only once.
   {
     int *ord = (int *)malloc(sizeof(int) * (size_t)k);
     ContaLibItem *ordenado = (ContaLibItem *)malloc(sizeof *ordenado * (size_t)k);
@@ -221,8 +221,8 @@ int contalib_ler_biblioteca(const char *json) {
   itens = novo;
   nItens = k;
   temConta = 1;
-  // Forca uma aplicacao nova: a lista mudou, e a marca antiga fala do catalogo
-  // como ele estava para a lista anterior.
+  // Forces a fresh application: the list changed, and the old mark speaks of the catalog
+  // as it was for the previous list.
   aplicado = 1;
   marcaCatN = -1;
   marcaIdx = -1;
@@ -245,7 +245,7 @@ int contalib_ler_vistos(const char *json) {
     const char *f = js_fim(p);
     ContaVisto *d = &novo[k];
     char t[24];
-    memset(d, 0, sizeof *d);   // mesma razao da leitura de biblioteca
+    memset(d, 0, sizeof *d);   // same reason as the library read
     if (!js_texto(p, f, "content_id", d->id, sizeof d->id)) continue;
     snprintf(d->tipo, sizeof d->tipo, "%s",
              tipoBase(js_texto(p, f, "content_type", t, sizeof t) ? t : NULL));
@@ -276,8 +276,8 @@ int contalib_tem_conta(void) { return temConta && nItens > 0; }
 
 static void montarItem(CatItem *d, const ContaLibItem *s) {
   memset(d, 0, sizeof *d);
-  // CatItem.imdb tem 64 desde o #37 (id de canal e comprido); ContaLibItem.id
-  // tem 24, entao cabe inteiro e o `%.15s` que cortava aqui saiu.
+  // CatItem.imdb has 64 since #37 (a channel id is long); ContaLibItem.id
+  // has 24, so it fits whole and the `%.15s` that cut here is gone.
   snprintf(d->imdb, sizeof d->imdb, "%s", s->id);
   snprintf(d->tipo, sizeof d->tipo, "%.7s", s->tipo);
   snprintf(d->titulo, sizeof d->titulo, "%s", s->titulo);
@@ -290,15 +290,15 @@ static void montarItem(CatItem *d, const ContaLibItem *s) {
   snprintf(d->backdropCatalogo, sizeof d->backdropCatalogo, "%s", d->backdrop);
   if (strstr(d->backdrop, "image.tmdb.org/t/p/"))
     snprintf(d->backdropTmdb, sizeof d->backdropTmdb, "%s", d->backdrop);
-  // Arte de reserva pelo id do IMDb, do mesmo jeito que trakt_lista faz — e
-  // pelo mesmo motivo, com o mesmo tamanho: "medium" e nao "small", porque o
-  // metahub serve poster/small como WEBP e o libSDL2_image DESTA TV nao carrega
-  // libwebp. Com "small" o card nunca decodifica e o cache nao guarda falha,
-  // entao cada quadro tenta de novo.
+  // Fallback art by IMDb id, the same way trakt_lista does it — and
+  // for the same reason, with the same size: "medium" and not "small", because
+  // metahub serves poster/small as WEBP and THIS TV's libSDL2_image does not load
+  // libwebp. With "small" the card never decodes and the cache does not store the failure,
+  // so every frame tries again.
   //
-  // So para id do IMDb: a conta pode guardar item de addon com id proprio
-  // (kitsu, anime), e o metahub nao responde por esses — montar a URL assim
-  // daria um 404 por quadro em vez de um card sem arte.
+  // Only for an IMDb id: the account may store an addon item with its own id
+  // (kitsu, anime), and metahub does not answer for those — building the URL like this
+  // would give a 404 per frame instead of a card without art.
   if (!strncmp(s->id, "tt", 2)) {
     if (!d->poster[0])
       snprintf(d->poster, sizeof d->poster,
@@ -316,9 +316,9 @@ int contalib_aplicar_catalogo(void) {
   int i, marcados = 0, nFaltam = 0, ultimo = -1;
 
   if (nItens < 1) return 0;
-  // Catalogo vazio nao aceita acrescimo (cat_acrescentar_lote recusa com n<1) e
-  // nao tem onde marcar. Sair aqui, sem tocar na marca, faz a reconciliacao
-  // tentar de novo assim que o catalogo existir.
+  // An empty catalog does not accept additions (cat_acrescentar_lote refuses with n<1) and
+  // has nowhere to mark. Leaving here, without touching the mark, makes the reconciliation
+  // try again as soon as the catalog exists.
   if (cat_n() < 1) return 0;
 
   memset(faltam, 0, sizeof faltam);
@@ -363,10 +363,10 @@ void contalib_reconciliar(void) {
   if (!aplicado || nItens < 1) return;
   if (cat_n() < 1) return;
   if (cat_n() != marcaCatN) { contalib_aplicar_catalogo(); return; }
-  // Contagem igual nao prova catalogo igual: a descoberta pode republicar o
-  // mesmo numero de titulos com outro conteudo. A marca e o ULTIMO item que
-  // esta funcao tocou — o que mais depressa deixa de bater numa troca, porque
-  // os acrescentados ficam no fim do vetor.
+  // An equal count does not prove an equal catalog: discovery may republish the
+  // same number of titles with other content. The mark is the LAST item that
+  // this function touched — the one that stops matching fastest after a swap, because
+  // the appended ones sit at the end of the vector.
   if (marcaIdx < 0 || marcaIdx >= cat_n()) return;
   c = cat_item(marcaIdx);
   if (c && !strcmp(c->imdb, marcaId) && c->naLista) return;
@@ -377,11 +377,11 @@ int contalib_aplicar_vistos(void) {
   int i, k = 0, ke = 0;
   for (i = 0; i < nVistos; i++) {
     if (!vistos[i].id[0]) continue;
-    // LINHA DE EPISODIO VAI PARA O MAPA DE EPISODIOS, e nao para o historico
-    // de titulo. `season` e `episode` sempre vieram nesta resposta
-    // (PLANO-CONTA-SYNC.md secao 1.5) e eram lidos e descartados aqui: o
-    // `continue` abaixo pulava a linha inteira. E por isso que o app nunca
-    // soube quais episodios a pessoa viu, so quais SERIES.
+    // AN EPISODE ROW GOES TO THE EPISODE MAP, and not to the title
+    // history. `season` and `episode` always came in this response
+    // (PLANO-CONTA-SYNC.md section 1.5) and were read and discarded here: the
+    // `continue` below skipped the whole row. That is why the app never
+    // knew which episodes the person had watched, only which SERIES.
     if (vistos[i].temporada > 0 || vistos[i].episodio > 0) {
       vistoep_definir(vistos[i].id, vistos[i].temporada, vistos[i].episodio, 1);
       ke++;

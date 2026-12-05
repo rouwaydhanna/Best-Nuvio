@@ -1,9 +1,9 @@
 #!/bin/bash
-# Capturas da tela "Perfil e Stats", em BMP, sem rede e sem conta do Trakt.
-# NAO entra na suite: precisa de janela GL e de olho humano para julgar — mesma
-# regra de tests/ajustes_shot.sh e tests/perfilsel.sh --capturas.
+# Captures of the "Perfil e Stats" screen, as BMP, no network and no Trakt account.
+# It is NOT in the suite: it needs a GL window and a human eye to judge — same
+# rule as tests/ajustes_shot.sh and tests/perfilsel.sh --capturas.
 #
-#   bash tests/perfil_shot.sh [prefixo]      (padrao: /tmp/nuvio-perfil)
+#   bash tests/perfil_shot.sh [prefix]      (default: /tmp/nuvio-perfil)
 set -eu
 cd "$(dirname "$0")/.."
 fontes=()
@@ -13,9 +13,9 @@ cc "${fontes[@]}" tests/perfil_shot.c -Isrc -o /tmp/nuvio-perfil-shot \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
   -Wall -Wextra -Wno-deprecated-declarations -Wno-macro-redefined
 
-# PASTA DESCARTAVEL. NUVIO_DADOS e a unica variavel que dados_iniciar()
-# respeita; NUVIO_TESTE_DIR e o que o binario confere antes de desenhar. Sem as
-# duas ele se recusa a rodar, e e de proposito: um teste grafico ja apagou o
-# ~/.nuvio de quem o rodou uma vez.
+# DISPOSABLE FOLDER. NUVIO_DADOS is the only variable that dados_iniciar()
+# respects; NUVIO_TESTE_DIR is what the binary checks before drawing. Without
+# both it refuses to run, and that is on purpose: a graphical test once erased the
+# ~/.nuvio of whoever ran it.
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 NUVIO_DADOS="$D" NUVIO_TESTE_DIR="$D" /tmp/nuvio-perfil-shot "${1:-/tmp/nuvio-perfil}"

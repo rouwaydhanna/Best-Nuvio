@@ -1,25 +1,25 @@
 #!/bin/bash
-# Capturas do cartao de novidades da 1.1 em BMP, sem interacao e sem rede.
+# Captures of the 1.1 what's-new card as BMP, no interaction and no network.
 #
 #   bash tests/novidades11_shot.sh /tmp/nuvio-n11
 #
-# Nao entra na suite (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL
-# e de olho humano para julgar.
+# It is not in the suite (tools/testa-tudo.sh skips *_shot.sh): it needs a GL window
+# and a human eye to judge.
 #
-# NUVIO_DADOS aponta para uma pasta temporaria e o .c ABORTA se dados_dir() nao
-# for exatamente ela — fechar o cartao GRAVA novidades-11.txt, e um teste deste
-# repositorio ja escreveu por cima dos dados reais do dono.
+# NUVIO_DADOS points to a temporary folder and the .c ABORTS if dados_dir() is not
+# exactly it — closing the card WRITES novidades-11.txt, and a test in this
+# repository has already overwritten the owner's real data.
 #
-# TABELA DE TRADUCAO DE RASCUNHO. As chaves novas ainda nao estao em
-# src/idioma_tab.h (elas sao entregues a parte para o dono fundir), entao as
-# capturas -en sairiam em portugues e nao provariam nada sobre o ingles.
+# DRAFT TRANSLATION TABLE. The new keys are not yet in
+# src/idioma_tab.h (they are delivered separately for the owner to merge), so the
+# -en captures would come out in Portuguese and prove nothing about the English.
 #
-# COM NUVIO_TAB a arvore src/ INTEIRA e copiada para uma pasta temporaria e so
-# la o idioma_tab.h e trocado. Nao da para resolver isto com -I: idioma.c pede
-# #include "idioma_tab.h" entre ASPAS, e um include entre aspas procura primeiro
-# a pasta do proprio arquivo que inclui — src/ sempre venceria a pasta do -I, e
-# a captura -en sairia em portugues dizendo que estava tudo bem. Foi o que
-# aconteceu na primeira rodada. O arquivo do repositorio nunca e tocado.
+# WITH NUVIO_TAB the WHOLE src/ tree is copied to a temporary folder and only
+# there is idioma_tab.h swapped. This cannot be solved with -I: idioma.c asks for
+# #include "idioma_tab.h" between QUOTES, and an include between quotes looks first in
+# the folder of the including file itself — src/ would always beat the -I folder, and
+# the -en capture would come out in Portuguese saying everything was fine. That is what
+# happened in the first round. The repository's file is never touched.
 set -eu
 cd "$(dirname "$0")/.."
 

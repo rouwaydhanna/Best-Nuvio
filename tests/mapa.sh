@@ -1,6 +1,6 @@
 #!/bin/bash
-# Leitura do TMDB e cruzamento do mapa do gosto (Explorar). Puro: sem rede,
-# sem GL, sem catalogo — NV_MAPA_PURO compila so as partes 1 e 2 de mapa.c.
+# Reading TMDB and crossing the taste map (Explore). Pure: no network,
+# no GL, no catalog — NV_MAPA_PURO compiles only parts 1 and 2 of mapa.c.
 set -eu
 cd "$(dirname "$0")/.."
 cc -std=c99 -Wall -Wextra -O1 -g -DNV_MAPA_PURO -Isrc \

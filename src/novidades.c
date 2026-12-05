@@ -1,20 +1,20 @@
-// Cartao de NOVIDADES — o que chegou nesta versao, mostrado uma vez.
+// NOVIDADES (what's new) card — what arrived in this version, shown once.
 //
-// POR QUE EXISTE: o Guia de TV muda o que o app e — de "lista de titulos"
-// para "TV de verdade" — e o dono pediu para contar isso na primeira
-// abertura, bonito e nas duas linguas. O irmao e salvosintro.c: mesmo formato
-// (cartao em cima da home, arquivo-marca na pasta de dados, qualquer tecla de
-// confirmacao ou voltar fecha e grava a marca).
+// WHY IT EXISTS: the TV Guide changes what the app is — from a "list of titles"
+// to a "real TV" — and the owner asked to tell people about it on first
+// open, nicely and in both languages. Its sibling is salvosintro.c: same format
+// (card over the home, marker file in the data folder, any confirm
+// key or back closes it and writes the marker).
 //
-// A MARCA E POR CONTEUDO, nao por versao: "novidades-guia.txt" cobre ESTA
-// rodada de novidades. A proxima versao com algo para anunciar ganha o seu
-// proprio arquivo e o seu proprio cartao — quem ja viu este nao ve de novo,
-// quem nunca viu recebe so o novo.
+// THE MARKER IS PER CONTENT, not per version: "novidades-guia.txt" covers THIS
+// round of news. The next version with something to announce gets its
+// own file and its own card — whoever already saw this one does not see it again,
+// whoever never saw it receives only the new one.
 //
-// A FIGURA nao e imagem: nao ha renderizador de SVG neste app (ver gfx.h),
-// entao a "foto do guia" e desenhada com as mesmas primitivas do guia de
-// verdade — fileiras com rotulo, cartoes com nome e a barra do "agora". Um
-// mini-guia dentro do anuncio do guia.
+// THE FIGURE is not an image: there is no SVG renderer in this app (see gfx.h),
+// so the "guide photo" is drawn with the same primitives as the real
+// guide — rows with a label, cards with a name and the "now" bar. A
+// mini-guide inside the guide's announcement.
 #include "novidades.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -29,9 +29,9 @@
 
 #define ND_ARQ "novidades-guia.txt"
 
-// Cartao centralizado — e anuncio, nao painel lateral como o de Salvos: a
-// novidade merece a tela inteira. A esquerda vai a figura (o mini-guia), a
-// direita as quatro linhas de recurso.
+// Centered card — it is an announcement, not a side panel like Salvos's: the news
+// deserves the whole screen. On the left goes the figure (the mini-guide), on the
+// right the four feature lines.
 #define ND_W        1440.0f
 #define ND_H         800.0f
 #define ND_X        ((NV_TELA_W - ND_W) * 0.5f)
@@ -65,9 +65,9 @@ void novidades_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto || e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
-  // Anuncio, nao formulario: qualquer confirmacao ou voltar fecha. CIMA/BAIXO
-  // ficam engolidos — nao ha o que focar, e vazar a tecla para a home moveria
-  // o foco dela embaixo do cartao.
+  // Announcement, not a form: any confirm or back closes it. UP/DOWN
+  // are swallowed — there is nothing to focus, and leaking the key to the home would move
+  // its focus underneath the card.
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE ||
       k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
@@ -83,9 +83,9 @@ void novidades_atualizar(float dt, Uint32 agora) {
                      aberto ? ND_ABRIR_MS : ND_FECHAR_MS);
 }
 
-// O MINI-GUIA: tres fileiras com rotulo e cartoes; cada cartao tem a pilula
-// do logo, o nome e duas barras — a grossa e o "agora", a fina o "a seguir".
-// Um dos cartoes leva o anel de foco, porque e assim que o guia se parece.
+// THE MINI-GUIDE: three rows with a label and cards; each card has the logo's
+// pill, the name and two bars — the thick one is "now", the thin one "up next".
+// One of the cards carries the focus ring, because that is how the guide looks.
 static void desenhaMiniGuia(float x, float y, float w, float a) {
   static const float alturaLbl = 22.0f, cardW = 128.0f, cardH = 84.0f;
   static const float vao = 14.0f, passoY = 118.0f;
@@ -102,7 +102,7 @@ static void desenhaMiniGuia(float x, float y, float w, float a) {
       gfx_cor(card, 0.14f, lum, lum + 0.004f, lum + 0.016f, a);
       if (l == focoL && c == focoC)
         gfx_anel(card, 0.16f, NV_ANEL_FOCO, 0.96f, 0.96f, 0.98f, a);
-      // disco do logo + barra do nome
+      // logo disc + name bar
       gfx_cor((GfxRect){ cx + 10.0f, cy + 10.0f, 22.0f, 22.0f },
               0.5f, 0.36f + 0.05f * c, 0.38f, 0.50f + 0.06f * l, a * 0.85f);
       gfx_cor((GfxRect){ cx + 40.0f, cy + 16.0f, 66.0f, 10.0f },
@@ -110,7 +110,7 @@ static void desenhaMiniGuia(float x, float y, float w, float a) {
       // "agora" — barra mais forte, largura variando como grade de verdade
       gfx_cor((GfxRect){ cx + 10.0f, cy + 46.0f, (float)(cardW - 20) * (0.55f + 0.1f * ((l + c) % 3)), 8.0f },
               0.5f, 0.55f, 0.58f, 0.68f, a * 0.95f);
-      // "a seguir" — mais curta e apagada
+      // "up next" — shorter and dimmer
       gfx_cor((GfxRect){ cx + 10.0f, cy + 62.0f, (float)(cardW - 20) * (0.4f + 0.08f * ((l * 2 + c) % 3)), 6.0f },
               0.5f, 0.30f, 0.31f, 0.36f, a * 0.8f);
     }
@@ -118,7 +118,7 @@ static void desenhaMiniGuia(float x, float y, float w, float a) {
   (void)w;
 }
 
-// Uma linha de recurso: icone em disco + titulo + descricao de ate 2 linhas.
+// A feature line: icon in a disc + title + description of up to 2 lines.
 static float desenhaFeature(float x, float y, float w, const char *icone,
                             const char *tit, const char *desc, float a) {
   gfx_cor((GfxRect){ x, y + 6.0f, ND_FEAT_ICO, ND_FEAT_ICO },
@@ -140,13 +140,13 @@ void novidades_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
 
-  // Sobe de leve na entrada — cartao central pede movimento vertical, nao o
-  // deslize lateral do painel de Salvos.
+  // Rises slightly on entry — a central card calls for vertical movement, not the
+  // side slide of the Salvos panel.
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background and ONE diffuse light in the
+  // highlight color coming in from the top-left corner, attached to the card's corners
+  // (GFX_LUZ). With the full-screen veil already paid for, it is the last big layer here.
   { GfxRect p = { ND_X, ND_Y + dy, ND_W, ND_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / ND_H, 0.055f, 0.058f, 0.068f, 0.94f * a);
@@ -162,7 +162,7 @@ void novidades_desenhar(Uint32 agora) {
                            246, 247, 252, 255);
       txt_desenhar_alpha(t, fx, ND_Y + dy + 92.0f, a); }
     desenhaMiniGuia(fx, fy, ND_FIG_W, a);
-    // legenda da figura: as duas barras que os cartoes carregam
+    // figure caption: the two bars the cards carry
     { float ly = fy + 3.0f * 118.0f + 8.0f;
       gfx_cor((GfxRect){ fx, ly + 5.0f, 34.0f, 8.0f },
               0.5f, 0.55f, 0.58f, 0.68f, a * 0.95f);

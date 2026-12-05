@@ -1,6 +1,6 @@
 #!/bin/bash
-# Capturas da folha de episodios e do menu de visto, em BMP, sem interacao.
-# Nao entra na suite: precisa de janela GL e de olho humano para julgar.
+# Captures of the episodes sheet and the watched menu, as BMP, with no
+# interaction. Not in the suite: needs a GL window and a human eye to judge.
 #
 #   bash tests/ajustes_shot.sh /tmp/nuvio-ajustes-antes
 set -eu

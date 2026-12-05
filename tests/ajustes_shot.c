@@ -1,14 +1,14 @@
-// CAPTURA DA TELA DE AJUSTES, sem interacao e sem rede.
+// SETTINGS SCREEN CAPTURE, with no interaction and no network.
 //
-// Existe pelo motivo que tests/player_regression.c ja registra: interface de TV
-// julgada so por codigo sai ilegivel a 3 m. Aqui as duas telas que mudam neste
-// trabalho — Ajustes e Addons > Reordenar Home — sao desenhadas com dados de
-// mentira e gravadas em BMP, para serem OLHADAS.
+// It exists for the reason tests/player_regression.c already records: a TV interface
+// judged by code alone comes out unreadable at 3 m. Here the two screens that change in this
+// work — Settings and Addons > Reorder Home — are drawn with fake data
+// and saved as BMP, to be LOOKED AT.
 //
-// NAO CHAMA dados_iniciar DE PROPOSITO. Sem ela `dados_dir()` e "", entao
-// fileiras.c nao le nem escreve arquivo nenhum: a lista comeca vazia (o estado
-// de quem nunca abriu o app) e a captura nao mexe no fileirasui.txt de quem
-// roda o teste.
+// IT DOES NOT CALL dados_iniciar ON PURPOSE. Without it `dados_dir()` is "", so
+// fileiras.c neither reads nor writes any file: the list starts empty (the state
+// of someone who never opened the app) and the capture does not touch the fileirasui.txt of whoever
+// runs the test.
 #include "ajustes.h"
 #include "corviva.h"
 #include "addonsui.h"
@@ -31,8 +31,8 @@ static void tecla(SDL_Keycode k) {
   e.type = SDL_KEYDOWN;
   e.key.keysym.sym = k;
   ajustes_evento(&e);
-  // O roteiro fotografa apenas Ajustes: quando sobe alem da primeira linha,
-  // o app real consome o pedido e entrega o foco ao menu superior.
+  // The script only photographs Settings: when it goes up beyond the first row,
+  // the real app consumes the request and hands focus to the top menu.
   if (k == SDLK_UP) (void)ajustes_quer_sair();
 }
 
@@ -140,9 +140,9 @@ int main(int argc, char **argv) {
   tex_iniciar(64);
   gfx_icones_dir("deploy/app/art");
 
-  // FILEIRAS DE MENTIRA cobrindo as origens que a folha sabe distinguir: o
-  // catalogo de addon (com nome de addon e tipo), o grupo de colecoes, e as
-  // fileiras que o proprio app monta.
+  // FAKE ROWS covering the origins the sheet knows how to tell apart: the
+  // addon catalog (with addon name and type), the collections group, and the
+  // rows the app itself builds.
   fil_registrar("continue_watching", "Continuar assistindo", "", "", 12);
   fil_registrar("social_activity", "Entre amigos", "", "", 6);
   fil_registrar("com.linvo.cinemeta_movie_top", "Popular", "Cinemeta", "movie", 40);
@@ -153,8 +153,8 @@ int main(int argc, char **argv) {
   fil_registrar("akashi_movie_anime", "Anime", "Akashi", "movie", 30);
   fil_registrar("mdblist_movie_oscar", "Vencedores do Oscar", "MDBList", "movie", 15);
   fil_registrar("sem.nome_movie_x", "", "", "", -1);
-  // Mais catalogos do que o limite (7): os que passam ficam NA FILA. E dois
-  // removidos, para a aba "Fora da Home" ter o que agrupar por addon.
+  // More catalogs than the limit (7): the ones over it stay IN THE QUEUE. And two
+  // removed, so the "Fora da Home" tab has something to group by addon.
   fil_registrar("xperience_movie_acao", "Ação", "Xperience", "movie", 12);
   fil_registrar("xperience_movie_terror", "Terror", "Xperience", "movie", 12);
   fil_registrar("xperience_series_animes", "Animes", "Xperience", "series", 12);
@@ -168,8 +168,8 @@ int main(int argc, char **argv) {
   ajustes_iniciar();
 
   if (argc > 2 && !strcmp(argv[2], "--addons")) {
-    // Centenas de declaracoes do Xperience, zero linhas escolhidas, 14 grupos
-    // com 296 pastas e um catalogo disponivel do FenixFlix.
+    // Hundreds of Xperience declarations, zero chosen rows, 14 groups
+    // with 296 folders and one available catalog from FenixFlix.
     char json[80000] = "{\"collections\":[";
     for (i = 0; i < 700; i++) {
       char chave[96];
@@ -226,8 +226,8 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  // Inspecao curta da nova composicao: abas horizontais, seletor visual de
-  // tema e cartoes das demais categorias, sem executar o roteiro extenso.
+  // Short inspection of the new composition: horizontal tabs, visual theme
+  // selector and cards for the other categories, without running the long script.
   if (argc > 2 && !strcmp(argv[2], "--quick")) {
     snprintf(nome, sizeof nome, "%s-conta.bmp", saida);
     captura(nome, w);
@@ -247,7 +247,7 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  // Um seletor de tres itens e um interruptor real, pelo caminho do controle.
+  // A three-item selector and a real switch, through the controller path.
   if (argc > 2 && !strcmp(argv[2], "--choices")) {
     tecla(SDLK_RIGHT);                         // Aparencia
     tecla(SDLK_DOWN);                          // cor (excecao: segue lateral)
@@ -283,21 +283,21 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  // A TELA ABRE COM O FOCO NA COLUNA DE CATEGORIAS, na primeira (Conta), e a
-  // lista mostra o que ha nela.
+  // THE SCREEN OPENS WITH FOCUS ON THE CATEGORIES COLUMN, on the first (Account), and the
+  // list shows what is in it.
   snprintf(nome, sizeof nome, "%s-lista.bmp", saida);
   captura(nome, w);
-  tecla(SDLK_LEFT);                            // borda esquerda permanece na tela
+  tecla(SDLK_LEFT);                            // left edge stays on screen
   assert(!ajustes_quer_sair());
   tecla(SDLK_RETURN);                          // Conta > Trocar perfil
   tecla(SDLK_RETURN);
   assert(ajustes_pediu_trocar_perfil());
   tecla(SDLK_LEFT);                            // volta ao indice
 
-  // Todo caminho daqui em diante e o do CONTROLE: setas, OK e Voltar. As
-  // categorias sao as de TELA[] em ajustes.c, na ordem do web: 0 Conta,
-  // 1 Aparencia, 2 Layout, 3 Conteudo, 4 Integracoes, 5 Reproducao, 6 Trakt e
-  // Simkl, 7 Avancado, 8 Sobre. Quem mudar a ordem la conserta os numeros aqui.
+  // Every path from here on is the CONTROLLER's: arrows, OK and Back. The
+  // categories are those of TELA[] in ajustes.c, in the web's order: 0 Account,
+  // 1 Appearance, 2 Layout, 3 Content, 4 Integrations, 5 Playback, 6 Trakt and
+  // Simkl, 7 Advanced, 8 About. Whoever changes the order there fixes the numbers here.
   irAba(2);                                    // Layout, ainda nas abas
   snprintf(nome, sizeof nome, "%s-indice.bmp", saida);
   captura(nome, w);
@@ -311,8 +311,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-interruptor.bmp", saida);
   captura(nome, w);
 
-  // Voltar fecha o grupo e devolve o foco ao cabecalho. No grupo seguinte,
-  // Conteudo da Home, ficam as demais preferencias; a ordem foi para Addons.
+  // Back closes the group and returns focus to the header. In the next group,
+  // Home Content, are the other preferences; the order moved to Addons.
   tecla(SDLK_ESCAPE);
   tecla(SDLK_DOWN);
   tecla(SDLK_RETURN);
@@ -320,9 +320,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-conteudo-home.bmp", saida);
   captura(nome, w);
 
-  // "MEMORIA USADA POR IMAGENS" (Avancado, 5a linha): o painel da direita
-  // ganha barra, grafico e estatisticas do cache. Dois Voltar: fecha o grupo
-  // (o foco sobe ao cabecalho) e volta ao indice.
+  // "MEMORY USED BY IMAGES" (Advanced, 5th row): the right-hand panel
+  // gets a bar, chart and cache statistics. Two Backs: closes the group
+  // (focus goes up to the header) and returns to the index.
   tecla(SDLK_ESCAPE);
   tecla(SDLK_ESCAPE);
   irAba(7);                                    // Avancado
@@ -331,8 +331,8 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-imagens.bmp", saida);
   captura(nome, w);
 
-  // A PREVIA DO CARTAZ: Layout > Estilo dos cartoes (6o grupo) > Largura.
-  tecla(SDLK_LEFT);                            // a esquerda tambem leva ao indice
+  // THE POSTER PREVIEW: Layout > Card style (6th group) > Width.
+  tecla(SDLK_LEFT);                            // left also leads to the index
   irAba(2);                                    // Layout
   tecla(SDLK_RETURN);
   for (i = 0; i < 5; i++) tecla(SDLK_DOWN);    // grupos todos fechados
@@ -345,12 +345,12 @@ int main(int argc, char **argv) {
   tecla(SDLK_ESCAPE); tecla(SDLK_ESCAPE);      // grupo -> cabecalho -> indice
   irAba(5);                                    // Reproducao
   tecla(SDLK_RETURN);
-  for (i = 0; i < 4; i++) tecla(SDLK_DOWN);    // pula os dois rotulos de bloco
+  for (i = 0; i < 4; i++) tecla(SDLK_DOWN);    // skips the two block labels
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-edicao.bmp", saida);
   captura(nome, w);
 
-  // SAIR DA CONTA PEDE DOIS OK: o primeiro so arma. A captura para no armado.
+  // LOGGING OUT TAKES TWO OKs: the first only arms. The capture stops at armed.
   tecla(SDLK_ESCAPE); tecla(SDLK_ESCAPE);
   irAba(0);                                    // Conta
   tecla(SDLK_RETURN);
@@ -358,10 +358,10 @@ int main(int argc, char **argv) {
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-sair-armado.bmp", saida);
   captura(nome, w);
-  assert(!ajustes_quer_sair());                // um OK nao sai
+  assert(!ajustes_quer_sair());                // one OK does not log out
 
-  // COR DE DESTAQUE ROSA (a da captura aprovada no DESIGN.md), e as duas
-  // telas principais de novo com ela: Aparencia > Cor de destaque, seis passos.
+  // PINK ACCENT COLOR (the one from the capture approved in DESIGN.md), and the two
+  // main screens again with it: Appearance > Accent color, six steps.
   tecla(SDLK_LEFT);
   irAba(1);                                    // Aparencia
   tecla(SDLK_RETURN);
@@ -388,41 +388,41 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-conteudo.bmp", saida);
   captura(nome, w);
 
-  // No tema dinamico a cor do logo e aplicada automaticamente, sem uma linha
-  // propria na interface. A captura verifica a lista de Aparencia simplificada.
+  // In the dynamic theme the logo color is applied automatically, without a row
+  // of its own in the interface. The capture checks the simplified Appearance list.
   tecla(SDLK_ESCAPE);
   irAba(1);                                    // Aparencia
   tecla(SDLK_RETURN);
-  tecla(SDLK_RETURN);                          // edita a cor (esta em Rosa)
+  tecla(SDLK_RETURN);                          // edits the color (it is on Pink)
   for (i = 0; i < 6; i++) tecla(SDLK_RIGHT);   // Rosa(6) -> Dinamica imersiva(12)
   tecla(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-aparencia-cor.bmp", saida);
   captura(nome, w);
   assert(ajustes_cor_viva() == CORVIVA_IMERSIVA);
   assert(ajustes_cor_logo());
-  // De volta ao Rosa: sem titulo em cena o dinamico nao tem arte de onde tirar
-  // a cor, e as paginas abaixo sao para julgar a tela, nao a cor viva.
+  // Back to Pink: with no title in scene the dynamic has no art to take
+  // the color from, and the pages below are for judging the screen, not the live color.
   tecla(SDLK_RETURN);
   for (i = 0; i < 6; i++) tecla(SDLK_LEFT);
   tecla(SDLK_RETURN);
   assert(ajustes_cor_viva() == 0);
   tecla(SDLK_DOWN);
 
-  // AVANCADO > DIAGNOSTICO: o teste de velocidade colado no diagnostico.
+  // ADVANCED > DIAGNOSTICS: the speed test attached to the diagnostics.
   tecla(SDLK_LEFT);
   irAba(7);                                    // Avancado
   tecla(SDLK_RETURN);
-  for (i = 0; i < 6; i++) tecla(SDLK_DOWN);    // pula o rotulo "Diagnóstico"
+  for (i = 0; i < 6; i++) tecla(SDLK_DOWN);    // skips the "Diagnóstico" label
   snprintf(nome, sizeof nome, "%s-avancado-velocidade.bmp", saida);
   captura(nome, w);
-  tecla(SDLK_RETURN);                          // OK pede a tela do teste
+  tecla(SDLK_RETURN);                          // OK asks for the test screen
   assert(ajustes_pediu_velocidade());
 
-  // TODAS AS LINHAS, categoria a categoria e grupo a grupo, para serem olhadas
-  // (o merge da 1.5 tirou o icone das linhas e o pos nas categorias e nos
-  // grupos). Paginas de 6 passos. `LINHAS` e quantos itens com foco a
-  // categoria tem no nivel de cima (grupos contam um); `GRUPOS`, as linhas de
-  // cada grupo — espelho de TELA[] em ajustes.c.
+  // ALL THE ROWS, category by category and group by group, to be looked at
+  // (the 1.5 merge removed the icon from the rows and the pos on the categories and
+  // the groups). Pages of 6 steps. `LINHAS` is how many items with focus the
+  // category has at the top level (groups count as one); `GRUPOS`, the rows of
+  // each group — a mirror of TELA[] in ajustes.c.
   { static const int LINHAS[9] = { 3, 4, 6, 8, 3, 9, 3, 7, 4 };
     static const int GRUPOS[9][6] = {
       [2] = { 5, 15, 9, 9, 3, 11 },            // Layout
@@ -437,8 +437,8 @@ int main(int argc, char **argv) {
         captura(nome, w);
         for (k = 0; k < 6; k++) tecla(SDLK_DOWN);
       }
-      // E A ULTIMA LINHA: os saltos de 6 param antes dela quando a conta nao
-      // fecha (Reproducao tem 9 — os idiomas ficavam de fora).
+      // AND THE LAST ROW: the jumps of 6 stop before it when the count does not
+      // come out even (Playback has 9 — the languages were left out).
       if (LINHAS[c] > 6) {
         for (k = 0; k < 12; k++) tecla(SDLK_DOWN);
         snprintf(nome, sizeof nome, "%s-todas-c%d-fim.bmp", saida, c);
@@ -454,8 +454,8 @@ int main(int argc, char **argv) {
           snprintf(nome, sizeof nome, "%s-todas-c%d-g%d-%d.bmp", saida, c, g, p);
           captura(nome, w);
         }
-        // Aqui SEM passar do fim: abaixo da ultima opcao vem o cabecalho do
-        // grupo seguinte, e dele o Voltar iria ao indice em vez de fechar.
+        // Here WITHOUT going past the end: below the last option comes the next
+        // group's header, and from it Back would go to the index instead of closing.
         if (GRUPOS[c][g] > 6 && GRUPOS[c][g] > 1 + 6 * (p - 1)) {
           for (k = 1 + 6 * (p - 1); k < GRUPOS[c][g]; k++) tecla(SDLK_DOWN);
           snprintf(nome, sizeof nome, "%s-todas-c%d-g%d-fim.bmp", saida, c, g);
@@ -465,8 +465,8 @@ int main(int argc, char **argv) {
       }
     } }
 
-  // "EXPERIMENTAR A COR VIVA" (cartao de novidades): a tela reabre ja em
-  // Aparencia, com o foco na lista, na linha da cor.
+  // "TRY THE LIVE COLOR" (what's-new card): the screen reopens already on
+  // Appearance, with focus on the list, on the color row.
   ajustes_abrir_na_cor();
   ajustes_iniciar();
   assert(!ajustes_foco_no_indice());

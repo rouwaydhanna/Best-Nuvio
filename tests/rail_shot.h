@@ -1,17 +1,17 @@
-// A RAIL NAS CAPTURAS (26/09, "quando a sidebar ta no modo pinned ela corta a
-// interface"). Os *_shot.c desenham SO a tela; no app a rail e desenhada por
-// cima dela em app.c, e era exatamente essa sobreposicao que nenhuma captura
-// mostrava. Com NUVIO_RAIL definido o teste liga o modo pedido e pinta o menu
-// por cima, como o app faz:
+// THE RAIL IN THE CAPTURES (26/09, "when the sidebar is in pinned mode it cuts
+// the interface"). The *_shot.c files draw ONLY the screen; in the app the rail
+// is drawn on top of it in app.c, and it was exactly this overlap that no
+// capture showed. With NUVIO_RAIL defined the test turns on the requested mode
+// and paints the menu on top, as the app does:
 //
-//   NUVIO_RAIL=fixa       collapseSidebar Fixa, barra moderna desligada
-//   NUVIO_RAIL=moderna    barra moderna ligada (desliga o recolhimento)
-//   NUVIO_RAIL=recolhida  o padrao de fabrica do perfil: rail nenhuma
+//   NUVIO_RAIL=fixa       collapseSidebar Fixa, modern bar off
+//   NUVIO_RAIL=moderna    modern bar on (turns off the collapsing)
+//   NUVIO_RAIL=recolhida  the profile's factory default: no rail
 //
-// Sem a variavel, nada muda: o teste continua o de antes. O modo entra pelo
-// caminho real (um ajustes.txt lido por ajustes_dir), numa pasta PROPRIA, e
-// nao na NUVIO_DADOS do teste — a dele pode ter um ajustes.txt que o teste
-// escreveu e que nao e nosso.
+// Without the variable, nothing changes: the test remains the one from before.
+// The mode goes in through the real path (an ajustes.txt read by ajustes_dir),
+// in its OWN folder, and not in the test's NUVIO_DADOS — that one may have an
+// ajustes.txt that the test wrote and that is not ours.
 #ifndef NV_TESTS_RAIL_SHOT_H
 #define NV_TESTS_RAIL_SHOT_H
 #include "ajustes.h"
@@ -26,9 +26,9 @@ static int rail_shot_ligado(void) {
   return m && *m;
 }
 
-// Reaplica o modo. Barato (um arquivo de duas linhas) e idempotente: o teste
-// chama antes de cada captura, porque alguns releem o proprio ajustes.txt no
-// meio do roteiro e isso devolveria a rail ao padrao.
+// Reapplies the mode. Cheap (a two-line file) and idempotent: the test calls
+// it before each capture, because some re-read their own ajustes.txt in the
+// middle of the script and that would put the rail back to the default.
 static void rail_shot_aplicar(void) {
   static char dir[512];
   const char *m = getenv("NUVIO_RAIL");
@@ -43,15 +43,15 @@ static void rail_shot_aplicar(void) {
   snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dir);
   f = fopen(caminho, "w");
   if (!f) return;
-  // V_RAIL = { Recolhida, Fixa } e V_LIGA = { Ligado, Desligado }: o indice
-  // gravado e o da lista, entao "modernSidebar 0" e LIGADA.
+  // V_RAIL = { Recolhida, Fixa } and V_LIGA = { Ligado, Desligado }: the stored
+  // index is the list's, so "modernSidebar 0" is ON.
   fprintf(f, "collapseSidebar %d\nmodernSidebar %d\n",
           strcmp(m, "recolhida") ? 1 : 0, strcmp(m, "moderna") ? 1 : 0);
   fclose(f);
   ajustes_dir(dir);
 }
 
-// Pinta a rail por cima do quadro ja desenhado, com `destino` aceso.
+// Paints the rail on top of the already-drawn frame, with `destino` lit.
 static void rail_shot_desenhar(int destino) {
   if (!rail_shot_ligado()) return;
   menu_definir_destino(destino);

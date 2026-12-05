@@ -1,114 +1,113 @@
-// Onde o app grava o que e DO USUARIO — sessao, perfil ativo, cache de sync.
+// Where the app writes what BELONGS TO THE USER — session, active profile, sync cache.
 //
-// Ate agora ajustes.c e catalogo.c gravavam dentro de dirArte, a pasta do
-// PACOTE. Em modo desenvolvedor isso funciona e por isso passou despercebido;
-// num app instalado de verdade a pasta do pacote e o lugar errado, e e a mesma
-// para todo mundo que usar o aparelho. Com login, gravar ali significaria a
-// sessao de uma pessoa dentro do app de outra.
+// Until now ajustes.c and catalogo.c wrote inside dirArte, the PACKAGE's folder. In
+// developer mode this works and that is why it went unnoticed; in a truly
+// installed app the package folder is the wrong place, and it is the same
+// for everyone who uses the device. With login, writing there would mean one
+// person's session inside another's app.
 //
-// A pasta e DESCOBERTA, nao chutada: nao ha documentacao publica confiavel de
-// onde um app NATIVO do webOS pode escrever, e um caminho fixo errado
-// transforma "nao salvou nada" num defeito mudo — o app abre, parece logado, e
-// no proximo arranque esqueceu tudo sem nenhuma mensagem. A sonda tenta
-// escrever de verdade em cada candidato e registra no log qual venceu.
+// The folder is DISCOVERED, not guessed: there is no reliable public documentation of
+// where a webOS NATIVE app may write, and a wrong fixed path
+// turns "saved nothing" into a silent defect — the app opens, looks logged in, and
+// on the next startup has forgotten everything without any message. The probe tries to
+// really write in each candidate and records in the log which one won.
 #ifndef NV_DADOS_H
 #define NV_DADOS_H
 
-// Escolhe a pasta. `dirArte` entra como ULTIMO recurso (e o comportamento de
-// hoje, e e melhor que nao gravar nada). Chamar uma vez, no arranque.
+// Picks the folder. `dirArte` comes in as a LAST resort (it is today's behavior,
+// and it is better than not writing anything). Call once, at startup.
 void dados_iniciar(const char *dirArte);
 
-// Pasta escolhida, sem barra no fim. Nunca NULL depois de dados_iniciar; pode
-// ser "" se nenhum candidato aceitou escrita — nesse caso gravar e no-op e o
-// log ja disse por que.
+// Chosen folder, without a trailing slash. Never NULL after dados_iniciar; may
+// be "" if no candidate accepted writing — in that case writing is a no-op and the
+// log has already said why.
 const char *dados_dir(void);
 
-// Monta `dados_dir()/nome` em `dst`. Devolve dst, ou NULL se nao ha pasta.
+// Builds `dados_dir()/nome` in `dst`. Returns dst, or NULL if there is no folder.
 char *dados_caminho(char *dst, unsigned tam, const char *nome);
 
-// Grava `conteudo` em `nome` de forma atomica (temporario + rename). 1 se deu
-// certo. Atomico porque perder a sessao por causa de um arquivo escrito pela
-// metade e exatamente o tipo de defeito que so aparece no aparelho de outra
-// pessoa.
+// Writes `conteudo` to `nome` atomically (temp file + rename). 1 on
+// success. Atomic because losing the session over a half-written file is
+// exactly the kind of defect that only shows up on someone else's device.
 int dados_gravar(const char *nome, const char *conteudo);
-// Mesma gravacao, mas a descarga para o IndexedDB pode esperar: e o relogio de
-// 15 s em vez do de 700 ms. So para conteudo RE-OBTIVEL — posicao de cursor,
-// cache de imagem. Dado do usuario continua em dados_gravar.
+// Same write, but the flush to IndexedDB may wait: it is the 15 s clock instead of the
+// 700 ms one. Only for RE-OBTAINABLE content — cursor position,
+// image cache. User data stays in dados_gravar.
 int dados_gravar_leve(const char *nome, const char *conteudo);
 
-// Le `nome` inteiro para um buffer novo terminado em NUL (free pelo chamador).
+// Reads all of `nome` into a new NUL-terminated buffer (freed by the caller).
 char *dados_ler(const char *nome);
 
 int dados_apagar(const char *nome);
 
-// Descarrega para o armazenamento persistente o que foi gravado desde a ultima
-// descarga. No webOS e no Mac nao faz nada: la o fopen ja escreveu em disco. No
-// alvo Tizen o arquivo esta em IndexedDB e so vai para la aqui.
+// Flushes to persistent storage what was written since the last
+// flush. On webOS and Mac it does nothing: there fopen already wrote to disk. On the
+// Tizen target the file is in IndexedDB and only goes there here.
 //
-// Chamar do LACO PRINCIPAL, uma vez por quadro, nao de fio de trabalho. A
-// funcao decide sozinha SE e hora de descarregar: quase todo quadro ela custa
-// uma leitura de dois inteiros e volta. Ver a politica em dados.c.
+// Call from the MAIN LOOP, once per frame, not from a worker thread. The
+// function decides by itself WHETHER it is time to flush: on almost every frame it costs
+// a read of two integers and returns. See the policy in dados.c.
 void dados_sincronizar(void);
 
-// Arranque apos duas aberturas sem primeiro quadro: modo conservador, sem
-// apagar IndexedDB. A busca de arte sob demanda continua disponivel.
+// Startup after two openings without a first frame: conservative mode, without
+// erasing IndexedDB. On-demand art fetching remains available.
 int dados_modo_recuperacao(void);
 int dados_sync_pendente(void);
 int dados_sync_em_recuo(void);
 
-// Diz que alguem gravou no sistema de arquivos por FORA de dados_gravar.
-// `leve` = 1 para conteudo re-obtivel (o cache de imagens de tex_cache.c), que
-// nao merece pagar uma descarga por si so: perder o ultimo poster baixado custa
-// um download, perder a sessao custa um login por QR.
+// Says that someone wrote to the file system OUTSIDE dados_gravar.
+// `leve` = 1 for re-obtainable content (the image cache in tex_cache.c), which
+// does not deserve to pay a flush by itself: losing the last downloaded poster costs
+// a download, losing the session costs a QR login.
 void dados_marcar_sujo(int leve);
 
-// TRAVA DO SISTEMA DE ARQUIVOS, para quem grava por fora deste modulo.
+// FILE SYSTEM LOCK, for whoever writes from outside this module.
 //
-// So faz algo no alvo Tizen, e la nao e opcional: o "sistema de arquivos" do
-// WASM e uma estrutura JavaScript compartilhada entre os workers e NAO e segura
-// entre fios. Ver a nota longa em dados.c — o sintoma de ignorar isto foi o app
-// inteiro CONGELAR, sem erro nenhum. Envolver so as ESCRITAS e as remocoes;
-// leituras concorrentes com a descarga sao seguras e travar o decode de imagem
-// (30 ms) serializaria os fios de decodificacao a toa.
+// It only does something on the Tizen target, and there it is not optional: WASM's
+// "file system" is a JavaScript structure shared between the workers and is NOT safe
+// across threads. See the long note in dados.c — the symptom of ignoring this was the entire
+// app FREEZING, with no error. Wrap only the WRITES and the removals;
+// reads concurrent with the flush are safe and locking the image decode
+// (30 ms) would serialize the decode threads for nothing.
 void dados_fs_travar(void);
 void dados_fs_liberar(void);
 
-// Telemetria da descarga, para a linha de quadro de main.c: quantas descargas
-// desde o ultimo relatorio e o custo SINCRONO da pior delas em ms. Sem isto nao
-// ha como distinguir "o pico sumiu" de "o pico mudou de lugar".
+// Flush telemetry, for main.c's frame line: how many flushes
+// since the last report and the SYNCHRONOUS cost of the worst one in ms. Without this there is
+// no way to tell "the spike is gone" from "the spike moved elsewhere".
 extern int    dados_desc_n;
 extern double dados_desc_ms;
 extern int    dados_sync_sucessos;
 extern int    dados_sync_falhas;
 void dados_desc_zerar(void);
 
-// Identificador ESTAVEL desta instalacao, gerado na primeira execucao e
-// gravado. O sync do web manda isto em `p_origin_client_id` para o servidor nao
-// devolver ao aparelho a escrita que ele mesmo acabou de fazer — sem um id
-// estavel, cada arranque parece um aparelho novo e o eco volta.
+// STABLE identifier of this installation, generated on the first run and
+// saved. The web's sync sends this in `p_origin_client_id` so the server does not
+// give back to the device the write it just made itself — without a stable id,
+// every startup looks like a new device and the echo comes back.
 const char *dados_cliente_id(void);
 
-// UUID v4 novo a cada chamada. MEDIDO contra o servidor: a RPC
-// start_tv_login_session recusa com "Invalid device nonce" qualquer nonce que
-// nao seja um UUID — um identificador proprio, mesmo unico, nao passa.
+// A new UUID v4 on every call. MEASURED against the server: the RPC
+// start_tv_login_session refuses with "Invalid device nonce" any nonce that
+// is not a UUID — an identifier of our own, even unique, does not pass.
 void dados_uuid(char *dst, unsigned tam);
 
-// SAIDA NO TIZEN (issue #120). No webOS e no Mac nada disto faz efeito.
+// EXIT ON TIZEN (issue #120). On webOS and Mac none of this has any effect.
 //
-// dados_despedida_ler: como a sessao ANTERIOR terminou, pelo localStorage
-// (sincrono, sobrevive a morte do processo): 1 = saida limpa pelo app,
-// 2 = a pagina estava escondida (a TV fechou o app em segundo plano),
-// 0 = nenhuma despedida. Apaga ao ler e arma o ouvinte de visibilidade desta
-// sessao. dados_despedida_fim: grava a saida limpa desta sessao.
+// dados_despedida_ler: how the PREVIOUS session ended, through localStorage
+// (synchronous, survives the process's death): 1 = clean exit by the app,
+// 2 = the page was hidden (the TV closed the app in the background),
+// 0 = no goodbye. Erases on read and arms this session's visibility
+// listener. dados_despedida_fim: records this session's clean exit.
 int  dados_despedida_ler(void);
 void dados_despedida_fim(void);
-// Descarrega o IDBFS e so fecha o app (tizen...exit) no callback do IndexedDB,
-// com teto de 3 s. Chamar no fim de main, no lugar do exit direto.
+// Flushes IDBFS and only closes the app (tizen...exit) in the IndexedDB callback,
+// with a 3 s cap. Call at the end of main, in place of the direct exit.
 void dados_descarregar_e_sair(void);
 
 #endif
 
-// Indica backend configurado: IDBFS montado no Tizen; nos alvos nativos,
-// diretorio que passou por sonda real de escrita. Os resultados de flush do
-// IDBFS sao telemetria separada (dados_sync_sucessos/falhas).
+// Indicates a configured backend: IDBFS mounted on Tizen; on native targets,
+// a directory that passed a real write probe. IDBFS flush results are
+// separate telemetry (dados_sync_sucessos/falhas).
 int dados_persistente(void);

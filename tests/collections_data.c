@@ -2,22 +2,22 @@
 #include <assert.h>
 #include <unistd.h>
 #include "../src/descoberta.c"
-// descoberta.c passou a traduzir os rotulos que monta ("Filme", "Serie", a
-// data por extenso) e este teste nao linka idioma.c: linkar puxaria
-// ajustes_idioma_ingles e, atras dele, ajustes.c e o resto do app — o oposto
-// do que um teste do leitor paginado deve carregar. Devolver a entrada e o que
-// i18n faz com o idioma em portugues, que e o padrao, entao os rotulos que as
-// asserçoes comparam sao exatamente os de producao. Mesmo stub de
+// descoberta.c started translating the labels it builds ("Filme", "Serie", the
+// spelled-out date) and this test doesn't link idioma.c: linking would pull in
+// ajustes_idioma_ingles and, behind it, ajustes.c and the rest of the app — the
+// opposite of what a paginated-reader test should carry. Returning the input is
+// what i18n does with the language in Portuguese, which is the default, so the
+// labels the assertions compare are exactly the production ones. Same stub as
 // tests/colfileiras.c.
-// 0 = portugues, o padrao — e o idioma em que as asserçoes deste arquivo
-// escreveram os rotulos esperados.
+// 0 = Portuguese, the default — and the language in which this file's
+// assertions wrote the expected labels.
 int ajustes_idioma_ingles(void) { return 0; }
 // Integracao TMDB ligada por padrao — ver a nota igual em tests/colfileiras.c.
 int ajustes_tmdb_ligado(void) { return 1; }
 const char *ajustes_tmdb_idioma(void) { return "pt-BR"; }
 const char *i18n(const char *s) { return s; }
-// Ramo de fonte nao-addon (issue #44) e refazer da fileira CW (#38): nao sao
-// o que este teste mede, mas fioVerTudo/fioContinuar referenciam os simbolos.
+// Non-addon source branch (issue #44) and redo of the CW row (#38): they're not
+// what this test measures, but fioVerTudo/fioContinuar reference the symbols.
 const char *nuvem_trakt_cliente(void) { return ""; }
 char *rede_baixar_com(const char *u, int t, const char *const *c) {
   (void)c; return rede_baixar(u, t); }
@@ -43,8 +43,8 @@ char *rede_baixar(const char *url,int timeout) {
 }
 static void waitDone(void) {for(int i=0;i<2000&&desc_vertudo_carregando();i++)usleep(1000);assert(!desc_vertudo_carregando());}
 int main(void) {
-  // URLs de instancia podem carregar configuracao longa. O nome do catalogo
-  // deve usar a base completa e nunca misturar duas instancias parecidas.
+  // Instance URLs can carry long configuration. The catalog name must use the
+  // full base and never mix two similar instances.
   char baseA[420] = "https://addon.test/", baseB[420];
   size_t prefixo = strlen(baseA);
   memset(baseA + prefixo, 'a', 330);

@@ -1,16 +1,16 @@
-// A tabela de traducao esta ORDENADA e responde? Sao as duas unicas maneiras
-// de ela falhar: fora de ordem a busca binaria erra em silencio, e chave
-// ausente devolve o portugues sem avisar.
+// Is the translation table SORTED and does it answer? Those are the only two ways for
+// it to fail: out of order, the binary search misses silently, and a missing
+// key returns the Portuguese without warning.
 //
 //   cc tests/idioma.c src/idioma.c -Isrc -I/opt/homebrew/include \
 //      -o /tmp/t-idioma && /tmp/t-idioma
-// O -I do Homebrew e por causa do ajustes.h, que inclui SDL so pelo tipo de
-// evento; nada de SDL e chamado por este teste.
+// The Homebrew -I is because of ajustes.h, which includes SDL only for the event
+// type; no SDL is called by this test.
 #include "idioma.h"
 #include <stdio.h>
 #include <string.h>
 
-// Dubles: o teste nao sobe ajustes.c inteiro so para saber o idioma.
+// Stubs: the test does not bring up all of ajustes.c just to know the language.
 static int ingles = 1;
 int ajustes_idioma_ingles(void) { return ingles; }
 
@@ -24,7 +24,7 @@ static void confere(const char *pt, const char *esperado) {
 }
 
 int main(void) {
-  // Uma de cada tela, incluindo as que tem acento no meio e aspas escapadas.
+  // One from each screen, including ones with an accent in the middle and escaped quotes.
   confere("Continuar assistindo", "Continue Watching");
   confere("Ajustes", "Settings");
   confere("Quem está assistindo?", "Who's watching?");
@@ -38,25 +38,25 @@ int main(void) {
   confere("Sáb", "Sat");
   confere("Mostrar \"Continuar assistindo\"", "Show \"Continue Watching\"");
 
-  // Os selos da guia parental: nao sao literais no ponto de desenho (vem de
-  // parental_rotulo/parental_gravidade), entao a varredura estatica nao os
-  // cobre. Ficaram em portugues ate a v1.0.35 por isso.
+  // The parental guide's badges: they are not literals at the draw site (they come from
+  // parental_rotulo/parental_gravidade), so the static sweep does not
+  // cover them. They stayed in Portuguese until v1.0.35 for that reason.
   confere("Nudez", "Nudity");
   confere("Violência", "Violence");
   confere("Leve", "Mild");
   confere("Moderado", "Moderate");
   confere("Severo", "Severe");
 
-  // Legendas montadas com %s: a frase pronta nunca casa com chave, entao a
-  // parte em portugues tem de ser traduzida ANTES de entrar no formato.
+  // Captions assembled with %s: the finished sentence never matches a key, so the
+  // Portuguese part has to be translated BEFORE going into the format.
   confere("Seleção do seu catálogo", "A selection from your catalog");
   confere("Conhecido por  %s", "Known for  %s");
 
-  // Sem chave: devolve o proprio texto. E o caso de todo titulo de filme.
+  // No key: returns the text itself. It is the case of every movie title.
   confere("Blade Runner 2049", "Blade Runner 2049");
   confere("", "");
 
-  // Em portugues NADA e traduzido, nem o que esta na tabela.
+  // In Portuguese NOTHING is translated, not even what is in the table.
   ingles = 0;
   confere("Ajustes", "Ajustes");
   confere("Continuar assistindo", "Continuar assistindo");

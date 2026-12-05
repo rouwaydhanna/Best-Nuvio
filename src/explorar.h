@@ -1,7 +1,7 @@
-// Explorar: o ceu das historias da pessoa. O que ela viu vira estrela, o que
-// as historias tem em comum vira linha, e entre duas estrelas nasce a proxima.
-// Os dados vem de mapa.c (catalogo local na hora, TMDB num fio, com cache);
-// este modulo so desenha e navega.
+// Explorar: the sky of the person's stories. What they watched becomes a star,
+// what the stories have in common becomes a line, and between two stars the
+// next one is born. The data comes from mapa.c (local catalog at once, TMDB on
+// a thread, with cache); this module only draws and navigates.
 #ifndef NV_EXPLORAR_H
 #define NV_EXPLORAR_H
 
@@ -13,8 +13,8 @@ void explorar_evento(const SDL_Event *e);
 void explorar_atualizar(float dt, Uint32 agora);
 void explorar_desenhar(Uint32 agora);
 
-// Flags de navegacao no mesmo contrato das outras telas: a leitura consome o
-// pedido, evitando reabrir o detalhe ou a barra lateral em todos os quadros.
+// Navigation flags in the same contract as the other screens: reading consumes
+// the request, avoiding reopening the detail or the side bar on every frame.
 int explorar_quer_sair(void);
 int explorar_pediu_abrir(int *indice);
 

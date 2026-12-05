@@ -1,40 +1,41 @@
-// A ARTE NO TAMANHO DO DESENHO (23/09/2026).
+// THE ART AT THE DRAWING'S SIZE (23/09/2026).
 //
-// POR QUE EXISTE: log de campo (LG 1.7 GB, 1.4.3) com
+// WHY IT EXISTS: field log (LG 1.7 GB, 1.4.3) with
 //   [tex] decode lento: 374 ms (...) para 3840x2160 (saiu 480x270)
 //         https://image.tmdb.org/t/p/original/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg
-// Capa de COLECAO da conta (colecoes.c: coverImageUrl) apontando para o
-// `original` do TMDB: 695 KB e 8,3 MP para um card de 480. O TMDB serve o
-// MESMO arquivo em w780 com 71 KB (medido com curl em 23/09: w300 300x169,
-// w780 780x439, w1280 1280x720, original 3840x2160 — e em cartaz w300, w500,
-// w780 e w1280 tambem respondem). O decode escalado (jpegrapido.c) reduz na
-// DCT, mas ainda le o arquivo inteiro: e o "ler 374".
+// An account COLLECTION cover (colecoes.c: coverImageUrl) pointing to TMDB's
+// `original`: 695 KB and 8.3 MP for a 480 card. TMDB serves the SAME file in
+// w780 with 71 KB (measured with curl on 23/09: w300 300x169, w780 780x439,
+// w1280 1280x720, original 3840x2160 — and for posters w300, w500, w780 and
+// w1280 answer too). The scaled decode (jpegrapido.c) reduces in the DCT, but
+// still reads the whole file: that is the "ler 374" (read 374).
 //
-// O QUE FAZ: dada a URL e o teto de decode do pedido (Item.limite em
-// tex_cache.c — a largura em pixels que a textura vai ter), devolve a menor
-// variante do MESMO arquivo que ainda cobre o teto. So hosts cuja escada de
-// tamanhos esta medida:
+// WHAT IT DOES: given the URL and the request's decode ceiling (Item.limite in
+// tex_cache.c — the width in pixels the texture will have), returns the smallest
+// variant of the SAME file that still covers the ceiling. Only hosts whose size
+// ladder is measured:
 //   image.tmdb.org/t/p/<w300|w780|w1280|original|wNNN>/...
 //   episodes.metahub.space/<tt>/<t>/<e>/<w780|w1280|original>.jpg
-//   images.metahub.space/background/medium/... -> small (480x270) com teto
-//     <= 480; medium, big, large e original sao o mesmo 1920x1080 (artehero.c).
-// Host desconhecido (as capas PNG de 3840 no r2.dev, por exemplo) fica intacto:
-// nao ha tamanho menor a pedir.
+//   images.metahub.space/background/medium/... -> small (480x270) with ceiling
+//     <= 480; medium, big, large and original are the same 1920x1080 (artehero.c).
+// Unknown host (the 3840 PNG covers on r2.dev, for example) stays intact: there
+// is no smaller size to ask for.
 //
-// Nunca desce ABAIXO do teto (o card nao amplia) e so troca quando a variante
-// e ao menos 1,5x menor que a atual: w342 -> w300 e cache novo sem ganho.
+// It never goes BELOW the ceiling (the card does not enlarge) and only swaps
+// when the variant is at least 1.5x smaller than the current one: w342 -> w300
+// is a new cache with no gain.
 //
-// QUEM CHAMA: tex_cache.c, no fio de rede, com o teto do pedido. A CHAVE do
-// item continua sendo a URL original; so o download (e o arquivo no cache de
-// disco) e da variante. A promocao a heroi pede de novo com teto maior e cai
-// na variante maior — ou na URL original.
+// WHO CALLS IT: tex_cache.c, on the network thread, with the request's ceiling.
+// The item's KEY remains the original URL; only the download (and the file in
+// the disk cache) is the variant's. Promotion to hero asks again with a higher
+// ceiling and lands on the larger variant — or on the original URL.
 #ifndef NV_ARTETAMANHO_H
 #define NV_ARTETAMANHO_H
 #include <stddef.h>
 
-// 1 e `saida` preenchida quando ha variante menor que cobre `limite`; 0 quando
-// a URL deve ser baixada como veio (host desconhecido, tamanho ja justo,
-// teto maior que a maior variante, `limite` <= 0, `saida` pequena).
+// 1 and `saida` filled when there is a smaller variant that covers `limite`; 0
+// when the URL must be downloaded as it came (unknown host, size already right,
+// ceiling larger than the largest variant, `limite` <= 0, `saida` too small).
 int arte_tamanho_url(const char *url, int limite, char *saida, size_t tam);
 
 #endif

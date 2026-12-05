@@ -1,10 +1,11 @@
 #!/bin/bash
-# REUSO DE CONEXAO em rede.c (23/09/2026): o handle por fio existia desde
-# 5eb8bd2, mas o dlsym de curl_easy_reset nao, e toda chamada abria conexao
-# nova. Aqui um servidor HTTP/1.1 local conta as conexoes TCP que recebe; o
-# teste faz seis pedidos no mesmo fio (varios hosts nao cabem num teste sem
-# rede, entao o cache e exercitado por uma sequencia de caminhos) e pede UMA
-# conexao so. Um segundo fio tem de abrir a SUA — handle nao e compartilhado.
+# CONNECTION REUSE in rede.c (23/09/2026): the per-thread handle existed since
+# 5eb8bd2, but the dlsym of curl_easy_reset did not, and every call opened a new
+# connection. Here a local HTTP/1.1 server counts the TCP connections it
+# receives; the test makes six requests on the same thread (several hosts do
+# not fit in a test without network, so the cache is exercised by a sequence of
+# paths) and asks for ONE connection only. A second thread must open ITS OWN —
+# the handle is not shared.
 #   bash tests/rede_reuso.sh
 set -eu
 cd "$(dirname "$0")/.."

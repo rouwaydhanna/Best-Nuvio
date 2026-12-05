@@ -1,7 +1,7 @@
-// Os tempos do sidecar do mkvass LIDOS PELO LIBASS (#92, 23/09/2026). O
-// tests/mkvass.c confere pelo parser de legenda.c, que le "%lf" e aceitava os
-// milesimos que o mkvass escrevia; o libass le a fracao como centesimos e
-// jogava cada fala 0-9,9 s para a frente. Este confere o que a TV desenha.
+// The mkvass sidecar's times READ BY LIBASS (#92, 23/09/2026). tests/mkvass.c
+// checks through legenda.c's subtitle parser, which reads "%lf" and accepted the
+// milliseconds mkvass wrote; libass reads the fraction as hundredths and
+// pushed each line 0-9.9 s forward. This checks what the TV draws.
 //   ass_tempos <referencia.ass> <sidecar.ass>
 #include <ass/ass.h>
 #include <stdio.h>

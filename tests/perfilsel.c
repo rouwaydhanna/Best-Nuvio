@@ -1,22 +1,22 @@
-// A REGRA DA TELA DE ESCOLHA DE PERFIL, sem SDL e sem rede.
+// THE RULE OF THE PROFILE CHOICE SCREEN, no SDL and no network.
 //
-// O que este teste prova, e por que cada coisa importa:
+// What this test proves, and why each thing matters:
 //
-//   1. QUANDO A TELA APARECE. Zero perfis e um perfil destravado nao perguntam
-//      nada; um perfil TRAVADO pergunta (senao o PIN estaria desligado); dois
-//      ou mais perguntam UMA VEZ POR SESSAO.
-//   2. QUE ELA VOLTA NO SEGUNDO ARRANQUE. Era o defeito: perfil.txt ligava a
-//      bandeira de "ja escolheu" e a tela nunca mais aparecia — numa TV de sala
-//      isso faz o app gravar o progresso no perfil de quem desligou ontem.
-//   3. QUE ELA TEM O QUE DESENHAR NO PRIMEIRO QUADRO. A lista vem de um cache
-//      em disco; sem ele a tela so poderia abrir depois da rede responder, ou
-//      seja POR CIMA de uma home ja visivel.
-//   4. QUAL PERFIL NASCE FOCADO. O ativo, nao o primeiro.
-//   5. O QUE O PIN ERRADO FAZ: nada. O perfil ativo nao se mexe.
+//   1. WHEN THE SCREEN APPEARS. Zero profiles and one unlocked profile ask
+//      nothing; a LOCKED profile asks (otherwise the PIN would be off); two
+//      or more ask ONCE PER SESSION.
+//   2. THAT IT COMES BACK ON THE SECOND STARTUP. That was the defect: perfil.txt turned on the
+//      "already chose" flag and the screen never appeared again — on a living-room TV
+//      that makes the app save progress to the profile of whoever turned it off yesterday.
+//   3. THAT IT HAS SOMETHING TO DRAW IN THE FIRST FRAME. The list comes from a
+//      disk cache; without it the screen could only open after the network answered, that is,
+//      ON TOP OF a home that is already visible.
+//   4. WHICH PROFILE IS BORN FOCUSED. The active one, not the first.
+//   5. WHAT A WRONG PIN DOES: nothing. The active profile does not move.
 //
-// Duas ETAPAS, em dois processos, porque "o segundo arranque" nao e um estado
-// que se possa fabricar dentro do primeiro: a memoria do modulo tem de morrer
-// junto com o processo, e so o disco atravessar.
+// Two STAGES, in two processes, because "the second startup" is not a state
+// that can be fabricated inside the first: the module's memory has to die
+// along with the process, and only the disk crosses over.
 //
 //   tests/perfilsel.sh
 #include "perfis.h"
@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// --- pasta de dados de mentira ----------------------------------------------
+// --- fake data folder ----------------------------------------------
 static const char *pasta(void) {
   const char *p = getenv("NUVIO_TESTE_DIR");
   return p ? p : "/tmp";
@@ -51,23 +51,23 @@ int dados_gravar(const char *nome, const char *conteudo) {
   if (!f) return 0;
   fputs(conteudo, f); fclose(f); return 1;
 }
-// fileiras.c nao entra neste teste; o perfil so avisa a troca.
+// fileiras.c is not in this test; the profile only announces the switch.
 void fil_definir_perfil(int p) { (void)p; }
-// fontepref.c idem: a fonte lembrada tambem e por perfil, e perfis.c so avisa.
+// fontepref.c likewise: the remembered source is also per profile, and perfis.c only announces.
 void fontepref_definir_perfil(int p) { (void)p; }
-// arteescolha.c idem (#142): a arte escolhida a mao e por perfil.
+// arteescolha.c likewise (#142): the hand-picked art is per profile.
 void arteesc_definir_perfil(int p) { (void)p; }
 int dados_apagar(const char *nome) {
   char c[512]; caminho(c, sizeof c, nome); return remove(c) == 0;
 }
 
-// --- servidor de mentira ------------------------------------------------------
+// --- fake server ------------------------------------------------------------
 //
-// As respostas sao as do contrato (PLANO-CONTA-SYNC secao 1.5, mapProfileRow) e
-// nao inventadas: e por isso que este teste pega quando um campo novo deixa de
-// ser lido. `sync_pull_profile_locks` devolve UMA LINHA POR PERFIL, com
-// pin_enabled false onde nao ha PIN — que foi a armadilha que ja trancou todos
-// os perfis de uma conta de uma vez.
+// The responses are the contract's (PLANO-CONTA-SYNC section 1.5, mapProfileRow) and
+// not invented: that is why this test catches it when a new field stops being
+// read. `sync_pull_profile_locks` returns ONE ROW PER PROFILE, with
+// pin_enabled false where there is no PIN — which was the trap that once locked all
+// the profiles of an account at once.
 static const char *PERFIS_JSON =
   "[{\"profile_index\":1,\"name\":\"Henrique\",\"avatar_color_hex\":\"#1E88E5\","
   "\"avatar_id\":\"avatar_lalo\",\"avatar_url\":null,"
@@ -92,13 +92,13 @@ static const char *UM_PERFIL_JSON =
 static const char *UM_LOCK_LIVRE = "[{\"profile_id\":1,\"pin_enabled\":false}]";
 static const char *UM_LOCK_TRAVADO = "[{\"profile_id\":1,\"pin_enabled\":true}]";
 
-// O que o servidor de mentira devolve nesta rodada.
+// What the fake server returns in this round.
 static const char *respPerfis = NULL, *respLocks = NULL;
-// O PIN que o "servidor" aceita. Guardado aqui, no teste, e nunca no app.
+// The PIN the "server" accepts. Kept here, in the test, and never in the app.
 static const char *pinBom = "4271";
 static int pinsPedidos;
-// 1 = o servidor nao responde (TV sem rede). Existe para provar que "nao deu
-// para perguntar" nao se confunde com "voce errou o PIN".
+// 1 = the server does not answer (TV without network). It exists to prove that "it was not
+// possible to ask" is not confused with "you got the PIN wrong".
 static int redeCaida;
 static char *pushBody;
 static char *pinBody;
@@ -106,11 +106,11 @@ static char pinFuncao[32];
 
 const char *sessao_usuario(void) { return "usuario-de-teste"; }
 
-// O catalogo de avatares oficiais e uma RPC ANONIMA (get_avatar_catalog). Aqui
-// ele devolve vazio de proposito: a regra que este teste guarda e QUANDO a tela
-// aparece e em que perfil o cursor nasce, e nada disso depende de haver foto.
-// Devolver NULL exercita o caminho de "sem catalogo", que e o de quem esta sem
-// rede — e ai o avatar continua sendo a inicial no circulo colorido.
+// The official avatar catalog is an ANONYMOUS RPC (get_avatar_catalog). Here
+// it returns empty on purpose: the rule this test guards is WHEN the screen
+// appears and on which profile the cursor is born, and none of that depends on there being a photo.
+// Returning NULL exercises the "no catalog" path, which is that of someone without
+// network — and there the avatar is still the initial in the colored circle.
 const char *nuvem_url(void) { return "https://exemplo.invalido"; }
 char *nuvem_rpc_com(const char *funcao, const char *corpoJson,
                     const char *bearer, int *status) {
@@ -137,12 +137,12 @@ char *sessao_rpc(const char *funcao, const char *corpoJson, int *status) {
   else if (!strcmp(funcao, "sync_pull_profile_locks")) r = respLocks;
   else if (!strcmp(funcao, "verify_profile_pin")) {
     pinsPedidos++;
-    // Sem rede o transporte devolve NULL e status 0, que e o que sessao_rpc faz
-    // quando a requisicao nem sai.
+    // Without network the transport returns NULL and status 0, which is what sessao_rpc does
+    // when the request does not even go out.
     if (redeCaida) { if (status) *status = 0; return NULL; }
-    // O PIN VIAJA NO CORPO, e o app tem de monta-lo com o escritor de JSON.
-    // Aqui basta procurar o valor certo: se o corpo estivesse malformado (uma
-    // aspa nao escapada, por exemplo), a busca falharia e o teste acusaria.
+    // THE PIN TRAVELS IN THE BODY, and the app has to build it with the JSON writer.
+    // Here it is enough to look for the right value: if the body were malformed (an
+    // unescaped quote, for example), the search would fail and the test would complain.
     r = strstr(corpoJson ? corpoJson : "", pinBom) ? "true" : "false";
   }
   return r ? strdup(r) : NULL;
@@ -152,40 +152,40 @@ char *sessao_rpc(const char *funcao, const char *corpoJson, int *status) {
 static void etapaUm(void) {
   const ContaPerfil *p;
 
-  // A) Nada puxado ainda: sem perfis nao ha pergunta. E o caso de quem NAO TEM
-  //    CONTA — a lista nunca chega, e a tela nunca deve aparecer.
+  // A) Nothing pulled yet: with no profiles there is no question. It is the case of someone who HAS NO
+  //    ACCOUNT — the list never arrives, and the screen must never appear.
   assert(perfis_n() == 0);
   assert(perfis_sem_escolha() == 1);
   assert(perfis_precisa_escolher() == 0);
   assert(perfis_pode_dispensar() == 0);
   assert(perfis_acao(0) == PERFIL_ACAO_NADA);
 
-  // B) Um perfil so, destravado: continua sem pergunta. Uma tela com uma
-  //    resposta possivel e um clique cobrado a toa a cada abertura.
+  // B) A single profile, unlocked: still no question. A screen with one possible
+  //    answer is a click charged for nothing on every opening.
   respPerfis = UM_PERFIL_JSON; respLocks = UM_LOCK_LIVRE;
   assert(perfis_puxar() == 1);
   assert(perfis_sem_escolha() == 1);
   assert(perfis_precisa_escolher() == 0);
 
-  // C) O MESMO perfil, agora com PIN: a pergunta volta. Pular aqui seria o
-  //    mesmo que desligar a trava.
+  // C) The SAME profile, now with a PIN: the question comes back. Skipping here would be
+  //    the same as turning off the lock.
   respLocks = UM_LOCK_TRAVADO;
   assert(perfis_puxar() == 1);
   assert(perfis_item(0)->temPin == 1);
   assert(perfis_sem_escolha() == 0);
   assert(perfis_precisa_escolher() == 1);
   assert(perfis_acao(0) == PERFIL_ACAO_PIN);
-  // E o Voltar nao pode servir de chave: sem escolha gravada, nao dispensa.
+  // And Back cannot serve as a key: with no choice saved, it does not dismiss.
   assert(perfis_pode_dispensar() == 0);
 
-  // D) A conta de verdade: tres perfis, o terceiro travado.
+  // D) The real account: three profiles, the third locked.
   respPerfis = PERFIS_JSON; respLocks = LOCKS_JSON;
   assert(perfis_puxar() == 3);
   p = perfis_item(0);
   assert(!strcmp(p->nome, "Henrique") && !strcmp(p->corHex, "#1E88E5"));
   assert(p->primario == 1 && p->temPin == 0);
-  // profile_background_url e o campo novo: e dele que sai a arte por tras da
-  // tela. Sem esta linha o campo pode parar de ser lido sem ninguem notar.
+  // profile_background_url is the new field: it is where the art behind the
+  // screen comes from. Without this line the field could stop being read and nobody would notice.
   assert(!strcmp(p->fundoUrl, "https://exemplo.invalido/fundo1.jpg"));
   p = perfis_item(1);
   assert(!strcmp(p->nome, "Álvaro"));
@@ -200,38 +200,38 @@ static void etapaUm(void) {
   assert(perfis_acao(2) == PERFIL_ACAO_PIN);
   assert(perfis_acao(3) == PERFIL_ACAO_NADA);
 
-  // E) Sem nada gravado, o cursor nasce no primeiro.
+  // E) With nothing saved, the cursor is born on the first.
   assert(perfis_ativo() == 1 && perfis_indice_sugerido() == 0);
 
-  // F) PIN ERRADO NAO ENTRA. Nem muda o perfil ativo: e a diferenca entre uma
-  //    trava e um aviso.
+  // F) A WRONG PIN DOES NOT GET IN. Nor does it change the active profile: that is the difference between
+  //    a lock and a notice.
   assert(perfis_verificar_pin(3, "0000") == 0);
   assert(perfis_ativo() == 1);
   assert(perfis_verificar_pin(3, pinBom) == 1);
   assert(pinsPedidos == 2);
 
-  //    E O DEFEITO QUE ISTO GUARDA: sem rede, o resultado tem de ser -1 e NAO
-  //    0. Com os dois juntos, a TV desconectada dizia "PIN incorreto" a quem
-  //    digitou o PIN certo — a tela ate tinha o aviso "Sem conexao", so que
-  //    nenhum caminho chegava nele.
+  //    AND THE DEFECT THIS GUARDS: without network, the result has to be -1 and NOT
+  //    0. With the two together, the disconnected TV said "PIN incorreto" to whoever
+  //    typed the right PIN — the screen even had the "Sem conexao" notice, it was just that
+  //    no path reached it.
   redeCaida = 1;
   assert(perfis_verificar_pin(3, pinBom) == -1);
   assert(pinsPedidos == 3);
   redeCaida = 0;
   assert(perfis_verificar_pin(3, pinBom) == 1);
-  // O PIN so vale depois que a tela grava o perfil — e isso e explicito.
+  // The PIN only holds after the screen saves the profile — and that is explicit.
   assert(perfis_ativo() == 1);
 
-  // G) Escolher encerra a pergunta DESTA sessao, e so dela.
+  // G) Choosing ends THIS session's question, and only this one's.
   perfis_definir_ativo(2);
   assert(perfis_ativo() == 2);
   assert(perfis_precisa_escolher() == 0);
-  assert(perfis_sem_escolha() == 0);      // a lista nao mudou
+  assert(perfis_sem_escolha() == 0);      // the list did not change
   assert(perfis_pode_dispensar() == 1);
   assert(perfis_indice_sugerido() == 1);
 
-  // H) O cache nao pode guardar segredo. Ele existe para desenhar a tela, e o
-  //    PIN nunca chega a este modulo em texto — muito menos ao disco.
+  // H) The cache cannot hold a secret. It exists to draw the screen, and the
+  //    PIN never reaches this module in text — much less the disk.
   { char *c = dados_ler("perfis.txt");
     assert(c && strstr(c, "Henrique") && strstr(c, "Infantil"));
     assert(!strstr(c, pinBom));
@@ -249,8 +249,8 @@ static void etapaDois(void) {
 
   perfis_carregar_ativo();
 
-  // 1. A LISTA VEIO DO DISCO. E isto que deixa a tela abrir no primeiro quadro
-  //    em vez de aparecer por cima de uma home ja montada.
+  // 1. THE LIST CAME FROM DISK. It is this that lets the screen open in the first frame
+  //    instead of appearing on top of an already assembled home.
   assert(perfis_n() == 3);
   p = perfis_item(0);
   assert(!strcmp(p->nome, "Henrique"));
@@ -258,34 +258,34 @@ static void etapaDois(void) {
   assert(!strcmp(p->fundoUrl, "https://exemplo.invalido/fundo1.jpg"));
   assert(!strcmp(perfis_item(1)->nome, "Álvaro"));
   assert(perfis_item(1)->usaAddonsDoPrimario == 1);
-  // A TRAVA sobrevive ao cache. Se ela nao sobrevivesse, o perfil travado
-  // abriria sem PIN sempre que o app arrancasse sem rede — que e justamente
-  // quando ninguem consegue verificar nada.
+  // THE LOCK survives the cache. If it did not survive, the locked profile
+  // would open without a PIN whenever the app started without network — which is precisely
+  // when nobody can verify anything.
   assert(perfis_item(2)->temPin == 1);
 
-  // 2. A PERGUNTA VOLTA. Este e o defeito consertado: antes, perfil.txt ligava
-  //    a bandeira de "ja escolheu" e a tela nunca mais aparecia.
+  // 2. THE QUESTION COMES BACK. This is the defect that was fixed: before, perfil.txt turned on
+  //    the "already chose" flag and the screen never appeared again.
   assert(perfis_ativo() == 2);
   assert(perfis_precisa_escolher() == 1);
 
-  // 3. E ela abre com o cursor em quem estava, nao no primeiro da fila.
+  // 3. And it opens with the cursor on whoever was there, not on the first in line.
   assert(perfis_indice_sugerido() == 1);
 
-  // 4. O Voltar dispensa: ha resposta de ontem e ela nao esta atras de um PIN.
+  // 4. Back dismisses: there is yesterday's answer and it is not behind a PIN.
   assert(perfis_pode_dispensar() == 1);
   perfis_manter_ativo();
   assert(perfis_precisa_escolher() == 0);
   assert(perfis_ativo() == 2);            // manter nao troca ninguem
 
-  // 5. Sair da conta leva a lista embora. Deixar o cache no aparelho faria a
-  //    proxima conta abrir mostrando os nomes da familia anterior.
+  // 5. Signing out takes the list away. Leaving the cache on the device would make the
+  //    next account open showing the previous family's names.
   perfis_esquecer();
   assert(perfis_n() == 0 && perfis_ativo() == 1);
   assert(dados_ler("perfis.txt") == NULL);
   assert(dados_ler("perfil.txt") == NULL);
 
-  // Criar um perfil envia a lista completa. Preservar avatar, fundo e heranca
-  // dos existentes evita que o push apague preferencias de outras pessoas.
+  // Creating a profile sends the complete list. Preserving avatar, background and
+  // inheritance of the existing ones keeps the push from erasing other people's preferences.
   respPerfis = PERFIS_JSON; respLocks = LOCKS_JSON;
   assert(perfis_puxar() == 3);
   assert(perfis_criar("Novo \"Kids\"", "avatar_lalo", "#F00A11") == 4);
@@ -296,7 +296,7 @@ static void etapaDois(void) {
   assert(strstr(pushBody,"\"uses_primary_plugins\":true"));
   free(pushBody); pushBody = NULL;
 
-  // Gerenciar altera apenas o perfil escolhido e mantem os dados dos demais.
+  // Managing changes only the chosen profile and keeps the others' data.
   assert(perfis_editar(2, "Álvaro Silva", NULL, NULL) == 2);
   assert(perfis_ativo() == 1);
   assert(pushBody && strstr(pushBody,"\"name\":\"Álvaro Silva\""));

@@ -41,14 +41,14 @@ const char *af_decodificar(const char *s, char *dst, size_t n) {
 
 // ---------------------------------------------------------------- TMDB
 //
-// POR QUE "OUTRO" E NAO O PADRAO (medido em 23/09 em 15 titulos do topo do
-// Cinemeta, comparando as imagens reduzidas a 64x36): o fundo do metahub — que
-// e o do card nas fileiras do Cinemeta — e UM dos backdrops do TMDB,
-// reencodado (bytes diferentes, mesma foto). Em 3 de 15 ele e o proprio
-// backdrop_path padrao; o fanart do Trakt e o padrao do TMDB em quase todos.
-// Ou seja, "TMDB" e "Trakt" no destaque mostravam a foto do card com outro
-// arquivo. O outro backdrop sem texto e a unica foto do TMDB que so coincide
-// por acaso (2 de 15 no mesmo teste).
+// WHY "OTHER" AND NOT THE DEFAULT (measured on 23/09 on 15 titles from the top
+// of Cinemeta, comparing the images reduced to 64x36): the metahub background —
+// which is the card's on the Cinemeta rows — is ONE of TMDB's backdrops,
+// re-encoded (different bytes, same photo). In 3 of 15 it is the default
+// backdrop_path itself; Trakt's fanart is TMDB's default in almost all of them.
+// That is, "TMDB" and "Trakt" on the highlight showed the card's photo with
+// another file. The other textless backdrop is the only TMDB photo that
+// coincides only by chance (2 of 15 in the same test).
 int af_tmdb_fundos(const char *corpo, const char *evitar,
                    char *padrao, size_t np, char *outro, size_t no) {
   const char *el;
@@ -67,7 +67,7 @@ int af_tmdb_fundos(const char *corpo, const char *evitar,
     if (!js_texto(el, fim, "file_path", caminho, sizeof caminho) || caminho[0] != '/') continue;
     if (padrao && padrao[0] && !strcmp(caminho, padrao)) continue;
     if (evitar && evitar[0] && !strcmp(caminho, evitar)) continue;
-    // iso_639_1 null (ou ausente) = foto sem titulo escrito.
+    // iso_639_1 null (or absent) = photo with no written title.
     texto = js_texto(el, fim, "iso_639_1", lingua, sizeof lingua) ? 1 : 0;
     nota = js_num(el, fim, "vote_average", 0.0);
     votos = js_num(el, fim, "vote_count", 0.0);
@@ -113,7 +113,7 @@ int af_kitsu_capa(const char *corpo, int ano, int serie, char *url, size_t n) {
       if (*el == '{' && kitsuItem(el, ano, serie, url, n)) return 1;
     return 0;
   }
-  // /anime/{id}: "data" e um objeto so.
+  // /anime/{id}: "data" is a single object.
   el = strstr(corpo, "\"data\"");
   if (!el) return 0;
   el = strchr(el + 6, '{');

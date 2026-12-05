@@ -1,5 +1,5 @@
-# Servidor de mentira para tests/canalfila.sh: cada caminho imita uma fonte de
-# canal medida na C9 (HBO Mundi, 25/09/2026).
+# Fake server for tests/canalfila.sh: each path imitates a channel source
+# measured on the C9 (HBO Mundi, 25/09/2026).
 import http.server, sys, time
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass

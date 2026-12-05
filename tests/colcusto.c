@@ -1,18 +1,19 @@
-// CUSTO DE col_por_catalogo, que e caminho quente.
+// COST OF col_por_catalogo, which is a hot path.
 //
-// A funcao tem varredura aninhada (pastas x fontes) e a montagem da home a
-// chama uma vez por catalogo declarado — com o Xperience sao 605. O conserto do
-// #18 acrescentou resolverBases dentro do laco externo, entao o custo tem de
-// ser medido e nao suposto.
+// The function has a nested scan (folders x sources) and the home assembly
+// calls it once per declared catalog — with Xperience that's 605. The #18 fix
+// added resolverBases inside the outer loop, so the cost has to be measured and
+// not assumed.
 //
-// Mede o PIOR caso: nada casa, entao as duas varreduras vao ate o fim toda vez.
+// Measures the WORST case: nothing matches, so both scans run to the end every
+// time.
 #include "../src/colecoes.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
-// A base ja e conhecida: e o estado normal depois que a sonda passou, e o que
-// deixa resolverBases sem nada para fazer alem do teste de `base[0]`.
+// The base is already known: it's the normal state after the probe has passed,
+// and what leaves resolverBases with nothing to do besides the `base[0]` test.
 const char *addons_base_por_id(const char *id) { (void)id; return "https://a/b"; }
 
 #define PASTAS 32

@@ -1,13 +1,13 @@
-// Tela AGENDA: a LINHA DO TEMPO das series que o dono acompanha.
+// AGENDA screen: the TIMELINE of the series the owner follows.
 //
-// Uma coluna, um eixo vertical, uma estacao por serie, ordenada pela data do
-// proximo episodio. O D-pad so sobe e desce; OK liga ou desliga o lembrete
-// daquela serie. Nao ha segundo nivel de navegacao de proposito: a tela responde
-// a uma pergunta so ("o que sai, e quando"), e abrir o titulo daqui e o que a
-// Biblioteca ja faz.
+// One column, one vertical axis, one station per series, ordered by the date of
+// the next episode. The D-pad only goes up and down; OK turns that series'
+// reminder on or off. There is deliberately no second level of navigation: the screen answers
+// a single question ("what is coming out, and when"), and opening the title from here is what the
+// Library already does.
 //
-// Os dados vem inteiros de agenda.c — esta tela nao sabe de rede, de TMDB nem
-// de arquivo. Ela pede agenda_montar() ao abrir e desenha o que voltar.
+// The data comes whole from agenda.c — this screen knows nothing about the network, TMDB or
+// files. It asks for agenda_montar() on opening and draws whatever comes back.
 #ifndef NV_AGENDAUI_H
 #define NV_AGENDAUI_H
 #include <SDL2/SDL.h>
@@ -18,85 +18,85 @@ int  agendaui_iniciar(void);
 void agendaui_evento(const SDL_Event *e);
 void agendaui_atualizar(float dt, Uint32 agora);
 void agendaui_desenhar(Uint32 agora);
-int  agendaui_quer_sair(void);   // 1 quando o Back deve fechar a tela
-// IMDb do titulo que o menu de contexto (segurar OK) pediu para abrir, ou
-// NULL. Consumido uma vez — o mesmo contrato de avisos_pediu_abrir.
+int  agendaui_quer_sair(void);   // 1 when Back should close the screen
+// IMDb id of the title that the context menu (hold OK) asked to open, or
+// NULL. Consumed once — the same contract as avisos_pediu_abrir.
 const char *agendaui_pediu_abrir(void);
 int  agendaui_menu_aberto(void);
 
-// O DESPERTADOR, desenhado em qualquer tela que fale de lembrete (a estacao da
-// agenda, o botao do hero, o cartao de abertura). Mora aqui porque as tres
-// precisam do MESMO desenho: tres copias divergem, e a divergencia aparece
-// como "o sino da tela X e outro".
+// THE ALARM CLOCK, drawn on any screen that talks about a reminder (the agenda
+// station, the hero button, the opening card). It lives here because the three
+// need the SAME drawing: three copies diverge, and the divergence shows up
+// as "the bell on screen X is a different one".
 //
-// Pedido do dono: "o do lembrete tb tem que ser um relogio daqueles de alarme
-// e tem que ser animado, para nao ser igual aos outros botoes". O icone e um
-// PNG de deploy/app/art/icones (art/icones/lembrete.svg versionado ao lado,
-// mesmo traco dos vizinhos — nao ha renderizador de SVG neste app); o que
-// anima sao a POSICAO dele e as ondas de som ao lado, desenhadas com as
-// primitivas do gfx.
+// The owner's request: "the reminder one also has to be one of those alarm clocks
+// and it has to be animated, so it is not like the other buttons". The icon is a
+// PNG in deploy/app/art/icones (art/icones/lembrete.svg versioned alongside,
+// same stroke as its neighbours — there is no SVG renderer in this app); what
+// animates is its POSITION and the sound waves beside it, drawn with the
+// gfx primitives.
 //
-// O DESENHO FOI REFEITO depois de "ta muito pesado, quero minimalista e
-// elegante": as campainhas de circulo cheio viraram os dois tracos inclinados
-// do topo e o glifo voltou para a escala da fileira. O porque, com as medidas
-// que levaram a isso, esta em lembrete.svg e em detail.c — aqui so importa que
-// e o MESMO arquivo nas tres telas, entao ninguem precisa conferir tres vezes.
+// THE DRAWING WAS REDONE after "it is too heavy, I want minimalist and
+// elegant": the filled-circle bells became the two slanted strokes at the
+// top and the glyph went back to the scale of the row. The why, with the measurements
+// that led to it, is in lembrete.svg and in detail.c — here all that matters is that it
+// is the SAME file on the three screens, so nobody has to check three times.
 //
-// `ligado` = o lembrete esta marcado. A COR vem por cr/cg/cb, e nao mais por
-// uma luminancia unica: desde que o estado ligado e VERDE (pedido do dono,
-// "quando tiver ativo ele ficar um verdinho bonito"), um so canal nao consegue
-// exprimi-lo. Use agendaui_cor_lembrete para nao espalhar o verde pelo codigo.
-// `desde` e o SDL_GetTicks em que o dono ligou — 0 quando nao se sabe; serve ao
-// tremor forte do instante da troca, que e o unico momento em que ele esta
-// olhando.
+// `ligado` = the reminder is set. The COLOUR comes through cr/cg/cb, and no longer through
+// a single luminance: since the on state is GREEN (owner's request,
+// "when it is active it should be a nice little green"), a single channel cannot
+// express it. Use agendaui_cor_lembrete so the green is not scattered through the code.
+// `desde` is the SDL_GetTicks at which the owner turned it on — 0 when unknown; it serves
+// the strong shake at the moment of the switch, which is the only moment when they are
+// looking at it.
 //
-// Com "reduzir animacoes" ligado nao treme nem pulsa, e o estado continua
-// legivel: as ondas ficam paradas e opacas. Ver ajustes_animacoes_reduzidas.
+// With "reduce animations" on it neither shakes nor pulses, and the state stays
+// legible: the waves stay still and opaque. See ajustes_animacoes_reduzidas.
 void agendaui_despertador(GfxRect r, int ligado, float cr, float cg, float cb,
                           float a, Uint32 agora, Uint32 desde);
 
-// A COR DO DESPERTADOR, num lugar so.
+// THE ALARM CLOCK COLOUR, in one place.
 //
-// O verde e o EMERALD #66bb6a que ja esta na paleta de acentos (ajustes.c:204),
-// nao um verde novo — o mesmo argumento que o selo do Social ja registra em
-// salvospainel.c. Sobre SUPERFICIE CLARA (o botao focado, a estacao focada) ele
-// nao serve: #66bb6a contra #f5f5f5 da 2,2:1, abaixo dos 3:1 que a AA pede ate
-// para simbolo grande. Ali entra o MESMO verde escurecido, que da 8:1 e continua
-// sendo verde — escurecer nao muda o matiz, e era o matiz que o dono pediu.
+// The green is the EMERALD #66bb6a already in the accent palette (ajustes.c:204),
+// not a new green — the same argument the Social badge already records in
+// salvospainel.c. On a LIGHT SURFACE (the focused button, the focused station) it
+// will not do: #66bb6a against #f5f5f5 gives 2.2:1, below the 3:1 that AA asks even
+// for large symbols. There the SAME green, darkened, is used; it gives 8:1 and is still
+// green — darkening does not change the hue, and the hue is what the owner asked for.
 //
-// A COR NUNCA E O UNICO SINAL: o despertador ligado tambem ganha as ondas de
-// som e o tremor, e o desligado nao tem nem uma nem outro. Quem nao distingue
-// verde de cinza continua lendo o estado pela FORMA. Numa TV a tres metros isso
-// nao e teoria: e a diferenca entre ver o estado e adivinhar.
+// COLOUR IS NEVER THE ONLY SIGNAL: the alarm clock when on also gets the sound
+// waves and the shake, and when off it has neither. Anyone who cannot tell
+// green from grey still reads the state by SHAPE. On a TV at three metres this
+// is not theory: it is the difference between seeing the state and guessing.
 void agendaui_cor_lembrete(int ligado, int sobreClaro,
                            float *r, float *g, float *b);
 
-// A SINOPSE DO EPISODIO EM ATE `maxLinhas`, terminando em reticencias quando
-// nao coube. Mora aqui porque as duas telas que mostram sinopse de episodio sao
-// esta e o cartao do lembrete, e elas tem de cortar igual. Devolve quantas
-// linhas foram desenhadas (0 quando nao ha texto).
+// THE EPISODE SYNOPSIS IN UP TO `maxLinhas` lines, ending in an ellipsis when it
+// did not fit. It lives here because the two screens that show an episode synopsis are
+// this one and the reminder card, and they have to cut the same way. Returns how many
+// lines were drawn (0 when there is no text).
 //
-// Por que nao txt_bloco: ele corta NO SECO no numero de linhas, sem reticencia
-// (text.c e mantido por outro agente e nao e este trabalho que muda a
-// primitiva). Em cinco linhas — o uso da tela de titulo — ninguem nota. Em DUAS
-// a frase acaba no meio ("...precisa decidir se o") e le como defeito de
-// desenho, nao como resumo. Aqui as linhas cheias sao preenchidas palavra a
-// palavra com a mesma medida de txt_linha, e o que sobra vai para
-// txt_linha_corta, que ja sabe fechar com "…".
+// Why not txt_bloco: it cuts DEAD at the line count, with no ellipsis
+// (text.c is maintained by another agent and changing the primitive is not this job). At five lines — the
+// title screen's use — nobody notices. At TWO
+// the sentence ends mid-way ("...precisa decidir se o") and reads as a drawing
+// defect, not as a summary. Here the full lines are filled word by
+// word with the same measure as txt_linha, and what is left goes to
+// txt_linha_corta, which already knows how to close with "…".
 //
-// `maxLinhas` E PARAMETRO desde que a Agenda passou a desenhar a sinopse numa
-// coluna estreita a direita da linha: la cabem tres linhas de 30px dentro da
-// altura da propria linha, enquanto o cartao do lembrete continua com duas.
-// Fixar duas aqui obrigaria a Agenda a cortar a frase na virgula errada.
+// `maxLinhas` IS A PARAMETER since the Agenda started drawing the synopsis in a narrow
+// column to the right of the row: there, three 30px lines fit within the height of the
+// row itself, while the reminder card stays with two.
+// Fixing two here would force the Agenda to cut the sentence at the wrong comma.
 int agendaui_sinopse(TxtEstilo estilo, const char *s, float x, float y,
                      float larg, float leading, int maxLinhas,
                      int r, int g, int b, float alpha);
 
-// QUANTAS LINHAS a chamada acima vai desenhar, sem desenhar nada. Existe porque
-// o bloco da direita da Agenda e CENTRADO na altura da linha, e centrar exige
-// saber a altura antes. Passe a MESMA cor que vai desenhar: a largura nao
-// depende dela, mas o cache de txt_linha e indexado por cor e medir noutra cor
-// rasteriza uma segunda copia de cada linha.
+// HOW MANY LINES the call above will draw, without drawing anything. It exists because
+// the Agenda's right-hand block is CENTRED on the row height, and centring requires
+// knowing the height beforehand. Pass the SAME colour you will draw with: the width does not
+// depend on it, but the txt_linha cache is indexed by colour and measuring in another colour
+// rasterises a second copy of each line.
 int agendaui_sinopse_linhas(TxtEstilo estilo, const char *s, float larg,
                             int maxLinhas, int r, int g, int b);
 

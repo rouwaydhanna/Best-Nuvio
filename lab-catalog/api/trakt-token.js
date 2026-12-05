@@ -1,5 +1,5 @@
-// Somente a troca de codigo/refresh fica no servidor. O segredo nunca e
-// entregue ao cliente, ao catalogo estatico ou ao pacote webOS.
+// Only the code/refresh exchange stays on the server. The secret is never
+// delivered to the client, the static catalog or the webOS package.
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });

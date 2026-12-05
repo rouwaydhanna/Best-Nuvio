@@ -59,16 +59,16 @@ static void horarioLocal(const char *iso, char *dst, size_t tam) {
   if (stamp==(time_t)-1 || !localtime_r(&stamp,&local)) { dst[0]=0; return; }
   strftime(dst,tam,"%d/%m/%Y · %H:%M",&local);
 }
-// O VERBO DA ATIVIDADE PASSA POR i18n AQUI, e nao em quem desenha.
+// THE ACTIVITY VERB GOES THROUGH i18n HERE, and not in whoever draws it.
 //
-// O resultado e copiado para `a->acao` com snprintf e so muito depois vira
-// texto na tela — a varredura de i18n nao cobre valor de retorno de funcao, e
-// por isso estas cinco frases atravessaram a tabela sem ninguem notar. Apareceu
-// na foto: "Kevin · assistiu" no meio de uma home inteira em ingles.
+// The result is copied into `a->acao` with snprintf and only much later becomes
+// text on screen — the i18n sweep does not cover function return values, and
+// that is why these five phrases slipped through the table unnoticed. It showed
+// up in the screenshot: "Kevin · assistiu" in the middle of an all-English home.
 //
-// A traducao acontece na LEITURA e nao no desenho porque o feed e montado num
-// fio de rede e a linha ja e guardada pronta; traduzir no desenho obrigaria a
-// guardar a chave e a traduzir a cada quadro.
+// Translation happens on READ and not on draw because the feed is built on a
+// network thread and the line is already stored ready-made; translating on draw
+// would force storing the key and translating on every frame.
 static const char *rotuloAcao(const char *acao, const char *timestamp) {
   if (!strcmp(acao,"watching")) {
     time_t stamp=isoParaTime(timestamp);
@@ -140,11 +140,11 @@ int social_item_selecionado(SocialItemSelecionado *saida){if(escolhido<0||escolh
 void social_atualizar(float dt,Uint32 agora){(void)dt;(void)agora;pthread_mutex_lock(&trava);if(temPronto){SocialDados novo=pronto;if((novo.estado==SOCIAL_PRIVADO||novo.estado==SOCIAL_INDISPONIVEL||novo.estado==SOCIAL_DESCONECTADO)&&dados.n>0){novo.n=dados.n;memcpy(novo.atividades,dados.atividades,sizeof novo.atividades);novo.estado=SOCIAL_STALE;}dados=novo;temPronto=0;if(selecionado>=dados.n)selecionado=dados.n?dados.n-1:0;}pthread_mutex_unlock(&trava);}
 static void texto(TxtEstilo estilo,const char *s,float x,float y,float w,int cor){txt_desenhar(txt_linha_corta(estilo,s?s:"",cor,cor,cor,255,w),x,y);}
 static const char *estadoTexto(SocialEstado estado){switch(estado){case SOCIAL_CARREGANDO:return "Carregando atividade…";case SOCIAL_ATUALIZANDO:return "Atualizando · atividade anterior preservada";case SOCIAL_STALE:return "Atualização indisponível · mostrando atividade anterior";case SOCIAL_SEM_ATIVIDADE:return "Sem atividade pública por enquanto";case SOCIAL_PRIVADO:return "Atividade privada ou não compartilhada";case SOCIAL_DESCONECTADO:return "Trakt desconectado";case SOCIAL_INDISPONIVEL:return "Serviço indisponível";default:return "Atividade recente";}}
-// A RAIL FIXA EMPURRA A TELA (26/09). As duas colunas foram medidas para a
-// tela inteira (perfil em 96, atividade em 656 ate 1800); com a rail presa a
-// coluna do perfil nascia embaixo dela. Tudo anda `R` para a direita e a
-// coluna da atividade ENCOLHE pela esquerda: a borda direita fica em 1800, e o
-// titulo + detalhe (a terceira coluna) se estreita na mesma proporcao.
+// THE FIXED RAIL PUSHES THE SCREEN (26/09). The two columns were measured for
+// the full screen (profile at 96, activity from 656 to 1800); with the rail
+// pinned, the profile column was born underneath it. Everything moves `R` to the
+// right and the activity column SHRINKS from the left: the right edge stays at
+// 1800, and the title + detail (the third column) narrows in the same proportion.
 void social_desenhar(Uint32 agora){(void)agora;float R=ajustes_rail_largura_fixa(),lx=96+R,rx=656+R,rw=1120-R,k=(1008-R)/1008,tx=rx+116+438*k,tw=500*k,cw=430*k;
   gfx_cor((GfxRect){0,0,NV_TELA_W,NV_TELA_H},0,NV_COR_FUNDO_R,NV_COR_FUNDO_G,NV_COR_FUNDO_B,1);texto(TXT_CAPTION,"ENTRE AMIGOS",lx,56,550,179);
   {GfxRect av={lx,132,176,176};GLuint tex=dados.pessoa.socialAvatar[0]?tex_obter_larg(dados.pessoa.socialAvatar,220):0;gfx_cor(av,.5f,.15f,.16f,.18f,1);if(tex){gfx_tex_aspect_atual=tex_aspecto(dados.pessoa.socialAvatar);gfx_rect(av,tex,GFX_AVATAR,0,0,0,0,1,1,1,1);gfx_tex_aspect_atual=0;}else gfx_icone((GfxRect){lx+52,184,72,72},"menu_profile",.8f,.81f,.83f,1);}

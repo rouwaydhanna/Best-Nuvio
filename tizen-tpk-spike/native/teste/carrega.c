@@ -1,7 +1,7 @@
-// Prova, sem TV, que libnvspike.so carrega numa userland ARM soft-float com
-// glibc antiga (container arm32v5/debian:buster, glibc 2.28) e que os testes
-// 1 e 2 passam. Roda em tools/tizen-tpk-spike.sh. As funcoes GL vem de um
-// libGLESv2.so.2 falso gerado a partir dos simbolos que a .so pede.
+// Proves, without a TV, that libnvspike.so loads on an ARM soft-float userland
+// with an old glibc (container arm32v5/debian:buster, glibc 2.28) and that
+// tests 1 and 2 pass. Runs in tools/tizen-tpk-spike.sh. The GL functions come from a
+// fake libGLESv2.so.2 generated from the symbols the .so asks for.
 #include <dlfcn.h>
 #include <stdio.h>
 

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Pisca e atraso da legenda ASS no overlay (#92). Ver tests/ass_pisca.c.
-# Precisa do libass do Homebrew; sem ele, pula.
+# Flicker and delay of the ASS subtitle in the overlay (#92). See tests/ass_pisca.c.
+# Needs Homebrew's libass; without it, skips.
 set -eu
 cd "$(dirname "$0")/.."
 if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists libass; then

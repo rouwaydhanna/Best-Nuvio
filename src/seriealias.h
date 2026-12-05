@@ -5,10 +5,10 @@
 #include <string.h>
 #include "catalogo.h"
 
-// O catalogo pode listar cada arco de Monster como uma serie independente.
-// Cinemeta e os addons de streams indexam os quatro arcos pela serie mae.
-// Exigir o nome da franquia evita confundir documentarios sobre as mesmas
-// pessoas com esses arcos. A identidade e a arte do card permanecem intactas.
+// The catalog may list each Monster arc as an independent series.
+// Cinemeta and the stream addons index the four arcs under the parent series.
+// Requiring the franchise name avoids confusing documentaries about the same
+// people with those arcs. The identity and the card art remain intact.
 static inline int seriealias_contem(const char *texto, const char *parte) {
   size_t n = strlen(parte);
   if (!texto || !n) return 0;

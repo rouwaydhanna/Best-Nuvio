@@ -1,33 +1,34 @@
-// RECOMENDAR A UM AMIGO — a superficie compartilhada do envio e dos amigos.
+// RECOMMEND TO A FRIEND — the shared surface for sending and for friends.
 //
-// POR QUE ELA SAIU DE ctxmenu.c. O fluxo "escolho o amigo, escolho a frase"
-// nasceu dentro do menu de contexto do cartaz porque era a unica porta que
-// existia. Quando o botao circular da tela de detalhe pediu o MESMO fluxo, as
-// opcoes eram duas: chamar ctxmenu de dentro de detail.c (e o menu do cartaz
-// nao e o menu do detalhe — ele fala de um indice da home, tem "Ver detalhes" e
-// abre por pressao longa), ou duplicar as duas telas. A terceira saida e esta:
-// as telas viraram modulo, e ctxmenu.c e detail.c passaram a abrir a MESMA
-// modal. Nao ha duas listas de contatos, nem dois avisos de "Enviado para X",
-// nem duas formas de voltar um passo.
+// WHY IT LEFT ctxmenu.c. The "I pick the friend, I pick the phrase" flow was
+// born inside the poster's context menu because it was the only door that
+// existed. When the detail screen's circular button asked for the SAME flow,
+// the options were two: call ctxmenu from inside detail.c (and the poster menu
+// is not the detail menu — it talks about a home index, has "Ver detalhes" (See
+// details) and opens by long press), or duplicate the two screens. The third
+// way out is this one: the screens became a module, and ctxmenu.c and detail.c
+// started opening the SAME modal. There aren't two contact lists, nor two
+// "Enviado para X" (Sent to X) notices, nor two ways to go back one step.
 //
-// SEM URL COMPILADA ELA NAO ABRE. recenviar_abrir devolve 0 quando
-// recomenda_ativo() e 0, e quem desenha o botao ja o esconde antes disso — a
-// mesma regra de todo o resto desta funcao.
+// WITHOUT A COMPILED URL IT DOESN'T OPEN. recenviar_abrir returns 0 when
+// recomenda_ativo() is 0, and whoever draws the button already hides it before
+// that — the same rule as everything else in this function.
 #ifndef NV_RECENVIAR_H
 #define NV_RECENVIAR_H
 
 #include "catalogo.h"
 #include <SDL2/SDL.h>
 
-// Abre em "Para quem?" com o titulo a recomendar. O CatItem e COPIADO: o vetor
-// de catalogo.c troca de bloco a cada republicacao da descoberta, e guardar o
-// ponteiro por varios segundos e exatamente o defeito que derrubou
-// salvospainel.c na TV (ver a nota longa la). 1 quando abriu.
+// Opens on "Para quem?" (To whom?) with the title to recommend. The CatItem is
+// COPIED: catalogo.c's vector changes block on every republication of the
+// discovery, and keeping the pointer for several seconds is exactly the defect
+// that brought down salvospainel.c on the TV (see the long note there). 1 when
+// it opened.
 int  recenviar_abrir(const CatItem *ci);
 
-// Abre direto na tela de amigos, sem titulo nenhum a enviar. E a porta da aba
-// Social e do estado vazio: "nao tenho amigos" nao se resolve escolhendo um
-// filme primeiro.
+// Opens straight on the friends screen, with no title to send. It is the door
+// of the Social tab and of the empty state: "I have no friends" isn't solved by
+// picking a movie first.
 int  recenviar_abrir_amigos(void);
 
 int  recenviar_aberto(void);

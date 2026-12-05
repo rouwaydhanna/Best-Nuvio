@@ -14,7 +14,7 @@
 
 #define SP_MAX PROG_MAX
 #define PREFIXO_EPISODIO "__nuvio_episode__:"
-// O web nao sincroniza titulo com menos de um minuto (MIN_PROGRESS_SYNC_DURATION_MS).
+// The web does not sync a title shorter than one minute (MIN_PROGRESS_SYNC_DURATION_MS).
 #define DUR_MINIMA_SEG 60.0
 
 static ProgRegistro caixa[SP_MAX];
@@ -23,16 +23,16 @@ static int nCaixa;
 static int ok2xx(const char *r, int st) { return r && st >= 200 && st < 300; }
 
 
-// updated_at ganha de last_watched, como em rowFreshness do web. Numero pode
-// vir em segundos ou em ms (mapProgressRow trata os dois); texto e ISO.
+// updated_at beats last_watched, as in the web's rowFreshness. A number may
+// come in seconds or in ms (mapProgressRow handles both); text is ISO.
 static long long lerInstanteMs(const char *p, const char *f) {
   static const char *chaves[] = { "updated_at", "last_watched", "last_watched_at" };
   unsigned i;
   for (i = 0; i < sizeof chaves / sizeof *chaves; i++) {
     char txt[64];
     double v;
-    // Texto primeiro: js_num aceita valor entre aspas e leria "2026-09-04T..."
-    // como 2026. Uma data ISO tem '-' ou 'T'; numero entre aspas nao.
+    // Text first: js_num accepts a quoted value and would read "2026-09-04T..."
+    // as 2026. An ISO date has '-' or 'T'; a quoted number does not.
     if (js_texto(p, f, chaves[i], txt, sizeof txt) && txt[0]) {
       if (strchr(txt, '-') || strchr(txt, 'T')) { long long ms = js_ms_iso(txt); if (ms > 0) return ms; continue; }
       v = strtod(txt, NULL);
@@ -71,15 +71,15 @@ int syncprog_puxar(void) {
     char id[40];
     if ((!js_texto(p, f, "content_id", id, sizeof id) || !id[0]) &&
         (!js_texto(p, f, "contentId", id, sizeof id) || !id[0])) continue;
-    // O Nuvio aceita position_ms/duration_ms e position/duration. Os campos
-    // sem sufixo ja vieram em ms e, em linhas historicas, tambem em segundos.
+    // Nuvio accepts position_ms/duration_ms and position/duration. The fields
+    // without a suffix already came in ms and, in historical rows, also in seconds.
     pos = js_num(p, f, "position_ms", -1.0);
     dur = js_num(p, f, "duration_ms", -1.0);
     legadoDur = js_num(p, f, "duration", 0);
     if (pos < 0) {
       pos = js_num(p, f, "position", 0);
-      // O Nuvio tambem le linhas historicas em segundos. Inferir a unidade
-      // pelo par inteiro, para nao transformar 30 s em 30 ms.
+      // Nuvio also reads historical rows in seconds. Infer the unit
+      // from the whole pair, so as not to turn 30 s into 30 ms.
       if (dur < 0 && legadoDur > 0 && legadoDur <= 8.0 * 60.0 * 60.0)
         pos *= 1000.0;
     }
@@ -90,8 +90,8 @@ int syncprog_puxar(void) {
     pos /= 1000.0;
     dur /= 1000.0;
     memset(d, 0, sizeof *d);
-    // content_id pode vir composto de um cliente antigo ("tt123:4:9"): corta,
-    // e aproveita temporada/episodio de la se as colunas nao vierem.
+    // content_id may come composite from an old client ("tt123:4:9"): cut it,
+    // and take the season/episode from there if the columns do not come.
     { int tI = 0, eI = 0;
       prog_content_id(d->contentId, sizeof d->contentId, id, &tI, &eI);
       d->temporada = lerInteiroAlternativo(p, f, "season", "season_number");
@@ -100,9 +100,9 @@ int syncprog_puxar(void) {
         int tV = 0, eV = 0;
         js_texto(p, f, "video_id", video, sizeof video);
         prog_content_id(idVideo, sizeof idVideo, video, &tV, &eV);
-        // Alguns clientes salvam o card do arco como content_id (tmdb:...),
-        // mas o episodio reproduzido usa a serie principal no video_id.
-        // Este ultimo e a identidade que os addons aceitam para /meta e /stream.
+        // Some clients save the arc's card as content_id (tmdb:...),
+        // but the episode played uses the main series in video_id.
+        // The latter is the identity the addons accept for /meta and /stream.
         if (tV >= 0 && eV > 0 && !strncmp(idVideo, "tt", 2) &&
             strlen(idVideo) > 6 &&
             strspn(idVideo + 2, "0123456789") == strlen(idVideo + 2) &&
@@ -117,15 +117,15 @@ int syncprog_puxar(void) {
       } }
     if (d->episodio <= 0) { d->temporada = 0; d->episodio = 0; }
     if (d->temporada < 0) d->temporada = 0;
-    // O Nuvio pode guardar um episodio pausado com posicao, mas sem duracao.
-    // Nao sabemos a porcentagem ate chegar o runtime do metadado; a posicao
-    // absoluta ainda permite retomar exatamente onde a pessoa parou.
+    // Nuvio may store a paused episode with a position but without duration.
+    // We do not know the percentage until the runtime arrives from the metadata; the absolute
+    // position still lets us resume exactly where the person stopped.
     if (dur <= 1.0 && !(d->episodio > 0 && pos >= 60.0 && pos < 4.0 * 3600.0))
       continue;
     snprintf(d->tipo, sizeof d->tipo, "%s", d->episodio > 0 ? "series" : "movie");
-    // A chave e SEMPRE recalculada, nunca copiada do servidor: uma linha antiga
-    // escrita por este mesmo app trazia "tt123:4:9" em progress_key, e adotar
-    // isso perpetuaria a duplicata que estamos consertando.
+    // The key is ALWAYS recomputed, never copied from the server: an old row
+    // written by this same app carried "tt123:4:9" in progress_key, and adopting
+    // that would perpetuate the duplicate we are fixing.
     prog_chave(d->chave, sizeof d->chave, d->contentId, d->temporada, d->episodio);
     d->posSeg = pos;
     d->durSeg = dur;
@@ -134,7 +134,7 @@ int syncprog_puxar(void) {
     k++;
   }
   free(r);
-  // Vazio nao apaga nada: quem consome so aplica o que veio.
+  // Empty erases nothing: whoever consumes only applies what came.
   nCaixa = k;
   return k;
 }
@@ -158,7 +158,7 @@ int syncprog_empurrar(void) {
   for (i = 0; i < n; i++) {
     const ProgRegistro *p = &pend[i];
     char video[64];
-    if (p->durSeg < DUR_MINIMA_SEG) continue;   // ruido: o web tambem nao manda
+    if (p->durSeg < DUR_MINIMA_SEG) continue;   // noise: the web does not send it either
     if (p->episodio > 0) snprintf(video, sizeof video, PREFIXO_EPISODIO "%d:%d", p->temporada, p->episodio);
     else                 snprintf(video, sizeof video, "%s", p->contentId);
     jsw_obj_ini(&w);
@@ -186,19 +186,19 @@ int syncprog_empurrar(void) {
     return -1;
   }
   free(r);
-  // So as chaves que foram: o player pode ter gravado outra durante a viagem.
+  // Only the keys that went: the player may have written another during the trip.
   prog_marcar_empurrados(chaves, k);
   return k;
 }
 
-// APAGA UMA ENTRADA DE PROGRESSO NA CONTA. A outra metade do issue #22: sem
-// isto, tirar um item de "Continuar assistindo" apagava o registro local e a
-// entrada da conta o trazia de volta no ciclo seguinte, exatamente como a do
-// Trakt fazia.
+// DELETES A PROGRESS ENTRY IN THE ACCOUNT. The other half of issue #22: without
+// this, removing an item from "Continue watching" erased the local record and the
+// account's entry brought it back on the next cycle, exactly as Trakt's
+// did.
 //
-// `p_keys` e a chave de progresso (prog_chave), a mesma que o push manda em
-// `progress_key` — e nao o content_id. Mandar o id apagaria todos os episodios
-// da serie.
+// `p_keys` is the progress key (prog_chave), the same one the push sends in
+// `progress_key` — and not the content_id. Sending the id would delete all of the
+// series' episodes.
 int syncprog_remover(const char *chave) {
   Jsw w;
   char *r;
@@ -221,16 +221,16 @@ int syncprog_remover(const char *chave) {
   return ok;
 }
 
-// MARCA OU DESMARCA UM LOTE DE EPISODIOS NA CONTA.
+// MARKS OR UNMARKS A BATCH OF EPISODES IN THE ACCOUNT.
 //
-// A outra metade do gesto: o Trakt e opcional, a conta Nuvio nem sempre, e quem
-// usa so a conta tambem tem de conseguir marcar um episodio. Uma RPC para o
-// lote inteiro, do mesmo jeito que o Trakt.
+// The other half of the gesture: Trakt is optional, the Nuvio account not always, and whoever
+// uses only the account also has to be able to mark an episode. One RPC for the
+// whole batch, the same way as Trakt.
 //
-// AS DUAS FORMAS SAO DIFERENTES, e e o contrato quem manda (PLANO-CONTA-SYNC
-// secao 1.5): o push leva ITENS completos ({content_id, content_type, season,
-// episode, watched_at}) e o delete leva CHAVES ({content_id, season, episode}).
-// Mandar a forma do push no delete apagaria nada em silencio.
+// THE TWO FORMS ARE DIFFERENT, and the contract rules (PLANO-CONTA-SYNC
+// section 1.5): the push carries full ITEMS ({content_id, content_type, season,
+// episode, watched_at}) and the delete carries KEYS ({content_id, season, episode}).
+// Sending the push form in the delete would silently delete nothing.
 int syncep_empurrar(const char *imdb, const char *tipo,
                     const VistoPar *pares, int qtd, int visto) {
   Jsw w;
@@ -245,9 +245,9 @@ int syncep_empurrar(const char *imdb, const char *tipo,
 
   jsw_iniciar(&w);
   jsw_obj_ini(&w);
-  // O PERFIL VAI NO CORPO, como no web (watchedItemsSyncService.js manda
-  // p_profile_id no push E no delete). Sem ele a linha caia no perfil padrao
-  // do servidor, nao no da pessoa que marcou.
+  // THE PROFILE GOES IN THE BODY, as in the web (watchedItemsSyncService.js sends
+  // p_profile_id in the push AND in the delete). Without it the row fell on the server's
+  // default profile, not on the profile of the person who marked.
   jsw_ci(&w, "p_profile_id", perfis_ativo());
   jsw_chave(&w, visto ? "p_items" : "p_keys");
   jsw_arr_ini(&w);
@@ -276,11 +276,11 @@ int syncep_empurrar(const char *imdb, const char *tipo,
   return ok;
 }
 
-// O TITULO INTEIRO NA CONTA: a linha de watched_items com season/episode
-// nulos, que e o que o web grava para filme (toRemoteItem) e o que
-// contalib_aplicar_vistos le como "titulo visto" (temporada e episodio 0).
-// Mesma tabela e mesmas duas RPCs dos episodios; nenhuma tabela nova. Delete e
-// so {content_id}, a forma de toDeleteKey para linha sem temporada.
+// THE WHOLE TITLE IN THE ACCOUNT: the watched_items row with null
+// season/episode, which is what the web writes for a movie (toRemoteItem) and what
+// contalib_aplicar_vistos reads as "watched title" (season and episode 0).
+// Same table and same two RPCs as the episodes; no new table. Delete is
+// just {content_id}, the form of toDeleteKey for a row without season.
 int syncvisto_titulo(const char *imdb, const char *tipo, int visto) {
   Jsw w;
   char *r, id[24];

@@ -1,14 +1,14 @@
-// "Aparece piscando" e "atrasada" (#92, C9 em 23/09/2026). O src/assrender.c
-// de verdade, com o libass do Homebrew e GL de mentira (tests/ass_pisca_gl.h),
-// desenhado a 60 Hz como o player:
-//  [1] relogio aos degraus de ~200 ms (o currentTime cru da C9: 197..247 ms,
-//      77 % acima de 200): nenhum quadro vazio no meio de uma fala. Antes o
-//      salto > 200 ms apagava o quadro — piscava a cada evento.
-//  [2] um lote novo do mkvass (legenda_atualizar_corpo -> assrender_atualizar)
-//      no meio da fala nao apaga a tela. Antes cada lote recarregava tudo.
-//  [3] a fala entra no maximo ~2 quadros depois do Start com relogio fino.
-//  [4] textura so e reenviada quando o quadro muda, nao a cada quadro.
-//  [5] seek (salto > 1,5 s) ainda limpa.
+// "Appears flickering" and "late" (#92, C9 on 23/09/2026). The real src/assrender.c
+// of the project, with Homebrew's libass and a fake GL (tests/ass_pisca_gl.h),
+// drawn at 60 Hz like the player:
+//  [1] clock in steps of ~200 ms (the C9's raw currentTime: 197..247 ms,
+//      77 % above 200): no empty frame in the middle of a line. Before, a
+//      jump > 200 ms erased the frame — it flickered on every event.
+//  [2] a new mkvass batch (legenda_atualizar_corpo -> assrender_atualizar)
+//      in the middle of a line does not erase the screen. Before, each batch reloaded everything.
+//  [3] the line enters at most ~2 frames after Start with a fine clock.
+//  [4] the texture is only resent when the frame changes, not every frame.
+//  [5] seek (jump > 1.5 s) still clears.
 #include "../src/assrender.h"
 #include "../src/gfx.h"
 #include <stdio.h>
@@ -52,7 +52,7 @@ static void ok(int c, const char *o) { printf("%s %s\n", c ? "ok   " : "FALHA", 
 static const char *DOC1 = CAB
   "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Primeira fala\n"
   "Dialogue: 0,0:00:03.00,0:00:06.00,Default,,0,0,0,,Segunda fala colada\n";
-// O lote seguinte: as mesmas e mais uma la na frente.
+// The next batch: the same ones and one more far ahead.
 static const char *DOC2 = CAB
   "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Primeira fala\n"
   "Dialogue: 0,0:00:03.00,0:00:06.00,Default,,0,0,0,,Segunda fala colada\n"

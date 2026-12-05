@@ -1,6 +1,6 @@
-// Exercita as tres familias embarcadas e a troca com cache ja preenchido.
-// Compilado com text.c no mesmo TU para conferir a familia REAL aberta pelo
-// FreeType, em vez de testar apenas o indice guardado em Ajustes.
+// Exercises the three embedded families and the switch with an already-filled
+// cache. Compiled with text.c in the same TU to check the REAL family opened by
+// FreeType, instead of only testing the index stored in Settings.
 #include <assert.h>
 #include <string.h>
 #include "../src/text.c"
@@ -25,7 +25,7 @@ int main(void) {
   assert(strstr(TTF_FontFaceFamilyName(
       fonteLegendaDe(TXT_LEG_100, "Legenda", TXT_FAMILIA_INTER, 0)), "Inter"));
 
-  cache[0].ocupado = 1; // textura 0: valida invalidacao sem precisar de GL
+  cache[0].ocupado = 1; // texture 0: validates invalidation without needing GL
   assert(txt_definir_fonte_app(2));
   assert(!cache[0].ocupado);
   assert(strstr(TTF_FontFaceFamilyName(fontes[TXT_BODY]), "Open Sans"));
@@ -46,7 +46,7 @@ int main(void) {
     assert(TTF_SizeUTF8(fontes[TXT_COND_CW_TITULO], "Continuar assistindo", &larguraEditorial, NULL) == 0);
     assert(larguraEditorial < larguraApp * 0.95f);
   }
-  // A família da interface conserva a largura compacta das referências.
+  // The interface family keeps the references' compact width.
   {
     TTF_Font *comum = TTF_OpenFont("deploy/app/fonts/Inter-Medium.ttf", 28);
     int largo = 0, compacto = 0;

@@ -1,12 +1,13 @@
 #!/bin/bash
-# Capturas dos tres paineis de audiencia, em BMP, sem rede e sem interacao.
-# Nao entra na suite (o testa-tudo.sh pula *_shot.sh): precisa de janela GL e de
-# olho humano para julgar.
+# Captures of the three audience panels, in BMP, without network and without
+# interaction. Not part of the suite (testa-tudo.sh skips *_shot.sh): needs a GL
+# window and a human eye to judge.
 #
 #   bash tests/serieaud_shot.sh /tmp/nuvio-serieaud
 #
-# Compila tudo MENOS src/serieaud.c, que a captura inclui para poder carregar os
-# numeros medidos direto nos vetores do modulo — sem rede, sem fio e sem cache.
+# Compiles everything EXCEPT src/serieaud.c, which the capture includes so it can
+# load the measured numbers straight into the module's vectors — no network, no
+# thread and no cache.
 set -eu
 cd "$(dirname "$0")/.."
 sources=()

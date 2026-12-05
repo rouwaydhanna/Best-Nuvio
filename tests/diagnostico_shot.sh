@@ -1,12 +1,13 @@
 #!/bin/bash
-# Capturas da tela de diagnostico em BMP (inicio, rodando, dois resultados e o
-# cabecalho de Ajustes), sem rede e sem interacao.
+# Captures of the diagnostics screen as BMP (start, running, two results and the
+# Settings header), with no network and no interaction.
 #
 #   bash tests/diagnostico_shot.sh /tmp/nuvio-diag
 #   NUVIO_SHOT_PT=1 bash tests/diagnostico_shot.sh /tmp/nuvio-diag-pt
 #
-# Nao entra na suite (tools/testa-tudo.sh pula *_shot.sh): precisa de janela GL
-# e de olho humano. NUVIO_DADOS e temporario: nada toca nos dados de quem roda.
+# Not in the suite (tools/testa-tudo.sh skips *_shot.sh): needs a GL window
+# and a human eye. NUVIO_DADOS is temporary: nothing touches the data of whoever
+# runs it.
 set -eu
 cd "$(dirname "$0")/.."
 

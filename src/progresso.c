@@ -10,9 +10,10 @@
 #define ARQ "progresso.txt"
 #define CABECALHO "#nvprog2"
 
-// Dois fios tocam aqui: o principal (player fechando, olho, pos-play, catalogo
-// reaplicando) e o do sync (pendentes para o push, marcar empurrados). Um
-// mutex por chamada publica; as funcoes internas assumem o mutex tomado.
+// Two threads touch this: the main one (player closing, eye, post-play,
+// catalog reapplying) and the sync one (pending for the push, marking as
+// pushed). One mutex per public call; the internal functions assume the mutex
+// is held.
 static pthread_mutex_t tranca = PTHREAD_MUTEX_INITIALIZER;
 #define TRANCAR()   pthread_mutex_lock(&tranca)
 #define DESTRANCAR() pthread_mutex_unlock(&tranca)
@@ -41,8 +42,8 @@ void prog_content_id(char *dst, unsigned n, const char *imdb, int *temporada, in
   if (!dst || !n) return;
   dst[0] = 0;
   if (!imdb) return;
-  // So ":temporada:episodio" e um sufixo de progresso. IDs de catalogo
-  // como "tmdb:123" ou "cs:channel:..." conservam todos os seus segmentos.
+  // Only ":season:episode" is a progress suffix. Catalog ids like "tmdb:123" or
+  // "cs:channel:..." keep all their segments.
   ultimo = strrchr(imdb, ':');
   if (ultimo) for (p = ultimo; p > imdb; ) {
     --p;
@@ -90,7 +91,7 @@ static int lerLinhaAntiga(const char *linha, ProgRegistro *r) {
   memset(r, 0, sizeof *r);
   { int tI = 0, eI = 0;
     prog_content_id(r->contentId, sizeof r->contentId, id, &tI, &eI);
-    // Colunas 4-5 ganham; o id composto e o fallback.
+    // Columns 4-5 win; the composite id is the fallback.
     if (!(temp >= 0 && ep > 0)) { temp = tI; ep = eI; } }
   if (!r->contentId[0]) return 0;
   r->temporada = ep > 0 ? temp : 0;
@@ -100,7 +101,7 @@ static int lerLinhaAntiga(const char *linha, ProgRegistro *r) {
   r->posSeg = pos;
   r->durSeg = dur;
   r->lastWatchedMs = 0;
-  r->pendente = 1;        // nunca foi empurrado com a chave certa
+  r->pendente = 1;        // was never pushed with the right key
   r->perfil = perfis_ativo();
   return 1;
 }
@@ -132,7 +133,7 @@ static void carregar(void) {
     if (!linha[0] || linha[0] == '\r') continue;
     if (!strncmp(linha, CABECALHO, strlen(CABECALHO))) { novo = 1; continue; }
     if (novo ? lerLinhaNova(linha, &r) : lerLinhaAntiga(linha, &r)) {
-      // Duplicata (mesmo perfil e chave) fica com a mais nova.
+      // A duplicate (same profile and key) keeps the newer one.
       int i, dup = -1;
       for (i = 0; i < nRegs; i++)
         if (regs[i].perfil == r.perfil && !strcmp(regs[i].chave, r.chave)) { dup = i; break; }
@@ -167,8 +168,8 @@ static int gravar(void) {
   return ok;
 }
 
-// Quando o arquivo esta cheio, sai a linha NAO pendente mais antiga. Pendente
-// nunca sai: e informacao que so este aparelho tem.
+// When the file is full, the oldest NON-pending line goes out. Pending never
+// goes out: it is information that only this device has.
 static int abrirVaga(void) {
   int i, alvo = -1;
   if (nRegs < PROG_MAX) return nRegs;
@@ -308,18 +309,19 @@ void prog_remover(const char *chave) {
   DESTRANCAR();
 }
 
-// --- REMOCOES DE "CONTINUAR ASSISTINDO" ---------------------------------------
+// --- "CONTINUE WATCHING" REMOVALS --------------------------------------------
 //
-// SO EM MEMORIA, e de proposito. A janela que isto cobre e a do DELETE em voo
-// e a do servidor que ainda nao refletiu (segundos, no pior caso o ciclo de
-// sync seguinte). Numa abertura nova do app os tres servidores ja receberam o
-// DELETE — ou ele falhou, e ai mostrar o card de volta e a verdade, e a pessoa
-// tira de novo. Persistir exigiria um formato novo em progresso.txt, que o
-// push para a conta le linha a linha como progresso (prog_pendentes).
+// IN MEMORY ONLY, and on purpose. The window this covers is that of the DELETE
+// in flight and of the server that hasn't reflected it yet (seconds, in the
+// worst case the next sync cycle). On a fresh app open the three servers have
+// already received the DELETE — or it failed, and then showing the card again
+// is the truth, and the person removes it again. Persisting would require a new
+// format in progresso.txt, which the push to the account reads line by line as
+// progress (prog_pendentes).
 //
-// 32 cabem com folga: a fileira mostra 12, e ninguem tira mais que isso numa
-// sessao. Cheio, a vaga mais velha e reaproveitada — e a que o servidor ja
-// teve mais tempo de refletir.
+// 32 fit comfortably: the row shows 12, and nobody removes more than that in
+// a session. When full, the oldest slot is reused — and it is the one the
+// server has had the longest time to reflect.
 #define PROG_REMOVIDOS_MAX 32
 static struct { int perfil; char obra[24]; long long ms; } removidos[PROG_REMOVIDOS_MAX];
 static int nRemovidos;
@@ -354,12 +356,12 @@ int prog_removido_vence(const char *imdb, long long instanteMs) {
   for (i = 0; i < nRemovidos; i++)
     if (removidos[i].perfil == perfil && !strcmp(removidos[i].obra, obra)) { ms = removidos[i].ms; break; }
   if (!ms) { DESTRANCAR(); return 0; }
-  // EMPATE FICA COM A REMOCAO: o mesmo milissegundo e o proprio item que foi
-  // tirado, nao uma sessao nova.
+  // A TIE GOES TO THE REMOVAL: the same millisecond is the very item that was
+  // removed, not a new session.
   if (instanteMs > ms) { DESTRANCAR(); return 0; }
-  // ASSISTIU DE NOVO AQUI: o player gravou depois da remocao. O item da
-  // refacao pode vir do Trakt com o paused_at velho (o scrobble ainda nao
-  // chegou la), e sem esta consulta o registro local novo perderia para ele.
+  // WATCHED AGAIN HERE: the player saved after the removal. The redo's item may
+  // come from Trakt with the old paused_at (the scrobble hasn't arrived there
+  // yet), and without this lookup the new local record would lose to it.
   carregar();
   for (i = 0; i < nRegs; i++)
     if (regs[i].perfil == perfil && !strcmp(regs[i].contentId, obra) &&
@@ -373,7 +375,7 @@ void prog_esquecer_tudo(void) {
   dados_apagar(ARQ);
   carregado = 0;
   nRegs = 0;
-  // Logout: as remocoes eram da conta que saiu.
+  // Logout: the removals belonged to the account that left.
   nRemovidos = 0;
   DESTRANCAR();
 }

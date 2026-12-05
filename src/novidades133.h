@@ -1,5 +1,5 @@
-// Cartao de NOVIDADES DA 1.3.3 — uma pagina: fundos do Xperience, abas da
-// colecao e a Samsung sem engasgo ao rolar. Ver novidades133.c.
+// Card of NOVIDADES OF 1.3.3 — one page: Xperience backgrounds, collection
+// tabs and Samsung without stutter when scrolling. See novidades133.c.
 #ifndef NV_NOVIDADES133_H
 #define NV_NOVIDADES133_H
 #include <SDL2/SDL.h>

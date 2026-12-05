@@ -1,137 +1,137 @@
-// SIMKL COMO FONTE DE "CONTINUAR ASSISTINDO" E DESTINO DO "+" (issue #110).
+// SIMKL AS A SOURCE OF "CONTINUE WATCHING" AND DESTINATION OF THE "+" (issue #110).
 //
-// O relato: "consigo vincular o Simkl em Ajustes, mas ele nao e usado no
-// Continuar assistindo nem na watchlist — so aparecem Nuvio e Trakt". Era
-// verdade: simklauth.c guardava o token e o unico consumidor era a aba Listas
-// da Biblioteca. Este modulo e o paralelo de trakt.c para as duas coisas que o
-// relato pede, e so elas.
+// The report: "consigo vincular o Simkl em Ajustes, mas ele nao e usado no
+// Continuar assistindo nem na watchlist — so aparecem Nuvio e Trakt". It was
+// true: simklauth.c stored the token and the only consumer was the Lists tab of
+// the Library. This module is the parallel of trakt.c for the two things the
+// report asks for, and only them.
 //
-// ROTAS, TODAS CONFERIDAS NA DOCUMENTACAO OFICIAL em 22/09/2026
-// (https://simkl.docs.apiary.io, congelada, e https://api.simkl.org, a nova):
-//   GET  /sync/activities                 carimbos por lista; "chame primeiro"
-//   GET  /sync/playback                   pausados (<80%) de todos os tipos —
+// ROUTES, ALL CHECKED IN THE OFFICIAL DOCUMENTATION on 22/09/2026
+// (https://simkl.docs.apiary.io, frozen, and https://api.simkl.org, the new one):
+//   GET  /sync/activities                 timestamps per list; "call first"
+//   GET  /sync/playback                   paused (<80%) of all types —
 //                                         "Useful for Continue Watching rails"
-//   DEL  /sync/playback/{id}              apaga um pausado pelo id do registro
-//   GET  /sync/all-items/shows/watching   series em "watching", com o campo
+//   DEL  /sync/playback/{id}              deletes a paused item by record id
+//   GET  /sync/all-items/shows/watching   series in "watching", with the field
 //                                         next_to_watch ("S01E05")
 //   GET  /sync/all-items/{movies|shows}/plantowatch
 //   POST /sync/add-to-list                {"movies":[{"to":"plantowatch",
 //                                          "ids":{"imdb":".."}}]}
-//   POST /sync/history                    marcar visto (conferido em 22/09 em
+//   POST /sync/history                    mark watched (checked on 22/09 in
 //                                         api.simkl.org/api-reference/simkl/
-//                                         add-to-history e guides/mark-as-
+//                                         add-to-history and guides/mark-as-
 //                                         watched): shows[{ids,seasons[{number,
-//                                         episodes[{number}]}]}]; filme em
-//                                         movies[{ids}]; serie so com ids marca
-//                                         todos os episodios
-//   POST /sync/history/remove             desmarcar, MESMA forma (remove-from-
-//                                         history). Sem seasons tira o titulo
-//                                         da biblioteca do Simkl;
-//                                         a doc nova diz que e o caminho
-//                                         canonico de "Remove from list" (o
-//                                         `to:"remove"` do add-to-list existe
-//                                         mas e NAO documentado — nao usado)
-// Toda chamada leva client_id, app-name e app-version NA QUERY (a doc nova
-// chama os tres de obrigatorios) e Authorization: Bearer. O `simkl-api-key` em
-// cabecalho e alternativa documentada ao client_id da query; NAO e mandado
-// porque na Samsung o pedido sai pelo fetch do navegador, e um cabecalho a
-// mais e mais um nome que o CORS do servidor precisa aceitar. User-Agent sai
-// de rede.c.
+//                                         episodes[{number}]}]}]; movie in
+//                                         movies[{ids}]; series with ids only marks
+//                                         all episodes
+//   POST /sync/history/remove             unmark, SAME shape (remove-from-
+//                                         history). Without seasons it takes the title
+//                                         out of Simkl's library;
+//                                         the new doc says it is the canonical path
+//                                         of "Remove from list" (the
+//                                         `to:"remove"` of add-to-list exists
+//                                         but is NOT documented — not used)
+// Every call carries client_id, app-name and app-version IN THE QUERY (the new doc
+// calls all three mandatory) and Authorization: Bearer. The `simkl-api-key` in
+// a header is a documented alternative to the query's client_id; it is NOT sent
+// because on Samsung the request goes out through the browser's fetch, and one more
+// header is one more name that the server's CORS has to accept. User-Agent comes
+// from rede.c.
 //
-// O QUE FICOU DE FORA, e por que:
-//   - anime em "watching": o next_to_watch de anime vem na numeracao do AniDB
-//     ("E12", sem temporada), e o resto do app (Cinemeta, addons) fala
-//     temporada/episodio do TVDB. Converter exigiria /anime/episodes por
-//     titulo. Anime PAUSADO entra, porque /sync/playback manda tvdb_season e
-//     tvdb_number junto.
-//   - scrobble: assistir aqui nao escreve no Simkl. O Simkl so cria playback a
-//     partir de /scrobble/pause|stop, entao o "continuar" do Simkl mostra o que
-//     outros clientes Simkl pausaram. Escrever e outro trabalho (outro issue).
+// WHAT WAS LEFT OUT, and why:
+//   - anime in "watching": anime's next_to_watch comes in AniDB numbering
+//     ("E12", without a season), and the rest of the app (Cinemeta, addons) speaks
+//     TVDB season/episode. Converting would require /anime/episodes per
+//     title. PAUSED anime comes in, because /sync/playback sends tvdb_season and
+//     tvdb_number along.
+//   - scrobble: watching here doesn't write to Simkl. Simkl only creates playback from
+//     /scrobble/pause|stop, so Simkl's "continue" shows what
+//     other Simkl clients paused. Writing is another job (another issue).
 //
-// MODELO DE FIOS: o de trakt.c. Leituras BLOQUEIAM e so sao chamadas do fio de
-// descoberta (montarContinuar, montar); escritas do "+" e do "tirar da
-// retomada" saem num fio proprio e o fio de desenho so le um estado.
+// THREAD MODEL: trakt.c's. Reads BLOCK and are only called from the discovery
+// thread (montarContinuar, montar); writes of the "+" and of "remove from resume" go out on a
+// thread of their own and the draw thread only reads a state.
 #ifndef NV_SIMKL_H
 #define NV_SIMKL_H
 #include "catalogo.h"
 #include "vistoep.h"
 #include <stddef.h>
 
-// 1 quando ha token do Simkl nesta TV (vinculo feito em Ajustes).
+// 1 when there is a Simkl token on this TV (link made in Ajustes).
 int simkl_ativo(void);
 
-// A frase honesta para quando a opcao escolhida e o Simkl e nao ha vinculo.
-// Chave de idioma_tab.h; quem desenha passa por i18n como qualquer texto.
+// The honest sentence for when the chosen option is Simkl and there is no link.
+// Key of idioma_tab.h; whoever draws goes through i18n like any text.
 #define SIMKL_VINCULE "Vincule o Simkl em Ajustes"
-// SIMKL_VINCULE quando a opcao pede Simkl e nao ha token; NULL quando esta
-// tudo certo (ou quando a opcao nao e Simkl — `querSimkl` 0).
+// SIMKL_VINCULE when the option asks for Simkl and there is no token; NULL when
+// everything is fine (or when the option is not Simkl — `querSimkl` 0).
 const char *simkl_aviso_sem_vinculo(int querSimkl);
 
-// --- leitores PUROS (sem rede), publicos para o teste -------------------------
+// --- PURE readers (no network), public for the test ---------------------------
 
-// GET /sync/playback -> itens da fileira. `ids` recebe o id do REGISTRO de
-// playback (o que o DELETE pede), na mesma posicao do item; pode ser NULL.
-// Item sem ids.imdb nao entra: sem imdb nao ha arte, fonte nem retomada.
+// GET /sync/playback -> items for the row. `ids` receives the playback RECORD id
+// (what DELETE asks for), at the same position as the item; may be NULL.
+// An item without ids.imdb doesn't come in: without imdb there is no art, source nor resume.
 int simkl_ler_playback(const char *json, CatItem *dst, long long *ids, int max);
 
-// GET /sync/all-items/shows/watching -> o PROXIMO episodio de cada serie
-// (next_to_watch "S02E05"), com progresso 0 e o last_watched_at como instante.
-// Serie sem next_to_watch (em dia com o que foi ao ar) nao entra.
+// GET /sync/all-items/shows/watching -> the NEXT episode of each series
+// (next_to_watch "S02E05"), with progress 0 and last_watched_at as the instant.
+// A series without next_to_watch (caught up with what has aired) doesn't come in.
 int simkl_ler_assistindo(const char *json, CatItem *dst, int max);
 
 // GET /sync/all-items/<movies|shows>/plantowatch -> itens com naLista = 1.
 int simkl_ler_plantowatch(const char *json, int serie, CatItem *dst, int max);
 
-// Corpo e rota do "+" (adicionar = 1) e do "-" (0). 1 quando montou; 0 para id
-// que nao e um tt do IMDb (o corpo iria com lixo dentro).
+// Body and route of the "+" (add = 1) and of the "-" (0). 1 when it assembled; 0 for an id
+// that is not an IMDb tt (the body would go with garbage in it).
 int simkl_corpo_lista(char *dst, size_t tam, const char *imdb,
                       const char *tipo, int adicionar);
 const char *simkl_rota_lista(int adicionar);
 
-// --- leituras de rede: BLOQUEIAM, so do fio de descoberta ---------------------
+// --- network reads: BLOCK, only from the discovery thread ---------------------
 
-// Pausados + "a seguir", mais recente primeiro, ja com arte. Devolve 0 sem
-// vinculo. Pula a rede quando /sync/activities responde igual a ultima vez
-// (a doc manda nao baixar all-items "on a timer").
+// Paused + "up next", most recent first, already with art. Returns 0 without
+// a link. Skips the network when /sync/activities answers the same as last time
+// (the doc says not to download all-items "on a timer").
 int simkl_continuar(CatItem *saida, int max);
-// O id ("tt:S:E") e um "a seguir" do Simkl da ultima leitura (progresso 0).
+// The id ("tt:S:E") is a Simkl "up next" from the last read (progress 0).
 int simkl_e_a_seguir(const char *id);
 
-// O Plan to Watch inteiro (filmes e series), com naLista = 1.
+// The whole Plan to Watch (movies and series), with naLista = 1.
 int simkl_plantowatch(CatItem *saida, int max);
-// 1 quando `imdb` estava no Plan to Watch na ultima leitura (ou foi posto la
-// por este app depois dela). E a GUARDA do "-": ver simkl_lista_tipo.
+// 1 when `imdb` was in Plan to Watch on the last read (or was put there
+// by this app after it). It is the "-" GUARD: see simkl_lista_tipo.
 int simkl_na_plantowatch(const char *imdb);
 
 // --- escritas: NAO bloqueiam --------------------------------------------------
 
-// Estados de uma escrita, com os MESMOS numeros que ctxmenu.c usa para o
+// States of a write, with the SAME numbers that ctxmenu.c uses for
 // Trakt (CTX_PENDENTE = 1, CONFIRMADA = 2, FALHA = 3).
 enum { SMK_OP_NENHUMA = 0, SMK_OP_PENDENTE, SMK_OP_CONFIRMADA, SMK_OP_FALHA };
 
-// Poe (1) ou tira (0) o titulo do Plan to Watch, num fio. 1 quando a escrita
-// saiu; 0 sem vinculo, com outra escrita no ar, ou — no "-" — quando o titulo
-// nao esta no Plan to Watch conhecido. Nesse ultimo caso nada e mandado DE
-// PROPOSITO: /sync/history/remove sem temporadas apaga o titulo da biblioteca
-// INTEIRA do Simkl, historico de episodios vistos junto. Um "-" num titulo que
-// esta nos Salvos por causa do Trakt ou da lista local, e que no Simkl esta
-// em "completed", apagaria o que a pessoa assistiu.
+// Puts (1) or takes (0) the title out of Plan to Watch, on a thread. 1 when the write
+// went out; 0 without a link, with another write in flight, or — on the "-" — when the title
+// is not in the known Plan to Watch. In that last case nothing is sent ON
+// PURPOSE: /sync/history/remove without seasons deletes the title from Simkl's WHOLE
+// library, watched-episode history included. A "-" on a title that
+// is in Salvos because of Trakt or the local list, and that on Simkl is
+// "completed", would erase what the person watched.
 int simkl_lista_tipo(const char *imdb, const char *tipo, int adicionar);
 int simkl_lista_estado(void);
 
-// DELETE /sync/playback/<id> do item da fileira, num fio. `imdb` e a chave
-// composta da fileira ("tt:S:E" ou "tt"). 0 quando nao ha id conhecido — o
-// item nao veio do Simkl.
+// DELETE /sync/playback/<id> of the row's item, on a thread. `imdb` is the row's
+// composite key ("tt:S:E" or "tt"). 0 when there is no known id — the
+// item didn't come from Simkl.
 int simkl_playback_remover(const char *imdb);
 
 // --- historico ("marcar como assistido") --------------------------------------
 
-// Teto do lote por pedido. Uma temporada de anime passa de 64; 256 cobre
-// qualquer temporada real e ainda cabe num corpo de ~5 KB.
+// Cap of the batch per request. An anime season exceeds 64; 256 covers
+// any real season and still fits in a body of ~5 KB.
 #define SMK_LOTE_MAX 256
 
-// Corpo de /sync/history (e /remove, mesma forma) para um lote de episodios,
-// agrupado por temporada. 0 para id que nao e tt, lote vazio ou buffer curto.
+// Body of /sync/history (and /remove, same shape) for a batch of episodes,
+// grouped by season. 0 for an id that is not a tt, an empty batch or a short buffer.
 int simkl_corpo_historico_eps(char *dst, size_t tam, const char *imdb,
                               const VistoPar *pares, int qtd);
 // Corpo do titulo inteiro. Filme: movies[{ids}]. Serie marcada: shows[{ids}].
@@ -141,13 +141,13 @@ int simkl_corpo_historico_titulo(char *dst, size_t tam, const char *imdb,
                                  int nt, int visto);
 const char *simkl_rota_historico(int visto);
 
-// SINCRONAS, bloqueiam ate 20 s: so de um fio (visto.c). 1 = 2xx sem
-// not_found; 0 sem vinculo, sem corpo ou recusado.
+// SYNCHRONOUS, they block up to 20 s: only from a thread (visto.c). 1 = 2xx without
+// not_found; 0 without a link, without a body or refused.
 int simkl_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd, int visto);
 int simkl_titulo_marcar(const char *imdb, const char *tipo, const int *temporadas,
                         int nt, int visto);
 
-// Esquece caches e tabelas (logout, desvincular). O token e de simklauth.c.
+// Forgets caches and tables (logout, unlink). The token belongs to simklauth.c.
 void simkl_esquecer(void);
 
 #endif

@@ -1,4 +1,4 @@
-// Parser isolado: permite ASan sem carregar o inicializador de SDL do macOS.
+// Isolated parser: allows ASan without loading the macOS SDL initializer.
 #include "streams.h"
 #include <assert.h>
 #include <stdio.h>

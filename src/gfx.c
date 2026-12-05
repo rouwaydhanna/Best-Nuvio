@@ -8,49 +8,49 @@
 #include "anim.h"
 #include "corviva.h"
 
-// Um programa por modo, e os uniforms de cada um: as posicoes NAO coincidem
-// entre programas, entao guardar um conjunto so devolveria lixo no segundo
-// shader que usasse a mesma variavel.
+// One program per mode, and the uniforms of each: the locations do NOT coincide
+// between programs, so storing only one set would return garbage in the second
+// shader that used the same variable.
 typedef struct {
   GLuint prog;
   GLint rect, tela, tex, foco, par, raio, cor, asp, texAsp, forcarCover, borda, varre, fundo,
         grad0, grad1, grad2, tempo, reg0, reg1, reg2, reg3, vaza;
-  GLint alt;     // uAlt: altura do rect em pixels do alvo (a rampa de 1 px do SDF)
-  GLint margem;  // uMargem do VS: 1 px de folga no quad dos modos de SDF
-  float altAtual, margemAtual;  // o ultimo valor enviado: so chama o GL se mudar
+  GLint alt;     // uAlt: height of the rect in target pixels (the 1 px ramp of the SDF)
+  GLint margem;  // VS's uMargem: 1 px of slack on the quad of the SDF modes
+  float altAtual, margemAtual;  // the last value sent: only calls GL if it changes
 } Programa;
 static Programa progs[GFX_NMODOS];
 static int progAtual = -1;
-// Proporcao da textura corrente, para o "cover". Fica global porque o desenho e
-// imediato: quem chama define antes de cada rect com textura.
+// Aspect ratio of the current texture, for "cover". It is global because drawing is
+// immediate: whoever calls sets it before each textured rect.
 float gfx_tex_aspect_atual = 0.0f;
 float gfx_card_forcar_cover_atual = 0.0f;
-// 1 = desenhar o rebordo claro que marca o cartaz em foco; 0 = nao desenhar.
-// Vive aqui, e nao num parametro de gfx_rect, pela mesma razao do aspecto da
-// textura: sao dezenas de chamadas e a resposta e a mesma para todas dentro do
-// mesmo quadro. Quem o define e a tela, a partir do ajuste da pessoa.
+// 1 = draw the light rim that marks the focused poster; 0 = do not draw.
+// It lives here, and not in a gfx_rect parameter, for the same reason as the texture
+// aspect: there are dozens of calls and the answer is the same for all of them within the
+// same frame. Whoever sets it is the screen, from the person's setting.
 float gfx_borda_foco_atual = 1.0f;
-// Deslocamento da faixa especular do cartaz em foco (revela.h): 0 = no lugar
-// de repouso. Mesmo regime do rebordo: global, e quem mexe devolve a 0.
+// Offset of the specular strip of the focused poster (revela.h): 0 = at the
+// resting place. Same regime as the rim: global, and whoever touches it returns it to 0.
 float gfx_varre_atual = 0.0f;
 float gfx_opacidade_grupo = 1.0f;
-// Tamanho real do alvo da tela (em retina, maior que 1920x1080). Guardado aqui
-// porque toda volta de FBO precisa restaurar o viewport com ele.
+// Real size of the screen target (on retina, larger than 1920x1080). Stored here
+// because every return from an FBO needs to restore the viewport with it.
 static int telaW = (int)NV_TELA_W, telaH = (int)NV_TELA_H;
 void gfx_tamanho_alvo(int w, int h) { telaW = w; telaH = h; }
 
 static GLuint snapFbo = 0, snapTex = 0;
 static int snapW = 0, snapH = 0;
-// O alvo de tela guardado enquanto o desenho vai para o snapshot: gfx_recorte
-// converte layout em pixel pelo tamanho do ALVO, e com o da tela o recorte de
-// uma fileira caia no lugar errado do FBO.
+// The screen target stored while drawing goes to the snapshot: gfx_recorte
+// converts layout to pixels by the size of the TARGET, and with the screen's the clip
+// of a row landed in the wrong place of the FBO.
 static int snapTelaW = 0, snapTelaH = 0, snapAtivo = 0;
-// E o alvo que estava ligado antes: volta para ELE, e nao para o 0. Mesma
-// disciplina de gfx_desfocado — quem desenha a tela num FBO (os testes de
-// captura com janela escondida) nao perde o alvo no meio do quadro.
+// It is the target that was bound before: goes back to IT, and not to 0. Same
+// discipline as gfx_desfocado — whoever draws the screen into an FBO (the
+// capture tests with a hidden window) does not lose the target in the middle of the frame.
 static GLint snapFboAnt = 0, snapVpAnt[4];
-// Dois alvos: o desfoque gaussiano e separavel, entao uma passada escreve no
-// segundo e a outra volta para o primeiro.
+// Two targets: the Gaussian blur is separable, so one pass writes to the
+// second and the other goes back to the first.
 static GLuint borFbo[6] = {0}, borTex[6] = {0};
 static int borW = 0, borH = 0;
 
@@ -59,17 +59,17 @@ static const char *VS =
   "attribute vec2 aPos;\n"
   "uniform vec4 uRect;\n"
   "uniform vec2 uTela;\n"
-  // MARGEM DE 1 PX NOS MODOS DE SDF. O quad era o proprio rect, entao tudo que
-  // o SDF pintasse com d > 0 caia fora dele e era cortado: a metade de fora da
-  // rampa da borda sumia nos lados retos (a borda saia dura, com degrau de
-  // pixel quando o rect anda em fracao) e o GFX_ANEL, que era centrado na
-  // borda, perdia a metade de fora do traco nos lados retos e a mantinha nos
-  // cantos — traco de 1 px no reto e 2 px na curva, o contorno "quebrado".
-  // Com a margem a rampa inteira cabe no quad; vUv continua 0..1 NO RECT (a
-  // margem sai com vUv um pouco fora disso, e o SDF da cobertura 0 la).
-  // uMargem e 0 nos modos sem SDF (texto, icones, rampas) e no retangulo de
-  // canto vivo (raio 0), que seguem iguais — ver gfx_rect.
-  // Rect vazio ou invertido nao cresce: a divisao abaixo nao pode ver zero.
+  // 1 PX MARGIN IN THE SDF MODES. The quad was the rect itself, so everything
+  // the SDF painted with d > 0 fell outside it and was clipped: the outer half of
+  // the edge ramp vanished on the straight sides (the edge came out hard, with a pixel
+  // step when the rect moves by a fraction) and the GFX_ANEL, which was centered on the
+  // edge, lost the outer half of the stroke on the straight sides and kept it at
+  // the corners — 1 px stroke on the straight and 2 px on the curve, the "broken" outline.
+  // With the margin the whole ramp fits in the quad; vUv stays 0..1 IN THE RECT (the
+  // margin comes out with vUv slightly outside that, and the SDF gives coverage 0 there).
+  // uMargem is 0 in the non-SDF modes (text, icons, ramps) and in the
+  // sharp-cornered rectangle (radius 0), which stay the same — see gfx_rect.
+  // An empty or inverted rect does not grow: the division below must not see zero.
   "uniform float uMargem;\n"
   "varying highp vec2 vUv;\n"
   "void main(){\n"
@@ -79,14 +79,14 @@ static const char *VS =
   "  gl_Position = vec4(p.x/uTela.x*2.0-1.0, 1.0-p.y/uTela.y*2.0, 0.0, 1.0);\n"
   "}\n";
 
-// O SDF corrige pela proporcao do rect (uAspect), senao o canto de um card
-// landscape sai oval.
-// UM PROGRAMA POR MODO. Antes isto era um shader unico com um `uniform int
-// uModo` e oito caminhos. Mesmo com o if sendo coerente para o desenho inteiro,
-// a GPU reserva registradores pelo PIOR caminho do shader, e menos
-// registradores livres significa menos fragmentos em voo ao mesmo tempo — a
-// Mali-G71 desta TV entregava ~40fps com apenas duas camadas de tela cheia.
-// Com um programa enxuto por modo cada desenho usa so o que precisa.
+// The SDF corrects by the rect's aspect ratio (uAspect), otherwise the corner of a
+// landscape card comes out oval.
+// ONE PROGRAM PER MODE. Before, this was a single shader with a `uniform int
+// uModo` and eight paths. Even with the if being coherent for the whole draw,
+// the GPU reserves registers for the shader's WORST path, and fewer
+// free registers means fewer fragments in flight at once — the
+// Mali-G71 of this TV delivered ~40fps with only two full-screen layers.
+// With a lean program per mode each draw uses only what it needs.
 static const char *FS_CABECA =
   NV_GLSL_PREFIXO
   "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
@@ -104,15 +104,15 @@ static const char *FS_CABECA =
   "uniform float uAspect;\n"
   "uniform float uTexAsp;   // w/h da TEXTURA; 0 = nao ajustar\n"
   "uniform float uForceCover;\n"
-  // A COR DO FUNDO DA PAGINA, para as rampas que dissolvem a arte nela
-  // (destaque, destaque cheio, detalhe). Era vec3(0.051) cravado em cada uma;
-  // com o tema dinamico estilizado o fundo e tingido (layout.h,
-  // NV_COR_FUNDO_R), e a rampa cravada deixaria uma emenda onde a arte acaba.
+  // THE PAGE BACKGROUND COLOR, for the ramps that dissolve the art into it
+  // (featured, full featured, detail). It was a hardcoded vec3(0.051) in each one;
+  // with the stylized dynamic theme the background is tinted (layout.h,
+  // NV_COR_FUNDO_R), and a hardcoded ramp would leave a seam where the art ends.
   "uniform vec3  uFundo;\n"
-  // Cor viva: paradas do degrade, relogio, luzes de regiao e o "vazar" das
-  // rampas (imersiva: a arte se apaga em alfa em vez de se fundir no fundo,
-  // e o que aparece por tras e a luz ambiente). Cada programa so declara de
-  // fato o que usa — o resto some no link e volta -1.
+  // Live color: gradient stops, clock, region lights and the "leak" of the
+  // ramps (immersive: the art fades out in alpha instead of merging into the background,
+  // and what shows behind is the ambient light). Each program only actually declares
+  // what it uses — the rest disappears at link time and returns -1.
   "uniform vec3  uGrad0;\n"
   "uniform vec3  uGrad1;\n"
   "uniform vec3  uGrad2;\n"
@@ -122,27 +122,27 @@ static const char *FS_CABECA =
   "uniform vec3  uReg2;\n"
   "uniform vec3  uReg3;\n"
   "uniform float uVaza;\n"
-  // DITHER DOS DEGRADES (25/09/2026, foto do dono: "o gradiente fica duro").
+  // GRADIENT DITHER (25/09/2026, owner's photo: "the gradient looks hard").
   //
-  // MEDIDO na captura do framebuffer da C9 (Mali-G71, R8G8B8A8): a luz do
-  // canto da gaveta de Categorias sobe de (18,18,20) a (23,28,33) em 43 faixas
-  // de 1/255 de ~10 px cada; a luz do painel de previa, (20,20,22)->(21,21,24)
-  // em faixas de ate 171 px. O degrau e SEMPRE 1/255 — nunca 2 dentro de uma
-  // rampa —, entao nao e precisao do shader nem superficie de 16 bits: e o
-  // 8 bits do framebuffer num degrade escuro e de pouco contraste, que o OLED
-  // mostra como contorno. Remedio: ruido de meio degrau antes de quantizar.
+  // MEASURED on the C9's framebuffer capture (Mali-G71, R8G8B8A8): the light in the
+  // corner of the Categories drawer rises from (18,18,20) to (23,28,33) in 43 bands
+  // of 1/255, ~10 px each; the preview panel's light, (20,20,22)->(21,21,24)
+  // in bands of up to 171 px. The step is ALWAYS 1/255 — never 2 within one
+  // ramp —, so it is not shader precision nor a 16-bit surface: it is the
+  // framebuffer's 8 bits in a dark, low-contrast gradient, which the OLED
+  // shows as contouring. Remedy: half-step noise before quantizing.
   //
-  // O ruido entra NA COR, dividido pelo alfa. Com o blend
-  // SRC_ALPHA/ONE_MINUS_SRC_ALPHA o resultado e c*a + dst*(1-a): somar n/a em
-  // c desloca o pixel final em exatamente n, sem saber o destino. Ruido no
-  // alfa nao serviria — o deslocamento seria n*|c-dst|, diferente por canal e
-  // quase nulo num veu sobre fundo escuro. O clamp limita o deslocamento ao
-  // fisicamente possivel ([-c*a, (1-c)*a]): num veu preto o ruido so clareia,
-  // o que ainda desfaz o contorno. Opaco (a = 1) e o ruido puro.
+  // The noise goes INTO THE COLOR, divided by alpha. With the
+  // SRC_ALPHA/ONE_MINUS_SRC_ALPHA blend the result is c*a + dst*(1-a): adding n/a to
+  // c shifts the final pixel by exactly n, without knowing the destination. Noise in
+  // alpha would not do — the shift would be n*|c-dst|, different per channel and
+  // almost null on a veil over a dark background. The clamp limits the shift to what is
+  // physically possible ([-c*a, (1-c)*a]): on a black veil the noise only lightens,
+  // which still undoes the contouring. Opaque (a = 1) is pure noise.
   //
-  // Ruido: interleaved gradient noise (Jimenez) sobre gl_FragCoord, parado no
-  // tempo — ruido temporal cintilaria. Precisa de highp (o fract de 52,98*x
-  // em fp16 vira padrao); sem highp, Bayer 4x4, exato em fp16. Custo: ~6 ALU.
+  // Noise: interleaved gradient noise (Jimenez) over gl_FragCoord, still in
+  // time — temporal noise would shimmer. It needs highp (the fract of 52.98*x
+  // in fp16 becomes a pattern); without highp, Bayer 4x4, exact in fp16. Cost: ~6 ALU.
   "#if defined(GL_FRAGMENT_PRECISION_HIGH) || !defined(GL_ES)\n"
   "float nv_ruido(){\n"
   "  highp float f = fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)));\n"
@@ -159,9 +159,9 @@ static const char *FS_CABECA =
   "  float n = (nv_ruido() - 0.5) * (1.0 / 255.0);\n"
   "  return vec4(clamp(c + n / max(a, 0.004), 0.0, 1.0), a);\n"
   "}\n"
-  // uAlt = altura do rect em PIXELS DO ALVO. O SDF mede em fracao da altura,
-  // entao 1 px la e 1/uAlt; e o que deixa a rampa da borda com 1 px em
-  // qualquer tamanho (ver borda() em FS_SDF).
+  // uAlt = height of the rect in TARGET PIXELS. The SDF measures in fraction of the height,
+  // so 1 px there is 1/uAlt; it is what keeps the edge ramp at 1 px at
+  // any size (see borda() in FS_SDF).
   "uniform float uAlt;\n"
   "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
   "#define NV_HP highp\n"
@@ -169,22 +169,22 @@ static const char *FS_CABECA =
   "#define NV_HP mediump\n"
   "#endif\n";
 
-// SDF de retangulo arredondado, corrigido pela proporcao — sem a correcao o
-// canto de um card landscape sai oval.
+// Rounded-rectangle SDF, corrected by the aspect ratio — without the correction the
+// corner of a landscape card comes out oval.
 //
-// p E q EM highp (onde a GPU tem): o parametro era mediump e rebaixava o vUv
-// highp para fp16 na entrada. fp16 tem 11 bits de mantissa: num cartao de
-// 1500x900 o p.x anda em degraus de 1/2048 da altura, e a posicao da borda
-// erra ate 0,4 px (simulado em fp16; 0,3 px numa linha de Ajustes de
-// 1200x96, 0,1 px numa pilula) — com rampa de 1 px isso e borda tremida. q =
-// |p| - b e pequeno perto da borda, entao dali em diante mediump basta: so
-// as duas linhas pagam highp (erro simulado depois: 0,02 px).
+// p AND q IN highp (where the GPU has it): the parameter was mediump and lowered the highp
+// vUv to fp16 on entry. fp16 has 11 mantissa bits: on a card of
+// 1500x900 p.x moves in steps of 1/2048 of the height, and the edge position
+// errs by up to 0.4 px (simulated in fp16; 0.3 px on a Settings row of
+// 1200x96, 0.1 px on a pill) — with a 1 px ramp that is a shaky edge. q =
+// |p| - b is small near the edge, so from there on mediump is enough: only
+// the two lines pay for highp (simulated error afterwards: 0.02 px).
 //
-// borda(d) e a cobertura com rampa de UM PIXEL centrada na borda. Era
-// smoothstep(0.006,-0.006,d): 1,2% da ALTURA, que numa pilula de 56 px da
-// 0,7 px (serrilha nas pontas) e num painel de 900 px da 11 px (borda
-// borrada). Um clamp linear sobre a distancia em pixels e o antialias de SDF
-// de livro, e custa menos que o smoothstep.
+// borda(d) is the coverage with a ONE-PIXEL ramp centered on the edge. It was
+// smoothstep(0.006,-0.006,d): 1.2% of the HEIGHT, which on a 56 px pill gives
+// 0.7 px (jagged tips) and on a 900 px panel gives 11 px (blurry
+// edge). A linear clamp over the distance in pixels is the textbook SDF
+// antialiasing, and costs less than the smoothstep.
 static const char *FS_SDF =
   "float sdf(NV_HP vec2 uv, float r, float asp){\n"
   "  NV_HP vec2 p = (uv - 0.5) * vec2(asp, 1.0);\n"
@@ -194,7 +194,7 @@ static const char *FS_SDF =
   "}\n"
   "float borda(float d){ return clamp(0.5 - d * uAlt, 0.0, 1.0); }\n";
 
-// "cover": recorta o excedente em vez de deformar a arte.
+// "cover": crops the excess instead of deforming the art.
 static const char *FS_COVER =
   "vec2 cover(vec2 uv){\n"
   "  if (uTexAsp <= 0.0) return uv;\n"
@@ -205,16 +205,16 @@ static const char *FS_COVER =
   "}\n";
 
 static const char *FS_CORPO[GFX_NMODOS] = {
-  // GFX_CARD — arte com cantos e especular no foco
+  // GFX_CARD — art with corners and specular on focus
   "void main(){\n"
   "  float d = sdf(vUv, uRaio, uAspect);\n"
   "  float m = borda(d);\n"
   "  if (m <= 0.001) discard;\n"
-  // COVER VIRA CONTAIN quando a arte foge muito da moldura (issue #89):
-  // catalogo como o Xperience declara fileira deitada mas serve o poster
-  // retrato de sempre — cover num card 16:9 cortava ~60% da altura. Aqui
-  // a amostragem abre no eixo oposto e a faixa recebe a cor do esqueleto,
-  // a mesma do card vazio. Dentro de +/-25% de proporcao segue cover.
+  // COVER BECOMES CONTAIN when the art strays far from the frame (issue #89):
+  // a catalog like Xperience declares a landscape row but serves the usual
+  // portrait poster — cover on a 16:9 card cut ~60% of the height. Here
+  // the sampling opens on the opposite axis and the strip gets the skeleton's color,
+  // the same as the empty card. Within +/-25% of aspect ratio it stays cover.
   "  float ra = uAspect / max(uTexAsp, 0.01);\n"
   "  float contem = (uForceCover < 0.5 && uTexAsp > 0.05 && (ra < 0.80 || ra > 1.25)) ? 1.0 : 0.0;\n"
   "  vec2 uv = cover(vUv);\n"
@@ -223,23 +223,23 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "    if (ra > 1.0) uv.x = (uv.x - 0.5) * ra + 0.5;\n"
   "    else          uv.y = (uv.y - 0.5) / ra + 0.5;\n"
   "  }\n"
-  // O parallax dos cartazes foi removido. O antigo zoom interno de 3% (5,5%
-  // no foco) ainda cortava textos e selos impressos perto do topo do poster.
-  // A moldura ja cresce no layout quando esse e o estilo de foco escolhido.
+  // The poster parallax was removed. The old 3% inner zoom (5.5%
+  // on focus) still cut off printed text and badges near the top of the poster.
+  // The frame already grows in the layout when that is the chosen focus style.
   "  uv += uPar;\n"
   "  vec3 cor = (contem > 0.5 && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0))\n"
   "    ? vec3(0.173)\n"
   "    : texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;\n"
   "  if (uFoco > 0.004) {\n"
-  // uVarre = a LUZ ENTRANDO (revela.h): a faixa nasce fora do canto
-  // inferior esquerdo e desliza ate o repouso; em 0 e o especular de sempre.
-  // Um pouco mais forte enquanto anda, para o olho seguir a passagem.
+  // uVarre = the LIGHT ENTERING (revela.h): the strip is born outside the
+  // lower left corner and slides to rest; at 0 it is the usual specular.
+  // A bit stronger while it moves, so the eye follows the pass.
   "    float e = (dot(vUv-0.5, vec2(0.5029,-0.8644)) + uPar.x*3.0 + uVarre) * 3.0;\n"
   "    cor += exp(-e*e) * (0.16 + 0.10*min(abs(uVarre),1.0)) * uFoco;\n"
   "    cor *= (0.80 + 0.20*uFoco);\n"
-  // O REBORDO E OPCIONAL (Ajustes > Borda no cartaz em foco). O resto do
-  // bloco de foco fica: o cartaz em foco continua mais claro e com o
-  // especular, entao desligar a borda nao deixa o foco invisivel.
+  // THE RIM IS OPTIONAL (Settings > Border on the focused poster). The rest of the
+  // focus block stays: the focused poster is still lighter and has the
+  // specular, so turning off the border does not leave the focus invisible.
   "    cor += smoothstep(0.010,0.0,abs(d)) * uFoco * 0.35 * uBorda;\n"
   "  } else cor *= 0.80;\n"
   "  gl_FragColor = vec4(cor, m * uCor.a);\n"
@@ -248,11 +248,11 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   // GFX_SOMBRA — mancha difusa atras do item em foco
   "void main(){\n"
   "  float d = sdf(vUv, uRaio, uAspect);\n"
-  // MANCHA COM QUEDA RADIAL: 1 no centro, 0 na borda do retangulo, com a
-  // curva ao quadrado para a luz morrer devagar. Era smoothstep(0.22,-0.03,d)
-  // — um disco solido com 20% de penumbra, que na tela de perfis saia como
-  // uma laje colorida. A cor vem de uCor (preto = sombra; a cor de um perfil
-  // = luz ambiente em perfilsel.c). Nao havia chamador em src/ antes disso.
+  // SPOT WITH RADIAL FALLOFF: 1 at the center, 0 at the rectangle's edge, with the
+  // curve squared so the light dies slowly. It was smoothstep(0.22,-0.03,d)
+  // — a solid disc with 20% penumbra, which on the profiles screen came out like
+  // a colored slab. The color comes from uCor (black = shadow; a profile's color
+  // = ambient light in perfilsel.c). There was no caller in src/ before this.
   "  float t = clamp(-d * 2.0, 0.0, 1.0);\n"
   "  gl_FragColor = nv_dither(uCor.rgb, t * t * uFoco * uCor.a);\n"
   "}\n",
@@ -264,24 +264,24 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a*m);\n"
   "}\n",
 
-  // GFX_HERO — arte da faixa superior, dissolvendo no fundo.
+  // GFX_HERO — art of the top strip, dissolving into the background.
   //
-  // As duas rampas sao as do app web, MEDIDAS nos pseudo-elementos de
-  // .home-modern-hero-media (getComputedStyle, nao leitura de folha):
+  // The two ramps are the web app's, MEASURED on the pseudo-elements of
+  // .home-modern-hero-media (getComputedStyle, not a reading of the stylesheet):
   //
-  //   ::before  horizontal, cobrindo os 639px ESQUERDOS de 1421 (= 45% da UV):
-  //             #0d0d0d -> 0.86 em 22% -> 0.56 em 46% -> 0.16 em 76% -> 0
-  //   ::after   vertical, altura toda:
-  //             0 ate 82% -> 0.25 em 89.2% -> 0.65 em 95.5% -> solido no fim
+  //   ::before  horizontal, covering the LEFT 639px of 1421 (= 45% of the UV):
+  //             #0d0d0d -> 0.86 at 22% -> 0.56 at 46% -> 0.16 at 76% -> 0
+  //   ::after   vertical, full height:
+  //             0 up to 82% -> 0.25 at 89.2% -> 0.65 at 95.5% -> solid at the end
   //
-  // Sao rampas LINEARES POR PARTES, entao a conta usa clamp e nao smoothstep:
-  // um smoothstep unico nao passa pelos pontos intermediarios (em 89.2% dava
-  // 0.35 no lugar de 0.25) e e justamente o miolo da rampa que se enxerga.
+  // They are PIECEWISE LINEAR ramps, so the math uses clamp and not smoothstep:
+  // a single smoothstep does not pass through the intermediate points (at 89.2% it gave
+  // 0.35 instead of 0.25) and it is precisely the middle of the ramp that you see.
   //
-  // O que estava aqui antes vinha do app da Apple: o fade vertical comecava em
-  // 45% da altura, quase o dobro de cedo, e o horizontal MULTIPLICAVA a cor
-  // (c*0.35) em vez de fundir no fundo — o que deixava a borda dura visivel em
-  // vez de dissolver.
+  // What was here before came from Apple's app: the vertical fade started at
+  // 45% of the height, almost twice as early, and the horizontal one MULTIPLIED the color
+  // (c*0.35) instead of merging into the background — which left the hard edge visible
+  // instead of dissolving.
   "void main(){\n"
   "  vec3 c = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0)).rgb;\n"
   "  vec3 bg = uFundo;\n"   // #0d0d0d fora do estilizado
@@ -295,8 +295,8 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "                 - clamp((t-0.46)/0.30,0.0,1.0)*0.40\n"
   "                 - clamp((t-0.76)/0.24,0.0,1.0)*0.16;\n"
   "  ah *= step(vUv.x, 0.45);\n"
-  // uPar.x > 0.5 = SO AS RAMPAS, como veu com alpha: por cima do trailer que
-  // toca atras do canvas no lugar da arte (trailer.h). Mesma regra do
+  // uPar.x > 0.5 = RAMPS ONLY, as a veil with alpha: over the trailer that
+  // plays behind the canvas in place of the art (trailer.h). Same rule as
   // GFX_DETALHE.
   "  if (uPar.x > 0.5) { gl_FragColor = nv_dither(bg, clamp(ah + av - ah*av, 0.0, 1.0) * uCor.a); return; }\n"
   "  if (uVaza > 0.5) { gl_FragColor = nv_dither(c, uCor.a * (1.0 - clamp(ah + av - ah*av, 0.0, 1.0))); return; }\n"
@@ -304,7 +304,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(c, uCor.a);\n"
   "}\n",
 
-  // GFX_VEU — escurece a base E a esquerda, onde fica o texto sobreposto
+  // GFX_VEU — darkens the bottom AND the left, where the overlaid text sits
   "void main(){\n"
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
@@ -313,52 +313,52 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(vec3(0.0), clamp(gb+ge-gb*ge,0.0,1.0)*uCor.a*m);\n"
   "}\n",
 
-  // GFX_TEXTO — a forma da letra vem do ALPHA da textura, nunca do RGB
+  // GFX_TEXTO — the letter's shape comes from the texture's ALPHA, never from RGB
   "void main(){\n"
   "  vec4 g = texture2D(uTex, vUv);\n"
   "  gl_FragColor = vec4(g.rgb, g.a * uCor.a);\n"
   "}\n",
 
-  // GFX_FUNDO — arte desfocada por mipmap (uFoco carrega o bias), com o
-  // gradiente medido no aparelho: claro no topo, quase preto na base, vinheta
+  // GFX_FUNDO — art blurred by mipmap (uFoco carries the bias), with the
+  // gradient measured on the device: light at the top, almost black at the bottom, vignette
   "void main(){\n"
   "  // A textura ja chega desfocada pelo gaussiano de duas passadas.\n"
   "  vec3 cb = texture2D(uTex, vec2(vUv.x, 1.0 - vUv.y)).rgb;\n"
-  // Curva conferida contra uma captura do app da Apple na mesma TV: a base
-  // dele fica bem mais escura que a minha estava (L~39 contra L~84 a 5/6 da
-  // altura) e a vinheta lateral e bem mais funda (L~55 na borda contra L~139 no
-  // centro, no topo). Sem escurecer a base o texto branco das secoes de baixo
-  // perde contraste; sem a vinheta a pagina nao tem centro.
-  // A queda comeca tarde: no original o fundo se mantem claro ate perto da
-  // metade e so entao escurece. Perseguir o brilho ABSOLUTO da referencia seria
-  // erro — ele depende da arte do titulo, que e outra — entao o que se copia
-  // aqui e a forma da curva.
-  // Comeca a cair mais cedo e de mais baixo: com o pico em 1.12 a faixa do
-  // meio ficava clara demais e o texto cinza dos cards sem foco sumia dentro
-  // dela. O fundo existe para dar cor a pagina, nao para competir com o texto.
+  // Curve checked against a capture of Apple's app on the same TV: its
+  // bottom is much darker than mine was (L~39 versus L~84 at 5/6 of the
+  // height) and the side vignette is much deeper (L~55 at the edge versus L~139 in the
+  // center, at the top). Without darkening the bottom the white text of the sections below
+  // loses contrast; without the vignette the page has no center.
+  // The drop starts late: in the original the background stays light until near
+  // the middle and only then darkens. Chasing the reference's ABSOLUTE brightness would be a
+  // mistake — it depends on the title's art, which is different — so what is copied
+  // here is the shape of the curve.
+  // It starts to fall earlier and from lower: with the peak at 1.12 the middle
+  // band stayed too light and the gray text of the unfocused cards vanished inside
+  // it. The background exists to give the page color, not to compete with the text.
   "  float ky = mix(0.92, 0.05, smoothstep(0.16, 0.98, vUv.y));\n"
   "  float vg = 1.0 - 0.66 * smoothstep(0.46, 0.0, min(vUv.x, 1.0 - vUv.x));\n"
   "  gl_FragColor = nv_dither(cb * ky * vg, uCor.a);\n"
   "}\n",
 
-  // GFX_VEU_TOPO — degrade de cima para baixo, sob o cabecalho fixo
+  // GFX_VEU_TOPO — top-to-bottom gradient, under the fixed header
   "void main(){\n"
   "  gl_FragColor = nv_dither(vec3(0.0), smoothstep(1.0,0.15,vUv.y)*uCor.a);\n"
   "}\n",
 
-  // GFX_SNAP — imagem ja pronta: sem SDF, sem efeito, so o quad.
-  // uPar.y > 0.5 diz que a fonte e um FBO: como o alvo de render tem a origem
-  // no canto INFERIOR e o resto do app trabalha com y crescendo para baixo, a
-  // imagem sai de cabeca para baixo se lida direto.
+  // GFX_SNAP — ready-made image: no SDF, no effect, just the quad.
+  // uPar.y > 0.5 says the source is an FBO: since the render target has its origin
+  // at the BOTTOM corner and the rest of the app works with y growing downward, the
+  // image comes out upside down if read directly.
   "void main(){\n"
   "  vec2 uv = (uPar.y > 0.5) ? vec2(vUv.x, 1.0 - vUv.y) : vUv;\n"
   "  gl_FragColor = vec4(texture2D(uTex, uv).rgb, uCor.a);\n"
   "}\n",
 
-  // GFX_PLAY — triangulo apontando para a direita. Existe como primitiva
-  // porque depender do glifo U+25B6 da fonte e loteria: se a familia embarcada
-  // nao tiver o caractere, o simbolo simplesmente nao aparece, e desenhar um
-  // retangulo no lugar (o que eu tinha feito) fica pior que nao ter nada.
+  // GFX_PLAY — triangle pointing right. It exists as a primitive
+  // because depending on the font's U+25B6 glyph is a lottery: if the embedded
+  // family does not have the character, the symbol simply does not show up, and drawing a
+  // rectangle in its place (which is what I had done) is worse than having nothing.
   "void main(){\n"
   "  float dy = abs(vUv.y - 0.5) * 2.0;\n"
   "  float m = smoothstep(0.02, -0.02, vUv.x - (1.0 - dy));\n"
@@ -366,9 +366,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_BLUR — uma passada de desfoque gaussiano de 9 amostras. uPar da a
-  // direcao e o passo (horizontal numa passada, vertical na outra). Separar em
-  // duas passadas custa 18 leituras em vez das 81 de um kernel 9x9.
+  // GFX_BLUR — one pass of 9-sample Gaussian blur. uPar gives the
+  // direction and the step (horizontal in one pass, vertical in the other). Splitting into
+  // two passes costs 18 reads instead of the 81 of a 9x9 kernel.
   "void main(){\n"
   "  vec3 c = texture2D(uTex, vUv).rgb * 0.1633;\n"
   "  c += (texture2D(uTex, vUv + uPar).rgb        + texture2D(uTex, vUv - uPar).rgb)        * 0.1531;\n"
@@ -378,18 +378,18 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(c, 1.0);\n"
   "}\n",
 
-  // GFX_DETALHE — backdrop da tela de titulo, ja com a vinheta.
+  // GFX_DETALHE — backdrop of the title screen, already with the vignette.
   //
-  // MEDIDO no app web (getComputedStyle em .series-detail-vignette, nao leitura
-  // de folha): um linear-gradient(90deg) de #0d0d0d indo a transparente, com
-  // NOVE paradas — 0%:1.00  7.8%:0.95  17.16%:0.84  28.08%:0.70  40.56%:0.52
-  // 51.48%:0.34  60.84%:0.18  70.2%:0.07  78%:0. Depois de 78% a arte aparece
-  // limpa. Como no hero da home, sao rampas LINEARES POR PARTES: um smoothstep
-  // unico erra o miolo, que e justamente onde o texto branco se apoia.
+  // MEASURED on the web app (getComputedStyle on .series-detail-vignette, not a reading
+  // of the stylesheet): a linear-gradient(90deg) of #0d0d0d going to transparent, with
+  // NINE stops — 0%:1.00  7.8%:0.95  17.16%:0.84  28.08%:0.70  40.56%:0.52
+  // 51.48%:0.34  60.84%:0.18  70.2%:0.07  78%:0. After 78% the art shows
+  // clean. As in the home hero, these are PIECEWISE LINEAR ramps: a single smoothstep
+  // gets the middle wrong, which is precisely where the white text rests.
   //
-  // A arte entra em "cover" com ancoragem CENTRAL, que e o que o web faz na
-  // pratica: a regra e `background-position:100% 0`, mas o backdrop e 16:9 num
-  // quadro 16:9 e nao sobra nada para deslocar.
+  // The art goes in as "cover" with CENTER anchoring, which is what the web does in
+  // practice: the rule is `background-position:100% 0`, but the backdrop is 16:9 in a
+  // 16:9 frame and nothing is left over to shift.
   "void main(){\n"
   "  vec3 c = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0)).rgb;\n"
   "  vec3 bg = uFundo;\n"   // #0d0d0d fora do estilizado
@@ -402,36 +402,36 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "                - clamp((x-0.5148)/0.0936,0.0,1.0)*0.16\n"
   "                - clamp((x-0.6084)/0.0936,0.0,1.0)*0.11\n"
   "                - clamp((x-0.7020)/0.0780,0.0,1.0)*0.07;\n"
-  // uFoco = FORCA da vinheta: 1 no topo, 0 com a pagina rolada. No web a
-  // vinheta e uma CAMADA IRMA do backdrop e tem opacidade propria — ao rolar,
-  // `.detail-scrolled` leva a arte a 0.15 E a vinheta a 0 (components.css:17348).
-  // Aqui os dois estao fundidos num modo so, por fill rate (ver gfx.h:21-25),
-  // entao a opacidade da vinheta precisa entrar como uniforme. Sem isto ela
-  // ficava em forca TOTAL sobre uma arte ja a 15%, e os 78% da esquerda — que e
-  // exatamente onde o texto se apoia — viravam preto solido.
-  // uPar.x > 0.5 = SO A VINHETA, como veu com alpha, sem textura. E o que a
-  // pagina desenha por cima do trailer (trailer.h): o video e um plano ATRAS
-  // do canvas, visto por um furo, e o texto do titulo precisa do mesmo
-  // escuro a esquerda que teria sobre a arte. Mesmo perfil, mesma uFoco.
+  // uFoco = STRENGTH of the vignette: 1 at the top, 0 with the page scrolled. On the web the
+  // vignette is a SIBLING LAYER of the backdrop and has its own opacity — on scroll,
+  // `.detail-scrolled` takes the art to 0.15 AND the vignette to 0 (components.css:17348).
+  // Here the two are merged into a single mode, for fill rate (see gfx.h:21-25),
+  // so the vignette's opacity has to come in as a uniform. Without this it
+  // stayed at FULL strength over art already at 15%, and the 78% on the left — which is
+  // exactly where the text rests — turned solid black.
+  // uPar.x > 0.5 = VIGNETTE ONLY, as a veil with alpha, no texture. It is what the
+  // page draws over the trailer (trailer.h): the video is a plane BEHIND
+  // the canvas, seen through a hole, and the title text needs the same
+  // darkness on the left that it would have over the art. Same profile, same uFoco.
   "  if (uPar.x > 0.5) { gl_FragColor = nv_dither(bg, clamp(a,0.0,1.0) * uFoco * uCor.a); return; }\n"
   "  if (uVaza > 0.5) { gl_FragColor = nv_dither(c, uCor.a * (1.0 - clamp(a,0.0,1.0) * uFoco)); return; }\n"
   "  c = mix(c, bg, clamp(a,0.0,1.0) * uFoco);\n"
   "  gl_FragColor = nv_dither(c, uCor.a);\n"
   "}\n",
 
-  // GFX_HERO_CHEIO — hero ocupando a tela inteira.
+  // GFX_HERO_CHEIO — hero filling the entire screen.
   //
-  // MEDIDO nos pseudo-elementos de .home-modern-hero-media com
-  // `modernHeroFullScreenBackdropEnabled` ligado (1920x1062 em 0,0):
+  // MEASURED on the pseudo-elements of .home-modern-hero-media with
+  // `modernHeroFullScreenBackdropEnabled` on (1920x1062 at 0,0):
   //
-  //   ::before  horizontal, cobrindo os 1248px ESQUERDOS de 1920 (= 65%):
-  //             #0d0d0d -> 0.90 em 22% -> 0.80 em 46% -> 0.42 em 76% -> 0
-  //   ::after   vertical, altura toda:
-  //             0 ate 64% -> 0.35 em 74.8% -> 0.75 em 85.6% -> solido no fim
+  //   ::before  horizontal, covering the LEFT 1248px of 1920 (= 65%):
+  //             #0d0d0d -> 0.90 at 22% -> 0.80 at 46% -> 0.42 at 76% -> 0
+  //   ::after   vertical, full height:
+  //             0 up to 64% -> 0.35 at 74.8% -> 0.75 at 85.6% -> solid at the end
   //
-  // As paradas percentuais sao as MESMAS do hero em faixa; o que muda e a
-  // cobertura (65% da largura em vez de 45%) e a profundidade. Faz sentido: com
-  // a arte ocupando a tela toda, o texto precisa de mais fundo escuro sob ele.
+  // The percentage stops are the SAME as the strip hero's; what changes is the
+  // coverage (65% of the width instead of 45%) and the depth. It makes sense: with
+  // the art filling the whole screen, the text needs more dark background under it.
   "void main(){\n"
   "  vec3 c = texture2D(uTex, clamp(cover(vUv), 0.0, 1.0)).rgb;\n"
   "  vec3 bg = uFundo;\n"
@@ -451,44 +451,44 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(c, uCor.a);\n"
   "}\n",
 
-  // GFX_ANEL — contorno, cheio ou tracejado, sem miolo.
+  // GFX_ANEL — outline, solid or dashed, with no inside.
   //
-  // Existe porque o selo de "episodio nao assistido" da pagina de titulo e um
-  // ANEL, e com GFX_COR saia um disco cinza. Pintar o miolo da cor do fundo nao
-  // resolve: ali o veu esta em 0.06 e o fundo aparece atraves dele, entao o
-  // "tampao" ficaria visivel como uma mancha mais clara.
+  // It exists because the "unwatched episode" badge on the title page is a
+  // RING, and with GFX_COR it came out as a gray disc. Painting the inside in the background color does not
+  // solve it: there the veil is at 0.06 and the background shows through it, so the
+  // "plug" would be visible as a lighter stain.
   //
-  // O SDF ja existente da a distancia com sinal ate a borda; um anel e
-  // simplesmente `abs(d) < espessura`. Por isso este modo custa o mesmo que
-  // GFX_COR e serve para retangulo arredondado tanto quanto para circulo (raio
-  // 0.5 no menor lado = circulo).
+  // The existing SDF gives the signed distance to the edge; a ring is
+  // simply `abs(d) < espessura`. So this mode costs the same as
+  // GFX_COR and serves a rounded rectangle just as well as a circle (radius
+  // 0.5 on the shorter side = circle).
   //
-  // Parametros, reaproveitando uPar para nao criar uniform novo:
-  //   uPar.x = espessura do traco, na mesma escala normalizada de uRaio
-  //            (fracao da ALTURA do rect: 2 px = 2.0/r.h — gfx_anel faz a conta)
-  //   uPar.y = numero de tracos do pontilhado; 0 (ou <0.5) = anel continuo
+  // Parameters, reusing uPar to avoid creating a new uniform:
+  //   uPar.x = stroke thickness, on the same normalized scale as uRaio
+  //            (fraction of the rect's HEIGHT: 2 px = 2.0/r.h — gfx_anel does the math)
+  //   uPar.y = number of dotted-line strokes; 0 (or <0.5) = continuous ring
   //
-  // O TRACO FICA POR DENTRO DO RECT, de d = -esp ate d = 0, com rampa de 1 px
-  // nas duas bordas. Era `smoothstep(esp, esp*0.55, abs(d))`: um traco CENTRADO
-  // na borda, com a metade de fora caindo fora do quad. Nos lados retos essa
-  // metade era cortada (sobrava o lado de dentro, com a borda de fora dura) e
-  // nos cantos ela aparecia. Medido: na pilula "Depois" (56 px, traco de
-  // 1,5 px) uma linha de pixel no reto e duas na diagonal da curva; no anel
-  // de 3 px do Reproduzir, 2,3 px no reto e 4,4 px a 45 graus. E o mesmo
-  // "squircle" que agendaui.c e salvospainel.c descrevem num circulo: reto
-  // nos quatro lados (o corte do quad) e cheio nas diagonais. E a rampa era
-  // 45% da espessura: abaixo de ~2 px ela tinha menos de 1 px e serrilhava.
-  // Agora a espessura e a mesma em todo o contorno e igual a pedida, e a borda
-  // de fora do anel coincide com a do rect: anel e miolo desenhados no mesmo
-  // rect dao UMA borda so. Anel por fora de outra peca: gfx_anel_fora.
+  // THE STROKE STAYS INSIDE THE RECT, from d = -esp to d = 0, with a 1 px ramp
+  // on both edges. It was `smoothstep(esp, esp*0.55, abs(d))`: a stroke CENTERED
+  // on the edge, with the outer half falling outside the quad. On the straight sides that
+  // half was clipped (leaving the inner side, with the outer edge hard) and
+  // at the corners it showed. Measured: on the "Depois" pill (56 px, 1.5 px
+  // stroke) one pixel line on the straight and two on the diagonal of the curve; on the
+  // 3 px ring of Reproduzir, 2.3 px on the straight and 4.4 px at 45 degrees. It is the same
+  // "squircle" that agendaui.c and salvospainel.c describe on a circle: straight
+  // on all four sides (the quad's clip) and full on the diagonals. And the ramp was
+  // 45% of the thickness: below ~2 px it was under 1 px and got jagged.
+  // Now the thickness is the same along the whole outline and equal to the one asked for, and the outer edge
+  // of the ring coincides with the rect's: ring and fill drawn on the same
+  // rect give ONE edge only. A ring outside another piece: gfx_anel_fora.
   "void main(){\n"
   "  float d = sdf(vUv, uRaio, uAspect);\n"
   "  float esp = max(uPar.x, 0.0015);\n"
   "  float m = borda(d) * clamp(0.5 + (d + esp) * uAlt, 0.0, 1.0);\n"
   "  if (m <= 0.002) discard;\n"
-  // uPar.y negativo recorta o anel para mostrar o progresso de uma pressao
-  // longa. Comeca no topo e avanca no sentido horario; positivo continua sendo
-  // a quantidade de tracos do anel pontilhado existente.
+  // A negative uPar.y clips the ring to show the progress of a long
+  // press. It starts at the top and advances clockwise; positive remains
+  // the number of strokes of the existing dotted ring.
   "  if (uPar.y < 0.0) {\n"
   "    vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);\n"
   "    float t = fract((atan(p.y, p.x) + 1.5707963) / 6.2831853);\n"
@@ -499,39 +499,39 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  if (uPar.y > 0.5) {\n"
   "    vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);\n"
   "    float t = fract((atan(p.y, p.x) / 6.2831853 + 0.5) * uPar.y);\n"
-  // Ciclo de 50%: metade traco, metade vao, com as pontas suavizadas para o
-  // pontilhado nao cintilar quando o circulo e pequeno.
+  // 50% cycle: half stroke, half gap, with the ends smoothed so the
+  // dotted line does not shimmer when the circle is small.
   "    m *= smoothstep(0.56, 0.44, t);\n"
   "    if (m <= 0.002) discard;\n"
   "  }\n"
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_OLHO — o olho de "marcar assistido".
+  // GFX_OLHO — the "mark as watched" eye.
   //
-  // A lente e a INTERSECCAO de dois discos de raio grande deslocados para cima
-  // e para baixo; e a construcao classica da forma de amendoa, e sai mais
-  // barata (duas distancias) que tentar dois arcos de Bezier. O contorno e
-  // `abs(d) < esp`, como no GFX_ANEL, e a iris e um disco cheio no centro.
+  // The lens is the INTERSECTION of two large-radius discs offset up
+  // and down; it is the classic construction of the almond shape, and comes out
+  // cheaper (two distances) than trying two Bezier arcs. The outline is
+  // `abs(d) < esp`, as in GFX_ANEL, and the iris is a filled disc in the center.
   //
-  // uPar.x > 0.5 acrescenta o risco na diagonal (estado "nao assistido"): uma
-  // faixa em torno da reta y = x, com a borda apagada dos dois lados para o
-  // traco nao serrilhar.
+  // uPar.x > 0.5 adds the diagonal slash ("unwatched" state): a
+  // band around the line y = x, with the edge faded on both sides so the
+  // stroke does not get jagged.
   "void main(){\n"
   "  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);\n"
-  // Centros a +-0.62 e raio 0.78: a amendoa resultante tem cerca de 1.0 de
-  // largura por 0.32 de altura, que e a proporcao do glifo do web.
+  // Centers at +-0.62 and radius 0.78: the resulting almond is about 1.0
+  // wide by 0.32 tall, which is the proportion of the web glyph.
   "  float d = max(length(p - vec2(0.0, 0.62)) - 0.78,\n"
   "                length(p + vec2(0.0, 0.62)) - 0.78);\n"
-  // Traco de 0.055 e nao 0.038: ao lado de um "+" de 5px o contorno fino fazia
-  // o olho parecer de outra familia de icone. A iris tambem cresceu.
+  // Stroke of 0.055 and not 0.038: next to a 5px "+" the thin outline made
+  // the eye look like it was from another icon family. The iris also grew.
   "  float esp = 0.055;\n"
   "  float m = smoothstep(esp, esp*0.45, abs(d));\n"
   "  m = max(m, smoothstep(0.185, 0.160, length(p)));\n"
-  // O risco: apaga um sulco no olho e desenha a barra dentro dele, para que o
-  // traco se leia por cima da lente como no SVG (que usa dois caminhos).
-  // O risco atravessa o olho inteiro, com um sulco de fundo para ele se
-  // destacar por cima da lente — e o que o SVG faz com dois caminhos.
+  // The slash: erases a groove in the eye and draws the bar inside it, so that the
+  // stroke reads on top of the lens as in the SVG (which uses two paths).
+  // The slash crosses the whole eye, with a background groove so it
+  // stands out over the lens — it is what the SVG does with two paths.
   "  if (uPar.x > 0.5) {\n"
   "    float r = (p.x - p.y) * 0.7071;\n"
   "    m *= smoothstep(0.045, 0.075, abs(r));\n"
@@ -542,15 +542,15 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_FONTES — tres barras empilhadas, a de baixo mais curta: e o simbolo de
-  // "lista de fontes". Substituiu o glifo do YouTube no terceiro botao redondo:
-  // o app nao toca trailer do YouTube, e um botao que promete o que nao faz e
-  // pior que um botao com outra funcao.
+  // GFX_FONTES — three stacked bars, the bottom one shorter: it is the symbol of
+  // "list of sources". It replaced the YouTube glyph on the third round button:
+  // the app does not play YouTube trailers, and a button that promises what it does not do is
+  // worse than a button with another function.
   "void main(){\n"
   "  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);\n"
-  // Tres barras de 0.12 de altura, centradas em -0.28, 0 e +0.28. A de baixo
-  // tem metade da largura, que e o que faz o simbolo ler como lista e nao como
-  // grade.
+  // Three bars of 0.12 height, centered at -0.28, 0 and +0.28. The bottom one
+  // has half the width, which is what makes the symbol read as a list and not as a
+  // grid.
   "  float m = 0.0;\n"
   "  for (int i = 0; i < 3; i++) {\n"
   "    float cy = (float(i) - 1.0) * 0.28;\n"
@@ -563,20 +563,20 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_MARCA — a forma vem do ALPHA, a cor de uCor. Ver a nota em gfx.h.
+  // GFX_MARCA — the shape comes from the ALPHA, the color from uCor. See the note in gfx.h.
   "void main(){\n"
   "  float m = texture2D(uTex, vUv).a;\n"
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_VEU_BAIXO — vertical puro, transparente em cima. Ver a nota em gfx.h.
+  // GFX_VEU_BAIXO — pure vertical, transparent at the top. See the note in gfx.h.
   //
-  // A COR VEM DE uCor.rgb e nao e mais preto cravado. Preto cravado obriga quem
-  // usa o veu para APAGAR uma arte contra o fundo da pagina a deixar uma
-  // emenda: o veu converge para (0,0,0), o fundo e #0D0D0D, e onde a arte
-  // termina fica um degrau reto de ponta a ponta da tela. Foi o que a captura
-  // da escolha de perfil mostrou. Os tres chamadores anteriores ja passavam
-  // 0,0,0, entao para eles nada muda.
+  // THE COLOR COMES FROM uCor.rgb and is no longer hardcoded black. Hardcoded black forces whoever
+  // uses the veil to ERASE an art against the page background to leave
+  // a seam: the veil converges to (0,0,0), the background is #0D0D0D, and where the art
+  // ends there is a straight step from one edge of the screen to the other. It was what the capture
+  // of the profile choice showed. The three previous callers already passed
+  // 0,0,0, so for them nothing changes.
   "void main(){\n"
   "  float t = clamp(vUv.y, 0.0, 1.0);\n"
   "  float g = t * t * (3.0 - 2.0 * t);\n"
@@ -594,32 +594,32 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(c,uCor.a);\n"
   "}\n",
 
-  // GFX_AVATAR: mascara radial exata. O GFX_CARD usa o SDF de retangulo
-  // arredondado e over-scan de parallax; num circulo pequeno isso deixava a
-  // aresta irregular e deslocava a fotografia dentro do disco.
+  // GFX_AVATAR: exact radial mask. GFX_CARD uses the rounded-rectangle
+  // SDF and parallax over-scan; on a small circle that left the
+  // edge irregular and shifted the photograph inside the disc.
   "void main(){\n"
   "  vec2 p=(vUv-0.5)*vec2(uAspect,1.0);\n"
   "  float d=length(p);\n"
-  // Rampa de 1 px POR DENTRO do disco (o quad deste modo nao tem margem).
-  // Era smoothstep(0.500,0.486): 1,4% da altura, 0,4 px num disco de 27.
+  // 1 px ramp INSIDE the disc (this mode's quad has no margin).
+  // It was smoothstep(0.500,0.486): 1.4% of the height, 0.4 px on a disc of 27.
   "  float m=clamp((0.5-d)*uAlt,0.0,1.0);\n"
   "  if(m<=0.001) discard;\n"
   "  vec3 c=texture2D(uTex,clamp(cover(vUv),0.0,1.0)).rgb;\n"
   "  gl_FragColor=vec4(c,m*uCor.a);\n"
   "}\n",
 
-  // GFX_RETRATO: preserva o enquadramento vertical do profile still e o
-  // ancora a direita. Fora da fotografia o shader fica transparente, deixando
-  // o hero de base aparecer sem a emenda de um segundo painel.
+  // GFX_RETRATO: preserves the vertical framing of the profile still and
+  // anchors it to the right. Outside the photograph the shader is transparent, letting
+  // the base hero show through without the seam of a second panel.
   "void main(){\n"
-  // O pipeline pode entregar JPEG/RGB ou PNG com alpha real. Nao tentamos
-  // adivinhar o fundo por luminancia: cabelo e roupa escuros tambem sao pixels
-  // validos e um chroma-key heuristico os apagaria. Sem matte, o fallback e a
-  // foto inteira com uma dissolucao de borda segura; com alpha, a silhueta
-  // fornecida pela origem permanece intacta.
-  // Zoom editorial: a referencia nao mostra o retrato inteiro; mostra a
-  // cabeca ocupando o hero e saindo pela borda direita. O recorte vertical
-  // amplia o rosto sem esticar a textura.
+  // The pipeline may deliver JPEG/RGB or PNG with real alpha. We do not try to
+  // guess the background by luminance: dark hair and clothes are also valid
+  // pixels and a heuristic chroma key would erase them. Without a matte, the
+  // fallback is the whole photo with a safe edge dissolve; with alpha, the
+  // silhouette supplied by the source stays intact.
+  // Editorial zoom: the reference does not show the whole portrait; it shows
+  // the head filling the hero and exiting through the right edge. The vertical
+  // crop enlarges the face without stretching the texture.
   "  float cropY=0.05;\n"
   "  float cropH=0.78;\n"
   "  float dispW=clamp((uTexAsp/uAspect)/cropH,0.46,0.90);\n"
@@ -629,9 +629,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  float inside=step(x0,vUv.x)*step(vUv.x,1.0);\n"
   "  vec4 pix=texture2D(uTex,clamp(uv,0.0,1.0));\n"
   "  vec3 c=pix.rgb;\n"
-  // Dissolve amplo nas quatro bordas: o retrato se mistura com o banner em
-  // vez de denunciar um retangulo cinza. O centro continua inteiro para o
-  // rosto manter detalhe e contraste.
+  // Wide dissolve on all four edges: the portrait blends into the banner
+  // instead of betraying a gray rectangle. The center stays intact so the
+  // face keeps detail and contrast.
   "  float left=smoothstep(0.0,0.28,localX);\n"
   "  float right=1.0-smoothstep(0.82,1.0,localX);\n"
   "  float top=smoothstep(0.0,0.12,vUv.y);\n"
@@ -641,8 +641,8 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor=vec4(c,uCor.a*mask);\n"
   "}\n",
 
-  // GFX_DISCO: preenchimento circular com antialias. Ao ficar atras do avatar
-  // produz um aro perfeito sem esconder pixels da imagem nem criar rebarbas.
+  // GFX_DISCO: circular fill with antialiasing. Sitting behind the avatar it
+  // produces a perfect ring without hiding image pixels or creating burrs.
   "void main(){\n"
   "  vec2 p=(vUv-0.5)*vec2(uAspect,1.0);\n"
   "  float m=clamp((0.5-length(p))*uAlt,0.0,1.0);\n"
@@ -660,11 +660,11 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor=vec4(c.rgb,c.a*uCor.a*edge);\n"
   "}\n",
 
-  // GFX_VEU_CARD — a rampa de cinco paradas do card de episodio, por pixel.
+  // GFX_VEU_CARD — the five-stop ramp of the episode card, per pixel.
   //
-  // Escrita como tres mix() encadeados em vez de um laco: GLSL ES 1.00 nao
-  // garante laco com limite variavel, e tres mix compilam para o mesmo punhado
-  // de instrucoes que o laco geraria.
+  // Written as three chained mix() calls instead of a loop: GLSL ES 1.00 does
+  // not guarantee loops with a variable bound, and three mix calls compile to
+  // the same handful of instructions the loop would generate.
   "void main(){\n"
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
@@ -684,12 +684,12 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(uCor.rgb, uCor.a * g * m);\n"
   "}\n",
 
-  // GFX_BRILHO_TOPO — realce claro no alto, rampa por pixel, cantos do card.
+  // GFX_BRILHO_TOPO — light highlight at the top, per-pixel ramp, card corners.
   //
-  // A rampa e o smoothstep AO QUADRADO, pelo mesmo motivo escrito em
-  // GFX_VEU_BAIXO: com a rampa linear o olho enxerga a segunda derivada e
-  // aparece uma emenda onde ela comeca — que e exatamente o "risco" que um
-  // retangulo chapado ja fazia, so que mais fraco.
+  // The ramp is the smoothstep SQUARED, for the same reason written in
+  // GFX_VEU_BAIXO: with a linear ramp the eye sees the second derivative and
+  // a seam shows up where it starts — which is exactly the "streak" that a
+  // flat rectangle already made, just weaker.
   "void main(){\n"
   "  float d = sdf(vUv, uRaio, uAspect);\n"
   "  float m = borda(d);\n"
@@ -698,7 +698,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(uCor.rgb, uCor.a * t * t * m);\n"
   "}\n",
 
-  // GFX_ARTE — a textura intacta, recortada pelos cantos. Ver a nota em gfx.h.
+  // GFX_ARTE — the texture intact, clipped by the corners. See the note in gfx.h.
   "void main(){\n"
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
@@ -706,9 +706,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(t.rgb, t.a * uCor.a * m);\n"
   "}\n",
 
-  // GFX_LUZ — a queda radial do GFX_SOMBRA, presa aos cantos do painel. A
-  // distancia e medida em fracao da ALTURA nos dois eixos (o x multiplica por
-  // uAspect), senao a luz sai oval num painel deitado.
+  // GFX_LUZ — the radial falloff of GFX_SOMBRA, attached to the panel corners.
+  // The distance is measured as a fraction of the HEIGHT on both axes (x is
+  // multiplied by uAspect), otherwise the light comes out oval on a wide panel.
   "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
   "#define GFX_LUZ_PREC highp\n"
   "#else\n"
@@ -718,19 +718,19 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
   "  GFX_LUZ_PREC vec2 p = (vUv - uPar) * vec2(uAspect, 1.0);\n"
-  // O falloff linear ao quadrado ainda mostrava um limite circular em TVs com
-  // pouca precisao de fragmento. Usar highp quando a GPU oferece evita que
-  // mediump arredonde as faixas de alfa; o easing cubico abre a penumbra e
-  // deixa o falloff no mesmo formato nas TVs GLES2 sem highp.
+  // The squared linear falloff still showed a circular boundary on TVs with
+  // low fragment precision. Using highp when the GPU offers it keeps mediump
+  // from rounding the alpha bands; the cubic easing opens up the penumbra and
+  // keeps the falloff the same shape on GLES2 TVs without highp.
   "  GFX_LUZ_PREC float t = clamp(1.0 - length(p) / max(uFoco, 0.001), 0.0, 1.0);\n"
   "  GFX_LUZ_PREC float suave = t * t * (3.0 - 2.0 * t);\n"
   "  gl_FragColor = nv_dither(uCor.rgb, suave * suave * uCor.a * m);\n"
   "}\n",
 
-  // GFX_SINO — contorno de sino pequeno e resolvido no fragmento. E usado
-  // pelo toast porque uma textura nova poderia ainda estar no fio de decode
-  // quando o aviso entra; um glifo nativo precisa estar presente no primeiro
-  // frame e continua limpo quando a TV reduz a escala.
+  // GFX_SINO — small bell outline resolved in the fragment shader. It is used
+  // by the toast because a new texture might still be on the decode thread
+  // when the notice enters; a native glyph has to be present on the first
+  // frame and stays clean when the TV scales down.
   "void main(){\n"
   "  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);\n"
   "  float dome = length((p - vec2(0.0, 0.035)) / vec2(0.275, 0.285)) - 1.0;\n"
@@ -746,12 +746,12 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_ESQUELETO — o card CARREGANDO: a superficie #2C2C2C com uma faixa
-  // clara que atravessa a TELA (nao cada card por si). uPar.x = onde a onda
-  // esta, em fracao da largura da tela; uPar.y = x do card, na mesma fracao;
-  // uFoco = largura do card, idem. Assim os cards de uma fileira acendem em
-  // sequencia, como uma so luz passando, e a conta e a mesma do GFX_COR mais
-  // um exp — nenhum desenho a mais.
+  // GFX_ESQUELETO — the LOADING card: the #2C2C2C surface with a light band
+  // that crosses the SCREEN (not each card on its own). uPar.x = where the wave
+  // is, as a fraction of the screen width; uPar.y = x of the card, same
+  // fraction; uFoco = width of the card, likewise. This way the cards in a row
+  // light up in sequence, like a single light passing by, and the math is the
+  // same as GFX_COR plus one exp — no extra drawing.
   "void main(){\n"
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
@@ -760,8 +760,8 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb + b * 0.05, uCor.a * m);\n"
   "}\n",
 
-  // GFX_LINHA — distancia ao segmento; nucleo liso e halo quadratico. Tudo em
-  // unidades da altura do retangulo, que e a unica escala que o shader tem.
+  // GFX_LINHA — distance to the segment; smooth core and quadratic halo. All in
+  // units of the rectangle's height, which is the only scale the shader has.
   "void main(){\n"
   "  vec2 p = vUv * vec2(uAspect, 1.0);\n"
   "  float g = uRaio;\n"
@@ -777,8 +777,8 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(uCor.rgb, uCor.a * m);\n"
   "}\n",
 
-  // GFX_CEU — hash de celula sem seno (o seno de numero grande em mediump vira
-  // listra na Mali); highp so onde existe.
+  // GFX_CEU — cell hash without sine (the sine of a large number in mediump
+  // turns into stripes on Mali); highp only where it exists.
   "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
   "float h12(vec2 c){\n"
   "  vec3 p3 = fract(vec3(c.xyx) * 0.1031);\n"
@@ -797,7 +797,7 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  float tw = 0.62 + 0.38 * sin(uFoco * (0.6 + 1.8 * h2) + h * 40.0);\n"
   "  float s = step(0.972, h) * (1.0 - smoothstep(0.02, 0.07 + 0.10 * h2 * h2, d)) * tw * (0.35 + 0.65 * h2);\n"
   "  float s2 = step(0.996, h) * (1.0 - smoothstep(0.0, 0.40, d)) * 0.20;\n"
-  // A coluna de leitura (direita) fica com metade das estrelas.
+  // The reading column (right) gets half the stars.
   "  s *= 1.0 - 0.55 * smoothstep(0.68, 0.72, vUv.x);\n"
   "  float n1 = 1.0 - smoothstep(0.0, 0.95, length((q - vec2(uAspect * 0.36, 0.50)) * vec2(0.62, 1.0)));\n"
   "  float n2 = 1.0 - smoothstep(0.0, 0.70, length((q - vec2(uAspect * 0.80, 0.18)) * vec2(0.80, 1.0)));\n"
@@ -805,12 +805,13 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(base + vec3(0.82, 0.86, 1.0) * (s + s2), 1.0);\n"
   "}\n",
 
-  // GFX_COR_GRAD — o GFX_COR com as tres paradas do degrade no lugar da cor.
-  // A direcao e quase horizontal (78/22): num botao deitado o degrade inteiro
-  // cabe no que o olho ve, e a sombra fica no canto de baixo a direita, onde a
-  // luz de uma superficie iluminada de cima-esquerda cairia. O deslocamento
-  // lento (uTempo) e a luz passeando pelo material, ~9 s por volta; o brilho
-  // de 6% no topo e o que faz a superficie ler como material e nao como tinta.
+  // GFX_COR_GRAD — GFX_COR with the three gradient stops in place of the color.
+  // The direction is almost horizontal (78/22): on a wide button the whole
+  // gradient fits in what the eye sees, and the shadow sits in the bottom-right
+  // corner, where the light of a surface lit from the top-left would fall. The
+  // slow shift (uTempo) is the light wandering across the material, ~9 s per
+  // lap; the 6% highlight at the top is what makes the surface read as a
+  // material and not as paint.
   "vec3 grad3(float t){\n"
   "  t = clamp(t, 0.0, 1.0);\n"
   "  return t < 0.5 ? mix(uGrad0, uGrad1, t * 2.0) : mix(uGrad1, uGrad2, t * 2.0 - 1.0);\n"
@@ -823,9 +824,9 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = nv_dither(c, uCor.a * m);\n"
   "}\n",
 
-  // GFX_ANEL_GRAD — o anel do GFX_ANEL com o degrade GIRANDO em volta dele:
-  // a parada clara anda pelo contorno (uma volta a cada ~7 s). E o anel de
-  // foco "vivo"; parado com animacoes reduzidas.
+  // GFX_ANEL_GRAD — the GFX_ANEL ring with the gradient ROTATING around it:
+  // the light stop travels along the outline (one lap every ~7 s). It is the
+  // "living" focus ring; static with reduced animations.
   "vec3 grad3(float t){\n"
   "  t = clamp(t, 0.0, 1.0);\n"
   "  return t < 0.5 ? mix(uGrad0, uGrad1, t * 2.0) : mix(uGrad1, uGrad2, t * 2.0 - 1.0);\n"
@@ -845,18 +846,20 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "  gl_FragColor = vec4(grad3(g), uCor.a * m);\n"
   "}\n",
 
-  // GFX_AMBIENTE — quatro luzes de regiao, grandes e macias, respirando.
+  // GFX_AMBIENTE — four region lights, large and soft, breathing.
   //
-  // Os centros ficam FORA da tela (a luz entra pelas bordas, como a de uma
-  // parede atras da TV) e oscilam alguns por cento em periodos diferentes, e a
-  // intensidade de cada uma tambem: nunca duas batem juntas, entao a tela nao
-  // "pulsa", ela respira. A cor e a media PONDERADA das luzes e o alfa a soma
-  // delas, no maximo 0,5 — a luz tinge, nao pinta.
+  // The centers sit OUTSIDE the screen (the light enters from the edges, like
+  // that of a wall behind the TV) and oscillate a few percent at different
+  // periods, and so does each one's intensity: no two ever peak together, so
+  // the screen does not "pulse", it breathes. The color is the WEIGHTED
+  // average of the lights and the alpha is their sum, at most 0.5 — the light
+  // tints, it does not paint.
   //
-  // DITHER: o nv_dither do cabecalho. O daqui somava n/255 na cor E no alfa
-  // sem dividir pelo alfa, e com o alfa em no maximo 0,5 o pixel final andava
-  // um quarto de degrau — pouco para desfazer a faixa que a C9 mostrava.
-  // highp onde existe: a soma das quatro luzes e larga e lenta.
+  // DITHER: the nv_dither from the header. The one here added n/255 to the
+  // color AND the alpha without dividing by the alpha, and with alpha at most
+  // 0.5 the final pixel moved a quarter of a step — too little to undo the
+  // banding the C9 showed. highp where it exists: the sum of the four lights
+  // is wide and slow.
   "\n#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#endif\n#endif\n"
   "float luz(vec2 q, vec2 c, float r){\n"
   "  float k = 1.0 - smoothstep(0.0, r, length(q - c));\n"
@@ -876,27 +879,27 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   "}\n",
 };
 
-// Cada corpo declara o que usa; montar so o necessario mantem o shader enxuto.
+// Each body declares what it uses; assembling only what is needed keeps the shader lean.
 static const struct { int sdf, cover; } PRECISA[GFX_NMODOS] = {
   {1,1}, {1,0}, {1,0}, {0,1}, {1,0}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0},
   {0,1}, {0,1},
   {1,0},   /* GFX_ANEL */
-  {0,0},   /* GFX_OLHO    — SDF proprio, nao o do retangulo */
+  {0,0},   /* GFX_OLHO    — own SDF, not the rectangle's */
   {0,0},   /* GFX_FONTES  — idem */
-  {0,0},   /* GFX_MARCA   — so o alpha da textura: sem SDF, sem cover */
+  {0,0},   /* GFX_MARCA   — only the texture alpha: no SDF, no cover */
   {0,0},   /* GFX_VEU_BAIXO — degrade vertical puro */
   {0,0},   /* GFX_SOCIAL */
   {0,1},   /* GFX_AVATAR */
   {0,0},   /* GFX_RETRATO */
   {0,0},   /* GFX_DISCO */
   {0,0},   /* GFX_EDITORIAL */
-  {1,0},   /* GFX_VEU_CARD — precisa do SDF: o veu segue os cantos do card */
-  {1,0},   /* GFX_BRILHO_TOPO — idem, e pelo mesmo motivo */
-  {1,0},   /* GFX_ARTE — SDF para os cantos; sem cover, a arte nao e recortada */
-  {1,0},   /* GFX_LUZ — SDF para os cantos do painel */
-  {0,0},   /* GFX_SINO — glifo vetorial, sem textura nem SDF de retangulo */
-  {1,0}    /* GFX_ESQUELETO — SDF para os cantos do card */,
-  {0,0},   /* GFX_LINHA — distancia ao segmento, sem SDF de retangulo */
+  {1,0},   /* GFX_VEU_CARD — needs the SDF: the veil follows the card corners */
+  {1,0},   /* GFX_BRILHO_TOPO — same, and for the same reason */
+  {1,0},   /* GFX_ARTE — SDF for the corners; without cover, the art is not cropped */
+  {1,0},   /* GFX_LUZ — SDF for the panel corners */
+  {0,0},   /* GFX_SINO — vector glyph, no texture and no rectangle SDF */
+  {1,0}    /* GFX_ESQUELETO — SDF for the card corners */,
+  {0,0},   /* GFX_LINHA — distance to the segment, no rectangle SDF */
   {0,0},   /* GFX_CEU — procedural, sem textura */
   {1,0},   /* GFX_COR_GRAD — SDF do GFX_COR */
   {1,0},   /* GFX_ANEL_GRAD — SDF do GFX_ANEL */
@@ -953,7 +956,7 @@ int gfx_iniciar(void) {
     progs[m].alt    = glGetUniformLocation(p, "uAlt");
     progs[m].margem = glGetUniformLocation(p, "uMargem");
     progs[m].altAtual = -1.0f;
-    progs[m].margemAtual = 0.0f;   // o default de um uniform recem-linkado e 0
+    progs[m].margemAtual = 0.0f;   // the default of a freshly linked uniform is 0
     glUseProgram(p);
     glUniform2f(progs[m].tela, NV_TELA_W, NV_TELA_H);
     glUniform1i(progs[m].tex, 0);
@@ -961,19 +964,20 @@ int gfx_iniciar(void) {
   glUseProgram(progs[GFX_CARD].prog);
   progAtual = GFX_CARD;
 
-  // O quad vai num BUFFER, nao num ponteiro para memoria do processo.
+  // The quad goes in a BUFFER, not a pointer to process memory.
   //
-  // GLES2 e o GL de desktop aceitam array do cliente em glVertexAttribPointer,
-  // e por isso isto funcionou na TV LG e no Mac durante todo o projeto. O
-  // WebGL NAO aceita: o alvo Tizen roda dentro do Chromium, que recusa cada
-  // desenho com "INVALID_OPERATION: drawArrays: no buffer is bound to enabled
-  // attribute" — em WARNING, sem parar nada. O app subia, media quadro, escrevia
-  // telemetria, e a tela ficava PRETA. Foi o primeiro defeito do port.
+  // GLES2 and desktop GL accept a client-side array in glVertexAttribPointer,
+  // and that is why this worked on the LG TV and on the Mac throughout the
+  // project. WebGL does NOT: the Tizen target runs inside Chromium, which
+  // rejects every draw with "INVALID_OPERATION: drawArrays: no buffer is bound
+  // to enabled attribute" — as a WARNING, stopping nothing. The app came up,
+  // measured a frame, wrote telemetry, and the screen was BLACK. It was the
+  // port's first defect.
   //
-  // O buffer e unico e fica ligado para sempre: todo desenho do app e este
-  // mesmo quad de 4 vertices, deformado pelo uniform uRect no vertex shader.
-  // Nenhum outro ponto do codigo liga GL_ARRAY_BUFFER, entao nao ha o que
-  // restaurar por quadro.
+  // The buffer is single and stays bound forever: every draw in the app is
+  // this same 4-vertex quad, deformed by the uRect uniform in the vertex
+  // shader. No other place in the code binds GL_ARRAY_BUFFER, so there is
+  // nothing to restore per frame.
   {
     static const GLfloat quad[] = { 0,0, 1,0, 0,1, 1,1 };
     GLuint vbo = 0;
@@ -984,15 +988,15 @@ int gfx_iniciar(void) {
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
   }
   glEnable(GL_BLEND);
-  // Blend SEPARADO para cor e alpha, e o GL_ONE do alpha nao e detalhe.
+  // SEPARATE blend for color and alpha, and the alpha's GL_ONE is no detail.
   //
-  // Com GL_SRC_ALPHA nos dois canais, cada desenho translucido computa
-  // dst.a = a*a + dst.a*(1-a) — ou seja, ele FURA a propria superficie. Um veu
-  // a 40% derruba o alpha do destino de 1.0 para 0.76. Na TV o compositor
-  // mistura a janela com o que esta atras dela usando esse alpha, entao o
-  // buraco aparece como uma mancha escura; numa captura por glReadPixels ele e
-  // invisivel, porque a captura le a cor e nao a composicao. Isso vale para
-  // TODOS os veus e fades do app, nao so para a tela de video.
+  // With GL_SRC_ALPHA on both channels, each translucent draw computes
+  // dst.a = a*a + dst.a*(1-a) — that is, it PUNCHES A HOLE in its own surface.
+  // A 40% veil drops the destination alpha from 1.0 to 0.76. On the TV the
+  // compositor mixes the window with whatever is behind it using that alpha,
+  // so the hole shows up as a dark smudge; in a glReadPixels capture it is
+  // invisible, because the capture reads the color and not the composition.
+  // This applies to ALL the app's veils and fades, not just the video screen.
   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   return 1;
 }
@@ -1005,32 +1009,32 @@ void gfx_encerrar(void) {
   progAtual = -1;
 }
 
-// Ultima textura vista no bind. O driver ate ignora rebind do mesmo nome, mas
-// so depois de pagar a entrada na chamada — e num quadro cheio de texto a
-// MESMA textura de glifo e desenhada varias vezes seguida.
+// Last texture seen at bind. The driver even ignores a rebind of the same
+// name, but only after paying for the call entry — and in a frame full of
+// text the SAME glyph texture is drawn several times in a row.
 static GLuint texAtual = 0;
 
-// Chamar quando uma textura e destruida (o nome pode ser reutilizado por
-// glGenTextures) ou quando alguem deu glBindTexture por fora do gfx_rect
-// (upload de arte, raster de glifo) — nos dois casos o cache mentiria.
-// tex = 0 significa "esqueca tudo": e o que os uploads usam.
+// Call when a texture is destroyed (the name may be reused by
+// glGenTextures) or when someone called glBindTexture outside gfx_rect
+// (art upload, glyph raster) — in both cases the cache would lie.
+// tex = 0 means "forget everything": it is what the uploads use.
 static void desfEsquecerFonte(GLuint tex);
 void gfx_tex_esquecer(GLuint tex) {
   if (tex == 0 || texAtual == tex) texAtual = 0;
-  // Textura de arte que vai ser destruida: a copia desfocada dela deixa de
-  // valer, porque o nome pode voltar de glGenTextures com OUTRA imagem.
+  // Art texture about to be destroyed: its blurred copy stops being valid,
+  // because the name may come back from glGenTextures with ANOTHER image.
   if (tex) desfEsquecerFonte(tex);
 }
 
 int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_outros = 0;
 double gfx_ms_rect = 0.0, gfx_ms_outros = 0.0;
-// PREENCHIMENTO SUBMETIDO no quadro, em telas cheias (1920x1080 = 1,0).
-// Nesta Mali o custo e de fragmento, nao de chamada: a nota no topo deste
-// arquivo diz que DUAS camadas de tela cheia derrubavam o quadro para ~40fps.
-// Sem contar a area, "quantas camadas cheias tem esta tela" e chute — com o
-// contador e uma medida por quadro.
+// FILL SUBMITTED in the frame, in full screens (1920x1080 = 1.0).
+// On this Mali the cost is per fragment, not per call: the note at the top of
+// this file says TWO full-screen layers dropped the frame to ~40fps.
+// Without counting the area, "how many full layers does this screen have" is
+// a guess — with the counter it is a per-frame measurement.
 double gfx_fill = 0.0;
-int    gfx_n_cheio = 0;   // desenhos que cobrem >= 50% da tela
+int    gfx_n_cheio = 0;   // draws covering >= 50% of the screen
 static double gfxFreqMs = 0.0;
 static int desfGeradosQuadro = 0;   // ver gfx_desfocado
 void gfx_novo_quadro(void) {
@@ -1039,10 +1043,10 @@ void gfx_novo_quadro(void) {
   gfx_fill = 0.0; gfx_n_cheio = 0;
   desfGeradosQuadro = 0;
 }
-// Relogio dos pontos de GL que NAO sao gfx_rect: recorte, FBO do snapshot e as
-// tres passadas do desfoque. Numa GPU de ladrilhos trocar de alvo de render no
-// meio do quadro forca descarga do ladrilho — e o suspeito natural para o custo
-// de CPU que sobra dentro de app_desenhar depois de descontar gfx_rect e texto.
+// Clock for the GL points that are NOT gfx_rect: scissor, snapshot FBO and the
+// three blur passes. On a tile-based GPU switching render target in the
+// middle of the frame forces a tile flush — and it is the natural suspect for
+// the CPU cost left inside app_desenhar after discounting gfx_rect and text.
 #define GFX_OUTRO_INI() \
   if (gfxFreqMs == 0.0) gfxFreqMs = 1000.0 / (double)SDL_GetPerformanceFrequency(); \
   Uint64 tO_ = SDL_GetPerformanceCounter()
@@ -1054,12 +1058,13 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
               float parx, float pary, float raio,
               float cr, float cg, float cb, float ca) {
   if ((int)modo < 0 || (int)modo >= GFX_NMODOS) return;
-  // A COR DO DESTAQUE E A ASSINATURA. Com o degrade ligado, todo retangulo ou
-  // anel pintado EXATAMENTE com o destaque vivo (os tres floats que
-  // ajustes_acento devolveu, sem conta no meio) e superficie de destaque, e
-  // vira degrade aqui. Quem escurece ou mistura o destaque (ar*0.8) nao casa e
-  // segue chapado, que e o certo: aquilo ja e outra cor. Tres comparacoes por
-  // retangulo, e so com o degrade ligado.
+  // THE HIGHLIGHT COLOR IS THE SIGNATURE. With the gradient on, every rectangle
+  // or ring painted EXACTLY with the live highlight (the three floats that
+  // ajustes_acento returned, with no math in between) is a highlight surface,
+  // and becomes a gradient here. Whoever darkens or mixes the highlight
+  // (ar*0.8) does not match and stays flat, which is right: that is already
+  // another color. Three comparisons per rectangle, and only with the
+  // gradient on.
   if (nv_grad_ativo && (modo == GFX_COR || modo == GFX_ANEL) &&
       cr == nv_acento_viva[0] && cg == nv_acento_viva[1] && cb == nv_acento_viva[2])
     modo = modo == GFX_COR ? GFX_COR_GRAD : GFX_ANEL_GRAD;
@@ -1074,10 +1079,11 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
     if (area >= 0.5f) gfx_n_cheio++; }
   Programa *P = &progs[modo];
   if (progAtual != (int)modo) { glUseProgram(P->prog); progAtual = (int)modo; gfx_n_prog++; }
-  // Uniform que o shader do modo nao declara volta como -1 do link; passar -1
-  // ao glUniform e no-op valido mas ainda paga a travessia da chamada GL. Num
-  // quadro tipico da home sao centenas de gfx_rect, a maioria em modos que nao
-  // usam foco/parallax/texAsp, entao o teste barato aqui poupa a chamada cara.
+  // A uniform that the mode's shader does not declare comes back as -1 from the
+  // link; passing -1 to glUniform is a valid no-op but still pays the GL call
+  // traversal. In a typical home frame there are hundreds of gfx_rect, most in
+  // modes that do not use focus/parallax/texAsp, so the cheap test here spares
+  // the expensive call.
   glUniform4f(P->rect, r.x, r.y, r.w, r.h);
   if (P->foco >= 0)   glUniform1f(P->foco, foco);
   if (P->par >= 0)    glUniform2f(P->par, parx, pary);
@@ -1087,10 +1093,10 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
   if (P->forcarCover >= 0) glUniform1f(P->forcarCover, gfx_card_forcar_cover_atual);
   if (P->borda >= 0)  glUniform1f(P->borda, gfx_borda_foco_atual);
   if (P->varre >= 0)  glUniform1f(P->varre, gfx_varre_atual);
-  // So os tres modos de rampa declaram uFundo: e uma chamada por destaque ou
-  // fundo de detalhe desenhado, nao por retangulo.
+  // Only the three ramp modes declare uFundo: it is one call per highlight or
+  // detail background drawn, not per rectangle.
   if (P->fundo >= 0)  glUniform3f(P->fundo, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B);
-  // Cor viva: so os modos que declaram (degrade, luz, rampas) pagam a chamada.
+  // Live color: only the modes that declare it (gradient, light, ramps) pay for the call.
   if (P->grad0 >= 0) {
     glUniform3fv(P->grad0, 1, nv_grad_viva[0]);
     glUniform3fv(P->grad1, 1, nv_grad_viva[1]);
@@ -1104,15 +1110,15 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
     glUniform3fv(P->reg3, 1, nv_ambiente_viva[3]);
   }
   if (P->vaza >= 0)   glUniform1f(P->vaza, nv_ambiente_forca > 0.001f ? 1.0f : 0.0f);
-  // Altura em pixels do ALVO (o layout e 1920x1080; em retina ou num snapshot
-  // o alvo tem outro tamanho): a rampa de borda do SDF mede 1 px dele.
+  // Height in pixels of the TARGET (the layout is 1920x1080; on retina or in a
+  // snapshot the target has another size): the SDF edge ramp measures 1 px of it.
   //
-  // RETANGULO DE CANTO VIVO (raio 0) FICA COMO ERA: borda no pixel, sem
-  // margem nem rampa (uAlt enorme = degrau). Fio de 1 px, ponteiro de
-  // relogio e divisoria caem em posicao fracionaria; com a rampa eles viram
-  // duas linhas a meia forca — borrados. So a curva precisa de antialias.
-  // Os dois valores ficam em cache por programa: fileira de cartoes iguais
-  // nao repete a chamada.
+  // SHARP-CORNER RECTANGLE (radius 0) STAYS AS IT WAS: edge on the pixel, no
+  // margin or ramp (huge uAlt = step). A 1 px line, clock hand and divider
+  // fall on fractional positions; with the ramp they become two half-strength
+  // lines — blurry. Only the curve needs antialiasing.
+  // The two values are cached per program: a row of identical cards does not
+  // repeat the call.
   { float alt = r.h * (float)telaH / NV_TELA_H, mg = 0.0f;
     if (PRECISA[modo].sdf) {
       if (raio > 0.0f) mg = 1.0f; else alt = 8192.0f;
@@ -1135,20 +1141,21 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
 void gfx_cor(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
   gfx_rect(r, 0, GFX_COR, 0, 0, 0, raio, cr, cg, cb, ca);
 }
-// A LUZ DA "DINAMICA IMERSIVA" E ASSADA NUM QUADRO PEQUENO. MEDIDO na C9 do
-// dono em 26/09/2026: com o tema ligado a home parada caia para 34 fps, pior
-// quadro 50 ms — o GFX_AMBIENTE rodava quatro smoothstep, um hash e highp em
-// CADA um dos 2 milhoes de pixels, todo quadro, duas vezes quando o detalhe
-// estava por cima. A luz e enorme e macia: 320x180 guarda tudo o que ela tem,
-// e o bilinear da ampliacao e o proprio desfoque. O quadro pequeno e
-// redesenhado so quando algo muda — cores, forca, o fundo tingido — ou a cada
-// 1/12 s pela respiracao, que e lenta (periodos de dezenas de segundos). O
-// custo por quadro vira um quad com UMA leitura de textura.
+// THE "IMMERSIVE DYNAMICS" LIGHT IS BAKED INTO A SMALL FRAME. MEASURED on the
+// owner's C9 on 26/09/2026: with the theme on, the idle home dropped to 34 fps,
+// worst frame 50 ms — GFX_AMBIENTE ran four smoothsteps, a hash and highp on
+// EACH of the 2 million pixels, every frame, twice when the detail was on top.
+// The light is huge and soft: 320x180 holds everything it has, and the
+// bilinear of the upscale is the blur itself. The small frame is redrawn only
+// when something changes — colors, strength, the tinted background — or every
+// 1/12 s for the breathing, which is slow (periods of tens of seconds). The
+// per-frame cost becomes one quad with ONE texture read.
 //
-// O assado ja inclui o FUNDO por baixo (clear na cor de NV_COR_FUNDO) e sai
-// OPACO: nos dois chamadores a luz entra logo acima de um fundo liso dessa
-// mesma cor (o clear de main.c; o gfx_cor do detalhe com o mesmo alfa), entao
-// pintar fundo+luz com o alfa do chamador da o mesmo resultado.
+// The bake already includes the BACKGROUND underneath (clear to the
+// NV_COR_FUNDO color) and comes out OPAQUE: in both callers the light enters
+// right above a flat background of that same color (the clear in main.c; the
+// detail's gfx_cor with the same alpha), so painting background+light with the
+// caller's alpha gives the same result.
 #define AMB_W 320
 #define AMB_H 180
 static GLuint ambFbo, ambTex;
@@ -1166,7 +1173,7 @@ static int ambPreparar(void) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
+  gfx_tex_esquecer(0);  // the bind above was outside gfx_rect
   glGenFramebuffers(1, &ambFbo);
   glBindFramebuffer(GL_FRAMEBUFFER, ambFbo);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ambTex, 0);
@@ -1221,20 +1228,22 @@ void gfx_ambiente(float alfa) {
   float a = nv_ambiente_forca * alfa;
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   if (a <= 0.003f) return;
-  // Dentro de um snapshot (outro FBO ativo) ou sem FBO: o caminho antigo.
+  // Inside a snapshot (another FBO active) or without FBO: the old path.
   if (snapAtivo || !ambPreparar() || ambChave[0] < 0.0f) {
     gfx_rect(tela, 0, GFX_AMBIENTE, 0, 0, 0, 0, 1, 1, 1, a);
     return;
   }
-  // O assado mora em gfx_ambiente_preparar, ANTES do clear da tela: trocar de
-  // alvo com a tela ja limpa obriga a GPU de ladrilhos a gravar e reler a tela.
-  // (Medido na C9: nao era isso que custava — era a mistura, abaixo — mas o
-  // lugar certo de trocar de alvo continua sendo antes do clear.)
+  // The bake lives in gfx_ambiente_preparar, BEFORE the screen clear: switching
+  // target with the screen already cleared forces the tile-based GPU to write
+  // and re-read the screen.
+  // (Measured on the C9: that was not what cost — it was the blending, below —
+  // but the right place to switch target is still before the clear.)
   gfx_tex_aspect_atual = 0.0f;
-  // OPACO SEM MISTURA quando o chamador e o clear de main.c (alfa 1): o assado
-  // ja traz o fundo por baixo, entao ele SUBSTITUI o clear e a GPU nao precisa
-  // ler a tela para misturar. MEDIDO na C9: o mesmo quad com mistura custava o
-  // bastante para a home parada cair de 60 para 48 fps.
+  // OPAQUE WITHOUT BLENDING when the caller is the clear in main.c (alpha 1):
+  // the bake already carries the background underneath, so it REPLACES the
+  // clear and the GPU does not need to read the screen to blend. MEASURED on
+  // the C9: the same quad with blending cost enough to drop the idle home
+  // from 60 to 48 fps.
   if (alfa >= 0.999f && gfx_opacidade_grupo >= 0.999f) {
     glDisable(GL_BLEND);
     gfx_rect(tela, ambTex, GFX_SNAP, 0, 0.0f, 1.0f, 0.0f, 0, 0, 0, 1.0f);
@@ -1258,10 +1267,11 @@ void gfx_anel_progresso(GfxRect r, float esp, float progresso,
   gfx_rect(r, 0, GFX_ANEL, 0, esp / r.h, -progresso,
            0.5f, cr, cg, cb, ca);
 }
-// CONCENTRICO: o rect cresce g = folga + esp de cada lado e o raio em pixels
-// cresce o MESMO g. Com o raio normalizado copiado da peca (o erro comum), o
-// canto do anel fica mais fechado que o da peca e o vao entre os dois engorda
-// na diagonal — ou afina, quando a peca e mais redonda que o anel.
+// CONCENTRIC: the rect grows by g = gap + thickness on each side and the
+// radius in pixels grows by the SAME g. With the normalized radius copied from
+// the piece (the common mistake), the ring's corner ends up tighter than the
+// piece's and the gap between the two fattens along the diagonal — or thins,
+// when the piece is rounder than the ring.
 void gfx_anel_fora(GfxRect peca, float raio, float folga, float esp,
                    float cr, float cg, float cb, float ca) {
   float g = folga + esp;
@@ -1289,8 +1299,9 @@ void gfx_cartao_foco_vidro(GfxRect r, float raio, float foco, float alfa,
     gfx_rect(halo, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f,
              cr, cg, cb, 0.44f * f * alfa);
   }
-  // O fundo deixa transparecer o painel de tras; duas passadas leves criam a
-  // lavagem de cor e a reflexao larga de vidro sem contorno nem degraus.
+  // The background lets the panel behind it show through; two light passes
+  // create the color wash and the wide glass reflection without outline or
+  // steps.
   gfx_cor(r, raio, baseR, baseG, baseB, alfa * (0.93f - 0.08f * f));
   if (f > 0.001f) {
     gfx_rect(r, 0, GFX_VEU_CARD, 0, 0, 0, raio,
@@ -1304,13 +1315,13 @@ void gfx_luz_canto(GfxRect r, float raio, float cx, float cy, float alcance,
   if (r.w <= 0.0f || r.h <= 0.0f || ca <= 0.001f) return;
   gfx_rect(r, 0, GFX_LUZ, alcance / r.h, cx / r.w, cy / r.h, raio, cr, cg, cb, ca);
 }
-// Buraco transparente por onde o plano de video do aparelho aparece.
+// Transparent hole through which the device's video plane shows.
 //
-// Precisa ser com o blend DESLIGADO. Com blend ligado, escrever alpha 0 apenas
-// mistura com o que ja esta no destino e o alpha final continua 1 — a
-// superficie segue opaca e o video permanece invisivel, sem nenhum erro. E o
-// alpha aqui e o canal de composicao da janela, entao isto so tem efeito com
-// SDL_GL_ALPHA_SIZE 8 pedido antes de criar a janela.
+// It must be with blend OFF. With blend on, writing alpha 0 merely mixes with
+// what is already in the destination and the final alpha stays 1 — the
+// surface remains opaque and the video stays invisible, with no error at all.
+// And the alpha here is the window's compositing channel, so this only has
+// effect with SDL_GL_ALPHA_SIZE 8 requested before creating the window.
 void gfx_furo(GfxRect r) {
   gfx_furo_raio(r, 0.0f);
 }
@@ -1322,11 +1333,12 @@ void gfx_furo_raio(GfxRect r, float raio) {
 }
 
 void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
-  // Com animacoes reduzidas, a superficie parada: e o mesmo "carregando" sem
-  // nada passando por cima.
+  // With reduced animations, the static surface: it is the same "loading" with
+  // nothing passing over it.
   if (anim_politica_reduzida) { gfx_cor(r, raio, cr, cg, cb, ca); return; }
-  // Ciclo de 1,8 s: 1,35 s atravessando (de -0,25 a 1,35 da tela) e o resto
-  // com a onda fora, para a tela respirar entre uma passada e outra.
+  // 1.8 s cycle: 1.35 s crossing (from -0.25 to 1.35 of the screen) and the rest
+  // with the wave offscreen, so the screen breathes between one pass and the
+  // next.
   Uint32 ms = SDL_GetTicks() % 1800u;
   float onda = -0.25f + 1.60f * ((float)ms / 1350.0f);
   gfx_rect(r, 0, GFX_ESQUELETO, r.w / NV_TELA_W, onda, r.x / NV_TELA_W, raio,
@@ -1346,7 +1358,7 @@ int gfx_snap_iniciar(int w, int h) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
+  gfx_tex_esquecer(0);  // the bind above was outside gfx_rect
   glGenFramebuffers(1, &snapFbo);
   glBindFramebuffer(GL_FRAMEBUFFER, snapFbo);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, snapTex, 0);
@@ -1373,8 +1385,8 @@ void gfx_snap_comecar(void) {
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &snapFboAnt);
   glGetIntegerv(GL_VIEWPORT, snapVpAnt);
   glBindFramebuffer(GL_FRAMEBUFFER, snapFbo);
-  // uTela continua em coordenadas de tela cheia: o viewport menor faz a
-  // reducao sozinho, e nenhum codigo de layout precisa saber que existe FBO.
+  // uTela stays in full-screen coordinates: the smaller viewport does the
+  // downscale by itself, and no layout code needs to know an FBO exists.
   glViewport(0, 0, snapW, snapH);
   GFX_OUTRO_FIM();
 }
@@ -1413,15 +1425,15 @@ void gfx_icone(GfxRect r, const char *nome, float cr, float cg, float cb, float 
   char cam[600];
   GLuint t;
   if (!nome || !nome[0] || !dirIcones[0]) return;
-  // Caminho ABSOLUTO: o diretorio de trabalho do app nao e a pasta da arte, e
-  // com caminho relativo o IMG_Load falha em silencio e o icone some sem erro.
-  // Mesma armadilha ja documentada em extras_caminho_marca.
+  // ABSOLUTE path: the app's working directory is not the art folder, and
+  // with a relative path IMG_Load fails silently and the icon disappears with
+  // no error. Same trap already documented in extras_caminho_marca.
   snprintf(cam, sizeof cam, "%s/%s.png", dirIcones, nome);
-  // Pede pela largura de desenho: um icone de 38px nao precisa dos 128 do
-  // arquivo, e o teto por uso e o que mantem o cache fora do vermelho.
+  // Ask by the drawing width: a 38px icon does not need the file's 128, and the
+  // per-use ceiling is what keeps the cache out of the red.
   t = tex_obter_larg(cam, r.w);
   if (!t) return;
-  gfx_tex_aspect_atual = 0.0f;   // o arquivo ja e quadrado
+  gfx_tex_aspect_atual = 0.0f;   // the file is already square
   gfx_rect(r, t, GFX_MARCA, 0, 0, 0, 0.0f, cr, cg, cb, ca);
 }
 
@@ -1429,14 +1441,14 @@ void gfx_recorte(float x, float y, float w, float h) {
   GFX_OUTRO_INI();
   if (w <= 0.0f || h <= 0.0f) { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0);
                                 GFX_OUTRO_FIM(); return; }
-  // Duas conversoes acontecem aqui, e em nenhum outro lugar do app:
+  // Two conversions happen here, and nowhere else in the app:
   //
-  // 1. glScissor conta do canto INFERIOR esquerdo; o resto trabalha com y
-  //    crescendo para baixo.
-  // 2. glScissor fala em PIXEIS DO BUFFER, nao nas coordenadas de layout. Em
-  //    tela retina o buffer tem o dobro do tamanho, e sem a escala o recorte
-  //    cobria um quarto da area pedida — o menu lateral perdia os dois
-  //    primeiros itens e os rotulos saiam cortados no meio da palavra.
+  // 1. glScissor counts from the BOTTOM-left corner; the rest works with y
+  //    growing downward.
+  // 2. glScissor speaks in BUFFER PIXELS, not layout coordinates. On a retina
+  //    screen the buffer is twice the size, and without the scale the clip
+  //    covered a quarter of the requested area — the side menu lost its first
+  //    two items and the labels came out cut in the middle of the word.
   float ex = (float)telaW / NV_TELA_W, ey = (float)telaH / NV_TELA_H;
   int yy = (int)((NV_TELA_H - (y + h)) * ey);
   glEnable(GL_SCISSOR_TEST);
@@ -1453,7 +1465,7 @@ static int criaAlvo(int i, int w, int h) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
+  gfx_tex_esquecer(0);  // the bind above was outside gfx_rect
   glGenFramebuffers(1, &borFbo[i]);
   glBindFramebuffer(GL_FRAMEBUFFER, borFbo[i]);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, borTex[i], 0);
@@ -1464,7 +1476,7 @@ static int criaAlvo(int i, int w, int h) {
 
 int gfx_borrao_iniciar(int w, int h) {
   borW = w; borH = h;
-  // 0/1 = detalhe, 2/3 = home, 4/5 = fundo dos modais de Ajustes.
+  // 0/1 = detail, 2/3 = home, 4/5 = background of the Settings modals.
   if (!criaAlvo(0, w, h) || !criaAlvo(1, w, h) ||
       !criaAlvo(2, w, h) || !criaAlvo(3, w, h) ||
       !criaAlvo(4, w, h) || !criaAlvo(5, w, h)) {
@@ -1478,8 +1490,8 @@ int gfx_borrao_disponivel(int via) {
   return via >= 0 && via < 3 && borFbo[via * 2] && borTex[via * 2];
 }
 
-// Desenha a arte no alvo e passa duas vezes o gaussiano. So roda quando a arte
-// muda — o resultado fica guardado na textura.
+// Draws the art on the target and runs the gaussian twice. Only runs when the
+// art changes — the result is kept in the texture.
 void gfx_borrao_gerar(int via, unsigned int tex, float texAspecto) {
   int a0 = via * 2, a1 = a0 + 1;
   if (via < 0 || via >= 3) return;
@@ -1491,15 +1503,16 @@ void gfx_borrao_gerar(int via, unsigned int tex, float texAspecto) {
 
   glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a0]);
   gfx_tex_aspect_atual = texAspecto;
-  // A via 2 le a captura de um FBO, cuja textura tem a origem vertical oposta.
+  // Path 2 reads the capture from an FBO, whose texture has the opposite vertical origin.
   gfx_rect(cheio, tex, GFX_SNAP, 0, 0, via == 2 ? 1.0f : 0.0f,
            0.0f, 0, 0, 0, 1.0f);
   gfx_tex_aspect_atual = 0.0f;
 
-  // O passo e maior que um texel: com passo de um texel o desfoque mal cobre
-  // 4px do alvo, que esticado 4x ainda deixa a estrutura da imagem visivel.
-  // Nas artes de fundo, o borrão forte esconde os detalhes. Atrás de modais,
-  // ele deve manter a tela reconhecível mesmo após a ampliação do alvo 480x270.
+  // The step is larger than a texel: with a one-texel step the blur barely
+  // covers 4px of the target, which stretched 4x still leaves the image
+  // structure visible. On background art, the strong blur hides the details.
+  // Behind modals, it must keep the screen recognizable even after the 480x270
+  // target is enlarged.
   float passo = via == 2 ? 1.2f : NV_BLUR_PASSO;
   float px = passo / (float)borW, py = passo / (float)borH;
   glBindFramebuffer(GL_FRAMEBUFFER, borFbo[a1]);
@@ -1519,7 +1532,7 @@ void gfx_borrao_desenhar(int via, GfxRect r, float alpha) {
   if (!borTex[a0]) return;
   gfx_tex_aspect_atual = 0.0f;
   if (via == 2)
-    // Fundo de modal: a tela inteira, sem o fade de arte usado pela Home.
+    // Modal background: the whole screen, without the art fade used by the Home.
     gfx_rect(r, borTex[a0], GFX_SNAP, 0, 0, 1.0f, 0.0f, 0, 0, 0, alpha);
   else
     gfx_rect(r, borTex[a0], GFX_FUNDO, 0, 0, 0, 0.0f, 0, 0, 0, alpha);
@@ -1532,31 +1545,32 @@ void gfx_borrao_encerrar(void) {
   }
 }
 
-// --- MINIATURA DESFOCADA (blurUnwatchedEpisodes, #133) ------------------------
+// --- BLURRED THUMBNAIL (blurUnwatchedEpisodes, #133) -------------------------
 //
-// O ajuste "Desfocar nao assistidos" era lido da conta e da tela de Ajustes e
-// NAO ERA USADO EM LUGAR NENHUM: ajustes_desfocar_nao_assistidos() so tinha um
-// chamador, o teste da conta. No LG, no Mac e no Tizen o card saia nitido.
+// The "Desfocar nao assistidos" (blur unwatched) setting was read from the
+// account and from the Settings screen and WAS NOT USED ANYWHERE:
+// ajustes_desfocar_nao_assistidos() had only one caller, the account test. On
+// the LG, on the Mac and on Tizen the card came out sharp.
 //
-// POR QUE ASSIM, e nao um shader de desfoque direto no card: um kernel 2D por
-// pixel custaria dezenas de leituras de textura em cada um dos 640x414 pixels
-// de cada card, a cada quadro — e a pagina de detalhe ja e a tela que anda
-// perto do limite de preenchimento (ver gfx_fill). Nem mipmap com bias serve:
-// no Tizen o WebGL 1 recusa piramide em textura NPOT (tex_cache.c), e o still
-// do episodio quase nunca e potencia de dois.
+// WHY THIS WAY, and not a blur shader straight on the card: a per-pixel 2D
+// kernel would cost dozens of texture reads on each of the 640x414 pixels of
+// each card, every frame — and the detail page is already the screen that
+// runs near the fill limit (see gfx_fill). Not even mipmap with bias works:
+// on Tizen WebGL 1 refuses a pyramid on an NPOT texture (tex_cache.c), and
+// the episode still is almost never a power of two.
 //
-// Aqui a arte e reduzida UMA VEZ para um alvo de 96x54 pelas duas passadas do
-// GFX_BLUR que o fundo do detalhe ja usa, e o resultado fica guardado. No
-// quadro, o card desenha essa textura minuscula esticada com filtro linear:
-// o mesmo custo de um card nitido. A geracao sao dois quads de 96x54, limitada
-// a NV_DESF_POR_QUADRO por quadro.
+// Here the art is reduced ONCE to a 96x54 target by the two GFX_BLUR passes
+// that the detail background already uses, and the result is kept. In the
+// frame, the card draws that tiny texture stretched with linear filtering:
+// the same cost as a sharp card. Generation is two 96x54 quads, limited to
+// NV_DESF_POR_QUADRO per frame.
 #define NV_DESF_W 96
 #define NV_DESF_H 54
-#define NV_DESF_N 16            // cards visiveis + folga para a rolagem
+#define NV_DESF_N 16            // visible cards + margin for scrolling
 #define NV_DESF_POR_QUADRO 2
-// Passo do gaussiano em texels do alvo. Com 9 amostras o borrao alcanca
-// +-4 passos: 1.6 * 4 / 96 = ~6.7% da largura para cada lado, ~43 px num card
-// de 640. Rosto e texto do still somem; a cor e a composicao continuam.
+// Gaussian step in target texels. With 9 samples the blur reaches
+// +-4 steps: 1.6 * 4 / 96 = ~6.7% of the width on each side, ~43 px on a 640
+// card. The still's face and text vanish; the color and composition remain.
 #define NV_DESF_PASSO 1.6f
 
 typedef struct { GLuint src, tex; unsigned long chave, uso; } Desf;
@@ -1580,14 +1594,14 @@ static GLuint desfNovaTex(void) {
   GLuint t = 0;
   glGenTextures(1, &t);
   glBindTexture(GL_TEXTURE_2D, t);
-  // RGBA e nao RGB: e o unico formato que o WebGL 1 GARANTE renderizavel.
+  // RGBA and not RGB: it is the only format WebGL 1 GUARANTEES renderable.
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, NV_DESF_W, NV_DESF_H, 0, GL_RGBA,
                GL_UNSIGNED_BYTE, NULL);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gfx_tex_esquecer(0);  // o bind acima foi por fora do gfx_rect
+  gfx_tex_esquecer(0);  // the bind above was outside gfx_rect
   return t;
 }
 
@@ -1622,7 +1636,7 @@ GLuint gfx_desfocado(GLuint src, const char *chave) {
       return desf[i].tex;
     }
   if (desfGeradosQuadro >= NV_DESF_POR_QUADRO) return 0;
-  // Vaga: primeiro uma sem fonte, senao a usada ha mais tempo.
+  // Free slot: first one without a source, otherwise the least recently used.
   for (i = 0; i < NV_DESF_N; i++)
     if (!desf[i].src) { vago = i; break; }
   if (vago < 0) {
@@ -1637,10 +1651,10 @@ GLuint gfx_desfocado(GLuint src, const char *chave) {
     GLuint dst;
     float aspAnt = gfx_tex_aspect_atual;
     GfxRect cheio = { 0, 0, NV_TELA_W, NV_TELA_H };
-    // Estado lido do GL de proposito, e so aqui: o card pode estar sendo
-    // desenhado dentro do snapshot da home ou sob gfx_recorte, e voltar
-    // cegamente para o framebuffer 0 com o viewport da tela estragaria os dois.
-    // Custa um glGet por miniatura NOVA, nao por quadro.
+    // State read from GL on purpose, and only here: the card may be being
+    // drawn inside the home snapshot or under gfx_recorte, and blindly going
+    // back to framebuffer 0 with the screen viewport would break both.
+    // Costs one glGet per NEW thumbnail, not per frame.
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fboAnt);
     glGetIntegerv(GL_VIEWPORT, vp);
     if (!desfPreparar()) { glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fboAnt); return 0; }
@@ -1650,15 +1664,15 @@ GLuint gfx_desfocado(GLuint src, const char *chave) {
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glViewport(0, 0, NV_DESF_W, NV_DESF_H);
-    gfx_tex_aspect_atual = 0.0f;   // a arte INTEIRA, esticada; o card recorta depois
-    // Passada 1: horizontal, lendo a arte original e ja reduzindo. Escrever
-    // num FBO inverte o eixo y (ver GFX_SNAP); a passada 2 inverte de novo, e
-    // o resultado sai de pe para o GFX_CARD, como uma arte comum.
+    gfx_tex_aspect_atual = 0.0f;   // the WHOLE art, stretched; the card crops afterward
+    // Pass 1: horizontal, reading the original art and already reducing. Writing
+    // to an FBO flips the y axis (see GFX_SNAP); pass 2 flips it again, and
+    // the result comes out upright for GFX_CARD, like ordinary art.
     glBindFramebuffer(GL_FRAMEBUFFER, desfFbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, desfTmp, 0);
     gfx_rect(cheio, src, GFX_BLUR, 0, NV_DESF_PASSO / (float)NV_DESF_W, 0.0f,
              0.0f, 0, 0, 0, 1.0f);
-    // Passada 2: vertical, do intermediario para a textura guardada.
+    // Pass 2: vertical, from the intermediate to the stored texture.
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
     gfx_rect(cheio, desfTmp, GFX_BLUR, 0, 0.0f, NV_DESF_PASSO / (float)NV_DESF_H,
              0.0f, 0, 0, 0, 1.0f);

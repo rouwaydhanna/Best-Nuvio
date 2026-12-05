@@ -1,18 +1,18 @@
-// O CLIENTE DE VERDADE CONTRA O SERVIDOR DE VERDADE.
+// THE REAL CLIENT AGAINST THE REAL SERVER.
 //
-// tests/recomenda.c intercepta a rede e prova a LOGICA; este prova o
-// PROTOCOLO — que a URL, os cabecalhos, o corpo do POST e o ETag sao os que o
-// Worker espera. Sao coisas diferentes, e um dublê so confirma o que quem o
-// escreveu ja acreditava.
+// tests/recomenda.c intercepts the network and proves the LOGIC; this one
+// proves the PROTOCOL — that the URL, the headers, the POST body and the ETag
+// are the ones the Worker expects. They are different things, and a double
+// only confirms what whoever wrote it already believed.
 //
-// Precisa do servidor local no ar:
+// Needs the local server up:
 //   cd servidor/recomendacoes && npx wrangler@4 dev --local --port 8799
-// Sem ele o teste SAI DIZENDO QUE PULOU, e nao falhando: a suite nao pode
-// depender de um servico que so existe na maquina de quem o subiu.
+// Without it the test EXITS SAYING IT SKIPPED, not failing: the suite cannot
+// depend on a service that only exists on the machine of whoever brought it up.
 //
-// A IDENTIDADE E CURTO-CIRCUITADA como em servidor/recomendacoes/teste.sh: uma
-// linha em `sessao` com o SHA-256 de "<via>:<token>" poupa a chamada ao
-// Supabase, que e o unico ponto do servico que fala com a internet.
+// THE IDENTITY IS SHORT-CIRCUITED as in servidor/recomendacoes/teste.sh: a
+// line in `sessao` with the SHA-256 of "<via>:<token>" spares the call to
+// Supabase, which is the only point of the service that talks to the internet.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,8 +48,8 @@ int main(void) {
   }
   free(saude);
 
-  // A sessao do usuario e lida do disco por sessao_iniciar: linha 1 token,
-  // linha 2 refresh, linha 3 "anonima".
+  // The user's session is read from disk by sessao_iniciar: line 1 token,
+  // line 2 refresh, line 3 "anonima".
   dados_gravar("sessao.txt", "tok-e2e\n\n0\n");
   sessao_iniciar();
   CONFERE(sessao_token()[0] != 0, "sessao_token devolveu vazio");
@@ -66,7 +66,7 @@ int main(void) {
   printf("contatos: %d\n", nContatos);
   CONFERE(nContatos >= 1, "o vinculo do .sh apareceu na lista de contatos");
 
-  // Primeira leitura: o servidor responde 200 e manda ETag.
+  // First read: the server responds 200 and sends an ETag.
   CONFERE(lerRecs(cab) == 1, "GET /v1/rec respondeu");
   printf("recebidas: %d, cursor %lld, etag %s\n", nItens, cursor, etagRec);
   CONFERE(etagRec[0] == '"', "ETag veio do servidor: [%s]", etagRec);
@@ -84,15 +84,16 @@ int main(void) {
       CONFERE(!strcmp(r.ano, "1994"), "ano: [%s]", r.ano);
       CONFERE(r.modelo == 2, "modelo: %d", r.modelo);
       CONFERE(r.criado > 0, "criado: %lld", r.criado);
-      // A NOTA E A FOTO VEM NO MESMO JSON, e este e o unico teste que prova
-      // isso contra o SQL do Worker: `nota` sai da linha de `rec` e `deAvatar`
-      // sai do JOIN com `pessoa`. Vazio aqui e o certo — a identidade e uma
-      // conta Nuvio, que nao expoe foto na verificacao.
+      // THE RATING AND THE PHOTO COME IN THE SAME JSON, and this is the only test
+      // that proves it against the Worker's SQL: `nota` comes from the `rec`
+      // row and `deAvatar` from the JOIN with `pessoa`. Empty here is the
+      // right thing — the identity is a Nuvio account, which does not expose a
+      // photo in the verification.
       CONFERE(r.nota == 88, "nota em centesimos: %d", r.nota);
       CONFERE(!r.deAvatar[0], "conta Nuvio chega sem foto: [%s]", r.deAvatar);
     } }
 
-  // Enviar de volta, pelo caminho que a interface usa.
+  // Send back, through the path the interface uses.
   { CatItem ci;
     memset(&ci, 0, sizeof ci);
     snprintf(ci.imdb, sizeof ci.imdb, "%s", "tt0068646");
@@ -105,12 +106,12 @@ int main(void) {
     CONFERE(recomenda_envio_estado() == REC_ENVIO_OK,
             "o servidor aceitou o envio (estado %d)", recomenda_envio_estado()); }
 
-  // E marcar como vistas, que e o que a aba Social faz ao abrir.
+  // And mark as seen, which is what the Social tab does on opening.
   recomenda_marcar_vistas();
   confirmarVistas(cab);
   CONFERE(nVistoFila == 0, "a fila de vistas foi despachada");
 
-  // Segunda leitura, com o mesmo ETag: TEM de ser 304, e a lista nao muda.
+  // Second read, with the same ETag: it MUST be 304, and the list does not change.
   { int antes = nItens;
     long long cursorAntes = cursor;
     CONFERE(lerRecs(cab) == 1, "a segunda consulta respondeu");

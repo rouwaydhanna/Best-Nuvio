@@ -1,11 +1,12 @@
 #!/bin/bash
-# DIAGNOSTICO E OTIMIZACAO: tabela por aparelho, regra de restaurar, fluxo da
-# aplicacao automatica contra o tex_cache real e as chaves de traducao da tela.
+# DIAGNOSTICS AND OPTIMIZATION: per-device table, restore rule, automatic
+# application flow against the real tex_cache and the screen's translation keys.
 #
-# A terceira parte existe porque tests/i18n.sh nao ve as frases desta tela: elas
-# chegam em i18n() por variavel (painelTitulo, metrica, BOTAO_ROTULO...), e a
-# varredura so le literal dentro de txt_*. Foi assim que "Modo", "Artes" e
-# "Resultado geral" apareceram em portugues com o app em ingles (C9, 22/09).
+# The third part exists because tests/i18n.sh doesn't see this screen's
+# phrases: they reach i18n() through variables (painelTitulo, metrica,
+# BOTAO_ROTULO...), and the sweep only reads literals inside txt_*. That's how
+# "Modo", "Artes" and "Resultado geral" showed up in Portuguese with the app in
+# English (C9, 22/09).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -18,8 +19,8 @@ for source in src/*.c; do
   case "$source" in src/main.c|src/diagnostico.c) continue;; esac
   sources+=("$source")
 done
-# -DNV_DADOS_TRAVA_TESTE: a trava de arquivos do Tizen, que no Mac e no-op.
-# Trava dupla no mesmo fio aborta (issue #113: congelava a Samsung).
+# -DNV_DADOS_TRAVA_TESTE: Tizen's file lock, which is a no-op on the Mac.
+# A double lock on the same thread aborts (issue #113: it froze the Samsung).
 cc "${sources[@]}" tests/diagnostico_fluxo.c -Isrc -o /tmp/nuvio-diagnostico-fluxo \
   -DNV_DADOS_TRAVA_TESTE -O1 -g -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf -lz -framework OpenGL \
@@ -39,7 +40,7 @@ for arq in ("src/diagnostico.c", "src/perfiltv.c"):
     txt = re.sub(r"//[^\n]*", "", txt)
     txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
     for n, linha in enumerate(txt.split("\n"), 1):
-        # Log, relatorio e arquivo ficam em portugues/ASCII de proposito.
+        # Log, report and file stay in Portuguese/ASCII on purpose.
         if re.search(r"\bprintf|ACRESCENTA|dados_(gravar|ler|apagar)|#include|"
                      r"SDL_CreateThread|snprintf\(ck|campo\(|memcmp|strstr", linha):
             continue

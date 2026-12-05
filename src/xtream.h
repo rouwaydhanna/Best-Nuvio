@@ -1,29 +1,29 @@
-// XTREAM CODES, como mais uma fonte de canais do guia.
+// XTREAM CODES, as one more channel source for the guide.
 //
-// O QUE E: o formato de IPTV mais comum do mercado — um servidor, um usuario e
-// uma senha. A API e HTTP puro em JSON:
+// WHAT IT IS: the most common IPTV format on the market — a server, a user and
+// a password. The API is plain HTTP in JSON:
 //   <servidor>/player_api.php?username=U&password=P&action=get_live_categories
 //   <servidor>/player_api.php?username=U&password=P&action=get_live_streams
-// e o canal toca por uma URL previsivel, sem "criar link":
+// and the channel plays through a predictable URL, with no "create link":
 //   <servidor>/live/U/P/<stream_id>.m3u8
-// (a mesma coisa que um M3U de Xtream traz linha a linha).
+// (the same thing an Xtream M3U brings line by line).
 //
-// POR QUE EXISTE: gente chegou com "I've tried putting my xtream address but
-// nothing happens" — colava o servidor no campo "Portal IPTV" dos Ajustes, que
-// e Stalker (portal + MAC), e nada acontecia. Este modulo e o irmao de
-// stalker.c: mesma forma de cadastro por perfil, mesma entrega de canais ao
-// guia (guia.c), mesma resolucao de URL na hora de tocar (app.c). O que muda
-// e que aqui NAO HA token, NAO HA link que expira e NAO HA handshake — a URL
-// e estavel e leva a credencial dentro.
+// WHY IT EXISTS: people arrived with "I've tried putting my xtream address but
+// nothing happens" — they pasted the server into the "Portal IPTV" field in Settings, which
+// is Stalker (portal + MAC), and nothing happened. This module is stalker.c's sibling:
+// same per-profile registration shape, same delivery of channels to the
+// guide (guia.c), same URL resolution at play time (app.c). What changes
+// is that here there is NO token, NO link that expires and NO handshake — the URL
+// is stable and carries the credential inside it.
 //
-// A CREDENCIAL E A URL. Usuario e senha viajam no caminho de toda URL de
-// canal. Por isso: (1) mora em xtream-p<N>.txt, por perfil, nunca no pacote
-// nem no git — ver a lista de exclusao em tools/arm.sh e tizen-art.sh; (2)
-// nunca sai em printf — registro.c mostra o stdout NA TELA; (3) a tela de
-// Ajustes so mostra o servidor e o usuario, a senha nunca volta em claro; (4)
-// a URL do canal so existe na lista de fontes do player, que morre com ele —
-// nao entra em favoritos, cache de catalogo nem progresso (o id "xtream:<n>"
-// e o que se guarda).
+// THE CREDENTIAL IS THE URL. User and password travel in the path of every channel
+// URL. Therefore: (1) it lives in xtream-p<N>.txt, per profile, never in the package
+// nor in git — see the exclusion list in tools/arm.sh and tizen-art.sh; (2)
+// it never goes out in printf — registro.c shows stdout ON THE SCREEN; (3) the Settings
+// screen only shows the server and the user, the password never comes back in clear; (4)
+// the channel URL only exists in the player's source list, which dies with it —
+// it does not go into favorites, catalog cache nor progress (the id "xtream:<n>"
+// is what is stored).
 #ifndef NV_XTREAM_H
 #define NV_XTREAM_H
 
@@ -34,9 +34,9 @@ void xtream_definir_servidor(const char *servidor);
 void xtream_definir_usuario(const char *usuario);
 void xtream_definir_senha(const char *senha);
 void xtream_esquecer(void);
-// Para a tela de Ajustes. O servidor sem esquema; o usuario inteiro (nao e
-// segredo sozinho); a senha como "••••" com o tamanho real. Memoria do modulo,
-// valida ate a proxima chamada.
+// For the Settings screen. The server without scheme; the whole user (not
+// a secret on its own); the password as "••••" with the real length. Module memory,
+// valid until the next call.
 const char *xtream_servidor_curto(void);
 const char *xtream_usuario(void);
 const char *xtream_senha_mascarada(void);
@@ -47,23 +47,23 @@ typedef struct {
   char nome[140];
   char logo[480];
   char categoria[64];
-  char epgId[64];     // epg_channel_id do servidor, quando ha
+  char epgId[64];     // epg_channel_id from the server, when there is one
 } XtreamCanal;
 
-// Baixa categorias + canais ao vivo e preenche `saida`. Devolve quantos; 0 sem
-// cadastro ou sem resposta. BLOQUEIA: e do fio do guia.
+// Downloads categories + live channels and fills `saida`. Returns how many; 0 with no
+// registration or no response. BLOCKS: belongs to the guide thread.
 int xtream_canais(XtreamCanal *saida, int max);
-// Por que a ULTIMA xtream_canais devolveu 0 (issue #112): XT_OK (respondeu,
-// mesmo vazia, ou sem cadastro), XT_SEM_RESPOSTA, XT_RECUSOU (auth 0). O guia
-// diz isso na tela; antes o "0" do Xtream sumia no meio dos canais dos addons
-// e so o log sabia.
+// Why the LAST xtream_canais returned 0 (issue #112): XT_OK (it responded,
+// even empty, or no registration), XT_SEM_RESPOSTA, XT_RECUSOU (auth 0). The guide
+// says this on screen; before, the Xtream "0" got lost among the addon channels
+// and only the log knew.
 enum { XT_OK, XT_SEM_RESPOSTA, XT_RECUSOU };
 int xtream_ultima_falha(void);
 
 // ------------------------------------------------------------ reproducao
 int xtream_e_id(const char *id);
-// Monta a URL do canal em `url`. Nao vai a rede: e so o cadastro + o id. 0
-// quando o id nao e deste modulo ou nao ha cadastro.
+// Builds the channel URL into `url`. Does not go to the network: it is just the registration + the id. 0
+// when the id is not this module's or there is no registration.
 int xtream_url(const char *id, char *url, unsigned n);
 
 #endif

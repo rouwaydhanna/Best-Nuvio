@@ -1,6 +1,6 @@
-// FFmpeg decodifica no fio de trabalho; somente o fio de desenho toca OpenGL.
-// Este backend e exclusivo da build interativa do Mac (NV_MAC_VIDEO). Os testes
-// de UI e o pacote webOS continuam sem depender das bibliotecas do Homebrew.
+// FFmpeg decodes on the worker thread; only the drawing thread touches OpenGL.
+// This backend is exclusive to the Mac interactive build (NV_MAC_VIDEO). The UI
+// tests and the webOS package continue without depending on the Homebrew libraries.
 #if defined(__APPLE__) && defined(NV_MAC_VIDEO)
 #include "video_mac.h"
 #include "gfx.h"
@@ -193,8 +193,8 @@ static void publicarQuadro(const AVFrame *f, const AVStream *s,
     if (pts <= agora + 0.025) break;
     SDL_Delay((Uint32)fmin(10.0, (pts - agora) * 1000.0));
   }
-  // Quando o decode nao acompanha o relogio, descarta o quadro atrasado em
-  // vez de congelar a UI. O audio continua sendo entregue normalmente.
+  // When decode can't keep up with the clock, it drops the late frame instead
+  // of freezing the UI. The audio continues to be delivered normally.
   pthread_mutex_lock(&mu);
   int atrasado = pts + 0.35 < relogio();
   pthread_mutex_unlock(&mu);
@@ -527,8 +527,8 @@ void mac_video_janela_fonte(int sx, int sy, int sw, int sh,
   pthread_mutex_unlock(&mu);
 }
 
-// O OpenGL do SDL vive no fio principal. Recortar aqui permite reaproveitar
-// GFX_SNAP e os mesmos retangulos de aspecto/zoom enviados pelo player da TV.
+// SDL's OpenGL lives on the main thread. Cropping here allows reusing
+// GFX_SNAP and the same aspect/zoom rectangles sent by the TV's player.
 void mac_video_desenhar(void) {
   Rect d, c;
   int fw, fh, x, y, w, h, mudou;

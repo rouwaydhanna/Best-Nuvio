@@ -1,9 +1,9 @@
 #!/bin/bash
 # ISSUE #42: "Settings are not getting saved (in player caption settings
-# mainly)". Roda o mesmo binario em DOIS PROCESSOS — "mata o processo e
-# reabre" so prova alguma coisa quando os `static` de player.c voltam ao
-# valor de fabrica entre uma chamada e outra, o que um so processo no mesmo
-# `main` nao demonstra.
+# mainly)". Runs the same binary in TWO PROCESSES — "kill the process and
+# reopen" only proves something when player.c's `static`s go back to the
+# factory value between one call and the other, which a single process in the same
+# `main` does not demonstrate.
 set -eu
 cd "$(dirname "$0")/.."
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Fixture do tests/mkvass.sh: copia um MKV trocando o CueRelativePosition dos
-# CuePoints de UMA faixa por 1 (mesma largura de bytes, entao nada mais se
-# move). O indice continua dizendo em que Cluster o bloco esta, mas a posicao
-# dentro dele cai no meio do Timestamp: e o "CuePoint com posicao invalida"
-# que o mkvass precisa resolver lendo o Cluster inteiro.
+# Fixture for tests/mkvass.sh: copies an MKV swapping the CueRelativePosition of the
+# CuePoints of ONE track for 1 (same byte width, so nothing else
+# moves). The index still says which Cluster the block is in, but the position
+# inside it lands in the middle of the Timestamp: it is the "CuePoint with invalid
+# position" that mkvass needs to resolve by reading the whole Cluster.
 #
-#   python3 tests/mkv_rel_ruim.py <entrada.mkv> <saida.mkv> <faixa>
+#   python3 tests/mkv_rel_ruim.py <input.mkv> <output.mkv> <track>
 import sys
 
 def vint(b, o, mascara=True):

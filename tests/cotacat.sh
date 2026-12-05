@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regra da cota de catalogos por addon (src/cotacat.c), sem rede nem SDL.
+# Per-addon catalog quota rule (src/cotacat.c), no network or SDL.
 #
 #   bash tests/cotacat.sh
 set -eu

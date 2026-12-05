@@ -30,8 +30,8 @@ int main(int argc, char **argv) {
   ass_set_fonts(r, NULL, "Arial", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
   t = ass_read_file(lib, argv[1], "UTF-8"); assert(t);
   a = quadro(r, t, 500); b = quadro(r, t, 2500); c = quadro(r, t, 4500);
-  /* As seis linhas sobrepostas viram imagens libass; o vetor nao pode ser
-   * vazio e a cena em movimento precisa mudar de caixa entre os instantes. */
+  /* The six overlapping lines become libass images; the vector must not be
+   * empty and the moving scene must change box between instants. */
   assert(a.n > 0 && b.n > 0 && c.n > 0);
   assert(a.area > 0 && b.area > 0 && c.area > 0);
   assert(a.minx != b.minx || a.maxx != b.maxx || a.miny != b.miny || a.maxy != b.maxy);

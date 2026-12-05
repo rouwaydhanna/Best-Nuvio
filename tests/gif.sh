@@ -1,18 +1,18 @@
 #!/bin/bash
-# O detector de GIF animado (#29) e o decodificador nativo com o fio de
-# decode (#84), offline.
+# The animated GIF detector (#29) and the native decoder with the decode
+# thread (#84), offline.
 #
 #   bash tests/gif.sh
 #   SANITIZE=1 bash tests/gif.sh
 #
-# So src/gif.c: detector, decodificador e fio nao dependem de SDL, de GL nem de
-# rede. Fora do Emscripten gif_textura e um talao que devolve 0, entao nao ha
-# simbolo de GL para linkar.
+# Only src/gif.c: detector, decoder and thread do not depend on SDL, GL or
+# network. Outside Emscripten gif_textura is a stub that returns 0, so there is no
+# GL symbol to link.
 #
-# SANITIZE=1 e o que da valor aos casos de arquivo truncado e LZW com lixo: sem
-# ASan uma leitura fora do buffer passaria despercebida, que e exatamente o
-# defeito que aqueles casos procuram. O fio tambem passa limpo no TSan
-# (-fsanitize=thread), conferido a mao.
+# SANITIZE=1 is what gives value to the truncated-file and garbage-LZW cases: without
+# ASan an out-of-bounds read would go unnoticed, which is exactly the defect
+# those cases look for. The thread also runs clean under TSan
+# (-fsanitize=thread), checked by hand.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()

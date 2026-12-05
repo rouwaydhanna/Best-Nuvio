@@ -1,22 +1,24 @@
-// MEDIDA DO PAINEL DE SALVOS (tecla AZUL) POR QUADRO, com a home por baixo.
+// MEASUREMENT OF THE SAVED PANEL (BLUE key) PER FRAME, with the home underneath.
 //
-// Existe por causa da C9 do dono (24/09/2026): com o painel aberto sobre uma
-// lista de 121 titulos a TV caia de 60 para 52-54 fps e o [quadro] mostrava
-// `upd` subindo de ~2 ms (home sozinha) para ~5 ms constante, mesmo parado.
-// A captura de tela da TV custa ~74 ms na fase `aux` e polui a medida, entao a
-// conta e feita aqui, no Mac, com um catalogo do tamanho do da TV:
+// It exists because of the owner's C9 (24/09/2026): with the panel open over a
+// list of 121 titles the TV dropped from 60 to 52-54 fps and the [quadro] showed
+// `upd` rising from ~2 ms (home alone) to a constant ~5 ms, even standing still.
+// The TV's screen capture costs ~74 ms in the `aux` phase and pollutes the
+// measurement, so the calculation is done here, on the Mac, with a catalog the
+// size of the TV's:
 //
-//   16 fileiras x 125 = 2000 itens no catalogo, 117 titulos marcados naLista
-//   pela "conta" (varios com uma SEGUNDA copia "ttX:1:2" com progresso, como a
-//   fileira de Continuar assistindo guarda), mais 4 na lista local = 121.
+//   16 rows x 125 = 2000 items in the catalog, 117 titles marked naLista
+//   by the "account" (several with a SECOND copy "ttX:1:2" with progress, as
+//   the Continue watching row keeps), plus 4 in the local list = 121.
 //
-// Mede separado: atualizar (home + painel), desenhar (CPU) e glFinish (o que a
-// GPU ainda devia ao fim do quadro). O D-pad desce uma linha a cada 6 quadros
-// (~10 teclas/s, o repeat de tecla presa), que e o gesto de quem navega.
+// It measures separately: atualizar (home + panel), desenhar (CPU) and glFinish
+// (what the GPU still owed at the end of the frame). The D-pad goes down one
+// row every 6 frames (~10 keys/s, the repeat of a held key), which is the
+// gesture of someone navigating.
 //
-// Com -DSP_CONTADOR (a arvore atual) tambem conta quantas vezes o painel
-// reconstruiu a lista: parado, com o catalogo estavel, tem de ser ZERO. Sem a
-// bandeira compila contra arvores antigas (v1.4.5) para a comparacao.
+// With -DSP_CONTADOR (the current tree) it also counts how many times the panel
+// rebuilt the list: standing still, with a stable catalog, it must be ZERO.
+// Without the flag it compiles against old trees (v1.4.5) for the comparison.
 //
 //   bash tests/salvospainel_perf.sh
 #include "ajustes.h"
@@ -84,7 +86,7 @@ static void quadro(SDL_Window *w, Quadro *q) {
   glClear(GL_COLOR_BUFFER_BIT);
   txt_novo_quadro();
 #ifdef SP_CONTADOR
-  // O MESMO caminho de app.c: o fundo passa por spainel_fundo.
+  // THE SAME path as app.c: the background goes through spainel_fundo.
   spainel_fundo(fundoParado, cat_revisao(), homeFundo, NULL);
 #else
   homeFundo(NULL);
@@ -98,8 +100,8 @@ static void quadro(SDL_Window *w, Quadro *q) {
   if (q) { q->upd = ms(t0, t1); q->des = ms(t1, t2); q->gpu = ms(t2, t3); q->tot = ms(t0, t3); q->fill = gfx_fill; }
 }
 
-// PERF_BMP=arquivo: guarda o quadro do painel parado, para comparar o fundo
-// parado com o desenhado (PERF_SEM_FUNDO=1) pixel a pixel.
+// PERF_BMP=file: saves the frame of the still panel, to compare the still
+// background with the drawn one (PERF_SEM_FUNDO=1) pixel by pixel.
 static void guardar(const char *nome) {
   unsigned char *pix = malloc(1920 * 1080 * 4);
   SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, 1920, 1080, 32, SDL_PIXELFORMAT_RGBA32);
@@ -129,10 +131,9 @@ static void povoar(void) {
     for (i = 0; i < PORFIL; i++) {
       int k = f * PORFIL + i;
       CatItem *c = &itens[k];
-      // A PRIMEIRA fileira e "Continuar assistindo": ids COMPOSTOS com
-      // progresso, que casam por titulo com a copia simples de outra fileira.
-      // As outras repetem um conjunto de 900 titulos, como fileiras reais de
-      // addons se sobrepoem.
+      // The FIRST row is "Continuar assistindo": COMPOSITE ids with progress, which
+      // match by title the simple copy of another row. The others repeat a set
+      // of 900 titles, as real addon rows overlap.
       int titulo = f == 0 ? i * 7 % 900 : (k * 13) % 900;
       if (f == 0)
         snprintf(c->imdb, sizeof c->imdb, "tt%07d:1:%d", 1000000 + titulo, i % 9 + 1);
@@ -146,15 +147,15 @@ static void povoar(void) {
       snprintf(c->backdrop, sizeof c->backdrop, "deploy/app/art/%02d.jpg", (titulo + 7) % 40);
       c->nota = 50 + titulo % 45;
       if (f == 0 && i < 12) { c->progresso = 10 + i * 6; c->restanteMin = 20 + i; comProg++; }
-      // 117 titulos da "conta": os 117 primeiros de 900, marcados em TODA
-      // copia (a marca da conta cai em cat_indice_por_imdb, e a watchlist do
-      // Trakt marca a copia da propria fileira).
+      // 117 titles of the "account": the first 117 of 900, marked on EVERY copy
+      // (the account mark lands on cat_indice_por_imdb, and the Trakt
+      // watchlist marks the copy of its own row).
       if (titulo < 117) { c->naLista = 1; marcados++; }
     }
   }
   cat_definir_tudo(itens, NCAT, fils, NFIL);
-  // cat_definir_tudo zera naLista (e o contrato: a marca e reaplicada pelos
-  // reconciliadores). Reaplica como a conta faria.
+  // cat_definir_tudo zeroes naLista (and that is the contract: the mark is
+  // reapplied by the reconcilers). Reapplies as the account would.
   for (i = 0; i < cat_n(); i++) {
     const CatItem *c = cat_item(i);
     int t = atoi(c->imdb + 2) - 1000000;
@@ -169,8 +170,8 @@ static void semearLocais(void) {
   for (i = 0; i < 4; i++) {
     CatItem c;
     memset(&c, 0, sizeof c);
-    // Dois locais que o catalogo tem (um deles com progresso na fileira 0) e
-    // dois que ele nao tem.
+    // Two places the catalog has (one of them with progress in row 0) and two
+    // that it does not.
     snprintf(c.imdb, sizeof c.imdb, "tt%07d", i < 2 ? 1000000 + i * 7 : 2000000 + i);
     snprintf(c.tipo, sizeof c.tipo, "movie");
     snprintf(c.titulo, sizeof c.titulo, "Salvo local %d", i);
@@ -205,7 +206,8 @@ int main(int argc, char **argv) {
   int i, n = 600;
   (void)argc; (void)argv;
   if (getenv("PERF_SEM_HOME")) comHome = 0;
-  // PERF_SEM_FUNDO=1: sem o fundo parado, para medir o antes na mesma arvore.
+  // PERF_SEM_FUNDO=1: without the still background, to measure the before on the
+// same tree.
   if (getenv("PERF_SEM_FUNDO")) fundoParado = 0;
   // ESCREVE salvos.txt: recusa rodar fora da pasta temporaria.
   if (!dir || !dir[0]) { printf("NUVIO_DADOS ausente; recusando\n"); return 2; }
@@ -234,7 +236,7 @@ int main(int argc, char **argv) {
   gfx_tamanho_alvo(1920, 1080);
   assert(gfx_iniciar());
 #ifdef SP_CONTADOR
-  // O mesmo FBO que main.c cria (o do fundo parado).
+  // The same FBO that main.c creates (the still background one).
   gfx_snap_iniciar((int)NV_TELA_W, (int)NV_TELA_H);
 #endif
   assert(txt_iniciar("deploy/app", 1));
@@ -246,7 +248,8 @@ int main(int argc, char **argv) {
   semearLocais();
   salvos_aplicar_catalogo();
 
-  // Home assentada antes de abrir: sem isto a medida pega a subida das artes.
+  // Home settled before opening: without this the measurement catches the art
+// loading in.
   for (i = 0; i < 120; i++) quadro(w, NULL);
   if (comHome) {
     for (i = 0; i < n; i++) quadro(w, &qs[i]);
@@ -279,7 +282,7 @@ int main(int argc, char **argv) {
   }
 #endif
 
-  // O CUSTO DE UMA RECONSTRUCAO: fechar/abrir chama reconstruir() uma vez.
+  // THE COST OF A REBUILD: closing/opening calls reconstruir() once.
   { Uint64 a, b; int k, rep = 50;
     a = SDL_GetPerformanceCounter();
     for (k = 0; k < rep; k++) { spainel_fechar(); spainel_abrir(); }

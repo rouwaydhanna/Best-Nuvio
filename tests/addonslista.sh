@@ -1,6 +1,6 @@
 #!/bin/bash
-# addons.txt lido vira addon USAVEL (ligado), nao so visivel. Ver o cabecalho
-# de tests/addonslista.c. NAO precisa de rede.
+# addons.txt read becomes a USABLE addon (on), not just visible. See the header
+# of tests/addonslista.c. Does NOT need the network.
 #
 #   bash tests/addonslista.sh
 set -eu
@@ -9,20 +9,20 @@ flags=(-O1 -g -Isrc -ffunction-sections -fdata-sections -Wl,-dead_strip \
        -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
        -Wno-deprecated-declarations -Wno-macro-redefined)
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# SO addons.c: o teste chama o leitor do arquivo e os acessores, que nao tocam
-# rede, SDL nem descoberta. -dead_strip com secoes por funcao descarta o resto
-# do modulo, entao nenhum dos vizinhos precisa de stub (mesma receita de
+# ONLY addons.c: the test calls the file reader and the accessors, which do not touch
+# network, SDL or discovery. -dead_strip with per-function sections discards the rest
+# of the module, so none of the neighbors needs a stub (same recipe as
 # tests/manifesto_cache.sh).
 #
-# A busca de fontes tambem roda aqui (a causa da folha vazia, B6/D5), com rede,
-# parser, cache e i18n dublados no proprio teste — ver tests/addonslista.c.
-# js.c entra pelo caso do #112: o manifesto do addon de canal e lido de
-# verdade (capacidadesDoManifesto), porque e ele que decide o tipo pedido.
+# The source search also runs here (the cause of the empty sheet, B6/D5), with network,
+# parser, cache and i18n doubled in the test itself — see tests/addonslista.c.
+# js.c comes in for the #112 case: the channel addon's manifest is read for
+# real (capacidadesDoManifesto), because it is what decides the requested type.
 cc "${flags[@]}" src/addons.c src/js.c tests/addonslista.c -o /tmp/nuvio-addonslista-tests
 saida=$(/tmp/nuvio-addonslista-tests)
 echo "$saida" | grep -v '^\[addons\]' || true
 echo "$saida" | grep -q 'addonslista: ok'
-# resposta curta sem fonte vai para o log com o texto (os 75 bytes do id 1504)
+# a short response with no source goes to the log with the text (the 75 bytes of id 1504)
 echo "$saida" | grep -qF '[addons] Formato antigo: resposta sem fonte: {"err":"Invalid debrid key"}' \
   || { echo "FALHOU: amostra da resposta sem fonte fora do log"; exit 1; }
 echo "$saida" | grep -qF '[addons] Fonte e catalogo: resposta sem fonte: {"streams":[]}' \

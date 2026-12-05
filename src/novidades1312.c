@@ -1,9 +1,9 @@
-// Cartao de NOVIDADES DA 1.4.
+// Card of NOVIDADES OF 1.4.
 //
-// A pagina e deliberadamente pequena e honesta: nao inventa contagens,
-// percentuais ou tempos de performance. A celebracao e visual — uma TV nativa,
-// cores complementares e confete curto — e o texto agradece quem usa, testa e
-// compartilha o app.
+// The page is deliberately small and honest: it does not invent counts,
+// percentages or performance times. The celebration is visual — a native TV,
+// complementary colors and short confetti — and the text thanks those who use, test and
+// share the app.
 #include "novidades1312.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -141,8 +141,8 @@ static void desenhaConfetes(float x, float y, float w, float h, float a) {
     float idade = confete_t - c->atraso;
     float vida, px, py, alpha, cr, cg, cb, s;
     if (reduzida) {
-      // A cena permanece colorida, mas sem deslocamento: reduzido ainda
-      // comunica que houve uma comemoração, sem pedir movimento à pessoa.
+      // The scene stays colorful, but without displacement: reduced still
+      // communicates that there was a celebration, without asking the person for movement.
       px = x + c->x + (float)((i / 2) % 3 - 1) * 14.0f;
       py = y + c->y + (float)((i / 6) % 3 - 1) * 15.0f;
       vida = 0.0f;
@@ -164,9 +164,9 @@ static void desenhaConfetes(float x, float y, float w, float h, float a) {
   }
 }
 
-// A TV desenhada com as primitivas nativas mantém a metáfora legível a 3 m:
-// moldura, tela, antena, alto-falante e dois pés. O anel único atrás dela dá o
-// lugar para a comemoração sem repetir a órbita genérica do cartão anterior.
+// The TV drawn with native primitives keeps the metaphor legible at 3 m:
+// frame, screen, antenna, speaker and two feet. The single ring behind it gives
+// the place for the celebration without repeating the generic orbit of the previous card.
 static void desenhaTv(float cx, float cy, float a, float t) {
   float pulso = 0.72f + 0.08f * (0.5f + 0.5f * sinf(t * 2.2f));
   gfx_cor((GfxRect){ cx - 206.0f, cy - 206.0f, 412.0f, 412.0f }, 0.5f,
@@ -174,7 +174,7 @@ static void desenhaTv(float cx, float cy, float a, float t) {
   gfx_rect((GfxRect){ cx - 194.0f, cy - 194.0f, 388.0f, 388.0f },
            0, GFX_ANEL, 0, 0.014f, 0, 0.5f,
            0.62f, 0.46f, 0.96f, pulso * a);
-  // Antena e seu ponto de encontro.
+  // Antenna and its meeting point.
   gfx_cor((GfxRect){ cx - 5.0f, cy - 116.0f, 10.0f, 30.0f }, 0.5f,
           1.0f, 0.74f, 0.18f, a);
   gfx_cor((GfxRect){ cx - 28.0f, cy - 124.0f, 56.0f, 9.0f }, 0.5f,
@@ -185,7 +185,7 @@ static void desenhaTv(float cx, float cy, float a, float t) {
           0.075f, 0.055f, 0.16f, a);
   gfx_cor((GfxRect){ cx - 114.0f, cy - 66.0f, 228.0f, 122.0f }, 0.055f,
           0.12f, 0.42f, 0.47f, a);
-  // Brilho de tela, play pequeno e alto-falantes.
+  // Screen glow, small play and speakers.
   gfx_cor((GfxRect){ cx - 96.0f, cy - 51.0f, 82.0f, 10.0f }, 0.5f,
           0.37f, 0.88f, 0.78f, 0.72f * a);
   gfx_rect((GfxRect){ cx - 16.0f, cy - 25.0f, 32.0f, 44.0f },
@@ -211,9 +211,9 @@ static void desenhaCelebracao(float x, float y, float w, float h,
 
   gfx_cor((GfxRect){ x, y, w, h }, 28.0f / h,
           0.035f, 0.055f, 0.105f, a);
-  // A ilustração nativa é intencional: o aviso fala do próprio Nuvio, não de
-  // um título específico. O disco concentra a cor e a TV conta a história
-  // sem depender de uma foto genérica ou de uma arte de catálogo aleatória.
+  // The native illustration is intentional: the notice talks about Nuvio itself, not about
+  // a specific title. The disc concentrates the color and the TV tells the story
+  // without depending on a generic photo or a random catalog art.
   gfx_rect((GfxRect){ cx - 204.0f, cy - 204.0f, 408.0f, 408.0f },
            0, GFX_DISCO, 0, 0, 0, 0, ar, ag, ab, 0.075f * a);
   desenhaConfetes(x, y, w, h, a);
@@ -245,32 +245,32 @@ static const N1312Feature n1312_features[] = {
     "Novo tamanho maior para destaques, com mais espaço entre os cards." }
 };
 
-// Cada recurso tem uma pequena cena própria. Ícone único em disco fazia a
-// coluna parecer uma lista de ajustes; estas formas continuam legíveis a três
-// metros e contam visualmente o que mudou antes mesmo da leitura do texto.
+// Each feature has its own small scene. A single icon in a disc made the
+// column look like a list of settings; these shapes remain legible at three
+// meters and visually tell what changed even before the text is read.
 static void miniGrafico(float x, float y, int tipo,
                         float ar, float ag, float ab, float a) {
   float xr = 0.93f, xg = 0.95f, xb = 0.99f;
   GfxRect p = { x, y, N1312_ICON, N1312_ICON };
-  // O DISCO DO ICONE E A COR DE REALCE A 18 % (dono, 21/09/2026), e nao um
-  // quadrado cinza: e o mesmo "aceso" dos selos positivos da tabela
-  // (BADGE_REALCE em badges.h), e o realce e a unica cor que o cartao usa.
+  // THE ICON DISC IS THE HIGHLIGHT COLOR AT 18 % (owner, 21/09/2026), and not a gray
+  // square: it is the same "lit" as the table's positive badges
+  // (BADGE_REALCE in badges.h), and the highlight is the only color the card uses.
   gfx_rect(p, 0, GFX_DISCO, 0, 0, 0, 0, ar, ag, ab, 0.18f * a);
   switch (tipo) {
-    case 0: // ASS: linhas simultâneas e cores de fala.
+    case 0: // ASS: simultaneous lines and dialogue colors.
       gfx_cor((GfxRect){ x + 10, y + 12, 30, 4 }, 0.5f, xr, xg, xb, a);
       gfx_cor((GfxRect){ x + 10, y + 20, 20, 4 }, 0.5f, 0.98f, 0.38f, 0.40f, a);
       gfx_cor((GfxRect){ x + 10, y + 28, 27, 4 }, 0.5f, 0.32f, 0.84f, 0.75f, a);
       gfx_cor((GfxRect){ x + 10, y + 36, 14, 4 }, 0.5f, 1.00f, 0.74f, 0.18f, a);
       break;
-    case 1: // MP4: rolo de filme dentro de uma fonte selecionável.
+    case 1: // MP4: film reel inside a selectable source.
       gfx_cor((GfxRect){ x + 9, y + 11, 32, 28 }, 5.0f / 32.0f,
               ar, ag, ab, 0.30f * a);
       gfx_cor((GfxRect){ x + 13, y + 16, 24, 4 }, 0.5f, xr, xg, xb, a);
       gfx_cor((GfxRect){ x + 13, y + 24, 18, 4 }, 0.5f, xr, xg, xb, 0.72f * a);
       gfx_cor((GfxRect){ x + 13, y + 32, 12, 4 }, 0.5f, ar, ag, ab, a);
       break;
-    case 2: // Guia: categorias, canais e uma faixa de horário.
+    case 2: // Guide: categories, channels and a time strip.
       gfx_cor((GfxRect){ x + 9, y + 11, 32, 3 }, 0.5f, xr, xg, xb, a);
       gfx_cor((GfxRect){ x + 9, y + 19, 8, 4 }, 0.5f, ar, ag, ab, a);
       gfx_cor((GfxRect){ x + 20, y + 19, 17, 4 }, 0.5f, 0.32f, 0.84f, 0.75f, a);
@@ -278,7 +278,7 @@ static void miniGrafico(float x, float y, int tipo,
       gfx_cor((GfxRect){ x + 26, y + 28, 11, 4 }, 0.5f, xr, xg, xb, 0.72f * a);
       gfx_cor((GfxRect){ x + 9, y + 37, 24, 3 }, 0.5f, xr, xg, xb, 0.50f * a);
       break;
-    case 3: // Trailer: quadro, play e linha de duração.
+    case 3: // Trailer: frame, play and duration line.
       gfx_cor((GfxRect){ x + 9, y + 9, 32, 27 }, 5.0f / 32.0f,
               ar, ag, ab, 0.36f * a);
       gfx_rect((GfxRect){ x + 21, y + 14, 12, 18 }, 0, GFX_PLAY,
@@ -286,7 +286,7 @@ static void miniGrafico(float x, float y, int tipo,
       gfx_cor((GfxRect){ x + 10, y + 41, 28, 3 }, 0.5f, xr, xg, xb, 0.28f * a);
       gfx_cor((GfxRect){ x + 10, y + 41, 17, 3 }, 0.5f, ar, ag, ab, a);
       break;
-    case 4: // Social: duas pessoas e uma recomendação indo de uma à outra.
+    case 4: // Social: two people and a recommendation going from one to the other.
       gfx_cor((GfxRect){ x + 13, y + 12, 10, 10 }, 0.5f, xr, xg, xb, a);
       gfx_cor((GfxRect){ x + 27, y + 17, 8, 8 }, 0.5f, ar, ag, ab, a);
       gfx_cor((GfxRect){ x + 10, y + 29, 17, 4 }, 0.5f, xr, xg, xb, 0.75f * a);
@@ -294,7 +294,7 @@ static void miniGrafico(float x, float y, int tipo,
       gfx_rect((GfxRect){ x + 34, y + 28, 8, 10 }, 0, GFX_PLAY,
                0, 0, 0, 0, ar, ag, ab, a);
       break;
-    case 5: // Perfil: avatar sobre um fundo de catálogo.
+    case 5: // Profile: avatar over a catalog background.
       gfx_cor((GfxRect){ x + 9, y + 10, 32, 28 }, 5.0f / 32.0f,
               ar, ag, ab, 0.25f * a);
       gfx_cor((GfxRect){ x + 12, y + 13, 26, 5 }, 0.5f, 0.32f, 0.84f, 0.75f, a);
@@ -302,14 +302,14 @@ static void miniGrafico(float x, float y, int tipo,
                0, 0, 0, 0, xr, xg, xb, a);
       gfx_cor((GfxRect){ x + 12, y + 35, 24, 4 }, 0.5f, xr, xg, xb, 0.72f * a);
       break;
-    case 6: // Retomada: progresso e o próximo passo.
+    case 6: // Resume: progress and the next step.
       gfx_cor((GfxRect){ x + 9, y + 19, 29, 5 }, 0.5f, xr, xg, xb, 0.20f * a);
       gfx_cor((GfxRect){ x + 9, y + 19, 19, 5 }, 0.5f, ar, ag, ab, a);
       gfx_rect((GfxRect){ x + 31, y + 11, 12, 20 }, 0, GFX_PLAY,
                0, 0, 0, 0, ar, ag, ab, a);
       gfx_cor((GfxRect){ x + 11, y + 33, 15, 3 }, 0.5f, xr, xg, xb, 0.50f * a);
       break;
-    case 8: // Destaque 4:3: cards maiores com respiro entre as molduras.
+    case 8: // 4:3 highlight: larger cards with breathing room between the frames.
       gfx_cor((GfxRect){ x + 8, y + 10, 23, 29 }, 5.0f / 29.0f,
               ar, ag, ab, 0.28f * a);
       gfx_cor((GfxRect){ x + 12, y + 14, 16, 21 }, 3.0f / 21.0f,
@@ -319,7 +319,7 @@ static void miniGrafico(float x, float y, int tipo,
       gfx_cor((GfxRect){ x + 12, y + 39, 30, 3 }, 0.5f,
               ar, ag, ab, 0.78f * a);
       break;
-    default: // Sync: duas rotas que se encontram no mesmo perfil.
+    default: // Sync: two routes that meet at the same profile.
       gfx_rect((GfxRect){ x + 11, y + 12, 27, 27 }, 0, GFX_ANEL,
                0, 2.0f / 27.0f, 0, 0.5f, ar, ag, ab, 0.70f * a);
       gfx_rect((GfxRect){ x + 30, y + 10, 10, 14 }, 0, GFX_PLAY,
@@ -341,12 +341,12 @@ static void feature(float x, float y, float w, const N1312Feature *f,
   yy = y + (1.0f - entradaLocal) * 16.0f;
   alpha = a * entradaLocal;
 
-  // Cards discretos separam o mapa de recursos sem transformar o aviso numa
-  // grade pesada. O accent fica reservado ao ícone e à animação de entrada.
-  // SEM caixa por item e SEM o filete de realce na borda esquerda: caixa
-  // dentro de cartao e cartao aninhado, e um traco colorido na lateral e a
-  // marca de "aba ativa" da barra lateral — aqui nao ha nada ativo. O disco
-  // do icone e o que ancora cada linha.
+  // Discreet cards separate the feature map without turning the notice into a
+  // heavy grid. The accent is reserved for the icon and the entry animation.
+  // NO box per item and NO highlight strip on the left edge: a box
+  // inside a card is a nested card, and a colored stroke on the side is the
+  // "active tab" mark of the sidebar — here nothing is active. The icon
+  // disc is what anchors each row.
   miniGrafico(x + 12.0f, yy + 14.0f, tipo, ar, ag, ab, alpha);
   { TxtLinha t = txt_linha_corta(TXT_CALLOUT, i18n(f->titulo),
                                  246, 247, 252, 255, tw);
@@ -365,7 +365,7 @@ void novidades1312_desenhar(Uint32 agora) {
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0,
           0.74f * entrada);
   dy = (1.0f - a) * 34.0f;
-  // O painel flutuante da cara nova (menu.c): 0.055/0.058/0.068 a 94 %.
+  // The floating panel of the new look (menu.c): 0.055/0.058/0.068 at 94 %.
   gfx_cor((GfxRect){ N1312_X, N1312_Y + dy, N1312_W, N1312_H },
           30.0f / N1312_H, 0.055f, 0.058f, 0.068f, 0.94f * a);
   gfx_luz_canto((GfxRect){ N1312_X, N1312_Y + dy, N1312_W, N1312_H },
@@ -373,9 +373,9 @@ void novidades1312_desenhar(Uint32 agora) {
                 N1312_H * 0.65f, ar, ag, ab, 0.22f * a);
   gfx_recorte(N1312_X, N1312_Y + dy, N1312_W, N1312_H);
 
-  // Sem filete no topo: a luz de realce no canto (gfx_luz_canto acima) ja
-  // liga o cartao ao tema, e uma barra chapada de 8 px em cima de um canto
-  // de 30 px saia quadrada.
+  // No strip on top: the highlight light in the corner (gfx_luz_canto above)
+  // already ties the card to the theme, and a flat 8 px bar on top of a 30 px
+  // corner came out square.
 
   { float fx = N1312_X + N1312_PAD;
     { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("NOVO NA 1.4"),
@@ -392,8 +392,8 @@ void novidades1312_desenhar(Uint32 agora) {
     desenhaCelebracao(fx, N1312_Y + dy + 292.0f, N1312_FIG_W, 500.0f,
                       a, fase); }
 
-  // O lado direito agora é um mapa completo das mudanças que a pessoa sente,
-  // em duas colunas. A entrada escalonada dá ritmo sem exigir interação.
+  // The right side is now a complete map of the changes the person feels,
+  // in two columns. The staggered entry gives rhythm without requiring interaction.
   { int i;
     float y0 = N1312_Y + dy + 58.0f;
     for (i = 0; i < (int)(sizeof n1312_features / sizeof n1312_features[0]); i++) {
@@ -404,11 +404,11 @@ void novidades1312_desenhar(Uint32 agora) {
               i, 0.035f * (float)i, a);
     } }
 
-  // O RODAPE E UM BOTAO DA TABELA (botoes.h), primario e sempre em foco —
-  // e o unico controle do cartao, e "OK" precisa de um lugar para apontar. A
-  // dica "OK ou Voltar" fica a esquerda dele em cinza 170, e nao em foco2:
-  // foco2 e a tinta SOBRE o realce (60 no tema branco) e sobre o painel
-  // escuro sairia ilegivel.
+  // THE FOOTER IS A BUTTON FROM THE TABLE (botoes.h), primary and always in focus —
+  // it is the card's only control, and "OK" needs somewhere to point. The
+  // hint "OK ou Voltar" stays to its left in gray 170, and not in foco2:
+  // foco2 is the ink ON TOP of the highlight (60 on the white theme) and on the dark
+  // panel it would come out illegible.
   { const char *rot = i18n("Continuar");
     float bw = botao_largura(rot, NULL, 1);
     GfxRect b = { N1312_X + N1312_W - N1312_PAD - bw,

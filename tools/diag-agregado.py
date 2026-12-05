@@ -32,12 +32,12 @@ from collections import defaultdict
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVIDOR = os.path.join(RAIZ, "servidor", "recomendacoes")
-# `pessoa` vem so para CONTAR aparelhos distintos (vira hash aqui e nunca e
-# impresso): tres relatorios da mesma TV nao sao "todo mundo".
+# `pessoa` is only here to COUNT distinct devices (it becomes a hash here and is never
+# printed): three reports from the same TV are not "everybody".
 CONSULTA = ("SELECT id, pessoa, plataforma, versao, criado, texto FROM registro "
             "WHERE texto LIKE 'diagnostico=v%' ORDER BY id")
 
-# Fontes de fundo, na ordem do contrato ARTEHERO_* (o logo nao e fundo).
+# Background sources, in the order of the ARTEHERO_* contract (the logo is not a background).
 FUNDOS = ["catalog", "metahub", "tmdb", "trakt", "apple", "fanart", "anime", "tmdb_outro"]
 AJUSTE_DE = {"catalog": 1, "metahub": 2, "tmdb": 3, "trakt": 4, "apple": 5,
              "fanart": 6, "anime": 7, "tmdb_outro": 3}
@@ -54,8 +54,8 @@ def tabela_atual(plataforma, mem):
         return {"tex_mb": auto, "teto_mb": auto, "fios_rede": 2, "heroi": 1280}
     if not mem:
         return {"tex_mb": 96, "teto_mb": 160, "fios_rede": 4, "heroi": 1920}
-    # 23/09: a replica ainda dizia 64/96 abaixo de 1,2 GB (o C desceu para
-    # 48/64 em be3d473) e por isso propunha 96 para a faixa. 1,2-2 GB: 128.
+    # 23/09: the replica still said 64/96 below 1.2 GB (C dropped to
+    # 48/64 in be3d473) and so proposed 96 for the band. 1.2-2 GB: 128.
     auto = 48 if mem < 1200 else 128 if mem < 3000 else 192
     teto = 64 if mem < 1200 else 160 if mem < 2000 else 300 if mem < 3000 else 512
     return {"tex_mb": auto, "teto_mb": teto, "fios_rede": 2 if mem < 1200 else 4,
@@ -85,7 +85,7 @@ def ler_d1():
            "--remote", "--json", "--command", CONSULTA]
     p = subprocess.run(cmd, cwd=SERVIDOR, capture_output=True, text=True, timeout=180)
     if p.returncode != 0:
-        # stderr do wrangler pode ter caminho de config; so a ultima linha.
+        # wrangler's stderr may contain a config path; only the last line.
         ult = (p.stderr.strip().splitlines() or ["?"])[-1]
         sys.exit("diag-agregado: wrangler falhou: %s" % ult[:200])
     saida = p.stdout[p.stdout.find("["):]
@@ -172,7 +172,7 @@ def agregar(linhas):
         g["aparelhos"].add(hash(linha.get("pessoa") or linha.get("id")))
         if mem:
             g["mem"].append(mem)
-        # despejos_quentes_antes/_sessao so existem desde 23/09 (num() da 0).
+        # despejos_quentes_antes/_sessao only exist since 23/09 (num() gives 0).
         g["despejos"].append(num(r.get("despejos_quentes_depois")) + num(r.get("tex_quentes")) +
                              num(r.get("despejos_quentes_antes")) + num(r.get("despejos_quentes_sessao")))
         g["versoes"].add(linha.get("versao") or r.get("versao") or "?")
@@ -202,7 +202,7 @@ def agregar(linhas):
             f["bytes"] += num(kv.get("bytes"))
             f["larg"] = max(f["larg"], num(kv.get("largura")))
             f["alt"] = max(f["alt"], num(kv.get("altura")))
-            # v2 antigo nao tem iguais/igual_ao_card: fica "nao se sabe" (-1).
+            # an old v2 has no iguais/igual_ao_card: stays "not known" (-1).
             if "iguais" in kv or "igual_ao_card" in kv:
                 f["medidas"] += 1
                 f["iguais"] += num(kv.get("iguais"), num(kv.get("igual_ao_card")))
@@ -217,7 +217,7 @@ def propor(g, plat):
     """Proposta de linha da tabela de perfiltv.c e da fonte do destaque."""
     prop = {}
     n = g["n"]
-    # Fonte do destaque: mais rapida por arte, sem falha majoritaria.
+    # Highlight source: fastest per art, with no majority failure.
     candidatas = []
     for nome in FUNDOS:
         f = g["fontes"].get(nome)
@@ -234,11 +234,11 @@ def propor(g, plat):
     if not any(c[3]["medidas"] for c in mesma):
         prop["destaque_outra_arte_obs"] = ("nenhum relatorio com igual_ao_card ainda "
                                            "(so a versao nova mede): sem proposta")
-    # Perfil de textura. Um cache ENCHE ate o orcamento (a C9 com 300 MB
-    # chega a ~200 MB numa sessao longa), entao o pico nao e necessidade. O
-    # sinal de que falta e arte VISIVEL despejada (tex_quentes /
-    # despejos_quentes_depois): sem nenhuma, a tabela fica; com alguma, um
-    # degrau acima, dentro do teto da faixa.
+    # Texture profile. A cache FILLS up to the budget (the C9 with 300 MB
+    # reaches ~200 MB in a long session), so the peak is not a need. The
+    # sign that it is short is VISIBLE art being evicted (tex_quentes /
+    # despejos_quentes_depois): with none, the table stays; with any, one
+    # step up, within the band's ceiling.
     tab = tabela_atual(plat, max(g["mem"]) if g["mem"] else 0)
     prop["tabela_atual"] = tab
     usados = [b / 1048576.0 for b in g["tex_bytes"] if b]
@@ -256,8 +256,8 @@ def propor(g, plat):
     aplicados = g["aplicacao"].get("aplicada", 0)
     restaurados = sum(v for k, v in g["aplicacao"].items() if k.startswith("restaurada"))
     iguais = g["aplicacao"].get("ja_no_perfil", 0)
-    # mantido_ruido (23/09): testado, nao piorou, mas sem ganho alem da margem
-    # de ptv_decidir; o anterior voltou. Conta a parte: nao e "igual" nem
+    # mantido_ruido (23/09): tested, didn't get worse, but no gain beyond the margin
+    # of ptv_decidir; the previous one came back. Counted separately: it is neither "igual" nor
     # "restaurado por piorar".
     ruido = g["aplicacao"].get("mantido_ruido", 0)
     if not aplicados and not restaurados and not ruido:

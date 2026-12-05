@@ -1,48 +1,48 @@
 #!/usr/bin/env python3
-# Mini servidor HTTP COM Range, para os testes que leem MKV por trecho
-# (tests/mkvass.sh). Existe porque `python3 -m http.server` responde 200 com o
-# arquivo inteiro a qualquer Range, e o que se quer medir e justamente quantos
-# bytes um pedido parcial traz.
+# Mini HTTP server WITH Range, for the tests that read MKV in pieces
+# (tests/mkvass.sh). It exists because `python3 -m http.server` answers 200 with
+# the whole file to any Range, and what we want to measure is precisely how many
+# bytes a partial request brings.
 #
-#   python3 tests/servidor_range.py <pasta>
+#   python3 tests/servidor_range.py <folder>
 #
-# Imprime "porta N" na primeira linha e serve ate ser morto.
-#   GET /<arquivo>            -> 206 com Content-Range quando ha Range; 200 sem
-#   GET /norange/<arquivo>    -> IGNORA o Range e devolve 200 com tudo (o caso
-#                                do servidor que nao sabe Range, para o no-go)
-#   GET /falhaAaB/<arquivo> -> 503 do A-esimo ao B-esimo GET desde /zerar (falha
-#                                PASSAGEIRA: rede/5xx no meio da colheita)
-#   GET /limite1/<arquivo>    -> 429 quando ja ha OUTRO GET do mesmo modo em
-#                                andamento (CDN de debrid que aceita uma
-#                                conexao por link, #92)
-#   GET /redir/<resto>        -> 307 para /<resto> (link de addon que
-#                                redireciona ao CDN, #92)
-#   GET /cortaN/<arquivo>     -> 206 com Content-Range e Content-Length do
-#                                trecho INTEIRO, mas fecha a conexao depois de
-#                                N bytes (o CDN do Real-Debrid no #92: sempre
-#                                77465 bytes de um Range de 256 KB, curl 18)
-#   GET /conexK/<arquivo>     -> com mais de K GETs deste modo em andamento, o
-#                                que passou do limite recebe 206 e e cortado
-#                                depois de 4096 bytes (CDN que derruba conexao
-#                                a mais no mesmo link)
-#   GET /rdN/<arquivo>        -> o Real-Debrid do #92 na v1.4.7 (webOS 25): com o
-#                                "video aberto" (/videoabrir), todo Range maior
-#                                que N bytes e cortado em N, e o pedido do RESTO
-#                                (que comeca onde um corte parou) volta com 206
-#                                e ZERO bytes (curl 18). Com o video fechado,
-#                                serve normal. /contagemrecusas conta os restos
-#                                recusados.
-#   GET /rdfim/<arquivo>      -> igual, mas so o que toca os ULTIMOS 64 KB do
-#                                arquivo (onde mora o Cues): cortado na metade
-#                                e o resto recusado. O indice no fim nao vem.
-#   GET /semfontes/<arquivo>  -> 503 em todo Range que COMECA nos dados do
-#                                elemento Attachments (as fontes); o resto serve
-#   GET /videoabrir, /videofechar -> liga/desliga o "video aberto" do /rdN
-#   GET /contagem             -> numero de GETs a arquivos ate agora (texto)
-#   GET /contagem429          -> quantos 429 o /limite1 respondeu
-#   GET /contagemredir        -> quantos 307 o /redir respondeu
-#   GET /contagemcortes       -> quantas respostas o /corta e o /conex cortaram
-#   GET /zerar                -> zera as contagens
+# Prints "porta N" on the first line and serves until killed.
+#   GET /<file>               -> 206 with Content-Range when there is a Range; 200 without
+#   GET /norange/<file>       -> IGNORES the Range and returns 200 with everything (the case
+#                                of the server that does not know Range, for the no-go)
+#   GET /falhaAaB/<file>      -> 503 from the A-th to the B-th GET since /zerar (TRANSIENT
+#                                failure: network/5xx in the middle of the harvest)
+#   GET /limite1/<file>       -> 429 when there is already ANOTHER GET of the same mode in
+#                                progress (debrid CDN that accepts one
+#                                connection per link, #92)
+#   GET /redir/<rest>         -> 307 to /<rest> (addon link that
+#                                redirects to the CDN, #92)
+#   GET /cortaN/<file>        -> 206 with Content-Range and Content-Length of the WHOLE
+#                                piece, but closes the connection after
+#                                N bytes (Real-Debrid's CDN in #92: always
+#                                77465 bytes of a 256 KB Range, curl 18)
+#   GET /conexK/<file>        -> with more than K GETs of this mode in progress, the
+#                                one that went over the limit gets 206 and is cut
+#                                after 4096 bytes (CDN that drops an extra
+#                                connection on the same link)
+#   GET /rdN/<file>           -> Real-Debrid from #92 on v1.4.7 (webOS 25): with the
+#                                "video open" (/videoabrir), every Range larger
+#                                than N bytes is cut at N, and the request for the REST
+#                                (which starts where a cut stopped) comes back with 206
+#                                and ZERO bytes (curl 18). With the video closed,
+#                                it serves normally. /contagemrecusas counts the rests
+#                                refused.
+#   GET /rdfim/<file>         -> same, but only what touches the LAST 64 KB of the
+#                                file (where the Cues live): cut in half
+#                                and the rest refused. The index at the end does not come.
+#   GET /semfontes/<file>     -> 503 on every Range that STARTS in the data of the
+#                                Attachments element (the fonts); the rest serves
+#   GET /videoabrir, /videofechar -> turns the /rdN "video open" on/off
+#   GET /contagem             -> number of GETs to files so far (text)
+#   GET /contagem429          -> how many 429s /limite1 answered
+#   GET /contagemredir        -> how many 307s /redir answered
+#   GET /contagemcortes       -> how many responses /corta and /conex cut
+#   GET /zerar                -> zeroes the counts
 import http.server, os, re, socketserver, sys, threading
 
 PASTA = sys.argv[1]
@@ -228,11 +228,11 @@ class H(http.server.BaseHTTPRequestHandler):
         if lento:
             import time
             time.sleep(1.2)
-        # Preserva o cabecalho e o indice (os primeiros pedidos do worker),
-        # truncando somente a primeira janela de Cluster. Assim o teste
-        # exercita a resposta 206 curta no ponto em que ela realmente deixa
-        # cues ausentes, em vez de transformar o MKV inteiro em um cabecalho
-        # incompleto.
+        # Preserves the header and the index (the worker's first requests),
+        # truncating only the first Cluster window. This way the test
+        # exercises the short 206 response at the point where it really leaves
+        # cues missing, instead of turning the whole MKV into an incomplete
+        # header.
         if curto and parcial and curtoN >= 6:
             fim = min(fim, ini + 31)
         if curtoCues and parcial and ini > total - 16 * 1024 and fim - ini + 1 > 32:
@@ -243,7 +243,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 self.send_response(503); self.send_header("Content-Length", "0")
                 self.end_headers(); return
         n = fim - ini + 1
-        # /rdN com o video aberto: o pedido do RESTO de um corte volta vazio.
+        # /rdN with the video open: the request for the REST of a cut comes back empty.
         if parcial and (self.rd or self.rdfim):
             with trava:
                 va = videoAberto
@@ -255,8 +255,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(n)); self.end_headers()
                 self.close_connection = True
                 return
-        # Quantos bytes o corpo leva DE VERDADE: menos que o Content-Length
-        # promete nos modos que cortam (/corta, /conex).
+        # How many bytes the body REALLY carries: fewer than the Content-Length
+        # promises in the modes that cut (/corta, /conex).
         manda = n
         if parcial and self.corta and n > self.corta:
             manda = self.corta
@@ -295,8 +295,9 @@ class H(http.server.BaseHTTPRequestHandler):
 class Servidor(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    # O cliente corta a conexao de proposito quando o teto do rede_baixar_trecho
-    # enche (servidor que ignora Range): nao e erro do teste, e ruido no log.
+    # The client cuts the connection on purpose when the rede_baixar_trecho ceiling
+    # fills up (server that ignores Range): it is not a test error, it is noise
+    # in the log.
     def handle_error(self, request, client_address): pass
 
 srv = Servidor((BIND, 0), H)

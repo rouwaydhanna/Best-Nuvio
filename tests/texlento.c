@@ -1,16 +1,15 @@
-/* DISCO LENTO NAO ATRASA A ARTE (22/09/2026).
+/* SLOW DISK DOES NOT DELAY THE ART (22/09/2026).
  *
- * Reproduz no Mac o que o log da C9 mostrou: pasta de cache com ~3000
- * arquivos, ~500 pinos da home e um eMMC que leva centenas de ms por
- * gravacao. Antes da correcao o download so entregava os bytes ao decode
- * depois de gravar e de varrer a pasta duas vezes sob discoMtx, e o acerto
- * de disco de outro fio esperava a mesma trava. MEDIDO com este cenario no
- * codigo antigo (gravacao simulada de 400 ms): entrega em 863 ms e acerto
- * concorrente em 809 ms; com disco instantaneo, 447 ms e 392 ms — so as
- * varreduras.
+ * Reproduces on the Mac what the C9 log showed: a cache folder with ~3000
+ * files, ~500 Home pins and an eMMC that takes hundreds of ms per write.
+ * Before the fix the download only handed the bytes to the decode after writing
+ * and after scanning the folder twice under discoMtx, and another thread's disk
+ * hit waited on the same lock. MEASURED with this scenario on the old code
+ * (simulated write of 400 ms): delivery in 863 ms and concurrent hit in 809 ms;
+ * with an instant disk, 447 ms and 392 ms — only the scans.
  *
- * Aqui se prova a ORDEM: os bytes chegam ao decode (e viram superficie)
- * antes de o arquivo existir, e a gravacao acontece depois, em fundo. */
+ * Here the ORDER is proved: the bytes reach the decode (and become a surface)
+ * before the file exists, and the write happens afterwards, in the background. */
 #include <stdio.h>
 #include <assert.h>
 #include <pthread.h>
@@ -42,7 +41,7 @@ static double hitMs;
 static void *leitor(void *a) {
   char dst[600]; double t;
   (void)a;
-  usleep(50000);   /* entra no meio da gravacao lenta */
+  usleep(50000);   /* comes in the middle of the slow write */
   t = agora();
   assert(garantirLocal("https://teste/antiga-0001.jpg", dst, sizeof dst, NULL, NULL));
   hitMs = agora() - t;
@@ -51,7 +50,7 @@ static void *leitor(void *a) {
 static int existe(const char *p) { return access(p, F_OK) == 0; }
 static int protegido(const char *p, void *ctx) { return discoProtegido(p, ctx); }
 
-/* O download so grava no slot que ainda e o mesmo pedido (mesmoPedido). */
+/* The download only writes into the slot that is still the same request (mesmoPedido). */
 static void pedido(int idx, const char *url) {
   itens[idx].estado = PENDENTE;
   snprintf(itens[idx].caminho, sizeof itens[idx].caminho, "%s", url);
@@ -77,15 +76,15 @@ int main(void) {
     char u[128]; snprintf(u, sizeof u, "https://teste/pino-%04d.jpg", i);
     cachearte_marcar_grupo(NV_CACHE_ARTE_GRUPO_HOME, u, NV_CACHE_ARTE_MEDIUM, 1, 0);
   }
-  /* As 5 mais velhas sao essenciais: a poda tem de pula-las. */
+  /* The 5 oldest are essential: the pruning has to skip them. */
   for (i = 0; i < 5; i++) {
     char u[128]; snprintf(u, sizeof u, "https://teste/antiga-%04d.jpg", i);
     cachearte_marcar_grupo(NV_CACHE_ARTE_GRUPO_PERFIL, u, NV_CACHE_ARTE_MEDIUM, 1, 0);
   }
   mtx = SDL_CreateMutex(); nMax = 4;
 
-  /* Instalacao que ja passou pela limpeza unica da 1.4.3: sem a marca o fio
-   * de fundo apagaria este cache de teste (ver limparCacheEnvenenado). */
+  /* Installation that already went through 1.4.3's one-time cleanup: without the
+   * mark the background thread would erase this test cache (see limparCacheEnvenenado). */
   { char m[600]; FILE *fm; snprintf(m, sizeof m, "%s/.limpo-143", dir);
     fm = fopen(m, "w"); if (fm) { fputs("1\n", fm); fclose(fm); } }
   t = agora(); tex_cache_dir(dir);
@@ -97,7 +96,7 @@ int main(void) {
          cachearte_nativo_indice_bytes() / 1048576.0, tetoDisco() / 1048576.0);
   assert(tetoDisco() <= NV_CACHE_DISCO_MAX && tetoDisco() >= NV_CACHE_DISCO_PISO);
 
-  /* 1. Download com disco lento: entrega imediata, arquivo so depois. */
+  /* 1. Download with a slow disk: immediate delivery, file only afterwards. */
   atrasoMs = 400;
   pthread_create(&th, NULL, leitor, NULL);
   { TexFetchTrace tr = {0, 0, 0, 0, 0}; int foi = 0;
@@ -107,7 +106,7 @@ int main(void) {
     entrega = agora() - t;
     assert(foi == 1 && itens[0].bruto && itens[0].nBruto == njpg);
     nomeDeCache("https://teste/nova.jpg", arq, sizeof arq);
-    assert(!existe(arq));   /* A ORDEM: bytes no decode antes do arquivo */
+    assert(!existe(arq));   /* THE ORDER: bytes in the decode before the file */
     s = jpeg_rapido_carregar_mem(itens[0].bruto, (size_t)itens[0].nBruto, 640, NULL, NULL);
     superficie = agora() - t;
     assert(s); SDL_FreeSurface(s);
@@ -118,7 +117,7 @@ int main(void) {
   printf("ok  acerto de disco de outro fio durante a gravacao: %.1f ms (antes: 809 ms)\n", hitMs);
   assert(hitMs < atrasoMs / 4.0);
 
-  /* 2. Mesmo pedido com a gravacao ainda na fila: sem rede. */
+  /* 2. Same request with the write still queued: no network. */
   { int foi = 1, antes = downloads;
     pedido(1, "https://teste/nova.jpg");
     assert(baixarParaItem(1, "https://teste/nova.jpg", dst, sizeof dst, &foi, NULL) == 1);
@@ -126,13 +125,13 @@ int main(void) {
     puts("ok  bytes ainda na fila servem o mesmo pedido sem voltar a rede"); }
   soltarBruto(&itens[0]); soltarBruto(&itens[1]);
 
-  /* 3. A gravacao acontece, em fundo, e entra no indice. */
+  /* 3. The write happens, in the background, and enters the index. */
   tex_cache_esperar_gravacoes();
   { struct stat st; assert(!stat(arq, &st) && st.st_size == njpg); }
   snprintf(cmd, sizeof cmd, "%s.fila", arq); assert(!existe(cmd));
   puts("ok  arquivo gravado depois, sem temporario sobrando");
 
-  /* 4. Fila cheia descarta a gravacao, nunca atrasa a entrega. */
+  /* 4. A full queue discards the write, never delays the delivery. */
   atrasoMs = 100;
   { double pior = 0; long descAntes = gravDescartes;
     for (i = 0; i < 60; i++) {
@@ -159,9 +158,9 @@ int main(void) {
     printf("ok  poda pelo indice: %ld apagados, essenciais preservados\n", apagados); }
 
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); assert(system(cmd) == 0);
-  /* 4. #116: o slot virou OUTRO pedido durante o download (um icone local).
-   * Os bytes da arte antiga nao podem entrar nele: o decode desenharia a
-   * imagem errada no lugar do icone. */
+  /* 4. #116: the slot became ANOTHER request during the download (a local icon).
+   * The old art's bytes cannot go into it: the decode would draw the
+   * wrong image in place of the icon. */
   { int foi = 0;
     free(itens[3].bruto); itens[3].bruto = NULL; itens[3].nBruto = 0;
     pedido(3, "art/icones/menu_home.png");

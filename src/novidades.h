@@ -1,10 +1,10 @@
-// Novidades da versao — cartao de primeira vez. Ver novidades.c para o porque.
+// Version news — first-time card. See novidades.c for the why.
 #ifndef NV_NOVIDADES_H
 #define NV_NOVIDADES_H
 #include <SDL2/SDL.h>
 
-// Chama uma vez por quadro; decide sozinho (arquivo-marca na pasta de dados).
-// So abre de fato na primeira execucao em que a home esta pronta.
+// Call once per frame; it decides on its own (marker file in the data folder).
+// It only really opens on the first run in which the home is ready.
 void novidades_primeira_vez(void);
 int  novidades_aberto(void);
 void novidades_evento(const SDL_Event *e);

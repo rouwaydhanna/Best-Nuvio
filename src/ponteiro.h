@@ -1,46 +1,47 @@
-// PONTEIRO DO MAGIC REMOTE (issue #99).
+// MAGIC REMOTE POINTER (issue #99).
 //
-// COMO ELE CHEGA. No webOS o ponteiro e um wl_pointer do compositor, e o SDL
-// da LG o entrega como mouse comum: SDL_MOUSEMOTION em coordenadas da janela,
-// SDL_MOUSEBUTTONDOWN/UP no clique (o OK do controle com o cursor na tela) e
-// SDL_MOUSEWHEEL na rodinha. Alem disso o SDL_webOS.h do SDK define duas
-// TECLAS SINTETICAS que nao sao teclas: 484 (SDL_WEBOS_SCANCODE_CURSOR_SHOW) e
-// 485 (..._CURSOR_HIDE), mandadas quando o sistema mostra ou esconde o cursor
-// (seta apertada, cursor dormiu). E a funcao SDL_webOSCursorVisibility() pede
-// ao compositor para mostrar/esconder o cursor dele — o RetroArch chama com 0
-// em toda tecla de direcao. Ela e procurada por dlsym: o SDL do aparelho e
-// outro binario que o do SDK, e numa firmware sem ela o app nao pode deixar de
-// abrir.
+// HOW IT ARRIVES. On webOS the pointer is a compositor wl_pointer, and the
+// LG's SDL delivers it as a plain mouse: SDL_MOUSEMOTION in window
+// coordinates, SDL_MOUSEBUTTONDOWN/UP on click (the remote's OK with the cursor
+// on screen) and SDL_MOUSEWHEEL on the wheel. In addition, the SDK's
+// SDL_webOS.h defines two SYNTHETIC KEYS that are not keys: 484
+// (SDL_WEBOS_SCANCODE_CURSOR_SHOW) and 485 (..._CURSOR_HIDE), sent when the
+// system shows or hides the cursor (arrow pressed, cursor went to sleep). And
+// the function SDL_webOSCursorVisibility() asks the compositor to show/hide
+// its cursor — RetroArch calls it with 0 on every direction key. It is looked
+// up by dlsym: the device's SDL is a different binary from the SDK's, and on a
+// firmware without it the app can't fail to open.
 //
-// A SETA E A DO SISTEMA NO webOS. O SDL da LG so entrega movimento e clique
-// com SDL_ShowCursor ligado (MEDIDO na C9, ver main.c), entao la a seta que se
-// ve e a do compositor e este modulo nao desenha nenhuma. No Mac o cursor do
-// sistema fica desligado e o modulo desenha um circulo proprio.
+// THE ARROW IS THE SYSTEM'S ON webOS. The LG's SDL only delivers movement and
+// click with SDL_ShowCursor on (MEASURED on the C9, see main.c), so there the
+// arrow you see is the compositor's and this module draws none. On the Mac the
+// system cursor stays off and the module draws a circle of its own.
 //
-// O QUE ESTE MODULO FAZ. Guarda onde o ponteiro esta (coordenadas LOGICAS,
-// 1920x1080, as mesmas do layout) e traduz o ponteiro para o que a interface
-// ja entende:
-//   - PASSAR POR CIMA foca. Cada tela registra, durante o desenho, os
-//     retangulos focaveis (ponteiro_alvo); no movimento seguinte o de cima sob
-//     o cursor tem o `focar` chamado — que poe o foco la pela MESMA variavel
-//     que as setas mexem.
-//   - CLIQUE e OK: foca o alvo e entrega KEYDOWN RETURN no botao descendo e
-//     KEYUP no botao subindo. O "segurar" (menu do cartaz) sai sozinho, porque
-//     as telas medem a duracao entre os dois. Alvo com `ativar` proprio (a
-//     barra de tempo do player, o fundo que fecha uma folha) chama ele em vez
-//     do OK.
-//   - RODINHA vira seta: cima/baixo, e esquerda/direita na rodinha lateral.
-//   - SETA DO CONTROLE esconde o cursor; ele volta no proximo movimento. Parado
-//     alguns segundos ele some sozinho.
+// WHAT THIS MODULE DOES. Keeps where the pointer is (LOGICAL coordinates,
+// 1920x1080, the same as the layout) and translates the pointer into what the
+// interface already understands:
+//   - HOVERING focuses. Each screen registers, during drawing, the focusable
+//     rectangles (ponteiro_alvo); on the next movement the topmost one under
+//     the cursor has its `focar` called — which sets focus through the SAME
+//     variable the arrows change.
+//   - CLICK is OK: focuses the target and delivers KEYDOWN RETURN on button
+//     down and KEYUP on button up. The "hold" (poster menu) works by itself,
+//     because the screens measure the duration between the two. A target with
+//     its own `ativar` (the player's time bar, the background that closes a
+//     sheet) calls it instead of OK.
+//   - WHEEL becomes an arrow: up/down, and left/right on the side wheel.
+//   - THE REMOTE'S ARROW hides the cursor; it comes back on the next movement.
+//     Idle for a few seconds it disappears on its own.
 //
-// CUSTO ZERO SEM PONTEIRO: com o cursor escondido ponteiro_alvo() retorna na
-// primeira linha e nada e desenhado. Quem nunca pega o Magic Remote paga uma
-// comparacao por alvo.
+// ZERO COST WITHOUT A POINTER: with the cursor hidden ponteiro_alvo() returns
+// on the first line and nothing is drawn. Whoever never picks up the Magic
+// Remote pays one comparison per target.
 //
-// CAMADAS. Uma folha ou modal chama ponteiro_camada() antes de desenhar: os
-// alvos de tras deixam de valer (so quem tem o teclado pode ter o ponteiro).
-// Camada SEM alvo nenhum — uma tela que ainda nao registra nada — recebe o
-// clique como OK puro, para o ponteiro nunca deixar a pessoa presa.
+// LAYERS. A sheet or modal calls ponteiro_camada() before drawing: the
+// targets behind it stop counting (only whoever has the keyboard can have the
+// pointer). A layer with NO targets at all — a screen that doesn't register
+// anything yet — receives the click as a pure OK, so the pointer never leaves
+// the person stuck.
 #ifndef NV_PONTEIRO_H
 #define NV_PONTEIRO_H
 #include <SDL2/SDL.h>
@@ -49,48 +50,49 @@ typedef void (*PonteiroFn)(int a, int b);
 
 typedef struct {
   float x, y, w, h;
-  PonteiroFn focar;    // hover (e antes do OK do clique). Pode ser NULL.
-  PonteiroFn ativar;   // clique proprio no lugar do OK. Pode ser NULL.
-                       // Os dois NULL = anteparo: absorve o clique, nao faz nada.
+  PonteiroFn focar;    // hover (and before the click's OK). May be NULL.
+  PonteiroFn ativar;   // own click in place of OK. May be NULL.
+                       // Both NULL = bulkhead: absorbs the click, does nothing.
   int a, b;
 } PonteiroAlvo;
 
 void ponteiro_iniciar(void);
-// Diagnostico: loga eventos que nao sao tecla (ver ponteiro.c). Todo evento.
+// Diagnostics: logs non-key events (see ponteiro.c). Every event.
 void ponteiro_diag(const SDL_Event *e);
 
-// Filtra um evento do SDL. Devolve 1 quando o evento era do ponteiro e ja foi
-// tratado (o chamador nao deve repassa-lo). `entregar` recebe as teclas que o
-// ponteiro sintetiza (OK, setas da rodinha).
+// Filters an SDL event. Returns 1 when the event was the pointer's and has
+// already been handled (the caller must not pass it on). `entregar` receives
+// the keys the pointer synthesizes (OK, wheel arrows).
 int  ponteiro_evento(const SDL_Event *e, void (*entregar)(const SDL_Event *));
 
-// Uma vez por quadro, ANTES do desenho: zera a lista que o desenho vai montar
-// e faz o cursor dormir por inatividade.
+// Once per frame, BEFORE drawing: clears the list the drawing will build and
+// puts the cursor to sleep on inactivity.
 void ponteiro_quadro(Uint32 agora);
 
-// Desenha o cursor, por ultimo no quadro, e FECHA o quadro: a lista montada
-// vira a que os eventos do proximo laco consultam. Chamar sempre, mesmo sem
-// cursor (sem ele e so a troca de lista).
+// Draws the cursor, last in the frame, and CLOSES the frame: the built list
+// becomes the one the next loop's events consult. Always call it, even
+// without a cursor (without it it is just the list swap).
 void ponteiro_desenhar(void);
 
-// Vale a pena registrar alvos? (cursor na tela)
+// Is it worth registering targets? (cursor on screen)
 int  ponteiro_ativo(void);
 
 void ponteiro_alvo(float x, float y, float w, float h,
                    PonteiroFn focar, PonteiroFn ativar, int a, int b);
 void ponteiro_camada(void);
 
-// Posicao logica atual (para quem ativa por coordenada, como a barra de tempo).
+// Current logical position (for whoever activates by coordinate, like the time
+// bar).
 float ponteiro_x(void);
 float ponteiro_y(void);
 
-// --- puro, para tests/ponteiro.c ------------------------------------------
-// Indice do alvo DE CIMA (o ultimo registrado — ponteiro_camada ja descartou
-// os de tras) que contem (x, y); -1 se nenhum.
+// --- pure, for tests/ponteiro.c -------------------------------------------
+// Index of the TOP target (the last one registered — ponteiro_camada already
+// discarded those behind) that contains (x, y); -1 if none.
 int  ponteiro_achar(const PonteiroAlvo *v, int n, float x, float y);
 // Relogio injetavel: 0 volta ao SDL_GetTicks.
 void ponteiro_teste_relogio(Uint32 (*fn)(void));
-// Tamanho da janela para a conversao janela -> logico (0 = SDL_GetWindowSize).
+// Window size for the window -> logical conversion (0 = SDL_GetWindowSize).
 void ponteiro_teste_janela(int w, int h);
 
 #endif

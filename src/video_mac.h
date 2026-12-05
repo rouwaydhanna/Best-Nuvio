@@ -3,7 +3,7 @@
 
 #include "video.h"
 
-// Backend de desenvolvimento. So a build Mac com NV_MAC_VIDEO o vincula.
+// Development backend. Only the Mac build with NV_MAC_VIDEO links it.
 int mac_video_iniciar(void);
 int mac_video_tocar(const char *url, const char *cabecalhos);
 void mac_video_bombear(void);

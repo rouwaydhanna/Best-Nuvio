@@ -1,14 +1,14 @@
-// A PRESSAO LONGA NO CARTAZ, do limiar ate o modal nao clicar sozinho.
+// THE LONG PRESS ON THE POSTER, from the threshold until the modal does not click by itself.
 //
-// Relato do dono: "o botao de segurar os cards ta muito rapido e acaba
-// clicando duas vezes quando seguro ele... ja clica automatico quando abre o
-// modal e tiver segurando".
+// Owner's report: "the button to hold the cards is too fast and ends up
+// clicking twice when I hold it... it already clicks automatically when it opens the
+// modal and I'm holding".
 //
-// Sao dois defeitos no mesmo gesto:
-//   - a home abria o menu em NV_HOLD_FEEDBACK_MS (110 ms) em vez de
-//     NV_HOLD_MS, ou seja em menos que um toque comum;
-//   - o modal abre COM O DEDO AINDA NO BOTAO (home.c dispara no limiar, nao no
-//     KEYUP), e a repeticao automatica do controle virava escolha imediata.
+// These are two defects in the same gesture:
+//   - the home opened the menu at NV_HOLD_FEEDBACK_MS (110 ms) instead of
+//     NV_HOLD_MS, i.e. in less than an ordinary tap;
+//   - the modal opens WITH THE FINGER STILL ON THE BUTTON (home.c fires at the threshold, not on
+//     KEYUP), and the remote's auto-repeat turned into an immediate choice.
 #include "ctxmenu.h"
 #include "catalogo.h"
 #include "layout.h"
@@ -28,7 +28,7 @@ static void tecla(int tipo, int k, int repeticao) {
 int main(void) {
   CatItem c = { 0 };
 
-  // O limiar e um so no app inteiro, e nao pode voltar a ser curto.
+  // The threshold is a single one across the whole app, and it must not go back to being short.
   assert(NV_HOLD_MS >= 700);
 
   snprintf(c.tipo, sizeof c.tipo, "movie");
@@ -36,8 +36,8 @@ int main(void) {
   snprintf(c.imdb, sizeof c.imdb, "tt31193180");
   cat_definir(&c, 1);
 
-  // 1. O OK QUE ABRIU NAO ESCOLHE. Enquanto o dedo nao sobe, o modal fica de
-  //    pe e nenhuma opcao e acionada.
+  // 1. THE OK THAT OPENED DOES NOT CHOOSE. While the finger does not come up, the modal stays
+  //    up and no option is triggered.
   ctx_abrir(0);
   assert(ctx_aberto());
   tecla(SDL_KEYDOWN, SDLK_RETURN, 0);
@@ -46,15 +46,15 @@ int main(void) {
   assert(ctx_aberto() && ctx_pediu_detalhes() < 0);
   puts("ok  o OK que abriu o modal nao escolhe nada");
 
-  // 2. DEPOIS DE SOLTAR, um toque novo escolhe. "Ver detalhes" e a primeira
-  //    opcao, e ela fecha o modal.
+  // 2. AFTER RELEASING, a new tap chooses. "Ver detalhes" is the first
+  //    option, and it closes the modal.
   tecla(SDL_KEYUP, SDLK_RETURN, 0);
   tecla(SDL_KEYDOWN, SDLK_RETURN, 0);
   assert(!ctx_aberto());
   assert(ctx_pediu_detalhes() == 0);
   puts("ok  um toque novo escolhe");
 
-  // 3. REPETICAO NUNCA E ESCOLHA, nem com o modal ja liberado.
+  // 3. REPEAT IS NEVER A CHOICE, not even with the modal already released.
   ctx_abrir(0);
   tecla(SDL_KEYUP, SDLK_RETURN, 0);
   tecla(SDL_KEYDOWN, SDLK_RETURN, 1);
@@ -63,10 +63,10 @@ int main(void) {
   assert(!ctx_aberto() && ctx_pediu_detalhes() == 0);
   puts("ok  repeticao automatica nao escolhe");
 
-  // 4. A ULTIMA OPCAO RESPONDE. "No LG ele nao seleciona, ele pula e nao faz
-  //    nada" — "Tirar de Continuar assistindo" e a ultima da lista, e e ela
-  //    que some quando montar() encolhe. Aqui o foco desce ate ela e o OK tem
-  //    de agir: a posicao de retomada some e o modal fecha.
+  // 4. THE LAST OPTION RESPONDS. "On the LG it doesn't select, it skips and does
+  //    nothing" — "Tirar de Continuar assistindo" is the last in the list, and it is the one
+  //    that disappears when montar() shrinks. Here the focus goes down to it and the OK has
+  //    to act: the resume position disappears and the modal closes.
   { CatItem c2 = *cat_item(0);
     c2.progresso = 42; c2.restanteMin = 51;
     cat_definir(&c2, 1); }

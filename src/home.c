@@ -1,10 +1,10 @@
-// Home nativa compatível com a interface moderna do Nuvio 1.0.1 legacy:
-// hero no topo, navegacao superior e fileiras horizontais de posters. A
-// infraestrutura nativa cuida de cache assíncrono, foco e transições.
+// Native home compatible with the modern Nuvio 1.0.1 legacy interface:
+// hero at the top, top navigation and horizontal rows of posters. The native
+// infrastructure takes care of async cache, focus and transitions.
 #include "home.h"
 #include "corviva.h"
-// NV_LEVE (tools/tizen.sh --leve): build de diagnostico sem a animacao do
-// cartaz em foco, um dos suspeitos do travamento de #72.
+// NV_LEVE (tools/tizen.sh --leve): diagnostic build without the focused
+// poster's animation, one of the suspects for the freeze in #72.
 #ifdef NV_LEVE
 #  define NV_SEM_GIF 1
 #else
@@ -33,7 +33,7 @@
 #include "catalogo.h"
 #include "artehero.h"
 #include "colecoes.h"
-#include "addons.h"   /* addons_nome_por_id: o addon de um grupo de colecoes */
+#include "addons.h"   /* addons_nome_por_id: the addon of a collection group */
 #include "gif.h"
 #include "gifcolecao.h"
 #include "badges.h"
@@ -44,9 +44,9 @@
 #include "dados.h"
 #include "tendencia.h"
 #include <strings.h>
-// Declarado a mao em vez de incluir detail.h: aquele header inclui ESTE (por
-// causa do HomeItem), e o ciclo so nao explode por causa das guardas. Uma
-// funcao de uma linha nao vale amarrar os dois arquivos.
+// Declared by hand instead of including detail.h: that header includes THIS
+// one (because of HomeItem), and the cycle only doesn't blow up thanks to the
+// include guards. A one-line function isn't worth tying the two files together.
 float detail_progresso(void);
 int detail_aberto(void);
 int player_aberto(void);
@@ -64,59 +64,61 @@ int player_aberto(void);
 #include "ponteiro.h"
 
 #define MAX_ARTE   64
-// 16, o teto do web para ESTE runtime: HOME_MAX_ROWS_LEGACY_TV em
-// js/ui/screens/home/homeConstants.js, que e o ramo escolhido por
-// isLegacyTvRuntime(). O HOME_MAX_ROWS_DEFAULT de 40 e do navegador de mesa.
+// 16, the web's ceiling for THIS runtime: HOME_MAX_ROWS_LEGACY_TV in
+// js/ui/screens/home/homeConstants.js, which is the branch chosen by
+// isLegacyTvRuntime(). The HOME_MAX_ROWS_DEFAULT of 40 is for the desktop
+// browser.
 #define MAX_FIL    32
-// 13 e nao 12: sao 12 CARTAZES mais a coluna do card "Ver tudo", que ocupa a
-// posicao seguinte a ultima arte. Com 12 aqui, animFoco[r][12] escrevia fora do
-// vetor — o card nunca acendia ao receber foco e a memoria do vizinho era
-// corrompida em silencio.
+// 13 and not 12: it is 12 POSTERS plus the "Ver tudo" card column, which takes
+// the position after the last artwork. With 12 here, animFoco[r][12] wrote
+// outside the array — the card never lit up when receiving focus and the
+// neighbor's memory was silently corrupted.
 #define MAX_CARDS 33
-// A faixa editorial precisa de uma terceira alternativa para não terminar
-// visualmente depois de apenas dois cards. Quando o catálogo que virou
-// destaque entrega menos que isso, completamos com títulos já publicados no
-// catálogo seguinte — sem inventar item, arte ou metadado.
+// The editorial strip needs a third alternative so it doesn't visually end
+// after only two cards. When the catalog that became the highlight delivers
+// fewer than that, we fill in with titles already published in the next
+// catalog — without inventing items, art or metadata.
 #define DESTAQUE_OPCOES 3
 
 typedef struct {
   char titulo[96];
   TipoFileira tipo;
   int n;
-  // Primeiro item DESTA fileira no catalogo. Antes o desenho fazia `r * 8 + c`,
-  // ou seja, cada fileira era uma janela fixa de 8 no vetor plano — o que so
-  // funcionava porque as fileiras eram quatro e cravadas. Com as fileiras
-  // vindo dos catalogos dos addons cada uma tem tamanho proprio.
+  // First item of THIS row in the catalog. Before, the drawing did `r * 8 + c`,
+  // i.e. each row was a fixed window of 8 in the flat array — which only
+  // worked because there were four rows, hard-coded. With the rows coming from
+  // the addons' catalogs each one has its own size.
   int ini;
-  // O card "Ver tudo" ocupa a coluna `n` (a seguinte a ultima arte). Guardado
-  // por fileira porque so as que vieram de catalogo de addon o tem.
+  // The "Ver tudo" card takes column `n` (the one after the last artwork). Kept
+  // per row because only those that came from an addon catalog have it.
   int verTudo;
   char base[600], catId[96];
-  // "movie" | "series" do CATALOGO. O `tipo` acima e a forma do card
-  // (retrato/deitado), que e outra coisa — nao da para deduzir um do outro.
+  // "movie" | "series" of the CATALOG. The `tipo` above is the card's shape
+  // (portrait/landscape), which is a different thing — one can't be deduced
+  // from the other.
   char catTipo[8];
-  // Chave do catalogo desta fileira. Existe para o foco sobreviver a uma
-  // republicacao: a descoberta agora publica a cada fileira que chega da rede,
-  // e reencontrar por INDICE nao serve — uma fileira nova pode entrar no meio,
-  // porque a ordem sai de art/fileiras.txt.
+  // Key of this row's catalog. It exists so focus survives a republication:
+  // discovery now publishes with each row that arrives from the network, and
+  // finding it again by INDEX doesn't work — a new row may come in the middle,
+  // because the order comes from art/fileiras.txt.
   char chave[192];
   int folders[MAX_CARDS];
   int stackN;
-  // Normalmente os itens de uma fileira são contíguos em `cat[]` e `ini` basta.
-  // A faixa de destaque pode ganhar uma alternativa de outro catálogo quando a
-  // fonte original tem só dois itens; neste caso guardamos os índices reais,
-  // preservando identidade, arte e navegação do título.
+  // Normally a row's items are contiguous in `cat[]` and `ini` is enough.
+  // The highlight strip may gain an alternative from another catalog when the
+  // original source has only two items; in that case we store the real
+  // indices, preserving the title's identity, art and navigation.
   int itens[MAX_CARDS];
   int usaItens;
-  // Formato das capas de uma colecao: 0 ainda sem arte, 1 retrato,
-  // 2 quadrado, 3 paisagem 4:3, 4 paisagem 16:9. A colecao pode conter fotos de pessoas ou
-  // banners largos; o formato nao pode ser fixo para todas as fileiras.
+  // Format of a collection's covers: 0 no art yet, 1 portrait,
+  // 2 square, 3 landscape 4:3, 4 landscape 16:9. The collection may contain
+  // photos of people or wide banners; the format can't be fixed for all rows.
   int formatoColecao;
-  // Fator de TAMANHO desta fileira, escolhido em Ajustes (fileiras.c). Fica no
-  // Fileira e nao numa consulta por chave dentro do desenho: larguraDe/alturaDe
-  // sao chamadas varias vezes por fileira por QUADRO, e cada consulta por chave
-  // custa um mutex e uma varredura de 64 strings. 0 = nunca preenchido, lido
-  // como 1.0 — e o caso da tabela de reserva abaixo e das fileiras montadas com
+  // SIZE factor of this row, chosen in Settings (fileiras.c). It lives in the
+  // Fileira and not in a lookup by key inside the drawing: larguraDe/alturaDe
+  // are called several times per row per FRAME, and each lookup by key costs a
+  // mutex and a scan of 64 strings. 0 = never filled in, read as 1.0 — which
+  // is the case of the fallback table below and of rows built with
   // `Fileira v={0}`.
   float escala;
 } Fileira;
@@ -129,21 +131,21 @@ static int fileiraItemIndice(const Fileira *f, int coluna) {
 static char bd[MAX_ARTE][512];    int nBd = 0;    // backdrops 16:9
 static char pst[MAX_ARTE][512];   int nPst = 0;   // posters 2:3
 
-// RESERVA, e so isso: e o que a home mostra enquanto a rede nao respondeu, ou
-// quando nao respondeu nenhuma. As fileiras de verdade vem de cat_fileira(),
-// montadas em descoberta.c a partir dos catalogos que os addons declaram.
-// SEM "Continuar assistindo" AQUI, e a ausencia e o conserto.
+// FALLBACK, and only that: it is what the home shows while the network hasn't
+// answered, or when it answered none. The real rows come from cat_fileira(),
+// built in descoberta.c from the catalogs that the addons declare.
+// NO "Continuar assistindo" (Continue watching) HERE, and the absence is the fix.
 //
-// Esta tabela e a reserva mostrada enquanto a rede nao respondeu, e ela aponta
-// para as primeiras posicoes do catalogo DO PACOTE. Chamar essas posicoes de
-// "Continuar assistindo" dizia ao usuario que aqueles eram OS TITULOS DELE pela
-// metade — quando sao os quarenta titulos de demonstracao de quem empacotou. No
-// primeiro arranque, antes de a conta responder, a home abria com o "continue
-// assistindo" de um estranho. E o issue #19.
+// This table is the fallback shown while the network hasn't answered, and it
+// points to the first positions of the PACKAGE's catalog. Calling those
+// positions "Continuar assistindo" told the user those were THEIR half-watched
+// TITLES — when they are the forty demo titles of whoever packaged the app. On
+// first launch, before the account answered, the home opened with a
+// stranger's "continue watching". That is issue #19.
 //
-// As outras tres continuam: "Popular" e "Em alta" sao uma vitrine e nao afirmam
-// pertencer a ninguem. A fileira de continuar so nasce de progresso de verdade
-// — progresso.c, a conta ou o Trakt — em montarContinuar (descoberta.c).
+// The other three stay: "Popular" and "Em alta" are a showcase and don't claim
+// to belong to anyone. The continue row is only born from real progress —
+// progresso.c, the account or Trakt — in montarContinuar (descoberta.c).
 static Fileira fileiras[MAX_FIL] = {
   { "Popular - Filme",      FILEIRA_NORMAL,   8, 0  },
   { "Popular - S\xc3\xa9rie", FILEIRA_NORMAL, 8, 8  },
@@ -162,9 +164,10 @@ int home_pediu_pessoa_social(CatItem *saida) {
 }
 int home_pediu_social(void) { int v=pedidoSocial;pedidoSocial=0;return v; }
 
-// Pedido de abrir o GUIA DE CANAIS: o "Ver tudo" de uma fileira de canal nao
-// leva a grade de cartazes — leva ao guia, e o OK num cartao de canal abre o
-// guia ja focado nele. `guiaId` guarda o id para guia_focar_id.
+// Request to open the CHANNEL GUIDE: the "Ver tudo" of a channel row doesn't
+// lead to the poster grid — it leads to the guide, and OK on a channel card
+// opens the guide already focused on it. `guiaId` stores the id for
+// guia_focar_id.
 static int pedidoGuia;
 static char guiaId[80];
 static int fileiraEhCanal(const Fileira *f) {
@@ -177,8 +180,8 @@ int home_pediu_guia(char *id, int tam) {
   return 1;
 }
 
-// Classifica somente os nomes públicos do catálogo. Nunca inspeciona a URL
-// (que pode conter tokens) nem inventa premiações ou disponibilidade.
+// Classifies only the catalog's public names. Never inspects the URL (which
+// may contain tokens) nor invents awards or availability.
 static int contemNome(const char *nome, const char *termo) {
   size_t n = strlen(termo);
   for (; nome && *nome; nome++) {
@@ -192,9 +195,9 @@ static int contemNome(const char *nome, const char *termo) {
 static TipoFileira perfilCatalogo(const char *nome) {
   static const char *premios[] = {"oscar", "academy", "award", "premia", "cannes", "golden globe"};
   static const char *servicos[] = {"netflix", "disney", "prime video", "amazon", "apple tv", "hbo", "max -", "paramount", "globoplay", "mubi", "crunchyroll"};
-  // Top 100 / Top 10 viram a pilha com ranking. Detecta pelo titulo que o
-  // catalogo trouxe (ex: "Top 100 · Movies"), nao pelo id — o id e do addon e
-  // pode ser qualquer coisa.
+  // Top 100 / Top 10 become the ranked stack. Detects it by the title the
+  // catalog brought (e.g. "Top 100 · Movies"), not by the id — the id belongs
+  // to the addon and can be anything.
   if (contemNome(nome, "top 100") || contemNome(nome, "top100") ||
       contemNome(nome, "top 10") || contemNome(nome, "top10"))
     return FILEIRA_TOP10;
@@ -212,32 +215,32 @@ static int editorial(TipoFileira t) {
 
 
 static Foco foco;
-static HomeItem itemFoco;      // preenchido durante o desenho, lido pela transicao
+static HomeItem itemFoco;      // filled in during drawing, read by the transition
 static int  temItemFoco = 0;
 static float animFoco[MAX_FIL][MAX_CARDS];
-// MICRO-ANIMACOES DE CARD (revela.h). Um registro por lugar da grade para a
-// arte chegando; um so para a luz do foco, porque so ha um card em foco; e o
-// instante em que cada fileira comecou a entrar (0 = ja entrou).
+// CARD MICRO-ANIMATIONS (revela.h). One record per grid slot for the art
+// arriving; just one for the focus light, because there is only one focused
+// card; and the instant each row started entering (0 = already entered).
 static RevelaArte  revArte[MAX_FIL][MAX_CARDS];
 static RevelaVarre revVarre = { -1, 0, 0 };
 static Uint32      filEntraEm[MAX_FIL];
 static int         filNAntes[MAX_FIL];
-// Ultimo quadro em que as fileiras foram desenhadas. Uma ausencia longa (a
-// home escondida atras do player, de Ajustes, da selecao de perfil) faz as
-// fileiras visiveis entrarem de novo, em cascata, na volta.
+// Last frame in which the rows were drawn. A long absence (the home hidden
+// behind the player, Settings, profile selection) makes the visible rows
+// enter again, in a cascade, on return.
 static Uint32      fileirasVistasEm;
 static float scrollX[MAX_FIL];
 static float scrollY = 0.0f;
-// Velocidades das molas de 2a ordem do deslize. Ficam ao lado da posicao
-// porque anim_mola2() precisa das duas. Ver anim.h.
+// Speeds of the slide's 2nd-order springs. They sit next to the position
+// because anim_mola2() needs both. See anim.h.
 static float velX[MAX_FIL];
-// Fileiras que o limite cortou na ultima montagem — colecoes incluidas. Ver o
-// comentario no corte, em remontar().
+// Rows that the limit cut in the last assembly — collections included. See
+// the comment at the cut, in remontar().
 static int   cortadasPeloLimite;
 static float velY = 0.0f;
 static int sair = 0, pedidoAbrir = 0, pedidoTocar = 0, pedidoMenu = 0;
-// VOLTAR NA HOME PEDE CONFIRMACAO. Ver home_evento; o aviso e desenhado em
-// home_desenhar enquanto a janela esta aberta.
+// BACK ON THE HOME ASKS FOR CONFIRMATION. See home_evento; the notice is drawn
+// in home_desenhar while the window is open.
 #define HOME_SAIR_MS 3000
 static Uint32 sairPerguntadoEm;
 static Uint32 okDesde = 0;
@@ -246,118 +249,123 @@ static int okLongDisparado = 0;
 static int okConsumirSoltura = 0;
 static float okHold = 0.0f;
 
-// --- hero-carrossel ---
-// O DESTAQUE E A PRIMEIRA FILEIRA DA HOME, e nao um cabecalho decorativo.
+// --- hero-carousel ---
+// THE HIGHLIGHT IS THE HOME'S FIRST ROW, and not a decorative header.
 //
-// Pedido do dono: "o hero ficar uma fileira que a gente pode ir trocando para o
-// lado e com o botao de reproduzir; quando descer fica normal como ja ta".
+// Owner's request: "the hero should be a row that we can switch sideways, with
+// the play button; when going down it stays normal as it already is".
 //
-// A alternativa era transformar o destaque na fileira 0 de verdade, dentro de
-// `fileiras[]`. Nao serve: aquele vetor e a lista de CATALOGOS (cada fileira
-// tem base, catId, cards e rolagem horizontal propria), e o destaque nao tem
-// nada disso — ele tem um item por vez e ocupa a tela. Um bit de estado ao lado
-// do foco descreve melhor o que a tela faz: existe um degrau ACIMA da fileira 0.
+// The alternative was to turn the highlight into row 0 for real, inside
+// `fileiras[]`. That doesn't work: that array is the list of CATALOGS (each row
+// has base, catId, cards and its own horizontal scroll), and the highlight has
+// none of that — it has one item at a time and takes up the screen. A state
+// bit next to the focus describes what the screen does better: there is a step
+// ABOVE row 0.
 static int focoHero = 1;
-// Quando a ultima tecla foi vista. O carrossel do destaque so anda depois de o
-// controle ficar QUIETO: com o destaque em foco ha um contador na tela ("3 / 10")
-// e uma arte que a pessoa escolheu — trocar por baixo dela a cada sete segundos
-// le como a TV desobedecendo, e cada troca custa uma textura de 1920 (~8 MB),
-// que na C9 (teto de 128 MB) despeja os cartazes visiveis.
+// When the last key was seen. The highlight carousel only advances after the
+// remote is QUIET: with the highlight in focus there is a counter on screen
+// ("3 / 10") and an art the person chose — swapping it from under them every
+// seven seconds reads as the TV disobeying, and each swap costs a 1920 texture
+// (~8 MB), which on the C9 (128 MB ceiling) evicts the visible posters.
 //
-// NUNCA fica em 0 depois da home viva: static zero fazia `agora - 0 >= 12 s`
-// virar verdade assim que o arranque (login + catalogo) passava de 12 s, e o
-// carrossel avancava no MESMO instante em que a home assentava — matando a
-// janela do trailer do destaque (#86: detalhe toca, hero nao inicia).
+// NEVER stays at 0 once the home is alive: a static zero made `agora - 0 >= 12 s`
+// become true as soon as startup (login + catalog) passed 12 s, and the
+// carousel advanced at the SAME instant the home settled — killing the
+// highlight's trailer window (#86: detail plays, hero doesn't start).
 static Uint32 heroUltTecla;
 #define HOME_HERO_OCIO_MS 12000
-// Quantos titulos o destaque percorre com a seta. O carrossel automatico
-// atravessava o catalogo inteiro (281 titulos na conta do dono) — invisivel
-// enquanto ninguem contava, mentira assim que aparece um "3 / 281" na tela e a
-// pessoa tenta chegar ao fim.
+// How many titles the highlight walks through with the arrow. The automatic
+// carousel crossed the whole catalog (281 titles on the owner's account) —
+// invisible while nobody was counting, a lie as soon as a "3 / 281" appears on
+// screen and the person tries to reach the end.
 #define HOME_HERO_LISTA 10
 static int heroAtual = 0, heroAnterior = 0;
-// Candidato a heroi e desde quando ele e o candidato. Ver NV_HERO_REPOUSO_MS.
+// Hero candidate and since when it has been the candidate. See NV_HERO_REPOUSO_MS.
 static int    heroPendente = 0;
 static Uint32 heroPendenteEm = 0;
-// ARTE JA ESCOLHIDA MAS AINDA NAO NO AR.
+// ART ALREADY CHOSEN BUT NOT YET ON AIR.
 //
-// O repouso de NV_HERO_REPOUSO_MS decide QUANDO trocar; isto decide SE ja da
-// para trocar. Antes, no instante do repouso a arte velha comecava a apagar e a
-// nova so aparecia quando a textura ficasse pronta — no meio ficava VAZIO, e
-// andando depressa pela fileira o dono via o fundo piscar entre uma arte e
-// outra. Agora a velha fica NO LUGAR ate a nova estar decodificada; so entao a
-// troca comeca. Andar rapido deixa de mexer no fundo.
+// The rest of NV_HERO_REPOUSO_MS decides WHEN to swap; this decides WHETHER it
+// can swap yet. Before, at the instant of the rest the old art began to fade
+// and the new one only appeared when the texture became ready — in between
+// there was NOTHING, and walking quickly along the row the owner saw the
+// background flicker between one art and another. Now the old one stays IN
+// PLACE until the new one is decoded; only then does the swap begin. Moving
+// fast stops touching the background.
 static int    heroDesejado = -1;
-// Quando heroDesejado foi anunciado. E o relogio do teto de NV_HERO_ESPERA_MS.
+// When heroDesejado was announced. It is the clock of the NV_HERO_ESPERA_MS cap.
 static Uint32 heroDesejadoEm = 0;
-// Telemetria da espera do heroi — ver o bloco que a imprime, no desenho.
+// Telemetry of the hero's wait — see the block that prints it, in the drawing.
 static int heroEstourou, heroEsperaN, heroEsperaEstouros;
 static unsigned heroEsperaSoma, heroEsperaPior;
-// O item cujo heroi estourou o prazo e ainda nao teve a arte decodificada, e o
-// instante em que ele passou a ser desejado. -1 = ninguem atrasado.
+// The item whose hero blew the deadline and still hasn't had its art decoded,
+// and the instant it became desired. -1 = nobody late.
 static int      heroTardeItem = -1;
 static unsigned heroTardeEm;
 
-// --- EXPANSAO DO CARTAZ FOCADO EM REPOUSO ------------------------------------
+// --- EXPANSION OF THE FOCUSED POSTER AT REST ---------------------------------
 //
-// `focusedPosterBackdropExpandEnabled` e `...DelaySeconds` ja existiam em
-// art/ajustes.txt e em ajustes.c, mas NADA no desenho os lia — o ajuste estava
-// na tela de Ajustes sem efeito nenhum. E o comportamento que o dono chama de
-// "o card crescer quando ta parado": o foco pousa num cartaz, e depois de
-// alguns segundos ele se abre na arte DEITADA, empurrando os vizinhos.
+// `focusedPosterBackdropExpandEnabled` and `...DelaySeconds` already existed in
+// art/ajustes.txt and in ajustes.c, but NOTHING in the drawing read them — the
+// setting was on the Settings screen with no effect at all. It is the behavior
+// the owner calls "the card growing when it's still": focus lands on a poster,
+// and after a few seconds it opens into the LANDSCAPE art, pushing the
+// neighbors.
 //
-// Guardado por fileira/coluna e nao so o alvo, porque mover o foco tem de
-// FECHAR o que estava aberto no mesmo quadro em que abre o relogio do novo.
+// Stored per row/column and not just the target, because moving focus has to
+// CLOSE what was open in the same frame in which the new one's clock starts.
 static int    expFileira = -1, expColuna = -1;
 static Uint32 expDesde = 0;
 static float  expAbre = 0.0f;   // 0 fechado, 1 aberto
 
-// MEDIDO na TCL (1920x1080, com.nuvio.tv), capturando 0,8 s e 7,8 s apos a
-// tecla: o card focado vai de 214x320 para 565x320. A ALTURA NAO MUDA e a
-// borda ESQUERDA fica parada em x=102 — ele cresce so para a direita e empurra
-// os vizinhos. 565/320 = 1,77, ou seja 16:9 na mesma altura.
+// MEASURED on the TCL (1920x1080, com.nuvio.tv), capturing 0.8 s and 7.8 s
+// after the key: the focused card goes from 214x320 to 565x320. THE HEIGHT
+// DOES NOT CHANGE and the LEFT edge stays still at x=102 — it grows only to
+// the right and pushes the neighbors. 565/320 = 1.77, i.e. 16:9 at the same
+// height.
 #define NV_EXP_ASPECTO (16.0f / 9.0f)
 
-// Fileira que pode expandir: so a de cartaz EM PE. A de continuar assistindo e
-// a de posteres deitados ja mostram a arte larga — nao ha para o que abrir.
+// Row that can expand: only the PORTRAIT poster one. The continue-watching row
+// and the landscape-poster row already show the wide art — there is nothing to
+// open into.
 static int podeExpandir(int r) {
   if (r < 0 || r >= nFileiras) return 0;
   if (fileiras[r].tipo != FILEIRA_NORMAL) return 0;
   return !ajustes_posteres_deitados();
 }
 static Uint32 heroTrocaEm = 0;
-// APAGAR -> VAZIO -> CORTE SECO. Ver a medida em NV_HERO_FADE_MS.
-// `heroSai`   alfa da arte que esta SAINDO: 1 no instante da troca, 0 no fim.
-// `heroEntra` 0 enquanto a arte nova esta escondida; vira 1 de uma vez, no
-//             quadro em que a textura fica pronta E o esvanecimento acabou.
+// FADE OUT -> EMPTY -> HARD CUT. See the measurement in NV_HERO_FADE_MS.
+// `heroSai`   alpha of the art that is LEAVING: 1 at the instant of the swap, 0 at the end.
+// `heroEntra` 0 while the new art is hidden; becomes 1 all at once, in the
+//             frame in which the texture is ready AND the fade has ended.
 static float heroSai   = 0.0f;
 static float heroEntra = 1.0f;
-// TRAILER NO DESTAQUE (trailer.h; dono, 20/09/2026: "coloca para tocar no
-// hero tb"). Com o foco parado no hero e a arte assentada, espera
-// NV_TRAILER_HERO_ESPERA_MS e troca a arte pelo trailer mudo do titulo, no
-// mesmo retangulo. Mover o foco, sair da home ou abrir qualquer coisa por
-// cima (app.c diz, por `topo`) volta para a arte. Uma tentativa por titulo
-// por parada de foco: o trailer que acabou nao recomeca.
+// TRAILER ON THE HIGHLIGHT (trailer.h; owner, 20/09/2026: "make it play on the
+// hero too"). With focus resting on the hero and the art settled, it waits
+// NV_TRAILER_HERO_ESPERA_MS and swaps the art for the title's muted trailer,
+// in the same rectangle. Moving focus, leaving the home or opening anything on
+// top (app.c says so, via `topo`) goes back to the art. One attempt per title
+// per focus stop: the trailer that ended doesn't restart.
 static Uint32 heroTrailerDesde = 0;
 static int    heroTrailerItem = -1, heroTrailerTentado = 0;
 static char   heroTrailerImdb[24];
 static Uint32 heroTrailerPreparandoAte = 0;
-// 0 = ainda sem fonte, 1 = Apple, 2 = YouTube, 3 = falha final. A Apple e o
-// YouTube contam como tentativas separadas; um erro de Apple libera exatamente
-// uma tentativa de fallback sem voltar a abrir a mesma URL.
+// 0 = no source yet, 1 = Apple, 2 = YouTube, 3 = final failure. Apple and
+// YouTube count as separate attempts; an Apple error frees exactly one
+// fallback attempt without going back to open the same URL.
 static int    heroTrailerFonte = 0, heroTrailerAppleFalhou = 0;
-// TRF_* da fonte aberta (trailerfonte.h), so para o log dizer qual desistiu.
+// TRF_* of the open source (trailerfonte.h), only so the log says which one gave up.
 static int    heroTrailerQual = 0;
 static float  heroTrailerFade = 0.0f;
 static char   heroTrailerYoutubeId[16];
 static int heroTrailerSegurando(Uint32 agora);
 
 static Uint32 heroTrailerPrazoPreparacao(Uint32 agora) {
-  // O limite de 3200 ms resolve a primeira fonte; depois de escolher Apple ou
-  // YouTube, cada elemento precisa de sua propria janela para produzir
-  // `playing`. Isso evita abrir o fallback ja vencido quando a Apple chega no
-  // ultimo instante da janela de resolucao. Com no maximo duas fontes, o teto
-  // total continua finito e esta declarado em layout.h.
+  // The 3200 ms limit resolves the first source; after choosing Apple or
+  // YouTube, each element needs its own window to produce `playing`. This
+  // avoids opening the fallback already expired when Apple arrives at the last
+  // instant of the resolution window. With at most two sources, the total
+  // ceiling stays finite and is declared in layout.h.
   return agora + NV_TRAILER_HERO_PREPARA_MS;
 }
 
@@ -376,78 +384,82 @@ static void carregaDir(const char *dir, char destino[][512], int *n, const char 
   closedir(d);
 }
 
-// A forma do card sai de DUAS preferencias, e nao do tipo da fileira:
+// The card's shape comes from TWO preferences, and not from the row's type:
 //
-//   `modernLandscapePostersEnabled` troca o poster 2:3 (212x322) pelo card
-//   deitado 16:9 (318x182.9). MEDIDO no app web com a preferencia ligada.
+//   `modernLandscapePostersEnabled` swaps the 2:3 poster (212x322) for the
+//   16:9 landscape card (318x182.9). MEASURED in the web app with the
+//   preference on.
 //
-//   `continueWatchingCardStyle` decide a fileira de "Continuar assistindo":
-//   "card" e "largo" desenham deitado, "poster" usa o mesmo 2:3 das outras.
-// "Largura do item" (posterCardWidthDp) VIRANDO TAMANHO DE VERDADE.
+//   `continueWatchingCardStyle` decides the "Continue watching" row:
+//   "card" and "largo" (wide) draw landscape, "poster" uses the same 2:3 as
+//   the others.
+// "Item width" (posterCardWidthDp) BECOMING A REAL SIZE.
 //
-// A opcao existia em Ajustes, era gravada e sincronizava com a conta — e nao
-// mexia em UM pixel: ajustes_largura_poster_dp() nao tinha NENHUM consumidor no
-// app inteiro. So o arredondamento (o ajuste vizinho) era aplicado. Relato do
-// @praveencudz no #42: "poster size increases in the settings was not working".
+// The option existed in Settings, was saved and synced with the account — and
+// didn't move ONE pixel: ajustes_largura_poster_dp() had NO consumer in the
+// whole app. Only the rounding (the neighboring setting) was applied. Report
+// from @praveencudz in #42: "poster size increases in the settings was not working".
 //
-// ESCALA RELATIVA, e nao a formula do web. O web calcula a largura a partir do
-// dp (`buildModernHomeSizingStyle`: dp * 0,84 * 1,08 * 2), e aplicar isso aqui
-// daria 229 px no padrao de fabrica contra os 212 que este app usa — e 212 nao
-// e um chute, e a MEDICAO do app web rodando em 1920x1080 (ver NV_CARD_W em
-// layout.h). Escalar pelo padrao preserva exatamente o que ja estava medido: em
-// 126 dp o fator e 1,0 e nada muda; 200 dp da 1,59x e 72 dp da 0,57x, a mesma
-// amplitude que a opcao oferece la.
+// RELATIVE SCALE, and not the web's formula. The web computes the width from
+// the dp (`buildModernHomeSizingStyle`: dp * 0.84 * 1.08 * 2), and applying
+// that here would give 229 px at the factory default against the 212 this app
+// uses — and 212 is not a guess, it is the MEASUREMENT of the web app running
+// at 1920x1080 (see NV_CARD_W in layout.h). Scaling by the default preserves
+// exactly what was already measured: at 126 dp the factor is 1.0 and nothing
+// changes; 200 dp gives 1.59x and 72 dp gives 0.57x, the same range the
+// option offers there.
 //
-// A ALTURA ACOMPANHA, senao o cartaz deixa de ser 2:3 e a arte distorce.
+// THE HEIGHT FOLLOWS, otherwise the poster stops being 2:3 and the art
+// distorts.
 static float escalaDoAjuste(void) {
   int dp = ajustes_largura_poster_dp();
-  if (dp < 72 || dp > 200) return 1.0f;    // valor de outra versao: nao mexe
-  return (float)dp / 126.0f;               // 126 = o padrao de fabrica
+  if (dp < 72 || dp > 200) return 1.0f;    // value from another version: leave it alone
+  return (float)dp / 126.0f;               // 126 = the factory default
 }
 
 static float larguraDe(TipoFileira t) {
   switch (t) {
     case FILEIRA_CONTINUE: return NV_DESTAQUE_W;
-    // Opção editorial já existente: card panorâmico 16:9.
+    // Existing editorial option: 16:9 panoramic card.
     case FILEIRA_DESTAQUE: return NV_DESTAQUE_EDITORIAL_W;
-    // Opção adicional da referência: maior e quase quadrada, em 4:3.
+    // Additional option from the reference: larger and almost square, at 4:3.
     case FILEIRA_DESTAQUE_QUADRADO: return NV_DESTAQUE_QUADRADO_W;
     case FILEIRA_COLECAO: return 480.0f;
     case FILEIRA_SERVICO: return 360.0f;
     case FILEIRA_SOCIAL: return 540.0f;
     case FILEIRA_TOP10: return 212.0f;
     case FILEIRA_RETORNO: return 680.0f;
-    // Proporcao inicial enquanto a primeira capa da colecao carrega.
+    // Initial aspect ratio while the collection's first cover loads.
     case FILEIRA_CATALOGOS: return 240.0f;
     default:               return escalaDoAjuste() *
                              (ajustes_posteres_deitados() ? NV_CARD_LAND_W
                                                           : NV_CARD_W);
   }
 }
-// Quantos titulos o hero percorre. Vem do catalogo quando existe.
+// How many titles the hero walks through. Comes from the catalog when it exists.
 static int nAcervoHero(void) { int n = cat_n(); if (n) return n; return nBd ? nBd : 1; }
-// O CONJUNTO DE TITULOS QUE O DESTAQUE PERCORRE.
+// THE SET OF TITLES THE HIGHLIGHT WALKS THROUGH.
 //
-// Tres fontes, escolhidas na folha de fileiras (fil_hero_fonte):
-//   ""   os primeiros do catalogo, que e o que a home sempre fez
-//   "*"  um sorteio do catalogo
-//   ...  a chave de uma fileira: o destaque mostra os titulos dela
+// Three sources, chosen in the rows sheet (fil_hero_fonte):
+//   ""   the first ones of the catalog, which is what the home always did
+//   "*"  a random draw from the catalog
+//   ...  a row's key: the highlight shows that row's titles
 //
-// GUARDA OS INDICES, e nao um intervalo: a fileira escolhida pode encolher, o
-// catalogo pode ser republicado e o sorteio nao e contiguo por definicao. Um
-// intervalo sobreviveria a nenhum dos tres.
+// IT STORES THE INDICES, and not a range: the chosen row can shrink, the
+// catalog can be republished and the draw isn't contiguous by definition. A
+// range would survive none of the three.
 static int heroSet[HOME_HERO_LISTA];
 static int heroSetN;
-// Assinatura do que a lista depende. Refazer a lista a cada quadro custaria o
-// strcmp da preferencia e uma varredura das fileiras; refazer so quando algo
-// mudou custa tres comparacoes de inteiro.
+// Signature of what the list depends on. Rebuilding the list every frame would
+// cost the preference's strcmp and a scan of the rows; rebuilding only when
+// something changed costs three integer comparisons.
 static unsigned heroSetRev, heroSetFilRev;
 static int heroSetCat, heroSetNFil;
 
-// Sorteio ESTAVEL dentro da sessao: o embaralhamento usa uma semente propria
-// que so muda quando a lista e refeita. Sortear a cada quadro daria um destaque
-// diferente por quadro; sortear uma vez por arranque e o que "lista aleatoria"
-// quer dizer para quem esta no sofa.
+// STABLE draw within the session: the shuffle uses its own seed that only
+// changes when the list is rebuilt. Drawing on every frame would give a
+// different highlight per frame; drawing once per startup is what "random
+// list" means for someone on the couch.
 static unsigned heroSemente;
 
 static void heroMontarSet(void) {
@@ -456,8 +468,8 @@ static void heroMontarSet(void) {
   int i;
   heroSetN = 0;
   if (fonte[0] == '*' && !fonte[1]) {
-    // Sorteio sem repeticao: embaralha os `total` indices por Fisher-Yates
-    // parcial, usando so os HOME_HERO_LISTA primeiros passos.
+    // Draw without repetition: shuffles the `total` indices by partial
+    // Fisher-Yates, using only the first HOME_HERO_LISTA steps.
     int n = total < HOME_HERO_LISTA ? total : HOME_HERO_LISTA;
     static int baralho[512];
     int m = total < (int)(sizeof baralho / sizeof *baralho)
@@ -474,9 +486,9 @@ static void heroMontarSet(void) {
     return;
   }
   if (fonte[0]) {
-    // FILEIRA ESCOLHIDA. Nao existir nao apaga a escolha: o addon pode voltar,
-    // e ate la o destaque cai no automatico — que e o comportamento de quem
-    // nunca escolheu nada, nao um estado de erro.
+    // CHOSEN ROW. Not existing doesn't erase the choice: the addon may come back,
+    // and until then the highlight falls back to automatic — which is the
+    // behavior of someone who never chose anything, not an error state.
     for (i = 0; i < nFileiras; i++) {
       if (strcmp(fileiras[i].chave, fonte)) continue;
       { int k;
@@ -506,31 +518,31 @@ static int heroNLista(void) {
   return heroSetN;
 }
 
-// Posicao do titulo `idx` (indice de catalogo) dentro do conjunto, ou -1.
+// Position of title `idx` (catalog index) within the set, or -1.
 static int heroPosDe(int idx) {
   int i;
   heroSetGarantir();
   for (i = 0; i < heroSetN; i++) if (heroSet[i] == idx) return i;
   return -1;
 }
-// O indice de catalogo na posicao `pos`, ou -1.
+// The catalog index at position `pos`, or -1.
 static int heroIdxEm(int pos) {
   heroSetGarantir();
   return (pos >= 0 && pos < heroSetN) ? heroSet[pos] : -1;
 }
-// O indice que a seta move. `heroAtual` so muda quando a arte nova esta pronta
-// (ver a troca em desenhaHero), entao ele NAO serve de ponto de partida para o
-// passo seguinte: dois toques rapidos na direita voltariam ao mesmo titulo. A
-// intencao mora em `heroDesejado`, que muda no toque.
+// The index the arrow moves. `heroAtual` only changes when the new art is
+// ready (see the swap in desenhaHero), so it does NOT work as the starting
+// point for the next step: two quick taps on right would return to the same
+// title. The intent lives in `heroDesejado`, which changes on the tap.
 static int heroIntencao(void) {
   return heroDesejado >= 0 ? heroDesejado : heroAtual;
 }
 
-// Arte de um titulo nunca pode ser preenchida por uma posição equivalente de
-// outro vetor. O catalogo chega em lotes, e a ordem dos backdrops do pacote não
-// tem relação estável com a ordem dos itens da rede. Retornar somente arte que
-// pertence ao próprio item deixa o estado sem arte explícito, em vez de trocar
-// identidade silenciosamente.
+// A title's art can never be filled in by an equivalent position of another
+// array. The catalog arrives in batches, and the order of the package's
+// backdrops has no stable relation to the order of the network's items.
+// Returning only art that belongs to the item itself leaves the no-art state
+// explicit, instead of silently swapping identity.
 static const char *arteDoItem(const CatItem *item, int *ehPoster) {
   if (ehPoster) *ehPoster = 0;
   if (!item) return NULL;
@@ -542,23 +554,23 @@ static const char *arteDoItem(const CatItem *item, int *ehPoster) {
   return NULL;
 }
 
-// Um poster é uma boa reserva editorial, mas não deve ser cover-stretched num
-// hero 16:9, pois isso corta justamente o rosto e o título. Ele fica contido no
-// lado direito, com a mesma vinheta do hero, e o restante da composição segue
-// disponível para a cópia do título.
+// A poster is a good editorial fallback, but must not be cover-stretched in a
+// 16:9 hero, since that cuts off precisely the face and the title. It stays
+// contained on the right side, with the same hero vignette, and the rest of
+// the composition remains available for the title's copy.
 static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
                            const char *path, float alpha) {
   int ehPoster = 0;
-  // O `path` GANHA (22/09). Aqui era `item ? arteDoItem(item) : path`, e o
-  // arteDoItem devolve item->backdrop cru: o que arte_hero_do_item escolhia
-  // (fonte dos Ajustes, still do episodio, `original` da Alta) era pedido ao
-  // cache e decodificado, mas o que ia para a tela era sempre o backdrop do
-  // catalogo. MEDIDO no tests/heroarte_shot.sh com um printf temporario:
-  // arteA = nuvio.invalid/arte/tmdb/w1280/tt0468569, tAtu = 41 (textura
-  // pronta) e na captura o fundo do metahub. Esta linha e o "a settings de
-  // selecionar o source das artes nao ta funcionando" do destaque. A
-  // identidade continua garantida: `path` sai de arte_por_identidade com o
-  // MESMO indice de `item`; arteDoItem fica para quando nao ha path.
+  // The `path` WINS (22/09). Here it used to be `item ? arteDoItem(item) : path`,
+  // and arteDoItem returns the raw item->backdrop: what arte_hero_do_item chose
+  // (source from Settings, the episode's still, the Alta's `original`) was
+  // requested from the cache and decoded, but what went to the screen was
+  // always the catalog's backdrop. MEASURED in tests/heroarte_shot.sh with a
+  // temporary printf: arteA = nuvio.invalid/arte/tmdb/w1280/tt0468569, tAtu =
+  // 41 (texture ready) and in the capture the metahub background. This line is
+  // the highlight's "the art source selection setting isn't working". Identity
+  // is still guaranteed: `path` comes from arte_por_identidade with the SAME
+  // index as `item`; arteDoItem is left for when there is no path.
   const char *arte = (path && path[0]) ? path
                    : item ? arteDoItem(item, &ehPoster) : NULL;
   GLuint tex;
@@ -581,11 +593,12 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
   return 1;
 }
 
-// `esperando` separa DUAS COISAS QUE NAO SAO A MESMA, e a diferenca nasceu com
-// o teto de NV_HERO_ESPERA_MS: passado o prazo o heroi troca sem a arte, e a
-// arte esta A CAMINHO — dizer "Arte indisponível" ali seria trocar uma mentira
-// (a arte do titulo anterior) por outra (a arte nao existe). Sem o teto so
-// havia o caso de arte que de fato nao existe, e por isso a frase era uma so.
+// `esperando` (waiting) separates TWO THINGS THAT ARE NOT THE SAME, and the
+// difference was born with the NV_HERO_ESPERA_MS cap: once the deadline
+// passes the hero swaps without the art, and the art is ON ITS WAY — saying
+// "Arte indisponível" there would be trading one lie (the previous title's
+// art) for another (the art doesn't exist). Without the cap there was only the
+// case of art that truly doesn't exist, and that's why the phrase was a single one.
 static void desenhaPlaceholderHero(GfxRect r, const CatItem *item, float alpha,
                                    int esperando) {
   GfxRect bloco = { r.x + r.w * 0.58f, r.y + 32.0f,
@@ -623,9 +636,9 @@ static void desenhaArteAusente(GfxRect r, float raio, const CatItem *item,
   }
 }
 
-// CARD CARREGANDO: a mesma superficie do esqueleto, com a luz passando
-// (gfx_esqueleto) e so o nome do titulo — sem o aviso de indisponivel, que
-// leria como quebrado algo que ainda esta a caminho.
+// LOADING CARD: the same surface as the skeleton, with the light passing
+// (gfx_esqueleto) and only the title's name — without the unavailable notice,
+// which would read as broken something that is still on its way.
 static void desenhaCarregando(GfxRect r, float raio, const CatItem *item) {
   gfx_esqueleto(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                 NV_COR_ESQUELETO_B, 1.0f);
@@ -637,18 +650,20 @@ static void desenhaCarregando(GfxRect r, float raio, const CatItem *item) {
   }
 }
 
-// Escolha de formato para cards. O helper arteDoItem acima informa se precisou
-// usar poster como fallback; aqui a ordem visual do card continua explicita.
-// ARTE DO CARD. A url que o catalogo guarda ja foi dimensionada para ele —
-// subir para a versao grande aqui seria baixar 3840 px para desenhar 419.
+// Choice of format for cards. The arteDoItem helper above reports whether it
+// needed to use the poster as a fallback; here the card's visual order stays
+// explicit.
+// CARD ART. The url the catalog stores was already sized for it — going up to
+// the large version here would mean downloading 3840 px to draw 419.
 static const char *arte_por_formato(const CatItem *item, int deitado) {
   if (!item) return NULL;
-  // Deitado e a url guardada (w1280 no TMDB, 1920 no metahub) — o MESMO
-  // arquivo que o heroi e o detalhe vao promover (artehero_url): um download
-  // por titulo. O decode escalado (jpegrapido.c) faz o card custar pouco.
-  // A FONTE ESCOLHIDA NOS AJUSTES VALE AQUI TAMBEM (22/09): antes o card lia
-  // item->backdrop cru e "Background do hero" nunca chegava nele. Lido a cada
-  // quadro, entao trocar o ajuste muda o card na volta a home, sem reiniciar.
+  // Landscape is the stored url (w1280 on TMDB, 1920 on metahub) — the SAME
+  // file the hero and the detail will promote (artehero_url): one download per
+  // title. The scaled decode (jpegrapido.c) makes the card cheap.
+  // THE SOURCE CHOSEN IN SETTINGS APPLIES HERE TOO (22/09): before, the card
+  // read the raw item->backdrop and "Hero background" never reached it. Read
+  // on every frame, so changing the setting changes the card on return to the
+  // home, without restarting.
   if (deitado) {
     const char *b = artehero_url_card_fonte(item, ajustes_hero_fonte(),
                                             ajustes_hero_arte_diferente());
@@ -662,33 +677,34 @@ static const char *arte_por_formato(const CatItem *item, int deitado) {
                          : (item->backdrop[0] ? item->backdrop : NULL);
 }
 
-// ARTE DE TELA CHEIA, que e outra pergunta: o destaque desenha 1920 e por isso
-// pede a versao grande da mesma arte (artehero.h).
+// FULL-SCREEN ART, which is another question: the highlight draws 1920 and
+// therefore asks for the large version of the same art (artehero.h).
 //
-// EPISODIO PRIMEIRO. Um item de "Continuar assistindo" de serie e um episodio,
-// e o still dele e a unica imagem que diz onde a pessoa parou — a arte da serie
-// e a mesma para as dez temporadas. Nem todo episodio tem still (o log da TV ja
-// mostrou 404), entao a escolha e feita com tex_falhou: enquanto nao se sabe,
-// pede-se o still; quando o cache diz que ele nao vem, cai na arte do titulo,
-// uma vez e sem piscar.
+// EPISODE FIRST. A series' "Continuar assistindo" item is an episode, and its
+// still is the only image that says where the person stopped — the series art
+// is the same for all ten seasons. Not every episode has a still (the TV's log
+// has already shown a 404), so the choice is made with tex_falhou: while it
+// isn't known, the still is requested; when the cache says it isn't coming, it
+// falls back to the title's art, once and without flicker.
 static const char *arte_hero_do_item(const CatItem *item) {
   int fonte = ajustes_hero_fonte();
   int diferente = ajustes_hero_arte_diferente();
-  // A ARTE ESCOLHIDA A MAO (#142) VENCE ATE O STILL DO EPISODIO: quem apontou
-  // a foto na tela "Trocar arte" quer ve-la no destaque, e o still e regra
-  // automatica. Tabela vazia = um retorno NULL, nada mais no quadro.
+  // THE HAND-PICKED ART (#142) WINS EVEN OVER THE EPISODE'S STILL: whoever
+  // pointed at the photo on the "Trocar arte" (Change art) screen wants to see
+  // it on the highlight, and the still is an automatic rule. Empty table = a
+  // NULL return, nothing more in the frame.
   { const char *esc = artehero_url_escolhida(item); if (esc) return esc; }
-  // Ao escolher uma origem, o usuario esta pedindo a arte do titulo — nao o
-  // still automatico do episodio. Automatico mantem o comportamento anterior,
-  // inclusive o still de Continuar assistindo. A escolha entre fonte, card e
-  // "outra arte" mora em artehero_url_destaque, que o detalhe tambem usa: os
-  // dois tem de concordar, senao abrir o titulo troca a foto.
+  // When choosing an origin, the user is asking for the title's art — not the
+  // episode's automatic still. Automatic keeps the previous behavior,
+  // including the Continue watching still. The choice between source, card and
+  // "another art" lives in artehero_url_destaque, which the detail also uses:
+  // the two must agree, otherwise opening the title swaps the photo.
   if (fonte > 0) return artehero_url_destaque(item, fonte, diferente);
   const char *ep = artehero_url_episodio(item);
-  // STILL PEQUENO NAO VAI AO DESTAQUE (#85, pokazideia: "backdrop pixelado
-  // em alguns titulos de Continuar assistindo"). O metahub serve o still no
-  // tamanho que a fonte tiver, e para varios episodios isso e 400 px — a
-  // 1920 vira mosaico. Abaixo de 900 px de origem, o fundo do titulo.
+  // A SMALL STILL DOESN'T GO TO THE HIGHLIGHT (#85, pokazideia: "pixelated
+  // backdrop on some Continue watching titles"). The metahub serves the still
+  // at whatever size the source has, and for several episodes that is 400 px —
+  // at 1920 it becomes a mosaic. Below 900 px of source, the title's background.
   if (ep && !tex_falhou(ep)) {
     int w = tex_largura_fonte(ep);
     if (w == 0 || w >= 900) return ep;
@@ -696,18 +712,19 @@ static const char *arte_hero_do_item(const CatItem *item) {
   return artehero_url_destaque(item, 0, diferente);
 }
 
-// `cat_item()` faz wrap para telas que percorrem listas circulares. A home nao
-// pode usar esse contrato para resolver arte: indice stale vira ausencia, nunca
-// outro titulo.
+// `cat_item()` wraps around for screens that walk circular lists. The home
+// must not use that contract to resolve art: a stale index becomes absence,
+// never another title.
 static const CatItem *cat_item_exato(int i) {
   int n = cat_n();
   if (i < 0 || i >= n) return NULL;
   return cat_item(i);
 }
 
-// A pasta art/ e acervo de reserva apenas no modo sem catalogo. Quando a rede
-// publicou itens, nenhum arquivo generico pode ocupar o lugar de outro titulo.
-// `deitado` 2 quer dizer TELA CHEIA (o destaque). 1 e o card deitado.
+// The art/ folder is a fallback collection only in the no-catalog mode. When
+// the network has published items, no generic file may take the place of
+// another title.
+// `deitado` 2 means FULL SCREEN (the highlight). 1 is the landscape card.
 static const char *arte_por_identidade(int indice, int deitado) {
   const CatItem *item = cat_item_exato(indice);
   const char *arte = (deitado == 2) ? arte_hero_do_item(item)
@@ -720,10 +737,10 @@ static const char *arte_por_identidade(int indice, int deitado) {
   return NULL;
 }
 
-// O card de retomada de uma serie representa um episodio, nao a serie inteira.
-// A miniatura e pedida somente quando existe temporada/episodio; um still
-// ausente ou que falhou volta para a arte deitada do titulo. Filmes e os demais
-// cards continuam com a escolha normal de arte.
+// A series' resume card represents an episode, not the whole series. The
+// thumbnail is requested only when there is a season/episode; a missing or
+// failed still falls back to the title's landscape art. Movies and the other
+// cards keep the normal art choice.
 static const char *arte_continuar_do_item(const CatItem *item) {
   if (item && !strcmp(item->tipo, "series") &&
       ajustes_cw_thumb_episodio()) {
@@ -733,38 +750,40 @@ static const char *arte_continuar_do_item(const CatItem *item) {
   return arte_por_formato(item, 1);
 }
 
-// UM PASSO DO DESTAQUE, pela seta. Anuncia o desejo do mesmo jeito que o
-// carrossel automatico: quem efetiva a troca continua sendo o desenho, quando a
-// arte estiver pronta (ou quando a espera estourar). Assim o gesto tem a mesma
-// resposta visual que a troca sozinha ja tinha, sem um segundo caminho.
+// ONE STEP OF THE HIGHLIGHT, by the arrow. Announces the wish the same way as
+// the automatic carousel: whoever makes the swap effective is still the
+// drawing, when the art is ready (or when the wait expires). That way the
+// gesture gets the same visual response the automatic swap already had,
+// without a second path.
 static void heroPasso(int d) {
   int n = heroNLista();
-  // O PASSO E NA POSICAO DENTRO DO CONJUNTO, e a arte vem do indice de
-  // catalogo que mora nela: com a fonte "fileira escolhida" ou "sorteio" os
-  // indices nao sao contiguos, e somar 1 ao indice andaria para um titulo que
-  // nao esta na lista — e o contador da tela deixaria de bater com a arte.
+  // THE STEP IS AT THE POSITION WITHIN THE SET, and the art comes from the
+  // catalog index that lives there: with the "chosen row" or "random" source
+  // the indices aren't contiguous, and adding 1 to the index would walk to a
+  // title that isn't in the list — and the on-screen counter would stop
+  // matching the art.
   int pos = heroPosDe(heroIntencao());
   int alvo;
   if (pos < 0) pos = 0;
   alvo = heroIdxEm(pos + d);
   if (n <= 0 || alvo < 0) return;
   heroPendente = alvo;
-  // Sem repouso: aqui a pessoa DISSE qual titulo quer. O repouso de
-  // NV_HERO_REPOUSO_MS existe para o foco que atravessa uma fileira, onde cada
-  // passo e caminho e nao destino.
+  // No rest: here the person SAID which title they want. The NV_HERO_REPOUSO_MS
+  // rest exists for focus crossing a row, where each step is a path and not a
+  // destination.
   heroPendenteEm = SDL_GetTicks() - NV_HERO_REPOUSO_MS;
   if (heroDesejado != alvo) heroDesejadoEm = SDL_GetTicks();
   heroDesejado = alvo;
-  // O carrossel automatico so volta a contar depois do intervalo inteiro: uma
-  // troca sozinha logo depois do toque leria como "a TV ignorou o que eu fiz".
+  // The automatic carousel only starts counting again after the full interval: a
+  // swap on its own right after the tap would read as "the TV ignored what I did".
   heroTrocaEm = SDL_GetTicks() + NV_HERO_INTERVALO_MS;
   { const char *quente = arte_por_identidade(alvo, 2);
     if (quente) tex_arquivo(quente); }
 }
 
 static int foco_pode_pressao_longa(void) {
-  // No destaque ha sempre um titulo do catalogo por tras, entao o menu do
-  // cartaz vale ali como vale num card.
+  // On the highlight there is always a catalog title behind it, so the poster's
+  // menu applies there just as it does on a card.
   if (focoHero) return cat_item_exato(heroAtual) != NULL;
   if (foco.fileira < 0 || foco.fileira >= nFileiras) return 0;
   const Fileira *s = &fileiras[foco.fileira];
@@ -795,37 +814,39 @@ static float alturaDe(TipoFileira t) {
   }
 }
 static int temRotulo(TipoFileira t) {
-  // O rotulo abaixo do poster so existe no poster EM PE. No card deitado o web
-  // poe a legenda DENTRO da moldura (.home-poster-landscape-copy) e esconde o
-  // bloco de fora (.home-poster-card.is-landscape .home-poster-copy{display:none}).
+  // The label below the poster only exists on the PORTRAIT poster. On the
+  // landscape card the web puts the caption INSIDE the frame
+  // (.home-poster-landscape-copy) and hides the outside block
+  // (.home-poster-card.is-landscape .home-poster-copy{display:none}).
   return t == FILEIRA_NORMAL && ajustes_rotulos_poster()
       && !ajustes_posteres_deitados();
 }
-// O gap comum é 24px. Cards editoriais grandes precisam de 40px porque crescem
-// 6% quando focados e, com o gap menor, quase encostam no vizinho.
+// The usual gap is 24px. Large editorial cards need 40px because they grow 6%
+// when focused and, with the smaller gap, almost touch the neighbor.
 static float gapDe(TipoFileira t) {
   return (t == FILEIRA_DESTAQUE || t == FILEIRA_DESTAQUE_QUADRADO)
        ? NV_CARD_GAP_GRANDE : NV_CARD_GAP;
 }
-// Passo vertical entre fileiras. `.home-modern-landscape-posters` aperta o
-// `--home-row-gap` de 32 para 24 (components.css:6473) — a fileira deitada e
-// mais baixa e o respiro do poster em pe sobraria nela.
+// Vertical step between rows. `.home-modern-landscape-posters` tightens the
+// `--home-row-gap` from 32 to 24 (components.css:6473) — the landscape row is
+// shorter and the breathing room of the portrait poster would be excessive on it.
 static float fileiraGap(void) {
   return ajustes_posteres_deitados() ? NV_FILEIRA_GAP_LAND : NV_FILEIRA_GAP;
 }
-// Raio do card, em fracao do menor lado (o SDF do shader e normalizado). Este e
-// o UNICO numero do card moderno que sai mesmo de `posterCardCornerRadiusDp`:
-// 12dp x 2 = 24px, conferido no app rodando. A largura NAO sai de la (ver a
-// nota em ajustes.h).
-// O DIVISOR E A ALTURA, e isto foi conferido no shader, nao deduzido: em
-// FS_SDF (gfx.c) o fragmento faz `p = (uv - 0.5) * vec2(asp, 1.0)` e
-// `b = vec2(0.5*asp, 0.5) - r`, ou seja a meia-extensao vertical e sempre 0,5 e
-// o `r` e medido contra ela. Dividir pelo MENOR LADO, como estava aqui, so
-// acerta em retangulo mais largo que alto; num cartaz (retrato) o menor lado e
-// a LARGURA, e pedir 24/largura sobre uma altura maior pedia um canto bem mais
-// fechado que os 24 px que o comentario dizia garantir. O teto e metade da
-// LARGURA medida na mesma escala, senao um retangulo mais largo que alto
-// termina com canto reto na horizontal e redondo na vertical.
+// Card radius, as a fraction of the smaller side (the shader's SDF is
+// normalized). This is the ONLY number of the modern card that really comes
+// from `posterCardCornerRadiusDp`: 12dp x 2 = 24px, checked in the running
+// app. The width does NOT come from there (see the note in ajustes.h).
+// THE DIVISOR IS THE HEIGHT, and this was checked in the shader, not deduced:
+// in FS_SDF (gfx.c) the fragment does `p = (uv - 0.5) * vec2(asp, 1.0)` and
+// `b = vec2(0.5*asp, 0.5) - r`, i.e. the vertical half-extent is always 0.5
+// and `r` is measured against it. Dividing by the SMALLER SIDE, as it was
+// here, is only right for a rectangle wider than tall; on a poster (portrait)
+// the smaller side is the WIDTH, and asking for 24/width over a greater height
+// asked for a much tighter corner than the 24 px the comment claimed to
+// guarantee. The ceiling is half the WIDTH measured on the same scale,
+// otherwise a rectangle wider than tall ends up with a square corner
+// horizontally and a round one vertically.
 static float raioDe(float w, float h) {
   if (h <= 0.0f) return NV_RAIO_CARD;
   { float r = ajustes_raio_poster_px() / h;
@@ -835,14 +856,15 @@ static float raioDe(float w, float h) {
     return r; }
 }
 
-// --- Profundidade dos cartoes (`cardDepth*`) ---------------------------------
-// O web faz isto com dois pseudo-elementos sobre a arte: um brilho na borda de
-// CIMA com opacidade `--card-depth-edge` e uma faixa clara e discreta —
-// `--card-depth-sheen` — atravessando a parte alta do cartao. `--card-depth-
-// coverage` engorda a banda da borda: `12 + round(18 * coverage)` px
-// (layoutPreferences.js:181). Sao os mesmos tres numeros da tela de Ajustes.
-// Faixa de informacao do CARD ABERTO — ver a chamada. `esc` e a escala de
-// foco do card (as medidas seguem o card, nao a tela).
+// --- Card depth (`cardDepth*`) -----------------------------------------------
+// The web does this with two pseudo-elements over the art: a glow on the TOP
+// edge with opacity `--card-depth-edge` and a light, discreet strip —
+// `--card-depth-sheen` — crossing the upper part of the card. `--card-depth-
+// coverage` thickens the edge band: `12 + round(18 * coverage)` px
+// (layoutPreferences.js:181). They are the same three numbers as in the
+// Settings screen.
+// Info strip of the OPEN CARD — see the call. `esc` is the card's focus scale
+// (the measurements follow the card, not the screen).
 static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
                                float w, float h, float esc, float abre) {
   float pad = 34.0f * esc, ch = 34.0f * esc, gap = 10.0f * esc;
@@ -854,8 +876,8 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   temTend = (r >= 0 && r < nFileiras)
           ? tend_delta(fileiras[r].chave, ci->imdb, &delta, &novo) : 0;
 
-  // Da direita para a esquerda, cada chip devolve a largura que ocupou.
-  // 1. Tendencia.
+  // From right to left, each chip returns the width it took up.
+  // 1. Trend.
   if (temTend && (novo || delta != 0)) {
     char rot[24];
     float cr, cg, cb;
@@ -885,30 +907,30 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
     txt_desenhar_alpha(l, cx + 11.0f, cy + (ch - l.h) * 0.5f, a);
     cx -= gap;
   }
-  // 3. Ano · temporadas (o `meta` do catalogo, ja formatado).
+  // 3. Year · seasons (the catalog's `meta`, already formatted).
   if (ci->meta[0]) {
     TxtLinha l = txt_linha(TXT_COND_CAPTION, ci->meta, 226, 228, 233, 255);
     cx -= l.w;
     txt_desenhar_alpha(l, cx, cy + (ch - l.h) * 0.5f, 0.95f * a);
     cx -= gap + 4.0f;
   }
-  // 4. IMDb + nota (o selo do heroi, na mesma escala).
-  // Sem ID nao ha como atribuir a nota ao IMDb; em itens `tmdb:` a nota pode
-  // ser do TMDB e o rotulo amarelo seria enganoso. O restante da faixa segue
-  // independente e continua aparecendo quando existe.
+  // 4. IMDb + rating (the hero's badge, at the same scale).
+  // Without an ID there is no way to attribute the rating to IMDb; on `tmdb:`
+  // items the rating may be TMDB's and the yellow label would be misleading.
+  // The rest of the strip remains independent and keeps showing when it exists.
   if (ci->nota > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(ci->nota);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
     float badgeX = cx - bw;
-    // O logo ocupa a esquerda da mesma faixa. Se os outros chips consumirem
-    // todo o espaço, omitir o par é melhor que atravessar o logo ou o canto
-    // arredondado do card.
+    // The logo takes the left of the same strip. If the other chips consume all
+    // the space, omitting the pair is better than crossing the logo or the
+    // card's rounded corner.
     if (badgeX >= xMin) {
       cx = badgeX;
       badge_imdb(cx, cy + (ch - BADGE_H) * 0.5f, ci->nota, 0, a);
     }
   }
-  // 5. Progresso em andamento: fio na base, dentro do raio do card.
+  // 5. Progress in progress: a thread at the base, inside the card's radius.
   if (ci->progresso > 0 && ci->progresso < 90) {
     float fx = px + pad, fw = w - pad * 2, fy = py + h - 12.0f * esc, fh = 4.0f;
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
@@ -922,70 +944,71 @@ static void desenhaProfundidade(GfxRect card, float raio, int ligadaAqui) {
   float borda = ajustes_profundidade_borda();
   float brilho = ajustes_profundidade_brilho();
   float cobertura = ajustes_profundidade_cobertura();
-  // OS DOIS SAO DEGRADE, e nao retangulo chapado — foi a queixa do dono:
-  // "se ativar o brilho do card ele so coloca uma barra grossa no topo, fica
-  // estranho". Era literalmente isso: um branco solido de 12 a 30 px em cima e
-  // outro cobrindo 28% da altura, os dois com aresta dura embaixo. A propria
-  // nota acima ja dizia que a referencia usa gradiente.
+  // BOTH ARE GRADIENTS, and not a flat rectangle — it was the owner's complaint:
+  // "if I enable the card's glow it just puts a thick bar at the top, it looks
+  // weird". It was literally that: a solid white of 12 to 30 px on top and
+  // another covering 28% of the height, both with a hard edge at the bottom.
+  // The note above already said the reference uses a gradient.
   //
-  // O retangulo e desenhado com a ALTURA DO CARD e a rampa corta dentro dele
-  // (uPar.x), em vez de um retangulo baixo com raio proprio: assim o realce
-  // segue os cantos arredondados do card, que era o outro defeito visivel —
-  // a faixa passava reta por cima do canto.
+  // The rectangle is drawn with the CARD'S HEIGHT and the ramp cuts inside it
+  // (uPar.x), instead of a short rectangle with its own radius: that way the
+  // highlight follows the card's rounded corners, which was the other visible
+  // defect — the strip went straight over the corner.
   if (borda > 0.001f) {
     float alcance = (12.0f + 18.0f * cobertura) / (card.h > 1.0f ? card.h : 1.0f);
     gfx_rect(card, 0, GFX_BRILHO_TOPO, 0, alcance, 0, raio,
              1.0f, 1.0f, 1.0f, borda * 0.55f);
   }
   if (brilho > 0.001f) {
-    // O reflexo vai mais fundo e mais fraco: e o `--card-depth-sheen`, uma
-    // claridade que desce pela parte alta, nao uma segunda borda.
+    // The reflection goes deeper and weaker: it is `--card-depth-sheen`, a
+    // brightness that descends through the upper part, not a second edge.
     gfx_rect(card, 0, GFX_BRILHO_TOPO, 0, 0.34f, 0, raio,
              1.0f, 1.0f, 1.0f, brilho * 0.18f);
   }
 }
-// ZERO. MEDIDO no app web (sessao logada, perfil do dono): o card em foco tem
-// `transform: none`, `scale: none` e o mesmo getBoundingClientRect do card ao
-// lado — 212x322 nos dois, mesma linha, mesmo topo. A escala de 9% e o
-// levantamento de 8px vinham das tabelas de Top Shelf do tvOS, e nao desta
-// interface. Eram eles que faziam o card focado subir 22px e encostar no titulo
-// da fileira, que fica 15px acima dos cards (titulo 518..549, cards em 564).
+// ZERO. MEASURED in the web app (logged-in session, the owner's profile): the
+// focused card has `transform: none`, `scale: none` and the same
+// getBoundingClientRect as the card next to it — 212x322 on both, same row,
+// same top. The 9% scale and the 8px lift came from tvOS's Top Shelf tables,
+// and not from this interface. They were what made the focused card rise 22px
+// and touch the row title, which sits 15px above the cards (title 518..549,
+// cards at 564).
 //
-// O foco no web se marca por um ANEL de 2px `#f5f5f5` desenhado por dentro e
-// por fora da arte (box-shadow inset + outset), com o card mantendo a caixa.
+// Focus in the web is marked by a 2px `#f5f5f5` RING drawn inside and outside
+// the art (box-shadow inset + outset), with the card keeping its box.
 //
-// E POR ISSO QUE O CRESCIMENTO VOLTOU AMARRADO AO ANEL, e nao solto: com a
-// borda ligada o card mantem a caixa, como na referencia; com a borda
-// DESLIGADA o foco perderia a unica marca que tinha, entao quem marca passa a
-// ser o tamanho. Pedido do dono: "vamos deixar ele crescer ao focar quando
-// tirar o contorno". As duas coisas nunca acontecem juntas.
+// THAT IS WHY THE GROWTH WENT BACK TO BEING TIED TO THE RING, and not loose:
+// with the border on, the card keeps its box, as in the reference; with the
+// border OFF, focus would lose the only mark it had, so the size becomes what
+// marks it. Owner's request: "let's make it grow on focus when we remove the
+// outline". The two things never happen together.
 //
-// 6%, e o teto vem da medida que ja estava escrita aqui: o titulo da fileira
-// fica 15 px acima dos cards, o crescimento e simetrico em torno do centro, e
-// um poster de 322 px sobe metade de 322*0,06 = 9,7 px. Os 9% do tvOS subiam
-// 14,5 px e era isso que encostava no titulo.
+// 6%, and the ceiling comes from the measurement already written here: the
+// row title sits 15 px above the cards, the growth is symmetric around the
+// center, and a 322 px poster rises half of 322*0.06 = 9.7 px. The tvOS 9%
+// rose 14.5 px and that was what touched the title.
 static float escalaDe(TipoFileira t) {
   (void)t;
   return ajustes_borda_foco() ? 0.0f : 0.06f;
 }
-// --- MEDIDA POR FILEIRA, e nao por tipo -------------------------------------
+// --- SIZE PER ROW, and not per type -----------------------------------------
 //
-// O tipo continua dando a FORMA (proporcao e medida base, tudo medido no app
-// web); a fileira acrescenta o fator de tamanho que a pessoa escolheu em
-// Ajustes -> Fileiras da Home. Sao duas coisas: mudar a forma troca 2:3 por
-// 16:9, mudar o tamanho mantem a proporcao.
+// The type still gives the SHAPE (proportion and base size, all measured in
+// the web app); the row adds the size factor the person chose in Settings ->
+// Home rows (Fileiras da Home). They are two things: changing the shape swaps
+// 2:3 for 16:9, changing the size keeps the proportion.
 //
-// O gap NAO entra na escala de proposito. Ele foi dimensionado para caber o
-// crescimento do foco (a nota em gapDe), e um respiro que encolhe junto com o
-// card faz dois cards grandes se encostarem exatamente quando um deles cresce.
+// The gap deliberately does NOT enter the scale. It was sized to fit the
+// focus growth (the note in gapDe), and a breathing room that shrinks along
+// with the card makes two large cards touch exactly when one of them grows.
 static float escalaFil(int r) {
   float e = (r >= 0 && r < MAX_FIL) ? fileiras[r].escala : 0.0f;
   return e > 0.05f ? e : 1.0f;
 }
 static float larguraFil(int r) {
-  // 680 e a largura da PILHA do Top 10, que nao sai de larguraDe: ela e uma
-  // fileira de um card so, com o ranking dentro. Estava repetida nos dois
-  // lugares que mediam a fileira e agora esta num.
+  // 680 is the width of the Top 10 STACK, which doesn't come from larguraDe: it
+  // is a one-card row, with the ranking inside. It was repeated in the two
+  // places that measured the row and is now in one.
   float w = (r >= 0 && r < MAX_FIL && fileiras[r].stackN)
           ? 680.0f : larguraDe(fileiras[r].tipo);
   if (fileiras[r].tipo == FILEIRA_CATALOGOS) {
@@ -1003,9 +1026,9 @@ static float alturaFil(int r) {
   }
   return h * escalaFil(r);
 }
-// Altura TOTAL que a fileira ocupa: a arte mais o bloco de rotulo, quando ele
-// existe. Sem somar o rotulo aqui, a fileira seguinte sobe por cima do texto —
-// foi o mesmo defeito que o titulo de fileira ja tinha tido sobre os cards.
+// TOTAL height the row takes up: the art plus the label block, when it
+// exists. Without adding the label here, the next row rises over the text —
+// it was the same defect the row title had already had over the cards.
 static float alturaTotalFil(int r) {
   return alturaFil(r) + (temRotulo(fileiras[r].tipo) ? NV_POSTER_COPY_H : 0.0f);
 }
@@ -1018,17 +1041,17 @@ static int formatoCapaColecao(float aspecto) {
   return 4;                       // banner 16:9
 }
 
-// A conta fornece a URL da capa, mas nao suas dimensoes. O cache descobre a
-// proporcao quando termina o primeiro decode; so entao a fileira escolhe sua
-// moldura. Todas as pastas de um grupo usam o mesmo estilo de capa, enquanto
-// grupos como Diretores e Novidades podem usar estilos diferentes. A decisao
-// fica estavel durante a navegacao para a rolagem nao mudar a cada cartaz.
+// The account supplies the cover URL, but not its dimensions. The cache finds
+// out the aspect ratio when the first decode finishes; only then does the row
+// choose its frame. All folders of a group use the same cover style, while
+// groups like Directors and What's New can use different styles. The decision
+// stays stable during navigation so the scroll doesn't change on every poster.
 static void atualizarFormatoColecoes(void) {
   for (int r = 0; r < nFileiras; r++) {
     Fileira *s = &fileiras[r];
     if (s->tipo != FILEIRA_CATALOGOS || s->formatoColecao) continue;
-    // So as capas na janela horizontal costumam estar no cache. Um perfil
-    // restaurado na coluna 20 nao tera a capa 0 carregada nesta sessao.
+    // Only the covers in the horizontal window are usually in the cache. A
+    // profile restored at column 20 won't have cover 0 loaded in this session.
     int primeiro = (int)(scrollX[r] / passoFil(r));
     if (primeiro < 0) primeiro = 0;
     if (primeiro >= s->n) primeiro = s->n - 1;
@@ -1039,8 +1062,8 @@ static void atualizarFormatoColecoes(void) {
       if (aspecto < 0.05f) continue;
       float passoAntigo = passoFil(r);
       s->formatoColecao = formatoCapaColecao(aspecto);
-      // Mantem a coluna visivel se a pessoa ja estava rolando quando a capa
-      // chegou; a mola assume a nova largura no proximo quadro.
+      // Keeps the column visible if the person was already scrolling when the cover
+      // arrived; the spring takes on the new width in the next frame.
       scrollX[r] *= passoFil(r) / passoAntigo;
       velX[r] = 0.0f;
       break;
@@ -1048,34 +1071,35 @@ static void atualizarFormatoColecoes(void) {
   }
 }
 
-// QUANTO O CARD EM FOCO PASSA DA CAIXA EM REPOUSO, pela DIREITA (#103).
+// HOW MUCH THE FOCUSED CARD EXCEEDS THE BOX AT REST, on the RIGHT (#103).
 //
-// O alvo da rolagem horizontal media o card parado e somava so metade da
-// escala de foco. Faltavam as outras duas parcelas, e o sintoma foi o da foto
-// do issue: com o foco no fim da fileira o cartao cresce, encosta na borda e e
-// cortado — a fileira nao anda o bastante para ele caber INTEIRO.
+// The horizontal scroll target measured the resting card and added only half
+// of the focus scale. The other two portions were missing, and the symptom
+// was the one in the issue's photo: with focus at the end of the row the card
+// grows, touches the edge and is cut off — the row doesn't move enough for it
+// to fit WHOLE.
 //
-// As tres parcelas, nas mesmas contas que o desenho faz la embaixo:
+// The three portions, in the same computations the drawing does down below:
 //
-//   ESCALA   lw*(esc-1)/2. Sao os 6% de escalaDe: num cartaz de 322 px, 9,7 px
-//            de cada lado. VALE ZERO com a borda de foco ligada — la o foco se
-//            marca pelo anel e o card nao cresce (ver escalaDe).
+//   SCALE    lw*(esc-1)/2. These are escalaDe's 6%: on a 322 px poster, 9.7 px
+//            on each side. IS ZERO with the focus border on — there focus is
+//            marked by the ring and the card doesn't grow (see escalaDe).
 //
-//   ABERTURA (w - lw*esc). Com `expandir_poster` o cartao em repouso vira 16:9
-//            a partir do centro e, como o vizinho e EMPURRADO, o crescimento e
-//            todo para a direita. Num cartaz de 322x483 o aberto mede
-//            483*1,06*16/9 = 910 px contra 341 px fechados: 569 px de sobra,
-//            CINCO VEZES os 104 px de NV_HOME_SAFE_RIGHT. Era esta a parcela
-//            que faltava na foto — o card cortado la esta aberto, nao so
-//            crescido.
+//   OPENING  (w - lw*esc). With `expandir_poster` the card at rest becomes
+//            16:9 from the center and, since the neighbor is PUSHED, the growth
+//            is all to the right. On a 322x483 poster the open one measures
+//            483*1.06*16/9 = 910 px against 341 px closed: 569 px extra,
+//            FIVE TIMES the 104 px of NV_HOME_SAFE_RIGHT. This was the portion
+//            missing in the photo — the card cut off there is open, not just
+//            grown.
 //
-//   ANEL     NV_ANEL_FOCO, 4 px POR FORA da arte, e so existe justamente
-//            quando a escala vale zero. Com a conta antiga a fileira com borda
-//            ligada reservava NADA.
+//   RING     NV_ANEL_FOCO, 4 px OUTSIDE the art, and it only exists precisely
+//            when the scale is zero. With the old computation the row with the
+//            border on reserved NOTHING.
 //
-// `abre` e o expAbre do quadro (0 fechado, 1 aberto) — entra como parametro em
-// vez de ser lido do estatico para esta funcao ficar pura e o teste de layout
-// conseguir cobrar o card aberto sem mexer no relogio da expansao.
+// `abre` is the frame's expAbre (0 closed, 1 open) — it enters as a parameter
+// instead of being read from the static so this function stays pure and the
+// layout test can charge for the open card without touching the expansion clock.
 static float sobraDireitaFoco(int r, float abre) {
   float lw  = larguraFil(r);
   float esc = 1.0f + escalaDe(fileiras[r].tipo);
@@ -1086,10 +1110,10 @@ static float sobraDireitaFoco(int r, float abre) {
        + (ajustes_borda_foco() ? NV_ANEL_FOCO : 0.0f);
 }
 
-// Alvo da rolagem horizontal da fileira `r` com a coluna `col` em foco, a
-// partir da rolagem `atual`. Separada de home_atualizar porque e ELA que o
-// #103 errava, e um teste sem janela nao consegue chamar o laco de atualizacao
-// inteiro (ele arrasta trailer, sync e SDL atras de si).
+// Target of the row `r`'s horizontal scroll with column `col` in focus, from
+// the scroll `atual`. Separated from home_atualizar because it is IT that #103
+// got wrong, and a test without a window can't call the whole update loop (it
+// drags the trailer, sync and SDL along with it).
 static float alvoScrollFil(int r, int col, float atual, float abre) {
   float passo = passoFil(r);
   float esq   = (float)col * passo;
@@ -1098,18 +1122,18 @@ static float alvoScrollFil(int r, int col, float atual, float abre) {
   float folga = sobraDireitaFoco(r, abre);
   float alvo  = atual;
   if (dir + folga - alvo > util) alvo = dir + folga - util;
-  // A esquerda ganha a MESMA folga: sem ela o card em foco na primeira coluna
-  // visivel apoia a caixa em repouso na margem e o que cresce (ou o anel) fica
-  // por baixo da barra lateral. Na coluna 0 o alvo fica negativo e o corte
-  // abaixo o devolve a zero, que e o inicio da fileira de sempre.
+  // The left gets the SAME slack: without it the focused card in the first
+  // visible column rests its resting box on the margin and what grows (or the
+  // ring) ends up under the sidebar. At column 0 the target is negative and
+  // the clamp below returns it to zero, which is the row's usual start.
   if (esq - folga - alvo < 0.0f) alvo = esq - folga;
   if (alvo < 0) alvo = 0;
   return alvo;
 }
 
-// FilTipo (escolha em Ajustes) -> TipoFileira (forma que o desenho conhece).
-// A traducao vive aqui porque este e o unico arquivo que sabe o que cada forma
-// mede; fileiras.h nao pode incluir home.h sem fechar um ciclo de headers.
+// FilTipo (choice in Settings) -> TipoFileira (shape the drawing knows). The
+// translation lives here because this is the only file that knows what each
+// shape measures; fileiras.h can't include home.h without closing a header cycle.
 static TipoFileira tipoDaEscolha(int t) {
   switch (t) {
     case FIL_TIPO_CARTAZ:   return FILEIRA_NORMAL;
@@ -1121,50 +1145,50 @@ static TipoFileira tipoDaEscolha(int t) {
   }
 }
 
-// --- ONDE A PESSOA ESTAVA NA HOME -------------------------------------------
+// --- WHERE THE PERSON WAS ON THE HOME ---------------------------------------
 //
-// DENTRO DA SESSAO, e so dentro dela. Ir ao detalhe e voltar, trocar de perfil,
-// mexer em Ajustes ou receber mais um catalogo da rede devolve a pessoa a
-// coluna e a rolagem em que ela estava; FECHAR O APP nao devolve nada, e as
-// fileiras reabrem no primeiro cartaz.
+// WITHIN THE SESSION, and only within it. Going to the detail and back,
+// switching profile, poking at Settings or receiving one more catalog from the
+// network returns the person to the column and scroll they were at; CLOSING
+// THE APP returns nothing, and the rows reopen on the first poster.
 //
-// O defeito que isto conserta e o 2, e e o unico que sobrou:
-// `colunaLembrada[]` MORRIA A CADA REPUBLICACAO. focus_iniciar faz
-// `memset(f, 0, sizeof *f)`, e a remontagem so devolvia `fileira` e `coluna`.
-// Depois de qualquer republicacao — catalogo da rede chegando (sao ~16 nos
-// primeiros segundos), mudanca em Ajustes, fim de reproducao — descer e subir
-// de fileira caia na coluna 0 em vez da coluna lembrada. E exatamente o defeito
-// que o comentario no topo de focus.h diz que a estrutura existe para evitar.
+// The defect this fixes is number 2, and it is the only one that remained:
+// `colunaLembrada[]` DIED ON EVERY REPUBLICATION. focus_iniciar does
+// `memset(f, 0, sizeof *f)`, and the reassembly only returned `fileira` and
+// `coluna`. After any republication — network catalog arriving (there are ~16
+// in the first seconds), a change in Settings, end of playback — going down
+// and up a row landed on column 0 instead of the remembered column. It is
+// exactly the defect that the comment at the top of focus.h says the structure
+// exists to avoid.
 //
-// O QUE FOI EMBORA DAQUI, e por que nao volta (#95): havia um `home-pos.txt`
-// que gravava a coluna e a rolagem de CADA fileira e as devolvia no arranque
-// seguinte. O relato foi direto — "I would expect the row to start from the
-// first tile again after restarting the app" — e nao ha meio-termo util: a
-// unica coisa que aquele arquivo carregava era exatamente a coluna que o
-// arranque tem de esquecer. Com ele foram tambem a guarda de "leitura pendente"
-// espalhada pelo teclado e o relogio de repouso de 1,2 s que existia so para
-// nao gravar um arquivo por movimento de D-pad — nao ha mais o que gravar.
+// WHAT WENT AWAY FROM HERE, and why it doesn't come back (#95): there was a
+// `home-pos.txt` that saved the column and scroll of EACH row and returned
+// them on the next startup. The report was direct — "I would expect the row to
+// start from the first tile again after restarting the app" — and there is no
+// useful middle ground: the only thing that file carried was exactly the
+// column that startup must forget. With it went also the "pending read" guard
+// scattered through the keyboard and the 1.2 s rest clock that existed only to
+// avoid writing a file per D-pad movement — there is nothing left to write.
 //
-// NAO ACRESCENTE UM AJUSTE para escolher entre as duas. O issue pede o
-// comportamento, nao a opcao, e um interruptor aqui custaria de volta o arquivo
-// inteiro (leitura, casamento por conjunto, gravacao em repouso) para servir o
-// lado que ninguem pediu.
+// DO NOT ADD A SETTING to choose between the two. The issue asks for the
+// behavior, not the option, and a switch here would bring back the whole file
+// (reading, matching by set, writing at rest) to serve the side nobody asked for.
 //
-// A CHAVE, NUNCA O INDICE. `colunaLembrada[]` e `scrollX[]` sao indexados por
-// INDICE de fileira, e o indice nao sobrevive a nada: a ordem sai de
-// art/fileiras.txt e de Ajustes, uma fileira nova entra no meio, o limite corta
-// o fim. Guardar por indice devolveria a coluna 11 de "Continuar assistindo"
-// para dentro de "Oscars 2026". Toda linha aqui e casada por chave.
+// THE KEY, NEVER THE INDEX. `colunaLembrada[]` and `scrollX[]` are indexed by
+// row INDEX, and the index survives nothing: the order comes from
+// art/fileiras.txt and from Settings, a new row enters in the middle, the
+// limit cuts the end. Storing by index would return column 11 of "Continuar
+// assistindo" into "Oscars 2026". Every line here is matched by key.
 
-// Uma fileira, do jeito que a posicao a conhece. `scrollX` em INTEIRO de
-// proposito: sub-pixel de rolagem nao e informacao — e o que sobreviveu do
-// formato de texto que o arquivo tinha.
+// One row, the way the position knows it. `scrollX` as an INTEGER on purpose:
+// sub-pixel scroll isn't information — it is what survived from the text
+// format the file used to have.
 typedef struct { char chave[192]; char itemId[64]; char itemTipo[8]; int coluna; int scrollX; } HomePos;
 
-// INSTANTANEO VIVO: tirado no comeco de sincronizarFileiras, devolvido no fim.
-// E o que conserta o defeito acima. static e nao pilha pelo mesmo motivo do
-// `arranjo` la embaixo: sao ~6,5 KB e a funcao ja carrega dois vetores desse
-// porte. So o fio do desenho toca nisto.
+// LIVE SNAPSHOT: taken at the start of sincronizarFileiras, returned at the
+// end. It is what fixes the defect above. static and not stack for the same
+// reason as the `arranjo` further down: it is ~6.5 KB and the function already
+// carries two arrays of that size. Only the drawing thread touches this.
 static HomePos posViva[MAX_FIL];
 static int     nPosViva;
 static char    posVivaFoco[192];
@@ -1177,11 +1201,12 @@ static const HomePos *posAchar(const HomePos *t, int n, const char *chave) {
   return NULL;
 }
 
-// "Retomar agora" FICA DE FORA de tudo isto. Ela nao vem do catalogo: nasce de
-// uma sessao interrompida nesta execucao (retomarIndice e static, nao e
-// gravado) e some sozinha. Inclui-la no conjunto gravado faria o casamento
-// falhar sempre que a pessoa fechasse o app logo depois de assistir a algo —
-// justo a vez em que reabrir no mesmo lugar mais importa.
+// "Retomar agora" (Resume now) STAYS OUT of all of this. It doesn't come from
+// the catalog: it is born from a session interrupted in this run (retomarIndice
+// is static, not saved) and disappears on its own. Including it in the saved
+// set would make the match fail whenever the person closed the app right after
+// watching something — exactly the time when reopening in the same place
+// matters most.
 static int posIgnora(const char *chave) {
   return !chave[0] || !strcmp(chave, "last_session");
 }
@@ -1200,13 +1225,13 @@ static void posCapturar(void) {
     if (posIgnora(fileiras[r].chave)) continue;
     p = &posViva[nPosViva++];
     snprintf(p->chave, sizeof p->chave, "%s", fileiras[r].chave);
-    // A coluna do foco e a MAIS NOVA das duas: colunaLembrada[r] so e escrita
-    // quando o foco SAI da fileira r, entao para a fileira em foco ela esta
-    // atrasada de uma travessia inteira.
+    // The focus column is the NEWER of the two: colunaLembrada[r] is only written
+    // when focus LEAVES row r, so for the focused row it is behind by a whole
+    // crossing.
     p->coluna  = (r == foco.fileira) ? foco.coluna : foco.colunaLembrada[r];
-    // Para uma fileira que nao esta em foco, o ultimo ID conhecido e mais
-    // confiavel que o indice: a publicacao incremental pode ja ter trocado o
-    // bloco do catalogo quando este snapshot for capturado.
+    // For a row that isn't in focus, the last known ID is more reliable than the
+    // index: the incremental publication may have already swapped the catalog
+    // block by the time this snapshot is captured.
     { int a, idx = fileiraItemIndice(&fileiras[r], p->coluna);
       const CatItem *it = cat_item(idx);
       p->itemId[0] = p->itemTipo[0] = 0;
@@ -1232,10 +1257,10 @@ static void posCapturar(void) {
   }
 }
 
-// Devolve o indice que ficou com o foco, ou -1 se a chave gravada nao esta na
-// tela — e nesse caso NADA e movido: o foco fica onde focus_iniciar o deixou,
-// em (0,0). Posicionar num vizinho por aproximacao seria pior que nao
-// restaurar: a pessoa acharia que voltou ao lugar certo.
+// Returns the index that got the focus, or -1 if the saved key isn't on screen
+// — and in that case NOTHING is moved: focus stays where focus_iniciar left
+// it, at (0,0). Positioning on a neighbor by approximation would be worse than
+// not restoring: the person would think they had returned to the right place.
 static int posAplicarTabela(const HomePos *t, int n,
                             const char *chFoco, int colFoco) {
   int r, achou = -1;
@@ -1244,18 +1269,18 @@ static int posAplicarTabela(const HomePos *t, int n,
     int c;
     if (!p) continue;
     c = p->coluna;
-    // Durante a sessao o item e a identidade primaria: uma resposta
-    // incremental pode inserir/remover cards dentro da mesma chave sem
-    // deslocar o foco para outro titulo. Coluna continua sendo fallback para
-    // o caso de o item ter saído legitimamente do catalogo.
+    // During the session the item is the primary identity: an incremental
+    // response may insert/remove cards within the same key without shifting
+    // focus to another title. Column remains a fallback for the case where the
+    // item legitimately left the catalog.
     //
-    // COLUNA 0 NAO SEGUE ITEM NENHUM (#95, "It's back" na 1.4.3). Fileira na
-    // coluna 0 e fileira que ninguem andou: o lugar dela e o COMECO, qualquer
-    // que seja o item que esteja la. Seguir o ID era o defeito: o arranque
-    // monta primeiro com o cache (a lista de ontem) e depois com a rede, e o
-    // primeiro item de ontem numa lista que reordena todo dia (Top 100,
-    // tendencias) esta hoje na coluna 3 ou 4 — a coluna lembrada ia junto, e
-    // descer ate a fileira caia no 3o/4o cartaz depois de reabrir o app.
+    // COLUMN 0 FOLLOWS NO ITEM (#95, "It's back" in 1.4.3). A row at column 0
+    // is a row nobody walked: its place is the START, whatever item is there.
+    // Following the ID was the defect: startup first assembles with the cache
+    // (yesterday's list) and then with the network, and the first item of
+    // yesterday in a list that reorders every day (Top 100, trending) is today
+    // at column 3 or 4 — the remembered column went along, and going down to
+    // the row landed on the 3rd/4th poster after reopening the app.
     if (p->itemId[0] && p->coluna > 0) {
       int q;
       for (q = 0; q < fileiras[r].n; q++) {
@@ -1265,8 +1290,8 @@ static int posAplicarTabela(const HomePos *t, int n,
             !strcmp(it->tipo, p->itemTipo)) { c = q; break; }
       }
     }
-    // A fileira pode ter encolhido entre uma publicacao e outra, ou entre
-    // ontem e hoje.
+    // The row may have shrunk between one publication and another, or between
+    // yesterday and today.
     if (c >= foco.nColunas[r]) c = foco.nColunas[r] - 1;
     if (c < 0) c = 0;
     foco.colunaLembrada[r] = c;
@@ -1278,7 +1303,7 @@ static int posAplicarTabela(const HomePos *t, int n,
   if (achou >= 0) {
     int c = colFoco;
     const HomePos *pf = posAchar(t, n, chFoco);
-    // Mesma regra de cima: o foco no primeiro cartaz fica no primeiro cartaz.
+    // Same rule as above: focus on the first poster stays on the first poster.
     if (pf && pf->itemId[0] && colFoco > 0) {
       int q;
       for (q = 0; q < fileiras[achou].n; q++) {
@@ -1293,11 +1318,12 @@ static int posAplicarTabela(const HomePos *t, int n,
     foco.fileira = achou;
     foco.coluna  = c;
     foco.colunaLembrada[achou] = c;
-    // `focoHero` NAO E DESLIGADO AQUI. Esta tabela e a da SESSAO, e ela e
-    // reaplicada a cada uma das ~16 republicacoes do arranque: apagar o
-    // destaque aqui faria a home sair dele sozinha assim que o segundo
-    // catalogo chegasse da rede. Nada se perde — `foco` fica onde a tabela o
-    // pos, e o primeiro toque para baixo cai la, com a fileira ja rolada.
+    // `focoHero` IS NOT TURNED OFF HERE. This table is the SESSION's, and it is
+    // reapplied on each of the ~16 republications at startup: erasing the
+    // highlight here would make the home leave it on its own as soon as the
+    // second catalog arrived from the network. Nothing is lost — `foco` stays
+    // where the table put it, and the first tap down lands there, with the row
+    // already scrolled.
   }
   return achou;
 }
@@ -1335,13 +1361,13 @@ int home_iniciar(const char *dirArte) {
   col_carregar(dirArte);
   badges_carregar(dirArte);
   cat_carregar(dirArte);
-  // O cache da ULTIMA sessao entra por cima do catalogo do pacote, antes de
-  // qualquer rede. Se nao existir (primeira execucao) ou for de outra build,
-  // segue-se com o do pacote, como sempre foi.
+  // The LAST session's cache goes on top of the package's catalog, before any
+  // network. If it doesn't exist (first run) or is from another build, we go
+  // on with the package's, as it always was.
   if (cat_ler_cache(dirArte)) {
-    // O cache pode ter guardado a fileira antiga com texto do Cinemeta. Os
-    // outros catalogos abrem de imediato, mas Continuar assistindo so volta
-    // quando os metadados do addon desta conta estiverem prontos.
+    // The cache may have stored the old row with Cinemeta text. The other
+    // catalogs open immediately, but Continue watching only comes back when
+    // this account's addon metadata is ready.
     for (int r = 0; r < cat_n_fileiras(); r++) {
       const CatFileira *f = cat_fileira(r);
       if (f && !strcmp(f->chave, "continue_watching")) {
@@ -1356,19 +1382,19 @@ int home_iniciar(const char *dirArte) {
   if (!nBd) { printf("home: nenhum backdrop em %s\n", dirArte); return 0; }
   if (!nPst) { printf("home: sem posters retrato, Top 10 usara backdrop\n"); }
 
-  // A HOME ABRE NO DESTAQUE. Era aqui que morava a nota dizendo que o hero e
-  // informativo e que a navegacao comeca na primeira fileira — deixou de ser
-  // verdade: ele recebe foco, anda para o lado e tem botao. A fileira 0
-  // continua sendo o primeiro degrau ABAIXO dele, e posAplicarTabela desliga
-  // este estado quando ha posicao de ontem para restaurar.
+  // THE HOME OPENS ON THE HIGHLIGHT. This is where the note lived saying the
+  // hero is informational and navigation starts at the first row — it stopped
+  // being true: it receives focus, moves sideways and has a button. Row 0
+  // remains the first step BELOW it, and posAplicarTabela turns this state off
+  // when there is a position from yesterday to restore.
   focoHero = 1;
   int cols[MAX_FIL];
   for (int i = 0; i < nFileiras; i++)
     cols[i] = fileiras[i].n + (fileiras[i].verTudo ? 1 : 0);
   focus_iniciar(&foco, nFileiras, cols);
-  // NADA E LIDO DO DISCO AQUI (#95). A home abre no destaque e cada fileira
-  // abre no primeiro cartaz; o que a sessao lembra nasce em posCapturar, na
-  // primeira remontagem.
+  // NOTHING IS READ FROM DISK HERE (#95). The home opens on the highlight and
+  // each row opens on the first poster; what the session remembers is born in
+  // posCapturar, in the first reassembly.
   heroTrocaEm = SDL_GetTicks() + NV_HERO_INTERVALO_MS;
   printf("home: %d backdrops, %d posters, %d fileiras\n", nBd, nPst, nFileiras);
   return 1;
@@ -1377,12 +1403,12 @@ int home_iniciar(const char *dirArte) {
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
 
-  // SEGURAR O OK ABRE O MENU DO CARTAZ.
+  // HOLDING OK OPENS THE POSTER'S MENU.
   //
-  // O tempo so e conhecido quando a tecla SOBE, entao o KEYUP tem de ser visto
-  // — e ele era descartado logo abaixo, junto com todo evento que nao fosse
-  // KEYDOWN. A tela de titulo ja usa esta mesma medida (NV_HOLD_MS) para
-  // separar "Reproduzir" de "escolher fonte".
+  // The time is only known when the key goes UP, so the KEYUP has to be seen
+  // — and it was discarded right below, along with every event that wasn't a
+  // KEYDOWN. The title screen already uses this same measure (NV_HOLD_MS) to
+  // separate "Reproduzir" (Play) from "choose source".
   { SDL_Keycode kk = e->key.keysym.sym;
     int ehOk = (kk == SDLK_RETURN || kk == SDLK_KP_ENTER || kk == SDLK_SPACE);
     if (e->type == SDL_KEYDOWN && ehOk) {
@@ -1394,17 +1420,18 @@ void home_evento(const SDL_Event *e) {
       }
       return;
     } else if (e->type == SDL_KEYUP && ehOk) {
-      // SOLTAR SEM TER PRESSIONADO AQUI NAO E CLIQUE — a mesma guarda que
-      // detail.c ja tem, e que faltava nesta tela.
+      // RELEASING WITHOUT HAVING PRESSED HERE IS NOT A CLICK — the same guard that
+      // detail.c already has, and that was missing on this screen.
       //
-      // A barra lateral decide no KEYDOWN (menu.c: escolher()) e se fecha ali
-      // mesmo. O KEYUP do MESMO toque chega quando menu_aberto() ja e 0, e o
-      // roteador de app.c entao o entrega a home — que abria o card em foco.
-      // Escolhendo "Trocar de usuário" no rodape o efeito era o do issue #8: o
-      // app ia para a tela de perfis e, ao voltar para a home, o pedido de
-      // abrir que ficou pendente disparava e "abria um filme aleatorio de
-      // Continuar assistindo". Vale para todo item da barra, e o mesmo para o
-      // OK que fecha qualquer folha desenhada acima da home.
+      // The sidebar decides on KEYDOWN (menu.c: escolher()) and closes right
+      // there. The KEYUP of the SAME tap arrives when menu_aberto() is already
+      // 0, and app.c's router then hands it to the home — which opened the
+      // focused card. Choosing "Trocar de usuário" (Switch user) in the footer,
+      // the effect was that of issue #8: the app went to the profiles screen
+      // and, on returning to the home, the pending open request that was left
+      // fired and "opened a random Continue watching movie". It applies to every
+      // sidebar item, and the same goes for the OK that closes any sheet drawn
+      // above the home.
       if (!okPressionando) { okDesde = 0; okHold = 0.0f; return; }
       if (okConsumirSoltura) {
         okConsumirSoltura = 0;
@@ -1414,8 +1441,8 @@ void home_evento(const SDL_Event *e) {
         return;
       }
       Uint32 dur = okDesde ? SDL_GetTicks() - okDesde : 0;
-      // O DESTAQUE RESPONDE AO OK ANTES DAS FILEIRAS. Toque curto abre a pagina
-      // do titulo; segurar abre o menu do cartaz, como em qualquer card.
+      // THE HIGHLIGHT RESPONDS TO OK BEFORE THE ROWS. A short tap opens the title's
+      // page; holding opens the poster's menu, as on any card.
       if (focoHero) {
         okDesde = 0; okPressionando = 0; okLongDisparado = 0; okHold = 0.0f;
         if (dur >= NV_HOLD_MS) ctx_abrir(heroAtual);
@@ -1459,22 +1486,22 @@ void home_evento(const SDL_Event *e) {
       } else if (dur >= NV_HOLD_MS) {
         ctx_abrir(fileiraItemIndice(&fileiras[foco.fileira], foco.coluna));
       } else if (fileiraEhCanal(&fileiras[foco.fileira])) {
-        // OK num cartao de canal abre o guia focado nele — o canal nao tem
-        // pagina de detalhe que ajude: nao ha episodios, elenco ou "sobre".
+        // OK on a channel card opens the guide focused on it — the channel has no
+        // detail page that helps: there are no episodes, cast or "about".
         const CatItem *ci = cat_item_exato(fileiraItemIndice(&fileiras[foco.fileira], foco.coluna));
         pedidoGuia = 1;
         snprintf(guiaId, sizeof guiaId, "%s", ci ? ci->imdb : "");
       } else {
-        // OK num card da retomada TOCA de onde parou quando o ajuste pede
-        // (issue #93): abrirTitulo seguido de detail_pedir_reproduzir cai no
-        // mesmo caminho do botao Reproduzir. Com o estilo "poster" a fileira
-        // de CW vira FILEIRA_NORMAL, entao a CHAVE e o que a identifica; a
-        // "Retomar agora" (FILEIRA_RETORNO) sempre responde assim, porque o
-        // card dela ja e um convite a tocar. Segurar OK continua abrindo o
-        // menu — o ramo NV_HOLD_MS acima nem chega aqui.
+        // OK on a resume card PLAYS from where it stopped when the setting asks for
+        // it (issue #93): abrirTitulo followed by detail_pedir_reproduzir lands
+        // on the same path as the Reproduzir (Play) button. With the "poster"
+        // style the CW row becomes FILEIRA_NORMAL, so the KEY is what
+        // identifies it; "Retomar agora" (FILEIRA_RETORNO) always responds this
+        // way, because its card is already an invitation to play. Holding OK
+        // still opens the menu — the NV_HOLD_MS branch above doesn't even get here.
         const Fileira *fl = &fileiras[foco.fileira];
-        // "Proximos episodios" (issue #127) NAO toca: o episodio ainda nao foi
-        // ao ar, e nenhum addon tem fonte para ele. OK abre a pagina.
+        // "Proximos episodios" (Next episodes) (issue #127) does NOT play: the episode
+        // hasn't aired yet, and no addon has a source for it. OK opens the page.
         if (ajustes_cw_ok_toca() && strcmp(fl->chave, "upcoming_section") &&
             (fl->tipo == FILEIRA_CONTINUE || fl->tipo == FILEIRA_RETORNO ||
              !strcmp(fl->chave, "continue_watching")))
@@ -1488,31 +1515,33 @@ void home_evento(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
 #ifdef __APPLE__
-  // Rodando no Mac, o Back na home NAO fecha: fechar a janela no meio de um
-  // teste custa recompilar e reabrir. No aparelho ele sai do app, como deve.
+  // Running on the Mac, Back on the home does NOT close: closing the window in
+  // the middle of a test costs a recompile and reopen. On the device it exits
+  // the app, as it should.
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) return;
   if (k == SDLK_q) { sair = 1; return; }
 #else
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK) {
-    // UM TOQUE NAO FECHA O APLICATIVO.
+    // ONE TAP DOES NOT CLOSE THE APPLICATION.
     //
-    // O relato: "na home, se apertar voltar, na LG ele fecha o aplicativo e no
-    // Tizen ele trava". Fechava mesmo — era `sair = 1` direto, no primeiro
-    // toque, sem aviso nenhum. Numa TV o Voltar e a tecla mais usada para
-    // desfazer, e perder a sessao inteira por um toque a mais e o pior
-    // desfecho possivel de um gesto de correcao.
+    // The report: "on the home, if I press back, on LG it closes the app and on
+    // Tizen it freezes". It did close — it was a direct `sair = 1`, on the
+    // first tap, with no warning at all. On a TV, Back is the most-used key for
+    // undoing, and losing the whole session over one extra tap is the worst
+    // possible outcome of a corrective gesture.
     //
-    // DOIS DEGRAUS, que e o que as outras telas do aparelho fazem:
-    //   1. Fora do canto superior esquerdo, Voltar SOBE ate ele. E o gesto de
-    //      "voltar um nivel" que o dono ja espera, e cobre o caso mais comum
-    //      (estava no meio da home e queria voltar ao topo).
-    //   2. Ja no canto, o primeiro Voltar so PERGUNTA, por 3 s. So o segundo
-    //      dentro da janela sai.
+    // TWO STEPS, which is what the device's other screens do:
+    //   1. Outside the top-left corner, Back GOES UP to it. It is the "go back
+    //      one level" gesture the owner already expects, and it covers the most
+    //      common case (was in the middle of the home and wanted to go back to
+    //      the top).
+    //   2. Already in the corner, the first Back only ASKS, for 3 s. Only the
+    //      second one within the window exits.
     if (!focoHero) {
-      // O canto superior esquerdo passou a ser o DESTAQUE: subir ate a fileira
-      // 0 e parar ali deixaria um degrau invisivel entre "o topo" e "o topo de
-      // verdade", e o segundo Voltar fecharia o app com a pessoa achando que
-      // ainda tinha para onde subir.
+      // The top-left corner became the HIGHLIGHT: going up to row 0 and stopping
+      // there would leave an invisible step between "the top" and "the real
+      // top", and the second Back would close the app with the person thinking
+      // there was still somewhere to go up.
       focoHero = 1;
       foco.fileira = 0;
       foco.coluna = 0;
@@ -1528,14 +1557,14 @@ void home_evento(const SDL_Event *e) {
     return;
   }
 #endif
-  // O OK NAO AGE MAIS NO KEYDOWN. Abrir o titulo ali tornava o "segurar"
-  // impossivel: quando a tecla subia, o detalhe ja estava aberto ha meio
-  // segundo. Toda a decisao — abrir, "Ver tudo" ou menu do cartaz — mora no
-  // KEYUP acima, que e o unico ponto que conhece a DURACAO.
+  // OK NO LONGER ACTS ON KEYDOWN. Opening the title there made "holding"
+  // impossible: by the time the key came up, the detail had been open for half
+  // a second. The whole decision — open, "Ver tudo" (See all) or poster menu —
+  // lives in the KEYUP above, which is the only point that knows the DURATION.
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) return;
   heroUltTecla = SDL_GetTicks();
-  // O DESTAQUE E UM DEGRAU ACIMA DA FILEIRA 0, e nao uma fileira do vetor: as
-  // setas dele sao tratadas aqui e nao chegam ao focus_mover.
+  // THE HIGHLIGHT IS A STEP ABOVE ROW 0, and not a row of the array: its arrows
+  // are handled here and don't reach focus_mover.
   if (focoHero) {
     if (k == SDLK_RIGHT) { heroPasso(1); return; }
     if (k == SDLK_LEFT) {
@@ -1548,13 +1577,13 @@ void home_evento(const SDL_Event *e) {
     return;
   }
   if (k == SDLK_RIGHT) {
-    // O `&&` aqui era um curto-circuito com efeito colateral: escrito como
-    // `if (fileira == 0 && !focus_mover(...))`, o focus_mover so era chamado
-    // NO HERO — em qualquer outra fileira a seta direita nao movia nada. Mover
-    // primeiro, decidir depois.
+    // The `&&` here was a short-circuit with a side effect: written as
+    // `if (fileira == 0 && !focus_mover(...))`, focus_mover was only called
+    // ON THE HERO — in any other row the right arrow moved nothing. Move first,
+    // decide later.
     (void)focus_mover(&foco, 1, 0);
   } else if (k == SDLK_LEFT) {
-    // No primeiro titulo da fileira, esquerda abre a navegacao superior.
+    // On the row's first title, left opens the top navigation.
     if (foco.coluna == 0) { pedidoMenu = 1; return; }
     focus_mover(&foco, -1, 0);
   }
@@ -1562,50 +1591,54 @@ void home_evento(const SDL_Event *e) {
   else if (k == SDLK_UP)    focus_mover(&foco, 0, -1);
 }
 
-// Reconstroi a lista a partir do catalogo. Chamada a cada quadro porque a
-// descoberta roda noutro fio e pode trocar o catalogo a qualquer momento; sai
-// cedo quando nada mudou, entao custa uma comparacao de inteiro.
+// Rebuilds the list from the catalog. Called every frame because discovery
+// runs on another thread and may swap the catalog at any moment; it exits
+// early when nothing changed, so it costs one integer comparison.
 static int filsAplicadas = -1;
-// Assinatura das preferencias que MUDAM a lista de fileiras. Sem isto, desligar
-// "Continuar assistindo" em Ajustes so valia depois que a rede trocasse o
-// catalogo — a comparacao de `nCat` saia cedo e a fileira continuava na tela.
+// Signature of the preferences that CHANGE the row list. Without this,
+// turning off "Continuar assistindo" (Continue watching) in Settings only
+// took effect after the network swapped the catalog — the `nCat` comparison
+// exited early and the row stayed on screen.
 static int prefsAplicadas = -1;
 static int assinaturaPrefs(void) {
   return (ajustes_cw_ligado() ? 1 : 0)
        | (ajustes_cw_estilo() << 1)
        | (ajustes_posteres_deitados() ? 8 : 0)
        | (ajustes_rotulos_poster() ? 16 : 0)
-       // A Ordenacao (issue #127): "Separar futuros" parte a fileira em duas
-       // sem a descoberta publicar nada novo quando a lista ja e a mesma.
+       // The Ordering (issue #127): "Separar futuros" (Separate upcoming) splits the
+       // row in two without discovery publishing anything new when the list is
+       // already the same.
        | (ajustes_cw_ordem() << 5);
 }
 
-// OS CARDS FUTUROS DE "CONTINUAR ASSISTINDO" com a Ordenacao em "Separar
-// futuros" (issue #127, ver cwordem.h): indices no catalogo, na ordem da
-// fileira (a montagem ja os pos pela estreia). Separados no laco das fileiras
-// e reinseridos como "upcoming_section" logo abaixo da retomada DEPOIS do
-// arranjo por fil_unir: a fileira nao e do catalogo nem da conta, e sim uma
-// metade da retomada — registra-la em fileiras.c a poria no fim da home (chave
-// nova vai para o fim) e deixaria a pessoa separa-la da outra metade.
+// THE UPCOMING CARDS OF "CONTINUAR ASSISTINDO" with the Ordering set to
+// "Separar futuros" (issue #127, see cwordem.h): indices in the catalog, in
+// the row's order (the assembly already placed them by premiere). Separated in
+// the rows loop and reinserted as "upcoming_section" right below the resume
+// row AFTER the arrangement by fil_unir: the row is neither the catalog's nor
+// the account's, but a half of the resume row — registering it in fileiras.c
+// would put it at the end of the home (a new key goes to the end) and let the
+// person separate it from the other half.
 static int proxHome[MAX_CARDS], nProxHome;
 static void sincronizarFileiras(void) {
   int nCat = cat_n_fileiras(), r, destino = 0;
   int assin = assinaturaPrefs();
   static unsigned ultimaRevisao;
-  // GUARDA CURTO POR CONTADORES, antes do hash das fileiras. O hash FNV sobre
-  // todas as chaves/titulos/ini/n de cada CatFileira e o guarda de seguranca
-  // (logo abaixo) e continua existindo — este so evita computa-lo quando nenhum
-  // dos contadores relevantes mudou desde a ultima montagem. Cada contador e
-  // um inteiro lido sob mutex barato (fil_revisao, fil_limite, col_revisao) ou
-  // direto (cat_revisao); cat_revisao e bumpado em cat_definir_tudo,
-  // cat_trocar_continuar E cat_republicar_fileiras, cobrindo todo caminho
-  // que troca fils[].
+  // SHORT GUARD BY COUNTERS, before the rows' hash. The FNV hash over all the
+  // keys/titles/ini/n of each CatFileira is the safety guard (right below) and
+  // still exists — this one only avoids computing it when none of the relevant
+  // counters changed since the last assembly. Each counter is an integer read
+  // under a cheap mutex (fil_revisao, fil_limite, col_revisao) or directly
+  // (cat_revisao); cat_revisao is bumped in cat_definir_tudo,
+  // cat_trocar_continuar AND cat_republicar_fileiras, covering every path that
+  // swaps fils[].
   static unsigned ultCatRev, ultFilRev, ultColRev, ultFilLim, ultCwoRev;
   unsigned catRev = cat_revisao(), filRev = fil_revisao();
   int filLim = fil_limite();
   unsigned colRev = col_revisao();
-  // cwo_revisao tambem: o conjunto de futuros pode mudar sem o catalogo mudar
-  // (a mesma lista publicada, so a divisao outra), e o hash abaixo ja o pesa.
+  // cwo_revisao too: the set of upcoming items can change without the catalog
+  // changing (the same list published, only the split different), and the hash
+  // below already weighs it.
   unsigned cwoRev = cwo_revisao();
   if (nCat == filsAplicadas && assin == prefsAplicadas &&
       catRev == ultCatRev && filRev == ultFilRev &&
@@ -1618,26 +1651,28 @@ static void sincronizarFileiras(void) {
   ultCatRev = catRev; ultFilRev = filRev; ultColRev = colRev; ultFilLim = (unsigned)filLim;
   ultCwoRev = cwoRev;
   unsigned revisao = 2166136261u;
-  // A escolha LOCAL de fileiras entra na mesma assinatura do catalogo: ordem,
-  // liga/desliga, forma, tamanho e limite mudam a lista tanto quanto uma
-  // fileira nova da rede. Sem isto, sair de Ajustes deixaria a home igual ate a
-  // proxima publicacao da descoberta — que e o defeito que a assinatura de
-  // preferencias logo acima existe para nao repetir. Duas chamadas por quadro,
-  // nao uma varredura: fil_revisao e fil_limite leem um inteiro sob mutex.
+  // The LOCAL choice of rows enters the same signature as the catalog: order,
+  // on/off, shape, size and limit change the list as much as a new row from
+  // the network. Without this, leaving Settings would leave the home unchanged
+  // until discovery's next publication — which is the defect the preferences
+  // signature just above exists to not repeat. Two calls per frame, not a
+  // scan: fil_revisao and fil_limite read an integer under a mutex.
   revisao = (revisao ^ filRev) * 16777619u;
   revisao = (revisao ^ (unsigned)filLim) * 16777619u;
-  // AS COLECOES ENTRAM NA ASSINATURA. Sem este termo a home so remontava quando
-  // uma fileira de CATALOGO mudava — e as colecoes da conta chegam depois de o
-  // catalogo ja ter se acomodado (sync.c chama col_definir_json e so entao pede
-  // a remontagem). Resultado: as pastas existiam em memoria e nao entravam na
-  // tela ate alguma outra coisa mexer no catalogo.
+  // THE COLLECTIONS ENTER THE SIGNATURE. Without this term the home only
+  // reassembled when a CATALOG row changed — and the account's collections
+  // arrive after the catalog has already settled (sync.c calls
+  // col_definir_json and only then asks for the reassembly). Result: the
+  // folders existed in memory and didn't make it to the screen until something
+  // else touched the catalog.
   //
-  // Era isso que o relator do #30 contornava desligando e religando uma fileira
-  // em Ajustes: aquilo bumpa fil_revisao(), a assinatura muda, a home remonta e
-  // a colecao aparece. Fechar e reabrir voltava ao mesmo lugar.
+  // This is what the reporter of #30 worked around by turning a row off and on
+  // in Settings: that bumps fil_revisao(), the signature changes, the home
+  // reassembles and the collection appears. Closing and reopening returned to
+  // the same place.
   revisao = (revisao ^ colRev) * 16777619u;
-  // Quem a montagem publicou como futuro (issue #127): so pesa em "Separar
-  // futuros", mas e um inteiro — mais barato perguntar sempre que ramificar.
+  // What the assembly published as upcoming (issue #127): it only weighs in on
+  // "Separar futuros", but it is an integer — cheaper to always ask than to branch.
   revisao = (revisao ^ cwo_revisao()) * 16777619u;
   for (r = 0; r < nCat; r++) {
     const CatFileira *cf = cat_fileira(r);
@@ -1648,9 +1683,9 @@ static void sincronizarFileiras(void) {
       revisao = (revisao ^ *s) * 16777619u;
     revisao = (revisao ^ (unsigned)cf->ini) * 16777619u;
     revisao = (revisao ^ (unsigned)cf->n) * 16777619u;
-    // A fileira pode manter a mesma chave/janela enquanto o feed incremental
-    // insere ou substitui itens. A identidade exibida tambem participa da
-    // revisao para que o foco seja remapeado pelo ID, e nao pela coluna velha.
+    // The row may keep the same key/window while the incremental feed inserts or
+    // replaces items. The displayed identity also takes part in the revision so
+    // that focus is remapped by ID, and not by the old column.
     for (int ci = 0; ci < cf->n; ci++) {
       const CatItem *it = cat_item(cf->ini + ci);
       if (it) for (const unsigned char *s = (const unsigned char *)it->imdb; *s; s++)
@@ -1659,14 +1694,14 @@ static void sincronizarFileiras(void) {
   }
   if (nCat < 1 || (nCat == filsAplicadas && assin == prefsAplicadas
       && revisao == ultimaRevisao && retomarAplicada == retomarRev)) return;
-  // Guardar o estado por chave: inserir o hub não deve transferir a rolagem
-  // horizontal de uma fileira para outra.
+  // Store the state by key: inserting the hub must not transfer the horizontal
+  // scroll from one row to another.
   //
-  // TIRADO ANTES do laco abaixo, que sobrescreve fileiras[]: depois dele nao ha
-  // mais como saber em que fileira o foco estava. posCapturar leva a chave do
-  // foco, a coluna, o `colunaLembrada[]` INTEIRO e os scrollX — antes daqui
-  // saiam so a chave do foco, a coluna e os scrollX, e era a ausencia do
-  // colunaLembrada que fazia a memoria de coluna morrer a cada republicacao.
+  // TAKEN BEFORE the loop below, which overwrites fileiras[]: after it there is
+  // no way to know which row focus was in. posCapturar takes the focus key, the
+  // column, the WHOLE `colunaLembrada[]` and the scrollX — before it only the
+  // focus key, the column and the scrollX went out, and it was the absence of
+  // colunaLembrada that made the column memory die on every republication.
   posCapturar();
   Fileira antigas[MAX_FIL];
   int nAntigas = nFileiras;
@@ -1677,23 +1712,23 @@ static void sincronizarFileiras(void) {
   for (r = 0; r < nCat && destino < MAX_FIL - 1; r++) {
     const CatFileira *cf = cat_fileira(r);
     if (!cf) break;
-    // `continueWatchingEnabled: false` tira a fileira da home inteira — nao a
-    // esvazia, tira. E o que renderModernHomeLayout faz quando
-    // computeContinueWatchingRenderState devolve a fileira desligada.
+    // `continueWatchingEnabled: false` takes the row off the home entirely — it
+    // doesn't empty it, it removes it. It is what renderModernHomeLayout does
+    // when computeContinueWatchingRenderState returns the row disabled.
     if (!strcmp(cf->chave, "continue_watching") && !ajustes_cw_ligado()) continue;
-    // A fileira de amigos foi removida da Home. Um snapshot antigo ainda pode
-    // conter a chave ate a proxima montagem do catalogo.
+    // The friends row was removed from the Home. An old snapshot may still
+    // contain the key until the next catalog assembly.
     if (!strcmp(cf->chave, "social_activity")) continue;
-    // A fileira pode ser republicada depois de uma montagem em que o destaque
-    // usou índices compostos. Limpar a marca evita que uma linha comum herde
-    // silenciosamente os índices daquela montagem anterior.
+    // The row may be republished after an assembly in which the highlight used
+    // composite indices. Clearing the mark prevents an ordinary row from
+    // silently inheriting the indices of that earlier assembly.
     fileiras[destino].usaItens = 0;
     snprintf(fileiras[destino].titulo, sizeof fileiras[destino].titulo, "%s", cf->titulo);
-    // "Continuar assistindo" e a unica landscape: e o
-    // `continueWatchingCardStyle: "card"` do perfil. Todo o resto e poster 2:3.
-    // `continueWatchingCardStyle`: "card" e "largo" desenham landscape, "poster"
-    // usa o mesmo 2:3 das outras fileiras. E a preferencia, nao o tipo da
-    // fileira, que decide a forma.
+    // "Continuar assistindo" is the only landscape one: it is the profile's
+    // `continueWatchingCardStyle: "card"`. Everything else is a 2:3 poster.
+    // `continueWatchingCardStyle`: "card" and "largo" (wide) draw landscape,
+    // "poster" uses the same 2:3 as the other rows. It is the preference, not
+    // the row's type, that decides the shape.
     fileiras[destino].tipo = (!strcmp(cf->chave, "continue_watching")
                               && ajustes_cw_estilo() != 2)
                            ? FILEIRA_CONTINUE : perfilCatalogo(cf->titulo);
@@ -1704,15 +1739,15 @@ static void sincronizarFileiras(void) {
       temDestaque = 1;
       destaqueIndice = destino;
     }
-    // MAX_CARDS - 1: a ultima coluna e do card "Ver tudo". Sem reservar, uma
-    // fileira cheia empurraria o card para fora do vetor de animacao.
+    // MAX_CARDS - 1: the last column belongs to the "Ver tudo" card. Without
+    // reserving it, a full row would push the card out of the animation array.
     fileiras[destino].n   = cf->n > 12 ? 12 : cf->n;
-    // UMA COLUNA A MAIS: o card "Ver tudo" no fim. So em fileira que veio de um
-    // CATALOGO de addon — "Continuar assistindo" e as listas do Trakt nao tem
-    // continuacao para pedir (o base fica vazio nelas).
-    // Um catalogo pode responder vazio validamente. Mantemos o titulo da
-    // fileira como estado visivel, mas nao inventamos um card "Ver tudo" sem
-    // nenhum item para representar a consulta.
+    // ONE EXTRA COLUMN: the "Ver tudo" card at the end. Only on a row that came
+    // from an addon CATALOG — "Continuar assistindo" and the Trakt lists have
+    // no continuation to request (the base is empty on them).
+    // A catalog may validly answer empty. We keep the row's title as a visible
+    // state, but don't invent a "Ver tudo" card with no item to represent the
+    // query.
     fileiras[destino].verTudo = (cf->n > 0 && cf->base[0] && cf->catId[0]) ? 1 : 0;
     snprintf(fileiras[destino].base,  sizeof fileiras[destino].base,  "%s", cf->base);
     snprintf(fileiras[destino].catId, sizeof fileiras[destino].catId, "%s", cf->catId);
@@ -1733,11 +1768,12 @@ static void sincronizarFileiras(void) {
              "%s", cf->chave);
     destino++;
   }
-  // UMA TERCEIRA OPÇÃO NO DESTAQUE. A fonte principal continua sendo a
-  // primeira fileira escolhida pela conta; quando ela tem só dois títulos, a
-  // terceira posição vem do próximo catálogo que já foi carregado. Assim o
-  // card é real e comparável aos outros (arte, logo e metadados próprios), sem
-  // fabricar um placeholder nem alterar a ordem das fileiras originais.
+  // A THIRD OPTION ON THE HIGHLIGHT. The main source remains the first row
+  // chosen by the account; when it has only two titles, the third position
+  // comes from the next catalog that has already been loaded. That way the
+  // card is real and comparable to the others (its own art, logo and
+  // metadata), without fabricating a placeholder or changing the order of the
+  // original rows.
   if (destaqueIndice >= 0 && destaqueIndice < destino &&
       fileiras[destaqueIndice].n < DESTAQUE_OPCOES) {
     Fileira *d = &fileiras[destaqueIndice];
@@ -1761,10 +1797,10 @@ static void sincronizarFileiras(void) {
     }
   }
   if (col_n()) {
-    // GRUPOS DE COLECAO entram no fim, na ordem em que a conta os declarou.
-    // A ordem da home e a ordem que a pessoa escolheu na conta (catordem) ou
-    // na TV (fil_unir); esta lista so ACRESCENTA o que a conta tem e a home
-    // ainda nao mostra. Nenhuma tabela fixa reordena por cima.
+    // COLLECTION GROUPS go in at the end, in the order the account declared them.
+    // The home's order is the order the person chose in the account (catordem)
+    // or on the TV (fil_unir); this list only ADDS what the account has and
+    // the home doesn't show yet. No fixed table reorders on top.
     for(int i=0;i<col_n() && destino<MAX_FIL;i++) {
       const ColFolder *folder=col_folder(i);
       int grupoVisto=0;
@@ -1784,11 +1820,11 @@ static void sincronizarFileiras(void) {
       }
     }
   }
-  // FORMA E TAMANHO ESCOLHIDOS POR FILEIRA (preferencias locais legadas).
-  // Aplicado AQUI, antes da normalizacao do Top 10 logo abaixo: quem escolhe
-  // "Top 10" espera a pilha com o ranking, e ela sai daquele laco. Depois dele,
-  // a mesma escolha viraria uma fileira de cartazes de 212 px — o ajuste
-  // pareceria sem efeito.
+  // SHAPE AND SIZE CHOSEN PER ROW (legacy local preferences).
+  // Applied HERE, before the Top 10 normalization right below: whoever chooses
+  // "Top 10" expects the stack with the ranking, and it comes out of that
+  // loop. After it, the same choice would become a row of 212 px posters — the
+  // setting would seem to have no effect.
   for(int i=0;i<destino;i++) {
     int t = fil_tipo(fileiras[i].chave);
     fileiras[i].escala = fil_escala(fileiras[i].chave);
@@ -1800,9 +1836,10 @@ static void sincronizarFileiras(void) {
       s->stackN=s->n;s->n=1;s->verTudo=0;
     }
   }
-  // Um retorno do player e contexto, nao catalogo: entra acima das fileiras e
-  // desaparece quando nao existe sessao incompleta. Nao duplica dados nem faz
-  // rede; aponta para o item que o player acabou de atualizar em memoria.
+  // A return from the player is context, not catalog: it enters above the rows
+  // and disappears when there is no incomplete session. It doesn't duplicate
+  // data or hit the network; it points to the item the player just updated in
+  // memory.
   if (retomarId[0]) retomarIndice = cat_indice_por_imdb(retomarId);
   if (retomarIndice >= 0 && destino < MAX_FIL) {
     memmove(fileiras + 1, fileiras, sizeof(Fileira) * (size_t)destino);
@@ -1813,37 +1850,37 @@ static void sincronizarFileiras(void) {
     fileiras[0].ini = retomarIndice; fileiras[0].n = 1;
     destino++;
   }
-  // --- ESCOLHA LOCAL: registro, ordem, ocultacao e LIMITE --------------------
+  // --- LOCAL CHOICE: registry, order, hiding and LIMIT -----------------------
   //
-  // POR QUE AQUI E NAO NA DESCOBERTA. A descoberta ja corta o que vai PEDIR
-  // pela rede (menos fileiras = menos GET, e e la que o limite economiza
-  // trabalho de verdade), mas ela nao conhece a lista final: o feed dos amigos,
-  // os grupos de colecao e "Retomar agora" nascem aqui. O limite que a pessoa
-  // ve tem de valer sobre o que a tela desenha, entao o corte final e neste
-  // ponto — e e um corte na LISTA, nao no desenho: fileira invisivel desenhada
-  // continuaria custando quadro.
+  // WHY HERE AND NOT IN DISCOVERY. Discovery already cuts what it will REQUEST
+  // from the network (fewer rows = fewer GETs, and that is where the limit
+  // saves real work), but it doesn't know the final list: the friends feed,
+  // the collection groups and "Retomar agora" are born here. The limit the
+  // person sees must apply to what the screen draws, so the final cut is at
+  // this point — and it is a cut on the LIST, not on the drawing: an invisible
+  // row that was drawn would keep costing frame time.
   //
-  // Cortar a lista e seguro para o foco e para a rolagem porque as duas coisas
-  // sao reencontradas por CHAVE mais abaixo, nunca por indice.
+  // Cutting the list is safe for focus and scroll because both are found again
+  // by KEY further down, never by index.
   {
-    // static, e nao pilha: sao ~35 KB e esta funcao ja carrega dois vetores
-    // desse tamanho (antigas, orig). Roda so no fio de desenho.
+    // static, and not stack: it is ~35 KB and this function already carries two
+    // arrays of that size (antigas, orig). Runs only on the drawing thread.
     static Fileira arranjo[MAX_FIL];
     const char *ch[MAX_FIL], *ti[MAX_FIL];
     int ord[MAX_FIL], q, k, w = 0, lim = fil_limite();
     for (q = 0; q < destino; q++) {
-      // REGISTRA TAMBEM O QUE VAI SAIR abaixo. E o registro que deixa a tela de
-      // Ajustes RELIGAR uma fileira desligada: desligada, ela nao existe mais
-      // nem aqui nem em cat_fileira(), e sem a lista de conhecidas desligar
-      // seria irreversivel pela TV.
-      // Addon vazio: quem sabe o nome dele e a descoberta, que registra a mesma
-      // chave com ele (o primeiro a saber preenche). Daqui saem o TIPO do
-      // catalogo e a CONTAGEM, que so existem depois de a fileira ser montada.
+      // IT ALSO REGISTERS WHAT WILL BE LEFT OUT below. It is the registry that lets
+      // the Settings screen TURN BACK ON a disabled row: once disabled, it no
+      // longer exists either here or in cat_fileira(), and without the list of
+      // known rows turning it off would be irreversible from the TV.
+      // Empty addon: whoever knows its name is discovery, which registers the
+      // same key with it (the first to know fills it in). From here come the
+      // catalog's TYPE and the COUNT, which only exist after the row is built.
       if (strcmp(fileiras[q].chave, "last_session")) {
-        // GRUPO DE COLECOES leva o nome do addon dominante, para a tela de
-        // fileiras agrupa-lo junto dos catalogos daquele addon ("deixar
-        // agrupado as fileiras e colecoes por addons"). Misto ou sem addon
-        // fica "" e a tela o rotula "Colecao".
+        // A COLLECTION GROUP carries the dominant addon's name, so the rows screen
+        // groups it together with that addon's catalogs ("keep rows and
+        // collections grouped by addon"). Mixed or without an addon it stays ""
+        // and the screen labels it "Colecao" (Collection).
         const char *addonNome = "";
         if (!strncmp(fileiras[q].chave, "collection_", 11)) {
           char id[96];
@@ -1857,15 +1894,15 @@ static void sincronizarFileiras(void) {
       ti[q] = fileiras[q].titulo;
     }
     fil_gravar_registro();
-    // A lista de Ajustes passa a espelhar ESTA ordem enquanto ninguem tiver
-    // reordenado. Sem isto o primeiro movimento em Ajustes reembaralhava a home
-    // inteira em vez de mover uma fileira — ver fil_espelhar_ordem. O titulo
-    // vai junto para a chave resgatada de tabela cheia nao mostrar a si mesma.
+    // The Settings list now mirrors THIS order as long as nobody has reordered.
+    // Without this, the first move in Settings reshuffled the whole home
+    // instead of moving one row — see fil_espelhar_ordem. The title goes along
+    // so that the key rescued from a full table doesn't show itself.
     fil_espelhar_ordem(ch, ti, destino);
-    // "Retomar agora" e contexto do player, nao fileira de catalogo: fica presa
-    // no topo, fora da ordem e fora do liga/desliga. Ela aparece por causa de
-    // uma sessao interrompida e desaparece sozinha; deixar a pessoa mover ou
-    // desligar uma fileira que ela nao controla seria um ajuste fantasma.
+    // "Retomar agora" (Resume now) is player context, not a catalog row: it stays
+    // pinned at the top, outside the order and outside the on/off. It appears
+    // because of an interrupted session and disappears on its own; letting the
+    // person move or turn off a row they don't control would be a phantom setting.
     if (destino > 0 && !strcmp(fileiras[0].chave, "last_session"))
       arranjo[w++] = fileiras[0];
     q = fil_unir(ch, destino, ord, MAX_FIL);
@@ -1874,12 +1911,12 @@ static void sincronizarFileiras(void) {
       int j, repetida = 0;
       if (!strcmp(f->chave, "last_session")) continue;
       if (fil_oculta(f->chave)) continue;
-      // UMA FILEIRA POR CHAVE (issue #127, "Proximos episodios" duplicada na
-      // C9 do dono). A chave e a identidade da fileira em todo o resto — foco,
-      // rolagem, registro, ordem —, e duas com a mesma chave desenhariam o
-      // mesmo conteudo duas vezes. Nenhum caminho medido produz isso, mas a
-      // home tem de ser idempotente sobre o que chega; e o log diz de onde
-      // veio se voltar a acontecer.
+      // ONE ROW PER KEY (issue #127, "Proximos episodios" duplicated on the
+      // owner's C9). The key is the row's identity everywhere else — focus,
+      // scroll, registry, order —, and two with the same key would draw the
+      // same content twice. No measured path produces this, but the home has
+      // to be idempotent over what arrives; and the log says where it came
+      // from if it happens again.
       for (j = 0; j < w && !repetida; j++) repetida = !strcmp(arranjo[j].chave, f->chave);
       if (repetida) {
         printf("[home] fileira repetida descartada: %s\n", f->chave);
@@ -1887,42 +1924,46 @@ static void sincronizarFileiras(void) {
       }
       arranjo[w++] = *f;
     }
-    // QUANTAS FILEIRAS ESTE CORTE ENGOLIU. O aviso do fim da home contava so
-    // `desc_catalogos_fora()` — catalogos que a DESCOBERTA nao chegou a pedir.
-    // O corte daqui e outro: ele acontece depois, sobre a lista ja montada, e
-    // pega tambem as fileiras de COLECAO, que nao passam pela descoberta.
+    // HOW MANY ROWS THIS CUT SWALLOWED. The notice at the end of the home only
+    // counted `desc_catalogos_fora()` — catalogs that DISCOVERY never got to
+    // request. The cut here is another one: it happens later, over the
+    // already-assembled list, and also catches the COLLECTION rows, which don't
+    // go through discovery.
     //
-    // E o relato do rawldon (#30): ligar o Trakt fez colecoes sumirem da home.
-    // Nao sumiram — foram empurradas para fora do limite pelas fileiras que o
-    // Trakt trouxe, e como elas nao sao catalogo, o aviso que existe desde o
-    // #11 nao dizia nada. Silencio, que e exatamente o defeito que aquele aviso
-    // foi criado para nao deixar acontecer.
+    // This is rawldon's report (#30): turning on Trakt made collections vanish
+    // from the home. They didn't vanish — they were pushed past the limit by
+    // the rows Trakt brought, and since they aren't catalogs, the notice that
+    // has existed since #11 said nothing. Silence, which is exactly the defect
+    // that notice was created to not let happen.
     //
-    // Fileira que a pessoa DESLIGOU nao conta: ela ja saiu no laco acima, e
-    // anunciar como "cabe mais uma" o que ela mandou embora seria ruido.
-    // O LIMITE CONTA O QUE CUSTA REQUISICAO, E SO ISSO.
+    // A row the person TURNED OFF doesn't count: it already left in the loop
+    // above, and announcing as "room for one more" what they sent away would
+    // be noise.
+    // THE LIMIT COUNTS WHAT COSTS A REQUEST, AND ONLY THAT.
     //
-    // A definicao esta escrita em descoberta.c, onde o mesmo numero e aplicado:
-    // "corta o que vai ser PEDIDO pela rede, e nao o desenho: sete fileiras tem
-    // de custar sete GET, senao o ajuste economiza pixel e nao trabalho".
+    // The definition is written in descoberta.c, where the same number is
+    // applied: "cuts what will be REQUESTED from the network, and not the
+    // drawing: seven rows must cost seven GETs, otherwise the setting saves
+    // pixels and not work".
     //
-    // Aqui ele estava sendo aplicado uma SEGUNDA vez, sobre a lista ja montada,
-    // e nessa lista entram coisas que nao pedem nada a rede: as fileiras de
-    // COLECAO (pastas que ja estao em memoria) e as fixas — "Continuar
-    // assistindo", "Amigos assistindo", "Retomar agora". Elas consumiam vagas
-    // de um orcamento que existe para poupar REDE, e o que sobrava do teto era
-    // cortado pelo fim — que e onde as colecoes entram (ver o bloco de col_n()
-    // acima). Com o Trakt ligado, as fileiras dele empurravam o corte para
-    // cima e as colecoes eram as primeiras a cair. E a metade do #30 que o
-    // conserto da assinatura nao resolvia.
+    // Here it was being applied a SECOND time, over the already-assembled list,
+    // and that list includes things that request nothing from the network: the
+    // COLLECTION rows (folders already in memory) and the fixed ones —
+    // "Continuar assistindo", "Amigos assistindo", "Retomar agora". They were
+    // consuming slots of a budget that exists to spare the NETWORK, and what
+    // was left of the ceiling was cut from the end — which is where the
+    // collections enter (see the col_n() block above). With Trakt on, its rows
+    // pushed the cut up and the collections were the first to fall. It is the
+    // half of #30 that the signature fix didn't solve.
     //
-    // Agora so conta quem tem `base` e `catId`, que e exatamente o par que
-    // define um catalogo de addon — a mesma condicao que decide o card
-    // "Ver tudo" mais acima. MAX_FIL continua sendo o teto duro da estrutura.
-    // COMPACTA, NAO TRUNCA. Truncar no primeiro catalogo excedente jogaria fora
-    // tudo que vem DEPOIS dele — e as fileiras de colecao entram justamente no
-    // fim da lista. O corte tem de pular o catalogo que passou do orcamento e
-    // seguir, deixando passar quem nao pede rede.
+    // Now it only counts those with `base` and `catId`, which is exactly the
+    // pair that defines an addon catalog — the same condition that decides the
+    // "Ver tudo" card further up. MAX_FIL remains the structure's hard ceiling.
+    // COMPACTS, DOESN'T TRUNCATE. Truncating at the first excess catalog would
+    // throw away everything that comes AFTER it — and the collection rows enter
+    // precisely at the end of the list. The cut has to skip the catalog that
+    // exceeded the budget and keep going, letting through whoever doesn't
+    // request the network.
     { int q2, rede = 0, mantidas = 0;
       for (q2 = 0; q2 < w; q2++) {
         int pedeRede = arranjo[q2].base[0] && arranjo[q2].catId[0];
@@ -1935,11 +1976,12 @@ static void sincronizarFileiras(void) {
     memcpy(fileiras, arranjo, sizeof(Fileira) * (size_t)w);
     destino = w;
   }
-  // "PROXIMOS EPISODIOS" LOGO ABAIXO DA RETOMADA (issue #127) — e onde o web
-  // poe a `upcoming_section`. Mesma forma, tamanho e tipo da retomada (a copia
-  // leva o que fil_tipo/fil_escala decidiram para ela). Retomada escondida pela
-  // pessoa leva esta junto; retomada que ficou SO com futuros da o lugar a esta,
-  // em vez de sobrar um cabecalho sem card.
+  // "PROXIMOS EPISODIOS" (Next episodes) RIGHT BELOW THE RESUME ROW (issue #127)
+  // — which is where the web puts `upcoming_section`. Same shape, size and
+  // type as the resume row (the copy carries what fil_tipo/fil_escala decided
+  // for it). A resume row hidden by the person takes this one along; a resume
+  // row left with ONLY upcoming items gives way to this one, instead of
+  // leaving a header with no card.
   if (nProxHome) {
     int c = -1, q, ja = 0;
     for (q = 0; q < destino; q++) {
@@ -1986,23 +2028,25 @@ static void sincronizarFileiras(void) {
   if (nFileiras < 1) return;
   {
     int cols[MAX_FIL], k;
-    // PRESERVAR O FOCO. focus_iniciar faz memset e zera fileira e coluna, e a
-    // descoberta agora publica o catalogo A CADA FILEIRA que chega da rede —
-    // sao ~16 publicacoes nos primeiros segundos. Com o reset, o foco do dono
-    // saltaria para o primeiro card umas dezesseis vezes enquanto ele tenta
-    // navegar. Antes isso nao aparecia porque a publicacao era unica.
+    // PRESERVE FOCUS. focus_iniciar does a memset and zeroes row and column, and
+    // discovery now publishes the catalog ON EVERY ROW that arrives from the
+    // network — about 16 publications in the first seconds. With the reset,
+    // the owner's focus would jump to the first card some sixteen times while
+    // they try to navigate. Before, this didn't show up because the
+    // publication was single.
     //
-    // A fileira e reencontrada pela CHAVE do catalogo, nao pelo indice: uma
-    // fileira nova pode entrar no meio (a ordem vem de art/fileiras.txt), e o
-    // indice antigo passaria a apontar para outra coisa.
+    // The row is found again by the catalog's KEY, not by index: a new row may
+    // come in the middle (the order comes from art/fileiras.txt), and the old
+    // index would start pointing to something else.
     for (k = 0; k < nFileiras; k++)
       cols[k] = fileiras[k].n + (fileiras[k].verTudo ? 1 : 0);
     focus_iniciar(&foco, nFileiras, cols);
     posAplicarTabela(posViva, nPosViva, posVivaFoco, posVivaCol);
   }
-  // Diz TAMBEM o limite e quantas vinham do catalogo. Com um numero so, uma
-  // home de 5 fileiras nao distinguia "o limite e 5" de "so 5 catalogos
-  // responderam" — as duas perguntas que o dono faz quando a home vem curta.
+  // It ALSO says the limit and how many came from the catalog. With a single
+  // number, a home of 5 rows couldn't tell "the limit is 5" from "only 5
+  // catalogs answered" — the two questions the owner asks when the home comes
+  // up short.
   printf("[home] %d fileiras na tela (limite %d, %d fileira(s) no catalogo)\n",
          nFileiras, fil_limite(), nCat);
 }
@@ -2012,21 +2056,21 @@ int home_tem_fileiras(void) { return nFileiras > 0; }
 void home_atualizar(float dt, Uint32 agora) {
   sincronizarFileiras();
   atualizarFormatoColecoes();
-  // Primeira batida da home viva: ancora o ocio do carrossel no "agora", nao
-  // no zero do BSS (ver nota em heroUltTecla).
+  // First beat of the live home: anchors the carousel's idle time at "now", not
+  // at the BSS zero (see the note on heroUltTecla).
   if (!heroUltTecla) heroUltTecla = agora;
 
-  // A Home continua atualizando catalogo e progresso enquanto uma tela de
-  // detalhe/player esta na frente, mas o hero nao pode mudar escondido. Se a
-  // troca vencer nesse intervalo, a volta exibiria uma arte que nunca foi
-  // observada e a seleção de logo poderia divergir do detalhe que acabou de
-  // sair. O relógio é rearmado na volta, preservando a escolha visível.
+  // The Home keeps updating catalog and progress while a detail/player screen
+  // is in front, but the hero can't change hidden. If the swap came due in
+  // that interval, the return would show an art that was never observed and
+  // the logo selection could diverge from the detail that just left. The clock
+  // is re-armed on return, preserving the visible choice.
   const int heroOculto = detail_aberto() || player_aberto();
   static int heroOcultoAntes;
   if (heroOculto) {
     if (!heroOcultoAntes) {
-      // Um desejo armado antes da abertura nao pode ser efetivado pelo
-      // desenho que ainda aparece por baixo durante a transição.
+      // A wish armed before the opening can't be made effective by the drawing
+      // that is still visible underneath during the transition.
       heroDesejado = -1;
       heroPendenteEm = agora;
     }
@@ -2042,8 +2086,8 @@ void home_atualizar(float dt, Uint32 agora) {
 
   const int motionReduzido = ajustes_animacoes_reduzidas();
   if (okPressionando && foco_pode_pressao_longa())
-    // O MESMO NV_HOLD_MS do indicador circular E o gatilho; ambos precisam
-    // avancar no mesmo tempo. O antigo feedback de 110 ms abria cedo demais.
+    // THE SAME NV_HOLD_MS as the circular indicator IS the trigger; both need to
+    // advance in the same time. The old 110 ms feedback opened too early.
     okHold = anim_clamp((agora - okDesde) / (float)NV_HOLD_MS, 0.0f, 1.0f);
   else if (!okPressionando)
     okHold = 0.0f;
@@ -2052,27 +2096,28 @@ void home_atualizar(float dt, Uint32 agora) {
     okConsumirSoltura = 1;
     okPressionando = 0;
     okDesde = 0;
-    // O menu contextual continua sendo o dono das acoes e da UI. A home so
-    // dispara uma vez no limiar e consome o KEYUP seguinte.
+    // The context menu remains the owner of the actions and the UI. The home only
+    // fires once at the threshold and consumes the following KEYUP.
     ctx_abrir(focoHero ? heroAtual : fileiraItemIndice(&fileiras[foco.fileira], foco.coluna));
   }
 
-  // O catalogo pode encolher entre duas respostas. Normalizar os indices do
-  // carrossel evita que um estado stale caia no wrap de cat_item().
+  // The catalog may shrink between two responses. Normalizing the carousel's
+  // indices prevents a stale state from falling into cat_item()'s wrap.
   { int total = nAcervoHero();
     if (heroAtual < 0 || heroAtual >= total) heroAtual = 0;
-    // COMECAR DENTRO DO CONJUNTO — E SO QUANDO O DESTAQUE ESTA NO COMANDO.
+    // START INSIDE THE SET — AND ONLY WHEN THE HIGHLIGHT IS IN COMMAND.
     //
-    // `focoHero` e a condicao que faltava, e a falta dela foi um defeito de
-    // tela inteira: nas fileiras o heroi segue o CARD em foco, e o card quase
-    // nunca esta entre os dez do conjunto. Sem esta guarda, o quadro seguinte a
-    // cada movimento via `heroAtual` "fora da lista" e o devolvia para o
-    // primeiro item — a arte voltava para o mesmo titulo a cada passo, que e o
-    // "travado no Tenet e piscando mesmo movendo" que o dono relatou.
+    // `focoHero` is the condition that was missing, and its absence was a
+    // whole-screen defect: in the rows the hero follows the focused CARD, and
+    // the card is almost never among the ten of the set. Without this guard,
+    // the frame after each movement saw `heroAtual` "outside the list" and
+    // sent it back to the first item — the art went back to the same title on
+    // every step, which is the "stuck on Tenet and flickering even when
+    // moving" the owner reported.
     //
-    // Com o destaque em foco a regra continua valendo e continua necessaria:
-    // ali o contador "3 / 10" tem de corresponder a arte, e um `heroAtual`
-    // fora do conjunto nao tem posicao para mostrar.
+    // With the highlight in focus the rule still holds and is still needed:
+    // there the "3 / 10" counter has to match the art, and a `heroAtual`
+    // outside the set has no position to show.
     if (!heroOculto && focoHero && heroNLista() > 0 && heroPosDe(heroAtual) < 0) {
       int primeiro = heroIdxEm(0);
       if (primeiro >= 0) heroAtual = heroAnterior = heroPendente = primeiro;
@@ -2081,20 +2126,20 @@ void home_atualizar(float dt, Uint32 agora) {
     if (heroPendente < 0 || heroPendente >= total) heroPendente = heroAtual;
   }
 
-  // O HERO SEGUE O FOCO. Pedido do dono, e e uma DIVERGENCIA DELIBERADA do app
-  // web: medi duas vezes com o foco andando de verdade (o card mudou de "54
-  // minutos restantes" para "1h 12m restantes") e a arte do
-  // `.home-hero-backdrop` continuou a mesma — no web ela nao acompanha a
-  // selecao. Fica registrado para ninguem "corrigir" isto de volta achando que
-  // e desvio: e melhoria escolhida, nao erro.
+  // THE HERO FOLLOWS FOCUS. Owner's request, and it is a DELIBERATE DIVERGENCE
+  // from the web app: I measured twice with focus really moving (the card
+  // changed from "54 minutes left" to "1h 12m left") and the
+  // `.home-hero-backdrop` art stayed the same — in the web it doesn't follow
+  // the selection. Recorded so nobody "fixes" this back thinking it is a
+  // deviation: it is a chosen improvement, not an error.
   //
-  // Enquanto ha foco num card, o carrossel automatico nao roda: duas fontes
-  // mexendo na mesma arte dariam trocas em cima da escolha do usuario.
+  // While a card has focus, the automatic carousel doesn't run: two sources
+  // touching the same art would give swaps on top of the user's choice.
   if (!heroOculto) {
   {
     int alvo = -1;
-    // COM O DESTAQUE EM FOCO, a arte e escolhida por ele — pela seta ou pelo
-    // carrossel — e nao pelo card que ficou para tras nas fileiras.
+    // WITH THE HIGHLIGHT IN FOCUS, the art is chosen by it — by the arrow or by
+    // the carousel — and not by the card left behind in the rows.
     if (!focoHero && foco.fileira >= 0 && foco.fileira < nFileiras) {
       int i = fileiraItemIndice(&fileiras[foco.fileira], foco.coluna);
       if (fileiras[foco.fileira].tipo == FILEIRA_CATALOGOS)
@@ -2102,58 +2147,59 @@ void home_atualizar(float dt, Uint32 agora) {
       else if (foco.coluna >= fileiras[foco.fileira].n) i = -1;
       if (i >= 0 && i < cat_n()) alvo = i;
     }
-    // TROCA SO COM O FOCO EM REPOUSO. `heroPendente` e o candidato; enquanto o
-    // dono anda pela fileira ele muda a cada passo e o relogio reinicia, entao
-    // nenhuma troca chega a acontecer. Quando o foco para por
-    // NV_HERO_REPOUSO_MS, o candidato vira o heroi.
+    // SWAP ONLY WITH FOCUS AT REST. `heroPendente` is the candidate; while the
+    // owner walks along the row it changes on every step and the clock
+    // restarts, so no swap ever happens. When focus stops for
+    // NV_HERO_REPOUSO_MS, the candidate becomes the hero.
     //
-    // Isto nao e so estetica: cada troca pede uma textura de 1920 (~8 MB), e
-    // atravessar uma fileira pedia uma dezena delas em dois segundos — o cache
-    // estourava e despejava os posteres visiveis. Ver a nota em layout.h.
+    // This is not just aesthetics: each swap requests a 1920 texture (~8 MB),
+    // and crossing a row requested a dozen of them in two seconds — the cache
+    // blew up and evicted the visible posters. See the note in layout.h.
     if (alvo >= 0 && alvo != heroPendente) {
       heroPendente = alvo;
       heroPendenteEm = agora;
-      // AQUECE O ARQUIVO JA, no passo do foco e nao no da troca. O pedido de
-      // 1920 so acontecia quando o candidato virava heroi desejado — depois do
-      // repouso — e o download+decode de uma arte de tela cheia nao cabe no
-      // prazo de NV_HERO_ESPERA_MS: o log do #39 media arte chegando entre
-      // ~700 ms e ~8,6 s DEPOIS do estouro. tex_arquivo baixa para o cache de
-      // disco por um pedido de 128 px — centavos de textura, nao os ~8 MB do
-      // hero — e quem atravessa a fileira rapido tem o decode descartado por
-      // pedidoObsoleto antes de virar textura. Quando a troca enfim acontece,
-      // garantirLocal acha o arquivo no disco e so resta o decode.
+      // WARMS THE FILE NOW, at the focus step and not at the swap step. The 1920
+      // request only happened when the candidate became the desired hero —
+      // after the rest — and the download+decode of a full-screen art doesn't
+      // fit in the NV_HERO_ESPERA_MS deadline: the log of #39 measured art
+      // arriving between ~700 ms and ~8.6 s AFTER the overrun. tex_arquivo
+      // downloads to the disk cache via a 128 px request — pennies of texture,
+      // not the hero's ~8 MB — and whoever crosses the row fast has the decode
+      // discarded by pedidoObsoleto before it becomes a texture. When the swap
+      // finally happens, garantirLocal finds the file on disk and only the
+      // decode remains.
       { const char *quente = arte_por_identidade(alvo, 2);
         if (quente) tex_arquivo(quente); }
-      // Voltou para a arte que ja esta no ar: cancela a troca que ainda nao
-      // aconteceu, senao ela dispararia depois sem ninguem ter pedido.
+      // Went back to the art that is already on air: cancels the swap that hasn't
+      // happened yet, otherwise it would fire later with nobody having asked.
       if (heroPendente == heroAtual) heroDesejado = -1;
     }
     if (alvo >= 0 && heroPendente != heroAtual &&
         agora - heroPendenteEm >= NV_HERO_REPOUSO_MS) {
-      // So ANUNCIA o desejo. Quem efetiva a troca e o desenho, quando a textura
-      // da arte nova estiver pronta — ver heroDesejado.
+      // It only ANNOUNCES the wish. Whoever makes the swap effective is the
+      // drawing, when the new art's texture is ready — see heroDesejado.
       if (heroDesejado != heroPendente) heroDesejadoEm = agora;
       heroDesejado = heroPendente;
     } else if (alvo < 0 && agora >= heroTrocaEm &&
                (!focoHero || agora - heroUltTecla >= HOME_HERO_OCIO_MS) &&
-               // Com o trailer tocando, preparando ou ainda dentro da janela
-               // finita de fonte, o carrossel espera. Se o ajuste for desligado
-               // ou o prazo vencer, heroTrailerSegurando libera a rotacao no
-               // mesmo quadro e home_trailer_passo fecha o elemento velho.
+               // With the trailer playing, preparing or still inside the finite source
+               // window, the carousel waits. If the setting is turned off or the
+               // deadline expires, heroTrailerSegurando releases the rotation in
+               // the same frame and home_trailer_passo closes the old element.
                !heroTrailerSegurando(agora)) {
-      // Sem card em foco, agenda o proximo item e deixa o desenho efetivar a
-      // troca somente quando a textura ou o placeholder ja estiver pronto.
-      // A MESMA LISTA QUE A SETA PERCORRE. O carrossel andava pelo catalogo
-      // inteiro; com o contador na tela isso viraria um "3 / 281" que ninguem
-      // atravessa e que contradiz o que a seta faz.
+      // With no card in focus, schedules the next item and lets the drawing make
+      // the swap effective only when the texture or the placeholder is ready.
+      // THE SAME LIST THE ARROW WALKS. The carousel used to walk the whole
+      // catalog; with the counter on screen that would become a "3 / 281" that
+      // nobody crosses and that contradicts what the arrow does.
       int total = heroNLista();
       int pos = heroPosDe(heroAtual);
       int proximo = total > 0 ? heroIdxEm(((pos < 0 ? 0 : pos) + 1) % total) : 0;
       if (proximo < 0) proximo = 0;
       heroPendente = proximo;
       heroPendenteEm = agora - NV_HERO_REPOUSO_MS;
-      // O carrossel tambem ganha o arquivo quente: o proximo item ja e
-      // conhecido aqui, muito antes de o prazo de espera comecar a contar.
+      // The carousel also gets the file warmed: the next item is already known
+      // here, long before the wait deadline starts counting.
       { const char *quente = arte_por_identidade(proximo, 2);
         if (quente) tex_arquivo(quente); }
       if (heroDesejado != proximo) heroDesejadoEm = agora;
@@ -2162,17 +2208,17 @@ void home_atualizar(float dt, Uint32 agora) {
     }
   }
   }
-  // Relogio da expansao. Zera a cada movimento; conta so com o foco parado.
+  // Expansion clock. Resets on every movement; counts only with focus still.
   if (ajustes_expandir_poster()) {
     if (foco.fileira != expFileira || foco.coluna != expColuna) {
       expFileira = foco.fileira; expColuna = foco.coluna;
       expDesde = agora;
-      expAbre = 0.0f;            // fecha na hora; abrir e que e gradual
+      expAbre = 0.0f;            // closes immediately; it is opening that is gradual
     }
     { float atraso = ajustes_expandir_poster_atraso();
       int pronto = expDesde && (agora - expDesde) >= (Uint32)(atraso * 1000.0f);
-      // Fileira DEITADA (e a de continuar assistindo) ja mostra a arte larga:
-      // nao ha para o que expandir.
+      // A LANDSCAPE row (and the continue-watching one) already shows the wide art:
+      // there is nothing to expand into.
       if (pronto && podeExpandir(foco.fileira))
         expAbre = motionReduzido ? 1.0f
                    : anim_mola(expAbre, 1.0f, dt, NV_MOLA_TELA); }
@@ -2188,18 +2234,18 @@ void home_atualizar(float dt, Uint32 agora) {
     heroEntra = 1.0f;
   }
 
-  // O passeio automatico do foco era so para ver o protótipo se mexendo sem
-  // ninguem no controle. Com o app navegavel ele atrapalha: rouba o foco no
-  // meio de qualquer teste.
+  // The automatic focus tour was only for watching the prototype move with
+  // nobody on the remote. With the app navigable it gets in the way: it steals
+  // focus in the middle of any test.
 
   for (int r = 0; r < nFileiras; r++) {
     int nAnim = fileiras[r].n + (fileiras[r].verTudo ? 1 : 0);
     if (nAnim > MAX_CARDS) nAnim = MAX_CARDS;
     for (int c = 0; c < nAnim; c++) {
-      // UM FOCO POR VEZ. Com o destaque em foco, o card que ficou para tras
-      // continuava com o anel aceso: a tela mostrava dois lugares selecionados
-      // e o D-pad so obedecia a um deles. O `foco` nao e zerado — ele guarda
-      // onde a pessoa estava, e e para la que o baixo devolve.
+      // ONE FOCUS AT A TIME. With the highlight in focus, the card left behind
+      // kept its ring lit: the screen showed two selected places and the D-pad
+      // only obeyed one of them. `foco` is not zeroed — it keeps where the
+      // person was, and that is where down takes them back.
       float alvo = (!focoHero && focus_indice(&foco, r, c)) ? 1.0f : 0.0f;
       animFoco[r][c] = motionReduzido
                      ? alvo
@@ -2207,15 +2253,15 @@ void home_atualizar(float dt, Uint32 agora) {
                                  alvo > animFoco[r][c] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
     }
     if (r == foco.fileira) {
-      // Roda so o necessario para o item focado caber na area util. Deslocar
-      // proporcional a coluna, como estava, jogava o primeiro card para fora da
-      // tela assim que o foco ia para o segundo — some conteudo a esquerda sem
-      // que o usuario tenha andado ate la.
-      // A folga cobre TUDO o que o card em foco tem por fora da caixa em
-      // repouso — escala, abertura 16:9 e anel. Ver sobraDireitaFoco (#103).
-      // `expAbre` so vale para a coluna que esta aberta: o alvo acompanha a
-      // abertura enquanto ela acontece, e a fileira desliza junto em vez de
-      // deixar o card crescer para fora da tela.
+      // Scrolls only as much as needed for the focused item to fit in the usable
+      // area. Shifting proportionally to the column, as it was, threw the first
+      // card off screen as soon as focus went to the second — content vanishes
+      // on the left without the user having walked there.
+      // The slack covers EVERYTHING the focused card has outside its resting
+      // box — scale, 16:9 opening and ring. See sobraDireitaFoco (#103).
+      // `expAbre` only applies to the column that is open: the target follows
+      // the opening while it happens, and the row slides along instead of
+      // letting the card grow off screen.
       float abre = (r == expFileira && foco.coluna == expColuna) ? expAbre : 0.0f;
       float alvo = alvoScrollFil(r, foco.coluna, scrollX[r], abre);
       scrollX[r] = anim_mola2_reduzida(&velX[r], scrollX[r], alvo, dt,
@@ -2223,27 +2269,27 @@ void home_atualizar(float dt, Uint32 agora) {
     }
   }
 
-  // A FILEIRA EM FOCO FICA SEMPRE NO MESMO Y, e as de cima SOMEM.
+  // THE FOCUSED ROW ALWAYS STAYS AT THE SAME Y, and the ones above DISAPPEAR.
   //
-  // Observado nas duas capturas de referencia do dono: com o foco em "Continuar
-  // assistindo" esse titulo aparece na mesma altura em que, ao descer uma
-  // fileira, aparece "For You - Filme". A fileira anterior nao sobe — ela deixa
-  // de ser desenhada. Palavras dele: "quando desce uma linha as coisas somem e
-  // nao sobem".
+  // Observed in the owner's two reference captures: with focus on "Continuar
+  // assistindo" that title appears at the same height where, going down one
+  // row, "For You - Filme" appears. The previous row doesn't go up — it stops
+  // being drawn. His words: "when it goes down a line things disappear and
+  // don't go up".
   //
-  // O que estava aqui era uma CAMERA: mantinha a fileira em foco dentro de um
-  // viewport e rolava o minimo necessario. Isso desliza tudo para cima, e foi o
-  // que fez o texto do hero passar por cima do titulo da fileira.
+  // What was here was a CAMERA: it kept the focused row inside a viewport and
+  // scrolled the minimum necessary. That slides everything up, and it was what
+  // made the hero's text pass over the row's title.
   //
-  // O deslocamento e a soma das fileiras ANTES da que tem foco, entao o topo da
-  // focada cai exatamente em NV_SHELF_TOP. Continua com mola: o salto seco
-  // entre fileiras de alturas diferentes le como corte, nao como navegacao.
+  // The offset is the sum of the rows BEFORE the focused one, so the focused
+  // row's top lands exactly on NV_SHELF_TOP. It still uses a spring: the hard jump
+  // between rows of different heights reads as a cut, not as navigation.
   float alvoY = 0.0f;
   if (focoHero) {
-    // ROLAGEM NEGATIVA: as fileiras sao desenhadas em NV_SHELF_TOP - scrollY,
-    // entao empurra-las para baixo e o mesmo movimento de sempre com o sinal
-    // trocado — a mola que ja existe faz a ida e a volta, e nao ha um segundo
-    // relogio para descasar do primeiro.
+    // NEGATIVE SCROLL: the rows are drawn at NV_SHELF_TOP - scrollY, so pushing
+    // them down is the same movement as always with the sign flipped — the
+    // spring that already exists does the round trip, and there is no second
+    // clock to fall out of step with the first.
     alvoY = -NV_HOME_HERO_EMPURRA;
   } else {
     int r = foco.fileira;
@@ -2253,44 +2299,46 @@ void home_atualizar(float dt, Uint32 agora) {
   scrollY = anim_mola2_reduzida(&velY, scrollY, alvoY, dt,
                                 NV_MOLA2_SCROLL, motionReduzido);
 
-  // Mantem um snapshot vivo para a proxima publicacao incremental. O
-  // sincronizador ainda usa posCapturar como fallback nos testes/caminhos que
-  // nao passam por este loop, mas no arranque normal este snapshot e tomado
-  // antes de um worker trocar o bloco de catalogo.
+  // Keeps a live snapshot for the next incremental publication. The
+  // synchronizer still uses posCapturar as a fallback in the tests/paths that
+  // don't go through this loop, but on a normal startup this snapshot is taken
+  // before a worker swaps the catalog block.
   posCapturar();
 
 }
 
-// ---------- Hero do layout moderno legacy ----------------------------------
+// ---------- Modern legacy layout hero --------------------------------------
 //
-// A mídia ocupa a direita dos 650px superiores; o texto fica no bloco esquerdo
-// e as fileiras rolam em um viewport independente abaixo. O hero não captura
-// foco: a navegação espacial começa no primeiro card, como no DOM legacy.
-// Rect da ARTE do hero no ultimo quadro. A tela de detalhe le isto para
-// comecar o backdrop dela EXATAMENTE onde a arte ja estava, em vez de aparecer
-// do nada: o fundo e o mesmo do titulo, entao ele nao deve piscar nem crescer.
+// The media takes the right of the top 650px; the text stays in the left block
+// and the rows scroll in an independent viewport below. The hero doesn't
+// capture focus: spatial navigation starts on the first card, as in the legacy DOM.
+// Rect of the hero's ART in the last frame. The detail screen reads this to
+// start its backdrop EXACTLY where the art already was, instead of appearing
+// out of nowhere: the background is the same as the title's, so it must
+// neither flicker nor grow.
 static GfxRect heroArteRect = { 0, 0, NV_TELA_W, NV_TELA_H };
 void home_hero_rect(float *x, float *y, float *w, float *h) {
   *x = heroArteRect.x; *y = heroArteRect.y;
   *w = heroArteRect.w; *h = heroArteRect.h;
 }
 
-// `saida` = 0..1 de quanto o detalhe ja tomou a tela. So o TEXTO do hero sai
-// (desce e apaga); a arte fica parada, porque e a mesma arte que o detalhe vai
-// usar. Era isso que faltava para a abertura ler como rearranjo de layout e
-// nao como troca de tela.
+// `saida` = 0..1 of how much the detail has already taken the screen. Only the
+// hero's TEXT leaves (goes down and fades); the art stays still, because it is
+// the same art the detail will use. That was what was missing for the opening
+// to read as a layout rearrangement and not as a screen change.
 static void desenhaHero(Uint32 agora, float saida) {
   (void)agora;
   const int motionReduzido = ajustes_animacoes_reduzidas();
   float aArte = 1.0f;
-  // MEDIDO no app web: .home-modern-hero-media fica em x=555, y=0, 1421x670.
-  // A conta que estava aqui (0.28*W - 56 = 481,6 de largura 1438) vinha de
-  // proporcao estimada e punha a arte 73px a esquerda do lugar.
-  // Faixa ou tela cheia, conforme `modernHeroFullScreenBackdropEnabled`. Sao os
-  // dois estados da MESMA tela, nao dois layouts — e cada um tem a sua rampa de
-  // degrade, medida separadamente (ver GFX_HERO e GFX_HERO_CHEIO em gfx.c).
+  // MEASURED in the web app: .home-modern-hero-media sits at x=555, y=0, 1421x670.
+  // The computation that was here (0.28*W - 56 = 481.6 of width 1438) came from
+  // an estimated proportion and put the art 73px left of its place.
+  // Strip or full screen, according to `modernHeroFullScreenBackdropEnabled`.
+  // They are the two states of the SAME screen, not two layouts — and each has
+  // its own gradient ramp, measured separately (see GFX_HERO and GFX_HERO_CHEIO
+  // in gfx.c).
   int cheio = ajustes_hero_cheio();
-  // Em tela cheia o bloco sobe 70px (ver layout.h).
+  // In full screen the block rises 70px (see layout.h).
   GfxModo modoHero = cheio ? GFX_HERO_CHEIO : GFX_HERO;
   GfxRect r = cheio ? (GfxRect){ 0, 0, NV_TELA_W, NV_HERO_CHEIO_H }
                     : (GfxRect){ NV_HERO_ARTE_X, 0, NV_HERO_ARTE_W, NV_HERO_ARTE_H };
@@ -2305,20 +2353,21 @@ static void desenhaHero(Uint32 agora, float saida) {
       const char *arte=arte_hero_do_item(p);   // tela cheia: arte grande
       GLuint ta=arte?tex_obter_hero(arte):0;
       if(arte)corviva_definir(arte,CORVIVA_HOME);
-      // A atividade continua com um ambiente discreto, mas quando o Trakt
-      // trouxe arte real ela vira o assunto do hero. A pessoa fica apenas na
-      // ficha social, onde o avatar tem contexto e não compete com o titulo.
+      // Activity continues with a discreet ambience, but when Trakt brought real
+      // art it becomes the hero's subject. The person stays only on the social
+      // profile, where the avatar has context and doesn't compete with the title.
       if(ta){gfx_tex_aspect_atual=tex_aspecto(arte);
         gfx_rect(r,ta,modoHero,0,0,0,0,0,0,0,aArte);gfx_tex_aspect_atual=0;}
       else if (!arte) desenhaArteAusente(r, 0.0f, p, aArte);
 
       const char *nome=p->socialNome[0]&&strcmp(p->socialNome,"Amigo")?p->socialNome:NULL;
       char autoria[240];
-      // A ACAO VEM EM PORTUGUES DO trakt.c ("assistiu", "assistindo agora") e
-      // e montada aqui numa frase so: sem i18n() na peca, o txt_linha traduzia
-      // a frase inteira — que nao e chave — e o "Pedro · assistiu" saia em
-      // portugues numa home em ingles (C9, 22/09). Mesmo defeito que social.c
-      // ja tinha corrigido no cartao.
+      // THE ACTION COMES IN PORTUGUESE FROM trakt.c ("assistiu" (watched),
+      // "assistindo agora" (watching now)) and is assembled here into a single
+      // phrase: without i18n() on the piece, txt_linha translated the whole
+      // phrase — which isn't a key — and "Pedro · assistiu" came out in
+      // Portuguese on an English home (C9, 22/09). Same defect social.c had
+      // already fixed on the card.
       const char *acaoTr=p->socialAcao[0]?i18n(p->socialAcao):"";
       if(nome&&acaoTr[0])snprintf(autoria,sizeof autoria,"%s  ·  %s",nome,acaoTr);
       else if(nome)snprintf(autoria,sizeof autoria,"%s",nome);
@@ -2382,10 +2431,10 @@ static void desenhaHero(Uint32 agora, float saida) {
         return;
       }
       int ehDiretor=!strcasecmp(folder->group,"Directors");
-      // A colecao ja traz o banner certo: e um fundo neutro, sem lettering,
-      // feito para receber o conteudo por cima. O retrato do diretor entra como
-      // uma segunda camada dissolvida no lado direito — nunca como um card e
-      // nunca como o backdrop de um filme conhecido.
+      // The collection already brings the right banner: it is a neutral background,
+      // without lettering, made to receive content on top. The director's
+      // portrait enters as a second layer dissolved on the right side — never as
+      // a card and never as the backdrop of a known movie.
       const char *art=folder->hero[0]?folder->hero:folder->cover;
       GLuint t=0;
       if (ehDiretor) diretor_pedir(folder->title);
@@ -2401,9 +2450,9 @@ static void desenhaHero(Uint32 agora, float saida) {
         GLuint retrato=foto[0]
           ?tex_obter_larg(foto,cheio?1280.0f:1100.0f):0;
         if (retrato) {
-          // O shader conserva a proporcao vertical e dissolve as quatro bordas.
-          // A largura e intencionalmente generosa para a cabeca ter a mesma
-          // presenca visual do exemplo aprovado, sem parecer uma foto espremida.
+          // The shader keeps the vertical proportion and dissolves the four edges.
+          // The width is intentionally generous so the head has the same visual
+          // presence as the approved example, without looking like a squeezed photo.
           GfxRect pr=cheio ? (GfxRect){840.0f,-20.0f,1080.0f,1120.0f}
                            : (GfxRect){980.0f,-15.0f,940.0f,700.0f};
           gfx_tex_aspect_atual=tex_aspecto(foto);
@@ -2431,9 +2480,9 @@ static void desenhaHero(Uint32 agora, float saida) {
                            x, NV_COLLECTION_HERO_CAPTION_Y, a);
         return;
       }
-      // As logos de colecao sao arte, nao texto rasterizado. O limite de
-      // decode fica acima do tamanho desenhado para preservar nitidez quando
-      // a proporcao da logo pede a altura maxima.
+      // Collection logos are art, not rasterized text. The decode limit sits above
+      // the drawn size to preserve sharpness when the logo's proportion asks for
+      // the maximum height.
       const char *urlFl=(!ehDiretor && folder->logo[0])
         ?artehero_url_logo_larg(folder->logo,NV_COLLECTION_HERO_LOGO_MAX_W+40.0f):NULL;
       GLuint logo=urlFl?tex_obter_larg(urlFl,NV_COLLECTION_HERO_LOGO_MAX_W+40.0f):0;
@@ -2454,14 +2503,14 @@ static void desenhaHero(Uint32 agora, float saida) {
       char caption[96];snprintf(caption,sizeof caption,i18n("%d %s · OK para explorar"),folder->nSources,i18n(folder->nSources==1?"lista":"listas"));
       float yCap=NV_COLLECTION_HERO_CAPTION_Y;
       if(ehDiretor) {
-        // Ficha do TMDB abaixo do nome: quem e, quando e onde nasceu, tres
-        // linhas de bio e os titulos por que e conhecido. Chega em segundo
-        // plano; ate chegar a legenda fica onde sempre ficou.
+        // TMDB profile below the name: who they are, when and where they were born,
+        // three lines of bio and the titles they are known for. Arrives in the
+        // background; until it arrives the caption stays where it always was.
         diretor_pedir(folder->title);
         if(diretor_pronto(folder->title)) {
-          // O bloco comeca logo abaixo do nome e TERMINA antes do cabecalho da
-          // fileira (NV_SHELF_TOP): o numero de linhas da bio e o que cede.
-          // Largura 780: fica aquem do cartao da capa (que comeca em 1096).
+          // The block starts right below the name and ENDS before the row header
+          // (NV_SHELF_TOP): the number of bio lines is what gives way.
+          // Width 780: stays short of the cover card (which starts at 1096).
           float yy=fimTitulo+30,teto=NV_SHELF_TOP-30,larg=780;
           const char *meta=diretor_meta(folder->title),*bio=diretor_bio(folder->title),*con=diretor_conhecido(folder->title);
           float fixo=(meta[0]?38:0)+(con[0]?38:0)+34;   // meta + conhecido + legenda
@@ -2478,41 +2527,42 @@ static void desenhaHero(Uint32 agora, float saida) {
     }
   }
 
-  // TROCA SO COM A ARTE NOVA JA DECODIFICADA.
+  // SWAP ONLY WITH THE NEW ART ALREADY DECODED.
   //
-  // O pedido e feito aqui, no desenho, porque e aqui que se sabe qual arquivo a
-  // arte e (o caminho sai do catalogo, com a pasta como reserva). Enquanto o
-  // cache nao devolve textura, heroAtual nao muda e a tela segue com a arte que
-  // ja estava — que e exatamente o que o dono pediu ao andar depressa.
+  // The request is made here, in the drawing, because this is where it is known
+  // which file the art is (the path comes from the catalog, with the folder as
+  // fallback). While the cache doesn't return a texture, heroAtual doesn't
+  // change and the screen keeps the art that was already there — which is
+  // exactly what the owner asked for when walking fast.
   if (heroDesejado >= 0 && heroDesejado != heroAtual) {
     const char *arteD = arte_por_identidade(heroDesejado, 2);
-    // Ausencia de arte tambem e um estado pronto: o placeholder pertence ao
-    // item e pode entrar sem apagar o hero anterior primeiro.
+    // Absence of art is also a ready state: the placeholder belongs to the
+    // item and can come in without fading out the previous hero first.
     int artePronta = !arteD || tex_obter_hero(arteD);
-    // ...OU A ESPERA ESTOUROU. Ver NV_HERO_ESPERA_MS em layout.h: passar do
-    // prazo troca mesmo sem textura, e o heroi mostra o marcador do titulo
-    // novo em vez da arte do anterior. O pedido acima ja enfileirou o decode,
-    // entao a arte entra sozinha assim que chegar.
+    // ...OR THE WAIT OVERRAN. See NV_HERO_ESPERA_MS in layout.h: passing the
+    // deadline swaps even without a texture, and the hero shows the new title's
+    // marker instead of the previous one's art. The request above already queued
+    // the decode, so the art comes in on its own as soon as it arrives.
     if (!artePronta && SDL_GetTicks() - heroDesejadoEm >= NV_HERO_ESPERA_MS) {
       artePronta = 1;
       heroEstourou = 1;
     }
     if (artePronta) {
-      // A ESPERA REAL, medida e nao suposta. E o intervalo entre o foco parar
-      // (heroDesejadoEm) e o heroi corresponder — que e exatamente o que o
-      // relator do #21 descreve como "don't match for a moment". Sem este
-      // numero, pre-buscar os vizinhos seria adivinhacao, e pre-busca custa
-      // textura de 1920 (~8 MB) que pode despejar os posteres da tela.
+      // THE REAL WAIT, measured and not assumed. It is the interval between focus
+      // stopping (heroDesejadoEm) and the hero matching — which is exactly what
+      // the reporter of #21 describes as "don't match for a moment". Without
+      // this number, prefetching the neighbors would be guesswork, and
+      // prefetching costs a 1920 texture (~8 MB) that can evict the screen's posters.
       unsigned esperou = (unsigned)(SDL_GetTicks() - heroDesejadoEm);
-      // AMOSTRA ABSURDA NAO ENTRA NA CONTA, e a primeira quase sempre e uma.
+      // AN ABSURD SAMPLE DOESN'T GO INTO THE COUNT, and the first one almost always is.
       //
-      // `heroDesejadoEm` e marcado quando o heroi PASSA A SER desejado, e no
-      // arranque isso acontece antes de existir gente apertando tecla. Medindo
-      // na LG saiu "espera 122713 ms" na amostra 1 — dois minutos de app
-      // PARADO — e a media foi de 125 ms reais para 40989. Um numero desses nao
-      // e espera de arte, e ele afoga justamente o dado que a medicao existe
-      // para produzir. O teto de descarte e generoso de proposito: uma espera
-      // real de 10 s ja seria um defeito gritante e continua sendo contada.
+      // `heroDesejadoEm` is marked when the hero BECOMES desired, and at startup
+      // that happens before there are people pressing keys. Measuring on the LG
+      // gave "wait 122713 ms" on sample 1 — two minutes of an app standing STILL —
+      // and the average was 125 real ms over 40989. A number like that is not an
+      // art wait, and it drowns precisely the data the measurement exists to
+      // produce. The discard ceiling is generous on purpose: a real 10 s wait
+      // would already be a glaring defect and is still counted.
       if (esperou > 10000u) {
         printf("[hero] amostra de %u ms descartada (app parado, nao espera)\n",
                esperou);
@@ -2529,17 +2579,17 @@ static void desenhaHero(Uint32 agora, float saida) {
                heroEsperaPior, heroEsperaEstouros);
       }
       fflush(stdout);
-      // O NUMERO ACIMA NAO MEDE A DEMORA, MEDE O NOSSO PRAZO.
+      // THE NUMBER ABOVE DOESN'T MEASURE THE DELAY, IT MEASURES OUR DEADLINE.
       //
-      // A espera e interrompida em NV_HERO_ESPERA_MS (400), entao ela NUNCA
-      // passa muito de 400 — o relator do #21 mandou "media=412 pior=426
-      // estouros=5" em n=6, que lido de fora parece "410 ms de demora" e na
-      // verdade quer dizer "estourou todas as vezes, e nao sei por quanto".
-      // Com esse numero nao da para saber se a arte chega aos 450 ms ou aos 4 s,
-      // e as duas pedem conserto diferente.
+      // The wait is interrupted at NV_HERO_ESPERA_MS (400), so it NEVER goes much
+      // past 400 — the reporter of #21 sent "media=412 pior=426 estouros=5" at
+      // n=6, which read from outside looks like "410 ms of delay" and actually
+      // means "it overran every time, and I don't know by how much". With that
+      // number there's no way to know whether the art arrives at 450 ms or at 4 s,
+      // and the two call for different fixes.
       //
-      // Por isso o item que estourou continua sendo cronometrado DEPOIS da
-      // troca, ate a textura existir de verdade (ver heroTardeItem abaixo).
+      // That is why the item that overran keeps being timed AFTER the swap,
+      // until the texture really exists (see heroTardeItem below).
       if (heroEstourou) { heroTardeItem = heroDesejado; heroTardeEm = heroDesejadoEm; }
       heroEstourou = 0;
       heroAnterior = heroAtual;
@@ -2555,27 +2605,28 @@ static void desenhaHero(Uint32 agora, float saida) {
   const char *tituloLocal = NULL, *sinopseLocal = NULL;
   homelocal_obter(ci, &tituloLocal, &sinopseLocal);
   const char *arteA = arte_por_identidade(heroAtual, 2);
-  // COR VIVA: o titulo do destaque e quem manda na cor da home. heroAtual so
-  // troca quando a arte nova ja decodificou (acima), entao a cor chega junto
-  // com a arte, e corviva ainda espera 150 ms parado antes de mudar.
+  // LIVE COLOR: the highlight's title is what rules the home's color. heroAtual
+  // only changes when the new art has already decoded (above), so the color
+  // arrives together with the art, and corviva still waits 150 ms at rest
+  // before changing.
   if (arteA) corviva_definir(arteA, CORVIVA_HOME);
   const CatItem *cAnt = cat_item_exato(heroAnterior);
   const char *arteB = arte_por_identidade(heroAnterior, 2);
-  // Teto de 1920: o hero ocupa a tela e a 960 saia esticado ao dobro.
-  // O ANTERIOR so e pedido ENQUANTO a mistura acontece. Estava sendo pedido em
-  // TODO quadro, mesmo com a troca ja terminada, quando ele nao e desenhado: se o
-  // cache ja o tinha despejado, o pedido o trazia de volta — uma textura de
-  // 1920 (~8 MB) re-decodificada para NAO ser desenhada, empurrando os posteres
-  // visiveis para fora do orcamento.
+  // Ceiling of 1920: the hero takes the screen and at 960 it came out stretched
+  // to double. THE PREVIOUS one is only requested WHILE the blend happens. It
+  // was being requested on EVERY frame, even with the swap already finished,
+  // when it isn't drawn: if the cache had already evicted it, the request
+  // brought it back — a 1920 texture (~8 MB) re-decoded to NOT be drawn,
+  // pushing the visible posters out of the budget.
   GLuint tAnt = (heroSai > 0.0f && arteB) ? tex_obter_hero(arteB) : 0;
-  // Pedir a nova JA, durante o esvanecimento: e este pedido que enfileira o
-  // decode, e e por isso que o vazio dura o tempo do carregamento e nao mais.
+  // Request the new one NOW, during the fade: it is this request that queues the
+  // decode, and that is why the emptiness lasts the loading time and no more.
   GLuint tAtu = arteA ? tex_obter_hero(arteA) : 0;
-  // A ARTE ATRASADA CHEGOU — e so agora da para dizer quanto ela demorou.
+  // THE LATE ART ARRIVED — and only now can we say how long it took.
   if (heroTardeItem >= 0) {
     if (heroTardeItem != heroAtual) {
-      // O foco andou de novo antes de a arte chegar. Cronometrar ate aqui
-      // mediria a paciencia de quem esta com o controle, nao o decode.
+      // Focus moved again before the art arrived. Timing up to here would
+      // measure the patience of whoever holds the remote, not the decode.
       heroTardeItem = -1;
     } else if (tAtu) {
       printf("[hero] arte atrasada chegou em %u ms (prazo e %d) hash=%08lx\n",
@@ -2585,11 +2636,11 @@ static void desenhaHero(Uint32 agora, float saida) {
       heroTardeItem = -1;
     }
   }
-  // TRAILER TOCANDO ATRAS DO CANVAS no lugar da arte: furo no retangulo do
-  // hero, a arte se apaga por cima dele (heroTrailerFade) e as rampas do
-  // hero ficam como veu com alpha, para o texto seguir apoiado no mesmo
-  // escuro. So no hero de titulo (colecao e social nao chegam aqui com
-  // trailer: ver home_trailer_passo).
+  // TRAILER PLAYING BEHIND THE CANVAS in place of the art: a hole in the
+  // hero's rectangle, the art fades out over it (heroTrailerFade) and the
+  // hero's ramps stay as a veil with alpha, so the text keeps resting on the
+  // same dark. Only on the title hero (collection and social don't get here
+  // with a trailer: see home_trailer_passo).
   float aTrailer = (heroTrailerFade > 0.005f && heroTrailerItem == heroAtual) ? heroTrailerFade : 0.0f;
   if (aTrailer > 0.0f) {
     GfxRect furo = r;
@@ -2598,8 +2649,8 @@ static void desenhaHero(Uint32 agora, float saida) {
     aArte *= (1.0f - aTrailer);
   }
   if (tAnt) {
-    // Esvanecimento com aceleracao e desaceleracao: o medido fica ~25% do
-    // percurso quase parado no comeco, entao rampa reta le como corte na saida.
+    // Fade with acceleration and deceleration: the measured one spends ~25% of
+    // the path almost still at the start, so a straight ramp reads as a cut on exit.
     (void)desenhaArteHero(r, modoHero, cAnt, arteB,
                           anim_suave(heroSai) * aArte);
   } else if (heroSai > 0.0f) {
@@ -2609,15 +2660,15 @@ static void desenhaHero(Uint32 agora, float saida) {
     (void)desenhaArteHero(r, modoHero, ci, arteA,
                           anim_suave(heroEntra) * aArte);
   } else if (!tAtu && aTrailer <= 0.0f) {
-    // ESPERANDO quando ha caminho de arte e ela ainda nao decodificou; ausente
-    // quando o titulo nao tem arte nenhuma para pedir.
+    // WAITING when there is an art path and it hasn't decoded yet; absent when
+    // the title has no art at all to request.
     desenhaPlaceholderHero(r, ci,
                            aArte * (heroEntra > 0.0f ? 1.0f : heroEntra),
                            arteA != NULL && arteA[0] != 0);
   }
-  // SEM VEU SOBRE O TRAILER (dono, 20/09/2026: "quando tocar o trailer do
-  // hero tirar o overlay, so voltar quando tiver so a arte"): as rampas vao
-  // embora junto com a arte e voltam com ela.
+  // NO VEIL OVER THE TRAILER (owner, 20/09/2026: "when the hero's trailer
+  // plays remove the overlay, only bring it back when there is only the art"):
+  // the ramps leave along with the art and return with it.
   gfx_tex_aspect_atual = 0.0f;
   heroArteRect = r;
 
@@ -2625,30 +2676,31 @@ static void desenhaHero(Uint32 agora, float saida) {
   float descidaCopy = saida * NV_TELA_H * 0.06f;
   if (aTexto <= 0.004f) return;
 
-  // BLOCO DE TEXTO DO HERO — transcrito do CSS do app web, nao deduzido de
-  // captura. `.home-modern-hero-copy` e um flex column com justify-content
-  // flex-end e gap 16, ancorado numa base fixa; os filhos, na ordem:
-  //   .home-hero-brand         caixa do logo, 440x200, arte no topo-esquerda
-  //   .home-modern-hero-meta-line   21/500 #b3b3b3, tokens separados por •
-  //   .home-modern-hero-secondary   18/600 branco 88%, com selos e o IMDb
-  //   .home-hero-description        22/400 branco, largura 560, leading 30
-  // Cada bloco vazio some (`.is-empty { display: none }`), e e por isso que a
-  // altura do conjunto muda de titulo para titulo — nao por posicao absoluta.
+  // HERO TEXT BLOCK — transcribed from the web app's CSS, not deduced from a
+  // capture. `.home-modern-hero-copy` is a flex column with justify-content
+  // flex-end and gap 16, anchored to a fixed base; the children, in order:
+  //   .home-hero-brand         logo box, 440x200, art at top-left
+  //   .home-modern-hero-meta-line   21/500 #b3b3b3, tokens separated by •
+  //   .home-modern-hero-secondary   18/600 white 88%, with badges and the IMDb
+  //   .home-hero-description        22/400 white, width 560, leading 30
+  // Each empty block disappears (`.is-empty { display: none }`), and that is why
+  // the set's height changes from title to title — not by absolute position.
   //
-  // O conteudo de cada linha vem de buildModernHeroPresentation
-  // (homeScreen.js:2497), que separa o caso "continuar assistindo" do resto.
+  // Each line's content comes from buildModernHeroPresentation
+  // (homeScreen.js:2497), which separates the "continue watching" case from the rest.
   int contHero = (ci && ci->progresso > 0 && ci->restanteMin > 0);
   int seguirHero = (ci && ci->progresso == 0 && (trakt_e_a_seguir(ci->imdb) || simkl_e_a_seguir(ci->imdb)));
 
-  // Linha de meta. No web sao tokens juntados por "•"; ci->genero ja chega
-  // como "Filme · Terror", que e o par (tipo, primeiro genero) do web.
+  // Meta line. On the web they are tokens joined by "•"; ci->genero already
+  // arrives as "Filme · Terror" (Movie · Horror), which is the web's (type,
+  // first genre) pair.
   char metaLinha[288];
   metaLinha[0] = 0;
-  // DOIS CASOS, DUAS FRASES (dono, 20/09/2026): "A SEGUIR" e o PROXIMO
-  // episodio, que so faz sentido quando o anterior terminou; quem parou no
-  // meio "continua de onde parou". Os dois dizem QUAL episodio — o item de
-  // "a seguir" ja carrega temporada/episodio do proximo (trakt.c) — e o nome
-  // dele quando o catalogo tem.
+  // TWO CASES, TWO PHRASES (owner, 20/09/2026): "A SEGUIR" (UP NEXT) is the NEXT
+  // episode, which only makes sense when the previous one ended; whoever
+  // stopped in the middle "continues from where they left off". Both say WHICH
+  // episode — the "a seguir" item already carries the next one's season/episode
+  // (trakt.c) — and its name when the catalog has it.
   if ((contHero || seguirHero) && ci->temporada > 0) {
     char cab[192];
     snprintf(cab, sizeof cab, "S%d E%d%s%s", ci->temporada, ci->episodio,
@@ -2664,17 +2716,17 @@ static void desenhaHero(Uint32 agora, float saida) {
              n ? "   \xe2\x80\xa2   " : "", ci->meta);
   }
 
-  // Linha secundaria: destaque de progresso, selos e a nota do IMDb. O web so
-  // mostra o IMDb aqui quando ja existe destaque ou selo (showImdbSecondary);
-  // no outro caso ele vai para o fim da linha de meta.
+  // Secondary line: progress highlight, badges and the IMDb rating. The web only
+  // shows the IMDb here when there is already a highlight or badge
+  // (showImdbSecondary); otherwise it goes to the end of the meta line.
   char destaque[64];
   destaque[0] = 0;
   if (contHero) snprintf(destaque, sizeof destaque, i18n("CONTINUAR DE ONDE PAROU  \xc2\xb7  %d MIN"),
                          ci->restanteMin);
   else if (seguirHero) {
-    // O FUTURO DIZ QUANDO (issue #127): "ESTREIA 21 OUT", nao o "A SEGUIR" do
-    // episodio que ja pode tocar. Mesma decisao e mesma data do card
-    // (continuar.c), para os dois nao discordarem.
+    // THE FUTURE SAYS WHEN (issue #127): "ESTREIA 21 OUT" (PREMIERE 21 OCT), not
+    // the "A SEGUIR" of the episode that can already play. Same decision and
+    // same date as the card (continuar.c), so the two don't disagree.
     char quando[32];
     if (cwo_e_futuro(ci->imdb) &&
         cwo_data_curta(cwo_estreia(ci->imdb), (long long)time(NULL) * 1000LL,
@@ -2691,19 +2743,19 @@ static void desenhaHero(Uint32 agora, float saida) {
   const char *sinopse = sinopseLocal ? sinopseLocal :
                         (ci && ci->sinopse[0]) ? ci->sinopse : "";
 
-  // --- empilhamento de baixo para cima, como o flex-end do CSS ---
+  // --- stacking from bottom to top, like the CSS flex-end ---
   //
-  // O BLOCO DESCE JUNTO COM AS FILEIRAS. Pedido do dono: "deixar as informacoes
-  // mais para baixo e subir so quando descer para a fileira". Ele nao ganha uma
-  // animacao propria: anda exatamente o que `scrollY` empurrou, entao a
-  // distancia entre a ultima linha do texto e o titulo da primeira fileira e a
-  // mesma nos dois estados — e nao ha duas molas para descasar.
+  // THE BLOCK GOES DOWN ALONG WITH THE ROWS. Owner's request: "put the
+  // information lower and only go up when going down to the row". It doesn't
+  // get its own animation: it moves exactly what `scrollY` pushed, so the
+  // distance between the last line of text and the first row's title is the
+  // same in both states — and there are no two springs to fall out of step.
   //
-  // A RESERVA e o que impede o botao de cair em cima do titulo da fileira. O
-  // bloco e ancorado pela BASE (flex-end), entao pendurar o botao abaixo dele
-  // sem descontar a altura seria desenhar 94px para dentro do espaco da fileira
-  // — e a colisao so apareceria no estado empurrado, que e justamente o que a
-  // foto do sofa mostra primeiro.
+  // THE RESERVE is what keeps the button from landing on the row's title. The
+  // block is anchored by the BASE (flex-end), so hanging the button below it
+  // without discounting the height would draw 94px into the row's space —
+  // and the collision would only show up in the pushed state, which is
+  // precisely what the photo from the couch shows first.
   float empurra = scrollY < 0.0f ? -scrollY : 0.0f;
   float aBotao = anim_clamp(empurra / NV_HOME_HERO_EMPURRA, 0.0f, 1.0f);
   float reservaBotao = aBotao * (NV_HOME_HERO_BOTAO_GAP + NV_HERO_BOTAO_H + 24.0f);
@@ -2720,37 +2772,38 @@ static void desenhaHero(Uint32 agora, float saida) {
   float logoY = yMeta - NV_HERO_COPY_LINHA - NV_LOGO_HERO_H;
   float x = ajustes_conteudo_x();
 
-  // Logo do titulo, ou o nome em texto quando nao ha logo
-  // (.home-hero-title-text, 56/600 no modern — nao os 76 do TXT_TITULO1).
-  // O catalogo guarda o logo do TMDB em `original` (4127 px de largura medidos
-  // na C9, 1,3 a 1,6 s de decodificacao) e aqui ele nunca passa de
-  // NV_LOGO_HERO_CHEIO_MAX_W. A politica de tamanho e a mesma do fundo e mora
-  // em artehero.c; url que nao e do TMDB passa intacta.
-  // Só o logo do hero fixa a seleção da sessão. Os cards vizinhos consultam a
-  // seleção, mas não podem substituir a identidade que está na tela grande.
-  // Durante a abertura/saída do detalhe a Home ainda pode ser desenhada por
-  // baixo do backdrop. Nesse intervalo o item do hero pode ser A enquanto a
-  // sessão ativa já é B; observar A ali sobrescreveria o snapshot de B antes
-  // do primeiro frame do detalhe. A leitura simples mantém A no plano de
-  // fundo, e a observação volta a ser permitida quando a Home recupera o
-  // primeiro plano.
+  // Title logo, or the name as text when there is no logo
+  // (.home-hero-title-text, 56/600 in modern — not the 76 of TXT_TITULO1).
+  // The catalog stores the TMDB logo in `original` (4127 px wide measured on
+  // the C9, 1.3 to 1.6 s of decoding) and here it never exceeds
+  // NV_LOGO_HERO_CHEIO_MAX_W. The size policy is the same as the background's
+  // and lives in artehero.c; a url that isn't TMDB's passes through intact.
+  // Only the hero's logo pins the session's selection. The neighboring cards
+  // consult the selection, but cannot replace the identity that is on the big
+  // screen. During the detail's opening/exit the Home can still be drawn
+  // underneath the backdrop. In that interval the hero's item may be A while
+  // the active session is already B; observing A there would overwrite B's
+  // snapshot before the detail's first frame. The simple read keeps A in the
+  // background, and observation is allowed again when the Home regains the
+  // foreground.
   const char *urlLogo = ci ? ((detail_aberto() || player_aberto())
                               ? artehero_logo_sessao(ci)
                               : artehero_logo_sessao_observar(ci)) : NULL;
   float maxWLogo = cheio ? NV_LOGO_HERO_CHEIO_MAX_W : NV_LOGO_HERO_MAX_W;
-  // Durante a promoção para o hero, entregar a textura menor já pronta evita
-  // um quadro vazio; o cache continua reprocessando para o teto final.
-  // Se o TMDB traduziu o nome, o logo antigo (normalmente em ingles) nao
-  // pode continuar cobrindo a traducao. O nome vira texto ate haver uma arte
-  // localizada para este mesmo item.
+  // During the promotion to the hero, handing over the smaller texture that is
+  // already ready avoids an empty frame; the cache keeps reprocessing for the
+  // final ceiling. If TMDB translated the name, the old logo (normally in
+  // English) can't keep covering the translation. The name becomes text until
+  // there is a localized art for this same item.
   int nomeTraduzido = tituloLocal && ci && strcmp(tituloLocal, ci->titulo);
   GLuint tlogo = (urlLogo && !nomeTraduzido)
                    ? tex_obter_larg_qualquer(urlLogo, maxWLogo) : 0;
-  // COR VIVA: o logo do mesmo titulo do destaque ("Cor da logo").
+  // LIVE COLOR: the logo of the same highlight title ("Cor da logo" — Logo color).
   if (urlLogo) corviva_definir_logo(urlLogo, CORVIVA_HOME);
-  // Igual ao detalhe: nome escrito so quando nao ha logo ou o cache ja falhou.
-  // Antes, qualquer decode pendente caia no ramo de texto — ao voltar do
-  // detalhe (catalogo com url nova do TMDB) parecia "sumiu a arte do titulo".
+  // Same as the detail: name written only when there is no logo or the cache
+  // has already failed. Before, any pending decode fell into the text branch —
+  // on returning from the detail (catalog with a new TMDB url) it looked like
+  // "the title's art disappeared".
   int mostraNomeLogo = nomeTraduzido ||
                        (!tlogo && (!urlLogo || tex_falhou(urlLogo)));
   if (tlogo) {
@@ -2758,26 +2811,27 @@ static void desenhaHero(Uint32 agora, float saida) {
     if (ap <= 0.0f) ap = 4.0f;
     float hTit = NV_LOGO_HERO_H, wTit = hTit * ap;
     if (wTit > maxWLogo) { wTit = maxWLogo; hTit = wTit / ap; }
-    // object-position: left top — a arte encosta no TOPO da caixa.
+    // object-position: left top — the art touches the TOP of the box.
     GfxRect rl = { x, logoY, wTit, hTit };
     gfx_tex_aspect_atual = 0.0f;
-    // Logo escuro vira branco. Mesma regra da tela de detalhe: o TMDB nao marca
-    // claro/escuro, entao a decisao sai da luminancia MEDIDA (tex_luminancia).
-    // Logo claro ou colorido passa intacto; -1 (ainda carregando) nao tinge.
+    // Dark logo becomes white. Same rule as the detail screen: TMDB doesn't mark
+    // light/dark, so the decision comes from the MEASURED luminance
+    // (tex_luminancia). A light or colored logo passes intact; -1 (still
+    // loading) doesn't tint.
     { GfxModo m = tex_marca_escura(urlLogo) ? GFX_MARCA : GFX_TEXTO;
-      // O LOGO DO TITULO acompanha a ARTE, nao o texto. MEDIDO: 205 ms depois
-      // da tecla a arte antiga ainda estava a 85% e o logo JA tinha sumido por
-      // inteiro; ele so reaparece no mesmo quadro em que a arte nova entra.
+      // THE TITLE'S LOGO follows the ART, not the text. MEASURED: 205 ms after the
+      // key the old art was still at 85% and the logo HAD already vanished
+      // entirely; it only reappears in the same frame in which the new art comes in.
       gfx_rect(rl, tlogo, m, 0, 0, 0, 0.0f, 1, 1, 1, aTexto * heroEntra); }
   } else if (mostraNomeLogo) {
-    // .legacy-webos .home-hero-title-text: 76px (components.css:19164), nao os
-    // 56 do tema padrao.
-    // Sem titulo NAO se inventa titulo. Aqui havia uma lista de demonstracao
-    // ("Ruptura", "Silo", "Shrinking"...) que preenchia o hero com o nome de
-    // outra serie quando o item ainda nao tinha nome — indistinguivel de dado
-    // real para quem olha a tela. Mesma familia do elenco e da classificacao
-    // que ja sairam do detalhe. Sem nome, o hero fica so com a arte, que ja
-    // basta, e o texto aparece quando o dado chegar.
+    // .legacy-webos .home-hero-title-text: 76px (components.css:19164), not the
+    // 56 of the default theme.
+    // Without a title we DON'T invent a title. Here there was a demo list
+    // ("Ruptura", "Silo", "Shrinking"...) that filled the hero with another
+    // series' name when the item didn't have a name yet — indistinguishable from
+    // real data for whoever looks at the screen. Same family as the cast and the
+    // rating that already left the detail. Without a name, the hero keeps only
+    // the art, which is already enough, and the text appears when the data arrives.
     const char *nome = tituloLocal ? tituloLocal : (ci ? ci->titulo : "");
     if (nome[0]) {
       TxtLinha tit = txt_linha_corta(TXT_COND_TITULO1, nome, 255, 255, 255, 255,
@@ -2791,12 +2845,12 @@ static void desenhaHero(Uint32 agora, float saida) {
     float badgeW=ci?badges_desenhar(badges_provedor(ci->provNome),x,yMeta,150,24,aTexto):0;
     TxtLinha lm = txt_linha_corta(TXT_COND_HERO_META, metaLinha, 179, 179, 179, 255,
                                   NV_HERO_SIN_W-badgeW);
-    // META E SINOPSE TROCAM NA HORA, sem esvanecer com a arte. MEDIDO: no
-    // quadro a 205 ms, com a arte antiga ainda a 85%, a linha de meta e a
-    // sinopse ja eram as do titulo NOVO, com o texto opaco. Multiplicar por um
-    // alfa de troca aqui era invencao nossa — e, com o rasterizador fazendo 2
-    // linhas por quadro (text.c:40), esvanecer texto que ainda esta assentando
-    // e o pior caso possivel.
+    // META AND SYNOPSIS SWAP INSTANTLY, without fading with the art. MEASURED: in
+    // the frame at 205 ms, with the old art still at 85%, the meta line and the
+    // synopsis were already the NEW title's, with opaque text. Multiplying by a
+    // swap alpha here was our own invention — and, with the rasterizer doing 2
+    // lines per frame (text.c:40), fading text that is still settling is the
+    // worst possible case.
     txt_desenhar_alpha(lm, x+badgeW, yMeta, aTexto);
   }
 
@@ -2810,8 +2864,8 @@ static void desenhaHero(Uint32 agora, float saida) {
       cx += 14.0f;
     }
     if (selo) {
-      // O mesmo selo de 28 px da aba Salvos e do detalhe; classificacao nao
-      // ganha uma caixa vermelha propria em cada superficie.
+      // The same 28 px badge as the Saved tab and the detail; the rating doesn't
+      // get its own red box on each surface.
       float bw = badge_largura(selo);
       if (cx + bw <= x + NV_HERO_SIN_W)
         cx += badge_desenhar(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f,
@@ -2829,18 +2883,20 @@ static void desenhaHero(Uint32 agora, float saida) {
     txt_bloco(TXT_COND_HERO_SIN, sinopse, 255, 255, 255, x, ySin, NV_HERO_SIN_W,
               NV_LD_HERO_SIN, aTexto, 3);
 
-  // O BOTAO E A POSICAO, que so existem enquanto o destaque tem o foco.
+  // THE BUTTON AND THE POSITION, which only exist while the highlight has focus.
   //
-  // A opacidade vem da ROLAGEM, e nao de uma mola propria: `scrollY` ja e
-  // negativo na medida exata do empurrao das fileiras, entao o botao aparece e
-  // some EXATAMENTE junto com o movimento que o trouxe. Duas molas para o mesmo
-  // gesto descasariam, e o olho le descasamento como defeito.
+  // The opacity comes from the SCROLL, and not from a spring of its own:
+  // `scrollY` is already negative by exactly the rows' push, so the button
+  // appears and disappears EXACTLY together with the movement that brought it.
+  // Two springs for the same gesture would fall out of step, and the eye reads
+  // a mismatch as a defect.
   { int n = heroNLista();
     if (aBotao > 0.004f && n > 0) {
       float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
-      // OK ABRE A PAGINA DO TITULO — e o rotulo diz isso. "Reproduzir" seria a
-      // promessa de comecar o filme, e quem aperta acaba numa pagina: o rotulo
-      // tem de descrever o que a tecla FAZ, nao o que seria bonito escrever.
+      // OK OPENS THE TITLE'S PAGE — and the label says so. "Reproduzir" (Play)
+      // would be the promise of starting the movie, and whoever presses ends up
+      // on a page: the label has to describe what the key DOES, not what would
+      // be nice to write.
       const char *rot = i18n("Ver título");
       int tb = ajustes_tinta_foco();
       TxtLinha lb = txt_linha(TXT_COND_CALLOUT, rot, tb, tb, tb, 255);
@@ -2848,18 +2904,18 @@ static void desenhaHero(Uint32 agora, float saida) {
       float bw = lb.w + 96.0f;
       float by = base + NV_HOME_HERO_BOTAO_GAP;
       GfxRect bt = { x, by, bw, bh };
-      // Brilho difuso por tras do botao (0,9x a altura de folga, alpha 0,35):
-      // a luz da pilula em foco do menu lateral (21/09/2026). Uma mancha de
-      // ~450x160 px sobre a arte do hero — 0,035 tela, o unico acrescimo de
-      // preenchimento da home nesta cara nova.
+      // Diffuse glow behind the button (0.9x the height of slack, alpha 0.35):
+      // the light of the focused pill of the side menu (21/09/2026). A blotch of
+      // ~450x160 px over the hero's art — 0.035 screen, the only addition of
+      // fill to the home in this new look.
       { GfxRect luz = { bt.x - bh * 0.9f, bt.y - bh * 0.9f, bw + bh * 1.8f, bh * 2.8f };
         gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f * aBotao); }
-      // Raio = metade da ALTURA: o raio do gfx_cor e fracao da altura do
-      // retangulo, entao 0,5 e a pilula exata em qualquer largura.
+      // Radius = half the HEIGHT: gfx_cor's radius is a fraction of the rectangle's
+      // height, so 0.5 is the exact pill at any width.
       gfx_cor(bt, 0.5f, ar, ag, ab, aBotao);
-      // O TRIANGULO DE REPRODUZIR NAO ENTRA AQUI. Ele e a marca universal de
-      // "comeca agora" e este botao nao comeca nada; desenha-lo seria a mesma
-      // mentira do rotulo, so que em forma.
+      // THE PLAY TRIANGLE DOES NOT GO HERE. It is the universal mark of "starts
+      // now" and this button starts nothing; drawing it would be the same lie
+      // as the label, only in shape.
       txt_desenhar_alpha(lb, x + (bw - lb.w) * 0.5f, by + (bh - lb.h) * 0.5f,
                          aBotao);
 
@@ -2870,10 +2926,10 @@ static void desenhaHero(Uint32 agora, float saida) {
         txt_desenhar_alpha(lp, x + bw + 28.0f, by + (bh - lp.h) * 0.5f,
                            aBotao * 0.92f); }
 
-      // CONTINUIDADE DA ABERTURA: a pagina de titulo cresce a partir do
-      // retangulo que o item ocupava. Com o foco no destaque esse retangulo e a
-      // arte do proprio destaque, e sem isto o OK abriria o ULTIMO card que
-      // recebeu foco — o titulo errado, com a animacao vindo de fora da tela.
+      // OPENING CONTINUITY: the title page grows from the rectangle the item
+      // occupied. With focus on the highlight that rectangle is the highlight's
+      // own art, and without this OK would open the LAST card that received
+      // focus — the wrong title, with the animation coming from off screen.
       if (focoHero && ci) {
         itemFoco.indice = heroAtual;
         itemFoco.rect   = heroArteRect;
@@ -2886,25 +2942,25 @@ static void desenhaHero(Uint32 agora, float saida) {
     } }
 }
 
-// Fundo CINZA, e so. Eu tinha posto aqui a arte do titulo em destaque
-// desfocada, achando que era isso o "cinza do Apple TV" — mas o efeito era o
-// oposto do pedido: a arte do hero subia e saia normalmente, e a copia
-// desfocada dela continuava no fundo, dando a impressao de que a imagem nunca
-// tinha subido. Fundo neutro nao compete com nada.
+// GRAY background, and that's all. I had put the highlighted title's art
+// blurred here, thinking that was the "Apple TV gray" — but the effect was the
+// opposite of what was asked: the hero's art went up and out normally, and the
+// blurred copy of it stayed in the background, giving the impression that the
+// image never went up. A neutral background doesn't compete with anything.
 static void desenhaFundo(void) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-  // A tela ja foi limpa com ESTA MESMA COR por glClearColor/glClear em
-  // main.c antes de app_desenhar. Pintar por cima era uma camada de tela
-  // cheia jogada fora por quadro — e o custo dominante nesta GPU e fill
-  // rate (gfx.c registra que DUAS camadas de tela cheia derrubavam a
-  // Mali-G71 para ~40fps). Nao repor sem antes mudar a cor do clear.
+  // The screen was already cleared with THIS SAME COLOR by glClearColor/glClear
+  // in main.c before app_desenhar. Painting over it was a full-screen layer
+  // thrown away per frame — and the dominant cost on this GPU is fill rate
+  // (gfx.c records that TWO full-screen layers dropped the Mali-G71 to ~40fps).
+  // Don't put it back without first changing the clear color.
   (void)tela;
 }
 
-// PONTEIRO (#99). Poe o foco pelas MESMAS variaveis que as setas mexem em
-// home_evento — fileira, coluna e a memoria de coluna da fileira —, com os
-// mesmos efeitos colaterais de uma tecla (relogio do destaque, pergunta de
-// sair desarmada). O OK do clique chega depois, pelo caminho de sempre.
+// POINTER (#99). Puts focus through the SAME variables the arrows move in
+// home_evento — row, column and the row's column memory —, with the same side
+// effects as a key (highlight clock, exit prompt disarmed). The click's OK
+// arrives later, by the usual path.
 static void ponteiroCard(int r, int c) {
   if (r < 0 || r >= nFileiras || c < 0 || c >= foco.nColunas[r]) return;
   focoHero = 0;
@@ -2918,8 +2974,8 @@ static void ponteiroHero(int a, int b) {
   heroUltTecla = SDL_GetTicks();
   sairPerguntadoEm = 0;
 }
-// So a parte VISIVEL do card: acima do viewport das fileiras (o gfx_recorte
-// de home_desenhar) o card esta cortado e por baixo mora o destaque.
+// Only the VISIBLE part of the card: above the rows' viewport (the gfx_recorte
+// of home_desenhar) the card is cut off and the highlight lives underneath.
 static void alvoCard(float x, float y, float w, float h, int r, int c) {
   float topo = NV_SHELF_TOP - 96;
   if (!ponteiro_ativo()) return;
@@ -2930,13 +2986,13 @@ static void alvoCard(float x, float y, float w, float h, int r, int c) {
 static void desenhaAtalhos(int r, float y) {
   float w = larguraFil(r), h = alturaFil(r);
   static int ultimo=-1;static Uint32 desde;
-  // Estado do ramo de GIF (#29), SEPARADO do da sequencia de JPEG desde o #141:
-  // o GIF passou a poder sair da CAPA, e a troca de fonte no mesmo cartaz
-  // tambem zera a pergunta ao arquivo. Ver gifcolecao.h.
+  // State of the GIF branch (#29), SEPARATE from the JPEG sequence's since
+  // #141: the GIF can now come from the COVER, and swapping the source on the
+  // same poster also resets the query to the file. See gifcolecao.h.
   static GcFoco gcFoco; static int gcIniciado;
   if (!gcIniciado) { gifcol_foco_iniciar(&gcFoco); gcIniciado = 1; }
-  // Quadro da sequencia de JPEG que ja esta resolvido, para nao reconsultar
-  // o cache nos ~4 quadros de tela que cabem entre dois passos de 67 ms.
+  // Frame of the JPEG sequence that is already resolved, to avoid re-querying
+  // the cache in the ~4 screen frames that fit between two 67 ms steps.
   static int seqIndice=-1;static GLuint seqTex;
   for (int c = 0; c < fileiras[r].n; c++) {
     float x = ajustes_conteudo_x() + c * passoFil(r) - scrollX[r];
@@ -2944,8 +3000,9 @@ static void desenhaAtalhos(int r, float y) {
     float f = animFoco[r][c], raio = raioDe(w, h);
     GfxRect card = {x, y, w, h};
     alvoCard(x, y, w, h, r, c);
-    // O ANEL E OPCIONAL (Ajustes > Foco no cartaz). Sem ele o foco continua
-    // dito pelo tamanho e pela animacao do cartaz — o que sai e so a borda.
+    // THE RING IS OPTIONAL (Settings > Foco no cartaz — Poster focus). Without it,
+    // focus is still conveyed by the poster's size and animation — only the
+    // border goes away.
     if (f > .01f && ajustes_borda_foco()) {
       float menor = w < h ? w : h;
       float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
@@ -2956,25 +3013,27 @@ static void desenhaAtalhos(int r, float y) {
     gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, 1);
     const ColFolder *folder=col_folder(fileiras[r].folders[c]);if(!folder)continue;
     const char *arte = folder->cover;
-    // POR CARTAZ, e nao estatico: diz se ESTE quadro esta desenhando o GIF, e a
-    // resposta muda de cartaz para cartaz dentro do mesmo laco.
+    // PER POSTER, and not static: says whether THIS frame is drawing the GIF, and
+    // the answer changes from poster to poster within the same loop.
     int gifDesenhando = 0;
     GLuint tex = arte && arte[0] ? tex_obter_larg(arte, w) : 0;
-    // GIF DA CONTA, quando nao ha sequencia de JPEG (#29).
+    // ACCOUNT GIF, when there is no JPEG sequence (#29).
     //
-    // O importador converte `focusGifUrl` em 001.jpg…090.jpg com ffmpeg, e o
-    // ramo de baixo toca isso. Mas 117 das 169 pastas do pacote saem com
-    // frames==0 — o importador so gera a sequencia quando o perfil trazia a URL
-    // NA HORA da importacao —, e pasta que vem da conta nunca tem sequencia
-    // nenhuma. Para todas essas, a unica animacao possivel e o proprio GIF.
+    // The importer converts `focusGifUrl` into 001.jpg…090.jpg with ffmpeg, and
+    // the branch below plays that. But 117 of the package's 169 folders come out
+    // with frames==0 — the importer only generates the sequence when the profile
+    // carried the URL AT THE TIME of import —, and a folder that comes from the
+    // account never has any sequence. For all of those, the only possible
+    // animation is the GIF itself.
     //
-    // A FONTE (#141): focusGifUrl, ou a propria CAPA quando os bytes que
-    // chegaram dela sao GIF e a conta nao mandou focusGifUrl. E, quando nao
-    // anima, UMA linha por cartaz dizendo por que (gifcol_registrar).
+    // THE SOURCE (#141): focusGifUrl, or the COVER itself when the bytes that
+    // arrived from it are a GIF and the account didn't send focusGifUrl. And,
+    // when it doesn't animate, ONE line per poster saying why (gifcol_registrar).
     //
-    // So o Tizen anima: la gif.c decodifica o GIF num fio proprio e conta o
-    // tempo. No webOS gif_pode_animar e 0 e o cartaz fica na capa parada,
-    // como hoje — e o arquivo nem e pedido; so o motivo vai ao log. Ver gif.h.
+    // Only Tizen animates: there gif.c decodes the GIF on its own thread and
+    // counts the time. On webOS gif_pode_animar is 0 and the poster stays on the
+    // still cover, as today — and the file isn't even requested; only the reason
+    // goes to the log. See gif.h.
     if(foco.fileira==r&&foco.coluna==c&&folder->frames<1) {
       int id=fileiras[r].folders[c];Uint32 now=SDL_GetTicks();
       unsigned char magCapa[4], mag[4];
@@ -2982,53 +3041,54 @@ static void desenhaAtalhos(int r, float y) {
       GcMotivo motivo=GC_ANIMA;
       const char *fonte;
       char chave[200];
-      // A magica da capa so interessa sem focusGif: e uma busca no cache.
+      // The cover's magic only matters without focusGif: it is a cache lookup.
       if(!folder->focusGif[0]&&arte&&arte[0]) temMagCapa=tex_magica(arte,magCapa);
       fonte=gifcol_fonte(folder->focusGif,arte,temMagCapa?magCapa:NULL,&daCapa);
       if(gifcol_focar(&gcFoco,id,fonte,now)) {
-        // gif_parar SOLTA O FIO DE DECODE do cartaz anterior; e gif_textura
-        // devolve 0 ate o primeiro quadro DESTE chegar (a textura e uma so, e
-        // ainda tem o ultimo quadro do outro).
+        // gif_parar RELEASES THE DECODE THREAD of the previous poster; and gif_textura
+        // returns 0 until THIS one's first frame arrives (the texture is a single
+        // one, and still holds the last frame of the other).
         gif_parar();
       }
       if(!fonte) motivo=gifcol_sem_fonte(arte,temMagCapa?magCapa:NULL);
       else if(NV_SEM_GIF||ajustes_animacoes_reduzidas()) motivo=GC_REDUZIDAS;
       else if(!gif_pode_animar()) motivo=GC_APARELHO;
       else {
-        // O ARQUIVO E PEDIDO FORA DO ATRASO de 350 ms. Dentro dele, o download so
-        // comecaria depois do atraso e o primeiro quadro chegaria tarde; pedir
-        // cedo custa uma consulta ao cache, que devolve NULL enquanto nao chegou.
+        // THE FILE IS REQUESTED OUTSIDE THE 350 ms delay. Inside it, the download
+        // would only start after the delay and the first frame would arrive late;
+        // requesting early costs a cache query, which returns NULL until it arrives.
         const char *arq = tex_arquivo(fonte);
         if(!arq) {
-          // Sem arquivo: ou ainda nao chegou, ou chegou e nao e GIF (no Tizen
-          // so GIF vira arquivo), ou era GIF e a poda levou (tex_arquivo ja
-          // pediu de novo, uma vez).
+          // No file: either it hasn't arrived yet, or it arrived and isn't a GIF (on
+          // Tizen only GIFs become files), or it was a GIF and the pruning took
+          // it (tex_arquivo already requested it again, once).
           temMag=tex_magica(fonte,mag);
           motivo=!temMag?GC_ARQ_AINDA:(gifcol_eh_gif(mag)?GC_SUMIU:GC_FORMATO);
         } else {
-          // gif_animado LE O ARQUIVO INTEIRO. Uma vez por cartaz, e nao por quadro.
+          // gif_animado READS THE WHOLE FILE. Once per poster, and not per frame.
           if(gcFoco.anima<0) {
             gcFoco.anima=gif_animado(arq);
             gcFoco.motivoArq=gifcol_motivo_arquivo(arq,gcFoco.anima,gcFoco.magicaArq);
           }
           if(gcFoco.anima<=0) { motivo=gcFoco.motivoArq; memcpy(mag,gcFoco.magicaArq,4); temMag=1; }
           else if(now-gcFoco.desde>350) {
-            // A CADA DESENHO, sem passo de 67 ms (1.4.7): o relogio e de gif.c,
-            // que so sobe as linhas que mudaram quando o quadro do GIF vence. O
-            // passo de 67 ms prendia o GIF a 15 fps, abaixo do ritmo do arquivo.
+            // ON EVERY DRAW, without the 67 ms step (1.4.7): the clock is gif.c's,
+            // which only uploads the rows that changed when the GIF's frame
+            // comes due. The 67 ms step pinned the GIF at 15 fps, below the
+            // file's own rhythm.
             GLuint motion=gif_textura(arq,480);
             if(motion){
               tex=motion;
-              // A PROPORCAO DA CAPA NAO VALE AQUI. Abaixo o desenho usa
-              // tex_aspecto(arte), que e a da capa; o GIF do CDN pode vir em
-              // qualquer proporcao. Zero deixa o desenho usar a moldura.
+              // THE COVER'S PROPORTION DOES NOT APPLY HERE. Below, the drawing uses
+              // tex_aspecto(arte), which is the cover's; the CDN's GIF may come
+              // in any proportion. Zero lets the drawing use the frame.
               gifDesenhando=1;
             } else if(gif_recusou(arq)) motivo=GC_ORCAMENTO;
           }
         }
       }
-      // OS PROVISORIOS ESPERAM O PRAZO: "ainda nao chegou" aos 200 ms e so um
-      // download em andamento. Os definitivos saem na hora.
+      // THE PROVISIONAL ONES WAIT FOR THE DEADLINE: "not arrived yet" at 200 ms is
+      // just a download in progress. The definitive ones go out immediately.
       if(motivo!=GC_ANIMA&&
          ((motivo!=GC_ARQ_AINDA&&motivo!=GC_CAPA_AINDA)||now-gcFoco.desde>GIFCOL_PRAZO_MS)) {
         snprintf(chave,sizeof chave,"%s|%s",folder->groupId,folder->id);
@@ -3042,30 +3102,30 @@ static void desenhaAtalhos(int r, float y) {
       if(ultimo!=id){ultimo=id;desde=now;seqIndice=-1;seqTex=0;}
       if(now-desde>350) {
         char frame[700];int index=(int)((now-desde-350)/67)%folder->frames+1;
-        // SO QUANDO O QUADRO DA SEQUENCIA MUDA, e nao a 60 por segundo.
+        // ONLY WHEN THE SEQUENCE'S FRAME CHANGES, and not at 60 per second.
         //
-        // Este bloco pedia TRES texturas ao cache em TODO quadro — a atual e
-        // duas de pre-busca — enquanto o indice so avanca a cada 67 ms. Numa
-        // TV a 60 fps sao 180 consultas por segundo aos mesmos tres arquivos,
-        // cada uma pegando o mutex que os dois fios de decode tambem disputam,
-        // e cada uma remarcando `ultimoQuadro` das tres entradas — o que
-        // distorce o LRU a favor da sequencia e contra os cartazes visiveis.
-        // O ramo do GIF logo acima ja andava no passo certo (`>=67`); este
-        // ficou de fora.
+        // This block requested THREE textures from the cache on EVERY frame —
+        // the current one and two prefetches — while the index only advances
+        // every 67 ms. On a TV at 60 fps that is 180 queries per second to the
+        // same three files, each one taking the mutex the two decode threads
+        // also contend for, and each one re-marking `ultimoQuadro` of the three
+        // entries — which skews the LRU in favor of the sequence and against
+        // the visible posters. The GIF branch just above already walked at the
+        // right step (`>=67`); this one was left out.
         //
-        // A textura resolvida fica guardada entre os passos, senao o cartaz
-        // voltaria a capa parada nos quadros em que nao se consulta nada.
+        // The resolved texture is kept between steps, otherwise the poster would
+        // go back to the still cover on the frames in which nothing is queried.
         if(index!=seqIndice){
           seqIndice=index;
           snprintf(frame,sizeof frame,"%s/%03d.jpg",folder->frameDir,index);
-          // PASSAGEIRA, e nao tex_obter_larg: o quadro vale 67 ms, e pedido
-          // como cartaz ele expulsava do cache, um por quadro, os posteres
-          // das fileiras de cima (medido: 15 despejos/s com a tela parada).
+          // TRANSIENT, and not tex_obter_larg: the frame is worth 67 ms, and requested
+          // as a poster it evicted from the cache, one per frame, the posters of
+          // the rows above (measured: 15 evictions/s with the screen still).
           seqTex=tex_obter_passageira(frame,480);
-          // UMA de pre-busca, nao duas: a segunda so existia para cobrir o
-          // caso de a primeira nao ter chegado, e a 67 ms de passo ela chega.
-          // Cada quadro da sequencia e 480x270 RGBA = 518 KB no cache; uma
-          // pasta de 90 quadros sao 46 MB de um orcamento de 96.
+          // ONE prefetch, not two: the second only existed to cover the case of the
+          // first not having arrived, and at a 67 ms step it arrives. Each
+          // frame of the sequence is 480x270 RGBA = 518 KB in the cache; a
+          // folder of 90 frames is 46 MB out of a budget of 96.
           snprintf(frame,sizeof frame,"%s/%03d.jpg",folder->frameDir,index%folder->frames+1);
           tex_obter_passageira(frame,480);
         }
@@ -3074,21 +3134,21 @@ static void desenhaAtalhos(int r, float y) {
     }
     if (tex) {
       gfx_tex_aspect_atual = gifDesenhando ? 0.0f : tex_aspecto(arte);
-      // PASSA O FOCO, como a fileira de cartazes faz. Antes ia 0 fixo: o card
-      // de COLECAO era o unico formato que nao clareava, nao ganhava o
-      // especular e nao respondia ao foco de jeito nenhum — a queixa do dono
-      // de que "tem cards que nao tem as animacoes de foco". A forma continua
-      // diferente; a resposta ao foco, nao.
+      // PASSES THE FOCUS, as the poster row does. Before it went in as a fixed 0:
+      // the COLLECTION card was the only format that didn't brighten, didn't
+      // get the specular and didn't respond to focus in any way — the owner's
+      // complaint that "there are cards that don't have the focus animations".
+      // The shape remains different; the response to focus doesn't.
       gfx_rect(card, tex, GFX_CARD, f, 0, 0, raio, 0, 0, 0, 1);
       gfx_tex_aspect_atual = 0;
-      // E a profundidade tambem vale aqui, pelo mesmo interruptor dos cartazes.
+      // And the depth applies here too, under the same switch as the posters.
       desenhaProfundidade(card, raio, ajustes_profundidade_posters());
     }
-    // A propria capa e a identidade do catalogo. O nome/logo vinha sendo
-    // desenhado novamente por cima dela e criava exatamente a duplicacao que
-    // o usuario apontou em Netflix, Prime Video, Disney+ e nas listas IMDb.
-    // Titulo de fileira continua no cabecalho; dentro do card fica somente a
-    // arte, sem veu, badge ou logo auxiliar.
+    // The cover itself is the catalog's identity. The name/logo had been drawn
+    // again on top of it and created exactly the duplication the user pointed
+    // out in Netflix, Prime Video, Disney+ and in the IMDb lists. The row's
+    // title stays in the header; inside the card there is only the art, with no
+    // veil, badge or auxiliary logo.
   }
 }
 
@@ -3111,11 +3171,11 @@ static const char *heroTrailerYoutube(const char *imdb) {
   return NULL;
 }
 
-// O carrossel compartilha o mesmo contrato do pedido de trailer: espera
-// enquanto a fonte ainda pode chegar, segura enquanto o elemento prepara e
-// nunca segura quando a preferencia foi desligada. `home_atualizar` chama esta
-// funcao antes de home_trailer_passo, entao o prazo tambem e o que libera a
-// rotacao no quadro em que o trailer falhou.
+// The carousel shares the same contract as the trailer request: it waits while
+// the source may still arrive, holds while the element prepares and never
+// holds when the preference was turned off. `home_atualizar` calls this
+// function before home_trailer_passo, so the deadline is also what releases the
+// rotation in the frame in which the trailer failed.
 static int heroTrailerSegurando(Uint32 agora) {
   const CatItem *ci;
   if (!ajustes_trailer_hero() || heroTrailerItem != heroAtual) return 0;
@@ -3142,9 +3202,9 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
               fileiras[foco.fileira].tipo == FILEIRA_SOCIAL));
   if (pronto) ci = cat_item_exato(heroAtual);
   if (!pronto || !ci || !ci->imdb[0]) {
-    // Hero deixou de estar pronto (foco saiu, transicao da arte, detalhe por
-    // cima): fecha. E o outro caminho de fechamento que o prazo nao ve —
-    // o emulador mostrou "estado -1 -> -2 +8613ms" sem mais nada.
+    // The hero stopped being ready (focus left, art transition, detail on top):
+    // close. It is the other closing path that the deadline doesn't see — the
+    // emulator showed "estado -1 -> -2 +8613ms" with nothing else.
     if (heroTrailerItem >= 0 && trailer_aberto() && !trailer_cheia()) {
       printf("[trailer] hero: saiu de cena, fecha o trailer %s (estado %d, +%u ms)\n",
              trailer_tocando() ? "tocando" : "sem playing", trailer_estado(),
@@ -3157,11 +3217,12 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
     heroTrailerPreparandoAte = 0; heroTrailerFonte = 0; heroTrailerAppleFalhou = 0;
     heroTrailerFade = 0.0f;
   } else if (heroTrailerItem != heroAtual || strcmp(heroTrailerImdb, ci->imdb) != 0) {
-    // A rotacao do carrossel roda ANTES deste passo (home_atualizar): quando
-    // o prazo de preparo vence, heroTrailerSegurando solta e o hero troca de
-    // titulo no mesmo quadro — o fechamento acontece AQUI, nao no ramo do
-    // prazo abaixo. Sem esta linha o registro so mostrava o elemento sumir
-    // (emulador, 22/09/2026: "estado -1 -> -2 +5157ms" e nada mais).
+    // The carousel's rotation runs BEFORE this step (home_atualizar): when the
+    // preparation deadline expires, heroTrailerSegurando lets go and the hero
+    // swaps title in the same frame — the closing happens HERE, not in the
+    // deadline branch below. Without this line the log only showed the element
+    // disappearing (emulator, 22/09/2026: "estado -1 -> -2 +5157ms" and nothing
+    // else).
     if (trailer_aberto() && !trailer_cheia()) {
       printf("[trailer] hero: troca de titulo fecha o trailer %s (estado %d, +%u ms)\n",
              trailer_tocando() ? "tocando" : "sem playing", trailer_estado(),
@@ -3175,29 +3236,28 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
     heroTrailerFade = 0.0f;
     trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0);
 #ifdef __EMSCRIPTEN__
-    // A consulta do hero e so /videos; extras_pedir (ficha, creditos,
-    // relacionados e imagens) continua reservado para a pagina de detalhe.
+    // The hero's query is only /videos; extras_pedir (profile, credits,
+    // related and images) stays reserved for the detail page.
     extras_hero_trailer_pedir(ci->imdb,
                               ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0,
                               ci->tmdb);
 #endif
-    // O IMDb exige Referer, que navegador nenhum deixa por (e o CORS dele so
-    // aceita imdb.com): na Samsung so pelo servico de recomendacoes (#136).
+    // IMDb requires a Referer, which no browser lets through (and its CORS only
+    // accepts imdb.com): on Samsung only through the recommendations service (#136).
     if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) trailerimdb_pedir(ci->imdb);
   } else {
     decorrido = agora - heroTrailerDesde;
 #ifdef __EMSCRIPTEN__
-    // O worker tem uma janela de retry própria. Chamar aqui é barato e
-    // idempotente enquanto a mesma fonte ainda pode chegar; depois de uma
-    // falha transitória, o cooldown deixa a mesma obra tentar de novo sem
-    // depender de uma troca de destaque.
+    // The worker has its own retry window. Calling here is cheap and idempotent
+    // while the same source may still arrive; after a transient failure, the
+    // cooldown lets the same title try again without depending on a highlight swap.
     if (!heroTrailerTentado)
       extras_hero_trailer_pedir(ci->imdb,
                                 ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0,
                                 ci->tmdb);
 #endif
-    // Um elemento que ficou em buffering nao pode congelar a home. Fechar
-    // aqui tambem invalida a fonte antiga antes de a proxima arte entrar.
+    // An element that got stuck in buffering can't freeze the home. Closing
+    // here also invalidates the old source before the next art comes in.
     if (trailer_aberto() && !trailer_tocando() && heroTrailerPreparandoAte &&
         (Sint32)(agora - heroTrailerPreparandoAte) >= 0) {
       printf("[trailer] hero: sem playing em %d ms (%s, estado %d), %s\n",
@@ -3218,9 +3278,9 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
       }
     }
   }
-  // trailer_atualizar fecha o elemento que recebeu erro depois deste passo;
-  // consumir a marca no quadro seguinte transforma somente erro de Apple em
-  // fallback. Um fechamento normal (ended/Voltar) nunca cai no YouTube.
+  // trailer_atualizar closes the element that received an error after this step;
+  // consuming the mark in the next frame turns only an Apple error into a
+  // fallback. A normal close (ended/Back) never falls to YouTube.
   if (heroTrailerFonte == 1 && !trailer_aberto() && trailer_falhou() && !heroTrailerAppleFalhou) {
     printf("[trailer] hero: apple deu erro, %s\n",
            trailerfonte_depois(trailerfonte_ajuste(), trailerfonte_tizen(), TRF_APPLE)
@@ -3235,20 +3295,21 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
   if (pronto && ci && ci->imdb[0] && heroTrailerItem == heroAtual &&
       !trailer_aberto() && !heroTrailerTentado &&
       agora - heroTrailerDesde >= NV_TRAILER_HERO_ESPERA_MS) {
-    // A ORDEM e a do ajuste "Fonte do trailer" (trailerfonte.h). Automatico:
-    // Apple (HLS matted) antes do IMDb (MP4 com tarja, LG) ou do YouTube (id
-    // da busca enxuta do TMDB, Samsung); uma fonte fixa e a unica tentada.
+    // THE ORDER is that of the "Fonte do trailer" (Trailer source) setting
+    // (trailerfonte.h). Automatic: Apple (matted HLS) before IMDb (MP4 with a
+    // letterbox bar, LG) or YouTube (id from the lean TMDB search, Samsung); a
+    // fixed source is the only one tried.
     //
-    // A APPLE TEM A JANELA INTEIRA (ate NV_TRAILER_HERO_MAX_ESPERA_MS) antes
-    // da seguinte, tambem na Samsung. Antes, com um id do YouTube em maos, o
-    // hero o abria ja aos 1,2 s se a Apple ainda nao tinha respondido — e a
-    // resposta da Apple agora inclui baixar o master para escolher a variante
-    // (trailerapple.c, varianteMidia), ~0,3 s a mais. No emulador isso deu
-    // YouTube aos 90,1 s e a Apple pronta aos 90,4 s; o embed do YouTube nao
-    // produziu `playing` em 3,5 s (na TV ele cai em "Video player
-    // configuration error", #82/#86), e o trailer bom ficou de fora.
-    // Vencida a janela, quem nao respondeu conta como "sem trailer" e a fila
-    // anda (trailerfonte_escolher cede a vez a quem respondeu vazio).
+    // APPLE GETS THE WHOLE WINDOW (up to NV_TRAILER_HERO_MAX_ESPERA_MS) before
+    // the next one, on Samsung too. Before, with a YouTube id in hand, the hero
+    // opened it at 1.2 s if Apple hadn't answered yet — and Apple's answer now
+    // includes downloading the master to choose the variant (trailerapple.c,
+    // varianteMidia), ~0.3 s more. On the emulator that gave YouTube at 90.1 s
+    // and Apple ready at 90.4 s; the YouTube embed didn't produce `playing` in
+    // 3.5 s (on the TV it falls to "Video player configuration error",
+    // #82/#86), and the good trailer was left out.
+    // Once the window expires, whoever didn't answer counts as "no trailer" and
+    // the queue moves on (trailerfonte_escolher yields to whoever answered empty).
     TrailerCandidatos c;
     TrailerDecisao d;
     const char *u = NULL;
@@ -3262,13 +3323,14 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
       c.imdbRespondeu = trailerimdb_respondeu(ci->imdb) || venceu;
     } else c.imdbRespondeu = 1;
 #ifdef __EMSCRIPTEN__
-    // SEM YOUTUBE NO DESTAQUE DA SAMSUNG (#136). O iframe do embed custa
-    // segundos de fio principal nesta TV — registro da AU7000: raf-max=1034
-    // ms, longtask-max=934 ms atribuido ao iframe, FPS=6.7 — e depois cai no
-    // erro 153 ("Video player configuration error") e o hero fecha sem
-    // `playing` aos 6,5 s. O destaque troca a cada seta: e o pior lugar para
-    // ele. Aqui so <video> (Apple, IMDb); o YouTube fica na pagina do titulo.
-    // A lista do TMDB ainda e pedida (heroTrailerYoutube), mas nao abre.
+    // NO YOUTUBE ON SAMSUNG'S HIGHLIGHT (#136). The embed's iframe costs seconds
+    // of main thread on this TV — AU7000 log: raf-max=1034 ms,
+    // longtask-max=934 ms attributed to the iframe, FPS=6.7 — and then falls to
+    // error 153 ("Video player configuration error") and the hero closes
+    // without `playing` at 6.5 s. The highlight swaps on every arrow: it is the
+    // worst place for it. Here only <video> (Apple, IMDb); YouTube stays on the
+    // title page. The TMDB list is still requested (heroTrailerYoutube), but
+    // doesn't open.
     (void)heroTrailerYoutube;
     c.youtube = NULL;
     c.youtubeRespondeu = 1;
@@ -3278,18 +3340,18 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
     d = trailerfonte_escolher(trailerfonte_ajuste(), trailerfonte_tizen(), &c, &u, &qual);
     if (d == TRF_ESPERA && !venceu) goto trailer_hero_fim;
     if (d == TRF_ABRE && u) {
-      // 1 = Apple (erro dela libera UMA tentativa da proxima fonte), 2 = a
-      // ultima da fila (YouTube ou IMDb: erro/prazo dela e o fim). O IMDb da LG
-      // contava como 1, e o erro dele reabria o proprio IMDb em laco.
+      // 1 = Apple (its error frees ONE attempt of the next source), 2 = the last
+      // in the queue (YouTube or IMDb: its error/deadline is the end). LG's IMDb
+      // counted as 1, and its error reopened IMDb itself in a loop.
       int ultima = qual != TRF_APPLE;
       heroTrailerTentado = 1;
       heroTrailerFonte = ultima ? 2 : 1;
       heroTrailerQual = qual;
       heroTrailerPreparandoAte = heroTrailerPrazoPreparacao(agora);
       trailer_abrir(u, heroArteRect, 0, 0);
-      // trailer_abrir e void por compatibilidade com o player nativo; no
-      // browser ainda pode recusar a criacao (canvas ausente). Tratar isso
-      // como erro da fonte evita deixar a tentativa marcada para sempre.
+      // trailer_abrir is void for compatibility with the native player; in the
+      // browser it can still refuse the creation (canvas missing). Treating that
+      // as a source error avoids leaving the attempt marked forever.
       if (!trailer_aberto()) {
         heroTrailerPreparandoAte = 0;
         if (ultima) {
@@ -3302,7 +3364,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
         }
       }
     } else {
-      // Sem fonte depois do orçamento, deixa a arte e o carrossel seguirem.
+      // With no source after the budget, lets the art and the carousel carry on.
       printf("[trailer] hero: sem fonte em %u ms (ajuste %d, apple %s), fica a arte\n", decorrido,
              trailerfonte_ajuste(),
              heroTrailerAppleFalhou ? "falhou" : trailerapple_respondeu(ci->imdb) ? "sem trailer" : "sem resposta");
@@ -3319,9 +3381,9 @@ trailer_hero_fim:
 }
 
 void home_desenhar(Uint32 agora) {
-  // O REBORDO DO CARTAZ EM FOCO e ajuste da pessoa, e ele mora no shader do
-  // GFX_CARD (nao e um retangulo desenhado por cima): por isso vai por uma
-  // variavel de modulo, uma vez por quadro, e nao em cada chamada.
+  // THE FOCUSED POSTER'S RIM is a user setting, and it lives in the GFX_CARD
+  // shader (it is not a rectangle drawn on top): that is why it goes through a
+  // module variable, once per frame, and not in each call.
   gfx_borda_foco_atual = ajustes_borda_foco() ? 1.0f : 0.0f;
   desenhaFundo();
   float pd = detail_progresso();
@@ -3329,32 +3391,33 @@ void home_desenhar(Uint32 agora) {
   if (ajustes_hero_ligado())
     ponteiro_alvo(0, 0, NV_TELA_W, NV_SHELF_TOP - 96, ponteiroHero, NULL, 0, 0);
 
-  // ABERTURA DO DETALHE: as fileiras DESCEM e apagam; a arte de fundo fica.
+  // DETAIL OPENING: the rows GO DOWN and fade; the background art stays.
   //
-  // E o movimento que o dono descreveu — "so os posters descem e mantem o
-  // background". O detalhe ja nao voa mais a partir do card: a arte dele entra
-  // em tela cheia ganhando opacidade, entao o que o olho segue e a saida das
-  // fileiras. Descer 8% da altura da tela e o bastante para ler como saida sem
-  // que a ultima fileira suma antes da hora.
+  // It is the movement the owner described — "only the posters go down and keep
+  // the background". The detail no longer flies out of the card: its art comes
+  // in full screen gaining opacity, so what the eye follows is the rows
+  // leaving. Going down 8% of the screen height is enough to read as an exit
+  // without the last row vanishing before its time.
   //
-  // O `pd` vem da MESMA mola que o detalhe usa para desenhar (detail_progresso),
-  // e nao de um relogio proprio: dois relogios descasariam e a home sairia
-  // adiantada ou atrasada em relacao a arte que entra.
+  // The `pd` comes from the SAME spring the detail uses to draw (detail_progresso),
+  // and not from a clock of its own: two clocks would fall out of step and the
+  // home would leave early or late relative to the art coming in.
   float descida = pd * NV_TELA_H * 0.08f;
   if (pd >= 0.996f) return;   // detalhe assentado: nada da home aparece
 
-  // VIEWPORT DAS FILEIRAS. `.home-modern-rows-viewport` (components.css:6929) e
-  // um bloco absoluto com bottom:0, height 52% e overflow-y:auto — ou seja as
-  // fileiras rolam DENTRO dos 52% de baixo e o que sobe alem disso e CLIPADO.
-  // O port desenhava as fileiras soltas sobre a tela inteira, e por isso a
-  // fileira que saia por cima aparecia atravessada no bloco do hero em vez de
-  // sumir. O hero nao rola: so o conteudo dele muda com o foco.
+  // ROWS VIEWPORT. `.home-modern-rows-viewport` (components.css:6929) is an
+  // absolute block with bottom:0, height 52% and overflow-y:auto — that is, the
+  // rows scroll INSIDE the bottom 52% and what rises beyond that is CLIPPED. The
+  // port drew the rows loose over the whole screen, and that is why a row
+  // leaving through the top showed up crossing the hero block instead of
+  // vanishing. The hero doesn't scroll: only its content changes with focus.
   gfx_recorte(0, NV_SHELF_TOP-96, NV_TELA_W, NV_TELA_H - NV_SHELF_TOP+96);
   float y = NV_SHELF_TOP - scrollY + descida;
-  // NENHUMA FILEIRA. Nao e o arranque (ali a home mostra o catalogo do pacote
-  // ou o do cache): e o caso de a pessoa ter desligado todas em Ajustes. Sem
-  // texto, o hero sozinho com o resto da tela vazia le como travamento — e ela
-  // nao teria como adivinhar que foi ela quem apagou a home.
+  // NO ROWS. This is not startup (there the home shows the package's catalog or
+  // the cache's): it is the case where the person turned all of them off in
+  // Settings. Without text, the hero alone with the rest of the screen empty
+  // reads as a freeze — and they would have no way to guess that they were the
+  // ones who erased the home.
   if (nFileiras < 1) {
     float tx = ajustes_conteudo_x();
     TxtLinha t = txt_linha(TXT_COND_ROW_TITULO, "Nenhuma fileira ativa", 240, 241, 245, 255);
@@ -3364,14 +3427,14 @@ void home_desenhar(Uint32 agora) {
               183, 186, 194, tx, NV_SHELF_TOP + t.h + 14.0f,
               NV_TELA_W - tx - NV_HOME_SAFE_RIGHT, 34, 1, 2);
   }
-  // ENTRADA EM CASCATA. Reentra quando as fileiras ficaram fora da tela por
-  // um tempo — MAS NAO na volta do detalhe: ali elas ja sobem de volta pela
-  // mola do proprio detalhe (`descida`), e duas animacoes no mesmo gesto
-  // descasariam.
+  // CASCADE ENTRY. Re-enters when the rows were off screen for a while — BUT NOT
+  // on return from the detail: there they already rise back through the detail's
+  // own spring (`descida`), and two animations in the same gesture would fall
+  // out of step.
   int reentra = (!fileirasVistasEm || agora - fileirasVistasEm > 1500u) && pd <= 0.001f;
   int ordemFil = 0;
   fileirasVistasEm = agora ? agora : 1u;
-  // A LUZ DO FOCO: uma varredura por foco novo, nenhuma com a tecla presa.
+  // THE FOCUS LIGHT: one sweep per new focus, none with the key held down.
   float varreFoco = revela_varre(&revVarre,
                                  focoHero ? -1 : foco.fileira * 64 + foco.coluna, agora);
   for (int r = 0; r < nFileiras; r++) {
@@ -3381,16 +3444,16 @@ void home_desenhar(Uint32 agora) {
     const float grupoFil = gfx_opacidade_grupo;
     { int n = fileiras[r].n;
       int visivel = y < NV_TELA_H && y + NV_LEGACY_ROW_HEAD_H + alturaFil(r) > NV_SHELF_TOP - 96;
-      // Fileira que acabou de ganhar itens (o catalogo chegou) ou a volta
-      // depois de uma ausencia. So as VISIVEIS: as de baixo ja estarao
-      // assentadas quando o foco descer ate elas.
+      // A row that just gained items (the catalog arrived) or the return after an
+      // absence. Only the VISIBLE ones: the ones below will already be settled
+      // when focus goes down to them.
       if (n > 0 && visivel && (reentra || filNAntes[r] == 0))
         filEntraEm[r] = agora + (Uint32)(ordemFil * NV_ENTRA_FIL_MS);
       else if (!visivel)
         filEntraEm[r] = 0;
       if (visivel && n > 0) ordemFil++;
       filNAntes[r] = n;
-      // Assentou de vez: zera para o card perguntar de graca.
+      // Settled for good: zero it so the card asks for free.
       if (filEntraEm[r] && (Sint32)(agora - filEntraEm[r]) >
           (Sint32)(NV_ENTRA_MS + NV_ENTRA_PASSO_MS * NV_ENTRA_MAX_COL + 40))
         filEntraEm[r] = 0;
@@ -3398,19 +3461,19 @@ void home_desenhar(Uint32 agora) {
     float lw = larguraFil(r);
     float lh = alturaFil(r), passo = passoFil(r);
     float artH = lh;
-    // `y` é o topo do cabeçalho da fileira; os cards começam depois do título.
-    // Separar os dois evita que o título da fileira seguinte seja desenhado
-    // sobre a arte da anterior quando a fileira tem cards altos.
+    // `y` is the top of the row's header; the cards start after the title.
+    // Separating the two prevents the next row's title from being drawn over
+    // the previous row's art when the row has tall cards.
     float cardY = y + NV_LEGACY_ROW_HEAD_H;
 
     int deitado = editorial(tipo) || ((tipo != FILEIRA_CONTINUE) && ajustes_posteres_deitados());
     int rotuloFora = temRotulo(tipo);
     if (y < NV_TELA_H + 200 && y + NV_LEGACY_ROW_HEAD_H + lh > -200) {
-      // `catalogTypeSuffixEnabled`. formatCatalogRowTitle (homeUtils.js:62) faz
-      // `if (!showTypeSuffix) return base;` — devolve o nome capitalizado e
-      // pronto. Aqui o sufixo e tirado no DESENHO e nao na descoberta, senao a
-      // preferencia so valeria depois que a rede trouxesse os catalogos de
-      // novo — ou seja, so no proximo arranque.
+      // `catalogTypeSuffixEnabled`. formatCatalogRowTitle (homeUtils.js:62) does
+      // `if (!showTypeSuffix) return base;` — returns the capitalized name and
+      // that's it. Here the suffix is removed in the DRAWING and not in
+      // discovery, otherwise the preference would only apply after the network
+      // brought the catalogs again — that is, only on the next startup.
       const char *rotFil = fileiras[r].titulo;
       char semSufixo[96];
       if (!ajustes_sufixo_tipo() && rotFil) {
@@ -3445,11 +3508,11 @@ void home_desenhar(Uint32 agora) {
         if (foco.coluna < fileiras[r].n)
           snprintf(pos, sizeof pos, "%d / %d", foco.coluna + 1, fileiras[r].n);
         else snprintf(pos, sizeof pos, "Ver tudo");
-        // PILULA ESCURA ATRAS DO CONTADOR. A fileira de baixo corre sobre a arte
-        // do destaque, e cinza 186 direto sobre um fundo claro sumia — o "See
-        // all" do fim da fileira virou um "all" solto na C9 (22/09, arte clara
-        // de One Night Only). O veu so escurece a esquerda, onde mora o titulo;
-        // a direita a arte chega quase crua.
+        // DARK PILL BEHIND THE COUNTER. The bottom row runs over the highlight's
+        // art, and gray 186 directly over a light background vanished — the "See
+        // all" at the end of the row became a stray "all" on the C9 (22/09, light
+        // art of One Night Only). The veil only darkens the left, where the title
+        // lives; on the right the art arrives almost raw.
         char posTr[32];
         snprintf(posTr, sizeof posTr, "%s", foco.coluna < fileiras[r].n ? pos : i18n(pos));
         TxtLinha lp = txt_linha(TXT_COND_HERO_META, posTr, 238, 240, 245, 255);
@@ -3464,12 +3527,12 @@ void home_desenhar(Uint32 agora) {
         continue;
       }
 
-      // CARD "VER TUDO" no fim da fileira. Desenhado antes do laco dos cartazes
-      // para nao herdar as variaveis dele; ele nao e um titulo e nao usa arte.
+      // "VER TUDO" (See all) CARD at the end of the row. Drawn before the posters'
+      // loop so it doesn't inherit its variables; it is not a title and uses no art.
       //
-      // MEDIDO no web (.home-seeall-card-inner): moldura de 2 px em
-      // rgba(255,255,255,0.12) sobre rgba(255,255,255,0.06), seta e rotulo
-      // empilhados e centrados. Focado, a moldura acende.
+      // MEASURED on the web (.home-seeall-card-inner): 2 px frame in
+      // rgba(255,255,255,0.12) over rgba(255,255,255,0.06), arrow and label
+      // stacked and centered. When focused, the frame lights up.
       if (fileiras[r].verTudo) {
         int c = fileiras[r].n;
         float f = animFoco[r][c];
@@ -3479,9 +3542,9 @@ void home_desenhar(Uint32 agora) {
         float cy = cardY + artH * 0.5f;
         if (cx > -lw * 1.5f && cx < NV_TELA_W + lw) {
           float px = cx - w * 0.5f, py = cy - h * 0.5f;
-          // O foco pode aumentar o card. No 4:3 ele nao pode subir sobre o
-          // titulo da fileira; a expansão acontece para baixo, preservando a
-          // separação visual da referência.
+          // Focus may enlarge the card. At 4:3 it can't rise over the row's
+          // title; the expansion happens downward, preserving the reference's
+          // visual separation.
           if (tipo == FILEIRA_DESTAQUE_QUADRADO && py < cardY) py = cardY;
           float raio = raioDe(w, h);
           GfxRect r0 = { px, py, w, h };
@@ -3509,15 +3572,16 @@ void home_desenhar(Uint32 agora) {
           if (passe == 0 && f < 0.01f) continue;
           float esc = 1.0f + escalaDe(tipo) * f;
           float w = lw * esc, h = artH * esc;
-          // EXPANSAO EM REPOUSO. `abre` so e diferente de zero no card focado
-          // desta fileira; os DEPOIS dele sao empurrados pela mesma medida.
+          // EXPANSION AT REST. `abre` is only nonzero on this row's focused card;
+          // the ones AFTER it are pushed by the same measure.
           //
-          // A altura nao entra na conta: na referencia ela nao muda, e o card
-          // cresce so para a direita a partir de uma borda esquerda parada.
+          // The height doesn't enter the computation: in the reference it
+          // doesn't change, and the card grows only to the right from a still
+          // left edge.
           float abre = (r == expFileira && c == expColuna) ? expAbre : 0.0f;
           float larguraAberta = artH * esc * NV_EXP_ASPECTO;
-          // Cascata: atraso pela coluna VISIVEL, nao pela absoluta — a
-          // fileira rolada ate a coluna 20 entra pelo primeiro card da tela.
+          // Cascade: delay by the VISIBLE column, not the absolute one — a row
+          // scrolled to column 20 enters through the first card on screen.
           float entra = 1.0f;
           if (filEntraEm[r]) {
             int c0 = passo > 0.0f ? (int)(scrollX[r] / passo) : 0;
@@ -3528,12 +3592,12 @@ void home_desenhar(Uint32 agora) {
           }
           gfx_opacidade_grupo = grupoFil * entra;
           float empurra = 0.0f;
-          // O empurrao e medido no card aberto COM a escala de foco dele, nao
-          // no de escala 1: o aberto mede artH*escF*16/9 e o empurrao contava
-          // artH*16/9 — faltavam (escF-1)*artH*16/9 ≈ 40 px, e o vizinho da
-          // direita ficava por baixo do aberto ("alguns cards quando abrem
-          // ficam por cima do outro", 20/09/2026). Com o vizinho empurrado
-          // pela medida certa sobra so a folga normal de um card focado.
+          // The push is measured on the open card WITH its focus scale, not on the
+          // scale-1 one: the open one measures artH*escF*16/9 and the push counted
+          // artH*16/9 — missing (escF-1)*artH*16/9 ≈ 40 px, and the neighbor on
+          // the right ended up under the open one ("some cards when they open end
+          // up on top of the other", 20/09/2026). With the neighbor pushed by the
+          // right measure only the normal slack of a focused card remains.
           if (r == expFileira && expAbre > 0.0f && c > expColuna) {
             float escF = 1.0f + escalaDe(tipo) * animFoco[r][expColuna];
             empurra = (artH * escF * NV_EXP_ASPECTO - lw * escF) * expAbre;
@@ -3541,20 +3605,20 @@ void home_desenhar(Uint32 agora) {
           if (abre > 0.0f) w = lw * esc + (larguraAberta - lw * esc) * abre;
           float cx = ajustes_conteudo_x() + c * passo - scrollX[r] + lw * 0.5f
                    + empurra + (w - lw * esc) * 0.5f;
-          // Sem levantamento: no web o card focado nao sai do lugar. O que
-          // desloca aqui e so a cascata de entrada, e so enquanto ela dura.
+          // No lift: on the web the focused card doesn't move from its place. What
+          // shifts here is only the entry cascade, and only while it lasts.
           float cy = cardY + artH * 0.5f + (1.0f - entra) * NV_ENTRA_DY;
           if (cx < -lw * 1.5f || cx > NV_TELA_W + lw) continue;
           float px = cx - w * 0.5f, py = cy - h * 0.5f;
-          // O foco pode aumentar o card. No 4:3 ele nao pode subir sobre o
-          // titulo da fileira; a expansão acontece para baixo, preservando a
-          // separação visual da referência.
+          // Focus may enlarge the card. At 4:3 it can't rise over the row's
+          // title; the expansion happens downward, preserving the reference's
+          // visual separation.
           if (tipo == FILEIRA_DESTAQUE_QUADRADO && py < cardY) py = cardY;
 
           if (passe == 0) {
-            // Sem sombra. Ela existia para separar o card do fundo, mas sobre
-            // arte colorida vira um halo escuro em volta do item focado — e o
-            // aparelho nao tem isso: la o foco se marca por escala e brilho.
+            // No shadow. It existed to separate the card from the background, but over
+            // colorful art it becomes a dark halo around the focused item — and the
+            // device doesn't have that: there focus is marked by scale and brightness.
             (void)f;
             continue;
           }
@@ -3562,7 +3626,7 @@ void home_desenhar(Uint32 agora) {
 
           const int idxCat = fileiraItemIndice(&fileiras[r], c);
           if(tipo==FILEIRA_TOP10 && fileiras[r].stackN) {
-            // Sem placa de fundo: os cartazes empilhados ja formam o card.
+            // No backing plate: the stacked posters already form the card.
             int count=fileiras[r].stackN<6?fileiras[r].stackN:6;
             for(int k=0;k<count;k++) {
               const CatItem *it=cat_item_exato(idxCat+k);if(!it)continue;
@@ -3590,10 +3654,11 @@ void home_desenhar(Uint32 agora) {
           const CatItem *cItem = cat_item_exato(idxCat);
           if(tipo==FILEIRA_SOCIAL && cItem) {
             if(foco.fileira==r)temItemFoco=0;
-            // A atividade social precisa de contexto, nao de um segundo hero.
-            // Sem painel e sem contorno: o palco neutro da home faz o trabalho
-            // de fundo. A imagem tem um papel editorial menor, thumbnail da
-            // obra, enquanto autoria e acao respiram diretamente na tela.
+            // Social activity needs context, not a second hero.
+            // No panel and no outline: the home's neutral stage does the work
+            // of a background. The image has a smaller editorial role, a
+            // thumbnail of the work, while authorship and action breathe
+            // directly on the screen.
             const float conteudoTopo=py+24.0f;
             const float conteudoBase=py+h-24.0f;
             const float arteW=134.0f;
@@ -3606,15 +3671,16 @@ void home_desenhar(Uint32 agora) {
                 gfx_rect(tr,thumb,GFX_CARD,0,0,0,.055f,0,0,0,1);gfx_tex_aspect_atual=0;
               }
             }
-            // Avatar maior e centralizado na mesma faixa vertical da arte.
-            // O eixo comum deixa a composicao com cara de ficha editorial,
-            // em vez de avatar solto no topo e thumbnail separado embaixo.
+            // Larger avatar, centered on the same vertical band as the art.
+            // The common axis gives the composition the look of an editorial
+            // profile, instead of a loose avatar at the top and a separate
+            // thumbnail below.
             float d=120.0f, ax=px+24.0f, ay=py+(h-d)*.5f;
             GfxRect avatar={ax,ay,d,d};
             GLuint foto=cItem->socialAvatar[0]?tex_obter_larg(cItem->socialAvatar,220):0;
-            // O foco e um disco atras da imagem, nunca um stroke por cima.
-            // Assim as duas circunferencias compartilham o mesmo centro e o
-            // aro permanece uniforme inclusive no limite superior da fileira.
+            // Focus is a disc behind the image, never a stroke on top.
+            // That way the two circumferences share the same center and the
+            // ring stays uniform even at the row's upper limit.
             float pad=5.0f*f;
             if(f>.01f)gfx_rect(avatar,0,GFX_DISCO,0,0,0,0,.96f,.96f,.98f,f);
             GfxRect miolo={ax+pad,ay+pad,d-pad*2,d-pad*2};
@@ -3639,30 +3705,30 @@ void home_desenhar(Uint32 agora) {
             continue;
           }
           const char *caminho = NULL;
-          // Card DEITADO pede arte deitada. No web o poster do card landscape sai
-          // de `landscapePoster` -> `background` -> `backdrop` -> `poster`
-          // (homeScreen.js:3155), nao do poster 2:3 — usar o retrato aqui faria o
-          // shader recortar a cabeca de todo mundo para caber em 16:9.
-          // Aberto, o card mostra a arte DEITADA: e para isso que ele abre.
-          // A troca acontece na metade do caminho, quando a moldura ja tem
-          // largura de 16:9 e o retrato comecaria a ser recortado feio.
+          // A LANDSCAPE card asks for landscape art. On the web the landscape card's
+          // poster comes from `landscapePoster` -> `background` -> `backdrop` ->
+          // `poster` (homeScreen.js:3155), not from the 2:3 poster — using the
+          // portrait here would make the shader crop everyone's head to fit 16:9.
+          // Open, the card shows the LANDSCAPE art: that is what it opens for.
+          // The swap happens halfway, when the frame already has a 16:9 width
+          // and the portrait would start being cropped ugly.
           caminho = (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO)
                       ? arte_continuar_do_item(cItem)
                       : arte_por_identidade(idxCat, abre > 0.5f || deitado);
 
-          // `!focoHero` E A CONDICAO QUE FALTAVA AQUI, e e o mesmo defeito que
-          // o anel de foco ja tinha resolvido dez linhas acima (linha 1747).
+          // `!focoHero` IS THE CONDITION THAT WAS MISSING HERE, and it is the same
+          // defect the focus ring had already solved ten lines above (line 1747).
           //
-          // Com o destaque focado, `foco` continua apontando para a fileira 0,
-          // coluna 0 — ele nao e zerado, para que descer devolva a pessoa ao
-          // lugar de onde ela saiu. Este bloco roda DEPOIS do destaque no mesmo
-          // quadro (cards sao desenhados abaixo dele), entao ele sobrescrevia
-          // o itemFoco que o destaque tinha acabado de preencher.
+          // With the highlight focused, `foco` keeps pointing to row 0, column 0
+          // — it isn't zeroed, so that going down returns the person to the place
+          // they left. This block runs AFTER the highlight in the same frame
+          // (cards are drawn below it), so it overwrote the itemFoco the
+          // highlight had just filled in.
           //
-          // Efeito relatado pelo dono: "o hero sempre seleciona o primeiro
-          // filme, nao importa qual apareca". Era literal — o OK abria sempre
-          // o primeiro card da primeira fileira, porque foi ele o ultimo a
-          // escrever em itemFoco antes de app.c ler.
+          // Effect reported by the owner: "the hero always selects the first
+          // movie, no matter which one appears". It was literal — OK always
+          // opened the first card of the first row, because it was the last to
+          // write to itemFoco before app.c read it.
           if (!focoHero && focus_indice(&foco, r, c)) {
             GfxRect aqui = { px, py, w, h };
             itemFoco.indice = idxCat;
@@ -3673,66 +3739,68 @@ void home_desenhar(Uint32 agora) {
             itemFoco.meta   = cItem ? cItem->meta : NULL;
             temItemFoco = 1;
           }
-          // Pede pela largura REAL do card: e esta fileira que multiplica.
-          // Com o teto unico de 640 cada poster custava 2,4 MB e o cache
-          // estourava com ~40 texturas, despejando o que ainda estava na tela.
+          // Asks for the card's REAL width: it is this row that multiplies.
+          // With the single ceiling of 640 each poster cost 2.4 MB and the cache
+          // blew up at ~40 textures, evicting what was still on screen.
           GLuint t = caminho ? tex_obter_larg(caminho, w) : 0;
           // ARTE CHEGANDO: so esvanece quem foi visto esperando (revela.h).
           float aArte = revela_arte(&revArte[r][c], t != 0, agora);
-          // ANEL DE FOCO: 4 px de #FFFFFF, POR FORA da arte.
+          // FOCUS RING: 4 px of #FFFFFF, OUTSIDE the art.
           //
-          // Era 2 px de #f5f5f5, tirado do `box-shadow` do app WEB. MEDIDO no
-          // aparelho de referencia (TCL, mesmo card, mesma fileira): 4 px
-          // solidos de #FFFFFF, x 102->105 sem rampa. O nosso media 2 px com
-          // antialias (#A1A1A2 -> #C6C6C7 -> #E3E3E4 -> #F3F3F3) e a rampa ja
-          // entrava na arte.
+          // It was 2 px of #f5f5f5, taken from the WEB app's `box-shadow`.
+          // MEASURED on the reference device (TCL, same card, same row): 4 solid
+          // px of #FFFFFF, x 102->105 with no ramp. Ours measured 2 px with
+          // antialiasing (#A1A1A2 -> #C6C6C7 -> #E3E3E4 -> #F3F3F3) and the ramp
+          // already went into the art.
           //
-          // A 3 m de distancia, 2 px cinza-suave contra 4 px branco solido e a
-          // diferenca entre ver onde se esta e procurar o foco na tela. O mesmo
-          // valor aparece em card de episodio e botao de detalhe na referencia:
-          // e UM numero para o app inteiro (NV_DETW_ANEL ja valia 4 e so era
-          // usado no detalhe).
+          // At 3 m distance, 2 px soft gray against 4 px solid white is the
+          // difference between seeing where you are and hunting for the focus on
+          // the screen. The same value appears on the episode card and detail
+          // button in the reference: it is ONE number for the whole app
+          // (NV_DETW_ANEL was already 4 and was only used in the detail).
           float raio = raioDe(w, h);
           if (f > 0.01f && ajustes_borda_foco()) {
             GfxRect borda = { px - NV_ANEL_FOCO, py - NV_ANEL_FOCO,
                               w + NV_ANEL_FOCO * 2, h + NV_ANEL_FOCO * 2 };
             float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
-            // RAIO DE FORA = raio do cartaz + espessura do anel, em pixels,
-            // normalizado pelo lado menor DA BORDA. Passar o `raio` do cartaz
-            // direto dava um canto de fora mais fechado que o de dentro — as
-            // "pontas feias" da foto do dono (21/09/2026); e a conta que a
-            // fileira de colecoes ja fazia.
+            // OUTER RADIUS = poster radius + ring thickness, in pixels,
+            // normalized by the BORDER's smaller side. Passing the poster's
+            // `raio` directly gave an outer corner tighter than the inner one —
+            // the "ugly tips" in the owner's photo (21/09/2026); it is the
+            // computation the collections row already did.
             { float menor = w < h ? w : h;
               gfx_cor(borda, (raio * menor + NV_ANEL_FOCO) / (menor + 2 * NV_ANEL_FOCO),
                       ar, ag, ab, f); }
           }
           GfxRect card = { px, py, w, h };
-          // CARD SEM ARTE: superficie solida, nao o vazio. Sem isto o card
-          // ficava da cor do fundo — MEDIDO: #242429 sobre #252629, diferenca
-          // de (1,2,0), contraste 1,0:1. Era literalmente invisivel, e foi a
-          // origem da queixa "nao aparecem todos os posteres": eles apareciam,
-          // do tom exato do fundo. A referencia desenha #2C2C2C na caixa exata.
+          // CARD WITHOUT ART: solid surface, not the void. Without this the card
+          // was the color of the background — MEASURED: #242429 over #252629,
+          // a difference of (1,2,0), contrast 1.0:1. It was literally invisible,
+          // and was the origin of the complaint "not all posters show up": they
+          // showed up, in the exact tone of the background. The reference draws
+          // #2C2C2C in the exact box.
           if (t) {
-            // SEM PARALAXE OSCILANTE no card focado.
+            // NO OSCILLATING PARALLAX on the focused card.
             //
-            // Havia aqui um sen/cos do relogio deslocando a arte do card em
-            // foco para sempre — um "respirar" estilo tvOS. A referencia NAO
-            // tem isso, e a prova e direta: o screenrecord do aparelho so
-            // escreve quadro quando algo muda na tela, e depois de a navegacao
-            // assentar ele ficou 1,8 s e 2,4 s SEM EMITIR UM UNICO QUADRO, em
-            // duas gravacoes diferentes. Tela parada de verdade, nao "quase".
+            // There used to be a sin/cos of the clock here moving the focused
+            // card's art forever — a tvOS-style "breathing". The reference does
+            // NOT have it, and the proof is direct: the device's screenrecord only
+            // writes a frame when something changes on screen, and after
+            // navigation settled it went 1.8 s and 2.4 s WITHOUT EMITTING A SINGLE
+            // FRAME, in two different recordings. A truly still screen, not an
+            // "almost" still one.
             //
-            // Alem de nao existir la, era o pior tipo de animacao para esta
-            // GPU: obrigava a redesenhar a fileira inteira em todo quadro para
-            // sempre, e o custo dominante aqui e fill rate.
-            // A variante 4:3 deve ocupar a moldura inteira. GFX_CARD tem um
-            // fallback contain para posters servidos por catálogos deitados;
-            // aqui a forma já foi escolhida como editorial, então o recorte
-            // cover é intencional e fica limitado a esta opção.
+            // Besides not existing there, it was the worst kind of animation for
+            // this GPU: it forced redrawing the whole row on every frame forever,
+            // and the dominant cost here is fill rate.
+            // The 4:3 variant must occupy the whole frame. GFX_CARD has a
+            // contain fallback for posters served by landscape catalogs; here the
+            // shape was already chosen as editorial, so the cover crop is
+            // intentional and limited to this option.
             gfx_card_forcar_cover_atual = tipo == FILEIRA_DESTAQUE_QUADRADO ? 1.0f : 0.0f;
             gfx_tex_aspect_atual = tex_aspecto(caminho);
-            // O esqueleto fica por baixo so enquanto a arte esvanece: um
-            // desenho do tamanho do card por ~220 ms, e depois nenhum.
+            // The skeleton stays underneath only while the art fades in: a
+            // drawing the size of the card for ~220 ms, and then none.
             if (aArte < 0.999f)
               gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                       NV_COR_ESQUELETO_B, 1.0f);
@@ -3743,52 +3811,55 @@ void home_desenhar(Uint32 agora) {
             gfx_tex_aspect_atual = 0.0f;
             gfx_card_forcar_cover_atual = 0.0f;
           } else {
-            // CARD SEM ARTE: superficie SOLIDA e visivel, nao o vazio.
+            // CARD WITHOUT ART: SOLID and visible surface, not the void.
             //
-            // Aqui era #242429 (0.14,0.14,0.16) — MEDIDO contra o fundo que
-            // havia entao, #252629: diferenca de (1,2,0), contraste 1,0:1. O
-            // card existia e era literalmente invisivel, e essa foi a origem da
-            // queixa "nao aparecem todos os posteres". Eles apareciam, do tom
-            // exato do fundo, e o unico sinal era o anel de foco em volta de um
-            // retangulo vazio — que le como QUEBRADO, nao como carregando.
+            // Here it was #242429 (0.14,0.14,0.16) — MEASURED against the
+            // background there was then, #252629: a difference of (1,2,0),
+            // contrast 1.0:1. The card existed and was literally invisible, and
+            // that was the origin of the complaint "not all posters show up".
+            // They showed up, in the exact tone of the background, and the only
+            // sign was the focus ring around an empty rectangle — which reads as
+            // BROKEN, not as loading.
             //
-            // A referencia usa #2C2C2C sobre #0D0D0D: luminancia ~22x a do
-            // fundo, impossivel nao ver.
+            // The reference uses #2C2C2C over #0D0D0D: luminance ~22x the
+            // background's, impossible not to see.
             //
-            // CARREGANDO NAO E INDISPONIVEL. Enquanto o cache nao disse que a
-            // arte falhou, o card mostra o esqueleto com a luz passando e o
-            // nome; "Arte indisponivel" fica para quando ela nao vem mesmo.
+            // LOADING IS NOT UNAVAILABLE. While the cache hasn't said the art
+            // failed, the card shows the skeleton with the light passing and the
+            // name; "Arte indisponivel" (Art unavailable) is for when it really
+            // doesn't come.
             if (caminho && !tex_falhou(caminho)) desenhaCarregando(card, raio, cItem);
             else desenhaArteAusente(card, raio, cItem, 1.0f);
           }
-          // SELO DE ASSISTIDO: disco branco com um "v" escuro, no canto
-          // superior direito do poster. A referencia o tem e nos nao tinhamos
-          // indicador nenhum na home — sem ele nao da para varrer uma fileira e
-          // ver o que ja foi visto, que e o principal uso da tela.
+          // WATCHED BADGE: white disc with a dark "v", in the poster's top-right
+          // corner. The reference has it and we had no indicator at all on the
+          // home — without it you can't scan a row and see what has already been
+          // watched, which is the screen's main use.
           //
-          // >= 90% e "visto", nao 100%: quase ninguem assiste os creditos, e o
-          // proprio player ja arredonda para o fim quando falta menos de um
-          // minuto (player_encerrar). Marcar so em 100% deixaria de fora
-          // justamente o que acabou de ser assistido.
+          // >= 90% is "watched", not 100%: almost nobody watches the credits, and
+          // the player itself already rounds to the end when less than a minute
+          // remains (player_encerrar). Marking only at 100% would leave out
+          // precisely what was just watched.
           //
-          // MEDIDO no web (.title-watched-badge, components.css:4744): disco de
-          // 34 px a 14 px do canto, fundo na COR DE REALCE (--secondary-color),
-          // icone de 28 px em on-secondary. Tamanho FIXO, nao proporcional ao
-          // card: era `w * 0.16`, e no card aberto (w ~730) virava um disco de
-          // 117 px — a "badge" que o dono fotografou e perguntou o que era.
+          // MEASURED on the web (.title-watched-badge, components.css:4744): 34 px
+          // disc at 14 px from the corner, background in the ACCENT COLOR
+          // (--secondary-color), 28 px icon in on-secondary. FIXED size, not
+          // proportional to the card: it was `w * 0.16`, and on the open card (w
+          // ~730) it became a 117 px disc — the "badge" the owner photographed
+          // and asked what it was.
           //
-          // O "v" e o icone check.png (art/icones, com o .svg ao lado), nao
-          // dois retangulos: gfx_rect nao gira, e os dois tracos horizontais
-          // liam como um traco "—", nao como um check. Nao e o visto.png: esse
-          // e um OLHO, o do botao "marcar como visto" do detalhe, e no disco
-          // de 34 px virava um olho sobre o poster.
+          // The "v" is the check.png icon (art/icones, with the .svg beside it),
+          // not two rectangles: gfx_rect doesn't rotate, and the two horizontal
+          // strokes read as a "—" dash, not as a check. It is not visto.png: that
+          // is an EYE, the one on the detail's "mark as watched" button, and on
+          // the 34 px disc it became an eye over the poster.
           if (cItem && cItem->progresso >= 90 && tipo != FILEIRA_CONTINUE) {
             float d = 34.0f;
             float mx = px + w - d - 14.0f, my = py + 14.0f;
             GfxRect disco = { mx, my, d, d };
             float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
-            // Sombra rasa (box-shadow 0 14px 24px .3 na referencia): separa o
-            // disco claro de um poster claro sem virar halo.
+            // Shallow shadow (box-shadow 0 14px 24px .3 in the reference): separates
+            // the light disc from a light poster without becoming a halo.
             { GfxRect sombra = { mx, my + 3.0f, d, d };
               gfx_cor(sombra, 0.5f, 0, 0, 0, 0.28f); }
             gfx_cor(disco, 0.5f, ar, ag, ab, 1.0f);
@@ -3797,17 +3868,17 @@ void home_desenhar(Uint32 agora) {
               gfx_icone(g, "check", 0.08f, 0.08f, 0.09f, 1.0f); }
           }
 
-          // `cardDepthEnabled` mais o interruptor por secao: `cardDepthPosters`
-          // nas fileiras de catalogo, `cardDepthContinueWatching` na primeira.
+          // `cardDepthEnabled` plus the per-section switch: `cardDepthPosters`
+          // on the catalog rows, `cardDepthContinueWatching` on the first.
           desenhaProfundidade(card, raio,
                               tipo == FILEIRA_CONTINUE ? ajustes_profundidade_cw()
                                                        : ajustes_profundidade_posters());
 
           // --- posterLabelsEnabled ---------------------------------------
-          // Card DEITADO: a legenda vai DENTRO da moldura, sobre um degrade que
-          // cobre 54% da altura, com 14 de recuo lateral e 12 da base
-          // (.home-poster-landscape-copy). Card EM PE: vai ABAIXO do poster, num
-          // bloco de 74 de altura com 8 de padding no topo (.home-poster-copy).
+          // LANDSCAPE card: the caption goes INSIDE the frame, over a gradient
+          // covering 54% of the height, with 14 of side inset and 12 from the
+          // base (.home-poster-landscape-copy). PORTRAIT card: it goes BELOW the
+          // poster, in a block 74 tall with 8 of top padding (.home-poster-copy).
           if (tipo != FILEIRA_CONTINUE && tipo != FILEIRA_RETORNO && !editorial(tipo) && ajustes_rotulos_poster() && cItem) {
             const char *nome = cItem->titulo[0] ? cItem->titulo : NULL;
             const char *sub  = cItem->genero[0] ? cItem->genero : NULL;
@@ -3829,8 +3900,8 @@ void home_desenhar(Uint32 agora) {
               float bx = px + NV_POSTER_COPY_PADX;
               float by = py + h + NV_POSTER_COPY_PADT;
               float maxW = w - NV_POSTER_COPY_PADX * 2.0f;
-              // 16/500 e 13/400 rgba(255,255,255,.7) — os corpos de
-              // .home-poster-title e .home-poster-subtitle.
+              // 16/500 and 13/400 rgba(255,255,255,.7) — the bodies of
+              // .home-poster-title and .home-poster-subtitle.
               TxtLinha tn = txt_linha_corta(TXT_COND_CAPTION2, nome, 245, 246, 250, 255, maxW);
               txt_desenhar_alpha(tn, bx, by, 0.98f);
               if (sub) {
@@ -3853,61 +3924,62 @@ void home_desenhar(Uint32 agora) {
           if (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO)
             continuar_desenhar(cItem, card, raio);
 
-          // 4. DESTAQUE: titulo e metadados DENTRO da arte, sobre um veu
-          // escuro na base — como o Apple TV faz. O titulo faz o papel do logo
-          // embutido na arte-chave, que nos nao temos (o TMDB nem sempre tem
-          // logo; quando tiver, entra aqui no lugar do texto).
-          // CARD ABERTO: veu na base e o LOGO do titulo, como na TCL.
+          // 4. HIGHLIGHT: title and metadata INSIDE the art, over a dark veil
+          // at the base — as Apple TV does. The title plays the role of the logo
+          // embedded in the key art, which we don't have (TMDB doesn't always
+          // have a logo; when it does, it goes here in place of the text).
+          // OPEN CARD: veil at the base and the title's LOGO, as on the TCL.
           //
-          // O logo e nao o nome escrito com a fonte da interface: cada producao
-          // tem tipografia propria, e escrever "The Pitt" em Inter apaga
-          // justamente o que faz o titulo ser reconhecido de longe. Sem logo no
-          // catalogo o card fica so com a arte — melhor que um nome generico
-          // por cima dela.
-          // FAIXA DE DECISAO no card aberto (pedido do dono, 20/09/2026:
-          // "quando abrir o card, mais informacoes — nota, se subiu ou caiu
-          // no trending, coisas uteis para tomada de decisao"). Canto INFERIOR
-          // DIREITO, oposto ao logo, sobre o mesmo veu: selo IMDb + nota,
-          // ano/temporadas, classificacao e a VARIACAO na fileira desde a
-          // ultima visita (tendencia.h): ↑n verde, ↓n vermelho, "Novo" na cor
-          // de realce. Sem historico ainda, sem chip — nada de inventar.
-          // Progresso em andamento vira um fio na base do card.
+          // The logo and not the name written in the interface font: each
+          // production has its own typography, and writing "The Pitt" in Inter
+          // erases precisely what makes the title recognizable from afar. With no
+          // logo in the catalog the card keeps only the art — better than a
+          // generic name on top of it.
+          // DECISION STRIP on the open card (owner's request, 20/09/2026:
+          // "when the card opens, more information — rating, whether it went up or down
+          // in trending, things useful for making a decision"). BOTTOM-RIGHT
+          // corner, opposite the logo, over the same veil: IMDb badge + rating,
+          // year/seasons, age rating and the CHANGE in the row since the last
+          // visit (tendencia.h): ↑n green, ↓n red, "Novo" (New) in the accent
+          // color. With no history yet, no chip — no inventing anything.
+          // Progress in progress becomes a thread at the card's base.
           if (abre > 0.01f && cItem) desenhaFaixaAberta(cItem, r, px, py, w, h, esc, abre);
           if (abre > 0.01f && cItem && cItem->logo[0]) {
-            // Largura pedida pela tela, nao o teto generico de 640: o logo
-            // nunca passa de ~65% do card, e decodificar o arquivo inteiro
-            // so para encolher depois era cache e tempo jogados fora.
+            // Width requested by the screen, not the generic ceiling of 640: the logo
+            // never exceeds ~65% of the card, and decoding the whole file only to
+            // shrink it afterwards was cache and time thrown away.
             const char *urlL = artehero_logo_sessao_larg(cItem, w * 0.65f);
             GLuint tl = tex_obter_larg(urlL, w * 0.65f);
             if (tl) {
               float pad = 34.0f * esc;
               float ap = tex_aspecto(urlL);
               float hL, wL, maxW;
-              // O veu ja saiu em desenhaFaixaAberta, o mesmo para o logo e
-              // para a faixa.
-              // SEM CHUTE DE ASPECTO. O fallback de 4.0 que estava aqui
-              // desenhava um retangulo mais largo que a imagem, e o modo de
-              // cartao RECORTA o que sobra — o "REACHER" saia com as duas
-              // pontas cortadas. Sem medida do arquivo, nao desenha.
+              // The veil was already drawn in desenhaFaixaAberta, the same one for the
+              // logo and for the strip.
+              // NO ASPECT GUESSING. The fallback of 4.0 that was here drew a
+              // rectangle wider than the image, and the card mode CROPS what is
+              // left over — "REACHER" came out with both ends cut off. Without a
+              // measurement of the file, it doesn't draw.
               if (ap <= 0.0f) { tl = 0; }
-              // Largura MANDA, altura sai dela: assim o retangulo tem sempre o
-              // aspecto da imagem e o recorte nunca acontece.
+              // Width RULES, height comes out of it: that way the rectangle always has
+              // the image's aspect and the crop never happens.
               //
-              // MEDIDO na TCL no card aberto: logo de 163 px num card de 565
-              // (29% da largura) e 66 de altura num card de 320 (21%). O teto de
-              // altura existe para logo quadrado nao virar um bloco.
+              // MEASURED on the TCL on the open card: 163 px logo on a 565 card
+              // (29% of the width) and 66 tall on a 320 card (21%). The height
+              // ceiling exists so a square logo doesn't become a block.
               maxW = w * 0.30f;
               wL = maxW; hL = wL / ap;
               if (hL > h * 0.22f) { hL = h * 0.22f; wL = hL * ap; }
-              // GFX_MARCA/GFX_TEXTO, NAO GFX_CARD. O modo de cartao e para
-              // ARTE: ele faz cover com 3% de over-scan de proposito (a margem
-              // de parallax) e descarta o alfa da textura. Num logo isso corta
-              // as duas pontas — o "REACHER" saia como "EACHE" — e ainda pinta
-              // de preto onde deveria ser transparente.
+              // GFX_MARCA/GFX_TEXTO, NOT GFX_CARD. The card mode is for ART: it does a
+              // cover with 3% over-scan on purpose (the parallax margin) and
+              // discards the texture's alpha. On a logo that cuts both ends — the
+              // "REACHER" came out as "EACHE" — and also paints black where it
+              // should be transparent.
               //
-              // O par certo ja existia no projeto, na fileira de destaque:
-              // tex_marca_escura decide se a forma vem do alfa (logo claro) ou
-              // do desenho (logo escuro). Reusado aqui em vez de reinventado.
+              // The right pair already existed in the project, in the highlight
+              // row: tex_marca_escura decides whether the shape comes from the
+              // alpha (light logo) or from the drawing (dark logo). Reused here
+              // instead of reinvented.
               if (tl) { GfxRect rl = { px + pad, py + h - pad - hL, wL, hL };
                 GfxModo m = tex_marca_escura(urlL) ? GFX_MARCA : GFX_TEXTO;
                 gfx_tex_aspect_atual = 0.0f;
@@ -3920,13 +3992,13 @@ void home_desenhar(Uint32 agora) {
             gfx_rect(veu, 0, GFX_VEU, 0, 0, 0, raio, 0, 0, 0, 0.88f);
 
 
-            // Logo do titulo, como no aparelho: cada producao tem tipografia
-            // propria, e escrever o nome com a fonte da interface apaga isso.
+            // Title logo, as on the device: each production has its own typography,
+            // and writing the name in the interface font erases that.
             const CatItem *ci = cItem;
             const char *urlCl = ci ? artehero_logo_sessao_larg(ci, w * .65f) : NULL;
             GLuint tlogo = urlCl ? tex_obter_larg(urlCl, w * .65f) : 0;
-            // Sem dado, sem texto — nao a lista de demonstracao que ficava
-            // aqui e carimbava nome e genero de outro titulo no card.
+            // No data, no text — not the demo list that used to be here and stamped
+            // another title's name and genre on the card.
             const char *nome   = (ci && ci->titulo[0]) ? ci->titulo : NULL;
             const char *genero = (ci && ci->genero[0]) ? ci->genero
                                 : ci ? i18n(!strcmp(ci->tipo, "series") ? "Série" : "Filme") : NULL;
@@ -3958,11 +4030,11 @@ void home_desenhar(Uint32 agora) {
             }
             if (genero) txt_desenhar(tg, px + pad, yMeta);
 
-            // Selo etario vermelho, a direita da linha de genero. SO COM VALOR:
-            // o "16" de reserva que estava aqui carimbava uma faixa etaria em
-            // todo card sem classificacao, e o selo vermelho tem cara de aviso
-            // oficial — e o mesmo defeito do "14" cravado em descoberta.c, so
-            // que na home.
+            // Red age badge, to the right of the genre line. ONLY WITH A VALUE: the
+            // fallback "16" that was here stamped an age range on every card with
+            // no rating, and the red badge looks like an official warning — it is
+            // the same defect as the "14" hard-coded in descoberta.c, only on
+            // the home.
             if (ci && ci->classificacao[0] && tg.w + BADGE_H + 24.0f < w - pad*2) {
               char clas[8];
               snprintf(clas, sizeof clas, "%s%s", ci->classificacao[0] == 'A' ? "" : "A", ci->classificacao);
@@ -3977,19 +4049,19 @@ void home_desenhar(Uint32 agora) {
     y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
   }
 
-  // DEPOIS DA ULTIMA FILEIRA: o aviso de que ha mais catalogo do que caberia.
+  // AFTER THE LAST ROW: the notice that there is more catalog than would fit.
   //
-  // O limite de fileiras corta o que e PEDIDO pela rede, e isso e deliberado
-  // (sete fileiras tem de custar sete GET). O que NAO pode acontecer e a pessoa
-  // perder uma fileira que ela tinha e nao ter como saber por que — foi o relato
-  // do issue #11: "recommended no longer showing up like before".
+  // The row limit cuts what is REQUESTED from the network, and that is
+  // deliberate (seven rows must cost seven GETs). What CANNOT happen is the
+  // person losing a row they had and having no way to know why — it was the
+  // report in issue #11: "recommended no longer showing up like before".
   //
-  // AQUI e nao no topo: e onde quem procura a fileira que faltou vai parar. A
-  // rolagem e mirada na fileira em foco, entao esta linha aparece justamente
-  // quando o foco chega na ultima, com ~160 px de sobra abaixo dela.
+  // HERE and not at the top: it is where whoever looks for the missing row
+  // ends up. The scroll is aimed at the focused row, so this line appears
+  // precisely when focus reaches the last one, with ~160 px to spare below it.
   //
-  // O texto diz O CAMINHO e nao so o fato. "Ha mais catalogos" sem dizer onde
-  // mudar seria informar e nao resolver.
+  // The text says THE WAY and not just the fact. "There are more catalogs"
+  // without saying where to change it would be informing and not solving.
   { int fora = desc_catalogos_fora() + cortadasPeloLimite;
     if (fora > 0 && nFileiras > 0) {
       char aviso[160];
@@ -4004,8 +4076,8 @@ void home_desenhar(Uint32 agora) {
         txt_desenhar_alpha(c, ajustes_conteudo_x(), y + l.h + 6.0f, 0.92f); }
     } }
 
-  // PERGUNTA DE SAIDA. Fica por cima de tudo e some sozinha em 3 s; o segundo
-  // Voltar dentro da janela e que fecha (ver home_evento).
+  // EXIT QUESTION. Sits on top of everything and disappears on its own after 3 s;
+  // the second Back within the window is what closes (see home_evento).
   if (sairPerguntadoEm && SDL_GetTicks() - sairPerguntadoEm <= HOME_SAIR_MS) {
     TxtLinha t = txt_linha(TXT_COND_CAPTION,
                            "Aperte Voltar de novo para sair do aplicativo",
@@ -4017,19 +4089,19 @@ void home_desenhar(Uint32 agora) {
   }
 
   gfx_opacidade_grupo=1;
-  // DEVOLVE O REBORDO ao sair: a variavel e global e o detalhe, a busca e a
-  // biblioteca desenham GFX_CARD tambem. O ajuste e "na Home", entao ele nao
-  // pode vazar para as outras telas — mesma disciplina de gfx_opacidade_grupo
-  // logo acima.
+  // GIVES THE RIM BACK on exit: the variable is global and the detail, search and
+  // library draw GFX_CARD too. The setting is "on the Home", so it can't leak
+  // into the other screens — same discipline as gfx_opacidade_grupo just above.
   gfx_borda_foco_atual = 1.0f;
   gfx_sem_recorte();
 }
 
-// Rede de seguranca, nao o gatilho principal. Numa TV o app raramente sai por
-// aqui: a tecla Home do controle mata o processo e este caminho nao roda. Por
-// isso a gravacao de verdade e a de repouso, em home_atualizar; esta so pega o
-// caso em que a pessoa moveu o foco e saiu antes de completar o repouso.
-// Nada a gravar (#95): a posicao na home vive so enquanto o app esta aberto.
+// Safety net, not the main trigger. On a TV the app rarely exits through here:
+// the remote's Home key kills the process and this path doesn't run. That is
+// why the real saving was the rest-time one, in home_atualizar; this only
+// catches the case in which the person moved focus and left before completing
+// the rest. Nothing to save (#95): the position on the home lives only while
+// the app is open.
 void home_encerrar(void) { }
 void home_registrar_retorno(int indice, double posSeg, double durSeg) {
   int novo = -1;
@@ -4062,18 +4134,18 @@ int home_item_focado(HomeItem *out) {
 }
 
 int home_n_artes(void) { return nBd; }
-// Quando ha catalogo, a arte vem dele (na ordem certa, casada com o titulo);
-// sem catalogo, cai na varredura da pasta.
+// When there is a catalog, the art comes from it (in the right order, matched
+// to the title); without a catalog, it falls back to scanning the folder.
 const char *home_backdrop(int i) {
   const CatItem *c = cat_item_exato(i);
   return c && c->backdrop[0] ? c->backdrop : NULL;
 }
 const char *home_arte(int i) { return (nBd && i >= 0 && i < nBd) ? bd[i] : NULL; }
 
-// Consome o pedido de abrir: quem le, zera. Assim o OK vale uma vez so, mesmo
-// que o quadro demore.
+// Consumes the open request: whoever reads it, zeroes it. That way OK counts
+// only once, even if the frame takes long.
 int home_pediu_abrir(void) { int v = pedidoAbrir; pedidoAbrir = 0; return v; }
 int home_pediu_tocar(void) { int v = pedidoTocar; pedidoTocar = 0; return v; }
 
-// Consome o pedido de abrir o menu lateral: quem le, zera.
+// Consumes the request to open the side menu: whoever reads it, zeroes it.
 int home_pediu_menu(void) { int v = pedidoMenu; pedidoMenu = 0; return v; }

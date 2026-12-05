@@ -1,13 +1,13 @@
-// LISTAS: leitura das respostas, o que fica gravado e o que chega na Home.
+// LISTS: reading the responses, what gets saved and what reaches the Home.
 //
-// ONDE ESTE TESTE ESCREVE, e por que isso e a PRIMEIRA coisa que ele confere.
-// Um teste deste repositorio ja sobrescreveu os dados reais do dono. Aqui o
-// script exporta NUVIO_DADOS para uma pasta temporaria e este programa RECUSA
-// rodar se dados_dir() nao for exatamente ela — sem a guarda, um dados.c que
-// mudasse a ordem dos candidatos levaria as gravacoes de volta para ~/.
+// WHERE THIS TEST WRITES, and why that is the FIRST thing it checks.
+// A test in this repository once overwrote the owner's real data. Here the
+// script exports NUVIO_DADOS to a temporary folder and this program REFUSES to
+// run if dados_dir() is not exactly it — without the guard, a dados.c that
+// changed the order of the candidates would take the writes back to ~/.
 //
-// SEM REDE. Tudo o que envolve HTTP entra por arquivo de tests/fixtures: o que
-// esta sob teste e a LEITURA das respostas e o efeito delas, nao o curl.
+// NO NETWORK. Everything involving HTTP comes in through a file in tests/fixtures: what
+// is under test is the READING of the responses and their effect, not curl.
 #include "listas.h"
 #include "colecoes.h"
 #include "dados.h"
@@ -48,9 +48,9 @@ static void testeTraktMinhas(void) {
   a = lst_lista(0); b = lst_lista(1);
   CONFERE(a && !strcmp(a->titulo, "Clássicos do terror"), "titulo da primeira");
   CONFERE(a && a->traktId == 1049904, "id 1049904 (veio %ld)", a ? a->traktId : -1);
-  // O OBJETO `user` TAMBEM TEM `ids`. Se a leitura casasse a primeira ocorrencia
-  // do nome no texto, uma resposta com `user` antes de `ids` devolveria o slug
-  // do dono como id da lista — e a lista abriria vazia, sem erro nenhum.
+  // THE `user` OBJECT ALSO HAS `ids`. If the reading matched the first occurrence of the
+  // name in the text, a response with `user` before `ids` would return the owner's
+  // slug as the list's id — and the list would open empty, with no error at all.
   CONFERE(a && !strcmp(a->autor, "usuario-de-teste"), "autor da raiz, nao do ids aninhado");
   CONFERE(a && a->itens == 42, "item_count 42 (veio %d)", a ? a->itens : -1);
   CONFERE(a && a->curtidas == 3, "likes 3 (veio %d)", a ? a->curtidas : -1);
@@ -63,9 +63,9 @@ static void testeTraktBusca(void) {
   int n = lst_ler_trakt(j, 1);
   const LstLista *a;
   printf("\n[2] /search/list (envelope)\n");
-  // O terceiro elemento e um resultado de FILME. A busca do Trakt devolve tipos
-  // misturados quando o chamador nao filtra, e um filme virando "lista" seria
-  // um cartao que nao abre nada.
+  // The third element is a MOVIE result. Trakt's search returns mixed types
+  // when the caller does not filter, and a movie becoming a "list" would be
+  // a card that opens nothing.
   CONFERE(n == 2, "duas listas, o resultado de filme fora (veio %d)", n);
   a = lst_lista(0);
   CONFERE(a && !strcmp(a->titulo, "A24 — tudo"), "titulo de dentro do envelope");
@@ -80,8 +80,8 @@ static void testeSimkl(void) {
   CatItem v[16];
   int n = lst_ler_simkl_itens(j, 0, v, 16);
   printf("\n[3] /sync/all-items/movies/plantowatch\n");
-  // Sem imdb nao ha como pedir arte ao Cinemeta nem abrir o detalhe: o item
-  // seria um cartaz cinza que nao responde. Fica de fora.
+  // Without imdb there is no way to ask Cinemeta for art or open the detail: the item
+  // would be a gray poster that does not respond. It stays out.
   CONFERE(n == 2, "dois itens; o sem imdb fora (veio %d)", n);
   CONFERE(!strcmp(v[0].titulo, "Aftersun"), "titulo do primeiro");
   CONFERE(!strcmp(v[0].imdb, "tt19770238"), "imdb de dentro de ids (veio %s)", v[0].imdb);
@@ -115,9 +115,9 @@ static void testeFixarSobrevive(void) {
   CONFERE(lst_alternar_fixada(&l) == 1, "fixa e devolve 1");
   CONFERE(lst_fixada(&l), "fica fixada na mesma sessao");
 
-  // O REINICIO, do jeito que o app faz: o processo morre com o estado em
-  // memoria e a proxima sessao le do arquivo do perfil. lst_esquecer + lst_iniciar
-  // e exatamente esse par.
+  // THE RESTART, the way the app does it: the process dies with the state in
+  // memory and the next session reads from the profile's file. lst_esquecer + lst_iniciar
+  // is exactly that pair.
   lst_esquecer();
   lst_iniciar();
   CONFERE(lst_fixada(&l), "continua fixada depois do reinicio");
@@ -151,12 +151,12 @@ static void testeIsolamentoPerfil(void) {
             "o arquivo do perfil 1 e %s (veio %s)", esperado, lst_arquivo()); }
 }
 
-// ----------------------------------------------- 4. a Home recebe uma fileira
+// ----------------------------------------------- 4. the Home receives a row
 
-// O QUE A HOME DESENHA de um grupo de colecao: ela varre col_folder(i), agrupa
-// por `group` e monta uma fileira com a chave col_chave_grupo(group) (ver o
-// bloco `if (col_n())` em home.c). Entao "a Home teria uma fileira" e
-// exatamente: existe pasta com este grupo, com fonte utilizavel.
+// WHAT THE HOME DRAWS from a collection group: it sweeps col_folder(i), groups
+// by `group` and builds a row with the key col_chave_grupo(group) (see the
+// `if (col_n())` block in home.c). So "the Home would have a row" is
+// exactly: there is a folder with this group, with a usable source.
 static int pastaDaLista(long id, ColFolder *saida) {
   char alvo[96];
   int i;
@@ -181,9 +181,9 @@ static void testeAdicionarNaHome(void) {
   CONFERE(lst_alternar_home(&l) == 1, "a acao devolve 1 (ligada)");
   CONFERE(pastaDaLista(1049904, &f), "a pasta existe em col_folder()");
   CONFERE(f.nSources == 1, "com uma fonte (veio %d)", f.nSources);
-  // REUSO, e nao mecanismo novo: e o MESMO ColSource que colecoes.c monta para
-  // provider "trakt" do editor do site, e o mesmo que desc_vertudo_fonte busca
-  // em /lists/<id>/items.
+  // REUSE, and not a new mechanism: it is the SAME ColSource that colecoes.c builds for
+  // the site editor's "trakt" provider, and the same one that desc_vertudo_fonte fetches
+  // at /lists/<id>/items.
   CONFERE(!strcmp(f.sources[0].prov, "trakt"), "provedor trakt (veio %s)", f.sources[0].prov);
   CONFERE(f.sources[0].traktLista == 1049904, "id da lista na fonte (veio %ld)",
           f.sources[0].traktLista);
@@ -192,9 +192,9 @@ static void testeAdicionarNaHome(void) {
   CONFERE(!strncmp(chave, "collection_", 11),
           "a chave de fileira e de colecao: %s", chave);
 
-  // O SYNC DA CONTA NAO PODE APAGAR A FILEIRA. col_definir_json reconstroi
-  // folders[] do zero a cada pull; sem a reinjecao de col_extra_definir a
-  // fileira sumiria sozinha alguns segundos depois do arranque.
+  // THE ACCOUNT SYNC MUST NOT ERASE THE ROW. col_definir_json rebuilds
+  // folders[] from scratch on every pull; without the reinjection of col_extra_definir the
+  // row would vanish by itself a few seconds after startup.
   { const char *json =
       "[{\"id\":\"c1\",\"title\":\"A24\",\"folders\":[{\"id\":\"f1\",\"title\":\"Dramas\","
       "\"sources\":[{\"provider\":\"addon\",\"addonBaseUrl\":\"https://x.tv\","
@@ -206,8 +206,8 @@ static void testeAdicionarNaHome(void) {
   CONFERE(lst_alternar_home(&l) == 0, "desligar devolve 0");
   CONFERE(!pastaDaLista(1049904, NULL), "e a pasta sai de col_folder()");
 
-  // Desfixar tambem tira da Home: uma fileira que nenhuma tela sabe desligar
-  // seria um beco sem saida.
+  // Unpinning also removes it from the Home: a row that no screen knows how to turn off
+  // would be a dead end.
   lst_alternar_home(&l);
   CONFERE(pastaDaLista(1049904, NULL), "religada");
   lst_alternar_fixada(&l);
@@ -226,8 +226,8 @@ static void testeLogout(void) {
   lst_alternar_fixada(&l);
   lst_alternar_home(&l);
   CONFERE(lst_fixada(&l) && pastaDaLista(1049904, NULL), "fixada e na Home");
-  // O LOGOUT chama isto (ver a nota em listas.h sobre a linha que falta em
-  // ajustes.c). O teste chama a funcao direto porque e ela que esta sob teste.
+  // LOGOUT calls this (see the note in listas.h about the missing line in
+  // ajustes.c). The test calls the function directly because it is what is under test.
   lst_esquecer_conta();
   CONFERE(!pastaDaLista(1049904, NULL), "a pasta sai da Home no logout");
   lst_iniciar();

@@ -1,11 +1,11 @@
-// Aviso de atualizacao: comparacao de versao, leitura do JSON do GitHub e
-// limpeza das notas — e uma captura do cartao para ser OLHADA.
+// Update notice: version comparison, reading the GitHub JSON and
+// cleaning the notes — and a capture of the card to be LOOKED AT.
 //
-//   bash tests/atualizacao.sh            # so as conferencias
-//   bash tests/atualizacao.sh /tmp/x.bmp # e a captura
+//   bash tests/atualizacao.sh            # only the checks
+//   bash tests/atualizacao.sh /tmp/x.bmp # and the capture
 //
-// Inclui o .c de proposito: as funcoes de parse sao estaticas, e expo-las so
-// para o teste seria API a mais. O .sh compila tudo MENOS src/atualizacao.c.
+// Includes the .c on purpose: the parse functions are static, and exposing them only
+// for the test would be extra API. The .sh compiles everything EXCEPT src/atualizacao.c.
 #define NV_VERSAO "1.0.53"
 #include "../src/atualizacao.c"
 #include "tex_cache.h"
@@ -47,14 +47,14 @@ int main(int argc, char **argv) {
       CONFERE(strstr(notas, "**") == NULL, "sem negrito markdown");
       CONFERE(strstr(notas, "Notes") == NULL, "secao Notes cortada");
       CONFERE(strstr(notas, ".wgt") == NULL, "rodape de instalacao cortado");
-      // O ANEXO CERTO ENTRE DOIS. A release leva .wgt E .ipk, e o .wgt vem
-      // PRIMEIRO no JSON — que e exatamente o caso em que procurar a primeira
-      // ocorrencia da chave (o que textoJson faz) baixaria o pacote do Samsung
-      // para instalar numa LG. Quem decide e o sufixo.
-      // A fixture e uma release REAL (v1.0.52), de quando so havia UM .ipk.
-      // Por isso o resultado depende da variante: a build normal acha o anexo
-      // dela; a de cache grande NAO acha, e nao achar e o comportamento certo
-      // — release sem o anexo da variante nao deve instalar nada.
+      // THE RIGHT ASSET AMONG TWO. The release carries .wgt AND .ipk, and the .wgt comes
+      // FIRST in the JSON — which is exactly the case where looking for the first
+      // occurrence of the key (what textoJson does) would download the Samsung package
+      // to install on an LG. The suffix decides.
+      // The fixture is a REAL release (v1.0.52), from when there was only ONE .ipk.
+      // That is why the result depends on the variant: the normal build finds its
+      // asset; the big-cache one does NOT find it, and not finding it is the right behavior
+      // — a release without the variant's asset must not install anything.
       { char url[512], hash[80];
         int achou = acharIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFIXO);
 #ifdef NV_TEX_MB_FIXO
@@ -70,9 +70,9 @@ int main(int argc, char **argv) {
       free(j);
     } }
 
-  // As notas publicadas são o texto que a TV realmente exibirá. Conferir a
-  // release atual aqui evita subir um corpo vazio, cortado ou com seções
-  // corrompidas pelo parser do cartão.
+  // The published notes are the text the TV will actually display. Checking the
+  // current release here avoids shipping an empty body, a truncated one or one with sections
+  // corrupted by the card's parser.
   { char body[8192] = "";
     char url[512] = "", hash[80] = "", tag[48] = "";
     char *j = lerArquivo("lab-catalog/releases/latest.json");
@@ -92,8 +92,8 @@ int main(int argc, char **argv) {
       free(j);
     } }
 
-  // Sem anexo nenhum nao ha o que instalar, e isso NAO e erro: release de
-  // codigo-fonte apenas, ou alvo que nao instala.
+  // With no asset at all there is nothing to install, and that is NOT an error: a
+  // source-code-only release, or a target that does not install.
   { char url[64], hash[80];
     CONFERE(!acharIpk("{\"assets\":[]}", url, sizeof url, hash, sizeof hash, AT_SUFIXO),
             "sem anexo devolve 0");
@@ -101,9 +101,9 @@ int main(int argc, char **argv) {
     CONFERE(!acharIpk("{\"assets\":[{\"browser_download_url\":\"https://x/y.wgt\"}]}",
                       url, sizeof url, hash, sizeof hash, AT_SUFIXO), "so .wgt tambem devolve 0"); }
 
-  // O DIGEST DO ANEXO CERTO. Sem ele o instalador do Homebrew Channel recusa
-  // com "Invalid file checksum", e o digest do .wgt (que vem ANTES no JSON)
-  // seria o erro facil de cometer.
+  // THE RIGHT ASSET'S DIGEST. Without it the Homebrew Channel installer refuses
+  // with "Invalid file checksum", and the .wgt's digest (which comes BEFORE in the JSON)
+  // would be the easy mistake to make.
   { char url[128], hash[80];
     const char *j =
       "{\"assets\":["
@@ -119,13 +119,13 @@ int main(int argc, char **argv) {
 #endif
   }
 
-  // A VARIANTE CERTA ENTRE OS TRES ANEXOS, NA ORDEM REAL DO GITHUB.
+  // THE RIGHT VARIANT AMONG THE THREE ASSETS, IN GITHUB'S REAL ORDER.
   //
-  // Este caso e o defeito de 18/09: acharIpk devolvia o primeiro ".ipk", e o
-  // GitHub ordena os anexos alfabeticamente, onde "_arm-highcache.ipk" vem
-  // ANTES de "_arm.ipk" porque '-' e menor que '.'. Toda LG que apertasse
-  // "Atualizar agora" trocava para a build de cache grande sem saber — o id do
-  // pacote e a versao sao iguais nos dois, entao nada denunciava a troca.
+  // This case is the defect of 18/09: acharIpk returned the first ".ipk", and
+  // GitHub orders assets alphabetically, where "_arm-highcache.ipk" comes
+  // BEFORE "_arm.ipk" because '-' is less than '.'. Every LG that pressed
+  // "Atualizar agora" switched to the big-cache build without knowing — the package id
+  // and the version are the same in both, so nothing gave the swap away.
   { char url[160], hash[80];
     const char *j =
       "{\"assets\":["
@@ -142,9 +142,9 @@ int main(int argc, char **argv) {
 #endif
   }
 
-  // OS NOMES DAS RELEASES 1.3.1/1.3.2 ("NuvioTV-1.3.2-webos.ipk"): a LG normal
-  // ficou duas versoes sem botao porque "-webos.ipk" nao termina em "_arm.ipk".
-  // Agora os dois nomes valem, e a normal continua sem pegar a highcache.
+  // THE NAMES OF RELEASES 1.3.1/1.3.2 ("NuvioTV-1.3.2-webos.ipk"): the normal LG
+  // went two versions without a button because "-webos.ipk" does not end in "_arm.ipk".
+  // Now both names are valid, and the normal one still does not pick the highcache.
   { char url[160], hash[80];
     const char *j =
       "{\"assets\":["
@@ -159,8 +159,8 @@ int main(int argc, char **argv) {
 #endif
   }
 
-  // RELEASE SEM O ANEXO DESTA VARIANTE: nao instala, e isso e o certo. Trocar
-  // de variante calada e o defeito; mandar para a pagina e a saida honesta.
+  // RELEASE WITHOUT THIS VARIANT'S ASSET: it does not install, and that is right. Switching
+  // variant silently is the defect; sending to the page is the honest way out.
   { char url[160], hash[80];
     const char *so_outra =
 #ifdef NV_TEX_MB_FIXO

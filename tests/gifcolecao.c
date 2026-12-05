@@ -1,22 +1,22 @@
-// O GIF DO CARTAZ DE COLECAO (#141): de onde sai e por que nao anima.
+// THE COLLECTION POSTER GIF (#141): where it comes from and why it does not animate.
 //
-// O relato: Netflix anima, Apple TV / Paramount+ / Prime Video / Crunchyroll
-// nao, e o log nao dizia nada sobre os parados. Ver src/gifcolecao.h.
+// The report: Netflix animates, Apple TV / Paramount+ / Prime Video / Crunchyroll
+// do not, and the log said nothing about the still ones. See src/gifcolecao.h.
 //
-// O QUE ESTE TESTE PROVA:
-//   1. CAPA GIF SEM focusGifUrl anima pela capa — decidido pelos BYTES (GIF8),
-//      nao pela URL; capa WebP/JPEG nao vira fonte; capa que ainda nao chegou
-//      e "ainda nao se sabe", nao "nao e GIF"; focusGif, quando ha, ganha;
-//   2. um "GIF" que chegou em outro formato (WebP com nome giphy.gif) e dito
-//      COM A MAGICA no log; GIF de um quadro e dito como tal; GIF animado de
-//      verdade passa;
-//   3. URL com query (a do giphy traz cid de sessao) sai saneada: host +
-//      ultimo trecho, sem query, fragmento nem usuario:senha;
-//   4. TROCAR O FOCO entre duas pastas com GIF zera a pergunta ao arquivo e o
-//      relogio do atraso — e voltar para a primeira tambem; a mesma pasta
-//      ganhando fonte (a capa chegou e era GIF) conta como troca;
-//   5. o registro e UMA linha por cartaz por sessao: provisorio pode ser
-//      seguido de um definitivo, definitivo cala o cartaz.
+// WHAT THIS TEST PROVES:
+//   1. A GIF COVER WITHOUT focusGifUrl animates from the cover — decided by the BYTES (GIF8),
+//      not by the URL; a WebP/JPEG cover does not become a source; a cover that has not
+//      arrived yet is "not known yet", not "not a GIF"; focusGif, when there is one, wins;
+//   2. a "GIF" that arrived in another format (WebP named giphy.gif) is reported
+//      WITH THE MAGIC in the log; a one-frame GIF is reported as such; a really
+//      animated GIF passes;
+//   3. a URL with a query (giphy's carries a session cid) comes out sanitized: host +
+//      last segment, without query, fragment or user:password;
+//   4. CHANGING THE FOCUS between two folders with GIFs resets the question to the file and the
+//      delay clock — and so does going back to the first; the same folder
+//      gaining a source (the cover arrived and was a GIF) counts as a change;
+//   5. the log is ONE line per poster per session: a provisional one can be
+//      followed by a definitive one, a definitive one silences the poster.
 //
 //   bash tests/gifcolecao.sh
 #include "../src/gifcolecao.h"
@@ -40,7 +40,7 @@ static void gravar(const unsigned char *b, size_t n) {
   fclose(f);
 }
 
-// GIF de 1x1 com `quadros` quadros (paleta global de 2 cores, LZW minimo 2).
+// 1x1 GIF with `quadros` frames (global palette of 2 colors, minimum LZW 2).
 static size_t montarGif(unsigned char *b, int quadros) {
   static const unsigned char cab[] = {
     'G','I','F','8','9','a', 1,0, 1,0, 0x80, 0, 0,  0,0,0, 255,255,255 };
@@ -55,7 +55,7 @@ static size_t montarGif(unsigned char *b, int quadros) {
   return n;
 }
 
-// stdout para um arquivo, e de volta, para conferir a linha do registro.
+// stdout to a file, and back, to check the log line.
 static int salvo = -1;
 static void capturar(void) {
   fflush(stdout);
@@ -77,22 +77,22 @@ static void fonte(void) {
   const char *capa = "https://media4.giphy.com/media/abc/giphy.gif?cid=1&ep=v1_gifs_search&rid=giphy.gif&ct=g";
   const char *capaPng = "https://cdn.exemplo/covers/apple.png";
   int daCapa = -1;
-  // Sem focusGif e capa GIF: anima pela capa.
+  // Without focusGif and a GIF cover: animates from the cover.
   assert(gifcol_fonte("", capa, GIF8, &daCapa) == capa && daCapa == 1);
   assert(gifcol_fonte(NULL, capa, GIF8, &daCapa) == capa && daCapa == 1);
-  // A mesma URL .gif entregando WebP ou JPEG nao e fonte.
+  // The same .gif URL delivering WebP or JPEG is not a source.
   assert(!gifcol_fonte("", capa, WEBP, &daCapa) && daCapa == 0);
   assert(!gifcol_fonte("", capa, JPEG, &daCapa));
   assert(gifcol_sem_fonte(capa, WEBP) == GC_SEM_GIF);
-  // Capa que ainda nao chegou: nao se sabe — provisorio.
+  // Cover that has not arrived yet: not known — provisional.
   assert(!gifcol_fonte("", capa, NULL, &daCapa));
   assert(gifcol_sem_fonte(capa, NULL) == GC_CAPA_AINDA);
-  // Capa do pacote (caminho local) nunca tera magica: e "sem GIF", nao espera.
+  // Package cover (local path) will never have a magic: it is "no GIF", it does not wait.
   assert(gifcol_sem_fonte("colecoes/apple/cover.jpg", NULL) == GC_SEM_GIF);
   assert(gifcol_sem_fonte("", NULL) == GC_SEM_GIF);
-  // PNG com magica GIF8 anima (a URL nao manda; os bytes mandam).
+  // PNG with GIF8 magic animates (the URL does not decide; the bytes do).
   assert(gifcol_fonte("", capaPng, GIF8, &daCapa) == capaPng && daCapa == 1);
-  // focusGif ganha da capa, mesmo capa GIF.
+  // focusGif beats the cover, even a GIF cover.
   assert(!strcmp(gifcol_fonte("https://x/foco.gif", capa, GIF8, &daCapa), "https://x/foco.gif") && daCapa == 0);
   printf("ok  capa GIF sem focusGifUrl anima pela capa, decidido pelos bytes\n");
 }
@@ -104,17 +104,17 @@ static void arquivo(void) {
   n = montarGif(b, 3); gravar(b, n);
   assert(gif_animado(ARQ) == 1);
   assert(gifcol_motivo_arquivo(ARQ, gif_animado(ARQ), m) == GC_ANIMA);
-  // Um quadro so.
+  // One frame only.
   n = montarGif(b, 1); gravar(b, n);
   assert(gif_animado(ARQ) == 0);
   assert(gifcol_motivo_arquivo(ARQ, 0, m) == GC_UM_QUADRO && !memcmp(m, "GIF8", 4));
-  // "giphy.gif" que chegou WebP: a magica sai no motivo.
+  // "giphy.gif" that arrived as WebP: the magic goes in the reason.
   { static const unsigned char webp[] = { 'R','I','F','F', 40,0,0,0, 'W','E','B','P',
                                          'V','P','8',' ', 0,0,0,0, 0,0,0,0 };
     gravar(webp, sizeof webp); }
   assert(gif_animado(ARQ) == 0);
   assert(gifcol_motivo_arquivo(ARQ, 0, m) == GC_FORMATO && !memcmp(m, "RIFF", 4));
-  // Arquivo que nao existe: formato 00000000, nao "um quadro".
+  // A file that does not exist: format 00000000, not "one frame".
   unlink(ARQ);
   assert(gifcol_motivo_arquivo(ARQ, 0, m) == GC_FORMATO && !m[0] && !m[3]);
   // gif_recusou fora do Tizen: nunca.
@@ -145,17 +145,17 @@ static void trocaDeFoco(void) {
   const char *gifA = "https://a/netflix.gif", *gifB = "https://b/appletv.gif";
   gifcol_foco_iniciar(&e);
   assert(e.ultimo == -1 && e.anima == -1);
-  // Foco em A: troca; mesma pasta no quadro seguinte: nao.
+  // Focus on A: a change; same folder on the next frame: not.
   assert(gifcol_focar(&e, 1, gifA, 1000) == 1 && e.desde == 1000);
   e.anima = 1;
   assert(gifcol_focar(&e, 1, gifA, 1016) == 0 && e.anima == 1 && e.desde == 1000);
-  // Para B: a resposta de A NAO pode valer para B.
+  // To B: A's answer must NOT hold for B.
   assert(gifcol_focar(&e, 2, gifB, 2000) == 1);
   assert(e.anima == -1 && e.desde == 2000 && !strcmp(e.fonte, gifB));
   e.anima = 0; e.motivoArq = GC_UM_QUADRO;
-  // E de volta para A: pergunta de novo, e o motivo de B nao fica.
+  // And back to A: asks again, and B's reason does not stay.
   assert(gifcol_focar(&e, 1, gifA, 3000) == 1 && e.anima == -1 && e.motivoArq == GC_ANIMA);
-  // A mesma pasta ganhando fonte (a capa chegou e era GIF): e troca.
+  // The same folder gaining a source (the cover arrived and was a GIF): it is a change.
   assert(gifcol_focar(&e, 3, NULL, 4000) == 1);
   assert(gifcol_focar(&e, 3, NULL, 4016) == 0);
   assert(gifcol_focar(&e, 3, "https://c/capa.gif", 4500) == 1 && e.desde == 4500);
@@ -167,16 +167,16 @@ static void registro(void) {
   const char *url = "https://media4.giphy.com/media/abc/giphy.gif?cid=segredo123&ct=g";
   gifcol_registros_zerar();
   capturar();
-  // Definitivo com magica: uma linha, saneada, com a magica.
+  // Definitive with magic: one line, sanitized, with the magic.
   assert(gifcol_registrar("c1|apple", "Apple TV", GC_FORMATO, url, 0, WEBP) == 1);
   assert(gifcol_registrar("c1|apple", "Apple TV", GC_FORMATO, url, 0, WEBP) == 0);
   assert(gifcol_registrar("c1|apple", "Apple TV", GC_ARQ_AINDA, url, 0, NULL) == 0);
-  // Provisorio, e depois UM definitivo.
+  // Provisional, and then ONE definitive.
   assert(gifcol_registrar("c1|prime", "Prime Video", GC_CAPA_AINDA, url, 1, NULL) == 1);
   assert(gifcol_registrar("c1|prime", "Prime Video", GC_CAPA_AINDA, url, 1, NULL) == 0);
   assert(gifcol_registrar("c1|prime", "Prime Video", GC_SEM_GIF, url, 1, NULL) == 1);
   assert(gifcol_registrar("c1|prime", "Prime Video", GC_SEM_GIF, url, 1, NULL) == 0);
-  // Anima nao e motivo.
+  // Animating is not a reason.
   assert(gifcol_registrar("c1|netflix", "Netflix", GC_ANIMA, url, 0, NULL) == 0);
   assert(gifcol_registrar("c1|netflix", "Netflix", GC_APARELHO, url, 0, NULL) == 1);
   txt = soltar();

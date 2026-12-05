@@ -1,18 +1,19 @@
-// --pre-js do teste da fila do decodificador (tests/decodefila-tizen.sh).
+// --pre-js of the decoder queue test (tests/decodefila-tizen.sh).
 //
-// O Node nao tem createImageBitmap nem OffscreenCanvas, mas tem o que importa
-// para a PONTE: SharedArrayBuffer, Atomics num worker_thread e pthreads do
-// Emscripten de verdade. Este arquivo troca so o CODEC: o `Worker` pedido por
-// src/webp.c com o nome 'decodificador.js' vira um worker_thread que roda o
-// tools/decodificador.js REAL, com um createImageBitmap falso. A imagem falsa
-// e um PNG de verdade ate o IHDR (webp.c le o tamanho dali) seguido de um
-// registro "FAKE" com cor e atraso em ms. Cada pedido do teste tem uma cor
-// unica: pixel trocado entre pedidos aparece como cor errada, e bloco nunca
-// escrito aparece como a cor-isca que o teste deixa na memoria liberada.
+// Node has no createImageBitmap or OffscreenCanvas, but it has what matters for
+// the BRIDGE: SharedArrayBuffer, Atomics in a worker_thread and real Emscripten
+// pthreads. This file swaps only the CODEC: the `Worker` requested by
+// src/webp.c with the name 'decodificador.js' becomes a worker_thread that runs
+// the REAL tools/decodificador.js, with a fake createImageBitmap. The fake image
+// is a real PNG up to the IHDR (webp.c reads the size from there) followed by a
+// "FAKE" record with color and delay in ms. Each of the test's requests has a
+// unique color: a pixel swapped between requests shows up as a wrong color, and
+// a block never written shows up as the decoy color the test leaves in freed
+// memory.
 //
-// NV_SHIM_MORTO=1: o Worker "morre" (onerror) 30 ms depois de subir e nunca
-// responde; o fio principal ganha o mesmo codec falso, e o teste exercita o
-// reencaminhamento de src/webp.c para o caminho antigo.
+// NV_SHIM_MORTO=1: the Worker "dies" (onerror) 30 ms after coming up and never
+// answers; the main thread gets the same fake codec, and the test exercises
+// src/webp.c's rerouting to the old path.
 (function () {
   var wt = require('node:worker_threads');
   if (!wt.isMainThread) return;           // pthreads do Emscripten: nada a fazer
@@ -65,16 +66,16 @@
     if (url === 'decodificador.js') return new Falso();
     return new Original(url, opts);
   };
-  // NV_SHIM_OCUPADO=<ms>: o FIO PRINCIPAL fica ocupado em blocos de <ms>, com
-  // 20 ms livres entre um e outro — o papel das tarefas longas de 1 a 31 s dos
-  // logs da Samsung 1.4.1. Pedido que depende do fio principal espera o bloco
-  // inteiro; o canal direto (src/webp.c, sentinela) nao deve nem perceber.
+  // NV_SHIM_OCUPADO=<ms>: the MAIN THREAD stays busy in blocks of <ms>, with 20 ms
+  // free between one and the next — the role of the 1 to 31 s long tasks in the
+  // Samsung 1.4.1 logs. A request that depends on the main thread waits for the
+  // whole block; the direct channel (src/webp.c, sentinel) shouldn't even notice.
   var ocupado = parseInt(process.env.NV_SHIM_OCUPADO || '0', 10);
   if (ocupado > 0) {
     var tOcup = setInterval(function () { var t0 = Date.now(); while (Date.now() - t0 < ocupado) {} }, 20);
     tOcup.unref();
   }
-  // webp.c so escolhe o Worker quando o fio principal diz ter OffscreenCanvas.
+  // webp.c only picks the Worker when the main thread says it has OffscreenCanvas.
   (0, eval)(codec);
   if (morto) globalThis.document = { createElement: function () { return new globalThis.OffscreenCanvas(0, 0); } };
 })();

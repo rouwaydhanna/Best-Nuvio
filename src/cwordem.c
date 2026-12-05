@@ -13,8 +13,8 @@ int cwo_ordenar(const CwoItem *v, int n, int modo, long long agoraMs, int *perm)
   if (!v || !perm || n <= 0) return 0;
   for (i = 0; i < n; i++) perm[i] = i;
   if (modo != CWO_STREAMING && modo != CWO_SEPARAR) return n;
-  // Particao estavel: exibidos na ordem que chegaram (a do instante), futuros
-  // depois. n <= 36 (tres fontes de 12): um vetor na pilha basta.
+  // Stable partition: displayed ones in the order they came (the instant's), future ones
+  // after. n <= 36 (three sources of 12): a stack vector is enough.
   { int fut[64], nf = 0;
     if (n > 64) n = 64;
     for (i = 0; i < n; i++) {
@@ -22,7 +22,7 @@ int cwo_ordenar(const CwoItem *v, int n, int modo, long long agoraMs, int *perm)
       else perm[w++] = i;
     }
     principal = w;
-    // Insercao estavel pela estreia, a mais proxima primeiro.
+    // Stable insertion by premiere, the nearest first.
     for (i = 1; i < nf; i++) {
       int t = fut[i];
       for (k = i - 1; k >= 0 && v[fut[k]].estreiaMs > v[t].estreiaMs; k--) fut[k + 1] = fut[k];
@@ -46,10 +46,10 @@ void cwo_corte(int principal, int nFut, int max, int *nPrincipal, int *nFuturos)
   if (nFuturos) *nFuturos = mf;
 }
 
-// --- Datas de estreia --------------------------------------------------------
-// 96: a fileira tem ate 12 itens por fonte e o Trakt guarda ate 64 "a seguir"
-// (TK_ULT_MAX). Cheia, a mais velha e sobrescrita em roda — o que importa e a
-// rodada atual.
+// --- Premiere dates ----------------------------------------------------------
+// 96: the row has up to 12 items per source and Trakt keeps up to 64 "up next"
+// (TK_ULT_MAX). When full, the oldest is overwritten in a ring — what matters is the
+// current round.
 #define CWO_EST_MAX 96
 static struct { char id[40]; long long ms; } est[CWO_EST_MAX];
 static int nEst, proxEst;
@@ -130,9 +130,9 @@ int cwo_data_curta(long long estreiaMs, long long agoraMs, int ingles, int maius
   if (!dst || cap < 1) return 0;
   dst[0] = 0;
   if (estreiaMs == CWO_SEM_DATA) return 0;
-  // Pelo calendario UTC, como o `released` do Cinemeta (ver agenda.h, ponto
-  // 3): o fuso de uma TV nem sempre esta certo, e com ele a estreia andaria
-  // um dia de aparelho para aparelho.
+  // By the UTC calendar, like Cinemeta's `released` (see agenda.h, point
+  // 3): a TV's timezone is not always right, and with it the premiere would shift
+  // by a day from device to device.
   te = (time_t)(estreiaMs / 1000LL);
   ta = (time_t)(agoraMs / 1000LL);
   if (!gmtime_r(&te, &e) || !gmtime_r(&ta, &a)) return 0;
@@ -140,7 +140,7 @@ int cwo_data_curta(long long estreiaMs, long long agoraMs, int ingles, int maius
   snprintf(mes, sizeof mes, "%s", ingles ? EN[e.tm_mon] : PT[e.tm_mon]);
   if (maiusc)
     for (i = 0; mes[i]; i++) if (mes[i] >= 'a' && mes[i] <= 'z') mes[i] = (char)(mes[i] - 32);
-  // O ano so quando nao e o corrente, como as datas curtas de noticias.c.
+  // The year only when it is not the current one, like noticias.c's short dates.
   if (e.tm_year != a.tm_year) {
     if (ingles) snprintf(dst, cap, "%s %d, %d", mes, e.tm_mday, e.tm_year + 1900);
     else        snprintf(dst, cap, "%d %s %d", e.tm_mday, mes, e.tm_year + 1900);

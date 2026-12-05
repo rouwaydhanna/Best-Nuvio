@@ -1,20 +1,20 @@
-// #37: canal (FrostView, tipo Stremio "channel") clicava e abria OUTRO canal,
-// com "source error" na sequencia. A causa mora em mesmoTitulo() (catalogo.c):
-// ela compara ids so ATE O PRIMEIRO ':', regra pensada para "tt1234567:2:1"
-// (temporada:episodio). Id de canal e "cs:channel:<hash>" — o ':' cai logo
-// depois do prefixo de DUAS letras, entao TODO canal truncava para "cs" e
-// cat_indice_por_imdb() devolvia sempre o PRIMEIRO canal do catalogo,
-// nao importa qual foi clicado.
+// #37: a channel (FrostView, Stremio type "channel") was clicked and opened ANOTHER channel,
+// with "source error" right after. The cause lives in mesmoTitulo() (catalogo.c):
+// it compares ids only UP TO THE FIRST ':', a rule designed for "tt1234567:2:1"
+// (season:episode). A channel id is "cs:channel:<hash>" — the ':' falls right
+// after the TWO-letter prefix, so EVERY channel truncated to "cs" and
+// cat_indice_por_imdb() always returned the catalog's FIRST channel,
+// no matter which was clicked.
 //
-// Este teste prova as duas pontas exigidas pelo relato:
-//   (a) dois canais com ids DISTINTOS, sem prefixo "tt" (logo sem a regra de
-//       temporada:episodio), NAO colidem em cat_indice_por_imdb — cada um
-//       acha o SEU proprio indice.
-//   (b) o comportamento de id de IMDb com sufixo temporada:episodio, que a
-//       funcao existe para servir, continua intacto.
+// This test proves the two ends demanded by the report:
+//   (a) two channels with DISTINCT ids, with no "tt" prefix (hence without the
+//       season:episode rule), do NOT collide in cat_indice_por_imdb — each
+//       finds ITS own index.
+//   (b) the behavior of an IMDb id with a season:episode suffix, which the
+//       function exists to serve, remains intact.
 //
-// So src/catalogo.c e linkado, com dubles para o resto — mesma razao de
-// tests/catcache.c e tests/catordem.c: cache e progresso nao interessam aqui.
+// Only src/catalogo.c is linked, with doubles for the rest — same reason as
+// tests/catcache.c and tests/catordem.c: cache and progress do not matter here.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,8 +24,8 @@
 int ajustes_idioma_ingles(void) { return 0; }
 const char *i18n(const char *s) { return s; }
 const char *dados_dir(void)     { return "/tmp"; }
-// tendencia.c (puxado por catalogo.c) grava o historico de ordem: aqui nao ha
-// disco nem historico — os dubles dizem "sem pasta" e "nada gravado".
+// tendencia.c (pulled in by catalogo.c) records the order history: here there is no
+// disk or history — the doubles say "no folder" and "nothing recorded".
 char *dados_caminho(char *dst, unsigned tam, const char *nome) { (void)dst; (void)tam; (void)nome; return 0; }
 int   dados_gravar_leve(const char *nome, const char *conteudo) { (void)nome; (void)conteudo; return 0; }
 char *dados_ler(const char *nome) { (void)nome; return 0; }
@@ -60,15 +60,15 @@ static void semear(CatItem *itens, int n, const char *imdbs[]) {
 
 int main(void) {
   CatItem itens[4];
-  // Tres canais do MESMO addon FrostView: prefixo "cs:channel:" identico,
-  // hash distinto depois. E exatamente a forma medida no manifesto real.
-  // imdb[16] no catalogo (14 uteis + NUL): "cs:channel:" ja leva 11, sobra so
-  // 1 byte para diferenciar — o suficiente para provar a colisao, que e
-  // exatamente onde ela mordia.
-  // IDS REAIS DO FROSTVIEW, COMPRIDOS DE PROPOSITO. Com CatItem.imdb[16] os
-  // tres cortavam em "cs:channel:glob" e viravam o mesmo item — foi o "pula
-  // para outro canal" medido no Mac com a conta do dono (#37). Id curto aqui
-  // passaria sem cobrir o defeito.
+  // Three channels from the SAME FrostView addon: identical "cs:channel:" prefix,
+  // distinct hash afterward. It is exactly the shape measured in the real manifest.
+  // imdb[16] in the catalog (14 useful + NUL): "cs:channel:" already takes 11, leaving only
+  // 1 byte to differentiate — enough to prove the collision, which is
+  // exactly where it bit.
+  // REAL FROSTVIEW IDS, LONG ON PURPOSE. With CatItem.imdb[16] the
+  // three were cut at "cs:channel:glob" and became the same item — that was the "jump
+  // to another channel" measured on the Mac with the owner's account (#37). A short id here
+  // would pass without covering the defect.
   const char *canais[] = {
     "cs:channel:globo-tv-integracao-ituiutaba",
     "cs:channel:globo-tv-liberal-maraba",
@@ -85,8 +85,8 @@ int main(void) {
   confere("os tres indices sao DIFERENTES entre si",
           i0 != i1 && i1 != i2 && i0 != i2);
 
-  // A regra de temporada:episodio, que mesmoTitulo() existe para servir,
-  // continua funcionando para id de IMDb de verdade.
+  // The season:episode rule, which mesmoTitulo() exists to serve,
+  // keeps working for a real IMDb id.
   {
     CatItem series[2];
     const char *ids[] = { "tt1234567:2:1", "tt7654321:1:1" };
@@ -96,11 +96,11 @@ int main(void) {
             achado == 0);
   }
 
-  // SERIE COM ID QUE NAO E DO IMDB. O sufixo ":temporada:episodio" e o unico
-  // que este codigo cria, entao ele e o discriminador — nao o prefixo "tt".
-  // Com a regra presa ao "tt", "kitsu:12345:2:1" deixava de casar com o titulo
-  // "kitsu:12345"; com o corte cego no primeiro ':' ela casava com QUALQUER
-  // outro "kitsu:...", que e o mesmo defeito dos canais.
+  // SERIES WITH A NON-IMDB ID. The ":season:episode" suffix is the only one
+  // this code creates, so it is the discriminator — not the "tt" prefix.
+  // With the rule tied to "tt", "kitsu:12345:2:1" stopped matching the title
+  // "kitsu:12345"; with the blind cut at the first ':' it matched ANY
+  // other "kitsu:...", which is the same defect as the channels.
   {
     CatItem anime[2];
     const char *ids[] = { "kitsu:12345:2:1", "kitsu:99999:1:1" };

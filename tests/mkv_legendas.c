@@ -1,9 +1,9 @@
-// #92: casamento legenda da TV <-> TrackEntry num MKV de varias legendas, e
-// colheita do mkvass pela faixa certa. O MKV vem de tests/mkv_legendas.sh:
+// #92: matching the TV's subtitle <-> TrackEntry in an MKV with several subtitles, and
+// harvesting mkvass from the right track. The MKV comes from tests/mkv_legendas.sh:
 //   TrackNumber 1 video, 2 audio, 3 ASS "Faixa A" (eng), 4 SRT "Faixa B" (por),
 //   5 ASS "Faixa C" (spa).
-// A LG lista essas legendas com trackNum 0, 1, 2 (MEDIDO na C9 num Erai-raws
-// de 8 legendas: 0..7 contra TrackNumber 3..10).
+// The LG lists these subtitles with trackNum 0, 1, 2 (MEASURED on the C9 on an Erai-raws
+// with 8 subtitles: 0..7 against TrackNumber 3..10).
 #include "../src/mkv.h"
 #include "../src/mkvass.h"
 #include "../src/legenda.h"
@@ -38,7 +38,7 @@ static void esperarFio(void) {
   long t0 = agoraMs();
   while (mkvass_ocupado() && agoraMs() - t0 < 20000) usleep(10 * 1000);
 }
-// Texto do cue vivo no instante do i-esimo evento (1 + i*2,5 s + 0,7 s).
+// Text of the cue alive at the instant of the i-th event (1 + i*2.5 s + 0.7 s).
 static int cueCom(int i, const char *pref) {
   LegendaCue v[LEGENDA_SIMULTANEAS]; int k, m;
   m = legenda_cues(1.7 + i * 2.5, 0, v, LEGENDA_SIMULTANEAS);
@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
     ok(idx[0] == 2 && idx[1] == 3 && idx[2] == 4, "0->TrackNumber 3, 1->4, 2->5");
     ok(!strcmp(fx[idx[0]].codec, "S_TEXT/ASS") && !strcmp(fx[idx[1]].codec, "S_TEXT/UTF8"),
        "a PRIMEIRA legenda leva o selo ASS (era a que ficava sem, o English do #92)"); }
-  { int tv[3] = { 2, 0, 1 };     // a TV lista fora de ordem: o ordinal vale, a posicao nao
+  { int tv[3] = { 2, 0, 1 };     // the TV lists out of order: the ordinal counts, the position does not
     modo = mkv_casar_legendas(fx, n, tv, 3, idx);
     ok(modo == MKV_CASA_ORDINAL && idx[0] == 4 && idx[1] == 2 && idx[2] == 3,
        "lista fora de ordem casa pelo valor, nao pela posicao"); }
@@ -75,7 +75,7 @@ int main(int argc, char **argv) {
     modo = mkv_casar_legendas(fx, n, tv, 3, idx);
     ok(modo == MKV_CASA_NUMERO && idx[0] == 2 && idx[2] == 4, "TrackNumber 3,4,5 ainda casa");
   }
-  { int tv[2] = { 0, 1 };        // a TV escondeu uma faixa: ordinal nao e confiavel
+  { int tv[2] = { 0, 1 };        // the TV hid a track: the ordinal is not reliable
     modo = mkv_casar_legendas(fx, n, tv, 2, idx);
     ok(modo == MKV_CASA_NADA && idx[0] == -1 && idx[1] == -1, "contagem diferente: nao casa nada");
   }
@@ -111,8 +111,8 @@ int main(int argc, char **argv) {
      "nenhuma fala das faixas ASS vizinhas");
   mkvass_parar(); esperarFio(); legenda_desligar();
 
-  // O CDN lento entrega primeiro as falas perto do playhead. Um seek ao fim
-  // nao pode desligar a TV antes de publicar os blocos daquela nova janela.
+  // The slow CDN delivers the lines near the playhead first. A seek to the end
+  // must not turn off the TV's before publishing the blocks of that new window.
   {
     char urlLenta[4096];
     const char *barra = strchr(argv[1] + strlen("http://"), '/');

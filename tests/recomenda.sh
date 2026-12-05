@@ -1,15 +1,15 @@
 #!/bin/bash
-# Recomendacoes entre amigos: parse, 304, cursor, cache em disco e selo.
+# Recommendations between friends: parse, 304, cursor, disk cache and badge.
 #
 #   bash tests/recomenda.sh
 #
-# Compila tudo MENOS src/recomenda.c, que o teste inclui — as funcoes de rede e
-# de parse sao estaticas (mesma receita de tests/atualizacao.sh).
+# Compiles everything EXCEPT src/recomenda.c, which the test includes — the
+# network and parse functions are static (same recipe as tests/atualizacao.sh).
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA, e o proprio teste se recusa a
-# rodar se dados_dir() nao for ela. O teste ESCREVE recomendacoes.txt; sem esta
-# linha ele escreveria dentro do ~/.nuvio de quem o executa, por cima das
-# recomendacoes, da lista de salvos e da sessao de verdade.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER, and the test itself refuses to run
+# if dados_dir() is not it. The test WRITES recomendacoes.txt; without this line
+# it would write inside the ~/.nuvio of whoever runs it, over the
+# recommendations, the saved list and the real session.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -34,8 +34,9 @@ compila() { # binario, defines extras
 compila /tmp/nuvio-recomenda
 /tmp/nuvio-recomenda
 
-# O MESMO TESTE COM O PACOTE SEM SERVICO. E a build que o dono publica hoje, e
-# o que ela tem de provar e a AUSENCIA: nenhuma requisicao, nenhuma lista,
-# nenhum selo. Um recurso "invisivel" que ainda abre conexao nao esta desligado.
+# THE SAME TEST WITH THE PACKAGE WITHOUT SERVICE. It is the build the owner
+# publishes today, and what it must prove is the ABSENCE: no request, no list,
+# no badge. An "invisible" feature that still opens a connection is not turned
+# off.
 compila /tmp/nuvio-recomenda-sem-url -DREC_TESTE_SEM_URL
 /tmp/nuvio-recomenda-sem-url

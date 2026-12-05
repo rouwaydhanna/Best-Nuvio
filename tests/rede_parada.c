@@ -43,8 +43,9 @@ int main(int argc, char **argv) {
   if (argc < 2) return 2;
   porta = atoi(argv[1]);
 
-  // D primeiro: rajada no mesmo fio abre UMA conexao (o /conexoes tambem vai
-  // por ela). Sem isto a correcao podia "resolver" desligando o reuso.
+  // D first: a burst on the same thread opens ONE connection (/conexoes also
+  // goes through it). Without this the fix could "solve" it by turning off
+  // reuse.
   antes = conexoes();
   for (i = 0; i < 5; i++) {
     char c[40];
@@ -56,10 +57,10 @@ int main(int argc, char **argv) {
   depois = conexoes();
   conferir(depois == antes, "D. rajada de 5 pedidos na mesma conexao", 0);
 
-  // A. Conexao reusada abandonada em silencio depois de ociosa. O servidor
-  // responde este pedido e congela a conexao; passado o limite de ociosidade
-  // (1 s no teste), o proximo pedido tem de ir por conexao NOVA. Antes da
-  // correcao ele ia pela congelada e esperava o prazo inteiro (curl 28).
+  // A. Reused connection silently abandoned after being idle. The server
+  // answers this request and freezes the connection; past the idle limit
+  // (1 s in the test), the next request must go over a NEW connection. Before
+  // the fix it went over the frozen one and waited the whole deadline (curl 28).
   r = pedir("/img/a.jpg?congelar=1", 5, &n, &ms);
   free(r);
   usleep(1500 * 1000);
@@ -68,16 +69,16 @@ int main(int argc, char **argv) {
            "A. reusada e abandonada apos ociosa: conexao nova, sem esperar o prazo", ms);
   free(r);
 
-  // B. Corpo parado no meio com a conexao aberta. Prazo de 8 s: o vigia de
-  // "sem progresso" corta em ~2,7 s e a segunda tentativa, em conexao nova,
-  // recebe o corpo inteiro. Antes: 8 s e NULL.
+  // B. Body stalled in the middle with the connection open. Deadline of 8 s: the
+  // "no progress" watchdog cuts at ~2.7 s and the second attempt, on a new
+  // connection, receives the whole body. Before: 8 s and NULL.
   r = pedir("/corte/b.jpg", 8, &n, &ms);
   conferir(r && n == 65536 && ms < 5000,
            "B. corpo parado no meio: corta cedo e repete em conexao nova", ms);
   free(r);
 
-  // C. Servidor fecha a ociosa COM FIN antes do limite: a libcurl percebe e
-  // abre outra sozinha, sem esperar nada.
+  // C. Server closes the idle one WITH FIN before the limit: libcurl notices
+  // and opens another by itself, without waiting for anything.
   r = pedir("/img/c.jpg?fechar=1", 5, &n, &ms);
   free(r);
   usleep(500 * 1000);
@@ -85,7 +86,7 @@ int main(int argc, char **argv) {
   conferir(r && n == 65536 && ms < 1000, "C. ociosa fechada com FIN: conexao nova na hora", ms);
   free(r);
 
-  // Corte pelo teto (curl 23 de proposito) nao e repetido: o que veio basta.
+  // Cut by the ceiling (curl 23 on purpose) is not repeated: what came is enough.
   rede_teto = 1000;
   r = pedir("/img/teto.jpg", 5, &n, &ms);
   rede_teto = 0;

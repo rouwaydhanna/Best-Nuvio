@@ -2,15 +2,15 @@
 #include "sessao.h"
 #include "nuvem.h"
 #include "dados.h"
-#include "fileiras.h"   /* fil_definir_perfil: a escolha de fileiras e por perfil */
-// fontepref_definir_perfil DECLARADA A MAO, e nao por #include: fontepref.h
-// puxa streams.h, que puxa SDL, e tests/perfilsel.sh compila perfis.c SOZINHO
-// (com js.c e jsw.c) exatamente para provar que a regra de perfil nao depende
-// de SDL nem de rede. Um include aqui quebraria esse teste sem que nada nesta
-// tela tivesse mudado. A fonte lembrada e por perfil pela mesma razao que as
-// fileiras sao — ver fontepref.h.
+#include "fileiras.h"   /* fil_definir_perfil: the row choice is per profile */
+// fontepref_definir_perfil DECLARED BY HAND, and not by #include: fontepref.h
+// pulls in streams.h, which pulls in SDL, and tests/perfilsel.sh compiles perfis.c ALONE
+// (with js.c and jsw.c) precisely to prove that the profile rule doesn't depend
+// on SDL or the network. An include here would break that test without anything on this
+// screen having changed. The remembered source is per profile for the same reason the
+// rows are — see fontepref.h.
 void fontepref_definir_perfil(int perfil);
-// Mesma razao (arteescolha.h nao puxa SDL, mas fica no mesmo molde).
+// Same reason (arteescolha.h doesn't pull in SDL, but it stays in the same mold).
 void arteesc_definir_perfil(int perfil);
 #include "js.h"
 #include "jsw.h"
@@ -27,21 +27,21 @@ static ContaPerfil lista[CONTA_PERFIL_MAX];
 static int n;
 static char dono[64];
 static int ativo = 1;
-// ESCOLHIDO E DE SESSAO, GRAVADO E DE DISCO — e a diferenca entre as duas e a
-// mudanca de comportamento inteira desta tela.
+// CHOSEN IS PER SESSION, SAVED IS ON DISK — and the difference between the two is the whole
+// behavior change of this screen.
 //
-// Antes so existia `escolhido`, e perfis_carregar_ativo() o ligava ao ler
-// perfil.txt: a tela aparecia UMA VEZ POR INSTALACAO e nunca mais. Numa TV de
-// sala isso significa que quem liga o aparelho herda em silencio o perfil de
-// quem o desligou — e como `p_profile_id` vai em quase toda RPC, o app passa a
-// ESCREVER progresso no perfil da outra pessoa sem nunca ter perguntado.
+// Before there was only `escolhido`, and perfis_carregar_ativo() turned it on when reading
+// perfil.txt: the screen appeared ONCE PER INSTALLATION and never again. On a
+// living-room TV that means whoever turns on the device silently inherits the profile of
+// whoever turned it off — and since `p_profile_id` goes in almost every RPC, the app starts
+// WRITING progress to the other person's profile without ever having asked.
 //
-// Agora `escolhido` zera a cada arranque (a pergunta vale uma vez por sessao) e
-// `gravado` guarda que existe uma resposta de ontem — que e o que permite ao
-// Voltar dispensar a tela sem escolher nada, e o que faz o cursor nascer no
-// perfil certo.
-static int escolhido;      // 1 depois que o usuario decidiu NESTA sessao
-static int gravado;        // 1 quando perfil.txt existia no arranque
+// Now `escolhido` is zeroed at every startup (the question holds once per session) and
+// `gravado` records that there is an answer from yesterday — which is what lets
+// Back dismiss the screen without choosing anything, and what makes the cursor be born on the
+// right profile.
+static int escolhido;      // 1 after the user decided IN THIS session
+static int gravado;        // 1 when perfil.txt existed at startup
 
 static void lerDono(void) {
   char *r;
@@ -49,9 +49,9 @@ static void lerDono(void) {
   if (dono[0]) return;
   r = sessao_rpc("get_sync_owner", "{}", &st);
   if (r && st >= 200 && st < 300) {
-    // MEDIDO: a resposta e uma string JSON CRUA — "441bf572-…" — e nao um
-    // objeto. js_texto nao serve aqui; o valor esta entre as aspas do corpo
-    // inteiro.
+    // MEASURED: the response is a RAW JSON string — "441bf572-…" — and not an
+    // object. js_texto doesn't work here; the value is between the quotes of the
+    // whole body.
     const char *a = strchr(r, '"');
     const char *b = a ? strchr(a + 1, '"') : NULL;
     if (a && b && b > a + 1 && (size_t)(b - a - 1) < sizeof dono) {
@@ -61,27 +61,27 @@ static void lerDono(void) {
   }
   free(r);
   if (!dono[0]) {
-    // Sem o dono, a leitura da tabela de addons nao tem por quem filtrar. Cair
-    // no `sub` do token e a aproximacao correta: numa conta que nao e
-    // compartilhada os dois sao a mesma coisa.
+    // Without the owner, reading the addons table has nothing to filter by. Falling back
+    // to the token's `sub` is the correct approximation: in an account that isn't
+    // shared the two are the same thing.
     snprintf(dono, sizeof dono, "%s", sessao_usuario());
     printf("[perfis] get_sync_owner nao respondeu; usando o sub do token\n");
   }
 }
 
-// --- CACHE EM DISCO DA LISTA -------------------------------------------------
+// --- DISK CACHE OF THE LIST --------------------------------------------------
 //
-// Uma linha por perfil, campos separados por TAB:
+// One line per profile, fields separated by TAB:
 //
 //   indice \t temPin \t primario \t usaAddons \t corHex \t nome \t avatar \t fundo
 //
-// Formato de linha e nao JSON de proposito: e o mesmo estilo de perfil.txt e
-// progresso.txt, nao precisa do leitor de JSON no caminho do arranque, e um
-// arquivo truncado pela metade custa UMA linha, nao o arquivo inteiro.
+// Line format and not JSON on purpose: it's the same style as perfil.txt and
+// progresso.txt, it doesn't need the JSON reader on the startup path, and a file
+// truncated in half costs ONE line, not the whole file.
 //
-// O TAB e o separador porque nenhum dos campos pode conte-lo: a gravacao troca
-// tab e quebra de linha por espaco antes de escrever. Sem isso um nome de
-// perfil com um tab dentro deslocaria todos os campos seguintes.
+// TAB is the separator because none of the fields can contain it: on writing,
+// tabs and line breaks are replaced by spaces before writing. Without that, a profile
+// name with a tab inside would shift all the following fields.
 static void limpo(char *dst, size_t tam, const char *src) {
   size_t i = 0;
   if (!tam) return;
@@ -91,7 +91,7 @@ static void limpo(char *dst, size_t tam, const char *src) {
 }
 
 static void gravarCache(void) {
-  // 8 perfis x (2 URLs de 300 + nome + cor + quatro numeros) cabe com folga.
+  // 8 profiles x (2 URLs of 300 + name + color + four numbers) fits with room to spare.
   char buf[8192];
   size_t p = 0;
   int i;
@@ -108,11 +108,11 @@ static void gravarCache(void) {
                           lista[i].usaAddonsDoPrimario, cor, nome, av, fu,
                           lista[i].usaPluginsDoPrimario, aid);
   }
-  if (p >= sizeof buf) return;   // nao gravar um arquivo truncado
+  if (p >= sizeof buf) return;   // don't write a truncated file
   dados_gravar(ARQ_LISTA, buf);
 }
 
-// Le um campo ate o proximo TAB ou fim de linha e avanca `*p`.
+// Reads a field up to the next TAB or end of line and advances `*p`.
 static void campo(const char **p, char *dst, size_t tam) {
   const char *s = *p;
   size_t i = 0;
@@ -147,8 +147,8 @@ static void lerCache(void) {
     }
     if (*p && *p != '\n' && *p != '\r') campo(&p, d->avatarId, sizeof d->avatarId);
     while (*p == '\n' || *p == '\r') p++;
-    // Linha sem indice e lixo (arquivo de outra versao, escrita interrompida):
-    // pular uma linha e melhor que desistir do arquivo inteiro.
+    // A line without an index is garbage (file from another version, interrupted write):
+    // skipping a line is better than giving up on the whole file.
     if (d->indice > 0) novos++;
     else memset(d, 0, sizeof *d);
   }
@@ -159,16 +159,16 @@ static void lerCache(void) {
   }
 }
 
-// --- CATALOGO DE AVATARES OFICIAIS -------------------------------------------
+// --- OFFICIAL AVATAR CATALOG -------------------------------------------------
 //
-// get_avatar_catalog devolve 42 linhas com `id` e `storage_path`
-// ("avatar_lalo" -> "animals/bram-v1.png"), e a imagem publica mora em
-// <url>/storage/v1/object/public/avatars/<storage_path>. MEDIDO: a RPC responde
-// com a chave ANONIMA, sem token de usuario — o catalogo e o mesmo para todo
-// mundo, entao nao ha o que autorizar.
+// get_avatar_catalog returns 42 rows with `id` and `storage_path`
+// ("avatar_lalo" -> "animals/bram-v1.png"), and the public image lives at
+// <url>/storage/v1/object/public/avatars/<storage_path>. MEASURED: the RPC responds
+// with the ANONYMOUS key, without a user token — the catalog is the same for
+// everyone, so there is nothing to authorize.
 //
-// Buscado UMA VEZ por sessao e guardado inteiro: sao ~4 KB de JSON, e pedir por
-// perfil faria a mesma chamada ate oito vezes no arranque.
+// Fetched ONCE per session and kept whole: it's ~4 KB of JSON, and asking per
+// profile would make the same call up to eight times at startup.
 #define AV_MAX 64
 typedef struct { char id[64], caminho[128], nome[64], categoria[32], corHex[10]; } AvatarCat;
 static AvatarCat avCat[AV_MAX];
@@ -187,7 +187,7 @@ static void avatarCatalogoCarregar(void) {
   if (!r || st < 200 || st >= 300) {
     if (st) printf("[perfis] catalogo de avatares: HTTP %d\n", st);
     free(r);
-    avCatTentado = 0; // permitir outra tentativa ao abrir o editor
+    avCatTentado = 0; // allow another attempt when opening the editor
     pthread_mutex_unlock(&avCatTrava);
     return;
   }
@@ -245,8 +245,8 @@ static int salvarPerfil(int alterar, const char *nome, const char *avatarId, con
     if (idx >= 1 && idx <= 6) usado[idx] = 1;
     total++;
   }
-  // Uma resposta vazia transitoria nao pode apagar os perfis ja vistos nesta
-  // conta: a RPC de push recebe a lista inteira e substitui o estado remoto.
+  // A transient empty response can't erase the profiles already seen in this
+  // account: the push RPC receives the whole list and replaces the remote state.
   if ((alterar == 0 && total >= 6) || (total == 0 && n > 0) ||
       (alterar > 0 && (alterar > 6 || !usado[alterar]))) { free(r); return 0; }
   if (alterar) novo = alterar;
@@ -355,7 +355,7 @@ int perfis_remover_pin(int indice, const char *atual) {
   return 1;
 }
 
-// Monta a URL publica do avatar `id`. Devolve 1 quando achou.
+// Builds the public URL of avatar `id`. Returns 1 when found.
 static int avatarOficial(const char *id, char *dst, size_t tam) {
   int i;
   if (!id || !id[0] || !dst || !tam) return 0;
@@ -379,10 +379,10 @@ int perfis_puxar(void) {
   r = sessao_rpc("sync_pull_profiles", "{}", &st);
   if (!r || st < 200 || st >= 300) { free(r); return n; }
 
-  // Lista vazia NAO apaga o que ja esta em memoria: e a mesma regra que o app
-  // web aplica em toda superficie. Resposta vazia pode ser perfil errado, 401
-  // mal tratado ou servidor fora do ar, e nenhum desses e "o usuario apagou os
-  // perfis".
+  // An empty list does NOT erase what is already in memory: it's the same rule the web
+  // app applies on every surface. An empty response may be a wrong profile, a badly
+  // handled 401 or a server that is down, and none of those is "the user deleted the
+  // profiles".
   { int novos = 0;
     ContaPerfil tmp[CONTA_PERFIL_MAX];
     memset(tmp, 0, sizeof tmp);
@@ -392,25 +392,25 @@ int perfis_puxar(void) {
       if (idx <= 0) idx = js_num(p, f, "id", 0);
       if (idx <= 0) continue;
       tmp[novos].indice = (int)idx;
-      // "ContaPerfil %d" ficou aqui quando a struct Perfil virou ContaPerfil
-      // para nao colidir com o trakt.h legado. O tipo mudou de nome; o que o
-      // usuario le, nao.
+      // "ContaPerfil %d" stayed here when the Perfil struct became ContaPerfil
+      // to avoid colliding with the legacy trakt.h. The type changed name; what the
+      // user reads didn't.
       if (!js_texto(p, f, "name", tmp[novos].nome, sizeof tmp[novos].nome))
         snprintf(tmp[novos].nome, sizeof tmp[novos].nome, "Perfil %d", (int)idx);
       js_texto(p, f, "avatar_url", tmp[novos].avatarUrl, sizeof tmp[novos].avatarUrl);
-      // O AVATAR OFICIAL VEM POR ID, e nao por URL. `avatar_url` so e
-      // preenchido para foto que a pessoa subiu; quem escolhe um dos avatares
-      // do Nuvio guarda `avatar_id` ("avatar_lalo") e a imagem sai do catalogo.
-      // Ver avatarOficial: e uma RPC, get_avatar_catalog, e nao a tabela
-      // `avatars` — foi por procurar a tabela que uma medicao antiga concluiu
-      // que nao havia como resolver o id, e os perfis ficaram todos com a
-      // inicial num circulo colorido.
+      // THE OFFICIAL AVATAR COMES BY ID, and not by URL. `avatar_url` is only
+      // filled in for a photo the person uploaded; whoever chooses one of Nuvio's
+      // avatars stores `avatar_id` ("avatar_lalo") and the image comes from the catalog.
+      // See avatarOficial: it's an RPC, get_avatar_catalog, and not the table
+      // `avatars` — it was by looking for the table that an old measurement
+      // concluded there was no way to resolve the id, and the profiles all stayed
+      // with the initial in a colored circle.
       js_texto(p, f, "avatar_id", tmp[novos].avatarId, sizeof tmp[novos].avatarId);
       if (!tmp[novos].avatarUrl[0] && tmp[novos].avatarId[0]) {
         if (!avatarOficial(tmp[novos].avatarId, tmp[novos].avatarUrl, sizeof tmp[novos].avatarUrl))
-          // O perfil PEDE um avatar que o catalogo nao tem. Sem esta linha o
-          // circulo cai na inicial e nada diz por que — indistinguivel de um
-          // perfil que nunca escolheu avatar nenhum.
+          // The profile ASKS for an avatar that the catalog doesn't have. Without this line the
+          // circle falls back to the initial and nothing says why — indistinguishable from a
+          // profile that never chose any avatar.
           printf("[perfis] avatar \"%s\" nao esta no catalogo\n", tmp[novos].avatarId);
       }
       js_texto(p, f, "profile_background_url", tmp[novos].fundoUrl,
@@ -418,20 +418,20 @@ int perfis_puxar(void) {
       if (!js_texto(p, f, "avatar_color_hex", tmp[novos].corHex, sizeof tmp[novos].corHex))
         snprintf(tmp[novos].corHex, sizeof tmp[novos].corHex, "#1E88E5");
       { char b[16];
-        // Sem o campo, o perfil 1 e o primario — e a mesma regra do web.
+        // Without the field, profile 1 is the primary — it's the same rule as the web.
         tmp[novos].primario = js_bruto(p, f, "is_primary", b, sizeof b)
                               ? (strcmp(b, "true") == 0) : ((int)idx == 1); }
       { char b[16];
-        // `uses_primary_addons`, NAO `uses_primary_plugins`. Sao DUAS colunas
-        // diferentes no servidor e este campo decide de qual perfil vem a lista
-        // de ADDONS; a de plugins nao existe aqui. Relato do Mane155 que pegou
-        // isto: o perfil 2 dele mostrava "0 addons" no nativo e 3 no app web.
-        // Com uses_primary_addons=true e uses_primary_plugins=false, o web
-        // resolvia para o perfil 1 (e achava as 3) enquanto o nativo pedia pelo
-        // perfil 2, que nao tem linha nenhuma na tabela `addons` — resposta
-        // vazia, sem erro, e a tela de ajustes dizendo zero.
-        // O nome antigo fica como reserva: linha gravada por uma versao que so
-        // conhecia aquela coluna continua sendo lida.
+        // `uses_primary_addons`, NOT `uses_primary_plugins`. They are TWO different
+        // columns on the server and this field decides which profile the list of
+        // ADDONS comes from; the plugins one doesn't exist here. Report from Mane155 who caught
+        // this: his profile 2 showed "0 addons" on native and 3 on the web app.
+        // With uses_primary_addons=true and uses_primary_plugins=false, the web
+        // resolved to profile 1 (and found the 3) while native asked for
+        // profile 2, which has no row at all in the `addons` table — an
+        // empty response, no error, and the settings screen saying zero.
+        // The old name stays as a fallback: a row saved by a version that only
+        // knew that column keeps being read.
         tmp[novos].usaAddonsDoPrimario =
           js_bruto(p, f, "uses_primary_addons", b, sizeof b)
           ? (strcmp(b, "true") == 0)
@@ -447,7 +447,7 @@ int perfis_puxar(void) {
   }
   free(r);
 
-  // Travas: um perfil com PIN nao pode ser aberto so por estar na lista.
+  // Locks: a profile with a PIN can't be opened just by being on the list.
   r = sessao_rpc("sync_pull_profile_locks", "{}", &st);
   if (r && st >= 200 && st < 300) {
     for (p = js_raiz_array(r); p; p = js_prox(js_fim(p))) {
@@ -456,10 +456,10 @@ int perfis_puxar(void) {
       char b[16];
       int i, travado;
       if (!idx) idx = (int)js_num(p, f, "profile_index", 0);
-      // MEDIDO: esta RPC devolve UMA LINHA POR PERFIL, com `pin_enabled` false
-      // quando nao ha PIN — nao e uma lista so dos travados. Marcar todo perfil
-      // que aparece aqui trancava TODOS eles, e como nenhum tem PIN nenhuma
-      // digitacao seria aceita: ninguem entraria na propria conta.
+      // MEASURED: this RPC returns ONE ROW PER PROFILE, with `pin_enabled` false
+      // when there is no PIN — it's not a list of only the locked ones. Marking every profile
+      // that appears here locked ALL of them, and since none has a PIN no
+      // typing would be accepted: nobody would get into their own account.
       travado = js_bruto(p, f, "pin_enabled", b, sizeof b)
                 ? (strcmp(b, "true") == 0) : 0;
       for (i = 0; i < n; i++)
@@ -484,13 +484,13 @@ const ContaPerfil *perfis_item_ativo(void) {
 const char   *perfis_dono(void)      { return dono; }
 int           perfis_ativo(void)     { return ativo > 0 ? ativo : 1; }
 
-// Addons NAO sao por perfil quando o perfil diz herdar os do primario.
+// Addons are NOT per profile when the profile says it inherits the primary's.
 //
-// MEDIDO no app web (js/data/local/pluginStore.js:26):
+// MEASURED in the web app (js/data/local/pluginStore.js:26):
 //   return profile?.usesPrimaryPlugins && normalized !== "1" ? "1" : normalized;
-// O nativo ignorava isso e pedia sempre profile_id=<indice>, entao um perfil
-// com a marca voltava com ZERO addons — o relato "os perfis nao sincronizam os
-// addons". O perfil 1 nunca e redirecionado: ele E a origem.
+// Native ignored this and always asked for profile_id=<index>, so a profile
+// with the flag came back with ZERO addons — the report "profiles don't sync
+// addons". Profile 1 is never redirected: it IS the origin.
 int perfis_ativo_addons(void) {
   const ContaPerfil *p = perfis_item_ativo();
   int a = perfis_ativo();
@@ -507,17 +507,17 @@ void perfis_carregar_ativo(void) {
   char *b = dados_ler(ARQ_ATIVO);
   if (b) {
     int v = atoi(b);
-    // `gravado`, e NAO `escolhido`: ler o arquivo prova que alguem escolheu
-    // ontem, nao que quem esta na frente da TV agora e a mesma pessoa.
+    // `gravado`, and NOT `escolhido`: reading the file proves that someone chose
+    // yesterday, not that whoever is in front of the TV now is the same person.
     if (v > 0) { ativo = v; gravado = 1; }
     free(b);
   }
-  // A escolha de fileiras acompanha o perfil desde o arranque, senao a home
-  // do perfil 1 e montada com o arquivo do perfil 2 ate a primeira troca.
+  // The row choice follows the profile from startup, otherwise profile 1's home
+  // is built with profile 2's file until the first switch.
   fil_definir_perfil(ativo);
-  // A FONTE LEMBRADA ACOMPANHA O PERFIL desde o arranque, pela mesma razao das
-  // fileiras: sem isto o perfil 2 retomaria na fonte dublada que o perfil 1
-  // escolheu, ate a primeira troca.
+  // THE REMEMBERED SOURCE FOLLOWS THE PROFILE from startup, for the same reason as the
+  // rows: without this, profile 2 would resume on the dubbed source that profile 1
+  // chose, until the first switch.
   fontepref_definir_perfil(ativo);
   arteesc_definir_perfil(ativo);
   lerCache();
@@ -554,9 +554,9 @@ int perfis_pode_dispensar(void) {
   if (escolhido) return 1;
   if (!gravado) return 0;
   p = perfis_item_ativo();
-  // Sem o perfil na lista nao da para saber se ele esta travado; recusar e a
-  // resposta segura. Com ele, o Voltar so vale quando nao ha PIN — senao a
-  // tecla de voltar seria a chave da fechadura.
+  // Without the profile on the list there is no way to know if it is locked; refusing is the
+  // safe answer. With it, Back only counts when there is no PIN — otherwise the
+  // back key would be the lock's key.
   return p && !p->temPin;
 }
 
@@ -582,12 +582,12 @@ int perfis_verificar_pin(int indice, const char *pin) {
   jsw_obj_fim(&w);
   r = sessao_rpc("verify_profile_pin", jsw_texto_final(&w), &st);
   jsw_livre(&w);
-  // TRES respostas e nao duas. "Nao consegui perguntar" nao e "voce errou": com
-  // dois valores, uma TV sem rede acusava a pessoa de errar o PIN que ela
-  // digitou certo — e a tela ate tinha o aviso de conexao, so que inalcancavel.
+  // THREE answers and not two. "I couldn't ask" is not "you got it wrong": with
+  // two values, a TV without network accused the person of getting the PIN wrong that they
+  // typed correctly — and the screen even had the connection warning, just unreachable.
   if (!r || st < 200 || st >= 300) { free(r); return -1; }
-  // A RPC devolve um booleano; aceitar so o HTTP 200 deixaria passar um PIN
-  // errado, que responde 200 com `false`.
+  // The RPC returns a boolean; accepting only HTTP 200 would let a wrong PIN
+  // through, which answers 200 with `false`.
   ok = (strstr(r, "true") != NULL);
   free(r);
   return ok;
@@ -601,9 +601,9 @@ void perfis_esquecer(void) {
   escolhido = 0;
   gravado = 0;
   dados_apagar(ARQ_ATIVO);
-  // O cache da LISTA sai junto. Ele guarda os nomes das pessoas da conta
-  // anterior e as URLs dos avatares delas — deixa-lo no aparelho faria a tela
-  // de escolha da proxima conta abrir mostrando a familia da conta passada.
+  // The LIST cache goes with it. It holds the names of the previous account's people
+  // and their avatar URLs — leaving it on the device would make the next account's
+  // choice screen open showing the previous account's family.
   dados_apagar(ARQ_LISTA);
   printf("[perfis] perfis esquecidos (saiu da conta)\n");
 }

@@ -1,15 +1,14 @@
-// O AVISO DO LEMBRETE DE PROGRAMA, em qualquer tela (home, detalhe, player,
-// guia). A lista mora em lembrete.h; aqui ficam o relogio, o cartao e as
-// teclas dele.
+// THE PROGRAM REMINDER NOTICE, on any screen (home, detail, player, guide).
+// The list lives in lembrete.h; here are the clock, the card and its keys.
 //
-// CARTAO: "<Programa> comeca agora no <Canal>" com Assistir e Dispensar, no
-// canto de cima, por cima de tudo. Some sozinho em GLEM_CARTAO_MS. Enquanto
-// esta de pe, ESQUERDA/DIREITA/OK/Voltar sao dele — o resto passa.
-// JA VENDO O CANAL (tela cheia, faixa ou preview do guia): so um aviso curto,
-// sem botoes e sem pegar tecla nenhuma.
+// CARD: "<Program> starts now on <Channel>" with Watch and Dismiss, in the top
+// corner, above everything. Disappears on its own after GLEM_CARTAO_MS. While
+// it is up, LEFT/RIGHT/OK/Back are its own — the rest pass through.
+// ALREADY WATCHING THE CHANNEL (full screen, strip or guide preview): only a
+// short notice, with no buttons and not grabbing any key.
 //
-// RELOGIO: glem_passo confere a lista no maximo uma vez por segundo, sem
-// alocar nada.
+// CLOCK: glem_passo checks the list at most once per second, without
+// allocating anything.
 #ifndef NV_GUIALEMBRETE_H
 #define NV_GUIALEMBRETE_H
 #include <SDL2/SDL.h>
@@ -21,12 +20,13 @@ void glem_passo(float dt, Uint32 agora);
 int  glem_evento(const SDL_Event *e);   // 1 = consumiu
 void glem_desenhar(Uint32 agora);
 int  glem_cartao_aberto(void);
-// Aviso curto de uma linha (marcar/cancelar lembrete no guia usa este).
+// Short one-line notice (setting/cancelling a reminder in the guide uses this).
 void glem_aviso_curto(const char *texto);
-// "Assistir" no cartao: o app consome e toca o canal (id em `id`).
+// "Assistir" (Watch) on the card: the app consumes it and plays the channel
+// (id in `id`).
 int  glem_pediu_assistir(char *id, size_t tam, char *nome, size_t tamNome,
                          char *base, size_t tamBase);
-// Para a captura (tests/guia_shot): monta o cartao como se o lembrete venceu.
+// For the capture (tests/guia_shot): builds the card as if the reminder came due.
 void glem_teste_cartao(const char *titulo, const char *canal, int curto);
 
 #endif

@@ -16,8 +16,8 @@
 typedef struct {
   char imdb[16];
   char url[1024];       // master da Apple (ABR completo)
-  char toca[600];       // LG: file:// do master reduzido a UMA variante; Samsung: URL da playlist de midia dela (varianteMidia); ou vazio
-  int  tocaQual;        // teto de qualidade com que `toca` foi montado
+  char toca[600];       // LG: file:// of the master reduced to ONE variant; Samsung: URL of its media playlist (varianteMidia); or empty
+  int  tocaQual;        // quality ceiling with which `toca` was built
   long expira;
   int  emVoo, respondeu;
 } Entrada;
@@ -75,8 +75,8 @@ static void gravarDisco(const Entrada *e) {
   FILE *f;
   caminhoDisco(e->imdb, c, sizeof c);
   if (!c[0] || !(f = fopen(c, "w"))) return;
-  // Terceira linha: a variante de midia da Samsung ("-" na LG, que monta o
-  // reduzido do master em disco). Cache antigo sem ela e refeito (ver
+  // Third line: Samsung's media variant ("-" on the LG, which builds the reduced
+  // one from the master on disk). An old cache without it is redone (see
   // trailerapple_pedir).
   fprintf(f, "%ld\n%s\n%s\n", e->expira, e->url[0] ? e->url : "-", e->toca[0] && strncmp(e->toca, "file://", 7) ? e->toca : "-");
   fclose(f);
@@ -91,14 +91,15 @@ static void caminhoMaster(const char *imdb, char *dst, unsigned tam, const char 
   snprintf(dst, tam, "%s/%s-apple%s", pasta, imdb, sufixo);
 }
 
-// UMA VARIANTE, NAO O ABR. Medido na C9 (20/09/2026): entregue o master
-// inteiro, o uMS comeca pela variante mais baixa (556x232) e sobe aos poucos —
-// e cada troca muda o tamanho do quadro, o que invalida o recorte de fonte
-// calculado no videoInfo anterior. Um master reduzido a uma variante (com o
-// grupo de audio dela) toca fixo na definicao escolhida desde o primeiro
-// quadro. Escolha: a maior largura que cabe no teto dos Ajustes, sem Dolby
-// Vision (dvh1/dvhe: trailer mudo no fundo nao e lugar para trocar o modo da
-// TV), avc1 preferido a hvc1 na mesma largura (decodifica em qualquer LG).
+// ONE VARIANT, NOT THE ABR. Measured on the C9 (20/09/2026): given the whole
+// master, the uMS starts with the lowest variant (556x232) and climbs
+// gradually — and each switch changes the frame size, which invalidates the
+// source crop calculated in the previous videoInfo. A master reduced to one
+// variant (with its audio group) plays fixed at the chosen definition from the
+// first frame. Choice: the largest width that fits under the Settings ceiling,
+// without Dolby Vision (dvh1/dvhe: a muted background trailer is no place to
+// change the TV's mode), avc1 preferred over hvc1 at the same width (decodes on
+// any LG).
 static int atributo(const char *linha, const char *nome, char *dst, unsigned tam) {
   const char *p = linha;
   size_t n = strlen(nome);
@@ -149,7 +150,7 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
     }
   }
   if (!melhorW) { fclose(f); return 0; }
-  // Passo 2: escrever o reduzido com o grupo de audio da variante.
+  // Step 2: write the reduced one with the variant's audio group.
   g = fopen(cr, "w");
   if (!g) { fclose(f); return 0; }
   fprintf(g, "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-INDEPENDENT-SEGMENTS\n");
@@ -171,36 +172,38 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
 }
 
 #ifdef __EMSCRIPTEN__
-// SAMSUNG: NUNCA O MASTER NO <video>. Provado no emulador Tizen 10 (winpc,
-// 22/09/2026, klog do muse-server): entregue o master da Apple (93 a 165
-// #EXT-X-STREAM-INF, tres "pathways" de CDN, content steering), o motor HLS
-// da Samsung (STREAMING_ENGINE, dentro do muse-server — o servidor de midia
-// do SISTEMA, nao do app) as vezes monta a tabela de variantes errada
-// ("total streams are = 4" para o mesmo master que noutra vez deu 7) e, na
-// primeira troca de ABR ("Bitrate Change: 0 -> 3"), pede a variante 3 com uma
-// URL de lixo de memoria (".../MZPlayLocal.woa/hls/%A5%DE%96..."). Dali em
-// diante repete o pedido a cada 10 ms para sempre; o fechamento do elemento
-// fica preso nele e o muse-server acusa "[DEADLOCK] player ... does not return
-// value within (90) second" e se reinicia. Enquanto isso NENHUM <video> toca:
-// e o "tocou um trailer e depois nenhum toca mais" do dono, e o silencio total
-// do log 1646 (nem erro, nem playing).
+// SAMSUNG: NEVER THE MASTER IN THE <video>. Proven on the Tizen 10 emulator
+// (winpc, 22/09/2026, muse-server klog): given Apple's master (93 to 165
+// #EXT-X-STREAM-INF, three CDN "pathways", content steering), Samsung's HLS
+// engine (STREAMING_ENGINE, inside muse-server — the SYSTEM's media server, not
+// the app's) sometimes builds the wrong variant table ("total streams are = 4"
+// for the same master that another time gave 7) and, on the first ABR switch
+// ("Bitrate Change: 0 -> 3"), asks for variant 3 with a garbage-memory URL
+// (".../MZPlayLocal.woa/hls/%A5%DE%96..."). From then on it repeats the request
+// every 10 ms forever; the closing of the element gets stuck on it and
+// muse-server complains "[DEADLOCK] player ... does not return value within
+// (90) second" and restarts itself. Meanwhile NO <video> plays: it is the
+// owner's "played a trailer and then none plays anymore", and the total silence
+// of log 1646 (neither error nor playing).
 //
-// O remedio e o mesmo do reduzido da LG, por outro caminho: a playlist de
-// MIDIA de uma unica variante (so video, avc1, na largura do teto). Sem
-// master nao ha tabela, nem troca de ABR, nem a URL corrompida. Medido no
-// mesmo emulador, quatro titulos seguidos criando e destruindo o elemento:
-// `playing` em 1,1 a 3,2 s, na definicao escolhida desde o primeiro quadro
-// (o master levava 10,5 s e comecava em 556x232). O preco: sem audio — a
-// Apple entrega o audio em playlist separada, e um <audio> ao lado do <video>
-// travou o video no emulador (dois players de uma vez). No fundo o trailer e
-// mudo, e a tela cheia tambem (dono, 22/09/2026: "trailer fica mudo" — nada
-// troca para o YouTube por causa de som; ver trailerfonte.h).
+// The remedy is the same as the LG's reduced one, by another path: the MEDIA
+// playlist of a single variant (video only, avc1, at the ceiling's width).
+// Without a master there is no table, no ABR switch, no corrupted URL. Measured
+// on the same emulator, four titles in a row creating and destroying the
+// element: `playing` at 1,1 to 3,2 s, at the chosen definition from the first
+// frame (the master took 10,5 s and started at 556x232). The price: no audio —
+// Apple delivers the audio in a separate playlist, and an <audio> next to the
+// <video> froze the video on the emulator (two players at once). In the
+// background the trailer is muted, and full screen too (owner, 22/09/2026:
+// "trailer fica mudo" — nothing switches to YouTube because of sound; see
+// trailerfonte.h).
 //
-// Escolha: igual a montarReduzido (maior largura que cabe no teto, sem Dolby
-// Vision), mas avc1 OBRIGATORIO quando existe: decodifica em qualquer Samsung
-// e e o que o emulador provou. hvc1 so quando o titulo nao tem avc1. As URIs
-// do master sao absolutas; relativa e descartada (resolver contra o master
-// seria refazer justamente o que o motor da Samsung erra).
+// Choice: same as montarReduzido (largest width that fits under the ceiling,
+// without Dolby Vision), but avc1 MANDATORY when it exists: it decodes on any
+// Samsung and it is what the emulator proved. hvc1 only when the title has no
+// avc1. The master's URIs are absolute; a relative one is discarded (resolving
+// it against the master would be redoing precisely what Samsung's engine gets
+// wrong).
 static int varianteMidia(const char *master, int teto, char *dst, unsigned tam) {
   const char *p = master;
   char melhorUri[1024] = "";
@@ -242,10 +245,10 @@ static int varianteMidia(const char *master, int teto, char *dst, unsigned tam) 
 }
 #endif
 
-// NORMALIZACAO igual a do tvOS: minusculas, sem acento (so o bloco latino de
-// dois bytes, que e o que titulo de filme tem), "&" vira " and ", tudo que
-// nao e letra ou digito vira espaco, espacos colapsados. Artigos FICAM: "The
-// Batman" e "Batman" sao filmes diferentes.
+// NORMALIZATION same as tvOS's: lowercase, no accents (only the two-byte Latin
+// block, which is what a movie title has), "&" becomes " and ", everything that
+// is not a letter or digit becomes a space, spaces collapsed. Articles STAY:
+// "The Batman" and "Batman" are different movies.
 static void normalizar(const char *s, char *dst, unsigned tam) {
   static const char *const acent = "ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇç";
   static const char *const base  = "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCc";
@@ -300,11 +303,11 @@ static int anoDeEpoca(double ms) {
   return tmv.tm_year + 1900;
 }
 
-// A CHAVE NO NIVEL DE CIMA do objeto, e nao a primeira ocorrencia: um item da
-// busca traz genres[0].type="Genre" e genres[0].id ANTES do type/id dele
-// proprio, e js_texto (que acha a primeira) devolvia o genero. Anda pelo
-// objeto pulando cada valor aninhado inteiro. Devolve o ponteiro para a chave
-// (para js_texto/js_num lerem dali) ou NULL.
+// THE KEY AT THE TOP LEVEL of the object, and not the first occurrence: a
+// search item carries genres[0].type="Genre" and genres[0].id BEFORE its own
+// type/id, and js_texto (which finds the first) returned the genre. Walks the
+// object skipping each nested value whole. Returns the pointer to the key (for
+// js_texto/js_num to read from there) or NULL.
 static const char *chaveTopo(const char *obj, const char *fim, const char *chave) {
   const char *p = obj;
   size_t n = strlen(chave);
@@ -329,13 +332,14 @@ static const char *chaveTopo(const char *obj, const char *fim, const char *chave
   return NULL;
 }
 
-// A ARTE QUE A MESMA BUSCA JA TRAZ (23/09/2026). Cada item da busca vem com
-// images.shelfImageBackground: a arte-chave do titulo, 3840x2160, SEM o nome
-// escrito (conferido em Dune: Part Two — duas figuras contra o por do sol,
-// nada de letreiro), servida pelo mzstatic em qualquer tamanho pelo modelo
-// "{w}x{h}.{f}". MEDIDO na C9: 1920x1080.jpg = 300 KB em 0,25-0,29 s com
-// conexao nova (o mzstatic esta a 30 ms; o TMDB a 150). E a fonte "Apple TV"
-// do destaque: nenhum pedido a mais quando o trailer ja buscou o titulo.
+// THE ART THAT THE SAME SEARCH ALREADY BRINGS (23/09/2026). Each search item
+// comes with images.shelfImageBackground: the title's key art, 3840x2160,
+// WITHOUT the name written on it (checked on Dune: Part Two — two figures
+// against the sunset, no lettering), served by mzstatic at any size through the
+// "{w}x{h}.{f}" template. MEASURED on the C9: 1920x1080.jpg = 300 KB in
+// 0,25-0,29 s with a new connection (mzstatic is at 30 ms; TMDB at 150). It is
+// the "Apple TV" source of the hero: no extra request when the trailer has
+// already looked up the title.
 static void arteDoItem(const char *it, const char *ie, char *arte, unsigned tam) {
   const char *b = strstr(it, "\"shelfImageBackground\"");
   if (!arte || !tam) return;
@@ -345,9 +349,9 @@ static void arteDoItem(const char *it, const char *ie, char *arte, unsigned tam)
       strncmp(arte, "https://", 8)) arte[0] = 0;
 }
 
-// Busca: um unico id com tipo certo, titulo normalizado igual e ano +-1.
-// Dois candidatos distintos = nenhum (remake do mesmo ano e o caso em que
-// adivinhar erra). Sem rede: `corpo` e a resposta de /search.
+// Search: a single id with the right type, same normalized title and year +-1.
+// Two distinct candidates = none (a same-year remake is the case where guessing
+// goes wrong). No network: `corpo` is the /search response.
 static int escolherNaBusca(const char *corpo, const char *titulo, int ano, int serie,
                            char *id, unsigned tam, char *arte, unsigned tamArte) {
   char norm[256], achado[80] = "", arteAchada[600] = "";
@@ -403,15 +407,15 @@ static int buscarId(const char *titulo, int ano, int serie, char *id, unsigned t
   return r;
 }
 
-// ARTE POR IMDb, preenchida pela busca do trailer (sem custo) ou por
-// trailerapple_arte (uma busca, sem a pagina do filme nem o master HLS).
+// ART BY IMDb, filled in by the trailer search (at no cost) or by
+// trailerapple_arte (one search, without the movie page or the HLS master).
 #define TA_ARTE_MAX 64
 typedef struct { char imdb[16]; char modelo[600]; int sabida; } ArteApple;
 static ArteApple tabArte[TA_ARTE_MAX];
 static int proxArte;
-// Trava PROPRIA e estatica: trailerapple_arte roda nos fios de rede do
-// tex_cache, que podem chegar antes de qualquer trailerapple_pedir — e o
-// SDL_mutex de trancar() nasce preguicoso, sem protecao contra dois fios.
+// Its OWN static lock: trailerapple_arte runs on tex_cache's network threads,
+// which can arrive before any trailerapple_pedir — and trancar()'s SDL_mutex is
+// born lazily, with no protection against two threads.
 static pthread_mutex_t arteTrava = PTHREAD_MUTEX_INITIALIZER;
 static void guardarArte(const char *imdb, const char *modelo) {
   int i;
@@ -437,7 +441,7 @@ int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
     }
   pthread_mutex_unlock(&arteTrava);
   r = buscarId(titulo, ano, serie, id, sizeof id, arte, sizeof arte);
-  // Sem etiqueta de tipo o catalogo erra (ver buscar): tenta o outro.
+  // Without a type tag the catalog gets it wrong (see buscar): try the other.
   if (r == 0) r = buscarId(titulo, ano, !serie, id, sizeof id, arte, sizeof arte);
   if (r < 0) return -1;
   pthread_mutex_lock(&arteTrava);
@@ -447,9 +451,9 @@ int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
   return modelo[0] ? 1 : 0;
 }
 
-// backgroundVideo primeiro (e o loop que a propria Apple toca atras do titulo
-// e traz o 4K mais vezes), movieClips depois. canvas.shelves NAO: e "mais como
-// este", trailer de OUTRO filme.
+// backgroundVideo first (it is the loop that Apple itself plays behind the title
+// and brings the 4K more often), movieClips after. canvas.shelves NOT: it is
+// "more like this", the trailer of ANOTHER movie.
 static int hlsDe(const char *id, int serie, char *url, unsigned tam) {
   char u[1100];
   char *corpo;
@@ -484,10 +488,11 @@ static void *buscar(void *arg) {
     int serie = p->serie;
     char arte[600] = "";
     r = buscarId(p->titulo, ano, serie, id, sizeof id, arte, sizeof arte);
-    // O catalogo nem sempre etiqueta o tipo (item de "continuar assistindo"
-    // sem `tipo`, colecao): sem casar como pedido, tenta o outro tipo. Um
-    // filme e uma serie com o mesmo nome e ano e caso raro; nao achar o
-    // trailer de uma serie da Apple por falta de etiqueta era o caso comum.
+    // The catalog does not always tag the type ("continue watching" item
+    // without `tipo`, collection): without matching as requested, it tries the
+    // other type. A movie and a series with the same name and year is a rare
+    // case; not finding the trailer of an Apple series for lack of a tag was the
+    // common case.
     if (r == 0) { serie = !serie; r = buscarId(p->titulo, ano, serie, id, sizeof id, arte, sizeof arte); }
     if (r >= 0) { pthread_mutex_lock(&arteTrava); guardarArte(p->imdb, r > 0 ? arte : ""); pthread_mutex_unlock(&arteTrava); }
     if (r < 0) semResposta = 1;
@@ -496,9 +501,9 @@ static void *buscar(void *arg) {
 #ifdef __EMSCRIPTEN__
   char midia[600] = "";
   if (url[0]) {
-    // Samsung: o master so e LIDO aqui, nunca entregue ao <video> (ver
-    // varianteMidia). Sem variante utilizavel a Apple conta como "sem
-    // trailer" e quem chama cai no YouTube.
+    // Samsung: the master is only READ here, never handed to the <video> (see
+    // varianteMidia). Without a usable variant Apple counts as "no trailer" and
+    // the caller falls to YouTube.
     char *m = rede_baixar_com(url, 12, NULL);
     if (!m) semResposta = 1;
     else if (!varianteMidia(m, ajustes_trailer_qualidade(), midia, sizeof midia)) url[0] = 0;
@@ -506,8 +511,8 @@ static void *buscar(void *arg) {
   }
 #else
   if (url[0]) {
-    // O master vai para o disco: e dele que sai o reduzido de uma variante.
-    // (Na Samsung o master nao vai ao <video>: ver varianteMidia.)
+    // The master goes to disk: it is what the reduced one of a variant comes from.
+    // (On Samsung the master does not go to the <video>: see varianteMidia.)
     char cm[600];
     char *m = rede_baixar_com(url, 12, CABS);
     caminhoMaster(p->imdb, cm, sizeof cm, ".m3u8");
@@ -524,9 +529,10 @@ static void *buscar(void *arg) {
   snprintf(e->url, sizeof e->url, "%s", url);
   e->toca[0] = 0; e->tocaQual = -1;
 #ifdef __EMSCRIPTEN__
-  // A variante vale pelo teto do momento da busca. Trocar o teto nos Ajustes
-  // so pega na proxima busca (acerto dura 1 h): guardar o master inteiro por
-  // titulo para refazer a escolha custaria ~80 KB x TA_MAX de heap na TV.
+  // The variant is valid for the ceiling at the time of the search. Changing the
+  // ceiling in Settings only takes effect on the next search (a hit lasts 1 h):
+  // keeping the whole master per title to redo the choice would cost ~80 KB x
+  // TA_MAX of heap on the TV.
   if (url[0]) { snprintf(e->toca, sizeof e->toca, "%s", midia); e->tocaQual = ajustes_trailer_qualidade(); }
 #endif
   e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 3600 : 12 * 3600);
@@ -544,15 +550,16 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
   trancar();
   e = reservar(imdb);
   if (!e->respondeu && !e->emVoo && lerDisco(e)) {
-    // Resposta do disco so vale com o master junto: sem ele nao ha reduzido,
-    // e o master inteiro (ABR) nao serve — o quadro muda de tamanho no meio
-    // e o recorte fica errado.
+    // The disk answer is only valid with the master alongside: without it there is
+    // no reduced one, and the whole master (ABR) will not do — the frame changes
+    // size midway and the crop comes out wrong.
     char cm[600];
     struct stat st;
     caminhoMaster(imdb, cm, sizeof cm, ".m3u8");
 #ifdef __EMSCRIPTEN__
-    // Cache de antes desta versao guarda so o master: sem variante de midia
-    // ele nao serve (o master nao vai mais ao <video>), entao busca de novo.
+    // A cache from before this version keeps only the master: without a media
+    // variant it is no use (the master no longer goes to the <video>), so it
+    // searches again.
     (void)st; (void)cm; e->respondeu = !e->url[0] || e->toca[0];
 #else
     e->respondeu = !e->url[0] || (cm[0] && stat(cm, &st) == 0);
@@ -586,7 +593,7 @@ const char *trailerapple_url(const char *imdb) {
       e->tocaQual = teto;
       if (!montarReduzido(imdb, teto, e->toca, sizeof e->toca)) e->toca[0] = 0;
     }
-    // Sem reduzido, sem Apple: quem chama cai no IMDb.
+    // Without a reduced one, without Apple: the caller falls to IMDb.
     r = e->toca[0] ? e->toca : NULL;
 #endif
   }

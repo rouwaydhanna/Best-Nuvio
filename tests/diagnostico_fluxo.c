@@ -1,12 +1,13 @@
-// O FLUXO DA APLICACAO AUTOMATICA contra o cache de texturas de verdade:
-// aplica -> reteste pior -> restaura; aplica -> reteste melhor -> mantem e
-// grava; escolha manual de Ajustes respeitada; perfil lido do disco limitado
-// pela RAM; Voltar no meio desfaz. Sem janela e sem rede: as medidas dos passes
-// sao injetadas, e o que se confere e o estado do tex_cache depois.
+// THE AUTOMATIC APPLICATION FLOW against the real texture cache:
+// applies -> worse retest -> restores; applies -> better retest -> keeps and
+// writes; manual choice in Settings respected; profile read from disk capped by
+// RAM; Back in the middle undoes. No window and no network: the passes'
+// measurements are injected, and what is checked is the tex_cache state
+// afterwards.
 //
-// Inclui o .c para chegar nas funcoes static (mesma tecnica de texfila.c).
-// No Mac nao ha /proc/meminfo: a RAM e "desconhecida", o que na tabela da LG
-// da automatico 96 MB, teto 160, 4 fios e heroi 1920 (perfiltv.c).
+// Includes the .c to reach the static functions (same technique as texfila.c).
+// On the Mac there's no /proc/meminfo: RAM is "unknown", which in the LG table
+// gives automatic 96 MB, ceiling 160, 4 threads and hero 1920 (perfiltv.c).
 #include "../src/diagnostico.c"
 #include <assert.h>
 #include <stdio.h>
@@ -38,14 +39,15 @@ int main(void) {
   assert(tex_iniciar(64));
   assert(orcamento() == 96 && tex_fios_rede() == 4 && tex_teto_heroi() == 1920);
 
-  // 0. OK NA APRESENTACAO (issue #113): grava a marca de "vista". Com a trava
-  // de verdade (NV_DADOS_TRAVA_TESTE, a do Tizen), a trava dupla abortava aqui.
+  // 0. OK ON THE PRESENTATION (issue #113): writes the "seen" mark. With the real
+  // lock (NV_DADOS_TRAVA_TESTE, Tizen's), the double lock aborted here.
   assert(!apresentacaoVista());
   marcarApresentacaoVista();
   assert(apresentacaoVista());
   puts("ok  OK na apresentacao grava a marca sem travar duas vezes");
 
-  // 1. QUALIDADE, reteste PIOR: o candidato (160 MB) sai e o anterior volta.
+  // 1. QUALITY, WORSE retest: the candidate (160 MB) goes out and the previous
+  // one comes back.
   reset(DIAG_QUALIDADE);
   assert(aplicarCandidato() == 1);
   assert(orcamento() == 160 && atomic_load(&d.experimento) == 1);
@@ -60,9 +62,9 @@ int main(void) {
   assert(!dados_ler("diagnostico-otimizacao.cfg"));
   puts("ok  aplicar -> reteste pior -> restaura sozinho (sem gravar perfil)");
 
-  // 1b. DESEMPENHO, reteste um pouco melhor mas DENTRO DO RUIDO (100 ms de
-  // 1000, a margem e 15%): o anterior volta e nada vai para o disco. Era o
-  // vaivem de perfil dos relatorios de 23/09.
+  // 1b. PERFORMANCE, retest a bit better but WITHIN THE NOISE (100 ms of 1000,
+  // the margin is 15%): the previous one comes back and nothing goes to disk.
+  // It was the profile back-and-forth in the 23/09 reports.
   reset(DIAG_DESEMPENHO);
   assert(aplicarCandidato() == 1);
   assert(tex_fios_rede() == 2 && tex_teto_heroi() == 1280);
@@ -77,7 +79,7 @@ int main(void) {
   assert(!dados_ler("diagnostico-otimizacao.cfg"));
   puts("ok  reteste dentro do ruido: o anterior volta, nada gravado (mantido_ruido)");
 
-  // 2. DESEMPENHO, reteste CLARAMENTE melhor: fica, e vai para o disco.
+  // 2. PERFORMANCE, CLEARLY better retest: it stays, and goes to disk.
   reset(DIAG_DESEMPENHO);
   assert(aplicarCandidato() == 1);
   assert(tex_fios_rede() == 2 && tex_teto_heroi() == 1280 && orcamento() == 96);
@@ -90,14 +92,15 @@ int main(void) {
   assert(cfg && strstr(cfg, "fios_rede=2") && strstr(cfg, "heroi=1280")); free(cfg);
   puts("ok  aplicar -> reteste melhor -> mantem e grava o perfil");
 
-  // 3. Restaurar anterior (botao): volta ao que valia e apaga o perfil.
+  // 3. Restore previous (button): goes back to what was valid and deletes the
+  // profile.
   restaurarManual();
   assert(d.aplicacao == DA_RESTAURADO_MANUAL);
   assert(tex_fios_rede() == 4 && tex_teto_heroi() == 1920);
   assert(!dados_ler("diagnostico-otimizacao.cfg"));
   puts("ok  restaurar anterior desfaz o perfil mantido");
 
-  // 4. Uma falha a mais no reteste reprova mesmo mais rapido.
+  // 4. One more failure in the retest rejects it even if faster.
   reset(DIAG_DESEMPENHO);
   assert(aplicarCandidato() == 1);
   d.medAntes = med(1000, 0);
@@ -106,15 +109,15 @@ int main(void) {
   assert(d.aplicacao == DA_RESTAURADO_AUTO && tex_fios_rede() == 4);
   puts("ok  falha a mais no reteste restaura");
 
-  // 5. Voltar no meio: o experimento sai, uma vez so.
+  // 5. Back in the middle: the experiment goes out, only once.
   reset(DIAG_QUALIDADE);
   assert(aplicarCandidato() == 1 && orcamento() == 160);
   assert(desfazerExperimento() == 1 && orcamento() == 96);
   assert(desfazerExperimento() == 0);
   puts("ok  cancelar no meio desfaz o candidato");
 
-  // 6. ESCOLHA MANUAL em Ajustes (300 pedido, 160 e o teto sem MemTotal): o
-  // candidato nao mexe no orcamento, so no resto.
+  // 6. MANUAL CHOICE in Settings (300 requested, 160 is the ceiling without
+  // MemTotal): the candidate doesn't touch the budget, only the rest.
   tex_definir_orcamento_mb(300);
   assert(orcamento() == 160);
   reset(DIAG_DESEMPENHO);
@@ -125,15 +128,15 @@ int main(void) {
   assert(orcamento() == 96);
   puts("ok  memoria escolhida em Ajustes nao e tocada pelo otimizador");
 
-  // 7. O candidato igual ao que vale nao aplica nada.
+  // 7. A candidate equal to what's in effect applies nothing.
   reset(DIAG_QUALIDADE);
   tex_definir_orcamento_auto_mb(160);
   assert(aplicarCandidato() == 0 && d.aplicacao == DA_IGUAL);
   tex_definir_orcamento_auto_mb(0);
   puts("ok  candidato igual ao perfil atual: nada aplicado");
 
-  // 8. ARRANQUE: perfil do disco acima do teto (TV trocada, arquivo antigo) e
-  // limitado; checkpoint pendente (experimento interrompido) e descartado.
+  // 8. STARTUP: a disk profile above the ceiling (TV swapped, old file) is
+  // capped; a pending checkpoint (interrupted experiment) is discarded.
   dados_gravar("diagnostico-otimizacao.cfg", "versao=2\nmodo=qualidade\ntex_mb=999\nfios_rede=9\nheroi=3840\n");
   dados_gravar("diagnostico-otimizacao.checkpoint", "versao=2\nestado=experiment_pending\n");
   diagnostico_recuperar_checkpoint();
@@ -141,12 +144,12 @@ int main(void) {
   assert(!dados_ler("diagnostico-otimizacao.checkpoint"));
   puts("ok  perfil do disco limitado pela RAM; experimento interrompido descartado");
 
-  // 9. SUGESTAO DO DESTAQUE: o reteste pior desfaz a troca do ajuste.
+  // 9. HIGHLIGHT SUGGESTION: the worse retest undoes the setting swap.
   reset(DIAG_QUALIDADE);
   ajustes_definir_destaque(3, 1);          // TMDB, outra arte ligada
   d.sugEstado = DS_TESTANDO;
   d.sugFonteAntes = 3; d.sugDifAntes = 1;
-  ajustes_definir_destaque(2, 1);          // o que a sugestao aplicou
+  ajustes_definir_destaque(2, 1);          // what the suggestion applied
   d.sugA = med(1000, 0);
   d.sugB = med(3000, 0);
   concluirSugestao();
@@ -159,9 +162,9 @@ int main(void) {
   assert(d.sugEstado == DS_MANTIDA && ajustes_hero_fonte() == 0 && !ajustes_hero_arte_diferente());
   puts("ok  sugestao do destaque: pior desfaz, melhor mantem");
 
-  // 10. POR PEDIDO NO RELATORIO: o caso da C9 (24/09) — duas artes da Apple
-  // de ~1,4 s e um prazo estourado de 6 s. A soma (8718) continua em
-  // download_ms; a media dos que deram certo e o pior pedido vem a parte.
+  // 10. PER REQUEST IN THE REPORT: the C9 case (24/09) — two Apple arts of
+  // ~1.4 s and a blown 6 s deadline. The sum (8718) stays in download_ms; the
+  // average of the successful ones and the worst request come separately.
   reset(DIAG_QUALIDADE);
   memset(d.fonte, 0, sizeof d.fonte);
   d.fonte[PTV_FONTE_APPLE].ok = 2;

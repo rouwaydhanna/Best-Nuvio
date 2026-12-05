@@ -1,45 +1,45 @@
-// MENU DE CONTEXTO do cartaz, aberto SEGURANDO OK sobre um card da home.
+// CONTEXT MENU of the poster, opened by HOLDING OK on a home card.
 //
-// E o `posterHoldMenu` do app web, e as opcoes sao as dele, medidas no bundle
-// 1.0.4 (getPosterHoldMenuOptions): "Ver detalhes", "Adicionar/Remover da
-// biblioteca" e, so em filme e serie, "Marcar como assistido/nao assistido".
-// Os rotulos sao os do pt-BR do proprio app.
+// It is the web app's `posterHoldMenu`, and the options are its own, measured in the 1.0.4
+// bundle (getPosterHoldMenuOptions): "Ver detalhes", "Adicionar/Remover da
+// biblioteca" and, only on movies and series, "Marcar como assistido/nao assistido".
+// The labels are the app's own pt-BR ones.
 //
-// Existe porque as duas acoes de biblioteca so tinham caminho DENTRO da tela de
-// titulo: para marcar um filme como visto era preciso abrir o detalhe, esperar
-// a rede e descer ate o botao. Segurando o OK sobre o cartaz sao dois toques.
+// It exists because the two library actions only had a path INSIDE the title
+// screen: to mark a movie as watched you had to open the detail, wait for
+// the network and go down to the button. Holding OK on the poster it is two taps.
 #ifndef NV_CTXMENU_H
 #define NV_CTXMENU_H
 #include <SDL2/SDL.h>
 #include "catalogo.h"
 
-// `indice` e a posicao no catalogo global.
-// A integracao da pressao longa fica em home.c: ele mede NV_HOLD_MS no KEYUP e
-// chama ctx_abrir somente quando o limiar foi atingido. Este modulo nao mede a
-// tecla nem abre no KEYDOWN; assim o toque curto continua abrindo o detalhe e
-// o modal recebe apenas o foco D-pad depois de estar visivel.
+// `indice` is the position in the global catalog.
+// The long-press integration lives in home.c: it measures NV_HOLD_MS on KEYUP and
+// calls ctx_abrir only when the threshold was reached. This module does not measure the
+// key nor open on KEYDOWN; that way a short tap still opens the detail and
+// the modal only receives D-pad focus after it is visible.
 void ctx_abrir(int indice);
 int  ctx_aberto(void);
-// Descarta o menu e qualquer OK pendente quando o dono muda de perfil.
+// Discards the menu and any pending OK when the owner switches profile.
 void ctx_fechar(void);
 void ctx_evento(const SDL_Event *e);
 void ctx_atualizar(float dt, Uint32 agora);
 void ctx_desenhar(Uint32 agora);
-// Indice do titulo cujo detalhe o dono pediu, ou -1. Consumido uma vez.
+// Index of the title whose detail the owner asked for, or -1. Consumed once.
 int  ctx_pediu_detalhes(void);
 
-// O MESMO MENU, aberto pelo painel de Salvos (salvospainel.c). A pressao longa
-// la tambem e medida por quem conhece a linha, com o mesmo NV_HOLD_MS, e o
-// painel chama isto no limiar. `titulo` e COPIADO: a linha do painel pode nao
-// ter indice no catalogo (veio so da lista local). Opcoes: "Mais informações",
-// "Remover dos Salvos" (o mesmo OP_LISTA do cartaz: lista local + Trakt ou
-// Simkl + espelho) e, quando da, "Marcar como assistido".
+// THE SAME MENU, opened by the Saved panel (salvospainel.c). The long press
+// there is also measured by whoever knows the row, with the same NV_HOLD_MS, and the
+// panel calls this at the threshold. `titulo` is COPIED: the panel's row may have no
+// index in the catalog (it came only from the local list). Options: "Mais informações",
+// "Remover dos Salvos" (the same OP_LISTA as the poster: local list + Trakt or
+// Simkl + mirror) and, when possible, "Marcar como assistido".
 void ctx_abrir_salvo(const CatItem *titulo);
-// 1 enquanto o menu aberto e o do painel: app.c o desenha POR CIMA do painel e
-// entrega a ele as teclas que chegariam ao painel.
+// 1 while the open menu is the panel's: app.c draws it OVER the panel and
+// hands it the keys that would reach the panel.
 int  ctx_do_painel(void);
-// IMDb do "Mais informações" pedido no modo painel, ou NULL. Consumido uma vez.
+// IMDb of the "Mais informações" requested in panel mode, or NULL. Consumed once.
 const char *ctx_pediu_detalhes_imdb(void);
-// Centro horizontal do indicador de pressao longa; negativo = centro da tela.
+// Horizontal center of the long-press indicator; negative = screen center.
 void ctx_centro_dica(float cx);
 #endif

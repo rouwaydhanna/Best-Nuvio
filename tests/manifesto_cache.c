@@ -1,30 +1,30 @@
-// Cache UNICA de manifesto (desc_manifesto_cache_obter/guardar, descoberta.h).
+// SINGLE manifest cache (desc_manifesto_cache_obter/guardar, descoberta.h).
 //
-// Nasceu da unificacao entre a sonda de capacidades de addons.c
-// (addons_sondar_manifestos) e o download de manifesto da descoberta
-// (descoberta.c: maniLargar/fioManifesto). Os dois passaram a usar a MESMA
-// tabela (maniCache, protegida por maniTrava dentro de descoberta.c); este
-// teste prova o contrato que os dois lados dependem, sem precisar montar a
-// arvore de addons nem falar com a rede de verdade.
+// Born from the unification of addons.c's capability probe
+// (addons_sondar_manifestos) and the discovery's manifest download
+// (descoberta.c: maniLargar/fioManifesto). Both started using the SAME
+// table (maniCache, protected by maniTrava inside descoberta.c); this
+// test proves the contract both sides depend on, without needing to build the
+// addon tree or talk to the real network.
 //
-// SO LINKA descoberta.c: nenhuma das duas funcoes publicas chama rede,
-// addons.c, SDL, ajustes, fileiras, colecoes, trakt ou nuvem — so a trava e a
-// tabela estaticas do proprio arquivo. O link com -dead_strip (ver
-// manifesto_cache.sh, mesma receita de tests/homepos.sh) descarta o resto de
-// descoberta.c que nao e alcancado a partir daqui, entao nenhum destes
-// simbolos externos precisa de stub.
+// IT ONLY LINKS descoberta.c: neither of the two public functions calls network,
+// addons.c, SDL, ajustes, fileiras, colecoes, trakt or cloud — only the static
+// lock and table of the file itself. Linking with -dead_strip (see
+// manifesto_cache.sh, same recipe as tests/homepos.sh) discards the rest of
+// descoberta.c that is not reached from here, so none of those external
+// symbols needs a stub.
 #include "../src/descoberta.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// SIMULA UM CHAMADOR (a sonda OU a descoberta): consulta a cache; em caso de
-// falta, "baixa" (na verdade so incrementa `downloads` e fabrica um corpo) e
-// guarda o resultado para o proximo chamador. E exatamente o par de chamadas
-// que sondar() (addons.c) e maniLargar()/fioManifesto() (descoberta.c) fazem
-// hoje, so que sem rede de verdade — dai o teste provar "mesma url e versao =
-// um download" sem precisar de um stub de rede_baixar ligado ao resto do app.
+// SIMULATES A CALLER (the probe OR the discovery): queries the cache; on a
+// miss, "downloads" (really just increments `downloads` and fabricates a body) and
+// stores the result for the next caller. It is exactly the pair of calls that
+// sondar() (addons.c) and maniLargar()/fioManifesto() (descoberta.c) make
+// today, just without a real network — hence the test proving "same url and version =
+// one download" without needing a rede_baixar stub wired into the rest of the app.
 static int downloads;
 
 static char *pedir(const char *url, unsigned versao) {
@@ -41,10 +41,10 @@ static char *pedir(const char *url, unsigned versao) {
 int main(void) {
   char *a, *b, *c;
 
-  // Duas "chamadas" com a MESMA url e versao — uma so gera download. E o caso
-  // que motivou a unificacao: addonsui.c/guia.c chamando addons_sondar_
-  // manifestos() depois de a descoberta ja ter baixado o mesmo addon nesta
-  // mesma versao de lista.
+  // Two "calls" with the SAME url and version — only one generates a download. It is the case
+  // that motivated the unification: addonsui.c/guia.c calling addons_sondar_
+  // manifestos() after the discovery already downloaded the same addon in this
+  // same list version.
   downloads = 0;
   a = pedir("https://addon/manifest.json", 7);
   assert(downloads == 1);
@@ -53,16 +53,16 @@ int main(void) {
   assert(a && b && !strcmp(a, b));
   free(a); free(b);
 
-  // URL diferente: nao acha nada da primeira, gera o SEU proprio download.
+  // Different URL: finds nothing from the first, generates ITS OWN download.
   downloads = 0;
   a = pedir("https://um/manifest.json", 1);
   b = pedir("https://outro/manifest.json", 1);
   assert(downloads == 2);
   free(a); free(b);
 
-  // MESMA url, VERSAO diferente: a lista de addons mudou (ligar/desligar,
-  // instalar, remover) e a entrada antiga fica stale — tem de baixar de novo,
-  // nunca entregar o corpo da versao velha.
+  // SAME url, different VERSION: the addon list changed (turn on/off,
+  // install, remove) and the old entry is stale — it has to download again,
+  // never hand over the old version's body.
   downloads = 0;
   a = pedir("https://addon/manifest.json", 1);
   b = pedir("https://addon/manifest.json", 2);
@@ -70,22 +70,22 @@ int main(void) {
   assert(strcmp(a, b) != 0);
   free(a); free(b);
 
-  // desc_manifesto_cache_guardar NAO TOMA POSSE: quem chama continua dono do
-  // corpo original e pode livre-lo na hora, sem que a cache fique com um
-  // ponteiro pendurado (use-after-free se a copia nao fosse de verdade).
+  // desc_manifesto_cache_guardar DOES NOT TAKE OWNERSHIP: the caller is still the owner of the
+  // original body and can free it right away, without the cache being left with a
+  // dangling pointer (use-after-free if the copy were not real).
   { char *original = strdup("{\"id\":\"x\"}");
     desc_manifesto_cache_guardar("https://posse/manifest.json", 9, original);
-    free(original);   // se guardar() tivesse tomado posse, isto seria duplo free adiante
+    free(original);   // if guardar() had taken ownership, this would be a double free further on
     c = desc_manifesto_cache_obter("https://posse/manifest.json", 9);
     assert(c && !strcmp(c, "{\"id\":\"x\"}"));
     free(c); }
 
-  // Corpo NULL ou vazio: guardar() nao registra nada (nem derruba o processo).
+  // NULL or empty body: guardar() registers nothing (and does not take the process down).
   desc_manifesto_cache_guardar("https://vazio/manifest.json", 1, NULL);
   desc_manifesto_cache_guardar("https://vazio/manifest.json", 1, "");
   assert(desc_manifesto_cache_obter("https://vazio/manifest.json", 1) == NULL);
 
-  // Url nunca guardada: miss limpo, sem lixo de memoria.
+  // Url never stored: a clean miss, no memory garbage.
   assert(desc_manifesto_cache_obter("https://nunca/manifest.json", 1) == NULL);
 
   printf("PASS: cache unica de manifesto (obter/guardar) — %d asserts\n", 1);

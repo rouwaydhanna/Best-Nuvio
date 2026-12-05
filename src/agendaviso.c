@@ -12,26 +12,26 @@
 #include <stdio.h>
 #include <string.h>
 
-// Medidas do cartao de atualizacao, que e o irmao deste: mesma largura, mesma
-// entrada, mesmo rodape. Dois cartoes com geometria diferente na mesma home
-// leem como dois apps.
+// Measurements of the update card, which is this one's sibling: same width, same
+// entrance, same footer. Two cards with different geometry on the same home
+// read as two apps.
 #define AV_MAX      4
 #define AV_W      820.0f
 #define AV_PAD     48.0f
 #define AV_LINHA  118.0f
-// A SINOPSE DO EPISODIO, quando o cache tem. Entrou com a linha do tempo da
-// Agenda, pelo mesmo argumento: ela ja estava dentro do /tv/<id> que agenda.c
-// baixa e era descartada. Aqui vale mais que la — este cartao aparece uma unica
-// vez por episodio e a pergunta que ele deixava sem resposta era "estreou o
-// que, sobre o que". Duas linhas: a terceira e texto que ninguem le num cartao
-// que se fecha com um OK.
+// THE EPISODE SYNOPSIS, when the cache has it. It came in with the Agenda timeline, with the same
+// argument: it was already inside the /tv/<id> that agenda.c downloads and was
+// being thrown away. Here it matters more than there — this card appears only once per
+// episode and the question it left unanswered was "premiered what, about what".
+// Two lines: a third is text nobody reads on a card that
+// closes with an OK.
 #define AV_SIN_LD   30.0f
 #define AV_SIN_H   (AV_SIN_LD * 2.0f + 6.0f)
 #define AV_CARTAZ  72.0f
-// ALTURA DO CABECALHO, e ela e UMA constante usada nos dois lugares — a
-// altura do cartao e o topo da primeira linha. Estavam separadas (208 no
-// desenho, 208 na conta) e o despertador, ao empurrar o titulo para baixo,
-// fez a frase de apoio cair em cima do primeiro cartaz. Uma constante so.
+// HEADER HEIGHT, and it is ONE constant used in both places — the
+// card height and the top of the first row. They were separate (208 in the
+// drawing, 208 in the calculation) and the alarm clock, by pushing the title down,
+// made the supporting sentence land on top of the first poster. One constant only.
 #define AV_CAB    292.0f
 #define AV_ABRIR_MS  230.0f
 #define AV_FECHAR_MS 150.0f
@@ -67,9 +67,9 @@ void agendaviso_mostrar_se_houver(void) {
 
 int agendaviso_aberto(void) { return aberto; }
 
-// Fechar MARCA, e por isso fechar e a unica saida. A marca e por episodio: se
-// o TMDB anunciar outra data para a mesma serie, agenda_registrar zera o
-// avisado e o cartao volta — uma vez, para o episodio novo.
+// Closing MARKS, and that is why closing is the only way out. The mark is per episode: if
+// TMDB announces another date for the same series, agenda_registrar resets
+// the notified flag and the card comes back — once, for the new episode.
 static void fechar(void) {
   int i;
   for (i = 0; i < n; i++) agenda_marcar_avisado(itens[i].imdb);
@@ -103,10 +103,10 @@ void agendaviso_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   { GfxRect c = { x, y, AV_W, h };
-    // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): o raio do gfx_cor
-    // e FRACAO DO MENOR LADO — 28 px sobre ele —, fundo translucido e UMA luz
-    // difusa na cor de realce entrando pelo canto superior esquerdo, presa
-    // aos cantos do cartao (GFX_LUZ; com a tesoura o canto saia quadrado).
+    // FLOATING CARD in the "new look" (menu.c, 21/09/2026): the gfx_cor radius
+    // is a FRACTION OF THE SHORTER SIDE — 28 px over it —, translucent background and ONE
+    // diffuse light in the accent colour entering from the top-left corner, pinned
+    // to the card's corners (GFX_LUZ; with the scissor the corner came out square).
     float ar, ag, ab, menor = h < AV_W ? h : AV_W;
     ajustes_acento(&ar, &ag, &ab);
     gfx_cor(c, 28.0f / menor, 0.055f, 0.058f, 0.068f, 0.94f * a);
@@ -114,12 +114,12 @@ void agendaviso_desenhar(Uint32 agora) {
     gfx_recorte(x, y, AV_W, h); }
 
   { float tx = x + AV_PAD, ty = y + 44.0f;
-    // O DESPERTADOR abre o cartao, com o mesmo desenho e a mesma animacao da
-    // tela Agenda e do botao do hero: e por ele que o dono reconhece de que
-    // cartao se trata antes de ler uma palavra.
-    // VERDE, como em toda parte onde este app fala de lembrete LIGADO — e este
-    // cartao so existe porque um lembrete estava ligado. Sobre a superficie
-    // escura do cartao entra o esmeralda cheio; ver agendaui_cor_lembrete.
+    // THE ALARM CLOCK opens the card, with the same drawing and the same animation as the
+    // Agenda screen and the hero button: it is by it that the owner recognises which
+    // card this is before reading a word.
+    // GREEN, as everywhere this app talks about a reminder that is ON — and this
+    // card only exists because a reminder was on. On the dark surface of the
+    // card the full emerald is used; see agendaui_cor_lembrete.
     { GfxRect ic = { tx, ty, 56.0f, 56.0f };
       float cr, cg, cb;
       agendaui_cor_lembrete(1, 0, &cr, &cg, &cb);
@@ -130,9 +130,9 @@ void agendaviso_desenhar(Uint32 agora) {
     { const char *tit = n == 1 ? i18n("Estreou hoje") : i18n("Estrearam hoje");
       TxtLinha t = txt_linha(TXT_TITULO1, tit, 246, 247, 252, 255);
       txt_desenhar_alpha(t, tx, ty, a); ty += (float)t.h + 8.0f; }
-    // A FRASE QUE DIZ A VERDADE SOBRE O MECANISMO. Sem ela o cartao poderia ser
-    // lido como "a TV me avisou", e a TV nao avisou nada: ele apareceu porque o
-    // app foi aberto. Dizer isso uma vez, no lugar onde a duvida nasce.
+    // THE SENTENCE THAT TELLS THE TRUTH ABOUT THE MECHANISM. Without it the card could be
+    // read as "the TV notified me", and the TV notified nothing: it appeared because the
+    // app was opened. Saying so once, in the place where the doubt arises.
     { TxtLinha t = txt_linha(TXT_CAPTION,
         i18n("Você pediu para ser lembrado destes episódios."),
         176, 180, 190, 255);
@@ -172,9 +172,9 @@ void agendaviso_desenhar(Uint32 agora) {
                                      AV_W - (px - x) - AV_PAD);
         txt_desenhar_alpha(t, px, ty + 68.0f, a);
       }
-      // A sinopse comeca ALINHADA COM O TITULO, e nao sob o cartaz: o cartaz e
-      // uma coluna propria, e texto correndo por baixo dele desfaz a unica
-      // estrutura que este cartao tem.
+      // The synopsis starts ALIGNED WITH THE TITLE, and not under the poster: the poster is
+      // a column of its own, and text running beneath it undoes the only
+      // structure this card has.
       if (it->sinopse[0])
         agendaui_sinopse(TXT_CAPTION, it->sinopse, px, ty + AV_LINHA - 8.0f,
                          AV_W - (px - x) - AV_PAD, AV_SIN_LD, 2,
@@ -182,10 +182,10 @@ void agendaviso_desenhar(Uint32 agora) {
       ty += alturaItem(i);
     }
 
-    // Um botao so, sempre em foco: nao ha escolha a fazer aqui. Pilula clara
-    // com texto escuro, o vocabulario de modal deste app.
-    // A PILULA DA TABELA (botoes.h), primaria e em foco: 72 px, realce,
-    // tinta da regra e brilho difuso.
+    // A single button, always in focus: there is no choice to make here. A light pill
+    // with dark text, this app's modal vocabulary.
+    // THE TABLE PILL (botoes.h), primary and in focus: 72 px, accent colour,
+    // rule ink and diffuse glow.
     { const char *rot = i18n("Entendi");
       GfxRect b = { tx, y + h - 32.0f - BOTAO_H_PRIMARIO, botao_largura(rot, NULL, 1), BOTAO_H_PRIMARIO };
       botao_pilula(b, rot, NULL, 1.0f, 1, 0, a); }

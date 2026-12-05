@@ -2,14 +2,15 @@
 
 #include <string.h>
 
-// Mais do que isto de diferenca entre a amostra e a previsao e salto (seek,
-// troca de fonte, retomada): o historico nao vale mais.
+// More than this difference between the sample and the prediction is a jump
+// (seek, source change, resume): the history is no longer valid.
 #define REL_SALTO     0.75
-// A previsao nunca passa disto alem da ultima amostra: se o pipeline parou de
-// mandar posicao (buffering), a legenda para logo depois dele.
+// The prediction never goes beyond this past the last sample: if the pipeline
+// stopped sending position (buffering), the subtitle stops soon after it.
 #define REL_TETO      0.35
-// Recuo tolerado sem acompanhar: as amostras oscilam dezenas de ms; andar
-// para tras por isso faria o letreiro tremer. Mais que isto e salto de fato.
+// Backward step tolerated without following: samples oscillate by tens of ms;
+// walking backward because of that would make the caption jitter. More than
+// this is a real jump.
 #define REL_RECUO     0.25
 
 void relogio_zerar(Relogio *r) { memset(r, 0, sizeof *r); }
@@ -23,8 +24,8 @@ static double maxOff(const Relogio *r) {
 void relogio_amostra(Relogio *r, double posSeg, double agora, int tocando) {
   int nova = !r->temAmostra || posSeg != r->ultPos;
   if (!tocando) {
-    // Pausado: a posicao e a do pipeline, sem previsao, e o historico cai —
-    // ao voltar, o deslocamento e outro.
+    // Paused: the position is the pipeline's, without prediction, and the history
+    // drops — on resuming, the offset is different.
     r->tocando = 0; r->n = r->prox = 0;
     r->ultPos = posSeg; r->ultAgora = agora; r->temAmostra = 1;
     r->saida = posSeg;
@@ -53,8 +54,8 @@ double relogio_ler(Relogio *r, double agora) {
   v = agora + maxOff(r);
   if (v > r->ultPos + REL_TETO) v = r->ultPos + REL_TETO;
   if (v < r->ultPos - REL_RECUO) v = r->ultPos;
-  // Monotonico entre saltos: um recuo pequeno (amostra que chegou adiantada
-  // saiu da janela) segura o valor em vez de voltar.
+  // Monotonic between jumps: a small step back (a sample that arrived early left
+  // the window) holds the value instead of going back.
   if (v < r->saida && r->saida - v < REL_RECUO) v = r->saida;
   r->saida = v;
   return v;

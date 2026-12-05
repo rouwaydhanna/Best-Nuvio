@@ -1,6 +1,6 @@
 #!/bin/bash
-# Xtream Codes (src/xtream.c): cadastro por perfil, lista de canais e URL de
-# reproducao, com rede e disco dublados. Ver tests/xtream.c.
+# Xtream Codes (src/xtream.c): per-profile registration, channel list and
+# playback URL, with network and disk doubled. See tests/xtream.c.
 set -eu
 cd "$(dirname "$0")/.."
 flags=()
@@ -9,8 +9,8 @@ cc ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/xtream.c src/js.c tests/xtrea
   -Isrc -o /tmp/nuvio-xtream-tests -O1 -g -Wall -Wextra -lpthread \
   -Wno-deprecated-declarations -Wno-macro-redefined
 /tmp/nuvio-xtream-tests
-# De novo com o ramo do Tizen ligado (#112): a lista http tem de sair pelo
-# proxy do servico de recomendacoes, e o resto (https, video) direto.
+# Again with the Tizen branch on (#112): the http list has to go out through the
+# recommendations service's proxy, and the rest (https, video) directly.
 cc ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/xtream.c src/js.c tests/xtream.c \
   -Isrc -o /tmp/nuvio-xtream-tests-tizen -O1 -g -Wall -Wextra -lpthread \
   -Wno-deprecated-declarations -Wno-macro-redefined \

@@ -1,17 +1,17 @@
 #!/bin/bash
-# A fonte lembrada: assinatura de idioma, casamento entre episodios, disco e
-# separacao por perfil. Issues #56 e #57.
+# The remembered source: language signature, matching across episodes, disk and
+# per-profile separation. Issues #56 and #57.
 #
 #   bash tests/fontepref.sh
 #
-# Compila tudo MENOS src/fontepref.c, que o teste inclui — normalizar(),
-# tokenEm() e a tabela de termos sao estaticas, e o teste tambem precisa forcar
-# um arranque frio (mesma receita de tests/atualizacao.sh e tests/recomenda.sh).
+# Compiles everything EXCEPT src/fontepref.c, which the test includes — normalizar(),
+# tokenEm() and the term table are static, and the test also needs to force
+# a cold start (same recipe as tests/atualizacao.sh and tests/recomenda.sh).
 #
-# NUVIO_DADOS APONTA PARA UMA PASTA TEMPORARIA, e o proprio teste se recusa a
-# rodar se dados_dir() nao for ela. Sem esta linha ele escreveria dentro do
-# ~/.nuvio de quem o executa, por cima das preferencias, da lista de salvos e da
-# sessao de verdade.
+# NUVIO_DADOS POINTS TO A TEMPORARY FOLDER, and the test itself refuses to
+# run if dados_dir() is not it. Without this line it would write inside the
+# ~/.nuvio of whoever runs it, over the real preferences, saved list and
+# session.
 set -eu
 cd "$(dirname "$0")/.."
 

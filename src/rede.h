@@ -1,17 +1,18 @@
-// Busca HTTP(S) simples, para memoria.
+// Simple HTTP(S) fetch, into memory.
 //
-// Usa a libcurl DO APARELHO por dlopen. Escrever TLS a mao estava fora de
-// cogitacao e o SDK nao traz libcurl para linkar — mas /usr/lib/libcurl.so.5
-// existe na TV, e os addons so falam https. No Mac usa a libcurl do sistema.
+// Uses the DEVICE's libcurl via dlopen. Writing TLS by hand was out of the
+// question and the SDK does not ship a libcurl to link against — but
+// /usr/lib/libcurl.so.5 exists on the TV, and the addons only speak https. On
+// the Mac it uses the system libcurl.
 #ifndef NV_REDE_H
 #define NV_REDE_H
 
 typedef struct {
   int status;          // 0 = transporte sem resposta
-  long bytes;          // corpo recebido; -1 quando nao medido
+  long bytes;          // body received; -1 when not measured
   unsigned long ms;    // tempo total da requisicao
   int limitado;        // 1 = o teto por requisicao foi atingido
-  int cancelado;       // 1 = o cancelamento interrompeu a transferencia
+  int cancelado;       // 1 = cancellation interrupted the transfer
 } RedeMedida;
 
 typedef struct {
@@ -19,122 +20,129 @@ typedef struct {
   volatile int *cancelado;    // opcional; lido durante o recebimento
 } RedeControle;
 
-// Baixa `url` inteiro para um buffer novo (terminado em NUL) e devolve-o; o
-// chamador libera com free(). NULL em qualquer falha. BLOQUEIA — chamar de um
-// fio proprio, nunca do laco de desenho.
+// Downloads the whole `url` into a new buffer (NUL-terminated) and returns it;
+// the caller frees it with free(). NULL on any failure. BLOCKS — call from a
+// thread of its own, never from the draw loop.
 char *rede_baixar(const char *url, int segundos);
 
-// Igual, mas para conteudo BINARIO: devolve o tamanho em *n. A versao acima
-// termina em NUL e serve para JSON; imagem tem zeros no meio e strlen mentiria.
+// Same, but for BINARY content: returns the size in *n. The version above is
+// NUL-terminated and suits JSON; an image has zeros in the middle and strlen
+// would lie.
 char *rede_baixar_bin(const char *url, int segundos, long *n);
 
 #ifdef __EMSCRIPTEN__
-// POST de corpo text/plain com resposta BINARIA (tamanho em *n; 4xx/5xx viram
-// NULL, como em rede_baixar_bin). So existe no Tizen, para o proxy do Xtream
-// (#112): a url do icone vai no CORPO, que a plataforma do worker nao
-// registra, e volta uma imagem com zeros no meio — rede_postar_st nao da o
-// tamanho. Ver tex_cache.c e servidor/recomendacoes/src/xtream.js.
+// POST of a text/plain body with a BINARY response (size in *n; 4xx/5xx become
+// NULL, as in rede_baixar_bin). Only exists on Tizen, for the Xtream proxy
+// (#112): the icon's url goes in the BODY, which the worker platform does not
+// log, and an image with zeros in the middle comes back — rede_postar_st does
+// not give the size. See tex_cache.c and servidor/recomendacoes/src/xtream.js.
 char *rede_postar_bin(const char *url, int segundos, const char *corpo, long *n);
 #endif
 
-// Com cabecalhos. `cabecalhos` e um vetor terminado em NULL de linhas prontas
-// ("Authorization: Bearer x"). Existe por causa do Trakt, que exige token e
-// chave de aplicativo em cabecalho — nao ha como passar por URL.
+// With headers. `cabecalhos` is a NULL-terminated vector of ready-made lines
+// ("Authorization: Bearer x"). It exists because of Trakt, which requires token
+// and application key in a header — there is no way to pass them by URL.
 char *rede_baixar_com(const char *url, int segundos, const char *const *cabecalhos);
 
-// Baixa SO UM TRECHO, por cabecalho Range. Devolve o tamanho em *tam.
+// Downloads ONLY ONE STRETCH, by Range header. Returns the size in *tam.
 //
-// Existe para ler o cabecalho de um MKV sem puxar o arquivo inteiro: o
-// pipeline da LG devolve "language":"(null)" em TODA faixa de legenda (medido
-// num arquivo de 43 legendas — o audio vem com idioma, a legenda nao), e a
-// unica forma de saber o idioma e ler o proprio container, que e o que o
-// navegador faz por conta propria no app web.
+// It exists to read the header of an MKV without pulling the whole file: the
+// LG pipeline returns "language":"(null)" on EVERY subtitle track (measured on
+// a file with 43 subtitles — the audio comes with a language, the subtitle does
+// not), and the only way to know the language is to read the container itself,
+// which is what the browser does on its own in the web app.
 //
-// Servidor que ignora o Range devolve o arquivo inteiro; por isso quem chama
-// tem de estar preparado para receber MAIS do que pediu, e parar de ler quando
-// achou o que queria.
+// A server that ignores the Range returns the whole file; so the caller must be
+// prepared to receive MORE than it asked for, and stop reading when it found
+// what it wanted.
 char *rede_baixar_trecho(const char *url, int segundos, long ini, long fim,
                          long *tam);
 
-// O mesmo, dizendo POR QUE falhou (#92). `*status` recebe o codigo HTTP da
-// resposta final, depois dos redirecionamentos (0 = nenhuma resposta), e
-// `*erro` o codigo da libcurl (28 = prazo, 7 = conexao recusada; 0 no Tizen,
-// que nao tem libcurl). O corpo so volta em 2xx: um 403/429/416 e NULL como
-// antes, mas quem chama sabe separar "o CDN recusou esta conexao" de "a rede
-// caiu" — o mkvass trata um como freio e o outro como falha passageira.
-// `final` (opcional, `tamFinal` bytes) recebe o endereco depois dos
-// redirecionamentos — o mesmo que rede_url_final daria, sem pedido a mais.
-// Qualquer ponteiro pode ser NULL.
+// The same, saying WHY it failed (#92). `*status` receives the HTTP code of the
+// final response, after the redirects (0 = no response), and `*erro` the
+// libcurl code (28 = deadline, 7 = connection refused; 0 on Tizen, which has no
+// libcurl). The body only comes back on 2xx: a 403/429/416 is NULL as before,
+// but the caller knows how to tell "the CDN refused this connection" from "the
+// network went down" — mkvass treats one as a brake and the other as a passing
+// failure.
+// `final` (optional, `tamFinal` bytes) receives the address after the
+// redirects — the same one rede_url_final would give, without an extra request.
+// Any pointer may be NULL.
 //
-// CORPO CORTADO (#92): um 206 que fecha antes do fim (curl 18) nao e mais
-// falha — o que veio fica e o resto e pedido do byte seguinte, ate completar
-// ou um pedaco nao trazer nada (ai NULL, com o codigo). O host que corta ganha
-// um teto de pedido lembrado a sessao inteira (rede_corte_host), e os trechos
-// seguintes ja saem em pedacos desse tamanho. `segundos` e o prazo do trecho
-// INTEIRO, nao de cada pedaco. rede_baixar_trecho passa pelo mesmo laco.
+// CUT BODY (#92): a 206 that closes before the end (curl 18) is no longer a
+// failure — what came stays and the rest is requested from the next byte, until
+// complete or a chunk brings nothing (then NULL, with the code). The host that
+// cuts gets a request ceiling remembered for the whole session
+// (rede_corte_host), and the following stretches already go out in chunks of
+// that size. `segundos` is the deadline of the WHOLE stretch, not of each
+// chunk. rede_baixar_trecho goes through the same loop.
 char *rede_baixar_trecho_st(const char *url, int segundos, long ini, long fim,
                             long *tam, int *status, int *erro,
                             char *final, unsigned tamFinal);
 
-// Teto de pedido aprendido para o host de `url` (esquema, host e porta), em
-// bytes; 0 = o host nunca cortou um Range nesta sessao. Um host que corta e
-// tambem o candidato a derrubar conexao a mais: o mkvass passa a uma so.
+// Request ceiling learned for the host of `url` (scheme, host and port), in
+// bytes; 0 = the host never cut a Range in this session. A host that cuts is
+// also the candidate to drop extra connections: mkvass moves to just one.
 long rede_corte_host(const char *url);
 
-// 1 quando o ULTIMO rede_baixar_trecho_st DESTE FIO falhou porque um pedaco
-// seguinte (o resto, depois de um corte ou de um pedaco do teto) voltou com
-// zero bytes e sem estourar o prazo: o servidor recusou continuar (#92, v1.4.7:
-// o Real-Debrid, com o video tocando). Ler logo depois da chamada, no mesmo fio.
+// 1 when the LAST rede_baixar_trecho_st OF THIS THREAD failed because a
+// following chunk (the rest, after a cut or a ceiling-sized chunk) came back
+// with zero bytes and without exceeding the deadline: the server refused to
+// continue (#92, v1.4.7: Real-Debrid, with the video playing). Read right after
+// the call, on the same thread.
 int rede_resto_recusado(void);
 
-// Teto de bytes da transferencia corrente (0 = sem teto). E interno ao modulo;
-// esta exposto so porque rede_baixar_trecho o usa. Nao mexer de fora.
+// Byte ceiling of the current transfer (0 = no ceiling). It is internal to the
+// module; it is only exposed because rede_baixar_trecho uses it. Do not touch
+// from outside.
 #if defined(__GNUC__)
 extern _Thread_local long rede_teto;
 #else
 extern long rede_teto;
 #endif
 
-// Segue os redirecionamentos e devolve o endereco FINAL, sem baixar o corpo.
-// Serve para saber se um link de debrid leva ao arquivo ou a um video de aviso
-// ("downloading.mp4", "slate.mp4") — que TOCA NORMALMENTE e por isso nao da
-// erro nenhum. 1 se conseguiu resolver.
+// Follows the redirects and returns the FINAL address, without downloading the
+// body. It serves to know whether a debrid link leads to the file or to a
+// notice video ("downloading.mp4", "slate.mp4") — which PLAYS NORMALLY and so
+// raises no error at all. 1 if it managed to resolve.
 int rede_url_final(const char *url, int segundos, char *dst, unsigned tam);
 
-// POST de JSON. Existe para o Trakt, que so aceita escrita por POST.
+// POST of JSON. It exists for Trakt, which only accepts writes by POST.
 char *rede_postar(const char *url, int segundos, const char *const *cabecalhos,
                   const char *corpo);
 
-// Igual, mas devolve o CODIGO HTTP em *status (0 quando a requisicao nem saiu).
-// Existe por causa do Supabase: la o 401 nao e falha, e a instrucao para
-// renovar o token e repetir. Sem o codigo na mao, "sessao vencida" e
-// "servidor fora do ar" chegam identicos — como NULL — e o app ou perde a
-// sessao a toa ou entra em laco de retry contra um erro que nao passa.
-// O corpo do erro tambem volta: o PostgREST explica no corpo qual funcao ou
-// tabela nao existe, e essa string e o que distingue "servidor antigo" de
-// "parametro errado".
-// DELETE com corpo de resposta (que costuma ser vazio: 204). Devolve NULL so em
-// falha de TRANSPORTE; um 4xx volta com corpo e o status em `*status`, como em
-// rede_postar_st. Existe porque o Trakt remove um item da barra de retomada por
-// DELETE /sync/playback/:id e responde 404 ao mesmo caminho em POST.
+// Same, but returns the HTTP CODE in *status (0 when the request did not even
+// go out). It exists because of Supabase: there 401 is not a failure, it is the
+// instruction to renew the token and repeat. Without the code at hand, "expired
+// session" and "server down" arrive identical — as NULL — and the app either
+// loses the session for nothing or enters a retry loop against an error that
+// does not go away.
+// The error body also comes back: PostgREST explains in the body which function
+// or table does not exist, and that string is what distinguishes "old server"
+// from "wrong parameter".
+// DELETE with a response body (which is usually empty: 204). Returns NULL only
+// on TRANSPORT failure; a 4xx comes back with the body and the status in
+// `*status`, as in rede_postar_st. It exists because Trakt removes an item from
+// the resume bar by DELETE /sync/playback/:id and answers 404 to the same path
+// in POST.
 char *rede_apagar(const char *url, int segundos, const char *const *cabecalhos,
                   int *status);
 char *rede_postar_st(const char *url, int segundos, const char *const *cabecalhos,
                      const char *corpo, int *status);
 
-// GET com cabecalhos E codigo HTTP. Pelo mesmo motivo do POST acima: a leitura
-// de tabela do Supabase precisa distinguir "tabela nao existe" (404 com
-// PGRST205 no corpo) de "sem rede", porque a primeira significa cair para a
-// tabela seguinte e a segunda significa nao mexer em nada.
+// GET with headers AND HTTP code. For the same reason as the POST above: the
+// Supabase table read needs to distinguish "table does not exist" (404 with
+// PGRST205 in the body) from "no network", because the first means falling back
+// to the next table and the second means touching nothing.
 //
-// ATENCAO: ao contrario de rede_baixar_com, este NAO transforma 4xx em NULL.
-// O corpo de erro e justamente o que o chamador quer ler.
+// WARNING: unlike rede_baixar_com, this does NOT turn 4xx into NULL. The error
+// body is precisely what the caller wants to read.
 char *rede_baixar_st(const char *url, int segundos, const char *const *cabecalhos,
                      int *status);
 
-// GET com medicao por requisicao. Nao partilha teto, estado ou acumuladores
-// com outros pedidos; a sonda de diagnostico pode chamar isto em serie ou em
-// fios diferentes sem misturar os numeros.
+// GET with per-request measurement. It shares no ceiling, state or accumulators
+// with other requests; the diagnostic probe can call this in series or on
+// different threads without mixing the numbers.
 char *rede_baixar_medido(const char *url, int segundos,
                          const char *const *cabecalhos, RedeMedida *medida);
 char *rede_baixar_medido_controle(const char *url, int segundos,
@@ -146,49 +154,51 @@ char *rede_baixar_bin_medido_controle(const char *url, int segundos,
                                       const RedeControle *controle,
                                       long *tam, RedeMedida *medida);
 
-// O mesmo, e ainda COPIA O ETag DA RESPOSTA para `etag` (vazio quando o
-// servidor nao mandou nenhum).
+// The same, and also COPIES THE RESPONSE'S ETag into `etag` (empty when the
+// server sent none).
 //
-// POR QUE E UMA FUNCAO A MAIS. Nenhum outro caminho deste app precisava ler um
-// cabecalho de RESPOSTA — status bastava. O servico de recomendacoes sonda uma
-// vez por minuto com o app aberto, e sem ETag cada sondagem traria a lista
-// inteira de volta para descobrir que nada mudou. Com ele o caso comum e um
-// 304 sem corpo: o `etag` devolvido aqui e o que volta no `If-None-Match` do
-// pedido seguinte, e o conteudo do valor e OPACO para o cliente — ele so
-// devolve o que recebeu.
+// WHY IT IS ONE MORE FUNCTION. No other path in this app needed to read a
+// RESPONSE header — status was enough. The recommendations service polls once
+// a minute with the app open, and without an ETag every poll would bring the
+// whole list back just to find out that nothing changed. With it the common
+// case is a 304 without a body: the `etag` returned here is what goes back in
+// the `If-None-Match` of the next request, and the value's content is OPAQUE to
+// the client — it only hands back what it received.
 //
-// Num 304 o corpo e NULL e `*status` vale 304; distinguir isso de falha de
-// transporte (`*status` == 0) e por conta de quem chama.
+// On a 304 the body is NULL and `*status` is 304; telling that apart from a
+// transport failure (`*status` == 0) is up to the caller.
 char *rede_baixar_etag(const char *url, int segundos,
                        const char *const *cabecalhos, int *status,
                        char *etag, unsigned tamEtag);
 
-// VAZAO DE UM STREAM: baixa `url` a partir do byte `inicio` por ate
-// `segundos` (contados do PRIMEIRO BYTE do corpo, nao da conexao) ou
-// `maxBytes`, e JOGA OS BYTES FORA — nada e acumulado em memoria, que e o que
-// a TV nao tem. Existe para o teste de velocidade do diagnostico (vazao.h).
+// THROUGHPUT OF A STREAM: downloads `url` from byte `inicio` for up to
+// `segundos` (counted from the FIRST BYTE of the body, not from the connection)
+// or `maxBytes`, and THROWS THE BYTES AWAY — nothing is accumulated in memory,
+// which is what the TV does not have. It exists for the diagnostic speed test
+// (vazao.h).
 //
-// `kbpsPorSegundo` recebe uma amostra por SEGUNDO INTEIRO de corpo (ate
-// `nMax`); um segundo em que nada chegou vale 0, e e justamente o trecho
-// ruim que a conta do "otimo" precisa ver. Medida mais curta que 1 s (o
-// arquivo acabou) vira uma amostra so. Devolve quantas amostras escreveu.
+// `kbpsPorSegundo` receives one sample per WHOLE SECOND of body (up to `nMax`);
+// a second in which nothing arrived counts as 0, and that is precisely the bad
+// stretch that the "optimal" calculation needs to see. A measurement shorter
+// than 1 s (the file ended) becomes a single sample. Returns how many samples
+// it wrote.
 //
-// `cabecalhos` como em rede_baixar_com (os proxyHeaders do addon); `final`
-// (opcional) recebe o endereco depois dos redirecionamentos. `cancelado` e
-// lido durante o recebimento.
+// `cabecalhos` as in rede_baixar_com (the addon's proxyHeaders); `final`
+// (optional) receives the address after the redirects. `cancelado` is read
+// while receiving.
 //
-// NO TIZEN nao ha como contar bytes enquanto chegam (XHR sincrono entrega o
-// corpo inteiro de uma vez): la sao pedidos de Range em pedacos crescentes,
-// cada um descartado no proprio JavaScript e cronometrado, e cada pedaco
-// vira tantas amostras quantos segundos ele levou. Um CDN sem CORS para a
-// origem do app (debrid) aparece como status 0 e erro -1: quem chama diz
-// "nao deu para medir pelo navegador", sem inventar numero.
+// ON TIZEN there is no way to count bytes while they arrive (synchronous XHR
+// delivers the whole body at once): there it is Range requests in growing
+// chunks, each one discarded in the JavaScript itself and timed, and each chunk
+// becomes as many samples as seconds it took. A CDN without CORS for the app's
+// origin (debrid) shows up as status 0 and error -1: the caller says "could not
+// measure through the browser", without inventing a number.
 typedef struct {
   int status;               // HTTP da resposta final; 0 = nenhuma resposta
-  int erro;                 // libcurl (0 = ok); -1 no Tizen: o navegador recusou
+  int erro;                 // libcurl (0 = ok); -1 on Tizen: the browser refused
   long long bytes;          // recebidos (e descartados)
-  unsigned long ms;         // do primeiro byte ao fim da medida
-  unsigned long esperaMs;   // do pedido ao primeiro byte
+  unsigned long ms;         // from the first byte to the end of the measurement
+  unsigned long esperaMs;   // from the request to the first byte
   int cancelado;
 } RedeVazao;
 int rede_medir_vazao(const char *url, const char *const *cabecalhos, int segundos,
@@ -196,33 +206,36 @@ int rede_medir_vazao(const char *url, const char *const *cabecalhos, int segundo
                      int *kbpsPorSegundo, int nMax, RedeVazao *res,
                      char *final, unsigned tamFinal);
 
-// Registra quem OUVE os 401. Sem isto um token de sessao vencido era so uma
-// linha no log — o Trakt continuava "conectado" na tela enquanto toda
-// resposta voltava 401. O callback recebe a URL e decide se a recusa e dele.
+// Registers who LISTENS for 401s. Without this an expired session token was
+// just a line in the log — Trakt stayed "connected" on screen while every
+// response came back 401. The callback receives the URL and decides whether
+// the refusal is its own.
 void rede_avisar_401(void (*f)(const char *url));
 
-// Carrega a libcurl AGORA, no fio que chamar. Existe para o arranque fazer isso
-// no fio principal, antes de qualquer fio de rede nascer: `curl_global_init`
-// nao e seguro entre fios, e a trava interna e a segunda linha de defesa, nao a
-// primeira. Chamar mais de uma vez nao custa nada.
+// Loads libcurl NOW, on the calling thread. It exists so startup does this on
+// the main thread, before any network thread is born: `curl_global_init` is not
+// safe between threads, and the internal lock is the second line of defense,
+// not the first. Calling more than once costs nothing.
 void rede_preparar(void);
 
-// URL SEGURA PARA LOG: so o esquema e o host, com o caminho cortado.
+// LOG-SAFE URL: only the scheme and the host, with the path cut off.
 //
-// POR QUE ISTO EXISTE, e nao e paranoia. A chave do debrid viaja no CAMINHO das
-// URLs de addon ("https://host/manifest/<id>/<jwt>", "https://host/d/<chave>/
-// arquivo.mkv"), e o app IMPRIME essas URLs em varios pontos — aqui mesmo, e em
-// debrid.c. O destino desse texto nao e mais so um arquivo de desenvolvimento:
-//   - no webOS ele vai para /tmp/nuvio.log, que e legivel por qualquer processo;
-//   - no Tizen vai para o console do navegador e, com NUVIO_LOG_URL ligado, sai
-//     do aparelho pela rede;
-//   - e agora ele aparece NA TELA DA TV pelo painel da tecla vermelha.
-// O painel corta a URL na exibicao, mas cortar so na exibicao protege a sala e
-// nao o arquivo. Cortar na ORIGEM protege os dois, e o host — que e o que
-// interessa para diagnosticar qual addon respondeu — continua no log.
+// WHY THIS EXISTS, and it is not paranoia. The debrid key travels in the PATH
+// of addon URLs ("https://host/manifest/<id>/<jwt>", "https://host/d/<key>/
+// file.mkv"), and the app PRINTS those URLs in several places — right here, and
+// in debrid.c. The destination of that text is no longer just a development
+// file:
+//   - on webOS it goes to /tmp/nuvio.log, which is readable by any process;
+//   - on Tizen it goes to the browser console and, with NUVIO_LOG_URL on, leaves
+//     the device over the network;
+//   - and now it appears ON THE TV SCREEN through the red key panel.
+// The panel cuts the URL on display, but cutting only on display protects the
+// room and not the file. Cutting at the SOURCE protects both, and the host —
+// which is what matters for diagnosing which addon answered — stays in the log.
 //
-// Escreve em `dst` e devolve `dst`, para poder ir direto num printf. Texto sem
-// "://" e copiado como esta (nao e URL, nao ha caminho a esconder).
+// Writes into `dst` and returns `dst`, so it can go straight into a printf.
+// Text without "://" is copied as is (it is not a URL, there is no path to
+// hide).
 const char *rede_url_publica(const char *url, char *dst, unsigned tam);
 
 #endif

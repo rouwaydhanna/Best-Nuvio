@@ -1,4 +1,4 @@
-// Cartao de NOVIDADES DA 1.3 — uma pagina: Xtream. Ver novidades13.c.
+// Card of NOVIDADES OF 1.3 — one page: Xtream. See novidades13.c.
 #ifndef NV_NOVIDADES13_H
 #define NV_NOVIDADES13_H
 #include <SDL2/SDL.h>

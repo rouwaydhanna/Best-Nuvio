@@ -1,19 +1,21 @@
-// CAPTURA DO PAINEL DA TECLA AZUL com a aba SOCIAL, sem interacao e sem rede.
+// CAPTURE OF THE BLUE KEY PANEL with the SOCIAL tab, without interaction and
+// without network.
 //
-// Existe pelo motivo que tests/ajustes_shot.c ja registra: interface de TV
-// julgada so por codigo sai ilegivel a 3 m. Aqui as duas abas sao desenhadas
-// com dados de mentira e gravadas em BMP, para serem OLHADAS.
+// It exists for the reason tests/ajustes_shot.c already records: a TV interface
+// judged only by code comes out unreadable at 3 m. Here both tabs are drawn
+// with fake data and saved as BMP, to be LOOKED AT.
 //
-// OS DADOS ENTRAM PELO DISCO, e nao por uma porta de teste: o teste escreve
-// `recomendacoes.txt` e `salvos.txt` dentro de NUVIO_DADOS e deixa os modulos
-// os lerem como leriam no arranque. Assim a captura tambem prova o FORMATO do
-// arquivo — se ele mudar e a leitura nao acompanhar, a aba sai vazia na foto.
+// THE DATA GOES IN THROUGH THE DISK, and not through a test port: the test
+// writes `recomendacoes.txt` and `salvos.txt` inside NUVIO_DADOS and lets the
+// modules read them as they would at startup. This way the capture also proves
+// the file FORMAT — if it changes and the reading does not follow, the tab
+// comes out empty in the photo.
 //
-// A ARTE E LOCAL (deploy/app/art/*.jpg): tex_obter carrega caminho local sem
-// rede, e uma captura que depende do metahub falha no primeiro avaio offline.
-// A URL compilada e o que liga a aba: sem ela recomenda_ativo() e 0 e o painel
-// desenha o de sempre — que e o comportamento certo do pacote sem servico e
-// nao o que esta foto quer provar.
+// THE ART IS LOCAL (deploy/app/art/*.jpg): tex_obter loads a local path without
+// network, and a capture that depends on metahub fails at the first offline
+// test. The compiled URL is what turns the tab on: without it recomenda_ativo()
+// is 0 and the panel draws the usual — which is the right behavior of the
+// package without a service and not what this photo wants to prove.
 #define NV_REC_URL "http://127.0.0.1:8799"
 #include "../src/recomenda.c"
 #include "salvospainel.h"
@@ -53,8 +55,8 @@ static void teclaCtx(SDL_Keycode k) {
   ctx_evento(&e);
 }
 
-// A modal compartilhada de envio/amigos (recenviar.c). O menu de contexto a
-// abre e sai da frente, entao daqui em diante as teclas vao para ela.
+// The shared send/friends modal (recenviar.c). The context menu opens it and
+// gets out of the way, so from here on the keys go to it.
 static void teclaEnv(SDL_Keycode k) {
   SDL_Event e;
   memset(&e, 0, sizeof e);
@@ -63,9 +65,9 @@ static void teclaEnv(SDL_Keycode k) {
   recenviar_evento(&e);
 }
 
-// Roda `quadros` quadros so de bombeamento de textura. tex_bombear e o que faz
-// a fila de decode ANDAR: sem ele nenhuma textura sai de PENDENTE, toda arte
-// fica cinza e um conjunto de capturas de arte em branco passa por aprovado.
+// Runs `quadros` frames of texture pumping only. tex_bombear is what makes the
+// decode queue MOVE: without it no texture leaves PENDENTE, all art stays gray
+// and a set of blank-art captures passes as approved.
 static void bombear(int quadros) {
   int i;
   for (i = 0; i < quadros; i++) {
@@ -76,24 +78,26 @@ static void bombear(int quadros) {
   }
 }
 
-// QUANTO O CARTAZ DA MODAL CUSTA, MEDIDO. A hipotese a testar e que ele e de
-// graca porque a arte ja esta decodificada — a pessoa acabou de vir da fileira
-// onde esse mesmo cartaz estava desenhado. O cache e indexado por CAMINHO e so
-// re-decodifica com teto MAIOR (nota de PROMOCAO em tex_cache.c), entao pedir o
-// mesmo arquivo com um teto menor nao deve criar item nem gastar byte.
+// HOW MUCH THE MODAL'S POSTER COSTS, MEASURED. The hypothesis to test is that
+// it is free because the art is already decoded — the person just came from the
+// row where that same poster was drawn. The cache is indexed by PATH and only
+// re-decodes with a LARGER ceiling (PROMOCAO note in tex_cache.c), so asking for
+// the same file with a smaller ceiling should not create an item nor spend a
+// byte.
 //
-// O segundo par mede o caso FRIO: um cartaz que ninguem pediu antes, pedido
-// direto a 102px. Esse e o preco de verdade quando a modal abre sobre uma obra
-// cuja arte saiu do cache.
+// The second pair measures the COLD case: a poster nobody asked for before,
+// requested directly at 102px. That is the real price when the modal opens over
+// a work whose art left the cache.
 static void medirCartaz(void) {
   int it0, pd0, qt0, it1, pd1, qt1;
   long by0, bq0, by1, bq1;
 
-  // Como a FILEIRA DA HOME pede: largura de card, teto alto.
+  // As the HOME ROW asks: card width, high ceiling.
   tex_obter_larg("deploy/app/art/poster/00.jpg", 248.0f);
   bombear(90);
   tex_estatisticas(&it0, &pd0, &by0, &qt0, &bq0);
-  // Como ESTA MODAL pede: 102px, o maior valor que ainda cai no teto de 128.
+  // As THIS MODAL asks: 102px, the largest value that still falls under the 128
+// ceiling.
   tex_obter_larg("deploy/app/art/poster/00.jpg", 102.0f);
   bombear(90);
   tex_estatisticas(&it1, &pd1, &by1, &qt1, &bq1);
@@ -110,9 +114,9 @@ static void medirCartaz(void) {
          (double)(by1 - by0) / 1024.0);
 }
 
-// Abre a modal de envio direto, com a obra que a captura quer fotografar. E a
-// MESMA porta que detail.c usa (recenviar_abrir), entao nao e um atalho de
-// teste: e o segundo dos dois caminhos reais.
+// Opens the direct-send modal, with the work the capture wants to photograph. It
+// is the SAME door that detail.c uses (recenviar_abrir), so it is not a test
+// shortcut: it is the second of the two real paths.
 static void abrirEnvio(const char *titulo, const char *logo, const char *meta) {
   CatItem ci;
   memset(&ci, 0, sizeof ci);
@@ -134,13 +138,13 @@ static void teclaDet(SDL_Keycode k) {
   detail_evento(&e);
 }
 
-// `cartao` = 1 desenha o aviso de abertura em vez do painel. As duas telas
-// compartilham o laco porque a captura e a mesma; o que muda e quem desenha.
+// `cartao` = 1 draws the opening notice instead of the panel. The two screens
+// share the loop because the capture is the same; what changes is who draws.
 enum { DES_PAINEL = 0, DES_CARTAO, DES_CTX, DES_DETALHE };
 static int desenharCartao;
 
-// Janela escondida e desenho num FBO (padrao de detail_eps_shot): nada aparece
-// na tela de quem roda.
+// Hidden window and drawing into an FBO (detail_eps_shot pattern): nothing
+// shows up on the screen of whoever runs it.
 static GLuint fbo, fboTex;
 
 static void captura(const char *nome, SDL_Window *win) {
@@ -165,7 +169,7 @@ static void captura(const char *nome, SDL_Window *win) {
     else if (desenharCartao == DES_CARTAO) recomenda_desenhar(SDL_GetTicks());
     else if (desenharCartao == DES_CTX)    ctx_desenhar(SDL_GetTicks());
     else                                   spainel_desenhar(SDL_GetTicks());
-    // A modal compartilhada fica POR CIMA de todas elas, como em app.c.
+    // The shared modal stays ON TOP of all of them, as in app.c.
     recenviar_desenhar(SDL_GetTicks());
     if (i == 149) {
       unsigned char *pix = (unsigned char *)malloc(1920 * 1080 * 4);
@@ -189,24 +193,25 @@ static void captura(const char *nome, SDL_Window *win) {
   printf("captura: %s\n", nome);
 }
 
-// Escreve o cache como o app o escreveria. Os campos, em ordem:
+// Writes the cache as the app would write it. The fields, in order:
 //   v2: id criado visto modelo tipo ano de deNome imdb poster texto
 //       nota deAvatar titulo
-//   v1: os mesmos, SEM nota e SEM deAvatar.
+//   v1: the same, WITHOUT nota and WITHOUT deAvatar.
 //
-// AS QUATRO LINHAS COBREM OS QUATRO ESTADOS que a foto precisa provar, e nao
-// quatro titulos bonitos:
-//   7 — nao lida, COM foto, filme, nota 9,3
-//   6 — nao lida, SEM foto (conta Nuvio), serie, nota 9,5, texto livre
-//   5 — ja lida, com foto, filme, nota 8,5
-//   4 — ja lida, em formato v1: o cache que a versao instalada na TV do dono
-//       gravou. Ela tem de aparecer inteira, sem nota e sem foto, e nao sumir
-//       nem sair com o titulo no lugar da nota.
-// TITULO DO ACERVO NA LINGUA DA CAPTURA. Nao e detalhe: o album do post e em
-// ingles, e um cartao dizendo "Um Sonho de Liberdade" no meio dele denuncia que
-// a foto veio de um teste em portugues. O titulo e CONTEUDO (vem do catalogo,
-// nao da tabela de traducao), entao trocar a lingua da interface nao o alcanca —
-// tem de ser a semente.
+// THE FOUR LINES COVER THE FOUR STATES the photo needs to prove, and not four
+// pretty titles:
+//   7 — unread, WITH photo, movie, rating 9.3
+//   6 — unread, WITHOUT photo (Nuvio account), series, rating 9.5, free text
+//   5 — already read, with photo, movie, rating 8.5
+//   4 — already read, in v1 format: the cache that the version installed on the
+//       owner's TV wrote. It must show up whole, without rating and without
+//       photo, and neither vanish nor come out with the title in place of the
+//       rating.
+// CATALOG TITLE IN THE CAPTURE'S LANGUAGE. It is not a detail: the post's album
+// is in English, and a card saying "Um Sonho de Liberdade" in the middle of it
+// gives away that the photo came from a Portuguese test. The title is CONTENT
+// (it comes from the catalog, not from the translation table), so switching the
+// interface language does not reach it — it has to be the seed.
 static int shotIngles(void) {
   const char *en = getenv("NUVIO_SHOT_EN");
   return (en && *en && *en != '0');
@@ -260,9 +265,9 @@ int main(int argc, char **argv) {
   SDL_Window *w;
   SDL_GLContext gl;
 
-  // A MESMA TRAVA de tests/recomenda.sh, e pelo mesmo motivo: esta captura
-  // ESCREVE recomendacoes.txt e salvos.txt. Sem a conferencia ela escreveria
-  // por cima da lista de verdade de quem a executa.
+  // THE SAME LOCK as tests/recomenda.sh, and for the same reason: this capture
+  // WRITES recomendacoes.txt and salvos.txt. Without the check it would write
+  // over the real list of whoever runs it.
   if (!dir || !dir[0]) {
     printf("social_shot: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
     return 2;
@@ -275,15 +280,16 @@ int main(int argc, char **argv) {
   }
   semear(dir);
 
-  // IDIOMA E ACENTO DO DISCO, pelo caminho real. O padrao de fabrica e o INGLES
-  // (ajustes.c:620) e quem revisa estas capturas le portugues — sem isto a
-  // aba sai "SAVED" e a frase do modelo sai "Trust me". O acento padrao e
-  // OCEANO; NUVIO_SHOT_THEME permite repetir a mesma fixture em AMBAR, BRANCO
-  // ou outro tema para conferir contraste sem editar o teste.
-  // NUVIO_SHOT_EN=1 TROCA PARA O INGLES, como no agenda_shot: estas capturas
-  // servem a dois publicos — a conferencia do trabalho, feita em portugues, e o
-  // album do post, que e em ingles. Recompilar para trocar a lingua e o atrito
-  // que faz publicar a captura no idioma errado.
+  // LANGUAGE AND ACCENT FROM DISK, through the real path. The factory default is
+  // ENGLISH (ajustes.c:620) and whoever reviews these captures reads Portuguese
+  // — without this the tab comes out "SAVED" and the model's phrase comes out
+  // "Trust me". The default accent is OCEANO; NUVIO_SHOT_THEME allows repeating
+  // the same fixture in AMBAR, BRANCO or another theme to check contrast without
+  // editing the test. NUVIO_SHOT_EN=1 SWITCHES TO ENGLISH, as in agenda_shot:
+  // these captures serve two audiences — the work's review, done in Portuguese,
+  // and the post's album, which is in English. Recompiling to switch the
+  // language is the friction that gets the capture published in the wrong
+  // language.
   { char caminho[700]; FILE *f;
     const char *en = getenv("NUVIO_SHOT_EN");
     const char *temaEnv = getenv("NUVIO_SHOT_THEME");
@@ -321,8 +327,8 @@ int main(int argc, char **argv) {
   assert(gfx_iniciar());
   assert(txt_iniciar("deploy/app", 1));
   tex_iniciar(64);
-  // Sem isto gfx_icone nao acha nada e os circulares saem VAZIOS — o botao
-  // novo sairia na foto como um disco liso e pareceria certo.
+  // Without this gfx_icone finds nothing and the circular ones come out EMPTY — the
+  // new button would come out in the photo as a plain disc and look right.
   gfx_icones_dir("deploy/app/art");
 
   salvos_iniciar();
@@ -330,11 +336,11 @@ int main(int argc, char **argv) {
   printf("semeado: %d salvos, %d recomendacoes (%d novas)\n",
          salvos_n(), recomenda_n(), recomenda_n_novas());
 
-  // FIXTURE DE RETOMADA PARA A BARRA: a lista salva tem uma entrada de
-  // progresso realista no catalogo, com 35% e 65 minutos restantes. O painel
-  // deve derivar "≈35 min assistidos" e manter o restante na linha seguinte;
-  // a captura separada torna esse contrato visual revisavel sem confundir com
-  // as demais telas sociais.
+  // RESUME FIXTURE FOR THE BAR: the saved list has a realistic progress entry
+  // in the catalog, with 35% and 65 minutes remaining. The panel must derive
+  // "≈35 min assistidos" and keep the remainder on the next line; the separate
+  // capture makes this visual contract reviewable without confusing it with the
+  // other social screens.
   { CatItem c;
     memset(&c, 0, sizeof c);
     snprintf(c.imdb, sizeof c.imdb, "%s", "tt0110912");
@@ -347,19 +353,20 @@ int main(int argc, char **argv) {
     cat_definir_tudo(&c, 1, NULL, 0);
   }
 
-  // O CARTAO DE ABERTURA PRIMEIRO: ele so aparece com recomendacao NAO VISTA, e
-  // abrir a aba Social marca todas como vistas. Na ordem contraria a captura
-  // sairia em branco e nao haveria como distinguir isso de um defeito.
+  // THE OPENING CARD FIRST: it only appears with an UNSEEN recommendation, and
+  // opening the Social tab marks all as seen. In the opposite order the capture
+  // would come out blank and there would be no way to tell that from a defect.
   recomenda_mostrar_se_houver();
   printf("cartao aberto: %d\n", recomenda_aberta());
   desenharCartao = DES_CARTAO;
   snprintf(nome, sizeof nome, "%s-cartao.bmp", saida);
   captura(nome, w);
 
-  // O MESMO CARTAO COM UM AMIGO SEM FOTO. `cartaoItem` e trocado por dentro
-  // (este teste inclui recomenda.c inteiro) porque mostrar_se_houver escolhe
-  // sempre a mais NOVA nao lida, e a mais nova e justamente a que tem foto — o
-  // caminho da inicial no disco colorido nunca apareceria em captura nenhuma.
+  // THE SAME CARD WITH A FRIEND WITHOUT A PHOTO. `cartaoItem` is swapped from the
+  // inside (this test includes recomenda.c whole) because mostrar_se_houver
+  // always picks the NEWEST unread, and the newest is precisely the one that has
+  // a photo — the initial-on-a-colored-disc path would never show up in any
+  // capture.
   cartaoItem = itens[1];
   cartaoAberto = 1;
   snprintf(nome, sizeof nome, "%s-cartao-sem-foto.bmp", saida);
@@ -373,13 +380,13 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-salvos.bmp", saida);
   captura(nome, w);
 
-  // CIMA leva o foco para a linha de abas; DIREITA troca para SOCIAL. E
-  // exatamente o caminho que o D-pad da TV percorre.
+  // UP takes the focus to the tab row; RIGHT switches to SOCIAL. It is exactly
+  // the path the TV's D-pad takes.
   //
-  // NA PRIMEIRA ENTRADA A ABA E A PERGUNTA, e nao a lista: `aparecer` nasce em
-  // REC_APARECER_NAO_PERGUNTADO porque nao ha `recomendacoes-aparecer.txt` em
-  // NUVIO_DADOS. Esta captura e a prova de que a pergunta chega antes de
-  // qualquer coisa — inclusive antes das quatro recomendacoes ja semeadas.
+  // ON FIRST ENTRY THE TAB IS THE QUESTION, and not the list: `aparecer` is born
+  // as REC_APARECER_NAO_PERGUNTADO because there is no `recomendacoes-aparecer.txt`
+  // in NUVIO_DADOS. This capture is the proof that the question arrives before
+  // anything else — even before the four recommendations already seeded.
   tecla(SDLK_UP);
   tecla(SDLK_RIGHT);
   printf("consentimento na tela: %d (aparecer=%d)\n",
@@ -387,24 +394,26 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-social-consentimento.bmp", saida);
   captura(nome, w);
 
-  // COM O FOCO NA PRIMEIRA RESPOSTA, que e o "NAO". Descer uma vez cai nela: um
-  // OK dado sem ler recusa, e recusar e o lado em que errar nao custa nada.
+  // WITH THE FOCUS ON THE FIRST ANSWER, which is "NO". Going down once lands on
+  // it: an OK given without reading refuses, and refusing is the side where
+  // being wrong costs nothing.
   tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-social-consentimento-foco.bmp", saida);
   captura(nome, w);
 
-  // A RESPOSTA E DADA POR DENTRO, e nao com um OK: recomenda_responder_aparecer
-  // enfileira um POST e acorda o fio de rede, e uma captura nao pode depender
-  // de servidor no ar (a mesma razao dos contatos e do codigo semeados mais
-  // abaixo). O que a foto tem de provar e o desenho da lista DEPOIS do sim.
+  // THE ANSWER IS GIVEN FROM INSIDE, and not with an OK: recomenda_responder_aparecer
+  // enqueues a POST and wakes the network thread, and a capture cannot depend on
+  // a server being up (the same reason as the contacts and the code seeded
+  // further below). What the photo has to prove is the drawing of the list AFTER
+  // the yes.
   aparecer = REC_APARECER_SIM;
 
-  // AS SUGESTOES, semeadas dentro do modulo. As tres cobrem os tres estados que
-  // a linha precisa saber desenhar:
-  //   0 — seguido no Trakt, COM foto
-  //   1 — amigo de um contato, SEM foto (conta Nuvio cai na inicial)
-  //   2 — amigo de um contato cujo nome o servidor nao tem: a frase de origem
-  //       tem de virar "Amigo de um contato seu" e nao "Amigo de "
+  // THE SUGGESTIONS, seeded inside the module. The three cover the three states
+  // the row needs to know how to draw:
+  //   0 — followed on Trakt, WITH photo
+  //   1 — friend of a contact, WITHOUT photo (Nuvio account falls back to the initial)
+  //   2 — friend of a contact whose name the server does not have: the origin phrase
+  //       must become "Amigo de um contato seu" and not "Amigo de "
   nSugestoes = 3;
   memset(sugestoes, 0, sizeof sugestoes);
   snprintf(sugestoes[0].nome,   sizeof sugestoes[0].nome,   "%s", "Rafael Pires");
@@ -427,26 +436,28 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-social.bmp", saida);
   captura(nome, w);
 
-  // E com o foco JA na lista, que e o estado em que a pessoa passa mais tempo.
+  // And with the focus ALREADY in the list, which is the state where the person
+  // spends the most time.
   tecla(SDLK_DOWN);
   tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-social-foco.bmp", saida);
   captura(nome, w);
 
-  // AS SUGESTOES, com o foco na primeira delas. Quatro recomendacoes na frente,
-  // entao a quinta descida cai na primeira sugestao.
+  // THE SUGGESTIONS, with the focus on the first of them. Four recommendations
+  // in front, so the fifth step down lands on the first suggestion.
   tecla(SDLK_DOWN); tecla(SDLK_DOWN); tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-social-sugestoes.bmp", saida);
   captura(nome, w);
 
-  // O FIM DA LISTA, onde moram "Adicionar um amigo" e o interruptor de
-  // aparecer. A primeira existe TAMBEM com a lista cheia: sem ela, a unica
-  // porta para a tela de amigos seria o menu de um cartaz, ou seja, escolher um
-  // filme para poder adicionar alguem. O segundo e o unico lugar em que a
-  // resposta do consentimento pode ser trocada depois.
-  // Tres descidas a partir da primeira sugestao: as outras duas sugestoes e
-  // entao "Adicionar um amigo". A quarta cairia direto no interruptor, e as
-  // duas capturas sairiam iguais — foi o que a primeira rodada mostrou.
+  // THE END OF THE LIST, where "Adicionar um amigo" and the appear switch live.
+  // The first exists ALSO with the list full: without it, the only door to the
+  // friends screen would be a poster's menu, that is, choosing a movie in order
+  // to add someone. The second is the only place where the consent answer can
+  // be changed afterwards.
+  // Three steps down from the first suggestion: the other two suggestions and
+  // then "Adicionar um amigo". The fourth would land straight on the switch, and
+  // the two captures would come out the same — which is what the first round
+  // showed.
   tecla(SDLK_DOWN); tecla(SDLK_DOWN); tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-social-adicionar.bmp", saida);
   captura(nome, w);
@@ -455,18 +466,18 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-social-aparecer.bmp", saida);
   captura(nome, w);
 
-  // --- O INTERRUPTOR NOS QUATRO ESTADOS -------------------------------------
+  // --- THE SWITCH IN THE FOUR STATES ----------------------------------------
   //
-  // A LISTA ENCOLHE PARA TRES RECOMENDACOES E ZERO SUGESTOES, e nao por
-  // comodidade: com a lista cheia a rolagem SO mostra o interruptor quando ele
-  // esta em foco, porque o alvo da rolagem e a linha focada. Medido com a lista
-  // cheia — topo do interruptor em 1214 px de lista, base em 1318, janela de
-  // 832: com o foco em "Adicionar um amigo" a rolagem para em 340 e o
-  // interruptor nasce em 1074, fora da janela. As duas capturas SEM FOCO
-  // sairiam vazias, e uma captura vazia se parece com um defeito.
+  // THE LIST SHRINKS TO THREE RECOMMENDATIONS AND ZERO SUGGESTIONS, and not for
+  // convenience: with the full list the scroll ONLY shows the switch when it is
+  // in focus, because the scroll target is the focused row. Measured with the
+  // full list — switch top at 1214 px of list, bottom at 1318, window of 832:
+  // with the focus on "Adicionar um amigo" the scroll stops at 340 and the
+  // switch is born at 1074, outside the window. The two captures WITHOUT FOCUS
+  // would come out empty, and an empty capture looks like a defect.
   //
-  // Com tres recomendacoes: interruptor em 598..702 e "Adicionar" em 480..556,
-  // ambos dentro dos 832 — rolagem zero, foco em qualquer lugar.
+  // With three recommendations: switch at 598..702 and "Adicionar" at 480..556,
+  // both inside the 832 — zero scroll, focus anywhere.
   nSugestoes = 0;
   nItens = 3;
   { int lig;
@@ -475,28 +486,28 @@ int main(int argc, char **argv) {
       spainel_fechar();
       spainel_abrir();
       tecla(SDLK_UP); tecla(SDLK_RIGHT);
-      // Cinco descidas: tres recomendacoes, "Adicionar um amigo" e o
-      // interruptor. A primeira leva o foco da linha de abas para a linha 0.
+      // Five steps down: three recommendations, "Adicionar um amigo" and the
+      // switch. The first takes the focus from the tab row to row 0.
       tecla(SDLK_DOWN); tecla(SDLK_DOWN); tecla(SDLK_DOWN);
       tecla(SDLK_DOWN); tecla(SDLK_DOWN);
       snprintf(nome, sizeof nome, "%s-sw-%s-foco.bmp", saida,
                lig ? "on" : "off");
       captura(nome, w);
-      // Sobe para "Adicionar um amigo": o interruptor fica EM REPOUSO e a
-      // linha-acao logo acima dele fica em foco. E a captura que prova que os
-      // dois deixaram de ter a mesma silhueta.
+      // Goes up to "Adicionar um amigo": the switch stays AT REST and the action
+      // row just above it gets the focus. It is the capture that proves the two
+      // no longer have the same silhouette.
       tecla(SDLK_UP);
       snprintf(nome, sizeof nome, "%s-sw-%s-repouso.bmp", saida,
                lig ? "on" : "off");
       captura(nome, w);
     } }
 
-  // --- O MESMO INTERRUPTOR COM ANIMACOES REDUZIDAS --------------------------
+  // --- THE SAME SWITCH WITH REDUCED ANIMATIONS ------------------------------
   //
-  // O estado tem de continuar legivel sem movimento nenhum: com "animacoes 1" o
-  // foco e a bola SALTAM para o valor final em vez de assentarem na mola. Se a
-  // leitura dependesse do deslize, esta captura sairia diferente das de cima —
-  // e e justamente por isso que ela existe.
+  // The state must stay readable with no motion at all: with "animacoes 1" the
+  // focus and the knob JUMP to the final value instead of settling on the
+  // spring. If the reading depended on the slide, this capture would come out
+  // different from the ones above — and that is exactly why it exists.
   { char caminho[700]; FILE *fa;
     const char *en = getenv("NUVIO_SHOT_EN");
     int ingles = (en && *en && *en != '0');
@@ -515,9 +526,9 @@ int main(int argc, char **argv) {
   tecla(SDLK_DOWN); tecla(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-sw-reduzida.bmp", saida);
   captura(nome, w);
-  // DE VOLTA AO IDIOMA E AO TEMA DA CAPTURA, e nao ao portugues cravado: com
-  // "idioma 0" aqui, NUVIO_SHOT_EN=1 so valia ate este ponto e o menu do cartaz
-  // e a modal de envio saiam em portugues na rodada em ingles.
+  // BACK TO THE CAPTURE'S LANGUAGE AND THEME, and not to hard-coded Portuguese:
+  // with "idioma 0" here, NUVIO_SHOT_EN=1 only held up to this point and the
+  // poster's menu and the send modal came out in Portuguese in the English run.
   { char caminho[700]; FILE *fa;
     const char *en = getenv("NUVIO_SHOT_EN");
     const char *temaEnv = getenv("NUVIO_SHOT_THEME");
@@ -531,26 +542,26 @@ int main(int argc, char **argv) {
     fclose(fa);
     ajustes_dir(dados_dir()); }
 
-  // A lista volta ao que era para as capturas seguintes.
+  // The list goes back to what it was for the following captures.
   nItens = 4;
   nSugestoes = 3;
   spainel_fechar();
 
-  // --- AS DUAS TELAS DE ENVIO, no menu de contexto do cartaz ---------------
+  // --- THE TWO SEND SCREENS, in the poster's context menu ------------------
   //
-  // Os contatos sao semeados DENTRO do modulo: a lista so existe depois de um
-  // ciclo de rede, e uma captura nao deve depender de servidor no ar.
+  // The contacts are seeded INSIDE the module: the list only exists after a
+  // network cycle, and a capture must not depend on a server being up.
   { CatItem ci;
     memset(&ci, 0, sizeof ci);
     snprintf(ci.imdb, sizeof ci.imdb, "%s", "tt0111161");
     snprintf(ci.tipo, sizeof ci.tipo, "%s", "movie");
     snprintf(ci.titulo, sizeof ci.titulo, "%s", "Um Sonho de Liberdade");
-    // CARTAZ DE VERDADE, e nao deploy/app/art/00.jpg. Aquele arquivo e um
-    // BACKDROP 1600x900: o campo `poster` do CatItem e sempre um cartaz 2:3 do
-    // TMDB (os art/poster/*.jpg daqui sao 288x432), e semear 16:9 ali fazia
-    // esta captura validar com confianca total uma forma que a TV nunca
-    // desenha. O caso 16:9 continua fotografado, mas como o CASO ANORMAL que
-    // ele e — ver a captura "arte-deitada" mais abaixo.
+    // A REAL POSTER, and not deploy/app/art/00.jpg. That file is a 1600x900
+    // BACKDROP: the `poster` field of CatItem is always a 2:3 TMDB poster (the
+    // art/poster/*.jpg here are 288x432), and seeding 16:9 there made this
+    // capture validate with total confidence a shape the TV never draws. The
+    // 16:9 case is still photographed, but as the ABNORMAL CASE it is — see the
+    // "arte-deitada" capture further below.
     snprintf(ci.poster, sizeof ci.poster, "%s", "deploy/app/art/poster/00.jpg");
     snprintf(ci.meta, sizeof ci.meta, "%s", "1994 · 2h22");
     cat_definir_tudo(&ci, 1, NULL, 0); }
@@ -568,22 +579,22 @@ int main(int argc, char **argv) {
 
   desenharCartao = DES_CTX;
   ctx_abrir(0);
-  // O OK que abriu o menu ainda esta "afundado"; um KEYUP o solta, como na TV.
+  // The OK that opened the menu is still "sunk"; a KEYUP releases it, as on the TV.
   { SDL_Event e;
     memset(&e, 0, sizeof e);
     e.type = SDL_KEYUP;
     e.key.keysym.sym = SDLK_RETURN;
     ctx_evento(&e); }
-  // Desce ate "Recomendar a um amigo". Sao QUATRO opcoes neste item (detalhes,
-  // salvar, assistido, recomendar) — o titulo nao tem progresso, entao "Tirar
-  // de Continuar assistindo" nao aparece.
+  // Goes down to "Recomendar a um amigo". There are FOUR options on this item
+  // (details, save, watched, recommend) — the title has no progress, so "Tirar
+  // de Continuar assistindo" does not appear.
   teclaCtx(SDLK_DOWN); teclaCtx(SDLK_DOWN); teclaCtx(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-ctx-opcoes.bmp", saida);
   captura(nome, w);
 
-  // OK em "Recomendar a um amigo" FECHA o menu e abre a modal compartilhada
-  // (recenviar.c). Daqui para baixo as teclas vao para ela — e e exatamente
-  // este o caminho que o botao circular da tela de detalhe tambem percorre.
+  // OK on "Recomendar a um amigo" CLOSES the menu and opens the shared modal
+  // (recenviar.c). From here down the keys go to it — and this is exactly the
+  // path that the detail screen's circular button also takes.
   teclaCtx(SDLK_RETURN);
   printf("menu do cartaz aberto: %d; modal de envio aberta: %d\n",
          ctx_aberto(), recenviar_aberto());
@@ -596,20 +607,20 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-envio-modelos.bmp", saida);
   captura(nome, w);
 
-  // --- ADICIONAR UM AMIGO ---------------------------------------------------
+  // --- ADD A FRIEND ---------------------------------------------------------
   //
-  // O codigo e semeado DENTRO do modulo, como os contatos: ele so existe
-  // depois de /v1/eu responder, e a captura nao pode depender de servidor no
-  // ar. E o codigo de verdade do dono, que e o que ele vai conferir na foto.
+  // The code is seeded INSIDE the module, like the contacts: it only exists
+  // after /v1/eu answers, and the capture cannot depend on a server being up. It
+  // is the owner's real code, which is what he will check in the photo.
   snprintf(meuCodigo, sizeof meuCodigo, "%s", "uv8scv");
-  teclaEnv(SDLK_AC_BACK);                 // volta de "O que dizer?"
+  teclaEnv(SDLK_AC_BACK);                 // back from "O que dizer?"
   teclaEnv(SDLK_DOWN); teclaEnv(SDLK_DOWN);
   teclaEnv(SDLK_DOWN); teclaEnv(SDLK_DOWN);   // ate "Adicionar um amigo"
   teclaEnv(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-envio-amigos.bmp", saida);
   captura(nome, w);
 
-  // O teclado de codigo, por cima da tela de amigos.
+  // The code keyboard, on top of the friends screen.
   teclaEnv(SDLK_DOWN);                    // "Digitar o código de um amigo"
   teclaEnv(SDLK_RETURN);
   printf("teclado aberto: %d\n", teclado_aberto());
@@ -620,50 +631,51 @@ int main(int argc, char **argv) {
   captura(nome, w);
   teclaEnv(SDLK_AC_BACK);                 // fecha o teclado
 
-  // A CONFIRMACAO DE REMOVER, que e a segunda pressao sobre um contato.
+  // THE REMOVE CONFIRMATION, which is the second press on a contact.
   teclaEnv(SDLK_DOWN); teclaEnv(SDLK_RETURN);
   snprintf(nome, sizeof nome, "%s-envio-remover.bmp", saida);
   captura(nome, w);
   teclaEnv(SDLK_AC_BACK);                 // desiste da remocao
-  teclaEnv(SDLK_AC_BACK);                 // volta para "Para quem?"
+  teclaEnv(SDLK_AC_BACK);                 // back to "Para quem?"
 
-  // --- O ESTADO VAZIO, que e o estado REAL do dono hoje --------------------
+  // --- THE EMPTY STATE, which is the owner's REAL state today --------------
   //
-  // 1 pessoa registrada e 0 contatos no servidor: a lista esta vazia porque
-  // ESTA vazia, e a tela tem de dizer por que e o que fazer. Sem esta captura
-  // a unica prova da tela mais importante do recurso seria o codigo.
+  // 1 person registered and 0 contacts on the server: the list is empty because
+  // it IS empty, and the screen must say why and what to do. Without this capture
+  // the only proof of the feature's most important screen would be the code.
   nContatos = 0;
   snprintf(nome, sizeof nome, "%s-envio-vazio.bmp", saida);
   captura(nome, w);
   teclaEnv(SDLK_AC_BACK);
   printf("modal fechada: %d\n", !recenviar_aberto());
 
-  // --- A ABA SOCIAL VAZIA ---------------------------------------------------
+  // --- THE EMPTY SOCIAL TAB -------------------------------------------------
   //
-  // Mesma razao: quem abre o painel e nao recebeu nada tem de sair de la
-  // sabendo por que, e com o codigo na tela para ditar.
+  // Same reason: whoever opens the panel and received nothing must leave knowing
+  // why, and with the code on the screen to dictate.
   desenharCartao = DES_PAINEL;
-  nItens = 0;                 // a lista local some; o painel reconstroi sozinho
-  // E AS SUGESTOES TAMBEM. O vazio de verdade e "nada recebido E ninguem para
-  // sugerir" — com tres sugestoes na tela a foto provaria outra coisa, e a
-  // linha que o D-pad alcanca com uma descida deixaria de ser a que interessa.
+  nItens = 0;                 // the local list goes away; the panel rebuilds by itself
+  // AND THE SUGGESTIONS TOO. The real emptiness is "nothing received AND nobody to
+  // suggest" — with three suggestions on the screen the photo would prove
+  // something else, and the row the D-pad reaches with one step down would stop
+  // being the one that matters.
   nSugestoes = 0;
-  // FECHA ANTES DE ABRIR: spainel_abrir sai cedo com o painel ja aberto (ele
-  // esta de pe desde a captura de "salvos"), e sem isto o caminho de D-pad
-  // abaixo comeca de um foco herdado — a primeira versao desta captura saiu com
-  // a linha "Adicionar um amigo" SEM foco por causa disso.
+  // CLOSE BEFORE OPENING: spainel_abrir exits early with the panel already open (it
+  // has been up since the "salvos" capture), and without this the D-pad path
+  // below starts from an inherited focus — the first version of this capture came
+  // out with the "Adicionar um amigo" row WITHOUT focus because of that.
   spainel_fechar();
   spainel_abrir();
   tecla(SDLK_UP); tecla(SDLK_RIGHT);
-  tecla(SDLK_DOWN);           // foco na linha "Adicionar um amigo"
+  tecla(SDLK_DOWN);           // focus on the "Adicionar um amigo" row
   snprintf(nome, sizeof nome, "%s-social-vazio.bmp", saida);
   captura(nome, w);
   spainel_fechar();
 
-  // --- O BOTAO NA TELA DE DETALHE -------------------------------------------
+  // --- THE BUTTON ON THE DETAIL SCREEN --------------------------------------
   //
-  // O QUINTO CIRCULAR, focado. Quatro DIREITAS a partir do primario num FILME
-  // sem progresso: reproduzir, salvar, assistido, fontes, recomendar.
+  // THE FIFTH CIRCULAR, focused. Four RIGHTs from the primary on a MOVIE with no
+  // progress: play, save, watched, sources, recommend.
   { HomeItem it;
     memset(&it, 0, sizeof it);
     it.indice = 0;
@@ -672,8 +684,8 @@ int main(int argc, char **argv) {
     it.arte = "deploy/app/art/00.jpg";
     detail_abrir(&it); }
   desenharCartao = DES_DETALHE;
-  // O segundo circular e Salvar. Mostra os dois estados do mesmo botao:
-  // + antes e check depois do espelho local confirmar naLista.
+  // The second circular is Save. It shows the two states of the same button:
+  // + before and check after the local mirror confirms naLista.
   teclaDet(SDLK_RIGHT);
   snprintf(nome, sizeof nome, "%s-detalhe-salvar.bmp", saida);
   captura(nome, w);
@@ -686,24 +698,24 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-detalhe-botao.bmp", saida);
   captura(nome, w);
 
-  // --- O CARTAZ DO CABECALHO, SOBRE O CHAO DE VERDADE -----------------------
+  // --- THE HEADER POSTER, ON THE REAL FLOOR ---------------------------------
   //
-  // A MODAL NAO VIVE SOBRE PRETO. Todas as capturas de envio acima saem sobre o
-  // glClearColor (0,025) porque o menu de contexto ja fechou quando ela abriu —
-  // e um veu de 0,72 sobre quase-preto continua quase-preto. No aparelho ela
-  // abre sobre a HOME (fileiras de cartazes e heroi) ou sobre a pagina de
-  // DETALHE, que e um backdrop de tela cheia. Daqui para baixo o detalhe fica
-  // desenhado atras: e o mais CLARO dos dois chaos reais, e o que decide se o
-  // cartao ainda se separa do fundo e se o cartaz ainda tem silhueta.
-  nContatos = 4;   // foi zerado pela captura do estado vazio
+  // THE MODAL DOES NOT LIVE OVER BLACK. All the send captures above come out over
+  // glClearColor (0.025) because the context menu had already closed when it
+  // opened — and a 0.72 veil over near-black is still near-black. On the device it
+  // opens over the HOME (rows of posters and hero) or over the DETAIL page, which
+  // is a full-screen backdrop. From here down the detail stays drawn behind: it is
+  // the LIGHTER of the two real floors, and it decides whether the card still
+  // separates from the background and whether the poster still has a silhouette.
+  nContatos = 4;   // was zeroed by the empty-state capture
 
   abrirEnvio("Fallout", "deploy/app/art/logo/00.png", "2024 · 56 min");
   teclaEnv(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-arte-real.bmp", saida);
   captura(nome, w);
 
-  // O PROXIMO PASSO DO MESMO GESTO. A arte do titulo identifica a obra ao lado
-  // do nome do amigo sem repetir o texto; ambas as capturas provam a moldura.
+  // THE NEXT STEP OF THE SAME GESTURE. The title's art identifies the work next to
+  // the friend's name without repeating the text; both captures prove the frame.
   teclaEnv(SDLK_RETURN);
   teclaEnv(SDLK_DOWN); teclaEnv(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-arte-modelos.bmp", saida);
@@ -711,14 +723,14 @@ int main(int argc, char **argv) {
   teclaEnv(SDLK_AC_BACK);
   teclaEnv(SDLK_AC_BACK);
 
-  // SEM LOGO, o nome da obra segue como fallback tipografico.
+  // WITHOUT A LOGO, the work's name remains as the typographic fallback.
   abrirEnvio("Breaking Bad", "", "2008 · 5 temporadas");
   teclaEnv(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-arte-deitada.bmp", saida);
   captura(nome, w);
   teclaEnv(SDLK_AC_BACK);
 
-  // SEM LOGO, nao reservar espaco nem substituir a identificacao por um poster.
+  // WITHOUT A LOGO, do not reserve space nor replace the identification with a poster.
   abrirEnvio("Whiplash: Em Busca da Perfeição", "", "2014 · 1h47");
   teclaEnv(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-arte-ausente.bmp", saida);
@@ -731,7 +743,7 @@ int main(int argc, char **argv) {
   captura(nome, w);
   teclaEnv(SDLK_AC_BACK);
 
-  // SEM LOGO, o cabecalho volta a usar o titulo em largura cheia.
+  // WITHOUT A LOGO, the header goes back to using the title at full width.
   abrirEnvio("Stranger Things", "", "2016 · 4 temporadas");
   teclaEnv(SDLK_DOWN);
   snprintf(nome, sizeof nome, "%s-sem-poster.bmp", saida);

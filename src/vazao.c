@@ -19,9 +19,9 @@ int vazao_resumir(const int *kbps, int n, VazaoResumo *r) {
   qsort(v, (size_t)m, sizeof v[0], menor);
   r->n = m;
   r->medianaKbps = (m & 1) ? v[m / 2] : (int)(((long)v[m / 2 - 1] + v[m / 2] + 1) / 2);
-  // Posicao mais proxima: ceil(0,2 m) - 1, em inteiro. Com 5 amostras e a
-  // 1a; com 24, a 5a — nunca o minimo absoluto de uma amostra grande, que e
-  // um segundo isolado e nao o "trecho ruim" tipico.
+  // Nearest position: ceil(0.2 m) - 1, as an integer. With 5 samples it is
+  // the 1st; with 24, the 5th — never the absolute minimum of a large sample, which is
+  // an isolated second and not the typical "bad stretch".
   k = (m * 20 + 99) / 100 - 1;
   if (k < 0) k = 0;
   r->p20Kbps = v[k];
@@ -73,10 +73,10 @@ int vazao_host(const char *u, char *h, size_t n) {
   return 1;
 }
 
-// Degraus pelo bitrate MEDIO tipico de cada tipo de arquivo (o que um filme
-// de 2 h ocupa dividido pela duracao): remux 4K 50-60 Mbps, remux 1080p
-// 25-30, WEB-DL 4K 15-25, WEB-DL 1080p 5-10. O degrau usa o OTIMO, que ja
-// tem a folga para o pico de cena.
+// Steps by the typical AVERAGE bitrate of each file type (what a 2 h
+// movie takes up divided by its duration): 4K remux 50-60 Mbps, 1080p remux
+// 25-30, 4K WEB-DL 15-25, 1080p WEB-DL 5-10. The step uses the OPTIMAL, which already
+// has the headroom for scene peaks.
 const char *vazao_dica(int otimoKbps) {
   if (otimoKbps >= 60000) return "Remux 4K deve tocar sem parar.";
   if (otimoKbps >= 30000) return "4K WEB-DL e remux 1080p sem parar; remux 4K pode pausar.";

@@ -1,19 +1,20 @@
-// O card com a arte de OUTRO titulo (24/09/2026, C9 do dono): "Resident Evil"
-// mostrava o logo de "Searching" e "Hokum" o de "Missing", na fileira e no
-// painel de Salvos ao mesmo tempo, com o catalogo e os arquivos do cache de
-// disco CERTOS.
+// The card with ANOTHER title's art (24/09/2026, owner's C9): "Resident Evil"
+// showed the logo of "Searching" and "Hokum" the one of "Missing", in the row and
+// in the Saved panel at the same time, with the catalog and the disk cache files
+// RIGHT.
 //
-// O caminho que este teste refaz, com as funcoes reais do tex_cache:
-//   1. o fio de rede baixa o logo e deixa os bytes em Item.bruto;
-//   2. o painel rolou, o pedido ficou velho, e o fio de decode desiste dele
-//      (desistir: VAZIO, caminho zerado) — sem soltar os bytes;
-//   3. o slot VAZIO e o primeiro que slotLivre devolve, e o cartaz de outro
-//      titulo entra nele;
-//   4. o cartaz ja esta no disco: baixarParaItem acha o arquivo e devolve sem
-//      tocar em `bruto`;
-//   5. o decode prefere `bruto` ao arquivo — e decodifica o LOGO no cartaz. A
-//      guarda "o slot ainda e deste pedido?" passa, porque o caminho do item e
-//      mesmo o do cartaz. A textura errada fica no cache com o nome certo.
+// The path this test redoes, with tex_cache's real functions:
+//   1. the network thread downloads the logo and leaves the bytes in Item.bruto;
+//   2. the panel scrolled, the request went stale, and the decode thread gives up
+//      on it (giving up: VAZIO, path zeroed) — without releasing the bytes;
+//   3. the VAZIO slot is the first one slotLivre returns, and another title's
+//      poster comes into it;
+//   4. the poster is already on disk: baixarParaItem finds the file and returns
+//      without touching `bruto`;
+//   5. the decode prefers `bruto` over the file — and decodes the LOGO into the
+//      poster. The guard "is the slot still this request's?" passes, because the
+//      item's path really is the poster's. The wrong texture stays in the cache
+//      with the right name.
 #include "../src/sdlcompat.h"
 #include <SDL2/SDL_image.h>
 #include <sys/stat.h>
@@ -26,8 +27,8 @@
 #define POSTER "https://images.metahub.space/poster/medium/tt35672862/img"
 #define DIR    "/tmp/nuvio-texbruto-cache"
 
-// PNG com ruido, para passar dos 512 bytes que acertoDisco exige. `r`/`b`
-// dizem de que cor ele e: o logo vermelho, o cartaz azul.
+// PNG with noise, to get past the 512 bytes that acertoDisco requires. `r`/`b`
+// say what color it is: the logo red, the poster blue.
 static SDL_Surface *imagem(int r, int b) {
   SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, 64, 64, 32, SDL_PIXELFORMAT_ABGR8888);
   unsigned x = 12345;
@@ -92,47 +93,47 @@ int main(void) {
   { SDL_Surface *azul = imagem(0, 1), *verm = imagem(1, 0);
     char arq[600];
     nomeDeCache(POSTER, arq, sizeof arq);
-    assert(IMG_SavePNG(azul, arq) == 0);   // o cartaz certo, ja no disco
-    logo = bytesPng(verm, &nLogo);          // o logo que a rede entregou
+    assert(IMG_SavePNG(azul, arq) == 0);   // the right poster, already on disk
+    logo = bytesPng(verm, &nLogo);          // the logo that the network delivered
     SDL_FreeSurface(azul); SDL_FreeSurface(verm); }
 
   dec = SDL_CreateThread(threadDecode, "tex-dec", NULL);
   assert(dec);
 
-  // 1. O logo e pedido e o fio de rede entrega os bytes no item.
+  // 1. The logo is requested and the network thread delivers the bytes in the item.
   quadroAtual = 10;
   assert(tex_obter(LOGO) == 0);
   a = achar(LOGO); assert(a >= 0);
   SDL_LockMutex(mtx);
   assert(tirarFila(fila, &filaIni, filaFim) == a);
   itens[a].bruto = logo; itens[a].nBruto = nLogo;
-  // 2. ...e o card saiu da tela: 8 quadros e 200 ms sem ninguem desenha-lo.
+  // 2. ...and the card left the screen: 8 frames and 200 ms with nobody drawing it.
   quadroAtual += NV_TEX_STALE_FRAMES + 2;
   itens[a].ultimoPedido = SDL_GetTicks();
   SDL_UnlockMutex(mtx);
   SDL_Delay(NV_TEX_STALE_MS + 20);
   SDL_LockMutex(mtx); paraDecode(a); SDL_UnlockMutex(mtx);
   esperar(a, VAZIO);
-  // Quem desiste solta os bytes. Conferido so no fim, depois do sintoma: o
-  // que importa mostrar e o cartaz errado, nao o campo.
+  // Whoever gives up releases the bytes. Checked only at the end, after the
+  // symptom: what matters to show is the wrong poster, not the field.
   { int sobrou = itens[a].bruto != NULL;
     printf("     bytes do logo no slot vago: %s\n", sobrou ? "SIM" : "nao");
 
-  // 3. O cartaz de outro titulo entra no slot que ficou vago.
+  // 3. Another title's poster comes into the slot that was left vacant.
   quadroAtual++;
   assert(tex_obter(POSTER) == 0);
   b = achar(POSTER); assert(b == a);
   SDL_LockMutex(mtx);
   assert(tirarFila(fila, &filaIni, filaFim) == b);
   SDL_UnlockMutex(mtx);
-  // 4. Acerto de disco: o fio de rede nao baixa nada.
+  // 4. Disk hit: the network thread downloads nothing.
   { char local[600]; int foiRede = 1;
     assert(baixarParaItem(b, POSTER, local, sizeof local, &foiRede, NULL) == 1);
     assert(!foiRede); }
   SDL_LockMutex(mtx); paraDecode(b); SDL_UnlockMutex(mtx);
   esperar(b, DECODIFICADO);
 
-  // 5. O que saiu do decode tem de ser o cartaz (azul), nao o logo (vermelho).
+  // 5. What came out of the decode has to be the poster (blue), not the logo (red).
   { SDL_Surface *s = itens[b].sup;
     unsigned char *p;
     assert(s && s->format->format == SDL_PIXELFORMAT_ABGR8888);

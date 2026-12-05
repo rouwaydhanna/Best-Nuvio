@@ -1,18 +1,18 @@
-// Painel de Salvos (tecla AZUL): o que ele faz POR QUADRO com a lista parada.
+// Saved panel (BLUE key): what it does PER FRAME with the list standing still.
 //
-// A C9 do dono (24/09/2026) navegava o painel a 52-54 fps contra 60 na home.
-// Tres contratos sairam dali, e este teste cobra os tres:
+// The owner's C9 (24/09/2026) navigated the panel at 52-54 fps against 60 on
+// the home. Three contracts came out of that, and this test enforces all three:
 //
-//   1. RECONSTRUIR SO QUANDO MUDA. A lista (uniao lista local + catalogo) e
-//      remontada quando a revisao do catalogo ou da lista local sobe — nunca
-//      por quadro. Com 2000 itens no catalogo, parado ou navegando, zero.
-//      Remarcar o que ja estava marcado (os reconciliadores fazem isso) nao
-//      conta como mudanca; marcar um titulo novo, sim.
-//   2. O FUNDO PARADO. Com o painel inteiro na tela, a home e pintada UMA vez
-//      num FBO e os quadros seguintes so copiam — e a copia tem de ser a
-//      mesma imagem que o desenho direto daria.
-//   3. A copia e refeita quando o catalogo troca (fileiras novas por baixo) e
-//      cai quando o painel fecha.
+//   1. REBUILD ONLY WHEN IT CHANGES. The list (union of local list + catalog)
+//      is reassembled when the catalog or local-list revision goes up — never
+//      per frame. With 2000 items in the catalog, standing or navigating,
+//      zero. Re-marking what was already marked (the reconcilers do this)
+//      does not count as a change; marking a new title does.
+//   2. THE STILL BACKGROUND. With the panel filling the screen, the home is
+//      painted ONCE into an FBO and the following frames only copy — and the
+//      copy must be the same image that direct drawing would give.
+//   3. The copy is redone when the catalog changes (new rows underneath) and
+//      dropped when the panel closes.
 //
 //   bash tests/salvospainel.sh
 #include "ajustes.h"
@@ -135,9 +135,10 @@ int main(void) {
   assert(w);
   gl = SDL_GL_CreateContext(w);
   assert(gl);
-  // Janela escondida: o quadro vai para um FBO do tamanho da TV, que faz o
-  // papel da tela. gfx_snap_terminar devolve o alvo que estava ligado (este),
-  // e nao o 0 — e o que permite medir a copia por glReadPixels.
+  // Hidden window: the frame goes to an FBO the size of the TV, which plays the
+  // role of the screen. gfx_snap_terminar returns the target that was bound
+  // (this one), and not 0 — it is what lets the copy be measured by
+  // glReadPixels.
   glGenTextures(1, &fboTex);
   glBindTexture(GL_TEXTURE_2D, fboTex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1920, 1080, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -167,12 +168,12 @@ int main(void) {
   confere("300 quadros parado: nenhuma reconstrucao", spainel_n_reconstrucoes() - r0, 0);
   for (i = 0; i < 300; i++) { if (i % 6 == 0) tecla(i < 150 ? SDLK_DOWN : SDLK_UP); quadro(w); SDL_GL_SwapWindow(w); }
   confere("300 quadros navegando: nenhuma", spainel_n_reconstrucoes() - r0, 0);
-  // O reconciliador remarca o que ja estava marcado: nao e mudanca.
+  // The reconciler re-marks what was already marked: not a change.
   for (i = 0; i < cat_n(); i++)
     if (cat_item(i)->naLista) { cat_definir_na_lista(i, 1); }
   quadros(w, 10);
   confere("remarcar o que ja estava marcado: nenhuma", spainel_n_reconstrucoes() - r0, 0);
-  // Um titulo novo marcado pela conta com o painel aberto.
+  // A new title marked by the account with the panel open.
   for (i = 0; i < cat_n(); i++)
     if (!cat_item(i)->naLista) { cat_definir_na_lista(i, 1); break; }
   quadros(w, 10);
@@ -186,19 +187,20 @@ int main(void) {
   confere("salvar na lista local: mais uma", spainel_n_reconstrucoes() - r0, 2);
 
   printf("\no fundo parado:\n");
-  // As tres repinturas da abertura (0,4 s, 1,5 s e 4 s) ja passaram.
+  // The three repaints of the opening (0.4 s, 1.5 s and 4 s) have already passed.
   SDL_Delay(4200);
   quadros(w, 3);
   f0 = spainel_n_fundos();
   quadros(w, 300);
   confere("depois da abertura, 300 quadros sem pintar o fundo", spainel_n_fundos() - f0, 0);
-  // A COPIA E A MESMA IMAGEM. O quadro que pinta a copia e o quadro seguinte
-  // com o fundo desenhado direto (podeParar=0) — mesma home, mesmo painel.
+  // THE COPY IS THE SAME IMAGE. The frame that paints the copy and the next
+  // frame with the background drawn directly (podeParar=0) — same home, same
+  // panel.
   { unsigned char *a, *b;
     int k, pior = 0, difs = 0, quietos = 0, voltas = 0;
-    // A arte da home sobe em fio (tex_bombear): uma textura que chega entre
-    // os dois quadros mudaria a imagem sem ter nada a ver com a copia. Espera
-    // a fila esvaziar e ficar vazia por 30 quadros.
+    // The home's art goes up in a thread (tex_bombear): a texture that arrives
+    // between the two frames would change the image with nothing to do with
+    // the copy. Wait for the queue to empty and stay empty for 30 frames.
     podeParar = 0;
     while (quietos < 30 && voltas++ < 3000) {
       int it = 0, pend = 0, q = 0; long by = 0, bq = 0;
@@ -208,10 +210,10 @@ int main(void) {
       quietos = (pend == 0 && tex_upl_n == 0) ? quietos + 1 : 0;
       SDL_Delay(2);
     }
-    // O QUE A HOME ANIMA SOZINHA fica de fora da comparacao: o esqueleto dos
-    // cartazes da fileira cortada no pe da tela pulsa pelo relogio, e dois
-    // quadros DIRETOS seguidos ja diferem ali. A mascara e a uniao do que
-    // muda entre seis quadros diretos.
+    // WHAT THE HOME ANIMATES BY ITSELF is left out of the comparison: the
+    // skeleton of the posters of the row cut off at the foot of the screen
+    // pulses with the clock, and two consecutive DIRECT frames already differ
+    // there. The mask is the union of what changes across six direct frames.
     { unsigned char *ant = NULL; int q, v;
       mascara = calloc(1920 * 1080, 1);
       assert(mascara);
@@ -226,8 +228,8 @@ int main(void) {
         free(ant); ant = c;
       }
       free(ant);
-      // A onda do esqueleto anda: seis quadros nao cobrem o percurso inteiro.
-      // A mascara vira o RETANGULO do que mudou, com 16 px de folga.
+      // The skeleton wave moves: six frames do not cover the whole path.
+      // The mask becomes the RECTANGLE of what changed, with 16 px of margin.
       { int x0 = 1920, y0 = 1080, x1 = -1, y1 = -1, x, y;
         for (q = 0; q < 1920 * 1080; q++) if (mascara[q]) {
           x = q % 1920; y = q / 1920;
@@ -244,13 +246,13 @@ int main(void) {
     f0 = spainel_n_fundos();
     quadro(w); a = ler(); SDL_GL_SwapWindow(w);
     confere("o quadro seguinte pinta a copia", spainel_n_fundos() - f0, 1);
-    quadro(w); SDL_GL_SwapWindow(w);   // um quadro so copiando
+    quadro(w); SDL_GL_SwapWindow(w);   // a frame only copying
     podeParar = 0;
     quadro(w); b = ler(); SDL_GL_SwapWindow(w);
     podeParar = 1;
     for (k = 0; k < 1920 * 1080 * 4; k++) {
       int d = a[k] > b[k] ? a[k] - b[k] : b[k] - a[k];
-      if ((k & 3) == 3) continue;   // alfa do alvo: nao aparece
+      if ((k & 3) == 3) continue;   // target alpha: it does not show up
       if (mascara[k / 4]) continue;
       if (d > pior) pior = d;
       if (d > 2) difs++;

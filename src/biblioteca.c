@@ -1,66 +1,66 @@
-// Biblioteca, alinhada com a tela do app web (MEDIDA rodando, perfil do dono).
+// Library, aligned with the web app's screen (MEASURED running, owner's profile).
 //
 // ------------------------------------------------------------------------
-// O QUE MUDOU, E POR QUE
+// WHAT CHANGED, AND WHY
 //
-// O port tinha tres pilulas CENTRALIZADAS ("Minha Lista" / "Comprados" /
-// "Gêneros") e uma grade de 6 colunas de 212. Medida a tela do web, a estrutura
-// e outra e tem QUATRO faixas, todas alinhadas a esquerda em x=96:
+// The port had three CENTERED pills ("Minha Lista" / "Comprados" /
+// "Gêneros") and a grid of 6 columns of 212. With the web screen measured, the
+// structure is different and has FOUR strips, all left-aligned at x=96:
 //
-//   .library-page-title    "Biblioteca" 56/600, letter-spacing 1, em (96,48)
-//   .library-page-source   selo "NUVIO" 28/500 rgb(128,128,128) ls 4, a DIREITA
-//   .library-view-mode-row y=136: abas, a ativa em destaque e as outras so texto
-//   .library-picker-row    y=212: pilulas compactas em linha, 56 de altura, com
-//                          rotulo e valor na mesma linha
-//   .library-grid          6 colunas de 268 (auto-fill com minimo 252 sobre os
-//                          1728 uteis, gutter 24), poster 2:3 = 268x402 raio 24
-//                          com borda de 4px POR DENTRO, titulo 32/500 a 16 do
-//                          poster; passo de linha 487.8
+//   .library-page-title    "Biblioteca" 56/600, letter-spacing 1, at (96,48)
+//   .library-page-source   "NUVIO" badge 28/500 rgb(128,128,128) ls 4, on the RIGHT
+//   .library-view-mode-row y=136: tabs, the active one highlighted and the others just text
+//   .library-picker-row    y=212: compact pills in a row, 56 high, with
+//                          label and value on the same line
+//   .library-grid          6 columns of 268 (auto-fill with minimum 252 over the
+//                          1728 usable, gutter 24), 2:3 poster = 268x402 radius 24
+//                          with a 4px border INSIDE, title 32/500 at 16 from the
+//                          poster; row step 487.8
 //
 // ------------------------------------------------------------------------
-// A RENOVADA DE 16/09/2026 — pedido do dono, palavra por palavra: "manda um
-// subagent pra biblioteca dar uma renovada, colocar a opcao de ver listas do
-// traktv, do simkl, do nuvio, ter a opcao de ver em card ou em lista. e tb
-// procurar nas listas publicas do traktv. com a opcao de fixar ela na
-// biblioteca ou adicionar a home".
+// THE 16/09/2026 REFRESH — owner's request, word for word: "send a
+// subagent to the library to give it a refresh, add the option to see lists from
+// traktv, simkl, nuvio, have the option to see as card or as list. and also
+// search the public lists on traktv. with the option to pin it to the
+// library or add it to the home".
 //
-// TRES COISAS ENTRARAM, e nenhuma delas e uma tela nova:
+// THREE THINGS CAME IN, and none of them is a new screen:
 //
-//   1. UM TERCEIRO MODO, "Listas". Salvos e Coleção continuam mostrando
-//      TITULOS; Listas mostra CONJUNTOS — as listas do Trakt, os cinco estados
-//      do Simkl, as pastas de colecao da conta Nuvio, as listas publicas do
-//      Trakt e o que ja foi fixado aqui. Abrir uma delas troca a grade pelos
-//      itens dela, na MESMA tela: empurrar isso para uma tela nova custaria uma
-//      entrada em app.c e nao ganharia nada que um breadcrumb nao resolva.
+//   1. A THIRD MODE, "Listas". Salvos and Coleção keep showing
+//      TITLES; Listas shows SETS — the Trakt lists, the five Simkl states,
+//      the collection folders of the Nuvio account, the public Trakt lists
+//      and what has already been pinned here. Opening one of them swaps the grid for
+//      its items, on the SAME screen: pushing this to a new screen would cost an
+//      entry in app.c and would gain nothing that a breadcrumb does not solve.
 //
-//   2. EXIBIÇÃO: cartaz ou lista. E o terceiro seletor, e vale para as tres
-//      grades (titulos, listas e itens de uma lista). A escolha e LOCAL e POR
-//      PERFIL (bibliotecaui-p<N>.txt), pela mesma razao escrita no topo de
-//      fileiras.h: a TV nao tem como empurrar isto de volta para a conta sem
-//      arriscar apagar a configuracao dos outros aparelhos.
+//   2. DISPLAY: poster or list. It is the third selector, and applies to the three
+//      grids (titles, lists and items of a list). The choice is LOCAL and PER
+//      PROFILE (bibliotecaui-p<N>.txt), for the same reason written at the top of
+//      fileiras.h: the TV has no way to push this back to the account without
+//      risking erasing the other devices' configuration.
 //
-//      MEMORIA, que aqui nao e detalhe: a lista pede a arte por
-//      tex_obter_larg(url, 64) e nao por tex_obter. O teto de decodificacao sai
-//      da largura desenhada (ver tex_cache.h), entao a miniatura de 64 px custa
-//      uma fracao do cartaz de 268 — e so as linhas VISIVEIS pedem textura,
-//      porque o laco de desenho ja recusa o que esta fora da tela. Uma lista
-//      que mantivesse todos os cartazes vivos seria regressao no orcamento de
-//      96 MB do tex_cache, que o proprio relato do dono ja satura.
+//      MEMORY, which here is not a detail: the list requests art through
+//      tex_obter_larg(url, 64) and not tex_obter. The decoding ceiling comes from
+//      the drawn width (see tex_cache.h), so the 64 px thumbnail costs a
+//      fraction of the 268 poster — and only the VISIBLE rows request a texture,
+//      because the drawing loop already refuses what is off screen. A list
+//      that kept every poster alive would be a regression in the tex_cache's
+//      96 MB budget, which the owner's own report already saturates.
 //
-//   3. FIXAR e ADICIONAR À HOME, dentro de uma lista aberta. Fixar guarda a
-//      lista no arquivo do perfil (src/listas.c). Adicionar a home NAO inventa
-//      mecanismo: a lista do Trakt vira uma pasta de colecao com fonte
-//      `prov="trakt"` + `traktLista`, que e exatamente o que o editor do site
-//      grava e o que descoberta.c ja busca em /lists/<id>/items. A pasta Nuvio
-//      ja tem fileira propria: o que muda e o liga/desliga dela em fileiras.c.
+//   3. PIN and ADD TO HOME, inside an open list. Pinning saves the
+//      list in the profile file (src/listas.c). Adding to home does NOT invent a
+//      mechanism: the Trakt list becomes a collection folder with source
+//      `prov="trakt"` + `traktLista`, which is exactly what the site's editor
+//      writes and what descoberta.c already fetches at /lists/<id>/items. The Nuvio folder
+//      already has its own row: what changes is its on/off switch in fileiras.c.
 //
-// Duas decisoes que vieram de erros ja cometidos em outras telas deste app:
+// Two decisions that came from mistakes already made on other screens of this app:
 //
-//   1. A pilula ESCOLHIDA continua marcada quando o foco desce para a grade. Foi
-//      o mesmo problema das abas de temporada do detalhe: sem o estado de
-//      escolha separado do foco, o usuario perde de vista onde esta.
-//   2. A rolagem move o MINIMO para a linha focada caber. Alinhar a linha focada
-//      ao topo empurra o cabecalho para fora da tela na primeira descida.
+//   1. The CHOSEN pill stays marked when focus moves down to the grid. It was
+//      the same problem as the detail's season tabs: without the choice state
+//      separated from focus, the user loses sight of where they are.
+//   2. Scrolling moves the MINIMUM for the focused row to fit. Aligning the focused
+//      row to the top pushes the header off screen on the first descent.
 #include "biblioteca.h"
 #include "contalib.h"
 #include "salvos.h"
@@ -90,151 +90,151 @@
 #include <strings.h>
 #include <math.h>
 
-// Fileiras de foco: 0 = modos (ou as acoes, dentro de uma lista aberta),
-// 1 = seletores, 2.. = grade. Dentro de uma lista aberta a grade comeca em 1 —
-// nao ha seletores ali, as acoes ocupam a faixa de cima.
+// Focus rows: 0 = modes (or the actions, inside an open list),
+// 1 = selectors, 2.. = grid. Inside an open list the grid starts at 1 —
+// there are no selectors there, the actions take the top strip.
 #define BIB_FIL_MODO   0
 #define BIB_FIL_PICK   1
 #define BIB_FIL_GRADE  2
 #define BIB_MAX_LINHAS (FOCUS_MAX_FILEIRAS - BIB_FIL_GRADE)
 #define BIB_GRADE_BASE (NV_TELA_H - NV_MARGEM_Y)
-// Em quantos px um poster desaparece ao subir por baixo do cabecalho. O recorte
-// de tesoura resolveria, mas gfx_recorte assume alvo 1:1 com a tela e o Mac em
-// retina entrega o dobro; o esmaecimento nao depende do drawable.
+// Over how many px a poster fades out when going up under the header. Scissor
+// clipping would solve it, but gfx_recorte assumes a 1:1 target with the screen and the
+// Mac on retina delivers double; fading does not depend on the drawable.
 #define BIB_FADE       90.0f
 
-// SELETORES COMPACTOS (21/09/2026, foto do dono da aba Salvos em lista:
-// "aumentar o tamanho dos cards, diminuir a largura do botao, usar o espaco
-// para enriquecer com informacoes").
+// COMPACT SELECTORS (21/09/2026, owner's photo of the Salvos tab in list view:
+// "increase the size of the cards, decrease the width of the button, use the space
+// to enrich with information").
 //
-// Eram TRES CAIXAS de 560x110 ocupando a largura toda, cada uma com rotulo em
-// cima, valor embaixo e "OK: alterar" repetido tres vezes. Um seletor e um
-// botao de uma linha: "Tipo · Todos" numa pilula de 56 de altura cuja largura
-// SAI DO TEXTO (mais 2x24 de recuo), encostadas a esquerda uma apos a outra. A
-// dica de OK deixou de ser repetida: ela vai UMA vez para a linha de resumo, a
-// direita, so enquanto o foco esta nesta faixa. A faixa cai de 110 para 56 e a
-// grade sobe de 354 para BIB_GRADE_Y_TITULOS.
+// They were THREE BOXES of 560x110 taking the whole width, each with a label on
+// top, value below and "OK: alterar" repeated three times. A selector is a
+// one-line button: "Tipo · Todos" in a pill 56 high whose width
+// COMES FROM THE TEXT (plus 2x24 of indent), pushed to the left one after the other. The
+// OK hint is no longer repeated: it goes ONCE to the summary line, on the
+// right, only while focus is in this strip. The strip drops from 110 to 56
+// and the grid rises from 354 to BIB_GRADE_Y_TITULOS.
 #define BIB_PICK_H      56.0f
 #define BIB_PICK_RAIO   28.0f
 #define BIB_PICK_PADX   24.0f
 #define BIB_PICK_GAP    12.0f
-// Folga explicita nos dois lados do ponto: o espaco da fonte sozinho some a
-// tres metros, e "Display·Artwork" vira uma palavra colada. O ponto continua
-// sendo o separador visual, nao uma virgula nem um segundo rotulo.
+// Explicit margin on both sides of the dot: the font's space alone vanishes at
+// three meters, and "Display·Artwork" becomes one stuck-together word. The dot stays
+// the visual separator, not a comma nor a second label.
 #define BIB_PICK_SEP_GAP 7.0f
-// Onde a grade de titulos/listas comeca com os seletores compactos: 302 + 56 +
-// 32 de respiro. O cabecalho inteiro desce 90 px para liberar o menu superior.
+// Where the titles/lists grid starts with the compact selectors: 302 + 56 +
+// 32 of breathing room. The whole header moves down 90 px to free the top menu.
 #define BIB_GRADE_Y_TITULOS 390.0f
 
-// LISTA (a exibicao alternativa): uma linha por titulo, cartaz 2:3 a
-// esquerda, titulo + meta rica no meio e a COLUNA DA NOTA a direita.
+// LIST (the alternative display): one row per title, 2:3 poster on the
+// left, title + rich meta in the middle and the RATING COLUMN on the right.
 //
-// A ALTURA SUBIU DE 96 PARA 168 (foto do dono, 21/09/2026). A linha de 96 tinha
-// um cartaz de 60x90 que a 3 m e uma mancha, e o subtitulo dizia so "Filme"
-// para quem veio da watchlist. Com 168 cabe um cartaz de 96x144 (2:3, ainda
-// legivel como cartaz e nao como icone), o titulo em TXT_COND_HEADLINE e uma linha
-// de meta montada de tudo o que o CatItem ja carrega — e, so na linha em foco,
-// a sinopse em uma linha. Separacao de 12 px entre linhas: as linhas viraram
-// superficies com cor propria e precisam de fresta para nao virar uma tabela.
+// THE HEIGHT WENT UP FROM 96 TO 168 (owner's photo, 21/09/2026). The 96 row had
+// a 60x90 poster that at 3 m is a smudge, and the subtitle said only "Filme"
+// for whoever came from the watchlist. With 168 a 96x144 poster fits (2:3, still
+// legible as a poster and not as an icon), the title in TXT_COND_HEADLINE and a line
+// of meta built from everything the CatItem already carries — and, only on the focused row,
+// the synopsis on one line. 12 px separation between rows: the rows became
+// surfaces with their own color and need a gap so as not to become a table.
 //
-// MEMORIA: o cartaz pede tex_obter_larg com os 96 REAIS. capDeLargura e
-// ceil32(larg * escala * 1.25) com piso de 128, entao 96 (-> 120, piso 128)
-// custa o MESMO que os 60 de antes: MEDIDO em 48 KB por arte contra 363 KB do
-// cartaz da grade. A linha cresceu sem custar um byte a mais.
+// MEMORY: the poster requests tex_obter_larg with the REAL 96. capDeLargura is
+// ceil32(larg * escala * 1.25) with a floor of 128, so 96 (-> 120, floor 128)
+// costs the SAME as the 60 from before: MEASURED at 48 KB per art against 363 KB for the
+// grid poster. The row grew without costing a byte more.
 #define BIB_LIN_H       168.0f
 #define BIB_LIN_GAP      12.0f
 #define BIB_LIN_PASSO   (BIB_LIN_H + BIB_LIN_GAP)
 #define BIB_LIN_MINI_W   96.0f
 #define BIB_LIN_MINI_H  144.0f
 #define BIB_LIN_PAD      12.0f
-#define BIB_LIN_TX_GAP   24.0f    // do cartaz ao texto
-// A linha de uma LISTA (modo Listas em exibicao de lista) nao tem cartaz nem
-// meta: continua nos 96 de antes. Crescer junto so por simetria deixaria uma
-// linha de texto so boiando em 168 px.
+#define BIB_LIN_TX_GAP   24.0f    // from the poster to the text
+// The row of a LIST (Listas mode in list display) has no poster nor
+// meta: it stays at the 96 from before. Growing along just for symmetry would leave
+// a text-only row floating in 168 px.
 #define BIB_LL_H         96.0f
 #define BIB_LL_PASSO    112.0f
-// A COLUNA DA NOTA, ancorada na direita da linha. Largura fixa: e ela que faz o
-// olho descer a coluna de numeros em vez de cacar a nota em cada linha. O grupo
-// e o mesmo selo do detalhe (NV_DETW2_IMDB_*), reaproveitado medida por medida.
-#define BIB_COL_DIR      30.0f    // folga entre a coluna e a borda da linha
-// O CHEVRON "›" no canto direito da linha EM FOCO, no lugar do travessao que
-// ficava em toda linha sem nota. O travessao segurava a coluna, mas o dono o
-// leu como "um – perdido": um sinal de ausencia repetido em metade das linhas
-// vira ruido. A coluna continua alinhada porque o espaco do chevron e
-// RESERVADO em toda linha; ele so e desenhado na focada, onde responde "OK
-// abre". Sem nota a coluna fica vazia — com 168 px de linha e a meta cheia,
-// vazio ali le como "sem nota", nao mais como buraco.
+// THE RATING COLUMN, anchored on the right of the row. Fixed width: it is what makes the
+// eye go down the column of numbers instead of hunting for the rating in each row. The group
+// is the same seal as in the detail (NV_DETW2_IMDB_*), reused measure by measure.
+#define BIB_COL_DIR      30.0f    // margin between the column and the row's edge
+// THE CHEVRON "›" at the right corner of the FOCUSED row, in place of the dash that
+// used to be on every row without a rating. The dash held the column, but the owner read it
+// as "a lost –": a sign of absence repeated on half the rows
+// becomes noise. The column stays aligned because the chevron's space is
+// RESERVED on every row; it is only drawn on the focused one, where it answers "OK
+// opens". Without a rating the column stays empty — with a 168 px row and full meta,
+// empty there reads as "no rating", no longer as a hole.
 #define BIB_CHEV_W       22.0f
-// Barra de progresso da retomada. Aparece SO quando ha progresso — ver a nota
-// no desenho sobre por que ela nao reserva coluna e a nota reserva.
+// Resume progress bar. Appears ONLY when there is progress — see the note
+// in the drawing about why it does not reserve a column and the rating does.
 #define BIB_COL_PROG_W  132.0f
 #define BIB_COL_PROG_H    8.0f
 #define BIB_COL_PROG_GAP 44.0f
 
-// CARTAO DE LISTA (o modo Listas em exibicao de cartaz): CINCO por linha.
-// (1728 - 4*24)/5 = 326.4, arredondado para 326.
+// LIST CARD (the Listas mode in poster display): FIVE per row.
+// (1728 - 4*24)/5 = 326.4, rounded to 326.
 //
-// ERAM QUATRO DE 414x200 e o dono pediu "podia mostrar mais listas": seis
-// listas ocupavam dois tercos da tela e o terco de baixo ficava preto. Densidade
-// aqui NAO foi encolher tudo 20% — foi decidir o que um cartao de lista precisa
-// ter para ser ESCOLHIDO a tres metros, e deixar a contagem sair disso:
+// THERE WERE FOUR OF 414x200 and the owner asked "could show more lists": six
+// lists took two thirds of the screen and the bottom third stayed black. Density
+// here was NOT shrinking everything by 20% — it was deciding what a list card needs
+// in order to be CHOSEN at three meters, and letting the count come out of that:
 //
-//   FICOU: o nome (em ate DUAS linhas, porque "Harry Potter e o Prisioneiro de
-//          Azkaban" cortado em "Harry Potter…" nao distingue nada de uma
-//          prateleira de Harry Potter) e o tamanho da lista com o dono.
-//   SAIU:  a descricao. Ela vinha cortada em duas linhas SEMPRE terminando em
-//          reticencias no meio de uma frase — uma frase que nunca termina e
-//          decoracao, nao informacao, e custava 60 px de altura por cartao.
-//   SAIU:  o wordmark do Trakt repetido em TODO cartao. Quando toda peca da
-//          grade carrega a mesma marca, a marca deixa de identificar qualquer
-//          coisa — e o seletor "Fonte" logo acima ja diz de onde a grade veio.
-//          Ele volta SO onde a grade e MISTA (a aba Fixadas), que e o unico
-//          lugar onde ele responde uma pergunta.
+//   STAYED: the name (in up to TWO lines, because "Harry Potter e o Prisioneiro de
+//          Azkaban" cut to "Harry Potter…" does not distinguish anything on a
+//          Harry Potter shelf) and the size of the list with the owner.
+//   LEFT:  the description. It came cut to two lines ALWAYS ending in an
+//          ellipsis in the middle of a sentence — a sentence that never ends is
+//          decoration, not information, and cost 60 px of height per card.
+//   LEFT:  the Trakt wordmark repeated on EVERY card. When every piece of the
+//          grid carries the same brand, the brand stops identifying anything
+//          — and the "Fonte" selector right above already says where the grid came from.
+//          It comes back ONLY where the grid is MIXED (the Fixadas tab), which is the only
+//          place where it answers a question.
 //
-// Resultado MEDIDO na area util de 726 px: 726/156 = 4,6 fileiras de 5 = 20
-// cartoes visiveis, contra 726/224 = 3,2 fileiras de 4 = 12. Mais 67%.
+// MEASURED result in the 726 px usable area: 726/156 = 4.6 rows of 5 = 20
+// visible cards, against 726/224 = 3.2 rows of 4 = 12. 67% more.
 #define BIB_LC_COLS       5
 #define BIB_LC_W        326.0f
 #define BIB_LC_H        132.0f
 #define BIB_LC_PASSO    350.0f
 #define BIB_LC_LINHA    156.0f
-// 16 e nao 20, e o numero saiu de uma CONTA, nao de gosto: a linha de apoio e
-// ancorada na BASE do cartao para formar coluna com a dos vizinhos, e com pad 20
-// mais duas linhas de titulo (2x32 de entrelinha) o bloco de cima invadia essa
-// base — a guarda empurrava o apoio 5 px para baixo e a captura mostrou os
-// cartoes de titulo longo com o apoio desalinhado do resto da fileira.
-// 16 + 64 + 8 + 25 + 16 = 129 cabe nos 132 sem a guarda disparar.
+// 16 and not 20, and the number came from a CALCULATION, not taste: the support line is
+// anchored at the BASE of the card to form a column with its neighbors, and with pad 20
+// plus two title lines (2x32 of line spacing) the top block invaded that
+// base — the guard pushed the support 5 px down and the capture showed
+// long-title cards with the support misaligned from the rest of the row.
+// 16 + 64 + 8 + 25 + 16 = 129 fits in the 132 without the guard firing.
 #define BIB_LC_PAD       16.0f
-#define BIB_LC_ENTRE     32.0f    // entrelinha do titulo de duas linhas
+#define BIB_LC_ENTRE     32.0f    // line spacing of the two-line title
 
-// Onde a grade comeca em cada estado. Com uma lista aberta nao ha a faixa de
-// seletores, entao a grade sobe.
+// Where the grid starts in each state. With an open list there is no selector
+// strip, so the grid rises.
 #define BIB_GRADE_Y_ABERTA 354.0f
 
-// "Salvos" = QUERO VER, e ele tem DUAS fontes que caem na mesma marca
-// (CatItem.naLista): a watchlist do Trakt, posta ali pela descoberta, e a
-// biblioteca da CONTA (sync_pull_library), posta ali por contalib.c.
-// "Coleção" = TENHO, e so o Trakt tem. "Listas" = conjuntos, nao titulos.
+// "Salvos" = WANT TO WATCH, and it has TWO sources that land on the same mark
+// (CatItem.naLista): the Trakt watchlist, put there by discovery, and the
+// ACCOUNT library (sync_pull_library), put there by contalib.c.
+// "Coleção" = I HAVE, and only Trakt has it. "Listas" = sets, not titles.
 enum { MODO_SALVOS, MODO_NUVEM, MODO_LISTAS, BIB_N_MODOS };
 static const char *ROT_MODO[BIB_N_MODOS] = { "Salvos", "Coleção", "Listas" };
 
-// Seletor "Tipo": os mesmos valores do web.
+// "Tipo" selector: the same values as the web.
 enum { TIPO_TODOS, TIPO_FILME, TIPO_SERIE, BIB_N_TIPOS };
 static const char *ROT_TIPO[BIB_N_TIPOS] = { "Todos", "Filmes", "Séries" };
 // Seletor "Ordenar".
 enum { ORD_ADICIONADOS, ORD_TITULO, ORD_ANO, BIB_N_ORD };
 static const char *ROT_ORD[BIB_N_ORD] = { "Ordem da lista", "Título: A a Z", "Ano: mais recentes" };
-// Seletor "Exibição".
+// "Exibição" selector.
 enum { VIS_CARTAZ, VIS_LISTA, BIB_N_VIS };
 static const char *ROT_VIS[BIB_N_VIS] = { "Cartazes", "Lista" };
-// Seletor "Fonte", no modo Listas. "Públicas" e a busca — ela vive na mesma
-// roda porque e mais uma origem de listas, nao um lugar separado.
+// "Fonte" selector, in Listas mode. "Públicas" is the search — it lives on the same
+// wheel because it is one more origin of lists, not a separate place.
 enum { FONTE_TRAKT, FONTE_SIMKL, FONTE_NUVIO, FONTE_FIXADAS, FONTE_PUB, BIB_N_FONTES };
 static const char *ROT_FONTE[BIB_N_FONTES] =
   { "Trakt", "Simkl", "Nuvio", "Fixadas", "Públicas" };
 
-// Em que grade o foco esta. Nao e um modo a mais: e o mesmo modo Listas com uma
-// lista aberta por cima.
+// Which grid the focus is in. It is not one more mode: it is the same Listas mode with an
+// open list on top.
 enum { EST_TITULOS, EST_LISTAS, EST_ITENS };
 
 static int modo = MODO_SALVOS;
@@ -242,18 +242,18 @@ static int tipo = TIPO_TODOS;
 static int ordem = ORD_ADICIONADOS;
 static int exibicao = VIS_CARTAZ;
 static int fonte = FONTE_TRAKT;
-static int pickSel = 0;          // qual dos tres seletores esta em foco
+static int pickSel = 0;          // which of the three selectors is in focus
 
 static LstLista aberta;          // lista aberta (EST_ITENS)
 static int  temAberta;
 static char abertaMidia[8] = "MOVIE";
 static int  acaoSel = 0;
-static char recado[160];         // resposta de uma acao ("Fixada", o porque do nao)
+static char recado[160];         // response to an action ("Fixada", the reason for the no)
 static float recadoAte;
 
-// Indices visiveis. >= 0 e indice do CATALOGO; < 0 e um titulo da lista LOCAL
-// de salvos que nao esta no catalogo agora, codificado como -(indice + 1) em
-// salvos_item(). Ver itemFiltro.
+// Visible indices. >= 0 is a CATALOG index; < 0 is a title from the LOCAL
+// saved list that is not in the catalog now, encoded as -(index + 1) in
+// salvos_item(). See itemFiltro.
 static int filtro[CAT_MAX + SALVOS_MAX];
 static int nFiltro = 0;
 static int totalModo = 0;
@@ -261,28 +261,28 @@ static Foco foco;
 static float animModo[BIB_N_MODOS];
 static float animPick[3];
 static float animFoco[BIB_MAX_LINHAS][NV_BIB_COLUNAS];
-// Arte chegando, a mesma da home (revela.h): um registro por celula da grade.
+// Art arriving, the same as the home (revela.h): one record per grid cell.
 static RevelaArte revArte[BIB_MAX_LINHAS][NV_BIB_COLUNAS];
 static float scrollY = 0.0f;
-// Velocidade da mola de 2a ordem da rolagem (anim_mola2): partida macia e
-// cauda exponencial, a MESMA curva que a home mede. A de 1a ordem que estava
-// aqui partia na velocidade maxima e o primeiro quadro ja saltava 12%.
+// Speed of the scroll's 2nd-order spring (anim_mola2): soft start and
+// exponential tail, the SAME curve the home measures. The 1st-order one that was
+// here started at maximum speed and the first frame already jumped 12%.
 static float velY = 0.0f;
 static int sair = 0, pedido = -1;
-static int nCelulas = 0;         // celulas da grade do estado atual
-static unsigned buscaAberta;     // 1 enquanto o teclado de busca esta na tela
+static int nCelulas = 0;         // cells of the grid in the current state
+static unsigned buscaAberta;     // 1 while the search keyboard is on screen
 
-// Estado de conta. A lista de verdade e a do Trakt, que marca
-// ci->naLista/naColecao NO ITEM — nao ha mais tabela por indice aqui: o
-// catalogo e reconstruido da rede e um indice guardado aponta para outro titulo
-// na volta seguinte. `comprado` sobrevive porque nao ha fonte para ele ainda.
+// Account state. The true list is Trakt's, which marks
+// ci->naLista/naColecao ON THE ITEM — there is no longer a per-index table here: the
+// catalog is rebuilt from the network and a stored index points to another title
+// on the next round. `comprado` survives because there is no source for it yet.
 static char comprado[CAT_MAX];
 
 // ---------------------------------------------------------------- preferencia
 
-// A ESCOLHA DE EXIBIÇÃO E POR PERFIL, como fileirasui-p<N>.txt e agenda-p<N>.txt.
-// Quem troca de perfil na tela "Quem esta assistindo?" nao herda a exibicao do
-// outro, e o arquivo sem sufixo continua servindo a quem nunca escolheu perfil.
+// THE DISPLAY CHOICE IS PER PROFILE, like fileirasui-p<N>.txt and agenda-p<N>.txt.
+// Whoever switches profile on the "Quem esta assistindo?" screen does not inherit the display
+// of the other, and the file without suffix keeps serving whoever never chose a profile.
 static int prefPerfil = -1;
 static const char *arquivoPref(void) {
   static char nome[64];
@@ -313,22 +313,22 @@ static void gravarPref(void) {
 
 // ---------------------------------------------------------------- geometria
 
-// O RAIO DE CANTO E FRACAO DA ALTURA, nao do menor lado. CONFERIDO em FS_SDF
-// (src/gfx.c): o fragmento normaliza com `p = (uv - 0.5) * vec2(asp, 1.0)`, e a
-// meia-extensao VERTICAL e sempre 0.5 — entao `raio * h` e o raio em pixels,
-// qualquer que seja a largura. Os comentarios deste repositorio que dizem
-// "menor lado" estao errados; novidades11.c ja registra o mesmo achado.
+// THE CORNER RADIUS IS A FRACTION OF THE HEIGHT, not of the shorter side. CHECKED in
+// FS_SDF (src/gfx.c): the fragment normalizes with `p = (uv - 0.5) * vec2(asp, 1.0)`, and the
+// VERTICAL half-extent is always 0.5 — so `raio * h` is the radius in pixels,
+// whatever the width. The comments in this repository that say
+// "shorter side" are wrong; novidades11.c already recorded the same finding.
 //
-// O QUE ISSO CUSTAVA AQUI, e nao e teorico: o cartaz pedia `24.0f/268` (a
-// LARGURA), que sobre 402 px de altura dava 36 px de canto — meia vez mais
-// redondo do que a folha do web manda. A miniatura da lista pedia `8/64` e
-// saia com 12. Duas formas diferentes para a mesma intencao, na mesma tela.
+// WHAT THIS COST HERE, and it is not theoretical: the poster asked for `24.0f/268` (the
+// WIDTH), which over 402 px of height gave a 36 px corner — half as much again as
+// round as the web sheet demands. The list thumbnail asked for `8/64` and
+// came out with 12. Two different shapes for the same intent, on the same screen.
 static float raioPx(float px, float w, float h) {
   float r;
   if (h <= 0.0f) return 0.0f;
   r = px / h;
-  if (r > 0.5f) r = 0.5f;                     // capsula vertical e o maximo
-  if (w > 0.0f && r > 0.5f * w / h) r = 0.5f * w / h;   // nem mais que a meia-largura
+  if (r > 0.5f) r = 0.5f;                     // vertical capsule is the maximum
+  if (w > 0.0f && r > 0.5f * w / h) r = 0.5f * w / h;   // no more than half the width
   return r;
 }
 
@@ -336,14 +336,14 @@ static int estado(void) {
   if (modo != MODO_LISTAS) return EST_TITULOS;
   return temAberta ? EST_ITENS : EST_LISTAS;
 }
-// Primeira fileira de foco da grade. Com uma lista aberta nao ha seletores.
+// First focus row of the grid. With an open list there are no selectors.
 static int gradeIni(void) { return estado() == EST_ITENS ? 1 : BIB_FIL_GRADE; }
-// A AREA UTIL SAI DA RAIL (26/09, dono: "quando a sidebar ta no modo pinned
-// ela corta a interface"). NV_BIB_X/NV_BIB_W sao a medida do web com a barra
-// RECOLHIDA — 96 de recuo, 1728 uteis. Presa, a rail cobre os primeiros 144 px
-// e o titulo, as abas e a primeira coluna nasciam debaixo dela. Agora tudo
-// parte de bibX() e a direita continua em NV_BIB_DIR: a tela encolhe pela
-// esquerda, e quem nao cabe e COLUNA, nao pixel.
+// THE USABLE AREA COMES FROM THE RAIL (26/09, owner: "when the sidebar is in
+// pinned mode it cuts the interface"). NV_BIB_X/NV_BIB_W are the web's measure with the bar
+// COLLAPSED — 96 indent, 1728 usable. Pinned, the rail covers the first 144 px
+// and the title, the tabs and the first column were born under it. Now everything
+// starts from bibX() and the right edge stays at NV_BIB_DIR: the screen shrinks from the
+// left, and what does not fit is a COLUMN, not a pixel.
 static float bibX(void) {
   float x;
   ajustes_area_conteudo(NV_BIB_X, NV_TELA_W - NV_BIB_DIR, &x, NULL);
@@ -354,11 +354,11 @@ static float bibW(void) {
   ajustes_area_conteudo(NV_BIB_X, NV_TELA_W - NV_BIB_DIR, NULL, &w);
   return w;
 }
-// Cartazes: o cartaz fica nos 268 medidos e sai uma coluna (6 -> 5 com a rail
-// fixa: 5 x 268 + 4 x 24 = 1436 nos 1584). Encolher o cartaz para manter seis
-// mudaria o raio, a borda e a arte pedida — e o dono ja aprovou esse tamanho.
-// Cartoes de lista: continuam CINCO e estreitam (326 -> 297). O cartao e texto
-// em duas linhas, nao arte, e a densidade de cinco foi o pedido dele (ver
+// Posters: the poster stays at the measured 268 and one column goes (6 -> 5 with the rail
+// fixed: 5 x 268 + 4 x 24 = 1436 in the 1584). Shrinking the poster to keep six
+// would change the radius, the border and the art requested — and the owner already approved this size.
+// List cards: stay FIVE and narrow (326 -> 297). The card is text
+// in two lines, not art, and the density of five was his request (see
 // BIB_LC_COLS).
 static int colunasCartaz(void) {
   int n = (int)((bibW() + NV_BIB_CARD_GAP) / (NV_BIB_CARD_W + NV_BIB_CARD_GAP));
@@ -376,10 +376,10 @@ static float passoColuna(void) {
   return estado() == EST_LISTAS ? larguraCartaoLista() + (BIB_LC_PASSO - BIB_LC_W)
                                 : (NV_BIB_CARD_W + NV_BIB_CARD_GAP);
 }
-// A ALTURA DA LINHA E A DA ROLAGEM: alturaLinha/passoLinha sao a UNICA fonte
-// para o laco de desenho e para o calculo de scrollY em biblioteca_atualizar.
-// Uma linha de titulo (168) e uma linha de lista (96) nao tem a mesma altura,
-// e e por isso que a exibicao de lista pergunta o estado.
+// THE ROW HEIGHT IS THE SCROLL'S: alturaLinha/passoLinha are the SINGLE source
+// for the drawing loop and for the scrollY calculation in biblioteca_atualizar.
+// A title row (168) and a list row (96) do not have the same height,
+// and that is why the list display asks for the state.
 static float alturaLinha(void) {
   if (exibicao == VIS_LISTA) return estado() == EST_LISTAS ? BIB_LL_H : BIB_LIN_H;
   if (estado() == EST_LISTAS) return BIB_LC_H;
@@ -403,8 +403,8 @@ static int ehSerie(const CatItem *ci) {
 
 // ---------------------------------------------------------------- montagem
 
-// Quantas celulas a grade do estado atual tem. As tres fontes sao diferentes e
-// e aqui que elas se encontram, para o mapa de foco e a rolagem serem um so.
+// How many cells the grid of the current state has. The three sources are different and
+// this is where they meet, so the focus map and the scroll are one.
 static int contarCelulas(void) {
   int n;
   if (estado() == EST_TITULOS) return nFiltro;
@@ -413,13 +413,13 @@ static int contarCelulas(void) {
   return n > LST_ITENS_MAX * 8 ? LST_ITENS_MAX * 8 : n;
 }
 
-// Refaz o mapa de foco. Chamada a cada troca de modo, fonte, tipo, ordem,
-// exibicao — e quando a rede acrescenta itens —, porque o numero de colunas da
-// ultima linha muda com o filtro e um foco apontando para uma coluna que nao
-// existe mais desenha um retangulo vazio.
-// Colunas com que o mapa de foco foi montado. A rail fixa muda colunas() por
-// fora desta tela (a opcao fica em Ajustes); biblioteca_atualizar compara e
-// refaz o mapa, senao a grade de 5 andaria com a navegacao de 6.
+// Rebuilds the focus map. Called on every change of mode, source, type, order,
+// display — and when the network adds items —, because the number of columns of the
+// last row changes with the filter and a focus pointing to a column that does not
+// exist anymore draws an empty rectangle.
+// Columns with which the focus map was built. The fixed rail changes colunas() from
+// outside this screen (the option lives in Ajustes); biblioteca_atualizar compares and
+// rebuilds the map, otherwise the 5-wide grid would walk with the 6-wide navigation.
 static int ncMapa = 0;
 static void remapear(int preservar) {
   int linhas, cols[FOCUS_MAX_FILEIRAS], r, ini = gradeIni(), nc = colunas();
@@ -440,19 +440,19 @@ static void remapear(int preservar) {
     foco.coluna = cAntes < foco.nColunas[fAntes] ? cAntes
                                                  : foco.nColunas[fAntes] - 1;
     if (foco.coluna < 0) foco.coluna = 0;
-    // NAO ZERA AS ANIMACOES quando o foco e preservado. remapear(1) e chamado a
-    // CADA quadro em que a rede acrescenta itens; zerar ali fazia a mola do
-    // cartaz focado recomecar a cada pagina que chegava, e o foco piscava
-    // enquanto a lista carregava.
+    // DOES NOT RESET THE ANIMATIONS when focus is preserved. remapear(1) is called on
+    // EVERY frame in which the network adds items; resetting there made the focused
+    // poster's spring restart with every page that arrived, and the focus blinked
+    // while the list loaded.
     return;
   }
   scrollY = 0.0f; velY = 0.0f;
   memset(animFoco, 0, sizeof animFoco); memset(revArte, 0, sizeof revArte);
 }
 
-// O item de uma posicao de `filtro`. Salvo local fora do catalogo vira um
-// CatItem montado em `tmp` com o que a lista local guardou (titulo, poster,
-// meta), do mesmo jeito que o item de uma lista aberta (lst_item).
+// The item at a position of `filtro`. A local saved item outside the catalog becomes a
+// CatItem assembled in `tmp` from what the local list stored (title, poster,
+// meta), the same way as the item of an open list (lst_item).
 static const CatItem *itemFiltro(int v, CatItem *tmp) {
   const SalvoItem *s;
   if (v >= 0) return cat_item(v);
@@ -469,8 +469,8 @@ static const CatItem *itemFiltro(int v, CatItem *tmp) {
   arte_metahub_preencher(tmp);
   return tmp;
 }
-// So as chaves de ordenacao, SEM montar CatItem: a ordenacao compara O(n^2)
-// vezes e montar 15 KB por comparacao custaria gigabytes de memset.
+// Only the sort keys, WITHOUT assembling a CatItem: the sort compares O(n^2)
+// times and assembling 15 KB per comparison would cost gigabytes of memset.
 static const char *tituloFiltro(int v) {
   const CatItem *c; const SalvoItem *s;
   if (v >= 0) { c = cat_item(v); return c ? c->titulo : ""; }
@@ -485,9 +485,9 @@ static int ehSerieSalvo(const SalvoItem *s) {
   return s && !strcmp(s->tipo, "series");
 }
 
-// 1 quando um item do catalogo ja CONTADO e o mesmo titulo que `id`. Olha os
-// contados, e nao so os de `filtro`: o seletor de tipo esconde alguns, e o
-// contador do modo tambem nao pode contar o mesmo titulo duas vezes.
+// 1 when an already COUNTED catalog item is the same title as `id`. Looks at the
+// counted ones, and not only those in `filtro`: the type selector hides some, and the
+// mode's counter must not count the same title twice either.
 static int contados[CAT_MAX];
 static int nContados;
 static int jaNoFiltro(const char *id) {
@@ -500,7 +500,7 @@ static int jaNoFiltro(const char *id) {
   return 0;
 }
 
-// Refaz a lista visivel de TITULOS (modos Salvos e Coleção).
+// Rebuilds the visible list of TITLES (Salvos and Coleção modes).
 static void reconstruir(void) {
   int n = cat_n();
   if (n > CAT_MAX) n = CAT_MAX;
@@ -510,42 +510,42 @@ static void reconstruir(void) {
   for (int i = 0; i < n; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci) continue;
-    // "Salvos" = QUERO VER (watchlist do Trakt). "Coleção" = TENHO.
+    // "Salvos" = WANT TO WATCH (Trakt watchlist). "Coleção" = I HAVE.
     //
-    // Os dois modos mostravam quase a MESMA lista: ambos incluiam ci->naLista,
-    // entao trocar de pilula praticamente nao mudava nada e as duas nao tinham
-    // razao de existir. A divisao agora e a do proprio Trakt, que separa
-    // watchlist (o que se pretende ver) de collection (o que se possui) — sao
-    // perguntas diferentes e cada pilula responde uma.
+    // The two modes showed almost the SAME list: both included ci->naLista,
+    // so switching pills practically changed nothing and the two had no
+    // reason to exist. The split is now Trakt's own, which separates
+    // watchlist (what one intends to watch) from collection (what one owns) — they are
+    // different questions and each pill answers one.
     //
-    // E le do ITEM, nao mais do vetor naLista[] indexado por posicao. Aquele
-    // vetor era um erro conhecido e documentado: o catalogo e RECONSTRUIDO da
-    // rede a cada descoberta, entao a posicao 3 de hoje e outro titulo amanha —
-    // a marca "salvo" migrava sozinha para um filme que ninguem salvou.
+    // And it reads from the ITEM, no longer from the naLista[] vector indexed by position. That
+    // vector was a known and documented mistake: the catalog is REBUILT from the
+    // network on every discovery, so position 3 today is another title tomorrow —
+    // the "saved" mark migrated by itself to a movie nobody saved.
     int entra = (modo == MODO_SALVOS) ? ci->naLista
                                       : (ci->naColecao || comprado[i]);
     if (!entra) continue;
-    // UM CARTAZ POR TITULO. O mesmo titulo vive em varias fileiras, cada uma
-    // com a sua copia marcada, e a serie com progresso tem id "tt123:1:2" ao
-    // lado do "tt123" da watchlist — a grade mostrava o titulo duas vezes. A
-    // regra e a de salvos_mesmo_titulo, a mesma do painel de Salvos.
+    // ONE POSTER PER TITLE. The same title lives in several rows, each one
+    // with its own marked copy, and the series with progress has id "tt123:1:2"
+    // next to the "tt123" of the watchlist — the grid showed the title twice. The
+    // rule is that of salvos_mesmo_titulo, the same as the Saved panel's.
     if (jaNoFiltro(ci->imdb)) continue;
     if (nContados < CAT_MAX) contados[nContados++] = i;
     totalModo++;
     if (tipo == TIPO_FILME && ehSerie(ci)) continue;
     if (tipo == TIPO_SERIE && !ehSerie(ci)) continue;
-    // `hideUnreleasedContent`: sem ano em `meta` o titulo ainda nao estreou do
-    // ponto de vista do catalogo, e a preferencia manda escondê-lo.
+    // `hideUnreleasedContent`: without a year in `meta` the title has not yet premiered from
+    // the catalog's point of view, and the preference says to hide it.
     if (ajustes_ocultar_nao_lancados() && !ci->meta[0]) continue;
     filtro[nFiltro++] = i;
   }
-  // OS SALVOS LOCAIS QUE O CATALOGO NAO TEM. salvos_aplicar_catalogo so MARCA
-  // quem esta no catalogo, de proposito (nao infla o catalogo com 15 KB por
-  // titulo); mas era por isso que o titulo salvo NESTA TV sumia da Biblioteca
-  // assim que a descoberta republicava o catalogo sem ele — "o que eu adiciono
-  // agora nao aparece" (issue do Owlphibia29). O painel de Salvos ja desenhava
-  // da lista local; a Biblioteca agora tambem. Os mais novos primeiro: a lista
-  // local e na ordem de insercao, e quem acabou de salvar procura o que salvou.
+  // THE LOCAL SAVED ITEMS THAT THE CATALOG DOES NOT HAVE. salvos_aplicar_catalogo only MARKS
+  // whoever is in the catalog, on purpose (it does not inflate the catalog with 15 KB per
+  // title); but that is why the title saved ON THIS TV vanished from the Library
+  // as soon as discovery republished the catalog without it — "what I add
+  // now does not show up" (issue from Owlphibia29). The Saved panel already drew
+  // from the local list; the Library now does too. Newest first: the local
+  // list is in insertion order, and whoever just saved looks for what they saved.
   if (modo == MODO_SALVOS) {
     for (int k = salvos_n() - 1; k >= 0 && nFiltro < (int)(sizeof filtro / sizeof filtro[0]); k--) {
       const SalvoItem *s = salvos_item(k);
@@ -558,7 +558,7 @@ static void reconstruir(void) {
     }
   }
 
-  // Ordenacao por insercao — sao poucas dezenas de itens, uma vez por troca.
+  // Insertion sort — it is a few dozen items, once per switch.
   if (ordem != ORD_ADICIONADOS) {
     for (int i = 1; i < nFiltro; i++) {
       int v = filtro[i], j = i - 1;
@@ -577,8 +577,8 @@ static void reconstruir(void) {
   remapear(0);
 }
 
-// Pede a fonte escolhida ao modulo de listas. Cada uma custa no maximo UM
-// pedido de rede (ver listas.h).
+// Asks the lists module for the chosen source. Each one costs at most ONE
+// network request (see listas.h).
 static void pedirFonte(void) {
   switch (fonte) {
     case FONTE_TRAKT:   lst_pedir(LST_TRAKT); break;
@@ -592,7 +592,7 @@ static void pedirFonte(void) {
 
 static int iniciado;
 int biblioteca_iniciar(void) {
-  // Zerado UMA vez por processo, e nao a cada entrada.
+  // Zeroed ONCE per process, and not on every entry.
   if (!iniciado) {
     memset(comprado, 0, sizeof comprado);
     iniciado = 1;
@@ -607,7 +607,7 @@ int biblioteca_iniciar(void) {
   memset(animPick, 0, sizeof animPick);
   sair = 0; pedido = -1;
   reconstruir();
-  // O foco nasce na barra de modos: quem entra ainda esta escolhendo o recorte.
+  // Focus is born on the modes bar: whoever enters is still choosing the cut.
   foco.fileira = BIB_FIL_MODO;
   foco.coluna = modo;
   return 1;
@@ -616,17 +616,17 @@ int biblioteca_iniciar(void) {
 void biblioteca_encerrar(void) { }
 
 int biblioteca_na_lista(int i) {
-  // A verdade e a marca DO ITEM, que a descoberta preenche com a watchlist do
-  // Trakt. O vetor por indice que respondia aqui apontava para outro titulo
-  // assim que o catalogo era reconstruido.
+  // The truth is the ITEM's mark, which discovery fills with the Trakt
+  // watchlist. The per-index vector that answered here pointed to another title
+  // as soon as the catalog was rebuilt.
   const CatItem *c = cat_item(i);
   return c ? c->naLista : 0;
 }
 int biblioteca_comprado(int i) { return (i >= 0 && i < CAT_MAX) ? comprado[i] : 0; }
 void biblioteca_alternar_lista(int i) {
-  // So remonta a lista. Quem vira a marca e cat_definir_na_lista, no mesmo
-  // ponto que fala com o Trakt (app.c) — ter DOIS donos do mesmo estado era o
-  // que deixava a biblioteca discordando do botao "+" do detalhe.
+  // Only rebuilds the list. Whoever flips the mark is cat_definir_na_lista, at the same
+  // point that talks to Trakt (app.c) — having TWO owners of the same state was
+  // what left the library disagreeing with the detail's "+" button.
   (void)i;
   if (modo != MODO_LISTAS) reconstruir();
 }
@@ -647,9 +647,9 @@ static void dizer(const char *s) {
   recadoAte = 4.0f;
 }
 
-// OK sobre um item vindo de uma LISTA. Ele nao esta no catalogo: quem abre o
-// detalhe precisa de um indice em cat_item(), entao ou ja existe (mesmo imdb) ou
-// entra no fim. E o mesmo caminho da filmografia de ator e do "Mais como este".
+// OK on an item coming from a LIST. It is not in the catalog: whoever opens the
+// detail needs an index in cat_item(), so either it already exists (same imdb) or
+// it goes in at the end. It is the same path as the actor filmography and "Mais como este".
 static void abrirItemDaLista(int i) {
   CatItem it;
   int idx;
@@ -667,9 +667,9 @@ static void alternarExibicao(void) {
 
 static void fecharAberta(void) {
   temAberta = 0;
-  // O recado era da acao feita DENTRO da lista ("Adicionada à Home"). Deixa-lo
-  // vivo na lista de listas o faz parecer resposta ao que a pessoa fez agora —
-  // apareceu assim na captura, sobre a aba do Simkl.
+  // The message was for the action done INSIDE the list ("Adicionada à Home"). Leaving it
+  // alive in the list of lists makes it look like a response to what the person did now —
+  // it appeared like this in the capture, over the Simkl tab.
   recado[0] = 0; recadoAte = 0.0f;
   remapear(0);
   foco.fileira = BIB_FIL_GRADE;
@@ -705,9 +705,9 @@ static void executarAcao(int a) {
                                      : "Tirada da Home");
     return;
   }
-  // TIPO. /lists/<id>/items pede UM tipo por vez — e assim que descoberta.c
-  // monta a URL, e o Simkl separa /sync/all-items/movies de /shows do mesmo
-  // jeito. Entao a troca e explicita em vez de fingir uma lista mista.
+  // TYPE. /lists/<id>/items asks for ONE type at a time — and that is how descoberta.c
+  // builds the URL, and Simkl separates /sync/all-items/movies from /shows the same
+  // way. So the switch is explicit instead of pretending to be a mixed list.
   snprintf(abertaMidia, sizeof abertaMidia, "%s",
            strcasecmp(abertaMidia, "TV") ? "TV" : "MOVIE");
   lst_abrir(&aberta, abertaMidia);
@@ -734,8 +734,8 @@ static void eventoAberta(SDL_Keycode k) {
   else if (k == SDLK_LEFT) (void)focus_mover_grade(&foco, -1, 0);
   else if (k == SDLK_DOWN) {
     focus_mover_grade(&foco, 0, 1);
-    // Chegou ao fim do que baixou: pede a proxima pagina. O modulo recusa
-    // sozinho quando a anterior veio curta.
+    // Reached the end of what was downloaded: asks for the next page. The module refuses
+    // by itself when the previous one came back short.
     if (foco.fileira >= foco.nFileiras - 2) lst_itens_mais();
   } else if (k == SDLK_UP) {
     if (foco.fileira == 1) { foco.fileira = 0; foco.coluna = acaoSel; }
@@ -744,25 +744,25 @@ static void eventoAberta(SDL_Keycode k) {
 }
 
 void biblioteca_evento(const SDL_Event *e) {
-  // O TECLADO DA BUSCA E MODAL: enquanto ele esta na tela, ele fica com TODAS
-  // as teclas. Deixar a grade responder por baixo foi o defeito que a busca de
-  // codigo de amigo ja teve.
+  // THE SEARCH KEYBOARD IS MODAL: while it is on screen, it keeps ALL
+  // the keys. Letting the grid respond underneath was the defect the friend-code
+  // search already had.
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
-    // Dentro de uma lista, o Back volta PARA A LISTA DE LISTAS antes de fechar
-    // a tela — o movimento inverso do que levou ate la.
+    // Inside a list, Back returns TO THE LIST OF LISTS before closing
+    // the screen — the inverse of the movement that led there.
     if (temAberta) fecharAberta(); else sair = 1;
     return;
   }
 
   if (estado() == EST_ITENS) { eventoAberta(k); return; }
 
-  // Barra de modos: esquerda/direita TROCA o modo, e trocar refaz o mapa de
-  // foco. Por isso o modo muda AQUI e nao por focus_mover — chamar os dois na
-  // ordem errada devolvia o foco para a coluna 0 a cada movimento.
+  // Modes bar: left/right SWITCHES the mode, and switching rebuilds the focus
+  // map. That is why the mode changes HERE and not through focus_mover — calling the two in the
+  // wrong order returned focus to column 0 on every movement.
   if (foco.fileira == BIB_FIL_MODO) {
     if (k == SDLK_UP) { sair = 1; return; }
     if ((k == SDLK_RIGHT && modo < BIB_N_MODOS - 1) ||
@@ -779,9 +779,9 @@ void biblioteca_evento(const SDL_Event *e) {
     return;
   }
 
-  // Linha de seletores: esquerda/direita anda ENTRE os tres; OK cicla o valor do
-  // que esta em foco. O web abre um menu suspenso; num D-pad, ciclar no proprio
-  // seletor poupa a viagem de ida e volta ate a lista.
+  // Selector row: left/right walks BETWEEN the three; OK cycles the value of
+  // the one in focus. The web opens a dropdown menu; on a D-pad, cycling on the selector itself
+  // saves the round trip to the list.
   if (foco.fileira == BIB_FIL_PICK) {
     if (k == SDLK_RIGHT && pickSel < 2) { pickSel++; foco.coluna = pickSel; return; }
     if (k == SDLK_LEFT  && pickSel > 0) { pickSel--; foco.coluna = pickSel; return; }
@@ -794,9 +794,9 @@ void biblioteca_evento(const SDL_Event *e) {
           pedirFonte();
         } else if (pickSel == 1) alternarExibicao();
         else {
-          // O terceiro seletor no modo Listas E a busca publica. Ele abre a
-          // modal de digitacao que o app ja tem (src/teclado.c) em vez de uma
-          // segunda grade de letras — ver a nota no topo daquele arquivo.
+          // The third selector in Listas mode IS the public search. It opens the
+          // typing modal the app already has (src/teclado.c) instead of a
+          // second grid of letters — see the note at the top of that file.
           fonte = FONTE_PUB;
           buscaAberta = 1;
           teclado_abrir("Procurar listas públicas",
@@ -818,8 +818,8 @@ void biblioteca_evento(const SDL_Event *e) {
     if (estado() == EST_LISTAS) abrirLista(i);
     else if (filtro[i] >= 0)    pedido = filtro[i];
     else {
-      // Salvo local fora do catalogo: entra no fim dele para o detalhe ter um
-      // indice, o mesmo caminho de abrirItemDaLista.
+      // Local saved item outside the catalog: goes at the end of it so the detail has an
+      // index, the same path as abrirItemDaLista.
       CatItem it;
       const CatItem *ci = itemFiltro(filtro[i], &it);
       int idx = ci ? cat_indice_por_imdb(ci->imdb) : -1;
@@ -828,8 +828,8 @@ void biblioteca_evento(const SDL_Event *e) {
     }
     return;
   }
-  // A grade da biblioteca e uma GRADE: manter a coluna ao subir e descer, e
-  // nao voltar para a coluna onde o cursor esteve por ultimo naquela linha.
+  // The library grid is a GRID: keep the column going up and down, and
+  // do not go back to the column where the cursor last was in that row.
   if (k == SDLK_RIGHT)     focus_mover_grade(&foco, 1, 0);
   else if (k == SDLK_LEFT) (void)focus_mover_grade(&foco, -1, 0);
   else if (k == SDLK_DOWN) focus_mover_grade(&foco, 0, 1);
@@ -847,16 +847,16 @@ void biblioteca_atualizar(float dt, Uint32 agora) {
   lerPref();
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   if (buscaAberta && !teclado_aberto()) {
-    // O resultado e CONSUMIDO NA LEITURA (contrato de teclado.h): perguntar
-    // duas vezes disparava duas buscas para o mesmo OK.
+    // The result is CONSUMED ON READ (teclado.h contract): asking
+    // twice fired two searches for the same OK.
     int r2 = teclado_resultado();
     buscaAberta = 0;
     if (r2 == TECLADO_PRONTO) { lst_buscar(teclado_texto()); remapear(0); }
   }
   if (recadoAte > 0.0f) recadoAte -= dt;
 
-  // A GRADE CRESCE SOZINHA quando a rede entrega mais. Sem remapear, as linhas
-  // novas existem no modulo e o foco nao alcanca nenhuma delas.
+  // THE GRID GROWS BY ITSELF when the network delivers more. Without remapear, the new rows
+  // exist in the module and focus reaches none of them.
   if (contarCelulas() != nCelulas || colunas() != ncMapa) remapear(1);
 
   for (int a = 0; a < BIB_N_MODOS; a++) {
@@ -880,8 +880,8 @@ void biblioteca_atualizar(float dt, Uint32 agora) {
                                  alvo > animFoco[r][c] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
     }
 
-  // Rola o MINIMO para a linha focada caber inteira na area util. Com o foco no
-  // cabecalho o alvo e 0 — voltar ao topo faz parte de voltar para a barra.
+  // Scrolls the MINIMUM for the focused row to fit entirely in the usable area. With focus on the
+  // header the target is 0 — going back to the top is part of going back to the bar.
   float alvo = scrollY;
   if (foco.fileira >= ini) {
     float topo = gradeY() + (foco.fileira - ini) * passoLinha();
@@ -897,31 +897,31 @@ void biblioteca_atualizar(float dt, Uint32 agora) {
 
 // ---------------------------------------------------------------- desenho
 
-// TRADUCAO: NAO HA i18n() NESTE BLOCO DE DESENHO, e nao e esquecimento. Quem
-// traduz e text.c — todo txt_linha/txt_linha_corta/txt_bloco passa a string por
-// i18n antes de rasterizar (ver a nota no topo de idioma.h). Chamar i18n aqui
-// seria traduzir duas vezes. As UNICAS chamadas a i18n neste arquivo estao
-// dentro de snprintf: uma frase MONTADA nunca casa com uma chave, entao ali as
-// PARTES tem de ser traduzidas antes de serem coladas.
+// TRANSLATION: THERE IS NO i18n() IN THIS DRAWING BLOCK, and it is not an oversight. Whoever
+// translates is text.c — every txt_linha/txt_linha_corta/txt_bloco passes the string through
+// i18n before rasterizing (see the note at the top of idioma.h). Calling i18n here
+// would translate twice. The ONLY calls to i18n in this file are
+// inside snprintf: an ASSEMBLED sentence never matches a key, so there the
+// PARTS have to be translated before being glued together.
 //
-// A SUPERFICIE DE FOCO DESTE APP, numa funcao so: pilula PREENCHIDA na cor de
-// realce com texto ESCURO, sem anel. Decisao do dono em 16/09/2026, registrada
-// em menu.c ("os botoes quando selecionados ficar brancos com o texto preto ...
-// e pode tirar o contorno"). Aqui ela vale para modos, seletores e acoes.
+// THIS APP'S FOCUS SURFACE, in a single function: pill FILLED in the highlight
+// color with DARK text, no ring. Owner's decision on 16/09/2026, recorded
+// in menu.c ("buttons when selected turn white with black text ...
+// and the outline can go"). Here it applies to modes, selectors and actions.
 //
-// Escolhida-mas-sem-foco continua com fundo #303030 e um anel discreto: sem
-// esse terceiro estado, descer o foco para a grade apaga a indicacao de qual
-// recorte esta valendo — o defeito das abas de temporada do detalhe.
-// A TINTA SECUNDARIA dos dois lados da superficie, na escada de texto do
-// DESIGN.md. #9699A2 (150,153,162) e o PISO de contraste sobre o fundo escuro
-// (~5,6:1) e e a grafia que o documento manda usar em codigo novo — este
-// arquivo tinha 179,179,179 e 168 cinza puro, que e deriva.
+// Chosen-but-unfocused stays with a #303030 background and a discreet ring: without
+// this third state, moving focus down to the grid erases the indication of which cut
+// is in effect — the defect of the detail's season tabs.
+// THE SECONDARY INK on both sides of the surface, on DESIGN.md's text
+// ladder. #9699A2 (150,153,162) is the contrast FLOOR over the dark background
+// (~5.6:1) and is the spelling the document says to use in new code — this
+// file had 179,179,179 and 168 pure gray, which is drift.
 //
-// Sobre a superficie DE REALCE a tinta secundaria vem de ajustes_tinta_foco2():
-// 238 sobre realce colorido (a 3 m, 225 ja lia como cinza sobre rosa — dono,
-// 21/09) e 60 sobre realce branco. A principal e ajustes_tinta_foco(), 255 ou
-// 20 — e so ela chega aqui como 255 ou 20: as superficies de repouso escrevem
-// em 235/200, entao o valor da principal diz em que superficie o texto esta.
+// Over the HIGHLIGHT surface the secondary ink comes from ajustes_tinta_foco2():
+// 238 over colored highlight (at 3 m, 225 already read as gray over pink — owner,
+// 21/09) and 60 over white highlight. The primary is ajustes_tinta_foco(), 255 or
+// 20 — and only it arrives here as 255 or 20: the resting surfaces write in
+// 235/200, so the primary's value says which surface the text is on.
 static void tintaSecundaria(int principal, int *r, int *g, int *b) {
   if (principal == ajustes_tinta_foco()) {
     *r = *g = *b = ajustes_tinta_foco2();
@@ -930,49 +930,49 @@ static void tintaSecundaria(int principal, int *r, int *g, int *b) {
   *r = 150; *g = 153; *b = 162;
 }
 
-// NAO HA ANEL AQUI, e essa e a correcao de 16/09 (segunda passada). O dono
-// olhou a captura e foi direto ao ponto: "o botao selecionado tem ser fill sem
-// contorno". A regra da casa nao abre excecao para "escolhido mas sem foco" —
-// era exatamente o que este arquivo desenhava, pilula #303030 com um anel claro
-// em volta, e era o unico contorno que sobrou numa superficie preenchivel.
+// THERE IS NO RING HERE, and this is the 16/09 fix (second pass). The owner
+// looked at the capture and went straight to the point: "the selected button must be a fill
+// without an outline". The house rule makes no exception for "chosen but without focus" —
+// which is exactly what this file drew, a #303030 pill with a light ring
+// around it, and it was the only outline left on a fillable surface.
 //
-// OS TRES ESTADOS PASSAM A SER TRES PREENCHIMENTOS da MESMA familia, que e o
-// que permite tirar o anel sem perder a distincao:
+// THE THREE STATES BECOME THREE FILLS of the SAME family, which is
+// what allows removing the ring without losing the distinction:
 //
-//   escolhido + foco   -> a cor de realce CHEIA
-//   escolhido sem foco -> a mesma cor a 60%, misturada com o fundo da pagina
-//   nao escolhido      -> #222, como sempre foi
+//   chosen + focus      -> the FULL highlight color
+//   chosen, no focus    -> the same color at 60%, mixed with the page background
+//   not chosen          -> #222, as it always was
 //
-// A TINTA DO TEXTO SOBRE O REALCE E ajustes_tinta_foco(), e nao uma conta
-// local. Este arquivo tinha a sua propria luminancia com degrau em 0,42, que
-// punha texto PRETO sobre rosa e sobre amarelo; a regra do dono (21/09/2026)
-// e uma so para o app inteiro — branco sobre qualquer realce, escuro so sobre
-// realce branco — e mora em ajustes.c para nao haver duas versoes dela.
+// THE TEXT INK OVER THE HIGHLIGHT IS ajustes_tinta_foco(), and not a
+// local calculation. This file had its own luminance with a step at 0.42, which
+// put BLACK text over pink and over yellow; the owner's rule (21/09/2026)
+// is one for the whole app — white over any highlight, dark only over a
+// white highlight — and lives in ajustes.c so there are not two versions of it.
 //
-// Sobre o realce a 60% (escolhida sem foco) a mesma tinta continua certa: 60%
-// de uma cor e mais escuro que a cor, entao branco ganha contraste; e 60% de
-// branco e cinza 153, onde o escuro que ajustes_tinta_foco devolve para o
-// realce branco ainda le.
+// Over the 60% highlight (chosen without focus) the same ink is still right: 60%
+// of a color is darker than the color, so white wins contrast; and 60% of white
+// is gray 153, where the dark that ajustes_tinta_foco returns for the
+// white highlight still reads.
 
-// Quanto do realce sobra no estado "escolhido, mas o foco esta noutro lugar".
-// 0.60 medido na captura: abaixo disso ele se aproxima demais do #222 dos nao
-// escolhidos a 3 m; acima, fica perto demais do focado.
+// How much of the highlight remains in the "chosen, but focus is elsewhere" state.
+// 0.60 measured in the capture: below that it gets too close to the #222 of the not
+// chosen at 3 m; above, it gets too close to the focused one.
 #define BIB_ESCOLHIDA_DIM 0.60f
 
-// O BRILHO ATRAS DO FOCO: a mancha difusa na cor de realce que faz a pilula
-// "acender" em vez de so trocar de cor — a mesma medida do menu lateral e do
-// topo do guia (0,9x a altura de folga por lado, 2,8x a altura no total, alfa
-// 0,35 x mola). GFX_SOMBRA e uma mancha radial, entao numa pilula larga e
-// baixa ela sai mais forte nas pontas do que no meio, e e assim no menu
-// tambem. FILL-RATE: a mancha de uma linha de 1728x168 mede ~2030x470, quase
-// meia tela — e so UMA linha esta em foco por vez, o que cabe na regra de
-// gfx.h de no maximo uma tela cheia a mais por quadro.
+// THE GLOW BEHIND THE FOCUS: the diffuse stain in the highlight color that makes the pill
+// "light up" instead of just changing color — the same measure as the side menu and the
+// top of the guide (0.9x the height of slack per side, 2.8x the height in total, alpha
+// 0.35 x spring). GFX_SOMBRA is a radial stain, so on a wide, low pill
+// it comes out stronger at the tips than in the middle, and it is like that in the
+// menu too. FILL-RATE: the stain of a 1728x168 row measures ~2030x470, almost
+// half a screen — and only ONE row is in focus at a time, which fits the rule
+// in gfx.h of at most one extra full screen per frame.
 //
-// `folga` e quanto a mancha ultrapassa a pilula, em fracao da altura dela: 0,9
-// para as pilulas de 56 (a medida do menu) e 0,3 para as linhas de 168 — com
-// 0,9 a mancha de uma linha subia 150 px pela vizinha de cima e descia outros
-// 150 pela de baixo, e as duas saiam com uma faixa clara atravessada no meio,
-// visto na captura. 0,3 (50 px) para em cima da fresta de 12 e do rebordo.
+// `folga` is how much the stain goes beyond the pill, as a fraction of its height: 0.9
+// for the 56 pills (the menu's measure) and 0.3 for the 168 rows — with
+// 0.9 the stain of a row rose 150 px over the neighbor above and went down another
+// 150 over the one below, and both came out with a light band across the middle,
+// seen in the capture. 0.3 (50 px) stops over the 12 gap and the rim.
 static void brilhoFoco(GfxRect r, float folga, float f, float a) {
   float ar, ag, ab;
   GfxRect luz;
@@ -988,9 +988,9 @@ static int pilula(GfxRect r, float raio, float f, int escolhida) {
   ajustes_acento(&ar, &ag, &ab);
   brilhoFoco(r, 0.9f, f, 1.0f);
   if (escolhida) {
-    // Uma unica pilula, com a cor interpolando entre o realce a 60% e o realce
-    // cheio conforme a mola do foco. Sem duas camadas sobrepostas: a de baixo
-    // aparecia pelas bordas do anti-aliasing enquanto a de cima subia.
+    // A single pill, with the color interpolating between the 60% highlight and the full
+    // highlight according to the focus spring. No two overlapping layers: the lower one
+    // showed through the anti-aliasing edges while the upper one rose.
     float m = anim_clamp(f, 0.0f, 1.0f);
     float k = BIB_ESCOLHIDA_DIM + (1.0f - BIB_ESCOLHIDA_DIM) * m;
     gfx_cor(r, raio, ar * k, ag * k, ab * k, 1.0f);
@@ -998,17 +998,17 @@ static int pilula(GfxRect r, float raio, float f, int escolhida) {
   }
   if (f > 0.01f) gfx_cor(r, raio, ar, ag, ab, f);
   gfx_cor(r, raio, 0.133f, 0.133f, 0.133f, 1.0f - f);
-  // A troca claro -> escuro e no MEIO da mola: texto ja rasterizado nao muda de
-  // cor, e virar no fim deixaria texto claro sobre pilula clara por meio
-  // caminho — que e o defeito "light-on-light" ja visto neste app.
+  // The light -> dark switch is in the MIDDLE of the spring: already rasterized text does not change
+  // color, and switching at the end would leave light text on a light pill for half
+  // the way — which is the "light-on-light" defect already seen in this app.
   return f > 0.5f ? ajustes_tinta_foco() : 200;
 }
 
-// A SUPERFICIE DE UMA LINHA DA LISTA: em repouso 0.10/0.11/0.13 (um azul-cinza
-// um degrau acima do fundo #0D0D0D, e nao o #222 dos botoes — a linha e
-// conteudo, nao controle, e o #222 em 168 px de altura pesava como uma
-// prateleira); em foco a cor de realce cheia com o brilho atras. Devolve a
-// tinta principal do texto, pela mesma regra de pilula().
+// THE SURFACE OF A LIST ROW: at rest 0.10/0.11/0.13 (a blue-gray
+// one step above the #0D0D0D background, and not the #222 of the buttons — the row is
+// content, not a control, and the #222 at 168 px of height weighed like a
+// shelf); in focus the full highlight color with the glow behind. Returns the
+// main ink of the text, by the same rule as pilula().
 static int superficieLinha(GfxRect r, float raio, float f, float a) {
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
@@ -1018,27 +1018,27 @@ static int superficieLinha(GfxRect r, float raio, float f, float a) {
   return f > 0.5f ? ajustes_tinta_foco() : 235;
 }
 
-// O WORDMARK DO TRAKT, no lugar da palavra "TRAKT" composta com a fonte da
-// interface. Pedido do dono: "vamos usar a logo do trakt a que e escrito
-// trakt". A arte ja esta versionada em art/marcas/trakt_wordmark.png.
+// THE TRAKT WORDMARK, in place of the word "TRAKT" set in the interface font.
+// Owner's request: "let's use the trakt logo, the one written
+// trakt". The art is already versioned in art/marcas/trakt_wordmark.png.
 //
-// GFX_MARCA, e nao desenho de imagem comum, e o arquivo justifica: MEDIDO, ele
-// tem UMA unica cor opaca (255,255,255) sobre alfa — e um recorte monocromatico,
-// que e como a Trakt distribui o wordmark. Num recorte assim a forma vem do
-// ALFA e a cor vem de quem desenha, entao ele pode receber a TINTA DA SUPERFICIE
-// em que esta. Isso nao e recolorir marca por capricho: sem tingir, o wordmark
-// branco sobre a pilula clara do foco SOME — e o mesmo light-on-light que este
-// app ja levou duas vezes. Com o RGB do arquivo (GFX_CARD) sairia pior ainda: o
-// modo de cartao ignora o alfa e pinta uma CAIXA atras das letras, que e o
-// defeito que detail.c ja registrou.
+// GFX_MARCA, and not ordinary image drawing, and the file justifies it: MEASURED, it
+// has a SINGLE opaque color (255,255,255) over alpha — it is a monochrome cutout,
+// which is how Trakt distributes the wordmark. In such a cutout the shape comes from the
+// ALPHA and the color comes from whoever draws, so it can receive the INK OF THE SURFACE
+// it is on. This is not recoloring a brand on a whim: without tinting, the white wordmark
+// over the light focus pill VANISHES — it is the same light-on-light that this
+// app has already suffered twice. With the file's RGB (GFX_CARD) it would be even worse: the
+// card mode ignores alpha and paints a BOX behind the letters, which is the
+// defect detail.c already recorded.
 //
-// A ALTURA MANDA e a largura sai do aspecto REAL do arquivo — cravar as duas
-// deformaria o desenho se a arte for trocada. Devolve a largura desenhada, ou 0
-// quando a textura ainda nao chegou: ai quem chama escreve a palavra, porque um
-// selo que pisca enquanto decodifica e pior que um selo de texto.
-// Largura que o wordmark ocupa numa dada altura, ou 0 enquanto a textura nao
-// chegou. Separada do desenho porque o selo do cabecalho e alinhado a DIREITA:
-// ele precisa da largura antes de saber onde comecar a desenhar.
+// THE HEIGHT RULES and the width comes from the file's REAL aspect — hardcoding both
+// would distort the drawing if the art is swapped. Returns the drawn width, or 0
+// when the texture has not arrived yet: then the caller writes the word, because a
+// seal that blinks while decoding is worse than a text seal.
+// Width the wordmark occupies at a given height, or 0 while the texture has not
+// arrived. Separate from the drawing because the header seal is aligned to the RIGHT:
+// it needs the width before knowing where to start drawing.
 static float marcaTraktLargura(float h) {
   const char *cam = extras_caminho_marca_nome("trakt_wordmark");
   float ap;
@@ -1078,7 +1078,7 @@ static void desenhaModo(int a, float f) {
     txt_desenhar_alpha(l, r.x + (r.w - l.w) * 0.5f,
                        r.y + (r.h - l.h) * 0.5f, 1.0f);
   } else {
-    // Aba inativa e texto solto: nenhuma pilula cinza compete com a ativa.
+    // Inactive tab is loose text: no gray pill competes with the active one.
     txt_desenhar_alpha(l, centro - l.w * 0.5f,
                        NV_BIB_MODO_Y + (NV_BIB_MODO_H - l.h) * 0.5f, 0.92f);
   }
@@ -1112,9 +1112,9 @@ static float pickerX(int p) {
   return x;
 }
 
-// Seletor: largura real do rotulo + separador + valor + 48 px de respiro.
-// Os dois textos dividem a mesma linha; a dica de OK fica uma unica vez abaixo
-// da faixa, e nao dentro de cada pilula.
+// Selector: real width of the label + separator + value + 48 px of breathing room.
+// The two texts share the same line; the OK hint stays only once below
+// the strip, and not inside each pill.
 static void desenhaPicker(int p, float f) {
   const char *rot, *val;
   float w = pickerLargura(p);
@@ -1138,8 +1138,8 @@ static void desenhaPicker(int p, float f) {
     txt_desenhar_alpha(tv, x, y, 1.0f); }
 }
 
-// Barra de acoes de uma lista aberta. Tres pilulas largas: fixar, levar para a
-// Home e trocar o tipo de midia.
+// Action bar of an open list. Three wide pills: pin, take to the
+// Home and switch the media type.
 static void desenhaAcoes(void) {
   static const float W[3] = { 520.0f, 520.0f, 300.0f };
   float x = bibX();
@@ -1164,18 +1164,18 @@ static void desenhaAcoes(void) {
   }
 }
 
-// O selo de origem e desenhado em CAIXA ALTA (letter-spacing 4, como no web).
-// "TRAKT" e "LOCAL" ja sao caixa alta em qualquer idioma; "Conta" nao.
+// The origin seal is drawn in UPPERCASE (letter-spacing 4, as on the web).
+// "TRAKT" and "LOCAL" are already uppercase in any language; "Conta" is not.
 //
-// POR QUE NAO ESCREVER "CONTA" DIRETO. A chave da tabela de traducao e o
-// portugues como ele se escreve, e "Conta" ja esta la (idioma_tab.h -> a
-// "Account"). Um literal "CONTA" seria uma SEGUNDA chave para a mesma palavra,
-// que alguem teria de lembrar de traduzir de novo — e tools/varredura-i18n.py
-// acusa exatamente isso. Traduz primeiro, levanta a caixa depois.
+// WHY NOT WRITE "CONTA" DIRECTLY. The key of the translation table is
+// Portuguese as it is written, and "Conta" is already there (idioma_tab.h -> the
+// "Account"). A literal "CONTA" would be a SECOND key for the same word,
+// which someone would have to remember to translate again — and tools/varredura-i18n.py
+// flags exactly that. Translate first, uppercase afterwards.
 //
-// A subida e so de a..z: as duas traducoes de hoje sao ASCII, e uma letra
-// acentuada que nao subir fica minuscula em vez de virar outra letra — que e o
-// que aconteceria mexendo em bytes de UTF-8 um a um.
+// The uppercasing is only a..z: today's two translations are ASCII, and an
+// accented letter that does not go up stays lowercase instead of turning into another letter — which
+// is what would happen by touching UTF-8 bytes one by one.
 static const char *seloCaixaAlta(const char *chave) {
   static char buf[32];
   const char *s = i18n(chave);
@@ -1186,31 +1186,31 @@ static const char *seloCaixaAlta(const char *chave) {
   return buf;
 }
 
-// Estado vazio: 46/500 branco e 28/400 rgb(179,179,179), centrado na largura
-// util. Uma grade em branco parece tela quebrada.
+// Empty state: 46/500 white and 28/400 rgb(179,179,179), centered in the usable
+// width. A blank grid looks like a broken screen.
 static void desenhaVazio(void) {
   const char *l1, *l2, *dica = "↑ Voltar aos filtros   ·   Voltar: menu";
   if (estado() == EST_ITENS) {
-    // DENTRO DE UMA LISTA o aviso da FONTE nao se aplica: ele fala do pedido
-    // que traz as listas, nao dos itens desta. Reusa-lo aqui dizia "conecte sua
-    // conta do Trakt" dentro de uma lista publica que nao precisa de conta
-    // nenhuma — visto na captura, nao deduzido.
+    // INSIDE A LIST the SOURCE's notice does not apply: it talks about the request
+    // that brings the lists, not about the items of this one. Reusing it here said "connect your
+    // Trakt account" inside a public list that needs no account
+    // at all — seen in the capture, not deduced.
     dica = "↑ Voltar às ações   ·   Voltar: lista de listas";
     if (lst_itens_carregando()) { l1 = "Carregando os títulos"; l2 = "Um instante."; }
     else { l1 = "Nada nesta lista";
            l2 = "Uma lista do Trakt vem por tipo: experimente trocar entre Filmes e Séries."; }
   } else if (estado() == EST_LISTAS) {
-    // O AVISO DA FONTE VEM DO MODULO e diz o que falta (sem conta do Trakt, sem
-    // vinculo do Simkl, nada fixado). Uma frase generica aqui esconderia
-    // exatamente a informacao que resolve.
+    // THE SOURCE'S NOTICE COMES FROM THE MODULE and says what is missing (no Trakt account, no
+    // Simkl link, nothing pinned). A generic sentence here would hide
+    // exactly the information that solves it.
     const char *av = lst_aviso();
     if (lst_carregando()) { l1 = "Carregando listas"; l2 = "Um instante."; }
     else if (av[0])       { l1 = "Nada para mostrar aqui"; l2 = av; }
     else                  { l1 = "Nada para mostrar aqui";
                             l2 = "Escolha outra fonte no seletor acima."; }
   } else {
-    // "Salvos" com o "+" apontado para o Simkl e sem vinculo (issue #110): a
-    // aba vazia diz o que falta, e nao "sua proxima sessao comeca aqui".
+    // "Salvos" with the "+" pointed at Simkl and no link (issue #110): the empty
+    // tab says what is missing, and not "your next session starts here".
     const char *semSimkl = modo == MODO_SALVOS && !totalModo
         ? simkl_aviso_sem_vinculo(ajustes_salvos_no_simkl()) : NULL;
     l1 = semSimkl ? semSimkl
@@ -1236,21 +1236,21 @@ static void desenhaVazio(void) {
       txt_desenhar(d, cx - d.w * 0.5f, y + t1.h + t2.h + 58.0f); } }
 }
 
-// Um TITULO, na exibicao de cartaz. Continua sendo o que a tela sempre
-// desenhou: o contorno de foco e por DENTRO do poster e obedece Ajustes.
+// A TITLE, in poster display. It is still what the screen has always
+// drawn: the focus outline is INSIDE the poster and obeys Ajustes.
 static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
                           RevelaArte *rv, Uint32 agora) {
   float esc = 1.0f + NV_BIB_FOCO_ESCALA * f;
   float bw = base.w * esc, bh = base.h * esc;
   GfxRect card = { base.x - (bw - base.w) * 0.5f, base.y, bw, bh };
-  // 24 px de canto, como a folha do web manda — e NAO `24/NV_BIB_CARD_W`, que
-  // era a conta antiga. Dividir pela LARGURA sobre um cartaz 268x402 pedia
-  // 0,0896 da ALTURA, ou seja 36 px: meia vez mais redondo do que o medido, e
-  // diferente do canto de toda peca vizinha. Ver raioPx.
+  // 24 px corner, as the web sheet demands — and NOT `24/NV_BIB_CARD_W`, which
+  // was the old calculation. Dividing by the WIDTH over a 268x402 poster asked for
+  // 0.0896 of the HEIGHT, that is 36 px: half as much again as round as measured, and
+  // different from the corner of every neighboring piece. See raioPx.
   float raio = raioPx(24.0f, base.w, base.h);
   const char *arte = (ci && ci->poster[0]) ? ci->poster : NULL;
   GLuint tex = arte ? tex_obter_larg(arte, NV_BIB_CARD_W) : 0;
-  // Arte chegando esvanece sobre o esqueleto (revela.h), como na home.
+  // Arriving art fades in over the skeleton (revela.h), as on the home.
   float aArte = rv ? revela_arte(rv, tex != 0, agora) : 1.0f;
   if (tex) {
     if (aArte < 0.999f)
@@ -1260,9 +1260,9 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
     gfx_rect(card, tex, GFX_CARD, f, 0.0f, 0.0f, raio, 0, 0, 0, a * aArte);
     gfx_tex_aspect_atual = 0.0f;
   } else {
-    // Esqueleto VISIVEL, o mesmo da home: #2C2C2C. Placeholder do tom do fundo
-    // le como card quebrado, nao como carregando. Com a luz passando enquanto
-    // a arte ainda pode chegar.
+    // VISIBLE skeleton, the same as the home's: #2C2C2C. A placeholder in the background's
+    // tone reads as a broken card, not as loading. With the light passing while
+    // the art may still arrive.
     if (arte && !tex_falhou(arte))
       gfx_esqueleto(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                     NV_COR_ESQUELETO_B, a);
@@ -1270,15 +1270,15 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
       gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
               NV_COR_ESQUELETO_B, a);
   }
-  // A borda de foco do web e de 4px POR DENTRO do poster, e nao um halo por
-  // fora. Arte e o unico lugar onde o contorno sobrevive a regra de 16/09: nao
-  // da para preencher um cartaz. Ele obedece Ajustes > Foco no cartaz e sai na
-  // cor de realce, como nos outros treze pontos do app.
+  // The web's focus border is 4px INSIDE the poster, and not a halo
+  // outside. Art is the only place where the outline survives the 16/09 rule: a
+  // poster cannot be filled. It obeys Ajustes > Foco no cartaz and comes out in the
+  // highlight color, as at the other thirteen points of the app.
   if (f > 0.01f && ajustes_borda_foco()) {
     float ar, ag, ab;
     ajustes_acento(&ar, &ag, &ab);
-    // Espessura em PIXELS: era NV_BIB_POSTER_BORDA / card.w, mas o anel mede
-    // em fracao da ALTURA, e num cartaz 2:3 isso dava 6 px e nao 4.
+    // Thickness in PIXELS: it was NV_BIB_POSTER_BORDA / card.w, but the ring measures
+    // as a fraction of the HEIGHT, and on a 2:3 poster that gave 6 px and not 4.
     gfx_anel(card, raio, NV_BIB_POSTER_BORDA, ar, ag, ab, f * a);
   }
   if (ci) {
@@ -1288,25 +1288,25 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
   }
 }
 
-// A LINHA DE META, montada de CAMPOS e nao colando `meta` com `genero`.
+// THE META LINE, assembled from FIELDS and not by gluing `meta` with `genero`.
 //
-// O DEFEITO, visto na captura do dono: duas linhas diziam "2025 · Movie ·
-// Action · Crime · Thriller · Drama" e as tres seguintes diziam so "Movie". Nao
-// e bug de leitura — e AUSENCIA de dado, e a causa esta em trakt.c: um item que
-// chega pela watchlist recebe `genero` = "Filme"/"Programa de TV" e NENHUM
-// `meta`, porque trakt_lista nao consulta o Cinemeta item a item (decisao
-// documentada la: uma consulta por item custava ~0,3 s e limitava a lista a
-// dez). Quem foi enriquecido pela descoberta tem os seis campos; quem nao foi
-// tem um.
+// THE DEFECT, seen in the owner's capture: two lines said "2025 · Movie ·
+// Action · Crime · Thriller · Drama" and the next three said only "Movie". It is not
+// a reading bug — it is ABSENCE of data, and the cause is in trakt.c: an item that
+// arrives through the watchlist gets `genero` = "Filme"/"Programa de TV" and NO
+// `meta`, because trakt_lista does not query Cinemeta item by item (decision
+// documented there: one query per item cost ~0.3 s and limited the list to
+// ten). Whoever was enriched by discovery has the six fields; whoever was not
+// has one.
 //
-// Colar as duas strings propagava essa diferenca inteira para a tela. Montando
-// de campos, a linha tem FORMA ESTAVEL:
-//   - o TIPO e derivado (ehSerie), entao existe SEMPRE — o minimo e "Filme";
-//   - o ano sai de `meta` quando houver;
-//   - os generos entram no MAXIMO DOIS, e o segmento que so repete o tipo
-//     ("Movie", "Programa de TV") e descartado.
-// O maximo vira "2025 · Filme · Ação · Crime" e o minimo "Filme": a linha varia
-// em comprimento, nao em natureza, e nenhuma delas parece quebrada.
+// Gluing the two strings propagated that whole difference to the screen. Assembling
+// from fields, the line has a STABLE SHAPE:
+//   - the TYPE is derived (ehSerie), so it ALWAYS exists — the minimum is "Filme";
+//   - the year comes from `meta` when there is one;
+//   - genres go in at MOST TWO, and the segment that only repeats the type
+//     ("Movie", "Programa de TV") is discarded.
+// The maximum becomes "2025 · Filme · Ação · Crime" and the minimum "Filme": the line varies
+// in length, not in nature, and none of them looks broken.
 static int ehPalavraDeTipo(const char *seg) {
   static const char *T[] = { "Filme", "Movie", "Série", "Serie", "Series",
                              "Programa de TV", "TV Show", "Show" };
@@ -1316,9 +1316,9 @@ static int ehPalavraDeTipo(const char *seg) {
   return 0;
 }
 
-// Os separadores dos metadados sao o ponto medio UTF-8. Nao usar strtok: ele
-// trata os dois bytes de "·" como delimitadores separados e pode cortar um
-// caractere acentuado no meio.
+// The metadata separators are the UTF-8 middle dot. Do not use strtok: it
+// treats the two bytes of "·" as separate delimiters and can cut an
+// accented character in the middle.
 static int proximoMeta(const char **cursor, char *dst, size_t n) {
   const char *p = *cursor, *sep, *fim;
   size_t m = 0;
@@ -1326,10 +1326,10 @@ static int proximoMeta(const char **cursor, char *dst, size_t n) {
   sep = p;
   while (*sep && !((unsigned char)sep[0] == 0xC2 &&
                    (unsigned char)sep[1] == 0xB7)) sep++;
-  // O cursor avanca a partir do SEPARADOR, nao do fim aparado: aparar o espaco
-  // antes do "·" recuava `fim` um byte, e `fim + 2` caia no B7 — todo segmento
-  // depois do primeiro saia com um byte de continuacao solto na frente, que a
-  // fonte desenha como tofu. Visto na captura ("▯ Drama").
+  // The cursor advances from the SEPARATOR, not from the trimmed end: trimming the space
+  // before the "·" moved `fim` back one byte, and `fim + 2` landed on the B7 — every segment
+  // after the first came out with a loose continuation byte in front, which the
+  // font draws as tofu. Seen in the capture ("▯ Drama").
   fim = sep;
   while (p < fim && *p == ' ') p++;
   while (fim > p && fim[-1] == ' ') fim--;
@@ -1380,9 +1380,9 @@ static void linhaMeta(const CatItem *ci, char *dst, size_t n) {
   if (!n) return;
   dst[0] = 0;
   if (!ci) return;
-  // Primeiro le o que o catalogo ja trouxe: ano, temporadas e uma duracao real
-  // quando existir. O campo e opcional; nao inventar "1 h" quando so temos
-  // progresso ou restanteMin.
+  // First reads what the catalog already brought: year, seasons and a real duration
+  // when it exists. The field is optional; do not invent "1 h" when we only have
+  // progresso or restanteMin.
   for (p = ci->meta; proximoMeta(&p, item, sizeof item); ) {
     if (ehAnoMeta(item)) snprintf(ano, sizeof ano, "%s", item);
     else if (ehTemporadasMeta(item) && !nTemporadas) nTemporadas = numeroMeta(item);
@@ -1401,8 +1401,8 @@ static void linhaMeta(const CatItem *ci, char *dst, size_t n) {
     acrescentarMeta(dst, n, &k, temporadas);
   } else if (complemento[0]) acrescentarMeta(dst, n, &k, complemento);
 
-  // Generos entram depois da parte tecnica, no maximo dois para a linha
-  // continuar escaneavel. O primeiro segmento do Trakt costuma repetir o tipo.
+  // Genres come after the technical part, at most two so the line
+  // stays scannable. Trakt's first segment usually repeats the type.
   g = ci->genero;
   while (proximoMeta(&g, item, sizeof item) && nGen < 2) {
     if (!ehPalavraDeTipo(item)) {
@@ -1410,8 +1410,8 @@ static void linhaMeta(const CatItem *ci, char *dst, size_t n) {
       nGen++;
     }
   }
-  // RestanteMin so entra com o rotulo certo. Progresso sem restante vira uma
-  // porcentagem, nunca uma duracao inventada.
+  // RestanteMin only goes in with the right label. Progress without remaining becomes a
+  // percentage, never an invented duration.
   if (ci->restanteMin > 0 && ci->progresso > 0 && ci->progresso < 100) {
     snprintf(item, sizeof item, i18n("%d min restantes"), ci->restanteMin);
     acrescentarMeta(dst, n, &k, item);
@@ -1421,9 +1421,9 @@ static void linhaMeta(const CatItem *ci, char *dst, size_t n) {
   }
 }
 
-// O selo IMDb e o mesmo helper usado nas outras telas. Sem nota, a coluna nao
-// ganha um travessao decorativo: a linha focada recebe apenas um chevron, que
-// responde visualmente ao OK de abrir; em repouso o espaco fica limpo.
+// The IMDb seal is the same helper used on the other screens. Without a rating, the column
+// does not get a decorative dash: the focused row receives only a chevron, which
+// answers visually to OK to open; at rest the space stays clean.
 static float larguraNota(const CatItem *ci) {
   return ci && ci->nota > 0 ? badge_imdb_largura(ci->nota) : BIB_CHEV_W;
 }
@@ -1445,44 +1445,44 @@ static void desenhaNota(const CatItem *ci, float xDir, float yCentro,
   }
 }
 
-// Um TITULO, na exibicao de lista. Linha inteira preenchida, miniatura a
-// esquerda, texto no meio e a COLUNA DE NOTA ancorada na direita.
+// A TITLE, in list display. Whole row filled, thumbnail on the
+// left, text in the middle and the RATING COLUMN anchored on the right.
 //
-// O QUE ENTROU NA DIREITA, e o que foi recusado. O dono pediu "mais informacoes
-// no canto direito, falta as notas". Tudo o que entrou ja estava em maos, a
-// custo ZERO de rede — nenhum campo novo, nenhuma consulta:
+// WHAT WENT IN ON THE RIGHT, and what was refused. The owner asked for "more information
+// in the right corner, the ratings are missing". Everything that went in was already in hand, at
+// ZERO network cost — no new field, no query:
 //
-//   NOTA (ci->nota)      entrou. E o pedido explicito e e o unico numero que
-//                        responde "vale a pena?" sem abrir o titulo.
-//   PROGRESSO            entrou, como barra, e SO quando ha progresso. Numa
-//   (ci->progresso)      biblioteca a segunda pergunta e "onde eu parei?".
+//   RATING (ci->nota)    went in. It is the explicit request and is the only number that
+//                        answers "is it worth it?" without opening the title.
+//   PROGRESS             went in, as a bar, and ONLY when there is progress. In a
+//   (ci->progresso)      library the second question is "where did I stop?".
 //
-//   DURACAO              recusada: o CatItem nao tem duracao total, so
-//                        `restanteMin`, que e "quanto falta" e so existe em
-//                        quem esta em andamento. Mostrar "restante" como se
-//                        fosse duracao seria dado com o rotulo trocado.
-//   VISTO (check)        recusado: nao ha marca de "assistido" por item no
-//                        CatItem — so progresso. Um check derivado de
-//                        progresso >= 100 e inferencia, nao dado.
-//   TEMPORADAS           recusado: ja vive em `meta`, e entra na linha de meta
-//                        quando o campo existir. Duas vezes a mesma coisa.
-//   CLASSIFICACAO ETARIA RECUSADA E E O CASO MAIS IMPORTANTE: trakt.c grava
-//                        `classificacao = "14"` FIXO em todo item de lista. E
-//                        constante disfarcada de dado, o defeito que o
-//                        PRODUCT.md proibe e que descoberta.c ja consertou do
-//                        lado dele. Nao vai para a tela.
-//   ADDON DE ORIGEM      recusado: nao acompanha o item, e e procedencia do
-//                        CATALOGO, nao do titulo. Repetido em toda linha vira
-//                        ruido, pela mesma razao que tirou o wordmark dos
-//                        cartoes.
+//   DURATION             refused: the CatItem has no total duration, only
+//                        `restanteMin`, which is "how much is left" and only exists for
+//                        whoever is in progress. Showing "remaining" as if it were
+//                        duration would be data with the label swapped.
+//   WATCHED (check)      refused: there is no per-item "watched" mark in the
+//                        CatItem — only progress. A check derived from
+//                        progresso >= 100 is inference, not data.
+//   SEASONS              refused: it already lives in `meta`, and goes into the meta line
+//                        when the field exists. The same thing twice.
+//   AGE RATING           REFUSED AND IT IS THE MOST IMPORTANT CASE: trakt.c writes
+//                        `classificacao = "14"` FIXED on every list item. It is a
+//                        constant disguised as data, the defect that
+//                        PRODUCT.md forbids and that descoberta.c already fixed on
+//                        its side. It does not go to the screen.
+//   SOURCE ADDON         refused: it does not travel with the item, and it is provenance of the
+//                        CATALOG, not of the title. Repeated on every row it becomes
+//                        noise, for the same reason that took the wordmark off the
+//                        cards.
 //
-// POR QUE A NOTA RESERVA COLUNA E O PROGRESSO NAO: a nota e para ser LIDA EM
-// COLUNA, descendo a lista — ela tem posicao fixa e um travessao onde falta. O
-// progresso e um estado de poucos itens; reservar 132 px em toda linha para
-// mostrar nada na maioria delas seria o vazio que esta correcao veio tirar.
+// WHY THE RATING RESERVES A COLUMN AND THE PROGRESS DOES NOT: the rating is to be READ IN
+// A COLUMN, going down the list — it has a fixed position and a dash where it is missing. The
+// progress is a state of few items; reserving 132 px on every row to
+// show nothing on most of them would be the emptiness this fix came to remove.
 //
-// MEMORIA: a miniatura pede tex_obter_larg(96), nao tex_obter — o teto de
-// decodificacao sai da largura desenhada, e so a linha VISIVEL chega aqui.
+// MEMORY: the thumbnail requests tex_obter_larg(96), not tex_obter — the
+// decoding ceiling comes from the drawn width, and only the VISIBLE row gets here.
 static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
   GfxRect r = { bibX(), y, bibW(), BIB_LIN_H };
   int cor = superficieLinha(r, raioPx(18.0f, r.w, r.h), f, a);
@@ -1505,18 +1505,18 @@ static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
                  NV_COR_ESQUELETO_B, a);
   if (!ci) return;
 
-  // BARRA DE RETOMADA.
+  // RESUME BAR.
   //
-  // O TRILHO CONTRASTA COM A LINHA, NAO COM A PAGINA — e a correcao que a
-  // captura obrigou. Eu tinha posto o #202124 que o DESIGN.md chama de "calha",
-  // mas aquele valor foi medido contra o fundo da PAGINA (#0D0D0D); sobre a
-  // linha de repouso (#222) ele e mais ESCURO que a superficie, some, e a barra
-  // vira um toco branco flutuando. O documento diz a regra certa ("o leito tem
-  // de ser visivelmente mais claro que o painel"), e a regra so se cumpre
-  // derivando o trilho da superficie em que ele esta.
+  // THE TRACK CONTRASTS WITH THE ROW, NOT WITH THE PAGE — it is the fix the
+  // capture forced. I had put the #202124 that DESIGN.md calls "trough", but
+  // that value was measured against the PAGE background (#0D0D0D); over the
+  // resting row (#222) it is DARKER than the surface, vanishes, and the bar
+  // becomes a white stump floating. The document states the right rule ("the bed
+  // must be visibly lighter than the panel"), and the rule is only met by
+  // deriving the track from the surface it sits on.
   //
-  // 100% NAO DESENHA NADA: titulo terminado nao esta "em andamento", e a barra
-  // cheia seria lida como progresso parado no fim.
+  // 100% DRAWS NOTHING: a finished title is not "in progress", and a full
+  // bar would be read as progress stalled at the end.
   if (ci->progresso > 0 && ci->progresso < 100) {
     GfxRect calha = { xProgDir - BIB_COL_PROG_W, yc - BIB_COL_PROG_H * 0.5f,
                       BIB_COL_PROG_W, BIB_COL_PROG_H };
@@ -1544,8 +1544,8 @@ static void desenhaLinhaTitulo(const CatItem *ci, float y, float f, float a) {
       ss = txt_linha_corta(TXT_COND_CAPTION, ci->sinopse, sr, sg, sb, 255, larg);
     { float hBloco = (float)t.h + 7.0f + (float)sl.h;
       if (ss.h) hBloco += 6.0f + (float)ss.h;
-      // O bloco fica centrado na linha: a sinopse so aparece quando a linha
-      // ja esta realmente em foco, sem roubar altura das linhas em repouso.
+      // The block is centered on the row: the synopsis only appears when the row
+      // is really in focus, without stealing height from the resting rows.
       float ty = yc - hBloco * 0.5f;
       txt_desenhar_alpha(t, tx, ty, a);
       txt_desenhar_alpha(sl, tx, ty + (float)t.h + 7.0f, a * 0.95f);
@@ -1558,24 +1558,24 @@ static const char *rotuloFonte(int f) {
   return f == LST_TRAKT ? "TRAKT" : f == LST_SIMKL ? "SIMKL" : "NUVIO";
 }
 
-// A MARCA DA FONTE SO APARECE QUANDO ELA INFORMA ALGO.
+// THE SOURCE MARK ONLY APPEARS WHEN IT INFORMS SOMETHING.
 //
-// Ela estava em TODO cartao da grade, sempre a mesma. Uma marca repetida em
-// cada peca de uma grade homogenea nao identifica nada — e papel de parede —, e
-// o seletor "Fonte" logo acima ja diz de onde aquela grade veio. Sobra o unico
-// caso em que ela responde uma pergunta: a aba FIXADAS, que mistura listas do
-// Trakt, do Simkl e do Nuvio na mesma grade. So ali o cartao precisa dizer de
-// onde ele e.
+// It was on EVERY card of the grid, always the same. A mark repeated on
+// each piece of a homogeneous grid identifies nothing — it is wallpaper — and
+// the "Fonte" selector right above already says where that grid came from. What remains is the only
+// case where it answers a question: the FIXADAS tab, which mixes lists from
+// Trakt, Simkl and Nuvio in the same grid. Only there does the card need to say
+// where it is from.
 //
-// A regra e "a grade e mista?", e nao "a fonte e Trakt?": se amanha outra aba
-// misturar origens, ela ganha a marca sozinha.
+// The rule is "is the grid mixed?", and not "is the source Trakt?": if tomorrow another tab
+// mixes origins, it gets the mark by itself.
 static int gradeMista(void) {
   return !temAberta && modo == MODO_LISTAS && fonte == FONTE_FIXADAS;
 }
 
-// Linha de apoio de um cartao de lista: quem fez e quantos itens tem. A
-// contagem SO APARECE quando a fonte informa (-1 = nao informa) — escrever
-// "0 títulos" onde o dado nao existe e inventar dado.
+// Support line of a list card: who made it and how many items it has. The
+// count ONLY APPEARS when the source informs it (-1 = does not inform) — writing
+// "0 títulos" where the data does not exist is inventing data.
 static void subtituloLista(const LstLista *l, char *dst, size_t n) {
   char qt[48] = "";
   if (l->itens >= 0)
@@ -1586,8 +1586,8 @@ static void subtituloLista(const LstLista *l, char *dst, size_t n) {
   else                      snprintf(dst, n, "%s", qt);
 }
 
-// A marca da fonte, desenhada no canto do cartao/linha quando a grade e mista.
-// Devolve a largura ocupada (0 quando nao ha marca a desenhar).
+// The source mark, drawn in the corner of the card/row when the grid is mixed.
+// Returns the width occupied (0 when there is no mark to draw).
 static float seloFonte(const LstLista *l, float x, float y, float h,
                        int tinta, float a) {
   int sr, sg, sb;
@@ -1602,9 +1602,9 @@ static float seloFonte(const LstLista *l, float x, float y, float h,
     return (float)t.w; }
 }
 
-// CARTAO DE LISTA. Ver a nota das medidas no topo para o que saiu e por que.
-// O que sobrou responde a unica pergunta que a grade faz — "e esta?": o NOME,
-// em ate duas linhas, e o tamanho da lista com o dono.
+// LIST CARD. See the note on the measures at the top for what left and why.
+// What remains answers the only question the grid asks — "is it this one?": the NAME,
+// in up to two lines, and the size of the list with the owner.
 static void desenhaCartaoLista(const LstLista *l, GfxRect r, float f, float a) {
   int cor = pilula(r, raioPx(20.0f, r.w, r.h), f, 0);
   int sr, sg, sb;
@@ -1616,16 +1616,16 @@ static void desenhaCartaoLista(const LstLista *l, GfxRect r, float f, float a) {
   subtituloLista(l, sub, sizeof sub);
   { float wMarca = seloFonte(l, r.x + BIB_LC_PAD, y, 22.0f, cor, a);
     if (wMarca > 0.0f) y += 28.0f; }
-  // TITULO EM ATE DUAS LINHAS. Com quatro cartoes de 414 o nome ja saia cortado
-  // ("Harry Potter…"), e estreitar para cinco pioraria isso — por isso a
-  // densidade so foi possivel DEPOIS de o titulo poder quebrar. `txt_bloco`
-  // devolve a altura usada, entao um nome de uma linha nao deixa buraco: o
-  // apoio sobe junto.
+  // TITLE IN UP TO TWO LINES. With four cards of 414 the name already came out cut
+  // ("Harry Potter…"), and narrowing to five would make it worse — so the
+  // density was only possible AFTER the title could wrap. `txt_bloco`
+  // returns the height used, so a one-line name leaves no hole: the
+  // support rises with it.
   y += txt_bloco(TXT_COND_CALLOUT, l->titulo, cor, cor, cor,
                  r.x + BIB_LC_PAD, y, larg, BIB_LC_ENTRE, a, 2);
-  // FIXADA e uma PALAVRA para ler, entao ela sai em TXT_COND_CAPTION2 e nao no
-  // TXT_COND_MINI de 15 px — o DESIGN.md e explicito: aquele tamanho e de SELO, nao
-  // de texto, e o piso de leitura desta base e 21/22 px.
+  // FIXADA is a WORD to be read, so it comes out in TXT_COND_CAPTION2 and not in the
+  // 15 px TXT_COND_MINI — DESIGN.md is explicit: that size is for SEALS, not
+  // for text, and the reading floor of this codebase is 21/22 px.
   { TxtLinha s2 = txt_linha_corta(TXT_COND_CAPTION2, sub, sr, sg, sb, 255, larg);
     float yBase = r.y + r.h - BIB_LC_PAD - (float)s2.h;
     if (yBase < y + 4.0f) yBase = y + 4.0f;
@@ -1661,9 +1661,9 @@ static void desenhaLinhaLista(const LstLista *l, float y, float f, float a) {
     } }
 }
 
-// Cabecalho da tela. Com uma lista aberta ele vira caminho de volta ("Listas ›
-// nome"), e nao mais o titulo da tela: quem esta tres niveis dentro precisa ver
-// onde esta, nao o nome do app.
+// Screen header. With an open list it becomes a path back ("Listas ›
+// name"), and no longer the screen's title: whoever is three levels deep needs to see
+// where they are, not the name of the app.
 static void desenhaCabecalho(void) {
   char caminho[260];
   const char *tit = "Biblioteca";
@@ -1675,15 +1675,15 @@ static void desenhaCabecalho(void) {
                                  255, 255, 255, 255, bibW() - 320.0f);
     txt_desenhar(t, bibX(), NV_BIB_Y); }
 
-  // Selo de origem, alinhado a direita da area util. Espacado de proposito: no
-  // web ele tem letter-spacing 4 e le como etiqueta, nao como palavra.
+  // Origin seal, aligned to the right of the usable area. Spaced on purpose: on the
+  // web it has letter-spacing 4 and reads as a label, not as a word.
   //
-  // O SELO DIZ A ORIGEM DE VERDADE. Estava cravado em "NUVIO", que e o nome do
-  // app e nao a fonte dos dados. Sem credencial do Trakt a biblioteca e local,
-  // e o selo diz isso. Com conta E Trakt ao mesmo tempo, "Salvos" e uma MISTURA
-  // das duas listas e nenhum rotulo unico e completo: fica a conta na frente,
-  // que e quem responde a pergunta que o selo existe para responder — "isto
-  // acompanha meus outros aparelhos?".
+  // THE SEAL SAYS THE TRUE ORIGIN. It was hardcoded to "NUVIO", which is the name of the
+  // app and not the source of the data. Without Trakt credentials the library is local,
+  // and the seal says so. With an account AND Trakt at the same time, "Salvos" is a MIX
+  // of the two lists and no single label is complete: the account stays in front,
+  // which is the one that answers the question the seal exists to answer — "does this
+  // follow my other devices?".
   { const char *f =
         temAberta ? rotuloFonte(aberta.fonte)
       : modo == MODO_LISTAS ? (fonte == FONTE_NUVIO ? "NUVIO"
@@ -1694,18 +1694,18 @@ static void desenhaCabecalho(void) {
       : (contalib_tem_conta() ? seloCaixaAlta("Conta")
                               : ajustes_salvos_no_simkl() && simkl_ativo() ? "SIMKL"
                               : trakt_ativo() ? "TRAKT" : "LOCAL");
-    // TRAKT SAI COMO LOGO, nao como palavra. As outras origens continuam texto
-    // espacado porque nao ha wordmark delas no pacote — "SIMKL" e "NUVIO"
-    // escritos sao o que existe, e inventar um desenho seria pior.
+    // TRAKT COMES OUT AS A LOGO, not as a word. The other origins stay spaced
+    // text because there is no wordmark of theirs in the package — "SIMKL" and "NUVIO"
+    // written out are what exists, and inventing a drawing would be worse.
     //
-    // 38 px DE CAIXA, e nao os ~19 do selo de texto. O numero saiu de olhar a
-    // captura ampliada: o arquivo tem folga de ascendente e descendente, entao
-    // a caixa de 30 que tentei primeiro deixava as letras com ~17 px de altura
-    // visivel — menos do que o "LOCAL" que ele substitui. Com 38 as letras
-    // ficam em ~22 px, na mesma presenca do texto antigo, e os ~100 px de
-    // largura ainda cabem folgados na margem direita.
+    // 38 px OF BOX, and not the ~19 of the text seal. The number came from looking at the
+    // enlarged capture: the file has ascender and descender slack, so the
+    // 30 box I tried first left the letters with ~17 px of visible height
+    // — less than the "LOCAL" it replaces. With 38 the letters
+    // come out at ~22 px, with the same presence as the old text, and the ~100 px of
+    // width still fit comfortably in the right margin.
     //
-    // Branco, que e a cor do PROPRIO arquivo, sobre o fundo escuro da pagina.
+    // White, which is the color of the FILE itself, over the page's dark background.
     if (!strcmp(f, "TRAKT")) {
       float w = marcaTraktLargura(38.0f);
       if (w > 0.0f) {
@@ -1718,7 +1718,7 @@ static void desenhaCabecalho(void) {
                    NV_BIB_DIR - w, NV_BIB_Y + 10.0f, 0.9f, 4.0f); } }
 }
 
-// Resumo a direita da barra de modos, e o recado da ultima acao quando houver.
+// Summary on the right of the modes bar, and the message of the last action when there is one.
 static void desenhaResumo(void) {
   char resumo[220];
   const char *txt = resumo;
@@ -1731,27 +1731,27 @@ static void desenhaResumo(void) {
     snprintf(resumo, sizeof resumo, "%d %s", nCelulas,
              i18n(nCelulas == 1 ? "lista" : "listas"));
   } else {
-    // AS PARTES passam por i18n, e nao a frase pronta: a chave da tabela e o
-    // portugues INTEIRO de uma string, e "0 títulos   ·   Sua lista para
-    // assistir" nunca vai existir como chave. Era este o defeito visto na
-    // biblioteca com a interface em inglês (issue #3).
+    // THE PARTS go through i18n, and not the finished sentence: the table key is the
+    // WHOLE Portuguese of a string, and "0 títulos   ·   Sua lista para
+    // assistir" will never exist as a key. This was the defect seen in the
+    // library with the interface in English (issue #3).
     snprintf(resumo, sizeof resumo, "%d %s   ·   %s", nFiltro,
              i18n(nFiltro == 1 ? "título" : "títulos"),
              i18n(modo == MODO_SALVOS ? "Sua lista para assistir"
                                       : "Sua coleção no Trakt"));
   }
-  // O TETO DA GRADE NUNCA E CALADO. Com a exibicao de lista (uma coluna) a
-  // grade para em BIB_MAX_LINHAS titulos; o contador acima continua dizendo
-  // quantos existem, e esta parte diz onde esta o resto.
+  // THE GRID CEILING IS NEVER SILENT. With the list display (one column) the
+  // grid stops at BIB_MAX_LINHAS titles; the counter above still says
+  // how many exist, and this part says where the rest is.
   if (txt == resumo && nCelulas > BIB_MAX_LINHAS * colunas()) {
     size_t k = strlen(resumo);
     snprintf(resumo + k, sizeof resumo - k, "   ·   %s",
              i18n("o resto na exibição em grade"));
   }
-  // A DICA DE OK, UMA VEZ SO. Ela era repetida dentro das tres caixas dos
-  // seletores; agora entra na frente do resumo, e SO enquanto o foco esta na
-  // faixa de seletores — que e quando ela responde alguma coisa. Uma linha
-  // propria abaixo da faixa (tentada primeiro) caia em cima do topo da grade.
+  // THE OK HINT, ONLY ONCE. It was repeated inside the three selector boxes;
+  // now it goes in front of the summary, and ONLY while focus is on the selector
+  // strip — which is when it answers something. A line of its own below the
+  // strip (tried first) landed on top of the grid's top.
   if (!temAberta && foco.fileira == BIB_FIL_PICK && txt == resumo) {
     char comDica[260];
     snprintf(comDica, sizeof comDica, "%s   ·   %s",
@@ -1761,9 +1761,9 @@ static void desenhaResumo(void) {
   }
   { float linhaY = temAberta ? NV_BIB_MODO_Y : NV_BIB_PICK_Y;
     float linhaH = temAberta ? 72.0f : BIB_PICK_H;
-    // O resumo divide a faixa com os seletores (ou as acoes): com a rail fixa
-    // eles andaram 144 para a direita e os 760 de antes caiam em cima do
-    // ultimo. O teto passa a ser o que sobra ate a borda, com 40 de fresta.
+    // The summary shares the strip with the selectors (or the actions): with the fixed rail
+    // they moved 144 to the right and the previous 760 fell on top of the
+    // last one. The ceiling is now what remains up to the edge, with a 40 gap.
     float fim = temAberta ? bibX() + 520.0f + 520.0f + 300.0f + 2.0f * 24.0f
                           : pickerX(2) + pickerLargura(2);
     float teto = NV_BIB_DIR - fim - 40.0f;
@@ -1776,15 +1776,15 @@ static void desenhaResumo(void) {
 void biblioteca_desenhar(Uint32 agora) {
   int linhas, r, c, nc = colunas();
   float passoC, passoL, gy;
-  // Mesmo ajuste, mesma disciplina da home: o rebordo claro do GFX_CARD e
-  // ligado aqui e DEVOLVIDO no fim, porque a variavel e global e as outras
-  // telas desenham card tambem.
+  // Same adjustment, same discipline as the home: the light rim of GFX_CARD is
+  // turned on here and RETURNED at the end, because the variable is global and the other
+  // screens draw cards too.
   gfx_borda_foco_atual = ajustes_borda_foco() ? 1.0f : 0.0f;
   (void)agora;
-  // A tela ja foi limpa com a cor de fundo por glClearColor/glClear em main.c
-  // antes de app_desenhar. Pintar por cima era uma camada de tela cheia jogada
-  // fora por quadro — e o custo dominante nesta GPU e fill rate (gfx.c registra
-  // que DUAS camadas de tela cheia derrubavam a Mali-G71 para ~40fps).
+  // The screen was already cleared with the background color by glClearColor/glClear in main.c
+  // before app_desenhar. Painting over it was a full-screen layer thrown
+  // away per frame — and the dominant cost on this GPU is fill rate (gfx.c records
+  // that TWO full-screen layers dropped the Mali-G71 to ~40fps).
 
   desenhaCabecalho();
   if (temAberta) desenhaAcoes();
@@ -1805,20 +1805,20 @@ void biblioteca_desenhar(Uint32 agora) {
   if (linhas > BIB_MAX_LINHAS) linhas = BIB_MAX_LINHAS;
   passoC = passoColuna(); passoL = passoLinha(); gy = gradeY();
 
-  // Dois passes: o item focado escala 2% e precisa ser desenhado por ULTIMO,
-  // senao o vizinho da direita corta a borda dele.
+  // Two passes: the focused item scales 2% and needs to be drawn LAST,
+  // otherwise the neighbor on the right cuts its border.
   for (int passe = 0; passe < 2; passe++)
     for (r = 0; r < linhas; r++) {
       float topo = gy + r * passoL - scrollY;
       float a;
       if (topo > NV_TELA_H || topo + alturaLinha() < -80.0f) continue;
-      // O que sobe para baixo do cabecalho some antes de cruza-lo: sem o
-      // esmaecimento, cartaz e seletor se leem um sobre o outro.
+      // What goes up under the header fades before crossing it: without the
+      // fade, poster and selector read as one over the other.
       //
-      // O LIMIAR E `gy - BIB_FADE`, e isso importa: com qualquer outro valor a
-      // PRIMEIRA linha ja nasce esmaecida com a tela parada no topo. Foi
-      // exatamente o que a captura mostrou — a linha do CODA cinza enquanto as
-      // de baixo estavam brancas, sem nenhuma rolagem acontecendo.
+      // THE THRESHOLD IS `gy - BIB_FADE`, and this matters: with any other value the
+      // FIRST row is born already faded with the screen still at the top. That is
+      // exactly what the capture showed — the CODA row gray while the ones
+      // below were white, with no scrolling happening.
       a = anim_clamp((topo - (gy - BIB_FADE)) / BIB_FADE, 0.0f, 1.0f);
       if (a <= 0.005f) continue;
 

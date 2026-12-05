@@ -3,34 +3,34 @@
 #include <stdint.h>
 void badges_carregar(const char *dir);
 uint64_t badges_detectar(const char *metadata);
-// Rotulo da fonte, sem afirmar o modo HDR ativo no painel. NULL sem HDR.
+// Source label, without asserting the HDR mode active on the panel. NULL without HDR.
 const char *badges_fonte_hdr(uint64_t mask);
 uint64_t badges_provedor(const char *name);
 float badges_desenhar(uint64_t mask,float x,float y,float maxW,float height,float alpha);
-// A MESMA fileira em tinta ESCURA, para desenhar SOBRE superficie clara
-// (linha selecionada). Ver a nota em badges.c.
+// THE SAME row in DARK ink, to draw OVER a light surface
+// (selected row). See the note in badges.c.
 float badges_desenhar_escura(uint64_t mask,float x,float y,float maxW,float height,float alpha);
 
-// --- SELOS DE TEXTO (a TABELA UNICA de badges, 21/09/2026) -------------------
+// --- TEXT SEALS (the SINGLE TABLE of badges, 21/09/2026) ---------------------
 //
 // "Novo", "Up next", "1h 46min restantes", "14", "Na biblioteca", "Filme":
-// cada um era desenhado com numeros proprios (34, 32, 30 e 28 px de altura,
-// raios 0,22/0,18/0,5, fundos 0.13 a 0.16). Um selo e sempre a MESMA coisa:
-// PILULA de BADGE_H, TXT_CAPTION2 (21/400), folga BADGE_PADX. So a COR muda,
-// e muda por ESTILO, nunca por valor cravado no chamador:
+// each one was drawn with its own numbers (34, 32, 30 and 28 px of height,
+// radii 0.22/0.18/0.5, backgrounds 0.13 to 0.16). A seal is always the SAME thing:
+// a PILL of BADGE_H, TXT_CAPTION2 (21/400), BADGE_PADX margin. Only the COLOR
+// changes, and it changes by STYLE, never by a value hardcoded in the caller:
 //
-//   BADGE_NEUTRO        fundo 0.10/0.11/0.13 a 85 %, texto 235 — meta comum
-//   BADGE_APAGADO       o mesmo fundo, texto 170 — estado ausente/negativo
+//   BADGE_NEUTRO        background 0.10/0.11/0.13 at 85 %, text 235 — plain meta
+//   BADGE_APAGADO       the same background, text 170 — absent/negative state
 //                       ("Fora da biblioteca", "Nao assistido")
-//   BADGE_REALCE        realce a 18 % com texto 235 — estado positivo
+//   BADGE_REALCE        highlight at 18 % with text 235 — positive state
 //                       ("Na biblioteca", "Assistido")
-//   BADGE_REALCE_CHEIO  realce cheio com a tinta de ajustes_tinta_foco —
-//                       destaque de verdade ("Novo")
-//   BADGE_SOBRE_REALCE  para selo DENTRO de uma linha em foco (superficie na
-//                       cor de realce): tinta a 12 % e texto ajustes_tinta_foco2
+//   BADGE_REALCE_CHEIO  full highlight with the ajustes_tinta_foco ink —
+//                       real emphasis ("Novo")
+//   BADGE_SOBRE_REALCE  for a seal INSIDE a focused row (surface in the
+//                       highlight color): ink at 12 % and text ajustes_tinta_foco2
 //
-// O IMDb e MARCA e nao selo: amarelo #F5C518 com "IMDb" preto em TXT_MINI, e
-// a nota em texto logo depois. badge_imdb devolve a largura do par.
+// IMDb is a BRAND and not a seal: yellow #F5C518 with black "IMDb" in TXT_MINI, and
+// the rating in text right after. badge_imdb returns the width of the pair.
 typedef enum {
   BADGE_NEUTRO = 0, BADGE_APAGADO, BADGE_REALCE, BADGE_REALCE_CHEIO,
   BADGE_SOBRE_REALCE
@@ -38,16 +38,16 @@ typedef enum {
 #define BADGE_H      28.0f
 #define BADGE_PADX   12.0f
 #define BADGE_GAP    10.0f    // entre selos lado a lado
-#define BADGE_IMDB_W 50.0f    // a marca amarela; a nota vem depois
+#define BADGE_IMDB_W 50.0f    // the yellow mark; the rating comes after
 #define BADGE_IMDB_R 5.0f
 #define BADGE_IMDB_GAP 8.0f
-// Largura que badge_desenhar vai ocupar (mesma conta), para ancorar pela
-// direita ou cortar o texto ao lado.
+// Width that badge_desenhar will occupy (same calculation), to anchor from the
+// right or cut the text beside it.
 float badge_largura(const char *texto);
-// Desenha o selo com o canto superior esquerdo em (x, y) e devolve a largura.
+// Draws the seal with the top-left corner at (x, y) and returns the width.
 float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, float a);
-// Marca do IMDb + nota (centesimos, "8,4" / "8.4" pelo idioma). `escuro` = a
-// nota em tinta escura (sobre superficie clara). 0 de largura com nota <= 0.
+// IMDb mark + rating (hundredths, "8,4" / "8.4" by language). `escuro` = the
+// rating in dark ink (over a light surface). 0 width with rating <= 0.
 float badge_imdb(float x, float y, int nota, int escuro, float a);
 float badge_imdb_largura(int nota);
 #endif

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Reproducao local do travamento, com NUVIO_DADOS DESCARTAVEL.
+# Local reproduction of the hang, with a DISPOSABLE NUVIO_DADOS.
 #
-# NUNCA ~/.nuvio: aquela e a pasta real do dono e um teste ja destruiu o perfil
-# dele uma vez. O argumento de dados_iniciar e a pasta de ARTE, nao a de dados —
-# quem manda na pasta de dados e a variavel de ambiente.
+# NEVER ~/.nuvio: that is the owner's real folder and a test has already destroyed
+# his profile once. dados_iniciar's argument is the ART folder, not the data one —
+# what rules the data folder is the environment variable.
 set -e
 cd "$(dirname "$0")"
 export NUVIO_DADOS=/tmp/nuvio-crash-$$

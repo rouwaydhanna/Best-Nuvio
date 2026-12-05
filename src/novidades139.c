@@ -1,8 +1,8 @@
-// Cartao de NOVIDADES DA 1.3.4 — uma pagina: a Samsung sem travar (#72, #77),
-// o card aberto da home com nota e tendencia, Ajustes por categoria e os
-// botoes na cor de realce. Mesmo molde de novidades133.c.
+// WHAT'S NEW IN 1.3.4 card — one page: Samsung without freezing (#72, #77),
+// the open home card with rating and trend, Settings by category and the
+// buttons in the highlight color. Same mold as novidades133.c.
 //
-// A MARCA E POR CONTEUDO: "novidades-139.txt".
+// THE MARK IS BY CONTENT: "novidades-139.txt".
 #include "novidades139.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -67,43 +67,43 @@ void novidades139_atualizar(float dt, Uint32 agora) {
                        aberto ? N139_ABRIR_MS : N139_FECHAR_MS);
 }
 
-// --- FIGURA: um heroi em miniatura com o trailer tocando --------------------
+// --- FIGURE: a miniature hero with the trailer playing ----------------------
 //
-// Moldura 16:9 com um "video" (degrade de duas cores + tarja que se desfaz
-// numa borda de foco), rampa escura embaixo, logo do titulo em barras,
-// disco de play no centro e a pilula TRAILER no canto. Tudo em primitivas.
+// 16:9 frame with a "video" (two-color gradient + a band that fades into a
+// focus edge), dark ramp at the bottom, title logo in bars,
+// play disc in the center and the TRAILER pill in the corner. All primitives.
 static void figAbertura(float x, float y, float a) {
   float w = N139_FIG_W, h = w * 9.0f / 16.0f;
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
-  // Quadro do video: fundo escuro com um "ceu" e um "chao" de duas cores.
+  // Video frame: dark background with a "sky" and a "ground" in two colors.
   gfx_cor((GfxRect){ x, y, w, h }, 0.035f, 0.07f, 0.08f, 0.11f, a);
   gfx_recorte(x, y, w, h);
   gfx_cor((GfxRect){ x, y, w, h * 0.62f }, 0.0f, 0.16f, 0.22f, 0.36f, a);
   gfx_cor((GfxRect){ x, y + h * 0.55f, w, h * 0.45f }, 0.0f, 0.36f, 0.20f, 0.14f, a);
-  // Um "sol" atras: disco de acento, bem apagado.
+  // A "sun" behind: accent disc, very faded.
   gfx_cor((GfxRect){ x + w * 0.62f, y + h * 0.16f, 120.0f, 120.0f }, 0.5f, ar, ag, ab, 0.28f * a);
-  // Rampa escura da base, onde o texto se apoia — a mesma do hero.
+  // Dark ramp at the base, where the text rests — the same as the hero's.
   gfx_rect((GfxRect){ x, y + h * 0.35f, w, h * 0.65f }, 0, GFX_VEU, 0, 0, 0, 0.0f, 0, 0, 0, 0.85f * a);
   gfx_sem_recorte();
-  // Disco de play com o triangulo, centrado.
+  // Play disc with the triangle, centered.
   { float d = 96.0f;
     GfxRect disco = { x + (w - d) * 0.5f, y + (h - d) * 0.5f - 10.0f, d, d };
     GfxRect tri   = { disco.x + d * 0.36f, disco.y + d * 0.28f, d * 0.34f, d * 0.44f };
     gfx_cor(disco, 0.5f, 1.0f, 1.0f, 1.0f, 0.92f * a);
     gfx_rect(tri, 0, GFX_PLAY, 0, 0, 0, 0.0f, 0.06f, 0.06f, 0.08f, a); }
-  // Logo do titulo (duas barras) e a linha de meta, embaixo a esquerda.
+  // Title logo (two bars) and the meta line, bottom left.
   gfx_cor((GfxRect){ x + 28.0f, y + h - 92.0f, 210.0f, 22.0f }, 0.3f, 0.96f, 0.97f, 0.99f, a);
   gfx_cor((GfxRect){ x + 28.0f, y + h - 62.0f, 120.0f, 14.0f }, 0.3f, 0.80f, 0.82f, 0.88f, 0.9f * a);
   gfx_cor((GfxRect){ x + 28.0f, y + h - 38.0f, 260.0f, 10.0f }, 0.3f, 0.62f, 0.65f, 0.72f, 0.8f * a);
-  // Pilula TRAILER no canto superior direito, na cor de acento.
+  // TRAILER pill in the top right corner, in the accent color.
   { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("TRAILER"), 255, 255, 255, 255);
     float pw = t.w + 36.0f, ph = 36.0f, px = x + w - pw - 20.0f, py = y + 20.0f;
     float tinta = ajustes_acento_tinta(&ar, &ag, &ab);
     gfx_cor((GfxRect){ px, py, pw, ph }, 0.5f, ar, ag, ab, a);
     t = txt_linha(TXT_CAPTION2, i18n("TRAILER"), (int)(tinta * 255), (int)(tinta * 255), (int)(tinta * 255), 255);
     txt_desenhar_alpha(t, px + 18.0f, py + 7.0f, a); }
-  // Moldura fina de foco em volta do quadro.
+  // Thin focus frame around the picture.
   gfx_anel_fora((GfxRect){ x, y, w, h }, 0.035f, 0.0f, 3.0f, 1, 1, 1, 0.35f * a);
   txt_bloco(TXT_BODY,
             i18n("Abra um título e, alguns segundos depois, o trailer toca no lugar da arte. "
@@ -136,10 +136,10 @@ void novidades139_desenhar(Uint32 agora) {
 
   gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0.0f, 0, 0, 0, 0.72f * entrada);
   dy = (1.0f - a) * 36.0f;
-  // CARTAO FLUTUANTE na "cara nova" (menu.c, 21/09/2026): cantos de 28 px
-  // pelo menor lado (a altura), fundo translucido e UMA luz difusa na cor de
-  // realce entrando pelo canto superior esquerdo, presa aos cantos do cartao
-  // (GFX_LUZ). Com o veu de tela cheia ja pago, e a ultima camada grande daqui.
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // on the shorter side (the height), translucent background and ONE diffuse
+  // light in the highlight color entering from the top-left corner, anchored
+  // to the card's corners (GFX_LUZ). With the full-screen veil already paid for, it's the last big layer here.
   { GfxRect p = { N139_X, N139_Y + dy, N139_W, N139_H };
     float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
     gfx_cor(p, 28.0f / N139_H, 0.055f, 0.058f, 0.068f, 0.94f * a);

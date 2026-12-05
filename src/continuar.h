@@ -3,6 +3,6 @@
 #include "catalogo.h"
 #include "gfx.h"
 
-// Conteudo sobre a capa; a home continua responsavel por imagem e foco.
+// Content over the cover; the home remains responsible for image and focus.
 void continuar_desenhar(const CatItem *item, GfxRect card, float raio);
 #endif

@@ -1,18 +1,18 @@
-// GATILHO DE TESTE DO PLAYER TIZEN. Nao entra em nenhuma build de producao:
-// src/*.c nao alcanca tools/, e so a linha de teste em tools/teste-avplay.sh
-// acrescenta este arquivo.
+// TIZEN PLAYER TEST TRIGGER. It doesn't go into any production build:
+// src/*.c doesn't reach tools/, and only the test line in tools/teste-avplay.sh
+// adds this file.
 //
-// POR QUE ELE EXISTE. video_tizen.c nunca tinha sido EXECUTADO — nao ha TV
-// Samsung nesta bancada e webapis.avplay nao existe no Chrome. Compilar e
-// linkar nao prova nada sobre a ORDEM das chamadas nem sobre os argumentos, que
-// e justamente onde o AVPlay e exigente: a Samsung documenta
-// open -> setDisplayRect -> prepareAsync -> play, e o setDisplayRect quer
-// coordenadas no espaco 1920x1080.
+// WHY IT EXISTS. video_tizen.c had never been EXECUTED — there is no Samsung
+// TV on this bench and webapis.avplay doesn't exist in Chrome. Compiling and
+// linking prove nothing about the ORDER of the calls or about the arguments, which
+// is exactly where AVPlay is demanding: Samsung documents
+// open -> setDisplayRect -> prepareAsync -> play, and setDisplayRect wants
+// coordinates in the 1920x1080 space.
 //
-// O que ESTE teste prova: que o app emite essa sequencia, com esses argumentos,
-// contra o duble de tools/fake-avplay.js. O que ele NAO prova, e nao ha como
-// provar aqui: que o video decodifica, que o plano de hardware aparece atras da
-// pagina, e que o container/codec do arquivo real e aceito.
+// What THIS test proves: that the app emits that sequence, with those arguments,
+// against the tools/fake-avplay.js double. What it does NOT prove, and there is no way to
+// prove here: that the video decodes, that the hardware plane shows up behind
+// the page, and that the real file's container/codec is accepted.
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <stdio.h>
@@ -24,12 +24,12 @@ void nv_teste_avplay(void) {
 
   printf("[TESTE] video_iniciar -> %d\n", video_iniciar());
 
-  // A janela ANTES de tocar: e o que o video.h manda e o que faz o
-  // setDisplayRect sair com o retangulo certo em vez de tela cheia por padrao.
+  // The window BEFORE playing: it is what video.h dictates and what makes
+  // setDisplayRect come out with the right rectangle instead of full screen by default.
   video_janela(0, 0, 1920, 1080);
 
-  // Um MKV remux com HEVC, que e a forma tipica do link de debrid — e
-  // exatamente o caso que a pesquisa apontou como risco de container.
+  // An MKV remux with HEVC, which is the typical shape of a debrid link — and
+  // exactly the case the research flagged as a container risk.
   printf("[TESTE] video_tocar -> %d\n",
          video_tocar("https://exemplo.invalido/filme.2160p.remux.mkv"));
 
@@ -37,8 +37,8 @@ void nv_teste_avplay(void) {
   fflush(stdout);
 }
 
-// Segunda fase, chamada depois que o prepareAsync do duble respondeu: exercita
-// o que so faz sentido com o player ja pronto.
+// Second phase, called after the double's prepareAsync answered: exercises
+// what only makes sense with the player already ready.
 EMSCRIPTEN_KEEPALIVE
 void nv_teste_avplay_fase2(void) {
   printf("[TESTE] --- fase 2 ---\n");
@@ -48,31 +48,31 @@ void nv_teste_avplay_fase2(void) {
          video_n_audio(), video_n_legenda());
   video_buscar(120.0);          // amortecido por SEEK_REPOUSO_MS
   video_pausar(1);
-  video_janela(480, 270, 960, 540);   // recuo, o mesmo caminho do modo creditos
+  video_janela(480, 270, 960, 540);   // step back, the same path as credits mode
   fflush(stdout);
 }
 
-// Terceira fase: OS MODOS DE ZOOM.
+// Third phase: THE ZOOM MODES.
 //
-// O AVPlay nao tem retangulo de FONTE — so setDisplayRect. video_janela_fonte
-// emula o recorte inflando o destino e deslocando a origem para NEGATIVO, e o
-// defeito original era que o caminho antigo (video_janela) GRAMPEAVA esse
-// negativo em zero e desfazia o recorte, deixando todo modo de aspecto
-// desenhando o mesmo retangulo. E o relato "no Tizen nao funciona o zoom".
+// AVPlay has no SOURCE rectangle — only setDisplayRect. video_janela_fonte
+// emulates the crop by inflating the destination and shifting the origin to NEGATIVE, and the
+// original defect was that the old path (video_janela) CLAMPED that
+// negative to zero and undid the crop, leaving every aspect mode
+// drawing the same rectangle. It is the report "zoom doesn't work on Tizen".
 //
-// Aqui entram os recortes de fonte que aplicarAspecto produz para uma tela
-// 1920x1080 com quadro 1920x1080, e o que se confere no log do duble e o
-// setDisplayRect: ele TEM de sair com x/y negativos e tamanho maior que a tela.
-// Os alvos estao no comentario de player.c:
+// Here go the source crops that aplicarAspecto produces for a 1920x1080
+// screen with a 1920x1080 frame, and what is checked in the double's log is
+// setDisplayRect: it MUST come out with negative x/y and a size larger than the screen.
+// The targets are in player.c's comment:
 //   1.15 -> -144,-81  2208x1242
 //   1.34 -> -326,-184 2573x1447
 //   1.55 -> -528,-297 2976x1674
 EMSCRIPTEN_KEEPALIVE
 void nv_teste_avplay_zoom(void) {
-  // O RECORTE SAI DO QUADRO REAL, e nao de numeros cravados: um remux 4K tem
-  // quadro 3840x2160 e um 1080p tem 1920x1080, e o recorte e uma FRACAO do
-  // quadro. Cravar os numeros para 1920 e medir contra um quadro 3840 mede a
-  // aritmetica do teste, nao a do app — foi o que aconteceu na primeira volta.
+  // THE CROP COMES FROM THE REAL FRAME, not from hardcoded numbers: a 4K remux has
+  // a 3840x2160 frame and a 1080p one has 1920x1080, and the crop is a FRACTION of the
+  // frame. Hardcoding the numbers for 1920 and measuring against a 3840 frame measures
+  // the test's arithmetic, not the app's — which is what happened on the first round.
   static const float ESCALA[] = { 1.00f, 1.15f, 1.34f, 1.55f };
   static const char *NOME[] = { "Original", "Zoom leve", "Zoom cinema", "Zoom ultra" };
   int i, qw = video_largura(), qh = video_altura();
@@ -90,8 +90,8 @@ void nv_teste_avplay_zoom(void) {
   fflush(stdout);
 }
 
-// Gatilho manual para testes que nao executam o laco do app. app_atualizar
-// agora bombeia antes dos retornos de login/perfis/transicoes.
+// Manual trigger for tests that don't run the app's loop. app_atualizar
+// now pumps before the login/profiles/transitions returns.
 EMSCRIPTEN_KEEPALIVE
 void nv_teste_bombear(void) { video_bombear(); }
 

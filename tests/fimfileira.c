@@ -1,20 +1,20 @@
-// Fim de fileira: o foco chega a ultima coluna e continua recebendo seta.
+// End of row: the focus reaches the last column and keeps receiving arrows.
 //
 // Issue #65: "When reaching the end of a row, the application freezes and
-// crashes." Este arquivo leva o foco ao fim de CADA fileira e alem — direita
-// repetida no fim, baixo ate a ultima fileira e alem, cima ate o destaque e
-// alem — chamando home_evento e home_atualizar como o loop principal faz, com
-// pausas maiores que o repouso da gravacao de posicao e o da expansao.
+// crashes." This file takes the focus to the end of EVERY row and beyond —
+// repeated right at the end, down to the last row and beyond, up to the highlight
+// and beyond — calling home_evento and home_atualizar as the main loop does, with
+// pauses longer than the position-save rest and the expansion's.
 //
-// Corre sob ASAN/UBSan (SANITIZE=1). O que ele cobra:
-//   (a) a coluna nunca passa de n (ou de n + 1 quando ha "Ver tudo");
-//   (b) o indice de catalogo do card focado esta dentro de cat_n();
-//   (c) nenhuma leitura fora de faixa em animFoco/fileiras/foco (o sanitizer);
-//   (d) o mesmo percurso com a descoberta republicando o catalogo NUM OUTRO
-//       FIO, encolhendo e crescendo fileiras — que e o cenario do comentario
-//       de sincronizarFileiras.
+// Runs under ASAN/UBSan (SANITIZE=1). What it checks:
+//   (a) the column never goes past n (or n + 1 when there's a "Ver tudo");
+//   (b) the focused card's catalog index is within cat_n();
+//   (c) no out-of-range read in animFoco/fileiras/foco (the sanitizer);
+//   (d) the same walk with discovery republishing the catalog ON ANOTHER
+//       THREAD, shrinking and growing rows — which is the scenario of the
+//       sincronizarFileiras comment.
 //
-// Sem janela, rede ou TV, como tests/homepos.c: inclui src/home.c direto.
+// No window, network or TV, like tests/homepos.c: includes src/home.c directly.
 #include <assert.h>
 #include <pthread.h>
 #include "../src/home.c"
@@ -39,14 +39,14 @@ int   perfis_ativo(void) { return 1; }
 const char *addons_base_por_id(const char *id) { (void)id; return ""; }
 const char *addons_nome_por_id(const char *id) { (void)id; return ""; }
 
-// Dubles do que home_evento/home_atualizar alcancam e este teste nao quer:
-// textura, menu contextual, "Ver tudo". Eles registram a chamada e nada mais.
+// Doubles for what home_evento/home_atualizar reach and this test doesn't want:
+// texture, context menu, "Ver tudo". They record the call and nothing else.
 static int nCtx, nVerTudo, nVerTudoCol;
 int  tex_falhou(const char *u) { (void)u; return 0; }
 int  tex_largura_fonte(const char *u) { (void)u; return 0; }
 const char *tex_arquivo(const char *u) { (void)u; return NULL; }
-// A home passou a esconder o heroi tambem com o player aberto (home.c:1726);
-// aqui nao ha player nenhum, entao responde sempre fechado.
+// The home started hiding the hero with the player open too (home.c:1726);
+// here there's no player at all, so it always answers closed.
 int  player_aberto(void) { return 0; }
 int  detail_aberto(void) { return 0; }
 int  trailer_aberto(void) { return 0; }
@@ -69,7 +69,7 @@ static void tecla(SDL_Keycode k) {
   quadro(1);
 }
 
-// O que tem de valer em QUALQUER estado do foco.
+// What must hold in ANY focus state.
 static void invariantes(const char *onde) {
   if (focoHero) return;
   if (!(foco.fileira >= 0 && foco.fileira < nFileiras)) {
@@ -91,28 +91,28 @@ static void invariantes(const char *onde) {
   if (max > MAX_CARDS) { fprintf(stderr, "%s: %d colunas > MAX_CARDS\n", onde, max); abort(); }
   if (s->tipo != FILEIRA_CATALOGOS && s->tipo != FILEIRA_SOCIAL && foco.coluna < s->n) {
     int idx = s->ini + foco.coluna;
-    // A fileira pode ser mais velha que o catalogo (cenario d): o indice pode
-    // estar fora, e o que se cobra e que o app NAO o use as cegas.
+    // The row may be older than the catalog (scenario d): the index may be out, and
+    // what's required is that the app does NOT use it blindly.
     if (!(idx >= 0 && idx < cat_n()))
       fprintf(stderr, "%s: aviso: indice %d fora do catalogo (%d) na fileira '%s'\n",
               onde, idx, cat_n(), s->chave);
   }
 }
 
-// Percorre a home inteira: cada fileira ate o fim e alem.
+// Walks the whole home: each row to the end and beyond.
 static void percorrer(const char *onde) {
-  // Comeca no destaque (UP na fileira 0), e sai dele para a fileira 0.
+  // Starts on the highlight (UP on row 0), and leaves it for row 0.
   tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_RIGHT);
-  for (int i = 0; i < 40; i++) tecla(SDLK_RIGHT);   // fim do carrossel e alem
+  for (int i = 0; i < 40; i++) tecla(SDLK_RIGHT);   // end of the carousel and beyond
   tecla(SDLK_DOWN);
   invariantes(onde);
   for (int passo = 0; passo < FOCUS_MAX_FILEIRAS + 4; passo++) {
     int fAntes = foco.fileira;
     for (int i = 0; i < MAX_CARDS + 8; i++) { tecla(SDLK_RIGHT); invariantes(onde); }
-    // Repouso: gravacao de posicao (1,2 s), expansao e troca do destaque.
+    // Rest: position save (1.2 s), expansion and highlight swap.
     quadro(120);
     invariantes(onde);
-    // OK no ultimo card / no "Ver tudo".
+    // OK on the last card / on "Ver tudo".
     { SDL_Event e; memset(&e, 0, sizeof e);
       e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; home_evento(&e);
       quadro(2);
@@ -130,8 +130,8 @@ static void percorrer(const char *onde) {
   for (int i = 0; i < MAX_CARDS + 4; i++) { tecla(SDLK_LEFT); (void)home_pediu_menu(); invariantes(onde); }
 }
 
-// Catalogo de teste: fileiras de tamanhos variados, inclusive uma cheia (12,
-// o teto que da o card "Ver tudo" na coluna 12) e uma de um item.
+// Test catalog: rows of varied sizes, including a full one (12, the ceiling that
+// gives the "Ver tudo" card at column 12) and a single-item one.
 #define N_ITENS 200
 static CatItem itensA[N_ITENS];
 static CatFileira filsA[16];
@@ -153,7 +153,7 @@ static void montarFils(CatFileira *f, int nf, int base, int variacao) {
   snprintf(f[1].titulo, sizeof f[1].titulo, "Top 10 - Filme");
 }
 
-// Cenario (d): a descoberta republica enquanto o fio de desenho navega.
+// Scenario (d): discovery republishes while the draw thread navigates.
 static volatile int republicando = 1;
 static void *fioRepublicar(void *u) {
   static CatItem itensB[N_ITENS];
@@ -184,7 +184,7 @@ int main(void) {
   montarFils(filsA, 16, 1, 0);
   filsA[3].n = 12;   // fileira CHEIA: 12 cartazes + "Ver tudo" na coluna 12
   filsA[5].n = 1;
-  filsA[7].n = 40;   // mais do que a home aceita: cortada em 12
+  filsA[7].n = 40;   // more than the home accepts: cut at 12
   { int ini = 0; for (int i = 0; i < 16; i++) { filsA[i].ini = ini; ini += filsA[i].n; } }
 
   cat_definir_tudo(itensA, N_ITENS, filsA, 16);
@@ -199,8 +199,8 @@ int main(void) {
   percorrer("parado");
   printf("fim de fileira: percurso com catalogo parado OK (%d fileiras)\n", nFileiras);
 
-  // Fileiras que ENCOLHEM com o foco no fim: republica menor, e o foco tem de
-  // cair dentro da fileira nova, nunca alem dela.
+  // Rows that SHRINK with the focus at the end: republishes smaller, and the focus
+  // has to land inside the new row, never beyond it.
   { CatFileira filsC[16];
     montarFils(filsC, 16, 1, 0);
     for (int i = 0; i < 16; i++) filsC[i].n = 2;

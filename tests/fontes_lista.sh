@@ -1,6 +1,6 @@
 #!/bin/bash
-# Issue #132: a folha de Fontes lista tudo que os addons mandaram, nos dois
-# modos de "Fonte automatica". Ver tests/fontes_lista.c.
+# Issue #132: the Sources sheet lists everything the addons sent, in both
+# "Fonte automatica" modes. See tests/fontes_lista.c.
 #
 #   bash tests/fontes_lista.sh
 set -eu

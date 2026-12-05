@@ -1,29 +1,29 @@
-// CAPTURAS DO CARTAO DE NOVIDADES DA 1.1, sem interacao e sem rede.
+// CAPTURES OF THE 1.1 WHAT'S NEW CARD, no interaction and no network.
 //
-// Existe pelo motivo que tests/agenda_shot.c e tests/social_shot.c ja
-// registram: interface de TV julgada so por codigo sai ilegivel a 3 m. E aqui
-// ha um agravante — sao SETE figuras desenhadas a mao com gfx_*, e cada uma
-// pode ter o defeito classico deste repositorio sem que o compilador diga nada:
-// o raio do gfx_cor e FRACAO DO MENOR LADO (num retangulo alto, a LARGURA), e
-// texto claro sobre superficie clara some.
+// It exists for the reason tests/agenda_shot.c and tests/social_shot.c already
+// record: TV interface judged by code alone comes out unreadable at 3 m. And here
+// there is an aggravating factor — there are SEVEN figures hand-drawn with gfx_*, and each
+// one can have this repository's classic defect without the compiler saying anything:
+// the gfx_cor radius is a FRACTION OF THE SHORTER SIDE (in a tall rectangle, the WIDTH), and
+// light text on a light surface disappears.
 //
-// O que cada foto prova:
-//   -pt-0 .. -pt-6   as sete paginas em portugues, com a figura inteira dentro
-//                    do cartao e as quatro linhas de recurso sem estourar;
-//   -en-0 .. -en-6   as mesmas em ingles. A tabela de traducao pode nao ter as
-//                    chaves novas ainda (elas sao entregues a parte, em
-//                    i18n-novidades11.txt); para ver o ingles de verdade antes
-//                    da fusao, compile com um idioma_tab.h de rascunho a
-//                    frente do -Isrc, que e o que o .sh faz quando o arquivo
-//                    NUVIO_TAB existe;
-//   -reduzido        a pagina 1 com "reduzir animacoes": o despertador nao
-//                    treme e a pagina troca SECA — sem deslize e sem meia
-//                    transparencia. O estado do lembrete na miniatura NAO pode
-//                    depender de animar.
+// What each photo proves:
+//   -pt-0 .. -pt-6   the seven pages in Portuguese, with the whole figure inside the
+//                    card and the four feature lines not overflowing;
+//   -en-0 .. -en-6   the same in English. The translation table may not have the new
+//                    keys yet (they are delivered separately, in
+//                    i18n-novidades11.txt); to see the real English before the
+//                    merge, compile with a draft idioma_tab.h ahead of
+//                    -Isrc, which is what the .sh does when the NUVIO_TAB
+//                    file exists;
+//   -reduzido        page 1 with "reduzir animacoes": the alarm clock does not
+//                    shake and the page changes DRY — no slide and no half
+//                    transparency. The reminder state on the thumbnail MUST NOT
+//                    depend on animating.
 //
-// NUVIO_DADOS aponta para uma pasta temporaria e o .c ABORTA se dados_dir() nao
-// for exatamente ela: fechar o cartao GRAVA novidades-11.txt, e um teste deste
-// repositorio ja escreveu por cima dos dados reais do dono.
+// NUVIO_DADOS points to a temporary folder and the .c ABORTS if dados_dir() is not
+// exactly it: closing the card WRITES novidades-11.txt, and a test in this
+// repository has already overwritten the owner's real data.
 #include "novidades11.h"
 #include "dados.h"
 #include "ajustes.h"
@@ -37,9 +37,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Ajustes gravados em disco e lidos por ajustes_dir: e o caminho publico para
-// escolher idioma e "reduzir animacoes" sem setter de teste. As chaves sao as
-// mesmas de ajustes.txt no aparelho.
+// Settings saved to disk and read by ajustes_dir: it is the public path
+// to choose the language and "reduzir animacoes" without a test setter. The keys are the
+// same as in ajustes.txt on the device.
 static void ajustesDeTeste(int idiomaIngles, int animReduzidas) {
   char caminho[600];
   FILE *f;
@@ -134,11 +134,11 @@ int main(int argc, char **argv) {
     captura(nome, w);
   }
 
-  // --- REDUZIR ANIMACOES ----------------------------------------------------
-  // A pagina 1 depois de UMA troca de pagina: com o ajuste ligado o conteudo
-  // tem de estar no lugar e OPACO ja no primeiro quadro. Sem ele a captura
-  // sairia deslocada 44 px e a 30% de alfa — que e exatamente o que este
-  // ajuste existe para evitar.
+  // --- REDUCE ANIMATIONS ----------------------------------------------------
+  // Page 1 after ONE page change: with the setting on, the content
+  // has to be in place and OPAQUE already in the first frame. Without it the capture
+  // would come out shifted 44 px and at 30% alpha — which is exactly what this
+  // setting exists to avoid.
   ajustesDeTeste(0, 1);
   novidades11_abrir(0);
   { SDL_Event e;
@@ -153,11 +153,11 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-reduzido.bmp", saida);
   captura(nome, w);
 
-  // O CARTAO FECHA E GRAVA, e a marca tem de ser a NOVA e nao a do Guia: o
-  // cartao do Guia de TV continua sendo decidido pelo arquivo dele, e
-  // sobrescreve-lo faria esta versao apagar aquele anuncio para quem nunca o
-  // viu. Isto e verificacao, nao foto — mas mora aqui porque e a unica vez em
-  // que este modulo grava alguma coisa.
+  // THE CARD CLOSES AND WRITES, and the mark has to be the NEW one and not the Guide's: the
+  // TV Guide card is still decided by its own file, and
+  // overwriting it would make this version erase that announcement for anyone who never
+  // saw it. This is a check, not a photo — but it lives here because it is the only time
+  // this module writes anything.
   { SDL_Event e;
     char *marca;
     memset(&e, 0, sizeof e);

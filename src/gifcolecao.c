@@ -11,9 +11,9 @@ const char *gifcol_fonte(const char *focusGif, const char *capa,
                          const unsigned char *magicaCapa, int *daCapa) {
   if (daCapa) *daCapa = 0;
   if (focusGif && focusGif[0]) return focusGif;
-  // A CAPA SO QUANDO OS BYTES DELA SAO GIF. Pedir o arquivo de toda capa em
-  // foco "para ver" custaria um fopen por quadro e, no Tizen, nada: la so GIF
-  // vira arquivo, a capa JPEG/WebP nunca teria arquivo para achar.
+  // THE COVER ONLY WHEN ITS BYTES ARE GIF. Requesting the file of every focused
+  // cover "just to look" would cost an fopen per frame and, on Tizen, nothing:
+  // there only GIFs become files, a JPEG/WebP cover would never have a file to find.
   if (capa && capa[0] && gifcol_eh_gif(magicaCapa)) {
     if (daCapa) *daCapa = 1;
     return capa;
@@ -23,8 +23,9 @@ const char *gifcol_fonte(const char *focusGif, const char *capa,
 
 GcMotivo gifcol_sem_fonte(const char *capa, const unsigned char *magicaCapa) {
   if (!capa || !capa[0]) return GC_SEM_GIF;
-  // Capa do PACOTE (caminho local) nao passa pelo fio de rede, entao nunca
-  // tera magica — e o pacote nao traz capa GIF (o importador faz JPEG).
+  // A cover from the PACKAGE (local path) does not go through the network
+  // thread, so it will never have a magic number — and the package does not
+  // bring a GIF cover (the importer makes JPEG).
   if (strncmp(capa, "http://", 7) && strncmp(capa, "https://", 8)) return GC_SEM_GIF;
   return magicaCapa ? GC_SEM_GIF : GC_CAPA_AINDA;
 }
@@ -38,8 +39,8 @@ GcMotivo gifcol_motivo_arquivo(const char *caminho, int animado, unsigned char m
     fclose(f);
   }
   if (magica) memcpy(magica, m, 4);
-  // GIF8 que gif_animado recusou: um quadro so (ou truncado antes do segundo
-  // fechar, que para quem olha e a mesma coisa: uma foto).
+  // A GIF8 that gif_animado refused: a single frame (or truncated before the
+  // second closed, which to the viewer is the same thing: a photo).
   return gifcol_eh_gif(m) ? GC_UM_QUADRO : GC_FORMATO;
 }
 
@@ -51,13 +52,13 @@ void gifcol_sanear(const char *url, char *dst, size_t tam) {
   if (!url || !url[0]) return;
   p = strstr(url, "://");
   host = p ? p + 3 : url;
-  // Tudo ate o primeiro / ? ou #: e o "usuario:senha@host:porta".
+  // Everything up to the first / ? or #: it is the "user:password@host:port".
   hostFim = host + strcspn(host, "/?#");
   { const char *arroba = NULL, *q;
     for (q = host; q < hostFim; q++) if (*q == '@') arroba = q;
     if (arroba) host = arroba + 1; }
   hn = (size_t)(hostFim - host);
-  // O caminho acaba na query ou no fragmento. O ultimo trecho nao vazio.
+  // The path ends at the query or the fragment. The last non-empty segment.
   fim = hostFim + strcspn(hostFim, "?#");
   while (fim > hostFim && fim[-1] == '/') fim--;
   seg = fim;
@@ -92,8 +93,8 @@ void gifcol_foco_iniciar(GcFoco *e) {
 }
 
 int gifcol_focar(GcFoco *e, int id, const char *fonte, unsigned agora) {
-  // A FONTE TAMBEM CONTA: a mesma pasta pode ganhar fonte depois do foco (a
-  // capa chegou e era GIF), e ai `anima` foi respondido para OUTRO arquivo.
+  // THE SOURCE COUNTS TOO: the same folder may gain a source after focus (the
+  // cover arrived and it was a GIF), and then `anima` was answered for ANOTHER file.
   const char *f = fonte ? fonte : "";
   if (e->ultimo == id && !strcmp(e->fonte, f)) return 0;
   e->ultimo = id;
@@ -105,8 +106,8 @@ int gifcol_focar(GcFoco *e, int id, const char *fonte, unsigned agora) {
   return 1;
 }
 
-// Cartazes que ja falaram nesta sessao. O registro de diagnostico fica limitado
-// a 256 mensagens mesmo quando a conta tem mais pastas; nao pode virar enxurrada.
+// Posters that have already spoken this session. The diagnostic log is limited
+// to 256 messages even when the account has more folders; it must not become a flood.
 #define GIFCOL_REG_MAX 256
 static struct { unsigned long h; int nivel; } reg[GIFCOL_REG_MAX];   // 1 provisorio, 2 definitivo
 static int nReg;

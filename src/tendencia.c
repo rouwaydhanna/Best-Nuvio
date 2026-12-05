@@ -31,8 +31,8 @@ static void hoje(char *dst, unsigned tam) {
   else snprintf(dst, tam, "%s", "1970-01-01");
 }
 
-// FNV-1a da chave: o nome do arquivo. A chave tem ate 192 bytes com ':' e
-// '/', que nao servem de nome.
+// FNV-1a of the key: the file name. The key is up to 192 bytes with ':' and
+// '/', which are no good as a name.
 static void nomeDe(const char *chave, const char *sufixo, char *dst, unsigned tam) {
   unsigned long h = 2166136261ul;
   const unsigned char *p = (const unsigned char *)chave;
@@ -95,7 +95,7 @@ void tend_registrar(const CatFileira *f, const CatItem *itens) {
   nHoje = ler(nomeHoje, dHoje, sizeof dHoje, lHoje, TD_ITENS);
   nAnt  = ler(nomeAnt,  dAnt,  sizeof dAnt,  lAnt,  TD_ITENS);
   if (nHoje >= 0 && strcmp(dHoje, dia) != 0) {
-    // Dia novo: a lista de "hoje" passa a ser a anterior.
+    // New day: the "today" list becomes the previous one.
     memcpy(lAnt, lHoje, sizeof lAnt); nAnt = nHoje;
     snprintf(dAnt, sizeof dAnt, "%s", dHoje);
     gravar(nomeAnt, dAnt, lAnt, nAnt);
@@ -119,7 +119,7 @@ void tend_registrar(const CatFileira *f, const CatItem *itens) {
   for (k = 0; k < nFilas; k++) if (!strcmp(filas[k].chave, f->chave)) break;
   if (k == nFilas) {
     if (nFilas < TD_FILEIRAS) nFilas++;
-    else k = 0;                          // sem vaga: reaproveita a primeira
+    else k = 0;                          // no free slot: reuse the first
   }
   filas[k] = fila;
   pthread_mutex_unlock(&trava);

@@ -1,39 +1,39 @@
-// Perfis da conta.
+// Account profiles.
 //
-// Tudo que o sync pede leva `p_profile_id`. Sem escolher um perfil o app
-// sincronizaria o perfil 1 sempre — e numa conta de familia isso significa
-// mostrar a lista de outra pessoa e, pior, ESCREVER o progresso dela. Por isso
-// os perfis vem antes de qualquer outra superficie.
+// Everything the sync asks for carries `p_profile_id`. Without choosing a profile the app
+// would always sync profile 1 — and in a family account that means
+// showing someone else's list and, worse, WRITING their progress. That's why
+// profiles come before any other surface.
 //
-// O DONO DA CONTA nao e necessariamente quem logou: `get_sync_owner` devolve o
-// id de quem realmente possui os dados (conta compartilhada). MEDIDO: a RPC
-// existe e responde uma string JSON crua com o uuid. A leitura da tabela de
-// addons filtra por ESSE id, nao pelo `sub` do token.
+// THE ACCOUNT OWNER is not necessarily who logged in: `get_sync_owner` returns the
+// id of who actually owns the data (shared account). MEASURED: the RPC
+// exists and responds with a raw JSON string with the uuid. Reading the addons table
+// filters by THAT id, not by the token's `sub`.
 #ifndef NV_PERFIS_H
 #define NV_PERFIS_H
 
 #define CONTA_PERFIL_MAX 8
 
 typedef struct {
-  int  indice;          // profile_index (1..n) — e o que vai em p_profile_id
+  int  indice;          // profile_index (1..n) — it's what goes in p_profile_id
   char nome[64];
   char corHex[10];      // avatar_color_hex, "#1E88E5"
-  // MEDIDO nesta conta: `avatar_url` vem NULO e o `avatar_id` ("avatar_lalo")
-  // so vira imagem pela tabela `avatars`, que NAO existe neste servidor
-  // (PGRST205). Ou seja: quando nao ha url, nao ha foto para buscar — o
-  // circulo com a inicial e a representacao, nao um remendo.
+  // MEASURED on this account: `avatar_url` comes NULL and the `avatar_id` ("avatar_lalo")
+  // only becomes an image through the `avatars` table, which does NOT exist on this server
+  // (PGRST205). That is: when there is no url, there is no photo to fetch — the
+  // circle with the initial is the representation, not a patch.
   char avatarUrl[300];
   char avatarId[64];
-  // profile_background_url: a arte de FUNDO deste perfil, do mesmo
-  // `mapProfileRow` (secao 1.5 do PLANO-CONTA-SYNC). E o que da a cada perfil
-  // uma tela propria em vez de uma grade de circulos coloridos. Como o avatar,
-  // e uma URL baixada pelo tex_cache — nenhuma arte de pessoa entra no pacote,
-  // que e o que a checagem de tools/arm.sh existe para impedir.
+  // profile_background_url: this profile's BACKGROUND art, from the same
+  // `mapProfileRow` (section 1.5 of PLANO-CONTA-SYNC). It's what gives each profile
+  // its own screen instead of a grid of colored circles. Like the avatar,
+  // it's a URL downloaded by tex_cache — no person's art enters the package,
+  // which is what the tools/arm.sh check exists to prevent.
   char fundoUrl[300];
   int  primario;        // is_primary
   int  temPin;          // veio de sync_pull_profile_locks
-  // uses_primary_plugins: este perfil LE os addons do perfil 1 em vez de ter
-  // os seus. Ver perfis_ativo_addons().
+  // uses_primary_plugins: this profile READS profile 1's addons instead of having
+  // its own. See perfis_ativo_addons().
   int  usaAddonsDoPrimario;
   int  usaPluginsDoPrimario;
 } ContaPerfil;
@@ -42,117 +42,117 @@ typedef struct {
   char id[64], nome[64], categoria[32], corHex[10], url[320];
 } PerfilAvatar;
 
-// Catalogo oficial recebido durante o sync; devolve 0 ate a rede responder.
+// Official catalog received during the sync; returns 0 until the network responds.
 int perfis_avatares(PerfilAvatar *dst, int max);
-void perfis_carregar_avatares(void);  // BLOQUEIA; chamar fora da thread de desenho
-// Cria na conta pelo mesmo RPC do Enhanced. BLOQUEIA: chamar de um fio.
+void perfis_carregar_avatares(void);  // BLOCKS; don't call outside the draw thread
+// Creates on the account through the same RPC as Enhanced. BLOCKS: call from a thread.
 int perfis_criar(const char *nome, const char *avatarId, const char *corHex);
-// Atualiza um perfil existente preservando fundo, vinculos e avatar atual
-// quando avatarId/corHex forem NULL. BLOQUEIA: chamar de um fio.
+// Updates an existing profile preserving the background, links and current avatar
+// when avatarId/corHex are NULL. BLOCKS: call from a thread.
 int perfis_editar(int indice, const char *nome, const char *avatarId, const char *corHex);
 int perfis_definir_pin(int indice, const char *novo, const char *atual);
 int perfis_remover_pin(int indice, const char *atual);
 
-// Busca os perfis e o dono. BLOQUEIA — chamar do fio de sync.
-// Devolve quantos achou. Zero NAO e erro: conta nova pode nao ter perfil
-// nenhum criado, e nesse caso o app opera com o perfil 1 implicito.
+// Fetches the profiles and the owner. BLOCKS — call from the sync thread.
+// Returns how many it found. Zero is NOT an error: a new account may have no profile
+// created, and in that case the app operates with the implicit profile 1.
 int perfis_puxar(void);
 
 int           perfis_n(void);
 const ContaPerfil *perfis_item(int i);
-// O perfil em vigor, ou NULL quando a lista ainda nao chegou.
+// The profile in effect, or NULL when the list hasn't arrived yet.
 const ContaPerfil *perfis_item_ativo(void);
-const char   *perfis_dono(void);        // uuid de get_sync_owner; "" se nao veio
+const char   *perfis_dono(void);        // uuid from get_sync_owner; "" if it didn't come
 
-// ContaPerfil ativo. Persistido em disco: reescolher a cada arranque seria uma
-// pergunta que o app ja sabe responder.
+// Active ContaPerfil. Persisted to disk: re-choosing on every startup would be a
+// question the app already knows how to answer.
 int  perfis_ativo(void);                // profile_index; 1 quando nada escolhido
-// O perfil de onde SAEM OS ADDONS: igual a perfis_ativo(), exceto quando o
-// perfil herda os do primario (uses_primary_plugins), e ai e 1.
+// The profile the ADDONS COME FROM: equal to perfis_ativo(), except when the
+// profile inherits the primary's (uses_primary_plugins), and then it's 1.
 int  perfis_ativo_addons(void);
 int  perfis_ativo_plugins(void);
 void perfis_definir_ativo(int indice);
-// Le do disco o perfil ativo E A LISTA DE PERFIS DA ULTIMA SESSAO. Chamar uma
-// vez no arranque, antes de app_iniciar.
+// Reads from disk the active profile AND THE PROFILE LIST OF THE LAST SESSION. Call
+// once at startup, before app_iniciar.
 //
-// A LISTA TAMBEM E CACHEADA, e nao so o indice ativo. Sem ela a tela de escolha
-// nao tem o que desenhar antes de o sync responder: so poderia aparecer
-// segundos depois, POR CIMA de uma home ja visivel — que e como ela se
-// comportava. Com o cache ela abre no PRIMEIRO quadro, com os nomes e as cores
-// certos, e o sync so confirma. O arquivo e do usuario, mora na pasta de dados
-// e some em perfis_esquecer() junto com o resto.
+// THE LIST IS ALSO CACHED, and not just the active index. Without it the choice screen
+// has nothing to draw before the sync responds: it could only appear
+// seconds later, ON TOP OF an already visible home — which is how it
+// used to behave. With the cache it opens on the FIRST frame, with the right names and colors,
+// and the sync only confirms. The file is the user's, lives in the data folder
+// and goes away in perfis_esquecer() along with the rest.
 void perfis_carregar_ativo(void);
 
-// 1 quando a tela de escolha tem uma pergunta DE VERDADE a fazer nesta sessao.
+// 1 when the choice screen has a REAL question to ask in this session.
 //
-// A regra, e o porque de cada linha:
-//   - nenhum perfil      -> 0. Conta nova opera com o perfil 1 implicito;
-//                           perguntar seria uma tela sem resposta possivel.
-//                           Vale tambem para quem NAO tem conta: sem sessao
-//                           nao ha lista, entao nada aparece.
-//   - um perfil, sem PIN -> 0. Uma pergunta com uma resposta so nao e pergunta,
-//                           e numa TV ela custa um clique a cada abertura.
-//   - um perfil COM PIN  -> 1. A trava existe justamente para o aparelho nao
-//                           abrir o perfil sozinho; pular aqui seria desliga-la.
-//   - dois ou mais       -> 1, UMA VEZ POR SESSAO. Numa TV de sala quem liga o
-//                           aparelho hoje nao e necessariamente quem o desligou
-//                           ontem, e herdar a escolha de ontem em silencio e
-//                           exatamente o que faz o app gravar o progresso no
-//                           perfil errado.
+// The rule, and the why of each line:
+//   - no profile          -> 0. A new account operates with the implicit profile 1;
+//                           asking would be a screen with no possible answer.
+//                           Also holds for someone with NO account: without a session
+//                           there is no list, so nothing appears.
+//   - one profile, no PIN -> 0. A question with only one answer is not a question,
+//                           and on a TV it costs a click on every launch.
+//   - one profile WITH PIN -> 1. The lock exists precisely so the device
+//                           doesn't open the profile by itself; skipping here would be turning it off.
+//   - two or more         -> 1, ONCE PER SESSION. On a living-room TV whoever turns on the
+//                           device today is not necessarily whoever turned it off
+//                           yesterday, and silently inheriting yesterday's choice is
+//                           exactly what makes the app record progress on the
+//                           wrong profile.
 //
-// "Uma vez por sessao" e o que separa isto de um obstaculo: depois de escolher
-// — ou de dispensar com o Voltar — ela devolve 0 pelo resto da execucao, entao
-// voltar para a home nunca reabre a pergunta.
+// "Once per session" is what separates this from an obstacle: after choosing
+// — or dismissing with Back — it returns 0 for the rest of the run, so
+// going back to the home never reopens the question.
 int  perfis_precisa_escolher(void);
 
-// A MESMA condicao, SEM a bandeira de sessao: 1 quando a lista de agora nao
-// oferece escolha nenhuma (zero perfis, ou um so e destravado).
+// The SAME condition, WITHOUT the session flag: 1 when the current list
+// offers no choice at all (zero profiles, or only one and it's unlocked).
 //
-// Existe porque a tela tambem e aberta DE PROPOSITO pelo "trocar de perfil" do
-// menu. Ali a bandeira de sessao ja esta ligada, entao perguntar
-// perfis_precisa_escolher() faria a tela se dispensar sozinha no quadro
-// seguinte. Duas funcoes e nao duas copias da regra: esta e a regra, e
-// perfis_precisa_escolher() e ela mais a bandeira.
+// It exists because the screen is also opened ON PURPOSE by the menu's "trocar de perfil".
+// There the session flag is already on, so asking
+// perfis_precisa_escolher() would make the screen dismiss itself on the next
+// frame. Two functions and not two copies of the rule: this one is the rule, and
+// perfis_precisa_escolher() is it plus the flag.
 int  perfis_sem_escolha(void);
 
-// 1 quando o Voltar pode dispensar a tela sem escolha explicita: ha um perfil
-// gravado da sessao anterior E ele nao esta atras de um PIN. Sem esta segunda
-// condicao o Voltar contornaria a trava.
+// 1 when Back can dismiss the screen without an explicit choice: there is a profile
+// saved from the previous session AND it isn't behind a PIN. Without this second
+// condition Back would bypass the lock.
 int  perfis_pode_dispensar(void);
 
-// Confirma o perfil que ja estava gravado, sem reescrever o arquivo. E o que o
-// Voltar faz: encerra a pergunta desta sessao mantendo a resposta de ontem.
+// Confirms the profile that was already saved, without rewriting the file. It's what
+// Back does: ends this session's question keeping yesterday's answer.
 void perfis_manter_ativo(void);
 
-// Qual SLOT (0..n-1 da lista, nao o profile_index) a tela comeca focando: o do
-// perfil ativo, ou 0 quando ele nao esta mais na lista. Abrir a tela com o
-// cursor no primeiro perfil sugeriria que a escolha se perdeu.
+// Which SLOT (0..n-1 of the list, not the profile_index) the screen starts focusing: that of the
+// active profile, or 0 when it's no longer on the list. Opening the screen with the
+// cursor on the first profile would suggest that the choice was lost.
 int  perfis_indice_sugerido(void);
 
-// O que a tela deve fazer ao apertar OK sobre o slot `i`. Existe como funcao
-// separada — em vez de um `if (p->temPin)` dentro da tela — porque e a regra
-// que um teste sem SDL consegue provar.
+// What the screen should do on pressing OK over slot `i`. It exists as a separate function
+// — instead of an `if (p->temPin)` inside the screen — because it's the rule
+// that a test without SDL can prove.
 typedef enum {
-  PERFIL_ACAO_NADA = 0,   // slot que nao existe
+  PERFIL_ACAO_NADA = 0,   // a slot that doesn't exist
   PERFIL_ACAO_ENTRAR,     // pode entrar direto
-  PERFIL_ACAO_PIN         // travado: pedir o PIN antes
+  PERFIL_ACAO_PIN         // locked: ask for the PIN first
 } PerfilAcao;
 PerfilAcao perfis_acao(int i);
 
-// Valida o PIN de um perfil travado. BLOQUEIA.
+// Validates the PIN of a locked profile. BLOCKS.
 //
-// TRES respostas, e a terceira e o motivo de isto nao ser um booleano:
-//    1  o servidor aceitou
-//    0  o servidor recusou — o PIN esta errado
-//   -1  nao deu para perguntar (sem rede, ou o servidor respondeu erro)
+// THREE answers, and the third is why this isn't a boolean:
+//    1  the server accepted
+//    0  the server refused — the PIN is wrong
+//   -1  couldn't ask (no network, or the server responded with an error)
 //
-// Juntar -1 com 0 faz a TV sem rede dizer "PIN incorreto" a quem digitou o PIN
-// certo, e manda essa pessoa tentar de novo para sempre.
+// Merging -1 with 0 makes the TV without network say "PIN incorreto" to someone who typed the
+// right PIN, and sends that person to try again forever.
 int  perfis_verificar_pin(int indice, const char *pin);
 
-// Esquece os perfis, o dono e a escolha gravada. Chamado ao SAIR: manter a
-// escolha faria a conta seguinte comecar sincronizando o `p_profile_id` da
-// conta anterior — ou seja, ESCREVENDO progresso no perfil errado.
+// Forgets the profiles, the owner and the saved choice. Called on LOGOUT: keeping the
+// choice would make the next account start by syncing the previous account's `p_profile_id`
+// — that is, WRITING progress to the wrong profile.
 void perfis_esquecer(void);
 
 #endif

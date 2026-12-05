@@ -1,19 +1,21 @@
-// CAPTURA DA TELA "TROCAR ARTE" (#142) sobre a pagina do titulo, sem rede.
+// CAPTURE OF THE "TROCAR ARTE" SCREEN (#142) over the title page, without network.
 //
-// O que ela responde, e que teste de logica nao responde:
-//   o circular novo aparece no fim da linha de acoes e o OK nele abre a tela?
-//   a grade de fundos 16:9 e a de logos leem como escolha, com o Automatico
-//     primeiro e a marca na escolha vigente?
-//   andar pelas miniaturas TROCA O FUNDO DA PAGINA (a previa) — e a Cor viva
-//     vai junto, porque ela le a mesma arte?
-//   o OK grava e a pagina, fechada a tela, desenha a escolha (a precedencia de
-//     artehero ponta a ponta), e reabrir marca a escolha certa?
+// What it answers, and a logic test does not:
+//   does the new circular show up at the end of the action row and does OK on it
+//     open the screen?
+//   do the 16:9 backdrop grid and the logo grid read as a choice, with Automatico
+//     first and the mark on the current choice?
+//   does walking through the thumbnails CHANGE THE PAGE'S BACKGROUND (the
+//     preview) — and does Cor viva go along, since it reads the same art?
+//   does OK save and does the page, once the screen is closed, draw the choice
+//     (artehero's precedence end to end), and does reopening mark the right one?
 //
-// SEM REDE: o titulo nao tem id do IMDb ("ensaio:1"), entao metahub, Apple
-// TV e fanart.tv nao entram, e o fio do TMDB nem sai. As miniaturas "do
-// TMDB" sao arquivos do pacote injetados por trocaarte_teste_candidato; as
-// abas, o foco e a previa sao os de verdade. extras.h e interceptado como em
-// tests/detail_secoes_shot.c para a pagina nao pedir nada.
+// WITHOUT NETWORK: the title has no IMDb id ("ensaio:1"), so metahub, Apple
+// TV and fanart.tv do not come in, and the TMDB thread does not even go out. The
+// "from TMDB" thumbnails are package files injected by
+// trocaarte_teste_candidato; the tabs, the focus and the preview are the real
+// ones. extras.h is intercepted as in tests/detail_secoes_shot.c so the page
+// asks for nothing.
 //
 //   bash tests/trocaarte_shot.sh /tmp/nuvio-trocaarte
 #include <SDL2/SDL.h>
@@ -124,7 +126,7 @@ static void abrirPagina(void) {
   quadros(120);
 }
 
-// O OK no ULTIMO circular da linha, pelo caminho de verdade (detail_evento).
+// OK on the LAST circular of the row, through the real path (detail_evento).
 static void abrirTroca(void) {
   nivel = 0;
   botao = nBotoes() - 1;
@@ -180,7 +182,7 @@ int main(int argc, char **argv) {
                     "do teste (dados_dir = \"%s\")\n", dd ? dd : "");
     return 1;
   }
-  // O que o main registra.
+  // What main registers.
   artehero_definir_falhou(tex_falhou);
   artehero_definir_escolha(arteesc_fundo, arteesc_logo);
   arteesc_definir_perfil(1);
@@ -197,7 +199,7 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-1-fundos-automatico.png", saida);
   gravar(nome);
 
-  // PREVIA: tres para a direita, e o fundo da pagina e o da miniatura.
+  // PREVIEW: three to the right, and the page's background is the thumbnail's.
   tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RIGHT);
   quadros(90);
   snprintf(nome, sizeof nome, "%s-2-fundos-previa.png", saida);
@@ -212,20 +214,20 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-3-fundos-linha2.png", saida);
   gravar(nome);
 
-  // ABA LOGOS: cima ate as abas, direita, baixo, e um logo para a direita.
+  // LOGOS TAB: up to the tabs, right, down, and one logo to the right.
   tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_RIGHT); tecla(SDLK_DOWN);
   tecla(SDLK_RIGHT); tecla(SDLK_RIGHT);
   quadros(90);
   snprintf(nome, sizeof nome, "%s-4-logos-previa.png", saida);
   gravar(nome);
-  assert(!trocaarte_previa_fundo());      // na aba de logos o fundo e o vigente
+  assert(!trocaarte_previa_fundo());      // on the logos tab the background is the current one
 
-  // OK NO LOGO: grava e fecha.
+  // OK ON THE LOGO: saves and closes.
   tecla(SDLK_RETURN);
   assert(!trocaarte_aberto());
   assert(arteesc_logo("ensaio:1") && !strcmp(arteesc_logo("ensaio:1"), "deploy/app/art/logo/12.png"));
 
-  // FUNDO: reabre, escolhe o quarto e confere a pagina depois do OK.
+  // BACKGROUND: reopens, chooses the fourth and checks the page after the OK.
   abrirTroca();
   injetar();
   tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RIGHT); tecla(SDLK_RIGHT);
@@ -238,14 +240,14 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-5-pagina-escolhida.png", saida);
   gravar(nome);
 
-  // REABRIR: o foco comeca na escolha vigente, com a marca.
+  // REOPENING: the focus starts on the current choice, with the mark.
   abrirTroca();
   injetar();
   quadros(90);
   snprintf(nome, sizeof nome, "%s-6-reaberta-marca.png", saida);
   gravar(nome);
 
-  // AUTOMATICO: volta tudo. Esquerda ate o primeiro e OK.
+  // AUTOMATIC: everything comes back. Left to the first and OK.
   { int k; for (k = 0; k < 6; k++) tecla(SDLK_LEFT); }
   tecla(SDLK_RETURN);
   assert(arteesc_fundo("ensaio:1") == NULL);

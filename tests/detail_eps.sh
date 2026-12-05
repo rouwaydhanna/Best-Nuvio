@@ -1,13 +1,13 @@
 #!/bin/sh
-# A FILEIRA DE EPISODIOS MOSTRA UMA TEMPORADA SO, e a coluna dela e RELATIVA.
+# THE EPISODE ROW SHOWS A SINGLE SEASON, and its column is RELATIVE.
 #
-# Issue #35: a fileira emendava todas as temporadas e a aba era so um atalho de
-# rolagem, entao passar de T1E4 para a direita caia em T2E1 sem que a aba
-# dissesse nada. Agora a aba filtra, e com isso nasceu uma armadilha nova:
-# `foco.coluna` conta dentro da temporada em exibicao e `cat_episodio()` conta
-# dentro da serie inteira. Misturar os dois nao quebra a compilacao e nao
-# quebra nenhum teste de logica — mostra o episodio ERRADO no card, que e o
-# tipo de defeito que so aparece em foto.
+# Issue #35: the row chained all the seasons together and the tab was just a
+# scroll shortcut, so moving right from T1E4 landed on T2E1 without the tab
+# saying anything. Now the tab filters, and a new trap was born: `foco.coluna`
+# counts within the displayed season and `cat_episodio()` counts within the
+# whole series. Mixing the two doesn't break the build and doesn't break any
+# logic test — it shows the WRONG episode on the card, the kind of defect that
+# only shows up in a photo.
 #
 #   bash tests/detail_eps.sh
 set -eu
@@ -18,8 +18,8 @@ cc -fsyntax-only src/detail.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -Wno-deprecated-declarations -Wno-macro-redefined
 
-# Ninguem le a fileira com a coluna crua. As duas formas abaixo sao exatamente
-# as que existiam antes do conserto.
+# Nobody reads the row with the raw column. The two forms below are exactly the
+# ones that existed before the fix.
 if rg -q 'cat_episodio\(idx, foco\.coluna\)' src/detail.c; then
   echo 'detail: cat_episodio(idx, foco.coluna) e indice RELATIVO em vetor ABSOLUTO' >&2
   exit 1
@@ -29,8 +29,8 @@ if rg -q 'cat_episodio\(idx, c\)' src/detail.c; then
   exit 1
 fi
 
-# E a contagem da secao conta o que a fileira mostra, nao a serie inteira: com
-# cat_n_episodios aqui o foco andaria por colunas que nao existem.
+# And the section's count counts what the row shows, not the whole series: with
+# cat_n_episodios here the focus would walk through columns that don't exist.
 rg -q 'case SEC_EPISODIOS: \{\s*$' src/detail.c
 rg -q 'int q = epVisiveis\(\);' src/detail.c
 if rg -q 'int q = cat_n_episodios\(idx\);' src/detail.c; then
@@ -38,62 +38,63 @@ if rg -q 'int q = cat_n_episodios\(idx\);' src/detail.c; then
   exit 1
 fi
 
-# O desenho do card tambem passa pelo mapeamento.
+# The card's drawing also goes through the mapping.
 rg -q 'const CatEp \*ep = cat_episodio\(idx, epAbsoluto\(c\)\);' src/detail.c
 
-# Issue #43: abrir pela fileira "Continuar assistindo" tinha de acender a aba
-# da temporada em PROGRESSO (S2E2 numa serie de 4 temporadas, por exemplo), e
-# nao a do primeiro episodio da serie (S1E1). Sem isto detail_abrir escolhia
-# sempre a temporada de cat_episodio(idx, 0) e ignorava ci->temporada.
+# Issue #43: opening from the "Continuar assistindo" row had to light up the tab
+# of the season IN PROGRESS (S2E2 on a 4-season series, for example), and not
+# that of the series' first episode (S1E1). Without this, detail_abrir always
+# picked the season of cat_episodio(idx, 0) and ignored ci->temporada.
 if ! rg -q 'ci0->progresso > 0 && ci0->progresso < 90 &&' src/detail.c; then
   echo 'detail: temporada inicial ignora o progresso de Continuar assistindo' >&2
   exit 1
 fi
 
-# E a coluna tinha de nascer na posicao RELATIVA do episodio em progresso
-# dentro da temporada, nao em 0 — senao o card de abertura mostrava T2E1 no
-# lugar de T2E2.
+# And the column had to be born at the RELATIVE position of the in-progress
+# episode within the season, not at 0 — otherwise the opening card showed T2E1
+# instead of T2E2.
 if ! rg -q 'foco\.colunaLembrada\[SEC_EPISODIOS\]\s*=\s*epAncora;' src/detail.c; then
   echo 'detail: coluna inicial da fileira de episodios nao usa a posicao do progresso' >&2
   exit 1
 fi
 
-# Descer do hero nao pode jogar fora essa memoria. O defeito relatado na
-# issue: "pressing down to select which season returns me to season 1
-# episode 1" — porque este trecho cravava foco.coluna em 0 na fileira de
-# temporadas, e o sincronizador de detail_atualizar lia esse 0 como "usuario
-# escolheu a Temporada 1" e reescrevia `temporada` por cima do valor certo.
+# Going down from the hero can't throw away this memory. The defect reported in
+# the issue: "pressing down to select which season returns me to season 1
+# episode 1" — because this stretch pinned foco.coluna to 0 on the seasons row,
+# and detail_atualizar's synchronizer read that 0 as "the user chose Season 1"
+# and rewrote `temporada` over the right value.
 if rg -q 'foco\.fileira = r; foco\.coluna = 0; nivel = 1;' src/detail.c; then
   echo 'detail: descer do hero zera a coluna e perde a temporada do progresso' >&2
   exit 1
 fi
 rg -q 'alvo = foco\.colunaLembrada\[r\];' src/detail.c
 
-# --- EPISODIO QUE AINDA NAO FOI AO AR ---------------------------------------
+# --- EPISODE THAT HASN'T AIRED YET ------------------------------------------
 #
-# A lista desenhava um episodio nao exibido exatamente como um que voce so nao
-# viu — o unico sinal era a AUSENCIA do selo de nota do Trakt, que e tambem o
-# estado de uma serie que ninguem avaliou. Duas coisas diferentes com o mesmo
-# desenho, e o card convidava a abrir o que nao existe.
+# The list drew an unaired episode exactly like one you just hadn't watched —
+# the only signal was the ABSENCE of the Trakt rating badge, which is also the
+# state of a series nobody has rated. Two different things with the same
+# drawing, and the card invited opening something that doesn't exist.
 #
-# A fonte tem de continuar sendo a agenda do TMDB, que ja vem no corpo que a
-# pagina baixa. Qualquer tentativa de deduzir pela DATA do episodio volta a
-# esbarrar no CatEp.data, que chega formatado por extenso e passa por i18n.
+# The source must remain the TMDB schedule, which already comes in the body the
+# page downloads. Any attempt to deduce it from the episode's DATE runs back
+# into CatEp.data, which arrives spelled out and goes through i18n.
 rg -q 'static int epNaoExibido\(const CatEp \*ep\)' src/detail.c
 rg -q 'extras_agenda_temporada\(\).*extras_agenda_episodio\(\)' src/detail.c
-# SEM AGENDA NAO SE AFIRMA NADA: 0 e "nao sabemos", e ai o episodio e comum.
+# WITHOUT A SCHEDULE NOTHING IS ASSERTED: 0 is "we don't know", and then the
+# episode is an ordinary one.
 if ! rg -q 'if \(!ep \|\| t <= 0 \|\| e <= 0\) return 0;' src/detail.c; then
   echo 'detail: epNaoExibido afirma "nao exibido" sem a agenda do TMDB' >&2
   exit 1
 fi
 
-# --- RESUMO DA TEMPORADA -----------------------------------------------------
+# --- SEASON SUMMARY ----------------------------------------------------------
 #
-# A contagem de assistidos so pode sair quando o mapa DESTA serie existe.
-# vistoep separa "nao viu" de "nao sabemos" (vistoep.h), e escrever "0
-# assistidos" enquanto o Trakt nao respondeu e afirmar sobre o que ninguem
-# contou — o mesmo defeito que o card ja evita ao nao desenhar selo de "nao
-# assistido" durante a consulta.
+# The watched count can only come out when THIS series' map exists. vistoep
+# separates "not watched" from "we don't know" (vistoep.h), and writing "0
+# watched" while Trakt hasn't answered is asserting something nobody counted —
+# the same defect the card already avoids by not drawing a "not watched" badge
+# during the query.
 rg -q 'vistoep_conhecido\(ci->imdb\)' src/detail.c
 if ! rg -q 'if \(sabe\)' src/detail.c; then
   echo 'detail: o resumo da temporada conta assistidos sem saber se ha mapa' >&2

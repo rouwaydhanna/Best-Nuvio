@@ -1,17 +1,17 @@
-// CAPTURA DA HOME POR COMBINACAO DE AJUSTE DE ARTE (22/09).
+// CAPTURE OF THE HOME BY ART SETTING COMBINATION (22/09).
 //
-// Pedido do dono: "a settings de selecionar o source das artes nao ta
-// funcionando, e tem que ter um toggle de ter uma versao diferente do que
-// mostra no card do que ta na hero". Esta captura e a prova visual das duas
-// coisas: para cada fonte (Automatico, TMDB, Trakt) com "Destaque com outra
-// arte" desligado e ligado, a home com o destaque e a fileira de cards
-// deitados. Desligado, card focado e destaque sao a MESMA foto; ligado, o
-// card fica com a do catalogo e o destaque muda.
+// Owner's request: "the settings for selecting the art source is not
+// working, and there has to be a toggle to have a different version from what
+// shows on the card of what's in the hero". This capture is the visual proof of both
+// things: for each source (Automatico, TMDB, Trakt) with "Destaque com outra
+// arte" off and on, the home with the highlight and the row of landscape
+// cards. Off, the focused card and the highlight are the SAME photo; on, the card
+// keeps the catalog's and the highlight changes.
 //
-// Os itens sao do Cinemeta como chegam de verdade (background = metahub pelo
-// id, e so) — exatamente o caso em que o ajuste antigo dava cinco vezes a
-// mesma url. Os ajustes entram pelo ajustes.txt da pasta temporaria, o mesmo
-// caminho que a TV le.
+// The items are from Cinemeta as they really arrive (background = metahub by
+// id, and that is it) — exactly the case where the old setting gave five times
+// the same url. The settings come in through the temporary folder's ajustes.txt, the same
+// path the TV reads.
 #include "app.h"
 #include "ajustes.h"
 #include "artehero.h"
@@ -133,13 +133,13 @@ int main(int argc, char **argv) {
   fil.ini = 0; fil.n = NT;
   cat_definir_tudo(itens, NT, &fil, 1);
   quadros(w, 60, NULL);
-  // FOCO NO PRIMEIRO CARD: com o foco na fileira, o fundo de tela cheia e o do
-  // card focado — card e destaque do MESMO titulo lado a lado, que e o que
-  // se quer comparar. O destaque do topo gira sozinho e nao serviria.
-  // Terceiro card (The Dark Knight): as tres fontes tem fotos DIFERENTES
-  // dele (metahub: o morcego em chamas; TMDB: Batman na frente do predio;
-  // Trakt: o Coringa). O primeiro (Shawshank) tem a mesma foto nas tres e nao
-  // provaria nada.
+  // FOCUS ON THE FIRST CARD: with the focus on the row, the full-screen background is that of the
+  // focused card — card and highlight of the SAME title side by side, which is what
+  // we want to compare. The top highlight rotates by itself and would not do.
+  // Third card (The Dark Knight): the three sources have DIFFERENT photos
+  // of it (metahub: the burning bat; TMDB: Batman in front of the building;
+  // Trakt: the Joker). The first (Shawshank) has the same photo in all three and
+  // would prove nothing.
   { static const SDL_Keycode TECLAS[] = { SDLK_DOWN, SDLK_RIGHT, SDLK_RIGHT };
     int k;
     for (k = 0; k < 3; k++) {
@@ -159,13 +159,13 @@ int main(int argc, char **argv) {
       snprintf(cam, sizeof cam, "%s/ajustes.txt", dir);
       a = fopen(cam, "w");
       assert(a);
-      // V_LIGA: 0 = Ligado, 1 = Desligado.
+      // V_LIGA: 0 = On, 1 = Off.
       fprintf(a, "heroFundoLocalV2 %d\nheroDifferentFromCard %d\ntrailerHero 1\n",
               FONTES[f], d ? 0 : 1);
       fclose(a);
       ajustes_dir(dir);
       printf("[shot] fonte=%s outra=%d\n", NOME[FONTES[f]], d);
-      // 12 s de quadros: metahub + /find do TMDB + busca do Trakt + decode.
+      // 12 s of frames: metahub + TMDB /find + Trakt search + decode.
       snprintf(bmp, sizeof bmp, "%s-%s-%s.bmp", saida, NOME[FONTES[f]],
                d ? "outra" : "mesma");
       quadros(w, 720, bmp);

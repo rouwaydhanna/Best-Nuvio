@@ -1,11 +1,11 @@
-// BANCADA DO DECODIFICADOR DE GIF NO MAC (tests/gifbanco.sh, #84).
+// BENCH OF THE GIF DECODER ON THE MAC (tests/gifbanco.sh, #84).
 //
-//   gifbanco <arquivo.gif> <largura do card> [quadros.rgba do ffmpeg]
+//   gifbanco <file.gif> <card width> [frames.rgba from ffmpeg]
 //
-// Mede o que o fio de decode gasta por quadro — na tela logica inteira e
-// reduzido ao card — contra o atraso que o proprio GIF pede. Com o terceiro
-// argumento (os quadros compostos pelo ffmpeg, `-f rawvideo -pix_fmt rgba`),
-// confere tambem pixel a pixel a primeira volta contra outro decodificador.
+// Measures what the decode thread spends per frame — on the whole logical screen and
+// reduced to the card — against the delay the GIF itself asks for. With the third
+// argument (the frames composed by ffmpeg, `-f rawvideo -pix_fmt rgba`),
+// it also checks the first loop pixel by pixel against another decoder.
 #include "../src/gif.h"
 #include <stdio.h>
 #include <stdlib.h>

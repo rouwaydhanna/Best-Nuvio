@@ -1,18 +1,18 @@
 #!/bin/bash
-# Roda todos os testes leves de tests/, pulando os que nao servem de porteiro:
-#   *_shot / cinematic / director  -> precisam de arte e de GL, nao de logica
-#   webp-tizen                     -> sobe um servidor e NUNCA sai (trava tudo)
-#   tizen-clock                    -> depende do relogio do alvo
-#   salvospainel_perf              -> medida por quadro para comparar arvores;
-#                                     nao passa nem falha (a trava e salvospainel.sh)
-# A EXCECAO DA home.sh SAIU. Ela falhava de proposito em nFileiras == 17 com
-# limite 16 — dezesseis catalogos MAIS uma colecao — esperando a decisao sobre
-# se colecao e fileira fixa gastam o orcamento do limite. A decisao foi que nao
-# gastam (o limite conta o que pede rede; ver o corte em home.c), e com isso o
-# teste passa sozinho. Se ele voltar a falhar, e regressao de verdade.
-# ".." porque este script mora em tools/, e a suite e relativa a RAIZ do
-# repositorio. Ele nasceu na raiz e o `cd` de la ficou para tras na mudanca:
-# o sintoma era `tests/*.sh: No such file or directory`.
+# Runs all the light tests in tests/, skipping those that don't work as a gatekeeper:
+#   *_shot / cinematic / director  -> need art and GL, not logic
+#   webp-tizen                     -> starts a server and NEVER exits (hangs everything)
+#   tizen-clock                    -> depends on the target's clock
+#   salvospainel_perf              -> a per-frame measurement to compare trees;
+#                                     neither passes nor fails (the gate is salvospainel.sh)
+# THE EXCEPTION FOR home.sh IS GONE. It failed on purpose at nFileiras == 17 with
+# a limit of 16 — sixteen catalogs PLUS a collection — waiting for the decision on
+# whether a collection and fixed rows spend the limit's budget. The decision was that they don't
+# (the limit counts what requests network; see the cut in home.c), and with that the
+# test passes on its own. If it fails again, it is a real regression.
+# ".." because this script lives in tools/, and the suite is relative to the repository
+# ROOT. It was born at the root and the `cd` from there was left behind in the move:
+# the symptom was `tests/*.sh: No such file or directory`.
 cd "$(dirname "$0")/.."
 falhou=0
 for f in tests/*.sh; do

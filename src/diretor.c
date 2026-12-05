@@ -100,31 +100,32 @@ static void *buscar(void *arg) {
       char cam[128] = "", pessoa[96] = "", departamento[64] = "";
       js_texto(r, fr, "name", pessoa, sizeof pessoa);
       js_texto(r, fr, "known_for_department", departamento, sizeof departamento);
-      // O resultado precisa casar com o nome pedido. Se o TMDB explicita
-      // outra área, rejeitamos o homônimo em vez de roubar o retrato de um
-      // ator com o mesmo nome. Departamento vazio ainda será confirmado pelo
-      // endpoint da pessoa.
+      // The result has to match the requested name. If TMDB states
+      // another department, we reject the namesake instead of stealing the
+      // portrait of an actor with the same name. An empty department will
+      // still be confirmed by the person's endpoint.
       if (mesmoNome(pessoa, f->nome) &&
           (!departamento[0] || eDirecao(departamento))) {
         id = (long)js_num(r, fr, "id", 0.0);
         if (js_texto(r, fr, "profile_path", cam, sizeof cam) && cam[0] == '/')
-          // w500 e nao original, e a razao anterior estava ERRADA.
+          // w500 and not original, and the previous reason was WRONG.
           //
-          // O comentario que estava aqui dizia que "o cache limita o decode ao
-          // tamanho real de desenho, entao nao pesa a tela inteira". O cache
-          // limita a TEXTURA FINAL (NV_TEX_LARG_MAX 640, ou 1920 no hero); o
-          // DECODE acontece sempre em tamanho cheio, e so depois a imagem e
-          // reduzida. Um retrato `original` do TMDB tem por volta de 2000x3000,
-          // o que da 24 MB em ABGR8888 numa alocacao unica.
+          // The comment that was here said that "the cache limits the decode to
+          // the real drawing size, so it doesn't weigh the whole screen". The
+          // cache limits the FINAL TEXTURE (NV_TEX_LARG_MAX 640, or 1920 on the
+          // hero); the DECODE always happens at full size, and only then is the
+          // image reduced. An `original` portrait from TMDB is around 2000x3000,
+          // which makes 24 MB in ABGR8888 in a single allocation.
           //
-          // MEDIDO NA TV: com o heap FIXO em 256 MiB (o aparelho aceita
-          // reservar mas recusa crescer), depois de ~90 s de navegacao o app
-          // abortou pedindo 31,5 MiB contiguos — exatamente uma imagem dessas.
-          // malloc marcava 100 MiB e havia 59,5 MiB livres no heap, ou seja,
-          // sobrava espaco mas nao CONTIGUO.
+          // MEASURED ON THE TV: with the heap FIXED at 256 MiB (the device
+          // accepts reserving but refuses to grow), after ~90 s of navigation the
+          // app aborted asking for 31.5 MiB contiguous — exactly one such image.
+          // malloc showed 100 MiB and there were 59.5 MiB free in the heap, i.e.
+          // there was space left but not CONTIGUOUS.
           //
-          // Pedir menor resolve na origem: nao gasta rede, nao gasta decode e
-          // nao depende de o heap ter um bloco grande inteiro.
+          // Asking for smaller solves it at the source: it spends no network,
+          // spends no decode and doesn't depend on the heap having a whole large
+          // block.
           snprintf(foto, sizeof foto, "https://image.tmdb.org/t/p/w500%s", cam);
           { const char *k = js_array(r, fr, "known_for"); size_t z = 0; int n = 0;
           while (k && n < 4) {
@@ -133,11 +134,11 @@ static void *buscar(void *arg) {
             if (!hero[0]) {
               char camHero[128] = "";
               if (js_texto(k, fk, "backdrop_path", camHero, sizeof camHero) && camHero[0] == '/')
-                // w1280 e nao original: o teto do hero e 1920
-                // (NV_TEX_HERO_LARG_MAX) e um backdrop `original` do TMDB e
-                // 3840x2160, que decodifica em 33 MB. w1280 custa 3,7 MB — nove
-                // vezes menos — para uma diferenca que a distancia de sofa nao
-                // paga. Ver a nota acima sobre decode x textura final.
+                // w1280 and not original: the hero's cap is 1920
+                // (NV_TEX_HERO_LARG_MAX) and an `original` backdrop from TMDB is
+                // 3840x2160, which decodes to 33 MB. w1280 costs 3.7 MB — nine
+                // times less — for a difference that couch distance doesn't pay
+                // for. See the note above about decode x final texture.
                 snprintf(hero, sizeof hero, "https://image.tmdb.org/t/p/w1280%s", camHero);
             }
             if (t[0]) {
@@ -169,7 +170,7 @@ static void *buscar(void *arg) {
     }
     free(corpo);
   }
-  // Quebras de paragrafo viram espaco: no hero cabem tres linhas.
+  // Paragraph breaks become a space: the hero fits three lines.
   for (char *p = bio; *p; p++) if (*p == '\n' || *p == '\r') *p = ' ';
   pthread_mutex_lock(&trava);
   f->tmdb = id;
@@ -192,8 +193,8 @@ static void *buscar(void *arg) {
   fflush(stdout);
   return NULL;
 falha:
-  // Nao publica foto parcial antes da identidade ser confirmada. A proxima
-  // chamada pode tentar novamente com backoff, sem bloquear o fio de desenho.
+  // Doesn't publish a partial photo before the identity is confirmed. The next
+  // call may try again with backoff, without blocking the draw thread.
   falhou(f);
   return NULL;
 }
@@ -218,8 +219,8 @@ void diretor_pedir(const char *nome) {
   pthread_t t; pthread_attr_t at;
   pthread_attr_init(&at); pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
   if (pthread_create(&t, &at, buscar, f) != 0) {
-    // Mesmo a falha local de criar a thread precisa entrar no mesmo backoff
-    // das falhas de rede; caso contrario cada frame tentaria criar outra.
+    // Even the local failure to create the thread has to enter the same backoff
+    // as network failures; otherwise every frame would try to create another.
     falhou(f);
   }
   pthread_attr_destroy(&at);
@@ -238,8 +239,8 @@ const char *diretor_foto(const char *nome) {
   static char fotoRetorno[200];
   pthread_mutex_lock(&trava);
   const Ficha *f = nome ? achar(nome) : NULL;
-  // A imagem so e publicada junto da identidade confirmada; uma resposta
-  // parcial nunca pode vestir o detalhe com a foto de um homonimo.
+  // The image is only published together with the confirmed identity; a
+  // partial response can never dress the detail with a namesake's photo.
   if (f && f->foto[0] && f->estado == 2)
     snprintf(fotoRetorno, sizeof fotoRetorno, "%s", f->foto);
   else

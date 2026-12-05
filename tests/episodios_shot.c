@@ -1,9 +1,11 @@
-// CAPTURA DA FOLHA DE EPISODIOS E DO MENU DE VISTO, sem interacao e sem rede.
+// CAPTURE OF THE EPISODES SHEET AND THE WATCHED MENU, with no interaction and
+// no network.
 //
-// Mesmo motivo de tests/ajustes_shot.c: interface de TV julgada so por codigo
-// sai ilegivel a 3 m. E esta tela em especial nao da para alcancar na TV por
-// tecla injetada — ela abre pelo botao de episodios DO PLAYER, e chegar la
-// exige reproduzir algo. Uma captura headless e repetivel e nao gasta fonte.
+// Same reason as tests/ajustes_shot.c: a TV interface judged by code alone
+// comes out unreadable at 3 m. And this screen in particular can't be reached
+// on the TV by an injected key — it opens through the PLAYER's episodes button,
+// and getting there requires playing something. A headless capture is
+// repeatable and doesn't spend a source.
 #include "episodios.h"
 #include "catalogo.h"
 #include "vistoep.h"
@@ -66,7 +68,8 @@ int main(int argc, char **argv) {
   CatEp eps[10];
   int i;
 
-  // Mesmo accent Ocean da captura social; o tema e ajustavel pelo ambiente.
+  // Same Ocean accent as the social capture; the theme is adjustable via the
+// environment.
   { const char *dir = getenv("NUVIO_DADOS");
     if (dir && *dir) {
       const char *temaEnv = getenv("NUVIO_SHOT_THEME");
@@ -116,8 +119,8 @@ int main(int argc, char **argv) {
   }
   cat_definir_episodios(0, eps, 8);
 
-  // Quatro vistos, o quinto explicitamente NAO visto, o resto desconhecido —
-  // os tres estados que a linha sabe desenhar.
+  // Four watched, the fifth explicitly NOT watched, the rest unknown — the three
+  // states the row knows how to draw.
   for (i = 1; i <= 4; i++) vistoep_definir("tt14688458", 1, i, 1);
   vistoep_definir("tt14688458", 1, 5, 0);
 
@@ -125,8 +128,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-lista.bmp", saida);
   captura(nome, w);
 
-  // Desce para um episodio VISTO e segura OK: o menu tem de abrir oferecendo
-  // DESMARCAR, porque e o gesto que faz sentido sobre o que ja esta visto.
+  // Goes down to a WATCHED episode and holds OK: the menu has to open offering
+  // UNMARK, because it's the gesture that makes sense on what is already
+  // watched.
   tecla(SDLK_DOWN, SDL_KEYDOWN, 0);
   tecla(SDLK_RETURN, SDL_KEYDOWN, 0);
   SDL_Delay(800);                      // maior que NV_HOLD_MS
@@ -138,9 +142,9 @@ int main(int argc, char **argv) {
   snprintf(nome, sizeof nome, "%s-menu-ate.bmp", saida);
   captura(nome, w);
 
-  // UM OK SO APLICA (#70: eram dois, porque o OK que abriu o menu ja tinha
-  // sido solto e mesmo assim era "consumido"). Depois de aplicar o menu fica
-  // na tela com o check e a contagem, e fecha sozinho.
+  // ONE OK ONLY APPLIES (#70: there were two, because the OK that opened the menu
+  // had already been released and was still "consumed"). After applying, the
+  // menu stays on screen with the check and the count, and closes on its own.
   tecla(SDLK_RETURN, SDL_KEYDOWN, 0);
   tecla(SDLK_RETURN, SDL_KEYUP, 0);
   if (!episodios_menu_aberto_qualquer()) { puts("FALHOU: um OK nao aplicou (menu fechou sem confirmar?)"); return 1; }
@@ -150,7 +154,7 @@ int main(int argc, char **argv) {
     if (estado != 0) { printf("FALHOU: T1E2 deveria estar desmarcado (ate aqui), estado=%d\n", estado); return 1; } }
   SDL_Delay(1000);
   snprintf(nome, sizeof nome, "%s-menu-fechado.bmp", saida);
-  captura(nome, w);   // a confirmacao expirou: o desenho fecha o menu
+  captura(nome, w);   // the confirmation expired: the drawing closes the menu
   if (episodios_menu_aberto_qualquer()) { puts("FALHOU: a confirmacao nao fechou sozinha"); return 1; }
 
   tex_encerrar(); txt_encerrar(); gfx_encerrar();
