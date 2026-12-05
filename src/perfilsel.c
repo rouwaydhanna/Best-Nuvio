@@ -1062,7 +1062,7 @@ void perfilsel_desenhar(Uint32 agora) {
   }
 
   { const char *s = foco == m && temAdicionar(m)
-      ? "Adicione perfis no Better Nuvio"
+      ? "Adicione perfis no Best Nuvio"
       : (modoGerenciar ? "Selecione um perfil para gerenciar." :
                          "Selecione um perfil para continuar.");
     TxtLinha l = txt_linha(TXT_COND_CALLOUT, s, 142, 135, 133, 255);

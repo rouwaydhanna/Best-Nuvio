@@ -1002,15 +1002,22 @@ static void *rodar(void *u) {
   // are born pending without anyone having marked anything.
   if (syncprog_empurrar() >= 0) sujoProgresso = 0;
 
+  // Picked here rather than through i18n(): this runs off the UI thread, and
+  // the counts make the final string impossible to match as a table key.
   snprintf(resumo, sizeof resumo,
-           "%d addons · %d progressos · %d vistos · %d na lista · %d coleções%s",
+           ajustes_idioma_ingles()
+             ? "%d addons · %d in progress · %d watched · %d in list · %d collections%s"
+             : "%d addons · %d progressos · %d vistos · %d na lista · %d coleções%s",
            nAddonsRem, syncprog_puxadas(), cVistos < 0 ? 0 : cVistos,
            cBiblio < 0 ? 0 : cBiblio, cColecoes < 0 ? 0 : cColecoes,
            temTraktRem ? " · Trakt" : "");
   if (falhaAddons || falhaPlugins) {
-    snprintf(resumo, sizeof resumo, "falha ao atualizar %s; nova tentativa em breve",
-             falhaAddons && falhaPlugins ? "addons e plugins" :
-             falhaAddons ? "addons" : "plugins");
+    // Whole sentences, not a "%s" format: this runs off the UI thread, so the
+    // text is translated when drawn, and only a complete string matches a key.
+    snprintf(resumo, sizeof resumo, "%s",
+             falhaAddons && falhaPlugins ? "falha ao atualizar addons e plugins; nova tentativa em breve" :
+             falhaAddons ? "falha ao atualizar addons; nova tentativa em breve" :
+                           "falha ao atualizar plugins; nova tentativa em breve");
     estado = SYNC_FALHOU;
   } else estado = SYNC_PRONTO;
   fioPronto = 1;

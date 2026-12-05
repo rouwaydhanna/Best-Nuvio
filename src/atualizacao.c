@@ -585,7 +585,7 @@ void atualizacao_desenhar(Uint32 agora) {
                            150, 154, 165, 255);
     txt_desenhar_alpha(t, x, y, a * 0.92f); }
   y += 30.0f;
-  snprintf(buf, sizeof buf, i18n("Better Nuvio %s"), tagNova);
+  snprintf(buf, sizeof buf, i18n("Best Nuvio %s"), tagNova);
   { TxtLinha t = txt_linha(TXT_TITULO1, buf, 246, 247, 252, 255);
     txt_desenhar_alpha(t, x, y, a); y += t.h + 6.0f; }
   // THE VARIANT ON THE CARD. Without this the person reads "You are on 1.1.2" and

@@ -10,6 +10,7 @@
 #include "qr.h"
 #include "sync.h"
 #include "text.h"
+#include "idioma.h"
 #include "fileiras.h"
 #include "catordem.h"
 #include "colecoes.h"
@@ -397,7 +398,7 @@ static void reordDesenhar(void) {
   { GfxRect limite = { 1445, 183, 379, 68 };
     gfx_cor(limite, 0.22f, 0.15f, 0.15f, 0.15f, 1);
     if (reordFoco == 0) gfx_anel(limite, 0.22f, 2.5f, ar, ag, ab, 1);
-    snprintf(texto, sizeof texto, "‹  Limite da Home: %d  ›", fil_limite());
+    snprintf(texto, sizeof texto, i18n("‹  Limite da Home: %d  ›"), fil_limite());
     { TxtLinha t = txt_linha(TXT_CAPTION, texto, 224,224,224,255);
       txt_desenhar(t, limite.x + (limite.w - t.w) * 0.5f, limite.y + 16); }
   }
@@ -467,7 +468,7 @@ void addonsui_desenhar(Uint32 agora) {
   centro(TXT_BODY, modoPlugins ? "Repositórios de fontes vinculados à sua conta." :
          "Gerencie addons pelo celular e organize a Home nesta TV.", 182,
          modoPlugins?207:284);
-  if (modoPlugins) snprintf(contagem, sizeof contagem, "%d repositórios · %d ativos",
+  if (modoPlugins) snprintf(contagem, sizeof contagem, i18n("%d repositórios · %d ativos"),
                              plugins_n(),plugins_ativos());
   else snprintf(contagem, sizeof contagem, "%d addons vinculados", addons_n());
   centro(TXT_CAPTION, contagem, 144, modoPlugins?248:354);
@@ -494,7 +495,7 @@ void addonsui_desenhar(Uint32 agora) {
     opcaoPlugin(3,684,sync_estado()==SYNC_RODANDO?"Atualizando…":"Atualizar plugins",
       "Buscar mudanças da conta","›");
     { char secao[80];
-      snprintf(secao,sizeof secao,"Repositórios (%d)",n);
+      snprintf(secao,sizeof secao,i18n("Repositórios (%d)"),n);
       centro(TXT_BODY,secao,224,795); }
     for(i=0;i<mostrados;i++) {
       float y=835.0f+i*86.0f;
@@ -514,10 +515,10 @@ void addonsui_desenhar(Uint32 agora) {
                         p->ativo?234:144,p->ativo?234:144,255,700);
       txt_desenhar(t,r.x+28,y+9);
       snprintf(detalhe,sizeof detalhe,"%s · %s",
-               !strcmp(p->tipo,"EXTERNAL_DEX")?"Código Android não compatível":
+               i18n(!strcmp(p->tipo,"EXTERNAL_DEX")?"Código Android não compatível":
                local?"Ativo nesta TV · → remover":
                !p->ativo?"Desativado · OK para ativar":
-               strcmp(p->tipo,"NUVIO_JS")?"Tipo não identificado · OK para ativar":"Ativo pela conta",
+               strcmp(p->tipo,"NUVIO_JS")?"Tipo não identificado · OK para ativar":"Ativo pela conta"),
                p->url);
       u=txt_linha_corta(TXT_CAPTION,detalhe,135,135,135,255,800);
       txt_desenhar(u,r.x+28,y+47);

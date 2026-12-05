@@ -61,7 +61,7 @@ static void listarLegendas(const AVFormatContext *fmt) {
     snprintf(faixas[n].idioma, sizeof faixas[n].idioma, "%s",
              lang && lang->value ? lang->value : "und");
     snprintf(faixas[n].rotulo, sizeof faixas[n].rotulo,
-             "Legenda %d · %.8s", n + 1, faixas[n].idioma);
+             "Subtitle %d · %.8s", n + 1, faixas[n].idioma);
     faixas[n].numero = (int)i;
     faixas[n].ordinalMkv = -1;
     streams[n++] = (int)i;

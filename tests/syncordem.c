@@ -239,6 +239,7 @@ int  addons_exportar(AddonRemoto *s, int m) {
 void agenda_esquecer(void) {}
 void lembrete_esquecer_todos(void) {}
 int  ajustes_aplicar_blob(const char *j) { (void)j; return 0; }
+int  ajustes_idioma_ingles(void) { return 1; }
 void ajustes_definir_ocultar_nao_lancados(int l) { (void)l; }
 int  ajustes_mesclar_blob(const char *b, char **s) { (void)b; *s = NULL; return 0; }
 void buscasrec_esquecer(void) {}

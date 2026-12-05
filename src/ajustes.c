@@ -1993,7 +1993,7 @@ static const char *textoLeitura(int op) {
       return "Chave inválida";
     if (!seekr_chave_configurada()) return "Configurar chave";
     if (seekr_chave_pessoal_configurada()) return "Chave pessoal · limite Seekr";
-    snprintf(buf, sizeof buf, "Chave do app · %d/40 hoje", seekr_usadas_hoje());
+    snprintf(buf, sizeof buf, i18n("Chave do app · %d/40 hoje"), seekr_usadas_hoje());
     return buf;
   }
   if (op == AJ_LEG_FAVORITOS) {

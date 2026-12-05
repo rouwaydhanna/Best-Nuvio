@@ -247,6 +247,8 @@ def contexto(txt, i):
 # "I don't know what this is": without this list the tool can't become a test, and without
 # becoming a test it doesn't prevent the next regression.
 IGNORAR = {
+    "plugins-opcoes-%.72s-p%d.txt",  # file name (plugins.c)
+    "abrir fonte",                  # operation name passed to the error log (video_mac.c)
     "-perfil",                      # sufixo de nome de arquivo (ajustes.c)
     "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h",
     "perfil.txt",                   # #include e nome de arquivo

@@ -128,7 +128,7 @@ void login_desenhar(Uint32 agora) {
                                  250, 250, 252, 255, 730.0f);
     txt_desenhar(t, LG_MARCA_X, 580.0f); }
   { TxtLinha t = txt_linha_corta(TXT_BODY,
-                                 "Use o celular para entrar no Better Nuvio.",
+                                 "Use o celular para entrar no Best Nuvio.",
                                  170, 173, 182, 255, 710.0f);
     txt_desenhar(t, LG_MARCA_X, 670.0f); }
 
