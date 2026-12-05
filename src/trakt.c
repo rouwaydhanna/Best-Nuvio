@@ -843,7 +843,11 @@ int trakt_continuar(CatItem *saida, int max) {
       int serie = ep && ep < f;
       char imdb[24] = "";
       memset(d, 0, sizeof *d);
-      d->progresso = (int)js_num(p, f, "progress", 0.0);
+      // Trakt sends a float percentage. Truncating 0.6 to 0 made a just-started
+      // episode look unstarted: it vanished from the row and still blocked the
+      // show's "up next". Anything above zero counts as at least 1%.
+      { double pr = js_num(p, f, "progress", 0.0);
+        d->progresso = pr <= 0.0 ? 0 : pr < 1.0 ? 1 : (int)(pr + 0.5); }
       // WHEN it was paused. It is the only datum in this response that allows comparing
       // a Trakt item with one from the Nuvio account's progress: without it the
       // "Continuar assistindo" row had to guess the order between the two sources.

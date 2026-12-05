@@ -6,7 +6,12 @@ int cw_estado_visivel(const CwEstado *e) {
   if(e->seguinte)return e->progresso.episodio>0;
   double f=prog_fracao(&e->progresso),end=e->fonte==CW_SIMKL?.80:.90;
   if(e->progresso.durSeg>0 && e->progresso.durSeg<60)return 0;
-  return f>=.02 && f<end;
+  /* A provider's paused record is in progress as soon as it has any progress
+   * (the official app's isInProgress: position > 0 or percent > 0); Trakt
+   * keeps records under 2% and they hide the show's "up next". Local progress
+   * keeps the 2% floor against accidental starts, unless a minute was watched. */
+  if(e->fonte!=CW_CONTA)return f>0 && f<end;
+  return (f>=.02 || e->progresso.posSeg>=60) && f<end;
 }
 int cw_selecionar(const CwEstado *v,int n,int *out,int max) {
   int *latest=calloc(n?n:1,sizeof *latest),count=0,k=0;

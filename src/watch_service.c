@@ -206,6 +206,25 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
       if(state->seguinte)cwo_marcar_estreia(r->contentId,cwo_estreia(it->imdb));
     }
   }
+  /* WHAT THIS TV JUST PLAYED, over the provider's snapshot. The player saves
+   * local progress at once, while the Trakt pause/stop goes out on its own
+   * thread and Trakt can take a moment to list it; the official app applies
+   * local progress optimistically for the same reason. Only for titles the
+   * provider already has in the row, and only when the local record is newer,
+   * so old progress from the Nuvio account never mixes in. A finished local
+   * episode becomes a seed and moves the card on to the next episode. */
+  if(source==AJ_CWF_TRAKT || source==AJ_CWF_SIMKL) {
+    int np=n,nr=prog_ler_perfil(profile,records,PROG_MAX);
+    for(int i=0;i<nr && n<PROG_MAX+128;i++) {
+      const ProgRegistro *r=&records[i];int newer=0;
+      for(int j=0;j<np;j++) {
+        const ProgRegistro *q=&states[j].progresso;
+        if(!strcmp(q->contentId,r->contentId) && !strcmp(q->tipo,r->tipo)){newer=r->lastWatchedMs>q->lastWatchedMs;if(!newer)break;}
+      }
+      if(newer){states[n].progresso=*r;states[n++].fonte=CW_CONTA;}
+    }
+    if(n>np)printf("[watch service] %d local record(s) newer than the provider\n",n-np);
+  }
   int *selected=calloc(n?n:1,sizeof *selected);
   if(!selected){free(records);free(states);free(provider);return 0;}
   int nc=cw_selecionar(states,n,selected,n),k=0;
