@@ -603,7 +603,7 @@ int main(int argc, char **argv) {
       printf("syswm sub=%d display=%p surface=%p\n", sub, campos[0], sup);
       // Opcode 4 of wl_surface is set_opaque_region; NULL = "nothing is opaque".
       // No commit on purpose: the commit comes from the next SwapWindow.
-      if (marshal && sup) { marshal(sup, 4, NULL); printf("superficie nao-opaca\n"); }
+      if (marshal && sup && sub == 6 /* SDL_SYSWM_WAYLAND */) { marshal(sup, 4, NULL); printf("superficie nao-opaca\n"); }
       else printf("sem wayland: video nao vai aparecer\n");
     }
   }
