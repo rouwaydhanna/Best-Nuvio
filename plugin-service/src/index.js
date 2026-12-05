@@ -8,13 +8,13 @@ const http = require("http");
 const path = require("path");
 const vm = require("vm");
 const ROOT = path.join(__dirname, "..");
-const PORT = 2732;
-const FETCH_PORT = 2733;
+const PORT = 2742;
+const FETCH_PORT = 2743;
 const MAX_BODY = 1024 * 1024;
 // A fonte nativa aguarda no maximo 70 s. Um provedor travado nao pode manter
 // os addons normais escondidos atras de uma busca de plugins de dois minutos.
 const FETCH_TIMEOUT = 15000;
-const serviceId = "com.betternuvio.app.plugin";
+const serviceId = "com.bestnuvio.app.plugin";
 const fetchServer = require("../runtime/plugin-http.cjs").createPluginHttpServer({port: FETCH_PORT});
 let service;
 try { service = new (require("webos-service"))(serviceId); }

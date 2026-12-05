@@ -1,8 +1,8 @@
 {
-  "id": "com.betternuvio.app.plugin",
-  "description": "Executor local de plugins JavaScript do Better Nuvio",
+  "id": "com.bestnuvio.app.plugin",
+  "description": "Executor local de plugins JavaScript do Best Nuvio",
   "services": [{
-    "name": "com.betternuvio.app.plugin",
+    "name": "com.bestnuvio.app.plugin",
     "commands": [{"name":"ping","public":true}]
   }]
 }

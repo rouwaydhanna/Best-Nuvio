@@ -35,7 +35,15 @@
 #define NV_VERSAO "dev"
 #endif
 
-#define AT_URL   "https://betternuvio.vercel.app/releases/latest.json"
+// Best Nuvio: the feed upstream uses (betternuvio.vercel.app/releases/latest.json)
+// announces and installs Better Nuvio builds, not this fork's. The update check
+// stays OFF until this fork has its own feed; build with
+// -DNV_ATUALIZACAO_URL='"https://.../latest.json"' to turn it back on.
+#ifdef NV_ATUALIZACAO_URL
+#define AT_URL   NV_ATUALIZACAO_URL
+#else
+#define AT_URL   ""
+#endif
 #define AT_ARQ   "atualizacao-vista.txt"
 #define AT_PAGINA "https://betternuvio.vercel.app/apps.json"
 #define AT_APPID  NV_APP_ID
@@ -457,6 +465,7 @@ void atualizacao_verificar(void) {
   if (disparado) return;
   disparado = 1;
   if (!mtx) mtx = SDL_CreateMutex();
+  if (!AT_URL[0]) return;  // no feed of our own yet: never check upstream
   fio = SDL_CreateThread(fioConsulta, "nv-atualizacao", NULL);
   if (fio) SDL_DetachThread(fio);
 }

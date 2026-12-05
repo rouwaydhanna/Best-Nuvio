@@ -44,13 +44,13 @@ echo "Abrindo Better Nuvio (dados: $NUVIO_DADOS)"
 # Subir o mesmo executor local antes do app permite testar plugins na build PC.
 PLUGIN_PID=""
 if command -v node >/dev/null 2>&1 &&
-   ! curl --silent --fail --max-time 1 http://127.0.0.1:2732/health >/dev/null 2>&1; then
+   ! curl --silent --fail --max-time 1 http://127.0.0.1:2742/health >/dev/null 2>&1; then
   mkdir -p "$NUVIO_DADOS"
   (umask 077; NUVIO_PLUGIN_STANDALONE=1 node plugin-service/src/index.js \
     >"$NUVIO_DADOS/plugin-service.log" 2>&1) &
   PLUGIN_PID=$!
   for tentativa in 1 2 3 4 5 6 7 8 9 10; do
-    if curl --silent --fail --max-time 1 http://127.0.0.1:2732/health >/dev/null 2>&1; then
+    if curl --silent --fail --max-time 1 http://127.0.0.1:2742/health >/dev/null 2>&1; then
       break
     fi
     sleep 0.1

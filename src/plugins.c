@@ -219,7 +219,7 @@ void plugins_esquecer(void) {
   globalAtivo=1; agruparRepos=0; recombinar();
   pthread_mutex_unlock(&trava);
 #ifndef __EMSCRIPTEN__
-  { char *r=rede_postar("http://127.0.0.1:2732/clear",1,NULL,"{}"); free(r); }
+  { char *r=rede_postar("http://127.0.0.1:2742/clear",1,NULL,"{}"); free(r); }
 #endif
 }
 int plugins_n(void) { int n; pthread_mutex_lock(&trava); n=quantidade; pthread_mutex_unlock(&trava); return n; }
@@ -295,15 +295,15 @@ int plugins_consultar(const char *imdb, const char *tipo, Stream **saida) {
   if (idx>=0) { const CatItem *item=cat_item(idx); if(item) tmdb=item->tmdb; }
   // A busca de origem ja roda num fio; o ping apenas acorda o servico local.
   if (!iniciou) {
-    char *health=rede_baixar("http://127.0.0.1:2732/health",1);
+    char *health=rede_baixar("http://127.0.0.1:2742/health",1);
     iniciou=health && !strcmp(health,"ok"); free(health);
     if (!iniciou) {
       // O app empacotado roda sem root. Na TV, /usr/bin/luna-send e executavel
       // apenas por root; o barramento publico usa luna-send-pub. O comando
       // privado falhava em silencio e o executor nunca iniciava.
-      int tentativa, ping=system("/usr/bin/luna-send-pub -n 1 -f luna://com.betternuvio.app.plugin/ping '{}' >/dev/null 2>&1");
+      int tentativa, ping=system("/usr/bin/luna-send-pub -n 1 -f luna://com.bestnuvio.app.plugin/ping '{}' >/dev/null 2>&1");
       for(tentativa=0;tentativa<3 && !iniciou;tentativa++) {
-        health=rede_baixar("http://127.0.0.1:2732/health",2);
+        health=rede_baixar("http://127.0.0.1:2742/health",2);
         iniciou=health && !strcmp(health,"ok"); free(health);
       }
       if (!iniciou) {
@@ -338,7 +338,7 @@ int plugins_consultar(const char *imdb, const char *tipo, Stream **saida) {
   }
   jsw_arr_fim(&w); jsw_obj_fim(&w);
   resposta=jsw_texto_final(&w) ?
-    rede_postar("http://127.0.0.1:2732/streams",70,
+    rede_postar("http://127.0.0.1:2742/streams",70,
       (const char *const[]){"Content-Type: application/json",NULL},jsw_texto_final(&w)) : NULL;
   jsw_livre(&w);
   if (!resposta) { printf("[plugins] consulta sem resposta do executor\n"); fflush(stdout); iniciou=0; ultimoFracasso=time(NULL); return 0; }
