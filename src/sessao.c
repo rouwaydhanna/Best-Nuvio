@@ -152,7 +152,7 @@ static int sessaoAnonima(void) {
   resp = nuvem_post("/auth/v1/token?grant_type=anonymous", "{}", NULL, &st);
   if (resp && st >= 200 && st < 300 && guardarTokens(resp, 1)) { free(resp); return 1; }
   if (resp) {
-    snprintf(erro, sizeof erro, "sessao anonima recusada (HTTP %d)", st);
+    snprintf(erro, sizeof erro, i18n("sessao anonima recusada (HTTP %d)"), st);
     free(resp);
   } else {
     snprintf(erro, sizeof erro, "sem rede ao abrir sessao");
@@ -307,7 +307,7 @@ static void *fioPedir(void *u) {
     char msg[160];
     msg[0] = 0;
     if (resp) js_texto(resp, resp + strlen(resp), "message", msg, sizeof msg);
-    if (msg[0]) snprintf(erro, sizeof erro, "o servidor recusou: %s", msg);
+    if (msg[0]) snprintf(erro, sizeof erro, i18n("o servidor recusou: %s"), msg);
     else        snprintf(erro, sizeof erro, i18n("nao consegui pedir o codigo (HTTP %d)"), st);
     estado = SES_ERRO;
   } else {

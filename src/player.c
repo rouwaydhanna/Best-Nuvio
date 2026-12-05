@@ -2611,7 +2611,7 @@ static void desenharStatsPlayer(void) {
   y += titulo.h + 14.0f;
   const char *rotulos[4] = { i18n("Player"), i18n("Resolução"),
                              i18n("Buffer à frente"), i18n("Áudio selecionado") };
-  const char *valores[4] = { "webOS nativo", valor, NULL,
+  const char *valores[4] = { i18n("webOS nativo"), valor, NULL,
                              audio ? audio->rotulo : "" };
   snprintf(valor, sizeof valor, "%d × %d", video_largura(), video_altura());
   char buffer[40];

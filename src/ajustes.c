@@ -3559,7 +3559,7 @@ static void desenhaVinculo(const char *servico, const char *codigo,
   gfx_cor(tela, 0.0f, 0.0f, 0.0f, 0.0f, 0.68f);
   gfx_cor(cartao, 0.045f, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
 
-  snprintf(t, sizeof t, i18n("Conectar %s"), servico);
+  snprintf(t, sizeof t, i18n("Conectar %s"), i18n(servico));
   l = txt_linha(TXT_TITULO2, t, 255, 255, 255, 255);
   txt_desenhar(l, cartao.x + (cartao.w - l.w) * 0.5f, y);
   y += 102.0f;

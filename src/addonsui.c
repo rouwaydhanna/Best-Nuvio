@@ -470,7 +470,7 @@ void addonsui_desenhar(Uint32 agora) {
          modoPlugins?207:284);
   if (modoPlugins) snprintf(contagem, sizeof contagem, i18n("%d repositórios · %d ativos"),
                              plugins_n(),plugins_ativos());
-  else snprintf(contagem, sizeof contagem, "%d addons vinculados", addons_n());
+  else snprintf(contagem, sizeof contagem, i18n("%d addons vinculados"), addons_n());
   centro(TXT_CAPTION, contagem, 144, modoPlugins?248:354);
   estado = sync_estado() == SYNC_RODANDO ? "Atualizando a conta…" :
            sync_estado() == SYNC_FALHOU ? "Não foi possível atualizar. Tente novamente." :

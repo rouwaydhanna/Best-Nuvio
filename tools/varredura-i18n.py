@@ -28,7 +28,15 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent
 # list on purpose: it measures AND draws, and wasn't going through i18n.
 DESENHO = ("txt_linha", "txt_linha_corta", "txt_linha_familia",
            "txt_linha_corta_familia", "txt_bloco", "txt_bloco_dir",
-           "txt_tracking")
+           "txt_tracking",
+           # Wrappers and table macros whose string arguments end up in the
+           # functions above. Without them, a label written as ACAO("...") in
+           # ajustes.c or centro(TXT_BODY, "...") in addonsui.c only counted
+           # when the Portuguese heuristic recognized it, and "Miniaturas na
+           # barra (Seekr)" reached the English settings screen that way.
+           "ACAO", "ESC", "LER", "SEC", "centro", "botao", "texto",
+           "opcaoPlugin", "desenhaVinculo", "teclado_abrir_com", "linhaPainel",
+           "reordAcaoDesenhar")
 
 # A C literal may come split ("abc" "def") and with escapes. Joins and decodes.
 LIT = re.compile(r'"((?:[^"\\]|\\.)*)"(?:\s*"((?:[^"\\]|\\.)*)")*')
@@ -247,6 +255,8 @@ def contexto(txt, i):
 # "I don't know what this is": without this list the tool can't become a test, and without
 # becoming a test it doesn't prevent the next regression.
 IGNORAR = {
+    # Proper names, the same in both languages, now that ESC()/SEC() count as drawing.
+    "Dolby Atmos", "Dolby Vision", "MDBList", "Plugins", "Simkl", "TMDB",
     "plugins-opcoes-%.72s-p%d.txt",  # file name (plugins.c)
     "abrir fonte",                  # operation name passed to the error log (video_mac.c)
     "-perfil",                      # sufixo de nome de arquivo (ajustes.c)
@@ -417,6 +427,8 @@ def varrer():
             s = decodificar(bruto)
             if not eh_frase(s):
                 continue
+            if re.fullmatch(r"aj_[a-z0-9-]+", s):
+                continue                      # settings icon name (SEC/botao)
             if ("gl_FragColor" in s or "uniform " in s or "varying " in s
                     or "void main()" in s):
                 continue                      # codigo de shader (gfx.c)
