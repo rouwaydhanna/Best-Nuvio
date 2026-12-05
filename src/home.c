@@ -478,11 +478,43 @@ static int heroSetCat, heroSetNFil;
 // quer dizer para quem esta no sofa.
 static unsigned heroSemente;
 
+// The Continue watching row on the home (its titles, most recent first), or
+// NULL when the home has none or it is empty.
+static const Fileira *heroFileiraCw(void) {
+  int i;
+  for (i = 0; i < nFileiras; i++)
+    if (fileiras[i].listaContinua == 1 && fileiras[i].total > 0) return &fileiras[i];
+  return NULL;
+}
+// Is catalog index `idx` one of the titles in Continue watching? Then the
+// highlight offers Resume instead of only opening the page.
+static int heroEhRetomada(int idx) {
+  const Fileira *cw = heroFileiraCw();
+  int k;
+  if (!cw || idx < 0) return 0;
+  for (k = 0; k < cw->total; k++) if (cwHome[k] == idx) return 1;
+  return 0;
+}
+
 static void heroMontarSet(void) {
   const char *fonte = fil_hero_fonte();
   int total = nAcervoHero();
   int i;
   heroSetN = 0;
+  // AUTOMATIC = WHAT YOU WERE WATCHING (Roro, 2026-12-05): the big highlight
+  // shows the most recent titles of Continue watching, with Resume, instead of
+  // the top of some catalog. Same source and order as the row itself, so it
+  // follows whatever Settings > Continue watching > Source says. An empty row
+  // (new profile, nothing watched) falls back to the catalog below.
+  if (!fonte[0]) {
+    const Fileira *cw = heroFileiraCw();
+    if (cw) {
+      int k;
+      for (k = 0; k < cw->total && heroSetN < HOME_HERO_LISTA; k++)
+        if (cwHome[k] >= 0 && cwHome[k] < cat_n()) heroSet[heroSetN++] = cwHome[k];
+      if (heroSetN) return;
+    }
+  }
   if (fonte[0] == '*' && !fonte[1]) {
     // Sorteio sem repeticao: embaralha os `total` indices por Fisher-Yates
     // parcial, usando so os HOME_HERO_LISTA primeiros passos.
@@ -522,9 +554,17 @@ static void heroMontarSet(void) {
 static void heroSetGarantir(void) {
   unsigned fr = fil_revisao();
   int cn = cat_n(), nf = nFileiras;
-  if (heroSetRev && fr == heroSetFilRev && cn == heroSetCat && nf == heroSetNFil)
+  // Continue watching can change order (something new was watched) without the
+  // catalog size or the rows changing: its first titles enter the signature.
+  const Fileira *cw = heroFileiraCw();
+  unsigned cs = 0;
+  if (cw) { int k; cs = (unsigned)cw->total;
+    for (k = 0; k < cw->total && k < HOME_HERO_LISTA; k++) cs = cs * 31u + (unsigned)cwHome[k]; }
+  static unsigned heroSetCw;
+  if (heroSetRev && fr == heroSetFilRev && cn == heroSetCat && nf == heroSetNFil &&
+      cs == heroSetCw)
     return;
-  heroSetFilRev = fr; heroSetCat = cn; heroSetNFil = nf; heroSetRev = 1;
+  heroSetFilRev = fr; heroSetCat = cn; heroSetNFil = nf; heroSetCw = cs; heroSetRev = 1;
   heroMontarSet();
 }
 
@@ -1472,6 +1512,7 @@ void home_evento(const SDL_Event *e) {
       if (focoHero) {
         okDesde = 0; okPressionando = 0; okLongDisparado = 0; okHold = 0.0f;
         if (dur >= NV_HOLD_MS) ctx_abrir(heroAtual);
+        else if (heroEhRetomada(heroAtual)) pedidoTocar = 1;   // the button says Resume
         else pedidoAbrir = 1;
         return;
       }
@@ -2907,11 +2948,21 @@ static void desenhaHero(Uint32 agora, float saida) {
       // OK ABRE A PAGINA DO TITULO — e o rotulo diz isso. "Reproduzir" seria a
       // promessa de comecar o filme, e quem aperta acaba numa pagina: o rotulo
       // tem de descrever o que a tecla FAZ, nao o que seria bonito escrever.
-      const char *rot = i18n("Ver título");
+      // A Continue watching title gets RESUME, with the play mark: here the
+      // button does start playback (same path as OK on the row's card).
+      int retoma = heroEhRetomada(heroIntencao());
+      char rotRet[64];
+      const CatItem *cr = retoma ? cat_item(heroIntencao()) : NULL;
+      if (cr && !strcmp(cr->tipo, "series") && cr->temporada > 0 && cr->episodio > 0)
+        snprintf(rotRet, sizeof rotRet, i18n("Retomar T%dE%d"), cr->temporada, cr->episodio);
+      else
+        snprintf(rotRet, sizeof rotRet, "%s", i18n("Retomar"));
+      const char *rot = retoma ? rotRet : i18n("Ver título");
       int tb = ajustes_tinta_foco();
       TxtLinha lb = txt_linha(TXT_COND_CALLOUT, rot, tb, tb, tb, 255);
       float bh = NV_HERO_BOTAO_H;
-      float bw = lb.w + 96.0f;
+      float ic = retoma ? 30.0f : 0.0f;
+      float bw = lb.w + 96.0f + (retoma ? ic + 12.0f : 0.0f);
       float by = base + NV_HOME_HERO_BOTAO_GAP;
       GfxRect bt = { x, by, bw, bh };
       // Brilho difuso por tras do botao (0,9x a altura de folga, alpha 0,35):
@@ -2926,6 +2977,12 @@ static void desenhaHero(Uint32 agora, float saida) {
       // O TRIANGULO DE REPRODUZIR NAO ENTRA AQUI. Ele e a marca universal de
       // "comeca agora" e este botao nao comeca nada; desenha-lo seria a mesma
       // mentira do rotulo, so que em forma.
+      if (retoma) {
+        float c = tb / 255.0f;
+        float gx = x + (bw - lb.w - ic - 12.0f) * 0.5f;
+        gfx_icone((GfxRect){ gx, by + (bh - ic) * 0.5f, ic, ic }, "plr_play_fill", c, c, c, aBotao);
+        txt_desenhar_alpha(lb, gx + ic + 12.0f, by + (bh - lb.h) * 0.5f, aBotao);
+      } else
       txt_desenhar_alpha(lb, x + (bw - lb.w) * 0.5f, by + (bh - lb.h) * 0.5f,
                          aBotao);
 

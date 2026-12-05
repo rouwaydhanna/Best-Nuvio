@@ -1766,6 +1766,7 @@
   { "Retomada disponível   %d%%", "Resume available   %d%%" },
   { "Retomada disponível   %d%%   Episódio T%dE%d", "Resume available   %d%%   Episode S%dE%d" },
   { "Retomar", "Resume" },
+  { "Retomar T%dE%d", "Resume S%dE%d" },
   { "Retomar agora", "Resume now" },
   { "Retratos", "Portraits" },
   { "Rever", "Rewatch" },
