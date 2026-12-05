@@ -23,6 +23,7 @@
 //      esta pausado. Pausado sem controles o usuario fica olhando um quadro
 //      congelado sem saber o que houve.
 #include "player.h"
+#include "sono.h"
 #include "dados.h"
 #include "progresso.h"
 #include "perfis.h"
@@ -1701,7 +1702,7 @@ static const float VEL_OPCOES[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 static int painelLadoN(void) {
   const CatItem *ci = cat_item(idx);
   if (painelLado == PNL_ELENCO) return ci ? ci->nElenco : 0;
-  if (painelLado == PNL_REPRODUCAO) return VEL_N + 1;   // speeds + technical info
+  if (painelLado == PNL_REPRODUCAO) return VEL_N + 2;   // speeds + sleep timer + technical info
   return 0;
 }
 static void eventoPainelLado(SDL_Keycode k) {
@@ -1712,6 +1713,7 @@ static void eventoPainelLado(SDL_Keycode k) {
   else if (k == SDLK_DOWN && painelFoco + 1 < n) painelFoco++;
   else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_REPRODUCAO) {
     if (painelFoco < VEL_N) video_velocidade(VEL_OPCOES[painelFoco]);
+    else if (painelFoco == VEL_N) sono_ciclar(SDL_GetTicks());
     else statsVisivel = !statsVisivel;
   }
 }
@@ -2071,6 +2073,12 @@ void player_atualizar(float dt, Uint32 agora) {
     toastAte = agora + 6000;
   }
   janelaPasso(agora);
+  // SLEEP TIMER (sono.c): consumed even with the player closed, so an old
+  // timer never pauses the next thing someone starts.
+  if (sono_venceu(agora) && aberto && comVideo) {
+    if (tocando) alternarTocando();
+    player_toast(i18n("Timer de sono: vídeo pausado"), 6000);
+  }
   if (!aberto) {
     return;
   }
@@ -2342,6 +2350,9 @@ static void desenhaPainelLado(float a) {
       if (i < VEL_N) {
         snprintf(rot, sizeof rot, i18n("Velocidade %.3gx"), VEL_OPCOES[i]);
         marcado = fabs(video_velocidade_atual() - VEL_OPCOES[i]) < 0.01;
+      } else if (i == VEL_N) {
+        snprintf(rot, sizeof rot, "%s", sono_rotulo(SDL_GetTicks()));
+        marcado = sono_ligado();
       } else {
         snprintf(rot, sizeof rot, "%s", i18n("Informações técnicas"));
         marcado = statsVisivel;

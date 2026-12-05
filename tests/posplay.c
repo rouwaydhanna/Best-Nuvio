@@ -7,6 +7,7 @@
 #include "posplay.h"
 #include "catalogo.h"
 #include "player.h"
+#include "sono.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -129,6 +130,37 @@ int main(void) {
   assert(!posplay_visivel());
   assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 4);
   puts("ok  a contagem final toca o proximo sozinha");
+
+  // 5b. STILL WATCHING? (sono.c). The countdown above was the first episode
+  //     started with no key pressed; two more and the fourth countdown asks
+  //     instead of playing. OK still plays it; a key press resets the count.
+  for (i = 0; i < SONO_AUTO_MAX - 1; i++) {
+    posplay_fechar();
+    aquecer(3600.0, 1);
+    posplay_atualizar(0.016f, 1000, 3597.0, 3600.0, 1, 0, 1);
+    posplay_atualizar(0.016f, 1000 + 3100, 3600.0, 3600.0, 1, 0, 1);
+    assert(posplay_pediu_episodio(&t, &e));
+  }
+  posplay_fechar();
+  aquecer(3600.0, 1);
+  posplay_atualizar(0.016f, 1000, 3597.0, 3600.0, 1, 0, 1);
+  posplay_atualizar(0.016f, 1000 + 3100, 3600.0, 3600.0, 1, 0, 1);
+  posplay_atualizar(0.016f, 1000 + 9000, 3600.0, 3600.0, 1, 0, 1);
+  assert(posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  sono_tecla();
+  assert(tecla(SDLK_RETURN) == 1);
+  assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 4);
+  puts("ok  depois de 3 episodios sem tecla pergunta se ainda assiste");
+
+  // 5c. SLEEP TIMER "End of episode": the countdown ends and nothing plays.
+  posplay_fechar();
+  { Uint32 z = 0; while (!sono_fim_episodio()) sono_ciclar(z); }
+  aquecer(3600.0, 1);
+  posplay_atualizar(0.016f, 1000, 3597.0, 3600.0, 1, 0, 1);
+  posplay_atualizar(0.016f, 1000 + 3100, 3600.0, 3600.0, 1, 0, 1);
+  assert(!posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  assert(!sono_ligado());
+  puts("ok  timer de sono no fim do episodio nao toca o proximo");
 
   // 6. OUTSIDE THE WINDOW arms no countdown.
   posplay_fechar();

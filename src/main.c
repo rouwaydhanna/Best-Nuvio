@@ -76,6 +76,7 @@ static void aoSinalTerminar(int sig) {
 #include <SDL2/SDL_syswm.h>
 #endif
 #include "layout.h"
+#include "sono.h"
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
 #endif
@@ -903,6 +904,7 @@ int main(int argc, char **argv) {
       // of requiring an instrumented build on purpose. Each scancode comes out
       // ONCE per session: a TV remote repeats the key by itself and a log
       // per event would drown out the rest.
+      if (e.type == SDL_KEYDOWN) sono_tecla();   // "Still watching?" counts from here
       if (e.type == SDL_KEYDOWN) {
         static unsigned char visto[512];
         SDL_Scancode sc = e.key.keysym.scancode;

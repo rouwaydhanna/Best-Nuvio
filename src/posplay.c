@@ -13,6 +13,7 @@
 #include "descoberta.h"
 #include "video.h"
 #include "player.h"
+#include "sono.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -77,6 +78,7 @@ static double durEstavel;
 // everything" the owner saw. It only applies again when playback LEAVES the
 // zone, or when the player opens another title.
 static int    dispensado;
+static int    pergunta;              // "Still watching?" instead of a countdown
 static float  anim;
 static Uint32 fecharEm;              // 0 = sem contagem
 static int    pedT, pedE, pedTitulo = -1;
@@ -102,7 +104,7 @@ int posplay_visivel(void) { return visivel; }
 // appear (janelaSerie) stays true and the panel comes back on the next frame —
 // in the report's video the card doesn't even go away after the OK, which was
 // this second defect added to the first.
-static void esconder(void) { visivel = 0; fecharEm = 0; foco = 0; dispensado = 1; }
+static void esconder(void) { visivel = 0; fecharEm = 0; foco = 0; dispensado = 1; pergunta = 0; }
 
 void posplay_fechar(void) {
   visivel = 0; fecharEm = 0; foco = 0;
@@ -310,7 +312,7 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   // It counts what REALLY remains, not 5 s from now: the credits start well
   // before the end in some series, and a fixed clock would fire in the middle
   // of them.
-  if (visivel && serie && !fecharEm) {
+  if (visivel && serie && !fecharEm && !pergunta) {
     double resta = durSeg - posSeg;
     if (resta <= (double)PP_CONTAGEM_S) {
       if (resta < 0.0) resta = 0.0;
@@ -320,9 +322,23 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   }
 
   // The countdown only applies to the next episode.
+  //
+  // Two things can stop it (sono.c): the sleep timer set to "End of episode",
+  // which ends the night here, and SONO_AUTO_MAX episodes in a row with no key
+  // pressed, which turns the panel into "Still watching?" and waits for OK.
   if (visivel && fecharEm && agora >= fecharEm) {
-    pedT = proxT; pedE = proxE;
-    esconder();
+    if (sono_fim_episodio()) {
+      sono_desligar();
+      esconder();
+      player_toast(i18n("Timer de sono: o próximo episódio não vai começar"), 8000);
+    } else if (sono_perguntar()) {
+      fecharEm = 0;
+      pergunta = 1;
+    } else {
+      pedT = proxT; pedE = proxE;
+      sono_auto_avancou();
+      esconder();
+    }
   }
 }
 
@@ -400,7 +416,8 @@ void posplay_desenhar(Uint32 agora, float baseY) {
     cy += sobe;
 
     { TxtLinha t;
-      if (resta > 0) snprintf(cab, sizeof cab, i18n("A seguir em %d s"), resta);
+      if (pergunta)  snprintf(cab, sizeof cab, "%s", i18n("Ainda está assistindo?"));
+      else if (resta > 0) snprintf(cab, sizeof cab, i18n("A seguir em %d s"), resta);
       else           snprintf(cab, sizeof cab, "A seguir");
       t = txt_linha(TXT_DET_META2, cab, 214, 216, 222, 255);
       txt_desenhar_alpha(t, x, cy - t.h - 12.0f, a * 0.92f); }
@@ -452,8 +469,9 @@ void posplay_desenhar(Uint32 agora, float baseY) {
         txt_bloco(TXT_PG_FIM, px->sinopse, 186, 188, 194, tx, ty, tw,
                   PP_LD_SIN, a * 0.88f, 2); }
 
-    { TxtLinha t = txt_linha(TXT_DET_META2,
-                             "OK para começar agora  ·  Baixo para o player  ·  Voltar para ficar",
+    { TxtLinha t = txt_linha(TXT_DET_META2, pergunta
+                             ? "OK para continuar assistindo  ·  Voltar para parar"
+                             : "OK para começar agora  ·  Baixo para o player  ·  Voltar para ficar",
                              150, 154, 163, 255);
       txt_desenhar_alpha(t, x, card.y + cardH + 14.0f, a * 0.85f); }
     return;
