@@ -2308,7 +2308,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_DV: case AJ_ATMOS: return "Preferência para fontes compatíveis. O formato disponível também depende do arquivo e da TV.";
     case AJ_LEG_LINGUA: return "Idioma procurado primeiro nas legendas de cada título, e ligado sozinho quando o vídeo começa. \"Da conta\" segue o que está no seu perfil.";
     case AJ_LEG_FAVORITOS: return "Escolha quais idiomas aparecem nas opções de legenda. Português (Brasil) e Português (Portugal) podem ser marcados separadamente. Vale só nesta TV.";
-    case AJ_SEEKR_CHAVE: return "Miniaturas ao avançar no vídeo. A chave do app permite até 40 consultas por dia nesta TV, por conta. Sua chave pessoal dispensa esse limite do app, mas segue os limites do Seekr. Ela fica apenas neste aparelho.";
+    case AJ_SEEKR_CHAVE: return "Miniaturas na barra ao avançar ou voltar no vídeo. Precisa da sua chave pessoal do Seekr (seekr.tv), digitada uma vez aqui. Ela fica apenas neste aparelho.";
     case AJ_AUD_LINGUA: return "Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.";
     case AJ_PAUSA_OVERLAY: return "Ao pausar, sobe uma ficha com a sinopse e os dados do que você está vendo.";
     case AJ_STALKER_PORTAL: return "Os canais do portal entram no Guia de TV, junto com os dos addons. Endereço sem http:// e sem barra no fim: meu-portal.exemplo.tv:8080";

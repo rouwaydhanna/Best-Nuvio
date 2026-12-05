@@ -197,6 +197,7 @@ enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
 // Side panels opened from the row (cast, playback). 0 = none.
 enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO };
 static int painelLado, painelFoco, painelTopo;
+static int folhaAberta, folhaPausou;   // Audio and subtitles sheet state seen last frame
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava;
@@ -1106,7 +1107,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
   retomadaAplicada=0; semRetomada=0;
   botao = botaoTransporte = PLR_PLAY;
   maisAcoes = statsVisivel = 0;
-  painelLado = PNL_NENHUM;
+  painelLado = PNL_NENHUM; folhaAberta = folhaPausou = 0;
   memset(focoB, 0, sizeof focoB);
   posSeg = 0.0f;
   ultimoInput = SDL_GetTicks();
@@ -2046,6 +2047,20 @@ void player_evento(const SDL_Event *e) {
 
 void player_atualizar(float dt, Uint32 agora) {
   if (painelLado) ultimoInput = agora;   // a side panel keeps the controls up
+  // 1.6: the Audio and subtitles sheet pauses the film while it is open and
+  // resumes it on close, if it was playing. The controls step aside under it
+  // and come back where they were.
+  { int aberta = faixas_aberta();
+    if (aberta && !folhaAberta) {
+      folhaPausou = tocando && !scrubbing;
+      if (folhaPausou) alternarTocando();
+    } else if (!aberta && folhaAberta) {
+      if (folhaPausou && !tocando && aberto && !saindo) alternarTocando();
+      folhaPausou = 0;
+      acordar();
+    }
+    folhaAberta = aberta;
+    if (aberta) ultimoInput = agora; }
   // AUDIO QUE A TV NAO TOCA (uMS errorCode 200, registro 1545): o video segue
   // mudo, e sem isto a pessoa nao tinha como saber que era a fonte e nao o
   // volume. Um aviso por sessao, 6 s, no lugar do de proporcao.
@@ -2178,7 +2193,7 @@ void player_atualizar(float dt, Uint32 agora) {
   // controles (posplay_evento responde 2), que e a saida documentada.
   if (posplay_visivel()) visivel = 0;
 
-  anim = anim_mola(anim, visivel ? 1.0f : 0.0f, dt,
+  anim = anim_mola(anim, visivel && !folhaAberta ? 1.0f : 0.0f, dt,
                    visivel ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   // Com os controles apagando, `cheio` NAO volta a 1: o resto nao pode
   // reaparecer no meio do fade-out da barra. Ele so sobe quando alguem pediu

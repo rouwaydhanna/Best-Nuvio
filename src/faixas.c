@@ -43,6 +43,8 @@ static float anim;
 static int paginaEstilo, paginaMix, focoCabecalho, focoIdioma, focoOpcao, focoOpcoes;
 static int rolagemIdioma, rolagemOpcao;
 static int estiloLado = -1;
+// 1.6 sheet: focus is on the Audio column (else languages/options, see focoOpcoes).
+static int naAudio;
 static int syncFala, syncCapturado, syncN, syncFoco, syncAviso;
 static int syncDeslocamento, syncInicio, syncTotal;
 static double syncTempo;
@@ -264,6 +266,7 @@ void faixas_abrir_em(int col) {
   aberta = 1;
   modo = (col == 1) ? 1 : 0;
   coluna = modo;                 // audio -> col 0; legenda -> col 1
+  naAudio = !modo;
   paginaEstilo = paginaMix = 0;
   syncFala = 0;
   estiloLado = -1;
@@ -437,11 +440,6 @@ static void mudarVelocidade(int passo, int circular) {
   if (i >= FX_N_VELOCIDADES) i = FX_N_VELOCIDADES - 1;
   video_velocidade(FX_VELOCIDADES[i]);
 }
-static void rotuloVelocidade(double v, char *dst, size_t tam) {
-  if (fabs(v - 1.0) < 0.01) snprintf(dst, tam, "%s", i18n("Normal"));
-  else snprintf(dst, tam, "%gx", v);
-}
-
 // Remembers the language the viewer picked on this title (legpref.c).
 static void lembrarEscolha(int i) {
   const CatItem *ci = cat_item(player_indice());
@@ -574,18 +572,19 @@ void faixas_evento(const SDL_Event *e) {
     if (paginaEstilo || paginaMix) {
       paginaEstilo = paginaMix = 0;
       focoCabecalho = 0;
-      coluna = modo;
+      coluna = naAudio ? 0 : 1;
     } else aberta = 0;
     return;
   }
   if (focoCabecalho) {
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      if (modo) { paginaEstilo = !paginaEstilo; coluna = paginaEstilo ? FX_COL_ESTILO : 1; estiloLado = -1; }
-      else paginaMix = !paginaMix;
+      // The settings button of the 1.6 sheet: subtitle style, sync and font.
+      if (!paginaEstilo) { modo = 1; paginaEstilo = 1; coluna = FX_COL_ESTILO; estiloLado = -1; }
+      else { paginaEstilo = 0; coluna = naAudio ? 0 : 1; }
       focoCabecalho = 0;
       return;
     }
-    if (k == SDLK_DOWN && (modo || !paginaMix)) focoCabecalho = 0;
+    if (k == SDLK_DOWN) focoCabecalho = 0;
     return;
   }
   if (paginaMix) {
@@ -622,43 +621,44 @@ void faixas_evento(const SDL_Event *e) {
     ajustarRolagem();
     return;
   }
-  if (!modo) {
-    coluna = 0;
-    if (k == SDLK_UP) {
-      if (foco[0] > 0) foco[0]--;
+  // THE 1.6 SHEET: three columns side by side, Audio | subtitle languages |
+  // the subtitles of the focused language. LEFT/RIGHT walk the columns, UP
+  // from a first row reaches the settings button at the top right.
+  {
+    int nA = video_n_audio();
+    int temOpcoes = focoIdioma > 0 && grupos[focoIdioma].total > 0;
+    if (k == SDLK_LEFT) {
+      if (focoOpcoes) focoOpcoes = 0;
+      else naAudio = 1;
+    } else if (k == SDLK_RIGHT) {
+      if (naAudio) naAudio = 0;
+      else if (temOpcoes) focoOpcoes = 1;
+    } else if (k == SDLK_UP) {
+      if (naAudio) { if (foco[0] > 0) foco[0]--; else focoCabecalho = 1; }
+      else if (focoOpcoes) { if (focoOpcao > 0) focoOpcao--; else focoCabecalho = 1; }
+      else if (focoIdioma > 0) { focoIdioma--; focoOpcao = rolagemOpcao = 0; }
       else focoCabecalho = 1;
-    } else if (k == SDLK_DOWN && foco[0] < nLinhas(0) - 1) foco[0]++;
-    else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && foco[0] == video_n_audio())
-      mudarVelocidade(k == SDLK_RIGHT ? 1 : -1, 0);
-    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) aplicar();
-    ajustarRolagem();
-    return;
-  }
-  coluna = 1;
-  if (k == SDLK_UP) {
-    if (focoOpcoes) {
-      if (focoOpcao > 0) focoOpcao--;
-      else focoOpcoes = 0;
-    } else if (focoIdioma > 0) { focoIdioma--; focoOpcao = rolagemOpcao = 0; }
-    else focoCabecalho = 1;
-  } else if (k == SDLK_DOWN) {
-    if (focoOpcoes) {
-      if (focoIdioma > 0 && focoOpcao < grupos[focoIdioma].total - 1) focoOpcao++;
-    } else if (focoIdioma < nGrupos - 1) {
-      focoIdioma++; focoOpcao = rolagemOpcao = 0;
-    } else if (focoIdioma > 0) focoOpcoes = 1;
-  } else if (k == SDLK_RIGHT) {
-    if (focoIdioma > 0) focoOpcoes = 1;
-  } else if (k == SDLK_LEFT) focoOpcoes = 0;
-  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-    int faixa;
-    if (focoOpcoes) faixa = faixaDaOpcao(focoIdioma, focoOpcao);
-    else faixa = focoIdioma ? faixaDaOpcao(focoIdioma, 0) : -1;
-    if (faixa >= -1 && (faixa >= 0 || !focoIdioma)) {
-      foco[1] = faixa + 1;
-      aplicar();
-      if (!focoOpcoes && faixa >= 0) { focoOpcoes = 1; focoOpcao = 0; }
+    } else if (k == SDLK_DOWN) {
+      if (naAudio) { if (foco[0] < nA - 1) foco[0]++; }
+      else if (focoOpcoes) { if (focoOpcao < grupos[focoIdioma].total - 1) focoOpcao++; }
+      else if (focoIdioma < nGrupos - 1) { focoIdioma++; focoOpcao = rolagemOpcao = 0; }
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+      if (naAudio) {
+        coluna = 0;
+        if (nA > 0 && foco[0] < nA) aplicar();
+      } else {
+        int faixa;
+        coluna = 1;
+        if (focoOpcoes) faixa = faixaDaOpcao(focoIdioma, focoOpcao);
+        else faixa = focoIdioma ? faixaDaOpcao(focoIdioma, 0) : -1;
+        if (faixa >= -1 && (faixa >= 0 || !focoIdioma)) {
+          foco[1] = faixa + 1;
+          aplicar();
+          if (!focoOpcoes && faixa >= 0) { focoOpcoes = 1; focoOpcao = 0; }
+        }
+      }
     }
+    coluna = naAudio ? 0 : 1;
   }
 }
 
@@ -774,14 +774,144 @@ static int rolarPara(int focoLinha, int total, int vis, int atual) {
   return atual < 0 ? 0 : atual;
 }
 
+// --- THE 1.6 SHEET -----------------------------------------------------------
+//
+// Measured on Roro's recording of Better Nuvio 1.6.18: no panel box. The film
+// (paused) darkens toward the bottom, "Audio and subtitles" sits at the left
+// margin over three columns: AUDIO, SUBTITLES (languages with a count) and the
+// focused language's tracks. The focused row is a white pill with dark text;
+// the chosen one carries a check. A round settings button at the right opens
+// the subtitle style page.
+#define F16_TITULO_Y 548.0f
+#define F16_CAB_Y    628.0f
+#define F16_LIN_Y    670.0f
+#define F16_LIN_H    76.0f
+#define F16_FIM      1060.0f
+static const float F16_X[3] = { 96.0f, 580.0f, 1064.0f };
+static const float F16_W[3] = { 448.0f, 448.0f, 760.0f };
+
+static void linha16(float x, float y, float w, const char *rot, const char *sub,
+                    const char *dir, int focado, int ativo, int recomendado, float a) {
+  GfxRect r = { x, y, w, F16_LIN_H - 8.0f };
+  int c = focado ? 22 : 242, s2 = focado ? 90 : 160;
+  float fim = x + w - 22.0f;
+  if (focado) gfx_cor(r, .24f, 1, 1, 1, .95f * a);
+  else if (ativo) gfx_cor(r, .24f, 1, 1, 1, .09f * a);
+  if (ativo) {
+    float cc = c / 255.0f;
+    gfx_icone((GfxRect){ fim - 26.0f, y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "check", cc, cc, cc, a);
+    fim -= 58.0f;
+  }
+  if (dir && *dir) {
+    TxtLinha d = txt_linha(TXT_PG_FIM, dir, s2, s2, s2, 255);
+    txt_desenhar_alpha(d, fim - d.w, y + (r.h - d.h) * 0.5f, a);
+    fim -= d.w + 18.0f;
+  }
+  if (recomendado) {
+    TxtLinha l = txt_linha(TXT_PG_ROTULO, i18n("Recomendada"), focado ? 20 : 130, focado ? 120 : 244, focado ? 50 : 160, 255);
+    GfxRect selo = { fim - l.w - 20.0f, y + (r.h - 32.0f) * 0.5f, l.w + 20.0f, 32.0f };
+    gfx_cor(selo, .5f, .10f, .75f, .24f, .22f * a);
+    txt_desenhar_alpha(l, selo.x + 10.0f, selo.y + (32.0f - l.h) * 0.5f, a);
+    fim = selo.x - 14.0f;
+  }
+  { float tw = fim - (x + 22.0f);
+    TxtLinha t = txt_linha_corta(TXT_BODY, rot ? rot : "", c, c, c, 255, tw);
+    if (sub && *sub) {
+      TxtLinha u = txt_linha_corta(TXT_PG_FIM, sub, s2, s2, s2, 255, tw);
+      float tot = t.h + u.h, y0 = y + (r.h - tot) * 0.5f;
+      txt_desenhar_alpha(t, x + 22.0f, y0, a);
+      txt_desenhar_alpha(u, x + 22.0f, y0 + t.h, a);
+    } else txt_desenhar_alpha(t, x + 22.0f, y + (r.h - t.h) * 0.5f, a); }
+}
+
+static void cabecalho16(int col, const char *rot, float a) {
+  char up[96]; int i = 0;
+  for (; rot[i] && i < (int)sizeof up - 1; i++) up[i] = (rot[i] >= 'a' && rot[i] <= 'z') ? rot[i] - 32 : rot[i];
+  up[i] = 0;
+  txt_desenhar_alpha(txt_linha_corta(TXT_PG_ROTULO, up, 175, 175, 180, 255, F16_W[col] - 22.0f),
+                     F16_X[col] + 6.0f, F16_CAB_Y, a);
+}
+
+static void desenharFolha16(float a) {
+  int vis = (int)((F16_FIM - F16_LIN_Y) / F16_LIN_H);
+  int ativoGrupo = grupoDaFaixa(legendaAtiva()), nA = video_n_audio();
+  // Film darkened: a light wash over everything plus a deep veil from the
+  // middle down, so the columns read on any scene.
+  gfx_cor((GfxRect){ 0, 0, NV_TELA_W, NV_TELA_H }, 0, 0, 0, 0, .22f * a);
+  gfx_rect((GfxRect){ 0, 360, NV_TELA_W, NV_TELA_H - 360 }, 0, GFX_VEU_BAIXO, 0, 0, 0, 0.0f, 0, 0, 0, .96f * a);
+  gfx_rect((GfxRect){ 0, 620, NV_TELA_W, NV_TELA_H - 620 }, 0, GFX_VEU_BAIXO, 0, 0, 0, 0.0f, 0, 0, 0, .55f * a);
+  txt_desenhar_alpha(txt_linha(TXT_PLR_TITULO, i18n("Áudio e legendas"), 255, 255, 255, 255),
+                     F16_X[0], F16_TITULO_Y, a);
+  // Settings button (subtitle style, sync, font).
+  { GfxRect b = { 1824.0f - 64.0f, F16_TITULO_Y + 4.0f, 64.0f, 64.0f };
+    float t = focoCabecalho ? .08f : 1.0f;
+    gfx_cor(b, .5f, 1, 1, 1, (focoCabecalho ? .95f : .16f) * a);
+    gfx_icone((GfxRect){ b.x + 17.0f, b.y + 17.0f, 30.0f, 30.0f }, "plr_sliders-horizontal", t, t, t, a);
+    if (focoCabecalho) {
+      TxtLinha l = txt_linha(TXT_PG_FIM, i18n("Ajustes de legenda"), 235, 235, 235, 255);
+      txt_desenhar_alpha(l, b.x - 18.0f - l.w, b.y + (b.h - l.h) * 0.5f, a);
+    } }
+  // AUDIO
+  cabecalho16(0, i18n("Áudio"), a);
+  if (!nA)
+    txt_bloco(TXT_PG_FIM, i18n("Nenhuma faixa de áudio disponível nesta fonte."),
+              160, 160, 165, F16_X[0] + 6.0f, F16_LIN_Y + 16.0f, F16_W[0] - 12.0f, 28, a, 2);
+  else {
+    rolagem[0] = rolarPara(foco[0] < nA ? foco[0] : nA - 1, nA, vis, rolagem[0]);
+    gfx_recorte(F16_X[0], F16_LIN_Y, F16_W[0], F16_FIM - F16_LIN_Y);
+    for (int i = rolagem[0]; i < nA && i < rolagem[0] + vis; i++) {
+      const VideoFaixa *f = video_audio(i);
+      linha16(F16_X[0], F16_LIN_Y + (i - rolagem[0]) * F16_LIN_H, F16_W[0],
+              f ? f->rotulo : "", f ? i18n(ling_nome(f->idioma)) : "", NULL,
+              !focoCabecalho && naAudio && foco[0] == i, i == video_audio_atual(), 0, a);
+    }
+    gfx_sem_recorte();
+  }
+  // SUBTITLES: languages
+  cabecalho16(1, i18n("Legendas"), a);
+  rolagemIdioma = rolarPara(focoIdioma, nGrupos, vis, rolagemIdioma);
+  gfx_recorte(F16_X[1], F16_LIN_Y, F16_W[1], F16_FIM - F16_LIN_Y);
+  for (int g = rolagemIdioma; g < nGrupos && g < rolagemIdioma + vis; g++) {
+    char n[16] = "";
+    if (g) snprintf(n, sizeof n, "%d", grupos[g].total);
+    linha16(F16_X[1], F16_LIN_Y + (g - rolagemIdioma) * F16_LIN_H, F16_W[1], grupos[g].nome, NULL, n,
+            !focoCabecalho && !naAudio && !focoOpcoes && focoIdioma == g,
+            g == ativoGrupo, 0, a);
+  }
+  gfx_sem_recorte();
+  // Tracks of the focused language.
+  if (focoIdioma <= 0 || focoIdioma >= nGrupos || !grupos[focoIdioma].total) return;
+  cabecalho16(2, grupos[focoIdioma].nome, a);
+  if (focoOpcao >= grupos[focoIdioma].total) focoOpcao = grupos[focoIdioma].total - 1;
+  if (focoOpcao < 0) focoOpcao = 0;
+  rolagemOpcao = rolarPara(focoOpcao, grupos[focoIdioma].total, vis, rolagemOpcao);
+  { int melhor = melhorLegendaGrupo(focoIdioma);
+    gfx_recorte(F16_X[2], F16_LIN_Y, F16_W[2], F16_FIM - F16_LIN_Y);
+    for (int o = rolagemOpcao; o < grupos[focoIdioma].total && o < rolagemOpcao + vis; o++) {
+      int i = faixaDaOpcao(focoIdioma, o);
+      const char *marca = NULL, *rot = rotuloLegenda(i, &marca);
+      char sub[200];
+      if (!marca) marca = i < video_n_legenda() ? i18n("Incorporada") : "OpenSubtitles";
+      if (i >= video_n_legenda()) {
+        const Legenda *l = addons_legenda(i - video_n_legenda());
+        const char *meta = l ? subtitle_metadata(l) : "";
+        snprintf(sub, sizeof sub, "%s%s%s", marca, meta && *meta ? " · " : "", meta ? meta : "");
+      } else snprintf(sub, sizeof sub, "%s", marca);
+      linha16(F16_X[2], F16_LIN_Y + (o - rolagemOpcao) * F16_LIN_H, F16_W[2], rot, sub, NULL,
+              !focoCabecalho && !naAudio && focoOpcoes && focoOpcao == o, i == legendaAtiva(),
+              i == melhor, a);
+    }
+    gfx_sem_recorte(); }
+}
+
 void faixas_desenhar(Uint32 agora) {
   (void)agora;
   if (anim < .01f) return;
   float a = anim, h, y, contentX = FX_X + 32, contentW = FX_W - 64;
-  int ativoGrupo, nAudio = video_n_audio();
+  int nAudio = video_n_audio();
   montarGrupos();
-  ativoGrupo = grupoDaFaixa(legendaAtiva());
   if (focoIdioma >= nGrupos) focoIdioma = nGrupos - 1;
+  if (!paginaEstilo && !paginaMix && !syncFala) { desenharFolha16(a); return; }
   if (modo) h = paginaEstilo || focoIdioma > 0 ? 850 : 152 + nGrupos*FX_LINHA;
   else h = paginaMix ? 340 : fmaxf(260,152+nAudio*FX_LINHA);
   if (h > (modo ? 850 : 720)) h = modo ? 850 : 720;
@@ -873,95 +1003,4 @@ void faixas_desenhar(Uint32 agora) {
     }
     return;
   }
-  if (!modo) {
-    int vis = (int)((fim-inicio)/FX_LINHA);
-    if (vis < 1) vis = 1;
-    visiveis = vis; coluna = 0; ajustarRolagem();
-    gfx_recorte(contentX,inicio,contentW,fim-inicio);
-    for (int i = rolagem[0]; i < nAudio && i < rolagem[0]+vis; i++) {
-      const VideoFaixa *f = video_audio(i);
-      linhaPainel(contentX,inicio+(i-rolagem[0])*FX_LINHA,contentW,
-                   f ? f->rotulo : "",f ? i18n(ling_nome(f->idioma)) : "",
-                   !focoCabecalho && foco[0]==i,i==video_audio_atual(),0,-1,a);
-    }
-    // The speed row sits after the tracks (or after the "no tracks" note).
-    int linhaVel = nAudio ? nAudio : 1;
-    if (linhaVel >= rolagem[0] && linhaVel < rolagem[0]+vis) {
-      char valor[48], sub[96];
-      rotuloVelocidade(video_velocidade_atual(), valor, sizeof valor);
-      snprintf(sub, sizeof sub, "‹  %s  ›", valor);
-      linhaPainel(contentX,inicio+(linhaVel-rolagem[0])*FX_LINHA,contentW,
-                   i18n("Velocidade de reprodução"),sub,
-                   !focoCabecalho && foco[0]==nAudio,0,0,-1,a);
-    }
-    gfx_sem_recorte();
-    if (!nAudio)
-      txt_bloco(TXT_PG_FIM,i18n("Nenhuma faixa de áudio disponível nesta fonte."),
-                180,180,180,contentX+20,inicio+22,contentW-40,28,a,2);
-    return;
-  }
-  int linguaVis = (int)((focoIdioma > 0 ? 300.f : fim-inicio)/FX_LINHA);
-  if (linguaVis < 1) linguaVis = 1;
-  if (linguaVis > nGrupos) linguaVis = nGrupos;
-  rolagemIdioma = rolarPara(focoIdioma,nGrupos,linguaVis,rolagemIdioma);
-  float linguaH = linguaVis*FX_LINHA;
-  gfx_recorte(contentX,inicio,contentW,linguaH);
-  for (int g = rolagemIdioma; g < nGrupos && g < rolagemIdioma+linguaVis; g++) {
-    float rowY=inicio+(g-rolagemIdioma)*FX_LINHA;
-    linhaPainel(contentX,rowY,contentW,grupos[g].nome,"",
-                !focoCabecalho && !focoOpcoes && focoIdioma==g,g==ativoGrupo,0,-1,a);
-    if(g) {
-      char count[16];snprintf(count,sizeof count,"%d",grupos[g].total);
-      TxtLinha name=txt_linha(TXT_BODY,grupos[g].nome,245,245,245,255);
-      TxtLinha badge=txt_linha(TXT_PG_FIM,count,200,200,200,255);
-      float bx=fminf(contentX+22+name.w+12,contentX+contentW-92);
-      gfx_cor((GfxRect){bx,rowY+23,badge.w+14,24},.2f,1,1,1,.09f*a);
-      txt_desenhar_alpha(badge,bx+7,rowY+22,a);
-    }
-  }
-  gfx_sem_recorte();
-  if (focoIdioma <= 0) return;
-  float optsY = inicio+linguaH+28;
-  gfx_cor((GfxRect){contentX+8,optsY-14,contentW-16,1},0,1,1,1,.14f*a);
-  int optsVis = (int)((fim-optsY)/FX_OPCAO);
-  if (optsVis < 1) optsVis = 1;
-  if (focoOpcao >= grupos[focoIdioma].total) focoOpcao = grupos[focoIdioma].total-1;
-  if (focoOpcao < 0) focoOpcao = 0;
-  rolagemOpcao = rolarPara(focoOpcao,grupos[focoIdioma].total,optsVis,rolagemOpcao);
-  int melhor = melhorLegendaGrupo(focoIdioma);
-  gfx_recorte(contentX,optsY,contentW,fim-optsY);
-  for (int o=rolagemOpcao; o<grupos[focoIdioma].total && o<rolagemOpcao+optsVis; o++) {
-    int i = faixaDaOpcao(focoIdioma,o);
-    const char *marca = NULL, *rot = rotuloLegenda(i,&marca);
-    if (!marca) marca = i < video_n_legenda() ? i18n("Incorporada") : "OpenSubtitles";
-    int recomendado = i == melhor;
-    float optionY=optsY+(o-rolagemOpcao)*FX_OPCAO;
-    if(i<video_n_legenda()) {
-      linhaPainel(contentX,optionY,contentW,rot,marca,
-                  !focoCabecalho && focoOpcoes && focoOpcao==o,i==legendaAtiva(),0,recomendado,a);
-    } else {
-      const Legenda *l=addons_legenda(i-video_n_legenda());
-      int focused=!focoCabecalho && focoOpcoes && focoOpcao==o,active=i==legendaAtiva();
-      float fr,fg,fb;corFocoFaixa(&fr,&fg,&fb);
-      GfxRect box={contentX,optionY,contentW,FX_OPCAO-6};
-      if(focused){gfx_cor(box,.2f,fr,fg,fb,a);gfx_anel(box,.2f,2,fr,fg,fb,a);}
-      else if(active)gfx_cor(box,.2f,fr,fg,fb,.13f*a);
-      int c=focused?ajustes_tinta_foco():245,secondary=focused?ajustes_tinta_foco2():170;
-      float width=contentW-(active?76:44);
-      TxtLinha provider=txt_linha_corta(TXT_PG_FIM,marca,secondary,secondary,secondary,255,width-16);
-      gfx_cor((GfxRect){contentX+22,optionY+7,provider.w+16,26},.18f,1,1,1,.09f*a);
-      txt_desenhar_alpha(provider,contentX+30,optionY+8,a);
-      txt_desenhar_alpha(txt_linha_corta(TXT_BODY,rot,c,c,c,255,width),contentX+22,optionY+34,a);
-      txt_desenhar_alpha(txt_linha_corta(TXT_PG_FIM,l?subtitle_metadata(l):"",secondary,secondary,secondary,255,
-                                       width-(recomendado?152:0)),contentX+22,optionY+68,a);
-      if(recomendado) {
-        GfxRect badge={contentX+contentW-(active?202:164),optionY+60,142,32};
-        gfx_cor(badge,.24f,.10f,.75f,.24f,.24f*a);gfx_anel(badge,.24f,1,.14f,.94f,.35f,.82f*a);
-        TxtLinha label=txt_linha(TXT_PG_ROTULO,i18n("Recomendada"),130,244,160,255);
-        txt_desenhar_alpha(label,badge.x+(badge.w-label.w)*.5f,badge.y+2,a);
-      }
-      if(active)txt_desenhar_alpha(txt_linha(TXT_BODY,"✓",c,c,c,255),contentX+contentW-43,optionY+37,a);
-    }
-  }
-  gfx_sem_recorte();
 }
