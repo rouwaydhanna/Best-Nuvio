@@ -113,6 +113,12 @@ int  trakt_lista(const char *qual, CatItem *saida, int max);
 // what was missing was writing back: the "+" button only touched a local vector and the
 // list on other devices never knew.
 void trakt_watchlist(const char *imdb, int adicionar);
+// RATING (Better Nuvio 1.6 "Amei / Gostei / Não gostei"): POST /sync/ratings
+// with `nota` 1..10, or /sync/ratings/remove with 0. Off the draw thread; 0 when
+// it could not even start (no Trakt, no IMDb). trakt_nota_local is what this
+// session last sent for the title (-1 when nothing was sent).
+int  trakt_avaliar(const char *imdb, const char *tipo, int nota);
+int  trakt_nota_local(const char *imdb);
 
 // Marks (or unmarks) the title as WATCHED in /sync/history.
 //

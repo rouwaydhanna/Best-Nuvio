@@ -160,12 +160,24 @@ static int observarHold(void *u, SDL_Event *e) {
 // one place, so a sixth option stops appearing instead of corrupting
 // memory — but "stops appearing" is also a defect, and that is why the number goes up
 // here and not silently.
-#define CTX_MAX 5
+#define CTX_MAX 6
 static struct { const char *rot; int acao; } ops[CTX_MAX];
 static int nOps;
 static float focoAnim[CTX_MAX];
 static int holdObservador;
-enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR };
+enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR, OP_AVALIAR };
+
+// RATING on Trakt, one row that cycles on OK: Loved it (10) -> Liked it (7) ->
+// Didn't like it (3) -> no rating. The label shows what was last sent.
+static const int NOTAS[] = { 10, 7, 3, 0 };
+static const char *rotuloNota(int nota) {
+  return nota == 10 ? "Avaliação: Amei" : nota == 7 ? "Avaliação: Gostei"
+       : nota == 3 ? "Avaliação: Não gostei" : "Avaliar no Trakt";
+}
+static int proximaNota(int nota) {
+  for (int i = 0; i < 4; i++) if (NOTAS[i] == nota) return NOTAS[(i + 1) % 4];
+  return NOTAS[0];
+}
 
 // --- RECOMMEND: THE FLOW NO LONGER LIVES HERE -------------------------------
 //
@@ -279,6 +291,9 @@ static void montar(void) {
   // ONLY EXISTS IF THE PACKAGE HAS THE SERVICE. Without NUVIO_REC_URL compiled in,
   // recomenda_ativo() is 0 and this row never shows — the owner publishes builds
   // like that, and a menu item that only gives an error is worse than no item.
+  if (trakt_ativo() && ci->imdb[0] &&
+      (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series")))
+    juntar(rotuloNota(trakt_nota_local(ci->imdb)), OP_AVALIAR);
   if (!doPainel && recomenda_ativo() && ci->imdb[0] &&
       (!strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series"))) {
     juntar("Recomendar a um amigo", OP_RECOMENDAR);
@@ -501,6 +516,10 @@ static void aplicar(void) {
         espelhoAplicado = 1;
         desc_remontar_fileiras();
       }
+      montar();
+      break;
+    case OP_AVALIAR:
+      trakt_avaliar(ci->imdb, ci->tipo, proximaNota(trakt_nota_local(ci->imdb)));
       montar();
       break;
     case OP_RECOMENDAR:
@@ -770,6 +789,7 @@ void ctx_desenhar(Uint32 agora) {
                                  ? "naovisto" : "visto"; break;
       case OP_TIRAR_CONTINUAR: icone = "oculto"; break;
       case OP_RECOMENDAR: icone = "recomendar"; break;
+      case OP_AVALIAR: icone = "aj_star"; break;
       default: break;
     }
     botao_pilula(r, ops[i].rot, icone, f, 1, 1, a);

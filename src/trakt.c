@@ -1466,3 +1466,77 @@ void trakt_assistido(const char *imdb, int marcar) {
 void trakt_watchlist(const char *imdb, int adicionar) {
   (void)trakt_watchlist_tipo(imdb, cat_tipo_por_imdb(imdb), adicionar);
 }
+
+// --- RATINGS ----------------------------------------------------------------
+typedef struct { char id[24]; char tipo[12]; int nota; } TkNota;
+static struct { char id[24]; int nota; } notasLocais[128];
+static int nNotasLocais;
+static pthread_mutex_t travaNotas = PTHREAD_MUTEX_INITIALIZER;
+
+static void guardarNota(const char *id, int nota) {
+  int i;
+  pthread_mutex_lock(&travaNotas);
+  for (i = 0; i < nNotasLocais && strcmp(notasLocais[i].id, id); i++) {}
+  if (i == nNotasLocais) {
+    if (nNotasLocais < (int)(sizeof notasLocais / sizeof *notasLocais)) nNotasLocais++;
+    else i = nNotasLocais - 1;
+    snprintf(notasLocais[i].id, sizeof notasLocais[i].id, "%s", id);
+  }
+  notasLocais[i].nota = nota;
+  pthread_mutex_unlock(&travaNotas);
+}
+
+int trakt_nota_local(const char *imdb) {
+  int nota = -1;
+  if (!imdb) return -1;
+  pthread_mutex_lock(&travaNotas);
+  for (int i = 0; i < nNotasLocais; i++)
+    if (!strncmp(notasLocais[i].id, imdb, strlen(notasLocais[i].id)) &&
+        (imdb[strlen(notasLocais[i].id)] == 0 || imdb[strlen(notasLocais[i].id)] == ':'))
+      { nota = notasLocais[i].nota; break; }
+  pthread_mutex_unlock(&travaNotas);
+  return nota;
+}
+
+static void *enviarNota(void *u) {
+  TkNota *n = (TkNota *)u;
+  const char *cab[4];
+  char aut[200], chave[140], corpo[200];
+  const char *grupo = !strcmp(n->tipo, "series") ? "shows" : "movies";
+  int status = 0;
+  if (trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave)) {
+    if (n->nota > 0)
+      snprintf(corpo, sizeof corpo, "{\"%s\":[{\"rating\":%d,\"ids\":{\"imdb\":\"%s\"}}]}",
+               grupo, n->nota, n->id);
+    else
+      snprintf(corpo, sizeof corpo, "{\"%s\":[{\"ids\":{\"imdb\":\"%s\"}}]}", grupo, n->id);
+    char *resp = rede_postar_st(n->nota > 0 ? "https://api.trakt.tv/sync/ratings"
+                                            : "https://api.trakt.tv/sync/ratings/remove",
+                                20, cab, corpo, &status);
+    free(resp);
+  }
+  printf("[trakt] nota %d para %s (%s) -> HTTP %d\n", n->nota, n->id, n->tipo, status);
+  fflush(stdout);
+  free(n);
+  return NULL;
+}
+
+int trakt_avaliar(const char *imdb, const char *tipo, int nota) {
+  TkNota *n;
+  pthread_t t;
+  const char *dp;
+  if (!ligado || !imdb || imdb[0] != 't') return 0;
+  if (nota < 0 || nota > 10) nota = 0;
+  n = (TkNota *)calloc(1, sizeof *n);
+  if (!n) return 0;
+  dp = strchr(imdb, ':');
+  { size_t k = dp ? (size_t)(dp - imdb) : strlen(imdb);
+    if (k >= sizeof n->id) k = sizeof n->id - 1;
+    memcpy(n->id, imdb, k); n->id[k] = 0; }
+  snprintf(n->tipo, sizeof n->tipo, "%s", tipo_item(tipo, imdb));
+  n->nota = nota;
+  guardarNota(n->id, nota);
+  if (pthread_create(&t, NULL, enviarNota, n) != 0) { free(n); return 0; }
+  pthread_detach(t);
+  return 1;
+}
