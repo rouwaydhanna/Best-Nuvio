@@ -1,5 +1,6 @@
 // Bootstrap: window, GL context, loop and telemetry. All the UI lives in the modules.
 #include <SDL2/SDL.h>
+#include "restricao.h"
 #include "sdlcompat.h"
 #include <SDL2/SDL_image.h>
 #include "gl_compat.h"
@@ -736,6 +737,8 @@ int main(int argc, char **argv) {
   // If the picker screen switches the profile, app.c calls traktauth_trocar_perfil.
   traktauth_carregar_perfil(perfis_ativo());
   simklauth_carregar_perfil(perfis_ativo());
+  restricao_carregar(perfis_ativo());
+  ajustes_sincronizar_classificacao();
   if (!app_iniciar(dirArte)) return 1;
   // Live color: the last scene's palette comes back BEFORE the first frame, so
   // whoever uses the dynamic theme already opens the app in the last title's color.

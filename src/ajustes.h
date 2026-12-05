@@ -25,6 +25,8 @@ int  ajustes_quer_sair(void);
 int  ajustes_pediu_addons(void);   // 1 when Back should close the screen
 int  ajustes_pediu_plugins(void);
 int  ajustes_pediu_trocar_perfil(void);
+// Copies the active profile's age-rating limit (restricao.c) into the screen.
+void ajustes_sincronizar_classificacao(void);
 int  ajustes_pediu_diagnostico(void);
 // OK on "Teste de velocidade" (Ajustes › Diagnóstico). Read and zeroed by app.c.
 int  ajustes_pediu_velocidade(void);

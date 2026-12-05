@@ -11,6 +11,7 @@
 // (js/ui/screens/settings/settingsScreen.js), including the Portuguese labels
 // read from the running screen.
 #include "ajustes.h"
+#include "restricao.h"
 #include "dados.h"
 #include "stalker.h"
 #include "xtream.h"
@@ -159,6 +160,9 @@ typedef enum {
   AJ_LEG_FAVORITOS,
   AJ_SEEKR_CHAVE,
   AJ_MENU_DESCOBRIR,
+  // Age-rating limit of the ACTIVE PROFILE. Lives in restricao.c (one file per
+  // profile); valor[] only mirrors it for this screen.
+  AJ_CLASSIF_MAX,
   AJ_N
 } OpcaoId;
 
@@ -586,6 +590,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Idiomas favoritos das legendas"),
   ACAO("Miniaturas na barra (Seekr)"),
   ESC("Explorar no menu", V_LIGA, 2),
+  ESC("Classificação máxima", RESTRICAO_ROTULOS, RESTRICAO_N),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -690,6 +695,7 @@ static const char *CHAVE[] = {
   "-legendaFavoritos",
   "-seekrChave",
   "menuDescobrirLocal",
+  "-classificacaoMaxima",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -763,7 +769,7 @@ typedef struct {
 // repeats across categories.
 static const Item TELA[] = {
   SEC("Conta", "Conta e status de sincronização", "aj_user-round"),
-    OPC(AJ_PERFIL_ATIVO), OPC(AJ_SYNC), OPC(AJ_SAIR),
+    OPC(AJ_PERFIL_ATIVO), OPC(AJ_CLASSIF_MAX), OPC(AJ_SYNC), OPC(AJ_SAIR),
 
   SEC("Aparência", "Cor de destaque, fonte, idioma e animações", "aj_palette"),
     OPC(AJ_TEMA), OPC(AJ_FONTE_APP), OPC(AJ_IDIOMA), OPC(AJ_ANIM),
@@ -1243,6 +1249,7 @@ int   ajustes_trailer_qualidade(void) { static const int t[] = { 0, 1080, 720, 4
 // Trailer source: the TRF_* of trailerfonte.h. Outside the list it reads Automatico.
 int   ajustes_trailer_fonte(void)     { int v = valor[AJ_TRAILER_FONTE]; return (v >= 0 && v < 4) ? v : 0; }
 int  ajustes_envio_auto(void)         { return lig(AJ_ENVIO_AUTO); }
+void ajustes_sincronizar_classificacao(void) { valor[AJ_CLASSIF_MAX] = restricao_limite(); }
 void ajustes_definir_envio_auto(int ligado) { valor[AJ_ENVIO_AUTO] = ligado ? 0 : 1; gravar(); }
 // HIGHLIGHT ART CHOSEN BY THE DIAGNOSTICS, and only after the person sees the
 // proposal on screen and presses OK on the button (diagnostico.c): never on its own. Both
@@ -2293,6 +2300,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_HERO_CATALOGOS: return "Quantidade de catálogos incluídos no destaque. Esta linha é apenas informativa.";
     case AJ_PS_FUNDO: return "A tela \"Quem está assistindo?\" mostra arte do catálogo atrás dos perfis. Desligado volta à tela lisa de antes.";
     case AJ_DESCOBRIR: return "Onde fica a tela Descobrir: junto da Busca, como item próprio na barra lateral, ou em lugar nenhum.";
+    case AJ_CLASSIF_MAX: return "Títulos com classificação acima deste limite não tocam neste perfil. Vale só para este perfil, nesta TV. Títulos sem classificação conhecida não são bloqueados.";
     case AJ_MENU_DESCOBRIR: return "Mostra Explorar na barra superior, entre Busca e Biblioteca. Ao desligar, a descoberta continua disponível na Busca.";
     case AJ_ROTULOS: return "Escreve o nome do título abaixo do cartaz. A maior parte da arte já traz o nome impresso.";
     case AJ_NOME_ADDON: return "Acrescenta o nome do addon ao título da fileira, para separar dois catálogos com o mesmo nome.";
@@ -2819,6 +2827,7 @@ static void aplicarEscolha(int op, int novo) {
   if (op == AJ_CW_FONTE) desc_repetir();
   if (op == AJ_CW_ORDEM || op == AJ_CW_NAO_EXIBIDOS) desc_refazer_continuar();
   if (op == AJ_SALVOS_DEST) desc_repetir();
+  if (op == AJ_CLASSIF_MAX) restricao_definir(novo);
   gravar();
   sync_proteger_ajustes_locais();
 }

@@ -21,6 +21,7 @@
 //      the four groups.
 //   4. When scrolling, the background art does NOT blur: it goes to 15%
 //      opacity in 0.8s. The gaussian blur belonged to the Apple TV app.
+#include "restricao.h"
 #include "detail.h"
 #include "episodios.h"
 #include "fontepref.h"
@@ -5195,7 +5196,7 @@ static void desenhaPessoa(float a) {
 }
 
 
-void detail_desenhar(Uint32 agora) {
+static void desenharDetalhe(Uint32 agora) {
   if (!aberto) return;
   // LIVE COLOR: the title page rules the color, above the home that may be
   // drawn underneath (the priority resolves the same frame). The key is the
@@ -5311,7 +5312,32 @@ void detail_desenhar(Uint32 agora) {
 }
 
 int detail_indice(void) { return idx; }
-int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; return v; }
+// AGE-RATING LIMIT (restricao.c): a play request for a title above the active
+// profile's limit is swallowed here and a banner explains why. Same rating the
+// sheet shows: TMDB's for the viewer's country, else the catalog's.
+static Uint32 bloqueioAte;
+static int bloqueado(void) {
+  const CatItem *ci = cat_item(idx);
+  const char *v = extras_ficha_classificacao();
+  if (!v || !v[0]) v = (ci && ci->classificacao[0]) ? ci->classificacao : NULL;
+  if (!restricao_bloqueia(v)) return 0;
+  bloqueioAte = SDL_GetTicks() + 3500;
+  return 1;
+}
+static int liberar(int pedido) { return pedido && !bloqueado(); }
+
+void detail_desenhar(Uint32 agora) {
+  desenharDetalhe(agora);
+  if (!aberto || !bloqueioAte || (int)(bloqueioAte - agora) <= 0) return;
+  TxtLinha l = txt_linha(TXT_BODY, i18n("Bloqueado pela classificação máxima deste perfil."),
+                         245, 245, 245, 255);
+  GfxRect r = { (NV_TELA_W - l.w) * .5f - 36, NV_TELA_H - 170, l.w + 72, l.h + 36 };
+  gfx_cor(r, .5f, .08f, .08f, .09f, .92f);
+  gfx_anel(r, .5f, 2, .9f, .3f, .3f, .9f);
+  txt_desenhar_alpha(l, r.x + 36, r.y + 18, 1.f);
+}
+
+int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; return liberar(v); }
 // Playback request coming from OUTSIDE the screen (OK on the "Continuar
 // assistindo" card, issue #93): the next frame falls into the same branch of
 // detail_pediu_reproduzir in app.c, with the page already open underneath.
@@ -5319,11 +5345,11 @@ void detail_pedir_reproduzir(void) { pedReproduzir = 1; }
 int detail_pediu_abrir(void) { int v = pedAbrir; pedAbrir = -1; return v; }
 int detail_pediu_assistido(void) { int v = pedAssistido; pedAssistido = 0; return v; }
 int detail_pediu_marcar(void)     { int v = pedMarcar;     pedMarcar = 0;     return v; }
-int detail_pediu_fontes(void)     { int v = pedFontes;     pedFontes = 0;     return v; }
+int detail_pediu_fontes(void)     { int v = pedFontes;     pedFontes = 0;     return liberar(v); }
 // "Reproduzir desde o inicio" (Play from the beginning) still falls into the
 // same path as the primary: the router only knows how to open the player at
 // the saved point. Consuming the request here keeps it from hanging around.
-int detail_pediu_do_inicio(void)  { int v = pedDoInicio;   pedDoInicio = 0;   return v; }
+int detail_pediu_do_inicio(void)  { int v = pedDoInicio;   pedDoInicio = 0;   return liberar(v); }
 
 // Once per request: the page left through the TOP and wants the top bar in its
 // place. app.c reads it after detail_aberto() turns 0.

@@ -1,3 +1,4 @@
+#include "restricao.h"
 #include "watch_service.h"
 // Roteador de telas.
 //
@@ -1463,6 +1464,8 @@ void app_atualizar(float dt, Uint32 agora) {
       //
       // FORA do `if` acima de proposito: as duas comparam com o perfil DELAS, nao
       // com perfilAntes, e devolvem 0 sem mexer em nada quando ja estao certas.
+      restricao_carregar(perfis_ativo());
+      ajustes_sincronizar_classificacao();
       { int tk = traktauth_trocar_perfil(perfis_ativo());
         int sk = simklauth_trocar_perfil(perfis_ativo());
         if (sk) simkl_esquecer();
