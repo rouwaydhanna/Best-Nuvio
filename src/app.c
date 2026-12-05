@@ -352,6 +352,7 @@ static int pedirFonteJob(int tipo, unsigned geracao, const char *id, int renovan
 #include "gfx.h"
 #include "catalogo.h"
 #include "layout.h"
+#include "festa.h"
 #include <stdio.h>
 
 static Tela tela = TELA_HOME;
@@ -428,6 +429,77 @@ static void abrirPorIndice(int i) {
   it.genero = c->genero;
   it.meta = c->meta;
   abrirTitulo(&it);
+}
+
+// WATCH PARTY (festa.c). The TV follows: when the party's title changes it
+// opens it (and plays it, like binge mode in the queue), and while that title
+// is in the player, pause, position and speed follow the server's playback.
+// Corrections are throttled: webOS takes a second or two to settle after a
+// seek, and correcting against a half-finished seek would bounce forever.
+static unsigned festaVersao;
+static char     festaAbrir[64];
+static int      festaTocar;
+static Uint32   festaProx, festaSeekAte;
+static FestaEstado festaEstadoAnt;
+
+static int festaMesmoTitulo(const FestaMidia *m) {
+  const CatItem *ci = cat_item(player_indice());
+  int t = 0, e = 0;
+  if (!ci || strcmp(ci->imdb, m->metaId)) return 0;
+  if (m->temporada <= 0 || m->episodio <= 0) return 1;
+  player_episodio_atual(&t, &e);
+  return t == m->temporada && e == m->episodio;
+}
+
+static void festaPasso(Uint32 agora) {
+  FestaMidia m;
+  FestaPlay p;
+  unsigned v = 0;
+  int mesmo;
+  FestaEstado est = festa_estado();
+  if (est != festaEstadoAnt) {
+    if (est == FESTA_DENTRO && player_aberto())
+      player_toast(i18n("Assistindo junto: seguindo a sala"), 3000);
+    else if (est == FESTA_ERRO && festaEstadoAnt == FESTA_DENTRO && player_aberto())
+      player_toast(i18n(festa_erro()), 4000);
+    festaEstadoAnt = est;
+  }
+  if (!festa_midia(&m, &v)) { festaTocar = 0; return; }
+  mesmo = player_aberto() && player_com_video() && festaMesmoTitulo(&m);
+  if (v != festaVersao) {
+    festaVersao = v;
+    if (!mesmo) {
+      int k;
+      marco("festa: abrindo titulo da sala");
+      if (player_aberto()) player_encerrar();
+      snprintf(festaAbrir, sizeof festaAbrir, "%s", m.metaId);
+      festaTocar = 1;
+      if (m.temporada > 0 && m.episodio > 0) { cwTocarT = m.temporada; cwTocarE = m.episodio; }
+      k = cat_indice_por_imdb(m.metaId);
+      if (k >= 0) abrirPorIndice(k); else desc_pedir_titulo(m.metaId);
+      return;
+    }
+  }
+  if (festaTocar && detail_aberto()) {
+    const CatItem *d = cat_item(detail_indice());
+    if (d && !strcmp(d->imdb, festaAbrir)) { festaTocar = 0; detail_pedir_reproduzir(); }
+  }
+  if (!mesmo || !festa_playback(&p) || (Sint32)(agora - festaProx) < 0) return;
+  festaProx = agora + 500;
+  if (!video_pronto() || player_carregando()) return;
+  if (p.pausado == player_remoto_tocando()) player_remoto_pausar(p.pausado);
+  if (!p.pausado && (video_velocidade_atual() - p.rate > 0.01 ||
+                     p.rate - video_velocidade_atual() > 0.01))
+    video_velocidade(p.rate);
+  if ((Sint32)(agora - festaSeekAte) < 0) return;
+  { long long dur = (long long)(video_duracao() * 1000.0);
+    long long esp = festa_posicao_esperada(&p, festa_agora_servidor(), dur);
+    long long loc = (long long)(video_pos() * 1000.0);
+    if (festa_precisa_buscar(loc, esp, p.pausado)) {
+      printf("festa: corrigindo %lld ms -> %lld ms\n", loc, esp);
+      player_remoto_buscar((double)esp / 1000.0);
+      festaSeekAte = agora + 4000;
+    } }
 }
 
 // Monta o id que os addons esperam. Para serie e "tt1234567:temporada:episodio";
@@ -2490,6 +2562,7 @@ void app_atualizar(float dt, Uint32 agora) {
       }
     }
     fimVisto = fim; }
+  festaPasso(agora);
   if (filaTocar && detail_aberto()) {
     const CatItem *d = cat_item(detail_indice());
     if (d && !strncmp(d->imdb, filaAbrir, strlen(filaAbrir))) {

@@ -1185,6 +1185,22 @@ int  player_controles_visiveis(void) { return visivel; }
 int   player_foco_na_barra(void) { return barraFoco; }
 int   player_so_barra(void) { return soBarra && visivel; }
 float player_posicao_seg(void) { return posSeg; }
+
+// Watch party (festa.c via app.c): the remote side drives pause and position.
+// It goes through the same state the remote buttons use, so the bar and the
+// play/pause icon agree with what the video is doing.
+void player_remoto_pausar(int pausado) {
+  if (!comVideo || tocando == !pausado) return;
+  tocando = !pausado;
+  video_pausar(pausado);
+}
+void player_remoto_buscar(double seg) {
+  if (!comVideo) return;
+  if (seg < 0) seg = 0;
+  posSeg = (float)seg;
+  playerSeek(seg);
+}
+int player_remoto_tocando(void) { return tocando; }
 double player_posicao_legenda_seg(void) { return posLegenda(); }
 
 void player_encerrar(void) {

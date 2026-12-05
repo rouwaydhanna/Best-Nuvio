@@ -11,6 +11,7 @@
 // (js/ui/screens/settings/settingsScreen.js), including the Portuguese labels
 // read from the running screen.
 #include "fila.h"
+#include "festa.h"
 #include "ajustes.h"
 #include "restricao.h"
 #include "dados.h"
@@ -168,6 +169,8 @@ typedef enum {
   // same way; "clear queue" is an action.
   AJ_MARATONA,
   AJ_LIMPAR_FILA,
+  // Watch party (festa.c): join by code, or leave when already inside.
+  AJ_FESTA,
   AJ_N
 } OpcaoId;
 
@@ -598,6 +601,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Classificação máxima", RESTRICAO_ROTULOS, RESTRICAO_N),
   ESC("Modo maratona", V_LIGA, 2),
   ACAO("Limpar fila"),
+  ACAO("Assistir junto"),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -703,7 +707,7 @@ static const char *CHAVE[] = {
   "-seekrChave",
   "menuDescobrirLocal",
   "-classificacaoMaxima",
-  "-modoMaratona", "-limparFila",
+  "-modoMaratona", "-limparFila", "-assistirJunto",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -777,7 +781,7 @@ typedef struct {
 // repeats across categories.
 static const Item TELA[] = {
   SEC("Conta", "Conta e status de sincronização", "aj_user-round"),
-    OPC(AJ_PERFIL_ATIVO), OPC(AJ_CLASSIF_MAX), OPC(AJ_MARATONA), OPC(AJ_LIMPAR_FILA),
+    OPC(AJ_PERFIL_ATIVO), OPC(AJ_CLASSIF_MAX), OPC(AJ_MARATONA), OPC(AJ_LIMPAR_FILA), OPC(AJ_FESTA),
     OPC(AJ_SYNC), OPC(AJ_SAIR),
 
   SEC("Aparência", "Cor de destaque, fonte, idioma e animações", "aj_palette"),
@@ -2036,6 +2040,17 @@ static const char *textoLeitura(int op) {
     return strcmp(xtream_usuario(), "-") ? xtream_usuario() : i18n("Não configurado");
   if (op == AJ_XTREAM_SENHA)
     return strcmp(xtream_senha_mascarada(), "-") ? xtream_senha_mascarada() : i18n("Não configurado");
+  if (op == AJ_FESTA) {
+    switch (festa_estado()) {
+      case FESTA_ENTRANDO: return i18n("entrando…");
+      case FESTA_DENTRO:
+        snprintf(buf, sizeof buf, i18n("Sala %s · %d pessoa(s) · OK para sair"),
+                 festa_codigo(), festa_membros());
+        return buf;
+      case FESTA_ERRO: return i18n(festa_erro());
+      default: return i18n("Entrar com código");
+    }
+  }
   if (op == AJ_ENVIAR_LOG) {
     switch (avisos_envio_estado()) {
       case 1:  return i18n("enviando…");
@@ -2313,6 +2328,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_PS_FUNDO: return "A tela \"Quem está assistindo?\" mostra arte do catálogo atrás dos perfis. Desligado volta à tela lisa de antes.";
     case AJ_DESCOBRIR: return "Onde fica a tela Descobrir: junto da Busca, como item próprio na barra lateral, ou em lugar nenhum.";
     case AJ_MARATONA: return "Ligado: quando um filme termina, o próximo título da sua fila começa sozinho. Desligado: abre a página dele. Vale só para este perfil, nesta TV.";
+    case AJ_FESTA: return "Entre numa sala de Assistir junto criada no celular, no site ou no computador. A TV abre o mesmo título e acompanha a pausa e a posição de quem controla a sala.";
     case AJ_LIMPAR_FILA: return "Tira todos os títulos da fila deste perfil. Para pôr ou tirar um título, segure OK sobre ele.";
     case AJ_CLASSIF_MAX: return "Títulos com classificação acima deste limite não tocam neste perfil. Vale só para este perfil, nesta TV. Títulos sem classificação conhecida não são bloqueados.";
     case AJ_MENU_DESCOBRIR: return "Mostra Explorar na barra superior, entre Busca e Biblioteca. Ao desligar, a descoberta continua disponível na Busca.";
@@ -3062,6 +3078,13 @@ void ajustes_evento(const SDL_Event *e) {
     if (focoOp == AJ_DIAGNOSTICO) { pediuDiagnostico = 1; return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_LIMPAR_FILA) { fila_limpar(); return; }
+    if (focoOp == AJ_FESTA) {
+      if (festa_estado() == FESTA_DENTRO || festa_estado() == FESTA_ENTRANDO) { festa_sair(); return; }
+      stCampo = focoOp;
+      teclado_abrir_com("Código da sala", "6 letras ou números, como ABC 123", 7,
+                        FESTA_ALFABETO, NULL);
+      return;
+    }
     if (focoOp == AJ_STALKER_PORTAL || focoOp == AJ_STALKER_MAC) {
       int mac = focoOp == AJ_STALKER_MAC;
       stCampo = focoOp;
@@ -3146,6 +3169,7 @@ void ajustes_atualizar(float dt, Uint32 agora) {
       else if (stCampo == AJ_XTREAM_SERVIDOR) xtream_definir_servidor(teclado_texto());
       else if (stCampo == AJ_XTREAM_USUARIO)  xtream_definir_usuario(teclado_texto());
       else if (stCampo == AJ_XTREAM_SENHA)    xtream_definir_senha(teclado_texto());
+      else if (stCampo == AJ_FESTA) festa_entrar(teclado_texto());
       else if (stCampo == AJ_SEEKR_CHAVE) {
         if (!seekr_definir_chave(teclado_texto()))
           seekrChaveInvalidaAte=SDL_GetTicks()+5000;
