@@ -230,7 +230,9 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
   cwo_publicar_futuros(future,nf);
   free(ordering);free(permutation);free(future);free(cards);
   if(profile!=perfis_ativo() || revision!=prog_revisao() || source!=ajustes_cw_fonte())return -1;
-  printf("[watch service] profile %d: %d states, %d identities, %d cards\n",profile,n,nc,k);return k;
+  printf("[watch service] profile %d: %d states, %d identities, %d cards%s\n",profile,n,nc,k,
+         (source==AJ_CWF_AMBAS||source==AJ_CWF_TRAKT) && !trakt_ativo()?" (Trakt not linked on this TV)":"");
+  return k;
 }
 
 static void *refreshWorker(void *unused) {

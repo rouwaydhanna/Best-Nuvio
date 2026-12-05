@@ -37,6 +37,7 @@
 #include "sync.h"
 #include "perfis.h"
 #include "traktauth.h"
+#include "trakt.h"
 #include "simklauth.h"
 #include "simkl.h"
 #include "qr.h"
@@ -2478,6 +2479,14 @@ static const char *efeitoOpcao(int op) {
       // with no explanation. Same sentence as simkl.h, which the other screens use.
       if (valor[op] == AJ_CWF_SIMKL && !simklauth_token()[0])
         return "Vincule o Simkl em Ajustes: sem o vínculo, a fileira fica vazia.";
+      // Same for Trakt. The official Nuvio apps keep the Trakt link on the
+      // device (it is not in the account's provider credentials) and, with
+      // Trakt linked, stop sending progress to the Nuvio account. So on a fresh
+      // install both sources are empty until Trakt is linked HERE.
+      if (valor[op] == AJ_CWF_TRAKT && !trakt_ativo())
+        return "Vincule o Trakt em Ajustes > Conta: sem o vínculo, a fileira fica vazia.";
+      if (valor[op] == AJ_CWF_AMBAS && !trakt_ativo())
+        return "O Trakt não está vinculado nesta TV. Se você usa o Trakt nos outros aparelhos, vincule-o em Ajustes > Conta para ver o que está assistindo.";
       return "Vale só nesta TV. Ao mudar, a fileira é remontada na hora.";
     case AJ_IDIOMA:
       return "Ao mudar, as fileiras são remontadas para os títulos saírem no idioma novo.";
