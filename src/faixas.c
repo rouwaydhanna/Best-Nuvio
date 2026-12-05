@@ -1,3 +1,4 @@
+#include "legpref.h"
 #include "faixas.h"
 #include "idioma.h"
 #include "player.h"
@@ -432,6 +433,17 @@ static void rotuloVelocidade(double v, char *dst, size_t tam) {
   else snprintf(dst, tam, "%gx", v);
 }
 
+// Remembers the language the viewer picked on this title (legpref.c).
+static void lembrarEscolha(int i) {
+  const CatItem *ci = cat_item(player_indice());
+  const char *idioma = NULL;
+  if (!ci || !ci->imdb[0] || player_id_canal()[0]) return;
+  if (i < 0) idioma = "none";
+  else if (i < video_n_legenda()) { const VideoFaixa *f = video_legenda(i); idioma = f ? f->idioma : NULL; }
+  else { const Legenda *l = addons_legenda(i - video_n_legenda()); idioma = l ? l->idioma : NULL; }
+  if (idioma && idioma[0]) legpref_guardar(ci->imdb, idioma);
+}
+
 static void aplicar(void) {
   if (coluna == 0) {
     if (foco[0] == video_n_audio()) { mudarVelocidade(1, 1); return; }
@@ -441,6 +453,7 @@ static void aplicar(void) {
     // escolha foi "Desativada".
     legAuto = 0;
     escolherLegenda(foco[1] - 1);
+    lembrarEscolha(foco[1] - 1);
   }
 }
 
@@ -479,7 +492,16 @@ static void legendaAutomatica(Uint32 agora) {
     addFechado = addons_legendas_prontas();
   }
   if (passou >= FX_AUTO_FIM_MS) embFechado = addFechado = 1;
-  r = ling_legenda_auto(ling_legenda(), emb, nEmb, embFechado, add, nAdd, addFechado);
+  // A choice the viewer made on THIS title before (legpref.c) wins over the
+  // global subtitle language.
+  const char *pref = ci && ci->imdb[0] ? legpref_do_titulo(ci->imdb) : NULL;
+  if (pref && !strcmp(pref, "none")) {
+    legAuto = 0;
+    if (subtitle_engine_selected() >= 0 || legExterna >= 0) escolherLegenda(-1);
+    return;
+  }
+  if (!pref) pref = ling_legenda();
+  r = ling_legenda_auto(pref, emb, nEmb, embFechado, add, nAdd, addFechado);
   if (r == LING_AUTO_ESPERA) return;
   legAuto = 0;
   if (r == LING_AUTO_NADA) {

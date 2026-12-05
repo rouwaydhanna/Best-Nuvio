@@ -1,5 +1,6 @@
 // Bootstrap: window, GL context, loop and telemetry. All the UI lives in the modules.
 #include <SDL2/SDL.h>
+#include "legpref.h"
 #include "fila.h"
 #include "restricao.h"
 #include "sdlcompat.h"
@@ -740,6 +741,7 @@ int main(int argc, char **argv) {
   simklauth_carregar_perfil(perfis_ativo());
   restricao_carregar(perfis_ativo());
   fila_carregar(perfis_ativo());
+  legpref_carregar(perfis_ativo());
   ajustes_sincronizar_classificacao();
   if (!app_iniciar(dirArte)) return 1;
   // Live color: the last scene's palette comes back BEFORE the first frame, so
