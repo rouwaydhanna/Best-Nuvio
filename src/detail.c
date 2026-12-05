@@ -199,6 +199,10 @@ static RevelaArte revEp[DET_REV_EP], revRel[8];
 // blend.
 static Uint32 trailerDesde = 0;
 static int    trailerTentado = 0;
+// TRAILER BUTTON: when OK asked for it (0 = no request) and until when the
+// "no trailer" banner shows. The lookups may still be on their way when OK
+// arrives: detail_atualizar opens it as soon as there is a source.
+static Uint32 botaoTrailerPedido, semTrailerAte;
 // autoplay LADDER WITH A DEADLINE on Samsung: the open source (TRF_APPLE,
 // TRF_YOUTUBE from trailerfonte.h), 0 = nothing open, -1 = ladder exhausted. Before, the page opened Apple and waited
 // forever — log 1646 shows the HLS requested and no line after it. Now,
@@ -967,6 +971,7 @@ void detail_abrir(const HomeItem *it) {
   trailer_fechar(); trailerDesde = 0; trailerTentado = 0; trailerFade = 0.0f;
   trailerEtapa = 0; trailerPrazo = 0;
   trailerSemFonteLogado = 0;
+  botaoTrailerPedido = 0; semTrailerAte = 0;
   trailerCopy = 0.0f; trailerCopyOculta = 0;
   idx = it->indice;
   // Collections and grids open the detail directly, without going through
@@ -1567,9 +1572,19 @@ static int temArte(void) {
   if (!ci || (!ci->imdb[0] && ci->tmdb <= 0)) return 0;
   return !strcmp(ci->tipo, "movie") || !strcmp(ci->tipo, "series");
 }
+// TRAILER BUTTON (1.6, "Botão de trailer"): the LAST circular. Plays the
+// title's trailer full screen, muted, with UP for sound (trailer.c). Only where
+// the app plays trailers itself and the title has an IMDb id, which is what the
+// Apple and IMDb lookups use. Shown before the lookup answers, so the row does
+// not grow under the focus; a title without a trailer says so on OK.
+static int temTrailer(void) {
+  const CatItem *ci = cat_item(idx);
+  if (!ajustes_botao_trailer() || !ci || strncmp(ci->imdb, "tt", 2)) return 0;
+  return trailer_suportado();
+}
 static int nBotoes(void) {
   return (ehSerie() ? 3 : 4) + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
-         + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0);
+         + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0) + (temTrailer() ? 1 : 0);
 }
 
 // Which ACTION is at position `n` of the row. The actions have fixed numbers
@@ -1579,7 +1594,8 @@ static int nBotoes(void) {
 // sources one) would fire "mark watched". When temInicio, position 1 is the
 // secondary text button and the circulars slide one to the right.
 enum { ACAO_PRIMARIO = 0, ACAO_LISTA = 1, ACAO_ASSISTIDO = 2, ACAO_FONTES = 3,
-       ACAO_INICIO = 4, ACAO_RECOMENDAR = 5, ACAO_LEMBRAR = 6, ACAO_ARTE = 7 };
+       ACAO_INICIO = 4, ACAO_RECOMENDAR = 5, ACAO_LEMBRAR = 6, ACAO_ARTE = 7,
+       ACAO_TRAILER = 8 };
 static int acaoEm(int n) {
   if (temInicio()) {
     if (n == 1) return ACAO_INICIO;
@@ -1598,6 +1614,8 @@ static int acaoEm(int n) {
   // would open "assistir do comeco" from a send circular.
   // "Trocar arte" comes AFTER recommend, and the count is the same: the last
   // position on the row, before the series jump.
+  if (temTrailer() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0))
+    return ACAO_TRAILER;
   if (temArte() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0))
     return ACAO_ARTE;
   if (temRecomendar() && n == (ehSerie() ? 3 : 4)) return ACAO_RECOMENDAR;
@@ -1811,6 +1829,8 @@ void detail_evento(const SDL_Event *e) {
         pedMarcar = 1;
       } else if (acao == ACAO_ASSISTIDO) {
         pedAssistido = 1;
+      } else if (acao == ACAO_TRAILER) {
+        botaoTrailerPedido = SDL_GetTicks();
       } else if (acao == ACAO_ARTE) {
         // The choice screen eats the keyboard until it closes (top of detail_evento).
         trailer_fechar();
@@ -1885,7 +1905,7 @@ void detail_evento(const SDL_Event *e) {
       if (u) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         trailerEtapa = 0; trailerPrazo = 0;   // full screen: only the keyboard closes
-        trailer_abrir(u, tela, trailerfonte_com_som(trailerfonte_tizen()), 1);
+        trailer_abrir(u, tela, 0, 1);   // muted; UP turns the sound on
       }
 #ifdef __EMSCRIPTEN__
       // SAMSUNG: NEVER the browser (#136). The wgt's window.open swapped the
@@ -2226,6 +2246,21 @@ void detail_atualizar(float dt, Uint32 agora) {
     else if (!trailerDesde) trailerDesde = agora;
     if (trailer_aberto() && !trailer_cheia() && !topo) trailer_fechar();
     if (saindo && trailer_aberto()) trailer_fechar();
+    // THE TRAILER BUTTON: full screen, muted (UP for sound). The background
+    // trailer, when it is already playing the same source, just grows.
+    if (botaoTrailerPedido && (saindo || nivel != 0)) botaoTrailerPedido = 0;
+    if (botaoTrailerPedido) {
+      const char *u = trailerFonte(0, NULL);
+      if (u) {
+        GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+        botaoTrailerPedido = 0;
+        trailerTentado = 1; trailerEtapa = 0; trailerPrazo = 0;
+        trailer_abrir(u, tela, 0, 1);
+      } else if (trailerSemFonteLogado || agora - botaoTrailerPedido >= 5000u) {
+        botaoTrailerPedido = 0;
+        semTrailerAte = agora + 3000u;
+      }
+    }
     if (!trailer_aberto() && !trailerTentado && trailerDesde && topo &&
         agora - trailerDesde >= NV_TRAILER_ESPERA_MS &&
         ajustes_trailer_auto()) {
@@ -2662,6 +2697,8 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
       // icon was always the same and said no state at all — it was just
       // decoration that the owner could not read ("avisar o que foi visto").
       gfx_icone(ig, progressoDe(idx) >= 90 ? "visto" : "naovisto", ic, ic, ic, a);
+    } else if (icone == ACAO_TRAILER) {
+      gfx_icone(ig, "trailer", ic, ic, ic, a);
     } else if (icone == ACAO_ARTE) {
       // FRAME WITH A MOUNTAIN: the universal "image" glyph. PNG from
       // deploy/app/art/icones like its neighbors; arte.svg describes the drawing.
@@ -5328,8 +5365,32 @@ static int bloqueado(void) {
 }
 static int liberar(int pedido) { return pedido && !bloqueado(); }
 
+// Full-screen trailer: the sound state and the arrows, bottom left, so the
+// person knows UP turns the sound on (every trailer starts muted).
+static void desenhaSomTrailer(void) {
+  char t[96];
+  TxtLinha l;
+  GfxRect r;
+  if (!trailer_cheia() || !trailer_som_disponivel()) return;
+  snprintf(t, sizeof t, "%s", trailer_som()
+           ? i18n("Som ligado · ↓ silencia · Voltar fecha")
+           : i18n("Sem som · ↑ liga o som · Voltar fecha"));
+  l = txt_linha(TXT_CAPTION2, t, 245, 245, 245, 255);
+  r = (GfxRect){ 96, NV_TELA_H - 96 - l.h - 28, l.w + 56, l.h + 28 };
+  gfx_cor(r, NV_RAIO_PILL, 0.08f, 0.08f, 0.09f, 0.72f);
+  txt_desenhar_alpha(l, r.x + 28, r.y + 14, 1.0f);
+}
+
 void detail_desenhar(Uint32 agora) {
   desenharDetalhe(agora);
+  if (aberto) desenhaSomTrailer();
+  if (aberto && semTrailerAte && (int)(semTrailerAte - agora) > 0) {
+    TxtLinha l = txt_linha(TXT_BODY, i18n("Nenhum trailer encontrado para este título."),
+                           245, 245, 245, 255);
+    GfxRect r = { (NV_TELA_W - l.w) * .5f - 36, NV_TELA_H - 170, l.w + 72, l.h + 36 };
+    gfx_cor(r, .5f, .08f, .08f, .09f, .92f);
+    txt_desenhar_alpha(l, r.x + 36, r.y + 18, 1.f);
+  }
   if (!aberto || !bloqueioAte || (int)(bloqueioAte - agora) <= 0) return;
   TxtLinha l = txt_linha(TXT_BODY, i18n("Bloqueado pela classificação máxima deste perfil."),
                          245, 245, 245, 255);

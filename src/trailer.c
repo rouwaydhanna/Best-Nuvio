@@ -335,6 +335,20 @@ void trailer_fechar(void) {
 }
 
 int trailer_aberto(void)  { return aberto; }
+int trailer_som(void)     { return aberto && comSom; }
+int trailer_som_disponivel(void) { return aberto && trailerfonte_com_som(trailerfonte_tizen()); }
+void trailer_definir_som(int som) {
+  if (!aberto || !trailerfonte_com_som(trailerfonte_tizen())) return;
+  som = som != 0;
+  if (som == comSom) return;
+  comSom = som;
+  printf("[trailer] som %s\n", som ? "ligado" : "desligado");
+  fflush(stdout);
+#ifndef __EMSCRIPTEN__
+  volumePendente = 1;
+  nativoAplicar();
+#endif
+}
 int trailer_cheia(void)   { return aberto && cheia; }
 int trailer_tocando(void) {
 #ifdef __EMSCRIPTEN__
@@ -360,6 +374,10 @@ int trailer_evento(const SDL_Event *e) {
   k = e->key.keysym.sym;
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE || k == SDLK_DELETE ||
       e->key.keysym.scancode == NV_SCANCODE_BACK) { trailer_fechar(); return 1; }
+  // UP / DOWN: sound on and off. Every trailer starts muted (Roro, 05/12/2026);
+  // the full-screen page shows which arrow does what.
+  if (k == SDLK_UP)   { trailer_definir_som(1); return 1; }
+  if (k == SDLK_DOWN) { trailer_definir_som(0); return 1; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
 #ifdef __EMSCRIPTEN__
     trailer_js_cmd(trailer_js_pausado() ? "playVideo" : "pauseVideo");

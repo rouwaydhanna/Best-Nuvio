@@ -40,6 +40,12 @@ void trailer_rect(GfxRect r);
 void trailer_fechar(void);
 int  trailer_aberto(void);
 int  trailer_cheia(void);
+// Sound of the open trailer. Every trailer opens muted; in full screen UP turns
+// the sound on and DOWN off (trailer_evento). trailer_som_disponivel is 0 where
+// the source never has sound (Samsung, trailerfonte_com_som).
+int  trailer_som(void);
+int  trailer_som_disponivel(void);
+void trailer_definir_som(int som);
 // 1 when there is a video actually playing: only then does the page open the
 // hole — before that, showing a black hole would be worse than the art.
 int  trailer_tocando(void);

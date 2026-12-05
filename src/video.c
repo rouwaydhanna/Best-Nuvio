@@ -90,6 +90,10 @@ static void aplicarEstilo(void);
 // definida. O clang do Mac aceita a implicita e o gcc do ARM recusa — e o ARM
 // que esta certo.
 static void aplicarEstilo(void);
+// Same reason: loadCompleted and `playing` resend the remembered volume
+// (volAlvo, see video_volume).
+static void volumeEnviar(void);
+static int volAlvo = -1;
 
 
 // Definidos adiante (junto de urlAtual, que e o que o fio consome); declarados
@@ -1109,6 +1113,7 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
     }
     // O pipeline e novo: o estilo da legenda nao sobrevive ao load anterior.
     aplicarEstilo();
+    volumeEnviar();
     pronto = 1;
     if (cronPediu && !cronLoad) {
       cronLoad = 1;
@@ -1155,6 +1160,7 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
     marco(m);
   }
   if (strstr(p, "playing")) {
+    if (!tocando) volumeEnviar();
     tocando = 1;
     media_clock_running(mediaNow(),!bufferandoDesde&&!pausaPedida);
     if (acb && midia[0]) {
@@ -1683,6 +1689,7 @@ static int tocarInterno(const char *url, int comDV);
 
 int video_tocar(const char *url) {
   vidTaxaRecebida = 0;
+  volAlvo = -1;   // a new source starts at the pipeline's volume until asked
   // Each source starts at normal speed.
   velocidade = velEnviada = 1.0;
   media_clock_rate(mediaNow(), 1.0);
@@ -2013,12 +2020,21 @@ static void velBombear(void) {
 }
 double video_velocidade_atual(void) { return velocidade; }
 
-void video_volume(int pct) {
+// THE VOLUME IS REMEMBERED and sent again on loadCompleted and on the first
+// `playing`. trailer.c asks for 0 as soon as the media id exists, which is
+// before the pipeline loaded, and uMS dropped that setVolume: the muted
+// trailer came out at full volume (Roro, 05/12/2026: "the trailers aren't
+// muted"). -1 = nobody asked, the pipeline keeps its own volume.
+static void volumeEnviar(void) {
   char b[128];
-  if (!ligado || !midia[0]) return;
-  if (pct < 0) pct = 0; else if (pct > 100) pct = 100;
-  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d}", midia, pct);
+  if (volAlvo < 0 || !ligado || !midia[0]) return;
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d}", midia, volAlvo);
   chamar("setVolume", b, soLog);
+}
+void video_volume(int pct) {
+  if (pct < 0) pct = 0; else if (pct > 100) pct = 100;
+  volAlvo = pct;
+  volumeEnviar();
 }
 
 // AVANCO COM REPOUSO.
