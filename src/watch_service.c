@@ -105,6 +105,14 @@ static void cw_cached(CwCard *card) {
 }
 static int cw_next_episode(CwCard *card,const char *meta) {
   CatItem *item=&card->item;int seed=prog_concluido(&card->state.progresso) && !card->state.seguinte;
+  /* A provider "up next" (Trakt history, Simkl next_to_watch) arrives as
+   * last-watched + 1, which can name an episode that does not exist: past the
+   * end of a season (S2E11 of a 10-episode season) or of the whole show. Like
+   * a seed, it is resolved against the real episode list: the first regular
+   * episode at or after the suggested one, or no card at all. */
+  int provided=card->state.seguinte && card->state.fonte!=CW_CONTA && card->state.progresso.episodio>0;
+  int fromS=card->state.progresso.temporada,fromE=card->state.progresso.episodio;
+  if(provided){seed=1;fromE--;}
   int bestS=9999,bestE=99999;char bestName[120]="",bestReleased[64]="";
   const char *p=js_array(meta,js_fim(meta),"videos");
   for(;p;p=js_prox(js_fim(p))) {
@@ -117,7 +125,7 @@ static int cw_next_episode(CwCard *card,const char *meta) {
         char released[64]="";js_texto(p,f,"released",released,sizeof released);if(released[0])cwo_marcar_estreia(item->imdb,js_ms_iso(released));
       }continue;
     }
-    if(s<card->state.progresso.temporada || (s==card->state.progresso.temporada && e<=card->state.progresso.episodio) || s==0)continue;
+    if(s<fromS || (s==fromS && e<=fromE) || s==0)continue;
     if(vistoep_estado(item->imdb,s,e)==1)continue;
     if(s<bestS || (s==bestS && e<bestE)) {
       bestS=s;bestE=e;js_texto(p,f,"title",bestName,sizeof bestName);if(!bestName[0])js_texto(p,f,"name",bestName,sizeof bestName);
@@ -156,6 +164,8 @@ static void cw_enrich(CwCard *card) {
     free(body);
   }
   if(!found && prog_concluido(&card->state.progresso) && !card->state.seguinte && !card->cachedFollowing)card->ready=0;
+  /* An unconfirmed provider "up next" stays out, as the old Trakt decoration did. */
+  if(!found && card->state.seguinte && card->state.fonte!=CW_CONTA)card->ready=0;
   if(card->ready && card->state.fonte==CW_CONTA && card->profile==perfis_ativo()) {
     ProgRegistro metadata=card->state.progresso;
     snprintf(metadata.titulo,sizeof metadata.titulo,"%s",card->item.titulo);snprintf(metadata.poster,sizeof metadata.poster,"%s",card->item.poster);
@@ -203,7 +213,8 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
   if(!cards){free(selected);free(records);free(states);free(provider);return 0;}
   for(int i=0;i<nc;i++) {
     cards[i].state=states[selected[i]];cards[i].profile=profile;cards[i].ready=1;cw_project(&cards[i]);cw_cached(&cards[i]);
-    if(!localized && k<max && (cw_estado_visivel(&cards[i].state) || cards[i].cachedFollowing) && !prog_removido_vence(cards[i].item.imdb,cards[i].item.retomadoMs))out[k++]=cards[i].item;
+    int unverified=cards[i].state.seguinte && cards[i].state.fonte!=CW_CONTA;
+    if(!localized && k<max && !unverified && (cw_estado_visivel(&cards[i].state) || cards[i].cachedFollowing) && !prog_removido_vence(cards[i].item.imdb,cards[i].item.retomadoMs))out[k++]=cards[i].item;
   }
   if(!localized && profile==perfis_ativo() && revision==prog_revisao() && source==ajustes_cw_fonte())cw_stage(out,k,profile,source);
   free(selected);free(records);free(states);free(provider);

@@ -303,6 +303,54 @@ static int ehProximo(const char *id) {
   return 0;
 }
 int trakt_e_a_seguir(const char *id) { return id && ehProximo(id); }
+
+// MOVIES WATCHED TO THE END, from the same history read (most recent first).
+// A paused movie that was later finished somewhere else can keep its
+// /sync/playback record; the official app hides it (suppressKnownWatchedPlayback).
+#define TK_FILMES_MAX 300
+static struct { char imdb[24]; long long quandoMs; } filmesVistos[TK_FILMES_MAX];
+static int nFilmesVistos;
+static long long filmeVistoEm(const char *imdb) {
+  for (int i = 0; i < nFilmesVistos; i++)
+    if (!strcmp(filmesVistos[i].imdb, imdb)) return filmesVistos[i].quandoMs;
+  return 0;
+}
+static const TkUltimo *ultimoDe(const char *imdb) {
+  for (int i = 0; i < nUlt; i++) if (!strcmp(ult[i].imdb, imdb)) return &ult[i];
+  return NULL;
+}
+
+// SHOWS DROPPED ON TRAKT (users/hidden/dropped): the official app keeps them
+// out of Continue watching, paused episode or "up next".
+#define TK_LARGADAS_MAX 512
+static char largadas[TK_LARGADAS_MAX][24];
+static int nLargadas;
+static void carregarLargadas(const char *const *cab) {
+  char *corpo = rede_baixar_com("https://api.trakt.tv/users/hidden/dropped?type=show&limit=1000", 15, cab);
+  const char *p;
+  nLargadas = 0;
+  if (!corpo) return;
+  p = strchr(corpo, '[');
+  p = p ? p + 1 : NULL;
+  while (p && *p && nLargadas < TK_LARGADAS_MAX) {
+    const char *f, *sh;
+    while (*p && (unsigned char)*p <= ' ') p++;
+    if (*p != '{') break;
+    f = js_fim(p);
+    sh = strstr(p, "\"show\"");
+    if (sh && sh < f) {
+      char id[24] = "";
+      js_texto(sh, js_fim(strchr(sh, '{')), "imdb", id, sizeof id);
+      if (id[0]) snprintf(largadas[nLargadas++], sizeof largadas[0], "%s", id);
+    }
+    p = js_prox(f);
+  }
+  free(corpo);
+}
+static int largada(const char *imdb) {
+  for (int i = 0; i < nLargadas; i++) if (!strcmp(largadas[i], imdb)) return 1;
+  return 0;
+}
 // Does the episode exist in Cinemeta's meta? The ids in videos[] are "tt:S:E".
 static int episodioExiste(const char *corpo, const char *serie, int t, int e) {
   char chave[48];
@@ -687,9 +735,12 @@ int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
 // For series, records with `episode` are deliberately ignored: having
 // watched one episode doesn't mean the whole series was marked as watched.
 static void carregarHistoricoReal(const char *const *cab) {
-  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/history?limit=100&extended=full", 25, cab);
+  // 300 entries without extended=full: only ids, season/number and watched_at
+  // are read here, and the official app looks at up to 300 recent shows.
+  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/history?limit=300", 25, cab);
   const char *p;
   nUlt = 0;
+  nFilmesVistos = 0;
   if (!corpo) return;
   p = strchr(corpo, '[');
   p = p ? p + 1 : NULL;
@@ -735,13 +786,26 @@ static void carregarHistoricoReal(const char *const *cab) {
       const char *fo = js_fim(strchr(obj, '{'));
       js_texto(obj, fo, "imdb", id, sizeof id);
       if (id[0]) cat_historico_definir_id(id, tipo, 1);
+      if (id[0] && !strcmp(tipo, "movie") && nFilmesVistos < TK_FILMES_MAX) {
+        char quando[40] = "";
+        js_texto(p, f, "watched_at", quando, sizeof quando);
+        snprintf(filmesVistos[nFilmesVistos].imdb, sizeof filmesVistos[0].imdb, "%s", id);
+        filmesVistos[nFilmesVistos].quandoMs = quando[0] ? js_ms_iso(quando) : 0;
+        nFilmesVistos++;
+      }
     }
     p = js_prox(f);
   }
   free(corpo);
 }
 
+// THE OFFICIAL APP'S WINDOW: Continue watching only looks at the last 60 days
+// of Trakt activity (TraktSettingsDataStore.DEFAULT_CONTINUE_WATCHING_DAYS_CAP).
+// Without it, a movie paused years ago stayed in the row forever.
+#define TK_JANELA_DIAS 60
 int trakt_continuar(CatItem *saida, int max) {
+  long long corte = 0;
+  int descartados = 0;
   const char *cab[4];
   char aut[200], chave[140];
   char *corpo;
@@ -755,6 +819,14 @@ int trakt_continuar(CatItem *saida, int max) {
   cab[2] = chave;
   cab[3] = NULL;
   nPlay = 0;
+  // History and dropped shows FIRST: both decide which playback records are
+  // still worth resuming.
+  carregarHistoricoReal(cab);
+  carregarLargadas(cab);
+  printf("[trakt] historico: %d serie(s) com ultimo episodio visto, %d filme(s) visto(s), %d serie(s) largada(s)\n",
+         nUlt, nFilmesVistos, nLargadas);
+  { long long agora = (long long)time(NULL) * 1000;
+    corte = agora - (long long)TK_JANELA_DIAS * 24 * 3600 * 1000; }
   corpo = rede_baixar_com("https://api.trakt.tv/sync/playback?extended=full", 25, cab);
   if (!corpo) { printf("[trakt] sem resposta\n"); return 0; }
   // The body is an array at the root; js_array searches by key, so we walk it by hand.
@@ -788,6 +860,20 @@ int trakt_continuar(CatItem *saida, int max) {
           js_texto(bloco, fb, "imdb", imdb, sizeof imdb);
         } }
       if (!imdb[0]) { p = js_prox(f); continue; }
+      // Paused before the window, on a dropped show, or finished afterwards
+      // (a later history entry for the movie, or a later or equal episode of
+      // the show watched after this pause): not something to resume.
+      { int fora = d->retomadoMs > 0 && d->retomadoMs < corte;
+        if (!fora && serie && largada(imdb)) fora = 1;
+        if (!fora && !serie) { long long v = filmeVistoEm(imdb); fora = v > 0 && v > d->retomadoMs; }
+        if (!fora && serie) {
+          const TkUltimo *u = ultimoDe(imdb);
+          const char *fe = js_fim(strchr(ep, '{'));
+          int s = (int)js_num(ep, fe, "season", 0), e = (int)js_num(ep, fe, "number", 0);
+          if (u && u->quandoMs > d->retomadoMs &&
+              (u->temporada > s || (u->temporada == s && u->episodio >= e))) fora = 1;
+        }
+        if (fora) { descartados++; p = js_prox(f); continue; } }
       if (serie) {
         const char *fe = js_fim(strchr(ep, '{'));
         d->temporada = (int)js_num(ep, fe, "season", 0);
@@ -830,8 +916,7 @@ int trakt_continuar(CatItem *saida, int max) {
     p = js_prox(f);
   }
   free(corpo);
-  carregarHistoricoReal(cab);
-  printf("[trakt] historico: %d serie(s) com ultimo episodio visto\n", nUlt);
+  if (descartados) printf("[trakt] %d pausado(s) fora da janela, largado(s) ou ja terminado(s)\n", descartados);
   // "UP NEXT": a series whose last watched episode ended and which isn't
   // paused anywhere. Enters with progress 0 on the following episode; the addon
   // metadata is resolved before publishing the card. See ult[].
@@ -841,6 +926,8 @@ int trakt_continuar(CatItem *saida, int max) {
       int k, ja = 0, alvo;
       size_t L = strlen(ult[u].imdb);
       if (ult[u].temporada <= 0 || ult[u].episodio <= 0) continue;
+      if (ult[u].quandoMs > 0 && ult[u].quandoMs < corte) continue;
+      if (largada(ult[u].imdb)) continue;
       for (k = 0; k < n; k++)
         if (!strncmp(saida[k].imdb, ult[u].imdb, L) &&
             (saida[k].imdb[L] == 0 || saida[k].imdb[L] == ':')) { ja = 1; break; }
