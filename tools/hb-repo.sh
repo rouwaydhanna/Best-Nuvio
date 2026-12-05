@@ -1,6 +1,10 @@
 #!/bin/bash
 # Gera os metadados do Better Nuvio para o catálogo Homebrew hospedado no Vercel.
 # Uso: bash tools/hb-repo.sh <pacote.ipk> <pasta-de-saida>
+#
+# Best Nuvio: NUVIO_HB_BASE (site that serves apps.json and icon.png),
+# NUVIO_HB_IPK_URL (where the .ipk is downloaded from, e.g. a GitHub Release
+# asset) and NUVIO_HB_SOURCE override the upstream Vercel defaults.
 # Copie o IPK para a pasta de saída antes de publicar o catálogo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,18 +33,18 @@ with open(ipk, 'rb') as f:
     for chunk in iter(lambda: f.read(1024 * 1024), b''):
         hash_ipk.update(chunk)
 
-base = 'https://betternuvio.vercel.app'
+base = os.environ.get('NUVIO_HB_BASE', 'https://betternuvio.vercel.app').rstrip('/')
 icone = f'{base}/icon.png'
 manifesto = {
     'id': app['id'],
     'version': versao,
     'type': 'native',
-    'title': 'Better Nuvio',
-    'appDescription': 'Better Nuvio para LG webOS',
+    'title': app.get('title', 'Better Nuvio'),
+    'appDescription': app.get('title', 'Better Nuvio') + ' for LG webOS',
     'iconUri': icone,
-    'sourceUrl': 'https://github.com/alenkpedro/better-nuvio',
+    'sourceUrl': os.environ.get('NUVIO_HB_SOURCE', 'https://github.com/alenkpedro/better-nuvio'),
     'rootRequired': False,
-    'ipkUrl': f'{base}/{nome}',
+    'ipkUrl': os.environ.get('NUVIO_HB_IPK_URL') or f'{base}/{nome}',
     'ipkHash': {'sha256': hash_ipk.hexdigest()},
     'ipkSize': os.path.getsize(ipk),
 }

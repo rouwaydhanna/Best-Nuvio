@@ -1,0 +1,143 @@
+# Builds the LG webOS .ipk, publishes it as a GitHub Release and updates the
+# Homebrew Channel repository on GitHub Pages. Manual only: Actions tab ->
+# "Release webOS ipk" -> Run workflow.
+#
+# Repo secrets: NUVIO_SUPABASE_URL, NUVIO_SUPABASE_ANON_KEY (both from
+# https://nuvio.tv/config.js), TMDB_API_KEY (optional).
+# Settings -> Pages -> Source: "GitHub Actions".
+# Homebrew Channel repo URL: https://rouwaydhanna.github.io/Best-Nuvio/apps.json
+name: Release webOS ipk
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (x.y.z). Empty = bump the patch number of deploy/app/appinfo.json"
+        required: false
+        default: ""
+
+concurrency:
+  group: release-ipk
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick version
+        id: ver
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          CUR=$(python3 -c "import json;print(json.load(open('deploy/app/appinfo.json'))['version'])")
+          if [ -n "$WANTED" ]; then
+            NEW="$WANTED"
+          else
+            NEW=$(echo "$CUR" | awk -F. '{printf "%d.%d.%d", $1, $2, $3+1}')
+          fi
+          echo "$NEW" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must be x.y.z, got '$NEW'"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$NEW" >/dev/null; then
+            echo "Tag v$NEW already exists; pick a higher version"; exit 1
+          fi
+          echo "Building $NEW (was $CUR)"
+          python3 - "$NEW" <<'PY'
+          import re, sys
+          new = sys.argv[1]
+          def sub(path, pattern):
+              text = open(path, encoding='utf-8').read()
+              text, n = re.subn(pattern, lambda m: m.group(1) + new + m.group(2), text, count=1)
+              assert n == 1, path
+              open(path, 'w', encoding='utf-8').write(text)
+          sub('deploy/app/appinfo.json', r'("version":\s*")[^"]*(")')
+          # skip the <?xml version="1.0"?> declaration: match the widget's own attribute
+          sub('tools/tizen-config.xml', r'(\n\s+version=")[0-9.]+(")')
+          PY
+          grep -n "\"version\"" deploy/app/appinfo.json
+          grep -n " version=\"$NEW\"" tools/tizen-config.xml
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+
+      - name: Build webOS SDK image
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz \
+            -t nuvio-webos-sdk tools/
+
+      - name: Install webOS CLI (ares-package)
+        run: npm install -g @webos-tools/cli
+
+      - name: Write local.properties
+        env:
+          SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          TMDB_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ] || {
+            echo "Add repo secrets NUVIO_SUPABASE_URL and NUVIO_SUPABASE_ANON_KEY"; exit 1; }
+          {
+            echo "NUVIO_SUPABASE_URL=$SUPABASE_URL"
+            echo "NUVIO_SUPABASE_ANON_KEY=$SUPABASE_KEY"
+            echo "TV_LOGIN_WEB_BASE_URL=https://nuvio.tv/tv-login"
+            [ -n "$TMDB_KEY" ] && echo "TMDB_API_KEY=$TMDB_KEY"
+            true
+          } > local.properties
+          chmod 600 local.properties
+
+      - name: Build .ipk
+        env:
+          NUVIO_DOCKER_PLATFORM: linux/amd64
+          NUVIO_NO_NETFLIX_FONT: "1"
+        run: |
+          tools/env.sh --require-core > /dev/null
+          bash tools/arm.sh --ipk --build
+          rm -f local.properties
+          ls -la ./*.ipk
+
+      - name: Commit version and tag
+        env:
+          NEW: ${{ steps.ver.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/app/appinfo.json tools/tizen-config.xml
+          git commit -m "Release $NEW"
+          git tag "v$NEW"
+          git push origin HEAD:main "v$NEW"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.ver.outputs.version }}
+        run: |
+          gh release create "v$NEW" "com.bestnuvio.app_${NEW}_arm.ipk" \
+            --title "Best Nuvio $NEW" \
+            --notes "webOS build $NEW. Install through Homebrew Channel (repo: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/apps.json) or webOS Dev Manager."
+
+      - name: Build Homebrew Channel repo
+        env:
+          NEW: ${{ steps.ver.outputs.version }}
+          NUVIO_HB_BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          NUVIO_HB_IPK_URL: https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/com.bestnuvio.app_${{ steps.ver.outputs.version }}_arm.ipk
+          NUVIO_HB_SOURCE: https://github.com/${{ github.repository }}
+        run: |
+          mkdir -p _site
+          bash tools/hb-repo.sh "com.bestnuvio.app_${NEW}_arm.ipk" _site
+          cp deploy/app/icon.png _site/icon.png
+          touch _site/.nojekyll
+          printf '<!doctype html><title>Best Nuvio</title><p>Homebrew Channel repo: <code>%s/apps.json</code></p>\n' "$NUVIO_HB_BASE" > _site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: pages
+        uses: actions/deploy-pages@v4
