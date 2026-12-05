@@ -1161,6 +1161,18 @@ static float scrollY = 0.0f;
 // here started at maximum speed and the first frame already jumped 12%.
 static float velY = 0.0f;
 static float paginaA = 1.0f;   // category page entrance (0..1)
+// WHOLE PAGES, NOT ROWS FILLING IN (Roro, 1.5.35: "you can tell by how the rows
+// get generated instead of being there"). Text is rasterized at most a few
+// lines per frame (text.c), so a new category, or the info column for a newly
+// focused option, used to fill in line by line. Now a new page or info block
+// is drawn INVISIBLY (group opacity 0, with a raster boost) until a frame in
+// which none of its lines was refused, and only then fades in. If the text was
+// already cached it is ready on the first frame and nothing waits.
+static int paginaPronta = 1;
+static Uint32 paginaDesde;
+static int infoChave = -999999, infoPronto = 1, infoPrimeiro;
+static Uint32 infoDesde, infoProntoEm;
+#define AJ_AQUECE_MAX_MS 300u
 static int sair = 0;
 
 // How many catalogues the highlight uses. 0 = all, which is what the web writes as
@@ -3257,10 +3269,11 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   { static int secVista = -1;
     int secAgora = secAtual;
     if (secAgora != secVista) {
-      if (secVista >= 0) paginaA = 0.0f;
+      if (secVista >= 0) { paginaA = 0.0f; paginaPronta = 0; paginaDesde = SDL_GetTicks(); }
       secVista = secAgora; scrollY = 0.0f; velY = 0.0f; alvo = 0.0f;
     } }
-  paginaA = ajustes_animacoes_reduzidas() ? 1.0f : anim_rampa(paginaA, 1.0f, dt, 220.0f);
+  if (paginaPronta)
+    paginaA = ajustes_animacoes_reduzidas() ? 1.0f : anim_rampa(paginaA, 1.0f, dt, 220.0f);
   if (base - alvo > AJ_BASE - AJ_TOPO) alvo = base - (AJ_BASE - AJ_TOPO);
   if (topo - alvo < 0.0f)              alvo = topo;
   if (alvo < 0.0f) alvo = 0.0f;
@@ -4663,6 +4676,15 @@ void ajustes_desenhar(Uint32 agora) {
     } }
   // Aparencia uses the full width for the swatches. In the other categories, the
   // column on the right keeps the explanations and previews that already existed.
+  float grupoAnt = gfx_opacidade_grupo;
+  unsigned long recInfo = txt_recusadas;
+  { int chave = focoIndice ? -1 - sec : focoItem * 1000 + focoOp + 1;
+    if (chave != infoChave) {
+      infoChave = chave; infoPronto = 0; infoPrimeiro = 1; infoDesde = agora;
+    } }
+  if (!infoPronto) { gfx_opacidade_grupo = 0.0f; txt_reforco(8); }
+  else if (!ajustes_animacoes_reduzidas() && agora - infoProntoEm < 140u)
+    gfx_opacidade_grupo = grupoAnt * (float)(agora - infoProntoEm) / 140.0f;
   if (sec == 1) {
     TxtLinha dica = txt_linha_corta(TXT_CAPTION, ajuda, 214, 214, 218, 255, 750.0f);
     txt_desenhar(dica, 1816.0f - dica.w, AJ_TOPO + 20.0f);
@@ -4688,11 +4710,22 @@ void ajustes_desenhar(Uint32 agora) {
     }
     gfx_sem_recorte();
   }
+  gfx_opacidade_grupo = grupoAnt;
+  if (!infoPronto && (txt_recusadas == recInfo || agora - infoDesde > AJ_AQUECE_MAX_MS)) {
+    infoPronto = 1;
+    // Complete on its first frame (cached text): show it at once, no fade.
+    infoProntoEm = infoPrimeiro ? agora - 1000u : agora;
+  }
+  infoPrimeiro = 0;
 
   gfx_recorte(AJ_LISTA_X - NV_ANEL_FOCO, AJ_TOPO,
                AJ_LISTA_W + NV_ANEL_FOCO * 2, AJ_BASE - AJ_TOPO);
   float y = AJ_TOPO - scrollY;
-  float aPag = anim_suave(paginaA), dxPag = (1.0f - aPag) * 28.0f;
+  int aquecePag = !paginaPronta;
+  float aPag = aquecePag ? 1.0f : anim_suave(paginaA);
+  float dxPag = aquecePag ? 0.0f : (1.0f - aPag) * 28.0f;
+  unsigned long recPag = txt_recusadas;
+  if (aquecePag) { gfx_opacidade_grupo = 0.0f; txt_reforco(8); }
   { int i;
     // CATEGORY HEADER: title and subtitle, the web's `settings-content-header`.
     // The subtitle is what says what the category covers before
@@ -4732,6 +4765,11 @@ void ajustes_desenhar(Uint32 agora) {
     }
   }
   gfx_sem_recorte();
+  if (aquecePag) {
+    gfx_opacidade_grupo = grupoAnt;
+    if (txt_recusadas == recPag || agora - paginaDesde > AJ_AQUECE_MAX_MS)
+      paginaPronta = 1;
+  }
 
   float total = yDoItem(secFim(sec) - 1) + alturaItem(secFim(sec) - 1);
   float janela = AJ_BASE - AJ_TOPO;

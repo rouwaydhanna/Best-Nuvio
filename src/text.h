@@ -109,6 +109,15 @@ int  txt_definir_fonte_app(int escolha);
 // Resets the frame's rasterization budget. Call once per frame, before drawing;
 // without it the budget runs out and the text vanishes.
 void txt_novo_quadro(void);
+// Lines refused so far because the per-frame raster budget ran out (they come
+// back empty and are retried next frame). A screen compares the value before
+// and after drawing a block to know whether the block came out COMPLETE, and
+// keeps it hidden until it does, instead of letting it fill in line by line.
+extern unsigned long txt_recusadas;
+// Lets this frame rasterize up to `n` more long lines than TXT_POR_QUADRO.
+// For a block that is still hidden while it warms up: it shows sooner, and
+// the extra cost lands on frames where nothing new is on screen yet.
+void txt_reforco(int n);
 // Discards textures of lines not recently used; useful before opening panels
 // during the video, when the Home is no longer visible.
 void txt_podar_inativas(unsigned quadros);

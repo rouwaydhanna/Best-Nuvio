@@ -1187,13 +1187,21 @@ static float alvoScrollFil(int r, int col, float atual, float abre) {
   float dir   = esq + larguraFil(r);
   float util  = NV_TELA_W - ajustes_conteudo_x() - NV_HOME_SAFE_RIGHT;
   float folga = sobraDireitaFoco(r, abre);
-  float alvo  = atual;
+  (void)atual;
+  // NETFLIX-STYLE ANCHOR (Roro, 1.5.35: moving between cards "isn't as good of
+  // an animation as other things"). The row used to scroll only when the focus
+  // reached the right edge, so most presses just moved the ring from one still
+  // card to the next. Now the focused card always sits in the first slot and
+  // the ROW slides one step on every press, with the same 2nd-order spring as
+  // before. Near the end of the row it stops sliding once the last card is
+  // fully on screen, so the row never scrolls into empty space.
+  float alvo = esq - folga;
+  { int n = fileiras[r].n + (fileiras[r].verTudo ? 1 : 0);
+    float fim = (float)(n > 0 ? n - 1 : 0) * passo + larguraFil(r) + folga - util;
+    if (fim < 0.0f) fim = 0.0f;
+    if (alvo > fim) alvo = fim; }
+  // The focused card (and whatever grows out of it) must still fit.
   if (dir + folga - alvo > util) alvo = dir + folga - util;
-  // A esquerda ganha a MESMA folga: sem ela o card em foco na primeira coluna
-  // visivel apoia a caixa em repouso na margem e o que cresce (ou o anel) fica
-  // por baixo da barra lateral. Na coluna 0 o alvo fica negativo e o corte
-  // abaixo o devolve a zero, que e o inicio da fileira de sempre.
-  if (esq - folga - alvo < 0.0f) alvo = esq - folga;
   if (alvo < 0) alvo = 0;
   return alvo;
 }

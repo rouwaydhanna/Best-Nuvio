@@ -137,7 +137,12 @@ static int rastNesteQuadro;
 static int rastCurtasNesteQuadro;
 static unsigned long quadroTxt = 1;
 
-void txt_novo_quadro(void) { rastNesteQuadro = 0; rastCurtasNesteQuadro = 0; quadroTxt++; }
+static int reforcoQuadro;
+unsigned long txt_recusadas = 0;
+void txt_novo_quadro(void) {
+  rastNesteQuadro = 0; rastCurtasNesteQuadro = 0; reforcoQuadro = 0; quadroTxt++;
+}
+void txt_reforco(int n) { if (n > reforcoQuadro) reforcoQuadro = n; }
 
 void txt_podar_inativas(unsigned quadros) {
   for (int i = 0; i < MAX_LINHAS; i++) {
@@ -887,10 +892,10 @@ static TxtLinha linhaFamilia(TxtEstilo estilo, const char *s, int r, int g,
   // opened. Up to TXT_CURTAS_POR_QUADRO lines of at most 3 bytes go through per
   // frame without touching the normal budget.
   if (strlen(s) <= 3) {
-    if (rastCurtasNesteQuadro >= TXT_CURTAS_POR_QUADRO) return vazia;
+    if (rastCurtasNesteQuadro >= TXT_CURTAS_POR_QUADRO) { txt_recusadas++; return vazia; }
     rastCurtasNesteQuadro++;
   } else {
-    if (rastNesteQuadro >= TXT_POR_QUADRO) return vazia;
+    if (rastNesteQuadro >= TXT_POR_QUADRO + reforcoQuadro) { txt_recusadas++; return vazia; }
     rastNesteQuadro++;
   }
   int slot = livre;
