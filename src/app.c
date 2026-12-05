@@ -2574,7 +2574,12 @@ void app_atualizar(float dt, Uint32 agora) {
   // TRAILER NO DESTAQUE: so com a home na frente de tudo. A lista e a mesma
   // ordem de app_evento — o que come tecla antes da home tambem esta na
   // frente dela na tela.
-  home_trailer_passo(tela == TELA_HOME && homePronta && login_concluido() && perfilsel_concluido() &&
+  // NO perfilsel_concluido() HERE: the profile picker always comes with
+  // tela = TELA_ESCOLHA_PERFIL, so TELA_HOME already says it is gone. That flag
+  // only turns on when someone picks in the picker, and with one profile (or a
+  // saved choice) app_iniciar goes straight to the Home without it: the hero
+  // trailer then never started for the whole session.
+  home_trailer_passo(tela == TELA_HOME && homePronta && login_concluido() &&
                      !player_aberto() && !player_mini_ativo() && !detail_aberto() && !spainel_aberto() &&
                      !menu_aberto() && !ctx_aberto() && !vertudo_aberta() && !avisos_aberto() &&
                      !avisos_cartao_aberto() && !sintro_aberto() && !pipintro_aberto() &&
