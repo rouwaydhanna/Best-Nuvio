@@ -1,7 +1,7 @@
 // FFmpeg decodes on the worker thread; only the drawing thread touches OpenGL.
 // This backend is exclusive to the Mac interactive build (NV_MAC_VIDEO). The UI
 // tests and the webOS package continue without depending on the Homebrew libraries.
-#if defined(__APPLE__) && defined(NV_MAC_VIDEO)
+#if defined(NV_MAC_VIDEO)   // macOS preview, and the Linux desktop preview used for screenshots
 #include "video_mac.h"
 #include "gfx.h"
 #include <SDL2/SDL.h>

@@ -140,7 +140,7 @@ static int       fioMkvVivo;
 // abertura e fazer o load correto ser ignorado.
 static unsigned  sessao;
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(NV_MAC_VIDEO)
 #ifdef NV_MAC_VIDEO
 #include "video_mac.h"
 #endif

@@ -163,27 +163,21 @@ static void testar(void) {
   assert(strstr(player_linha_episodio(), ajustes_idioma_ingles() ? "S2E4" : "T2E4"));
   assert(strstr(player_linha_episodio(),"Episódio 24"));
   assert(player_proximo_episodio()&&player_proximo_episodio()->temporada==2&&player_proximo_episodio()->episodio==5);
-  avancarControles(4);teclaPlayer(SDLK_RETURN);
-  assert(player_pediu_faixas()==2); /* Play, restart, next, episodes, subtitles. */
+  // 1.6 row: DOWN on the row opens "Audio and subtitles" on the subtitles column.
+  teclaPlayer(SDLK_DOWN);assert(player_pediu_faixas()==2);
   assert(player_controles_visiveis());
-  teclaPlayer(SDLK_DOWN);assert(player_foco_na_barra());
-  teclaPlayer(SDLK_UP);assert(!player_foco_na_barra());
-  teclaPlayer(SDLK_UP);assert(player_foco_na_barra());
+  teclaPlayer(SDLK_UP);assert(player_foco_na_barra());       // the bar sits above the row
   teclaPlayer(SDLK_DOWN);assert(!player_foco_na_barra() && player_controles_visiveis());
-  avancarControles(6);teclaPlayer(SDLK_RETURN);
+  avancarControles(20);teclaPlayer(SDLK_LEFT);teclaPlayer(SDLK_RETURN);   // Sources, left of Aspect
   assert(player_pediu_fontes());
   assert(player_carregando());player_encerrar();
-  // On the Enhanced, UP crosses transport -> bar -> shortcuts. None of these
-  // gestures opens audio; only OK on the corresponding icon opens the sheet.
+  // 1.6: UP goes row -> bar and stays there; it never opens the sheet. DOWN
+  // from the bar returns to the row, and only DOWN on the row opens it.
   player_abrir(0,NULL);player_definir_episodio(2,4);
   teclaPlayer(SDLK_UP);assert(player_foco_na_barra());
-  teclaPlayer(SDLK_UP);assert(!player_foco_na_barra() && !player_pediu_faixas());
-  teclaPlayer(SDLK_RETURN);assert(player_pediu_faixas()==2); // Legendas
-  teclaPlayer(SDLK_RIGHT);teclaPlayer(SDLK_RETURN);
-  assert(player_pediu_faixas()==1); // Audio
-  teclaPlayer(SDLK_DOWN);assert(player_foco_na_barra());
+  teclaPlayer(SDLK_UP);assert(player_foco_na_barra() && !player_pediu_faixas());
   teclaPlayer(SDLK_DOWN);assert(!player_foco_na_barra() && !player_pediu_faixas());
-  teclaPlayer(SDLK_RETURN);assert(!player_pediu_faixas()); // voltou ao Play
+  teclaPlayer(SDLK_RETURN);assert(!player_pediu_faixas()); // back on Play
   player_encerrar();
   faixas_abrir_em(1);assert(faixas_aberta());
   teclaFaixas(SDLK_UP);teclaFaixas(SDLK_RETURN); // Ajustes de legenda
@@ -200,16 +194,14 @@ static void testar(void) {
   // — the next OK toggles again instead of opening the subtitles sheet.
   // A session without a URL also has no video of its own (record 1518).
   player_abrir(0,NULL);assert(!player_tem_video());player_definir_episodio(2,4);
-  avancarControles(4);      // foco em Legendas
-  teclaPlayer(SDLK_DOWN);assert(player_foco_na_barra());
-  teclaPlayer(SDLK_DOWN);assert(!player_foco_na_barra());
-  teclaPlayer(SDLK_DOWN);assert(!player_controles_visiveis());
+  avancarControles(20);teclaPlayer(SDLK_LEFT);   // focus on Sources
+  player_esconder_controles();assert(!player_controles_visiveis());   // BACK, once a source plays
   teclaPlayer(SDLK_RETURN);assert(player_controles_visiveis());
-  teclaPlayer(SDLK_RETURN);assert(player_pediu_faixas()==0);
+  teclaPlayer(SDLK_RETURN);assert(!player_pediu_fontes());
   // The physical Play/Pause key (SDLK_PAUSE, translated by the Samsung shell)
   // with the controls UP and the focus on Subtitles: toggles, does not open the sheet.
-  avancarControles(4);
-  teclaPlayer(SDLK_PAUSE);teclaPlayer(SDLK_RETURN);assert(player_pediu_faixas()==0);
+  avancarControles(20);teclaPlayer(SDLK_LEFT);
+  teclaPlayer(SDLK_PAUSE);teclaPlayer(SDLK_RETURN);assert(!player_pediu_fontes());
   player_encerrar();
   // #122: the text AVPlay delivers in onsubtitlechange becomes plain text
   // for the overlay (SRT with HTML tags, ASS with {\tags} and \N).
@@ -231,7 +223,7 @@ static void testar(void) {
   // tap already moves 10 s. Before they came up with the focus on the buttons and the next tap
   // switched buttons instead of advancing.
   player_abrir(0,NULL);player_definir_episodio(2,4);
-  teclaPlayer(SDLK_DOWN);assert(!player_controles_visiveis());
+  player_esconder_controles();assert(!player_controles_visiveis());
   { float p0=player_posicao_seg();
     teclaPlayer(SDLK_RIGHT);
     assert(player_controles_visiveis() && player_foco_na_barra());
@@ -248,30 +240,24 @@ static void testar(void) {
   assert(!player_so_barra());
   teclaPlayer(SDLK_RETURN);assert(player_controles_visiveis());   // OK no Play: alterna
   { float p1=player_posicao_seg();
-    avancarControles(4);
+    avancarControles(3);   // Restart
     assert(!player_foco_na_barra()&&player_posicao_seg()==p1);
-    teclaPlayer(SDLK_RETURN);assert(player_pediu_faixas()==2); }   // Legendas
-  // From CC, DOWN goes to the bar and one more DOWN goes back to the last transport.
-  teclaPlayer(SDLK_DOWN);assert(player_foco_na_barra());
+    teclaPlayer(SDLK_DOWN);assert(player_pediu_faixas()==2); }   // Audio and subtitles
+  // From the row, UP goes to the bar and DOWN comes back to the same button.
+  teclaPlayer(SDLK_UP);assert(player_foco_na_barra());
   teclaPlayer(SDLK_DOWN);assert(player_controles_visiveis()&&!player_foco_na_barra());
   assert(!player_so_barra());
   { float p = player_posicao_seg();
     assert(p > 0);
-    teclaPlayer(SDLK_RETURN);assert(player_posicao_seg() == p); // Play, nao CC
-    teclaPlayer(SDLK_RIGHT); // Reiniciar
-    teclaPlayer(SDLK_UP);assert(player_foco_na_barra());
-    teclaPlayer(SDLK_UP);assert(!player_foco_na_barra()); // CC
-    teclaPlayer(SDLK_DOWN);assert(player_foco_na_barra());
-    teclaPlayer(SDLK_DOWN);assert(!player_foco_na_barra()); // back to Restart
-    teclaPlayer(SDLK_RETURN);assert(player_posicao_seg() == 0); }
+    teclaPlayer(SDLK_RETURN);assert(player_posicao_seg() == 0); }   // Restart
   // #128: hidden seek and then OK — the OK confirms the seek and brings everything.
-  teclaPlayer(SDLK_DOWN);assert(!player_controles_visiveis());
+  player_esconder_controles();assert(!player_controles_visiveis());
   teclaPlayer(SDLK_LEFT);assert(player_so_barra());
   teclaPlayer(SDLK_RETURN);assert(player_controles_visiveis()&&!player_so_barra());
   player_encerrar();
   strcpy(c.tipo,"movie");cat_definir(&c,1);player_abrir(0,NULL);
   player_definir_episodio(2,4);assert(!player_linha_episodio()[0]);
-  avancarControles(4);
+  avancarControles(20);teclaPlayer(SDLK_LEFT);
   teclaPlayer(SDLK_RETURN);assert(player_pediu_fontes() && !episodios_aberto());
   player_encerrar();strcpy(c.tipo,"series");
 

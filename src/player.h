@@ -72,6 +72,7 @@ int  player_pediu_faixas(void);   // CIMA no player abre audio/legendas
 int  player_carregando(void);
 // Exposed for D-pad regression: DOWN on the row must close the bar.
 int  player_controles_visiveis(void);
+void player_esconder_controles(void);
 // Same, for #121: focus on the time bar and the position it shows.
 int   player_foco_na_barra(void);
 // #128: 1 on a seek that started with the controls hidden, when only the bar

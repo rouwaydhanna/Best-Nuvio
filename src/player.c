@@ -33,7 +33,7 @@
 #include "extras.h"
 #include "video.h"
 #include "addons.h"
-#if defined(__APPLE__) && defined(NV_MAC_VIDEO)
+#if defined(NV_MAC_VIDEO)
 #include "video_mac.h"
 #endif
 #include "faixas.h"
@@ -182,9 +182,21 @@ static void avisarCascaAberto(int v) { (void)v; }
 
 // Ordem de foco do Enhanced webOS: ações de reprodução e, em seguida, ações
 // rápidas. A barra de progresso continua como alvo separado.
-enum { PLR_PLAY, PLR_RESTART, PLR_NEXT, PLR_EPISODIOS,
-       PLR_CC, PLR_AUDIO, PLR_FONTES, PLR_ASPECTO, PLR_INFO, PLR_MORE,
+// 1.6 ROW (measured on Roro's recording of Better Nuvio 1.6.18): one row under
+// the bar. Left: play/pause, back 10 s, forward 10 s, restart. Right: episodes,
+// up next, cast, playback, next episode, sources, aspect ratio. The focused
+// button opens into a pill with its name; DOWN on the row opens "Audio and
+// subtitles". CC/AUDIO/INFO/MORE stay as ids for the code that still asks for
+// them, but they are no longer buttons.
+enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
+       PLR_EPISODIOS, PLR_ASEGUIR, PLR_ELENCO, PLR_REPRODUCAO, PLR_NEXT,
+       PLR_FONTES, PLR_ASPECTO,
+       PLR_CC, PLR_AUDIO, PLR_INFO, PLR_MORE,
        PLR_NBTNS };
+#define PLR_GRUPO_DIR PLR_EPISODIOS
+// Side panels opened from the row (cast, playback). 0 = none.
+enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO };
+static int painelLado, painelFoco, painelTopo;
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava;
@@ -1094,6 +1106,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
   retomadaAplicada=0; semRetomada=0;
   botao = botaoTransporte = PLR_PLAY;
   maisAcoes = statsVisivel = 0;
+  painelLado = PNL_NENHUM;
   memset(focoB, 0, sizeof focoB);
   posSeg = 0.0f;
   ultimoInput = SDL_GetTicks();
@@ -1182,6 +1195,14 @@ int  player_com_video(void) { return comVideo && video_pronto(); }
 // Esta abrindo o fluxo: ha video pedido, mas ainda nao ha imagem.
 int  player_carregando(void) { return esperandoFonte || (comVideo && !video_pronto()); }
 int  player_controles_visiveis(void) { return visivel; }
+// What BACK does with the controls up. While the source is still loading BACK
+// leaves at once instead, so tests that sit in that state call this directly.
+static void terminarSalto(void);
+void player_esconder_controles(void) {
+  if (scrubbing) terminarSalto();
+  barraFoco = 0; skipFoco = 0; soBarra = 0; visivel = 0;
+  ultimoInput = SDL_GetTicks();
+}
 int   player_foco_na_barra(void) { return barraFoco; }
 int   player_so_barra(void) { return soBarra && visivel; }
 float player_posicao_seg(void) { return posSeg; }
@@ -1489,7 +1510,7 @@ void player_mini_desenhar(Uint32 agora) {
   corFocoPlayer(&fr, &fg, &fb);
   // Furo com o MESMO raio do anel: sem ele o plano de video e retangular e
   // os cantos do quadro escapam por fora da moldura arredondada.
-#if defined(__APPLE__) && defined(NV_MAC_VIDEO)
+#if defined(NV_MAC_VIDEO)
   mac_video_desenhar();
 #else
   gfx_furo_raio(f, 0.14f);
@@ -1540,18 +1561,22 @@ void player_mini_desenhar(Uint32 agora) {
 // ficar la sem fazer nada.
 static int controlesVisiveis(int *out) {
   int n = 0;
+  const CatItem *ci = cat_item(idx);
+  int temProx = epT > 0 && player_proximo_episodio();
   out[n++] = PLR_PLAY;
-  if (!ehCanal()) out[n++] = PLR_RESTART;
-  if (epT > 0 && player_proximo_episodio()) out[n++] = PLR_NEXT;
-  if (epT > 0) out[n++] = PLR_EPISODIOS;
-  out[n++] = PLR_CC;
-  out[n++] = PLR_AUDIO;
-  out[n++] = PLR_FONTES;
-  if (maisAcoes) {
-    out[n++] = PLR_ASPECTO;
-    out[n++] = PLR_INFO;
+  if (!ehCanal()) {
+    out[n++] = PLR_VOLTAR10;
+    out[n++] = PLR_AVANCAR10;
+    out[n++] = PLR_RESTART;
   }
-  out[n++] = PLR_MORE;
+  if (epT > 0) out[n++] = PLR_EPISODIOS;
+  if (temProx) out[n++] = PLR_ASEGUIR;
+  if (!ehCanal() && ci && ci->nElenco > 0) out[n++] = PLR_ELENCO;
+  if (!ehCanal()) out[n++] = PLR_REPRODUCAO;
+  if (temProx) out[n++] = PLR_NEXT;
+  out[n++] = PLR_FONTES;
+  out[n++] = PLR_ASPECTO;
+  (void)maisAcoes;
   return n;
 }
 
@@ -1670,6 +1695,26 @@ static void acordar(void) {
   visivel = 1; ultimoInput = SDL_GetTicks();
 }
 
+static const float VEL_OPCOES[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
+#define VEL_N ((int)(sizeof VEL_OPCOES / sizeof VEL_OPCOES[0]))
+static int painelLadoN(void) {
+  const CatItem *ci = cat_item(idx);
+  if (painelLado == PNL_ELENCO) return ci ? ci->nElenco : 0;
+  if (painelLado == PNL_REPRODUCAO) return VEL_N + 1;   // speeds + technical info
+  return 0;
+}
+static void eventoPainelLado(SDL_Keycode k) {
+  int n = painelLadoN();
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
+      k == SDLK_DELETE || k == SDLK_LEFT) { painelLado = PNL_NENHUM; return; }
+  if (k == SDLK_UP && painelFoco > 0) painelFoco--;
+  else if (k == SDLK_DOWN && painelFoco + 1 < n) painelFoco++;
+  else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_REPRODUCAO) {
+    if (painelFoco < VEL_N) video_velocidade(VEL_OPCOES[painelFoco]);
+    else statsVisivel = !statsVisivel;
+  }
+}
+
 // AS DUAS LINHAS DO CANAL no OSD: "AGORA hh:mm–hh:mm · titulo" e "A SEGUIR
 // hh:mm · titulo", da grade EPG. Sem grade real o canal se mostra como
 // "AO VIVO" — a verdade, em vez de um programa inventado.
@@ -1721,9 +1766,22 @@ static void alternarTocando(void) {
 
 static void ativarBotao(int id) {
   const CatEp *prox;
-  if (id < PLR_CC) botaoTransporte = id;
+  botaoTransporte = id;
   switch (id) {
     case PLR_PLAY: alternarTocando(); break;
+    case PLR_VOLTAR10:
+    case PLR_AVANCAR10:
+      posSeg += id == PLR_VOLTAR10 ? -10.0f : 10.0f;
+      if (posSeg < 0.0f) posSeg = 0.0f;
+      if (duracaoSeg > 0.0f && posSeg > duracaoSeg - 1.0f) posSeg = duracaoSeg - 1.0f;
+      if (comVideo) playerSeek(posSeg);
+      break;
+    case PLR_ASEGUIR:
+      prox = player_proximo_episodio();
+      if (prox) episodios_abrir(idx, prox->temporada, prox->episodio);
+      break;
+    case PLR_ELENCO: painelLado = PNL_ELENCO; painelFoco = painelTopo = 0; break;
+    case PLR_REPRODUCAO: painelLado = PNL_REPRODUCAO; painelFoco = painelTopo = 0; break;
     case PLR_RESTART:
       posSeg = 0.0f;
       if (comVideo) playerSeek(0.0);
@@ -1807,6 +1865,15 @@ void player_evento(const SDL_Event *e) {
   if (!aberto || saindo || e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
 
+  if (painelLado) { eventoPainelLado(k); acordar(); return; }
+  // 1.6: BACK with the controls up only hides them (DOWN now opens Audio and
+  // subtitles, so it can no longer be the hide key). A second BACK leaves.
+  if ((k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
+       k == SDLK_DELETE) && visivel && !soBarra && !pausao_visivel() &&
+      !erroFonte && !esperandoFonte) {
+    player_esconder_controles();
+    return;
+  }
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
     saindo = 1; pediuSair = 1;
@@ -1941,14 +2008,11 @@ void player_evento(const SDL_Event *e) {
   //
   // No Enhanced, CIMA da barra vai aos atalhos do canto direito. A folha so
   // abre com OK em Legendas ou Audio, nunca por um segundo CIMA na barra.
+  // 1.6: the bar sits ABOVE the one row. UP from the row reaches the bar
+  // (and from there the skip button, when there is one).
   if (k == SDLK_UP) {
-    if (!barraFoco) {
-      barraFoco = 1;
-    } else if (trechoPulavel(NULL)) skipFoco = 1;
-    else {
-      barraFoco = 0;
-      if (botao < PLR_CC) { botaoTransporte = botao; botao = PLR_CC; }
-    }
+    if (!barraFoco) { botaoTransporte = botao; barraFoco = 1; }
+    else if (trechoPulavel(NULL)) skipFoco = 1;
     acordar();
     return;
   }
@@ -1958,18 +2022,16 @@ void player_evento(const SDL_Event *e) {
     else if (k == SDLK_RIGHT) saltar(1);
     else if (k == SDLK_DOWN) {
       barraFoco = 0;
-      if (botao >= PLR_CC) botao = botaoTransporte;
+      botao = botaoTransporte;
     }
     acordar();
     return;
   }
+  // DOWN on the row opens "Audio and subtitles" (the hint under the row says
+  // so), straight on the subtitles column, which is the one changed mid-film.
   if (k == SDLK_DOWN) {
-    // Os atalhos do canto direito ficam ACIMA da barra no Enhanced. BAIXO
-    // deles volta a barra; so BAIXO da fileira de transporte oculta o painel.
-    if (botao >= PLR_CC) { barraFoco = 1; acordar(); return; }
-    barraFoco = 0;
-    visivel = 0;
-    ultimoInput = SDL_GetTicks();
+    pedFaixas = 2;
+    acordar();
     return;
   }
   // Ações opcionais (próximo episódio e painel Mais) não deixam lacunas no D-pad.
@@ -1983,6 +2045,7 @@ void player_evento(const SDL_Event *e) {
 }
 
 void player_atualizar(float dt, Uint32 agora) {
+  if (painelLado) ultimoInput = agora;   // a side panel keeps the controls up
   // AUDIO QUE A TV NAO TOCA (uMS errorCode 200, registro 1545): o video segue
   // mudo, e sem isto a pessoa nao tinha como saber que era a fonte e nao o
   // volume. Um aviso por sessao, 6 s, no lugar do de proporcao.
@@ -2158,7 +2221,7 @@ static void iconeArquivo(float cx, float cy, float a, float lum,
 }
 
 static void iconePlayPause(float cx, float cy, float a, int pausar, float lum) {
-  iconeArquivo(cx, cy, a, lum, pausar ? "pause" : "play", 30.0f);
+  iconeArquivo(cx, cy, a, lum, pausar ? "plr_pause" : "plr_play", 30.0f);
 }
 
 static void iconeLegendas(float cx, float cy, float a, float lum) {
@@ -2173,6 +2236,116 @@ static void iconeAspecto(float cx, float cy, float a, float lum) {
   iconeArquivo(cx, cy, a, lum, "aspecto", PLR_ICONE_H);
 }
 
+static const char *rotuloBotao(int id) {
+  switch (id) {
+    case PLR_PLAY:       return tocando ? i18n("Pausar") : i18n("Reproduzir");
+    case PLR_VOLTAR10:   return i18n("Voltar 10 s");
+    case PLR_AVANCAR10:  return i18n("Avançar 10 s");
+    case PLR_RESTART:    return i18n("Reiniciar");
+    case PLR_EPISODIOS:  return i18n("Episódios");
+    case PLR_ASEGUIR:    return i18n("A seguir");
+    case PLR_ELENCO:     return i18n("Elenco");
+    case PLR_REPRODUCAO: return i18n("Reprodução");
+    case PLR_NEXT:       return i18n("Próximo episódio");
+    case PLR_FONTES:     return i18n("Fontes");
+    case PLR_ASPECTO:    return i18n("Proporção");
+    default:             return "";
+  }
+}
+// Lucide drawings (deploy/app/art/icones/lucide-player), the same family the
+// 1.6 row uses.
+static const char *iconeBotao(int id) {
+  switch (id) {
+    case PLR_VOLTAR10:   return "plr_rotate-ccw";
+    case PLR_AVANCAR10:  return "plr_rotate-cw";
+    case PLR_RESTART:    return "plr_skip-back";
+    case PLR_EPISODIOS:  return "plr_copy";
+    case PLR_ASEGUIR:    return "plr_list-video";
+    case PLR_ELENCO:     return "plr_users";
+    case PLR_REPRODUCAO: return "plr_sliders-horizontal";
+    case PLR_NEXT:       return "plr_skip-forward";
+    case PLR_FONTES:     return "plr_cloud";
+    case PLR_ASPECTO:    return "plr_ratio";
+    default:             return "";
+  }
+}
+
+// SIDE PANEL (cast / playback): frosted glass on the right, over the video,
+// like 1.6's sheets. UP/DOWN walk it, OK picks, BACK or LEFT close it.
+#define PNL_X 1290.0f
+#define PNL_Y  96.0f
+#define PNL_W  574.0f
+#define PNL_H  760.0f
+#define PNL_LINHA 104.0f
+static void desenhaPainelLado(float a) {
+  const CatItem *ci = cat_item(idx);
+  int n = painelLadoN(), vis = (int)((PNL_H - 120.0f) / PNL_LINHA);
+  float ar, ag, ab, y;
+  GfxRect r = { PNL_X, PNL_Y, PNL_W, PNL_H };
+  if (!painelLado || n <= 0) return;
+  ajustes_acento(&ar, &ag, &ab);
+  if (painelFoco < painelTopo) painelTopo = painelFoco;
+  if (painelFoco >= painelTopo + vis) painelTopo = painelFoco - vis + 1;
+  gfx_cor(r, 30.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
+  gfx_cor(r, 30.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
+  gfx_anel(r, 30.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
+  { TxtLinha t = txt_linha(TXT_HEADLINE, painelLado == PNL_ELENCO ? i18n("Elenco")
+                                                                 : i18n("Reprodução"),
+                           246, 246, 248, 255);
+    txt_desenhar_alpha(t, PNL_X + 34.0f, PNL_Y + 30.0f, a); }
+  y = PNL_Y + 100.0f;
+  for (int i = painelTopo; i < n && i < painelTopo + vis; i++, y += PNL_LINHA) {
+    int sel = i == painelFoco, tinta = sel ? (int)(ajustes_acento_tinta(NULL, NULL, NULL) * 255.0f) : 240;
+    GfxRect lin = { PNL_X + 16.0f, y, PNL_W - 32.0f, PNL_LINHA - 10.0f };
+    if (sel) gfx_cor(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
+    if (painelLado == PNL_ELENCO && ci) {
+      const char *foto = ci->elenco[i].foto[0] ? ci->elenco[i].foto : NULL;
+      GfxRect av = { lin.x + 14.0f, lin.y + (lin.h - 70.0f) * 0.5f, 70.0f, 70.0f };
+      GLuint t2 = foto ? tex_obter_larg(foto, 70.0f) : 0;
+      if (t2) {
+        gfx_tex_aspect_atual = tex_aspecto(foto);
+        gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
+        gfx_tex_aspect_atual = 0.0f;
+      } else {
+        gfx_cor(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
+        gfx_icone((GfxRect){ av.x + 19.0f, av.y + 19.0f, 32.0f, 32.0f }, "plr_users",
+                  0.8f, 0.8f, 0.84f, a);
+      }
+      { TxtLinha nm = txt_linha_corta(TXT_BODY, ci->elenco[i].nome, tinta, tinta, tinta, 255,
+                                      lin.w - 130.0f);
+        TxtLinha pp = txt_linha_corta(TXT_CAPTION, ci->elenco[i].papel,
+                                      sel ? tinta : 190, sel ? tinta : 192, sel ? tinta : 198, 255,
+                                      lin.w - 130.0f);
+        float bloco = nm.h + 4.0f + (ci->elenco[i].papel[0] ? pp.h : 0.0f);
+        float ty = lin.y + (lin.h - bloco) * 0.5f;
+        txt_desenhar_alpha(nm, av.x + av.w + 20.0f, ty, a);
+        if (ci->elenco[i].papel[0])
+          txt_desenhar_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+    } else if (painelLado == PNL_REPRODUCAO) {
+      char rot[64];
+      int marcado;
+      if (i < VEL_N) {
+        snprintf(rot, sizeof rot, i18n("Velocidade %.3gx"), VEL_OPCOES[i]);
+        marcado = fabs(video_velocidade_atual() - VEL_OPCOES[i]) < 0.01;
+      } else {
+        snprintf(rot, sizeof rot, "%s", i18n("Informações técnicas"));
+        marcado = statsVisivel;
+      }
+      { TxtLinha l = txt_linha(TXT_BODY, rot, tinta, tinta, tinta, 255);
+        txt_desenhar_alpha(l, lin.x + 28.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+      if (marcado) {
+        float c = tinta / 255.0f;
+        gfx_icone((GfxRect){ lin.x + lin.w - 58.0f, lin.y + (lin.h - 30.0f) * 0.5f, 30.0f, 30.0f },
+                  "check", c, c, c, a);
+      }
+    }
+  }
+  { TxtLinha d = txt_linha(TXT_CAPTION2, painelLado == PNL_REPRODUCAO
+                             ? i18n("OK   Escolher · Voltar   Fechar")
+                             : i18n("Voltar   Fechar"), 190, 192, 198, 255);
+    txt_desenhar_alpha(d, PNL_X + 34.0f, PNL_Y + PNL_H - 46.0f, a); }
+}
+
 // Um botao circular do transporte: translucido quando solto, na cor do tema
 // quando em foco, e o glifo sempre com o contraste certo contra o fundo dele.
 static void botaoCirculo(float cx, float cy, float f, float a, int sel) {
@@ -2183,7 +2356,7 @@ static void botaoCirculo(float cx, float cy, float f, float a, int sel) {
 
 static float larguraPill(const char *rotulo) {
   TxtLinha l = txt_linha(TXT_PG_RELOGIO, rotulo, 255, 255, 255, 255);
-  return (float)l.w + 30.0f + 12.0f + 48.0f;
+  return (float)l.w + PLR_BTN_D + 22.0f;
 }
 
 static void botaoPill(float x, float cy, float w, float f, float a, int sel) {
@@ -2481,13 +2654,13 @@ static void ponteiroBotao(int i, int b) {
   (void)b;
   previaAte=0;
   if (i < 0 || i >= PLR_NBTNS) return;
-  botao = i; if (i < PLR_CC) botaoTransporte = i;
+  botao = i; botaoTransporte = i;
   barraFoco = 0; skipFoco = 0; acordar();
 }
 static void ponteiroClicarBotao(int i, int b) {
   (void)b;
   if (i < 0 || i >= PLR_NBTNS) return;
-  botao = i; if (i < PLR_CC) botaoTransporte = i;
+  botao = i; botaoTransporte = i;
   barraFoco = 0; skipFoco = 0;
   ativarBotao(i);
 }
@@ -2604,7 +2777,7 @@ void player_desenhar(Uint32 agora) {
   // a arte 16:9 de esticar quando a tela nao for exatamente 16:9.
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   if (player_com_video() && !player_carregando()) {
-#if defined(__APPLE__) && defined(NV_MAC_VIDEO)
+#if defined(NV_MAC_VIDEO)
     gfx_cor(tela, 0, 0, 0, 0, 1);
     mac_video_desenhar();
 #else
@@ -2958,7 +3131,7 @@ void player_desenhar(Uint32 agora) {
   // web lida ao contrario: a fileira de botoes encosta na margem inferior, a
   // barra fica 16px acima dela e a meta 12px acima da barra. A margem e
   // --player-controls-y (48), nao a margem geral do app.
-  float yRowTopo = NV_TELA_H - PLR_PAD_Y - PLR_BTN_D + desce;
+  float yRowTopo = NV_TELA_H - PLR_PAD_Y - PLR_BTN_D - 30.0f + desce;
   float cyBotoes = yRowTopo + PLR_BTN_D * 0.5f;
   float yBarra   = yRowTopo - PLR_GAP_ROW - PLR_TIME_H
                  - PLR_TIME_GAP - PLR_TRILHO_H;
@@ -3088,65 +3261,52 @@ void player_desenhar(Uint32 agora) {
       txt_desenhar_alpha(lt, cx, yMetaBase - (float)lt.h, ac);
     } }
 
-  // O webOS Enhanced divide o transporte em pilulas no rodape e icones
-  // discretos acima, alinhados a direita do titulo.
+  // 1.6 ROW: one line of round glass buttons under the bar, transport on the
+  // left and the rest on the right. The focused one opens into a pill with
+  // its name, like 1.6 ("Back 10 s", "Up next", "Sources"...).
   {
-    int vis[PLR_NBTNS], n = controlesVisiveis(vis), inicioRapido = n;
-    float px = cx, qx, qy = yMetaBase - 50.0f;
-    for (int j = 0; j < n; j++) if (vis[j] == PLR_CC) { inicioRapido = j; break; }
-    for (int j = 0; j < inicioRapido; j++) {
-      int id = vis[j], sel = botao == id && !barraFoco;
-      const char *rot = id == PLR_PLAY ? (tocando ? i18n("Pausar") : i18n("Reproduzir"))
-                       : id == PLR_RESTART ? i18n("Reiniciar")
-                       : id == PLR_EPISODIOS ? i18n("Episódios") : NULL;
-      float w = rot ? larguraPill(rot) : PLR_BTN_D;
-      float mid = px + (rot ? 39.0f : w * 0.5f);
-      float lum = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
+    int vis[PLR_NBTNS], n = controlesVisiveis(vis), inicioDir = n;
+    float larg[PLR_NBTNS], totalDir = 0.0f;
+    for (int j = 0; j < n; j++) if (vis[j] >= PLR_GRUPO_DIR) { inicioDir = j; break; }
+    for (int j = 0; j < n; j++) {
+      int id = vis[j], sel = botao == id && !barraFoco && !painelLado;
+      float wp = larguraPill(rotuloBotao(id));
+      larg[j] = PLR_BTN_D + (wp - PLR_BTN_D) * (sel ? anim_suave(focoB[id]) : 0.0f);
+      if (j >= inicioDir) totalDir += larg[j] + (j > inicioDir ? PLR_BTN_GAP : 0.0f);
+    }
+    float px = cx;
+    for (int j = 0; j < n; j++) {
+      int id = vis[j], sel = botao == id && !barraFoco && !painelLado;
+      float w = larg[j], lum = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
+      float abre = w > PLR_BTN_D + 4.0f ? (w - PLR_BTN_D) / (larguraPill(rotuloBotao(id)) - PLR_BTN_D) : 0.0f;
+      float mid;
+      if (j == inicioDir) px = cx + cw - totalDir;
       botaoPill(px, cyBotoes, w, focoB[id], ac, sel);
       if (ponteiroNoPlayer() && ac > 0.3f)
         ponteiro_alvo(px, cyBotoes - PLR_BTN_D * 0.5f, w, PLR_BTN_D,
                       ponteiroBotao, ponteiroClicarBotao, id, 0);
+      mid = px + PLR_BTN_D * 0.5f;
       if (id == PLR_PLAY) iconePlayPause(mid, cyBotoes, ac, tocando, lum);
-      else if (id == PLR_RESTART)
-        iconeArquivo(mid, cyBotoes, ac, lum, "aj_rotate-ccw-clock", 30.0f);
-      else if (id == PLR_NEXT)
-        iconeArquivo(mid, cyBotoes, ac, lum, "avancar", 30.0f);
-      else iconeArquivo(mid, cyBotoes, ac, lum, "episodios", 30.0f);
-      if (rot) {
-        int tinta = sel ? (int)(lum * 255.0f) : 255;
-        TxtLinha l = txt_linha(TXT_PG_RELOGIO, rot, tinta, tinta, tinta, 255);
-        txt_desenhar_alpha(l, px + 66.0f, cyBotoes - (float)l.h * 0.5f, ac);
+      else iconeArquivo(mid, cyBotoes, ac, lum, iconeBotao(id), 30.0f);
+      if (abre > 0.02f) {
+        int tinta = (int)(lum * 255.0f);
+        float xt = px + PLR_BTN_D - 8.0f;
+        TxtLinha l = txt_linha(TXT_PG_RELOGIO, rotuloBotao(id), tinta, tinta, tinta, 255);
+        gfx_recorte(xt, cyBotoes - PLR_BTN_D * 0.5f, px + w - xt - 18.0f, PLR_BTN_D);
+        txt_desenhar_alpha(l, xt, cyBotoes - (float)l.h * 0.5f, ac * abre);
+        gfx_sem_recorte();
       }
       px += w + PLR_BTN_GAP;
     }
-    qx = cx + cw - (n - inicioRapido) * PLR_BTN_D
-       - (n - inicioRapido - 1) * PLR_BTN_GAP;
-    for (int j = inicioRapido; j < n; j++) {
-      int id = vis[j], sel = botao == id && !barraFoco;
-      float mid = qx + PLR_BTN_D * 0.5f;
-      float lum = sel ? ajustes_acento_tinta(NULL, NULL, NULL) : 1.0f;
-      botaoCirculo(mid, qy, focoB[id], ac, sel);
-      if (ponteiroNoPlayer() && ac > 0.3f)
-        ponteiro_alvo(qx, qy - PLR_BTN_D * 0.5f, PLR_BTN_D, PLR_BTN_D,
-                      ponteiroBotao, ponteiroClicarBotao, id, 0);
-      switch (id) {
-        case PLR_CC: iconeLegendas(mid, qy, ac, lum); break;
-        case PLR_AUDIO: iconeAudio(mid, qy, ac, lum); break;
-        case PLR_FONTES: iconeArquivo(mid, qy, ac, lum, "fontes", PLR_ICONE_H); break;
-        case PLR_ASPECTO: iconeAspecto(mid, qy, ac, lum); break;
-        case PLR_INFO: iconeArquivo(mid, qy, ac, lum, "aj_info", PLR_ICONE_H); break;
-        case PLR_MORE: {
-          int tinta = sel ? (int)(lum * 255.0f) : 255;
-          TxtLinha l = txt_linha(TXT_PLR_CORPO, maisAcoes ? "‹" : "›",
-                                 tinta, tinta, tinta, 255);
-          txt_desenhar_alpha(l, mid - l.w * 0.5f, qy - l.h * 0.5f, ac);
-          break;
-        }
-        default: break;
-      }
-      qx += PLR_BTN_D + PLR_BTN_GAP;
-    }
+    // The way to the audio and subtitle sheet, under the row, as on 1.6.
+    { TxtLinha l = txt_linha(TXT_CAPTION2, i18n("Áudio e legendas"), 236, 238, 242, 255);
+      float iw = 26.0f, total = iw + 8.0f + l.w, x0 = (NV_TELA_W - total) * 0.5f;
+      float y = cyBotoes + PLR_BTN_D * 0.5f + 12.0f;
+      gfx_icone((GfxRect){ x0, y + (l.h - iw) * 0.5f, iw, iw }, "plr_chevron-down",
+                0.93f, 0.94f, 0.95f, ac);
+      txt_desenhar_alpha(l, x0 + iw + 8.0f, y, ac); }
   }
+  desenhaPainelLado(a);
 
   // Os dois tempos ficam abaixo da barra no webOS; o restante tem sinal
   // negativo. Ao vivo so mostra o estado, porque nao ha duracao de arquivo.

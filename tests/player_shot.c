@@ -1,0 +1,94 @@
+// Screenshots of the player with a real local video, for checking the layout
+// against the reference without a TV.
+//   bash tests/player_shot.sh /tmp/plr "R R D O W"
+// Keys: U D L R (arrows), O (OK), B (Back), W (just wait). One capture per key.
+#include "dados.h"
+#include "text.h"
+#include "tex_cache.h"
+#include "player.h"
+#include "catalogo.h"
+#include "gfx.h"
+#include "video.h"
+#include "faixas.h"
+#include <SDL2/SDL_image.h>
+#include <GLES2/gl2.h>
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void quadros(int n) {
+  for (int i = 0; i < n; i++) {
+    txt_novo_quadro(); gfx_novo_quadro(); tex_novo_quadro(); tex_bombear(3);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    video_bombear();
+    player_atualizar(1.f / 60.f, SDL_GetTicks());
+    player_desenhar(SDL_GetTicks());
+    if (faixas_aberta()) { faixas_atualizar(1.f / 60.f, SDL_GetTicks()); faixas_desenhar(SDL_GetTicks()); }
+    SDL_Delay(16);
+  }
+}
+static void captura(const char *prefixo, int n) {
+  char arq[1024];
+  SDL_Surface *out = SDL_CreateRGBSurfaceWithFormat(0, 1920, 1080, 32, SDL_PIXELFORMAT_RGBA32);
+  unsigned char *raw = malloc(1920 * 1080 * 4);
+  glReadPixels(0, 0, 1920, 1080, GL_RGBA, GL_UNSIGNED_BYTE, raw);
+  for (int y = 0; y < 1080; y++)
+    memcpy((char *)out->pixels + y * out->pitch, raw + (1079 - y) * 1920 * 4, 1920 * 4);
+  snprintf(arq, sizeof arq, "%s-%02d.bmp", prefixo, n);
+  SDL_SaveBMP(out, arq); SDL_FreeSurface(out); free(raw);
+  printf("captura: %s\n", arq);
+}
+static void tecla(SDL_Keycode k) {
+  SDL_Event e = { 0 };
+  e.type = SDL_KEYDOWN; e.key.keysym.sym = k;
+  if (faixas_aberta()) faixas_evento(&e); else player_evento(&e);
+  e.type = SDL_KEYUP; if (!faixas_aberta()) player_evento(&e);
+}
+int main(int argc, char **argv) {
+  assert(argc >= 4);
+  SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
+  IMG_Init(IMG_INIT_JPG | IMG_INIT_PNG);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+  SDL_Window *w = SDL_CreateWindow("player", 0, 0, 1920, 1080, SDL_WINDOW_OPENGL);
+  SDL_GLContext gl = SDL_GL_CreateContext(w); assert(gl);
+  glViewport(0, 0, 1920, 1080); gfx_tamanho_alvo(1920, 1080); assert(gfx_iniciar());
+  dados_iniciar("deploy/app/art"); assert(txt_iniciar("deploy/app", 1)); tex_iniciar(64);
+  { static char abs[1024]; if (realpath("deploy/app/art", abs)) gfx_icones_dir(abs); }
+  player_dir("deploy/app/art");
+  CatItem item = { 0 };
+  snprintf(item.tipo, sizeof item.tipo, "series");
+  snprintf(item.imdb, sizeof item.imdb, "tt0000001");
+  snprintf(item.titulo, sizeof item.titulo, "Modern Family");
+  snprintf(item.meta, sizeof item.meta, "2009 · 11 seasons");
+  item.nElenco = 3;
+  snprintf(item.elenco[0].nome, 64, "Ed O'Neill"); snprintf(item.elenco[0].papel, 64, "Jay Pritchett");
+  snprintf(item.elenco[1].nome, 64, "Sofía Vergara"); snprintf(item.elenco[1].papel, 64, "Gloria");
+  snprintf(item.elenco[2].nome, 64, "Julie Bowen"); snprintf(item.elenco[2].papel, 64, "Claire");
+  cat_definir(&item, 1);
+  { CatEp eps[3] = { 0 };
+    for (int i = 0; i < 3; i++) { eps[i].temporada = 5; eps[i].episodio = 18 + i;
+      snprintf(eps[i].nome, sizeof eps[i].nome, "Episode %d", 18 + i); }
+    snprintf(eps[1].nome, sizeof eps[1].nome, "A Hard Jay's Night");
+    cat_definir_episodios(0, eps, 3); }
+  player_abrir(0, argv[1]);
+  player_definir_episodio(5, 19);
+  quadros(240);
+  int n = 0;
+  captura(argv[2], n++);
+  for (int a = 3; a < argc; a++) {
+    SDL_Keycode k = 0;
+    switch (argv[a][0]) {
+      case 'U': k = SDLK_UP; break; case 'D': k = SDLK_DOWN; break;
+      case 'L': k = SDLK_LEFT; break; case 'R': k = SDLK_RIGHT; break;
+      case 'O': k = SDLK_RETURN; break; case 'B': k = SDLK_ESCAPE; break;
+      default: break;
+    }
+    if (k) tecla(k);
+    { int q = player_pediu_faixas(); if (q) faixas_abrir_em(q == 2 ? 1 : 0); }
+    quadros(40);
+    captura(argv[2], n++);
+  }
+  return 0;
+}
