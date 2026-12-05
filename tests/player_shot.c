@@ -10,6 +10,8 @@
 #include "gfx.h"
 #include "video.h"
 #include "faixas.h"
+#include "fila.h"
+#include <stdlib.h>
 #include <SDL2/SDL_image.h>
 #include <GLES2/gl2.h>
 #include <assert.h>
@@ -66,6 +68,26 @@ int main(int argc, char **argv) {
   snprintf(item.elenco[0].nome, 64, "Ed O'Neill"); snprintf(item.elenco[0].papel, 64, "Jay Pritchett");
   snprintf(item.elenco[1].nome, 64, "Sofía Vergara"); snprintf(item.elenco[1].papel, 64, "Gloria");
   snprintf(item.elenco[2].nome, 64, "Julie Bowen"); snprintf(item.elenco[2].papel, 64, "Claire");
+  // PLR_FILME=1: a movie with two other titles queued, for the Up next panel.
+  if (getenv("PLR_FILME")) {
+    static CatItem itens[3];
+    char abs[1024];
+    itens[0] = item;
+    snprintf(itens[0].tipo, sizeof itens[0].tipo, "movie");
+    snprintf(itens[0].titulo, sizeof itens[0].titulo, "Ghost in the Shell");
+    snprintf(itens[1].tipo, sizeof itens[1].tipo, "movie");
+    snprintf(itens[1].imdb, sizeof itens[1].imdb, "tt0000002");
+    snprintf(itens[1].titulo, sizeof itens[1].titulo, "Akira");
+    snprintf(itens[2].tipo, sizeof itens[2].tipo, "series");
+    snprintf(itens[2].imdb, sizeof itens[2].imdb, "tt0000003");
+    snprintf(itens[2].titulo, sizeof itens[2].titulo, "Cowboy Bebop");
+    if (realpath("deploy/app/art/03.jpg", abs)) snprintf(itens[1].poster, sizeof itens[1].poster, "%s", abs);
+    if (realpath("deploy/app/art/07.jpg", abs)) snprintf(itens[2].poster, sizeof itens[2].poster, "%s", abs);
+    cat_definir(itens, 3);
+    fila_carregar(0);
+    fila_alternar("tt0000002", "movie", "Akira");
+    fila_alternar("tt0000003", "series", "Cowboy Bebop");
+  } else
   cat_definir(&item, 1);
   { CatEp eps[3] = { 0 };
     for (int i = 0; i < 3; i++) { eps[i].temporada = 5; eps[i].episodio = 18 + i;
@@ -73,7 +95,7 @@ int main(int argc, char **argv) {
     snprintf(eps[1].nome, sizeof eps[1].nome, "A Hard Jay's Night");
     cat_definir_episodios(0, eps, 3); }
   player_abrir(0, argv[1]);
-  player_definir_episodio(5, 19);
+  if (!getenv("PLR_FILME")) player_definir_episodio(5, 19);
   quadros(240);
   int n = 0;
   captura(argv[2], n++);

@@ -1420,6 +1420,7 @@
   { "OK   Abrir", "OK   Open" },
   { "OK   Abrir ou fechar o grupo", "OK   Open or close the group" },
   { "OK   Alterar o valor", "OK   Change the value" },
+  { "OK   Assistir agora · Voltar   Fechar", "OK   Watch now · Back   Close" },
   { "OK   Buscar de novo      Segure OK   Remover", "OK   Search again      Hold OK   Remove" },
   { "OK   Confirmar", "OK   Confirm" },
   { "OK   Digitar", "OK   Type" },

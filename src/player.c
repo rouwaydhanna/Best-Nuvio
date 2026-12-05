@@ -72,6 +72,7 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include "subtitle_engine.h"
 #include "intro.h"
 #include "seekr.h"
+#include "fila.h"
 #include "seekr_view.h"
 #include "visto.h"     /* fim de episodio/filme para Simkl e conta */
 #include "vistoep.h"   /* o check de "assistido" na lista de episodios (issue #100) */
@@ -196,9 +197,11 @@ enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
        PLR_NBTNS };
 #define PLR_GRUPO_DIR PLR_EPISODIOS
 // Side panels opened from the row (cast, playback). 0 = none.
-enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO };
+enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA };
 static int painelLado, painelFoco, painelTopo;
-static int folhaAberta, folhaPausou;   // Audio and subtitles sheet state seen last frame
+static int folhaAberta, folhaPausou;
+static char pedFila[32];   // queued title picked in the Up next panel, for app.c
+static int filaOutros(int out[FILA_MAX]);   // Audio and subtitles sheet state seen last frame
 
 // Avanco em curso: enquanto vale, posSeg e do DONO e nao do pipeline.
 static int    scrubbing, scrubPassos, scrubTocava;
@@ -1194,6 +1197,11 @@ void player_definir_fonte(const char *url) {
 
 // Consome o pedido de abrir a folha de faixas: quem le, zera.
 int  player_pediu_faixas(void) { int v = pedFaixas; pedFaixas = 0; return v; }
+// The queued title picked in the Up next panel (its IMDb id), once.
+int  player_pediu_fila(char *imdb, size_t n) {
+  if (!pedFila[0]) return 0;
+  snprintf(imdb, n, "%s", pedFila); pedFila[0] = 0; return 1;
+}
 
 int  player_com_video(void) { return comVideo && video_pronto(); }
 
@@ -1575,7 +1583,9 @@ static int controlesVisiveis(int *out) {
     out[n++] = PLR_RESTART;
   }
   if (epT > 0) out[n++] = PLR_EPISODIOS;
+  // Up next: the next episode on a series; on a movie, the watch queue (1.6).
   if (temProx) out[n++] = PLR_ASEGUIR;
+  else if (!ehCanal() && epT <= 0) { int o[FILA_MAX]; if (filaOutros(o) > 0) out[n++] = PLR_ASEGUIR; }
   if (!ehCanal() && ci && ci->nElenco > 0) out[n++] = PLR_ELENCO;
   if (!ehCanal()) out[n++] = PLR_REPRODUCAO;
   if (temProx) out[n++] = PLR_NEXT;
@@ -1702,8 +1712,19 @@ static void acordar(void) {
 
 static const float VEL_OPCOES[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
 #define VEL_N ((int)(sizeof VEL_OPCOES / sizeof VEL_OPCOES[0]))
+// The watch queue minus the title playing now: what "Up next" offers on a movie.
+static int filaOutros(int out[FILA_MAX]) {
+  const CatItem *ci = cat_item(idx);
+  int n = 0;
+  for (int i = 0; i < fila_n() && n < FILA_MAX; i++) {
+    const FilaItem *f = fila_item(i);
+    if (f && !(ci && ci->imdb[0] && !strcmp(f->imdb, ci->imdb))) out[n++] = i;
+  }
+  return n;
+}
 static int painelLadoN(void) {
   const CatItem *ci = cat_item(idx);
+  if (painelLado == PNL_FILA) { int o[FILA_MAX]; return filaOutros(o); }
   if (painelLado == PNL_ELENCO) return ci ? ci->nElenco : 0;
   if (painelLado == PNL_REPRODUCAO) return VEL_N + 2;   // speeds + sleep timer + technical info
   return 0;
@@ -1718,6 +1739,10 @@ static void eventoPainelLado(SDL_Keycode k) {
     if (painelFoco < VEL_N) video_velocidade(VEL_OPCOES[painelFoco]);
     else if (painelFoco == VEL_N) sono_ciclar(SDL_GetTicks());
     else statsVisivel = !statsVisivel;
+  } else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_FILA) {
+    int o[FILA_MAX], m = filaOutros(o);
+    const FilaItem *f = painelFoco < m ? fila_item(o[painelFoco]) : NULL;
+    if (f) { snprintf(pedFila, sizeof pedFila, "%s", f->imdb); painelLado = PNL_NENHUM; }
   }
 }
 
@@ -1783,8 +1808,9 @@ static void ativarBotao(int id) {
       if (comVideo) playerSeek(posSeg);
       break;
     case PLR_ASEGUIR:
-      prox = player_proximo_episodio();
+      prox = epT > 0 ? player_proximo_episodio() : NULL;
       if (prox) episodios_abrir(idx, prox->temporada, prox->episodio);
+      else { painelLado = PNL_FILA; painelFoco = painelTopo = 0; }
       break;
     case PLR_ELENCO: painelLado = PNL_ELENCO; painelFoco = painelTopo = 0; break;
     case PLR_REPRODUCAO: painelLado = PNL_REPRODUCAO; painelFoco = painelTopo = 0; break;
@@ -2364,6 +2390,7 @@ static void desenhaPainelLado(float a) {
   gfx_cor(r, 30.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
   gfx_anel(r, 30.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
   { TxtLinha t = txt_linha(TXT_HEADLINE, painelLado == PNL_ELENCO ? i18n("Elenco")
+                                         : painelLado == PNL_FILA ? i18n("A seguir")
                                                                  : i18n("Reprodução"),
                            246, 246, 248, 255);
     txt_desenhar_alpha(t, PNL_X + 34.0f, PNL_Y + 30.0f, a); }
@@ -2395,6 +2422,30 @@ static void desenhaPainelLado(float a) {
         txt_desenhar_alpha(nm, av.x + av.w + 20.0f, ty, a);
         if (ci->elenco[i].papel[0])
           txt_desenhar_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+    } else if (painelLado == PNL_FILA) {
+      int o[FILA_MAX], m = filaOutros(o), k = i < m ? cat_indice_por_imdb(fila_item(o[i])->imdb) : -1;
+      const FilaItem *f = i < m ? fila_item(o[i]) : NULL;
+      const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
+      const char *arte = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
+      GfxRect pr = { lin.x + 14.0f, lin.y + 6.0f, 56.0f, lin.h - 12.0f };
+      GLuint t2 = arte ? tex_obter_larg(arte, pr.w) : 0;
+      if (!f) continue;
+      if (t2) {
+        gfx_tex_aspect_atual = tex_aspecto(arte);
+        gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+        gfx_tex_aspect_atual = 0.0f;
+      } else {
+        gfx_cor(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+        gfx_icone((GfxRect){ pr.x + 14.0f, pr.y + (pr.h - 28.0f) * 0.5f, 28.0f, 28.0f }, "plr_list-video",
+                  0.8f, 0.8f, 0.84f, a);
+      }
+      { TxtLinha nm = txt_linha_corta(TXT_BODY, f->titulo[0] ? f->titulo : f->imdb, tinta, tinta, tinta, 255,
+                                      lin.w - 130.0f);
+        TxtLinha tp = txt_linha(TXT_CAPTION, !strcmp(f->tipo, "series") ? i18n("Série") : i18n("Filme"),
+                                sel ? tinta : 190, sel ? tinta : 192, sel ? tinta : 198, 255);
+        float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
+        txt_desenhar_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+        txt_desenhar_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
     } else if (painelLado == PNL_REPRODUCAO) {
       char rot[64];
       int marcado;
@@ -2417,7 +2468,9 @@ static void desenhaPainelLado(float a) {
       }
     }
   }
-  { TxtLinha d = txt_linha(TXT_CAPTION2, painelLado == PNL_REPRODUCAO
+  { TxtLinha d = txt_linha(TXT_CAPTION2, painelLado == PNL_FILA
+                             ? i18n("OK   Assistir agora · Voltar   Fechar")
+                             : painelLado == PNL_REPRODUCAO
                              ? i18n("OK   Escolher · Voltar   Fechar")
                              : i18n("Voltar   Fechar"), 190, 192, 198, 255);
     txt_desenhar_alpha(d, PNL_X + 34.0f, PNL_Y + PNL_H - 46.0f, a); }

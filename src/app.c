@@ -2513,6 +2513,18 @@ void app_atualizar(float dt, Uint32 agora) {
       }
     }
     fimVisto = fim; }
+  // Up next panel in the player (a movie with titles queued): the person picked
+  // one, so it opens and plays right away, binge mode or not.
+  { char px[32];
+    if (player_aberto() && player_pediu_fila(px, sizeof px)) {
+      int k;
+      snprintf(filaAbrir, sizeof filaAbrir, "%s", px);
+      filaTocar = 1;
+      marco("fila: escolhido no player");
+      player_encerrar();
+      k = cat_indice_por_imdb(px);
+      if (k >= 0) abrirPorIndice(k); else desc_pedir_titulo(px);
+    } }
   if (filaTocar && detail_aberto()) {
     const CatItem *d = cat_item(detail_indice());
     if (d && !strncmp(d->imdb, filaAbrir, strlen(filaAbrir))) {

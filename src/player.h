@@ -64,7 +64,9 @@ int  player_tem_video(void);   // this session opened a video (not the trailer)
 // 1 when there is a real video behind this session. The drawing uses this so
 // as not to paint the key art over the video plane.
 int  player_com_video(void);
-int  player_pediu_faixas(void);   // CIMA no player abre audio/legendas
+int  player_pediu_faixas(void);
+// The queued title picked in the player's Up next panel (IMDb id), once.
+int  player_pediu_fila(char *imdb, size_t n);   // CIMA no player abre audio/legendas
 
 // 1 while the source opens. The screen shows the key art and an indicator;
 // without this the user presses Play and stares at a frozen screen without
