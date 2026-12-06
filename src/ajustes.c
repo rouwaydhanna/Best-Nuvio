@@ -189,14 +189,11 @@ typedef enum {
   AJ_PROX_AUTO,
   // Shortcut to the rows sheet, opened on "Not on Home" where the Trakt rows wait.
   AJ_TRAKT_FILEIRAS,
-<<<<<<< HEAD
   // Screensaver (protetor.c), local to this TV.
   AJ_PROT_ATRASO, AJ_PROT_FONTE, AJ_PROT_TROCA, AJ_PROT_RELOGIO, AJ_PROT_INFO,
   AJ_PROT_VER,
-=======
   // Best resolution / "no sources" badge on Home cards (disponivel.c).
   AJ_DISPONIVEL,
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
   AJ_N
 } OpcaoId;
 
@@ -638,16 +635,13 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Trailer no cartaz expandido", V_LIGA, 2),
   ESC("Próximo episódio automático", V_LIGA, 2),
   ACAO("Fileiras do Trakt na Home"),
-<<<<<<< HEAD
   ESC("Protetor de tela",           V_PROT_ATRASO, 7),
   ESC("O que mostrar",              V_PROT_FONTE, 5),
   ESC("Trocar a imagem a cada",     V_PROT_TROCA, 4),
   ESC("Relógio",                    V_PROT_RELOGIO, 3),
   ESC("Nome do título",             V_LIGA, 2),
   ACAO("Ver o protetor agora"),
-=======
   ESC("Disponibilidade no cartaz", V_LIGA, 2),
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -758,13 +752,10 @@ static const char *CHAVE[] = {
   "trailerCartazLocal",
   "proximoEpisodioAutoLocal",
   "-traktFileiras",
-<<<<<<< HEAD
   // LOCAL: the screensaver belongs to this TV.
   "protetorAtrasoLocal", "protetorFonteLocal", "protetorTrocaLocal",
   "protetorRelogioLocal", "protetorInfoLocal", "-protetorVer",
-=======
   "disponibilidadeCartazLocal",
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -1388,7 +1379,6 @@ int   ajustes_expandir_poster(void)   { return lig(AJ_EXPANDIR); }
 float ajustes_expandir_poster_atraso(void) { return (float)valor[AJ_EXPANDIR_ATRASO]; }
 int   ajustes_trailer_cartaz(void)    { return lig(AJ_TRAILER_CARTAZ) && lig(AJ_EXPANDIR); }
 int   ajustes_proximo_auto(void)      { return lig(AJ_PROX_AUTO); }
-<<<<<<< HEAD
 int   ajustes_protetor_minutos(void) {
   int v = valor[AJ_PROT_ATRASO];
   return v >= 0 && v < 7 ? PROT_MIN_DE[v] : 5;
@@ -1400,9 +1390,7 @@ int   ajustes_protetor_troca_s(void) {
 }
 int   ajustes_protetor_relogio(void)  { return valor[AJ_PROT_RELOGIO]; }
 int   ajustes_protetor_info(void)     { return lig(AJ_PROT_INFO); }
-=======
 int   ajustes_disponibilidade(void)   { return lig(AJ_DISPONIVEL); }
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1842,12 +1830,9 @@ static int somenteDesteAparelho(int op) {
     case AJ_BORDA_FOCO:
     case AJ_TRAILER_CARTAZ:
     case AJ_PROX_AUTO:
-<<<<<<< HEAD
     case AJ_PROT_ATRASO: case AJ_PROT_FONTE: case AJ_PROT_TROCA:
     case AJ_PROT_RELOGIO: case AJ_PROT_INFO:
-=======
     case AJ_DISPONIVEL:
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2512,16 +2497,13 @@ static const char *ajudaOpcao(int op) {
     // --- Posteres e cards
     case AJ_EXPANDIR: return "O cartaz em foco cresce e abre a arte deitada atrás dele depois de um instante parado.";
     case AJ_EXPANDIR_ATRASO: return "Quanto tempo o foco precisa ficar parado antes de o cartaz expandir.";
-<<<<<<< HEAD
     case AJ_PROT_ATRASO: return "Depois de quanto tempo sem apertar nada o protetor de tela aparece. Nunca durante um vídeo. Qualquer tecla volta; OK abre o título da imagem.";
     case AJ_PROT_FONTE: return "Mistura começa pelo que você está vendo e pela sua lista, depois as fileiras da Home. Só o relógio deixa a tela preta com a hora mudando de lugar.";
     case AJ_PROT_TROCA: return "Quanto tempo cada imagem fica na tela. Ela se aproxima e desliza devagar enquanto isso.";
     case AJ_PROT_RELOGIO: return "Hora no formato 24 h e data por extenso, no canto da tela.";
     case AJ_PROT_INFO: return "O logo ou o nome do título, com o ano e o gênero, no canto da tela.";
     case AJ_PROT_VER: return "Mostra o protetor de tela agora, com os ajustes acima. Aperte qualquer tecla para voltar.";
-=======
     case AJ_DISPONIVEL: return "Ao parar num cartaz da Home, pergunta aos seus add-ons se já há fonte e mostra a melhor resolução (4K, 1080p...), ou Sem fontes. Uma consulta por cartaz, guardada por algumas horas.";
->>>>>>> db4beb16 (Home cards: show stream availability from your addons)
     case AJ_PROX_AUTO: return "No fim de um episódio, o próximo começa sozinho depois de uma contagem de 5 s. Desligado, o player fecha e volta para a página do título.";
     case AJ_TRAILER_CARTAZ: return "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede.";
     case AJ_NAV_RAPIDA: return "Andar de lado numa fileira não espera a animação terminar. Serve para controle que repete rápido.";
