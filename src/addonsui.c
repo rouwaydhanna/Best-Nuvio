@@ -12,6 +12,7 @@
 #include "text.h"
 #include "idioma.h"
 #include "fileiras.h"
+#include "trakt.h"
 #include "catordem.h"
 #include "colecoes.h"
 #include "descoberta.h"
@@ -118,6 +119,7 @@ static int reordIncluida(int linha) {
   int origem = fil_linha_origem(linha);
   if (origem == FIL_ORIGEM_APP) return 0;
   if (origem == FIL_ORIGEM_COLECAO) return col_tem_chave_grupo(chave);
+  if (fil_eh_trakt(chave)) return trakt_ativo() || fil_ligada_local(chave);
   if (fil_ligada_local(chave) || catordem_selecionada(chave)) return 1;
   // Xperience publishes hundreds of optional rows in the manifest. Those not
   // chosen on the site are not part of the Home or of this list. The other
@@ -180,6 +182,7 @@ static void reordMover(int direcao) {
 
 static int reordDesligada(int linha) {
   const char *chave = fil_chave(linha);
+  if (fil_eh_trakt(chave)) return !fil_ligada_local(chave);
   if (fil_linha_origem(linha) == FIL_ORIGEM_CATALOGO &&
       (catordem_tem_configuracao() || col_tem_conta()) &&
       !catordem_selecionada(chave) && !fil_ligada_local(chave)) return 1;

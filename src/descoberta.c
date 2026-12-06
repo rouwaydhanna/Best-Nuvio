@@ -950,6 +950,10 @@ static int deMeta(const char *ini, const char *fim, const char *tipo, CatItem *d
   return 1;
 }
 
+// Synthetic "addon base" of the Trakt rows. Never a URL: lerCatalogo and the
+// "See all" thread answer it from trakt.c.
+#define TRAKT_BASE "trakt:"
+
 // Le um catalogo (movie|series) de um addon e acrescenta ao vetor.
 //
 // `respondeu` (pode ser NULL) separa os dois zeros que sairiam iguais: 0 com
@@ -963,6 +967,8 @@ static int lerCatalogo(const char *base, const char *tipo, const char *id,
   const char *p;
   int n = 0;
   if (respondeu) *respondeu = 0;
+  if (!strcmp(base, TRAKT_BASE))
+    return trakt_fileira(id, tipo, saida, max < quantos ? max : quantos, respondeu);
   snprintf(url, sizeof url, "%s/catalog/%s/%s.json", base, tipo, id);
   // 8 s e nao 25: um addon fora do ar segurava um dos tres fios por 25 s, e a
   // fileira dele atrasa TODAS as seguintes porque a montagem caminha em ordem.
@@ -1149,8 +1155,52 @@ static int dentroDeColecaoVisivel(const Decl *d) {
   return dentroDeColecaoVisivelBase(d->base, d->tipo, d->id);
 }
 
+// The Trakt rows offered to the rows sheet. Only while Trakt is linked; the
+// personal lists cost one GET, cached for 10 minutes in trakt.c.
+static int traktDecls(Decl *v, int max) {
+  static const struct { const char *qual, *tipo, *titulo; } FIXAS[] = {
+    { "watchlist",       "movie",  "Trakt · Minha lista · Filmes" },
+    { "watchlist",       "series", "Trakt · Minha lista · Séries" },
+    { "recommendations", "movie",  "Trakt · Recomendados · Filmes" },
+    { "recommendations", "series", "Trakt · Recomendados · Séries" },
+    { "collection",      "movie",  "Trakt · Coleção · Filmes" },
+    { "collection",      "series", "Trakt · Coleção · Séries" },
+  };
+  TraktListaInfo lst[TRAKT_LISTAS_MAX];
+  int n = 0, k, nl;
+  if (!trakt_ativo() || max <= 0) return 0;
+  for (k = 0; k < (int)(sizeof FIXAS / sizeof FIXAS[0]) && n < max; k++, n++) {
+    Decl *d = &v[n];
+    memset(d, 0, sizeof *d);
+    snprintf(d->chave, sizeof d->chave, "%s%s_%s", FIL_TRAKT_PREFIXO,
+             FIXAS[k].qual, FIXAS[k].tipo);
+    snprintf(d->desativar, sizeof d->desativar, "%s", d->chave);
+    snprintf(d->titulo, sizeof d->titulo, "%s", FIXAS[k].titulo);
+    snprintf(d->tipo, sizeof d->tipo, "%s", FIXAS[k].tipo);
+    snprintf(d->id, sizeof d->id, "%s", FIXAS[k].qual);
+    snprintf(d->nomeAddon, sizeof d->nomeAddon, "Trakt");
+    d->base = TRAKT_BASE;
+  }
+  nl = trakt_listas_pessoais(lst, TRAKT_LISTAS_MAX);
+  for (k = 0; k < nl && n < max; k++, n++) {
+    Decl *d = &v[n];
+    memset(d, 0, sizeof *d);
+    snprintf(d->chave, sizeof d->chave, "%slist_%s", FIL_TRAKT_PREFIXO, lst[k].id);
+    snprintf(d->desativar, sizeof d->desativar, "%s", d->chave);
+    snprintf(d->titulo, sizeof d->titulo, "Trakt · %s", lst[k].nome);
+    snprintf(d->tipo, sizeof d->tipo, "movie");
+    snprintf(d->id, sizeof d->id, "list:%s", lst[k].id);
+    snprintf(d->nomeAddon, sizeof d->nomeAddon, "Trakt");
+    d->base = TRAKT_BASE;
+  }
+  printf("[desc] %d fileira(s) do Trakt oferecidas (%d lista(s) pessoal(is))\n", n, nl);
+  return n;
+}
+
 static int desligada(const Decl *d) {
   int i;
+  // Trakt rows are opt-in: only what was switched on on this TV.
+  if (fil_eh_trakt(d->chave)) return !fil_ligada_local(d->chave);
   if (dentroDeColecaoVisivel(d)) return 1;
   // Uma conta que gravou a selecao da Home (inclusive zero linhas) ou que
   // trouxe colecoes configuradas nao escolheu automaticamente as centenas de
@@ -2020,6 +2070,7 @@ static int fileiraMontada(const CatFileira *v, int n, const char *chave) {
 
 static int fileiraPodeSerPreservada(const CatFileira *f) {
   if (!f || !f->chave[0]) return 0;
+  if (fil_eh_trakt(f->chave) && !fil_ligada_local(f->chave)) return 0;
   if (f->base[0] && (catordem_tem_configuracao() || col_tem_conta()) &&
       !catordem_selecionada(f->chave) && !fil_ligada_local(f->chave)) return 0;
   return homeestado_contexto_valido() &&
@@ -2807,6 +2858,11 @@ static void *montar(void *u) {
         printf("[desc] %d catalogo(s) so respondem com busca e nao viram fileira\n", cortados);
       nDecl = w2; }
     printf("[desc] %d catalogos declarados pelos addons\n", nDecl);
+    // TRAKT ROWS (1.5.44): the owner's watchlist, collection, recommendations
+    // and personal lists, as synthetic catalogs. They ride the same machinery
+    // as an addon's catalog (order, limit, card shape, rows sheet) and are
+    // OFF until switched on in the rows sheet — see fil_eh_trakt.
+    nDecl += traktDecls(decls + nDecl, DECL_MAX - nDecl);
     // FANTASMAS. Addon removido da conta deixava os catalogos dele na lista de
     // fileiras — e na home — ate o proximo login (@rawldon). Aqui TODOS os
     // manifestos desta volta ja foram lidos, entao a lista de addons vivos e
@@ -3442,6 +3498,7 @@ void desc_remontar_fileiras(void) {
   for (i = 0; i < nFileirasMontadas; i++) {
     const CatFileira *f = &filsMontadas[i];
     if (!f->base[0]) continue;
+    if (fil_eh_trakt(f->chave) && !fil_ligada_local(f->chave)) continue;
     if ((catordem_tem_configuracao() || col_tem_conta()) &&
         !catordem_selecionada(f->chave) && !fil_ligada_local(f->chave)) continue;
     if (fil_oculta(f->chave) ||
@@ -4490,6 +4547,23 @@ static void *fioVerTudo(void *u) {
       if(ok){if(semMais||!added||vtN>=VT_MAX)vtFim=1;else vtPagina=skip+1;}
       vtFioVivo=0; }
     pthread_mutex_unlock(&vtTrava);
+    return NULL;
+  }
+
+  // TRAKT HOME ROW ("See all" of a bn_trakt_ row): the whole list in one go,
+  // newest first, straight from trakt.c. There is no second page to ask for.
+  if (!strcmp(base, TRAKT_BASE)) {
+    int nl = 0, resp = 0;
+    CatItem *lote = malloc(sizeof(CatItem) * 200);
+    if (lote && !skip) nl = trakt_fileira(id, type, lote, 200, &resp);
+    pthread_mutex_lock(&vtTrava);
+    if (generation != vtGeracao) { pthread_mutex_unlock(&vtTrava); free(lote); continue; }
+    for (int i = 0; i < nl && vtN < VT_MAX; i++) vtItens[vtN++] = lote[i];
+    vtErro = lote && !skip && !resp;
+    vtFim = 1;
+    vtFioVivo = 0;
+    pthread_mutex_unlock(&vtTrava);
+    free(lote);
     return NULL;
   }
 

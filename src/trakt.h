@@ -128,4 +128,21 @@ int  trakt_nota_local(const char *imdb);
 // reached Trakt.
 void trakt_assistido(const char *imdb, int marcar);
 
+// --- HOME ROWS STRAIGHT FROM TRAKT (no addon needed) -------------------------
+// `qual` is "watchlist", "collection", "recommendations" or "list:<trakt id>";
+// `tipo` is "movie" or "series" (ignored for personal lists, which mix both).
+// Watchlist and collection come newest-added first; recommendations and lists
+// keep Trakt's order. Items carry Trakt's extended=full synopsis/art with
+// metahub as the fallback. `*respondeu` (may be NULL) is 1 when Trakt answered,
+// so an empty list is told apart from a network failure.
+// BLOCKS — call from a worker thread.
+int trakt_fileira(const char *qual, const char *tipo, CatItem *saida, int max,
+                  int *respondeu);
+
+// The owner's own Trakt lists (/users/me/lists), cached for 10 minutes.
+// Fills ids (as text) and names; returns how many. BLOCKS on a cache miss.
+#define TRAKT_LISTAS_MAX 12
+typedef struct { char id[24]; char nome[80]; int itens; } TraktListaInfo;
+int trakt_listas_pessoais(TraktListaInfo *v, int max);
+
 #endif

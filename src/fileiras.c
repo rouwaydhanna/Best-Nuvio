@@ -511,7 +511,7 @@ int fil_podar_catalogos(const char *const *ids, const char *const *bases, int n,
   for (i = 0; i < nLinhas; i++) {
     int vivo = 1;
     if (fil_origem_de(linhas[i].chave) == FIL_ORIGEM_CATALOGO && !linhas[i].vista &&
-        !temEscolha(&linhas[i])) {
+        !temEscolha(&linhas[i]) && !fil_eh_trakt(linhas[i].chave)) {
       int k;
       vivo = 0;
       for (k = 0; k < n && !vivo; k++)
@@ -660,6 +660,8 @@ static void registrar(const char *chave, const char *titulo,
     snprintf(linhas[i].chave, FIL_CHAVE, "%s", chave);
     linhas[i].tam = FIL_TAM_PADRAO;
     linhas[i].itens = -1;
+    // Trakt rows are offered, not imposed: they arrive switched off.
+    if (fil_eh_trakt(chave)) linhas[i].oculta = 1;
     grava = 1;
   }
   linhas[i].vista = 1;
@@ -1074,6 +1076,10 @@ int fil_oculta(const char *chave) {
   if (i >= 0) v = linhas[i].oculta;
   pthread_mutex_unlock(&trava);
   return v;
+}
+
+int fil_eh_trakt(const char *chave) {
+  return chave && !strncmp(chave, FIL_TRAKT_PREFIXO, sizeof FIL_TRAKT_PREFIXO - 1);
 }
 
 int fil_ligada_local(const char *chave) {

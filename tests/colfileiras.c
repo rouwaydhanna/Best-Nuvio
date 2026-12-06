@@ -188,6 +188,11 @@ int   simkl_plantowatch(CatItem *s, int m) { (void)s; (void)m; return 0; }
 int   ajustes_salvos_no_simkl(void)        { return 0; }
 int   trakt_enfeitar_lote(CatItem *s, int n) { (void)s; (void)n; return 0; }
 int   trakt_lista(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
+// Trakt home rows (1.5.44): never offered here (trakt_ativo stays 0).
+int   trakt_fileira(const char *q, const char *t, CatItem *s, int m, int *r) { (void)q; (void)t; (void)s; (void)m; if (r) *r = 0; return 0; }
+int   trakt_listas_pessoais(TraktListaInfo *v, int m) { (void)v; (void)m; return 0; }
+int   fil_eh_trakt(const char *c) { (void)c; return 0; }
+int   trakt_ativo(void) { return 0; }
 int   trakt_social(CatItem *s, int m)      { (void)s; (void)m; return 0; }
 // Non-addon sources (issue #44) and the redo of the CW row (#38): the tested
 // scenario has neither, but the code references the symbols.

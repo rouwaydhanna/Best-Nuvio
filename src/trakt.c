@@ -1802,3 +1802,221 @@ int trakt_avaliar(const char *imdb, const char *tipo, int nota) {
   pthread_detach(t);
   return 1;
 }
+
+// --- HOME ROWS STRAIGHT FROM TRAKT ------------------------------------------
+//
+// Roro's ask (2026-12-06): "more such as my saved shows and saved movies on the
+// Home without relying on addons". The Library already showed the watchlist and
+// collection, but as a mixed grid; these are proper Home rows that the rows
+// sheet can switch on, move and restyle like any catalog. descoberta.c turns
+// them into synthetic catalogs (base "trakt:") — see traktDecls there.
+
+// The movie/show object inside a list element. Searches the KEY ("show":{),
+// not the word: `"type":"show"` comes before it in every sync element.
+static const char *blocoMidia(const char *p, const char *f, const char *chave) {
+  char alvo[16];
+  const char *q = p;
+  size_t L;
+  snprintf(alvo, sizeof alvo, "\"%s\"", chave);
+  L = strlen(alvo);
+  while ((q = strstr(q, alvo)) && q < f) {
+    const char *r = q + L;
+    while (*r == ' ') r++;
+    if (*r == ':') {
+      r++;
+      while (*r == ' ') r++;
+      if (*r == '{') return r;
+    }
+    q += L;
+  }
+  return NULL;
+}
+
+// An element of the raw answer: where it is and when it was added. Sorting
+// these and parsing only the winners keeps a 400-title watchlist from costing
+// 400 CatItem (~16 KB each) on a TV with a tight memory ceiling.
+typedef struct { const char *p, *f; long long quando; } TkElem;
+
+static int tkElemMaisNovo(const void *a, const void *b) {
+  long long x = ((const TkElem *)a)->quando, y = ((const TkElem *)b)->quando;
+  return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static long long tkElemQuando(const char *p, const char *f) {
+  char quando[40] = "";
+  const char *b = blocoMidia(p, f, "movie");
+  const char *bs = blocoMidia(p, f, "show");
+  if (!b || (bs && bs < b)) b = bs;
+  if (!b) b = f;
+  // Only the element's own keys, which Trakt writes BEFORE the movie/show.
+  if (!js_texto(p, b, "listed_at", quando, sizeof quando))
+    if (!js_texto(p, b, "last_collected_at", quando, sizeof quando))
+      js_texto(p, b, "collected_at", quando, sizeof quando);
+  return quando[0] ? js_ms_iso(quando) : 0;
+}
+
+// One element -> CatItem. `elemEhMidia` = the element itself is the movie/show
+// (recommendations); otherwise the object sits under "movie"/"show".
+static int tkFilItem(const char *p, const char *f, const char *tipoPadrao,
+                     int elemEhMidia, CatItem *d) {
+  const char *b = NULL, *fb;
+  const char *tipo = tipoPadrao;
+  char imdb[24] = "";
+  memset(d, 0, sizeof *d);
+  if (elemEhMidia) b = p;
+  else {
+    const char *bm = blocoMidia(p, f, "movie"), *bs = blocoMidia(p, f, "show");
+    if (bm && (!bs || bm < bs)) { b = bm; tipo = "movie"; }
+    else if (bs)                { b = bs; tipo = "series"; }
+  }
+  if (!b) return 0;
+  fb = js_fim(b);
+  if (!fb || fb > f) fb = f;
+  { const char *ids = blocoMidia(b, fb, "ids");
+    if (ids) js_texto(ids, js_fim(ids), "imdb", imdb, sizeof imdb); }
+  if (strncmp(imdb, "tt", 2)) return 0;
+  if (!js_texto_raiz_em(b, fb, "title", d->titulo, sizeof d->titulo) || !d->titulo[0])
+    return 0;
+  snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
+  snprintf(d->tipo, sizeof d->tipo, "%s", tipo);
+  // The real age rating when Trakt has one; doBlocoTrakt only fills a default.
+  js_texto_raiz_em(b, fb, "certification", d->classificacao, sizeof d->classificacao);
+  doBlocoTrakt(d, b, fb, tipo);
+  // Same art rule as everywhere else on the Home: metahub when Trakt sent none.
+  arte_metahub_preencher(d);
+  return 1;
+}
+
+int trakt_fileira(const char *qual, const char *tipo, CatItem *saida, int max,
+                  int *respondeu) {
+  const char *cab[4];
+  char aut[200], chave[140], url[320], *corpo;
+  const char *p;
+  int serie = tipo && !strcmp(tipo, "series"), recs = 0, ordenar = 0;
+  int n = 0, ne = 0, capE = 64, k;
+  TkElem *el;
+  if (respondeu) *respondeu = 0;
+  if (!ligado || !qual || max <= 0) return 0;
+  snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
+  snprintf(chave, sizeof chave, "trakt-api-key: %s", cliente);
+  cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = chave; cab[3] = NULL;
+
+  if (!strcmp(qual, "watchlist") || !strcmp(qual, "collection")) {
+    // The whole list, sorted here: the API's default is the owner's manual
+    // rank, and a Home row reads as "what I saved lately".
+    snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s?extended=full",
+             qual, serie ? "shows" : "movies");
+    ordenar = 1;
+  } else if (!strcmp(qual, "recommendations")) {
+    snprintf(url, sizeof url,
+             "https://api.trakt.tv/recommendations/%s?limit=%d&ignore_collected=true"
+             "&ignore_watchlisted=true&extended=full",
+             serie ? "shows" : "movies", max > 100 ? 100 : max);
+    recs = 1;
+  } else if (!strncmp(qual, "list:", 5) && qual[5]) {
+    snprintf(url, sizeof url,
+             "https://api.trakt.tv/users/me/lists/%s/items/movie,show?extended=full",
+             qual + 5);
+  } else return 0;
+
+  corpo = rede_baixar_com(url, 20, cab);
+  if (!corpo) {
+    printf("[trakt] fileira %s/%s: sem resposta\n", qual, tipo ? tipo : "");
+    fflush(stdout);
+    return 0;
+  }
+  if (respondeu) *respondeu = 1;
+  el = malloc(sizeof *el * (size_t)capE);
+  if (!el) { free(corpo); return 0; }
+  for (p = js_raiz_array(corpo); p; ) {
+    const char *f = js_fim(p);
+    if (!f) break;
+    if (ne == capE) {
+      TkElem *maior = realloc(el, sizeof *el * (size_t)(capE * 2));
+      if (!maior) break;
+      el = maior; capE *= 2;
+    }
+    el[ne].p = p; el[ne].f = f;
+    el[ne].quando = ordenar ? tkElemQuando(p, f) : 0;
+    ne++;
+    p = js_prox(f);
+  }
+  if (ordenar && ne > 1) qsort(el, (size_t)ne, sizeof *el, tkElemMaisNovo);
+  for (k = 0; k < ne && n < max; k++) {
+    int dup = 0, j;
+    if (!tkFilItem(el[k].p, el[k].f, serie ? "series" : "movie", recs, &saida[n]))
+      continue;
+    for (j = 0; j < n && !dup; j++) if (!strcmp(saida[j].imdb, saida[n].imdb)) dup = 1;
+    if (dup) continue;
+    if (!strcmp(qual, "watchlist")) saida[n].naLista = 1;
+    if (!strcmp(qual, "collection")) saida[n].naColecao = 1;
+    n++;
+  }
+  free(el);
+  free(corpo);
+  printf("[trakt] fileira %s/%s: %d de %d\n", qual, tipo ? tipo : "", n, ne);
+  fflush(stdout);
+  return n;
+}
+
+static pthread_mutex_t tkListasTrava = PTHREAD_MUTEX_INITIALIZER;
+static TraktListaInfo tkListas[TRAKT_LISTAS_MAX];
+static int tkNListas = -1;
+static time_t tkListasQuando;
+static char tkListasDono[128];
+
+int trakt_listas_pessoais(TraktListaInfo *v, int max) {
+  const char *cab[4];
+  char aut[200], chave[140], *corpo;
+  const char *p;
+  TraktListaInfo novas[TRAKT_LISTAS_MAX];
+  int n = 0, r;
+  if (!ligado || !v || max <= 0) return 0;
+  pthread_mutex_lock(&tkListasTrava);
+  if (tkNListas >= 0 && time(NULL) - tkListasQuando < 600 &&
+      !strcmp(tkListasDono, token)) {
+    r = tkNListas < max ? tkNListas : max;
+    memcpy(v, tkListas, sizeof *v * (size_t)r);
+    pthread_mutex_unlock(&tkListasTrava);
+    return r;
+  }
+  pthread_mutex_unlock(&tkListasTrava);
+  snprintf(aut, sizeof aut, "Authorization: Bearer %s", token);
+  snprintf(chave, sizeof chave, "trakt-api-key: %s", cliente);
+  cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = chave; cab[3] = NULL;
+  corpo = rede_baixar_com("https://api.trakt.tv/users/me/lists", 12, cab);
+  if (!corpo) {
+    // Keep showing the last good answer instead of dropping the rows.
+    pthread_mutex_lock(&tkListasTrava);
+    r = tkNListas > 0 ? (tkNListas < max ? tkNListas : max) : 0;
+    if (r) memcpy(v, tkListas, sizeof *v * (size_t)r);
+    pthread_mutex_unlock(&tkListasTrava);
+    return r;
+  }
+  for (p = js_raiz_array(corpo); p && n < TRAKT_LISTAS_MAX; ) {
+    const char *f = js_fim(p), *ids;
+    if (!f) break;
+    memset(&novas[n], 0, sizeof novas[n]);
+    js_texto_raiz_em(p, f, "name", novas[n].nome, sizeof novas[n].nome);
+    novas[n].itens = (int)js_num(p, f, "item_count", 0);
+    ids = blocoMidia(p, f, "ids");
+    if (ids) {
+      long long id = (long long)js_num(ids, js_fim(ids), "trakt", 0);
+      if (id > 0) snprintf(novas[n].id, sizeof novas[n].id, "%lld", id);
+    }
+    if (novas[n].id[0] && novas[n].nome[0]) n++;
+    p = js_prox(f);
+  }
+  free(corpo);
+  pthread_mutex_lock(&tkListasTrava);
+  memcpy(tkListas, novas, sizeof *novas * (size_t)n);
+  tkNListas = n;
+  tkListasQuando = time(NULL);
+  snprintf(tkListasDono, sizeof tkListasDono, "%s", token);
+  pthread_mutex_unlock(&tkListasTrava);
+  printf("[trakt] listas pessoais: %d\n", n);
+  fflush(stdout);
+  r = n < max ? n : max;
+  memcpy(v, novas, sizeof *v * (size_t)r);
+  return r;
+}

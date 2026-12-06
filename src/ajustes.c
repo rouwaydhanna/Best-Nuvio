@@ -811,6 +811,9 @@ static const Item TELA[] = {
       OPC(AJ_LANDSCAPE), OPC(AJ_HERO_CHEIO), OPC(AJ_HERO_FUNDO),
       OPC(AJ_HERO_ARTE_DIF), OPC(AJ_HERO_TRAILER),
     GRP("Conteúdo da Home", "Controle o que aparece na home e na busca.", "aj_rows-3"),
+      // The rows sheet is back here (1.5.44): it is where the Trakt rows
+      // (watchlist, recommendations, collection, personal lists) are switched on.
+      OPC(AJ_FIL_ORDEM), OPC(AJ_FIL_LIMITE),
       OPC(AJ_HERO), OPC(AJ_HERO_CATALOGOS), OPC(AJ_MENU_DESCOBRIR),
       OPC(AJ_GRAD_CLASSICO), OPC(AJ_ROTULOS), OPC(AJ_NOME_ADDON),
       OPC(AJ_SUFIXO_TIPO), OPC(AJ_OCULTAR_NLANC), OPC(AJ_NOTAS_HOME),
@@ -1956,7 +1959,6 @@ static void conferirTela(void) {
   for (i = 0; i < AJ_N; i++)
     if (i != AJ_RAIL && i != AJ_RAIL_MODERNA && i != AJ_RAIL_BLUR &&
         i != AJ_COR_LOGO && i != AJ_DESCOBRIR &&
-        i != AJ_FIL_LIMITE && i != AJ_FIL_ORDEM &&
         i != AJ_STALKER_PORTAL && i != AJ_STALKER_MAC && i != AJ_STALKER_LIMPAR &&
         i != AJ_XTREAM_SERVIDOR && i != AJ_XTREAM_USUARIO &&
         i != AJ_XTREAM_SENHA && i != AJ_XTREAM_LIMPAR && vezes[i] != 1)
@@ -4275,7 +4277,10 @@ static void desenhaFileiras(void) {
     // THE SECOND LINE BELONGS TO THE FOCUSED COLUMN when it has something to explain. The
     // row's origin was already said in the line above (the label and the addon); with
     // focus on "Card" or "Tamanho" the question of whoever is there is a different one.
-    { const char *frase = fil_origem_ajuda(orig);
+    { const char *frase = !fil_eh_trakt(fil_chave(idx)) ? fil_origem_ajuda(orig)
+          : fil_linha_oculta(idx)
+          ? "Fileira do seu Trakt, direto da sua conta, sem addon. Começa desligada: OK põe na Home."
+          : "Fileira do seu Trakt, direto da sua conta, sem addon.";
       if (filAba == 0 && !filPegou) {
         if (filCampo == 2)
           frase = fil_aceita_tipo(idx)

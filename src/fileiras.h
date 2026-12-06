@@ -134,6 +134,11 @@ int  fil_limite(void);
 void fil_definir_limite(int n);
 // Explicitly activated on this TV: beats the hiding received from the account.
 int  fil_ligada_local(const char *chave);
+// TRAKT HOME ROWS (descoberta.c, traktDecls): synthetic catalogs whose key
+// starts with this prefix. They are offered in the rows sheet but start OFF —
+// registered hidden — and only become rows once switched on on this TV.
+#define FIL_TRAKT_PREFIXO "bn_trakt_"
+int  fil_eh_trakt(const char *chave);
 
 // --- on the home, in the queue, out ------------------------------------------
 // THE ORDER IS THE QUEUE. The first `limite` ON rows, in local order, are

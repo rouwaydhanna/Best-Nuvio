@@ -300,6 +300,11 @@ int   simkl_plantowatch(CatItem *s, int m) { (void)s; (void)m; return 0; }
 int   ajustes_salvos_no_simkl(void)        { return 0; }
 int   trakt_enfeitar_lote(CatItem *s, int n) { (void)s; (void)n; return 0; }
 int   trakt_lista(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
+// Trakt home rows (1.5.44): never offered here (trakt_ativo stays 0).
+int   trakt_fileira(const char *q, const char *t, CatItem *s, int m, int *r) { (void)q; (void)t; (void)s; (void)m; if (r) *r = 0; return 0; }
+int   trakt_listas_pessoais(TraktListaInfo *v, int m) { (void)v; (void)m; return 0; }
+int   fil_eh_trakt(const char *c) { (void)c; return 0; }
+int   trakt_ativo(void) { return 0; }
 void  cat_trocar_continuar(const CatItem *l, int q) { (void)l; (void)q; }
 // trakt_lista returns 0 here: nothing to merge.
 int   cat_mesclar_listas(const CatItem *v, int q) { (void)v; (void)q; return 0; }
