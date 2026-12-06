@@ -261,6 +261,7 @@ def contexto(txt, i):
 IGNORAR = {
     # Proper names, the same in both languages, now that ESC()/SEC() count as drawing.
     "Dolby Atmos", "Dolby Vision", "MDBList", "Plugins", "Simkl", "TMDB",
+    "0123456789abcdef",             # hex keypad alphabet for the Seekr key (teclado.c)
     "plugins-opcoes-%.72s-p%d.txt",  # file name (plugins.c)
     "abrir fonte",                  # operation name passed to the error log (video_mac.c)
     # Debug overlay diagnostics (assrender.c), developer text, not UI copy.
