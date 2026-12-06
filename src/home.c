@@ -1643,7 +1643,20 @@ void home_evento(const SDL_Event *e) {
     if (k == SDLK_LEFT) {
       heroPasso(-1); return;
     }
-    if (k == SDLK_DOWN) { focoHero = 0; return; }
+    // DOWN FROM THE HIGHLIGHT IS ALWAYS ROW 0. The session table above can
+    // leave `foco` on a later row while the highlight has the focus (at launch
+    // Continue watching arrives after the first catalogs and pushes them down),
+    // and Down then skipped Continue watching (Roro, 2026-12-06).
+    if (k == SDLK_DOWN) {
+      focoHero = 0;
+      if (nFileiras > 0) {
+        int c = foco.colunaLembrada[0];
+        if (c >= foco.nColunas[0]) c = foco.nColunas[0] - 1;
+        if (c < 0) c = 0;
+        foco.fileira = 0; foco.coluna = c;
+      }
+      return;
+    }
     if (k == SDLK_UP) { pedidoMenu = 1; return; }
   } else if (k == SDLK_UP && foco.fileira == 0) {
     focoHero = 1;
