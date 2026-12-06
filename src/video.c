@@ -1113,8 +1113,8 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
     }
     // O pipeline e novo: o estilo da legenda nao sobrevive ao load anterior.
     aplicarEstilo();
-    volumeEnviar();
     pronto = 1;
+    volumeEnviar();
     if (cronPediu && !cronLoad) {
       cronLoad = 1;
       printf("[video] load->loadCompleted %lums\n", msDesdePedido());
@@ -2014,8 +2014,8 @@ static void velBombear(void) {
   char b[160];
   if (!ligado || !midia[0] || !pronto || !tocando || velocidade == velEnviada) return;
   velEnviada = velocidade;
-  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":true}",
-           midia, velocidade);
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":%s}",
+           midia, velocidade, volAlvo == 0 ? "false" : "true");
   chamar("setPlayRate", b, soLog);
 }
 double video_velocidade_atual(void) { return velocidade; }
@@ -2025,11 +2025,24 @@ double video_velocidade_atual(void) { return velocidade; }
 // before the pipeline loaded, and uMS dropped that setVolume: the muted
 // trailer came out at full volume (Roro, 05/12/2026: "the trailers aren't
 // muted"). -1 = nobody asked, the pipeline keeps its own volume.
+//
+// MUTE GOES TWO WAYS. setVolume alone still left the poster trailer audible on
+// Roro's C4 (webOS 24, 06/12/2026), so a muted source also gets setPlayRate
+// with audioOutput:false — the uMS switch that silences the audio output
+// itself (com.webos.media docs) — once the pipeline is loaded. Unmuting sends
+// audioOutput:true back. velBombear follows the same flag.
 static void volumeEnviar(void) {
-  char b[128];
+  char b[160];
   if (volAlvo < 0 || !ligado || !midia[0]) return;
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d}", midia, volAlvo);
   chamar("setVolume", b, soLog);
+  if (pronto) {
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":%s}",
+             midia, velocidade, volAlvo > 0 ? "true" : "false");
+    chamar("setPlayRate", b, soLog);
+  }
+  printf("[video] volume %d enviado (%s)\n", volAlvo, pronto ? "volume + saida de audio" : "so volume, sem load");
+  fflush(stdout);
 }
 void video_volume(int pct) {
   if (pct < 0) pct = 0; else if (pct > 100) pct = 100;

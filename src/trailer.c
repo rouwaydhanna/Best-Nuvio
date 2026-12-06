@@ -202,6 +202,10 @@ static int volumePendente, recortePendente, pausado;
 // `playing`), and a crop requested too early can be swallowed by one of them.
 static Uint32 reaplicarAte, reaplicarEm, tocandoDesde;
 static int quadroInteiroEnviado;
+// The volume is said AGAIN a few times after `playing` (0.4 s, 2 s, 5 s): the
+// same reason as the crop, the pipeline settles in steps and a muted trailer
+// was still heard (Roro, 06/12/2026, the expanded-poster trailer).
+static int volumeReafirmado;
 int trailer_suportado(void) {
 #ifdef __APPLE__
   return 0;
@@ -224,6 +228,13 @@ static void nativoAplicar(void) {
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
+  if (tocandoDesde && volumeReafirmado < 3) {
+    static const Uint32 em[3] = { 400, 2000, 5000 };
+    if (SDL_GetTicks() - tocandoDesde >= em[volumeReafirmado]) {
+      volumeReafirmado++;
+      video_volume(comSom ? 100 : 0);
+    }
+  }
   // THE CROP ONLY AFTER `playing` + a breather. It is the player's order, the
   // only one in which the crop demonstrably takes on this TV: there the saved
   // mode goes to the plane in the videoInfo as a WHOLE frame and the real zoom
@@ -295,7 +306,7 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   if (nova) {
     if (!video_tocar(fonte)) return;
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
-    tocandoDesde = 0; quadroInteiroEnviado = 0;
+    tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
   } else if (comSom != som) volumePendente = 1;
   video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
