@@ -7,6 +7,9 @@
 #include "layout.h"
 #include "artehero.h"
 #include "tex_cache.h"
+#include "badges.h"
+#include "imdbep.h"
+#include "player.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -108,7 +111,8 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   char meta[192];
   const char *sepEp = NULL;
   TxtLinha lKick, lTit, lMeta, lEp, lCast;
-  int temMeta = 0, temEp = 0, temCast, i;
+  int temMeta = 0, temEp = 0, temCast, i, notaT = 0, notaE = 0;
+  char etiq[24] = "";
   (void)agora;
   (void)baseY;
 
@@ -166,6 +170,18 @@ void pausao_desenhar(Uint32 agora, float baseY) {
                      larg, PAUSAO_LD_SIN, 0.0f, PAUSAO_SIN_LINHAS);
     alt += hSin + 14.0f;
   }
+  // RATINGS ROW (Roro, 2026-12-06): the title's IMDb rating and, on a series,
+  // the playing episode's — "[IMDb] 9.0   [S6 E6] 8.7".
+  notaT = c->nota > 0 ? c->nota : imdbep_nota_titulo(c->imdb);
+  if (epLinha[0]) {
+    int t = 0, e = 0;
+    player_episodio_atual(&t, &e);
+    if (t > 0 && e > 0) {
+      notaE = imdbep_nota(c->imdb, t, e);
+      badge_imdb_ep_etiqueta(etiq, sizeof etiq, t, e);
+    }
+  }
+  if (notaT > 0 || notaE > 0) alt += BADGE_H + 14.0f;
   temCast = c->nElenco > 0;
   if (temCast) {
     lCast = txt_linha(TXT_MINI, "Elenco", 226, 228, 234, 255);
@@ -197,6 +213,12 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   }
   if (temMeta) { txt_desenhar_alpha(lMeta, PAUSAO_X, y, a * 0.72f); y += lMeta.h + 14.0f; }
   if (temEp)   { txt_desenhar_alpha(lEp, PAUSAO_X, y, a * 0.94f); y += lEp.h + 14.0f; }
+  if (notaT > 0 || notaE > 0) {
+    float x = PAUSAO_X;
+    if (notaT > 0) x += badge_imdb(x, y, notaT, 0, a) + 18.0f;
+    if (notaE > 0) badge_imdb_ep(x, y, etiq, notaE, 0, a);
+    y += BADGE_H + 14.0f;
+  }
   if (hSin > 0.0f) {
     // STEP BETWEEN LINES, not the gap between them. The previous value was 8, and
     // so the synopsis's two lines were drawn almost on top of each other —

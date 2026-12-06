@@ -168,3 +168,37 @@ float badge_imdb(float x, float y, int nota, int escuro, float a) {
   txt_desenhar_alpha(l, x + BADGE_IMDB_W + BADGE_IMDB_GAP, y + (BADGE_H - (float)l.h) * 0.5f, a);
   return BADGE_IMDB_W + BADGE_IMDB_GAP + (float)l.w;
 }
+
+// Episode rating: the SAME brand yellow as the IMDb mark, but as an OUTLINE with
+// the episode code inside ("S6 E6") — filled yellow is the title, outlined
+// yellow is one episode of it. Roro asked for the two side by side (2026-12-06).
+static float larguraEtiquetaEp(const TxtLinha *le) {
+  return (float)le->w + 2.0f * 9.0f;
+}
+float badge_imdb_ep_largura(const char *etiqueta, int nota) {
+  char t[8]; TxtLinha l, le;
+  if (nota <= 0 || !etiqueta || !etiqueta[0]) return 0.0f;
+  notaTexto(t, sizeof t, nota);
+  l = txt_linha(TXT_CAPTION2, t, 0, 0, 0, 255);
+  le = txt_linha(TXT_MINI, etiqueta, 0, 0, 0, 255);
+  return larguraEtiquetaEp(&le) + BADGE_IMDB_GAP + (float)l.w;
+}
+float badge_imdb_ep(float x, float y, const char *etiqueta, int nota, int escuro, float a) {
+  char t[8]; TxtLinha l, le; GfxRect m;
+  int c = escuro ? ajustes_tinta_foco() : 235;
+  if (nota <= 0 || !etiqueta || !etiqueta[0]) return 0.0f;
+  notaTexto(t, sizeof t, nota);
+  l = txt_linha(TXT_CAPTION2, t, c, c, c, 255);
+  le = txt_linha(TXT_MINI, etiqueta, 245, 197, 24, 255);
+  m.x = x; m.y = y; m.w = larguraEtiquetaEp(&le); m.h = BADGE_H;
+  gfx_cor(m, BADGE_IMDB_R / BADGE_H, 0.0f, 0.0f, 0.0f, 0.35f * a);
+  gfx_anel(m, BADGE_IMDB_R / BADGE_H, 2.0f, 0.961f, 0.773f, 0.094f, a);
+  txt_desenhar_alpha(le, m.x + (m.w - (float)le.w) * 0.5f, m.y + (m.h - (float)le.h) * 0.5f, a);
+  txt_desenhar_alpha(l, x + m.w + BADGE_IMDB_GAP, y + (BADGE_H - (float)l.h) * 0.5f, a);
+  return m.w + BADGE_IMDB_GAP + (float)l.w;
+}
+
+// "S6 E6" / "T6 E6" by language.
+void badge_imdb_ep_etiqueta(char *dst, size_t n, int temporada, int episodio) {
+  snprintf(dst, n, ajustes_idioma_ingles() ? "S%d E%d" : "T%d E%d", temporada, episodio);
+}

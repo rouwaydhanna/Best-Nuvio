@@ -27,6 +27,7 @@
 #include "fontepref.h"
 #include "idioma.h"
 #include "badges.h"
+#include "imdbep.h"
 #include "marco.h"
 #include "ajustes.h"
 #include "home.h"
@@ -3357,10 +3358,33 @@ static void heroWeb(float a, float desloc) {
       txt_desenhar_alpha(la, x, yc - la.h * 0.5f, a);
       x += la.w; algo = 1;
     }
-    if (ci && ci->nota > 0) {
-      if (algo) { desenhaPonto(x + NV_DETW2_SEP, yc, 0.502f, a);
-                  x += NV_DETW2_SEP * 2 + NV_DETW2_PONTO_D; }
-      x += desenhaSeloImdb(x, yc, ci->nota, a);
+    // The catalog's IMDb rating; when the catalog has none, IMDb's own (same
+    // source as the episode ratings below, imdbep.h).
+    { int nt = ci ? ci->nota : 0;
+      if (ci && nt <= 0) nt = imdbep_nota_titulo(ci->imdb);
+      if (nt > 0) {
+        if (algo) { desenhaPonto(x + NV_DETW2_SEP, yc, 0.502f, a);
+                    x += NV_DETW2_SEP * 2 + NV_DETW2_PONTO_D; }
+        x += desenhaSeloImdb(x, yc, nt, a);
+        algo = 1;
+      }
+    }
+    // The episode the Play button points at (resume / next / focused) gets its
+    // own IMDb rating right after the show's: "[IMDb] 9.0  [S6 E6] 8.7".
+    if (ci && ehSerie()) {
+      int t = 0, e = 0;
+      if (episodioAlvo(&t, &e, NULL) && t > 0 && e > 0) {
+        int ne = imdbep_nota(ci->imdb, t, e);
+        if (ne > 0) {
+          char et[24];
+          badge_imdb_ep_etiqueta(et, sizeof et, t, e);
+          if (x + 14.0f + badge_imdb_ep_largura(et, ne) <= NV_DETW2_X + NV_HERO_SIN_W) {
+            x += algo ? 14.0f : 0.0f;
+            x += badge_imdb_ep(x, yc - BADGE_H * 0.5f, et, ne, 0, a);
+            algo = 1;
+          }
+        }
+      }
     }
     const int fontes[] = { EX_TOMATOES, EX_TRAKT };
     for(int i=0;i<2;i++) {
@@ -3958,6 +3982,12 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
           nota = extras_ep_nota(st, ei); break;
         }
       break;
+    }
+    // IMDb first: the rating most people know (Roro, 2026-12-06). Real IMDb
+    // per-episode rating from imdbep.h, in the yellow IMDb badge.
+    if (ep && serie) {
+      int ni = imdbep_nota(serie->imdb, ep->temporada, ep->episodio);
+      if (ni > 0) x += badge_imdb(x, y - 3, ni, 0, a) + 12.0f;
     }
     if (nota > 0)
       x += desenhaNotaEpisodio(x, y - 3, "Trakt", nota, a);

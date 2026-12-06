@@ -37,6 +37,7 @@
 #include "gif.h"
 #include "gifcolecao.h"
 #include "badges.h"
+#include "imdbep.h"
 #include "extras.h"
 #include "diretor.h"
 #include "descoberta.h"
@@ -972,12 +973,29 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
     txt_desenhar_alpha(l, cx, cy + (ch - l.h) * 0.5f, 0.95f * a);
     cx -= gap + 4.0f;
   }
+  // 3b. IMDb rating of THIS episode (Continue watching / up next), right of the
+  // show's: "[IMDb] 9.0  [S6 E6] 8.7". Fetched lazily from IMDb (imdbep.h).
+  if (ci->temporada > 0 && ci->episodio > 0) {
+    int ne = imdbep_nota(ci->imdb, ci->temporada, ci->episodio);
+    if (ne > 0) {
+      char et[24];
+      float bw, xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
+      badge_imdb_ep_etiqueta(et, sizeof et, ci->temporada, ci->episodio);
+      bw = badge_imdb_ep_largura(et, ne);
+      if (cx - bw >= xMin) {
+        cx -= bw;
+        badge_imdb_ep(cx, cy + (ch - BADGE_H) * 0.5f, et, ne, 0, a);
+        cx -= gap;
+      }
+    }
+  }
   // 4. IMDb + nota (o selo do heroi, na mesma escala).
   // Sem ID nao ha como atribuir a nota ao IMDb; em itens `tmdb:` a nota pode
   // ser do TMDB e o rotulo amarelo seria enganoso. O restante da faixa segue
   // independente e continua aparecendo quando existe.
-  if (ci->nota > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
-    float bw = badge_imdb_largura(ci->nota);
+  int notaShow = ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
+    float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
     float badgeX = cx - bw;
     // O logo ocupa a esquerda da mesma faixa. Se os outros chips consumirem
@@ -985,7 +1003,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
     // arredondado do card.
     if (badgeX >= xMin) {
       cx = badgeX;
-      badge_imdb(cx, cy + (ch - BADGE_H) * 0.5f, ci->nota, 0, a);
+      badge_imdb(cx, cy + (ch - BADGE_H) * 0.5f, notaShow, 0, a);
     }
   }
   // 5. Progresso em andamento: fio na base, dentro do raio do card.
@@ -2813,8 +2831,14 @@ static void desenhaHero(Uint32 agora, float saida) {
   const char *selo = (ci && ci->classificacao[0] && !contHero && !seguirHero) ? ci->classificacao : NULL;
   char nota[8];
   nota[0] = 0;
-  if (ci && ci->nota > 0) snprintf(nota, sizeof nota, "%.1f", ci->nota / 10.0f);
-  int temSec = (destaque[0] || selo || nota[0]);
+  // No catalog rating (e.g. a Continue watching card built from progress alone):
+  // IMDb's own, same source as the episode rating below.
+  int notaShow = !ci ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  if (notaShow > 0) snprintf(nota, sizeof nota, "%.1f", notaShow / 10.0f);
+  // The episode the hero talks about ("S6 E6 · ...") gets its own IMDb rating.
+  int notaEp = ((contHero || seguirHero) && ci->temporada > 0 && ci->episodio > 0)
+               ? imdbep_nota(ci->imdb, ci->temporada, ci->episodio) : 0;
+  int temSec = (destaque[0] || selo || nota[0] || notaEp > 0);
 
   const char *sinopse = sinopseLocal ? sinopseLocal :
                         (ci && ci->sinopse[0]) ? ci->sinopse : "";
@@ -2945,11 +2969,19 @@ static void desenhaHero(Uint32 agora, float saida) {
         cx += badge_desenhar(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f,
                              selo, BADGE_NEUTRO, a) + 14.0f;
     }
-    if (nota[0] && ci && ci->nota > 0) {
-      float bw = badge_imdb_largura(ci->nota);
+    if (nota[0] && notaShow > 0) {
+      float bw = badge_imdb_largura(notaShow);
       if (cx + bw <= x + NV_HERO_SIN_W)
-        badge_imdb(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f,
-                   ci->nota, 0, a);
+        cx += badge_imdb(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f,
+                         notaShow, 0, a) + 14.0f;
+    }
+    if (notaEp > 0) {
+      char et[24];
+      float bw;
+      badge_imdb_ep_etiqueta(et, sizeof et, ci->temporada, ci->episodio);
+      bw = badge_imdb_ep_largura(et, notaEp);
+      if (cx + bw <= x + NV_HERO_SIN_W)
+        badge_imdb_ep(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f, et, notaEp, 0, a);
     }
   }
 

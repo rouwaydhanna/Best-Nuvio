@@ -1,6 +1,7 @@
 #ifndef NV_BADGES_H
 #define NV_BADGES_H
 #include <stdint.h>
+#include <stddef.h>
 void badges_carregar(const char *dir);
 uint64_t badges_detectar(const char *metadata);
 // Source label, without asserting the HDR mode active on the panel. NULL without HDR.
@@ -52,4 +53,9 @@ float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, fl
 // rating in dark ink (over a light surface). 0 width with rating <= 0.
 float badge_imdb(float x, float y, int nota, int escuro, float a);
 float badge_imdb_largura(int nota);
+// One EPISODE's IMDb rating: outlined yellow box with `etiqueta` ("S6 E6")
+// inside, then the rating. 0 width with rating <= 0.
+float badge_imdb_ep(float x, float y, const char *etiqueta, int nota, int escuro, float a);
+float badge_imdb_ep_largura(const char *etiqueta, int nota);
+void  badge_imdb_ep_etiqueta(char *dst, size_t n, int temporada, int episodio);
 #endif

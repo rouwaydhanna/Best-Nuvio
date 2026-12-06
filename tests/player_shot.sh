@@ -16,6 +16,9 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate
   -map 0:v -map 1:a -map 2:a -map 3 -map 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s srt \
   -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata:s:s:0 language=eng -metadata:s:s:1 language=por \
   -shortest "$fixture/v.mkv"
+# Offline IMDb ratings for the pause screen: S5E19 of the fake series = 8.7.
+mkdir -p "$fixture/imdbep"
+printf '%s 85\n18 80\n19 87\n20 82\n' "$(date +%s)" > "$fixture/imdbep/tt0000001-s5"
 sources=()
 for source in src/*.c; do [ "$source" = src/main.c ] || sources+=("$source"); done
 cc "${sources[@]}" tests/player_shot.c -Isrc -o "$fixture/shot" -O0 -w -DNV_MAC_VIDEO -DNV_ASS_LIBASS \

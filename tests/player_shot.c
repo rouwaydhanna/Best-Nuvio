@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
   snprintf(item.imdb, sizeof item.imdb, "tt0000001");
   snprintf(item.titulo, sizeof item.titulo, "Modern Family");
   snprintf(item.meta, sizeof item.meta, "2009 · 11 seasons");
+  item.nota = 85;
   item.nElenco = 3;
   snprintf(item.elenco[0].nome, 64, "Ed O'Neill"); snprintf(item.elenco[0].papel, 64, "Jay Pritchett");
   snprintf(item.elenco[1].nome, 64, "Sofía Vergara"); snprintf(item.elenco[1].papel, 64, "Gloria");
@@ -109,6 +110,7 @@ int main(int argc, char **argv) {
       case 'L': k = SDLK_LEFT; break; case 'R': k = SDLK_RIGHT; break;
       case 'O': k = SDLK_RETURN; break; case 'B': k = SDLK_ESCAPE; break;
       case 'P': k = SDLK_PAGEUP; break; case 'N': k = SDLK_PAGEDOWN; break;
+      case 'W': quadros(420); break;   // wait ~7 s (pause screen comes after 5 s)
       default: break;
     }
     if (k) tecla(k);
