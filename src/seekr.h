@@ -8,6 +8,11 @@ int seekr_chave_pessoal_configurada(void);
 int seekr_chave_integrada(void);
 int seekr_definir_chave(const char *chave); // string vazia remove; nunca expor em UI/log
 int seekr_usadas_hoje(void);
+// What Seekr answered for the last title this session (shown in Settings so a
+// rejected key or a title without thumbnails is not a silent nothing).
+enum { SEEKR_EST_NADA, SEEKR_EST_OK, SEEKR_EST_SEM_PREVIA, SEEKR_EST_RECUSADA,
+       SEEKR_EST_LIMITE, SEEKR_EST_REDE };
+int seekr_estado(void);
 
 void seekr_preparar(const char *imdb, long tmdb, int temporada, int episodio);
 void seekr_duracao(double segundos); // call only with a real pipeline duration

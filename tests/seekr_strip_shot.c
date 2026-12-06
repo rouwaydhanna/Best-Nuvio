@@ -43,7 +43,7 @@ static void captura(const char *prefix,const char *suffix,const SeekrPrevia q[SE
   for(int frame=0;frame<(playerShot?80:8);frame++) {
     txt_novo_quadro();gfx_novo_quadro();glClearColor(.015f,.023f,.038f,1);glClear(GL_COLOR_BUFFER_BIT);
     if(playerShot){player_atualizar(1.f/60.f,SDL_GetTicks());player_desenhar(SDL_GetTicks());}
-    else seekr_view_desenhar(q,pos,9077,903,1,.86f,.065f,.12f);
+    else seekr_view_desenhar(q,pos,9077,903,1,.86f,.065f,.12f,1);
   }
   SDL_Surface *out=SDL_CreateRGBSurfaceWithFormat(0,1920,1080,32,SDL_PIXELFORMAT_RGBA32);
   unsigned char *raw=malloc(1920*1080*4);assert(out && raw);

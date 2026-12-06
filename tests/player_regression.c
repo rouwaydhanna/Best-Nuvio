@@ -600,6 +600,18 @@ int main(int argc,char **argv) {
     assert(pausao_visivel());
     captura("/tmp/nuvio-player-pause.bmp",w,6);
     pausao_fechar(); }
+  // A key while paused restarts the 5 s wait: the pause screen must not come
+  // up 5 s after pausing while the person is still browsing the controls.
+  { Uint32 agora=SDL_GetTicks();
+    pausao_atualizar(1.f/60,agora,1,0,"x");
+    pausao_atualizar(1.f/60,agora+4000,1,0,"x");
+    pausao_adiar();
+    pausao_atualizar(1.f/60,agora+4001,1,0,"x");
+    pausao_atualizar(1.f/60,agora+8000,1,0,"x");
+    assert(!pausao_visivel());
+    pausao_atualizar(1.f/60,agora+9002,1,0,"x");
+    assert(pausao_visivel());
+    pausao_fechar(); }
   episodios_abrir(0,2,4);captura("/tmp/nuvio-player-episodes.bmp",w,1);episodios_fechar();
   Stream s[5]={0};
   for(int i=0;i<5;i++) {

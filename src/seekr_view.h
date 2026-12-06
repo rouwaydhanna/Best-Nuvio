@@ -4,5 +4,6 @@
 #include "gfx.h"
 GfxRect seekr_view_trilho(float y);
 void seekr_view_desenhar(const SeekrPrevia quadros[SEEKR_PREVIAS],double posicao,
-                        double duracao,float y,float alpha,float r,float g,float b);
+                        double duracao,float y,float alpha,float r,float g,float b,
+                        float cresce);   // 0..1: how far the bar has swelled for seeking
 #endif

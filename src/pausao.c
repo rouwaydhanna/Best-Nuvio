@@ -74,6 +74,11 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
 // collapsed during the exit and the bar would only come back after the fade.
 int pausao_visivel(void) { return visivel; }
 
+// Any key in the player restarts the 5 s wait: the pause screen comes up 5 s
+// after the LAST interaction, not 5 s after pausing. Before this it came up
+// in the middle of browsing the paused controls and swallowed them.
+void pausao_adiar(void) { if (!visivel) desdeQuando = 0; }
+
 int pausao_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!visivel || !e || e->type != SDL_KEYDOWN) return PAUSAO_LIVRE;

@@ -8,6 +8,7 @@
 #include "idioma.h"
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 
 // THE SAME MEASUREMENTS AS THE SEARCH GRID (busca.c): 74 key with a 12 gap, and
 // the same 10% growth on focus. Not a coincidence nor a copy — it is the
@@ -73,7 +74,7 @@
 // 44 OF SLACK UP TO THE GRID, and not 26: the boxes for what was typed have the
 // same width as the keys, and stuck against them the first screenshot read as a
 // SEVENTH ROW of the keyboard instead of "what you already typed".
-#define TE_CAB       (TE_CAIXA_Y + TE_CY + 44.0f)
+#define TE_CAB       (TE_CAIXA_Y + campoH() + 44.0f)
 #define TE_RODAPE    64.0f
 #define TE_W        (gradeW() + TE_PAD * 2.0f)
 
@@ -91,6 +92,18 @@ static float anim, focoAnim[TE_FILEIRAS_MAX][TE_COLS_MAX];
 static const char *alfabetoAtual = NULL;   // NULL = o padrao
 static int   nFileiras = TE_FILEIRAS_PAD;
 static int   nCols = TE_COLS;
+// KEY MODE (teclado_abrir_chave): a long fixed-length code such as an API key.
+// The fixed prefix is not typed, the grid is hex only, and the field shows the
+// code in groups of four on four lines with dim slots for what is missing, so
+// the person can check it against the phone or laptop screen group by group.
+static int   modoChave;
+static char  prefixoChave[24];
+static Uint32 avisoChaveAte;
+#define TE_CH_LINHA  50.0f
+#define TE_CH_LINHAS 4
+static float campoH(void) {
+  return modoChave ? (float)TE_CH_LINHAS * TE_CH_LINHA + 30.0f : TE_CY;
+}
 
 static float gradeW(void) {
   return (float)nCols * TE_TECLA + (float)(nCols - 1) * TE_GAP;   // 504 com 6
@@ -110,7 +123,13 @@ static char  tituloAtual[96], dicaAtual[160];
 
 const char *teclado_alfabeto(void) { return ALFABETO; }
 int teclado_aberto(void) { return aberto; }
-const char *teclado_texto(void) { return texto; }
+const char *teclado_texto(void) {
+  static char saida[TECLADO_MAX + 32];
+  if (!modoChave) return texto;
+  if (!n) return "";
+  snprintf(saida, sizeof saida, "%s%s", prefixoChave, texto);
+  return saida;
+}
 
 int teclado_resultado(void) {
   int r = resultado;
@@ -125,6 +144,7 @@ void teclado_abrir(const char *titulo, const char *dica, int max) {
 void teclado_abrir_com(const char *titulo, const char *dica, int max,
                        const char *alfabeto, const char *inicial) {
   int letras;
+  modoChave = 0; prefixoChave[0] = 0; avisoChaveAte = 0;
   alfabetoAtual = (alfabeto && *alfabeto) ? alfabeto : NULL;
   letras = (int)strlen(alfa());
   // Columns: 6, or 13 when 7 rows of 6 are not enough (see TE_COLS_LONGO),
@@ -156,6 +176,29 @@ void teclado_abrir_com(const char *titulo, const char *dica, int max,
   snprintf(tituloAtual, sizeof tituloAtual, "%s", titulo ? titulo : "");
   snprintf(dicaAtual,   sizeof dicaAtual,   "%s", dica   ? dica   : "");
   memset(focoAnim, 0, sizeof focoAnim);
+}
+
+void teclado_abrir_chave(const char *titulo, const char *dica,
+                         const char *prefixo, int digitos) {
+  teclado_abrir_com(titulo, dica, digitos, "0123456789abcdef", NULL);
+  modoChave = 1;
+  snprintf(prefixoChave, sizeof prefixoChave, "%s", prefixo ? prefixo : "");
+}
+
+// Typed or pasted text. In key mode a pasted whole key ("sk_live_…") loses its
+// prefix, letters are lowercased and spaces, dashes and line breaks between
+// groups are dropped, so pasting from a password manager just works.
+static void inserir(const char *p) {
+  if (!p) return;
+  if (modoChave && prefixoChave[0]) {
+    const char *q = strstr(p, prefixoChave);
+    if (q) p = q + strlen(prefixoChave);
+  }
+  for (; *p && n < maxN; p++) {
+    char ch = modoChave ? (char)tolower((unsigned char)*p) : *p;
+    if (ch && strchr(alfa(), ch)) texto[n++] = ch;
+  }
+  texto[n] = 0;
 }
 
 static int colunasDe(int f) {
@@ -198,7 +241,10 @@ static void aplicar(void) {
   // "pronto" (done) with an empty field confirms nothing: whoever gets there
   // without typing wanted to look at the keyboard, and closing the modal with a DONE result
   // would make the friends screen try to link an empty string.
-  if (n < 1) return;
+  if (n < 1 && !modoChave) return;
+  // A key that is too short is never saved: say how many are missing instead
+  // of closing and showing "invalid key" in Settings with no way to fix it.
+  if (modoChave && n && n != maxN) { avisoChaveAte = SDL_GetTicks() + 4000; return; }
   aberto = 0;
   SDL_StopTextInput();
   resultado = TECLADO_PRONTO;
@@ -207,17 +253,15 @@ static void aplicar(void) {
 void teclado_evento(const SDL_Event *e) {
   SDL_Keycode k;
   if (!aberto) return;
-  if (e->type == SDL_TEXTINPUT) {
-    const char *p=e->text.text;
-    while(*p && n<maxN) {
-      if(strchr(alfa(),*p)) texto[n++]=*p;
-      p++;
-    }
-    texto[n]=0;
-    return;
-  }
+  if (e->type == SDL_TEXTINPUT) { inserir(e->text.text); return; }
   if (e->type != SDL_KEYDOWN) return;
   k = e->key.keysym.sym;
+  // Ctrl+V / Cmd+V from a USB or Bluetooth keyboard pastes the clipboard.
+  if (k == SDLK_v && (e->key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) {
+    char *clip = SDL_HasClipboardText() ? SDL_GetClipboardText() : NULL;
+    inserir(clip); SDL_free(clip);
+    return;
+  }
   if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK) {
     aberto = 0;
@@ -300,7 +344,48 @@ void teclado_desenhar(Uint32 agora) {
   // with a cursor, which is the right form for free text of any length. And the
   // row of empty slots is not needed here — in a search there is no number of
   // characters to complete.
-  if ((gradeW() - (float)(maxN - 1) * TE_CGAP) / (float)maxN >= TE_CX_MIN) {
+  if (modoChave) {
+    GfxRect campo = { TE_X + TE_PAD, teY() + dy + TE_CAIXA_Y, gradeW(), campoH() };
+    int porLinha = (maxN + TE_CH_LINHAS - 1) / TE_CH_LINHAS, g, l;
+    char rot[64];
+    gfx_cor(campo, 14.0f / campo.h, 1.0f, 1.0f, 1.0f, 0.07f * a);
+    for (l = 0; l < TE_CH_LINHAS; l++) {
+      float ly = campo.y + 18.0f + (float)l * TE_CH_LINHA, gx = campo.x + 22.0f;
+      for (g = 0; g < porLinha; g += 4) {
+        int ini = l * porLinha + g, k2;
+        char feito[8] = "", falta[16] = "";
+        float gw = 0.0f;
+        for (k2 = 0; k2 < 4 && ini + k2 < maxN; k2++) {
+          if (ini + k2 < n) feito[strlen(feito)] = texto[ini + k2];
+          else strcat(falta, "\xC2\xB7");   // middle dot, one per missing character
+        }
+        if (feito[0]) {
+          TxtLinha t = txt_linha(TXT_HEADLINE, feito, 246, 248, 255, 255);
+          txt_desenhar_alpha(t, gx, ly, a); gw = t.w;
+        }
+        if (falta[0]) {
+          TxtLinha t = txt_linha(TXT_HEADLINE, falta, 120, 124, 134, 255);
+          txt_desenhar_alpha(t, gx + gw, ly, a);
+        }
+        // Cursor before the next empty slot.
+        if (ini <= n && n < ini + 4 && aberto) {
+          float op = ajustes_animacoes_reduzidas()
+                       ? 0.85f : 0.35f + 0.5f * (((agora / 500) % 2) ? 0.0f : 1.0f);
+          gfx_cor((GfxRect){ gx + gw + 1.0f, ly + 4.0f, 3.0f, 30.0f }, 0.5f,
+                  0.95f, 0.96f, 0.99f, op * a);
+        }
+        gx += 118.0f;
+      }
+    }
+    if (avisoChaveAte && SDL_GetTicks() < avisoChaveAte)
+      snprintf(rot, sizeof rot, i18n("Faltam %d caracteres"), maxN - n);
+    else
+      snprintf(rot, sizeof rot, "%s  ·  %d / %d", prefixoChave, n, maxN);
+    { int erro = avisoChaveAte && SDL_GetTicks() < avisoChaveAte;
+      TxtLinha t = txt_linha(TXT_CAPTION2, rot, erro ? 255 : 160, erro ? 140 : 164,
+                             erro ? 120 : 175, 255);
+      txt_desenhar_alpha(t, campo.x + campo.w - t.w - 18.0f, campo.y + campo.h + 8.0f, a); }
+  } else if ((gradeW() - (float)(maxN - 1) * TE_CGAP) / (float)maxN >= TE_CX_MIN) {
     float bw = (gradeW() - (float)(maxN - 1) * TE_CGAP) / (float)maxN;
     float bx, by = teY() + dy + TE_CAIXA_Y;
     if (bw > TE_CX) bw = TE_CX;

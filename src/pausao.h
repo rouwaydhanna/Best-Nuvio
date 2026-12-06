@@ -64,6 +64,7 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
 
 // 1 from the frame the panel appears until the frame it disappears completely.
 int  pausao_visivel(void);
+void pausao_adiar(void);   // a key was pressed: restart the 5 s wait
 
 // Only call with the panel up. See the enum above.
 int  pausao_evento(const SDL_Event *e);

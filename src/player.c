@@ -93,7 +93,7 @@ static void avisarCascaAberto(int v) { (void)v; }
 // Quanto tempo os controles ficam de pe sem receber tecla. Medido a olho no
 // aparelho: perto de 4s. Menos que isso e o usuario perde a barra no meio de
 // uma leitura; muito mais e a interface some tarde demais e atrapalha a cena.
-#define PLR_ESCONDE_MS   4000u
+#define PLR_ESCONDE_MS   5000u   // after the LAST key, never counted from when they appeared
 // Salto de 10s do avanca/retrocede. E o passo do controle da Apple, e ele so
 // vale com os controles em pe: cegamente, seta seria um pulo invisivel.
 #define PLR_SALTO_SEG    10.0f
@@ -209,6 +209,8 @@ static int filaOutros(int out[FILA_MAX]);   // Audio and subtitles sheet state s
 static int    scrubbing, scrubPassos, scrubTocava;
 static Uint32 scrubUltimo;
 static Uint32 previaAte;
+static float  deltaAlvo, seekCresce;   // summed seek in s for the "+0:50" pill (marcarDelta)
+static Uint32 deltaAte;
 static float  previaSeg;
 
 static int   aberto = 0, saindo = 0, pediuSair = 0;
@@ -1090,7 +1092,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
   // Titulo novo: um avanco em curso do anterior mandaria a posicao velha ao
   // pipeline novo assim que o silencio vencesse.
   scrubbing = 0; scrubPassos = 0; scrubTocava = 0;
-  previaAte = 0; previaSeg = 0.0f;
+  previaAte = 0; previaSeg = 0.0f; deltaAte = 0; seekCresce = 0.0f;
   seekr_fechar();
   encolhe = 1.0f; encolheAlvo = 0.0f; encolheT = 0.0f; encolheEm = 0;
   posplay_fechar();   // titulo novo, painel do anterior nao vale mais
@@ -1748,6 +1750,20 @@ static void acordar(void) {
   // antes de criar as linhas novas do OSD na memoria da TV.
   if (!visivel) txt_podar_inativas(120);
   visivel = 1; ultimoInput = SDL_GetTicks();
+  pausao_adiar();
+}
+
+// SEEK AMOUNT ("+0:50", "-1:40"). Taps that follow each other while the last
+// one is still on screen add up from the same starting point, the way a
+// YouTube/Netflix double-tap counter does; the value shown is frozen at the
+// chosen position, so it doesn't tick up with playback afterwards.
+static void marcarDelta(float antes, float depois) {
+  Uint32 t = SDL_GetTicks();
+  // Summed step by step (not "now minus where we started") so three taps of
+  // 10 s read +0:30 even when playback was mid-second.
+  if (!deltaAte || (Sint32)(t - deltaAte) >= 0) deltaAlvo = 0.0f;
+  deltaAlvo += roundf(depois - antes);
+  deltaAte = t + PLR_PREVIA_MS;
 }
 
 static const float VEL_OPCOES[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f };
@@ -1842,9 +1858,11 @@ static void ativarBotao(int id) {
     case PLR_PLAY: alternarTocando(); break;
     case PLR_VOLTAR10:
     case PLR_AVANCAR10:
+      { float antes = posSeg;
       posSeg += id == PLR_VOLTAR10 ? -10.0f : 10.0f;
       if (posSeg < 0.0f) posSeg = 0.0f;
       if (duracaoSeg > 0.0f && posSeg > duracaoSeg - 1.0f) posSeg = duracaoSeg - 1.0f;
+      marcarDelta(antes, posSeg); }
       if (comVideo) playerSeek(posSeg);
       break;
     case PLR_ASEGUIR:
@@ -1905,11 +1923,13 @@ static void saltar(int dir) {
     if (tocando && comVideo) { video_pausar(1); tocando = 0; }
   }
   scrubPassos++;
+  float antes = posSeg;
   if      (scrubPassos > PLR_SALTO_D3) passo = PLR_SALTO_SEG * 12.0f;
   else if (scrubPassos > PLR_SALTO_D2) passo = PLR_SALTO_SEG * 6.0f;
   else if (scrubPassos > PLR_SALTO_D1) passo = PLR_SALTO_SEG * 3.0f;
   posSeg += dir * passo;
   posSeg = anim_clamp(posSeg, 0.0f, duracaoSeg);
+  marcarDelta(antes, posSeg);
   scrubUltimo = SDL_GetTicks();
   previaSeg = posSeg;
   previaAte = scrubUltimo + PLR_PREVIA_MS;
@@ -2196,6 +2216,10 @@ void player_atualizar(float dt, Uint32 agora) {
   // Fim do avanco por inatividade: o controle nao manda KEYUP confiavel, entao
   // quem decide que a pessoa soltou e o silencio.
   if (scrubbing && agora - scrubUltimo > PLR_SCRUB_FIM_MS) terminarSalto();
+  // The bar swells while seeking and for a moment after, then settles back.
+  seekCresce = anim_mola(seekCresce,
+                         (scrubbing || (deltaAte && (Sint32)(deltaAte - agora) > 0)) ? 1.0f : 0.0f,
+                         dt, NV_MOLA_FOCO);
 
   if (comVideo && video_ativo()) {
     double d = video_duracao();
@@ -2945,6 +2969,31 @@ static void desenharStatsPlayer(void) {
   }
 }
 
+// The "+0:50" / "-1:40" pill above the bar's marker while seeking (and for
+// 2.8 s after). Accent-filled so it reads at three metres; it slides with the
+// marker and stays inside [xMin, xMax].
+static void desenharDelta(float mx, float yBase, float xMin, float xMax,
+                          float a, float fr, float fg, float fb, Uint32 agora) {
+  float resta, al, d, w, h, x, y;
+  char txt[32], t[24];
+  if (!deltaAte || (Sint32)(deltaAte - agora) <= 0) return;
+  d = deltaAlvo;
+  if (fabsf(d) < 0.5f) return;
+  resta = (float)(Sint32)(deltaAte - agora);
+  al = a * anim_clamp(resta / 300.0f, 0.0f, 1.0f);
+  fmtTempo(t, sizeof t, fabsf(d), 0);
+  snprintf(txt, sizeof txt, "%s%s", d > 0 ? "+" : "-", t);
+  { TxtLinha l = txt_linha(TXT_TITULO3, txt, 255, 255, 255, 255);
+    float lum = 0.2126f * fr + 0.7152f * fg + 0.0722f * fb;
+    w = (float)l.w + 40.0f; h = (float)l.h + 16.0f;
+    x = anim_clamp(mx - w * 0.5f, xMin, xMax - w);
+    y = yBase - h;
+    gfx_cor((GfxRect){ x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f }, 0.5f, 0, 0, 0, 0.35f * al);
+    gfx_cor((GfxRect){ x, y, w, h }, 0.5f, fr, fg, fb, 0.96f * al);
+    if (lum > 0.6f) l = txt_linha(TXT_TITULO3, txt, 20, 20, 24, 255);
+    txt_desenhar_alpha(l, x + 20.0f, y + 8.0f, al); }
+}
+
 void player_desenhar(Uint32 agora) {
   (void)agora;
   if (!aberto) return;
@@ -3380,6 +3429,7 @@ void player_desenhar(Uint32 agora) {
   // O trilho cresce para BAIXO a partir da mesma linha de base — subir moveria
   // tambem o titulo, que esta ancorado nela.
   float hTrilho = faixaPrevia ? 6.0f : barraFoco ? PLR_TRILHO_H_FOCO : PLR_TRILHO_H;
+  if (!faixaPrevia) hTrilho += (PLR_TRILHO_H_FOCO + 6.0f - hTrilho) * seekCresce;
   GfxRect trilho = { bx, yBarra, bw, hTrilho };
   float fr, fg, fb;
   corFocoPlayer(&fr, &fg, &fb);
@@ -3410,7 +3460,7 @@ void player_desenhar(Uint32 agora) {
   // preenchimento da barra na TV, mesmo quando ambos usam a mesma cor viva.
   {
     float mx=bx+bw*marcadorFrac, my=yBarra+hTrilho*.5f;
-    float d=(barraFoco || scrubbing || sobreBarra) ? 36.0f : 28.0f;
+    float d=((barraFoco || scrubbing || sobreBarra) ? 36.0f : 28.0f) + 8.0f*seekCresce;
     const float borda=3.0f;
     gfx_cor((GfxRect){mx-d*.5f-borda,my-d*.5f-borda,d+2*borda,d+2*borda},
             .5f,0,0,0,.82f*a);
@@ -3546,7 +3596,13 @@ void player_desenhar(Uint32 agora) {
     }
     SeekrPrevia quadros[SEEKR_PREVIAS];
     seekr_faixa(previaSeg,quadros);
-    seekr_view_desenhar(quadros,previaSeg,duracaoSeg,yBarra,a,fr,fg,fb);
+    seekr_view_desenhar(quadros,previaSeg,duracaoSeg,yBarra,a,fr,fg,fb,seekCresce);
+    { GfxRect r = seekr_view_trilho(yBarra);
+      float f = duracaoSeg > 0.0f ? anim_clamp(previaSeg / duracaoSeg, 0.0f, 1.0f) : 0.0f;
+      desenharDelta(r.x + r.w * f, yBarra - 28.0f, r.x, r.x + r.w, a, fr, fg, fb, agora); }
+  } else if (!ehCanal()) {
+    float f = duracaoSeg > 0.0f ? anim_clamp(posSeg / duracaoSeg, 0.0f, 1.0f) : 0.0f;
+    desenharDelta(bx + bw * f, yBarra - 28.0f, cx, cx + cw, a, fr, fg, fb, agora);
   }
 
   // Selos de formato no alto a direita. Vem do FLUXO, nao de constante: os

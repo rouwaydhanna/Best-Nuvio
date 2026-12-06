@@ -35,6 +35,8 @@ static char sheetUrl[768];
 static char chaveContaCache[48], usoContaCache[48];
 static int chaveConfiguradaCache=-1, chavePessoalCache, usoCache;
 static long usoDiaCache=-1;
+static int estadoUltimo=SEEKR_EST_NADA;   // what the last sprite request said
+int seekr_estado(void) { int e; pthread_mutex_lock(&trava); e=estadoUltimo; pthread_mutex_unlock(&trava); return e; }
 
 static void nomeConta(void) {
   const unsigned char *p = (const unsigned char *)sessao_usuario();
@@ -95,6 +97,7 @@ int seekr_definir_chave(const char *chave) {
     free(anterior);
   } else ok=dados_gravar(nome,chave);
   if (ok) {
+    pthread_mutex_lock(&trava); estadoUltimo=SEEKR_EST_NADA; pthread_mutex_unlock(&trava);
     chavePessoalCache=!!*chave;
     chaveConfiguradaCache=chavePessoalCache;
     snprintf(chaveContaCache,sizeof chaveContaCache,"%s",contaArquivo);
@@ -136,6 +139,7 @@ static void *consultar(void *arg) {
     js_texto(json,NULL,"vtt_url",vttUrl,sizeof vttUrl);
     sc=js_num(json,NULL,"scale",1.0);
   }
+  int status=med.status;
   free(json); memset(hdr,0,sizeof hdr); memset(q->key,0,sizeof q->key);
   SeekrCue *novos=NULL; int n=0;
   if (!strncmp(vttUrl,"https://sprites.seekr.tv/",25) && isfinite(sc) && sc>0.01 && sc<100) {
@@ -147,7 +151,16 @@ static void *consultar(void *arg) {
     }
     free(vtt);
   }
-  pthread_mutex_lock(&trava);
+  {
+    int est = status==401||status==403 ? SEEKR_EST_RECUSADA
+            : status==429 ? SEEKR_EST_LIMITE
+            : status==200 && n>0 ? SEEKR_EST_OK
+            : status==200||status==404 ? SEEKR_EST_SEM_PREVIA
+            : SEEKR_EST_REDE;
+    printf("[seekr] sprites: HTTP %d, %d thumbnails\n", status, n); fflush(stdout);
+    pthread_mutex_lock(&trava);
+    estadoUltimo=est;
+  }
   if (q->gen==geracao) {
     free(cues); cues=novos; novos=NULL; nCues=n; escala=sc;
   }

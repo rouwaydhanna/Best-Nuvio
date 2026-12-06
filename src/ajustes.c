@@ -2073,7 +2073,16 @@ static const char *textoLeitura(int op) {
     if (seekrChaveInvalidaAte && SDL_GetTicks() < seekrChaveInvalidaAte)
       return "Chave inválida";
     if (!seekr_chave_configurada()) return "Configurar chave";
-    if (seekr_chave_pessoal_configurada()) return "Chave pessoal · limite Seekr";
+    if (seekr_chave_pessoal_configurada()) {
+      switch (seekr_estado()) {
+        case SEEKR_EST_OK:         return "Funcionando";
+        case SEEKR_EST_RECUSADA:   return "Chave recusada pelo Seekr";
+        case SEEKR_EST_LIMITE:     return "Limite diário atingido";
+        case SEEKR_EST_SEM_PREVIA: return "Chave salva · último título sem miniaturas";
+        case SEEKR_EST_REDE:       return "Seekr fora do ar";
+        default:                   return "Chave salva";
+      }
+    }
     snprintf(buf, sizeof buf, i18n("Chave do app · %d/40 hoje"), seekr_usadas_hoje());
     return buf;
   }
@@ -2337,7 +2346,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_DV: case AJ_ATMOS: return "Preferência para fontes compatíveis. O formato disponível também depende do arquivo e da TV.";
     case AJ_LEG_LINGUA: return "Idioma procurado primeiro nas legendas de cada título, e ligado sozinho quando o vídeo começa. \"Da conta\" segue o que está no seu perfil.";
     case AJ_LEG_FAVORITOS: return "Escolha quais idiomas aparecem nas opções de legenda. Português (Brasil) e Português (Portugal) podem ser marcados separadamente. Vale só nesta TV.";
-    case AJ_SEEKR_CHAVE: return "Miniaturas na barra ao avançar ou voltar no vídeo. Precisa da sua chave pessoal do Seekr (seekr.tv), digitada uma vez aqui. Ela fica apenas neste aparelho.";
+    case AJ_SEEKR_CHAVE: return "Miniaturas na barra ao avançar ou voltar no vídeo. Precisa da sua chave pessoal do Seekr (seekr.tv), digitada uma vez aqui; um teclado USB pode colar com Ctrl+V. Ela fica apenas neste aparelho e vale a partir do próximo título.";
     case AJ_AUD_LINGUA: return "Faixa de áudio escolhida quando o arquivo tem mais de uma. Se o idioma não existir no arquivo, o player usa a primeira.";
     case AJ_PAUSA_OVERLAY: return "Ao pausar, sobe uma ficha com a sinopse e os dados do que você está vendo.";
     case AJ_STALKER_PORTAL: return "Os canais do portal entram no Guia de TV, junto com os dos addons. Endereço sem http:// e sem barra no fim: meu-portal.exemplo.tv:8080";
@@ -3125,9 +3134,11 @@ void ajustes_evento(const SDL_Event *e) {
     }
     if (focoOp == AJ_SEEKR_CHAVE) {
       stCampo = focoOp;
-      teclado_abrir_com("Chave pessoal Seekr",
-                        seekr_chave_integrada() ? "sk_live_ + 64 hex; vazio usa a chave do app" : "sk_live_ + 64 hex; vazio remove a chave", 72,
-                        "abcdefghijklmnopqrstuvwxyz0123456789_", NULL);
+      // Key mode: sk_live_ is fixed, only the 64 hex characters are typed
+      // (or pasted from a keyboard), shown in groups of four to check.
+      teclado_abrir_chave("Chave pessoal Seekr",
+                          "Os 64 caracteres depois de sk_live_. Pronto sem nada remove a chave.",
+                          "sk_live_", 64);
       return;
     }
     if (focoOp == AJ_ATUALIZAR) { atualizacao_abrir(); return; }

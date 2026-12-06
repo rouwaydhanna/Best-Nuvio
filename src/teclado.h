@@ -44,6 +44,12 @@ void teclado_abrir(const char *titulo, const char *dica, int max);
 // the note at the top: the wrong way out would be a second modal.
 void teclado_abrir_com(const char *titulo, const char *dica, int max,
                        const char *alfabeto, const char *inicial);
+// KEY MODE: a fixed-length hex code after a fixed prefix (an API key such as
+// "sk_live_" + 64 hex). Only the hex part is typed; pasting a whole key works;
+// "done" accepts exactly `digitos` characters, or none (empty = remove).
+// teclado_texto() then returns prefix + code, or "" when empty.
+void teclado_abrir_chave(const char *titulo, const char *dica,
+                         const char *prefixo, int digitos);
 int  teclado_aberto(void);
 void teclado_evento(const SDL_Event *e);
 void teclado_atualizar(float dt, Uint32 agora);
