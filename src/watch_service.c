@@ -75,7 +75,7 @@ static void cw_project(CwCard *card) {
   snprintf(it->nomeEpisodio,sizeof it->nomeEpisodio,"%s",r->nomeEpisodio);
   snprintf(it->poster,sizeof it->poster,"%s",r->poster);snprintf(it->backdrop,sizeof it->backdrop,"%s",r->backdrop);snprintf(it->logo,sizeof it->logo,"%s",r->logo);
   it->temporada=r->temporada;it->episodio=r->episodio;it->posicaoSeg=r->posSeg;it->duracaoSeg=r->durSeg;
-  it->progresso=(int)(prog_fracao(r)*100);it->retomadoMs=r->lastWatchedMs;
+  {double fr=prog_fracao(r);it->progresso=fr<=0?0:fr<.01?1:(int)(fr*100);}it->retomadoMs=r->lastWatchedMs;
   it->continuarSeguinte=card->state.seguinte;
   it->continuarGerenciado=1;
   it->restanteMin=r->durSeg>r->posSeg?(int)((r->durSeg-r->posSeg)/60+.5):0;
@@ -226,7 +226,11 @@ int cw_service_build(CatItem *out,int max,unsigned char *localized) {
         const ProgRegistro *q=&states[j].progresso;
         if(!strcmp(q->contentId,r->contentId) && !strcmp(q->tipo,r->tipo)){newer=r->lastWatchedMs>q->lastWatchedMs;if(!newer)break;}
       }
-      if(newer){states[n].progresso=*r;states[n++].fonte=CW_CONTA;}
+      /* Unfinished, it counts as the provider's own record (in progress at any
+       * position, like Trakt lists a few-second start): with the 2% account
+       * floor, a few seconds watched here hid the episode Trakt shows first.
+       * Finished, it stays a local seed that moves the card to the next episode. */
+      if(newer){states[n].progresso=*r;states[n++].fonte=prog_concluido(r)?CW_CONTA:source==AJ_CWF_TRAKT?CW_TRAKT:CW_SIMKL;}
     }
     if(n>np)printf("[watch service] %d local record(s) newer than the provider\n",n-np);
   }
