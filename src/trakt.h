@@ -145,4 +145,11 @@ int trakt_fileira(const char *qual, const char *tipo, CatItem *saida, int max,
 typedef struct { char id[24]; char nome[80]; int itens; } TraktListaInfo;
 int trakt_listas_pessoais(TraktListaInfo *v, int max);
 
+// LIBRARY: is this series fully watched on Trakt (every aired episode
+// completed, Trakt's own progress)? 1 yes, 0 no or not known yet. An unknown
+// series is looked up in the background; trakt_concluidos_geracao() changes
+// when an answer arrives so the Library can rebuild. Main thread only.
+int      trakt_serie_concluida(const char *imdb);
+unsigned trakt_concluidos_geracao(void);
+
 #endif

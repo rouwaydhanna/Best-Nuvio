@@ -530,6 +530,8 @@ static void reconstruir(void) {
     // next to the "tt123" of the watchlist — the grid showed the title twice. The
     // rule is that of salvos_mesmo_titulo, the same as the Saved panel's.
     if (jaNoFiltro(ci->imdb)) continue;
+    // Saved = want to watch: a series Trakt says is fully watched is done.
+    if (modo == MODO_SALVOS && ehSerie(ci) && trakt_serie_concluida(ci->imdb)) continue;
     if (nContados < CAT_MAX) contados[nContados++] = i;
     totalModo++;
     if (tipo == TIPO_FILME && ehSerie(ci)) continue;
@@ -550,6 +552,7 @@ static void reconstruir(void) {
     for (int k = salvos_n() - 1; k >= 0 && nFiltro < (int)(sizeof filtro / sizeof filtro[0]); k--) {
       const SalvoItem *s = salvos_item(k);
       if (!s || !s->id[0] || cat_indice_por_imdb(s->id) >= 0) continue;
+      if (ehSerieSalvo(s) && trakt_serie_concluida(s->id)) continue;
       totalModo++;
       if (tipo == TIPO_FILME && ehSerieSalvo(s)) continue;
       if (tipo == TIPO_SERIE && !ehSerieSalvo(s)) continue;
@@ -858,6 +861,22 @@ void biblioteca_atualizar(float dt, Uint32 agora) {
   // THE GRID GROWS BY ITSELF when the network delivers more. Without remapear, the new rows
   // exist in the module and focus reaches none of them.
   if (contarCelulas() != nCelulas || colunas() != ncMapa) remapear(1);
+  // Trakt answered whether a saved series is finished: rebuild the grid.
+  {
+    static unsigned gerConc;
+    unsigned g = trakt_concluidos_geracao();
+    if (g != gerConc) {
+      gerConc = g;
+      if (modo == MODO_SALVOS && estado() != EST_ITENS) {
+        int fr = foco.fileira, co = foco.coluna;
+        reconstruir();
+        if (fr < foco.nFileiras) {
+          foco.fileira = fr;
+          foco.coluna = co < foco.nColunas[fr] ? co : (foco.nColunas[fr] > 0 ? foco.nColunas[fr] - 1 : 0);
+        }
+      }
+    }
+  }
 
   for (int a = 0; a < BIB_N_MODOS; a++) {
     float alvo = (estado() != EST_ITENS && foco.fileira == BIB_FIL_MODO
