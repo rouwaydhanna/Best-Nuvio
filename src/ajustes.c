@@ -186,6 +186,8 @@ typedef enum {
   AJ_TRAILER_CARTAZ,
   // Next episode starts by itself at the end of an episode (on by default).
   AJ_PROX_AUTO,
+  // Shortcut to the rows sheet, opened on "Not on Home" where the Trakt rows wait.
+  AJ_TRAKT_FILEIRAS,
   AJ_N
 } OpcaoId;
 
@@ -618,6 +620,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Limpar fila"),
   ESC("Trailer no cartaz expandido", V_LIGA, 2),
   ESC("Próximo episódio automático", V_LIGA, 2),
+  ACAO("Fileiras do Trakt na Home"),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -727,6 +730,7 @@ static const char *CHAVE[] = {
   // LOCAL, the name 1.6 uses: the web app has no such choice.
   "trailerCartazLocal",
   "proximoEpisodioAutoLocal",
+  "-traktFileiras",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -869,7 +873,7 @@ static const Item TELA[] = {
   // The web's "Tracking". "Onde o + salva" comes along because it only makes sense with
   // one of the two linked.
   SEC("Trakt e Simkl", "Histórico, progresso e listas", "aj_list-checks"),
-    OPC(AJ_TRAKT), OPC(AJ_SIMKL), OPC(AJ_SALVOS_DEST),
+    OPC(AJ_TRAKT), OPC(AJ_TRAKT_FILEIRAS), OPC(AJ_SIMKL), OPC(AJ_SALVOS_DEST),
 
   // The web's "Advanced": performance, navigation, cache and diagnostics. All of it
   // describes THIS TV, not the person's taste — which is why fast navigation
@@ -1768,6 +1772,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_FONTE_APP:      /* fonte visual desta TV */
     case AJ_FIL_LIMITE:     /* fileiras da home: por aparelho (fileirasui-p<N>.txt) */
     case AJ_FIL_ORDEM:
+    case AJ_TRAKT_FILEIRAS:
     case AJ_CW_FONTE:
     case AJ_BORDA_FOCO:
     case AJ_TRAILER_CARTAZ:
@@ -2377,6 +2382,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_HERO_ARTE_DIF: return "Desligado: card, destaque e página do título mostram a mesma imagem. Ligado: o card fica com a arte do catálogo e o destaque usa outra foto — TMDB vira outro fundo do TMDB; em Automático, ou se a escolhida repetir o card, usa Apple TV, outro fundo do TMDB ou anime.";
     case AJ_HERO_TRAILER: return "Com o foco parado no destaque do topo, o trailer do título toca sem som no lugar da arte. Mover o foco volta para a arte.";
     case AJ_FIL_LIMITE: return "Quantas fileiras a Home monta. Menos fileiras também significam menos catálogos pedidos pela rede, e não fileiras invisíveis.";
+    case AJ_TRAKT_FILEIRAS: return "Sua lista, recomendados, coleção e listas pessoais do Trakt como fileiras da Home, sem addon. Abre a lista de fileiras em \"Fora da Home\": OK põe a fileira na Home.";
     case AJ_FIL_ORDEM: return "Abre a lista de fileiras para reordenar, ligar, desligar e escolher o card de cada uma. É lá que dá para ver de onde cada fileira vem.";
     case AJ_RAIL: return "A barra de navegação da esquerda fica sempre aberta, ou recolhida até você ir até ela.";
     case AJ_RAIL_MODERNA: return "Troca a barra lateral pela versão nova, com ícones maiores. Ela ignora a escolha entre recolhida e fixa.";
@@ -3118,13 +3124,20 @@ void ajustes_evento(const SDL_Event *e) {
       if (OPCOES[focoOp].tipo == OP_NUMERO) emEdicao = !emEdicao;
       return;
     }
-    if (focoOp == AJ_FIL_ORDEM) {
+    if (focoOp == AJ_FIL_ORDEM || focoOp == AJ_TRAKT_FILEIRAS) {
       filAberta = 1; filFoco = 0; filCampo = 0; filPegou = 0; filTopo = 0;
-      filAba = 0; filNaBarra = 0; filAviso[0] = 0;
+      filAba = focoOp == AJ_TRAKT_FILEIRAS ? 1 : 0; filNaBarra = 0; filAviso[0] = 0;
       // What went past the limit without being asked goes to "Fora da Home"
       // before the list appears — see fil_normalizar.
       fil_normalizar();
       emEdicao = 0;
+      // From the Trakt shortcut: land on the first Trakt row of the tab.
+      if (filAba == 1) {
+        int q;
+        filMontarLista();
+        for (q = 0; q < filListaN; q++)
+          if (filLista[q] >= 0 && fil_eh_trakt(fil_chave(filLista[q]))) { filFoco = q; break; }
+      }
       return;
     }
     if (focoOp == AJ_LEG_FAVORITOS) {
