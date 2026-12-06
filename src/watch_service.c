@@ -125,7 +125,9 @@ static int cw_next_episode(CwCard *card,const char *meta) {
       if(s==item->temporada && e==item->episodio) {
         js_texto(p,f,"title",item->nomeEpisodio,sizeof item->nomeEpisodio);
         if(!item->nomeEpisodio[0])js_texto(p,f,"name",item->nomeEpisodio,sizeof item->nomeEpisodio);
-        char released[64]="";js_texto(p,f,"released",released,sizeof released);if(released[0])cwo_marcar_estreia(item->imdb,js_ms_iso(released));
+        char released[64]="";js_texto(p,f,"released",released,sizeof released);
+        /* Trakt's up next already carries Trakt's air date (and Trakt's numbering, which the addon may not share). */
+        if(released[0] && !(card->state.seguinte && card->state.fonte==CW_TRAKT))cwo_marcar_estreia(item->imdb,js_ms_iso(released));
       }continue;
     }
     if(s<fromS || (s==fromS && e<=fromE) || s==0)continue;

@@ -872,8 +872,11 @@ static void *buscarProgressos(void *arg) {
   return NULL;
 }
 
-// Is S<s>E<e> completed in a /progress/watched body?
-static int tkEpisodioVisto(const char *corpo, int s, int e) {
+// When S<s>E<e> was last watched, per a /progress/watched body (0 = not
+// completed). Per EPISODE, not the show's last_watched_at: on a rewatch the
+// show was just watched (S5E20) while the paused S5E21 was completed years
+// ago, and comparing with the show dropped the pause Trakt itself lists first.
+static long long tkEpisodioVistoEm(const char *corpo, int s, int e) {
   const char *fim = js_fim(corpo);
   for (const char *sp = js_array(corpo, fim, "seasons"); sp; sp = js_prox(js_fim(sp))) {
     const char *sf = js_fim(sp);
@@ -881,8 +884,10 @@ static int tkEpisodioVisto(const char *corpo, int s, int e) {
     for (const char *ep = js_array(sp, sf, "episodes"); ep; ep = js_prox(js_fim(ep))) {
       const char *ef = js_fim(ep);
       if ((int)js_num(ep, ef, "number", -1) != e) continue;
-      char v[8] = "";
-      return js_bruto(ep, ef, "completed", v, sizeof v) && !strcmp(v, "true");
+      char v[8] = "", q[40] = "";
+      if (!js_bruto(ep, ef, "completed", v, sizeof v) || strcmp(v, "true")) return 0;
+      js_texto(ep, ef, "last_watched_at", q, sizeof q);
+      return q[0] ? js_ms_iso(q) : 1;
     }
   }
   return 0;
@@ -953,6 +958,25 @@ static void tkFilmesVistos(const char *const *cab) {
     filmesVistos[nFilmesVistos++].quandoMs = quando[0] ? js_ms_iso(quando) : 0;
   }
   free(corpo);
+}
+
+// Air date of S<s>E<e> (ms; 0 = unknown/TBA). Cached for the session: the
+// same few upcoming episodes are asked on every refresh.
+static struct { long long traktId, ms; int s, e; } estreias[64];
+static int nEstreias;
+static long long tkEstreia(const char *const *cab, long long traktId, int s, int e) {
+  for (int i = 0; i < nEstreias; i++)
+    if (estreias[i].traktId == traktId && estreias[i].s == s && estreias[i].e == e) return estreias[i].ms;
+  char url[200], q[40] = "";
+  long long ms = 0;
+  snprintf(url, sizeof url, "https://api.trakt.tv/shows/%lld/seasons/%d/episodes/%d?extended=full", traktId, s, e);
+  char *b = rede_baixar_com(url, 10, cab);
+  if (!b) return 0;   // not cached: try again next refresh
+  if (js_texto(b, js_fim(b), "first_aired", q, sizeof q) && q[0]) ms = js_ms_iso(q);
+  free(b);
+  int i = nEstreias < 64 ? nEstreias++ : (int)(traktId % 64);
+  estreias[i].traktId = traktId; estreias[i].s = s; estreias[i].e = e; estreias[i].ms = ms;
+  return ms;
 }
 
 int trakt_continuar(CatItem *saida, int max) {
@@ -1029,13 +1053,7 @@ int trakt_continuar(CatItem *saida, int max) {
       if (!fora && !serie) { long long v = filmeVistoEm(imdb); fora = v > 0 && v > d->retomadoMs; }
       if (!fora && serie) {
         const TkCandidata *c = candidataDe(cand, nc, imdb);
-        long long visto = 0;
-        if (c && c->corpo) {
-          char q[40] = "";
-          js_texto(c->corpo, js_fim(c->corpo), "last_watched_at", q, sizeof q);
-          visto = q[0] ? js_ms_iso(q) : 0;
-          if (visto > d->retomadoMs && tkEpisodioVisto(c->corpo, s, e)) fora = 1;
-        }
+        if (c && c->corpo && tkEpisodioVistoEm(c->corpo, s, e) > d->retomadoMs) fora = 1;
       }
       if (fora) { descartados++; continue; } }
     if (serie) {
@@ -1061,7 +1079,7 @@ int trakt_continuar(CatItem *saida, int max) {
 
   // UP NEXT: Trakt's own next_episode for each recently watched show that has
   // no paused episode in the row.
-  { int proximos = 0, terminadas = 0;
+  { int proximos = 0, terminadas = 0, futuras = 0;
     for (int i = 0; i < nc; i++) {
       const TkCandidata *c = &cand[i];
       int s, e, k, ja = 0, alvo;
@@ -1069,6 +1087,20 @@ int trakt_continuar(CatItem *saida, int max) {
       size_t L = strlen(c->imdb);
       if (c->vistoMs < 0 || !c->corpo) continue;
       if (!tkProximo(c->corpo, &s, &e, titulo, sizeof titulo)) { terminadas++; continue; }
+      // NOT AIRED YET: Trakt's next_episode can be an announced episode
+      // (Invincible S5E1 in months, A Knight of the Seven Kingdoms S2E1 with
+      // no date). When every aired episode is watched, the next one is
+      // upcoming: ask its air date and keep it only when it airs within a
+      // week (it then shows with its date); no date (TBA) stays out.
+      { const char *fim = js_fim(c->corpo);
+        int aired = (int)js_num(c->corpo, fim, "aired", 0), feitos = (int)js_num(c->corpo, fim, "completed", 0);
+        if (feitos >= aired) {
+          long long estreia = tkEstreia(cab, c->traktId, s, e), agora = (long long)time(NULL) * 1000;
+          char id[48];
+          if (estreia <= 0 || estreia > agora + 7LL * 24 * 3600 * 1000) { futuras++; continue; }
+          snprintf(id, sizeof id, "%s:%d:%d", c->imdb, s, e);
+          cwo_marcar_estreia(id, estreia);
+        } }
       for (k = 0; k < n; k++)
         if (!strncmp(saida[k].imdb, c->imdb, L) && (saida[k].imdb[L] == 0 || saida[k].imdb[L] == ':')) { ja = 1; break; }
       if (ja) continue;
@@ -1090,8 +1122,8 @@ int trakt_continuar(CatItem *saida, int max) {
       proximos++;
       printf("[trakt] a seguir: %s (%s)\n", d->imdb, titulo);
     }
-    printf("[trakt] %d serie(s) olhada(s): %d a seguir, %d terminada(s) ou sem episodio novo, %d largada(s)\n",
-           nc, proximos, terminadas, nLargadas); }
+    printf("[trakt] %d serie(s) olhada(s): %d a seguir, %d terminada(s) ou sem episodio novo, %d com o proximo sem data ou a mais de 7 dias\n",
+           nc, proximos, terminadas, futuras); }
   { int a, b;
     for (a = 1; a < n; a++) {
       CatItem t = saida[a];
