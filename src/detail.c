@@ -33,6 +33,7 @@
 #include "home.h"
 #include "extras.h"
 #include "trailer.h"
+#include "protetor.h"
 #include "trailerimdb.h"
 #include "trailerapple.h"
 #include "trailerfonte.h"
@@ -2245,6 +2246,7 @@ void detail_atualizar(float dt, Uint32 agora) {
     int topo = !saindo && nivel == 0 && !pessoaAberta && !episodios_menu_aberto() &&
                !trocaarte_aberto() &&
                !pedReproduzir && !pedFontes && !player_aberto() &&
+               !protetor_ativo() &&
                pg < 0.05f && scrollY < 1.0f;
     if (!detail_assentado() || !topo) { if (!trailer_cheia()) trailerDesde = 0; }
     else if (!trailerDesde) trailerDesde = agora;

@@ -78,6 +78,7 @@ static void aoSinalTerminar(int sig) {
 #endif
 #include "layout.h"
 #include "sono.h"
+#include "protetor.h"
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
 #endif
@@ -747,6 +748,7 @@ int main(int argc, char **argv) {
   legmemo_carregar(perfis_ativo());
   ajustes_sincronizar_classificacao();
   if (!app_iniciar(dirArte)) return 1;
+  protetor_iniciar();
   // Live color: the last scene's palette comes back BEFORE the first frame, so
   // whoever uses the dynamic theme already opens the app in the last title's color.
   corviva_carregar();
@@ -874,6 +876,9 @@ int main(int argc, char **argv) {
       // POINTER (Magic Remote, issue #99): mouse, wheel and webOS's 484/485
       // cursor notices live there; what it translates into a key reaches
       // app_evento as if it came from the D-pad.
+      // SCREENSAVER: every input counts as activity, and with it up the key
+      // that wakes it is swallowed (protetor.h).
+      if (protetor_evento(&e)) continue;
       if (ponteiro_evento(&e, app_evento)) continue;
       // webOS's BACK arrives with its own scancode (482), not as AC_BACK, and
       // with KEYDOWN and KEYUP almost together — only the KEYDOWN counts. This had

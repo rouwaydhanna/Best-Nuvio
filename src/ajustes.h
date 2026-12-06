@@ -76,6 +76,21 @@ int ajustes_fonte_primeira(void);
 int ajustes_fonte_repor(void);
 
 int ajustes_idioma_ingles(void);
+// SCREENSAVER (protetor.h). Minutes of idle before it starts (0 = off), what
+// it shows, seconds per picture, clock style, title name on/off.
+#define PROTETOR_MISTURA     0
+#define PROTETOR_CONTINUAR   1
+#define PROTETOR_LISTA       2
+#define PROTETOR_HOME        3
+#define PROTETOR_SO_RELOGIO  4
+#define PROTETOR_RELOGIO_DATA 0
+#define PROTETOR_RELOGIO_SO   1
+#define PROTETOR_RELOGIO_NAO  2
+int ajustes_protetor_minutos(void);
+int ajustes_protetor_fonte(void);
+int ajustes_protetor_troca_s(void);
+int ajustes_protetor_relogio(void);
+int ajustes_protetor_info(void);
 // Interface font on this TV: 0 Inter, 1 DM Sans, 2 Open Sans.
 int ajustes_fonte_app(void);
 

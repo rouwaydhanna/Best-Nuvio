@@ -12,6 +12,7 @@
 // read from the running screen.
 #include "fila.h"
 #include "ajustes.h"
+#include "protetor.h"
 #include "restricao.h"
 #include "dados.h"
 #include "stalker.h"
@@ -188,6 +189,9 @@ typedef enum {
   AJ_PROX_AUTO,
   // Shortcut to the rows sheet, opened on "Not on Home" where the Trakt rows wait.
   AJ_TRAKT_FILEIRAS,
+  // Screensaver (protetor.c), local to this TV.
+  AJ_PROT_ATRASO, AJ_PROT_FONTE, AJ_PROT_TROCA, AJ_PROT_RELOGIO, AJ_PROT_INFO,
+  AJ_PROT_VER,
   AJ_N
 } OpcaoId;
 
@@ -231,6 +235,14 @@ static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "IMDb", "YouTub
 static const char *V_IDIOMA[]    = { "Português", "English" };
 static const char *V_FONTE_APP[] = { "Inter", "DM Sans", "Open Sans" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas" };
+// Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
+static const char *V_PROT_ATRASO[] = { "Desligado", "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" };
+static const int   PROT_MIN_DE[]   = { 0, 1, 2, 5, 10, 15, 30 };
+static const char *V_PROT_FONTE[]  = { "Mistura", "Continuar assistindo", "Minha lista",
+                                       "Fileiras da Home", "Só o relógio" };
+static const char *V_PROT_TROCA[]  = { "10 s", "20 s", "30 s", "1 min" };
+static const int   PROT_TROCA_DE[] = { 10, 20, 30, 60 };
+static const char *V_PROT_RELOGIO[] = { "Hora e data", "Só a hora", "Desligado" };
 // THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
 // positional), and the default must be 1080p. On a TV that does NOT grant the
 // 4K surface the choice does nothing, and on one that does it quadruples the
@@ -621,6 +633,12 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Trailer no cartaz expandido", V_LIGA, 2),
   ESC("Próximo episódio automático", V_LIGA, 2),
   ACAO("Fileiras do Trakt na Home"),
+  ESC("Protetor de tela",           V_PROT_ATRASO, 7),
+  ESC("O que mostrar",              V_PROT_FONTE, 5),
+  ESC("Trocar a imagem a cada",     V_PROT_TROCA, 4),
+  ESC("Relógio",                    V_PROT_RELOGIO, 3),
+  ESC("Nome do título",             V_LIGA, 2),
+  ACAO("Ver o protetor agora"),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -731,6 +749,9 @@ static const char *CHAVE[] = {
   "trailerCartazLocal",
   "proximoEpisodioAutoLocal",
   "-traktFileiras",
+  // LOCAL: the screensaver belongs to this TV.
+  "protetorAtrasoLocal", "protetorFonteLocal", "protetorTrocaLocal",
+  "protetorRelogioLocal", "protetorInfoLocal", "-protetorVer",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -807,8 +828,11 @@ static const Item TELA[] = {
     OPC(AJ_PERFIL_ATIVO), OPC(AJ_CLASSIF_MAX), OPC(AJ_MARATONA), OPC(AJ_LIMPAR_FILA),
     OPC(AJ_SYNC), OPC(AJ_SAIR),
 
-  SEC("Aparência", "Cor de destaque, fonte, idioma e animações", "aj_palette"),
+  SEC("Aparência", "Cor de destaque, fonte, idioma, animações e protetor de tela", "aj_palette"),
     OPC(AJ_TEMA), OPC(AJ_FONTE_APP), OPC(AJ_IDIOMA), OPC(AJ_ANIM),
+    ROT("Protetor de tela"),
+      OPC(AJ_PROT_ATRASO), OPC(AJ_PROT_FONTE), OPC(AJ_PROT_TROCA),
+      OPC(AJ_PROT_RELOGIO), OPC(AJ_PROT_INFO), OPC(AJ_PROT_VER),
 
   SEC("Layout", "Estrutura da página inicial e estilos de pôster", "aj_layout-dashboard"),
     GRP("Layout da Home", "Escolha a estrutura e a fonte do destaque.", "aj_panel-top"),
@@ -905,7 +929,7 @@ static const Item TELA[] = {
 // checks the count.
 static const char *SECAO_AJUDA[] = {
   "O perfil em uso, o estado da sincronização com a sua conta e a saída.",
-  "A cor de destaque do foco, o idioma da interface e as animações.",
+  "A cor de destaque do foco, o idioma da interface, as animações e o protetor de tela.",
   "Tudo o que a tela inicial mostra, o Continuar assistindo, a página de um título e a aparência dos cartazes.",
   "Escolha de quais fontes as notas aparecem: Home, Continuar assistindo, página do título, episódios e tela de pausa. Pode ligar várias ou nenhuma.",
   "Gerencie os addons instalados nesta conta.",
@@ -1100,6 +1124,10 @@ static int valor[AJ_N] = {
   0,                /* idiomas favoritos: mascara separada, nao valor[] */
   0,                /* chave Seekr: acao */
   0,                /* Explore in the menu: on */
+  // BY NAME, not by position: the screensaver's defaults cannot depend on
+  // every row above lining up. Zero-default options need no entry.
+  [AJ_PROT_ATRASO] = 3,   /* screensaver: after 5 min */
+  [AJ_PROT_TROCA]  = 1,   /* change picture every 20 s */
 };
 
 // Request to open the addon list, read and zeroed by app.c. The screen is not
@@ -1346,6 +1374,17 @@ int   ajustes_expandir_poster(void)   { return lig(AJ_EXPANDIR); }
 float ajustes_expandir_poster_atraso(void) { return (float)valor[AJ_EXPANDIR_ATRASO]; }
 int   ajustes_trailer_cartaz(void)    { return lig(AJ_TRAILER_CARTAZ) && lig(AJ_EXPANDIR); }
 int   ajustes_proximo_auto(void)      { return lig(AJ_PROX_AUTO); }
+int   ajustes_protetor_minutos(void) {
+  int v = valor[AJ_PROT_ATRASO];
+  return v >= 0 && v < 7 ? PROT_MIN_DE[v] : 5;
+}
+int   ajustes_protetor_fonte(void)    { return valor[AJ_PROT_FONTE]; }
+int   ajustes_protetor_troca_s(void) {
+  int v = valor[AJ_PROT_TROCA];
+  return v >= 0 && v < 4 ? PROT_TROCA_DE[v] : 20;
+}
+int   ajustes_protetor_relogio(void)  { return valor[AJ_PROT_RELOGIO]; }
+int   ajustes_protetor_info(void)     { return lig(AJ_PROT_INFO); }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1785,6 +1824,8 @@ static int somenteDesteAparelho(int op) {
     case AJ_BORDA_FOCO:
     case AJ_TRAILER_CARTAZ:
     case AJ_PROX_AUTO:
+    case AJ_PROT_ATRASO: case AJ_PROT_FONTE: case AJ_PROT_TROCA:
+    case AJ_PROT_RELOGIO: case AJ_PROT_INFO:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2247,6 +2288,8 @@ static int inativa(int op) {
     case AJ_CW_BLUR_PROX: return !ajustes_cw_ligado() || !ajustes_cw_thumb_episodio();
     case AJ_EXPANDIR_ATRASO: return !ajustes_expandir_poster();
     case AJ_TRAILER_CARTAZ: return !ajustes_expandir_poster();
+    case AJ_PROT_TROCA: case AJ_PROT_INFO:
+      return ajustes_protetor_fonte() == PROTETOR_SO_RELOGIO;
     // Without a new version on GitHub there is nothing to update: the row stays
     // visible and DIMMED, instead of vanishing — vanishing would change the row count
     // under the finger, which is the rule already written for the Layout screen.
@@ -2344,6 +2387,7 @@ static const char *ajudaOpcao(int op) {
         : "Ative Continuar assistindo para ajustar os cards de retomada.";
     if (op == AJ_EXPANDIR_ATRASO) return "Ative Expandir pôster ao focar para ajustar o tempo de espera.";
     if (op == AJ_TRAILER_CARTAZ) return "Ative Expandir pôster ao focar para o trailer tocar no cartaz.";
+    if (op == AJ_PROT_TROCA || op == AJ_PROT_INFO) return "Escolha imagens em O que mostrar para usar este ajuste.";
     if (op > AJ_TMDB_LIGADO && op <= AJ_TMDB_CW)
       return "Ative TMDB para ajustar o que ele enriquece.";
     if (op > AJ_MDB_LIGADO && op <= AJ_MDB_MAL)
@@ -2446,6 +2490,12 @@ static const char *ajudaOpcao(int op) {
     // --- Posteres e cards
     case AJ_EXPANDIR: return "O cartaz em foco cresce e abre a arte deitada atrás dele depois de um instante parado.";
     case AJ_EXPANDIR_ATRASO: return "Quanto tempo o foco precisa ficar parado antes de o cartaz expandir.";
+    case AJ_PROT_ATRASO: return "Depois de quanto tempo sem apertar nada o protetor de tela aparece. Nunca durante um vídeo. Qualquer tecla volta; OK abre o título da imagem.";
+    case AJ_PROT_FONTE: return "Mistura começa pelo que você está vendo e pela sua lista, depois as fileiras da Home. Só o relógio deixa a tela preta com a hora mudando de lugar.";
+    case AJ_PROT_TROCA: return "Quanto tempo cada imagem fica na tela. Ela se aproxima e desliza devagar enquanto isso.";
+    case AJ_PROT_RELOGIO: return "Hora no formato 24 h e data por extenso, no canto da tela.";
+    case AJ_PROT_INFO: return "O logo ou o nome do título, com o ano e o gênero, no canto da tela.";
+    case AJ_PROT_VER: return "Mostra o protetor de tela agora, com os ajustes acima. Aperte qualquer tecla para voltar.";
     case AJ_PROX_AUTO: return "No fim de um episódio, o próximo começa sozinho depois de uma contagem de 5 s. Desligado, o player fecha e volta para a página do título.";
     case AJ_TRAILER_CARTAZ: return "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede.";
     case AJ_NAV_RAPIDA: return "Andar de lado numa fileira não espera a animação terminar. Serve para controle que repete rápido.";
@@ -3167,6 +3217,7 @@ void ajustes_evento(const SDL_Event *e) {
     if (focoOp == AJ_DIAGNOSTICO) { pediuDiagnostico = 1; return; }
     if (focoOp == AJ_VELOCIDADE) { pediuVelocidade = 1; return; }
     if (focoOp == AJ_LIMPAR_FILA) { fila_limpar(); return; }
+    if (focoOp == AJ_PROT_VER) { protetor_mostrar(); return; }
     if (focoOp == AJ_STALKER_PORTAL || focoOp == AJ_STALKER_MAC) {
       int mac = focoOp == AJ_STALKER_MAC;
       stCampo = focoOp;

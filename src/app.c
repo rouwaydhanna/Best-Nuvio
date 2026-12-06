@@ -43,6 +43,7 @@
 #include <string.h>
 #include "home.h"
 #include "trailer.h"
+#include "protetor.h"
 #include "detail.h"
 #include "menu.h"
 #include "busca.h"
@@ -1326,6 +1327,11 @@ void app_atualizar(float dt, Uint32 agora) {
   // Animacoes reduzidas valem para TODA mola e rampa do app (anim.h), nao so
   // para as telas que lembravam de perguntar. Uma leitura por quadro.
   anim_politica_reduzida = ajustes_animacoes_reduzidas();
+  // SCREENSAVER: never over playback (player, channel mini player, a
+  // full-screen trailer) nor over the login, which has a code to read.
+  protetor_atualizar(dt, agora,
+                     player_aberto() || player_mini_ativo() || trailer_cheia() ||
+                     tela == TELA_LOGIN);
   diagnostico_intro_atualizar(dt, agora);
   cancelarFonteSeSaiu();
   processarFonteJob();
@@ -1649,6 +1655,7 @@ void app_atualizar(float dt, Uint32 agora) {
     if (!alvo) alvo = avisos_pediu_abrir();
     if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
     if (!alvo && abrirTeste[0]) { alvo = abrirTeste; abrirTeste[0] = 0; }
+    if (!alvo) alvo = protetor_pediu_abrir();   // OK on a screensaver picture
     if (alvo && alvo[0]) {
       int k = cat_indice_por_imdb(alvo);
       if (k >= 0) abrirPorIndice(k); else desc_pedir_titulo(alvo);
@@ -2997,6 +3004,8 @@ void app_desenhar(Uint32 agora) {
   if (!registro_aberto()) pipintro_desenhar(agora);
   CAMADA_SE(diagnostico_intro_aberto());
   if (!registro_aberto()) diagnostico_intro_desenhar(agora);
+  // The screensaver covers everything but the log panel.
+  if (!registro_aberto()) protetor_desenhar(agora);
   CAMADA_SE(registro_aberto());
   registro_desenhar();
 }

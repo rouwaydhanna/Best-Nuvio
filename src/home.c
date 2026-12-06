@@ -59,6 +59,7 @@ int player_aberto(void);
 #include <ctype.h>
 #include <time.h>
 #include "trailer.h"
+#include "protetor.h"
 #include "trailerimdb.h"
 #include "trailerapple.h"
 #include "trailerfonte.h"
@@ -3399,7 +3400,8 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
       cartazTentado = 0;
     }
   }
-  if (!trailer_aberto() && !cartazTentado && agora - cartazDesde >= NV_TRAILER_CARTAZ_ESPERA_MS &&
+  if (!trailer_aberto() && !cartazTentado && !protetor_ativo() &&
+      agora - cartazDesde >= NV_TRAILER_CARTAZ_ESPERA_MS &&
       cartazParadoDesde && agora - cartazParadoDesde >= 300u) {
     TrailerCandidatos c;
     TrailerDecisao d;
@@ -3439,6 +3441,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
   Uint32 decorrido;
   if (!trailer_suportado()) return;
   pronto = topo && focoHero && ajustes_hero_ligado() && ajustes_trailer_hero() &&
+           !protetor_ativo() &&
            heroDesejado < 0 && heroAtual >= 0 && heroEntra >= 0.999f && heroSai <= 0.001f &&
            !(foco.fileira >= 0 && foco.fileira < nFileiras &&
              (fileiras[foco.fileira].tipo == FILEIRA_CATALOGOS ||

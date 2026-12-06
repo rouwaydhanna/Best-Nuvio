@@ -259,6 +259,9 @@ def contexto(txt, i):
 # "I don't know what this is": without this list the tool can't become a test, and without
 # becoming a test it doesn't prevent the next regression.
 IGNORAR = {
+    # Portuguese weekday names of the screensaver date (protetor.c): that table
+    # is only used with the interface in Portuguese; English has its own.
+    "sábado", "terça-feira",
     # Proper names, the same in both languages, now that ESC()/SEC() count as drawing.
     "Dolby Atmos", "Dolby Vision", "MDBList", "Plugins", "Simkl", "TMDB",
     "0123456789abcdef",             # hex keypad alphabet for the Seekr key (teclado.c)
