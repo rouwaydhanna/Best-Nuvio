@@ -827,8 +827,11 @@ static void heroPasso(int d) {
   int pos = heroPosDe(heroIntencao());
   int alvo;
   if (pos < 0) pos = 0;
-  alvo = heroIdxEm(pos + d);
-  if (n <= 0 || alvo < 0) return;
+  if (n <= 0) return;
+  // LOOPED (Roro, 06/12): right on the last title goes back to 1, left on
+  // the first goes to the last.
+  alvo = heroIdxEm(((pos + d) % n + n) % n);
+  if (alvo < 0) return;
   heroPendente = alvo;
   // Sem repouso: aqui a pessoa DISSE qual titulo quer. O repouso de
   // NV_HERO_REPOUSO_MS existe para o foco que atravessa uma fileira, onde cada
