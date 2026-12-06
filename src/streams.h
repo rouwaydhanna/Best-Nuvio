@@ -74,6 +74,11 @@ typedef struct {
   // em streams.c), e a escolha manual avisa na tela que o servico esta
   // baixando. Nao exclui nada: escolhida a dedo, toca como na 1.3.5.
   int  foraCache;
+  // SEEDERS the addon wrote in its text ("👤 152", "Seeders: 9"): see
+  // fonte_seeders in fonteselos.c. temSeeders = 0 when the text names none,
+  // so a zeroed Stream (memset) is "unknown" and never "0 seeders".
+  int  seeders;
+  int  temSeeders;
 } Stream;
 
 // Parser sem rede: o chamador libera *saida. Retorna -1 se a alocacao falhar.

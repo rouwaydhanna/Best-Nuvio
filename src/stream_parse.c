@@ -1,5 +1,6 @@
 #include "streams.h"
 #include "badges.h"
+#include "fonteselos.h"
 #include "js.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -169,6 +170,8 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida) {
       s.badges = badges_detectar(texto);
       s.mp4 = token(texto, "mp4") || contem(s.url, ".mp4");
       s.foraCache = stream_texto_fora_de_cache(texto);
+      { int sd = fonte_seeders(texto);
+        if (sd >= 0) { s.seeders = sd; s.temSeeders = 1; } }
       double bytes = js_num(p, fim, "videoSize", 0);
       if (bytes > 0) { s.videoSize=(uint64_t)bytes;s.tamanhoMB = (long)(bytes / (1024.0 * 1024.0)); }
       else {

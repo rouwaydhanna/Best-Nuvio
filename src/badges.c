@@ -13,6 +13,9 @@ static const char *ids[]={"r-4k","r-1080","r-720","q-remux","q-bluray","q-webdl"
 static struct {char image[700],name[64];} art[NB];
 static uint64_t bit(const char *id){for(size_t i=0;i<NB;i++)if(!strcmp(id,ids[i]))return UINT64_C(1)<<i;return 0;}
 static int token(const char *s,const char *t){size_t n=strlen(t);for(const char *p=s;(p=strstr(p,t));p++)if((p==s||!isalnum((unsigned char)p[-1]))&&!isalnum((unsigned char)p[n]))return 1;return 0;}
+// "5.1 GB" is a size, not channels.
+static int naoCanal(const char *q){while(*q==' ')q++;return !strncmp(q,"gb",2)||!strncmp(q,"mb",2)||!strncmp(q,"gib",3)||!strncmp(q,"mib",3);}
+static int canais(const char *s,const char *t){for(const char *p=s;(p=strstr(p,t));p++)if((p==s||!isdigit((unsigned char)p[-1]))&&!isdigit((unsigned char)p[3])&&!naoCanal(p+3))return 1;return 0;}
 uint64_t badges_detectar(const char *metadata) {
   char s[4096];size_t n=0;for(;metadata&&metadata[n]&&n<sizeof s-1;n++)s[n]=(char)tolower((unsigned char)metadata[n]);s[n]=0;
   uint64_t m=0;
@@ -40,7 +43,9 @@ uint64_t badges_detectar(const char *metadata) {
   if(HAS("dts:x")||HAS("dts-x")||HAS("dts.x"))ADD("a-dtsx");
   else if(HAS("dts-hd ma")||HAS("dts-hd.ma")||HAS("dts.hd.ma")||HAS("dts-ma"))ADD("a-dtshdma");
   else if(HAS("dts-hd")||HAS("dts.hd"))ADD("a-dtshd");else if(HAS("dts"))ADD("a-dts");
-  if(HAS("7.1")||HAS("7.0"))ADD("c-71");else if(HAS("5.1")||HAS("5.0"))ADD("c-51");
+  // Channels glued to the codec ("DDP5.1", "AAC5.1", "TrueHD7.1") are the
+  // scene norm, so only DIGITS around them disqualify (not "15.1 GB").
+  if(canais(s,"7.1")||canais(s,"7.0"))ADD("c-71");else if(canais(s,"5.1")||canais(s,"5.0"))ADD("c-51");
   if(HAS("hevc")||HAS("x265")||HAS("h265")||HAS("h.265"))ADD("co-x265");
   if(HAS("avc")||HAS("x264")||HAS("h264")||HAS("h.264"))ADD("co-x264");if(HAS("av1"))ADD("co-av1");
   if(HAS("netflix")||HAS("nflx"))ADD("p-netflix");
@@ -54,6 +59,7 @@ uint64_t badges_detectar(const char *metadata) {
 #undef ADD
   return m;
 }
+int badges_tem(uint64_t mask,const char *id){uint64_t b=bit(id);return b&&(mask&b);}
 uint64_t badges_provedor(const char *name){return badges_detectar(name)&(~UINT64_C(0)<<31);}
 const char *badges_fonte_hdr(uint64_t mask) {
   if (mask & bit("v-hdr10plus")) return "Fonte HDR10+";
