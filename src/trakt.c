@@ -1054,6 +1054,20 @@ int trakt_continuar(CatItem *saida, int max) {
       if (!fora && serie) {
         const TkCandidata *c = candidataDe(cand, nc, imdb);
         if (c && c->corpo && tkEpisodioVistoEm(c->corpo, s, e) > d->retomadoMs) fora = 1;
+        // Paused BEFORE a later episode was watched: the show moved on.
+        if (!fora && c && c->corpo) {
+          const char *fim = js_fim(c->corpo), *k = strstr(c->corpo, "\"last_episode\"");
+          char q[40] = "";
+          js_texto(c->corpo, fim, "last_watched_at", q, sizeof q);
+          if (k && k < fim && q[0] && js_ms_iso(q) > d->retomadoMs) {
+            const char *o = strchr(k, '{');
+            if (o && o < fim && o < k + 20) {
+              const char *of = js_fim(o);
+              int ls = (int)js_num(o, of, "season", -1), le = (int)js_num(o, of, "number", -1);
+              if (ls > s || (ls == s && le > e)) fora = 1;
+            }
+          }
+        }
       }
       if (fora) { descartados++; continue; } }
     if (serie) {
@@ -1103,8 +1117,13 @@ int trakt_continuar(CatItem *saida, int max) {
         } }
       for (k = 0; k < n; k++)
         if (!strncmp(saida[k].imdb, c->imdb, L) && (saida[k].imdb[L] == 0 || saida[k].imdb[L] == ':')) { ja = 1; break; }
-      if (ja) continue;
-      if (n < max) alvo = n++;
+      // A PAUSE OLDER THAN THE SHOW'S LAST WATCH is stale: Blue Planet III
+      // S1E1 paused a month ago kept the card on Episode 1 while Trakt's next
+      // episode, after watching up to E5, is E6. The more recent of the two
+      // wins, as in the official app (per show, the latest activity).
+      if (ja && saida[k].retomadoMs >= c->vistoMs) continue;
+      if (ja) { alvo = k; descartados++; }
+      else if (n < max) alvo = n++;
       else {
         int vel = 0;
         for (k = 1; k < n; k++) if (saida[k].retomadoMs < saida[vel].retomadoMs) vel = k;
