@@ -980,6 +980,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   }
   // 3b. IMDb rating of THIS episode (Continue watching / up next), right of the
   // show's: "[IMDb] 9.0  [S6 E6] 8.7". Fetched lazily from IMDb (imdbep.h).
+  int temNotaEp = 0;
   if (ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel()) {
     int ne = imdbep_nota(ci->imdb, ci->temporada, ci->episodio);
     if (ne > 0) {
@@ -991,6 +992,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
         cx -= bw;
         badge_imdb_ep(cx, cy + (ch - BADGE_H) * 0.5f, et, ne, 0, a);
         cx -= gap;
+        temNotaEp = 1;
       }
     }
   }
@@ -998,7 +1000,9 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   // Sem ID nao ha como atribuir a nota ao IMDb; em itens `tmdb:` a nota pode
   // ser do TMDB e o rotulo amarelo seria enganoso. O restante da faixa segue
   // independente e continua aparecendo quando existe.
-  int notaShow = !badge_imdb_visivel() ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  // Episode card: the episode's rating alone (Roro, 2026-12-06).
+  int notaShow = (!badge_imdb_visivel() || temNotaEp) ? 0
+               : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
   if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);

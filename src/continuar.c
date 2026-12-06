@@ -84,6 +84,10 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
       badge_imdb_ep_etiqueta(etiq, sizeof etiq, ci->temporada, ci->episodio);
       if (notaEp > 0) seloEpLarg = badge_imdb_ep_largura(etiq, notaEp);
     }
+    // An EPISODE card shows only the episode's rating (Roro, 2026-12-06); the
+    // show's stays on the hero above. The show's comes back only while the
+    // episode has none.
+    if (seloEpLarg > 0) { notaShow = 0; seloLarg = 0.0f; }
   }
   if (seloEpLarg > seloLarg) seloLarg = seloEpLarg;
   // Quando o selo existe as linhas de texto perdem seloLarg + uma folga de
