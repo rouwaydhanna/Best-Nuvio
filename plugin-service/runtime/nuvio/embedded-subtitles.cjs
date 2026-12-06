@@ -200,6 +200,39 @@ function cuedFrameCacheKey(mediaUrl, track, cue) {
   );
 }
 
+// Best Nuvio: the request headers the video source needs (the addon's
+// proxyHeaders: Referer, User-Agent, Cookie), sent by the app with each window
+// request. Without them some hosts refuse the Range (RANGE_UNAVAILABLE) while
+// the TV, which receives them, plays the same URL fine.
+var sourceHeaders = {};
+var DEFAULT_USER_AGENT =
+  "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36";
+function setSourceHeaders(headers) {
+  var clean = {};
+  if (headers && typeof headers === "object") {
+    Object.keys(headers).forEach(function (name) {
+      var value = headers[name];
+      if (typeof value === "string" && /^[A-Za-z0-9-]+$/.test(name) && !/[\r\n]/.test(value)) {
+        clean[name] = value;
+      }
+    });
+  }
+  sourceHeaders = clean;
+}
+function rangeHeaders(start, end) {
+  var out = {};
+  var hasAgent = false;
+  Object.keys(sourceHeaders).forEach(function (name) {
+    if (/^(range|accept-encoding|host|content-length)$/i.test(name)) return;
+    if (/^user-agent$/i.test(name)) hasAgent = true;
+    out[name] = sourceHeaders[name];
+  });
+  if (!hasAgent) out["User-Agent"] = DEFAULT_USER_AGENT;
+  out.Range = "bytes=" + start + "-" + end;
+  out["Accept-Encoding"] = "identity";
+  return out;
+}
+
 function requestRange(url, start, end, maxBytes, redirects, requestContext) {
   var redirectCount = Number(redirects || 0);
   return new Promise(function (resolve, reject) {
@@ -220,11 +253,7 @@ function requestRange(url, start, end, maxBytes, redirects, requestContext) {
     // Keep the official Range algorithm, using the portable options overload.
     var options = legacyUrl.parse(parsed.href);
     options.method = "GET";
-    options.headers = {
-          Range: "bytes=" + start + "-" + end,
-          "Accept-Encoding": "identity",
-          "User-Agent": "NuvioTV/bitmap-subtitles"
-    };
+    options.headers = rangeHeaders(start, end);
     var req = transport.request(
       options,
       function (res) {
@@ -2021,6 +2050,7 @@ async function buildTextWindow(
 
 async function getEmbeddedTextSubtitleWindow(options) {
   var mediaUrl = normalizeMediaUrl(options && options.url);
+  setSourceHeaders(options && options.headers);
   var trackNumber = Math.trunc(Number(options && options.trackNumber));
   var trackOrdinal = Math.trunc(Number(options && options.trackOrdinal));
   var startSeconds = Math.max(0, Number(options && options.startSeconds) || 0);

@@ -5,6 +5,7 @@
 #include "rede.h"
 #include "js.h"
 #include "jsw.h"
+#include "subtitle_engine.h"
 #endif
 #include <math.h>
 #include <pthread.h>
@@ -182,7 +183,8 @@ static int janelaEmbutida(const AutosyncRef *r, double ini, double fimJanela,
   jsw_cs(&w, "url", r->url); jsw_ci(&w, "trackOrdinal", r->ordinal);
   jsw_ci(&w, "startSeconds", (long long)ini);
   jsw_ci(&w, "endSeconds", (long long)fimJanela);
-  jsw_chave(&w, "includeAssBody"); jsw_bool(&w, 0); jsw_obj_fim(&w);
+  jsw_chave(&w, "includeAssBody"); jsw_bool(&w, 0);
+  subtitle_engine_json_headers(&w, r->cab); jsw_obj_fim(&w);
   { const char *endpoint = getenv("NUVIO_SUBTITLE_SERVICE_URL");
     if (!endpoint || !*endpoint) endpoint = "http://127.0.0.1:2742/subtitles/window";
     char *resp = rede_postar_st(endpoint, 90, NULL, jsw_texto_final(&w), &status);

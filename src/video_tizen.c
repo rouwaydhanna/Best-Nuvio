@@ -1395,6 +1395,7 @@ void video_forcar_sdr(void) { }
 // ADDON HEADERS ON THE TIZEN TARGET: NOT IMPLEMENTED YET, ON PURPOSE.
 // See the long note at the end of this file.
 void video_definir_cabecalhos(const char *cabs) { (void)cabs; }
+const char *video_cabecalhos_atual(void) { return ""; }
 
 void video_definir_dv(int dv) { dvPedido = dv ? 1 : 0; (void)dvPedido; }
 void video_definir_mp4(int ehMp4) { fonteMp4 = ehMp4; }

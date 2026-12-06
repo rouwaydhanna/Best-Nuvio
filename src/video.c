@@ -369,6 +369,7 @@ void video_definir_mp4(int m) { (void)m; }
 void video_definir_cabecalhos(const char *cabs) {
   snprintf(cabecalhosMac, sizeof cabecalhosMac, "%s", cabs ? cabs : "");
 }
+const char *video_cabecalhos_atual(void) { return cabecalhosMac; }
 int  video_tem_atmos(void) { return 0; }
 int  video_tem_dolby_vision(void) { return 0; }
 const char *video_hdr(void) { return "none"; }
@@ -1767,6 +1768,7 @@ static char cabsHttp[1024];
 void video_definir_cabecalhos(const char *cabs) {
   snprintf(cabsHttp, sizeof cabsHttp, "%s", cabs ? cabs : "");
 }
+const char *video_cabecalhos_atual(void) { return cabsHttp; }
 
 // Monta o "httpHeader" do payload do load a partir das linhas "Nome: valor".
 //
