@@ -35,8 +35,12 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      # Check out the branch head, not the commit that triggered the run: runs
+      # are queued one at a time and a newer push replaces a waiting run, so
+      # each run releases whatever version is newest on main when it starts.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
 
       - name: Pick version
