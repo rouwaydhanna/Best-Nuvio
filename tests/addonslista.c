@@ -107,6 +107,7 @@ int  fontecache_pegar(const char *id, const char *tipo, Stream **l, int *n) {
 void fontecache_guardar(const char *id, const char *tipo, const Stream *l, int n) {
   (void)id; (void)tipo; (void)l; (void)n; }
 void fontecache_ceder(void) {}
+void disp_ceder(void) {}
 void fontecache_avancar(void) {}
 int plugins_ativos(void) { return 0; }
 int plugins_consultar(const char *id, const char *tipo, Stream **saida) {

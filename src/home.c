@@ -37,6 +37,7 @@
 #include "gif.h"
 #include "gifcolecao.h"
 #include "badges.h"
+#include "disponivel.h"
 #include "imdbep.h"
 #include "extras.h"
 #include "diretor.h"
@@ -3982,6 +3983,9 @@ void home_desenhar(Uint32 agora) {
             itemFoco.genero = cItem ? cItem->genero : NULL;
             itemFoco.meta   = cItem ? cItem->meta : NULL;
             temItemFoco = 1;
+            // Ask the addons whether this card can be played, once the focus
+            // rests on it (disponivel.h).
+            if (cItem) disp_foco(cItem, agora);
           }
           // Pede pela largura REAL do card: e esta fileira que multiplica.
           // Com o teto unico de 640 cada poster custava 2,4 MB e o cache
@@ -4293,6 +4297,11 @@ void home_desenhar(Uint32 agora) {
                                BADGE_NEUTRO, 0.95f); }
             }
           }
+
+          // AVAILABILITY: best resolution through the addons, or "No sources",
+          // top-left over the art (disponivel.h). Last, so the open card's
+          // veil and the depth sheen don't dim it.
+          if (cItem) disp_desenhar(cItem, px, py, w, f, agora);
         }
       }
     }

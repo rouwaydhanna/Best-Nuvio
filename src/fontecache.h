@@ -65,6 +65,12 @@ void fontecache_engatilhar(const char *idAntes, const char *baseAntes,
 // addon answered with a source) in the other cases.
 int  addons_consultar(const char *id, const char *tipo, const char *base, int fios,
                       int (*cancelado)(void *), void *ctx, Stream **saida);
+// The same query to every source addon, also telling how many of them answered
+// at all (with or without sources): 0 answers means "network down", not "none
+// has it". Used by disponivel.c.
+int  addons_consultar_contando(const char *id, const char *tipo, int fios,
+                               int (*cancelado)(void *), void *ctx, Stream **saida,
+                               int *responderam);
 
 enum { FC_NADA = 0, FC_ACERTO, FC_EM_CURSO };
 
@@ -89,6 +95,9 @@ void fontecache_guardar(const char *id, const char *tipo, const Stream *lista, i
 // finishes on its own (libcurl does not interrupt), so the cost of cancelling is
 // at most ONE more response arriving.
 void fontecache_ceder(void);
+// The same for the Home availability lookup (disponivel.h); declared here so
+// addons.c can call it next to fontecache_ceder.
+void disp_ceder(void);
 
 // The main search is IDLE in this frame: if there is a pending prefetch and the
 // conditions allow, it starts. addons_estado calls this every frame; it is what makes

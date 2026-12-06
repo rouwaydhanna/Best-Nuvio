@@ -1368,6 +1368,17 @@ int addons_consultar(const char *id, const char *tipo, const char *base, int fio
   return consultar(id, tipo, base, fios, cancelado, ctx, saida, NULL);
 }
 
+int addons_consultar_contando(const char *id, const char *tipo, int fios,
+                              int (*cancelado)(void *), void *ctx, Stream **saida,
+                              int *responderam) {
+  Resumo rs;
+  int n;
+  memset(&rs, 0, sizeof rs);
+  n = consultar(id, tipo, NULL, fios, cancelado, ctx, saida, &rs);
+  if (responderam) *responderam = rs.consultados - rs.semResposta;
+  return n;
+}
+
 // Contagens da LISTA (nao da consulta), para "nao ha a quem perguntar".
 static void resumoDaLista(Resumo *rs) {
   int i;
@@ -1462,6 +1473,7 @@ static void dispararBusca(void) {
   // Pedido real tem prioridade: o prefetch em curso (de OUTRO canal — o deste
   // teria sido adotado em addons_buscar) larga os addons que faltam.
   fontecache_ceder();
+  disp_ceder();
   estado = ADD_BUSCANDO;
   fioVivo = 1;
   snprintf(fioBase, sizeof fioBase, "%s", alvoBase);
