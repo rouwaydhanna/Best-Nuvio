@@ -15,7 +15,7 @@
 #define IE_PAGINA   50
 #define IE_PAGINAS  4
 #define IE_EP_MAX   (IE_PAGINA * IE_PAGINAS)
-#define IE_TAB      24
+#define IE_TAB      64
 #define IE_VOO_MAX  3
 #define IE_VALIDO   (3L * 86400L)   // ratings move slowly; three days is fresh enough
 #define IE_FALHA    600L            // no response: try again in ten minutes
@@ -154,6 +154,9 @@ int imdbep_ler(const char *json, int *notaTitulo, int *num, int *nota, int max,
     // series.displayableEpisodeNumber.episodeNumber.displayableProperty.value.plainText
     en = acharEm(p, pe, "\"episodeNumber\"");
     if (en) ep = (int)js_num(en, pe, "plainText", 0.0);
+    // Minimal query shape: series.episodeNumber.episodeNumber (a number). js_num
+    // skips the first key, whose value is an object.
+    if (en && ep <= 0) ep = (int)js_num(en, pe, "episodeNumber", 0.0);
     // Sorted EPISODE_THEN_RELEASE ascending: the position is the fallback.
     if (ep <= 0) ep = n + 1;
     num[n] = ep;
@@ -180,57 +183,132 @@ static void codificar(const char *s, char *dst, size_t tam) {
 
 typedef struct { char imdb[16]; int temporada; } Pedido;
 
-static void *buscar(void *arg) {
-  Pedido ped = *(Pedido *)arg;
-  static const char *const cabs[] = {
+// THE REQUEST HAS FALLBACKS (1.5.51). 1.5.48 sent one GET form and Roro saw no
+// rating anywhere; the cloud sandbox cannot reach IMDb, so which part IMDb
+// refused is unknown. Now each page tries, in order:
+//   0. POST of {"query": ...} — the exact form of a public script known to work
+//      (api.graphql.imdb.com + JSON body), with the web client's headers;
+//   1. GET with the query in the URL and the Referer — the form trailerimdb.c
+//      already uses successfully on the TV;
+// and each with two query shapes: the full one (sort + pageInfo + the
+// displayable episode number) and a minimal one (episodeNumber{episodeNumber}).
+// The first combination that returns data is remembered for the session.
+// Every failure logs "[imdbep] ... HTTP <code>: <start of body>".
+static int metodoBom = -1, formaBoa = -1;
+
+static void montarConsulta(char *q, size_t tam, const Pedido *p, int forma,
+                           const char *cursor) {
+  char depois[300] = "";
+  if (p->temporada <= 0) {
+    snprintf(q, tam, "{title(id:\"%s\"){ratingsSummary{aggregateRating voteCount}}}", p->imdb);
+    return;
+  }
+  if (cursor && cursor[0]) snprintf(depois, sizeof depois, ",after:\"%s\"", cursor);
+  if (forma == 0)
+    snprintf(q, tam,
+      "{title(id:\"%s\"){ratingsSummary{aggregateRating voteCount} "
+      "episodes{episodes(first:%d%s,filter:{includeSeasons:[\"%d\"]},"
+      "sort:{by:EPISODE_THEN_RELEASE,order:ASC}){"
+      "pageInfo{hasNextPage endCursor} "
+      "edges{node{id ratingsSummary{aggregateRating voteCount} "
+      "series{displayableEpisodeNumber{episodeNumber{displayableProperty{value{plainText}}}}}}}}}}}",
+      p->imdb, IE_PAGINA, depois, p->temporada);
+  else
+    snprintf(q, tam,
+      "{title(id:\"%s\"){ratingsSummary{aggregateRating} "
+      "episodes{episodes(first:%d%s,filter:{includeSeasons:[\"%d\"]}){"
+      "pageInfo{hasNextPage endCursor} "
+      "edges{node{id ratingsSummary{aggregateRating} "
+      "series{episodeNumber{episodeNumber seasonNumber}}}}}}}}",
+      p->imdb, IE_PAGINA, depois, p->temporada);
+}
+
+// JSON string escape of the query for the POST body.
+static void corpoJson(const char *q, char *dst, size_t tam) {
+  size_t k = 0;
+  k += (size_t)snprintf(dst, tam, "{\"query\":\"");
+  for (; *q && k + 4 < tam; q++) {
+    if (*q == '"' || *q == '\\') dst[k++] = '\\';
+    dst[k++] = *q;
+  }
+  if (k + 3 < tam) { dst[k++] = '"'; dst[k++] = '}'; }
+  dst[k] = 0;
+}
+
+// One attempt. Returns the body only when it carries data (a "data" with a
+// title), else NULL; *respondeu = 1 when the server answered at all.
+static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
+                    int *respondeu) {
+  static const char *const cabsGet[] = {
     "Accept: application/json",
     "Content-Type: application/json",
     "Referer: https://www.imdb.com/",
     NULL };
+  static const char *const cabsPost[] = {
+    "Accept: application/graphql+json, application/json",
+    "Origin: https://www.imdb.com",
+    "Referer: https://www.imdb.com/",
+    "x-imdb-client-name: imdb-web-next",
+    "x-imdb-user-language: en-US",
+    "x-imdb-user-country: US",
+    NULL };
+  char q[1200], url[4096];
+  char *corpo = NULL;
+  int st = 0;
+  montarConsulta(q, sizeof q, p, forma, cursor);
+#ifdef __EMSCRIPTEN__
+  // Samsung: the browser drops the Referer (see trailerimdb.h). No source there.
+  (void)cabsGet; (void)cabsPost; (void)url; (void)metodo; (void)st;
+  *respondeu = 0;
+  return NULL;
+#else
+  if (metodo == 0) {
+    char json[1600];
+    corpoJson(q, json, sizeof json);
+    corpo = rede_postar_st("https://api.graphql.imdb.com/", 15, cabsPost, json, &st);
+  } else {
+    char cod[3600];
+    codificar(q, cod, sizeof cod);
+    snprintf(url, sizeof url, "https://api.graphql.imdb.com/?query=%s", cod);
+    corpo = rede_baixar_st(url, 15, cabsGet, &st);
+  }
+  if (corpo) *respondeu = 1;
+  if (corpo && st >= 200 && st < 300 && strstr(corpo, "\"title\":{")) return corpo;
+  printf("[imdbep] %s s%d %s forma %d: HTTP %d: %.300s\n", p->imdb, p->temporada,
+         metodo == 0 ? "POST" : "GET", forma, st, corpo ? corpo : "(sem resposta)");
+  fflush(stdout);
+  free(corpo);
+  return NULL;
+#endif
+}
+
+static void *buscar(void *arg) {
+  Pedido ped = *(Pedido *)arg;
   int num[IE_EP_MAX], nota[IE_EP_MAX], n = 0, notaT = 0, pag, respondeu = 0;
   char cursor[256] = "";
   Entrada *e;
   free(arg);
   for (pag = 0; pag < (ped.temporada > 0 ? IE_PAGINAS : 1); pag++) {
-    char q[1200], depois[300] = "", url[4096];
-    char *corpo;
-    int lidos;
-    if (ped.temporada <= 0) {
-      snprintf(q, sizeof q,
-        "{title(id:\"%s\"){ratingsSummary{aggregateRating voteCount}}}", ped.imdb);
-    } else {
-      if (cursor[0]) snprintf(depois, sizeof depois, ",after:\"%s\"", cursor);
-      snprintf(q, sizeof q,
-        "{title(id:\"%s\"){ratingsSummary{aggregateRating voteCount} "
-        "episodes{episodes(first:%d%s,filter:{includeSeasons:[\"%d\"]},"
-        "sort:{by:EPISODE_THEN_RELEASE,order:ASC}){"
-        "pageInfo{hasNextPage endCursor} "
-        "edges{node{id ratingsSummary{aggregateRating voteCount} "
-        "series{displayableEpisodeNumber{episodeNumber{displayableProperty{value{plainText}}}}}}}}}}}",
-        ped.imdb, IE_PAGINA, depois, ped.temporada);
-    }
-    { char cod[3600];
-      codificar(q, cod, sizeof cod);
-      snprintf(url, sizeof url, "https://api.graphql.imdb.com/?query=%s", cod); }
-#ifdef __EMSCRIPTEN__
-    // Samsung: the browser drops the Referer (see trailerimdb.h). No source there.
-    (void)cabs; (void)url;
-    corpo = NULL;
-#else
-    corpo = rede_baixar_com(url, 15, cabs);
-#endif
+    char *corpo = NULL;
+    int lidos, m, f;
+    // The combination that worked before goes first; then the rest.
+    if (metodoBom >= 0) corpo = tentar(&ped, metodoBom, formaBoa, cursor, &respondeu);
+    for (m = 0; !corpo && m < 2; m++)
+      for (f = 0; !corpo && f < 2; f++) {
+        if (m == metodoBom && f == formaBoa) continue;
+        corpo = tentar(&ped, m, f, cursor, &respondeu);
+        if (corpo) { metodoBom = m; formaBoa = f;
+          printf("[imdbep] usando %s forma %d\n", m == 0 ? "POST" : "GET", f); }
+      }
     if (!corpo) break;
-    respondeu = 1;
     lidos = imdbep_ler(corpo, &notaT, num + n, nota + n, IE_EP_MAX - n,
                        cursor, sizeof cursor);
-    if (strstr(corpo, "\"errors\"") && !lidos)
-      printf("[imdbep] %s s%d: erro %.200s\n", ped.imdb, ped.temporada, corpo);
     free(corpo);
     n += lidos;
     if (!cursor[0] || n >= IE_EP_MAX) break;
   }
   printf("[imdbep] %s s%d: %s nota %d, %d episodios\n", ped.imdb, ped.temporada,
-         respondeu ? "ok" : "sem resposta", notaT, n);
+         respondeu ? "respondeu" : "sem resposta", notaT, n);
   fflush(stdout);
   trancar();
   nVoo--;
@@ -238,11 +316,12 @@ static void *buscar(void *arg) {
   if (e) {
     e->emVoo = 0;
     e->quando = (long)time(NULL);
-    e->ok = respondeu && (notaT > 0 || n > 0);
+    e->ok = (notaT > 0 || n > 0);
     if (e->ok || !e->n) {
+      int i;
       e->notaTitulo = notaT;
       e->n = n;
-      { int i; for (i = 0; i < n; i++) { e->num[i] = (short)num[i]; e->nota[i] = (unsigned char)nota[i]; } }
+      for (i = 0; i < n; i++) { e->num[i] = (short)num[i]; e->nota[i] = (unsigned char)nota[i]; }
     }
     if (e->ok) gravarDisco(e);
   }

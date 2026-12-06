@@ -53,6 +53,8 @@ float badge_desenhar(float x, float y, const char *texto, BadgeEstilo estilo, fl
 // rating in dark ink (over a light surface). 0 width with rating <= 0.
 float badge_imdb(float x, float y, int nota, int escuro, float a);
 float badge_imdb_largura(int nota);
+// 0 when Settings > Ratings hides IMDb; the badge functions then draw nothing.
+int   badge_imdb_visivel(void);
 // One EPISODE's IMDb rating: outlined yellow box with `etiqueta` ("S6 E6")
 // inside, then the rating. 0 width with rating <= 0.
 float badge_imdb_ep(float x, float y, const char *etiqueta, int nota, int escuro, float a);

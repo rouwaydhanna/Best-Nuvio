@@ -177,8 +177,8 @@ void pausao_desenhar(Uint32 agora, float baseY) {
   }
   // RATINGS ROW (Roro, 2026-12-06): the title's IMDb rating and, on a series,
   // the playing episode's — "[IMDb] 9.0   [S6 E6] 8.7".
-  notaT = c->nota > 0 ? c->nota : imdbep_nota_titulo(c->imdb);
-  if (epLinha[0]) {
+  notaT = !badge_imdb_visivel() ? 0 : c->nota > 0 ? c->nota : imdbep_nota_titulo(c->imdb);
+  if (epLinha[0] && badge_imdb_visivel()) {
     int t = 0, e = 0;
     player_episodio_atual(&t, &e);
     if (t > 0 && e > 0) {

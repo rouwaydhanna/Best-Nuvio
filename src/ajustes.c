@@ -834,6 +834,16 @@ static const Item TELA[] = {
       OPC(AJ_PROF_COBERTURA), OPC(AJ_PROF_POSTERS), OPC(AJ_PROF_CW),
       OPC(AJ_PROF_EPS), OPC(AJ_PROF_ELENCO), OPC(AJ_PROF_TRAILERS),
 
+  // Its own category since 1.5.51 (Roro: "a setting to choose which places you
+  // want to see ratings from ... multiple or none"). The mdblist_show_* toggles
+  // used to hide inside Integrations > MDBList, greyed out without an mdbList
+  // key, and only touched the title page's ratings row. Now they rule every
+  // rating badge in the app (badges.c, detail.c, home.c, pausao.c).
+  SEC("Avaliações", "Quais fontes de nota aparecem no app", "aj_star"),
+    OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TRAKT), OPC(AJ_MDB_TMDB),
+    OPC(AJ_MDB_TOMATES), OPC(AJ_MDB_META), OPC(AJ_MDB_AUDIENCIA),
+    OPC(AJ_MDB_LETTER), OPC(AJ_MDB_MAL),
+
   SEC("Conteúdo", "Gerencie addons e plugins", "aj_puzzle"),
     OPC(AJ_ADDONS),
 #ifndef __EMSCRIPTEN__
@@ -847,11 +857,8 @@ static const Item TELA[] = {
       OPC(AJ_TMDB_ELENCO), OPC(AJ_TMDB_PROD), OPC(AJ_TMDB_REDES),
       OPC(AJ_TMDB_EPS), OPC(AJ_TMDB_TRAILERS), OPC(AJ_TMDB_MAIS),
       OPC(AJ_TMDB_COL), OPC(AJ_TMDB_CW),
-    GRP("MDBList", "Quais fontes de nota aparecem na página do título.", "aj_star"),
-      OPC(AJ_MDB_LIGADO), OPC(AJ_MDB_CHAVE), OPC(AJ_MDB_TRAKT),
-      OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TMDB), OPC(AJ_MDB_LETTER),
-      OPC(AJ_MDB_TOMATES), OPC(AJ_MDB_AUDIENCIA), OPC(AJ_MDB_META),
-      OPC(AJ_MDB_MAL),
+    GRP("MDBList", "Notas extras (Rotten Tomatoes, Metacritic…) na página do título.", "aj_folders"),
+      OPC(AJ_MDB_LIGADO), OPC(AJ_MDB_CHAVE),
 
   // The web's blocks (playback_section_*) as LABELS and not groups: there are nine
   // rows, and the most used in the app (quality, languages) cannot be left behind
@@ -896,8 +903,9 @@ static const char *SECAO_AJUDA[] = {
   "O perfil em uso, o estado da sincronização com a sua conta e a saída.",
   "A cor de destaque do foco, o idioma da interface e as animações.",
   "Tudo o que a tela inicial mostra, o Continuar assistindo, a página de um título e a aparência dos cartazes.",
+  "Escolha de quais fontes as notas aparecem: Home, Continuar assistindo, página do título, episódios e tela de pausa. Pode ligar várias ou nenhuma.",
   "Gerencie os addons instalados nesta conta.",
-  "Serviços de metadados: o que o TMDB enriquece na interface e quais fontes de nota o MDBList mostra.",
+  "Serviços de metadados: o que o TMDB enriquece na interface e as notas extras do MDBList.",
   "Como o player escolhe a fonte, qualidade e formatos de áudio, e os idiomas preferidos de áudio e legenda.",
   "Vincular o Trakt e o Simkl, e onde o + guarda o que você salva.",
   "Ajustes desta TV: navegação, resolução, memória para imagens, o diagnóstico e o teste de velocidade.",
@@ -2250,9 +2258,6 @@ static int inativa(int op) {
     case AJ_TMDB_MAIS: case AJ_TMDB_COL: case AJ_TMDB_CW:
       return !ajustes_tmdb_ligado();
     case AJ_MDB_CHAVE:
-    case AJ_MDB_TRAKT: case AJ_MDB_IMDB: case AJ_MDB_TMDB:
-    case AJ_MDB_LETTER: case AJ_MDB_TOMATES: case AJ_MDB_AUDIENCIA:
-    case AJ_MDB_META: case AJ_MDB_MAL:
       return !ajustes_mdblist_ligado();
     default: return 0;
   }
@@ -2493,7 +2498,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_MDB_TRAKT: case AJ_MDB_IMDB: case AJ_MDB_TMDB:
     case AJ_MDB_LETTER: case AJ_MDB_TOMATES: case AJ_MDB_AUDIENCIA:
     case AJ_MDB_META: case AJ_MDB_MAL:
-      return "Mostra ou esconde esta fonte na fileira de notas da página do título.";
+      return "Mostra ou esconde as notas desta fonte em todo o app: Home, página do título, episódios e tela de pausa.";
     default: return "Use as setas laterais para escolher. A preferência é aplicada ao alterar o valor.";
   }
 }

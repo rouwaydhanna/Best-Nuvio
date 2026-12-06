@@ -4,6 +4,7 @@
 #include "layout.h"
 #include "recomenda.h"
 #include "badges.h"
+#include "imdbep.h"
 #include "text.h"
 #include "anim.h"
 #include "proximo.h"
@@ -70,9 +71,21 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
   // aba Salvos (rec_selo_imdb), pela base da linha do titulo e com o mesmo
   // `pad` lateral do badge de "restam". A largura dele e medida ANTES do
   // texto e sai da pista das linhas, que encurtam em vez de passar por baixo.
-  float seloLarg = 0.0f;
-  if (ci->nota > 0 && ajustes_notas_home())
-    seloLarg = badge_imdb_largura(ci->nota);
+  float seloLarg = 0.0f, seloEpLarg = 0.0f;
+  int notaShow = 0, notaEp = 0;
+  char etiq[24] = "";
+  if (ajustes_notas_home() && badge_imdb_visivel()) {
+    notaShow = ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+    if (notaShow > 0) seloLarg = badge_imdb_largura(notaShow);
+    // The EPISODE's IMDb rating stacked above the show's (Roro, 2026-12-06:
+    // "it would be nice to also see the highlighted episode's imdb score").
+    if (!strcmp(ci->tipo, "series") && ci->temporada > 0 && ci->episodio > 0) {
+      notaEp = imdbep_nota(ci->imdb, ci->temporada, ci->episodio);
+      badge_imdb_ep_etiqueta(etiq, sizeof etiq, ci->temporada, ci->episodio);
+      if (notaEp > 0) seloEpLarg = badge_imdb_ep_largura(etiq, notaEp);
+    }
+  }
+  if (seloEpLarg > seloLarg) seloLarg = seloEpLarg;
   // Quando o selo existe as linhas de texto perdem seloLarg + uma folga de
   // 16*esc — e o preco ja sai na largura, porque rec_selo_imdb ancora pela
   // esquerda e so devolve a medida depois de desenhar.
@@ -87,8 +100,14 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
     txt_desenhar_alpha(ep, r.x + pad, base, 1);
     base -= 4*esc;
   }
-  if (seloLarg > 0)
-    badge_imdb(r.x + r.w - pad - seloLarg, base - BADGE_H, ci->nota, 0, 1.0f);
+  { float yb = base - BADGE_H;
+    if (notaShow > 0 && badge_imdb_largura(notaShow) > 0) {
+      float w = badge_imdb_largura(notaShow);
+      badge_imdb(r.x + r.w - pad - w, yb, notaShow, 0, 1.0f);
+      yb -= BADGE_H + 6.0f * esc;
+    }
+    if (seloEpLarg > 0)
+      badge_imdb_ep(r.x + r.w - pad - seloEpLarg, yb, etiq, notaEp, 0, 1.0f); }
   TxtLinha titulo = txt_linha_corta(TXT_COND_CW_TITULO, ci->titulo, 247, 248, 250, 255, livre);
   base -= titulo.h;
   txt_desenhar_alpha(titulo, r.x + pad, base, 1);

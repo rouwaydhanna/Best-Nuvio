@@ -18,6 +18,11 @@ static const char *PAG1 =
   "{\"node\":{\"id\":\"tt9999999\",\"ratingsSummary\":{\"aggregateRating\":null,\"voteCount\":0},"
   "\"series\":{\"displayableEpisodeNumber\":{\"episodeNumber\":{\"displayableProperty\":{\"value\":{\"plainText\":\"7\"}}}}}}}"
   "]}}}}}";
+static const char *MINIMA =
+  "{\"data\":{\"title\":{\"ratingsSummary\":{\"aggregateRating\":8.1},\"episodes\":{\"episodes\":{"
+  "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"x\"},\"edges\":["
+  "{\"node\":{\"id\":\"tt1\",\"ratingsSummary\":{\"aggregateRating\":7.4},\"series\":{\"episodeNumber\":{\"episodeNumber\":5,\"seasonNumber\":2}}}}"
+  "]}}}}}";
 static const char *FILME =
   "{\"data\":{\"title\":{\"ratingsSummary\":{\"aggregateRating\":7.8,\"voteCount\":100}}}}";
 
@@ -34,6 +39,9 @@ int main(int argc, char **argv) {
   CONFERE(num[1] == 2 && nota[1] == 86);
   CONFERE(num[2] == 7 && nota[2] == 0);       // null rating = unrated, not the next one
   CONFERE(!strcmp(cur, "Y3Vyc29yMg=="));
+  nt = 0;
+  n = imdbep_ler(MINIMA, &nt, num, nota, 16, cur, sizeof cur);
+  CONFERE(n == 1 && nt == 81 && num[0] == 5 && nota[0] == 74 && cur[0] == 0);
   nt = 0;
   n = imdbep_ler(FILME, &nt, num, nota, 16, cur, sizeof cur);
   CONFERE(n == 0 && nt == 78 && cur[0] == 0);

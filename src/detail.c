@@ -3360,8 +3360,8 @@ static void heroWeb(float a, float desloc) {
     }
     // The catalog's IMDb rating; when the catalog has none, IMDb's own (same
     // source as the episode ratings below, imdbep.h).
-    { int nt = ci ? ci->nota : 0;
-      if (ci && nt <= 0) nt = imdbep_nota_titulo(ci->imdb);
+    { int nt = (ci && badge_imdb_visivel()) ? ci->nota : 0;
+      if (ci && nt <= 0 && badge_imdb_visivel()) nt = imdbep_nota_titulo(ci->imdb);
       if (nt > 0) {
         if (algo) { desenhaPonto(x + NV_DETW2_SEP, yc, 0.502f, a);
                     x += NV_DETW2_SEP * 2 + NV_DETW2_PONTO_D; }
@@ -3371,14 +3371,16 @@ static void heroWeb(float a, float desloc) {
     }
     // The episode the Play button points at (resume / next / focused) gets its
     // own IMDb rating right after the show's: "[IMDb] 9.0  [S6 E6] 8.7".
-    if (ci && ehSerie()) {
+    if (ci && ehSerie() && badge_imdb_visivel()) {
       int t = 0, e = 0;
       if (episodioAlvo(&t, &e, NULL) && t > 0 && e > 0) {
         int ne = imdbep_nota(ci->imdb, t, e);
         if (ne > 0) {
           char et[24];
           badge_imdb_ep_etiqueta(et, sizeof et, t, e);
-          if (x + 14.0f + badge_imdb_ep_largura(et, ne) <= NV_DETW2_X + NV_HERO_SIN_W) {
+          // The text column (1040), not the 640 of the synopsis: a long genre
+          // list used to push the badge out and it silently disappeared.
+          if (x + 14.0f + badge_imdb_ep_largura(et, ne) <= NV_DETW2_X + NV_DETW2_TEXTO_W) {
             x += algo ? 14.0f : 0.0f;
             x += badge_imdb_ep(x, yc - BADGE_H * 0.5f, et, ne, 0, a);
             algo = 1;
@@ -3985,16 +3987,16 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
     }
     // IMDb first: the rating most people know (Roro, 2026-12-06). Real IMDb
     // per-episode rating from imdbep.h, in the yellow IMDb badge.
-    if (ep && serie) {
+    if (ep && serie && badge_imdb_visivel()) {
       int ni = imdbep_nota(serie->imdb, ep->temporada, ep->episodio);
       if (ni > 0) x += badge_imdb(x, y - 3, ni, 0, a) + 12.0f;
     }
-    if (nota > 0)
+    if (nota > 0 && ajustes_mdblist_fonte(EX_TRAKT))
       x += desenhaNotaEpisodio(x, y - 3, "Trakt", nota, a);
     // The TMDB vote goes in BESIDE Trakt's, in the same compact badge
     // (issue #87). They are different sources — the label says which is which,
     // and an episode may have one, the other or both.
-    if (ep && ep->nota > 0)
+    if (ep && ep->nota > 0 && ajustes_mdblist_fonte(EX_TMDB))
       x += desenhaNotaEpisodio(x, y - 3, "TMDB", ep->nota, a);
     // The DATE goes to the right of the card, as in the reference: the left keeps
     // only the duration, and the two stop competing for the same running line.

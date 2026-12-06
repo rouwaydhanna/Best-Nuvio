@@ -4,6 +4,7 @@
 #include "text.h"
 #include "tex_cache.h"
 #include "ajustes.h"
+#include "extras.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -146,9 +147,11 @@ static void notaTexto(char *dst, size_t n, int nota) {
   // ingles a virgula le como milhar interrompido (ver recomenda.c).
   snprintf(dst, n, ajustes_idioma_ingles() ? "%d.%d" : "%d,%d", nota / 10, nota % 10);
 }
+// Settings > Ratings > IMDb off hides every IMDb badge in the app (1.5.51).
+int badge_imdb_visivel(void) { return ajustes_mdblist_fonte(EX_IMDB); }
 float badge_imdb_largura(int nota) {
   char t[8]; TxtLinha l;
-  if (nota <= 0) return 0.0f;
+  if (nota <= 0 || !badge_imdb_visivel()) return 0.0f;
   notaTexto(t, sizeof t, nota);
   l = txt_linha(TXT_CAPTION2, t, 0, 0, 0, 255);
   return BADGE_IMDB_W + BADGE_IMDB_GAP + (float)l.w;
@@ -156,7 +159,7 @@ float badge_imdb_largura(int nota) {
 float badge_imdb(float x, float y, int nota, int escuro, float a) {
   char t[8]; TxtLinha l, lm; GfxRect m;
   int c = escuro ? ajustes_tinta_foco() : 235;
-  if (nota <= 0) return 0.0f;
+  if (nota <= 0 || !badge_imdb_visivel()) return 0.0f;
   notaTexto(t, sizeof t, nota);
   l = txt_linha(TXT_CAPTION2, t, c, c, c, 255);
   m.x = x; m.y = y; m.w = BADGE_IMDB_W; m.h = BADGE_H;
@@ -177,7 +180,7 @@ static float larguraEtiquetaEp(const TxtLinha *le) {
 }
 float badge_imdb_ep_largura(const char *etiqueta, int nota) {
   char t[8]; TxtLinha l, le;
-  if (nota <= 0 || !etiqueta || !etiqueta[0]) return 0.0f;
+  if (nota <= 0 || !etiqueta || !etiqueta[0] || !badge_imdb_visivel()) return 0.0f;
   notaTexto(t, sizeof t, nota);
   l = txt_linha(TXT_CAPTION2, t, 0, 0, 0, 255);
   le = txt_linha(TXT_MINI, etiqueta, 0, 0, 0, 255);
@@ -186,7 +189,7 @@ float badge_imdb_ep_largura(const char *etiqueta, int nota) {
 float badge_imdb_ep(float x, float y, const char *etiqueta, int nota, int escuro, float a) {
   char t[8]; TxtLinha l, le; GfxRect m;
   int c = escuro ? ajustes_tinta_foco() : 235;
-  if (nota <= 0 || !etiqueta || !etiqueta[0]) return 0.0f;
+  if (nota <= 0 || !etiqueta || !etiqueta[0] || !badge_imdb_visivel()) return 0.0f;
   notaTexto(t, sizeof t, nota);
   l = txt_linha(TXT_CAPTION2, t, c, c, c, 255);
   le = txt_linha(TXT_MINI, etiqueta, 245, 197, 24, 255);

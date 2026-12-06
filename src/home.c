@@ -975,7 +975,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   }
   // 3b. IMDb rating of THIS episode (Continue watching / up next), right of the
   // show's: "[IMDb] 9.0  [S6 E6] 8.7". Fetched lazily from IMDb (imdbep.h).
-  if (ci->temporada > 0 && ci->episodio > 0) {
+  if (ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel()) {
     int ne = imdbep_nota(ci->imdb, ci->temporada, ci->episodio);
     if (ne > 0) {
       char et[24];
@@ -993,7 +993,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   // Sem ID nao ha como atribuir a nota ao IMDb; em itens `tmdb:` a nota pode
   // ser do TMDB e o rotulo amarelo seria enganoso. O restante da faixa segue
   // independente e continua aparecendo quando existe.
-  int notaShow = ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  int notaShow = !badge_imdb_visivel() ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
   if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
@@ -2833,10 +2833,10 @@ static void desenhaHero(Uint32 agora, float saida) {
   nota[0] = 0;
   // No catalog rating (e.g. a Continue watching card built from progress alone):
   // IMDb's own, same source as the episode rating below.
-  int notaShow = !ci ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
   if (notaShow > 0) snprintf(nota, sizeof nota, "%.1f", notaShow / 10.0f);
   // The episode the hero talks about ("S6 E6 · ...") gets its own IMDb rating.
-  int notaEp = ((contHero || seguirHero) && ci->temporada > 0 && ci->episodio > 0)
+  int notaEp = ((contHero || seguirHero) && ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel())
                ? imdbep_nota(ci->imdb, ci->temporada, ci->episodio) : 0;
   int temSec = (destaque[0] || selo || nota[0] || notaEp > 0);
 
@@ -2980,7 +2980,9 @@ static void desenhaHero(Uint32 agora, float saida) {
       float bw;
       badge_imdb_ep_etiqueta(et, sizeof et, ci->temporada, ci->episodio);
       bw = badge_imdb_ep_largura(et, notaEp);
-      if (cx + bw <= x + NV_HERO_SIN_W)
+      // Wider than the synopsis: "CONTINUE WHERE YOU LEFT OFF · 27 MIN" plus
+      // the show's badge already fill most of its 640 px.
+      if (cx + bw <= x + NV_HERO_SIN_W + 360.0f)
         badge_imdb_ep(cx, ySec + (NV_LD_HERO_SEC - BADGE_H) * 0.5f, et, notaEp, 0, a);
     }
   }
