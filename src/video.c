@@ -2382,7 +2382,10 @@ static void aplicarEstilo(void) {
   char b[256];
   if (!ligado || !midia[0] || !temEstilo) return;
   /* Embutida ainda pertence ao uMS: reduz o percentual aos cinco degraus. */
-  { int p=estilo.tamanho, t=p<=70?0:p<=100?1:p<=130?2:p<=165?3:4;
+  /* The TV's level 1 draws well above the app's 100 % (Roro found embedded
+   * subtitles too large and the size row unable to shrink them): 100 % and
+   * below is now the smallest level, each 25 % above it one level more. */
+  { int p=estilo.tamanho, t=p<=100?0:p<=125?1:p<=150?2:p<=175?3:4;
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"fontSize\":%d}", midia, t);
     chamar("setSubtitleFontSize", b, soLog); }
   { int c = estilo.cor;

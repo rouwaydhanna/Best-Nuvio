@@ -27,6 +27,7 @@ typedef struct {
   char *body;
   double start, end;
   int failed, permanent;
+  char code[48];
 } WindowResult;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static unsigned selection, request;
@@ -37,6 +38,8 @@ static unsigned documentOwner;
 static double windowStart, windowEnd, loadingStart;
 static Uint32 failedAt;
 static char sourceUrl[4096];
+/* Why the app could not draw the embedded track itself (shown in the sheet). */
+static char motivo[48];
 
 static void freeResult(WindowResult *r) { if (r) { free(r->body); free(r); } }
 static void ensureService(void) {
@@ -76,9 +79,12 @@ static void *loadWindow(void *arg) {
     }
   } else if(response) {
     char code[64]="";js_texto(response,js_fim(response),"errorCode",code,sizeof code);
+    snprintf(r->code,sizeof r->code,"%s",code[0]?code:"HTTP_ERROR");
     r->permanent=!strcmp(code,"RANGE_UNAVAILABLE") || !strcmp(code,"TRACK_NOT_FOUND") || !strcmp(code,"INVALID_TRACK");
     fprintf(stderr,"[subtitles] official extractor: %s\n",code);
   }
+  if(!response)snprintf(r->code,sizeof r->code,"SERVICE_UNREACHABLE");
+  else if(status==200 && r->failed && !r->code[0])snprintf(r->code,sizeof r->code,"EMPTY_WINDOW");
   free(response);
   pthread_mutex_lock(&mu);
   if(q->selection==selection && q->request==request) {
@@ -90,7 +96,7 @@ static void *loadWindow(void *arg) {
 void subtitle_engine_reset(void) {
   pthread_mutex_lock(&mu);selection++;request++;freeResult(result);result=NULL;pthread_mutex_unlock(&mu);
   selected=-1;nativeOwner=loading=extracting=started=errorNotice=0;
-  windowStart=windowEnd=0;failedAt=0;sourceUrl[0]=0;
+  windowStart=windowEnd=0;failedAt=0;sourceUrl[0]=0;motivo[0]=0;
   legenda_desligar();documentOwner=legenda_geracao();
 }
 void subtitle_engine_select(int embedded,const char *externalUrl) {subtitle_engine_select_headers(embedded,externalUrl,NULL);}
@@ -111,7 +117,7 @@ static void requestWindow(double time,int ordinal) {
   q->ass=track && (!strcmp(track->codec,"S_TEXT/ASS") || !strcmp(track->codec,"S_TEXT/SSA"));
   snprintf(q->url,sizeof q->url,"%s",sourceUrl);
   pthread_t thread;
-  if(pthread_create(&thread,NULL,loadWindow,q)){free(q);errorNotice=1;failedAt=SDL_GetTicks()|1u;return;}
+  if(pthread_create(&thread,NULL,loadWindow,q)){free(q);failedAt=SDL_GetTicks()|1u;return;}
   pthread_detach(thread);loading=1;started=1;
 }
 void subtitle_engine_tick(double media,int delay) {
@@ -128,13 +134,18 @@ void subtitle_engine_tick(double media,int delay) {
       /* Installation precedes hiding the platform track. Empty windows remain
        * successful windows: silence never causes renderer toggling. */
       if(legenda_instalar_janela(r->body,documentOwner)) {
-        windowStart=r->start;windowEnd=r->end;failedAt=0;
+        windowStart=r->start;windowEnd=r->end;failedAt=0;motivo[0]=0;
         legenda_bombear();
         if(nativeOwner){video_escolher_legenda(-1);nativeOwner=0;}
         printf("[subtitles] official window %.0f..%.0f, media %.3f, selection %u\n",windowStart,windowEnd,media,selection);
       }
     } else {
-      failedAt=SDL_GetTicks()|1u;errorNotice=1;
+      /* No notice for an embedded track: until a window installs, and after a
+       * permanent failure, the TV's own renderer keeps showing it, so "could
+       * not load" would be false (Roro saw it on tracks that played fine). */
+      failedAt=SDL_GetTicks()|1u;
+      snprintf(motivo,sizeof motivo,"%s",r->code);
+      printf("[subtitles] embedded window failed: %s%s\n",r->code,r->permanent?" (TV renders it)":"");
       if(r->permanent){extracting=0;legenda_desligar();video_escolher_legenda(selected);nativeOwner=1;}
     }
     freeResult(r);
@@ -142,8 +153,8 @@ void subtitle_engine_tick(double media,int delay) {
   int ordinal=video_legenda_ordinal_mkv(selected);
   if(ordinal<0) { if(!started && video_mkv_sondado()==0)video_sondar_mkv_agora();return; }
   const VideoFaixa *track=video_legenda(selected);
-  if(!track || (strcmp(track->codec,"S_TEXT/ASS") && strcmp(track->codec,"S_TEXT/SSA") && strcmp(track->codec,"S_TEXT/UTF8"))) { extracting=0;return; }
-  if(strncmp(sourceUrl,"http://",7) && strncmp(sourceUrl,"https://",8)){extracting=0;return;}
+  if(!track || (strcmp(track->codec,"S_TEXT/ASS") && strcmp(track->codec,"S_TEXT/SSA") && strcmp(track->codec,"S_TEXT/UTF8"))) { extracting=0;snprintf(motivo,sizeof motivo,"%s",track && !strncmp(track->codec,"S_HDMV",6)?"BITMAP":"CODEC");return; }
+  if(strncmp(sourceUrl,"http://",7) && strncmp(sourceUrl,"https://",8)){extracting=0;snprintf(motivo,sizeof motivo,"NOT_HTTP");return;}
   if(loading && (time<loadingStart || time>=loadingStart+WINDOW_SECONDS)) {
     pthread_mutex_lock(&mu);request++;freeResult(result);result=NULL;pthread_mutex_unlock(&mu);
     loading=0;failedAt=0;
@@ -157,3 +168,4 @@ int subtitle_engine_selected(void){return selected;}
 int subtitle_engine_native(void){return nativeOwner;}
 int subtitle_engine_loading(void){return loading;}
 int subtitle_engine_take_error(void){int e=errorNotice;errorNotice=0;return e;}
+const char *subtitle_engine_motivo(void){return motivo;}

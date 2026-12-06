@@ -3108,17 +3108,25 @@ void player_desenhar(Uint32 agora) {
     int tinta = PLR_TINTA_I;
     float fr, fg, fb;
     corFocoPlayer(&fr, &fg, &fb);
-    TxtLinha l = toastTexto[0]
-        ? txt_linha_corta(TXT_PLR_TITULO, toastTexto, tinta, tinta, tinta, 242,
-                          NV_TELA_W - 256.0f)
+    // MESSAGES are a small dark pill near the top (Roro found the big accent
+    // pill too loud for a notice); the aspect-mode toast keeps its look.
+    int msg = toastTexto[0] != 0;
+    TxtLinha l = msg
+        ? txt_linha_corta(TXT_BODY, toastTexto, 238, 238, 240, 242,
+                          NV_TELA_W - 400.0f)
         : txt_linha(TXT_PLR_TITULO, player_aspecto_rotulo(aspecto),
                     tinta, tinta, tinta, 242);
-    float pw = (float)l.w + 128.0f, ph = 128.0f;
-    GfxRect pil = { (NV_TELA_W - pw) * 0.5f, 160.0f, pw, ph };
+    float pw = (float)l.w + (msg ? 72.0f : 128.0f), ph = msg ? 68.0f : 128.0f;
+    GfxRect pil = { (NV_TELA_W - pw) * 0.5f, msg ? 56.0f : 160.0f, pw, ph };
     // Raio e FRACAO do menor lado (ver gfx.h): 0.5 e a pilula completa.
-    gfx_cor(pil, 0.5f, fr, fg, fb, 0.88f * at);
-    gfx_rect(pil, 0, GFX_BRILHO_TOPO, 0.5f, 0.20f, 0, 0.5f,
-             1, 1, 1, 0.10f * at);
+    if (msg) {
+      gfx_cor(pil, 0.5f, .07f, .075f, .085f, 0.90f * at);
+      gfx_anel(pil, 0.5f, 1, 1, 1, 1, .12f * at);
+    } else {
+      gfx_cor(pil, 0.5f, fr, fg, fb, 0.88f * at);
+      gfx_rect(pil, 0, GFX_BRILHO_TOPO, 0.5f, 0.20f, 0, 0.5f,
+               1, 1, 1, 0.10f * at);
+    }
     txt_desenhar_alpha(l, pil.x + (pw - l.w) * 0.5f,
                        pil.y + (ph - (float)l.h) * 0.5f, at);
   }

@@ -1,6 +1,7 @@
 #include "autosync.h"
 #include "legpref.h"
 #include "legmemo.h"
+#include "dados.h"
 #include "faixas.h"
 #include "idioma.h"
 #include "player.h"
@@ -21,6 +22,7 @@
 #include "linguas.h"
 #include "layout.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <math.h>
@@ -45,7 +47,7 @@ static int autoPendente, autoPedidoManual;
 // app (then autosync may swap it for a better one of the same language), and
 // the quick timing card (CH +/-).
 static char syncChave[LEGMEMO_CHAVE];
-static int legEscolhaAuto, dicaSyncMostrada, syncSujo;
+static int legEscolhaAuto, dicaSyncMostrada, syncSujo, embutidaConferida;
 static Uint32 syncMudouEm;
 static int tempoAberto;
 static Uint32 tempoAte;
@@ -108,7 +110,7 @@ int faixas_legenda_embutida_na_tv(void) {
 void faixas_reiniciar(void) {
   if (syncSujo) guardarSync(LEGMEMO_MANUAL);
   autosync_cancelar();
-  syncChave[0]=0;legEscolhaAuto=dicaSyncMostrada=syncSujo=tempoAberto=0;
+  syncChave[0]=0;legEscolhaAuto=syncSujo=tempoAberto=embutidaConferida=0;
   legExterna=-1;legExternaUrl[0]=0;autoPendente=autoPedidoManual=0;aberta=syncFala=0;legAuto=1;legAutoDesde=0;
   subtitle_engine_reset();
 }
@@ -430,6 +432,13 @@ static const char *rotuloLegenda(int i,const char **marca) {
     const VideoFaixa *f=video_legenda(i);
     *marca=subtitle_engine_selected()==i && subtitle_engine_loading()?i18n("Incorporada · carregando"):
       ehAss(f)?i18n("Incorporada · ASS"):i18n("Incorporada");
+    // The TV is drawing this track (the app could not extract it): say so and
+    // why, since then only some subtitle settings reach it.
+    if(subtitle_engine_selected()==i && subtitle_engine_native() && subtitle_engine_motivo()[0]) {
+      static char m[128];
+      snprintf(m,sizeof m,i18n("Incorporada · desenhada pela TV (%s)"),subtitle_engine_motivo());
+      *marca=m;
+    }
     return f?f->rotulo:"";
   }
   const Legenda *l=addons_legenda(i-embedded);*marca=l&&l->provedor[0]?l->provedor:i18n("Legenda");return l?i18n(l->rotulo):"";
@@ -495,6 +504,42 @@ static void aplicar(void) {
 // cada addon com 25 s de teto. Vencido o prazo, decide-se com o que ha.
 #define FX_AUTO_EMB_MS  30000u   // espera pelos idiomas das embutidas
 #define FX_AUTO_FIM_MS  60000u   // desiste de vez: legenda ligada no minuto 5 assusta
+// Language of embedded track i for the automatic pick. Many files leave the
+// tag empty ("und"); the track name often says it ("English", "English SDH").
+static const char *idiomaEmbutida(int i) {
+  static char cod[NV_FAIXA_MAX][16];
+  const VideoFaixa *f = video_legenda(i);
+  if (!f || i < 0 || i >= NV_FAIXA_MAX) return "";
+  if (f->idioma[0] && strcasecmp(f->idioma, "und") && strcmp(f->idioma, "(null)")) return f->idioma;
+  subtitle_language(f->rotulo, NULL, cod[i], sizeof cod[i]);
+  return strcmp(cod[i], "und") ? cod[i] : "";
+}
+
+// EMBEDDED WINS (Roro prefers them): when the app turned on an addon subtitle
+// because the file's languages were not known yet, and an embedded track of
+// the same language shows up later, switch to it once.
+static void preferirEmbutida(void) {
+  const CatItem *ci;
+  const char *pref;
+  if (embutidaConferida || legAuto || !legEscolhaAuto || legExterna < 0 || aberta) return;
+  if (!video_mkv_sondado() || !video_n_legenda()) return;
+  embutidaConferida = 1;
+  ci = cat_item(player_indice());
+  pref = ci && ci->imdb[0] ? legpref_do_titulo(ci->imdb) : NULL;
+  if (!pref) pref = ling_legenda();
+  if (!pref || !*pref || !strcasecmp(pref, "none")) return;
+  for (int i = 0; i < video_n_legenda() && i < NV_FAIXA_MAX; i++) {
+    const char *l = idiomaEmbutida(i);
+    if (l[0] && ling_legenda_visivel(l) && ling_casa(l, pref)) {
+      printf("[legenda] automatica: trocando a de addon pela embutida %d (%s)\n", i, l);
+      fflush(stdout);
+      legEscolhaAuto = 0;
+      escolherLegenda(i);
+      return;
+    }
+  }
+}
+
 static void legendaAutomatica(Uint32 agora) {
   const char *emb[NV_FAIXA_MAX], *add[LEG_MAX];
   const CatItem *ci;
@@ -511,7 +556,7 @@ static void legendaAutomatica(Uint32 agora) {
   if (!video_n_audio() && !video_n_legenda() && passou < 8000u) return;
   nEmb = video_n_legenda();
   if (nEmb > NV_FAIXA_MAX) nEmb = NV_FAIXA_MAX;
-  for (i = 0; i < nEmb; i++) { const VideoFaixa *f = video_legenda(i); emb[i] = f ? f->idioma : ""; }
+  for (i = 0; i < nEmb; i++) emb[i] = idiomaEmbutida(i);
   embFechado = video_mkv_sondado() != 0 || passou >= FX_AUTO_EMB_MS;
   // So confia na lista dos addons quando ela e DESTE titulo: sem imdb o app
   // nao pede legenda nenhuma (app.c), e o que estiver em memoria e do anterior.
@@ -848,9 +893,14 @@ static int iniciarAutosync(int manual) {
   return autosync_iniciar_job(pos, refs, nRefs, alvos, nAlvos) ? 1 : -1;
 }
 
+// The CH +/- hint is shown ONCE on this TV, ever (Roro: seeing it every time
+// is annoying); the file remembers it across launches.
 static void dicaSync(void) {
   if (dicaSyncMostrada || legExterna < 0) return;
   dicaSyncMostrada = 1;
+  { char *ja = dados_ler("legdica.txt");
+    if (ja) { free(ja); return; } }
+  dados_gravar("legdica.txt", "1\n");
   player_toast(i18n("Legenda fora de sincronia? CH + / CH − ajustam na hora."), 6000);
 }
 
@@ -923,6 +973,26 @@ static void fecharTempo(void) {
   if (syncSujo) guardarSync(LEGMEMO_MANUAL);
 }
 
+// SUBTITLE ROW of the card: the previous/next subtitle of the same group as
+// the one on screen (same language, or the embedded tracks), wrapping around.
+static int tempoLinha;   // 0 timing, 1 subtitle
+static void trocarLegendaVizinha(int dir) {
+  int ativa = legendaAtiva(), g, total, o = 0, nova;
+  montarGrupos();
+  g = grupoDaFaixa(ativa);
+  if (ativa < 0 || g <= 0 || g >= nGrupos || (total = grupos[g].total) < 2) {
+    player_toast(i18n("Não há outra legenda neste idioma."), 2500);
+    return;
+  }
+  for (int k = 0; k < total; k++) if (faixaDaOpcao(g, k) == ativa) { o = k; break; }
+  nova = faixaDaOpcao(g, (o + dir + total) % total);
+  if (nova < 0 || nova == ativa) return;
+  // The viewer chose: no automatic swap afterwards, only a timing check.
+  legAuto = 0; legEscolhaAuto = 0;
+  escolherLegenda(nova);
+  lembrarEscolha(nova);
+}
+
 int faixas_tempo_evento(const SDL_Event *ev) {
   SDL_Keycode k;
   int sc, ch;
@@ -931,10 +1001,15 @@ int faixas_tempo_evento(const SDL_Event *ev) {
   ch = sc == NV_SCANCODE_CH_UP ? 1 : sc == NV_SCANCODE_CH_DOWN ? -1
      : k == SDLK_PAGEUP ? 1 : k == SDLK_PAGEDOWN ? -1 : 0;
   if (tempoAberto) {
-    int passo = ch ? ch * 100
-              : k == SDLK_RIGHT ? 100 : k == SDLK_LEFT ? -100
-              : k == SDLK_UP ? 500 : k == SDLK_DOWN ? -500 : 0;
-    if (passo) { mudarAtraso(passo); if (tempoAte) tempoAte = SDL_GetTicks() + FX_TEMPO_MS; return 1; }
+    int lado = k == SDLK_RIGHT ? 1 : k == SDLK_LEFT ? -1 : 0;
+    if (tempoAte) tempoAte = SDL_GetTicks() + FX_TEMPO_MS;
+    if (ch) { mudarAtraso(ch * 100); return 1; }
+    if (k == SDLK_UP || k == SDLK_DOWN) { tempoLinha = k == SDLK_DOWN; return 1; }
+    if (lado) {
+      if (tempoLinha) trocarLegendaVizinha(lado);
+      else mudarAtraso(lado * 100);
+      return 1;
+    }
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || k == SDLK_ESCAPE ||
         k == SDLK_AC_BACK || k == SDLK_BACKSPACE || sc == NV_SCANCODE_BACK) { fecharTempo(); return 1; }
     return 0;
@@ -945,6 +1020,7 @@ int faixas_tempo_evento(const SDL_Event *ev) {
     return 1;
   }
   mudarAtraso(ch * 100);
+  tempoLinha = 0;
   abrirTempo(1);
   return 1;
 }
@@ -957,36 +1033,59 @@ static void atualizarTempo(float dt) {
 
 void faixas_tempo_desenhar(Uint32 agora) {
   const VideoLegendaEstilo *e = player_leg_estilo();
-  float a = tempoAnim;
-  char valor[32], sub[96];
+  float a = tempoAnim, fr, fg, fb;
+  char valor[32], sub[96], nome[200];
   (void)agora;
   if (a < .01f) return;
-  GfxRect c = { (NV_TELA_W - 720) * .5f, 56.0f - 16.0f * (1.0f - a), 720.0f, 196.0f };
-  gfx_cor(c, .22f, .045f, .048f, .056f, .97f * a);
-  gfx_anel(c, .22f, 1, 1, 1, 1, .14f * a);
-  txt_desenhar_alpha(txt_linha(TXT_PG_ROTULO, i18n("Sincronia da legenda"), 170, 170, 175, 255),
-                     c.x + 36, c.y + 26, a);
-  if (!e->atrasoMs) snprintf(valor, sizeof valor, "0.0 s");
-  else if (e->atrasoMs % 100) snprintf(valor, sizeof valor, "%+.2f s", e->atrasoMs / 1000.0);
-  else snprintf(valor, sizeof valor, "%+.1f s", e->atrasoMs / 1000.0);
-  { TxtLinha v = txt_linha(TXT_TITULO2, valor, 255, 255, 255, 255);
-    txt_desenhar_alpha(v, c.x + 36, c.y + 62, a);
+  corFocoFaixa(&fr, &fg, &fb);
+  GfxRect c = { (NV_TELA_W - 760) * .5f, 48.0f - 16.0f * (1.0f - a), 760.0f, 262.0f };
+  gfx_cor(c, .12f, .045f, .048f, .056f, .97f * a);
+  gfx_anel(c, .12f, 1, 1, 1, 1, .14f * a);
+  // Row 0: timing.
+  { GfxRect l = { c.x + 16, c.y + 16, c.w - 32, 112 };
+    if (!tempoLinha) gfx_cor(l, .18f, 1, 1, 1, .07f * a);
+    txt_desenhar_alpha(txt_linha(TXT_PG_ROTULO, i18n("Sincronia da legenda"), 170, 170, 175, 255),
+                       l.x + 20, l.y + 10, a);
+    if (!e->atrasoMs) snprintf(valor, sizeof valor, "0.0 s");
+    else if (e->atrasoMs % 100) snprintf(valor, sizeof valor, "%+.2f s", e->atrasoMs / 1000.0);
+    else snprintf(valor, sizeof valor, "%+.1f s", e->atrasoMs / 1000.0);
+    TxtLinha v = txt_linha(TXT_TITULO2, valor, 255, 255, 255, 255);
+    txt_desenhar_alpha(v, l.x + 20, l.y + 42, a);
     snprintf(sub, sizeof sub, "%s%s",
              i18n(!e->atrasoMs ? "Tempo original" : e->atrasoMs > 0 ? "Legenda mais tarde" : "Legenda mais cedo"),
              player_leg_escala() != 1.0 ? i18n(" · taxa de quadros corrigida") : "");
-    txt_desenhar_alpha(txt_linha(TXT_PG_FIM, sub, 200, 200, 205, 255), c.x + 52 + v.w, c.y + 82, a); }
-  { const char *dicas[4] = { "◀ ▶  0.1 s", "▲ ▼  0.5 s", "CH + / CH −", i18n("OK pronto") };
-    float x = c.x + 36;
-    for (int i = 0; i < 4; i++) {
-      TxtLinha l = txt_linha(TXT_PG_FIM, dicas[i], 150, 150, 155, 255);
-      txt_desenhar_alpha(l, x, c.y + 146, a);
-      x += l.w + 40;
+    txt_desenhar_alpha(txt_linha(TXT_PG_FIM, sub, 200, 200, 205, 255), l.x + 36 + v.w, l.y + 62, a);
+    if (!tempoLinha) {
+      TxtLinha d = txt_linha(TXT_PG_FIM, "◀ ▶  0.1 s", 235, 235, 240, 255);
+      txt_desenhar_alpha(d, l.x + l.w - 20 - d.w, l.y + 62, a);
     } }
+  // Row 1: which subtitle.
+  { GfxRect l = { c.x + 16, c.y + 136, c.w - 32, 76 };
+    const char *marca = NULL, *rot;
+    int ativa = legendaAtiva();
+    if (tempoLinha) gfx_cor(l, .24f, 1, 1, 1, .07f * a);
+    rot = ativa >= 0 ? rotuloLegenda(ativa, &marca) : "";
+    snprintf(nome, sizeof nome, "%s%s%s", rot, marca && *marca ? " · " : "", marca ? marca : "");
+    txt_desenhar_alpha(txt_linha(TXT_PG_ROTULO, i18n("Legenda"), 170, 170, 175, 255), l.x + 20, l.y + 8, a);
+    txt_desenhar_alpha(txt_linha_corta(TXT_BODY, nome, 245, 245, 245, 255, l.w - 200), l.x + 20, l.y + 34, a);
+    if (tempoLinha) {
+      TxtLinha d = txt_linha(TXT_PG_FIM, i18n("◀ ▶  trocar"), 235, 235, 240, 255);
+      txt_desenhar_alpha(d, l.x + l.w - 20 - d.w, l.y + 40, a);
+    } }
+  { const char *dicas[3] = { i18n("▲ ▼ escolher linha"), "CH + / CH −  0.1 s", i18n("OK pronto") };
+    float x = c.x + 36;
+    for (int i = 0; i < 3; i++) {
+      TxtLinha l = txt_linha(TXT_PG_FIM, dicas[i], 140, 140, 145, 255);
+      txt_desenhar_alpha(l, x, c.y + 224, a);
+      x += l.w + 44;
+    } }
+  (void)fr; (void)fg; (void)fb;
 }
 
 void faixas_atualizar(float dt,Uint32 agora) {
   anim=anim_mola(anim,aberta?1.0f:0.0f,dt,NV_MOLA_TELA);
   legendaAutomatica(agora);
+  preferirEmbutida();
   autoSincronizar();
   atualizarTempo(dt);
   subtitle_engine_tick(player_posicao_legenda_seg(), player_leg_estilo()->atrasoMs);

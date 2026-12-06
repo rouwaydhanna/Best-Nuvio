@@ -69,6 +69,9 @@ static void cleanText(const char *s,char *out,size_t cap,int ass){
     if(ass&&*s=='{'){const char *e=strchr(s,'}');if(e){const char *p=s;while((p=strstr(p,"\\p"))&&p<e){if(isdigit((unsigned char)p[2]))drawing=atoi(p+2);p+=2;}s=e;continue;}}
     if(ass&&*s=='\\'&&(s[1]=='N'||s[1]=='n'||s[1]=='h')){out[n++]=s[1]=='h'?' ':'\n';s++;continue;}
     if(drawing)continue;
+    /* SRT files often carry ASS override blocks such as {\an8}: they are
+     * markup, never text (the position is read in parseSrt). */
+    if(!ass&&*s=='{'&&s[1]=='\\'){const char *e=strchr(s,'}');if(e){s=e;continue;}}
     if(!ass&&*s=='<'){const char *e=strchr(s,'>');if(e){if(!strncasecmp(s,"<br",3))out[n++]='\n';s=e;continue;}}
     if(!ass&&*s=='&'){static const struct {const char *from,*to;} entities[]={{"&amp;","&"},{"&lt;","<"},{"&gt;",">"},{"&quot;","\""},{"&apos;","'"},{"&#39;","'"},{"&nbsp;"," "}};int found=0;
       for(unsigned i=0;i<sizeof entities/sizeof *entities;i++){size_t m=strlen(entities[i].from);if(!strncmp(s,entities[i].from,m)){out[n++]=*entities[i].to;s+=m-1;found=1;break;}}if(found)continue;}
@@ -83,7 +86,7 @@ static int parseSrt(char *body,LegendaCue **v){
     if(!*t){if(inCue&&!append(v,&n,&cap,&c))break;inCue=0;skip=0;continue;}
     if(!strncmp(t,"NOTE",4)||!strcmp(t,"STYLE")||!strcmp(t,"REGION")){skip=1;continue;}if(skip)continue;
     char *arrow=strstr(t,"-->");if(arrow){if(inCue&&!append(v,&n,&cap,&c))break;initCue(&c,order++);*arrow=0;c.inicio=timestamp(t);c.fim=timestamp(arrow+3);inCue=1;continue;}
-    if(inCue){char text[768];cleanText(t,text,sizeof text,0);size_t used=strlen(c.texto);if(used&&used+1<sizeof c.texto)c.texto[used++]='\n';snprintf(c.texto+used,sizeof c.texto-used,"%s",text);}
+    if(inCue){char text[768];{const char *an=strstr(t,"{\\an");if(an&&an[4]>='1'&&an[4]<='9')c.an=(short)(an[4]-'0');}cleanText(t,text,sizeof text,0);size_t used=strlen(c.texto);if(used&&used+1<sizeof c.texto)c.texto[used++]='\n';snprintf(c.texto+used,sizeof c.texto-used,"%s",text);}
   }if(inCue)append(v,&n,&cap,&c);return n;
 }
 typedef struct { char name[80]; short alignment,bold,italic; int color; } AssStyle;
