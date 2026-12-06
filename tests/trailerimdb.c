@@ -7,6 +7,7 @@
 #include <unistd.h>
 char *dados_caminho(char *dst, unsigned tam, const char *nome) { (void)dst; (void)tam; (void)nome; return NULL; }
 void dados_marcar_sujo(int leve) { (void)leve; }
+void trailer_cache_limpar_uma_vez(void) {}
 const char *dados_dir(void) { return NULL; }
 int qualidade = 0;
 int ajustes_trailer_qualidade(void) { return qualidade; }

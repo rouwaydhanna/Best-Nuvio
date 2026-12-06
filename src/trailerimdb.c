@@ -1,4 +1,5 @@
 #include "trailerimdb.h"
+#include "trailerapple.h"
 #include "rede.h"
 #include "js.h"
 #include "dados.h"
@@ -32,6 +33,7 @@ static Entrada tab[TR_MAX];
 static int nTab, prox;
 static SDL_mutex *mtx;
 
+static time_t esfriarAte;   // no new lookup before this (see buscar)
 static void trancar(void)   { if (!mtx) mtx = SDL_CreateMutex(); SDL_LockMutex(mtx); }
 static void destrancar(void){ SDL_UnlockMutex(mtx); }
 
@@ -167,6 +169,13 @@ static void *buscar(void *arg) {
 #else
   corpo = rede_baixar_com(consulta, 15, cabs);
 #endif
+  // A GraphQL refusal is a 200 with "errors" and no title: that is "no answer",
+  // never "this title has no trailer" (that one was kept for a day, and after
+  // a burst of poster trailers every title said "no trailer").
+  if (corpo && (strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
+    printf("[trailer] imdb %s: resposta recusada (%.80s)\n", imdb, corpo);
+    free(corpo); corpo = NULL;
+  }
   memset(&lida, 0, sizeof lida);
   snprintf(lida.nome, sizeof lida.nome, "Trailer");
   { int alt = corpo ? escolher(corpo, &lida) : 0;
@@ -184,6 +193,7 @@ static void *buscar(void *arg) {
   // valid for a day. With a trailer: valid until the signature expires.
   e->expira = !corpo ? 0 : e->n ? expiraDe(e->url[0]) : (long)time(NULL) + 86400;
   if (corpo) gravarDisco(e);
+  else esfriarAte = time(NULL) + 60;
   destrancar();
   free(corpo);
   return NULL;
@@ -194,10 +204,13 @@ void trailerimdb_pedir(const char *imdb) {
   pthread_t f;
   char *arg;
   if (!imdb || strncmp(imdb, "tt", 2)) return;
+  trailer_cache_limpar_uma_vez();
   trancar();
   e = reservar(imdb);
   if (!e->respondeu && !e->emVoo && lerDisco(e)) e->respondeu = 1;
   if (e->emVoo || valido(e)) { destrancar(); return; }
+  // Cooling down after a lookup got no answer (see trailerapple.c).
+  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->n = 0; destrancar(); return; }
   e->emVoo = 1; e->respondeu = 0;
   destrancar();
   arg = strdup(imdb);
@@ -207,6 +220,9 @@ void trailerimdb_pedir(const char *imdb) {
 }
 
 const char *trailerimdb_url(const char *imdb, const char **nome) {
+  // A copy, for the same reason as trailerapple_url. Main thread only.
+  static char copia[2][1024], copiaNome[2][64];
+  static int vez;
   Entrada *e;
   const char *r = NULL;
   if (!imdb || !imdb[0]) return NULL;
@@ -217,8 +233,11 @@ const char *trailerimdb_url(const char *imdb, const char **nome) {
     // none below the ceiling, the smallest there is.
     int teto = ajustes_trailer_qualidade(), i, k = e->n - 1;
     for (i = 0; i < e->n; i++) if (!teto || e->alt[i] <= teto) { k = i; break; }
-    r = e->url[k];
-    if (nome) *nome = e->nome;
+    vez ^= 1;
+    snprintf(copia[vez], sizeof copia[vez], "%s", e->url[k]);
+    snprintf(copiaNome[vez], sizeof copiaNome[vez], "%s", e->nome);
+    r = copia[vez];
+    if (nome) *nome = copiaNome[vez];
   }
   destrancar();
   return r;

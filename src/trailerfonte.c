@@ -95,3 +95,11 @@ int trailerfonte_tizen(void) {
   return 0;
 #endif
 }
+
+int trailerfonte_imdb_mudo(void) {
+#ifdef __EMSCRIPTEN__
+  return 1;   // Samsung: the <video> element's `muted` holds
+#else
+  return 0;
+#endif
+}

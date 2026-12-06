@@ -11,6 +11,7 @@
 #include <ctype.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 #define TA_MAX 32
 typedef struct {
@@ -29,6 +30,7 @@ static SDL_mutex *mtx;
 #define UTS_QUERY "caller=web&sf=143441&v=76&pfm=appletv&locale=en-US&l=en&utsk=6e3013c6d6fae3c2::::::235656c069bb0efb"
 static const char *const CABS[] = { "Accept: application/json", "Origin: https://tv.apple.com", NULL };
 
+static time_t esfriarAte;   // no new lookup before this (see buscar)
 static void trancar(void)   { if (!mtx) mtx = SDL_CreateMutex(); SDL_LockMutex(mtx); }
 static void destrancar(void){ SDL_UnlockMutex(mtx); }
 
@@ -62,6 +64,12 @@ static int lerDisco(Entrada *e) {
   if (!fgets(linha, sizeof linha, f)) { fclose(f); return 0; }
   e->expira = atol(linha);
   e->url[0] = 0;
+  // The playable playlist is rebuilt from the master on disk on first use.
+  // Without this the entry kept tocaQual 0 from the memset, which IS the
+  // default ceiling ("Máxima" = 0): trailerapple_url never rebuilt it and every
+  // Apple trailer remembered from an earlier session never played — the
+  // "trailers stop after reopening the app" (Roro, 06/12/2026).
+  e->toca[0] = 0; e->tocaQual = -1;
   if (fgets(linha, sizeof linha, f)) { linha[strcspn(linha, "\r\n")] = 0; if (strcmp(linha, "-")) snprintf(e->url, sizeof e->url, "%s", linha); }
 #ifdef __EMSCRIPTEN__
   e->toca[0] = 0;
@@ -164,10 +172,58 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
   }
   fputs(melhorInf, g);
   fprintf(g, "%s\n", melhorUri);
-  fclose(g); fclose(f);
+  fclose(g);
+  // THE SILENT TWIN, "-mudo.m3u8": the same variant with no audio group, so the
+  // pipeline has no audio to play at all. Every trailer opens muted, and on
+  // Roro's C4 (webOS 24) neither setVolume nor audioOutput:false silenced it
+  // (06/12/2026). Apple ships the audio as a separate rendition, which is what
+  // makes this possible; trailer.c swaps to "-play" when the sound is turned on.
+  { char cs[600], inf[2048];
+    char *a;
+    caminhoMaster(imdb, cs, sizeof cs, "-mudo.m3u8");
+    snprintf(inf, sizeof inf, "%s", melhorInf);
+    // Drops the AUDIO="..." attribute (and the comma before it).
+    if ((a = strstr(inf, ",AUDIO=")) != NULL || (a = strstr(inf, "AUDIO=")) != NULL) {
+      char *fimA = a + (a[0] == ',' ? 7 : 6);
+      if (*fimA == '"') { fimA = strchr(fimA + 1, '"'); fimA = fimA ? fimA + 1 : a + strlen(a); }
+      else while (*fimA && *fimA != ',' && *fimA != '\r' && *fimA != '\n') fimA++;
+      if (a[0] != ',' && *fimA == ',') fimA++;
+      memmove(a, fimA, strlen(fimA) + 1);
+    }
+    // CODECS keeps only the video codec: a declared audio codec with no audio
+    // rendition made some HLS engines wait for audio that never comes.
+    { char cod[128];
+      if (atributo(inf, "CODECS", cod, sizeof cod)) {
+        char so[128] = "", *t, *salvo = NULL;
+        for (t = strtok_r(cod, ",", &salvo); t; t = strtok_r(NULL, ",", &salvo))
+          if (!strncmp(t, "avc1", 4) || !strncmp(t, "hvc1", 4) || !strncmp(t, "hev1", 4) ||
+              !strncmp(t, "dvh", 3)) { snprintf(so, sizeof so, "%s", t); break; }
+        if (so[0]) {
+          char *c0 = strstr(inf, "CODECS=\"");
+          char *c1 = c0 ? strchr(c0 + 8, '"') : NULL;
+          if (c0 && c1) {
+            char novo[2048];
+            snprintf(novo, sizeof novo, "%.*sCODECS=\"%s\"%s", (int)(c0 - inf), inf, so, c1 + 1);
+            snprintf(inf, sizeof inf, "%s", novo);
+          }
+        }
+      } }
+    if (cs[0] && (g = fopen(cs, "w")) != NULL) {
+      fprintf(g, "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+      fputs(inf, g);
+      if (inf[0] && inf[strlen(inf) - 1] != '\n') fputc('\n', g);
+      fprintf(g, "%s\n", melhorUri);
+      fclose(g);
+    }
+  }
+  fclose(f);
   printf("[trailer] apple %s: variante %dpx %s (teto %d)\n", imdb, melhorW, melhorAvc ? "avc1" : "hvc1", teto);
   fflush(stdout);
-  snprintf(saida, tam, "file://%s", cr);
+  // The silent one is what plays by default (see above).
+  { char cs[600]; struct stat st;
+    caminhoMaster(imdb, cs, sizeof cs, "-mudo.m3u8");
+    if (cs[0] && stat(cs, &st) == 0) snprintf(saida, tam, "file://%s", cs);
+    else snprintf(saida, tam, "file://%s", cr); }
   return 1;
 }
 
@@ -402,6 +458,10 @@ static int buscarId(const char *titulo, int ano, int serie, char *id, unsigned t
   snprintf(url, sizeof url, UTS_HOST "/search?" UTS_QUERY "&searchTerm=%s", enc);
   corpo = rede_baixar_com(url, 12, CABS);
   if (!corpo) return -1;
+  // A refusal can come back as a 200 with no results (throttling). Only a
+  // body that has the search's own shape may count as "no trailer": anything
+  // else is "no answer", which is not remembered.
+  if (!strstr(corpo, "\"shelves\"")) { free(corpo); return -1; }
   r = escolherNaBusca(corpo, titulo, ano, serie, id, tam, arte, tamArte);
   free(corpo);
   return r;
@@ -462,6 +522,7 @@ static int hlsDe(const char *id, int serie, char *url, unsigned tam) {
   snprintf(u, sizeof u, UTS_HOST "/%s/%s?" UTS_QUERY, serie ? "shows" : "movies", id);
   corpo = rede_baixar_com(u, 12, CABS);
   if (!corpo) return -1;
+  if (!strstr(corpo, "\"data\"")) { free(corpo); return -1; }
   fim = corpo + strlen(corpo);
   data = strstr(corpo, "\"data\"");
   content = data ? strstr(data, "\"content\"") : NULL;
@@ -516,7 +577,9 @@ static void *buscar(void *arg) {
     char cm[600];
     char *m = rede_baixar_com(url, 12, CABS);
     caminhoMaster(p->imdb, cm, sizeof cm, ".m3u8");
-    if (m && cm[0]) { FILE *g = fopen(cm, "w"); if (g) { fputs(m, g); fclose(g); } }
+    if (m && cm[0] && strstr(m, "#EXT-X-STREAM-INF")) {
+      FILE *g = fopen(cm, "w"); if (g) { fputs(m, g); fclose(g); }
+    } else semResposta = 1;   // no master on disk = nothing to play; ask again later
     free(m);
   }
 #endif
@@ -535,14 +598,51 @@ static void *buscar(void *arg) {
   // TA_MAX of heap on the TV.
   if (url[0]) { snprintf(e->toca, sizeof e->toca, "%s", midia); e->tocaQual = ajustes_trailer_qualidade(); }
 #endif
-  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 3600 : 12 * 3600);
+  // Found: a week (Apple's HLS address does not change for a title; the lookup
+  // is three requests, and doing them hourly for every poster is what got the
+  // app throttled). Not found: three days. No answer: not kept, and new
+  // lookups wait a minute (esfriarAte) instead of hammering a refusing server.
+  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : 3 * 86400);
   if (!semResposta) gravarDisco(e);
+  else esfriarAte = time(NULL) + 60;
   destrancar();
   free(p);
   return NULL;
 }
 
+// ONE-TIME CLEANUP (1.5.44): earlier builds remembered a refused lookup as "no
+// trailer" for 12 h (Apple) or a day (IMDb). After a burst of poster trailers
+// that left whole sessions without trailers ("trailer not found" on every
+// title). The trailer folder is only a cache, so it is emptied once.
+void trailer_cache_limpar_uma_vez(void) {
+  static int feito;
+  char pasta[512], marca[600];
+  struct stat st;
+  if (feito) return;
+  feito = 1;
+  if (!dados_caminho(pasta, sizeof pasta, "trailer")) return;
+  snprintf(marca, sizeof marca, "%s/.limpo-v2", pasta);
+  if (stat(marca, &st) == 0) return;
+  { DIR *d = opendir(pasta);
+    int n = 0;
+    if (d) {
+      struct dirent *de;
+      while ((de = readdir(d)) != NULL) {
+        char c[1100];
+        if (de->d_name[0] == '.') continue;
+        snprintf(c, sizeof c, "%s/%s", pasta, de->d_name);
+        if (remove(c) == 0) n++;
+      }
+      closedir(d);
+    }
+    printf("[trailer] cache antigo limpo: %d arquivo(s)\n", n);
+    fflush(stdout); }
+  mkdir(pasta, 0755);
+  { FILE *f = fopen(marca, "w"); if (f) { fputs("2\n", f); fclose(f); } }
+}
+
 void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, int serie) {
+  trailer_cache_limpar_uma_vez();
   Entrada *e;
   Pedido *p;
   pthread_t f;
@@ -566,6 +666,10 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
 #endif
   }
   if (e->emVoo || valido(e)) { destrancar(); return; }
+  // COOLING DOWN after a lookup got no answer: say "no trailer for now" without
+  // asking (not saved, expira 0), so the screen moves on and the next request
+  // for this title after the pause asks again.
+  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->url[0] = 0; destrancar(); return; }
   e->emVoo = 1; e->respondeu = 0;
   destrancar();
   p = calloc(1, sizeof *p);
@@ -579,6 +683,10 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
 }
 
 const char *trailerapple_url(const char *imdb) {
+  // A COPY, not a pointer into the table: a lookup thread can recycle the slot
+  // (reservar) between this return and the caller's use. Main thread only.
+  static char copia[2][600];
+  static int vez;
   Entrada *e;
   const char *r = NULL;
   if (!imdb || !imdb[0]) return NULL;
@@ -597,6 +705,7 @@ const char *trailerapple_url(const char *imdb) {
     r = e->toca[0] ? e->toca : NULL;
 #endif
   }
+  if (r) { vez ^= 1; snprintf(copia[vez], sizeof copia[vez], "%s", r); r = copia[vez]; }
   destrancar();
   return r;
 }

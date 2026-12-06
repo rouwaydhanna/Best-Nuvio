@@ -237,6 +237,9 @@ static int    trailerCopyOculta = 0;   // the intent; trailerCopy is the spring
 // follows the same order as the background, and trailer.c forces mute on that
 // target.
 static int trailerSemFonteLogado = 0;
+// 1 while asking for the MUTED background trailer: IMDb is left out where it
+// cannot be muted (trailerfonte_imdb_mudo).
+static int fonteMuda = 0;
 static const char *trailerFonte(int k, int *qual) {
   const CatItem *ci = cat_item(idx);
   TrailerCandidatos c;
@@ -250,7 +253,7 @@ static const char *trailerFonte(int k, int *qual) {
     c.appleRespondeu = trailerapple_respondeu(ci->imdb);
     // IMDb also on Samsung when the build has a way to ask (#136):
     // MP4 straight in the app's <video>, before the YouTube iframe.
-    if (!tz || trailerfonte_imdb_tizen()) {
+    if ((!tz || trailerfonte_imdb_tizen()) && (!fonteMuda || trailerfonte_imdb_mudo())) {
       c.imdb = trailerimdb_url(ci->imdb, NULL);
       c.imdbRespondeu = trailerimdb_respondeu(ci->imdb);
     } else c.imdbRespondeu = 1;
@@ -264,7 +267,7 @@ static const char *trailerFonte(int k, int *qual) {
   c.youtubeRespondeu = !extras_carregando();
   d = trailerfonte_escolher(aj, tz, &c, &u, &q);
   if (d == TRF_ABRE) { if (qual) *qual = q; return u; }
-  if (d == TRF_NENHUMA && !trailerSemFonteLogado) {
+  if (d == TRF_NENHUMA && !trailerSemFonteLogado && !fonteMuda) {
     trailerSemFonteLogado = 1;
     printf("[trailer] detalhe: sem trailer (ajuste %d, apple %s, imdb %s, youtube %s)\n", aj,
            c.apple ? "tem" : c.appleRespondeu ? "sem" : "?",
@@ -2265,7 +2268,8 @@ void detail_atualizar(float dt, Uint32 agora) {
         agora - trailerDesde >= NV_TRAILER_ESPERA_MS &&
         ajustes_trailer_auto()) {
       int qual = 0;
-      const char *u = trailerFonte(0, &qual);
+      const char *u;
+      fonteMuda = 1; u = trailerFonte(0, &qual); fonteMuda = 0;
       if (u) {
         GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         trailerTentado = 1;

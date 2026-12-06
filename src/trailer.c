@@ -206,6 +206,24 @@ static int quadroInteiroEnviado;
 // same reason as the crop, the pipeline settles in steps and a muted trailer
 // was still heard (Roro, 06/12/2026, the expanded-poster trailer).
 static int volumeReafirmado;
+// Position to seek to once the twin playlist (see gemea) has loaded.
+static double seekPendente;
+
+// SOUND BY PLAYLIST, NOT BY VOLUME. Apple trailers on the LG come as two local
+// playlists of the same variant (trailerapple.c): "-mudo.m3u8" without the
+// audio rendition and "-play.m3u8" with it. Muted plays the silent one, so
+// nothing can leak, whatever the TV does with setVolume (Roro's C4 ignored it,
+// 06/12/2026). Writes in `dst` the twin that matches `som` and returns 1 when
+// it differs from `fonte`; IMDb MP4s have no twin and stay on the volume.
+static int gemea(const char *fonte, int som, char *dst, size_t n) {
+  const char *de = som ? "-mudo.m3u8" : "-play.m3u8";
+  const char *para = som ? "-play.m3u8" : "-mudo.m3u8";
+  const char *p = fonte ? strstr(fonte, de) : NULL;
+  if (!p || strncmp(fonte, "file://", 7)) return 0;
+  snprintf(dst, n, "%.*s%s%s", (int)(p - fonte), fonte, para, p + strlen(de));
+  { FILE *f = fopen(dst + 7, "r"); if (!f) return 0; fclose(f); }
+  return 1;
+}
 int trailer_suportado(void) {
 #ifdef __APPLE__
   return 0;
@@ -228,6 +246,7 @@ static void nativoAplicar(void) {
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
+  if (seekPendente > 0.5 && video_pronto()) { video_buscar(seekPendente); seekPendente = 0; }
   if (tocandoDesde && volumeReafirmado < 3) {
     static const Uint32 em[3] = { 400, 2000, 5000 };
     if (SDL_GetTicks() - tocandoDesde >= em[volumeReafirmado]) {
@@ -287,6 +306,10 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   // in whoever calls: a forgotten `som` 1 in a new caller would unmute the
   // YouTube embed (mute=0) and go back to promising sound where Apple has none.
   if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;
+#ifndef __EMSCRIPTEN__
+  { static char efetiva[1024];
+    if (gemea(fonte, som, efetiva, sizeof efetiva)) fonte = efetiva; }
+#endif
   nova = strcmp(fonteAtual, fonte) != 0;
 #ifdef __EMSCRIPTEN__
   // THE SESSION STATE at each attempt (owner: "played a trailer and then none
@@ -306,7 +329,7 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   if (nova) {
     if (!video_tocar(fonte)) return;
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
-    tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
+    tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; seekPendente = 0;
   } else if (comSom != som) volumePendente = 1;
   video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
@@ -356,6 +379,19 @@ void trailer_definir_som(int som) {
   printf("[trailer] som %s\n", som ? "ligado" : "desligado");
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
+  { char outra[1024];
+    if (gemea(fonteAtual, som, outra, sizeof outra)) {
+      // Same variant, other playlist: reload and come back to the same second.
+      double pos = video_pos();
+      if (video_tocar(outra)) {
+        snprintf(fonteAtual, sizeof fonteAtual, "%s", outra);
+        recortePendente = 1; pausado = 0; reaplicarAte = 0;
+        tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
+        seekPendente = pos;
+        video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
+      }
+    }
+  }
   volumePendente = 1;
   nativoAplicar();
 #endif

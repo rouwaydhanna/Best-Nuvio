@@ -281,8 +281,12 @@ check('hero e detalhe escolhem pela regra do ajuste "Fonte do trailer"',
 // sound, and trailer_abrir zeroes the sound before reaching the element.
 check('detalhe nao tem mais "com som -> YouTube primeiro"',
   !/if \(som && k < extras_n_trailers\(\)/.test(detail) && !/trailerFonte\(foco\.coluna, 1\)/.test(detail));
-check('tela cheia pede o som da plataforma, nao 1 cravado',
-  /trailer_abrir\(u, tela, trailerfonte_com_som\(trailerfonte_tizen\(\)\), 1\);/.test(detail));
+// Since 1.5.36 (Roro, 05/12/2026) full screen also OPENS MUTED; UP turns the
+// sound on where the platform has it (trailer_definir_som checks
+// trailerfonte_com_som), never a hard-wired 1.
+check('tela cheia abre muda, nunca com 1 cravado',
+  /trailer_abrir\(u, tela, 0, 1\);/.test(detail) && !/trailer_abrir\(u, tela, 1, 1\)/.test(detail) &&
+  /if \(!aberto \|\| !trailerfonte_com_som\(trailerfonte_tizen\(\)\)\) return;/.test(trailer));
 {
   const i = trailer.indexOf('void trailer_abrir(const char *fonte');
   const trava = trailer.indexOf('if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;', i);
@@ -344,7 +348,7 @@ check('C passa NV_REC_URL ao elemento', /trailer_js_abrir\(fonte, r\.x, r\.y, r\
 check('hero da Samsung nao abre YouTube (iframe = long task de ~1 s)',
   /#ifdef __EMSCRIPTEN__[\s\S]{0,900}c\.youtube = NULL;\s*c\.youtubeRespondeu = 1;/.test(home));
 check('hero e detalhe pedem o IMDb na Samsung quando ha servico',
-  /if \(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(home) &&
+  /if \(\(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) && trailerfonte_imdb_mudo\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(home) &&
   /if \(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(detail));
 {
   const i = extras.indexOf('void extras_trailer_abrir(int i)');

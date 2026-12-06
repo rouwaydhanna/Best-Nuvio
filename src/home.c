@@ -3285,6 +3285,13 @@ static char    cartazImdb[64];
 static Uint32  cartazDesde, cartazPreparandoAte, cartazRectEm;
 static int     cartazTentado, cartazAppleFalhou, cartazAbriu;
 static GfxRect cartazRect, cartazRectAberto;
+// Since when the card's rectangle has stayed put (within 2 px). The trailer
+// only opens on a card that has settled AND sits fully on screen: chasing a
+// sliding card sent the video plane a new window every frame, and after many
+// posters the app crashed (Roro, 06/12/2026). A plane rectangle past the
+// screen edge is also something this TV does not accept (video.c).
+static Uint32  cartazParadoDesde;
+static GfxRect cartazRectVisto;
 static float   cartazFade;
 
 static int cartazDono(void) { return cartazAbriu && trailer_aberto() && !trailer_cheia(); }
@@ -3304,7 +3311,14 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
   int pronto = topo && !focoHero && ajustes_trailer_cartaz() &&
                expFileira == foco.fileira && expColuna == foco.coluna &&
                podeExpandir(foco.fileira) && expAbre >= 0.98f &&
-               cartazRectEm && agora - cartazRectEm < 250u;
+               cartazRectEm && agora - cartazRectEm < 250u &&
+               cartazRect.x >= 0.0f && cartazRect.y >= 0.0f &&
+               cartazRect.x + cartazRect.w <= NV_TELA_W && cartazRect.y + cartazRect.h <= NV_TELA_H;
+  if (fabsf(cartazRect.x - cartazRectVisto.x) > 2.0f || fabsf(cartazRect.y - cartazRectVisto.y) > 2.0f ||
+      fabsf(cartazRect.w - cartazRectVisto.w) > 2.0f || fabsf(cartazRect.h - cartazRectVisto.h) > 2.0f) {
+    cartazRectVisto = cartazRect;
+    cartazParadoDesde = agora;
+  }
   if (pronto) {
     ci = cat_item_exato(fileiraItemIndice(&fileiras[expFileira], expColuna));
     if (!ci || strncmp(ci->imdb, "tt", 2)) pronto = 0;
@@ -3323,7 +3337,7 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     snprintf(cartazImdb, sizeof cartazImdb, "%s", ci->imdb);
     cartazDesde = agora; cartazTentado = cartazAppleFalhou = 0; cartazFade = 0.0f;
     trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0);
-    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) trailerimdb_pedir(ci->imdb);
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir(ci->imdb);
   }
   // Someone else (the hero, the title page) took the video plane.
   if (cartazAbriu && !trailer_aberto()) {
@@ -3339,15 +3353,17 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
       cartazFechar(3, agora);   /* 3: no playing in time */
       if (cartazTentado == 1 && !cartazAppleFalhou) { cartazAppleFalhou = 1; cartazTentado = 0; }
     }
-    // The row slides while the focus settles: keep the video on the card.
+    // The card moved after the video opened (row scrolled): close rather
+    // than chase it frame by frame; it reopens once the card settles again.
     if (cartazDono() &&
-        (fabsf(cartazRect.x - cartazRectAberto.x) > 1.0f || fabsf(cartazRect.y - cartazRectAberto.y) > 1.0f ||
-         fabsf(cartazRect.w - cartazRectAberto.w) > 1.0f || fabsf(cartazRect.h - cartazRectAberto.h) > 1.0f)) {
-      cartazRectAberto = cartazRect;
-      trailer_rect(cartazRect);
+        (fabsf(cartazRect.x - cartazRectAberto.x) > 6.0f || fabsf(cartazRect.y - cartazRectAberto.y) > 6.0f ||
+         fabsf(cartazRect.w - cartazRectAberto.w) > 6.0f || fabsf(cartazRect.h - cartazRectAberto.h) > 6.0f)) {
+      cartazFechar(4, agora);   /* 4: the card moved */
+      cartazTentado = 0;
     }
   }
-  if (!trailer_aberto() && !cartazTentado && agora - cartazDesde >= NV_TRAILER_CARTAZ_ESPERA_MS) {
+  if (!trailer_aberto() && !cartazTentado && agora - cartazDesde >= NV_TRAILER_CARTAZ_ESPERA_MS &&
+      cartazParadoDesde && agora - cartazParadoDesde >= 300u) {
     TrailerCandidatos c;
     TrailerDecisao d;
     const char *u = NULL;
@@ -3356,7 +3372,7 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     c.apple = trailerapple_url(ci->imdb);
     c.appleRespondeu = trailerapple_respondeu(ci->imdb) || venceu;
     c.appleFalhou = cartazAppleFalhou;
-    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) {
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) {
       c.imdb = trailerimdb_url(ci->imdb, NULL);
       c.imdbRespondeu = trailerimdb_respondeu(ci->imdb) || venceu;
     } else c.imdbRespondeu = 1;
@@ -3433,7 +3449,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
 #endif
     // O IMDb exige Referer, que navegador nenhum deixa por (e o CORS dele so
     // aceita imdb.com): na Samsung so pelo servico de recomendacoes (#136).
-    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) trailerimdb_pedir(ci->imdb);
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir(ci->imdb);
   } else {
     decorrido = agora - heroTrailerDesde;
 #ifdef __EMSCRIPTEN__
@@ -3507,7 +3523,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
     c.apple = trailerapple_url(ci->imdb);
     c.appleRespondeu = trailerapple_respondeu(ci->imdb) || venceu;
     c.appleFalhou = heroTrailerAppleFalhou;
-    if (!trailerfonte_tizen() || trailerfonte_imdb_tizen()) {
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) {
       c.imdb = trailerimdb_url(ci->imdb, NULL);
       c.imdbRespondeu = trailerimdb_respondeu(ci->imdb) || venceu;
     } else c.imdbRespondeu = 1;

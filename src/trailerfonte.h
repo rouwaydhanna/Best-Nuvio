@@ -65,6 +65,12 @@ int  trailerfonte_com_som(int tizen);
 // through which the request that requires a Referer passes (#136). The set
 // function is for the tests.
 int  trailerfonte_imdb_tizen(void);
+// 1 where a MUTED trailer may come from IMDb. Not on the LG: the IMDb MP4 has
+// its audio muxed in, and the TV ignored every way of muting it (Roro's C4,
+// 06/12/2026), while Apple has a silent playlist (trailer.c, gemea). So muted
+// trailers (hero, poster, title page background) are Apple-only there; IMDb
+// stays for the full-screen trailer the person asks for.
+int  trailerfonte_imdb_mudo(void);
 void trailerfonte_definir_imdb_tizen(int sim);
 
 // Shortcuts with the stored setting and this build's platform.

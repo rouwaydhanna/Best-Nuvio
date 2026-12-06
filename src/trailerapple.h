@@ -38,4 +38,8 @@ int         trailerapple_respondeu(const char *imdb);
 int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
                       char *modelo, size_t n);
 
+// Empties the trailer cache folder once per install (old refused lookups were
+// kept as "no trailer"). Called by both lookups before they read the disk.
+void trailer_cache_limpar_uma_vez(void);
+
 #endif
