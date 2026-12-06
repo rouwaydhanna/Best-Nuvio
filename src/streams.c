@@ -1,6 +1,7 @@
 #include "streams.h"
 #include "idioma.h"
 #include "badges.h"
+#include "fonteselos.h"
 #include <pthread.h>
 #include "rede.h"
 #include "gfx.h"
@@ -1145,7 +1146,7 @@ void stream_folha_desenhar(Uint32 agora) {
     float y=FOLHA_TOPO+row*FOLHA_LINHA-rolagem;
     if(y+FOLHA_LINHA<FOLHA_TOPO || y>NV_TELA_H-32) continue;
     int i=filtrado(row),sel=grupo==3 && foco==row;
-    int corTitulo,corProv,corDesc,corMeta;
+    int corTitulo,corProv,corDesc;
     const Stream *s=&lista[i];
     // Cartao cheio e silencioso; o foco solido usa tinta calculada no accent.
     GfxRect r={x+40,y,FOLHA_W-80,FOLHA_LINHA-14};
@@ -1160,8 +1161,8 @@ void stream_folha_desenhar(Uint32 agora) {
     // O proprio material colorido identifica o foco; nao sobrepor outro ponto.
     { int tinta=ajustes_tinta_foco(), tinta2=ajustes_tinta_foco2();
       int c1=sel?tinta:240, c2=sel?tinta2:175;
-      int c3=sel?tinta2:194, c4=sel?tinta2:224;
-      corTitulo=c1; corProv=c2; corDesc=c3; corMeta=c4; }
+      int c3=sel?tinta2:194;
+      corTitulo=c1; corProv=c2; corDesc=c3; }
     float lx=x+62,w=FOLHA_W-124;
     char nome[sizeof s->rotulo],descricao[sizeof s->descricao];
     const char *addon = nomeAddonFonte(s);
@@ -1169,6 +1170,8 @@ void stream_folha_desenhar(Uint32 agora) {
     if (s->titulo[0] && (!strcmp(s->rotulo, s->provedor) || !strcmp(s->rotulo, addon)))
       subtitulo = s->titulo;
     snprintf(nome,sizeof nome,"%s",s->rotulo);snprintf(descricao,sizeof descricao,"%s",s->descricao);
+    // Seeders and size are badges now: drop their emoji fragments from the text.
+    fonte_limpar_descricao(descricao);
     if (!strcmp(descricao, subtitulo) || !strcmp(descricao, nome)) descricao[0] = 0;
     // SDL_ttf nao interpreta controles; txt_bloco interpreta \n como quebra.
     for(char *p=nome;*p;p++)if((unsigned char)*p<32)*p=' ';
@@ -1231,37 +1234,40 @@ void stream_folha_desenhar(Uint32 agora) {
       desenharAudioBars(lx + w - FOLHA_AUDIO_W, y + 40.0f, anim, sel, agora);
     // Duas linhas mantêm container e badges dentro do cartão na TV.
     txt_bloco(TXT_COND_PG_FIM,descricao,corDesc,C8(corDesc+3),C8(corDesc+8),lx,y+86,w,22,anim,2);
-    float metaY = y+154.0f;
-    char meta[192],qual[24]="";
+    // COLORED BADGES (Roro, 1.5.43: "all white text, a bit bland"). Two rows
+    // of filled pills, colored by family (fonteselos.h): the first says what
+    // the PICTURE is (container, resolution, DV/HDR, source, codec) with size
+    // and seeders anchored on the right; the second says what the SOUND is and
+    // which service the release came from. Filled pills read on the dark row
+    // and on the light focused row alike, so nothing flips to dark ink here.
+    float metaY = y+146.0f;
     float mx = lx;
     const char *cont = containerDa(s);
-    int ehMp4 = !strcmp(cont, "MP4");
-    if(s->altura) snprintf(qual,sizeof qual," · %dp",s->altura);
-    // MP4 EM DESTAQUE: pilula cheia na cor de acento no lugar da sigla solta,
-    // porque na LG e o container que vale escolher (ver pontos()). O resto da
-    // linha de meta segue depois dela.
-    if (ehMp4) {
-      float ar, ag, ab;
+    FonteSelo selos[FONTESELO_MAX], info[2];
+    int ns, ni;
+    float wInfo = 0.0f;
+    // MP4 EM DESTAQUE: pilula cheia na cor de acento, porque na LG e o
+    // container que vale escolher (ver pontos()). Over the light focused row
+    // it wears the resting surface, like the "Sua escolha anterior" mark.
+    { float ar, ag, ab;
+      int ehMp4 = !strcmp(cont, "MP4"), tinta;
       TxtLinha m;
       GfxRect pil;
-      ajustes_acento(&ar, &ag, &ab);
-      if (sel) { ar = .135f; ag = .135f; ab = .14f; }
-      m = txt_linha(TXT_COND_MINI, "MP4", sel ? 234 : ajustes_tinta_foco(), sel ? 236 : ajustes_tinta_foco(), sel ? 242 : ajustes_tinta_foco(), 255);
-      pil = (GfxRect){ lx, metaY - 4.0f, (float)m.w + 20.0f, (float)m.h + 8.0f };
+      if (ehMp4) { ajustes_acento(&ar, &ag, &ab); tinta = ajustes_tinta_foco();
+                   if (sel) { ar = .135f; ag = .135f; ab = .14f; tinta = 236; } }
+      else { ar = .227f; ag = .259f; ab = .322f; tinta = 236; }
+      m = txt_linha(TXT_COND_MINI, cont, tinta, tinta, tinta, 255);
+      pil = (GfxRect){ lx, metaY, (float)m.w + 26.0f, FONTESELO_H };
       gfx_cor(pil, NV_RAIO_PILL, ar, ag, ab, anim);
-      txt_desenhar_alpha(m, pil.x + 10.0f, pil.y + 4.0f, anim);
-      mx = lx + pil.w + 10.0f;
-    }
-    snprintf(meta,sizeof meta,"%s%s%s%s",cont,qual,s->dolbyVision?" · Dolby Vision":"",s->dolbyAtmos?" · Atmos":"");
-    if(s->tamanhoMB) {size_t p=strlen(meta);snprintf(meta+p,sizeof meta-p," · %.1f GB",s->tamanhoMB/1024.0);}
-    { const char *texto = meta;
-      // A sigla ja esta na pilula: o texto comeca depois dela e do " · " (4
-      // bytes: espaco, U+00B7 em dois bytes, espaco).
-      if (ehMp4) { texto += 3; if (!strncmp(texto, " \xc2\xb7 ", 4)) texto += 4; }
-      txt_desenhar_alpha(txt_linha_corta(TXT_COND_MINI,texto,corMeta,C8(corMeta+2),C8(corMeta+8),255,w-(mx-lx)),mx,metaY,anim); }
-    // O foco conserva cartao escuro em qualquer tema; as logos claras ficam
-    // no tratamento padrao e nao trocam para tinta escura no acento branco.
-    badges_desenhar(s->badges,lx,metaY+31.0f,w,26,anim);
+      txt_desenhar_alpha(m, pil.x + 13.0f, pil.y + (FONTESELO_H - (float)m.h) * 0.5f, anim);
+      mx = lx + pil.w + 8.0f; }
+    ni = fonte_selos_info(s, info, 2);
+    for (int k = 0; k < ni; k++) wInfo += fonte_selo_largura(&info[k]) + (k ? 8.0f : 0.0f);
+    if (ni) fonte_selos_desenhar(info, ni, lx + w - wInfo, metaY, wInfo + 1.0f, anim);
+    ns = fonte_selos(s, 0, selos, FONTESELO_MAX);
+    fonte_selos_desenhar(selos, ns, mx, metaY, w - (mx - lx) - (ni ? wInfo + 16.0f : 0.0f), anim);
+    ns = fonte_selos(s, 1, selos, FONTESELO_MAX);
+    if (ns) fonte_selos_desenhar(selos, ns, lx, metaY + FONTESELO_H + 8.0f, w, anim);
   }
   if(!nf) {
     if (addons_estado()==ADD_BUSCANDO) {

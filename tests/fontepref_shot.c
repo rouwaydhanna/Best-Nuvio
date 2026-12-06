@@ -12,6 +12,7 @@
 #include "streams.h"
 #include "fontepref.h"
 #include "badges.h"
+#include "fonteselos.h"
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"
@@ -37,6 +38,8 @@ static void fonte(Stream *s, const char *provedor, const char *rotulo,
   // line the base of the row comes out empty and the "white badge on a light row"
   // regression goes invisible in exactly the tool that exists to see it.
   s->badges = badges_detectar(descricao);
+  // Seeders come from the same text in the app (stream_parse).
+  { int sd = fonte_seeders(descricao); if (sd >= 0) { s->seeders = sd; s->temSeeders = 1; } }
 }
 
 static void captura(const char *nome, SDL_Window *win) {
@@ -102,8 +105,14 @@ int main(int argc, char **argv) {
 
   assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) == 0);
   IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
+#ifdef __APPLE__
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#else
+  // Linux preview (xvfb): the same GLES2 profile main.c asks for off macOS.
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+#endif
   w = SDL_CreateWindow("Nuvio: folha de fontes", SDL_WINDOWPOS_CENTERED,
                        SDL_WINDOWPOS_CENTERED, 1920, 1080,
                        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
@@ -120,9 +129,9 @@ int main(int argc, char **argv) {
   badges_carregar("deploy/app/art");   // whoever does this in the app is home.c
 
   fonte(&v[0], "Torrentio", "Torrentio\n4k",
-        "Silo.S02E05.2160p.WEB-DL.DV.HDR.Atmos.mp4\n11.2 GB", 2160, 1, 1);
+        "Silo.S02E05.2160p.ATVP.WEB-DL.DV.HDR10.DDP5.1.Atmos.HEVC.mp4\n\xf0\x9f\x91\xa4 152 \xf0\x9f\x92\xbe 11.2 GB", 2160, 1, 1);
   fonte(&v[1], "Torrentio", "Torrentio\n1080p",
-        "Silo.S02E05.1080p.WEB.x264.mkv\nEnglish", 1080, 0, 0);
+        "Silo.S02E05.1080p.WEB.x264.AAC5.1.mkv\n\xf0\x9f\x91\xa4 14 English", 1080, 0, 0);
   fonte(&v[2], "AIOStreams", "AIOStreams\n1080p",
         "Silo.S02E05.1080p.DUAL.mkv\nDual Audio", 1080, 0, 0);
   // THE REMEMBERED ONE CARRIES BADGES ON PURPOSE: it is the row that receives THE MARK and the
@@ -132,8 +141,8 @@ int main(int argc, char **argv) {
   // the provider line touches the mark, and with a 9-letter "Torrentio" the
   // slack is never exercised — the capture passed without proving anything.
   fonte(&v[3], "Torrentio · RealDebrid · Cached", "Torrentio\n1080p",
-        "Silo.S02E05.1080p.WEB-DL.x265.DDP5.1.DUBLADO.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado", 1080, 0, 0);
-  fonte(&v[4], "Outro Addon", "Outro Addon 720p", "Silo.S02E05.720p.mkv", 720, 0, 0);
+        "Silo.S02E05.1080p.WEB-DL.x265.DDP5.1.DUBLADO.mkv\n\xf0\x9f\x91\xa4 3 \xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado", 1080, 0, 0);
+  fonte(&v[4], "Outro Addon", "Outro Addon 720p", "Silo.S02E05.720p.BluRay.DTS-HD.MA.5.1.mkv", 720, 0, 0);
   stream_definir_lista(v, 5);
   stream_folha_contexto("T2:E5 · Silo");
 

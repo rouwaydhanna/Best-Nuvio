@@ -6,6 +6,8 @@ uint64_t badges_detectar(const char *metadata);
 // Source label, without asserting the HDR mode active on the panel. NULL without HDR.
 const char *badges_fonte_hdr(uint64_t mask);
 uint64_t badges_provedor(const char *name);
+// 1 when `mask` carries the badge with this id ("r-4k", "a-atmos-dv", ...).
+int badges_tem(uint64_t mask,const char *id);
 float badges_desenhar(uint64_t mask,float x,float y,float maxW,float height,float alpha);
 // THE SAME row in DARK ink, to draw OVER a light surface
 // (selected row). See the note in badges.c.
