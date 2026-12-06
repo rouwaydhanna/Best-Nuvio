@@ -232,7 +232,8 @@ const server = http.createServer(async (req,res) => {
     } catch (error) {
       respond(res,502,JSON.stringify({
         errorCode: String(error.code || "SUBTITLE_WINDOW_FAILED"),
-        errorText: String(error.message || error)
+        errorText: String(error.message || error),
+        statusCode: error.details && error.details.statusCode ? Number(error.details.statusCode) : 0
       }));
     }
     return;

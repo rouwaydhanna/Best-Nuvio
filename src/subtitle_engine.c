@@ -20,7 +20,7 @@ typedef struct {
   unsigned selection, request;
   int ordinal, ass;
   double start;
-  char url[4096];
+  char url[4096], headers[1024];
 } WindowRequest;
 typedef struct {
   unsigned selection, request;
@@ -41,6 +41,21 @@ static char sourceUrl[4096];
 /* Why the app could not draw the embedded track itself (shown in the sheet). */
 static char motivo[48];
 
+/* The source's request headers (addon proxyHeaders), as a JSON object, so the
+ * extractor fetches the file the way the TV does. */
+void subtitle_engine_json_headers(Jsw *w,const char *linhas) {
+  char copia[1024],*salva=NULL,*l;
+  jsw_chave(w,"headers");jsw_obj_ini(w);
+  snprintf(copia,sizeof copia,"%s",linhas?linhas:"");
+  for(l=strtok_r(copia,"\n",&salva);l;l=strtok_r(NULL,"\n",&salva)) {
+    char *dois=strchr(l,':');
+    if(!dois||dois==l)continue;
+    *dois=0;dois++;while(*dois==' '||*dois=='\t')dois++;
+    { size_t n=strlen(dois);while(n&&(dois[n-1]=='\r'||dois[n-1]==' '))dois[--n]=0; }
+    jsw_cs(w,l,dois);
+  }
+  jsw_obj_fim(w);
+}
 static void freeResult(WindowResult *r) { if (r) { free(r->body); free(r); } }
 static void ensureService(void) {
 #ifdef __arm__
@@ -58,7 +73,8 @@ static void *loadWindow(void *arg) {
   jsw_cs(&w,"url",q->url); jsw_ci(&w,"trackOrdinal",q->ordinal);
   jsw_ci(&w,"startSeconds",(long long)q->start);
   jsw_ci(&w,"endSeconds",(long long)(q->start+WINDOW_SECONDS));
-  jsw_chave(&w,"includeAssBody"); jsw_bool(&w,q->ass); jsw_obj_fim(&w);
+  jsw_chave(&w,"includeAssBody"); jsw_bool(&w,q->ass);
+  subtitle_engine_json_headers(&w,q->headers); jsw_obj_fim(&w);
   ensureService();
   int status=0;
   const char *endpoint=getenv("NUVIO_SUBTITLE_SERVICE_URL");
@@ -79,7 +95,9 @@ static void *loadWindow(void *arg) {
     }
   } else if(response) {
     char code[64]="";js_texto(response,js_fim(response),"errorCode",code,sizeof code);
-    snprintf(r->code,sizeof r->code,"%s",code[0]?code:"HTTP_ERROR");
+    { int http=(int)js_num(response,js_fim(response),"statusCode",0);
+      if(http>0)snprintf(r->code,sizeof r->code,"%s %d",code[0]?code:"HTTP_ERROR",http);
+      else snprintf(r->code,sizeof r->code,"%s",code[0]?code:"HTTP_ERROR"); }
     r->permanent=!strcmp(code,"RANGE_UNAVAILABLE") || !strcmp(code,"TRACK_NOT_FOUND") || !strcmp(code,"INVALID_TRACK");
     fprintf(stderr,"[subtitles] official extractor: %s\n",code);
   }
@@ -116,6 +134,7 @@ static void requestWindow(double time,int ordinal) {
   const VideoFaixa *track=video_legenda(selected);
   q->ass=track && (!strcmp(track->codec,"S_TEXT/ASS") || !strcmp(track->codec,"S_TEXT/SSA"));
   snprintf(q->url,sizeof q->url,"%s",sourceUrl);
+  snprintf(q->headers,sizeof q->headers,"%s",video_cabecalhos_atual());
   pthread_t thread;
   if(pthread_create(&thread,NULL,loadWindow,q)){free(q);failedAt=SDL_GetTicks()|1u;return;}
   pthread_detach(thread);loading=1;started=1;

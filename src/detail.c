@@ -221,6 +221,7 @@ static float  trailerFade = 0.0f;
 // leaving the page.
 static float  trailerCopy = 0.0f;      // 0 = block in place, 1 = only the logo below
 static int    trailerCopyOculta = 0;   // the intent; trailerCopy is the spring
+static void trailerPedido(const char *u);
 // The SOURCE of trailer `k` for this page, in the format trailer_abrir
 // expects: URL (Apple HLS on both targets, IMDb MP4 on LG) or YouTube id
 // (Samsung, TMDB list). NULL when there is none yet — or when there will be
@@ -1907,9 +1908,8 @@ void detail_evento(const SDL_Event *e) {
       // YouTube for sound.
       const char *u = trailer_suportado() ? trailerFonte(foco.coluna, NULL) : NULL;
       if (u) {
-        GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         trailerEtapa = 0; trailerPrazo = 0;   // full screen: only the keyboard closes
-        trailer_abrir(u, tela, 0, 1);   // muted; UP turns the sound on
+        trailerPedido(u);
       }
 #ifdef __EMSCRIPTEN__
       // SAMSUNG: NEVER the browser (#136). The wgt's window.open swapped the
@@ -2250,16 +2250,15 @@ void detail_atualizar(float dt, Uint32 agora) {
     else if (!trailerDesde) trailerDesde = agora;
     if (trailer_aberto() && !trailer_cheia() && !topo) trailer_fechar();
     if (saindo && trailer_aberto()) trailer_fechar();
-    // THE TRAILER BUTTON: full screen, muted (UP for sound). The background
+    // THE TRAILER BUTTON: full screen, with sound (DOWN mutes). The background
     // trailer, when it is already playing the same source, just grows.
     if (botaoTrailerPedido && (saindo || nivel != 0)) botaoTrailerPedido = 0;
     if (botaoTrailerPedido) {
       const char *u = trailerFonte(0, NULL);
       if (u) {
-        GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
         botaoTrailerPedido = 0;
         trailerTentado = 1; trailerEtapa = 0; trailerPrazo = 0;
-        trailer_abrir(u, tela, 0, 1);
+        trailerPedido(u);
       } else if (trailerSemFonteLogado || agora - botaoTrailerPedido >= 5000u) {
         botaoTrailerPedido = 0;
         semTrailerAte = agora + 3000u;
@@ -2874,6 +2873,17 @@ glifo:
     agendaui_despertador(ic, ligado, cr, cg, cb, a, SDL_GetTicks(), lembreteEm); }
 }
 
+// "2025-07-14" -> "14 Jul 2025" (European order, short month). Leaves `dst`
+// alone when `iso` is not a full date.
+static void dataCompacta(const char *iso, char *dst, size_t n) {
+  static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
+  static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
+  int y, m, d;
+  if (!iso || strlen(iso) < 10 || sscanf(iso, "%4d-%2d-%2d", &y, &m, &d) != 3) return;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return;
+  snprintf(dst, n, "%d %s %d", d, ajustes_idioma_ingles() ? EN[m - 1] : PT[m - 1], y);
+}
+
 // Loose year from the `meta` field ("2025 · 1 h 54 min" -> "2025" and "1 h 54 min").
 static void partirMeta(const char *meta, char *ano, size_t na, char *resto, size_t nr) {
   ano[0] = 0; resto[0] = 0;
@@ -2999,6 +3009,11 @@ static void heroWeb(float a, float desloc) {
 
   char ano[32], dur[64];
   partirMeta(fichaDe(idx), ano, sizeof ano, dur, sizeof dur);
+  // FULL RELEASE DATE (Layout > Title page): the setting only reached the
+  // episode cards, so the hero kept the bare year (Roro, 06/12). Compact and
+  // day-first: "14 Jul 2025". TMDB's date arrives a moment after the page
+  // opens; until then, and when it is missing, the year stays.
+  if (ajustes_data_completa()) dataCompacta(extras_ficha_lancamento(), ano, sizeof ano);
 
   // Em serie o web escreve "Roteirista:"/"Criador:"; em filme, "Diretor:".
   char sup[192] = "";
@@ -5401,8 +5416,19 @@ static int bloqueado(void) {
 }
 static int liberar(int pedido) { return pedido && !bloqueado(); }
 
+// A TRAILER THE PERSON ASKED FOR (button or Extras card) plays full screen WITH
+// SOUND (Roro, 06/12: "it should play the trailer with sound by default").
+// DOWN still mutes. Autoplay and poster trailers stay muted. When the muted
+// background trailer is already on, it grows and trailer_definir_som swaps to
+// the audio playlist at the same second instead of restarting.
+static void trailerPedido(const char *u) {
+  GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+  if (trailer_aberto()) { trailer_abrir(u, tela, 0, 1); trailer_definir_som(1); }
+  else trailer_abrir(u, tela, 1, 1);
+}
+
 // Full-screen trailer: the sound state and the arrows, bottom left, so the
-// person knows UP turns the sound on (every trailer starts muted).
+// person knows UP/DOWN toggle the sound.
 static void desenhaSomTrailer(void) {
   char t[96];
   TxtLinha l;

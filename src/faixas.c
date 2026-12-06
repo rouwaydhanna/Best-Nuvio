@@ -846,7 +846,8 @@ static int iniciarAutosync(int manual) {
       // The embedded window is read around the playhead: too early in the
       // film it would hold almost no speech.
       if (pos < 30.0 && !manual) return -1;
-      refs[0].tipo = AS_REF_EMBUTIDA; refs[0].ordinal = ord; refs[0].cab[0] = 0;
+      refs[0].tipo = AS_REF_EMBUTIDA; refs[0].ordinal = ord;
+      snprintf(refs[0].cab, sizeof refs[0].cab, "%s", video_cabecalhos_atual());
       snprintf(refs[0].url, sizeof refs[0].url, "%s", vu);
       usadas[nRefs++] = -1; embutida = 1;
     } }

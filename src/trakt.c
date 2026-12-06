@@ -2020,3 +2020,128 @@ int trakt_listas_pessoais(TraktListaInfo *v, int max) {
   memcpy(v, novas, sizeof *v * (size_t)r);
   return r;
 }
+
+// ---------------------------------------------------------------- library
+// FINISHED SERIES. Roro (06/12): "Why is Stranger Things in my library when
+// it is marked as completely finished in my Trakt?" The Saved tab mixes the
+// Trakt watchlist, the Nuvio account library and titles saved on this TV, and
+// none of those forget a show once it is watched. The Library now asks Trakt's
+// own /progress/watched (the same body Continue watching uses, same cache) and
+// hides a series whose completed >= aired. Answers live for 15 minutes.
+#define TK_CONC_MAX 256
+#define TK_CONC_VALIDADE 900
+// resposta: 0 unknown, 1 finished, 2 not finished. pendente: queued/asking.
+typedef struct { char imdb[24]; int resposta, pendente; time_t quando; } TkConc;
+static TkConc conc[TK_CONC_MAX];
+static int nConc;
+static volatile unsigned concGeracao;
+static int concFioVivo;
+static pthread_mutex_t concTrava = PTHREAD_MUTEX_INITIALIZER;
+typedef struct { char imdb[24]; long long traktId, vistoMs; } TkVista;
+static TkVista *vistas;     // only the worker thread touches these three
+static int nVistas;
+static time_t vistasEm;
+
+static void concVistas(const char *const *cab) {
+  if (vistas && time(NULL) - vistasEm < TK_CONC_VALIDADE) return;
+  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/watched/shows?extended=noseasons", 30, cab);
+  if (!corpo) return;
+  int cap = 0, n = 0;
+  for (const char *p = js_raiz_array(corpo); p; p = js_prox(js_fim(p))) cap++;
+  TkVista *nv = calloc(cap ? cap : 1, sizeof *nv);
+  if (!nv) { free(corpo); return; }
+  for (const char *p = js_raiz_array(corpo); p && n < cap; p = js_prox(js_fim(p))) {
+    const char *f = js_fim(p), *sh = strstr(p, "\"show\"");
+    char quando[40] = "";
+    if (!sh || sh > f) continue;
+    const char *ids = strstr(sh, "\"ids\"");
+    if (!ids || ids > f) continue;
+    const char *io = strchr(ids, '{'), *iff = js_fim(io);
+    nv[n].traktId = (long long)js_num(io, iff, "trakt", 0);
+    js_texto(io, iff, "imdb", nv[n].imdb, sizeof nv[n].imdb);
+    js_texto(p, f, "last_watched_at", quando, sizeof quando);
+    nv[n].vistoMs = quando[0] ? js_ms_iso(quando) : 0;
+    if (nv[n].traktId > 0 && nv[n].imdb[0]) n++;
+  }
+  free(corpo);
+  free(vistas);
+  vistas = nv; nVistas = n; vistasEm = time(NULL);
+}
+
+// 1 finished, 2 not, 0 could not tell (network).
+static int concResponder(const char *const *cab, const char *imdb) {
+  concVistas(cab);
+  if (!vistas) return 0;
+  for (int i = 0; i < nVistas; i++) {
+    if (strcmp(vistas[i].imdb, imdb)) continue;
+    const char *corpo = progressoEmCache(vistas[i].traktId, vistas[i].vistoMs);
+    if (!corpo) {
+      char url[200];
+      snprintf(url, sizeof url, "https://api.trakt.tv/shows/%lld/progress/watched?hidden=false&specials=false&count_specials=false", vistas[i].traktId);
+      char *b = rede_baixar_com(url, 15, cab);
+      if (!b) return 0;
+      corpo = guardarProgresso(vistas[i].traktId, vistas[i].vistoMs, imdb, b);
+    }
+    const char *fim = js_fim(corpo);
+    int aired = (int)js_num(corpo, fim, "aired", 0), feitos = (int)js_num(corpo, fim, "completed", 0);
+    return (aired > 0 && feitos >= aired) ? 1 : 2;
+  }
+  return 2;                                 // never watched on Trakt
+}
+
+static void *fioConcluidos(void *arg) {
+  (void)arg;
+  for (;;) {
+    char imdb[24] = "";
+    pthread_mutex_lock(&concTrava);
+    for (int i = 0; i < nConc; i++)
+      if (conc[i].pendente == 1) { snprintf(imdb, sizeof imdb, "%s", conc[i].imdb); conc[i].pendente = 2; break; }
+    if (!imdb[0]) { concFioVivo = 0; pthread_mutex_unlock(&concTrava); break; }
+    pthread_mutex_unlock(&concTrava);
+    const char *cab[4]; char aut[200], chave[140];
+    int r = trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave) ? concResponder(cab, imdb) : 2;
+    pthread_mutex_lock(&concTrava);
+    for (int i = 0; i < nConc; i++) if (!strcmp(conc[i].imdb, imdb)) {
+      conc[i].pendente = 0;
+      // A network failure keeps the old answer and retries in a minute, so a
+      // dead connection doesn't spin this thread.
+      conc[i].quando = r ? time(NULL) : time(NULL) - TK_CONC_VALIDADE + 60;
+      if (r && r != conc[i].resposta) { conc[i].resposta = r; concGeracao++; }
+      break;
+    }
+    pthread_mutex_unlock(&concTrava);
+  }
+  return NULL;
+}
+
+int trakt_serie_concluida(const char *imdb) {
+  int r, i;
+  char base[24];
+  if (!ligado || !imdb || strncmp(imdb, "tt", 2)) return 0;
+  snprintf(base, sizeof base, "%s", imdb);
+  char *dp = strchr(base, ':'); if (dp) *dp = 0;
+  pthread_mutex_lock(&concTrava);
+  for (i = 0; i < nConc; i++) if (!strcmp(conc[i].imdb, base)) break;
+  if (i == nConc) {
+    if (nConc < TK_CONC_MAX) nConc++;
+    else {
+      i = -1;
+      for (int k = 0; k < nConc; k++) if (!conc[k].pendente && (i < 0 || conc[k].quando < conc[i].quando)) i = k;
+      if (i < 0) { pthread_mutex_unlock(&concTrava); return 0; }
+    }
+    memset(&conc[i], 0, sizeof conc[i]);
+    snprintf(conc[i].imdb, sizeof conc[i].imdb, "%s", base);
+    conc[i].pendente = 1;
+  } else if (!conc[i].pendente && time(NULL) - conc[i].quando > TK_CONC_VALIDADE) {
+    conc[i].pendente = 1;                   // refresh, keeping the old answer meanwhile
+  }
+  r = conc[i].resposta == 1;
+  if (conc[i].pendente == 1 && !concFioVivo) {
+    pthread_t t;
+    if (pthread_create(&t, NULL, fioConcluidos, NULL) == 0) { pthread_detach(t); concFioVivo = 1; }
+  }
+  pthread_mutex_unlock(&concTrava);
+  return r;
+}
+
+unsigned trakt_concluidos_geracao(void) { return concGeracao; }

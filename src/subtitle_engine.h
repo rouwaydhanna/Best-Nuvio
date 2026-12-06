@@ -14,4 +14,8 @@ int subtitle_engine_take_error(void);
 /* Last reason the app could not draw the selected embedded track itself, so
  * the TV draws it ("" = the app draws it or no reason yet). */
 const char *subtitle_engine_motivo(void);
+/* Writes "headers":{...} from "Name: value" lines into an open JSON object. */
+#include "jsw.h"
+void subtitle_engine_json_headers(Jsw *w, const char *linhas);
+
 #endif
