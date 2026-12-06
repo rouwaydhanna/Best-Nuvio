@@ -71,39 +71,117 @@ double autosync_calcular(const double *refIni, const double *refFim, int nRef,
   return melhor;
 }
 
-#ifndef AUTOSYNC_SO_NUCLEO
-// --- background run ---------------------------------------------------------
-#define AS_MAX 4000
-typedef struct { char url[4096]; int ordinal; double ini, fim; } Pedido;
-static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static int trabalhando, pronto, resultadoOk, resultadoMs;
+// Usual frame-rate mix-ups: a subtitle timed on a 25 fps (PAL) or 24 fps copy
+// played against a 23.976 fps video drifts by seconds per minute.
+static const double ESCALAS[] = {
+  1.0, 25.0 / 23.976, 23.976 / 25.0, 24.0 / 23.976, 23.976 / 24.0, 25.0 / 24.0, 24.0 / 25.0
+};
+#define N_ESCALAS ((int)(sizeof ESCALAS / sizeof *ESCALAS))
 
-static int ordinalTexto(void) {
-  for (int i = 0; i < video_n_legenda(); i++) {
-    const VideoFaixa *f = video_legenda(i);
-    if (f && !strncmp(f->codec, "S_TEXT/", 7)) return video_legenda_ordinal_mkv(i);
+int autosync_mapear(const double *refIni, const double *refFim, int nRef,
+                    const double *alvoIni, const double *alvoFim, int nAlvo,
+                    AutosyncMapa *m) {
+  double r0 = 1e18, r1 = -1e18;
+  double *si, *sf;
+  AutosyncMapa um = { 1, 0, 0 }, melhor = { 1, 0, 0 };
+  if (m) *m = melhor;
+  if (nRef < 5 || nAlvo < 5) return 0;
+  for (int i = 0; i < nRef; i++) { if (refIni[i] < r0) r0 = refIni[i]; if (refFim[i] > r1) r1 = refFim[i]; }
+  si = malloc((size_t)nAlvo * sizeof *si);
+  sf = malloc((size_t)nAlvo * sizeof *sf);
+  if (!si || !sf) { free(si); free(sf); return 0; }
+  for (int e = 0; e < N_ESCALAS; e++) {
+    int k = 0;
+    double conf = 0, d;
+    // Only the target lines that can land on the reference's span count, or a
+    // short reference window would be diluted by the whole film.
+    for (int j = 0; j < nAlvo; j++) {
+      double a = alvoIni[j] * ESCALAS[e], b = alvoFim[j] * ESCALAS[e];
+      if (b < r0 - AUTOSYNC_ALCANCE - 1 || a > r1 + AUTOSYNC_ALCANCE + 1) continue;
+      si[k] = a; sf[k] = b; k++;
+    }
+    d = autosync_calcular(refIni, refFim, nRef, si, sf, k, &conf);
+    if (e == 0) { um.atraso = d; um.confianca = conf; melhor = um; }
+    else if (conf > melhor.confianca) { melhor.escala = ESCALAS[e]; melhor.atraso = d; melhor.confianca = conf; }
   }
-  return -1;
+  free(si); free(sf);
+  // Another rate has to beat the plain shift clearly: on a short window a
+  // stretch can win by chance by a hair.
+  if (melhor.escala != 1.0 && melhor.confianca < um.confianca + 0.1) melhor = um;
+  if (m) *m = melhor;
+  return melhor.confianca >= AUTOSYNC_CONFIAVEL;
 }
 
-static void terminar(int ok, int ms) {
+#ifndef AUTOSYNC_SO_NUCLEO
+// --- background job ---------------------------------------------------------
+#define AS_MAX 6000
+typedef struct {
+  double pos;
+  AutosyncRef refs[AUTOSYNC_MAX_REF];
+  AutosyncAlvo alvos[AUTOSYNC_MAX_ALVO];
+  int nRefs, nAlvos;
+  unsigned geracao;
+} Job;
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static int trabalhando, pronto;
+static unsigned geracaoAtual;
+static AutosyncResultado resultado;
+
+static void terminar(unsigned geracao, const AutosyncResultado *r) {
   pthread_mutex_lock(&mu);
-  trabalhando = 0; pronto = 1; resultadoOk = ok; resultadoMs = ms;
+  trabalhando = 0;
+  if (geracao == geracaoAtual) { pronto = 1; resultado = *r; }
   pthread_mutex_unlock(&mu);
 }
 
-static void *rodar(void *u) {
-  Pedido *q = u;
+static int cancelado(unsigned geracao) {
+  pthread_mutex_lock(&mu);
+  int c = geracao != geracaoAtual;
+  pthread_mutex_unlock(&mu);
+  return c;
+}
+
+static int guardarCues(const LegendaCue *cues, int n, double *ini, double *fim) {
+  int k = 0;
+  for (int i = 0; i < n && k < AS_MAX; i++)
+    if (cues[i].fim > cues[i].inicio) { ini[k] = cues[i].inicio; fim[k] = cues[i].fim; k++; }
+  return k;
+}
+
+// Downloads and parses an addon subtitle. Header lines are "Name: value\n".
+static int baixarLegenda(const char *url, const char *cab, double *ini, double *fim) {
+  const char *linhas[17];
+  char copia[2048], *salva = NULL, *l;
+  int nl = 0, n = 0;
+  long tam = 0;
+  snprintf(copia, sizeof copia, "%s", cab ? cab : "");
+  for (l = strtok_r(copia, "\n", &salva); l && nl < 16; l = strtok_r(NULL, "\n", &salva)) linhas[nl++] = l;
+  linhas[nl] = NULL;
+  RedeControle ctl = { .max_bytes = 8L << 20 };
+  RedeMedida medida;
+  char *bruto = rede_baixar_bin_medido_controle(url, 25, linhas, &ctl, &tam, &medida);
+  if (!bruto || tam <= 0) { free(bruto); return 0; }
+  char *texto = legenda_decodificar(bruto, (size_t)tam);
+  free(bruto);
+  if (texto) {
+    LegendaCue *cues = NULL;
+    int c = legenda_extrair(texto, &cues);
+    n = guardarCues(cues, c, ini, fim);
+    free(cues);
+    free(texto);
+  }
+  return n;
+}
+
+static int janelaEmbutida(const AutosyncRef *r, double ini, double fimJanela,
+                          double *ri, double *rf) {
   Jsw w;
-  int status = 0, nRef = 0, nAlvo = 0, ok = 0, ms = 0;
-  double *ri = malloc(AS_MAX * sizeof *ri), *rf = malloc(AS_MAX * sizeof *rf);
-  double *ai = malloc(AS_MAX * sizeof *ai), *af = malloc(AS_MAX * sizeof *af);
+  int status = 0, n = 0;
   char *corpo = NULL;
-  if (!ri || !rf || !ai || !af) goto fim;
   jsw_iniciar(&w); jsw_obj_ini(&w);
-  jsw_cs(&w, "url", q->url); jsw_ci(&w, "trackOrdinal", q->ordinal);
-  jsw_ci(&w, "startSeconds", (long long)q->ini);
-  jsw_ci(&w, "endSeconds", (long long)q->fim);
+  jsw_cs(&w, "url", r->url); jsw_ci(&w, "trackOrdinal", r->ordinal);
+  jsw_ci(&w, "startSeconds", (long long)ini);
+  jsw_ci(&w, "endSeconds", (long long)fimJanela);
   jsw_chave(&w, "includeAssBody"); jsw_bool(&w, 0); jsw_obj_fim(&w);
   { const char *endpoint = getenv("NUVIO_SUBTITLE_SERVICE_URL");
     if (!endpoint || !*endpoint) endpoint = "http://127.0.0.1:2742/subtitles/window";
@@ -117,49 +195,91 @@ static void *rodar(void *u) {
     free(resp); }
   if (corpo && corpo[0]) {
     LegendaCue *cues = NULL;
-    int n = legenda_extrair(corpo, &cues);
-    for (int i = 0; i < n && nRef < AS_MAX; i++)
-      if (cues[i].fim > cues[i].inicio) { ri[nRef] = cues[i].inicio; rf[nRef] = cues[i].fim; nRef++; }
+    int c = legenda_extrair(corpo, &cues);
+    n = guardarCues(cues, c, ri, rf);
     free(cues);
   }
-  nAlvo = legenda_tempos(q->ini - AUTOSYNC_ALCANCE, q->fim + AUTOSYNC_ALCANCE, ai, af, AS_MAX);
-  { double conf = 0, d = autosync_calcular(ri, rf, nRef, ai, af, nAlvo, &conf);
-    printf("[autosync] ref=%d alvo=%d atraso=%+.2fs confianca=%.2f (HTTP %d)\n", nRef, nAlvo, d, conf, status);
+  free(corpo);
+  return n;
+}
+
+static void *rodar(void *u) {
+  Job *q = u;
+  AutosyncResultado res = { 0, -1, 0, 0, 1.0, 0 };
+  double *ri = malloc(AS_MAX * sizeof *ri), *rf = malloc(AS_MAX * sizeof *rf);
+  double *ai = malloc(AS_MAX * sizeof *ai), *af = malloc(AS_MAX * sizeof *af);
+  if (!ri || !rf || !ai || !af) goto fim;
+  for (int r = 0; r < q->nRefs && !res.ok && !cancelado(q->geracao); r++) {
+    const AutosyncRef *ref = &q->refs[r];
+    int nRef;
+    if (ref->tipo == AS_REF_EMBUTIDA) {
+      double ini = floor(fmax(0, q->pos - 90) / 90.0) * 90.0;
+      nRef = janelaEmbutida(ref, ini, ini + 300, ri, rf);
+    } else nRef = baixarLegenda(ref->url, ref->cab, ri, rf);
+    printf("[autosync] referencia %s: %d falas\n",
+           ref->tipo == AS_REF_EMBUTIDA ? "embutida" : "addon", nRef);
     fflush(stdout);
-    if (conf >= 0.5) { ok = 1; ms = (int)lround(d * 1000.0); } }
+    if (nRef < (ref->tipo == AS_REF_EMBUTIDA ? 5 : 30)) continue;
+    for (int a = 0; a < q->nAlvos && !cancelado(q->geracao); a++) {
+      const AutosyncAlvo *alvo = &q->alvos[a];
+      AutosyncMapa m;
+      int nAlvo = alvo->url[0] ? baixarLegenda(alvo->url, alvo->cab, ai, af)
+                               : legenda_tempos(-1e9, 1e9, ai, af, AS_MAX);
+      int ok = autosync_mapear(ri, rf, nRef, ai, af, nAlvo, &m);
+      printf("[autosync] alvo %d (%d falas): escala %.5f atraso %+.2fs confianca %.2f%s\n",
+             alvo->indice, nAlvo, m.escala, m.atraso, m.confianca, ok ? " CONFIAVEL" : "");
+      fflush(stdout);
+      if (ok) {
+        res.ok = 1; res.indice = alvo->indice; res.tipoRef = ref->tipo;
+        res.atrasoMs = (int)lround(m.atraso * 1000.0);
+        res.escala = m.escala; res.confianca = m.confianca;
+        break;
+      }
+    }
+  }
 fim:
-  free(corpo); free(ri); free(rf); free(ai); free(af); free(q);
-  terminar(ok, ms);
+  free(ri); free(rf); free(ai); free(af);
+  terminar(q->geracao, &res);
+  free(q);
   return NULL;
 }
 
-int autosync_iniciar(double posSeg) {
-  Pedido *q;
+int autosync_iniciar_job(double posSeg, const AutosyncRef *refs, int nRefs,
+                         const AutosyncAlvo *alvos, int nAlvos) {
+  Job *q;
   pthread_t t;
-  int ordinal = ordinalTexto();
-  if (ordinal < 0 || !video_url_atual() || !video_url_atual()[0]) return 0;
-  pthread_mutex_lock(&mu);
-  if (trabalhando) { pthread_mutex_unlock(&mu); return 0; }
-  trabalhando = 1; pronto = 0;
-  pthread_mutex_unlock(&mu);
+  AutosyncResultado vazio = { 0, -1, 0, 0, 1.0, 0 };
+  if (nRefs <= 0 || nAlvos <= 0) return 0;
   q = calloc(1, sizeof *q);
-  if (!q) { terminar(0, 0); return 0; }
-  snprintf(q->url, sizeof q->url, "%s", video_url_atual());
-  q->ordinal = ordinal;
-  q->ini = floor(fmax(0, posSeg - 90) / 90.0) * 90.0;
-  q->fim = q->ini + 300;
-  if (pthread_create(&t, NULL, rodar, q)) { free(q); terminar(0, 0); return 0; }
+  if (!q) return 0;
+  pthread_mutex_lock(&mu);
+  if (trabalhando) { pthread_mutex_unlock(&mu); free(q); return 0; }
+  trabalhando = 1; pronto = 0;
+  q->geracao = ++geracaoAtual;
+  pthread_mutex_unlock(&mu);
+  q->pos = posSeg;
+  q->nRefs = nRefs > AUTOSYNC_MAX_REF ? AUTOSYNC_MAX_REF : nRefs;
+  q->nAlvos = nAlvos > AUTOSYNC_MAX_ALVO ? AUTOSYNC_MAX_ALVO : nAlvos;
+  memcpy(q->refs, refs, (size_t)q->nRefs * sizeof *refs);
+  memcpy(q->alvos, alvos, (size_t)q->nAlvos * sizeof *alvos);
+  if (pthread_create(&t, NULL, rodar, q)) { unsigned g = q->geracao; free(q); terminar(g, &vazio); return 0; }
   pthread_detach(t);
   return 1;
 }
 
 int autosync_trabalhando(void) { pthread_mutex_lock(&mu); int v = trabalhando; pthread_mutex_unlock(&mu); return v; }
 
-int autosync_resultado(int *atrasoMs, int *ok) {
+void autosync_cancelar(void) {
+  pthread_mutex_lock(&mu);
+  geracaoAtual++; pronto = 0;
+  pthread_mutex_unlock(&mu);
+}
+
+int autosync_resultado(AutosyncResultado *r) {
   int v;
   pthread_mutex_lock(&mu);
   v = pronto; pronto = 0;
-  if (v) { if (atrasoMs) *atrasoMs = resultadoMs; if (ok) *ok = resultadoOk; }
+  if (v && r) *r = resultado;
   pthread_mutex_unlock(&mu);
   return v;
 }

@@ -198,6 +198,10 @@ VideoLegendaEstilo *player_leg_estilo(void);
 void player_leg_estilo_mudou(void);
 void player_leg_sincronizacao_limpar(void);
 double player_leg_tempo_arquivo(double posSeg);
+// Frame-rate fix of an external subtitle (autosync): media = file * scale + delay.
+// Reset to 1 with the delay. Out-of-range values become 1.
+void player_leg_escala_definir(double escala);
+double player_leg_escala(void);
 int player_leg_sincronizar_fala(double posSeg, double inicioFala);
 
 // WHICH FIELDS THE PERSON ACTUALLY CHANGED.

@@ -167,6 +167,13 @@ char *rede_baixar_bin_medido_controle(const char *url, int segundos,
 //
 // On a 304 the body is NULL and `*status` is 304; telling that apart from a
 // transport failure (`*status` == 0) is up to the caller.
+// ONE Range request (`faixa` like "bytes=0-65535" or "bytes=-65536") that also
+// reports the file's TOTAL size from the Content-Range header in *total (-1
+// when the server did not say). Only a 206 counts: NULL otherwise. Used for
+// the OpenSubtitles movie hash (osdbhash.c).
+char *rede_baixar_faixa_total(const char *url, int segundos, const char *const *cab,
+                              const char *faixa, long *tam, long long *total);
+
 char *rede_baixar_etag(const char *url, int segundos,
                        const char *const *cabecalhos, int *status,
                        char *etag, unsigned tamEtag);

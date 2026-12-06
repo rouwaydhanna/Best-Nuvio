@@ -1,0 +1,35 @@
+// Subtitle timing remembered per title/subtitle/source (src/legmemo.c).
+#include "../src/legmemo.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static char *guardado;
+int dados_gravar(const char *n, const char *c) { (void)n; free(guardado); guardado = strdup(c); return 1; }
+char *dados_ler(const char *n) { (void)n; return guardado ? strdup(guardado) : NULL; }
+static int falhas;
+#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); falhas++; } } while (0)
+int main(void) {
+  char k1[LEGMEMO_CHAVE], k2[LEGMEMO_CHAVE], longa[600];
+  int ms = 0, origem = -1;
+  double esc = 0;
+  legmemo_carregar(1);
+  legmemo_chave(k1, sizeof k1, "tt1:2:3", "OpenSubtitles v3 12345", "4294967296");
+  OK(!strchr(k1, ' '), "no spaces in key");
+  OK(!legmemo_buscar(k1, &ms, &esc, &origem), "empty");
+  legmemo_guardar(k1, -1300, 1.0, LEGMEMO_MANUAL);
+  OK(legmemo_buscar(k1, &ms, &esc, &origem) && ms == -1300 && fabs(esc - 1) < 1e-9 && origem == 1, "saved");
+  memset(longa, 'x', sizeof longa - 1); longa[sizeof longa - 1] = 0;
+  legmemo_chave(k2, sizeof k2, "tt9", longa, "Movie.2020.1080p.WEB-DL.mkv");
+  OK(strlen(k2) < 120, "long part hashed");
+  legmemo_guardar(k2, 2350, 25.0 / 23.976, LEGMEMO_AUTO);
+  legmemo_guardar(k1, 400, 1.0, LEGMEMO_MANUAL);
+  legmemo_carregar(1);
+  OK(legmemo_buscar(k1, &ms, NULL, NULL) && ms == 400, "updated and persisted");
+  OK(legmemo_buscar(k2, &ms, &esc, &origem) && ms == 2350 && fabs(esc - 25.0 / 23.976) < 2e-6 && origem == 0, "scale persisted");
+  for (int i = 0; i < 420; i++) { char k[64]; snprintf(k, sizeof k, "tt%d|a|b", i); legmemo_guardar(k, i, 1, 1); }
+  OK(!legmemo_buscar(k1, NULL, NULL, NULL) && legmemo_buscar("tt419|a|b", &ms, NULL, NULL) && ms == 419, "oldest dropped");
+  if (falhas) { printf("%d falha(s)\n", falhas); return 1; }
+  printf("ok legmemo\n");
+  return 0;
+}

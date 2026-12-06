@@ -23,6 +23,7 @@
 //      esta pausado. Pausado sem controles o usuario fica olhando um quadro
 //      congelado sem saber o que houve.
 #include "player.h"
+#include "osdbhash.h"
 #include "sono.h"
 #include "dados.h"
 #include "progresso.h"
@@ -698,8 +699,12 @@ static const char *prefsArquivo(void) {
 // Sans Regular, branco, sem fundo, posicao central e sombra projetada.
 static VideoLegendaEstilo legEstilo = { 100, 0, 0, 5, 2, 0, 0, 0, TXT_FAMILIA_NETFLIX };
 static void corLegenda(int i, int *r, int *g, int *b);
+// Speed factor of an external subtitle made for another frame rate (autosync):
+// media time = file time * legEscala + delay. 1 = same rate.
+static double legEscala = 1.0;
 static void zerarAtrasoLegenda(void) {
   legEstilo.atrasoMs = 0;
+  legEscala = 1.0;
   video_legenda_estilo(&legEstilo);
 }
 // Ver player_leg_estilo_tocou, em player.h: o que a pessoa mexeu vence o que o
@@ -765,17 +770,22 @@ static void prefsGravar(void) {
 // Lidos pela folha de faixas, que e quem desenha os controles.
 VideoLegendaEstilo *player_leg_estilo(void) { return &legEstilo; }
 void player_leg_sincronizacao_limpar(void) {
+  legEscala = 1.0;
   if (legEstilo.atrasoMs) {
     legEstilo.atrasoMs = 0;
     video_legenda_estilo(&legEstilo);
   }
 }
 double player_leg_tempo_arquivo(double posSeg) {
-  return posSeg - legEstilo.atrasoMs / 1000.0;
+  return (posSeg - legEstilo.atrasoMs / 1000.0) / legEscala;
 }
+void player_leg_escala_definir(double escala) {
+  legEscala = isfinite(escala) && escala > 0.8 && escala < 1.25 ? escala : 1.0;
+}
+double player_leg_escala(void) { return legEscala; }
 int player_leg_sincronizar_fala(double posSeg, double inicioFala) {
   if (!isfinite(posSeg) || !isfinite(inicioFala)) return 0;
-  double delay = (posSeg - inicioFala - .3) * 1000.0;
+  double delay = (posSeg - inicioFala * legEscala - .3) * 1000.0;
   if (fabs(delay) > 600000) return 0;
   legEstilo.atrasoMs = (int)llround(delay);
   player_leg_estilo_mudou();
@@ -1168,14 +1178,43 @@ void player_abrir(int indiceCatalogo, const char *url) {
 int player_aberto(void)    { return aberto; }
 int player_quer_sair(void) { return pediuSair; }
 
+// SUBTITLE LOOKUP WAITS FOR THE MOVIE HASH (osdbhash.c), at most a few
+// seconds: with videoHash/videoSize the subtitle addons can return the files
+// made for this exact release, which are already in sync.
+#define PLR_HASH_MS 4500u
+static int legPedPendente;
+static char legPedId[96], legPedTipo[16], legPedArq[512], legPedHash[64];
+static unsigned long long legPedTam;
+static Uint32 legPedAte;
+static void pedirLegendas(const char *hash, unsigned long long tam) {
+  legPedPendente = 0;
+  addons_buscar_legendas_fonte(legPedId, legPedTipo, legPedArq, hash, (uint64_t)tam);
+}
+static void legendasPendentes(void) {
+  char h[17];
+  unsigned long long tam = 0;
+  int r;
+  if (!legPedPendente) return;
+  r = osdb_hash_pronto(h, &tam);
+  if (r == 1) pedirLegendas(h, tam);
+  else if (r < 0 || (Sint32)(SDL_GetTicks() - legPedAte) >= 0) pedirLegendas(legPedHash, legPedTam);
+}
+
 static void tocarFonte(const char *url) {
   const Stream *s=stream_item(stream_atual());
   const CatItem *c=temFixo?&itemFixo:cat_item(idxAtual());
+  legPedPendente = 0;
   if(c && !ehCanal()) {
-    char id[96];
-    if(epT>0 && epE>0)snprintf(id,sizeof id,"%s:%d:%d",cat_id_fonte(c),epT,epE);
-    else snprintf(id,sizeof id,"%s",cat_id_fonte(c));
-    addons_buscar_legendas_fonte(id,epT>0?"series":"movie",s?s->arquivo:"",s?s->videoHash:"",s?s->videoSize:0);
+    if(epT>0 && epE>0)snprintf(legPedId,sizeof legPedId,"%s:%d:%d",cat_id_fonte(c),epT,epE);
+    else snprintf(legPedId,sizeof legPedId,"%s",cat_id_fonte(c));
+    snprintf(legPedTipo,sizeof legPedTipo,"%s",epT>0?"series":"movie");
+    snprintf(legPedArq,sizeof legPedArq,"%s",s?s->arquivo:"");
+    snprintf(legPedHash,sizeof legPedHash,"%s",s?s->videoHash:"");
+    legPedTam=s?s->videoSize:0;
+    if(s && !s->videoHash[0] && url && (!strncmp(url,"http://",7) || !strncmp(url,"https://",8))) {
+      osdb_hash_iniciar(url, s->cabecalhos);
+      legPedPendente = 1; legPedAte = SDL_GetTicks() + PLR_HASH_MS;
+    } else pedirLegendas(legPedHash, legPedTam);
   }
   comVideo = video_tocar(url);
   if (!comVideo) erroSemVideo();
@@ -2078,6 +2117,7 @@ void player_evento(const SDL_Event *e) {
 }
 
 void player_atualizar(float dt, Uint32 agora) {
+  legendasPendentes();
   if (painelLado) ultimoInput = agora;   // a side panel keeps the controls up
   // 1.6: the Audio and subtitles sheet pauses the film while it is open and
   // resumes it on close, if it was playing. The controls step aside under it

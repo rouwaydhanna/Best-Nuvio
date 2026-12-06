@@ -26,7 +26,9 @@ static void quadros(int n) {
     video_bombear();
     player_atualizar(1.f / 60.f, SDL_GetTicks());
     player_desenhar(SDL_GetTicks());
-    if (faixas_aberta()) { faixas_atualizar(1.f / 60.f, SDL_GetTicks()); faixas_desenhar(SDL_GetTicks()); }
+    faixas_atualizar(1.f / 60.f, SDL_GetTicks());
+    if (faixas_aberta()) faixas_desenhar(SDL_GetTicks());
+    faixas_tempo_desenhar(SDL_GetTicks());
     SDL_Delay(16);
   }
 }
@@ -44,6 +46,7 @@ static void captura(const char *prefixo, int n) {
 static void tecla(SDL_Keycode k) {
   SDL_Event e = { 0 };
   e.type = SDL_KEYDOWN; e.key.keysym.sym = k;
+  if (faixas_tempo_evento(&e)) return;
   if (faixas_aberta()) faixas_evento(&e); else player_evento(&e);
   e.type = SDL_KEYUP; if (!faixas_aberta()) player_evento(&e);
 }
@@ -105,6 +108,7 @@ int main(int argc, char **argv) {
       case 'U': k = SDLK_UP; break; case 'D': k = SDLK_DOWN; break;
       case 'L': k = SDLK_LEFT; break; case 'R': k = SDLK_RIGHT; break;
       case 'O': k = SDLK_RETURN; break; case 'B': k = SDLK_ESCAPE; break;
+      case 'P': k = SDLK_PAGEUP; break; case 'N': k = SDLK_PAGEDOWN; break;
       default: break;
     }
     if (k) tecla(k);

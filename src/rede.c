@@ -206,6 +206,14 @@ char *rede_baixar_etag(const char *url, int segundos, const char *const *cab,
   return pedir2("GET", url, cab, NULL, NULL, NULL, status, etag, tamEtag);
 }
 
+char *rede_baixar_faixa_total(const char *url, int segundos, const char *const *cab,
+                              const char *faixa, long *tam, long long *total) {
+  (void)url; (void)segundos; (void)cab; (void)faixa;
+  if (tam) *tam = 0;
+  if (total) *total = -1;
+  return NULL;   // XHR does not expose Content-Range here; the hash is skipped
+}
+
 char *rede_baixar(const char *url, int segundos) {
   (void)segundos;
   return pedir("GET", url, NULL, NULL, NULL, NULL, NULL);
@@ -731,6 +739,8 @@ static char *rede_baixar_interno2(const char *url, int segundos, long *tam,
 
 // Where the response's ETag is noted, when someone asked for it.
 typedef struct { char *dst; unsigned tam; } CacaCab;
+// Where the TOTAL size from a Content-Range header goes (rede_baixar_faixa_total).
+static _Thread_local long long *redeTotalDst;
 
 // libcurl delivers ONE header line per call, with the CRLF at the end. Only the
 // ETag matters; returning fewer bytes than it received would abort the
@@ -739,6 +749,11 @@ static size_t receberCab(void *dados, size_t tam, size_t qtd, void *u) {
   CacaCab *c = (CacaCab *)u;
   const char *s = (const char *)dados;
   size_t bytes = tam * qtd, n;
+  // "Content-Range: bytes 0-65535/1234567890": the part after the slash.
+  if (redeTotalDst && bytes > 14 && !strncasecmp(s, "content-range:", 14)) {
+    const char *barra = memchr(s, '/', bytes);
+    if (barra && barra[1] >= '0' && barra[1] <= '9') *redeTotalDst = strtoll(barra + 1, NULL, 10);
+  }
   if (c && c->dst && c->tam > 1 && bytes > 5 && !strncasecmp(s, "etag:", 5)) {
     s += 5; bytes -= 5;
     while (bytes && (*s == ' ' || *s == '\t')) { s++; bytes--; }
@@ -998,6 +1013,29 @@ char *rede_baixar_etag(const char *url, int segundos, const char *const *cab,
   return rede_baixar_interno2(url, segundos, NULL, cab, status, etag, tamEtag);
 }
 
+char *rede_baixar_faixa_total(const char *url, int segundos, const char *const *cab,
+                              const char *faixa, long *tam, long long *total) {
+  const char *cabs[24];
+  char linha[96];
+  long long tot = -1;
+  int n = 0, st = 0;
+  char *r;
+  if (tam) *tam = 0;
+  if (total) *total = -1;
+  for (; cab && cab[n] && n < 22; n++) cabs[n] = cab[n];
+  snprintf(linha, sizeof linha, "Range: %s", faixa ? faixa : "bytes=0-0");
+  cabs[n++] = linha; cabs[n] = NULL;
+  redeTotalDst = &tot;
+  // A server that ignores the Range would send the whole file.
+  rede_teto = 1L << 20;
+  r = rede_baixar_interno2(url, segundos, tam, cabs, &st, NULL, 0);
+  rede_teto = 0;
+  redeTotalDst = NULL;
+  if (r && st != 206) { free(r); r = NULL; if (tam) *tam = 0; }
+  if (total) *total = tot;
+  return r;
+}
+
 static char *rede_baixar_interno(const char *url, int segundos, long *tam,
                                  const char *const *cab) {
   return rede_baixar_interno2(url, segundos, tam, cab, NULL, NULL, 0);
@@ -1044,7 +1082,7 @@ static char *rede_baixar_interno2(const char *url, int segundos, long *tam,
     // receiver installed here does not spill into the same thread's next
     // request — but there is also no reason to pay for a call per header on
     // every image download.
-    if (caca.dst) {
+    if (caca.dst || redeTotalDst) {
       curl_setopt(c, OPT_HEADERFUNCTION, receberCab);
       curl_setopt(c, OPT_HEADERDATA, &caca);
     }

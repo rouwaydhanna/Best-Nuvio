@@ -1,4 +1,5 @@
 #include "legpref.h"
+#include "legmemo.h"
 #include "fila.h"
 #include "restricao.h"
 #include "watch_service.h"
@@ -1173,6 +1174,8 @@ void app_evento(const SDL_Event *e) {
 
   // A folha de fontes fica acima de tudo: ela e uma pergunta, e enquanto ela
   // esta em pe nada mais deve responder ao D-pad.
+  if (!episodios_aberto() && !stream_folha_aberta() && !guia_overlay_aberta() &&
+      faixas_tempo_evento(e)) return;
   if (faixas_aberta()) { faixas_evento(e); return; }
   if (episodios_aberto()) { episodios_evento(e); return; }
   if (stream_folha_aberta()) { stream_folha_evento(e); return; }
@@ -1498,6 +1501,7 @@ void app_atualizar(float dt, Uint32 agora) {
       restricao_carregar(perfis_ativo());
       fila_carregar(perfis_ativo());
       legpref_carregar(perfis_ativo());
+      legmemo_carregar(perfis_ativo());
       ajustes_sincronizar_classificacao();
       { int tk = traktauth_trocar_perfil(perfis_ativo());
         int sk = simklauth_trocar_perfil(perfis_ativo());
@@ -2906,6 +2910,8 @@ static void desenharTelas(Uint32 agora) {
   if (!player_carregando() || stream_folha_aberta()) stream_folha_desenhar(agora);
   CAMADA_SE(faixas_aberta());
   if (!player_carregando() || faixas_aberta()) faixas_desenhar(agora);
+  CAMADA_SE(faixas_tempo_aberto());
+  faixas_tempo_desenhar(agora);
 }
 
 void app_desenhar(Uint32 agora) {
