@@ -1,6 +1,10 @@
 # Builds the LG webOS .ipk, publishes it as a GitHub Release and updates the
-# Homebrew Channel repository files in homebrew/ (served by raw.githubusercontent.com). Manual only: Actions tab ->
-# "Release webOS ipk" -> Run workflow.
+# Homebrew Channel repository files in homebrew/ (served by raw.githubusercontent.com).
+#
+# Runs by itself on every push to main that changes deploy/app/appinfo.json (a
+# "Version x.y.z" commit): if tag vx.y.z doesn't exist yet, it releases that
+# version as-is. Also manual: Actions tab -> "Release webOS ipk" -> Run workflow
+# (empty version = bump the patch number).
 #
 # Repo secrets: NUVIO_SUPABASE_URL, NUVIO_SUPABASE_ANON_KEY (both from
 # https://nuvio.tv/config.js), TMDB_API_KEY (optional).
@@ -8,6 +12,11 @@
 name: Release webOS ipk
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/app/appinfo.json
+      - .github/workflows/release-ipk.yml
   workflow_dispatch:
     inputs:
       version:
@@ -27,20 +36,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Pick version
         id: ver
         env:
           WANTED: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
         run: |
           CUR=$(python3 -c "import json;print(json.load(open('deploy/app/appinfo.json'))['version'])")
-          if [ -n "$WANTED" ]; then
+          if [ "$EVENT" = "push" ]; then
+            NEW="$CUR"
+          elif [ -n "$WANTED" ]; then
             NEW="$WANTED"
           else
             NEW=$(echo "$CUR" | awk -F. '{printf "%d.%d.%d", $1, $2, $3+1}')
           fi
           echo "$NEW" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must be x.y.z, got '$NEW'"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$NEW" >/dev/null; then
+            if [ "$EVENT" = "push" ]; then
+              echo "v$NEW is already released; nothing to do"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "Tag v$NEW already exists; pick a higher version"; exit 1
           fi
           echo "Building $NEW (was $CUR)"
@@ -61,15 +80,20 @@ jobs:
           echo "version=$NEW" >> "$GITHUB_OUTPUT"
 
       - name: Build webOS SDK image
+        if: steps.ver.outputs.skip != 'true'
         run: |
           docker build --platform linux/amd64 \
             --build-arg SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz \
             -t nuvio-webos-sdk tools/
 
-      - name: Install webOS CLI (ares-package)
-        run: npm install -g @webos-tools/cli
+      - name: Install webOS CLI (ares-package) and service build tools
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          npm install -g @webos-tools/cli
+          npm ci --prefix tools/service-build
 
       - name: Write local.properties
+        if: steps.ver.outputs.skip != 'true'
         env:
           SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
@@ -87,6 +111,7 @@ jobs:
           chmod 600 local.properties
 
       - name: Build .ipk
+        if: steps.ver.outputs.skip != 'true'
         env:
           NUVIO_DOCKER_PLATFORM: linux/amd64
           NUVIO_NO_NETFLIX_FONT: "1"
@@ -97,6 +122,7 @@ jobs:
           ls -la ./*.ipk
 
       - name: Update Homebrew Channel repo files
+        if: steps.ver.outputs.skip != 'true'
         env:
           NEW: ${{ steps.ver.outputs.version }}
           NUVIO_HB_BASE: https://raw.githubusercontent.com/${{ github.repository }}/main/homebrew
@@ -107,12 +133,21 @@ jobs:
           cp deploy/app/icon.png homebrew/icon.png
 
       - name: Create GitHub Release
+        if: steps.ver.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           NEW: ${{ steps.ver.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          {
+            echo "webOS build $NEW. Install or update through Homebrew Channel (repo: https://raw.githubusercontent.com/${{ github.repository }}/main/homebrew/apps.json) or webOS Dev Manager."
+            if [ -n "$PREV" ]; then
+              echo; echo "Changes since $PREV:"
+              git log --no-merges --format='- %s' "$PREV..HEAD" | grep -v -E '^- (Release|Version) [0-9.]+$|^- Point Homebrew Channel' || true
+            fi
+          } > /tmp/notes.md
           git add deploy/app/appinfo.json tools/tizen-config.xml homebrew
           git commit -m "Release $NEW"
           git tag "v$NEW"
@@ -120,5 +155,7 @@ jobs:
           # The release must exist before main points Homebrew Channel at it.
           gh release create "v$NEW" "com.bestnuvio.app_${NEW}_arm.ipk" \
             --title "Best Nuvio $NEW" \
-            --notes "webOS build $NEW. Install through Homebrew Channel (repo: https://raw.githubusercontent.com/${{ github.repository }}/main/homebrew/apps.json) or webOS Dev Manager."
+            --notes-file /tmp/notes.md
+          # main may have moved while the build ran (~10 min).
+          git pull --rebase origin main
           git push origin HEAD:main
