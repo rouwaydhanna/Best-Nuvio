@@ -2386,11 +2386,19 @@ void app_atualizar(float dt, Uint32 agora) {
   stream_folha_atualizar(dt, agora);
   // FOLHA FECHADA SEM ESCOLHER, com o player esperando por ela. Voltar na
   // folha e "desisti", nao "tente sozinho": abrir a fonte que a pessoa acabou
-  // de recusar seria contradizer o gesto. O player mostra o erro de fonte, que
-  // ja tem saida pela mesma tecla.
+  // de recusar seria contradizer o gesto.
+  //
+  // Roro (2026-12-06): it used to land in the player with "Could not open the
+  // source", an error for something nobody tried. BACK means "never mind", so
+  // close the empty player and return to the screen underneath (the title
+  // page, or wherever Play was pressed). Nothing played, so nothing is saved.
   if (folhaParaTocar && !stream_folha_aberta()) {
     folhaParaTocar = 0;
-    if (player_aberto()) player_erro_fonte();
+    aguardandoFonte = 0;
+    if (player_aberto()) {
+      printf("[fontes] folha fechada sem escolher: saindo do player\n");
+      player_encerrar();
+    }
   }
 
   // SAIR DO PLAYER PODE PRECISAR REFAZER "CONTINUAR ASSISTINDO".

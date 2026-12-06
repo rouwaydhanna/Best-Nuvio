@@ -198,7 +198,7 @@ enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
        PLR_NBTNS };
 #define PLR_GRUPO_DIR PLR_EPISODIOS
 // Side panels opened from the row (cast, playback). 0 = none.
-enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA };
+enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA, PNL_ASPECTO };
 static int painelLado, painelFoco, painelTopo;
 static int folhaAberta, folhaPausou;
 static Uint32 fimDesde; static int fimTratado;   // end-of-stream fallback
@@ -1073,6 +1073,16 @@ void player_aspecto_ciclar(void) {
   toastAte = SDL_GetTicks() + PLR_TOAST_MS;
 }
 
+// ASPECT RATIO PICKER (Roro, 2026-12-06): the button opens a list instead of
+// cycling. The list holds only the modes this target can really draw
+// (modoDisponivel), in the order of the cycle.
+static int aspectoLista(int *out) {
+  int m, n = 0;
+  for (m = 0; m < PLR_ASP_N; m++)
+    if (m == aspecto || modoDisponivel(m)) out[n++] = m;
+  return n;
+}
+
 void player_abrir(int indiceCatalogo, const char *url) {
   // O trailer usa o mesmo plano de video (LG) — solta antes de o player
   // carregar a fonte, senao o load novo pisa no mediaId do trailer.
@@ -1783,6 +1793,7 @@ static int painelLadoN(void) {
   if (painelLado == PNL_FILA) { int o[FILA_MAX]; return filaOutros(o); }
   if (painelLado == PNL_ELENCO) return ci ? ci->nElenco : 0;
   if (painelLado == PNL_REPRODUCAO) return VEL_N + 2;   // speeds + sleep timer + technical info
+  if (painelLado == PNL_ASPECTO) { int o[PLR_ASP_N]; return aspectoLista(o); }
   return 0;
 }
 static void eventoPainelLado(SDL_Keycode k) {
@@ -1799,6 +1810,12 @@ static void eventoPainelLado(SDL_Keycode k) {
     int o[FILA_MAX], m = filaOutros(o);
     const FilaItem *f = painelFoco < m ? fila_item(o[painelFoco]) : NULL;
     if (f) { snprintf(pedFila, sizeof pedFila, "%s", f->imdb); painelLado = PNL_NENHUM; }
+  } else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_ASPECTO) {
+    // Applies at once and keeps the list open, so modes can be compared on
+    // the picture; BACK closes it. The check mark is the confirmation, so no
+    // toast on top.
+    int o[PLR_ASP_N], m = aspectoLista(o);
+    if (painelFoco < m) { player_aspecto_definir(o[painelFoco]); toastAte = 0; }
   }
 }
 
@@ -1884,7 +1901,11 @@ static void ativarBotao(int id) {
     case PLR_CC: pedFaixas = 2; break;
     case PLR_AUDIO: pedFaixas = 1; break;
     case PLR_FONTES: pedFontes = 1; break;
-    case PLR_ASPECTO: player_aspecto_ciclar(); break;
+    case PLR_ASPECTO: {
+      int o[PLR_ASP_N], m = aspectoLista(o), j;
+      painelLado = PNL_ASPECTO; painelFoco = painelTopo = 0;
+      for (j = 0; j < m; j++) if (o[j] == aspecto) painelFoco = j;
+      break; }
     case PLR_INFO: statsVisivel = !statsVisivel; break;
     case PLR_MORE:
       maisAcoes = !maisAcoes;
@@ -2463,51 +2484,61 @@ static void desenharSelos(float x, float yBase, float ac) {
 
 // SIDE PANEL (cast / playback): frosted glass on the right, over the video,
 // like 1.6's sheets. UP/DOWN walk it, OK picks, BACK or LEFT close it.
-#define PNL_X 1290.0f
-#define PNL_Y  96.0f
-#define PNL_W  574.0f
-#define PNL_H  760.0f
-#define PNL_LINHA 104.0f
+//
+// Smaller since 2026-12-06 (Roro: "many elements of the UI are too big"):
+// 460 wide instead of 574, 76 px rows instead of 104, and the panel is only
+// as tall as its list, anchored to the same bottom edge, so a short list no
+// longer covers the clock.
+#define PNL_W  460.0f
+#define PNL_X (NV_TELA_W - 56.0f - PNL_W)
+#define PNL_BASE 856.0f   // bottom edge, above the control row
+#define PNL_HMAX 740.0f
+#define PNL_CAB   84.0f   // header band
+#define PNL_RODAPE 56.0f  // key hint band
+#define PNL_LINHA 76.0f
 static void desenhaPainelLado(float a) {
   const CatItem *ci = cat_item(idx);
-  int n = painelLadoN(), vis = (int)((PNL_H - 120.0f) / PNL_LINHA);
+  int n = painelLadoN(), vis = (int)((PNL_HMAX - PNL_CAB - PNL_RODAPE) / PNL_LINHA);
   float ar, ag, ab, y;
-  GfxRect r = { PNL_X, PNL_Y, PNL_W, PNL_H };
+  float pH = PNL_CAB + PNL_RODAPE + (float)(n < vis ? n : vis) * PNL_LINHA + 8.0f;
+  float pY = PNL_BASE - pH;
+  GfxRect r = { PNL_X, pY, PNL_W, pH };
   if (!painelLado || n <= 0) return;
   ar = ag = ab = 1.0f;   // white focus, as in the row
   if (painelFoco < painelTopo) painelTopo = painelFoco;
   if (painelFoco >= painelTopo + vis) painelTopo = painelFoco - vis + 1;
-  gfx_cor(r, 30.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
-  gfx_cor(r, 30.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
-  gfx_anel(r, 30.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
-  { TxtLinha t = txt_linha(TXT_HEADLINE, painelLado == PNL_ELENCO ? i18n("Elenco")
+  gfx_cor(r, 24.0f / r.w, 0.06f, 0.065f, 0.075f, 0.72f * a);
+  gfx_cor(r, 24.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
+  gfx_anel(r, 24.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
+  { TxtLinha t = txt_linha(TXT_CALLOUT, painelLado == PNL_ELENCO ? i18n("Elenco")
                                          : painelLado == PNL_FILA ? i18n("A seguir")
+                                         : painelLado == PNL_ASPECTO ? i18n("Proporção")
                                                                  : i18n("Reprodução"),
                            246, 246, 248, 255);
-    txt_desenhar_alpha(t, PNL_X + 34.0f, PNL_Y + 30.0f, a); }
-  y = PNL_Y + 100.0f;
+    txt_desenhar_alpha(t, PNL_X + 28.0f, pY + 26.0f, a); }
+  y = pY + PNL_CAB;
   for (int i = painelTopo; i < n && i < painelTopo + vis; i++, y += PNL_LINHA) {
     int sel = i == painelFoco, tinta = sel ? (int)(PLR_TINTA * 255.0f) : 240;
-    GfxRect lin = { PNL_X + 16.0f, y, PNL_W - 32.0f, PNL_LINHA - 10.0f };
+    GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINHA - 8.0f };
     if (sel) gfx_cor(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
     if (painelLado == PNL_ELENCO && ci) {
       const char *foto = ci->elenco[i].foto[0] ? ci->elenco[i].foto : NULL;
-      GfxRect av = { lin.x + 14.0f, lin.y + (lin.h - 70.0f) * 0.5f, 70.0f, 70.0f };
-      GLuint t2 = foto ? tex_obter_larg(foto, 70.0f) : 0;
+      GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
+      GLuint t2 = foto ? tex_obter_larg(foto, 52.0f) : 0;
       if (t2) {
         gfx_tex_aspect_atual = tex_aspecto(foto);
         gfx_rect(av, t2, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
         gfx_tex_aspect_atual = 0.0f;
       } else {
         gfx_cor(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
-        gfx_icone((GfxRect){ av.x + 19.0f, av.y + 19.0f, 32.0f, 32.0f }, "plr_users",
+        gfx_icone((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
                   0.8f, 0.8f, 0.84f, a);
       }
       { TxtLinha nm = txt_linha_corta(TXT_BODY, ci->elenco[i].nome, tinta, tinta, tinta, 255,
-                                      lin.w - 130.0f);
+                                      lin.w - 100.0f);
         TxtLinha pp = txt_linha_corta(TXT_CAPTION, ci->elenco[i].papel,
                                       sel ? tinta : 190, sel ? tinta : 192, sel ? tinta : 198, 255,
-                                      lin.w - 130.0f);
+                                      lin.w - 100.0f);
         float bloco = nm.h + 4.0f + (ci->elenco[i].papel[0] ? pp.h : 0.0f);
         float ty = lin.y + (lin.h - bloco) * 0.5f;
         txt_desenhar_alpha(nm, av.x + av.w + 20.0f, ty, a);
@@ -2518,7 +2549,7 @@ static void desenhaPainelLado(float a) {
       const FilaItem *f = i < m ? fila_item(o[i]) : NULL;
       const CatItem *fc = k >= 0 ? cat_item(k) : NULL;
       const char *arte = fc ? (fc->poster[0] ? fc->poster : fc->backdrop[0] ? fc->backdrop : NULL) : NULL;
-      GfxRect pr = { lin.x + 14.0f, lin.y + 6.0f, 56.0f, lin.h - 12.0f };
+      GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, 40.0f, lin.h - 12.0f };
       GLuint t2 = arte ? tex_obter_larg(arte, pr.w) : 0;
       if (!f) continue;
       if (t2) {
@@ -2531,12 +2562,22 @@ static void desenhaPainelLado(float a) {
                   0.8f, 0.8f, 0.84f, a);
       }
       { TxtLinha nm = txt_linha_corta(TXT_BODY, f->titulo[0] ? f->titulo : f->imdb, tinta, tinta, tinta, 255,
-                                      lin.w - 130.0f);
+                                      lin.w - 100.0f);
         TxtLinha tp = txt_linha(TXT_CAPTION, !strcmp(f->tipo, "series") ? i18n("Série") : i18n("Filme"),
                                 sel ? tinta : 190, sel ? tinta : 192, sel ? tinta : 198, 255);
         float ty = lin.y + (lin.h - nm.h - 4.0f - tp.h) * 0.5f;
         txt_desenhar_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
         txt_desenhar_alpha(tp, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+    } else if (painelLado == PNL_ASPECTO) {
+      int o[PLR_ASP_N], m = aspectoLista(o);
+      if (i >= m) continue;
+      { TxtLinha l = txt_linha(TXT_BODY, i18n(player_aspecto_rotulo(o[i])), tinta, tinta, tinta, 255);
+        txt_desenhar_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+      if (o[i] == aspecto) {
+        float c = tinta / 255.0f;
+        gfx_icone((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                  "check", c, c, c, a);
+      }
     } else if (painelLado == PNL_REPRODUCAO) {
       char rot[64];
       int marcado;
@@ -2551,20 +2592,20 @@ static void desenhaPainelLado(float a) {
         marcado = statsVisivel;
       }
       { TxtLinha l = txt_linha(TXT_BODY, rot, tinta, tinta, tinta, 255);
-        txt_desenhar_alpha(l, lin.x + 28.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
+        txt_desenhar_alpha(l, lin.x + 24.0f, lin.y + (lin.h - l.h) * 0.5f, a); }
       if (marcado) {
         float c = tinta / 255.0f;
-        gfx_icone((GfxRect){ lin.x + lin.w - 58.0f, lin.y + (lin.h - 30.0f) * 0.5f, 30.0f, 30.0f },
+        gfx_icone((GfxRect){ lin.x + lin.w - 50.0f, lin.y + (lin.h - 26.0f) * 0.5f, 26.0f, 26.0f },
                   "check", c, c, c, a);
       }
     }
   }
   { TxtLinha d = txt_linha(TXT_CAPTION2, painelLado == PNL_FILA
                              ? i18n("OK   Assistir agora · Voltar   Fechar")
-                             : painelLado == PNL_REPRODUCAO
+                             : painelLado == PNL_REPRODUCAO || painelLado == PNL_ASPECTO
                              ? i18n("OK   Escolher · Voltar   Fechar")
                              : i18n("Voltar   Fechar"), 190, 192, 198, 255);
-    txt_desenhar_alpha(d, PNL_X + 34.0f, PNL_Y + PNL_H - 46.0f, a); }
+    txt_desenhar_alpha(d, PNL_X + 28.0f, pY + pH - 40.0f, a); }
 }
 
 // Um botao circular do transporte: translucido quando solto, na cor do tema
@@ -3142,10 +3183,6 @@ void player_desenhar(Uint32 agora) {
   if (player_carregando()) return;
 
   // --- aviso de troca de modo de proporcao ---------------------------------
-  // O #playerAspectToast do web, com as medidas do bloco de TV do CSS:
-  //   top min(8.33vw,160px)=160  altura min(6.67vw,128px)=128
-  //   padding lateral min(3.33vw,64px)=64  fonte min(2.92vw,56px)=56
-  //   fundo rgba(9,13,20,0.88), borda rgba(255,255,255,0.18), raio 999 (pilula)
   // Ele e desenhado ANTES do corte por `a`: a tecla de proporcao funciona com
   // os controles escondidos, e um aviso que so aparecesse com a barra em pe
   // deixaria a troca sem nenhuma confirmacao no caso mais comum.
@@ -3154,28 +3191,19 @@ void player_desenhar(Uint32 agora) {
     // bloco de TV. Aparecer e sumir de estalo le como falha de desenho.
     float resta = (float)(toastAte - agora);
     float at = (resta < 200.0f ? resta / 200.0f : 1.0f) * entrada;
-    int tinta = PLR_TINTA_I;
-    float fr, fg, fb;
-    corFocoPlayer(&fr, &fg, &fb);
-    // MESSAGES are a small dark pill near the top (Roro found the big accent
-    // pill too loud for a notice); the aspect-mode toast keeps its look.
-    int msg = toastTexto[0] != 0;
-    TxtLinha l = msg
-        ? txt_linha_corta(TXT_BODY, toastTexto, 238, 238, 240, 242,
-                          NV_TELA_W - 400.0f)
-        : txt_linha(TXT_PLR_TITULO, player_aspecto_rotulo(aspecto),
-                    tinta, tinta, tinta, 242);
-    float pw = (float)l.w + (msg ? 72.0f : 128.0f), ph = msg ? 68.0f : 128.0f;
-    GfxRect pil = { (NV_TELA_W - pw) * 0.5f, msg ? 56.0f : 160.0f, pw, ph };
+    // ONE COMPACT DARK PILL near the top for every notice. Since 2026-12-06
+    // (Roro: "the toasts are too big") the aspect-mode toast uses it too: it
+    // was a 128 px accent pill with 56 px bold text, the web's TV CSS, which
+    // shouted from across the room. The picker list is now the main way to
+    // change the mode; this toast only confirms the 0-key shortcut.
+    const char *texto = toastTexto[0] ? toastTexto : player_aspecto_rotulo(aspecto);
+    TxtLinha l = txt_linha_corta(TXT_BODY, texto, 238, 238, 240, 242,
+                                 NV_TELA_W - 400.0f);
+    float pw = (float)l.w + 56.0f, ph = 56.0f;
     // Raio e FRACAO do menor lado (ver gfx.h): 0.5 e a pilula completa.
-    if (msg) {
-      gfx_cor(pil, 0.5f, .07f, .075f, .085f, 0.90f * at);
-      gfx_anel(pil, 0.5f, 1, 1, 1, 1, .12f * at);
-    } else {
-      gfx_cor(pil, 0.5f, fr, fg, fb, 0.88f * at);
-      gfx_rect(pil, 0, GFX_BRILHO_TOPO, 0.5f, 0.20f, 0, 0.5f,
-               1, 1, 1, 0.10f * at);
-    }
+    GfxRect pil = { (NV_TELA_W - pw) * 0.5f, 56.0f, pw, ph };
+    gfx_cor(pil, 0.5f, .07f, .075f, .085f, 0.90f * at);
+    gfx_anel(pil, 0.5f, 1, 1, 1, 1, .12f * at);
     txt_desenhar_alpha(l, pil.x + (pw - l.w) * 0.5f,
                        pil.y + (ph - (float)l.h) * 0.5f, at);
   }

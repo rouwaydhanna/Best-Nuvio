@@ -841,9 +841,10 @@ static void desenharToast(Uint32 agora) {
   // attention"): the diffuse light and the dot breathe at ~1 Hz. No real blinking
   // — switching on/off in a TV corner reads as a defect; breathing reads as
   // "there is something here".
+  // Compacted 2026-12-06 (Roro: toasts too big): 84 px tall instead of 104.
   char txt[120];
   TxtLinha cab, t1, t2;
-  float w, h = 104.0f, x, y, ar, ag, ab, pulso, lado = 42.0f;
+  float w, h = 84.0f, x, y, ar, ag, ab, pulso, lado = 34.0f;
   float tinta;
   GfxRect bloco;
   if (toastA < 0.01f) return;
@@ -855,8 +856,8 @@ static void desenharToast(Uint32 agora) {
   t1 = txt_linha(TXT_BODY, txt, (int)(tinta * 255.0f + 0.5f),
                  (int)(tinta * 255.0f + 0.5f), (int)(tinta * 255.0f + 0.5f), 255);
   t2 = txt_linha(TXT_CAPTION2, i18n("abre"), 178, 181, 190, 255);
-  w = 24.0f + 56.0f + 18.0f + (cab.w > t1.w ? cab.w : t1.w) +
-      30.0f + lado + 10.0f + t2.w + 24.0f;
+  w = 20.0f + 44.0f + 14.0f + (cab.w > t1.w ? cab.w : t1.w) +
+      26.0f + lado + 10.0f + t2.w + 20.0f;
   // TOP RIGHT CORNER: the notice stays out of the scene and does not compete with
   // the content rows. The entrance comes from above, with enough distance to be
   // read as a component and not as text that flashed in the corner.
@@ -869,24 +870,24 @@ static void desenharToast(Uint32 agora) {
   // drawing a border.
   gfx_rect((GfxRect){ x - h * 0.7f, y - h * 0.7f, w + h * 1.4f, h * 2.4f }, 0, GFX_SOMBRA,
            1.0f, 0, 0, 0.5f, ar, ag, ab, (0.07f + 0.13f * pulso) * toastA);
-  gfx_cor(bloco, 28.0f / h, 0.055f, 0.058f, 0.068f, 0.98f * toastA);
+  gfx_cor(bloco, 24.0f / h, 0.055f, 0.058f, 0.068f, 0.98f * toastA);
   // Notification icon: ONLY THE BELL, no disc (owner, 23/09/2026: "leave just
   // the little bell with no background"). The bell takes the highlight color and
   // grows to take the disc's place; the pulsing dot follows in the same color.
-  { GfxRect ic = { x + 24.0f, y + 24.0f, 56.0f, 56.0f };
+  { GfxRect ic = { x + 20.0f, y + 20.0f, 44.0f, 44.0f };
     float d = 5.0f + 3.0f * pulso;
     // (23/09) FILLED bell from Phosphor (bell-fill, MIT) in art/icones/
     // sino.png, in place of the thin-outline GFX_SINO — the owner asked to "remove
     // the bell outline and use a nicer bell".
-    gfx_icone((GfxRect){ ic.x + 6.0f, ic.y + 6.0f, 44.0f, 44.0f }, "sino",
+    gfx_icone((GfxRect){ ic.x + 5.0f, ic.y + 5.0f, 34.0f, 34.0f }, "sino",
               ar, ag, ab, toastA);
     gfx_cor((GfxRect){ ic.x + ic.w - d - 1.0f, ic.y - d * 0.5f, d, d },
             0.5f, ar, ag, ab, 0.90f * toastA); }
-  txt_desenhar_alpha(cab, x + 98.0f, y + 18.0f, toastA);
-  txt_desenhar_alpha(t1, x + 98.0f, y + 48.0f, toastA);
-  { float ax = x + w - 24.0f - lado - 10.0f - t2.w;
-    sintro_tecla_atalho(ax, y + 25.0f, lado, toastA);
-    txt_desenhar_alpha(t2, ax + lado + 10.0f, y + 25.0f + (lado - t2.h) * 0.5f, toastA); }
+  txt_desenhar_alpha(cab, x + 78.0f, y + 14.0f, toastA);
+  txt_desenhar_alpha(t1, x + 78.0f, y + 40.0f, toastA);
+  { float ax = x + w - 20.0f - lado - 10.0f - t2.w;
+    sintro_tecla_atalho(ax, y + (h - lado) * 0.5f, lado, toastA);
+    txt_desenhar_alpha(t2, ax + lado + 10.0f, y + (h - t2.h) * 0.5f, toastA); }
 }
 
 // THE LIST, drawn inside any box: the own panel uses it, and the AVISOS tab

@@ -110,6 +110,8 @@ int main(int argc, char **argv) {
       case 'L': k = SDLK_LEFT; break; case 'R': k = SDLK_RIGHT; break;
       case 'O': k = SDLK_RETURN; break; case 'B': k = SDLK_ESCAPE; break;
       case 'P': k = SDLK_PAGEUP; break; case 'N': k = SDLK_PAGEDOWN; break;
+      case 'Z': k = SDLK_0; break;     // aspect shortcut (cycles, shows the toast)
+      case 'T': player_toast("Subtitle delay adjusted", 4500); break;
       case 'W': quadros(420); break;   // wait ~7 s (pause screen comes after 5 s)
       default: break;
     }
