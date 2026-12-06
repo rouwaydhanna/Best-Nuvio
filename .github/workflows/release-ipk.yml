@@ -79,18 +79,45 @@ jobs:
           grep -n " version=\"$NEW\"" tools/tizen-config.xml
           echo "version=$NEW" >> "$GITHUB_OUTPUT"
 
-      - name: Build webOS SDK image
+      # Building the SDK image takes ~3 min, so it is saved once in the Actions
+      # cache (free, no package storage), keyed on everything that goes into
+      # it. Changing tools/Dockerfile or build-ass-arm.sh rebuilds it.
+      - name: Restore cached webOS SDK image
+        id: sdkcache
         if: steps.ver.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: /tmp/sdk-image.tar.zst
+          key: webos-sdk-${{ hashFiles('tools/Dockerfile', 'tools/build-ass-arm.sh') }}-a38c582-x86_64
+
+      - name: Get webOS SDK image
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          HIT: ${{ steps.sdkcache.outputs.cache-hit }}
         run: |
-          docker build --platform linux/amd64 \
-            --build-arg SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz \
-            -t nuvio-webos-sdk tools/
+          if [ "$HIT" = "true" ] && zstd -dc /tmp/sdk-image.tar.zst | docker load; then
+            echo "Using cached SDK image"
+          else
+            docker build --platform linux/amd64 \
+              --build-arg SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz \
+              -t nuvio-webos-sdk tools/
+            docker save nuvio-webos-sdk | zstd -T0 -3 -q -o /tmp/sdk-image.tar.zst
+          fi
+          ls -la /tmp/sdk-image.tar.zst
+
+      - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tools/service-build/package-lock.json
 
       - name: Install webOS CLI (ares-package) and service build tools
         if: steps.ver.outputs.skip != 'true'
         run: |
-          npm install -g @webos-tools/cli
-          npm ci --prefix tools/service-build
+          npm install -g --no-audit --no-fund @webos-tools/cli &
+          npm ci --prefix tools/service-build --no-audit --no-fund
+          wait $!
 
       - name: Write local.properties
         if: steps.ver.outputs.skip != 'true'
@@ -156,6 +183,7 @@ jobs:
           gh release create "v$NEW" "com.bestnuvio.app_${NEW}_arm.ipk" \
             --title "Best Nuvio $NEW" \
             --notes-file /tmp/notes.md
-          # main may have moved while the build ran (~10 min).
-          git pull --rebase origin main
+          # main may have moved while the build ran, and an earlier release run
+          # may have rewritten homebrew/: keep this run's (newer) files there.
+          git pull --rebase -X theirs origin main
           git push origin HEAD:main
