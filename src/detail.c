@@ -183,6 +183,17 @@ static Uint32 okDesceEm = 0;
 static float pg = 0.0f;              // 0..1: hero -> pagina rolada
 static Foco foco;
 static float animFoco[N_SECOES][N_ITENS];
+// FOCUS EASES ON THE HERO BUTTONS TOO. They were binary (focused or not), so
+// moving left/right on the title page snapped scale, fill and ink in one frame,
+// while the sections below, the top bar and the player all ease (Roro, 1.5.62:
+// "it feels like the animation jumps through the navigation"). focoBtnA[] is
+// the same spring as the rest of the app (NV_MOLA_FOCO), and each button is
+// drawn as its rest skin with the focus skin faded in on top at `f`, at a
+// scale that grows with `f`. btnEscalaF hands that scale to the drawing
+// functions (-1 = use their own focused/rest flag).
+#define DET_NBTN_ANIM 16
+static float focoBtnA[DET_NBTN_ANIM];
+static float btnEscalaF = -1.0f;
 static float scrollSec[N_SECOES];    // HORIZONTAL scroll of each row
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
 // Speed of the scroll's 2nd-order spring (anim_mola2): soft start and
@@ -2523,6 +2534,11 @@ void detail_atualizar(float dt, Uint32 agora) {
     aberto = 0; saindo = 0; t = 0.0f; trailer_fechar(); return;
   }
 
+  for (int i = 0; i < DET_NBTN_ANIM; i++) {
+    float alvo = (nivel == 0 && botao == i) ? 1.0f : 0.0f;
+    focoBtnA[i] = anim_mola(focoBtnA[i], alvo, dt,
+                            alvo > focoBtnA[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
+  }
   for (int r = 0; r < N_SECOES; r++)
     for (int c = 0; c < secaoN(r) && c < N_ITENS; c++) {
       float alvo = (nivel >= 1 && focus_indice(&foco, r, c)) ? 1.0f : 0.0f;
@@ -2657,9 +2673,9 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
   // capture. On the circular one the scale comes with the color inversion,
   // which already existed.
   int circular = (rot == NULL);
-  if (focado) {
-    float sx = circular ? NV_DETW2_FOCO_SY : NV_DETW2_FOCO_SX;
-    float sy = NV_DETW2_FOCO_SY;
+  { float k = btnEscalaF >= 0.0f ? btnEscalaF : (focado ? 1.0f : 0.0f);
+    float sx = 1.0f + ((circular ? NV_DETW2_FOCO_SY : NV_DETW2_FOCO_SX) - 1.0f) * k;
+    float sy = 1.0f + (NV_DETW2_FOCO_SY - 1.0f) * k;
     float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
     r.w *= sx; r.h *= sy;
     r.x = cx - r.w * 0.5f; r.y = cy - r.h * 0.5f;
@@ -2767,16 +2783,16 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
                        r.y + (r.h - l.h) * 0.5f, a); }
 }
 
-// Secondary button: 345x96, radius 64, #222 background and white text; focused,
-// #f5f5f5 background and #111 text, with the same 4px ring. It has no icon — on
-// the web it is just the label, and that is why the width comes from
-// `text + 2 x 34` and not from the primary's calculation.
-static void desenhaSecundario(GfxRect r, const char *rot, int focado, float a) {
-  // THE SECONDARY'S SKIN FROM THE TABLE (botoes.h): 1.5 px outline at 22% at
-  // rest, highlight + ink + light in focus. The width and height are still
-  // this screen's measurements.
-  botao_pilula(r, rot, NULL, focado ? 1.0f : 0.0f, 0, 0, a);
+static void desenhaBotaoF(GfxRect r, const char *rot, int icone, float f, float a) {
+  btnEscalaF = f;
+  if (f < 0.999f) desenhaBotao(r, rot, icone, 0, a);
+  if (f > 0.001f) desenhaBotao(r, rot, icone, 1, a * f);
+  btnEscalaF = -1.0f;
 }
+
+// Secondary button ("Play from beginning"): botao_pilula from the button table
+// (botoes.h), fed the eased focus. Its width still comes from
+// `text + 2 x 34` (larguraSecundario).
 
 // Width of the primary button: padding 54 + icon 28 + gap 21 + text. The
 // calculation is the device's and closes on the measure: with "Assistir T1:E1"
@@ -2840,9 +2856,10 @@ static float larguraSecundario(const char *rot) {
 static void desenhaLembrete(GfxRect r, int ligado, int focado, float a) {
   float cr, cg, cb, g;
   int claro = focado || ligado;
-  if (focado) {
+  { float k = btnEscalaF >= 0.0f ? btnEscalaF : (focado ? 1.0f : 0.0f);
+    float e = 1.0f + (NV_DETW2_FOCO_SY - 1.0f) * k;
     float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
-    r.w *= NV_DETW2_FOCO_SY; r.h *= NV_DETW2_FOCO_SY;
+    r.w *= e; r.h *= e;
     r.x = cx - r.w * 0.5f; r.y = cy - r.h * 0.5f;
   }
   if (focado) {
@@ -2873,6 +2890,13 @@ glifo:
   g = r.w * NV_DETW2_CIRC_GLIFO;
   { GfxRect ic = { r.x + (r.w - g) * 0.5f, r.y + (r.h - g) * 0.5f, g, g };
     agendaui_despertador(ic, ligado, cr, cg, cb, a, SDL_GetTicks(), lembreteEm); }
+}
+
+static void desenhaLembreteF(GfxRect r, int ligado, float f, float a) {
+  btnEscalaF = f;
+  if (f < 0.999f) desenhaLembrete(r, ligado, 0, a);
+  if (f > 0.001f) desenhaLembrete(r, ligado, 1, a * f);
+  btnEscalaF = -1.0f;
 }
 
 // "2025-07-14" -> "14 Jul 2025" (European order, short month). Leaves `dst`
@@ -3227,14 +3251,14 @@ static void heroWeb(float a, float desloc) {
     if (botao >= n) botao = n - 1;
     float bx = NV_DETW2_X;
     GfxRect rp = { bx, yAcoes, larguraPrimario(rot), NV_DETW2_BTN_H };
-    desenhaBotao(rp, rot, 0, nivel == 0 && botao == nb, a);
+    desenhaBotaoF(rp, rot, 0, focoBtnA[nb], a);
     if (a > 0.3f) ponteiro_alvo(rp.x, rp.y, rp.w, rp.h, ponteiroDetalhe, NULL, -1, nb);
     bx += rp.w + NV_DETW2_BTN_GAP; nb++;
     if (temInicio()) {
       // "Assistir do comeco" between the primary and the circulars (issue #46).
       const char *rotIni = i18n("Assistir do começo");
       GfxRect rs = { bx, yAcoes, larguraSecundario(rotIni), NV_DETW2_BTN_H };
-      desenhaSecundario(rs, rotIni, nivel == 0 && botao == nb, a);
+      botao_pilula(rs, rotIni, NULL, focoBtnA[nb], 0, 0, a);
       if (a > 0.3f) ponteiro_alvo(rs.x, rs.y, rs.w, rs.h, ponteiroDetalhe, NULL, -1, nb);
       bx += rs.w + NV_DETW2_BTN_GAP; nb++;
     }
@@ -3242,15 +3266,15 @@ static void heroWeb(float a, float desloc) {
       const CatItem *ciL = cat_item(idx);
       GfxRect rs = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
-      desenhaLembrete(rs, ciL && agenda_lembrete(ciL->imdb),
-                      nivel == 0 && botao == nb, a);
+      desenhaLembreteF(rs, ciL && agenda_lembrete(ciL->imdb),
+                       focoBtnA[nb], a);
       if (a > 0.3f) ponteiro_alvo(rs.x, rs.y, rs.w, rs.h, ponteiroDetalhe, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP; nb++;
     }
     for (; nb < n; nb++) {
       GfxRect rc = { bx, cyBtn - NV_DETW2_CIRC * 0.5f,
                      NV_DETW2_CIRC, NV_DETW2_CIRC };
-      desenhaBotao(rc, NULL, acaoEm(nb), nivel == 0 && botao == nb, a);
+      desenhaBotaoF(rc, NULL, acaoEm(nb), nb < DET_NBTN_ANIM ? focoBtnA[nb] : 0.0f, a);
       if (a > 0.3f) ponteiro_alvo(rc.x, rc.y, rc.w, rc.h, ponteiroDetalhe, NULL, -1, nb);
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     } }
