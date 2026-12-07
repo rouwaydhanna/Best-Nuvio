@@ -37,7 +37,11 @@ typedef struct {
 
 int  home_iniciar(const char *dirArte);
 int  home_item_focado(HomeItem *out);      // 0 if the focus hasn't been drawn yet
-int  home_pode_opcoes_titulo(void);        // foco em titulo que aceita OK longo
+int  home_pode_opcoes_titulo(void);
+// Poster trailer grown to full screen (CH+ on a playing poster): the overlay
+// is drawn last, over the top bar (app.c), and the Home's keys go to it.
+int  home_trailer_cheia(void);
+void home_desenhar_sobre(Uint32 agora);        // foco em titulo que aceita OK longo
 int  home_n_artes(void);                   // collection of backdrops, used by the detail
 // Is there an assembled row? Lets the app know that the catalog ARRIVED after
 // startup, and not just that it existed at the time of opening.

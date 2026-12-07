@@ -2844,6 +2844,7 @@ static void desenharAtrasDoPainel(void *ctx) {
     CAMADA_SE(menu_aberto());
     menu_desenhar(agora);
   }
+  if (tela == TELA_HOME && !detail_aberto()) home_desenhar_sobre(agora);
 }
 
 static void desenharTelas(Uint32 agora) {

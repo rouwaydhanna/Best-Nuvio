@@ -2623,7 +2623,11 @@ void detail_atualizar(float dt, Uint32 agora) {
       if (toca && !tocavaAntes) trailerCopyOculta = 1;
       if (!toca) trailerCopyOculta = 0;
       tocavaAntes = toca;
-      trailerFade = anim_mola(trailerFade, alvo, dt, NV_MOLA_SCROLL);
+      // Fade on the picture, not on "playing": during the sound swap the
+      // plane is empty, so the backdrop comes back at once instead of black.
+      if (trailer_trocando()) trailerFade = 0.0f;
+      trailerFade = anim_mola(trailerFade, (trailer_aberto() && trailer_imagem()) ? 1.0f : 0.0f,
+                              dt, NV_MOLA_SCROLL);
       trailerCopy = anim_mola(trailerCopy, trailerCopyOculta ? 1.0f : 0.0f, dt, NV_MOLA_SCROLL); }
   }
   // THE CATALOG SWAPPED: THE EPISODES WENT WITH IT, AND NOBODY RE-REQUESTED THEM.
@@ -5677,7 +5681,26 @@ static void desenharDetalhe(Uint32 agora) {
   // FULL-SCREEN TRAILER: the whole screen is a hole, nothing from the page on top.
   if (trailer_cheia()) {
     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+    // SOUND SWAP (twin playlist reload): the plane is empty for a moment, so
+    // the backdrop covers it and then fades off the video as it comes back,
+    // instead of a black screen (Roro, 07/12).
+    static Uint32 trocaFim;
+    static int trocava;
+    float aArte = 0.0f;
+    Uint32 agoraT = SDL_GetTicks();
+    if (trailer_trocando()) { aArte = 1.0f; trocava = 1; trocaFim = 0; }
+    else if (trocava) {
+      if (!trocaFim) trocaFim = agoraT;
+      aArte = 1.0f - (float)(agoraT - trocaFim) / 280.0f;
+      if (aArte <= 0.0f) { aArte = 0.0f; trocava = 0; }
+    }
     gfx_furo(tela);
+    if (aArte > 0.0f) {
+      const char *arteT = arteDe(idx);
+      GLuint texT = arteT ? tex_obter_hero(arteT) : 0;
+      if (texT) gfx_rect(tela, texT, GFX_DETALHE, 0.0f, 0, 0, 0.0f, 0, 0, 0, aArte);
+      else gfx_cor(tela, 0.0f, 0.05f, 0.05f, 0.055f, aArte);
+    }
     return;
   }
   backdropRect(&alvo, &aEntrada);
@@ -5772,25 +5795,10 @@ static void trailerPedido(const char *u) {
   else trailer_abrir(u, tela, 1, 1);
 }
 
-// Full-screen trailer: the sound state and the arrows, bottom left, so the
-// person knows UP/DOWN toggle the sound.
-static void desenhaSomTrailer(void) {
-  char t[96];
-  TxtLinha l;
-  GfxRect r;
-  if (!trailer_cheia() || !trailer_som_disponivel()) return;
-  snprintf(t, sizeof t, "%s", trailer_som()
-           ? i18n("Som ligado · ↓ silencia · Voltar fecha")
-           : i18n("Sem som · ↑ liga o som · Voltar fecha"));
-  l = txt_linha(TXT_CAPTION2, t, 245, 245, 245, 255);
-  r = (GfxRect){ 96, NV_TELA_H - 96 - l.h - 28, l.w + 56, l.h + 28 };
-  gfx_cor(r, NV_RAIO_PILL, 0.08f, 0.08f, 0.09f, 0.72f);
-  txt_desenhar_alpha(l, r.x + 28, r.y + 14, 1.0f);
-}
 
 void detail_desenhar(Uint32 agora) {
   desenharDetalhe(agora);
-  if (aberto) desenhaSomTrailer();
+  if (aberto) trailer_desenhar_ajuda(1.0f);
   if (aberto && semTrailerAte && (int)(semTrailerAte - agora) > 0) {
     TxtLinha l = txt_linha(TXT_BODY, i18n("Nenhum trailer encontrado para este título."),
                            245, 245, 245, 255);

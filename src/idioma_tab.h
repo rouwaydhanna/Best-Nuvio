@@ -465,8 +465,6 @@
   { "Bélgica", "Belgium" },
   { "CANCELADA", "CANCELED" },
   { "CH+ e CH− zapeiam no canto", "CH+ and CH− zap in the corner" },
-  { "CH+ liga o som", "CH+ for sound" },
-  { "CH− silencia", "CH− to mute" },
   { "COLEÇÃO", "COLLECTION" },
   { "COLEÇÕES", "COLLECTIONS" },
   { "CONTINUAR DE ONDE PAROU", "CONTINUE WHERE YOU LEFT OFF" },

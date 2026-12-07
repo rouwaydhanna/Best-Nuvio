@@ -209,8 +209,12 @@ static int quadroInteiroEnviado;
 // same reason as the crop, the pipeline settles in steps and a muted trailer
 // was still heard (Roro, 06/12/2026, the expanded-poster trailer).
 static int volumeReafirmado;
-// Position to seek to once the twin playlist (see gemea) has loaded.
-static double seekPendente;
+// SOUND SWAP IN PROGRESS (gemea): from the reload until the twin plays again.
+// Meanwhile trailer_tocando stays 1, so no page takes the gap for a failure
+// (no timeout, no rotation, the sound button stays), and trailer_imagem is 0,
+// so the pages cover the empty video plane with their art instead of black.
+static Uint32 trocandoDesde;
+#define TRAILER_TROCA_MAX_MS 8000
 
 // SOUND BY PLAYLIST, NOT BY VOLUME. Apple trailers on the LG come as two local
 // playlists of the same variant (trailerapple.c): "-mudo.m3u8" without the
@@ -249,7 +253,6 @@ static void nativoAplicar(void) {
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
-  if (seekPendente > 0.5 && video_pronto()) { video_buscar(seekPendente); seekPendente = 0; }
   if (tocandoDesde && volumeReafirmado < 3) {
     static const Uint32 em[3] = { 400, 2000, 5000 };
     if (SDL_GetTicks() - tocandoDesde >= em[volumeReafirmado]) {
@@ -312,6 +315,20 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
 #ifndef __EMSCRIPTEN__
   { static char efetiva[1024];
     if (gemea(fonte, som, efetiva, sizeof efetiva)) fonte = efetiva; }
+  // THE SAME TRAILER WITH THE OTHER SOUND (the poster growing to full screen
+  // with sound, the title page's background trailer growing on the button):
+  // not a new trailer. Move the window and let trailer_definir_som reload the
+  // twin at the same second, instead of starting over from 0.
+  if (aberto && fonteAtual[0] && som != comSom) {
+    char irma[1024];
+    if (gemea(fonteAtual, som, irma, sizeof irma) && !strcmp(irma, fonte)) {
+      rect = r; cheia = modoCheia;
+      video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
+      recortePendente = 1;
+      trailer_definir_som(som);
+      return;
+    }
+  }
 #endif
   nova = strcmp(fonteAtual, fonte) != 0;
 #ifdef __EMSCRIPTEN__
@@ -332,7 +349,7 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   if (nova) {
     if (!video_tocar(fonte)) return;
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
-    tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; seekPendente = 0;
+    tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; trocandoDesde = 0;
   } else if (comSom != som) volumePendente = 1;
   video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
@@ -385,12 +402,14 @@ void trailer_definir_som(int som) {
   { char outra[1024];
     if (gemea(fonteAtual, som, outra, sizeof outra)) {
       // Same variant, other playlist: reload and come back to the same second.
+      // video_tocar_em holds "play" until the pipeline has sought, so the
+      // twin never shows its first frames (the "restarts from the beginning").
       double pos = video_pos();
-      if (video_tocar(outra)) {
+      if (video_tocar_em(outra, pos)) {
         snprintf(fonteAtual, sizeof fonteAtual, "%s", outra);
         recortePendente = 1; pausado = 0; reaplicarAte = 0;
         tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
-        seekPendente = pos;
+        trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
         video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
       }
     }
@@ -412,32 +431,42 @@ int trailer_tecla_som(const SDL_Event *e) {
   }
   return 0;
 }
-void trailer_desenhar_dica_som(float a, float descer) {
-  TxtLinha l;
-  GfxRect r, ic;
-  float ladoIc = 30.0f, pad = 16.0f;
-  if (!aberto || cheia || a <= 0.01f || !trailer_som_disponivel() || !trailer_tocando()) return;
-  l = txt_linha(TXT_CAPTION2, trailer_som() ? i18n("CH− silencia") : i18n("CH+ liga o som"),
-                245, 245, 245, 255);
-  // Top-right corner: the bottom-left holds the card's logo and facts and the
-  // top-left its availability badge.
-  r.w = pad + ladoIc + 10.0f + l.w + pad; r.h = l.h + 20.0f;
-  r.x = rect.x + rect.w - 18.0f - r.w; r.y = rect.y + 18.0f + descer;
-  if (r.x < rect.x + 8.0f || r.y + r.h > rect.y + rect.h - 8.0f) return;  // card too small
-  gfx_cor(r, NV_RAIO_PILL, 0.08f, 0.08f, 0.09f, 0.72f * a);
-  ic = (GfxRect){ r.x + pad, r.y + (r.h - ladoIc) * 0.5f, ladoIc, ladoIc };
-  gfx_icone(ic, trailer_som() ? "plr_volume-2" : "plr_volume-x", .96f, .96f, .96f, a);
-  txt_desenhar_alpha(l, ic.x + ladoIc + 10.0f, r.y + 10.0f, a);
-}
 int trailer_cheia(void)   { return aberto && cheia; }
+int trailer_trocando(void) {
+#ifdef __EMSCRIPTEN__
+  return 0;
+#else
+  if (!trocandoDesde) return 0;
+  if (!aberto || video_falhou() || SDL_GetTicks() - trocandoDesde > TRAILER_TROCA_MAX_MS ||
+      (video_pronto() && video_tocando())) trocandoDesde = 0;
+  return trocandoDesde != 0;
+#endif
+}
 int trailer_tocando(void) {
 #ifdef __EMSCRIPTEN__
   // 1 = PLAYING, 3 = BUFFERING (there is already an image), in the IFrame API.
   int e = aberto ? trailer_js_estado() : -2;
   return e == 1 || e == 3;
 #else
+  if (trailer_trocando()) return 1;
   return aberto && video_pronto() && !video_falhou() && !video_terminou();
 #endif
+}
+int trailer_imagem(void) { return trailer_tocando() && !trailer_trocando(); }
+const char *trailer_fonte(void) { return aberto ? fonteAtual : ""; }
+
+// Full-screen trailer: the sound state and the arrows, bottom left, so the
+// person knows UP/DOWN toggle the sound.
+void trailer_desenhar_ajuda(float a) {
+  TxtLinha l;
+  GfxRect r;
+  if (!aberto || !cheia || a <= 0.01f || !trailer_som_disponivel()) return;
+  l = txt_linha(TXT_CAPTION2, trailer_som()
+                ? i18n("Som ligado · ↓ silencia · Voltar fecha")
+                : i18n("Sem som · ↑ liga o som · Voltar fecha"), 245, 245, 245, 255);
+  r = (GfxRect){ 96, NV_TELA_H - 96 - l.h - 28, l.w + 56, l.h + 28 };
+  gfx_cor(r, NV_RAIO_PILL, 0.08f, 0.08f, 0.09f, 0.72f * a);
+  txt_desenhar_alpha(l, r.x + 28, r.y + 14, a);
 }
 GfxRect trailer_retangulo(void) { return rect; }
 int trailer_estado(void) {

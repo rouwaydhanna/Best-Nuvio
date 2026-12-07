@@ -1528,11 +1528,13 @@ int home_iniciar(const char *dirArte) {
   return 1;
 }
 
+static int cartazCheiaEvento(const SDL_Event *e);
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
-  // SOUND OF THE TRAILER IN THE CARD OR HERO (Roro, 07/12): CH+ / CH- / GREEN.
-  // None of those keys means anything else on the Home, so taking them here
-  // costs nothing; the pill on the card says which one to press.
+  // TRAILER KEYS (Roro, 07/12). On a playing poster: CH+ full screen, CH- sound.
+  // On the hero: CH+ / CH- / GREEN sound. None of those keys means anything
+  // else on the Home, so taking them here costs nothing.
+  if (cartazCheiaEvento(e)) return;
   if (trailer_aberto() && !trailer_cheia() && trailer_tecla_som(e)) return;
 
   // SEGURAR O OK ABRE O MENU DO CARTAZ.
@@ -3687,6 +3689,182 @@ static void cartazFechar(int porque, Uint32 agora) {
   cartazAbriu = 0; cartazPreparandoAte = 0;
 }
 
+// POSTER TRAILER -> FULL SCREEN, without the title page (Roro, 07/12): CH+
+// on a poster that plays its trailer. The video plane cannot be animated (a
+// window per frame is what crashed the TV, see cartazParadoDesde), so the
+// motion is the card's ART: it grows from the card to the whole screen in GL,
+// the plane is moved once underneath it, and the video fades in when it plays
+// (with sound: the twin playlist reload happens while the art covers it).
+// Back reverses it: the art covers the video, the plane goes back to the card
+// muted, the art shrinks into the card and the poster trailer carries on.
+enum { CHEIA_NADA = 0, CHEIA_CRESCE, CHEIA_TELA, CHEIA_COBRE, CHEIA_ENCOLHE };
+#define CHEIA_CRESCE_MS  440u
+#define CHEIA_REVELA_MS  300u
+#define CHEIA_COBRE_MS   200u
+#define CHEIA_ESPERA_MS 8000u   // the twin never played: back to the card
+static int     cheiaFase;
+static Uint32  cheiaT0;
+static GfxRect cheiaDe;
+static float   cheiaRaio;
+static GLuint  cartazTex;
+static float   cartazTexAsp, cartazRaio;
+
+static void cheiaArte(GfxRect r, float raio, float a) {
+  if (!cartazTex || a <= 0.001f) { gfx_cor(r, raio, 0.05f, 0.05f, 0.055f, a); return; }
+  gfx_card_forcar_cover_atual = 1.0f;
+  gfx_tex_aspect_atual = cartazTexAsp;
+  gfx_rect(r, cartazTex, GFX_CARD, 0.0f, 0.0f, 0.0f, raio, 0, 0, 0, a);
+  gfx_tex_aspect_atual = 0.0f;
+  gfx_card_forcar_cover_atual = 0.0f;
+}
+static GfxRect cheiaLerp(GfxRect a, GfxRect b, float e) {
+  GfxRect r = { a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e,
+                a.w + (b.w - a.w) * e, a.h + (b.h - a.h) * e };
+  return r;
+}
+static int cartazCheiaAbrir(Uint32 agora) {
+  GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+  char u[1024];
+  if (cheiaFase || !cartazDono() || !trailer_imagem()) return 0;
+  snprintf(u, sizeof u, "%s", trailer_fonte());
+  if (!u[0]) return 0;
+  cheiaDe = cartazRectAberto; cheiaRaio = cartazRaio;
+  cartazFade = 0.0f;           // no hole in the card from here: the art covers it
+  trailer_abrir(u, tela, 1, 1);
+  if (!trailer_aberto()) return 1;
+  cheiaFase = CHEIA_CRESCE; cheiaT0 = agora;
+  printf("[trailer] cartaz: tela cheia\n"); fflush(stdout);
+  return 1;
+}
+static void cartazCheiaVoltar(Uint32 agora) {
+  if (cheiaFase != CHEIA_TELA && cheiaFase != CHEIA_CRESCE) return;
+  // Still growing: nothing was revealed, so no cover step. The plane goes back
+  // to the card now and the art shrinks from where it is (the same curve run
+  // backwards from the same point).
+  if (cheiaFase == CHEIA_CRESCE) {
+    Uint32 d = agora - cheiaT0;
+    if (d > CHEIA_CRESCE_MS) d = CHEIA_CRESCE_MS;
+    if (trailer_aberto()) {
+      char u[1024];
+      snprintf(u, sizeof u, "%s", trailer_fonte());
+      trailer_abrir(u, cheiaDe, 0, 0);
+    }
+    cheiaFase = CHEIA_ENCOLHE; cheiaT0 = agora - (CHEIA_CRESCE_MS - d);
+    return;
+  }
+  cheiaFase = CHEIA_COBRE; cheiaT0 = agora;
+}
+// One step per frame, before the hero and the poster logic (which wait).
+static int cartazCheiaPasso(int topo, Uint32 agora) {
+  Uint32 d;
+  if (!cheiaFase) return 0;
+  d = agora - cheiaT0;
+  if (!topo) {                 // something took the screen: no animation owed
+    if (trailer_aberto()) trailer_fechar();
+    cheiaFase = CHEIA_NADA; cartazAbriu = 0; cartazFade = 0.0f;
+    return 0;
+  }
+  switch (cheiaFase) {
+    case CHEIA_CRESCE:
+      if (d >= CHEIA_CRESCE_MS && trailer_imagem()) { cheiaFase = CHEIA_TELA; cheiaT0 = agora; }
+      else if (!trailer_aberto() || (d >= CHEIA_ESPERA_MS && !trailer_trocando() && !trailer_imagem()))
+        cartazCheiaVoltar(agora);
+      break;
+    case CHEIA_TELA:
+      // It ended or failed: back into the card.
+      if (!trailer_aberto() || !trailer_tocando()) cartazCheiaVoltar(agora);
+      break;
+    case CHEIA_COBRE:
+      if (d >= CHEIA_COBRE_MS) {
+        // Covered: the plane goes back to the card, muted (twin reload), and
+        // the art shrinks over it.
+        if (trailer_aberto()) {
+          char u[1024];
+          snprintf(u, sizeof u, "%s", trailer_fonte());
+          trailer_abrir(u, cheiaDe, 0, 0);
+        }
+        cheiaFase = CHEIA_ENCOLHE; cheiaT0 = agora;
+      }
+      break;
+    case CHEIA_ENCOLHE:
+      if (d >= CHEIA_CRESCE_MS) {
+        cheiaFase = CHEIA_NADA; cartazFade = 0.0f;
+        // The card's own logic takes over: the video fades in when it plays.
+        cartazRectAberto = cheiaDe;
+        cartazPreparandoAte = agora + NV_TRAILER_HERO_PREPARA_MS;
+      }
+      break;
+  }
+  return cheiaFase != CHEIA_NADA;
+}
+static int cartazCheiaEvento(const SDL_Event *e) {
+  // POSTER TRAILER IN FULL SCREEN eats the keyboard: Back shrinks it into the
+  // card, UP/DOWN sound, OK pause (trailer_evento); while it animates, nothing.
+  if (cheiaFase) {
+    if (e->type == SDL_KEYDOWN && cheiaFase == CHEIA_TELA) {
+      SDL_Keycode kv = e->key.keysym.sym;
+      if (kv == SDLK_AC_BACK || kv == SDLK_ESCAPE || kv == SDLK_BACKSPACE ||
+          kv == SDLK_DELETE || e->key.keysym.scancode == NV_SCANCODE_BACK)
+        cartazCheiaVoltar(SDL_GetTicks());
+      else trailer_evento(e);
+    } else if (e->type == SDL_KEYDOWN && cheiaFase == CHEIA_CRESCE &&
+               (e->key.keysym.sym == SDLK_AC_BACK || e->key.keysym.scancode == NV_SCANCODE_BACK))
+      cartazCheiaVoltar(SDL_GetTicks());
+    return 1;
+  }
+  // On the playing poster CH+ grows the trailer to full screen with sound and
+  // CH- (or GREEN) turns the sound on and off where it is.
+  if (cartazDono() && e->type == SDL_KEYDOWN) {
+    int sc = e->key.keysym.scancode;
+    SDL_Keycode kc = e->key.keysym.sym;
+    if (sc == NV_SCANCODE_CH_UP || kc == SDLK_PAGEUP) {
+      if (!e->key.repeat) cartazCheiaAbrir(SDL_GetTicks());
+      return 1;
+    }
+    if (sc == NV_SCANCODE_CH_DOWN || kc == SDLK_PAGEDOWN) {
+      if (!e->key.repeat && trailer_som_disponivel()) trailer_definir_som(!trailer_som());
+      return 1;
+    }
+  }
+  return 0;
+}
+int home_trailer_cheia(void) { return cheiaFase != CHEIA_NADA; }
+// Drawn over everything the Home shows, the top bar included (app.c).
+void home_desenhar_sobre(Uint32 agora) {
+  GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+  float p, e;
+  Uint32 d;
+  if (!cheiaFase) return;
+  d = agora - cheiaT0;
+  switch (cheiaFase) {
+    case CHEIA_CRESCE:
+      p = (float)d / (float)CHEIA_CRESCE_MS; if (p > 1.0f) p = 1.0f;
+      e = ajustes_animacoes_reduzidas() ? 1.0f : anim_suave(p);
+      gfx_cor(tela, 0.0f, 0.0f, 0.0f, 0.0f, e);
+      cheiaArte(cheiaLerp(cheiaDe, tela, e), cheiaRaio * (1.0f - e), 1.0f);
+      break;
+    case CHEIA_TELA:
+      p = (float)d / (float)CHEIA_REVELA_MS; if (p > 1.0f) p = 1.0f;
+      gfx_furo(tela);
+      // The sound swap after a full-screen UP/DOWN: art, not black.
+      if (trailer_trocando()) p = 0.0f;
+      if (p < 1.0f) cheiaArte(tela, 0.0f, 1.0f - anim_suave(p));
+      trailer_desenhar_ajuda(p);
+      break;
+    case CHEIA_COBRE:
+      p = (float)d / (float)CHEIA_COBRE_MS; if (p > 1.0f) p = 1.0f;
+      gfx_furo(tela);
+      cheiaArte(tela, 0.0f, anim_suave(p));
+      break;
+    case CHEIA_ENCOLHE:
+      p = (float)d / (float)CHEIA_CRESCE_MS; if (p > 1.0f) p = 1.0f;
+      e = ajustes_animacoes_reduzidas() ? 1.0f : anim_suave(p);
+      gfx_cor(tela, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f - e);
+      cheiaArte(cheiaLerp(tela, cheiaDe, e), cheiaRaio * e, 1.0f);
+      break;
+  }
+}
+
 static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
   const CatItem *ci = NULL;
   int pronto = topo && !focoHero && ajustes_trailer_cartaz() &&
@@ -3774,7 +3952,10 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
       cartazTentado = 3;
     }
   }
-  { float alvo = (cartazDono() && trailer_tocando()) ? 1.0f : 0.0f;
+  { float alvo = (cartazDono() && trailer_imagem()) ? 1.0f : 0.0f;
+    // Sound swap: the video plane is empty for a moment. The art comes back at
+    // once, not through a fade that would show the black under it.
+    if (cartazDono() && trailer_trocando()) cartazFade = 0.0f;
     cartazFade = ajustes_animacoes_reduzidas() ? alvo : anim_mola(cartazFade, alvo, dt, NV_MOLA_SCROLL); }
 }
 
@@ -3782,6 +3963,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
   const CatItem *ci = NULL;
   int pronto;
   Uint32 decorrido;
+  if (cartazCheiaPasso(topo, agora)) return;   // poster trailer in full screen
   if (!trailer_suportado()) return;
   pronto = topo && focoHero && ajustes_hero_ligado() && ajustes_trailer_hero() &&
            !protetor_ativo() &&
@@ -3963,7 +4145,8 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
   }
 trailer_hero_fim:
   { float alvo = (heroTrailerItem >= 0 && heroTrailerItem == heroAtual &&
-                  trailer_aberto() && !trailer_cheia() && trailer_tocando()) ? 1.0f : 0.0f;
+                  trailer_aberto() && !trailer_cheia() && trailer_imagem()) ? 1.0f : 0.0f;
+    if (trailer_trocando()) heroTrailerFade = 0.0f;   // sound swap: art, not black
     heroTrailerFade = anim_mola(heroTrailerFade, alvo, dt, NV_MOLA_SCROLL); }
   cartazTrailerPasso(topo, dt, agora);
 }
@@ -4397,6 +4580,7 @@ void home_desenhar(Uint32 agora) {
             // Trailer in the expanded poster: hole first, art fades over it.
             if (abre >= 0.98f && r == expFileira && c == expColuna) {
               cartazRect = card; cartazRectEm = agora;
+              cartazTex = t; cartazTexAsp = tex_aspecto(caminho); cartazRaio = raio;
               if (cartazFade > 0.005f && r == cartazFil && c == cartazCol) {
                 gfx_furo_raio(card, raio);
                 aArte *= 1.0f - cartazFade;
@@ -4650,11 +4834,6 @@ void home_desenhar(Uint32 agora) {
           // hands the bottom over to its logo and facts.
           if (cItem && tipo != FILEIRA_CONTINUE && tipo != FILEIRA_RETORNO && !editorial(tipo))
             novoep_desenhar(cItem, px, py, w, h, 1.0f - abre);
-          // Sound hint of the poster trailer, last so the open card's veil
-          // doesn't dim it; below the watched disc when there is one.
-          if (abre >= 0.98f && r == cartazFil && c == cartazCol && cartazDono())
-            trailer_desenhar_dica_som(cartazFade,
-              (cItem && cItem->progresso >= 90 && tipo != FILEIRA_CONTINUE) ? 44.0f : 0.0f);
         }
       }
     }

@@ -110,6 +110,14 @@ static double retomarEm;
 // Posicao a aplicar assim que o load terminar. Seek antes do loadCompleted e
 // mandado para um pipeline que ainda nao existe e some sem erro.
 static double posAoCarregar;
+// START AT A POSITION (video_tocar_em): the trailer's sound swap reloads the
+// twin playlist and must come back at the same second. The load answer holds
+// "play" back while inicioCarga is set; loadCompleted seeks first and plays
+// after, so no frame from 0 ever shows ("sometimes it restarts", Roro 07/12).
+static double inicioPedido, inicioCarga;
+// Safety net: if loadCompleted does not come without a play (never seen, but
+// unproven on every firmware), video_bombear plays and seeks after 2.5 s.
+static Uint32 inicioRetidoEm;
 // FAIXAS a restaurar depois de uma queda de pipeline. Sem isto o video voltava
 // com OUTRO audio — o pipeline novo comeca sempre na faixa 0, e o dono, que
 // tinha escolhido a dele, via a escolha ser desfeita sozinha. `-1` = nao ha o
@@ -176,6 +184,11 @@ int video_tocar(const char *u) {
 #else
   return 0;
 #endif
+}
+int video_tocar_em(const char *u, double s) {
+  int r = video_tocar(u);
+  if (r && s > 0.5) video_buscar(s);
+  return r;
 }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
@@ -405,6 +418,8 @@ static void velBombear(void);
 typedef struct LSHandle LSHandle;
 typedef struct LSMessage LSMessage;
 typedef int (*Filtro)(LSHandle *, LSMessage *, void *);
+static void chamar(const char *metodo, const char *carga, Filtro cb);  // used by loadCompleted
+static int soLog(LSHandle *h, LSMessage *m, void *u);
 
 // LSError, na forma do luna-service2 (include/public/luna-service2/
 // lunaservice.h). Nao ha header C no SDK, entao a struct e repetida aqui — e a
@@ -1106,6 +1121,16 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
       int l2 = legAoCarregar; legAoCarregar = -1;
       video_escolher_legenda(l2);
     }
+    if (inicioCarga > 0.5) {
+      char bi[192];
+      double alvo = inicioCarga;
+      inicioCarga = 0.0; inicioRetidoEm = 0;
+      posSeg = alvo;
+      media_clock_sample(alvo, mediaNow(), 0);
+      seekAgora(alvo);
+      snprintf(bi, sizeof bi, "{\"mediaId\":\"%s\"}", midia);
+      chamar("play", bi, soLog);
+    }
     if (posAoCarregar > 1.0) {
       double alvo = posAoCarregar;
       posAoCarregar = 0.0;
@@ -1353,9 +1378,16 @@ static int aoCarregar(LSHandle *h, LSMessage *m, void *u) {
   chamarCtx("subscribe", b, aoEvento, (void *)(uintptr_t)minhaSessao);
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"video\",\"index\":0}", midia);
   chamar("selectTrack", b, soLog);
+  // With a start position, play waits for loadCompleted (seek first).
+  if (inicioCarga > 0.5) { inicioRetidoEm = SDL_GetTicks() | 1u; return 1; }
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midia);
   chamar("play", b, soLog);
   return 1;
+}
+
+int video_tocar_em(const char *url, double segundos) {
+  inicioPedido = segundos > 0.5 ? segundos : 0.0;
+  return video_tocar(url);
 }
 
 static void *rodarLaco(void *u) { (void)u; loopRodar(laco); return NULL; }
@@ -1689,6 +1721,7 @@ static long agoraMs(void) {
 static int tocarInterno(const char *url, int comDV);
 
 int video_tocar(const char *url) {
+  inicioCarga = inicioPedido; inicioPedido = 0.0; inicioRetidoEm = 0;
   vidTaxaRecebida = 0;
   volAlvo = -1;   // a new source starts at the pipeline's volume until asked
   // Each source starts at normal speed.
@@ -1733,6 +1766,16 @@ void video_bombear(void) {
   if (mkvPendente && !fioMkvVivo && urlAtual[0] &&
       (bufferSeg - posSeg >= 20.0))
     video_sondar_mkv_agora();
+  if (inicioRetidoEm && inicioCarga > 0.5 && midia[0] &&
+      SDL_GetTicks() - inicioRetidoEm >= 2500u) {
+    char b[192];
+    double alvo = inicioCarga;
+    inicioCarga = 0.0; inicioRetidoEm = 0;
+    marco("play retido sem loadCompleted: toca e busca");
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midia);
+    chamar("play", b, soLog);
+    video_buscar(alvo);
+  }
   // Avanco pendente que ja repousou.
   if (seekEm && SDL_GetTicks() >= seekEm) {
     Uint32 q = seekEm; seekEm = 0; (void)q;
