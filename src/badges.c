@@ -49,7 +49,9 @@ uint64_t badges_detectar(const char *metadata) {
   if(canais(s,"7.1")||canais(s,"7.0"))ADD("c-71");else if(canais(s,"5.1")||canais(s,"5.0"))ADD("c-51");
   if(HAS("hevc")||HAS("x265")||HAS("h265")||HAS("h.265"))ADD("co-x265");
   if(HAS("avc")||HAS("x264")||HAS("h264")||HAS("h.264"))ADD("co-x264");if(HAS("av1"))ADD("co-av1");
-  if(HAS("netflix")||HAS("nflx"))ADD("p-netflix");
+  // Scene tags too ("Show.S01E01.1080p.NF.WEB-DL"): NF, AMZN, DSNP, ATVP, HMAX,
+  // PCOK, PMTP are the standard source tags of WEB releases.
+  if(HAS("netflix")||HAS("nflx")||HAS("nf"))ADD("p-netflix");
   if(HAS("amzn")||HAS("amazon")||HAS("prime video")||HAS("primevideo"))ADD("p-prime");
   if(HAS("atvp")||HAS("atv+")||HAS("apple tv")||HAS("appletv"))ADD("p-appletv");
   if(HAS("dsnp")||HAS("disney"))ADD("p-disney");if(HAS("hmax")||HAS("hbo")||HAS("max"))ADD("p-max");

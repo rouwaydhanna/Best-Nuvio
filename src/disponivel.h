@@ -17,7 +17,7 @@
 #include <SDL2/SDL.h>
 #include "catalogo.h"
 
-#define DISP_ESPERA_MS 700u
+#define DISP_ESPERA_MS 350u
 
 enum { DISP_NADA = 0, DISP_BUSCANDO, DISP_TEM, DISP_SEM, DISP_SO_CAM };
 
@@ -34,10 +34,19 @@ typedef struct {
 // else S1E1 = "is the show out at all"). "" for cards that are not movie/series.
 void disp_id(const CatItem *ci, char *dst, size_t n);
 
-// Called every frame with the focused Home card. Starts the lookup once the
-// focus has rested DISP_ESPERA_MS on it, the setting is on, the entry is
-// missing or old, and no real search is running.
-void disp_foco(const CatItem *ci, Uint32 agora);
+// Called every frame with the focused Home card. Once the focus has rested
+// DISP_ESPERA_MS on it, the card becomes the top candidate and this returns 1:
+// the Home then offers the neighbours too (disp_candidato).
+int  disp_foco(const CatItem *ci, Uint32 agora);
+
+// PRELOADING. The Home offers cards every frame with a priority (0 = the
+// focused card, then its right/left neighbours, then the visible Continue
+// watching cards); disp_passo, once per frame, starts the best ones that have
+// no fresh answer, at most DISP_TRABALHOS at a time, and only while the focus
+// rests and no real source search runs. Answers are kept on disk
+// (disponivel.txt), so after a restart the badges are there at once.
+void disp_candidato(const CatItem *ci, int prio);
+void disp_passo(Uint32 agora);
 
 // What is known about this card now (no network). Returns info.estado.
 int  disp_info(const CatItem *ci, DispInfo *out);

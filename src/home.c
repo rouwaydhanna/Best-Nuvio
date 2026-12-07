@@ -3989,7 +3989,16 @@ void home_desenhar(Uint32 agora) {
             temItemFoco = 1;
             // Ask the addons whether this card can be played, once the focus
             // rests on it (disponivel.h).
-            if (cItem) disp_foco(cItem, agora);
+            // Once it rests, its neighbours are preloaded too (nearest first),
+            // so moving along the row finds the answers already there.
+            if (cItem && disp_foco(cItem, agora)) {
+              static const int passos[] = { 1, 2, -1, 3, 4 };
+              for (int k = 0; k < 5; k++) {
+                int cc = c + passos[k];
+                if (cc < 0 || cc >= fileiras[r].n) continue;
+                disp_candidato(cat_item_exato(fileiraItemIndice(&fileiras[r], cc)), k + 1);
+              }
+            }
           }
           // Pede pela largura REAL do card: e esta fileira que multiplica.
           // Com o teto unico de 640 cada poster custava 2,4 MB e o cache
@@ -4305,12 +4314,21 @@ void home_desenhar(Uint32 agora) {
           // AVAILABILITY: best resolution through the addons, or "No sources",
           // top-left over the art (disponivel.h). Last, so the open card's
           // veil and the depth sheen don't dim it.
-          if (cItem) disp_desenhar(cItem, px, py, w, f, agora);
+          if (cItem) {
+            disp_desenhar(cItem, px, py, w, f, agora);
+            // Continue watching is what gets played: its visible cards are
+            // checked as soon as the Home rests, before anyone moves there.
+            if (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO)
+              disp_candidato(cItem, 10 + c);
+          }
         }
       }
     }
     y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
   }
+
+  // Start the availability lookups the cards above asked for (disponivel.h).
+  disp_passo(agora);
 
   // DEPOIS DA ULTIMA FILEIRA: o aviso de que ha mais catalogo do que caberia.
   //
