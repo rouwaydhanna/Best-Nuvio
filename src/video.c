@@ -190,6 +190,11 @@ int video_tocar_em(const char *u, double s) {
   if (r && s > 0.5) video_buscar(s);
   return r;
 }
+// No second pipeline here: the trailer falls back to its playlist swap.
+int  video_som_tocar(const char *url) { (void)url; return 0; }
+void video_som_parar(void) {}
+int  video_som_tocando(void) { return 0; }
+int  video_som_falhou(void) { return 1; }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
   mac_video_bombear();
@@ -420,6 +425,8 @@ typedef struct LSMessage LSMessage;
 typedef int (*Filtro)(LSHandle *, LSMessage *, void *);
 static void chamar(const char *metodo, const char *carga, Filtro cb);  // used by loadCompleted
 static int soLog(LSHandle *h, LSMessage *m, void *u);
+static void somBombear(void);
+static void somPausar(int pausado);
 
 // LSError, na forma do luna-service2 (include/public/luna-service2/
 // lunaservice.h). Nao ha header C no SDK, entao a struct e repetida aqui — e a
@@ -520,6 +527,39 @@ static int  (*acbConectar)(long, int, long *);
 // audio normal com tela preta.
 static int  (*acbVideoData)(long, const char *, long *);
 static int  (*acbAudioData)(long, const char *, long *);
+
+// ONE CALLER AT A TIME INTO THE ACB. Three threads talk to the same handle: the
+// draw loop (video_janela*, the trailer's window and crop), the luna loop
+// (window re-applied on `playing`) and the bind thread (prenderPlano, ~1 s of
+// steps after each load). libAcbAPI says nothing about being thread-safe, and
+// the trailer reloads a pipeline on every sound swap and every grow/shrink, so
+// a bind overlapping a crop became likely: the app crashed on CH+ and on Back
+// from the full-screen poster trailer (Roro, 1.5.80 / 1.5.84). Recursive, so a
+// callback that comes back in on the same thread cannot deadlock.
+static pthread_mutex_t acbTrava;
+static pthread_once_t acbTravaUma = PTHREAD_ONCE_INIT;
+static void acbTravaIniciar(void) {
+  pthread_mutexattr_t at;
+  pthread_mutexattr_init(&at);
+  pthread_mutexattr_settype(&at, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&acbTrava, &at);
+  pthread_mutexattr_destroy(&at);
+}
+static void acbTravar(void) { pthread_once(&acbTravaUma, acbTravaIniciar); pthread_mutex_lock(&acbTrava); }
+static void acbSoltar(void) { pthread_mutex_unlock(&acbTrava); }
+static int acbMidiaT(long a, const char *m) { int r; acbTravar(); r = acbMidia(a, m); acbSoltar(); return r; }
+static int acbEstadoT(long a, int b, int c, long *t) { int r; acbTravar(); r = acbEstado(a, b, c, t); acbSoltar(); return r; }
+static int acbJanelaT(long a, long x, long y, long w, long h, int c, long *t) {
+  int r; acbTravar(); r = acbJanela(a, x, y, w, h, c, t); acbSoltar(); return r; }
+static int acbJanelaCustomT(long a, long sx, long sy, long sw, long sh,
+                            long dx, long dy, long dw, long dh, int c, long *t) {
+  int r; acbTravar(); r = acbJanelaCustom(a, sx, sy, sw, sh, dx, dy, dw, dh, c, t); acbSoltar(); return r; }
+static int acbConectarT(long a, int k, long *t) { int r; acbTravar(); r = acbConectar(a, k, t); acbSoltar(); return r; }
+static int acbVideoDataT(long a, const char *d, long *t) { int r; acbTravar(); r = acbVideoData(a, d, t); acbSoltar(); return r; }
+static int acbAudioDataT(long a, const char *d, long *t) { int r; acbTravar(); r = acbAudioData(a, d, t); acbSoltar(); return r; }
+static int acbIniciarT(long a, int k, const char *id, void *cb) { int r; acbTravar(); r = acbIniciar(a, k, id, cb); acbSoltar(); return r; }
+static int acbSinkT(long a, int k) { int r; acbTravar(); r = acbSink(a, k); acbSoltar(); return r; }
+static void acbDestruirT(long a) { acbTravar(); acbDestruir(a); acbSoltar(); }
 
 // ---------------------------------------------------------------- webOS 5+
 //
@@ -775,11 +815,11 @@ static void *prenderPlano(void *u) {
   char minha[64];
   snprintf(minha, sizeof minha, "%s", midia);
   long tarefa = 0;
-  acbMidia(acb, minha);            esperar(200);
+  acbMidiaT(acb, minha);            esperar(200);
   if (strcmp(midia, minha)) goto fora;
-  acbEstado(acb, NV_ACB_FOREGROUND, estCarregado, &tarefa); esperar(200);
+  acbEstadoT(acb, NV_ACB_FOREGROUND, estCarregado, &tarefa); esperar(200);
   if (strcmp(midia, minha)) goto fora;
-  printf("[video] connect=%d\n", acbConectar(acb, tipoSink, &tarefa)); esperar(200);
+  printf("[video] connect=%d\n", acbConectarT(acb, tipoSink, &tarefa)); esperar(200);
   if (strcmp(midia, minha)) goto fora;
   {
     // Strings e formato copiados de controles positivos na MESMA TV:
@@ -803,7 +843,7 @@ static void *prenderPlano(void *u) {
     { char ad[160];
       snprintf(ad, sizeof ad,
                "{\"context\":\"%s\",\"audio\":{\"immersive\":\"none\"}}", minha);
-      int rvd = acbVideoData(acb, vd, &tarefa);
+      int rvd = acbVideoDataT(acb, vd, &tarefa);
       printf("[video] videoData=%d (hdrType=%s)\n", rvd, htipo);
       if (!strcmp(htipo, "DolbyVision") && !strcasecmp(vidHdr, "HDR10")) {
         // O ACB aceita DolbyVision e a TV acende o badge mesmo quando o
@@ -813,7 +853,7 @@ static void *prenderPlano(void *u) {
         esperar(700);
         montarVideoData(vd, sizeof vd, minha, "HDR10", vuiPrim, vuiTrans, vuiMatriz);
         printf("[video] MKV DV entregue como HDR10; fallback real: %d\n",
-               acbVideoData(acb, vd, &tarefa));
+               acbVideoDataT(acb, vd, &tarefa));
       } else if (!strcmp(htipo, "DolbyVision") && !strcasecmp(vidHdr, "none")) {
         // Profile DV que o demuxer desta TV nao reconheceu nem como camada
         // HDR10. O badge liga, mas nao ha quadro DV; voltar a SDR garante
@@ -821,14 +861,14 @@ static void *prenderPlano(void *u) {
         esperar(700);
         montarVideoData(vd, sizeof vd, minha, "none", 2, 2, 2);
         printf("[video] DV nao reconhecido pelo decoder; fallback SDR: %d\n",
-               acbVideoData(acb, vd, &tarefa));
+               acbVideoDataT(acb, vd, &tarefa));
       } else if (rvd != 1 && strcmp(htipo, "none")) {
         montarVideoData(vd, sizeof vd, minha, "none", 2, 2, 2);
         printf("[video] videoData recusou hdrType=%s, repetindo sem HDR: %d\n",
-               htipo, acbVideoData(acb, vd, &tarefa));
+               htipo, acbVideoDataT(acb, vd, &tarefa));
       }
       if (acbAudioData) {
-        printf("[video] audioData=%d\n", acbAudioData(acb, ad, &tarefa));
+        printf("[video] audioData=%d\n", acbAudioDataT(acb, ad, &tarefa));
       }
       fflush(stdout);
     }
@@ -839,12 +879,12 @@ static void *prenderPlano(void *u) {
   // lisa aqui era o que desfazia o zoom do trailer (trailer.c pede o recorte
   // assim que o videoInfo chega, e este bind termina depois disso).
   if (fonX >= 0 && acbJanelaCustom)
-    acbJanelaCustom(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
+    acbJanelaCustomT(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
                     (dstX == 0 && dstY == 0 && dstW == 1920 && dstH == 1080), &tarefa);
   else
-    acbJanela(acb, janX, janY, janW, janH,
+    acbJanelaT(acb, janX, janY, janW, janH,
               (janX == 0 && janY == 0 && janW == 1920 && janH == 1080), &tarefa);
-  acbEstado(acb, NV_ACB_FOREGROUND, estTocando, &tarefa);
+  acbEstadoT(acb, NV_ACB_FOREGROUND, estTocando, &tarefa);
   printf("[video] plano preso em %d,%d %dx%d%s\n", janX, janY, janW, janH,
          fonX >= 0 ? " (com recorte)" : "");
   fflush(stdout);
@@ -1196,11 +1236,11 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
       // (trailer.c) pedia o zoom antes do `playing`, esta linha desfazia, e a
       // tarja preta voltava (dono, 20/09/2026: "mas ta com a barra").
       if (fonX >= 0 && acbJanelaCustom) {
-        acbJanelaCustom(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
+        acbJanelaCustomT(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
                         (dstX == 0 && dstY == 0 && dstW == 1920 && dstH == 1080), &tarefa);
         printf("[video] recorte reaplicado com o fluxo ja tocando\n");
       } else {
-        acbJanela(acb, janX, janY, janW, janH,
+        acbJanelaT(acb, janX, janY, janW, janH,
                   (janX == 0 && janY == 0 && janW == 1920 && janH == 1080), &tarefa);
         printf("[video] janela reaplicada com o fluxo ja tocando\n");
       }
@@ -1550,8 +1590,8 @@ static int iniciar(int automatico) {
   if (A) {
     lerAjustesAcb();
     acb = acbCriar();
-    acbIniciar(acb, tipoJogador, NV_APP_ID, (void *)acbNotificou);
-    acbSink(acb, tipoSink);
+    acbIniciarT(acb, tipoJogador, NV_APP_ID, (void *)acbNotificou);
+    acbSinkT(acb, tipoSink);
   }
   ligado = 1;
   printf("[video] pronto (webOS %d, acb=%ld, janela=%s)\n",
@@ -1743,6 +1783,7 @@ int video_tocar(const char *url) {
 // dependeria de o usuario perceber que nao ha imagem e sair da tela.
 void video_bombear(void) {
   velBombear();
+  somBombear();
   // O ACB demora cerca de 1,5 s para ligar uma sessao. Se o usuario sair e
   // reabrir nesse intervalo, o loadCompleted novo encontra bindVivo=1. Antes
   // ele simplesmente desistia para sempre; agora o pedido fica pendente.
@@ -2017,6 +2058,7 @@ static int tocarInterno(const char *url, int comDV) {
 
 void video_parar(void) {
   char b[128];
+  video_som_parar();   // the trailer's audio pipeline goes with its video
   // Invalida tambem a sessao que ainda esta esperando o retorno de load. Esse
   // era o caso abrir -> sair -> abrir que travava: nao havia mediaId para
   // descarregar, mas o callback antigo continuava vivo e contaminava o novo.
@@ -2041,9 +2083,154 @@ void video_pausar(int pausado) {
   chamar(pausado ? "pause" : "play", b, soLog);
   media_clock_running(mediaNow(),!pausado&&!bufferandoDesde);
   tocando = !pausado;
+  somPausar(pausado);
   pausaPedida = pausado;
   // "play" can bring the pipeline back to 1x; send the chosen speed again.
   if (!pausado) velEnviada = 1.0;
+}
+
+// ---------------------------------------------------------------------------
+// THE TRAILER'S SOUND AS A SECOND, AUDIO-ONLY PIPELINE (Roro, 07/12: "it should
+// continue rolling as usual when muting/unmuting").
+//
+// On the C4 neither setVolume nor audioOutput:false silenced a trailer, so the
+// trailer's video always plays the silent playlist (no audio rendition), and
+// its sound is Apple's audio rendition played by its own uMS media, started at
+// the video's position. Muting unloads it; the video is never touched, so
+// nothing restarts and nothing flashes. The two are lined up after they start:
+// the positions are compared from the currentTime events and the audio is
+// sought by the difference, a few times, until within 60 ms.
+//
+// No ACB for this one: the ACB is the video plane's; audio comes out without it
+// (seen on this TV: "without the connect ... decodes and plays the audio").
+static char     midiaSom[96];
+static unsigned sessaoSom;
+static int      somPronto, somTocando, somFalhou, somPausado, somAjustes;
+static double   somPos, somAdianta = 0.12;
+static Uint32   somPosEm, somTocandoDesde, somProxAjuste;
+static int aoEventoSom(LSHandle *h, LSMessage *m, void *u) {
+  const char *p = lsPayload(m);
+  unsigned minha = (unsigned)(uintptr_t)u;
+  (void)h;
+  if (minha != sessaoSom || !p) return 1;
+  if (strstr(p, "errorText") && !strstr(p, "\"No Error\"")) {
+    printf("[video] som: erro %.120s\n", p); fflush(stdout);
+    somFalhou = 1;
+    return 1;
+  }
+  if (strstr(p, "loadCompleted")) {
+    char b[192];
+    double alvo = media_clock_read(mediaNow()) + somAdianta;
+    somPronto = 1;
+    if (alvo > 0.3) {
+      snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", midiaSom, (int)(alvo * 1000.0));
+      chamar("seek", b, soLog);
+    }
+    if (!somPausado) {
+      snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
+      chamar("play", b, soLog);
+    }
+    printf("[video] som: carregado, toca em %.2fs\n", alvo); fflush(stdout);
+  }
+  if (strstr(p, "\"playing\"") && !somTocando) {
+    somTocando = 1;
+    somTocandoDesde = SDL_GetTicks();
+    somProxAjuste = somTocandoDesde + 1500u;
+    printf("[video] som: tocando\n"); fflush(stdout);
+  }
+  { double v = numeroDe(p, "\"currentTime\":");
+    if (v >= 0) { somPos = v / 1000.0; somPosEm = SDL_GetTicks(); } }
+  return 1;
+}
+static int aoCarregarSom(LSHandle *h, LSMessage *m, void *u) {
+  const char *p = lsPayload(m), *q;
+  char b[160];
+  unsigned minha = (unsigned)(uintptr_t)u;
+  (void)h;
+  printf("[video] som load: %.160s\n", p ? p : "(nulo)"); fflush(stdout);
+  if (!p) return 1;
+  q = strstr(p, "\"mediaId\":\"");
+  if (!q) { if (minha == sessaoSom) somFalhou = 1; return 1; }
+  q += 11;
+  { const char *f = strchr(q, '"');
+    char id[96];
+    if (!f || f - q >= (int)sizeof id) return 1;
+    memcpy(id, q, f - q); id[f - q] = 0;
+    // Cancelled while loading: release that media, it would play on its own.
+    if (minha != sessaoSom) {
+      snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", id);
+      chamar("unload", b, soLog);
+      return 1;
+    }
+    snprintf(midiaSom, sizeof midiaSom, "%s", id); }
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
+  chamarCtx("subscribe", b, aoEventoSom, (void *)(uintptr_t)minha);
+  return 1;
+}
+int video_som_tocar(const char *url) {
+  char carga[4096], hh[768];
+  if (!ligado || !midia[0] || !url || strncmp(url, "http", 4)) return 0;
+  video_som_parar();
+  somPronto = somTocando = somFalhou = somAjustes = 0;
+  somPausado = pausaPedida;
+  somPos = 0; somPosEm = 0; somProxAjuste = 0;
+  montarHttpHeader(hh, sizeof hh);
+  snprintf(carga, sizeof carga,
+           "{\"payload\":{\"option\":{\"useSeekableRanges\":true,"
+           "\"appId\":\"" NV_APP_ID "\",%s"
+           "\"bufferControl\":{\"userBufferCtrl\":false},"
+           "\"windowId\":\"window_id_dummy\"}},"
+           "\"uri\":\"%s\",\"type\":\"media\"}", hh, url);
+  if (strlen(carga) >= sizeof carga - 1) return 0;
+  printf("[video] som: %.120s\n", url); fflush(stdout);
+  chamarCtx("load", carga, aoCarregarSom, (void *)(uintptr_t)sessaoSom);
+  return 1;
+}
+void video_som_parar(void) {
+  char b[160];
+  sessaoSom++;
+  if (ligado && midiaSom[0]) {
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
+    chamar("unload", b, soLog);
+    printf("[video] som: descarregado\n"); fflush(stdout);
+  }
+  midiaSom[0] = 0;
+  somPronto = somTocando = 0;
+}
+int video_som_tocando(void) { return somTocando && !somFalhou; }
+int video_som_falhou(void)  { return somFalhou; }
+static void somPausar(int pausado) {
+  char b[160];
+  somPausado = pausado;
+  if (!midiaSom[0] || !somPronto) return;
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
+  chamar(pausado ? "pause" : "play", b, soLog);
+  if (!pausado) { somAjustes = 0; somProxAjuste = SDL_GetTicks() + 1500u; }
+}
+// Lines the audio up with the video. Positions from the last currentTime of
+// each, carried forward to now; the event delays are alike and cancel out.
+static void somBombear(void) {
+  Uint32 agora;
+  double pa, pv, d;
+  if (!somTocando || somPausado || !midiaSom[0] || somAjustes >= 4) return;
+  agora = SDL_GetTicks();
+  if (!somProxAjuste || agora < somProxAjuste) return;
+  somProxAjuste = agora + 2000u;
+  if (!somPosEm || agora - somPosEm > 1500u || !tocando || bufferandoDesde) return;
+  pa = somPos + (agora - somPosEm) / 1000.0;
+  pv = media_clock_read(mediaNow());
+  d = pa - pv;
+  printf("[video] som: diferenca %+d ms (ajuste %d)\n", (int)(d * 1000.0), somAjustes);
+  fflush(stdout);
+  if (d > -0.06 && d < 0.06) { somAjustes = 4; return; }   // in sync: stop checking
+  { char b[192];
+    // The seek itself costs time; learn it from what the last one missed.
+    if (somAjustes > 0) somAdianta -= d * 0.8;
+    if (somAdianta < 0.0) somAdianta = 0.0; else if (somAdianta > 1.0) somAdianta = 1.0;
+    snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", midiaSom,
+             (int)((pv + somAdianta) * 1000.0));
+    chamar("seek", b, soLog);
+    somAjustes++; }
 }
 
 // Playback speed through uMS. audioOutput:true keeps the sound on at speeds
@@ -2168,7 +2355,7 @@ void video_janela(int x, int y, int w, int h) {
     fflush(stdout);
     return;
   }
-  acbJanela(acb, x, y, w, h, cheia, &tarefa);
+  acbJanelaT(acb, x, y, w, h, cheia, &tarefa);
 }
 
 // A resposta do uMS ao setDisplayWindow, LOGADA — e AGIDA.
@@ -2195,7 +2382,7 @@ static int aoJanela(LSHandle *h, LSMessage *m, void *u) {
     printf("[video] uMS recusou o recorte de fonte; voltando a tela cheia pelo ACB\n");
     fflush(stdout);
     janX = janY = 0; janW = 1920; janH = 1080;
-    if (acb) acbJanela(acb, 0, 0, 1920, 1080, 1, &tarefa);
+    if (acb) acbJanelaT(acb, 0, 0, 1920, 1080, 1, &tarefa);
   }
   return 1;
 }
@@ -2215,7 +2402,7 @@ void video_recorte_reaplicar(void) {
   if (fonX < 0 || !ligado || !midia[0] || !acb || !acbJanelaCustom) return;
   printf("[video] recorte repetido: fonte %d,%d %dx%d -> destino %d,%d %dx%d -> %d\n",
          fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
-         acbJanelaCustom(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
+         acbJanelaCustomT(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
                          (dstX == 0 && dstY == 0 && dstW == 1920 && dstH == 1080), &tarefa));
   fflush(stdout);
 }
@@ -2271,7 +2458,7 @@ void video_janela_fonte(int sx, int sy, int sw, int sh,
   // O caminho e o ACB, nao o luna direto: o hub recusa o app no tv.display.
   if (acbJanelaCustom && acb) {
     long tarefa = 0;
-    int r = acbJanelaCustom(acb, sx, sy, sw, sh, dx, dy, dw, dh, cheia, &tarefa);
+    int r = acbJanelaCustomT(acb, sx, sy, sw, sh, dx, dy, dw, dh, cheia, &tarefa);
     printf("[video] acb janela custom -> %d\n", r); fflush(stdout);
     if (r) return;
     printf("[video] acb recusou o recorte; voltando a tela cheia\n"); fflush(stdout);
@@ -2504,7 +2691,7 @@ void video_legenda_externa(const char *url) {
 void video_encerrar(void) {
   if (!ligado) return;
   video_parar();
-  if (acb) { acbDestruir(acb); acb = 0; }
+  if (acb) { acbDestruirT(acb); acb = 0; }
   if (expWin[0] && sdlExpDestruir) { sdlExpDestruir(expWin); expWin[0] = 0; }
   if (laco) loopParar(laco);
   if (bus && lsUnregister) {

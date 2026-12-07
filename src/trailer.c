@@ -231,6 +231,46 @@ static int gemea(const char *fonte, int som, char *dst, size_t n) {
   { FILE *f = fopen(dst + 7, "r"); if (!f) return 0; fclose(f); }
   return 1;
 }
+// SOUND FROM A SECOND PIPELINE (video.c video_som_*): the picture always plays
+// the silent twin and the sound is Apple's audio rendition on its own media,
+// lined up with the picture. Turning it on or off never touches the video, so
+// it keeps rolling (Roro, 07/12: "it should continue rolling as usual"). If
+// that pipeline fails on this TV, somPorTroca switches the session back to the
+// playlist swap (reload at the same second).
+static int    somPorTroca;           // session: the audio pipeline failed here
+static char   somUrl[1024];          // audio rendition of the open trailer ("" none)
+static int    somIniciado;
+static Uint32 somDesde;
+#define TRAILER_SOM_PRAZO_MS 6000u
+// The audio rendition URI from the "-play" twin of `fonte` (Apple's playlists
+// are absolute https). 0 when there is none (IMDb MP4, no twin).
+static int audioDe(const char *fonte, char *dst, size_t n) {
+  char play[1024], linha[2048];
+  const char *p;
+  FILE *f;
+  dst[0] = 0;
+  if (!fonte || strncmp(fonte, "file://", 7)) return 0;
+  if (strstr(fonte, "-play.m3u8")) snprintf(play, sizeof play, "%s", fonte);
+  else if (!gemea(fonte, 1, play, sizeof play)) return 0;
+  if (!(f = fopen(play + 7, "r"))) return 0;
+  while (fgets(linha, sizeof linha, f)) {
+    const char *u, *fim;
+    if (strncmp(linha, "#EXT-X-MEDIA:", 13) || !strstr(linha, "TYPE=AUDIO")) continue;
+    p = strstr(linha, "URI=\"");
+    if (!p) continue;
+    u = p + 5; fim = strchr(u, '"');
+    if (!fim || strncmp(u, "http", 4) || (size_t)(fim - u) >= n) continue;
+    memcpy(dst, u, fim - u); dst[fim - u] = 0;
+    break;
+  }
+  fclose(f);
+  return dst[0] != 0;
+}
+static int somPorPipeline(void) { return !somPorTroca && somUrl[0]; }
+#ifndef __EMSCRIPTEN__
+static void recarregarGemea(int som);
+#endif
+
 int trailer_suportado(void) {
 #ifdef __APPLE__
   return 0;
@@ -250,6 +290,27 @@ int trailer_suportado(void) {
 }
 static void nativoAplicar(void) {
   if (!aberto) return;
+  if (somPorPipeline()) {
+    Uint32 ag = SDL_GetTicks();
+    if (comSom && !somIniciado && video_tocando()) {
+      somIniciado = video_som_tocar(somUrl);
+      somDesde = ag;
+      if (!somIniciado) { somPorTroca = 1; printf("[trailer] som: sem segundo pipeline, volta a trocar a playlist\n"); fflush(stdout); recarregarGemea(1); }
+    } else if (!comSom && somIniciado) {
+      video_som_parar();
+      somIniciado = 0;
+    } else if (somIniciado && (video_som_falhou() ||
+               (!video_som_tocando() && ag - somDesde > TRAILER_SOM_PRAZO_MS))) {
+      // The TV refused a second media (or it never played): from now on, this
+      // session swaps playlists like before.
+      printf("[trailer] som: segundo pipeline %s, volta a trocar a playlist\n",
+             video_som_falhou() ? "falhou" : "sem playing");
+      fflush(stdout);
+      video_som_parar();
+      somIniciado = 0; somPorTroca = 1;
+      if (comSom) recarregarGemea(1);
+    }
+  }
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
@@ -313,6 +374,14 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   // YouTube embed (mute=0) and go back to promising sound where Apple has none.
   if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;
 #ifndef __EMSCRIPTEN__
+  // Sound by pipeline: the picture is always the silent twin, so the same
+  // trailer with the other sound is the same source (only the window moves).
+  if (!somPorTroca) {
+    static char muda[1024];
+    char au[1024];
+    if (gemea(fonte, 0, muda, sizeof muda)) fonte = muda;
+    if (audioDe(fonte, au, sizeof au)) goto abrirFonte;
+  }
   { static char efetiva[1024];
     if (gemea(fonte, som, efetiva, sizeof efetiva)) fonte = efetiva; }
   // THE SAME TRAILER WITH THE OTHER SOUND (the poster growing to full screen
@@ -332,6 +401,7 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
       return;
     }
   }
+abrirFonte:
 #endif
   nova = strcmp(fonteAtual, fonte) != 0;
 #ifdef __EMSCRIPTEN__
@@ -353,6 +423,8 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
     if (!video_tocar(fonte)) return;
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
     tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; trocandoDesde = 0;
+    somIniciado = 0;
+    if (!audioDe(fonte, somUrl, sizeof somUrl)) somUrl[0] = 0;
   } else if (comSom != som) volumePendente = 1;
   video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
@@ -389,6 +461,9 @@ void trailer_fechar(void) {
   video_parar();
 #endif
   aberto = 0; cheia = 0; fonteAtual[0] = 0;
+#ifndef __EMSCRIPTEN__
+  somIniciado = 0; somUrl[0] = 0;
+#endif
 }
 
 int trailer_aberto(void)  { return aberto; }
@@ -402,25 +477,31 @@ void trailer_definir_som(int som) {
   printf("[trailer] som %s\n", som ? "ligado" : "desligado");
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
-  { char outra[1024];
-    if (gemea(fonteAtual, som, outra, sizeof outra)) {
-      // Same variant, other playlist: reload and come back to the same second.
-      // video_tocar_em holds "play" until the pipeline has sought, so the
-      // twin never shows its first frames (the "restarts from the beginning").
-      double pos = video_pos();
-      if (video_tocar_em(outra, pos)) {
-        snprintf(fonteAtual, sizeof fonteAtual, "%s", outra);
-        recortePendente = 1; pausado = 0; reaplicarAte = 0;
-        tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
-        trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
-        video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
-      }
-    }
-  }
+  // By pipeline: nativoAplicar starts or stops the audio media; the video
+  // carries on untouched.
+  if (!somPorPipeline()) recarregarGemea(som);
   volumePendente = 1;
   nativoAplicar();
 #endif
 }
+#ifndef __EMSCRIPTEN__
+// THE FALLBACK: reload the twin playlist ("-play" with the audio rendition,
+// "-mudo" without) and come back to the same second. video_tocar_em holds
+// "play" until the pipeline has sought, so the twin never shows its first frames.
+static void recarregarGemea(int som) {
+  char outra[1024];
+  if (gemea(fonteAtual, som, outra, sizeof outra)) {
+    double pos = video_pos();
+    if (video_tocar_em(outra, pos)) {
+      snprintf(fonteAtual, sizeof fonteAtual, "%s", outra);
+      recortePendente = 1; pausado = 0; reaplicarAte = 0;
+      tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
+      trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
+      video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
+    }
+  }
+}
+#endif
 int trailer_tecla_som(const SDL_Event *e) {
   SDL_Keycode k;
   int sc;

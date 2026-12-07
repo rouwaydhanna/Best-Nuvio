@@ -37,6 +37,13 @@ int  video_tocar(const char *url);
 // Same, starting at `segundos`: on LG the load holds "play" until it has
 // sought, so the first frame shown is already at that second.
 int  video_tocar_em(const char *url, double segundos);
+// THE TRAILER'S SOUND, a second audio-only media (an HLS audio rendition) that
+// starts at the video's position and is kept in line with it. Stopped with the
+// video. Where there is no such pipeline (preview), video_som_tocar returns 0.
+int  video_som_tocar(const char *url);
+void video_som_parar(void);
+int  video_som_tocando(void);
+int  video_som_falhou(void);
 
 // Chamar UMA VEZ POR QUADRO. Hoje serve ao prazo do recuo de Dolby Vision
 // (ver o comentario em video.c): sem esta batida, um arquivo que a TV recusa
