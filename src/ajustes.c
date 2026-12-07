@@ -197,6 +197,9 @@ typedef enum {
   AJ_DISPONIVEL,
   // Which per-episode rating feeds the title page's charts (1.5.67).
   AJ_NOTAS_GRAFICO,
+  // Row-movement chip on the expanded Home card ("Down 1 in this row"). Off by
+  // default: Roro asked whether it was needed at all (2026-12-07).
+  AJ_TENDENCIA,
   AJ_N
 } OpcaoId;
 
@@ -649,6 +652,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Ver o protetor agora"),
   ESC("Disponibilidade no cartaz", V_LIGA, 2),
   ESC("Notas dos gráficos",         V_NOTAS_GRAFICO, 2), // local: ver ajustes_notas_grafico_imdb
+  ESC("Movimento na fileira",       V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -764,6 +768,7 @@ static const char *CHAVE[] = {
   "protetorRelogioLocal", "protetorInfoLocal", "-protetorVer",
   "disponibilidadeCartazLocal",
   "notasGraficoLocal",
+  "tendenciaFileiraLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -868,7 +873,7 @@ static const Item TELA[] = {
       OPC(AJ_TRAILER_QUAL), OPC(AJ_TRAILER_ASPECTO), OPC(AJ_TRAILER_FONTE),
     GRP("Foco no pôster", "Defina o comportamento ao selecionar um título.", "aj_scan"),
       OPC(AJ_EXPANDIR), OPC(AJ_EXPANDIR_ATRASO), OPC(AJ_TRAILER_CARTAZ), OPC(AJ_BORDA_FOCO),
-      OPC(AJ_DISPONIVEL),
+      OPC(AJ_DISPONIVEL), OPC(AJ_TENDENCIA),
     GRP("Estilo dos cartões", "Largura, arredondamento e efeito de profundidade.", "aj_gallery-vertical-end"),
       OPC(AJ_LARGURA_DP), OPC(AJ_RAIO_DP),
       OPC(AJ_PROF), OPC(AJ_PROF_BORDA), OPC(AJ_PROF_BRILHO),
@@ -1142,6 +1147,7 @@ static int valor[AJ_N] = {
   // every row above lining up. Zero-default options need no entry.
   [AJ_PROT_ATRASO] = 3,   /* screensaver: after 5 min */
   [AJ_PROT_TROCA]  = 1,   /* change picture every 20 s */
+  [AJ_TENDENCIA]   = 1,   /* row-movement chip: off */
 };
 
 // Request to open the addon list, read and zeroed by app.c. The screen is not
@@ -1401,6 +1407,7 @@ int   ajustes_protetor_relogio(void)  { return valor[AJ_PROT_RELOGIO]; }
 int   ajustes_protetor_info(void)     { return lig(AJ_PROT_INFO); }
 int   ajustes_disponibilidade(void)   { return lig(AJ_DISPONIVEL); }
 int   ajustes_notas_grafico_imdb(void) { return valor[AJ_NOTAS_GRAFICO] == 0; }
+int   ajustes_tendencia_fileira(void) { return lig(AJ_TENDENCIA); }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1843,6 +1850,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_PROT_ATRASO: case AJ_PROT_FONTE: case AJ_PROT_TROCA:
     case AJ_PROT_RELOGIO: case AJ_PROT_INFO:
     case AJ_DISPONIVEL:
+    case AJ_TENDENCIA:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2513,6 +2521,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_PROT_RELOGIO: return "Hora no formato 24 h e data por extenso, no canto da tela.";
     case AJ_PROT_INFO: return "O logo ou o nome do título, com o ano e o gênero, no canto da tela.";
     case AJ_PROT_VER: return "Mostra o protetor de tela agora, com os ajustes acima. Aperte qualquer tecla para voltar.";
+    case AJ_TENDENCIA: return "No cartão que se abre na Home, mostra se o título subiu ou caiu na fileira desde a sua última visita.";
     case AJ_NOTAS_GRAFICO: return "Qual nota por episódio alimenta a grade de notas e o Arco de qualidade da página do título. Sem nota do IMDb para um episódio, usa a do Trakt.";
     case AJ_DISPONIVEL: return "Ao parar num cartaz da Home, pergunta aos seus add-ons se já há fonte e mostra a melhor resolução (4K, 1080p...), ou Sem fontes. Uma consulta por cartaz, guardada por algumas horas.";
     case AJ_PROX_AUTO: return "No fim de um episódio, o próximo começa sozinho depois de uma contagem de 5 s. Desligado, o player fecha e volta para a página do título.";

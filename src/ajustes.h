@@ -278,6 +278,8 @@ int         ajustes_mdblist_ligado(void);       // mdblist_enabled
 int         ajustes_mdblist_fonte(int fonte);   // mdblist_show_*
 // 1 = the title page's episode-rating grid and Quality arc use IMDb (default).
 int         ajustes_notas_grafico_imdb(void);
+// 1 = the expanded Home card shows the row-movement chip (off by default).
+int         ajustes_tendencia_fileira(void);
 
 // --- SETTINGS THAT COME FROM THE ACCOUNT -------------------------------------
 // Applies the blob from `sync_pull_profile_settings_blob` (the `settings_json` object,

@@ -938,7 +938,8 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   int delta = 0, novo = 0, temTend;
   { GfxRect veu = { px, py, w, h };
     gfx_rect(veu, 0, GFX_VEU, 0, 0, 0, NV_RAIO_CARD, 0, 0, 0, 0.72f * abre); }
-  temTend = (r >= 0 && r < nFileiras)
+  // Off by default since 1.5.73 (Settings > Home > Poster focus > Row movement).
+  temTend = ajustes_tendencia_fileira() && (r >= 0 && r < nFileiras)
           ? tend_delta(fileiras[r].chave, ci->imdb, &delta, &novo) : 0;
 
   // Da direita para a esquerda, cada chip devolve a largura que ocupou.
