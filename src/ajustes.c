@@ -634,7 +634,7 @@ static const Opcao OPCOES[AJ_N] = {
   ACAO("Teste de velocidade"),
   ACAO("Idiomas favoritos das legendas"),
   ACAO("Miniaturas na barra (Seekr)"),
-  ESC("Explorar no menu", V_LIGA, 2),
+  ESC("Descobrir no menu", V_LIGA, 2),
   ESC("Classificação máxima", RESTRICAO_ROTULOS, RESTRICAO_N),
   ESC("Modo maratona", V_LIGA, 2),
   ACAO("Limpar fila"),
@@ -2460,7 +2460,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_MARATONA: return "Ligado: quando um filme termina, o próximo título da sua fila começa sozinho. Desligado: abre a página dele. Vale só para este perfil, nesta TV.";
     case AJ_LIMPAR_FILA: return "Tira todos os títulos da fila deste perfil. Para pôr ou tirar um título, segure OK sobre ele.";
     case AJ_CLASSIF_MAX: return "Títulos com classificação acima deste limite não tocam neste perfil. Vale só para este perfil, nesta TV. Títulos sem classificação conhecida não são bloqueados.";
-    case AJ_MENU_DESCOBRIR: return "Mostra Explorar na barra superior, entre Busca e Biblioteca. Ao desligar, a descoberta continua disponível na Busca.";
+    case AJ_MENU_DESCOBRIR: return "Mostra Descobrir na barra superior, entre Busca e Biblioteca. Ao desligar, as sugestões continuam disponíveis na Busca.";
     case AJ_ROTULOS: return "Escreve o nome do título abaixo do cartaz. A maior parte da arte já traz o nome impresso.";
     case AJ_NOME_ADDON: return "Acrescenta o nome do addon ao título da fileira, para separar dois catálogos com o mesmo nome.";
     case AJ_SUFIXO_TIPO: return "Acrescenta \"Filme\" ou \"Série\" ao título da fileira, para separar as duas versões do mesmo catálogo.";

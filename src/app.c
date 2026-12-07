@@ -48,6 +48,7 @@
 #include "menu.h"
 #include "busca.h"
 #include "discover.h"
+#include "vitrine.h"
 #include "biblioteca.h"
 #include "explorar.h"
 #include "agendaui.h"
@@ -494,7 +495,7 @@ static void trocarTela(Tela nova) {
     case TELA_EXPLORAR:   explorar_iniciar();   break;
     case TELA_GUIA:       guia_abrir();         break;
     case TELA_BUSCA:      busca_iniciar();      break;
-    case TELA_DESCOBRIR: discover_iniciar_tela(); break;
+    case TELA_DESCOBRIR: vitrine_iniciar(); break;
     case TELA_BIBLIOTECA: biblioteca_iniciar(); break;
     case TELA_AGENDA:     agendaui_iniciar();   break;
     case TELA_PERFIL:     perfil_abrir(); pedirPerfil(); break;
@@ -1264,7 +1265,7 @@ void app_evento(const SDL_Event *e) {
     case TELA_EXPLORAR:   explorar_evento(e);   break;
     case TELA_GUIA:       guia_evento(e);       break;
     case TELA_BUSCA:      busca_evento(e);      break;
-    case TELA_DESCOBRIR: discover_evento(e);  break;
+    case TELA_DESCOBRIR: vitrine_evento(e);  break;
     case TELA_BIBLIOTECA: biblioteca_evento(e); break;
     case TELA_AGENDA:     agendaui_evento(e);   break;
     case TELA_PERFIL:     perfil_evento(e);     break;
@@ -1799,7 +1800,7 @@ void app_atualizar(float dt, Uint32 agora) {
     int fechar = (tela == TELA_EXPLORAR   && explorar_quer_sair())
               || (tela == TELA_GUIA       && guia_quer_sair())
               || (tela == TELA_BUSCA      && busca_quer_sair())
-              || (tela == TELA_DESCOBRIR && discover_quer_sair())
+              || (tela == TELA_DESCOBRIR && vitrine_quer_sair())
               || (tela == TELA_BIBLIOTECA && biblioteca_quer_sair())
               || (tela == TELA_AGENDA     && agendaui_quer_sair())
               || (tela == TELA_PERFIL      && perfil_quer_sair())
@@ -1869,7 +1870,7 @@ void app_atualizar(float dt, Uint32 agora) {
           abrirTitulo(&it);
         } else abrirPorIndice(idx);
       } else abrirPorIndice(idx);
-    } else if (tela == TELA_DESCOBRIR && discover_pediu_abrir(&idx)) {
+    } else if (tela == TELA_DESCOBRIR && vitrine_pediu_abrir(&idx)) {
       abrirPorIndice(idx);
     } else if (tela == TELA_BIBLIOTECA && biblioteca_pediu_abrir(&idx)) {
       abrirPorIndice(idx);
@@ -2673,7 +2674,7 @@ void app_atualizar(float dt, Uint32 agora) {
   switch (tela) {
     case TELA_EXPLORAR:   explorar_atualizar(dt, agora);   break;
     case TELA_BUSCA:      busca_atualizar(dt, agora);      break;
-    case TELA_DESCOBRIR: discover_atualizar(dt, agora); break;
+    case TELA_DESCOBRIR: vitrine_atualizar(dt, agora); break;
     case TELA_BIBLIOTECA: biblioteca_atualizar(dt, agora); break;
     case TELA_AGENDA:     agendaui_atualizar(dt, agora);   break;
     case TELA_PERFIL:     break;
@@ -2762,7 +2763,7 @@ static void desenharTela(Tela t, Uint32 agora) {
       case TELA_EXPLORAR:   explorar_desenhar(agora);   break;
       case TELA_GUIA:       guia_desenhar(agora);       break;
       case TELA_BUSCA:      busca_desenhar(agora);      break;
-      case TELA_DESCOBRIR: discover_desenhar(agora,1); break;
+      case TELA_DESCOBRIR: vitrine_desenhar(agora); break;
       case TELA_BIBLIOTECA: biblioteca_desenhar(agora); break;
       case TELA_AGENDA:     agendaui_desenhar(agora);   break;
       case TELA_PERFIL:     perfil_desenhar(agora);     break;

@@ -1,6 +1,13 @@
-// Navegacao superior: perfil a esquerda, destinos ao centro, ajustes e hora
-// a direita. A capsula central cresce a partir do centro e revela os rotulos,
-// como a navegacao do Nuvio Desktop, por hover ou foco do controle remoto.
+// Top navigation: profile on the left, destinations in the middle, bell,
+// Settings and clock on the right.
+//
+// ICON CAPSULE (Roro, 2026-12-07: "should they have icons instead, and expand
+// to icon + text when you navigate to one?"). Each tab is a Lucide outline
+// icon in a fixed-width cell. ONE cell at a time opens to icon + label: the
+// focused tab while the D-pad is in the bar, otherwise the tab whose screen is
+// up, so you always see where you are. Cell widths are springs, so the capsule
+// breathes as focus moves and the label slides out of the icon (clipped to
+// its cell) instead of popping in.
 #include "menu.h"
 #include "perfis.h"
 #include "tex_cache.h"
@@ -19,7 +26,8 @@
 #define NAV_Y             28.0f
 #define NAV_H             72.0f
 #define NAV_CELULA_FECHADA 76.0f
-#define NAV_CELULA_ABERTA 200.0f
+#define NAV_ROTULO_GAP     12.0f
+#define NAV_ROTULO_FOLGA   22.0f
 #define NAV_MARGEM          8.0f
 #define NAV_ICONE         34.0f
 #define NAV_AVATAR        50.0f
@@ -40,10 +48,10 @@ static const MenuDestino VISIVEIS[] = {
   MENU_INICIO, MENU_BUSCAR, MENU_DESCUBRIR, MENU_BIBLIOTECA, MENU_AGENDA
 };
 static const char *ROTULOS[] = {
-  "Início", "Busca", "Explorar", "Biblioteca", "Agenda"
+  "Início", "Busca", "Descobrir", "Biblioteca", "Agenda"
 };
 static const char *ICONES[] = {
-  "menu_home", "menu_search", "menu_discover", "menu_library", "menu_agenda"
+  "nav_house", "nav_search", "nav_compass", "nav_library-big", "nav_calendar-days"
 };
 #define NAV_MAX_DESTINOS ((int)(sizeof VISIVEIS / sizeof VISIVEIS[0]))
 enum { FOCO_PERFIL, FOCO_INICIO, NAV_ITENS = NAV_MAX_DESTINOS + 3 };
@@ -67,26 +75,32 @@ static float realce, realceVel, realceAlpha;
 // focoBarra: 1 while the bar owns the D-pad (rim + brighter glass). animAtivo:
 // the underline under the tab whose screen is up.
 static float focoBarra, animAtivo[NAV_MAX_DESTINOS];
+// abre[i]: 0 = icon only, 1 = icon + label. Spring, see the note at the top.
+static float abre[NAV_MAX_DESTINOS], abreVel[NAV_MAX_DESTINOS];
 
 static int indiceVisivel(int d) {
   for (int i = 0; i < nDestinos(); i++) if (VISIVEIS[indiceReal(i)] == d) return i;
   return -1;
 }
 
-// 1.6 CAPSULE: text labels only, always visible, every cell as wide as the
-// longest label (in the current language) plus padding — measured on Roro's
-// recording of 1.6.18, where the capsule never collapses to icons.
-static float celulaTexto(void) {
-  float m = 0.0f;
-  for (int i = 0; i < nDestinos(); i++) {
-    TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], 255, 255, 255, 255);
-    if (t.w > m) m = t.w;
-  }
-  return m + 44.0f;
+static float rotuloW(int i) {
+  TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], 255, 255, 255, 255);
+  return t.w;
+}
+static float celulaW(int i) {
+  float e = abre[i] < 0 ? 0 : abre[i] > 1 ? 1 : abre[i];
+  return NAV_CELULA_FECHADA + e * (rotuloW(i) + NAV_ROTULO_GAP + NAV_ROTULO_FOLGA - 28.0f);
 }
 static float largura(void) {
-  (void)expansao;
-  return celulaTexto() * nDestinos() + 2.0f * NAV_MARGEM;
+  float w = 2.0f * NAV_MARGEM;
+  for (int i = 0; i < nDestinos(); i++) w += celulaW(i);
+  return w;
+}
+// Left edge of cell i, from the capsule's left edge x.
+static float celulaX(float x, int i) {
+  float cx = x + NAV_MARGEM;
+  for (int j = 0; j < i; j++) cx += celulaW(j);
+  return cx;
 }
 
 static int focoDestino(int d) {
@@ -108,7 +122,7 @@ int menu_iniciar(void) {
   realceAlpha = 0;
   focoBarra = 0;
   for (int i = 0; i < NAV_ITENS; i++) animFoco[i] = 0;
-  for (int i = 0; i < NAV_MAX_DESTINOS; i++) animAtivo[i] = 0;
+  for (int i = 0; i < NAV_MAX_DESTINOS; i++) animAtivo[i] = abre[i] = abreVel[i] = 0;
   return 1;
 }
 
@@ -244,6 +258,15 @@ void menu_atualizar(float dt, Uint32 agora) {
                              i < nDestinos() && VISIVEIS[indiceReal(i)] == destino ? 1.0f : 0.0f,
                              dt, 24.0f);
   realce = anim_clamp(realce, 0.0f, (float)(nDestinos() - 1));
+  // Which cell shows its label: the focused tab while the bar has the D-pad
+  // (none when focus is on the avatar, bell or Settings), else the active tab.
+  int barra = aberto && !popupAberto;
+  for (int i = 0; i < NAV_MAX_DESTINOS; i++) {
+    int alvoAbre = i < nDestinos() &&
+      (barra ? (ehAba(linha) && linha - FOCO_INICIO == i)
+             : VISIVEIS[indiceReal(i)] == destino);
+    abre[i] = anim_mola2(&abreVel[i], abre[i], alvoAbre ? 1.0f : 0.0f, dt, 22.0f);
+  }
 }
 
 static void ponteiroLinha(int i, int b) {
@@ -275,12 +298,6 @@ static void ponteiroPopupClicar(int i, int b) {
   e.type = SDL_KEYDOWN;
   e.key.keysym.sym = SDLK_RETURN;
   menu_evento(&e);
-}
-
-static void icone(int i, float cx, float cy, float s, float lum) {
-  if (i < 0 || i >= nDestinos()) return;
-  gfx_icone((GfxRect){cx - s * 0.5f, cy - s * 0.5f, s, s},
-            ICONES[indiceReal(i)], lum, lum, lum, 1);
 }
 
 static void corAvatar(const char *hex, float *r, float *g, float *b) {
@@ -368,7 +385,6 @@ void menu_desenhar(Uint32 agora) {
   (void)agora;
   float w = largura();
   float x = (NV_TELA_W - w) * .5f;
-  float cell = (w - 2.0f * NAV_MARGEM) / nDestinos();
   float cy = NAV_Y + NAV_H * .5f;
   float ar, ag, ab;
   ajustes_acento(&ar, &ag, &ab);
@@ -387,7 +403,7 @@ void menu_desenhar(Uint32 agora) {
       ponteiro_alvo(x, NAV_Y - 4, w, NAV_H + 8,
                     ponteiroCentro, ponteiroAbsorver, 0, 0);
       for (int i = 0; i < nDestinos(); i++)
-        ponteiro_alvo(x + NAV_MARGEM + i * cell, NAV_Y - 4, cell, NAV_H + 8,
+        ponteiro_alvo(celulaX(x, i), NAV_Y - 4, celulaW(i), NAV_H + 8,
                       ponteiroLinha, NULL, i + FOCO_INICIO, 0);
       ponteiro_alvo(NAV_AVISOS_X - 42, NAV_Y - 4, 84, NAV_H + 8,
                     ponteiroLinha, NULL, focoAvisos(), 0);
@@ -423,19 +439,24 @@ void menu_desenhar(Uint32 agora) {
     gfx_cor(capsula, .5f, 1, 1, 1, .07f * focoBarra);
   gfx_anel(capsula, .5f, 1.0f + 1.0f * focoBarra, 1, 1, 1, .10f + .45f * focoBarra);
   if (realceAlpha > .01f) {
-    GfxRect pil = {x + NAV_MARGEM + realce * cell + 2, NAV_Y + 6,
-                   cell - 4, NAV_H - 12};
+    // The pill glides between cells of different widths: interpolate the
+    // left edge and the width of the two cells it is between.
+    int a = (int)realce, b = a + 1 < nDestinos() ? a + 1 : a;
+    float t = realce - (float)a;
+    float px = celulaX(x, a) + (celulaX(x, b) - celulaX(x, a)) * t;
+    float pw = celulaW(a) + (celulaW(b) - celulaW(a)) * t;
+    GfxRect pil = {px + 2, NAV_Y + 6, pw - 4, NAV_H - 12};
     botao_luz(pil, realceAlpha, 1.0f);
     gfx_cor(pil, .5f, 1, 1, 1, .96f * realceAlpha);
   }
 
   for (int i = 0; i < nDestinos(); i++) {
-    float ix = x + NAV_MARGEM + i * cell;
+    float ix = celulaX(x, i), cw = celulaW(i);
     float f = animFoco[i + FOCO_INICIO];
     if (abertoPonteiro && f > .01f && !(aberto && linha == i + FOCO_INICIO))
-      gfx_cor((GfxRect){ix + 2, NAV_Y + 6, cell - 4, NAV_H - 12},
+      gfx_cor((GfxRect){ix + 2, NAV_Y + 6, cw - 4, NAV_H - 12},
               .5f, 1, 1, 1, .08f * f);
-    // Text over the white pill goes dark; the active tab is full white,
+    // Ink over the white pill goes dark; the active tab is full white,
     // the others dimmed grey.
     float sobrePilula = 0.0f;
     if (realceAlpha > .01f) {
@@ -444,28 +465,36 @@ void menu_desenhar(Uint32 agora) {
       sobrePilula = (d < 1.0f ? 1.0f - d : 0.0f) * realceAlpha;
     }
     float ativo = animAtivo[i];
-    float claro = .70f + .30f * ativo;
-    // TWO FIXED RASTERS, CROSSFADED. The label colour used to be computed per
-    // frame (grey -> white -> near-black as the pill slides under it), and the
-    // text cache keys on colour: every frame of the slide rasterized a NEW line,
-    // ate the per-frame text budget (TXT_POR_QUADRO) and, when a screen opened
-    // at the same time, the label came back empty and blinked out of the bar.
-    // Measured in the preview: ~40 rasterizations of "Home"/"Search" in a few
-    // seconds of navigation. Now there are exactly two lines per label, cached
-    // for good, and the colour change is just their alphas.
-    const char *rot = ROTULOS[indiceReal(i)];
-    TxtLinha t = txt_linha(TXT_CALLOUT, rot, 255, 255, 255, 255);
-    float tx = ix + (cell - t.w) * .5f, ty = cy - t.h * .5f;
-    txt_desenhar_alpha(t, tx, ty, claro * (1.0f - sobrePilula));
-    if (sobrePilula > .01f) {
-      TxtLinha te = txt_linha(TXT_CALLOUT, rot, 20, 20, 20, 255);
-      txt_desenhar_alpha(te, tx, ty, sobrePilula);
+    float claro = .66f + .34f * ativo;
+    float e = abre[i] < 0 ? 0 : abre[i] > 1 ? 1 : abre[i];
+    // Icon + label, centred as one block; the label's share grows with e.
+    float lw = rotuloW(i);
+    float bloco = NAV_ICONE + e * (NAV_ROTULO_GAP + lw);
+    float bx = ix + (cw - bloco) * .5f;
+    float lum = claro + (.08f - claro) * sobrePilula;
+    gfx_icone((GfxRect){bx, cy - NAV_ICONE * .5f, NAV_ICONE, NAV_ICONE},
+              ICONES[indiceReal(i)], lum, lum, lum, 1);
+    if (e > .01f) {
+      // TWO FIXED RASTERS, CROSSFADED (see ui notes: the text cache keys on
+      // colour, so a per-frame colour would rasterize a new line every frame).
+      const char *rot = ROTULOS[indiceReal(i)];
+      TxtLinha t = txt_linha(TXT_CALLOUT, rot, 255, 255, 255, 255);
+      float tx = bx + NAV_ICONE + NAV_ROTULO_GAP, ty = cy - t.h * .5f;
+      // Clip to the cell: the label slides out from under the icon.
+      gfx_recorte(ix, NAV_Y, cw - 10.0f, NAV_H);
+      float aTxt = e * e;
+      txt_desenhar_alpha(t, tx, ty, aTxt * claro * (1.0f - sobrePilula));
+      if (sobrePilula > .01f) {
+        TxtLinha te = txt_linha(TXT_CALLOUT, rot, 20, 20, 20, 255);
+        txt_desenhar_alpha(te, tx, ty, aTxt * sobrePilula);
+      }
+      gfx_sem_recorte();
     }
-    // Active-tab underline: accent colour, under the label.
+    // Active-tab mark: a short accent bar under the cell.
     if (ativo > .01f) {
-      float uw = 26.0f + 10.0f * ativo;
+      float uw = 18.0f + 10.0f * ativo;
       float um = sobrePilula > .5f ? .10f : 1.0f;
-      gfx_cor((GfxRect){ix + (cell - uw) * .5f, NAV_Y + NAV_H - 15.0f, uw, 4.0f},
+      gfx_cor((GfxRect){ix + (cw - uw) * .5f, NAV_Y + NAV_H - 12.0f, uw, 4.0f},
               .5f, ar * um + (1 - um) * .1f, ag * um + (1 - um) * .1f,
               ab * um + (1 - um) * .1f, ativo);
     }
