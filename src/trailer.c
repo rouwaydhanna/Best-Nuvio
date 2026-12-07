@@ -322,9 +322,12 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   if (aberto && fonteAtual[0] && som != comSom) {
     char irma[1024];
     if (gemea(fonteAtual, som, irma, sizeof irma) && !strcmp(irma, fonte)) {
+      // NO window call on the pipeline that is about to be unloaded: moving a
+      // cropped (custom-window) trailer plane and unloading it right after
+      // crashed the app on CH+ (Roro, 1.5.80). The new rect is only stored;
+      // trailer_definir_som's reload hands it to the NEW pipeline, which the
+      // ACB bind places there (video.c janX..janH).
       rect = r; cheia = modoCheia;
-      video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
-      recortePendente = 1;
       trailer_definir_som(som);
       return;
     }
