@@ -1,4 +1,5 @@
 #include "watch_service.h"
+#include "trakt_mapa.h"
 #include "continuar_motor.h"
 #include "progresso.h"
 #include "addons.h"
@@ -116,6 +117,15 @@ static int cw_next_episode(CwCard *card,const char *meta) {
   int provided=card->state.seguinte && card->state.fonte==CW_SIMKL && card->state.progresso.episodio>0;
   int fromS=card->state.progresso.temporada,fromE=card->state.progresso.episodio;
   if(provided){seed=1;fromE--;}
+  /* Trakt numbers many anime as one long season (Apothecary Diaries S1E49);
+   * the addon splits it like TMDB (S3E1). Move the card to the addon's
+   * numbering so the label is right and the sources resolve. */
+  if(!seed && card->state.fonte==CW_TRAKT && item->temporada>0 && item->episodio>0) {
+    int ms,me;
+    if(trakt_mapa_para_addon(item->imdb,item->temporada,item->episodio,meta,&ms,&me)) {
+      item->temporada=ms;item->episodio=me;item->nomeEpisodio[0]=0;
+    }
+  }
   int bestS=9999,bestE=99999;char bestName[120]="",bestReleased[64]="";
   const char *p=js_array(meta,js_fim(meta),"videos");
   for(;p;p=js_prox(js_fim(p))) {
