@@ -36,4 +36,9 @@ int imdbep_nota_titulo(const char *imdb);
 int imdbep_ler(const char *json, int *notaTitulo, int *num, int *nota, int max,
                char *cursor, unsigned tamCursor);
 
+// Parses one page of the whole-series episode list (numbering fallback, for
+// anime whose Trakt numbering differs). Exposed for tests.
+int imdbep_ler_mapa(const char *json, int *temp, int *ep, int *data, int *nota,
+                    int max, char *cursor, unsigned tamCursor);
+
 #endif

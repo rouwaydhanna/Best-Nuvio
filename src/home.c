@@ -2845,7 +2845,9 @@ static void desenhaHero(Uint32 agora, float saida) {
   int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
   if (notaShow > 0) snprintf(nota, sizeof nota, "%.1f", notaShow / 10.0f);
   // The episode the hero talks about ("S6 E6 · ...") gets its own IMDb rating.
-  int notaEp = ((contHero || seguirHero) && ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel())
+  // Any item that IS an episode (Continue watching, up next) — not only the
+  // two "resume"/"up next" phrasings: Roro saw the show's rating alone there.
+  int notaEp = (ci && ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel())
                ? imdbep_nota(ci->imdb, ci->temporada, ci->episodio) : 0;
   int temSec = (destaque[0] || selo || nota[0] || notaEp > 0);
 

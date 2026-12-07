@@ -2,6 +2,7 @@
 #include "rede.h"
 #include "js.h"
 #include "dados.h"
+#include "trakt.h"
 #include <SDL2/SDL.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -235,10 +236,10 @@ static void corpoJson(const char *q, char *dst, size_t tam) {
   dst[k] = 0;
 }
 
-// One attempt. Returns the body only when it carries data (a "data" with a
-// title), else NULL; *respondeu = 1 when the server answered at all.
-static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
-                    int *respondeu) {
+// One request of query `q`. Returns the body only when it carries data (a
+// "data" with a title), else NULL; *respondeu = 1 when the server answered.
+static char *consultar(const char *imdb, int temp, int metodo, const char *q,
+                       int *respondeu) {
   static const char *const cabsGet[] = {
     "Accept: application/json",
     "Content-Type: application/json",
@@ -252,13 +253,13 @@ static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
     "x-imdb-user-language: en-US",
     "x-imdb-user-country: US",
     NULL };
-  char q[1200], url[4096];
+  char url[4096];
   char *corpo = NULL;
   int st = 0;
-  montarConsulta(q, sizeof q, p, forma, cursor);
 #ifdef __EMSCRIPTEN__
   // Samsung: the browser drops the Referer (see trailerimdb.h). No source there.
-  (void)cabsGet; (void)cabsPost; (void)url; (void)metodo; (void)st;
+  (void)cabsGet; (void)cabsPost; (void)url; (void)metodo; (void)st; (void)q;
+  (void)imdb; (void)temp; (void)corpo;
   *respondeu = 0;
   return NULL;
 #else
@@ -274,12 +275,19 @@ static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
   }
   if (corpo) *respondeu = 1;
   if (corpo && st >= 200 && st < 300 && strstr(corpo, "\"title\":{")) return corpo;
-  printf("[imdbep] %s s%d %s forma %d: HTTP %d: %.300s\n", p->imdb, p->temporada,
-         metodo == 0 ? "POST" : "GET", forma, st, corpo ? corpo : "(sem resposta)");
+  printf("[imdbep] %s s%d %s: HTTP %d: %.300s\n", imdb, temp,
+         metodo == 0 ? "POST" : "GET", st, corpo ? corpo : "(sem resposta)");
   fflush(stdout);
   free(corpo);
   return NULL;
 #endif
+}
+
+static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
+                    int *respondeu) {
+  char q[1200];
+  montarConsulta(q, sizeof q, p, forma, cursor);
+  return consultar(p->imdb, p->temporada, metodo, q, respondeu);
 }
 
 static void *buscar(void *arg) {
@@ -355,14 +363,315 @@ static Entrada *obter(const char *imdb, int temp) {
   return e;
 }
 
+// ---- numbering fallback (1.5.63) --------------------------------------------
+// Trakt numbers anime its own way: JoJo S6E1 on Trakt is a season-5 episode on
+// IMDb, Apothecary Diaries S1E49 is IMDb's S3E1. When the season lookup has no
+// such episode, the episode is located by its AIR DATE (Trakt's first_aired vs
+// IMDb's releaseDate, +-1 day for time zones) and, failing that, by Trakt's
+// absolute number against IMDb's whole episode list in order.
+//
+// Two extra requests, once per missing episode / per series, cached for the
+// session (the IMDb map also on disk, like the seasons, as "<tt>-mapa").
+
+#define MAPA_MAX   500
+#define MAPA_TAB   8
+#define TK_TAB     48
+typedef struct {
+  char  imdb[16];
+  int   n;
+  short temp[MAPA_MAX], ep[MAPA_MAX];
+  int   data[MAPA_MAX];             // yyyymmdd, 0 = unknown
+  unsigned char nota[MAPA_MAX];
+  long  quando; int ok, emVoo;
+  Uint32 uso;
+} Mapa;
+static Mapa mapas[MAPA_TAB];
+static int nMapas;
+
+typedef struct {
+  char imdb[16]; int temp, ep;
+  int data, abs;                    // Trakt's first_aired (yyyymmdd), number_abs
+  long quando; int emVoo;
+} TkEp;
+static TkEp tks[TK_TAB];
+static int nTks, proxTk;
+
+static long dias(int ymd) {        // days since a fixed origin, for +-1 day compares
+  int y = ymd / 10000, m = (ymd / 100) % 100, d = ymd % 100;
+  if (m < 3) { y--; m += 12; }
+  return 365L * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d;
+}
+
+static void caminhoMapa(const char *imdb, char *dst, unsigned tam) {
+  char pasta[512];
+  dst[0] = 0;
+  if (!dados_caminho(pasta, sizeof pasta, "imdbep")) return;
+  mkdir(pasta, 0755);
+  snprintf(dst, tam, "%s/%s-mapa", pasta, imdb);
+}
+static int lerMapa(Mapa *m) {
+  char c[600], linha[96];
+  FILE *f;
+  caminhoMapa(m->imdb, c, sizeof c);
+  if (!c[0] || !(f = fopen(c, "r"))) return 0;
+  if (!fgets(linha, sizeof linha, f)) { fclose(f); return 0; }
+  m->quando = atol(linha); m->ok = 1; m->n = 0;
+  while (m->n < MAPA_MAX && fgets(linha, sizeof linha, f)) {
+    int t, e, d, nt;
+    if (sscanf(linha, "%d %d %d %d", &t, &e, &d, &nt) != 4) continue;
+    m->temp[m->n] = (short)t; m->ep[m->n] = (short)e; m->data[m->n] = d;
+    m->nota[m->n] = (unsigned char)(nt < 0 ? 0 : nt > 100 ? 100 : nt);
+    m->n++;
+  }
+  fclose(f);
+  return 1;
+}
+static void gravarMapa(const Mapa *m) {
+  char c[600];
+  FILE *f;
+  int i;
+  caminhoMapa(m->imdb, c, sizeof c);
+  if (!c[0] || !(f = fopen(c, "w"))) return;
+  fprintf(f, "%ld\n", m->quando);
+  for (i = 0; i < m->n; i++)
+    fprintf(f, "%d %d %d %d\n", m->temp[i], m->ep[i], m->data[i], m->nota[i]);
+  fclose(f);
+  dados_marcar_sujo(1);
+}
+
+int imdbep_ler_mapa(const char *json, int *temp, int *ep, int *data, int *nota,
+                    int max, char *cursor, unsigned tamCursor) {
+  const char *fim, *eps, *p;
+  int n = 0;
+  if (cursor && tamCursor) cursor[0] = 0;
+  if (!json) return 0;
+  fim = json + strlen(json);
+  eps = acharEm(json, fim, "\"episodes\"");
+  if (!eps) return 0;
+  for (p = js_array(eps, fim, "edges"); p && n < max; p = js_prox(js_fim(p))) {
+    const char *pe = js_fim(p), *en, *sn, *rd;
+    double v = js_num(p, pe, "aggregateRating", 0.0);
+    int e = 0, t = 0, y, mo, d;
+    en = acharEm(p, pe, "\"episodeNumber\"");
+    sn = acharEm(p, pe, "\"displayableSeason\"");
+    if (en) e = (int)js_num(en, sn ? sn : pe, "plainText", 0.0);
+    if (en && e <= 0) e = (int)js_num(en, pe, "episodeNumber", 0.0);
+    if (sn) t = (int)js_num(sn, pe, "plainText", 0.0);
+    if (t <= 0) t = (int)js_num(p, pe, "seasonNumber", 0.0);
+    rd = acharEm(p, pe, "\"releaseDate\"");
+    y = rd ? (int)js_num(rd, pe, "year", 0.0) : 0;
+    mo = rd ? (int)js_num(rd, pe, "month", 0.0) : 0;
+    d = rd ? (int)js_num(rd, pe, "day", 0.0) : 0;
+    temp[n] = t; ep[n] = e;
+    data[n] = (y > 0 && mo > 0 && d > 0) ? y * 10000 + mo * 100 + d : 0;
+    nota[n] = v > 0.0 ? (int)(v * 10.0 + 0.5) : 0;
+    n++;
+  }
+  if (cursor && acharEm(eps, fim, "\"hasNextPage\":true"))
+    js_texto(eps, fim, "endCursor", cursor, tamCursor);
+  return n;
+}
+
+static void *buscarMapa(void *arg) {
+  char imdb[16];
+  static int temp[MAPA_MAX], ep[MAPA_MAX], data[MAPA_MAX], nota[MAPA_MAX];
+  static SDL_mutex *soUm;            // the static buffers above: one map at a time
+  char cursor[256] = "";
+  int n = 0, pag, respondeu = 0;
+  Mapa *m = NULL;
+  int i;
+  snprintf(imdb, sizeof imdb, "%s", (const char *)arg);
+  free(arg);
+  trancar(); if (!soUm) soUm = SDL_CreateMutex(); destrancar();
+  SDL_LockMutex(soUm);
+  for (pag = 0; pag < MAPA_MAX / IE_PAGINA; pag++) {
+    char q[1200], depois[300] = "";
+    char *corpo = NULL;
+    int f, lidos, mt = metodoBom >= 0 ? metodoBom : 0;
+    if (cursor[0]) snprintf(depois, sizeof depois, ",after:\"%s\"", cursor);
+    for (f = (formaBoa >= 0 ? formaBoa : 0); !corpo && f < 2; f++) {
+      if (f == 0)
+        snprintf(q, sizeof q,
+          "{title(id:\"%s\"){episodes{episodes(first:%d%s,"
+          "sort:{by:EPISODE_THEN_RELEASE,order:ASC}){pageInfo{hasNextPage endCursor} "
+          "edges{node{id ratingsSummary{aggregateRating} releaseDate{year month day} "
+          "series{displayableEpisodeNumber{episodeNumber{displayableProperty{value{plainText}}} "
+          "displayableSeason{displayableProperty{value{plainText}}}}}}}}}}}",
+          imdb, IE_PAGINA, depois);
+      else
+        snprintf(q, sizeof q,
+          "{title(id:\"%s\"){episodes{episodes(first:%d%s){pageInfo{hasNextPage endCursor} "
+          "edges{node{id ratingsSummary{aggregateRating} releaseDate{year month day} "
+          "series{episodeNumber{episodeNumber seasonNumber}}}}}}}}",
+          imdb, IE_PAGINA, depois);
+      corpo = consultar(imdb, -1, mt, q, &respondeu);
+      if (!corpo && metodoBom < 0) corpo = consultar(imdb, -1, 1 - mt, q, &respondeu);
+    }
+    if (!corpo) break;
+    lidos = imdbep_ler_mapa(corpo, temp + n, ep + n, data + n, nota + n,
+                            MAPA_MAX - n, cursor, sizeof cursor);
+    free(corpo);
+    n += lidos;
+    if (!cursor[0] || n >= MAPA_MAX || !lidos) break;
+  }
+  printf("[imdbep] mapa %s: %s, %d episodios\n", imdb, respondeu ? "respondeu" : "sem resposta", n);
+  fflush(stdout);
+  trancar();
+  nVoo--;
+  for (i = 0; i < nMapas; i++) if (!strcmp(mapas[i].imdb, imdb)) { m = &mapas[i]; break; }
+  if (m) {
+    m->emVoo = 0;
+    m->quando = (long)time(NULL);
+    m->ok = n > 0;
+    if (m->ok) {
+      m->n = n;
+      for (i = 0; i < n; i++) {
+        m->temp[i] = (short)temp[i]; m->ep[i] = (short)ep[i];
+        m->data[i] = data[i]; m->nota[i] = (unsigned char)nota[i];
+      }
+      gravarMapa(m);
+    }
+  }
+  destrancar();
+  SDL_UnlockMutex(soUm);
+  return NULL;
+}
+
+// Locked by the caller.
+static Mapa *obterMapa(const char *imdb) {
+  Mapa *m = NULL;
+  long agora = (long)time(NULL);
+  int i, velho = -1;
+  for (i = 0; i < nMapas; i++) if (!strcmp(mapas[i].imdb, imdb)) { m = &mapas[i]; break; }
+  if (!m) {
+    if (nMapas < MAPA_TAB) m = &mapas[nMapas++];
+    else {
+      for (i = 0; i < MAPA_TAB; i++)
+        if (!mapas[i].emVoo && (velho < 0 || mapas[i].uso < mapas[velho].uso)) velho = i;
+      if (velho < 0) return NULL;
+      m = &mapas[velho];
+    }
+    memset(m, 0, sizeof *m);
+    snprintf(m->imdb, sizeof m->imdb, "%s", imdb);
+    lerMapa(m);
+  }
+  m->uso = SDL_GetTicks();
+  if (!m->emVoo && nVoo < IE_VOO_MAX &&
+      agora - m->quando > (m->ok ? IE_VALIDO : IE_FALHA)) {
+    char *arg = strdup(imdb);
+    pthread_t f;
+    if (arg) {
+      m->emVoo = 1; nVoo++;
+      if (pthread_create(&f, NULL, buscarMapa, arg) == 0) pthread_detach(f);
+      else { free(arg); m->emVoo = 0; nVoo--; m->quando = agora; }
+    }
+  }
+  return m;
+}
+
+static void *buscarTk(void *arg) {
+  TkEp k = *(TkEp *)arg;
+  const char *cab[4];
+  char chave[160], url[256];
+  char *corpo = NULL;
+  int data = 0, abs = 0, i;
+  free(arg);
+  if (trakt_cabecalhos_publicos(cab, chave, sizeof chave)) {
+    snprintf(url, sizeof url, "https://api.trakt.tv/shows/%s/seasons/%d/episodes/%d?extended=full",
+             k.imdb, k.temp, k.ep);
+    corpo = rede_baixar_com(url, 15, cab);
+  }
+  if (corpo) {
+    char fa[40];
+    if (js_texto(corpo, NULL, "first_aired", fa, sizeof fa) && strlen(fa) >= 10)
+      data = atoi(fa) * 10000 + atoi(fa + 5) * 100 + atoi(fa + 8);
+    abs = (int)js_num(corpo, NULL, "number_abs", 0.0);
+    free(corpo);
+  }
+  printf("[imdbep] trakt %s S%dE%d: data %d, absoluto %d\n", k.imdb, k.temp, k.ep, data, abs);
+  fflush(stdout);
+  trancar();
+  nVoo--;
+  for (i = 0; i < nTks; i++)
+    if (tks[i].temp == k.temp && tks[i].ep == k.ep && !strcmp(tks[i].imdb, k.imdb)) {
+      tks[i].emVoo = 0; tks[i].data = data; tks[i].abs = abs;
+      tks[i].quando = (long)time(NULL);
+      break;
+    }
+  destrancar();
+  return NULL;
+}
+
+// Locked by the caller. NULL until Trakt answered.
+static TkEp *obterTk(const char *imdb, int temp, int ep) {
+  TkEp *k = NULL;
+  int i;
+  for (i = 0; i < nTks; i++)
+    if (tks[i].temp == temp && tks[i].ep == ep && !strcmp(tks[i].imdb, imdb)) { k = &tks[i]; break; }
+  if (!k) {
+    if (nTks < TK_TAB) k = &tks[nTks++];
+    else { k = &tks[proxTk]; if (k->emVoo) return NULL; proxTk = (proxTk + 1) % TK_TAB; }
+    memset(k, 0, sizeof *k);
+    snprintf(k->imdb, sizeof k->imdb, "%s", imdb);
+    k->temp = temp; k->ep = ep;
+  }
+  if (k->quando) return k;
+  if (!k->emVoo && nVoo < IE_VOO_MAX) {
+    TkEp *arg = malloc(sizeof *arg);
+    pthread_t f;
+    if (arg) {
+      *arg = *k;
+      k->emVoo = 1; nVoo++;
+      if (pthread_create(&f, NULL, buscarTk, arg) == 0) pthread_detach(f);
+      else { free(arg); k->emVoo = 0; nVoo--; k->quando = (long)time(NULL); }
+    }
+  }
+  return NULL;
+}
+
+// Locked by the caller.
+static int porMapa(const char *id, int temp, int ep) {
+  TkEp *k = obterTk(id, temp, ep);
+  Mapa *m;
+  int i, achado = -1, nPerto = 0;
+  if (!k || (!k->data && !k->abs)) return 0;
+  m = obterMapa(id);
+  if (!m || !m->n) return 0;
+  if (k->data) {
+    long alvo = dias(k->data), melhor = 99;
+    for (i = 0; i < m->n; i++) {
+      long dd;
+      if (!m->data[i] || m->temp[i] <= 0) continue;
+      dd = labs(dias(m->data[i]) - alvo);
+      if (dd > 1) continue;
+      nPerto++;
+      if (dd < melhor) { melhor = dd; achado = i; }
+    }
+    // Several on the same day (a double-episode drop) is ambiguous: let the
+    // absolute number decide when there is one.
+    if (nPerto > 1 && k->abs > 0) achado = -1;
+  }
+  if (achado < 0 && k->abs > 0) {
+    int cont = 0;
+    for (i = 0; i < m->n; i++) {
+      if (m->temp[i] <= 0) continue;     // specials/unknown don't count
+      if (++cont == k->abs) { achado = i; break; }
+    }
+  }
+  return achado >= 0 ? m->nota[achado] : 0;
+}
+
 int imdbep_nota(const char *serie, int temporada, int episodio) {
   char id[16];
   Entrada *e;
-  int r = 0, i;
+  int r = 0, i, achou = 0;
   if (temporada <= 0 || episodio <= 0 || !soImdb(serie, id, sizeof id)) return 0;
   trancar();
   e = obter(id, temporada);
-  if (e) for (i = 0; i < e->n; i++) if (e->num[i] == episodio) { r = e->nota[i]; break; }
+  if (e) for (i = 0; i < e->n; i++) if (e->num[i] == episodio) { r = e->nota[i]; achou = 1; break; }
+  // IMDb answered for that season and has no such episode: Trakt and IMDb
+  // number this show differently (anime).
+  if (e && !achou && e->ok && !e->emVoo) r = porMapa(id, temporada, episodio);
   destrancar();
   return r;
 }

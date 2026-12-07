@@ -23,6 +23,14 @@ static const char *MINIMA =
   "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"x\"},\"edges\":["
   "{\"node\":{\"id\":\"tt1\",\"ratingsSummary\":{\"aggregateRating\":7.4},\"series\":{\"episodeNumber\":{\"episodeNumber\":5,\"seasonNumber\":2}}}}"
   "]}}}}}";
+static const char *MAPA =
+  "{\"data\":{\"title\":{\"episodes\":{\"episodes\":{\"pageInfo\":{\"hasNextPage\":false},\"edges\":["
+  "{\"node\":{\"id\":\"tt9\",\"ratingsSummary\":{\"aggregateRating\":8.8},\"releaseDate\":{\"year\":2021,\"month\":12,\"day\":1},"
+  "\"series\":{\"displayableEpisodeNumber\":{\"episodeNumber\":{\"displayableProperty\":{\"value\":{\"plainText\":\"1\"}}},"
+  "\"displayableSeason\":{\"displayableProperty\":{\"value\":{\"plainText\":\"5\"}}}}}}},"
+  "{\"node\":{\"id\":\"tt8\",\"ratingsSummary\":{\"aggregateRating\":7.2},\"releaseDate\":{\"year\":2021,\"month\":12,\"day\":1},"
+  "\"series\":{\"episodeNumber\":{\"episodeNumber\":2,\"seasonNumber\":5}}}}"
+  "]}}}}}";
 static const char *FILME =
   "{\"data\":{\"title\":{\"ratingsSummary\":{\"aggregateRating\":7.8,\"voteCount\":100}}}}";
 
@@ -42,6 +50,11 @@ int main(int argc, char **argv) {
   nt = 0;
   n = imdbep_ler(MINIMA, &nt, num, nota, 16, cur, sizeof cur);
   CONFERE(n == 1 && nt == 81 && num[0] == 5 && nota[0] == 74 && cur[0] == 0);
+  { int t[4], e[4], d[4], nn[4];
+    n = imdbep_ler_mapa(MAPA, t, e, d, nn, 4, cur, sizeof cur);
+    CONFERE(n == 2);
+    CONFERE(t[0] == 5 && e[0] == 1 && d[0] == 20211201 && nn[0] == 88);
+    CONFERE(t[1] == 5 && e[1] == 2 && nn[1] == 72); }
   nt = 0;
   n = imdbep_ler(FILME, &nt, num, nota, 16, cur, sizeof cur);
   CONFERE(n == 0 && nt == 78 && cur[0] == 0);
