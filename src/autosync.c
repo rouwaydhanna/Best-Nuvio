@@ -181,6 +181,7 @@ static int janelaEmbutida(const AutosyncRef *r, double ini, double fimJanela,
   char *corpo = NULL;
   jsw_iniciar(&w); jsw_obj_ini(&w);
   jsw_cs(&w, "url", r->url); jsw_ci(&w, "trackOrdinal", r->ordinal);
+  if (r->numero > 0) jsw_ci(&w, "trackNumber", r->numero);
   jsw_ci(&w, "startSeconds", (long long)ini);
   jsw_ci(&w, "endSeconds", (long long)fimJanela);
   jsw_chave(&w, "includeAssBody"); jsw_bool(&w, 0);

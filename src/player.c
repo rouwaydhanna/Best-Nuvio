@@ -71,6 +71,7 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include "legenda.h"
 #include "assrender.h"
 #include "subtitle_engine.h"
+#include "imgsub.h"
 #include "intro.h"
 #include "seekr.h"
 #include "fila.h"
@@ -2893,6 +2894,18 @@ static void desenharLegendaExterna(void){
   // A faixa embutida so aparece pelo overlay quando a janela extraida cobre
   // a cena. Durante leitura/seek a TV ainda a desenha, sem duplicar linhas.
   legenda_bombear();
+  // PGS (Blu-ray image subtitles): the TV does not list them, the app decodes
+  // them (subtitle_engine.c -> imgsub) and draws the bitmaps over the picture.
+  // The size setting does not apply (it is a picture); opacity and delay do.
+  if (subtitle_engine_image()) {
+    PlrRect area = areaVideoLegenda();
+    float alpha = (legEstilo.opacidade==3?.25f:legEstilo.opacidade==2?.5f:
+                   legEstilo.opacidade==1?.75f:1.f) * entrada;
+    imgsub_desenhar(subtitle_engine_imagem_dono(), player_leg_tempo_arquivo(posLegenda()),
+                    area.x, area.y, area.w, area.h, alpha);
+    return;
+  }
+  imgsub_gl_limpar();
   if (faixas_legenda_embutida_na_tv()) return;
   /* ASS completo: libass preserva a composicao de placas e efeitos, mas as
    * falas recebem o mesmo estilo do overlay SRT. */

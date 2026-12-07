@@ -339,6 +339,11 @@ int mkv_faixas(const char *url, MkvFaixa *saida, int max) {
   return mkv_faixas_e_caps(url, saida, max, NULL, 0, NULL);
 }
 
+int mkv_legenda_imagem(const MkvFaixa *f) {
+  return f && (!strncmp(f->codec, "S_HDMV", 6) || !strncmp(f->codec, "S_VOBSUB", 8) ||
+               !strncmp(f->codec, "S_DVBSUB", 8));
+}
+
 // See the note in mkv.h. Pure: no network, no state — and it is what the test
 // tests/mkv_legendas.sh exercises with an MKV of several ASS tracks.
 int mkv_casar_legendas(const MkvFaixa *fx, int n, const int *tvNum, int nTv,
@@ -365,6 +370,33 @@ int mkv_casar_legendas(const MkvFaixa *fx, int n, const int *tvNum, int nTv,
     for (i = 0; i < nTv; i++) idxFx[i] = leg[tvNum[i]];
     return MKV_CASA_ORDINAL;
   }
+
+  // The TV may hide the IMAGE subtitles (see MKV_CASA_SEM_IMAGEM in mkv.h).
+  // Ported from Nuvio Native Legacy (src/mkv.c).
+  { int txt[MKV_MAX_FAIXAS], nTxt = 0;
+    for (j = 0; j < nLeg; j++) if (!mkv_legenda_imagem(&fx[leg[j]])) txt[nTxt++] = leg[j];
+    if (nTxt != nLeg && nTxt == nTv) {
+      unsigned char visto[MKV_MAX_FAIXAS] = {0};
+      ok = 1;
+      for (i = 0; ok && i < nTv; i++) {
+        if (tvNum[i] < 0 || tvNum[i] >= nLeg || visto[tvNum[i]] || mkv_legenda_imagem(&fx[leg[tvNum[i]]])) ok = 0;
+        else visto[tvNum[i]] = 1;
+      }
+      if (ok) {
+        for (i = 0; i < nTv; i++) idxFx[i] = leg[tvNum[i]];
+        return MKV_CASA_SEM_IMAGEM;
+      }
+      memset(visto, 0, sizeof visto);
+      ok = 1;
+      for (i = 0; ok && i < nTv; i++) {
+        if (tvNum[i] < 0 || tvNum[i] >= nTxt || visto[tvNum[i]]) ok = 0;
+        else visto[tvNum[i]] = 1;
+      }
+      if (ok) {
+        for (i = 0; i < nTv; i++) idxFx[i] = txt[tvNum[i]];
+        return MKV_CASA_SEM_IMAGEM;
+      }
+    } }
 
   ok = 1;
   for (i = 0; ok && i < nTv; i++) {

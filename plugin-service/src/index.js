@@ -238,6 +238,21 @@ const server = http.createServer(async (req,res) => {
     }
     return;
   }
+  // PGS (Blu-ray image subtitles): the same official extractor returns the
+  // window as a base64 .sup stream that the app decodes and draws (pgs.c).
+  if (req.method === "POST" && req.url === "/subtitles/bitmap-window") {
+    try {
+      const result = await embeddedSubtitles.getBitmapSubtitleWindow(await readJson(req));
+      respond(res,200,JSON.stringify(result));
+    } catch (error) {
+      respond(res,502,JSON.stringify({
+        errorCode: String(error.code || "SUBTITLE_WINDOW_FAILED"),
+        errorText: String(error.message || error),
+        statusCode: error.details && error.details.statusCode ? Number(error.details.statusCode) : 0
+      }));
+    }
+    return;
+  }
   if (req.method !== "POST" || req.url !== "/streams") {respond(res,404);return;}
   try {
     const result = await streams(await readJson(req));

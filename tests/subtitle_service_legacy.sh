@@ -18,6 +18,10 @@ ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" -c:v copy -c:s ass 
 maps=(-map 0:v)
 for i in {1..43};do maps+=(-map 0:s:0);done
 ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" "${maps[@]}" -c copy "$fixture/many.mkv"
+# Blu-ray image subtitles (PGS): a .sup from tests/pgs_fixture.py, muxed.
+python3 tests/pgs_fixture.py "$fixture/sub.sup"
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=320x180:rate=24' -i "$fixture/srt.mkv" -i "$fixture/sub.sup" \
+  -t 12 -map 0:v -map 1:s -map 2:s -c:v mpeg4 -q:v 5 -c:s copy "$fixture/pgs.mkv"
 # Stage exactly as arm.sh does, then load the service through package.json.
 cp -R "${NUVIO_SERVICE_PACKAGE:-plugin-service}" "$fixture/service"
 if [ -z "${NUVIO_SERVICE_PACKAGE:-}" ];then

@@ -58,10 +58,31 @@ http.createServer(function (req,res) {
       throw new Error("unsupported optional plugin engine must reject");
     },function (error) {assert(/WebAssembly/.test(error.message));});
   }).then(function () {return extract("srt.mkv",0,false);
+  }).then(function () {
+    // pgs.mkv: track 2 is SubRip, track 3 PGS. The text ordinal counts text
+    // tracks only; the app sends the TrackNumber, which must win.
+    return call("/subtitles/window",{url:"http://127.0.0.1:28534/pgs.mkv",trackOrdinal:5,trackNumber:2,
+      startSeconds:0,endSeconds:120,includeAssBody:false});
+  }).then(function (res) {
+    assert.strictEqual(res.status,200,res.body);
+    assert(JSON.parse(res.body).body.indexOf("FIRST") >= 0,res.body);
+    return call("/subtitles/bitmap-window",{url:"http://127.0.0.1:28534/pgs.mkv",trackNumber:3,
+      startSeconds:0,endSeconds:120});
+  }).then(function (res) {
+    assert.strictEqual(res.status,200,res.body);
+    var result=JSON.parse(res.body),sup=new Buffer(result.supBase64,"base64");
+    assert.strictEqual(result.format,"pgs");
+    assert(result.cueCount >= 4,res.body.slice(0,300));
+    assert.strictEqual(sup.slice(0,2).toString("latin1"),"PG");
+    fs.writeFileSync(path.join(root,"window.json"),res.body);
+    return call("/subtitles/bitmap-window",{url:"http://127.0.0.1:28534/pgs.mkv",trackNumber:2});
+  }).then(function (res) {
+    assert.strictEqual(res.status,502);
+    assert.strictEqual(JSON.parse(res.body).errorCode,"TRACK_NOT_FOUND");
   }).then(function () {return call("/health");
   }).then(function (res) {
     assert.strictEqual(res.status,200);assert(requests>0);
-    console.log("PASS packaged service on Node "+process.version+": health, SubRip/ASS, 43 tracks, redirect, HTTP Range, error recovery");
+    console.log("PASS packaged service on Node "+process.version+": health, SubRip/ASS, 43 tracks, PGS window, redirect, HTTP Range, error recovery");
     process.exit(0);
   }).catch(function (error) {console.error(error.stack || error);process.exit(1);});
 });

@@ -11,6 +11,7 @@
 #include "video.h"
 #include "faixas.h"
 #include "fila.h"
+#include "subtitle_engine.h"
 #include <stdlib.h>
 #include <SDL2/SDL_image.h>
 #include <GLES2/gl2.h>
@@ -109,6 +110,15 @@ int main(int argc, char **argv) {
   player_abrir(0, argv[1]);
   if (!getenv("PLR_FILME")) player_definir_episodio(5, 19);
   quadros(240);
+  // PLR_LEGENDA=i: picks embedded subtitle i as the Audio and subtitles sheet
+  // would (tests/pgs_shot.sh uses it for the PGS track), then waits for it.
+  if (getenv("PLR_LEGENDA")) {
+    subtitle_engine_select(atoi(getenv("PLR_LEGENDA")), NULL);
+    for (int i = 0; i < 40; i++) {
+      quadros(15);
+      if (i > 4 && !subtitle_engine_loading()) break;
+    }
+  }
   int n = 0;
   captura(argv[2], n++);
   for (int a = 3; a < argc; a++) {

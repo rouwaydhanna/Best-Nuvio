@@ -1052,6 +1052,8 @@
   { "Incorporada · ASS (desenhada pelo app, tentando de novo…)", "Embedded · ASS (drawn by the app, retrying…)" },
   { "Incorporada · ASS (desenhada pelo app, varrendo o arquivo)", "Embedded · ASS (drawn by the app, scanning the file)" },
   { "Incorporada · ASS (lendo o índice do arquivo…)", "Embedded · ASS (reading the file index…)" },
+  { "Incorporada · PGS", "Embedded · PGS" },
+  { "Incorporada · PGS · falhou (%s)", "Embedded · PGS · failed (%s)" },
   { "Incorporada · carregando", "Embedded · loading" },
   { "Incorporada · desenhada pela TV (%s)", "Embedded · drawn by the TV (%s)" },
   { "Incorporada · texto", "Embedded · text" },

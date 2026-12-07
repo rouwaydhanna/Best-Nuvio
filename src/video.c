@@ -1684,6 +1684,11 @@ static void *lerMkv(void *arg) {
   // virava o video, a terceira o audio, e dai em diante cada uma levava o que
   // era da legenda tres posicoes antes. O mkvass colhia essa mesma faixa
   // errada: o "Italian" do relato tocava as falas em ingles.
+  // Image tracks appended by an earlier read of this source (numero < 0, at
+  // the end) are not the TV's: drop them before matching, they come back below.
+  { int k = 0;
+    while (k < nLeg && faixaLeg[k].numero >= 0) k++;
+    nLeg = k; }
   { int tv[NV_FAIXA_MAX], idx[NV_FAIXA_MAX], modo, nt = nLeg;
     if (nt > NV_FAIXA_MAX) nt = NV_FAIXA_MAX;
     for (i = 0; i < nt; i++) tv[i] = faixaLeg[i].numero;
@@ -1701,7 +1706,8 @@ static void *lerMkv(void *arg) {
       // escondendo (ou o trecho de 320 KB cortando) faixas — e nesse caso
       // NENHUMA faixa ASS vai ao overlay do app, todas ficam com a TV.
       printf("[mkv] legendas da TV x arquivo: modo=%s (tv=%d, arquivo=%d, lista da TV %s)\n",
-             modo == MKV_CASA_ORDINAL ? "ordinal" : modo == MKV_CASA_NUMERO ? "trackNumber" : "nenhum",
+             modo == MKV_CASA_ORDINAL ? "ordinal" : modo == MKV_CASA_NUMERO ? "trackNumber" :
+             modo == MKV_CASA_SEM_IMAGEM ? "sem imagem" : "nenhum",
              nt, nArq, nLeg > NV_FAIXA_MAX ? "CORTADA em NV_FAIXA_MAX" : "inteira");
       if (modo == MKV_CASA_NADA && nt > 0) {
         char m[96];
@@ -1725,6 +1731,7 @@ static void *lerMkv(void *arg) {
       // TV nao trouxe idioma.
       snprintf(f->codec, sizeof f->codec, "%s", m->codec);
       f->ordinalMkv = ordinal;
+      f->numeroMkv = m->numero;
       if (jaTemIdioma) continue;
       if (m->idioma[0] && strcmp(m->idioma, "und")) {
         snprintf(f->idioma, sizeof f->idioma, "%s", m->idioma);
@@ -1741,6 +1748,39 @@ static void *lerMkv(void *arg) {
         snprintf(f->rotulo, sizeof f->rotulo, "%s", i18n(ling_nome(f->idioma)));
     }
     fflush(stdout); }
+  // PGS (Blu-ray/remux): LG's pipeline does not list image subtitles at all.
+  // The app decodes and draws them (pgs.c/imgsub via subtitle_engine.c), so
+  // they join the end of the list with a negative numero (never sent to
+  // selectTrack) and the file's TrackNumber for the subtitle service.
+  { int ord = -1, novas = 0;
+    for (j = 0; j < n && nLeg < NV_FAIXA_MAX; j++) {
+      VideoFaixa *f;
+      if (fx[j].tipo != 17) continue;
+      ord++;
+      if (strcmp(fx[j].codec, "S_HDMV/PGS")) continue;
+      for (i = 0; i < nLeg; i++) if (faixaLeg[i].numeroMkv == fx[j].numero) break;
+      if (i < nLeg) continue;
+      f = &faixaLeg[nLeg];
+      memset(f, 0, sizeof *f);
+      f->numero = -1 - novas;
+      f->ordinalMkv = ord;
+      f->numeroMkv = fx[j].numero;
+      snprintf(f->codec, sizeof f->codec, "%s", fx[j].codec);
+      if (fx[j].idioma[0] && strcmp(fx[j].idioma, "und"))
+        snprintf(f->idioma, sizeof f->idioma, "%s", fx[j].idioma);
+      if (fx[j].nome[0])
+        snprintf(f->rotulo, sizeof f->rotulo, "%s%s%s",
+                 f->idioma[0] ? i18n(ling_nome(f->idioma)) : "",
+                 f->idioma[0] ? "  \xc2\xb7  " : "", fx[j].nome);
+      else if (f->idioma[0])
+        snprintf(f->rotulo, sizeof f->rotulo, "%s", i18n(ling_nome(f->idioma)));
+      else
+        snprintf(f->rotulo, sizeof f->rotulo, i18n("Legenda %d"), nLeg + 1);
+      nLeg++; novas++;
+      printf("[mkv] PGS num=%d idioma=%s nome=%s: desenhada pelo app\n", fx[j].numero,
+             f->idioma[0] ? f->idioma : "-", fx[j].nome[0] ? fx[j].nome : "-");
+    }
+    if (novas) { char m[64]; snprintf(m, sizeof m, "mkv: %d legendas PGS na lista", novas); marco(m); } }
   { char m[64];
     snprintf(m, sizeof m, "mkv: %d faixas lidas, %d legendas com idioma", n, casou);
     marco(m); }
@@ -2594,6 +2634,15 @@ void video_escolher_legenda(int i) {
   }
   { const VideoFaixa *f = video_legenda(i);
     if (!f) return;
+    // Image track the TV does not know (PGS): the app draws it, so the TV's
+    // own subtitles go off and nothing is sent to selectTrack.
+    if (f->numero < 0) {
+      snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"enable\":false}", midia);
+      chamar("setSubtitleEnable", b, soLog);
+      legAtual = i;
+      legUrlAtual[0] = 0;
+      return;
+    }
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"enable\":true}", midia);
     chamar("setSubtitleEnable", b, soLog);
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"type\":\"text\",\"index\":%d}",

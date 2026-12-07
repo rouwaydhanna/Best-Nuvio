@@ -61,7 +61,10 @@ static void listarLegendas(const AVFormatContext *fmt) {
     AVDictionaryEntry *lang;
     if (s->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) continue;
     d = avcodec_descriptor_get(s->codecpar->codec_id);
-    if (!d || !(d->props & AV_CODEC_PROP_TEXT_SUB)) continue;
+    // PGS is listed like LG lists it after the Matroska read (video.c): the
+    // app decodes and draws it, so the preview shows the same path.
+    if (!d || (!(d->props & AV_CODEC_PROP_TEXT_SUB) &&
+               s->codecpar->codec_id != AV_CODEC_ID_HDMV_PGS_SUBTITLE)) continue;
     lang = av_dict_get(s->metadata, "language", NULL, 0);
     snprintf(faixas[n].idioma, sizeof faixas[n].idioma, "%s",
              lang && lang->value ? lang->value : "und");
@@ -72,7 +75,12 @@ static void listarLegendas(const AVFormatContext *fmt) {
     snprintf(faixas[n].codec,sizeof faixas[n].codec,"%s",
       s->codecpar->codec_id==AV_CODEC_ID_ASS?"S_TEXT/ASS":
       s->codecpar->codec_id==AV_CODEC_ID_SSA?"S_TEXT/SSA":
-      s->codecpar->codec_id==AV_CODEC_ID_SUBRIP?"S_TEXT/UTF8":"native");
+      s->codecpar->codec_id==AV_CODEC_ID_SUBRIP?"S_TEXT/UTF8":
+      s->codecpar->codec_id==AV_CODEC_ID_HDMV_PGS_SUBTITLE?"S_HDMV/PGS":"native");
+    // libavformat does not expose the Matroska TrackNumber. Files muxed by
+    // ffmpeg/mkvmerge number tracks 1..n in stream order, which is what the
+    // preview's fixtures are; LG reads the real number from the header.
+    if (faixas[n].ordinalMkv >= 0) faixas[n].numeroMkv = s->id > 0 ? s->id : (int)i + 1;
     streams[n++] = (int)i;
   }
   pthread_mutex_lock(&mu);

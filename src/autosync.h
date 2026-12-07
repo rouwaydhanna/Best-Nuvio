@@ -36,6 +36,7 @@ typedef struct {
   char url[4096];      // video URL (embedded) or subtitle URL (addon)
   char cab[2048];      // addon subtitle request headers, one per line
   int ordinal;         // embedded: Matroska track ordinal
+  int numero;          // embedded: Matroska TrackNumber (0 = unknown), preferred by the service
 } AutosyncRef;
 typedef struct {
   int indice;          // caller's subtitle index, echoed back in the result

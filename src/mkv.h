@@ -90,7 +90,16 @@ double mkv_creditos_nomeados(const MkvCap *caps, int n);
 //   MKV_CASA_NADA     neither closes: nothing is matched. A wrong language is
 //                     worse than no language, and a wrong codec sends the wrong track
 //                     to the overlay.
-enum { MKV_CASA_NADA = 0, MKV_CASA_ORDINAL = 1, MKV_CASA_NUMERO = 2 };
+//   MKV_CASA_SEM_IMAGEM the TV hid the file's IMAGE subtitles (PGS/VobSub: LG's
+//                     pipeline does not list them, measured by Nuvio Legacy
+//                     on every BD remux). Without them the counts match:
+//                     first by ordinal over the whole file, then renumbered
+//                     0..k-1 among the text tracks. Only when EVERY TV track
+//                     lands on a text track, so an ordinal never points at an image.
+enum { MKV_CASA_NADA = 0, MKV_CASA_ORDINAL = 1, MKV_CASA_NUMERO = 2, MKV_CASA_SEM_IMAGEM = 3 };
+
+// Image subtitle (Blu-ray PGS, DVD VobSub, DVB): the TV never lists these.
+int mkv_legenda_imagem(const MkvFaixa *f);
 int mkv_casar_legendas(const MkvFaixa *fx, int n, const int *tvNum, int nTv,
                        int *idxFx);
 

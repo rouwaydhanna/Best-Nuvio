@@ -99,6 +99,7 @@ static char legExternaUrl[4096],legExternaProvider[64];
 
 static int legAuto;
 static Uint32 legAutoDesde;
+static int ehPgs(const VideoFaixa *f) { return f && !strcmp(f->codec,"S_HDMV/PGS"); }
 static int ehAss(const VideoFaixa *f) { return f && (!strcmp(f->codec,"S_TEXT/ASS") || !strcmp(f->codec,"S_TEXT/SSA")); }
 int faixas_legenda_embutida_na_tv(void) {
 #if (defined(__arm__) && !defined(__ANDROID__)) || defined(__EMSCRIPTEN__)
@@ -431,9 +432,15 @@ static const char *rotuloLegenda(int i,const char **marca) {
   if(i<embedded) {
     const VideoFaixa *f=video_legenda(i);
     *marca=subtitle_engine_selected()==i && subtitle_engine_loading()?i18n("Incorporada · carregando"):
-      ehAss(f)?i18n("Incorporada · ASS"):i18n("Incorporada");
+      ehPgs(f)?i18n("Incorporada · PGS"):ehAss(f)?i18n("Incorporada · ASS"):i18n("Incorporada");
     // The TV is drawing this track (the app could not extract it): say so and
     // why, since then only some subtitle settings reach it.
+    // A PGS track has no TV fallback: when its window failed, say why.
+    if(subtitle_engine_selected()==i && subtitle_engine_image() && subtitle_engine_motivo()[0]) {
+      static char m[128];
+      snprintf(m,sizeof m,i18n("Incorporada · PGS · falhou (%s)"),subtitle_engine_motivo());
+      *marca=m;
+    }
     if(subtitle_engine_selected()==i && subtitle_engine_native() && subtitle_engine_motivo()[0]) {
       static char m[128];
       snprintf(m,sizeof m,i18n("Incorporada · desenhada pela TV (%s)"),subtitle_engine_motivo());
@@ -815,10 +822,11 @@ static void restaurarSync(int i) {
     player_toast(msg, 3500); }
 }
 
-static int ordinalTexto(void) {
+static int ordinalTexto(int *numero) {
+  *numero = 0;
   for (int i = 0; i < video_n_legenda(); i++) {
     const VideoFaixa *f = video_legenda(i);
-    if (f && !strncmp(f->codec, "S_TEXT/", 7)) return video_legenda_ordinal_mkv(i);
+    if (f && !strncmp(f->codec, "S_TEXT/", 7)) { *numero = f->numeroMkv; return video_legenda_ordinal_mkv(i); }
   }
   return -1;
 }
@@ -843,13 +851,13 @@ static int iniciarAutosync(int manual) {
   double pos = player_posicao_legenda_seg();
   const Legenda *la = addons_legenda(atual);
   if (atual < 0 || !la) return 0;
-  { int ord = ordinalTexto();
+  { int numero, ord = ordinalTexto(&numero);
     const char *vu = video_url_atual();
     if (ord >= 0 && vu && vu[0]) {
       // The embedded window is read around the playhead: too early in the
       // film it would hold almost no speech.
       if (pos < 30.0 && !manual) return -1;
-      refs[0].tipo = AS_REF_EMBUTIDA; refs[0].ordinal = ord;
+      refs[0].tipo = AS_REF_EMBUTIDA; refs[0].ordinal = ord; refs[0].numero = numero;
       snprintf(refs[0].cab, sizeof refs[0].cab, "%s", video_cabecalhos_atual());
       snprintf(refs[0].url, sizeof refs[0].url, "%s", vu);
       usadas[nRefs++] = -1; embutida = 1;
