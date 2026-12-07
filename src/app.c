@@ -1653,20 +1653,26 @@ void app_atualizar(float dt, Uint32 agora) {
   // unless that screen was opened. Every 30 min on the home (first 20 s after
   // it is up) rebuild the followed list and fetch stale records (> 12 h);
   // rebuild again when that fetch finishes. avisos.c reads the list.
+  // Since 1.5.85 the first pass starts as soon as Home is up (it fed the
+  // Schedule row late: Roro scrolled down before it had filled in), and a
+  // series that JOINS the list later (Continue watching arrives from Trakt
+  // after startup) is fetched when it joins, not 30 min later.
   { static Uint32 ultAgenda; static int versaoVista = -1;
+    static unsigned revVista;
     if (tela == TELA_HOME && homePronta && !player_aberto()) {
-      if (!ultAgenda) ultAgenda = agora > 10000u ? agora - 10000u : 1u;
       if (agora - ultAgenda >= 30u * 60u * 1000u || versaoVista < 0) {
-        if (agora - ultAgenda >= 20000u) {
-          ultAgenda = agora;
-          versaoVista = agenda_versao();
-          agenda_iniciar();
-          agenda_montar();
-          agenda_atualizar_seguidas();
-        }
+        ultAgenda = agora ? agora : 1u;
+        versaoVista = agenda_versao();
+        agenda_iniciar();
+        agenda_montar();
+        revVista = agenda_lista_revisao();
+        agenda_atualizar_seguidas();
       } else if (agenda_versao() != versaoVista) {
         versaoVista = agenda_versao();
         agenda_montar();
+      } else if (agenda_lista_revisao() != revVista && !agenda_atualizando()) {
+        revVista = agenda_lista_revisao();
+        agenda_atualizar_seguidas();   // only what is missing or stale
       }
     } }
 

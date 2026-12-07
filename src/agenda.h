@@ -249,6 +249,9 @@ int agenda_ep_recente(const char *imdb, int dias, int *temporada, int *episodio)
 // Before this revision it was TMDB only, and without a key the function returned immediately.
 void agenda_atualizar_seguidas(void);
 int  agenda_atualizando(void);
+// How many series of the built list still have no record or a stale one
+// (what agenda_atualizar_seguidas would fetch). MAIN THREAD.
+int  agenda_pendentes(void);
 // Goes up by 1 on every thread that FINISHES. The screen stores the number it
 // saw and rebuilds when it changes — a counter and not an edge of
 // agenda_atualizando(), because a thread that ends before the first frame

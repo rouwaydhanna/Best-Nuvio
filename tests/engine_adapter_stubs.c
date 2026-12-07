@@ -25,3 +25,4 @@ __attribute__((weak)) const char *agenda_semana_nome(int d){(void)d;return "";}
 __attribute__((weak)) int agenda_atualizando(void){return 0;}
 __attribute__((weak)) int agenda_mes(const char *iso){(void)iso;return 0;}
 __attribute__((weak)) const char *agenda_mes_nome(int m){(void)m;return "";}
+__attribute__((weak)) int agenda_pendentes(void){return 0;}

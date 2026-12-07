@@ -1524,6 +1524,31 @@ static void *fioAgenda(void *arg) {
   return NULL;
 }
 
+// TRIED IN THIS RUN: a series queued in the last 10 minutes is not queued
+// again, and does not count as pending. A series no source knows (or no
+// network) stayed "stale" forever: the Home's startup hold would wait for it
+// on every launch, and each new list revision would fetch it again.
+#define AG_TENTADOS 256
+static struct { char imdb[24]; long long em; } tentados[AG_TENTADOS];
+static int nTentados;
+static int tentadoRecente(const char *imdb) {
+  int i;
+  long long agora = (long long)time(NULL);
+  for (i = 0; i < nTentados; i++)
+    if (!strcmp(tentados[i].imdb, imdb)) return agora - tentados[i].em < 600;
+  return 0;
+}
+static void marcarTentado(const char *imdb) {
+  int i;
+  for (i = 0; i < nTentados; i++) if (!strcmp(tentados[i].imdb, imdb)) break;
+  if (i == nTentados) {
+    if (nTentados < AG_TENTADOS) nTentados++;
+    else i = (int)(time(NULL) % AG_TENTADOS);
+  }
+  snprintf(tentados[i].imdb, sizeof tentados[i].imdb, "%s", imdb);
+  tentados[i].em = (long long)time(NULL);
+}
+
 void agenda_atualizar_seguidas(void) {
   pthread_t f;
   int i;
@@ -1538,7 +1563,8 @@ void agenda_atualizar_seguidas(void) {
   for (i = 0; i < nLista && nFila < AG_MAX; i++) {
     int idc;
     const CatItem *ci;
-    if (!precisaBuscar(lista[i].imdb)) continue;
+    if (!precisaBuscar(lista[i].imdb) || tentadoRecente(lista[i].imdb)) continue;
+    marcarTentado(lista[i].imdb);
     snprintf(filaImdb[nFila], sizeof filaImdb[nFila], "%s", lista[i].imdb);
     snprintf(filaTit[nFila], sizeof filaTit[nFila], "%s", lista[i].titulo);
     snprintf(filaPoster[nFila], sizeof filaPoster[nFila], "%s", lista[i].poster);
@@ -1566,6 +1592,13 @@ int agenda_versao(void) {
   v = versaoFio;
   pthread_mutex_unlock(&trava);
   return v;
+}
+
+int agenda_pendentes(void) {
+  int i, q = 0;
+  for (i = 0; i < nLista; i++)
+    if (precisaBuscar(lista[i].imdb) && !tentadoRecente(lista[i].imdb)) q++;
+  return q;
 }
 
 int agenda_atualizando(void) {

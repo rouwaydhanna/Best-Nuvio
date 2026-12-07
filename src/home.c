@@ -40,6 +40,7 @@
 #include "disponivel.h"
 #include "novoep.h"
 #include "agenda.h"
+#include "perfis.h"
 #include "imdbep.h"
 #include "extras.h"
 #include "diretor.h"
@@ -1529,8 +1530,38 @@ int home_iniciar(const char *dirArte) {
 }
 
 static int cartazCheiaEvento(const SDL_Event *e);
+// STARTUP HOLD (Roro, 1.5.84): Continue watching and the Schedule row fill in
+// a few seconds after launch (Trakt sync, the agenda lookups), and a quick
+// Down landed on whatever had loaded so far. So on the FIRST Home of the run
+// the rows wait, hero visible and a quiet "Loading" where they go, until
+// both are ready — at most NV_SEGURA_MAX_MS. Once released it never holds
+// again in this run.
+#define NV_SEGURA_MAX_MS 8000u
+static int homeLiberada;
+static int homeSegurando(Uint32 agora) {
+  static Uint32 desde;
+  int cwOk, agOk;
+  if (homeLiberada) return 0;
+  if (!desde) desde = agora ? agora : 1u;
+  cwOk = !ajustes_cw_ligado() ||
+         desc_continuar_pronto(perfis_ativo(), addons_versao());
+  agOk = fil_oculta(FIL_AGENDA_CHAVE) || !fil_ligada_local(FIL_AGENDA_CHAVE) ||
+         (cwOk && !agenda_atualizando() && agenda_pendentes() == 0);
+  if ((cwOk && agOk) || agora - desde >= NV_SEGURA_MAX_MS) {
+    homeLiberada = 1;
+    printf("[home] fileiras liberadas apos %u ms (cw %s, agenda %s)\n",
+           agora - desde, cwOk ? "pronto" : "atrasado", agOk ? "pronta" : "atrasada");
+    fflush(stdout);
+    return 0;
+  }
+  return 1;
+}
+
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
+  // Held rows: Down from the spotlight waits with them.
+  if (!homeLiberada && e->type == SDL_KEYDOWN && focoHero &&
+      e->key.keysym.sym == SDLK_DOWN && homeSegurando(SDL_GetTicks())) return;
   // TRAILER KEYS (Roro, 07/12). On a playing poster: CH+ full screen, CH- sound.
   // On the hero: CH+ / CH- / GREEN sound. None of those keys means anything
   // else on the Home, so taking them here costs nothing.
@@ -4212,6 +4243,21 @@ void home_desenhar(Uint32 agora) {
   // O port desenhava as fileiras soltas sobre a tela inteira, e por isso a
   // fileira que saia por cima aparecia atravessada no bloco do hero em vez de
   // sumir. O hero nao rola: so o conteudo dele muda com o foco.
+  if (nFileiras > 0 && homeSegurando(agora)) {
+    // Three dots breathing in turn, and the word: the rows are coming.
+    float x = ajustes_conteudo_x(), yy = NV_SHELF_TOP - scrollY + 10.0f + descida;
+    TxtLinha t = txt_linha(TXT_COND_HERO_META, i18n("Carregando"), 200, 203, 210, 255);
+    txt_desenhar_alpha(t, x, yy, 0.85f);
+    for (int k = 0; k < 3; k++) {
+      float fase = (float)((agora / 6u + (Uint32)k * 60u) % 300u) / 300.0f;
+      float a = 0.25f + 0.75f * (0.5f + 0.5f * sinf(fase * 6.2832f));
+      gfx_cor((GfxRect){ x + t.w + 14.0f + k * 16.0f, yy + t.h * 0.5f - 4.0f, 8.0f, 8.0f },
+              0.5f, 1.0f, 1.0f, 1.0f, a);
+    }
+    gfx_opacidade_grupo = 1;
+    gfx_borda_foco_atual = 1.0f;
+    return;
+  }
   gfx_recorte(0, NV_SHELF_TOP-96, NV_TELA_W, NV_TELA_H - NV_SHELF_TOP+96);
   float y = NV_SHELF_TOP - scrollY + descida;
   // NENHUMA FILEIRA. Nao e o arranque (ali a home mostra o catalogo do pacote
