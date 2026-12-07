@@ -200,6 +200,9 @@ typedef enum {
   // Row-movement chip on the expanded Home card ("Down 1 in this row"). Off by
   // default: Roro asked whether it was needed at all (2026-12-07).
   AJ_TENDENCIA,
+  // The Home spotlight moves to the next title by itself (on by default).
+  // Off = it only changes with Left/Right (Roro, 2026-12-07).
+  AJ_HERO_ROTACAO,
   AJ_N
 } OpcaoId;
 
@@ -653,6 +656,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Disponibilidade no cartaz", V_LIGA, 2),
   ESC("Notas dos gráficos",         V_NOTAS_GRAFICO, 2), // local: ver ajustes_notas_grafico_imdb
   ESC("Movimento na fileira",       V_LIGA, 2),
+  ESC("Troca automática do destaque", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -769,6 +773,7 @@ static const char *CHAVE[] = {
   "disponibilidadeCartazLocal",
   "notasGraficoLocal",
   "tendenciaFileiraLocal",
+  "destaqueRotacaoLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -854,7 +859,7 @@ static const Item TELA[] = {
   SEC("Layout", "Estrutura da página inicial e estilos de pôster", "aj_layout-dashboard"),
     GRP("Layout da Home", "Escolha a estrutura e a fonte do destaque.", "aj_panel-top"),
       OPC(AJ_LANDSCAPE), OPC(AJ_HERO_CHEIO), OPC(AJ_HERO_FUNDO),
-      OPC(AJ_HERO_ARTE_DIF), OPC(AJ_HERO_TRAILER),
+      OPC(AJ_HERO_ARTE_DIF), OPC(AJ_HERO_TRAILER), OPC(AJ_HERO_ROTACAO),
     GRP("Conteúdo da Home", "Controle o que aparece na home e na busca.", "aj_rows-3"),
       // The rows sheet is back here (1.5.44): it is where the Trakt rows
       // (watchlist, recommendations, collection, personal lists) are switched on.
@@ -1408,6 +1413,7 @@ int   ajustes_protetor_info(void)     { return lig(AJ_PROT_INFO); }
 int   ajustes_disponibilidade(void)   { return lig(AJ_DISPONIVEL); }
 int   ajustes_notas_grafico_imdb(void) { return valor[AJ_NOTAS_GRAFICO] == 0; }
 int   ajustes_tendencia_fileira(void) { return lig(AJ_TENDENCIA); }
+int   ajustes_hero_rotacao(void) { return lig(AJ_HERO_ROTACAO); }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -1851,6 +1857,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_PROT_RELOGIO: case AJ_PROT_INFO:
     case AJ_DISPONIVEL:
     case AJ_TENDENCIA:
+    case AJ_HERO_ROTACAO:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2521,6 +2528,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_PROT_RELOGIO: return "Hora no formato 24 h e data por extenso, no canto da tela.";
     case AJ_PROT_INFO: return "O logo ou o nome do título, com o ano e o gênero, no canto da tela.";
     case AJ_PROT_VER: return "Mostra o protetor de tela agora, com os ajustes acima. Aperte qualquer tecla para voltar.";
+    case AJ_HERO_ROTACAO: return "O destaque do topo da Home passa sozinho para o próximo título a cada poucos segundos. Desligado, ele só muda com as setas esquerda e direita.";
     case AJ_TENDENCIA: return "No cartão que se abre na Home, mostra se o título subiu ou caiu na fileira desde a sua última visita.";
     case AJ_NOTAS_GRAFICO: return "Qual nota por episódio alimenta a grade de notas e o Arco de qualidade da página do título. Sem nota do IMDb para um episódio, usa a do Trakt.";
     case AJ_DISPONIVEL: return "Ao parar num cartaz da Home, pergunta aos seus add-ons se já há fonte e mostra a melhor resolução (4K, 1080p...), ou Sem fontes. Uma consulta por cartaz, guardada por algumas horas.";

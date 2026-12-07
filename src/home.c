@@ -2441,7 +2441,7 @@ void home_atualizar(float dt, Uint32 agora) {
       // da arte nova estiver pronta — ver heroDesejado.
       if (heroDesejado != heroPendente) heroDesejadoEm = agora;
       heroDesejado = heroPendente;
-    } else if (alvo < 0 && agora >= heroTrocaEm &&
+    } else if (alvo < 0 && agora >= heroTrocaEm && ajustes_hero_rotacao() &&
                (!focoHero || agora - heroUltTecla >= HOME_HERO_OCIO_MS) &&
                // Com o trailer tocando, preparando ou ainda dentro da janela
                // finita de fonte, o carrossel espera. Se o ajuste for desligado

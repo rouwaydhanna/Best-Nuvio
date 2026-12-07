@@ -280,6 +280,8 @@ int         ajustes_mdblist_fonte(int fonte);   // mdblist_show_*
 int         ajustes_notas_grafico_imdb(void);
 // 1 = the expanded Home card shows the row-movement chip (off by default).
 int         ajustes_tendencia_fileira(void);
+// 1 = the Home spotlight advances by itself (default); 0 = arrows only.
+int         ajustes_hero_rotacao(void);
 
 // --- SETTINGS THAT COME FROM THE ACCOUNT -------------------------------------
 // Applies the blob from `sync_pull_profile_settings_blob` (the `settings_json` object,
