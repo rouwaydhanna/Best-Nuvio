@@ -490,11 +490,14 @@ void menu_desenhar(Uint32 agora) {
       }
       gfx_sem_recorte();
     }
-    // Active-tab mark: a short accent bar under the cell.
+    // Active-tab mark: an accent bar exactly as wide as what the cell shows
+    // (Roro, 2026-12-07): icon + label when the cell is open, the icon alone
+    // when closed. It follows the same spring as the label, so it grows and
+    // shrinks with the cell. It grows from the centre in on activation.
     if (ativo > .01f) {
-      float uw = 18.0f + 10.0f * ativo;
+      float uw = bloco * (.6f + .4f * ativo);
       float um = sobrePilula > .5f ? .10f : 1.0f;
-      gfx_cor((GfxRect){ix + (cw - uw) * .5f, NAV_Y + NAV_H - 12.0f, uw, 4.0f},
+      gfx_cor((GfxRect){bx + (bloco - uw) * .5f, NAV_Y + NAV_H - 12.0f, uw, 4.0f},
               .5f, ar * um + (1 - um) * .1f, ag * um + (1 - um) * .1f,
               ab * um + (1 - um) * .1f, ativo);
     }
