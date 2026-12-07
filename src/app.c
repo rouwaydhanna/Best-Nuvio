@@ -1752,6 +1752,10 @@ void app_atualizar(float dt, Uint32 agora) {
       social_abrir(&pessoa);trocarTela(TELA_SOCIAL);
     }
   }
+  if (tela == TELA_HOME && home_pediu_agenda()) {
+    trocarTela(TELA_AGENDA);
+    menu_definir_destino(MENU_AGENDA);
+  }
   if (tela==TELA_HOME && home_pediu_social()) {
     trocarTela(TELA_AJUSTES);menu_definir_destino(MENU_AJUSTES);
   }

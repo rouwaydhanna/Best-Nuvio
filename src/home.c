@@ -187,6 +187,8 @@ int home_pediu_social(void) { int v=pedidoSocial;pedidoSocial=0;return v; }
 // leva a grade de cartazes — leva ao guia, e o OK num cartao de canal abre o
 // guia ja focado nele. `guiaId` guarda o id para guia_focar_id.
 static int pedidoGuia;
+static int pedidoAgenda;
+int home_pediu_agenda(void) { int v = pedidoAgenda; pedidoAgenda = 0; return v; }
 static char guiaId[80];
 static int fileiraEhCanal(const Fileira *f) {
   return f && (!strcmp(f->catTipo, "channel") || !strcmp(f->catTipo, "tv"));
@@ -1138,7 +1140,10 @@ static float alturaTotalFil(int r) {
 // day labels on top, then the axis with one node per card and its time.
 #define AG_FAIXA_H   74.0f
 #define AG_FAIXA_EIXO 44.0f   // axis y inside the strip
-#define AG_CARDS     (MAX_CARDS - 1)
+// 12 like a catalog row (sincronizarFileiras caps those at 12), then the
+// "See all" card that opens the Schedule tab with everything (Roro, 1.5.84:
+// 30+ cards was too many).
+#define AG_CARDS     12
 // Head of row r: title plus, on the Schedule row, the timeline strip.
 static float cabecaFil(int r) {
   return NV_LEGACY_ROW_HEAD_H + ((r >= 0 && r < MAX_FIL && fileiras[r].agenda) ? AG_FAIXA_H : 0.0f);
@@ -1642,7 +1647,9 @@ void home_evento(const SDL_Event *e) {
           vertudo_colecao(col_folder(fileiras[foco.fileira].folders[foco.coluna]));
         }
       } else if (noVerTudo) {
-        if (fileiraEhCanal(&fileiras[foco.fileira])) {
+        if (fileiras[foco.fileira].agenda) {
+          pedidoAgenda = 1;
+        } else if (fileiraEhCanal(&fileiras[foco.fileira])) {
           pedidoGuia = 1; guiaId[0] = 0;
         } else {
           vertudo_abrir(fileiras[foco.fileira].base, fileiras[foco.fileira].catTipo,
@@ -1913,6 +1920,8 @@ static int agendaMontarFileira(Fileira *v) {
   }
   v->usaItens = 1;
   v->n = q;
+  // More followed series than fit: the See all card goes to the Schedule tab.
+  v->verTudo = q > 0 && agenda_n() > q;
   return q;
 }
 

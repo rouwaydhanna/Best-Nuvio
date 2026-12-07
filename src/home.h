@@ -79,5 +79,7 @@ int home_pediu_pessoa_social(CatItem *saida);
 // OK on a channel row ("Ver tudo" of it, or on a channel card — which then
 // receives the id so the guide already opens focused on it). `id` may be NULL.
 int  home_pediu_guia(char *id, int tam);
+// OK on the Schedule row's "See all" card: open the Schedule tab.
+int  home_pediu_agenda(void);
 
 #endif
