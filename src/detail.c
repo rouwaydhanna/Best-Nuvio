@@ -42,6 +42,8 @@
 #include <stdlib.h>
 #include "agendaui.h"
 #include "vistoep.h"
+#include "progresso.h"
+#include "perfis.h"
 #include "pessoa.h"
 #include "streams.h"
 #include "descoberta.h"
@@ -337,6 +339,9 @@ static int comentEp = 0;
 // has already left there and the logic fell back on "retomar"/"proximo", which
 // is another episode.
 static int comEpT = 0, comEpE = 0;
+// See ancorarNoAlvo.
+static int ancoraManual, ancoraT, ancoraE;
+static unsigned ancoraRev;
 static int abaInfo = 0;              // aba de informacao escolhida
 
 // THE TWO SECTIONS THAT ONLY LOAD WHEN SOMEONE ENTERS THEM.
@@ -1117,6 +1122,7 @@ void detail_abrir(const HomeItem *it) {
   // remember where the progress was.
   foco.colunaLembrada[SEC_TEMPORADAS] = temporada;
   foco.colunaLembrada[SEC_EPISODIOS]  = epAncora;
+  ancoraManual = ancoraT = ancoraE = 0; ancoraRev = prog_revisao();
   memset(animFoco, 0, sizeof animFoco);
   memset(scrollSec, 0, sizeof scrollSec); memset(velSec, 0, sizeof velSec);
   memset(revEp, 0, sizeof revEp); memset(revRel, 0, sizeof revRel);
@@ -1155,6 +1161,48 @@ float detail_progresso(void) { return aberto ? suave(t) : 0.0f; }
 // and the button kept pointing at T1E1 on a series already started, which is
 // what the owner reported.
 //
+// THE NEWEST LOCAL RECORD OF THIS SERIES (progresso.c), cached by the
+// progress revision because episodioAlvo runs every frame for the label.
+static int progLocalDaSerie(const CatItem *ci, ProgRegistro *out) {
+  static char id[64]; static unsigned rev; static int perfil, tem;
+  static ProgRegistro r;
+  char agora[64];
+  if (!ci || !ci->imdb[0]) return 0;
+  prog_content_id(agora, sizeof agora, ci->imdb, NULL, NULL);
+  if (!agora[0]) return 0;
+  unsigned v = prog_revisao();
+  if (strcmp(agora, id) || v != rev || perfil != perfis_ativo() || !id[0]) {
+    snprintf(id, sizeof id, "%s", agora); rev = v; perfil = perfis_ativo(); tem = 0;
+    ProgRegistro *rs = calloc(PROG_MAX, sizeof *rs);
+    if (rs) {
+      int n = prog_ler(rs, PROG_MAX);   // newest first
+      for (int i = 0; i < n; i++)
+        if (!strcmp(rs[i].contentId, id)) { r = rs[i]; tem = 1; break; }
+      free(rs);
+    }
+  }
+  if (tem && out) *out = r;
+  return tem;
+}
+
+// The episode after S<t>E<e> in the episode list (specials left out), or 0.
+// In order, not "first unwatched": on a rewatch every episode is already
+// watched, and finishing S5E22 still means S5E23 is next.
+static int episodioSeguinte(int t, int e, int *ot, int *oe) {
+  int bt = 0, be = 0;
+  for (int i = 0; i < cat_n_episodios(idx); i++) {
+    const CatEp *ep = cat_episodio(idx, i);
+    if (!ep || ep->temporada < 1 || ep->episodio < 1) continue;
+    if (ep->temporada < t || (ep->temporada == t && ep->episodio <= e)) continue;
+    if (!bt || ep->temporada < bt || (ep->temporada == bt && ep->episodio < be)) {
+      bt = ep->temporada; be = ep->episodio;
+    }
+  }
+  if (!bt) return 0;
+  *ot = bt; *oe = be;
+  return 1;
+}
+
 // `origem` (optional) returns 1 = focus, 2 = resume, 3 = next, 0 = first.
 static int episodioAlvo(int *temp, int *epis, int *origem) {
   const CatItem *ci = cat_item(idx);
@@ -1168,6 +1216,28 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
     if (origem) *origem = 1;
     return 1;
   }
+  // WHAT WAS JUST WATCHED ON THIS TV. The page's item may be a Continue
+  // watching card, which the local progress never rewrites, and Trakt's
+  // progress was read when the page opened: after finishing S5E22 both still
+  // said S5E22 (Roro, 1.5.69). A local record at least as new as the item
+  // wins: finished = the next episode, in progress = resume it.
+  { ProgRegistro r;
+    if (progLocalDaSerie(ci, &r) && r.temporada > 0 && r.episodio > 0 &&
+        r.lastWatchedMs >= ci->retomadoMs) {
+      int t, e;
+      if (prog_concluido(&r) && episodioSeguinte(r.temporada, r.episodio, &t, &e)) {
+        if (temp) *temp = t;
+        if (epis) *epis = e;
+        if (origem) *origem = 3;
+        return 1;
+      }
+      if (prog_andamento(&r)) {
+        if (temp) *temp = r.temporada;
+        if (epis) *epis = r.episodio;
+        if (origem) *origem = 2;
+        return 1;
+      }
+    } }
   // In progress: the "Continuar assistindo" item carries season and episode.
   if (ci && ci->progresso > 0 && ci->progresso < 90 && ci->temporada > 0 && ci->episodio > 0 &&
       !extras_ep_visto(ci->temporada, ci->episodio)) {
@@ -1198,6 +1268,15 @@ static int episodioAlvo(int *temp, int *epis, int *origem) {
     }
     if (temp) *temp = temporadaDoCard;
     if (epis) *epis = 1;
+    return 1;
+  }
+  // A Continue watching "up next" card names the next episode itself, already
+  // in the addon's numbering (Trakt's own next_episode below may be in
+  // Trakt's numbering for anime).
+  if (ci && ci->continuarSeguinte && ci->temporada > 0 && ci->episodio > 0) {
+    if (temp) *temp = ci->temporada;
+    if (epis) *epis = ci->episodio;
+    if (origem) *origem = 3;
     return 1;
   }
   // First unwatched. Only holds when Trakt has already responded; with no data
@@ -1241,6 +1320,38 @@ static int episodioDosComentarios(int *temp, int *epis) {
     *temp = comEpT; *epis = comEpE; return 1;
   }
   return episodioAlvo(temp, epis, NULL);
+}
+
+// THE SEASON TABS AND THE EPISODE ROW OPEN ON THE EPISODE THE BUTTON NAMES.
+// The opening only knew the item's own in-progress episode; an "up next" card,
+// a finished episode or Trakt's next episode (which arrives later) left the
+// row on S1E1 (Roro, 1.5.69). Re-anchors whenever the target changes, until
+// the person walks into the tabs or the row themselves; finishing an episode
+// here (new local progress) lets it follow again.
+static void ancorarNoAlvo(void) {
+  const CatItem *ci = cat_item(idx);
+  int t = 0, e = 0, de = 0;
+  if (!ci || !ehSerie() || ci->nTemporadas < 1) return;
+  if (nivel >= 1 && (foco.fileira == SEC_TEMPORADAS || foco.fileira == SEC_EPISODIOS)) { ancoraManual = 1; return; }
+  { unsigned v = prog_revisao();
+    if (v != ancoraRev) { ancoraRev = v; ancoraManual = 0; ancoraT = ancoraE = 0; comEpT = comEpE = 0; } }
+  if (ancoraManual || comEpT > 0) return;
+  if (!episodioAlvo(&t, &e, &de) || de < 2 || t < 1 || e < 1) return;
+  if (t == ancoraT && e == ancoraE) return;
+  int k, aba = -1, col = 0, achou = -1;
+  for (k = 0; k < ci->nTemporadas; k++) if (ci->temporadas[k] == t) { aba = k; break; }
+  if (aba < 0) return;
+  for (int i = 0; i < cat_n_episodios(idx); i++) {
+    const CatEp *ep = cat_episodio(idx, i);
+    if (!ep || ep->temporada != t) continue;
+    if (ep->episodio == e) { achou = col; break; }
+    col++;
+  }
+  if (achou < 0) return;   // that season's episodes are not here yet
+  ancoraT = t; ancoraE = e;
+  temporada = aba; epAncora = achou;
+  foco.colunaLembrada[SEC_TEMPORADAS] = aba;
+  foco.colunaLembrada[SEC_EPISODIOS] = achou;
 }
 
 int detail_ep_foco(int *temp, int *epis) {
@@ -2549,6 +2660,7 @@ void detail_atualizar(float dt, Uint32 agora) {
       }
     } }
   sincronizarColunas();
+  ancorarNoAlvo();
   // Releases the episode request that was kept because it arrived with another
   // load in flight.
   desc_episodios_pendente();
