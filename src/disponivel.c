@@ -28,17 +28,18 @@
 #define DISP_VALE_TEM_S   (6L * 3600L)
 #define DISP_VALE_SEM_S   (30L * 60L)
 #define DISP_VALE_FALHA_S (2L * 60L)
-#define DISP_MAX 256
+#define DISP_MAX 768
 // Lookups running at the same time (each asks every addon with DISP_FIOS).
-#define DISP_TRABALHOS 2
+#define DISP_TRABALHOS 3
 // Cards the Home offers per frame: the focused one, its neighbours, the
 // visible Continue watching cards.
-#define DISP_CAND_MAX 24
+#define DISP_CAND_MAX 32
 // Threads per lookup: the real search uses ADD_FIOS; a background check asks
 // fewer addons at once so it never competes much with what is on screen.
 #define DISP_FIOS 3
 
 typedef struct {
+  unsigned h;         // hash of id: the per-card lookups compare this first
   char id[80];
   DispInfo info;      // estado DISP_NADA = failed (no addon answered)
   long em;            // time(NULL) when it was stored
@@ -53,8 +54,8 @@ static volatile int cancelar;     // bumped by disp_ceder: running lookups drop 
 static char buscando[DISP_TRABALHOS][80];   // ids in flight ("" = free slot)
 static int carregado;             // disponivel.txt read
 
-static char focoId[80];
-static Uint32 focoDesde, focoUltimo;
+static int focoSig = -2;          // last focus signature from the Home
+static Uint32 focoDesde, ultimaRodada;
 
 // This frame's wish list from the Home (disp_candidato), consumed by disp_passo.
 static struct { char id[80], tipo[8]; int prio; } cand[DISP_CAND_MAX];
@@ -148,10 +149,17 @@ static void resumir(const Stream *l, int n, DispInfo *o) {
 }
 
 // --- cache -----------------------------------------------------------------------
+static unsigned hashId(const char *s) {
+  unsigned h = 2166136261u;
+  while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; }
+  return h;
+}
+
 static Entrada *achar(const char *id) {
+  unsigned h = hashId(id);
   int i;
   for (i = 0; i < DISP_MAX; i++)
-    if (cache[i].usado && !strcmp(cache[i].id, id)) return &cache[i];
+    if (cache[i].h == h && cache[i].usado && !strcmp(cache[i].id, id)) return &cache[i];
   return NULL;
 }
 
@@ -185,7 +193,7 @@ static void carregar(void) {   // with `trava` held
     e.info.estado = atoi(campo[1]); e.info.altura = atoi(campo[2]);
     e.info.dv = atoi(campo[3]); e.info.hdr = atoi(campo[4]); e.info.fontes = atoi(campo[5]);
     snprintf(e.info.servico, sizeof e.info.servico, "%s", campo[6]);
-    e.em = atol(campo[7]); e.usado = 1;
+    e.em = atol(campo[7]); e.usado = 1; e.h = hashId(e.id);
     if (!e.id[0] || e.info.estado < DISP_TEM || !fresca(&e)) continue;
     cache[proxima] = e; proxima = (proxima + 1) % DISP_MAX;
   }
@@ -216,6 +224,7 @@ static void guardar(const char *id, const DispInfo *info) {
   if (!e) { e = &cache[proxima]; proxima = (proxima + 1) % DISP_MAX; }
   memset(e, 0, sizeof *e);
   snprintf(e->id, sizeof e->id, "%s", id);
+  e->h = hashId(e->id);
   e->info = *info;
   e->em = (long)time(NULL);
   e->usado = 1;
@@ -265,42 +274,65 @@ void disp_ceder(void) {
   pthread_mutex_unlock(&trava);
 }
 
+// Keeps the DISP_CAND_MAX best (lowest priority) cards that still need a
+// lookup; the Home may offer hundreds per round.
 void disp_candidato(const CatItem *ci, int prio) {
   char id[80];
-  int k;
-  if (!ci || nCand >= DISP_CAND_MAX) return;
+  int k, pior = 0, livre;
+  Entrada *e;
+  if (!ci) return;
   disp_id(ci, id, sizeof id);
   if (!id[0]) return;
   for (k = 0; k < nCand; k++)
     if (!strcmp(cand[k].id, id)) { if (prio < cand[k].prio) cand[k].prio = prio; return; }
-  snprintf(cand[nCand].id, sizeof cand[nCand].id, "%s", id);
-  snprintf(cand[nCand].tipo, sizeof cand[nCand].tipo, "%s", ci->tipo);
-  cand[nCand].prio = prio;
-  nCand++;
+  if (nCand >= DISP_CAND_MAX) {
+    for (k = 1; k < nCand; k++) if (cand[k].prio > cand[pior].prio) pior = k;
+    if (cand[pior].prio <= prio) return;
+  }
+  pthread_mutex_lock(&trava);
+  if (!carregado) carregar();
+  e = achar(id);
+  livre = !fresca(e) && !emVoo(id);
+  pthread_mutex_unlock(&trava);
+  if (!livre) return;
+  k = nCand < DISP_CAND_MAX ? nCand++ : pior;
+  snprintf(cand[k].id, sizeof cand[k].id, "%s", id);
+  snprintf(cand[k].tipo, sizeof cand[k].tipo, "%s", ci->tipo);
+  cand[k].prio = prio;
 }
 
-int disp_foco(const CatItem *ci, Uint32 agora) {
-  char id[80];
+int disp_quer_candidatos(Uint32 agora, int sig) {
+  int livres;
   if (!ajustes_disponibilidade()) return 0;
-  disp_id(ci, id, sizeof id);
-  // A new card, or the same card after the focus was somewhere else: the
-  // dwell starts now. Scrolling past a row asks nothing.
-  if (strcmp(id, focoId) || agora - focoUltimo > 250u) {
-    snprintf(focoId, sizeof focoId, "%s", id);
-    focoDesde = agora;
-  }
-  focoUltimo = agora;
-  if (agora - focoDesde < DISP_ESPERA_MS) return 0;
-  if (id[0]) disp_candidato(ci, 0);
+  if (sig != focoSig) { focoSig = sig; focoDesde = agora; }
+  // Nothing new starts while the person is moving: the focus must rest.
+  if (agora - focoDesde < DISP_ESPERA_MS || agora - ultimaRodada < 250u) return 0;
+  if (addons_ocupado() || addons_n() <= 0) return 0;
+  pthread_mutex_lock(&trava);
+  livres = DISP_TRABALHOS - ocupado;
+  pthread_mutex_unlock(&trava);
+  if (livres <= 0) return 0;
+  ultimaRodada = agora;
+  nCand = 0;
   return 1;
 }
 
-void disp_passo(Uint32 agora) {
+int disp_respondido(const CatItem *ci) {
+  char id[80];
+  Entrada *e;
+  if (!ajustes_disponibilidade()) return 1;
+  disp_id(ci, id, sizeof id);
+  if (!id[0]) return 1;
+  pthread_mutex_lock(&trava);
+  if (!carregado) carregar();
+  e = achar(id);
+  pthread_mutex_unlock(&trava);
+  return e != NULL;
+}
+
+void disp_passo(void) {
   int livres;
-  if (!ajustes_disponibilidade() || !nCand) { nCand = 0; return; }
-  // Nothing starts while the person is moving: the focus must have rested.
-  if (agora - focoUltimo > 250u || agora - focoDesde < DISP_ESPERA_MS ||
-      addons_ocupado() || addons_n() <= 0) { nCand = 0; return; }
+  if (!nCand) return;
   pthread_mutex_lock(&trava);
   if (!carregado) carregar();
   livres = DISP_TRABALHOS - ocupado;
@@ -388,29 +420,21 @@ static unsigned corServico(const char *s) {
   return 0x2B2B2Eu;
 }
 
-void disp_desenhar(const CatItem *ci, float x, float y, float maxW, float foco, Uint32 agora) {
+void disp_desenhar(const CatItem *ci, float x, float y, float maxW, float foco, float alfa) {
   DispInfo d;
   float px, lim;
   const char *res = NULL;
   unsigned cor = 0;
   int escuro = 0;
-  if (!ajustes_disponibilidade()) return;
+  if (!ajustes_disponibilidade() || alfa <= 0.004f) return;
   disp_info(ci, &d);
   px = x + 12.0f; y += 12.0f; lim = x + maxW - 12.0f;
   switch (d.estado) {
-    case DISP_BUSCANDO: {
-      // Only on the card being checked: three dots that breathe.
-      char pts[4] = "...";
-      int k = (int)((agora / 300u) % 3u) + 1;
-      pts[k] = 0;
-      if (foco > 0.5f) pilula(px, y, pts, 0x30343Cu, 0, 0.85f * foco);
-      return;
-    }
     case DISP_SEM:
-      pilula(px, y, i18n("Sem fontes"), 0x30343Cu, 0, 0.92f);
+      pilula(px, y, i18n("Sem fontes"), 0x30343Cu, 0, (0.92f) * alfa);
       return;
     case DISP_SO_CAM:
-      pilula(px, y, "CAM", 0x5A606Cu, 0, 0.92f);
+      pilula(px, y, "CAM", 0x5A606Cu, 0, (0.92f) * alfa);
       return;
     case DISP_TEM: break;
     default: return;
@@ -421,20 +445,16 @@ void disp_desenhar(const CatItem *ci, float x, float y, float maxW, float foco, 
   else if (d.altura >= 720) { res = "720p"; cor = 0x2E9E5Bu; }
   else if (d.altura > 0) { res = "SD"; cor = 0x5A606Cu; }
   else { res = i18n("Disponível"); cor = 0x2E9E5Bu; }
-  px += pilula(px, y, res, cor, escuro, 1.0f) + DISP_GAP;
-  // The service on every card (when it fits): it is what tells "on Netflix"
-  // apart from "out somewhere" while scanning a row. DV/HDR only on focus.
-  if (foco < 0.5f) {
-    if (d.servico[0] && px + pilulaLargura(d.servico) <= lim)
-      pilula(px, y, d.servico, corServico(d.servico),
-             !strcmp(d.servico, "Hulu") || !strcmp(d.servico, "Prime Video"), 1.0f);
-    return;
-  }
-  if (d.dv && px + pilulaLargura("DV") <= lim)
-    px += pilula(px, y, "DV", 0x7B3FE4u, 0, foco) + DISP_GAP;
-  else if (d.hdr && px + pilulaLargura("HDR") <= lim)
-    px += pilula(px, y, "HDR", 0xF08A24u, 1, foco) + DISP_GAP;
+  px += pilula(px, y, res, cor, escuro, (1.0f) * alfa) + DISP_GAP;
+  // The service on every card (when it fits): it tells "on Netflix" apart
+  // from "out somewhere" while scanning a row. DV/HDR come AFTER it and only
+  // with the focus, fading with it, so nothing already on screen moves.
   if (d.servico[0] && px + pilulaLargura(d.servico) <= lim)
-    pilula(px, y, d.servico, corServico(d.servico),
-           !strcmp(d.servico, "Hulu") || !strcmp(d.servico, "Prime Video"), foco);
+    px += pilula(px, y, d.servico, corServico(d.servico),
+                 !strcmp(d.servico, "Hulu") || !strcmp(d.servico, "Prime Video"), alfa) + DISP_GAP;
+  if (foco < 0.01f) return;
+  if (d.dv && px + pilulaLargura("DV") <= lim)
+    pilula(px, y, "DV", 0x7B3FE4u, 0, foco * alfa);
+  else if (d.hdr && px + pilulaLargura("HDR") <= lim)
+    pilula(px, y, "HDR", 0xF08A24u, 1, foco * alfa);
 }

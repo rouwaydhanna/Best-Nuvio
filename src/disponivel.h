@@ -3,21 +3,21 @@
 // through my addons ... most important is to know early if it's out on any
 // streaming platform or not."
 //
-// When a Home card RESTS under the focus (DISP_ESPERA_MS), its id is asked of
-// every source addon once, in the background, with the same reentrant query
+// Every Home card (see PRELOADING below) has its id asked of every source
+// addon once, in the background, with the same reentrant query
 // the channel prefetch uses (addons_consultar). The answer is boiled down to a
 // few facts (best resolution, Dolby Vision / HDR, the streaming service the
 // WEB release came from, "only cinema rips") and cached by id, so the badge
-// stays on that card while the app is open and the addons are asked again only
-// when the entry expires. Nothing is fetched for cards that are only scrolled
-// past, and a real source search (opening a title, Play) always wins: the
-// lookup in progress is dropped (disp_ceder).
+// stays on that card and the addons are asked again only when the entry
+// expires. Lookups start only while the focus rests, and a real source search
+// (opening a title, Play) always wins: lookups in progress are dropped
+// (disp_ceder).
 #ifndef NV_DISPONIVEL_H
 #define NV_DISPONIVEL_H
 #include <SDL2/SDL.h>
 #include "catalogo.h"
 
-#define DISP_ESPERA_MS 350u
+#define DISP_ESPERA_MS 300u
 
 enum { DISP_NADA = 0, DISP_BUSCANDO, DISP_TEM, DISP_SEM, DISP_SO_CAM };
 
@@ -34,26 +34,32 @@ typedef struct {
 // else S1E1 = "is the show out at all"). "" for cards that are not movie/series.
 void disp_id(const CatItem *ci, char *dst, size_t n);
 
-// Called every frame with the focused Home card. Once the focus has rested
-// DISP_ESPERA_MS on it, the card becomes the top candidate and this returns 1:
-// the Home then offers the neighbours too (disp_candidato).
-int  disp_foco(const CatItem *ci, Uint32 agora);
-
-// PRELOADING. The Home offers cards every frame with a priority (0 = the
-// focused card, then its right/left neighbours, then the visible Continue
-// watching cards); disp_passo, once per frame, starts the best ones that have
-// no fresh answer, at most DISP_TRABALHOS at a time, and only while the focus
-// rests and no real source search runs. Answers are kept on disk
-// (disponivel.txt), so after a restart the badges are there at once.
+// PRELOADING THE WHOLE HOME (Roro, 2026-12-07: "seeing labels being loaded
+// in is a sign of bad design"). Every Home row is checked in the background,
+// nearest to the focus first, and a row shows its badges only once all of
+// its cards are answered, with one fade-in for the row (home.c).
+//
+// Each round: disp_quer_candidatos says whether to offer cards now (the focus
+// `sig` rested DISP_ESPERA_MS, a lookup slot is free, at most every 250 ms, no
+// real source search running); if so the Home calls disp_candidato for its
+// cards with a priority (lower = sooner) and then disp_passo, which starts the
+// best ones without a fresh answer, DISP_TRABALHOS at a time. Answers are kept
+// on disk (disponivel.txt), so after a restart the rows are ready at once.
+int  disp_quer_candidatos(Uint32 agora, int sig);
 void disp_candidato(const CatItem *ci, int prio);
-void disp_passo(Uint32 agora);
+void disp_passo(void);
+
+// 1 when this card has an answer (any, even "no addon answered"), or cannot
+// be checked at all (no id, not movie/series, setting off).
+int  disp_respondido(const CatItem *ci);
 
 // What is known about this card now (no network). Returns info.estado.
 int  disp_info(const CatItem *ci, DispInfo *out);
 
-// Draws the badges at the card's top-left corner. `foco` 0..1: the focused card
-// also shows DV/HDR and the service; the others only the resolution pill.
-void disp_desenhar(const CatItem *ci, float x, float y, float maxW, float foco, Uint32 agora);
+// Draws the badges at the card's top-left corner, at opacity `alfa` (the
+// row's fade-in). Resolution and service on every card; `foco` 0..1 adds
+// DV/HDR after them on the focused one.
+void disp_desenhar(const CatItem *ci, float x, float y, float maxW, float foco, float alfa);
 
 // A real source search is going to the network: drop the lookup in progress.
 void disp_ceder(void);
