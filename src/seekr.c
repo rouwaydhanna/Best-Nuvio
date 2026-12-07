@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <time.h>
 #include <math.h>
@@ -87,9 +88,20 @@ int seekr_chave_pessoal_configurada(void) {
   atualizarChaveCache();
   return chavePessoalCache;
 }
-int seekr_definir_chave(const char *chave) {
+int seekr_definir_chave(const char *entrada) {
+  // Typed on a TV keyboard: drop spaces and line breaks, lowercase the hex,
+  // and accept the 64 characters without the sk_live_ in front.
+  char chave[96]; size_t n = 0;
+  for (const char *p = entrada ? entrada : ""; *p && n + 1 < sizeof chave; p++)
+    if (!isspace((unsigned char)*p)) chave[n++] = *p;
+  chave[n] = 0;
+  if (n == 64) { memmove(chave + 8, chave, 65); memcpy(chave, "sk_live_", 8); n = 72; }
+  if (n == 72 && !strncasecmp(chave, "sk_live_", 8)) {
+    memcpy(chave, "sk_live_", 8);
+    for (size_t i = 8; i < n; i++) chave[i] = (char)tolower((unsigned char)chave[i]);
+  }
   char nome[64]; nomeDado(nome, sizeof nome, "key");
-  if (!nome[0] || !chave || (*chave && !chaveValida(chave))) return 0;
+  if (!nome[0] || !entrada || (*chave && !chaveValida(chave))) return 0;
   int ok;
   if (!*chave) {
     char *anterior=dados_ler(nome);
@@ -99,6 +111,7 @@ int seekr_definir_chave(const char *chave) {
   if (ok) {
     pthread_mutex_lock(&trava); estadoUltimo=SEEKR_EST_NADA; pthread_mutex_unlock(&trava);
     chavePessoalCache=!!*chave;
+    memset(chave,0,sizeof chave);
     chaveConfiguradaCache=chavePessoalCache;
     snprintf(chaveContaCache,sizeof chaveContaCache,"%s",contaArquivo);
   }
