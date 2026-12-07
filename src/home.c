@@ -980,6 +980,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   }
   // 3b. IMDb rating of THIS episode (Continue watching / up next), right of the
   // show's: "[IMDb] 9.0  [S6 E6] 8.7". Fetched lazily from IMDb (imdbep.h).
+  int temNotaEp = 0;
   if (ci->temporada > 0 && ci->episodio > 0 && badge_imdb_visivel()) {
     int ne = imdbep_nota(ci->imdb, ci->temporada, ci->episodio);
     if (ne > 0) {
@@ -991,6 +992,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
         cx -= bw;
         badge_imdb_ep(cx, cy + (ch - BADGE_H) * 0.5f, et, ne, 0, a);
         cx -= gap;
+        temNotaEp = 1;
       }
     }
   }
@@ -998,7 +1000,9 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
   // Sem ID nao ha como atribuir a nota ao IMDb; em itens `tmdb:` a nota pode
   // ser do TMDB e o rotulo amarelo seria enganoso. O restante da faixa segue
   // independente e continua aparecendo quando existe.
-  int notaShow = !badge_imdb_visivel() ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  // Episode card: the episode's rating alone (Roro, 2026-12-06).
+  int notaShow = (!badge_imdb_visivel() || temNotaEp) ? 0
+               : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
   if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
@@ -3985,7 +3989,16 @@ void home_desenhar(Uint32 agora) {
             temItemFoco = 1;
             // Ask the addons whether this card can be played, once the focus
             // rests on it (disponivel.h).
-            if (cItem) disp_foco(cItem, agora);
+            // Once it rests, its neighbours are preloaded too (nearest first),
+            // so moving along the row finds the answers already there.
+            if (cItem && disp_foco(cItem, agora)) {
+              static const int passos[] = { 1, 2, -1, 3, 4 };
+              for (int k = 0; k < 5; k++) {
+                int cc = c + passos[k];
+                if (cc < 0 || cc >= fileiras[r].n) continue;
+                disp_candidato(cat_item_exato(fileiraItemIndice(&fileiras[r], cc)), k + 1);
+              }
+            }
           }
           // Pede pela largura REAL do card: e esta fileira que multiplica.
           // Com o teto unico de 640 cada poster custava 2,4 MB e o cache
@@ -4301,12 +4314,21 @@ void home_desenhar(Uint32 agora) {
           // AVAILABILITY: best resolution through the addons, or "No sources",
           // top-left over the art (disponivel.h). Last, so the open card's
           // veil and the depth sheen don't dim it.
-          if (cItem) disp_desenhar(cItem, px, py, w, f, agora);
+          if (cItem) {
+            disp_desenhar(cItem, px, py, w, f, agora);
+            // Continue watching is what gets played: its visible cards are
+            // checked as soon as the Home rests, before anyone moves there.
+            if (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO)
+              disp_candidato(cItem, 10 + c);
+          }
         }
       }
     }
     y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
   }
+
+  // Start the availability lookups the cards above asked for (disponivel.h).
+  disp_passo(agora);
 
   // DEPOIS DA ULTIMA FILEIRA: o aviso de que ha mais catalogo do que caberia.
   //

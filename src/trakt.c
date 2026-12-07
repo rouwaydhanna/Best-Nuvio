@@ -1,4 +1,5 @@
 #include "trakt.h"
+#include "trakt_mapa.h"
 #include "vistoep.h"
 #include "ajustes.h"
 #include "artemetahub.h"
@@ -674,6 +675,16 @@ int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
   id[i] = 0;
   if (!id[0]) return 0;
   memset(feita, 0, sizeof feita);
+  // Episode screens use the addon's numbering; Trakt's may differ (anime).
+  VistoPar mapeados[256];
+  for (i = 0; i < qtd; i++) {
+    mapeados[i] = pares[i];
+    int ms, me;
+    if (trakt_mapa_para_trakt(id, pares[i].temporada, pares[i].episodio, &ms, &me)) {
+      mapeados[i].temporada = ms; mapeados[i].episodio = me;
+    }
+  }
+  pares = mapeados;
 
   jsw_iniciar(&w);
   jsw_obj_ini(&w);
@@ -1505,6 +1516,8 @@ static void *enviarMarca(void *u) {
   snprintf(id, sizeof id, "%s", marcaId);
   dp = strchr(id, ':');
   if (dp) { sscanf(dp + 1, "%d:%d", &t, &e); *(char *)dp = 0; }
+  // The player speaks the addon's numbering; Trakt wants its own (anime).
+  { int ms, me; if (t > 0 && e > 0 && trakt_mapa_para_trakt(id, t, e, &ms, &me)) { t = ms; e = me; } }
   pct = 100.0 * marcaPos / marcaDur;
   if (pct < 0.0) pct = 0.0;
   if (pct > 100.0) pct = 100.0;
