@@ -591,8 +591,11 @@ static void legendaAutomatica(Uint32 agora) {
   // that language; a subtitle named after this exact release is timed for it,
   // so it goes first.
   if (r >= nEmb) {
-    const char *g = ling_grupo_codigo(add[r - nEmb]);
+    // Copy: ling_grupo_codigo may return a rotating buffer that the calls in
+    // the loop overwrite (that made every language "match").
+    char g[16];
     int melhor = r, ev = evidenciaLegenda(r - nEmb);
+    snprintf(g, sizeof g, "%s", ling_grupo_codigo(add[r - nEmb]));
     for (i = 0; i < nAdd; i++) {
       int e;
       if (!add[i] || strcasecmp(ling_grupo_codigo(add[i]), g)) continue;
@@ -875,7 +878,8 @@ static int iniciarAutosync(int manual) {
   if (!nRefs) return 0;
   copiarAlvo(&alvos[nAlvos++], legExterna, NULL);
   if (legEscolhaAuto && !manual) {
-    const char *g = ling_grupo_codigo(la->idioma);
+    char g[16];   // copied: see legendaAutomatica
+    snprintf(g, sizeof g, "%s", ling_grupo_codigo(la->idioma));
     // Release matches of the language first, then the addon's own order.
     for (int passada = 0; passada < 2; passada++)
       for (int j = 0; j < addons_n_legendas() && j < LEG_MAX && nAlvos < 6; j++) {
@@ -944,12 +948,14 @@ static void autoSincronizar(void) {
 }
 
 // --- QUICK TIMING CARD -------------------------------------------------------
-// CH + / CH − (PAGE UP / DOWN on a keyboard) shift the subtitle on screen by
-// 0.1 s at any moment of playback and show this card; it also opens from the
-// timing button of Audio and subtitles. On the card: LEFT/RIGHT 0.1 s, UP/DOWN
-// 0.5 s, OK or BACK closes. The card sits at the top so the line being fixed
+// CH + / CH − (PAGE UP / DOWN on a keyboard) open this card at any moment of
+// playback without changing anything; while it is open they shift the
+// subtitle by 0.1 s. It also opens from the timing button of Audio and
+// subtitles. On the card: UP/DOWN pick the row, LEFT/RIGHT 0.1 s or the
+// previous/next subtitle, OK or BACK closes. It stays open until closed, so
+// several delays or subtitles can be tried in a row. The card sits at the top so the line being fixed
 // stays visible at the bottom.
-#define FX_TEMPO_MS 3500u
+#define FX_TEMPO_MS 15000u
 int faixas_tempo_aberto(void) { return tempoAberto || tempoAnim > .01f; }
 
 static void mudarAtraso(int ms) {
@@ -1020,9 +1026,9 @@ int faixas_tempo_evento(const SDL_Event *ev) {
     player_toast(i18n("Ligue uma legenda para ajustar a sincronia."), 3000);
     return 1;
   }
-  mudarAtraso(ch * 100);
+  // The first press only opens the card; presses while it is open shift.
   tempoLinha = 0;
-  abrirTempo(1);
+  abrirTempo(0);
   return 1;
 }
 
