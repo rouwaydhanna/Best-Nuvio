@@ -19,6 +19,9 @@
 // state. Call on logout, together with addons_esquecer/fil_esquecer: the cache
 // belongs to the account that left and must not leak into the next one.
 void desc_esquecer(void);
+// Release date ("YYYY-MM-DD") of the title whose /meta was read last, from
+// Cinemeta's `released`; empty when `imdb` is another title or has none.
+void desc_lancamento(const char *imdb, char *dst, size_t tam);
 
 // SINGLE MANIFEST CACHE (body of manifest.json), by url + addon list version
 // (addons_versao()). There used to be TWO paths downloading the same

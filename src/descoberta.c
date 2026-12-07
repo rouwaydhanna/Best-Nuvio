@@ -40,6 +40,20 @@
 // (metaDetailsScreen.js:1387); o formato numerico que estava aqui antes era
 // invencao do port. Entrada que nao casa o padrao ISO sai como veio, e nao
 // vazia: melhor mostrar a data crua que engolir o dado.
+static pthread_mutex_t lancTrava = PTHREAD_MUTEX_INITIALIZER;
+static char lancImdb[64], lancData[16];
+void desc_lancamento(const char *imdb, char *dst, size_t tam) {
+  char base[64];
+  if (!dst || !tam) return;
+  dst[0] = 0;
+  if (!imdb || !imdb[0]) return;
+  snprintf(base, sizeof base, "%s", imdb);
+  { char *dp = strchr(base, ':'); if (dp) *dp = 0; }
+  pthread_mutex_lock(&lancTrava);
+  if (!strcmp(base, lancImdb)) snprintf(dst, tam, "%s", lancData);
+  pthread_mutex_unlock(&lancTrava);
+}
+
 void desc_data_extenso(const char *iso, char *dst, size_t tam) {
   static const char *MES[12] = {
     "janeiro", "fevereiro", "mar\xc3\xa7o", "abril", "maio", "junho",
@@ -4260,6 +4274,20 @@ static void *buscarEps(void *u) {
         edit.nota = n10;
       } }
     js_texto(corpo, NULL, "country", edit.pais, sizeof edit.pais);
+    // RELEASE DATE for the title page's "Full release date" (Roro, 07/12).
+    // The hero only had TMDB's date, which exists when the TMDB enrichment
+    // and its Details toggle are on; Cinemeta's /meta always has `released`.
+    // Root of the meta object: the episodes in videos[] have their own.
+    { const char *m = strstr(corpo, "\"meta\"");
+      const char *obj = m ? strchr(m, '{') : NULL;
+      const char *fimO = obj ? js_fim(obj) : NULL;
+      char rel[40] = "";
+      if (obj && fimO) js_texto_raiz_em(obj, fimO, "released", rel, sizeof rel);
+      pthread_mutex_lock(&lancTrava);
+      snprintf(lancImdb, sizeof lancImdb, "%.23s", edit.imdb);
+      { char *dp = strchr(lancImdb, ':'); if (dp) *dp = 0; }
+      snprintf(lancData, sizeof lancData, "%.10s", rel);
+      pthread_mutex_unlock(&lancTrava); }
     // Temporadas presentes, sem repetir e em ordem.
     { const char *v = js_array(corpo, NULL, "videos");
       edit.nTemporadas = 0;

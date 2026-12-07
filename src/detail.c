@@ -3129,7 +3129,13 @@ static void heroWeb(float a, float desloc) {
   // episode cards, so the hero kept the bare year (Roro, 06/12). Compact and
   // day-first: "14 Jul 2025". TMDB's date arrives a moment after the page
   // opens; until then, and when it is missing, the year stays.
-  if (ajustes_data_completa()) dataCompacta(extras_ficha_lancamento(), ano, sizeof ano);
+  if (ajustes_data_completa()) {
+    // TMDB's date when the Details sheet has it, otherwise Cinemeta's.
+    char rel[16] = "";
+    const char *iso = extras_ficha_lancamento();
+    if ((!iso || strlen(iso) < 10) && ci) { desc_lancamento(ci->imdb, rel, sizeof rel); iso = rel; }
+    dataCompacta(iso, ano, sizeof ano);
+  }
 
   // Em serie o web escreve "Roteirista:"/"Criador:"; em filme, "Diretor:".
   char sup[192] = "";
