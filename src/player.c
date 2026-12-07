@@ -2039,6 +2039,21 @@ void player_evento(const SDL_Event *e) {
     }
   }
 
+  // QUICK INFO (Roro's pick, 2026-12-07): UP with the controls hidden, the
+  // remote's GREEN key or `i` pauses and raises the pause screen at once:
+  // title, episode, ratings, synopsis and cast, without leaving the player. OK
+  // resumes; any other key gives the controls back. UP over a skip-intro
+  // segment keeps going to the Skip button.
+  { int sc = e->key.keysym.scancode;
+    if (!ehCanal() && !erroFonte && !player_carregando() && !ofertaProximo() && !posplay_visivel() &&
+        ((k == SDLK_UP && !visivel && !trechoPulavel(NULL)) ||
+         sc == NV_SCANCODE_GREEN || k == SDLK_i)) {
+      if (tocando) alternarTocando();
+      visivel = 0; soBarra = 0;
+      pausao_ja();
+      return;
+    } }
+
   if (!visivel) {
     // Tudo que acorda daqui acorda INTEIRO; so a busca abaixo volta a pedir
     // so a barra. Sem isto um soBarra de uma busca antiga, ja apagada, ficava

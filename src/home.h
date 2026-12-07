@@ -43,7 +43,8 @@ int  home_n_artes(void);                   // collection of backdrops, used by t
 // startup, and not just that it existed at the time of opening.
 int  home_tem_fileiras(void);
 const char *home_arte(int i);
-const char *home_arte_hero(void);   // last landscape art the hero drew, "" if none
+const char *home_arte_hero(void);
+int home_hero_retomada(void);  // spotlight's resume title index, -1 = none   // last landscape art the hero drew, "" if none
 const char *home_backdrop(int i);   // art of catalog title i
 void home_evento(const SDL_Event *e);
 void home_atualizar(float dt, Uint32 agora);

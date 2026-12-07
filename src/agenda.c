@@ -50,6 +50,10 @@ typedef struct {
   // that came from progress or from a reminder and that, without this, was left
   // with an empty support line. Last field of the TSV line, per the gravarCache rule.
   char genero[48];
+  // Season/episode of the LAST aired episode (dataUlt), for the Home's "New
+  // episode" tag: with only the date, "did you watch it?" has no answer.
+  // Appended after genero in the TSV line; older lines read 0 (unknown).
+  int  ultT, ultE;
 } AgReg;
 
 static AgReg cache[AG_CACHE_MAX];
@@ -372,13 +376,14 @@ static void gravarCache(void) {
     limpo(ge, sizeof ge, cache[i].genero);
     usado += (size_t)snprintf(txt + usado, cap - usado,
                               "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%lld"
-                              "\t%s\t%s\t%s\t%d\t%d\t%s\n",
+                              "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d\n",
                               cache[i].imdb, t, po, cache[i].situacao,
                               cache[i].temporada, cache[i].episodio, ne,
                               cache[i].dataProx, cache[i].dataUlt,
                               cache[i].visto,
                               si, cache[i].tipoEp, re,
-                              cache[i].duracao, cache[i].temporadas, ge);
+                              cache[i].duracao, cache[i].temporadas, ge,
+                              cache[i].ultT, cache[i].ultE);
     if (usado + AG_LINHA_BYTES >= cap) break;
   }
   dados_gravar_leve(arquivo("agenda"), txt);
@@ -413,6 +418,8 @@ static void lerCache(void) {
     q = campo(q, n, sizeof n); r.duracao = atoi(n);
     q = campo(q, n, sizeof n); r.temporadas = atoi(n);
     q = campo(q, r.genero, sizeof r.genero);
+    q = campo(q, n, sizeof n); r.ultT = atoi(n);
+    q = campo(q, n, sizeof n); r.ultE = atoi(n);
     (void)q;
     if (r.imdb[0]) cache[nCache++] = r;
     while (*p && *p != '\n') p++;
@@ -944,6 +951,13 @@ static int precisaBuscar(const char *imdb) {
   pthread_mutex_lock(&trava);
   r = acharTrancado(imdb);
   precisa = !r || (long long)time(NULL) - r->visto > AG_VALIDADE_S;
+  // Records cached before the last episode's NUMBER was kept (ultT == 0): one
+  // early refresh when that episode is recent, so the Home's "New episode" tag
+  // doesn't wait out the 12 h validity.
+  if (r && !precisa && !r->ultT && r->dataUlt[0]) {
+    int d = agenda_dias(r->dataUlt);
+    if (d != AG_SEM_DATA && d <= 0 && d >= -14) precisa = 1;
+  }
   pthread_mutex_unlock(&trava);
   return precisa;
 }
@@ -973,6 +987,7 @@ typedef struct {
   char nomeEp[120], dataProx[16], dataUlt[16];
   char sinopse[400], tipoEp[24], rede[64], genero[48];
   int  duracao, temporadas;
+  int  ultT, ultE;
   int  prox, ult;
   const char *fonte;       // quem decidiu o proximo; NULL = ninguem
 } AgBusca;
@@ -1024,6 +1039,8 @@ static int tmdbLer(AgBusca *b, const char *corpo) {
     if (o && (!nulo || nulo > o)) {
       const char *of = js_fim(o);
       js_texto(o, of, "air_date", b->dataUlt, sizeof b->dataUlt);
+      b->ultT = (int)js_num(o, of, "season_number", 0.0);
+      b->ultE = (int)js_num(o, of, "episode_number", 0.0);
       // SYNOPSIS OF THE LAST only when there is no next one: the ended series and the
       // one that waited for an announcement are the two rows on the screen that
       // would be left with only the name, and what can be said of them truthfully
@@ -1192,6 +1209,7 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
     if (r >= 0) b->ult = 1;
     if (r == 1 && ehIso(data)) {
       snprintf(b->dataUlt, sizeof b->dataUlt, "%s", data);
+      b->ultT = t; b->ultE = e;
       // Same rule as TMDB: the synopsis of the LAST only when there is no next one.
       if (!b->dataProx[0]) copiaSeVazio(b->sinopse, sizeof b->sinopse, sin);
       if (!b->dataProx[0]) copiaSeVazio(b->tipoEp, sizeof b->tipoEp, tipo);
@@ -1223,6 +1241,7 @@ static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
   int achouAlgo = 0;
   int pT = 0, pE = 0, maxT = 0;
   char pData[12] = "", pNome[120] = "", pSin[400] = "", uData[12] = "";
+  int uT = 0, uE = 0;
   if (!m || !(m = strchr(m, '{'))) return 0;
   fim = js_fim(m);
   s[0] = 0;
@@ -1270,8 +1289,10 @@ static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
           js_texto_raiz_em(v, vf, "name", pNome, sizeof pNome);
           js_texto_raiz_em(v, vf, "overview", pSin, sizeof pSin);
         }
-      } else if (strcmp(dia, uData) > 0) {
+      } else if (strcmp(dia, uData) > 0 ||
+                 (!strcmp(dia, uData) && (t > uT || (t == uT && e > uE)))) {
         snprintf(uData, sizeof uData, "%s", dia);
+        uT = t; uE = e;
       }
     }
     v = js_prox(vf);
@@ -1292,7 +1313,10 @@ static int cinemetaLer(AgBusca *b, const char *corpo, const char *hoje) {
     }
     if (!b->ult) {
       b->ult = 1;
-      if (uData[0]) snprintf(b->dataUlt, sizeof b->dataUlt, "%s", uData);
+      if (uData[0]) {
+        snprintf(b->dataUlt, sizeof b->dataUlt, "%s", uData);
+        b->ultT = uT; b->ultE = uE;
+      }
     }
     achouAlgo = 1;
   }
@@ -1321,6 +1345,9 @@ static int gravarBusca(const char *imdb, const char *titulo, const AgBusca *b) {
                    b->nomeEp, b->dataProx, b->dataUlt);
   agenda_registrar_extra(imdb, b->sinopse, b->tipoEp, b->rede, b->genero,
                          b->duracao, b->temporadas);
+  // -1 = "asked, the source had no number": stops precisaBuscar re-asking.
+  if (b->dataUlt[0])
+    agenda_registrar_ult(imdb, b->ultT > 0 ? b->ultT : -1, b->ultE > 0 ? b->ultE : -1);
   return 1;
 }
 
@@ -1439,4 +1466,47 @@ int agenda_atualizando(void) {
   v = fioVivo;
   pthread_mutex_unlock(&trava);
   return v;
+}
+
+// ---------------------------------------------------------------------------
+// LAST AIRED EPISODE NUMBER and the "New episode" question (agenda.h)
+// ---------------------------------------------------------------------------
+void agenda_registrar_ult(const char *imdb, int temporada, int episodio) {
+  char id[24];
+  AgReg *r;
+  if (!temporada || !episodio) return;
+  serieDe(id, sizeof id, imdb);
+  if (!id[0]) return;
+  pthread_mutex_lock(&trava);
+  r = acharTrancado(id);
+  if (r && (r->ultT != temporada || r->ultE != episodio)) {
+    r->ultT = temporada; r->ultE = episodio; cacheSujo = 1;
+    gravarCache();
+  }
+  pthread_mutex_unlock(&trava);
+}
+
+int agenda_ep_recente(const char *imdb, int dias, int *temporada, int *episodio) {
+  char id[24];
+  AgReg *r;
+  int ok = 0;
+  serieDe(id, sizeof id, imdb);
+  if (!id[0]) return 0;
+  pthread_mutex_lock(&trava);
+  r = acharTrancado(id);
+  if (r) {
+    // The NEXT episode's day has come (the record is from before it aired), or
+    // the LAST one aired within the window. Same two cases as agenda_estreias.
+    int d = r->dataProx[0] ? agenda_dias(r->dataProx) : AG_SEM_DATA;
+    if (d != AG_SEM_DATA && d <= 0 && d >= -dias && r->temporada > 0 && r->episodio > 0) {
+      *temporada = r->temporada; *episodio = r->episodio; ok = 1;
+    } else if (r->dataUlt[0] && r->ultT > 0 && r->ultE > 0) {
+      d = agenda_dias(r->dataUlt);
+      if (d != AG_SEM_DATA && d <= 0 && d >= -dias) {
+        *temporada = r->ultT; *episodio = r->ultE; ok = 1;
+      }
+    }
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
 }

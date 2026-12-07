@@ -30,6 +30,15 @@ static int playerCarregando;
 int addons_ocupado(void)       { return buscaOcupada; }
 int player_carregando(void)    { return playerCarregando; }
 int addons_n(void)             { return 3; }
+static int pluginsLigados;
+int plugins_ativos(void)       { return pluginsLigados; }
+int plugins_consultar(const char *imdb, const char *tipo, Stream **saida) {
+  Stream *l = calloc(1, sizeof(Stream));
+  (void)tipo;
+  snprintf(l->url, sizeof l->url, "https://plugin/%s", imdb);
+  *saida = l;
+  return 1;
+}
 
 // The "network": three addons, each waiting for the test to let go (`solto[k]`)
 // or for cancellation. Records what it saw for the test to check.
@@ -62,7 +71,9 @@ int addons_consultar(const char *id, const char *tipo, const char *base, int fio
   (void)base;
   Stream *l;
   (void)fios;
-  assert(!strcmp(tipo, "tv"));   // the prefetch asks for the same type as tocarCanal
+  // the guide's prefetch asks for the same type as tocarCanal; the spotlight's
+  // for the title's (fontecache_engatilhar_vod)
+  assert(!strcmp(tipo, "tv") || !strcmp(tipo, "series") || !strcmp(tipo, "movie"));
   *saida = NULL;
   pthread_mutex_lock(&redeTrava);
   consultas++;
@@ -331,6 +342,37 @@ int main(void) {
   assert(!fioVivo() && fontecache_n() == 0);
   assert(fontecache_pegar("canal:p", "tv", &l, &n) == FC_NADA);
   puts("ok  encerrar com prefetch no ar cede, junta o fio e esvazia");
+
+  // 14. THE SPOTLIGHT'S RESUME (VOD): waits for the rest, asks addons AND
+  //     plugins, serves the list once, keeps it past the channel validity and
+  //     drops it past its own; a fresh list is not fetched again.
+  soltarTudo();
+  pluginsLigados = 1;
+  { int antes = nConsultas();
+    fontecache_engatilhar_vod("tt0000009:2:3", "series");
+    fontecache_avancar();                          // before the rest: nothing
+    usleep(20000);
+    assert(nConsultas() == antes);
+    relogio += FONTECACHE_ESPERA_MS; fontecache_avancar();
+    esperarFio();
+    assert(nConsultas() == antes + 1 && !strcmp(ultimoId, "tt0000009:2:3"));
+    relogio += FONTECACHE_VALIDADE_MS + 1000;     // past a channel's life, inside VOD's
+    fontecache_engatilhar_vod("tt0000009:2:3", "series");
+    relogio += FONTECACHE_ESPERA_MS; fontecache_avancar();
+    usleep(20000);
+    assert(nConsultas() == antes + 1);             // still fresh: not asked again
+    assert(fontecache_pegar("tt0000009:2:3", "series", &l, &n) == FC_ACERTO);
+    assert(n == fontesPorConsulta + 1 && !strncmp(l[n - 1].url, "https://plugin/", 15));
+    free(l);
+    assert(fontecache_pegar("tt0000009:2:3", "series", &l, &n) == FC_NADA);   // consumed
+    fontecache_engatilhar_vod("tt0000008", "movie");
+    relogio += FONTECACHE_ESPERA_MS; fontecache_avancar();
+    esperarFio();
+    relogio += FONTECACHE_VALIDADE_VOD_MS + 1000;
+    assert(fontecache_pegar("tt0000008", "movie", &l, &n) == FC_NADA); }   // expired
+  pluginsLigados = 0;
+  fontecache_encerrar();
+  puts("ok  retomada do destaque: espera, pede addons e plugins, serve uma vez, expira");
 
   puts("fontecache: tudo ok");
   return 0;

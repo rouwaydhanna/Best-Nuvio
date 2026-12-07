@@ -150,4 +150,17 @@ int  fontecache_n(void);
 // moment; half the threads is half the concurrency it imposes.
 #define FONTECACHE_FIOS 2
 
+// --- the Home spotlight's Resume (Roro's pick, 2026-12-07) -------------------
+//
+// While the spotlight is focused on a title to resume, its episode's sources
+// are asked in the background (same rest, same yield to a real search), so
+// pressing Resume finds them here and plays without waiting on the addons.
+// Validity is shorter than a debrid link's life (minutes, see NV_LINK_VALIDO_MS
+// in app.c); a list older than the refresh age is fetched again when the
+// spotlight asks again. One slot: only the title on screen matters.
+void fontecache_engatilhar_vod(const char *id, const char *tipo);
+#define FONTECACHE_VALIDADE_VOD_MS  150000
+#define FONTECACHE_REFRESCO_VOD_MS  90000
+#define FONTECACHE_FIOS_VOD 3
+
 #endif

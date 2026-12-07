@@ -38,6 +38,7 @@
 #include "gifcolecao.h"
 #include "badges.h"
 #include "disponivel.h"
+#include "novoep.h"
 #include "imdbep.h"
 #include "extras.h"
 #include "diretor.h"
@@ -4333,6 +4334,11 @@ void home_desenhar(Uint32 agora) {
           // top-left over the art (disponivel.h). Last, so the open card's
           // veil and the depth sheen don't dim it.
           if (cItem) disp_desenhar(cItem, px, py, w, f, dispAlfa);
+          // NEW EPISODE of a followed series (novoep.h), bottom centre. The
+          // resume rows already say which episode is next; the open card
+          // hands the bottom over to its logo and facts.
+          if (cItem && tipo != FILEIRA_CONTINUE && tipo != FILEIRA_RETORNO && !editorial(tipo))
+            novoep_desenhar(cItem, px, py, w, h, 1.0f - abre);
         }
       }
     }
@@ -4456,6 +4462,19 @@ const char *home_arte(int i) { return (nBd && i >= 0 && i < nBd) ? bd[i] : NULL;
 // que o quadro demore.
 int home_pediu_abrir(void) { int v = pedidoAbrir; pedidoAbrir = 0; return v; }
 int home_pediu_tocar(void) { int v = pedidoTocar; pedidoTocar = 0; return v; }
+
+// The spotlight title to resume, when the focus is on the spotlight: same test
+// as its "Resume" button (contHero / seguirHero in the hero drawing). -1 = none.
+int home_hero_retomada(void) {
+  const CatItem *ci;
+  if (!focoHero || !ajustes_hero_ligado()) return -1;
+  ci = cat_item_exato(heroAtual);
+  if (!ci) return -1;
+  if ((ci->progresso > 0 && ci->restanteMin > 0) || (ci->posicaoSeg > 0 && ci->restanteMin <= 0) ||
+      (ci->progresso == 0 && (trakt_e_a_seguir(ci->imdb) || simkl_e_a_seguir(ci->imdb))))
+    return heroAtual;
+  return -1;
+}
 
 // Consome o pedido de abrir o menu lateral: quem le, zera.
 int home_pediu_menu(void) { int v = pedidoMenu; pedidoMenu = 0; return v; }

@@ -85,6 +85,7 @@
 // standard SDL_scancode.h, which is why it comes as a number.
 #define NV_SCANCODE_BACK 482
 #define NV_SCANCODE_BLUE 489 // SDL_webOS.h: SDL_WEBOS_SCANCODE_BLUE
+#define NV_SCANCODE_GREEN 487 // assumed: RED 486 .. BLUE 489 are contiguous (see guia.c)
 // CH+/CH- on the LG remote. They existed in the sysroot's SDL_webOS.h and had no
 // consumer — now they change channel in the player when a channel is on air.
 #define NV_SCANCODE_CH_UP   480 // SDL_WEBOS_SCANCODE_CH_UP

@@ -39,6 +39,7 @@
 #include "trailerfonte.h"
 #include "player.h"
 #include "agenda.h"
+#include <stdlib.h>
 #include "agendaui.h"
 #include "vistoep.h"
 #include "pessoa.h"
@@ -192,6 +193,8 @@ static float animFoco[N_SECOES][N_ITENS];
 // scale that grows with `f`. btnEscalaF hands that scale to the drawing
 // functions (-1 = use their own focused/rest flag).
 #define DET_NBTN_ANIM 16
+// Shuffle pick (see temSorteio); 0 = none.
+static int sorteioT, sorteioE;
 static float focoBtnA[DET_NBTN_ANIM];
 static float btnEscalaF = -1.0f;
 static float scrollSec[N_SECOES];    // HORIZONTAL scroll of each row
@@ -969,6 +972,7 @@ static void txt_peso(TxtLinha l, float x, float y, float a, float grossura) {
 }
 
 void detail_abrir(const HomeItem *it) {
+  sorteioT = sorteioE = 0;
   pediuMenu = 0;
   marco("detail_abrir");
   // THE PREVIOUS TITLE MAY HAVE LEFT A THREAD IN FLIGHT. Switching title from
@@ -1215,6 +1219,13 @@ static int episodioDosComentarios(int *temp, int *epis) {
 
 int detail_ep_foco(int *temp, int *epis) {
   if (!aberto) return 0;
+  // The shuffle pick holds for the play request it armed: several app.c
+  // paths ask in the same flow (source id, subtitles, player). The next key on
+  // this page drops it (detail_evento).
+  if (sorteioT > 0 && sorteioE > 0) {
+    *temp = sorteioT; *epis = sorteioE;
+    return 1;
+  }
   return episodioAlvo(temp, epis, NULL);
 }
 
@@ -1599,9 +1610,59 @@ static int temTrailer(void) {
   if (!ajustes_botao_trailer() || !ci || strncmp(ci->imdb, "tt", 2)) return 0;
   return trailer_suportado();
 }
+// SHUFFLE (Roro's pick, 2026-12-07; NuvioTV 1.1 has a random episode picker):
+// the very last circular, series only. OK plays a random aired episode from the
+// start, for the sitcoms that get rewatched in no order. Specials (season 0)
+// and episodes that haven't aired yet (the agenda's next one and after) are left out.
+static int sorteioUltT, sorteioUltE;  // last pick, so two presses differ
+static int epSorteavel(const CatEp *ep, int proxT, int proxE) {
+  if (!ep || ep->temporada <= 0 || ep->episodio <= 0) return 0;
+  if (proxT > 0 && (ep->temporada > proxT ||
+                    (ep->temporada == proxT && ep->episodio >= proxE))) return 0;
+  return 1;
+}
+static void proximoNaoExibido(int *t, int *e) {
+  const CatItem *ci = cat_item(idx);
+  const AgItem *r = ci ? agenda_registro(ci->imdb) : NULL;
+  *t = *e = 0;
+  if (r && r->dataProx[0] && r->temporada > 0 && agenda_dias(r->dataProx) > 0) {
+    *t = r->temporada; *e = r->episodio;
+  }
+}
+static int nSorteaveis(void) {
+  int i, n = 0, pt, pe;
+  proximoNaoExibido(&pt, &pe);
+  for (i = 0; i < cat_n_episodios(idx); i++)
+    if (epSorteavel(cat_episodio(idx, i), pt, pe)) n++;
+  return n;
+}
+static int temSorteio(void) {
+  return ehSerie() && nSorteaveis() >= 2;
+}
+static int sortear(void) {
+  int i, n, k, pt, pe, tent;
+  n = nSorteaveis();
+  if (n < 2) return 0;
+  proximoNaoExibido(&pt, &pe);
+  for (tent = 0; tent < 4; tent++) {
+    k = (int)((unsigned)rand() % (unsigned)n);
+    for (i = 0; i < cat_n_episodios(idx); i++) {
+      const CatEp *ep = cat_episodio(idx, i);
+      if (!epSorteavel(ep, pt, pe)) continue;
+      if (k-- == 0) {
+        sorteioT = ep->temporada; sorteioE = ep->episodio;
+        break;
+      }
+    }
+    if (sorteioT != sorteioUltT || sorteioE != sorteioUltE) break;
+  }
+  sorteioUltT = sorteioT; sorteioUltE = sorteioE;
+  return sorteioT > 0;
+}
 static int nBotoes(void) {
   return (ehSerie() ? 3 : 4) + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
-         + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0) + (temTrailer() ? 1 : 0);
+         + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0) + (temTrailer() ? 1 : 0)
+         + (temSorteio() ? 1 : 0);
 }
 
 // Which ACTION is at position `n` of the row. The actions have fixed numbers
@@ -1612,7 +1673,7 @@ static int nBotoes(void) {
 // secondary text button and the circulars slide one to the right.
 enum { ACAO_PRIMARIO = 0, ACAO_LISTA = 1, ACAO_ASSISTIDO = 2, ACAO_FONTES = 3,
        ACAO_INICIO = 4, ACAO_RECOMENDAR = 5, ACAO_LEMBRAR = 6, ACAO_ARTE = 7,
-       ACAO_TRAILER = 8 };
+       ACAO_TRAILER = 8, ACAO_SORTEIO = 9 };
 static int acaoEm(int n) {
   if (temInicio()) {
     if (n == 1) return ACAO_INICIO;
@@ -1631,6 +1692,9 @@ static int acaoEm(int n) {
   // would open "assistir do comeco" from a send circular.
   // "Trocar arte" comes AFTER recommend, and the count is the same: the last
   // position on the row, before the series jump.
+  if (temSorteio() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0)
+                          + (temTrailer() ? 1 : 0))
+    return ACAO_SORTEIO;
   if (temTrailer() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0))
     return ACAO_TRAILER;
   if (temArte() && n == (ehSerie() ? 3 : 4) + (temRecomendar() ? 1 : 0))
@@ -1642,6 +1706,7 @@ static int acaoEm(int n) {
 
 void detail_evento(const SDL_Event *e) {
   if (saindo) return;
+  if (e->type == SDL_KEYDOWN && sorteioT) sorteioT = sorteioE = 0;
   // FULL-SCREEN TRAILER eats the keyboard: OK pauses, Back closes. The
   // background autoplay does not go through here — it has no keyboard, the page
   // carries on with its own, and anything that takes the page off the top
@@ -1848,6 +1913,10 @@ void detail_evento(const SDL_Event *e) {
         pedAssistido = 1;
       } else if (acao == ACAO_TRAILER) {
         botaoTrailerPedido = SDL_GetTicks();
+      } else if (acao == ACAO_SORTEIO) {
+        // From the start, like "Watch from the beginning": a random rewatch
+        // shouldn't land in the middle of an old resume point.
+        if (sortear()) { trailer_fechar(); pedDoInicio = 1; }
       } else if (acao == ACAO_ARTE) {
         // The choice screen eats the keyboard until it closes (top of detail_evento).
         trailer_fechar();
@@ -2721,6 +2790,9 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
       gfx_icone(ig, progressoDe(idx) >= 90 ? "visto" : "naovisto", ic, ic, ic, a);
     } else if (icone == ACAO_TRAILER) {
       gfx_icone(ig, "trailer", ic, ic, ic, a);
+    } else if (icone == ACAO_SORTEIO) {
+      // Lucide "shuffle" (deploy/app/art/icones/lucide/shuffle.svg).
+      gfx_icone(ig, "aleatorio", ic, ic, ic, a);
     } else if (icone == ACAO_ARTE) {
       // FRAME WITH A MOUNTAIN: the universal "image" glyph. PNG from
       // deploy/app/art/icones like its neighbors; arte.svg describes the drawing.

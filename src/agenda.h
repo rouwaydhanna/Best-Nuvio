@@ -221,6 +221,14 @@ void agenda_marcar_avisado(const char *imdb);
 // agenda_montar first. Dedup is the caller's: the date goes in its id.
 int agenda_estreias(const AgItem **saida, const char **quando, int max, int dias);
 
+// Season/episode of the last aired episode, stored with the record (the three
+// sources all give it). Called by the background update; 0/0 is ignored.
+void agenda_registrar_ult(const char *imdb, int temporada, int episodio);
+// The episode of `imdb` that aired in the last `dias` days (today included),
+// or 0. Reads the cache only, so it is cheap and needs no agenda_montar. For
+// the Home's "New episode" tag (novoep.c).
+int agenda_ep_recente(const char *imdb, int dias, int *temporada, int *episodio);
+
 // --- update of the followed series -----------------------------------------
 // Starts a thread that fetches the followed series whose record is missing or
 // old (> 12 h). THIS IS A NEW NETWORK REQUEST, and it is the module's only one:

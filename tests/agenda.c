@@ -252,6 +252,13 @@ int main(void) {
                 "sinopse sobreviveu ao disco: [%s]", r2 ? r2->sinopse : "(nulo)");
         CONFERE(r2 && r2->duracao == 58 && r2->temporadas == 3,
                 "duracao e temporadas sobreviveram ao disco"); }
+      // NEW EPISODE (novoep.c): the last aired episode's NUMBER is kept and
+      // survives the disk; "today" is 09-16, S3E8 aired 09-12.
+      { int t = 0, e = 0;
+        CONFERE(agenda_ep_recente("tt10255564", 7, &t, &e), "S3E8 saiu ha 4 dias");
+        CONFERE(t == 3 && e == 8, "ultimo ao ar = S3E8, veio S%dE%d", t, e);
+        CONFERE(!agenda_ep_recente("tt10255564", 3, &t, &e), "fora da janela de 3 dias");
+        CONFERE(agenda_ep_recente("tt10255564:3:9", 7, &t, &e), "id composto tambem"); }
     }
     CONFERE(agenda_frase("tt10255564", frase, sizeof frase), "ha frase para a serie que volta");
     printf("frase (volta): %s\n", frase);

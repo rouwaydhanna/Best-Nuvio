@@ -36,11 +36,17 @@ static float  anim;            // 0..1, a entrada por mola
 static Uint32 desdeQuando;     // when the condition started to hold; 0 = it doesn't hold
 static int    idxItem = -1;
 static char   epLinha[220];
+// QUICK INFO (Roro's pick, 2026-12-07): asked for with a key, so it comes up at
+// once and even with the automatic pause screen switched off.
+static int    jaPedido, forcado;
+
+void pausao_ja(void) { jaPedido = 1; }
 
 void pausao_fechar(void) {
   visivel = 0;
   anim = 0.0f;
   desdeQuando = 0;
+  jaPedido = forcado = 0;
   idxItem = -1;
   epLinha[0] = 0;
 }
@@ -52,7 +58,12 @@ void pausao_atualizar(float dt, Uint32 agora, int podeSubir, int idx,
 
   // The setting is checked HERE and not on open: turning the option off with the panel
   // up must bring the panel down, and not only apply to the next movie.
-  if (!podeSubir || !ajustes_pausa_overlay()) {
+  if (podeSubir && jaPedido) { visivel = 1; forcado = 1; }
+  jaPedido = 0;
+  if (!podeSubir) forcado = 0;
+  if (forcado) {
+    // asked for: stays until a key or the condition drops
+  } else if (!podeSubir || !ajustes_pausa_overlay()) {
     // schedulePauseOverlay/syncPauseOverlayState (:7397): a condition that drops
     // brings the panel down and RESETS the clock. Rearming from where it stopped would make a
     // sequence of short pauses add up to five seconds and the panel come up by itself
@@ -94,6 +105,7 @@ int pausao_evento(const SDL_Event *e) {
 
   visivel = 0;
   desdeQuando = 0;
+  forcado = 0;
 
   // playerScreen.js:22212 — OK/Play with the panel up brings the panel down AND
   // resumes. It's the obvious gesture: someone looking at the sheet and pressing the center wants

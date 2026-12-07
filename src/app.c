@@ -93,6 +93,7 @@
 #include "descoberta.h"
 #include "seriealias.h"
 #include "proximo.h"
+#include "fontecache.h"
 #include "trakt.h"
 #include "visto.h"
 #include "faixas.h"
@@ -500,6 +501,26 @@ static void trocarTela(Tela nova) {
     case TELA_AJUSTES:    ajustes_iniciar();    break;
     case TELA_DIAGNOSTICO: diagnostico_iniciar(); break;
     default: break;
+  }
+}
+
+// The episode a Continue watching card / the spotlight's Resume plays: the
+// card's own, or the NEXT one when the card's has finished (prox_para_item).
+// Shared by the play request and the spotlight's source prefetch, so both
+// name the same id.
+static void episodioDaRetomada(int indice, int *t, int *e) {
+  const CatItem *cw = cat_item(indice);
+  ProxSugestao prox;
+  *t = *e = 0;
+  if (!cw || strcmp(cw->tipo, "series")) return;
+  *t = cw->temporada; *e = cw->episodio;
+  if (cw->imdbFonte[0] && *t == 1) {
+    int arco = seriealias_monster_temporada(cw->titulo);
+    if (arco > 0) *t = arco;
+  }
+  if (prox_para_item(cw, cat_episodio(indice, 0), cat_n_episodios(indice),
+                     (long long)time(NULL) * 1000LL, &prox)) {
+    *t = prox.temporada; *e = prox.episodio;
   }
 }
 
@@ -1570,6 +1591,33 @@ void app_atualizar(float dt, Uint32 agora) {
     }
   }
 
+  // INSTANT RESUME (Roro's pick, 2026-12-07). Focus resting on a spotlight
+  // title to resume: its sources are asked in the background (fontecache.h),
+  // so Resume finds them ready. Re-armed while it stays, so the list is
+  // refreshed before a debrid link could expire; four rounds per title at most.
+  { static char ultAlvo[64]; static Uint32 ultEm; static int rodadas;
+    int hi = (tela == TELA_HOME && homePronta && !player_aberto()) ? home_hero_retomada() : -1;
+    if (hi >= 0) {
+      const CatItem *ci = cat_item(hi);
+      char alvo[64] = "";
+      int t = 0, e = 0;
+      if (ci && !strcmp(ci->tipo, "series")) {
+        episodioDaRetomada(hi, &t, &e);
+        if (t > 0 && e > 0) snprintf(alvo, sizeof alvo, "%s:%d:%d", cat_id_fonte(ci), t, e);
+      } else if (ci && !strcmp(ci->tipo, "movie")) {
+        snprintf(alvo, sizeof alvo, "%s", cat_id_fonte(ci));
+      }
+      if (alvo[0] && !strncmp(alvo, "tt", 2)) {
+        if (strcmp(alvo, ultAlvo)) { snprintf(ultAlvo, sizeof ultAlvo, "%s", alvo); rodadas = 0; ultEm = 0; }
+        if (rodadas < 4 && (!ultEm || agora - ultEm >= FONTECACHE_REFRESCO_VOD_MS)) {
+          fontecache_engatilhar_vod(alvo, ci->tipo);
+          ultEm = agora ? agora : 1; rodadas++;
+        }
+        if (!addons_ocupado()) fontecache_avancar();
+      }
+    } else ultAlvo[0] = 0;
+  }
+
   // NEW-EPISODE CHECK FOR THE BELL. The Agenda screen was the only thing that
   // refreshed followed series, so the bell never learned about an episode
   // unless that screen was opened. Every 30 min on the home (first 20 s after
@@ -1800,21 +1848,8 @@ void app_atualizar(float dt, Uint32 agora) {
         // (continuar_desenhar troca T/E pelo prox_para_item quando o semeado
         // ja terminou), e episodioAlvo chegaria a outro numero — ou a nenhum,
         // porque a lista de episodios ainda nao chegou da rede.
-        const CatItem *cw = cat_item(it.indice);
         cwTocarT = cwTocarE = 0;
-        if (cw && !strcmp(cw->tipo, "series")) {
-          ProxSugestao prox;
-          cwTocarT = cw->temporada; cwTocarE = cw->episodio;
-          if (cw->imdbFonte[0] && cwTocarT == 1) {
-            int arco = seriealias_monster_temporada(cw->titulo);
-            if (arco > 0) cwTocarT = arco;
-          }
-          if (prox_para_item(cw, cat_episodio(it.indice, 0),
-                             cat_n_episodios(it.indice),
-                             (long long)time(NULL) * 1000LL, &prox)) {
-            cwTocarT = prox.temporada; cwTocarE = prox.episodio;
-          }
-        }
+        episodioDaRetomada(it.indice, &cwTocarT, &cwTocarE);
         abrirTitulo(&it);
         detail_pedir_reproduzir();
       }

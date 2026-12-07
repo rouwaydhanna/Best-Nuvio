@@ -575,6 +575,11 @@ int main(int argc, char **argv) {
   botao = 0; quadros(60);
   snprintf(nome, sizeof nome, "%s-12-hero-dourado-primario.png", saida);
   gravar(nome);
+  // --- 12b. SHUFFLE (2026-12-07): the last circular on a series, focused.
+  botao = nBotoes() - 1; quadros(120);
+  snprintf(nome, sizeof nome, "%s-12b-serie-aleatorio.png", saida);
+  gravar(nome);
+  botao = 0;
 
   // --- 16/17. TRAILERS IN ENGLISH with crimson highlight (theme 7): the ring
   //            follows the chosen color, not the factory white.

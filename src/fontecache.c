@@ -1,6 +1,7 @@
 #include "fontecache.h"
 #include "addons.h"
 #include "player.h"
+#include "plugins.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,10 @@
 // hit to happen. addons_consultar tries "channel" on its own when "tv" does not
 // answer, like the real search.
 #define FC_TIPO "tv"
+
+static int ehVod(const char *tipo) {
+  return tipo && (!strcmp(tipo, "movie") || !strcmp(tipo, "series"));
+}
 
 typedef struct {
   char    id[64];
@@ -50,10 +55,15 @@ static Uint32 pedidoEm;
 static pthread_t fio;
 static int    vivo, criado;
 static char   emCurso[64];
+static char   emCursoTipo[16] = FC_TIPO;
+// The Home spotlight's resume target (fontecache_engatilhar_vod): one slot,
+// served after the guide's neighbours.
+static char   pendVod[64], pendVodTipo[16];
 static int    cancelar;
 
 static int expirada(const Entrada *e, Uint32 agora) {
-  return (Uint32)(agora - e->quando) > FONTECACHE_VALIDADE_MS;
+  return (Uint32)(agora - e->quando) >
+         (ehVod(e->tipo) ? FONTECACHE_VALIDADE_VOD_MS : FONTECACHE_VALIDADE_MS);
 }
 
 // With the lock held.
@@ -132,7 +142,7 @@ int fontecache_pegar(const char *id, const char *tipo, Stream **lista, int *n) {
     if (n) *n = cache[i].n;
     soltar(&cache[i]);
     r = FC_ACERTO;
-  } else if (vivo && !cancelar && !strcmp(emCurso, id) && !strcmp(FC_TIPO, tipo)) {
+  } else if (vivo && !cancelar && !strcmp(emCurso, id) && !strcmp(emCursoTipo, tipo)) {
     r = FC_EM_CURSO;
   }
   pthread_mutex_unlock(&trava);
@@ -160,15 +170,28 @@ static int cancelado(void *u) {
 
 static void *prefetch(void *u) {
   Stream *lista = NULL;
-  char id[64], base[600];
+  char id[64], base[600], tipo[16];
   int n;
   (void)u;
   pthread_mutex_lock(&trava);
   snprintf(id, sizeof id, "%s", emCurso);
   snprintf(base, sizeof base, "%s", emCursoBase);
+  snprintf(tipo, sizeof tipo, "%s", emCursoTipo);
   pthread_mutex_unlock(&trava);
 
-  n = addons_consultar(id, FC_TIPO, base, FONTECACHE_FIOS, cancelado, NULL, &lista);
+  n = addons_consultar(id, tipo, base, ehVod(tipo) ? FONTECACHE_FIOS_VOD : FONTECACHE_FIOS,
+                       cancelado, NULL, &lista);
+  // A movie/episode also asks the JS plugins, like the real search does
+  // (addons.c), so the list served from here is the same one.
+  if (n >= 0 && ehVod(tipo) && plugins_ativos() && !cancelado(NULL)) {
+    Stream *extras = NULL;
+    int ne = plugins_consultar(id, tipo, &extras);
+    if (ne > 0 && extras) {
+      Stream *junto = realloc(lista, (size_t)(n + ne) * sizeof *junto);
+      if (junto) { lista = junto; memcpy(lista + n, extras, (size_t)ne * sizeof *extras); n += ne; }
+    }
+    free(extras);
+  }
 
   pthread_mutex_lock(&trava);
   if (cancelar) {
@@ -176,7 +199,7 @@ static void *prefetch(void *u) {
     // half done: out.
     printf("[fontecache] %s: prefetch cedeu (%d fontes descartadas)\n", id, n > 0 ? n : 0);
   } else if (n > 0) {
-    guardarSemTrava(id, FC_TIPO, lista, n, FC_AGORA());
+    guardarSemTrava(id, tipo, lista, n, FC_AGORA());
     printf("[fontecache] %s: %d fontes engatilhadas\n", id, n);
   } else {
     // Nothing or error: do not store. The real request goes to the network and sees for itself.
@@ -194,7 +217,7 @@ static void *prefetch(void *u) {
 // if there is no thread running and the focus has already rested. Whoever calls has already guaranteed that the
 // main search is idle and that the player is not loading.
 static void tentar(void) {
-  char id[64] = "", base[600] = "";
+  char id[64] = "", base[600] = "", tipo[16] = FC_TIPO;
   int k, juntar;
   Uint32 agora = FC_AGORA();
   pthread_mutex_lock(&trava);
@@ -209,6 +232,16 @@ static void tentar(void) {
     snprintf(base, sizeof base, "%s", pendBase[k]);
     pend[k][0] = 0;
   }
+  if (!id[0] && pendVod[0]) {
+    // A VOD list younger than the refresh age stays; older ones are fetched
+    // again so what Resume plays is never near the debrid link's expiry.
+    int i = achar(pendVod, pendVodTipo, agora);
+    if (i < 0 || (Uint32)(agora - cache[i].quando) > FONTECACHE_REFRESCO_VOD_MS) {
+      snprintf(id, sizeof id, "%s", pendVod);
+      snprintf(tipo, sizeof tipo, "%s", pendVodTipo);
+    }
+    pendVod[0] = 0;
+  }
   if (!id[0]) { pthread_mutex_unlock(&trava); return; }
   juntar = criado;
   pthread_mutex_unlock(&trava);
@@ -222,6 +255,7 @@ static void tentar(void) {
   vivo = 1;
   snprintf(emCurso, sizeof emCurso, "%s", id);
   snprintf(emCursoBase, sizeof emCursoBase, "%s", base);
+  snprintf(emCursoTipo, sizeof emCursoTipo, "%s", tipo);
   if (pthread_create(&fio, NULL, prefetch, NULL) != 0) { vivo = 0; emCurso[0] = 0; }
   else criado = 1;
   pthread_mutex_unlock(&trava);
@@ -254,6 +288,16 @@ void fontecache_engatilhar(const char *idAntes, const char *baseAntes,
   tentar();
 }
 
+void fontecache_engatilhar_vod(const char *id, const char *tipo) {
+  if (!addons_n() || !id || !*id || !ehVod(tipo)) return;
+  pthread_mutex_lock(&trava);
+  if (vivo && !cancelar && !strcmp(emCurso, id)) { pthread_mutex_unlock(&trava); return; }
+  snprintf(pendVod, sizeof pendVod, "%s", id);
+  snprintf(pendVodTipo, sizeof pendVodTipo, "%s", tipo);
+  pedidoEm = FC_AGORA();
+  pthread_mutex_unlock(&trava);
+}
+
 void fontecache_avancar(void) {
   if (player_carregando()) return;
   tentar();
@@ -271,6 +315,7 @@ void fontecache_encerrar(void) {
   cancelar = 1;
   juntar = criado;
   pend[0][0] = pend[1][0] = 0;
+  pendVod[0] = 0;
   pthread_mutex_unlock(&trava);
   if (juntar) pthread_join(fio, NULL);
   pthread_mutex_lock(&trava);
