@@ -1733,6 +1733,8 @@
   { "Próximo episódio automático", "Autoplay next episode" },
   { "Próximo episódio · %s", "Next episode · %s" },
   { "Próximos episódios", "Upcoming" },
+  { "Próximos episódios das séries que você segue, numa linha do tempo.", "Upcoming episodes of the shows you follow, on a timeline." },
+  { "Próximos episódios das séries que você segue, numa linha do tempo. Começa desligada: OK põe na Home.", "Upcoming episodes of the shows you follow, on a timeline. It starts off: press OK to add it to Home." },
   { "Pular abertura", "Skip intro" },
   { "Pular créditos", "Skip credits" },
   { "Pular resumo", "Skip recap" },

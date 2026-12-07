@@ -54,6 +54,12 @@ typedef struct {
   // episode" tag: with only the date, "did you watch it?" has no answer.
   // Appended after genero in the TSV line; older lines read 0 (unknown).
   int  ultT, ultE;
+  // AIRING INSTANT of the next episode (UTC seconds), from Trakt's first_aired,
+  // and the S/E it belongs to: valid only while temporada/episodio still match,
+  // so a date that moved on (another source, the title page) never keeps a stale
+  // time. estreiaT = -1: asked Trakt, it had no instant. TSV fields 19-21.
+  long long estreia;
+  int  estreiaT, estreiaE;
 } AgReg;
 
 static AgReg cache[AG_CACHE_MAX];
@@ -376,14 +382,16 @@ static void gravarCache(void) {
     limpo(ge, sizeof ge, cache[i].genero);
     usado += (size_t)snprintf(txt + usado, cap - usado,
                               "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%lld"
-                              "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d\n",
+                              "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d"
+                              "\t%lld\t%d\t%d\n",
                               cache[i].imdb, t, po, cache[i].situacao,
                               cache[i].temporada, cache[i].episodio, ne,
                               cache[i].dataProx, cache[i].dataUlt,
                               cache[i].visto,
                               si, cache[i].tipoEp, re,
                               cache[i].duracao, cache[i].temporadas, ge,
-                              cache[i].ultT, cache[i].ultE);
+                              cache[i].ultT, cache[i].ultE,
+                              cache[i].estreia, cache[i].estreiaT, cache[i].estreiaE);
     if (usado + AG_LINHA_BYTES >= cap) break;
   }
   dados_gravar_leve(arquivo("agenda"), txt);
@@ -420,6 +428,9 @@ static void lerCache(void) {
     q = campo(q, r.genero, sizeof r.genero);
     q = campo(q, n, sizeof n); r.ultT = atoi(n);
     q = campo(q, n, sizeof n); r.ultE = atoi(n);
+    q = campo(q, n, sizeof n); r.estreia = atoll(n);
+    q = campo(q, n, sizeof n); r.estreiaT = atoi(n);
+    q = campo(q, n, sizeof n); r.estreiaE = atoi(n);
     (void)q;
     if (r.imdb[0]) cache[nCache++] = r;
     while (*p && *p != '\n') p++;
@@ -616,6 +627,8 @@ const AgItem *agenda_registro(const char *imdb) {
   snprintf(it.rede, sizeof it.rede, "%s", r->rede);
   snprintf(it.genero, sizeof it.genero, "%s", r->genero);
   it.duracao = r->duracao; it.temporadas = r->temporadas;
+  if (r->estreia > 0 && r->estreiaT == r->temporada && r->estreiaE == r->episodio)
+    it.estreia = r->estreia;
   pthread_mutex_unlock(&trava);
   it.lembrete = agenda_lembrete(id);
   return &it;
@@ -829,6 +842,7 @@ static void poe(const char *imdb, const char *titulo, const char *poster) {
     snprintf(it->rede, sizeof it->rede, "%s", r->rede);
     snprintf(it->genero, sizeof it->genero, "%s", r->genero);
     it->duracao = r->duracao; it->temporadas = r->temporadas;
+    it->estreia = r->estreia;
     // The cache is what has the good title when the catalog has not published yet —
     // it is the first-startup case, in which the screen opens before discovery.
     if (!it->titulo[0] && r->titulo[0])
@@ -837,6 +851,16 @@ static void poe(const char *imdb, const char *titulo, const char *poster) {
       snprintf(it->poster, sizeof it->poster, "%s", r->poster);
   }
   it->lembrete = agenda_lembrete(id);
+}
+
+// Bumped only when what the list SAYS changes: agenda_montar runs every frame
+// on the Home (agendaviso), and a counter of calls would rebuild the Home rows
+// every frame. Today's date is in the hash so the Schedule row rolls at midnight.
+static unsigned revLista, hashLista;
+unsigned agenda_lista_revisao(void) { return revLista; }
+static void hashMais(unsigned *h, const void *p, size_t n) {
+  const unsigned char *b = (const unsigned char *)p;
+  while (n--) *h = (*h ^ *b++) * 16777619u;
 }
 
 int agenda_montar(void) {
@@ -891,6 +915,19 @@ int agenda_montar(void) {
     }
     lista[j + 1] = chave;
   }
+  { unsigned h = 2166136261u;
+    const char *hj = agenda_hoje();
+    hashMais(&h, hj, strlen(hj));
+    for (i = 0; i < nLista; i++) {
+      hashMais(&h, lista[i].imdb, strlen(lista[i].imdb));
+      hashMais(&h, lista[i].dataProx, strlen(lista[i].dataProx));
+      hashMais(&h, lista[i].titulo, strlen(lista[i].titulo));
+      hashMais(&h, lista[i].poster, strlen(lista[i].poster));
+      hashMais(&h, &lista[i].estreia, sizeof lista[i].estreia);
+      hashMais(&h, &lista[i].temporada, sizeof lista[i].temporada);
+      hashMais(&h, &lista[i].episodio, sizeof lista[i].episodio);
+    }
+    if (h != hashLista || !revLista) { hashLista = h; revLista++; } }
   return nLista;
 }
 
@@ -945,6 +982,21 @@ const AgItem *agenda_lista(int i) {
 #define AG_VALIDADE_S (12 * 3600)
 #define AG_REDE_S 15
 
+// The next episode's airing instant (see AgReg.estreia). Thread-safe.
+static void registrarEstreia(const char *imdb, long long inst, int t, int e) {
+  char id[24];
+  AgReg *r;
+  serieDe(id, sizeof id, imdb);
+  if (!id[0]) return;
+  pthread_mutex_lock(&trava);
+  r = acharTrancado(id);
+  if (r && (r->estreia != inst || r->estreiaT != t || r->estreiaE != e)) {
+    r->estreia = inst; r->estreiaT = t; r->estreiaE = e; cacheSujo = 1;
+    gravarCache();
+  }
+  pthread_mutex_unlock(&trava);
+}
+
 static int precisaBuscar(const char *imdb) {
   AgReg *r;
   int precisa;
@@ -957,6 +1009,14 @@ static int precisaBuscar(const char *imdb) {
   if (r && !precisa && !r->ultT && r->dataUlt[0]) {
     int d = agenda_dias(r->dataUlt);
     if (d != AG_SEM_DATA && d <= 0 && d >= -14) precisa = 1;
+  }
+  // Records cached before the airing TIME was kept: one early refresh for an
+  // episode in the next 14 days, so the Home's Schedule row gets its times
+  // without waiting out the 12 h. estreiaT -1 = Trakt was asked and had none.
+  if (r && !precisa && !r->estreiaT && r->dataProx[0] && r->temporada > 0 &&
+      trakt_ativo()) {
+    int d = agenda_dias(r->dataProx);
+    if (d != AG_SEM_DATA && d >= 0 && d <= 14) precisa = 1;
   }
   pthread_mutex_unlock(&trava);
   return precisa;
@@ -988,6 +1048,8 @@ typedef struct {
   char sinopse[400], tipoEp[24], rede[64], genero[48];
   int  duracao, temporadas;
   int  ultT, ultE;
+  long long estreia;       // UTC seconds of the next episode; 0 = no instant
+  int  estreiaT, estreiaE, estreiaPedida;
   int  prox, ult;
   const char *fonte;       // quem decidiu o proximo; NULL = ninguem
 } AgBusca;
@@ -1148,7 +1210,8 @@ static void tipoDoTrakt(const char *cru, char *dst, size_t tam) {
 static int traktEpisodio(const char *imdb, const char *qual, const char *const *cab,
                          int *temp, int *ep, char *nome, size_t tNome,
                          char *sinopse, size_t tSin, char *tipo, size_t tTipo,
-                         int *duracao, char *data, size_t tData) {
+                         int *duracao, char *data, size_t tData,
+                         long long *instante) {
   char url[200], cru[40] = "", tipoCru[32] = "";
   char *c;
   int st = 0;
@@ -1171,11 +1234,12 @@ static int traktEpisodio(const char *imdb, const char *qual, const char *const *
   if (duracao) *duracao = (int)js_num(c, fim, "runtime", 0.0);
   js_texto_raiz_em(c, fim, "first_aired", cru, sizeof cru);
   diaLocalDeUtc(cru, data, tData);
+  if (instante) { long long ms = js_ms_iso(cru); *instante = ms > 0 ? ms / 1000 : 0; }
   free(c);
   return 1;
 }
 
-static void traktBuscar(AgBusca *b, const char *imdb) {
+static void traktBuscar(AgBusca *b, const char *imdb, const char *hoje) {
   const char *cab[3];
   char chave[160];
   int r;
@@ -1187,9 +1251,14 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
   if (!b->prox) {
     int t = 0, e = 0, dur = 0;
     char nome[120] = "", sin[400] = "", tipo[24] = "", data[16] = "";
+    long long inst = 0;
     r = traktEpisodio(imdb, "next_episode", cab, &t, &e, nome, sizeof nome,
-                      sin, sizeof sin, tipo, sizeof tipo, &dur, data, sizeof data);
-    if (r >= 0) { b->prox = 1; b->fonte = "trakt"; }
+                      sin, sizeof sin, tipo, sizeof tipo, &dur, data, sizeof data,
+                      &inst);
+    if (r >= 0) { b->prox = 1; b->fonte = "trakt"; b->estreiaPedida = 1; }
+    if (r == 1 && ehIso(data) && inst > 0) {
+      b->estreia = inst; b->estreiaT = t; b->estreiaE = e;
+    }
     // An episode WITHOUT first_aired (announced, no day) is not a date: it stays
     // "sem data anunciada" (no date announced) by status, as TMDB does with a null air_date.
     if (r == 1 && ehIso(data)) {
@@ -1201,11 +1270,30 @@ static void traktBuscar(AgBusca *b, const char *imdb) {
       if (b->duracao <= 0) b->duracao = dur;
     }
   }
+  // THE AIRING TIME for the Home's Schedule row. TMDB, when it decided the next
+  // episode, only has the DAY; Trakt's first_aired is the real instant. One
+  // extra request, and only for an episode in the next 14 days (the row's
+  // horizon), only when it is the SAME S/E TMDB named.
+  if (b->prox && !b->estreiaPedida && b->dataProx[0] && b->temp > 0 && hoje) {
+    long d = diasDeIso(b->dataProx) - diasDeIso(hoje);
+    if (diasDeIso(hoje) && d >= -1 && d <= 14) {
+      int t = 0, e = 0;
+      char data[16] = "";
+      long long inst = 0;
+      r = traktEpisodio(imdb, "next_episode", cab, &t, &e, NULL, 0, NULL, 0,
+                        NULL, 0, NULL, data, sizeof data, &inst);
+      if (r >= 0) b->estreiaPedida = 1;
+      if (r == 1 && inst > 0 && t == b->temp && e == b->ep) {
+        b->estreia = inst; b->estreiaT = t; b->estreiaE = e;
+      }
+    }
+  }
   if (!b->ult) {
     int t = 0, e = 0, dur = 0;
     char sin[400] = "", tipo[24] = "", data[16] = "";
     r = traktEpisodio(imdb, "last_episode", cab, &t, &e, NULL, 0,
-                      sin, sizeof sin, tipo, sizeof tipo, &dur, data, sizeof data);
+                      sin, sizeof sin, tipo, sizeof tipo, &dur, data, sizeof data,
+                      NULL);
     if (r >= 0) b->ult = 1;
     if (r == 1 && ehIso(data)) {
       snprintf(b->dataUlt, sizeof b->dataUlt, "%s", data);
@@ -1345,6 +1433,10 @@ static int gravarBusca(const char *imdb, const char *titulo, const AgBusca *b) {
                    b->nomeEp, b->dataProx, b->dataUlt);
   agenda_registrar_extra(imdb, b->sinopse, b->tipoEp, b->rede, b->genero,
                          b->duracao, b->temporadas);
+  if (b->estreiaPedida) {
+    if (b->estreia > 0) registrarEstreia(imdb, b->estreia, b->estreiaT, b->estreiaE);
+    else registrarEstreia(imdb, 0, -1, -1);
+  }
   // -1 = "asked, the source had no number": stops precisaBuscar re-asking.
   if (b->dataUlt[0])
     agenda_registrar_ult(imdb, b->ultT > 0 ? b->ultT : -1, b->ultE > 0 ? b->ultE : -1);
@@ -1365,7 +1457,7 @@ static void buscarSerie(const char *imdb, const char *titulo, const char *poster
   AgBusca b;
   memset(&b, 0, sizeof b);
   if (chave && chave[0]) tmdbBuscar(&b, imdb, idT, chave);
-  if (!b.prox || !b.ult) traktBuscar(&b, imdb);
+  traktBuscar(&b, imdb, hoje);
   // Cinemeta comes in when the DATE is missing, or when what the screen draws is
   // missing and neither the catalog nor the previous source gave it (name,
   // poster) or the `status` that authorizes erasing an old date. With TMDB

@@ -112,7 +112,8 @@ int fil_origem_de(const char *chave) {
   if (!chave || !chave[0]) return FIL_ORIGEM_APP;
   if (!strcmp(chave, "continue_watching") ||
       !strcmp(chave, "social_activity") ||
-      !strcmp(chave, "last_session")) return FIL_ORIGEM_APP;
+      !strcmp(chave, "last_session") ||
+      !strcmp(chave, FIL_AGENDA_CHAVE)) return FIL_ORIGEM_APP;
   if (!strncmp(chave, "collection_", 11)) return FIL_ORIGEM_COLECAO;
   return FIL_ORIGEM_CATALOGO;
 }
@@ -660,8 +661,8 @@ static void registrar(const char *chave, const char *titulo,
     snprintf(linhas[i].chave, FIL_CHAVE, "%s", chave);
     linhas[i].tam = FIL_TAM_PADRAO;
     linhas[i].itens = -1;
-    // Trakt rows are offered, not imposed: they arrive switched off.
-    if (fil_eh_trakt(chave)) linhas[i].oculta = 1;
+    // Trakt rows and the Schedule are offered, not imposed: they arrive switched off.
+    if (fil_opcional(chave)) linhas[i].oculta = 1;
     grava = 1;
   }
   linhas[i].vista = 1;
@@ -1080,6 +1081,10 @@ int fil_oculta(const char *chave) {
 
 int fil_eh_trakt(const char *chave) {
   return chave && !strncmp(chave, FIL_TRAKT_PREFIXO, sizeof FIL_TRAKT_PREFIXO - 1);
+}
+
+int fil_opcional(const char *chave) {
+  return fil_eh_trakt(chave) || (chave && !strcmp(chave, FIL_AGENDA_CHAVE));
 }
 
 int fil_ligada_local(const char *chave) {

@@ -101,6 +101,10 @@ typedef struct {
   // First genre (TMDB genres[0].name or Cinemeta genres[0]). The screen only
   // uses it when the catalog does not have the item: with a catalog, its genre wins.
   char genero[48];
+  // UTC seconds when the next episode airs (Trakt's first_aired), for the Home's
+  // Schedule row. 0 = only the day is known. Only filled while it belongs to
+  // the same S/E as temporada/episodio.
+  long long estreia;
 } AgItem;
 
 // Reads the active profile's cache and reminders. Call after dados_iniciar.
@@ -150,6 +154,8 @@ int agenda_alternar_lembrete(const char *imdb);
 int agenda_montar(void);
 int agenda_n(void);
 const AgItem *agenda_lista(int i);
+// Goes up on every agenda_montar. The Home's Schedule row rebuilds when it moves.
+unsigned agenda_lista_revisao(void);
 
 // --- dates ------------------------------------------------------------------
 // "today" in ISO ("2026-09-16"). Replaceable for testing; passing NULL or ""

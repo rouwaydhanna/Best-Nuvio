@@ -4391,7 +4391,11 @@ static void desenhaFileiras(void) {
     // THE SECOND LINE BELONGS TO THE FOCUSED COLUMN when it has something to explain. The
     // row's origin was already said in the line above (the label and the addon); with
     // focus on "Card" or "Tamanho" the question of whoever is there is a different one.
-    { const char *frase = !fil_eh_trakt(fil_chave(idx)) ? fil_origem_ajuda(orig)
+    { const char *frase = !strcmp(fil_chave(idx), FIL_AGENDA_CHAVE)
+          ? (fil_linha_oculta(idx)
+             ? "Próximos episódios das séries que você segue, numa linha do tempo. Começa desligada: OK põe na Home."
+             : "Próximos episódios das séries que você segue, numa linha do tempo.")
+          : !fil_eh_trakt(fil_chave(idx)) ? fil_origem_ajuda(orig)
           : fil_linha_oculta(idx)
           ? "Fileira do seu Trakt, direto da sua conta, sem addon. Começa desligada: OK põe na Home."
           : "Fileira do seu Trakt, direto da sua conta, sem addon.";

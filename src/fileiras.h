@@ -139,6 +139,11 @@ int  fil_ligada_local(const char *chave);
 // registered hidden — and only become rows once switched on on this TV.
 #define FIL_TRAKT_PREFIXO "bn_trakt_"
 int  fil_eh_trakt(const char *chave);
+// SCHEDULE ROW (home.c): the Agenda's upcoming episodes as a timeline. An app
+// row, offered in the rows sheet and starting OFF like the Trakt rows.
+#define FIL_AGENDA_CHAVE "bn_schedule"
+// Rows that are offered but arrive switched off: Trakt rows and the Schedule.
+int  fil_opcional(const char *chave);
 
 // --- on the home, in the queue, out ------------------------------------------
 // THE ORDER IS THE QUEUE. The first `limite` ON rows, in local order, are

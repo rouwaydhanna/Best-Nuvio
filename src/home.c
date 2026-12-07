@@ -39,6 +39,7 @@
 #include "badges.h"
 #include "disponivel.h"
 #include "novoep.h"
+#include "agenda.h"
 #include "imdbep.h"
 #include "extras.h"
 #include "diretor.h"
@@ -128,6 +129,13 @@ typedef struct {
   // como 1.0 — e o caso da tabela de reserva abaixo e das fileiras montadas com
   // `Fileira v={0}`.
   float escala;
+  // SCHEDULE ROW (FIL_AGENDA_CHAVE): 1 = draw the timeline strip above the
+  // cards. Per card: the local day it airs ("2026-12-09"), the airing instant
+  // (UTC seconds, 0 = only the day is known) and the episode.
+  int agenda;
+  char agDia[MAX_CARDS][12];
+  long long agInst[MAX_CARDS];
+  short agT[MAX_CARDS], agE[MAX_CARDS];
 } Fileira;
 
 static int cwHome[CAT_MAX], proxHome[CAT_MAX], nProxHome;
@@ -1122,6 +1130,16 @@ static float alturaFil(int r) {
 static float alturaTotalFil(int r) {
   return alturaFil(r) + (temRotulo(fileiras[r].tipo) ? NV_POSTER_COPY_H : 0.0f);
 }
+// THE SCHEDULE ROW'S TIMELINE STRIP sits between the row title and the cards:
+// day labels on top, then the axis with one node per card and its time.
+#define AG_FAIXA_H   74.0f
+#define AG_FAIXA_EIXO 44.0f   // axis y inside the strip
+#define AG_HORIZONTE 30       // days ahead the row looks
+#define AG_CARDS     20
+// Head of row r: title plus, on the Schedule row, the timeline strip.
+static float cabecaFil(int r) {
+  return NV_LEGACY_ROW_HEAD_H + ((r >= 0 && r < MAX_FIL && fileiras[r].agenda) ? AG_FAIXA_H : 0.0f);
+}
 static float passoFil(int r)       { return larguraFil(r) + gapDe(fileiras[r].tipo); }
 static void cardJanela(int r,int n,int *primeiro,int *fim) {
   *primeiro=0;*fim=n;
@@ -1753,6 +1771,101 @@ static int assinaturaPrefs(void) {
 // arranjo por fil_unir: a fileira nao e do catalogo nem da conta, e sim uma
 // metade da retomada — registra-la em fileiras.c a poria no fim da home (chave
 // nova vai para o fim) e deixaria a pessoa separa-la da outra metade.
+// --- SCHEDULE ROW ------------------------------------------------------------
+// The Agenda's followed series (agenda.c), flipped into a Home row: the next
+// episode of each, in airing order, as poster cards under a timeline strip.
+// Reads only what agenda_montar already built (app.c refreshes it every 30 min
+// on the Home): no request of its own.
+//
+// THE DAY: with Trakt's instant, the TV's local day and time of that instant;
+// without it, the Agenda's calendar date and no time. An instant more than a
+// day away from the date belongs to another episode and is ignored.
+static int agendaDiaLocal(long long inst, char *dia, size_t tam, int *minutos) {
+  time_t t = (time_t)inst;
+  struct tm lt;
+  if (inst <= 0 || !localtime_r(&t, &lt)) return 0;
+  snprintf(dia, tam, "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+  if (minutos) *minutos = lt.tm_hour * 60 + lt.tm_min;
+  return 1;
+}
+
+static int agendaMontarFileira(Fileira *v) {
+  typedef struct { const AgItem *it; long long ordem, inst; char dia[12]; int idx; } AgEnt;
+  static AgEnt e[AG_MAX];
+  static CatItem novos[AG_CARDS];
+  int i, j, n = 0, nNovos = 0, q;
+  int idxNovos[AG_CARDS], qualNovo[AG_CARDS];
+  memset(v, 0, sizeof *v);
+  snprintf(v->chave, sizeof v->chave, "%s", FIL_AGENDA_CHAVE);
+  snprintf(v->titulo, sizeof v->titulo, "Agenda");
+  snprintf(v->catTipo, sizeof v->catTipo, "series");
+  v->tipo = FILEIRA_NORMAL;
+  v->agenda = 1;
+  // Switched off: nothing to build, and no catalog appends for a hidden row.
+  if (fil_oculta(FIL_AGENDA_CHAVE) || !fil_ligada_local(FIL_AGENDA_CHAVE)) return 0;
+  for (i = 0; i < agenda_n() && n < AG_MAX; i++) {
+    const AgItem *it = agenda_lista(i);
+    AgEnt *x = &e[n];
+    int d, min = -1;
+    if (!it || !it->imdb[0] || !it->dataProx[0]) continue;
+    x->inst = 0; x->dia[0] = 0;
+    if (agendaDiaLocal(it->estreia, x->dia, sizeof x->dia, &min)) {
+      int dd = agenda_dias(x->dia) - agenda_dias(it->dataProx);
+      if (dd < -1 || dd > 1) { x->dia[0] = 0; min = -1; }
+      else x->inst = it->estreia;
+    }
+    if (!x->dia[0]) snprintf(x->dia, sizeof x->dia, "%s", it->dataProx);
+    d = agenda_dias(x->dia);
+    if (d == AG_SEM_DATA || d < 0 || d > AG_HORIZONTE) continue;
+    // Within a day: timed episodes in time order, the untimed after them.
+    x->ordem = (long long)d * 2000 + (min >= 0 ? min : 1500);
+    x->it = it;
+    n++;
+  }
+  // Insertion sort by airing order, then title (a few dozen at most).
+  for (i = 1; i < n; i++) {
+    AgEnt k = e[i];
+    for (j = i - 1; j >= 0 && (e[j].ordem > k.ordem ||
+         (e[j].ordem == k.ordem && strcmp(e[j].it->titulo, k.it->titulo) > 0)); j--)
+      e[j + 1] = e[j];
+    e[j + 1] = k;
+  }
+  if (n > AG_CARDS) n = AG_CARDS;
+  // A followed series the catalog does not have (it came from progress or a
+  // reminder) enters it at the end, as "More like this" titles do, so the card
+  // opens its title page like any other.
+  for (i = 0; i < n; i++) {
+    e[i].idx = cat_indice_por_imdb(e[i].it->imdb);
+    if (e[i].idx < 0 && nNovos < AG_CARDS) {
+      CatItem *c = &novos[nNovos];
+      memset(c, 0, sizeof *c);
+      snprintf(c->imdb, sizeof c->imdb, "%s", e[i].it->imdb);
+      snprintf(c->tipo, sizeof c->tipo, "series");
+      snprintf(c->titulo, sizeof c->titulo, "%s", e[i].it->titulo);
+      snprintf(c->poster, sizeof c->poster, "%s", e[i].it->poster);
+      snprintf(c->genero, sizeof c->genero, "%s", e[i].it->genero);
+      snprintf(c->sinopse, sizeof c->sinopse, "%s", e[i].it->sinopse);
+      qualNovo[nNovos++] = i;
+    }
+  }
+  if (nNovos) {
+    q = cat_acrescentar_lote(novos, nNovos, idxNovos);
+    for (j = 0; j < q; j++) e[qualNovo[j]].idx = idxNovos[j];
+  }
+  for (i = 0, q = 0; i < n && q < MAX_CARDS - 1; i++) {
+    if (e[i].idx < 0) continue;
+    v->itens[q] = e[i].idx;
+    snprintf(v->agDia[q], sizeof v->agDia[q], "%s", e[i].dia);
+    v->agInst[q] = e[i].inst;
+    v->agT[q] = (short)e[i].it->temporada;
+    v->agE[q] = (short)e[i].it->episodio;
+    q++;
+  }
+  v->usaItens = 1;
+  v->n = q;
+  return q;
+}
+
 static void sincronizarFileiras(void) {
   int nCat = cat_n_fileiras(), r, destino = 0;
   int assin = assinaturaPrefs();
@@ -1772,9 +1885,13 @@ static void sincronizarFileiras(void) {
   // cwo_revisao tambem: o conjunto de futuros pode mudar sem o catalogo mudar
   // (a mesma lista publicada, so a divisao outra), e o hash abaixo ja o pesa.
   unsigned cwoRev = cwo_revisao();
+  // The Schedule row is built from the Agenda list, which moves on its own.
+  static unsigned ultAgRev;
+  unsigned agRev = agenda_lista_revisao();
   if (nCat == filsAplicadas && assin == prefsAplicadas &&
       catRev == ultCatRev && filRev == ultFilRev &&
       colRev == ultColRev && filLim == ultFilLim && cwoRev == ultCwoRev &&
+      agRev == ultAgRev &&
       retomarAplicada == retomarRev &&
       ultCatRev) {   // ultCatRev=0: primeira chamada, cai no hash
     ultFilRev = filRev; ultColRev = colRev; ultFilLim = (unsigned)filLim;
@@ -1782,7 +1899,9 @@ static void sincronizarFileiras(void) {
   }
   ultCatRev = catRev; ultFilRev = filRev; ultColRev = colRev; ultFilLim = (unsigned)filLim;
   ultCwoRev = cwoRev;
+  ultAgRev = agRev;
   unsigned revisao = 2166136261u;
+  revisao = (revisao ^ agRev) * 16777619u;
   // A escolha LOCAL de fileiras entra na mesma assinatura do catalogo: ordem,
   // liga/desliga, forma, tamanho e limite mudam a lista tanto quanto uma
   // fileira nova da rede. Sem isto, sair de Ajustes deixaria a home igual ate a
@@ -1853,6 +1972,7 @@ static void sincronizarFileiras(void) {
     // usou índices compostos. Limpar a marca evita que uma linha comum herde
     // silenciosamente os índices daquela montagem anterior.
     fileiras[destino].usaItens = 0;
+    fileiras[destino].agenda = 0;
     fileiras[destino].listaContinua = fileiras[destino].total = 0;
     snprintf(fileiras[destino].titulo, sizeof fileiras[destino].titulo, "%s", cf->titulo);
     // "Continuar assistindo" e a unica landscape: e o
@@ -1951,6 +2071,14 @@ static void sincronizarFileiras(void) {
         fileiras[destino++]=v;
       }
     }
+  }
+  // SCHEDULE ROW: opt-in (it registers switched off, see fil_opcional). Built
+  // only when it has something to show; empty, it is still registered so the
+  // rows sheet keeps offering it.
+  if (destino < MAX_FIL) {
+    static Fileira ag;
+    if (agendaMontarFileira(&ag) > 0) fileiras[destino++] = ag;
+    else fil_registrar(FIL_AGENDA_CHAVE, "Agenda", "", "series", 0);
   }
   // FORMA E TAMANHO ESCOLHIDOS POR FILEIRA (preferencias locais legadas).
   // Aplicado AQUI, antes da normalizacao do Top 10 logo abaixo: quem escolhe
@@ -2421,7 +2549,7 @@ void home_atualizar(float dt, Uint32 agora) {
   } else {
     int r = foco.fileira;
     for (int i = 0; i < r && i < nFileiras; i++)
-      alvoY += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(i) + fileiraGap();
+      alvoY += cabecaFil(i) + alturaTotalFil(i) + fileiraGap();
   }
   scrollY = anim_mola2_reduzida(&velY, scrollY, alvoY, dt,
                                 NV_MOLA2_SCROLL, motionReduzido);
@@ -3165,6 +3293,148 @@ static float linhaDispAlfa(int r, Uint32 agora) {
     return t >= 1.0f ? 1.0f : t < 0.0f ? 0.0f : t * t * (3.0f - 2.0f * t); }
 }
 
+// UPPERCASE that keeps accents (the Agenda screen's rule, agendaui.c maiusc).
+static void agMaiusc(char *dst, size_t tam, const char *s) {
+  size_t i = 0, o = 0;
+  if (!tam) return;
+  dst[0] = 0;
+  if (!s) return;
+  while (s[i] && o + 3 < tam) {
+    unsigned char c = (unsigned char)s[i];
+    if (c == 0xC3 && (unsigned char)s[i + 1] >= 0xA0 && (unsigned char)s[i + 1] <= 0xBE) {
+      dst[o++] = (char)0xC3; dst[o++] = (char)((unsigned char)s[i + 1] - 0x20);
+      i += 2; continue;
+    }
+    dst[o++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : (char)c;
+    i++;
+  }
+  dst[o] = 0;
+}
+
+// "TODAY", "TOMORROW", "WED 9": the day marker of the timeline, spaced caps
+// like the Agenda screen's labels. Returns 1 for today (drawn in calendar red).
+static int agRotuloDia(const char *iso, char *dst, size_t tam) {
+  char sem[24];
+  int d = agenda_dias(iso);
+  dst[0] = 0;
+  if (d == 0) { agMaiusc(dst, tam, i18n("HOJE")); return 1; }
+  if (d == 1) { agMaiusc(dst, tam, i18n("amanh\xc3\xa3")); return 0; }
+  agMaiusc(sem, sizeof sem, i18n(agenda_semana_nome(agenda_semana(iso))));
+  snprintf(dst, tam, "%s %d", sem, agenda_dia(iso));
+  return 0;
+}
+
+// Left edge of card c of row r this frame, the same arithmetic as the card
+// loop (scroll plus the push of an open card before it).
+static float agCardX(int r, int c, float lw, float passo) {
+  float x = ajustes_conteudo_x() + c * passo - scrollX[r];
+  if (r == expFileira && expAbre > 0.0f && c > expColuna) {
+    float artH = alturaFil(r);
+    float escF = 1.0f + escalaDe(fileiras[r].tipo) * (*cardFoco(r, expColuna));
+    x += (artH * escF * NV_EXP_ASPECTO - lw * escF) * expAbre;
+  }
+  return x;
+}
+
+// THE TIMELINE STRIP of the Schedule row, `topo` = top of the strip:
+//
+//   TODAY                       TOMORROW
+//   o 21:00 · S2E4 ---------    o 03:00 · S1E8 ---------   o S3E1 ----
+//   [poster]                    [poster]                   [poster]
+//
+// One node per card at its left edge, the time (when Trakt gave it) and the
+// episode beside it, and a hairline axis joining the nodes. The day label sits
+// over the first card of each day; the current day's label sticks to the left
+// edge while its first card has scrolled away. Today is calendar red, the
+// same red as the Agenda screen's HOJE. Focus never flips: the focused card's
+// node and text ease in with its spring (ui-smoothness rule).
+#define AG_VERM_R 0.898f
+#define AG_VERM_G 0.224f
+#define AG_VERM_B 0.208f
+// Day label with its dark pill; today in calendar red.
+static void agDiaRotulo(const char *iso, float x, float topo, float a) {
+  char rot[64];
+  int vermelho = agRotuloDia(iso, rot, sizeof rot);
+  TxtLinha med = txt_linha(TXT_COND_CAPTION2, rot, 255, 255, 255, 255);
+  float w = med.w + 2.2f * (float)strlen(rot);
+  gfx_cor((GfxRect){ x - 8.0f, topo - 4.0f, w + 16.0f, med.h + 8.0f }, 0.5f,
+          0.04f, 0.045f, 0.055f, 0.55f * a);
+  if (vermelho) txt_tracking(TXT_COND_CAPTION2, rot, 239, 83, 80, x, topo, a, 2.2f);
+  else txt_tracking(TXT_COND_CAPTION2, rot, 222, 225, 231, x, topo, a, 2.2f);
+}
+
+static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
+  const Fileira *f = &fileiras[r];
+  float x0 = ajustes_conteudo_x();
+  float xDir = (float)NV_TELA_W;
+  float yEixo = topo + AG_FAIXA_EIXO;
+  int c, primeiroVis = -1;
+  if (f->n < 1) return;
+  for (c = 0; c < f->n; c++) {
+    float x = agCardX(r, c, lw, passo);
+    float xProx = c + 1 < f->n ? agCardX(r, c + 1, lw, passo) : xDir + 40.0f;
+    float fo = *cardFoco(r, c);
+    int hoje = agenda_dias(f->agDia[c]) == 0;
+    int novoDia = c == 0 || strcmp(f->agDia[c], f->agDia[c - 1]);
+    float fimTxt;
+    char rot[64], ep[32];
+    if (xProx < x0 - 60.0f || x > xDir) continue;
+    if (primeiroVis < 0 && x + lw > x0 - 8.0f) primeiroVis = c;
+    // Time and episode, right of the node.
+    rot[0] = 0;
+    if (f->agInst[c] > 0) {
+      time_t t = (time_t)f->agInst[c];
+      struct tm lt;
+      if (localtime_r(&t, &lt)) strftime(rot, sizeof rot, "%H:%M", &lt);
+    }
+    ep[0] = 0;
+    if (f->agT[c] > 0 && f->agE[c] > 0)
+      snprintf(ep, sizeof ep, i18n("T%dE%d"), f->agT[c], f->agE[c]);
+    // A dark pill behind node and text, the same veil as the row counter: the
+    // strip runs over the hero art, and grey text on a bright frame vanishes.
+    { TxtLinha lh = rot[0] ? txt_linha(TXT_COND_HERO_META, rot, 245, 246, 249, 255) : (TxtLinha){0};
+      TxtLinha le = ep[0] ? txt_linha(TXT_COND_HERO_META, ep, 176, 180, 190, 255) : (TxtLinha){0};
+      float wTxt = (rot[0] ? lh.w : 0.0f) + (rot[0] && ep[0] ? 10.0f : 0.0f) + (ep[0] ? le.w : 0.0f);
+      float tx = x + 22.0f;
+      gfx_cor((GfxRect){ x - 8.0f, yEixo - 17.0f, 30.0f + wTxt + 14.0f, 34.0f }, 0.5f,
+              0.04f, 0.045f, 0.055f, 0.55f);
+      // Node: a dot, larger at the start of a day, eased up with focus.
+      { float tam = (novoDia ? 13.0f : 9.0f) + 4.0f * fo;
+        GfxRect no = { x + 7.0f - tam * 0.5f, yEixo - tam * 0.5f, tam, tam };
+        if (hoje) gfx_cor(no, 0.5f, AG_VERM_R, AG_VERM_G, AG_VERM_B, 1.0f);
+        else gfx_cor(no, 0.5f, 1.0f, 1.0f, 1.0f, 0.6f + 0.4f * fo); }
+      if (rot[0]) { txt_desenhar_alpha(lh, tx, yEixo - lh.h * 0.5f, 0.8f + 0.2f * fo); tx += lh.w + 10.0f; }
+      if (ep[0])  { txt_desenhar_alpha(le, tx, yEixo - le.h * 0.5f, 0.85f + 0.15f * fo); tx += le.w; }
+      fimTxt = tx + 14.0f; }
+    // Axis to the next node.
+    { float a = fimTxt + 4.0f, b = xProx - 6.0f;
+      if (b > xDir) b = xDir;
+      if (b > a) gfx_cor((GfxRect){ a, yEixo - 0.5f, b - a, 1.0f }, 0.0f,
+                         1.0f, 1.0f, 1.0f, 0.16f); }
+    // Day marker over the first card of the day.
+    if (novoDia && x >= x0 - 8.0f) agDiaRotulo(f->agDia[c], x, topo, 1.0f);
+  }
+  // STICKY day label: the first visible card's day started off-screen to the
+  // left. Pinned at the content edge, and it gives way before the next day's.
+  if (primeiroVis >= 0) {
+    int c0 = primeiroVis, d0 = c0;
+    while (d0 > 0 && !strcmp(f->agDia[d0 - 1], f->agDia[c0])) d0--;
+    if (agCardX(r, d0, lw, passo) < x0 - 8.0f) {
+      char rot[64];
+      int vermelho = agRotuloDia(f->agDia[c0], rot, sizeof rot);
+      float lim = xDir, px = x0, a = 1.0f;
+      int k;
+      for (k = c0 + 1; k < f->n; k++)
+        if (strcmp(f->agDia[k], f->agDia[c0])) { lim = agCardX(r, k, lw, passo); break; }
+      (void)vermelho;
+      { TxtLinha med = txt_linha(TXT_COND_CAPTION2, rot, 255, 255, 255, 255);
+        float w = med.w + 2.2f * (float)strlen(rot) + 24.0f;
+        if (px + w > lim) { a = anim_clamp((lim - x0) / w, 0.0f, 1.0f); px = lim - w; } }
+      agDiaRotulo(f->agDia[c0], px, topo, a);
+    }
+  }
+}
+
 static void desenhaAtalhos(int r, float y) {
   float w = larguraFil(r), h = alturaFil(r);
   static int ultimo=-1;static Uint32 desde;
@@ -3743,7 +4013,7 @@ void home_desenhar(Uint32 agora) {
     gfx_opacidade_grupo=fade*fade*(3-2*fade);
     const float grupoFil = gfx_opacidade_grupo;
     { int n = fileiras[r].n;
-      int visivel = y < NV_TELA_H && y + NV_LEGACY_ROW_HEAD_H + alturaFil(r) > NV_SHELF_TOP - 96;
+      int visivel = y < NV_TELA_H && y + cabecaFil(r) + alturaFil(r) > NV_SHELF_TOP - 96;
       // Fileira que acabou de ganhar itens (o catalogo chegou) ou a volta
       // depois de uma ausencia. So as VISIVEIS: as de baixo ja estarao
       // assentadas quando o foco descer ate elas.
@@ -3764,11 +4034,11 @@ void home_desenhar(Uint32 agora) {
     // `y` é o topo do cabeçalho da fileira; os cards começam depois do título.
     // Separar os dois evita que o título da fileira seguinte seja desenhado
     // sobre a arte da anterior quando a fileira tem cards altos.
-    float cardY = y + NV_LEGACY_ROW_HEAD_H;
+    float cardY = y + cabecaFil(r);
 
     int deitado = editorial(tipo) || ((tipo != FILEIRA_CONTINUE) && ajustes_posteres_deitados());
     int rotuloFora = temRotulo(tipo);
-    if (y < NV_TELA_H + 200 && y + NV_LEGACY_ROW_HEAD_H + lh > -200) {
+    if (y < NV_TELA_H + 200 && y + cabecaFil(r) + lh > -200) {
       // `catalogTypeSuffixEnabled`. formatCatalogRowTitle (homeUtils.js:62) faz
       // `if (!showTypeSuffix) return base;` — devolve o nome capitalizado e
       // pronto. Aqui o sufixo e tirado no DESENHO e nao na descoberta, senao a
@@ -3824,7 +4094,7 @@ void home_desenhar(Uint32 agora) {
       }
       if (tipo == FILEIRA_CATALOGOS) {
         desenhaAtalhos(r, cardY);
-        y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
+        y += cabecaFil(r) + alturaTotalFil(r) + fileiraGap();
         continue;
       }
 
@@ -3867,6 +4137,7 @@ void home_desenhar(Uint32 agora) {
         }
       }
 
+      if (fileiras[r].agenda) desenhaFaixaAgenda(r, y + NV_LEGACY_ROW_HEAD_H, lw, passo);
       // One fade-in per row, once ALL its cards are answered: badges never
       // trickle in card by card (disponivel.h).
       const float dispAlfa = linhaDispAlfa(r, agora);
@@ -4370,7 +4641,7 @@ void home_desenhar(Uint32 agora) {
         }
       }
     }
-    y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
+    y += cabecaFil(r) + alturaTotalFil(r) + fileiraGap();
   }
 
   // AVAILABILITY PRELOAD: every row, nearest to the focus first: the focused
