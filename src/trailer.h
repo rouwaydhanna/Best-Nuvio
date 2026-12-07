@@ -46,6 +46,14 @@ int  trailer_cheia(void);
 int  trailer_som(void);
 int  trailer_som_disponivel(void);
 void trailer_definir_som(int som);
+// SOUND KEYS for a trailer playing inside the page (poster, hero, title page),
+// Roro 07/12: CH+ turns the sound on, CH- off, GREEN (and M on a keyboard)
+// toggles. 1 when the key was taken. Full screen keeps UP/DOWN as well.
+int  trailer_tecla_som(const SDL_Event *e);
+// Small pill in the top-right corner of the trailer's rectangle (`descer` px
+// lower, to clear a badge there): speaker icon plus "CH+ sound" / "CH- mute".
+// Draws nothing in full screen, without sound or while nothing plays.
+void trailer_desenhar_dica_som(float a, float descer);
 // 1 when there is a video actually playing: only then does the page open the
 // hole — before that, showing a black hole would be worse than the art.
 int  trailer_tocando(void);

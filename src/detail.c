@@ -1677,10 +1677,19 @@ static int sortear(void) {
   sorteioUltT = sorteioT; sorteioUltE = sorteioE;
   return sorteioT > 0;
 }
-static int nBotoes(void) {
+// SOUND (Roro, 07/12): the very last circular, ONLY while the muted background
+// trailer is playing on the page. OK toggles its sound (speaker / crossed
+// speaker). Being last, it appearing or going never moves another button.
+static int temSom(void) {
+  return trailer_aberto() && !trailer_cheia() && trailer_som_disponivel() && trailer_tocando();
+}
+static int nBotoesSemSom(void) {
   return (ehSerie() ? 3 : 4) + (temInicio() ? 1 : 0) + (temLembrar() ? 1 : 0)
          + (temRecomendar() ? 1 : 0) + (temArte() ? 1 : 0) + (temTrailer() ? 1 : 0)
          + (temSorteio() ? 1 : 0);
+}
+static int nBotoes(void) {
+  return nBotoesSemSom() + (temSom() ? 1 : 0);
 }
 
 // Which ACTION is at position `n` of the row. The actions have fixed numbers
@@ -1691,8 +1700,9 @@ static int nBotoes(void) {
 // secondary text button and the circulars slide one to the right.
 enum { ACAO_PRIMARIO = 0, ACAO_LISTA = 1, ACAO_ASSISTIDO = 2, ACAO_FONTES = 3,
        ACAO_INICIO = 4, ACAO_RECOMENDAR = 5, ACAO_LEMBRAR = 6, ACAO_ARTE = 7,
-       ACAO_TRAILER = 8, ACAO_SORTEIO = 9 };
+       ACAO_TRAILER = 8, ACAO_SORTEIO = 9, ACAO_SOM = 10 };
 static int acaoEm(int n) {
+  if (temSom() && n == nBotoesSemSom()) return ACAO_SOM;
   if (temInicio()) {
     if (n == 1) return ACAO_INICIO;
     n--;
@@ -1735,6 +1745,9 @@ void detail_evento(const SDL_Event *e) {
   if (trocaarte_aberto()) { trocaarte_evento(e); return; }
   // CINEMA MODE: the first key only brings the text block back (the trailer
   // keeps going); Back closes the trailer and stays on the page.
+  // SOUND OF THE BACKGROUND TRAILER (Roro, 07/12): CH+ / CH- / GREEN work
+  // anywhere on the page, cinema mode included, without bringing the text back.
+  if (trailer_aberto() && !trailer_cheia() && trailer_tecla_som(e)) return;
   if (trailerCopyOculta && e->type == SDL_KEYDOWN && !e->key.repeat) {
     SDL_Keycode kc = e->key.keysym.sym;
     trailerCopyOculta = 0;
@@ -1931,6 +1944,8 @@ void detail_evento(const SDL_Event *e) {
         pedAssistido = 1;
       } else if (acao == ACAO_TRAILER) {
         botaoTrailerPedido = SDL_GetTicks();
+      } else if (acao == ACAO_SOM) {
+        trailer_definir_som(!trailer_som());
       } else if (acao == ACAO_SORTEIO) {
         // From the start, like "Watch from the beginning": a random rewatch
         // shouldn't land in the middle of an old resume point.
@@ -2808,6 +2823,9 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
       gfx_icone(ig, progressoDe(idx) >= 90 ? "visto" : "naovisto", ic, ic, ic, a);
     } else if (icone == ACAO_TRAILER) {
       gfx_icone(ig, "trailer", ic, ic, ic, a);
+    } else if (icone == ACAO_SOM) {
+      // Lucide volume-2 / volume-x (deploy/app/art/icones/lucide-player).
+      gfx_icone(ig, trailer_som() ? "plr_volume-2" : "plr_volume-x", ic, ic, ic, a);
     } else if (icone == ACAO_SORTEIO) {
       // Lucide "shuffle" (deploy/app/art/icones/lucide/shuffle.svg).
       gfx_icone(ig, "aleatorio", ic, ic, ic, a);

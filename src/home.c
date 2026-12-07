@@ -1505,6 +1505,10 @@ int home_iniciar(const char *dirArte) {
 
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
+  // SOUND OF THE TRAILER IN THE CARD OR HERO (Roro, 07/12): CH+ / CH- / GREEN.
+  // None of those keys means anything else on the Home, so taking them here
+  // costs nothing; the pill on the card says which one to press.
+  if (trailer_aberto() && !trailer_cheia() && trailer_tecla_som(e)) return;
 
   // SEGURAR O OK ABRE O MENU DO CARTAZ.
   //
@@ -4339,6 +4343,11 @@ void home_desenhar(Uint32 agora) {
           // hands the bottom over to its logo and facts.
           if (cItem && tipo != FILEIRA_CONTINUE && tipo != FILEIRA_RETORNO && !editorial(tipo))
             novoep_desenhar(cItem, px, py, w, h, 1.0f - abre);
+          // Sound hint of the poster trailer, last so the open card's veil
+          // doesn't dim it; below the watched disc when there is one.
+          if (abre >= 0.98f && r == cartazFil && c == cartazCol && cartazDono())
+            trailer_desenhar_dica_som(cartazFade,
+              (cItem && cItem->progresso >= 90 && tipo != FILEIRA_CONTINUE) ? 44.0f : 0.0f);
         }
       }
     }

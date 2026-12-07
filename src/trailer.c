@@ -2,6 +2,9 @@
 #include "layout.h"
 #include "ajustes.h"
 #include "trailerfonte.h"
+#include "gfx.h"
+#include "text.h"
+#include "idioma.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -396,6 +399,36 @@ void trailer_definir_som(int som) {
   nativoAplicar();
 #endif
 }
+int trailer_tecla_som(const SDL_Event *e) {
+  SDL_Keycode k;
+  int sc;
+  if (e->type != SDL_KEYDOWN || !trailer_som_disponivel()) return 0;
+  k = e->key.keysym.sym; sc = e->key.keysym.scancode;
+  if (sc == NV_SCANCODE_CH_UP || k == SDLK_PAGEUP)     { trailer_definir_som(1); return 1; }
+  if (sc == NV_SCANCODE_CH_DOWN || k == SDLK_PAGEDOWN) { trailer_definir_som(0); return 1; }
+  if (sc == NV_SCANCODE_GREEN || k == SDLK_m) {
+    if (!e->key.repeat) trailer_definir_som(!trailer_som());
+    return 1;
+  }
+  return 0;
+}
+void trailer_desenhar_dica_som(float a, float descer) {
+  TxtLinha l;
+  GfxRect r, ic;
+  float ladoIc = 30.0f, pad = 16.0f;
+  if (!aberto || cheia || a <= 0.01f || !trailer_som_disponivel() || !trailer_tocando()) return;
+  l = txt_linha(TXT_CAPTION2, trailer_som() ? i18n("CH− silencia") : i18n("CH+ liga o som"),
+                245, 245, 245, 255);
+  // Top-right corner: the bottom-left holds the card's logo and facts and the
+  // top-left its availability badge.
+  r.w = pad + ladoIc + 10.0f + l.w + pad; r.h = l.h + 20.0f;
+  r.x = rect.x + rect.w - 18.0f - r.w; r.y = rect.y + 18.0f + descer;
+  if (r.x < rect.x + 8.0f || r.y + r.h > rect.y + rect.h - 8.0f) return;  // card too small
+  gfx_cor(r, NV_RAIO_PILL, 0.08f, 0.08f, 0.09f, 0.72f * a);
+  ic = (GfxRect){ r.x + pad, r.y + (r.h - ladoIc) * 0.5f, ladoIc, ladoIc };
+  gfx_icone(ic, trailer_som() ? "plr_volume-2" : "plr_volume-x", .96f, .96f, .96f, a);
+  txt_desenhar_alpha(l, ic.x + ladoIc + 10.0f, r.y + 10.0f, a);
+}
 int trailer_cheia(void)   { return aberto && cheia; }
 int trailer_tocando(void) {
 #ifdef __EMSCRIPTEN__
@@ -423,6 +456,7 @@ int trailer_evento(const SDL_Event *e) {
       e->key.keysym.scancode == NV_SCANCODE_BACK) { trailer_fechar(); return 1; }
   // UP / DOWN: sound on and off. Every trailer starts muted (Roro, 05/12/2026);
   // the full-screen page shows which arrow does what.
+  if (trailer_tecla_som(e)) return 1;
   if (k == SDLK_UP)   { trailer_definir_som(1); return 1; }
   if (k == SDLK_DOWN) { trailer_definir_som(0); return 1; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
