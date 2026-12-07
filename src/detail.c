@@ -181,6 +181,14 @@ static int  pedReproduzir = 0, pedMarcar = 0, pedFontes = 0;
 static int  pedAssistido = 0;
 static int  pedDoInicio = 0;         // botao "Reproduzir desde o inicio"
 static Uint32 okDesceEm = 0;
+// HOLD ON AN EPISODE CARD OR SEASON TAB (Roro, 2026-12-07: "you can hold it
+// however long you want and nothing happens until you release"). The menu now
+// opens AT the threshold, like the Home poster, and a ring fills on the card
+// while the key is down. holdVis is the eased ring (0..1) and holdPeso fades the
+// whole cue in after a short delay, so a plain tap never flashes it.
+static float holdVis = 0.0f, holdPeso = 0.0f;
+#define DET_HOLD_ATRASO_MS 140
+
 static float pg = 0.0f;              // 0..1: hero -> pagina rolada
 static Foco foco;
 static float animFoco[N_SECOES][N_ITENS];
@@ -2115,6 +2123,9 @@ void detail_evento(const SDL_Event *e) {
 
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
+  // Any other key while OK is down cancels the hold: the release that follows
+  // is not a click on whatever the arrow moved to.
+  if (okDesceEm && k != SDLK_RETURN && k != SDLK_KP_ENTER) okDesceEm = 0;
 
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE) {
@@ -2323,12 +2334,70 @@ static void revalidarIdx(void) {
   idx = novo;
 }
 
+// 1 when OK held on the focus now would open the watched menu (the two
+// branches of the KEYUP below that test NV_HOLD_MS on level 1).
+static int holdAlvo(void) {
+  if (nivel == 0 || pessoaAberta || episodios_menu_aberto()) return 0;
+  if (foco.fileira == SEC_TEMPORADAS) return foco.nColunas[SEC_TEMPORADAS] > 0;
+  if (foco.fileira == SEC_EPISODIOS)
+    return cat_episodio(idx, epAbsoluto(foco.coluna)) != NULL;
+  return 0;
+}
+
+// The hold cue: the card dims a little and a ring fills in its middle, with
+// the "more" dots appearing as it completes.
+static void desenhaHold(GfxRect r, float a) {
+  float w = holdPeso * a, d = 72.0f;
+  // Episode card: in the clear art band above the "EPISODE n" label, so the
+  // ring never sits on the title or synopsis.
+  GfxRect anel = { r.x + (r.w - d) * 0.5f,
+                   r.y + (NV_DETP_EP_SELO_Y - d) * 0.5f, d, d };
+  if (w < 0.01f) return;
+  if (r.h < d + 8.0f) {   // season tab: the ring sits to its right, smaller
+    d = r.h - 8.0f; if (d < 24.0f) d = 24.0f;
+    anel = (GfxRect){ r.x + r.w + 12.0f, r.y + (r.h - d) * 0.5f, d, d };
+  } else {
+    gfx_cor(r, NV_DETP_EP_RAIO / r.h, 0, 0, 0, 0.38f * w);
+  }
+  gfx_cor(anel, 0.5f, 0.04f, 0.045f, 0.05f, 0.72f * w);
+  gfx_anel(anel, 0.5f, 4.0f, 1, 1, 1, 0.22f * w);
+  { float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
+    gfx_anel_progresso(anel, 4.0f, holdVis, ar, ag, ab, w); }
+  { float pd = d * 0.11f, gap = d * 0.07f, tot = pd * 3 + gap * 2;
+    float x0 = anel.x + (d - tot) * 0.5f, y0 = anel.y + (d - pd) * 0.5f;
+    for (int i = 0; i < 3; i++) {
+      float on = holdVis * 3.0f - (float)i; on = on < 0 ? 0 : on > 1 ? 1 : on;
+      gfx_cor((GfxRect){ x0 + i * (pd + gap), y0, pd, pd }, 0.5f, 1, 1, 1, (0.30f + 0.70f * on) * w);
+    } }
+}
+
 void detail_atualizar(float dt, Uint32 agora) {
   // `agora` went unused when the season-switch rest period left (see the note
   // further below). It stays in the signature because it is the same as every
   // screen's and app.c calls them all the same way.
-  (void)agora;
   if (!aberto) return;
+  // THE HOLD FIRES AT THE THRESHOLD on the cards whose long press opens the
+  // watched menu. The KEYUP path stays the single place that decides what a
+  // press does: at the threshold it runs now, with the long duration, and the
+  // real KEYUP later finds okDesceEm at zero and does nothing.
+  { int alvo = holdAlvo();
+    float p = 0.0f;
+    if (alvo && okDesceEm && agora - okDesceEm >= NV_HOLD_MS) {
+      SDL_Event up;
+      memset(&up, 0, sizeof up);
+      up.type = SDL_KEYUP;
+      up.key.keysym.sym = SDLK_RETURN;
+      okDesceEm = agora - NV_HOLD_MS;
+      detail_evento(&up);
+      episodios_menu_consumir_ok();
+      holdVis = holdPeso = 0.0f;
+    } else if (alvo && okDesceEm && agora - okDesceEm > DET_HOLD_ATRASO_MS) {
+      p = (float)(agora - okDesceEm - DET_HOLD_ATRASO_MS) /
+          (float)(NV_HOLD_MS - DET_HOLD_ATRASO_MS);
+    }
+    if (p > 0.0f) { holdVis = p > 1.0f ? 1.0f : p; holdPeso = anim_mola(holdPeso, 1.0f, dt, NV_MOLA_FOCO); }
+    else { holdPeso = anim_mola(holdPeso, 0.0f, dt, NV_MOLA_FOCO); if (holdPeso < 0.01f) holdVis = 0.0f; }
+  }
   // LEAVING: interrupts the two threads even before the spring finishes.
   // Calling it every frame costs nothing (it is a flag under a mutex) and avoids
   // needing an edge: `saindo` is also set by paths that do not go through Back,
@@ -5231,11 +5300,18 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
     switch (r) {
       case SEC_TEMPORADAS: {
         GfxRect b = { x, y, w, NV_DETP_TEMP_H };
-        desenhaTemporada(b, c, f, a); break;
+        desenhaTemporada(b, c, f, a);
+        if (foco.fileira == r && foco.coluna == c) desenhaHold(b, a);
+        break;
       }
       case SEC_EPISODIOS: {
         GfxRect b = { x, y, NV_DETP_EP_W, NV_DETP_EP_H };
-        desenhaEpisodio(b, c, f, a, agora); break;
+        desenhaEpisodio(b, c, f, a, agora);
+        if (foco.fileira == r && foco.coluna == c) {
+          GfxRect th = { x, y, NV_DETP_EP_W, NV_DETP_EP_THUMB_H };
+          desenhaHold(th, a);
+        }
+        break;
       }
       case SEC_ABAS_INFO: {
         desenhaAbaInfo(x, y, c, f, a);
@@ -5618,6 +5694,7 @@ int detail_pediu_reproduzir(void) { int v = pedReproduzir; pedReproduzir = 0; re
 // assistindo" card, issue #93): the next frame falls into the same branch of
 // detail_pediu_reproduzir in app.c, with the page already open underneath.
 void detail_pedir_reproduzir(void) { pedReproduzir = 1; }
+void detail_pedir_do_inicio(void) { pedDoInicio = 1; }
 int detail_pediu_abrir(void) { int v = pedAbrir; pedAbrir = -1; return v; }
 int detail_pediu_assistido(void) { int v = pedAssistido; pedAssistido = 0; return v; }
 int detail_pediu_marcar(void)     { int v = pedMarcar;     pedMarcar = 0;     return v; }

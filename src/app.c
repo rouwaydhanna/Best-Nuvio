@@ -2618,6 +2618,26 @@ void app_atualizar(float dt, Uint32 agora) {
   guia_atualizar(dt, agora);
   if (player_aberto()) epg_passo();
   ctx_atualizar(dt, agora);
+  // "Start from beginning" in the Resume row's poster menu: the same path as
+  // OK on that card (open the page, play the card's episode), with the
+  // resume lock of the "Watch from the beginning" button.
+  { int i = ctx_pediu_do_inicio();
+    HomeItem it;
+    if (i >= 0 && cat_item(i) && !detail_aberto() && !player_aberto()) {
+      if (!(tela == TELA_HOME && home_item_focado(&it) && it.indice == i)) {
+        const CatItem *ci = cat_item(i);
+        memset(&it, 0, sizeof it);
+        it.indice = i;
+        it.rect = (GfxRect){ NV_TELA_W * 0.5f - 124.0f, NV_TELA_H * 0.5f - 186.0f,
+                             248.0f, 372.0f };
+        it.arte   = ci->poster[0] ? ci->poster : ci->backdrop;
+        it.titulo = ci->titulo; it.genero = ci->genero; it.meta = ci->meta;
+      }
+      cwTocarT = cwTocarE = 0;
+      episodioDaRetomada(i, &cwTocarT, &cwTocarE);
+      abrirTitulo(&it);
+      detail_pedir_do_inicio();
+    } }
   { int i = ctx_pediu_detalhes();
     if (i >= 0) {
       const CatItem *ci = cat_item(i);

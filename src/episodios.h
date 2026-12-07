@@ -33,6 +33,9 @@ void episodios_menu_desenhar(void);
 // episode) in the menu. The caller decides what to open — the menu doesn't know
 // the sources sheet.
 int  episodios_menu_pediu_fontes(void);
+// The menu was opened while OK is still held (detail page hold threshold):
+// ignore OK until that key is released.
+void episodios_menu_consumir_ok(void);
 // THE SEASON MENU (issue #108), alone over the screen of whoever calls — the
 // detail page opens it with a long press on the tab. Two rows: "Marcar
 // temporada como assistida" and "Desmarcar temporada". `temporada` is the

@@ -947,13 +947,16 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
     char rot[24];
     float cr, cg, cb;
     TxtLinha l;
-    if (novo) { ajustes_acento(&cr, &cg, &cb); snprintf(rot, sizeof rot, "%s", i18n("Novo")); }
+    // IN WORDS, not an arrow: the condensed caption font has no arrow glyphs,
+    // so on the TV "↓ 1" came out as a bare red "1" (Roro, 2026-12-07).
+    if (novo) { ajustes_acento(&cr, &cg, &cb); snprintf(rot, sizeof rot, "%s", i18n("Novo na fileira")); }
     else if (delta > 0) { cr = 0.30f; cg = 0.78f; cb = 0.45f;
-                          snprintf(rot, sizeof rot, "\xe2\x86\x91 %d", delta); }
+                          snprintf(rot, sizeof rot, i18n("Subiu %d na fileira"), delta); }
     else { cr = 0.90f; cg = 0.36f; cb = 0.36f;
-           snprintf(rot, sizeof rot, "\xe2\x86\x93 %d", -delta); }
+           snprintf(rot, sizeof rot, i18n("Caiu %d na fileira"), -delta); }
     l = txt_linha(TXT_COND_CAPTION, rot, 255, 255, 255, 255);
     { float bw = l.w + 22.0f;
+      if (cx - bw < px + pad + (ci->logo[0] ? w * 0.34f : 0.0f)) goto semTend;
       cx -= bw;
       gfx_cor((GfxRect){ cx, cy, bw, ch }, 0.5f, cr, cg, cb, 0.92f * a);
       { float lum = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb;
@@ -962,6 +965,7 @@ static void desenhaFaixaAberta(const CatItem *ci, int r, float px, float py,
         txt_desenhar_alpha(lt, cx + 11.0f, cy + (ch - lt.h) * 0.5f, a); }
       cx -= gap; }
   }
+semTend:
   // 2. Classificacao etaria.
   if (ci->classificacao[0]) {
     TxtLinha l = txt_linha(TXT_COND_CAPTION, ci->classificacao, 235, 235, 240, 255);
@@ -1591,6 +1595,7 @@ void home_evento(const SDL_Event *e) {
                         fileiras[foco.fileira].catId, fileiras[foco.fileira].titulo);
         }
       } else if (dur >= NV_HOLD_MS) {
+        if (fileiras[foco.fileira].tipo == FILEIRA_RETORNO) ctx_marcar_retomada();
         ctx_abrir(fileiraItemIndice(&fileiras[foco.fileira], foco.coluna));
       } else if (fileiraEhCanal(&fileiras[foco.fileira])) {
         // OK num cartao de canal abre o guia focado nele — o canal nao tem
@@ -1683,9 +1688,21 @@ void home_evento(const SDL_Event *e) {
       focoHero = 0;
       if (nFileiras > 0) {
         int c = foco.colunaLembrada[0];
+        // THE CARD THE SPOTLIGHT WAS SHOWING, when row 0 has it (Roro,
+        // 2026-12-07: spotlight on 4/6, Down lands on that same title in
+        // Continue watching, not on the card last focused there).
+        const CatItem *h = cat_item_exato(heroAtual);
+        if (h && h->imdb[0]) {
+          int n = fileiras[0].listaContinua ? fileiras[0].total : fileiras[0].n;
+          for (int q = 0; q < n && q < foco.nColunas[0]; q++) {
+            int ix = fileiraItemIndice(&fileiras[0], q);
+            const CatItem *ci = ix == heroAtual ? h : cat_item_exato(ix);
+            if (ci && !strcmp(ci->imdb, h->imdb)) { c = q; homeLiberarAte(0, q + 1); break; }
+          }
+        }
         if (c >= foco.nColunas[0]) c = foco.nColunas[0] - 1;
         if (c < 0) c = 0;
-        foco.fileira = 0; foco.coluna = c;
+        foco.fileira = 0; foco.coluna = c; foco.colunaLembrada[0] = c;
       }
       return;
     }
@@ -2207,6 +2224,7 @@ void home_atualizar(float dt, Uint32 agora) {
     okDesde = 0;
     // O menu contextual continua sendo o dono das acoes e da UI. A home so
     // dispara uma vez no limiar e consome o KEYUP seguinte.
+    if (!focoHero && fileiras[foco.fileira].tipo == FILEIRA_RETORNO) ctx_marcar_retomada();
     ctx_abrir(focoHero ? heroAtual : fileiraItemIndice(&fileiras[foco.fileira], foco.coluna));
   }
 
@@ -4436,6 +4454,12 @@ void home_registrar_retorno(int indice, double posSeg, double durSeg) {
   else if (novo >= 0) retomarRev++; // atualiza barra/tempo da mesma sessao
   const CatItem *c = novo >= 0 ? cat_item_exato(novo) : NULL;
   snprintf(retomarId, sizeof retomarId, "%s", c ? c->imdb : "");
+}
+// "Dismiss from Resume" in the poster menu: only the Resume row goes away; the
+// title keeps its progress and stays in Continue watching.
+void home_dispensar_retorno(void) {
+  if (retomarIndice < 0 && !retomarId[0]) return;
+  retomarIndice = -1; retomarId[0] = 0; retomarRev++;
 }
 int home_quer_sair(void) { return sair; }
 

@@ -52,6 +52,8 @@ int  detail_pediu_fontes(void);       // OK held down, or the "..." button
 // progress. For now it also sets `detail_pediu_reproduzir`, because the router
 // does not yet know how to open the player ignoring the saved point.
 int  detail_pediu_do_inicio(void);
+// Same as the "Watch from the beginning" button (home poster menu).
+void detail_pedir_do_inicio(void);
 // --- Title page (below the fold) --------------------------------------------
 // EVERYTHING from here down was measured on the LOGGED-IN web app, at
 // 1920x1080, on the series "Silo" (getBoundingClientRect / getComputedStyle),

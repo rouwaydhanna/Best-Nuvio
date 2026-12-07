@@ -654,6 +654,53 @@ int main(int argc, char **argv) {
            fxDesfN, fxDesfOk);
   }
 
+
+  // --- 20. HOLD OK ON AN EPISODE CARD (2026-12-07): the ring fills on the card
+  //         while OK is down and the watched menu opens AT the threshold, not
+  //         on release. The release afterwards must not choose anything.
+  { SDL_Event ev; Uint32 t0;
+    abrir(0, 0);
+    nosEpisodios(2);
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_RETURN;
+    detail_evento(&ev);
+    t0 = SDL_GetTicks();
+    while (SDL_GetTicks() - t0 < 470) { quadros(1); SDL_Delay(8); }
+    assert(!episodios_menu_aberto());
+    snprintf(nome, sizeof nome, "%s-20a-segurando-episodio.png", saida);
+    gravar(nome);
+    // (Saving the PNG above can take longer than the whole hold: run frames
+    // until the threshold.)
+    { int nq; for (nq = 0; nq < 200 && !episodios_menu_aberto(); nq++) { quadros(1); SDL_Delay(8); } }
+    if (SDL_GetTicks() - t0 < NV_HOLD_MS) { printf("FALHA: menu abriu antes do limiar\n"); return 1; }
+    if (!episodios_menu_aberto()) { printf("FALHA: menu nao abriu no limiar\n"); return 1; }
+    quadros(1);
+    { Uint32 t1 = SDL_GetTicks(); while (SDL_GetTicks() - t1 < 90) { quadros(1); SDL_Delay(8); } }
+    snprintf(nome, sizeof nome, "%s-20b-menu-abrindo.png", saida);
+    gravar(nome);
+    // Auto-repeat while still held: ignored. Then the release.
+    ev.key.repeat = 1; detail_evento(&ev);
+    ev.type = SDL_KEYUP; ev.key.repeat = 0; detail_evento(&ev);
+    if (!episodios_menu_aberto()) { printf("FALHA: soltar fechou/escolheu no menu\n"); return 1; }
+    { Uint32 t1 = SDL_GetTicks(); while (SDL_GetTicks() - t1 < 600) { quadros(1); SDL_Delay(8); } }
+    snprintf(nome, sizeof nome, "%s-20c-menu-aberto.png", saida);
+    gravar(nome);
+    memset(&ev, 0, sizeof ev);
+    ev.type = SDL_KEYDOWN; ev.key.keysym.sym = SDLK_DOWN; detail_evento(&ev);
+    { Uint32 t1 = SDL_GetTicks(); while (SDL_GetTicks() - t1 < 60) { quadros(1); SDL_Delay(8); } }
+    snprintf(nome, sizeof nome, "%s-20d-menu-foco-andando.png", saida);
+    gravar(nome);
+    ev.key.keysym.sym = SDLK_ESCAPE; detail_evento(&ev);
+    quadros(60);
+    // A short tap after a cancelled hold (arrow while held) does not open it.
+    ev.key.keysym.sym = SDLK_RETURN; detail_evento(&ev);
+    ev.key.keysym.sym = SDLK_RIGHT; detail_evento(&ev);
+    t0 = SDL_GetTicks();
+    while (SDL_GetTicks() - t0 < NV_HOLD_MS + 100) { quadros(1); SDL_Delay(8); }
+    if (episodios_menu_aberto()) { printf("FALHA: seta nao cancelou o segurar\n"); return 1; }
+    printf("segurar episodio: ok\n");
+  }
+
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(janela);
   SDL_Quit();

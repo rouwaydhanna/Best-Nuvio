@@ -65,6 +65,8 @@ void home_encerrar(void);
 // nor end).
 void home_registrar_retorno(int indice, double posSeg, double durSeg);
 int  home_quer_sair(void);
+// Drops the "Resume now" row (poster menu); Continue watching is untouched.
+void home_dispensar_retorno(void);
 int  home_pediu_abrir(void);   // OK pressionado: consome o pedido
 int  home_pediu_tocar(void);   // OK on a resume card with "OK on the card" = Resume
 int  home_pediu_menu(void);    // LEFT on the first column: calls the menu

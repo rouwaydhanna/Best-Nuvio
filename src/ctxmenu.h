@@ -19,6 +19,11 @@
 // key nor open on KEYDOWN; that way a short tap still opens the detail and
 // the modal only receives D-pad focus after it is visible.
 void ctx_abrir(int indice);
+// Call right before ctx_abrir when the card is in the "Resume now" row: the menu
+// then offers "Start from beginning" and "Dismiss from Resume".
+void ctx_marcar_retomada(void);
+// Catalog index whose "Start from beginning" was chosen, or -1. Consumed once.
+int  ctx_pediu_do_inicio(void);
 int  ctx_aberto(void);
 // Discards the menu and any pending OK when the owner switches profile.
 void ctx_fechar(void);

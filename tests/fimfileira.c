@@ -52,6 +52,7 @@ int  detail_aberto(void) { return 0; }
 int  trailer_aberto(void) { return 0; }
 int  trailer_tocando(void) { return 0; }
 void ctx_abrir(int indice) { (void)indice; nCtx++; }
+void ctx_marcar_retomada(void) {}
 void vertudo_abrir(const char *b, const char *t, const char *c, const char *ti) {
   (void)b; (void)t; (void)c; (void)ti; nVerTudo++;
 }

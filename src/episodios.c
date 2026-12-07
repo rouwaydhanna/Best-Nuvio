@@ -79,6 +79,7 @@ static int vmSegurando, vmConsumir;
 // pressed again.
 #define FEITO_MS 900
 static int vmFeito, vmFeitoN, vmFeitoVisto; static Uint32 vmFeitoAte;
+static float vmFocoAnim[VM_N];   // eased focus per option (menuDesenhar)
 
 // THE MENU'S TARGET IS EXPLICIT, and not read from the sheet's state.
 //
@@ -125,6 +126,7 @@ static void menuAbrir(int idx, int t, int e, const char *nome, int so) {
   // and there consuming the release makes sense.
   vmAberto = 1; vmFoco = 0; vmConsumir = 0; vmFontesPed = 0;
   vmFeito = 0;
+  memset(vmFocoAnim, 0, sizeof vmFocoAnim);
   vmQuantos[VM_ESTE] = 1;
   vmQuantos[VM_ATE]  = montarLote(idx, VM_ATE, t, e, NULL, 0);
   vmQuantos[VM_TEMP] = montarLote(idx, VM_TEMP, t, e, NULL, 0);
@@ -271,8 +273,27 @@ int episodios_escolheu(int *t, int *e) {
 static void ponteiroVmOpcao(int i, int b) { (void)b; if (i >= 0 && i < vmOpcoes()) vmFoco = i; }
 static void ponteiroVmFora(int a, int b) { (void)a; (void)b; vmAberto = 0; }
 
+// OPEN/CLOSE AND FOCUS ARE SPRINGS (Roro, 2026-12-07: the menu "feels buggy",
+// make it nicer with animations). The card rises and fades in, the options
+// follow in a short stagger, and the focused pill eases instead of flipping.
+// The springs live here so both hosts (sheet and detail page) get them.
+static float vmEntrada;
+static Uint32 vmTick;
+
 static void menuDesenhar(float x, float larg, float anim) {
-  if (!vmAberto) return;
+  { Uint32 now = SDL_GetTicks();
+    float dt = vmTick ? (float)(now - vmTick) / 1000.0f : 0.0f;
+    int red = ajustes_animacoes_reduzidas();
+    if (dt > 0.1f) dt = 0.1f;
+    vmTick = now;
+    vmEntrada = red ? (vmAberto ? 1.0f : 0.0f)
+                    : anim_mola(vmEntrada, vmAberto ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
+    for (int i = 0; i < VM_N; i++)
+      vmFocoAnim[i] = red ? (i == vmFoco ? 1.0f : 0.0f)
+                          : anim_mola(vmFocoAnim[i], i == vmFoco ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
+  }
+  if (!vmAberto && vmEntrada < 0.01f) return;
+  anim *= vmEntrada;
   {
     const CatItem *ci=cat_item(vmIdx);
     // CENTERED OVER THE SHEET, and not over the screen. The sheet takes only the
@@ -306,7 +327,7 @@ static void menuDesenhar(float x, float larg, float anim) {
          + 26.0f    // a dica
          + PAD;     // rodape
     if (vmFeito) mh = optTop + 60.0f + PAD;   // only the check and the phrase
-    { GfxRect m={x+(larg-mw)*.5f,(NV_TELA_H-mh)*.5f,mw,mh};
+    { GfxRect m={x+(larg-mw)*.5f,(NV_TELA_H-mh)*.5f+(1.0f-vmEntrada)*36.0f,mw,mh};
     if (ponteiro_ativo() && anim > .5f) {
       ponteiro_camada();
       if (!vmFeito) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H, NULL, ponteiroVmFora, 0, 0);
@@ -373,8 +394,12 @@ static void menuDesenhar(float x, float larg, float anim) {
       if (SDL_GetTicks() >= vmFeitoAte) { vmAberto = 0; vmFeito = 0; }
     } else
     for(i=0;i<vmOpcoes();i++) {
-      GfxRect r={m.x+24,m.y+optTop+(float)i*OPT_PASSO,mw-48,OPT_H};
-      float f=(i==vmFoco)?1.0f:0.0f;
+      // Stagger: each option arrives 6% of the spring later and 14 px lower.
+      float ai=(vmEntrada-(float)i*0.06f)/(1.0f-(float)i*0.06f);
+      if (ai<0.0f) ai=0.0f;
+      if (ai>1.0f) ai=1.0f;
+      GfxRect r={m.x+24,m.y+optTop+(float)i*OPT_PASSO+(1.0f-ai)*14.0f,mw-48,OPT_H};
+      float f=vmFocoAnim[i];
       if (anim > .5f) ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroVmOpcao, NULL, i, 0);
       const char *nomeIcone;
       char rot[120];
@@ -421,7 +446,7 @@ static void menuDesenhar(float x, float larg, float anim) {
       }
       // The same primary button as the app: solid accent, ink by contrast and
       // a short light behind the target, with no glass, ring or second frame.
-      botao_pilula(r,rot,nomeIcone,f,1,1,anim);
+      botao_pilula(r,rot,nomeIcone,f,1,1,anim*ai);
     }
     // THE HINT STAYS BELOW THE LAST OPTION, with 22 of slack and not 8. With 8 it
     // touched the "Fontes deste episódio" pill — in the TV capture the two lines
@@ -816,6 +841,7 @@ void episodios_menu_evento(const SDL_Event *e) {
   if (vmAberto && vmSo) menuEvento(e);
 }
 void episodios_menu_desenhar(void) {
-  if (vmAberto && vmSo) menuDesenhar(0.0f, (float)NV_TELA_W, 1.0f);
+  if (vmSo) menuDesenhar(0.0f, (float)NV_TELA_W, 1.0f);
 }
+void episodios_menu_consumir_ok(void) { if (vmAberto) vmConsumir = 1; }
 int  episodios_menu_pediu_fontes(void) { int v = vmFontesPed; vmFontesPed = 0; return v; }

@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ponteiro.h"
+#include "home.h"
 
 // Keeps Trakt's public header stable: these reads are the internal contract
 // between the modal and the port's own asynchronous writes.
@@ -161,13 +162,18 @@ static int observarHold(void *u, SDL_Event *e) {
 // one place, so a sixth option stops appearing instead of corrupting
 // memory — but "stops appearing" is also a defect, and that is why the number goes up
 // here and not silently.
-#define CTX_MAX 7
+#define CTX_MAX 9
 static struct { const char *rot; int acao; } ops[CTX_MAX];
 static int nOps;
 static float focoAnim[CTX_MAX];
 static int holdObservador;
 enum { OP_DETALHES, OP_LISTA, OP_ASSISTIDO, OP_TIRAR_CONTINUAR, OP_RECOMENDAR, OP_AVALIAR,
-       OP_FILA };
+       OP_FILA, OP_DO_INICIO, OP_DISPENSAR };
+// OPENED FROM THE "RESUME NOW" ROW (Roro, 2026-12-07): two more rows at the top,
+// "Start from beginning" and "Dismiss from Resume". Dismiss only drops that row;
+// progress stays, so the title keeps its Continue watching card. Armed by the
+// home right before ctx_abrir and consumed by it.
+static int daRetomada, retomadaArmada, pedDoInicio = -1;
 
 // RATING on Trakt, one row that cycles on OK: Loved it (10) -> Liked it (7) ->
 // Didn't like it (3) -> no rating. The label shows what was last sent.
@@ -245,6 +251,10 @@ static void montar(void) {
   if (!ci) return;
   // "Mais informações" in the panel, which is the name the owner gave when asking; the
   // effect is the same as the poster's "Ver detalhes" (the title's page).
+  if (daRetomada) {
+    juntar("Começar do início", OP_DO_INICIO);
+    juntar("Dispensar de Retomar agora", OP_DISPENSAR);
+  }
   juntar(doPainel ? "Mais informações" : "Ver detalhes", OP_DETALHES);
   // Without an IMDb there is no supported remote endpoint for this action. Do not offer
   // a button that would only seem to work and would invent local state.
@@ -321,10 +331,13 @@ void ctx_abrir(int indice) {
     holdPronto = 0;
     return;
   }
-  if (indice < 0 || indice >= cat_n() || !cat_item(indice)) return;
+  if (indice < 0 || indice >= cat_n() || !cat_item(indice)) { retomadaArmada = 0; return; }
   doPainel = 0;
+  daRetomada = retomadaArmada; retomadaArmada = 0;
   abrirComum(indice);
 }
+void ctx_marcar_retomada(void) { retomadaArmada = 1; }
+int ctx_pediu_do_inicio(void) { int v = pedDoInicio; pedDoInicio = -1; return v; }
 
 // What the two doors do the same. Kept separate so panel mode is not a
 // second copy of the initialization that diverges at the first fix.
@@ -344,6 +357,7 @@ static void abrirComum(int indice) {
 }
 
 void ctx_abrir_salvo(const CatItem *titulo) {
+  daRetomada = retomadaArmada = 0;
   if (holdCancelado) {
     holdCancelado = 0;
     holdPronto = 0;
@@ -521,6 +535,14 @@ static void aplicar(void) {
         desc_remontar_fileiras();
       }
       montar();
+      break;
+    case OP_DO_INICIO:
+      pedDoInicio = idx;
+      aberto = 0;
+      break;
+    case OP_DISPENSAR:
+      home_dispensar_retorno();
+      aberto = 0;
       break;
     case OP_FILA:
       fila_alternar(ci->imdb, ci->tipo, ci->titulo);
@@ -726,8 +748,11 @@ void ctx_desenhar(Uint32 agora) {
   { GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
     gfx_cor(tela, 0.0f, 0, 0, 0, 0.72f * a); }
 
+  // NINE ROWS DON'T FIT at full height (Resume now card with Trakt and a
+  // recommend service): past 7 the rows tighten so the card stays on screen.
+  float linha = nOps > 7 ? 62.0f : CTX_LINHA, gapL = nOps > 7 ? 10.0f : CTX_GAP;
   alt = CTX_PAD * 2.0f + CTX_CAB +
-        (float)nOps * (CTX_LINHA + CTX_GAP) - CTX_GAP + CTX_RODAPE;
+        (float)nOps * (linha + gapL) - gapL + CTX_RODAPE;
   x = (NV_TELA_W - CTX_W) * 0.5f;
   y = (NV_TELA_H - alt) * 0.5f;
   if (aberto && a > 0.5f && ponteiro_ativo()) {
@@ -776,8 +801,8 @@ void ctx_desenhar(Uint32 agora) {
     } }
 
   for (i = 0; i < nOps; i++) {
-    float by = y + CTX_PAD + CTX_CAB + (float)i * (CTX_LINHA + CTX_GAP);
-    GfxRect r = { x + CTX_PAD, by, CTX_W - CTX_PAD * 2.0f, CTX_LINHA };
+    float by = y + CTX_PAD + CTX_CAB + (float)i * (linha + gapL);
+    GfxRect r = { x + CTX_PAD, by, CTX_W - CTX_PAD * 2.0f, linha };
     float f = focoAnim[i];
     if (aberto && a > 0.5f)
       ponteiro_alvo(r.x, r.y, r.w, r.h, ponteiroCtxOpcao, NULL, i, 0);
@@ -796,6 +821,8 @@ void ctx_desenhar(Uint32 agora) {
       case OP_ASSISTIDO: icone = historicoDe(ci) == 1
                                  ? "naovisto" : "visto"; break;
       case OP_TIRAR_CONTINUAR: icone = "oculto"; break;
+      case OP_DO_INICIO: icone = "plr_rotate-ccw"; break;
+      case OP_DISPENSAR: icone = "plr_x"; break;
       case OP_RECOMENDAR: icone = "recomendar"; break;
       case OP_AVALIAR: icone = "aj_star"; break;
       case OP_FILA: icone = fila_tem(ci->imdb) ? "check" : "aj_list-checks"; break;
