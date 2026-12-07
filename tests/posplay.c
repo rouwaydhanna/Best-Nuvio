@@ -201,6 +201,37 @@ int main(void) {
   assert(t == 5 && e == 9);               // and not 3, the "next" of E2
   puts("ok  o proximo sai do episodio que o player toca");
 
+  // 9. A REAL CREDITS MARKER (janela 2) starts the countdown at once, like
+  //    Max/Netflix: 10 s, not the final seconds of the file.
+  posplay_fechar();
+  aquecer(3600.0, 1);
+  posplay_atualizar(0.016f, 1000, 3400.0, 3600.0, 1, 0, 2);   // 200 s left
+  assert(posplay_visivel());
+  posplay_atualizar(0.016f, 1000 + 9000, 3409.0, 3600.0, 1, 0, 2);
+  assert(posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  posplay_atualizar(0.016f, 1000 + 10100, 3410.0, 3600.0, 1, 0, 2);
+  assert(!posplay_visivel());
+  assert(posplay_pediu_episodio(&t, &e) && t == 5 && e == 9);
+  puts("ok  marcador de creditos: contagem de 10 s comeca na hora");
+
+  // 10. WATCH CREDITS: RIGHT moves to it and stops the countdown; OK on it
+  //     dismisses without asking for an episode.
+  posplay_fechar();
+  aquecer(3600.0, 1);
+  posplay_atualizar(0.016f, 1000, 3400.0, 3600.0, 1, 0, 2);
+  assert(tecla(SDLK_RIGHT) == 1);
+  posplay_atualizar(0.016f, 1000 + 20000, 3420.0, 3600.0, 1, 0, 2);
+  assert(posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  assert(tecla(SDLK_LEFT) == 1);           // back on Next episode: still stopped
+  posplay_atualizar(0.016f, 1000 + 40000, 3440.0, 3600.0, 1, 0, 2);
+  assert(posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  assert(tecla(SDLK_RIGHT) == 1);
+  assert(tecla(SDLK_RETURN) == 1);
+  assert(!posplay_visivel() && !posplay_pediu_episodio(&t, &e));
+  posplay_atualizar(0.016f, 1000 + 41000, 3441.0, 3600.0, 1, 0, 2);
+  assert(!posplay_visivel());
+  puts("ok  Assistir creditos para a contagem e dispensa");
+
   // THE MOVIE PANEL MUST NOT COME UP AT THE START. Report: "More Like This
   // appears when the movie starts".
   //

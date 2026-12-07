@@ -26,7 +26,15 @@
 #define PP_FILME_FRAC     0.045
 #define PP_FILME_MIN_S    150.0
 #define PP_FILME_MAX_S    330.0
-#define PP_CONTAGEM_S     5
+#define PP_CONTAGEM_S     10
+// END-OF-EPISODE REDESIGN (Roro, 2026-12-07: "the player gets minimized and
+// there is also a skip credit button, it looks messy"). Modelled on Max and
+// Netflix: when a real credits marker starts, the Up Next card counts down
+// PP_CONTAGEM_CRED_S and plays the next episode, unless the person picks
+// "Watch credits". At the very end of the stream a dismissed card comes back
+// once for PP_FIM_S, the short post-play every service has.
+#define PP_CONTAGEM_CRED_S 10
+#define PP_FIM_S           5
 // Guards from #115 ("More like this appears too early — at the start of the
 // movie"). See posplay_regra_filme.
 #define PP_FILME_METADE   0.5     // never before half the duration
@@ -40,12 +48,14 @@
 #define PP_MAX       5
 #define PP_PAD      32.0f
 #define PP_ROTULO_H 44.0f
-// Next episode card, in the mold of the one in episodios.c (thumb 184x130),
-// enlarged for the distance of someone lying on the couch.
-#define PP_EP_W     980.0f
-#define PP_EP_H     260.0f
-#define PP_EP_PAD    18.0f
+// UP NEXT CARD (series). Bottom-right over a full-screen video, like Max,
+// Disney+ and Netflix: a 16:9 still, the episode's name, and two buttons.
+// The video no longer shrinks for it (only the movie panel still does).
+#define PP_EP_W       880.0f
 #define PP_EP_THUMB_W 320.0f
+#define PP_EP_THUMB_H 180.0f
+#define PP_EP_BTN_H    68.0f
+#define PP_EP_GAP      26.0f
 #define PP_EP_RAIO    24.0f
 // STEP between lines, not gap: txt_bloco puts line i at y + i*leading.
 #define PP_LD_SIN     28.0f
@@ -82,6 +92,14 @@ static int    pergunta;              // "Still watching?" instead of a countdown
 static float  anim;
 static Uint32 fecharEm;              // 0 = sem contagem
 static int    pedT, pedE, pedTitulo = -1;
+// Up Next card: focus springs of its two buttons (0 = Next episode,
+// 1 = Watch credits), how long the running countdown is (for the fill
+// sweep), whether moving to Watch credits stopped it, and whether the
+// end-of-stream comeback already happened for this episode.
+static float  focoBtn[2];
+static Uint32 contagemMs;
+static int    contagemParada;
+static int    fimReaberto;
 static int    proxT, proxE;          // proximo episodio, quando ha
 static char   proxNome[120];
 
@@ -111,6 +129,7 @@ void posplay_fechar(void) {
   durVista = 0.0; durEstavel = 0.0;   // new title: the duration starts over
   pedT = pedE = 0; pedTitulo = -1;
   dispensado = 0;   // new title: the previous one's dismissal no longer counts
+  fimReaberto = 0; contagemParada = 0; contagemMs = 0; pergunta = 0;
 }
 
 int posplay_pediu_episodio(int *t, int *e) {
@@ -224,6 +243,8 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   double creditosSeg = video_creditos();
   if (creditosSeg <= 1.0) creditosSeg = intro_creditos_seg();
   anim = anim_mola(anim, visivel ? 1.0f : 0.0f, dt, NV_MOLA_TELA);
+  focoBtn[0] = anim_mola(focoBtn[0], foco == 0 ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
+  focoBtn[1] = anim_mola(focoBtn[1], foco == 1 ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
   if (durSeg - durVista > 2.0 || durVista - durSeg > 2.0) {
     durVista = durSeg;
     durEstavel = 0.0;
@@ -254,6 +275,13 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   // Left the zone (the owner rewound the movie): the dismissal expires and the
   // panel can come up again when they reach the end once more.
   if (!deveAparecer) dispensado = 0;
+  // "Watch credits" lasts until the credits end. When the stream itself ends
+  // the card comes back ONCE with a short countdown (Max: "the next episode
+  // won't start until the current one is completely finished").
+  if (ehSerie && deveAparecer && dispensado && !fimReaberto && video_terminou() &&
+      ajustes_proximo_auto() && !sono_fim_episodio()) {
+    dispensado = 0; fimReaberto = 1;
+  }
 
   if (deveAparecer && !visivel && !dispensado) {
     if (!ehSerie)
@@ -285,8 +313,21 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
       player_episodio_atual(&t, &e);
       if (!(t > 0 && e > 0) && ci) { t = ci->temporada; e = ci->episodio; }
       if (t > 0 && e > 0 && acharProximo(idx, t, e)) {
-        fecharEm = 0;            // the countdown only enters in the final seconds
+        fecharEm = 0; contagemMs = 0; contagemParada = 0;
+        focoBtn[0] = 1.0f; focoBtn[1] = 0.0f;
         visivel = 1;
+        // A REAL CREDITS MARKER (janelaSerie 2): the credits are rolling, so
+        // the countdown starts now, like Max and Netflix. The 2-minute
+        // estimate (1) may still be the last scene: there it waits for the
+        // final seconds, as before.
+        if (janelaSerie == 2 && ajustes_proximo_auto() && !pergunta) {
+          double resta = durSeg - posSeg;
+          if (resta > (double)PP_CONTAGEM_CRED_S) resta = PP_CONTAGEM_CRED_S;
+          if (resta < 1.0) resta = 1.0;
+          contagemMs = (Uint32)(resta * 1000.0);
+          fecharEm = agora + contagemMs;
+          if (!fecharEm) fecharEm = 1;
+        }
       }
       // No next episode (end of the series): nothing appears. Showing an empty
       // panel on the last episode would be worse than showing nothing.
@@ -313,16 +354,19 @@ void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
   // before the end in some series, and a fixed clock would fire in the middle
   // of them.
   // Autoplay off (Settings > Playback): no countdown; the player leaves at the end.
-  if (visivel && serie && !fecharEm && !pergunta && ajustes_proximo_auto()) {
+  if (visivel && serie && !fecharEm && !pergunta && !contagemParada &&
+      ajustes_proximo_auto()) {
     double resta = durSeg - posSeg;
     // THE STREAM ENDED (Roro, 1.5.35: "when an episode ended nothing happened,
     // it was stuck on the player"). The duration the pipeline reports can be a
     // few seconds longer than the stream, so the position stops short of the
     // last 5 s and the countdown never armed. End of stream is the end.
-    if (video_terminou()) resta = 0.0;
+    // The short post-play: the card stays PP_FIM_S on the ended stream.
+    if (video_terminou()) resta = PP_FIM_S;
     if (resta <= (double)PP_CONTAGEM_S) {
       if (resta < 0.0) resta = 0.0;
-      fecharEm = agora + (Uint32)(resta * 1000.0);
+      contagemMs = (Uint32)(resta * 1000.0);
+      fecharEm = agora + contagemMs;
       if (!fecharEm) fecharEm = 1;   // 0 quer dizer "sem contagem"
     }
   }
@@ -371,9 +415,22 @@ int posplay_evento(const SDL_Event *e) {
     return 2;
   }
   if (serie) {
-    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      pedT = proxT; pedE = proxE; esconder(); return 1;
+    // Two buttons: Next episode (0) and Watch credits (1). Moving to Watch
+    // credits stops the countdown: someone choosing is not rushed.
+    if (k == SDLK_RIGHT || k == SDLK_LEFT) {
+      int novo = k == SDLK_RIGHT ? 1 : 0;
+      if (novo != foco) {
+        foco = novo;
+        if (foco == 1 && fecharEm) { fecharEm = 0; contagemParada = 1; }
+      }
+      return 1;
     }
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (foco == 0) { pedT = proxT; pedE = proxE; }
+      esconder();
+      return 1;
+    }
+    if (k == SDLK_UP) return 1;
     return 0;
   }
   { int n = extras_n_relacionados();
@@ -400,86 +457,134 @@ void posplay_desenhar(Uint32 agora, float baseY) {
   if (a < 0.01f) return;
 
   if (serie) {
-    // EPISODE CARD, and not the loose-text box of the first version. The owner
-    // asked for "igual o card de episodios" (like the episodes card): still on
-    // the left, T#E# badge over it, name and state on the right. The measures
-    // are those of episodios.c (thumb 184x130) multiplied for the distance of an
-    // end-of-episode panel.
+    // UP NEXT CARD, bottom-right, over the full-screen video (Roro,
+    // 2026-12-07: the shrinking player plus a separate Skip credits pill
+    // looked messy). Same anatomy as Max / Disney+ / Netflix: a soft scrim in
+    // the corner, a 16:9 still, "Up next" + the episode, and two buttons. The
+    // countdown is a fill that sweeps across the focused Next episode button.
     const CatItem *ci = cat_item(idx);
     const CatEp *px = NULL;
     int i, n = cat_n_episodios(idx);
-    float cardW = PP_EP_W, cardH = PP_EP_H;
-    float cy = baseY - cardH;
-    float sobe = (1.0f - a) * 20.0f;
-    int resta = fecharEm > agora ? (int)((fecharEm - agora + 999) / 1000) : 0;
-    char cab[64], num[40];
-    GfxRect card, tr;
+    float w = PP_EP_W;
+    float xr = NV_TELA_W - NV_DETP_X;
+    float x0 = xr - w;
+    float hTot = PP_EP_THUMB_H + PP_EP_GAP + PP_EP_BTN_H;
+    float sobe = (1.0f - a) * 28.0f;
+    float y0 = baseY - hTot + sobe;
+    float prog = 0.0f;
+    char cab[96], num[40];
+    GfxRect tr;
 
     for (i = 0; i < n; i++) {
       const CatEp *e = cat_episodio(idx, i);
       if (e && e->temporada == proxT && e->episodio == proxE) { px = e; break; }
     }
-    cy += sobe;
+    if (fecharEm && contagemMs) {
+      Uint32 falta = fecharEm > agora ? fecharEm - agora : 0;
+      prog = 1.0f - (float)falta / (float)contagemMs;
+      if (prog < 0.0f) prog = 0.0f;
+      if (prog > 1.0f) prog = 1.0f;
+    }
 
-    { TxtLinha t;
-      if (pergunta)  snprintf(cab, sizeof cab, "%s", i18n("Ainda está assistindo?"));
-      else if (resta > 0) snprintf(cab, sizeof cab, i18n("A seguir em %d s"), resta);
-      else           snprintf(cab, sizeof cab, "A seguir");
-      t = txt_linha(TXT_DET_META2, cab, 214, 216, 222, 255);
-      txt_desenhar_alpha(t, x, cy - t.h - 12.0f, a * 0.92f); }
+    // SCRIM: a bottom veil (the same one the Audio and subtitles sheet
+    // uses), so the text reads over a bright credits frame without a hard box
+    // over the picture.
+    { float vy = y0 - 300.0f, vs = y0 - 40.0f;
+      gfx_rect((GfxRect){ 0, vy, NV_TELA_W, vs - vy }, 0, GFX_VEU_BAIXO,
+               0, 0, 0, 0.0f, 0, 0, 0, 0.62f * a);
+      gfx_cor((GfxRect){ 0, vs, NV_TELA_W, NV_TELA_H - vs }, 0.0f, 0, 0, 0, 0.62f * a);
+      gfx_rect((GfxRect){ 0, vs, NV_TELA_W, NV_TELA_H - vs }, 0, GFX_VEU_BAIXO,
+               0, 0, 0, 0.0f, 0, 0, 0, 0.30f * a); }
 
-    // The card ALWAYS has focus: it is the only target on this screen. Without
-    // the ring it doesn't read as something that answers to OK — the report's
-    // "nao ta pra clicar" (it's not clickable) was half data (OK already worked)
-    // and half appearance.
-    card.x = x; card.y = cy; card.w = cardW; card.h = cardH;
-    { float fr, fg, fb;
-      GfxRect anel = { card.x - 3, card.y - 3, card.w + 6, card.h + 6 };
-      corFocoPosplay(&fr, &fg, &fb);
-      gfx_cor(anel, PP_EP_RAIO / anel.h, fr, fg, fb, a); }
-    gfx_cor(card, PP_EP_RAIO / cardH, .085f, .085f, .095f, a);
-
-    tr.x = card.x + PP_EP_PAD; tr.y = card.y + PP_EP_PAD;
-    tr.w = PP_EP_THUMB_W; tr.h = cardH - PP_EP_PAD * 2.0f;
+    // STILL, 16:9, with the episode number on it.
+    tr.x = x0; tr.y = y0; tr.w = PP_EP_THUMB_W; tr.h = PP_EP_THUMB_H;
     { const char *arte = (px && px->thumb[0]) ? px->thumb
                        : (ci ? ci->backdrop : "");
       GLuint t = arte[0] ? tex_obter_larg(arte, tr.w) : 0;
-      gfx_cor(tr, PP_EP_RAIO / tr.h, .19f, .19f, .20f, a);
+      float raio = 14.0f / tr.h;
+      gfx_cor(tr, raio, .16f, .16f, .17f, a);
       if (t) {
         gfx_tex_aspect_atual = tex_aspecto(arte);
-        gfx_rect(tr, t, GFX_CARD, 0, 0, 0, PP_EP_RAIO / tr.h, 0, 0, 0, a);
+        gfx_rect(tr, t, GFX_CARD, 0, 0, 0, raio, 0, 0, 0, a);
         gfx_tex_aspect_atual = 0.0f;
-      } }
-    snprintf(num, sizeof num, i18n("T%dE%d"), proxT, proxE);
-    { GfxRect selo = { tr.x + 10.0f, tr.y + tr.h - 44.0f, 96.0f, 34.0f };
-      gfx_cor(selo, 0.2f, .025f, .025f, .03f, 0.92f * a);
-      txt_desenhar_alpha(txt_linha(TXT_MINI, num, 240, 240, 242, 255),
-                         selo.x + 14.0f, selo.y + 6.0f, a); }
+      }
+      gfx_anel(tr, raio, 1.5f, 1.0f, 1.0f, 1.0f, 0.14f * a); }
 
+    // TEXT beside the still: "Up next · S2E8", name, date · runtime, synopsis.
     { float tx = tr.x + tr.w + 28.0f;
-      float tw = card.w - (tx - card.x) - PP_EP_PAD;
-      float ty = card.y + PP_EP_PAD + 4.0f;
-      TxtLinha t = txt_linha_corta(TXT_TITULO3,
-                                   (px && px->nome[0]) ? px->nome : num,
-                                   255, 255, 255, 255, tw);
+      float tw = xr - tx;
+      float ty = y0 + 2.0f;
+      TxtLinha t;
+      snprintf(num, sizeof num, i18n("T%dE%d"), proxT, proxE);
+      if (pergunta) snprintf(cab, sizeof cab, "%s", i18n("Ainda está assistindo?"));
+      else snprintf(cab, sizeof cab, "%s  ·  %s", i18n("A seguir"), num);
+      t = txt_linha_corta(TXT_DET_META2, cab, 222, 224, 230, 255, tw);
+      txt_desenhar_alpha(t, tx, ty, a);
+      ty += t.h + 6.0f;
+      t = txt_linha_corta(TXT_HEADLINE, (px && px->nome[0]) ? px->nome : num,
+                          255, 255, 255, 255, tw);
       txt_desenhar_alpha(t, tx, ty, a);
       ty += t.h + 8.0f;
       if (px && (px->data[0] || px->duracao[0])) {
         char est[96];
-        snprintf(est, sizeof est, "%s%s%s", px->data,
-                 px->data[0] && px->duracao[0] ? " · " : "", px->duracao);
-        { TxtLinha l = txt_linha_corta(TXT_PG_FIM, est, 186, 188, 194, 255, tw);
-          txt_desenhar_alpha(l, tx, ty, a * 0.92f);
+        snprintf(est, sizeof est, "%s%s%s", px->duracao,
+                 px->data[0] && px->duracao[0] ? "  ·  " : "", px->data);
+        { TxtLinha l = txt_linha_corta(TXT_PG_FIM, est, 176, 179, 186, 255, tw);
+          txt_desenhar_alpha(l, tx, ty, a * 0.95f);
           ty += l.h + 8.0f; } }
-      if (px && px->sinopse[0])
-        txt_bloco(TXT_PG_FIM, px->sinopse, 186, 188, 194, tx, ty, tw,
-                  PP_LD_SIN, a * 0.88f, 2); }
+      if (px && px->sinopse[0] && ty + PP_LD_SIN * 2.0f <= y0 + PP_EP_THUMB_H + 6.0f)
+        txt_bloco(TXT_PG_FIM, px->sinopse, 176, 179, 186, tx, ty, tw,
+                  PP_LD_SIN, a * 0.85f, 2); }
 
-    { TxtLinha t = txt_linha(TXT_DET_META2, pergunta
-                             ? "OK para continuar assistindo  ·  Voltar para parar"
-                             : "OK para começar agora  ·  Baixo para o player  ·  Voltar para ficar",
-                             150, 154, 163, 255);
-      txt_desenhar_alpha(t, x, card.y + cardH + 14.0f, a * 0.85f); }
+    // BUTTONS. White when focused (the player's focus), dark glass when not.
+    // Label rasters are cached in both inks and crossfaded by the focus spring.
+    { const char *rot[2] = { "Próximo episódio", "Assistir créditos" };
+      float bx = x0, by = y0 + PP_EP_THUMB_H + PP_EP_GAP, h = PP_EP_BTN_H;
+      int b;
+      for (b = 0; b < 2; b++) {
+        float f = focoBtn[b];
+        int icone = (b == 0);
+        TxtLinha claro = txt_linha(TXT_BODY, rot[b], 250, 250, 252, 255);
+        TxtLinha escuro = txt_linha(TXT_BODY, rot[b], 18, 18, 20, 255);
+        float lado = 30.0f, ic = icone ? 30.0f : 0.0f, ig = icone ? 14.0f : 0.0f;
+        float bw = claro.w + lado * 2.0f + ic + ig;
+        GfxRect r = { bx, by, bw, h };
+        float raio = 0.5f;
+        float lx = bx + lado + ic + ig, ly = by + (h - claro.h) * 0.5f;
+        GfxRect ri = { bx + lado, by + (h - ic) * 0.5f, ic, ic };
+        int varrendo = (b == 0 && prog > 0.0f);
+        if (b == 0 && bw < 300.0f) {
+          float folga = (300.0f - bw) * 0.5f;
+          bw = 300.0f; r.w = bw; lx += folga; ri.x += folga;
+        }
+        // Focus glow, then the surface.
+        if (f > 0.01f) {
+          GfxRect luz = { r.x - h * 0.7f, r.y - h * 0.7f, r.w + h * 1.4f, r.h + h * 1.4f };
+          gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 1.0f, 1.0f, 1.0f, 0.12f * f * a);
+        }
+        gfx_cor(r, raio, .12f, .12f, .13f, .82f * a);
+        if (varrendo) {
+          // COUNTDOWN SWEEP: a lighter track, the solid white fill growing
+          // left to right, and the dark label only where the fill is.
+          gfx_cor(r, raio, 1.0f, 1.0f, 1.0f, 0.22f * f * a);
+          txt_desenhar_alpha(claro, lx, ly, a);
+          if (icone) gfx_icone(ri, "play", 1.0f, 1.0f, 1.0f, a);
+          gfx_recorte(r.x, r.y, r.w * prog, r.h);
+          gfx_cor(r, raio, 0.97f, 0.97f, 0.97f, a);
+          txt_desenhar_alpha(escuro, lx, ly, a);
+          if (icone) gfx_icone(ri, "play", .07f, .07f, .08f, a);
+          gfx_sem_recorte();
+        } else {
+          gfx_cor(r, raio, 0.97f, 0.97f, 0.97f, f * a);
+          txt_desenhar_alpha(claro, lx, ly, (1.0f - f) * a);
+          txt_desenhar_alpha(escuro, lx, ly, f * a);
+          if (icone) {
+            float k = 1.0f - f * 0.93f;
+            gfx_icone(ri, "play", k, k, k + f * 0.01f, a);
+          }
+        }
+        bx += bw + 18.0f;
+      } }
     return;
   }
 

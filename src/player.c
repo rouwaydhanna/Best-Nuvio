@@ -298,11 +298,23 @@ static float posSeg = 0.0f;
 /* All subtitle formats use the same clock exposed by the media backend. */
 static double posLegenda(void) { return comVideo && !scrubbing ? video_pos() : posSeg; }
 // Creditos tambem sao pulaveis — e o "Skip Outro" do web.
-static int trechoPulavel(double *fim) { int tipo; return intro_ativo(posSeg, fim, &tipo); }
+static int pilulaProximo(void);
+// The skip slot. While the Up Next card is up it owns the corner, so there is
+// no Skip pill. Once it is dismissed ("Watch credits", Back or Down), the
+// slot becomes "Next episode" for the rest of the credits: the way back to
+// the next episode that 1.5.77 lacked, and what Plex users keep asking for
+// ("Skip credits should start the next episode"). `fim` is -1 for it.
+static int trechoPulavel(double *fim) {
+  int tipo;
+  if (posplay_visivel()) return 0;
+  if (pilulaProximo()) { if (fim) *fim = -1.0; return 1; }
+  return intro_ativo(posSeg, fim, &tipo);
+}
 static float duracaoSeg = PLR_DUR_PADRAO;
 // O fim ZERO do TheIntroDB quer dizer "ate o fim da midia" (intro.c): mirar
 // fim+0.25 ai seria um salto para o COMECO do arquivo — o alvo resolve o nulo.
 static double puloDestino(double fim) { return fim > 0.0 ? fim + .25 : duracaoSeg; }
+static void acionarPulo(double fim);
 
 static char linhaEp[220];          // "T1, E1 · <sinopse curta>", montada na abertura
 
@@ -1735,7 +1747,9 @@ static int ofertaProximo(void) {
     // E a mesma guarda que o filme ganhou na 1.0.35 (posplay.c: "ha marcador e
     // ele ainda nao chegou: NAO cair no plano B"). A serie tinha ficado de
     // fora.
-    if (aceito) return player_regra_proximo(posSeg, duracaoSeg, cred);
+    // 2 = a real credits marker opened the window: the Up Next card may
+    // start its countdown right away (posplay.c).
+    if (aceito) return player_regra_proximo(posSeg, duracaoSeg, cred) ? 2 : 0;
   }
   // FALLBACK sem dado de ninguem. Se a duracao estiver errada, e ELE quem abre
   // o cartao cedo — por isso a linha abaixo diz de onde veio.
@@ -1749,6 +1763,33 @@ static int ofertaProximo(void) {
     return 1;
   }
   return 0;
+}
+
+// "Next episode" in the skip slot: a series with a next episode, inside the
+// credits (TheIntroDB credits segment or the next-episode window), with the
+// Up Next card not on screen.
+static int pilulaProximo(void) {
+  double fimT; int tipo = 0;
+  if (ehCanal() || epT <= 0 || posplay_visivel() || !player_proximo_episodio()) return 0;
+  if (intro_ativo(posSeg, &fimT, &tipo) && tipo == INTRO_CREDITOS) return 1;
+  return ofertaProximo() != 0;
+}
+// The last minutes of an episode that has a next one: app.c preloads the
+// next episode's sources while this is true.
+int player_preload_proximo(void) {
+  if (!aberto || saindo || ehCanal() || epT <= 0 || duracaoSeg <= 60.0f ||
+      !player_proximo_episodio()) return 0;
+  if (duracaoSeg - posSeg <= 240.0f) return 1;
+  return ofertaProximo() != 0;
+}
+static void acionarPulo(double fim) {
+  if (fim < 0.0) {
+    const CatEp *px = player_proximo_episodio();
+    if (px) { pedProxT = px->temporada; pedProxE = px->episodio; }
+    return;
+  }
+  posSeg = (float)puloDestino(fim);
+  if (comVideo) playerSeek(posSeg);
 }
 
 // Toda tecla acorda os controles, inclusive a que ja executou alguma acao: no
@@ -2063,8 +2104,7 @@ void player_evento(const SDL_Event *e) {
       // O proximo episodio NAO e mais tratado aqui: posplay_evento roda antes
       // de tudo em player_evento e ja consome o OK enquanto o cartao esta no
       // ar. Manter esta linha faria o OK disparar a troca duas vezes.
-      { double fim;if(trechoPulavel(&fim)){
-          posSeg=(float)puloDestino(fim);if(comVideo)playerSeek(posSeg);return; } }
+      { double fim;if(trechoPulavel(&fim)){ acionarPulo(fim); return; } }
       // O OK com os controles escondidos e o Play/Pause: os controles sobem
       // com o foco NO PLAY, nao onde ficou da ultima vez (Legendas, Audio,
       // Proporcao). Sem isto o OK seguinte abria aquela folha (#109).
@@ -2116,7 +2156,7 @@ void player_evento(const SDL_Event *e) {
     double fim;
     if (!trechoPulavel(&fim)) skipFoco = 0;          // o trecho acabou por baixo do foco
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-      posSeg = (float)puloDestino(fim); if (comVideo) playerSeek(posSeg);
+      acionarPulo(fim);
       skipFoco = 0; acordar(); return;
     } else if (k == SDLK_DOWN) { skipFoco = 0; acordar(); return; }
     else if (k == SDLK_UP) { acordar(); return; }
@@ -2234,7 +2274,12 @@ void player_atualizar(float dt, Uint32 agora) {
   // RECUO DO VIDEO: alvo pelo painel de creditos, e o caminho ate ele em poucos
   // degraus espacados. `encolheEm` e o proximo instante permitido — sem ele
   // isto viraria uma chamada ao pipeline por quadro.
-  encolheAlvo = (posplay_visivel() && comVideo) ? 1.0f : 0.0f;   // agora e o T
+  // Series no longer shrink (Roro, 2026-12-07): the Up Next card sits over
+  // the full-screen credits, like Max and Disney+. The movie's related row
+  // still needs the room.
+  { const CatItem *ciE = item();
+    int serieE = ciE && !strcmp(ciE->tipo, "series");
+    encolheAlvo = (posplay_visivel() && comVideo && !serieE) ? 1.0f : 0.0f; }
   if (encolheT != encolheAlvo && agora >= encolheEm) {
     float passo = 1.0f / (float)PLR_ENC_PASSOS;
     if (encolheT < encolheAlvo) {
@@ -2290,7 +2335,7 @@ void player_atualizar(float dt, Uint32 agora) {
     // programacao.
     if (!ehCanal())
       posplay_atualizar(dt, agora, posSeg, duracaoSeg, eSerie, idx,
-                        eSerie && ofertaProximo()); }
+                        eSerie ? ofertaProximo() : 0); }
   // END OF STREAM, whatever the end panel did (Roro, 1.5.35: "when an episode
   // ended nothing happened, it was stuck on the player"). 3 s after the stream
   // ends the player moves on by itself: the next episode when autoplay is on
@@ -2303,7 +2348,11 @@ void player_atualizar(float dt, Uint32 agora) {
     if (!fim) { fimDesde = 0; fimTratado = 0; }
     else if (!fimTratado) {
       if (!fimDesde) fimDesde = agora ? agora : 1;
-      else if (agora - fimDesde > 3000 && !(posplay_visivel() && !eSerie)) {
+      // The Up Next card on the ended stream runs its own short countdown
+      // (or waits on "Still watching?"); with autoplay off it is only an
+      // offer, and the player leaves as before.
+      else if (agora - fimDesde > 3000 &&
+               !(posplay_visivel() && (!eSerie || ajustes_proximo_auto()))) {
         const CatEp *px = eSerie && ajustes_proximo_auto() && !sono_fim_episodio()
                           ? player_proximo_episodio() : NULL;
         fimTratado = 1;
@@ -2966,12 +3015,15 @@ static void desenharAcoesEpisodio(void){
   // (ofertaProximo). Duas interfaces para a mesma coisa na mesma tela era o
   // defeito de fundo; sobrou uma.
   (void)prox;
+  if (posplay_visivel()) { skipFoco = 0; return; }
+  if (pilulaProximo()) { trecho = 1; tipo = -1; }
   if(!trecho){skipFoco=0;return;}
   {
     // .player-skip-intro: left 64, bottom 60; com controles em pe sobe para
     // cima deles (.is-raised). O deslize acompanha `anim`, a mesma mola dos
     // controles, para o botao nao pular de lugar.
-    const char *rot=tipo==INTRO_RESUMO?i18n("Pular resumo"):
+    const char *rot=tipo==-1?i18n("Próximo episódio"):
+                    tipo==INTRO_RESUMO?i18n("Pular resumo"):
                     tipo==INTRO_CREDITOS?i18n("Pular créditos"):
                     i18n("Pular abertura");
     int sel=skipFoco&&visivel;
@@ -2982,16 +3034,21 @@ static void desenharAcoesEpisodio(void){
     const float h=72.0f, lado=28.0f, ladoIcone=36.0f, intervalo=16.0f;
     float w=t.w+lado*2.0f+ladoIcone+intervalo;
     float y=(NV_TELA_H-60.0f-h)-anim*(NV_TELA_H-60.0f-h-664.0f);
-    GfxRect p={64,y,w,h};
+    // "Next episode" sits bottom-RIGHT, where the Up Next card was, so the
+    // way back is found where the offer had been. Intro/recap/credits skips
+    // stay at the left, as on the web.
+    float px0 = tipo==-1 ? NV_TELA_W-96.0f-w : 64.0f;
+    const char *ico = tipo==-1 ? "play" : "avancar";
+    GfxRect p={px0,y,w,h};
     if (ponteiroNoPlayer()) ponteiro_alvo(p.x, p.y, p.w, p.h, ponteiroSkip, NULL, 0, 0);
     if(sel) superficieFocoPlayer(p,.27f,1.0f,.96f*entrada);
     else gfx_cor(p,.27f,.118f,.118f,.118f,.85f*entrada);
     { float tintaIcone = sel ? PLR_TINTA : 1.0f;
-      gfx_icone((GfxRect){64.0f+lado,y+(h-ladoIcone)*0.5f,ladoIcone,ladoIcone},
-                "avancar",tintaIcone,tintaIcone,tintaIcone,entrada); }
+      gfx_icone((GfxRect){px0+lado,y+(h-ladoIcone)*0.5f,ladoIcone,ladoIcone},
+                ico,tintaIcone,tintaIcone,tintaIcone,entrada); }
     // O icone e o texto formam um unico grupo: padding simetrico e cada um
     // centralizado pela propria caixa evitam o aspecto de icone solto na pilula.
-    txt_desenhar_alpha(t,64.0f+lado+ladoIcone+intervalo,
+    txt_desenhar_alpha(t,px0+lado+ladoIcone+intervalo,
                        y+(h-t.h)*0.5f,entrada);
   }
 }

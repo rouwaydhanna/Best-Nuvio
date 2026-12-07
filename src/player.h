@@ -23,6 +23,8 @@ const char *player_linha_episodio(void);
 int player_pediu_fontes(void);
 int player_pediu_proximo(int *temporada, int *episodio);
 const CatEp *player_proximo_episodio(void);
+// 1 in the last minutes of an episode that has a next one (source preload).
+int player_preload_proximo(void);
 // THE NEXT EPISODE CARD RULE, isolated from the player state so it can be
 // exercised by a test. `cred` is the second at which the credits begin
 // (0 when neither source has a marker). Returns 1 when the card should be

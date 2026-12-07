@@ -1619,6 +1619,35 @@ void app_atualizar(float dt, Uint32 agora) {
     } else ultAlvo[0] = 0;
   }
 
+  // NEXT EPISODE PRELOAD (end-of-episode redesign, 2026-12-07). In the last
+  // minutes of an episode, its successor's sources are asked in the
+  // background (fontecache.h, the same slot as the spotlight's Resume), so
+  // Next episode / the countdown finds them ready instead of searching only
+  // after this one ends. Re-armed while the window lasts, so a debrid link is
+  // never near expiry; four rounds per episode at most.
+  { static char ultProx[64]; static Uint32 proxEm; static int rodadasP;
+    const CatEp *px = NULL;
+    const CatItem *ci = NULL;
+    if (player_aberto() && !player_carregando() && aguardandoFonte == 0 &&
+        !player_id_canal()[0]) {
+      ci = cat_item(player_indice());
+      if (ci && !strcmp(ci->tipo, "series")) px = player_proximo_episodio();
+    }
+    if (px && player_preload_proximo()) {
+      char alvo[64];
+      snprintf(alvo, sizeof alvo, "%s:%d:%d", cat_id_fonte(ci), px->temporada, px->episodio);
+      if (!strncmp(alvo, "tt", 2)) {
+        if (strcmp(alvo, ultProx)) { snprintf(ultProx, sizeof ultProx, "%s", alvo); rodadasP = 0; proxEm = 0; }
+        if (rodadasP < 4 && (!proxEm || agora - proxEm >= FONTECACHE_REFRESCO_VOD_MS)) {
+          printf("[posplay] pre-carregando fontes de %s\n", alvo);
+          fontecache_engatilhar_vod(alvo, "series");
+          proxEm = agora ? agora : 1; rodadasP++;
+        }
+        if (!addons_ocupado()) fontecache_avancar();
+      }
+    } else if (!player_aberto()) ultProx[0] = 0;
+  }
+
   // NEW-EPISODE CHECK FOR THE BELL. The Agenda screen was the only thing that
   // refreshed followed series, so the bell never learned about an episode
   // unless that screen was opened. Every 30 min on the home (first 20 s after
@@ -2418,6 +2447,7 @@ void app_atualizar(float dt, Uint32 agora) {
     if (aguardandoFonte != 2 && player_pediu_proximo(&t,&e) && player_aberto()) {
       int titulo=player_indice();
       player_encerrar(); player_abrir(titulo,NULL); player_definir_episodio(t,e);
+      cat_apontar_episodio(titulo, t, e);   // same as the Up Next path below
       marco("proximo episodio: buscando fontes"); buscarParaPlayer(); aguardandoFonte=1;
     }
   }

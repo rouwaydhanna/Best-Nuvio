@@ -352,6 +352,7 @@
   { "Assistido", "Watched" },
   { "Assistindo", "Watching" },
   { "Assistir", "Watch" },
+  { "Assistir créditos", "Watch credits" },
   { "Assistir do começo", "Play from beginning" },
   { "Ativar", "Enable" },
   { "Ativar provedores de plugin globalmente", "Enable plugin providers globally" },

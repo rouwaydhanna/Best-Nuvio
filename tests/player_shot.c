@@ -97,6 +97,14 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 3; i++) { eps[i].temporada = 5; eps[i].episodio = 18 + i;
       snprintf(eps[i].nome, sizeof eps[i].nome, "Episode %d", 18 + i); }
     snprintf(eps[1].nome, sizeof eps[1].nome, "A Hard Jay's Night");
+    // Up Next card material: still, runtime, air date and synopsis.
+    { char abs[1024];
+      if (realpath("deploy/app/art/14.jpg", abs)) snprintf(eps[2].thumb, sizeof eps[2].thumb, "%s", abs); }
+    snprintf(eps[2].nome, sizeof eps[2].nome, "The Last Thanksgiving");
+    snprintf(eps[2].duracao, sizeof eps[2].duracao, "22 min");
+    snprintf(eps[2].data, sizeof eps[2].data, "Apr 8, 2020");
+    snprintf(eps[2].sinopse, sizeof eps[2].sinopse, "%s",
+             "The family gathers one more time, and Jay tries to keep everyone at the table long enough to say what this year meant.");
     cat_definir_episodios(0, eps, 3); }
   player_abrir(0, argv[1]);
   if (!getenv("PLR_FILME")) player_definir_episodio(5, 19);
