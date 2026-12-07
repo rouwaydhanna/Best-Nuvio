@@ -953,6 +953,8 @@ static int deMeta(const char *ini, const char *fim, const char *tipo, CatItem *d
 // Synthetic "addon base" of the Trakt rows. Never a URL: lerCatalogo and the
 // "See all" thread answer it from trakt.c.
 #define TRAKT_BASE "trakt:"
+static void extraPadDe(const char *base, const char *tipo, const char *id,
+                       char *dst, size_t tam);
 
 // Le um catalogo (movie|series) de um addon e acrescenta ao vetor.
 //
@@ -969,7 +971,10 @@ static int lerCatalogo(const char *base, const char *tipo, const char *id,
   if (respondeu) *respondeu = 0;
   if (!strcmp(base, TRAKT_BASE))
     return trakt_fileira(id, tipo, saida, max < quantos ? max : quantos, respondeu);
-  snprintf(url, sizeof url, "%s/catalog/%s/%s.json", base, tipo, id);
+  { char xp[160];
+    extraPadDe(base, tipo, id, xp, sizeof xp);
+    if (xp[0]) snprintf(url, sizeof url, "%s/catalog/%s/%s/%s.json", base, tipo, id, xp);
+    else       snprintf(url, sizeof url, "%s/catalog/%s/%s.json", base, tipo, id); }
   // 8 s e nao 25: um addon fora do ar segurava um dos tres fios por 25 s, e a
   // fileira dele atrasa TODAS as seguintes porque a montagem caminha em ordem.
   // E a mesma licao ja registrada no cache de texturas — la o timeout caiu de
@@ -1558,6 +1563,126 @@ static char *maniPegar(const char *url) {
 //
 // Percorre os objetos de `extra` na faixa deste catalogo. `extraSupported` (o
 // formato antigo) e uma lista de STRINGS, sem obrigatoriedade nenhuma.
+// REQUIRED NON-SEARCH EXTRA (Roro, 2026-12-07: "some rows didn't work, like
+// the ones from Cinemeta"). Cinemeta's "New" catalogs (movie/series `year`)
+// declare `genre` as isRequired with the years as options, and its
+// `last-videos` / `calendar-videos` require id lists. Asked bare, as the Home
+// always did, they answer nothing. Stremio's rule: a required extra WITH
+// options is sent with its first option (genre=2026); one WITHOUT options can
+// never be a row. Returns 1 with "name=value" in `dst`, -1 for "required and
+// unanswerable", 0 when nothing is required.
+static int extraObrigatorio(const char *p, const char *f, char *dst, size_t tam) {
+  const char *ex = js_array(p, f, "extra");
+  if (dst && tam) dst[0] = 0;
+  while (ex && ex < f && *ex == '{') {
+    const char *xf = js_fim(ex);
+    char nome[48] = "", req[8] = "";
+    if (!xf || xf > f) break;
+    js_texto_raiz_em(ex, xf, "name", nome, sizeof nome);
+    { const char *r = strstr(ex, "\"isRequired\"");
+      if (r && r < xf) {
+        const char *v = r + 12;
+        while (*v && (*v == ':' || *v == ' ' || *v == '"')) v++;
+        if (!strncmp(v, "true", 4)) snprintf(req, sizeof req, "1");
+      } }
+    if (req[0] && nome[0] && strcmp(nome, "search")) {
+      const char *op = js_array(ex, xf, "options");
+      char val[96] = "";
+      if (op && op < xf) {
+        if (*op == '"') {
+          const char *q = op + 1; size_t k = 0;
+          while (*q && *q != '"' && k + 1 < sizeof val) val[k++] = *q++;
+          val[k] = 0;
+        } else {
+          // A bare number option (some manifests write years unquoted).
+          const char *q = op; size_t k = 0;
+          while (((*q >= '0' && *q <= '9') || *q == '-' || *q == '.') && k + 1 < sizeof val)
+            val[k++] = *q++;
+          val[k] = 0;
+        }
+      }
+      if (!val[0]) return -1;
+      if (dst && tam) snprintf(dst, tam, "%s=%s", nome, val);
+      return 1;
+    }
+    ex = js_prox(xf);
+  }
+  // Legacy shape: "extraRequired":["genre"] with the values in "genres".
+  { const char *rq = js_array(p, f, "extraRequired");
+    if (rq && rq < f && *rq == '"' && strncmp(rq, "\"search\"", 8)) {
+      const char *g = js_array(p, f, "genres");
+      char val[96] = "";
+      size_t k = 0;
+      if (strncmp(rq, "\"genre\"", 7)) return -1;
+      if (g && g < f && *g == '"') {
+        const char *q = g + 1;
+        while (*q && *q != '"' && k + 1 < sizeof val) val[k++] = *q++;
+        val[k] = 0;
+      }
+      if (!val[0]) return -1;
+      if (dst && tam) snprintf(dst, tam, "genre=%s", val);
+      return 1;
+    } }
+  return 0;
+}
+
+// The defaults learned from the manifests, looked up when a row (or its "See
+// all") is fetched. Keyed like the catalog names (base hash + type + id).
+#define EXTRAPAD_MAX 64
+static struct { unsigned long long baseHash; char tipo[16], id[96], extra[160]; } extraPad[EXTRAPAD_MAX];
+static int nExtraPad;
+static pthread_mutex_t extraPadTrava = PTHREAD_MUTEX_INITIALIZER;
+static unsigned long long hashTxt(const char *t) {
+  unsigned long long h = 1469598103934665603ULL;
+  for (; t && *t; t++) { h ^= (unsigned char)*t; h *= 1099511628211ULL; }
+  return h;
+}
+static void extraPadGuardar(const char *base, const char *tipo, const char *id,
+                            const char *extra) {
+  unsigned long long h = hashTxt(base);
+  int i;
+  pthread_mutex_lock(&extraPadTrava);
+  for (i = 0; i < nExtraPad; i++)
+    if (extraPad[i].baseHash == h && !strcmp(extraPad[i].tipo, tipo) &&
+        !strcmp(extraPad[i].id, id)) break;
+  if (i == nExtraPad && nExtraPad < EXTRAPAD_MAX) nExtraPad++;
+  if (i < EXTRAPAD_MAX) {
+    extraPad[i].baseHash = h;
+    snprintf(extraPad[i].tipo, sizeof extraPad[i].tipo, "%s", tipo);
+    snprintf(extraPad[i].id, sizeof extraPad[i].id, "%s", id);
+    // URL-encoded value; the name part is plain ASCII in every manifest seen.
+    { const char *eq = strchr(extra, '=');
+      size_t z = 0;
+      char *o = extraPad[i].extra;
+      size_t cap = sizeof extraPad[i].extra;
+      const unsigned char *c;
+      if (!eq) { snprintf(o, cap, "%s", extra); }
+      else {
+        z = (size_t)snprintf(o, cap, "%.*s=", (int)(eq - extra), extra);
+        for (c = (const unsigned char *)eq + 1; *c && z + 4 < cap; c++) {
+          if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
+              (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.')
+            o[z++] = (char)*c;
+          else z += (size_t)snprintf(o + z, cap - z, "%%%02X", *c);
+        }
+        o[z] = 0;
+      } }
+  }
+  pthread_mutex_unlock(&extraPadTrava);
+}
+// "" when the catalog needs nothing; else "genre=2026" (already encoded).
+static void extraPadDe(const char *base, const char *tipo, const char *id,
+                       char *dst, size_t tam) {
+  unsigned long long h = hashTxt(base);
+  int i;
+  dst[0] = 0;
+  pthread_mutex_lock(&extraPadTrava);
+  for (i = 0; i < nExtraPad; i++)
+    if (extraPad[i].baseHash == h && !strcmp(extraPad[i].tipo, tipo) &&
+        !strcmp(extraPad[i].id, id)) { snprintf(dst, tam, "%s", extraPad[i].extra); break; }
+  pthread_mutex_unlock(&extraPadTrava);
+}
+
 static int exigeBusca(const char *p, const char *f) {
   const char *ex = strstr(p, "\"extra\"");
   const char *o;
@@ -1586,7 +1711,9 @@ static int exigeBusca(const char *p, const char *f) {
       }
     }
   }
-  return 0;
+  // A required id list (Cinemeta's last-videos / calendar-videos) has no
+  // value the Home could send: same fate as search-only.
+  return extraObrigatorio(p, f, NULL, 0) < 0;
 }
 
 static int catalogoBuscavel(const char *p, const char *f, const char *tipo) {
@@ -1918,6 +2045,8 @@ static int lerManifesto(int iAddon, const char *base, Decl *saida, int max,
       Decl local, *d;
       int exige = exigeBusca(p, f), guardar = 0;
       registrarNomeCatalogo(base, tipo, id, nome);
+      { char xp[140];
+        if (extraObrigatorio(p, f, xp, sizeof xp) > 0) extraPadGuardar(base, tipo, id, xp); }
       if (!ativo) { p = js_prox(f); continue; }
       if (!exige) {
         char addonNome[96] = "";
@@ -4572,8 +4701,13 @@ static void *fioVerTudo(void *u) {
     if((*c>='a'&&*c<='z')||(*c>='A'&&*c<='Z')||(*c>='0'&&*c<='9')||*c=='-'||*c=='_')encoded[z++]=*c;
     else {snprintf(encoded+z,4,"%%%02X",*c);z+=3;}
   }encoded[z]=0;
-  char recurso[512];
+  char recurso[512], xp[160];
+  // A catalog with a required filter (Cinemeta "New": genre=<year>) keeps it
+  // in "See all" when the person did not pick a genre.
+  extraPadDe(base, type, id, xp, sizeof xp);
   if(genre[0])snprintf(recurso,sizeof recurso,"/catalog/%s/%s/genre=%s&skip=%d.json",type,id,encoded,skip);
+  else if(xp[0]&&skip)snprintf(recurso,sizeof recurso,"/catalog/%s/%s/%s&skip=%d.json",type,id,xp,skip);
+  else if(xp[0])snprintf(recurso,sizeof recurso,"/catalog/%s/%s/%s.json",type,id,xp);
   else if(skip)snprintf(recurso,sizeof recurso,"/catalog/%s/%s/skip=%d.json",type,id,skip);
   else snprintf(recurso,sizeof recurso,"/catalog/%s/%s.json",type,id);
   int montou = 0;
