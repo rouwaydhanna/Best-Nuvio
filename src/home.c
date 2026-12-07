@@ -3116,6 +3116,31 @@ static void alvoCard(float x, float y, float w, float h, int r, int c) {
   ponteiro_alvo(x, y, w, h, ponteiroCard, NULL, r, c);
 }
 
+// AVAILABILITY BADGES, PER ROW. A row shows them only when every one of its
+// first NV_DISP_COLUNAS cards has an answer (disp_respondido), and then all at
+// once with a 320 ms fade. Checked at most every 300 ms per row while it is
+// not ready; once ready it stays ready until the row itself changes (key).
+#define NV_DISP_COLUNAS 25
+static float linhaDispAlfa(int r, Uint32 agora) {
+  static Uint32 pronto[MAX_FIL], conferido[MAX_FIL];
+  static char vista[MAX_FIL][192];
+  if (r < 0 || r >= MAX_FIL) return 0.0f;
+  if (strcmp(vista[r], fileiras[r].chave)) {
+    snprintf(vista[r], sizeof vista[r], "%s", fileiras[r].chave);
+    pronto[r] = 0; conferido[r] = 0;
+  }
+  if (!pronto[r] && (!conferido[r] || agora - conferido[r] >= 300u)) {
+    int n = fileiras[r].n < NV_DISP_COLUNAS ? fileiras[r].n : NV_DISP_COLUNAS, todos = n > 0;
+    conferido[r] = agora | 1u;
+    for (int c = 0; c < n && todos; c++)
+      todos = disp_respondido(cat_item_exato(fileiraItemIndice(&fileiras[r], c)));
+    if (todos) pronto[r] = agora | 1u;
+  }
+  if (!pronto[r]) return 0.0f;
+  { float t = (float)(agora - pronto[r]) / 320.0f;
+    return t >= 1.0f ? 1.0f : t < 0.0f ? 0.0f : t * t * (3.0f - 2.0f * t); }
+}
+
 static void desenhaAtalhos(int r, float y) {
   float w = larguraFil(r), h = alturaFil(r);
   static int ultimo=-1;static Uint32 desde;
@@ -3818,6 +3843,9 @@ void home_desenhar(Uint32 agora) {
         }
       }
 
+      // One fade-in per row, once ALL its cards are answered: badges never
+      // trickle in card by card (disponivel.h).
+      const float dispAlfa = linhaDispAlfa(r, agora);
       for (int passe = 1; passe < 2; passe++) {
         int primeiro,fim;
         cardJanela(r,fileiras[r].n,&primeiro,&fim);
@@ -3989,18 +4017,6 @@ void home_desenhar(Uint32 agora) {
             itemFoco.genero = cItem ? cItem->genero : NULL;
             itemFoco.meta   = cItem ? cItem->meta : NULL;
             temItemFoco = 1;
-            // Ask the addons whether this card can be played, once the focus
-            // rests on it (disponivel.h).
-            // Once it rests, its neighbours are preloaded too (nearest first),
-            // so moving along the row finds the answers already there.
-            if (cItem && disp_foco(cItem, agora)) {
-              static const int passos[] = { 1, 2, -1, 3, 4 };
-              for (int k = 0; k < 5; k++) {
-                int cc = c + passos[k];
-                if (cc < 0 || cc >= fileiras[r].n) continue;
-                disp_candidato(cat_item_exato(fileiraItemIndice(&fileiras[r], cc)), k + 1);
-              }
-            }
           }
           // Pede pela largura REAL do card: e esta fileira que multiplica.
           // Com o teto unico de 640 cada poster custava 2,4 MB e o cache
@@ -4316,21 +4332,30 @@ void home_desenhar(Uint32 agora) {
           // AVAILABILITY: best resolution through the addons, or "No sources",
           // top-left over the art (disponivel.h). Last, so the open card's
           // veil and the depth sheen don't dim it.
-          if (cItem) {
-            disp_desenhar(cItem, px, py, w, f, agora);
-            // Continue watching is what gets played: its visible cards are
-            // checked as soon as the Home rests, before anyone moves there.
-            if (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO)
-              disp_candidato(cItem, 10 + c);
-          }
+          if (cItem) disp_desenhar(cItem, px, py, w, f, dispAlfa);
         }
       }
     }
     y += NV_LEGACY_ROW_HEAD_H + alturaTotalFil(r) + fileiraGap();
   }
 
-  // Start the availability lookups the cards above asked for (disponivel.h).
-  disp_passo(agora);
+  // AVAILABILITY PRELOAD: every row, nearest to the focus first: the focused
+  // row outward from the focused card, then the rows above/below it in order
+  // of distance (disponivel.h). Only while the focus rests.
+  { int sig = focoHero ? -1 : foco.fileira * 1000 + foco.coluna;
+    if (disp_quer_candidatos(agora, sig)) {
+      int fr = focoHero ? 0 : foco.fileira, fc = focoHero ? 0 : foco.coluna;
+      for (int r = 0; r < nFileiras; r++) {
+        int n = fileiras[r].n < NV_DISP_COLUNAS ? fileiras[r].n : NV_DISP_COLUNAS;
+        if (fileiras[r].tipo == FILEIRA_CATALOGOS) continue;
+        for (int c = 0; c < n; c++) {
+          int dr = r > fr ? r - fr : fr - r;
+          int dc = r == fr ? (c > fc ? c - fc : fc - c) : c;
+          disp_candidato(cat_item_exato(fileiraItemIndice(&fileiras[r], c)), dr * 100 + dc);
+        }
+      }
+      disp_passo();
+    } }
 
   // DEPOIS DA ULTIMA FILEIRA: o aviso de que ha mais catalogo do que caberia.
   //

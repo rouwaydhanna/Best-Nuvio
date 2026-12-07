@@ -27,6 +27,7 @@
 #include "addons.h"
 #include "plugins.h"
 #include "seekr.h"
+#include "campo.h"
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"
@@ -3098,6 +3099,7 @@ void ajustes_evento(const SDL_Event *e) {
   // THE TYPING MODAL COMES BEFORE EVERYTHING, as in biblioteca.c and recenviar.c:
   // while it is up, no key belongs to the options list behind it.
   // Without this line, the D-pad would move the list's focus underneath the modal.
+  if (campo_aberto()) { campo_evento(e); return; }
   if (teclado_aberto()) { teclado_evento(e); return; }
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
@@ -3209,12 +3211,11 @@ void ajustes_evento(const SDL_Event *e) {
       return;
     }
     if (focoOp == AJ_SEEKR_CHAVE) {
-      stCampo = focoOp;
-      // Key mode: sk_live_ is fixed, only the 64 hex characters are typed
-      // (or pasted from a keyboard), shown in groups of four to check.
-      teclado_abrir_chave("Chave pessoal Seekr",
-                          "Os 64 caracteres depois de sk_live_. Pronto sem nada remove a chave.",
-                          "sk_live_", 64);
+      // One plain field typed with LG's own keyboard (campo.c). The D-pad
+      // grid popped LG's keyboard up on every press and never got its text.
+      campo_abrir("Chave pessoal Seekr",
+                  "Digite ou cole a chave inteira (sk_live_...) com o teclado da TV. Salvar sem nada remove a chave.",
+                  CAMPO_MAX, 1);
       return;
     }
     if (focoOp == AJ_ATUALIZAR) { atualizacao_abrir(); return; }
@@ -3302,6 +3303,12 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   (void)agora;
   montarTela();
   if (teclado_aberto()) teclado_atualizar(dt, agora);
+  campo_atualizar(dt);
+  { int r = campo_resultado();
+    if (r == CAMPO_PRONTO) {
+      if (!seekr_definir_chave(campo_texto())) seekrChaveInvalidaAte = SDL_GetTicks() + 5000;
+      else seekrChaveInvalidaAte = 0;
+    } }
   // The result is CONSUMED ON READING (see teclado.h): reading twice would give
   // TECLADO_NADA the second time, and that is why the saving happens here, once.
   { int r = teclado_resultado();
@@ -4880,7 +4887,7 @@ void ajustes_desenhar(Uint32 agora) {
 int ajustes_modal_aberta(void) {
   TraEstado ta = traktauth_estado();
   SmkEstado sa = simklauth_estado();
-  return filAberta || escolhaAberta || favoritosAberto || teclado_aberto() ||
+  return filAberta || escolhaAberta || favoritosAberto || teclado_aberto() || campo_aberto() ||
          ta == TRA_PEDINDO || ta == TRA_AGUARDANDO || ta == TRA_ERRO ||
          sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO;
 }
@@ -4906,4 +4913,5 @@ void ajustes_modal_desenhar(Uint32 agora) {
   // The typing modal is the last: it is always the screen's most recent question,
   // and has to stay on top even of the link card.
   if (teclado_aberto()) teclado_desenhar(agora);
+  campo_desenhar(agora);
 }

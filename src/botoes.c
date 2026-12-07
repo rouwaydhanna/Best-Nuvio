@@ -76,21 +76,37 @@ void botao_pilula(GfxRect r, const char *rotulo, const char *icone,
     superficieVidro(r, raio, foco, a);
   }
 
-  l = txt_linha(TXT_DET_BOTAO, rotulo, c, c, c, 255);
-  grupo = (float)l.w + temIcone * (BOTAO_ICONE + BOTAO_ICONE_GAP);
-  x0 = alinhar ? r.x + padx : r.x + (r.w - grupo) * 0.5f;
-  if (temIcone > 0.0f) {
-    float ic = (float)c / 255.0f;
-    GfxRect ig = { x0, r.y + (r.h - BOTAO_ICONE) * 0.5f, BOTAO_ICONE, BOTAO_ICONE };
-    gfx_icone(ig, icone, ic, ic, ic, a);
-    x0 += BOTAO_ICONE + BOTAO_ICONE_GAP;
-  }
-  txt_desenhar_alpha(l, x0, r.y + (r.h - (float)l.h) * 0.5f, a);
+  // INK FOLLOWS THE SPRING, NOT A STEP AT 0.5. The surface already eased in
+  // with `foco`, but label and icon flipped colour in one frame halfway
+  // through, which read as a jump (Roro, 1.5.62: focus on the title page
+  // "jumps through the navigation", unlike the player). Two cached rasters
+  // (rest and focus ink) crossfade; the icon colour is just mixed.
+  (void)c; (void)emFoco;
+  { float k = foco < 0.0f ? 0.0f : (foco > 1.0f ? 1.0f : foco);
+    int cf = (int)(ti * 255.0f + 0.5f);
+    TxtLinha lr = txt_linha(TXT_DET_BOTAO, rotulo, BT_TEXTO_REP, BT_TEXTO_REP,
+                            BT_TEXTO_REP, 255);
+    l = lr;
+    grupo = (float)l.w + temIcone * (BOTAO_ICONE + BOTAO_ICONE_GAP);
+    x0 = alinhar ? r.x + padx : r.x + (r.w - grupo) * 0.5f;
+    if (temIcone > 0.0f) {
+      float ic = ((float)BT_TEXTO_REP + ((float)cf - (float)BT_TEXTO_REP) * k) / 255.0f;
+      GfxRect ig = { x0, r.y + (r.h - BOTAO_ICONE) * 0.5f, BOTAO_ICONE, BOTAO_ICONE };
+      gfx_icone(ig, icone, ic, ic, ic, a);
+      x0 += BOTAO_ICONE + BOTAO_ICONE_GAP;
+    }
+    { float ly = r.y + (r.h - (float)l.h) * 0.5f;
+      if (k < 0.99f) txt_desenhar_alpha(lr, x0, ly, a * (1.0f - k));
+      if (k > 0.01f) {
+        TxtLinha lf = txt_linha(TXT_DET_BOTAO, rotulo, cf, cf, cf, 255);
+        txt_desenhar_alpha(lf, x0, ly, a * k);
+      } } }
 }
 
 void botao_disco(GfxRect r, const char *icone, float foco, float a) {
   float fr, fg, fb, ti = ajustes_acento_tinta(&fr, &fg, &fb);
-  float ic = foco >= 0.5f ? ti : 1.0f;
+  float k = foco < 0.0f ? 0.0f : (foco > 1.0f ? 1.0f : foco);
+  float ic = 1.0f + (ti - 1.0f) * k;   // eases with the surface (see botao_pilula)
   // The glyph measures a third of the disc — proportion measured on the device (detail.h,
   // NV_DETW2_CIRC_GLIFO).
   float g = r.w * 0.333f;
