@@ -1309,7 +1309,7 @@
   { "Nenhum catálogo ou coleção selecionado para a Home.", "No catalog or collection selected for Home." },
   { "Nenhum comentário ainda.", "No comments yet." },
   { "Nenhum destaque neste período.", "Nothing stands out in this period." },
-  { "Nenhum episódio previsto nos próximos 30 dias.", "No episodes scheduled in the next 30 days." },
+  { "Nenhum episódio previsto.", "No episodes scheduled." },
   { "Nenhum perfil encontrado nesta conta.", "No profiles found for this account." },
   { "Nenhum plugin vinculado a este perfil.", "No plugins linked to this profile." },
   { "Nenhum trailer encontrado para este título.", "No trailer found for this title." },

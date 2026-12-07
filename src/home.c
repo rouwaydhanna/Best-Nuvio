@@ -136,6 +136,7 @@ typedef struct {
   char agDia[MAX_CARDS][12];
   long long agInst[MAX_CARDS];
   short agT[MAX_CARDS], agE[MAX_CARDS];
+  signed char agSit[MAX_CARDS];   // AgSituacao, for cards with no date
 } Fileira;
 
 static int cwHome[CAT_MAX], proxHome[CAT_MAX], nProxHome;
@@ -1136,8 +1137,7 @@ static float alturaTotalFil(int r) {
 // day labels on top, then the axis with one node per card and its time.
 #define AG_FAIXA_H   74.0f
 #define AG_FAIXA_EIXO 44.0f   // axis y inside the strip
-#define AG_HORIZONTE 30       // days ahead the row looks
-#define AG_CARDS     20
+#define AG_CARDS     (MAX_CARDS - 1)
 // Head of row r: title plus, on the Schedule row, the timeline strip.
 static float cabecaFil(int r) {
   return NV_LEGACY_ROW_HEAD_H + ((r >= 0 && r < MAX_FIL && fileiras[r].agenda) ? AG_FAIXA_H : 0.0f);
@@ -1811,18 +1811,31 @@ static int agendaMontarFileira(Fileira *v) {
     const AgItem *it = agenda_lista(i);
     AgEnt *x = &e[n];
     int d, min = -1;
-    if (!it || !it->imdb[0] || !it->dataProx[0]) continue;
+    // THE SAME LIST AS THE SCHEDULE TAB (Roro, 1.5.79: the row showed one
+    // show, the tab many). Every followed series goes in: dated ones on the
+    // timeline in airing order, then the ones with no date announced, in the
+    // tab's own order (status, then title) under one "No date" marker.
+    if (!it || !it->imdb[0]) continue;
     x->inst = 0; x->dia[0] = 0;
-    if (agendaDiaLocal(it->estreia, x->dia, sizeof x->dia, &min)) {
-      int dd = agenda_dias(x->dia) - agenda_dias(it->dataProx);
-      if (dd < -1 || dd > 1) { x->dia[0] = 0; min = -1; }
-      else x->inst = it->estreia;
+    d = AG_SEM_DATA;
+    if (it->dataProx[0]) {
+      if (agendaDiaLocal(it->estreia, x->dia, sizeof x->dia, &min)) {
+        int dd = agenda_dias(x->dia) - agenda_dias(it->dataProx);
+        if (dd < -1 || dd > 1) { x->dia[0] = 0; min = -1; }
+        else x->inst = it->estreia;
+      }
+      if (!x->dia[0]) snprintf(x->dia, sizeof x->dia, "%s", it->dataProx);
+      d = agenda_dias(x->dia);
     }
-    if (!x->dia[0]) snprintf(x->dia, sizeof x->dia, "%s", it->dataProx);
-    d = agenda_dias(x->dia);
-    if (d == AG_SEM_DATA || d < 0 || d > AG_HORIZONTE) continue;
-    // Within a day: timed episodes in time order, the untimed after them.
-    x->ordem = (long long)d * 2000 + (min >= 0 ? min : 1500);
+    if (d == AG_SEM_DATA || d < 0) {
+      // A date that already passed is not "next": like the tab, the
+      // series falls into the no-date group.
+      x->dia[0] = 0; x->inst = 0;
+      x->ordem = 1000000000LL + i;
+    } else {
+      // Within a day: timed episodes in time order, the untimed after them.
+      x->ordem = (long long)d * 2000 + (min >= 0 ? min : 1500);
+    }
     x->it = it;
     n++;
   }
@@ -1863,6 +1876,8 @@ static int agendaMontarFileira(Fileira *v) {
     v->agInst[q] = e[i].inst;
     v->agT[q] = (short)e[i].it->temporada;
     v->agE[q] = (short)e[i].it->episodio;
+    v->agSit[q] = (signed char)e[i].it->situacao;
+    if (!e[i].dia[0]) v->agT[q] = v->agE[q] = 0;
     q++;
   }
   v->usaItens = 1;
@@ -3326,10 +3341,18 @@ static int agRotuloDia(const char *iso, char *dst, size_t tam) {
   char sem[24];
   int d = agenda_dias(iso);
   dst[0] = 0;
+  if (!iso || !iso[0]) { agMaiusc(dst, tam, i18n("Sem data prevista")); return 0; }
   if (d == 0) { agMaiusc(dst, tam, i18n("HOJE")); return 1; }
   if (d == 1) { agMaiusc(dst, tam, i18n("amanh\xc3\xa3")); return 0; }
   agMaiusc(sem, sizeof sem, i18n(agenda_semana_nome(agenda_semana(iso))));
-  snprintf(dst, tam, "%s %d", sem, agenda_dia(iso));
+  if (d >= 7) {
+    // A week or more away the weekday alone is ambiguous: add the month,
+    // abbreviated to its first three letters ("SAT 20 FEB").
+    char mes[48];
+    agMaiusc(mes, sizeof mes, i18n(agenda_mes_nome(agenda_mes(iso))));
+    if (strlen(mes) > 3) mes[3] = 0;
+    snprintf(dst, tam, "%s %d %s", sem, agenda_dia(iso), mes);
+  } else snprintf(dst, tam, "%s %d", sem, agenda_dia(iso));
   return 0;
 }
 
@@ -3382,7 +3405,7 @@ static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
     const char *msg = agenda_n() < 1
       ? "Siga séries (Minha lista ou Continuar assistindo) para ver os próximos episódios aqui."
       : agenda_atualizando() ? "Buscando as datas dos próximos episódios…"
-      : "Nenhum episódio previsto nos próximos 30 dias.";
+      : "Nenhum episódio previsto.";
     TxtLinha t = txt_linha(TXT_COND_HERO_META, i18n(msg), 200, 203, 210, 255);
     gfx_cor((GfxRect){ x0 - 14.0f, topo + 4.0f, t.w + 28.0f, t.h + 16.0f }, 0.5f,
             0.04f, 0.045f, 0.055f, 0.55f);
@@ -3409,6 +3432,13 @@ static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
     ep[0] = 0;
     if (f->agT[c] > 0 && f->agE[c] > 0)
       snprintf(ep, sizeof ep, i18n("T%dE%d"), f->agT[c], f->agE[c]);
+    else if (!f->agDia[c][0]) {
+      // No date: the series' status, as the Schedule tab's station says it.
+      const char *sit = f->agSit[c] == AG_ENCERRADA ? "Encerrada"
+                      : f->agSit[c] == AG_CANCELADA ? "Cancelada"
+                      : f->agSit[c] == AG_PRODUCAO ? "Em produção" : "Sem data";
+      snprintf(ep, sizeof ep, "%s", i18n(sit));
+    }
     // A dark pill behind node and text, the same veil as the row counter: the
     // strip runs over the hero art, and grey text on a bright frame vanishes.
     { TxtLinha lh = rot[0] ? txt_linha(TXT_COND_HERO_META, rot, 245, 246, 249, 255) : (TxtLinha){0};
