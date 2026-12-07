@@ -3390,7 +3390,11 @@ static void heroWeb(float a, float desloc) {
   // Here they were two lines — one with genres only, another with year and
   // duration — and the IMDb badge sat alone against the right edge of the
   // screen, half a meter from the block of text it belongs to.
-  float temRetom = (ci && ci->progresso > 0) ? 1.0f : 0.0f;
+  // Progress at 90% or more is a finished title, not a resume (the player
+  // uses the same 90% line): "Resume available 100%" on a finished movie
+  // (Roro, 1.5.76) becomes "Watched"; a finished episode shows nothing here.
+  int vistoFilme = ci && !ehSerie() && ci->progresso >= 90;
+  float temRetom = (ci && ((ci->progresso > 0 && ci->progresso < 90) || vistoFilme)) ? 1.0f : 0.0f;
   float hSin = 0.0f;
   if (sin) hSin = txt_bloco(TXT_COND_DET_SIN, sin, 255, 255, 255, -1.0f, 0.0f,
                             NV_DETW2_TEXTO_W, NV_DETW2_LD_SIN, 0.0f,
@@ -3534,7 +3538,7 @@ static void heroWeb(float a, float desloc) {
       // also changes: in English the abbreviation is S/E.
       snprintf(rot, sizeof rot, i18n("%s T%dE%d"),
                i18n(de == 2 ? "Retomar" : "Próximo"), t, e);
-    else if (ci && ci->progresso > 0) snprintf(rot, sizeof rot, "Retomar");
+    else if (ci && ci->progresso > 0 && ci->progresso < 90) snprintf(rot, sizeof rot, "Retomar");
     else snprintf(rot, sizeof rot, "Reproduzir"); }
 
   { float cyBtn = yAcoes + NV_DETW2_BTN_H * 0.5f;
@@ -3615,9 +3619,11 @@ static void heroWeb(float a, float desloc) {
   }
 
   // --- linha de retomada ----------------------------------------------------
-  if (ci && ci->progresso > 0) {
+  if (temRetom > 0.0f) {
     char ln[160];
-    if (ci->temporada > 0)
+    if (vistoFilme)
+      snprintf(ln, sizeof ln, "%s", i18n("Assistido"));
+    else if (ci->temporada > 0)
       snprintf(ln, sizeof ln, i18n("Retomada disponível   %d%%   Episódio T%dE%d"),
                ci->progresso, ci->temporada, ci->episodio);
     else
