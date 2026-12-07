@@ -284,8 +284,12 @@ check('detalhe nao tem mais "com som -> YouTube primeiro"',
 // Since 1.5.36 (Roro, 05/12/2026) full screen also OPENS MUTED; UP turns the
 // sound on where the platform has it (trailer_definir_som checks
 // trailerfonte_com_som), never a hard-wired 1.
-check('tela cheia abre muda, nunca com 1 cravado',
-  /trailer_abrir\(u, tela, 0, 1\);/.test(detail) && !/trailer_abrir\(u, tela, 1, 1\)/.test(detail) &&
+// Roro 06/12: a trailer the person ASKED for plays with sound; the background
+// one grows and swaps to the audio playlist. trailer.c still refuses sound where
+// the source never has it.
+check('trailer pedido abre com som; o de fundo cresce e liga o som',
+  /trailer_abrir\(u, tela, 0, 1\); trailer_definir_som\(1\);/.test(detail) &&
+  /else trailer_abrir\(u, tela, 1, 1\);/.test(detail) &&
   /if \(!aberto \|\| !trailerfonte_com_som\(trailerfonte_tizen\(\)\)\) return;/.test(trailer));
 {
   const i = trailer.indexOf('void trailer_abrir(const char *fonte');
