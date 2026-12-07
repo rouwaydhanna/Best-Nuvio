@@ -1128,6 +1128,8 @@ static float alturaFil(int r) {
 // existe. Sem somar o rotulo aqui, a fileira seguinte sobe por cima do texto —
 // foi o mesmo defeito que o titulo de fileira ja tinha tido sobre os cards.
 static float alturaTotalFil(int r) {
+  // An empty Schedule row is its strip only (the message lives there).
+  if (fileiras[r].agenda && fileiras[r].n < 1) return 0.0f;
   return alturaFil(r) + (temRotulo(fileiras[r].tipo) ? NV_POSTER_COPY_H : 0.0f);
 }
 // THE SCHEDULE ROW'S TIMELINE STRIP sits between the row title and the cards:
@@ -2077,7 +2079,12 @@ static void sincronizarFileiras(void) {
   // rows sheet keeps offering it.
   if (destino < MAX_FIL) {
     static Fileira ag;
-    if (agendaMontarFileira(&ag) > 0) fileiras[destino++] = ag;
+    // ON but EMPTY still goes on the Home, title plus a one-line reason, and
+    // focus skips it (no columns). Hiding it made "I switched it on and
+    // nothing happened" (Roro, 1.5.76).
+    if (agendaMontarFileira(&ag) > 0 ||
+        (!fil_oculta(FIL_AGENDA_CHAVE) && fil_ligada_local(FIL_AGENDA_CHAVE)))
+      fileiras[destino++] = ag;
     else fil_registrar(FIL_AGENDA_CHAVE, "Agenda", "", "series", 0);
   }
   // FORMA E TAMANHO ESCOLHIDOS POR FILEIRA (preferencias locais legadas).
@@ -3369,7 +3376,17 @@ static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
   float xDir = (float)NV_TELA_W;
   float yEixo = topo + AG_FAIXA_EIXO;
   int c, primeiroVis = -1;
-  if (f->n < 1) return;
+  if (f->n < 1) {
+    const char *msg = agenda_n() < 1
+      ? "Siga séries (Minha lista ou Continuar assistindo) para ver os próximos episódios aqui."
+      : agenda_atualizando() ? "Buscando as datas dos próximos episódios…"
+      : "Nenhum episódio previsto nos próximos 30 dias.";
+    TxtLinha t = txt_linha(TXT_COND_HERO_META, i18n(msg), 200, 203, 210, 255);
+    gfx_cor((GfxRect){ x0 - 14.0f, topo + 4.0f, t.w + 28.0f, t.h + 16.0f }, 0.5f,
+            0.04f, 0.045f, 0.055f, 0.55f);
+    txt_desenhar(t, x0, topo + 12.0f);
+    return;
+  }
   for (c = 0; c < f->n; c++) {
     float x = agCardX(r, c, lw, passo);
     float xProx = c + 1 < f->n ? agCardX(r, c + 1, lw, passo) : xDir + 40.0f;

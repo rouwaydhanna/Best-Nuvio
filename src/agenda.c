@@ -876,6 +876,22 @@ int agenda_montar(void) {
     poe(ci->imdb, ci->titulo, ci->poster);
   }
 
+  // 1b. The series in Continue watching / Up next. With Trakt (or the Nuvio
+  //     account) as the source, what the owner watches on other devices has
+  //     no local progress record, and those shows were missing here — Roro's
+  //     Schedule row stayed empty on 1.5.76.
+  { int r, nf = cat_n_fileiras();
+    for (r = 0; r < nf && nLista < AG_MAX; r++) {
+      const CatFileira *cf = cat_fileira(r);
+      int c;
+      if (!cf || strcmp(cf->chave, "continue_watching")) continue;
+      for (c = 0; c < cf->n && nLista < AG_MAX; c++) {
+        const CatItem *ci = cat_item(cf->ini + c);
+        if (!ci || !ci->imdb[0] || !ehSerieCat(ci)) continue;
+        poe(ci->imdb, ci->titulo, ci->poster);
+      }
+    } }
+
   // 2. What the owner is WATCHING: progress stored in the active profile. Someone
   //    in the middle of season 3 follows the series without ever having pressed "+".
   { ProgRegistro regs[PROG_MAX];
