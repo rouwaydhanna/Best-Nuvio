@@ -195,6 +195,8 @@ typedef enum {
   AJ_PROT_VER,
   // Best resolution / "no sources" badge on Home cards (disponivel.c).
   AJ_DISPONIVEL,
+  // Which per-episode rating feeds the title page's charts (1.5.67).
+  AJ_NOTAS_GRAFICO,
   AJ_N
 } OpcaoId;
 
@@ -217,6 +219,9 @@ static const char *V_FONTE_REPOR[] = { "Desligado", "1 fonte", "2 fontes", "3 fo
 // chooses a profile, there is no profile to read the preference from (see the note in
 // perfilsel.c).
 static const char *V_PS_FUNDO[]  = { "Automático", "Desligado" };
+// Per-episode ratings on the title page's grid and Quality arc. IMDb first:
+// Roro prefers IMDb (2026-12-07). Rotten Tomatoes has no per-episode scores.
+static const char *V_NOTAS_GRAFICO[] = { "IMDb", "Trakt" };
 // Memory ceiling for images. The index becomes MB in ajustes_tex_mb; 0 is the
 // automatic rule by RAM (tex_cache.c). Chosen per DEVICE: it stays in
 // ajustes.txt and never goes to the account — the living-room TV and the bedroom one do not have
@@ -643,6 +648,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Nome do título",             V_LIGA, 2),
   ACAO("Ver o protetor agora"),
   ESC("Disponibilidade no cartaz", V_LIGA, 2),
+  ESC("Notas dos gráficos",         V_NOTAS_GRAFICO, 2), // local: ver ajustes_notas_grafico_imdb
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -757,6 +763,7 @@ static const char *CHAVE[] = {
   "protetorAtrasoLocal", "protetorFonteLocal", "protetorTrocaLocal",
   "protetorRelogioLocal", "protetorInfoLocal", "-protetorVer",
   "disponibilidadeCartazLocal",
+  "notasGraficoLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -874,6 +881,7 @@ static const Item TELA[] = {
   // key, and only touched the title page's ratings row. Now they rule every
   // rating badge in the app (badges.c, detail.c, home.c, pausao.c).
   SEC("Avaliações", "Quais fontes de nota aparecem no app", "aj_star"),
+    OPC(AJ_NOTAS_GRAFICO),
     OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TRAKT), OPC(AJ_MDB_TMDB),
     OPC(AJ_MDB_TOMATES), OPC(AJ_MDB_META), OPC(AJ_MDB_AUDIENCIA),
     OPC(AJ_MDB_LETTER), OPC(AJ_MDB_MAL),
@@ -1392,6 +1400,7 @@ int   ajustes_protetor_troca_s(void) {
 int   ajustes_protetor_relogio(void)  { return valor[AJ_PROT_RELOGIO]; }
 int   ajustes_protetor_info(void)     { return lig(AJ_PROT_INFO); }
 int   ajustes_disponibilidade(void)   { return lig(AJ_DISPONIVEL); }
+int   ajustes_notas_grafico_imdb(void) { return valor[AJ_NOTAS_GRAFICO] == 0; }
 int   ajustes_navegacao_horizontal_rapida(void) { return lig(AJ_NAV_RAPIDA); }
 int   ajustes_borda_foco(void) { return lig(AJ_BORDA_FOCO); }
 
@@ -2504,6 +2513,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_PROT_RELOGIO: return "Hora no formato 24 h e data por extenso, no canto da tela.";
     case AJ_PROT_INFO: return "O logo ou o nome do título, com o ano e o gênero, no canto da tela.";
     case AJ_PROT_VER: return "Mostra o protetor de tela agora, com os ajustes acima. Aperte qualquer tecla para voltar.";
+    case AJ_NOTAS_GRAFICO: return "Qual nota por episódio alimenta a grade de notas e o Arco de qualidade da página do título. Sem nota do IMDb para um episódio, usa a do Trakt.";
     case AJ_DISPONIVEL: return "Ao parar num cartaz da Home, pergunta aos seus add-ons se já há fonte e mostra a melhor resolução (4K, 1080p...), ou Sem fontes. Uma consulta por cartaz, guardada por algumas horas.";
     case AJ_PROX_AUTO: return "No fim de um episódio, o próximo começa sozinho depois de uma contagem de 5 s. Desligado, o player fecha e volta para a página do título.";
     case AJ_TRAILER_CARTAZ: return "Depois que o cartaz expande, o trailer toca mudo dentro dele. O tempo até expandir é o ajuste acima. Usa mais memória e rede.";

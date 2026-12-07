@@ -463,6 +463,20 @@ static int audTemp(void) {
   for (t = 0; t < n; t++) if (extras_temporada_numero(t) == alvo) return t;
   return -1;
 }
+// Per-episode rating for the CHARTS (the Ratings tab's grid and the Quality
+// arc): IMDb's when Settings > Ratings > Chart ratings says IMDb (the default,
+// Roro 2026-12-07) and IMDb has one; otherwise Trakt's. `fonteImdb` (optional)
+// says which one came back.
+static int notaEpGrafico(int t, int i, int *fonteImdb) {
+  const CatItem *ci = cat_item(idx);
+  if (fonteImdb) *fonteImdb = 0;
+  if (ci && ajustes_notas_grafico_imdb()) {
+    int n = imdbep_nota(ci->imdb, extras_temporada_numero(t), extras_ep_numero(t, i));
+    if (n > 0) { if (fonteImdb) *fonteImdb = 1; return n; }
+  }
+  return extras_ep_nota(t, i);
+}
+
 // Opens (or switches) the audience for the season of audTemp(). The ratings are
 // already in memory; serieaud_abrir on the same season is cheap.
 static void abrirAudiencia(void) {
@@ -477,6 +491,10 @@ static void abrirAudiencia(void) {
       notas[i]   = extras_ep_nota(t, i);
     }
     serieaud_abrir(cat_id_fonte(ci), extras_temporada_numero(t), numeros, notas, n);
+    // IMDb's ratings come in after the panel opened: refreshed every call.
+    { int algumImdb = 0, fi;
+      for (i = 0; i < n; i++) { notas[i] = notaEpGrafico(t, i, &fi); algumImdb |= fi; }
+      serieaud_notas(extras_temporada_numero(t), notas, n, algumImdb); }
     audAberta = 1;
     audTempAberta = extras_temporada_numero(t);
   }
@@ -2520,7 +2538,7 @@ void detail_atualizar(float dt, Uint32 agora) {
     // other two the column is always 0 and touching the selection because of it
     // would erase the chosen episode every time the focus passed over them.
     if (foco.fileira == SEC_AUD_DIGITAL) serieaud_selecionar(foco.coluna);
-  }
+  } else if (audAberta) abrirAudiencia();   // keeps the arc's ratings fresh (IMDb)
   // SWITCHING SEASON UP THERE TOUCHES TWO THINGS DOWN HERE.
   //
   // 1. CLOSES the audience back to the header. The module keeps one season at a
@@ -4454,10 +4472,21 @@ static void desenhaNotasEpisodio(float x, float y, float a) {
                          y + (RAT_TEMP_H - l.h) * 0.5f, a); }
   }
   ne = extras_n_eps(ratTemp);
+  // WHOSE ratings these are, at the end of the season row: the grid follows
+  // Settings > Ratings > Chart ratings and can be IMDb's or Trakt's.
+  { int fi = 0, k;
+    for (k = 0; k < ne && !fi; k++) notaEpGrafico(ratTemp, k, &fi);
+    if (ne > 0) {
+      int nv = nt < cabem ? nt : cabem;
+      float lx = x + nv * (58.0f + RAT_TEMP_GAP) + 14.0f;
+      TxtLinha l = txt_linha(TXT_COND_DET_META2, fi ? "Notas do IMDb" : "Notas do Trakt",
+                             179, 179, 179, 255);
+      txt_desenhar_alpha(l, lx, y + (RAT_TEMP_H - l.h) * 0.5f, a);
+    } }
   { float gy = y + RAT_TEMP_H + 18.0f;
     for (i = 0; i < ne; i++) {
       float gx = x + i * (RAT_PIL_W + RAT_PIL_GAP);
-      int nd = extras_ep_nota(ratTemp, i);
+      int nd = notaEpGrafico(ratTemp, i, NULL);
       float cr, cg, cb, tx;
       char ep[8], nv[8];
       if (gx + RAT_PIL_W > NV_TELA_W - NV_DETP_X) break;

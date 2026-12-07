@@ -377,6 +377,23 @@ static void *buscar(void *arg) {
   return NULL;
 }
 
+// Panel 1's source line follows Settings > Ratings > Chart ratings (1.5.67).
+static int arcoImdb;
+static const char *subArco(void) {
+  return arcoImdb ? "Nota do IMDb por episódio" : "Nota do Trakt por episódio — não é o IMDb";
+}
+
+void serieaud_notas(int temporada, const int *notaDecimos, int n, int imdb) {
+  int i;
+  pthread_mutex_lock(&trava);
+  arcoImdb = imdb;
+  if (temporada == temporadaAtual && notaDecimos) {
+    if (n > nEps) n = nEps;
+    for (i = 0; i < n; i++) eps[i].nota = notaDecimos[i];
+  }
+  pthread_mutex_unlock(&trava);
+}
+
 // --- API ---------------------------------------------------------------------
 
 void serieaud_abrir(const char *imdb, int temporada, const int *epNum,
@@ -1097,8 +1114,7 @@ static float vazio(GfxRect r, float y) {
 // stands out at three meters.
 
 float serieaud_arco(GfxRect r) {
-  float y = r.y + cabecalhoAltura(r, "Arco de qualidade",
-                                  "Nota do Trakt por episódio — não é o IMDb");
+  float y = r.y + cabecalhoAltura(r, "Arco de qualidade", subArco());
   float gx = r.x + SA_CALHA_ESQ, gw = r.w - SA_CALHA_ESQ - SA_CALHA_DIR;
   float gh = 206.0f;
   float py = y + 10.0f;               // top of the plot area
@@ -1121,7 +1137,7 @@ float serieaud_arco(GfxRect r) {
   // "no data for this season" is also over the page's art and also
   // needs a floor to be read.
   chao(r.y - 110.0f, (py - r.y) + gh + 280.0f, py, gh);
-  cabecalho(r, "Arco de qualidade", "Nota do Trakt por episódio — não é o IMDb");
+  cabecalho(r, "Arco de qualidade", subArco());
   if (n < 2 || gw < 120.0f) return vazio(r, y);
 
   // THE SCALE DOES NOT START AT ZERO, ON PURPOSE. A series episode's rating lives

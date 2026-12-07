@@ -276,6 +276,8 @@ int         ajustes_mdblist_ligado(void);       // mdblist_enabled
 // `fonte` is an ExFonte from extras.h (trakt, imdb, tmdb, tomatoes, audience,
 // metacritic, letterboxd). 0 = hide that source's rating on the row.
 int         ajustes_mdblist_fonte(int fonte);   // mdblist_show_*
+// 1 = the title page's episode-rating grid and Quality arc use IMDb (default).
+int         ajustes_notas_grafico_imdb(void);
 
 // --- SETTINGS THAT COME FROM THE ACCOUNT -------------------------------------
 // Applies the blob from `sync_pull_profile_settings_blob` (the `settings_json` object,

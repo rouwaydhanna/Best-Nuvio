@@ -58,6 +58,11 @@
 void serieaud_abrir(const char *imdb, int temporada, const int *epNum,
                     const int *notaDecimos, int n);
 
+// Swaps panel 1's per-episode ratings for the open season without a new
+// request (IMDb ratings arrive after the panel opens). `imdb` = 1 relabels the
+// panel as IMDb's. Cheap: call it every frame while the panel is shown.
+void serieaud_notas(int temporada, const int *notaDecimos, int n, int imdb);
+
 // The person left. The thread stops at the next episode boundary and discards what
 // comes after. Doesn't block.
 void serieaud_fechar(void);
