@@ -2978,6 +2978,11 @@ void app_desenhar(Uint32 agora) {
   // de alpha que o revela, entao o plano de video fica coberto enquanto o
   // painel esta em pe — que e o comportamento desejado para quem parou o app
   // para LER o log.
+  // THE SCREENSAVER COVERS EVERYTHING: nothing under it is visible, so
+  // nothing under it is drawn (same reasoning as the log panel above). With
+  // the Home still painted underneath, the TV's GPU spent several full-screen
+  // layers per frame and the slow zoom stuttered (Roro, 2026-12-07).
+  if (!registro_aberto() && protetor_cobre()) { protetor_desenhar(agora); return; }
   if (!registro_aberto()) desenharTelas(agora);
   if (entrandoPerfil && !registro_aberto()) return;
   // O explicador fica ACIMA de qualquer tela (menos do painel de log, que e

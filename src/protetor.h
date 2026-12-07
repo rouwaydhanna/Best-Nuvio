@@ -33,6 +33,10 @@ int  protetor_evento(const SDL_Event *e);
 void protetor_atualizar(float dt, Uint32 agora, int bloqueado);
 void protetor_desenhar(Uint32 agora);
 int  protetor_ativo(void);      // 1 while it is up (or fading in)
+// 1 when it hides the whole app (fully in, a picture or the clock screen on
+// top): app.c then skips drawing the screens underneath. Those were several
+// full-screen layers per frame on the TV's GPU, and the slow zoom stuttered.
+int  protetor_cobre(void);
 void protetor_mostrar(void);    // Settings' "Show screensaver now"
 // IMDb id of the title OK was pressed on, once; NULL otherwise.
 const char *protetor_pediu_abrir(void);

@@ -1,4 +1,5 @@
 #include "protetor.h"
+#include "protetor_kb.h"
 #include "ajustes.h"
 #include "artehero.h"
 #include "catalogo.h"
@@ -13,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 #if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
 #include <pthread.h>
 #include <unistd.h>
@@ -22,12 +24,9 @@
 // How long a picture fades into the next one, and how long a key is ignored
 // right after "Show screensaver now" (the OK that asked for it is still
 // bouncing, and the Magic Remote moves when it is pressed).
-#define PROT_FADE_MS     1600u
 #define PROT_SURDO_MS     700u
 // A picture that has not arrived this long after its turn is skipped.
 #define PROT_PACIENCIA_MS 12000u
-// Clock-only mode: the clock moves to a new place every minute (OLED).
-#define PROT_RELOGIO_MUDA_MS 60000u
 #define PROT_MAX 160
 
 typedef struct {
@@ -45,7 +44,11 @@ typedef struct {
 static Slide  lista[PROT_MAX];
 static int    n;
 static int    atual = -1, anterior = -1;
-static Uint32 desdeAtual;           // when `atual` started to show
+static Uint32 desdeAtual;           // when `atual` started to show (logic clock)
+// MOTION CLOCK, separate from the logic one: high resolution, in ms. Each
+// picture keeps ITS OWN start, so the outgoing one carries on exactly where it
+// was during the crossfade instead of being recomputed from the new one's.
+static double inicioAtual, inicioAnterior;
 static Uint32 trocaPedida;          // when `atual`'s time ran out (0 = not yet)
 static int    ativo;
 static float  alfa;                 // 0..1 of the whole layer
@@ -54,9 +57,11 @@ static Uint32 ligouEm;
 static Uint32 esperaDesde;         // waiting for the first picture
 static int    forcado;              // opened from Settings: ignores the idle rule once
 static char   pedidoAbrir[64];
-static float  txtX, txtY;           // drifting text block offset
-static Uint32 relogioMudouEm;
 static float  relX = 0.5f, relY = 0.5f, relAlfa = 1.0f;
+static char   relHora[16], relData[96];   // shown text, frozen while it moves
+static int    relMinuto = -1;
+static int    minutoAtual(void);
+static void   lerHora(void);
 static int    relMudando;
 
 // cat_item() wraps around for circular lists; here an index out of range is
@@ -71,6 +76,22 @@ static float aleat(float lo, float hi) {
 }
 
 int protetor_ativo(void) { return ativo; }
+
+static double relogioMs(void) {
+  static double freq;
+  if (freq <= 0.0) freq = (double)SDL_GetPerformanceFrequency();
+  return (double)SDL_GetPerformanceCounter() * 1000.0 / freq;
+}
+
+// 1 once the screensaver hides the app completely: fully faded in and a
+// picture (or the black clock screen) on top. The app then skips drawing the
+// screens underneath, which nobody can see; drawing them cost the TV's GPU
+// several full-screen layers per frame and made the slow zoom stutter.
+int protetor_cobre(void) {
+  if (!ativo || alfa < 0.995f) return 0;
+  if (n <= 0 || atual < 0) return 1;              // black clock screen
+  return desdeAtual != 0;                         // a picture is showing
+}
 
 const char *protetor_pediu_abrir(void) {
   static char b[64];
@@ -241,14 +262,18 @@ static void embaralhar(int de) {
   }
 }
 
+// z1/px1/py1 are where the motion would END if a picture stayed forever
+// (protetor_kb_passo never gets past 1): any value in between still covers
+// the screen, because zoom >= 1 and |pan| <= 1. A picture on time travels 70%
+// of the way.
 static void sortear(Slide *s) {
   int sentido = rand() % 4;
-  s->z0 = aleat(1.04f, 1.08f);
-  s->z1 = aleat(1.13f, 1.19f);
+  s->z0 = aleat(1.03f, 1.06f);
+  s->z1 = aleat(1.18f, 1.24f);
   if (rand() % 2) { float t = s->z0; s->z0 = s->z1; s->z1 = t; }   // some zoom out
-  s->px0 = aleat(-0.6f, 0.6f); s->py0 = aleat(-0.5f, 0.5f);
-  s->px1 = (sentido & 1) ? -s->px0 : aleat(-0.8f, 0.8f);
-  s->py1 = (sentido & 2) ? -s->py0 : aleat(-0.6f, 0.6f);
+  s->px0 = aleat(-0.7f, 0.7f); s->py0 = aleat(-0.6f, 0.6f);
+  s->px1 = (sentido & 1) ? -s->px0 : aleat(-0.9f, 0.9f);
+  s->py1 = (sentido & 2) ? -s->py0 : aleat(-0.7f, 0.7f);
   s->dx = aleat(-36.0f, 36.0f);
   s->dy = aleat(-24.0f, 12.0f);
 }
@@ -306,10 +331,9 @@ static void ligar(Uint32 agora, int peloAjuste) {
   desdeAtual = 0;
   esperaDesde = 0;
   trocaPedida = 0;
-  txtX = n ? lista[0].dx : 0.0f;
-  txtY = n ? lista[0].dy : 0.0f;
-  relogioMudouEm = agora;
+  inicioAtual = inicioAnterior = 0.0;
   relX = 0.5f; relY = 0.5f; relAlfa = 1.0f; relMudando = 0;
+  lerHora();
   // A background trailer (hero, poster, title page) ends here; their own
   // "ready" checks read protetor_ativo and do not start another.
   if (trailer_aberto() && !trailer_cheia()) trailer_fechar();
@@ -393,6 +417,7 @@ void protetor_atualizar(float dt, Uint32 agora, int bloqueado) {
       }
     } else if (!desdeAtual) {
       desdeAtual = agora;
+      inicioAtual = relogioMs();
       esperaDesde = 0;
     }
     if (desdeAtual && n > 1) {
@@ -407,6 +432,8 @@ void protetor_atualizar(float dt, Uint32 agora, int bloqueado) {
             anterior = atual;
             atual = prox;
             desdeAtual = agora;
+            inicioAnterior = inicioAtual;
+            inicioAtual = relogioMs();
             trocaPedida = 0;
           } else if (tex_falhou(p->arte) || agora - trocaPedida > PROT_PACIENCIA_MS) {
             // skip the one that does not come; keep showing this one
@@ -425,24 +452,25 @@ void protetor_atualizar(float dt, Uint32 agora, int bloqueado) {
         }
       }
     }
-    if (atual >= 0 && atual < n) {
-      txtX = anim_mola(txtX, lista[atual].dx, dt, 1.2f);
-      txtY = anim_mola(txtY, lista[atual].dy, dt, 1.2f);
-    }
-  } else {
-    // Clock only: fade out, move, fade back in, once a minute.
-    if (!relMudando && agora - relogioMudouEm >= PROT_RELOGIO_MUDA_MS) relMudando = 1;
+  }
+  // THE CLOCK MOVES once a minute (OLED), in both modes: fade out, jump,
+  // fade in. Never a slow slide: text crawling by fractions of a pixel
+  // shimmers, and two clocks crossfading read as a double image.
+  {
+    // It moves when the minute turns, the moment its digits change anyway;
+    // the new time appears in the new place (the text is frozen meanwhile).
+    if (!relMudando && minutoAtual() != relMinuto) relMudando = 1;
     if (relMudando) {
-      relAlfa -= dt * 1.5f;
+      relAlfa -= dt * 3.0f;
       if (relAlfa <= 0.0f) {
         relAlfa = 0.0f;
         relX = aleat(0.25f, 0.75f);
         relY = aleat(0.25f, 0.75f);
         relMudando = 0;
-        relogioMudouEm = agora;
+        lerHora();
       }
     } else if (relAlfa < 1.0f) {
-      relAlfa += dt * 1.0f;
+      relAlfa += dt * 2.0f;
       if (relAlfa > 1.0f) relAlfa = 1.0f;
     }
   }
@@ -450,32 +478,27 @@ void protetor_atualizar(float dt, Uint32 agora, int bloqueado) {
 
 // --- drawing -------------------------------------------------------------------
 
-static void desenharSlide(const Slide *s, Uint32 desde, Uint32 agora, int trocaMs, float a) {
+static int desenharSlide(const Slide *s, double inicio, double agoraMs, int trocaMs, float a) {
   GLuint t;
-  float ar, w, h, p, z, px, py, x, y;
+  float kb[6], p;
   GfxRect r;
-  if (a <= 0.004f) return;
+  if (a <= 0.004f || inicio <= 0.0) return 0;
   t = tex_obter_hero(s->arte);
-  if (!t) return;
-  ar = tex_aspecto(s->arte);
-  if (ar <= 0.0f) ar = 16.0f / 9.0f;
-  w = NV_TELA_W; h = w / ar;
-  if (h < NV_TELA_H) { h = NV_TELA_H; w = h * ar; }
-  p = desde ? (float)(agora - desde) / (float)(trocaMs + PROT_FADE_MS) : 0.0f;
-  if (p > 1.0f) p = 1.0f;
-  p = p * p * (3.0f - 2.0f * p) * 0.6f + p * 0.4f;   // eased, never fully still
-  if (ajustes_animacoes_reduzidas()) { z = 1.0f; px = py = 0.0f; }
-  else {
-    z = s->z0 + (s->z1 - s->z0) * p;
-    px = s->px0 + (s->px1 - s->px0) * p;
-    py = s->py0 + (s->py1 - s->py0) * p;
+  if (!t) return 0;
+  if (ajustes_animacoes_reduzidas()) {
+    kb[0] = kb[1] = 1.0f; kb[2] = kb[3] = kb[4] = kb[5] = 0.0f;
+  } else {
+    kb[0] = s->z0; kb[1] = s->z1; kb[2] = s->px0; kb[3] = s->px1;
+    kb[4] = s->py0; kb[5] = s->py1;
   }
-  w *= z; h *= z;
-  x = (NV_TELA_W - w) * 0.5f + px * (w - NV_TELA_W) * 0.5f;
-  y = (NV_TELA_H - h) * 0.5f + py * (h - NV_TELA_H) * 0.5f;
-  r.x = x; r.y = y; r.w = w; r.h = h;
+  p = protetor_kb_passo(agoraMs - inicio, trocaMs);
+  protetor_kb_rect(kb, p, tex_aspecto(s->arte), &r.x, &r.y, &r.w, &r.h);
+#ifdef NV_PROTETOR_RASTRO
+  printf("[kb] %.3f %s %.4f %.4f %.4f %.4f %.3f\n", agoraMs, s->arte, r.x, r.y, r.w, r.h, a);
+#endif
   gfx_tex_aspect_atual = 0.0f;
   gfx_rect(r, t, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, a);
+  return 1;
 }
 
 static const char *SEMANA_EN[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
@@ -498,77 +521,98 @@ static void horaData(char *hora, size_t nh, char *data, size_t nd) {
     snprintf(data, nd, "%s, %d de %s", SEMANA_PT[lt.tm_wday % 7], lt.tm_mday, MES_PT[lt.tm_mon % 12]);
 }
 
+static int minutoAtual(void) {
+  time_t t = time(NULL);
+  struct tm lt;
+  localtime_r(&t, &lt);
+  return lt.tm_yday * 1440 + lt.tm_hour * 60 + lt.tm_min;
+}
+
+static void lerHora(void) {
+  horaData(relHora, sizeof relHora, relData, sizeof relData);
+  relMinuto = minutoAtual();
+}
+
 static void desenharRelogio(float xDir, float yBase, float a, int alinharCentro) {
-  char hora[16], data[96];
   int modo = ajustes_protetor_relogio();
   TxtLinha lh, ld;
   float x;
-  if (modo == PROTETOR_RELOGIO_NAO || a <= 0.004f) return;
-  horaData(hora, sizeof hora, data, sizeof data);
-  lh = txt_linha(TXT_TITULO1, hora, 255, 255, 255, 255);
+  if (modo == PROTETOR_RELOGIO_NAO || a <= 0.004f || !relHora[0]) return;
+  lh = txt_linha(TXT_TITULO1, relHora, 255, 255, 255, 255);
   if (modo == PROTETOR_RELOGIO_DATA) {
-    ld = txt_linha(TXT_CALLOUT, data, 236, 238, 244, 255);
-    x = alinharCentro ? xDir - ld.w * 0.5f : xDir - ld.w;
+    ld = txt_linha(TXT_CALLOUT, relData, 236, 238, 244, 255);
+    x = roundf(alinharCentro ? xDir - ld.w * 0.5f : xDir - ld.w);
     txt_desenhar_alpha(ld, x, yBase - ld.h, a * 0.86f);
     yBase -= ld.h + 2.0f;
   }
-  x = alinharCentro ? xDir - lh.w * 0.5f : xDir - lh.w;
+  x = roundf(alinharCentro ? xDir - lh.w * 0.5f : xDir - lh.w);
   txt_desenhar_alpha(lh, x, yBase - lh.h, a);
+}
+
+// Title block of one picture, at whole pixels (text sampled at fractional
+// positions softens and shimmers).
+static void desenharInfo(const Slide *s, float ta) {
+  float xb = roundf(96.0f + s->dx), y = roundf(NV_TELA_H - 84.0f + s->dy);
+  if (!ajustes_protetor_info() || ta <= 0.004f) return;
+  if (s->meta[0]) {
+    TxtLinha lm = txt_linha(TXT_HERO_META, s->meta, 226, 228, 234, 255);
+    y -= lm.h;
+    txt_desenhar_alpha(lm, xb, y, ta * 0.9f);
+    y -= 14.0f;
+  }
+  { GLuint lg = s->logo[0] ? tex_obter_larg_qualquer(s->logo, 560.0f) : 0;
+    if (lg) {
+      float ar = tex_aspecto(s->logo), lw = 460.0f, lhh;
+      if (ar <= 0.0f) ar = 3.0f;
+      lhh = lw / ar;
+      if (lhh > 130.0f) { lhh = 130.0f; lw = lhh * ar; }
+      y -= roundf(lhh);
+      gfx_rect((GfxRect){ xb, y, roundf(lw), roundf(lhh) }, lg,
+               tex_marca_escura(s->logo) ? GFX_MARCA : GFX_TEXTO,
+               0, 0, 0, 0, 1, 1, 1, ta);
+    } else if (s->titulo[0]) {
+      TxtLinha lt = txt_linha_corta(TXT_TITULO2, s->titulo, 255, 255, 255, 255, 1000.0f);
+      y -= lt.h;
+      txt_desenhar_alpha(lt, xb, y, ta);
+    } }
 }
 
 void protetor_desenhar(Uint32 agora) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   int trocaMs = ajustes_protetor_troca_s() * 1000;
   float a = alfa;
+  double ms = relogioMs();
+  (void)agora;
   if (a <= 0.004f) return;
-
-  // Opaque base: nothing of the app shows through once it is fully in.
-  gfx_cor(tela, 0, 0.0f, 0.0f, 0.0f, a);
 
   if (n > 0 && atual >= 0 && atual < n) {
     const Slide *s = &lista[atual];
-    float f = desdeAtual ? (float)(agora - desdeAtual) / (float)PROT_FADE_MS : 0.0f;
+    const Slide *ant = anterior >= 0 && anterior < n ? &lista[anterior] : NULL;
+    float f = inicioAtual > 0.0 ? (float)((ms - inicioAtual) / PROTETOR_FADE_MS) : 0.0f;
+    int cobre;
+    if (f < 0.0f) f = 0.0f;
     if (f > 1.0f) f = 1.0f;
-    if (anterior >= 0 && anterior < n && f < 1.0f)
-      desenharSlide(&lista[anterior], desdeAtual - (Uint32)trocaMs, agora, trocaMs, a);
-    desenharSlide(s, desdeAtual, agora, trocaMs, a * (anterior >= 0 ? f : (desdeAtual ? f : 0.0f)));
+    f = f * f * (3.0f - 2.0f * f);   // crossfade, not motion: eased is right here
+    // The black base only where no opaque picture covers the screen: once
+    // one does, it would be a full-screen layer drawn for nothing.
+    cobre = a >= 0.995f && tex_obter_hero(s->arte) &&
+            (f >= 1.0f || (ant && tex_obter_hero(ant->arte)));
+    if (!cobre) gfx_cor(tela, 0, 0.0f, 0.0f, 0.0f, a);
+    if (ant && f < 1.0f) desenharSlide(ant, inicioAnterior, ms, trocaMs, a);
+    desenharSlide(s, inicioAtual, ms, trocaMs, a * f);
 
     // Legibility: a soft dark ramp at the bottom, where the text sits.
     { GfxRect baixo = { 0, NV_TELA_H * 0.45f, NV_TELA_W, NV_TELA_H * 0.55f };
       gfx_rect(baixo, 0, GFX_VEU_BAIXO, 0, 0, 0, 0, 0, 0, 0, 0.82f * a); }
 
-    { float m = 96.0f, xb = m + txtX, yb = NV_TELA_H - 84.0f + txtY;
-      float ta = a * (desdeAtual ? f : 0.0f);
-      if (ajustes_protetor_info() && ta > 0.004f) {
-        float y = yb;
-        TxtLinha lm;
-        if (s->meta[0]) {
-          lm = txt_linha(TXT_HERO_META, s->meta, 226, 228, 234, 255);
-          y -= lm.h;
-          txt_desenhar_alpha(lm, xb, y, ta * 0.9f);
-          y -= 14.0f;
-        }
-        { GLuint lg = s->logo[0] ? tex_obter_larg_qualquer(s->logo, 560.0f) : 0;
-          if (lg) {
-            float ar = tex_aspecto(s->logo), lw = 460.0f, lhh;
-            if (ar <= 0.0f) ar = 3.0f;
-            lhh = lw / ar;
-            if (lhh > 130.0f) { lhh = 130.0f; lw = lhh * ar; }
-            y -= lhh;
-            gfx_rect((GfxRect){ xb, y, lw, lhh }, lg,
-                     tex_marca_escura(s->logo) ? GFX_MARCA : GFX_TEXTO,
-                     0, 0, 0, 0, 1, 1, 1, ta);
-          } else {
-            TxtLinha lt = txt_linha_corta(TXT_TITULO2, s->titulo, 255, 255, 255, 255, 1000.0f);
-            y -= lt.h;
-            txt_desenhar_alpha(lt, xb, y, ta);
-          }
-        }
-      }
-      desenharRelogio(NV_TELA_W - m - txtX, yb, a, 0);
-    }
+    // Each picture's name crossfades with it, each in its own place.
+    if (ant && f < 1.0f) desenharInfo(ant, a * (1.0f - f));
+    desenharInfo(s, a * f);
+    desenharRelogio(roundf(NV_TELA_W - 96.0f + (relX - 0.5f) * 120.0f),
+                    roundf(NV_TELA_H - 84.0f + (relY - 0.5f) * 60.0f), a * relAlfa, 0);
   } else {
     // Clock only, on black, wandering.
-    desenharRelogio(NV_TELA_W * relX, NV_TELA_H * relY + 60.0f, a * relAlfa, 1);
+    gfx_cor(tela, 0, 0.0f, 0.0f, 0.0f, a);
+    desenharRelogio(roundf(NV_TELA_W * relX), roundf(NV_TELA_H * relY + 60.0f), a * relAlfa, 1);
   }
 }

@@ -1022,7 +1022,7 @@ int main(int argc, char **argv) {
     // clear — it is what the hero and detail ramps let show through when
     // they fade out in alpha (uVaza). One full-screen pass with 4 lights; in the
     // other themes the strength is 0 and this draws nothing.
-    gfx_ambiente(1.0f);
+    if (!protetor_cobre()) gfx_ambiente(1.0f);
     fClr = NV_DT(t0);
     t0 = NV_T0();
     txt_novo_quadro();
