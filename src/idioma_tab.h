@@ -600,6 +600,7 @@
   { "Controla o arredondamento dos cantos dos pôsteres.", "Controls how rounded the poster corners are." },
   { "Controle o que aparece na home e na busca.", "Control what appears on Home and in Search." },
   { "Conversa", "Talk" },
+  { "Convidados do episódio", "Guest stars" },
   { "Cor", "Color" },
   { "Cor da logo", "Logo color" },
   { "Cor de destaque", "Accent color" },

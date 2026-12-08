@@ -72,6 +72,7 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include "assrender.h"
 #include "subtitle_engine.h"
 #include "imgsub.h"
+#include "convidados.h"
 #include "intro.h"
 #include "seekr.h"
 #include "fila.h"
@@ -425,6 +426,24 @@ const char *player_linha_episodio(void) { return linhaEp; }
 int  player_pediu_guia(void) { int v = pedGuia; pedGuia = 0; return v; }
 int  player_pediu_zap(void)  { int v = pedZap;  pedZap  = 0; return v; }
 void player_episodio_atual(int *t, int *e) { *t = epT; *e = epE; }
+// GUEST STARS: the Cast panel lists the show's cast, then a "Guest stars"
+// label row (never focused) and the episode's one-off roles (convidados.c).
+static Convidado convidados[CONVIDADOS_MAX];
+static int nConvidados;
+static void atualizarConvidados(void) {
+  const CatItem *ci = cat_item(idx);
+  nConvidados = ci && !ehCanal() && epT > 0 && !strcmp(ci->tipo, "series")
+              ? convidados_copiar(ci->imdb, epT, epE, convidados, CONVIDADOS_MAX) : 0;
+}
+static int contaConvidados(void) {
+  const CatItem *ci = cat_item(idx);
+  return ci && !ehCanal() && epT > 0 && !strcmp(ci->tipo, "series")
+       ? convidados_copiar(ci->imdb, epT, epE, NULL, CONVIDADOS_MAX) : 0;
+}
+static int elencoCabecalho(void) {
+  const CatItem *ci = cat_item(idx);
+  return nConvidados > 0 ? (ci ? ci->nElenco : 0) : -1;
+}
 int player_pediu_fontes(void) { int p = pedFontes; pedFontes = 0; return p; }
 int player_pediu_proximo(int *t,int *e) {
   if(!pedProxT||!pedProxE)return 0;
@@ -488,6 +507,10 @@ void player_definir_episodio(int t, int e) {
   const CatItem *c = item();
   int episodioAnteriorT = epT, episodioAnteriorE = epE;
   epT = t; epE = e; linhaEp[0] = 0;
+  // Guest stars of this episode for the Cast panel, asked ahead so the
+  // panel opens complete.
+  if (c && !canalSessao && t > 0 && e > 0 && !strcmp(c->tipo, "series"))
+    convidados_pedir(c->imdb, c->tmdb, t, e);
   retomarPct = 0;
   retomarSeg = 0;
   // !canalSessao: canal nao tem retomada, e se o indice ja foi remapeado o
@@ -1651,7 +1674,7 @@ static int controlesVisiveis(int *out) {
   // Up next: the next episode on a series; on a movie, the watch queue (1.6).
   if (temProx) out[n++] = PLR_ASEGUIR;
   else if (!ehCanal() && epT <= 0) { int o[FILA_MAX]; if (filaOutros(o) > 0) out[n++] = PLR_ASEGUIR; }
-  if (!ehCanal() && ci && ci->nElenco > 0) out[n++] = PLR_ELENCO;
+  if (!ehCanal() && ci && (ci->nElenco > 0 || contaConvidados() > 0)) out[n++] = PLR_ELENCO;
   if (!ehCanal()) out[n++] = PLR_REPRODUCAO;
   if (temProx) out[n++] = PLR_NEXT;
   out[n++] = PLR_FONTES;
@@ -1833,17 +1856,25 @@ static int filaOutros(int out[FILA_MAX]) {
 static int painelLadoN(void) {
   const CatItem *ci = cat_item(idx);
   if (painelLado == PNL_FILA) { int o[FILA_MAX]; return filaOutros(o); }
-  if (painelLado == PNL_ELENCO) return ci ? ci->nElenco : 0;
+  if (painelLado == PNL_ELENCO) return (ci ? ci->nElenco : 0) + (nConvidados > 0 ? 1 + nConvidados : 0);
   if (painelLado == PNL_REPRODUCAO) return VEL_N + 2;   // speeds + sleep timer + technical info
   if (painelLado == PNL_ASPECTO) { int o[PLR_ASP_N]; return aspectoLista(o); }
   return 0;
 }
 static void eventoPainelLado(SDL_Keycode k) {
-  int n = painelLadoN();
+  int n;
+  atualizarConvidados();
+  n = painelLadoN();
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || k == SDLK_LEFT) { painelLado = PNL_NENHUM; return; }
-  if (k == SDLK_UP && painelFoco > 0) painelFoco--;
-  else if (k == SDLK_DOWN && painelFoco + 1 < n) painelFoco++;
+  if (k == SDLK_UP && painelFoco > 0) {
+    painelFoco--;
+    if (painelLado == PNL_ELENCO && painelFoco == elencoCabecalho())
+      painelFoco = painelFoco > 0 ? painelFoco - 1 : painelFoco + 1;
+  } else if (k == SDLK_DOWN && painelFoco + 1 < n) {
+    painelFoco++;
+    if (painelLado == PNL_ELENCO && painelFoco == elencoCabecalho() && painelFoco + 1 < n) painelFoco++;
+  }
   else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_REPRODUCAO) {
     if (painelFoco < VEL_N) video_velocidade(VEL_OPCOES[painelFoco]);
     else if (painelFoco == VEL_N) sono_ciclar(SDL_GetTicks());
@@ -1929,7 +1960,11 @@ static void ativarBotao(int id) {
       if (prox) episodios_abrir(idx, prox->temporada, prox->episodio);
       else { painelLado = PNL_FILA; painelFoco = painelTopo = 0; }
       break;
-    case PLR_ELENCO: painelLado = PNL_ELENCO; painelFoco = painelTopo = 0; break;
+    case PLR_ELENCO:
+      atualizarConvidados();
+      painelLado = PNL_ELENCO; painelTopo = 0;
+      painelFoco = elencoCabecalho() == 0 ? 1 : 0;   // no main cast: first guest
+      break;
     case PLR_REPRODUCAO: painelLado = PNL_REPRODUCAO; painelFoco = painelTopo = 0; break;
     case PLR_RESTART:
       posSeg = 0.0f;
@@ -2563,7 +2598,7 @@ static void desenharSelos(float x, float yBase, float ac) {
 #define PNL_LINHA 76.0f
 static void desenhaPainelLado(float a) {
   const CatItem *ci = cat_item(idx);
-  int n = painelLadoN(), vis = (int)((PNL_HMAX - PNL_CAB - PNL_RODAPE) / PNL_LINHA);
+  int n = (atualizarConvidados(), painelLadoN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_RODAPE) / PNL_LINHA);
   float ar, ag, ab, y;
   float pH = PNL_CAB + PNL_RODAPE + (float)(n < vis ? n : vis) * PNL_LINHA + 8.0f;
   float pY = PNL_BASE - pH;
@@ -2586,8 +2621,15 @@ static void desenhaPainelLado(float a) {
     int sel = i == painelFoco, tinta = sel ? (int)(PLR_TINTA * 255.0f) : 240;
     GfxRect lin = { PNL_X + 14.0f, y, PNL_W - 28.0f, PNL_LINHA - 8.0f };
     if (sel) gfx_cor(lin, 0.5f * (lin.h / lin.h) * 0.3f, ar, ag, ab, 0.95f * a);
-    if (painelLado == PNL_ELENCO && ci) {
-      const char *foto = ci->elenco[i].foto[0] ? ci->elenco[i].foto : NULL;
+    if (painelLado == PNL_ELENCO && i == elencoCabecalho()) {
+      TxtLinha h = txt_linha(TXT_CAPTION, i18n("Convidados do episódio"), 190, 192, 198, 255);
+      txt_desenhar_alpha(h, lin.x + 12.0f, lin.y + lin.h - h.h - 6.0f, a);
+    } else if (painelLado == PNL_ELENCO && ci) {
+      int g = i > ci->nElenco ? i - ci->nElenco - 1 : -1;
+      const char *nomeP = g >= 0 ? convidados[g].nome : ci->elenco[i].nome;
+      const char *papelP = g >= 0 ? convidados[g].papel : ci->elenco[i].papel;
+      const char *foto = g >= 0 ? (convidados[g].foto[0] ? convidados[g].foto : NULL)
+                                : ci->elenco[i].foto[0] ? ci->elenco[i].foto : NULL;
       GfxRect av = { lin.x + 12.0f, lin.y + (lin.h - 52.0f) * 0.5f, 52.0f, 52.0f };
       GLuint t2 = foto ? tex_obter_larg(foto, 52.0f) : 0;
       if (t2) {
@@ -2599,15 +2641,15 @@ static void desenhaPainelLado(float a) {
         gfx_icone((GfxRect){ av.x + 13.0f, av.y + 13.0f, 26.0f, 26.0f }, "plr_users",
                   0.8f, 0.8f, 0.84f, a);
       }
-      { TxtLinha nm = txt_linha_corta(TXT_BODY, ci->elenco[i].nome, tinta, tinta, tinta, 255,
+      { TxtLinha nm = txt_linha_corta(TXT_BODY, nomeP, tinta, tinta, tinta, 255,
                                       lin.w - 100.0f);
-        TxtLinha pp = txt_linha_corta(TXT_CAPTION, ci->elenco[i].papel,
+        TxtLinha pp = txt_linha_corta(TXT_CAPTION, papelP,
                                       sel ? tinta : 190, sel ? tinta : 192, sel ? tinta : 198, 255,
                                       lin.w - 100.0f);
-        float bloco = nm.h + 4.0f + (ci->elenco[i].papel[0] ? pp.h : 0.0f);
+        float bloco = nm.h + 4.0f + (papelP[0] ? pp.h : 0.0f);
         float ty = lin.y + (lin.h - bloco) * 0.5f;
         txt_desenhar_alpha(nm, av.x + av.w + 20.0f, ty, a);
-        if (ci->elenco[i].papel[0])
+        if (papelP[0])
           txt_desenhar_alpha(pp, av.x + av.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
     } else if (painelLado == PNL_FILA) {
       int o[FILA_MAX], m = filaOutros(o), k = i < m ? cat_indice_por_imdb(fila_item(o[i])->imdb) : -1;

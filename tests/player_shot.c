@@ -12,6 +12,7 @@
 #include "faixas.h"
 #include "fila.h"
 #include "subtitle_engine.h"
+#include "convidados.h"
 #include <stdlib.h>
 #include <SDL2/SDL_image.h>
 #include <GLES2/gl2.h>
@@ -107,6 +108,17 @@ int main(int argc, char **argv) {
     snprintf(eps[2].sinopse, sizeof eps[2].sinopse, "%s",
              "The family gathers one more time, and Jay tries to keep everyone at the table long enough to say what this year meant.");
     cat_definir_episodios(0, eps, 3); }
+  // PLR_CONVIDADOS=1: guest stars of S5E19 for the Cast panel (TMDB is not
+  // reachable offline). Installed before the episode is set, so no request.
+  if (getenv("PLR_CONVIDADOS")) {
+    Convidado g[3] = { 0 };
+    char abs[1024];
+    snprintf(g[0].nome, 64, "Nathan Fillion"); snprintf(g[0].papel, 64, "Rainer Shine");
+    snprintf(g[1].nome, 64, "Fred Willard"); snprintf(g[1].papel, 64, "Frank Dunphy");
+    snprintf(g[2].nome, 64, "Shelley Long"); snprintf(g[2].papel, 64, "DeDe Pritchett");
+    if (realpath("deploy/app/art/05.jpg", abs)) snprintf(g[1].foto, 512, "%s", abs);
+    convidados_definir("tt0000001", 5, 19, g, 3);
+  }
   player_abrir(0, argv[1]);
   if (!getenv("PLR_FILME")) player_definir_episodio(5, 19);
   quadros(240);
