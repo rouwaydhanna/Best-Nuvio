@@ -264,8 +264,23 @@ int trailer_suportado(void) {
   return sabe;
 #endif
 }
+// The open source carries audio: a "-play" twin, or a source without a
+// silent twin (IMDb MP4). Muting it is the TV's mute (video_mudo_tv).
+static int fonteComAudio(void) { return fonteAtual[0] && !strstr(fonteAtual, "-mudo.m3u8"); }
+static void tvMudoAfirmar(void) {
+  if (aberto && !reabreEm) video_mudo_tv(!comSom && fonteComAudio());
+}
 static void nativoAplicar(void) {
   if (!aberto) return;
+  tvMudoAfirmar();
+  // The TV refused its mute: a muted trailer goes back to the silent twin.
+  if (!comSom && fonteComAudio() && !reabreEm && video_mudo_tv_falhou()) {
+    char outra[1024];
+    if (gemea(fonteAtual, 0, outra, sizeof outra)) {
+      printf("[trailer] som: a TV recusou o mudo, volta a copia sem audio\n"); fflush(stdout);
+      recarregarGemea(0);
+    }
+  }
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
@@ -374,6 +389,9 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
 #else
   if (nova) {
     if (!video_tocar(fonte)) return;
+    snprintf(fonteAtual, sizeof fonteAtual, "%s", fonte);
+    comSom = som; aberto = 1;
+    tvMudoAfirmar();
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
     tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; trocandoDesde = 0;
   } else if (comSom != som) volumePendente = 1;
@@ -410,6 +428,7 @@ void trailer_fechar(void) {
   trailer_js_fechar();
 #else
   video_parar();
+  video_mudo_tv(0);
 #endif
   aberto = 0; cheia = 0; fonteAtual[0] = 0;
 #ifndef __EMSCRIPTEN__
@@ -428,7 +447,10 @@ void trailer_definir_som(int som) {
   printf("[trailer] som %s\n", som ? "ligado" : "desligado");
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
-  recarregarGemea(som);
+  // SEAMLESS (Roro, 08/12: "it should continue rolling"): the stream already
+  // has its audio, so sound off/on is the TV's mute; the video never stops.
+  // Only the silent twin needs the swap to get audio, once.
+  if (!(fonteComAudio() && !video_mudo_tv_falhou())) recarregarGemea(som);
   volumePendente = 1;
   nativoAplicar();
 #endif
@@ -474,7 +496,8 @@ static void reabrirPasso(void) {
   video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
   printf("[trailer] troca: carrega %.60s em %.1f s\n", reabreFonte, reabrePos);
   fflush(stdout);
-  if (!video_tocar_em(reabreFonte, reabrePos)) { falhouUltima = 1; trailer_fechar(); }
+  if (!video_tocar_em(reabreFonte, reabrePos)) { falhouUltima = 1; trailer_fechar(); return; }
+  tvMudoAfirmar();
 }
 #endif
 int trailer_tecla_som(const SDL_Event *e) {

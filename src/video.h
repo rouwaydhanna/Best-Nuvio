@@ -40,6 +40,12 @@ int  video_tocar_em(const char *url, double segundos);
 // 1 while the TV is still binding the last load to its video plane (ACB,
 // ~1.5 s). The trailer waits for 0 before loading again.
 int  video_bind_ativo(void);
+// THE TV'S MUTE for the trailer (com.webos.audio setMuted): 1 mutes, 0
+// unmutes at once. Starting any source (video_tocar) asks for 0 again; the
+// trailer re-asks in the same frame. video_mudo_tv_falhou: the TV refused it,
+// or there is no such thing here (preview).
+void video_mudo_tv(int m);
+int  video_mudo_tv_falhou(void);
 
 // Chamar UMA VEZ POR QUADRO. Hoje serve ao prazo do recuo de Dolby Vision
 // (ver o comentario em video.c): sem esta batida, um arquivo que a TV recusa

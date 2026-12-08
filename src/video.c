@@ -192,6 +192,8 @@ int video_tocar_em(const char *u, double s) {
 }
 // No second pipeline here: the trailer falls back to its playlist swap.
 int  video_bind_ativo(void) { return 0; }
+void video_mudo_tv(int m) { (void)m; }
+int  video_mudo_tv_falhou(void) { return 1; }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
   mac_video_bombear();
@@ -422,6 +424,9 @@ typedef struct LSMessage LSMessage;
 typedef int (*Filtro)(LSHandle *, LSMessage *, void *);
 static void chamar(const char *metodo, const char *carga, Filtro cb);  // used by loadCompleted
 static int soLog(LSHandle *h, LSMessage *m, void *u);
+static void tvMudoRestaurar(void);
+static volatile int tvMudoQuer, tvMudoEnviado, tvMudoFalhou;   // see video_mudo_tv
+static void tvMudoBombear(void);
 
 // LSError, na forma do luna-service2 (include/public/luna-service2/
 // lunaservice.h). Nao ha header C no SDK, entao a struct e repetida aqui — e a
@@ -1591,6 +1596,7 @@ static int iniciar(int automatico) {
     acbSinkT(acb, tipoSink);
   }
   ligado = 1;
+  tvMudoRestaurar();
   printf("[video] pronto (webOS %d, acb=%ld, janela=%s)\n",
          webosMaior(), acb, expWin[0] ? expWin : "-");
   fflush(stdout);
@@ -1798,6 +1804,7 @@ static long agoraMs(void) {
 static int tocarInterno(const char *url, int comDV);
 
 int video_tocar(const char *url) {
+  tvMudoQuer = 0;   // a new source plays with sound unless the trailer asks again
   inicioCarga = inicioPedido; inicioPedido = 0.0; inicioRetidoEm = 0;
   vidTaxaRecebida = 0;
   volAlvo = -1;   // a new source starts at the pipeline's volume until asked
@@ -1819,6 +1826,7 @@ int video_tocar(const char *url) {
 // Chamado uma vez por quadro. So existe para o prazo acima: sem ele o recuo
 // dependeria de o usuario perceber que nao ha imagem e sair da tela.
 void video_bombear(void) {
+  tvMudoBombear();
   velBombear();
   // O ACB demora cerca de 1,5 s para ligar uma sessao. Se o usuario sair e
   // reabrir nesse intervalo, o loadCompleted novo encontra bindVivo=1. Antes
@@ -2157,7 +2165,10 @@ double video_velocidade_atual(void) { return velocidade; }
 static void volumeEnviar(void) {
   char b[160];
   if (volAlvo < 0 || !ligado || !midia[0]) return;
-  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d}", midia, volAlvo);
+  // With "ease", the shape uMediaClient::setVolume itself sends (webOS
+  // umediaserver); the bare form was what the C4 seemed to ignore.
+  snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"volume\":%d,\"ease\":{\"duration\":0,\"type\":\"Linear\"}}",
+           midia, volAlvo);
   chamar("setVolume", b, soLog);
   if (pronto) {
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"playRate\":%.2f,\"audioOutput\":%s}",
@@ -2172,6 +2183,56 @@ void video_volume(int pct) {
   volAlvo = pct;
   volumeEnviar();
 }
+
+// THE TRAILER'S SEAMLESS MUTE = THE TV'S OWN MUTE (luna://com.webos.audio
+// setMuted, LG's documented app API for muting). LG runs one media per app,
+// so the sound cannot come from a second stream, and on Roro's C4 the
+// stream's setVolume/audioOutput did not silence a trailer. The trailer that
+// has sound keeps playing its "-play" playlist; muting it mutes the TV and
+// unmuting brings the sound back, with no reload. The TV is unmuted whenever
+// the trailer closes, a new source starts (the player), the app goes to the
+// background or exits; a crash leaves NV_TV_MUDO_MARCA, and the next launch
+// unmutes.
+#define NV_TV_MUDO_MARCA "/tmp/nuvio-tv-mudo"
+static int aoMudoTv(LSHandle *h, LSMessage *m, void *u) {
+  const char *p = lsPayload(m);
+  (void)h;
+  printf("[video] tv mudo %d: %s\n", (int)(uintptr_t)u, p ? p : "(nulo)"); fflush(stdout);
+  if (p && strstr(p, "\"returnValue\":false")) {
+    tvMudoFalhou = 1;
+    if ((uintptr_t)u) { tvMudoEnviado = 0; remove(NV_TV_MUDO_MARCA); }
+  }
+  return 1;
+}
+static void tvMudoMandar(int m) {
+  char b[48];
+  snprintf(b, sizeof b, "{\"muted\":%s}", m ? "true" : "false");
+  chamarEm("com.webos.audio", "setMuted", b, aoMudoTv);
+  // chamarEm has no ctx: tell the reply which way it went through the log
+  // line instead; a refusal is a refusal either way.
+  tvMudoEnviado = m;
+  if (m) { FILE *f = fopen(NV_TV_MUDO_MARCA, "w"); if (f) fclose(f); }
+  else remove(NV_TV_MUDO_MARCA);
+  printf("[video] tv mudo -> %d\n", m); fflush(stdout);
+}
+static void tvMudoBombear(void) {
+  if (!ligado || tvMudoFalhou) return;
+  if (tvMudoQuer != tvMudoEnviado) tvMudoMandar(tvMudoQuer);
+}
+static void tvMudoRestaurar(void) {
+  FILE *f = fopen(NV_TV_MUDO_MARCA, "r");
+  if (!f) return;
+  fclose(f);
+  printf("[video] a sessao anterior deixou a TV muda: tirando o mudo\n");
+  tvMudoMandar(0);
+}
+void video_mudo_tv(int m) {
+  if (tvMudoFalhou) return;
+  tvMudoQuer = m != 0;
+  // Unmuting never waits for the next frame: nothing may leave the TV silent.
+  if (!m && tvMudoEnviado && ligado) tvMudoMandar(0);
+}
+int video_mudo_tv_falhou(void) { return tvMudoFalhou; }
 
 // AVANCO COM REPOUSO.
 //
@@ -2591,6 +2652,7 @@ void video_legenda_externa(const char *url) {
 void video_encerrar(void) {
   if (!ligado) return;
   video_parar();
+  if (tvMudoEnviado) video_mudo_tv(0);
   if (acb) { acbDestruirT(acb); acb = 0; }
   if (expWin[0] && sdlExpDestruir) { sdlExpDestruir(expWin); expWin[0] = 0; }
   if (laco) loopParar(laco);

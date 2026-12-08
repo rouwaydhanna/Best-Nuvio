@@ -878,6 +878,11 @@ int main(int argc, char **argv) {
           default: break;
         }
         if (ev) avisos_sinal(ev, (float)rssMB());
+        // To the background: a trailer muted through the TV's mute must not
+        // leave the TV silent for the next app (trailer_fechar unmutes).
+        if ((e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) &&
+            trailer_aberto())
+          trailer_fechar();
         continue;
       }
       // POINTER (Magic Remote, issue #99): mouse, wheel and webOS's 484/485
