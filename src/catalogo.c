@@ -402,6 +402,7 @@ int cat_carregar(const char *dirArte) {
           if (t2) *t2 = 0;
           int k = itens[i].nElenco;
           snprintf(itens[i].elenco[k].nome, 64, "%s", p2);
+          desc_desfazer_entidades(itens[i].elenco[k].nome);
           snprintf(itens[i].elenco[k].papel, 64, "%s", t1 + 1);
           if (t2 && t2[1] && t2[1] != '\n')
             snprintf(itens[i].elenco[k].foto, 512, "%s/%s", dirArte, t2 + 1);

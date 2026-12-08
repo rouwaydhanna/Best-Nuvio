@@ -26,6 +26,7 @@
 #include <stdint.h>   /* uintptr_t: a geracao viaja no argumento do fio */
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include <strings.h>
 #include <stdlib.h>
 #include <pthread.h>
@@ -210,16 +211,72 @@ static int provedorEntre(const char *ini, const char *fim, const char *chave,
 // the art fallback (desc_chave_tmdb_reserva), the photo is fetched anyway and
 // attached by NAME to the people the catalog already listed: no new names, no
 // reordering, and the character name only where the catalog had none.
+// HTML entities in names ("Ed O&apos;Neill": Cinemeta's cast comes
+// HTML-escaped). Decodes the named ones people's names use and numeric
+// &#NN; / &#xHH; (as UTF-8), in place. Anything else stays as written.
+void desc_desfazer_entidades(char *s) {
+  static const struct { const char *de; char para; } T[] = {
+    { "&amp;", '&' }, { "&apos;", '\'' }, { "&quot;", '"' }, { "&lt;", '<' },
+    { "&gt;", '>' }, { "&nbsp;", ' ' } };
+  char *r = s, *w = s;
+  if (!s) return;
+  while (*r) {
+    size_t i;
+    int feito = 0;
+    if (*r == '&') {
+      for (i = 0; i < sizeof T / sizeof *T; i++) {
+        size_t n = strlen(T[i].de);
+        if (!strncmp(r, T[i].de, n)) { *w++ = T[i].para; r += n; feito = 1; break; }
+      }
+      if (!feito && r[1] == '#') {
+        char *fim;
+        unsigned long cp = (r[2] == 'x' || r[2] == 'X') ? strtoul(r + 3, &fim, 16) : strtoul(r + 2, &fim, 10);
+        if (*fim == ';' && cp > 0 && cp < 0x110000 && fim - r <= 10) {
+          if (cp < 0x80) *w++ = (char)cp;
+          else if (cp < 0x800) { *w++ = (char)(0xC0 | cp >> 6); *w++ = (char)(0x80 | (cp & 0x3F)); }
+          else if (cp < 0x10000) { *w++ = (char)(0xE0 | cp >> 12); *w++ = (char)(0x80 | (cp >> 6 & 0x3F));
+                                   *w++ = (char)(0x80 | (cp & 0x3F)); }
+          else { *w++ = (char)(0xF0 | cp >> 18); *w++ = (char)(0x80 | (cp >> 12 & 0x3F));
+                 *w++ = (char)(0x80 | (cp >> 6 & 0x3F)); *w++ = (char)(0x80 | (cp & 0x3F)); }
+          r = fim + 1; feito = 1;
+        }
+      }
+    }
+    if (!feito) *w++ = *r++;
+  }
+  *w = 0;
+}
+
+// Names compared for the photo match: entities decoded, case and the
+// apostrophe/period/hyphen/space differences TMDB and Cinemeta disagree on
+// ("O'Neill" vs "O’Neill", "J.K." vs "J. K.") ignored. ASCII letters only
+// fold case; accented bytes must match, which they do between the two.
+static void chaveNome(const char *nome, char *out, size_t tam) {
+  char tmp[128];
+  size_t k = 0;
+  const unsigned char *p;
+  snprintf(tmp, sizeof tmp, "%s", nome);
+  desc_desfazer_entidades(tmp);
+  for (p = (const unsigned char *)tmp; *p && k + 1 < tam; p++) {
+    if (*p == '\'' || *p == '.' || *p == '-' || *p == ' ') continue;
+    if (p[0] == 0xE2 && p[1] == 0x80 && (p[2] == 0x98 || p[2] == 0x99)) { p += 2; continue; }  // ‘ ’
+    out[k++] = (char)(*p < 0x80 ? tolower(*p) : *p);
+  }
+  out[k] = 0;
+}
+
 void desc_casar_fotos_por_nome(CatItem *d, const char *corpo) {
   const char *p = js_array(corpo, NULL, "cast");
-  int casou = 0;
+  int casou = 0, novos = 0, k;
+  for (k = 0; k < d->nElenco; k++) desc_desfazer_entidades(d->elenco[k].nome);
   while (p) {
     const char *f = js_fim(p);
-    char nome[64] = "", papel[64] = "", caminho[128] = "";
-    int k;
+    char nome[64] = "", papel[64] = "", caminho[128] = "", cn[64], ck[64];
     js_texto(p, f, "name", nome, sizeof nome);
+    chaveNome(nome, cn, sizeof cn);
     for (k = 0; nome[0] && k < d->nElenco; k++) {
-      if (strcasecmp(d->elenco[k].nome, nome)) continue;
+      chaveNome(d->elenco[k].nome, ck, sizeof ck);
+      if (strcmp(ck, cn)) continue;
       if (!d->elenco[k].foto[0] &&
           js_texto(p, f, "profile_path", caminho, sizeof caminho) && caminho[0] == '/') {
         snprintf(d->elenco[k].foto, sizeof d->elenco[k].foto,
@@ -231,9 +288,23 @@ void desc_casar_fotos_por_nome(CatItem *d, const char *corpo) {
       if (!d->elenco[k].tmdb) d->elenco[k].tmdb = (long)js_num(p, f, "id", 0.0);
       break;
     }
+    // Not in the catalog's short list (Cinemeta stops at 3-5 names): a new
+    // person, in TMDB's billing order, up to the array's size.
+    if (nome[0] && k == d->nElenco && d->nElenco < CAT_ELENCO_MAX) {
+      CatItem *e = d;
+      int n = e->nElenco;
+      memset(&e->elenco[n], 0, sizeof e->elenco[n]);
+      snprintf(e->elenco[n].nome, sizeof e->elenco[n].nome, "%s", nome);
+      if (js_texto(p, f, "character", papel, sizeof papel))
+        snprintf(e->elenco[n].papel, sizeof e->elenco[n].papel, "%s", papel);
+      if (js_texto(p, f, "profile_path", caminho, sizeof caminho) && caminho[0] == '/')
+        snprintf(e->elenco[n].foto, sizeof e->elenco[n].foto, "https://image.tmdb.org/t/p/w185%s", caminho);
+      e->elenco[n].tmdb = (long)js_num(p, f, "id", 0.0);
+      e->nElenco++; novos++;
+    }
     p = js_prox(f);
   }
-  printf("[elenco] %d fotos casadas por nome (TMDB sem a opcao Elenco)\n", casou);
+  printf("[elenco] %d fotos casadas por nome, %d nomes do TMDB\n", casou, novos);
 }
 
 static void fotosSoPorNome(CatItem *d, const char *imdbSerie, int serie, long idTmdb) {
@@ -270,6 +341,7 @@ static void fotosDoElenco(CatItem *d, const char *imdbSerie, int serie) {
   logoAntes[0] = 0;
   if (d->logo[0]) snprintf(logoAntes, sizeof logoAntes, "%s", d->logo);
   if (!d->nElenco) return;
+  for (int k = 0; k < d->nElenco; k++) desc_desfazer_entidades(d->elenco[k].nome);
   chave = desc_chave_tmdb();            // "" com a integracao desligada
   if (!chave[0]) { fotosSoPorNome(d, imdbSerie, serie, d->tmdb); return; }
   idTmdb = d->tmdb;
@@ -4282,6 +4354,7 @@ static void *buscarEps(void *u) {
       while (*p2 && *p2 != '"' && n2 + 1 < sizeof edit.elenco[k].nome)
         edit.elenco[k].nome[n2++] = *p2++;
       edit.elenco[k].nome[n2] = 0;
+      desc_desfazer_entidades(edit.elenco[k].nome);   // "Ed O&apos;Neill"
       edit.elenco[k].papel[0] = 0;   // o Cinemeta nao diz o personagem
       edit.elenco[k].foto[0] = 0;
       k++;
@@ -4298,6 +4371,7 @@ static void *buscarEps(void *u) {
         while (*dr && *dr != '"' && n2 + 1 < sizeof edit.direcao)
           edit.direcao[n2++] = *dr++;
         edit.direcao[n2] = 0;
+        desc_desfazer_entidades(edit.direcao);
       } }
     // GENEROS, NOTA E PAIS. Vinham so do CATALOGO, e o catalogo do Cinemeta nao
     // traz nenhum dos tres: a linha de meta ficava com o TIPO ("Programa de TV")

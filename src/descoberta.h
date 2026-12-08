@@ -119,6 +119,8 @@ const char *desc_chave_tmdb_reserva(void);   // for artereserva.c: ignores the "
 // already lists, by name, from a credits/aggregate_credits response. Exposed
 // for tests/elenco_fotos.sh.
 void desc_casar_fotos_por_nome(CatItem *d, const char *corpo);
+// Decodes HTML entities (&apos; &amp; &#39; ...) in place.
+void desc_desfazer_entidades(char *s);
 
 // "2026-07-29" -> "29 de julho de 2026". Lives here because discovery already
 // needed it for the episode date; the "Detalhes do Filme" table is the second
