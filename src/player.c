@@ -73,6 +73,7 @@ static void avisarCascaAberto(int v) { (void)v; }
 #include "subtitle_engine.h"
 #include "imgsub.h"
 #include "convidados.h"
+#include "pessoa.h"
 #include "intro.h"
 #include "seekr.h"
 #include "fila.h"
@@ -200,8 +201,9 @@ enum { PLR_PLAY, PLR_VOLTAR10, PLR_AVANCAR10, PLR_RESTART,
        PLR_NBTNS };
 #define PLR_GRUPO_DIR PLR_EPISODIOS
 // Side panels opened from the row (cast, playback). 0 = none.
-enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA, PNL_ASPECTO };
+enum { PNL_NENHUM, PNL_ELENCO, PNL_REPRODUCAO, PNL_FILA, PNL_ASPECTO, PNL_PESSOA };
 static int painelLado, painelFoco, painelTopo;
+static int pessoaVolta;   // Cast row to return to from a filmography
 static int folhaAberta, folhaPausou;
 static Uint32 fimDesde; static int fimTratado;   // end-of-stream fallback
 static char pedFila[32];   // queued title picked in the Up next panel, for app.c
@@ -1859,12 +1861,22 @@ static int painelLadoN(void) {
   if (painelLado == PNL_ELENCO) return (ci ? ci->nElenco : 0) + (nConvidados > 0 ? 1 + nConvidados : 0);
   if (painelLado == PNL_REPRODUCAO) return VEL_N + 2;   // speeds + sleep timer + technical info
   if (painelLado == PNL_ASPECTO) { int o[PLR_ASP_N]; return aspectoLista(o); }
+  if (painelLado == PNL_PESSOA) return pessoa_n_creditos();
   return 0;
 }
 static void eventoPainelLado(SDL_Keycode k) {
   int n;
   atualizarConvidados();
   n = painelLadoN();
+  // FILMOGRAPHY of a cast member over the video: BACK or LEFT returns to the
+  // Cast list, on the face it came from. The credits are information only,
+  // so OK does nothing: opening a title would end the episode.
+  if (painelLado == PNL_PESSOA &&
+      (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
+       k == SDLK_DELETE || k == SDLK_LEFT)) {
+    painelLado = PNL_ELENCO; painelFoco = pessoaVolta; painelTopo = 0;
+    return;
+  }
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
       k == SDLK_DELETE || k == SDLK_LEFT) { painelLado = PNL_NENHUM; return; }
   if (k == SDLK_UP && painelFoco > 0) {
@@ -1883,6 +1895,20 @@ static void eventoPainelLado(SDL_Keycode k) {
     int o[FILA_MAX], m = filaOutros(o);
     const FilaItem *f = painelFoco < m ? fila_item(o[painelFoco]) : NULL;
     if (f) { snprintf(pedFila, sizeof pedFila, "%s", f->imdb); painelLado = PNL_NENHUM; }
+  } else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_ELENCO) {
+    // OK on a face opens their filmography, as on the title page.
+    const CatItem *ci = cat_item(idx);
+    int g = ci && painelFoco > ci->nElenco && elencoCabecalho() >= 0 ? painelFoco - ci->nElenco - 1 : -1;
+    long id = 0; const char *nm = "", *ft = "";
+    if (g >= 0 && g < nConvidados) { id = convidados[g].tmdb; nm = convidados[g].nome; ft = convidados[g].foto; }
+    else if (ci && painelFoco < ci->nElenco) {
+      id = ci->elenco[painelFoco].tmdb; nm = ci->elenco[painelFoco].nome; ft = ci->elenco[painelFoco].foto;
+    }
+    if (id > 0) {
+      pessoa_pedir(id, nm, ft);
+      pessoaVolta = painelFoco;
+      painelLado = PNL_PESSOA; painelFoco = painelTopo = 0;
+    }
   } else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && painelLado == PNL_ASPECTO) {
     // Applies at once and keeps the list open, so modes can be compared on
     // the picture; BACK closes it. The check mark is the confirmation, so no
@@ -2596,6 +2622,90 @@ static void desenharSelos(float x, float yBase, float ac) {
 #define PNL_CAB   84.0f   // header band
 #define PNL_RODAPE 56.0f  // key hint band
 #define PNL_LINHA 76.0f
+// FILMOGRAPHY over the video (Roro, 2026-12-08): OK on a face in Cast opens
+// this wider sheet in the same place: the person's photo, name and field,
+// then their best-known titles as poster rows ("2009 · Claire Dunphy").
+// Same data and order as the title page's person screen (pessoa.c).
+#define PES_PW    640.0f
+#define PES_PX   (NV_TELA_W - 56.0f - PES_PW)
+#define PES_PCAB  132.0f
+#define PES_PLIN  104.0f
+static void desenhaPainelPessoa(float a) {
+  int n = pessoa_n_creditos(), vis = (int)((PNL_HMAX - PES_PCAB - PNL_RODAPE) / PES_PLIN);
+  int linhas = n > 0 ? (n < vis ? n : vis) : 1;
+  float pH = PES_PCAB + PNL_RODAPE + (float)linhas * PES_PLIN + 8.0f;
+  float pY = PNL_BASE - pH, y;
+  GfxRect r = { PES_PX, pY, PES_PW, pH };
+  if (painelFoco >= n) painelFoco = n > 0 ? n - 1 : 0;
+  if (painelFoco < painelTopo) painelTopo = painelFoco;
+  if (painelFoco >= painelTopo + vis) painelTopo = painelFoco - vis + 1;
+  gfx_cor(r, 24.0f / r.w, 0.06f, 0.065f, 0.075f, 0.80f * a);
+  gfx_cor(r, 24.0f / r.w, 0.80f, 0.82f, 0.88f, 0.10f * a);
+  gfx_anel(r, 24.0f / r.w, 1.5f, 1, 1, 1, 0.20f * a);
+
+  { const char *ft = pessoa_foto();
+    GfxRect av = { PES_PX + 28.0f, pY + 24.0f, 84.0f, 84.0f };
+    GLuint t = ft[0] ? tex_obter_larg(ft, av.w) : 0;
+    char sub[96];
+    if (t) {
+      gfx_tex_aspect_atual = tex_aspecto(ft);
+      gfx_rect(av, t, GFX_AVATAR, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_atual = 0.0f;
+    } else {
+      gfx_cor(av, 0.5f, 0.2f, 0.21f, 0.24f, a);
+      gfx_icone((GfxRect){ av.x + 24.0f, av.y + 24.0f, 36.0f, 36.0f }, "plr_users", 0.8f, 0.8f, 0.84f, a);
+    }
+    snprintf(sub, sizeof sub, "%s%s%s", i18n("Filmografia"),
+             pessoa_area()[0] ? "  \xc2\xb7  " : "", pessoa_area()[0] ? i18n(pessoa_area()) : "");
+    { TxtLinha nm = txt_linha_corta(TXT_CALLOUT, pessoa_nome(), 246, 246, 248, 255,
+                                    PES_PW - av.w - 84.0f);
+      TxtLinha sb = txt_linha(TXT_CAPTION, sub, 190, 192, 198, 255);
+      float ty = av.y + (av.h - nm.h - 6.0f - sb.h) * 0.5f;
+      txt_desenhar_alpha(nm, av.x + av.w + 22.0f, ty, a);
+      txt_desenhar_alpha(sb, av.x + av.w + 22.0f, ty + nm.h + 6.0f, a); } }
+
+  y = pY + PES_PCAB;
+  if (n == 0) {
+    int st = pessoa_estado();
+    TxtLinha l = txt_linha(TXT_BODY, st == 0 ? "Carregando filmografia…"
+                                     : st < 0 ? "Não foi possível carregar a filmografia."
+                                              : "Nenhum título encontrado.",
+                           190, 192, 198, 255);
+    txt_desenhar_alpha(l, PES_PX + 28.0f, y + (PES_PLIN - l.h) * 0.5f, a);
+  }
+  for (int i = painelTopo; i < n && i < painelTopo + vis; i++, y += PES_PLIN) {
+    int sel = i == painelFoco, tinta = sel ? (int)(PLR_TINTA * 255.0f) : 240;
+    GfxRect lin = { PES_PX + 14.0f, y, PES_PW - 28.0f, PES_PLIN - 8.0f };
+    const char *po = pessoa_credito_poster(i);
+    GfxRect pr = { lin.x + 12.0f, lin.y + 6.0f, (lin.h - 12.0f) * 2.0f / 3.0f, lin.h - 12.0f };
+    GLuint t2 = po[0] ? tex_obter_larg(po, pr.w) : 0;
+    char sub[120];
+    if (sel) gfx_cor(lin, 0.15f, 1, 1, 1, 0.95f * a);
+    if (t2) {
+      gfx_tex_aspect_atual = tex_aspecto(po);
+      gfx_rect(pr, t2, GFX_SNAP, 0, 0, 0, 0.0f, 0, 0, 0, a);
+      gfx_tex_aspect_atual = 0.0f;
+    } else {
+      gfx_cor(pr, 8.0f / pr.w, 0.2f, 0.21f, 0.24f, a);
+      gfx_icone((GfxRect){ pr.x + (pr.w - 26.0f) * 0.5f, pr.y + (pr.h - 26.0f) * 0.5f, 26.0f, 26.0f },
+                "plr_list-video", 0.8f, 0.8f, 0.84f, a);
+    }
+    { const char *ano = pessoa_credito_ano(i), *pap = pessoa_credito_papel(i);
+      const char *tipo = !strcmp(pessoa_credito_tipo(i), "tv") ? i18n("Série") : i18n("Filme");
+      snprintf(sub, sizeof sub, "%s%s%s%s%s", ano, ano[0] ? "  \xc2\xb7  " : "", tipo,
+               pap[0] ? "  \xc2\xb7  " : "", pap); }
+    { TxtLinha nm = txt_linha_corta(TXT_BODY, pessoa_credito_titulo(i), tinta, tinta, tinta, 255,
+                                    lin.w - pr.w - 48.0f);
+      TxtLinha sb = txt_linha_corta(TXT_CAPTION, sub, sel ? tinta : 190, sel ? tinta : 192,
+                                    sel ? tinta : 198, 255, lin.w - pr.w - 48.0f);
+      float ty = lin.y + (lin.h - nm.h - 4.0f - sb.h) * 0.5f;
+      txt_desenhar_alpha(nm, pr.x + pr.w + 20.0f, ty, a);
+      txt_desenhar_alpha(sb, pr.x + pr.w + 20.0f, ty + nm.h + 4.0f, a * (sel ? 1.0f : 0.85f)); }
+  }
+  { TxtLinha d = txt_linha(TXT_CAPTION2, "Voltar   Elenco", 190, 192, 198, 255);
+    txt_desenhar_alpha(d, PES_PX + 28.0f, pY + pH - 40.0f, a); }
+}
+
 static void desenhaPainelLado(float a) {
   const CatItem *ci = cat_item(idx);
   int n = (atualizarConvidados(), painelLadoN()), vis = (int)((PNL_HMAX - PNL_CAB - PNL_RODAPE) / PNL_LINHA);
@@ -2603,6 +2713,7 @@ static void desenhaPainelLado(float a) {
   float pH = PNL_CAB + PNL_RODAPE + (float)(n < vis ? n : vis) * PNL_LINHA + 8.0f;
   float pY = PNL_BASE - pH;
   GfxRect r = { PNL_X, pY, PNL_W, pH };
+  if (painelLado == PNL_PESSOA) { desenhaPainelPessoa(a); return; }
   if (!painelLado || n <= 0) return;
   ar = ag = ab = 1.0f;   // white focus, as in the row
   if (painelFoco < painelTopo) painelTopo = painelFoco;
@@ -2711,6 +2822,8 @@ static void desenhaPainelLado(float a) {
                              ? i18n("OK   Assistir agora · Voltar   Fechar")
                              : painelLado == PNL_REPRODUCAO || painelLado == PNL_ASPECTO
                              ? i18n("OK   Escolher · Voltar   Fechar")
+                             : painelLado == PNL_ELENCO
+                             ? i18n("OK   Filmografia · Voltar   Fechar")
                              : i18n("Voltar   Fechar"), 190, 192, 198, 255);
     txt_desenhar_alpha(d, PNL_X + 28.0f, pY + pH - 40.0f, a); }
 }

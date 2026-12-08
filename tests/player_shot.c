@@ -13,6 +13,7 @@
 #include "fila.h"
 #include "subtitle_engine.h"
 #include "convidados.h"
+#include "pessoa.h"
 #include <stdlib.h>
 #include <SDL2/SDL_image.h>
 #include <GLES2/gl2.h>
@@ -74,6 +75,7 @@ int main(int argc, char **argv) {
   snprintf(item.elenco[0].nome, 64, "Ed O'Neill"); snprintf(item.elenco[0].papel, 64, "Jay Pritchett");
   snprintf(item.elenco[1].nome, 64, "Sofía Vergara"); snprintf(item.elenco[1].papel, 64, "Gloria");
   snprintf(item.elenco[2].nome, 64, "Julie Bowen"); snprintf(item.elenco[2].papel, 64, "Claire");
+  item.elenco[2].tmdb = 55;   // PLR_PESSOA: her filmography
   // PLR_FILME=1: a movie with two other titles queued, for the Up next panel.
   if (getenv("PLR_FILME")) {
     static CatItem itens[3];
@@ -118,6 +120,22 @@ int main(int argc, char **argv) {
     snprintf(g[2].nome, 64, "Shelley Long"); snprintf(g[2].papel, 64, "DeDe Pritchett");
     if (realpath("deploy/app/art/05.jpg", abs)) snprintf(g[1].foto, 512, "%s", abs);
     convidados_definir("tt0000001", 5, 19, g, 3);
+  }
+  // PLR_PESSOA=1: Julie Bowen's filmography for OK on her in Cast (TMDB is
+  // not reachable offline; same reply shape as /person + combined_credits).
+  if (getenv("PLR_PESSOA")) {
+    pessoa_definir_json(55, "Julie Bowen",
+      "{\"name\":\"Julie Bowen\",\"known_for_department\":\"Acting\",\"combined_credits\":{\"cast\":["
+      "{\"id\":9500,\"media_type\":\"movie\",\"title\":\"Happy Gilmore\",\"character\":\"Virginia Venit\",\"release_date\":\"1996-02-16\",\"vote_count\":3100},"
+      "{\"id\":3,\"media_type\":\"tv\",\"name\":\"Ed\",\"character\":\"Carol Vessey\",\"first_air_date\":\"2000-10-08\",\"vote_count\":120},"
+      "{\"id\":4607,\"media_type\":\"tv\",\"name\":\"Lost\",\"character\":\"Sarah Shephard\",\"first_air_date\":\"2004-09-22\",\"vote_count\":4300},"
+      "{\"id\":5,\"media_type\":\"tv\",\"name\":\"Boston Legal\",\"character\":\"Denise Bauer\",\"first_air_date\":\"2004-10-03\",\"vote_count\":700},"
+      "{\"id\":6,\"media_type\":\"tv\",\"name\":\"Weeds\",\"character\":\"Dr. Audra Kitson\",\"first_air_date\":\"2005-08-07\",\"vote_count\":1100},"
+      "{\"id\":22980,\"media_type\":\"tv\",\"name\":\"Watch What Happens Live\",\"character\":\"Self\",\"genre_ids\":[10767],\"vote_count\":9000},"
+      "{\"id\":1421,\"media_type\":\"tv\",\"name\":\"Modern Family\",\"character\":\"Claire Dunphy\",\"first_air_date\":\"2009-09-23\",\"vote_count\":5200},"
+      "{\"id\":51540,\"media_type\":\"movie\",\"title\":\"Horrible Bosses\",\"character\":\"Rhonda Harken\",\"release_date\":\"2011-07-08\",\"vote_count\":8800},"
+      "{\"id\":7,\"media_type\":\"movie\",\"title\":\"Hubie Halloween\",\"character\":\"Violet Valentine\",\"release_date\":\"2020-10-07\",\"vote_count\":1500}"
+      "]}}");
   }
   player_abrir(0, argv[1]);
   if (!getenv("PLR_FILME")) player_definir_episodio(5, 19);
