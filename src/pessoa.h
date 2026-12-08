@@ -14,6 +14,13 @@ void pessoa_pedir(long tmdbId, const char *nomeConhecido, const char *foto);
 
 // 1 when there is already something to draw.
 int  pessoa_pronta(void);
+// 1 ready, 0 still loading, -1 the lookup failed (asking again retries).
+int  pessoa_estado(void);
+// Tests and preview: reads a TMDB /person?append_to_response=combined_credits
+// reply as if it had come from the network. Returns the credits kept.
+int  pessoa_definir_json(long tmdbId, const char *nomeConhecido, const char *json);
+// 1 when a credit's character is the person themself ("Self", "Herself - Guest").
+int  pessoa_papel_eh_si_mesmo(const char *papel);
 const char *pessoa_nome(void);
 const char *pessoa_foto(void);
 const char *pessoa_bio(void);

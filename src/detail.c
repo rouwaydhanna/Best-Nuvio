@@ -5596,6 +5596,17 @@ static void desenhaPessoa(float a) {
     float x0 = PES_COL_X;
     TxtLinha lt = txt_linha(TXT_COND_HEADLINE, "Filmografia", 245, 248, 255, 255);
     txt_desenhar_alpha(lt, x0, 96.0f, a);
+    // An empty grid said nothing (Roro saw a blank page, 2026-12-08): say
+    // whether it is still loading, failed, or the person has no titles.
+    if (n == 0) {
+      int st = pessoa_estado();
+      TxtLinha lm = txt_linha(TXT_COND_DET_META2,
+                              st == 0 ? "Carregando filmografia…"
+                              : st < 0 ? "Não foi possível carregar a filmografia."
+                                       : "Nenhum título encontrado.",
+                              150, 154, 163, 255);
+      txt_desenhar_alpha(lm, x0, 96.0f + lt.h + 28.0f, a);
+    }
     for (i = 0; i < n; i++) {
       int col = i % PES_POR_LINHA, lin = i / PES_POR_LINHA;
       float x = x0 + col * (PES_CARD_W + PES_CARD_GAP);
