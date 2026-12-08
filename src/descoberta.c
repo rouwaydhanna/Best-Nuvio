@@ -203,6 +203,62 @@ static int provedorEntre(const char *ini, const char *fim, const char *chave,
   return 1;
 }
 
+// CAST PHOTOS ARE ART, NOT ENRICHMENT (Roro, 2026-12-08: no cast pictures on
+// the title page or in the player). The full TMDB credits path below only ran
+// with the TMDB integration AND its "Cast" option on, which accounts coming
+// from the web app have off, so every cast row was a placeholder icon. Like
+// the art fallback (desc_chave_tmdb_reserva), the photo is fetched anyway and
+// attached by NAME to the people the catalog already listed: no new names, no
+// reordering, and the character name only where the catalog had none.
+void desc_casar_fotos_por_nome(CatItem *d, const char *corpo) {
+  const char *p = js_array(corpo, NULL, "cast");
+  int casou = 0;
+  while (p) {
+    const char *f = js_fim(p);
+    char nome[64] = "", papel[64] = "", caminho[128] = "";
+    int k;
+    js_texto(p, f, "name", nome, sizeof nome);
+    for (k = 0; nome[0] && k < d->nElenco; k++) {
+      if (strcasecmp(d->elenco[k].nome, nome)) continue;
+      if (!d->elenco[k].foto[0] &&
+          js_texto(p, f, "profile_path", caminho, sizeof caminho) && caminho[0] == '/') {
+        snprintf(d->elenco[k].foto, sizeof d->elenco[k].foto,
+                 "https://image.tmdb.org/t/p/w185%s", caminho);
+        casou++;
+      }
+      if (!d->elenco[k].papel[0] && js_texto(p, f, "character", papel, sizeof papel))
+        snprintf(d->elenco[k].papel, sizeof d->elenco[k].papel, "%s", papel);
+      if (!d->elenco[k].tmdb) d->elenco[k].tmdb = (long)js_num(p, f, "id", 0.0);
+      break;
+    }
+    p = js_prox(f);
+  }
+  printf("[elenco] %d fotos casadas por nome (TMDB sem a opcao Elenco)\n", casou);
+}
+
+static void fotosSoPorNome(CatItem *d, const char *imdbSerie, int serie, long idTmdb) {
+  const char *chave = desc_chave_tmdb_reserva();
+  char url[400], *corpo;
+  if (!chave[0] || !d->nElenco) return;
+  if (!idTmdb && !strncmp(imdbSerie, "tt", 2)) {
+    snprintf(url, sizeof url, "%s/find/%s?api_key=%s&external_source=imdb_id",
+             TMDB, imdbSerie, chave);
+    corpo = rede_baixar(url, 20);
+    if (!corpo) return;
+    { const char *p = js_array(corpo, NULL, serie ? "tv_results" : "movie_results");
+      if (p) idTmdb = (long)js_num(p, js_fim(p), "id", 0); }
+    free(corpo);
+  }
+  if (!idTmdb) return;
+  d->tmdb = idTmdb;
+  // Series: aggregate_credits covers every season's regulars; plain credits
+  // is only the latest season, and a name from season 1 would find nobody.
+  snprintf(url, sizeof url, "%s/%s/%ld/%s?api_key=%s", TMDB, serie ? "tv" : "movie",
+           idTmdb, serie ? "aggregate_credits" : "credits", chave);
+  corpo = rede_baixar(url, 20);
+  if (corpo) { desc_casar_fotos_por_nome(d, corpo); free(corpo); }
+}
+
 // Preenche foto e personagem do elenco. O Cinemeta da so o NOME; o personagem
 // e o retrato vem do TMDB, que precisa de duas viagens: achar o id dele pelo
 // id do IMDb e so entao pedir os creditos.
@@ -215,7 +271,7 @@ static void fotosDoElenco(CatItem *d, const char *imdbSerie, int serie) {
   if (d->logo[0]) snprintf(logoAntes, sizeof logoAntes, "%s", d->logo);
   if (!d->nElenco) return;
   chave = desc_chave_tmdb();            // "" com a integracao desligada
-  if (!chave[0]) return;
+  if (!chave[0]) { fotosSoPorNome(d, imdbSerie, serie, d->tmdb); return; }
   idTmdb = d->tmdb;
   if (!idTmdb) {
     snprintf(url, sizeof url, "%s/find/%s?api_key=%s&external_source=imdb_id",
@@ -374,7 +430,7 @@ static void fotosDoElenco(CatItem *d, const char *imdbSerie, int serie) {
       }
       free(corpo);
     }
-  }
+  } else fotosSoPorNome(d, imdbSerie, serie, idTmdb);   // photos even without the Cast option
 
   // Onde assistir. Os campos provLogo/provNome existiam no CatItem e NUNCA
   // eram preenchidos no caminho dinamico — o selo do streaming ficava vazio em
