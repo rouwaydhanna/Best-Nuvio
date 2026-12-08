@@ -18,6 +18,7 @@
 //   4. a tela corrente (home, busca, biblioteca ou ajustes)
 #include "ponteiro.h"
 #include "app.h"
+#include "falha.h"
 #include "registro.h"
 #include "addonsui.h"
 #include "login.h"
@@ -1061,6 +1062,7 @@ int app_iniciar(const char *dirArte) {
 
 void app_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
+  if (falha_evento(e)) return;   // crash report of the previous session (falha.c)
 
   // A explicacao de primeira abertura bloqueia o restante da interface ate
   // ser reconhecida ou fechada. Ela aparece na Home, mas pertence ao fluxo de
@@ -3026,7 +3028,12 @@ static void desenharTelas(Uint32 agora) {
   faixas_tempo_desenhar(agora);
 }
 
+static void app_desenhar_(Uint32 agora);
 void app_desenhar(Uint32 agora) {
+  app_desenhar_(agora);
+  falha_desenhar(agora);
+}
+static void app_desenhar_(Uint32 agora) {
   // COM O PAINEL DE LOG ABERTO A INTERFACE NAO E PINTADA.
   //
   // O painel e um cartao de tela quase cheia e opaco (alpha 0.94): pintar a

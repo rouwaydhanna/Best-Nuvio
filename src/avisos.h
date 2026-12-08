@@ -40,6 +40,7 @@
 #define NV_AVISOS_H
 #include <SDL2/SDL.h>
 
+int  avisos_crash_detectado(void);   // previous session left its mark (no clean exit)
 void avisos_iniciar(void);   // after dados_iniciar; writes the session mark
 void avisos_encerrar(void);  // saida limpa: apaga a marca
 // Last sign of life in the session mark: window event ("oculto",

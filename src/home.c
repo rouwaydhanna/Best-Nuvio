@@ -355,6 +355,18 @@ static unsigned heroTardeEm;
 static int    expFileira = -1, expColuna = -1;
 static Uint32 expDesde = 0;
 static float  expAbre = 0.0f;   // 0 fechado, 1 aberto
+// THE CARD THAT WAS OPEN closes gradually after the focus leaves it (Roro,
+// 1.5.90: leaving an expanded poster was janky; it snapped shut in one frame
+// and the row jumped by the whole difference). Its width and the push on the
+// cards after it shrink on the same spring the opening uses.
+static int    expFechaFil = -1, expFechaCol = -1;
+static float  expFecha = 0.0f;
+// Opening (or closing) amount of card c of row r this frame.
+static float expDe(int r, int c) {
+  if (r == expFileira && c == expColuna) return expAbre;
+  if (r == expFechaFil && c == expFechaCol) return expFecha;
+  return 0.0f;
+}
 
 // MEDIDO na TCL (1920x1080, com.nuvio.tv), capturando 0,8 s e 7,8 s apos a
 // tecla: o card focado vai de 214x320 para 565x320. A ALTURA NAO MUDA e a
@@ -1127,6 +1139,20 @@ static float alturaFil(int r) {
     if (fileiras[r].formatoColecao == 4) h = 203.0f;
   }
   return h * escalaFil(r);
+}
+// How far card c of row r is pushed right by an open (or closing) card
+// before it. Measured with that card's focus scale: see the card loop.
+static float empurraExp(int r, int c, float lw, float artH) {
+  float x = 0.0f;
+  if (r == expFileira && expAbre > 0.0f && c > expColuna) {
+    float escF = 1.0f + escalaDe(fileiras[r].tipo) * (*cardFoco(r, expColuna));
+    x += (artH * escF * NV_EXP_ASPECTO - lw * escF) * expAbre;
+  }
+  if (r == expFechaFil && expFecha > 0.0f && c > expFechaCol) {
+    float escF = 1.0f + escalaDe(fileiras[r].tipo) * (*cardFoco(r, expFechaCol));
+    x += (artH * escF * NV_EXP_ASPECTO - lw * escF) * expFecha;
+  }
+  return x;
 }
 // Altura TOTAL que a fileira ocupa: a arte mais o bloco de rotulo, quando ele
 // existe. Sem somar o rotulo aqui, a fileira seguinte sobe por cima do texto —
@@ -2344,6 +2370,7 @@ static void sincronizarFileiras(void) {
         break;
       }
   expFileira = expColuna = -1; expAbre = 0.0f;
+  expFechaFil = expFechaCol = -1; expFecha = 0.0f;
   homeAtualizarReferenciasArte();
   if (nFileiras < 1) return;
   {
@@ -2529,9 +2556,13 @@ void home_atualizar(float dt, Uint32 agora) {
   // Relogio da expansao. Zera a cada movimento; conta so com o foco parado.
   if (ajustes_expandir_poster()) {
     if (foco.fileira != expFileira || foco.coluna != expColuna) {
+      // The open card closes on the spring below, not in one frame.
+      if (expAbre > 0.01f && !motionReduzido) {
+        expFechaFil = expFileira; expFechaCol = expColuna; expFecha = expAbre;
+      }
       expFileira = foco.fileira; expColuna = foco.coluna;
       expDesde = agora;
-      expAbre = 0.0f;            // fecha na hora; abrir e que e gradual
+      expAbre = 0.0f;
     }
     { float atraso = ajustes_expandir_poster_atraso();
       int pronto = expDesde && (agora - expDesde) >= (Uint32)(atraso * 1000.0f);
@@ -2542,6 +2573,10 @@ void home_atualizar(float dt, Uint32 agora) {
                    : anim_mola(expAbre, 1.0f, dt, NV_MOLA_TELA); }
   } else {
     expAbre = 0.0f; expFileira = expColuna = -1;
+  }
+  if (expFechaFil >= 0) {
+    expFecha = motionReduzido ? 0.0f : anim_mola(expFecha, 0.0f, dt, NV_MOLA_TELA);
+    if (expFecha < 0.002f) { expFecha = 0.0f; expFechaFil = expFechaCol = -1; }
   }
 
   if (heroSai > 0.0f) {
@@ -3400,12 +3435,7 @@ static int agRotuloDia(const char *iso, char *dst, size_t tam) {
 // loop (scroll plus the push of an open card before it).
 static float agCardX(int r, int c, float lw, float passo) {
   float x = ajustes_conteudo_x() + c * passo - scrollX[r];
-  if (r == expFileira && expAbre > 0.0f && c > expColuna) {
-    float artH = alturaFil(r);
-    float escF = 1.0f + escalaDe(fileiras[r].tipo) * (*cardFoco(r, expColuna));
-    x += (artH * escF * NV_EXP_ASPECTO - lw * escF) * expAbre;
-  }
-  return x;
+  return x + empurraExp(r, c, lw, alturaFil(r));
 }
 
 // THE TIMELINE STRIP of the Schedule row, `topo` = top of the strip:
@@ -3748,6 +3778,14 @@ static GfxRect cartazRectVisto;
 static float   cartazFade;
 
 static int cartazDono(void) { return cartazAbriu && trailer_aberto() && !trailer_cheia(); }
+// LEAVING A PLAYING POSTER (Roro, 1.5.90: "it should go back to original size
+// and move on to the next/previous card smoothly"). The video is not cut in
+// the frame the focus moves: the closing card keeps its hole for a moment and
+// the art fades in over the video while the card shrinks, then the trailer
+// unloads. The plane itself never moves (one window per frame crashed the TV).
+static int     cartazSaindo, cartazSaiFil = -1, cartazSaiCol = -1;
+static Uint32  cartazSaiEm;
+#define CARTAZ_SAI_MAX_MS 320u
 static void cartazFechar(int porque, Uint32 agora) {
   if (cartazDono()) {
     printf("[trailer] cartaz: motivo %d, fecha o trailer %s (+%u ms)\n", porque,
@@ -3952,11 +3990,35 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     ci = cat_item_exato(fileiraItemIndice(&fileiras[expFileira], expColuna));
     if (!ci || strncmp(ci->imdb, "tt", 2)) pronto = 0;
   }
+  // The fade-out of a poster we left: close once the art covers the video.
+  if (cartazSaindo) {
+    cartazFade = anim_mola(cartazFade, 0.0f, dt, NV_MOLA_FOCO);
+    if (!topo || !trailer_aberto() || cartazFade < 0.03f || agora - cartazSaiEm > CARTAZ_SAI_MAX_MS) {
+      if (trailer_aberto() && !trailer_cheia()) {
+        printf("[trailer] cartaz: saiu, fecha o trailer depois do esmaecer (+%u ms)\n",
+               (unsigned)(agora - cartazSaiEm));
+        fflush(stdout);
+        trailer_fechar();
+      }
+      cartazSaindo = 0; cartazSaiFil = cartazSaiCol = -1; cartazFade = 0.0f;
+    }
+  }
+  // Focus left a poster whose video shows: fade instead of cutting.
+  if (topo && !cartazSaindo && cartazDono() && trailer_imagem() && cartazFade > 0.05f &&
+      !ajustes_animacoes_reduzidas() &&
+      (!pronto || cartazFil != expFileira || cartazCol != expColuna)) {
+    cartazSaindo = 1; cartazSaiEm = agora;
+    cartazSaiFil = cartazFil; cartazSaiCol = cartazCol;
+    cartazAbriu = 0; cartazPreparandoAte = 0;
+    cartazItem = cartazFil = cartazCol = -1; cartazImdb[0] = 0;
+    cartazDesde = 0; cartazTentado = cartazAppleFalhou = 0;
+    if (!pronto) return;
+  }
   if (!pronto) {
     if (cartazItem >= 0) cartazFechar(1, agora);   /* 1: left the scene */
     cartazItem = cartazFil = cartazCol = -1; cartazImdb[0] = 0;
     cartazDesde = 0; cartazTentado = cartazAppleFalhou = 0;
-    cartazFade = 0.0f;
+    if (!cartazSaindo) cartazFade = 0.0f;
     return;
   }
   if (cartazFil != expFileira || cartazCol != expColuna || strcmp(cartazImdb, ci->imdb)) {
@@ -3964,7 +4026,8 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     cartazItem = fileiraItemIndice(&fileiras[expFileira], expColuna);
     cartazFil = expFileira; cartazCol = expColuna;
     snprintf(cartazImdb, sizeof cartazImdb, "%s", ci->imdb);
-    cartazDesde = agora; cartazTentado = cartazAppleFalhou = 0; cartazFade = 0.0f;
+    cartazDesde = agora; cartazTentado = cartazAppleFalhou = 0;
+    if (!cartazSaindo) cartazFade = 0.0f;
     trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0);
     if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir(ci->imdb);
   }
@@ -4022,6 +4085,7 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
       cartazTentado = 3;
     }
   }
+  if (cartazSaindo) return;   // the fade above owns cartazFade
   { float alvo = (cartazDono() && trailer_imagem()) ? 1.0f : 0.0f;
     // Sound swap: the video plane is empty for a moment. The art comes back at
     // once, not through a fade that would show the black under it.
@@ -4439,7 +4503,7 @@ void home_desenhar(Uint32 agora) {
           //
           // A altura nao entra na conta: na referencia ela nao muda, e o card
           // cresce so para a direita a partir de uma borda esquerda parada.
-          float abre = (r == expFileira && c == expColuna) ? expAbre : 0.0f;
+          float abre = expDe(r, c);
           float larguraAberta = artH * esc * NV_EXP_ASPECTO;
           // Cascata: atraso pela coluna VISIVEL, nao pela absoluta — a
           // fileira rolada ate a coluna 20 entra pelo primeiro card da tela.
@@ -4459,10 +4523,7 @@ void home_desenhar(Uint32 agora) {
           // direita ficava por baixo do aberto ("alguns cards quando abrem
           // ficam por cima do outro", 20/09/2026). Com o vizinho empurrado
           // pela medida certa sobra so a folga normal de um card focado.
-          if (r == expFileira && expAbre > 0.0f && c > expColuna) {
-            float escF = 1.0f + escalaDe(tipo) * (*cardFoco(r,expColuna));
-            empurra = (artH * escF * NV_EXP_ASPECTO - lw * escF) * expAbre;
-          }
+          empurra = empurraExp(r, c, lw, artH);
           if (abre > 0.0f) w = lw * esc + (larguraAberta - lw * esc) * abre;
           float cx = ajustes_conteudo_x() + c * passo - scrollX[r] + lw * 0.5f
                    + empurra + (w - lw * esc) * 0.5f;
@@ -4661,6 +4722,24 @@ void home_desenhar(Uint32 agora) {
             if (aArte < 0.999f)
               gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                       NV_COR_ESQUELETO_B, 1.0f);
+            // PORTRAIT <-> LANDSCAPE ART CROSSFADES while the card opens or
+            // closes (abre 0.25..0.75) instead of flipping at 0.5: the flip
+            // was a visible pop in the middle of the motion.
+            if (abre > 0.25f && abre < 0.75f && !deitado && tipo != FILEIRA_CONTINUE &&
+                tipo != FILEIRA_RETORNO) {
+              const char *pRet = arte_por_identidade(idxCat, 0);
+              const char *pDei = arte_por_identidade(idxCat, 1);
+              GLuint tRet = pRet ? tex_obter_larg(pRet, w) : 0;
+              GLuint tDei = pDei ? tex_obter_larg(pDei, w) : 0;
+              if (tRet && tDei && tRet != tDei) {
+                float k = anim_suave((abre - 0.25f) / 0.5f);
+                gfx_tex_aspect_atual = tex_aspecto(pRet);
+                gfx_rect(card, tRet, GFX_CARD, f, 0.0f, 0.0f, raio, 0, 0, 0, aArte);
+                t = tDei; caminho = pDei;
+                gfx_tex_aspect_atual = tex_aspecto(pDei);
+                aArte *= k;
+              }
+            }
             if (!focoHero && focus_indice(&foco, r, c)) gfx_varre_atual = varreFoco;
             // Trailer in the expanded poster: hole first, art fades over it.
             if (abre >= 0.98f && r == expFileira && c == expColuna) {
@@ -4670,6 +4749,12 @@ void home_desenhar(Uint32 agora) {
                 gfx_furo_raio(card, raio);
                 aArte *= 1.0f - cartazFade;
               }
+            }
+            // The poster we just left: the video shows through the shrinking
+            // card while the art fades back in over it.
+            if (cartazSaindo && cartazFade > 0.005f && r == cartazSaiFil && c == cartazSaiCol) {
+              gfx_furo_raio(card, raio);
+              aArte *= 1.0f - cartazFade;
             }
             gfx_rect(card, t, GFX_CARD, f, 0.0f, 0.0f,
                      raio, 0, 0, 0, aArte);

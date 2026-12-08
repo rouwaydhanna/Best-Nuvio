@@ -69,6 +69,10 @@
 
 static void aoSinalTerminar(int sig) {
   (void)sig;
+  // Async-signal-safe trace: tells a system kill (SIGTERM from webOS) apart
+  // from a crash in the report shown on the next launch (falha.c).
+  { static const char m[] = "[main] SIGTERM recebido: o sistema pediu para fechar\n";
+    (void)!write(1, m, sizeof m - 1); }
   trailer_fechar();
   video_encerrar();
   fflush(stdout);
@@ -79,6 +83,7 @@ static void aoSinalTerminar(int sig) {
 #include "layout.h"
 #include "sono.h"
 #include "protetor.h"
+#include "falha.h"
 #ifdef __ANDROID__
 #include <SDL2/SDL_system.h>
 #endif
@@ -520,6 +525,8 @@ int main(int argc, char **argv) {
   printf("[leve] build de diagnostico: pool de fios 12, sem canal de avisos, sem recomendacoes, sem sync periodico, sem GIF de foco\n");
 #endif
   avisos_iniciar();   // reads the previous session's mark and writes this one's
+  falha_instalar();   // crash signals -> falha.txt (needs dados_iniciar's dir)
+  falha_iniciar(avisos_crash_detectado());
   // AND THE SETTINGS RIGHT BEHIND IT, for the same reason: ajustes_4k() reads `valor[]`, which
   // only leaves the default after this call. Without it the option existed on screen,
   // wrote to the file and had no effect at all — the worst kind of setting.

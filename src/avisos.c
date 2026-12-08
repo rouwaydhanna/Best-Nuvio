@@ -90,6 +90,7 @@ static int  pediuCodigo;
 
 // Crash from the previous session and sending the log.
 static int   crashDetectado;
+int avisos_crash_detectado(void) { return crashDetectado; }
 static char  crashQuando[40];
 #ifdef __EMSCRIPTEN__
 // THE PREVIOUS SESSION'S LOG ON TIZEN. There is no file: tools/tizen-shell.html

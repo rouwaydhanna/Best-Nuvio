@@ -215,6 +215,10 @@ static int volumeReafirmado;
 // so the pages cover the empty video plane with their art instead of black.
 static Uint32 trocandoDesde;
 #define TRAILER_TROCA_MAX_MS 8000
+// Sound swap in two steps (recarregarGemea / reabrirPasso).
+static char   reabreFonte[1024];
+static double reabrePos;
+static Uint32 reabreEm;            // 0 = no load owed
 
 // SOUND BY PLAYLIST, NOT BY VOLUME. Apple trailers on the LG come as two local
 // playlists of the same variant (trailerapple.c): "-mudo.m3u8" without the
@@ -231,44 +235,16 @@ static int gemea(const char *fonte, int som, char *dst, size_t n) {
   { FILE *f = fopen(dst + 7, "r"); if (!f) return 0; fclose(f); }
   return 1;
 }
-// SOUND FROM A SECOND PIPELINE (video.c video_som_*): the picture always plays
-// the silent twin and the sound is Apple's audio rendition on its own media,
-// lined up with the picture. Turning it on or off never touches the video, so
-// it keeps rolling (Roro, 07/12: "it should continue rolling as usual"). If
-// that pipeline fails on this TV, somPorTroca switches the session back to the
-// playlist swap (reload at the same second).
-static int    somPorTroca;           // session: the audio pipeline failed here
-static char   somUrl[1024];          // audio rendition of the open trailer ("" none)
-static int    somIniciado;
-static Uint32 somDesde;
-#define TRAILER_SOM_PRAZO_MS 6000u
-// The audio rendition URI from the "-play" twin of `fonte` (Apple's playlists
-// are absolute https). 0 when there is none (IMDb MP4, no twin).
-static int audioDe(const char *fonte, char *dst, size_t n) {
-  char play[1024], linha[2048];
-  const char *p;
-  FILE *f;
-  dst[0] = 0;
-  if (!fonte || strncmp(fonte, "file://", 7)) return 0;
-  if (strstr(fonte, "-play.m3u8")) snprintf(play, sizeof play, "%s", fonte);
-  else if (!gemea(fonte, 1, play, sizeof play)) return 0;
-  if (!(f = fopen(play + 7, "r"))) return 0;
-  while (fgets(linha, sizeof linha, f)) {
-    const char *u, *fim;
-    if (strncmp(linha, "#EXT-X-MEDIA:", 13) || !strstr(linha, "TYPE=AUDIO")) continue;
-    p = strstr(linha, "URI=\"");
-    if (!p) continue;
-    u = p + 5; fim = strchr(u, '"');
-    if (!fim || strncmp(u, "http", 4) || (size_t)(fim - u) >= n) continue;
-    memcpy(dst, u, fim - u); dst[fim - u] = 0;
-    break;
-  }
-  fclose(f);
-  return dst[0] != 0;
-}
-static int somPorPipeline(void) { return !somPorTroca && somUrl[0]; }
+// SOUND ON/OFF = PLAYLIST SWAP: "-play" (with Apple's audio rendition) and
+// "-mudo" (without), reloaded at the same second. 1.5.86-1.5.90 tried a second
+// audio-only media next to the video to keep it rolling, but LG's rule is ONE
+// media (audio or video) at a time per app
+// (webostv.developer.lge.com/faq "Can I use two video tags at the same time"),
+// and CH+ crashed on the TV in every one of those versions. Never load a
+// second media while a trailer plays.
 #ifndef __EMSCRIPTEN__
 static void recarregarGemea(int som);
+static void recarregar(const char *fonte);
 #endif
 
 int trailer_suportado(void) {
@@ -290,27 +266,6 @@ int trailer_suportado(void) {
 }
 static void nativoAplicar(void) {
   if (!aberto) return;
-  if (somPorPipeline()) {
-    Uint32 ag = SDL_GetTicks();
-    if (comSom && !somIniciado && video_tocando()) {
-      somIniciado = video_som_tocar(somUrl);
-      somDesde = ag;
-      if (!somIniciado) { somPorTroca = 1; printf("[trailer] som: sem segundo pipeline, volta a trocar a playlist\n"); fflush(stdout); recarregarGemea(1); }
-    } else if (!comSom && somIniciado) {
-      video_som_parar();
-      somIniciado = 0;
-    } else if (somIniciado && (video_som_falhou() ||
-               (!video_som_tocando() && ag - somDesde > TRAILER_SOM_PRAZO_MS))) {
-      // The TV refused a second media (or it never played): from now on, this
-      // session swaps playlists like before.
-      printf("[trailer] som: segundo pipeline %s, volta a trocar a playlist\n",
-             video_som_falhou() ? "falhou" : "sem playing");
-      fflush(stdout);
-      video_som_parar();
-      somIniciado = 0; somPorTroca = 1;
-      if (comSom) recarregarGemea(1);
-    }
-  }
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
@@ -374,34 +329,32 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   // YouTube embed (mute=0) and go back to promising sound where Apple has none.
   if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;
 #ifndef __EMSCRIPTEN__
-  // Sound by pipeline: the picture is always the silent twin, so the same
-  // trailer with the other sound is the same source (only the window moves).
-  if (!somPorTroca) {
-    static char muda[1024];
-    char au[1024];
-    if (gemea(fonte, 0, muda, sizeof muda)) fonte = muda;
-    if (audioDe(fonte, au, sizeof au)) goto abrirFonte;
-  }
+  // The twin playlist that matches the sound asked for.
   { static char efetiva[1024];
     if (gemea(fonte, som, efetiva, sizeof efetiva)) fonte = efetiva; }
-  // THE SAME TRAILER WITH THE OTHER SOUND (the poster growing to full screen
-  // with sound, the title page's background trailer growing on the button):
-  // not a new trailer. Move the window and let trailer_definir_som reload the
-  // twin at the same second, instead of starting over from 0.
-  if (aberto && fonteAtual[0] && som != comSom) {
+  // THE SAME TRAILER IN ANOTHER PLACE OR WITH THE OTHER SOUND (the poster
+  // growing to full screen with sound and back, the title page's background
+  // trailer growing on the button): not a new trailer, and not a window move
+  // on the live pipeline either. Unload, then load again at the same second
+  // in the new place (recarregar). Moving a cropped trailer plane and then
+  // unloading it crashed the app on CH+ (Roro, 1.5.80); the new rect only goes
+  // to the NEW pipeline, which the ACB bind places there.
+  if (aberto && fonteAtual[0]) {
     char irma[1024];
-    if (gemea(fonteAtual, som, irma, sizeof irma) && !strcmp(irma, fonte)) {
-      // NO window call on the pipeline that is about to be unloaded: moving a
-      // cropped (custom-window) trailer plane and unloading it right after
-      // crashed the app on CH+ (Roro, 1.5.80). The new rect is only stored;
-      // trailer_definir_som's reload hands it to the NEW pipeline, which the
-      // ACB bind places there (video.c janX..janH).
+    int mesma = !strcmp(fonteAtual, fonte) ||
+                (gemea(fonteAtual, som, irma, sizeof irma) && !strcmp(irma, fonte));
+    int moveu = SDL_fabsf(r.x - rect.x) > 1.0f || SDL_fabsf(r.y - rect.y) > 1.0f ||
+                SDL_fabsf(r.w - rect.w) > 1.0f || SDL_fabsf(r.h - rect.h) > 1.0f;
+    if (mesma && (moveu || som != comSom)) {
       rect = r; cheia = modoCheia;
-      trailer_definir_som(som);
+      if (som != comSom) {
+        comSom = som; volumePendente = 1;
+        printf("[trailer] som %s\n", som ? "ligado" : "desligado"); fflush(stdout);
+      }
+      recarregar(fonte);
       return;
     }
   }
-abrirFonte:
 #endif
   nova = strcmp(fonteAtual, fonte) != 0;
 #ifdef __EMSCRIPTEN__
@@ -423,8 +376,6 @@ abrirFonte:
     if (!video_tocar(fonte)) return;
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
     tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; trocandoDesde = 0;
-    somIniciado = 0;
-    if (!audioDe(fonte, somUrl, sizeof somUrl)) somUrl[0] = 0;
   } else if (comSom != som) volumePendente = 1;
   video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
@@ -462,7 +413,7 @@ void trailer_fechar(void) {
 #endif
   aberto = 0; cheia = 0; fonteAtual[0] = 0;
 #ifndef __EMSCRIPTEN__
-  somIniciado = 0; somUrl[0] = 0;
+  reabreEm = 0;
 #endif
 }
 
@@ -477,29 +428,53 @@ void trailer_definir_som(int som) {
   printf("[trailer] som %s\n", som ? "ligado" : "desligado");
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
-  // By pipeline: nativoAplicar starts or stops the audio media; the video
-  // carries on untouched.
-  if (!somPorPipeline()) recarregarGemea(som);
+  recarregarGemea(som);
   volumePendente = 1;
   nativoAplicar();
 #endif
 }
 #ifndef __EMSCRIPTEN__
-// THE FALLBACK: reload the twin playlist ("-play" with the audio rendition,
-// "-mudo" without) and come back to the same second. video_tocar_em holds
-// "play" until the pipeline has sought, so the twin never shows its first frames.
+// THE SOUND SWAP: unload, wait, load the twin playlist ("-play" with the
+// audio rendition, "-mudo" without) at the same second. video_tocar_em holds
+// "play" until the pipeline has sought, so the twin never shows its first
+// frames. The new rect (a poster growing to full screen) only goes to the NEW
+// pipeline.
+//
+// NEVER unload and load back to back, and never load while the TV is still
+// binding the previous load to its plane: CH+ crashed the TV in 1.5.80-1.5.90
+// on swaps done in one frame, while the poster-to-poster path (unload, then a
+// load at least ~0.3 s later) never did. So the swap follows that same proven
+// order: unload now, load TRAILER_REABRE_MS later, once video_bind_ativo() is 0.
+// Meanwhile trailer_trocando() is 1, so the pages cover the plane with art.
+#define TRAILER_REABRE_MS 500u
+static void recarregar(const char *outra) {
+  char nova[1024];
+  double pos = reabreEm ? reabrePos : video_pos();
+  snprintf(nova, sizeof nova, "%s", outra);   // `outra` may be fonteAtual itself
+  if (!reabreEm) video_parar();
+  snprintf(reabreFonte, sizeof reabreFonte, "%s", nova);
+  snprintf(fonteAtual, sizeof fonteAtual, "%s", nova);
+  reabrePos = pos;
+  reabreEm = SDL_GetTicks() + TRAILER_REABRE_MS; if (!reabreEm) reabreEm = 1;
+  recortePendente = 1; pausado = 0; reaplicarAte = 0;
+  tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
+  trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
+  printf("[trailer] troca: descarregado em %.1f s, recarrega em %u ms\n", pos, TRAILER_REABRE_MS);
+  fflush(stdout);
+}
 static void recarregarGemea(int som) {
   char outra[1024];
-  if (gemea(fonteAtual, som, outra, sizeof outra)) {
-    double pos = video_pos();
-    if (video_tocar_em(outra, pos)) {
-      snprintf(fonteAtual, sizeof fonteAtual, "%s", outra);
-      recortePendente = 1; pausado = 0; reaplicarAte = 0;
-      tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0;
-      trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
-      video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
-    }
-  }
+  if (gemea(fonteAtual, som, outra, sizeof outra)) recarregar(outra);
+}
+static void reabrirPasso(void) {
+  if (!reabreEm || (Sint32)(SDL_GetTicks() - reabreEm) < 0) return;
+  if (video_bind_ativo()) return;
+  reabreEm = 0;
+  trocandoDesde = SDL_GetTicks(); if (!trocandoDesde) trocandoDesde = 1;
+  video_janela((int)rect.x, (int)rect.y, (int)rect.w, (int)rect.h);
+  printf("[trailer] troca: carrega %.60s em %.1f s\n", reabreFonte, reabrePos);
+  fflush(stdout);
+  if (!video_tocar_em(reabreFonte, reabrePos)) { falhouUltima = 1; trailer_fechar(); }
 }
 #endif
 int trailer_tecla_som(const SDL_Event *e) {
@@ -611,10 +586,11 @@ void trailer_atualizar(Uint32 agora) {
   } else if (aberto && trailer_js_estado() == 0) trailer_fechar();
 #else
   if (!aberto) return;
+  reabrirPasso();
   video_bombear();
   nativoAplicar();
   // Ended or the source failed: closes and the page goes back to the art.
-  if (video_terminou() || video_falhou()) {
+  if (!reabreEm && (video_terminou() || video_falhou())) {
     falhouUltima = video_falhou() ? 1 : 0;
     trailer_fechar();
   }

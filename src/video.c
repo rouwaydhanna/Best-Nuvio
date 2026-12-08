@@ -191,10 +191,7 @@ int video_tocar_em(const char *u, double s) {
   return r;
 }
 // No second pipeline here: the trailer falls back to its playlist swap.
-int  video_som_tocar(const char *url) { (void)url; return 0; }
-void video_som_parar(void) {}
-int  video_som_tocando(void) { return 0; }
-int  video_som_falhou(void) { return 1; }
+int  video_bind_ativo(void) { return 0; }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
   mac_video_bombear();
@@ -425,8 +422,6 @@ typedef struct LSMessage LSMessage;
 typedef int (*Filtro)(LSHandle *, LSMessage *, void *);
 static void chamar(const char *metodo, const char *carga, Filtro cb);  // used by loadCompleted
 static int soLog(LSHandle *h, LSMessage *m, void *u);
-static void somBombear(void);
-static void somPausar(int pausado);
 
 // LSError, na forma do luna-service2 (include/public/luna-service2/
 // lunaservice.h). Nao ha header C no SDK, entao a struct e repetida aqui — e a
@@ -702,6 +697,8 @@ static volatile int bindVivo = 0;   // existe um bind em andamento?
 // Se o load novo termina durante o bind lento da sessao anterior, guarda o
 // trabalho. video_bombear inicia o bind assim que o fio anterior liberar.
 static volatile int bindPendente;
+// The trailer waits for this before loading its next pipeline (trailer.c).
+int video_bind_ativo(void) { return bindVivo || bindPendente; }
 
 // Latencia do pipeline: pedido de load -> loadCompleted -> primeiro quadro.
 // Sao os numeros que dizem se o comeco e o buffer estao saudaveis; sem eles
@@ -1823,7 +1820,6 @@ int video_tocar(const char *url) {
 // dependeria de o usuario perceber que nao ha imagem e sair da tela.
 void video_bombear(void) {
   velBombear();
-  somBombear();
   // O ACB demora cerca de 1,5 s para ligar uma sessao. Se o usuario sair e
   // reabrir nesse intervalo, o loadCompleted novo encontra bindVivo=1. Antes
   // ele simplesmente desistia para sempre; agora o pedido fica pendente.
@@ -2098,7 +2094,6 @@ static int tocarInterno(const char *url, int comDV) {
 
 void video_parar(void) {
   char b[128];
-  video_som_parar();   // the trailer's audio pipeline goes with its video
   // Invalida tambem a sessao que ainda esta esperando o retorno de load. Esse
   // era o caso abrir -> sair -> abrir que travava: nao havia mediaId para
   // descarregar, mas o callback antigo continuava vivo e contaminava o novo.
@@ -2123,155 +2118,11 @@ void video_pausar(int pausado) {
   chamar(pausado ? "pause" : "play", b, soLog);
   media_clock_running(mediaNow(),!pausado&&!bufferandoDesde);
   tocando = !pausado;
-  somPausar(pausado);
   pausaPedida = pausado;
   // "play" can bring the pipeline back to 1x; send the chosen speed again.
   if (!pausado) velEnviada = 1.0;
 }
 
-// ---------------------------------------------------------------------------
-// THE TRAILER'S SOUND AS A SECOND, AUDIO-ONLY PIPELINE (Roro, 07/12: "it should
-// continue rolling as usual when muting/unmuting").
-//
-// On the C4 neither setVolume nor audioOutput:false silenced a trailer, so the
-// trailer's video always plays the silent playlist (no audio rendition), and
-// its sound is Apple's audio rendition played by its own uMS media, started at
-// the video's position. Muting unloads it; the video is never touched, so
-// nothing restarts and nothing flashes. The two are lined up after they start:
-// the positions are compared from the currentTime events and the audio is
-// sought by the difference, a few times, until within 60 ms.
-//
-// No ACB for this one: the ACB is the video plane's; audio comes out without it
-// (seen on this TV: "without the connect ... decodes and plays the audio").
-static char     midiaSom[96];
-static unsigned sessaoSom;
-static int      somPronto, somTocando, somFalhou, somPausado, somAjustes;
-static double   somPos, somAdianta = 0.12;
-static Uint32   somPosEm, somTocandoDesde, somProxAjuste;
-static int aoEventoSom(LSHandle *h, LSMessage *m, void *u) {
-  const char *p = lsPayload(m);
-  unsigned minha = (unsigned)(uintptr_t)u;
-  (void)h;
-  if (minha != sessaoSom || !p) return 1;
-  if (strstr(p, "errorText") && !strstr(p, "\"No Error\"")) {
-    printf("[video] som: erro %.120s\n", p); fflush(stdout);
-    somFalhou = 1;
-    return 1;
-  }
-  if (strstr(p, "loadCompleted")) {
-    char b[192];
-    double alvo = media_clock_read(mediaNow()) + somAdianta;
-    somPronto = 1;
-    if (alvo > 0.3) {
-      snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", midiaSom, (int)(alvo * 1000.0));
-      chamar("seek", b, soLog);
-    }
-    if (!somPausado) {
-      snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
-      chamar("play", b, soLog);
-    }
-    printf("[video] som: carregado, toca em %.2fs\n", alvo); fflush(stdout);
-  }
-  if (strstr(p, "\"playing\"") && !somTocando) {
-    somTocando = 1;
-    somTocandoDesde = SDL_GetTicks();
-    somProxAjuste = somTocandoDesde + 1500u;
-    printf("[video] som: tocando\n"); fflush(stdout);
-  }
-  { double v = numeroDe(p, "\"currentTime\":");
-    if (v >= 0) { somPos = v / 1000.0; somPosEm = SDL_GetTicks(); } }
-  return 1;
-}
-static int aoCarregarSom(LSHandle *h, LSMessage *m, void *u) {
-  const char *p = lsPayload(m), *q;
-  char b[160];
-  unsigned minha = (unsigned)(uintptr_t)u;
-  (void)h;
-  printf("[video] som load: %.160s\n", p ? p : "(nulo)"); fflush(stdout);
-  if (!p) return 1;
-  q = strstr(p, "\"mediaId\":\"");
-  if (!q) { if (minha == sessaoSom) somFalhou = 1; return 1; }
-  q += 11;
-  { const char *f = strchr(q, '"');
-    char id[96];
-    if (!f || f - q >= (int)sizeof id) return 1;
-    memcpy(id, q, f - q); id[f - q] = 0;
-    // Cancelled while loading: release that media, it would play on its own.
-    if (minha != sessaoSom) {
-      snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", id);
-      chamar("unload", b, soLog);
-      return 1;
-    }
-    snprintf(midiaSom, sizeof midiaSom, "%s", id); }
-  snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
-  chamarCtx("subscribe", b, aoEventoSom, (void *)(uintptr_t)minha);
-  return 1;
-}
-int video_som_tocar(const char *url) {
-  char carga[4096], hh[768];
-  if (!ligado || !midia[0] || !url || strncmp(url, "http", 4)) return 0;
-  video_som_parar();
-  somPronto = somTocando = somFalhou = somAjustes = 0;
-  somPausado = pausaPedida;
-  somPos = 0; somPosEm = 0; somProxAjuste = 0;
-  montarHttpHeader(hh, sizeof hh);
-  snprintf(carga, sizeof carga,
-           "{\"payload\":{\"option\":{\"useSeekableRanges\":true,"
-           "\"appId\":\"" NV_APP_ID "\",%s"
-           "\"bufferControl\":{\"userBufferCtrl\":false},"
-           "\"windowId\":\"window_id_dummy\"}},"
-           "\"uri\":\"%s\",\"type\":\"media\"}", hh, url);
-  if (strlen(carga) >= sizeof carga - 1) return 0;
-  printf("[video] som: %.120s\n", url); fflush(stdout);
-  chamarCtx("load", carga, aoCarregarSom, (void *)(uintptr_t)sessaoSom);
-  return 1;
-}
-void video_som_parar(void) {
-  char b[160];
-  sessaoSom++;
-  if (ligado && midiaSom[0]) {
-    snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
-    chamar("unload", b, soLog);
-    printf("[video] som: descarregado\n"); fflush(stdout);
-  }
-  midiaSom[0] = 0;
-  somPronto = somTocando = 0;
-}
-int video_som_tocando(void) { return somTocando && !somFalhou; }
-int video_som_falhou(void)  { return somFalhou; }
-static void somPausar(int pausado) {
-  char b[160];
-  somPausado = pausado;
-  if (!midiaSom[0] || !somPronto) return;
-  snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midiaSom);
-  chamar(pausado ? "pause" : "play", b, soLog);
-  if (!pausado) { somAjustes = 0; somProxAjuste = SDL_GetTicks() + 1500u; }
-}
-// Lines the audio up with the video. Positions from the last currentTime of
-// each, carried forward to now; the event delays are alike and cancel out.
-static void somBombear(void) {
-  Uint32 agora;
-  double pa, pv, d;
-  if (!somTocando || somPausado || !midiaSom[0] || somAjustes >= 4) return;
-  agora = SDL_GetTicks();
-  if (!somProxAjuste || agora < somProxAjuste) return;
-  somProxAjuste = agora + 2000u;
-  if (!somPosEm || agora - somPosEm > 1500u || !tocando || bufferandoDesde) return;
-  pa = somPos + (agora - somPosEm) / 1000.0;
-  pv = media_clock_read(mediaNow());
-  d = pa - pv;
-  printf("[video] som: diferenca %+d ms (ajuste %d)\n", (int)(d * 1000.0), somAjustes);
-  fflush(stdout);
-  if (d > -0.06 && d < 0.06) { somAjustes = 4; return; }   // in sync: stop checking
-  { char b[192];
-    // The seek itself costs time; learn it from what the last one missed.
-    if (somAjustes > 0) somAdianta -= d * 0.8;
-    if (somAdianta < 0.0) somAdianta = 0.0; else if (somAdianta > 1.0) somAdianta = 1.0;
-    snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", midiaSom,
-             (int)((pv + somAdianta) * 1000.0));
-    chamar("seek", b, soLog);
-    somAjustes++; }
-}
 
 // Playback speed through uMS. audioOutput:true keeps the sound on at speeds
 // other than 1x (the pipeline pitch-corrects; without it webOS mutes).
