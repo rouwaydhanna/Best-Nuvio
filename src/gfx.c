@@ -350,8 +350,17 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   // uPar.y > 0.5 says the source is an FBO: since the render target has its origin
   // at the BOTTOM corner and the rest of the app works with y growing downward, the
   // image comes out upside down if read directly.
+  //
+  // uv IN highp (Roro, 2026-12-08: "the screensaver is still shaky"). Declared
+  // plain `vec2`, it took the file's default, mediump, and on the TV's Mali
+  // that is fp16: 11 bits of mantissa, so a texture coordinate near 1.0 moves
+  // in steps of 1/2048 — about one texel of a 1920 art. A picture that zooms
+  // slowly (the screensaver) then had 90% of its pixels frozen from one frame
+  // to the next and the rest jumping ~1 px, in a pattern that changes across
+  // the screen: the image wobbled. The preview never showed it because
+  // desktop GL ignores precision (simulation in tests/protetor_precisao.c).
   "void main(){\n"
-  "  vec2 uv = (uPar.y > 0.5) ? vec2(vUv.x, 1.0 - vUv.y) : vUv;\n"
+  "  NV_HP vec2 uv = (uPar.y > 0.5) ? vec2(vUv.x, 1.0 - vUv.y) : vUv;\n"
   "  gl_FragColor = vec4(texture2D(uTex, uv).rgb, uCor.a);\n"
   "}\n",
 
