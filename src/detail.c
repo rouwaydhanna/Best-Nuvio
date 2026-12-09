@@ -804,8 +804,7 @@ static const char *ABA_ROTULO[ABA_NFIXAS] = {
 
 // IMDb rating of the open title, 0 when there is none.
 static int notaDe(int i) {
-  const CatItem *ci = cat_item(i);
-  return ci ? ci->nota : 0;
+  return imdbep_nota_item(cat_item(i));
 }
 // How many items the Ratings tab has to focus: the seasons, on a series; the
 // rating cards, on a movie. It only serves navigation — the drawing already
@@ -817,7 +816,12 @@ static int nAvaliaveis(void) {
     int v = extras_nota(i);
     // The catalog fallback also disappears when the source is turned off —
     // "hide IMDb" means hide the card, not just the mdbList rating.
-    if (i == EX_IMDB && !v && ajustes_mdblist_fonte(EX_IMDB)) v = notaDe(idx);
+    if (i == EX_IMDB && ajustes_mdblist_fonte(EX_IMDB)) {
+      // IMDb's own daily file first (1.6.14), mdbList's copy only without it.
+      const CatItem *cx = cat_item(idx);
+      int d = cx ? imdbep_nota_titulo(cx->imdb) : 0;
+      if (d > 0) v = d; else if (!v) v = notaDe(idx);
+    }
     if (v) n++;
   }
   return n;
@@ -3870,8 +3874,7 @@ static void heroWeb(float a, float desloc) {
     }
     // The catalog's IMDb rating; when the catalog has none, IMDb's own (same
     // source as the episode ratings below, imdbep.h).
-    { int nt = (ci && badge_imdb_visivel()) ? ci->nota : 0;
-      if (ci && nt <= 0 && badge_imdb_visivel()) nt = imdbep_nota_titulo(ci->imdb);
+    { int nt = (ci && badge_imdb_visivel()) ? imdbep_nota_item(ci) : 0;
       if (nt > 0) {
         if (algo) { desenhaPonto(x + NV_DETW2_SEP, yc, 0.502f, a);
                     x += NV_DETW2_SEP * 2 + NV_DETW2_PONTO_D; }
@@ -5142,7 +5145,12 @@ static void desenhaAvaliacoes(float x, float y, float a) {
     char txt[8];
     // Without mdbList the IMDb still comes from the catalog, which stores 0..100;
     // in the vector the scale is "raw x 10", and for imdb the raw is 0..10.
-    if (i == EX_IMDB && !v && ajustes_mdblist_fonte(EX_IMDB)) v = notaDe(idx);
+    if (i == EX_IMDB && ajustes_mdblist_fonte(EX_IMDB)) {
+      // IMDb's own daily file first (1.6.14), mdbList's copy only without it.
+      const CatItem *cx = cat_item(idx);
+      int d = cx ? imdbep_nota_titulo(cx->imdb) : 0;
+      if (d > 0) v = d; else if (!v) v = notaDe(idx);
+    }
     if (!v) continue;
     if (extras_fonte_percentual(i))
       snprintf(txt, sizeof txt, "%d%%", (v + 5) / 10);

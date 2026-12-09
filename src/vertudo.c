@@ -1,6 +1,8 @@
 #include "disponivel.h"
 #include "cartaorot.h"
 #include "vertudo.h"
+#include "arteausente.h"
+#include "ajustes.h"
 #include "idioma.h"
 #include "badges.h"
 #include "descoberta.h"
@@ -663,8 +665,14 @@ void vertudo_desenhar(Uint32 agora) {
         gfx_tex_aspect_atual = 0.0f;
       } else {
         // Skeleton while the artwork doesn't arrive — the same color as the rest of the app.
-        gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
-                NV_COR_ESQUELETO_B, a);
+        if (art[0] && !tex_falhou(art))
+          gfx_esqueleto(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
+                        NV_COR_ESQUELETO_B, a);
+        else if (ajustes_estilo16())
+          arte_ausente_desenhar(r, raio, it.titulo, 0, a);
+        else
+          gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
+                  NV_COR_ESQUELETO_B, a);
       } }
     // AVAILABILITY BADGES, as on the Home cards (Roro, 09/12: See all lacked
     // the source labels). Same cache, so cards seen on Home show at once.

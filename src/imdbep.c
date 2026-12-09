@@ -258,16 +258,14 @@ int imdbep_carregando(const char *serie, int temporada) {
 
 int imdbep_nota_titulo(const char *imdb) {
   char id[16];
-  Entrada *e;
-  int r = 0, i;
   if (!soImdb(imdb, id, sizeof id)) return 0;
-  trancar();
-  // A series already fetched for some season has the title rating for free.
-  for (i = 0; i < nTab; i++)
-    if (!strcmp(tab[i].imdb, id) && tab[i].notaTitulo > 0) {
-      r = tab[i].notaTitulo; tab[i].uso = SDL_GetTicks(); break;
-    }
-  if (!r) { e = obter(id, 0); if (e) r = e->notaTitulo; }
-  destrancar();
-  return r;
+  return imdbds_nota(id);
+}
+
+int imdbep_nota_item(const CatItem *ci) {
+  int r;
+  if (!ci) return 0;
+  r = imdbep_nota_titulo(ci->imdb);
+  if (!r && ci->imdbFonte[0]) r = imdbep_nota_titulo(ci->imdbFonte);
+  return r > 0 ? r : ci->nota;
 }

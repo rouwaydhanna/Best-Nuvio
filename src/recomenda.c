@@ -12,6 +12,7 @@
 //
 // WHAT IT DOESN'T KEEP: token. The identity is built on each cycle from
 // trakt.c or from sessao.c and goes only in the request header.
+#include "imdbep.h"
 #include "recomenda.h"
 #include "dados.h"
 #include "rede.h"
@@ -1672,7 +1673,8 @@ void recomenda_desenhar(Uint32 agora) {
   // together they cost the same 30px that the "há 2 h" alone used to cost.
   { float sx = x;
     sx += rec_selo_tipo(sx, y, cartaoItem.tipo, 0, a * 0.95f) + REC_SELO_GAP;
-    { float w = rec_selo_imdb(sx, y, cartaoItem.nota, 0, a * 0.95f);
+    { int ni = imdbep_nota_titulo(cartaoItem.imdb);
+      float w = rec_selo_imdb(sx, y, ni > 0 ? ni : cartaoItem.nota, 0, a * 0.95f);
       if (w > 0.0f) sx += w + REC_SELO_GAP + 6.0f; }
     rec_quando_texto(buf, sizeof buf, cartaoItem.criado);
     if (buf[0]) {

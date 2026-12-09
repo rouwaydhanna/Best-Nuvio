@@ -22,7 +22,8 @@ enum { IMDBDS_NADA = 0, IMDBDS_BAIXANDO = 1, IMDBDS_PRONTO = 2, IMDBDS_FALHOU = 
 int imdbds_garantir(void);
 
 // IMDb rating of title `tt` ("tt0903747", series, movie or EPISODE) in tenths;
-// 0 when unknown or the file is not there yet. Never downloads.
+// 0 when unknown or the file is not there yet. Cheap (cached per id): safe to
+// call every frame. A missing or stale file starts a background download.
 int imdbds_nota(const char *tt);
 
 int imdbds_estado(void);   // IMDBDS_*

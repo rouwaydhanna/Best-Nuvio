@@ -28,6 +28,8 @@
 // never a flag; a row shows its posters with one fade once the row is there
 // (no per-card pop-in); text colours are fixed rasters crossfaded by alpha.
 #include "vitrine.h"
+#include "arteausente.h"
+#include "ajustes.h"
 #include "catalogo.h"
 #include "descoberta.h"
 #include "addons.h"
@@ -986,6 +988,11 @@ static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float fo
     gfx_tex_aspect_atual = tex_aspecto(v->poster);
     gfx_rect(r, t, GFX_CARD, foco, 0, 0, .06f, 0, 0, 0, alfa);
     gfx_tex_aspect_atual = 0;
+  } else if (v->poster[0] && !tex_falhou(v->poster)) {
+    // Still on its way: the shimmering skeleton, not a "missing" tile.
+    gfx_esqueleto(r, .06f, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, alfa);
+  } else if (ajustes_estilo16()) {
+    arte_ausente_desenhar(r, .06f, v->titulo, 1, alfa);
   } else {
     gfx_cor(r, .06f, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, alfa);
     txt_bloco(TXT_CAPTION, v->titulo, 230, 230, 232, r.x + 14, r.y + r.h - 70, r.w - 28, 28, alfa, 2);

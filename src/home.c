@@ -2,6 +2,7 @@
 // hero no topo, navegacao superior e fileiras horizontais de posters. A
 // infraestrutura nativa cuida de cache assíncrono, foco e transições.
 #include "home.h"
+#include "arteausente.h"
 #include "corviva.h"
 // NV_LEVE (tools/tizen.sh --leve): build de diagnostico sem a animacao do
 // cartaz em foco, um dos suspeitos do travamento de #72.
@@ -711,20 +712,7 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
 // Set by the card loop for Continue watching cards, which print their own name.
 static int ausenteSemNome;
 static void matizTitulo(const CatItem *item, float *r, float *g, float *b) {
-  unsigned h = 5381u;
-  const char *s = (item && item->titulo[0]) ? item->titulo : "?";
-  while (*s) h = h * 33u + (unsigned char)*s++;
-  float hue = (float)(h % 360u) / 60.0f, sat = 0.42f, val = 0.62f;
-  int i = (int)hue; float f = hue - (float)i;
-  float p = val * (1 - sat), q = val * (1 - sat * f), t = val * (1 - sat * (1 - f));
-  switch (i % 6) {
-    case 0: *r = val; *g = t; *b = p; break;
-    case 1: *r = q; *g = val; *b = p; break;
-    case 2: *r = p; *g = val; *b = t; break;
-    case 3: *r = p; *g = q; *b = val; break;
-    case 4: *r = t; *g = p; *b = val; break;
-    default: *r = val; *g = p; *b = q; break;
-  }
+  arte_matiz(item ? item->titulo : NULL, r, g, b);
 }
 
 // `esperando` separa DUAS COISAS QUE NAO SAO A MESMA, e a diferenca nasceu com
@@ -767,18 +755,7 @@ static void desenhaArteAusente(GfxRect r, float raio, const CatItem *item,
     // 1.6: a DESIGNED card instead of "Artwork unavailable": a deep tint taken
     // from the title (stable per title), a soft light in the corner and the
     // name set large at the bottom left, like a title card.
-    float cr, cg, cb; matizTitulo(item, &cr, &cg, &cb);
-    gfx_cor(r, raio, cr * 0.42f, cg * 0.42f, cb * 0.42f, alpha);
-    gfx_rect(r, 0, GFX_VEU, 0, 0, 0, raio, 0, 0, 0, 0.85f * alpha);
-    if (item && item->titulo[0] && !ausenteSemNome && r.h >= r.w) {
-      int grande = r.w >= 340.0f;
-      TxtEstilo e = grande ? TXT_TITULO3 : TXT_COND_CALLOUT;
-      float lead = grande ? 52.0f : 32.0f, pad = grande ? 26.0f : 16.0f;
-      float h = txt_bloco(e, item->titulo, 255, 255, 255, -1, 0, r.w - pad * 2.0f,
-                          lead, 0.0f, 3);
-      txt_bloco(e, item->titulo, 245, 245, 247, r.x + pad, r.y + r.h - pad - h,
-                r.w - pad * 2.0f, lead, alpha, 3);
-    }
+    arte_ausente_desenhar(r, raio, item ? item->titulo : NULL, !ausenteSemNome, alpha);
     return;
   }
   gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
@@ -1109,7 +1086,7 @@ semTend:
   // independente e continua aparecendo quando existe.
   // Episode card: the episode's rating alone (Roro, 2026-12-06).
   int notaShow = (!badge_imdb_visivel() || temNotaEp) ? 0
-               : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+               : imdbep_nota_item(ci);
   if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
@@ -3217,7 +3194,7 @@ static void desenhaHero(Uint32 agora, float saida) {
   nota[0] = 0;
   // No catalog rating (e.g. a Continue watching card built from progress alone):
   // IMDb's own, same source as the episode rating below.
-  int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : imdbep_nota_item(ci);
   if (notaShow > 0) snprintf(nota, sizeof nota, "%.1f", notaShow / 10.0f);
   // The episode the hero talks about ("S6 E6 · ...") gets its own IMDb rating.
   // Any item that IS an episode (Continue watching, up next) — not only the

@@ -25,6 +25,16 @@ static long nReg;
 static int estado;                // IMDBDS_*
 static long ultimaFalha;
 
+// LOOKUP CACHE (1.6.14): the badges on Home, Library, Schedule and the
+// title page ask every frame, and a lookup in the file is ~21 seeks. Each id
+// is searched once; the answer (rating, or "not in the file") stays here
+// until a newer file is loaded. Open addressing, overwrite on collision.
+#define DS_CACHE 4096
+static unsigned cacheId[DS_CACHE];
+static unsigned char cacheNota[DS_CACHE];
+static Uint32 ultimaChecagem;
+static int pedindo;
+
 static void trancar(void) { if (!mtx) mtx = SDL_CreateMutex(); SDL_LockMutex(mtx); }
 static void destrancar(void) { SDL_UnlockMutex(mtx); }
 
@@ -77,6 +87,7 @@ static void abrirArquivo(void) {
   struct stat st;
   if (arq) { fclose(arq); arq = NULL; }
   nReg = 0;
+  memset(cacheId, 0, sizeof cacheId);
   if (!caminho(c, sizeof c, DS_ARQ) || stat(c, &st) != 0 || st.st_size < DS_REG) return;
   arq = fopen(c, "rb");
   if (arq) { nReg = (long)(st.st_size / DS_REG); estado = IMDBDS_PRONTO; }
@@ -203,13 +214,38 @@ int imdbds_garantir(void) {
   return pronto;
 }
 
+static int fioGarantir(void *x) {
+  (void)x;
+  imdbds_garantir();
+  trancar(); pedindo = 0; destrancar();
+  return 0;
+}
+
+// Starts a background download when the file is missing or stale, checked at
+// most once a minute. Called with the lock held.
+static void talvezPedir(void) {
+  Uint32 agora = SDL_GetTicks();
+  long idade;
+  if (pedindo || (ultimaChecagem && agora - ultimaChecagem < 60000)) return;
+  ultimaChecagem = agora;
+  idade = idadeArquivo();
+  if (arq && idade >= 0 && idade < DS_VALIDO) return;
+  if ((long)time(NULL) - ultimaFalha <= DS_FALHA) return;
+  pedindo = 1;
+  { SDL_Thread *t = SDL_CreateThread(fioGarantir, "imdbds", NULL);
+    if (t) SDL_DetachThread(t); else pedindo = 0; }
+}
+
 int imdbds_nota(const char *tt) {
-  unsigned id = imdbds_id(tt);
+  unsigned id = imdbds_id(tt), h;
   long lo, hi;
   int r = 0;
   if (!id) return 0;
+  h = (id * 2654435761u) % DS_CACHE;
   trancar();
+  talvezPedir();
   if (!arq) abrirArquivo();
+  if (arq && cacheId[h] == id) { r = cacheNota[h]; destrancar(); return r; }
   lo = 0; hi = nReg - 1;
   while (arq && lo <= hi) {
     long m = lo + (hi - lo) / 2;
@@ -220,6 +256,7 @@ int imdbds_nota(const char *tt) {
     if (v == id) { r = rg[4]; break; }
     if (v < id) lo = m + 1; else hi = m - 1;
   }
+  if (arq) { cacheId[h] = id; cacheNota[h] = (unsigned char)r; }
   destrancar();
   return r;
 }

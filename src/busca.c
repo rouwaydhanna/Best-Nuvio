@@ -2,6 +2,8 @@
 // grid on the right when the query is empty. The own keyboard is necessary
 // because the SDL version does not open a system keyboard.
 #include "busca.h"
+#include "arteausente.h"
+#include "ajustes.h"
 #include "idioma.h"
 #include "gfx.h"
 #include "text.h"
@@ -1063,6 +1065,8 @@ static void desenhaResultados(Uint32 agora) {
           if (arte && !tex_falhou(arte))
             gfx_esqueleto(poster, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                           NV_COR_ESQUELETO_B, 1.0f);
+          else if (ajustes_estilo16())
+            arte_ausente_desenhar(poster, raio, ci->titulo, 0, 1.0f);
           else
             gfx_cor(poster, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                     NV_COR_ESQUELETO_B, 1.0f);
