@@ -120,6 +120,9 @@ typedef struct {
   // hides "no date, and never will be" needs it: a title nobody has looked up
   // yet is "looking up", not "never".
   int conhecido;
+  // 1 = a source proves the owner started the show (Continue watching, local
+  // progress, Trakt history). Without Trakt it decides "caught up".
+  int comecou;
 } AgItem;
 
 // Which release of a movie dataProx is.

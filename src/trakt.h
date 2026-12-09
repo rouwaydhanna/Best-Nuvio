@@ -154,5 +154,13 @@ int trakt_listas_pessoais(TraktListaInfo *v, int max);
 // when an answer arrives so the Library can rebuild. Main thread only.
 int      trakt_serie_concluida(const char *imdb);
 unsigned trakt_concluidos_geracao(void);
+// The same answer with its counts, for the Schedule: 0 not known yet (asked in
+// the background), 1 every aired episode watched, 2 some aired episode not
+// watched, 3 never watched on Trakt. aired/feitos = /progress/watched counts.
+int      trakt_serie_progresso(const char *imdb, int *aired, int *feitos);
+// Shows on the Trakt watched list (any episode watched), most recently watched
+// first, watched within the last `dias` days. -1 = not loaded yet (asked in the
+// background, ready within seconds; trakt_concluidos_geracao() moves).
+int      trakt_series_vistas(char (*saida)[24], int max, int dias);
 
 #endif

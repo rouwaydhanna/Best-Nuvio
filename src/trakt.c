@@ -2109,8 +2109,9 @@ int trakt_listas_pessoais(TraktListaInfo *v, int max) {
 // hides a series whose completed >= aired. Answers live for 15 minutes.
 #define TK_CONC_MAX 256
 #define TK_CONC_VALIDADE 900
-// resposta: 0 unknown, 1 finished, 2 not finished. pendente: queued/asking.
-typedef struct { char imdb[24]; int resposta, pendente; time_t quando; } TkConc;
+// resposta: 0 unknown, 1 finished, 2 not finished, 3 never watched on Trakt.
+// pendente: queued/asking. aired/feitos: the /progress/watched counts.
+typedef struct { char imdb[24]; int resposta, pendente; time_t quando; int aired, feitos; } TkConc;
 static TkConc conc[TK_CONC_MAX];
 static int nConc;
 static volatile unsigned concGeracao;
@@ -2120,6 +2121,15 @@ typedef struct { char imdb[24]; long long traktId, vistoMs; } TkVista;
 static TkVista *vistas;     // only the worker thread touches these three
 static int nVistas;
 static time_t vistasEm;
+// The watched-shows list for the Schedule (trakt_series_vistas), most recent
+// first, copied under concTrava. querVistas asks the worker for a refresh.
+static TkVista *snap;
+static int nSnap, querVistas;
+static time_t snapEm;
+static int vistaMaisNova(const void *a, const void *b) {
+  long long x = ((const TkVista *)a)->vistoMs, y = ((const TkVista *)b)->vistoMs;
+  return x < y ? 1 : x > y ? -1 : 0;
+}
 
 static void concVistas(const char *const *cab) {
   if (vistas && time(NULL) - vistasEm < TK_CONC_VALIDADE) return;
@@ -2145,10 +2155,19 @@ static void concVistas(const char *const *cab) {
   free(corpo);
   free(vistas);
   vistas = nv; nVistas = n; vistasEm = time(NULL);
+  { TkVista *c = malloc((size_t)(n ? n : 1) * sizeof *c);
+    if (c) {
+      memcpy(c, nv, (size_t)n * sizeof *c);
+      qsort(c, (size_t)n, sizeof *c, vistaMaisNova);
+      pthread_mutex_lock(&concTrava);
+      free(snap); snap = c; nSnap = n; snapEm = time(NULL);
+      concGeracao++;
+      pthread_mutex_unlock(&concTrava);
+    } }
 }
 
-// 1 finished, 2 not, 0 could not tell (network).
-static int concResponder(const char *const *cab, const char *imdb) {
+// 1 finished, 2 not, 3 never watched, 0 could not tell (network).
+static int concResponder(const char *const *cab, const char *imdb, int *aired, int *feitos) {
   concVistas(cab);
   if (!vistas) return 0;
   for (int i = 0; i < nVistas; i++) {
@@ -2162,30 +2181,45 @@ static int concResponder(const char *const *cab, const char *imdb) {
       corpo = guardarProgresso(vistas[i].traktId, vistas[i].vistoMs, imdb, b);
     }
     const char *fim = js_fim(corpo);
-    int aired = (int)js_num(corpo, fim, "aired", 0), feitos = (int)js_num(corpo, fim, "completed", 0);
-    return (aired > 0 && feitos >= aired) ? 1 : 2;
+    *aired = (int)js_num(corpo, fim, "aired", 0);
+    *feitos = (int)js_num(corpo, fim, "completed", 0);
+    return (*aired > 0 && *feitos >= *aired) ? 1 : 2;
   }
-  return 2;                                 // never watched on Trakt
+  return 3;                                 // never watched on Trakt
 }
 
 static void *fioConcluidos(void *arg) {
   (void)arg;
   for (;;) {
     char imdb[24] = "";
+    int aired = 0, feitos = 0;
     pthread_mutex_lock(&concTrava);
+    if (querVistas) {
+      const char *cab[4]; char aut[200], chave[140];
+      pthread_mutex_unlock(&concTrava);
+      if (trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave)) {
+        vistasEm = 0;                       // force: someone asked for a fresh list
+        concVistas(cab);
+      }
+      pthread_mutex_lock(&concTrava);
+      querVistas = 0;
+      if (!snap) snapEm = time(NULL);       // failed: don't ask again for 15 min
+    }
     for (int i = 0; i < nConc; i++)
       if (conc[i].pendente == 1) { snprintf(imdb, sizeof imdb, "%s", conc[i].imdb); conc[i].pendente = 2; break; }
     if (!imdb[0]) { concFioVivo = 0; pthread_mutex_unlock(&concTrava); break; }
     pthread_mutex_unlock(&concTrava);
     const char *cab[4]; char aut[200], chave[140];
-    int r = trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave) ? concResponder(cab, imdb) : 2;
+    int r = trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave) ? concResponder(cab, imdb, &aired, &feitos) : 2;
     pthread_mutex_lock(&concTrava);
     for (int i = 0; i < nConc; i++) if (!strcmp(conc[i].imdb, imdb)) {
       conc[i].pendente = 0;
       // A network failure keeps the old answer and retries in a minute, so a
       // dead connection doesn't spin this thread.
       conc[i].quando = r ? time(NULL) : time(NULL) - TK_CONC_VALIDADE + 60;
-      if (r && r != conc[i].resposta) { conc[i].resposta = r; concGeracao++; }
+      if (r && (r != conc[i].resposta || aired != conc[i].aired || feitos != conc[i].feitos)) {
+        conc[i].resposta = r; conc[i].aired = aired; conc[i].feitos = feitos; concGeracao++;
+      }
       break;
     }
     pthread_mutex_unlock(&concTrava);
@@ -2193,7 +2227,7 @@ static void *fioConcluidos(void *arg) {
   return NULL;
 }
 
-int trakt_serie_concluida(const char *imdb) {
+static int serieConsulta(const char *imdb, int *aired, int *feitos) {
   int r, i;
   char base[24];
   if (!ligado || !imdb || strncmp(imdb, "tt", 2)) return 0;
@@ -2214,13 +2248,43 @@ int trakt_serie_concluida(const char *imdb) {
   } else if (!conc[i].pendente && time(NULL) - conc[i].quando > TK_CONC_VALIDADE) {
     conc[i].pendente = 1;                   // refresh, keeping the old answer meanwhile
   }
-  r = conc[i].resposta == 1;
+  r = conc[i].resposta;
+  if (aired) *aired = conc[i].aired;
+  if (feitos) *feitos = conc[i].feitos;
   if (conc[i].pendente == 1 && !concFioVivo) {
     pthread_t t;
     if (pthread_create(&t, NULL, fioConcluidos, NULL) == 0) { pthread_detach(t); concFioVivo = 1; }
   }
   pthread_mutex_unlock(&concTrava);
   return r;
+}
+
+int trakt_serie_concluida(const char *imdb) { return serieConsulta(imdb, NULL, NULL) == 1; }
+
+int trakt_serie_progresso(const char *imdb, int *aired, int *feitos) {
+  int a = 0, f = 0, r = serieConsulta(imdb, &a, &f);
+  if (aired) *aired = a;
+  if (feitos) *feitos = f;
+  return r;
+}
+
+int trakt_series_vistas(char (*saida)[24], int max, int dias) {
+  int n = 0;
+  long long corte = ((long long)time(NULL) - (long long)dias * 86400) * 1000;
+  if (!ligado) return -1;
+  pthread_mutex_lock(&concTrava);
+  if (!querVistas && (!snapEm || time(NULL) - snapEm > TK_CONC_VALIDADE)) {
+    querVistas = 1;
+    if (!concFioVivo) {
+      pthread_t t;
+      if (pthread_create(&t, NULL, fioConcluidos, NULL) == 0) { pthread_detach(t); concFioVivo = 1; }
+    }
+  }
+  if (!snap) { pthread_mutex_unlock(&concTrava); return -1; }
+  for (int i = 0; i < nSnap && n < max; i++)
+    if (snap[i].vistoMs >= corte) snprintf(saida[n++], 24, "%s", snap[i].imdb);
+  pthread_mutex_unlock(&concTrava);
+  return n;
 }
 
 unsigned trakt_concluidos_geracao(void) { return concGeracao; }

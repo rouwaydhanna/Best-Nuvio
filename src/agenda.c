@@ -858,15 +858,23 @@ static int chaveOrdem(const AgItem *a) {
 }
 
 // filme: 1 movie, 0 series, -1 = whatever the record says (a reminder).
-static void poe(const char *imdb, const char *titulo, const char *poster, int filme) {
+// comecou: this source proves the owner STARTED the show (Continue watching,
+// local progress, Trakt history) — a watchlist entry doesn't.
+static void poe(const char *imdb, const char *titulo, const char *poster, int filme,
+                int comecou) {
   AgItem *it;
   const AgItem *r;
   char id[24];
+  int i;
   serieDe(id, sizeof id, imdb);
-  if (!id[0] || nSegue >= AG_MAX || jaSegue(id)) return;
+  if (!id[0]) return;
+  for (i = 0; i < nSegue; i++)
+    if (!strcmp(segue[i].imdb, id)) { if (comecou) segue[i].comecou = 1; return; }
+  if (nSegue >= AG_MAX) return;
   it = &segue[nSegue++];
   memset(it, 0, sizeof *it);
   it->filme = filme > 0;
+  it->comecou = comecou;
   snprintf(it->imdb, sizeof it->imdb, "%s", id);
   if (titulo) snprintf(it->titulo, sizeof it->titulo, "%s", titulo);
   if (poster) snprintf(it->poster, sizeof it->poster, "%s", poster);
@@ -921,7 +929,31 @@ static void hashMais(unsigned *h, const void *p, size_t n) {
 //     last year.
 #define AG_VOLTANDO_DIAS 730
 #define AG_DESCONHECIDA_DIAS 365
-static int visivel(const AgItem *it) {
+#define AG_TRAKT_VISTAS 100
+static int vistasCarregando;
+
+// STARTED AND CAUGHT UP (Roro, 12/09: "if I am not up to date or haven't
+// watched a single episode of a show then it's not relevant to show the next
+// episode"). With Trakt: every aired episode watched — or the only unwatched
+// ones are the latest drop (aired in the last 7 days, at most 3), so tonight's
+// episode doesn't vanish from the Schedule the moment it airs. Without Trakt:
+// started on this TV or in Continue watching. 0 = not known yet.
+// -1 = waiting for Trakt's answer.
+#define AG_EM_DIA_DIAS 7
+static int emDia(const AgItem *it) {
+  if (trakt_ativo()) {
+    int a = 0, f = 0, r = trakt_serie_progresso(it->imdb, &a, &f);
+    if (r == 1) return 1;
+    if (r == 2) {
+      int du = it->dataUlt[0] ? agenda_dias(it->dataUlt) : AG_SEM_DATA;
+      return du != AG_SEM_DATA && du <= 0 && du >= -AG_EM_DIA_DIAS && a - f <= 3;
+    }
+    return r == 0 ? -1 : 0;
+  }
+  return it->comecou;
+}
+
+static int visivelSituacao(const AgItem *it) {
   int d = it->dataProx[0] ? agenda_dias(it->dataProx) : AG_SEM_DATA;
   int du = it->dataUlt[0] ? agenda_dias(it->dataUlt) : AG_SEM_DATA;
   if (d != AG_SEM_DATA && d >= 0) return 1;
@@ -938,6 +970,13 @@ static int visivel(const AgItem *it) {
   }
 }
 
+static int visivel(const AgItem *it) {
+  if (!visivelSituacao(it)) return 0;
+  // A reminder is the owner's explicit ask: it stays. Movies have no "caught up".
+  if (it->filme || it->lembrete) return 1;
+  return emDia(it) == 1;
+}
+
 int agenda_montar(void) {
   int i, n;
   nSegue = 0;
@@ -948,7 +987,7 @@ int agenda_montar(void) {
   for (i = 0; i < n && nSegue < AG_MAX; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci || !ci->naLista || !ehSerieCat(ci) || !ci->imdb[0]) continue;
-    poe(ci->imdb, ci->titulo, ci->poster, 0);
+    poe(ci->imdb, ci->titulo, ci->poster, 0, 0);
   }
 
   // 1b. The series in Continue watching / Up next. With Trakt (or the Nuvio
@@ -963,9 +1002,26 @@ int agenda_montar(void) {
       for (c = 0; c < cf->n && nSegue < AG_MAX; c++) {
         const CatItem *ci = cat_item(cf->ini + c);
         if (!ci || !ci->imdb[0] || !ehSerieCat(ci)) continue;
-        poe(ci->imdb, ci->titulo, ci->poster, 0);
+        poe(ci->imdb, ci->titulo, ci->poster, 0, 1);
       }
     } }
+
+  // 1c. EVERY SHOW WATCHED ON TRAKT in the last three years (Roro, 12/09:
+  //     Blue Eye Samurai, season 1 fully marked watched, only appeared after
+  //     adding it to a Trakt list; Continue watching leaves out a show whose
+  //     next episode has no date or is more than a week away, and that was the
+  //     only door for Trakt history). Most recent first, at most AG_TRAKT_VISTAS.
+  vistasCarregando = 0;
+  if (trakt_ativo()) {
+    static char ids[AG_TRAKT_VISTAS][24];
+    int q = trakt_series_vistas(ids, AG_TRAKT_VISTAS, 3 * 365), k;
+    if (q < 0) vistasCarregando = 1;
+    for (k = 0; k < q && nSegue < AG_MAX; k++) {
+      int idc = cat_indice_por_imdb(ids[k]);
+      const CatItem *ci = idc >= 0 ? cat_item(idc) : NULL;
+      poe(ids[k], ci ? ci->titulo : NULL, ci ? ci->poster : NULL, 0, 1);
+    }
+  }
 
   // 2. What the owner is WATCHING: progress stored in the active profile. Someone
   //    in the middle of season 3 follows the series without ever having pressed "+".
@@ -978,7 +1034,7 @@ int agenda_montar(void) {
       if (!regs[k].contentId[0]) continue;
       idc = cat_indice_por_imdb(regs[k].contentId);
       ci = idc >= 0 ? cat_item(idc) : NULL;
-      poe(regs[k].contentId, ci ? ci->titulo : NULL, ci ? ci->poster : NULL, 0);
+      poe(regs[k].contentId, ci ? ci->titulo : NULL, ci ? ci->poster : NULL, 0, 1);
     } }
 
   // 3. Series that only the CACHE knows (the catalog has not published yet, or
@@ -991,7 +1047,7 @@ int agenda_montar(void) {
     q = nLembretes;
     for (k = 0; k < q; k++) snprintf(ids[k], sizeof ids[k], "%s", lembretes[k].imdb);
     pthread_mutex_unlock(&trava);
-    for (k = 0; k < q && nSegue < AG_MAX; k++) poe(ids[k], NULL, NULL, -1); }
+    for (k = 0; k < q && nSegue < AG_MAX; k++) poe(ids[k], NULL, NULL, -1, 0); }
 
   // 4. MOVIES on the watchlist, last: a long watchlist must not push followed
   //    series out of the AG_MAX slots.
@@ -999,7 +1055,7 @@ int agenda_montar(void) {
     const CatItem *ci = cat_item(i);
     if (!ci || !ci->naLista || ehSerieCat(ci) || !ci->imdb[0]) continue;
     if (strcmp(ci->tipo, "movie")) continue;
-    poe(ci->imdb, ci->titulo, ci->poster, 1);
+    poe(ci->imdb, ci->titulo, ci->poster, 1, 0);
   }
 
   nLista = 0;
@@ -1972,9 +2028,13 @@ int agenda_versao(void) {
 }
 
 int agenda_pendentes(void) {
-  int i, q = 0;
-  for (i = 0; i < nSegue; i++)
+  int i, q = vistasCarregando;
+  for (i = 0; i < nSegue; i++) {
     if (precisaBuscar(segue[i].imdb) && !tentadoRecente(segue[i].imdb)) q++;
+    // Trakt's "caught up?" answer still on its way (the Home's startup hold).
+    else if (!segue[i].filme && !segue[i].lembrete && visivelSituacao(&segue[i]) &&
+             emDia(&segue[i]) < 0) q++;
+  }
   return q;
 }
 

@@ -608,20 +608,25 @@ int main(void) {
   { // The Schedule's filter.
     AgItem it;
     agenda_definir_hoje("2026-12-09");
-    memset(&it, 0, sizeof it); it.conhecido = 1;
+    memset(&it, 0, sizeof it); it.conhecido = 1; it.comecou = 1;
     it.situacao = AG_ENCERRADA; snprintf(it.dataUlt, sizeof it.dataUlt, "2026-12-01");
     CONFERE(!visivel(&it), "encerrada fica fora");
     it.situacao = AG_CANCELADA;
     CONFERE(!visivel(&it), "cancelada fica fora");
     it.situacao = AG_ENCERRADA; snprintf(it.dataProx, sizeof it.dataProx, "2026-12-20");
     CONFERE(visivel(&it), "encerrada com o final ainda por vir fica");
-    memset(&it, 0, sizeof it); it.conhecido = 1; it.situacao = AG_VOLTANDO;
+    memset(&it, 0, sizeof it); it.conhecido = 1; it.comecou = 1; it.situacao = AG_VOLTANDO;
     snprintf(it.dataUlt, sizeof it.dataUlt, "2025-06-01");
     CONFERE(visivel(&it), "voltando, ultimo ha 6 meses: fica");
     snprintf(it.dataUlt, sizeof it.dataUlt, "2023-06-01");
     CONFERE(!visivel(&it), "voltando, ultimo ha 3 anos: fora");
     it.situacao = AG_PRODUCAO;
     CONFERE(visivel(&it), "em producao fica");
+    it.comecou = 0;
+    CONFERE(!visivel(&it), "nunca comecada (so na lista): fora");
+    it.lembrete = 1;
+    CONFERE(visivel(&it), "com lembrete fica mesmo sem comecar");
+    it.lembrete = 0; it.comecou = 1;
     it.situacao = AG_DESCONHECIDA; it.dataUlt[0] = 0;
     CONFERE(!visivel(&it), "desconhecida sem nada: fora");
     it.conhecido = 0;
