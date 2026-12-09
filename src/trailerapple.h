@@ -43,3 +43,5 @@ int trailerapple_arte(const char *imdb, const char *titulo, int ano, int serie,
 void trailer_cache_limpar_uma_vez(void);
 
 #endif
+// Why there is no Apple trailer, short and in English, for the on-screen notice.
+const char *trailerapple_motivo(const char *imdb);

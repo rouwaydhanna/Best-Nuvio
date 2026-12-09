@@ -37,5 +37,7 @@ const char *trailerimdb_url(const char *imdb, const char **nome);
 // 1 when the response has already come (with or without a trailer): whoever is
 // waiting stops waiting.
 int         trailerimdb_respondeu(const char *imdb);
+// Why there is no IMDb trailer, short and in English, for the on-screen notice.
+const char *trailerimdb_motivo(const char *imdb);
 
 #endif

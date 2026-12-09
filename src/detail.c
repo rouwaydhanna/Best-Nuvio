@@ -232,6 +232,19 @@ static int    trailerTentado = 0;
 // "no trailer" banner shows. The lookups may still be on their way when OK
 // arrives: detail_atualizar opens it as soon as there is a source.
 static Uint32 botaoTrailerPedido, semTrailerAte;
+// WHY NO TRAILER, on the notice itself (Roro, 09/12: The Dark Knight, the new
+// Spider-Man and Werwulf found nothing, and the sandbox can't reach Apple or
+// IMDb to see why). One line per source, readable in a photo of the TV.
+static char semTrailerPorque[200];
+static Uint32 ytLancadoEm;
+static void semTrailerMotivo(const char *yt) {
+  const CatItem *ci = cat_item(idx);
+  const char *id = ci ? ci->imdb : "";
+  snprintf(semTrailerPorque, sizeof semTrailerPorque, "Apple: %s  ·  IMDb: %s  ·  YouTube: %s",
+           trailerapple_motivo(id), trailerimdb_motivo(id), yt);
+  printf("[trailer] detalhe: sem trailer para %s: %s\n", id, semTrailerPorque);
+  fflush(stdout);
+}
 // autoplay LADDER WITH A DEADLINE on Samsung: the open source (TRF_APPLE,
 // TRF_YOUTUBE from trailerfonte.h), 0 = nothing open, -1 = ladder exhausted. Before, the page opened Apple and waited
 // forever — log 1646 shows the HLS requested and no line after it. Now,
@@ -1035,7 +1048,7 @@ void detail_abrir(const HomeItem *it) {
   trailer_fechar(); trailerDesde = 0; trailerTentado = 0; trailerFade = 0.0f;
   trailerEtapa = 0; trailerPrazo = 0;
   trailerSemFonteLogado = 0;
-  botaoTrailerPedido = 0; semTrailerAte = 0;
+  botaoTrailerPedido = 0; semTrailerAte = 0; semTrailerPorque[0] = 0; ytLancadoEm = 0;
   trailerCopy = 0.0f; trailerCopyOculta = 0;
   idx = it->indice;
   // Collections and grids open the detail directly, without going through
@@ -2570,6 +2583,14 @@ void detail_atualizar(float dt, Uint32 agora) {
     if (saindo && trailer_aberto()) trailer_fechar();
     // THE TRAILER BUTTON: full screen, with sound (DOWN mutes). The background
     // trailer, when it is already playing the same source, just grows.
+    if (ytLancadoEm && agora - ytLancadoEm > 5000u) ytLancadoEm = 0;
+    if (ytLancadoEm && video_youtube_erro()[0]) {
+      char porque[120];
+      snprintf(porque, sizeof porque, "app refused: %s", video_youtube_erro());
+      ytLancadoEm = 0;
+      semTrailerAte = agora + 6000u;
+      semTrailerMotivo(porque);
+    }
     if (botaoTrailerPedido && (saindo || nivel != 0)) botaoTrailerPedido = 0;
     if (botaoTrailerPedido) {
       const char *u = trailerFonte(0, NULL);
@@ -2587,11 +2608,17 @@ void detail_atualizar(float dt, Uint32 agora) {
         } else if (extras_n_trailers() > 0 && extras_trailer_yt(0)[0] &&
                    video_abrir_youtube(extras_trailer_yt(0))) {
           botaoTrailerPedido = 0;
+          ytLancadoEm = agora ? agora : 1;
           trailer_fechar();
         } else
 #endif
         { botaoTrailerPedido = 0;
-          semTrailerAte = agora + 3000u; }
+          semTrailerAte = agora + 6000u;
+          semTrailerMotivo(trailerfonte_tizen() ? "n/a"
+                           : !desc_chave_tmdb()[0] ? "TMDB is off in Settings"
+                           : extras_carregando() ? "TMDB still loading"
+                           : extras_n_trailers() <= 0 ? "TMDB lists no trailer"
+                           : "can't reach the YouTube app"); }
       }
     }
     if (!trailer_aberto() && !trailerTentado && trailerDesde && topo &&
@@ -6173,9 +6200,13 @@ void detail_desenhar(Uint32 agora) {
   if (aberto && semTrailerAte && (int)(semTrailerAte - agora) > 0) {
     TxtLinha l = txt_linha(TXT_BODY, i18n("Nenhum trailer encontrado para este título."),
                            245, 245, 245, 255);
-    GfxRect r = { (NV_TELA_W - l.w) * .5f - 36, NV_TELA_H - 170, l.w + 72, l.h + 36 };
-    gfx_cor(r, .5f, .08f, .08f, .09f, .92f);
-    txt_desenhar_alpha(l, r.x + 36, r.y + 18, 1.f);
+    TxtLinha m = txt_linha_corta(TXT_CAPTION, semTrailerPorque, 190, 193, 200, 255, NV_TELA_W - 240.0f);
+    float w = (semTrailerPorque[0] && m.w > l.w ? m.w : l.w);
+    float h = l.h + (semTrailerPorque[0] ? m.h + 10.0f : 0.0f);
+    GfxRect r = { (NV_TELA_W - w) * .5f - 36, NV_TELA_H - 150 - h, w + 72, h + 36 };
+    gfx_cor(r, semTrailerPorque[0] ? .12f : .5f, .08f, .08f, .09f, .92f);
+    txt_desenhar_alpha(l, (NV_TELA_W - l.w) * .5f, r.y + 18, 1.f);
+    if (semTrailerPorque[0]) txt_desenhar_alpha(m, (NV_TELA_W - m.w) * .5f, r.y + 18 + l.h + 10.0f, 1.f);
   }
   if (!aberto || !bloqueioAte || (int)(bloqueioAte - agora) <= 0) return;
   TxtLinha l = txt_linha(TXT_BODY, i18n("Bloqueado pela classificação máxima deste perfil."),

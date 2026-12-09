@@ -1187,6 +1187,7 @@
   { "Limpar fila", "Clear queue" },
   { "Linear", "Linear" },
   { "Linguagem Imprópria", "Strong Language" },
+  { "Link do log:", "Log link:" },
   { "Lista", "List" },
   { "Lista Trakt", "Trakt list" },
   { "Lista as produtoras na página do título; tocar num logo abre os títulos dela.", "Lists the production companies on the title page; selecting a logo opens their titles." },

@@ -21,6 +21,7 @@ typedef struct {
   int  tocaQual;        // quality ceiling with which `toca` was built
   long expira;
   int  emVoo, respondeu;
+  char motivo[64];      // why there's no trailer, for the on-screen notice (not on disk)
 } Entrada;
 static Entrada tab[TA_MAX];
 static int nTab, prox;
@@ -31,6 +32,7 @@ static SDL_mutex *mtx;
 static const char *const CABS[] = { "Accept: application/json", "Origin: https://tv.apple.com", NULL };
 
 static time_t esfriarAte;   // no new lookup before this (see buscar)
+static char ultimaFalha[48];   // the failed lookup that started the pause (notice)
 static void trancar(void)   { if (!mtx) mtx = SDL_CreateMutex(); SDL_LockMutex(mtx); }
 static void destrancar(void){ SDL_UnlockMutex(mtx); }
 
@@ -415,6 +417,8 @@ static void arteDoItem(const char *it, const char *ie, char *arte, unsigned tam)
 // Search: a single id with the right type, same normalized title and year +-1.
 // Two distinct candidates = none (a same-year remake is the case where guessing
 // goes wrong). No network: `corpo` is the /search response.
+// How many matching titles the last search on THIS thread found (0, 1 or 2+).
+static __thread int buscaAchados;
 static int escolherNaBusca(const char *corpo, const char *titulo, int ano, int serie,
                            char *id, unsigned tam, char *arte, unsigned tamArte) {
   char norm[256], achado[80] = "", arteAchada[600] = "";
@@ -451,6 +455,7 @@ static int escolherNaBusca(const char *corpo, const char *titulo, int ano, int s
     }
     if (n > 1) break;
   }
+  buscaAchados = n;
   if (n != 1) return 0;
   snprintf(id, tam, "%s", achado);
   if (arte && tamArte) snprintf(arte, tamArte, "%s", arteAchada);
@@ -553,7 +558,7 @@ typedef struct { char imdb[16], titulo[200], meta[96]; int serie; } Pedido;
 static void *buscar(void *arg) {
   Pedido *p = arg;
   char id[80], url[1024] = "";
-  int ano = anoDe(p->meta), r = 0, semResposta = 0;
+  int ano = anoDe(p->meta), r = 0, semResposta = 0, achados = 0, temPagina = 0;
   Entrada *e;
   if (ano) {
     int serie = p->serie;
@@ -564,10 +569,12 @@ static void *buscar(void *arg) {
     // other type. A movie and a series with the same name and year is a rare
     // case; not finding the trailer of an Apple series for lack of a tag was the
     // common case.
-    if (r == 0) { serie = !serie; r = buscarId(p->titulo, ano, serie, id, sizeof id, arte, sizeof arte); }
+    achados = buscaAchados;
+    if (r == 0) { serie = !serie; r = buscarId(p->titulo, ano, serie, id, sizeof id, arte, sizeof arte);
+                  if (buscaAchados > achados) achados = buscaAchados; }
     if (r >= 0) { pthread_mutex_lock(&arteTrava); guardarArte(p->imdb, r > 0 ? arte : ""); pthread_mutex_unlock(&arteTrava); }
     if (r < 0) semResposta = 1;
-    else if (r == 1) { r = hlsDe(id, serie, url, sizeof url); if (r < 0) semResposta = 1; }
+    else if (r == 1) { temPagina = 1; r = hlsDe(id, serie, url, sizeof url); if (r < 0) semResposta = 1; }
   }
 #ifdef __EMSCRIPTEN__
   char midia[600] = "";
@@ -601,6 +608,10 @@ static void *buscar(void *arg) {
   e->emVoo = 0; e->respondeu = 1;
   snprintf(e->url, sizeof e->url, "%s", url);
   e->toca[0] = 0; e->tocaQual = -1;
+  snprintf(e->motivo, sizeof e->motivo, "%s",
+           semResposta ? "no answer" : url[0] ? "found" : !ano ? "no year in catalog" :
+           temPagina ? "listed, but no trailer video" :
+           achados > 1 ? "several titles match" : "not in Apple TV search");
 #ifdef __EMSCRIPTEN__
   // The variant is valid for the ceiling at the time of the search. Changing the
   // ceiling in Settings only takes effect on the next search (a hit lasts 1 h):
@@ -615,7 +626,7 @@ static void *buscar(void *arg) {
   // An upcoming title gets its trailer any day now: "not found" lasts one day.
   e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : ano >= anoAtual() ? 86400 : 3 * 86400);
   if (!semResposta) gravarDisco(e);
-  else esfriarAte = time(NULL) + 60;
+  else { esfriarAte = time(NULL) + 60; snprintf(ultimaFalha, sizeof ultimaFalha, "%s", e->motivo); }
   destrancar();
   free(p);
   return NULL;
@@ -680,7 +691,7 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
   // COOLING DOWN after a lookup got no answer: say "no trailer for now" without
   // asking (not saved, expira 0), so the screen moves on and the next request
   // for this title after the pause asks again.
-  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->url[0] = 0; destrancar(); return; }
+  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->url[0] = 0; snprintf(e->motivo, sizeof e->motivo, "paused, last: %s", ultimaFalha[0] ? ultimaFalha : "?"); destrancar(); return; }
   e->emVoo = 1; e->respondeu = 0;
   destrancar();
   p = calloc(1, sizeof *p);
@@ -719,6 +730,22 @@ const char *trailerapple_url(const char *imdb) {
   if (r) { vez ^= 1; snprintf(copia[vez], sizeof copia[vez], "%s", r); r = copia[vez]; }
   destrancar();
   return r;
+}
+
+const char *trailerapple_motivo(const char *imdb) {
+  static char copia[64];
+  Entrada *e = NULL;
+  int i;
+  copia[0] = 0;
+  if (!imdb || !imdb[0]) return copia;
+  trancar();
+  for (i = 0; i < nTab; i++) if (!strcmp(tab[i].imdb, imdb)) { e = &tab[i]; break; }
+  if (!e) snprintf(copia, sizeof copia, "not asked");
+  else if (!e->respondeu) snprintf(copia, sizeof copia, "asking");
+  else if (e->motivo[0]) snprintf(copia, sizeof copia, "%s", e->motivo);
+  else snprintf(copia, sizeof copia, "%s", e->url[0] ? "found" : "none (saved answer)");
+  destrancar();
+  return copia;
 }
 
 int trailerapple_respondeu(const char *imdb) {

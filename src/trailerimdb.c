@@ -28,6 +28,7 @@ typedef struct {
   int  alt[DEF_MAX];
   char url[DEF_MAX][1024];
   char nome[64];
+  char motivo[64];    // why there's no trailer, for the on-screen notice (not on disk)
   long expira;        // epoch; 0 = sem trailer (resposta negativa)
   int  emVoo, respondeu;
 } Entrada;
@@ -36,6 +37,7 @@ static int nTab, prox;
 static SDL_mutex *mtx;
 
 static time_t esfriarAte;   // no new lookup before this (see buscar)
+static char ultimaFalha[48];   // the failed lookup that started the pause (notice)
 static void trancar(void)   { if (!mtx) mtx = SDL_CreateMutex(); SDL_LockMutex(mtx); }
 static void destrancar(void){ SDL_UnlockMutex(mtx); }
 
@@ -204,8 +206,19 @@ static int imdbDoTmdb(const char *id, int serie, char *tt, size_t n) {
   return semResposta ? -1 : 0;
 }
 
+// What the answer held, for the notice: how many videos and which formats.
+static void contarVideos(const char *json, int *nos, int *mp4, int *outros) {
+  const char *p;
+  *nos = *mp4 = *outros = 0;
+  for (p = strstr(json, "\"node\""); p; p = strstr(p + 6, "\"node\"")) (*nos)++;
+  for (p = strstr(json, "\"videoMimeType\""); p; p = strstr(p + 15, "\"videoMimeType\"")) {
+    if (!strncmp(p + 15, ":\"MP4\"", 7)) (*mp4)++; else (*outros)++;
+  }
+}
+
 static void *buscar(void *arg) {
-  char imdb[24], tt[24];
+  char imdb[24], tt[24], motivo[64] = "";
+  int stGet = 0, stPost = 0;
   char consulta[512];
   char *corpo;
   Entrada lida;
@@ -227,9 +240,11 @@ static void *buscar(void *arg) {
       trancar();
       Entrada *e = reservar(imdb);
       e->emVoo = 0; e->respondeu = 1; e->n = 0;
+      snprintf(e->motivo, sizeof e->motivo, "%s", r < 0 ? "TMDB no answer" : "TMDB has no IMDb id");
       // No imdb id yet (a new title): ask again in a day. No answer: not kept.
       e->expira = r < 0 ? 0 : (long)time(NULL) + 86400;
-      if (r == 0) gravarDisco(e); else esfriarAte = time(NULL) + 60;
+      if (r == 0) gravarDisco(e);
+      else { esfriarAte = time(NULL) + 60; snprintf(ultimaFalha, sizeof ultimaFalha, "%s", e->motivo); }
       destrancar();
       return NULL;
     }
@@ -248,7 +263,9 @@ static void *buscar(void *arg) {
   else consulta[0] = 0;
   corpo = consulta[0] ? rede_baixar(consulta, 15) : NULL;
 #else
-  corpo = rede_baixar_com(consulta, 15, cabs);
+  stGet = 0;
+  corpo = rede_baixar_st(consulta, 15, cabs, &stGet);
+  printf("[trailer] imdb %s: GET -> %d (%.60s)\n", imdb, stGet, corpo ? corpo : "");
 #endif
 #ifndef __EMSCRIPTEN__
   // SECOND DOOR (Roro, 09/12: no trailer for The Dark Knight either). The GET
@@ -267,6 +284,7 @@ static void *buscar(void *arg) {
     for (h = 0; h < 2; h++) {
       int st = 0;
       char *r = rede_postar_st(hosts[h], 15, cabs, json, &st);
+      stPost = st;
       printf("[trailer] imdb %s: POST %s -> %d (%.60s)\n", imdb, hosts[h], st, r ? r : "");
       if (r && !strstr(r, "\"errors\"") && strstr(r, "\"title\"")) { free(corpo); corpo = r; break; }
       free(r);
@@ -279,6 +297,13 @@ static void *buscar(void *arg) {
   if (corpo && (strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
     printf("[trailer] imdb %s: resposta recusada (%.80s)\n", imdb, corpo);
     free(corpo); corpo = NULL;
+    snprintf(motivo, sizeof motivo, "refused (GET %d, POST %d)", stGet, stPost);
+  } else if (!corpo) snprintf(motivo, sizeof motivo, "no answer (GET %d, POST %d)", stGet, stPost);
+  if (corpo) {
+    int nos, mp4, outros;
+    contarVideos(corpo, &nos, &mp4, &outros);
+    printf("[trailer] imdb %s: %d videos, %d MP4, %d outros formatos\n", imdb, nos, mp4, outros);
+    snprintf(motivo, sizeof motivo, "%d videos, %d MP4, %d other", nos, mp4, outros);
   }
   memset(&lida, 0, sizeof lida);
   snprintf(lida.nome, sizeof lida.nome, "Trailer");
@@ -293,11 +318,12 @@ static void *buscar(void *arg) {
   memcpy(e->alt, lida.alt, sizeof e->alt);
   memcpy(e->url, lida.url, sizeof e->url);
   snprintf(e->nome, sizeof e->nome, "%s", lida.nome);
+  snprintf(e->motivo, sizeof e->motivo, "%s", motivo);
   // No response: does not write (tries again on the next opening). No trailer:
   // valid for a day. With a trailer: valid until the signature expires.
   e->expira = !corpo ? 0 : e->n ? expiraDe(e->url[0]) : (long)time(NULL) + 86400;
   if (corpo) gravarDisco(e);
-  else esfriarAte = time(NULL) + 60;
+  else { esfriarAte = time(NULL) + 60; snprintf(ultimaFalha, sizeof ultimaFalha, "%s", e->motivo); }
   destrancar();
   free(corpo);
   return NULL;
@@ -315,7 +341,7 @@ void trailerimdb_pedir_tipo(const char *imdb, int serie) {
   if (!e->respondeu && !e->emVoo && lerDisco(e)) e->respondeu = 1;
   if (e->emVoo || valido(e)) { destrancar(); return; }
   // Cooling down after a lookup got no answer (see trailerapple.c).
-  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->n = 0; destrancar(); return; }
+  if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->n = 0; snprintf(e->motivo, sizeof e->motivo, "paused, last: %s", ultimaFalha[0] ? ultimaFalha : "?"); destrancar(); return; }
   e->emVoo = 1; e->respondeu = 0;
   destrancar();
   arg = malloc(strlen(imdb) + 2);
@@ -348,6 +374,21 @@ const char *trailerimdb_url(const char *imdb, const char **nome) {
   }
   destrancar();
   return r;
+}
+
+const char *trailerimdb_motivo(const char *imdb) {
+  static char copia[64];
+  Entrada *e;
+  copia[0] = 0;
+  if (!imdb || !imdb[0]) return copia;
+  trancar();
+  e = achar(imdb);
+  if (!e) snprintf(copia, sizeof copia, "not asked");
+  else if (!e->respondeu) snprintf(copia, sizeof copia, "asking");
+  else if (e->motivo[0]) snprintf(copia, sizeof copia, "%s", e->motivo);
+  else snprintf(copia, sizeof copia, "%s", e->n ? "found" : "none (saved answer)");
+  destrancar();
+  return copia;
 }
 
 int trailerimdb_respondeu(const char *imdb) {

@@ -2274,7 +2274,10 @@ static const char *textoLeitura(int op) {
     switch (avisos_envio_estado()) {
       case 1:  return i18n("enviando…");
       case 2:
-        if (avisos_envio_link()[0]) { snprintf(buf, sizeof buf, i18n("enviado: %s"), avisos_envio_link()); return buf; }
+        // The link alone (Roro, 09/12: the row showed just "sent"): "sent:
+        // dpaste.com/..." was wider than the value column, and the cut by
+        // word dropped the whole link. It is also big in the info column.
+        if (avisos_envio_link()[0]) return avisos_envio_link();
         return i18n("enviado. Obrigado.");
       case 3:  return i18n("não foi possível enviar");
       default: return "";
@@ -3740,7 +3743,7 @@ static void desenhaLinha(int item, float y, float f, float dx, float aPag) {
     int chevron = op != AJ_ENVIAR_LOG && !desligada && (podeMudar || acao);
     TxtLinha chv = txt_linha(TXT_HEADLINE, "\xe2\x80\xba", cv, cv, cv, 255);
     float valorDir = chevron ? xDir - chv.w - 16.0f : xDir;
-    TxtLinha val = txt_linha_corta(TXT_CALLOUT, v, cv, cv, cv, 255, 340.0f);
+    TxtLinha val = txt_linha_corta(TXT_CALLOUT, v, cv, cv, cv, 255, op == AJ_ENVIAR_LOG ? 640.0f : 340.0f);
     float vy = y + (AJ_LINHA_H - val.h) * 0.5f;
     cauda = xDir - (valorDir - val.w);
 
@@ -4937,6 +4940,15 @@ void ajustes_desenhar(Uint32 agora) {
     iy += txt_bloco(TXT_HEADLINE, nome, 246, 246, 248, ix, iy, iw, 43.0f, 1.0f, 2);
     iy += 14.0f;
     iy += txt_bloco(TXT_CAPTION, ajuda, 218, 218, 222, ix, iy, iw, 31.0f, 1.0f, 7);
+    // THE LOG LINK, big enough to read off the TV and type on a phone.
+    if (!focoIndice && !noGrupo && focoOp == AJ_ENVIAR_LOG && avisos_envio_estado() == 2 &&
+        avisos_envio_link()[0]) {
+      TxtLinha cab = txt_linha(TXT_CAPTION, i18n("Link do log:"), 175, 214, 172, 255);
+      TxtLinha lk = txt_linha_corta(TXT_TITULO2, avisos_envio_link(), 246, 246, 248, 255, iw);
+      iy += 22.0f;
+      txt_desenhar(cab, ix, iy); iy += cab.h + 8.0f;
+      txt_desenhar(lk, ix, iy); iy += lk.h;
+    }
     if (!focoIndice && !noGrupo && focoOp >= 0) {
       const char *efeito = efeitoOpcao(focoOp);
       if (efeito) {

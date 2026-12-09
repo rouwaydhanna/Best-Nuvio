@@ -194,6 +194,7 @@ int video_tocar_em(const char *u, double s) {
 int  video_bind_ativo(void) { return 0; }
 void video_mudo_tv(int m) { (void)m; }
 int video_abrir_youtube(const char *yt) { (void)yt; return 0; }
+const char *video_youtube_erro(void) { return ""; }
 int  video_mudo_tv_falhou(void) { return 1; }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
@@ -2253,12 +2254,19 @@ int video_mudo_tv_falhou(void) { return tvMudoFalhou; }
 // itself (no player for it on the LG). The TV's own YouTube app can: launched
 // with contentTarget "v=<id>" it opens straight on that video, and Back
 // returns here. com.webos.applicationManager/launch is a public method.
+static char ytErro[96];
 static int aoLancarYt(LSHandle *h, LSMessage *m, void *u) {
   const char *p = lsPayload(m);
   (void)h; (void)u;
   printf("[video] youtube: %.200s\n", p ? p : "(nulo)"); fflush(stdout);
+  if (p && strstr(p, "\"returnValue\":false")) {
+    char t[80] = "";
+    js_texto(p, NULL, "errorText", t, sizeof t);
+    snprintf(ytErro, sizeof ytErro, "%s", t[0] ? t : "launch refused");
+  }
   return 1;
 }
+const char *video_youtube_erro(void) { return ytErro; }
 int video_abrir_youtube(const char *yt) {
   char carga[256];
   int i;
@@ -2267,6 +2275,7 @@ int video_abrir_youtube(const char *yt) {
     if (!isalnum((unsigned char)yt[i]) && yt[i] != '-' && yt[i] != '_') return 0;
   snprintf(carga, sizeof carga,
            "{\"id\":\"youtube.leanback.v4\",\"params\":{\"contentTarget\":\"v=%s\"}}", yt);
+  ytErro[0] = 0;
   printf("[video] youtube: abrindo %s no app do YouTube\n", yt); fflush(stdout);
   chamarEm("com.webos.applicationManager", "launch", carga, aoLancarYt);
   return 1;
