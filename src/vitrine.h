@@ -22,4 +22,7 @@ int  vitrine_pediu_abrir(int *indice);
 // Two-letter country for TMDB's watch_region from a locale like "sv_SE",
 // "en-US" or "pt_BR.UTF-8". Writes "US" when it can't tell.
 void vitrine_regiao_de_locale(const char *loc, char out[3]);
+// The region the Discover tab uses (saved choice, NV_REGIAO, system locale),
+// read fresh. Writes "US" when it can't tell. Main thread (SDL locale).
+void vitrine_regiao_ler(char out[3]);
 #endif

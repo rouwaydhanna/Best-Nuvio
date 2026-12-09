@@ -15,6 +15,7 @@
 #include "registro.h"
 #include <math.h>
 #include "agenda.h"
+#include "chegada.h"
 #include "sessao.h"
 #include "trakt.h"
 #include "marco.h"
@@ -56,7 +57,7 @@
 // card on the other side of the screen takes a while to notice the corner.
 #define AV_TOAST_MS   20000.0f
 
-enum { AV_REC, AV_AGENDA, AV_UPDATE, AV_CANAL, AV_CRASH };
+enum { AV_REC, AV_AGENDA, AV_UPDATE, AV_CANAL, AV_CRASH, AV_STREAM };
 typedef struct {
   char id[72];
   int  tipo;
@@ -590,6 +591,8 @@ void avisos_iniciar(void) {
                    "Gustavo recomendou \"The Gentlemen\": \"vale cada minuto\". Abra Salvos para ver.", NULL);
       novos += demoAviso("demo:agenda", AV_AGENDA, i18n("Episódio novo"),
                    "Outlander — T7E9 · Unfinished Business", "tt3006802");
+      novos += demoAviso("demo:streaming", AV_STREAM, i18n("Chegou ao streaming"),
+                   "Dune: Part Two · now on Max", "tt15239678");
       novos += demoAviso("demo:update", AV_UPDATE, i18n("Atualização disponível"),
                    "Versão 1.3.2 disponível. Você está na 1.3.1.", "1.3.2");
       novos += demoAviso("demo:canal", AV_CANAL, "Guia de TV demorando",
@@ -745,6 +748,23 @@ static void colherLocais(void) {
       else snprintf(txt, sizeof txt, i18n("%s · saiu %s"), est[i]->titulo, dia);
       novos += por(id, AV_AGENDA, i18n("Episódio novo"), txt, est[i]->imdb);
     } }
+  // Followed movies that became available to stream (chegada.c): the digital
+  // release, or a later check finding them on a subscription/free service.
+  // The date is in the id, so each arrival notifies once.
+  { ChEvento ev[12];
+    int q = chegada_eventos(ev, 12), i;
+    for (i = 0; i < q; i++) {
+      char id[72], txt[300], dia[48];
+      snprintf(id, sizeof id, "%s:%s:%s", ev[i].digital ? "digital" : "streaming", ev[i].imdb, ev[i].data);
+      agenda_quando(ev[i].data, dia, sizeof dia);
+      if (ev[i].digital && ev[i].prov[0])
+        snprintf(txt, sizeof txt, i18n("%s · lançamento digital %s, no %s"), ev[i].titulo, dia, ev[i].prov);
+      else if (ev[i].digital)
+        snprintf(txt, sizeof txt, i18n("%s · lançamento digital %s"), ev[i].titulo, dia);
+      else
+        snprintf(txt, sizeof txt, i18n("%s · agora no %s"), ev[i].titulo, ev[i].prov);
+      novos += por(id, AV_STREAM, i18n("Chegou ao streaming"), txt, ev[i].imdb);
+    } }
   pthread_mutex_unlock(&trava);
   toast(novos);
 }
@@ -824,6 +844,7 @@ static const char *icone(int tipo) {
   switch (tipo) {
     case AV_REC:    return "recomendar";
     case AV_AGENDA: return "lembrete";
+    case AV_STREAM: return "aj_circle-play";
     case AV_UPDATE: return "avancar";
     case AV_CRASH:  return "fluxo";
     default:        return "menu_settings";
@@ -971,7 +992,8 @@ void avisos_lista_desenhar(float x, float y0, float w, float a, int focoLinha) {
     else        txt_bloco(TXT_CAPTION, av->texto, 150, 153, 162, x + 92.0f, y + 50.0f, w - 116.0f, 27.0f, a, 2);
     switch (av->tipo) {
       case AV_REC:    acao = i18n("OK abre Salvos"); break;
-      case AV_AGENDA: acao = i18n("OK abre o título"); break;
+      case AV_AGENDA:
+      case AV_STREAM: acao = i18n("OK abre o título"); break;
       case AV_UPDATE: acao = i18n("OK abre a atualização"); break;
       case AV_CRASH:  acao = envioEstado == 1 ? i18n("Enviando…") : envioEstado == 2 ? i18n("Registro enviado. Obrigado.")
                            : envioEstado == 3 ? i18n("Não foi possível enviar. OK tenta de novo.") : i18n("OK envia o registro"); break;
@@ -1000,7 +1022,8 @@ int avisos_lista_ok(int linha) {
   switch (a.tipo) {
     case AV_REC:    pediuCodigo = AVISOS_ABRIR_SALVOS; return 1;
     case AV_UPDATE: pediuCodigo = AVISOS_ABRIR_ATUALIZACAO; return 1;
-    case AV_AGENDA: snprintf(pediuAbrir, sizeof pediuAbrir, "%s", a.alvo); return 1;
+    case AV_AGENDA:
+    case AV_STREAM: snprintf(pediuAbrir, sizeof pediuAbrir, "%s", a.alvo); return 1;
     case AV_CRASH:
       if (envioEstado == 0 || envioEstado == 3) {
         if (!NV_REC_URL[0]) { envioEstado = 3; return 0; }

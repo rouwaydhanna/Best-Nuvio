@@ -141,7 +141,8 @@ static const char *nomeRegiao(const char *cod) {
   return cod;
 }
 
-static void lerRegiao(void) {
+void vitrine_regiao_ler(char regiao[3]) {
+  regiao[0] = 'U'; regiao[1] = 'S'; regiao[2] = 0;
   char *s = dados_ler("vitrine-regiao.txt");
   if (s && isalpha((unsigned char)s[0]) && isalpha((unsigned char)s[1])) {
     regiao[0] = (char)toupper((unsigned char)s[0]);
@@ -174,6 +175,8 @@ static void lerRegiao(void) {
 #endif
   vitrine_regiao_de_locale(getenv("LANG"), regiao);
 }
+
+static void lerRegiao(void) { vitrine_regiao_ler(regiao); }
 
 // ---- static categories -------------------------------------------------------
 // Movie genre id, TV genre id (0 = TMDB has no TV genre for it), colour.

@@ -54,6 +54,7 @@
 #include "explorar.h"
 #include "agendaui.h"
 #include "agenda.h"
+#include "chegada.h"
 #include "agendaviso.h"
 #include "perfil.h"
 #include "salvos.h"
@@ -1677,6 +1678,17 @@ void app_atualizar(float dt, Uint32 agora) {
         agenda_atualizar_seguidas();   // only what is missing or stale
       }
     } }
+
+  // FOLLOWED MOVIES ARRIVING ON STREAMING (chegada.c, for the bell). Once a
+  // minute on the home: movies join the list as the watchlist arrives, and
+  // only the ones never checked or checked > 12 h ago go to the network.
+  { static Uint32 ultChegada;
+    if (tela == TELA_HOME && homePronta && !player_aberto() &&
+        (!ultChegada || agora - ultChegada >= 60u * 1000u)) {
+      ultChegada = agora ? agora : 1u;
+      chegada_atualizar();
+    } }
+  chegada_passo();
 
   // E o ciclo automatico — nunca com o player aberto: rajada de HTTP no meio
   // do video disputa CPU e rede com o decodificador.
