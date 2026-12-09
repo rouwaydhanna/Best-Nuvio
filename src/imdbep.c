@@ -3,6 +3,7 @@
 #include "js.h"
 #include "dados.h"
 #include "trakt.h"
+#include "imdbds.h"
 #include <SDL2/SDL.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -290,13 +291,63 @@ static char *tentar(const Pedido *p, int metodo, int forma, const char *cursor,
   return consultar(p->imdb, p->temporada, metodo, q, respondeu);
 }
 
+// IMDb's GraphQL refused everything (403 on the TV since December 2026): skip
+// it for a while and go straight to the dataset, instead of paying four
+// refused requests per season.
+static long graphBloqueadoAte;
+
+// THE DATASET ROUTE (1.6.10). Episode ids come from Trakt (one public request
+// per season: /shows/<tt>/seasons/<s> lists each episode with ids.imdb), the
+// ratings from IMDb's daily ratings file (imdbds.c). Same numbers IMDb shows,
+// at most a day old.
+static int porDataset(const Pedido *p, int *notaT, int *num, int *nota, int max) {
+  const char *cab[4];
+  char chave[160], url[256];
+  char *corpo = NULL;
+  int n = 0;
+  if (!imdbds_garantir()) {
+    printf("[imdbep] %s s%d: arquivo de notas do IMDb indisponivel\n", p->imdb, p->temporada);
+    fflush(stdout);
+    return 0;
+  }
+  *notaT = imdbds_nota(p->imdb);
+  if (p->temporada <= 0) return 0;
+  if (trakt_cabecalhos_publicos(cab, chave, sizeof chave)) {
+    snprintf(url, sizeof url, "https://api.trakt.tv/shows/%s/seasons/%d", p->imdb, p->temporada);
+    corpo = rede_baixar_com(url, 15, cab);
+  }
+  if (corpo) {
+    const char *q = strchr(corpo, '[');
+    q = q ? q + 1 : NULL;
+    while (q && *q && *q != ']' && n < max) {
+      const char *qf = js_fim(q);
+      int en = (int)js_num(q, qf, "number", -1.0);
+      char tt[24] = "";
+      const char *ids = acharEm(q, qf, "\"ids\"");
+      if (ids) js_texto(ids, qf, "imdb", tt, sizeof tt);
+      if (en > 0) {
+        num[n] = en;
+        nota[n] = tt[0] ? imdbds_nota(tt) : 0;
+        n++;
+      }
+      q = js_prox(qf);
+    }
+    free(corpo);
+  }
+  printf("[imdbep] %s s%d: arquivo do IMDb, nota %d, %d episodios\n", p->imdb,
+         p->temporada, *notaT, n);
+  fflush(stdout);
+  return n;
+}
+
 static void *buscar(void *arg) {
   Pedido ped = *(Pedido *)arg;
   int num[IE_EP_MAX], nota[IE_EP_MAX], n = 0, notaT = 0, pag, respondeu = 0;
   char cursor[256] = "";
   Entrada *e;
   free(arg);
-  for (pag = 0; pag < (ped.temporada > 0 ? IE_PAGINAS : 1); pag++) {
+  for (pag = 0; (long)time(NULL) >= graphBloqueadoAte &&
+                pag < (ped.temporada > 0 ? IE_PAGINAS : 1); pag++) {
     char *corpo = NULL;
     int lidos, m, f;
     // The combination that worked before goes first; then the rest.
@@ -318,6 +369,14 @@ static void *buscar(void *arg) {
   printf("[imdbep] %s s%d: %s nota %d, %d episodios\n", ped.imdb, ped.temporada,
          respondeu ? "respondeu" : "sem resposta", notaT, n);
   fflush(stdout);
+  // The server answered and refused every form: GraphQL is blocked for us.
+  if (respondeu && !n && !notaT) graphBloqueadoAte = (long)time(NULL) + 6L * 3600L;
+  if (!n && !notaT) {
+    int temNota = 0, i;
+    n = porDataset(&ped, &notaT, num, nota, IE_EP_MAX);
+    for (i = 0; i < n; i++) temNota |= nota[i] > 0;
+    if (!temNota && !notaT) n = 0;
+  }
   trancar();
   nVoo--;
   e = reservar(ped.imdb, ped.temporada);
@@ -672,6 +731,18 @@ int imdbep_nota(const char *serie, int temporada, int episodio) {
   // IMDb answered for that season and has no such episode: Trakt and IMDb
   // number this show differently (anime).
   if (e && !achou && e->ok && !e->emVoo) r = porMapa(id, temporada, episodio);
+  destrancar();
+  return r;
+}
+
+int imdbep_carregando(const char *serie, int temporada) {
+  char id[16];
+  Entrada *e;
+  int r = 0;
+  if (temporada < 0 || !soImdb(serie, id, sizeof id)) return 0;
+  trancar();
+  e = achar(id, temporada);
+  r = !e || e->emVoo || !e->quando;
   destrancar();
   return r;
 }

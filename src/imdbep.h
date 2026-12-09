@@ -25,6 +25,10 @@
 // unknown, for an unrated episode, or when `serie` is not an IMDb id.
 int imdbep_nota(const char *serie, int temporada, int episodio);
 
+// 1 while the season's IMDb ratings are still being fetched (or were never
+// asked for), 0 once an answer, good or bad, is in.
+int imdbep_carregando(const char *serie, int temporada);
+
 // IMDb rating of the title itself (series or movie), in tenths; 0 while
 // unknown. For a series it comes for free with the episode query.
 int imdbep_nota_titulo(const char *imdb);

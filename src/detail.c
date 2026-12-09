@@ -533,6 +533,9 @@ static void abrirAudiencia(void) {
     // IMDb's ratings come in after the panel opened: refreshed every call.
     { int algumImdb = 0, fi;
       for (i = 0; i < n; i++) { notas[i] = notaEpGrafico(t, i, &fi); algumImdb |= fi; }
+      // Asked for IMDb and got none: say so (2 = unavailable, 3 = loading).
+      if (!algumImdb && ajustes_notas_grafico_imdb())
+        algumImdb = imdbep_carregando(ci->imdb, extras_temporada_numero(t)) ? 3 : 2;
       serieaud_notas(extras_temporada_numero(t), notas, n, algumImdb); }
     audAberta = 1;
     audTempAberta = extras_temporada_numero(t);
@@ -5045,10 +5048,15 @@ static void desenhaNotasEpisodio(float x, float y, float a) {
   numeros = cw >= 44.0f;
 
   // HEADER: whose ratings + the palette legend, right-aligned to the grid.
-  { TxtLinha l = txt_linha(TXT_COND_DET_META2,
-                           i18n(hmImdb ? "Notas do IMDb · série inteira"
-                                       : "Notas do Trakt · série inteira"),
-                           200, 202, 210, 255);
+  { const CatItem *ci = cat_item(idx);
+    int aviso = !hmImdb && ajustes_notas_grafico_imdb();
+    const char *cab = hmImdb ? "Notas do IMDb · série inteira"
+                    : !aviso ? "Notas do Trakt · série inteira"
+                    : (ci && imdbep_carregando(ci->imdb, extras_temporada_numero(ratTemp)))
+                      ? "Carregando notas do IMDb… mostrando as do Trakt"
+                      : "Notas do IMDb indisponíveis — mostrando as do Trakt";
+    TxtLinha l = aviso ? txt_linha(TXT_COND_DET_META2, i18n(cab), 245, 190, 70, 255)
+                       : txt_linha(TXT_COND_DET_META2, i18n(cab), 200, 202, 210, 255);
     static const int LEG[] = { 90, 85, 80, 70, 60, 50, 40 };
     static const char *const LEGT[] = { "9+", "8.5+", "8+", "7+", "6+", "5+", "<5" };
     float lx = NV_TELA_W - NV_DETP_X, ly = y + 4.0f;

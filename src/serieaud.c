@@ -383,9 +383,18 @@ static void *buscar(void *arg) {
 
 // Panel 1's source line follows Settings > Ratings > Chart ratings (1.5.67).
 static int arcoImdb;
+// 1.6.10: 2 = Chart ratings says IMDb but IMDb had nothing (Trakt shown), 3 =
+// IMDb still loading (Trakt shown meanwhile). Both are written in amber so the
+// fallback can't pass for IMDb's numbers again (Roro's Severance S2 photo).
 static const char *subArco(void) {
-  return arcoImdb ? "Nota do IMDb por episódio" : "Nota do Trakt por episódio — não é o IMDb";
+  switch (arcoImdb) {
+    case 1:  return "Nota do IMDb por episódio";
+    case 2:  return "Notas do IMDb indisponíveis — mostrando as do Trakt";
+    case 3:  return "Carregando notas do IMDb… mostrando as do Trakt";
+    default: return "Nota do Trakt por episódio — não é o IMDb";
+  }
 }
+static int fonteAviso;   // the next cabecalho() draws its source line in amber
 
 void serieaud_notas(int temporada, const int *notaDecimos, int n, int imdb) {
   int i;
@@ -1064,7 +1073,10 @@ static float cabecalhoAltura(GfxRect r, const char *titulo, const char *fonte) {
 
 static void cabecalho(GfxRect r, const char *titulo, const char *fonte) {
   TxtLinha t = txt_linha(TXT_HEADLINE, i18n(titulo), 255, 255, 255, 255);
-  TxtLinha f = txt_linha_corta(TXT_DET_META2, i18n(fonte), 190, 192, 200, 255, r.w);
+  TxtLinha f = fonteAviso
+    ? txt_linha_corta(TXT_DET_META2, i18n(fonte), 245, 190, 70, 255, r.w)
+    : txt_linha_corta(TXT_DET_META2, i18n(fonte), 190, 192, 200, 255, r.w);
+  fonteAviso = 0;
   txt_desenhar(t, r.x, r.y);
   txt_desenhar(f, r.x, r.y + t.h + 2.0f);
 }
@@ -1173,6 +1185,7 @@ float serieaud_arco(GfxRect r) {
   // reinforcement — solid colored bars don't need the extra darkening, and it
   // was 0.3 screens of fill on its own.
   chao(r.y - 110.0f, (py - r.y) + gh + 250.0f, 0.0f, 0.0f);
+  fonteAviso = arcoImdb >= 2;
   cabecalho(r, "Notas por episódio", sub);
   if (n < 1 || gw < 120.0f) return vazio(r, y);
 
