@@ -56,6 +56,14 @@ static int borW = 0, borH = 0;
 
 static const char *VS =
   NV_GLSL_PREFIXO
+  // POSITIONS IN HIGHP. The prefix sets mediump for every shader, and on the
+  // TV's Mali a mediump vertex shader computes in fp16: a 2300 px wide picture
+  // (the screensaver's zoom) only has steps of 2 px in uRect and in p, so a
+  // slow zoom/pan moved in visible 1-2 px jumps ("still not smooth", 1.6.7).
+  // Desktop GL ignores precision, so the preview never showed it.
+  "#ifdef GL_ES\n"
+  "precision highp float;\n"
+  "#endif\n"
   "attribute vec2 aPos;\n"
   "uniform vec4 uRect;\n"
   "uniform vec2 uTela;\n"
