@@ -211,6 +211,8 @@ static int sorteioT, sorteioE;
 static float focoBtnA[DET_NBTN_ANIM];
 // 1.6 info tabs: how much each tab is the chosen one (accent underline).
 static float abaSelA[8];
+// 1.6: how much each section row is THE focused row (rows not in focus dim).
+static float linhaFocoA[16];
 static float btnEscalaF = -1.0f;
 static float scrollSec[N_SECOES];    // HORIZONTAL scroll of each row
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
@@ -1070,6 +1072,7 @@ void detail_abrir(const HomeItem *it) {
   item = *it;
   aberto = 1; saindo = 0; nivel = 0; botao = 0;
   t = 0.0f; pg = 0.0f; scrollY = 0.0f; velY = 0.0f; abaInfo = 0; pessoaAberta = 0;
+  for (int k = 0; k < 16; k++) linhaFocoA[k] = 1.0f;
   relFoco = 0; pedAbrir = -1; ratTemp = 0; ratSinc = 0;
   trailer_fechar(); trailerDesde = 0; trailerTentado = 0; trailerFade = 0.0f;
   trailerEtapa = 0; trailerPrazo = 0;
@@ -2938,6 +2941,10 @@ void detail_atualizar(float dt, Uint32 agora) {
   if (ajustes_estilo16() && nivel >= 1 && foco.fileira == SEC_ABAS_INFO &&
       foco.coluna >= 0 && foco.coluna < secaoN(SEC_ABAS_INFO))
     abaInfo = foco.coluna;
+  for (int r = 0; r < N_SECOES && r < 16; r++) {
+    float alvo = (nivel >= 1 && foco.fileira != r) ? 0.0f : 1.0f;
+    linhaFocoA[r] = anim_mola(linhaFocoA[r], alvo, dt, NV_MOLA_FOCO);
+  }
   { for (int k = 0; k < 8; k++)
       abaSelA[k] = anim_mola(abaSelA[k], k == abaInfo ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
   }
@@ -4718,8 +4725,21 @@ static void desenhaAbaInfo(float x, float y, int i, float f, float a) {
     TxtLinha lc = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 140, 140, 140, 255);
     TxtLinha lb = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 255, 255, 255, 255);
     float ty = y + (NV_DETP_ABA_H - lb.h) * 0.5f;
-    if (claro < 0.999f) txt_peso(lc, x, ty, a * (1.0f - claro), 0.5f);
+    // FOCUSED = a solid white pill with dark ink (the top bar's focus), which
+    // the merely CHOSEN tab never has: it keeps only the accent underline.
+    if (f > 0.01f) {
+      GfxRect pil = { x - 20.0f, y + (NV_DETP_ABA_H - 50.0f) * 0.5f, lb.w + 40.0f, 50.0f };
+      botao_luz(pil, f, a);
+      gfx_cor(pil, 0.5f, 1, 1, 1, 0.96f * f * a);
+    }
+    claro *= 1.0f - f;
+    if (claro < 0.999f && f < 0.999f) txt_peso(lc, x, ty, a * (1.0f - claro) * (1.0f - f), 0.5f);
     if (claro > 0.001f) txt_peso(lb, x, ty, a * claro, 0.9f);
+    if (f > 0.001f) {
+      TxtLinha le = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 18, 18, 20, 255);
+      txt_peso(le, x, ty, a * f, 0.9f);
+    }
+    s *= 1.0f - f;
     if (s > 0.01f) {
       float ar, ag, ab;
       ajustes_acento(&ar, &ag, &ab);
@@ -4841,6 +4861,19 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
   if (!nome || !nome[0]) return;
 
   GfxRect av = { x, y, NV_DETP_EL_AVATAR, NV_DETP_EL_AVATAR };
+  // 1.6: the focused member LIFTS and grows a little, with the soft accent
+  // glow of the Home cards, and the name turns white: same focus language as
+  // everywhere else, so the cast row reads as "here" at a glance.
+  if (ajustes_estilo16() && f > 0.001f) {
+    float g = NV_DETP_EL_AVATAR * 0.06f * f;
+    av = (GfxRect){ x - g, y - g - 10.0f * f, NV_DETP_EL_AVATAR + 2 * g, NV_DETP_EL_AVATAR + 2 * g };
+    if (ajustes_foco_brilho()) {
+      float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
+      float h = av.h * 0.22f;
+      gfx_rect((GfxRect){ av.x - h, av.y - h, av.w + 2 * h, av.h + 2 * h }, 0, GFX_SOMBRA,
+               0, 0, 0, 0.5f, ar, ag, ab, 0.35f * f * a);
+    }
+  }
   if (f > 0.01f) {
     GfxRect anel = { av.x - NV_DETP_ANEL, av.y - NV_DETP_ANEL,
                      av.w + NV_DETP_ANEL * 2, av.h + NV_DETP_ANEL * 2 };
@@ -4872,6 +4905,11 @@ static void desenhaElenco(float x, float y, int c, float f, float a) {
   }
   float yn = y + NV_DETP_EL_AVATAR + NV_DETP_EL_NOME_DY;
   TxtLinha ln = txt_linha_corta(TXT_COND_CALLOUT, nome, 179, 179, 179, 255, NV_DETP_EL_W);
+  if (ajustes_estilo16() && f > 0.001f) {
+    TxtLinha lw = txt_linha_corta(TXT_COND_CALLOUT, nome, 255, 255, 255, 255, NV_DETP_EL_W);
+    txt_desenhar_alpha(ln, x, yn, a * (1.0f - f));
+    txt_desenhar_alpha(lw, x, yn, a * f);
+  } else
   txt_desenhar_alpha(ln, x, yn, a);
   if (papel && papel[0]) {
     TxtLinha lp = txt_linha_corta(TXT_COND_CAPTION2, papel, 128, 128, 128, 255,
@@ -5769,6 +5807,13 @@ static float alturaAlvo(int r) {
 
 static void desenhaSecao(int r, float a, Uint32 agora) {
   int n = secaoN(r);
+  // 1.6: WHICH ROW HAS THE FOCUS must read from across the room (Roro: the
+  // cast row and the tab row looked alike). Rows other than the focused one
+  // step back to 55%, on a spring; nothing dims while the hero has focus.
+  if (ajustes_estilo16() && r < 16) {
+    float k = linhaFocoA[r] < 0.0f ? 0.0f : linhaFocoA[r] > 1.0f ? 1.0f : linhaFocoA[r];
+    a *= 0.55f + 0.45f * k;
+  }
   // Info tab other than "Criador e elenco": the web SWAPS the section's
   // content (per-episode ratings, row of similar titles, trailer). None of
   // that data exists in the native catalog, and the web shows exactly this
