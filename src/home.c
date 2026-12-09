@@ -139,6 +139,7 @@ typedef struct {
   long long agInst[MAX_CARDS];
   short agT[MAX_CARDS], agE[MAX_CARDS];
   signed char agSit[MAX_CARDS];   // AgSituacao, for cards with no date
+  signed char agFilme[MAX_CARDS], agLanc[MAX_CARDS];   // movie card + AgLanc
 } Fileira;
 
 static int cwHome[CAT_MAX], proxHome[CAT_MAX], nProxHome;
@@ -1922,7 +1923,7 @@ static int agendaMontarFileira(Fileira *v) {
       CatItem *c = &novos[nNovos];
       memset(c, 0, sizeof *c);
       snprintf(c->imdb, sizeof c->imdb, "%s", e[i].it->imdb);
-      snprintf(c->tipo, sizeof c->tipo, "series");
+      snprintf(c->tipo, sizeof c->tipo, "%s", e[i].it->filme ? "movie" : "series");
       snprintf(c->titulo, sizeof c->titulo, "%s", e[i].it->titulo);
       snprintf(c->poster, sizeof c->poster, "%s", e[i].it->poster);
       snprintf(c->genero, sizeof c->genero, "%s", e[i].it->genero);
@@ -1942,6 +1943,8 @@ static int agendaMontarFileira(Fileira *v) {
     v->agT[q] = (short)e[i].it->temporada;
     v->agE[q] = (short)e[i].it->episodio;
     v->agSit[q] = (signed char)e[i].it->situacao;
+    v->agFilme[q] = (signed char)e[i].it->filme;
+    v->agLanc[q] = (signed char)e[i].it->lanc;
     if (!e[i].dia[0]) v->agT[q] = v->agE[q] = 0;
     q++;
   }
@@ -3494,7 +3497,7 @@ static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
   int c, primeiroVis = -1;
   if (f->n < 1) {
     const char *msg = agenda_n() < 1
-      ? "Siga séries (Minha lista ou Continuar assistindo) para ver os próximos episódios aqui."
+      ? "Siga séries ou filmes (Minha lista ou Continuar assistindo) para ver os próximos lançamentos aqui."
       : agenda_atualizando() ? "Buscando as datas dos próximos episódios…"
       : "Nenhum episódio previsto.";
     TxtLinha t = txt_linha(TXT_COND_HERO_META, i18n(msg), 200, 203, 210, 255);
@@ -3521,7 +3524,14 @@ static void desenhaFaixaAgenda(int r, float topo, float lw, float passo) {
       if (localtime_r(&t, &lt)) strftime(rot, sizeof rot, "%H:%M", &lt);
     }
     ep[0] = 0;
-    if (f->agT[c] > 0 && f->agE[c] > 0)
+    if (f->agFilme[c]) {
+      // A movie: which release the day is ("In theaters", "Streaming").
+      const char *l = f->agLanc[c] == AG_LANC_CINEMA ? "Cinemas"
+                    : f->agLanc[c] == AG_LANC_DIGITAL ? "Streaming"
+                    : f->agLanc[c] == AG_LANC_EM_CARTAZ ? "Nos cinemas"
+                    : f->agSit[c] == AG_PRODUCAO ? "Em produção" : "Filme";
+      snprintf(ep, sizeof ep, "%s", i18n(l));
+    } else if (f->agT[c] > 0 && f->agE[c] > 0)
       snprintf(ep, sizeof ep, i18n("T%dE%d"), f->agT[c], f->agE[c]);
     else if (!f->agDia[c][0]) {
       // No date: the series' status, as the Schedule tab's station says it.

@@ -55,13 +55,17 @@
 //   2. progresso.h — series with a stored position in the ACTIVE PROFILE.
 //      Someone in the middle of season 3 follows the series even without ever
 //      having pressed "+".
-// A movie is left out: it has no next episode.
+//   3. Movies on the watchlist (or with a reminder) that have a release still
+//      to come: theatrical or streaming (see AgLanc).
+// ENDED and CANCELED series stay followed (looked up now and then, in case of
+// a revival) but are not on the Schedule; neither is a "returning" series with
+// no new episode in two years. See agenda_montar.
 #ifndef NV_AGENDA_H
 #define NV_AGENDA_H
 
 #include <stddef.h>
 
-#define AG_MAX 120
+#define AG_MAX 200
 
 // Status of the series. The order matters for the screen's grouping.
 typedef enum {
@@ -105,7 +109,26 @@ typedef struct {
   // Schedule row. 0 = only the day is known. Only filled while it belongs to
   // the same S/E as temporada/episodio.
   long long estreia;
+  // A MOVIE on the Schedule (Roro, 12/08/2026: "only shows, not movies"). A
+  // followed movie (watchlist or reminder) enters with its next RELEASE:
+  // dataProx = the day, `lanc` = which release (AgLanc). temporada/episodio
+  // stay 0 and `situacao` is AG_PRODUCAO only for a movie still being made
+  // with no date at all.
+  int filme;
+  int lanc;
+  // 1 = some source answered for this title (a record exists). The filter that
+  // hides "no date, and never will be" needs it: a title nobody has looked up
+  // yet is "looking up", not "never".
+  int conhecido;
 } AgItem;
+
+// Which release of a movie dataProx is.
+typedef enum {
+  AG_LANC_NENHUM = 0,
+  AG_LANC_CINEMA,      // theatrical release (TMDB types 2/3, Trakt "theatrical")
+  AG_LANC_DIGITAL,     // digital / streaming release (TMDB type 4)
+  AG_LANC_EM_CARTAZ    // in theaters now, no digital date yet (dataProx empty)
+} AgLanc;
 
 // Reads the active profile's cache and reminders. Call after dados_iniciar.
 // Repeating with the same profile costs nothing; with another profile, it reloads.

@@ -3418,7 +3418,8 @@ static void heroWeb(float a, float desloc) {
   // the line disappears, and the hero stays exactly as it was.
   char agLinha[200] = "";
   { const CatItem *ciAg = cat_item(idx);
-    if (ehSerie() && ciAg && ciAg->imdb[0])
+    // Movies too: a followed movie's record says its next release (agenda.c).
+    if (ciAg && ciAg->imdb[0])
       agenda_frase(ciAg->imdb, agLinha, sizeof agLinha); }
   float yEstado = yAcoes - NV_DETW_GAP_RETOM;
   float yRetom = yEstado, yAgenda = yEstado;

@@ -26,7 +26,7 @@
 //   lembretes-p<N>.txt  THE OWNER'S INTENT. Not re-obtainable from anywhere —
 //                       it goes through dados_gravar, the atomic one, like the session.
 // ---------------------------------------------------------------------------
-#define AG_CACHE_MAX 200
+#define AG_CACHE_MAX 320
 
 typedef struct {
   char imdb[24];
@@ -60,6 +60,9 @@ typedef struct {
   // time. estreiaT = -1: asked Trakt, it had no instant. TSV fields 19-21.
   long long estreia;
   int  estreiaT, estreiaE;
+  // MOVIE record (fields 22-23): filme = 1, lanc = AgLanc of dataProx (or
+  // AG_LANC_EM_CARTAZ with no dataProx). dataUlt = the latest release that passed.
+  int  filme, lanc;
 } AgReg;
 
 static AgReg cache[AG_CACHE_MAX];
@@ -78,6 +81,11 @@ static int nLembretes;
 
 static AgItem lista[AG_MAX];
 static int    nLista;
+// EVERYTHING FOLLOWED, before the Schedule's filter (ended shows, movies with
+// no release to come). The lookup thread and the bell read this one, so an
+// ended show is still refreshed (a revival) and its finale still rings.
+static AgItem segue[AG_MAX];
+static int    nSegue;
 
 static int perfilCarregado = -1;
 static char hojeForcado[12];
@@ -239,7 +247,8 @@ void agenda_falta(const char *iso, char *dst, size_t tam) {
   if (d == AG_SEM_DATA || d < 0) return;
   if (d == 0)      { snprintf(dst, tam, "%s", i18n("hoje")); return; }
   if (d == 1)      { snprintf(dst, tam, "%s", i18n("amanh\xc3\xa3")); return; }
-  if (d <= 7)      { snprintf(dst, tam, i18n("em %d dias"), d); return; }
+  // Under two weeks in days: "em 1 semanas" (in 1 weeks) read as a typo.
+  if (d < 14)      { snprintf(dst, tam, i18n("em %d dias"), d); return; }
   // ROUNDS DOWN, and the exact date is drawn next to it in the numeral: what this
   // phrase does is give the SCALE of the wait from afar ("weeks" versus
   // "months"), not replace the day. Rounding to the nearest would make
@@ -315,6 +324,7 @@ AgSituacao agenda_situacao_de(const char *cru) {
   if (prefixoIgual(cru, "cancel"))    return AG_CANCELADA;
   if (prefixoIgual(cru, "ended"))     return AG_ENCERRADA;
   if (prefixoIgual(cru, "in produc")) return AG_PRODUCAO;
+  if (prefixoIgual(cru, "post produc")) return AG_PRODUCAO;   // filmes
   if (prefixoIgual(cru, "planned"))   return AG_PRODUCAO;
   if (prefixoIgual(cru, "upcoming"))  return AG_PRODUCAO;
   if (prefixoIgual(cru, "pilot"))     return AG_PRODUCAO;
@@ -383,7 +393,7 @@ static void gravarCache(void) {
     usado += (size_t)snprintf(txt + usado, cap - usado,
                               "%s\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%lld"
                               "\t%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d"
-                              "\t%lld\t%d\t%d\n",
+                              "\t%lld\t%d\t%d\t%d\t%d\n",
                               cache[i].imdb, t, po, cache[i].situacao,
                               cache[i].temporada, cache[i].episodio, ne,
                               cache[i].dataProx, cache[i].dataUlt,
@@ -391,7 +401,8 @@ static void gravarCache(void) {
                               si, cache[i].tipoEp, re,
                               cache[i].duracao, cache[i].temporadas, ge,
                               cache[i].ultT, cache[i].ultE,
-                              cache[i].estreia, cache[i].estreiaT, cache[i].estreiaE);
+                              cache[i].estreia, cache[i].estreiaT, cache[i].estreiaE,
+                              cache[i].filme, cache[i].lanc);
     if (usado + AG_LINHA_BYTES >= cap) break;
   }
   dados_gravar_leve(arquivo("agenda"), txt);
@@ -431,6 +442,8 @@ static void lerCache(void) {
     q = campo(q, n, sizeof n); r.estreia = atoll(n);
     q = campo(q, n, sizeof n); r.estreiaT = atoi(n);
     q = campo(q, n, sizeof n); r.estreiaE = atoi(n);
+    q = campo(q, n, sizeof n); r.filme = atoi(n);
+    q = campo(q, n, sizeof n); r.lanc = atoi(n);
     (void)q;
     if (r.imdb[0]) cache[nCache++] = r;
     while (*p && *p != '\n') p++;
@@ -481,13 +494,13 @@ void agenda_iniciar(void) {
   lerCache();
   lerLembretes();
   pthread_mutex_unlock(&trava);
-  nLista = 0;
+  nLista = 0; nSegue = 0;
 }
 
 void agenda_esquecer(void) {
   int p;
   pthread_mutex_lock(&trava);
-  nCache = 0; nLembretes = 0; nLista = 0; cacheSujo = 0;
+  nCache = 0; nLembretes = 0; nLista = 0; nSegue = 0; cacheSujo = 0;
   dados_apagar("agenda.txt");
   dados_apagar("lembretes.txt");
   for (p = 1; p <= 8; p++) {
@@ -520,6 +533,26 @@ static void serieDe(char *dst, size_t tam, const char *imdb) {
   dst[i] = 0;
 }
 
+// The record for `id`, created when missing. Call with the lock held.
+static AgReg *obterTrancado(const char *id) {
+  AgReg *r = acharTrancado(id);
+  if (r) return r;
+  if (nCache >= AG_CACHE_MAX) {
+    // Cap hit: discard the OLDEST record, which is the one that costs least to
+    // fetch again. Without this rule the cache froze at the first full state
+    // and new series never got in.
+    int i, pior = 0;
+    for (i = 1; i < nCache; i++)
+      if (cache[i].visto < cache[pior].visto) pior = i;
+    r = &cache[pior];
+  } else {
+    r = &cache[nCache++];
+  }
+  memset(r, 0, sizeof *r);
+  snprintf(r->imdb, sizeof r->imdb, "%s", id);
+  return r;
+}
+
 void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
                       const char *statusCru, int temporada, int episodio,
                       const char *nomeEp, const char *dataProx,
@@ -529,23 +562,7 @@ void agenda_registrar(const char *imdb, const char *titulo, const char *poster,
   serieDe(id, sizeof id, imdb);
   if (!id[0]) return;
   pthread_mutex_lock(&trava);
-  r = acharTrancado(id);
-  if (!r) {
-    if (nCache >= AG_CACHE_MAX) {
-      // Cap hit: discard the OLDEST record, which is the one that costs least to
-      // fetch again. Without this rule the cache froze at the first full state
-      // and new series never got in.
-      int i, pior = 0;
-      for (i = 1; i < nCache; i++)
-        if (cache[i].visto < cache[pior].visto) pior = i;
-      r = &cache[pior];
-      memset(r, 0, sizeof *r);
-    } else {
-      r = &cache[nCache++];
-      memset(r, 0, sizeof *r);
-    }
-    snprintf(r->imdb, sizeof r->imdb, "%s", id);
-  }
+  r = obterTrancado(id);
   // An empty field does NOT erase what was already there: the detail parse may
   // arrive without a poster (the series came from Trakt) and the calendar would
   // lose the art it already had.
@@ -629,6 +646,8 @@ const AgItem *agenda_registro(const char *imdb) {
   it.duracao = r->duracao; it.temporadas = r->temporadas;
   if (r->estreia > 0 && r->estreiaT == r->temporada && r->estreiaE == r->episodio)
     it.estreia = r->estreia;
+  it.filme = r->filme; it.lanc = r->lanc;
+  it.conhecido = 1;
   pthread_mutex_unlock(&trava);
   it.lembrete = agenda_lembrete(id);
   return &it;
@@ -644,6 +663,25 @@ int agenda_frase(const char *imdb, char *dst, size_t tam) {
   dst[0] = 0;
   r = agenda_registro(imdb);
   if (!r) return 0;
+
+  // A followed MOVIE: its next release, or "in theaters" while no streaming
+  // date is out. A movie that is out everywhere says nothing.
+  if (r->filme) {
+    int d = r->dataProx[0] ? agenda_dias(r->dataProx) : AG_SEM_DATA;
+    if (d != AG_SEM_DATA && d >= 0 &&
+        (r->lanc == AG_LANC_CINEMA || r->lanc == AG_LANC_DIGITAL)) {
+      agenda_quando(r->dataProx, quando, sizeof quando);
+      if (!quando[0]) return 0;
+      snprintf(dst, tam, r->lanc == AG_LANC_CINEMA ? i18n("Nos cinemas · %s")
+                                                   : i18n("No streaming · %s"), quando);
+      return 1;
+    }
+    if (r->lanc == AG_LANC_EM_CARTAZ) {
+      snprintf(dst, tam, "%s", i18n("Nos cinemas · streaming sem data"));
+      return 1;
+    }
+    return 0;
+  }
 
   if (r->dataProx[0]) {
     int d = agenda_dias(r->dataProx);
@@ -749,36 +787,36 @@ void agenda_marcar_avisado(const char *imdb) {
 
 int agenda_devidos(const AgItem **saida, int max) {
   int i, n = 0;
-  for (i = 0; i < nLista && n < max; i++) {
+  for (i = 0; i < nSegue && n < max; i++) {
     int d;
-    if (!lista[i].lembrete || !lista[i].dataProx[0]) continue;
+    if (!segue[i].lembrete || !segue[i].dataProx[0]) continue;
     { int j, avisado = 0;
       pthread_mutex_lock(&trava);
       for (j = 0; j < nLembretes; j++)
-        if (!strcmp(lembretes[j].imdb, lista[i].imdb)) { avisado = lembretes[j].avisado; break; }
+        if (!strcmp(lembretes[j].imdb, segue[i].imdb)) { avisado = lembretes[j].avisado; break; }
       pthread_mutex_unlock(&trava);
       if (avisado) continue; }
-    d = agenda_dias(lista[i].dataProx);
+    d = agenda_dias(segue[i].dataProx);
     if (d == AG_SEM_DATA || d > 0) continue;
-    saida[n++] = &lista[i];
+    saida[n++] = &segue[i];
   }
   return n;
 }
 
 int agenda_estreias(const AgItem **saida, const char **quando, int max, int dias) {
   int i, n = 0;
-  for (i = 0; i < nLista && n < max; i++) {
+  for (i = 0; i < nSegue && n < max; i++) {
     const char *iso = NULL;
     int d;
-    if (lista[i].lembrete) continue;
-    d = lista[i].dataProx[0] ? agenda_dias(lista[i].dataProx) : AG_SEM_DATA;
-    if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = lista[i].dataProx;
-    else if (lista[i].dataUlt[0]) {
-      d = agenda_dias(lista[i].dataUlt);
-      if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = lista[i].dataUlt;
+    if (segue[i].lembrete || segue[i].filme) continue;
+    d = segue[i].dataProx[0] ? agenda_dias(segue[i].dataProx) : AG_SEM_DATA;
+    if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = segue[i].dataProx;
+    else if (segue[i].dataUlt[0]) {
+      d = agenda_dias(segue[i].dataUlt);
+      if (d != AG_SEM_DATA && d <= 0 && d >= -dias) iso = segue[i].dataUlt;
     }
     if (!iso) continue;
-    saida[n] = &lista[i];
+    saida[n] = &segue[i];
     quando[n] = iso;
     n++;
   }
@@ -792,9 +830,9 @@ static int ehSerieCat(const CatItem *ci) {
   return ci && (!strcmp(ci->tipo, "series") || ci->nTemporadas > 0);
 }
 
-static int jaNaLista(const char *imdb) {
+static int jaSegue(const char *imdb) {
   int i;
-  for (i = 0; i < nLista; i++) if (!strcmp(lista[i].imdb, imdb)) return 1;
+  for (i = 0; i < nSegue; i++) if (!strcmp(segue[i].imdb, imdb)) return 1;
   return 0;
 }
 
@@ -819,14 +857,16 @@ static int chaveOrdem(const AgItem *a) {
   return 100005;
 }
 
-static void poe(const char *imdb, const char *titulo, const char *poster) {
+// filme: 1 movie, 0 series, -1 = whatever the record says (a reminder).
+static void poe(const char *imdb, const char *titulo, const char *poster, int filme) {
   AgItem *it;
   const AgItem *r;
   char id[24];
   serieDe(id, sizeof id, imdb);
-  if (!id[0] || nLista >= AG_MAX || jaNaLista(id)) return;
-  it = &lista[nLista++];
+  if (!id[0] || nSegue >= AG_MAX || jaSegue(id)) return;
+  it = &segue[nSegue++];
   memset(it, 0, sizeof *it);
+  it->filme = filme > 0;
   snprintf(it->imdb, sizeof it->imdb, "%s", id);
   if (titulo) snprintf(it->titulo, sizeof it->titulo, "%s", titulo);
   if (poster) snprintf(it->poster, sizeof it->poster, "%s", poster);
@@ -843,6 +883,9 @@ static void poe(const char *imdb, const char *titulo, const char *poster) {
     snprintf(it->genero, sizeof it->genero, "%s", r->genero);
     it->duracao = r->duracao; it->temporadas = r->temporadas;
     it->estreia = r->estreia;
+    it->conhecido = 1;
+    if (filme < 0) it->filme = r->filme;
+    it->lanc = r->lanc;
     // The cache is what has the good title when the catalog has not published yet —
     // it is the first-startup case, in which the screen opens before discovery.
     if (!it->titulo[0] && r->titulo[0])
@@ -863,17 +906,49 @@ static void hashMais(unsigned *h, const void *p, size_t n) {
   while (n--) *h = (*h ^ *b++) * 16777619u;
 }
 
+// WHAT THE SCHEDULE SHOWS of everything followed (Roro, 12/08/2026: "it
+// shouldn't contain ended shows. Why would I need that in my schedule?" and
+// "shows marked No date that I don't think will ever get a date").
+//   - anything with a date still to come, always;
+//   - a MOVIE only with a release to come, in theaters now (streaming date not
+//     out yet) or still in production;
+//   - ENDED / CANCELED series: no (they stay in `segue`, see above);
+//   - "Returning" with no date: only while its last episode is under two years
+//     old. TMDB keeps abandoned shows "Returning Series" for years; a real gap
+//     between seasons is rarely longer (and a show actually being made says
+//     "In Production", which always stays);
+//   - unknown status: only while being looked up, or with an episode in the
+//     last year.
+#define AG_VOLTANDO_DIAS 730
+#define AG_DESCONHECIDA_DIAS 365
+static int visivel(const AgItem *it) {
+  int d = it->dataProx[0] ? agenda_dias(it->dataProx) : AG_SEM_DATA;
+  int du = it->dataUlt[0] ? agenda_dias(it->dataUlt) : AG_SEM_DATA;
+  if (d != AG_SEM_DATA && d >= 0) return 1;
+  if (it->filme)
+    return it->lanc == AG_LANC_EM_CARTAZ ||
+           (it->situacao == AG_PRODUCAO && !it->dataUlt[0]);
+  switch (it->situacao) {
+    case AG_ENCERRADA:
+    case AG_CANCELADA: return 0;
+    case AG_PRODUCAO:  return 1;
+    case AG_VOLTANDO:  return du == AG_SEM_DATA || du >= -AG_VOLTANDO_DIAS;
+    default:
+      return !it->conhecido || (du != AG_SEM_DATA && du >= -AG_DESCONHECIDA_DIAS);
+  }
+}
+
 int agenda_montar(void) {
   int i, n;
-  nLista = 0;
+  nSegue = 0;
 
   // 1. The SINGLE "want to watch" mark (local saved + Trakt watchlist +
   //    account library). See salvos.h: there is ONE read destination.
   n = cat_n();
-  for (i = 0; i < n && nLista < AG_MAX; i++) {
+  for (i = 0; i < n && nSegue < AG_MAX; i++) {
     const CatItem *ci = cat_item(i);
     if (!ci || !ci->naLista || !ehSerieCat(ci) || !ci->imdb[0]) continue;
-    poe(ci->imdb, ci->titulo, ci->poster);
+    poe(ci->imdb, ci->titulo, ci->poster, 0);
   }
 
   // 1b. The series in Continue watching / Up next. With Trakt (or the Nuvio
@@ -881,14 +956,14 @@ int agenda_montar(void) {
   //     no local progress record, and those shows were missing here — Roro's
   //     Schedule row stayed empty on 1.5.76.
   { int r, nf = cat_n_fileiras();
-    for (r = 0; r < nf && nLista < AG_MAX; r++) {
+    for (r = 0; r < nf && nSegue < AG_MAX; r++) {
       const CatFileira *cf = cat_fileira(r);
       int c;
       if (!cf || strcmp(cf->chave, "continue_watching")) continue;
-      for (c = 0; c < cf->n && nLista < AG_MAX; c++) {
+      for (c = 0; c < cf->n && nSegue < AG_MAX; c++) {
         const CatItem *ci = cat_item(cf->ini + c);
         if (!ci || !ci->imdb[0] || !ehSerieCat(ci)) continue;
-        poe(ci->imdb, ci->titulo, ci->poster);
+        poe(ci->imdb, ci->titulo, ci->poster, 0);
       }
     } }
 
@@ -896,14 +971,14 @@ int agenda_montar(void) {
   //    in the middle of season 3 follows the series without ever having pressed "+".
   { ProgRegistro regs[PROG_MAX];
     int q = prog_ler(regs, PROG_MAX), k;
-    for (k = 0; k < q && nLista < AG_MAX; k++) {
+    for (k = 0; k < q && nSegue < AG_MAX; k++) {
       int idc;
       const CatItem *ci;
       if (strcmp(regs[k].tipo, "series") && regs[k].temporada <= 0) continue;
       if (!regs[k].contentId[0]) continue;
       idc = cat_indice_por_imdb(regs[k].contentId);
       ci = idc >= 0 ? cat_item(idc) : NULL;
-      poe(regs[k].contentId, ci ? ci->titulo : NULL, ci ? ci->poster : NULL);
+      poe(regs[k].contentId, ci ? ci->titulo : NULL, ci ? ci->poster : NULL, 0);
     } }
 
   // 3. Series that only the CACHE knows (the catalog has not published yet, or
@@ -916,7 +991,20 @@ int agenda_montar(void) {
     q = nLembretes;
     for (k = 0; k < q; k++) snprintf(ids[k], sizeof ids[k], "%s", lembretes[k].imdb);
     pthread_mutex_unlock(&trava);
-    for (k = 0; k < q && nLista < AG_MAX; k++) poe(ids[k], NULL, NULL); }
+    for (k = 0; k < q && nSegue < AG_MAX; k++) poe(ids[k], NULL, NULL, -1); }
+
+  // 4. MOVIES on the watchlist, last: a long watchlist must not push followed
+  //    series out of the AG_MAX slots.
+  for (i = 0; i < n && nSegue < AG_MAX; i++) {
+    const CatItem *ci = cat_item(i);
+    if (!ci || !ci->naLista || ehSerieCat(ci) || !ci->imdb[0]) continue;
+    if (strcmp(ci->tipo, "movie")) continue;
+    poe(ci->imdb, ci->titulo, ci->poster, 1);
+  }
+
+  nLista = 0;
+  for (i = 0; i < nSegue; i++)
+    if (visivel(&segue[i])) lista[nLista++] = segue[i];
 
   // Sorts by straight insertion: the list has dozens of items and it happens once
   // per screen opening.
@@ -942,7 +1030,11 @@ int agenda_montar(void) {
       hashMais(&h, &lista[i].estreia, sizeof lista[i].estreia);
       hashMais(&h, &lista[i].temporada, sizeof lista[i].temporada);
       hashMais(&h, &lista[i].episodio, sizeof lista[i].episodio);
+      hashMais(&h, &lista[i].lanc, sizeof lista[i].lanc);
     }
+    // The followed set too: the lookup loop in app.c re-runs on a revision,
+    // and a new watchlist movie (hidden until looked up) must start one.
+    for (i = 0; i < nSegue; i++) hashMais(&h, segue[i].imdb, strlen(segue[i].imdb));
     if (h != hashLista || !revLista) { hashLista = h; revLista++; } }
   return nLista;
 }
@@ -1013,23 +1105,41 @@ static void registrarEstreia(const char *imdb, long long inst, int t, int e) {
   pthread_mutex_unlock(&trava);
 }
 
+// How long a record stays fresh. 12 h for anything that can still move; an
+// ENDED show is only checked weekly (for a revival), and a movie that is out
+// everywhere every two weeks — a long watchlist would otherwise cost a lookup
+// per movie twice a day for nothing.
+static long long validade(const AgReg *r) {
+  if (r->filme) {
+    if (r->dataProx[0]) {
+      int d = agenda_dias(r->dataProx);
+      return (d != AG_SEM_DATA && d > 14) ? 3 * 24 * 3600 : AG_VALIDADE_S;
+    }
+    if (r->lanc == AG_LANC_EM_CARTAZ || r->situacao == AG_PRODUCAO) return AG_VALIDADE_S;
+    return 14 * 24 * 3600;
+  }
+  if (!r->dataProx[0] && (r->situacao == AG_ENCERRADA || r->situacao == AG_CANCELADA))
+    return 7 * 24 * 3600;
+  return AG_VALIDADE_S;
+}
+
 static int precisaBuscar(const char *imdb) {
   AgReg *r;
   int precisa;
   pthread_mutex_lock(&trava);
   r = acharTrancado(imdb);
-  precisa = !r || (long long)time(NULL) - r->visto > AG_VALIDADE_S;
+  precisa = !r || (long long)time(NULL) - r->visto > validade(r);
   // Records cached before the last episode's NUMBER was kept (ultT == 0): one
   // early refresh when that episode is recent, so the Home's "New episode" tag
   // doesn't wait out the 12 h validity.
-  if (r && !precisa && !r->ultT && r->dataUlt[0]) {
+  if (r && !precisa && !r->filme && !r->ultT && r->dataUlt[0]) {
     int d = agenda_dias(r->dataUlt);
     if (d != AG_SEM_DATA && d <= 0 && d >= -14) precisa = 1;
   }
   // Records cached before the airing TIME was kept: one early refresh for an
   // episode in the next 14 days, so the Home's Schedule row gets its times
   // without waiting out the 12 h. estreiaT -1 = Trakt was asked and had none.
-  if (r && !precisa && !r->estreiaT && r->dataProx[0] && r->temporada > 0 &&
+  if (r && !precisa && !r->filme && !r->estreiaT && r->dataProx[0] && r->temporada > 0 &&
       trakt_ativo()) {
     int d = agenda_dias(r->dataProx);
     if (d != AG_SEM_DATA && d >= 0 && d <= 14) precisa = 1;
@@ -1068,6 +1178,11 @@ typedef struct {
   int  estreiaT, estreiaE, estreiaPedida;
   int  prox, ult;
   const char *fonte;       // quem decidiu o proximo; NULL = ninguem
+  // Movies: first theatrical and first digital release day (ISO), and whether
+  // the source KNOWS about digital releases at all (TMDB release_dates, Trakt
+  // releases). Without it "in theaters, no streaming date" can't be said.
+  char cinema[16], digital[16];
+  int  sabeDigital;
 } AgBusca;
 
 static void copiaSeVazio(char *dst, size_t tam, const char *src) {
@@ -1492,6 +1607,260 @@ static void buscarSerie(const char *imdb, const char *titulo, const char *poster
   gravarBusca(imdb, titulo, &b);
 }
 
+
+// ---------------------------------------------------------------------------
+// MOVIES (Roro, 12/08/2026: "the schedule only shows me upcoming shows and not
+// movies"). A followed movie's "next episode" is its next RELEASE: in theaters,
+// then on streaming. Same three sources, same order, each filling what the
+// previous left empty.
+// ---------------------------------------------------------------------------
+
+// The country whose release dates count: the one the Discover tab uses
+// (vitrine-regiao.txt), else the US — streaming addons mostly follow US dates.
+static void regiaoFilmes(char out[3]) {
+  char *s = dados_ler("vitrine-regiao.txt");
+  out[0] = 'U'; out[1] = 'S'; out[2] = 0;
+  if (s && s[0] && s[1] && s[0] != '\n') {
+    out[0] = (char)(s[0] >= 'a' && s[0] <= 'z' ? s[0] - 32 : s[0]);
+    out[1] = (char)(s[1] >= 'a' && s[1] <= 'z' ? s[1] - 32 : s[1]);
+  }
+  free(s);
+}
+
+// Keeps the EARLIEST valid ISO day in dst.
+static void maisCedo(char *dst, size_t tam, const char *iso) {
+  if (!iso || !ehIso(iso)) return;
+  if (!dst[0] || strncmp(iso, dst, 10) < 0) snprintf(dst, tam, "%.10s", iso);
+}
+
+// /movie/<id>?append_to_response=release_dates. release_dates.results[] has
+// one object per country, each with release_dates[] of {release_date, type}:
+// 1 premiere, 2 limited theatrical, 3 theatrical, 4 digital, 5 physical, 6 TV.
+// The region's dates win, then the US's, then the earliest anywhere.
+static int tmdbFilmeLer(AgBusca *b, const char *corpo, const char *regiao) {
+  const char *fim = corpo + strlen(corpo);
+  char pp[200] = "", rel[40] = "";
+  char cR[16] = "", dR[16] = "", cU[16] = "", dU[16] = "", cA[16] = "", dA[16] = "";
+  const char *bl, *o;
+  js_texto_raiz_em(corpo, fim, "status", b->status, sizeof b->status);
+  js_texto_raiz_em(corpo, fim, "title", b->titulo, sizeof b->titulo);
+  js_texto_raiz_em(corpo, fim, "overview", b->sinopse, sizeof b->sinopse);
+  js_texto_raiz_em(corpo, fim, "poster_path", pp, sizeof pp);
+  if (pp[0] == '/') snprintf(b->poster, sizeof b->poster, "https://image.tmdb.org/t/p/w342%s", pp);
+  js_texto_raiz_em(corpo, fim, "release_date", rel, sizeof rel);
+  b->duracao = (int)js_num(corpo, fim, "runtime", 0.0);
+  { const char *g = js_array(corpo, fim, "genres");
+    if (g && *g == '{') js_texto_raiz_em(g, js_fim(g), "name", b->genero, sizeof b->genero); }
+  bl = strstr(corpo, "\"release_dates\"");
+  o = bl ? js_array(bl, fim, "results") : NULL;
+  if (o) b->sabeDigital = 1;
+  for (; o && o < fim; ) {
+    const char *of = js_fim(o), *d;
+    char pais[8] = "";
+    js_texto_raiz_em(o, of, "iso_3166_1", pais, sizeof pais);
+    for (d = js_array(o, of, "release_dates"); d && d < of; ) {
+      const char *df = js_fim(d);
+      char dia[40] = "";
+      int tipo = (int)js_num(d, df, "type", 0.0);
+      js_texto_raiz_em(d, df, "release_date", dia, sizeof dia);
+      if (tipo == 2 || tipo == 3) {
+        if (!strcmp(pais, regiao)) maisCedo(cR, sizeof cR, dia);
+        if (!strcmp(pais, "US"))   maisCedo(cU, sizeof cU, dia);
+        maisCedo(cA, sizeof cA, dia);
+      } else if (tipo == 4) {
+        if (!strcmp(pais, regiao)) maisCedo(dR, sizeof dR, dia);
+        if (!strcmp(pais, "US"))   maisCedo(dU, sizeof dU, dia);
+        maisCedo(dA, sizeof dA, dia);
+      }
+      d = js_prox(df);
+    }
+    o = js_prox(of);
+  }
+  snprintf(b->cinema, sizeof b->cinema, "%s", cR[0] ? cR : cU[0] ? cU : cA);
+  snprintf(b->digital, sizeof b->digital, "%s", dR[0] ? dR : dU[0] ? dU : dA);
+  if (!b->cinema[0] && ehIso(rel)) snprintf(b->cinema, sizeof b->cinema, "%.10s", rel);
+  if (!b->status[0] && !b->titulo[0]) return 0;
+  b->fonte = "tmdb";
+  return 1;
+}
+
+static int tmdbFilmeBuscar(AgBusca *b, const char *imdb, long idT, const char *chave,
+                           const char *regiao) {
+  char url[400];
+  char *corpo;
+  int ok;
+  if (idT <= 0) {
+    snprintf(url, sizeof url,
+             "https://api.themoviedb.org/3/find/%s?api_key=%s"
+             "&external_source=imdb_id", imdb, chave);
+    corpo = baixar(url, NULL, NULL);
+    if (corpo) {
+      const char *v = js_array(corpo, NULL, "movie_results");
+      if (v) idT = (long)js_num(v, js_fim(v), "id", 0.0);
+      free(corpo);
+    }
+    if (idT <= 0) return 0;
+  }
+  snprintf(url, sizeof url,
+           "https://api.themoviedb.org/3/movie/%ld?api_key=%s&language=%s"
+           "&append_to_response=release_dates", idT, chave, desc_tmdb_idioma());
+  corpo = baixar(url, NULL, NULL);
+  if (!corpo) return 0;
+  ok = tmdbFilmeLer(b, corpo, regiao);
+  free(corpo);
+  return ok;
+}
+
+// Trakt: /movies/<imdb>?extended=full ("released" = the US theatrical day,
+// status, runtime) and /movies/<imdb>/releases/<country> with release_type
+// theatrical/digital/physical.
+static void traktFilmeBuscar(AgBusca *b, const char *imdb, const char *regiao) {
+  const char *cab[3];
+  char chave[160], url[200], pais[3];
+  char *c;
+  int st = 0;
+  if (!trakt_ativo() || !trakt_cabecalhos_publicos(cab, chave, sizeof chave)) return;
+  if (!b->status[0] || !b->cinema[0]) {
+    snprintf(url, sizeof url, "https://api.trakt.tv/movies/%s?extended=full", imdb);
+    c = baixar(url, cab, &st);
+    if (c && *c == '{') {
+      const char *fim = c + strlen(c);
+      char rel[40] = "";
+      if (!b->fonte) b->fonte = "trakt";
+      if (!b->status[0]) js_texto_raiz_em(c, fim, "status", b->status, sizeof b->status);
+      if (!b->titulo[0]) js_texto_raiz_em(c, fim, "title", b->titulo, sizeof b->titulo);
+      if (!b->sinopse[0]) js_texto_raiz_em(c, fim, "overview", b->sinopse, sizeof b->sinopse);
+      if (b->duracao <= 0) b->duracao = (int)js_num(c, fim, "runtime", 0.0);
+      js_texto_raiz_em(c, fim, "released", rel, sizeof rel);
+      if (!b->cinema[0] && ehIso(rel)) snprintf(b->cinema, sizeof b->cinema, "%.10s", rel);
+    }
+    free(c);
+  }
+  if (b->sabeDigital) return;
+  pais[0] = (char)(regiao[0] + 32); pais[1] = (char)(regiao[1] + 32); pais[2] = 0;
+  { int volta;
+    for (volta = 0; volta < 2 && !b->sabeDigital; volta++) {
+      const char *v;
+      char cin[16] = "", dig[16] = "";
+      if (volta == 1) { if (!strcmp(pais, "us")) break; snprintf(pais, sizeof pais, "us"); }
+      snprintf(url, sizeof url, "https://api.trakt.tv/movies/%s/releases/%s", imdb, pais);
+      c = baixar(url, cab, &st);
+      if (!c) continue;
+      for (v = js_raiz_array(c); v; ) {
+        const char *vf = js_fim(v);
+        char tipo[24] = "", dia[40] = "";
+        js_texto_raiz_em(v, vf, "release_type", tipo, sizeof tipo);
+        js_texto_raiz_em(v, vf, "release_date", dia, sizeof dia);
+        if (!strcmp(tipo, "theatrical") || !strcmp(tipo, "limited")) maisCedo(cin, sizeof cin, dia);
+        else if (!strcmp(tipo, "digital")) maisCedo(dig, sizeof dig, dia);
+        v = js_prox(vf);
+      }
+      if (cin[0] || dig[0]) {
+        b->sabeDigital = 1;
+        if (cin[0]) snprintf(b->cinema, sizeof b->cinema, "%s", cin);
+        snprintf(b->digital, sizeof b->digital, "%s", dig);
+      }
+      free(c);
+    }
+  }
+}
+
+// Cinemeta /meta/movie: name, poster, "released" (theatrical) and, sometimes,
+// "dvdRelease". It doesn't know streaming dates well, so it never says
+// "in theaters now".
+static void cinemetaFilmeBuscar(AgBusca *b, const char *imdb) {
+  char url[160], rel[40] = "", dvd[40] = "";
+  char *corpo;
+  const char *m, *fim;
+  snprintf(url, sizeof url, "https://v3-cinemeta.strem.io/meta/movie/%s.json", imdb);
+  corpo = baixar(url, NULL, NULL);
+  if (!corpo) return;
+  m = strstr(corpo, "\"meta\"");
+  if (m && (m = strchr(m, '{'))) {
+    fim = js_fim(m);
+    if (!b->fonte) b->fonte = "cinemeta";
+    if (!b->titulo[0]) js_texto_raiz_em(m, fim, "name", b->titulo, sizeof b->titulo);
+    if (!b->poster[0]) js_texto_raiz_em(m, fim, "poster", b->poster, sizeof b->poster);
+    js_texto_raiz_em(m, fim, "released", rel, sizeof rel);
+    js_texto_raiz_em(m, fim, "dvdRelease", dvd, sizeof dvd);
+    if (!b->cinema[0] && ehIso(rel)) snprintf(b->cinema, sizeof b->cinema, "%.10s", rel);
+    if (!b->digital[0] && ehIso(dvd)) snprintf(b->digital, sizeof b->digital, "%.10s", dvd);
+  }
+  free(corpo);
+}
+
+// How long a theatrical run counts as "in theaters now" while no streaming
+// date is out.
+#define AG_EM_CARTAZ_DIAS 120
+
+// From the two release days to what the Schedule draws. The NEAREST release
+// still to come is next; the latest one that passed is dataUlt.
+static void decidirFilme(const AgBusca *b, const char *hoje, char *prox, int *lanc,
+                         char *ult) {
+  long h = diasDeIso(hoje);
+  long c = b->cinema[0] ? diasDeIso(b->cinema) : 0;
+  long d = b->digital[0] ? diasDeIso(b->digital) : 0;
+  prox[0] = 0; ult[0] = 0; *lanc = AG_LANC_NENHUM;
+  if (c && c >= h && (!d || d < h || c <= d)) { snprintf(prox, 12, "%s", b->cinema); *lanc = AG_LANC_CINEMA; }
+  else if (d && d >= h) { snprintf(prox, 12, "%s", b->digital); *lanc = AG_LANC_DIGITAL; }
+  if (c && c < h) snprintf(ult, 12, "%s", b->cinema);
+  if (d && d < h && (!ult[0] || strcmp(b->digital, ult) > 0)) snprintf(ult, 12, "%s", b->digital);
+  if (!prox[0] && c && c < h && h - c <= AG_EM_CARTAZ_DIAS && !d && b->sabeDigital)
+    *lanc = AG_LANC_EM_CARTAZ;
+}
+
+static void registrarFilme(const char *imdb, const char *titulo, const AgBusca *b,
+                           const char *hoje) {
+  char prox[12], ult[12];
+  int lanc;
+  AgReg *r;
+  if (!b->fonte && !b->titulo[0] && !b->cinema[0]) return;
+  decidirFilme(b, hoje, prox, &lanc, ult);
+  pthread_mutex_lock(&trava);
+  r = obterTrancado(imdb);
+  r->filme = 1;
+  if (titulo && titulo[0]) snprintf(r->titulo, sizeof r->titulo, "%s", titulo);
+  else if (b->titulo[0]) snprintf(r->titulo, sizeof r->titulo, "%s", b->titulo);
+  if (b->poster[0]) snprintf(r->poster, sizeof r->poster, "%s", b->poster);
+  r->situacao = (int)agenda_situacao_de(b->status);
+  snprintf(r->dataProx, sizeof r->dataProx, "%s", prox);
+  snprintf(r->dataUlt, sizeof r->dataUlt, "%s", ult);
+  r->lanc = lanc;
+  r->temporada = r->episodio = 0;
+  r->nomeEp[0] = 0;
+  if (b->sinopse[0]) snprintf(r->sinopse, sizeof r->sinopse, "%s", b->sinopse);
+  if (b->genero[0])  snprintf(r->genero, sizeof r->genero, "%s", b->genero);
+  if (b->duracao > 0) r->duracao = b->duracao;
+  r->visto = (long long)time(NULL);
+  cacheSujo = 1;
+  { // A reminder follows the release day, like a series' postponement.
+    int i;
+    for (i = 0; i < nLembretes; i++)
+      if (!strcmp(lembretes[i].imdb, imdb) && prox[0] && strcmp(lembretes[i].data, prox)) {
+        snprintf(lembretes[i].data, sizeof lembretes[i].data, "%s", prox);
+        lembretes[i].avisado = 0;
+      }
+  }
+  gravarCache();
+  pthread_mutex_unlock(&trava);
+}
+
+static void buscarFilme(const char *imdb, const char *titulo, long idT,
+                        const char *chave, const char *hoje, const char *regiao) {
+  AgBusca b;
+  char prox[12], ult[12];
+  int lanc;
+  memset(&b, 0, sizeof b);
+  if (chave && chave[0]) tmdbFilmeBuscar(&b, imdb, idT, chave, regiao);
+  traktFilmeBuscar(&b, imdb, regiao);
+  if (!b.cinema[0] || !b.titulo[0] || !b.poster[0]) cinemetaFilmeBuscar(&b, imdb);
+  decidirFilme(&b, hoje, prox, &lanc, ult);
+  printf("[agenda] %s (filme): fonte=%s cinema=%s digital=%s -> %s %d\n", imdb,
+         b.fonte ? b.fonte : "nenhuma", b.cinema[0] ? b.cinema : "-",
+         b.digital[0] ? b.digital : "-", prox[0] ? prox : "sem", lanc);
+  registrarFilme(imdb, titulo, &b, hoje);
+}
+
 // THE QUEUE IS COPIED ON THE MAIN THREAD, before the thread is born. Until now
 // the thread read `lista` directly, and agenda_montar (main thread, on every
 // alternating reminder) rewrites the same list — the copy at the start of the
@@ -1501,8 +1870,10 @@ static char filaImdb[AG_MAX][24];
 static char filaTit[AG_MAX][160];
 static char filaPoster[AG_MAX][512];
 static long filaTmdb[AG_MAX];
+static int  filaFilme[AG_MAX];
 static int  nFila;
 static char filaHoje[12];
+static char filaRegiao[3];
 static int  versaoFio;
 
 static void *fioAgenda(void *arg) {
@@ -1515,8 +1886,12 @@ static void *fioAgenda(void *arg) {
   // with no key at all falls back to Trakt and Cinemeta as before.
   const char *chave = desc_chave_tmdb_reserva();
   (void)arg;
-  for (i = 0; i < nFila; i++)
-    buscarSerie(filaImdb[i], filaTit[i], filaPoster[i], filaTmdb[i], chave, filaHoje);
+  for (i = 0; i < nFila; i++) {
+    if (filaFilme[i])
+      buscarFilme(filaImdb[i], filaTit[i], filaTmdb[i], chave, filaHoje, filaRegiao);
+    else
+      buscarSerie(filaImdb[i], filaTit[i], filaPoster[i], filaTmdb[i], chave, filaHoje);
+  }
   pthread_mutex_lock(&trava);
   fioVivo = 0;
   versaoFio++;
@@ -1560,17 +1935,19 @@ void agenda_atualizar_seguidas(void) {
   pthread_mutex_unlock(&trava);
   nFila = 0;
   snprintf(filaHoje, sizeof filaHoje, "%s", agenda_hoje());
-  for (i = 0; i < nLista && nFila < AG_MAX; i++) {
+  regiaoFilmes(filaRegiao);
+  for (i = 0; i < nSegue && nFila < AG_MAX; i++) {
     int idc;
     const CatItem *ci;
-    if (!precisaBuscar(lista[i].imdb) || tentadoRecente(lista[i].imdb)) continue;
-    marcarTentado(lista[i].imdb);
-    snprintf(filaImdb[nFila], sizeof filaImdb[nFila], "%s", lista[i].imdb);
-    snprintf(filaTit[nFila], sizeof filaTit[nFila], "%s", lista[i].titulo);
-    snprintf(filaPoster[nFila], sizeof filaPoster[nFila], "%s", lista[i].poster);
-    idc = cat_indice_por_imdb(lista[i].imdb);
+    if (!precisaBuscar(segue[i].imdb) || tentadoRecente(segue[i].imdb)) continue;
+    marcarTentado(segue[i].imdb);
+    snprintf(filaImdb[nFila], sizeof filaImdb[nFila], "%s", segue[i].imdb);
+    snprintf(filaTit[nFila], sizeof filaTit[nFila], "%s", segue[i].titulo);
+    snprintf(filaPoster[nFila], sizeof filaPoster[nFila], "%s", segue[i].poster);
+    idc = cat_indice_por_imdb(segue[i].imdb);
     ci = idc >= 0 ? cat_item(idc) : NULL;
     filaTmdb[nFila] = ci ? ci->tmdb : 0;
+    filaFilme[nFila] = segue[i].filme;
     nFila++;
   }
   // Nothing to fetch = no thread. It is also what keeps the captures (cache all
@@ -1596,8 +1973,8 @@ int agenda_versao(void) {
 
 int agenda_pendentes(void) {
   int i, q = 0;
-  for (i = 0; i < nLista; i++)
-    if (precisaBuscar(lista[i].imdb) && !tentadoRecente(lista[i].imdb)) q++;
+  for (i = 0; i < nSegue; i++)
+    if (precisaBuscar(segue[i].imdb) && !tentadoRecente(segue[i].imdb)) q++;
   return q;
 }
 

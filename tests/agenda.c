@@ -80,7 +80,7 @@ static void reiniciar(void) {
   perfilCarregado = -1;
   nCache = 0;
   nLembretes = 0;
-  nLista = 0;
+  nLista = 0; nSegue = 0;
   cacheSujo = 0;
   agenda_iniciar();
 }
@@ -508,10 +508,11 @@ int main(void) {
 
   // THE REAL THREAD, end to end: queue built on the main thread, search on the
   // thread, and agenda_atualizando() goes back to 0 at the end.
-  nLista = 0;
-  memset(&lista[0], 0, sizeof lista[0]);
-  snprintf(lista[0].imdb, sizeof lista[0].imdb, "tt5550001");
-  nLista = 1;
+  // The thread reads the FOLLOWED list (segue), not the visible one.
+  nSegue = 0;
+  memset(&segue[0], 0, sizeof segue[0]);
+  snprintf(segue[0].imdb, sizeof segue[0].imdb, "tt5550001");
+  nSegue = 1;
   nCinemeta = 0;
   agenda_atualizar_seguidas();
   { int k; for (k = 0; k < 500 && agenda_atualizando(); k++) usleep(10000); }
@@ -568,6 +569,70 @@ int main(void) {
       CONFERE(r && strstr(r->poster, "image.tmdb.org"), "cartaz do TMDB: [%s]", r ? r->poster : ""); }
   }
   agenda_rede_teste(NULL);
+
+  // =========================================================================
+  // MOVIES AND WHAT THE SCHEDULE HIDES (Roro, 12/08/2026)
+  // =========================================================================
+  { // TMDB /movie with release_dates: the region's theatrical and digital days.
+    const char *corpo =
+      "{\"title\":\"Filme X\",\"status\":\"Post Production\",\"runtime\":121,"
+      "\"poster_path\":\"/x.jpg\",\"release_date\":\"2026-12-01\","
+      "\"genres\":[{\"id\":1,\"name\":\"Drama\"}],"
+      "\"release_dates\":{\"results\":["
+      "{\"iso_3166_1\":\"FR\",\"release_dates\":[{\"release_date\":\"2026-11-20T00:00:00.000Z\",\"type\":3}]},"
+      "{\"iso_3166_1\":\"US\",\"release_dates\":[{\"release_date\":\"2026-12-19T00:00:00.000Z\",\"type\":3},"
+      "{\"release_date\":\"2027-02-03T00:00:00.000Z\",\"type\":4},"
+      "{\"release_date\":\"2026-12-02T00:00:00.000Z\",\"type\":1}]}]}}";
+    AgBusca b;
+    char prox[12], ult[12];
+    int lanc;
+    memset(&b, 0, sizeof b);
+    CONFERE(tmdbFilmeLer(&b, corpo, "US"), "corpo de filme lido");
+    CONFERE(!strcmp(b.cinema, "2026-12-19"), "cinema US, nao o premiere nem a Franca: [%s]", b.cinema);
+    CONFERE(!strcmp(b.digital, "2027-02-03"), "digital US: [%s]", b.digital);
+    CONFERE(!strcmp(b.titulo, "Filme X") && b.duracao == 121, "titulo e duracao");
+    decidirFilme(&b, "2026-12-09", prox, &lanc, ult);
+    CONFERE(!strcmp(prox, "2026-12-19") && lanc == AG_LANC_CINEMA, "antes do cinema: cinema [%s] %d", prox, lanc);
+    decidirFilme(&b, "2027-01-10", prox, &lanc, ult);
+    CONFERE(!strcmp(prox, "2027-02-03") && lanc == AG_LANC_DIGITAL, "entre os dois: streaming [%s] %d", prox, lanc);
+    CONFERE(!strcmp(ult, "2026-12-19"), "o cinema passou: [%s]", ult);
+    decidirFilme(&b, "2027-03-01", prox, &lanc, ult);
+    CONFERE(!prox[0] && lanc == AG_LANC_NENHUM, "depois dos dois: nada a mostrar");
+    b.digital[0] = 0;
+    decidirFilme(&b, "2027-01-10", prox, &lanc, ult);
+    CONFERE(!prox[0] && lanc == AG_LANC_EM_CARTAZ, "nos cinemas, sem data de streaming (%d)", lanc);
+    memset(&b, 0, sizeof b);
+    CONFERE(tmdbFilmeLer(&b, corpo, "FR") && !strcmp(b.cinema, "2026-11-20"), "regiao FR: [%s]", b.cinema);
+    CONFERE(!strcmp(b.digital, "2027-02-03"), "sem digital na FR: o dos EUA [%s]", b.digital); }
+
+  { // The Schedule's filter.
+    AgItem it;
+    agenda_definir_hoje("2026-12-09");
+    memset(&it, 0, sizeof it); it.conhecido = 1;
+    it.situacao = AG_ENCERRADA; snprintf(it.dataUlt, sizeof it.dataUlt, "2026-12-01");
+    CONFERE(!visivel(&it), "encerrada fica fora");
+    it.situacao = AG_CANCELADA;
+    CONFERE(!visivel(&it), "cancelada fica fora");
+    it.situacao = AG_ENCERRADA; snprintf(it.dataProx, sizeof it.dataProx, "2026-12-20");
+    CONFERE(visivel(&it), "encerrada com o final ainda por vir fica");
+    memset(&it, 0, sizeof it); it.conhecido = 1; it.situacao = AG_VOLTANDO;
+    snprintf(it.dataUlt, sizeof it.dataUlt, "2025-06-01");
+    CONFERE(visivel(&it), "voltando, ultimo ha 6 meses: fica");
+    snprintf(it.dataUlt, sizeof it.dataUlt, "2023-06-01");
+    CONFERE(!visivel(&it), "voltando, ultimo ha 3 anos: fora");
+    it.situacao = AG_PRODUCAO;
+    CONFERE(visivel(&it), "em producao fica");
+    it.situacao = AG_DESCONHECIDA; it.dataUlt[0] = 0;
+    CONFERE(!visivel(&it), "desconhecida sem nada: fora");
+    it.conhecido = 0;
+    CONFERE(visivel(&it), "ainda nao buscada: fica (buscando)");
+    memset(&it, 0, sizeof it); it.conhecido = 1; it.filme = 1;
+    CONFERE(!visivel(&it), "filme lancado: fora");
+    it.lanc = AG_LANC_EM_CARTAZ;
+    CONFERE(visivel(&it), "filme em cartaz: fica");
+    it.lanc = AG_LANC_DIGITAL; snprintf(it.dataProx, sizeof it.dataProx, "2027-01-05");
+    CONFERE(visivel(&it), "filme com streaming por vir: fica");
+    agenda_definir_hoje(NULL); }
 
   if (falhas) { printf("FALHOU: %d\n", falhas); return 1; }
   puts("PASS: agenda (datas, situacao, parse do TMDB, lembretes, perfis).");

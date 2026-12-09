@@ -839,6 +839,7 @@ static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
       case AG_PRODUCAO:  sit = i18n("Em produção"); break;
       default:           sit = i18n("Sem data"); break;
     }
+    if (it->filme && it->lanc == AG_LANC_EM_CARTAZ) sit = i18n("Nos cinemas");
     t = txt_linha(TXT_COND_CAPTION2, sit, 150, 152, 160, 255);
     if ((float)t.w > AG_TEXTO_DATA_W) {
       const char *div = strrchr(sit, ' ');
@@ -919,6 +920,19 @@ static void desenhaEstacao(const AgItem *it, float xEsq, float yCentro,
 // say — and then the line disappears.
 static void linhaEpisodio(const AgItem *it, char *dst, size_t tam) {
   dst[0] = 0;
+  // A MOVIE: which release the day is. Its theatrical day that passed is not
+  // "the last episode".
+  if (it->filme) {
+    if (it->dataProx[0] && it->lanc == AG_LANC_CINEMA)
+      snprintf(dst, tam, "%s", i18n("Filme · estreia nos cinemas"));
+    else if (it->dataProx[0] && it->lanc == AG_LANC_DIGITAL)
+      snprintf(dst, tam, "%s", i18n("Filme · chega ao streaming"));
+    else if (it->lanc == AG_LANC_EM_CARTAZ)
+      snprintf(dst, tam, "%s", i18n("Filme · nos cinemas, streaming sem data"));
+    else
+      snprintf(dst, tam, "%s", i18n("Filme"));
+    return;
+  }
   if (it->dataProx[0] && it->temporada > 0 && it->episodio > 0) {
     if (it->nomeEp[0])
       snprintf(dst, tam, i18n("T%dE%d · %s"), it->temporada, it->episodio, it->nomeEp);
@@ -1208,7 +1222,7 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
   selosW = imdbW > 0.0f ? imdbW + BADGE_GAP : 0.0f;
   apoioW = textW - selosW;
   if (apoioW < 180.0f) apoioW = 180.0f;
-  t  = txt_linha_corta(TXT_COND_HEADLINE, it->titulo[0] ? it->titulo : i18n("Série"),
+  t  = txt_linha_corta(TXT_COND_HEADLINE, it->titulo[0] ? it->titulo : i18n(it->filme ? "Filme" : "Série"),
                        c, c, c, 255, textW);
   l2 = ep[0] ? txt_linha_corta(TXT_COND_CAPTION, ep, c2, c2, c2, 255, textW)
              : (TxtLinha){ 0, 0, 0 };
@@ -1525,11 +1539,11 @@ void agendaui_desenhar(Uint32 agora) {
     // the truth once, in the place where the person will set the first reminder.
     if (n == 0)
       snprintf(sub, sizeof sub, "%s",
-               i18n("Salve uma série ou comece a assistir para ela aparecer aqui"));
+               i18n("Salve uma série ou filme, ou comece a assistir, para aparecer aqui"));
     else if (comData == 1)
-      snprintf(sub, sizeof sub, i18n("%d série com data confirmada · %d acompanhadas"), comData, n);
+      snprintf(sub, sizeof sub, i18n("%d título com data confirmada · %d na agenda"), comData, n);
     else
-      snprintf(sub, sizeof sub, i18n("%d séries com data confirmada · %d acompanhadas"), comData, n);
+      snprintf(sub, sizeof sub, i18n("%d títulos com data confirmada · %d na agenda"), comData, n);
     { TxtLinha l = txt_linha_corta(TXT_COND_BODY, sub, 156, 156, 160, 255, xDir - x);
       txt_desenhar(l, x, yc);
       yc += (float)l.h + 12.0f; } }
