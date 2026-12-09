@@ -37,6 +37,7 @@
 #include "protetor.h"
 #include "trailerimdb.h"
 #include "trailerapple.h"
+#include "trailerytb.h"
 #include "trailerfonte.h"
 #include "player.h"
 #include "agenda.h"
@@ -2603,10 +2604,23 @@ void detail_atualizar(float dt, Uint32 agora) {
         // Neither Apple nor IMDb: the TMDB YouTube trailer, in the TV's
         // YouTube app (video_abrir_youtube). Waits for the sheet's videos
         // while they're still loading, inside the same 5 s.
+        const CatItem *cy = cat_item(idx);
+        const char *ytRes = NULL;
+        int ytRespondeu = 0;
+        // The page's own TMDB videos when the TMDB setting is on; else (or
+        // when they list none) the app's own lookup (trailerytb.h).
+        int temDaFicha = extras_n_trailers() > 0 && extras_trailer_yt(0)[0];
+        if (!temDaFicha && cy && cy->imdb[0] && !extras_carregando()) {
+          trailerytb_pedir(cy->imdb, cy->imdbFonte[0] ? 0 : cy->tmdb, ehSerie());
+          ytRespondeu = trailerytb_estado(cy->imdb, &ytRes);
+        }
         if (extras_carregando() && agora - botaoTrailerPedido < 5000u) {
           /* keep waiting */
-        } else if (extras_n_trailers() > 0 && extras_trailer_yt(0)[0] &&
-                   video_abrir_youtube(extras_trailer_yt(0))) {
+        } else if (!temDaFicha && cy && cy->imdb[0] && !ytRespondeu &&
+                   agora - botaoTrailerPedido < 12000u) {
+          /* keep waiting for the YouTube lookup */
+        } else if ((temDaFicha && video_abrir_youtube(extras_trailer_yt(0))) ||
+                   (ytRes && ytRes[0] && video_abrir_youtube(ytRes))) {
           botaoTrailerPedido = 0;
           ytLancadoEm = agora ? agora : 1;
           trailer_fechar();
@@ -2614,11 +2628,13 @@ void detail_atualizar(float dt, Uint32 agora) {
 #endif
         { botaoTrailerPedido = 0;
           semTrailerAte = agora + 6000u;
-          semTrailerMotivo(trailerfonte_tizen() ? "n/a"
-                           : !desc_chave_tmdb()[0] ? "TMDB is off in Settings"
-                           : extras_carregando() ? "TMDB still loading"
-                           : extras_n_trailers() <= 0 ? "TMDB lists no trailer"
-                           : "can't reach the YouTube app"); }
+#ifndef __EMSCRIPTEN__
+          semTrailerMotivo(temDaFicha || (ytRes && ytRes[0]) ? "can't reach the YouTube app"
+                           : trailerytb_motivo()[0] ? trailerytb_motivo() : "no answer");
+#else
+          semTrailerMotivo("n/a");
+#endif
+        }
       }
     }
     if (!trailer_aberto() && !trailerTentado && trailerDesde && topo &&

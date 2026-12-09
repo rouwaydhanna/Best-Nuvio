@@ -643,7 +643,9 @@ void trailer_cache_limpar_uma_vez(void) {
   if (feito) return;
   feito = 1;
   if (!dados_caminho(pasta, sizeof pasta, "trailer")) return;
-  snprintf(marca, sizeof marca, "%s/.limpo-v2", pasta);
+  // v3 (1.6.5, Roro 09/12): "Apple: none (saved answer)" on an upcoming movie
+  // whose trailer came out after the answer was saved. Emptied once more.
+  snprintf(marca, sizeof marca, "%s/.limpo-v3", pasta);
   if (stat(marca, &st) == 0) return;
   { DIR *d = opendir(pasta);
     int n = 0;
@@ -660,7 +662,7 @@ void trailer_cache_limpar_uma_vez(void) {
     printf("[trailer] cache antigo limpo: %d arquivo(s)\n", n);
     fflush(stdout); }
   mkdir(pasta, 0755);
-  { FILE *f = fopen(marca, "w"); if (f) { fputs("2\n", f); fclose(f); } }
+  { FILE *f = fopen(marca, "w"); if (f) { fputs("3\n", f); fclose(f); } }
 }
 
 void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, int serie) {
