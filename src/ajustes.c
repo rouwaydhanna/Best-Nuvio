@@ -670,7 +670,7 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Brilho no foco",             V_LIGA, 2),
   ESC("Escurecer o que não está em foco", V_LIGA, 2),
   ESC("Fundo preto (OLED)",         V_LIGA, 2),
-  ESC("Perfil, avisos e relógio à direita", V_LIGA, 2),
+  ESC("Esconder o perfil da barra superior", V_LIGA, 2),
   ESC("Cartões de episódio limpos", V_LIGA, 2),
 };
 
@@ -2633,7 +2633,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_FONTE_TITULOS: return "Títulos e cartões na mesma fonte da interface, ou na fonte condensada do visual clássico.";
     case AJ_FOCO_BRILHO: return "Um brilho suave na cor de destaque em volta do cartão em foco.";
     case AJ_FOCO_ESCURECE: return "Os cartões fora do foco ficam um pouco mais escuros, para o foco se destacar de longe.";
-    case AJ_BARRA_DIREITA: return "O avatar do perfil fica à direita, junto do sino, dos Ajustes e do relógio. Desligado, volta para o canto esquerdo.";
+    case AJ_BARRA_DIREITA: return "Tira o avatar do perfil da barra superior. Para trocar de perfil, use Conta > Gerenciar perfis. Desligado, o avatar volta ao canto esquerdo.";
     case AJ_EP_FINOS: return "Episódios com a imagem limpa e o nome, a duração e a nota embaixo. A sinopse aparece no cartão em foco. Desligado, volta o cartão com o texto sobre a imagem.";
     case AJ_FUNDO_OLED: return "Preto de verdade atrás do conteúdo e nos Ajustes. Fica melhor em TVs OLED.";
     case AJ_TEMA: return "Na Dinâmica imersiva, o destaque, os botões e a luz ambiente acompanham a arte do título em cena. O logo fornece a cor de destaque quando tiver uma cor utilizável.";

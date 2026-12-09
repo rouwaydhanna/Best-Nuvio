@@ -62,27 +62,18 @@ static int focoAjustes(void) { return focoAvisos() + 1; }
 static int ehAba(int l) { return l >= FOCO_INICIO && l < focoAvisos(); }
 static int indiceReal(int i) { return !ajustes_menu_descobrir() && i >= 2 ? i + 1 : i; }
 
-// 1.6.1 RIGHT-HAND CLUSTER (Settings > Appearance, "Perfil, avisos e relógio à
-// direita"): the avatar leaves the empty left corner and joins bell, Settings
-// and clock on the right, so everything that is "you" lives in one place and
-// the tabs sit alone in the middle. Focus order follows what is on screen:
-// tabs, bell, avatar, Settings (Settings stays far right, Roro). Off = the old layout, avatar first.
-static int direita(void) { return ajustes_barra_direita(); }
-static float perfilX(void)  { return direita() ? 1682.0f : NAV_PERFIL_X; }
-static float avisosX(void)  { return direita() ? 1592.0f : NAV_AVISOS_X; }
-static float ajustesX(void) { return direita() ? 1772.0f : NAV_AJUSTES_X; }
-static float popX(void) { return direita() ? NV_TELA_W - 40.0f - NAV_POP_W : NAV_POP_X; }
-// Position of focus line `l` in left-to-right screen order, and back.
-static int posicaoDe(int l) {
-  if (!direita()) return l;
-  if (l == FOCO_PERFIL) return focoAvisos();
-  return l == focoAjustes() ? l : l - 1;
-}
-static int linhaEm(int pos) {
-  if (!direita()) return pos;
-  if (pos == focoAvisos()) return FOCO_PERFIL;
-  return pos == focoAjustes() ? pos : pos + 1;
-}
+// NO PROFILE IN THE BAR (Settings > Appearance, "Perfil na barra superior"
+// off; Roro 2026-12-09: "drop the profile icon, I will not use it"). The tabs
+// sit alone in the middle, bell + Settings + clock on the right, Settings at
+// the far right. Profiles are still switched in Settings > Account > Manage
+// profiles. On = the old layout with the avatar in the left corner.
+static int semPerfil(void) { return ajustes_barra_direita(); }
+static float perfilX(void)  { return NAV_PERFIL_X; }
+static float avisosX(void)  { return semPerfil() ? 1682.0f : NAV_AVISOS_X; }
+static float ajustesX(void) { return semPerfil() ? 1772.0f : NAV_AJUSTES_X; }
+static float popX(void) { return NAV_POP_X; }
+// The leftmost focus line: the avatar, or the first tab when it is hidden.
+static int focoMin(void) { return semPerfil() ? FOCO_INICIO : FOCO_PERFIL; }
 
 static int aberto;
 static int abertoPonteiro;
@@ -208,7 +199,7 @@ void menu_evento(const SDL_Event *e) {
     abertoPonteiro = 0;
   if (popupAberto) {
     if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
-        k == SDLK_DELETE || k == (direita() ? SDLK_RIGHT : SDLK_LEFT)) { popupAberto = 0; return; }
+        k == SDLK_DELETE || k == SDLK_LEFT) { popupAberto = 0; return; }
     if (k == SDLK_UP && popupLinha > 0) popupLinha--;
     if (k == SDLK_DOWN && popupLinha < popupLinhas() - 1) popupLinha++;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -232,9 +223,8 @@ void menu_evento(const SDL_Event *e) {
     } else escolher();
     return;
   }
-  { int pos = posicaoDe(linha);
-    if (k == SDLK_LEFT && pos > 0) linha = linhaEm(pos - 1);
-    if (k == SDLK_RIGHT && pos < focoAjustes()) linha = linhaEm(pos + 1); }
+  if (k == SDLK_LEFT && linha > focoMin()) linha--;
+  if (k == SDLK_RIGHT && linha < focoAjustes()) linha++;
 }
 
 void menu_atualizar(float dt, Uint32 agora) {
@@ -246,7 +236,7 @@ void menu_atualizar(float dt, Uint32 agora) {
       float x = (NV_TELA_W - w) * 0.5f;
       float mx = ponteiro_x(), my = ponteiro_y();
       int centro = mx >= x - 12 && mx <= x + w + 12;
-      int perfil = mx >= perfilX() - 54 && mx <= perfilX() + 54;
+      int perfil = !semPerfil() && mx >= perfilX() - 54 && mx <= perfilX() + 54;
       int ajustes = mx >= avisosX() - 54 && mx <= ajustesX() + 54;
       if (my < NAV_Y - 12 || my > NAV_Y + NAV_H + 12 ||
           (!centro && !perfil && !ajustes)) menu_fechar();
@@ -428,8 +418,9 @@ void menu_desenhar(Uint32 agora) {
                             popupAberto ? NULL : ponteiroFora,
                             popupAberto ? ponteiroFora : NULL, 0, 0);
     if (!popupAberto) {
-      ponteiro_alvo(perfilX() - 42, NAV_Y - 4, 84, NAV_H + 8,
-                    ponteiroLinha, NULL, FOCO_PERFIL, 0);
+      if (!semPerfil())
+        ponteiro_alvo(perfilX() - 42, NAV_Y - 4, 84, NAV_H + 8,
+                      ponteiroLinha, NULL, FOCO_PERFIL, 0);
       ponteiro_alvo(x, NAV_Y - 4, w, NAV_H + 8,
                     ponteiroCentro, ponteiroAbsorver, 0, 0);
       for (int i = 0; i < nDestinos(); i++)
@@ -453,10 +444,11 @@ void menu_desenhar(Uint32 agora) {
 
   // Perfil isolado a esquerda; o foco desenha um fundo leve e o menu fica
   // ancorado sob ele, como na interface de referencia.
-  if (aberto && linha == FOCO_PERFIL && !popupAberto)
+  if (semPerfil() && linha == FOCO_PERFIL) linha = FOCO_INICIO;
+  if (!semPerfil() && aberto && linha == FOCO_PERFIL && !popupAberto)
     gfx_anel((GfxRect){perfilX() - 34, cy - 34, 68, 68},
              .5f, 3.0f, ar, ag, ab, animFoco[FOCO_PERFIL]);
-  desenhaAvatar(perfis_item_ativo(), perfilX(), cy, direita() ? 56.0f : NAV_AVATAR);
+  if (!semPerfil()) desenhaAvatar(perfis_item_ativo(), perfilX(), cy, NAV_AVATAR);
   if (popupAberto)
     gfx_anel((GfxRect){perfilX() - 31, cy - 31, 62, 62},
              .5f, 2.0f, ar, ag, ab, 1);
