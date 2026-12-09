@@ -66,20 +66,22 @@ static int indiceReal(int i) { return !ajustes_menu_descobrir() && i >= 2 ? i + 
 // direita"): the avatar leaves the empty left corner and joins bell, Settings
 // and clock on the right, so everything that is "you" lives in one place and
 // the tabs sit alone in the middle. Focus order follows what is on screen:
-// tabs, bell, Settings, avatar. Off = the old layout, avatar first.
+// tabs, bell, avatar, Settings (Settings stays far right, Roro). Off = the old layout, avatar first.
 static int direita(void) { return ajustes_barra_direita(); }
-static float perfilX(void)  { return direita() ? 1772.0f : NAV_PERFIL_X; }
+static float perfilX(void)  { return direita() ? 1682.0f : NAV_PERFIL_X; }
 static float avisosX(void)  { return direita() ? 1592.0f : NAV_AVISOS_X; }
-static float ajustesX(void) { return direita() ? 1682.0f : NAV_AJUSTES_X; }
+static float ajustesX(void) { return direita() ? 1772.0f : NAV_AJUSTES_X; }
 static float popX(void) { return direita() ? NV_TELA_W - 40.0f - NAV_POP_W : NAV_POP_X; }
 // Position of focus line `l` in left-to-right screen order, and back.
 static int posicaoDe(int l) {
   if (!direita()) return l;
-  return l == FOCO_PERFIL ? focoAjustes() : l - 1;
+  if (l == FOCO_PERFIL) return focoAvisos();
+  return l == focoAjustes() ? l : l - 1;
 }
 static int linhaEm(int pos) {
   if (!direita()) return pos;
-  return pos == focoAjustes() ? FOCO_PERFIL : pos + 1;
+  if (pos == focoAvisos()) return FOCO_PERFIL;
+  return pos == focoAjustes() ? pos : pos + 1;
 }
 
 static int aberto;
