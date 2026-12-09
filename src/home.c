@@ -2,6 +2,7 @@
 // hero no topo, navegacao superior e fileiras horizontais de posters. A
 // infraestrutura nativa cuida de cache assíncrono, foco e transições.
 #include "home.h"
+int cat_historico_estado_id(const char *imdb, const char *tipo);
 #include "corviva.h"
 // NV_LEVE (tools/tizen.sh --leve): build de diagnostico sem a animacao do
 // cartaz em foco, um dos suspeitos do travamento de #72.
@@ -4821,7 +4822,15 @@ void home_desenhar(Uint32 agora) {
           // liam como um traco "—", nao como um check. Nao e o visto.png: esse
           // e um OLHO, o do botao "marcar como visto" do detalhe, e no disco
           // de 34 px virava um olho sobre o poster.
-          if (cItem && cItem->progresso >= 90 && tipo != FILEIRA_CONTINUE) {
+          // OR WATCHED ON TRAKT / THE ACCOUNT / MARKED HERE (cat_historico):
+          // a movie watched years ago has no progress on this TV, and Roro's
+          // The Dark Knight and Shawshank had no check though Trakt lists
+          // them (2026-12-08). A series counts once every aired episode is
+          // watched (traktvistos.c). An explicit "unwatched" (0) hides the
+          // check only when there is no finished progress either.
+          if (cItem && tipo != FILEIRA_CONTINUE &&
+              (cItem->progresso >= 90 ||
+               cat_historico_estado_id(cItem->imdb, cItem->tipo) == 1)) {
             float d = 34.0f;
             float mx = px + w - d - 14.0f, my = py + 14.0f;
             GfxRect disco = { mx, my, d, d };

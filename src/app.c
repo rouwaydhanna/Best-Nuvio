@@ -3,6 +3,7 @@
 #include "fila.h"
 #include "restricao.h"
 #include "watch_service.h"
+#include "traktvistos.h"
 // Roteador de telas.
 //
 // Antes disto o main.c decidia entre home e detalhe com um if. Com menu, busca,
@@ -2560,6 +2561,7 @@ void app_atualizar(float dt, Uint32 agora) {
   }
 
   cw_service_pump(!player_aberto() && !detail_aberto());
+  traktvistos_pump();
   player_atualizar(dt, agora);
   detail_atualizar(dt, agora);
   menu_atualizar(dt, agora);

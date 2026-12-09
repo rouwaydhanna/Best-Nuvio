@@ -168,8 +168,21 @@ typedef struct {
   int visto;
 } CatHistorico;
 
-static CatHistorico historico[CAT_MAX];
+// 2026-12-09: its own cap, no longer CAT_MAX. The table now holds the WHOLE
+// Trakt watched history (traktvistos.c: every watched movie and every finished
+// show), which has nothing to do with how many items the catalog shows.
+#define CAT_HIST_MAX 12000
+#define CAT_HIST_SLOTS 32768   /* hash index, power of two, > 2x the cap */
+static CatHistorico historico[CAT_HIST_MAX];
 static int nHistorico;
+// Index by (id, tipo): the Home asks this for every poster on every frame (the
+// watched check), and a linear sweep over thousands of titles per card was
+// too much for the TV's ARM. 0 = empty slot, else position + 1. Entries are
+// only ever appended, so no deletion. Writers (the Trakt worker and the UI
+// thread) take the lock; readers don't, because a slot is published only
+// after its entry is complete.
+static int historicoIx[CAT_HIST_SLOTS];
+static pthread_mutex_t historicoTrava = PTHREAD_MUTEX_INITIALIZER;
 
 static void id_base(const char *origem, char *destino, size_t tam) {
   if (!destino || tam == 0) return;
@@ -181,18 +194,35 @@ static const char *tipo_base(const char *tipo) {
   return "movie";
 }
 
+static unsigned historico_hash(const char *id, const char *tipo) {
+  unsigned h = 2166136261u;
+  for (; *id; id++) { h ^= (unsigned char)*id; h *= 16777619u; }
+  h ^= (unsigned char)tipo[0];
+  h *= 16777619u;
+  return h & (CAT_HIST_SLOTS - 1);
+}
+
 static int historico_pos(const char *imdb, const char *tipo, int criar) {
   char id[32];
-  int i;
+  const char *tb = tipo_base(tipo);
+  unsigned h;
+  int k, pos = -1;
   id_base(imdb, id, sizeof id);
   if (!id[0]) return -1;
-  for (i = 0; i < nHistorico; i++)
-    if (!strcmp(historico[i].imdb, id) &&
-        !strcmp(historico[i].tipo, tipo_base(tipo))) return i;
-  if (!criar || nHistorico >= CAT_MAX) return -1;
-  snprintf(historico[nHistorico].imdb, sizeof historico[nHistorico].imdb, "%s", id);
-  snprintf(historico[nHistorico].tipo, sizeof historico[nHistorico].tipo, "%s", tipo_base(tipo));
-  return nHistorico++;
+  if (criar) pthread_mutex_lock(&historicoTrava);
+  for (h = historico_hash(id, tb); (k = __atomic_load_n(&historicoIx[h], __ATOMIC_ACQUIRE)) != 0;
+       h = (h + 1) & (CAT_HIST_SLOTS - 1))
+    if (!strcmp(historico[k - 1].imdb, id) && !strcmp(historico[k - 1].tipo, tb)) { pos = k - 1; break; }
+  if (pos < 0 && criar && nHistorico < CAT_HIST_MAX) {
+    pos = nHistorico;
+    snprintf(historico[pos].imdb, sizeof historico[pos].imdb, "%s", id);
+    snprintf(historico[pos].tipo, sizeof historico[pos].tipo, "%s", tb);
+    historico[pos].conhecido = 0;
+    nHistorico++;
+    __atomic_store_n(&historicoIx[h], pos + 1, __ATOMIC_RELEASE);
+  }
+  if (criar) pthread_mutex_unlock(&historicoTrava);
+  return pos;
 }
 
 // Leitura interna da modal: -1 = historico ainda nao consultado, 0 = nao
@@ -220,8 +250,8 @@ int cat_historico_estado_id(const char *imdb, const char *tipo) {
 void cat_historico_definir_id(const char *imdb, const char *tipo, int visto) {
   int p = historico_pos(imdb, tipo, 1);
   if (p < 0) return;
-  historico[p].conhecido = 1;
   historico[p].visto = visto ? 1 : 0;
+  historico[p].conhecido = 1;
 }
 
 // Compatibilidade para chamadores antigos que so conhecem o IMDb. A serie e
