@@ -3095,6 +3095,28 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
                        r.y + (r.h - l.h) * 0.5f, a); }
 }
 
+// 1.6: THE CIRCULARS SAY WHAT THEY DO. With the focus on one of them, its name
+// and state take the place of the resume line right above the row (the only
+// spot with room, see desenhaLembrete), crossfaded on the same spring as the
+// button so the line never flips. The reminder keeps its own longer caption.
+static const char *rotuloCircular(int acao) {
+  const CatItem *ci = cat_item(idx);
+  switch (acao) {
+    case ACAO_LISTA:      return (ci && ci->naLista) ? "Na Minha lista · OK para remover"
+                                                     : "Adicionar à Minha lista";
+    case ACAO_ASSISTIDO:  return cat_item_visto(ci) ? "Assistido · OK para desmarcar"
+                                                    : "Marcar como assistido";
+    case ACAO_FONTES:     return "Escolher a fonte";
+    case ACAO_RECOMENDAR: return "Recomendar";
+    case ACAO_ARTE:       return "Trocar a arte";
+    case ACAO_TRAILER:    return "Ver trailer";
+    case ACAO_SORTEIO:    return "Episódio aleatório";
+    case ACAO_SOM:        return trailer_som() ? "Desligar o som do trailer"
+                                               : "Ligar o som do trailer";
+    default:              return NULL;
+  }
+}
+
 static void desenhaBotaoF(GfxRect r, const char *rot, int icone, float f, float a) {
   btnEscalaF = f;
   if (f < 0.999f) desenhaBotao(r, rot, icone, 0, a);
@@ -3602,6 +3624,14 @@ static void heroWeb(float a, float desloc) {
       bx += NV_DETW2_CIRC + NV_DETW2_BTN_GAP;
     } }
 
+  // How much of the 1.6 circular caption is showing (see rotuloCircular).
+  float aLeg = 0.0f;
+  if (ajustes_estilo16() && nivel == 0) {
+    int n = nBotoes();
+    for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++)
+      if (rotuloCircular(acaoEm(nb)) && focoBtnA[nb] > aLeg) aLeg = focoBtnA[nb];
+  }
+
   // --- AGENDA line ----------------------------------------------------------
   // Highlight color and not white: it is the only line in the hero that talks
   // about a FUTURE date, and at 3 m it needs to set itself apart from the resume
@@ -3639,11 +3669,25 @@ static void heroWeb(float a, float desloc) {
                                    (int)(ag * 255.0f + 0.5f),
                                    (int)(ab * 255.0f + 0.5f), 255,
                                    NV_DETW2_TEXTO_W);
-      txt_desenhar_alpha(l, NV_DETW2_X, yAgenda + (NV_DETW_RETOM_H - l.h) * 0.5f, a); }
+      txt_desenhar_alpha(l, NV_DETW2_X, yAgenda + (NV_DETW_RETOM_H - l.h) * 0.5f,
+                         temRetom > 0.0f ? a : a * (1.0f - aLeg)); }
+  }
+
+  // --- 1.6 caption of the focused circular ---------------------------------
+  if (aLeg > 0.0f) {
+    int n = nBotoes();
+    for (int nb = 1; nb < n && nb < DET_NBTN_ANIM; nb++) {
+      const char *lg = rotuloCircular(acaoEm(nb));
+      if (!lg || focoBtnA[nb] <= 0.01f) continue;
+      float y = temRetom > 0.0f ? yRetom : yAcoes - NV_DETW_GAP_RETOM - NV_DETW_RETOM_H;
+      TxtLinha l = txt_linha(TXT_COND_CAPTION, i18n(lg), 255, 255, 255, 255);
+      txt_desenhar_alpha(l, NV_DETW2_X, y + (NV_DETW_RETOM_H - l.h) * 0.5f,
+                         a * 0.92f * focoBtnA[nb]);
+    }
   }
 
   // --- linha de retomada ----------------------------------------------------
-  if (temRetom > 0.0f) {
+  if (temRetom > 0.0f && aLeg < 0.999f) {
     char ln[160];
     if (vistoFilme)
       snprintf(ln, sizeof ln, "%s", i18n("Assistido"));
@@ -3654,7 +3698,7 @@ static void heroWeb(float a, float desloc) {
       snprintf(ln, sizeof ln, i18n("Retomada disponível   %d%%"), ci->progresso);
     TxtLinha l = txt_linha(TXT_COND_CAPTION, ln, 255, 255, 255, 255);
     txt_desenhar_alpha(l, NV_DETW2_X, yRetom + (NV_DETW_RETOM_H - l.h) * 0.5f,
-                       a * 0.82f);
+                       a * 0.82f * (1.0f - aLeg));
   }
 
   // --- "Roteirista: ..." / "Diretor: ..." ------------------------------------
