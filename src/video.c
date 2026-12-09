@@ -2184,6 +2184,8 @@ void video_volume(int pct) {
   volumeEnviar();
 }
 
+// NOT USED BY THE TRAILER SINCE 1.5.96 (Roro: not the whole TV); kept so a
+// TV muted by 1.5.95 is unmuted on launch (tvMudoRestaurar).
 // THE TRAILER'S SEAMLESS MUTE = THE TV'S OWN MUTE (luna://com.webos.audio
 // setMuted, LG's documented app API for muting). LG runs one media per app,
 // so the sound cannot come from a second stream, and on Roro's C4 the

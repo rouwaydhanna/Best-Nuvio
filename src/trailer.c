@@ -265,22 +265,15 @@ int trailer_suportado(void) {
 #endif
 }
 // The open source carries audio: a "-play" twin, or a source without a
-// silent twin (IMDb MP4). Muting it is the TV's mute (video_mudo_tv).
+// silent twin (IMDb MP4). Muting it is the stream's own volume (uMS
+// setVolume, the call the webOS web engine makes for video.muted), so only
+// this app goes quiet. 1.5.95 used the TV's master mute instead; Roro (08/12)
+// did not want the whole TV muted, so the trailer never touches it now.
 static int fonteComAudio(void) { return fonteAtual[0] && !strstr(fonteAtual, "-mudo.m3u8"); }
-static void tvMudoAfirmar(void) {
-  if (aberto && !reabreEm) video_mudo_tv(!comSom && fonteComAudio());
-}
+static void tvMudoAfirmar(void) { video_mudo_tv(0); }
 static void nativoAplicar(void) {
   if (!aberto) return;
   tvMudoAfirmar();
-  // The TV refused its mute: a muted trailer goes back to the silent twin.
-  if (!comSom && fonteComAudio() && !reabreEm && video_mudo_tv_falhou()) {
-    char outra[1024];
-    if (gemea(fonteAtual, 0, outra, sizeof outra)) {
-      printf("[trailer] som: a TV recusou o mudo, volta a copia sem audio\n"); fflush(stdout);
-      recarregarGemea(0);
-    }
-  }
   // The uMS setVolume works on this TV (proven the other way around: without it
   // the trailer played with sound).
   if (volumePendente && video_ativo()) { video_volume(comSom ? 100 : 0); volumePendente = 0; }
@@ -344,9 +337,13 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
   // YouTube embed (mute=0) and go back to promising sound where Apple has none.
   if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;
 #ifndef __EMSCRIPTEN__
-  // The twin playlist that matches the sound asked for.
+  // ONE STREAM, ALWAYS WITH ITS AUDIO (Roro, 08/12: "everything seamless"):
+  // the "-play" playlist even when muted. Muted is the stream's own volume
+  // (uMS setVolume 0 + audioOutput:false, nativoAplicar), so sound on/off and
+  // poster <-> full screen never reload. The "-mudo" copy is still written by
+  // trailerapple.c but no longer chosen.
   { static char efetiva[1024];
-    if (gemea(fonte, som, efetiva, sizeof efetiva)) fonte = efetiva; }
+    if (gemea(fonte, 1, efetiva, sizeof efetiva)) fonte = efetiva; }
   // THE SAME TRAILER IN ANOTHER PLACE OR WITH THE OTHER SOUND (the poster
   // growing to full screen with sound and back, the title page's background
   // trailer growing on the button): not a new trailer, and not a window move
@@ -360,7 +357,14 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
                 (gemea(fonteAtual, som, irma, sizeof irma) && !strcmp(irma, fonte));
     int moveu = SDL_fabsf(r.x - rect.x) > 1.0f || SDL_fabsf(r.y - rect.y) > 1.0f ||
                 SDL_fabsf(r.w - rect.w) > 1.0f || SDL_fabsf(r.h - rect.h) > 1.0f;
-    if (mesma && (moveu || som != comSom)) {
+    // Same stream: no reload; the window moves once and the volume follows
+    // (the normal path below). Only a different playlist of the same trailer
+    // (an old "-mudo" one) still goes through the unload/reload.
+    if (mesma && !strcmp(fonteAtual, fonte) && som != comSom) {
+      printf("[trailer] som %s (mesmo stream, sem recarregar)\n", som ? "ligado" : "desligado");
+      fflush(stdout);
+    }
+    if (mesma && strcmp(fonteAtual, fonte) && (moveu || som != comSom)) {
       rect = r; cheia = modoCheia;
       if (som != comSom) {
         comSom = som; volumePendente = 1;
@@ -448,9 +452,10 @@ void trailer_definir_som(int som) {
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
   // SEAMLESS (Roro, 08/12: "it should continue rolling"): the stream already
-  // has its audio, so sound off/on is the TV's mute; the video never stops.
-  // Only the silent twin needs the swap to get audio, once.
-  if (!(fonteComAudio() && !video_mudo_tv_falhou())) recarregarGemea(som);
+  // has its audio, so sound off/on is the stream's volume; the video never
+  // stops. Only the silent twin needs the swap to get audio, once.
+  if (!fonteComAudio()) recarregarGemea(som);
+  else { printf("[trailer] som: volume do stream %d, sem recarregar\n", som ? 100 : 0); fflush(stdout); }
   volumePendente = 1;
   nativoAplicar();
 #endif
