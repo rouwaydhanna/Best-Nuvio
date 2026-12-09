@@ -41,7 +41,7 @@ int  home_pode_opcoes_titulo(void);
 // Poster trailer grown to full screen (CH+ on a playing poster): the overlay
 // is drawn last, over the top bar (app.c), and the Home's keys go to it.
 int  home_trailer_cheia(void);
-void home_desenhar_recado(Uint32 agora);       // RED: poster trailers on/off pill
+void home_desenhar_recado(Uint32 agora);       // YELLOW: poster trailers on/off pill
 void home_desenhar_sobre(Uint32 agora);        // foco em titulo que aceita OK longo
 int  home_n_artes(void);                   // collection of backdrops, used by the detail
 // Is there an assembled row? Lets the app know that the catalog ARRIVED after

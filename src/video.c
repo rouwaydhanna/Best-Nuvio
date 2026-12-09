@@ -2348,9 +2348,20 @@ void video_janela(int x, int y, int w, int h) {
   printf("[video] janela %d,%d %dx%d cheia=%d\n", x, y, w, h, cheia);
   fflush(stdout);
   if (expWin[0]) {
-    // src NULL = o quadro inteiro. Quem recorta a fonte e o video_janela_fonte.
-    SDL_Rect dst; dst.x = x; dst.y = y; dst.w = w; dst.h = h;
-    printf("[video] janela exportada -> %d\n", sdlExpJanela(expWin, NULL, &dst));
+    // THE CRASH OF THE POSTER TRAILERS (Roro's 1.6.4 log, 09/12/2026). The
+    // SDK header says src NULL = the whole frame, but this TV's SDL passes the
+    // NULL straight to the compositor: "error marshalling arguments for
+    // set_exported_window (signature oo): null value passed for arg 0" /
+    // "Error marshalling request: Invalid argument". libwayland then marks the
+    // display connection dead, the next frame fails and the app quits to the
+    // LG home with no signal, so no crash report. It only bit when the uMS
+    // answered the load before this call (a fast load, CH+, a quick reopen):
+    // otherwise `midia` was still empty and the call returned above. The
+    // whole frame is now said explicitly; video_janela_fonte crops later.
+    SDL_Rect src, dst;
+    src.x = 0; src.y = 0; src.w = vidW > 0 ? vidW : 1920; src.h = vidH > 0 ? vidH : 1080;
+    dst.x = x; dst.y = y; dst.w = w; dst.h = h;
+    printf("[video] janela exportada (fonte %dx%d) -> %d\n", src.w, src.h, sdlExpJanela(expWin, &src, &dst));
     fflush(stdout);
     return;
   }

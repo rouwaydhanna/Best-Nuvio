@@ -1661,7 +1661,7 @@ static int homeSegurando(Uint32 agora) {
   return 1;
 }
 
-static Uint32 recadoCartazEm;   // RED toggle pill (home_desenhar_recado)
+static Uint32 recadoCartazEm;   // YELLOW toggle pill (home_desenhar_recado)
 static void cartazDesligar(void);
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
@@ -1673,10 +1673,12 @@ void home_evento(const SDL_Event *e) {
   // else on the Home, so taking them here costs nothing.
   if (cartazCheiaEvento(e)) return;
   if (trailer_aberto() && !trailer_cheia() && trailer_tecla_som(e)) return;
-  // RED (or T on a keyboard): poster trailers on/off right here (Roro, 09/12).
-  // Only when posters expand at all; the setting itself stays in Settings.
+  // YELLOW (or T on a keyboard): poster trailers on/off right here (Roro,
+  // 09/12). Not RED: RED opens the log panel app-wide (registro.c), which is
+  // what Roro's 1.6.4 log shows the key doing. Only when posters expand at
+  // all; the setting itself stays in Settings.
   if (e->type == SDL_KEYDOWN && !e->key.repeat && ajustes_expandir_poster() &&
-      (e->key.keysym.scancode == NV_SCANCODE_RED || e->key.keysym.sym == SDLK_t)) {
+      (e->key.keysym.scancode == NV_SCANCODE_YELLOW || e->key.keysym.sym == SDLK_t)) {
     int liga = !ajustes_trailer_cartaz();
     ajustes_definir_trailer_cartaz(liga);
     if (!liga) cartazDesligar();
@@ -3927,7 +3929,7 @@ static void cartazFechar(int porque, Uint32 agora) {
   }
   cartazAbriu = 0; cartazPreparandoAte = 0;
 }
-static void cartazDesligar(void) { if (cartazItem >= 0) cartazFechar(5, SDL_GetTicks()); }   /* 5: RED turned them off */
+static void cartazDesligar(void) { if (cartazItem >= 0) cartazFechar(5, SDL_GetTicks()); }   /* 5: YELLOW turned them off */
 
 // POSTER TRAILER -> FULL SCREEN, without the title page (Roro, 07/12): CH+
 // on a poster that plays its trailer. The video plane cannot be animated (a
