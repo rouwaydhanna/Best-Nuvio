@@ -63,6 +63,8 @@
 //      row to the top pushes the header off screen on the first descent.
 #include "imdbep.h"
 #include "biblioteca.h"
+#include "arteausente.h"
+#include "ajustes.h"
 #include "contalib.h"
 #include "salvos.h"
 #include "artemetahub.h"
@@ -1286,6 +1288,8 @@ static void desenhaCartaz(const CatItem *ci, GfxRect base, float f, float a,
     if (arte && !tex_falhou(arte))
       gfx_esqueleto(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                     NV_COR_ESQUELETO_B, a);
+    else if (ajustes_estilo16())
+      arte_ausente_desenhar(card, raio, ci ? ci->titulo : NULL, 0, a);
     else
       gfx_cor(card, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
               NV_COR_ESQUELETO_B, a);
