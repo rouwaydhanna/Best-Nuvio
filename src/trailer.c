@@ -402,7 +402,11 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
     volumePendente = 1; recortePendente = 1; pausado = 0; reaplicarAte = 0;
     tocandoDesde = 0; quadroInteiroEnviado = 0; volumeReafirmado = 0; trocandoDesde = 0;
   } else if (comSom != som) volumePendente = 1;
-  video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
+  // A PLAYING trailer that moves (CH+ to full screen, Back to the poster)
+  // gets ONE window call: the cropped one nativoAplicar sends next frame.
+  // A plain window first and the crop right after was two plane changes in
+  // one frame on the live pipeline.
+  if (nova || !video_tocando()) video_janela((int)r.x, (int)r.y, (int)r.w, (int)r.h);
   if (!nova) recortePendente = 1;
 #endif
   if (nova) {

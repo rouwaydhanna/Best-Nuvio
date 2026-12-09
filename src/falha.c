@@ -322,7 +322,10 @@ void falha_iniciar(int morreu) {
     char *term = dados_ler(FALHA_TERM_ARQ);
     FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
     int video = 0, naTela = !term || strstr(term, "app on screen") != NULL;
-    static char cauda[8192];
+    // 64 KB: frame telemetry (~500 bytes every 3 s) kept writing while the
+    // app sat in the background, and an 8 KB tail had already lost the
+    // trailer lines by the time the system closed it.
+    static char cauda[65536];
     cauda[0] = 0;
     if (f) {
       long tam; size_t n;
@@ -333,7 +336,10 @@ void falha_iniciar(int morreu) {
       video = strstr(cauda, "[trailer]") || strstr(cauda, "[video]");
     }
     if (term) printf("[falha] SIGTERM da sessao anterior: %s\n", term);
-    if (!video || !naTela) {
+    // On screen or not: Roro's exits left no card in 1.5.102 either, which
+    // fits the system first hiding the app and closing it in the background.
+    (void)naTela;
+    if (!video) {
       printf("[falha] sessao anterior sem despedida (%s, %s): sem cartao\n",
              term ? "SIGTERM" : "sem sinal", naTela ? "na tela" : "em segundo plano");
       if (term) { free(term); dados_apagar(FALHA_TERM_ARQ); }
@@ -341,7 +347,8 @@ void falha_iniciar(int morreu) {
     }
     if (term) {
       char *p = term, *nl;
-      linha("The system closed the app (SIGTERM), it did not crash:");
+      linha(naTela ? "The system closed the app (SIGTERM) while it was on screen:"
+                   : "The system closed the app (SIGTERM) after it went to the background:");
       while (*p) {
         char l[600], out[200];
         nl = strchr(p, '\n');
@@ -380,7 +387,7 @@ void falha_iniciar(int morreu) {
   // The last lines the previous session wrote.
   { FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
     if (f) {
-      static char buf[32768];
+      static char buf[65536];
       long tam, de; size_t n; char *p, *ini[18]; int k = 0, i;
       fseek(f, 0, SEEK_END); tam = ftell(f);
       de = tam > (long)sizeof buf - 1 ? tam - (long)sizeof buf + 1 : 0;
@@ -391,8 +398,17 @@ void falha_iniciar(int morreu) {
         char *q = p - 1;
         if (*q == '\n') { *q = 0; p = q; continue; }
         while (q > buf && q[-1] != '\n') q--;
-        // Frame telemetry every 3 s would crowd out the lines that matter.
-        if (strncmp(q, "FPS=", 4) && strncmp(q, "[quadro]", 8) && strncmp(q, "[falha]", 7)) ini[k++] = q;
+        // Frame telemetry every 3 s would crowd out the lines that matter:
+        // the last 4 lines, then only the trailer/video/window/key lines.
+        { static const char *const TAGS[] = { "[trailer]", "[video] plano", "[video] load", "[video] acb",
+            "[video] volume", "[janela]", "[main]", "[mem]", "[tecla]", "[video] tv", "[fakeacb]" };
+          int vale = 0, t;
+          if (strncmp(q, "FPS=", 4) && strncmp(q, "[quadro]", 8) && strncmp(q, "[falha]", 7)) {
+            if (k < 4) vale = 1;
+            for (t = 0; !vale && t < (int)(sizeof TAGS / sizeof *TAGS); t++)
+              if (!strncmp(q, TAGS[t], strlen(TAGS[t]))) vale = 1;
+          }
+          if (vale) ini[k++] = q; }
         p = q;
       }
       linha("");

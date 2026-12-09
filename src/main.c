@@ -894,6 +894,10 @@ int main(int argc, char **argv) {
           default: break;
         }
         if (ev) avisos_sinal(ev, (float)rssMB());
+        // In the log too: "the app went to the LG home screen" may be the
+        // system HIDING the app (then closing it in the background), and the
+        // order of these lines against the trailer's says which.
+        if (ev) { printf("[janela] %s (rss=%.0fMB)\n", ev, rssMB()); fflush(stdout); }
         if (e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) falha_visivel(0);
         if (e.window.event == SDL_WINDOWEVENT_SHOWN || e.window.event == SDL_WINDOWEVENT_RESTORED ||
             e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) falha_visivel(1);
