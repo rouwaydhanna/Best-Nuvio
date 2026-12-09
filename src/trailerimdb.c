@@ -216,6 +216,142 @@ static void contarVideos(const char *json, int *nos, int *mp4, int *outros) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// iTunes preview, the in-app source after IMDb (Roro, 09/12: "it's nicer if
+// trailers play inside the app"). IMDb answers 403 to the TV on every door, so
+// titles Apple TV doesn't list went straight to the YouTube hand-off. Apple's
+// public iTunes Search API lists most films sold or rented on iTunes with a
+// "previewUrl": the studio trailer as a plain H.264 .m4v on Apple's CDN, which
+// uMS plays like the IMDb MP4s (sound in the same file, muted by volume).
+// The question needs the title and year, which come from TMDB (find by the tt
+// id, or the movie/tv record for a tmdb: id). Series ask for tvSeason entries
+// of the show's name.
+static int imdbBarrado;   // IMDb refused this run with 403: don't knock again
+
+static void codificarUrl(const char *s, char *d, size_t n) {
+  static const char hex[] = "0123456789ABCDEF";
+  size_t k = 0;
+  for (; *s && k + 4 < n; s++) {
+    unsigned char c = (unsigned char)*s;
+    if (isalnum(c) || c == '-' || c == '_' || c == '.') d[k++] = (char)c;
+    else if (c == ' ') d[k++] = '+';
+    else { d[k++] = '%'; d[k++] = hex[c >> 4]; d[k++] = hex[c & 15]; }
+  }
+  d[k] = 0;
+}
+// Lower-case letters and digits only, "&" read as "and": "Spider-Man: Across
+// the Spider-Verse" and "Spider-Man Across The Spider Verse" compare equal.
+static void normalizar(const char *s, char *d, size_t n) {
+  size_t k = 0;
+  for (; *s && k + 4 < n; s++) {
+    unsigned char c = (unsigned char)*s;
+    if (c == '&') { d[k++] = 'a'; d[k++] = 'n'; d[k++] = 'd'; }
+    else if (c >= 0x80) d[k++] = (char)c;
+    else if (isalnum(c)) d[k++] = (char)tolower(c);
+  }
+  d[k] = 0;
+}
+
+// Title, year and kind from TMDB. 1 found, 0 none, -1 no answer.
+static int tituloTmdb(const char *id, const char *tt, int serie, char *titulo, size_t n, int *ano, int *ehSerie) {
+  const char *chave = desc_chave_tmdb_reserva();
+  char url[320], data[16] = "";
+  char *corpo;
+  int k;
+  titulo[0] = 0; *ano = 0; *ehSerie = 0;
+  if (!chave || !chave[0]) return 0;
+  if (!strncmp(id, "tmdb:", 5)) {
+    long num = atol(id + 5 + (id[5] == 'm' || id[5] == 't'));
+    if (id[5] == 'm') serie = 0; else if (id[5] == 't') serie = 1;
+    for (k = 0; k < 2; k++) {
+      int s = serie < 0 ? k : serie;
+      if (serie >= 0 && k) break;
+      snprintf(url, sizeof url, "https://api.themoviedb.org/3/%s/%ld?api_key=%s", s ? "tv" : "movie", num, chave);
+      if (!(corpo = rede_baixar(url, 15))) return -1;
+      js_texto_raiz(corpo, s ? "name" : "title", titulo, n);
+      js_texto_raiz(corpo, s ? "first_air_date" : "release_date", data, sizeof data);
+      free(corpo);
+      if (titulo[0]) { *ano = atoi(data); *ehSerie = s; return 1; }
+    }
+    return 0;
+  }
+  snprintf(url, sizeof url, "https://api.themoviedb.org/3/find/%s?api_key=%s&external_source=imdb_id", tt, chave);
+  if (!(corpo = rede_baixar(url, 15))) return -1;
+  for (k = 0; k < 2 && !titulo[0]; k++) {
+    int s = serie == 1 ? !k : k;
+    const char *fimC = corpo + strlen(corpo);
+    const char *el = js_array(corpo, fimC, s ? "tv_results" : "movie_results");
+    const char *fe = el && *el == '{' ? js_fim(el) : NULL;
+    if (!fe) continue;
+    js_texto(el, fe, s ? "name" : "title", titulo, n);
+    js_texto(el, fe, s ? "first_air_date" : "release_date", data, sizeof data);
+    if (titulo[0]) { *ano = atoi(data); *ehSerie = s; }
+  }
+  free(corpo);
+  return titulo[0] ? 1 : 0;
+}
+
+// Height from Apple's file name: "...640x352.h264lc.U.p.m4v" -> 352.
+static int alturaDe(const char *url) {
+  const char *p;
+  int alt = 0;
+  for (p = url; (p = strchr(p, 'x')) != NULL; p++) {
+    const char *q = p - 1;
+    int a = 0;
+    if (q < url || !isdigit((unsigned char)*q) || !isdigit((unsigned char)p[1])) continue;
+    a = atoi(p + 1);
+    if (a >= 144 && a <= 2160) alt = a;
+  }
+  return alt ? alt : 360;
+}
+
+// Fills e with the iTunes preview. 1 found, 0 none, -1 no answer.
+static int buscarItunes(const char *id, const char *tt, int serie, Entrada *e, char *motivo, size_t nm) {
+  char titulo[160], alvo[160], termo[400], url[600];
+  int ano = 0, ehSerie = 0, r, melhor = -1, anoMelhor = 0;
+  char *corpo;
+  const char *el, *fimC;
+  r = tituloTmdb(id, tt, serie, titulo, sizeof titulo, &ano, &ehSerie);
+  if (r <= 0) { snprintf(motivo, nm, "%s", r < 0 ? "TMDB no answer" : "title not on TMDB"); return r; }
+  normalizar(titulo, alvo, sizeof alvo);
+  codificarUrl(titulo, termo, sizeof termo);
+  snprintf(url, sizeof url, ehSerie
+    ? "https://itunes.apple.com/search?term=%s&media=tvShow&entity=tvSeason&country=US&limit=25"
+    : "https://itunes.apple.com/search?term=%s&media=movie&entity=movie&country=US&limit=25", termo);
+  corpo = rede_baixar(url, 15);
+  printf("[trailer] itunes %s: \"%s\" (%d, %s) -> %s\n", id, titulo, ano, ehSerie ? "serie" : "filme", corpo ? "resposta" : "sem resposta");
+  if (!corpo) { snprintf(motivo, nm, "no answer"); return -1; }
+  fimC = corpo + strlen(corpo);
+  // Best match: same normalized name; for films the year closest to TMDB's
+  // (within one year: iTunes dates the US release, TMDB the first one).
+  for (el = js_array(corpo, fimC, "results"); el && *el == '{'; el = js_prox(js_fim(el))) {
+    const char *fe = js_fim(el);
+    char nome[200], nn[200], prev[1024], data[16] = "";
+    int dif;
+    if (!fe) break;
+    prev[0] = 0;
+    js_texto(el, fe, "previewUrl", prev, sizeof prev);
+    js_texto(el, fe, ehSerie ? "artistName" : "trackName", nome, sizeof nome);
+    js_texto(el, fe, "releaseDate", data, sizeof data);
+    normalizar(nome, nn, sizeof nn);
+    if (!prev[0] || strcmp(nn, alvo)) continue;
+    dif = ano && atoi(data) ? abs(atoi(data) - ano) : 0;
+    if (!ehSerie && dif > 1) continue;
+    // Films: the year closest to TMDB's. Series: the newest season.
+    if (melhor < 0 || (ehSerie ? atoi(data) > anoMelhor : dif < melhor)) {
+      melhor = dif; anoMelhor = atoi(data);
+      e->n = 1;
+      e->alt[0] = alturaDe(prev);
+      snprintf(e->url[0], sizeof e->url[0], "%s", prev);
+    }
+  }
+  free(corpo);
+  printf("[trailer] itunes %s: %s\n", id, e->n ? e->url[0] : "nenhum");
+  fflush(stdout);
+  snprintf(motivo, nm, "%s", e->n ? "found" : "not in iTunes");
+  return e->n ? 1 : 0;
+}
+
 static void *buscar(void *arg) {
   char imdb[24], tt[24], motivo[64] = "";
   int stGet = 0, stPost = 0;
@@ -236,6 +372,26 @@ static void *buscar(void *arg) {
     int r = imdbDoTmdb(imdb, serie, tt, sizeof tt);
     printf("[trailer] imdb %s: tmdb -> %s\n", imdb, r > 0 ? tt : r < 0 ? "sem resposta" : "sem imdb_id");
     fflush(stdout);
+#ifndef __EMSCRIPTEN__
+    if (r == 0) {   // no IMDb id yet: the title can still be on iTunes
+      char mi[40] = "";
+      memset(&lida, 0, sizeof lida);
+      snprintf(lida.nome, sizeof lida.nome, "Trailer");
+      if (buscarItunes(imdb, tt, serie, &lida, mi, sizeof mi) > 0) {
+        trancar();
+        e = reservar(imdb);
+        e->emVoo = 0; e->respondeu = 1; e->n = lida.n;
+        memcpy(e->alt, lida.alt, sizeof e->alt);
+        memcpy(e->url, lida.url, sizeof e->url);
+        snprintf(e->nome, sizeof e->nome, "%s", lida.nome);
+        snprintf(e->motivo, sizeof e->motivo, "iTunes: found");
+        e->expira = (long)time(NULL) + 7 * 86400;
+        gravarDisco(e);
+        destrancar();
+        return NULL;
+      }
+    }
+#endif
     if (r <= 0) {
       trancar();
       Entrada *e = reservar(imdb);
@@ -264,8 +420,11 @@ static void *buscar(void *arg) {
   corpo = consulta[0] ? rede_baixar(consulta, 15) : NULL;
 #else
   stGet = 0;
-  corpo = rede_baixar_st(consulta, 15, cabs, &stGet);
-  printf("[trailer] imdb %s: GET -> %d (%.60s)\n", imdb, stGet, corpo ? corpo : "");
+  corpo = NULL;
+  if (!imdbBarrado) {
+    corpo = rede_baixar_st(consulta, 15, cabs, &stGet);
+    printf("[trailer] imdb %s: GET -> %d (%.60s)\n", imdb, stGet, corpo ? corpo : "");
+  }
 #endif
 #ifndef __EMSCRIPTEN__
   // SECOND DOOR (Roro, 09/12: no trailer for The Dark Knight either). The GET
@@ -273,7 +432,7 @@ static void *buscar(void *arg) {
   // bot wall (AWS WAF) in front of more of its hosts, and the documented way in
   // is a POST with a JSON body. When the GET comes back empty or refused, the
   // same question goes as a POST, first to the same host, then graphql.imdb.com.
-  if (!corpo || strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\"")) {
+  if (!imdbBarrado && (!corpo || strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
     static const char *const hosts[] = { "https://api.graphql.imdb.com/", "https://graphql.imdb.com/" };
     char json[512];
     int h;
@@ -289,7 +448,11 @@ static void *buscar(void *arg) {
       if (r && !strstr(r, "\"errors\"") && strstr(r, "\"title\"")) { free(corpo); corpo = r; break; }
       free(r);
     }
+    // 403 on GET and on both POSTs: the WAF turns this TV away. Every later
+    // title would get the same, so IMDb is skipped until the app restarts.
+    if (stGet == 403 && stPost == 403 && (!corpo || !strstr(corpo, "\"title\""))) imdbBarrado = 1;
   }
+  if (imdbBarrado && !corpo) snprintf(motivo, sizeof motivo, "blocked (403)");
 #endif
   // A GraphQL refusal is a 200 with "errors" and no title: that is "no answer",
   // never "this title has no trailer" (that one was kept for a day, and after
@@ -297,8 +460,9 @@ static void *buscar(void *arg) {
   if (corpo && (strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
     printf("[trailer] imdb %s: resposta recusada (%.80s)\n", imdb, corpo);
     free(corpo); corpo = NULL;
-    snprintf(motivo, sizeof motivo, "refused (GET %d, POST %d)", stGet, stPost);
-  } else if (!corpo) snprintf(motivo, sizeof motivo, "no answer (GET %d, POST %d)", stGet, stPost);
+    if (imdbBarrado) snprintf(motivo, sizeof motivo, "blocked (403)");
+    else snprintf(motivo, sizeof motivo, "refused (GET %d, POST %d)", stGet, stPost);
+  } else if (!corpo && !motivo[0]) snprintf(motivo, sizeof motivo, "no answer (GET %d, POST %d)", stGet, stPost);
   if (corpo) {
     int nos, mp4, outros;
     contarVideos(corpo, &nos, &mp4, &outros);
@@ -311,6 +475,45 @@ static void *buscar(void *arg) {
     printf("[trailer] imdb %s: %s%dp (%d definicoes)\n", imdb,
            !corpo ? "sem resposta " : alt ? "MP4 ate " : "sem trailer ", alt, lida.n);
     fflush(stdout); }
+#ifndef __EMSCRIPTEN__
+  // No IMDb MP4: the iTunes preview, still inside the app.
+  if (!lida.n) {
+    char mi[40] = "", m2[64];
+    int ri;
+    memset(&lida, 0, sizeof lida);
+    snprintf(lida.nome, sizeof lida.nome, "Trailer");
+    ri = buscarItunes(imdb, tt, serie, &lida, mi, sizeof mi);
+    snprintf(m2, sizeof m2, "%.24s; iTunes: %s", motivo[0] ? motivo : "none", mi);
+    snprintf(motivo, sizeof motivo, "%s", m2);
+    if (ri > 0) {
+      trancar();
+      e = reservar(imdb);
+      e->emVoo = 0; e->respondeu = 1;
+      e->n = lida.n;
+      memcpy(e->alt, lida.alt, sizeof e->alt);
+      memcpy(e->url, lida.url, sizeof e->url);
+      snprintf(e->nome, sizeof e->nome, "%s", lida.nome);
+      snprintf(e->motivo, sizeof e->motivo, "%s", motivo);
+      e->expira = (long)time(NULL) + 7 * 86400;   // Apple's CDN links don't expire
+      gravarDisco(e);
+      destrancar();
+      free(corpo);
+      return NULL;
+    }
+    // iTunes answered "not there": that is an answer, kept for a day, and
+    // no reason to pause the next title's lookup.
+    if (ri == 0 && !corpo) {
+      trancar();
+      e = reservar(imdb);
+      e->emVoo = 0; e->respondeu = 1; e->n = 0;
+      snprintf(e->motivo, sizeof e->motivo, "%s", motivo);
+      e->expira = (long)time(NULL) + 86400;
+      gravarDisco(e);
+      destrancar();
+      return NULL;
+    }
+  }
+#endif
   trancar();
   e = reservar(imdb);
   e->emVoo = 0; e->respondeu = 1;

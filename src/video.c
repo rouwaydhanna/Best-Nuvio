@@ -17,6 +17,8 @@
 #include <ctype.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 // Nomes que o uMS aceita em charColor, e os rotulos que a folha mostra.
 //
@@ -2255,6 +2257,7 @@ int video_mudo_tv_falhou(void) { return tvMudoFalhou; }
 // with contentTarget "v=<id>" it opens straight on that video, and Back
 // returns here. com.webos.applicationManager/launch is a public method.
 static char ytErro[96], ytChave[40];
+static void ytVigiar(void);
 // THE PUBLIC BUS (Roro's photo, 09/12: "app refused: Not permitted to send to
 // com.webos.applicationManager"). The app's own LS2 handle may not call the
 // app manager on this TV, but /usr/bin/luna-send-pub can reach the public
@@ -2275,17 +2278,83 @@ static void *lancarYtPub(void *arg) {
     if (strlen(tudo) + strlen(linha) < sizeof tudo) strcat(tudo, linha);
   pclose(f);
   printf("[video] youtube (barramento publico): %.300s\n", tudo); fflush(stdout);
-  if (!strstr(tudo, "\"returnValue\":true") && !strstr(tudo, "\"returnValue\": true")) {
+  if (strstr(tudo, "\"returnValue\":true") || strstr(tudo, "\"returnValue\": true")) ytVigiar();
+  else {
     char t[80] = "";
     js_texto(tudo, NULL, "errorText", t, sizeof t);
     snprintf(ytErro, sizeof ytErro, "%s", t[0] ? t : tudo[0] ? "launch refused" : "no answer");
   }
   return NULL;
 }
+// BACK TO BEST NUVIO AFTER YOUTUBE (Roro, 09/12: "clicking back did not go
+// back to nuvio"). webOS has no "return to the caller" (LG on its developer
+// forum, 01/2025: "Currently, no API is provided to return to the app"), and
+// YouTube's Back leaves to the LG Home. So the app watches which app is in
+// front (applicationManager/getForegroundAppInfo, subscribed, on the public
+// bus) while YouTube plays, and the moment YouTube stops being the front app
+// and something that isn't an app (the Home/launcher, or nothing) takes its
+// place, it brings itself back. Another app opened from YouTube is left
+// alone. Gives up after 3 hours or once Best Nuvio is in front again.
+static volatile int ytVigiaVivo;
+static int ehInicioLg(const char *id) {
+  return !id[0] || strstr(id, "com.webos.app.home") != NULL || strstr(id, "launcher") != NULL;
+}
+static void *vigiarYt(void *arg) {
+  int fd[2];
+  pid_t pid;
+  FILE *f;
+  char linha[1024];
+  int viuYt = 0;
+  time_t ate = time(NULL) + 3 * 3600;
+  (void)arg;
+  if (pipe(fd) != 0) { ytVigiaVivo = 0; return NULL; }
+  pid = fork();
+  if (pid == 0) {
+    dup2(fd[1], 1); dup2(fd[1], 2); close(fd[0]); close(fd[1]);
+    execl("/usr/bin/luna-send-pub", "luna-send-pub", "-i",
+          "luna://com.webos.applicationManager/getForegroundAppInfo",
+          "{\"subscribe\":true}", (char *)NULL);
+    _exit(127);
+  }
+  close(fd[1]);
+  if (pid < 0) { close(fd[0]); ytVigiaVivo = 0; return NULL; }
+  f = fdopen(fd[0], "r");
+  if (!f) { close(fd[0]); kill(pid, SIGTERM); waitpid(pid, NULL, 0); ytVigiaVivo = 0; return NULL; }
+  printf("[video] youtube: vigiando o app em primeiro plano\n"); fflush(stdout);
+  while (time(NULL) < ate && fgets(linha, sizeof linha, f)) {
+    char id[128] = "";
+    if (!strstr(linha, "appId")) continue;
+    js_texto(linha, NULL, "appId", id, sizeof id);
+    printf("[video] youtube: primeiro plano = %s\n", id[0] ? id : "(nenhum)"); fflush(stdout);
+    if (!strcmp(id, NV_APP_ID)) { if (viuYt) break; else continue; }
+    if (!strcmp(id, "youtube.leanback.v4")) { viuYt = 1; continue; }
+    if (!viuYt) continue;
+    if (ehInicioLg(id)) {
+      printf("[video] youtube saiu para %s: voltando ao Best Nuvio\n", id[0] ? id : "(nenhum)");
+      fflush(stdout);
+      system("/usr/bin/luna-send-pub -n 1 luna://com.webos.applicationManager/launch "
+             "'{\"id\":\"" NV_APP_ID "\"}' >/dev/null 2>&1");
+    }
+    break;   // any other app: the person went somewhere on purpose
+  }
+  fclose(f);
+  kill(pid, SIGTERM);
+  waitpid(pid, NULL, 0);
+  ytVigiaVivo = 0;
+  return NULL;
+}
+static void ytVigiar(void) {
+  pthread_t t;
+  if (ytVigiaVivo) return;
+  ytVigiaVivo = 1;
+  if (pthread_create(&t, NULL, vigiarYt, NULL) == 0) pthread_detach(t);
+  else ytVigiaVivo = 0;
+}
 static int aoLancarYt(LSHandle *h, LSMessage *m, void *u) {
   const char *p = lsPayload(m);
   (void)h; (void)u;
   printf("[video] youtube: %.200s\n", p ? p : "(nulo)"); fflush(stdout);
+  if (p && strstr(p, "\"returnValue\":true")) ytVigiar();
   if (p && strstr(p, "\"returnValue\":false")) {
     if (strstr(p, "Not permitted")) {
       // Refused on our handle: the same launch through the public bus.
