@@ -43,13 +43,15 @@ static int ordenarEps(TvEpisodio *v, int n) {
   return k + 1;
 }
 
-// imdb of the object named `nome` ("movie"/"show") inside [p, f).
-static int imdbDe(const char *p, const char *f, const char *nome, char *dst, size_t tam,
-                  const char **objIni, const char **objFim) {
+// Ids of the object named `nome` ("movie"/"show") inside [p, f): the IMDb id
+// into dst (empty when Trakt has none) and the TMDB one into *tmdb. 1 when
+// there is at least one of them.
+static int idsDe(const char *p, const char *f, const char *nome, char *dst, size_t tam,
+                 long *tmdb, const char **objIni, const char **objFim) {
   char chave[16];
   snprintf(chave, sizeof chave, "\"%s\"", nome);
   const char *o = strstr(p, chave);
-  dst[0] = 0;
+  dst[0] = 0; *tmdb = 0;
   if (!o || o >= f) return 0;
   o = strchr(o, '{');
   if (!o || o >= f) return 0;
@@ -59,10 +61,19 @@ static int imdbDe(const char *p, const char *f, const char *nome, char *dst, siz
   if (!ids || ids >= of) return 0;
   const char *io = strchr(ids, '{');
   if (!io || io >= of) return 0;
-  js_texto(io, js_fim(io), "imdb", dst, tam);
+  const char *iff = js_fim(io);
+  js_texto(io, iff, "imdb", dst, tam);
+  if (strncmp(dst, "tt", 2)) dst[0] = 0;
+  *tmdb = (long)js_num(io, iff, "tmdb", 0);
+  if (*tmdb < 0) *tmdb = 0;
   if (objIni) *objIni = o;
   if (objFim) *objFim = of;
-  return strncmp(dst, "tt", 2) == 0;
+  return dst[0] || *tmdb > 0;
+}
+// The title's key: the IMDb id, else "tmdb:<n>".
+static void chaveDe(char *dst, size_t tam, const char *imdb, long tmdb) {
+  if (imdb[0]) snprintf(dst, tam, "%s", imdb);
+  else snprintf(dst, tam, "tmdb:%ld", tmdb);
 }
 
 TvTitulo *traktvistos_ler_filmes(const char *json, int *n) {
@@ -75,7 +86,11 @@ TvTitulo *traktvistos_ler_filmes(const char *json, int *n) {
   for (const char *p = js_raiz_array(json); p && k < cap; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p);
     if (!f) break;
-    if (imdbDe(p, f, "movie", v[k].id, sizeof v[k].id, NULL, NULL)) k++;
+    char imdb[24];
+    long tmdb;
+    if (!idsDe(p, f, "movie", imdb, sizeof imdb, &tmdb, NULL, NULL)) continue;
+    chaveDe(v[k].id, sizeof v[k].id, imdb, tmdb);
+    v[k++].tmdb = tmdb;
   }
   *n = ordenarTitulos(v, k);
   return v;
@@ -87,15 +102,18 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
   if (!json) return NULL;
   for (const char *p = js_raiz_array(json); p; p = js_prox(js_fim(p))) cap++;
   // Episodes: a generous first guess, grown on demand.
-  capE = cap * 32 + 64;
+  capE = cap * 64 + 64;
   TvTitulo *v = calloc(cap ? (size_t)cap : 1, sizeof *v);
   TvEpisodio *e = malloc((size_t)capE * sizeof *e);
   if (!v || !e) { free(v); free(e); return NULL; }
   for (const char *p = js_raiz_array(json); p; p = js_prox(js_fim(p))) {
     const char *f = js_fim(p), *so = NULL, *sf = NULL;
-    char id[16], reset[40] = "";
+    char imdb[24], id[16], idTmdb[16] = "", reset[40] = "";
+    long tmdb;
     if (!f) break;
-    if (!imdbDe(p, f, "show", id, sizeof id, &so, &sf)) continue;
+    if (!idsDe(p, f, "show", imdb, sizeof imdb, &tmdb, &so, &sf)) continue;
+    chaveDe(id, sizeof id, imdb, tmdb);
+    if (imdb[0] && tmdb > 0) snprintf(idTmdb, sizeof idTmdb, "tmdb:%ld", tmdb);
     int aired = (int)js_num(so, sf, "aired_episodes", 0);
     // reset_at: the person started a rewatch on Trakt. Trakt's progress only
     // counts plays after it, so do we. It sits at the item's top level, before
@@ -103,7 +121,7 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
     { const char *r = strstr(p, "\"reset_at\"");
       if (r && r < so) js_texto(p, so, "reset_at", reset, sizeof reset); }
     long long resetMs = reset[0] ? js_ms_iso(reset) : 0;
-    int vistosAired = 0;
+    int vistosAired = 0, vistosTodos = 0;
     const char *temps = js_array(sf, f, "seasons");
     for (; temps && temps < f && *temps == '{'; temps = js_prox(js_fim(temps))) {
       const char *ft = js_fim(temps);
@@ -120,7 +138,7 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
             js_texto(ep, fe, "last_watched_at", q, sizeof q);
             if (q[0] && js_ms_iso(q) <= resetMs) { if (fe >= ft) break; continue; }
           }
-          if (ke == capE) {
+          if (ke + 2 > capE) {
             int nc = capE * 2;
             TvEpisodio *x = realloc(e, (size_t)nc * sizeof *x);
             if (!x) break;
@@ -129,13 +147,26 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
           snprintf(e[ke].id, sizeof e[ke].id, "%s", id);
           e[ke].temp = (short)nt; e[ke].ep = (short)ne;
           ke++;
+          if (idTmdb[0]) {
+            snprintf(e[ke].id, sizeof e[ke].id, "%s", idTmdb);
+            e[ke].temp = (short)nt; e[ke].ep = (short)ne;
+            ke++;
+          }
           if (nt > 0) vistosAired++;
+          vistosTodos++;
         }
         if (fe >= ft) break;
       }
       if (ft >= f) break;
     }
-    if (aired > 0 && vistosAired >= aired && k < cap) snprintf(v[k++].id, sizeof v[0].id, "%s", id);
+    // CAUGHT UP = every aired episode watched, whether the show has ended or
+    // is still airing (Roro, 2026-12-09: Breaking Bad had no check on 1.5.99).
+    // Trakt's aired_episodes leaves specials out, so season 0 is left out of
+    // the count; the second test covers a show whose total does count them.
+    if (aired > 0 && (vistosAired >= aired || vistosTodos >= aired) && k < cap) {
+      snprintf(v[k].id, sizeof v[0].id, "%s", id);
+      v[k++].tmdb = tmdb;
+    }
   }
   *n = ordenarTitulos(v, k);
   *eps = e;
@@ -223,19 +254,27 @@ static void *fio(void *arg) {
 }
 
 // Marks `novo` and unmarks what was in `velho` and is gone. Both sorted.
+static void marcarTitulo(const TvTitulo *t, const char *tipo, int visto) {
+  cat_historico_definir_id(t->id, tipo, visto);
+  if (t->tmdb > 0 && strncmp(t->id, "tmdb:", 5)) {
+    char alt[24];
+    snprintf(alt, sizeof alt, "tmdb:%ld", t->tmdb);
+    cat_historico_definir_id(alt, tipo, visto);
+  }
+}
 static void aplicarTitulos(const TvTitulo *velho, int nv, const TvTitulo *novo, int nn,
                            const char *tipo) {
-  for (int i = 0; i < nn; i++) cat_historico_definir_id(novo[i].id, tipo, 1);
+  for (int i = 0; i < nn; i++) marcarTitulo(&novo[i], tipo, 1);
   for (int i = 0; i < nv; i++)
     if (!bsearch(&velho[i], novo, (size_t)nn, sizeof *novo, cmpTitulo))
-      cat_historico_definir_id(velho[i].id, tipo, 0);
+      marcarTitulo(&velho[i], tipo, 0);
 }
 
 static void esquecerAplicado(void) {
   // Unmark what this module marked: a different Trakt account (profile switch)
   // or no account must not keep the previous one's marks.
-  for (int i = 0; i < naFilmes; i++) cat_historico_definir_id(aFilmes[i].id, "movie", 0);
-  for (int i = 0; i < naSeries; i++) cat_historico_definir_id(aSeries[i].id, "series", 0);
+  for (int i = 0; i < naFilmes; i++) marcarTitulo(&aFilmes[i], "movie", 0);
+  for (int i = 0; i < naSeries; i++) marcarTitulo(&aSeries[i], "series", 0);
   for (int i = 0; i < naEps; i++) vistoep_definir(aEps[i].id, aEps[i].temp, aEps[i].ep, 0);
   free(aFilmes); free(aSeries); free(aEps);
   aFilmes = aSeries = NULL; aEps = NULL;

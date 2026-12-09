@@ -1590,10 +1590,13 @@ static void *enviarLista(void *u) {
   }
   // The type is part of the intent: sending movie and series together lets the API
   // resolve the IMDb in the wrong scope and makes the confirmation ambiguous.
-  if (!strcmp(tipoItemBuf, "series"))
-    snprintf(corpo, sizeof corpo, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
-  else
-    snprintf(corpo, sizeof corpo, "{\"movies\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
+  // A card from a TMDB-based row has no IMDb id, only "tmdb:<n>": it goes as
+  // {"tmdb": n}. Before, it went as {"imdb":"tmdb"} and Trakt matched nothing.
+  { char ids[64];
+    if (!strncmp(id, "tmdb:", 5)) snprintf(ids, sizeof ids, "{\"tmdb\":%ld}", atol(id + 5));
+    else snprintf(ids, sizeof ids, "{\"imdb\":\"%s\"}", id);
+    snprintf(corpo, sizeof corpo, "{\"%s\":[{\"ids\":%s}]}",
+             !strcmp(tipoItemBuf, "series") ? "shows" : "movies", ids); }
   snprintf(url, sizeof url, "https://api.trakt.tv/sync/watchlist%s",
            adicionar ? "" : "/remove");
   resp = rede_postar_st(url, 20, cab, corpo, &status);
@@ -1642,10 +1645,13 @@ static void *enviarHistorico(void *u) {
   }
   // The command's scope is explicit. For a series, the target is the show, not an
   // episode derived from progress nor a second vector of the opposite type.
-  if (!strcmp(tipoItemBuf, "series"))
-    snprintf(corpo, sizeof corpo, "{\"shows\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
-  else
-    snprintf(corpo, sizeof corpo, "{\"movies\":[{\"ids\":{\"imdb\":\"%s\"}}]}", id);
+  // A card from a TMDB-based row has no IMDb id, only "tmdb:<n>": it goes as
+  // {"tmdb": n}. Before, it went as {"imdb":"tmdb"} and Trakt matched nothing.
+  { char ids[64];
+    if (!strncmp(id, "tmdb:", 5)) snprintf(ids, sizeof ids, "{\"tmdb\":%ld}", atol(id + 5));
+    else snprintf(ids, sizeof ids, "{\"imdb\":\"%s\"}", id);
+    snprintf(corpo, sizeof corpo, "{\"%s\":[{\"ids\":%s}]}",
+             !strcmp(tipoItemBuf, "series") ? "shows" : "movies", ids); }
   snprintf(url, sizeof url, "https://api.trakt.tv/sync/history%s",
            marcar ? "" : "/remove");
   resp = rede_postar_st(url, 20, cab, corpo, &status);
@@ -1687,7 +1693,9 @@ int trakt_assistido_tipo(const char *imdb, const char *tipo, int marcar) {
     return 0;
   }
   // "tt123:2:5" (episode) becomes "tt123": the history is of the TITLE.
+  // "tmdb:238" keeps its number (cut at the SECOND ':').
   dp = strchr(imdb, ':');
+  if (dp && !strncmp(imdb, "tmdb:", 5)) dp = strchr(dp + 1, ':');
   { size_t k = dp ? (size_t)(dp - imdb) : strlen(imdb);
     if (k >= sizeof alvoHist) k = sizeof alvoHist - 1;
     memcpy(alvoHist, imdb, k); alvoHist[k] = 0; }

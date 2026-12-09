@@ -27,11 +27,15 @@ void traktvistos_pump(void);
 
 // Parsers, public for the tests. Each returns a malloc'd array (caller frees)
 // and its size in *n, or NULL.
-typedef struct { char id[24]; } TvTitulo;
+// `id` is the IMDb id, or "tmdb:<n>" when Trakt has none; `tmdb` is the TMDB
+// id (0 = unknown). Cards from TMDB-based rows are keyed "tmdb:<n>", so a
+// title is marked under both.
+typedef struct { char id[24]; long tmdb; } TvTitulo;
 typedef struct { char id[16]; short temp, ep; } TvEpisodio;
 TvTitulo *traktvistos_ler_filmes(const char *json, int *n);
-// Shows: every watched episode (season 0 included) into *eps; the shows whose
-// aired episodes (season 0 excluded) are all watched into the return value.
+// Shows: every watched episode (season 0 included) into *eps, once under the
+// IMDb id and once under "tmdb:<n>"; the shows whose aired episodes are all
+// watched (caught up, ended or still airing) into the return value.
 TvTitulo *traktvistos_ler_series(const char *json, int *n,
                                  TvEpisodio **eps, int *nEps);
 

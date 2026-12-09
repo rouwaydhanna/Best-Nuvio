@@ -15,8 +15,10 @@
 // 2026-12-09: 8000 -> 60000. The map is now filled from Trakt's WHOLE watched
 // history (traktvistos.c, /sync/watched/shows), not only from the shows that
 // were in Continue watching; someone with years of history (Modern Family,
-// South Park, long anime) passes 8000 easily. 60000 x 24 B is ~1.4 MB.
-#define VE_MAX 60000
+// South Park, long anime) passes 8000 easily. 120000 x 24 B is ~2.8 MB
+// (each Trakt episode goes in twice since 1.5.101: under the IMDb id and the
+// TMDB one, because TMDB-based rows key their cards by "tmdb:<id>").
+#define VE_MAX 120000
 // Cap on a gesture batch (see vistoep_lote): Simkl's SMK_LOTE_MAX.
 #define VE_LOTE 256
 
@@ -80,10 +82,18 @@ static int indiceCrescer(int quer) {
 // from here does not always know which of the two they have in hand.
 static void base(const char *origem, char *dst, size_t tam) {
   size_t k = 0;
+  int doisPontos = 0;
   if (!dst || !tam) return;
   dst[0] = 0;
   if (!origem) return;
-  while (origem[k] && origem[k] != ':' && k + 1 < tam) { dst[k] = origem[k]; k++; }
+  // "tt123:2:8" -> "tt123". A TMDB id carries its own ':' ("tmdb:1396:2:8"
+  // -> "tmdb:1396"): cutting at the first one made every TMDB show the same
+  // key, "tmdb". Other prefixes keep their first segment the same way.
+  int limite = strncmp(origem, "tt", 2) ? 2 : 1;
+  while (origem[k] && k + 1 < tam) {
+    if (origem[k] == ':' && ++doisPontos >= limite) break;
+    dst[k] = origem[k]; k++;
+  }
   dst[k] = 0;
 }
 

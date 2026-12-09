@@ -99,6 +99,9 @@
 #include "proximo.h"
 #include "fontecache.h"
 #include "trakt.h"
+#include "progresso.h"
+#include "syncprog.h"
+extern int trakt_assistido_tipo(const char *imdb, const char *tipo, int marcar);
 #include "visto.h"
 #include "faixas.h"
 #include "episodios.h"
@@ -1317,19 +1320,35 @@ static void marcarAssistidoSeSolicitado(void) {
   // funcao devolvia antes de gravar — o espelho local nunca mudava, so o Trakt.
   // Sem duracao conhecida do item, usa-se uma hora inteira como sentinela: o
   // que importa e a porcentagem (100% ou 0%), e e isso que sync e fileira leem.
-  { int visto = (c->progresso >= 90);
+  // THE STATE IS THE ONE THE EYE SHOWS (cat_item_visto): progress on this TV
+  // OR the watched history (Trakt/account, IMDb or TMDB id). It read only the
+  // progress, so a movie watched on Trakt long ago showed "watched" nowhere and
+  // the press marked it again instead of unmarking.
+  //
+  // UNMARKING DELETES THE PROGRESS RECORD. It wrote a 0-second record, and
+  // prog_gravar_registro_local refuses anything under 1 s: the 100% record
+  // stayed, the eye stayed open, and the movie could never be unmarked
+  // (Roro, 2026-12-09).
+  { int visto = cat_item_visto(c);
     const double dur = 3600.0;
-    cat_salvar_progresso(i, visto ? 0.0 : dur, dur);
+    if (visto) {
+      char chave[192];
+      prog_chave(chave, sizeof chave, c->imdb, 0, 0);
+      prog_marcar_removido(c->imdb);
+      syncprog_remover(chave);
+      trakt_playback_remover(c->imdb);
+      cat_zerar_progresso(i);
+    } else {
+      cat_salvar_progresso(i, dur, dur);
+    }
+    cat_item_definir_visto(c, !visto);
     if (c->imdb[0]) {
-      trakt_assistido(c->imdb, !visto);
+      trakt_assistido_tipo(c->imdb, c->tipo, !visto);
       // SIMKL E CONTA NUVIO tambem (visto.c), cada um se vinculado. O Trakt
-      // segue pela linha acima, que nao mudou; sem ele a unica marca era o
-      // progresso de 100% (que a conta ja entende como concluido), e o
-      // historico do titulo — o que o menu do cartaz le para dizer "Desmarcar"
-      // — nunca era escrito. Com Trakt quem escreve o historico e o 2xx dele.
+      // segue pela linha acima; o historico local ja foi escrito logo acima,
+      // para o olho e a marca da Home seguirem o toque na hora.
       visto_titulo(c->imdb, c->tipo, c->temporadas, c->nTemporadas, !visto,
                    visto_destinos());
-      if (!trakt_ativo()) cat_historico_definir_id(c->imdb, c->tipo, !visto);
     }
     printf("[app] assistido %s: %s\n", visto ? "desmarcado" : "marcado",
            c->titulo); fflush(stdout); }

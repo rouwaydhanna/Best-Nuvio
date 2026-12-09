@@ -138,6 +138,11 @@ typedef struct {
   int continuarGerenciado; /* Watch-service snapshot; catalog cannot reproject it. */
 } CatItem;
 
+// Watched check of a card (catalogo.c): finished progress or watched history
+// under its IMDb or TMDB id. And the matching setter for mark/unmark.
+int  cat_item_visto(const CatItem *c);
+void cat_item_definir_visto(const CatItem *c, int visto);
+
 static inline const char *cat_id_fonte(const CatItem *item) {
   return item && item->imdbFonte[0] ? item->imdbFonte : item ? item->imdb : "";
 }

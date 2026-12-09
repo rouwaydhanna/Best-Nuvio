@@ -2916,11 +2916,6 @@ void detail_atualizar(float dt, Uint32 agora) {
 // is a flex column with `justify-content: flex-end`). Stacking from top to
 // bottom makes the whole block go up and down according to the synopsis size;
 // on the web it is pinned to the bottom and only the top moves.
-// How much of the title has already been watched, 0..100. 0 when never started.
-static int progressoDe(int i) {
-  const CatItem *c = cat_item(i);
-  return c ? c->progresso : 0;
-}
 
 // FOCUS COLOR of the hero buttons: the highlight color from Settings, and the
 // ink of the text/glyph on top of it — dark on a light highlight, white on a
@@ -3005,7 +3000,7 @@ static void desenhaBotao(GfxRect r, const char *rot, int icone, int focado, floa
       // WATCHED: open eye when already seen, crossed-out eye when not. Before, the
       // icon was always the same and said no state at all — it was just
       // decoration that the owner could not read ("avisar o que foi visto").
-      gfx_icone(ig, progressoDe(idx) >= 90 ? "visto" : "naovisto", ic, ic, ic, a);
+      gfx_icone(ig, cat_item_visto(cat_item(idx)) ? "visto" : "naovisto", ic, ic, ic, a);
     } else if (icone == ACAO_TRAILER) {
       gfx_icone(ig, "trailer", ic, ic, ic, a);
     } else if (icone == ACAO_SOM) {

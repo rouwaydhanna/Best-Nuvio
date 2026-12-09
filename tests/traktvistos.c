@@ -34,7 +34,7 @@ static const char *SERIES =
   "{\"number\":2,\"plays\":1,\"last_watched_at\":\"2020-01-01T00:00:00.000Z\"}]},"
   "{\"number\":2,\"episodes\":[{\"number\":1,\"plays\":1,\"last_watched_at\":\"2020-01-01T00:00:00.000Z\"}]}]},"
   "{\"plays\":2,\"last_watched_at\":\"2021-01-01T00:00:00.000Z\",\"reset_at\":null,"
-  "\"show\":{\"title\":\"B\",\"ids\":{\"trakt\":2,\"imdb\":\"tt0000002\"},\"aired_episodes\":10},"
+  "\"show\":{\"title\":\"B\",\"ids\":{\"trakt\":2,\"imdb\":\"tt0000002\",\"tmdb\":1396},\"aired_episodes\":10},"
   "\"seasons\":[{\"number\":1,\"episodes\":[{\"number\":1,\"plays\":1,\"last_watched_at\":\"2021-01-01T00:00:00.000Z\"},"
   "{\"number\":2,\"plays\":1,\"last_watched_at\":\"2021-01-01T00:00:00.000Z\"}]}]},"
   "{\"plays\":2,\"last_watched_at\":\"2022-06-01T00:00:00.000Z\",\"reset_at\":\"2022-01-01T00:00:00.000Z\","
@@ -50,16 +50,19 @@ static int temEp(const TvEpisodio *v, int n, const char *id, int t, int e) {
 int main(void) {
   int n, ne;
   TvTitulo *f = traktvistos_ler_filmes(FILMES, &n);
-  assert(f && n == 2);
-  assert(!strcmp(f[0].id, "tt0111161") && !strcmp(f[1].id, "tt0468569"));
-  puts("ok  filmes: todos, sem imdb fora, sem repetir, ordenados");
+  assert(f && n == 3);
+  assert(!strcmp(f[0].id, "tmdb:1") && f[0].tmdb == 1);
+  assert(!strcmp(f[1].id, "tt0111161") && f[1].tmdb == 278);
+  assert(!strcmp(f[2].id, "tt0468569") && f[2].tmdb == 155);
+  puts("ok  filmes: todos (sem imdb vira tmdb:<n>), com o id do TMDB, sem repetir, ordenados");
   free(f);
 
   TvEpisodio *eps;
   TvTitulo *s = traktvistos_ler_series(SERIES, &n, &eps, &ne);
   assert(s && n == 1 && !strcmp(s[0].id, "tt0000001"));
   puts("ok  serie concluida = todos os episodios exibidos vistos (especial nao conta)");
-  assert(ne == 4 + 2 + 1);
+  assert(ne == 4 + 2 * 2 + 1);
+  assert(temEp(eps, ne, "tmdb:1396", 1, 1) && temEp(eps, ne, "tmdb:1396", 1, 2));
   assert(temEp(eps, ne, "tt0000001", 0, 1) && temEp(eps, ne, "tt0000001", 2, 1));
   assert(temEp(eps, ne, "tt0000002", 1, 2));
   assert(!temEp(eps, ne, "tt0000003", 1, 1) && temEp(eps, ne, "tt0000003", 1, 2));
@@ -91,6 +94,11 @@ int main(void) {
   assert(vistoep_n() == 0 && vistoep_estado("tt0000001", 1, 2) == -1);
   vistoep_definir("tt9", 1, 1, 1);
   assert(vistoep_estado("tt9", 1, 1) == 1);
+  // TMDB ids keep their number: "tmdb:1396" and "tmdb:999" are two shows.
+  vistoep_definir("tmdb:1396", 1, 1, 1);
+  assert(vistoep_estado("tmdb:1396:1:1", 1, 1) == 1);
+  assert(vistoep_estado("tmdb:999", 1, 1) == -1);
+  assert(vistoep_estado("tt9:1:1", 1, 1) == 1);
   puts("ok  esquecer e voltar a usar");
   puts("traktvistos: tudo ok");
   return 0;

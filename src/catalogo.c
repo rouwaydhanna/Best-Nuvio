@@ -228,6 +228,7 @@ static int historico_pos(const char *imdb, const char *tipo, int criar) {
 // Leitura interna da modal: -1 = historico ainda nao consultado, 0 = nao
 // visto confirmado, 1 = visto confirmado.
 int cat_historico_estado_id(const char *imdb, const char *tipo);
+void cat_historico_definir_id(const char *imdb, const char *tipo, int visto);
 int cat_historico_estado_item(int indice) {
   const CatItem *it = cat_item(indice);
   if (!it || !it->imdb[0]) return -1;
@@ -243,6 +244,37 @@ int cat_historico_estado_id(const char *imdb, const char *tipo) {
   if (!imdb || !imdb[0]) return -1;
   p = historico_pos(imdb, tipo ? tipo : "movie", 0);
   return p >= 0 && historico[p].conhecido ? historico[p].visto : -1;
+}
+
+// IS THIS CARD WATCHED? One answer for the Home check, the title page's eye
+// and the poster menu. Finished progress on this TV, or the watched history
+// (Trakt, the Nuvio account, a mark made here) under the card's id or its
+// TMDB id: TMDB-based rows key their cards "tmdb:<n>", and Roro's The
+// Godfather / Breaking Bad had no check on 1.5.99 because only the IMDb id
+// was looked up.
+int cat_item_visto(const CatItem *c) {
+  if (!c || !c->imdb[0]) return 0;
+  if (c->progresso >= 90) return 1;
+  if (cat_historico_estado_id(c->imdb, c->tipo) == 1) return 1;
+  if (c->imdbFonte[0] && cat_historico_estado_id(c->imdbFonte, c->tipo) == 1) return 1;
+  if (c->tmdb > 0 && strncmp(c->imdb, "tmdb:", 5)) {
+    char alt[32];
+    snprintf(alt, sizeof alt, "tmdb:%ld", c->tmdb);
+    if (cat_historico_estado_id(alt, c->tipo) == 1) return 1;
+  }
+  return 0;
+}
+
+// Sets the history under the card's id and its TMDB id, right away. Used by
+// the mark/unmark gestures so the check follows the press at once.
+void cat_item_definir_visto(const CatItem *c, int visto) {
+  if (!c || !c->imdb[0]) return;
+  cat_historico_definir_id(c->imdb, c->tipo, visto);
+  if (c->tmdb > 0 && strncmp(c->imdb, "tmdb:", 5)) {
+    char alt[32];
+    snprintf(alt, sizeof alt, "tmdb:%ld", c->tmdb);
+    cat_historico_definir_id(alt, c->tipo, visto);
+  }
 }
 
 // Atualiza o retrato de historico somente depois de uma resposta 2xx do

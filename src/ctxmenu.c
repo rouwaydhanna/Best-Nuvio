@@ -234,8 +234,12 @@ static const CatItem *itemAtual(void) {
 }
 
 // -1 not queried, 0 not watched, 1 watched. By id, so it holds for the copy too.
+// "Watched" is the same answer the Home check gives (cat_item_visto: progress
+// or history under the IMDb or TMDB id); otherwise the history's own -1/0.
 static int historicoDe(const CatItem *ci) {
-  return ci ? cat_historico_estado_id(ci->imdb, ci->tipo) : -1;
+  if (!ci) return -1;
+  if (cat_item_visto(ci)) return 1;
+  return cat_historico_estado_id(ci->imdb, ci->tipo) == 0 ? 0 : -1;
 }
 
 // THE ONLY PATH INTO ops[]. See the note on CTX_MAX.
@@ -399,7 +403,7 @@ int ctx_pediu_detalhes(void) { int v = pedDetalhes; pedDetalhes = -1; return v; 
 // runs after the 2xx (ctx_atualizar); without Trakt it runs right away (aplicar), because
 // there is no response to wait for.
 static void espelharAssistido(int atual, const CatItem *ci, int intencao) {
-  cat_historico_definir_id(ci->imdb, ci->tipo, intencao);
+  cat_item_definir_visto(ci, intencao);
   // MARKING AS WATCHED ERASES THE RESUME POSITION.
   //
   // cat_historico_definir_id only writes to a side table of
@@ -423,6 +427,11 @@ static void espelharAssistido(int atual, const CatItem *ci, int intencao) {
     trakt_playback_remover(ci->imdb);
     simkl_playback_remover(ci->imdb);
     syncprog_remover(chave);
+    cat_zerar_progresso(atual);
+  } else {
+    // UNMARKING DROPS A FINISHED POSITION TOO: a 100% record on this TV is
+    // also "watched" (cat_item_visto), and the check would stay.
+    prog_marcar_removido(ci->imdb);
     cat_zerar_progresso(atual);
   }
 }
