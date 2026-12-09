@@ -1,4 +1,5 @@
 #include "disponivel.h"
+#include "cartaorot.h"
 #include "vertudo.h"
 #include "idioma.h"
 #include "badges.h"
@@ -667,7 +668,7 @@ void vertudo_desenhar(Uint32 agora) {
       } }
     // AVAILABILITY BADGES, as on the Home cards (Roro, 09/12: See all lacked
     // the source labels). Same cache, so cards seen on Home show at once.
-    disp_desenhar(&it, cx, cy, cardW, sel && !tabFocus ? 1.0f : 0.0f, a);
+    cartao_rotulos(&it, cx, cy, cardW, VT_CARD_H, sel && !tabFocus ? 1.0f : 0.0f, a);
     if (abre>0.5f) {
       GfxRect card={cx,cy,cardW,VT_CARD_H};
       gfx_rect(card,0,GFX_VEU,0,0,0,raio,0,0,0,a*abre*.76f);

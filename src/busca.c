@@ -16,6 +16,11 @@
 #include "descoberta.h"
 #include "discover.h"
 #include "buscasrec.h"
+#include "cartaorot.h"
+#include "disponivel.h"
+#ifndef NV_BUSCA_EXPANDE
+#define NV_BUSCA_EXPANDE 0
+#endif
 #include "botoes.h"
 #include "ponteiro.h"
 #include <string.h>
@@ -688,10 +693,26 @@ void busca_atualizar(float dt, Uint32 agora) {
       animRes[r][c] = anim_mola(animRes[r][c], alvo, dt,
                                 alvo > animRes[r][c] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
     }
+  // Badge preload (disponivel.h): the focused row around the focus, then
+  // the rows above and below, nearest first. Only while the focus rests.
+  if (nFil > 0 && disp_quer_candidatos(agora, 700000 + focoRes.fileira * 64 + focoRes.coluna)) {
+    for (int dr = -1; dr <= 1; dr++) {
+      int r = focoRes.fileira + dr;
+      if (r < 0 || r >= nFil) continue;
+      for (int c = 0; c < fil[r].n && c < BU_MAX_POR_FIL; c++) {
+        const CatItem *ci = cat_item(fil[r].itens[c]);
+        int d = c > focoRes.coluna ? c - focoRes.coluna : focoRes.coluna - c;
+        if (ci && d <= 6) disp_candidato(ci, d + (dr ? 8 : 0));
+      }
+    }
+    disp_passo();
+  }
   { int item = painel == 1 && focoRes.fileira < nFil &&
                  focoRes.coluna < fil[focoRes.fileira].n
                  ? fil[focoRes.fileira].itens[focoRes.coluna] : -1;
-    if (item < 0 || !ajustes_expandir_poster()) {
+    // NO EXPANSION in Search (Roro, 09/12, as in See all): the results are a
+    // grid to scan, and a card growing to 16:9 shoves its neighbours aside.
+    if (item < 0 || !NV_BUSCA_EXPANDE || !ajustes_expandir_poster()) {
       expFileira = expColuna = expItem = -1; expDesde = 0; expAbre = 0;
     } else {
       if (expFileira != focoRes.fileira || expColuna != focoRes.coluna || expItem != item) {
@@ -1046,6 +1067,9 @@ static void desenhaResultados(Uint32 agora) {
             gfx_cor(poster, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                     NV_COR_ESQUELETO_B, 1.0f);
         }
+
+        // Same labels as the Home cards (cartaorot.h).
+        cartao_rotulos(ci, poster.x, poster.y, poster.w, poster.h, f, aArte * (1.0f - abre));
 
         if (abre > 0.5f) {
           gfx_rect(poster, 0, GFX_VEU, 0, 0, 0, raio, 0, 0, 0,

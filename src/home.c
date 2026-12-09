@@ -39,6 +39,7 @@
 #include "badges.h"
 #include "disponivel.h"
 #include "novoep.h"
+#include "cartaorot.h"
 #include "agenda.h"
 #include "perfis.h"
 #include "imdbep.h"
@@ -4990,25 +4991,9 @@ void home_desenhar(Uint32 agora) {
           // them (2026-12-08). A series counts once every aired episode is
           // watched (traktvistos.c). cat_item_visto also looks under the
           // card's TMDB id (TMDB-based rows key cards "tmdb:<n>").
-          if (cItem && tipo != FILEIRA_CONTINUE &&
-              cat_item_visto(cItem)) {
-            float d = 28.0f;
-            float mx = px + w - d - 12.0f, my = py + 12.0f;
-            GfxRect disco = { mx, my, d, d };
-            // ONE FIXED COLOR, not the accent (Roro, 2026-12-09: the check
-            // changed color with the highlighted title). Dark graphite disc,
-            // light check, a faint light ring so it still reads on a dark
-            // poster (Roro then asked for dark instead of white, and smaller:
-            // 34 -> 28).
-            { GfxRect sombra = { mx, my + 2.0f, d, d };
-              gfx_cor(sombra, 0.5f, 0, 0, 0, 0.35f); }
-            { GfxRect anel = { mx - 1.0f, my - 1.0f, d + 2.0f, d + 2.0f };
-              gfx_cor(anel, 0.5f, 1.0f, 1.0f, 1.0f, 0.22f); }
-            gfx_cor(disco, 0.5f, 0.13f, 0.13f, 0.15f, 0.94f);
-            { float ic = 17.0f;
-              GfxRect g = { mx + (d - ic) * 0.5f, my + (d - ic) * 0.5f, ic, ic };
-              gfx_icone(g, "check", 0.92f, 0.92f, 0.94f, 1.0f); }
-          }
+          // Shared with Search, Discover and See all (cartaorot.c).
+          if (cItem && tipo != FILEIRA_CONTINUE)
+            cartao_visto_desenhar(cItem, px, py, w, 1.0f);
 
           // `cardDepthEnabled` mais o interruptor por secao: `cardDepthPosters`
           // nas fileiras de catalogo, `cardDepthContinueWatching` na primeira.

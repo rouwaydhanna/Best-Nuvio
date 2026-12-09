@@ -44,6 +44,8 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "cartaorot.h"
+#include "disponivel.h"
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -678,8 +680,8 @@ void vitrine_evento(const SDL_Event *e) {
   } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) entrar();
 }
 
+static void comoItem(const VItem *v, CatItem *c);
 void vitrine_atualizar(float dt, Uint32 agora) {
-  (void)agora;
   VPag *pg = &pag[nivel];
   // Adopt finished downloads.
   pthread_mutex_lock(&trava);
@@ -696,6 +698,21 @@ void vitrine_atualizar(float dt, Uint32 agora) {
   // The focused row may just have vanished (no results).
   if (pg->n && !filVisivel(&pg->fil[pg->linha])) garantirLinhaVisivel(pg, 1);
 
+  // Badge preload for the focused poster row, nearest to the focus first.
+  if (pg->n && pg->linha < pg->n) {
+    VFil *f = &pg->fil[pg->linha];
+    if (f->tipo == FIL_POSTER && f->estado == E_PRONTO && f->n > 0 &&
+        disp_quer_candidatos(agora, 800000 + nivel * 50000 + pg->linha * 500 + f->col)) {
+      static CatItem ci;
+      for (int c = 0; c < f->n; c++) {
+        int d = c > f->col ? c - f->col : f->col - c;
+        if (d > 6) continue;
+        comoItem(&f->it[c], &ci);
+        disp_candidato(&ci, d);
+      }
+      disp_passo();
+    }
+  }
   nivelAlfa = anim_mola(nivelAlfa, 1.0f, dt, 14.0f);
   listaAlfa = anim_mola(listaAlfa, listaRegiao ? 1.0f : 0.0f, dt, 24.0f);
   // Vertical: the focused row sits at VT_LINHAS_Y.
@@ -821,8 +838,20 @@ static void desenharInfo(const VPag *pg, float a) {
   txt_desenhar_alpha(fl, x + 14, 438, a * .78f);
 }
 
+// The card as a catalogue item, for the shared labels (watched check,
+// availability badge, new episode): the same ids Home's TMDB rows use.
+static void comoItem(const VItem *v, CatItem *c) {
+  memset(c, 0, sizeof *c);
+  snprintf(c->imdb, sizeof c->imdb, "%s", v->id);
+  c->tmdb = v->tmdb;
+  snprintf(c->tipo, sizeof c->tipo, "%s", v->tipo);
+  snprintf(c->titulo, sizeof c->titulo, "%s", v->titulo);
+  snprintf(c->meta, sizeof c->meta, "%s", v->ano);
+}
+
 static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float foco) {
   const VItem *v = &f->it[c];
+  static CatItem ci;   // big: not on the stack every card
   GLuint t = v->poster[0] ? tex_obter_larg(v->poster, r.w * 1.1f) : 0;
   if (t) {
     gfx_tex_aspect_atual = tex_aspecto(v->poster);
@@ -832,6 +861,9 @@ static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float fo
     gfx_cor(r, .06f, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, alfa);
     txt_bloco(TXT_CAPTION, v->titulo, 230, 230, 232, r.x + 14, r.y + r.h - 70, r.w - 28, 28, alfa, 2);
   }
+  // Same labels as the Home cards (Roro, 09/12).
+  comoItem(v, &ci);
+  cartao_rotulos(&ci, r.x, r.y, r.w, r.h, foco, alfa);
 }
 
 static void desenharServico(const VFil *f, int c, GfxRect r, float alfa) {
