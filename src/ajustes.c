@@ -207,6 +207,8 @@ typedef enum {
   // "Classic" writes the rows below it (and the poster shape / Continue watching
   // style); each row stays adjustable on its own afterwards.
   AJ_ESTILO16, AJ_FONTE_TITULOS, AJ_FOCO_BRILHO, AJ_FOCO_ESCURECE, AJ_FUNDO_OLED,
+  // 1.6.1: right-hand top bar cluster, slim episode cards.
+  AJ_BARRA_DIREITA, AJ_EP_FINOS,
   AJ_N
 } OpcaoId;
 
@@ -668,6 +670,8 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Brilho no foco",             V_LIGA, 2),
   ESC("Escurecer o que não está em foco", V_LIGA, 2),
   ESC("Fundo preto (OLED)",         V_LIGA, 2),
+  ESC("Perfil, avisos e relógio à direita", V_LIGA, 2),
+  ESC("Cartões de episódio limpos", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -788,6 +792,7 @@ static const char *CHAVE[] = {
   // LOCAL: the 1.6 look belongs to this TV.
   "estilo16Local", "fonteTitulosLocal", "focoBrilhoLocal", "focoEscureceLocal",
   "fundoOledLocal",
+  "barraDireitaLocal", "epFinosLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -873,7 +878,7 @@ static const Item TELA[] = {
 
   SEC("Aparência", "Estilo, cor de destaque, fonte, idioma e protetor de tela", "aj_palette"),
     OPC(AJ_ESTILO16), OPC(AJ_FONTE_TITULOS), OPC(AJ_FOCO_BRILHO),
-    OPC(AJ_FOCO_ESCURECE), OPC(AJ_FUNDO_OLED),
+    OPC(AJ_FOCO_ESCURECE), OPC(AJ_FUNDO_OLED), OPC(AJ_BARRA_DIREITA),
     OPC(AJ_TEMA), OPC(AJ_FONTE_APP), OPC(AJ_IDIOMA), OPC(AJ_ANIM),
     ROT("Protetor de tela"),
       OPC(AJ_PROT_ATRASO), OPC(AJ_PROT_FONTE), OPC(AJ_PROT_TROCA),
@@ -902,7 +907,7 @@ static const Item TELA[] = {
       OPC(AJ_PROF_EPS), OPC(AJ_PROF_ELENCO), OPC(AJ_PROF_TRAILERS),
 
   SEC("Página do título", "Episódios, fundo e trailers da página de um título", "aj_file-text"),
-    OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_CHEIA),
+    OPC(AJ_EP_FINOS), OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_CHEIA),
     OPC(AJ_DET_VEU),
     ROT("Trailers"),
       OPC(AJ_DET_TRAILER), OPC(AJ_DET_TRAILER_AUTO),
@@ -1283,6 +1288,8 @@ int ajustes_titulos_condensados(void) { return valor[AJ_FONTE_TITULOS] == 1; }
 int ajustes_foco_brilho(void)       { return valor[AJ_FOCO_BRILHO] == 0; }
 int ajustes_foco_escurece(void)     { return valor[AJ_FOCO_ESCURECE] == 0; }
 int ajustes_fundo_oled(void)        { return valor[AJ_FUNDO_OLED] == 0; }
+int ajustes_barra_direita(void)     { return valor[AJ_BARRA_DIREITA] == 0; }
+int ajustes_ep_finos(void)          { return valor[AJ_EP_FINOS] == 0; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1294,6 +1301,8 @@ static void aplicarPreset16(int classico) {
   valor[AJ_FOCO_BRILHO]   = classico ? 1 : 0;
   valor[AJ_FOCO_ESCURECE] = classico ? 1 : 0;
   valor[AJ_FUNDO_OLED]    = classico ? 1 : 0;
+  valor[AJ_BARRA_DIREITA] = classico ? 1 : 0;
+  valor[AJ_EP_FINOS]      = classico ? 1 : 0;
   valor[AJ_LANDSCAPE]     = classico ? 0 : 1;   /* 0 = landscape posters */
   valor[AJ_CW_ESTILO]     = classico ? 0 : 1;   /* 1 = wide card */
   txt_definir_editorial(classico);
@@ -1633,11 +1642,12 @@ void ajustes_dir(const char *dir) {
   // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
   // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
   if (!f) { aplicarPreset16(0); return; }
-  int viuEstilo16 = 0;
+  int viuEstilo16 = 0, viu161 = 0;
   while (fgets(linha, sizeof linha, f)) {
     char chave[64]; int v, i;
     if (sscanf(linha, "%63s %d", chave, &v) != 2) continue;
     if (!strcmp(chave, "estilo16Local")) viuEstilo16 = 1;
+    if (!strcmp(chave, "barraDireitaLocal")) viu161 = 1;
     if (!strcmp(chave, "legendaFavoritos")) {
       ling_favoritos_definir(v);
       continue;
@@ -1668,6 +1678,11 @@ void ajustes_dir(const char *dir) {
     gravar();
     sync_proteger_ajustes_locais();
   } else {
+    // 1.6.1 rows follow the style the TV already uses (Classic stays Classic).
+    if (!viu161) {
+      valor[AJ_BARRA_DIREITA] = valor[AJ_EP_FINOS] = valor[AJ_ESTILO16] ? 1 : 0;
+      gravar();
+    }
     txt_definir_editorial(valor[AJ_FONTE_TITULOS] == 1);
     corviva_fundo_oled(valor[AJ_FUNDO_OLED] == 0);
   }
@@ -1908,6 +1923,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_HERO_ROTACAO:
     case AJ_ESTILO16: case AJ_FONTE_TITULOS: case AJ_FOCO_BRILHO:
     case AJ_FOCO_ESCURECE: case AJ_FUNDO_OLED:
+    case AJ_BARRA_DIREITA: case AJ_EP_FINOS:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2617,6 +2633,8 @@ static const char *ajudaOpcao(int op) {
     case AJ_FONTE_TITULOS: return "Títulos e cartões na mesma fonte da interface, ou na fonte condensada do visual clássico.";
     case AJ_FOCO_BRILHO: return "Um brilho suave na cor de destaque em volta do cartão em foco.";
     case AJ_FOCO_ESCURECE: return "Os cartões fora do foco ficam um pouco mais escuros, para o foco se destacar de longe.";
+    case AJ_BARRA_DIREITA: return "O avatar do perfil fica à direita, junto do sino, dos Ajustes e do relógio. Desligado, volta para o canto esquerdo.";
+    case AJ_EP_FINOS: return "Episódios com a imagem limpa e o nome, a duração e a nota embaixo. A sinopse aparece no cartão em foco. Desligado, volta o cartão com o texto sobre a imagem.";
     case AJ_FUNDO_OLED: return "Preto de verdade atrás do conteúdo e nos Ajustes. Fica melhor em TVs OLED.";
     case AJ_TEMA: return "Na Dinâmica imersiva, o destaque, os botões e a luz ambiente acompanham a arte do título em cena. O logo fornece a cor de destaque quando tiver uma cor utilizável.";
     case AJ_COR_LOGO: return "Com um tema dinâmico, a cor sai do logo do título em vez da arte de fundo. Logo branco ou preto usa a arte.";

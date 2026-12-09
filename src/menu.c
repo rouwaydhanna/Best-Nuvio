@@ -62,6 +62,26 @@ static int focoAjustes(void) { return focoAvisos() + 1; }
 static int ehAba(int l) { return l >= FOCO_INICIO && l < focoAvisos(); }
 static int indiceReal(int i) { return !ajustes_menu_descobrir() && i >= 2 ? i + 1 : i; }
 
+// 1.6.1 RIGHT-HAND CLUSTER (Settings > Appearance, "Perfil, avisos e relógio à
+// direita"): the avatar leaves the empty left corner and joins bell, Settings
+// and clock on the right, so everything that is "you" lives in one place and
+// the tabs sit alone in the middle. Focus order follows what is on screen:
+// tabs, bell, Settings, avatar. Off = the old layout, avatar first.
+static int direita(void) { return ajustes_barra_direita(); }
+static float perfilX(void)  { return direita() ? 1772.0f : NAV_PERFIL_X; }
+static float avisosX(void)  { return direita() ? 1592.0f : NAV_AVISOS_X; }
+static float ajustesX(void) { return direita() ? 1682.0f : NAV_AJUSTES_X; }
+static float popX(void) { return direita() ? NV_TELA_W - 40.0f - NAV_POP_W : NAV_POP_X; }
+// Position of focus line `l` in left-to-right screen order, and back.
+static int posicaoDe(int l) {
+  if (!direita()) return l;
+  return l == FOCO_PERFIL ? focoAjustes() : l - 1;
+}
+static int linhaEm(int pos) {
+  if (!direita()) return pos;
+  return pos == focoAjustes() ? FOCO_PERFIL : pos + 1;
+}
+
 static int aberto;
 static int abertoPonteiro;
 static int popupAberto, popupLinha;
@@ -186,7 +206,7 @@ void menu_evento(const SDL_Event *e) {
     abertoPonteiro = 0;
   if (popupAberto) {
     if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
-        k == SDLK_DELETE || k == SDLK_LEFT) { popupAberto = 0; return; }
+        k == SDLK_DELETE || k == (direita() ? SDLK_RIGHT : SDLK_LEFT)) { popupAberto = 0; return; }
     if (k == SDLK_UP && popupLinha > 0) popupLinha--;
     if (k == SDLK_DOWN && popupLinha < popupLinhas() - 1) popupLinha++;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -210,8 +230,9 @@ void menu_evento(const SDL_Event *e) {
     } else escolher();
     return;
   }
-  if (k == SDLK_LEFT && linha > FOCO_PERFIL) linha--;
-  if (k == SDLK_RIGHT && linha < focoAjustes()) linha++;
+  { int pos = posicaoDe(linha);
+    if (k == SDLK_LEFT && pos > 0) linha = linhaEm(pos - 1);
+    if (k == SDLK_RIGHT && pos < focoAjustes()) linha = linhaEm(pos + 1); }
 }
 
 void menu_atualizar(float dt, Uint32 agora) {
@@ -223,8 +244,8 @@ void menu_atualizar(float dt, Uint32 agora) {
       float x = (NV_TELA_W - w) * 0.5f;
       float mx = ponteiro_x(), my = ponteiro_y();
       int centro = mx >= x - 12 && mx <= x + w + 12;
-      int perfil = mx >= NAV_PERFIL_X - 54 && mx <= NAV_PERFIL_X + 54;
-      int ajustes = mx >= NAV_AVISOS_X - 54 && mx <= NAV_AJUSTES_X + 54;
+      int perfil = mx >= perfilX() - 54 && mx <= perfilX() + 54;
+      int ajustes = mx >= avisosX() - 54 && mx <= ajustesX() + 54;
       if (my < NAV_Y - 12 || my > NAV_Y + NAV_H + 12 ||
           (!centro && !perfil && !ajustes)) menu_fechar();
     }
@@ -322,6 +343,13 @@ static void desenhaAvatar(const ContaPerfil *p, float cx, float cy, float lado) 
     char ini[4] = "?";
     corAvatar(p ? p->corHex : NULL, &cr, &cg, &cb);
     gfx_cor(r, .5f, cr, cg, cb, 1);
+    // No name to take an initial from: a person glyph, never a "?" (it read
+    // as "something is wrong" on the 1.6 top bar).
+    if (!p || !p->nome[0]) {
+      float g = lado * .56f;
+      gfx_icone((GfxRect){cx - g * .5f, cy - g * .5f, g, g}, "aj_user-round", 1, 1, 1, 1);
+      return;
+    }
     if (p && p->nome[0]) {
       ini[0] = p->nome[0]; ini[1] = 0;
       if ((unsigned char)ini[0] >= 0xC0 && p->nome[1]) {
@@ -338,45 +366,45 @@ static void desenharPopup(void) {
   float ar, ag, ab;
   int tinta = ajustes_tinta_foco();
   ajustes_acento(&ar, &ag, &ab);
-  gfx_cor((GfxRect){NAV_POP_X, NAV_POP_Y, NAV_POP_W, popupAltura()},
+  gfx_cor((GfxRect){popX(), NAV_POP_Y, NAV_POP_W, popupAltura()},
           .085f, .115f, .120f, .130f, .98f);
   for (int i = 0; i < n + 1; i++) {
     float ry = NAV_POP_Y + 10.0f + NAV_POP_LINHA_H * i;
     int focado = popupLinha == i;
     if (focado)
-      gfx_cor((GfxRect){NAV_POP_X + 10, ry + 2, NAV_POP_W - 20, 62},
+      gfx_cor((GfxRect){popX() + 10, ry + 2, NAV_POP_W - 20, 62},
               .18f, ar, ag, ab, 1);
     if (i == n) {
-      gfx_cor((GfxRect){NAV_POP_X + 18, ry - 4, NAV_POP_W - 36, 1},
+      gfx_cor((GfxRect){popX() + 18, ry - 4, NAV_POP_W - 36, 1},
               0, 1, 1, 1, .13f);
-      gfx_icone((GfxRect){NAV_POP_X + 28, ry + 17, 32, 32},
+      gfx_icone((GfxRect){popX() + 28, ry + 17, 32, 32},
                 "menu_settings", focado ? tinta / 255.0f : .84f,
                 focado ? tinta / 255.0f : .84f,
                 focado ? tinta / 255.0f : .84f, 1);
       TxtLinha t = txt_linha(TXT_BODY, "Gerenciar perfis",
                              focado ? tinta : 230, focado ? tinta : 231,
                              focado ? tinta : 233, 255);
-      txt_desenhar(t, NAV_POP_X + 78, ry + 18);
+      txt_desenhar(t, popX() + 78, ry + 18);
       continue;
     }
     const ContaPerfil *p = perfis_item(i);
     int atual = p && p->indice == perfis_ativo();
-    desenhaAvatar(p, NAV_POP_X + 48, ry + 34, 42);
+    desenhaAvatar(p, popX() + 48, ry + 34, 42);
     const char *nome = p && p->nome[0] ? p->nome : "Perfil principal";
     TxtLinha t = txt_linha_corta(TXT_BODY, nome,
                                 focado ? tinta : 242, focado ? tinta : 242,
                                 focado ? tinta : 244, 255, NAV_POP_W - 130);
-    txt_desenhar(t, NAV_POP_X + 86, ry + (atual ? 4 : 17));
+    txt_desenhar(t, popX() + 86, ry + (atual ? 4 : 17));
     if (atual) {
       TxtLinha s = txt_linha(TXT_CAPTION, "Perfil atual",
                              focado ? tinta : 171, focado ? tinta : 174,
                              focado ? tinta : 180, 255);
-      txt_desenhar(s, NAV_POP_X + 86, ry + 36);
+      txt_desenhar(s, popX() + 86, ry + 36);
     } else if (p && p->temPin) {
       TxtLinha lock = txt_linha(TXT_CAPTION, "PIN",
                                 focado ? tinta : 172, focado ? tinta : 175,
                                 focado ? tinta : 180, 255);
-      txt_desenhar(lock, NAV_POP_X + NAV_POP_W - lock.w - 26, ry + 19);
+      txt_desenhar(lock, popX() + NAV_POP_W - lock.w - 26, ry + 19);
     }
   }
 }
@@ -398,24 +426,24 @@ void menu_desenhar(Uint32 agora) {
                             popupAberto ? NULL : ponteiroFora,
                             popupAberto ? ponteiroFora : NULL, 0, 0);
     if (!popupAberto) {
-      ponteiro_alvo(NAV_PERFIL_X - 42, NAV_Y - 4, 84, NAV_H + 8,
+      ponteiro_alvo(perfilX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     ponteiroLinha, NULL, FOCO_PERFIL, 0);
       ponteiro_alvo(x, NAV_Y - 4, w, NAV_H + 8,
                     ponteiroCentro, ponteiroAbsorver, 0, 0);
       for (int i = 0; i < nDestinos(); i++)
         ponteiro_alvo(celulaX(x, i), NAV_Y - 4, celulaW(i), NAV_H + 8,
                       ponteiroLinha, NULL, i + FOCO_INICIO, 0);
-      ponteiro_alvo(NAV_AVISOS_X - 42, NAV_Y - 4, 84, NAV_H + 8,
+      ponteiro_alvo(avisosX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     ponteiroLinha, NULL, focoAvisos(), 0);
-      ponteiro_alvo(NAV_AJUSTES_X - 42, NAV_Y - 4, 84, NAV_H + 8,
+      ponteiro_alvo(ajustesX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     ponteiroLinha, NULL, focoAjustes(), 0);
     } else {
       // A margem do popup absorve o clique. No vao entre avatar e popup, o
       // ponteiro pode passar pelo fundo sem fechar a lista antes da escolha.
-      ponteiro_alvo(NAV_POP_X, NAV_POP_Y, NAV_POP_W, popupAltura(),
+      ponteiro_alvo(popX(), NAV_POP_Y, NAV_POP_W, popupAltura(),
                     NULL, NULL, 0, 0);
       for (int i = 0; i < popupLinhas(); i++)
-        ponteiro_alvo(NAV_POP_X + 10, NAV_POP_Y + 10 + i * NAV_POP_LINHA_H,
+        ponteiro_alvo(popX() + 10, NAV_POP_Y + 10 + i * NAV_POP_LINHA_H,
                       NAV_POP_W - 20, NAV_POP_LINHA_H,
                       ponteiroPopupLinha, ponteiroPopupClicar, i, 0);
     }
@@ -424,11 +452,11 @@ void menu_desenhar(Uint32 agora) {
   // Perfil isolado a esquerda; o foco desenha um fundo leve e o menu fica
   // ancorado sob ele, como na interface de referencia.
   if (aberto && linha == FOCO_PERFIL && !popupAberto)
-    gfx_anel((GfxRect){NAV_PERFIL_X - 34, cy - 34, 68, 68},
+    gfx_anel((GfxRect){perfilX() - 34, cy - 34, 68, 68},
              .5f, 3.0f, ar, ag, ab, animFoco[FOCO_PERFIL]);
-  desenhaAvatar(perfis_item_ativo(), NAV_PERFIL_X, cy, NAV_AVATAR);
+  desenhaAvatar(perfis_item_ativo(), perfilX(), cy, direita() ? 56.0f : NAV_AVATAR);
   if (popupAberto)
-    gfx_anel((GfxRect){NAV_PERFIL_X - 31, cy - 31, 62, 62},
+    gfx_anel((GfxRect){perfilX() - 31, cy - 31, 62, 62},
              .5f, 2.0f, ar, ag, ab, 1);
 
   GfxRect capsula = {x, NAV_Y, w, NAV_H};
@@ -509,36 +537,36 @@ void menu_desenhar(Uint32 agora) {
   {
     int novos = avisos_n_novos();
     float bf = animFoco[focoAvisos()];
-    GfxRect p = {NAV_AVISOS_X - 34, cy - 34, 68, 68};
+    GfxRect p = {avisosX() - 34, cy - 34, 68, 68};
     // Same frosted glass as the capsule, so the icon reads over bright art.
     gfx_vidro_topo_desenhar(p, .5f);
     gfx_anel(p, .5f, 1.0f, 1, 1, 1, .10f);
     if (bf > .01f) { botao_luz(p, bf, 1.0f); gfx_cor(p, .5f, 1, 1, 1, .96f * bf); }
     float l = .82f + (.08f - .82f) * bf;
-    gfx_icone((GfxRect){NAV_AVISOS_X - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
+    gfx_icone((GfxRect){avisosX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
     if (novos > 0) {
       char nb[8];
       snprintf(nb, sizeof nb, novos > 9 ? "9+" : "%d", novos);
       TxtLinha bt = txt_linha(TXT_MINI, nb, 255, 255, 255, 255);
       float bw = bt.w + 14.0f < 26.0f ? 26.0f : bt.w + 14.0f;
-      GfxRect br = {NAV_AVISOS_X + 6, cy - 32, bw, 26};
+      GfxRect br = {avisosX() + 6, cy - 32, bw, 26};
       gfx_cor(br, .5f, .90f, .22f, .24f, 1);
       txt_desenhar(bt, br.x + (bw - bt.w) * .5f, br.y + (26.0f - bt.h) * .5f);
     }
   }
   {
     float sf = animFoco[focoAjustes()];
-    GfxRect p = {NAV_AJUSTES_X - 34, cy - 34, 68, 68};
+    GfxRect p = {ajustesX() - 34, cy - 34, 68, 68};
     // Same frosted glass as the capsule, so the icon reads over bright art.
     gfx_vidro_topo_desenhar(p, .5f);
     gfx_anel(p, .5f, 1.0f, 1, 1, 1, .10f);
     if (sf > .01f) { botao_luz(p, sf, 1.0f); gfx_cor(p, .5f, 1, 1, 1, .96f * sf); }
     float base = destino == MENU_AJUSTES ? 1.0f : .82f;
     float l = base + (.08f - base) * sf;
-    gfx_icone((GfxRect){NAV_AJUSTES_X - 18, cy - 18, 36, 36},
+    gfx_icone((GfxRect){ajustesX() - 18, cy - 18, 36, 36},
               "menu_settings", l, l, l, 1);
     if (destino == MENU_AJUSTES && sf < .5f)
-      gfx_cor((GfxRect){NAV_AJUSTES_X - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
+      gfx_cor((GfxRect){ajustesX() - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
   }
   (void)corTinta;
 
@@ -547,6 +575,11 @@ void menu_desenhar(Uint32 agora) {
   char hora[16] = "--:--";
   if (localtime_r(&t, &local)) strftime(hora, sizeof hora, "%H:%M", &local);
   TxtLinha relogio = txt_linha(TXT_BODY, hora, 180, 184, 190, 255);
+  // A soft dark copy under the clock keeps it readable over a bright sky
+  // (no glass pill of its own: it is information, not a button).
+  { TxtLinha sombra = txt_linha(TXT_BODY, hora, 0, 0, 0, 255);
+    txt_desenhar_alpha(sombra, NAV_HORA_DIREITA - relogio.w + 1.5f,
+                       cy - relogio.h * .5f + 2.0f, .55f); }
   txt_desenhar(relogio, NAV_HORA_DIREITA - relogio.w,
                cy - relogio.h * .5f);
 

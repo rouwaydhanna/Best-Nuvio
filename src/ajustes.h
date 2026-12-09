@@ -103,6 +103,8 @@ int ajustes_titulos_condensados(void);
 int ajustes_foco_brilho(void);
 int ajustes_foco_escurece(void);
 int ajustes_fundo_oled(void);
+int ajustes_barra_direita(void);
+int ajustes_ep_finos(void);
 
 // FOCUS RING COLOUR, chosen in "Cor de destaque" or inherited from the account
 // (selected_theme). A "theme" in this app is only this: see TEMA_ACENTO in

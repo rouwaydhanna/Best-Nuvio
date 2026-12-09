@@ -207,6 +207,8 @@ static float animFoco[N_SECOES][N_ITENS];
 // Shuffle pick (see temSorteio); 0 = none.
 static int sorteioT, sorteioE;
 static float focoBtnA[DET_NBTN_ANIM];
+// 1.6 info tabs: how much each tab is the chosen one (accent underline).
+static float abaSelA[8];
 static float btnEscalaF = -1.0f;
 static float scrollSec[N_SECOES];    // HORIZONTAL scroll of each row
 static float scrollY = 0.0f;         // rolagem VERTICAL do documento
@@ -448,6 +450,15 @@ typedef enum { SEC_TEMPORADAS, SEC_EPISODIOS, SEC_ABAS_INFO, SEC_ELENCO,
 // here because recalcularLayout, cabecalhoDe and nAvaliaveis, all above it,
 // need to tell series from movie.
 static int ehSerie(void);
+// 1.6.1 CLEAN EPISODE CARDS (Settings > Title page): a 16:9 picture with
+// nothing on it, number + name and runtime + ratings BELOW it, four to a row
+// instead of three. The synopsis comes up over the picture of the focused
+// card only. Off = the 640x414 card with all the text over the still.
+static int epLimpo(void)       { return ajustes_ep_finos(); }
+static float epW(void)         { return epLimpo() ? 480.0f : NV_DETP_EP_W; }
+static float epThumbH(void)    { return epLimpo() ? 270.0f : NV_DETP_EP_THUMB_H; }
+static float epH(void)         { return epLimpo() ? 366.0f : NV_DETP_EP_H; }
+static float epPasso(void)     { return epLimpo() ? 508.0f : NV_DETP_EP_PASSO; }
 static float alturaCabComentarios(void);
 static int temporadaEm(int c);
 static int epAbsoluto(int c);
@@ -1477,7 +1488,7 @@ static int nLinhasDetalhe(void) {
 static float alturaSecao(int r) {
   switch (r) {
     case SEC_TEMPORADAS: return NV_DETP_TEMP_H;
-    case SEC_EPISODIOS:  return NV_DETP_EP_H;
+    case SEC_EPISODIOS:  return epH();
     case SEC_ABAS_INFO:  return NV_DETP_ABA_H;
     case SEC_ELENCO:     return NV_DETF_EL_ALT;
     case SEC_TRAILERS:     return NV_DETF_TR_ALT;
@@ -2302,7 +2313,7 @@ void detail_evento(const SDL_Event *e) {
 static float larguraItem(int r, int c) {
   switch (r) {
     case SEC_TEMPORADAS:  return larguraTemporada(c);
-    case SEC_EPISODIOS:   return NV_DETP_EP_W;
+    case SEC_EPISODIOS:   return epW();
     case SEC_ABAS_INFO:   return larguraAbaInfo(c);
     case SEC_TRAILERS:     return NV_DETF_TR_W;
     case SEC_RELACIONADOS: return REL_CARD_W;
@@ -2328,7 +2339,7 @@ static float larguraItem(int r, int c) {
 static float xItem(int r, int c) {
   float x = NV_DETP_X;
   for (int k = 0; k < c; k++) {
-    if (r == SEC_EPISODIOS) { x += NV_DETP_EP_PASSO; continue; }
+    if (r == SEC_EPISODIOS) { x += epPasso(); continue; }
     if (r == SEC_ELENCO)    { x += NV_DETP_EL_PASSO; continue; }
     if (r == SEC_TRAILERS)  { x += NV_DETF_TR_PASSO;  continue; }
     if (r == SEC_RELACIONADOS) { x += REL_CARD_W + REL_CARD_GAP; continue; }
@@ -2850,6 +2861,9 @@ void detail_atualizar(float dt, Uint32 agora) {
     focoBtnA[i] = anim_mola(focoBtnA[i], alvo, dt,
                             alvo > focoBtnA[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   }
+  { for (int k = 0; k < 8; k++)
+      abaSelA[k] = anim_mola(abaSelA[k], k == abaInfo ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
+  }
   for (int r = 0; r < N_SECOES; r++)
     for (int c = 0; c < secaoN(r) && c < N_ITENS; c++) {
       float alvo = (nivel >= 1 && focus_indice(&foco, r, c)) ? 1.0f : 0.0f;
@@ -3363,6 +3377,19 @@ static void logoCinema(float a) {
   }
 }
 
+// Minutes in a runtime text: "131 min", "1 h 54 min", "2h 5m", "42". 0 = none.
+static int minutosDe(const char *txt) {
+  int total = 0, n = 0, tem = 0;
+  if (!txt) return 0;
+  for (const char *p = txt; *p; p++) {
+    if (*p >= '0' && *p <= '9') { n = n * 10 + (*p - '0'); tem = 1; continue; }
+    if (tem && (*p == 'h' || *p == 'H')) { total += n * 60; n = 0; tem = 0; }
+    else if (tem && *p != ' ') { total += n; n = 0; tem = 0; }
+  }
+  if (tem) total += n;
+  return total;
+}
+
 static void heroWeb(float a, float desloc) {
   if (a <= 0.005f) return;
   const CatItem *ci = cat_item(idx);
@@ -3585,7 +3612,34 @@ static void heroWeb(float a, float desloc) {
       snprintf(rot, sizeof rot, i18n("%s T%dE%d"),
                i18n(de == 2 ? "Retomar" : "Próximo"), t, e);
     else if (ci && ci->progresso > 0 && ci->progresso < 90) snprintf(rot, sizeof rot, "Retomar");
-    else snprintf(rot, sizeof rot, "Reproduzir"); }
+    else snprintf(rot, sizeof rot, "Reproduzir");
+    // 1.6: THE BUTTON SAYS EXACTLY WHAT PLAYS. A series that was never opened
+    // names its first episode ("Play S1E1"), and a resume says how much is left
+    // ("Resume S1E2 · 18m left"), from the episode's or the movie's runtime.
+    if (ajustes_estilo16()) {
+      if (ehSerie() && de < 2 && t > 0 && e > 0 && !strcmp(rot, "Reproduzir"))
+        snprintf(rot, sizeof rot, i18n("%s T%dE%d"), i18n("Reproduzir"), t, e);
+      int pr = 0, minTot = 0;
+      if (ci && ci->progresso > 0 && ci->progresso < 90) {
+        if (!ehSerie()) { pr = ci->progresso; minTot = minutosDe(dur); }
+        else if (de == 2 && ci->temporada == t && ci->episodio == e) {
+          pr = ci->progresso;
+          for (int k = 0, nk = cat_n_episodios(idx); k < nk; k++) {
+            const CatEp *ek = cat_episodio(idx, k);
+            if (ek && ek->temporada == t && ek->episodio == e) { minTot = minutosDe(ek->duracao); break; }
+          }
+        }
+      }
+      if (pr > 0 && minTot > 0) {
+        int falta = (minTot * (100 - pr) + 50) / 100;
+        char base[48]; snprintf(base, sizeof base, "%s", i18n(rot));
+        if (falta < 1) falta = 1;
+        if (falta >= 60)
+          snprintf(rot, sizeof rot, i18n("%s · faltam %d h %d min"), base, falta / 60, falta % 60);
+        else
+          snprintf(rot, sizeof rot, i18n("%s · faltam %d min"), base, falta);
+      }
+    } }
 
   { float cyBtn = yAcoes + NV_DETW2_BTN_H * 0.5f;
     int nb = 0, n = nBotoes();
@@ -4182,8 +4236,145 @@ static float desenhaNotaEpisodio(float x, float y, const char *fonte,
 // Episode card: 640x422, with the 640x414 thumbnail and ALL the text inside it,
 // over the gradient. It is the structural difference from what was here before
 // (thumbnail on top, text below, which is the Apple TV app).
+// Trakt's per-episode rating from the extras table (0 = none).
+static int notaTraktEp(const CatEp *ep) {
+  if (!ep) return 0;
+  for (int st = 0; st < extras_n_temporadas(); st++) {
+    if (extras_temporada_numero(st) != ep->temporada) continue;
+    for (int ei = 0; ei < extras_n_eps(st); ei++)
+      if (extras_ep_numero(st, ei) == ep->episodio) return extras_ep_nota(st, ei);
+    break;
+  }
+  return 0;
+}
+
+// The 1.6.1 clean card (see epLimpo). Same data and the same rules as the
+// classic card below (no invented text, blurred unwatched, watched check,
+// unaired badge, progress), laid out picture-first.
+static void desenhaEpisodioLimpo(GfxRect r, int c, float f, float a, Uint32 agora) {
+  const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
+  const CatItem *serie = cat_item(idx);
+  GfxRect th = { r.x, r.y, r.w, epThumbH() };
+  float raioTh = 20.0f / th.h;
+  float ar, ag, ab;
+  ajustes_acento(&ar, &ag, &ab);
+
+  // Focus: accent ring (+ the soft 1.6 glow when that setting is on).
+  if (f > 0.01f) {
+    if (ajustes_foco_brilho()) {
+      float g = th.h * 0.14f;
+      gfx_rect((GfxRect){ th.x - g, th.y - g, th.w + 2 * g, th.h + 2 * g }, 0,
+               GFX_SOMBRA, 0, 0, 0, 0.5f, ar, ag, ab, 0.28f * f * a);
+    }
+    float k = 4.0f;
+    gfx_cor((GfxRect){ th.x - k, th.y - k, th.w + 2 * k, th.h + 2 * k },
+            (20.0f + k) / (th.h + 2 * k), ar, ag, ab, f * a);
+  }
+
+  const char *arte = (ep && ep->thumb[0]) ? ep->thumb
+                     : (serie && serie->backdrop[0] ? serie->backdrop : NULL);
+  GLuint t2 = arte ? tex_obter_larg(arte, th.w) : 0;
+  if (!t2 && ep && ep->thumb[0] && arte == ep->thumb && tex_falhou(arte) && serie) {
+    const char *reserva = serie->backdrop[0] ? serie->backdrop
+                        : (serie->poster[0] ? serie->poster : NULL);
+    GLuint t3 = reserva ? tex_obter_larg(reserva, th.w) : 0;
+    if (t3) { arte = reserva; t2 = t3; }
+  }
+  float aArte = (c >= 0 && c < DET_REV_EP) ? revela_arte(&revEp[c], t2 != 0, agora) : 1.0f;
+  int visto = ep && serie && serie->imdb[0] &&
+              vistoep_estado(cat_id_fonte(serie), ep->temporada, ep->episodio) == 1;
+  if (t2 && ajustes_desfocar_nao_assistidos() && !visto) {
+    GLuint tb = gfx_desfocado(t2, arte);
+    if (tb) t2 = tb;
+    else { t2 = 0; arte = NULL; }
+  }
+  if (t2) {
+    if (aArte < 0.999f) gfx_cor(th, raioTh, 0.10f, 0.10f, 0.11f, a);
+    gfx_tex_aspect_atual = tex_aspecto(arte);
+    gfx_rect(th, t2, GFX_CARD, 0, 0, 0, raioTh, 0, 0, 0, a * aArte);
+    gfx_tex_aspect_atual = 0.0f;
+  } else if (arte && !tex_falhou(arte))
+    gfx_esqueleto(th, raioTh, 0.10f, 0.10f, 0.11f, a);
+  else gfx_cor(th, raioTh, 0.10f, 0.10f, 0.11f, a);
+
+  const char *epNome = (ep && ep->nome[0])    ? ep->nome    : NULL;
+  const char *epDur  = (ep && ep->duracao[0]) ? ep->duracao : NULL;
+  const char *epData = (ep && ep->data[0])    ? ep->data    : NULL;
+  const char *epSin  = (ep && ep->sinopse[0]) ? ep->sinopse : NULL;
+  int epNum = ep ? ep->episodio : c + 1;
+
+  // Progress of THIS episode (same 2..98% window as the classic card).
+  int prog = 0;
+  { const CatItem *ci = cat_item(idx);
+    if (ci && ci->progresso > 0 && ep && ci->temporada == ep->temporada &&
+        ci->episodio == ep->episodio) prog = ci->progresso; }
+  int temBarra = prog > 2 && prog < 98;
+
+  // FOCUSED CARD: the synopsis rises over the bottom of the picture, on the
+  // card's own focus spring (alpha only, so the text raster is cached once).
+  if (epSin && f > 0.01f) {
+    gfx_rect(th, 0, GFX_VEU_CARD, 0, 0, 0, raioTh, 0, 0, 0, a * f);
+    float ld = 28.0f, base = th.y + th.h - (temBarra ? 30.0f : 18.0f);
+    float hs = txt_bloco(TXT_COND_CAPTION, epSin, 255, 255, 255, -1.0f, 0.0f,
+                         th.w - 40.0f, ld, 0.0f, 3);
+    txt_bloco(TXT_COND_CAPTION, epSin, 255, 255, 255, th.x + 20.0f, base - hs,
+              th.w - 40.0f, ld, a * f * 0.95f, 3);
+  }
+  if (temBarra) {
+    GfxRect tr = { th.x + 20.0f, th.y + th.h - 16.0f, th.w - 40.0f, 6.0f };
+    gfx_cor(tr, 0.5f, 0, 0, 0, 0.55f * a);
+    gfx_cor((GfxRect){ tr.x, tr.y, tr.w * (prog / 100.0f), tr.h }, 0.5f, ar, ag, ab, a);
+  }
+  if (visto) {
+    float d = 32.0f;
+    GfxRect selo = { th.x + th.w - d - 14.0f, th.y + 14.0f, d, d };
+    gfx_cor(th, raioTh, 0.0f, 0.0f, 0.0f, 0.22f * a);
+    gfx_cor(selo, 0.5f, 1, 1, 1, 0.92f * a);
+    gfx_icone((GfxRect){ selo.x + 6.0f, selo.y + 6.0f, d - 12.0f, d - 12.0f }, "check",
+              0.05f, 0.05f, 0.05f, a);
+  }
+  if (epNaoExibido(ep)) {
+    const char *rot = epData ? i18n("ESTREIA") : i18n("NÃO EXIBIDO");
+    TxtLinha l = txt_linha(TXT_COND_CAPTION2, rot, 20, 20, 20, 255);
+    GfxRect sl = { th.x + 14.0f, th.y + 14.0f, l.w + 28.0f, 34.0f };
+    gfx_cor(sl, 0.5f, 0.961f, 0.780f, 0.302f, a);
+    txt_peso(l, sl.x + 14.0f, sl.y + (sl.h - l.h) * 0.5f, a, 1.0f);
+  }
+
+  // Below the picture: "3 · Name", then runtime, ratings and the date.
+  float ty = th.y + th.h + 16.0f;
+  { char linha[200];
+    if (epNome) snprintf(linha, sizeof linha, "%d \xc2\xb7 %s", epNum, epNome);
+    else snprintf(linha, sizeof linha, i18n("Episódio %d"), epNum);
+    TxtLinha l = txt_linha_corta(TXT_COND_PLR_CORPO, linha, 255, 255, 255, 255, r.w);
+    txt_peso(l, r.x, ty, a * (0.86f + 0.14f * f), 0.6f + 0.6f * f); }
+  { float x = r.x, y = ty + 46.0f;
+    if (epDur) {
+      TxtLinha ld = txt_linha(TXT_COND_CAPTION2, epDur, 179, 179, 179, 255);
+      txt_desenhar_alpha(ld, x, y, a); x += ld.w + 14.0f;
+    }
+    if (ep && serie && badge_imdb_visivel()) {
+      int ni = imdbep_nota(serie->imdb, ep->temporada, ep->episodio);
+      if (ni > 0) x += badge_imdb(x, y - 3, ni, 0, a) + 10.0f;
+    }
+    int nota = notaTraktEp(ep);
+    if (nota > 0 && ajustes_mdblist_fonte(EX_TRAKT) && x + 140.0f < r.x + r.w)
+      x += desenhaNotaEpisodio(x, y - 3, "Trakt", nota, a);
+    if (epData) {
+      const char *data = epData;
+      size_t nData = strlen(epData);
+      if (!ajustes_data_completa() && nData >= 4) data = epData + nData - 4;
+      float disponivel = r.x + r.w - x - 8.0f;
+      if (disponivel > 48) {
+        TxtLinha lf = txt_linha_corta(TXT_COND_CAPTION2, data, 140, 140, 140, 255, disponivel);
+        txt_desenhar_alpha(lf, r.x + r.w - lf.w, y, a);
+      }
+    } }
+}
+
 static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
   const CatEp *ep = cat_episodio(idx, epAbsoluto(c));
+  if (epLimpo()) { (void)ep; desenhaEpisodioLimpo(r, c, f, a, agora); return; }
   GfxRect th = { r.x, r.y, r.w, NV_DETP_EP_THUMB_H };
   float raioTh = NV_DETP_EP_RAIO / NV_DETP_EP_THUMB_H;
 
@@ -4443,6 +4634,25 @@ static void desenhaEpisodio(GfxRect r, int c, float f, float a, Uint32 agora) {
 // `transform: scale(1.03)` — the only place on this screen that scales.
 static void desenhaAbaInfo(float x, float y, int i, float f, float a) {
   int sel = (i == abaInfo);
+  // 1.6: real tabs. Two cached rasters (grey rest, white chosen/focused)
+  // crossfaded, plus an accent underline that grows with the selection spring.
+  if (ajustes_estilo16()) {
+    float s = (i >= 0 && i < 8) ? abaSelA[i] : (float)sel;
+    float claro = s > f ? s : f;
+    TxtLinha lc = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 140, 140, 140, 255);
+    TxtLinha lb = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 255, 255, 255, 255);
+    float ty = y + (NV_DETP_ABA_H - lb.h) * 0.5f;
+    if (claro < 0.999f) txt_peso(lc, x, ty, a * (1.0f - claro), 0.5f);
+    if (claro > 0.001f) txt_peso(lb, x, ty, a * claro, 0.9f);
+    if (s > 0.01f) {
+      float ar, ag, ab;
+      ajustes_acento(&ar, &ag, &ab);
+      float uw = lb.w * (0.4f + 0.6f * s);
+      gfx_cor((GfxRect){ x + (lb.w - uw) * 0.5f, y + NV_DETP_ABA_H + 6.0f, uw, 4.0f },
+              0.5f, ar, ag, ab, a * s);
+    }
+    return;
+  }
   int base = sel ? 255 : 128;
   int cor = (int)(base + (255 - base) * f);
   TxtLinha l = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], cor, cor, cor, 255);
@@ -5452,7 +5662,7 @@ static void ponteiroDetalhe(int r, int c) {
 static float alturaAlvo(int r) {
   switch (r) {
     case SEC_TEMPORADAS: return NV_DETP_TEMP_H;
-    case SEC_EPISODIOS:  return NV_DETP_EP_H;
+    case SEC_EPISODIOS:  return epH();
     case SEC_ABAS_INFO:  return NV_DETP_ABA_H;
     case SEC_TRAILERS:   return NV_DETF_TR_VIDEO_H;
     case SEC_ESTUDIOS:   return EST_CARD_H;
@@ -5577,17 +5787,17 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
         break;
       }
       case SEC_EPISODIOS: {
-        GfxRect b = { x, y, NV_DETP_EP_W, NV_DETP_EP_H };
+        GfxRect b = { x, y, epW(), epH() };
         desenhaEpisodio(b, c, f, a, agora);
         if (foco.fileira == r && foco.coluna == c) {
-          GfxRect th = { x, y, NV_DETP_EP_W, NV_DETP_EP_THUMB_H };
+          GfxRect th = { x, y, epW(), epThumbH() };
           desenhaHold(th, a);
         }
         break;
       }
       case SEC_ABAS_INFO: {
         desenhaAbaInfo(x, y, c, f, a);
-        if (c + 1 < n) {
+        if (c + 1 < n && !ajustes_estilo16()) {
           TxtLinha d = txt_linha(TXT_COND_PLR_CORPO, "|", 128, 128, 128, 255);
           txt_peso(d, x + w + NV_DETP_ABA_SEP,
                    y + (NV_DETP_ABA_H - d.h) * 0.5f, a, 1.4f);
@@ -5647,7 +5857,7 @@ static void desenhaEsqueletoEpisodios(float a) {
       gfx_cor(p, 0.5f, 0.17f, 0.18f, 0.20f, a * 0.62f);
     }
   }
-  if (ye < NV_TELA_H && ye + NV_DETP_EP_H > 0) {
+  if (ye < NV_TELA_H && ye + epH() > 0 && !epLimpo()) {
     for (c = 0; c < 3; c++) {
       float x = NV_DETP_X + c * NV_DETP_EP_PASSO;
       GfxRect card = { x, ye, NV_DETP_EP_W, NV_DETP_EP_H };
