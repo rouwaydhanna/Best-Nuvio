@@ -20,7 +20,7 @@
 #endif
 
 #define FALHA_ARQ "falha.txt"
-#define FALHA_LINHAS 40
+#define FALHA_LINHAS 44
 
 static int   aberta;
 static char  linhas[FALHA_LINHAS][200];
@@ -153,6 +153,46 @@ static void aoFalhar(int sig, siginfo_t *si, void *ucv) {
   signal(sig, SIG_DFL);
   raise(sig);
 }
+// SIGTERM = the system closing us. Roro's "crashes" left no report at all
+// (1.5.96: "it just takes me back to LG home screen"), which means no crash
+// signal: webOS terminated the app. This records WHO sent it (pid and process
+// name), whether the app was on screen, and the memory at that moment, then
+// hands over to main.c's own SIGTERM handler.
+#define FALHA_TERM_ARQ "falha-term.txt"
+static char caminhoTerm[512];
+static struct sigaction termAnterior;
+static volatile int visivel = 1;
+static void escArq(int fd, const char *path, int max) {
+  char b[512]; int f = open(path, O_RDONLY), n;
+  if (f < 0) { esc(fd, "?"); return; }
+  n = (int)read(f, b, (size_t)(max < (int)sizeof b ? max : (int)sizeof b));
+  close(f);
+  if (n > 0) { int i; for (i = 0; i < n; i++) if (b[i] == '\n') b[i] = ' '; (void)!write(fd, b, (size_t)n); }
+}
+static void aoTerminar(int sig, siginfo_t *si, void *uc) {
+  int fd = open(caminhoTerm, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd >= 0) {
+    char proc[48] = "/proc/";
+    long pid = si ? (long)si->si_pid : 0;
+    { char d[24]; int i = 23; long v = pid; d[i] = 0; if (!v) d[--i] = '0';
+      while (v && i > 0) { d[--i] = (char)('0' + v % 10); v /= 10; }
+      strcat(proc, d + i); strcat(proc, "/comm"); }
+    esc(fd, "versao " NV_VERSAO "\n");
+    esc(fd, "sinal "); escDec(fd, sig);
+    esc(fd, " from pid "); escDec(fd, pid); esc(fd, " ("); escArq(fd, proc, 40); esc(fd, ")");
+    esc(fd, " uid "); escDec(fd, si ? (long)si->si_uid : -1);
+    esc(fd, visivel ? " app on screen\n" : " app in background\n");
+    esc(fd, "statm "); escArq(fd, "/proc/self/statm", 80); esc(fd, "\n");
+    esc(fd, "meminfo "); escArq(fd, "/proc/meminfo", 160); esc(fd, "\n");
+    close(fd);
+  }
+  if ((termAnterior.sa_flags & SA_SIGINFO) && termAnterior.sa_sigaction)
+    termAnterior.sa_sigaction(sig, si, uc);
+  else if (termAnterior.sa_handler != SIG_DFL && termAnterior.sa_handler != SIG_IGN && termAnterior.sa_handler)
+    termAnterior.sa_handler(sig);
+  else { signal(sig, SIG_DFL); raise(sig); }
+}
+void falha_visivel(int v) { visivel = v != 0; }
 void falha_instalar(void) {
   struct sigaction sa;
   stack_t st;
@@ -167,6 +207,16 @@ void falha_instalar(void) {
   sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
   sigemptyset(&sa.sa_mask);
   for (i = 0; i < sizeof SINAIS / sizeof SINAIS[0]; i++) sigaction(SINAIS[i], &sa, NULL);
+  // SIGTERM: after main.c installed its own (kept and called).
+  dados_caminho(caminhoTerm, sizeof caminhoTerm, FALHA_TERM_ARQ);
+  if (caminhoTerm[0]) {
+    struct sigaction st2;
+    memset(&st2, 0, sizeof st2);
+    st2.sa_sigaction = aoTerminar;
+    st2.sa_flags = SA_SIGINFO;
+    sigemptyset(&st2.sa_mask);
+    sigaction(SIGTERM, &st2, &termAnterior);
+  }
 }
 
 // ------------------------------------------------------- next launch
@@ -228,6 +278,7 @@ fim:
 }
 #else
 void falha_instalar(void) {}
+void falha_visivel(int v) { (void)v; }
 #endif
 
 static void linha(const char *s) {
@@ -264,36 +315,79 @@ void falha_iniciar(int morreu) {
     free(rel);
     dados_apagar(FALHA_ARQ);
   } else {
-    // No signal: killed by the system, or the TV went off. Only worth a card
-    // when the video stack was busy at the end (the trailer crash hunt);
-    // otherwise every power-off would show it.
+    // No crash signal: webOS closed the app (SIGTERM, recorded with its sender
+    // in falha-term.txt), killed it outright (SIGKILL, nothing recorded), or
+    // the TV went off. Worth a card when the video stack was busy at the end
+    // and the app was on screen.
+    char *term = dados_ler(FALHA_TERM_ARQ);
     FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
-    int video = 0;
+    int video = 0, naTela = !term || strstr(term, "app on screen") != NULL;
+    static char cauda[8192];
+    cauda[0] = 0;
     if (f) {
-      static char cauda[8192];
       long tam; size_t n;
       fseek(f, 0, SEEK_END); tam = ftell(f);
       fseek(f, tam > (long)sizeof cauda - 1 ? tam - (long)sizeof cauda + 1 : 0, SEEK_SET);
       n = fread(cauda, 1, sizeof cauda - 1, f); cauda[n] = 0;
       fclose(f);
-      // A SIGTERM is webOS closing the app (TV off, app switch): not a crash.
-      video = (strstr(cauda, "[trailer]") || strstr(cauda, "[video]")) && !strstr(cauda, "SIGTERM");
+      video = strstr(cauda, "[trailer]") || strstr(cauda, "[video]");
     }
-    if (!video) { printf("[falha] sessao anterior sem despedida e sem sinal (sem video no fim)\n"); return; }
-    linha("The previous session ended without a crash signal:");
-    linha("the system closed the app (killed), or the TV was switched off.");
+    if (term) printf("[falha] SIGTERM da sessao anterior: %s\n", term);
+    if (!video || !naTela) {
+      printf("[falha] sessao anterior sem despedida (%s, %s): sem cartao\n",
+             term ? "SIGTERM" : "sem sinal", naTela ? "na tela" : "em segundo plano");
+      if (term) { free(term); dados_apagar(FALHA_TERM_ARQ); }
+      return;
+    }
+    if (term) {
+      char *p = term, *nl;
+      linha("The system closed the app (SIGTERM), it did not crash:");
+      while (*p) {
+        char l[600], out[200];
+        nl = strchr(p, '\n');
+        snprintf(l, sizeof l, "%.*s", nl ? (int)(nl - p) : (int)strlen(p), p);
+        p = nl ? nl + 1 : p + strlen(p);
+        if (!strncmp(l, "meminfo ", 8)) {
+          long tot = 0, liv = 0, disp = 0; const char *q;
+          if ((q = strstr(l, "MemTotal:"))) tot = atol(q + 9);
+          if ((q = strstr(l, "MemFree:"))) liv = atol(q + 8);
+          if ((q = strstr(l, "MemAvailable:"))) disp = atol(q + 13);
+          snprintf(out, sizeof out, "TV memory: total %ld MB, free %ld MB, available %ld MB",
+                   tot / 1024, liv / 1024, disp / 1024);
+          linha(out);
+        } else if (!strncmp(l, "statm ", 6)) {
+          long pg = 0, res = 0;
+          sscanf(l + 6, "%ld %ld", &pg, &res);
+          snprintf(out, sizeof out, "App memory (RSS): %ld MB", res * 4096 / 1048576);
+          linha(out);
+        } else linha(l);
+      }
+      free(term); dados_apagar(FALHA_TERM_ARQ);
+    } else {
+      linha("The app was killed without any signal (SIGKILL: usually the system");
+      linha("out of memory), or the TV was switched off.");
+    }
+    // Memory just before: the last frame telemetry line.
+    { char *q = NULL, *r = cauda;
+      while ((r = strstr(r, "FPS="))) { q = r; r += 4; }
+      if (q && (r = strstr(q, "rss="))) {
+        char out[120]; int n = 0;
+        while (r[n] && r[n] != '\n' && n < 100) n++;
+        snprintf(out, sizeof out, "Last telemetry: %.*s", n, r);
+        linha(out);
+      } }
   }
   // The last lines the previous session wrote.
   { FILE *f = fopen("/tmp/nuvio-anterior.log", "rb");
     if (f) {
       static char buf[32768];
-      long tam, de; size_t n; char *p, *ini[14]; int k = 0, i;
+      long tam, de; size_t n; char *p, *ini[18]; int k = 0, i;
       fseek(f, 0, SEEK_END); tam = ftell(f);
       de = tam > (long)sizeof buf - 1 ? tam - (long)sizeof buf + 1 : 0;
       fseek(f, de, SEEK_SET);
       n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0;
       fclose(f);
-      for (p = buf + n; p > buf && k < 14; ) {
+      for (p = buf + n; p > buf && k < 18; ) {
         char *q = p - 1;
         if (*q == '\n') { *q = 0; p = q; continue; }
         while (q > buf && q[-1] != '\n') q--;

@@ -106,6 +106,22 @@ static double rssMB(void) {
 #endif
 }
 
+// The TV's MemAvailable in MB (/proc/meminfo); 0 where there is none. Next
+// to rss in the telemetry: a system kill under memory pressure shows up as
+// this number falling before the app disappears.
+static double livreMB(void) {
+#ifdef __EMSCRIPTEN__
+  return 0.0;
+#else
+  FILE *f = fopen("/proc/meminfo", "r");
+  char l[128]; long v = 0;
+  if (!f) return 0.0;
+  while (fgets(l, sizeof l, f)) if (!strncmp(l, "MemAvailable:", 13)) { v = atol(l + 13); break; }
+  fclose(f);
+  return v / 1024.0;
+#endif
+}
+
 // Screen capture on demand. The TV's framebuffer cannot be read even as
 // root ("Operation not permitted") and LG's capture service answers an error,
 // so the only way to see what the app draws is for the app to photograph itself.
@@ -878,6 +894,9 @@ int main(int argc, char **argv) {
           default: break;
         }
         if (ev) avisos_sinal(ev, (float)rssMB());
+        if (e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) falha_visivel(0);
+        if (e.window.event == SDL_WINDOWEVENT_SHOWN || e.window.event == SDL_WINDOWEVENT_RESTORED ||
+            e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) falha_visivel(1);
         // To the background: a trailer muted through the TV's mute must not
         // leave the TV silent for the next app (trailer_fechar unmutes).
         if ((e.window.event == SDL_WINDOWEVENT_HIDDEN || e.window.event == SDL_WINDOWEVENT_MINIMIZED) &&
@@ -1112,7 +1131,7 @@ int main(int argc, char **argv) {
              " | gpu-cache=%d %.1fMB tela=%d/%.1fMB fila-tex=%d tex-despejos=%d(q=%d)"
              " | despejos=%d | cache-arte=%ld/%ldB hit=%ld miss=%ld grav=%ld err=%ld essenciais=%ld/%ld"
              " | fs-backend=%s idbfs=%s sync=%s ok=%d err=%d pend=%d custo=%d/%.1fms recovery=%d"
-             " | cache-disco=%.1fMB | rss=%.0fMB%s\n",
+             " | cache-disco=%.1fMB | rss=%.0fMB livre=%.0fMB%s\n",
              quadros * 1000.0 / (double)(agora - ultRelato), pior, janks,
              piorTxtMs, piorTxtN, itens, bytes / 1048576.0,
              quentes, bytesQ / 1048576.0, pend, tex_despejos, tex_despejos_quentes,
@@ -1130,7 +1149,7 @@ int main(int argc, char **argv) {
              dados_sync_sucessos, dados_sync_falhas, dados_sync_pendente(),
              dados_desc_n, dados_desc_ms, dados_modo_recuperacao(),
              tex_cache_disco_bytes() / 1048576.0,
-             rssMB(),
+             rssMB(), livreMB(),
              dados_persistente() ? "" : "  <<< SEM PERSISTENCIA");
       avisos_sinal(NULL, (float)rssMB());   // beat: at most 1 every 60 s
       corviva_gravar_se_preciso(0);          // corviva.txt: at most 1 every 20 s

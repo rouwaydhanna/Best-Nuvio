@@ -15,6 +15,8 @@
 #define NV_FALHA_H
 #include <SDL.h>
 void falha_instalar(void);
+// On screen or in the background (window events), recorded with a SIGTERM.
+void falha_visivel(int v);
 void falha_iniciar(int sessaoAnteriorMorreu);
 int  falha_aberta(void);
 int  falha_evento(const SDL_Event *e);   // 1 = taken

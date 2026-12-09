@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "text.h"
 #include "idioma.h"
+#include "anim.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -242,6 +243,7 @@ static int gemea(const char *fonte, int som, char *dst, size_t n) {
 // (webostv.developer.lge.com/faq "Can I use two video tags at the same time"),
 // and CH+ crashed on the TV in every one of those versions. Never load a
 // second media while a trailer plays.
+static void somMudou(void);
 #ifndef __EMSCRIPTEN__
 static void recarregarGemea(int som);
 static void recarregar(const char *fonte);
@@ -361,6 +363,7 @@ void trailer_abrir(const char *fonte, GfxRect r, int som, int modoCheia) {
     // (the normal path below). Only a different playlist of the same trailer
     // (an old "-mudo" one) still goes through the unload/reload.
     if (mesma && !strcmp(fonteAtual, fonte) && som != comSom) {
+      somMudou();
       printf("[trailer] som %s (mesmo stream, sem recarregar)\n", som ? "ligado" : "desligado");
       fflush(stdout);
     }
@@ -448,6 +451,7 @@ void trailer_definir_som(int som) {
   som = som != 0;
   if (som == comSom) return;
   comSom = som;
+  somMudou();
   printf("[trailer] som %s\n", som ? "ligado" : "desligado");
   fflush(stdout);
 #ifndef __EMSCRIPTEN__
@@ -541,6 +545,35 @@ int trailer_tocando(void) {
 }
 int trailer_imagem(void) { return trailer_tocando() && !trailer_trocando(); }
 const char *trailer_fonte(void) { return aberto ? fonteAtual : ""; }
+
+// SOUND CUE (Roro, 09/12: "some small UI volume icon pop up and fade in and
+// out as I mute/unmute"): a small dark glass disc with the Lucide speaker,
+// top-right of wherever the trailer plays, for ~1.2 s after each toggle.
+static Uint32 somMudouEm;
+#define CUE_ENTRA_MS 160u
+#define CUE_FICA_MS  750u
+#define CUE_SAI_MS   380u
+static void somMudou(void) { somMudouEm = SDL_GetTicks(); if (!somMudouEm) somMudouEm = 1; }
+void trailer_desenhar_som(Uint32 agora) {
+  Uint32 d;
+  float a, esc, tam, m, cx, cy;
+  GfxRect disco, ic;
+  if (!somMudouEm || !aberto) return;
+  d = agora - somMudouEm;
+  if (d >= CUE_ENTRA_MS + CUE_FICA_MS + CUE_SAI_MS) { somMudouEm = 0; return; }
+  if (d < CUE_ENTRA_MS) { float p = (float)d / CUE_ENTRA_MS; a = anim_suave(p); esc = 0.82f + 0.18f * anim_suave(p); }
+  else if (d < CUE_ENTRA_MS + CUE_FICA_MS) { a = 1.0f; esc = 1.0f; }
+  else { float p = (float)(d - CUE_ENTRA_MS - CUE_FICA_MS) / CUE_SAI_MS; a = 1.0f - anim_suave(p); esc = 1.0f - 0.06f * p; }
+  // Smaller on a poster, a touch bigger over a full-screen picture.
+  tam = (rect.w >= NV_TELA_W * 0.9f ? 76.0f : 56.0f) * esc;
+  m = rect.w >= NV_TELA_W * 0.9f ? 56.0f : 16.0f;
+  cx = rect.x + rect.w - m - 38.0f * (rect.w >= NV_TELA_W * 0.9f ? 1.0f : 0.737f);
+  cy = rect.y + m + 38.0f * (rect.w >= NV_TELA_W * 0.9f ? 1.0f : 0.737f);
+  disco = (GfxRect){ cx - tam * 0.5f, cy - tam * 0.5f, tam, tam };
+  gfx_cor(disco, NV_RAIO_PILL, 0.06f, 0.06f, 0.07f, 0.62f * a);
+  ic = (GfxRect){ cx - tam * 0.23f, cy - tam * 0.23f, tam * 0.46f, tam * 0.46f };
+  gfx_icone(ic, comSom ? "plr_volume-2" : "plr_volume-x", 1.0f, 1.0f, 1.0f, 0.96f * a);
+}
 
 // Full-screen trailer: the sound state and the arrows, bottom left, so the
 // person knows UP/DOWN toggle the sound.

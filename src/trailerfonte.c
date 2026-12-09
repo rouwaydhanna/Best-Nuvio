@@ -96,10 +96,8 @@ int trailerfonte_tizen(void) {
 #endif
 }
 
-int trailerfonte_imdb_mudo(void) {
-#ifdef __EMSCRIPTEN__
-  return 1;   // Samsung: the <video> element's `muted` holds
-#else
-  return 0;
-#endif
-}
+// IMDb MP4s carry their audio muxed in. LG skipped them for muted autoplay
+// until 1.5.96 made the stream's own volume the mute (Roro confirmed it
+// silences, 09/12), so posters, hero and title page can use them too: many
+// titles (new releases) exist only on IMDb.
+int trailerfonte_imdb_mudo(void) { return 1; }

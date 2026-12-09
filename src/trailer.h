@@ -75,4 +75,6 @@ GfxRect trailer_retangulo(void);
 int  trailer_evento(const SDL_Event *e);
 void trailer_atualizar(Uint32 agora);
 
+// The small speaker cue after a sound toggle; drawn last, over everything.
+void trailer_desenhar_som(Uint32 agora);
 #endif

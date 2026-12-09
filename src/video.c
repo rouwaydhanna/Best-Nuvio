@@ -425,6 +425,7 @@ typedef int (*Filtro)(LSHandle *, LSMessage *, void *);
 static void chamar(const char *metodo, const char *carga, Filtro cb);  // used by loadCompleted
 static int soLog(LSHandle *h, LSMessage *m, void *u);
 static void tvMudoRestaurar(void);
+static int aoMemoria(LSHandle *h, LSMessage *m, void *u);
 static volatile int tvMudoQuer, tvMudoEnviado, tvMudoFalhou;   // see video_mudo_tv
 static void tvMudoBombear(void);
 
@@ -494,6 +495,12 @@ static int         (*lsUnregister)(LSHandle *, void *);
 static int         (*lsAttach)(LSHandle *, void *, void *);
 static int         (*lsCall)(LSHandle *, const char *, const char *, Filtro, void *, unsigned long *, void *);
 static const char *(*lsPayload)(LSMessage *);
+static int aoMemoria(LSHandle *h, LSMessage *m, void *u) {
+  const char *p = lsPayload(m);
+  (void)h; (void)u;
+  printf("[mem] memorymanager: %.300s\n", p ? p : "(nulo)"); fflush(stdout);
+  return 1;
+}
 static void *(*loopNovo)(void *, int);
 static void  (*loopRodar)(void *);
 static void  (*loopParar)(void *);
@@ -1597,6 +1604,9 @@ static int iniciar(int automatico) {
   }
   ligado = 1;
   tvMudoRestaurar();
+  // The TV's memory level, logged on every change: if webOS closes the app
+  // under memory pressure, the log shows the level climbing first.
+  chamarEm("com.webos.memorymanager", "getCurrentMemState", "{\"subscribe\":true}", aoMemoria);
   printf("[video] pronto (webOS %d, acb=%ld, janela=%s)\n",
          webosMaior(), acb, expWin[0] ? expWin : "-");
   fflush(stdout);

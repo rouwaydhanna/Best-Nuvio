@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <time.h>
 #include <sys/stat.h>
 
@@ -109,9 +110,41 @@ static int valido(const Entrada *e) {
 
 // Collects all the MP4s from playbackURLs (one URL per definition) into `e`, in
 // descending order of height. Returns the largest height, 0 with no MP4.
+// THE TRAILER, NOT JUST THE FIRST VIDEO (Roro, 09/12: Spider-Man: Beyond the
+// Spider-Verse had no trailer although one is out). primaryVideos(first:1)
+// is often a clip, teaser or featurette, or one without MP4s. Now six come
+// back: the first whose name says "Trailer" and has MP4s wins, else the first
+// with MP4s.
+static int escolherNo(const char *no, const char *fim, Entrada *e);
 static int escolher(const char *json, Entrada *e) {
-  const char *no = strstr(json, "\"node\"");
-  const char *fim = json + strlen(json);
+  const char *fimTudo = json + strlen(json);
+  const char *no = strstr(json, "\"node\""), *prox;
+  Entrada melhor;
+  int achouTrailer = 0, achou = 0;
+  memset(&melhor, 0, sizeof melhor);
+  for (; no; no = prox) {
+    const char *fim;
+    prox = strstr(no + 6, "\"node\"");
+    fim = prox ? prox : fimTudo;
+    {
+      Entrada t;
+      memset(&t, 0, sizeof t);
+      if (!escolherNo(no, fim, &t)) continue;
+      { char baixo[160]; int i;
+        for (i = 0; t.nome[i] && i < (int)sizeof baixo - 1; i++) baixo[i] = (char)tolower((unsigned char)t.nome[i]);
+        baixo[i] = 0;
+        if (strstr(baixo, "trailer") && !achouTrailer) { melhor = t; achouTrailer = achou = 1; break; } }
+      if (!achou) { melhor = t; achou = 1; }
+    }
+  }
+  if (!achou) { e->n = 0; return 0; }
+  memcpy(e->nome, melhor.nome, sizeof e->nome);
+  e->n = melhor.n;
+  memcpy(e->alt, melhor.alt, sizeof e->alt);
+  memcpy(e->url, melhor.url, sizeof e->url);
+  return e->n ? e->alt[0] : 0;
+}
+static int escolherNo(const char *no, const char *fim, Entrada *e) {
   const char *p;
   e->n = 0;
   if (!no) return 0;
@@ -155,7 +188,7 @@ static void *buscar(void *arg) {
   free(arg);
   // %7B = {  %22 = "  %28 = (  %29 = )  %3A = :  %7D = }
   snprintf(consulta, sizeof consulta,
-    "https://api.graphql.imdb.com/?query=%%7Btitle%%28id%%3A%%22%s%%22%%29%%7BprimaryVideos%%28first%%3A1%%29%%7Bedges%%7Bnode%%7Bname%%7Bvalue%%7DplaybackURLs%%7Burl%%20videoMimeType%%20videoDefinition%%7D%%7D%%7D%%7D%%7D%%7D",
+    "https://api.graphql.imdb.com/?query=%%7Btitle%%28id%%3A%%22%s%%22%%29%%7BprimaryVideos%%28first%%3A6%%29%%7Bedges%%7Bnode%%7Bname%%7Bvalue%%7DplaybackURLs%%7Burl%%20videoMimeType%%20videoDefinition%%7D%%7D%%7D%%7D%%7D%%7D",
     imdb);
 #ifdef __EMSCRIPTEN__
   // SAMSUNG (#136): the browser does not let the Referer through and the API does
