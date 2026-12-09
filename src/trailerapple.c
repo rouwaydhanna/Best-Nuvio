@@ -132,28 +132,36 @@ static int atributo(const char *linha, const char *nome, char *dst, unsigned tam
 static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam) {
   char cm[600], cr[600], linha[2048];
   char melhorInf[2048] = "", melhorUri[1024] = "", melhorAudio[128] = "";
-  int melhorW = 0, melhorAvc = 0;
+  int melhorW = 0, melhorAvc = 0, melhorClasse = 0;
   FILE *f, *g;
   caminhoMaster(imdb, cm, sizeof cm, ".m3u8");
   caminhoMaster(imdb, cr, sizeof cr, "-play.m3u8");
   if (!cm[0] || !(f = fopen(cm, "r"))) return 0;
   // Passo 1: escolher a variante.
   while (fgets(linha, sizeof linha, f)) {
-    char res[32], cod[128], aud[128], uri[1024];
-    int w = 0, avc;
+    char res[32], cod[128], aud[128], uri[1024], faixa[16];
+    int w = 0, avc, classe;
     if (strncmp(linha, "#EXT-X-STREAM-INF:", 18)) continue;
     atributo(linha, "RESOLUTION", res, sizeof res);
     atributo(linha, "CODECS", cod, sizeof cod);
     atributo(linha, "AUDIO", aud, sizeof aud);
+    atributo(linha, "VIDEO-RANGE", faixa, sizeof faixa);
     w = atoi(res);
     if (w <= 0) continue;
     if (strstr(cod, "dvh1") || strstr(cod, "dvhe")) continue;
     if (teto && w > (teto >= 1080 ? 1920 : teto >= 720 ? 1280 : 864)) continue;
     avc = strstr(cod, "avc1") != NULL;
+    // H.264 SDR FIRST, AT ANY WIDTH (Roro, 09/12, 1.6.18): The Dark Knight's
+    // master has a 3840px HEVC variant, which won on width, and the C4's
+    // pipeline died on it before the first frame, every reload. Apple's avc1
+    // variants go up to 1920, plenty for a trailer. Class: 3 avc1 SDR,
+    // 2 HEVC SDR, 1 anything HDR (PQ/HLG); higher class wins, then width.
+    classe = (faixa[0] && strcmp(faixa, "SDR")) ? 1 : avc ? 3 : 2;
     if (!fgets(uri, sizeof uri, f)) break;
     uri[strcspn(uri, "\r\n")] = 0;
     if (uri[0] == '#' || strncmp(uri, "http", 4)) continue;
-    if (w > melhorW || (w == melhorW && avc && !melhorAvc)) {
+    if (classe > melhorClasse || (classe == melhorClasse && w > melhorW)) {
+      melhorClasse = classe;
       melhorW = w; melhorAvc = avc;
       snprintf(melhorInf, sizeof melhorInf, "%s", linha);
       snprintf(melhorUri, sizeof melhorUri, "%s", uri);
@@ -220,7 +228,8 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
     }
   }
   fclose(f);
-  printf("[trailer] apple %s: variante %dpx %s (teto %d)\n", imdb, melhorW, melhorAvc ? "avc1" : "hvc1", teto);
+  printf("[trailer] apple %s: variante %dpx %s%s (teto %d)\n", imdb, melhorW, melhorAvc ? "avc1" : "hvc1",
+         melhorClasse == 1 ? " HDR" : "", teto);
   fflush(stdout);
   // The silent one is what plays by default (see above).
   { char cs[600]; struct stat st;

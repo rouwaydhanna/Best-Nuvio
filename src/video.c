@@ -108,6 +108,11 @@ const char *video_url_atual(void) { return urlAtual; }
 // executada no fio principal (video_bombear), porque recarregar de dentro do
 // tratador de evento reentra no mesmo caminho que acabou de falhar.
 static int    recuperando;
+// Reloads since the last time the clock moved. A source whose pipeline dies
+// before its first frame dies again on every reload (Roro, 09/12, 1.6.18:
+// The Dark Knight's 4K HEVC Apple trailer reloaded 25 times, black screen,
+// then the title page). After two, the source counts as failed.
+static int    recupSemAvanco;
 static double retomarEm;
 // Posicao a aplicar assim que o load terminar. Seek antes do loadCompleted e
 // mandado para um pipeline que ainda nao existe e some sem erro.
@@ -1303,8 +1308,13 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
       audioNaoSup = 1;
       marco("audio nao suportado pela TV (errorCode 200): video segue");
     } else
+    if (strstr(p, "is not running") && urlAtual[0] && !recuperando && recupSemAvanco >= 2) {
+      marco("pipeline morreu de novo sem avancar: fonte falhou");
+      falhou = 1;
+    } else
     if (strstr(p, "is not running") && urlAtual[0] && !recuperando) {
       recuperando = 1;
+      recupSemAvanco++;
       retomarEm = posSeg;
       // GUARDA AS ESCOLHAS. A posicao sozinha nao basta: o pipeline novo nasce
       // com a faixa 0 e a legenda desligada.
@@ -1317,6 +1327,7 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
   { double v = numeroDe(p, "\"currentTime\":");
     if (v >= 0) {
       posSeg = v / 1000.0;
+      if (posSeg > 0.0) recupSemAvanco = 0;
       media_clock_sample(posSeg,mediaNow(),tocando&&!bufferandoDesde&&!seekEm);
       // Primeiro quadro com avanco: o numero de inicio de verdade.
       if (cronPediu && !cronQuadro && posSeg > 0.0) {
@@ -1884,8 +1895,11 @@ void video_bombear(void) {
   if (recuperando) {
     double alvo = retomarEm;
     recuperando = 0;
+    int tentativas = recupSemAvanco;   // video_parar inside zeroes it
     marco("recarregando a fonte");
-    if (tocarInterno(urlAtual, !semDVForcado) && alvo > 1.0) {
+    int ok = tocarInterno(urlAtual, !semDVForcado);
+    recupSemAvanco = tentativas;
+    if (ok && alvo > 1.0) {
       // O seek so vale depois do load; guardar o alvo e deixar o
       // loadCompleted aplica-lo evita mandar posicao para um pipeline que
       // ainda nao existe.
@@ -2121,7 +2135,7 @@ void video_parar(void) {
   // descarregar, mas o callback antigo continuava vivo e contaminava o novo.
   sessao++;
   bindPendente = 0;
-  recuperando = 0; retomarEm = posAoCarregar = 0.0;
+  recuperando = 0; recupSemAvanco = 0; retomarEm = posAoCarregar = 0.0;
   audioAoCarregar = legAoCarregar = -1;
   legUrlAoCarregar[0] = 0;
   pausaPedida = 0; seekEm = 0; mkvPendente = 0;
