@@ -134,6 +134,7 @@
 // announcement fall after a separator, with a DASHED axis and the status in
 // place of the numeral. "A definir" (TBD) written where a day should be is
 // invented metadata.
+#include "imdbep.h"
 #include "agendaui.h"
 #include "agenda.h"
 #include "gfx.h"
@@ -1218,7 +1219,7 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
     if (n) snprintf(apoio + n, sizeof apoio - n, " \xc2\xb7 %s", ano);
     else   snprintf(apoio, sizeof apoio, "%s", ano);
   }
-  if (ci && ci->nota > 0) imdbW = badge_imdb_largura(ci->nota);
+  if (ci && imdbep_nota_item(ci) > 0) imdbW = badge_imdb_largura(imdbep_nota_item(ci));
   selosW = imdbW > 0.0f ? imdbW + BADGE_GAP : 0.0f;
   apoioW = textW - selosW;
   if (apoioW < 180.0f) apoioW = 180.0f;
@@ -1240,7 +1241,7 @@ static void desenhaConteudo(const AgItem *it, float xCont, float xDir,
     float sx = tx;
     yb += 6.0f;
     if (l3.h) { txt_desenhar(l3, tx, yb + (l3h - (float)l3.h) * 0.5f); sx += (float)l3.w + BADGE_GAP; }
-    if (imdbW > 0.0f) badge_imdb(sx, yb, ci->nota, emFoco, 1.0f);
+    if (imdbW > 0.0f) badge_imdb(sx, yb, imdbep_nota_item(ci), emFoco, 1.0f);
     yb += l3h;
   }
 

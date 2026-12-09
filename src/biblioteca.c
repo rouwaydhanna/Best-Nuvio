@@ -61,6 +61,7 @@
 //      separated from focus, the user loses sight of where they are.
 //   2. Scrolling moves the MINIMUM for the focused row to fit. Aligning the focused
 //      row to the top pushes the header off screen on the first descent.
+#include "imdbep.h"
 #include "biblioteca.h"
 #include "contalib.h"
 #include "salvos.h"
@@ -1444,14 +1445,14 @@ static void linhaMeta(const CatItem *ci, char *dst, size_t n) {
 // does not get a decorative dash: the focused row receives only a chevron, which
 // answers visually to OK to open; at rest the space stays clean.
 static float larguraNota(const CatItem *ci) {
-  return ci && ci->nota > 0 ? badge_imdb_largura(ci->nota) : BIB_CHEV_W;
+  return ci && imdbep_nota_item(ci) > 0 ? badge_imdb_largura(imdbep_nota_item(ci)) : BIB_CHEV_W;
 }
 
 static void desenhaNota(const CatItem *ci, float xDir, float yCentro,
                         int tinta, float f, float a) {
-  if (ci && ci->nota > 0) {
-    float w = badge_imdb_largura(ci->nota);
-    badge_imdb(xDir - w, yCentro - BADGE_H * 0.5f, ci->nota,
+  if (ci && imdbep_nota_item(ci) > 0) {
+    float w = badge_imdb_largura(imdbep_nota_item(ci));
+    badge_imdb(xDir - w, yCentro - BADGE_H * 0.5f, imdbep_nota_item(ci),
                f > 0.5f, a);
     return;
   }

@@ -75,7 +75,7 @@ void continuar_desenhar(const CatItem *ci, GfxRect r, float raio) {
   int notaShow = 0, notaEp = 0;
   char etiq[24] = "";
   if (ajustes_notas_home() && badge_imdb_visivel()) {
-    notaShow = ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+    notaShow = imdbep_nota_item(ci);
     if (notaShow > 0) seloLarg = badge_imdb_largura(notaShow);
     // The EPISODE's IMDb rating stacked above the show's (Roro, 2026-12-06:
     // "it would be nice to also see the highlighted episode's imdb score").

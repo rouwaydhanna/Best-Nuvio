@@ -1109,7 +1109,7 @@ semTend:
   // independente e continua aparecendo quando existe.
   // Episode card: the episode's rating alone (Roro, 2026-12-06).
   int notaShow = (!badge_imdb_visivel() || temNotaEp) ? 0
-               : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+               : imdbep_nota_item(ci);
   if (notaShow > 0 && ci->imdb[0] && strncmp(ci->imdb, "tmdb:", 5) != 0) {
     float bw = badge_imdb_largura(notaShow);
     float xMin = px + pad + (ci->logo[0] ? w * 0.34f : 0.0f);
@@ -3217,7 +3217,7 @@ static void desenhaHero(Uint32 agora, float saida) {
   nota[0] = 0;
   // No catalog rating (e.g. a Continue watching card built from progress alone):
   // IMDb's own, same source as the episode rating below.
-  int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : ci->nota > 0 ? ci->nota : imdbep_nota_titulo(ci->imdb);
+  int notaShow = (!ci || !badge_imdb_visivel()) ? 0 : imdbep_nota_item(ci);
   if (notaShow > 0) snprintf(nota, sizeof nota, "%.1f", notaShow / 10.0f);
   // The episode the hero talks about ("S6 E6 · ...") gets its own IMDb rating.
   // Any item that IS an episode (Continue watching, up next) — not only the

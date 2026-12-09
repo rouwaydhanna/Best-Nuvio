@@ -19,6 +19,7 @@
 // thread and returns 0 until it lands.
 #ifndef NV_IMDBEP_H
 #define NV_IMDBEP_H
+#include "catalogo.h"
 
 // IMDb rating of episode `episodio` of season `temporada` of the series `serie`
 // ("tt..." id; anything after a ':' is ignored), in tenths (87 = 8.7). 0 while
@@ -32,5 +33,9 @@ int imdbep_carregando(const char *serie, int temporada);
 // IMDb rating of the title itself (series or movie), in tenths; 0 while
 // unknown. For a series it comes for free with the episode query.
 int imdbep_nota_titulo(const char *imdb);
+
+// The IMDb rating to show for a catalog item (1.6.14, Roro: IMDb's daily file
+// everywhere): the dataset's, else the catalog's own `nota`. Cheap.
+int imdbep_nota_item(const CatItem *ci);
 
 #endif
