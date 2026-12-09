@@ -860,11 +860,18 @@ typedef struct {
 // to FIND: the category column and the header of each collapsible block. None
 // repeats across categories.
 static const Item TELA[] = {
-  SEC("Conta", "Conta e status de sincronização", "aj_user-round"),
+  // 1.6 REGROUP (Roro, 2026-12-09: "the settings are a bit all over the place").
+  // Ten categories, each answering ONE question: who am I (Account), how does
+  // the app look (Appearance), what is on the Home (Home), what does a title
+  // page show (Title page), how does it play (Playback), which ratings
+  // (Ratings), which outside services (Services: Trakt, Simkl, TMDB, MDBList,
+  // which used to be split over two categories), addons, this TV (Advanced),
+  // and About. The old "Layout" mixed the Home with the title page.
+  SEC("Conta", "Perfil, sincronização e saída", "aj_user-round"),
     OPC(AJ_PERFIL_ATIVO), OPC(AJ_CLASSIF_MAX), OPC(AJ_MARATONA), OPC(AJ_LIMPAR_FILA),
     OPC(AJ_SYNC), OPC(AJ_SAIR),
 
-  SEC("Aparência", "Cor de destaque, fonte, idioma, animações e protetor de tela", "aj_palette"),
+  SEC("Aparência", "Estilo, cor de destaque, fonte, idioma e protetor de tela", "aj_palette"),
     OPC(AJ_ESTILO16), OPC(AJ_FONTE_TITULOS), OPC(AJ_FOCO_BRILHO),
     OPC(AJ_FOCO_ESCURECE), OPC(AJ_FUNDO_OLED),
     OPC(AJ_TEMA), OPC(AJ_FONTE_APP), OPC(AJ_IDIOMA), OPC(AJ_ANIM),
@@ -872,65 +879,37 @@ static const Item TELA[] = {
       OPC(AJ_PROT_ATRASO), OPC(AJ_PROT_FONTE), OPC(AJ_PROT_TROCA),
       OPC(AJ_PROT_RELOGIO), OPC(AJ_PROT_INFO), OPC(AJ_PROT_VER),
 
-  SEC("Layout", "Estrutura da página inicial e estilos de pôster", "aj_layout-dashboard"),
-    GRP("Layout da Home", "Escolha a estrutura e a fonte do destaque.", "aj_panel-top"),
-      OPC(AJ_LANDSCAPE), OPC(AJ_HERO_CHEIO), OPC(AJ_HERO_FUNDO),
+  SEC("Home", "Destaque, fileiras, Continuar assistindo e cartões", "aj_house"),
+    GRP("Destaque", "O título grande no topo da Home.", "aj_panel-top"),
+      OPC(AJ_HERO), OPC(AJ_HERO_CATALOGOS), OPC(AJ_HERO_CHEIO), OPC(AJ_HERO_FUNDO),
       OPC(AJ_HERO_ARTE_DIF), OPC(AJ_HERO_TRAILER), OPC(AJ_HERO_ROTACAO),
-    GRP("Conteúdo da Home", "Controle o que aparece na home e na busca.", "aj_rows-3"),
-      // The rows sheet is back here (1.5.44): it is where the Trakt rows
-      // (watchlist, recommendations, collection, personal lists) are switched on.
-      OPC(AJ_FIL_ORDEM), OPC(AJ_FIL_LIMITE),
-      OPC(AJ_HERO), OPC(AJ_HERO_CATALOGOS), OPC(AJ_MENU_DESCOBRIR),
-      OPC(AJ_GRAD_CLASSICO), OPC(AJ_ROTULOS), OPC(AJ_NOME_ADDON),
-      OPC(AJ_SUFIXO_TIPO), OPC(AJ_OCULTAR_NLANC), OPC(AJ_NOTAS_HOME),
-      OPC(AJ_PS_FUNDO),
+    GRP("Fileiras", "Quais fileiras aparecem, em que ordem e com que rótulos.", "aj_rows-3"),
+      // The rows sheet (1.5.44): where the Trakt rows are switched on.
+      OPC(AJ_FIL_ORDEM), OPC(AJ_FIL_LIMITE), OPC(AJ_MENU_DESCOBRIR),
+      OPC(AJ_ROTULOS), OPC(AJ_NOME_ADDON), OPC(AJ_SUFIXO_TIPO),
+      OPC(AJ_OCULTAR_NLANC), OPC(AJ_NOTAS_HOME), OPC(AJ_PS_FUNDO),
     GRP("Continuar assistindo", "Configure os próximos episódios e a ordem.", "aj_rotate-ccw-clock"),
       OPC(AJ_CW_LIGADO), OPC(AJ_CW_OK), OPC(AJ_CW_FONTE), OPC(AJ_CW_ESTILO),
       OPC(AJ_CW_THUMB), OPC(AJ_CW_BLUR_PROX), OPC(AJ_CW_FURTHEST),
       OPC(AJ_CW_NAO_EXIBIDOS), OPC(AJ_CW_ORDEM),
-    GRP("Página de detalhes", "Personalize as telas de títulos e episódios.", "aj_file-text"),
-      OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_TRAILER), OPC(AJ_DET_META_EXT),
-      OPC(AJ_DET_DATA_CHEIA), OPC(AJ_DET_VEU), OPC(AJ_DET_TRAILER_AUTO),
-      OPC(AJ_TRAILER_QUAL), OPC(AJ_TRAILER_ASPECTO), OPC(AJ_TRAILER_FONTE),
-    GRP("Foco no pôster", "Defina o comportamento ao selecionar um título.", "aj_scan"),
-      OPC(AJ_EXPANDIR), OPC(AJ_EXPANDIR_ATRASO), OPC(AJ_TRAILER_CARTAZ), OPC(AJ_BORDA_FOCO),
-      OPC(AJ_DISPONIVEL), OPC(AJ_TENDENCIA),
+    GRP("Pôsteres e foco", "Formato, foco e o que aparece sobre o pôster.", "aj_scan"),
+      OPC(AJ_LANDSCAPE), OPC(AJ_EXPANDIR), OPC(AJ_EXPANDIR_ATRASO), OPC(AJ_TRAILER_CARTAZ),
+      OPC(AJ_BORDA_FOCO), OPC(AJ_GRAD_CLASSICO), OPC(AJ_DISPONIVEL), OPC(AJ_TENDENCIA),
     GRP("Estilo dos cartões", "Largura, arredondamento e efeito de profundidade.", "aj_gallery-vertical-end"),
       OPC(AJ_LARGURA_DP), OPC(AJ_RAIO_DP),
       OPC(AJ_PROF), OPC(AJ_PROF_BORDA), OPC(AJ_PROF_BRILHO),
       OPC(AJ_PROF_COBERTURA), OPC(AJ_PROF_POSTERS), OPC(AJ_PROF_CW),
       OPC(AJ_PROF_EPS), OPC(AJ_PROF_ELENCO), OPC(AJ_PROF_TRAILERS),
 
-  // Its own category since 1.5.51 (Roro: "a setting to choose which places you
-  // want to see ratings from ... multiple or none"). The mdblist_show_* toggles
-  // used to hide inside Integrations > MDBList, greyed out without an mdbList
-  // key, and only touched the title page's ratings row. Now they rule every
-  // rating badge in the app (badges.c, detail.c, home.c, pausao.c).
-  SEC("Avaliações", "Quais fontes de nota aparecem no app", "aj_star"),
-    OPC(AJ_NOTAS_GRAFICO),
-    OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TRAKT), OPC(AJ_MDB_TMDB),
-    OPC(AJ_MDB_TOMATES), OPC(AJ_MDB_META), OPC(AJ_MDB_AUDIENCIA),
-    OPC(AJ_MDB_LETTER), OPC(AJ_MDB_MAL),
+  SEC("Página do título", "Episódios, fundo e trailers da página de um título", "aj_file-text"),
+    OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_CHEIA),
+    OPC(AJ_DET_VEU),
+    ROT("Trailers"),
+      OPC(AJ_DET_TRAILER), OPC(AJ_DET_TRAILER_AUTO),
+      OPC(AJ_TRAILER_QUAL), OPC(AJ_TRAILER_ASPECTO), OPC(AJ_TRAILER_FONTE),
 
-  SEC("Conteúdo", "Gerencie addons e plugins", "aj_puzzle"),
-    OPC(AJ_ADDONS),
-#ifndef __EMSCRIPTEN__
-    OPC(AJ_PLUGINS),
-#endif
-
-  SEC("Integrações", "Serviços de metadados e de notas", "aj_plug"),
-    GRP("TMDB", "Metadados, arte, elenco e trailers vindos do TMDB.", "aj_database"),
-      OPC(AJ_TMDB_LIGADO), OPC(AJ_TMDB_IDIOMA), OPC(AJ_TMDB_ARTE),
-      OPC(AJ_TMDB_BASICO), OPC(AJ_TMDB_FICHA), OPC(AJ_TMDB_DATAS),
-      OPC(AJ_TMDB_ELENCO), OPC(AJ_TMDB_PROD), OPC(AJ_TMDB_REDES),
-      OPC(AJ_TMDB_EPS), OPC(AJ_TMDB_TRAILERS), OPC(AJ_TMDB_MAIS),
-      OPC(AJ_TMDB_COL), OPC(AJ_TMDB_CW),
-    GRP("MDBList", "Notas extras (Rotten Tomatoes, Metacritic…) na página do título.", "aj_folders"),
-      OPC(AJ_MDB_LIGADO), OPC(AJ_MDB_CHAVE),
-
-  // The web's blocks (playback_section_*) as LABELS and not groups: there are nine
-  // rows, and the most used in the app (quality, languages) cannot be left behind
-  // one more OK.
+  // The web's blocks (playback_section_*) as LABELS and not groups: the most
+  // used rows (quality, languages) cannot be left behind one more OK.
   SEC("Reprodução", "Player, fontes, áudio e legendas", "aj_circle-play"),
     OPC(AJ_PAUSA_OVERLAY), OPC(AJ_PROX_AUTO),
     ROT("Player e seleção de fontes"),
@@ -941,17 +920,35 @@ static const Item TELA[] = {
     ROT("Idiomas"),
       OPC(AJ_AUD_LINGUA), OPC(AJ_LEG_LINGUA), OPC(AJ_LEG_FAVORITOS),
 
-  // The web's "Tracking". "Onde o + salva" comes along because it only makes sense with
-  // one of the two linked.
-  SEC("Trakt e Simkl", "Histórico, progresso e listas", "aj_list-checks"),
-    OPC(AJ_TRAKT), OPC(AJ_TRAKT_FILEIRAS), OPC(AJ_SIMKL), OPC(AJ_SALVOS_DEST),
+  // Its own category since 1.5.51: the mdblist_show_* toggles rule every
+  // rating badge in the app (badges.c, detail.c, home.c, pausao.c).
+  SEC("Avaliações", "Quais fontes de nota aparecem no app", "aj_star"),
+    OPC(AJ_NOTAS_GRAFICO),
+    OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TRAKT), OPC(AJ_MDB_TMDB),
+    OPC(AJ_MDB_TOMATES), OPC(AJ_MDB_META), OPC(AJ_MDB_AUDIENCIA),
+    OPC(AJ_MDB_LETTER), OPC(AJ_MDB_MAL),
 
-  // The web's "Advanced": performance, navigation, cache and diagnostics. All of it
-  // describes THIS TV, not the person's taste — which is why fast navigation
-  // (which the web also puts in Advanced) left "Foco no poster".
-  // The speed test lives next to the diagnostics: it is the same screen, opened
-  // already on the test (see AJ_VELOCIDADE), and the label joins the two for whoever looks for
-  // "what is wrong with this TV".
+  // Trakt, Simkl and the metadata services in one place. "Onde o + salva"
+  // comes along because it only makes sense with Trakt or Simkl linked.
+  SEC("Serviços", "Trakt, Simkl, TMDB e MDBList", "aj_plug"),
+    OPC(AJ_TRAKT), OPC(AJ_TRAKT_FILEIRAS), OPC(AJ_SIMKL), OPC(AJ_SALVOS_DEST),
+    GRP("TMDB", "Metadados, arte, elenco e trailers vindos do TMDB.", "aj_database"),
+      OPC(AJ_TMDB_LIGADO), OPC(AJ_TMDB_IDIOMA), OPC(AJ_TMDB_ARTE),
+      OPC(AJ_TMDB_BASICO), OPC(AJ_TMDB_FICHA), OPC(AJ_TMDB_DATAS),
+      OPC(AJ_TMDB_ELENCO), OPC(AJ_TMDB_PROD), OPC(AJ_TMDB_REDES),
+      OPC(AJ_TMDB_EPS), OPC(AJ_TMDB_TRAILERS), OPC(AJ_TMDB_MAIS),
+      OPC(AJ_TMDB_COL), OPC(AJ_TMDB_CW),
+    GRP("MDBList", "Notas extras (Rotten Tomatoes, Metacritic…) na página do título.", "aj_folders"),
+      OPC(AJ_MDB_LIGADO), OPC(AJ_MDB_CHAVE),
+
+  SEC("Addons", "Gerencie addons e plugins", "aj_puzzle"),
+    OPC(AJ_ADDONS),
+#ifndef __EMSCRIPTEN__
+    OPC(AJ_PLUGINS),
+#endif
+
+  // The web's "Advanced": performance, navigation, cache and diagnostics. All of
+  // it describes THIS TV, not the person's taste.
   SEC("Avançado", "Desempenho, navegação, cache e diagnósticos", "aj_monitor-cog"),
     OPC(AJ_NAV_RAPIDA), OPC(AJ_RESOLUCAO), OPC(AJ_QUALIDADE_IMG),
     OPC(AJ_TEX_MB), OPC(AJ_ESPACO),
@@ -969,13 +966,13 @@ static const Item TELA[] = {
 // checks the count.
 static const char *SECAO_AJUDA[] = {
   "O perfil em uso, o estado da sincronização com a sua conta e a saída.",
-  "A cor de destaque do foco, o idioma da interface, as animações e o protetor de tela.",
-  "Tudo o que a tela inicial mostra, o Continuar assistindo, a página de um título e a aparência dos cartazes.",
-  "Escolha de quais fontes as notas aparecem: Home, Continuar assistindo, página do título, episódios e tela de pausa. Pode ligar várias ou nenhuma.",
-  "Gerencie os addons instalados nesta conta.",
-  "Serviços de metadados: o que o TMDB enriquece na interface e as notas extras do MDBList.",
+  "O estilo da interface, a cor de destaque, a fonte, o idioma, as animações e o protetor de tela.",
+  "Tudo o que a tela inicial mostra: o destaque, as fileiras, o Continuar assistindo e a aparência dos pôsteres.",
+  "O que a página de um título mostra: episódios, data, fundo e trailers.",
   "Como o player escolhe a fonte, qualidade e formatos de áudio, e os idiomas preferidos de áudio e legenda.",
-  "Vincular o Trakt e o Simkl, e onde o + guarda o que você salva.",
+  "Escolha de quais fontes as notas aparecem: Home, Continuar assistindo, página do título, episódios e tela de pausa. Pode ligar várias ou nenhuma.",
+  "Vincular o Trakt e o Simkl, onde o + guarda o que você salva, e os serviços de metadados TMDB e MDBList.",
+  "Gerencie os addons instalados nesta conta.",
   "Ajustes desta TV: navegação, resolução, memória para imagens, o diagnóstico e o teste de velocidade.",
   "A versão instalada, a atualização e o envio de logs para quem mantém o app.",
 };
@@ -2150,6 +2147,17 @@ static char fundoGerado[512];
 static int  fundoFalhas;
 void ajustes_fundo_desfocado(void) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+  // 1.6 + OLED (Roro, 2026-12-09: "it isn't very visible when the background
+  // shows a blurred version of the last poster"): true black, with only a
+  // faint glow of the accent colour in the top-left corner so the screen is
+  // not a flat void. One soft quad instead of a full-screen blurred layer.
+  if (ajustes_fundo_oled()) {
+    float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
+    GfxRect luz = { -520.0f, -560.0f, 1700.0f, 1300.0f };
+    gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.10f);
+    (void)tela;
+    return;
+  }
   const char *arte = home_arte_hero();
   if (arte && arte[0] && strcmp(arte, fundoGerado) && fundoFalhas < 120) {
     GLuint tex = tex_obter_hero(arte);
@@ -3588,6 +3596,10 @@ static void desenhaInterruptor(float xDir, float y, float h, int ligado,
            emFoco ? 1.0f : 0.52f, 0.32f * a);
   { float c = ligado && emFoco && !focoEscuro() ? 0.12f :
               ligado ? 0.98f : 0.58f;
+    // 1.6: an ON switch on the accent track gets the accent's INK for its
+    // knob (dark on a white accent), so the knob never vanishes into the track.
+    if (ajustes_estilo16() && ligado && !emFoco)
+      c = ajustes_acento_tinta(NULL, NULL, NULL) > 0.5f ? 1.0f : 0.07f;
     gfx_cor(knob, 0.5f, c, c, c, a); }
 }
 
@@ -4026,25 +4038,34 @@ static void desenhaFavoritos(void) {
 static void desenhaIndice(void) {
   static float deslocamento;
   GfxRect lado = { AJ_SIDE_X, AJ_SIDE_Y, AJ_SIDE_W, AJ_SIDE_H };
-  const float topo = AJ_SIDE_Y + 150.0f, base = AJ_SIDE_Y + AJ_SIDE_H - 70.0f;
+  const float topo = AJ_SIDE_Y + (ajustes_estilo16() ? 120.0f : 150.0f),
+              base = AJ_SIDE_Y + AJ_SIDE_H - 70.0f;
+  const float linhaIdx = ajustes_estilo16() ? 68.0f : AJ_SIDE_LINHA;
   float ar, ag, ab;
   int s;
   ajustes_acento(&ar, &ag, &ab);
-  // Frosted glass: a light veil over the blurred background plus a thin rim.
-  gfx_cor(lado, 34.0f / lado.w, 0.78f, 0.80f, 0.84f, 0.20f);
-  gfx_rect(lado, 0, GFX_ANEL, 0, 0.0025f, 0, 34.0f / lado.w, 1.0f, 1.0f, 1.0f, 0.22f);
-  { TxtLinha t = txt_linha_corta(TXT_TITULO1, i18n("Ajustes"), 250, 250, 252, 255,
-                                 AJ_SIDE_W - 60.0f);
-    txt_desenhar(t, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + 36.0f); }
-  { float yAtual = secAtual * AJ_SIDE_LINHA;
+  if (ajustes_fundo_oled()) {
+    // OLED: solid dark column, same surface as the options card.
+    gfx_cor(lado, 34.0f / lado.w, 0.075f, 0.078f, 0.086f, 1.0f);
+    gfx_rect(lado, 0, GFX_ANEL, 0, 0.0025f, 0, 34.0f / lado.w, 1.0f, 1.0f, 1.0f, 0.08f);
+  } else {
+    // Frosted glass: a light veil over the blurred background plus a thin rim.
+    gfx_cor(lado, 34.0f / lado.w, 0.78f, 0.80f, 0.84f, 0.20f);
+    gfx_rect(lado, 0, GFX_ANEL, 0, 0.0025f, 0, 34.0f / lado.w, 1.0f, 1.0f, 1.0f, 0.22f);
+  }
+  // 1.6: a smaller "Settings" title so all ten categories fit without scrolling.
+  { TxtLinha t = txt_linha_corta(ajustes_estilo16() ? TXT_TITULO2 : TXT_TITULO1,
+                                 i18n("Ajustes"), 250, 250, 252, 255, AJ_SIDE_W - 60.0f);
+    txt_desenhar(t, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + (ajustes_estilo16() ? 34.0f : 36.0f)); }
+  { float yAtual = secAtual * linhaIdx;
     if (yAtual - deslocamento < 0.0f) deslocamento = yAtual;
-    if (yAtual + AJ_SIDE_LINHA - deslocamento > base - topo)
-      deslocamento = yAtual + AJ_SIDE_LINHA - (base - topo); }
+    if (yAtual + linhaIdx - deslocamento > base - topo)
+      deslocamento = yAtual + linhaIdx - (base - topo); }
   gfx_recorte(AJ_SIDE_X, topo - 4.0f, AJ_SIDE_W, base - topo + 8.0f);
   for (s = 0; s < nSecoes; s++) {
     const Item *sec = &TELA[secIni[s]];
-    GfxRect r = { AJ_SIDE_X + 14.0f, topo + s * AJ_SIDE_LINHA - deslocamento,
-                  AJ_SIDE_W - 28.0f, AJ_SIDE_LINHA - 8.0f };
+    GfxRect r = { AJ_SIDE_X + 14.0f, topo + s * linhaIdx - deslocamento,
+                  AJ_SIDE_W - 28.0f, linhaIdx - 8.0f };
     int atual = (s == secAtual);
     int emFoco = (atual && focoIndice);
     int c = emFoco ? AJ_TEXTO_ESCURO : 244;
@@ -4865,8 +4886,14 @@ void ajustes_desenhar(Uint32 agora) {
     if (fim > AJ_BASE) fim = AJ_BASE;
     if (fim > ini + 40.0f) {
       GfxRect card = { AJ_LISTA_X - 16.0f, ini, AJ_LISTA_W + 32.0f, fim - ini };
-      gfx_cor(card, 26.0f / card.h, 0.80f, 0.80f, 0.82f, 0.13f);
-      gfx_rect(card, 0, GFX_ANEL, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.16f);
+      if (ajustes_fundo_oled()) {
+        // OLED: a solid, slightly lifted surface instead of glass over art.
+        gfx_cor(card, 26.0f / card.h, 0.075f, 0.078f, 0.086f, 1.0f);
+        gfx_rect(card, 0, GFX_ANEL, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.08f);
+      } else {
+        gfx_cor(card, 26.0f / card.h, 0.80f, 0.80f, 0.82f, 0.13f);
+        gfx_rect(card, 0, GFX_ANEL, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.16f);
+      }
     } }
   // Aparencia uses the full width for the swatches. In the other categories, the
   // column on the right keeps the explanations and previews that already existed.

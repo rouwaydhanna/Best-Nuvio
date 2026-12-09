@@ -24,7 +24,6 @@ ocultas_legadas = {
     "AJ_RAIL", "AJ_RAIL_MODERNA", "AJ_RAIL_BLUR",
     "AJ_COR_LOGO",  # automatico no tema dinamico
     "AJ_DESCOBRIR",  # a barra lateral deixou de existir
-    "AJ_FIL_LIMITE", "AJ_FIL_ORDEM",  # controles reunidos em Addons > Reordenar Home
     "AJ_STALKER_PORTAL", "AJ_STALKER_MAC", "AJ_STALKER_LIMPAR",
     "AJ_XTREAM_SERVIDOR", "AJ_XTREAM_USUARIO", "AJ_XTREAM_SENHA",
     "AJ_XTREAM_LIMPAR",  # portais ocultos da tela de Conteudo
