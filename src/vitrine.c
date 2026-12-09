@@ -225,6 +225,46 @@ static int servicoConhecido(int id) {
   return -1;
 }
 
+// ---- my services -----------------------------------------------------------
+// The services Roro actually pays for (Roro, 2026-12-09: "New on your
+// services"). Marked by HOLDING OK on a tile of the services row; saved as
+// TMDB provider ids in NUVIO_DADOS/vitrine-meus-servicos.txt. With none
+// marked the "new on your services" rows don't exist, so they are opt-in.
+//
+// LEAVING SOON was asked too and is left out on purpose: TMDB's provider data
+// (JustWatch) says where a title IS, never until when, and JustWatch has no
+// public API for expiry dates. A row built on a guess would be wrong.
+#define VT_MEUS_MAX 16
+#define VT_MEUS_ARQ "vitrine-meus-servicos.txt"
+static long meus[VT_MEUS_MAX];
+static int nMeus, meusLidos;
+static int filNovosF = -1, filNovosS = -1;   // rows on the main page
+static Uint32 okDesde;                      // OK held on a service tile
+static int okConsumido;
+
+static void lerMeus(void) {
+  if (meusLidos) return;
+  meusLidos = 1;
+  char *t = dados_ler(VT_MEUS_ARQ), *p = t;
+  while (p && *p && nMeus < VT_MEUS_MAX) {
+    long id = strtol(p, &p, 10);
+    if (id > 0) meus[nMeus++] = id;
+    while (*p && (*p < '0' || *p > '9')) p++;
+  }
+  free(t);
+}
+static void gravarMeus(void) {
+  char t[VT_MEUS_MAX * 12 + 4] = "";
+  size_t k = 0;
+  for (int i = 0; i < nMeus; i++)
+    k += (size_t)snprintf(t + k, sizeof t - k, "%s%ld", i ? "," : "", meus[i]);
+  if (nMeus) dados_gravar(VT_MEUS_ARQ, t); else dados_apagar(VT_MEUS_ARQ);
+}
+static int ehMeu(long id) {
+  for (int i = 0; i < nMeus; i++) if (meus[i] == id) return 1;
+  return 0;
+}
+
 // ---- parsing -----------------------------------------------------------------
 static int deTmdb(const char *p, const char *f, const char *tipoPadrao, VItem *d) {
   char v[400], mt[12] = "";
@@ -403,9 +443,52 @@ static int temChave(void) {
   return c && c[0];
 }
 
+// Points the two "new on your services" rows at the marked services (or hides
+// them when none is marked). Under the lock.
+static void apontarNovos(void) {
+  VPag *pg = &pag[0];
+  char ids[VT_MEUS_MAX * 12 + 4] = "", d[16], ini[24], ini7[24];
+  size_t k = 0;
+  for (int i = 0; i < nMeus; i++)
+    k += (size_t)snprintf(ids + k, sizeof ids - k, "%s%ld", i ? "%7C" : "", meus[i]);
+  hoje(d, sizeof d);
+  { time_t t = time(NULL) - 90 * 86400; struct tm tmv;
+    localtime_r(&t, &tmv);
+    snprintf(ini, sizeof ini, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+    t = time(NULL) - 7 * 86400;
+    localtime_r(&t, &tmv);
+    snprintf(ini7, sizeof ini7, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday); }
+  for (int q = 0; q < 2; q++) {
+    int i = q ? filNovosS : filNovosF;
+    if (i < 0 || i >= pg->n) continue;
+    VFil *f = &pg->fil[i];
+    free(f->it); f->it = NULL; f->n = 0;
+    free(f->pend); f->pend = NULL; f->pendN = 0; f->pendPronto = 0;
+    f->col = 0; f->scrollX = 0; f->alfa = 0;
+    if (!nMeus) { f->url[0] = 0; f->estado = E_PRONTO; continue; }
+    snprintf(f->fonte, sizeof f->fonte, "JustWatch via TMDB · %s", regiao);
+    if (!q)
+      // Digital release (type 4, any country) in the last 90 days AND on one
+      // of my services in my region now: what just arrived for streaming.
+      snprintf(f->url, sizeof f->url, VT_TMDB "/discover/movie?api_key=%s&language=%s"
+               "&watch_region=%s&with_watch_providers=%s&with_watch_monetization_types=flatrate"
+               "&with_release_type=4&release_date.gte=%s&release_date.lte=%s"
+               "&sort_by=popularity.desc",
+               desc_chave_tmdb(), desc_tmdb_idioma(), regiao, ids, ini, d);
+    else
+      // Shows with an episode out in the last week on one of my services.
+      snprintf(f->url, sizeof f->url, VT_TMDB "/discover/tv?api_key=%s&language=%s"
+               "&watch_region=%s&with_watch_providers=%s&with_watch_monetization_types=flatrate"
+               "&air_date.gte=%s&air_date.lte=%s&sort_by=popularity.desc",
+               desc_chave_tmdb(), desc_tmdb_idioma(), regiao, ids, ini7, d);
+    f->estado = E_VAZIO;
+  }
+}
+
 static void montarPrincipal(void) {
   VPag *pg = &pag[0];
   limparPagina(pg);
+  filNovosF = filNovosS = -1;
   char reg[48];
   snprintf(reg, sizeof reg, "&region=%s", regiao);
   if (temChave()) {
@@ -418,6 +501,12 @@ static void montarPrincipal(void) {
                VT_TMDB "/watch/providers/movie?api_key=%s&language=%s&watch_region=%s",
                desc_chave_tmdb(), desc_tmdb_idioma(), regiao);
     }
+    lerMeus();
+    filNovosF = pg->n;
+    filaTmdb(pg, "Filmes novos nos seus serviços", "movie", "/discover/movie", NULL);
+    filNovosS = pg->n;
+    filaTmdb(pg, "Episódios novos nos seus serviços", "series", "/discover/tv", NULL);
+    apontarNovos();
     filaTmdb(pg, "Filmes populares", "movie", "/movie/popular", reg);
     filaTmdb(pg, "Séries populares", "series", "/tv/popular", NULL);
     filaTmdb(pg, "Nos cinemas agora", "movie", "/movie/now_playing", reg);
@@ -647,9 +736,41 @@ static void voltar(void) {
   acordar();
 }
 
+static int focoEmServico(void) {
+  if (nivel || listaRegiao || !pag[0].n) return 0;
+  const VFil *f = &pag[0].fil[pag[0].linha];
+  return f->tipo == FIL_SERVICOS && f->col < f->n;
+}
+
+static void alternarMeu(void) {
+  const VFil *f = &pag[0].fil[pag[0].linha];
+  long id = f->it[f->col].tmdb;
+  int i;
+  for (i = 0; i < nMeus && meus[i] != id; i++) {}
+  if (i < nMeus) { memmove(&meus[i], &meus[i + 1], sizeof meus[0] * (size_t)(nMeus - i - 1)); nMeus--; }
+  else if (nMeus < VT_MEUS_MAX) meus[nMeus++] = id;
+  gravarMeus();
+  pthread_mutex_lock(&trava);
+  apontarNovos();
+  pthread_mutex_unlock(&trava);
+  acordar();
+}
+
 void vitrine_evento(const SDL_Event *e) {
+  // OK on a service tile acts on RELEASE: a short press opens the service,
+  // holding it (NV_HOLD_MS, checked in vitrine_atualizar) marks it as mine.
+  if (e->type == SDL_KEYUP &&
+      (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER)) {
+    if (okDesde) {
+      int consumido = okConsumido;
+      okDesde = 0; okConsumido = 0;
+      if (!consumido && focoEmServico()) entrar();
+    }
+    return;
+  }
   if (e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
+  if (k != SDLK_RETURN && k != SDLK_KP_ENTER) { okDesde = 0; okConsumido = 0; }
   int back = k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
              e->key.keysym.scancode == NV_SCANCODE_BACK;
   if (listaRegiao) {
@@ -677,12 +798,20 @@ void vitrine_evento(const SDL_Event *e) {
       pthread_mutex_unlock(&trava);
       acordar();
     } else if (d < 0) sair = 1;   // UP on the first row: the top bar
-  } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) entrar();
+  } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    if (focoEmServico()) {
+      if (!okDesde) { okDesde = SDL_GetTicks(); if (!okDesde) okDesde = 1; okConsumido = 0; }
+    } else if (!e->key.repeat) entrar();
+  }
 }
 
 static void comoItem(const VItem *v, CatItem *c);
 void vitrine_atualizar(float dt, Uint32 agora) {
   VPag *pg = &pag[nivel];
+  if (okDesde && !okConsumido && agora - okDesde >= NV_HOLD_MS) {
+    okConsumido = 1;
+    if (focoEmServico()) alternarMeu();
+  }
   // Adopt finished downloads.
   pthread_mutex_lock(&trava);
   for (int i = 0; i < pg->n; i++) {
@@ -891,6 +1020,13 @@ static void desenharServico(const VFil *f, int c, GfxRect r, float alfa) {
     txt_bloco(TXT_BODY, v->titulo, 255, 255, 255, r.x + 16, r.y + r.h * .5f - 16,
               r.w - 32, 30, alfa, 2);
   }
+  if (ehMeu(v->tmdb)) {   // one of my services: accent disc with a check
+    float ar, ag, ab, d = 34.0f;
+    ajustes_acento(&ar, &ag, &ab);
+    GfxRect b = {r.x + r.w - d - 10, r.y + 10, d, d};
+    gfx_cor(b, .5f, ar, ag, ab, alfa);
+    gfx_icone((GfxRect){b.x + 5, b.y + 5, d - 10, d - 10}, "check", 1, 1, 1, alfa);
+  }
 }
 
 static void desenharGenero(int g, GfxRect r, float alfa) {
@@ -949,6 +1085,12 @@ void vitrine_desenhar(Uint32 agora) {
     txt_desenhar_alpha(tt, VT_X, y, rowA * (focada ? 1.0f : .78f));
     TxtLinha ft = txt_linha(TXT_CAPTION2, f->fonte, 255, 255, 255, 255);
     txt_desenhar_alpha(ft, VT_X + tt.w + 18, y + tt.h - ft.h - 3, rowA * .45f);
+    if (focada && f->tipo == FIL_SERVICOS && f->col < f->n && temChave()) {
+      const char *dica = ehMeu(f->it[f->col].tmdb) ? "Segure OK para tirar dos seus serviços"
+                                                   : "Segure OK para marcar como seu serviço";
+      TxtLinha dt2 = txt_linha(TXT_CAPTION2, dica, 255, 255, 255, 255);
+      txt_desenhar_alpha(dt2, VT_X + tt.w + 18 + ft.w + 28, y + tt.h - dt2.h - 3, rowA * .70f);
+    }
 
     float cw = cardW(f), ch = cardH(f), cy = y + VT_TITULO_H;
     int n = filN(f);
