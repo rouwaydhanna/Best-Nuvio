@@ -329,6 +329,9 @@ static Uint32 heroUltTecla;
 // pessoa tenta chegar ao fim.
 #define HOME_HERO_LISTA 10
 static int heroAtual = 0, heroAnterior = 0;
+// Direction of the last Left/Right on the spotlight: the neighbour on that
+// side is pre-decoded first (see the 1.6 neighbour warm-up in desenhaHero).
+static int heroUltimoPasso = 1;
 static char arteHeroVista[512];
 // Candidato a heroi e desde quando ele e o candidato. Ver NV_HERO_REPOUSO_MS.
 static int    heroPendente = 0;
@@ -913,6 +916,7 @@ static void heroPasso(int d) {
   // the first goes to the last.
   alvo = heroIdxEm(((pos + d) % n + n) % n);
   if (alvo < 0) return;
+  heroUltimoPasso = d < 0 ? -1 : 1;
   heroPendente = alvo;
   // Sem repouso: aqui a pessoa DISSE qual titulo quer. O repouso de
   // NV_HERO_REPOUSO_MS existe para o foco que atravessa uma fileira, onde cada
@@ -2976,6 +2980,36 @@ static void desenhaHero(Uint32 agora, float saida) {
   // arte e (o caminho sai do catalogo, com a pasta como reserva). Enquanto o
   // cache nao devolve textura, heroAtual nao muda e a tela segue com a arte que
   // ja estava — que e exatamente o que o dono pediu ao andar depressa.
+  // NEIGHBOUR ART PRE-DECODED (1.6). Once the spotlight has rested on a title
+  // for a moment, the previous and next titles' art (and logos) are asked of
+  // the decoder, the side you last moved toward first. The next Left/Right then
+  // finds its texture ready and switches on the same frame, instead of waiting
+  // for a 1920 px decode. Only while the spotlight has focus and nothing is
+  // pending, so it never competes with the switch itself; two extra hero
+  // textures stay resident at most (they are refreshed every frame here, so the
+  // cache keeps them, and dropped as soon as focus leaves).
+  if (focoHero && heroDesejado < 0 && heroAtual >= 0) {
+    static Uint32 repousoDesde; static int repousoIdx = -2;
+    Uint32 agoraV = SDL_GetTicks();
+    if (repousoIdx != heroAtual) { repousoIdx = heroAtual; repousoDesde = agoraV; }
+    heroSetGarantir();
+    int nv = heroSetN, pv = heroPosDe(heroAtual);
+    if (nv > 1 && pv >= 0 && agoraV - repousoDesde >= 350u) {
+      for (int k = 0; k < 2; k++) {
+        int d = k == 0 ? heroUltimoPasso : -heroUltimoPasso;
+        int iv = heroIdxEm(((pv + d) % nv + nv) % nv);
+        if (iv < 0 || iv == heroAtual) continue;
+        const char *av = arte_por_identidade(iv, 2);
+        if (av && !tex_falhou(av)) (void)tex_obter_hero(av);
+        const CatItem *cv = cat_item_exato(iv);
+        const char *lv = cv ? artehero_logo_sessao(cv) : NULL;
+        if (lv) (void)tex_obter_larg_qualquer(lv, cheio ? NV_LOGO_HERO_CHEIO_MAX_W
+                                                        : NV_LOGO_HERO_MAX_W);
+        if (nv == 2) break;
+      }
+    }
+  }
+
   if (heroDesejado >= 0 && heroDesejado != heroAtual) {
     const char *arteD = arte_por_identidade(heroDesejado, 2);
     // Ausencia de arte tambem e um estado pronto: o placeholder pertence ao
