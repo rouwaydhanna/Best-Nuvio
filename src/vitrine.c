@@ -27,6 +27,7 @@
 // LOOK. Same rules as the Home (see ui-smoothness notes): focus is a spring,
 // never a flag; a row shows its posters with one fade once the row is there
 // (no per-card pop-in); text colours are fixed rasters crossfaded by alpha.
+#include "esqueleto.h"
 #include "vitrine.h"
 #include "arteausente.h"
 #include "ajustes.h"
@@ -1065,6 +1066,10 @@ void vitrine_desenhar(Uint32 agora) {
   desenharInfo(pg, a);
 
   if (!pg->n) {
+    if (temChave() && ajustes_estilo16()) {
+      esq_fileira(VT_X, VT_LINHAS_Y, 190.0f, 285.0f, 24.0f, 10, 12.0f, a * 0.9f);
+      esq_fileira(VT_X, VT_LINHAS_Y + 400.0f, 190.0f, 285.0f, 24.0f, 10, 12.0f, a * 0.6f);
+    } else
     texto(TXT_CALLOUT, temChave() ? "Carregando…" : "Aguardando os catálogos dos addons…",
           VT_X, VT_LINHAS_Y + 40, 1200, 190, a);
   }

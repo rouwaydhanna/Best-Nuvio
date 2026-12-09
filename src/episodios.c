@@ -1,3 +1,4 @@
+#include "esqueleto.h"
 #include "episodios.h"
 #include "ajustes.h"   /* ajustes_acento: the color of the confirmation check */
 #include "idioma.h"
@@ -795,6 +796,15 @@ void episodios_desenhar(void) {
     txt_bloco(TXT_PG_FIM,ep->sinopse,sel?focoTxt*.78f:186,sel?focoTxt*.80f:188,
              sel?focoTxt*.84f:194,tx,y+78,w,25,anim,3);
   }
+  if(!n && ajustes_estilo16() && desc_episodios_carregando(titulo)) {
+    // 1.6: three episode rows taking shape while the list loads.
+    for(int k=0;k<3;k++) {
+      float yk=EP_TOP+40+k*150;
+      gfx_esqueleto((GfxRect){x+56,yk,240,135},.12f,NV_COR_ESQUELETO_R,NV_COR_ESQUELETO_G,NV_COR_ESQUELETO_B,anim);
+      esq_barra(x+320,yk+10,320,26,anim);
+      esq_linhas(x+320,yk+56,EP_W-440,2,30,anim*.8f);
+    }
+  } else
   if(!n) txt_bloco(TXT_PG_FIM,desc_episodios_carregando(titulo)?
     "Carregando episódios…":"Episódios indisponíveis. Selecione a temporada e pressione OK para tentar novamente.",
     196,198,204,x+56,EP_TOP+40,EP_W-112,28,anim,4);

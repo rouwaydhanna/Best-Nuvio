@@ -21,6 +21,7 @@
 //      the four groups.
 //   4. When scrolling, the background art does NOT blur: it goes to 15%
 //      opacity in 0.8s. The gaussian blur belonged to the Apple TV app.
+#include "esqueleto.h"
 #include "restricao.h"
 #include "detail.h"
 #include "episodios.h"
@@ -5567,6 +5568,13 @@ static void desenhaComentarios(float x, float y, float a) {
   y = cabecalhoComentarios(x, y, a);
   // Loading and "there is none" are the SAME empty list; without separating the
   // two, the episode seemed never to have any comment at all.
+  if (n == 0 && ajustes_estilo16() && !daSerie && extras_comentarios_ep_carregando()) {
+    for (int k = 0; k < 3; k++)
+      gfx_esqueleto((GfxRect){ x + k * (COM_CARD_W + 24.0f), y, COM_CARD_W, COM_CARD_H },
+                    24.0f / COM_CARD_H, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
+                    NV_COR_ESQUELETO_B, a);
+    return;
+  }
   if (n == 0) {
     const char *msg = (!daSerie && extras_comentarios_ep_carregando())
                     ? "Carregando comentários…"

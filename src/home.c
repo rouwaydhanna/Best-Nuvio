@@ -1,6 +1,7 @@
 // Home nativa compatível com a interface moderna do Nuvio 1.0.1 legacy:
 // hero no topo, navegacao superior e fileiras horizontais de posters. A
 // infraestrutura nativa cuida de cache assíncrono, foco e transições.
+#include "esqueleto.h"
 #include "home.h"
 #include "arteausente.h"
 #include "corviva.h"
@@ -4499,6 +4500,11 @@ void home_desenhar(Uint32 agora) {
   if (nFileiras > 0 && homeSegurando(agora)) {
     // Three dots breathing in turn, and the word: the rows are coming.
     float x = ajustes_conteudo_x(), yy = NV_SHELF_TOP - scrollY + 10.0f + descida;
+    if (ajustes_estilo16()) {
+      // 1.6: the SHAPE of the rows that are coming, shimmering, not a word.
+      esq_fileira(x, yy, NV_CARD_W, NV_CARD_H, 24.0f, 9, 14.0f, 0.9f);
+      esq_fileira(x, yy + NV_CARD_H + 110.0f, NV_CARD_W, NV_CARD_H, 24.0f, 9, 14.0f, 0.6f);
+    } else {
     TxtLinha t = txt_linha(TXT_COND_HERO_META, i18n("Carregando"), 200, 203, 210, 255);
     txt_desenhar_alpha(t, x, yy, 0.85f);
     for (int k = 0; k < 3; k++) {
@@ -4506,6 +4512,7 @@ void home_desenhar(Uint32 agora) {
       float a = 0.25f + 0.75f * (0.5f + 0.5f * sinf(fase * 6.2832f));
       gfx_cor((GfxRect){ x + t.w + 14.0f + k * 16.0f, yy + t.h * 0.5f - 4.0f, 8.0f, 8.0f },
               0.5f, 1.0f, 1.0f, 1.0f, a);
+    }
     }
     gfx_opacidade_grupo = 1;
     gfx_borda_foco_atual = 1.0f;
