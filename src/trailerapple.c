@@ -351,6 +351,13 @@ static void urlEncode(const char *s, char *dst, unsigned tam) {
   dst[k] = 0;
 }
 
+static int anoAtual(void) {
+  time_t t = time(NULL);
+  struct tm tmv;
+  gmtime_r(&t, &tmv);
+  return tmv.tm_year + 1900;
+}
+
 static int anoDeEpoca(double ms) {
   time_t t = (time_t)(ms / 1000.0);
   struct tm tmv;
@@ -432,7 +439,10 @@ static int escolherNaBusca(const char *corpo, const char *titulo, int ano, int s
       normalizar(tit, tn, sizeof tn);
       if (strcmp(tn, norm)) continue;
       a = kd ? anoDeEpoca(js_num(kd, ie, "releaseDate", 0)) : 0;
-      if (!a || abs(a - ano) > 1) continue;
+      // An upcoming movie can be listed with no release date yet (Spider-Man:
+      // Beyond the Spider-Verse, 12/2026): accepted only when the catalog's
+      // year is this year or later; two matches still count as none.
+      if (!a ? ano < anoAtual() : abs(a - ano) > 1) continue;
       if (achado[0] && strcmp(achado, iid)) { n = 2; break; }
       if (!achado[0]) {
         snprintf(achado, sizeof achado, "%s", iid); n = 1;
@@ -602,7 +612,8 @@ static void *buscar(void *arg) {
   // is three requests, and doing them hourly for every poster is what got the
   // app throttled). Not found: three days. No answer: not kept, and new
   // lookups wait a minute (esfriarAte) instead of hammering a refusing server.
-  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : 3 * 86400);
+  // An upcoming title gets its trailer any day now: "not found" lasts one day.
+  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : ano >= anoAtual() ? 86400 : 3 * 86400);
   if (!semResposta) gravarDisco(e);
   else esfriarAte = time(NULL) + 60;
   destrancar();

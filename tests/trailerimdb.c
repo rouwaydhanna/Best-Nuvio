@@ -9,6 +9,7 @@ char *dados_caminho(char *dst, unsigned tam, const char *nome) { (void)dst; (voi
 void dados_marcar_sujo(int leve) { (void)leve; }
 void trailer_cache_limpar_uma_vez(void) {}
 const char *dados_dir(void) { return NULL; }
+const char *desc_chave_tmdb_reserva(void) { return ""; }
 int qualidade = 0;
 int ajustes_trailer_qualidade(void) { return qualidade; }
 void rede_preparar(void);

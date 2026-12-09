@@ -4,6 +4,7 @@
 #include "js.h"
 #include "dados.h"
 #include "ajustes.h"
+#include "descoberta.h"
 #include <SDL2/SDL.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -22,7 +23,7 @@
 // reader picks by the Settings ceiling.
 #define DEF_MAX 4
 typedef struct {
-  char imdb[16];
+  char imdb[24];       // "tt..." or "tmdb:<n>" (TMDB-keyed cards, resolved in buscar)
   int  n;
   int  alt[DEF_MAX];
   char url[DEF_MAX][1024];
@@ -173,8 +174,38 @@ static int escolherNo(const char *no, const char *fim, Entrada *e) {
   return e->n ? e->alt[0] : 0;
 }
 
+// TMDB-KEYED CARDS (Roro, 09/12: Spider-Man: Beyond the Spider-Verse had no
+// trailer). Discover, TMDB addon rows and TMDB search results key their cards
+// "tmdb:<n>", and the IMDb question needs the tt id, so those titles never asked
+// IMDb at all. The thread first asks TMDB for the title's imdb_id (movie or tv
+// by the card's type; unknown type tries movie, then tv). Writes "" when TMDB
+// has none yet, -1 when there was no answer.
+static int imdbDoTmdb(const char *id, int serie, char *tt, size_t n) {
+  const char *chave = desc_chave_tmdb_reserva();
+  long num = atol(id + 5 + (id[5] == 'm' || id[5] == 't'));
+  int k, semResposta = 0;
+  tt[0] = 0;
+  if (id[5] == 'm') serie = 0;
+  else if (id[5] == 't') serie = 1;
+  if (!chave || !chave[0] || num <= 0) return 0;
+  for (k = 0; k < 2; k++) {
+    int s = serie < 0 ? k : serie;
+    char url[300], *corpo;
+    if (serie >= 0 && k) break;
+    snprintf(url, sizeof url, "https://api.themoviedb.org/3/%s/%ld/external_ids?api_key=%s",
+             s ? "tv" : "movie", num, chave);
+    corpo = rede_baixar(url, 15);
+    if (!corpo) { semResposta = 1; continue; }
+    js_texto_raiz(corpo, "imdb_id", tt, n);
+    free(corpo);
+    if (!strncmp(tt, "tt", 2)) return 1;
+    tt[0] = 0;
+  }
+  return semResposta ? -1 : 0;
+}
+
 static void *buscar(void *arg) {
-  char imdb[16];
+  char imdb[24], tt[24];
   char consulta[512];
   char *corpo;
   Entrada lida;
@@ -184,19 +215,36 @@ static void *buscar(void *arg) {
     "Referer: https://www.imdb.com/",
     NULL };
   Entrada *e;
-  snprintf(imdb, sizeof imdb, "%s", (const char *)arg);
+  int serie = ((const char *)arg)[0] - '1';   // '0' unknown, '1' movie, '2' series
+  snprintf(imdb, sizeof imdb, "%s", (const char *)arg + 1);
   free(arg);
+  snprintf(tt, sizeof tt, "%s", imdb);
+  if (!strncmp(imdb, "tmdb:", 5)) {
+    int r = imdbDoTmdb(imdb, serie, tt, sizeof tt);
+    printf("[trailer] imdb %s: tmdb -> %s\n", imdb, r > 0 ? tt : r < 0 ? "sem resposta" : "sem imdb_id");
+    fflush(stdout);
+    if (r <= 0) {
+      trancar();
+      Entrada *e = reservar(imdb);
+      e->emVoo = 0; e->respondeu = 1; e->n = 0;
+      // No imdb id yet (a new title): ask again in a day. No answer: not kept.
+      e->expira = r < 0 ? 0 : (long)time(NULL) + 86400;
+      if (r == 0) gravarDisco(e); else esfriarAte = time(NULL) + 60;
+      destrancar();
+      return NULL;
+    }
+  }
   // %7B = {  %22 = "  %28 = (  %29 = )  %3A = :  %7D = }
   snprintf(consulta, sizeof consulta,
     "https://api.graphql.imdb.com/?query=%%7Btitle%%28id%%3A%%22%s%%22%%29%%7BprimaryVideos%%28first%%3A6%%29%%7Bedges%%7Bnode%%7Bname%%7Bvalue%%7DplaybackURLs%%7Burl%%20videoMimeType%%20videoDefinition%%7D%%7D%%7D%%7D%%7D%%7D",
-    imdb);
+    tt);
 #ifdef __EMSCRIPTEN__
   // SAMSUNG (#136): the browser does not let the Referer through and the API does
   // not send CORS to a wgt — the same query goes through the recommendations
   // service, which returns the raw response. Without it in the build there is no
   // way (and trailerfonte_imdb_tizen already took IMDb out of the order).
   (void)cabs;
-  if (NV_REC_URL[0]) snprintf(consulta, sizeof consulta, "%s/v1/trailer/imdb?id=%s", NV_REC_URL, imdb);
+  if (NV_REC_URL[0]) snprintf(consulta, sizeof consulta, "%s/v1/trailer/imdb?id=%s", NV_REC_URL, tt);
   else consulta[0] = 0;
   corpo = consulta[0] ? rede_baixar(consulta, 15) : NULL;
 #else
@@ -232,11 +280,12 @@ static void *buscar(void *arg) {
   return NULL;
 }
 
-void trailerimdb_pedir(const char *imdb) {
+void trailerimdb_pedir(const char *imdb) { trailerimdb_pedir_tipo(imdb, -1); }
+void trailerimdb_pedir_tipo(const char *imdb, int serie) {
   Entrada *e;
   pthread_t f;
   char *arg;
-  if (!imdb || strncmp(imdb, "tt", 2)) return;
+  if (!imdb || (strncmp(imdb, "tt", 2) && strncmp(imdb, "tmdb:", 5)) || strlen(imdb) >= sizeof e->imdb) return;
   trailer_cache_limpar_uma_vez();
   trancar();
   e = reservar(imdb);
@@ -246,8 +295,10 @@ void trailerimdb_pedir(const char *imdb) {
   if (time(NULL) < esfriarAte) { e->respondeu = 1; e->expira = 0; e->n = 0; destrancar(); return; }
   e->emVoo = 1; e->respondeu = 0;
   destrancar();
-  arg = strdup(imdb);
+  arg = malloc(strlen(imdb) + 2);
   if (!arg) return;
+  arg[0] = (char)('1' + (serie < 0 ? -1 : serie ? 1 : 0));
+  strcpy(arg + 1, imdb);
   if (pthread_create(&f, NULL, buscar, arg) == 0) pthread_detach(f);
   else { free(arg); trancar(); e->emVoo = 0; destrancar(); }
 }

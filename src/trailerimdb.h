@@ -27,6 +27,9 @@
 // repeat the request for a title that already has a valid response or that is in
 // flight.
 void        trailerimdb_pedir(const char *imdb);
+// Same, with the card's type (0 movie, 1 series, -1 unknown). `imdb` may also be
+// a TMDB card key "tmdb:<n>": the lookup then asks TMDB for the tt id first.
+void        trailerimdb_pedir_tipo(const char *imdb, int serie);
 // URL of the MP4 (the best up to 1080p) or NULL while there is none. `nome`
 // receives the video's title ("Trailer", "Official Trailer 2") when it is not
 // NULL.

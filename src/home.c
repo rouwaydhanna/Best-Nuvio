@@ -4059,7 +4059,7 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     cartazDesde = agora; cartazTentado = cartazAppleFalhou = 0;
     if (!cartazSaindo) cartazFade = 0.0f;
     trailerapple_pedir(ci->imdb, ci->titulo, ci->meta, ci->tipo[0] ? !strcmp(ci->tipo, "series") : 0);
-    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir(ci->imdb);
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir_tipo(ci->imdb, ci->tipo[0] ? !strcmp(ci->tipo, "series") : -1);
   }
   // Someone else (the hero, the title page) took the video plane.
   if (cartazAbriu && !trailer_aberto()) {
@@ -4178,7 +4178,7 @@ void home_trailer_passo(int topo, float dt, Uint32 agora) {
 #endif
     // O IMDb exige Referer, que navegador nenhum deixa por (e o CORS dele so
     // aceita imdb.com): na Samsung so pelo servico de recomendacoes (#136).
-    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir(ci->imdb);
+    if ((!trailerfonte_tizen() || trailerfonte_imdb_tizen()) && trailerfonte_imdb_mudo()) trailerimdb_pedir_tipo(ci->imdb, ci->tipo[0] ? !strcmp(ci->tipo, "series") : -1);
   } else {
     decorrido = agora - heroTrailerDesde;
 #ifdef __EMSCRIPTEN__
