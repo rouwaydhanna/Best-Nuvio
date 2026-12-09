@@ -358,7 +358,9 @@
 //     frame — nothing moved. There is no fade-in.
 // There is no crossfade at any moment: the old art and the new one never appear
 // together. It was 900 ms of blending, almost triple the time and the wrong shape.
-#define NV_HERO_FADE_MS       220.0f
+// 180 since 1.5.97, with the NEW art easing OUT (visible from the first
+// frames) instead of the symmetric curve: the switch reads as immediate.
+#define NV_HERO_FADE_MS       180.0f
 // REST BEFORE SWITCHING THE HERO. The background only follows focus after it
 // STOPS for this long.
 //
@@ -373,7 +375,18 @@
 // 220 ms: above the repeat interval of a held D-pad (~130 ms on this TV),
 // so crossing the row triggers no switch; and short enough that
 // stopping on the card and seeing the background respond feels immediate.
-#define NV_HERO_REPOUSO_MS    220
+//
+// 160 since 1.5.97 (Roro: "a slight delay, max 0.5 s, before the spotlight
+// changes"): still above the held D-pad's repeat, and an ISOLATED press skips
+// the rest entirely (NV_HERO_PASSO_ISOLADO_MS), so this only applies when the
+// person is walking quickly.
+#define NV_HERO_REPOUSO_MS    160
+// A focus step that comes this long after the previous one is a single press,
+// not a held key or a burst: the person is going to look at that card, so the
+// hero starts loading its art at once instead of waiting for the rest. A held
+// key repeats every ~130 ms (after an initial ~450 ms), which stays below this,
+// so crossing a row still switches nothing until the focus stops.
+#define NV_HERO_PASSO_ISOLADO_MS 300
 // CAP ON THE WAIT FOR THE HERO ART, after the rest.
 //
 // The hero switch only happened with the new texture ALREADY DECODED, and meanwhile

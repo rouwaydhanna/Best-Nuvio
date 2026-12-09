@@ -2502,8 +2502,19 @@ void home_atualizar(float dt, Uint32 agora) {
     // atravessar uma fileira pedia uma dezena delas em dois segundos — o cache
     // estourava e despejava os posteres visiveis. Ver a nota em layout.h.
     if (alvo >= 0 && alvo != heroPendente) {
+      // A SINGLE PRESS SKIPS THE REST (Roro, 1.5.97: up to half a second
+      // before the spotlight followed the card). The rest exists for the focus
+      // that crosses a row; a step that comes long after the previous one is
+      // someone stopping on this card, so its art starts decoding now.
+      static Uint32 heroPassoEm;
+      int isolado = agora - heroPassoEm >= NV_HERO_PASSO_ISOLADO_MS;
+      heroPassoEm = agora;
       heroPendente = alvo;
-      heroPendenteEm = agora;
+      heroPendenteEm = isolado ? agora - NV_HERO_REPOUSO_MS : agora;
+      // A switch announced but not on screen yet belongs to a card the focus
+      // already left: drop it, so walking on keeps the art that is there
+      // instead of flashing the card the walk started from.
+      if (heroDesejado >= 0 && heroDesejado != heroAtual) heroDesejado = -1;
       // AQUECE O ARQUIVO JA, no passo do foco e nao no da troca. O pedido de
       // 1920 so acontecia quando o candidato virava heroi desejado — depois do
       // repouso — e o download+decode de uma arte de tela cheia nao cabe no
@@ -2889,6 +2900,14 @@ static void desenhaHero(Uint32 agora, float saida) {
     // Ausencia de arte tambem e um estado pronto: o placeholder pertence ao
     // item e pode entrar sem apagar o hero anterior primeiro.
     int artePronta = !arteD || tex_obter_hero(arteD);
+    // THE LOGO DECODES ALONGSIDE THE ART (1.5.97). It was only requested once
+    // the title was on screen, so it popped in a moment after the art. Asking
+    // for it while the art decodes puts it on the other decode thread at the
+    // same time; the switch itself does not wait for it.
+    { const CatItem *cD = cat_item_exato(heroDesejado);
+      const char *logoD = cD ? artehero_logo_sessao(cD) : NULL;
+      if (logoD) (void)tex_obter_larg_qualquer(logoD, cheio ? NV_LOGO_HERO_CHEIO_MAX_W
+                                                            : NV_LOGO_HERO_MAX_W); }
     // ...OU A ESPERA ESTOUROU. Ver NV_HERO_ESPERA_MS em layout.h: passar do
     // prazo troca mesmo sem textura, e o heroi mostra o marcador do titulo
     // novo em vez da arte do anterior. O pedido acima ja enfileirou o decode,
@@ -3006,8 +3025,9 @@ static void desenhaHero(Uint32 agora, float saida) {
     desenhaPlaceholderHero(r, cAnt, anim_suave(heroSai) * aArte, 0);
   }
   if (tAtu && heroEntra > 0.0f) {
-    (void)desenhaArteHero(r, modoHero, ci, arteA,
-                          anim_suave(heroEntra) * aArte);
+    // Ease OUT: the new art is visible from the first frames of the fade.
+    float e = 1.0f - (1.0f - heroEntra) * (1.0f - heroEntra);
+    (void)desenhaArteHero(r, modoHero, ci, arteA, e * aArte);
   } else if (!tAtu && aTrailer <= 0.0f) {
     // ESPERANDO quando ha caminho de arte e ela ainda nao decodificou; ausente
     // quando o titulo nao tem arte nenhuma para pedir.
