@@ -1956,6 +1956,17 @@ void detail_evento(const SDL_Event *e) {
     if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { ratTemp--; if (audAberta) abrirAudiencia(); return; }
   }
 
+  // On the episode bars (1.5.108) left/right switch season as well: the bars
+  // are where the person is reading, and the grid that owns the choice may be
+  // scrolled off the top.
+  if (e->type == SDL_KEYDOWN && foco.fileira == SEC_AUD_ARCO && ehSerie() &&
+      extras_n_temporadas() > 0) {
+    int nt = extras_n_temporadas();
+    if (!ratSinc) { int t0 = audTemp(); if (t0 >= 0) ratTemp = t0; ratSinc = 1; }
+    if (e->key.keysym.sym == SDLK_RIGHT && ratTemp + 1 < nt) { ratTemp++; abrirAudiencia(); return; }
+    if (e->key.keysym.sym == SDLK_LEFT  && ratTemp > 0)      { ratTemp--; abrirAudiencia(); return; }
+  }
+
   // "Mais como este" and "Colecao" are the SAME vertical list, only the source
   // changes.
   if (e->type == SDL_KEYDOWN && foco.fileira == SEC_ELENCO && !pessoaAberta &&
@@ -4651,86 +4662,172 @@ static void cartaoNota(float x, float y, const char *marca, const char *valor,
 // .series-episode-rating-chip.* rules): >=9 excellent, >=8 great, >=7.5 good,
 // >=7 mixed, >=6 bad, >0 awful. The number is the Trakt rating, not IMDb's.
 static void corDaNota(int notaDec, float *r, float *g, float *b, float *tx) {
-  float rr, gg, bb, t;
-  if      (notaDec >= 90) { rr=0.078f; gg=0.643f; bb=0.302f; t=0.97f; }  /* #14a44d */
-  else if (notaDec >= 80) { rr=0.180f; gg=0.733f; bb=0.404f; t=0.97f; }  /* #2ebb67 */
-  else if (notaDec >= 75) { rr=0.243f; gg=0.722f; bb=0.400f; t=0.97f; }  /* #3eb866 */
-  else if (notaDec >= 70) { rr=0.906f; gg=0.706f; bb=0.196f; t=0.10f; }  /* #e7b432 */
-  else if (notaDec >= 60) { rr=0.906f; gg=0.298f; bb=0.235f; t=0.97f; }  /* #e74c3c */
-  else if (notaDec >  0)  { rr=0.388f; gg=0.224f; bb=0.455f; t=0.97f; }  /* #633974 */
-  else                    { rr=0.925f; gg=0.816f; bb=0.239f; t=0.09f; }  /* #ecd03d */
-  *r = rr; *g = gg; *b = bb; *tx = t;
+  serieaud_cor_nota(notaDec, r, g, b, tx);
 }
 
-#define RAT_PIL_W    86.0f
-#define RAT_PIL_H    62.0f
-#define RAT_PIL_GAP  10.0f
-#define RAT_TEMP_H   38.0f
-#define RAT_TEMP_GAP 10.0f
 
-// SERIES panel: row of seasons and the grid of per-episode chips.
-// It is the web's renderSeriesRatingsPanel, which until now had no source
-// here — the series tab fell back to the same cards as the movie.
-static void desenhaNotasEpisodio(float x, float y, float a) {
-  int nt = extras_n_temporadas(), t, i, ne, primeira = 0, cabem;
-  if (ratTemp >= nt) ratTemp = 0;
-  // WINDOW: with more seasons than fit in the strip (South Park has 27,
-  // #79) the row shows a stretch with the chosen one inside, instead of
-  // drawing chips off screen.
-  cabem = (int)((NV_TELA_W - NV_DETP_X * 2 + RAT_TEMP_GAP) / (58.0f + RAT_TEMP_GAP));
-  if (cabem < 1) cabem = 1;
-  if (nt > cabem) {
-    primeira = ratTemp - cabem / 2;
-    if (primeira > nt - cabem) primeira = nt - cabem;
-    if (primeira < 0) primeira = 0;
+// SERIES panel: THE WHOLE SHOW AT A GLANCE (1.5.108, Roro 2026-12-09: "only
+// shows one season at a time ... a way to see an overview of the scores across
+// the whole show"). A season x episode heatmap: one row per season, one cell
+// per episode, colored with the shared rating palette, the number written in
+// the cell when the cell is wide enough, and the season's average on the left.
+// The chosen season (ratTemp, left/right) is outlined; the bar chart below
+// shows that season in detail, so even a show too long for numbers in the
+// cells (South Park) reads exactly one row down.
+//
+// COST, counted: one draw per cell plus one per number. Values are read through
+// a cache refreshed every HM_REFRESCO_MS instead of every frame (each read is a
+// mutex + table scan in imdbep.c), and at most HM_LINHAS_MAX seasons are drawn,
+// a window that follows the chosen one.
+#define HM_LINHAS_MAX  8
+#define HM_CEL_H       46.0f
+#define HM_GAP          5.0f
+#define HM_ROT_W      150.0f
+#define HM_CAB_H       50.0f
+#define HM_RODAPE_H    38.0f
+#define HM_REFRESCO_MS 500
+
+static short hmNota[EX_TEMP_MAX][EX_EP_MAX];
+static int   hmImdb, hmIdx = -1, hmNt;
+static Uint32 hmQuando;
+
+static void hmJanela(int nt, int *primeira, int *nv) {
+  int p = 0, v = nt < HM_LINHAS_MAX ? nt : HM_LINHAS_MAX;
+  if (nt > v) {
+    p = ratTemp - v / 2;
+    if (p > nt - v) p = nt - v;
+    if (p < 0) p = 0;
   }
-  for (t = primeira; t < nt && t < primeira + cabem; t++) {
-    char rot[8];
-    float bx = x + (t - primeira) * (58.0f + RAT_TEMP_GAP);
-    GfxRect r = { bx, y, 58.0f, RAT_TEMP_H };
-    int sel = (t == ratTemp);
-    snprintf(rot, sizeof rot, "T%d", extras_temporada_numero(t));
-    gfx_cor(r, 0.5f, 1, 1, 1, (sel ? 0.28f : 0.14f) * a);
-    { TxtLinha l = txt_linha(TXT_COND_DET_META2, rot, 241, 247, 254, 255);
-      txt_desenhar_alpha(l, bx + (58.0f - l.w) * 0.5f,
-                         y + (RAT_TEMP_H - l.h) * 0.5f, a); }
-  }
-  ne = extras_n_eps(ratTemp);
-  // WHOSE ratings these are, at the end of the season row: the grid follows
-  // Settings > Ratings > Chart ratings and can be IMDb's or Trakt's.
-  { int fi = 0, k;
-    for (k = 0; k < ne && !fi; k++) notaEpGrafico(ratTemp, k, &fi);
-    if (ne > 0) {
-      int nv = nt < cabem ? nt : cabem;
-      float lx = x + nv * (58.0f + RAT_TEMP_GAP) + 14.0f;
-      TxtLinha l = txt_linha(TXT_COND_DET_META2, fi ? "Notas do IMDb" : "Notas do Trakt",
-                             179, 179, 179, 255);
-      txt_desenhar_alpha(l, lx, y + (RAT_TEMP_H - l.h) * 0.5f, a);
-    } }
-  { float gy = y + RAT_TEMP_H + 18.0f;
+  *primeira = p; *nv = v;
+}
+
+static float hmAltura(void) {
+  int nt = extras_n_temporadas(), p, nv;
+  if (nt <= 0) return 0.0f;
+  hmJanela(nt, &p, &nv);
+  return HM_CAB_H + nv * (HM_CEL_H + HM_GAP) - HM_GAP + HM_RODAPE_H;
+}
+
+static void hmAtualizar(void) {
+  int nt = extras_n_temporadas(), p, nv, t, i;
+  Uint32 agora = SDL_GetTicks();
+  if (nt > EX_TEMP_MAX) nt = EX_TEMP_MAX;
+  if (hmIdx == idx && hmNt == nt && agora - hmQuando < HM_REFRESCO_MS) return;
+  hmIdx = idx; hmNt = nt; hmQuando = agora; hmImdb = 0;
+  hmJanela(nt, &p, &nv);
+  // Only the visible window is read, so a 27-season show asks IMDb for the
+  // seasons on screen (three at a time, imdbep's own limit), not all of them.
+  for (t = p; t < p + nv; t++) {
+    int ne = extras_n_eps(t);
+    if (ne > EX_EP_MAX) ne = EX_EP_MAX;
     for (i = 0; i < ne; i++) {
-      float gx = x + i * (RAT_PIL_W + RAT_PIL_GAP);
-      int nd = notaEpGrafico(ratTemp, i, NULL);
+      int fi = 0;
+      hmNota[t][i] = (short)notaEpGrafico(t, i, &fi);
+      hmImdb |= fi;
+    }
+  }
+}
+
+static void desenhaNotasEpisodio(float x, float y, float a) {
+  int nt = extras_n_temporadas(), t, i, primeira, nv, maxEps = 1;
+  float cw, gx = x + HM_ROT_W, gw = NV_TELA_W - NV_DETP_X - gx;
+  int numeros;
+  char txt[48];
+  if (nt > EX_TEMP_MAX) nt = EX_TEMP_MAX;
+  if (ratTemp >= nt) ratTemp = 0;
+  hmAtualizar();
+  hmJanela(nt, &primeira, &nv);
+  for (t = 0; t < nt; t++) {
+    int ne = extras_n_eps(t);
+    if (ne > maxEps) maxEps = ne;
+  }
+  if (maxEps > EX_EP_MAX) maxEps = EX_EP_MAX;
+  cw = (gw + HM_GAP) / (float)maxEps - HM_GAP;
+  if (cw > 84.0f) cw = 84.0f;
+  if (cw < 6.0f) cw = 6.0f;
+  numeros = cw >= 44.0f;
+
+  // HEADER: whose ratings + the palette legend, right-aligned to the grid.
+  { TxtLinha l = txt_linha(TXT_COND_DET_META2,
+                           i18n(hmImdb ? "Notas do IMDb · série inteira"
+                                       : "Notas do Trakt · série inteira"),
+                           200, 202, 210, 255);
+    static const int LEG[] = { 90, 85, 80, 70, 60, 50, 40 };
+    static const char *const LEGT[] = { "9+", "8.5+", "8+", "7+", "6+", "5+", "<5" };
+    float lx = NV_TELA_W - NV_DETP_X, ly = y + 4.0f;
+    int k;
+    txt_desenhar_alpha(l, x, y + 4.0f, a);
+    for (k = 6; k >= 0; k--) {
       float cr, cg, cb, tx;
-      char ep[8], nv[8];
-      if (gx + RAT_PIL_W > NV_TELA_W - NV_DETP_X) break;
-      corDaNota(nd, &cr, &cg, &cb, &tx);
-      gfx_cor((GfxRect){ gx, gy, RAT_PIL_W, RAT_PIL_H }, 14.0f / RAT_PIL_H,
+      TxtLinha lt = txt_linha(TXT_COND_CW_BADGE, LEGT[k], 170, 173, 182, 255);
+      lx -= lt.w;
+      txt_desenhar_alpha(lt, lx, ly + (l.h - lt.h) * 0.5f, a);
+      lx -= 8.0f + 18.0f;
+      corDaNota(LEG[k], &cr, &cg, &cb, &tx);
+      gfx_cor((GfxRect){ lx, ly + (l.h - 18.0f) * 0.5f, 18.0f, 18.0f }, 0.25f,
               cr, cg, cb, a);
-      snprintf(ep, sizeof ep, "E%d", extras_ep_numero(ratTemp, i));
-      if (nd > 0) snprintf(nv, sizeof nv, "%.1f", nd / 10.0f);
-      else        snprintf(nv, sizeof nv, "-");
-      // 14/700 on the label and 28/800 on the value, from the web
-      // (.series-episode-rating-ep and .series-episode-rating-val). TXT_TITULO3
-      // is 48 and overflowed the 62 chip — the "E1" was pushed out of it.
-      { int c = (int)(tx * 255.0f);
-        TxtLinha le = txt_linha(TXT_COND_MINI, ep, c, c, c, 255);
-        TxtLinha lv = txt_linha(TXT_COND_ROW_TITULO, nv, c, c, c, 255);
-        float h = le.h + 2.0f + lv.h;
-        float yb = gy + (RAT_PIL_H - h) * 0.5f;
-        txt_desenhar_alpha(le, gx + (RAT_PIL_W - le.w) * 0.5f, yb, a);
-        txt_desenhar_alpha(lv, gx + (RAT_PIL_W - lv.w) * 0.5f, yb + le.h + 2.0f, a); }
+      lx -= 18.0f;
     } }
+
+  y += HM_CAB_H;
+  for (t = primeira; t < primeira + nv; t++) {
+    int ne = extras_n_eps(t), soma = 0, q = 0, sel = (t == ratTemp);
+    float ry = y + (t - primeira) * (HM_CEL_H + HM_GAP);
+    if (ne > maxEps) ne = maxEps;
+    for (i = 0; i < ne; i++) if (hmNota[t][i] > 0) { soma += hmNota[t][i]; q++; }
+    // Row label: "S2" and the season average in its own color.
+    { int c = sel ? 255 : 190;
+      TxtLinha ls;
+      snprintf(txt, sizeof txt, i18n("T%d"), extras_temporada_numero(t));
+      ls = txt_linha(TXT_COND_PAINEL_ITEM, txt, c, c, c + (sel ? 0 : 6), 255);
+      txt_desenhar_alpha(ls, x, ry + (HM_CEL_H - ls.h) * 0.5f, a);
+      if (q > 0) {
+        int med = (soma + q / 2) / q;
+        float cr, cg, cb, tx;
+        GfxRect pm = { x + 54.0f, ry + 7.0f, 70.0f, HM_CEL_H - 14.0f };
+        corDaNota(med, &cr, &cg, &cb, &tx);
+        gfx_anel(pm, 0.5f, 2.0f, cr, cg, cb, a);
+        snprintf(txt, sizeof txt, "%.1f", med / 10.0);
+        { TxtLinha lm = txt_linha(TXT_COND_CW_BADGE, txt, 240, 242, 246, 255);
+          txt_desenhar_alpha(lm, pm.x + (pm.w - lm.w) * 0.5f,
+                             pm.y + (pm.h - lm.h) * 0.5f, a); }
+      } }
+    for (i = 0; i < ne; i++) {
+      int nd = hmNota[t][i];
+      float cx = gx + i * (cw + HM_GAP), cr, cg, cb, tx;
+      GfxRect c = { cx, ry, cw, HM_CEL_H };
+      corDaNota(nd, &cr, &cg, &cb, &tx);
+      gfx_cor(c, (cw < 16.0f ? cw * 0.3f : 7.0f) / HM_CEL_H, cr, cg, cb,
+              a * (nd > 0 ? 1.0f : 0.8f));
+      if (numeros) {
+        int k = (int)(tx * 255.0f);
+        TxtLinha lv;
+        if (nd > 0) snprintf(txt, sizeof txt, "%.1f", nd / 10.0);
+        else        snprintf(txt, sizeof txt, "–");
+        lv = txt_linha(TXT_COND_PAINEL_ITEM, txt, k, k, k, 255);
+        txt_desenhar_alpha(lv, cx + (cw - lv.w) * 0.5f,
+                           ry + (HM_CEL_H - lv.h) * 0.5f, a);
+      }
+    }
+    // The chosen season: a white outline around its whole row.
+    if (sel && ne > 0) {
+      GfxRect o = { gx - 6.0f, ry - 5.0f, ne * (cw + HM_GAP) - HM_GAP + 12.0f,
+                    HM_CEL_H + 10.0f };
+      gfx_anel(o, 12.0f / o.h, 3.0f, 1.0f, 1.0f, 1.0f, a * 0.95f);
+    }
+  }
+  // FOOTER: episode numbers would not fit per cell on long shows, so the
+  // footer says how to read and move instead.
+  { float fy = y + nv * (HM_CEL_H + HM_GAP) + 6.0f;
+    char pe[160];
+    if (nt > nv)
+      snprintf(pe, sizeof pe, i18n("Temporadas %d–%d de %d  ·  esquerda/direita escolhe a temporada do gráfico abaixo"),
+               extras_temporada_numero(primeira),
+               extras_temporada_numero(primeira + nv - 1), nt);
+    else
+      snprintf(pe, sizeof pe, "%s", i18n("Colunas = episódios  ·  esquerda/direita escolhe a temporada do gráfico abaixo"));
+    { TxtLinha l = txt_linha(TXT_COND_DET_META2, pe, 150, 153, 162, 255);
+      txt_desenhar_alpha(l, x, fy, a); } }
 }
 
 static void desenhaAvaliacoes(float x, float y, float a) {
@@ -4964,7 +5061,7 @@ static float baseDaAbaAtiva(void) {
            + NV_DETP_EL_LINHA * 2.0f;          // titulo + ano sob o cartaz
     case ABA_AVALIACOES:
       if (ehSerie() && extras_n_temporadas() > 0)
-        return NV_DETP_EL_Y + 40.0f + RAT_TEMP_H + 18.0f + RAT_PIL_H;
+        return NV_DETP_EL_Y + 40.0f + hmAltura();
       return NV_DETP_EL_Y + 40.0f + AVAL_CARD_H;
     case ABA_COLECAO: {
       int n = extras_n_colecao();

@@ -61,6 +61,8 @@
 #include "text.h"
 #include "layout.h"
 #include "idioma.h"
+#include <SDL2/SDL.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,6 +94,8 @@ static int  selecionado;
 // 1 when the season has MORE episodes than the request cap. The panel
 // footer says so; without the mark, a 26-episode season would seem to have 24.
 static int  truncada;
+// When the open season last changed: the episode bars grow in from it.
+static Uint32 tTemporada;
 
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static char imdbPedido[24], imdbEmCurso[24];
@@ -418,6 +422,7 @@ void serieaud_abrir(const char *imdb, int temporada, const int *epNum,
   }
   nEps = n;
   selecionado = 0;
+  tTemporada = SDL_GetTicks();
   playsSerie = watchersSerie = -1;
   snprintf(imdbAtual, sizeof imdbAtual, "%s", id);
   temporadaAtual = temporada;
@@ -1100,31 +1105,62 @@ static float vazio(GfxRect r, float y) {
   return y - r.y + l.h + 20.0f;
 }
 
-// --- PANEL 1: QUALITY ARC ----------------------------------------------------
+// --- PANEL 1: EPISODE RATINGS (bars) -----------------------------------------
 //
-// GEOMETRY: a box with the curve inside, label gutter on the left, mean
-// value on the right, episode axis below. The box is what took the
-// panel out of "gray on gray"; the gutter is what separated the axis-ceiling label
-// from the best-episode label.
+// 1.5.108 (Roro, 2026-12-09): the old "Quality arc" was a smooth white curve
+// with only the best and worst episode written on it. On the TV it was
+// "underwhelming", hard to read ("difficult to see actual numbers") and laggy.
+// The lag was measured, not guessed: the curve was drawn as hundreds of thin
+// rectangles (gfx has no rotated quads) and the arc's frame cost 723 draws
+// and 3.2 screens of fill, against ~120 draws for the Home.
 //
-// COLOR: a single accent, and it is SEMANTIC. The curve is near-white because it is
-// the data; the only two colored points are the best (green) and the worst
-// (red) of the season, which are also the only two with written names.
-// Nothing else in this box has color, on purpose: if three things have color, none
-// stands out at three meters.
+// Now it is ONE BAR PER EPISODE, colored with the same rating palette as the
+// whole-show grid above it (serieaud_cor_nota), with the rating written on top
+// of every bar and the episode number under it. Three draws per episode, a few
+// dozen for the panel. The bars grow in when the season changes (SA_CRESCE_MS)
+// so switching season with left/right reads as a change and not as a flicker.
+//
+// The scale still does not start at zero (episode ratings live between 7 and
+// 9.5 and from zero every bar would look the same), but every bar now carries
+// its own number, so the truncated axis can't mislead.
+
+// Rating palette shared by the bars here and the grid on the title page. The
+// common "TV heatmap" scheme people know from rating-graph sites: deep green is
+// a classic, yellow is fine, orange/red/purple is a bad episode. `tx` is the
+// gray level (0..1) of text drawn ON the color.
+void serieaud_cor_nota(int notaDec, float *r, float *g, float *b, float *tx) {
+  float rr, gg, bb, t;
+  if      (notaDec >= 90) { rr=0.086f; gg=0.420f; bb=0.231f; t=1.00f; }  /* #166B3B */
+  else if (notaDec >= 85) { rr=0.118f; gg=0.584f; bb=0.322f; t=1.00f; }  /* #1E9552 */
+  else if (notaDec >= 80) { rr=0.341f; gg=0.765f; bb=0.443f; t=0.06f; }  /* #57C371 */
+  else if (notaDec >= 70) { rr=0.957f; gg=0.796f; bb=0.278f; t=0.06f; }  /* #F4CB47 */
+  else if (notaDec >= 60) { rr=0.918f; gg=0.502f; bb=0.165f; t=0.06f; }  /* #EA802A */
+  else if (notaDec >= 50) { rr=0.851f; gg=0.267f; bb=0.231f; t=1.00f; }  /* #D9443B */
+  else if (notaDec >  0)  { rr=0.420f; gg=0.243f; bb=0.494f; t=1.00f; }  /* #6B3E7E */
+  else                    { rr=0.200f; gg=0.204f; bb=0.224f; t=0.62f; }  /* sem nota */
+  *r = rr; *g = gg; *b = bb; *tx = t;
+}
+
+#define SA_CRESCE_MS 380.0f
 
 float serieaud_arco(GfxRect r) {
-  float y = r.y + cabecalhoAltura(r, "Arco de qualidade", subArco());
-  float gx = r.x + SA_CALHA_ESQ, gw = r.w - SA_CALHA_ESQ - SA_CALHA_DIR;
-  float gh = 206.0f;
-  float py = y + 10.0f;               // top of the plot area
-  int i, n = 0, semNota = 0;
+  const char *fonte = subArco();
+  char sub[200], txt[64];
+  float y, gx, gw, gh = 236.0f, py, passo, barW, base;
+  int i, n = 0, semNota = 0, lo = 1000, hi = 0;
   int melhor = serieaud_melhor(), pior = serieaud_pior();
   int med = serieaud_nota_media();
-  int lo = 1000, hi = 0;
-  float passo;
-  char txt[64];
-  GfxRect chapaEixo[2];
+  float cresce;
+
+  snprintf(sub, sizeof sub, "%s  ·  ", i18n(fonte));
+  snprintf(sub + strlen(sub), sizeof sub - strlen(sub), i18n("Temporada %d"),
+           temporadaAtual);
+  snprintf(sub + strlen(sub), sizeof sub - strlen(sub), "  ·  %s",
+           i18n("esquerda/direita troca a temporada"));
+  y = r.y + cabecalhoAltura(r, "Notas por episódio", sub);
+  gx = r.x + 8.0f;
+  gw = r.w - 8.0f - SA_CALHA_DIR;
+  py = y + 40.0f;                     // room for the value over the tallest bar
 
   for (i = 0; i < nEps; i++) if (eps[i].nota > 0) {
     if (eps[i].nota < lo) lo = eps[i].nota;
@@ -1133,241 +1169,106 @@ float serieaud_arco(GfxRect r) {
   }
   semNota = nEps - n;
 
-  // THE FLOOR COMES FIRST, even before the empty path: a panel that says
-  // "no data for this season" is also over the page's art and also
-  // needs a floor to be read.
-  chao(r.y - 110.0f, (py - r.y) + gh + 280.0f, py, gh);
-  cabecalho(r, "Arco de qualidade", subArco());
-  if (n < 2 || gw < 120.0f) return vazio(r, y);
+  // Floor first (see the note on cabecalho): one envelope, no plot
+  // reinforcement — solid colored bars don't need the extra darkening, and it
+  // was 0.3 screens of fill on its own.
+  chao(r.y - 110.0f, (py - r.y) + gh + 250.0f, 0.0f, 0.0f);
+  cabecalho(r, "Notas por episódio", sub);
+  if (n < 1 || gw < 120.0f) return vazio(r, y);
 
-  // THE SCALE DOES NOT START AT ZERO, ON PURPOSE. A series episode's rating lives
-  // between 7 and 9.5: with the axis at 0..10 the curve becomes a straight line and the panel shows
-  // nothing. In compensation the REAL range is written on the two axis
-  // labels, otherwise the visual amplitude lies about the size of the difference.
-  { int folga = (hi - lo) / 4; if (folga < 2) folga = 2;
-    lo -= folga; hi += folga;
-    if (lo < 0) lo = 0; if (hi > 100) hi = 100; }
+  // Scale: the lowest bar keeps a visible stub (lo - 0.6), the tallest fills.
+  lo -= 6; if (lo < 0) lo = 0;
+  if (hi <= lo) hi = lo + 1;
 
-  passo = nEps > 1 ? gw / (float)(nEps - 1) : gw;
+  { Uint32 dt = SDL_GetTicks() - tTemporada;
+    float u = (float)dt / SA_CRESCE_MS;
+    if (u > 1.0f) u = 1.0f;
+    cresce = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u); }   // ease-out
 
-#define SA_ARCO_Y(nota) (py + gh - gh * (float)((nota) - lo) / (float)(hi - lo))
+  passo = gw / (float)nEps;
+  barW = passo * 0.70f;
+  if (barW > 72.0f) barW = 72.0f;
+  if (barW < 6.0f) barW = 6.0f;
+  base = py + gh;
 
-  // Columns without a rating, before everything: they are background, not data.
-  for (i = 0; i < nEps; i++)
-    if (eps[i].nota <= 0)
-      colunaVazia(gx + passo * (float)i, py - 8.0f, gh + 16.0f);
+  // Baseline.
+  { GfxRect bl = { gx, base, gw, 2.0f };
+    gfx_cor(bl, 0.0f, 1.0f, 1.0f, 1.0f, 0.16f); }
 
-  // Axis floor and the two ends, in the gutter.
-  // THE BASELINE IS THE FRAME THAT REMAINS. Without the box, it, the dashed
-  // reference and the rhythm of the labels are what say where the chart begins and
-  // ends — which is how a chart is framed when it is not inside a
-  // rectangle. Now it sits at 15% white: the base organizes reading without
-  // becoming one more visible strip competing with the curve.
-  { GfxRect base = { gx, py + gh, gw, 1.0f };
-    gfx_cor(base, 0.0f, 1.0f, 1.0f, 1.0f, 0.15f); }
-  snprintf(txt, sizeof txt, "%.1f", hi / 10.0);
-  chapaEixo[0] = rotuloEixo(gx - SA_FOLGA_ROT, py, txt);
-  snprintf(txt, sizeof txt, "%.1f", lo / 10.0);
-  chapaEixo[1] = rotuloEixo(gx - SA_FOLGA_ROT, py + gh, txt);
-
-  // THE MEAN, dashed, with the value at the right end, OUTSIDE the box.
-  if (med > 0 && hi > lo) {
-    float ym = SA_ARCO_Y(med);
-    // 0.34 and not 0.26: the reference stays visible without competing with the curve
-    // inside the arc's box. The curve (full white, 5 px) crosses it without
-    // effort; the dashed line is 2 px and was the first element to get lost. It
-    // remains subordinate to the curve — thin interrupted stroke against thick
-    // continuous line —, only now it exists on any work.
-    tracejada(gx, ym, gw, 0.90f, 0.91f, 0.94f, 0.34f);
+  // Season average: ONE thin solid line (the dashed one was ~65 draws).
+  if (med > 0) {
+    float ym = base - 12.0f - (gh - 12.0f) * (float)(med - lo) / (float)(hi - lo);
+    GfxRect ml = { gx, ym - 1.0f, gw, 2.0f };
+    gfx_cor(ml, 0.0f, 1.0f, 1.0f, 1.0f, 0.30f);
     snprintf(txt, sizeof txt, i18n("média %.1f"), med / 10.0);
     rotuloRef(gx + gw + SA_FOLGA_ROT, ym, txt);
   }
 
-  // THE CURVE, in CONTIGUOUS STRETCHES, and the DOTTED line in the gap between them.
-  // An episode without a rating cuts the stretch: connecting across it would invent a value
-  // that nobody published. What changed in this pass is that the gap stopped being
-  // empty — see `pontilhada`.
-  { float ys[SA_EP_MAX];
-    int m = 0, inicio = 0, fimAnt = -1;
-    for (i = 0; i <= nEps; i++) {
-      int temNota = i < nEps && eps[i].nota > 0;
-      if (temNota) {
-        if (!m) inicio = i;
-        ys[m++] = SA_ARCO_Y(eps[i].nota);
-        continue;
+  { // Which labels fit: every bar's value when the slot is wide enough; with
+    // very long seasons only every k-th episode number (values always try).
+    TxtEstilo estVal = passo >= 50.0f ? TXT_COND_PAINEL_ITEM : TXT_COND_CW_BADGE;
+    int passoRot = (int)ceilf(46.0f / passo);
+    int valTodos = passo >= 34.0f;
+    if (passoRot < 1) passoRot = 1;
+    for (i = 0; i < nEps; i++) {
+      int nd = eps[i].nota;
+      float cx = gx + passo * ((float)i + 0.5f);
+      float h, cr, cg, cb, tx;
+      serieaud_cor_nota(nd, &cr, &cg, &cb, &tx);
+      if (nd > 0)
+        h = 12.0f + (gh - 12.0f) * (float)(nd - lo) / (float)(hi - lo);
+      else
+        h = 8.0f;
+      h *= cresce;
+      if (h < 2.0f) h = 2.0f;
+      { GfxRect bar = { cx - barW * 0.5f, base - h, barW, h };
+        gfx_cor(bar, raioPx(bar.w, bar.h, barW > 24.0f ? 9.0f : barW * 0.35f),
+                cr, cg, cb, nd > 0 ? 1.0f : 0.55f); }
+      if (nd > 0 && (valTodos || i == melhor || i == pior)) {
+        int c = (i == melhor || i == pior) ? 255 : 236;
+        TxtLinha lv;
+        snprintf(txt, sizeof txt, "%.1f", nd / 10.0);
+        lv = txt_linha(estVal, txt, c, c, c, 255);
+        txt_desenhar_alpha(lv, cx - lv.w * 0.5f, base - h - lv.h - 6.0f,
+                           0.35f + 0.65f * cresce);
       }
-      if (m >= 1) {
-        if (fimAnt >= 0)
-          pontilhada(gx + passo * (float)fimAnt, SA_ARCO_Y(eps[fimAnt].nota),
-                     gx + passo * (float)inicio, ys[0],
-                     5.0f, 0.92f, 0.93f, 0.96f, 0.30f);
-        if (m >= 2) {
-          float dx;
-          int na = amostrar(passo, ys, m, &dx);
-          float x0 = gx + passo * (float)inicio;
-          // THE STRETCH ABOVE THE MEAN, in a very faint green.
-          //
-          // It is the only color this panel gains, and it is not new: it is the SAME
-          // green as the best-episode point here, and the same as the stretch above
-          // 100% in the radar. With it the two panels come to say the same
-          // sentence with the same sign — GREEN IS WHAT IS ABOVE THE REFERENCE
-          // LINE —, and the dashed mean line stops being decoration and
-          // becomes the boundary of something.
-          //
-          // In the radar that rule almost never appears (going past 100% is the
-          // rare case of E2 with more people than E1); here it appears in every
-          // season, and that is what makes the rule visible enough to be
-          // read as a rule.
-          //
-          // ALPHA 0.10 IS THE "DELICATE" POINT: above that it becomes a filled
-          // area and the arc loses the difference in form that it has from the
-          // radar on purpose (one measures episodes one by one and is hollow, the other
-          // measures a quantity that accumulates and is filled). Here it is ink in the air,
-          // not mass.
-          if (med > 0 && hi > lo)
-            // Tolerance 7 and not 12: the alpha ramp needs steps in order to
-            // be a ramp. At 7 px the fade has ~6 steps of 0.018 alpha
-            // each, which is less than the eye separates; at 12 px it was 3 steps and
-            // you could count them.
-            banda(x0, dx, na, SA_ARCO_Y(med), -1, 7.0f, 46.0f,
-                  0.20f, 0.72f, 0.45f, 0.10f);
-          traco(x0, dx, na, 5.0f, 0.92f, 0.93f, 0.96f, 1.0f);
-        }
-        fimAnt = inicio + m - 1;
+      if (i % passoRot == 0 || i == nEps - 1) {
+        TxtLinha le;
+        int realce = (i == melhor || i == pior);
+        snprintf(txt, sizeof txt, "E%d", eps[i].ep);
+        le = txt_linha(TXT_COND_DET_META2, txt, realce ? 235 : 150,
+                       realce ? 236 : 153, realce ? 240 : 162, 255);
+        txt_desenhar(le, cx - le.w * 0.5f, base + 10.0f);
       }
-      m = 0;
-    } }
-
-  // THE POINTS — and which of them DESERVE to be drawn.
-  //
-  // It used to be all of them: 11 px on each episode, plus 22 px on the two named ones. In
-  // the reduction that imitates 3 m the 11 px ones disappear inside the 5 px of the stroke
-  // itself — that is, they paid one draw each to not be seen precisely at
-  // the distance at which this interface is used; up close they made the curve jagged
-  // and fought with the "seamless" that the owner asked for.
-  //
-  // The rule that stayed: DRAW THE POINT THAT THE LINE CANNOT SHOW.
-  // There are two cases, and only two:
-  //
-  //   1. the best and the worst of the season, which have a name written beside them and are the
-  //      only reading this panel does on behalf of the viewer;
-  //   2. the episode ISOLATED between two holes, which doesn't enter any stretch
-  //      of curve — without the point it simply wouldn't exist on screen.
-  //
-  // An ordinary episode in the middle of a stretch stays marked: by the curve that
-  // passes exactly through it (the Hermite is monotone and interpolates, it doesn't approximate).
-  for (i = 0; i < nEps; i++) {
-    float x, yy;
-    int isolado;
-    if (eps[i].nota <= 0) continue;
-    isolado = (i == 0 || eps[i - 1].nota <= 0) &&
-              (i == nEps - 1 || eps[i + 1].nota <= 0);
-    x  = gx + passo * (float)i;
-    yy = SA_ARCO_Y(eps[i].nota);
-    if (i == melhor)     ponto(x, yy, 22.0f, 0.20f, 0.72f, 0.45f, 1.0f);
-    else if (i == pior)  ponto(x, yy, 22.0f, 0.88f, 0.28f, 0.28f, 1.0f);
-    else if (isolado)    ponto(x, yy, 13.0f, 0.92f, 0.93f, 0.96f, 1.0f);
-  }
-  // The labels of the ends go AFTER all the points so they don't end up
-  // underneath the neighboring episode's point.
-  for (i = 0; i < nEps; i++) {
-    float x, yy;
-    TxtLinha l;
-    if (i != melhor && i != pior) continue;
-    if (eps[i].nota <= 0) continue;
-    x  = gx + passo * (float)i;
-    yy = SA_ARCO_Y(eps[i].nota);
-    snprintf(txt, sizeof txt, "E%d · %.1f", eps[i].ep, eps[i].nota / 10.0);
-    l = txt_linha(TXT_CAPTION, txt, 255, 255, 255, 255);
-    // The label turns inward when it doesn't fit outside, and is CLAMPED TO THE BOX —
-    // no longer to `gx - 40`, which was an invented number and precisely the
-    // width that made "E1 · 7.6" land on the axis label. The box is the
-    // real edge: inside it the label never touches the gutter.
-    { float lx = x - l.w * 0.5f;
-      float ly = (i == melhor) ? yy - 20.0f - l.h : yy + 20.0f;
-      GfxRect chapa;
-      if (ly < py) ly = yy + 20.0f;
-      if (ly + l.h > py + gh + 22.0f) ly = yy - 20.0f - l.h;
-      if (lx < gx) lx = gx;
-      // NOW THE CLAMP LOOKS AT THE AXIS LABEL, and not at a hand-picked number.
-      //
-      // The original `gx - 40` had already been pointed out as an invented number; the
-      // `gx` that came in its place was too, only more discreet. It clamps
-      // the TEXT at the edge of the plot, but the text's plate extends 14 px further
-      // to the left, and the axis label's plate extends 12 px to the
-      // right of its text — the two meet outside the view of whoever
-      // wrote either of the two calculations.
-      //
-      // The case that broke it (photographed on the C9, family-guy S1): when the
-      // FIRST episode is the best of the season, its label is born glued to
-      // the left edge, which is exactly where the axis ceiling label lives,
-      // and "7.7" and "E1 · 7.5" become one thing. The mirror is E1 as the WORST,
-      // which drops to the bottom corner and meets the floor label.
-      //
-      // So the test is the only honest one: does this label's plate INTERSECT the
-      // plate of some axis label? If so, push it to the right until it
-      // clears. It measures both, assumes neither.
-      { int k;
-        for (k = 0; k < 2; k++) {
-          float cx0 = lx - 14.0f, cx1 = lx + l.w + 14.0f;
-          float cy0 = ly - 4.0f,  cy1 = ly + l.h + 4.0f;
-          GfxRect e = chapaEixo[k];
-          if (cx1 <= e.x || cx0 >= e.x + e.w) continue;
-          if (cy1 <= e.y || cy0 >= e.y + e.h) continue;
-          lx = e.x + e.w + 10.0f + 14.0f;
-        } }
-      if (lx + l.w > gx + gw) lx = gx + gw - l.w;
-      // PLATE BEHIND THE LABEL. Without it the curve passes INSIDE the text and
-      // makes a digit vanish: in the 24-episode capture the best episode's
-      // label read "E?4 · 8.8", because the white stroke crossed the "2" in the
-      // same color. Moving the label farther from the point doesn't solve it — near
-      // an extreme the curve rises precisely there —, and shrinking the font is
-      // forbidden (text.c:159). The plate always solves it, costs one draw per
-      // label, and reads as a caption pill and not as a failure of the curve: it
-      // is one step ABOVE the box's surface, not equal to it.
-      // THE PLATE IS TRANSLUCENT BLACK, and not an opaque surface. Over the
-      // page's art an opaque rectangle becomes one more glued-on plate; black at
-      // 62% reads as a shadow behind the text, which is the resource the rest of the app
-      // already uses to put text over an image (GFX_VEU_CARD and company). And since it
-      // is a full capsule, it has no straight edge to turn into a card.
-      chapa.x = lx - 14.0f; chapa.y = ly - 4.0f;
-      chapa.w = l.w + 28.0f; chapa.h = l.h + 8.0f;
-      gfx_cor(chapa, raioPx(chapa.w, chapa.h, chapa.h * 0.5f),
-              0.0f, 0.0f, 0.0f, 0.62f);
-      txt_desenhar(l, lx, ly); }
+    }
   }
 
-  // X axis: first and last episode. One label per episode at 22px doesn't fit
-  // in 24 episodes, and lowering the font to make it fit is the error that the note in
-  // text.c:159 forbids.
-  y += 10.0f + gh + 26.0f;
-  snprintf(txt, sizeof txt, "E%d", eps[0].ep);
-  { TxtLinha l = txt_linha(TXT_CAPTION, txt, 150, 153, 162, 255);
-    txt_desenhar(l, gx - l.w * 0.5f, y); }
-  snprintf(txt, sizeof txt, "E%d", eps[nEps - 1].ep);
-  { TxtLinha l = txt_linha(TXT_CAPTION, txt, 150, 153, 162, 255);
-    txt_desenhar(l, gx + gw - l.w * 0.5f, y);
-    y += l.h; }
-  // How many episodes have no rating, STATED IN A NUMBER. The dotted line shows where;
-  // this line says how many, which is what is missing for the gap not to look like a defect.
-  //
-  // IT GOES ON ITS OWN LINE, on the left, like the footers of the other two
-  // panels. It was right-aligned on the SAME line as the last episode's label
-  // and the two overlapped — "1 episódio sem nota publicE12" in the
-  // DS9 capture. Axis label and footer are two different reading layers
-  // and don't share a line.
-  if (semNota > 0) {
-    TxtLinha q;
-    if (semNota == 1)
-      snprintf(txt, sizeof txt, "%s", i18n("1 episódio sem nota publicada"));
-    else
-      snprintf(txt, sizeof txt, i18n("%d episódios sem nota publicada"),
-               semNota);
-    q = txt_linha(TXT_CAPTION, txt, 150, 153, 162, 255);
-    txt_desenhar(q, r.x, y + 8.0f);
-    y += q.h + 8.0f;
-  }
-#undef SA_ARCO_Y
+  y = base + 10.0f + 30.0f;
+  // Footer: best and worst in words, and how many have no rating yet. Separate
+  // pieces (the text renderer collapses runs of spaces).
+  { float fx = r.x, fh = 0.0f;
+    char q[96];
+    int k;
+    for (k = 0; k < 3; k++) {
+      TxtLinha l;
+      q[0] = 0;
+      if (k == 0 && melhor >= 0 && pior >= 0 && melhor != pior)
+        snprintf(q, sizeof q, i18n("Melhor: E%d · %.1f"), eps[melhor].ep,
+                 eps[melhor].nota / 10.0);
+      if (k == 1 && melhor >= 0 && pior >= 0 && melhor != pior)
+        snprintf(q, sizeof q, i18n("Pior: E%d · %.1f"), eps[pior].ep,
+                 eps[pior].nota / 10.0);
+      if (k == 2 && semNota == 1)
+        snprintf(q, sizeof q, "%s", i18n("1 episódio sem nota publicada"));
+      if (k == 2 && semNota > 1)
+        snprintf(q, sizeof q, i18n("%d episódios sem nota publicada"), semNota);
+      if (!q[0]) continue;
+      l = txt_linha(TXT_CAPTION, q, 170, 173, 182, 255);
+      txt_desenhar(l, fx, y + 8.0f);
+      fx += l.w + 36.0f;
+      if (l.h > fh) fh = l.h;
+    }
+    y += fh + 8.0f; }
   return y - r.y;
 }
 

@@ -126,6 +126,9 @@ int  serieaud_selecionado(void);
 // They are only gfx_* primitives and text: no texture, not one byte of the image
 // budget (NV_TEX_ORCAMENTO_MB already lives pressed against the ceiling on the owner's TV).
 float serieaud_arco(GfxRect r);
+// Rating palette (tenths -> fill color, and the gray of text drawn on it),
+// shared by the episode bars and the title page's whole-show grid.
+void serieaud_cor_nota(int notaDec, float *r, float *g, float *b, float *tx);
 float serieaud_radar(GfxRect r);
 float serieaud_digital(GfxRect r);
 
