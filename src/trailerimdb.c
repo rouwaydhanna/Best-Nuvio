@@ -405,64 +405,12 @@ static void *buscar(void *arg) {
       return NULL;
     }
   }
-  // %7B = {  %22 = "  %28 = (  %29 = )  %3A = :  %7D = }
-  snprintf(consulta, sizeof consulta,
-    "https://api.graphql.imdb.com/?query=%%7Btitle%%28id%%3A%%22%s%%22%%29%%7BprimaryVideos%%28first%%3A6%%29%%7Bedges%%7Bnode%%7Bname%%7Bvalue%%7DplaybackURLs%%7Burl%%20videoMimeType%%20videoDefinition%%7D%%7D%%7D%%7D%%7D%%7D",
-    tt);
-#ifdef __EMSCRIPTEN__
-  // SAMSUNG (#136): the browser does not let the Referer through and the API does
-  // not send CORS to a wgt — the same query goes through the recommendations
-  // service, which returns the raw response. Without it in the build there is no
-  // way (and trailerfonte_imdb_tizen already took IMDb out of the order).
-  (void)cabs;
-  if (NV_REC_URL[0]) snprintf(consulta, sizeof consulta, "%s/v1/trailer/imdb?id=%s", NV_REC_URL, tt);
-  else consulta[0] = 0;
-  corpo = consulta[0] ? rede_baixar(consulta, 15) : NULL;
-#else
-  stGet = 0;
+  // 1.6.11 (Roro): no more calls to IMDb's private GraphQL API, which answers
+  // 403 to the TV anyway. This slot of the trailer chain is now the iTunes
+  // preview (below); Apple TV and YouTube live in their own modules.
+  (void)cabs; (void)consulta; (void)stGet; (void)stPost;
   corpo = NULL;
-  if (!imdbBarrado) {
-    corpo = rede_baixar_st(consulta, 15, cabs, &stGet);
-    printf("[trailer] imdb %s: GET -> %d (%.60s)\n", imdb, stGet, corpo ? corpo : "");
-  }
-#endif
-#ifndef __EMSCRIPTEN__
-  // SECOND DOOR (Roro, 09/12: no trailer for The Dark Knight either). The GET
-  // with the query in the URL is what worked in 09/2026; IMDb has since put a
-  // bot wall (AWS WAF) in front of more of its hosts, and the documented way in
-  // is a POST with a JSON body. When the GET comes back empty or refused, the
-  // same question goes as a POST, first to the same host, then graphql.imdb.com.
-  if (!imdbBarrado && (!corpo || strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
-    static const char *const hosts[] = { "https://api.graphql.imdb.com/", "https://graphql.imdb.com/" };
-    char json[512];
-    int h;
-    printf("[trailer] imdb %s: GET %s, tentando POST\n", imdb, corpo ? "recusado" : "sem resposta");
-    snprintf(json, sizeof json,
-      "{\"query\":\"{title(id:\\\"%s\\\"){primaryVideos(first:6){edges{node{name{value}playbackURLs{url videoMimeType videoDefinition}}}}}}\"}",
-      tt);
-    for (h = 0; h < 2; h++) {
-      int st = 0;
-      char *r = rede_postar_st(hosts[h], 15, cabs, json, &st);
-      stPost = st;
-      printf("[trailer] imdb %s: POST %s -> %d (%.60s)\n", imdb, hosts[h], st, r ? r : "");
-      if (r && !strstr(r, "\"errors\"") && strstr(r, "\"title\"")) { free(corpo); corpo = r; break; }
-      free(r);
-    }
-    // 403 on GET and on both POSTs: the WAF turns this TV away. Every later
-    // title would get the same, so IMDb is skipped until the app restarts.
-    if (stGet == 403 && stPost == 403 && (!corpo || !strstr(corpo, "\"title\""))) imdbBarrado = 1;
-  }
-  if (imdbBarrado && !corpo) snprintf(motivo, sizeof motivo, "blocked (403)");
-#endif
-  // A GraphQL refusal is a 200 with "errors" and no title: that is "no answer",
-  // never "this title has no trailer" (that one was kept for a day, and after
-  // a burst of poster trailers every title said "no trailer").
-  if (corpo && (strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\""))) {
-    printf("[trailer] imdb %s: resposta recusada (%.80s)\n", imdb, corpo);
-    free(corpo); corpo = NULL;
-    if (imdbBarrado) snprintf(motivo, sizeof motivo, "blocked (403)");
-    else snprintf(motivo, sizeof motivo, "refused (GET %d, POST %d)", stGet, stPost);
-  } else if (!corpo && !motivo[0]) snprintf(motivo, sizeof motivo, "no answer (GET %d, POST %d)", stGet, stPost);
+  snprintf(motivo, sizeof motivo, "IMDb not used");
   if (corpo) {
     int nos, mp4, outros;
     contarVideos(corpo, &nos, &mp4, &outros);

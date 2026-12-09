@@ -251,7 +251,7 @@ static const char *V_QUALTRAIL[] = { "Máxima", "1080p", "720p", "480p" };
 static const char *V_ASPTRAIL[]  = { "Zoom cinema", "Zoom leve", "Zoom ultra", "Original" };
 // Trailer source (trailerfonte.h). The index is the saved one and the module's
 // TRF_*: 0 Automatico, 1 Apple, 2 IMDb, 3 YouTube — do not reorder.
-static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "IMDb", "YouTube" };
+static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "iTunes", "YouTube" };
 static const char *V_IDIOMA[]    = { "Português", "English" };
 static const char *V_FONTE_APP[] = { "Inter", "DM Sans", "Open Sans" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas" };

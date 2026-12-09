@@ -6,10 +6,10 @@
 // (Breaking Bad S1E1 = 7.7 there, 9.0 on IMDb), Trakt's is Trakt's, and
 // mdbList rates the work, not the episode.
 //
-// SOURCE: IMDb's own public GraphQL API (api.graphql.imdb.com), the same one
-// trailerimdb.c already uses for trailers on the TV, with the same GET + Referer
-// trick and no key. One query per (series, season) returns the series rating
-// and every episode's aggregateRating, paged 50 at a time.
+// SOURCE (1.6.11): IMDb's official daily ratings dataset (imdbds.c). One
+// public Trakt request per (series, season) gives each episode's IMDb id; the
+// rating of that id comes from the dataset. IMDb's private GraphQL API is no
+// longer called (it answers 403 to the TV, and Roro asked to drop it).
 //
 // Results are cached in memory and on disk (dados_dir()/imdbep/<tt>-s<N>) for
 // three days; a failed request is retried after ten minutes.
@@ -32,17 +32,5 @@ int imdbep_carregando(const char *serie, int temporada);
 // IMDb rating of the title itself (series or movie), in tenths; 0 while
 // unknown. For a series it comes for free with the episode query.
 int imdbep_nota_titulo(const char *imdb);
-
-// Parses one GraphQL response page. Exposed for tests. Fills `num`/`nota`
-// (up to `max` entries) and returns how many episodes it read; `*notaTitulo`
-// gets the title rating when the page has one (else untouched); `cursor` gets
-// the endCursor when hasNextPage is true, else "".
-int imdbep_ler(const char *json, int *notaTitulo, int *num, int *nota, int max,
-               char *cursor, unsigned tamCursor);
-
-// Parses one page of the whole-series episode list (numbering fallback, for
-// anime whose Trakt numbering differs). Exposed for tests.
-int imdbep_ler_mapa(const char *json, int *temp, int *ep, int *data, int *nota,
-                    int max, char *cursor, unsigned tamCursor);
 
 #endif
