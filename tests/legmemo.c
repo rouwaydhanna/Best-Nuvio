@@ -27,6 +27,15 @@ int main(void) {
   legmemo_carregar(1);
   OK(legmemo_buscar(k1, &ms, NULL, NULL) && ms == 400, "updated and persisted");
   OK(legmemo_buscar(k2, &ms, &esc, &origem) && ms == 2350 && fabs(esc - 25.0 / 23.976) < 2e-6 && origem == 0, "scale persisted");
+  { double ini[2] = { 1980.25, 3000 }, ex[2] = { 40.0, -2.5 }, gi[8], ge[8];
+    legmemo_guardar_pecas("tt9|x|y", 1500, 1.0, LEGMEMO_AUTO, 2, ini, ex);
+    legmemo_carregar(1);
+    OK(legmemo_pecas("tt9|x|y", gi, ge) == 2 && fabs(gi[0] - 1980.25) < 1e-6 && fabs(ge[1] + 2.5) < 1e-6,
+       "pieces persisted");
+    OK(legmemo_buscar("tt9|x|y", &ms, NULL, NULL) && ms == 1500, "key with pieces still found");
+    OK(legmemo_pecas(k1, gi, ge) == 0, "no pieces on a plain entry");
+    legmemo_guardar("tt9|x|y", 1600, 1.0, LEGMEMO_MANUAL);
+    OK(legmemo_pecas("tt9|x|y", gi, ge) == 0, "plain save clears pieces"); }
   for (int i = 0; i < 420; i++) { char k[64]; snprintf(k, sizeof k, "tt%d|a|b", i); legmemo_guardar(k, i, 1, 1); }
   OK(!legmemo_buscar(k1, NULL, NULL, NULL) && legmemo_buscar("tt419|a|b", &ms, NULL, NULL) && ms == 419, "oldest dropped");
   if (falhas) { printf("%d falha(s)\n", falhas); return 1; }

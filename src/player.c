@@ -742,9 +742,12 @@ static void corLegenda(int i, int *r, int *g, int *b);
 // Speed factor of an external subtitle made for another frame rate (autosync):
 // media time = file time * legEscala + delay. 1 = same rate.
 static double legEscala = 1.0;
+static int legPecaN;
+static double legPecaIni[PLAYER_LEG_MAX_PECAS], legPecaExtra[PLAYER_LEG_MAX_PECAS];
 static void zerarAtrasoLegenda(void) {
   legEstilo.atrasoMs = 0;
   legEscala = 1.0;
+  legPecaN = 0;
   video_legenda_estilo(&legEstilo);
 }
 // Ver player_leg_estilo_tocou, em player.h: o que a pessoa mexeu vence o que o
@@ -811,13 +814,31 @@ static void prefsGravar(void) {
 VideoLegendaEstilo *player_leg_estilo(void) { return &legEstilo; }
 void player_leg_sincronizacao_limpar(void) {
   legEscala = 1.0;
+  legPecaN = 0;
   if (legEstilo.atrasoMs) {
     legEstilo.atrasoMs = 0;
     video_legenda_estilo(&legEstilo);
   }
 }
 double player_leg_tempo_arquivo(double posSeg) {
-  return (posSeg - legEstilo.atrasoMs / 1000.0) / legEscala;
+  double u = posSeg - legEstilo.atrasoMs / 1000.0;
+  for (int k = legPecaN - 1; k >= 0; k--)
+    if (u >= legPecaIni[k]) return (u - legPecaExtra[k]) / legEscala;
+  return u / legEscala;
+}
+void player_leg_pecas_definir(int n, const double *inicio, const double *extra) {
+  legPecaN = 0;
+  for (int k = 0; k < n && k < PLAYER_LEG_MAX_PECAS && inicio && extra; k++) {
+    if (!isfinite(inicio[k]) || !isfinite(extra[k]) || fabs(extra[k]) > 600) { legPecaN = 0; return; }
+    legPecaIni[k] = inicio[k]; legPecaExtra[k] = extra[k]; legPecaN = k + 1;
+  }
+}
+int player_leg_pecas(double *inicio, double *extra) {
+  for (int k = 0; k < legPecaN; k++) {
+    if (inicio) inicio[k] = legPecaIni[k];
+    if (extra) extra[k] = legPecaExtra[k];
+  }
+  return legPecaN;
 }
 void player_leg_escala_definir(double escala) {
   legEscala = isfinite(escala) && escala > 0.8 && escala < 1.25 ? escala : 1.0;
@@ -828,6 +849,7 @@ int player_leg_sincronizar_fala(double posSeg, double inicioFala) {
   double delay = (posSeg - inicioFala * legEscala - .3) * 1000.0;
   if (fabs(delay) > 600000) return 0;
   legEstilo.atrasoMs = (int)llround(delay);
+  legPecaN = 0;
   player_leg_estilo_mudou();
   return 1;
 }

@@ -204,6 +204,12 @@ double player_leg_tempo_arquivo(double posSeg);
 // Reset to 1 with the delay. Out-of-range values become 1.
 void player_leg_escala_definir(double escala);
 double player_leg_escala(void);
+// PIECES (autosync for a subtitle made for another cut): from player time
+// u = position - delay inicio[k] on, extra[k] more seconds apply. n = 0 clears.
+// Survive CH +/- (they move the base delay); cleared with the delay.
+#define PLAYER_LEG_MAX_PECAS 8
+void player_leg_pecas_definir(int n, const double *inicio, const double *extra);
+int  player_leg_pecas(double *inicio, double *extra);   // returns n; arrays may be NULL
 int player_leg_sincronizar_fala(double posSeg, double inicioFala);
 
 // WHICH FIELDS THE PERSON ACTUALLY CHANGED.
