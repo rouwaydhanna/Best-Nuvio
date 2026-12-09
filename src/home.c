@@ -305,6 +305,9 @@ static int focoHero = 1;
 // 1.6: 0..1, how much the cards outside focus are dimmed. Eases toward 1 while
 // focus is in the rows (and the setting is on), toward 0 on the spotlight.
 static float escurecerFoco;
+// Spotlight page dots: how "current" each dot is (0 = dot, 1 = pill). Springs,
+// so the pill stretches into the new dot while the old one shrinks and fades.
+static float pontoA[16], pontoV[16];
 #define NV_ESCURECE_FORA 0.32f
 // Quando a ultima tecla foi vista. O carrossel do destaque so anda depois de o
 // controle ficar QUIETO: com o destaque em foco ha um contador na tela ("3 / 10")
@@ -2493,6 +2496,12 @@ void home_atualizar(float dt, Uint32 agora) {
     if (ajustes_animacoes_reduzidas()) escurecerFoco = alvo;
     else { float k = dt * 8.0f; if (k > 1.0f) k = 1.0f;
            escurecerFoco += (alvo - escurecerFoco) * k; } }
+  { int p = heroPosDe(heroIntencao());
+    for (int i = 0; i < 16; i++) {
+      float alvo = i == p ? 1.0f : 0.0f;
+      if (ajustes_animacoes_reduzidas()) { pontoA[i] = alvo; pontoV[i] = 0; }
+      else pontoA[i] = anim_mola2(&pontoV[i], pontoA[i], alvo, dt, NV_MOLA2_SCROLL);
+    } }
   if(!focoHero)homeLiberarAte(foco.fileira,foco.coluna+1);
   atualizarFormatoColecoes();
   // Primeira batida da home viva: ancora o ocio do carrossel no "agora", nao
@@ -3420,13 +3429,15 @@ static void desenhaHero(Uint32 agora, float saida) {
       if (ajustes_estilo16() && n > 1 && n <= 16) {
         // 1.6: PAGE DOTS instead of "2 / 10" — the current title is a short
         // pill, the others small dots. Left/Right still move through them.
-        int p = heroPosDe(heroIntencao());
-        if (p < 0) p = 0;
+        // Each dot's width and brightness come from its spring (pontoA), in
+        // sub-pixel steps: the pill stretches toward the new title while the
+        // old one shrinks back to a dot, so the strip glides instead of jumping.
         float dx = x + bw + 32.0f, dy = by + bh * 0.5f - 5.0f;
         for (int i = 0; i < n; i++) {
-          float dw = i == p ? 30.0f : 10.0f;
+          float e = pontoA[i] < 0.0f ? 0.0f : pontoA[i] > 1.0f ? 1.0f : pontoA[i];
+          float dw = 10.0f + 20.0f * e;
           gfx_cor((GfxRect){ dx, dy, dw, 10.0f }, 0.5f, 1, 1, 1,
-                  aBotao * (i == p ? 0.95f : 0.32f));
+                  aBotao * (0.32f + 0.63f * e));
           dx += dw + 10.0f;
         }
       } else { char pos[24];
