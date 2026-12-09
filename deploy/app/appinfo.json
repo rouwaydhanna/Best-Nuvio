@@ -1,6 +1,6 @@
 {
   "id": "com.bestnuvio.app",
-  "version": "1.6.5",
+  "version": "1.6.6",
   "vendor": "Best Nuvio",
   "type": "native",
   "main": "nuvio-proto",
