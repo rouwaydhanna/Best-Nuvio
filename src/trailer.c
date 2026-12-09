@@ -312,6 +312,14 @@ static void nativoAplicar(void) {
     if (z <= 1.001f) { sw = vw; sh = vh; }
     else if ((float)vw / (float)vh > 1.85f) { sh = vh; sw = (int)(vh * 16.0f / 9.0f); if (sw > vw) sw = vw; }
     else { sw = (int)(vw / z); sh = (int)(vh / z); }
+    // NEVER STRETCHED: a card that is not 16:9 (the 4:3 editorial cards on the
+    // Home, Roro 09/12) gets the middle of the frame at ITS shape, like the
+    // art's own cover crop. Within 2% (the 565x320 poster, full screen) no
+    // change.
+    { float ra = rect.h > 1.0f ? rect.w / rect.h : 0.0f, fa = (float)sw / (float)sh;
+      if (ra > 0.1f && SDL_fabsf(ra / fa - 1.0f) > 0.02f) {
+        if (ra < fa) sw = (int)((float)sh * ra); else sh = (int)((float)sw / ra);
+      } }
     // EVEN, as the player does (player.c, aplicarAspecto): the scaler
     // works in 4:2:0 and an odd origin or size gives half a pixel of chroma at
     // the edge — and 803 of height was what came out of here.
@@ -548,6 +556,9 @@ int trailer_tocando(void) {
 #endif
 }
 int trailer_imagem(void) { return trailer_tocando() && !trailer_trocando(); }
+// The playing picture already has its cropped window (nativoAplicar). Until
+// then the plane shows the whole frame squeezed into the rect.
+int trailer_recortado(void) { return aberto && !recortePendente; }
 const char *trailer_fonte(void) { return aberto ? fonteAtual : ""; }
 
 // SOUND CUE (Roro, 09/12: "some small UI volume icon pop up and fade in and

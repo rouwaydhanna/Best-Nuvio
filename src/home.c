@@ -382,6 +382,24 @@ static int podeExpandir(int r) {
   if (fileiras[r].tipo != FILEIRA_NORMAL) return 0;
   return !ajustes_posteres_deitados();
 }
+// CARDS THAT ARE ALREADY WIDE (Roro, 09/12: "some posters ... are bigger ...
+// not expandable ... what about the trailers?"): the editorial rows (16:9
+// panoramic, 4:3, collections, services) and landscape posters. They don't
+// open; their trailer plays muted inside the card's own frame once the focus
+// rests for the expand delay, and CH+ grows it to full screen exactly like an
+// expanded poster. Not Continue watching / resume / friends' activity.
+static int trailerSemExpandir(int r) {
+  if (r < 0 || r >= nFileiras) return 0;
+  switch (fileiras[r].tipo) {
+    case FILEIRA_DESTAQUE: case FILEIRA_DESTAQUE_QUADRADO:
+    case FILEIRA_COLECAO:  case FILEIRA_SERVICO: return 1;
+    case FILEIRA_NORMAL:   return ajustes_posteres_deitados();
+    default:               return 0;
+  }
+}
+// The focus has rested on the card for the expand delay (set in the
+// expansion clock, home_atualizar). Only meaningful with trailerSemExpandir.
+static int expEsperou;
 static Uint32 heroTrocaEm = 0;
 // APAGAR -> VAZIO -> CORTE SECO. Ver a medida em NV_HERO_FADE_MS.
 // `heroSai`   alfa da arte que esta SAINDO: 1 no instante da troca, 0 no fim.
@@ -2592,13 +2610,14 @@ void home_atualizar(float dt, Uint32 agora) {
     }
     { float atraso = ajustes_expandir_poster_atraso();
       int pronto = expDesde && (agora - expDesde) >= (Uint32)(atraso * 1000.0f);
+      expEsperou = pronto;
       // Fileira DEITADA (e a de continuar assistindo) ja mostra a arte larga:
       // nao ha para o que expandir.
       if (pronto && podeExpandir(foco.fileira))
         expAbre = motionReduzido ? 1.0f
                    : anim_mola(expAbre, 1.0f, dt, NV_MOLA_TELA); }
   } else {
-    expAbre = 0.0f; expFileira = expColuna = -1;
+    expAbre = 0.0f; expFileira = expColuna = -1; expEsperou = 0;
   }
   if (expFechaFil >= 0) {
     expFecha = motionReduzido ? 0.0f : anim_mola(expFecha, 0.0f, dt, NV_MOLA_TELA);
@@ -4038,7 +4057,8 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
   const CatItem *ci = NULL;
   int pronto = topo && !focoHero && ajustes_trailer_cartaz() &&
                expFileira == foco.fileira && expColuna == foco.coluna &&
-               podeExpandir(foco.fileira) && expAbre >= 0.98f &&
+               (podeExpandir(foco.fileira) ? expAbre >= 0.98f
+                                           : trailerSemExpandir(foco.fileira) && expEsperou) &&
                cartazRectEm && agora - cartazRectEm < 250u &&
                cartazRect.x >= 0.0f && cartazRect.y >= 0.0f &&
                cartazRect.x + cartazRect.w <= NV_TELA_W && cartazRect.y + cartazRect.h <= NV_TELA_H;
@@ -4049,7 +4069,7 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
   }
   if (pronto) {
     ci = cat_item_exato(fileiraItemIndice(&fileiras[expFileira], expColuna));
-    if (!ci || strncmp(ci->imdb, "tt", 2)) pronto = 0;
+    if (!ci || (strncmp(ci->imdb, "tt", 2) && strncmp(ci->imdb, "tmdb:", 5))) pronto = 0;
   }
   // The fade-out of a poster we left: close once the art covers the video.
   if (cartazSaindo) {
@@ -4147,7 +4167,11 @@ static void cartazTrailerPasso(int topo, float dt, Uint32 agora) {
     }
   }
   if (cartazSaindo) return;   // the fade above owns cartazFade
-  { float alvo = (cartazDono() && trailer_imagem()) ? 1.0f : 0.0f;
+  { // A card that isn't 16:9 (4:3 editorial) waits for the cropped window:
+    // before it the plane shows the whole frame squeezed into the card.
+    float asp = cartazRectAberto.h > 1.0f ? cartazRectAberto.w / cartazRectAberto.h : 0.0f;
+    int forma = asp > 1.74f && asp < 1.82f;
+    float alvo = (cartazDono() && trailer_imagem() && (forma || trailer_recortado())) ? 1.0f : 0.0f;
     // Sound swap: the video plane is empty for a moment. The art comes back at
     // once, not through a fade that would show the black under it.
     if (cartazDono() && trailer_trocando()) cartazFade = 0.0f;
@@ -4803,7 +4827,8 @@ void home_desenhar(Uint32 agora) {
             }
             if (!focoHero && focus_indice(&foco, r, c)) gfx_varre_atual = varreFoco;
             // Trailer in the expanded poster: hole first, art fades over it.
-            if (abre >= 0.98f && r == expFileira && c == expColuna) {
+            if ((abre >= 0.98f || (trailerSemExpandir(r) && expEsperou)) &&
+                r == expFileira && c == expColuna) {
               cartazRect = card; cartazRectEm = agora;
               cartazTex = t; cartazTexAsp = tex_aspecto(caminho); cartazRaio = raio;
               if (cartazFade > 0.005f && r == cartazFil && c == cartazCol) {

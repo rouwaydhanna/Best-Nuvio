@@ -57,6 +57,8 @@ int  trailer_tocando(void);
 // through it, trailer_imagem is 0 (the video plane is empty: show the art).
 int  trailer_trocando(void);
 int  trailer_imagem(void);
+// 1 once the playing trailer has its cropped window (whole frame before).
+int  trailer_recortado(void);
 // The open trailer's source as trailer_abrir took it ("" when closed).
 const char *trailer_fonte(void);
 // Full-screen help pill: sound state, UP/DOWN, Back. Nothing when not full.
