@@ -4892,6 +4892,10 @@ void home_desenhar(Uint32 agora) {
                       ar, ag, ab, f); }
           }
           GfxRect card = { px, py, w, h };
+          // 1.6 dimming of unfocused cards, as a TINT inside the card shader
+          // (frame-time pass, 1.6.14): the old dark veil was one more
+          // card-sized quad per card, ~0.8 screens of extra fill on Home.
+          float tintaFora = 1.0f - NV_ESCURECE_FORA * escurecerFoco * (1.0f - f);
           // CARD SEM ARTE: superficie solida, nao o vazio. Sem isto o card
           // ficava da cor do fundo — MEDIDO: #242429 sobre #252629, diferenca
           // de (1,2,0), contraste 1,0:1. Era literalmente invisivel, e foi a
@@ -4933,7 +4937,7 @@ void home_desenhar(Uint32 agora) {
               if (tRet && tDei && tRet != tDei) {
                 float k = anim_suave((abre - 0.25f) / 0.5f);
                 gfx_tex_aspect_atual = tex_aspecto(pRet);
-                gfx_rect(card, tRet, GFX_CARD, f, 0.0f, 0.0f, raio, 0, 0, 0, aArte);
+                gfx_rect(card, tRet, GFX_CARD, f, 0.0f, 0.0f, raio, tintaFora, tintaFora, tintaFora, aArte);
                 t = tDei; caminho = pDei;
                 gfx_tex_aspect_atual = tex_aspecto(pDei);
                 aArte *= k;
@@ -4957,7 +4961,7 @@ void home_desenhar(Uint32 agora) {
               aArte *= 1.0f - cartazFade;
             }
             gfx_rect(card, t, GFX_CARD, f, 0.0f, 0.0f,
-                     raio, 0, 0, 0, aArte);
+                     raio, tintaFora, tintaFora, tintaFora, aArte);
             gfx_varre_atual = 0.0f;
             gfx_tex_aspect_atual = 0.0f;
             gfx_card_forcar_cover_atual = 0.0f;
@@ -5021,7 +5025,9 @@ void home_desenhar(Uint32 agora) {
           // 1.6: whatever is not in focus steps back a little (Settings >
           // Appearance > Escurecer o que nao esta em foco). The veil follows
           // the card's own focus spring, so it eases instead of flipping.
-          if (escurecerFoco > 0.01f && f < 0.99f)
+          // Cards with art are dimmed by the tint above; only the artless
+          // ones still need the veil.
+          if (!t && escurecerFoco > 0.01f && f < 0.99f)
             gfx_cor(card, raio, 0, 0, 0, NV_ESCURECE_FORA * escurecerFoco * (1.0f - f));
 
           // --- posterLabelsEnabled ---------------------------------------

@@ -212,6 +212,8 @@ typedef enum {
   AJ_BARRA_DIREITA, AJ_EP_FINOS,
   // Trakt sync status (traktvistos.c), Settings > Services (Roro, 2026-12-09).
   AJ_TK_ULTIMA, AJ_TK_FILMES, AJ_TK_SERIES, AJ_TK_EPS, AJ_TK_LISTA, AJ_TK_SINC,
+  // 1.6.14: title page below the episodes as tabs (Details gathers the rest).
+  AJ_PAGINA_ABAS,
   AJ_N
 } OpcaoId;
 
@@ -681,6 +683,7 @@ static const Opcao OPCOES[AJ_N] = {
   LER("Episódios vistos"),
   LER("Watchlist do Trakt"),
   ACAO("Sincronizar o Trakt agora"),
+  ESC("Página do título em abas", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -803,6 +806,7 @@ static const char *CHAVE[] = {
   "fundoOledLocal",
   "barraDireitaLocal", "epFinosLocal",
   "-traktUltima", "-traktFilmes", "-traktSeries", "-traktEpisodios", "-traktLista", "-traktSincronizar",
+  "paginaAbasLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -917,7 +921,7 @@ static const Item TELA[] = {
       OPC(AJ_PROF_EPS), OPC(AJ_PROF_ELENCO), OPC(AJ_PROF_TRAILERS),
 
   SEC("Página do título", "Episódios, fundo e trailers da página de um título", "aj_file-text"),
-    OPC(AJ_EP_FINOS), OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_CHEIA),
+    OPC(AJ_EP_FINOS), OPC(AJ_PAGINA_ABAS), OPC(AJ_DET_BLUR_NAO_VISTOS), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_CHEIA),
     OPC(AJ_DET_VEU),
     ROT("Trailers"),
       OPC(AJ_DET_TRAILER), OPC(AJ_DET_TRAILER_AUTO),
@@ -1303,6 +1307,7 @@ int ajustes_foco_escurece(void)     { return valor[AJ_FOCO_ESCURECE] == 0; }
 int ajustes_fundo_oled(void)        { return valor[AJ_FUNDO_OLED] == 0; }
 int ajustes_barra_direita(void)     { return valor[AJ_BARRA_DIREITA] == 0; }
 int ajustes_ep_finos(void)          { return valor[AJ_EP_FINOS] == 0; }
+int ajustes_pagina_abas(void)       { return valor[AJ_PAGINA_ABAS] == 0; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1316,6 +1321,7 @@ static void aplicarPreset16(int classico) {
   valor[AJ_FUNDO_OLED]    = classico ? 1 : 0;
   valor[AJ_BARRA_DIREITA] = classico ? 1 : 0;
   valor[AJ_EP_FINOS]      = classico ? 1 : 0;
+  valor[AJ_PAGINA_ABAS]   = classico ? 1 : 0;
   valor[AJ_LANDSCAPE]     = classico ? 0 : 1;   /* 0 = landscape posters */
   valor[AJ_CW_ESTILO]     = classico ? 0 : 1;   /* 1 = wide card */
   txt_definir_editorial(classico);
@@ -1655,12 +1661,13 @@ void ajustes_dir(const char *dir) {
   // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
   // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
   if (!f) { aplicarPreset16(0); return; }
-  int viuEstilo16 = 0, viu161 = 0;
+  int viuEstilo16 = 0, viu161 = 0, viuAbas = 0;
   while (fgets(linha, sizeof linha, f)) {
     char chave[64]; int v, i;
     if (sscanf(linha, "%63s %d", chave, &v) != 2) continue;
     if (!strcmp(chave, "estilo16Local")) viuEstilo16 = 1;
     if (!strcmp(chave, "barraDireitaLocal")) viu161 = 1;
+    if (!strcmp(chave, "paginaAbasLocal")) viuAbas = 1;
     if (!strcmp(chave, "legendaFavoritos")) {
       ling_favoritos_definir(v);
       continue;
@@ -1696,6 +1703,7 @@ void ajustes_dir(const char *dir) {
       valor[AJ_BARRA_DIREITA] = valor[AJ_EP_FINOS] = valor[AJ_ESTILO16] ? 1 : 0;
       gravar();
     }
+    if (!viuAbas) { valor[AJ_PAGINA_ABAS] = valor[AJ_ESTILO16] ? 1 : 0; gravar(); }
     txt_definir_editorial(valor[AJ_FONTE_TITULOS] == 1);
     corviva_fundo_oled(valor[AJ_FUNDO_OLED] == 0);
   }
@@ -1936,7 +1944,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_HERO_ROTACAO:
     case AJ_ESTILO16: case AJ_FONTE_TITULOS: case AJ_FOCO_BRILHO:
     case AJ_FOCO_ESCURECE: case AJ_FUNDO_OLED:
-    case AJ_BARRA_DIREITA: case AJ_EP_FINOS:
+    case AJ_BARRA_DIREITA: case AJ_EP_FINOS: case AJ_PAGINA_ABAS:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2699,6 +2707,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_FOCO_BRILHO: return "Um brilho suave na cor de destaque em volta do cartão em foco.";
     case AJ_FOCO_ESCURECE: return "Os cartões fora do foco ficam um pouco mais escuros, para o foco se destacar de longe.";
     case AJ_BARRA_DIREITA: return "Tira o avatar do perfil da barra superior. Para trocar de perfil, use Conta > Gerenciar perfis. Desligado, o avatar volta ao canto esquerdo.";
+    case AJ_PAGINA_ABAS: return "Abaixo dos episódios, uma barra de abas: Elenco, Avaliações, Recomendações e Detalhes (trailers, comentários, estúdios e frases). Em vez de uma página longa, só aparece a aba escolhida.";
     case AJ_EP_FINOS: return "Episódios com a imagem limpa e o nome, a duração e a nota embaixo. A sinopse aparece no cartão em foco. Desligado, volta o cartão com o texto sobre a imagem.";
     case AJ_FUNDO_OLED: return "Preto de verdade atrás do conteúdo e nos Ajustes. Fica melhor em TVs OLED.";
     case AJ_TEMA: return "Na Dinâmica imersiva, o destaque, os botões e a luz ambiente acompanham a arte do título em cena. O logo fornece a cor de destaque quando tiver uma cor utilizável.";

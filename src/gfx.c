@@ -250,6 +250,10 @@ static const char *FS_CORPO[GFX_NMODOS] = {
   // specular, so turning off the border does not leave the focus invisible.
   "    cor += smoothstep(0.010,0.0,abs(d)) * uFoco * 0.35 * uBorda;\n"
   "  } else cor *= 0.80;\n"
+  // OPTIONAL TINT in uCor.rgb (1.6 dimming of unfocused cards): (0,0,0), the
+  // value every caller passed before, means "no tint". Multiplying here costs
+  // nothing; the old dark veil was a SECOND full-card quad per card.
+  "  if (uCor.r + uCor.g + uCor.b > 0.001) cor *= uCor.rgb;\n"
   "  gl_FragColor = vec4(cor, m * uCor.a);\n"
   "}\n",
 

@@ -789,7 +789,7 @@ static void recalcularLayout(void) {
 // Similar and trailer have no source in this port; when they do, they enter
 // this table.
 typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_RELACIONADOS, ABA_COLECAO,
-               ABA_COMENTARIOS, ABA_NFIXAS } AbaInfoId;
+               ABA_COMENTARIOS, ABA_DETALHES, ABA_NFIXAS } AbaInfoId;
 // THE LABELS ARE THE DEVICE'S, and not the web's. Read from the bar of the
 // series "Furious" on the TCL: "Direção e Elenco | Avaliações | Recomendações
 // | Trailer". "Criador e elenco" and "Mais como este" came from NuvioWeb and
@@ -800,8 +800,24 @@ typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_RELACIONADOS, ABA_COLECAO,
 // the measured series had neither a collection nor comments). Removing both
 // would hide what the app already knows how to show.
 static const char *ABA_ROTULO[ABA_NFIXAS] = {
-  "Direção e Elenco", "Avaliações", "Recomendações", "Coleção", "Comentários"
+  "Direção e Elenco", "Avaliações", "Recomendações", "Coleção", "Comentários",
+  "Detalhes"
 };
+
+// 1.6 TITLE PAGE AS TABS (Settings > Title page, "Página do título em abas").
+// On a series the page used to be one long scroll: episodes, the Cast /
+// Ratings / More like this tabs, then audience charts, trailers, comments,
+// studios and quotes stacked below. With this on, those stacked sections live
+// behind a last "Details" tab, so the page below the episodes only ever shows
+// the ONE tab you chose. Nothing is rebuilt: the sections keep their own
+// drawing, focus and requests; they just exist (secaoN > 0) only while Details
+// is the chosen tab, and they stack from right under the tab bar.
+static int pgAbas(void) { return ajustes_pagina_abas() && ehSerie(); }
+static int ehSecaoDetalhes(int r) {
+  return r == SEC_AUD_ARCO || r == SEC_AUD_RADAR || r == SEC_AUD_DIGITAL ||
+         r == SEC_TRAILERS || r == SEC_COMENTARIOS || r == SEC_ESTUDIOS ||
+         r == SEC_FRASES;
+}
 
 // IMDb rating of the open title, 0 when there is none.
 static int notaDe(int i) {
@@ -840,6 +856,7 @@ static int abaDisponivel(int id) {
     // measured on the TCL are only Direção e Elenco / Avaliações / Recomendações.
     // Leaving both would show the same content in two places.
     case ABA_COMENTARIOS:  return 0;
+    case ABA_DETALHES:     return pgAbas();
     default:               return 0;
   }
 }
@@ -1539,6 +1556,7 @@ static float alturaSecao(int r) {
 
 static int secaoN(int r) {
   const CatItem *ci = cat_item(idx);
+  if (pgAbas() && ehSecaoDetalhes(r) && abaIdDe(abaInfo) != ABA_DETALHES) return 0;
   switch (r) {
     case SEC_TEMPORADAS:
       // A movie has no season: the row DISAPPEARS instead of showing tabs that
@@ -1584,6 +1602,8 @@ static int secaoN(int r) {
         // episode: a single column is left, so the focus can land on the row and
         // the page scroll to the cards.
         case ABA_COMENTARIOS:  n = ehSerie() ? 2 : 1; break;
+        // Details has no row of its own: its sections stack below the bar.
+        case ABA_DETALHES:     n = 0; break;
         default:               n = (ci && ci->nElenco > 0) ? ci->nElenco : 0;
       }
       return n < NV_DETF_EL_MAX ? n : NV_DETF_EL_MAX;
@@ -2912,6 +2932,12 @@ void detail_atualizar(float dt, Uint32 agora) {
     focoBtnA[i] = anim_mola(focoBtnA[i], alvo, dt,
                             alvo > focoBtnA[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   }
+  // 1.6: the tab under the focus IS the chosen tab (no OK needed), like the
+  // TV apps this page is modelled on; the content below swaps with the
+  // underline's spring.
+  if (ajustes_estilo16() && nivel >= 1 && foco.fileira == SEC_ABAS_INFO &&
+      foco.coluna >= 0 && foco.coluna < secaoN(SEC_ABAS_INFO))
+    abaInfo = foco.coluna;
   { for (int k = 0; k < 8; k++)
       abaSelA[k] = anim_mola(abaSelA[k], k == abaInfo ? 1.0f : 0.0f, dt, NV_MOLA_FOCO);
   }
@@ -5370,6 +5396,9 @@ static float baseDaAbaAtiva(void) {
   // The cast is drawn at NV_DETP_EL_Y itself; the other tabs at EL_Y + 40
   // (the `yAba` of desenhaSecao). They are two different starting points.
   switch (abaIdDe(abaInfo)) {
+    // Details: the stacked sections start right under the tab bar.
+    case ABA_DETALHES:
+      return NV_DETP_EL_Y - NV_DETP_EL_GAP_TRAKT + 44.0f;
     case ABA_RELACIONADOS:
       return NV_DETP_EL_Y + 40.0f + REL_CARD_H + 12.0f
            + NV_DETP_EL_LINHA * 2.0f;          // titulo + ano sob o cartaz
