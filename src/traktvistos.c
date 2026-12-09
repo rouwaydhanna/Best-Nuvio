@@ -96,6 +96,15 @@ TvTitulo *traktvistos_ler_filmes(const char *json, int *n) {
   return v;
 }
 
+// "completed": false inside [ep, fe)?
+static int completoFalso(const char *ep, const char *fe) {
+  const char *c = strstr(ep, "\"completed\"");
+  if (!c || c >= fe) return 0;
+  c += 11;
+  while (c < fe && (*c == ' ' || *c == ':' || *c == '\t')) c++;
+  return c < fe && !strncmp(c, "false", 5);
+}
+
 TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int *nEps) {
   int cap = 0, k = 0, capE = 0, ke = 0;
   *n = 0; *eps = NULL; *nEps = 0;
@@ -121,17 +130,22 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
     { const char *r = strstr(p, "\"reset_at\"");
       if (r && r < so) js_texto(p, so, "reset_at", reset, sizeof reset); }
     long long resetMs = reset[0] ? js_ms_iso(reset) : 0;
-    int vistosAired = 0, vistosTodos = 0;
+    int vistosAired = 0, vistosTodos = 0, airedTemps = 0;
     const char *temps = js_array(sf, f, "seasons");
     for (; temps && temps < f && *temps == '{'; temps = js_prox(js_fim(temps))) {
       const char *ft = js_fim(temps);
       if (!ft) break;
       int nt = (int)js_num(temps, ft, "number", -1);
+      if (nt > 0) airedTemps += (int)js_num(temps, ft, "aired", 0);
       const char *ep = js_array(temps, ft, "episodes");
       for (; nt >= 0 && ep && ep < ft && *ep == '{'; ep = js_prox(js_fim(ep))) {
         const char *fe = js_fim(ep);
         if (!fe) break;
         int ne = (int)js_num(ep, fe, "number", -1);
+        // extended=progress lists EVERY aired episode, each with "completed":
+        // true/false. Only the watched ones count; an object without the key
+        // (the old seasons format) lists watched episodes only.
+        if (ne >= 1 && completoFalso(ep, fe)) { if (fe >= ft) break; continue; }
         if (ne >= 1) {
           if (resetMs) {
             char q[40] = "";
@@ -163,6 +177,8 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
     // is still airing (Roro, 2026-12-09: Breaking Bad had no check on 1.5.99).
     // Trakt's aired_episodes leaves specials out, so season 0 is left out of
     // the count; the second test covers a show whose total does count them.
+    // No aired_episodes on the show: the seasons' own "aired" (progress).
+    if (aired <= 0) aired = airedTemps;
     if (aired > 0 && (vistosAired >= aired || vistosTodos >= aired) && k < cap) {
       snprintf(v[k].id, sizeof v[0].id, "%s", id);
       v[k++].tmdb = tmdb;
@@ -225,11 +241,16 @@ static void *fio(void *arg) {
   TvTitulo *filmes = NULL, *series = NULL; TvEpisodio *eps = NULL;
   int nf = 0, ns = 0, ne = 0, okF = 0, okS = 0;
   if (querFilmes) {
-    char *b = rede_baixar_com("https://api.trakt.tv/sync/watched/movies", 30, c->cab);
+    // Paginated since July 2026 (trakt.c trakt_baixar_paginas): one plain
+    // request only brought the 100 most recent.
+    char *b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/movies", 250, c->cab);
     if (b) { filmes = traktvistos_ler_filmes(b, &nf); okF = filmes != NULL; free(b); }
   }
   if (querEps) {
-    char *b = rede_baixar_com("https://api.trakt.tv/sync/watched/shows?extended=full", 45, c->cab);
+    // Seasons and episodes only come with extended=progress now (100 per
+    // page); the plain list has just title, ids and aired_episodes.
+    char *b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows?extended=progress", 100, c->cab);
+    if (!b) b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows?extended=full,progress", 100, c->cab);
     if (b) { series = traktvistos_ler_series(b, &ns, &eps, &ne); okS = series != NULL; free(b); }
   }
   pthread_mutex_lock(&trava);

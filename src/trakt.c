@@ -308,7 +308,7 @@ int trakt_e_a_seguir(const char *id) { return id && ehProximo(id); }
 // MOVIES WATCHED TO THE END, from the same history read (most recent first).
 // A paused movie that was later finished somewhere else can keep its
 // /sync/playback record; the official app hides it (suppressKnownWatchedPlayback).
-#define TK_FILMES_MAX 300
+#define TK_FILMES_MAX 4000
 static struct { char imdb[24]; long long quandoMs; } filmesVistos[TK_FILMES_MAX];
 static int nFilmesVistos;
 static long long filmeVistoEm(const char *imdb) {
@@ -919,9 +919,67 @@ static int tkProximo(const char *corpo, int *s, int *e, char *titulo, size_t cap
   return *s >= 0 && *e > 0;
 }
 
+// EVERY PAGE OF A PAGINATED LIST, as one JSON array.
+//
+// Since July 2026 Trakt paginates /sync/watched/{movies,shows}: a request
+// without `page` gets page 1 with at most 100 items (trakt-api discussion
+// #775). Every read here was a single request, so only the 100 most recent
+// titles ever arrived: Roro's Godfather, Pulp Fiction, Return of the King and
+// Breaking Bad never got a watched check (2026-12-09).
+//
+// Stops on a short or empty page, and also when a page repeats the previous
+// one: Trakt answers an out-of-range page with the same data, and a server
+// that ignores `page` would loop forever. `limite` is the page size asked
+// (Trakt caps it: 250, or 100 with extended=progress).
+char *trakt_baixar_paginas(const char *base, int limite, const char *const *cab) {
+  size_t cap = 1 << 16, n = 0;
+  char *tudo = malloc(cap), primeiroAnt[160] = "";
+  int pagina, ok = 0;
+  if (!tudo) return NULL;
+  tudo[n++] = '[';
+  for (pagina = 1; pagina <= 400; pagina++) {
+    char url[600];
+    snprintf(url, sizeof url, "%s%spage=%d&limit=%d", base, strchr(base, '?') ? "&" : "?",
+             pagina, limite);
+    char *b = rede_baixar_com(url, 30, cab);
+    if (!b) break;
+    const char *p = js_raiz_array(b);
+    if (!p) { ok = 1; free(b); break; }            // [] or not an array: done
+    // The first element's text identifies the page (cheap repeat check).
+    const char *f1 = js_fim(p);
+    char primeiro[160] = "";
+    if (f1) { size_t k = (size_t)(f1 - p);   /* js_fim points PAST the '}' */
+              if (k >= sizeof primeiro) k = sizeof primeiro - 1;
+              memcpy(primeiro, p, k); primeiro[k] = 0; }
+    if (pagina > 1 && !strcmp(primeiro, primeiroAnt)) { ok = 1; free(b); break; }
+    snprintf(primeiroAnt, sizeof primeiroAnt, "%s", primeiro);
+    int itens = 0;
+    const char *ultimo = p;
+    for (const char *q = p; q; q = js_prox(js_fim(q))) { itens++; ultimo = q; }
+    const char *fim = js_fim(ultimo);
+    if (!fim) { free(b); break; }
+    size_t len = (size_t)(fim - p);            // js_fim points past the last '}'
+    if (n + len + 4 > cap) {
+      while (n + len + 4 > cap) cap *= 2;
+      char *x = realloc(tudo, cap);
+      if (!x) { free(b); break; }
+      tudo = x;
+    }
+    if (n > 1) tudo[n++] = ',';
+    memcpy(tudo + n, p, len); n += len;
+    free(b);
+    ok = 1;
+    if (itens < limite) break;                     // short page: the last one
+  }
+  if (!ok) { free(tudo); return NULL; }
+  tudo[n++] = ']';
+  tudo[n] = 0;
+  return tudo;
+}
+
 // /sync/watched/shows: every watched show, one entry each.
 static int tkCandidatas(const char *const *cab, TkCandidata *v, int max) {
-  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/watched/shows?extended=noseasons", 30, cab);
+  char *corpo = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows", 250, cab);
   int n = 0;
   if (!corpo) return -1;
   for (const char *p = js_raiz_array(corpo); p; p = js_prox(js_fim(p))) {
@@ -955,7 +1013,7 @@ static const TkCandidata *candidataDe(const TkCandidata *v, int n, const char *i
 }
 // /sync/watched/movies: last_watched_at per movie.
 static void tkFilmesVistos(const char *const *cab) {
-  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/watched/movies", 30, cab);
+  char *corpo = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/movies", 250, cab);
   nFilmesVistos = 0;
   if (!corpo) return;
   for (const char *p = js_raiz_array(corpo); p && nFilmesVistos < TK_FILMES_MAX; p = js_prox(js_fim(p))) {
@@ -2065,7 +2123,7 @@ static time_t vistasEm;
 
 static void concVistas(const char *const *cab) {
   if (vistas && time(NULL) - vistasEm < TK_CONC_VALIDADE) return;
-  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/watched/shows?extended=noseasons", 30, cab);
+  char *corpo = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows", 250, cab);
   if (!corpo) return;
   int cap = 0, n = 0;
   for (const char *p = js_raiz_array(corpo); p; p = js_prox(js_fim(p))) cap++;

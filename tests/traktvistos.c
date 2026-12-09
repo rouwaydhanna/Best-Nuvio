@@ -12,6 +12,7 @@
 #include "trakt.h"
 int trakt_cabecalhos(const char **c, char *a, size_t na, char *k, size_t nk) { (void)c;(void)a;(void)na;(void)k;(void)nk; return 0; }
 char *rede_baixar_com(const char *u, int s, const char *const *c) { (void)u;(void)s;(void)c; return NULL; }
+char *trakt_baixar_paginas(const char *u, int l, const char *const *c) { (void)u;(void)l;(void)c; return NULL; }
 void cat_historico_definir_id(const char *i, const char *t, int v) { (void)i;(void)t;(void)v; }
 
 static const char *FILMES =
@@ -67,6 +68,23 @@ int main(void) {
   assert(temEp(eps, ne, "tt0000002", 1, 2));
   assert(!temEp(eps, ne, "tt0000003", 1, 1) && temEp(eps, ne, "tt0000003", 1, 2));
   puts("ok  episodios de todas as series; reset_at descarta o que veio antes");
+  free(s); free(eps);
+
+  // extended=progress format (Trakt, July 2026): no aired_episodes, every
+  // aired episode listed with "completed". D: 3 aired, 2 watched -> not
+  // caught up; E: 2 aired, both watched -> caught up.
+  static const char *PROG =
+    "[{\"plays\":2,\"show\":{\"title\":\"D\",\"ids\":{\"trakt\":4,\"imdb\":\"tt0000004\"}},"
+    "\"seasons\":[{\"number\":1,\"aired\":3,\"completed\":2,\"episodes\":["
+    "{\"number\":1,\"completed\":true,\"last_watched_at\":\"2020-01-01T00:00:00.000Z\"},"
+    "{\"number\":2,\"completed\": true},{\"number\":3,\"completed\":false,\"last_watched_at\":null}]}]},"
+    "{\"plays\":2,\"show\":{\"title\":\"E\",\"ids\":{\"trakt\":5,\"imdb\":\"tt0000005\"}},"
+    "\"seasons\":[{\"number\":1,\"aired\":2,\"completed\":2,\"episodes\":["
+    "{\"number\":1,\"completed\":true},{\"number\":2,\"completed\":true}]}]}]";
+  s = traktvistos_ler_series(PROG, &n, &eps, &ne);
+  assert(s && n == 1 && !strcmp(s[0].id, "tt0000005"));
+  assert(ne == 4 && !temEp(eps, ne, "tt0000004", 1, 3) && temEp(eps, ne, "tt0000004", 1, 2));
+  puts("ok  formato extended=progress: so os completed, aired das temporadas");
   free(s); free(eps);
 
   assert(traktvistos_ler_filmes("[]", &n) && n == 0);

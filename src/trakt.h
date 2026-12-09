@@ -80,6 +80,9 @@ int  trakt_enfeitar_lote(CatItem *saida, int n);
 // `imdb` is the COMPOSITE key that trakt_continuar built. Returns 0 when there is no
 // known id — the item came from the account's progress, not from Trakt.
 int trakt_playback_remover(const char *imdb);
+// Every page of a paginated Trakt list (/sync/watched/...) joined into one
+// JSON array; NULL when the first page failed. trakt.c.
+char *trakt_baixar_paginas(const char *base, int limite, const char *const *cab);
 // Marks (visto=1) or unmarks (0) a batch of episodes, in a single request.
 // SYNCHRONOUS: whoever calls from the drawing thread must hand it off to its own thread.
 int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
