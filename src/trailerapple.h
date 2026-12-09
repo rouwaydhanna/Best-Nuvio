@@ -45,3 +45,9 @@ void trailer_cache_limpar_uma_vez(void);
 #endif
 // Why there is no Apple trailer, short and in English, for the on-screen notice.
 const char *trailerapple_motivo(const char *imdb);
+// LG: the trailer at `url` (a reduced Apple playlist) died before its first
+// frame. If it was a 4K/HEVC/HDR variant, the playlist is rewritten in place
+// with the best H.264 SDR one and 1 comes back: reload the same url.
+int  trailerapple_premium_falhou(const char *url);
+// LG: the trailer at `url` played; a premium variant proves this TV takes them.
+void trailerapple_premium_tocou(const char *url);

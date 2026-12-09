@@ -20,6 +20,7 @@ typedef struct {
   char url[1024];       // master da Apple (ABR completo)
   char toca[600];       // LG: file:// of the master reduced to ONE variant; Samsung: URL of its media playlist (varianteMidia); or empty
   int  tocaQual;        // quality ceiling with which `toca` was built
+  int  premium;         // `toca` holds a 4K/HEVC/HDR variant (not the H.264 SDR one)
   long expira;
   int  emVoo, respondeu;
   char motivo[64];      // why there's no trailer, for the on-screen notice (not on disk)
@@ -129,11 +130,46 @@ static int atributo(const char *linha, const char *nome, char *dst, unsigned tam
   return 0;
 }
 
-static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam) {
+// 4K, HEVC AND HDR, WITH THE H.264 SAFETY NET (Roro, 09/12, after 1.6.18's
+// The Dark Knight). With the ceiling at Maximum the widest non-Dolby-Vision
+// variant is tried first, as before. If its pipeline dies before the first
+// frame (trailer.c asks trailerapple_premium_falhou), the same trailer is
+// rebuilt on the best H.264 SDR variant and reloaded in place. The TV's
+// verdict is kept in trailer/.premium ("failures successes"): two failures
+// with no success ever and this TV gets H.264 straight away from then on.
+static int premiumFalhas = -1, premiumOk;
+#define PF_MAX 16
+static char premiumNao[PF_MAX][24];   // titles whose premium variant died here
+static int nPremiumNao;
+static void premiumLer(void) {
+  char c[600];
+  FILE *f;
+  if (premiumFalhas >= 0) return;
+  premiumFalhas = 0; premiumOk = 0;
+  if (!dados_caminho(c, sizeof c, "trailer/.premium")) return;
+  if ((f = fopen(c, "r")) != NULL) { if (fscanf(f, "%d %d", &premiumFalhas, &premiumOk) < 1) premiumFalhas = 0; fclose(f); }
+}
+static void premiumGravar(void) {
+  char c[600];
+  FILE *f;
+  if (!dados_caminho(c, sizeof c, "trailer/.premium")) return;
+  if ((f = fopen(c, "w")) != NULL) { fprintf(f, "%d %d\n", premiumFalhas, premiumOk); fclose(f); }
+}
+static int premiumPermitido(const char *imdb) {
+  int i;
+  premiumLer();
+  if (premiumFalhas >= 2 && !premiumOk) return 0;
+  for (i = 0; i < nPremiumNao; i++) if (!strcmp(premiumNao[i], imdb)) return 0;
+  return 1;
+}
+
+static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam, int *premium) {
   char cm[600], cr[600], linha[2048];
   char melhorInf[2048] = "", melhorUri[1024] = "", melhorAudio[128] = "";
   int melhorW = 0, melhorAvc = 0, melhorClasse = 0;
+  int tentaPremium = !teto && premiumPermitido(imdb);
   FILE *f, *g;
+  if (premium) *premium = 0;
   caminhoMaster(imdb, cm, sizeof cm, ".m3u8");
   caminhoMaster(imdb, cr, sizeof cr, "-play.m3u8");
   if (!cm[0] || !(f = fopen(cm, "r"))) return 0;
@@ -157,10 +193,13 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
     // variants go up to 1920, plenty for a trailer. Class: 3 avc1 SDR,
     // 2 HEVC SDR, 1 anything HDR (PQ/HLG); higher class wins, then width.
     classe = (faixa[0] && strcmp(faixa, "SDR")) ? 1 : avc ? 3 : 2;
+    // Premium first: width decides, any class (avc1 still wins a tie).
+    if (tentaPremium) classe = avc ? 1 : 0;
     if (!fgets(uri, sizeof uri, f)) break;
     uri[strcspn(uri, "\r\n")] = 0;
     if (uri[0] == '#' || strncmp(uri, "http", 4)) continue;
-    if (classe > melhorClasse || (classe == melhorClasse && w > melhorW)) {
+    if (tentaPremium ? (w > melhorW || (w == melhorW && classe > melhorClasse))
+                     : (classe > melhorClasse || (classe == melhorClasse && w > melhorW))) {
       melhorClasse = classe;
       melhorW = w; melhorAvc = avc;
       snprintf(melhorInf, sizeof melhorInf, "%s", linha);
@@ -228,8 +267,12 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam)
     }
   }
   fclose(f);
-  printf("[trailer] apple %s: variante %dpx %s%s (teto %d)\n", imdb, melhorW, melhorAvc ? "avc1" : "hvc1",
-         melhorClasse == 1 ? " HDR" : "", teto);
+  // The whole chosen line, so a failing variant names its codec, range and rate.
+  { char inf[2048]; snprintf(inf, sizeof inf, "%s", melhorInf); inf[strcspn(inf, "\r\n")] = 0;
+    printf("[trailer] apple %s: variante %dpx %s%s (teto %d): %s\n", imdb, melhorW, melhorAvc ? "avc1" : "hvc1",
+           tentaPremium ? " premium" : "", teto, inf + 18); }
+  if (premium) *premium = tentaPremium && !(melhorAvc && !strstr(melhorInf, "VIDEO-RANGE=PQ") &&
+                                           !strstr(melhorInf, "VIDEO-RANGE=HLG") && melhorW <= 1920);
   fflush(stdout);
   // The silent one is what plays by default (see above).
   { char cs[600]; struct stat st;
@@ -745,6 +788,50 @@ void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, 
   else { free(p); trancar(); e->emVoo = 0; destrancar(); }
 }
 
+#ifndef __EMSCRIPTEN__
+// The imdb id from a reduced playlist's path: ".../trailer/<id>-apple-play.m3u8".
+static int idDoCaminho(const char *url, char *id, size_t n) {
+  const char *b = url ? strrchr(url, '/') : NULL, *fim;
+  if (!b || !(fim = strstr(b, "-apple-")) || (size_t)(fim - b - 1) >= n) return 0;
+  snprintf(id, n, "%.*s", (int)(fim - b - 1), b + 1);
+  return id[0] != 0;
+}
+int trailerapple_premium_falhou(const char *url) {
+  char id[24];
+  Entrada *e;
+  int r = 0;
+  if (!idDoCaminho(url, id, sizeof id)) return 0;
+  trancar();
+  e = achar(id);
+  if (e && e->premium) {
+    premiumLer();
+    premiumFalhas++;
+    premiumGravar();
+    if (nPremiumNao < PF_MAX) snprintf(premiumNao[nPremiumNao++], sizeof premiumNao[0], "%s", id);
+    e->tocaQual = ajustes_trailer_qualidade();
+    r = montarReduzido(id, e->tocaQual, e->toca, sizeof e->toca, &e->premium);
+    if (!r) e->toca[0] = 0;
+    printf("[trailer] apple %s: variante premium morreu nesta TV (falhas %d, sucessos %d): %s\n",
+           id, premiumFalhas, premiumOk, r ? "H.264 no lugar" : "sem outra");
+    fflush(stdout);
+  }
+  destrancar();
+  return r;
+}
+void trailerapple_premium_tocou(const char *url) {
+  char id[24];
+  Entrada *e;
+  if (!idDoCaminho(url, id, sizeof id)) return;
+  trancar();
+  e = achar(id);
+  if (e && e->premium) {
+    premiumLer();
+    if (!premiumOk) { premiumOk = 1; premiumGravar(); }
+  }
+  destrancar();
+}
+#endif
+
 const char *trailerapple_url(const char *imdb) {
   // A COPY, not a pointer into the table: a lookup thread can recycle the slot
   // (reservar) between this return and the caller's use. Main thread only.
@@ -762,7 +849,7 @@ const char *trailerapple_url(const char *imdb) {
     int teto = ajustes_trailer_qualidade();
     if (e->tocaQual != teto) {
       e->tocaQual = teto;
-      if (!montarReduzido(imdb, teto, e->toca, sizeof e->toca)) e->toca[0] = 0;
+      if (!montarReduzido(imdb, teto, e->toca, sizeof e->toca, &e->premium)) e->toca[0] = 0;
     }
     // Without a reduced one, without Apple: the caller falls to IMDb.
     r = e->toca[0] ? e->toca : NULL;

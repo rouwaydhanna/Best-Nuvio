@@ -1,4 +1,5 @@
 #include "trailer.h"
+#include "trailerapple.h"
 #include "layout.h"
 #include "ajustes.h"
 #include "trailerfonte.h"
@@ -21,6 +22,9 @@ static int    falhouUltima;
 static GfxRect rect;
 static char   fonteAtual[1024];
 static Uint32 abertoEm;   // SDL_GetTicks of the current font's opening, for the log
+#ifndef __EMSCRIPTEN__
+static Uint32 premiumVisto;   // abertoEm of the trailer already reported as playing
+#endif
 
 #ifdef __EMSCRIPTEN__
 // The iframe stays BEHIND the canvas (z-index 0 against the canvas's 1), in the
@@ -666,6 +670,19 @@ void trailer_atualizar(Uint32 agora) {
   video_bombear();
   nativoAplicar();
   // Ended or the source failed: closes and the page goes back to the art.
+  // A 4K/HEVC/HDR Apple variant this TV can't play: the same trailer again
+  // on H.264, in place (trailerapple_premium_falhou rewrote the playlist).
+  if (!reabreEm && video_falhou() && fonteAtual[0] && !video_terminou() &&
+      trailerapple_premium_falhou(fonteAtual)) {
+    printf("[trailer] variante premium falhou: recarregando em H.264\n");
+    fflush(stdout);
+    recarregar(fonteAtual);
+    return;
+  }
+  if (premiumVisto != abertoEm && video_tocando() && video_pos() > 0.5) {
+    premiumVisto = abertoEm;
+    trailerapple_premium_tocou(fonteAtual);
+  }
   if (!reabreEm && (video_terminou() || video_falhou())) {
     falhouUltima = video_falhou() ? 1 : 0;
     trailer_fechar();
