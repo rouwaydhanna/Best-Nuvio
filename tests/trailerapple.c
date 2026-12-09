@@ -9,6 +9,7 @@
 char *dados_caminho(char *dst, unsigned tam, const char *nome) { snprintf(dst, tam, "/tmp/nuvio-trailerapple-teste/%s", nome); return dst; }
 void dados_marcar_sujo(int leve) { (void)leve; }
 const char *dados_dir(void) { return "/tmp/nuvio-trailerapple-teste"; }
+const char *desc_chave_tmdb_reserva(void) { return ""; }
 int qualidade = 0;
 int ajustes_trailer_qualidade(void) { return qualidade; }
 static int esperar(const char *id) { int i; for (i = 0; i < 300 && !trailerapple_respondeu(id); i++) usleep(100000); return trailerapple_respondeu(id); }

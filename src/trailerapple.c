@@ -1,4 +1,5 @@
 #include "trailerapple.h"
+#include "descoberta.h"
 #include "rede.h"
 #include "js.h"
 #include "dados.h"
@@ -555,11 +556,38 @@ static int hlsDe(const char *id, int serie, char *url, unsigned tam) {
 
 typedef struct { char imdb[16], titulo[200], meta[96]; int serie; } Pedido;
 
+// THE YEAR FROM TMDB when the catalog has none (Roro's photo on Werwulf,
+// 09/12: "Apple: no year in catalog"). Upcoming titles often come without a
+// year in the addon's meta; the Apple search needs one to tell remakes apart.
+// Uses the app's TMDB key directly (like the art fallback), not the setting.
+static int anoTmdb(const char *id, int serie) {
+  const char *ch = desc_chave_tmdb_reserva();
+  char url[400], data[16] = "";
+  char *corpo;
+  if (!ch || !ch[0] || !id) return 0;
+  if (!strncmp(id, "tmdb:", 5))
+    snprintf(url, sizeof url, "https://api.themoviedb.org/3/%s/%ld?api_key=%s",
+             serie ? "tv" : "movie", atol(id + 5), ch);
+  else if (!strncmp(id, "tt", 2))
+    snprintf(url, sizeof url, "https://api.themoviedb.org/3/find/%s?api_key=%s&external_source=imdb_id", id, ch);
+  else return 0;
+  corpo = rede_baixar(url, 12);
+  if (!corpo) return 0;
+  if (!js_texto(corpo, NULL, "release_date", data, sizeof data) || !data[0])
+    js_texto(corpo, NULL, "first_air_date", data, sizeof data);
+  free(corpo);
+  return anoDe(data);
+}
+
 static void *buscar(void *arg) {
   Pedido *p = arg;
   char id[80], url[1024] = "";
   int ano = anoDe(p->meta), r = 0, semResposta = 0, achados = 0, temPagina = 0;
   Entrada *e;
+  if (!ano) {
+    ano = anoTmdb(p->imdb, p->serie);
+    printf("[trailer] apple %s: ano do catalogo ausente, TMDB diz %d\n", p->imdb, ano);
+  }
   if (ano) {
     int serie = p->serie;
     char arte[600] = "";
@@ -624,7 +652,7 @@ static void *buscar(void *arg) {
   // app throttled). Not found: three days. No answer: not kept, and new
   // lookups wait a minute (esfriarAte) instead of hammering a refusing server.
   // An upcoming title gets its trailer any day now: "not found" lasts one day.
-  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : ano >= anoAtual() ? 86400 : 3 * 86400);
+  e->expira = semResposta ? 0 : (long)time(NULL) + (url[0] ? 7 * 86400 : !ano ? 3600 : ano >= anoAtual() ? 86400 : 3 * 86400);
   if (!semResposta) gravarDisco(e);
   else { esfriarAte = time(NULL) + 60; snprintf(ultimaFalha, sizeof ultimaFalha, "%s", e->motivo); }
   destrancar();
@@ -645,7 +673,9 @@ void trailer_cache_limpar_uma_vez(void) {
   if (!dados_caminho(pasta, sizeof pasta, "trailer")) return;
   // v3 (1.6.5, Roro 09/12): "Apple: none (saved answer)" on an upcoming movie
   // whose trailer came out after the answer was saved. Emptied once more.
-  snprintf(marca, sizeof marca, "%s/.limpo-v3", pasta);
+  // v4 (1.6.7): "no year in catalog" answers were kept 3 days; the year now
+  // comes from TMDB, so they are asked again.
+  snprintf(marca, sizeof marca, "%s/.limpo-v4", pasta);
   if (stat(marca, &st) == 0) return;
   { DIR *d = opendir(pasta);
     int n = 0;
@@ -662,7 +692,7 @@ void trailer_cache_limpar_uma_vez(void) {
     printf("[trailer] cache antigo limpo: %d arquivo(s)\n", n);
     fflush(stdout); }
   mkdir(pasta, 0755);
-  { FILE *f = fopen(marca, "w"); if (f) { fputs("3\n", f); fclose(f); } }
+  { FILE *f = fopen(marca, "w"); if (f) { fputs("4\n", f); fclose(f); } }
 }
 
 void trailerapple_pedir(const char *imdb, const char *titulo, const char *meta, int serie) {

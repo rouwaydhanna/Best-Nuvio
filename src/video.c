@@ -2254,15 +2254,47 @@ int video_mudo_tv_falhou(void) { return tvMudoFalhou; }
 // itself (no player for it on the LG). The TV's own YouTube app can: launched
 // with contentTarget "v=<id>" it opens straight on that video, and Back
 // returns here. com.webos.applicationManager/launch is a public method.
-static char ytErro[96];
+static char ytErro[96], ytChave[40];
+// THE PUBLIC BUS (Roro's photo, 09/12: "app refused: Not permitted to send to
+// com.webos.applicationManager"). The app's own LS2 handle may not call the
+// app manager on this TV, but /usr/bin/luna-send-pub can reach the public
+// bus from the jail: it is how the screensaver hold-off (protetor.c) and the
+// Homebrew Channel install (atualizacao.c) already talk, and Roro's log shows
+// the tvpower answer coming back that way. applicationManager/launch is a
+// public method there. The key was checked to be [A-Za-z0-9_-] only.
+static void *lancarYtPub(void *arg) {
+  char cmd[400], linha[300] = "", tudo[600] = "";
+  FILE *f;
+  (void)arg;
+  snprintf(cmd, sizeof cmd,
+           "/usr/bin/luna-send-pub -n 1 luna://com.webos.applicationManager/launch "
+           "'{\"id\":\"youtube.leanback.v4\",\"params\":{\"contentTarget\":\"v=%s\"}}' 2>&1", ytChave);
+  f = popen(cmd, "r");
+  if (!f) { snprintf(ytErro, sizeof ytErro, "public bus unavailable"); return NULL; }
+  while (fgets(linha, sizeof linha, f))
+    if (strlen(tudo) + strlen(linha) < sizeof tudo) strcat(tudo, linha);
+  pclose(f);
+  printf("[video] youtube (barramento publico): %.300s\n", tudo); fflush(stdout);
+  if (!strstr(tudo, "\"returnValue\":true") && !strstr(tudo, "\"returnValue\": true")) {
+    char t[80] = "";
+    js_texto(tudo, NULL, "errorText", t, sizeof t);
+    snprintf(ytErro, sizeof ytErro, "%s", t[0] ? t : tudo[0] ? "launch refused" : "no answer");
+  }
+  return NULL;
+}
 static int aoLancarYt(LSHandle *h, LSMessage *m, void *u) {
   const char *p = lsPayload(m);
   (void)h; (void)u;
   printf("[video] youtube: %.200s\n", p ? p : "(nulo)"); fflush(stdout);
   if (p && strstr(p, "\"returnValue\":false")) {
-    char t[80] = "";
-    js_texto(p, NULL, "errorText", t, sizeof t);
-    snprintf(ytErro, sizeof ytErro, "%s", t[0] ? t : "launch refused");
+    if (strstr(p, "Not permitted")) {
+      // Refused on our handle: the same launch through the public bus.
+      pthread_t t;
+      if (pthread_create(&t, NULL, lancarYtPub, NULL) == 0) { pthread_detach(t); return 1; }
+    }
+    { char t[80] = "";
+      js_texto(p, NULL, "errorText", t, sizeof t);
+      snprintf(ytErro, sizeof ytErro, "%s", t[0] ? t : "launch refused"); }
   }
   return 1;
 }
@@ -2276,6 +2308,7 @@ int video_abrir_youtube(const char *yt) {
   snprintf(carga, sizeof carga,
            "{\"id\":\"youtube.leanback.v4\",\"params\":{\"contentTarget\":\"v=%s\"}}", yt);
   ytErro[0] = 0;
+  snprintf(ytChave, sizeof ytChave, "%s", yt);
   printf("[video] youtube: abrindo %s no app do YouTube\n", yt); fflush(stdout);
   chamarEm("com.webos.applicationManager", "launch", carga, aoLancarYt);
   return 1;
