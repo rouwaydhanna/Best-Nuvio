@@ -108,4 +108,8 @@ float corviva_contraste(const float a[3], const float b[3]);   // WCAG, >= 1
 int  corviva_retargets(void);
 void corviva_zerar(void);
 
+// 1.6 "Fundo preto (OLED)": the neutral background becomes true black and an
+// art-tinted one sits much closer to black. Set by ajustes.c.
+void corviva_fundo_oled(int ligado);
+
 #endif

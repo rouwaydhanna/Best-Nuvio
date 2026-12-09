@@ -64,6 +64,10 @@ static SDL_RWops     *rwFonte[TXT_NFONTES];
 static char baseFontes[512];
 static int fonteAppEscolhida;
 static int fonteAppPronta;
+// 1.6: the TXT_COND_* styles use Roboto Condensed only when this is on
+// (Settings > Appearance > "Fonte dos títulos"). Off, they use the interface
+// font, so every screen speaks one typeface.
+static int editorialLigado = 1;
 
 // Reads the whole file into a new buffer. NULL if it does not open.
 static unsigned char *lerTudo(const char *caminho, size_t *tam) {
@@ -300,7 +304,7 @@ static int abrirFontesApp(int escolha, FontesApp *f) {
   }
   for (int i = 0; i < TXT_NFONTES; i++) {
     int peso = ESTILOS[i].peso;
-    int editorial = i >= TXT_COND_TITULO1 && bytesCond[peso];
+    int editorial = editorialLigado && i >= TXT_COND_TITULO1 && bytesCond[peso];
     const unsigned char *bytes = editorial ? bytesCond[peso] : f->bytes[peso];
     size_t tam = editorial ? tamCond[peso] : f->tam[peso];
     f->rw[i] = SDL_RWFromConstMem(bytes, (int)tam);
@@ -694,6 +698,20 @@ int txt_definir_fonte_app(int escolha) {
   ativarFontesApp(&novo);
   fonteAppEscolhida = escolha;
   printf("fonte do app: %s\n", escolha == 0 ? "Inter Display" : escolha == 1 ? "DM Sans" : "Open Sans");
+  return 1;
+}
+
+int txt_definir_editorial(int ligado) {
+  ligado = ligado ? 1 : 0;
+  if (!fonteAppPronta) { editorialLigado = ligado; return 1; }
+  if (editorialLigado == ligado) return 1;
+  int anterior = editorialLigado;
+  editorialLigado = ligado;
+  FontesApp novo;
+  if (!abrirFontesApp(fonteAppEscolhida, &novo)) { editorialLigado = anterior; return 0; }
+  limparLinhas();
+  ativarFontesApp(&novo);
+  printf("fonte dos titulos: %s\n", ligado ? "condensada" : "da interface");
   return 1;
 }
 

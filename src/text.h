@@ -104,6 +104,9 @@ void txt_encerrar(void);
 // it swaps the faces and invalidates the already-rasterized lines.
 // Returns 0 if the chosen family's files cannot be opened.
 int  txt_definir_fonte_app(int escolha);
+// 1 = TXT_COND_* styles use the condensed editorial family (classic look);
+// 0 = they use the interface font (1.6). Safe before txt_iniciar.
+int  txt_definir_editorial(int ligado);
 
 // Returns a cached line. Color in 0..255. Never returns NULL; on failure, w/h = 0.
 // Resets the frame's rasterization budget. Call once per frame, before drawing;

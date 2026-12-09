@@ -93,6 +93,16 @@ int ajustes_protetor_relogio(void);
 int ajustes_protetor_info(void);
 // Interface font on this TV: 0 Inter, 1 DM Sans, 2 Open Sans.
 int ajustes_fonte_app(void);
+// 1.6 DESIGN (Settings > Appearance). ajustes_estilo16: the "1.6" preset is the
+// active style. The others are the rows it writes, each switchable on its own:
+// condensed (Roboto Condensed) titles instead of the interface font, the soft
+// accent glow around the focused card, dimming whatever is not in focus, and
+// true-black backgrounds for OLED panels.
+int ajustes_estilo16(void);
+int ajustes_titulos_condensados(void);
+int ajustes_foco_brilho(void);
+int ajustes_foco_escurece(void);
+int ajustes_fundo_oled(void);
 
 // FOCUS RING COLOUR, chosen in "Cor de destaque" or inherited from the account
 // (selected_theme). A "theme" in this app is only this: see TEMA_ACENTO in

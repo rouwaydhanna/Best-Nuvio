@@ -302,6 +302,10 @@ static float okHold = 0.0f;
 // nada disso — ele tem um item por vez e ocupa a tela. Um bit de estado ao lado
 // do foco descreve melhor o que a tela faz: existe um degrau ACIMA da fileira 0.
 static int focoHero = 1;
+// 1.6: 0..1, how much the cards outside focus are dimmed. Eases toward 1 while
+// focus is in the rows (and the setting is on), toward 0 on the spotlight.
+static float escurecerFoco;
+#define NV_ESCURECE_FORA 0.32f
 // Quando a ultima tecla foi vista. O carrossel do destaque so anda depois de o
 // controle ficar QUIETO: com o destaque em foco ha um contador na tela ("3 / 10")
 // e uma arte que a pessoa escolheu — trocar por baixo dela a cada sete segundos
@@ -697,6 +701,28 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
   return 1;
 }
 
+// 1.6: a stable, muted hue per title (hash of the name), for cards and the
+// hero when there is no art. Saturation and value are kept low on purpose:
+// it has to read as "designed", never as a bright error colour.
+// Set by the card loop for Continue watching cards, which print their own name.
+static int ausenteSemNome;
+static void matizTitulo(const CatItem *item, float *r, float *g, float *b) {
+  unsigned h = 5381u;
+  const char *s = (item && item->titulo[0]) ? item->titulo : "?";
+  while (*s) h = h * 33u + (unsigned char)*s++;
+  float hue = (float)(h % 360u) / 60.0f, sat = 0.42f, val = 0.62f;
+  int i = (int)hue; float f = hue - (float)i;
+  float p = val * (1 - sat), q = val * (1 - sat * f), t = val * (1 - sat * (1 - f));
+  switch (i % 6) {
+    case 0: *r = val; *g = t; *b = p; break;
+    case 1: *r = q; *g = val; *b = p; break;
+    case 2: *r = p; *g = val; *b = t; break;
+    case 3: *r = p; *g = q; *b = val; break;
+    case 4: *r = t; *g = p; *b = val; break;
+    default: *r = val; *g = p; *b = q; break;
+  }
+}
+
 // `esperando` separa DUAS COISAS QUE NAO SAO A MESMA, e a diferenca nasceu com
 // o teto de NV_HERO_ESPERA_MS: passado o prazo o heroi troca sem a arte, e a
 // arte esta A CAMINHO — dizer "Arte indisponível" ali seria trocar uma mentira
@@ -704,6 +730,16 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
 // havia o caso de arte que de fato nao existe, e por isso a frase era uma so.
 static void desenhaPlaceholderHero(GfxRect r, const CatItem *item, float alpha,
                                    int esperando) {
+  if (ajustes_estilo16()) {
+    // 1.6: no grey slab with a status line. While the art is coming (or if it
+    // never comes) the right side stays the background with a faint glow in
+    // the title's own tint, and the logo/name on the left carries the hero.
+    float cr, cg, cb; matizTitulo(item, &cr, &cg, &cb);
+    GfxRect luz = { r.x + r.w * 0.30f, r.y - r.h * 0.20f, r.w * 0.90f, r.h * 1.30f };
+    gfx_rect(luz, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, cr, cg, cb, 0.55f * alpha);
+    (void)esperando;
+    return;
+  }
   GfxRect bloco = { r.x + r.w * 0.58f, r.y + 32.0f,
                     r.w * 0.34f, r.h - 64.0f };
   gfx_cor(bloco, 0.035f, 0.075f, 0.082f, 0.098f, alpha * 0.92f);
@@ -723,6 +759,24 @@ static void desenhaPlaceholderHero(GfxRect r, const CatItem *item, float alpha,
 
 static void desenhaArteAusente(GfxRect r, float raio, const CatItem *item,
                                float alpha) {
+  if (ajustes_estilo16()) {
+    // 1.6: a DESIGNED card instead of "Artwork unavailable": a deep tint taken
+    // from the title (stable per title), a soft light in the corner and the
+    // name set large at the bottom left, like a title card.
+    float cr, cg, cb; matizTitulo(item, &cr, &cg, &cb);
+    gfx_cor(r, raio, cr * 0.42f, cg * 0.42f, cb * 0.42f, alpha);
+    gfx_rect(r, 0, GFX_VEU, 0, 0, 0, raio, 0, 0, 0, 0.85f * alpha);
+    if (item && item->titulo[0] && !ausenteSemNome && r.h >= r.w) {
+      int grande = r.w >= 340.0f;
+      TxtEstilo e = grande ? TXT_TITULO3 : TXT_COND_CALLOUT;
+      float lead = grande ? 52.0f : 32.0f, pad = grande ? 26.0f : 16.0f;
+      float h = txt_bloco(e, item->titulo, 255, 255, 255, -1, 0, r.w - pad * 2.0f,
+                          lead, 0.0f, 3);
+      txt_bloco(e, item->titulo, 245, 245, 247, r.x + pad, r.y + r.h - pad - h,
+                r.w - pad * 2.0f, lead, alpha, 3);
+    }
+    return;
+  }
   gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
           NV_COR_ESQUELETO_B, alpha);
   TxtLinha estado = txt_linha_corta(TXT_COND_CAPTION, "Arte indisponível",
@@ -2433,6 +2487,10 @@ int home_tem_fileiras(void) { return nFileiras > 0; }
 
 void home_atualizar(float dt, Uint32 agora) {
   sincronizarFileiras();
+  { float alvo = (!focoHero && ajustes_foco_escurece()) ? 1.0f : 0.0f;
+    if (ajustes_animacoes_reduzidas()) escurecerFoco = alvo;
+    else { float k = dt * 8.0f; if (k > 1.0f) k = 1.0f;
+           escurecerFoco += (alvo - escurecerFoco) * k; } }
   if(!focoHero)homeLiberarAte(foco.fileira,foco.coluna+1);
   atualizarFormatoColecoes();
   // Primeira batida da home viva: ancora o ocio do carrossel no "agora", nao
@@ -3357,7 +3415,19 @@ static void desenhaHero(Uint32 agora, float saida) {
       txt_desenhar_alpha(lb, x + (bw - lb.w) * 0.5f, by + (bh - lb.h) * 0.5f,
                          aBotao);
 
-      { char pos[24];
+      if (ajustes_estilo16() && n > 1 && n <= 16) {
+        // 1.6: PAGE DOTS instead of "2 / 10" — the current title is a short
+        // pill, the others small dots. Left/Right still move through them.
+        int p = heroPosDe(heroIntencao());
+        if (p < 0) p = 0;
+        float dx = x + bw + 32.0f, dy = by + bh * 0.5f - 5.0f;
+        for (int i = 0; i < n; i++) {
+          float dw = i == p ? 30.0f : 10.0f;
+          gfx_cor((GfxRect){ dx, dy, dw, 10.0f }, 0.5f, 1, 1, 1,
+                  aBotao * (i == p ? 0.95f : 0.32f));
+          dx += dw + 10.0f;
+        }
+      } else { char pos[24];
         int p = heroPosDe(heroIntencao());
         snprintf(pos, sizeof pos, "%d / %d", (p < 0 ? 0 : p) + 1, n);
         TxtLinha lp = txt_linha(TXT_COND_HERO_META, pos, 196, 199, 208, 255);
@@ -4764,6 +4834,18 @@ void home_desenhar(Uint32 agora) {
           // e UM numero para o app inteiro (NV_DETW_ANEL ja valia 4 e so era
           // usado no detalhe).
           float raio = raioDe(w, h);
+          // 1.6 FOCUS GLOW (Settings > Appearance > Brilho no foco): a soft
+          // shadow under the focused card plus a halo in the accent colour
+          // (the live art colour with the dynamic theme). Two GFX_SOMBRA quads
+          // for ONE card, so the fill cost is a fraction of a screen.
+          if (f > 0.01f && ajustes_foco_brilho()) {
+            float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
+            float g = h * 0.14f;
+            GfxRect sombra = { px - g * 0.6f, py + g * 0.5f, w + g * 1.2f, h + g * 1.1f };
+            gfx_rect(sombra, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, 0, 0, 0, 0.55f * f);
+            GfxRect halo = { px - g, py - g, w + g * 2.0f, h + g * 2.0f };
+            gfx_rect(halo, 0, GFX_SOMBRA, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.30f * f);
+          }
           if (f > 0.01f && ajustes_borda_foco()) {
             GfxRect borda = { px - NV_ANEL_FOCO, py - NV_ANEL_FOCO,
                               w + NV_ANEL_FOCO * 2, h + NV_ANEL_FOCO * 2 };
@@ -4863,8 +4945,10 @@ void home_desenhar(Uint32 agora) {
             // CARREGANDO NAO E INDISPONIVEL. Enquanto o cache nao disse que a
             // arte falhou, o card mostra o esqueleto com a luz passando e o
             // nome; "Arte indisponivel" fica para quando ela nao vem mesmo.
+            ausenteSemNome = (tipo == FILEIRA_CONTINUE || tipo == FILEIRA_RETORNO);
             if (caminho && !tex_falhou(caminho)) desenhaCarregando(card, raio, cItem);
             else desenhaArteAusente(card, raio, cItem, 1.0f);
+            ausenteSemNome = 0;
           }
           // SELO DE ASSISTIDO: disco branco com um "v" escuro, no canto
           // superior direito do poster. A referencia o tem e nos nao tinhamos
@@ -4918,6 +5002,11 @@ void home_desenhar(Uint32 agora) {
           desenhaProfundidade(card, raio,
                               tipo == FILEIRA_CONTINUE ? ajustes_profundidade_cw()
                                                        : ajustes_profundidade_posters());
+          // 1.6: whatever is not in focus steps back a little (Settings >
+          // Appearance > Escurecer o que nao esta em foco). The veil follows
+          // the card's own focus spring, so it eases instead of flipping.
+          if (escurecerFoco > 0.01f && f < 0.99f)
+            gfx_cor(card, raio, 0, 0, 0, NV_ESCURECE_FORA * escurecerFoco * (1.0f - f));
 
           // --- posterLabelsEnabled ---------------------------------------
           // Card DEITADO: a legenda vai DENTRO da moldura, sobre um degrade que
@@ -5095,7 +5184,8 @@ void home_desenhar(Uint32 agora) {
           // AVAILABILITY: best resolution through the addons, or "No sources",
           // top-left over the art (disponivel.h). Last, so the open card's
           // veil and the depth sheen don't dim it.
-          if (cItem) disp_desenhar(cItem, px, py, w, f, dispAlfa);
+          if (cItem) disp_desenhar(cItem, px, py, w, f,
+                                   dispAlfa * (1.0f - 0.55f * escurecerFoco * (1.0f - f)));
           // NEW EPISODE of a followed series (novoep.h), bottom centre. The
           // resume rows already say which episode is next; the open card
           // hands the bottom over to its logo and facts.

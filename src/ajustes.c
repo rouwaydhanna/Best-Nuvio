@@ -203,6 +203,10 @@ typedef enum {
   // The Home spotlight moves to the next title by itself (on by default).
   // Off = it only changes with Left/Right (Roro, 2026-12-07).
   AJ_HERO_ROTACAO,
+  // 1.6 DESIGN (Roro, 2026-12-09). AJ_ESTILO16 is a PRESET: choosing "1.6" or
+  // "Classic" writes the rows below it (and the poster shape / Continue watching
+  // style); each row stays adjustable on its own afterwards.
+  AJ_ESTILO16, AJ_FONTE_TITULOS, AJ_FOCO_BRILHO, AJ_FOCO_ESCURECE, AJ_FUNDO_OLED,
   AJ_N
 } OpcaoId;
 
@@ -249,6 +253,8 @@ static const char *V_TRAILFONTE[] = { "Automático", "Apple TV", "IMDb", "YouTub
 static const char *V_IDIOMA[]    = { "Português", "English" };
 static const char *V_FONTE_APP[] = { "Inter", "DM Sans", "Open Sans" };
 static const char *V_ANIM[]      = { "Completas", "Reduzidas" };
+static const char *V_ESTILO16[]  = { "1.6", "Clássico" };
+static const char *V_FONTE_TIT[] = { "Igual à interface", "Condensada" };
 // Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
 static const char *V_PROT_ATRASO[] = { "Desligado", "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" };
 static const int   PROT_MIN_DE[]   = { 0, 1, 2, 5, 10, 15, 30 };
@@ -657,6 +663,11 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Notas dos gráficos",         V_NOTAS_GRAFICO, 2), // local: ver ajustes_notas_grafico_imdb
   ESC("Movimento na fileira",       V_LIGA, 2),
   ESC("Troca automática do destaque", V_LIGA, 2),
+  ESC("Estilo da interface",        V_ESTILO16, 2),
+  ESC("Fonte dos títulos",          V_FONTE_TIT, 2),
+  ESC("Brilho no foco",             V_LIGA, 2),
+  ESC("Escurecer o que não está em foco", V_LIGA, 2),
+  ESC("Fundo preto (OLED)",         V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -774,6 +785,9 @@ static const char *CHAVE[] = {
   "notasGraficoLocal",
   "tendenciaFileiraLocal",
   "destaqueRotacaoLocal",
+  // LOCAL: the 1.6 look belongs to this TV.
+  "estilo16Local", "fonteTitulosLocal", "focoBrilhoLocal", "focoEscureceLocal",
+  "fundoOledLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -851,6 +865,8 @@ static const Item TELA[] = {
     OPC(AJ_SYNC), OPC(AJ_SAIR),
 
   SEC("Aparência", "Cor de destaque, fonte, idioma, animações e protetor de tela", "aj_palette"),
+    OPC(AJ_ESTILO16), OPC(AJ_FONTE_TITULOS), OPC(AJ_FOCO_BRILHO),
+    OPC(AJ_FOCO_ESCURECE), OPC(AJ_FUNDO_OLED),
     OPC(AJ_TEMA), OPC(AJ_FONTE_APP), OPC(AJ_IDIOMA), OPC(AJ_ANIM),
     ROT("Protetor de tela"),
       OPC(AJ_PROT_ATRASO), OPC(AJ_PROT_FONTE), OPC(AJ_PROT_TROCA),
@@ -1264,6 +1280,28 @@ int ajustes_fonte_repor(void) {
 }
 int ajustes_idioma_ingles(void)       { return valor[AJ_IDIOMA] == 1; }
 int ajustes_fonte_app(void)           { return valor[AJ_FONTE_APP]; }
+// 1.6 design rows. V_LIGA: 0 = Ligado. V_ESTILO16: 0 = "1.6".
+int ajustes_estilo16(void)          { return valor[AJ_ESTILO16] == 0; }
+int ajustes_titulos_condensados(void) { return valor[AJ_FONTE_TITULOS] == 1; }
+int ajustes_foco_brilho(void)       { return valor[AJ_FOCO_BRILHO] == 0; }
+int ajustes_foco_escurece(void)     { return valor[AJ_FOCO_ESCURECE] == 0; }
+int ajustes_fundo_oled(void)        { return valor[AJ_FUNDO_OLED] == 0; }
+
+// THE PRESET behind "Estilo da interface". It writes the rows that make the
+// 1.6 look (or bring back the old one) in one go; every row stays editable
+// afterwards. Poster shape and the Continue watching card are part of it
+// because they are most of what the Home "looks like".
+static void aplicarPreset16(int classico) {
+  valor[AJ_ESTILO16]      = classico ? 1 : 0;
+  valor[AJ_FONTE_TITULOS] = classico ? 1 : 0;
+  valor[AJ_FOCO_BRILHO]   = classico ? 1 : 0;
+  valor[AJ_FOCO_ESCURECE] = classico ? 1 : 0;
+  valor[AJ_FUNDO_OLED]    = classico ? 1 : 0;
+  valor[AJ_LANDSCAPE]     = classico ? 0 : 1;   /* 0 = landscape posters */
+  valor[AJ_CW_ESTILO]     = classico ? 0 : 1;   /* 1 = wide card */
+  txt_definir_editorial(classico);
+  corviva_fundo_oled(!classico);
+}
 
 // 1 = the chosen theme is the immersive dynamic one, which only exists on this TV.
 static int temaDinamico(void) {
@@ -1595,10 +1633,14 @@ void ajustes_dir(const char *dir) {
   snprintf(caminho, sizeof caminho, "%s/ajustes.txt", dirAjustes);
   ling_favoritos_definir(-1);
   f = fopen(caminho, "r");
-  if (!f) return;
+  // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
+  // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
+  if (!f) { aplicarPreset16(0); return; }
+  int viuEstilo16 = 0;
   while (fgets(linha, sizeof linha, f)) {
     char chave[64]; int v, i;
     if (sscanf(linha, "%63s %d", chave, &v) != 2) continue;
+    if (!strcmp(chave, "estilo16Local")) viuEstilo16 = 1;
     if (!strcmp(chave, "legendaFavoritos")) {
       ling_favoritos_definir(v);
       continue;
@@ -1624,6 +1666,14 @@ void ajustes_dir(const char *dir) {
     }
   }
   fclose(f);
+  if (!viuEstilo16) {
+    aplicarPreset16(0);
+    gravar();
+    sync_proteger_ajustes_locais();
+  } else {
+    txt_definir_editorial(valor[AJ_FONTE_TITULOS] == 1);
+    corviva_fundo_oled(valor[AJ_FUNDO_OLED] == 0);
+  }
 #if defined(__EMSCRIPTEN__) && !defined(NV_TRAILER_AUTO_TIZEN)
   // ONE-TIME MIGRATION (1.3.10): the 1.3.9 .wgt came out of a build with
   // NV_TRAILER_AUTO_TIZEN (the one with the rating photos), so on Samsung the
@@ -1859,6 +1909,8 @@ static int somenteDesteAparelho(int op) {
     case AJ_DISPONIVEL:
     case AJ_TENDENCIA:
     case AJ_HERO_ROTACAO:
+    case AJ_ESTILO16: case AJ_FONTE_TITULOS: case AJ_FOCO_BRILHO:
+    case AJ_FOCO_ESCURECE: case AJ_FUNDO_OLED:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2553,6 +2605,11 @@ static const char *ajudaOpcao(int op) {
     // --- Interface e conta
     case AJ_IDIOMA: return "Idioma de toda a interface. Não muda o idioma das legendas nem do áudio.";
     case AJ_FONTE_APP: return "Escolha a letra dos menus, títulos e demais textos da interface.";
+    case AJ_ESTILO16: return "O visual da versão 1.6: pôsteres em pé, uma só fonte, foco com brilho e fundo preto. Clássico volta ao visual anterior. Cada item abaixo pode ser ajustado depois.";
+    case AJ_FONTE_TITULOS: return "Títulos e cartões na mesma fonte da interface, ou na fonte condensada do visual clássico.";
+    case AJ_FOCO_BRILHO: return "Um brilho suave na cor de destaque em volta do cartão em foco.";
+    case AJ_FOCO_ESCURECE: return "Os cartões fora do foco ficam um pouco mais escuros, para o foco se destacar de longe.";
+    case AJ_FUNDO_OLED: return "Preto de verdade atrás do conteúdo e nos Ajustes. Fica melhor em TVs OLED.";
     case AJ_TEMA: return "Na Dinâmica imersiva, o destaque, os botões e a luz ambiente acompanham a arte do título em cena. O logo fornece a cor de destaque quando tiver uma cor utilizável.";
     case AJ_COR_LOGO: return "Com um tema dinâmico, a cor sai do logo do título em vez da arte de fundo. Logo branco ou preto usa a arte.";
     case AJ_ANIM: return "Use Reduzidas para movimentos mais discretos ao navegar pela interface.";
@@ -3021,6 +3078,9 @@ static void aplicarEscolha(int op, int novo) {
   if (op == AJ_IDIOMA) desc_repetir();
   if (op == AJ_FONTE_APP && !txt_definir_fonte_app(valor[op]))
     valor[op] = anterior;
+  if (op == AJ_ESTILO16) aplicarPreset16(novo == 1);
+  if (op == AJ_FONTE_TITULOS) txt_definir_editorial(novo == 1);
+  if (op == AJ_FUNDO_OLED) corviva_fundo_oled(novo == 0);
   if (op == AJ_CW_FONTE) desc_repetir();
   if (op == AJ_CW_ORDEM || op == AJ_CW_NAO_EXIBIDOS) desc_refazer_continuar();
   if (op == AJ_SALVOS_DEST) desc_repetir();

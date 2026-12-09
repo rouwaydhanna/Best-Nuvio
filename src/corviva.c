@@ -484,7 +484,10 @@ void corviva_definir_logo(const char *chave, int prioridade) {
 // single number (it fades in and out with the immersive mode).
 #define CV_NCOR 9
 static const float BRANCO[3] = { 1.0f, 1.0f, 1.0f };
-static const float FUNDO[3]  = { 0.051f, 0.051f, 0.051f };   // NV_COR_FUNDO
+// NV_COR_FUNDO. Not const since 1.6: "Fundo preto (OLED)" makes it true black.
+static float FUNDO[3]  = { 0.051f, 0.051f, 0.051f };
+static int fundoOled;
+void corviva_fundo_oled(int ligado) { fundoOled = ligado ? 1 : 0; }
 float nv_cor_fundo_viva[3] = { 0.051f, 0.051f, 0.051f };
 float nv_acento_viva[3] = { 1.0f, 1.0f, 1.0f };
 float nv_grad_viva[3][3] = { { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } };
@@ -553,8 +556,13 @@ void corviva_quadro(float dt, int modo, int usarLogo, int reduzido) {
   if (!fonteOk && modo != CORVIVA_DESLIGADA && temLogo && cenaLogo.ok) {
     fonte = &cenaLogo; fonteOk = 1;   // arte P&B com logo colorido
   }
+  { float b = fundoOled ? 0.0f : 0.051f;
+    FUNDO[0] = FUNDO[1] = FUNDO[2] = b; }
   memcpy(novo[0], fonteOk ? fonte->acento : BRANCO, sizeof novo[0]);
   memcpy(novo[1], (fonteOk && modo >= CORVIVA_ESTILIZADA && cena.ok) ? cena.base : FUNDO, sizeof novo[1]);
+  // OLED: an art-tinted background keeps its hue but sits much closer to black.
+  if (fundoOled && fonteOk && modo >= CORVIVA_ESTILIZADA && cena.ok)
+    for (k = 0; k < 3; k++) novo[1][k] *= 0.45f;
   for (k = 0; k < 3; k++) memcpy(novo[2 + k], fonteOk ? fonte->grad[k] : BRANCO, sizeof novo[0]);
   for (k = 0; k < 4; k++) memcpy(novo[5 + k], temCena ? cena.regiao[k] : FUNDO, sizeof novo[0]);
   grad = fonteOk && modo >= CORVIVA_GRADIENTE;
