@@ -250,6 +250,29 @@ static void *buscar(void *arg) {
 #else
   corpo = rede_baixar_com(consulta, 15, cabs);
 #endif
+#ifndef __EMSCRIPTEN__
+  // SECOND DOOR (Roro, 09/12: no trailer for The Dark Knight either). The GET
+  // with the query in the URL is what worked in 09/2026; IMDb has since put a
+  // bot wall (AWS WAF) in front of more of its hosts, and the documented way in
+  // is a POST with a JSON body. When the GET comes back empty or refused, the
+  // same question goes as a POST, first to the same host, then graphql.imdb.com.
+  if (!corpo || strstr(corpo, "\"errors\"") || !strstr(corpo, "\"title\"")) {
+    static const char *const hosts[] = { "https://api.graphql.imdb.com/", "https://graphql.imdb.com/" };
+    char json[512];
+    int h;
+    printf("[trailer] imdb %s: GET %s, tentando POST\n", imdb, corpo ? "recusado" : "sem resposta");
+    snprintf(json, sizeof json,
+      "{\"query\":\"{title(id:\\\"%s\\\"){primaryVideos(first:6){edges{node{name{value}playbackURLs{url videoMimeType videoDefinition}}}}}}\"}",
+      tt);
+    for (h = 0; h < 2; h++) {
+      int st = 0;
+      char *r = rede_postar_st(hosts[h], 15, cabs, json, &st);
+      printf("[trailer] imdb %s: POST %s -> %d (%.60s)\n", imdb, hosts[h], st, r ? r : "");
+      if (r && !strstr(r, "\"errors\"") && strstr(r, "\"title\"")) { free(corpo); corpo = r; break; }
+      free(r);
+    }
+  }
+#endif
   // A GraphQL refusal is a 200 with "errors" and no title: that is "no answer",
   // never "this title has no trailer" (that one was kept for a day, and after
   // a burst of poster trailers every title said "no trailer").

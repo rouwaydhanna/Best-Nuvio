@@ -1,3 +1,4 @@
+#include "disponivel.h"
 #include "vertudo.h"
 #include "idioma.h"
 #include "badges.h"
@@ -50,6 +51,11 @@ static char catalogId[96];
 static int expFoco = -1;
 static char expId[64];
 static char expTitulo[160];
+// See all keeps its info panel on the right: the focused poster does not
+// expand here (Roro, 09/12: the panel vanished when it did).
+#ifndef NV_VT_EXPANDE
+#define NV_VT_EXPANDE 0
+#endif
 static Uint32 expDesde;
 static float expAbre;
 // The chosen source HAS NO ADDRESS yet: its addon isn't installed
@@ -287,7 +293,7 @@ void vertudo_atualizar(float dt, Uint32 agora) {
   }
   { CatItem it;
     int pronto = n > 0 && !timeline && !tabFocus &&
-                 ajustes_expandir_poster() && viewItem(foco, &it) &&
+                 NV_VT_EXPANDE && ajustes_expandir_poster() && viewItem(foco, &it) &&
                  it.backdrop[0];
     if (!pronto) { expFoco=-1; expId[0]=expTitulo[0]=0; expDesde=0; expAbre=0; }
     else {
@@ -659,6 +665,9 @@ void vertudo_desenhar(Uint32 agora) {
         gfx_cor(r, raio, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G,
                 NV_COR_ESQUELETO_B, a);
       } }
+    // AVAILABILITY BADGES, as on the Home cards (Roro, 09/12: See all lacked
+    // the source labels). Same cache, so cards seen on Home show at once.
+    disp_desenhar(&it, cx, cy, cardW, sel && !tabFocus ? 1.0f : 0.0f, a);
     if (abre>0.5f) {
       GfxRect card={cx,cy,cardW,VT_CARD_H};
       gfx_rect(card,0,GFX_VEU,0,0,0,raio,0,0,0,a*abre*.76f);
@@ -687,6 +696,17 @@ void vertudo_desenhar(Uint32 agora) {
       for(int dx=-2;dx<=2;dx+=2)for(int dy=-2;dy<=2;dy+=2)txt_desenhar_alpha(edge,x+dx,y+dy,a);
       txt_desenhar_alpha(ink,x,y,a);
     }
+  }
+  // Badge preload: the cards around the focus, nearest first (disponivel.h).
+  if (n > 0 && !timeline && disp_quer_candidatos(SDL_GetTicks(), 500000 + foco)) {
+    int de = foco - 2 * VT_COLS, ate = foco + 3 * VT_COLS;
+    if (de < 0) de = 0;
+    if (ate > n) ate = n;
+    for (int k = de; k < ate; k++) {
+      CatItem ci;
+      if (viewItem(k, &ci)) disp_candidato(&ci, k > foco ? k - foco : foco - k);
+    }
+    disp_passo();
   }
   if(!n&&desc_vertudo_carregando())for(int i=0;i<5;i++)
     gfx_cor((GfxRect){x0+i*264,VT_TOPO,248,372},.06f,.12f,.13f,.15f,a);

@@ -214,6 +214,8 @@ int   ajustes_expandir_poster(void);         // focusedPosterBackdropExpandEnabl
 float ajustes_expandir_poster_atraso(void);  // em segundos
 // 1.6: trailer muted inside the expanded poster (needs Expandir pôster ao focar).
 int   ajustes_trailer_cartaz(void);
+// RED on the Home (Roro, 09/12): turns poster trailers on/off without Settings.
+void  ajustes_definir_trailer_cartaz(int ligado);
 int   ajustes_disponibilidade(void);  // availability badge on Home cards
 int   ajustes_proximo_auto(void);     // next episode starts by itself at the end
 int   ajustes_navegacao_horizontal_rapida(void); // fastHorizontalNavigationEnabled

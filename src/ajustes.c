@@ -1398,6 +1398,7 @@ int ajustes_meta_externo(void)        { return lig(AJ_DET_META_EXT); }
 int   ajustes_expandir_poster(void)   { return lig(AJ_EXPANDIR); }
 float ajustes_expandir_poster_atraso(void) { return (float)valor[AJ_EXPANDIR_ATRASO]; }
 int   ajustes_trailer_cartaz(void)    { return lig(AJ_TRAILER_CARTAZ) && lig(AJ_EXPANDIR); }
+void  ajustes_definir_trailer_cartaz(int ligado) { valor[AJ_TRAILER_CARTAZ] = ligado ? 0 : 1; gravar(); }
 int   ajustes_proximo_auto(void)      { return lig(AJ_PROX_AUTO); }
 int   ajustes_protetor_minutos(void) {
   int v = valor[AJ_PROT_ATRASO];

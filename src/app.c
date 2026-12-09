@@ -3065,6 +3065,7 @@ static void app_desenhar_(Uint32 agora);
 void app_desenhar(Uint32 agora) {
   app_desenhar_(agora);
   trailer_desenhar_som(agora);   // speaker cue after a sound toggle
+  if (tela == TELA_HOME) home_desenhar_recado(agora);
   falha_desenhar(agora);
 }
 static void app_desenhar_(Uint32 agora) {

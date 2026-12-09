@@ -1589,6 +1589,8 @@ static int homeSegurando(Uint32 agora) {
   return 1;
 }
 
+static Uint32 recadoCartazEm;   // RED toggle pill (home_desenhar_recado)
+static void cartazDesligar(void);
 void home_evento(const SDL_Event *e) {
   if (e->type == SDL_QUIT) { sair = 1; return; }
   // Held rows: Down from the spotlight waits with them.
@@ -1599,6 +1601,16 @@ void home_evento(const SDL_Event *e) {
   // else on the Home, so taking them here costs nothing.
   if (cartazCheiaEvento(e)) return;
   if (trailer_aberto() && !trailer_cheia() && trailer_tecla_som(e)) return;
+  // RED (or T on a keyboard): poster trailers on/off right here (Roro, 09/12).
+  // Only when posters expand at all; the setting itself stays in Settings.
+  if (e->type == SDL_KEYDOWN && !e->key.repeat && ajustes_expandir_poster() &&
+      (e->key.keysym.scancode == NV_SCANCODE_RED || e->key.keysym.sym == SDLK_t)) {
+    int liga = !ajustes_trailer_cartaz();
+    ajustes_definir_trailer_cartaz(liga);
+    if (!liga) cartazDesligar();
+    recadoCartazEm = SDL_GetTicks(); if (!recadoCartazEm) recadoCartazEm = 1;
+    return;
+  }
 
   // SEGURAR O OK ABRE O MENU DO CARTAZ.
   //
@@ -3826,6 +3838,7 @@ static void cartazFechar(int porque, Uint32 agora) {
   }
   cartazAbriu = 0; cartazPreparandoAte = 0;
 }
+static void cartazDesligar(void) { if (cartazItem >= 0) cartazFechar(5, SDL_GetTicks()); }   /* 5: RED turned them off */
 
 // POSTER TRAILER -> FULL SCREEN, without the title page (Roro, 07/12): CH+
 // on a poster that plays its trailer. The video plane cannot be animated (a
@@ -3968,6 +3981,24 @@ static int cartazCheiaEvento(const SDL_Event *e) {
 }
 int home_trailer_cheia(void) { return cheiaFase != CHEIA_NADA; }
 // Drawn over everything the Home shows, the top bar included (app.c).
+// The RED key's answer: a small pill, top right, that fades in and out.
+void home_desenhar_recado(Uint32 agora) {
+  Uint32 d;
+  float a;
+  TxtLinha l;
+  GfxRect r;
+  if (!recadoCartazEm) return;
+  d = agora - recadoCartazEm;
+  if (d >= 1700u) { recadoCartazEm = 0; return; }
+  a = d < 160u ? anim_suave(d / 160.0f) : d > 1300u ? 1.0f - anim_suave((d - 1300u) / 400.0f) : 1.0f;
+  l = txt_linha(TXT_CAPTION2, ajustes_trailer_cartaz()
+                ? i18n("Trailers nos cartazes: ligados")
+                : i18n("Trailers nos cartazes: desligados"), 245, 245, 245, 255);
+  r = (GfxRect){ NV_TELA_W - 96 - l.w - 56, 120, l.w + 56, l.h + 24 };
+  gfx_cor(r, NV_RAIO_PILL, 0.06f, 0.06f, 0.07f, 0.78f * a);
+  txt_desenhar_alpha(l, r.x + 28, r.y + 12, a);
+}
+
 void home_desenhar_sobre(Uint32 agora) {
   GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
   float p, e;
@@ -5055,7 +5086,7 @@ void home_desenhar(Uint32 agora) {
   // row outward from the focused card, then the rows above/below it in order
   // of distance (disponivel.h). Only while the focus rests.
   { int sig = focoHero ? -1 : foco.fileira * 1000 + foco.coluna;
-    if (disp_quer_candidatos(agora, sig)) {
+    if (!vertudo_aberta() && disp_quer_candidatos(agora, sig)) {
       int fr = focoHero ? 0 : foco.fileira, fc = focoHero ? 0 : foco.coluna;
       for (int r = 0; r < nFileiras; r++) {
         int n = fileiras[r].n < NV_DISP_COLUNAS ? fileiras[r].n : NV_DISP_COLUNAS;

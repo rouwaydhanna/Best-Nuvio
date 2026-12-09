@@ -2156,6 +2156,8 @@
   { "Trailer toca no lugar da arte, sem sair do Nuvio.", "The trailer plays in place of the artwork, without leaving Nuvio." },
   { "Trailers", "Trailers" },
   { "Trailers dentro do app", "Trailers inside the app" },
+  { "Trailers nos cartazes: desligados", "Poster trailers: off" },
+  { "Trailers nos cartazes: ligados", "Poster trailers: on" },
   { "Trakt desconectado", "Trakt disconnected" },
   { "Trakt desconectado. Vincule a conta para ver seu perfil.", "Trakt disconnected. Link the account to see your profile." },
   { "Trakt e Simkl", "Trakt and Simkl" },

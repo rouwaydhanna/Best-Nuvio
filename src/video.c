@@ -193,6 +193,7 @@ int video_tocar_em(const char *u, double s) {
 // No second pipeline here: the trailer falls back to its playlist swap.
 int  video_bind_ativo(void) { return 0; }
 void video_mudo_tv(int m) { (void)m; }
+int video_abrir_youtube(const char *yt) { (void)yt; return 0; }
 int  video_mudo_tv_falhou(void) { return 1; }
 void video_bombear(void) {
 #ifdef NV_MAC_VIDEO
@@ -2245,6 +2246,31 @@ void video_mudo_tv(int m) {
   if (!m && tvMudoEnviado && ligado) tvMudoMandar(0);
 }
 int video_mudo_tv_falhou(void) { return tvMudoFalhou; }
+
+// THE LAST SOURCE FOR THE TRAILER BUTTON (Roro, 09/12: "automatic should look
+// through multiple sources"). Apple and IMDb don't have every title; TMDB lists
+// a YouTube trailer for nearly all of them, and the app can't play YouTube
+// itself (no player for it on the LG). The TV's own YouTube app can: launched
+// with contentTarget "v=<id>" it opens straight on that video, and Back
+// returns here. com.webos.applicationManager/launch is a public method.
+static int aoLancarYt(LSHandle *h, LSMessage *m, void *u) {
+  const char *p = lsPayload(m);
+  (void)h; (void)u;
+  printf("[video] youtube: %.200s\n", p ? p : "(nulo)"); fflush(stdout);
+  return 1;
+}
+int video_abrir_youtube(const char *yt) {
+  char carga[256];
+  int i;
+  if (!ligado || !yt || !yt[0] || strlen(yt) > 32) return 0;
+  for (i = 0; yt[i]; i++)
+    if (!isalnum((unsigned char)yt[i]) && yt[i] != '-' && yt[i] != '_') return 0;
+  snprintf(carga, sizeof carga,
+           "{\"id\":\"youtube.leanback.v4\",\"params\":{\"contentTarget\":\"v=%s\"}}", yt);
+  printf("[video] youtube: abrindo %s no app do YouTube\n", yt); fflush(stdout);
+  chamarEm("com.webos.applicationManager", "launch", carga, aoLancarYt);
+  return 1;
+}
 
 // AVANCO COM REPOUSO.
 //

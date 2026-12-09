@@ -46,6 +46,8 @@ int  video_bind_ativo(void);
 // or there is no such thing here (preview).
 void video_mudo_tv(int m);
 int  video_mudo_tv_falhou(void);
+// Opens a YouTube video in the TV's YouTube app (LG). 0 where it can't.
+int  video_abrir_youtube(const char *yt);
 
 // Chamar UMA VEZ POR QUADRO. Hoje serve ao prazo do recuo de Dolby Vision
 // (ver o comentario em video.c): sem esta batida, um arquivo que a TV recusa

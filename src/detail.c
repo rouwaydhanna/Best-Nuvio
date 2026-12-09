@@ -33,6 +33,7 @@
 #include "home.h"
 #include "extras.h"
 #include "trailer.h"
+#include "video.h"
 #include "protetor.h"
 #include "trailerimdb.h"
 #include "trailerapple.h"
@@ -2555,8 +2556,20 @@ void detail_atualizar(float dt, Uint32 agora) {
         trailerTentado = 1; trailerEtapa = 0; trailerPrazo = 0;
         trailerPedido(u);
       } else if (trailerSemFonteLogado || agora - botaoTrailerPedido >= 5000u) {
-        botaoTrailerPedido = 0;
-        semTrailerAte = agora + 3000u;
+#ifndef __EMSCRIPTEN__
+        // Neither Apple nor IMDb: the TMDB YouTube trailer, in the TV's
+        // YouTube app (video_abrir_youtube). Waits for the sheet's videos
+        // while they're still loading, inside the same 5 s.
+        if (extras_carregando() && agora - botaoTrailerPedido < 5000u) {
+          /* keep waiting */
+        } else if (extras_n_trailers() > 0 && extras_trailer_yt(0)[0] &&
+                   video_abrir_youtube(extras_trailer_yt(0))) {
+          botaoTrailerPedido = 0;
+          trailer_fechar();
+        } else
+#endif
+        { botaoTrailerPedido = 0;
+          semTrailerAte = agora + 3000u; }
       }
     }
     if (!trailer_aberto() && !trailerTentado && trailerDesde && topo &&
