@@ -4842,12 +4842,17 @@ void home_desenhar(Uint32 agora) {
             float d = 34.0f;
             float mx = px + w - d - 14.0f, my = py + 14.0f;
             GfxRect disco = { mx, my, d, d };
-            float ar, ag, ab; ajustes_acento(&ar, &ag, &ab);
+            // ONE FIXED COLOR, not the accent (Roro, 2026-12-09: the check
+            // changed color with the highlighted title, which read as noise).
+            // Near-white disc, dark check, a thin dark ring so it holds on a
+            // bright poster too.
             // Sombra rasa (box-shadow 0 14px 24px .3 na referencia): separa o
             // disco claro de um poster claro sem virar halo.
             { GfxRect sombra = { mx, my + 3.0f, d, d };
-              gfx_cor(sombra, 0.5f, 0, 0, 0, 0.28f); }
-            gfx_cor(disco, 0.5f, ar, ag, ab, 1.0f);
+              gfx_cor(sombra, 0.5f, 0, 0, 0, 0.32f); }
+            { GfxRect anel = { mx - 1.5f, my - 1.5f, d + 3.0f, d + 3.0f };
+              gfx_cor(anel, 0.5f, 0.05f, 0.05f, 0.06f, 0.55f); }
+            gfx_cor(disco, 0.5f, 0.95f, 0.95f, 0.96f, 1.0f);
             { float ic = 22.0f;
               GfxRect g = { mx + (d - ic) * 0.5f, my + (d - ic) * 0.5f, ic, ic };
               gfx_icone(g, "check", 0.08f, 0.08f, 0.09f, 1.0f); }
