@@ -70,6 +70,8 @@ int  avisos_pediu(void);
 // Settings. Same destination and same cap (200 KB) as the crash card; the state
 // is the same counter: 0 nothing, 1 sending, 2 sent, 3 failed.
 void avisos_enviar_registro_atual(void);
+// Link of the last log sent to dpaste.com (without https://), "" if none.
+const char *avisos_envio_link(void);
 // Sends only the structured report of a diagnostic session. Success
 // requires HTTP 2xx and a log identifier returned by the
 // server; the general log is not captured nor mixed into this operation.

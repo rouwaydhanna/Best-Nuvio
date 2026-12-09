@@ -5,6 +5,7 @@
 #include "text.h"
 #include "layout.h"
 #include "idioma.h"
+#include "avisos.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -426,7 +427,10 @@ int falha_evento(const SDL_Event *e) {
   if (!aberta) return 0;
   if (e->type == SDL_KEYDOWN) {
     SDL_Keycode k = e->key.keysym.sym;
-    if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_AC_BACK || k == SDLK_ESCAPE ||
+    // OK uploads the whole log (dpaste.com, avisos.c) and the link shows
+    // at the bottom; Back closes.
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) avisos_enviar_registro_atual();
+    else if (k == SDLK_AC_BACK || k == SDLK_ESCAPE ||
         k == SDLK_BACKSPACE || e->key.keysym.scancode == NV_SCANCODE_BACK) aberta = 0;
   }
   return 1;
@@ -447,6 +451,15 @@ void falha_desenhar(Uint32 agora) {
     txt_desenhar_alpha(t, 64.0f, y, 1.0f);
     y += t.h + 4.0f;
   }
-  { TxtLinha t = txt_linha(TXT_CAPTION2, i18n("OK ou Voltar fecha este relatório."), 170, 170, 170, 255);
-    txt_desenhar_alpha(t, 64.0f, NV_TELA_H - 56.0f, 1.0f); }
+  { static char b[200];
+    int st = avisos_envio_estado();
+    const char *txt;
+    if (st == 1) txt = i18n("Enviando o log…");
+    else if (st == 2 && avisos_envio_link()[0]) {
+      snprintf(b, sizeof b, i18n("Log enviado: %s  (mande este link) · Voltar fecha"), avisos_envio_link());
+      txt = b;
+    } else if (st == 3) txt = i18n("Não foi possível enviar o log. OK tenta de novo · Voltar fecha");
+    else txt = i18n("OK envia o log completo e mostra um link · Voltar fecha");
+    { TxtLinha t = txt_linha(TXT_BODY, txt, st == 2 ? 140 : 200, st == 2 ? 220 : 200, st == 2 ? 160 : 200, 255);
+      txt_desenhar_alpha(t, 64.0f, NV_TELA_H - 64.0f, 1.0f); } }
 }

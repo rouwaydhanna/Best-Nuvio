@@ -2196,7 +2196,9 @@ static const char *textoLeitura(int op) {
   if (op == AJ_ENVIAR_LOG) {
     switch (avisos_envio_estado()) {
       case 1:  return i18n("enviando…");
-      case 2:  return i18n("enviado. Obrigado.");
+      case 2:
+        if (avisos_envio_link()[0]) { snprintf(buf, sizeof buf, i18n("enviado: %s"), avisos_envio_link()); return buf; }
+        return i18n("enviado. Obrigado.");
       case 3:  return i18n("não foi possível enviar");
       default: return "";
     }
@@ -2565,7 +2567,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_TEX_MB: return "Quanta memória o cache de imagens pode usar. Automático escolhe pela RAM da TV. Um valor acima do que esta TV suporta é reduzido ao máximo dela — o painel ao lado mostra o teto em vigor.";
     case AJ_VERSAO_I: return "Versão do aplicativo. Esta informação não pode ser alterada.";
     case AJ_ATUALIZAR: return "Abre o cartão da versão nova, com o que mudou e o botão de instalar. Fica apagado quando não há versão nova.";
-    case AJ_ENVIAR_LOG: return "Manda os últimos 200 KB do log desta sessão (sem senhas nem chaves) para quem faz o app. Use quando algo estiver errado agora.";
+    case AJ_ENVIAR_LOG: return "Envia o log desta sessão e o da anterior (sem senhas, chaves nem e-mails) para uma página temporária no dpaste.com, apagada em 1 dia, e mostra o link aqui. Mande o link para quem está ajudando.";
     case AJ_ENVIO_AUTO: return "Ligado, o app manda o log sozinho: o da sessão anterior ao abrir e o desta a cada minuto. Sem senhas nem chaves; serve para achar o que trava a Samsung. Desligue quando quiser.";
     case AJ_DIAGNOSTICO: return "Testa manifestos, fontes e artes dos addons, mede os tempos e aplica um perfil seguro de Qualidade ou Desempenho. O teste não marca títulos como assistidos.";
     case AJ_VELOCIDADE: return "Mede a velocidade dos seus addons e das fontes nesta TV e diz até quantos GB por filme e por episódio tocam sem travar. Não muda nenhum ajuste.";

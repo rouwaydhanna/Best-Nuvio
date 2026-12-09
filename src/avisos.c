@@ -23,6 +23,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <strings.h>
 #include <time.h>
 
 #ifndef NV_VERSAO
@@ -403,6 +405,116 @@ static const char *agoraTextoAuto(const char *marca) {
 #ifdef __EMSCRIPTEN__
 static char *logAtual;
 #endif
+// --- SEND LOG WITHOUT A SERVER (this fork has no NV_REC_URL) ---------------
+// Roro chose (09/12/2026): the logs go to an unlisted dpaste.com page that
+// expires after one day, and the TV shows its link. What goes: the previous
+// session's log and this one's (100 KB tail of each), with secrets removed
+// first: JWTs, any token-like run of 28+ letters/digits, key=/token=/password=
+// values and e-mail addresses.
+static char envioLink[96];
+const char *avisos_envio_link(void) { return envioLink; }
+#ifndef __EMSCRIPTEN__
+static int ehTok(int c) { return isalnum(c) || c == '_' || c == '-'; }
+static size_t limpar(const char *in, char *out, size_t cap) {
+  size_t o = 0;
+  const char *p = in;
+  static const char *const CHAVES[] = { "key=", "token=", "apikey=", "api_key=", "password=",
+                                        "senha=", "secret=", "auth=", "code=", "refresh=" };
+  while (*p && o + 16 < cap) {
+    size_t k, run;
+    // key=value
+    for (k = 0; k < sizeof CHAVES / sizeof *CHAVES; k++) {
+      size_t l = strlen(CHAVES[k]);
+      if (!strncasecmp(p, CHAVES[k], l)) {
+        memcpy(out + o, p, l); o += l; p += l;
+        while (*p && !strchr("&\" \n\t,;}", *p)) p++;
+        memcpy(out + o, "[x]", 3); o += 3;
+        break;
+      }
+    }
+    if (k < sizeof CHAVES / sizeof *CHAVES) continue;
+    // e-mail
+    if (*p == '@' && o > 0 && ehTok((unsigned char)out[o - 1])) {
+      const char *q = p + 1;
+      while (ehTok((unsigned char)*q) || *q == '.') q++;
+      if (q > p + 3 && memchr(p, '.', (size_t)(q - p))) {
+        while (o > 0 && (ehTok((unsigned char)out[o - 1]) || out[o - 1] == '.')) o--;
+        memcpy(out + o, "[email]", 7); o += 7; p = q; continue;
+      }
+    }
+    // long token-like runs (JWT parts, API keys, debrid tokens)
+    if (ehTok((unsigned char)*p) && (p == in || !ehTok((unsigned char)p[-1]))) {
+      for (run = 0; ehTok((unsigned char)p[run]) || (p[run] == '.' && ehTok((unsigned char)p[run + 1])); run++) ;
+      if (run >= 28 || !strncmp(p, "eyJ", 3)) {
+        if (run >= 16 || !strncmp(p, "eyJ", 3)) { memcpy(out + o, "[redacted]", 10); o += 10; p += run; continue; }
+      }
+      memcpy(out + o, p, run); o += run; p += run; continue;
+    }
+    out[o++] = *p++;
+  }
+  out[o] = 0;
+  return o;
+}
+static char *lerCauda(const char *arq, long max, size_t *n) {
+  FILE *f = arq ? fopen(arq, "rb") : NULL;
+  char *t;
+  long tam;
+  *n = 0;
+  if (!f) return NULL;
+  fseek(f, 0, SEEK_END); tam = ftell(f);
+  if (tam > max) fseek(f, tam - max, SEEK_SET); else rewind(f);
+  t = malloc((size_t)max + 1);
+  if (t) { *n = fread(t, 1, (size_t)max, f); t[*n] = 0; }
+  fclose(f);
+  return t;
+}
+static void *enviarPaste(void) {
+  size_t n1 = 0, n2 = 0, nb, i, o = 0;
+  char *ant = lerCauda(AV_LOG_ANTERIOR, 100 * 1024, &n1);
+  char *atu = lerCauda(registro_arquivo(), 100 * 1024, &n2);
+  char *bruto = malloc(n1 + n2 + 512), *limpo, *corpo, *resp;
+  int status = 0;
+  static const char *const cab[] = { "Content-Type: application/x-www-form-urlencoded",
+                                     "User-Agent: BestNuvio-log/1.0", NULL };
+  if (!bruto) { free(ant); free(atu); envioEstado = 3; return NULL; }
+  nb = (size_t)snprintf(bruto, 512, "Best Nuvio %s log\n\n===== PREVIOUS SESSION =====\n", NV_VERSAO);
+  if (ant) { memcpy(bruto + nb, ant, n1); nb += n1; }
+  nb += (size_t)sprintf(bruto + nb, "\n\n===== THIS SESSION =====\n");
+  if (atu) { memcpy(bruto + nb, atu, n2); nb += n2; }
+  bruto[nb] = 0;
+  free(ant); free(atu);
+  limpo = malloc(nb * 2 + 64);
+  corpo = limpo ? malloc(nb * 6 + 128) : NULL;
+  if (!corpo) { free(bruto); free(limpo); envioEstado = 3; return NULL; }
+  nb = limpar(bruto, limpo, nb * 2 + 64);
+  free(bruto);
+  o = (size_t)sprintf(corpo, "expiry_days=1&syntax=text&content=");
+  for (i = 0; i < nb; i++) {
+    unsigned char c = (unsigned char)limpo[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') corpo[o++] = (char)c;
+    else { sprintf(corpo + o, "%%%02X", c); o += 3; }
+  }
+  corpo[o] = 0;
+  free(limpo);
+  resp = rede_postar_st("https://dpaste.com/api/v2/", 40, cab, corpo, &status);
+  free(corpo);
+  envioLink[0] = 0;
+  if (resp && status >= 200 && status < 300) {
+    const char *h = strstr(resp, "https://");
+    if (h) {
+      size_t l = strcspn(h, " \r\n\"");
+      if (l >= sizeof envioLink) l = sizeof envioLink - 1;
+      memcpy(envioLink, h + 8, l > 8 ? l - 8 : 0); envioLink[l > 8 ? l - 8 : 0] = 0;   // without https://
+    }
+  }
+  printf("[avisos] log no dpaste: HTTP %d %s\n", status, envioLink[0] ? envioLink : "(sem link)");
+  fflush(stdout);
+  free(resp);
+  envioEstado = envioLink[0] ? 2 : 3;
+  return NULL;
+}
+#endif
+
 static void *enviarRegistro(void *u) {
   static char aut[2200], via[40], chave[160];
   const char *cab[5];
@@ -411,6 +523,9 @@ static void *enviarRegistro(void *u) {
   int status = 0;
   int manual = (u == &ATUAL || u == &AUTO_ATUAL);
   int automatico = (u == &AUTO_ATUAL || u == &AUTO_ANTERIOR);
+#ifndef __EMSCRIPTEN__
+  if (!NV_REC_URL[0]) return automatico ? (envioEstado = 0, NULL) : enviarPaste();
+#endif
 #ifdef __EMSCRIPTEN__
   { const char *fonte = manual ? logAtual : logAnterior;
     if (fonte) { texto = strdup(fonte); if (texto) nTexto = strlen(texto); } }
@@ -624,7 +739,6 @@ static void cartaoFechar(void) {
 
 static void enviarAgora(void) {
   if (envioEstado == 1) return;
-  if (!NV_REC_URL[0]) { envioEstado = 3; return; }
   envioEstado = 1;
   if (pthread_create(&fioEnvio, NULL, enviarRegistro, NULL) == 0) pthread_detach(fioEnvio);
   else envioEstado = 3;
@@ -683,7 +797,9 @@ static void cartaoDesenhar(void) {
     TxtLinha t = txt_linha(TXT_BODY, i18n("Enviando…"), 200, 203, 210, 255);
     txt_desenhar_alpha(t, bx, y + H - 56.0f - BOTAO_H_PRIMARIO + 22.0f, a);
   } else if (envioEstado == 2 || envioEstado == 3) {
-    TxtLinha t = txt_linha(TXT_BODY, envioEstado == 2 ? i18n("Registro enviado. Obrigado.") : i18n("Não foi possível enviar agora."),
+    static char lk[140];
+    if (envioEstado == 2 && envioLink[0]) snprintf(lk, sizeof lk, i18n("enviado: %s"), envioLink);
+    TxtLinha t = txt_linha(TXT_BODY, envioEstado == 2 ? (envioLink[0] ? lk : i18n("Registro enviado. Obrigado.")) : i18n("Não foi possível enviar agora."),
                            envioEstado == 2 ? 120 : 237, envioEstado == 2 ? 200 : 77, envioEstado == 2 ? 140 : 77, 255);
     txt_desenhar_alpha(t, bx, y + H - 56.0f - BOTAO_H_PRIMARIO + 22.0f, a);
     botao(x + W - 56.0f - botao_largura(i18n("Fechar"), NULL, 1), y + H - 56.0f - BOTAO_H_PRIMARIO, i18n("Fechar"), 1, a, ar, ag, ab, 1);
@@ -1026,7 +1142,6 @@ int avisos_lista_ok(int linha) {
     case AV_STREAM: snprintf(pediuAbrir, sizeof pediuAbrir, "%s", a.alvo); return 1;
     case AV_CRASH:
       if (envioEstado == 0 || envioEstado == 3) {
-        if (!NV_REC_URL[0]) { envioEstado = 3; return 0; }
         envioEstado = 1;
         if (pthread_create(&fioEnvio, NULL, enviarRegistro, NULL) == 0) pthread_detach(fioEnvio);
         else envioEstado = 3;
@@ -1141,7 +1256,6 @@ void avisos_envio_auto_passo(Uint32 agora) {
 
 void avisos_enviar_registro_atual(void) {
   if (envioEstado == 1) return;
-  if (!NV_REC_URL[0]) { envioEstado = 3; return; }
 #ifdef __EMSCRIPTEN__
   // Main thread: it is the only one with localStorage. The shell writes nv-log every
   // 10 s, so what goes is the log up to the last write.
