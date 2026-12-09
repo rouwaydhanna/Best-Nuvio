@@ -21,9 +21,22 @@
 // What disappeared from Trakt since the last read is unmarked again.
 #ifndef NV_TRAKTVISTOS_H
 #define NV_TRAKTVISTOS_H
+#include <time.h>
 
 // Call once per frame on the UI thread. Cheap when nothing is due.
 void traktvistos_pump(void);
+
+// What Settings > Services shows about this sync.
+enum { TV_NUNCA = 0, TV_RODANDO, TV_OK, TV_ERRO };
+typedef struct {
+  int estado;          // TV_*
+  int erroHttp;        // last error: HTTP status, 0 = no answer, -1 = a list failed
+  time_t quando;       // last fully successful sync (0 = none yet)
+  int filmes, series, concluidas, episodios, lista;   // -: 0 until read
+} TvEstado;
+void traktvistos_estado(TvEstado *out);
+// "Sync now": every list is downloaded again on the next frame.
+void traktvistos_sincronizar_agora(void);
 
 // Parsers, public for the tests. Each returns a malloc'd array (caller frees)
 // and its size in *n, or NULL.

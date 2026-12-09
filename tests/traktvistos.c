@@ -12,6 +12,7 @@
 #include "trakt.h"
 int trakt_cabecalhos(const char **c, char *a, size_t na, char *k, size_t nk) { (void)c;(void)a;(void)na;(void)k;(void)nk; return 0; }
 char *rede_baixar_com(const char *u, int s, const char *const *c) { (void)u;(void)s;(void)c; return NULL; }
+char *rede_baixar_st(const char *u, int s, const char *const *c, int *st) { (void)u;(void)s;(void)c;(void)st; return NULL; }
 char *trakt_baixar_paginas(const char *u, int l, const char *const *c) { (void)u;(void)l;(void)c; return NULL; }
 void cat_historico_definir_id(const char *i, const char *t, int v) { (void)i;(void)t;(void)v; }
 

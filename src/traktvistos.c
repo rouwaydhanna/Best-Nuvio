@@ -17,6 +17,9 @@ extern void cat_historico_definir_id(const char *imdb, const char *tipo, int vis
 
 // ------------------------------------------------------------------ parsers
 
+// Counts of the last shows read (all shows, unique episodes), for Settings.
+static int ultSeries, ultEpisodios;
+
 static int cmpTitulo(const void *a, const void *b) {
   return strcmp(((const TvTitulo *)a)->id, ((const TvTitulo *)b)->id);
 }
@@ -106,7 +109,7 @@ static int completoFalso(const char *ep, const char *fe) {
 }
 
 TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int *nEps) {
-  int cap = 0, k = 0, capE = 0, ke = 0;
+  int cap = 0, k = 0, capE = 0, ke = 0, nShows = 0, epsUnicos = 0;
   *n = 0; *eps = NULL; *nEps = 0;
   if (!json) return NULL;
   for (const char *p = js_raiz_array(json); p; p = js_prox(js_fim(p))) cap++;
@@ -123,6 +126,7 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
     if (!idsDe(p, f, "show", imdb, sizeof imdb, &tmdb, &so, &sf)) continue;
     chaveDe(id, sizeof id, imdb, tmdb);
     if (imdb[0] && tmdb > 0) snprintf(idTmdb, sizeof idTmdb, "tmdb:%ld", tmdb);
+    nShows++;
     int aired = (int)js_num(so, sf, "aired_episodes", 0);
     // reset_at: the person started a rewatch on Trakt. Trakt's progress only
     // counts plays after it, so do we. It sits at the item's top level, before
@@ -168,6 +172,7 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
           }
           if (nt > 0) vistosAired++;
           vistosTodos++;
+          epsUnicos++;
         }
         if (fe >= ft) break;
       }
@@ -184,6 +189,8 @@ TvTitulo *traktvistos_ler_series(const char *json, int *n, TvEpisodio **eps, int
       v[k++].tmdb = tmdb;
     }
   }
+  ultSeries = nShows;
+  ultEpisodios = epsUnicos;
   *n = ordenarTitulos(v, k);
   *eps = e;
   *nEps = ordenarEps(e, ke);
@@ -198,7 +205,8 @@ static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static int fioVivo, pedido = 1;
 static time_t ultimaVez;
 static char credUsada[220];              // the Authorization line of the last read
-static char marcaFilmes[40], marcaEps[40];  // last_activities of the last good read
+static char marcaFilmes[40], marcaEps[40], marcaLista[40];  // last_activities of the last good read
+static TvEstado estado;                  // what Settings shows (traktvistos_estado)
 static struct {
   int filmesNovos, seriesNovas;
   TvTitulo *filmes; int nFilmes;
@@ -213,7 +221,9 @@ static int naFilmes, naSeries, naEps;
 
 typedef struct { const char *cab[4]; char aut[220], chave[140]; } TvCab;
 
-static void atividade(const char *corpo, const char *grupo, char *dst, size_t tam) {
+// `campo` of the object `grupo` in /sync/last_activities.
+static void atividade(const char *corpo, const char *grupo, const char *campo,
+                      char *dst, size_t tam) {
   char chave[24];
   dst[0] = 0;
   snprintf(chave, sizeof chave, "\"%s\"", grupo);
@@ -221,30 +231,56 @@ static void atividade(const char *corpo, const char *grupo, char *dst, size_t ta
   if (!g) return;
   g = strchr(g, '{');
   if (!g) return;
-  js_texto(g, js_fim(g), "watched_at", dst, tam);
+  js_texto(g, js_fim(g), campo, dst, tam);
+}
+
+static int contarItens(const char *json) {
+  int n = 0;
+  for (const char *p = js_raiz_array(json); p; p = js_prox(js_fim(p))) n++;
+  return n;
 }
 
 static void *fio(void *arg) {
   TvCab *c = arg;
-  char mf[40] = "", me[40] = "";
-  char *ativ = rede_baixar_com("https://api.trakt.tv/sync/last_activities", 15, c->cab);
-  if (ativ) {
-    atividade(ativ, "movies", mf, sizeof mf);
-    atividade(ativ, "episodes", me, sizeof me);
-    free(ativ);
+  char mf[40] = "", me[40] = "", ml[40] = "";
+  int st = 0;
+  pthread_mutex_lock(&trava);
+  estado.estado = TV_RODANDO;
+  pthread_mutex_unlock(&trava);
+  char *ativ = rede_baixar_st("https://api.trakt.tv/sync/last_activities", 15, c->cab, &st);
+  int ativOk = ativ && st >= 200 && st < 300;
+  if (ativOk) {
+    atividade(ativ, "movies", "watched_at", mf, sizeof mf);
+    atividade(ativ, "episodes", "watched_at", me, sizeof me);
+    atividade(ativ, "watchlist", "updated_at", ml, sizeof ml);
+  }
+  free(ativ);
+  if (!ativOk) {
+    // Trakt refused or did not answer: nothing else is asked this round.
+    pthread_mutex_lock(&trava);
+    estado.estado = TV_ERRO;
+    estado.erroHttp = st;
+    fioVivo = 0;
+    pthread_mutex_unlock(&trava);
+    printf("[traktvistos] last_activities falhou (HTTP %d)\n", st);
+    fflush(stdout);
+    free(c);
+    return NULL;
   }
   pthread_mutex_lock(&trava);
   int querFilmes = !mf[0] || strcmp(mf, marcaFilmes);
   int querEps = !me[0] || strcmp(me, marcaEps);
+  int querLista = !ml[0] || strcmp(ml, marcaLista);
   pthread_mutex_unlock(&trava);
 
   TvTitulo *filmes = NULL, *series = NULL; TvEpisodio *eps = NULL;
-  int nf = 0, ns = 0, ne = 0, okF = 0, okS = 0;
+  int nf = 0, ns = 0, ne = 0, okF = 0, okS = 0, okL = 0, nl = 0, falhou = 0;
   if (querFilmes) {
     // Paginated since July 2026 (trakt.c trakt_baixar_paginas): one plain
     // request only brought the 100 most recent.
     char *b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/movies", 250, c->cab);
     if (b) { filmes = traktvistos_ler_filmes(b, &nf); okF = filmes != NULL; free(b); }
+    if (!okF) falhou = 1;
   }
   if (querEps) {
     // Seasons and episodes only come with extended=progress now (100 per
@@ -252,17 +288,35 @@ static void *fio(void *arg) {
     char *b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows?extended=progress", 100, c->cab);
     if (!b) b = trakt_baixar_paginas("https://api.trakt.tv/sync/watched/shows?extended=full,progress", 100, c->cab);
     if (b) { series = traktvistos_ler_series(b, &ns, &eps, &ne); okS = series != NULL; free(b); }
+    if (!okS) falhou = 1;
+  }
+  if (querLista) {
+    // Only for the Settings count (the watchlist rows read it themselves).
+    char *b = trakt_baixar_paginas("https://api.trakt.tv/sync/watchlist", 250, c->cab);
+    if (b) { nl = contarItens(b); okL = 1; free(b); }
+    else falhou = 1;
   }
   pthread_mutex_lock(&trava);
   if (okF) {
     free(pronto.filmes); pronto.filmes = filmes; pronto.nFilmes = nf; pronto.filmesNovos = 1;
     snprintf(marcaFilmes, sizeof marcaFilmes, "%s", mf);
+    estado.filmes = nf;
   } else free(filmes);
   if (okS) {
     free(pronto.series); free(pronto.eps);
     pronto.series = series; pronto.nSeries = ns; pronto.eps = eps; pronto.nEps = ne; pronto.seriesNovas = 1;
     snprintf(marcaEps, sizeof marcaEps, "%s", me);
+    estado.series = ultSeries;
+    estado.concluidas = ns;
+    estado.episodios = ultEpisodios;
   } else { free(series); free(eps); }
+  if (okL) {
+    snprintf(marcaLista, sizeof marcaLista, "%s", ml);
+    estado.lista = nl;
+  }
+  estado.estado = falhou ? TV_ERRO : TV_OK;
+  estado.erroHttp = falhou ? -1 : 0;
+  if (!falhou) estado.quando = time(NULL);
   fioVivo = 0;
   pthread_mutex_unlock(&trava);
   if (okF || okS) {
@@ -272,6 +326,22 @@ static void *fio(void *arg) {
   }
   free(c);
   return NULL;
+}
+
+void traktvistos_estado(TvEstado *out) {
+  pthread_mutex_lock(&trava);
+  *out = estado;
+  pthread_mutex_unlock(&trava);
+}
+
+void traktvistos_sincronizar_agora(void) {
+  pthread_mutex_lock(&trava);
+  // Forget what was read, so every list is downloaded again whatever
+  // /sync/last_activities says; the diff on apply still unmarks what is gone.
+  marcaFilmes[0] = marcaEps[0] = marcaLista[0] = 0;
+  pedido = 1;
+  if (!fioVivo) estado.estado = TV_RODANDO;   // the row says so at once
+  pthread_mutex_unlock(&trava);
 }
 
 // Marks `novo` and unmarks what was in `velho` and is gone. Both sorted.
@@ -330,7 +400,8 @@ void traktvistos_pump(void) {
     if (credUsada[0]) esquecerAplicado();
     free(pronto.filmes); free(pronto.series); free(pronto.eps);
     memset(&pronto, 0, sizeof pronto);
-    marcaFilmes[0] = marcaEps[0] = 0;
+    marcaFilmes[0] = marcaEps[0] = marcaLista[0] = 0;
+    memset(&estado, 0, sizeof estado);
     snprintf(credUsada, sizeof credUsada, "%s", cred);
     pedido = 1;
   }

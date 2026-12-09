@@ -40,6 +40,7 @@
 #include "perfis.h"
 #include "traktauth.h"
 #include "trakt.h"
+#include "traktvistos.h"
 #include "simklauth.h"
 #include "simkl.h"
 #include "qr.h"
@@ -209,6 +210,8 @@ typedef enum {
   AJ_ESTILO16, AJ_FONTE_TITULOS, AJ_FOCO_BRILHO, AJ_FOCO_ESCURECE, AJ_FUNDO_OLED,
   // 1.6.1: right-hand top bar cluster, slim episode cards.
   AJ_BARRA_DIREITA, AJ_EP_FINOS,
+  // Trakt sync status (traktvistos.c), Settings > Services (Roro, 2026-12-09).
+  AJ_TK_ULTIMA, AJ_TK_FILMES, AJ_TK_SERIES, AJ_TK_EPS, AJ_TK_LISTA, AJ_TK_SINC,
   AJ_N
 } OpcaoId;
 
@@ -672,6 +675,12 @@ static const Opcao OPCOES[AJ_N] = {
   ESC("Fundo preto (OLED)",         V_LIGA, 2),
   ESC("Esconder o perfil da barra superior", V_LIGA, 2),
   ESC("Cartões de episódio limpos", V_LIGA, 2),
+  LER("Última sincronização"),
+  LER("Filmes vistos"),
+  LER("Séries vistas"),
+  LER("Episódios vistos"),
+  LER("Watchlist do Trakt"),
+  ACAO("Sincronizar o Trakt agora"),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -793,6 +802,7 @@ static const char *CHAVE[] = {
   "estilo16Local", "fonteTitulosLocal", "focoBrilhoLocal", "focoEscureceLocal",
   "fundoOledLocal",
   "barraDireitaLocal", "epFinosLocal",
+  "-traktUltima", "-traktFilmes", "-traktSeries", "-traktEpisodios", "-traktLista", "-traktSincronizar",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -937,6 +947,9 @@ static const Item TELA[] = {
   // comes along because it only makes sense with Trakt or Simkl linked.
   SEC("Serviços", "Trakt, Simkl, TMDB e MDBList", "aj_plug"),
     OPC(AJ_TRAKT), OPC(AJ_TRAKT_FILEIRAS), OPC(AJ_SIMKL), OPC(AJ_SALVOS_DEST),
+    ROT("Sincronização do Trakt"),
+      OPC(AJ_TK_ULTIMA), OPC(AJ_TK_FILMES), OPC(AJ_TK_SERIES), OPC(AJ_TK_EPS),
+      OPC(AJ_TK_LISTA), OPC(AJ_TK_SINC),
     GRP("TMDB", "Metadados, arte, elenco e trailers vindos do TMDB.", "aj_database"),
       OPC(AJ_TMDB_LIGADO), OPC(AJ_TMDB_IDIOMA), OPC(AJ_TMDB_ARTE),
       OPC(AJ_TMDB_BASICO), OPC(AJ_TMDB_FICHA), OPC(AJ_TMDB_DATAS),
@@ -2230,8 +2243,57 @@ int ajustes_quer_sair(void) { int v = sair; sair = 0; return v; }
 // Value of the read-only rows. The disk space is NOT an invented number:
 // it comes from the texture cache, which is exactly what "imagens" consumes on the
 // device — a fixed number here would be a lie and would never change.
+// TRAKT SYNC STATUS (traktvistos.c). Everything here goes to the screen, so
+// every piece goes through i18n().
+static const char *textoTrakt(int op) {
+  static char tk[160];
+  TvEstado e;
+  if (traktauth_estado() != TRA_LIGADO && !trakt_ativo())
+    return op == AJ_TK_SINC ? "" : i18n("Trakt não conectado");
+  traktvistos_estado(&e);
+  if (op == AJ_TK_SINC)
+    return e.estado == TV_RODANDO ? i18n("sincronizando…") : "";
+  if (op == AJ_TK_ULTIMA) {
+    char quando[48] = "";
+    if (e.quando) {
+      long seg = (long)(time(NULL) - e.quando);
+      if (seg < 60) snprintf(quando, sizeof quando, "%s", i18n("agora mesmo"));
+      else if (seg < 3600) snprintf(quando, sizeof quando, i18n("há %d min"), (int)(seg / 60));
+      else if (seg < 86400) snprintf(quando, sizeof quando, i18n("há %d h"), (int)(seg / 3600));
+      else snprintf(quando, sizeof quando, i18n("há %d dias"), (int)(seg / 86400));
+    }
+    if (e.estado == TV_RODANDO) return i18n("sincronizando…");
+    if (e.estado == TV_ERRO) {
+      // Short: the value column fits about 28 characters.
+      if (e.erroHttp == 401 || e.erroHttp == 403)
+        return i18n("falhou: reconecte o Trakt");
+      if (e.erroHttp == 0) return i18n("falhou: sem resposta");
+      if (e.erroHttp < 0) return i18n("falhou: lista incompleta");
+      snprintf(tk, sizeof tk, i18n("falhou: HTTP %d"), e.erroHttp);
+      return tk;
+    }
+    if (!quando[0]) return i18n("aguardando");
+    snprintf(tk, sizeof tk, "%s", quando);   // `quando` dies with this call
+    return tk;
+  }
+  if (!e.quando && !e.filmes && !e.series && !e.lista) return "—";
+  if (op == AJ_TK_FILMES) { snprintf(tk, sizeof tk, "%d", e.filmes); return tk; }
+  if (op == AJ_TK_EPS)    { snprintf(tk, sizeof tk, "%d", e.episodios); return tk; }
+  if (op == AJ_TK_SERIES) {
+    snprintf(tk, sizeof tk, i18n("%d · %d em dia"), e.series, e.concluidas);
+    return tk;
+  }
+  if (op == AJ_TK_LISTA) {
+    snprintf(tk, sizeof tk, i18n("%d títulos"), e.lista);
+    return tk;
+  }
+  return "";
+}
+
 static const char *textoLeitura(int op) {
   static char buf[64];
+  if (op >= AJ_TK_ULTIMA && op <= AJ_TK_SINC)
+    return textoTrakt(op);
   if (op == AJ_SEEKR_CHAVE) {
     if (seekrChaveInvalidaAte && SDL_GetTicks() < seekrChaveInvalidaAte)
       return "Chave inválida";
@@ -2648,6 +2710,12 @@ static const char *ajudaOpcao(int op) {
     case AJ_ADDONS: return "Escaneie o QR para instalar, remover ou reorganizar addons no celular. Atualize a TV depois.";
     case AJ_PLUGINS: return "Repositórios JavaScript da conta. Suas fontes aparecem junto às dos addons na reprodução.";
     case AJ_TRAKT: return "Conecta a sua conta do Trakt para marcar o que assistiu e usar a sua lista.";
+    case AJ_TK_ULTIMA: return "Quando o app leu pela última vez o que você assistiu no Trakt. Ele confere sozinho a cada 5 minutos e só baixa as listas quando algo mudou.";
+    case AJ_TK_FILMES: return "Filmes que o seu Trakt tem como vistos. É isso que põe a marca de visto nos pôsteres de filmes.";
+    case AJ_TK_SERIES: return "Séries com algum episódio visto no Trakt. Em dia = todos os episódios já exibidos vistos; essas ganham a marca de visto no pôster.";
+    case AJ_TK_EPS: return "Episódios vistos no Trakt, marcados na lista de episódios de cada série.";
+    case AJ_TK_LISTA: return "Quantos títulos há na sua watchlist do Trakt.";
+    case AJ_TK_SINC: return "Baixa de novo tudo o que você assistiu e a watchlist do Trakt, agora, sem esperar a próxima conferência.";
     case AJ_SIMKL: return "Conecta a sua conta do Simkl, uma alternativa ao Trakt para acompanhar séries.";
     case AJ_SAIR: return "Sai da conta nesta TV e apaga daqui a sessão, os addons e o progresso guardados.";
     case AJ_ESPACO: return "Uso atual de memória pelo cache de imagens, não espaço ocupado no armazenamento da TV.";
@@ -3381,6 +3449,7 @@ void ajustes_evento(const SDL_Event *e) {
     }
     if (focoOp == AJ_XTREAM_LIMPAR) { xtream_esquecer(); return; }
     if (focoOp == AJ_TRAKT) { traktauth_comecar(); return; }
+    if (focoOp == AJ_TK_SINC) { if (trakt_ativo()) traktvistos_sincronizar_agora(); return; }
     if (focoOp == AJ_SIMKL) { simklauth_comecar(); return; }
     if (focoOp == AJ_SAIR) {
       // Signing out erases the session from disk. It only gets here on the SECOND OK (see
