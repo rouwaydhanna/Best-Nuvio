@@ -1,15 +1,15 @@
 {
   "id": "com.bestnuvio.app",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "type": "native",
   "title": "Best Nuvio",
   "appDescription": "Best Nuvio for LG webOS",
   "iconUri": "https://raw.githubusercontent.com/rouwaydhanna/Best-Nuvio/main/homebrew/icon.png",
   "sourceUrl": "https://github.com/rouwaydhanna/Best-Nuvio",
   "rootRequired": false,
-  "ipkUrl": "https://github.com/rouwaydhanna/Best-Nuvio/releases/download/v1.6.1/com.bestnuvio.app_1.6.1_arm.ipk",
+  "ipkUrl": "https://github.com/rouwaydhanna/Best-Nuvio/releases/download/v1.6.2/com.bestnuvio.app_1.6.2_arm.ipk",
   "ipkHash": {
-    "sha256": "010afe0485fd500a1100d5e2f74d619e4c74fddab02aba6d15d5b44e155adfc4"
+    "sha256": "6668f7a2ac32f981839519d21715c9948240f534f87e20c0cb92dc8c26f66aca"
   },
-  "ipkSize": 50068338
+  "ipkSize": 50067702
 }
