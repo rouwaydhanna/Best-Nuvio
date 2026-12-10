@@ -4063,10 +4063,26 @@ static void rotuloTemporada(int c, char *dst, size_t n) {
   if (s == 0) snprintf(dst, n, "Especiais");
   else snprintf(dst, n, i18n("Temporada %d"), s);
 }
+// SEASON POSTER inside the tab (1.6.22, official Nuvio webOS 1.5): a small
+// 2:3 TMDB poster at the pill's left end, the label beside it. Seasons TMDB
+// has no poster for keep the plain pill. The poster sits 18 px in and 10 px
+// down so its corners stay inside the pill's rounded end.
+#define TEMP_POSTER_X  18.0f
+#define TEMP_POSTER_Y  10.0f
+#define TEMP_POSTER_GAP 12.0f
+static int posterTemporada(int c, char *url, size_t n) {
+  return extras_poster_temporada(temporadaEm(c), url, n);
+}
+static float larguraPosterTemporada(void) {
+  return (NV_DETP_TEMP_H - 2.0f * TEMP_POSTER_Y) * (2.0f / 3.0f);
+}
 static float larguraTemporada(int c) {
-  char rot[32]; rotuloTemporada(c, rot, sizeof rot);
+  char rot[32], url[160]; rotuloTemporada(c, rot, sizeof rot);
   TxtLinha l = txt_linha(TXT_COND_PLR_CORPO, rot, 255, 255, 255, 255);
-  return l.w + NV_DETP_TEMP_PADX * 2;
+  float w = l.w + NV_DETP_TEMP_PADX * 2;
+  if (posterTemporada(c, url, sizeof url))
+    w += TEMP_POSTER_X + larguraPosterTemporada() + TEMP_POSTER_GAP - NV_DETP_TEMP_PADX * 0.5f;
+  return w;
 }
 static float larguraAbaInfo(int i) {
   TxtLinha l = txt_linha(TXT_COND_PLR_CORPO, ABA_ROTULO[abaIdDe(i)], 255, 255, 255, 255);
@@ -4241,8 +4257,22 @@ static void desenhaTemporada(GfxRect r, int c, float f, float a) {
   { int t = (int)(ti * 255.0f + 0.5f);
     int cor = (sel || f > 0.5f) ? t : 179;
     TxtLinha l = txt_linha(TXT_COND_PLR_CORPO, rot, cor, cor, cor, 255);
+    char url[160];
+    float tx = r.x, tw = r.w;
+    if (posterTemporada(c, url, sizeof url)) {
+      float pw = larguraPosterTemporada(), ph = NV_DETP_TEMP_H - 2.0f * TEMP_POSTER_Y;
+      GfxRect pr = { r.x + TEMP_POSTER_X, r.y + TEMP_POSTER_Y, pw, ph };
+      GLuint tp = tex_obter_larg(url, pw);
+      if (tp) {
+        gfx_tex_aspect_atual = tex_aspecto(url);
+        gfx_rect(pr, tp, GFX_CARD, 0, 0, 0, 8.0f / ph, 0, 0, 0, a);
+        gfx_tex_aspect_atual = 0.0f;
+      } else if (!tex_falhou(url)) gfx_esqueleto(pr, 8.0f / ph, 0.10f, 0.10f, 0.11f, a);
+      tx = pr.x + pw;
+      tw = r.x + r.w - tx;
+    }
     // 500 weight on Inter Regular: a second pass half a pixel to the right.
-    txt_peso(l, r.x + (r.w - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a, 0.5f); }
+    txt_peso(l, tx + (tw - l.w) * 0.5f, r.y + (r.h - l.h) * 0.5f, a, 0.5f); }
 }
 
 // The `.series-episode-overlay` gradient: vertical linear from rgba(0,0,0,0.06)

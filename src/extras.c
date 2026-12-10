@@ -230,6 +230,10 @@ static void *lacoParte(void *arg);
 static long tmdbPedido;
 static pthread_t fio;
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
+// Season posters, see extras_poster_temporada.
+#define EX_TPOSTER_MAX 64
+static int tPosterNum[EX_TPOSTER_MAX], nTPoster;
+static char tPoster[EX_TPOSTER_MAX][64];
 static void *buscar(void *arg);
 
 static int pedidoAindaAtual(const char *id) {
@@ -995,6 +999,22 @@ static void *buscar(void *arg) {
           nRel = nr;
         }
 
+        if (serie)
+        { const char *p2 = js_array(corpo, fimC, "seasons");
+          nTPoster = 0;
+          while (p2 && nTPoster < EX_TPOSTER_MAX) {
+            const char *pf = js_fim(p2);
+            char pp[64] = "";
+            int sn = (int)js_num(p2, pf, "season_number", -1.0);
+            if (sn >= 0 && js_texto(p2, pf, "poster_path", pp, sizeof pp) &&
+                pp[0] == '/') {
+              tPosterNum[nTPoster] = sn;
+              snprintf(tPoster[nTPoster], sizeof tPoster[nTPoster], "%s", pp);
+              nTPoster++;
+            }
+            p2 = js_prox(pf);
+          } }
+
         // Declared seasons — the list of numbers that the episode enrichment
         // (below, outside the body) will request one by one.
         if (serie && ajustes_tmdb_eps())
@@ -1292,7 +1312,23 @@ static void *lacoParte(void *arg) {
 
 // CLEARS WHAT THE SCREEN SHOWS, with the lock. It is what every new request does before
 // fetching — and what a request that WILL NOT FETCH must also do.
+// SEASON POSTERS (1.6.22, official Nuvio webOS 1.5 "season posters in the
+// season tabs"): TMDB's /tv body already lists every season with its
+// poster_path, so this costs no extra request.
+int extras_poster_temporada(int numero, char *url, size_t n) {
+  int k, ok = 0;
+  pthread_mutex_lock(&trava);
+  for (k = 0; k < nTPoster; k++)
+    if (tPosterNum[k] == numero && tPoster[k][0]) {
+      snprintf(url, n, "https://image.tmdb.org/t/p/w185%s", tPoster[k]);
+      ok = 1;
+      break;
+    }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
 static void zerarPublicado(void) {
+  nTPoster = 0;
   notaTrakt = votosTrakt = nComent = nRel = nTemps = nCol = 0;
   colNome[0] = 0;
   nTrailer = fichaDur = nEstudio = 0;
