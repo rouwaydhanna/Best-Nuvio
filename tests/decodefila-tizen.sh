@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 # The browser decoder queue (src/webp.c + tools/decodificador.js)
 # with a short deadline and two concurrent threads, in Node, with real
 # Emscripten pthreads and the REAL decodificador.js (only the codec is fake, see

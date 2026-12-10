@@ -1,0 +1,48 @@
+#!/bin/bash
+# Portable `cc` for the test scripts. The scripts in tests/ were written on a
+# Mac (Homebrew paths, -framework OpenGL, -dead_strip). tools/testa-tudo.sh puts
+# this directory first on PATH so the same scripts also build on Linux (CI, cloud
+# sessions) without each one carrying two sets of flags.
+#   macOS: passes everything through to the real compiler, unchanged.
+#   Linux: drops Mac-only flags, adds the Linux include/lib flags.
+# Override the real compiler with NV_CC_REAL (default: cc further down PATH).
+self_dir="$(cd "$(dirname "$0")" && pwd)"
+real="${NV_CC_REAL:-}"
+if [ -z "$real" ]; then
+  PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$self_dir" | paste -sd: -)"
+  real="$(command -v cc)"
+fi
+if [ "$(uname -s)" = Darwin ]; then exec "$real" "$@"; fi
+
+args=() gl=0 link=1 skip=0 dead=0
+for a in "$@"; do
+  if [ $skip = 1 ]; then skip=0; [ "$a" = OpenGL ] && gl=1; continue; fi
+  case "$a" in
+    -framework) skip=1 ;;
+    # ld64's -dead_strip drops unused functions BEFORE resolving symbols, so a
+    # test can link a module whose unused parts call things it doesn't link.
+    # lld + --gc-sections behaves the same way; GNU ld does not.
+    -dead_strip|-Wl,-dead_strip) dead=1 ;;
+    -Wno-macro-redefined) ;;
+    -I/opt/homebrew*|-L/opt/homebrew*|-I/usr/local/opt/*|-L/usr/local/opt/*) ;;
+    -c|-E|-S|-M|-MM) link=0; args+=("$a") ;;
+    *) args+=("$a") ;;
+  esac
+done
+extra=(-I/usr/include/SDL2 -Wno-misleading-indentation)
+# pkg-config flags for libass/FFmpeg when present (tests that use them need the headers).
+if command -v pkg-config >/dev/null; then
+  for p in libass libavformat libavcodec libavutil libswscale libswresample; do
+    pkg-config --exists "$p" 2>/dev/null && extra+=($(pkg-config --cflags "$p"))
+  done
+fi
+libs=()
+if [ $dead = 1 ]; then
+  extra+=(-ffunction-sections -fdata-sections)
+  [ $link = 1 ] && libs+=(-fuse-ld=lld -Wl,--gc-sections)
+fi
+if [ $link = 1 ]; then
+  [ $gl = 1 ] && libs+=(-lGL)
+  libs+=(-lm -lpthread)
+fi
+exec "$real" "${extra[@]}" "${args[@]}" "${libs[@]}"

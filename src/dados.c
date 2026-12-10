@@ -278,7 +278,17 @@ static volatile int fsOcupado;
 // freezes only the Samsung — issue #113, 1.4.2 diagnosis. Here the second
 // lock on the same thread aborts instead of waiting forever.
 #include <errno.h>
-static pthread_mutex_t dadosTrava = PTHREAD_ERRORCHECK_MUTEX_INITIALIZER;
+// Set up at load time: PTHREAD_ERRORCHECK_MUTEX_INITIALIZER is a macOS extension
+// (glibc only has the _NP spelling under _GNU_SOURCE), and this branch also runs in
+// the Linux CI build of the tests.
+static pthread_mutex_t dadosTrava;
+__attribute__((constructor)) static void nvTravaTesteIniciar(void) {
+  pthread_mutexattr_t a;
+  pthread_mutexattr_init(&a);
+  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_ERRORCHECK);
+  pthread_mutex_init(&dadosTrava, &a);
+  pthread_mutexattr_destroy(&a);
+}
 static void nvTravaTeste(void) {
   if (pthread_mutex_lock(&dadosTrava) == EDEADLK) {
     fprintf(stderr, "[dados] TRAVA DUPLA no mesmo fio: no Tizen isto congela o app\n");

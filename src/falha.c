@@ -9,6 +9,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef NV_VERSAO
+#define NV_VERSAO "dev"
+#endif
 #if !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
 #define NV_FALHA_POSIX 1
 #include <signal.h>

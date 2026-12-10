@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: sips
 # The drawing-size variant: the rule (artetamanho.c) and the cache
 # (texvariante.c: key, disk and hero promotion). No network.
 #

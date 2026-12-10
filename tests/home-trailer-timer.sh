@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 set -eu
 cd "$(dirname "$0")/.."
 EMSDK="${EMSDK:-$HOME/emsdk/upstream/emscripten}"

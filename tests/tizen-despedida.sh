@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 # Issue #120: live-session mark and farewell on Tizen (dados.c in WASM, real IDBFS,
 # headless Chrome). See tests/tizen-despedida.cjs.
 set -eu

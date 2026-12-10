@@ -29,27 +29,6 @@ long long prog_agora_ms(void) {
 }
 void prog_definir_relogio(long long (*fn)(void)) { testClock = fn; }
 
-void prog_content_id(char *dst, unsigned cap, const char *id, int *season, int *episode) {
-  const char *end, *previous = NULL;
-  size_t length;
-  if (!dst || !cap) return;
-  dst[0] = 0;
-  if (!id || !*id) return;
-  length = strlen(id);
-  end = strrchr(id, ':');
-  if (end) for (const char *p = end; p > id;) if (*--p == ':') { previous = p; break; }
-  if (previous) {
-    char *a, *b;
-    long s = strtol(previous + 1, &a, 10), e = strtol(end + 1, &b, 10);
-    if (a == end && a > previous + 1 && b > end + 1 && !*b && s >= 0 && s <= 9999 && e > 0 && e <= 99999) {
-      length = (size_t)(previous - id);
-      if (season) *season = (int)s;
-      if (episode) *episode = (int)e;
-    }
-  }
-  if (length >= cap) length = cap - 1;
-  memcpy(dst, id, length); dst[length] = 0;
-}
 void prog_chave(char *dst, unsigned cap, const char *id, int season, int episode) {
   char parent[64];
   prog_content_id(parent, sizeof parent, id, NULL, NULL);

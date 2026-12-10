@@ -6,7 +6,7 @@
 #   bash tests/mkv_legendas.sh
 set -eu
 cd "$(dirname "$0")/.."
-FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
+FFMPEG=${FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}
 [ -x "$FFMPEG" ] || { echo "mkv_legendas.sh: ffmpeg nao encontrado em $FFMPEG"; exit 1; }
 
 DIR=$(mktemp -d /tmp/nuvio-mkvleg.XXXXXX)

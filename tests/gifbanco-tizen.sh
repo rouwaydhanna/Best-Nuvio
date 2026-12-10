@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 # GIF in the browser: the NEW gif_textura (decode in C, pthread) against the 1.4.6 one
 # (frame reassembled and decoded by the browser in the Worker), in headless
 # Chrome, with real WebGL and pthreads. See tests/gifbanco_tizen.c.

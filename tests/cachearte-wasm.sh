@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 set -eu
 cd "$(dirname "$0")/.."
 EMSDK_DIR="${EMSDK_DIR:-$HOME/emsdk}"

@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: netflixsans
 # Flicker and delay of the ASS subtitle in the overlay (#92). See tests/ass_pisca.c.
 # Needs Homebrew's libass; without it, skips.
 set -eu

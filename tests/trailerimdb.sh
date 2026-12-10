@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: rede
 # Needs network: talks to api.graphql.imdb.com.
 set -eu
 cd "$(dirname "$0")/.."

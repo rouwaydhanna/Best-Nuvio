@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: rede
 # Account tests. NEED NETWORK: they talk to the real server.
 #
 #   bash tests/conta.sh

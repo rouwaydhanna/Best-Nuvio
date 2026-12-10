@@ -214,39 +214,6 @@ static int provedorEntre(const char *ini, const char *fim, const char *chave,
 // HTML entities in names ("Ed O&apos;Neill": Cinemeta's cast comes
 // HTML-escaped). Decodes the named ones people's names use and numeric
 // &#NN; / &#xHH; (as UTF-8), in place. Anything else stays as written.
-void desc_desfazer_entidades(char *s) {
-  static const struct { const char *de; char para; } T[] = {
-    { "&amp;", '&' }, { "&apos;", '\'' }, { "&quot;", '"' }, { "&lt;", '<' },
-    { "&gt;", '>' }, { "&nbsp;", ' ' } };
-  char *r = s, *w = s;
-  if (!s) return;
-  while (*r) {
-    size_t i;
-    int feito = 0;
-    if (*r == '&') {
-      for (i = 0; i < sizeof T / sizeof *T; i++) {
-        size_t n = strlen(T[i].de);
-        if (!strncmp(r, T[i].de, n)) { *w++ = T[i].para; r += n; feito = 1; break; }
-      }
-      if (!feito && r[1] == '#') {
-        char *fim;
-        unsigned long cp = (r[2] == 'x' || r[2] == 'X') ? strtoul(r + 3, &fim, 16) : strtoul(r + 2, &fim, 10);
-        if (*fim == ';' && cp > 0 && cp < 0x110000 && fim - r <= 10) {
-          if (cp < 0x80) *w++ = (char)cp;
-          else if (cp < 0x800) { *w++ = (char)(0xC0 | cp >> 6); *w++ = (char)(0x80 | (cp & 0x3F)); }
-          else if (cp < 0x10000) { *w++ = (char)(0xE0 | cp >> 12); *w++ = (char)(0x80 | (cp >> 6 & 0x3F));
-                                   *w++ = (char)(0x80 | (cp & 0x3F)); }
-          else { *w++ = (char)(0xF0 | cp >> 18); *w++ = (char)(0x80 | (cp >> 12 & 0x3F));
-                 *w++ = (char)(0x80 | (cp >> 6 & 0x3F)); *w++ = (char)(0x80 | (cp & 0x3F)); }
-          r = fim + 1; feito = 1;
-        }
-      }
-    }
-    if (!feito) *w++ = *r++;
-  }
-  *w = 0;
-}
-
 // Names compared for the photo match: entities decoded, case and the
 // apostrophe/period/hyphen/space differences TMDB and Cinemeta disagree on
 // ("O'Neill" vs "O’Neill", "J.K." vs "J. K.") ignored. ASCII letters only

@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: emcc
 # Quantas vezes o alvo Tizen baixa um GIF (ver tests/texgif_tizen.c). Node,
 # pthreads do Emscripten de verdade, XMLHttpRequest falso que conta pedidos.
 #

@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: rede
 # Needs network: talks to tv.apple.com.
 set -eu
 cd "$(dirname "$0")/.."

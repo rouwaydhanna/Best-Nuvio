@@ -1,4 +1,5 @@
 #!/bin/bash
+# precisa: node10
 # LEGACY_NODE must be a Node WITHOUT globalThis (Node 10.x, V8 6.8 ~ Chrome 68/69),
 # e.g. a wrapper around: docker run --rm -v "$PWD":"$PWD" -w "$PWD" node:10.24.1-alpine node "$@"
 # An old engine is intentional: Tizen 5.5 is Chromium M69 and globalThis is M71.
