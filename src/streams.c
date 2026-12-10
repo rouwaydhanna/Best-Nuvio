@@ -13,6 +13,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <ctype.h>
+#include <strings.h>
 #include "addons.h"
 #include "marco.h"
 #include "debrid.h"
@@ -791,7 +793,7 @@ int stream_automatico(void) {
 
 
 // Zonas do controle: ações, addons, tipo, resolução, resultados.
-static int grupo, filtro, tipoFiltro, qualidadeFiltro, filtroAux;
+static int grupo, filtro, tipoFiltro, qualidadeFiltro, extraFiltro, filtroAux;
 static int filtrosAbertos;
 static float deslocAddon, velAddon;
 #define FONTES_PROVEDORES_MAX 128
@@ -805,17 +807,60 @@ static const char *nomeAddonFonte(const Stream *s) {
            ? s->addonNome : s->provedor;
 }
 
-static int passaFiltro(int i) {
+// DUBBED: the addon's own words for a dub in the name, title or description.
+// Whole-word "dub"/"dubbed"/"dublado"/"dual audio", any case. A guess from
+// text like every other badge here: a release that says nothing is not
+// counted as dubbed.
+static int palavraEm(const char *t, const char *w) {
+  size_t lw = strlen(w);
+  for (const char *p = t; p && *p; p++) {
+    if (strncasecmp(p, w, lw)) continue;
+    if (p > t && isalnum((unsigned char)p[-1])) continue;
+    if (isalnum((unsigned char)p[lw])) continue;
+    return 1;
+  }
+  return 0;
+}
+static int ehDublada(const Stream *s) {
+  static const char *ws[] = { "dub", "dubbed", "dubs", "dublado", "dublada",
+                              "dual audio", "dual-audio", NULL };
+  for (int k = 0; ws[k]; k++)
+    if (palavraEm(s->rotulo, ws[k]) || palavraEm(s->titulo, ws[k]) ||
+        palavraEm(s->descricao, ws[k])) return 1;
+  return 0;
+}
+
+// Each filter row on its own, so the chips can count what they would show
+// with the OTHER rows as they are (Nuvio-KE 1.1 style counts).
+static int passaTipo(const Stream *s, int t) {
+  // infoHash identifica a origem torrent inclusive após o debrid resolver a URL.
+  if (t == 1 && !s->infoHash[0]) return 0;
+  if (t == 2 && s->infoHash[0]) return 0;
+  return 1;
+}
+static int passaQualidade(const Stream *s, int q) {
+  if (q == 1 && s->altura < 2160) return 0;
+  if (q == 2 && (s->altura < 1080 || s->altura >= 2160)) return 0;
+  if (q == 3 && (s->altura < 720 || s->altura >= 1080)) return 0;
+  if (q == 4 && (s->altura <= 0 || s->altura >= 720)) return 0;
+  return 1;
+}
+// Show: 0 all, 1 MP4 only (what plays Dolby Vision on LG, see pontos()),
+// 2 cached (not marked as "the debrid service will download it first"),
+// 3 dubbed.
+static int passaExtra(const Stream *s, int x) {
+  if (x == 1 && !s->mp4) return 0;
+  if (x == 2 && s->foraCache) return 0;
+  if (x == 3 && !ehDublada(s)) return 0;
+  return 1;
+}
+static int passaFiltroCom(int i, int t, int q, int x) {
   const Stream *s = &lista[i];
   if (filtro && strcmp(nomeAddonFonte(s), provedores[filtro])) return 0;
-  // infoHash identifica a origem torrent inclusive após o debrid resolver a URL.
-  if (tipoFiltro == 1 && !s->infoHash[0]) return 0;
-  if (tipoFiltro == 2 && s->infoHash[0]) return 0;
-  if (qualidadeFiltro == 1 && s->altura < 2160) return 0;
-  if (qualidadeFiltro == 2 && (s->altura < 1080 || s->altura >= 2160)) return 0;
-  if (qualidadeFiltro == 3 && (s->altura < 720 || s->altura >= 1080)) return 0;
-  if (qualidadeFiltro == 4 && (s->altura <= 0 || s->altura >= 720)) return 0;
-  return 1;
+  return passaTipo(s, t) && passaQualidade(s, q) && passaExtra(s, x);
+}
+static int passaFiltro(int i) {
+  return passaFiltroCom(i, tipoFiltro, qualidadeFiltro, extraFiltro);
 }
 
 static void atualizarProvedores(void) {
@@ -838,15 +883,72 @@ static float larguraAddon(int i) {
     return (FOLHA_W-80.0f-(nProvedores-1)*12.0f)/nProvedores;
   return i ? 232.0f : 108.0f;
 }
+// THE SHEET'S ORDER (Nuvio Legacy 2.0 "Best for this TV", Roro 10/12):
+// the source the automatic choice would play on this TV goes FIRST, then the
+// rest grouped by resolution (4K, 1080p, 720p, other), each group in the
+// addon's own order. A header names each group when there is more than one.
+// Rebuilt per call (lists are a few hundred rows at most): the list, the
+// filters and the automatic exclusions can all change between frames.
+#define FOLHA_CAB 58.0f
+static int *vis, capVis, nVis, melhorVis = -1;
+static float *visY, altVis;
+static signed char *visCab;   // group header drawn ABOVE this row, or -1
+static int grupoQualidade(const Stream *s) {
+  if (s->altura >= 2160) return 1;
+  if (s->altura >= 1080) return 2;
+  if (s->altura >= 720)  return 3;
+  return 4;
+}
+static void montarVisiveis(void) {
+  int melhor, grupos = 0, visto[5] = {0}, ultimo = -1;
+  float y = 0.0f;
+  if (capVis < n) {
+    int c = n + 16;
+    int *nv = realloc(vis, (size_t)c * sizeof *nv);
+    float *ny = nv ? realloc(visY, (size_t)c * sizeof *ny) : NULL;
+    signed char *nc = ny ? realloc(visCab, (size_t)c) : NULL;
+    if (nv) vis = nv;
+    if (ny) visY = ny;
+    if (nc) visCab = nc;
+    if (!nv || !ny || !nc) { nVis = 0; altVis = 0; melhorVis = -1; return; }
+    capVis = c;
+  }
+  nVis = 0;
+  melhor = stream_automatico();
+  if (melhor >= 0 && !passaFiltro(melhor)) melhor = -1;
+  melhorVis = melhor;
+  if (melhor >= 0) vis[nVis++] = melhor;
+  for (int g = 1; g <= 4; g++)
+    for (int i = 0; i < n; i++)
+      if (i != melhor && passaFiltro(i) && grupoQualidade(&lista[i]) == g) {
+        if (!visto[g]) { visto[g] = 1; grupos++; }
+        vis[nVis++] = i;
+      }
+  for (int k = 0; k < nVis; k++) {
+    int g = (k == 0 && melhor >= 0) ? 0 : grupoQualidade(&lista[vis[k]]);
+    visCab[k] = -1;
+    // The best one always gets its "Best for this TV" header (also when it is
+    // the one playing, where a pill would fight "Now playing"); the groups
+    // below it get one only when there is more than one group to tell apart.
+    if (g == 0 || (g != ultimo && (grupos > 1 || melhor >= 0))) {
+      visCab[k] = (signed char)g; y += FOLHA_CAB;
+    }
+    ultimo = g;
+    visY[k] = y;
+    y += FOLHA_LINHA;
+  }
+  altVis = y;
+}
 static int filtrado(int linha) {
-  for(int i=0,j=0;i<n;i++)
-    if(passaFiltro(i))
-      if(j++==linha) return i;
-  return -1;
+  return linha >= 0 && linha < nVis ? vis[linha] : -1;
 }
 static int nFiltrados(void) {
-  int k=0;
-  for(int i=0;i<n;i++) if(passaFiltro(i)) k++;
+  return nVis;
+}
+// How many sources a chip would show, with the other filter rows as they are.
+static int contarCom(int t, int q, int x) {
+  int k = 0;
+  for (int i = 0; i < n; i++) if (passaFiltroCom(i, t, q, x)) k++;
   return k;
 }
 
@@ -894,9 +996,10 @@ void stream_folha_abrir(void) {
   aberta=1; escolha=-1; foco=0; grupo=3; filtro=0;
   filtrosAbertos=0;
   deslocAddon=velAddon=0;
-  tipoFiltro=0; qualidadeFiltro=0; filtroAux=0; recarregar=0;
+  tipoFiltro=0; qualidadeFiltro=0; extraFiltro=0; filtroAux=0; recarregar=0;
   atualizarProvedores();
-  if(atual>=0) foco=atual;
+  montarVisiveis();
+  for(int k=0;atual>=0 && k<nVis;k++) if(vis[k]==atual) { foco=k; break; }
   rolagem=0;velRol=0;
   // A CONTAGEM DA FOLHA NO LOG (#132). O log tinha "[addons] X: N fontes" e
   // "[addons] total N" de um lado e nada do que a folha mostrou do outro: um
@@ -921,6 +1024,7 @@ void stream_folha_evento(const SDL_Event *e) {
     return;
   }
   if(k==SDLK_r) {recarregar=1;return;}
+  montarVisiveis();
   int nf=nFiltrados();
   if(!filtrosAbertos) {
     if(k==SDLK_UP) {
@@ -948,16 +1052,19 @@ void stream_folha_evento(const SDL_Event *e) {
   }
   if(k==SDLK_UP) {
     if(grupo==2) { grupo=1; filtroAux=tipoFiltro; }
-    else if(grupo==-1) { grupo=2; filtroAux=qualidadeFiltro; }
+    else if(grupo==4) { grupo=2; filtroAux=qualidadeFiltro; }
+    else if(grupo==-1) { grupo=4; filtroAux=extraFiltro; }
   }
   if(k==SDLK_DOWN) {
     if(grupo==1) { grupo=2; filtroAux=qualidadeFiltro; }
-    else if(grupo==2 && video_pode_forcar_sdr()) { grupo=-1; foco=0; }
+    else if(grupo==2) { grupo=4; filtroAux=extraFiltro; }
+    else if(grupo==4 && video_pode_forcar_sdr()) { grupo=-1; foco=0; }
   }
-  if((grupo==1 || grupo==2) && (k==SDLK_LEFT || k==SDLK_RIGHT)) {
+  if((grupo==1 || grupo==2 || grupo==4) && (k==SDLK_LEFT || k==SDLK_RIGHT)) {
+    int maxAux=grupo==1?2:grupo==2?4:3;
     filtroAux+=k==SDLK_RIGHT?1:-1;
     if(filtroAux<0) filtroAux=0;
-    if(filtroAux>(grupo==1?2:4)) filtroAux=grupo==1?2:4;
+    if(filtroAux>maxAux) filtroAux=maxAux;
   }
   if(k==SDLK_RETURN || k==SDLK_KP_ENTER) {
     if(grupo==-1) {
@@ -970,6 +1077,10 @@ void stream_folha_evento(const SDL_Event *e) {
     }
     else if(grupo==2) {
       qualidadeFiltro=filtroAux;
+      foco=0;rolagem=0;velRol=0;
+    }
+    else if(grupo==4) {
+      extraFiltro=filtroAux;
       foco=0;rolagem=0;velRol=0;
     }
   }
@@ -992,13 +1103,16 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
     if(alvo>max) alvo=max;
     deslocAddon=anim_mola2(&velAddon,deslocAddon,alvo,dt,NV_MOLA2_SCROLL);
   }
+  montarVisiveis();
   int nf=nFiltrados();
   if(filtrosAbertos) return;
   if(grupo==3 && foco>=nf) foco=nf>0?nf-1:0;
-  if(grupo!=3) return;
+  if(grupo!=3 || !nf) return;
   float area=NV_TELA_H-FOLHA_TOPO-32;
-  float max=nf*FOLHA_LINHA-area;
-  float alvo=foco*FOLHA_LINHA-(area-FOLHA_LINHA)*.5f;
+  float max=altVis-area;
+  float alvo=visY[foco]-(area-FOLHA_LINHA)*.5f;
+  // The first row of a group brings its header into view with it.
+  if(visCab[foco]>=0) alvo-=FOLHA_CAB*.5f;
   if(alvo>max) alvo=max;
   if(alvo<0) alvo=0;
   rolagem=anim_mola2(&velRol,rolagem,alvo,dt,NV_MOLA2_SCROLL);
@@ -1021,10 +1135,10 @@ static void ponteiroFolhaFiltro(int i, int b) {
 }
 static void ponteiroFolhaAux(int i, int b) {
   (void)b;
-  if(i<0 || i>7) return;
-  grupo=i<3?1:2;
-  filtroAux=i<3?i:i-3;
-  if(i<3) tipoFiltro=i; else qualidadeFiltro=i-3;
+  if(i<0 || i>11) return;
+  grupo=i<3?1:i<8?2:4;
+  filtroAux=i<3?i:i<8?i-3:i-8;
+  if(i<3) tipoFiltro=i; else if(i<8) qualidadeFiltro=i-3; else extraFiltro=i-8;
   foco=0;rolagem=0;velRol=0;
 }
 static void ponteiroFolhaFora(int a, int b) {
@@ -1131,6 +1245,7 @@ void stream_folha_desenhar(Uint32 agora) {
   }
   gfx_sem_recorte();
   gfx_recorte(x+36,FOLHA_TOPO,FOLHA_W-72,NV_TELA_H-FOLHA_TOPO-32);
+  montarVisiveis();
   int nf=nFiltrados();
   // A FONTE QUE O AUTOMATICO ESCOLHERIA, marcada. E a resposta a "se eu nao
   // escolher nada, o que toca?" — que ate aqui a folha nao dava: a pessoa via
@@ -1140,10 +1255,29 @@ void stream_folha_desenhar(Uint32 agora) {
   //
   // Calculado UMA vez por quadro, fora do laco: stream_automatico percorre a
   // lista inteira, e chama-lo por linha seria n^2 a cada quadro.
-  int automatica = preferida >= 0 && !automaticaExcluida(preferida)
-                     ? preferida : stream_automatico();
+  //
+  // 1.6.22: it is the score's pick ("Best for this TV"), first in the list;
+  // the remembered source keeps its own "previous pick" mark.
+  int automatica = melhorVis;
   for(int row=0;row<nf;row++) {
-    float y=FOLHA_TOPO+row*FOLHA_LINHA-rolagem;
+    float y=FOLHA_TOPO+visY[row]-rolagem;
+    if(visCab[row]>=0 && y>FOLHA_TOPO-FOLHA_CAB && y-FOLHA_CAB<NV_TELA_H-32) {
+      static const char *nomes[5]={"Melhor para esta TV","4K","1080p","720p","Outras"};
+      int g=visCab[row], qtd=0;
+      char cab[96];
+      for(int k=row;k<nf && (k==row || visCab[k]<0);k++) qtd++;
+      if(g) {
+        snprintf(cab,sizeof cab,"%s  ·  %d",i18n(nomes[g]),qtd);
+        txt_desenhar_alpha(txt_linha(TXT_COND_PG_FIM,cab,176,181,190,255),x+46,y-FOLHA_CAB+14,anim);
+      } else {
+        // The best one's header in the accent ink, with a check: it is the
+        // answer to "which one should I pick?".
+        float ar,ag,ab; ajustes_acento(&ar,&ag,&ab);
+        TxtLinha l=txt_linha(TXT_COND_PG_FIM,nomes[0],(int)(ar*255),(int)(ag*255),(int)(ab*255),255);
+        gfx_cor((GfxRect){x+46,y-FOLHA_CAB+24,10,10},.5f,ar,ag,ab,anim);
+        txt_desenhar_alpha(l,x+66,y-FOLHA_CAB+14,anim);
+      }
+    }
     if(y+FOLHA_LINHA<FOLHA_TOPO || y>NV_TELA_H-32) continue;
     int i=filtrado(row),sel=grupo==3 && foco==row;
     int corTitulo,corProv,corDesc;
@@ -1203,13 +1337,13 @@ void stream_folha_desenhar(Uint32 agora) {
     // escuro traria de volta justamente o contorno que o dono tirou do app no
     // dia 16/09, e a 3 m um traco de 2 px perde para uma forma cheia.
     float wProv = w;
-    if (i != atual && (i == automatica || i == preferida)) {
+    if (i != atual && i == preferida) {
       float ar, ag, ab;
       TxtLinha m;
       GfxRect pil;
-      const char *rot = (i == preferida && i == automatica) ? "Sua escolha anterior · automática"
+      const char *rot = (i == preferida && i == automatica) ? "Sua escolha anterior · melhor para esta TV"
                       : (i == preferida) ? "Sua escolha anterior"
-                      : "Escolha automática";
+                      : "Melhor para esta TV";
       ajustes_acento(&ar, &ag, &ab);
       // Sobre linha clara a pilula veste a superficie de repouso da linha
       // (.135,.135,.14) com o texto claro das demais linhas nao selecionadas.
@@ -1290,7 +1424,7 @@ void stream_folha_desenhar(Uint32 agora) {
     // Ordem: torrent descartado por falta de debrid primeiro (se havia fonte,
     // "os addons nao tem" seria falso), depois o resumo da consulta.
     char causa[160], frase[320];
-    const char *s=n ? (filtro && !tipoFiltro && !qualidadeFiltro
+    const char *s=n ? (filtro && !tipoFiltro && !qualidadeFiltro && !extraFiltro
                        ? i18n("Este add-on não trouxe fontes para este título.")
                        : i18n("Nenhuma fonte corresponde aos filtros."))
                     : "Nenhuma fonte direta disponível. Use Recarregar para tentar novamente.";
@@ -1311,37 +1445,45 @@ void stream_folha_desenhar(Uint32 agora) {
     gfx_cor((GfxRect){x+14,162,FOLHA_W-28,NV_TELA_H-184},.026f,
             .005f,.006f,.009f,.78f*anim);
     float ox=x+104, oy=280, ow=FOLHA_W-208;
-    float oh=video_pode_forcar_sdr()?430:330;
+    float oh=video_pode_forcar_sdr()?540:440;
     gfx_cor((GfxRect){ox,oy,ow,oh},.055f,.073f,.078f,.087f,anim);
     if(ptr) ponteiro_alvo(x+14,162,FOLHA_W-28,NV_TELA_H-184,
                           NULL,ponteiroFolhaFora,0,0);
     txt_desenhar_alpha(txt_linha(TXT_COND_PAINEL_ITEM,"Filtros",244,245,248,255),
                       ox+36,oy+24,anim);
-    static const char *aux[8]={"Todas","Torrent","Diretas","Todas","4K","1080p","720p","480p"};
-    for(int linha=0;linha<2;linha++) {
-      float yy=oy+(linha?218:108);
-      const char *rot=linha?"Resolução":"Tipo";
+    static const char *aux[12]={"Todas","Torrent","Diretas","Todas","4K","1080p","720p","480p",
+                                "Todas","Só MP4","Em cache","Dubladas"};
+    for(int linha=0;linha<3;linha++) {
+      float yy=oy+(linha==2?328:linha?218:108);
+      const char *rot=linha==2?"Mostrar":linha?"Resolução":"Tipo";
+      int nChips=linha==2?4:linha?5:3, grupoLinha=linha==2?4:linha?2:1;
       txt_desenhar_alpha(txt_linha(TXT_COND_PG_FIM,rot,202,207,214,255),
                         ox+36,yy+13,anim);
       float ax=ox+224;
-      for(int j=0;j<(linha?5:3);j++) {
-        int ix=linha?j+3:j;
-        float w=linha?102:142;
-        int ativo=linha?qualidadeFiltro==j:tipoFiltro==j;
-        int sel=grupo==(linha?2:1) && filtroAux==j;
+      for(int j=0;j<nChips;j++) {
+        int ix=linha==2?j+8:linha?j+3:j;
+        // Each chip says how many sources it would show (Nuvio-KE 1.1).
+        int qtd=linha==2?contarCom(tipoFiltro,qualidadeFiltro,j)
+               :linha?contarCom(tipoFiltro,j,extraFiltro)
+               :contarCom(j,qualidadeFiltro,extraFiltro);
+        float w=linha==2?140:linha?110:142;
+        int ativo=linha==2?extraFiltro==j:linha?qualidadeFiltro==j:tipoFiltro==j;
+        int sel=grupo==grupoLinha && filtroAux==j;
+        char rotChip[64];
         GfxRect chip={ax,yy,w,48};
         if(ptr) ponteiro_alvo(ax,yy,w,48,NULL,ponteiroFolhaAux,ix,0);
         if(sel) focoFonte(chip,.48f,anim);
         else gfx_cor(chip,.48f,ativo?.17f:.095f,ativo?.18f:.10f,
                      ativo?.20f:.115f,anim);
-        int c=sel?ajustes_tinta_foco():ativo?246:194;
-        TxtLinha label=txt_linha(TXT_COND_PG_FIM,aux[ix],c,c,c,255);
+        int c=sel?ajustes_tinta_foco():ativo?246:qtd?194:120;
+        snprintf(rotChip,sizeof rotChip,"%s %d",i18n(aux[ix]),qtd);
+        TxtLinha label=txt_linha_corta(TXT_COND_PG_FIM,rotChip,c,c,c,255,w-16);
         txt_desenhar_alpha(label,ax+(w-label.w)*.5f,yy+12,anim);
-        ax+=w+(linha?9:12);
+        ax+=w+(linha==1?9:12);
       }
     }
     if(video_pode_forcar_sdr()) {
-      GfxRect botao={ox+36,oy+334,210,54};
+      GfxRect botao={ox+36,oy+444,210,54};
       int sel=grupo==-1;
       if(ptr) ponteiro_alvo(botao.x,botao.y,botao.w,botao.h,
                             ponteiroFolhaSemHdr,NULL,0,0);
@@ -1352,7 +1494,7 @@ void stream_folha_desenhar(Uint32 agora) {
       txt_desenhar_alpha(label,botao.x+(botao.w-label.w)*.5f,botao.y+14,anim);
       txt_desenhar_alpha(txt_linha_corta(TXT_COND_PG_FIM,
         "Para imagem preta com áudio: reabre a fonte sem HDR nem Dolby Vision.",
-        175,181,189,255,ow-280),ox+260,oy+348,anim);
+        175,181,189,255,ow-280),ox+260,oy+458,anim);
     }
   }
 }
