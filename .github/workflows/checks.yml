@@ -1,0 +1,70 @@
+# Checks every push to main: no leftover merge-conflict markers, the whole app
+# still compiles (Linux build, same sources as the TV), and the test suite
+# passes. It never builds an .ipk and never releases: that is release-ipk.yml.
+#
+# Run the same thing locally (Linux or macOS):
+#   bash tools/testa-tudo.sh
+# Known failures are listed in tests/conhecidas.txt (they run but don't fail
+# the check). Logs of every test are attached to the run as an artifact.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - homebrew/**
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No merge-conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)' -- src tests tools deploy plugin-service; then
+            echo "::error::conflict markers left in the files above"; exit 1
+          fi
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            build-essential lld pkg-config ripgrep xvfb xauth ffmpeg \
+            libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libass-dev \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            libcurl4-openssl-dev zlib1g-dev libgl-dev libgles-dev libegl-dev \
+            libgl1-mesa-dri libegl-mesa0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/service-build/package-lock.json
+
+      - name: Install plugin-service build tools
+        run: npm ci --prefix tools/service-build
+
+      - name: Compile the whole app (Linux)
+        run: bash tools/compila-linux.sh
+
+      - name: Test suite
+        run: bash tools/testa-tudo.sh
+
+      - name: Keep test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: /tmp/nvtestes/
+          retention-days: 7
