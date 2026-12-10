@@ -1117,6 +1117,9 @@ void stream_folha_atualizar(float dt, Uint32 agora) {
   if(alvo<0) alvo=0;
   rolagem=anim_mola2(&velRol,rolagem,alvo,dt,NV_MOLA2_SCROLL);
 }
+// The player's error card asks for the next source as if it had been
+// picked in the sheet, so it goes down the very same path (1.6.22).
+void stream_folha_forcar(int i) { if (i >= 0 && i < n) escolha = i; }
 int stream_folha_escolheu(int *out) {
   if(escolha<0) return 0;
   if(out) *out=escolha;

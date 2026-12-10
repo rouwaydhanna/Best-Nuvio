@@ -385,7 +385,7 @@ void player_marcar_canal(const CatItem *it) {
   canalSessao = 1;
   itemCanal = *it;
 }
-static int epT, epE, pedFontes, erroFonte, pedProxT, pedProxE;
+static int epT, epE, pedFontes, erroFonte, pedProxT, pedProxE, pedProxFonte;
 // Dentro de player_abrir: o episodio ainda e o do progresso, nao o que vai
 // tocar. Ver a nota la — segura a invalidacao da lista de fontes (#101).
 static int abrindoSessao;
@@ -447,6 +447,7 @@ static int elencoCabecalho(void) {
   return nConvidados > 0 ? (ci ? ci->nElenco : 0) : -1;
 }
 int player_pediu_fontes(void) { int p = pedFontes; pedFontes = 0; return p; }
+int player_pediu_proxima_fonte(void) { int p = pedProxFonte; pedProxFonte = 0; return p; }
 int player_pediu_proximo(int *t,int *e) {
   if(!pedProxT||!pedProxE)return 0;
   if(t)*t=pedProxT;if(e)*e=pedProxE;pedProxT=pedProxE=0;return 1;
@@ -488,6 +489,30 @@ static void erroSemVideo(void) {
     player_erro_fonte_motivo(i18n("A TV não deixou o app usar o player de vídeo"),
         i18n("Reiniciar a TV ou reinstalar o app pode resolver."));
   else player_erro_fonte();
+}
+// PLAIN-LANGUAGE REASON for a source that failed with no reason from app.c
+// (1.6.22, Nuvio-KE 1.1 "plain-language playback errors"). Only what the app
+// actually knows: the addon's own "not cached" mark and the TV pipeline's
+// error code. Anything else keeps an honest generic sentence.
+static void explicarErro(const char **t, const char **d) {
+  const Stream *s = stream_item(stream_atual());
+  int cod = video_erro_codigo();
+  if (s && s->foraCache) {
+    *t = "O serviço de debrid ainda está baixando este arquivo";
+    *d = "Ele ainda não está pronto para tocar. Tente de novo em alguns minutos ou use outra fonte.";
+  } else if (cod == 202) {
+    *t = "O link desta fonte não leva mais ao arquivo";
+    *d = "Links de addons expiram depois de um tempo. Outra fonte, ou Recarregar nas Fontes, costuma resolver.";
+  } else if (cod == 203) {
+    *t = "O servidor desta fonte mandou uma página em vez do vídeo";
+    *d = "Ele recusou o pedido ou o link expirou. Outra fonte costuma funcionar.";
+  } else if (cod) {
+    *t = "O player da TV não conseguiu tocar este arquivo";
+    *d = "Pode ser um formato que a TV não toca. Uma fonte MP4 costuma ser a mais segura numa LG.";
+  } else {
+    *t = "Esta fonte não abriu";
+    *d = "O link pode ter expirado ou o servidor não respondeu a tempo. Outra fonte costuma funcionar.";
+  }
 }
 // Desfaz o de cima quando a fonte que parecia morta volta a entregar. Ver a
 // nota no watchdog de canal em app.c.
@@ -1191,7 +1216,7 @@ void player_abrir(int indiceCatalogo, const char *url) {
     // overlay do guia dependem dela. Idempotente.
     if (canalSessao) { epg_iniciar(); guia_carregar(); } }
   tocando = 1; visivel = 1; anim = 0.0f; entrada = 0.0f; soBarra = 0; cheio = 1.0f;
-  pedFontes = erroFonte = pedFaixas = pedProxT = pedProxE = 0; inicioImagem = 0;
+  pedFontes = erroFonte = pedFaixas = pedProxT = pedProxE = pedProxFonte = 0; inicioImagem = 0;
   erroTitulo[0] = erroDica[0] = 0;
   pedGuia = pedZap = 0;
   retomadaAplicada=0; semRetomada=0;
@@ -2116,6 +2141,15 @@ void player_evento(const SDL_Event *e) {
       k == SDLK_DELETE) {
     saindo = 1; pediuSair = 1;
     return;
+  }
+  // THE ERROR CARD'S ONE-PRESS FIX (1.6.22, Nuvio-KE 1.1): OK tries the next
+  // source, Up opens all of them. Channels keep their own watchdog.
+  if (erroFonte && !ehCanal()) {
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      if (stream_n() > 1) pedProxFonte = 1; else pedFontes = 1;
+      return;
+    }
+    if (k == SDLK_UP) { pedFontes = 1; return; }
   }
 
   // PAINEL DE PAUSA: com ele de pe, a tecla e DELE. Vem antes de tudo o que
@@ -3448,13 +3482,24 @@ void player_desenhar(Uint32 agora) {
     const char *tituloErro="Reprodução de vídeo disponível na TV";
     const char *dicaErro="Para testar a prévia no Mac, aponte para a barra de progresso.";
 #else
-    const char *tituloErro=erroTitulo[0]?erroTitulo:"Não foi possível abrir a fonte";
-    const char *dicaErro=erroDica[0]?erroDica:"Abra Fontes para escolher outra opção ou recarregar.";
+    const char *tituloErro=erroTitulo, *dicaErro=erroDica;
+    if(!erroTitulo[0]) explicarErro(&tituloErro,&dicaErro);
+    else if(!erroDica[0]) dicaErro="";
 #endif
     TxtLinha er=txt_linha_corta(TXT_CALLOUT,tituloErro,240,241,243,255,NV_TELA_W-240);
     txt_desenhar_alpha(er,(NV_TELA_W-er.w)*.5f,400,entrada);
     TxtLinha aj=txt_linha_corta(TXT_PG_FIM,dicaErro,192,194,200,255,NV_TELA_W-240);
     txt_desenhar_alpha(aj,(NV_TELA_W-aj.w)*.5f,448,entrada);
+    // The one-press fix, as a pill: what OK does here.
+    if(!ehCanal()) {
+      const char *acao = stream_n() > 1 ? "OK  Tentar a próxima fonte   ·   ↑  Todas as fontes"
+                                        : "OK  Abrir Fontes";
+      float ar,ag,ab; ajustes_acento(&ar,&ag,&ab);
+      TxtLinha la=txt_linha(TXT_PG_FIM,acao,ajustes_tinta_foco(),ajustes_tinta_foco(),ajustes_tinta_foco(),255);
+      GfxRect pil={(NV_TELA_W-la.w-56.0f)*.5f,512,(float)la.w+56.0f,(float)la.h+24.0f};
+      gfx_cor(pil,.5f,ar,ag,ab,entrada);
+      txt_desenhar_alpha(la,pil.x+28.0f,pil.y+12.0f,entrada);
+    }
   }
   // Enquanto a fonte abre, so a arte e o estado de carregamento ficam visiveis.
   // O OSD abaixo ainda pode estar aberto pela fonte anterior e mostraria uma

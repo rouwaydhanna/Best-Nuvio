@@ -2369,6 +2369,20 @@ void app_atualizar(float dt, Uint32 agora) {
   tentarProximaFonteVOD();
   processarTorrentJob();
 
+  // OK ON THE ERROR CARD (1.6.22): the source that failed leaves the
+  // automatic queue and the next best one plays through the sheet's path.
+  if (aguardandoFonte != 2 && player_pediu_proxima_fonte()) {
+    int atualF = stream_atual(), nx;
+    if (atualF >= 0) stream_automatico_excluir(atualF);
+    nx = stream_automatico();
+    if (nx >= 0 && nx != atualF) stream_folha_forcar(nx);
+    else {
+      char base[24];
+      idBaseDoTitulo(base, sizeof base);
+      stream_preferir(base[0] ? fontepref_escolher(base) : -1);
+      abrirFontesDoTitulo();
+    }
+  }
   int fonte;
   if (aguardandoFonte != 2 && stream_folha_escolheu(&fonte)) {
     const Stream *s = stream_item(fonte);

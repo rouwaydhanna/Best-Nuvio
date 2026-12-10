@@ -21,6 +21,8 @@ void player_episodio_atual(int *temporada, int *episodio);
 int player_indice(void);
 const char *player_linha_episodio(void);
 int player_pediu_fontes(void);
+// OK on the error card: try the next source (1.6.22). Consumed on read.
+int player_pediu_proxima_fonte(void);
 int player_pediu_proximo(int *temporada, int *episodio);
 const CatEp *player_proximo_episodio(void);
 // 1 in the last minutes of an episode that has a next one (source preload).

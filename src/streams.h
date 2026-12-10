@@ -86,6 +86,7 @@ int stream_extrair(const char *json, const char *provedor, Stream **saida);
 void stream_definir_atual(int indice);
 int stream_atual(void);
 void stream_folha_contexto(const char *texto);
+void stream_folha_forcar(int indice);
 // Identidade da rota de fontes: copia os campos necessários do título aberto.
 void stream_folha_identidade(const CatItem *item);
 int stream_folha_recarregar(void);

@@ -1,4 +1,8 @@
 #include "video.h"
+// The pipeline's last real errorCode for the current source (0 = none), for
+// the player's plain-language error card (1.6.22).
+static int erroCodigo;
+int video_erro_codigo(void) { return erroCodigo; }
 #include "media_clock.h"
 #include <time.h>
 #include "idioma.h"
@@ -1287,6 +1291,9 @@ static int aoEvento(LSHandle *h, LSMessage *m, void *u) {
     const char *q = strstr(p, "errorText");
     char m[96];
     snprintf(m, sizeof m, "pipeline erro: %.60s", q);
+    { const char *ec = strstr(p, "\"errorCode\":");
+      int cod = ec ? atoi(ec + 12) : 0;
+      if (cod) erroCodigo = cod; }
     { char *n2; for (n2 = m; *n2; n2++) if (*n2 == '\n' || *n2 == '\r') *n2 = ' '; }
     marco(m);
     // PIPELINE DESTRUIDO. Medido duas vezes na TV do dono: ~71 s depois de um
@@ -1837,7 +1844,7 @@ int video_tocar(const char *url) {
   velocidade = velEnviada = 1.0;
   media_clock_rate(mediaNow(), 1.0);
   dvRecuado = 0;
-  falhou = 0; terminou = 0; audioNaoSup = 0;
+  falhou = 0; terminou = 0; audioNaoSup = 0; erroCodigo = 0;
   // FONTE NOVA, decisao nova: o "sem HDR" era sobre o arquivo anterior.
   semDVForcado = 0;
   // Titulo novo: o marcador do anterior nao vale. Sem isto um filme sem
@@ -2143,7 +2150,7 @@ void video_parar(void) {
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\"}", midia);
     chamar("unload", b, soLog);
   }
-  midia[0] = 0; tocando = pronto = 0; falhou = 0; audioNaoSup = 0;
+  midia[0] = 0; tocando = pronto = 0; falhou = 0; audioNaoSup = 0; erroCodigo = 0;
   media_clock_sample(0,mediaNow(),0);
 }
 
