@@ -8,7 +8,6 @@
 // resolves "tt1234567" directly, and TMDB does not.
 #ifndef NV_EXTRAS_H
 #define NV_EXTRAS_H
-#include <stddef.h>
 
 #define EX_COMENT_MAX 8
 #define EX_REL_MAX   12
@@ -105,8 +104,6 @@ int  extras_comentario_ep_nota(int i);
 #define EX_EP_MAX   30
 int  extras_n_temporadas(void);
 int  extras_temporada_numero(int t);
-// TMDB poster URL (w185) of season `numero` (0 = Specials); 0 when unknown.
-int  extras_poster_temporada(int numero, char *url, size_t n);
 int  extras_n_eps(int t);
 int  extras_ep_numero(int t, int i);
 // Episode rating in TENTHS (72 = 7.2); 0 = no rating.
