@@ -290,7 +290,7 @@ int   fil_unir(const char *const *c, int n, int *s, int m) {
 const char *i18n(const char *s)            { return s; }
 void  marco(const char *n)                 { (void)n; }
 void  prog_chave(char *d, unsigned n, const char *c, int t, int e) { (void)c; (void)t; (void)e; if (n) d[0] = 0; }
-void  prog_content_id(char *d, unsigned n, const char *i, int *t, int *e) { (void)i; (void)t; (void)e; if (n) d[0] = 0; }
+// prog_content_id: the real one, from src/puros.c.
 int   prog_ler(ProgRegistro *s, int m)     { (void)s; (void)m; return 0; }
 int   prog_por_chave(const char *c, ProgRegistro *s) { (void)c; (void)s; return 0; }
 int   simkl_ativo(void)                    { return 0; }

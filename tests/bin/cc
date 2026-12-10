@@ -14,7 +14,7 @@ if [ -z "$real" ]; then
 fi
 if [ "$(uname -s)" = Darwin ]; then exec "$real" "$@"; fi
 
-args=() gl=0 link=1 skip=0 dead=0
+args=() late=() gl=0 link=1 skip=0 dead=0
 for a in "$@"; do
   if [ $skip = 1 ]; then skip=0; [ "$a" = OpenGL ] && gl=1; continue; fi
   case "$a" in
@@ -25,7 +25,10 @@ for a in "$@"; do
     -dead_strip|-Wl,-dead_strip) dead=1 ;;
     -Wno-macro-redefined) ;;
     -I/opt/homebrew*|-L/opt/homebrew*|-I/usr/local/opt/*|-L/usr/local/opt/*) ;;
-    -c|-E|-S|-M|-MM) link=0; args+=("$a") ;;
+    -c|-E|-S|-M|-MM|-fsyntax-only) link=0; args+=("$a") ;;
+    # GNU ld resolves left to right: a -lSDL2 written before the sources (fine
+    # with ld64) finds nothing to resolve yet. Move libraries to the end.
+    -l*) late+=("$a") ;;
     *) args+=("$a") ;;
   esac
 done
@@ -45,4 +48,4 @@ if [ $link = 1 ]; then
   [ $gl = 1 ] && libs+=(-lGL)
   libs+=(-lm -lpthread)
 fi
-exec "$real" "${extra[@]}" "${args[@]}" "${libs[@]}"
+exec "$real" "${extra[@]}" "${args[@]}" "${late[@]}" "${libs[@]}"

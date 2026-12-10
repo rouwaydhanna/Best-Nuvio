@@ -9,8 +9,8 @@
 // hid its deliberate failure (nFileiras == 17). "Nothing failed, width
 // unknown" is the state of a cache that has not yet seen the url.
 #include <string.h>
-int tex_falhou(const char *caminho) { (void)caminho; return 0; }
-int tex_largura_fonte(const char *caminho) { (void)caminho; return 0; }
+// tex_falhou / tex_largura_fonte: home_layout.c has its own (the poster
+// "poster-falhou" case), so only tex_aspecto lives here now.
 float tex_aspecto(const char *caminho) {
   if (caminho && strstr(caminho, "cover.webp")) return 16.0f / 9.0f;
   if (caminho && strstr(caminho, "theme.webp")) return 2.0f / 3.0f;

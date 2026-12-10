@@ -6,6 +6,9 @@
 // stay in the original headers.
 #include "progresso.h"
 #include "descoberta.h"
+#include "fonteselos.h"
+#include <ctype.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,4 +67,54 @@ void desc_desfazer_entidades(char *s) {
     if (!feito) *w++ = *r++;
   }
   *w = 0;
+}
+
+// Declared in fonteselos.h. Seeder count from an addon stream title.
+static int numeroDepois(const char *p) {
+  long v = 0;
+  int achou = 0;
+  for (;;) {
+    if (*p == ' ' || *p == ':' || *p == '\t') { p++; continue; }
+    // U+FE0F VARIATION SELECTOR-16 ("👤️") and U+200D, which formatters glue on.
+    if (!strncmp(p, "\xef\xb8\x8f", 3) || !strncmp(p, "\xe2\x80\x8d", 3)) { p += 3; continue; }
+    break;
+  }
+  while (isdigit((unsigned char)*p) || (*p == ',' && achou && isdigit((unsigned char)p[1]))) {
+    if (*p != ',') { v = v * 10 + (*p - '0'); achou = 1; if (v > 9999999) break; }
+    p++;
+  }
+  return achou ? (int)v : -1;
+}
+int fonte_seeders(const char *texto) {
+  static const char *emojis[] = {
+    "\xf0\x9f\x91\xa4",   // 👤
+    "\xf0\x9f\x91\xa5",   // 👥
+    "\xf0\x9f\x8c\xb1",   // 🌱
+  };
+  static const char *palavras[] = { "seeders", "seeder", "seeds" };
+  const char *p;
+  size_t i;
+  if (!texto || !*texto) return -1;
+  for (i = 0; i < sizeof emojis / sizeof emojis[0]; i++)
+    if ((p = strstr(texto, emojis[i]))) {
+      int v = numeroDepois(p + 4);
+      if (v >= 0) return v;
+    }
+  for (i = 0; i < sizeof palavras / sizeof palavras[0]; i++) {
+    size_t n = strlen(palavras[i]);
+    for (p = texto; *p; p++) {
+      if (strncasecmp(p, palavras[i], n) || (p > texto && isalpha((unsigned char)p[-1])) ||
+          isalpha((unsigned char)p[n])) continue;
+      // "Seeders: 12" ...
+      { int v = numeroDepois(p + n); if (v >= 0) return v; }
+      // ... or "12 seeds".
+      { const char *q = p;
+        while (q > texto && q[-1] == ' ') q--;
+        if (q > texto && isdigit((unsigned char)q[-1])) {
+          while (q > texto && isdigit((unsigned char)q[-1])) q--;
+          return numeroDepois(q);
+        } }
+    }
+  }
+  return -1;
 }

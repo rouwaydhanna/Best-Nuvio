@@ -7,7 +7,7 @@ flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
 # ${arr[@]+...}: macOS's bash 3.2 calls "${flags[@]}" unbound when the vector is
 # empty and set -u is on.
-cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
+cc tests/stubs_modulos.c tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
   tests/traktauth_renov.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -o /tmp/nuvio-traktauth-tests -O1 -g \
@@ -16,7 +16,7 @@ cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
 
 # Per-profile link: trakt-p<N>.txt, migration of the old trakt.txt only to
 # profile 1, profile switch with a thread in the air. Disk and network are in-memory doubles.
-cc ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
+cc tests/stubs_modulos.c tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} src/traktauth.c src/js.c src/jsw.c \
   tests/traktauth_perfil.c \
   -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -o /tmp/nuvio-traktauth-perfil-tests -O1 -g -lpthread \

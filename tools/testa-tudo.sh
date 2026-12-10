@@ -11,6 +11,7 @@
 # A test that needs something not every machine has says so in a header line,
 #   # precisa: emcc        (Emscripten SDK, the Tizen/wasm tests)
 #   # precisa: rede        (real network; run them with NV_TESTES_REDE=1)
+#   # precisa: macos       (builds with -D__APPLE__ / Mac-only APIs)
 #   # precisa: sips        (macOS image tool)
 #   # precisa: netflixsans (the proprietary font in deploy/app/fonts)
 #   # precisa: node10      (LEGACY_NODE pointing at a Node 10 binary)
@@ -41,6 +42,9 @@ fi
 if [ "$(uname -s)" = Linux ]; then
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$(mktemp -d)}"
   export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
+  # GL tests: the Linux build draws with GLES2 (like the TV); under Xvfb that
+  # means Mesa's EGL + GLES, same as the preview.
+  export SDL_VIDEO_X11_FORCE_EGL="${SDL_VIDEO_X11_FORCE_EGL:-1}" SDL_OPENGL_ES_DRIVER="${SDL_OPENGL_ES_DRIVER:-1}"
 fi
 export PATH="$PWD/tests/bin:$PATH"
 logs="${NV_TEST_LOGS:-/tmp/nvtestes}"
@@ -62,6 +66,7 @@ fi
 tem() {
   case "$1" in
     emcc) command -v emcc >/dev/null || [ -f "${EMSDK_DIR:-$HOME/emsdk}/emsdk_env.sh" ] ;;
+    macos) [ "$(uname -s)" = Darwin ] ;;
     rede) [ "${NV_TESTES_REDE:-0}" = 1 ] ;;
     sips) command -v sips >/dev/null ;;
     netflixsans) [ -s deploy/app/fonts/NetflixSans-Regular.otf ] ;;

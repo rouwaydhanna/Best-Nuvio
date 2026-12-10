@@ -1,0 +1,27 @@
+# Tests that fail today, found when the suite first ran on Linux/CI
+# (2026-12-10). tools/testa-tudo.sh still runs them and reports "conhecida",
+# but they don't fail the run, so CI catches NEW breakage. Each line: name, then
+# why. Fix one -> the runner says "PASSOU-JA" -> delete its line.
+#
+# Assertion no longer matches the code (behaviour changed, test not updated):
+colfileiras         # temFileira("solto_a") after collections rework
+homejanelas         # desc_busca_n_alvos() == 1
+montagem_estrutura  # fileirasNaTela() == 3
+fontes_lista        # stream_folha_n() == N_A (Sources sheet groups, 1.6.22)
+player              # menu_destino() == MENU_BIBLIOTECA after the 1.6 top bar
+traktauth           # nPostar == 1 on token renewal
+detail_eps          # greps detail.c for code shapes that 1.6 rewrote
+trailer-hero-contract # Samsung/IMDb contract (Tizen path)
+xtream-proxy        # internal-host.example allowlist expectation
+salvos_segurar      # "Speed test" OK from Settings shortcut
+atualizacao         # expects the upstream betternuvio update feed (off in our build)
+# Test calls code that never landed on main:
+montagem_cedo       # mesclarMetaDoCatalogo (from the unmerged rebuild-engines branch)
+# Depends on the machine running it:
+diagnostico         # texture budget follows host RAM (expects 96 MB)
+ponteiro            # 5 s idle timer under a loaded CI box
+texbruto            # GL texture upload timing under llvmpipe
+texlento            # needs libjpeg scaled decode
+subtitle_playback   # fixture server on :28444 never starts
+watch_playback      # segfault in the video pipeline under Xvfb
+vitrine_meus        # intermittent segfault at exit

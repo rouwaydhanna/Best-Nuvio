@@ -273,6 +273,10 @@ IGNORAR = {
     "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h",
     "perfil.txt",                   # #include e nome de arquivo
     "com.webos.media.client.nuvio", # id do cliente LS2
+    # LS2 service names (video.c): luna bus addresses, not UI copy.
+    "com.webos.applicationManager", "com.webos.audio", "com.webos.memorymanager",
+    # Accent-folding table for Settings search (ajustes.c dobrar), not drawn.
+    "àáâãäçèéêëìíîïñòóôõöùúûüýÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ",
     "abrir", "buscar", "erro",      # nomes de operacao do bridge JS (video_tizen.c)
     "fontes", "legenda", "mais", "nao", "poster",  # chaves internas, nao rotulo
     "fileiras", "ordem-da-conta",  # partes do contexto no log de homeestado.c

@@ -3,6 +3,7 @@
 #include <assert.h>
 #include "../src/badges.c"
 #include "../src/fonteselos.c"
+#include "../src/puros.c"
 // Drawing stubs: this test checks what the badges SAY, not how they look.
 TxtLinha txt_linha(TxtEstilo e, const char *s, int r, int g, int b, int a) {
   TxtLinha l; (void)e; (void)r; (void)g; (void)b; (void)a; memset(&l, 0, sizeof l);
