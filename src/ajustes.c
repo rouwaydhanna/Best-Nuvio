@@ -28,6 +28,7 @@
 #include "plugins.h"
 #include "seekr.h"
 #include "campo.h"
+#include <ctype.h>
 #include "gfx.h"
 #include "text.h"
 #include "tex_cache.h"
@@ -1253,6 +1254,14 @@ static int filPegouDe;           // where it came from, so Back can cancel
 static int emEdicao;
 static int escolhaAberta, escolhaOp, escolhaFoco, escolhaTopo;
 static int favoritosAberto, favoritosFoco, favoritosTopo, favoritosTemp;
+// SETTINGS SEARCH (1.6.22, Nuvio Legacy 2.0's "Settings search", Roro 10/12).
+// A magnifier at the top of the categories column; OK opens the TV's own
+// keyboard (campo.c, so LG voice typing works too) and the results sheet
+// lists every option whose name, help sentence or category has all the typed
+// words, in Portuguese or English. OK on a result jumps to that row.
+static int focoBusca, campoBusca, buscaAberta, buscaFoco, buscaTopo, buscaN;
+static int buscaOps[512];
+static char buscaTxt[CAMPO_MAX + 1];
 static int filTopo;              // primeira linha desenhada (rolagem)
 // A ONE-column list does not need focus.h: the column memory it exists to
 // solve has nothing to remember here, and the raw index makes
@@ -2232,6 +2241,7 @@ int ajustes_iniciar(void) {
   // Reopens on the category it was on, with focus on the index (see focoIndice).
   if (secAtual < 0 || secAtual >= nSecoes) secAtual = 0;
   focoIndice = 1;
+  focoBusca = 0; buscaAberta = 0; campoBusca = 0;
   focarSecao(secAtual);
   // "Experimentar a cor viva" (news card): opens on Aparencia with
   // focus ALREADY on the colour row, and not on the index — whoever pressed the button wants to
@@ -3291,6 +3301,173 @@ static void eventoFavoritos(SDL_Keycode k) {
     favoritosTopo = favoritosFoco - AJ_ESCOLHA_VISIVEIS + 1;
 }
 
+static const char *textoValor(int op);
+// --- SETTINGS SEARCH ---------------------------------------------------------
+// Lowercase and accent-free copy, so "legenda" finds "Legendas" and "audio"
+// finds "Áudio". Only the Latin-1 letters Portuguese uses are folded; any
+// other byte is kept, which still matches itself.
+static void dobrar(const char *src, char *dst, size_t cap) {
+  static const char *de = "àáâãäçèéêëìíîïñòóôõöùúûüýÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ";
+  static const char *para = "aaaaaceeeeiiiinooooouuuuyaaaaaceeeeiiiinooooouuuuy";
+  size_t w = 0;
+  while (src && *src && w + 1 < cap) {
+    unsigned char c = (unsigned char)*src;
+    if (c == 0xC3 && src[1]) {
+      const char *p; int k = 0;
+      for (p = de; *p; p += 2, k++)
+        if (p[0] == src[0] && p[1] == src[1]) break;
+      dst[w++] = *p ? para[k] : '?';
+      src += 2;
+      continue;
+    }
+    dst[w++] = (char)tolower(c);
+    src++;
+  }
+  dst[w] = 0;
+}
+// Every word of the query (split on spaces) must be in `alvo`.
+static int casaPalavras(const char *alvo, const char *consulta) {
+  char palavra[64];
+  const char *p = consulta;
+  while (*p) {
+    size_t n = 0;
+    while (*p == ' ') p++;
+    while (*p && *p != ' ' && n + 1 < sizeof palavra) palavra[n++] = *p++;
+    palavra[n] = 0;
+    if (n && !strstr(alvo, palavra)) return 0;
+    while (*p && *p != ' ') p++;
+  }
+  return 1;
+}
+static int itemDaOpcao(int op) {
+  int i;
+  for (i = 0; i < AJ_N_TELA; i++) if (TELA[i].tipo == IT_OPC && TELA[i].op == op) return i;
+  return -1;
+}
+static void buscar(void) {
+  char q[CAMPO_MAX + 1], alvo[2048];
+  int i;
+  dobrar(buscaTxt, q, sizeof q);
+  buscaN = 0;
+  { const char *p = q; while (*p == ' ') p++; if (!*p) return; }
+  for (i = 0; i < AJ_N_TELA && buscaN < (int)(sizeof buscaOps / sizeof *buscaOps); i++) {
+    char junto[2048];
+    int op, s, g;
+    if (TELA[i].tipo != IT_OPC) continue;
+    op = TELA[i].op;
+    s = secDoItem[i]; g = grupoDoItem[i];
+    // Both languages: the person may think of the Portuguese name the app
+    // shipped with or the English one on screen.
+    snprintf(junto, sizeof junto, "%s %s %s %s %s %s %s",
+             OPCOES[op].rotulo, i18n(OPCOES[op].rotulo),
+             ajudaOpcao(op), i18n(ajudaOpcao(op)),
+             TELA[secIni[s]].titulo ? i18n(TELA[secIni[s]].titulo) : "",
+             g >= 0 && TELA[g].titulo ? TELA[g].titulo : "",
+             g >= 0 && TELA[g].titulo ? i18n(TELA[g].titulo) : "");
+    dobrar(junto, alvo, sizeof alvo);
+    if (casaPalavras(alvo, q)) buscaOps[buscaN++] = op;
+  }
+  // Names that match go before rows that only match in their help sentence.
+  { int a, b, nomeA, nomeB, t;
+    char n1[256];
+    for (a = 1; a < buscaN; a++)
+      for (b = a; b > 0; b--) {
+        char j2[512];
+        snprintf(j2, sizeof j2, "%s %s", OPCOES[buscaOps[b]].rotulo, i18n(OPCOES[buscaOps[b]].rotulo));
+        dobrar(j2, n1, sizeof n1); nomeB = casaPalavras(n1, q);
+        snprintf(j2, sizeof j2, "%s %s", OPCOES[buscaOps[b - 1]].rotulo, i18n(OPCOES[buscaOps[b - 1]].rotulo));
+        dobrar(j2, n1, sizeof n1); nomeA = casaPalavras(n1, q);
+        if (!(nomeB && !nomeA)) break;
+        t = buscaOps[b]; buscaOps[b] = buscaOps[b - 1]; buscaOps[b - 1] = t;
+      }
+  }
+}
+static void abrirCampoBusca(void) {
+  campoBusca = 1;
+  campo_abrir("Buscar nos ajustes",
+              "Digite ou fale uma palavra, como legendas, trailer ou cor.",
+              60, 0);
+}
+#define AJ_BUSCA_VIS 7
+static void eventoBusca(SDL_Keycode k) {
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) { buscaAberta = 0; return; }
+  if (k == SDLK_UP && buscaFoco > 0) buscaFoco--;
+  else if (k == SDLK_DOWN && buscaFoco < buscaN) buscaFoco++;
+  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    // Row 0 is "Search again"; the results follow it.
+    if (buscaFoco == 0) { buscaAberta = 0; abrirCampoBusca(); return; }
+    buscaAberta = 0;
+    focoBusca = 0;
+    focarOpcao(buscaOps[buscaFoco - 1]);
+    return;
+  }
+  if (buscaFoco < buscaTopo) buscaTopo = buscaFoco;
+  if (buscaFoco >= buscaTopo + AJ_BUSCA_VIS) buscaTopo = buscaFoco - AJ_BUSCA_VIS + 1;
+}
+static void desenhaBusca(void) {
+  int n = buscaN + 1, vis = n < AJ_BUSCA_VIS ? n : AJ_BUSCA_VIS, i;
+  float linhaH = 96.0f, w = 1180.0f;
+  float altura = 150.0f + vis * (linhaH + 10.0f) + (buscaN ? 150.0f : 70.0f);
+  GfxRect tela = {0, 0, NV_TELA_W, NV_TELA_H};
+  GfxRect cartao = {(NV_TELA_W - w) * 0.5f, (NV_TELA_H - altura) * 0.5f, w, altura};
+  float ar, ag, ab;
+  char t[CAMPO_MAX + 64];
+  ajustes_acento(&ar, &ag, &ab);
+  gfx_cor(tela, 0, 0, 0, 0, 0.72f);
+  gfx_cor(cartao, 28.0f / altura, 0.075f, 0.078f, 0.088f, 1.0f);
+  gfx_rect(cartao, 0, GFX_ANEL, 0, 0.002f, 0, 28.0f / altura, 1.0f, 1.0f, 1.0f, 0.10f);
+  gfx_icone((GfxRect){cartao.x + 46.0f, cartao.y + 44.0f, 40.0f, 40.0f}, "menu_search", 1, 1, 1, 1);
+  snprintf(t, sizeof t, "“%s”", buscaTxt);
+  { TxtLinha l = txt_linha_corta(TXT_TITULO2, t, 250, 250, 252, 255, w - 360.0f);
+    txt_desenhar(l, cartao.x + 104.0f, cartao.y + 42.0f); }
+  snprintf(t, sizeof t, buscaN == 1 ? i18n("%d resultado") : i18n("%d resultados"), buscaN);
+  { TxtLinha l = txt_linha(TXT_CAPTION, t, 160, 164, 172, 255);
+    txt_desenhar(l, cartao.x + w - 48.0f - l.w, cartao.y + 56.0f); }
+  for (i = 0; i < vis; i++) {
+    int pos = buscaTopo + i, foco = pos == buscaFoco;
+    GfxRect r = {cartao.x + 34.0f, cartao.y + 130.0f + i * (linhaH + 10.0f), w - 68.0f, linhaH};
+    int c = foco ? AJ_TEXTO_ESCURO : 240, c2 = foco ? AJ_TEXTO_ESCURO2 : 160;
+    if (foco) gfx_cor(r, 22.0f / linhaH, ar, ag, ab, 1.0f);
+    else gfx_cor(r, 22.0f / linhaH, 0.115f, 0.12f, 0.135f, 1.0f);
+    if (pos == 0) {
+      TxtLinha l = txt_linha(TXT_CALLOUT, i18n("Buscar de novo"), c, c, c, 255);
+      txt_desenhar(l, r.x + 34.0f, r.y + (r.h - l.h) * 0.5f);
+      continue;
+    }
+    { int op = buscaOps[pos - 1], it = itemDaOpcao(op);
+      int s = it >= 0 ? secDoItem[it] : 0, g = it >= 0 ? grupoDoItem[it] : -1;
+      const char *val = OPCOES[op].tipo == OP_ACAO ? "" : textoValor(op);
+      char onde[256];
+      TxtLinha v = txt_linha_corta(TXT_CALLOUT, val ? val : "", c2, c2, c2, 255, 300.0f);
+      TxtLinha nome = txt_linha_corta(TXT_CALLOUT, OPCOES[op].rotulo, c, c, c, 255, r.w - 110.0f - v.w);
+      if (g >= 0 && TELA[g].titulo)
+        snprintf(onde, sizeof onde, "%s  ›  %s", i18n(TELA[secIni[s]].titulo), i18n(TELA[g].titulo));
+      else snprintf(onde, sizeof onde, "%s", i18n(TELA[secIni[s]].titulo));
+      txt_desenhar(nome, r.x + 34.0f, r.y + 14.0f);
+      { TxtLinha l = txt_linha_corta(TXT_CAPTION, onde, c2, c2, c2, 255, r.w - 110.0f - v.w);
+        txt_desenhar(l, r.x + 34.0f, r.y + 54.0f); }
+      if (v.w) txt_desenhar(v, r.x + r.w - 34.0f - v.w, r.y + (r.h - v.h) * 0.5f);
+      if (inativa(op)) {
+        TxtLinha l = txt_linha(TXT_CAPTION, i18n("Indisponível agora"), c2, c2, c2, 255);
+        txt_desenhar(l, r.x + r.w - 34.0f - (v.w ? v.w + 24.0f : 0.0f) - l.w, r.y + 58.0f);
+      }
+    }
+  }
+  { float y = cartao.y + 130.0f + vis * (linhaH + 10.0f) + 14.0f;
+    if (!buscaN) {
+      TxtLinha l = txt_linha(TXT_CALLOUT, i18n("Nada encontrado. Tente outra palavra."), 200, 203, 210, 255);
+      txt_desenhar(l, cartao.x + 48.0f, y);
+    } else if (buscaFoco > 0) {
+      // What the focused option does: the same sentence the list shows.
+      txt_bloco(TXT_CAPTION, ajudaOpcao(buscaOps[buscaFoco - 1]), 200, 203, 210,
+                cartao.x + 48.0f, y, w - 96.0f, 30, 1.0f, 3);
+    } else {
+      TxtLinha l = txt_linha(TXT_CAPTION, i18n("↑ ↓ escolher · OK ir até o ajuste · Voltar fechar"), 160, 164, 172, 255);
+      txt_desenhar(l, cartao.x + 48.0f, y);
+    }
+  }
+}
+
 void ajustes_evento(const SDL_Event *e) {
   // THE TYPING MODAL COMES BEFORE EVERYTHING, as in biblioteca.c and recenviar.c:
   // while it is up, no key belongs to the options list behind it.
@@ -3323,6 +3500,7 @@ void ajustes_evento(const SDL_Event *e) {
   if (filAberta) { eventoFileiras(k); return; }
   if (favoritosAberto) { eventoFavoritos(k); return; }
   if (escolhaAberta) { eventoEscolha(k); return; }
+  if (buscaAberta) { eventoBusca(k); return; }
 
   { int voltar = (k == SDLK_ESCAPE || k == SDLK_AC_BACK ||
                   k == SDLK_BACKSPACE || k == SDLK_DELETE);
@@ -3337,7 +3515,15 @@ void ajustes_evento(const SDL_Event *e) {
       if (voltar) { sair = 1; return; }
       // The categories are a COLUMN now (1.6 layout): up/down walk it, up
       // from the first one reaches the global navigation, right/OK enter.
-      if (k == SDLK_UP) { if (secAtual > 0) focarSecao(secAtual - 1); else sair = 1; return; }
+      // The search magnifier sits above the first category: up from the
+      // first one reaches it, up again reaches the global navigation.
+      if (focoBusca) {
+        if (k == SDLK_UP) { focoBusca = 0; sair = 1; return; }
+        if (k == SDLK_DOWN || k == SDLK_RIGHT) { focoBusca = 0; return; }
+        if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { abrirCampoBusca(); return; }
+        return;
+      }
+      if (k == SDLK_UP) { if (secAtual > 0) focarSecao(secAtual - 1); else focoBusca = 1; return; }
       if (k == SDLK_DOWN) { if (secAtual < nSecoes - 1) focarSecao(secAtual + 1); return; }
       if (k == SDLK_LEFT) return;
       if (k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
@@ -3502,7 +3688,14 @@ void ajustes_atualizar(float dt, Uint32 agora) {
   if (teclado_aberto()) teclado_atualizar(dt, agora);
   campo_atualizar(dt);
   { int r = campo_resultado();
-    if (r == CAMPO_PRONTO) {
+    if (r != CAMPO_NADA && campoBusca) {
+      campoBusca = 0;
+      if (r == CAMPO_PRONTO) {
+        snprintf(buscaTxt, sizeof buscaTxt, "%s", campo_texto());
+        buscar();
+        buscaAberta = 1; buscaFoco = buscaTopo = 0;
+      }
+    } else if (r == CAMPO_PRONTO) {
       if (!seekr_definir_chave(campo_texto())) seekrChaveInvalidaAte = SDL_GetTicks() + 5000;
       else seekrChaveInvalidaAte = 0;
     } }
@@ -4166,7 +4359,7 @@ static void desenhaIndice(void) {
     GfxRect r = { AJ_SIDE_X + 14.0f, topo + s * linhaIdx - deslocamento,
                   AJ_SIDE_W - 28.0f, linhaIdx - 8.0f };
     int atual = (s == secAtual);
-    int emFoco = (atual && focoIndice);
+    int emFoco = (atual && focoIndice && !focoBusca);
     int c = emFoco ? AJ_TEXTO_ESCURO : 244;
     float ci = emFoco ? (focoEscuro() ? 0.08f : 1.0f) : 0.96f;
     GfxRect ic = { r.x + 22.0f, r.y + (r.h - AJ_IDX_ICONE) * 0.5f,
@@ -4181,7 +4374,16 @@ static void desenhaIndice(void) {
     txt_desenhar(t, tx, r.y + (r.h - t.h) * 0.5f);
   }
   gfx_sem_recorte();
-  { const char *controle = focoIndice ? i18n("↑ ↓   Escolher categoria · →   Entrar")
+  // SEARCH: a round magnifier at the top right of the column, focused from
+  // the first category with up.
+  { GfxRect b = { AJ_SIDE_X + AJ_SIDE_W - 92.0f, AJ_SIDE_Y + 26.0f, 64.0f, 64.0f };
+    int f = focoIndice && focoBusca;
+    float ci = f ? (focoEscuro() ? 0.08f : 1.0f) : 0.96f;
+    if (f) gfx_cor(b, 0.5f, ar, ag, ab, 1.0f);
+    else gfx_cor(b, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
+    gfx_icone((GfxRect){ b.x + 16.0f, b.y + 16.0f, 32.0f, 32.0f }, "menu_search", ci, ci, ci, 1.0f); }
+  { const char *controle = focoIndice && focoBusca ? i18n("OK   Buscar nos ajustes · ↓   Categorias")
+                        : focoIndice ? i18n("↑ ↓   Escolher categoria · →   Entrar")
                         : emEdicao ? i18n("← →   Alterar o valor · OK   Confirmar")
                         : i18n("↑ ↓   Navegar · ←   Categorias");
     TxtLinha dica = txt_linha_corta(TXT_CAPTION, controle, 226, 228, 234, 255,
@@ -5116,7 +5318,7 @@ void ajustes_desenhar(Uint32 agora) {
 int ajustes_modal_aberta(void) {
   TraEstado ta = traktauth_estado();
   SmkEstado sa = simklauth_estado();
-  return filAberta || escolhaAberta || favoritosAberto || teclado_aberto() || campo_aberto() ||
+  return filAberta || escolhaAberta || favoritosAberto || buscaAberta || teclado_aberto() || campo_aberto() ||
          ta == TRA_PEDINDO || ta == TRA_AGUARDANDO || ta == TRA_ERRO ||
          sa == SMK_PEDINDO || sa == SMK_AGUARDANDO || sa == SMK_ERRO;
 }
@@ -5127,6 +5329,7 @@ void ajustes_modal_desenhar(Uint32 agora) {
   if (filAberta) desenhaFileiras();
   if (escolhaAberta) desenhaEscolha();
   if (favoritosAberto) desenhaFavoritos();
+  if (buscaAberta) desenhaBusca();
 
   // On top of everything: while a link is in progress, it is the screen's
   // question.
