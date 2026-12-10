@@ -106,6 +106,7 @@ int ajustes_fundo_oled(void);
 int ajustes_barra_direita(void);
 int ajustes_ep_finos(void);
 int ajustes_pagina_abas(void);
+int ajustes_legenda_hdr_suave(void);   // 1 = dim text subtitles on HDR/DV video
 
 // FOCUS RING COLOUR, chosen in "Cor de destaque" or inherited from the account
 // (selected_theme). A "theme" in this app is only this: see TEMA_ACENTO in

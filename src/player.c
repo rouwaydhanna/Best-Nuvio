@@ -2874,6 +2874,21 @@ static void corLegenda(int i,int *r,int *g,int *b){
     {255,255,255},{255,222,48},{64,224,112},{78,156,255},{255,80,80},{18,18,18}};
   if(i<0||i>=VIDEO_LEG_NCORES)i=0;*r=c[i][0];*g=c[i][1];*b=c[i][2];
 }
+// DIMMER SUBTITLES ON HDR (1.6.22, setting off by default). On an OLED in HDR
+// the graphics plane's full white sits far above the picture's own white and
+// glares; 72 % brings it close to the picture. Text subtitles only: picture
+// (PGS) subtitles keep the disc's own levels.
+static int legendaHdrSuave(void){
+  const char *h;
+  if(!ajustes_legenda_hdr_suave()) return 0;
+  if(video_tem_dolby_vision()) return 1;
+  h=video_hdr();
+  return h && h[0] && strcasecmp(h,"none") && strcasecmp(h,"SDR");
+}
+static void suavizarHdr(int *r,int *g,int *b){
+  if(!legendaHdrSuave()) return;
+  *r=*r*72/100; *g=*g*72/100; *b=*b*72/100;
+}
 
 // Um bloco ASS na tela: quem manda em cada coisa.
 //   tamanho, peso, sombra, opacidade, fundo -> SEMPRE a pessoa (acessibilidade)
@@ -3089,6 +3104,7 @@ static void desenharLegendaExterna(void){
   int r, g, b;
   assrender_aplicar_invalidacao();
   corLegenda(legEstilo.cor, &r, &g, &b);
+  suavizarHdr(&r, &g, &b);
   assrender_definir_estilo(legEstilo.negrito, legEstilo.borda != 0,
                            (r << 16) | (g << 8) | b,
                            legEstilo.fundo, legEstilo.posicao);
@@ -3132,6 +3148,7 @@ static void desenharLegendaExterna(void){
     int alinha = (an - 1) % 3;        // 0 esq, 1 centro, 2 dir
     int fila   = (an - 1) / 3;        // 0 base, 1 meio, 2 topo
     if (c->cor >= 0 && !player_leg_estilo_tocado(PLR_LEG_COR)) { cr = (c->cor >> 16) & 255; cg = (c->cor >> 8) & 255; cb = c->cor & 255; }
+    suavizarHdr(&cr, &cg, &cb);
     montarBloco(c, est, cr, cg, cb, &bl);
     if (!bl.n) continue;
     if (c->posX >= 0.f && c->posY >= 0.f && c->resX > 0.f && c->resY > 0.f) {

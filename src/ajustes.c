@@ -215,6 +215,9 @@ typedef enum {
   AJ_TK_ULTIMA, AJ_TK_FILMES, AJ_TK_SERIES, AJ_TK_EPS, AJ_TK_LISTA, AJ_TK_SINC,
   // 1.6.14: title page below the episodes as tabs (Details gathers the rest).
   AJ_PAGINA_ABAS,
+  // 1.6.22: subtitles a step dimmer on HDR / Dolby Vision video (Nuvio-KE 1.1),
+  // off by default (Roro, 2026-12-10: "maybe if it's a setting").
+  AJ_LEG_HDR,
   AJ_N
 } OpcaoId;
 
@@ -685,6 +688,7 @@ static const Opcao OPCOES[AJ_N] = {
   LER("Watchlist do Trakt"),
   ACAO("Sincronizar o Trakt agora"),
   ESC("Página do título em abas", V_LIGA, 2),
+  ESC("Legendas mais suaves em HDR", V_LIGA, 2),
 };
 
 // Name of each option in the file. The format used to be POSITIONAL — one line per
@@ -808,6 +812,7 @@ static const char *CHAVE[] = {
   "barraDireitaLocal", "epFinosLocal",
   "-traktUltima", "-traktFilmes", "-traktSeries", "-traktEpisodios", "-traktLista", "-traktSincronizar",
   "paginaAbasLocal",
+  "legendaHdrLocal",
 };
 // FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
 // valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
@@ -938,7 +943,7 @@ static const Item TELA[] = {
     ROT("Áudio e vídeo"),
       OPC(AJ_QUALIDADE), OPC(AJ_DV), OPC(AJ_ATMOS),
     ROT("Idiomas"),
-      OPC(AJ_AUD_LINGUA), OPC(AJ_LEG_LINGUA), OPC(AJ_LEG_FAVORITOS),
+      OPC(AJ_AUD_LINGUA), OPC(AJ_LEG_LINGUA), OPC(AJ_LEG_FAVORITOS), OPC(AJ_LEG_HDR),
 
   // Its own category since 1.5.51: the mdblist_show_* toggles rule every
   // rating badge in the app (badges.c, detail.c, home.c, pausao.c).
@@ -1189,6 +1194,7 @@ static int valor[AJ_N] = {
   [AJ_PROT_ATRASO] = 3,   /* screensaver: after 5 min */
   [AJ_PROT_TROCA]  = 1,   /* change picture every 20 s */
   [AJ_TENDENCIA]   = 1,   /* row-movement chip: off */
+  [AJ_LEG_HDR]     = 1,   /* dimmer subtitles on HDR: off */
 };
 
 // Request to open the addon list, read and zeroed by app.c. The screen is not
@@ -1317,6 +1323,7 @@ int ajustes_fundo_oled(void)        { return valor[AJ_FUNDO_OLED] == 0; }
 int ajustes_barra_direita(void)     { return valor[AJ_BARRA_DIREITA] == 0; }
 int ajustes_ep_finos(void)          { return valor[AJ_EP_FINOS] == 0; }
 int ajustes_pagina_abas(void)       { return valor[AJ_PAGINA_ABAS] == 0; }
+int ajustes_legenda_hdr_suave(void) { return valor[AJ_LEG_HDR] == 0; }
 
 // THE PRESET behind "Estilo da interface". It writes the rows that make the
 // 1.6 look (or bring back the old one) in one go; every row stays editable
@@ -1954,6 +1961,7 @@ static int somenteDesteAparelho(int op) {
     case AJ_ESTILO16: case AJ_FONTE_TITULOS: case AJ_FOCO_BRILHO:
     case AJ_FOCO_ESCURECE: case AJ_FUNDO_OLED:
     case AJ_BARRA_DIREITA: case AJ_EP_FINOS: case AJ_PAGINA_ABAS:
+    case AJ_LEG_HDR:
     case AJ_FONTE_MANUAL:
     case AJ_FONTE_AUTO:
     case AJ_FONTE_REPOR:
@@ -2717,6 +2725,7 @@ static const char *ajudaOpcao(int op) {
     case AJ_FOCO_BRILHO: return "Um brilho suave na cor de destaque em volta do cartão em foco.";
     case AJ_FOCO_ESCURECE: return "Os cartões fora do foco ficam um pouco mais escuros, para o foco se destacar de longe.";
     case AJ_BARRA_DIREITA: return "Tira o avatar do perfil da barra superior. Para trocar de perfil, use Conta > Gerenciar perfis. Desligado, o avatar volta ao canto esquerdo.";
+    case AJ_LEG_HDR: return "Em vídeo HDR ou Dolby Vision o branco da legenda brilha muito numa TV OLED. Ligado, as legendas de texto ficam um pouco mais escuras só nesses vídeos.";
     case AJ_PAGINA_ABAS: return "Abaixo dos episódios, uma barra de abas: Elenco, Avaliações, Recomendações e Detalhes (trailers, comentários, estúdios e frases). Em vez de uma página longa, só aparece a aba escolhida.";
     case AJ_EP_FINOS: return "Episódios com a imagem limpa e o nome, a duração e a nota embaixo. A sinopse aparece no cartão em foco. Desligado, volta o cartão com o texto sobre a imagem.";
     case AJ_FUNDO_OLED: return "Preto de verdade atrás do conteúdo e nos Ajustes. Fica melhor em TVs OLED.";
