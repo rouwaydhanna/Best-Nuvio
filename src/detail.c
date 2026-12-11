@@ -467,6 +467,8 @@ typedef enum { SEC_TEMPORADAS, SEC_EPISODIOS, SEC_ABAS_INFO, SEC_ELENCO,
 // here because recalcularLayout, cabecalhoDe and nAvaliaveis, all above it,
 // need to tell series from movie.
 static int ehSerie(void);
+static int foraDaAbaFilme(int r);   // 1.6.24 movie tabs, see pgAbasFilme
+static int pgAbasFilme(void);
 // 1.6.1 CLEAN EPISODE CARDS (Settings > Title page): a 16:9 picture with
 // nothing on it, number + name and runtime + ratings BELOW it, four to a row
 // instead of three. The synopsis comes up over the picture of the focused
@@ -583,6 +585,10 @@ static const char *cabecalhoDe(int r) {
   // TRAILERS IS THE EXCEPTION on the series (#123): the row came in stacked
   // below the audience bands and there is no tab above it saying what it is.
   if (ehSerie()) return r == SEC_TRAILERS ? "Trailers" : NULL;
+  // Movie tabs: a one-section tab is already named by its tab ("Cast" under
+  // "Cast & Crew" said it twice). Details keeps its headers: it gathers several.
+  if (pgAbasFilme() && (r == SEC_ELENCO || r == SEC_TRAILERS || r == SEC_RELACIONADOS))
+    return NULL;
   switch (r) {
     case SEC_ELENCO:   return "Elenco";
     case SEC_TRAILERS:     return "Trailers";
@@ -666,7 +672,8 @@ static void irParaTemporada(int c, int moverFoco) {
 // skeleton.
 static int elencoCarregando(void) {
   const CatItem *ci = cat_item(idx);
-  return !ehSerie() && ci && ci->nElenco == 0 && desc_episodios_carregando(idx);
+  return !ehSerie() && !foraDaAbaFilme(SEC_ELENCO) &&
+         ci && ci->nElenco == 0 && desc_episodios_carregando(idx);
 }
 
 // Same idea for the movie's RECOMMENDATIONS: the section exists and is empty
@@ -677,7 +684,8 @@ static int elencoCarregando(void) {
 static void desenhaEsqueletoRelacionados(float y, float a);
 
 static int relacionadosCarregando(void) {
-  return !ehSerie() && extras_n_relacionados() == 0 && extras_carregando();
+  return !ehSerie() && !foraDaAbaFilme(SEC_RELACIONADOS) &&
+         extras_n_relacionados() == 0 && extras_carregando();
 }
 
 static void recalcularLayout(void) {
@@ -790,8 +798,8 @@ static void recalcularLayout(void) {
 // Here there are two: cast (always) and ratings (when there is a rating).
 // Similar and trailer have no source in this port; when they do, they enter
 // this table.
-typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_RELACIONADOS, ABA_COLECAO,
-               ABA_COMENTARIOS, ABA_DETALHES, ABA_NFIXAS } AbaInfoId;
+typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_TRAILERS, ABA_RELACIONADOS,
+               ABA_COLECAO, ABA_COMENTARIOS, ABA_DETALHES, ABA_NFIXAS } AbaInfoId;
 // THE LABELS ARE THE DEVICE'S, and not the web's. Read from the bar of the
 // series "Furious" on the TCL: "Direção e Elenco | Avaliações | Recomendações
 // | Trailer". "Criador e elenco" and "Mais como este" came from NuvioWeb and
@@ -802,8 +810,8 @@ typedef enum { ABA_ELENCO, ABA_AVALIACOES, ABA_RELACIONADOS, ABA_COLECAO,
 // the measured series had neither a collection nor comments). Removing both
 // would hide what the app already knows how to show.
 static const char *ABA_ROTULO[ABA_NFIXAS] = {
-  "Direção e Elenco", "Avaliações", "Recomendações", "Coleção", "Comentários",
-  "Detalhes"
+  "Direção e Elenco", "Avaliações", "Trailers", "Recomendações", "Coleção",
+  "Comentários", "Detalhes"
 };
 
 // 1.6 TITLE PAGE AS TABS (Settings > Title page, "Página do título em abas").
@@ -815,6 +823,31 @@ static const char *ABA_ROTULO[ABA_NFIXAS] = {
 // drawing, focus and requests; they just exist (secaoN > 0) only while Details
 // is the chosen tab, and they stack from right under the tab bar.
 static int pgAbas(void) { return ajustes_pagina_abas() && ehSerie(); }
+// 1.6.24 MOVIE PAGE AS TABS (same setting; Roro's pick 2026-12-11). The movie
+// page stacked Cast, Trailers, Recommendations, Comments, Studios, Quotes and
+// the technical sheet one under another. With the setting on, a tab bar comes
+// right under the hero (Cast | Trailers | Recommendations | Comments |
+// Details) and only the chosen tab's sections exist (secaoN > 0); the movie's
+// own stacking in recalcularLayout then places them right under the bar, with
+// their usual headers and drawing. The SEC_ELENCO slot never swaps content on
+// a movie: each tab owns real sections.
+static int pgAbasFilme(void) { return ajustes_pagina_abas() && !ehSerie(); }
+static int abaIdDe(int c);
+static int nLinhasDetalhe(void);
+static int abaFilme(int r) {   // the movie tab a section belongs to, -1 none
+  switch (r) {
+    case SEC_ELENCO:       return ABA_ELENCO;
+    case SEC_TRAILERS:     return ABA_TRAILERS;
+    case SEC_RELACIONADOS: return ABA_RELACIONADOS;
+    case SEC_COMENTARIOS:  return ABA_COMENTARIOS;
+    case SEC_ESTUDIOS: case SEC_FRASES: case SEC_DETALHES: return ABA_DETALHES;
+    default:               return -1;
+  }
+}
+static int foraDaAbaFilme(int r) {
+  int a = abaFilme(r);
+  return pgAbasFilme() && a >= 0 && abaIdDe(abaInfo) != a;
+}
 static int ehSecaoDetalhes(int r) {
   return r == SEC_AUD_ARCO || r == SEC_AUD_RADAR || r == SEC_AUD_DIGITAL ||
          r == SEC_TRAILERS || r == SEC_COMENTARIOS || r == SEC_ESTUDIOS ||
@@ -847,6 +880,20 @@ static int nAvaliaveis(void) {
 }
 
 static int abaDisponivel(int id) {
+  // MOVIE TABS: a tab is there while its data is there OR still on the way,
+  // so the bar does not reshuffle under the remote as answers arrive.
+  if (pgAbasFilme()) {
+    const CatItem *ci = cat_item(idx);
+    switch (id) {
+      case ABA_ELENCO:       return 1;
+      case ABA_TRAILERS:     return extras_n_trailers() > 0 || extras_carregando();
+      case ABA_RELACIONADOS: return extras_n_relacionados() > 0 || extras_carregando();
+      case ABA_COMENTARIOS:  return extras_n_comentarios() > 0 || extras_carregando();
+      case ABA_DETALHES:     return (ci && ci->imdb[0]) || nLinhasDetalhe() > 0 ||
+                                    extras_n_estudios() > 0;
+      default:               return 0;
+    }
+  }
   switch (id) {
     case ABA_ELENCO:       return 1;
     // ONE of the ratings is enough for the tab to be worth it; the card that is
@@ -859,6 +906,7 @@ static int abaDisponivel(int id) {
     // Leaving both would show the same content in two places.
     case ABA_COMENTARIOS:  return 0;
     case ABA_DETALHES:     return pgAbas();
+    case ABA_TRAILERS:     return 0;   // series: trailers live under Details
     default:               return 0;
   }
 }
@@ -1560,6 +1608,7 @@ static float alturaSecao(int r) {
 static int secaoN(int r) {
   const CatItem *ci = cat_item(idx);
   if (pgAbas() && ehSecaoDetalhes(r) && abaIdDe(abaInfo) != ABA_DETALHES) return 0;
+  if (foraDaAbaFilme(r)) return 0;
   switch (r) {
     case SEC_TEMPORADAS:
       // A movie has no season: the row DISAPPEARS instead of showing tabs that
@@ -1580,7 +1629,7 @@ static int secaoN(int r) {
     // up with both things at once — the bar AND the headers.
     case SEC_ABAS_INFO: {
       int n;
-      if (!ehSerie()) return 0;
+      if (!ehSerie() && !pgAbasFilme()) return 0;
       n = nAbasInfo();
       return n > 1 ? n : 0;
     }
@@ -1596,6 +1645,10 @@ static int secaoN(int r) {
     // demo names even on a title the app does not know who stars in.
     case SEC_ELENCO: {
       int n;
+      if (pgAbasFilme()) {   // the movie's Cast tab is only the cast
+        n = (ci && ci->nElenco > 0) ? ci->nElenco : 0;
+        return n < NV_DETF_EL_MAX ? n : NV_DETF_EL_MAX;
+      }
       switch (abaIdDe(abaInfo)) {
         case ABA_AVALIACOES:   n = nAvaliaveis();           break;
         case ABA_RELACIONADOS: n = extras_n_relacionados(); break;
@@ -5821,7 +5874,7 @@ static void desenhaSecao(int r, float a, Uint32 agora) {
   //
   // Swap, and not overlay: on the first capture from the device the message
   // came out ON TOP of the cast avatars, and both became illegible.
-  { int aba = abaIdDe(abaInfo);
+  if (ehSerie()) { int aba = abaIdDe(abaInfo);
     float yAba = NV_DETP_EL_Y - scrollY + 40.0f;
     if (r == SEC_ELENCO && aba == ABA_AVALIACOES) {
       // A series with per-episode ratings shows the web's panel; the rest (movie, or
