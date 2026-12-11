@@ -242,6 +242,11 @@ static float anim = 0.0f;          // 0..1 seguindo `visivel`, por mola
 // desse resto: 0 com so a barra, 1 com tudo.
 static int   soBarra = 0;
 static float cheio = 1.0f;
+// SUBTITLES ABOVE THE CONTROLS (1.6.24, NuvioTV 1.1.0). The draw measures how
+// far the bottom subtitle stack must rise to clear what the controls show at
+// rest (`legSobeAlvo`, px); the update springs `legSobeA` toward it while the
+// controls are up and back to 0 as they hide, so the lines glide with the bar.
+static float legSobeAlvo = 0.0f, legSobeA = 0.0f;
 static float focoB[PLR_NBTNS];     // mola de foco de cada botao
 static float entrada = 0.0f;       // 0..1 fade de abertura/fechamento da tela
 static Uint32 ultimoInput = 0;
@@ -2537,6 +2542,10 @@ void player_atualizar(float dt, Uint32 agora) {
     focoB[i] = anim_mola(focoB[i], alvo, dt,
                          alvo > focoB[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   }
+  { float alvo = (visivel && !folhaAberta && ajustes_legenda_sobe()) ? legSobeAlvo : 0.0f;
+    legSobeA = anim_mola(legSobeA, alvo, dt,
+                         alvo > legSobeA ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
+    if (legSobeA < 0.25f && alvo <= 0.0f) legSobeA = 0.0f; }
 }
 
 // hh:mm:ss so quando passa de uma hora — "0:03:12" num episodio curto le como
@@ -2919,6 +2928,17 @@ static int legendaHdrSuave(void){
   h=video_hdr();
   return h && h[0] && strcasecmp(h,"none") && strcasecmp(h,"SDR");
 }
+// DIMMER CONTROLS ON HDR (1.6.24, NuvioTV 1.1.0, on by default): the same
+// glare as the subtitles, but for the whole control layer. 0.75 keeps the
+// white focus pill readable while taking the edge off on an OLED in HDR.
+#define PLR_HDR_UI 0.75f
+static int controlesHdr(void){
+  const char *h;
+  if(!ajustes_controles_hdr()) return 0;
+  if(video_tem_dolby_vision()) return 1;
+  h=video_hdr();
+  return h && h[0] && strcasecmp(h,"none") && strcasecmp(h,"SDR");
+}
 static void suavizarHdr(int *r,int *g,int *b){
   if(!legendaHdrSuave()) return;
   *r=*r*72/100; *g=*g*72/100; *b=*b*72/100;
@@ -3125,6 +3145,7 @@ static void desenharLegendaExterna(void){
   // The size setting does not apply (it is a picture); opacity and delay do.
   if (subtitle_engine_image()) {
     PlrRect area = areaVideoLegenda();
+    area.y -= legSobeA;   // picture subtitles rise with the text ones
     float alpha = (legEstilo.opacidade==3?.25f:legEstilo.opacidade==2?.5f:
                    legEstilo.opacidade==1?.75f:1.f) * entrada;
     imgsub_desenhar(subtitle_engine_imagem_dono(), player_leg_tempo_arquivo(posLegenda()),
@@ -3172,6 +3193,7 @@ static void desenharLegendaExterna(void){
   float base=NV_TELA_H * .92f; // bottom: 8vh, inclusive com controles abertos
   // Mesmo deslocamento do Enhanced: cada 5 pontos sobe 2vh (21,6 px em 1080).
   base-=(legEstilo.posicao-5)*4.32f;
+  base-=legSobeA;                    // clear of the controls while they show
   float baseTopo = 80.f;             // pilha do \an8 (letreiros), de cima para baixo
   float baseMeio = NV_TELA_H * .5f;
   for (i = 0; i < n; i++) {
@@ -3714,8 +3736,15 @@ void player_desenhar(Uint32 agora) {
    * barra aberta. Mantemos esta chamada antes dos textos dos controles para
    * que a legenda continue abaixo dos botoes quando o usuario os revela;
    * quando o chrome some, o retorno acima ja desenhou a legenda sozinha.
+   *
+   * HDR DIMMING (1.6.24) multiplies everything drawn so far at the end of
+   * this function. With the subtitles lifted clear of the controls they are
+   * drawn AFTER that pass instead, so they keep their own level (and their
+   * own "dimmer subtitles" setting) rather than changing as the bar shows.
    */
-  desenharLegendaExterna();
+  int hdrUi = comVideo && controlesHdr();
+  int legDepois = hdrUi && ajustes_legenda_sobe();
+  if (!legDepois) desenharLegendaExterna();
 
   // O bloco inteiro desliza junto: titulo, barra e icones sao UM objeto que
   // sobe. Animar cada linha por conta propria produz um escalonamento que o
@@ -3858,11 +3887,13 @@ void player_desenhar(Uint32 agora) {
 
   // No Enhanced webOS o logo ocupa o lugar do titulo quando existe; o nome em
   // texto e a reserva durante o carregamento ou para filmes sem key art.
+  float topoCluster = yMetaBase;   // top of the title/logo, for the subtitle lift
   { const char *marca = c ? artehero_logo_sessao(c) : NULL;
     GLuint logo = marca ? tex_obter_larg_qualquer(marca, 480) : 0;
     if (logo) {
       float ar = tex_aspecto(marca), w = 480.0f, h = ar > 0.0f ? w / ar : 96.0f;
       if (h > 96.0f) { h = 96.0f; w = h * ar; }
+      topoCluster = yMetaBase - h;
       gfx_rect((GfxRect){cx, yMetaBase - h, w, h}, logo,
                tex_marca_escura(marca) ? GFX_MARCA : GFX_TEXTO,
                0, 0, 0, 0, .95f, .95f, .97f, ac);
@@ -3872,7 +3903,17 @@ void player_desenhar(Uint32 agora) {
       TxtLinha lt = txt_linha_corta(TXT_PLR_TITULO, nome, 255, 255, 255, 255,
                                     cw - 520.0f);
       txt_desenhar_alpha(lt, cx, yMetaBase - (float)lt.h, ac);
+      topoCluster = yMetaBase - (float)lt.h;
     } }
+  // HOW FAR THE SUBTITLES MUST RISE (at rest: `desce` taken out, so the
+  // target does not slide with the controls' own entrance). Whole cluster:
+  // above the title/logo. Bar only (seek with the controls hidden): above the
+  // bar and its time bubble. Seek preview strip: above the thumbnails.
+  { float topoBarra = yBarra - desce - (faixaPrevia ? 270.0f + 90.0f : 28.0f + 44.0f);
+    float topo = topoBarra + ((topoCluster - desce) - topoBarra) * (faixaPrevia ? 0.0f : cheio);
+    float baseLeg = NV_TELA_H * .92f - (legEstilo.posicao - 5) * 4.32f;
+    float falta = baseLeg - (topo - 24.0f);
+    legSobeAlvo = falta > 0.0f ? falta : 0.0f; }
 
   // 1.6 ROW: one line of round glass buttons under the bar, transport on the
   // left and the rest on the right. The focused one opens into a pill with
@@ -4006,4 +4047,7 @@ void player_desenhar(Uint32 agora) {
   // que devia pausar deu "seek para 149s", o fim da abertura). A posicao ja
   // acompanha `anim` (sobe acima dos controles), era so a chamada que faltava.
   if(!faixaPrevia)desenharAcoesEpisodio();
+  // Continuous with `a`: no step in brightness as the controls fade in/out.
+  if (hdrUi) gfx_multiplicar(tela, 1.0f - (1.0f - PLR_HDR_UI) * a);
+  if (legDepois) desenharLegendaExterna();
 }

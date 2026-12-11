@@ -1369,6 +1369,18 @@ void gfx_furo_raio(GfxRect r, float raio) {
   glEnable(GL_BLEND);
 }
 
+// MULTIPLY what is already drawn in `r` by `k` (0..1), colour only: with
+// GL_ZERO/GL_SRC_COLOR the destination becomes dst * (k,k,k,1), so the alpha
+// the TV composites with (the video hole, the veils) is untouched and only the
+// graphics get darker. Used to dim the player's controls on HDR video.
+void gfx_multiplicar(GfxRect r, float k) {
+  if (k >= 0.999f) return;
+  if (k < 0.0f) k = 0.0f;
+  glBlendFunc(GL_ZERO, GL_SRC_COLOR);
+  gfx_rect(r, 0, GFX_COR, 0, 0, 0, 0.0f, k, k, k, 1.0f);
+  glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
   // With reduced animations, the static surface: it is the same "loading" with
   // nothing passing over it.

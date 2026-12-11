@@ -386,6 +386,8 @@ void gfx_furo(GfxRect r);
 // like gfx_cor): what falls outside the SDF keeps the surface's alpha and the
 // video plane only shows through the rounded area.
 void gfx_furo_raio(GfxRect r, float raio);
+// Multiplies the colour already in `r` by k (alpha untouched): dims drawn UI.
+void gfx_multiplicar(GfxRect r, float k);
 void gfx_textura(GfxRect r, GLuint tex);
 // Loading card: the skeleton surface with the light passing (GFX_ESQUELETO).
 void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca);
