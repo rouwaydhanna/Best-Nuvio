@@ -24,7 +24,7 @@ int main(void) {
   pthread_mutex_unlock(&trava);
   CONFERE(!strcmp(regiao, "SE"), "region SE");
   CONFERE(nMeus == 2 && meus[0] == 8 && meus[1] == 1899, "read 2 services");
-  CONFERE(filNovosF == 2 && filNovosS == 3, "rows after services: %d %d", filNovosF, filNovosS);
+  CONFERE(filNovosF == 3 && filNovosS == 4, "rows after services: %d %d", filNovosF, filNovosS);
   { const char *u = pag[0].fil[filNovosF].url;
     CONFERE(strstr(u, "/discover/movie?") && strstr(u, "with_watch_providers=8%7C1899") &&
             strstr(u, "watch_region=SE") && strstr(u, "with_release_type=4") &&
@@ -34,12 +34,12 @@ int main(void) {
             strstr(u, "with_watch_providers=8%7C1899"), "tv url: %s", u); }
 
   // Services row with two tiles, focus on Netflix (8).
-  { VFil *f = &pag[0].fil[1];
-    CONFERE(f->tipo == FIL_SERVICOS, "row 1 is services");
+  { VFil *f = &pag[0].fil[2];
+    CONFERE(f->tipo == FIL_SERVICOS, "row 2 is services");
     f->it = calloc(2, sizeof *f->it); f->n = 2; f->estado = E_PRONTO;
     f->it[0].tmdb = 8; snprintf(f->it[0].titulo, sizeof f->it[0].titulo, "Netflix");
     f->it[1].tmdb = 337; snprintf(f->it[1].titulo, sizeof f->it[1].titulo, "Disney+");
-    pag[0].linha = 1; f->col = 0; }
+    pag[0].linha = 2; f->col = 0; }
 
   // Short press: opens the service page, marks nothing.
   tecla(SDL_KEYDOWN, SDLK_RETURN);
@@ -50,7 +50,7 @@ int main(void) {
   voltar();
 
   // Hold on Disney+: marked, no page.
-  pag[0].fil[1].col = 1;
+  pag[0].fil[2].col = 1;
   tecla(SDL_KEYDOWN, SDLK_RETURN);
   vitrine_atualizar(0.016f, okDesde + NV_HOLD_MS + 10);
   tecla(SDL_KEYUP, SDLK_RETURN);
@@ -61,7 +61,7 @@ int main(void) {
     CONFERE(t && !strcmp(t, "8,1899,337"), "saved: %s", t ? t : "(none)"); free(t); }
 
   // Hold Netflix to unmark; then unmark all -> rows hidden.
-  pag[0].fil[1].col = 0;
+  pag[0].fil[2].col = 0;
   tecla(SDL_KEYDOWN, SDLK_RETURN);
   vitrine_atualizar(0.016f, okDesde + NV_HOLD_MS + 10);
   tecla(SDL_KEYUP, SDLK_RETURN);

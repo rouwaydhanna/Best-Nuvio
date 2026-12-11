@@ -48,7 +48,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "cartaorot.h"
+#include "novoep.h"
 #include "disponivel.h"
+#include "trakt.h"
+#include "imdbep.h"
+#include "badges.h"
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -61,7 +65,8 @@
 #define VT_TMDB_IMG "https://image.tmdb.org/t/p/"
 #endif
 
-#define VT_ITENS     20
+#define VT_ITENS     40    // two TMDB pages; watched titles are dropped
+#define VT_TOP       10
 #define VT_FIL_MAX   24
 #define VT_X         NV_CONTENT_PAD
 #define VT_LINHAS_Y  520.0f   // top of the focused row
@@ -79,15 +84,21 @@ typedef struct {
   char sinopse[480];
   int nota;      // x10; for a service: display priority
   long tmdb;
+  char imdb[16]; // "tt..." resolved from TMDB (external_ids), "" = unknown
 } VItem;
 
 enum { FIL_POSTER, FIL_SERVICOS, FIL_GENEROS };
-enum { MODO_TMDB, MODO_ADDON, MODO_PROVEDORES };
+enum { MODO_TMDB, MODO_ADDON, MODO_PROVEDORES, MODO_ESCOLHAS, MODO_PORQUE };
 enum { E_VAZIO, E_CARREGANDO, E_PRONTO, E_ERRO };
 
 typedef struct {
   int tipo, modo;
+  int paginas;          // TMDB pages to fetch (1 or 2)
+  int top;              // Top 10: rank numerals, nothing filtered out
+  int semente;          // MODO_PORQUE: 0 = latest movie, 1 = latest show
   char titulo[96], fonte[96], url[900], tipoPadrao[8];
+  char pendTitulo[96];  // worker -> UI: a title known only after the fetch
+  Uint32 dispPronto, dispConf;   // availability badges: row-level fade-in
   int estado;
   VItem *it; int n;
   VItem *pend; int pendN, pendPronto;   // worker -> UI handoff
@@ -328,33 +339,277 @@ static int porPrioridade(const void *a, const void *b) {
   return ((const VItem *)a)->nota - ((const VItem *)b)->nota;
 }
 
+// Parses a body, appending to v[n..max); returns the new count. Titles already
+// in the array (same TMDB id, or same addon id) are skipped: page 2 of a TMDB
+// list can repeat page 1's tail.
+static int analisarEm(int modo, const char *tipoPadrao, const char *corpo,
+                      VItem *v, int n, int max) {
+  if (!corpo) return n;
+  const char *p = js_array(corpo, NULL, modo == MODO_ADDON ? "metas" : "results");
+  for (; p && n < max; p = js_prox(js_fim(p))) {
+    const char *f = js_fim(p);
+    int ok = modo == MODO_ADDON ? deAddon(p, f, tipoPadrao, &v[n])
+           : modo == MODO_PROVEDORES ? deProvedor(p, f, &v[n])
+           : deTmdb(p, f, tipoPadrao, &v[n]);
+    if (!ok) continue;
+    int dup = 0;
+    for (int j = 0; j < n && !dup; j++)
+      dup = modo == MODO_PROVEDORES ? !strcmp(v[j].titulo, v[n].titulo)   // Prime: ids 9 and 119
+          : modo == MODO_ADDON ? !strcmp(v[j].id, v[n].id)
+          : (v[j].tmdb == v[n].tmdb && !strcmp(v[j].tipo, v[n].tipo));
+    if (dup) continue;
+    n++;
+  }
+  return n;
+}
+
 // Parses a body into a new array; returns the count (0 = nothing usable).
 static int analisar(int modo, const char *tipoPadrao, const char *corpo, VItem **out) {
   *out = NULL;
   if (!corpo) return 0;
   VItem *v = calloc(VT_ITENS, sizeof *v);
   if (!v) return 0;
-  int n = 0;
-  const char *p = js_array(corpo, NULL, modo == MODO_ADDON ? "metas" : "results");
-  for (; p && n < VT_ITENS; p = js_prox(js_fim(p))) {
-    const char *f = js_fim(p);
-    int ok = modo == MODO_TMDB ? deTmdb(p, f, tipoPadrao, &v[n])
-           : modo == MODO_ADDON ? deAddon(p, f, tipoPadrao, &v[n])
-           : deProvedor(p, f, &v[n]);
-    if (!ok) continue;
-    if (modo == MODO_PROVEDORES) {
-      // Prime Video has two ids (9 and 119) in some regions; keep one.
-      int dup = 0;
-      for (int j = 0; j < n; j++) if (!strcmp(v[j].titulo, v[n].titulo)) dup = 1;
-      if (dup) continue;
-    }
-    n++;
-  }
+  int n = analisarEm(modo, tipoPadrao, corpo, v, 0, VT_ITENS);
   if (modo == MODO_PROVEDORES && n > 1) qsort(v, (size_t)n, sizeof *v, porPrioridade);
   if (modo == MODO_PROVEDORES && n > 10) n = 10;
   if (!n) { free(v); return 0; }
   *out = v;
   return n;
+}
+
+// ---- TMDB -> IMDb ids -----------------------------------------------------------
+// WHY (Roro, 2026-12-11: "the labels and score don't work well, not like they
+// do on the home screen"). TMDB lists carry only TMDB ids, so every Discover
+// card was "tmdb:<n>". The Home's labels all key on the IMDb id: the source
+// addons are asked "tt123" (most answer nothing for "tmdb:<n>", so the
+// availability pill was missing or wrong), the IMDb rating comes from the
+// dataset by "tt", and the new-episode tag follows "tt" too. So each title's
+// IMDb id is looked up once (/movie|tv/<id>/external_ids), in parallel, before
+// its row is shown, and kept on disk for good (ids never change).
+typedef struct { long tmdb; char serie; char imdb[13]; } MapaId;   // imdb "-" = none
+static MapaId *mapa;
+static int nMapa, capMapa, mapaLido, mapaSujo;
+static pthread_mutex_t mapaTrava = PTHREAD_MUTEX_INITIALIZER;
+#define VT_MAPA_ARQ "vitrine-imdb.txt"
+
+static MapaId *mapaAchar(long tmdb, int serie) {
+  for (int i = nMapa - 1; i >= 0; i--)
+    if (mapa[i].tmdb == tmdb && mapa[i].serie == serie) return &mapa[i];
+  return NULL;
+}
+static void mapaPor(long tmdb, int serie, const char *imdb) {
+  MapaId *m = mapaAchar(tmdb, serie);
+  if (!m) {
+    if (nMapa >= capMapa) {
+      int cap = capMapa ? capMapa * 2 : 1024;
+      MapaId *nv = realloc(mapa, (size_t)cap * sizeof *nv);
+      if (!nv) return;
+      mapa = nv; capMapa = cap;
+    }
+    m = &mapa[nMapa++];
+    m->tmdb = tmdb; m->serie = (char)serie;
+  }
+  snprintf(m->imdb, sizeof m->imdb, "%s", imdb && imdb[0] ? imdb : "-");
+  mapaSujo = 1;
+}
+// Under mapaTrava.
+static void mapaLer(void) {
+  if (mapaLido) return;
+  mapaLido = 1;
+  char *t = dados_ler(VT_MAPA_ARQ);
+  if (!t) return;
+  for (char *l = t; l && *l;) {
+    char *fim = strchr(l, '\n');
+    if (fim) *fim = 0;
+    char tp = 0, id[16] = ""; long tm = 0;
+    if (sscanf(l, "%c %ld %15s", &tp, &tm, id) == 3 && tm > 0)
+      mapaPor(tm, tp == 's', id);
+    l = fim ? fim + 1 : NULL;
+  }
+  free(t);
+  mapaSujo = 0;
+}
+static void mapaGravar(void) {
+  if (!mapaSujo) return;
+  size_t cap = (size_t)nMapa * 32 + 16, k = 0;
+  char *t = malloc(cap);
+  if (!t) return;
+  for (int i = 0; i < nMapa; i++)
+    k += (size_t)snprintf(t + k, cap - k, "%c %ld %s\n", mapa[i].serie ? 's' : 'm',
+                          mapa[i].tmdb, mapa[i].imdb);
+  t[k] = 0;
+  dados_gravar_leve(VT_MAPA_ARQ, t);
+  free(t);
+  mapaSujo = 0;
+}
+
+typedef struct { VItem *v; int n; int prox; pthread_mutex_t *tr; } LoteIds;
+static void *fioIds(void *u) {
+  LoteIds *l = u;
+  for (;;) {
+    pthread_mutex_lock(l->tr);
+    int i = l->prox++;
+    pthread_mutex_unlock(l->tr);
+    if (i >= l->n) return NULL;
+    VItem *v = &l->v[i];
+    if (v->imdb[0] || v->tmdb <= 0) continue;
+    char url[300], id[24] = "";
+    snprintf(url, sizeof url, VT_TMDB "/%s/%ld/external_ids?api_key=%s",
+             strcmp(v->tipo, "series") ? "movie" : "tv", v->tmdb, desc_chave_tmdb());
+    char *c = rede_baixar(url, 10);
+    if (!c) continue;                    // network: ask again next time
+    js_texto(c, NULL, "imdb_id", id, sizeof id);
+    free(c);
+    pthread_mutex_lock(&mapaTrava);
+    mapaPor(v->tmdb, !strcmp(v->tipo, "series"), id[0] == 't' ? id : "-");
+    pthread_mutex_unlock(&mapaTrava);
+    if (id[0] == 't') snprintf(v->imdb, sizeof v->imdb, "%s", id);
+  }
+}
+
+// Fills v[].imdb from the map, then asks TMDB for the rest, 8 at a time.
+static void resolverImdb(VItem *v, int n) {
+  int falta = 0;
+  pthread_mutex_lock(&mapaTrava);
+  mapaLer();
+  for (int i = 0; i < n; i++) {
+    if (v[i].tmdb <= 0 || !strncmp(v[i].id, "tt", 2)) {
+      if (!strncmp(v[i].id, "tt", 2)) snprintf(v[i].imdb, sizeof v[i].imdb, "%s", v[i].id);
+      continue;
+    }
+    MapaId *m = mapaAchar(v[i].tmdb, !strcmp(v[i].tipo, "series"));
+    if (m) { if (m->imdb[0] == 't') snprintf(v[i].imdb, sizeof v[i].imdb, "%s", m->imdb); }
+    else falta++;
+  }
+  pthread_mutex_unlock(&mapaTrava);
+  if (falta && desc_chave_tmdb() && desc_chave_tmdb()[0]) {
+    pthread_mutex_t tr = PTHREAD_MUTEX_INITIALIZER;
+    LoteIds l = { v, n, 0, &tr };
+    pthread_t t[8]; int nt = 0;
+    for (int k = 0; k < 8 && k < falta; k++)
+      if (pthread_create(&t[nt], NULL, fioIds, &l) == 0) nt++;
+    if (!nt) fioIds(&l);
+    for (int k = 0; k < nt; k++) pthread_join(t[k], NULL);
+    pthread_mutex_lock(&mapaTrava);
+    mapaGravar();
+    pthread_mutex_unlock(&mapaTrava);
+  }
+}
+
+// ---- personal rows -----------------------------------------------------------------
+// WHY (Roro, 2026-12-11: "I don't find myself using it ... I want nice and
+// relevant content there"). Netflix, Prime and Plex all open discovery with
+// rows built from what you watched ("Top picks for you", "Because you watched
+// X"); a page of the same global charts for everyone is what nobody opens.
+// Seeds = the latest distinct titles in the person's Trakt history
+// (/sync/history, the account's own token). TMDB's /recommendations of each
+// seed then make the rows: "Because you watched <movie>", "Because you watched
+// <show>", and "Top picks for you", the titles recommended by several of the
+// recent seeds at once, ranked by how many and how high. No Trakt link = the
+// rows stay hidden.
+#define VT_SEMENTES 8
+typedef struct { long tmdb; int serie; char titulo[96]; } Semente;
+static Semente sementes[VT_SEMENTES];
+static int nSementes = -1;          // -1 = not read yet (worker thread only)
+static time_t sementesQuando;
+
+static void lerSementes(void) {
+  if (nSementes >= 0 && time(NULL) - sementesQuando < 30 * 60) return;
+  const char *cab[4];
+  char aut[600], chave[160];
+  nSementes = 0;
+  sementesQuando = time(NULL);
+  if (!trakt_cabecalhos(cab, aut, sizeof aut, chave, sizeof chave)) return;
+  char *corpo = rede_baixar_com("https://api.trakt.tv/sync/history?limit=80", 12, cab);
+  if (!corpo) { sementesQuando = time(NULL) - 29 * 60; return; }   // retry in a minute
+  for (const char *p = js_raiz_array(corpo); p && nSementes < VT_SEMENTES; p = js_prox(js_fim(p))) {
+    const char *f = js_fim(p);
+    char tp[12] = "";
+    js_texto(p, f, "type", tp, sizeof tp);
+    int serie = !strcmp(tp, "episode");
+    const char *o = strstr(p, serie ? "\"show\"" : "\"movie\"");
+    if (!o || o > f || !(o = strchr(o, '{')) || o > f) continue;
+    const char *of = js_fim(o);
+    Semente s; memset(&s, 0, sizeof s);
+    s.serie = serie;
+    s.tmdb = (long)js_num(o, of, "tmdb", 0.0);
+    js_texto(o, of, "title", s.titulo, sizeof s.titulo);
+    if (s.tmdb <= 0 || !s.titulo[0]) continue;
+    int dup = 0;
+    for (int j = 0; j < nSementes; j++)
+      if (sementes[j].tmdb == s.tmdb && sementes[j].serie == s.serie) dup = 1;
+    if (!dup) sementes[nSementes++] = s;
+  }
+  free(corpo);
+}
+
+static int recomendacoes(const Semente *s, VItem *v, int max) {
+  char url[400];
+  snprintf(url, sizeof url, VT_TMDB "/%s/%ld/recommendations?api_key=%s&language=%s",
+           s->serie ? "tv" : "movie", s->tmdb, desc_chave_tmdb(), desc_tmdb_idioma());
+  char *c = rede_baixar(url, 12);
+  int n = analisarEm(MODO_TMDB, s->serie ? "series" : "movie", c, v, 0, max);
+  free(c);
+  return n;
+}
+
+// "Because you watched": the latest movie (semente 0) or show (1).
+static int porque(int qual, VItem **out, char *titulo, size_t nt) {
+  *out = NULL;
+  lerSementes();
+  const Semente *s = NULL;
+  for (int i = 0; i < nSementes && !s; i++)
+    if (sementes[i].serie == qual) s = &sementes[i];
+  if (!s) return 0;
+  VItem *v = calloc(VT_ITENS, sizeof *v);
+  if (!v) return 0;
+  int n = recomendacoes(s, v, VT_ITENS);
+  if (!n) { free(v); return 0; }
+  snprintf(titulo, nt, i18n("Porque você assistiu %s"), s->titulo);
+  *out = v;
+  return n;
+}
+
+// "Top picks for you": recommendations of up to 6 recent seeds, merged. A
+// title scores (21 - its rank) per seed that recommends it, so one that comes
+// up for several of the things you watched lately wins.
+static int escolhas(VItem **out) {
+  *out = NULL;
+  lerSementes();
+  if (nSementes <= 0) return 0;
+  int cap = 6 * 20;
+  VItem *todos = calloc((size_t)cap, sizeof *todos), *um = calloc(20, sizeof *um);
+  int *pts = calloc((size_t)cap, sizeof *pts), n = 0;
+  if (!todos || !um || !pts) { free(todos); free(um); free(pts); return 0; }
+  for (int s = 0; s < nSementes && s < 6; s++) {
+    int k = recomendacoes(&sementes[s], um, 20);
+    for (int i = 0; i < k; i++) {
+      int j = 0;
+      while (j < n && !(todos[j].tmdb == um[i].tmdb && !strcmp(todos[j].tipo, um[i].tipo))) j++;
+      int seed = 0;   // never recommend a seed back
+      for (int q = 0; q < nSementes; q++)
+        if (sementes[q].tmdb == um[i].tmdb && sementes[q].serie == !strcmp(um[i].tipo, "series")) seed = 1;
+      if (seed) continue;
+      if (j == n) { if (n >= cap) continue; todos[n] = um[i]; pts[n] = 0; n++; }
+      pts[j] += 21 - i;
+    }
+  }
+  free(um);
+  // Highest score first; ties keep the order they came in (the earlier seed).
+  VItem *saida = calloc(VT_ITENS, sizeof *saida);
+  int m = 0;
+  while (saida && m < VT_ITENS) {
+    int best = -1;
+    for (int i = 0; i < n; i++)
+      if (pts[i] > 0 && (best < 0 || pts[i] > pts[best])) best = i;
+    if (best < 0) break;
+    saida[m++] = todos[best];
+    pts[best] = 0;
+  }
+  free(todos); free(pts);
+  if (!m) { free(saida); return 0; }
+  *out = saida;
+  return m;
 }
 
 // ---- worker ------------------------------------------------------------------
@@ -367,30 +622,46 @@ static void *fio(void *u) {
     int melhor = -1, dist = 1 << 30;
     for (int i = 0; i < pg->n; i++) {
       VFil *fl = &pg->fil[i];
-      if (fl->estado != E_VAZIO || !fl->url[0]) continue;
+      if (fl->estado != E_VAZIO || (!fl->url[0] && fl->modo != MODO_ESCOLHAS &&
+                                    fl->modo != MODO_PORQUE)) continue;
       int d = i - pg->linha; if (d < 0) d = -d * 2;  // rows below first
       if (d < dist) { dist = d; melhor = i; }
     }
     if (melhor < 0) { pthread_cond_wait(&sinal, &trava); continue; }
     VFil *fl = &pg->fil[melhor];
     fl->estado = E_CARREGANDO;
-    char url[900], tipoPadrao[8];
-    int modo = fl->modo, niv = nivel;
+    char url[900], tipoPadrao[8], titulo[96] = "";
+    int modo = fl->modo, niv = nivel, paginas = fl->paginas, semente = fl->semente;
     unsigned ger = geracao;
     snprintf(url, sizeof url, "%s", fl->url);
     snprintf(tipoPadrao, sizeof tipoPadrao, "%s", fl->tipoPadrao);
     pthread_mutex_unlock(&trava);
 
-    char *corpo = rede_baixar(url, 12);
     VItem *v = NULL;
-    int n = analisar(modo, tipoPadrao, corpo, &v);
-    free(corpo);
+    int n = 0;
+    if (modo == MODO_ESCOLHAS) n = escolhas(&v);
+    else if (modo == MODO_PORQUE) n = porque(semente, &v, titulo, sizeof titulo);
+    else {
+      char *corpo = rede_baixar(url, 12);
+      n = analisar(modo, tipoPadrao, corpo, &v);
+      free(corpo);
+      if (v && modo == MODO_TMDB && paginas > 1 && n >= 15) {
+        // Page 2: room for the titles you've already watched to drop out.
+        char u2[920];
+        snprintf(u2, sizeof u2, "%s&page=2", url);
+        corpo = rede_baixar(u2, 12);
+        n = analisarEm(modo, tipoPadrao, corpo, v, n, VT_ITENS);
+        free(corpo);
+      }
+    }
+    if (v && modo != MODO_PROVEDORES) resolverImdb(v, n);
 
     pthread_mutex_lock(&trava);
     if (ger == geracao && niv == nivel && melhor < pag[niv].n &&
         pag[niv].fil[melhor].estado == E_CARREGANDO) {
       VFil *alvo = &pag[niv].fil[melhor];
       alvo->pend = v; alvo->pendN = n; alvo->pendPronto = 1;
+      snprintf(alvo->pendTitulo, sizeof alvo->pendTitulo, "%s", titulo);
     } else free(v);
   }
   return NULL;
@@ -429,6 +700,7 @@ static void filaTmdb(VPag *pg, const char *titulo, const char *tipo,
   VFil *f = novaFila(pg, FIL_POSTER, titulo, "TMDB");
   if (!f) return;
   f->modo = MODO_TMDB;
+  f->paginas = 2;
   snprintf(f->tipoPadrao, sizeof f->tipoPadrao, "%s", tipo);
   snprintf(f->url, sizeof f->url, VT_TMDB "%s?api_key=%s&language=%s%s",
            caminho, chave, desc_tmdb_idioma(), extra ? extra : "");
@@ -496,7 +768,12 @@ static void montarPrincipal(void) {
   snprintf(reg, sizeof reg, "&region=%s", regiao);
   if (temChave()) {
     snprintf(pg->sobrancelha, sizeof pg->sobrancelha, "%s", "DESCOBRIR");
-    filaTmdb(pg, "Em alta esta semana", "movie", "/trending/all/week", NULL);
+    // Top 10 today, ranked like the Home's Top 10 row (big numerals).
+    filaTmdb(pg, "Top 10 hoje", "movie", "/trending/all/day", NULL);
+    if (pg->n) { pg->fil[pg->n - 1].paginas = 1; pg->fil[pg->n - 1].top = 1; }
+    // Personal rows from the Trakt history (hidden without a Trakt link).
+    { VFil *e = novaFila(pg, FIL_POSTER, "Escolhas para você", "Trakt + TMDB");
+      if (e) { e->modo = MODO_ESCOLHAS; snprintf(e->tipoPadrao, sizeof e->tipoPadrao, "movie"); } }
     VFil *s = novaFila(pg, FIL_SERVICOS, "Serviços de streaming", "JustWatch via TMDB");
     if (s) {
       s->modo = MODO_PROVEDORES;
@@ -510,6 +787,12 @@ static void montarPrincipal(void) {
     filNovosS = pg->n;
     filaTmdb(pg, "Episódios novos nos seus serviços", "series", "/discover/tv", NULL);
     apontarNovos();
+    for (int q = 0; q < 2; q++) {
+      VFil *b = novaFila(pg, FIL_POSTER, q ? "Porque você assistiu uma série" : "Porque você assistiu um filme",
+                         "Trakt + TMDB");
+      if (b) { b->modo = MODO_PORQUE; b->semente = q;
+               snprintf(b->tipoPadrao, sizeof b->tipoPadrao, "%s", q ? "series" : "movie"); }
+    }
     filaTmdb(pg, "Filmes populares", "movie", "/movie/popular", reg);
     filaTmdb(pg, "Séries populares", "series", "/tv/popular", NULL);
     filaTmdb(pg, "Nos cinemas agora", "movie", "/movie/now_playing", reg);
@@ -667,7 +950,9 @@ int vitrine_pediu_abrir(int *indice) {
 static void abrirItem(const VItem *v) {
   CatItem c;
   memset(&c, 0, sizeof c);
-  snprintf(c.imdb, sizeof c.imdb, "%s", v->id);
+  // The IMDb id when known: the title opens like a Home card (addons, Cinemeta
+  // and the watched/rating lookups all key on it) instead of via tmdb:<n>.
+  snprintf(c.imdb, sizeof c.imdb, "%s", v->imdb[0] ? v->imdb : v->id);
   c.tmdb = v->tmdb;
   snprintf(c.tipo, sizeof c.tipo, "%s", v->tipo);
   snprintf(c.titulo, sizeof c.titulo, "%s", v->titulo);
@@ -823,6 +1108,22 @@ void vitrine_atualizar(float dt, Uint32 agora) {
     free(f->it);
     f->it = f->pend; f->n = f->pendN;
     f->pend = NULL; f->pendN = 0; f->pendPronto = 0;
+    if (f->pendTitulo[0]) snprintf(f->titulo, sizeof f->titulo, "%s", f->pendTitulo);
+    f->dispPronto = f->dispConf = 0;
+    if (f->tipo == FIL_POSTER && f->it && !f->top) {
+      // Discovery is for what you haven't seen (Netflix, Reelgood, JustWatch
+      // all drop or bury watched titles): fully watched ones leave the row.
+      static CatItem ci;
+      int m = 0;
+      for (int c = 0; c < f->n; c++) {
+        comoItem(&f->it[c], &ci);
+        if (cat_item_visto(&ci)) continue;
+        if (m != c) f->it[m] = f->it[c];
+        m++;
+      }
+      f->n = m > VT_ITENS / 2 ? VT_ITENS / 2 : m;   // 20 cards a row, as before
+      if (!f->n) { free(f->it); f->it = NULL; }
+    } else if (f->top && f->n > VT_TOP) f->n = VT_TOP;
     f->estado = f->it || f->tipo == FIL_SERVICOS ? E_PRONTO : E_ERRO;
     if (f->col >= filN(f)) f->col = filN(f) ? filN(f) - 1 : 0;
   }
@@ -830,20 +1131,23 @@ void vitrine_atualizar(float dt, Uint32 agora) {
   // The focused row may just have vanished (no results).
   if (pg->n && !filVisivel(&pg->fil[pg->linha])) garantirLinhaVisivel(pg, 1);
 
-  // Badge preload for the focused poster row, nearest to the focus first.
-  if (pg->n && pg->linha < pg->n) {
-    VFil *f = &pg->fil[pg->linha];
-    if (f->tipo == FIL_POSTER && f->estado == E_PRONTO && f->n > 0 &&
-        disp_quer_candidatos(agora, 800000 + nivel * 50000 + pg->linha * 500 + f->col)) {
-      static CatItem ci;
+  // Availability preload, as on the Home: every card of the focused row and
+  // of the two rows below / one above, nearest to the focus first.
+  if (pg->n && pg->linha < pg->n &&
+      disp_quer_candidatos(agora, 800000 + nivel * 50000 + pg->linha * 500 + pg->fil[pg->linha].col)) {
+    static CatItem ci;
+    for (int i = pg->linha - 1; i <= pg->linha + 2; i++) {
+      if (i < 0 || i >= pg->n) continue;
+      VFil *f = &pg->fil[i];
+      if (f->tipo != FIL_POSTER || f->estado != E_PRONTO || !f->it) continue;
+      int dr = i > pg->linha ? i - pg->linha : (pg->linha - i) * 2;
       for (int c = 0; c < f->n; c++) {
-        int d = c > f->col ? c - f->col : f->col - c;
-        if (d > 6) continue;
+        int dc = i == pg->linha ? (c > f->col ? c - f->col : f->col - c) : c;
         comoItem(&f->it[c], &ci);
-        disp_candidato(&ci, d);
+        disp_candidato(&ci, dr * 100 + dc);
       }
-      disp_passo();
     }
+    disp_passo();
   }
   nivelAlfa = anim_mola(nivelAlfa, 1.0f, dt, 14.0f);
   listaAlfa = anim_mola(listaAlfa, listaRegiao ? 1.0f : 0.0f, dt, 24.0f);
@@ -928,14 +1232,20 @@ static void desenharInfo(const VPag *pg, float a) {
   const VFil *f = &pg->fil[pg->linha];
   char meta[200] = "", sinopse[520] = "", fonte[200] = "";
   const char *titulo = "";
+  int notaImdb = 0;
   if (f->tipo == FIL_POSTER && f->col < f->n && f->it) {
     const VItem *v = &f->it[f->col];
+    static CatItem ci;
     titulo = v->titulo;
     snprintf(meta, sizeof meta, "%s", i18n(rotuloTipo(v->tipo)));
     if (v->ano[0]) snprintf(meta + strlen(meta), sizeof meta - strlen(meta), "  ·  %s", v->ano);
-    if (v->nota > 0)
-      snprintf(meta + strlen(meta), sizeof meta - strlen(meta), "  ·  %s %.1f",
-               f->modo == MODO_ADDON ? "IMDb" : "TMDB", v->nota / 10.0);
+    // The IMDb badge, from the same dataset as the Home hero (imdbep), once
+    // the card's IMDb id is known. TMDB's own score only when IMDb has none.
+    comoItem(v, &ci);
+    if (f->modo == MODO_ADDON) ci.nota = v->nota;   // an addon's imdbRating
+    if (badge_imdb_visivel() && !strncmp(ci.imdb, "tt", 2)) notaImdb = imdbep_nota_item(&ci);
+    if (notaImdb <= 0 && v->nota > 0 && f->modo != MODO_ADDON)
+      snprintf(meta + strlen(meta), sizeof meta - strlen(meta), "  ·  TMDB %.1f", v->nota / 10.0);
     snprintf(sinopse, sizeof sinopse, "%s", v->sinopse);
   } else if (f->tipo == FIL_SERVICOS) {
     if (f->col < f->n && f->it) {
@@ -959,7 +1269,11 @@ static void desenharInfo(const VPag *pg, float a) {
   snprintf(fonte, sizeof fonte, i18n("Fonte: %s"), f->fonte);
   texto(TXT_TITULO2, titulo, x, y, 1000, 250, a);
   y += 74;
-  texto(TXT_HERO_META, meta, x, y, 1000, 200, a);
+  if (meta[0] && a > .01f) {
+    TxtLinha ml = txt_linha_corta(TXT_HERO_META, meta, 200, 200, 200, 255, 1000);
+    txt_desenhar_alpha(ml, x, y, a);
+    if (notaImdb > 0) badge_imdb(x + ml.w + 18, y + (ml.h - BADGE_H) * .5f, notaImdb, 0, a);
+  }
   y += 40;
   if (sinopse[0])
     txt_bloco(TXT_DET_SIN, sinopse, 214, 216, 220, x, y, 820, 36, a * .92f, 3);
@@ -974,14 +1288,33 @@ static void desenharInfo(const VPag *pg, float a) {
 // availability badge, new episode): the same ids Home's TMDB rows use.
 static void comoItem(const VItem *v, CatItem *c) {
   memset(c, 0, sizeof *c);
-  snprintf(c->imdb, sizeof c->imdb, "%s", v->id);
+  snprintf(c->imdb, sizeof c->imdb, "%s", v->imdb[0] ? v->imdb : v->id);
   c->tmdb = v->tmdb;
   snprintf(c->tipo, sizeof c->tipo, "%s", v->tipo);
   snprintf(c->titulo, sizeof c->titulo, "%s", v->titulo);
   snprintf(c->meta, sizeof c->meta, "%s", v->ano);
 }
 
-static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float foco) {
+// Availability badges show for a whole row at once, once every card of it has
+// an answer, with one 320 ms fade (Home's linhaDispAlfa: no label pop-in).
+static float filDispAlfa(VFil *f, Uint32 agora) {
+  if (f->tipo != FIL_POSTER || f->estado != E_PRONTO || !f->it) return 0.0f;
+  if (!f->dispPronto && (!f->dispConf || agora - f->dispConf >= 300u)) {
+    static CatItem ci;
+    int todos = f->n > 0;
+    f->dispConf = agora | 1u;
+    for (int c = 0; c < f->n && todos; c++) {
+      comoItem(&f->it[c], &ci);
+      todos = disp_respondido(&ci);
+    }
+    if (todos) f->dispPronto = agora | 1u;
+  }
+  if (!f->dispPronto) return 0.0f;
+  float t = (float)(agora - f->dispPronto) / 320.0f;
+  return t >= 1.0f ? 1.0f : t < 0.0f ? 0.0f : t * t * (3.0f - 2.0f * t);
+}
+
+static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float foco, float dispA) {
   const VItem *v = &f->it[c];
   static CatItem ci;   // big: not on the stack every card
   GLuint t = v->poster[0] ? tex_obter_larg(v->poster, r.w * 1.1f) : 0;
@@ -998,9 +1331,22 @@ static void desenharCartaz(const VFil *f, int c, GfxRect r, float alfa, float fo
     gfx_cor(r, .06f, NV_COR_ESQUELETO_R, NV_COR_ESQUELETO_G, NV_COR_ESQUELETO_B, alfa);
     txt_bloco(TXT_CAPTION, v->titulo, 230, 230, 232, r.x + 14, r.y + r.h - 70, r.w - 28, 28, alfa, 2);
   }
-  // Same labels as the Home cards (Roro, 09/12).
+  // Same labels as the Home cards: watched check, availability (row fade),
+  // new episode.
   comoItem(v, &ci);
-  cartao_rotulos(&ci, r.x, r.y, r.w, r.h, foco, alfa);
+  cartao_visto_desenhar(&ci, r.x, r.y, r.w, alfa);
+  disp_desenhar(&ci, r.x, r.y, r.w, foco, alfa * dispA);
+  novoep_desenhar(&ci, r.x, r.y, r.w, r.h, alfa);
+  if (f->top) {   // Top 10: the Home's outlined rank numeral
+    char rank[8];
+    snprintf(rank, sizeof rank, "%d", c + 1);
+    TxtLinha num = txt_linha(TXT_RANK, rank, 240, 241, 245, 255);
+    TxtLinha ink = txt_linha(TXT_RANK, rank, 16, 17, 20, 255);
+    float nx = r.x - 12, ny = r.y + r.h - num.h - 8;
+    for (int dx = -2; dx <= 2; dx += 2)
+      for (int dy = -2; dy <= 2; dy += 2) txt_desenhar_alpha(num, nx + dx, ny + dy, alfa);
+    txt_desenhar_alpha(ink, nx, ny, alfa);
+  }
 }
 
 static void desenharServico(const VFil *f, int c, GfxRect r, float alfa) {
@@ -1121,6 +1467,7 @@ void vitrine_desenhar(Uint32 agora) {
       }
     }
     if (f->estado == E_PRONTO || f->tipo == FIL_GENEROS) {
+      float dispA = filDispAlfa(f, agora);
       float ca = rowA * (f->tipo == FIL_GENEROS ? 1.0f : f->alfa);
       int nf = (int)(sizeof f->foco / sizeof f->foco[0]);
       for (int c = 0; c < n; c++) {
@@ -1138,7 +1485,7 @@ void vitrine_desenhar(Uint32 agora) {
           dim *= t < 0 ? 0 : t * t;
           if (dim <= .01f) continue;
         }
-        if (f->tipo == FIL_POSTER) desenharCartaz(f, c, r, ca * dim, 0);
+        if (f->tipo == FIL_POSTER) desenharCartaz(f, c, r, ca * dim, 0, dispA);
         else if (f->tipo == FIL_SERVICOS) desenharServico(f, c, r, ca * dim);
         else desenharGenero(c, r, ca * dim);
       }
@@ -1153,7 +1500,7 @@ void vitrine_desenhar(Uint32 agora) {
     if (focoF > .01f)
       gfx_rect((GfxRect){focoR.x - 18, focoR.y - 10, focoR.w + 36, focoR.h + 40}, 0,
                GFX_SOMBRA, .6f * focoF, 0, 0, .2f, 0, 0, 0, .7f * focoF * ca);
-    if (f->tipo == FIL_POSTER) desenharCartaz(f, f->col, focoR, ca, focoF);
+    if (f->tipo == FIL_POSTER) desenharCartaz(f, f->col, focoR, ca, focoF, filDispAlfa(f, agora));
     else if (f->tipo == FIL_SERVICOS) desenharServico(f, f->col, focoR, ca);
     else desenharGenero(f->col, focoR, ca);
     if (focoF > .01f)
