@@ -19,8 +19,8 @@ static const char *CORPO =
   "\"genres\":[\"drama\"],\"airs\":{\"day\":\"Sunday\",\"time\":\"21:00\"}}},"
   "{\"id\":9000,\"watched_at\":\"2026-12-10T19:00:00.000Z\",\"action\":\"watch\",\"type\":\"movie\","
   "\"movie\":{\"title\":\"The Dark Knight\",\"year\":2008,\"runtime\":152,\"ids\":{\"trakt\":120,\"imdb\":\"tt0468569\",\"tmdb\":155}}},"
-  // a rewatch of the same episode, older: dropped
-  "{\"id\":8999,\"watched_at\":\"2026-12-01T19:00:00.000Z\",\"action\":\"scrobble\",\"type\":\"episode\","
+  // a double scrobble of the same episode 30 minutes earlier: dropped
+  "{\"id\":8999,\"watched_at\":\"2026-12-11T21:10:00.000Z\",\"action\":\"scrobble\",\"type\":\"episode\","
   "\"episode\":{\"season\":2,\"number\":4,\"title\":\"Day One\",\"ids\":{\"trakt\":1}},"
   "\"show\":{\"title\":\"The Last of Us\",\"year\":2023,\"ids\":{\"trakt\":2,\"imdb\":\"tt3581920\"}}},"
   // a movie with no IMDb id: keyed by TMDB
@@ -31,10 +31,11 @@ static const char *CORPO =
   "\"movie\":{\"title\":\"Ghost\",\"ids\":{\"trakt\":4}}}]";
 
 int main(void) {
-  HistItem v[HIST_MAX];
-  int n;
+  static HistItem v[HIST_MAX];
+  int n, brutos;
   setenv("TZ", "UTC", 1);
-  n = historico_ler(CORPO, v, HIST_MAX);
+  n = historico_ler(CORPO, v, HIST_MAX, &brutos);
+  assert(brutos == 5);
   assert(n == 3);
   assert(!v[0].filme && !strcmp(v[0].imdb, "tt3581920"));
   assert(!strcmp(v[0].titulo, "The Last of Us"));
@@ -45,9 +46,15 @@ int main(void) {
   assert(v[1].filme && !strcmp(v[1].imdb, "tt0468569") && !strcmp(v[1].titulo, "The Dark Knight"));
   assert(v[1].ano == 2008 && v[1].duracao == 152 && v[1].nomeEp[0] == 0);
   assert(!strcmp(v[2].imdb, "tmdb:777") && !strcmp(v[2].data, "2026-11-20"));
-  assert(historico_ler("[]", v, HIST_MAX) == 0);
-  assert(historico_ler("{\"error\":1}", v, HIST_MAX) == 0);
-  assert(historico_ler(CORPO, v, 1) == 1);
+  assert(historico_ler("[]", v, HIST_MAX, NULL) == 0);
+  assert(historico_ler("{\"error\":1}", v, HIST_MAX, NULL) == 0);
+  assert(historico_ler(CORPO, v, 1, NULL) == 1);
+  // A real rewatch days later is a watch of its own.
+  { HistItem a = v[0], b = v[0];
+    b.quandoMs -= 3LL * 24 * 3600 * 1000;
+    assert(!historico_mesmo(&a, &b));
+    b.quandoMs = a.quandoMs - 3600 * 1000;
+    assert(historico_mesmo(&a, &b)); }
   puts("historico: ok");
   return 0;
 }

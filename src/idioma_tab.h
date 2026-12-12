@@ -530,6 +530,7 @@
   { "Carregando seu histórico do Trakt…", "Loading your Trakt history…" },
   { "Carregando títulos…", "Loading titles…" },
   { "Carregando…", "Loading…" },
+  { "Carregar mais histórico", "Load more history" },
   { "Cartaz com o número do ranking ao lado, como no Top 10.", "Poster with the ranking number beside it, as in Top 10." },
   { "Cartaz em pé", "Portrait poster" },
   { "Cartaz em pé 2:3, o mesmo das fileiras de catálogo.", "Portrait 2:3 poster, the same as the catalog rows." },

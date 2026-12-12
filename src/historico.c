@@ -15,6 +15,8 @@
 static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
 static HistItem lista[HIST_MAX];
 static int nLista, versao, estado, fioVivo, temLista;
+// Pages read so far (1 = only the first) and whether Trakt has no more.
+static int paginas, fim;
 static time_t ultimaVez;
 static char credUsada[220];
 
@@ -107,9 +109,18 @@ static double numNivel(const char *o, const char *of, const char *chave, double 
   return p ? js_num(p, of, chave, padrao) : padrao;
 }
 
-int historico_ler(const char *corpo, HistItem *v, int max) {
+int historico_mesmo(const HistItem *a, const HistItem *b) {
+  long long d = a->quandoMs - b->quandoMs;
+  if (d < 0) d = -d;
+  return a->filme == b->filme && !strcmp(a->imdb, b->imdb) &&
+         a->temporada == b->temporada && a->episodio == b->episodio &&
+         d < 6LL * 3600 * 1000;
+}
+
+int historico_ler(const char *corpo, HistItem *v, int max, int *brutos) {
   const char *p;
   int n = 0;
+  if (brutos) *brutos = 0;
   if (!corpo || !v || max <= 0) return 0;
   p = strchr(corpo, '[');
   if (!p) return 0;
@@ -124,6 +135,7 @@ int historico_ler(const char *corpo, HistItem *v, int max) {
     f = js_fim(p);
     if (!f) break;
     memset(&h, 0, sizeof h);
+    if (brutos) (*brutos)++;
     textoNivel(p, f, "watched_at", quando, sizeof quando);
     h.quandoMs = quando[0] ? js_ms_iso(quando) : 0;
     if (objeto(p, f, "episode", &ei, &ef) && objeto(p, f, "show", &oi, &of)) {
@@ -147,10 +159,10 @@ int historico_ler(const char *corpo, HistItem *v, int max) {
     if (!h.imdb[0] || !h.titulo[0]) continue;
     if (h.ano < 0) h.ano = 0;
     if (h.duracao < 0) h.duracao = 0;
-    // Newest first: the first play of the same movie / episode wins.
+    // A DOUBLE SCROBBLE (the same movie / episode twice within 6 hours) shows
+    // once; a real rewatch days later is a watch of its own and stays.
     for (k = 0; k < n; k++)
-      if (v[k].filme == h.filme && !strcmp(v[k].imdb, h.imdb) &&
-          v[k].temporada == h.temporada && v[k].episodio == h.episodio) { repetido = 1; break; }
+      if (historico_mesmo(&v[k], &h)) { repetido = 1; break; }
     if (repetido) continue;
     quandoLocal(h.quandoMs, h.data, sizeof h.data, h.hora, sizeof h.hora);
     v[n++] = h;
@@ -158,24 +170,53 @@ int historico_ler(const char *corpo, HistItem *v, int max) {
   return n;
 }
 
-typedef struct { const char *cab[4]; char aut[220], chave[140]; } HistCab;
+typedef struct { const char *cab[4]; char aut[220], chave[140]; int pagina; } HistCab;
+
+// Appends `novo` to the list, skipping double scrobbles of what is already
+// there. Called under the lock.
+static void acrescentar(const HistItem *novo, int nn) {
+  int i, k;
+  for (i = 0; i < nn && nLista < HIST_MAX; i++) {
+    int rep = 0;
+    for (k = nLista - 1; k >= 0 && k >= nLista - 60; k--)
+      if (historico_mesmo(&lista[k], &novo[i])) { rep = 1; break; }
+    if (!rep) lista[nLista++] = novo[i];
+  }
+}
 
 static void *fio(void *arg) {
   HistCab *c = arg;
-  HistItem *novo = calloc(HIST_MAX, sizeof *novo);
-  char url[160];
+  HistItem *novo = calloc(HIST_PAGINA, sizeof *novo);
+  char url[200];
   char *corpo;
-  int n = 0;
-  // A few extra entries so repeats (a rewatch, a double scrobble) still leave
-  // HIST_MAX distinct rows.
-  snprintf(url, sizeof url, "https://api.trakt.tv/sync/history?extended=full&page=1&limit=%d",
-           HIST_MAX + 20);
+  int n = 0, brutos = 0;
+  snprintf(url, sizeof url,
+           "https://api.trakt.tv/sync/history?extended=full&page=%d&limit=%d",
+           c->pagina, HIST_PAGINA);
   corpo = novo ? rede_baixar_com(url, 20, c->cab) : NULL;
-  if (corpo) n = historico_ler(corpo, novo, HIST_MAX);
+  if (corpo) n = historico_ler(corpo, novo, HIST_PAGINA, &brutos);
   pthread_mutex_lock(&trava);
   if (corpo && !strcmp(credUsada, c->aut)) {
-    memcpy(lista, novo, sizeof *novo * (size_t)n);
-    nLista = n;
+    if (c->pagina == 1) {
+      // A REFRESH OF PAGE 1 keeps the older pages already loaded: the new
+      // page goes in front, then what was loaded and is older than its end.
+      HistItem *velho = malloc(sizeof *velho * (size_t)(nLista ? nLista : 1));
+      int nv = nLista, i;
+      long long corte = n > 0 ? novo[n - 1].quandoMs : 0;
+      if (velho && nv) memcpy(velho, lista, sizeof *velho * (size_t)nv);
+      nLista = 0;
+      acrescentar(novo, n);
+      if (velho && paginas > 1)
+        for (i = 0; i < nv; i++)
+          if (velho[i].quandoMs < corte) acrescentar(&velho[i], 1);
+      free(velho);
+      if (paginas < 1) { paginas = 1; fim = brutos < HIST_PAGINA; }
+    } else {
+      acrescentar(novo, n);
+      paginas = c->pagina;
+      fim = brutos < HIST_PAGINA;
+    }
+    if (nLista >= HIST_MAX) fim = 1;
     temLista = 1;
     estado = HIST_PRONTO;
   } else if (!corpo) {
@@ -184,11 +225,25 @@ static void *fio(void *arg) {
   versao++;
   fioVivo = 0;
   pthread_mutex_unlock(&trava);
-  if (!corpo) fprintf(stderr, "[historico] Trakt history read failed\n");
+  if (!corpo) fprintf(stderr, "[historico] Trakt history page %d failed\n", c->pagina);
   free(corpo);
   free(novo);
   free(c);
   return NULL;
+}
+
+// Starts the worker for `pagina`. Under the lock.
+static void lancar(const HistCab *cab, int pagina) {
+  HistCab *c = malloc(sizeof *c);
+  pthread_t t;
+  if (!c) return;
+  *c = *cab;
+  c->cab[0] = c->aut; c->cab[2] = c->chave;   // point into the copy
+  c->pagina = pagina;
+  if (pthread_create(&t, NULL, fio, c) == 0) {
+    pthread_detach(t);
+    fioVivo = 1;
+  } else free(c);
 }
 
 void historico_pedir(void) {
@@ -200,24 +255,41 @@ void historico_pedir(void) {
   if (strcmp(credUsada, cab.aut)) {
     // Another account (or none): the old list is not this owner's.
     snprintf(credUsada, sizeof credUsada, "%s", cab.aut);
-    nLista = 0; temLista = 0; ultimaVez = 0;
+    nLista = 0; temLista = 0; ultimaVez = 0; paginas = 0; fim = 0;
     estado = ligado ? HIST_CARREGANDO : HIST_SEM_CONTA;
     versao++;
   }
   if (ligado && !fioVivo && (ultimaVez == 0 || agora - ultimaVez >= HIST_INTERVALO)) {
-    HistCab *c = malloc(sizeof *c);
-    if (c) {
-      pthread_t t;
-      *c = cab;
-      c->cab[0] = c->aut; c->cab[2] = c->chave;   // point into the copy
-      if (pthread_create(&t, NULL, fio, c) == 0) {
-        pthread_detach(t);
-        fioVivo = 1; ultimaVez = agora;
-        if (!temLista) estado = HIST_CARREGANDO;
-      } else free(c);
-    }
+    ultimaVez = agora;
+    if (!temLista) estado = HIST_CARREGANDO;
+    lancar(&cab, 1);
   }
   pthread_mutex_unlock(&trava);
+}
+
+int historico_mais(void) {
+  HistCab cab;
+  int ok = 0;
+  if (!trakt_cabecalhos(cab.cab, cab.aut, sizeof cab.aut, cab.chave, sizeof cab.chave)) return 0;
+  pthread_mutex_lock(&trava);
+  if (!fioVivo && temLista && !fim && paginas >= 1 && !strcmp(credUsada, cab.aut)) {
+    lancar(&cab, paginas + 1);
+    ok = fioVivo;
+    versao++;
+  }
+  pthread_mutex_unlock(&trava);
+  return ok;
+}
+
+int historico_tem_mais(void) {
+  int v;
+  pthread_mutex_lock(&trava); v = temLista && !fim; pthread_mutex_unlock(&trava);
+  return v;
+}
+int historico_buscando(void) {
+  int v;
+  pthread_mutex_lock(&trava); v = fioVivo; pthread_mutex_unlock(&trava);
+  return v;
 }
 
 int historico_versao(void) {
@@ -240,9 +312,12 @@ int historico_copiar(HistItem *v, int max) {
 }
 
 void historico_definir_teste(const char *corpo) {
+  int brutos;
   pthread_mutex_lock(&trava);
-  nLista = historico_ler(corpo, lista, HIST_MAX);
+  nLista = historico_ler(corpo, lista, HIST_MAX, &brutos);
   temLista = 1;
+  paginas = 1;
+  fim = 0;   // so captures show the "Load more" row
   estado = HIST_PRONTO;
   versao++;
   pthread_mutex_unlock(&trava);

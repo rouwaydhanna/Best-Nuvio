@@ -469,7 +469,7 @@ static float    animAba[2];
 static HistItem hist[HIST_MAX];
 static char     histPoster[HIST_MAX][512];
 static int      nH, histVersaoVista = -1, focoH;
-static float    animH[HIST_MAX];
+static float    animH[HIST_MAX + 1];
 static float    scrollH, velH;
 // Pill rectangles of the tabs, measured in the drawing (x, width).
 static float    abaX[2], abaW[2];
@@ -569,14 +569,33 @@ static float histFaixas(int k) {
   return (histNovoMes(k) ? AG_FAIXA_H : 0.0f) +
          (k > 0 && histNovoDia(k) && !histNovoMes(k) ? AG_DIA_GAP : 0.0f);
 }
-// Top of row k (after its bands) in document coordinates.
-static float yH(int k) {
+// Top of row k (after its bands) in document coordinates. Computed once per
+// list change (histLayout): with "Load more" the list reaches hundreds of rows
+// and the drawing asks for every row's y each frame.
+static float yHDoc[HIST_MAX + 1], faixaHDoc[HIST_MAX + 1];
+static void histLayout(void) {
   float y = 0.0f;
-  int j;
-  for (j = 0; j < k; j++) y += histFaixas(j) + AG_LINHA_H + AG_LINHA_GAP;
-  return y + histFaixas(k);
+  int k;
+  for (k = 0; k < nH; k++) {
+    faixaHDoc[k] = histFaixas(k);
+    y += faixaHDoc[k];
+    yHDoc[k] = y;
+    y += AG_LINHA_H + AG_LINHA_GAP;
+  }
+  // The "Load more" row sits after the last one.
+  faixaHDoc[nH] = 0.0f;
+  yHDoc[nH] = y + 8.0f;
 }
-static float alturaDocH(void) { return nH > 0 ? yH(nH - 1) + AG_LINHA_H : 0.0f; }
+static float yH(int k) { return (k >= 0 && k <= nH) ? yHDoc[k] : 0.0f; }
+#define AG_MAIS_H 96.0f
+// Rows the history tab can focus: the watched rows plus "Load more" when
+// Trakt may have older pages.
+static int histTemMais(void) { return nH > 0 && historico_tem_mais(); }
+static int histFocaveis(void) { return nH + (histTemMais() ? 1 : 0); }
+static float alturaDocH(void) {
+  if (nH <= 0) return 0.0f;
+  return histTemMais() ? yH(nH) + AG_MAIS_H : yH(nH - 1) + AG_LINHA_H;
+}
 
 // Takes the history module's latest list. Posters: the catalog's when the title
 // is there (the same art as the rest of the app), else metahub by IMDb id.
@@ -597,7 +616,8 @@ static void histSincronizar(void) {
       snprintf(histPoster[k], sizeof histPoster[k],
                "https://images.metahub.space/poster/medium/%s/img", hist[k].imdb);
   }
-  if (focoH >= nH) focoH = nH > 0 ? nH - 1 : 0;
+  histLayout();
+  if (focoH >= histFocaveis()) focoH = histFocaveis() > 0 ? histFocaveis() - 1 : 0;
 }
 
 int agendaui_iniciar(void) {
@@ -607,7 +627,7 @@ int agendaui_iniciar(void) {
   scrollY = 0.0f; velY = 0.0f;
   ctxAberto = 0; ctxFoco = 0; ctxA = 0.0f; okDesde = 0; notFoco = 0;
   for (i = 0; i < AG_MAX; i++) animFoco[i] = 0.0f;
-  for (i = 0; i < HIST_MAX; i++) animH[i] = 0.0f;
+  for (i = 0; i <= HIST_MAX; i++) animH[i] = 0.0f;
   focoH = 0; scrollH = 0.0f; velH = 0.0f;
   naAbas = 0;
   historico_pedir();
@@ -662,8 +682,10 @@ void agendaui_evento(const SDL_Event *e) {
     if (naAbas) return;
     if (aba == 1) {
       // A WATCHED row: OK (short or held) opens the title — the show for an
-      // episode. There is no reminder to set on the past.
+      // episode. There is no reminder to set on the past. The last row is
+      // "Load more" when Trakt has older pages.
       const HistItem *h = focoH < nH ? &hist[focoH] : NULL;
+      if (!h && focoH == nH) { historico_mais(); return; }
       if (h) {
         snprintf(pediuAbrir, sizeof pediuAbrir, "%s", h->imdb);
         snprintf(pediuTipo, sizeof pediuTipo, "%s", h->filme ? "movie" : "tv");
@@ -714,7 +736,7 @@ void agendaui_evento(const SDL_Event *e) {
   if (aba == 1) {
     if (k == SDLK_UP && focoH == 0) naAbas = 1;
     else if (k == SDLK_UP) focoH--;
-    else if (k == SDLK_DOWN && focoH < nH - 1) focoH++;
+    else if (k == SDLK_DOWN && focoH < histFocaveis() - 1) focoH++;
     else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER) && !e->key.repeat) okDesde = SDL_GetTicks();
     return;
   }
@@ -765,7 +787,7 @@ void agendaui_atualizar(float dt, Uint32 agora) {
   int reduz = ajustes_animacoes_reduzidas();
   ctxA = reduz ? (ctxAberto ? 1.0f : 0.0f) : anim_mola(ctxA, ctxAberto ? 1.0f : 0.0f, dt, 18.0f);
   if (foco >= n) foco = n > 0 ? n - 1 : 0;
-  if (focoH >= nH) focoH = nH > 0 ? nH - 1 : 0;
+  if (focoH >= histFocaveis()) focoH = histFocaveis() > 0 ? histFocaveis() - 1 : 0;
   // An empty tab has nothing to focus: the focus waits on the pills.
   if ((aba == 0 && n == 0) || (aba == 1 && nH == 0)) naAbas = 1;
   for (i = 0; i < 2; i++) {
@@ -773,7 +795,7 @@ void agendaui_atualizar(float dt, Uint32 agora) {
     animAba[i] = reduz ? a : anim_mola(animAba[i], a, dt,
                                        a > animAba[i] ? NV_MOLA_FOCO : NV_MOLA_DESFOCO);
   }
-  for (i = 0; i < nH; i++) {
+  for (i = 0; i < histFocaveis(); i++) {
     float a = (!naAbas && aba == 1 && focoH == i) ? 1.0f : 0.0f;
     animH[i] = reduz ? a
                      : anim_mola(animH[i], a, dt,
@@ -796,7 +818,7 @@ void agendaui_atualizar(float dt, Uint32 agora) {
   // The pinned month strip covers the top of the list once it scrolls, so a
   // row coming in from above must land BELOW it — except at the very top,
   // where its own band is there and nothing is pinned.
-  { float pin = AG_FAIXA_H - 16.0f;
+  { float pin = AG_FAIXA_H - 16.0f;   // AG_PIN, defined further down
     // UP NEXT
     y = yDe(foco) - alturaFaixas(foco);
     h = alturaFaixas(foco) + alturaLinha(foco);
@@ -812,10 +834,10 @@ void agendaui_atualizar(float dt, Uint32 agora) {
     // WATCH HISTORY
     alvoY = scrollH;
     if (nH > 0) {
-      y = yH(focoH) - histFaixas(focoH);
-      h = histFaixas(focoH) + AG_LINHA_H;
+      y = yH(focoH) - faixaHDoc[focoH];
+      h = faixaHDoc[focoH] + (focoH < nH ? AG_LINHA_H : AG_MAIS_H);
       if (y - alvoY < 0.0f) alvoY = y;
-      if (alvoY > 0.0f && yH(focoH) - alvoY < pin) alvoY = yH(focoH) - pin;
+      if (yH(focoH) - alvoY < pin) alvoY = yH(focoH) - pin;   // header always pinned
       if (y + h - alvoY > base - topo) alvoY = y + h - (base - topo);
       if (focoH == 0) alvoY = 0.0f;
     }
@@ -1778,19 +1800,32 @@ static int desenhaAba(GfxRect r, float f, int escolhida) {
   return f > 0.5f ? ajustes_tinta_foco() : 200;
 }
 
-// THE PINNED MONTH STRIP at the top of the list: the page background (so rows
-// slide under it), the label and the ruler at the SAME place a month band puts
-// them, so the hand-over from band to strip does not jump. `empurra` <= 0
-// moves it up as the next month's band arrives.
-static void desenhaMesFixo(const char *rot, float x, float xEixo, float xCont,
-                           float xDir, float topo, float empurra) {
-  float pin = AG_FAIXA_H - 16.0f, y = topo + empurra;
-  GfxRect fundo = { 0.0f, y, NV_TELA_W, pin };
-  gfx_cor(fundo, 0.0f, AG_FUNDO, AG_FUNDO, AG_FUNDO, 1.0f);
-  (void)x;
+// THE PINNED MONTH, a header ABOVE the list, not a strip over it.
+//
+// 1.6.27 painted an opaque #0D0D0D strip across the screen for rows to slide
+// under, and on Roro's TV (whose page background is not #0D0D0D: theme colour
+// and the backdrop behind) it read as "a horizontal coloured bar across the
+// whole screen" that does not fit. Now nothing is painted: the label and the
+// ruler sit exactly where a month band puts them, and the LIST IS CLIPPED just
+// under the ruler, so the rows disappear at that line instead of under a
+// slab. At the top of the list the header and the first band coincide, so the
+// hand-over does not move a pixel.
+#define AG_PIN (AG_FAIXA_H - 16.0f)
+static void desenhaMesFixo(const char *rot, float xEixo, float xCont,
+                           float xDir, float topo) {
   txt_tracking(TXT_COND_CAPTION2, rot, 132, 134, 142, xCont,
-               y + AG_FAIXA_H - 22.0f - 26.0f, 1.0f, 2.0f);
-  regua(xEixo, xDir, y + AG_FAIXA_H - 22.0f, 0.62f, 0.10f);
+               topo + AG_FAIXA_H - 22.0f - 26.0f, 1.0f, 2.0f);
+  regua(xEixo, xDir, topo + AG_FAIXA_H - 22.0f, 0.62f, 0.10f);
+}
+
+// "LOAD MORE": a pill at the end of the history, the Library's button look.
+static void desenhaMais(float xCont, float y, float f) {
+  const char *rot = historico_buscando() ? i18n("Carregando…") : i18n("Carregar mais histórico");
+  TxtLinha l = txt_linha(TXT_COND_CALLOUT, rot, 255, 255, 255, 255);
+  GfxRect r = { xCont - AG_CARTAO_PAD, y + 12.0f, (float)l.w + 96.0f, AG_MAIS_H - 24.0f };
+  int cor = desenhaAba(r, f, 0);
+  TxtLinha lc = txt_linha(TXT_COND_CALLOUT, rot, cor, cor, cor, 255);
+  txt_desenhar(lc, r.x + (r.w - (float)lc.w) * 0.5f, r.y + (r.h - (float)lc.h) * 0.5f);
 }
 
 // THE WATCH HISTORY TAB: header lines, then the list — newest first, grouped by
@@ -1798,7 +1833,7 @@ static void desenhaMesFixo(const char *rot, float x, float xEixo, float xCont,
 static void desenhaAbaHistorico(float x, float xDir, float yc, Uint32 agora) {
   float xChipDir = x + AG_CHIP_W, xEixo = xChipDir + AG_EIXO_GAP;
   float xCont = xEixo + AG_CONT_GAP, topo, base = listaBase();
-  float pin = AG_FAIXA_H - 16.0f;
+  float pin = AG_PIN;
   int est = historico_estado(), k;
   char sub[200];
   (void)agora;
@@ -1824,7 +1859,8 @@ static void desenhaAbaHistorico(float x, float xDir, float yc, Uint32 agora) {
   if (nH == 0) return;
 
   { AgMedidas m = medidas(xCont, xDir); xDir = m.xCartao + m.wCartao; }
-  gfx_recorte(0, topo, NV_TELA_W, base - topo);
+  // The list lives under the pinned month header (see desenhaMesFixo).
+  gfx_recorte(0, topo + pin, NV_TELA_W, base - topo - pin);
 
   // The axis: from the first row's node to the last one's.
   { float y0 = topo + yH(0) + AG_LINHA_H * 0.5f - scrollH;
@@ -1832,7 +1868,7 @@ static void desenhaAbaHistorico(float x, float xDir, float yc, Uint32 agora) {
     if (y1 > y0) desenhaEixo(xEixo, y0, y1, 0); }
 
   for (k = 0; k < nH; k++) {
-    float y = topo + yH(k) - scrollH, hf = histFaixas(k);
+    float y = topo + yH(k) - scrollH, hf = faixaHDoc[k];
     if (y - hf > base || y + AG_LINHA_H < topo) continue;
     if (histNovoMes(k)) {
       char rot[80];
@@ -1843,6 +1879,10 @@ static void desenhaAbaHistorico(float x, float xDir, float yc, Uint32 agora) {
     }
     desenhaNoHist(xEixo, y + AG_LINHA_H * 0.5f, animH[k], histNovoDia(k));
     desenhaConteudoHist(k, xCont, xDir, y, animH[k]);
+  }
+  if (histTemMais()) {
+    float y = topo + yH(nH) - scrollH;
+    if (y < base && y + AG_MAIS_H > topo) desenhaMais(xCont, y, animH[nH]);
   }
 
   // THE DAY'S STATION, once per day group, PINNED: it rides at the top of the
@@ -1855,33 +1895,22 @@ static void desenhaAbaHistorico(float x, float xDir, float yc, Uint32 agora) {
     while (b + 1 < nH && !histNovoDia(b + 1)) b++;
     cTop = topo + yH(k) + AG_LINHA_H * 0.5f - scrollH;
     cBot = topo + yH(b) + AG_LINHA_H * 0.5f - scrollH;
-    linha = topo + (scrollH > 0.5f ? pin : 0.0f) + AG_LINHA_H * 0.5f;
+    linha = topo + pin + AG_LINHA_H * 0.5f;
     c = cTop < linha ? (cBot < linha ? cBot : linha) : cTop;
     if (c - AG_LINHA_H * 0.5f > base || c + AG_LINHA_H * 0.5f < topo) continue;
     for (g = k; g <= b; g++) if (animH[g] > f) f = animH[g];
     desenhaEstacaoHist(&hist[k], x, c, f);
   }
 
-  // THE PINNED MONTH, as in Up next.
-  if (scrollH > 0.5f) {
-    int topoK = -1, j;
-    float empurra = 0.0f;
+  gfx_sem_recorte();
+  // THE PINNED MONTH: the month of the topmost row still below the header.
+  { int topoK = nH - 1;
     char rot[80];
     for (k = 0; k < nH; k++)
       if (topo + yH(k) + AG_LINHA_H - scrollH > topo + pin) { topoK = k; break; }
-    if (topoK >= 0) {
-      rotuloMes(hist[topoK].data, rot, sizeof rot);
-      for (j = topoK + 1; j < nH; j++) {
-        float yb;
-        if (!histNovoMes(j)) continue;
-        yb = topo + yH(j) - histFaixas(j) - scrollH;
-        if (yb < topo + pin) empurra = yb - (topo + pin);
-        break;
-      }
-      desenhaMesFixo(rot, x, xEixo, xCont, xDir, topo, empurra);
-    }
+    rotuloMes(hist[topoK].data, rot, sizeof rot);
+    desenhaMesFixo(rot, xEixo, xCont, xDir, topo);
   }
-  gfx_sem_recorte();
 }
 
 void agendaui_desenhar(Uint32 agora) {
@@ -2022,7 +2051,11 @@ void agendaui_desenhar(Uint32 agora) {
   // The rules of the bands (HOJE, month, separator) end where the card ends.
   { AgMedidas m = medidas(xCont, xDir); xDir = m.xCartao + m.wCartao; }
 
-  gfx_recorte(0, topo, NV_TELA_W, base - topo);
+  // Scrolled, the list goes under the pinned month header (desenhaMesFixo);
+  // at the top the HOJE band is the header.
+  { int fixo = scrollY > 0.5f;
+    gfx_recorte(0, topo + (fixo ? AG_PIN : 0.0f), NV_TELA_W,
+                base - topo - (fixo ? AG_PIN : 0.0f)); }
 
   // THE AXIS FIRST, behind everything. In two parts: solid from the origin to the
   // last dated node, dashed from there to the end. Drawing it per row would make the
@@ -2053,28 +2086,18 @@ void agendaui_desenhar(Uint32 agora) {
     desenhaNo(xEixo, y + AG_LINHA_H * 0.5f, it, hoje, animFoco[i]);
     desenhaConteudo(it, xCont, xDir, y, h, animFoco[i]);
   }
-  // THE PINNED MONTH: the label of the topmost visible row's month (or "No
-  // date expected" past the separator) stays at the top of the list, pushed
-  // up by the next band when that one arrives.
-  if (scrollY > 0.5f) {
-    float pin = AG_FAIXA_H - 16.0f, empurra = 0.0f;
-    char rot[80] = "";
-    int topoI = -1, j;
-    for (i = 0; i < n; i++)
-      if (topo + yDe(i) + alturaLinha(i) - scrollY > topo + pin) { topoI = i; break; }
-    if (topoI >= 0) {
-      const AgItem *it = agenda_lista(topoI);
-      if (temData(it)) rotuloMes(it->dataProx, rot, sizeof rot);
-      else maiusc(rot, sizeof rot, i18n("Sem data prevista"));
-      for (j = topoI + 1; j < n; j++) {
-        float yb = topo + yDe(j) - alturaFaixas(j) - scrollY;
-        if (alturaFaixas(j) <= 0.0f) continue;
-        if (yb < topo + pin) empurra = yb - (topo + pin);
-        break;
-      }
-      desenhaMesFixo(rot, x, xEixo, xCont, xDir, topo, empurra);
-    }
-  }
   gfx_sem_recorte();
+  // THE PINNED MONTH: the topmost visible row's month (or "No date expected"
+  // past the separator), once the list has scrolled.
+  if (scrollY > 0.5f) {
+    char rot[80] = "";
+    int topoI = n - 1;
+    for (i = 0; i < n; i++)
+      if (topo + yDe(i) + alturaLinha(i) - scrollY > topo + AG_PIN) { topoI = i; break; }
+    { const AgItem *it = agenda_lista(topoI);
+      if (temData(it)) rotuloMes(it->dataProx, rot, sizeof rot);
+      else maiusc(rot, sizeof rot, i18n("Sem data prevista")); }
+    desenhaMesFixo(rot, xEixo, xCont, xDir, topo);
+  }
   if (ctxA > 0.01f) desenhaContexto(ctxA);
 }
