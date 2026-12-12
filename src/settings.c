@@ -55,7 +55,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// App version: comes from the build (-DNV_VERSAO, which tools/env.sh reads from
+// App version: comes from the build (-DNV_VERSION, which tools/env.sh reads from
 // appinfo.json). It used to be a literal here and stayed stuck at 1.0.44 for nine
 // releases — the Ajustes screen lied about the version. "dev" only appears in a
 // manual build, without env.sh.

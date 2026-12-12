@@ -26,7 +26,7 @@ source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
 
 # --alto-cache: the same variant as tools/arm.sh --alto-cache, for whoever has a
 # Samsung with RAM to spare and wants to test the texture cache pinned at 300 MB
-# (NV_TEX_MB_FIXO). Comes out in build/tizen-highcache, and the tizen-wgt.sh that follows
+# (NV_TEX_MB_FIXED). Comes out in build/tizen-highcache, and the tizen-wgt.sh that follows
 # inherits the folder and the name through the same variables. There the textures live
 # in the GPU process, outside the wasm's 256 MiB heap — nobody measured how far
 # the TV's browser holds up; and that is why it is a variant, not the default.

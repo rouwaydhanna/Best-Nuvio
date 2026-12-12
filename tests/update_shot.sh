@@ -18,7 +18,7 @@ for source in src/*.c; do
   case "$source" in src/main.c|src/update.c) continue;; esac
   sources+=("$source")
 done
-# tools/env.sh injects -DNV_VERSAO from appinfo.json: without it the line
+# tools/env.sh injects -DNV_VERSION from appinfo.json: without it the line
 # "Voce esta na X" comes out as "dev", which is not what the TV shows.
 ENV_D=$(tools/env.sh)
 eval cc "${sources[@]}" tests/update_shot.c -Isrc -o /tmp/nuvio-update-shot \

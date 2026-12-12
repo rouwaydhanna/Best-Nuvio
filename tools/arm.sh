@@ -10,7 +10,7 @@
 #                                # cache) without taking down what is installed.
 #   bash tools/arm.sh --high-cache [--ipk|--build]   (--alto-cache still works)
 #                                # HIGH CACHE variant: texture budget
-#                                # pinned at 300 MB (NV_TEX_MB_FIXO), for a TV
+#                                # pinned at 300 MB (NV_TEX_MB_FIXED), for a TV
 #                                # with lots of RAM. The .ipk comes out with the -highcache suffix
 #                                # and the stamped title says "high
 #                                # cache". The regular build decides the budget at
@@ -75,8 +75,8 @@ echo "==> compilando para ARM"
 # replaces the first, and the file with the anonymous key would be left behind in
 # /tmp every time --ipk mode was used.
 LIXO=""
-clear() { [ -n "$LIXO" ] && rm -rf $LIXO; }
-trap clear EXIT
+cleanup() { [ -n "$LIXO" ] && rm -rf $LIXO; }
+trap cleanup EXIT
 ENVF=$(mktemp); LIXO="$LIXO $ENVF"
 tools/env.sh --env-file "$ENVF"
 # NUVIO_EXTRA_CFLAGS: extra flags for a test build, without touching the
@@ -110,7 +110,7 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
     -DNV_SIMKL_APP="\"$NV_SIMKL_APP\"" \
     -DNV_TMDB_API_KEY="\"$NV_TMDB_API_KEY\"" \
     -DNV_REC_URL="\"$NV_REC_URL\"" \
-    -DNV_VERSAO="\"$NV_VERSAO\"" \
+    -DNV_VERSION="\"$NV_VERSION\"" \
     -I$SR/usr/include -I$SR/usr/include/SDL2 \
     -lSDL2 -lSDL2_image -lSDL2_ttf -lGLESv2 -lEGL -ldl -lpthread -lz -lm $ASS_LIBS'
 

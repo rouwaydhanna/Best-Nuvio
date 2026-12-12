@@ -75,7 +75,7 @@ REC=$(value NUVIO_REC_URL)
 # The app version comes from appinfo.json — SINGLE SOURCE. It already lived in three
 # places (appinfo.json, tizen-config.xml and a #define in settings.c) and the
 # third stayed at 1.0.44 for nine releases: the Settings screen lied
-# about the version. The binary receives -DNV_VERSAO and arm.sh's check requires
+# about the version. The binary receives -DNV_VERSION and arm.sh's check requires
 # finding the value inside it, as with the other keys.
 VER=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$RAIZ/deploy/app/appinfo.json" | head -1)
 VERT=$(grep -v "<?xml" "$RAIZ/tools/tizen-config.xml" | sed -n 's/.*[[:space:]]version="\([0-9.]*\)".*/\1/p' | head -1)
