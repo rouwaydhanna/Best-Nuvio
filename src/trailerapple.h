@@ -51,3 +51,5 @@ const char *trailerapple_motivo(const char *imdb);
 int  trailerapple_premium_falhou(const char *url);
 // LG: the trailer at `url` played; a premium variant proves this TV takes them.
 void trailerapple_premium_tocou(const char *url);
+// LG: the H.264 stand-in died too; the premium failure is taken back.
+void trailerapple_h264_falhou(const char *url);

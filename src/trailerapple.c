@@ -20,6 +20,7 @@ typedef struct {
   char url[1024];       // master da Apple (ABR completo)
   char toca[600];       // LG: file:// of the master reduced to ONE variant; Samsung: URL of its media playlist (varianteMidia); or empty
   int  tocaQual;        // quality ceiling with which `toca` was built
+  int  trocouH264;      // premium died and was swapped for H.264 this run
   int  premium;         // `toca` holds a 4K/HEVC/HDR variant (not the H.264 SDR one)
   long expira;
   int  emVoo, respondeu;
@@ -146,13 +147,13 @@ static void premiumLer(void) {
   FILE *f;
   if (premiumFalhas >= 0) return;
   premiumFalhas = 0; premiumOk = 0;
-  if (!dados_caminho(c, sizeof c, "trailer/.premium")) return;
+  if (!dados_caminho(c, sizeof c, "trailer/.premium-v2")) return;
   if ((f = fopen(c, "r")) != NULL) { if (fscanf(f, "%d %d", &premiumFalhas, &premiumOk) < 1) premiumFalhas = 0; fclose(f); }
 }
 static void premiumGravar(void) {
   char c[600];
   FILE *f;
-  if (!dados_caminho(c, sizeof c, "trailer/.premium")) return;
+  if (!dados_caminho(c, sizeof c, "trailer/.premium-v2")) return;
   if ((f = fopen(c, "w")) != NULL) { fprintf(f, "%d %d\n", premiumFalhas, premiumOk); fclose(f); }
 }
 static int premiumPermitido(const char *imdb) {
@@ -161,6 +162,22 @@ static int premiumPermitido(const char *imdb) {
   if (premiumFalhas >= 2 && !premiumOk) return 0;
   for (i = 0; i < nPremiumNao; i++) if (!strcmp(premiumNao[i], imdb)) return 0;
   return 1;
+}
+
+// Drops NAME=value (quoted or not) and its comma from an EXT-X-STREAM-INF line.
+static void tirarAtributo(char *inf, const char *nome) {
+  size_t n = strlen(nome);
+  char *p = inf;
+  while ((p = strstr(p, nome)) != NULL) {
+    char *fimA;
+    if (!((p > inf && (p[-1] == ',' || p[-1] == ':')) && p[n] == '=')) { p += n; continue; }
+    fimA = p + n + 1;
+    if (*fimA == '"') { fimA = strchr(fimA + 1, '"'); fimA = fimA ? fimA + 1 : p + strlen(p); }
+    else while (*fimA && *fimA != ',' && *fimA != '\r' && *fimA != '\n') fimA++;
+    if (p[-1] == ',') p--;            // ",NAME=v" -> ""
+    else if (*fimA == ',') fimA++;    // ":NAME=v," -> ":"
+    memmove(p, fimA, strlen(fimA) + 1);
+  }
 }
 
 static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam, int *premium) {
@@ -208,6 +225,17 @@ static int montarReduzido(const char *imdb, int teto, char *saida, unsigned tam,
     }
   }
   if (!melhorW) { fclose(f); return 0; }
+  // GROUPS THE REDUCED PLAYLIST DOESN'T CARRY (Roro, 12/12, 1.6.29: The Dark
+  // Knight died before the first frame on the 4K HEVC AND on the 1080p H.264
+  // variant, so the codec was never it). Apple's line names SUBTITLES and
+  // CLOSED-CAPTIONS groups, and the reduced master only copies the audio
+  // EXT-X-MEDIA: a variant pointing at groups that don't exist is invalid HLS,
+  // and the LG engine kills the pipeline over it. Content steering's
+  // PATHWAY-ID / STABLE-VARIANT-ID go too (no steering manifest here).
+  tirarAtributo(melhorInf, "SUBTITLES");
+  tirarAtributo(melhorInf, "CLOSED-CAPTIONS");
+  tirarAtributo(melhorInf, "PATHWAY-ID");
+  tirarAtributo(melhorInf, "STABLE-VARIANT-ID");
   // Step 2: write the reduced one with the variant's audio group.
   g = fopen(cr, "w");
   if (!g) { fclose(f); return 0; }
@@ -810,6 +838,7 @@ int trailerapple_premium_falhou(const char *url) {
     if (nPremiumNao < PF_MAX) snprintf(premiumNao[nPremiumNao++], sizeof premiumNao[0], "%s", id);
     e->tocaQual = ajustes_trailer_qualidade();
     r = montarReduzido(id, e->tocaQual, e->toca, sizeof e->toca, &e->premium);
+    e->trocouH264 = r;
     if (!r) e->toca[0] = 0;
     printf("[trailer] apple %s: variante premium morreu nesta TV (falhas %d, sucessos %d): %s\n",
            id, premiumFalhas, premiumOk, r ? "H.264 no lugar" : "sem outra");
@@ -817,6 +846,24 @@ int trailerapple_premium_falhou(const char *url) {
   }
   destrancar();
   return r;
+}
+// The H.264 stand-in died too: the premium variant wasn't the culprit, so its
+// failure is taken back off the TV's record.
+void trailerapple_h264_falhou(const char *url) {
+  char id[24];
+  Entrada *e;
+  if (!idDoCaminho(url, id, sizeof id)) return;
+  trancar();
+  e = achar(id);
+  if (e && e->trocouH264) {
+    e->trocouH264 = 0;
+    premiumLer();
+    if (premiumFalhas > 0) { premiumFalhas--; premiumGravar(); }
+    if (nPremiumNao > 0 && !strcmp(premiumNao[nPremiumNao - 1], id)) nPremiumNao--;
+    printf("[trailer] apple %s: H.264 tambem morreu, a falha nao era da variante premium\n", id);
+    fflush(stdout);
+  }
+  destrancar();
 }
 void trailerapple_premium_tocou(const char *url) {
   char id[24];

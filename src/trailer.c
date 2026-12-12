@@ -684,6 +684,7 @@ void trailer_atualizar(Uint32 agora) {
     trailerapple_premium_tocou(fonteAtual);
   }
   if (!reabreEm && (video_terminou() || video_falhou())) {
+    if (video_falhou()) trailerapple_h264_falhou(fonteAtual);
     falhouUltima = video_falhou() ? 1 : 0;
     trailer_fechar();
   }
