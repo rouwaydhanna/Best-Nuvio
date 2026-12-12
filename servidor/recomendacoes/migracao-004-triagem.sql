@@ -1,10 +1,10 @@
--- Estado da triagem automatica dos registros (tools/triagem.py, rodada pela
--- Action .github/workflows/triagem.yml). Fica AQUI, e nao no repositorio,
--- porque o repositorio e publico e os registros trazem ids de pessoa; o que
--- sai para o GitHub e so o agregado (contagens por padrao/versao/plataforma).
+-- State of the automatic triage of logs (tools/triagem.py, run by the
+-- Action .github/workflows/triagem.yml). It lives HERE, and not in the repository,
+-- because the repository is public and the logs carry person ids; what
+-- goes to GitHub is only the aggregate (counts per pattern/version/platform).
 --
--- Uma linha por (rodada, padrao, versao, plataforma). `ultimo_log` e o maior
--- registro.id que a rodada leu: a proxima comeca dele.
+-- One row per (run, pattern, version, platform). `ultimo_log` is the highest
+-- registro.id the run read: the next one starts from it.
 CREATE TABLE IF NOT EXISTS triagem (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   criado      INTEGER NOT NULL,

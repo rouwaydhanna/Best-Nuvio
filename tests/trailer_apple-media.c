@@ -45,15 +45,15 @@ static void check(const char *name_str, int ok) { printf("%s %s\n", ok ? "ok " :
 
 int main(void) {
   char u[600];
-  check("sem teto: avc1 mais largo, primeiro pathway, sem \\r",
+  check("no ceiling: widest avc1, first pathway, no \\r",
           variantMedia(MASTER, 0, u, sizeof u) && !strcmp(u, "https://vod-ap/avc-1920.m3u8"));
-  check("avc1 ganha de hvc1 mais largo e Dolby Vision fica fora", !strstr(u, "hvc") && !strstr(u, "dv-"));
+  check("avc1 beats a wider hvc1 and Dolby Vision stays out", !strstr(u, "hvc") && !strstr(u, "dv-"));
   check("teto 720: cabe em 1280 e URI relativa e descartada",
           variantMedia(MASTER, 720, u, sizeof u) && !strcmp(u, "https://vod-ap/avc-554.m3u8"));
   check("teto 1080 cabe em 1920", variantMedia(MASTER, 1080, u, sizeof u) && !strcmp(u, "https://vod-ap/avc-1920.m3u8"));
   check("nunca devolve o master nem playlist de I-frames", !strstr(u, "iframe") && strncmp(u, "https://play-edge", 17));
   check("so hvc1: usa hvc1", variantMedia(SO_HEVC, 0, u, sizeof u) && !strcmp(u, "https://vod/hvc-1186.m3u8"));
-  check("master vazio ou nulo: nada", !variantMedia("#EXTM3U\n", 0, u, sizeof u) && !variantMedia(NULL, 0, u, sizeof u));
-  puts(failures ? "trailerapple-midia: FALHOU" : "trailerapple-midia: tudo ok");
+  check("empty or null master: nothing", !variantMedia("#EXTM3U\n", 0, u, sizeof u) && !variantMedia(NULL, 0, u, sizeof u));
+  puts(failures ? "trailerapple-media: FAILED" : "trailerapple-midia: tudo ok");
   return failures ? 1 : 0;
 }

@@ -58,7 +58,7 @@ int main(void) {
   heroCurrent = 3;
   keycode(home_event, SDL_KEYDOWN, SDLK_DOWN);
   if (focusHero || focus.row != 0 || focus.column != 3) {
-    fprintf(stderr, "Down do destaque foi para fileira %d coluna %d (esperado 0/3)\n",
+    fprintf(stderr, "Down from the spotlight went to row %d column %d (expected 0/3)\n",
             focus.row, focus.column);
     return 1;
   }
@@ -70,7 +70,7 @@ int main(void) {
   heroCurrent = 4;
   keycode(home_event, SDL_KEYDOWN, SDLK_DOWN);
   assert(!focusHero && focus.row == 0 && focus.column == 1);
-  puts("ok  titulo fora da fileira: coluna lembrada");
+  puts("ok  title outside the row: column remembered");
 
   // 2. A session that stopped midway: the "Resume now" row on top.
   home_register_ret(2, 600.0, 3000.0);
@@ -82,7 +82,7 @@ int main(void) {
   keycode(ctx_event, SDL_KEYUP, SDLK_RETURN);     // the OK that opened it
   keycode(ctx_event, SDL_KEYDOWN, SDLK_RETURN);   // 1st option: Start from beginning
   assert(!ctx_is_open() && ctx_asked_of_start() == 2 && ctx_asked_of_start() == -1);
-  puts("ok  menu da retomada: Comecar do inicio pede o titulo");
+  puts("ok  resume menu: Start from the beginning asks for the title");
 
   ctx_mark_resumed();
   ctx_open(2);

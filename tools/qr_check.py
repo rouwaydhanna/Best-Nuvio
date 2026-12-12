@@ -27,13 +27,13 @@ import numpy as np
 # One case per reason, not on a whim:
 CASOS = [
     "https://nuvio.tv/tv-login?code=fa0010cad8b5d2f512e58646ab82ca6b",  # o caso real
-    "https://nuvio.tv/tv-login?code=00000000000000000000000000000000",  # dados quase todos iguais
+    "https://nuvio.tv/tv-login?code=00000000000000000000000000000000",  # almost all-equal data
     "A",                    # a menor entrada possivel
     "HELLO WORLD",
     "12345678901234567",
-    "x" * 53,               # ultimo que cabe na versao 3
-    "y" * 54,               # o primeiro que forca a versao 4
-    "z" * 78,               # ultimo da versao 4
+    "x" * 53,               # last that fits in version 3
+    "y" * 54,               # the first that forces version 4
+    "z" * 78,               # last of version 4
     "w" * 106,              # versao 5
     "k" * 134,              # versao 6, o limite do modulo
 ]
@@ -67,22 +67,22 @@ def main():
         m = matriz(binario, texto)
         rot = texto if len(texto) <= 34 else f"{texto[:10]}…({len(texto)}B)"
         if m is None:
-            print(f"FALHA  {rot}: o app recusou, mas isto cabe")
+            print(f"FAILED  {rot}: the app refused, but this fits")
             falhas += 1
             continue
         lido = decodificar(m)
         if lido == texto:
             print(f"ok     {rot}: {len(m)}x{len(m)} decodificado igual")
         else:
-            print(f"FALHA  {rot}: {len(m)}x{len(m)} decodificou como {lido[:34]!r}")
+            print(f"FAILED  {rot}: {len(m)}x{len(m)} decoded as {lido[:34]!r}")
             falhas += 1
     for texto in CASOS_QUE_DEVEM_FALHAR:
         if matriz(binario, texto) is None:
-            print(f"ok     ({len(texto)}B): recusado, como esperado")
+            print(f"ok     ({len(texto)}B): refused, as expected")
         else:
-            print(f"FALHA  ({len(texto)}B): devia ter sido recusado")
+            print(f"FAILED  ({len(texto)}B): should have been refused")
             falhas += 1
-    print("\n" + ("TODOS LEGIVEIS" if not falhas else f"{falhas} FALHA(S)"))
+    print("\n" + ("ALL READABLE" if not falhas else f"{falhas} FALHA(S)"))
     return 1 if falhas else 0
 
 

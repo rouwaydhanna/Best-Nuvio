@@ -1,25 +1,25 @@
 -- Esquema do servico de recomendacoes entre amigos.
--- Nada aqui guarda token, e-mail ou IP: so o identificador estavel da pessoa.
+-- Nothing here stores a token, e-mail or IP: only the person's stable identifier.
 
 CREATE TABLE IF NOT EXISTS pessoa (
   id     TEXT PRIMARY KEY,          -- "trakt:<slug>" | "nuvio:<sub>"
   nome   TEXT NOT NULL DEFAULT '',
   codigo TEXT UNIQUE,               -- 6 chars a-z0-9, para pareamento
-  -- FOTO DE PERFIL, capturada na verificacao de identidade e nunca enviada
-  -- pelo cliente: quem diz qual e a cara de alguem e quem emitiu o token.
-  -- Vazio e o estado NORMAL da conta Nuvio (o Supabase nao devolve foto na
-  -- verificacao) — a TV cai na inicial num disco colorido, como profile_picker.c.
+  -- PROFILE PHOTO, captured during identity verification and never sent
+  -- by the client: who says what someone looks like is whoever issued the token.
+  -- Empty is the NORMAL state of a Nuvio account (Supabase returns no photo on
+  -- verification) — the TV falls back to the initial on a colored disc, like profile_picker.c.
   avatar TEXT NOT NULL DEFAULT '',
-  -- "ACEITO APARECER PARA OUTRAS PESSOAS". 0 = nao, e 0 e o padrao de todo
-  -- mundo, inclusive de quem ja estava no banco antes da coluna existir (ver
-  -- migracao-002). So vira 1 por um POST /v1/descobrivel autenticado COM O
-  -- TOKEN DA PROPRIA PESSOA — a rota nao aceita id de terceiro, entao nao ha
-  -- pedido possivel que ligue o sinalizador de outra pessoa.
+  -- "I AGREE TO APPEAR TO OTHER PEOPLE". 0 = no, and 0 is everyone's
+  -- default, including whoever was already in the database before the column existed (see
+  -- migracao-002). It only becomes 1 through an authenticated POST /v1/descobrivel WITH THE
+  -- PERSON'S OWN TOKEN — the route accepts no third-party id, so there is no
+  -- possible request that turns on another person's flag.
   --
-  -- O QUE ELE GOVERNA, e so isto: se a pessoa pode APARECER na lista de
-  -- sugestoes de alguem. Nao governa receber recomendacao, nao governa ser
-  -- encontrada pelo codigo de pareamento (quem dita o codigo ja escolheu ser
-  -- achado) e nao governa a lista de contatos que ela ja tem.
+  -- WHAT IT GOVERNS, and only this: whether the person may APPEAR in someone's
+  -- suggestion list. It doesn't govern receiving recommendations, doesn't govern being
+  -- found by pairing code (whoever gives out the code already chose to be
+  -- found) and doesn't govern the contact list they already have.
   descobrivel INTEGER NOT NULL DEFAULT 0,
   criado INTEGER NOT NULL,
   visto  INTEGER NOT NULL
@@ -46,9 +46,9 @@ CREATE TABLE IF NOT EXISTS rec (
   ano    TEXT NOT NULL DEFAULT '',
   modelo INTEGER NOT NULL DEFAULT 0,   -- indice do template; -1 = texto livre
   texto  TEXT NOT NULL DEFAULT '',
-  -- NOTA DO IMDb EM CENTESIMOS (83 = 8,3), como o `nota` do CatItem. Viaja COM
-  -- a recomendacao porque quem recebe pode nao ter o titulo no catalogo dele —
-  -- que e exatamente o caso que uma recomendacao cobre. 0 = desconhecida.
+  -- IMDb RATING IN HUNDREDTHS (83 = 8.3), like the CatItem's `nota`. It travels WITH
+  -- the recommendation because the receiver may not have the title in their catalog —
+  -- which is exactly the case a recommendation covers. 0 = unknown.
   nota   INTEGER NOT NULL DEFAULT 0,
   visto  INTEGER NOT NULL DEFAULT 0,
   aberto INTEGER NOT NULL DEFAULT 0
@@ -56,8 +56,8 @@ CREATE TABLE IF NOT EXISTS rec (
 CREATE INDEX IF NOT EXISTS rec_para ON rec(para, id);
 CREATE INDEX IF NOT EXISTS rec_de   ON rec(de, criado);
 
--- Cache da verificacao de identidade. Sem ele cada TV bateria no Trakt (ou no
--- Supabase do Nuvio) uma vez por minuto so para dizer quem e. Guarda o SHA-256
+-- Identity verification cache. Without it every TV would hit Trakt (or the
+-- Nuvio Supabase) once a minute just to say who it is. Stores the SHA-256
 -- do token, nunca o token.
 CREATE TABLE IF NOT EXISTS sessao (
   hash   TEXT PRIMARY KEY,
@@ -66,4 +66,4 @@ CREATE TABLE IF NOT EXISTS sessao (
   expira INTEGER NOT NULL
 );
 
--- Ver migracao-003-registro.sql (registro de sessao que morreu).
+-- See migracao-003-registro.sql (log of a session that died).

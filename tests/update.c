@@ -13,7 +13,7 @@
 #include <assert.h>
 
 static int failures = 0;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); printf("\n"); } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static char *readFile(const char *name_str) {
   FILE *f = fopen(name_str, "rb"); long n; char *s;
@@ -25,26 +25,26 @@ static char *readFile(const char *name_str) {
 
 int main(int argc, char **argv) {
   CHECK(moreNew("1.0.54", "1.0.53"), "1.0.54 > 1.0.53");
-  CHECK(!moreNew("1.0.53", "1.0.53"), "igual nao e mais nova");
-  CHECK(!moreNew("1.0.52", "1.0.53"), "1.0.52 nao e mais nova");
+  CHECK(!moreNew("1.0.53", "1.0.53"), "equal isn't newer");
+  CHECK(!moreNew("1.0.52", "1.0.53"), "1.0.52 isn't newer");
   CHECK(moreNew("1.1.0", "1.0.99"), "1.1.0 > 1.0.99");
   CHECK(moreNew("2.0", "1.9.9"), "2.0 > 1.9.9");
-  CHECK(moreNew("1.0.53", "dev"), "qualquer tag e mais nova que dev");
+  CHECK(moreNew("1.0.53", "dev"), "any tag is newer than dev");
 
   { char tag[48] = "", body[8192] = "";
     char *j = readFile("tests/update_latest.json");
     CHECK(j != NULL, "fixture tests/update_latest.json");
     if (j) {
       CHECK(textJson(j, "tag_name", tag, sizeof tag), "tag_name");
-      CHECK(tag[0] == 'v', "tag comeca com v: %s", tag);
+      CHECK(tag[0] == 'v', "tag starts with v: %s", tag);
       CHECK(textJson(j, "body", body, sizeof body), "body");
-      CHECK(strchr(body, '\n') != NULL, "body tem quebra de linha de verdade");
-      CHECK(strstr(body, "\\n") == NULL, "body sem \\n literal");
+      CHECK(strchr(body, '\n') != NULL, "body has real line breaks");
+      CHECK(strstr(body, "\\n") == NULL, "body without a literal \\n");
       clearRatings(body, ratings, sizeof ratings);
       printf("--- notas limpas ---\n%s--------------------\n", ratings);
-      CHECK(strstr(ratings, "\001Fixed") != NULL || strstr(ratings, "\001Added") != NULL, "secao virou \\x01");
-      CHECK(strstr(ratings, "\xe2\x80\xa2 ") != NULL, "item virou bala");
-      CHECK(strstr(ratings, "**") == NULL, "sem negrito markdown");
+      CHECK(strstr(ratings, "\001Fixed") != NULL || strstr(ratings, "\001Added") != NULL, "section became \\x01");
+      CHECK(strstr(ratings, "\xe2\x80\xa2 ") != NULL, "item became a bullet");
+      CHECK(strstr(ratings, "**") == NULL, "no markdown bold");
       CHECK(strstr(ratings, "Notes") == NULL, "secao Notes cortada");
       CHECK(strstr(ratings, ".wgt") == NULL, "rodape de instalacao cortado");
       // THE RIGHT ASSET AMONG TWO. The release carries .wgt AND .ipk, and the .wgt comes
@@ -58,12 +58,12 @@ int main(int argc, char **argv) {
       { char url[512], hash[80];
         int found = findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX);
 #ifdef NV_TEX_MB_FIXED
-        CHECK(!found, "build highcache nao aceita release so com o .ipk normal");
+        CHECK(!found, "highcache build doesn't accept a release with only the normal .ipk");
         CHECK(url[0] == 0, "e a url fica vazia");
 #else
         CHECK(found, "achou um .ipk nos assets");
         CHECK(strstr(url, ".ipk") != NULL && strstr(url, ".wgt") == NULL,
-                "e o .ipk, nao o .wgt: [%s]", url);
+                "and the .ipk, not the .wgt: [%s]", url);
         CHECK(!strncmp(url, "https://", 8), "url absoluta: [%s]", url);
 #endif
       }
@@ -78,15 +78,15 @@ int main(int argc, char **argv) {
     char *j = readFile("lab-catalog/releases/latest.json");
     CHECK(j != NULL, "release atual no catálogo");
     if (j) {
-      CHECK(textJson(j, "tag_name", tag, sizeof tag), "tag da release atual");
-      CHECK(!strcmp(tag, "v1.5.25"), "versão publicada: %s", tag);
-      CHECK(textJson(j, "body", body, sizeof body), "body da release atual");
+      CHECK(textJson(j, "tag_name", tag, sizeof tag), "current release tag");
+      CHECK(!strcmp(tag, "v1.5.25"), "published version: %s", tag);
+      CHECK(textJson(j, "body", body, sizeof body), "current release body");
       clearRatings(body, ratings, sizeof ratings);
-      CHECK(strstr(ratings, "\001Continuar assistindo e conta Nuvio") != NULL, "seção da conta íntegra");
-      CHECK(strstr(ratings, "\001Monstro: A História de Lizzie Borden") != NULL, "seção de Lizzie Borden íntegra");
-      CHECK(strstr(ratings, "\001Verificação") != NULL, "última seção não foi cortada");
-      CHECK(strstr(ratings, "Nuvio account") != NULL, "último item não foi cortado");
-      CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "IPK da release atual encontrado");
+      CHECK(strstr(ratings, "\001Continuar assistindo e conta Nuvio") != NULL, "account section intact");
+      CHECK(strstr(ratings, "\001Monstro: A História de Lizzie Borden") != NULL, "Lizzie Borden section intact");
+      CHECK(strstr(ratings, "\001Verificação") != NULL, "last section wasn't cut");
+      CHECK(strstr(ratings, "Nuvio account") != NULL, "last item wasn't cut");
+      CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "current release IPK found");
       CHECK(strstr(url, "1.5.25_arm.ipk") != NULL, "URL do IPK atual: %s", url);
       CHECK(strlen(hash) == 64, "SHA-256 do IPK atual: %s", hash);
       free(j);
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
   // source-code-only release, or a target that does not install.
   { char url[64], hash[80];
     CHECK(!findIpk("{\"assets\":[]}", url, sizeof url, hash, sizeof hash, AT_SUFFIX),
-            "sem anexo devolve 0");
+            "no attachment returns 0");
     CHECK(url[0] == 0, "e a url fica vazia");
     CHECK(!findIpk("{\"assets\":[{\"browser_download_url\":\"https://x/y.wgt\"}]}",
                       url, sizeof url, hash, sizeof hash, AT_SUFFIX), "so .wgt tambem devolve 0"); }
@@ -111,11 +111,11 @@ int main(int argc, char **argv) {
       "{\"digest\":\"sha256:bbbb\",\"browser_download_url\":\"https://x/b_arm.ipk\"}]}";
     { int found = findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX);
 #ifdef NV_TEX_MB_FIXED
-      CHECK(!found, "sem anexo highcache, nao instala"); }
+      CHECK(!found, "no highcache attachment, doesn't install"); }
 #else
       CHECK(found, "achou o ipk");
       CHECK(!strcmp(url, "https://x/b_arm.ipk"), "url do ipk: [%s]", url);
-      CHECK(!strcmp(hash, "bbbb"), "digest do MESMO anexo, sem o prefixo: [%s]", hash); }
+      CHECK(!strcmp(hash, "bbbb"), "digest of the SAME attachment, without the prefix: [%s]", hash); }
 #endif
   }
 
@@ -132,12 +132,12 @@ int main(int argc, char **argv) {
       "{\"digest\":\"sha256:1111\",\"browser_download_url\":\"https://x/NuvioTV-1.1.3-tizen.wgt\"},"
       "{\"digest\":\"sha256:2222\",\"browser_download_url\":\"https://x/space.nuvio_1.1.3_arm-highcache.ipk\"},"
       "{\"digest\":\"sha256:3333\",\"browser_download_url\":\"https://x/space.nuvio_1.1.3_arm.ipk\"}]}";
-    CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "achou o anexo da variante");
+    CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "found the variant's attachment");
     CHECK(strstr(url, AT_SUFFIX) != NULL, "e o sufixo desta build (%s): [%s]", AT_SUFFIX, url);
 #ifdef NV_TEX_MB_FIXED
     CHECK(!strcmp(hash, "2222"), "digest do anexo highcache: [%s]", hash);
 #else
-    CHECK(strstr(url, "highcache") == NULL, "build normal NAO leva a highcache: [%s]", url);
+    CHECK(strstr(url, "highcache") == NULL, "normal build does NOT take the highcache one: [%s]", url);
     CHECK(!strcmp(hash, "3333"), "digest do anexo normal: [%s]", hash);
 #endif
   }
@@ -153,9 +153,9 @@ int main(int argc, char **argv) {
       "{\"digest\":\"sha256:cccc\",\"browser_download_url\":\"https://x/NuvioTV-1.3.2-webos.ipk\"}]}";
     CHECK(findIpk(j, url, sizeof url, hash, sizeof hash, AT_SUFFIX), "nome NuvioTV-*-webos: achou a variante");
 #ifdef NV_TEX_MB_FIXED
-    CHECK(!strcmp(hash, "bbbb"), "highcache pelo nome novo: [%s]", url);
+    CHECK(!strcmp(hash, "bbbb"), "highcache by the new name: [%s]", url);
 #else
-    CHECK(!strcmp(hash, "cccc") && !strstr(url, "highcache"), "normal pelo nome novo, sem highcache: [%s]", url);
+    CHECK(!strcmp(hash, "cccc") && !strstr(url, "highcache"), "normal by the new name, without highcache: [%s]", url);
 #endif
   }
 
@@ -172,7 +172,7 @@ int main(int argc, char **argv) {
             "so a outra variante devolve 0");
     CHECK(url[0] == 0, "e a url fica vazia"); }
 
-  // JSON com escapes variados
+  // JSON with various escapes
   { char d[64];
     CHECK(textJson("{\"body\":\"a\\nb \\\"c\\\" \\u00e9 d\"}", "body", d, sizeof d), "escapes");
     CHECK(!strcmp(d, "a\nb \"c\"   d"), "escapes decodificados: [%s]", d); }

@@ -118,7 +118,7 @@ int main(void) {
   frame_();
   cw = inHome("continue_watching");
   assert(cw && cw->n == 3 && !inHome("upcoming_section"));
-  puts("ok  streaming: ainda uma fileira so");
+  puts("ok  streaming: still a single row");
 
   // SPLIT: the future one leaves and gets a row right below.
   settings_apply_blob("{\"continueWatchingSortMode\":\"split_upcoming\"}");
@@ -161,7 +161,7 @@ int main(void) {
       assert(pos2("upcoming_section") == pos);
       assert(nRows == base);
     }
-    printf("ok  separar: 18 remontagens, %d fileiras e uma so de futuros\n", base);
+    printf("ok  split: 18 rebuilds, %d rows and only one of upcoming\n", base);
   }
 
   // A repeated key coming from below (catalog published with the same row twice)
@@ -176,7 +176,7 @@ int main(void) {
     cat_set_all(it, 5, fs, 2);
     frame_();
     assert(nRows == base);
-    puts("ok  chave repetida no catalogo: uma fileira so");
+    puts("ok  repeated key in the catalog: a single row");
   }
 
   // ALL FUTURE: no empty Continue watching header is left.
@@ -191,7 +191,7 @@ int main(void) {
   settings_apply_blob("{\"continueWatchingEnabled\":false}");
   frame_();
   assert(!inHome("continue_watching") && !inHome("upcoming_section"));
-  puts("ok  retomada desligada: nenhuma das duas");
+  puts("ok  resume turned off: neither of the two");
   puts("cwordem_home: tudo ok");
   return 0;
 }

@@ -73,10 +73,10 @@ int main(void) {
   xml = malloc(cap);
   snprintf(xml, cap, template, ini1, end1, ini2, end2, ini3, end3, ini1, end1);
 
-  check("processa o molde sem erro", epg_xml_process(xml) == 4);
+  check("processes the template without error", epg_xml_process(xml) == 4);
 
   { int g = epg_match("Globo RJ");
-    check("Globo RJ casa pela forma do id", g >= 0);
+    check("Globo RJ matches by the id's form", g >= 0);
     check("agora = Jornal Nacional",
             g >= 0 && epg_now(g, now, &p) && !strcmp(p.title_text, "Jornal Nacional"));
     check("proximo = Novela & Cia (entidade decodificada)",
@@ -86,25 +86,25 @@ int main(void) {
   }
   check("RecordTV Paulista herda a grade Record TV",
           epg_match("RecordTV Paulista") >= 0);
-  check("Canal Sony casa com SONY CHANNEL",
+  check("Canal Sony matches SONY CHANNEL",
           epg_match("Canal Sony") >= 0);
-  check("H2 casa pelo apelido com History 2",
+  check("H2 matches History 2 by nickname",
           epg_match("H2") >= 0);
-  check("id regional Sao.Paulo/SP..Cartoonito casa",
+  check("regional id Sao.Paulo/SP..Cartoonito matches",
           epg_match("Cartoonito") >= 0);
-  check("parentese do id nao quebra TV Aparecida",
+  check("parenthesis in the id doesn't break TV Aparecida",
           epg_match("TV Aparecida") >= 0);
   check("afiliada SBT Thathi Vale herda a rede sbt",
           epg_match("SBT Thathi Vale") >= 0);
-  check("TV Cidade - RecordTV casa pela chave mais comprida",
+  check("TV Cidade - RecordTV matches by the longest key",
           epg_match("TV Cidade - RecordTV") >= 0);
-  check("canal 24h sem grade nao casa",
+  check("24h channel without a schedule doesn't match",
           epg_match("Aladdin 24h") < 0);
   check("agora fora de canal valido devolve 0",
           !epg_now(9999, now, &p));
 
-  if (failures) { printf("FALHOU: %d checagem(ns)\n", failures); return 1; }
-  puts("PASS: EPG casa nomes do addon com a grade e responde agora/proximos.");
+  if (failures) { printf("FAILED: %d check(s)\n", failures); return 1; }
+  puts("PASS: EPG matches addon names with the schedule and answers now/next.");
   free(xml);
   return 0;
 }

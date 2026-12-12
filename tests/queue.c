@@ -7,7 +7,7 @@ static char *stored;
 int data_write(const char *n, const char *c) { (void)n; free(stored); stored = strdup(c); return 1; }
 char *data_read(const char *n) { (void)n; return stored ? strdup(stored) : NULL; }
 static int failures;
-#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); failures++; } } while (0)
+#define OK(c, m) do { if (!(c)) { printf("FAILED: %s\n", m); failures++; } } while (0)
 int main(void) {
   queue_load(1);
   OK(queue_n() == 0 && !queue_next(NULL), "starts empty");
@@ -24,7 +24,7 @@ int main(void) {
   OK(queue_n() == 1 && !strcmp(queue_next(NULL)->imdb, "tt002"), "after remove");
   queue_clear();
   OK(queue_n() == 0, "clear");
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ok fila\n");
   return 0;
 }

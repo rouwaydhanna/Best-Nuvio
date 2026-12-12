@@ -1,18 +1,18 @@
 #!/bin/bash
 # needs: emcc
 # Quantas vezes o alvo Tizen baixa um GIF (ver tests/texgif_tizen.c). Node,
-# pthreads do Emscripten de verdade, XMLHttpRequest falso que conta pedidos.
+# Real Emscripten pthreads, fake XMLHttpRequest that counts requests.
 #
 #   bash tests/texgif-tizen.sh
 #   NV_TEXGIF_TEX=caminho/tex_cache.c bash tests/texgif-tizen.sh   # outra versao
 #
-# Passou quando imprime
+# Passed when it prints
 #   RESULTADO gif_primeiro=1 gif_de_novo=0 gif_depois_de_reabrir=0 jpg=1 jpg_em_arquivo=0
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
 EMCC="$EMSDK_DIR/upstream/emscripten/emcc"
-[ -x "$EMCC" ] || { echo "texgif-tizen.sh: emcc nao encontrado em $EMSDK_DIR" >&2; exit 127; }
+[ -x "$EMCC" ] || { echo "texgif-tizen.sh: emcc not found in $EMSDK_DIR" >&2; exit 127; }
 OUT="${TMPDIR:-/tmp}/nuvio-texgif"
 mkdir -p "$OUT"
 TESTE="$OUT/texgif_tizen.c"

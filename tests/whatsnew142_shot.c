@@ -81,7 +81,7 @@ static void rules(void) {
   // With the presentation dismissed in this session, primeira_vez does not reopen it.
   diagnostics_intro_first_turn();
   assert(!diagnostics_intro_is_open());
-  puts("PASS: regras do cartao da 1.4.2");
+  puts("PASS: 1.4.2 card rules");
 }
 
 static void capture(const char *name_str) {
@@ -186,6 +186,6 @@ int main(int argc, char **argv) {
   SDL_DestroyWindow(w);
   IMG_Quit();
   SDL_Quit();
-  puts("PASS: capturas da 1.4.2 gravadas.");
+  puts("PASS: 1.4.2 captures written.");
   return 0;
 }

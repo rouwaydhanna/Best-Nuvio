@@ -48,7 +48,7 @@ static void ok(int c, const char *o) { printf("%s %s\n", c ? "ok   " : "FALHA", 
   "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" \
   "Style: Default,Inter Display,28,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,20,20,20,1\n\n" \
   "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-// Duas falas coladas (como fansub faz): 1,000-3,000 e 3,000-6,000.
+// Two back-to-back lines (as fansubs do): 1.000-3.000 and 3.000-6.000.
 static const char *DOC1 = CAB
   "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Primeira fala\n"
   "Dialogue: 0,0:00:03.00,0:00:06.00,Default,,0,0,0,,Segunda fala colada\n";
@@ -73,7 +73,7 @@ int main(void) {
   double t; int empty = 0, withText = 0, first = -1, k, n;
   unsigned g = 7;
   long frames = 0;
-  if (!source2) { printf("fonte ausente\n"); return 2; }
+  if (!source2) { printf("font missing\n"); return 2; }
   ass_render_gen(g); ass_render_clear_sources();
   ass_render_add_source("InterDisplay-Regular.ttf", source2, tf);
   ok(ass_render_load(DOC1, strlen(DOC1), g) == 1, "documento carregado");
@@ -84,7 +84,7 @@ int main(void) {
     for (t = 0.8; t < 5.8; t += 1.0 / 60.0) {
       if (t >= next) { step = next; next += 0.197 + (rand() % 51) / 1000.0; }
       if (!updated && t >= 2.0) {
-        ok(ass_render_update(DOC2, strlen(DOC2), g) == 1, "lote novo aceito na mesma geracao");
+        ok(ass_render_update(DOC2, strlen(DOC2), g) == 1, "new batch accepted in the same generation");
         updated = 1;
       }
       n = ass_render_draw(step, 0, 1.0f, 0, 0, 1920, 1080);
@@ -92,8 +92,8 @@ int main(void) {
       if (step >= 1.25 && step < 5.75) { if (n > 0) withText++; else empty++; }
       frame_();
     } }
-  printf("    %d quadros com fala, %d vazios no meio das falas\n", withText, empty);
-  ok(empty == 0, "nenhum quadro vazio entre 1,25 s e 5,75 s (antes: pisca a cada degrau)");
+  printf("    %d frames with a line, %d empty in the middle of the lines\n", withText, empty);
+  ok(empty == 0, "no empty frame between 1.25 s and 5.75 s (before: flickers at every step)");
 
   printf("[3] relogio fino: a fala entra perto do Start\n");
   ass_render_gen(++g); ass_render_load(DOC2, strlen(DOC2), g);
@@ -104,19 +104,19 @@ int main(void) {
   }
   { double entered = 19.5 + first / 60.0;
     printf("    Start 20,000 s; primeira imagem no quadro de %.3f s (%+.0f ms)\n", entered, (entered - 20.0) * 1000);
-    ok(first >= 0 && entered - 20.0 <= 0.050, "entrou ate 50 ms (3 quadros) depois do Start"); }
+    ok(first >= 0 && entered - 20.0 <= 0.050, "came in within 50 ms (3 frames) after Start"); }
 
   printf("[4] textura so muda quando o quadro muda\n");
   { long u0 = uploads, q = 0;
     for (t = 20.6; t < 21.6; t += 1.0 / 60.0) { ass_render_draw(t, 0, 1.0f, 0, 0, 1920, 1080); frame_(); q++; }
-    printf("    %ld quadros parados na mesma fala: %ld envios de textura\n", q, uploads - u0);
-    ok(uploads - u0 <= 4, "fala parada: no maximo 4 envios em 1 s (antes: 1 por imagem por quadro)"); }
+    printf("    %ld frames stopped on the same line: %ld texture uploads\n", q, uploads - u0);
+    ok(uploads - u0 <= 4, "still line: at most 4 uploads in 1 s (before: 1 per image per frame)"); }
 
   printf("[5] seek de 21,6 s para 2,0 s limpa o quadro velho\n");
   n = ass_render_draw(2.0, 0, 1.0f, 0, 0, 1920, 1080);
-  ok(n == 0, "no quadro do salto, nada da fala de 21 s");
+  ok(n == 0, "on the seek frame, nothing of the 21 s line");
   for (k = 0; k < 30 && n <= 0; k++) { frame_(); n = ass_render_draw(2.0 + k / 60.0, 0, 1.0f, 0, 0, 1920, 1080); }
-  ok(n > 0, "a fala de 2,0 s aparece logo depois do salto");
+  ok(n > 0, "the 2.0 s line shows right after the seek");
 
   printf("[6] mudar a cor da fala ASS atualiza o bitmap sem recarregar a faixa\n");
   ass_render_set_style(0, 1, 0xff3030, 0, 5);
@@ -126,6 +126,6 @@ int main(void) {
   }
   ok(redWatched, "cor escolhida no app aparece nos glifos ASS");
   (void)frames;
-  printf("\n%s (%d falha%s)\n", failures ? "FALHOU" : "ass_pisca: ok", failures, failures == 1 ? "" : "s");
+  printf("\n%s (%d failure%s)\n", failures ? "FALHOU" : "ass_pisca: ok", failures, failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

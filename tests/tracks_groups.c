@@ -1,4 +1,4 @@
-// Exercita o agrupamento real da folha, sem abrir janela ou acessar a rede.
+// Exercises the sheet's real grouping, without opening a window or using the network.
 #include "../src/tracks.c"
 #include <assert.h>
 
@@ -53,10 +53,10 @@ int main(void) {
   snprintf(external[4].file, sizeof external[4].file,
            "The.Example.S01E03.1080p.WEB-DL.x265.en.srt");
   external[4].fps = 23.976;
-  assert(bestSubtitleGroup(2) == 4); // portugues: uma legenda correspondente
+  assert(bestSubtitleGroup(2) == 4); // portuguese: one matching subtitle
   assert(bestSubtitleGroup(3) == 6); // ingles: FPS confirmado desempata
-  assert(bestSubtitleGroup(1) == -1); // faixas embutidas nao recebem badge
-  // Uma legenda externa ativa permanece visivel mesmo fora do filtro.
+  assert(bestSubtitleGroup(1) == -1); // embedded tracks get no badge
+  // An active external subtitle stays visible even outside the filter.
   subExternal = 2; // primeira externa: frances
   buildGroups();
   assert(nGroups == 6 && !strcmp(groups[4].code, "fr"));

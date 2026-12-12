@@ -43,7 +43,7 @@ assert.equal(r.headers.get("access-control-allow-origin"), "*");
 assert.equal(r.headers.get("cache-control"), "no-store");
 assert.equal(pedidos.length, 1);
 assert.ok(pedidos[0].u.startsWith("http://painel.exemplo.tv:8080/player_api.php?"));
-assert.ok(!pedidos[0].u.includes("extra"), "parametro fora da allowlist nao chega ao painel");
+assert.ok(!pedidos[0].u.includes("extra"), "parameter outside the allowlist doesn't reach the panel");
 assert.equal(pedidos[0].op.redirect, "manual");
 console.error("ok  lista: repassa, CORS *, no-store, query remontada");
 
@@ -52,7 +52,7 @@ for (const acao of ["", "&action=get_live_categories", "&action=get_vod_streams"
   r = await rota(`http://p.exemplo.tv/player_api.php?username=a&password=b${acao}`, painel(json("{}")));
   assert.equal(r.status, 200, acao);
 }
-console.error("ok  lista: actions da allowlist");
+console.error("ok  list: allowlisted actions");
 
 // Action outside the allowlist and video path: refuse without fetching.
 pedidos = [];
@@ -68,8 +68,8 @@ for (const alvo of [
   r = await rota(alvo, painel(json("{}")));
   assert.equal(r.status, 403, alvo);
 }
-assert.equal(pedidos.length, 0, "nada recusado chega a sair");
-console.error("ok  allowlist: action/caminho fora dela e video recusados sem rede");
+assert.equal(pedidos.length, 0, "nothing refused gets out");
+console.error("ok  allowlist: action/path outside it and video refused without network");
 
 // SSRF: host privado, loopback, metadados, IPv6, formas numericas, intranet.
 for (const h of ["127.0.0.1", "localhost", "10.0.0.5", "172.20.1.1", "192.168.1.20", "169.254.169.254",
@@ -109,7 +109,7 @@ r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b", paine
 assert.equal(r.status, 503);
 r = await rota("http://p.exemplo.tv/player_api.php?username=a&password=b", async () => { throw new TypeError("falhou http://p.exemplo.tv/?password=" + SENHA); });
 assert.equal(r.status, 504);
-console.error("ok  upstream: 4xx/5xx repassados, falha de rede vira 504");
+console.error("ok  upstream: 4xx/5xx passed on, network failure becomes 504");
 
 // Image: only image/*, with a cap.
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
@@ -146,15 +146,15 @@ r = await rotaGet(`http://p.exemplo.tv/player_api.php?username=${USUARIO}&passwo
 assert.equal(r.status, 403);
 r = await rotaGet("http://p.exemplo.tv/logo.png?Password=x", painel(json("[]")));
 assert.equal(r.status, 403);
-assert.equal(logs.length, antes, "recusa de credencial no GET nao loga");
+assert.equal(logs.length, antes, "refusing a credential in GET doesn't log");
 r = await rotaGet("http://p.exemplo.tv/player_api.php", painel(json("[]")));
 assert.equal(r.status, 405);
 assert.equal(pedidos.length, 1, "so a imagem saiu");
-console.error("ok  get: imagem passa, lista 405, credencial na url 403 sem log");
+console.error("ok  get: image passes, list 405, credential in url 403 without log");
 
 // No log line has username, password or query.
 assert.ok(logs.length > 10, "houve log");
 for (const l of logs) {
   assert.ok(!l.includes(USUARIO) && !l.includes(SENHA) && !l.includes("password") && !l.includes("?"), l);
 }
-console.error("ok  log: " + logs.length + " linhas, nenhuma com credencial ou query (ex.: " + logs[0] + ")");
+console.error("ok  log: " + logs.length + " lines, none with credential or query (e.g.: " + logs[0] + ")");

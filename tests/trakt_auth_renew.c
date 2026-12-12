@@ -110,9 +110,9 @@ int main(void) {
   assert(nPost == 1);                        // refresh went out without waiting for the 401
   runsUntil(set, 3000);
   assert(nSet == 1 && !strcmp(setToken, "NEW"));
-  assert(nRepeat == 1);                       // home remontada com Trakt vivo
+  assert(nRepeat == 1);                       // home rebuilt with live Trakt
   assert(trakt_auth_state() == TRA_ON);
-  printf("ok  token vencido: renova no primeiro passo, sem definir o morto\n");
+  printf("ok  expired token: renews on the first step, without setting the dead one\n");
 
   // 2. TOKEN STILL VALID: the usual path, with no renewal request.
   resets();
@@ -121,8 +121,8 @@ int main(void) {
   assert(trakt_auth_load() == 1);
   assert(nSet == 1 && !strcmp(setToken, "VIVO"));
   runsUntil(renewed, 300);
-  assert(nPost == 0);                        // nenhum posto saiu
-  printf("ok  token valido: define na hora, sem renovar\n");
+  assert(nPost == 0);                        // no post went out
+  printf("ok  valid token: sets it right away, without renewing\n");
 
   // 3. EXPIRED BUT WITHOUT REFRESH: sets it anyway — the first cycle's 401 is what
   //    knocks it down to INVALIDO, as before.
@@ -131,14 +131,14 @@ int main(void) {
            "MORTO\tcliente-teste\t\t%ld\t60\t0", now - 3600);
   assert(trakt_auth_load() == 1);
   assert(nSet == 1);                       // without a refresh, there is nothing to anticipate
-  printf("ok  vencido sem refresh: define e deixa o 401 derrubar\n");
+  printf("ok  expired without refresh: sets it and lets the 401 bring it down\n");
 
   // 4. OLD FILE (2 columns): no dates, no refresh — old behavior.
   resets();
   snprintf(fileTrakt, sizeof fileTrakt, "VELHO\tcliente-teste");
   assert(trakt_auth_load() == 1);
   assert(nSet == 1 && !strcmp(setToken, "VELHO"));
-  printf("ok  arquivo de 2 colunas: define, nada de renovacao proativa\n");
+  printf("ok  2-column file: sets it, no proactive renewal\n");
 
   printf("traktauth_renov: tudo ok\n");
   return 0;

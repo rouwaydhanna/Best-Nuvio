@@ -115,7 +115,7 @@ static int appleDouble(const char *imdb, const char *title_text, int year, int s
 }
 
 static int failures = 0;
-#define OK(cond, msg) do { if (!(cond)) { printf("FALHOU: %s\n", msg); failures++; } } while (0)
+#define OK(cond, msg) do { if (!(cond)) { printf("FAILED: %s\n", msg); failures++; } } while (0)
 
 static unsigned long long nowFake;
 static unsigned long long clockFake(void) { return nowFake; }
@@ -138,14 +138,14 @@ static unsigned fixture_slot(const char *s) {
 
 int main(void) {
   char s[400];
-  // Filme: poster w342 pelo movie_results.
+  // Movie: w342 poster from movie_results.
   reply = "{\"movie_results\":[{\"id\":278,\"poster_path\":\"/abc.jpg\",\"backdrop_path\":\"/fundo.jpg\"}],\"tv_results\":[]}";
   OK(art_fallback_url("https://images.metahub.space/poster/medium/tt0111161/img", s, sizeof s) == 1, "poster de filme");
   OK(!strcmp(s, "https://image.tmdb.org/t/p/w342/abc.jpg"), "url do poster");
   OK(strstr(lastUrl, "/3/find/tt0111161?api_key=CHAVE&external_source=imdb_id") != NULL, "url do /find");
   OK(art_fallback_url("https://images.metahub.space/background/medium/tt0111161/img", s, sizeof s) == 1, "fundo de filme");
   OK(!strcmp(s, "https://image.tmdb.org/t/p/w1280/fundo.jpg"), "url do fundo");
-  // Serie: movie_results vazio, cai no tv_results.
+  // Series: movie_results empty, falls back to tv_results.
   reply = "{\"movie_results\":[],\"tv_results\":[{\"id\":1396,\"poster_path\":\"/bb.jpg\"}]}";
   OK(art_fallback_url("https://images.metahub.space/poster/small/tt0903747/img", s, sizeof s) == 1, "poster de serie");
   OK(!strcmp(s, "https://image.tmdb.org/t/p/w342/bb.jpg"), "url do poster de serie");
@@ -160,8 +160,8 @@ int main(void) {
   lastUrl[0] = 0;
   OK(art_fallback_url("https://images.metahub.space/logo/medium/tt0111161/img", s, sizeof s) == 0, "logo");
   OK(art_fallback_url("https://image.tmdb.org/t/p/w342/abc.jpg", s, sizeof s) == 0, "outro host");
-  OK(art_fallback_url("https://images.metahub.space/poster/medium/12345/img", s, sizeof s) == 0, "id sem tt");
-  OK(lastUrl[0] == 0, "nenhum pedido feito nos casos recusados");
+  OK(art_fallback_url("https://images.metahub.space/poster/medium/12345/img", s, sizeof s) == 0, "id without tt");
+  OK(lastUrl[0] == 0, "no request made in the refused cases");
   // Two distinct URLs with the same initial slot exercise the real probing.
   // Each IMDb has a different response; this way the test detects both overwrite
   // and a read that trusts only the hash.
@@ -179,24 +179,24 @@ int main(void) {
     OK(art_fallback_url(urlB, s, sizeof s) == 1 &&
        !strcmp(s, "https://image.tmdb.org/t/p/w1280/two-bg.jpg"),
        "segunda URL colidida conserva seu IMDb");
-    OK(requests == 2, "cada URL colidida consulta seu proprio IMDb");
-    OK(art_fallback_register(urlA, "tt0111161", 0) == 1, "re-registro da mesma URL atualiza tipo");
+    OK(requests == 2, "each colliding URL queries its own IMDb");
+    OK(art_fallback_register(urlA, "tt0111161", 0) == 1, "re-registering the same URL updates the type");
     OK(art_fallback_url(urlA, s, sizeof s) == 1 &&
        !strcmp(s, "https://image.tmdb.org/t/p/w1280/one-bg.jpg"),
-       "re-registro nao cria entrada nem perde a chave");
+       "re-registering doesn't create an entry or lose the key");
     // An unregistered URL still gets no lookup: this is a real negative,
     // not a second half of the collision.
     requests = 0; lastUrl[0] = 0;
     OK(art_fallback_url("https://addon/not-registered.jpg", s, sizeof s) == 0,
-       "URL nao registrada nao recebe reserva");
-    OK(requests == 0 && lastUrl[0] == 0, "negativa nao consulta TMDB");
+       "unregistered URL gets no fallback");
+    OK(requests == 0 && lastUrl[0] == 0, "negative doesn't query TMDB");
     repliesCollision = 0;
   }
   lastUrl[0] = 0;
   key2 = "";
   OK(art_fallback_url("https://images.metahub.space/poster/medium/tt0111161/img", s, sizeof s) == 0, "sem chave");
-  OK(lastUrl[0] == 0, "sem chave nao pede");
-  // Rede falhou -> 0.
+  OK(lastUrl[0] == 0, "no key, no request");
+  // Network failed -> 0.
   key2 = "CHAVE"; reply = NULL;
   OK(art_fallback_url("https://images.metahub.space/poster/medium/tt0111161/img", s, sizeof s) == 0, "rede falhou");
   // Episode still: /find gives the series id, /tv/<id>/season/<s>/episode/<e> gives the still.
@@ -211,7 +211,7 @@ int main(void) {
   OK(art_fallback_url("https://episodes.metahub.space/tt0903747/1/2/w780.jpg", s, sizeof s) == 0, "still nulo");
   reply = "{\"movie_results\":[],\"tv_results\":[]}"; requests = 0;
   OK(art_fallback_url("https://episodes.metahub.space/tt0000001/1/1/w780.jpg", s, sizeof s) == 0, "serie desconhecida");
-  OK(requests == 1, "sem id nao pede o episodio");
+  OK(requests == 1, "no id, no episode request");
   OK(art_fallback_url("https://episodes.metahub.space/tt0903747/x/1/w780.jpg", s, sizeof s) == 0, "still mal formado");
   // The still stored the TMDB id (tmdbid/tt0903747) in the resolver's memory;
   // the tests below want the /find of a title never seen.
@@ -234,12 +234,12 @@ int main(void) {
     OK(accepted > 4000, "registry bounded aceita milhares de entradas");
     OK(refused > 0, "registry cheia recusa nova entrada");
     OK(art_fallback_register("https://capacity/0000.jpg", "tt0000000", 0) == 1,
-       "re-registro apos tabela cheia ainda atualiza chave existente");
+       "re-registering after a full table still updates an existing key");
   }
   // VIRTUAL SOURCE URL ("Background do hero" setting): the TMDB or Trakt
   // background of a title that only brought Cinemeta's.
   reply = "{\"movie_results\":[{\"id\":278,\"backdrop_path\":\"/fundo.jpg\"}],\"tv_results\":[]}";
-  OK(art_source_resolve("https://image.tmdb.org/t/p/w1280/x.jpg", s, sizeof s) == 0, "url real nao e virtual");
+  OK(art_source_resolve("https://image.tmdb.org/t/p/w1280/x.jpg", s, sizeof s) == 0, "real url isn't virtual");
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161", s, sizeof s) == 1 &&
      !strcmp(s, "https://image.tmdb.org/t/p/w1280/fundo.jpg"), "virtual TMDB -> backdrop w1280");
   OK(strstr(lastUrl, "/3/find/tt0111161?api_key=CHAVE&external_source=imdb_id") != NULL, "virtual TMDB pede o /find");
@@ -249,10 +249,10 @@ int main(void) {
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0903747", s, sizeof s) == 1 &&
      !strcmp(s, "https://image.tmdb.org/t/p/w1280/serie.jpg"), "virtual TMDB de serie");
   reply = "{\"movie_results\":[],\"tv_results\":[]}";
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt9999999", s, sizeof s) == -1, "virtual TMDB desconhecido falha");
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w9999/tt0111161", s, sizeof s) == -1, "tamanho fora da escada");
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/12345", s, sizeof s) == -1, "virtual sem tt");
-  // Formato MEDIDO com curl em 22/09 (/search/imdb/tt0111161?extended=full,images).
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt9999999", s, sizeof s) == -1, "unknown virtual TMDB fails");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w9999/tt0111161", s, sizeof s) == -1, "size outside the ladder");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/12345", s, sizeof s) == -1, "virtual without tt");
+  // Format MEASURED with curl on 22/09 (/search/imdb/tt0111161?extended=full,images).
   replyTrakt = "[{\"type\":\"movie\",\"movie\":{\"ids\":{\"imdb\":\"tt0111161\"},"
     "\"images\":{\"logo\":[\"media.trakt.tv/images/movies/000/000/234/logos/medium/l.png.webp\"],"
     "\"fanart\":[\"media.trakt.tv/images/movies/000/000/234/fanarts/medium/d0.jpg.webp\"],"
@@ -260,16 +260,16 @@ int main(void) {
   OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt0111161", s, sizeof s) == 1 &&
      !strcmp(s, "https://media.trakt.tv/images/movies/000/000/234/fanarts/medium/d0.jpg.webp"), "virtual Trakt -> fanart");
   OK(strstr(lastUrlTrakt, "api.trakt.tv/search/imdb/tt0111161?") != NULL &&
-     strstr(lastUrlTrakt, "images") != NULL, "virtual Trakt pede a busca por id com imagens");
+     strstr(lastUrlTrakt, "images") != NULL, "virtual Trakt requests the search by id with images");
   OK(art_source_resolve("https://nuvio.invalid/arte/trakt/full/tt0111161", s, sizeof s) == 1 &&
      !strcmp(s, "https://media.trakt.tv/images/movies/000/000/234/fanarts/full/d0.jpg.webp"), "virtual Trakt full");
   replyTrakt = "[{\"type\":\"movie\",\"movie\":{\"images\":{\"fanart\":[]}}}]";
-  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt1", s, sizeof s) == -1, "fanart vazio falha");
+  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt1", s, sizeof s) == -1, "empty fanart fails");
   hasKeyTrakt = 0; replyTrakt = NULL;
   art_source_cache_clear();
-  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt0111161", s, sizeof s) == -1, "sem chave do Trakt falha");
+  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt0111161", s, sizeof s) == -1, "no Trakt key fails");
   key2 = "";
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161", s, sizeof s) == -1, "sem chave do TMDB falha");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161", s, sizeof s) == -1, "no TMDB key fails");
   // RESOLVER MEMORY (resolve_ms of 408-640 ms on the C9): the second
   // question about the same title and source does not go to the network — not even at another size.
   art_source_cache_clear();
@@ -281,21 +281,21 @@ int main(void) {
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161", s, sizeof s) == 1 && requests == 1, "memoria: primeira vai a rede");
   reply = NULL;   // network "dropped": only the memory can answer
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161", s, sizeof s) == 1 &&
-     !strcmp(s, "https://image.tmdb.org/t/p/w1280/fundo.jpg") && requests == 1, "memoria: repeticao sem rede");
+     !strcmp(s, "https://image.tmdb.org/t/p/w1280/fundo.jpg") && requests == 1, "memory: repeat without network");
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/original/tt0111161", s, sizeof s) == 1 &&
      !strcmp(s, "https://image.tmdb.org/t/p/original/fundo.jpg") && requests == 1, "memoria: outro tamanho, mesma consulta");
   replyTrakt = "[{\"movie\":{\"images\":{\"fanart\":[\"media.trakt.tv/f/medium/a.jpg.webp\"]}}}]";
   requestsTrakt = 0;
-  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt0111161", s, sizeof s) == 1 && requestsTrakt == 1, "memoria: fonte e parte da chave");
+  OK(art_source_resolve("https://nuvio.invalid/arte/trakt/medium/tt0111161", s, sizeof s) == 1 && requestsTrakt == 1, "memory: source is part of the key");
   replyTrakt = NULL;
   OK(art_source_resolve("https://nuvio.invalid/arte/trakt/full/tt0111161", s, sizeof s) == 1 &&
-     !strcmp(s, "https://media.trakt.tv/f/full/a.jpg.webp") && requestsTrakt == 1, "memoria: Trakt full sai da medium guardada");
+     !strcmp(s, "https://media.trakt.tv/f/full/a.jpg.webp") && requestsTrakt == 1, "memory: Trakt full comes from the stored medium");
   // Negative: the API answered with no background -> valid for 5 min, then asks again.
   reply = "{\"movie_results\":[],\"tv_results\":[]}";
   requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt7777777", s, sizeof s) == -1 && requests == 1, "negativa: primeira pergunta");
   nowFake += 4 * 60 * 1000;
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt7777777", s, sizeof s) == -1 && requests == 1, "negativa: em vigor nao pede");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt7777777", s, sizeof s) == -1 && requests == 1, "negative: in force, no request");
   nowFake += 2 * 60 * 1000;
   reply = "{\"movie_results\":[{\"backdrop_path\":\"/novo.jpg\"}],\"tv_results\":[]}";
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt7777777", s, sizeof s) == 1 &&
@@ -304,11 +304,11 @@ int main(void) {
   reply = NULL; requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt6666666", s, sizeof s) == -1 && requests == 1, "rede falhou");
   reply = "{\"movie_results\":[{\"backdrop_path\":\"/volta.jpg\"}],\"tv_results\":[]}";
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt6666666", s, sizeof s) == 1 && requests == 2, "rede falha nao fica guardada");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt6666666", s, sizeof s) == 1 && requests == 2, "network failure isn't stored");
   key2 = ""; requests = 0;
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt5555555", s, sizeof s) == -1 && requests == 0, "sem chave nao pede");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt5555555", s, sizeof s) == -1 && requests == 0, "no key, no request");
   key2 = "CHAVE";
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt5555555", s, sizeof s) == 1 && requests == 1, "sem chave nao fica guardado");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt5555555", s, sizeof s) == 1 && requests == 1, "no key isn't stored");
   // Limit: 512 cells, the least recently used goes out. tt0111161 is touched in the
   // middle and survives; tt6666666 (the oldest untouched) goes out.
   { int i;
@@ -343,45 +343,45 @@ int main(void) {
              "{\"file_path\":\"/alt.jpg\",\"iso_639_1\":null,\"vote_average\":6}]}}";
   requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0111161/m278", s, sizeof s) == 1 &&
-     !strcmp(s, "https://image.tmdb.org/t/p/w1280/pad.jpg") && requests == 1, "tmdb com id: um pedido");
+     !strcmp(s, "https://image.tmdb.org/t/p/w1280/pad.jpg") && requests == 1, "tmdb with id: one request");
   OK(strstr(lastUrl, "/3/movie/278?append_to_response=images&include_image_language=null,en&api_key=CHAVE") != NULL &&
-     !strstr(lastUrl, "/find/"), "tmdb com id: /movie/{id}, sem /find");
+     !strstr(lastUrl, "/find/"), "tmdb with id: /movie/{id}, no /find");
   reply = NULL;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdbalt/w780/tt0111161/m278", s, sizeof s) == 1 &&
-     !strcmp(s, "https://image.tmdb.org/t/p/w780/alt.jpg") && requests == 1, "tmdb outro: veio no mesmo pedido, sem texto");
+     !strcmp(s, "https://image.tmdb.org/t/p/w780/alt.jpg") && requests == 1, "tmdb other: came in the same request, no text");
   OK(art_source_resolved("https://nuvio.invalid/arte/tmdbalt/w1280/tt0111161", s, sizeof s) == 1 &&
-     !strcmp(s, "https://image.tmdb.org/t/p/w1280/alt.jpg"), "resolvida: sem rede, da memoria");
-  OK(art_source_resolved("https://nuvio.invalid/arte/tmdb/w1280/tt0000042", s, sizeof s) == 0, "resolvida: nao sabe = 0");
+     !strcmp(s, "https://image.tmdb.org/t/p/w1280/alt.jpg"), "resolved: no network, from memory");
+  OK(art_source_resolved("https://nuvio.invalid/arte/tmdb/w1280/tt0000042", s, sizeof s) == 0, "resolved: doesn't know = 0");
   // Series without id: /find (default + id), then /tv/{id}/images for the other.
   reply = "{\"movie_results\":[],\"tv_results\":[{\"id\":1396,\"backdrop_path\":\"/bb.jpg\"}],"
              "\"backdrops\":[{\"file_path\":\"/bb.jpg\"},{\"file_path\":\"/bb2.jpg\"}]}";
   requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdbalt/w1280/tt0903747", s, sizeof s) == 1 &&
-     !strcmp(s, "https://image.tmdb.org/t/p/w1280/bb2.jpg") && requests == 2, "tmdb outro sem id: /find + /images");
+     !strcmp(s, "https://image.tmdb.org/t/p/w1280/bb2.jpg") && requests == 2, "tmdb other without id: /find + /images");
   OK(strstr(lastUrl, "/3/tv/1396/images?include_image_language=null,en&api_key=CHAVE") != NULL, "tmdb outro: /tv/{id}/images");
   reply = NULL;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/tt0903747", s, sizeof s) == 1 &&
      !strcmp(s, "https://image.tmdb.org/t/p/w1280/bb.jpg") && requests == 2, "o /find ja guardou o padrao");
-  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w500/tt0903747", s, sizeof s) == -1, "w500 nao e tamanho de fundo");
+  OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w500/tt0903747", s, sizeof s) == -1, "w500 isn't a backdrop size");
   // A title TMDB does not know: the other becomes a negative and does not repeat the /find.
   reply = "{\"movie_results\":[],\"tv_results\":[]}"; requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdbalt/w1280/tt0000404", s, sizeof s) == -1 && requests == 1, "outro desconhecido: um /find");
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdbalt/w1280/tt0000404", s, sizeof s) == -1 && requests == 1, "outro desconhecido: negativa guardada");
   // Apple: via main's registration (trailer_apple_art), with title and year.
   OK(art_source_resolve("https://nuvio.invalid/arte/apple/1920/tt15239678/m/2024/Dune%3A%20Part%20Two", s, sizeof s) == -1,
-     "apple sem registro: nao existe");
+     "apple without record: doesn't exist");
   art_source_set_apple(appleDouble);
   OK(art_source_resolve("https://nuvio.invalid/arte/apple/1920/tt15239678/m/2024/Dune%3A%20Part%20Two", s, sizeof s) == 1 &&
      !strcmp(s, "https://is1-ssl.mzstatic.com/image/thumb/X/1920x1080.jpg"), "apple -> mzstatic 1920x1080");
   OK(!strcmp(appleTitle, "Dune: Part Two") && appleYear == 2024 && !appleSeries, "apple recebe titulo decodificado, ano e tipo");
   appleCalls = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/apple/1280/tt15239678/m/2024/Dune%3A%20Part%20Two", s, sizeof s) == 1 &&
-     strstr(s, "/1280x720.jpg") && appleCalls == 0, "apple 1280 sai da memoria");
-  OK(art_source_resolve("https://nuvio.invalid/arte/apple/1920/tt1/m/0/X", s, sizeof s) == -1, "apple sem ano: malformada");
+     strstr(s, "/1280x720.jpg") && appleCalls == 0, "apple 1280 comes from memory");
+  OK(art_source_resolve("https://nuvio.invalid/arte/apple/1920/tt1/m/0/X", s, sizeof s) == -1, "apple without year: malformed");
   // Old URLs of this source no longer make network requests.
   requests = 0;
   OK(art_source_resolve("https://nuvio.invalid/arte/fanart/full/tt0111161/m/278", s, sizeof s) == -1 && requests == 0,
-     "fanart legado rejeitado sem rede");
+     "legacy fanart rejected without network");
   // Anime: kitsu:N directly; tt via Kitsu's search, AniList if it does not match.
   reply = "{\"data\":{\"id\":\"7442\",\"attributes\":{\"subtype\":\"TV\",\"coverImage\":{\"large\":\"https://media.kitsu.app/anime/cover_images/7442/large.jpg\"}}}}";
   OK(art_source_resolve("https://nuvio.invalid/arte/anime/large/kitsu:7442/s/2013/Attack%20on%20Titan", s, sizeof s) == 1 &&
@@ -389,9 +389,9 @@ int main(void) {
   reply = "{\"data\":[]}";
   replyPost = "{\"data\":{\"Media\":{\"bannerImage\":\"https:\\/\\/s4.anilist.co\\/b.jpg\",\"startDate\":{\"year\":2013}}}}";
   OK(art_source_resolve("https://nuvio.invalid/arte/anime/large/tt2560140/s/2013/Attack%20on%20Titan", s, sizeof s) == 1 &&
-     !strcmp(s, "https://s4.anilist.co/b.jpg") && strstr(lastBodyPost, "Attack on Titan"), "anime tt: Kitsu vazio, AniList");
+     !strcmp(s, "https://s4.anilist.co/b.jpg") && strstr(lastBodyPost, "Attack on Titan"), "anime tt: Kitsu empty, AniList");
   OK(art_source_resolve("https://nuvio.invalid/arte/anime/large/mal:1/s/0/", s, sizeof s) == 1 &&
-     strstr(lastBodyPost, "idMal:1"), "anime mal:N pelo AniList");
+     strstr(lastBodyPost, "idMal:1"), "anime mal:N through AniList");
   OK(art_source_resolve("https://nuvio.invalid/arte/tmdb/w1280/kitsu:1", s, sizeof s) == -1, "kitsu: so vale no anime");
   replyPost = NULL;
   // MESMA IMAGEM: url real igual (virtual resolvida) ou mesmos bytes.
@@ -401,10 +401,10 @@ int main(void) {
   OK(art_same_image("https://catalogo/bg.jpg", "https://images.metahub.space/background/medium/tt0111161/img"),
      "mesma imagem: bytes iguais em urls diferentes");
   OK(!art_same_image("https://nuvio.invalid/arte/tmdbalt/w1280/tt0111161", "https://catalogo/bg.jpg"),
-     "mesma imagem: virtual resolvida com bytes diferentes");
+     "same image: virtual resolved with different bytes");
   OK(art_same_image("https://nuvio.invalid/arte/tmdbalt/w1280/tt0111161", "https://image.tmdb.org/t/p/w1280/alt.jpg"),
-     "mesma imagem: virtual resolvida para a mesma url");
-  OK(!art_same_image("https://nao/sei.jpg", "https://catalogo/bg.jpg"), "mesma imagem: sem assinatura = nao sabe");
+     "same image: virtual resolved to the same url");
+  OK(!art_same_image("https://nao/sei.jpg", "https://catalogo/bg.jpg"), "same image: no signature = doesn't know");
   // ONE PIECE: Cinemeta's numbering is not TMDB's (see replyOP).
   {
     char *cine = readFile("tests/fixtures/onepiece/cinemeta_tt0388629.json");
@@ -420,7 +420,7 @@ int main(void) {
     // S22E1: absolute 1085 on Cinemeta, but the date (2023-12-03) is that of 1086.
     OK(art_fallback_url("https://episodes.metahub.space/tt0388629/22/1/w780.jpg", s, sizeof s) == 1 &&
        !strcmp(s, "https://image.tmdb.org/t/p/original/iZVtHVlZTwvler8zxIlBuhoPRWN.jpg"),
-       "One Piece S22E1 -> 1086 pela data, nao 1085 pelo absoluto");
+       "One Piece S22E1 -> 1086 by date, not 1085 by absolute");
     // S23E1: absolute 1155 = last of TMDB's season 22; the date
     // (2026-04-05) goes past its end and matches in 23 (episode 1156).
     OK(art_fallback_url("https://episodes.metahub.space/tt0388629/23/1/w780.jpg", s, sizeof s) == 1 &&
@@ -429,32 +429,32 @@ int main(void) {
     // Scroll again: nothing goes back to the network.
     requestsOP = 0;
     OK(art_fallback_url("https://episodes.metahub.space/tt0388629/2/3/w780.jpg", s, sizeof s) == 1 &&
-       strstr(s, "/b08je5NHtJwFnU5zXAH242fEuPT.jpg") && requestsOP == 0, "still casado fica na memoria");
+       strstr(s, "/b08je5NHtJwFnU5zXAH242fEuPT.jpg") && requestsOP == 0, "matched still stays in memory");
     // Another episode of the same TMDB season: only the /episode/ 404, the
     // season is already stored (no /find, no /tv, no /season again).
     requestsOP = 0; requestsSeasonOP = 0;
     OK(art_fallback_url("https://episodes.metahub.space/tt0388629/21/11/w780.jpg", s, sizeof s) == 1 &&
        !strcmp(s, "https://image.tmdb.org/t/p/original/zuwp8uIf5qZ5nXRAjGPBVDVWa9N.jpg"),
-       "One Piece S21E11 -> 902 pela data");
+       "One Piece S21E11 -> 902 by date");
     OK(requestsOP == 1 && requestsSeasonOP == 0, "temporada do TMDB guardada: um pedido so");
     // A series with no registered episodes and without the number on TMDB: 0, and the second
     // time asks for nothing (before: /find + 404 on every pass of the backoff).
     requestsOP = 0;
-    OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/1/w780.jpg", s, sizeof s) == 0, "sem registro e 404: sem still");
+    OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/1/w780.jpg", s, sizeof s) == 0, "no record and 404: no still");
     OK(requestsOP == 2, "find + episode");
     requestsOP = 0;
     OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/1/w780.jpg", s, sizeof s) == 0 && requestsOP == 0,
-       "404 guardado: a rolagem nao repete o pedido");
+       "stored 404: scrolling doesn't repeat the request");
     // Network down on /episode/: nothing is stored, the next pass asks.
     netFellSt = 1; requestsOP = 0;
-    OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/2/w780.jpg", s, sizeof s) == 0, "rede fora: sem still");
+    OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/2/w780.jpg", s, sizeof s) == 0, "network down: no still");
     netFellSt = 0;
     OK(art_fallback_url("https://episodes.metahub.space/tt9999998/3/2/w780.jpg", s, sizeof s) == 0 && requestsOP == 1,
-       "rede fora nao vira negativa");
+       "network down doesn't become negative");
     modeOP = 0;
     art_source_cache_clear();
   }
   art_source_cache_clock(NULL);
-  printf("%s\n", failures ? "artereserva: FALHOU" : "artereserva: ok");
+  printf("%s\n", failures ? "art_fallback: FAILED" : "artereserva: ok");
   return failures ? 1 : 0;
 }

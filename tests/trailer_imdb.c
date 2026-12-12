@@ -20,15 +20,15 @@ int main(int argc, char **argv) {
   trailer_imdb_request(id);
   for (i = 0; i < 200 && !trailer_imdb_answered(id); i++) usleep(100000);
   u = trailer_imdb_url(id, &name_str);
-  if (!u) { printf("FALHOU: sem url para %s\n", id); return 1; }
-  if (!strstr(u, ".mp4") || !strstr(u, "Expires=")) { printf("FALHOU: url estranha %s\n", u); return 1; }
+  if (!u) { printf("FAILED: no url for %s\n", id); return 1; }
+  if (!strstr(u, ".mp4") || !strstr(u, "Expires=")) { printf("FAILED: odd url %s\n", u); return 1; }
   printf("ok  %s -> \"%s\" %.70s...\n", id, name_str ? name_str : "", u);
   quality = 720;
   { const char *u7 = trailer_imdb_url(id, NULL);
-    if (!u7 || (strstr(u, "1080p") && strstr(u7, "1080p"))) { printf("FALHOU: teto 720 devolveu %s\n", u7 ? u7 : "nada"); return 1; }
+    if (!u7 || (strstr(u, "1080p") && strstr(u7, "1080p"))) { printf("FAILED: 720 ceiling returned %s\n", u7 ? u7 : "nada"); return 1; }
     printf("ok  teto 720p -> %.70s...\n", u7); }
   quality = 0;
-  trailer_imdb_request(id);   // idempotente: nao deve refazer
+  trailer_imdb_request(id);   // idempotent: must not redo
   printf("trailerimdb: tudo ok\n");
   return 0;
 }

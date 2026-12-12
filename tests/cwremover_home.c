@@ -102,7 +102,7 @@ int main(void) {
   cw = inHome("continue_watching");
   assert(cw);
   if (cw->n != 2) {
-    fprintf(stderr, "home ainda com %d cards em Continuar assistindo (esperado 2): "
+    fprintf(stderr, "home still with %d cards in Continue watching (expected 2): "
             "%s %s %s\n", cw->n, card(cw, 0), card(cw, 1), cw->n > 2 ? card(cw, 2) : "");
     return 1;
   }
@@ -110,7 +110,7 @@ int main(void) {
   list = inHome("lista");
   assert(list && list->n == 2);
   assert(!strcmp(card(list, 0), "tt3") && !strcmp(card(list, 1), "tt4"));
-  puts("ok  home remonta no mesmo quadro: tt1 fora, sem card repetido, lista intacta");
+  puts("ok  home rebuilds in the same frame: tt1 out, no repeated card, list intact");
 
   // The LAST card: the row leaves the home, no empty header is left.
   assert(cat_remove_resume("tt0") == 1 && cat_remove_resume("tt2") == 1);
@@ -118,7 +118,7 @@ int main(void) {
   assert(!inHome("continue_watching"));
   list = inHome("lista");
   assert(list && !strcmp(card(list, 0), "tt3") && !strcmp(card(list, 1), "tt4"));
-  puts("ok  tirar o ultimo card tira a fileira da home");
+  puts("ok  removing the last card removes the row from home");
   puts("cwremover_home: tudo ok");
   return 0;
 }

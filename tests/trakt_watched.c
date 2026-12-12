@@ -56,19 +56,19 @@ int main(void) {
   assert(!strcmp(f[0].id, "tmdb:1") && f[0].tmdb == 1);
   assert(!strcmp(f[1].id, "tt0111161") && f[1].tmdb == 278);
   assert(!strcmp(f[2].id, "tt0468569") && f[2].tmdb == 155);
-  puts("ok  filmes: todos (sem imdb vira tmdb:<n>), com o id do TMDB, sem repetir, ordenados");
+  puts("ok  movies: all (no imdb becomes tmdb:<n>), with the TMDB id, no repeats, sorted");
   free(f);
 
   TvEpisode *eps;
   TvTitle *s = trakt_watched_read_series(SERIES, &n, &eps, &ne);
   assert(s && n == 1 && !strcmp(s[0].id, "tt0000001"));
-  puts("ok  serie concluida = todos os episodios exibidos vistos (especial nao conta)");
+  puts("ok  completed series = all aired episodes watched (specials don't count)");
   assert(ne == 4 + 2 * 2 + 1);
   assert(hasEp(eps, ne, "tmdb:1396", 1, 1) && hasEp(eps, ne, "tmdb:1396", 1, 2));
   assert(hasEp(eps, ne, "tt0000001", 0, 1) && hasEp(eps, ne, "tt0000001", 2, 1));
   assert(hasEp(eps, ne, "tt0000002", 1, 2));
   assert(!hasEp(eps, ne, "tt0000003", 1, 1) && hasEp(eps, ne, "tt0000003", 1, 2));
-  puts("ok  episodios de todas as series; reset_at descarta o que veio antes");
+  puts("ok  episodes of all series; reset_at discards what came before");
   free(s); free(eps);
 
   // extended=progress format (Trakt, July 2026): no aired_episodes, every
@@ -85,7 +85,7 @@ int main(void) {
   s = trakt_watched_read_series(PROG, &n, &eps, &ne);
   assert(s && n == 1 && !strcmp(s[0].id, "tt0000005"));
   assert(ne == 4 && !hasEp(eps, ne, "tt0000004", 1, 3) && hasEp(eps, ne, "tt0000004", 1, 2));
-  puts("ok  formato extended=progress: so os completed, aired das temporadas");
+  puts("ok  extended=progress format: only the completed, aired ones of the seasons");
   free(s); free(eps);
 
   assert(trakt_watched_read_movies("[]", &n) && n == 0);
@@ -107,7 +107,7 @@ int main(void) {
   watched_ep_set("tt0000001", 1, 1, 0);
   assert(watched_ep_state("tt0000001", 1, 1) == 0 && watched_ep_n() == 50000);
   double sec = (double)(clock() - t0) / CLOCKS_PER_SEC;
-  printf("ok  mapa com 50000 episodios (%.3f s)\n", sec);
+  printf("ok  map with 50000 episodes (%.3f s)\n", sec);
   assert(sec < 1.0);
   watched_ep_forget();
   assert(watched_ep_n() == 0 && watched_ep_state("tt0000001", 1, 2) == -1);

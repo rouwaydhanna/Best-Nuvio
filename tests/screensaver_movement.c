@@ -16,7 +16,7 @@
 #include <stdio.h>
 
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; if (failures < 20) { printf("FALHA: "); printf(__VA_ARGS__); printf("\n"); } } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; if (failures < 20) { printf("FAILED: "); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
 static void borders(const float kb[6], float p, float ar, double e[4]) {
   float x, y, w, h;
@@ -80,7 +80,7 @@ int main(void) {
       }
   printf("protetor_movimento: maior passo %.3f px/quadro, maior variacao de velocidade %.5f px/quadro\n",
          worstStep, worstJerk);
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("protetor_movimento: ok\n");
   return 0;
 }

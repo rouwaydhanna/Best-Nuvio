@@ -17,7 +17,7 @@ SECOND
 SRT
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=320x180:rate=24' -f lavfi -i 'sine=frequency=440:sample_rate=48000' -i "$fixture/sub.srt" -t 12 -c:v mpeg4 -q:v 5 -c:a aac -c:s srt "$fixture/srt.mkv"
 ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" -c:v copy -c:a copy -c:s ass "$fixture/ass.mkv"
-# A ultima das 43 legendas precisa poder passar para o overlay, como a primeira.
+# The last of the 43 subtitles must be able to move to the overlay, like the first.
 maps=(-map 0:v -map 0:a)
 for i in {1..43};do maps+=(-map 0:s:0);done
 ffmpeg -hide_banner -loglevel error -y -i "$fixture/srt.mkv" "${maps[@]}" -c copy "$fixture/many.mkv"

@@ -244,7 +244,7 @@ static char *cinemetaFake(const char *url, int seconds, const char *const *cab, 
 static void waitThread(void) {
   int k;
   for (k = 0; k < 300 && schedule_updating(); k++) SDL_Delay(10);
-  printf("fio da agenda terminou: %d\n", !schedule_updating());
+  printf("schedule thread finished: %d\n", !schedule_updating());
 }
 
 int main(int argc, char **argv) {
@@ -262,7 +262,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  w = SDL_CreateWindow("Nuvio: revisao da Agenda", SDL_WINDOWPOS_CENTERED,
+  w = SDL_CreateWindow("Nuvio: Schedule review", SDL_WINDOWPOS_CENTERED,
                        SDL_WINDOWPOS_CENTERED, 1920, 1080,
                        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(w);
@@ -279,7 +279,7 @@ int main(int argc, char **argv) {
   data_start(".");
   { const char *expected = getenv("NUVIO_DADOS");
     if (!expected || !expected[0] || strcmp(data_dir(), expected)) {
-      printf("FALHA: dados_dir() e [%s], esperado [%s]. Rode por tests/schedule_shot.sh.\n",
+      printf("FAILED: dados_dir() is [%s], expected [%s]. Run through tests/schedule_shot.sh.\n",
              data_dir(), expected ? expected : "(vazia)");
       return 1;
     } }
@@ -290,7 +290,7 @@ int main(int argc, char **argv) {
   // would say more about the table than about the design.
   settingsOfTest(0, 0);
 
-  // --- 1. O ESTADO VAZIO ----------------------------------------------------
+  // --- 1. THE EMPTY STATE ----------------------------------------------------
   schedule_start();
   schedule_build();
   snprintf(name_str, sizeof name_str, "%s-vazia.bmp", out2);
@@ -486,7 +486,7 @@ int main(int argc, char **argv) {
 
   // OFF in focus: OK on the focused button toggles and saves.
   keyDet(SDLK_RETURN);
-  printf("lembrete depois do OK: %d\n", schedule_reminder("tt10255564"));
+  printf("reminder after the OK: %d\n", schedule_reminder("tt10255564"));
   snprintf(name_str, sizeof name_str, "%s-lembrete-desligado-foco.bmp", out2);
   capture(name_str, w);
 
@@ -534,7 +534,7 @@ int main(int argc, char **argv) {
     if (f) { fprintf(f, "idioma %d\nanimacoes 0\ntmdb_enabled 1\n",
                      getenv("NUVIO_SHOT_EN") && *getenv("NUVIO_SHOT_EN") != '0');
              fclose(f); settings_dir(data_dir()); } }
-  printf("chave TMDB para o fio: [%s]\n", desc_key_tmdb()[0] ? "yes" : "no");
+  printf("TMDB key for the thread: [%s]\n", desc_key_tmdb()[0] ? "yes" : "no");
   schedule_ui_start();
   snprintf(name_str, sizeof name_str, "%s-tmdbdesligado.bmp", out2);
   capture(name_str, w);
@@ -546,6 +546,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas da Agenda gravadas.");
+  puts("PASS: Schedule captures written.");
   return 0;
 }

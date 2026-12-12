@@ -8,7 +8,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.startswith('/muda'):
             time.sleep(5); body = b'#EXTM3U\n#EXTINF:4,\na.ts\n'
         elif p.startswith('/grande'):
-            body = b'#EXTM3U\n' + b'#EXT-X-X:1\n' * 6500     # ~71 KB, sem segmento
+            body = b'#EXTM3U\n' + b'#EXT-X-X:1\n' * 6500     # ~71 KB, no segment
         elif p.startswith('/morta'):
             body = b'#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n'
         elif p.startswith('/viva'):

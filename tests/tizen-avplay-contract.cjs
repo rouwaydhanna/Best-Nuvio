@@ -107,7 +107,7 @@ const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
   });
   context.__nvav.posMs = 12500;
   check('embedded text expires after its duration', () => assert.equal(legTexto().t, ''));
-  context.__avOuvinte().onsubtitlechange('0', 'Sem prazo', '0', []);
+  context.__avOuvinte().onsubtitlechange('0', 'No deadline', '0', []);
   call('buscar', '', 60000);
   check('seek clears the embedded text of the old position', () => assert.equal(legTexto().t, ''));
   context.__avOuvinte().onsubtitlechange('1000', 'Outra', '0', []);

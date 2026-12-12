@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 NUVIO_DADOS=$(mktemp -d /tmp/nuvio-recintro-dados.XXXXXX)
 export NUVIO_DADOS
 trap 'rm -rf "$NUVIO_DADOS"' EXIT
-echo "dados da captura em $NUVIO_DADOS"
+echo "capture data in $NUVIO_DADOS"
 
 sources=()
 for source in src/*.c; do

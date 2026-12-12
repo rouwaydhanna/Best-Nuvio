@@ -213,7 +213,7 @@ int main(void) {
     syncRows();
     for (int r = 0; r < nRows; r++) {
       if (focus.columnRemembered[r] != 0)
-        fprintf(stderr, "FALHOU: fileira %s abriu na coluna %d depois da rede\n",
+        fprintf(stderr, "FAILED: row %s opened at column %d after the network\n",
                 rows[r].key2, focus.columnRemembered[r]);
       assert(focus.columnRemembered[r] == 0);
       assert(scrollX[r] == 0.0f);
@@ -237,6 +237,6 @@ int main(void) {
 
   free(items);
   for (int i = 0; i < nFile; i++) { free(fileName[i]); free(fileGiven[i]); }
-  puts("home pos: PASS (remontagem guarda coluna, reabrir zera e nao grava, cache x rede nao move coluna — #95)");
+  puts("home pos: PASS (rebuild keeps column, reopening resets and doesn't write, cache x network doesn't move column — #95)");
   return 0;
 }

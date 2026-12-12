@@ -83,7 +83,7 @@ if [ -z "$VER" ]; then
   echo "env.sh: nao achei \"version\" em deploy/app/appinfo.json" >&2; exit 2
 fi
 if [ "$VER" != "$VERT" ]; then
-  echo "env.sh: appinfo.json diz $VER e tizen-config.xml diz $VERT -- alinhe antes de compilar" >&2; exit 2
+  echo "env.sh: appinfo.json says $VER and tizen-config.xml says $VERT -- align them before building" >&2; exit 2
 fi
 
 MISSING_CORE=()
@@ -98,7 +98,7 @@ if [ "${#MISSING_CORE[@]}" -gt 0 ]; then
     exit 3
   elif [ "$ALLOW_UNCONFIGURED" -eq 0 ]; then
     # Permissive mode remains for explicit diagnostic harnesses.
-    echo "env.sh: configuracao de servidor incompleta; use --require-core na release" >&2
+    echo "env.sh: incomplete server configuration; use --require-core for the release" >&2
   fi
 fi
 
@@ -108,7 +108,7 @@ fi
 # there is silent — the compiler receives the empty macro and the app comes out WITHOUT LOGIN, which was
 # exactly what happened on the first deploy to the TV.
 if [ "$1" = "--env-file" ]; then
-  [ -n "$2" ] || { echo "env.sh --env-file precisa do caminho" >&2; exit 2; }
+  [ -n "$2" ] || { echo "env.sh --env-file needs the path" >&2; exit 2; }
   {
     printf 'NV_SUPABASE_URL=%s\n' "$URL"
     printf 'NV_SUPABASE_ANON_KEY=%s\n' "$KEY"

@@ -49,7 +49,7 @@ int main(void) {
   assert(total==75*1024 && exists(dir,"00000000.jpg") && exists(dir,"000002bb.jpg"));
   assert(!exists(dir,"00000001.jpg") && exists(dir,"ajustes.txt") && exists(dir,"0000ffff.jpg.parcial"));
   struct stat st; assert(!lstat(tmp,&st) && S_ISLNK(st.st_mode));
-  puts("ok: mais de 512 arquivos, antigos primeiro, protege em uso/dados/parciais/symlinks");
+  puts("ok: more than 512 files, oldest first, protects in use/data/partial/symlinks");
   struct statvfs fs; assert(!statvfs(dir,&fs));
   uint64_t fallback=(uint64_t)fs.f_bavail*fs.f_frsize+4096;
   assert(nv_cache_prune(dir,&total,0,512*1024,fallback,0,protected,NULL)>=4);
@@ -60,17 +60,17 @@ int main(void) {
   assert(downloads==1 && !stat(dst,&st) && st.st_size==1024);
   assert(ensureLocal("https://teste/primeira.jpg",dst,sizeof dst,NULL,NULL) && downloads==1);
   snprintf(tmp,sizeof tmp,"%s.parcial",dst); assert(access(tmp,F_OK)!=0);
-  puts("ok: ENOSPC retenta sem outro download; arquivo completo e cache reutilizado");
+  puts("ok: ENOSPC retries without another download; complete file and cache reused");
   crashClose=1;
   assert(ensureLocal("https://teste/segunda.jpg",dst,sizeof dst,NULL,NULL) && downloads==2);
   puts("ok: ENOSPC no fclose tambem recupera");
   crashWrite=EACCES;
   assert(!ensureLocal("https://teste/terceira.jpg",dst,sizeof dst,NULL,NULL) && downloads==3);
   assert(access(dst,F_OK)!=0); snprintf(tmp,sizeof tmp,"%s.parcial",dst); assert(access(tmp,F_OK)!=0);
-  puts("ok: erro de permissao nao promove arquivo nem apaga cache para retentar");
+  puts("ok: permission error doesn't promote the file or erase the cache to retry");
   assert(!ensureLocal("https://teste/nao-webp.bin",dst,sizeof dst,NULL,NULL));
   assert(downloads==4 && access(dst,F_OK)!=0);
-  puts("ok: RIFF que nao declara WEBP nao entra no cache");
+  puts("ok: RIFF that doesn't declare WEBP doesn't enter the cache");
   /* Simulates the item delivered for decode: it cannot be pruned in that interval. */
   mtx=SDL_CreateMutex(); assert(mtx); nMax=1;
   snprintf(items[0].path_str,sizeof items[0].path_str,"https://teste/em-uso.jpg");
@@ -86,7 +86,7 @@ int main(void) {
   assert(pthread_mutex_lock(&gravMtx) == 0);
   assert(tex_cache_disk_bytes() == 123456);
   assert(pthread_mutex_unlock(&gravMtx) == 0);
-  puts("ok: getter de cache nao espera a trava de gravacao");
+  puts("ok: cache getter doesn't wait for the write lock");
   DIR *d=opendir(dir); struct dirent *e;
   while ((e=readdir(d))) { if(e->d_name[0]=='.')continue; snprintf(tmp,sizeof tmp,"%s/%s",dir,e->d_name); unlink(tmp); }
   closedir(d); assert(!rmdir(dir));

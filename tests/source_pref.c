@@ -155,7 +155,7 @@ int main(void) {
 
   // THE LOCK, before anything else. See the header.
   if (!dir || !dir[0]) {
-    printf("fontepref: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("source_pref: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -178,14 +178,14 @@ int main(void) {
       // THE `bh < fim` GUARD. Without it, strstr finds the NEXT source's
       // behaviorHints and this source comes out with another one's bingeGroup — silently.
       CHECK(!w[1].bingeGroup[0],
-              "fonte sem behaviorHints NAO herda o da seguinte: \"%s\"", w[1].bingeGroup);
+              "source without behaviorHints does NOT inherit the next one's: \"%s\"", w[1].bingeGroup);
       CHECK(!strcmp(w[2].bingeGroup, "aiostreams|realdebrid|1080p"),
-              "behaviorHints so com bingeGroup tambem le: \"%s\"", w[2].bingeGroup);
+              "behaviorHints with only bingeGroup also reads: \"%s\"", w[2].bingeGroup);
       CHECK(!w[3].bingeGroup[0],
-              "\"bingeGroup\":null vira campo vazio, nao a palavra null: \"%s\"",
+              "\"bingeGroup\":null becomes an empty field, not the word null: \"%s\"",
               w[3].bingeGroup);
       CHECK(!strcmp(w[4].bingeGroup, "mediafusion|pt|1080p"),
-              "a leitura e de profundidade 1: proxyHeaders nao vence: \"%s\"",
+              "the read is depth 1: proxyHeaders doesn't win: \"%s\"",
               w[4].bingeGroup);
       // What was already read is still read: the new field must not have shifted
       // anything stream_parse.c already extracted from the same object.
@@ -200,7 +200,7 @@ int main(void) {
         "Serie.S01E03.1080p.DUBLADO.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado",
         "https://x.invalido/a", 1080, 0, 0);
   source_pref_track(&v[0], t, sizeof t);
-  CHECK(!strcmp(t, "BR+DUB"), "bandeira e palavra viram uma assinatura so: \"%s\"", t);
+  CHECK(!strcmp(t, "BR+DUB"), "flag and word become a single signature: \"%s\"", t);
 
   // SAME SOURCE, OTHER ORDER AND WITH ACCENT: the signature must not change. Without
   // the sorting and without normalize(), the same group writing "Dublado 🇧🇷" in the
@@ -209,35 +209,35 @@ int main(void) {
         "Serie.S01E04.1080p.DUBLADO.mkv\nDUBLAGEM \xf0\x9f\x87\xa7\xf0\x9f\x87\xb7",
         "https://x.invalido/b", 1080, 0, 0);
   source_pref_track(&v[1], t, sizeof t);
-  CHECK(!strcmp(t, "BR+DUB"), "ordem invertida da a MESMA assinatura: \"%s\"", t);
+  CHECK(!strcmp(t, "BR+DUB"), "reversed order gives the SAME signature: \"%s\"", t);
 
   source2(&v[2], "AIOStreams", "AIOStreams\n1080p", "Dual \xc3\x81udio - Portugu\xc3\xaas",
         "https://x.invalido/c", 1080, 0, 0);
   source_pref_track(&v[2], t, sizeof t);
-  CHECK(!strcmp(t, "DUAL+POR"), "acento nao muda a assinatura: \"%s\"", t);
+  CHECK(!strcmp(t, "DUAL+POR"), "accent doesn't change the signature: \"%s\"", t);
 
   source2(&v[3], "Torrentio", "Torrentio\n4k", "Serie.S01E03.2160p.WEB-DL.mp4",
         "https://x.invalido/d", 2160, 1, 0);
   source_pref_track(&v[3], t, sizeof t);
-  CHECK(!t[0], "fonte sem marca de idioma tem assinatura vazia: \"%s\"", t);
+  CHECK(!t[0], "source without a language mark has an empty signature: \"%s\"", t);
 
   // "Dubai" is not dubbing and "Legacy" is not subtitles: the token boundary is
   // what separates the two, and it has already cost dearly in stream_parse.c.
   source2(&v[4], "Torrentio", "Dubai.Legacy.2024.1080p", "Dubai Legacy",
         "https://x.invalido/e", 1080, 0, 0);
   source_pref_track(&v[4], t, sizeof t);
-  CHECK(!t[0], "\"Dubai\"/\"Legacy\" nao viram DUB/LEG: \"%s\"", t);
+  CHECK(!t[0], "\"Dubai\"/\"Legacy\" don't become DUB/LEG: \"%s\"", t);
 
-  // ------------------------------------------------- 1. nada lembrado = de hoje
+  // ------------------------------------------------- 1. nothing remembered = as today
   source_pref_set_profile(1);
   source_pref_start();
   n = listOfEpisode(v, 1, 1);
   stream_set_list(v, n);
   auto1 = stream_auto();
-  CHECK(auto1 == 0, "sem preferencia, o automatico segue a pontuacao (4K DV MP4): %d", auto1);
+  CHECK(auto1 == 0, "no preference, automatic follows the score (4K DV MP4): %d", auto1);
   CHECK(source_pref_choose("tt1000001:1:1") == -1,
-          "sem preferencia, fontepref_escolher devolve -1");
-  CHECK(!source_pref_has("tt1000001"), "sem preferencia, fontepref_tem e 0");
+          "no preference, source_pref_choose returns -1");
+  CHECK(!source_pref_has("tt1000001"), "no preference, source_pref_has is 0");
 
   // ------------------------------------------- 2. the remembered one is preferred afterwards
   // The person opens the sheet and picks the DUBBED one (index 3), which the scoring
@@ -247,20 +247,20 @@ int main(void) {
   CHECK(source_pref_has("tt1000001:1:9"),
           "a preferencia e do TITULO: qualquer episodio dele a encontra");
 
-  // EPISODIO SEGUINTE: outra lista, outras urls, outros nomes de arquivo.
+  // NEXT EPISODE: another list, other urls, other file names.
   n = listOfEpisode(v, 2, 1);
   stream_set_list(v, n);
   k = source_pref_choose("tt1000001:1:2");
   CHECK(k == 3, "no episodio seguinte a lembrada e reencontrada (%d)", k);
   CHECK(k != stream_auto(),
-          "e ela NAO e a que a pontuacao escolheria (%d)", stream_auto());
+          "and it is NOT the one the score would choose (%d)", stream_auto());
   CHECK(strstr(stream_item(k)->url, "/dub/") != NULL,
-          "e a fonte reencontrada e mesmo a dublada: %s", stream_item(k)->url);
+          "and the source found again really is the dubbed one: %s", stream_item(k)->url);
 
   // SAME PROVIDER, OTHER AUDIO, DOES NOT QUALIFY. Source 1 is also "Torrentio
   // 1080p"; matching by provider alone would return the subtitled one — which is the
   // complaint in issue #56, not its solution.
-  CHECK(k != 1, "casar por provedor sozinho nao pode devolver a legendada");
+  CHECK(k != 1, "matching by provider alone must not return the subtitled one");
 
   // ---------------------------- 2b. SAME MARK PLUS ONE MORE: still the same
   // The next episode comes as "BR DUB 5.1 Dual" on the same addon: today's track
@@ -271,55 +271,55 @@ int main(void) {
            "Serie.S01E02.1080p.DUBLADO.DUAL.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado Dual Audio");
   stream_set_list(v, n);
   k = source_pref_choose("tt1000001:1:2");
-  CHECK(k == 3, "trilha de hoje que contem a lembrada casa (%d)", k);
+  CHECK(k == 3, "today's track that contains the remembered one matches (%d)", k);
   // AND WITH ONE MARK FEWER, NO: "Dual Audio" alone does not promise the DUB.
   n = listOfEpisode(v, 2, 1);
   snprintf(v[3].description, sizeof v[3].description, "Serie.S01E02.1080p.DUAL.mkv\nDual Audio");
   stream_set_list(v, n);
   k = source_pref_choose("tt1000001:1:2");
-  CHECK(k == -1, "trilha de hoje sem a marca lembrada nao casa (%d)", k);
+  CHECK(k == -1, "today's track without the remembered mark doesn't match (%d)", k);
 
   // ------------------------------------------ 3. a lembrada sumiu: cai calado
   n = listOfEpisode(v, 3, 0);
   stream_set_list(v, n);
   CHECK(source_pref_choose("tt1000001:1:3") == -1,
-          "fonte lembrada que nao existe mais devolve -1");
+          "remembered source that no longer exists returns -1");
   CHECK(stream_auto() == 0,
           "e o automatico continua respondendo (%d)", stream_auto());
   CHECK(source_pref_has("tt1000001"),
-          "a preferencia NAO e apagada so porque faltou hoje");
+          "the preference is NOT erased just because it was missing today");
 
   // ---------------------------------------------- 4. sobrevive ao arranque
   CHECK(fileExists(dir, "fontepref-p1.txt"),
-          "o arquivo do perfil 1 esta em NUVIO_DADOS");
+          "profile 1's file is in NUVIO_DADOS");
   restart();
   n = listOfEpisode(v, 4, 1);
   stream_set_list(v, n);
   k = source_pref_choose("tt1000001:1:4");
-  CHECK(k == 3, "depois de reiniciar, a escolha volta do disco (%d)", k);
+  CHECK(k == 3, "after restarting, the choice comes back from disk (%d)", k);
   { const SourcePref *f = source_pref_of_title("tt1000001");
     CHECK(f && !strcmp(f->provider, "Torrentio"), "provedor lido do disco");
     CHECK(f && !strcmp(f->track, "BR+DUB"), "trilha lida do disco: \"%s\"",
             f ? f->track : "(nulo)");
     // Torrentio's label carries a real \n. If it were written raw, the
     // file's line would become two and the next read would lose the table.
-    CHECK(f && !strchr(f->label2, '\n'), "o rotulo gravado nao tem quebra de linha"); }
+    CHECK(f && !strchr(f->label2, '\n'), "the stored label has no line break"); }
 
-  // -------------------------------------------- 5. outro perfil nao herda
+  // -------------------------------------------- 5. another profile doesn't inherit
   source_pref_set_profile(2);
-  CHECK(!source_pref_has("tt1000001"), "o perfil 2 nao herda a escolha do perfil 1");
+  CHECK(!source_pref_has("tt1000001"), "profile 2 doesn't inherit profile 1's choice");
   CHECK(source_pref_choose("tt1000001:1:4") == -1,
-          "e por isso o perfil 2 segue o automatico");
+          "and so profile 2 follows the automatic one");
   // Profile 2 picks ANOTHER source on the SAME title.
   CHECK(source_pref_store("tt1000001", stream_item(2)) == 1,
-          "o perfil 2 guarda a escolha dele");
+          "profile 2 keeps its own choice");
   k = source_pref_choose("tt1000001");
-  CHECK(k == 2, "e reencontra a dele, nao a do perfil 1 (%d)", k);
-  CHECK(fileExists(dir, "fontepref-p2.txt"), "o perfil 2 tem arquivo proprio");
+  CHECK(k == 2, "and finds its own again, not profile 1's (%d)", k);
+  CHECK(fileExists(dir, "fontepref-p2.txt"), "profile 2 has its own file");
 
   source_pref_set_profile(1);
   k = source_pref_choose("tt1000001");
-  CHECK(k == 3, "de volta ao perfil 1, a escolha dele esta intacta (%d)", k);
+  CHECK(k == 3, "back on profile 1, its choice is intact (%d)", k);
 
   // ------------------------------------------------- 6. the preferred index
   // stream_prefer stores an index INTO THE CURRENT LIST. A new list must
@@ -330,7 +330,7 @@ int main(void) {
   stream_set_list(v, n);
   CHECK(stream_preferred() == -1, "lista nova zera o indice preferido");
   stream_prefer(99);
-  CHECK(stream_preferred() == -1, "indice fora da lista e recusado");
+  CHECK(stream_preferred() == -1, "index outside the list is refused");
 
   // ------------------------------- 7. equal bingeGroup beats the heuristic
   // LAYER 1. The person picks a source that declares bingeGroup; in the next
@@ -347,10 +347,10 @@ int main(void) {
              "Serie.S02E01.1080p.DUBLADO.mkv\n\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7 Dublado",
              "https://exemplo.invalido/dub/1.mkv", 1080, "torrentio|1080p|dub");
   stream_set_list(v, 3);
-  CHECK(stream_auto() == 0, "a pontuacao ainda escolheria a 4K (%d)",
+  CHECK(stream_auto() == 0, "the score would still choose the 4K one (%d)",
           stream_auto());
   CHECK(source_pref_store("tt1000003:2:1", stream_item(2)) == 1,
-          "a escolha com bingeGroup e guardada");
+          "the choice with bingeGroup is stored");
   { const SourcePref *f = source_pref_of_title("tt1000003");
     CHECK(f && !strcmp(f->bingeGroup, "torrentio|1080p|dub"),
             "e o bingeGroup foi junto: \"%s\"", f ? f->bingeGroup : "(nulo)"); }
@@ -367,14 +367,14 @@ int main(void) {
   stream_set_list(v, 3);
   { const SourcePref *f = source_pref_of_title("tt1000003");
     CHECK(f && byTrack(f) == -1,
-            "a heuristica de audio SOZINHA nao acharia nada hoje (%d)",
+            "the audio heuristic ALONE would find nothing today (%d)",
             f ? byTrack(f) : -2); }
   k = source_pref_choose("tt1000003:2:2");
-  CHECK(k == 1, "o bingeGroup reencontra a fonte mesmo assim (%d)", k);
+  CHECK(k == 1, "the bingeGroup finds the source again anyway (%d)", k);
   CHECK(k >= 0 && strstr(stream_item(k)->url, "/binge/") != NULL,
-          "e e mesmo a fonte declarada pelo addon: %s",
-          k >= 0 ? stream_item(k)->url : "(nenhuma)");
-  CHECK(k != stream_auto(), "e nao e a que a pontuacao escolheria (%d)",
+          "and it really is the source declared by the addon: %s",
+          k >= 0 ? stream_item(k)->url : "(none)");
+  CHECK(k != stream_auto(), "and it isn't the one the score would choose (%d)",
           stream_auto());
 
   // THE NEW FIELD MUST SURVIVE THE DISK. It went at the END of the line, and
@@ -384,12 +384,12 @@ int main(void) {
     CHECK(f && !strcmp(f->bingeGroup, "torrentio|1080p|dub"),
             "o bingeGroup volta do disco: \"%s\"", f ? f->bingeGroup : "(nulo)");
     CHECK(f && !strcmp(f->track, "BR+DUB"),
-            "e a trilha ao lado dele nao se deslocou: \"%s\"", f ? f->track : "(nulo)");
+            "and the track next to it didn't shift: \"%s\"", f ? f->track : "(nulo)");
     CHECK(f && !strchr(f->label2, '\t'),
             "e o rotulo, agora separado por TAB, continua inteiro: \"%s\"",
             f ? f->label2 : "(nulo)"); }
   k = source_pref_choose("tt1000003:2:2");
-  CHECK(k == 1, "e depois do arranque frio o bingeGroup ainda casa (%d)", k);
+  CHECK(k == 1, "and after a cold start the bingeGroup still matches (%d)", k);
 
   // 1.0.55 FILE, with SIX fields and without the new column. It must be
   // read in full: if the bingeGroup had gone BEFORE the label, this line's label
@@ -404,18 +404,18 @@ int main(void) {
               (long long)time(NULL));
       fclose(g);
     }
-    CHECK(g != NULL, "o arquivo de seis campos da 1.0.55 foi escrito");
+    CHECK(g != NULL, "the six-field file from 1.0.55 was written");
     source_pref_set_profile(5);
     { const SourcePref *f = source_pref_of_title("tt1000005");
       CHECK(f && !strcmp(f->provider, "Torrentio"),
-              "arquivo velho: provedor lido \"%s\"", f ? f->provider : "(nulo)");
+              "old file: provider read \"%s\"", f ? f->provider : "(nulo)");
       CHECK(f && !strcmp(f->track, "BR+DUB"),
-              "arquivo velho: trilha lida \"%s\"", f ? f->track : "(nulo)");
+              "old file: track read \"%s\"", f ? f->track : "(nulo)");
       CHECK(f && !strcmp(f->label2, "Torrentio 1080p"),
-              "arquivo velho: o ROTULO nao caiu na coluna nova \"%s\"",
+              "old file: the LABEL didn't fall into the new column \"%s\"",
               f ? f->label2 : "(nulo)");
       CHECK(f && !f->bingeGroup[0],
-              "arquivo velho: bingeGroup vazio, que e a verdade \"%s\"",
+              "old file: empty bingeGroup, which is the truth \"%s\"",
               f ? f->bingeGroup : "(nulo)"); } }
   source_pref_set_profile(3);
 
@@ -434,12 +434,12 @@ int main(void) {
   stream_set_list(v, 3);
   { const SourcePref *f = source_pref_of_title("tt1000003");
     CHECK(f && byBinge(f) == -1,
-            "nenhum bingeGroup de hoje casa com o guardado (%d)",
+            "no bingeGroup today matches the stored one (%d)",
             f ? byBinge(f) : -2); }
   k = source_pref_choose("tt1000003:2:3");
   CHECK(k == 1, "e a assinatura de audio reencontra a dublada mesmo assim (%d)", k);
   CHECK(k >= 0 && strstr(stream_item(k)->url, "/dub/") != NULL,
-          "e e mesmo a dublada: %s", k >= 0 ? stream_item(k)->url : "(nenhuma)");
+          "e e mesmo a dublada: %s", k >= 0 ? stream_item(k)->url : "(none)");
 
   // -------------------- 9. list without the field behaves as in 1.0.55
   // Stored preference of a source WITHOUT bingeGroup, list WITHOUT bingeGroup:
@@ -449,33 +449,33 @@ int main(void) {
   n = listOfEpisode(v, 8, 1);
   stream_set_list(v, n);
   CHECK(source_pref_store("tt1000004:1:8", stream_item(3)) == 1,
-          "o perfil 4 guarda a dublada de uma lista sem bingeGroup");
+          "profile 4 keeps the dubbed one from a list without bingeGroup");
   { const SourcePref *f = source_pref_of_title("tt1000004");
     CHECK(f && !f->bingeGroup[0],
-            "e o bingeGroup guardado fica vazio: \"%s\"", f ? f->bingeGroup : "(nulo)"); }
+            "and the stored bingeGroup stays empty: \"%s\"", f ? f->bingeGroup : "(nulo)"); }
   n = listOfEpisode(v, 9, 1);
   stream_set_list(v, n);
   { const SourcePref *f = source_pref_of_title("tt1000004");
-    CHECK(f && byBinge(f) == -1, "a camada 1 fica inerte sem o campo (%d)",
+    CHECK(f && byBinge(f) == -1, "layer 1 stays inert without the field (%d)",
             f ? byBinge(f) : -2); }
   k = source_pref_choose("tt1000004:1:9");
-  CHECK(k == 3, "e o resultado e o mesmo da 1.0.55 (%d)", k);
+  CHECK(k == 3, "and the result is the same as 1.0.55 (%d)", k);
 
   // ----------------------------------------- 10. expired preference
   // The deadline is in SOURCE_PREF_VALIDITY_S. Here the clock does not move: what is
   // moved is the line's stamp, which is the same effect seen from back to front.
   { int idx = find("tt1000004");
     long long now = (long long)time(NULL);
-    CHECK(idx >= 0, "a linha do tt1000004 esta na tabela (%d)", idx);
+    CHECK(idx >= 0, "the tt1000004 row is in the table (%d)", idx);
 
     // AT THE LIMIT IT STILL HOLDS. `>` and not `>=` in won(): one day less than the
     // deadline must not expire.
     table[idx].whenS = now - SOURCE_PREF_VALIDITY_S;
-    CHECK(source_pref_has("tt1000004"), "exatamente no prazo ainda vale");
+    CHECK(source_pref_has("tt1000004"), "exactly at the deadline still counts");
 
     table[idx].whenS = now - SOURCE_PREF_VALIDITY_S - 24 * 3600;
     CHECK(source_pref_of_title("tt1000004") == NULL,
-            "um dia depois do prazo a preferencia some");
+            "one day after the deadline the preference vanishes");
     // ISSUE #57 FROM THE OTHER SIDE: it is source_pref_has that decides whether detail.c plays
     // directly or opens the sheet. Once expired, it must go back to asking.
     CHECK(!source_pref_has("tt1000004"), "e fontepref_tem volta a ser 0");
@@ -485,43 +485,43 @@ int main(void) {
 
     // THE LINE WAS NOT ERASED. Reading does not write; it dies on the next choice
     // or as the oldest when the table fills up.
-    CHECK(find("tt1000004") == idx, "mas a linha continua no arquivo (%d)",
+    CHECK(find("tt1000004") == idx, "but the row stays in the file (%d)",
             find("tt1000004"));
 
     // CLOCK GOING BACKWARDS. This TV boots before the network comes up, and then everything that
     // was written looks like it is in the future. That must NOT expire anything — and it is
     // the point where this file deliberately diverges from the web app.
     table[idx].whenS = now + 30LL * 24 * 3600;
-    CHECK(source_pref_has("tt1000004"), "carimbo no futuro nao expira (relogio da TV)");
+    CHECK(source_pref_has("tt1000004"), "stamp in the future doesn't expire (TV clock)");
 
     // NO STAMP holds forever: a line from an old file, or from an atoll that
     // failed. Expiring for lack of a date would erase everyone's choice on the
     // first update.
     table[idx].whenS = 0;
-    CHECK(source_pref_has("tt1000004"), "linha sem carimbo nao expira");
+    CHECK(source_pref_has("tt1000004"), "row without a stamp doesn't expire");
 
     // AND RE-CHOOSING RE-STAMPS. Without the won() exception in source_pref_store,
     // the same choice would be refused for being equal and the line would stay expired
     // forever.
     table[idx].whenS = now - SOURCE_PREF_VALIDITY_S - 24 * 3600;
     CHECK(source_pref_store("tt1000004:1:9", stream_item(3)) == 1,
-            "escolher de novo a MESMA fonte recarimba a linha vencida");
+            "choosing the SAME source again restamps the expired row");
     CHECK(source_pref_has("tt1000004"), "e ela volta a valer");
     k = source_pref_choose("tt1000004:1:9");
     CHECK(k == 3, "e volta a ser reencontrada (%d)", k); }
 
   source_pref_set_profile(1);
 
-  // ------------------------------------------------------- 11. sair da conta
+  // ------------------------------------------------------- 11. signing out
   source_pref_forget();
-  CHECK(!fileExists(dir, "fontepref-p1.txt"), "sair da conta apaga o perfil 1");
-  CHECK(!fileExists(dir, "fontepref-p2.txt"), "sair da conta apaga o perfil 2");
-  CHECK(!fileExists(dir, "fontepref-p3.txt"), "e o perfil 3 tambem");
-  CHECK(!fileExists(dir, "fontepref-p4.txt"), "e o perfil 4 tambem");
-  CHECK(!fileExists(dir, "fontepref-p5.txt"), "e o arquivo velho do perfil 5");
+  CHECK(!fileExists(dir, "fontepref-p1.txt"), "signing out erases profile 1");
+  CHECK(!fileExists(dir, "fontepref-p2.txt"), "signing out erases profile 2");
+  CHECK(!fileExists(dir, "fontepref-p3.txt"), "and profile 3 too");
+  CHECK(!fileExists(dir, "fontepref-p4.txt"), "and profile 4 too");
+  CHECK(!fileExists(dir, "fontepref-p5.txt"), "and profile 5's old file");
   CHECK(!source_pref_has("tt1000001"), "e a tabela em memoria fica vazia");
-  CHECK(source_pref_choose("tt1000001") == -1, "depois de sair, tudo volta ao automatico");
+  CHECK(source_pref_choose("tt1000001") == -1, "after signing out, everything goes back to automatic");
 
-  printf(failures ? "fontepref: %d falha(s)\n" : "fontepref: tudo ok\n", failures);
+  printf(failures ? "source_pref: %d failure(s)\n" : "fontepref: tudo ok\n", failures);
   return failures ? 1 : 0;
 }

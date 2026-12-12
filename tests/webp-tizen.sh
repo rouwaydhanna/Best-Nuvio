@@ -40,12 +40,12 @@ source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
 # emsdk_env.sh may leave EMSDK defined without adding the binary to PATH.
 # The harness accepts that installation and makes the emcc path explicit.
 export PATH="$EMSDK_DIR/upstream/emscripten:$PATH"
-command -v emcc >/dev/null || { echo "webp-tizen.sh: emcc nao encontrado em $EMSDK_DIR/upstream/emscripten" >&2; exit 127; }
+command -v emcc >/dev/null || { echo "webp-tizen.sh: emcc not found in $EMSDK_DIR/upstream/emscripten" >&2; exit 127; }
 
 SAIDA=${NUVIO_SAIDA:-build/teste-webp}
 mkdir -p "$SAIDA"
 python3 tests/png_fixture.py "$SAIDA/amostra-4k.png"
-echo "isto nao e webp" > "$SAIDA/nao-e-webp.txt"
+echo "this isn't webp" > "$SAIDA/nao-e-webp.txt"
 # Two-frame GIF, 8x4: the first red, the second blue. What the bridge has to
 # return is the FIRST frame (the still .gif profile picture).
 python3 - "$SAIDA/amostra.gif" <<'PY'
@@ -92,7 +92,7 @@ emcc tests/webp_tizen.c src/webp.c src/fast_jpeg.c -o "$SAIDA/index.html" -O1 \
 cp tools/decoder.js "$SAIDA/decoder.js"
 if [ "${NUVIO_NO_DECODER_WORKER:-0}" = 1 ]; then
   rm -f "$SAIDA/decoder.js"
-  echo "webp-tizen.sh: worker desabilitado; navegador deve cair no fio principal"
+  echo "webp-tizen.sh: worker disabled; browser must fall back to the main thread"
 fi
 
 PORTA=${NUVIO_PORTA:-8791}

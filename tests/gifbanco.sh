@@ -15,7 +15,7 @@
 # Each GIF is also decoded by ffmpeg and compared pixel by pixel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command -v ffmpeg >/dev/null || { echo "gifbanco.sh: precisa do ffmpeg" >&2; exit 127; }
+command -v ffmpeg >/dev/null || { echo "gifbanco.sh: needs ffmpeg" >&2; exit 127; }
 OUT="${NV_GIFBANCO_DIR:-${TMPDIR:-/tmp}/nuvio-gifbanco}"
 mkdir -p "$OUT"
 J="$PWD/tests/sample.jpg"

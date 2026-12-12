@@ -37,7 +37,7 @@ int main(void) {
   assert(next_data_ms("31 de dezembro de 1969") == -86400000LL);
 
   // --- policy for the unfollowed series (nextUpWatchingPolicy.js) ------
-  assert(!next_show_not_paired(0, NEXT_NO_DATA, NOW));      // sem data
+  assert(!next_show_not_paired(0, NEXT_NO_DATA, NOW));      // no date
   assert(next_show_not_paired(0, NOW, NOW));                // hoje
   assert(next_show_not_paired(0, NOW + NEXT_WINDOW_WHATSNEW_MS, NOW));
   assert(!next_show_not_paired(0, NOW + NEXT_WINDOW_WHATSNEW_MS + 1, NOW));
@@ -80,14 +80,14 @@ int main(void) {
 
   // --- last episode of a season goes to the next -----------------------
   {
-    CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"fim da T1",""),
-                   ep(2,1,"estreia da T2","20 de janeiro de 2026") };
+    CatEp v[3] = { ep(1,1,"a",""), ep(1,2,"end of S1",""),
+                   ep(2,1,"premiere of S2","20 de janeiro de 2026") };
     CatItem c = series2(1, 2, 100);
     assert(next_to_item(&c, v, 3, NOW, &s));
     assert(s.season == 2 && s.episode2 == 1);
   }
 
-  // --- ultima temporada terminada: nada -------------------------------
+  // --- last season finished: nothing -------------------------------
   {
     CatEp v[2] = { ep(2,1,"a",""), ep(2,2,"ultimo","1 de janeiro de 2020") };
     CatItem c = series2(2, 2, 100);
@@ -101,7 +101,7 @@ int main(void) {
     CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","1 de fevereiro de 2026") };
     CatItem c = series2(1, 1, 0);
     assert(!next_to_item(&c, v, 2, NOW, &s));
-    c.progress = NEXT_DONE - 1;             // ainda em andamento
+    c.progress = NEXT_DONE - 1;             // still ongoing
     assert(!next_to_item(&c, v, 2, NOW, &s));
     c.progress = NEXT_DONE;                 // agora sim
     assert(next_to_item(&c, v, 2, NOW, &s));
@@ -114,7 +114,7 @@ int main(void) {
     assert(!next_to_item(&c, v, 2, NOW, &s));
   }
 
-  // --- sem data legivel: caminho conservador ---------------------------
+  // --- no readable date: conservative path ---------------------------
   {
     CatEp v[2] = { ep(1,1,"a",""), ep(1,2,"b","") };
     CatItem c = series2(1, 1, 100);
@@ -132,6 +132,6 @@ int main(void) {
   }
 
   puts("proximo: PASS (ancora absoluta, janela de novidade, virada de temporada,"
-       " fim da serie, sem progresso)");
+       " end of the series, no progress)");
   return 0;
 }

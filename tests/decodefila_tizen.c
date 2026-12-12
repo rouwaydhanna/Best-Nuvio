@@ -25,7 +25,7 @@
 #include <string.h>
 
 #ifndef NV_NAV_DEADLINE_MS
-#error "compile com -DNV_NAV_PRAZO_MS=<ms>"
+#error "compile with -DNV_NAV_PRAZO_MS=<ms>"
 #endif
 #define THREADS 2
 #define REQUESTS 36
@@ -88,7 +88,7 @@ static void *thread(void *arg) {
         else if ((px[k] == 10 || px[k] == 110) && px[k + 2] == 50) other = 1;
       }
       if (!wrong) atomic_fetch_add(&nOk, 1);
-      else if (bait) { atomic_fetch_add(&nBait, 1); printf("ISCA   fio=%d pedido=%d recebeu a cor da memoria liberada\n", id, i); }
+      else if (bait) { atomic_fetch_add(&nBait, 1); printf("BAIT   thread=%d request=%d got the color of freed memory\n", id, i); }
       else if (other) { atomic_fetch_add(&nSwapped, 1); printf("TROCA  fio=%d pedido=%d recebeu rgb=%d,%d,%d\n", id, i, px[k - 4], px[k - 3], px[k - 2]); }
       else { atomic_fetch_add(&nTrash, 1); printf("LIXO   fio=%d pedido=%d %dx%d rgb=%d,%d,%d\n", id, i, w, h, px[0], px[1], px[2]); }
       free(px);
@@ -126,7 +126,7 @@ static void end_pos(void *u) {
   printf("RESULTADO ok=%d nulos=%d nulos_rapidos=%d trocados=%d isca=%d lixo=%d max_ms_rapido=%d abandonados_vivos=%d prazo=%d printf_pthread_max_ms=%d\n",
          nOk, nNull, nSlowFast, nSwapped, nBait, nTrash, maxMsFast, live, NV_NAV_DEADLINE_MS, maxMsPrintf);
   bad = nSwapped || nBait || nTrash || nSlowFast || live || maxMsFast >= NV_NAV_DEADLINE_MS;
-  printf("%s\n", bad ? "FALHOU" : "PASS: nenhuma resposta no pedido errado, fila sem trava, abandonados liberados");
+  printf("%s\n", bad ? "FALHOU" : "PASS: no reply on the wrong request, queue without a lock, abandoned ones freed");
   fflush(stdout);
   emscripten_force_exit(bad ? 2 : 0);
 }

@@ -65,6 +65,6 @@ int main(void) {
   assert(trakt_op_state(2) == 2);
   assert(strstr(lastUrl, "/sync/history"));
   assert(strstr(lastBody, "movies") && !strstr(lastBody, "shows"));
-  puts("trakt contracts: PASS (intenção, escopo, falha e retry confirmados)");
+  puts("trakt contracts: PASS (intent, scope, failure and retry confirmed)");
   return 0;
 }

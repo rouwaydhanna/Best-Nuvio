@@ -14,9 +14,9 @@ import { rotaTrailerImdb, rotaTrailerYoutube } from "./trailer.js";
 
 const DIA = 86400;
 const RETENCAO = 90 * DIA;
-const SESSAO_TTL = 600;          // 10 min de cache da verificacao de identidade
+const SESSAO_TTL = 600;          // 10 min identity verification cache
 const LIM_DIA = 20;              // recomendacoes enviadas por pessoa por dia
-const LIM_PAR = 5;               // ... para a MESMA pessoa
+const LIM_PAR = 5;               // ... for the SAME person
 const TEXTO_MAX = 60;
 // Cap on the suggestion list. Twenty because the TV draws one row per
 // suggestion in a 688px column and nobody scrolls forty names with a remote
@@ -24,7 +24,7 @@ const TEXTO_MAX = 60;
 // size of the contact circle, and a cap in the SQL is cheaper than a cap in
 // the client.
 const SUG_MAX = 20;
-const CODIGO_ABC = "abcdefghijkmnpqrstuvwxyz23456789"; // sem l/o/0/1
+const CODIGO_ABC = "abcdefghijkmnpqrstuvwxyz23456789"; // no l/o/0/1
 
 const agora = () => Math.floor(Date.now() / 1000);
 
@@ -259,7 +259,7 @@ async function rotaContatoRemover(env, quem, corpo) {
 // service. Whoever never opened the app does not become a contact — there is
 // nobody to receive.
 async function rotaContatosTrakt(env, quem, corpo) {
-  if (!quem.id.startsWith("trakt:")) return erro("so para conta trakt", 400);
+  if (!quem.id.startsWith("trakt:")) return erro("trakt accounts only", 400);
   const slugs = Array.isArray(corpo?.slugs) ? corpo.slugs.slice(0, 200) : [];
   const ids = slugs.map((s) => `trakt:${limparTexto(s).replace(/ /g, "-")}`)
     .filter((s) => s.length > 6 && s !== quem.id);
@@ -398,7 +398,7 @@ async function rotaContatoSugerido(env, quem, corpo) {
   if (!alvo) return erro("sem id", 400);
   const lista = await sugestoesDe(env, quem, corpo);
   const achado = lista.find((x) => x.id === alvo);
-  if (!achado) return erro("nao esta nas suas sugestoes", 403);
+  if (!achado) return erro("not in your suggestions", 403);
   const t = agora();
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
@@ -412,8 +412,8 @@ async function rotaContatoSugerido(env, quem, corpo) {
 async function rotaEnviar(env, quem, corpo) {
   const para = limpar(corpo?.para, 96);
   const imdb = limpar(corpo?.imdb, 16);
-  if (!para || !/^tt\d+$/.test(imdb)) return erro("para/imdb invalidos", 400);
-  if (!(await saoContatos(env.DB, quem.id, para))) return erro("voces nao sao contatos", 403);
+  if (!para || !/^tt\d+$/.test(imdb)) return erro("invalid para/imdb", 400);
+  if (!(await saoContatos(env.DB, quem.id, para))) return erro("you are not contacts", 403);
 
   const t = agora();
   const desde = t - DIA;
@@ -423,11 +423,11 @@ async function rotaEnviar(env, quem, corpo) {
   const nPar = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM rec WHERE de = ? AND para = ? AND criado > ?"
   ).bind(quem.id, para, desde).first();
-  if ((nPar?.n || 0) >= LIM_PAR) return erro("limite para este amigo", 429);
+  if ((nPar?.n || 0) >= LIM_PAR) return erro("limit for this friend", 429);
 
   const modelo = Number.isInteger(corpo?.modelo) ? corpo.modelo : 0;
   const texto = modelo === -1 ? limparTexto(corpo?.texto) : "";
-  if (modelo === -1 && !texto) return erro("texto vazio", 400);
+  if (modelo === -1 && !texto) return erro("empty text", 400);
 
   // THE RATING COMES FROM THE SENDER, in hundredths (83 = 8.3), because only
   // they have the title at hand. Out of range it becomes 0 instead of 400: the
@@ -543,7 +543,7 @@ export default {
         (req.headers.get("x-nuvio-auth") || "").toLowerCase() === "diagnostico") {
       const aut = req.headers.get("authorization") || "";
       const token = aut.startsWith("Bearer ") ? aut.slice(7).trim() : "";
-      if (!env.DIAG_TOKEN || !token || token !== env.DIAG_TOKEN) return erro("nao autenticado", 401);
+      if (!env.DIAG_TOKEN || !token || token !== env.DIAG_TOKEN) return erro("not authenticated", 401);
       let corpo = {};
       try { corpo = JSON.parse((await req.text()).trim() || "{}"); } catch { return erro("json invalido", 400); }
       const tv = String(corpo?.tv || "?").replace(/[^\w.:-]/g, "").slice(0, 64);
@@ -573,7 +573,7 @@ export default {
     // limited to 200 characters and only the four parameters the client uses.
     if (rota === "/v1/noticias" && req.method === "GET") {
       const q = (url.searchParams.get("q") || "").slice(0, 200);
-      if (!q) return erro("sem consulta", 400);
+      if (!q) return erro("no query", 400);
       const lp = (k, padrao) => (url.searchParams.get(k) || padrao).replace(/[^\w:-]/g, "").slice(0, 12);
       const alvo = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) +
         "&hl=" + lp("hl", "pt-BR") + "&gl=" + lp("gl", "BR") + "&ceid=" + lp("ceid", "BR:pt-419");
@@ -607,7 +607,7 @@ export default {
     }
 
     const quemBruto = await quemE(req, env);
-    if (!quemBruto) return erro("nao autenticado", 401);
+    if (!quemBruto) return erro("not authenticated", 401);
 
     // An EMPTY body is legitimate: `/v1/eu` has nothing to say beyond who is
     // sending, and the C client is not going to build a "{}" just to please the

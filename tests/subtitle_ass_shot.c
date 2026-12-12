@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  SDL_Window *w = SDL_CreateWindow("Nuvio: legenda ASS", 0, 0, 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN); assert(w);
+  SDL_Window *w = SDL_CreateWindow("Nuvio: ASS subtitle", 0, 0, 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN); assert(w);
   SDL_GLContext gl = SDL_GL_CreateContext(w); assert(gl); SDL_GL_SetSwapInterval(0);
   glGenTextures(1, &fboTex); glBindTexture(GL_TEXTURE_2D, fboTex);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1920, 1080, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
   snprintf(name_str, sizeof name_str, "%s-cor-da-pessoa.bmp", out2); capture(name_str, w);
   hideControls();
   snprintf(name_str, sizeof name_str, "%s-osd-oculto.bmp", out2);
-  { int light = capture(name_str, w); assert(light > 10); printf("legenda oculta: %d pixels claros\n", light); }
+  { int light = capture(name_str, w); assert(light > 10); printf("hidden subtitle: %d light pixels\n", light); }
   if (en && *en == '1') {
     // Same styles as the fixture, lines in English, OSD already hidden; the
     // time here goes past 40 s, hence the 30..120 s window.
@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
       assert(a->w==b->w&&a->h==b->h&&a->pitch==b->pitch);
       assert(!memcmp(a->pixels,b->pixels,(size_t)a->pitch*a->h));
       SDL_FreeSurface(a);SDL_FreeSurface(b);
-      printf("PASS: estilo %s identico pixel a pixel para SRT externo e VTT embutido\n",custom?"personalizado":"padrao");
+      printf("PASS: style %s identical pixel by pixel for external SRT and embedded VTT\n",custom?"personalizado":"padrao");
     }
   }
   puts("legenda_ass_shot: ok");

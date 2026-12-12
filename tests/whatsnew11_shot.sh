@@ -26,7 +26,7 @@ cd "$(dirname "$0")/.."
 NUVIO_DADOS=$(mktemp -d /tmp/nuvio-n11-shot.XXXXXX)
 export NUVIO_DADOS
 trap 'rm -rf "$NUVIO_DADOS"' EXIT
-echo "dados da captura em $NUVIO_DADOS"
+echo "capture data in $NUVIO_DADOS"
 
 dirSrc=src
 if [ -n "${NUVIO_TAB:-}" ]; then

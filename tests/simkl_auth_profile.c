@@ -108,14 +108,14 @@ int main(void) {
   assert(simkl_auth_load_profile(2) == 0);
   assert(!exists("simkl.txt") && contains("simkl-p1.txt", "SIMKL-FALSO-P1"));
   assert(!exists("simkl-p2.txt") && !simkl_auth_token()[0]);
-  printf("ok  simkl.txt antigo migra para o perfil 1 e o 2 nao herda\n");
+  printf("ok  old simkl.txt migrates to profile 1 and profile 2 doesn't inherit\n");
 
   assert(simkl_auth_swap_profile(1) == 1);
   assert(!strcmp(simkl_auth_token(), "SIMKL-FALSO-P1") && simkl_auth_state() == SMK_ON);
   assert(simkl_auth_swap_profile(1) == 0);
   assert(simkl_auth_swap_profile(2) == 1);
   assert(!simkl_auth_token()[0] && simkl_auth_state() == SMK_STOPPED);
-  printf("ok  troca de perfil leva e traz o vinculo de cada um\n");
+  printf("ok  switching profile takes and brings back each one's link\n");
 
   simkl_auth_begin();
   assert(runsUntil(onP2, 3000));
@@ -123,18 +123,18 @@ int main(void) {
   assert(contains("simkl-p2.txt", "simkl_rt_TEST_P2"));
   assert(contains("simkl-p1.txt", "SIMKL-FALSO-P1"));
   assert(simkl_auth_swap_profile(1) == 1 && !strcmp(simkl_auth_token(), "SIMKL-FALSO-P1"));
-  printf("ok  autorizar no perfil 2 grava so simkl-p2.txt\n");
+  printf("ok  authorizing on profile 2 writes only simkl-p2.txt\n");
 
   data_write("simkl-p2.txt", "{\"access_token\":\"simkl_at_VENCIDO\","
               "\"refresh_token\":\"simkl_rt_TEST_P2\",\"expires_at\":1}");
   simkl_auth_load_profile(2);
   assert(runsUntil(renewedP2, 1000));
   assert(!strcmp(simkl_auth_token(), "simkl_at_RENOVADO"));
-  printf("ok  token V2 vencido e renovado e salvo no perfil certo\n");
+  printf("ok  expired V2 token is renewed and saved on the right profile\n");
 
   simkl_auth_forget();
   assert(!exists("simkl-p1.txt") && !exists("simkl-p2.txt") && !simkl_auth_token()[0]);
-  printf("ok  sair apaga o vinculo de todos os perfis\n");
+  printf("ok  signing out erases the link of all profiles\n");
   printf("simklauth_perfil: tudo ok\n");
   return 0;
 }

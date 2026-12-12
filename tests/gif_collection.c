@@ -94,7 +94,7 @@ static void source2(void) {
   assert(gif_coll_source("", coverPng, GIF8, &daCover) == coverPng && daCover == 1);
   // focusGif beats the cover, even a GIF cover.
   assert(!strcmp(gif_coll_source("https://x/foco.gif", cover_img, GIF8, &daCover), "https://x/foco.gif") && daCover == 0);
-  printf("ok  capa GIF sem focusGifUrl anima pela capa, decidido pelos bytes\n");
+  printf("ok  GIF cover without focusGifUrl animates through the cover, decided by the bytes\n");
 }
 
 static void file(void) {
@@ -119,7 +119,7 @@ static void file(void) {
   assert(gif_coll_reason_file(FILE_, 0, m) == GC_FORMAT && !m[0] && !m[3]);
   // gif_refused fora do Tizen: nunca.
   assert(!gif_refused(FILE_));
-  printf("ok  GIF animado passa, 1-frame GIF e WebP com nome .gif saem com o motivo certo\n");
+  printf("ok  animated GIF passes, 1-frame GIF and WebP named .gif come out with the right reason\n");
 }
 
 static void sanitize(void) {
@@ -135,9 +135,9 @@ static void sanitize(void) {
   gif_coll_sanitize("", s, sizeof s);
   assert(!s[0]);
   assert(!strstr(s, "segredo"));
-  // Buffer pequeno nao estoura.
+  // A small buffer doesn't overflow.
   { char p[8]; gif_coll_sanitize("https://media4.giphy.com/media/x/giphy.gif", p, sizeof p); assert(strlen(p) == 7); }
-  printf("ok  URL com query sai como host + ultimo trecho, sem query nem usuario\n");
+  printf("ok  URL with query comes out as host + last part, no query or user\n");
 }
 
 static void swapOfFocus(void) {
@@ -159,7 +159,7 @@ static void swapOfFocus(void) {
   assert(gif_coll_focus(&e, 3, NULL, 4000) == 1);
   assert(gif_coll_focus(&e, 3, NULL, 4016) == 0);
   assert(gif_coll_focus(&e, 3, "https://c/capa.gif", 4500) == 1 && e.since == 4500);
-  printf("ok  trocar o foco entre duas pastas com GIF zera a pergunta e o atraso\n");
+  printf("ok  moving focus between two folders with GIF resets the question and the delay\n");
 }
 
 static void log_(void) {
@@ -186,7 +186,7 @@ static void log_(void) {
   assert(strstr(txt, "\"Netflix\" doesn't animate: this device doesn't animate GIFs"));
   assert(!strstr(txt, "segredo123") && !strstr(txt, "cid="));
   { int lines = 0; for (const char *p = txt; *p; p++) lines += *p == '\n'; assert(lines == 4); }
-  printf("ok  uma linha por cartaz por sessao, saneada, com a magica quando o formato e outro\n");
+  printf("ok  one line per poster per session, sanitized, with the magic when the format is different\n");
 }
 
 int main(void) {

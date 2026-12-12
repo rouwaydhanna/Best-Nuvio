@@ -198,7 +198,7 @@ const char *nv_tizen_ass_state(void) {
            video_ready(), video_playing(), video_pos(), video_duration(),
            video_n_subtitle(), phase == PHASE_EMBEDDED, nCue,
            nTracks, codec,
-           ready ? (hasAss ? "S_TEXT/ASS confirmado" : "sem ASS") :
+           ready ? (hasAss ? "S_TEXT/ASS confirmado" : "no ASS") :
                          (errorProbe ? "falhou" : "em andamento"));
   return state;
 }

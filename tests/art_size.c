@@ -12,14 +12,14 @@ static char out2[600];
 static void becomes(const char *url, int limit, const char *expected) {
   out2[0] = 0;
   if (!art_size_url(url, limit, out2, sizeof out2) || strcmp(out2, expected)) {
-    printf("FALHOU  %s @%d\n  esperado %s\n  saiu     %s\n", url, limit, expected, out2);
+    printf("FAILED  %s @%d\n  expected %s\n  got      %s\n", url, limit, expected, out2);
     assert(0);
   }
 }
 
 static void stays(const char *url, int limit) {
   if (art_size_url(url, limit, out2, sizeof out2)) {
-    printf("FALHOU  %s @%d deveria ficar, saiu %s\n", url, limit, out2);
+    printf("FAILED  %s @%d should stay, got %s\n", url, limit, out2);
     assert(0);
   }
 }
@@ -34,7 +34,7 @@ int main(void) {
   becomes(orig, 800, "https://image.tmdb.org/t/p/w1280/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
   becomes(orig, 1280, "https://image.tmdb.org/t/p/w1280/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
   becomes(orig, 288, "https://image.tmdb.org/t/p/w300/fIhXD6m9LJgC7yDMOHMpYgkYAJ.jpg");
-  puts("ok  TMDB original -> w300/w780/w1280 pelo teto");
+  puts("ok  TMDB original -> w300/w780/w1280 by the ceiling");
 
   // 2. A 1920 hero (and any ceiling above 1280) stays at original:
   //    it is the promotion that asks for this, and it cannot receive a w1280.
@@ -45,14 +45,14 @@ int main(void) {
   // 3. wNNN only goes down when it is worth 1.5x; never goes up; never below the ceiling.
   becomes("https://image.tmdb.org/t/p/w1280/abc.jpg", 704, "https://image.tmdb.org/t/p/w780/abc.jpg");
   stays("https://image.tmdb.org/t/p/w1280/abc.jpg", 800);    // w1280 is already the right fit
-  stays("https://image.tmdb.org/t/p/w1280/abc.jpg", 1920);   // nao sobe
-  stays("https://image.tmdb.org/t/p/w342/abc.jpg", 288);     // 342 -> 300: sem ganho
+  stays("https://image.tmdb.org/t/p/w1280/abc.jpg", 1920);   // doesn't go up
+  stays("https://image.tmdb.org/t/p/w342/abc.jpg", 288);     // 342 -> 300: no gain
   becomes("https://image.tmdb.org/t/p/w500/abc.jpg", 288, "https://image.tmdb.org/t/p/w300/abc.jpg");
   stays("https://image.tmdb.org/t/p/w780/abc.jpg", 704);
   stays("https://image.tmdb.org/t/p/w185/abc.jpg", 128);
-  stays("https://image.tmdb.org/t/p/h632/abc.jpg", 128);     // perfil por altura
+  stays("https://image.tmdb.org/t/p/h632/abc.jpg", 128);     // profile by height
   becomes("http://image.tmdb.org/t/p/original/logo.png?x=1", 480, "http://image.tmdb.org/t/p/w780/logo.png?x=1");
-  puts("ok  TMDB wNNN: so desce com ganho, sem ampliar, hNNN intacto");
+  puts("ok  TMDB wNNN: only goes down with a gain, no upscaling, hNNN intact");
 
   // 4. Still do metahub: w780/w1280/original.
   becomes("https://episodes.metahub.space/tt33083249/1/5/original.jpg", 704,
@@ -63,7 +63,7 @@ int main(void) {
        "https://episodes.metahub.space/tt33083249/1/5/w780.jpg");
   stays("https://episodes.metahub.space/tt33083249/1/5/original.jpg", 1920);
   stays("https://episodes.metahub.space/tt33083249/1/5/w780.jpg", 416);
-  puts("ok  still do metahub pela escada w780/w1280/original");
+  puts("ok  metahub still through the w780/w1280/original ladder");
 
   // 5. Metahub background: small (480x270) only when it covers; medium is 1920.
   becomes("https://images.metahub.space/background/medium/tt3032476/img", 416,
@@ -76,7 +76,7 @@ int main(void) {
   stays("https://images.metahub.space/logo/medium/tt3032476/img", 128);
   puts("ok  fundo do metahub: small ate 480, medium acima; cartaz e logo intactos");
 
-  // 6. Host desconhecido, caminho local, teto invalido, saida pequena.
+  // 6. Unknown host, local path, invalid ceiling, small output.
   stays("https://pub-c3220058d0b8427593faaf225ea539fd.r2.dev/Backdrops%20festivales/Oscars/Untitled%20design.png", 704);
   stays("https://proxy.example/?u=https://image.tmdb.org/t/p/original/a.jpg", 704);
   stays("/app/art/00.jpg", 416);
@@ -84,7 +84,7 @@ int main(void) {
   stays(orig, 0);
   stays(NULL, 704);
   assert(!art_size_url(orig, 704, out2, 20));
-  puts("ok  host desconhecido, local, teto 0 e saida curta ficam como vieram");
+  puts("ok  unknown host, local, ceiling 0 and short output stay as they came");
 
   puts("artetamanho: tudo ok");
   return 0;

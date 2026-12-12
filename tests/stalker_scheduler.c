@@ -60,7 +60,7 @@ static void wait_start(int n) {
     int r = pthread_cond_timedwait(&resolveBarrier.event,
                                    &resolveBarrier.lock, &limit);
     assert(r == 0 || r == ETIMEDOUT);
-    assert(r != ETIMEDOUT && "worker nao iniciou dentro do limite");
+    assert(r != ETIMEDOUT && "worker didn't start within the limit");
   }
   pthread_mutex_unlock(&resolveBarrier.lock);
 }
@@ -78,7 +78,7 @@ static void wait_job_ready(void) {
       return;
     usleep(1000);
   }
-  assert(!"worker nao concluiu dentro do limite");
+  assert(!"worker didn't finish within the limit");
 }
 
 static void clear_scenario(void) {

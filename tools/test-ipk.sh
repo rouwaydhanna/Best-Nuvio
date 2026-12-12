@@ -32,7 +32,7 @@ SAIDA=$(mktemp -d)
 IPK=$(ls -t "$SAIDA"/*.ipk | head -1)
 
 LISTA=$(cd "$PALCO" && ar x "$IPK" 2>/dev/null && tar tzf data.tar.gz 2>/dev/null)
-[ -z "$LISTA" ] && { echo "ABORTADO: nao consegui LER o pacote para conferir"; exit 1; }
+[ -z "$LISTA" ] && { echo "ABORTED: couldn't READ the package to check"; exit 1; }
 
 echo "pacote de teste: $(du -h "$IPK" | cut -f1)"
 echo "arquivos .txt dentro de art/:"
@@ -42,5 +42,5 @@ for f in $ARQ_DE_PESSOA; do
   printf '%s\n' "$LISTA" | grep -q "art/$f$" && VAZOU="$VAZOU $f"
 done
 rm -rf "$SAIDA"
-if [ -n "$VAZOU" ]; then echo "FALHOU: o pacote leva credencial ->$VAZOU"; exit 1; fi
-echo "OK: nenhuma credencial no pacote"
+if [ -n "$VAZOU" ]; then echo "FAILED: the package carries a credential ->$VAZOU"; exit 1; fi
+echo "OK: no credential in the package"

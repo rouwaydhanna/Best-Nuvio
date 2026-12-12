@@ -7,7 +7,7 @@ OUT=${1:-/tmp/nuvio-tizen-ass}
 MODE=${2:-}
 FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
 [ -x "$FFMPEG" ] || FFMPEG=$(command -v ffmpeg || true)
-[ -n "$FFMPEG" ] && [ -x "$FFMPEG" ] || { echo "ffmpeg nao encontrado (defina FFMPEG)" >&2; exit 2; }
+[ -n "$FFMPEG" ] && [ -x "$FFMPEG" ] || { echo "ffmpeg not found (set FFMPEG)" >&2; exit 2; }
 mkdir -p "$OUT"
 cp tests/fixtures/ass/tizen.ass "$OUT/tizen.ass"
 "$FFMPEG" -v error -y \

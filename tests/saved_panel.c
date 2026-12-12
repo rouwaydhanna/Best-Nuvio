@@ -36,7 +36,7 @@
 static int failures;
 static void check(const char *o_that, int got, int expected) {
   int ok = got == expected;
-  printf("  %-60s %s (obtido %d, esperado %d)\n", o_that, ok ? "ok   " : "FALHOU",
+  printf("  %-60s %s (got %d, expected %d)\n", o_that, ok ? "ok   " : "FALHOU",
          got, expected);
   if (!ok) failures++;
 }
@@ -165,30 +165,30 @@ int main(void) {
   printf("catalogo: %d itens\n", cat_n());
   frames(w, 60);
 
-  printf("\nreconstruir so quando muda:\n");
+  printf("\nrebuild only when it changes:\n");
   spanel_open();
   r0 = spanel_n_rebuilds();
   frames(w, 300);
-  check("300 quadros parado: nenhuma reconstrucao", spanel_n_rebuilds() - r0, 0);
+  check("300 frames still: no rebuild", spanel_n_rebuilds() - r0, 0);
   for (i = 0; i < 300; i++) { if (i % 6 == 0) keycode(i < 150 ? SDLK_DOWN : SDLK_UP); frame_(w); SDL_GL_SwapWindow(w); }
-  check("300 quadros navegando: nenhuma", spanel_n_rebuilds() - r0, 0);
+  check("300 frames navigating: none", spanel_n_rebuilds() - r0, 0);
   // The reconciler re-marks what was already marked: not a change.
   for (i = 0; i < cat_n(); i++)
     if (cat_item(i)->inList) { cat_set_in_list(i, 1); }
   frames(w, 10);
-  check("remarcar o que ja estava marcado: nenhuma", spanel_n_rebuilds() - r0, 0);
+  check("re-marking what was already marked: none", spanel_n_rebuilds() - r0, 0);
   // A new title marked by the account with the panel open.
   for (i = 0; i < cat_n(); i++)
     if (!cat_item(i)->inList) { cat_set_in_list(i, 1); break; }
   frames(w, 10);
-  check("marcar um titulo novo: uma", spanel_n_rebuilds() - r0, 1);
+  check("marking a new title: one", spanel_n_rebuilds() - r0, 1);
   { CatItem c; memset(&c, 0, sizeof c);
     snprintf(c.imdb, sizeof c.imdb, "tt7777777");
     snprintf(c.kind, sizeof c.kind, "movie");
     snprintf(c.title_text, sizeof c.title_text, "Saved just now");
     saved_set(&c, 1); }
   frames(w, 10);
-  check("salvar na lista local: mais uma", spanel_n_rebuilds() - r0, 2);
+  check("saving to the local list: one more", spanel_n_rebuilds() - r0, 2);
 
   printf("\no fundo parado:\n");
   // The three repaints of the opening (0.4 s, 1.5 s and 4 s) have already passed.
@@ -196,7 +196,7 @@ int main(void) {
   frames(w, 3);
   f0 = spanel_n_bgs();
   frames(w, 300);
-  check("depois da abertura, 300 quadros sem pintar o fundo", spanel_n_bgs() - f0, 0);
+  check("after the opening, 300 frames without painting the background", spanel_n_bgs() - f0, 0);
   // THE COPY IS THE SAME IMAGE. The frame that paints the copy and the next
   // frame with the background drawn directly (canStop=0) — same home, same
   // panel.
@@ -244,8 +244,8 @@ int main(void) {
           for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) mask[y * 1920 + x] = 1;
         } }
       for (q = 0, v = 0; q < 1920 * 1080; q++) v += mask[q];
-      printf("  a home anima %d pixels sozinha (fora da comparacao)\n", v);
-      check("o que anima sozinho e menos de 10 por cento da tela", v < 1920 * 1080 / 10, 1); }
+      printf("  home animates %d pixels on its own (outside the comparison)\n", v);
+      check("what animates on its own is less than 10 percent of the screen", v < 1920 * 1080 / 10, 1); }
     canStop = 1;
     f0 = spanel_n_bgs();
     frame_(w); a = read_in(); SDL_GL_SwapWindow(w);
@@ -266,17 +266,17 @@ int main(void) {
     free(a); free(b); free(mask); }
   f0 = spanel_n_bgs();
   frames(w, 5);
-  check("depois do quadro direto a copia e refeita uma vez", spanel_n_bgs() - f0, 1);
+  check("after the direct frame the copy is redone once", spanel_n_bgs() - f0, 1);
   f0 = spanel_n_bgs();
   build(3);   // a descoberta republicou: fileiras novas por baixo
   frames(w, 5);
-  check("catalogo trocado: copia refeita uma vez", spanel_n_bgs() - f0, 1);
+  check("catalog swapped: copy redone once", spanel_n_bgs() - f0, 1);
   f0 = spanel_n_bgs();
   spanel_close();
   frames(w, 30);
   spanel_open();
   frames(w, 5);
-  check("entrando: o fundo ainda e desenhado direto", spanel_n_bgs() - f0, 0);
+  check("entering: the background is still drawn directly", spanel_n_bgs() - f0, 0);
   frames(w, 30);
   check("entrada terminada: pintado de novo", spanel_n_bgs() - f0, 1);
 

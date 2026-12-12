@@ -7,7 +7,7 @@
 
 int main(void) {
   void *h = dlopen("./libnvspike.so", RTLD_NOW);
-  if (!h) { printf("dlopen FALHOU: %s\n", dlerror()); return 1; }
+  if (!h) { printf("dlopen FAILED: %s\n", dlerror()); return 1; }
   int (*ping)(void) = (int (*)(void))dlsym(h, "nv_ping");
   int (*thr)(void) = (int (*)(void))dlsym(h, "nv_thread_test");
   if (!ping || !thr) { printf("simbolo ausente\n"); return 1; }

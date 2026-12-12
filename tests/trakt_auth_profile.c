@@ -173,7 +173,7 @@ int main(void) {
   assert(!active && !set[0] && nSet == 0);
   assert(trakt_auth_state() == TRA_STOPPED);
   assert(trakt_auth_profile() == 2);
-  printf("ok  trakt.txt antigo migra para o perfil 1 e o 2 nao herda\n");
+  printf("ok  old trakt.txt migrates to profile 1 and profile 2 doesn't inherit\n");
 
   // 2. GOING BACK TO PROFILE 1 restores its link.
   assert(trakt_auth_swap_profile(1) == 1);
@@ -183,7 +183,7 @@ int main(void) {
   nForget = 0;
   assert(trakt_auth_swap_profile(1) == 0);
   assert(nForget == 0 && active);
-  printf("ok  perfil 1 volta com o vinculo dele; mesmo perfil e no-op\n");
+  printf("ok  profile 1 comes back with its link; same profile is a no-op\n");
 
   // 3. PROFILE 1 LINKED -> PROFILE 2: nothing of 1 stays. Neither the token in
   //    trakt.c (trakt_forget), nor the state, nor a pending code.
@@ -200,7 +200,7 @@ int main(void) {
   assert(!strcmp(set, "FALSO-P1"));
   assert(trakt_auth_swap_profile(2) == 1);
   assert(!active);
-  printf("ok  troca para o perfil 2 nao deixa token nem estado do 1\n");
+  printf("ok  switching to profile 2 leaves no token or state from profile 1\n");
 
   // 4. AUTHORIZING ON PROFILE 2 writes only 2's file.
   trakt_auth_begin();
@@ -213,12 +213,12 @@ int main(void) {
   assert(contains("trakt-p1.txt", "FALSO-P1") && !contains("trakt-p1.txt", "FALSO-P2"));
   assert(!exists("trakt-fluxo-p2.txt"));
   assert(!exists("trakt.txt"));
-  printf("ok  autorizar no perfil 2 grava trakt-p2.txt e nao toca no 1\n");
+  printf("ok  authorizing on profile 2 writes trakt-p2.txt and doesn't touch profile 1\n");
 
   // And each one comes back with its own.
   assert(trakt_auth_swap_profile(1) == 1 && !strcmp(set, "FALSO-P1"));
   assert(trakt_auth_swap_profile(2) == 1 && !strcmp(set, "FALSO-P2"));
-  printf("ok  cada perfil carrega o proprio vinculo\n");
+  printf("ok  each profile loads its own link\n");
 
   // 5. RENEWAL IN THE AIR DURING THE SWITCH. Profile 1 with a token expired on
   //    paper: the renewal goes out on the first step, stays stuck on the network,
@@ -238,12 +238,12 @@ int main(void) {
   hold = 0;
   assert(runsUntil(p1Renewed, 3000));
   { int t; for (t = 0; t < 50; t++) { clock_ += 5; trakt_auth_step(clock_); usleep(2000); } }
-  assert(nSet == 0 && !active);         // nada aplicado no perfil 3
+  assert(nSet == 0 && !active);         // nothing applied on profile 3
   assert(!exists("trakt-p3.txt"));
   assert(trakt_auth_state() == TRA_STOPPED);
   assert(nRepeat == 1);                   // only the reassembly of 2's link
   assert(trakt_auth_swap_profile(1) == 1 && !strcmp(set, "RENOVADO-P1"));
-  printf("ok  renovacao que volta depois da troca vai para o perfil que pediu\n");
+  printf("ok  renewal that comes back after the switch goes to the profile that asked\n");
 
   // 6. OLD FILE WITH PROFILE 1 ALREADY SEPARATED: the old one is stale and goes
   //    out, without overwriting 1's.
@@ -251,13 +251,13 @@ int main(void) {
   assert(trakt_auth_load_profile(1) == 1);
   assert(!exists("trakt.txt"));
   assert(contains("trakt-p1.txt", "RENOVADO-P1"));
-  printf("ok  trakt.txt antigo nao passa por cima do trakt-p1.txt\n");
+  printf("ok  old trakt.txt doesn't override trakt-p1.txt\n");
 
   // 7. LOGGING OUT erases the link of ALL profiles.
   trakt_auth_forget();
   assert(!exists("trakt-p1.txt") && !exists("trakt-p2.txt") && !exists("trakt.txt"));
   assert(trakt_auth_state() == TRA_STOPPED && trakt_auth_profile() == 1);
-  printf("ok  sair apaga o vinculo de todos os perfis\n");
+  printf("ok  signing out erases the link of all profiles\n");
 
   printf("traktauth_perfil: tudo ok\n");
   return 0;

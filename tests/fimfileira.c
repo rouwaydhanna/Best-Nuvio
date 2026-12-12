@@ -80,12 +80,12 @@ static void invariants(const char *where) {
   const Row *s = &rows[focus.row];
   int max = s->n + (s->seeAll ? 1 : 0);
   if (!(focus.column >= 0 && focus.column < max)) {
-    fprintf(stderr, "%s: coluna %d fora de [0,%d) na fileira %d '%s'\n",
+    fprintf(stderr, "%s: column %d outside [0,%d) in row %d '%s'\n",
             where, focus.column, max, focus.row, s->key2);
     abort();
   }
   if (focus.nColumns[focus.row] != max) {
-    fprintf(stderr, "%s: nColunas %d != %d na fileira %d\n", where,
+    fprintf(stderr, "%s: nColumns %d != %d in row %d\n", where,
             focus.nColumns[focus.row], max, focus.row);
     abort();
   }
@@ -123,7 +123,7 @@ static void walk(const char *where) {
     for (int i = 0; i < 3; i++) { keycode(SDLK_LEFT); invariants(where); }
     keycode(SDLK_DOWN);
     invariants(where);
-    if (focus.row == fBefore) break;   // ultima fileira: baixo nao move
+    if (focus.row == fBefore) break;   // last row: down doesn't move
   }
   for (int i = 0; i < 4; i++) { keycode(SDLK_DOWN); invariants(where); }
   for (int i = 0; i < FOCUS_MAX_ROWS + 4; i++) { keycode(SDLK_UP); invariants(where); }
@@ -198,7 +198,7 @@ int main(void) {
 
   // (a)(b)(c): catalogo parado.
   walk("parado");
-  printf("fim de fileira: percurso com catalogo parado OK (%d fileiras)\n", nRows);
+  printf("end of row: walk with the catalog still OK (%d rows)\n", nRows);
 
   // Rows that SHRINK with the focus at the end: republishes smaller, and the focus
   // has to land inside the new row, never beyond it.
@@ -208,12 +208,12 @@ int main(void) {
     { int ini = 0; for (int i = 0; i < 16; i++) { rowsC[i].ini = ini; ini += 2; } }
     keycode(SDLK_DOWN); keycode(SDLK_DOWN); keycode(SDLK_DOWN);
     for (int i = 0; i < 20; i++) keycode(SDLK_RIGHT);
-    invariants("antes de encolher");
+    invariants("before shrinking");
     cat_set_all(itemsA, 40, rowsC, 16);
     frame_(1);
-    invariants("depois de encolher");
+    invariants("after shrinking");
     for (int i = 0; i < 20; i++) { keycode(SDLK_RIGHT); invariants("encolhida"); }
-    printf("fim de fileira: encolher com o foco no fim OK\n");
+    printf("end of row: shrinking with focus at the end OK\n");
   }
 
   // (d): republicacao concorrente.
@@ -222,8 +222,8 @@ int main(void) {
   for (int back = 0; back < 6; back++) walk("concorrente");
   republishing = 0;
   pthread_join(t, NULL);
-  walk("depois do concorrente");
-  printf("fim de fileira: percurso com republicacao concorrente OK\n");
+  walk("after the concurrent one");
+  printf("end of row: walk with concurrent republishing OK\n");
   printf("fim de fileira: PASS (ctx=%d vertudo=%d colecao=%d)\n", nCtx, nSeeAll, nSeeAllCol);
   return 0;
 }

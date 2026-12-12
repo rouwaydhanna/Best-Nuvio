@@ -85,7 +85,7 @@ int main(void) {
   {
     const CatItem *ci = cat_item(0);          // home: art_by_identity(0)
     const char *art_img = ci->backdrop;           // hero_art_url_card: cru
-    publish(2);                               // fio da descoberta
+    publish(2);                               // discovery thread
     publish(3);                               // again, in the same frame
     requestTexture(art_img, slot, sizeof slot);     // drawArtHero -> tex_get_hero
     assert(!strcmp(slot, "https://images.metahub.space/background/medium/tt0000010/img"));
@@ -111,14 +111,14 @@ int main(void) {
     cat_swap_resume(batch, 3);
     requestTexture(art_img, slot, sizeof slot);
     assert(!strncmp(slot, "https://images.metahub.space/background/medium/", 47));
-    printf("ok  sete trocas misturadas no mesmo quadro nao matam a arte em uso\n");
+    printf("ok  seven mixed swaps in the same frame don't kill the art in use\n");
   }
 
   // 3. After the frames pass, what was retired is actually freed.
   cat_frame();
   cat_frame();
   assert(cat_blocks_retired() <= 1);
-  printf("ok  blocos aposentados sao liberados na virada do quadro (%d restando)\n",
+  printf("ok  retired blocks are freed at the frame turn (%d left)\n",
          cat_blocks_retired());
 
   // 4. With no frames at all (draw thread stalled), the ceiling holds memory
@@ -127,7 +127,7 @@ int main(void) {
     int k;
     for (k = 0; k < 50; k++) publish(10 + k);
     assert(cat_blocks_retired() <= 16);
-    printf("ok  sem virada de quadro o numero de blocos aposentados tem teto (%d)\n",
+    printf("ok  without a frame turn the number of retired blocks has a ceiling (%d)\n",
            cat_blocks_retired());
   }
 

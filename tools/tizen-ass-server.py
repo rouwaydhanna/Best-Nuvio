@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Servidor Range + CORS restrito à pasta da fixture ASS do harness."""
+"""Range + CORS server restricted to the harness's ASS fixture folder."""
 import http.server
 import os
 import socketserver
@@ -8,7 +8,7 @@ import threading
 from urllib.parse import parse_qs, urlsplit
 
 if len(sys.argv) != 2:
-    raise SystemExit("uso: tools/tizen-ass-server.py <pasta-da-fixture>")
+    raise SystemExit("usage: tools/tizen-ass-server.py <fixture-folder>")
 
 PASTA = os.path.realpath(sys.argv[1])
 BIND = os.environ.get("NUVIO_ASS_BIND", "0.0.0.0")

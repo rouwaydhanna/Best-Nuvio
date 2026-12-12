@@ -1,4 +1,4 @@
-"""Cobertura da tela de Ajustes. Ver tests/settings_sections.sh."""
+"""Settings screen coverage. See tests/settings_sections.sh."""
 import re
 import sys
 
@@ -15,9 +15,9 @@ itens = re.findall(r'\b(SEC|GRP|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)',
 
 falhas = []
 if not itens:
-    falhas.append("nenhum item encontrado em TELA[]")
+    falhas.append("no item found in SCREEN[]")
 elif itens[0][0] != "SEC":
-    falhas.append("TELA[] nao comeca por uma categoria (SEC)")
+    falhas.append("SCREEN[] doesn't start with a category (SEC)")
 
 na_tela = [v for t, v in itens if t == "OPC"]
 ocultas_legadas = {
@@ -26,19 +26,19 @@ ocultas_legadas = {
     "AJ_DISCOVER",  # a barra lateral deixou de existir
     "AJ_STALKER_PORTAL", "AJ_STALKER_MAC", "AJ_STALKER_CLEAR",
     "AJ_XTREAM_SERVER", "AJ_XTREAM_USER", "AJ_XTREAM_PASSWORD",
-    "AJ_XTREAM_CLEAR",  # portais ocultos da tela de Conteudo
+    "AJ_XTREAM_CLEAR",  # hidden portals of the Content screen
 }
 for op in opcoes:
     n = na_tela.count(op)
     if op in ocultas_legadas and n:
-        falhas.append("%s e legado e nao deve aparecer em TELA[]" % op)
+        falhas.append("%s is legacy and must not appear in SCREEN[]" % op)
     elif n == 0 and op not in ocultas_legadas:
-        falhas.append("%s nao aparece em TELA[]: a opcao some da TV" % op)
+        falhas.append("%s doesn't appear in SCREEN[]: the option vanishes from the TV" % op)
     elif n > 1:
-        falhas.append("%s aparece %d vezes em TELA[]" % (op, n))
+        falhas.append("%s appears %d times in SCREEN[]" % (op, n))
 for op in na_tela:
     if op not in opcoes:
-        falhas.append("TELA[] cita %s, que nao existe no enum" % op)
+        falhas.append("SCREEN[] mentions %s, which doesn't exist in the enum" % op)
 
 # A category or group with no option would be a focus target that leads nowhere.
 abertos = {}   # "SEC" / "GRP" -> [nome, opcoes]
@@ -48,7 +48,7 @@ for t, v in itens + [("SEC", "<fim>")]:
         if tipo in abertos:
             nome, n = abertos.pop(tipo)
             if n == 0:
-                falhas.append("%s %s vazio(a) em TELA[]" % (tipo, nome))
+                falhas.append("%s %s empty in SCREEN[]" % (tipo, nome))
     if t in ("SEC", "GRP"):
         abertos[t] = [v, 0]
     elif t == "OPC":
@@ -64,8 +64,8 @@ if n_ajuda != n_sec:
 
 if falhas:
     for f in falhas:
-        print("FALHA: " + f)
+        print("FAILED: " + f)
     sys.exit(1)
 
-print("PASS: %d opcoes de Ajustes em %d categorias, cada uma exatamente uma vez."
+print("PASS: %d Settings options in %d categories, each exactly once."
       % (len(opcoes) - len(ocultas_legadas), n_sec))

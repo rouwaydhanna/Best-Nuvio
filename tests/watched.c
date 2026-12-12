@@ -120,13 +120,13 @@ int main(void) {
   assert(account(rpc[0].body_text, "\"content_id\":\"tt0903747\"") == 3);
   assert(strstr(rpc[0].body_text, "\"season\":1,\"episode\":3"));
   assert(strstr(rpc[0].body_text, "\"content_type\":\"series\""));
-  OK("(a) sem Trakt: local marcado e lote na conta (sync_push_watched_items, p_profile_id)");
+  OK("(a) no Trakt: local marked and batch on the account (sync_push_watched_items, p_profile_id)");
 
   reset();
   assert(watched_episodes_already("tt0903747", "series", three, 1, 0, watched_dests()));
   assert(nRpc == 1 && !strcmp(rpc[0].fn, "sync_delete_watched_items"));
   assert(strstr(rpc[0].body_text, "\"p_keys\":[{\"content_id\":\"tt0903747\",\"season\":1,\"episode\":1}]"));
-  OK("(a) desmarcar vai por sync_delete_watched_items com CHAVES");
+  OK("(a) unmarking goes through sync_delete_watched_items with KEYS");
 
   reset();
   assert(watched_title_already("tt1375666", "movie", NULL, 0, 1, watched_dests()));
@@ -137,7 +137,7 @@ int main(void) {
   assert(watched_title_already("tt1375666", "movie", NULL, 0, 0, watched_dests()));
   assert(!strcmp(rpc[0].fn, "sync_delete_watched_items"));
   assert(strstr(rpc[0].body_text, "\"p_keys\":[{\"content_id\":\"tt1375666\"}]"));
-  OK("(a) filme inteiro na conta: season/episode nulos no push, so content_id no delete");
+  OK("(a) whole movie on the account: null season/episode in the push, only content_id in the delete");
 
   // The season batch without Trakt: the map only knows S1E1..3 (marked above);
   // the catalog lists S1E1..S1E10 and S2E1; the schedule says S1E9 isn't out yet.
@@ -150,7 +150,7 @@ int main(void) {
     assert(watched_ep_batch("tt0903747", 0, 1, 0, cat, 11, 0, 0, NULL, 0) == 10);
     // Empty map (series never watched) and NO catalog: nothing, as before.
     assert(watched_ep_batch("tt9999999", 0, 1, 0, NULL, 0, 0, 0, NULL, 0) == 0);
-    OK("(a) temporada sem Trakt sai do catalogo+mapa, sem repetir e sem o que nao foi ao ar"); }
+    OK("(a) season without Trakt leaves catalog+map, without repeating and without what didn't air"); }
 
   // ---------- (b) Simkl vinculado
   tokenSimkl = TK_SIMKL;
@@ -181,14 +181,14 @@ int main(void) {
     reset();
     assert(!watched_title_already("tt0903747", "series", NULL, 0, 0, WATCHED_SIMKL));
     assert(nPost == 0);
-    OK("(b) titulo no Simkl: movies/shows so com ids; desmarcar serie exige temporadas"); }
+    OK("(b) title on Simkl: movies/shows only with ids; unmarking a series requires seasons"); }
 
   // not_found with ids: 201 is not success (the doc says to look at not_found).
   replySimkl = "{\"added\":{},\"not_found\":{\"movies\":[],\"shows\":[{\"ids\":{\"imdb\":\"tt0903747\"}}]}}";
   reset();
   assert(!simkl_episodes_mark("tt0903747", three, 3, 1));
   replySimkl = "{\"added\":{\"episodes\":3},\"not_found\":{\"movies\":[],\"shows\":[]}}";
-  OK("(b) 201 com not_found preenchido conta como falha");
+  OK("(b) 201 with not_found filled counts as a failure");
 
   // ---------- (c) whole season with the three destinations: ONE request each
   assert(trakt_set(TK_TRAKT, "cli-trakt"));
@@ -207,7 +207,7 @@ int main(void) {
     assert(account(post[0].body_text, "\"number\":2,\"episodes\"") == 1);
     assert(account(post[1].body_text, "\"number\":2,\"episodes\"") == 1);
     assert(account(rpc[0].body_text, "\"season\":2,\"episode\"") == 12);
-    OK("(c) temporada de 12: 1 POST no Trakt, 1 no Simkl, 1 RPC na conta, todos com os 12"); }
+    OK("(c) season of 12: 1 POST to Trakt, 1 to Simkl, 1 RPC to the account, all with the 12"); }
 
   // ---------- (d) Trakt path: same URL and same body as 226af57
   { WatchedPair crosses[3] = { {2, 5}, {1, 9}, {2, 6} };
@@ -227,7 +227,7 @@ int main(void) {
     reset();
     assert(watched_title_already("tt1375666", "movie", NULL, 0, 1, WATCHED_TRAKT));
     assert(nPost == 0 && nRpc == 0);
-    OK("(d) Trakt ligado: /sync/history com o corpo de antes; titulo continua fora daqui"); }
+    OK("(d) Trakt linked: /sync/history with the old body; title stays out of here"); }
 
   assert(bearerSimkl > 0 && bearerTrakt > 0);   // the tokens are gone, in the header
 
@@ -238,7 +238,7 @@ int main(void) {
   close(fd); unlink(tmpl);
   assert(!strstr(out2, TK_SIMKL) && !strstr(out2, TK_TRAKT));
   assert(strstr(out2, "[simkl] history add 3 eps of tt0903747 -> ok"));
-  OK("nenhum token no stdout dos modulos");
+  OK("no token on the modules' stdout");
   fprintf(stderr, "visto: tudo ok\n");
   return 0;
 }

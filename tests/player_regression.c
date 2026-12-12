@@ -440,7 +440,7 @@ static void test(void) {
     player_end();
     strcpy(tv.kind,"series");cat_set(&tv,1);
   }
-  puts("PASS: 40 fontes, DV em filename, DVD negativo, sem fontes fictícias, 40 episódios, foco/seleção e título do episódio.");
+  puts("PASS: 40 sources, DV in filename, DVD negative, no fake sources, 40 episodes, focus/selection and episode title.");
 }
 
 static void capture(const char *name_str,SDL_Window *win,int panel) {
@@ -500,7 +500,7 @@ int main(int argc,char **argv) {
     CatItem *social=calloc(8,sizeof *social);assert(social);
     int n=trakt_social(social,8);assert(n>0);
     for(int i=0;i<n;i++)assert(social[i].imdb[0]&&social[i].country[0]&&social[i].title_text[0]);
-    printf("PASS: %d atividades reais, com autoria e titulo.\n",n);free(social);return 0;
+    printf("PASS: %d real activities, with author and title.\n",n);free(social);return 0;
   }
   if(!strcmp(argv[1],"--live")) {
     net_prepare();
@@ -510,9 +510,9 @@ int main(int argc,char **argv) {
     int dv=0,mp4dv=0;
     for(int i=0;i<stream_n();i++) {
       const Stream *s=stream_item(i);dv+=!!s->dolbyVision;
-      if(s->mp4 && s->dolbyVision) {mp4dv++;printf("MP4/DV na posição %d de %d\n",i+1,stream_n());}
+      if(s->mp4 && s->dolbyVision) {mp4dv++;printf("MP4/DV at position %d of %d\n",i+1,stream_n());}
     }
-    printf("LIVE Silo T2E4: %d fontes diretas, %d DV, %d MP4/DV (nenhuma URL exposta).\n",stream_n(),dv,mp4dv);
+    printf("LIVE Silo T2E4: %d direct sources, %d DV, %d MP4/DV (no URL exposed).\n",stream_n(),dv,mp4dv);
     addons_fetch_subtitles("tt14688458:2:4","series");
     for(int i=0;i<300 && addons_n_subtitles()==0;i++)SDL_Delay(100);
     assert(addons_n_subtitles()>0);
@@ -523,8 +523,8 @@ int main(int argc,char **argv) {
     { const Subtitle *l=addons_subtitle(0);char *s=l?net_download(l->url,20):NULL;
       SubtitleCue *v=NULL;int n=s?subtitle_extract(s,&v):0;
       assert(n>10);free(v);free(s);
-      printf("LIVE OpenSubtitles: arquivo baixado e interpretado pelo overlay (%d blocos).\n",n); }
-    printf("LIVE OpenSubtitles: %d legendas, todas confirmadas para T2E4 (nenhuma URL exposta).\n",
+      printf("LIVE OpenSubtitles: file downloaded and parsed by the overlay (%d blocks).\n",n); }
+    printf("LIVE OpenSubtitles: %d subtitles, all confirmed for T2E4 (no URL exposed).\n",
            addons_n_subtitles());
     addons_end();
     if(trakt_load("deploy/app/art")) {
@@ -540,7 +540,7 @@ int main(int argc,char **argv) {
         HomeItem it={0};it.idx_=0;it.rect=(GfxRect){0,0,320,180};it.title_text=c.title_text;
         detail_open(&it);int dt=0,of=0;
         assert(detail_ep_focus(&dt,&of) && dt==t && of==e);
-        puts("PASS: alvo do botão Reproduzir coincide com o próximo episódio real do Trakt.");
+        puts("PASS: Play button target matches the real next episode from Trakt.");
       }
     }
     return 0;
@@ -551,7 +551,7 @@ int main(int argc,char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  SDL_Window *w=SDL_CreateWindow("Nuvio: revisão do player",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1920,1080,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN);assert(w);
+  SDL_Window *w=SDL_CreateWindow("Nuvio: player review",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1920,1080,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN);assert(w);
   SDL_GLContext gl=SDL_GL_CreateContext(w);assert(gl);SDL_GL_SetSwapInterval(0);
   glViewport(0,0,1920,1080);gfx_size_target(1920,1080);assert(gfx_start());
   assert(txt_start("deploy/app",1));tex_start(64);
@@ -651,5 +651,5 @@ int main(int argc,char **argv) {
     menu_update(1.f/60,SDL_GetTicks());
     assert(!menu_is_open()); }
   tex_end();txt_end();gfx_end();SDL_GL_DeleteContext(gl);SDL_DestroyWindow(w);SDL_Quit();
-  puts("PASS: capturas de revisão em /tmp/nuvio-player-*.bmp (dados de teste, sem reprodução real).");return 0;
+  puts("PASS: review captures in /tmp/nuvio-player-*.bmp (test data, no real playback).");return 0;
 }

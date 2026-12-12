@@ -3,9 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-# Teste separado para preservar foco na sessao e reiniciar na primeira coluna.
+# Separate test to keep focus in the session and restart at the first column.
 #
-# Mesma lista de tradutores do home.sh: home.c fala com catalogo, progresso,
+# Same list of translation units as home.sh: home.c talks to catalog, progress,
 # focus, ajustes, colecoes, catordem e fileiras.
 cc tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} src/catalog.c src/progress.c src/pure.c src/jsw.c src/focus.c src/settings.c src/collections.c src/js.c src/cat_order.c src/rows.c src/hero_art.c src/cw_order.c tests/homepos.c \
   -Isrc -o /tmp/nuvio-homepos-tests -O1 -g -ffunction-sections -fdata-sections \

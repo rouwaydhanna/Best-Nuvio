@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
   // A series with the same name does not match a movie; the wrong year does not match.
   assert(chooseInSearch(b, "Dune: Part Two", 2024, 1, id, sizeof id, art_img, sizeof art_img) == 0 && !art_img[0]);
   assert(chooseInSearch(b, "Dune: Part Two", 2019, 0, id, sizeof id, art_img, sizeof art_img) == 0);
-  printf("ok  apple: tipo e ano errados nao inventam arte\n");
+  printf("ok  apple: wrong type and year don't invent art\n");
   free(b);
   printf("trailerapple-arte: tudo ok\n");
   return 0;

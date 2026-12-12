@@ -18,7 +18,7 @@
 static int failures;
 static void check(const char *o_that, int got, int expected) {
   int ok = got == expected;
-  printf("  %-46s %s (obtido %d, esperado %d)\n", o_that, ok ? "ok    " : "FALHOU", got, expected);
+  printf("  %-46s %s (got %d, expected %d)\n", o_that, ok ? "ok    " : "FALHOU", got, expected);
   if (!ok) failures++;
 }
 
@@ -53,7 +53,7 @@ int main(void) {
     "\"chave_que_este_app_nao_conhece\":{\"type\":\"string\",\"value\":\"x\"}"
     "}}}";
 
-  printf("aplicando blob da conta...\n");
+  printf("applying the account blob...\n");
   settings_apply_blob(BLOB);
 
   printf("\nbooleanos (true do web = LIGADO):\n");
@@ -89,7 +89,7 @@ int main(void) {
   // option). The option must STAY AS IT IS. Falling back to a default here
   // would invent a preference the person never set — and they'd see the TV
   // change by itself without touching anything.
-  printf("\nvalor desconhecido nao inventa preferencia:\n");
+  printf("\nunknown value doesn't invent a preference:\n");
   { int beforeDiscover = settings_local_discover();
     int beforeStyle    = settings_cw_style();
     settings_apply_blob(
@@ -101,12 +101,12 @@ int main(void) {
 
   // And a missing key doesn't change anything either: a one-option blob can't
   // zero the other 39.
-  printf("\nchave ausente nao mexe no resto:\n");
+  printf("\nmissing key doesn't touch the rest:\n");
   { int before = settings_width_poster_dp();
     settings_apply_blob("{\"features\":{\"layout_settings\":{"
                          "\"hero_section_enabled\":{\"type\":\"boolean\",\"value\":true}}}}");
     check("largura preservada por blob parcial", settings_width_poster_dp(), before);
-    check("a chave que veio foi aplicada",       settings_hero_on(), 1); }
+    check("the key that came was applied",       settings_hero_on(), 1); }
 
   // --- THE WAY BACK (#85) ---------------------------------------------------
   //
@@ -123,7 +123,7 @@ int main(void) {
       "},\"outra_feature\":{\"coisa_do_web\":{\"type\":\"int\",\"value\":7}}}}";
     char *out2 = NULL;
     int n;
-    // Estado local diferente da base nas tres chaves conhecidas.
+    // Local state differs from the base in the three known keys.
     settings_apply_blob("{\"features\":{\"layout_settings\":{"
       "\"hero_section_enabled\":{\"type\":\"boolean\",\"value\":true},"
       "\"poster_card_width_dp\":{\"type\":\"int\",\"value\":132},"
@@ -137,7 +137,7 @@ int main(void) {
               strstr(out2, "\"poster_card_width_dp\":{\"type\":\"int\",\"value\":132}") != NULL, 1);
       // SERVER CASING: the base stored "POSTER" in uppercase, so the new value
       // also goes out in uppercase — the web stores these enums that way.
-      check("enum sobe na caixa que a conta usava",
+      check("enum goes up in the case the account used",
               strstr(out2, "\"value\":\"WIDE\"") != NULL, 1);
       // WHAT THIS APP DOESN'T KNOW STAYS INTACT. It's the lock that keeps the TV
       // from erasing from the account the preferences only the web app has.
@@ -147,7 +147,7 @@ int main(void) {
               strstr(out2, "\"coisa_do_web\":{\"type\":\"int\",\"value\":7}") != NULL, 1);
       // AND NOTHING IS INVENTED: a key the account doesn't have doesn't appear in
     // the blob.
-      check("chave ausente na conta nao e criada",
+      check("key missing in the account isn't created",
               strstr(out2, "card_depth_enabled") == NULL, 1);
       free(out2);
     } else failures++;
@@ -158,12 +158,12 @@ int main(void) {
     n = settings_merge_blob(
       "{\"features\":{\"layout_settings\":{"
       "\"hero_section_enabled\":{\"type\":\"boolean\",\"value\":true}}}}", &out2);
-    check("sem diferenca -> nada a subir", n, 0);
-    check("e sem saida alocada", out2 == NULL, 1);
+    check("no difference -> nothing to upload", n, 0);
+    check("and no output allocated", out2 == NULL, 1);
 
     // Empty/absent blob: without a base there is no stitch (lock 1 of
     // pushSettings).
-    check("sem base -> 0", settings_merge_blob(NULL, &out2), 0);
+    check("no base -> 0", settings_merge_blob(NULL, &out2), 0);
     check("base vazia -> 0", settings_merge_blob("", &out2), 0);
 
     // DEVICE SETTING DOESN'T GO UP, even if the account has the key: the living
@@ -173,7 +173,7 @@ int main(void) {
       "{\"features\":{\"layout_settings\":{"
       "\"resolucao_ui\":{\"type\":\"int\",\"value\":0},"
       "\"texturas_mb\":{\"type\":\"int\",\"value\":0}}}}", &out2);
-    check("ajuste de aparelho fica local", n, 0);
+    check("device setting stays local", n, 0);
     free(out2); }
 
   // --- DYNAMIC THEME (live color) -------------------------------------------
@@ -197,13 +197,13 @@ int main(void) {
     fputs("selected_theme 13\nfonteAppLocal 2\n", f); fclose(f); // Open Sans local
     settings_dir(dir);
     check("local = Dinâmica imersiva", settings_color_live(), LIVE_COLOR_IMMERSIVE);
-    check("fonte local = Open Sans", settings_source_app(), 2);
+    check("local font = Open Sans", settings_source_app(), 2);
     settings_apply_blob(ACCOUNT_JADE);
-    check("JADE da conta nao desfaz o dinamico", settings_color_live(), LIVE_COLOR_IMMERSIVE);
-    check("blob da conta nao desfaz fonte local", settings_source_app(), 2);
+    check("the account's JADE doesn't undo dynamic", settings_color_live(), LIVE_COLOR_IMMERSIVE);
+    check("account blob doesn't undo the local font", settings_source_app(), 2);
     n = settings_merge_blob(ACCOUNT_JADE, &out2);
-    check("dinamico nao sobe (nada a costurar)", n, 0);
-    check("e o JADE da conta fica", out2 == NULL, 1);
+    check("dynamic isn't uploaded (nothing to stitch)", n, 0);
+    check("and the account's JADE stays", out2 == NULL, 1);
     free(out2); out2 = NULL;
     // The four dynamic indexes from earlier versions become the single visible
     // dynamic option, including index 12 which used to be a plain one.
@@ -225,19 +225,19 @@ int main(void) {
     check("local = tema fixo", settings_color_live(), 0);
     settings_apply_blob(ACCOUNT_JADE);
     { float r, g, b; settings_accent(&r, &g, &b);
-      check("com tema fixo, o JADE da conta e aplicado",
+      check("with a fixed theme, the account's JADE is applied",
               (int)(r * 255 + .5f) == 0x7b && (int)(g * 255 + .5f) == 0xf0, 1); }
     n = settings_merge_blob(
       "{\"features\":{\"theme_settings\":{"
       "\"selected_theme\":{\"type\":\"string\",\"value\":\"OCEAN\"}}}}", &out2);
     check("tema fixo sobe", n, 1);
-    check("...como JADE", out2 && strstr(out2, "\"value\":\"JADE\"") != NULL, 1);
+    check("...as JADE", out2 && strstr(out2, "\"value\":\"JADE\"") != NULL, 1);
     free(out2);
     snprintf(cam, sizeof cam, "rm -rf '%s'", dir);
     if (system(cam)) {}
   }
 end_pos:
 
-  printf("\n%s\n", failures ? "TEM FALHA" : "TODOS OS AJUSTES CHEGARAM CERTOS");
+  printf("\n%s\n", failures ? "HAS FAILURES" : "ALL SETTINGS ARRIVED CORRECTLY");
   return failures ? 1 : 0;
 }

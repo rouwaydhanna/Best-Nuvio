@@ -27,7 +27,7 @@
 
 #include "../src/series_quotes.c"
 
-// --- DUBLE DA REDE -----------------------------------------------------------
+// --- NETWORK DOUBLE -----------------------------------------------------------
 
 static int  nRequests, nSparql, nWiki;
 static const char *respSparql, *respWiki;
@@ -46,7 +46,7 @@ char *test_net_with(const char *url, int sec, const char *const *cab) {
   // The identification header is not optional at Wikimedia; a request without it
   // comes back 403 and the symptom on screen would be "this title has nothing".
   if (!cab || !cab[0] || !strstr(cab[0], "User-Agent:")) {
-    printf("FALHA: pedido sem User-Agent\n");
+    printf("FAILED: request without User-Agent\n");
     return NULL;
   }
   if (strstr(url, "query.wikidata.org")) { nSparql++; return dup(respSparql); }
@@ -57,7 +57,7 @@ char *test_net_with(const char *url, int sec, const char *const *cab) {
 // --- CONFERENCIAS ------------------------------------------------------------
 
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); \
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); \
                                          printf("\n"); } } while (0)
 
 static void wait_(void) {
@@ -66,7 +66,7 @@ static void wait_(void) {
     struct timespec t = { 0, 2000000 };
     nanosleep(&t, NULL);
   }
-  CHECK(!series_quotes_loading(), "o fio nao terminou em 4 s");
+  CHECK(!series_quotes_loading(), "the thread didn't finish in 4 s");
 }
 
 static void simulateBoot(void) {
@@ -143,7 +143,7 @@ int main(void) {
   const char *dir = getenv("NUVIO_DADOS");
 
   if (!dir || !dir[0]) {
-    printf("seriefrases: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("series_quotes: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -166,9 +166,9 @@ int main(void) {
     CHECK(sparqlField(SPARQL_BB, "n", v, sizeof v) && !strcmp(v, "62"),
             "n saiu \"%s\"", v);
     CHECK(!sparqlField(SPARQL_BB, "o", v, sizeof v),
-            "orcamento ausente virou \"%s\"", v);
+            "missing budget became \"%s\"", v);
     CHECK(!sparqlField(SPARQL_EMPTY, "qe", v, sizeof v),
-            "resultado vazio devolveu valor"); }
+            "empty result returned a value"); }
 
   // --- 2. LIMPEZA DE WIKITEXTO ----------------------------------------------
   { char s[SF_TEXT];
@@ -188,22 +188,22 @@ int main(void) {
     // Goes through the SAME unescape as the thread, and not a copy of it in the test.
     char *body_text = dup(WIKI);
     char *w = unescape(body_text);
-    CHECK(w != NULL, "desescapar nao achou o wikitexto");
+    CHECK(w != NULL, "unescape didn't find the wikitext");
     n = w ? extractLines(w, c, 32) : 0;
     for (i = 0; i < n; i++) {
       if (!strcmp(c[i].who, "Comissario Gordon")) hasGordonSection = 1;
       if (!strcmp(c[i].who, "Detetive")) hasDetective = 1;
       // NOTHING that was refused may have gotten through.
-      CHECK(!strstr(c[i].text, "Directed by"), "credito virou fala: %s", c[i].text);
-      CHECK(!strstr(c[i].text, "thumb"), "imagem virou fala: %s", c[i].text);
-      CHECK(!strstr(c[i].text, "cartaz"), "tagline virou fala: %s", c[i].text);
+      CHECK(!strstr(c[i].text, "Directed by"), "credit became a quote: %s", c[i].text);
+      CHECK(!strstr(c[i].text, "thumb"), "image became a quote: %s", c[i].text);
+      CHECK(!strstr(c[i].text, "cartaz"), "tagline became a quote: %s", c[i].text);
       CHECK(!strstr(c[i].text, "[["), "sobrou marcacao: %s", c[i].text);
       CHECK(!strstr(c[i].text, "{{"), "sobrou modelo: %s", c[i].text);
       CHECK(!strchr(c[i].text, '\''), "sobrou aspa de marcacao: %s", c[i].text);
     }
     CHECK(n == 4, "extraiu %d falas, esperava 4", n);
-    CHECK(hasGordonSection, "a secao nao virou o nome de quem fala");
-    CHECK(hasDetective, "o negrito antes dos dois-pontos nao virou quem fala");
+    CHECK(hasGordonSection, "the section didn't become the speaker's name");
+    CHECK(hasDetective, "the bold before the colon didn't become the speaker");
     free(body_text); }
 
   // --- 4. UNKNOWN CURRENCY OMITS THE FACT ------------------------------------
@@ -229,7 +229,7 @@ int main(void) {
       if (!strcmp(series_quotes_fact_label(i), i18n("Box office"))) hasBil = 1;
     }
     CHECK(!hasOrc, "orcamento em moeda desconhecida foi mostrado");
-    CHECK(hasBil, "bilheteria em dolar nao apareceu"); }
+    CHECK(hasBil, "box office in dollars didn't show"); }
 
   // --- 5. FULL FLOW: TWO REQUESTS, NOT ONE MORE -----------------------------
   nRequests = nSparql = nWiki = 0;
@@ -258,7 +258,7 @@ int main(void) {
   { int i, found = 0;
     for (i = 0; i < series_quotes_n_facts(); i++)
       if (!strcmp(series_quotes_fact_value(i), "AMC")) found = 1;
-    CHECK(found, "a emissora nao voltou do cache"); }
+    CHECK(found, "the network didn't come back from the cache"); }
 
   // --- 7. NEGATIVE CACHE ----------------------------------------------------
   // The common case, measured: most series have nothing. Without recording the
@@ -270,16 +270,16 @@ int main(void) {
   series_quotes_open("tt7777777");
   wait_();
   CHECK(nSparql == 1 && nWiki == 0,
-          "titulo sem nada: %d sparql, %d wikiquote (esperava 1 e 0)",
+          "title with nothing: %d sparql, %d wikiquote (expected 1 and 0)",
           nSparql, nWiki);
   CHECK(series_quotes_n() == 0 && series_quotes_n_facts() == 0,
-          "titulo sem nada trouxe %d frases e %d fatos",
+          "title with nothing brought %d quotes and %d facts",
           series_quotes_n(), series_quotes_n_facts());
   simulateBoot();
   nRequests = 0;
   series_quotes_open("tt7777777");
   wait_();
-  CHECK(nRequests == 0, "o cache negativo nao pegou (%d pedidos)", nRequests);
+  CHECK(nRequests == 0, "the negative cache didn't take (%d requests)", nRequests);
 
   // --- 8. TRANSPORT FAILURE DOES NOT BECOME NEGATIVE CACHE ------------------
   // IT REALLY HAPPENED in the live check: query.wikidata.org timed out
@@ -292,13 +292,13 @@ int main(void) {
   simulateBoot();
   series_quotes_open("tt5555555");
   wait_();
-  CHECK(nSparql == 1, "%d pedidos na falha, esperava 1", nSparql);
+  CHECK(nSparql == 1, "%d requests on failure, expected 1", nSparql);
   simulateBoot();
   nRequests = nSparql = 0;
   respSparql = SPARQL_EMPTY;
   series_quotes_open("tt5555555");
   wait_();
-  CHECK(nSparql == 1, "a falha virou cache negativo (%d pedidos na 2a visita)",
+  CHECK(nSparql == 1, "the failure became a negative cache (%d requests on the 2nd visit)",
           nSparql);
 
   // --- 9. CACHE VENCIDO ------------------------------------------------------
@@ -309,7 +309,7 @@ int main(void) {
              (long long)time(NULL) - (long long)(SF_VALIDITY_DAYS + 1) * 86400);
     data_path(path_str, sizeof path_str, name_str);
     f = fopen(path_str, "w");
-    CHECK(f != NULL, "nao consegui gravar o cache vencido");
+    CHECK(f != NULL, "couldn't write the expired cache");
     if (f) { fputs(buf, f); fclose(f); }
     simulateBoot();
     nRequests = 0;
@@ -318,6 +318,6 @@ int main(void) {
     wait_();
     CHECK(nRequests == 1, "cache vencido foi usado (%d pedidos)", nRequests); }
 
-  printf(failures ? "seriefrases: %d falha(s)\n" : "seriefrases: ok\n", failures);
+  printf(failures ? "series_quotes: %d failure(s)\n" : "seriefrases: ok\n", failures);
   return failures ? 1 : 0;
 }

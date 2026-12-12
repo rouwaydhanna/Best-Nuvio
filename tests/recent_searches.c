@@ -34,12 +34,12 @@ int main(void) {
   const char *dir = getenv("NUVIO_DADOS");
   char t[32];
   int i;
-  if (!dir || !*dir) { puts("NUVIO_DADOS nao definido"); return 2; }
+  if (!dir || !*dir) { puts("NUVIO_DADOS not set"); return 2; }
   data_start(dir);
-  if (strcmp(data_dir(), dir)) { puts("dados_dir nao e a pasta do teste"); return 2; }
+  if (strcmp(data_dir(), dir)) { puts("dados_dir isn't the test folder"); return 2; }
 
   puts("regras de entrada:");
-  check("vazio no comeco", recent_searches_n() == 0);
+  check("empty at the start", recent_searches_n() == 0);
   check("1 caractere recusado", !recent_searches_register("a") && recent_searches_n() == 0);
   check("so espacos recusado", !recent_searches_register("   x  ") && recent_searches_n() == 0);
   check("2 caracteres aceito", recent_searches_register("up") && recent_searches_n() == 1);
@@ -50,14 +50,14 @@ int main(void) {
                                    !strcmp(recent_searches_term(1), "matrix") &&
                                    !strcmp(recent_searches_term(2), "up"));
   recent_searches_register("MATRIX ");
-  check("repetido sem caixa sobe, sem duplicar",
+  check("repeated without case goes up, without duplicating",
           recent_searches_n() == 3 && !strcmp(recent_searches_term(0), "MATRIX") &&
           !strcmp(recent_searches_term(1), "dune") && !strcmp(recent_searches_term(2), "up"));
   reload();
   check("ordem sobrevive ao disco",
           recent_searches_n() == 3 && !strcmp(recent_searches_term(0), "MATRIX") &&
           !strcmp(recent_searches_term(2), "up"));
-  check("arquivo e buscas-p1.txt", exists("buscas-p1.txt"));
+  check("file is buscas-p1.txt", exists("buscas-p1.txt"));
 
   puts("teto de 10:");
   recent_searches_clear();
@@ -65,7 +65,7 @@ int main(void) {
   reload();
   check("no maximo 10", recent_searches_n() == RECENT_SEARCHES_MAX);
   check("topo e o ultimo registrado", !strcmp(recent_searches_term(0), "termo 12"));
-  check("os 3 mais antigos cairam", !strcmp(recent_searches_term(9), "termo 03"));
+  check("the 3 oldest dropped", !strcmp(recent_searches_term(9), "termo 03"));
   recent_searches_register("termo 05");
   reload();
   check("repetido no meio sobe e a conta fica 10",
@@ -78,15 +78,15 @@ int main(void) {
   check("remove so o termo pedido", recent_searches_n() == 9 &&
           !strcmp(recent_searches_term(0), "termo 05") && !strcmp(recent_searches_term(1), "termo 11"));
   recent_searches_remove(42);
-  check("indice fora da faixa nao mexe", recent_searches_n() == 9);
+  check("index out of range doesn't touch", recent_searches_n() == 9);
   recent_searches_clear();
   reload();
-  check("limpar zera e apaga o arquivo", recent_searches_n() == 0 && !exists("buscas-p1.txt"));
+  check("clearing resets and deletes the file", recent_searches_n() == 0 && !exists("buscas-p1.txt"));
 
-  puts("arquivo editado a mao:");
+  puts("file edited by hand:");
   data_write("buscas-p1.txt", "# cabecalho\nabc\n\nx\nABC\n  def  \n");
   reload();
-  check("saneado: sem curto, sem duplicata, aparado",
+  check("sanitized: no short ones, no duplicates, trimmed",
           recent_searches_n() == 2 && !strcmp(recent_searches_term(0), "abc") &&
           !strcmp(recent_searches_term(1), "def"));
 
@@ -94,26 +94,26 @@ int main(void) {
   recent_searches_clear();
   recent_searches_register("do perfil um");
   profile = 2;
-  check("perfil 2 nao ve o do 1", recent_searches_n() == 0);
+  check("profile 2 doesn't see profile 1's", recent_searches_n() == 0);
   recent_searches_register("do perfil dois");
   profile = 1;
-  check("perfil 1 ve so o seu", recent_searches_n() == 1 &&
+  check("profile 1 sees only its own", recent_searches_n() == 1 &&
           !strcmp(recent_searches_term(0), "do perfil um"));
   profile = 2;
-  check("perfil 2 ve so o seu", recent_searches_n() == 1 &&
+  check("profile 2 sees only its own", recent_searches_n() == 1 &&
           !strcmp(recent_searches_term(0), "do perfil dois"));
   profile = 0;
-  recent_searches_register("sem perfil");
-  check("perfil 0 grava em buscas.txt", exists("buscas.txt"));
+  recent_searches_register("no profile");
+  check("profile 0 writes to buscas.txt", exists("buscas.txt"));
 
-  puts("sair da conta:");
+  puts("signing out:");
   recent_searches_forget();
-  check("arquivos de todos os perfis apagados",
+  check("files of all profiles deleted",
           !exists("buscas.txt") && !exists("buscas-p1.txt") && !exists("buscas-p2.txt"));
   profile = 1;
-  check("perfil 1 volta vazio", recent_searches_n() == 0);
+  check("profile 1 comes back empty", recent_searches_n() == 0);
 
-  if (failures) { printf("FALHOU: %d\n", failures); return 1; }
+  if (failures) { printf("FAILED: %d\n", failures); return 1; }
   puts("PASS: buscas recentes");
   return 0;
 }

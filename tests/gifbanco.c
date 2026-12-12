@@ -37,7 +37,7 @@ static double measure(const char *c, int sw, int sh, int *nq, int *nominal) {
   GifDec *d = gif_dec_open(b, n, sw, sh);
   double t0, t;
   int i, y0, y1, total;
-  if (!d) { fprintf(stderr, "nao abriu %s\n", c); exit(1); }
+  if (!d) { fprintf(stderr, "couldn't open %s\n", c); exit(1); }
   *nq = gif_dec_frames(d);
   *nominal = 0;
   for (i = 0; i < *nq; i++) *nominal += gif_dec_delay(d, i);
@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
   double whole, reduced;
   size_t n;
   unsigned char *b;
-  if (argc < 3) { fprintf(stderr, "uso: gifbanco arquivo.gif largura [ref.rgba]\n"); return 2; }
+  if (argc < 3) { fprintf(stderr, "usage: gifbanco file.gif width [ref.rgba]\n"); return 2; }
   b = read_in(argv[1], &n);
   if (!b || n < 10) return 1;
   tw = b[6] | (b[7] << 8); th = b[8] | (b[9] << 8);

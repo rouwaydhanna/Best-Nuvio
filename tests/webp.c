@@ -14,7 +14,7 @@ int main(int argc, char **argv) {
     assert(r && r->w == 320 && ow == s->w && oh == s->h);
     assert(r->h == (oh * 320 + ow / 2) / ow);
     { unsigned char *p = (unsigned char *)r->pixels + (r->h / 2) * r->pitch + (r->w / 2) * 4;
-      printf("ok  webp reduzido %dx%d (arquivo %dx%d) pixel central rgba=%d,%d,%d,%d\n",
+      printf("ok  webp reduced %dx%d (file %dx%d) center pixel rgba=%d,%d,%d,%d\n",
              r->w, r->h, ow, oh, p[0], p[1], p[2], p[3]);
       assert(p[3] == 255); }
     SDL_FreeSurface(r);

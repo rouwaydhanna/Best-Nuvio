@@ -212,7 +212,7 @@ const char *i18n(const char *s)            { return s; }
 int   simkl_active(void)                    { return 1; }
 int   simkl_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_follow(const char *id)     { (void)id; return 0; }
-int   settings_saved_no_simkl(void)        { return 1; }   // para simkl_plantowatch rodar
+int   settings_saved_no_simkl(void)        { return 1; }   // for simkl_plantowatch to run
 int   trakt_decorate_batch(CatItem *s, int n) { (void)s; return n; }
 int   trakt_social(CatItem *s, int m)      { (void)s; (void)m; return 0; }
 int   trakt_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
@@ -283,7 +283,7 @@ int main(void) {
   desc_start();
   waitQuiet();
   list_all("tela");
-  assert(layouts == 1);                     // nada descartado, nada refeito
+  assert(layouts == 1);                     // nothing discarded, nothing redone
   assert(rowsInScreen() == 3 && hasRow("cat_a") && hasRow("cat_b") &&
          hasRow("cat_c"));
   assert(requestsCatalog == 3);
@@ -294,7 +294,7 @@ int main(void) {
   assert(home_state_context_valid());       // snapshot salvo sob a estrutura final
   cat_set_all(NULL, 0, NULL, 0);
   assert(cat_read_cache(dirData) == 1 && cat_n_rows() == 3);
-  puts("ok  estrutura no meio: uma montagem, fileiras na tela, snapshot e cache validos");
+  puts("ok  structure in the middle: one build, rows on screen, snapshot and cache valid");
 
   // ---------------------------------------------------------------- caso 2
   printf("\n==> colecao que engole uma fileira ja buscada\n");
@@ -310,7 +310,7 @@ int main(void) {
          hasRow("cat_c") && hasRow("cat_d"));
   assert(wasRequest("cat_d") == 1);
   assert(cacheEmDisk());
-  puts("ok  estrutura que pede catalogo novo: publica primeiro, depois um ciclo de rede");
+  puts("ok  structure that asks for a new catalog: publishes first, then one network cycle");
 
   // ---------------------------------------------------------------- caso 3
   printf("\n==> registro de fileiras crescendo nao conta como mudanca\n");
@@ -319,7 +319,7 @@ int main(void) {
     row_register("collection_nova", "Nova", "", "", 3);
     home_state_context(&b);
     assert(home_state_changes(&a, &b) == 0); }
-  puts("ok  fil_registrar sem escolha da pessoa nao muda a assinatura");
+  puts("ok  fil_registrar without the person's choice doesn't change the signature");
 
   // ---------------------------------------------------------------- caso 4
   printf("\n==> troca de dono no meio continua descartando\n");
@@ -336,7 +336,7 @@ int main(void) {
   assert(cat_read_cache(dirData) == 1 && itemsSoOf("dono-B"));
   snprintf(owner, sizeof owner, "dono-A");
   assert(cat_read_cache(dirData) == 0);       // and B's does not serve A
-  puts("ok  identidade no meio: descarta, e nada do dono anterior na tela ou no cache");
+  puts("ok  identity in the middle: discards, and nothing of the previous owner on screen or in the cache");
 
   puts("montagem_estrutura: tudo ok");
   return 0;

@@ -56,7 +56,7 @@ cortes = 0
 ativosConex = 0
 videoAberto = False
 recusasResto = 0
-cortadosEm = set()          # (arquivo, byte onde um corte do /rdN parou)
+cortadosEm = set()          # (file, byte where a /rdN cut stopped)
 trava = threading.Lock()
 anexosCache = {}
 
@@ -289,7 +289,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 pedaco = f.read(min(65536, resta))
                 if not pedaco: break
                 try: self.wfile.write(pedaco)
-                except BrokenPipeError: return   # o cliente cortou no teto: esperado
+                except BrokenPipeError: return   # the client cut at the ceiling: expected
                 resta -= len(pedaco)
 
 class Servidor(socketserver.ThreadingMixIn, http.server.HTTPServer):

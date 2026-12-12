@@ -80,9 +80,9 @@ int main(void) {
   int i1 = cat_index_by_imdb(channels[1]);
   int i2 = cat_index_by_imdb(channels[2]);
   check("canal 0 acha o proprio indice", i0 == 0);
-  check("canal 1 acha o proprio indice (nao o 0)", i1 == 1);
-  check("canal 2 acha o proprio indice (nao o 0 nem o 1)", i2 == 2);
-  check("os tres indices sao DIFERENTES entre si",
+  check("channel 1 finds its own index (not 0)", i1 == 1);
+  check("channel 2 finds its own index (not 0 or 1)", i2 == 2);
+  check("the three indexes are DIFFERENT from each other",
           i0 != i1 && i1 != i2 && i0 != i2);
 
   // The season:episode rule, which sameTitle() exists to serve,
@@ -92,7 +92,7 @@ int main(void) {
     const char *ids[] = { "tt1234567:2:1", "tt7654321:1:1" };
     seed(series, 2, ids);
     int found = cat_index_by_imdb("tt1234567");
-    check("id de IMDb ainda casa sem o sufixo temporada:episodio",
+    check("IMDb id still matches without the season:episode suffix",
             found == 0);
   }
 
@@ -105,14 +105,14 @@ int main(void) {
     CatItem anime[2];
     const char *ids[] = { "kitsu:12345:2:1", "kitsu:99999:1:1" };
     seed(anime, 2, ids);
-    check("serie sem id de IMDb casa com o proprio titulo",
+    check("series without IMDb id matches its own title",
             cat_index_by_imdb("kitsu:12345") == 0);
-    check("e nao casa com outra serie do mesmo provedor",
+    check("and doesn't match another series from the same provider",
             cat_index_by_imdb("kitsu:99999") == 1);
   }
 
-  if (failures) { printf("FALHOU: %d checagem(ns)\n", failures); return 1; }
+  if (failures) { printf("FAILED: %d check(s)\n", failures); return 1; }
   puts("PASS: canais com ids distintos nao colidem em cat_indice_por_imdb; "
-       "id de IMDb com temporada:episodio continua casando.");
+       "IMDb id with season:episode still matches.");
   return 0;
 }

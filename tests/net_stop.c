@@ -51,11 +51,11 @@ int main(int argc, char **argv) {
     char c[40];
     snprintf(c, sizeof c, "/img/%d.jpg", i);
     r = ask_for(c, 5, &n, &ms);
-    if (!r || n != 65536) { check(0, "rajada: pedido falhou", ms); return 1; }
+    if (!r || n != 65536) { check(0, "burst: request failed", ms); return 1; }
     free(r);
   }
   after = connections();
-  check(after == before, "D. rajada de 5 pedidos na mesma conexao", 0);
+  check(after == before, "D. burst of 5 requests on the same connection", 0);
 
   // A. Reused connection silently abandoned after being idle. The server
   // answers this request and freezes the connection; past the idle limit
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
   usleep(1500 * 1000);
   r = ask_for("/img/a2.jpg", 4, &n, &ms);
   check(r && n == 65536 && ms < 2000,
-           "A. reusada e abandonada apos ociosa: conexao nova, sem esperar o prazo", ms);
+           "A. reused and abandoned after idle: new connection, without waiting for the timeout", ms);
   free(r);
 
   // B. Body stalled in the middle with the connection open. Deadline of 8 s: the
@@ -83,17 +83,17 @@ int main(int argc, char **argv) {
   free(r);
   usleep(500 * 1000);
   r = ask_for("/img/c2.jpg", 4, &n, &ms);
-  check(r && n == 65536 && ms < 1000, "C. ociosa fechada com FIN: conexao nova na hora", ms);
+  check(r && n == 65536 && ms < 1000, "C. idle closed with FIN: new connection right away", ms);
   free(r);
 
   // Cut by the ceiling (curl 23 on purpose) is not repeated: what came is enough.
   net_ceiling = 1000;
   r = ask_for("/img/teto.jpg", 5, &n, &ms);
   net_ceiling = 0;
-  check(r && n == 1000, "teto de bytes: corte de proposito sem segunda tentativa", ms);
+  check(r && n == 1000, "byte ceiling: deliberate cut without a second try", ms);
   free(r);
 
-  if (failures) { printf("rede_parada: %d falha(s)\n", failures); return 1; }
+  if (failures) { printf("net_stalled: %d failure(s)\n", failures); return 1; }
   printf("rede_parada: tudo ok\n");
   return 0;
 }

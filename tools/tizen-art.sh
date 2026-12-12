@@ -63,17 +63,17 @@ cp "$ORIGIN"/*.jpg "$DESTINO"/ 2>/dev/null || true
 # "image" field of badges/index.json, so changing the extension there closes the
 # circuit without touching a line of C (see src/badges.c:63).
 if find "$DESTINO" -name '*.webp' | grep -q .; then
-  command -v sips >/dev/null || { echo "tizen-art.sh: sips ausente, nao da para converter webp" >&2; exit 1; }
+  command -v sips >/dev/null || { echo "tizen-art.sh: sips missing, can't convert webp" >&2; exit 1; }
   N=0
   for w in $(find "$DESTINO" -name '*.webp'); do
     sips -s format png "$w" --out "${w%.webp}.png" >/dev/null 2>&1 || {
-      echo "tizen-art.sh: falhou convertendo $w" >&2; exit 1; }
+      echo "tizen-art.sh: failed converting $w" >&2; exit 1; }
     rm -f "$w"; N=$((N+1))
   done
   # The index points to the old names; without this the app looks for .webp that no longer
   # exists and swaps one silent defect for another.
   [ -f "$DESTINO/badges/index.json" ] && sed -i '' 's/\.webp"/.png"/g' "$DESTINO/badges/index.json"
-  echo "tizen-art.sh: $N webp convertidos para png" >&2
+  echo "tizen-art.sh: $N webp converted to png" >&2
 fi
 
 # CHECKS THAT NOTHING PERSONAL GOT IN. It is not paranoia: the .ipk once went out with
@@ -86,7 +86,7 @@ fi
 # extension. "Another extension" is exactly how collections.json got past the
 # .ipk's .txt list once.
 if find "$DESTINO" \( -name '*.txt' -o -name '*.bin' -o -name '*.tmp' \) | grep -q .; then
-  echo "tizen-art.sh: ARQUIVO DE CREDENCIAL OU CATALOGO no estagio — abortado" >&2
+  echo "tizen-art.sh: CREDENTIAL OR CATALOG FILE in the stage — aborted" >&2
   find "$DESTINO" \( -name '*.txt' -o -name '*.bin' -o -name '*.tmp' \) >&2
   exit 1
 fi

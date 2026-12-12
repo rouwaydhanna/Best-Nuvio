@@ -86,11 +86,11 @@ int main(void) {
   ok(k == 3 && caps[0].start == 0.0, "primeiro comeca em 0s");
   // NANOSECONDS, not TimecodeScale units: 5820s is 1h37, not 5.8s.
   ok(k == 3 && caps[2].start > 5819.0 && caps[2].start < 5821.0,
-     "ultimo em 5820s (nanossegundos, nao escala)");
+     "last at 5820s (nanoseconds, no scale)");
   ok(k == 3 && !strcmp(caps[2].name_str, "End Credits"), "nome do ultimo lido");
 
   // 2. acharCreditos by NAME, even when it is not the last one.
-  ok(mkv_credits_named(caps, k) > 5819.0, "creditos achados pelo nome");
+  ok(mkv_credits_named(caps, k) > 5819.0, "credits found by name");
 
   // 3. Name in Portuguese and with an accent.
   starts();
@@ -100,7 +100,7 @@ int main(void) {
       chapter(4200ULL*1000000000ULL, "Créditos finais");
     closes(e); closes(c); }
   k = readChapters(buf + 8, n - 8, caps, MKV_MAX_CAPS);
-  ok(k == 2 && mkv_credits_named(caps, k) > 4199.0, "creditos em portugues com acento");
+  ok(k == 2 && mkv_credits_named(caps, k) > 4199.0, "Portuguese credits with an accent");
 
   // 4. Chapters WITHOUT a name: acharCreditos does not guess — whoever decides by position
   //    is video_credits(), which knows the duration.
@@ -111,8 +111,8 @@ int main(void) {
       chapter(600ULL*1000000000ULL, NULL);
     closes(e); closes(c); }
   k = readChapters(buf + 8, n - 8, caps, MKV_MAX_CAPS);
-  ok(k == 2, "capitulos sem nome ainda sao lidos");
-  ok(mkv_credits_named(caps, k) == 0.0, "sem nome, nao inventa creditos");
+  ok(k == 2, "unnamed chapters are still read");
+  ok(mkv_credits_named(caps, k) == 0.0, "no name, doesn't invent credits");
 
   // 5. Name that CONTAINS the word but is not the chapter (e.g. "Credits Roll" is,
   //    but "Discredited" would also match 'credit' — records the limit).
@@ -138,12 +138,12 @@ int main(void) {
   ok(k == 4 && mkv_credits_named(caps, k) > 6899.0,
      "abertura e final nomeados: vale o final");
 
-  // 6. Lixo: nao pode travar nem devolver numero absurdo.
+  // 6. Garbage: must not hang or return an absurd number.
   starts();
   { int i; for (i = 0; i < 64; i++) { unsigned char b = (unsigned char)(i * 7); put(&b, 1); } }
   k = readChapters(buf, n, caps, MKV_MAX_CAPS);
-  ok(k >= 0 && k <= MKV_MAX_CAPS, "lixo nao trava nem estoura");
+  ok(k >= 0 && k <= MKV_MAX_CAPS, "garbage doesn't hang or overflow");
 
-  printf(failures ? "\nFALHOU\n" : "\nmkv capitulos: PASS (nanossegundos, nome, acento, sem nome, lixo)\n");
+  printf(failures ? "\nFALHOU\n" : "\nmkv chapters: PASS (nanoseconds, name, accent, no name, garbage)\n");
   return failures ? 1 : 0;
 }

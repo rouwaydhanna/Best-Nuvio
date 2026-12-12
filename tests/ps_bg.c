@@ -68,9 +68,9 @@ int main(void) {
   // --- EMPTY CATALOG: the screen stays exactly as it was ---------------------
   seed(0, 0);
   ps_bg_ensure("", 0);
-  check("catalogo vazio -> lista vazia", ps_bg_n() == 0);
-  check("catalogo vazio -> sem url", ps_bg_url(0) == NULL);
-  check("posicao negativa nao e indice", ps_bg_index(-1) == -1);
+  check("empty catalog -> empty list", ps_bg_n() == 0);
+  check("empty catalog -> no url", ps_bg_url(0) == NULL);
+  check("negative position isn't an index", ps_bg_index(-1) == -1);
 
   // --- SOURCE "" : the first ones in the catalog -----------------------------
   seed(25, 2);
@@ -80,7 +80,7 @@ int main(void) {
   check("url de arte existe", ps_bg_url(0) != NULL);
   check("url e a arte do item",
           !strcmp(ps_bg_url(3), "https://image.tmdb.org/t/p/w1280/art3.jpg"));
-  check("pos fora da faixa nao devolve url", ps_bg_url(PS_BG_MAX) == NULL);
+  check("pos out of range returns no url", ps_bg_url(PS_BG_MAX) == NULL);
 
   // Catalog smaller than the list: no invented index.
   seed(3, 1);
@@ -94,7 +94,7 @@ int main(void) {
     int first[PS_BG_MAX], n = ps_bg_n();
     check("sorteio enche a lista", n == PS_BG_MAX);
     for (i = 0; i < n; i++) first[i] = ps_bg_index(i);
-    // Mesma semente, mesma chamada: nada remonta e nada muda.
+    // Same seed, same call: nothing rebuilds and nothing changes.
     ps_bg_ensure("*", 12345u);
     for (i = 0; i < n; i++) check("mesma semente, mesma ordem",
                                     ps_bg_index(i) == first[i]);
@@ -104,7 +104,7 @@ int main(void) {
       int j;
       check("indice dentro do catalogo",
               ps_bg_index(i) >= 0 && ps_bg_index(i) < cat_n());
-      for (j = i + 1; j < n; j++) check("sem titulo repetido",
+      for (j = i + 1; j < n; j++) check("no repeated title",
                                           ps_bg_index(i) != ps_bg_index(j));
     }
   }
@@ -120,9 +120,9 @@ int main(void) {
   // --- SOURCE = row key ------------------------------------------------------
   seed(25, 2);
   ps_bg_ensure("addon_movie_top", 0);
-  check("fileira escolhida da os itens dela", ps_bg_n() == 4);
+  check("chosen row gives its items", ps_bg_n() == 4);
   for (i = 0; i < ps_bg_n(); i++)
-    check("fileira: indices na janela dela", ps_bg_index(i) == i);
+    check("row: indexes in its window", ps_bg_index(i) == i);
 
   // A key that does not exist is NOT an error: it falls back to automatic, as
     // on the home.
@@ -135,16 +135,16 @@ int main(void) {
   seed(2, 1);
   ps_bg_ensure("addon_movie_top", 0);
   for (i = 0; i < ps_bg_n(); i++)
-    check("catalogo menor: indice ainda valido",
+    check("smaller catalog: index still valid",
             ps_bg_index(i) >= 0 && ps_bg_index(i) < cat_n());
 
   // --- ROTACAO NO TEMPO (funcao pura) ---------------------------------------
   check("tempo: lista vazia fica em 0", ps_bg_pos_no_time(9999, 0, 7000, 0) == 0);
-  check("tempo: intervalo 0 nao divide", ps_bg_pos_no_time(9999, 0, 0, 5) == 0);
-  check("tempo: antes do primeiro passo", ps_bg_pos_no_time(6999, 0, 7000, 5) == 0);
+  check("time: interval 0 doesn't divide", ps_bg_pos_no_time(9999, 0, 0, 5) == 0);
+  check("time: before the first step", ps_bg_pos_no_time(6999, 0, 7000, 5) == 0);
   check("tempo: primeiro passo", ps_bg_pos_no_time(7000, 0, 7000, 5) == 1);
   check("tempo: quarto passo", ps_bg_pos_no_time(28000, 0, 7000, 5) == 4);
-  check("tempo: da a volta na lista", ps_bg_pos_no_time(35000, 0, 7000, 5) == 0);
+  check("time: wraps around the list", ps_bg_pos_no_time(35000, 0, 7000, 5) == 0);
   check("tempo: inicio deslocado", ps_bg_pos_no_time(10000, 3000, 7000, 5) == 1);
   // SDL_GetTicks goes past 2^32 after 49 days of the TV being on. Unsigned
   // subtraction stays correct across the wrap; in int it would be negative.

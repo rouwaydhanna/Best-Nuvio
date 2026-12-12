@@ -114,13 +114,13 @@ int main(void) {
   snprintf(userCurrent, sizeof userCurrent, "uuid-da-alice");
   profileCurrent = 1;
   seedCatalog("alice");
-  check("cat_gravar_cache disse que gravou", cat_write_cache(dirPackage));
-  check("arquivo na pasta gravavel",    exists(dirData, "catalogo-rede.bin"));
-  check("NADA na pasta do pacote",     !exists(dirPackage, "catalogo-rede.bin"));
-  check("nenhum .tmp esquecido",       !exists(dirData, "catalogo-rede.bin.tmp"));
+  check("cat_write_cache said it wrote", cat_write_cache(dirPackage));
+  check("file in the writable folder",    exists(dirData, "catalogo-rede.bin"));
+  check("NOTHING in the package folder",     !exists(dirPackage, "catalogo-rede.bin"));
+  check("no leftover .tmp",       !exists(dirData, "catalogo-rede.bin.tmp"));
   // And the reader must find what the writer left, receiving the SAME dirArt.
-  check("cat_ler_cache acha o que foi gravado", cat_read_cache(dirPackage) == 1);
-  check("catalogo do cache na memoria", cat_n() == 4 && cat_of_cache());
+  check("cat_read_cache finds what was written", cat_read_cache(dirPackage) == 1);
+  check("cache catalog in memory", cat_n() == 4 && cat_of_cache());
   {
     CatRow empty = *cat_row(0);
     CatItem stateItems[4];
@@ -128,7 +128,7 @@ int main(void) {
     for (int i = 0; i < 4; i++) stateItems[i] = *cat_item(i);
     empty.n = 0; empty.state = 1;
     cat_set_all(stateItems, 4, &empty, 1);
-    check("resposta vazia preserva a chave da fileira",
+    check("empty reply keeps the row key",
             cat_n_rows() == 1 && cat_row(0)->state == 1 &&
             cat_row(0)->n == 0);
     before = cat_signature_of(stateItems, 4, &empty, 1);
@@ -144,7 +144,7 @@ int main(void) {
   printf("\n==> sem pasta gravavel, cai para dirArte como antes\n");
   dirData[0] = 0;
   check("gravou mesmo assim",           cat_write_cache(dirPackage));
-  check("arquivo na pasta do pacote",   exists(dirPackage, "catalogo-rede.bin"));
+  check("file in the package folder",   exists(dirPackage, "catalogo-rede.bin"));
   check("leitor acha no mesmo lugar",   cat_read_cache(dirPackage) == 1);
   { char c[700];
     snprintf(c, sizeof c, "%s/catalogo-rede.bin", dirPackage);
@@ -161,10 +161,10 @@ int main(void) {
   snprintf(userCurrent, sizeof userCurrent, "uuid-da-alice");
   seedCatalog("alice");
   check("alice gravou",                   cat_write_cache(dirPackage));
-  check("arquivo da alice em disco",      cacheEmDisk(dirData, dirPackage));
+  check("alice's file on disk",      cacheEmDisk(dirData, dirPackage));
   snprintf(userCurrent, sizeof userCurrent, "uuid-do-bob");
-  check("bob NAO recebe o cache da alice", cat_read_cache(dirPackage) == 0);
-  check("e o arquivo dela foi APAGADO",   !cacheEmDisk(dirData, dirPackage));
+  check("bob does NOT get alice's cache", cat_read_cache(dirPackage) == 0);
+  check("and her file was DELETED",   !cacheEmDisk(dirData, dirPackage));
 
   // (b2) SWITCHING PROFILE ON THE SAME ACCOUNT COUNTS TOO.
   //
@@ -172,10 +172,10 @@ int main(void) {
   // profile switch, and the watchlist and continue watching are PER PROFILE.
   printf("\n==> trocar de perfil na mesma conta tambem invalida\n");
   seedCatalog("bob-p1");
-  check("perfil 1 gravou",                cat_write_cache(dirPackage));
+  check("profile 1 wrote",                cat_write_cache(dirPackage));
   profileCurrent = 2;
-  check("perfil 2 NAO recebe o do 1",     cat_read_cache(dirPackage) == 0);
-  check("arquivo apagado",               !cacheEmDisk(dirData, dirPackage));
+  check("profile 2 does NOT get profile 1's",     cat_read_cache(dirPackage) == 0);
+  check("file deleted",               !cacheEmDisk(dirData, dirPackage));
   profileCurrent = 1;
 
   // (b4) A publication can finish under Alice and reach persistence only
@@ -184,9 +184,9 @@ int main(void) {
   snprintf(userCurrent, sizeof userCurrent, "uuid-da-alice");
   seedCatalog("alice-atrasada");
   snprintf(userCurrent, sizeof userCurrent, "uuid-do-bob");
-  check("gravacao rejeitada para o dono capturado",
+  check("write refused for the captured owner",
           cat_write_cache_if_identity(dirPackage, "uuid-da-alice", 1) == 0);
-  check("nenhum cache privado foi criado", !cacheEmDisk(dirData, dirPackage));
+  check("no private cache was created", !cacheEmDisk(dirData, dirPackage));
 
   // (b3) THE SAME OWNER KEEPS BEING ACCEPTED — the rule can't become "there is
   // never a cache", which would pass (b) and switch off the whole feature.
@@ -194,7 +194,7 @@ int main(void) {
   seedCatalog("bob-de-novo");
   check("gravou",                         cat_write_cache(dirPackage));
   check("e releu",                        cat_read_cache(dirPackage) == 1);
-  check("arquivo continua em disco",      cacheEmDisk(dirData, dirPackage));
+  check("file still on disk",      cacheEmDisk(dirData, dirPackage));
 
   // (b5) A VERSION 5 CACHE ONLY COUNTS FOR PROFILE 1. Until then profile 2
   // without its own Trakt used profile 1's link, so the file written "for
@@ -207,17 +207,17 @@ int main(void) {
     snprintf(c, sizeof c, "%s/catalogo-rede.bin", dirData);
     profileCurrent = 2;
     seedCatalog("p2-com-trakt-do-1");
-    check("perfil 2 gravou",                cat_write_cache(dirPackage));
+    check("profile 2 wrote",                cat_write_cache(dirPackage));
     f = fopen(c, "r+b"); assert(f);
     fseek(f, (long)sizeof(unsigned), SEEK_SET); fwrite(&v5, sizeof v5, 1, f); fclose(f);
-    check("v5 do perfil 2 e recusado",      cat_read_cache(dirPackage) == 0);
+    check("profile 2's v5 is refused",      cat_read_cache(dirPackage) == 0);
     check("e apagado",                     !cacheEmDisk(dirData, dirPackage));
     profileCurrent = 1;
     seedCatalog("p1");
-    check("perfil 1 gravou",                cat_write_cache(dirPackage));
+    check("profile 1 wrote",                cat_write_cache(dirPackage));
     f = fopen(c, "r+b"); assert(f);
     fseek(f, (long)sizeof(unsigned), SEEK_SET); fwrite(&v5, sizeof v5, 1, f); fclose(f);
-    check("v5 do perfil 1 continua aceito", cat_read_cache(dirPackage) == 1); }
+    check("profile 1's v5 is still accepted", cat_read_cache(dirPackage) == 1); }
 
 #ifndef NV_CACHE_NO_ERASE
   // cat_erase_cache: the half of logout that lives here. Compile with
@@ -225,10 +225,10 @@ int main(void) {
   // fix, where the function didn't exist yet.
   printf("\n==> cat_apagar_cache tira o arquivo do disco\n");
   check("apagou",                         cat_erase_cache());
-  check("nao ha mais arquivo",           !cacheEmDisk(dirData, dirPackage));
-  check("apagar de novo diz que nao havia", cat_erase_cache() == 0);
+  check("there is no file any more",           !cacheEmDisk(dirData, dirPackage));
+  check("deleting again says there was none", cat_erase_cache() == 0);
 #endif
 
-  printf("\n%s\n", failures ? "catcache: TEM FALHA" : "catcache: tudo ok");
+  printf("\n%s\n", failures ? "catcache: HAS FAILURES" : "catcache: tudo ok");
   return failures ? 1 : 0;
 }

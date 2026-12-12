@@ -205,7 +205,7 @@ char *net_download(const char *url, int t) {
     genState++;
   id = strstr(url, "cat_a") ? "cat_a" : strstr(url, "cat_b") ? "cat_b" : NULL;
   if (!id) return NULL;
-  if (catBMute && !strcmp(id, "cat_b")) return NULL;   // timeout/sem resposta
+  if (catBMute && !strcmp(id, "cat_b")) return NULL;   // timeout/no reply
   snprintf(buf, sizeof buf,
            "{\"metas\":[{\"id\":\"tt%s1\",\"type\":\"movie\",\"name\":\"%s 1\",\"poster\":\"p.jpg\"},"
            "{\"id\":\"tt%s2\",\"type\":\"movie\",\"name\":\"%s 2\",\"poster\":\"p.jpg\"},"
@@ -231,7 +231,7 @@ int trakt_resume(CatItem *s, int m) {
     // The structure change happens during the second assembly. Checking
     // immediately keeps a later publication from hiding a wrong window.
     desc_rebuild_rows();
-    errorsNoRebuild = check("logo depois de desc_remontar_fileiras");
+    errorsNoRebuild = check("right after desc_remontar_fileiras");
     genState++;
   }
   return i;
@@ -387,7 +387,7 @@ int main(void) {
   assert(!strcmp(desc_search_target_addon(0), "Xperience"));
   hasCatalog = 1;
   desc_targets_search_reset();
-  puts("ok  Cinemeta so entra na busca sem addon de catalogo");
+  puts("ok  Cinemeta only joins the search without a catalog addon");
   // The manifest download releases the search before the slow CW assembly.
   maniDrop();
   { int k;
@@ -459,7 +459,7 @@ int main(void) {
     outsideQuotaRelease();
     nSoSearchBack = 0;
     cat_order_forget(); }
-  puts("ok  a cota le os catalogos da ordem da conta, nao so os primeiros (#126)");
+  puts("ok  the quota reads the catalogs in the account order, not just the first ones (#126)");
 
   // Addon TURNED OFF in the account: the manifest is read (id learned), but none of its
   // catalogs becomes a candidate, "outside the quota" or a search target. On the C9
@@ -473,7 +473,7 @@ int main(void) {
     assert(desc_search_n_targets() == targets);
     outsideQuotaRelease();
     nSoSearchBack = 0; }
-  puts("ok  addon desligado na conta nao declara fileira nem alvo de busca");
+  puts("ok  addon disabled in the account declares no row or search target");
 
   // ------------------------------------------------------------- case 1
   // The LG sequence: package on screen, profile/config changing in the middle of the
@@ -489,7 +489,7 @@ int main(void) {
   assert(account_line("continue_watching") >= 0);
   assert(account_line("social_activity") < 0);
   assert(account_line("pkg_0") < 0);   // the account's home replaced the package
-  puts("ok  janelas publicadas apontam para os itens da propria fileira");
+  puts("ok  published windows point to the items of their own row");
 
   // ------------------------------------------------------------- case 2
   // Valid snapshot (case 1 saved it) + cat_b with no answer: cat_b's window
@@ -517,7 +517,7 @@ int main(void) {
   waitQuiet();
   assert(check("caso 3") == 0);
   assert(account_line("continue_watching") >= 0 && account_line("social_activity") < 0);
-  puts("ok  snapshot + progressivo: janelas do lote que foi publicado");
+  puts("ok  snapshot + progressive: windows of the batch that was published");
 
   puts("homejanelas: tudo ok");
   return 0;

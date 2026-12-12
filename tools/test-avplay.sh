@@ -26,4 +26,4 @@ eval emcc src/*.c tools/test-avplay.c -o "$SAIDA/index.html" -O1 -g2 "$ENV_D" \
   --pre-js tools/fake-avplay.js \
   --pre-js "${NUVIO_PREJS:-/dev/null}"
 
-echo "test-avplay.sh: build em $SAIDA"
+echo "test-avplay.sh: build in $SAIDA"

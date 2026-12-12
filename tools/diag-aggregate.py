@@ -13,11 +13,11 @@ faixa de RAM — as mesmas faixas da tabela de src/tv_profile.c:
     plataforma (a mais rapida entre as que nao repetem o card).
 
 Com poucos relatorios a proposta diz isso em vez de inventar numero: a regra
-e a mesma de sempre no app, "nao afirmar sem medida".
+e a mesma de sempre no app, "don't claim without a measurement".
 
   python3 tools/diag-aggregate.py                 # consulta o D1 (wrangler)
   python3 tools/diag-aggregate.py --arquivo x.json  # le um dump local
-  python3 tools/diag-aggregate.py --json          # saida em JSON
+  python3 tools/diag-aggregate.py --json          # JSON output
 
 Nunca imprime `pessoa`, token, nem a lista de addons: so plataforma, versao,
 RAM e numeros. O wrangler usa o login proprio dele; nada de credencial passa
@@ -66,7 +66,7 @@ def faixa(plataforma, mem):
     """A faixa de RAM de tv_profile.c (ptv_tex_auto_mb)."""
     tizen = plataforma.lower().startswith("tizen") or plataforma.lower() == "samsung"
     if not mem:
-        return ("tizen" if tizen else "lg") + " sem RAM"
+        return ("tizen" if tizen else "lg") + " no RAM"
     if tizen:
         return "tizen <=1GB" if mem <= 1024 else "tizen <4GB" if mem < 4096 else "tizen >=4GB"
     if mem < 800:
@@ -87,7 +87,7 @@ def ler_d1():
     if p.returncode != 0:
         # wrangler's stderr may contain a config path; only the last line.
         ult = (p.stderr.strip().splitlines() or ["?"])[-1]
-        sys.exit("diag-agregado: wrangler falhou: %s" % ult[:200])
+        sys.exit("diag-aggregate: wrangler failed: %s" % ult[:200])
     saida = p.stdout[p.stdout.find("["):]
     return json.loads(saida)[0]["results"]
 
@@ -142,7 +142,7 @@ def analisar(texto):
         elif k in ("perfil_antes", "perfil_candidato"):
             r[k] = [num(x) for x in v.split("|")]
         elif k == "addon":
-            continue          # lista de addons da pessoa: fora do agregado
+            continue          # the person's addon list: out of the aggregate
         else:
             r[k] = v
     return r
@@ -194,7 +194,7 @@ def agregar(linhas):
             f = g["fontes"][nome]
             ok, fal = num(kv.get("ok")), num(kv.get("falhas"))
             if not ok and not fal:
-                continue          # nao medida neste aparelho (sem chave, sem anime...)
+                continue          # not measured on this device (no key, no anime...)
             f["relatorios"] += 1
             f["ok"] += ok
             f["falhas"] += fal
@@ -214,7 +214,7 @@ def media(v):
 
 
 def propor(g, plat):
-    """Proposta de linha da tabela de tv_profile.c e da fonte do destaque."""
+    """Proposed row for the tv_profile.c table and the spotlight source."""
     prop = {}
     n = g["n"]
     # Highlight source: fastest per art, with no majority failure.
@@ -232,8 +232,8 @@ def propor(g, plat):
     prop["destaque_mesma_foto"] = mesma[0][1] if mesma else None
     prop["destaque_outra_arte"] = diferentes[0][1] if diferentes else None
     if not any(c[3]["medidas"] for c in mesma):
-        prop["destaque_outra_arte_obs"] = ("nenhum relatorio com igual_ao_card ainda "
-                                           "(so a versao nova mede): sem proposta")
+        prop["destaque_outra_arte_obs"] = ("no report with igual_ao_card yet "
+                                           "(only the new version measures): no proposal")
     # Texture profile. A cache FILLS up to the budget (the C9 with 300 MB
     # reaches ~200 MB in a long session), so the peak is not a need. The
     # sign that it is short is VISIBLE art being evicted (tex_quentes /
@@ -251,7 +251,7 @@ def propor(g, plat):
         prop["tex_motivo"] = "arte visivel despejada em %d relatorio(s)" % sum(1 for x in g["despejos"] if x)
     else:
         prop["tex_mb"] = tab["tex_mb"]
-        prop["tex_motivo"] = "nenhuma arte visivel despejada em %d relatorio(s)" % n
+        prop["tex_motivo"] = "no visible art evicted in %d report(s)" % n
     # Nomes de aplicacaoNome() em diagnostics.c.
     aplicados = g["aplicacao"].get("aplicada", 0)
     restaurados = sum(v for k, v in g["aplicacao"].items() if k.startswith("restaurada"))
@@ -261,8 +261,8 @@ def propor(g, plat):
     # "restaurado por piorar".
     ruido = g["aplicacao"].get("mantido_ruido", 0)
     if not aplicados and not restaurados and not ruido:
-        prop["perfil"] = ("manter a tabela (candidato igual ao perfil em %d de %d)" % (iguais, n)
-                          if iguais else "manter a tabela (nenhum candidato testado)")
+        prop["perfil"] = ("keep the table (candidate equal to the profile in %d of %d)" % (iguais, n)
+                          if iguais else "keep the table (no candidate tested)")
     else:
         prop["perfil"] = "candidato mantido em %d, restaurado em %d, dentro do ruido em %d de %d" % (
             aplicados, restaurados, ruido, n)
@@ -286,18 +286,18 @@ def imprimir(grupos):
             ",".join(str(i) for i in g["ids"][-6:])))
         print("  modos: %s | aplicacao: %s" % (dict(g["modos"]), dict(g["aplicacao"])))
         if g["perfil_antes"]:
-            print("  perfil antes (tex|fios|heroi): %s" % ["|".join(map(str, p)) for p in g["perfil_antes"]])
-            print("  perfil candidato:              %s" % ["|".join(map(str, p)) for p in g["perfil_candidato"]])
+            print("  profile before (tex|threads|hero): %s" % ["|".join(map(str, p)) for p in g["perfil_antes"]])
+            print("  candidate profile:                 %s" % ["|".join(map(str, p)) for p in g["perfil_candidato"]])
         if g["tex_bytes"]:
             print("  texturas: pico %.1f MB de %.0f MB | pendentes %s | quentes %s" % (
                 max(g["tex_bytes"]) / 1048576.0,
                 max(g["tex_limite"] or [0]) / 1048576.0,
                 max(g["tex_pendentes"] or [0]), max(g["tex_quentes"] or [0])))
         if g["artes_antes_ms"]:
-            print("  artes pelo cache (quente): antes %.0f ms, depois %.0f ms, pior quadro %.0f ms" % (
+            print("  arts from the cache (hot): before %.0f ms, after %.0f ms, worst frame %.0f ms" % (
                 media(g["artes_antes_ms"]), media([x for x in g["artes_depois_ms"] if x]) or 0,
                 media(g["pior_quadro_antes_ms"]) or 0))
-        print("  destaque (fonte/diferente): %s" % dict(g["destaque"]))
+        print("  spotlight (source/different): %s" % dict(g["destaque"]))
         print("  %-11s %9s %7s %8s %10s %10s %s" % ("fonte", "ms/arte", "ok", "falhas", "KB/arte", "maior", "igual ao card"))
         for nome in FUNDOS + ["logo"]:
             f = g["fontes"].get(nome)
@@ -314,7 +314,7 @@ def imprimir(grupos):
             print("  sugestao enviada: %s" % "|".join("%s:%s" % kv for kv in s.items()))
         p = propor(g, plat)
         print("  PROPOSTA%s:" % ("" if p["suficiente"] else
-              " (%d aparelho(s): indicativa, nao mude a tabela antes de %d)" % (p["aparelhos"], MIN_APARELHOS)))
+              " (%d device(s): indicative, don't change the table before %d)" % (p["aparelhos"], MIN_APARELHOS)))
         tab = p["tabela_atual"]
         print("    tv_profile.c hoje nesta faixa: textura %d MB (teto %d), %d fios, heroi %d" % (
             tab["tex_mb"], tab["teto_mb"], tab["fios_rede"], tab["heroi"]))
@@ -322,23 +322,23 @@ def imprimir(grupos):
             p["tex_mb"], tab["fios_rede"], tab["heroi"], p["tex_motivo"],
             "" if "tex_pico_mb" not in p else "; pico usado %.1f MB" % p["tex_pico_mb"]))
         if p.get("perfil_visto"):
-            print("    perfil em vigor no aparelho: %d MB, %d fios, heroi %d" % (
+            print("    profile in force on the device: %d MB, %d threads, hero %d" % (
                 p["perfil_visto"]["tex_mb"], p["perfil_visto"]["fios_rede"], p["perfil_visto"]["heroi"]))
-        print("    perfil: %s" % p["perfil"])
+        print("    profile: %s" % p["perfil"])
         ms = p["destaque_mesma_foto"]
         print("    destaque, mesma foto do card (padrao): %s" % (
-            "%s (Background do hero = %s)" % (ms, ROTULO_AJUSTE[AJUSTE_DE[ms]]) if ms else "sem medida"))
+            "%s (Background do hero = %s)" % (ms, ROTULO_AJUSTE[AJUSTE_DE[ms]]) if ms else "no measurement"))
         od = p["destaque_outra_arte"]
         if od:
-            print("    destaque com outra arte: %s (Background do hero = %s)" % (od, ROTULO_AJUSTE[AJUSTE_DE[od]]))
+            print("    spotlight with other art: %s (Hero background = %s)" % (od, ROTULO_AJUSTE[AJUSTE_DE[od]]))
         else:
-            print("    destaque com outra arte: %s" % p.get("destaque_outra_arte_obs", "nenhuma fonte diferente do card medida"))
+            print("    spotlight with other art: %s" % p.get("destaque_outra_arte_obs", "no source different from the card measured"))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--arquivo", help="dump JSON local (saida do wrangler --json ou lista de linhas)")
-    ap.add_argument("--json", action="store_true", help="saida em JSON")
+    ap.add_argument("--arquivo", help="local JSON dump (wrangler --json output or a list of rows)")
+    ap.add_argument("--json", action="store_true", help="JSON output")
     a = ap.parse_args()
     linhas = ler_arquivo(a.arquivo) if a.arquivo else ler_d1()
     grupos = agregar(linhas)

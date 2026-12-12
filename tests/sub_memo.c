@@ -8,7 +8,7 @@ static char *stored;
 int data_write(const char *n, const char *c) { (void)n; free(stored); stored = strdup(c); return 1; }
 char *data_read(const char *n) { (void)n; return stored ? strdup(stored) : NULL; }
 static int failures;
-#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); failures++; } } while (0)
+#define OK(c, m) do { if (!(c)) { printf("FAILED: %s\n", m); failures++; } } while (0)
 int main(void) {
   char k1[SUB_MEMO_KEY], k2[SUB_MEMO_KEY], long_f[600];
   int ms = 0, origin = -1;
@@ -38,7 +38,7 @@ int main(void) {
     OK(sub_memo_pieces("tt9|x|y", gi, ge) == 0, "plain save clears pieces"); }
   for (int i = 0; i < 420; i++) { char k[64]; snprintf(k, sizeof k, "tt%d|a|b", i); sub_memo_store(k, i, 1, 1); }
   OK(!sub_memo_fetch(k1, NULL, NULL, NULL) && sub_memo_fetch("tt419|a|b", &ms, NULL, NULL) && ms == 419, "oldest dropped");
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ok legmemo\n");
   return 0;
 }

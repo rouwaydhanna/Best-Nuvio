@@ -42,7 +42,7 @@ int main(void) {
     snprintf(card.poster, sizeof card.poster, "https://img.invalid/poster-falhou.jpg");
     snprintf(card.backdrop, sizeof card.backdrop, "https://img.invalid/fundo.jpg");
     assert(!strcmp(art_by_format(&card, 0), card.backdrop));
-    puts("ok  poster com falha usa a arte alternativa do titulo");
+    puts("ok  poster with a failure uses the title's alternative art");
   }
   // THE ROW CAP AT THE MAXIMUM, because this test is about COMPOSITION and FOCUS.
   //

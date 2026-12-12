@@ -39,7 +39,7 @@ int main(void) {
   assert(dump(0) == 1);
   assert(items[1].state == EMPTY);
   assert(tex_dumps == 1 && tex_dumps_hot == 0);
-  puts("ok  frio sai antes do quente, mesmo com uso maior");
+  puts("ok  cold goes out before hot, even with more use");
 
   // 2. ENTRE FRIOS, LRU de sempre.
   clear();
@@ -80,14 +80,14 @@ int main(void) {
     assert(items[0].state == READY && items[0].tex == 77);
     assert(items[0].urgent == 0 && items[0].path_str[0] == 'a');
     assert(bytesUsed == before); }
-  puts("ok  promocao desfeita volta a PRONTO com a textura antiga");
+  puts("ok  undone promotion goes back to READY with the old texture");
 
-  // 6. PEDIDO NOVO desfeito vira VAZIO, como sempre foi.
+  // 6. An undone NEW REQUEST becomes VAZIO, as it always did.
   clear();
   items[0].state = PENDING; snprintf(items[0].path_str, 8, "x");
   giveup(0);
   assert(items[0].state == EMPTY && items[0].path_str[0] == 0);
-  puts("ok  pedido novo desfeito vira VAZIO");
+  puts("ok  undone new request becomes VAZIO");
 
   // 7. THE DRAWING RECEIVES THE OLD TEXTURE DURING THE PROMOTION when it has at
   //    least half the requested width (poster 288 -> open card 544), and NOT when
@@ -109,7 +109,7 @@ int main(void) {
   items[1].hash = hashPath(items[1].path_str);
   assert(tex_get_limit("a1", 1920, 1, 0) == 0);
   assert(items[1].state == PENDING && items[1].tex == 78);
-  puts("ok  promocao: textura antiga serve se tem metade da largura; miniatura nao");
+  puts("ok  promotion: old texture serves if it has half the width; thumbnail doesn't");
 
   // 8. COLD PASS-THROUGH ART BEYOND THREE GOES OUT BEFORE THE POSTER, even though
   //    it is more recent by `uso`. Two heroes (limit 1920) and two sequence
@@ -125,7 +125,7 @@ int main(void) {
   assert(dump(0) == 1);
   assert(items[0].state == READY);
   assert(dump(0) == 0);
-  puts("ok  arte de passagem fria alem de tres sai antes do cartaz");
+  puts("ok  cold passing art beyond three goes out before the poster");
 
   // 9. tex_get_transient MARKS the slot; tex_get_larg does not.
   clear();
@@ -138,7 +138,7 @@ int main(void) {
     }
     assert(q >= 0 && items[q].transient == 1);
     assert(c >= 0 && items[c].transient == 0); }
-  puts("ok  passageira marca o slot; cartaz nao");
+  puts("ok  passing art marks the slot; poster doesn't");
 
   // 10. PROMOTION WITH THE QUEUE FULL TRIES AGAIN ON THE NEXT REQUEST.
   //
@@ -165,7 +165,7 @@ int main(void) {
   // worse than waiting for the crossfade.
   assert(tex_get_limit("a0", 1920, 1, 0) == 0);
   assert(items[0].state == PENDING);
-  puts("ok  promocao com fila cheia tenta de novo no pedido seguinte");
+  puts("ok  promotion with a full queue tries again on the next request");
 
   // 11. EXHAUSTED SOURCE IS NOT RE-DECODED. A Cinemeta poster with 250px of
   //     origin requested at 320: redoing it would return the same 250.
@@ -178,7 +178,7 @@ int main(void) {
   queueIni = 0; queueEnd = 0;
   assert(tex_get_limit("a1", 320, 0, 0) == 92);
   assert(items[1].state == READY);
-  puts("ok  fonte esgotada nao vira decode novo");
+  puts("ok  exhausted source doesn't become a new decode");
 
   puts("texquente: tudo ok");
   return 0;

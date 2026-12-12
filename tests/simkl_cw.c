@@ -207,7 +207,7 @@ static void readers(void) {
   assert(v[1].resumedMs > v[0].resumedMs);   // 11:15 after 10:30
   // Anime: TVDB numbering (2x3), not AniDB's (1x40).
   assert(!strcmp(v[2].imdb, "tt2560140:2:3") && ids[2] == 125);
-  OK("playback: serie, filme e anime (TVDB) viram itens; AniDB puro e sem imdb ficam fora");
+  OK("playback: series, movie and anime (TVDB) become items; pure AniDB and no imdb stay out");
 
   n = simkl_read_watching(WATCHING, v, 12);
   assert(n == 2);   // "up to date" (null) and without imdb stay out
@@ -216,14 +216,14 @@ static void readers(void) {
   assert(!strcmp(v[1].title_text, "Severance") && v[1].resumedMs > v[0].resumedMs);
   assert(simkl_read_watching("null", v, 12) == 0);
   assert(simkl_read_watching("{}", v, 12) == 0);
-  OK("watching: next_to_watch \"S02E03\" vira o episodio seguinte com 0%");
+  OK("watching: next_to_watch \"S02E03\" becomes the next episode at 0%");
 
   n = simkl_read_plantowatch(PTW_MOVIES, 0, v, 12);
   assert(n == 1 && !strcmp(v[0].imdb, "tt1160419") && v[0].inList && !strcmp(v[0].kind, "movie"));
   assert(v[0].poster[0]);   // art from metahub, no GET
   n = simkl_read_plantowatch(PTW_SERIES, 1, v, 12);
   assert(n == 1 && !strcmp(v[0].imdb, "tt2788316") && !strcmp(v[0].kind, "series"));
-  OK("plantowatch: filmes e series com naLista");
+  OK("plantowatch: movies and series with naLista");
 }
 
 static void resumed(void) {
@@ -242,7 +242,7 @@ static void resumed(void) {
   assert(!simkl_e_a_follow("tt1375666"));
   assert(beats[0] == 1 && beats[1] == 1 && beats[2] == 1);
   assert(!noBearer && !withApiKey);
-  OK("retomada: pausados + a seguir, sem repetir serie, mais recente primeiro");
+  OK("resume: paused + up next, without repeating a series, most recent first");
 
   // Equal activities: no playback nor all-items again.
   n = simkl_resume(v, 12);
@@ -251,13 +251,13 @@ static void resumed(void) {
   snprintf(activities, sizeof activities, "{\"all\":\"2024-01-21T00:00:00Z\"}");
   n = simkl_resume(v, 12);
   assert(n == 4 && beats[0] == 3 && beats[1] == 2 && beats[2] == 2);
-  OK("retomada: /sync/activities igual nao baixa all-items de novo");
+  OK("resume: same /sync/activities doesn't download all-items again");
 
   // Full list: the newest "up next" takes the place of the oldest paused.
   n = simkl_resume(v, 3);
   assert(n == 3 && !strcmp(v[0].imdb, "tt11280740:2:3"));
   for (i = 0; i < n; i++) assert(strcmp(v[i].imdb, "tt2560140:2:3"));   // the one from 14/01 left
-  OK("retomada: com a fileira cheia, o a seguir mais novo substitui o mais velho");
+  OK("resume: with the row full, the newest up next replaces the oldest");
 
   // Removing from resume: DELETE /sync/playback/<record id>.
   n = simkl_resume(v, 12);
@@ -298,10 +298,10 @@ static void moreLess(void) {
   assert(beats[5] == 2 && !strcmp(lastRoute, "/sync/history/remove"));
   assert(!strcmp(lastBody, "{\"movies\":[{\"ids\":{\"imdb\":\"tt1375666\"}}]}"));
   assert(!simkl_in_plantowatch("tt1375666"));
-  // "-" num titulo FORA do Plan to Watch conhecido: nada sai.
+  // "-" on a title OUTSIDE the known Plan to Watch: nothing goes out.
   assert(simkl_list_kind("tt0903747", "series", 0) == 0);
   assert(beats[5] == 2);
-  OK("+ poe no Plan to Watch; - so tira o que esta la (history/remove apagaria o historico)");
+  OK("+ puts it in Plan to Watch; - only removes what's there (history/remove would erase the history)");
 
   // The Plan to Watch read from the network feeds the "-" guard.
   memset(beats, 0, sizeof beats);
@@ -312,7 +312,7 @@ static void moreLess(void) {
   assert(simkl_list_kind("tt2788316", "series", 0) == 1);
   assert(waitWrite() == SMK_OP_CONFIRMED);
   assert(!strcmp(lastBody, "{\"shows\":[{\"ids\":{\"imdb\":\"tt2788316\"}}]}"));
-  OK("plantowatch da rede: naLista e a guarda do - conhece o que veio de la");
+  OK("network plantowatch: naLista and the - guard know what came from there");
 }
 
 int main(void) {

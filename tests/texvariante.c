@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
          items[0].ceilingUsed, items[0].sourceW);
   assert(items[0].w == 1600 && items[0].sourceW == 1600);
   assert(!promoted(0, 1920));
-  puts("ok  promocao a heroi baixa a original e para quando a fonte acaba");
+  puts("ok  promotion to hero downloads the original and stops when the source runs out");
 
   /* 3. 1280 hero (Desempenho profile) at w1280, then 1920. */
   { int was = 0;
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
          items[1].ceilingUsed, items[1].sourceW);
   assert(items[1].w == 1280 && items[1].sourceW == 0);
   assert(promoted(1, 1920));
-  puts("ok  w1280 decodificado a 1280 nao trava a promocao a 1920");
+  puts("ok  w1280 decoded at 1280 doesn't lock the promotion to 1920");
 
   /* 4. Card again, w780 on disk: no network on the network thread nor in the decode. */
   { int was = 1, before;
@@ -166,7 +166,7 @@ int main(int argc, char **argv) {
     assert(items[2].limitSize == 704);
     decode(2);
     assert(downloads == before && items[2].w == 704);
-    puts("ok  variante no disco: acerto sem rede e o decode le o arquivo dela"); }
+    puts("ok  variant on disk: hit without network and the decode reads its file"); }
 
   /* 5. Unknown host: the item's URL is the download's. */
   { int was = 0;
@@ -175,7 +175,7 @@ int main(int argc, char **argv) {
     assert(downloadToItem(3, png, dst, sizeof dst, &was, NULL) == 1);
     assert(!strcmp(lastUrl, png) && items[3].limitSize == 0);
     releaseRaw(&items[3]);
-    puts("ok  host desconhecido baixa a URL como veio"); }
+    puts("ok  unknown host downloads the URL as it came"); }
 
   tex_cache_wait_recordings();
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); assert(system(cmd) == 0);

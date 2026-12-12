@@ -1,14 +1,14 @@
-// O que addons_load tira de addons.txt fica USAVEL?
+// Is what addons_load reads from addons.txt USABLE?
 //
-// Este teste existe por um defeito mudo: a leitura do arquivo preenchia nome,
-// base e as tres capacidades e NAO preenchia `ativo`. O vetor de addons e
-// estatico, nasce zerado, entao todo addon do arquivo ficava desligado — e
-// desligado, em addons.c, quer dizer "nao consultado" por fonte, por legenda e
-// por catalogo. Na tela ele aparecia; na busca de fontes ele nao existia, sem
-// uma linha de log dizendo por que. E a forma extrema do sintoma da issue #83
+// This test exists because of a silent bug: reading the file filled name,
+// base and the three capabilities and did NOT fill `ativo`. The addons array is
+// static, starts zeroed, so every addon from the file was off — and
+// off, in addons.c, means "not queried" for sources, subtitles and
+// catalogs. It showed on screen; in the source search it didn't exist, without
+// a log line saying why. It is the extreme form of the symptom in issue #83
 // ("certain addons not showing").
 //
-// So o leitor: nada aqui vai a rede.
+// Only the reader: nothing here goes to the network.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,21 +18,21 @@
 
 // ---------------------------------------------------------------- duble
 //
-// A BUSCA DE FONTES DE VERDADE (addons_fetch -> fio -> addons_state), com a
-// rede e o parser trocados por dubles. O que se confere e o RESUMO que a folha
-// de fontes vazia usa para dizer a causa (B6/#107, D5): quem foi consultado,
-// quem respondeu vazio, quem nao respondeu.
+// THE REAL SOURCE SEARCH (addons_fetch -> thread -> addons_state), with the
+// network and the parser swapped for doubles. What is checked is the SUMMARY the empty
+// sources sheet uses to state the cause (B6/#107, D5): who was queried,
+// who answered empty, who didn't answer.
 //
-// resp[0] e o corpo de exemplo.test, resp[1] o de antigo.test; NULL = sem
-// resposta (net_download devolve NULL em falha e em 4xx).
+// resp[0] is the body of exemplo.test, resp[1] that of antigo.test; NULL = no
+// reply (net_download returns NULL on failure and on 4xx).
 static const char *resp[2];
 static int nDebridNewSearch;
 static int requestsExample, requestsOld, sourcesPublished;
 static char namesPublished[2][96];
 
-// canal.test imita o FrostView TV medido no #112: 200 {"streams":[]} para
-// /stream/tv/ e a lista de verdade para /stream/channel/. `requestsChannel`
-// guarda o tipo de cada pedido, na ordem, para conferir quem foi primeiro.
+// canal.test mimics FrostView TV as measured in #112: 200 {"streams":[]} for
+// /stream/tv/ and the real list for /stream/channel/. `requestsChannel`
+// keeps the type of each request, in order, to check which went first.
 static const char *respChannelTv, *respChannelChannel;
 static char requestsChannel[200];
 char *net_download(const char *url, int s) {
@@ -72,7 +72,7 @@ char *net_download(const char *url, int s) {
     : strstr(url, "antigo.test")  ? resp[1] : NULL;
   return r ? strdup(r) : NULL;
 }
-// conta um "url" por fonte; o bastante para distinguir lista vazia de cheia
+// counts one "url" per source; enough to tell an empty list from a full one
 int stream_extract(const char *json, const char *prov, Stream **out2) {
   int n = 0; const char *p = json;
   while ((p = strstr(p, "\"url\"")) != NULL) { n++; p += 5; }
@@ -114,12 +114,12 @@ int plugins_query(const char *id, const char *kind, Stream **out2) {
   (void)id; (void)kind; *out2 = NULL; return 0;
 }
 
-// Uma busca inteira, esperando o fio acabar, e a frase da folha.
+// One whole search, waiting for the thread to finish, and the sheet's sentence.
 static const char *fetchReason(const char *id) {
   static char m[200];
   addons_fetch(id, "movie");
   while (addons_state() == ADD_FETCHING) usleep(1000);
-  if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(sem causa)");
+  if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(no cause)");
   return m;
 }
 
@@ -127,13 +127,13 @@ static int failures;
 
 static void check(const char *o_that, int got, int expected) {
   if (got == expected) return;
-  printf("FALHOU %s: obtido %d, esperado %d\n", o_that, got, expected);
+  printf("FAILED %s: got %d, expected %d\n", o_that, got, expected);
   failures++;
 }
 
 static void checkText(const char *o_that, const char *got, const char *expected) {
   if (!strcmp(got, expected)) return;
-  printf("FALHOU %s: obtido \"%s\", esperado \"%s\"\n", o_that, got, expected);
+  printf("FAILED %s: got \"%s\", expected \"%s\"\n", o_that, got, expected);
   failures++;
 }
 
@@ -143,12 +143,12 @@ int main(void) {
   FILE *f;
   int n;
 
-  if (!mkdtemp(dir)) { printf("FALHOU: sem diretorio temporario\n"); return 1; }
+  if (!mkdtemp(dir)) { printf("FAILED: no temporary directory\n"); return 1; }
   snprintf(path_str, sizeof path_str, "%s/addons.txt", dir);
   f = fopen(path_str, "w");
-  if (!f) { printf("FALHOU: sem %s\n", path_str); return 1; }
-  // Uma linha por forma que o arquivo aceita: com as tres colunas de
-  // capacidade, e sem elas (formato antigo, em que tudo vale 1 menos legenda).
+  if (!f) { printf("FAILED: no %s\n", path_str); return 1; }
+  // One line per form the file accepts: with the three capability
+  // columns, and without them (old format, where everything is 1 except subtitles).
   fprintf(f, "# comentario ignorado\n");
   fprintf(f, "So legenda\thttps://opensubtitles-v3.strem.io\t0\t0\t1\n");
   fprintf(f, "Fonte e catalogo\thttps://exemplo.test/manifest.json\t1\t1\t0\n");
@@ -158,60 +158,60 @@ int main(void) {
   n = addons_load(dir);
   check("addons lidos", n, 3);
 
-  // O QUE ESTE TESTE GUARDA: os tres nascem LIGADOS.
+  // WHAT THIS TEST GUARDS: all three start ON.
   check("ativo[0]", addons_active(0), 1);
   check("ativo[1]", addons_active(1), 1);
   check("ativo[2]", addons_active(2), 1);
 
-  // E as capacidades continuam vindo das colunas, como antes.
-  check("fonte[0]",   addons_provides(0, ADD_STREAM),   0);
-  check("legenda[0]", addons_provides(0, ADD_SUBTITLE), 1);
-  check("fonte[1]",   addons_provides(1, ADD_STREAM),   1);
+  // And the capabilities still come from the columns, as before.
+  check("source[0]",   addons_provides(0, ADD_STREAM),   0);
+  check("subtitle[0]", addons_provides(0, ADD_SUBTITLE), 1);
+  check("source[1]",   addons_provides(1, ADD_STREAM),   1);
   check("catalogo[1] (ativo e catalogo)", addons_has_catalog(1), 1);
-  // Formato antigo: fonte e catalogo valem 1, legenda 0.
-  check("fonte[2]",   addons_provides(2, ADD_STREAM),   1);
-  check("legenda[2]", addons_provides(2, ADD_SUBTITLE), 0);
+  // Old format: source and catalog are 1, subtitle 0.
+  check("source[2]",   addons_provides(2, ADD_STREAM),   1);
+  check("subtitle[2]", addons_provides(2, ADD_SUBTITLE), 0);
 
-  // A base sai sem "/manifest.json" — a mesma regra de baseNormalized.
+  // The base comes out without "/manifest.json" — the same rule as baseNormalized.
   checkText("base[1]", addons_base(1), "https://exemplo.test");
   checkText("nome[1]", addons_name(1), "Fonte e catalogo");
 
-  // ---- a causa da folha vazia
-  // 1) id 1504 (#107): todos responderam {"streams":[]}
+  // ---- the cause of the empty sheet
+  // 1) id 1504 (#107): all answered {"streams":[]}
   resp[0] = "{\"streams\":[]}"; resp[1] = "{\"streams\":[]}";
-  checkText("todos vazios", fetchReason("tt0000001"),
+  checkText("all empty", fetchReason("tt0000001"),
                 "2 add-ons answered: none has this title");
   check("debrid_nova_busca por busca", nDebridNewSearch, 1);
-  // 2) um vazio, um mudo
+  // 2) one empty, one silent
   resp[1] = NULL;
-  checkText("vazio + mudo", fetchReason("tt0000002"),
+  checkText("empty + silent", fetchReason("tt0000002"),
                 "1 without this title · 1 didn't answer");
-  // 3) algum trouxe fonte: a lista nao esta vazia por culpa dos addons
+  // 3) one brought a source: the list isn't empty because of the addons
   resp[0] = "{\"streams\":[{\"url\":\"https://x/a.mp4\"}]}";
-  check("com fonte nao explica vazio",
-           strcmp(fetchReason("tt0000003"), "(sem causa)"), 0);
-  // Uma resposta de configuracao obsoleta do addon nao e link reproduzivel.
+  check("with a source doesn't explain empty",
+           strcmp(fetchReason("tt0000003"), "(no cause)"), 0);
+  // An obsolete-configuration reply from the addon is not a playable link.
   resp[0] = "{\"streams\":[{\"url\":\"https://x/aviso.mp4\",\"description\":\"OBSOLETE CONFIGURATION\"}]}";
   resp[1] = "{\"streams\":[]}";
   checkText("aviso de configuracao", fetchReason("tt0000007"),
                 "Reconfigure Fonte e catalogo on the add-on's website");
   resp[1] = NULL;
-  // 4) so um consultado, e ele nao responde
+  // 4) only one queried, and it doesn't answer
   addons_toggle(1);                       // "Fonte e catalogo" desligado
   checkText("um mudo", fetchReason("tt0000004"), "Formato antigo didn't answer");
-  // 5) so um, e responde vazio
+  // 5) only one, and it answers empty
   resp[1] = "{\"err\":\"Invalid debrid key\"}";
-  checkText("um vazio", fetchReason("tt0000005"),
+  checkText("one empty", fetchReason("tt0000005"),
                 "Formato antigo answered: it doesn't have this title");
-  // 6) D5: os de fonte desligados
+  // 6) D5: the source ones turned off
   addons_toggle(2);
   checkText("desligados", fetchReason("tt0000006"),
                 "Source add-ons are turned off");
 
   // ---- canal ao vivo: o segundo nome de tipo (issue #112)
-  // 7) FrostView sem manifesto lido: "tv" responde 200 vazio. Antes o segundo
-  //    nome so saia quando o primeiro NAO respondia, e o canal ficava sem
-  //    fonte com o addon tendo quatro. Agora a lista vazia tambem dispara.
+  // 7) FrostView without a manifest read: "tv" answers 200 empty. Before, the second
+  //    name only went out when the first did NOT answer, and the channel had no
+  //    source while the addon had four. Now the empty list triggers it too.
   check("addon de canal entrou", addons_add("Canal TV", "https://canal.test/manifest.json"), 1);
   respChannelTv = "{\"streams\":[]}";
   respChannelChannel = "{\"streams\":[{\"url\":\"https://x/axn.m3u8\"}]}";
@@ -220,10 +220,10 @@ int main(void) {
   addons_fetch("cs:channel:axn", "tv");
   addons_set_origin(NULL);
   while (addons_state() == ADD_FETCHING) usleep(1000);
-  check("tv vazio -> channel traz a fonte", addons_state(), ADD_READY);
-  checkText("ordem sem manifesto", requestsChannel, "tv,channel,");
-  // 8) Com o manifesto do FrostView (catalogo "channel"), "channel" vai
-  //    primeiro e sozinho: uma viagem por canal, nao duas.
+  check("tv empty -> channel brings the source", addons_state(), ADD_READY);
+  checkText("order without manifest", requestsChannel, "tv,channel,");
+  // 8) With FrostView's manifest (catalog "channel"), "channel" goes
+  //    first and alone: one trip per channel, not two.
   addons_manifest_read(3,
     "{\"id\":\"com.frostview\",\"name\":\"Canal TV\","
     "\"resources\":[\"catalog\",\"meta\",\"stream\"],\"types\":[\"channel\"],"
@@ -233,18 +233,18 @@ int main(void) {
   addons_fetch("cs:channel:globo", "tv");
   addons_set_origin(NULL);
   while (addons_state() == ADD_FETCHING) usleep(1000);
-  check("channel declarado traz a fonte", addons_state(), ADD_READY);
-  checkText("ordem com manifesto", requestsChannel, "channel,");
-  // 9) Os dois nomes vazios: a causa fala de CANAL, e nao de titulo.
+  check("declared channel brings the source", addons_state(), ADD_READY);
+  checkText("order with manifest", requestsChannel, "channel,");
+  // 9) Both names empty: the cause talks about CHANNEL, not title.
   respChannelChannel = "{\"streams\":[]}";
   addons_set_origin("https://canal.test");
   { static char m[200];
     addons_fetch("cs:channel:bleach", "tv");
     addons_set_origin(NULL);
     while (addons_state() == ADD_FETCHING) usleep(1000);
-    if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(sem causa)");
-    checkText("canal vazio", m, "Canal TV has no source for this channel right now"); }
-  // 10) Segundo nome sem resposta nao apaga o "respondeu vazio" do primeiro.
+    if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(no cause)");
+    checkText("empty channel", m, "Canal TV has no source for this channel right now"); }
+  // 10) Second name without a reply doesn't erase the first one's "answered empty".
   respChannelChannel = NULL;
   respChannelTv = "{\"streams\":[]}";
   addons_set_origin("https://canal.test");
@@ -252,11 +252,11 @@ int main(void) {
     addons_fetch("cs:channel:sbt", "tv");
     addons_set_origin(NULL);
     while (addons_state() == ADD_FETCHING) usleep(1000);
-    if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(sem causa)");
-    checkText("channel mudo, tv vazio", m, "Canal TV has no source for this channel right now"); }
+    if (!addons_reason_empty(m, sizeof m)) snprintf(m, sizeof m, "(no cause)");
+    checkText("silent channel, empty tv", m, "Canal TV has no source for this channel right now"); }
 
-  // A fonte da colecao pode estar no 18o addon da conta. O limite antigo de
-  // 16 descartava esse addon antes de a sonda aprender o id do manifesto.
+  // The collection's source may be in the account's 18th addon. The old limit of
+  // 16 dropped that addon before the probe learned the manifest id.
   AddonRemote many[18] = {0};
   for (int i = 0; i < 18; i++) {
     snprintf(many[i].name_str, sizeof many[i].name_str, "Addon %d", i + 1);
@@ -264,7 +264,7 @@ int main(void) {
              "https://addon-%d.test/manifest.json", i + 1);
     many[i].active = 1;
   }
-  check("lista da conta com 18 addons aplicada",
+  check("account list with 18 addons applied",
            addons_set_list(many, 18), 1);
   check("18o addon preservado", addons_n(), 18);
   checkText("base do 18o addon", addons_base(17), "https://addon-18.test");
@@ -274,7 +274,7 @@ int main(void) {
   addons_manifest_read(17,
     "{\"id\":\"app.xperience.22222222-2222-2222-2222-222222222222\","
     "\"name\":\"Xperience\",\"resources\":[\"catalog\"]}");
-  checkText("colecao resolve o addon do fim da lista",
+  checkText("collection resolves the addon at the end of the list",
     addons_base_by_id("app.xperience.22222222-2222-2222-2222-222222222222"),
     "https://addon-18.test");
   checkText("outra instancia continua separada",
@@ -298,15 +298,15 @@ int main(void) {
         sawFallback = !strcmp(l->file, "Teste.S01E02.srt");
       if (l && strstr(l->url, "/2/5.srt")) sawNoName = !l->file[0];
     }
-    check("ultimo provedor de legenda presente", sawLast, 1);
+    check("last subtitle provider present", sawLast, 1);
     check("nome e release preservados", sawName, 1);
     check("fpsMilli convertido", sawFps, 1);
     check("fileName alternativo", sawFallback, 1);
-    check("sem nome permanece sem match", sawNoName, 1);
+    check("no name stays without a match", sawNoName, 1);
   }
 
-  // Duas configuracoes do AIOStreams com o mesmo nome devem ser consultadas
-  // e aparecer como provedores separados na folha de fontes.
+  // Two AIOStreams configurations with the same name must be queried
+  // and show as separate providers in the sources sheet.
   { AddonRemote two[2] = {0}, exported[2] = {0};
     for (int i = 0; i < 2; i++) {
       snprintf(two[i].name_str, sizeof two[i].name_str, "AIOStreams");
@@ -329,23 +329,23 @@ int main(void) {
     check("primeira consultada", requestsExample > 0, 1);
     check("segunda consultada", requestsOld > 0, 1);
     check("duas fontes publicadas", sourcesPublished, 2);
-    checkText("fonte da primeira", namesPublished[0], "AIOStreams (1)");
-    checkText("fonte da segunda", namesPublished[1], "AIOStreams (2)");
+    checkText("source of the first", namesPublished[0], "AIOStreams (1)");
+    checkText("source of the second", namesPublished[1], "AIOStreams (2)");
     addons_export(exported, 2);
-    checkText("nome da conta preservado", exported[1].name_str, "AIOStreams");
-    // Uma instalacao pode nao ter este titulo. Ela continua consultada e a
-    // folha deve poder mostra-la como aba vazia pela lista de instalados.
+    checkText("account name kept", exported[1].name_str, "AIOStreams");
+    // An installation may not have this title. It is still queried and the
+    // sheet must be able to show it as an empty tab from the installed list.
     resp[1] = "{\"streams\":[]}";
     requestsExample = requestsOld = 0;
     addons_fetch("tt8888888", "movie");
     while (addons_state() == ADD_FETCHING) usleep(1000);
-    check("primeira ainda consultada", requestsExample > 0, 1);
-    check("segunda vazia ainda consultada", requestsOld > 0, 1);
-    check("uma fonte publicada", sourcesPublished, 1);
+    check("first still queried", requestsExample > 0, 1);
+    check("empty second still queried", requestsOld > 0, 1);
+    check("one source published", sourcesPublished, 1);
     checkText("segunda aba nomeada", addons_name(1), "AIOStreams (2)");
   }
 
-  // Configuracoes longas, como a do Comet, nao podem parar no byte 599.
+  // Long configurations, like Comet's, must not stop at byte 599.
   { AddonRemote long_ = {0}, exported2 = {0};
     char request[ADD_REQUEST_URL_MAX];
     size_t start;
@@ -357,7 +357,7 @@ int main(void) {
              sizeof long_.url - start - 1100, "/manifest.json?key=teste");
     long_.active = 1;
     check("URL longa aplicada", addons_set_list(&long_, 1), 1);
-    check("URL longa preservada na fonte",
+    check("long URL kept in the source",
              addons_build_url(0, "/stream/movie/tt1.json", request, sizeof request), 1);
     check("query preservada no recurso",
              strstr(request, "/stream/movie/tt1.json?key=teste") != NULL, 1);
@@ -367,7 +367,7 @@ int main(void) {
 
   remove(path_str);
   rmdir(dir);
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("addonslista: ok\n");
   return 0;
 }

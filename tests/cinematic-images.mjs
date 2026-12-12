@@ -24,7 +24,7 @@ function jpegDims(buf) {
       return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
     i += 2 + buf.readUInt16BE(i + 2);
   }
-  throw new Error('JPEG sem marcador SOF');
+  throw new Error('JPEG without SOF marker');
 }
 
 const jobs = JSON.parse(fs.readFileSync('assets/cinematic/prompts.json', 'utf8'));
@@ -41,7 +41,7 @@ for (const j of jobs) {
   assert.ok(r, `Sem proveniencia de geracao: ${j.output}`);
 
   // The package's JPEG matches the registry...
-  assert.equal(sha(j.output), r.sha256Jpeg, 'Nao substituir a arte gerada por aproximacoes');
+  assert.equal(sha(j.output), r.sha256Jpeg, 'Don’t replace the generated art with approximations');
   // ...and the registry matches the original PNG, which this repo doesn't carry.
   // Without this line the test would only prove the file hasn't changed since
   // the last `git add`, which isn't the question.

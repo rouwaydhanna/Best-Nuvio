@@ -223,7 +223,7 @@ int main(void) {
     assert(ci->nSeasons == 2);
     assert(ci->tmdb == 0);           // 94664 without a proven type doesn't stay
     assert(cat_n_episodes(0) == 3); }
-  puts("ok  anime vira serie pelo /meta: 3 episodios, 2 temporadas, sem Jancso");
+  puts("ok  anime becomes a series through /meta: 3 episodes, 2 seasons, no Jancso");
 
   // 3) Cache by type: the movie's body stored for the same id does NOT serve the
   //    series. Simulates the log's sequence: opened as a movie, then as a series.
@@ -254,7 +254,7 @@ int main(void) {
   open_();
   assert(!asked("cinemeta"));
   assert(threadEpLive == 0);
-  puts("ok  id kitsu: nao pede /meta ao Cinemeta");
+  puts("ok  kitsu id: doesn't ask Cinemeta for /meta");
 
   // 6) As puras.
   { const char *t[2];

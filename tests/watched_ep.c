@@ -28,19 +28,19 @@ int main(void) {
   // Before any read NOTHING is known, and that is not "not watched".
   assert(watched_ep_state("tt14688458", 1, 1) == -1);
   assert(!watched_ep_known("tt14688458"));
-  puts("ok  sem dado, o estado e -1 e nao 0");
+  puts("ok  no data, the state is -1 and not 0");
 
   n = watched_ep_read_progress("tt14688458", PROG);
   assert(n == 6);
   assert(watched_ep_n() == 6);
-  puts("ok  o progresso da serie entra inteiro");
+  puts("ok  the series progress goes in whole");
 
   // HERE 0 IS AN ASSERTION, not an absence: the response enumerates the whole
   // series and says yes or no per episode. That is what lets the screen write
   // "not watched" without lying.
   assert(watched_ep_state("tt14688458", 1, 3) == 0);
   assert(watched_ep_state("tt14688458", 2, 2) == 0);
-  puts("ok  completed:false vira 0, e nao -1");
+  puts("ok  completed:false becomes 0, and not -1");
 
 
   assert(watched_ep_state("tt14688458", 1, 2) == 1);
@@ -50,14 +50,14 @@ int main(void) {
   // A SERIES NEVER QUERIED stays -1. 0 only exists where the response asserted it.
   assert(watched_ep_state("tt14688458", 9, 9) == -1);
   assert(watched_ep_state("tt99999999", 1, 1) == -1);
-  puts("ok  serie nao consultada continua -1");
+  puts("ok  series not queried stays -1");
 
   // THE COMPOSITE KEY MATCHES THE SIMPLE ONE. "tt123:2:8" is the format
   // CatItem.imdb carries on a "Continue watching" item, and the caller doesn't
   // always know which of the two it holds.
   assert(watched_ep_state("tt14688458:2:1", 2, 1) == 1);
   assert(watched_ep_known("tt14688458:9:9"));
-  puts("ok  id composto e id simples sao a mesma chave");
+  puts("ok  composite id and simple id are the same key");
 
   assert(watched_ep_count("tt14688458") == 4);
   assert(watched_ep_count("tt99999999") == 0);
@@ -71,14 +71,14 @@ int main(void) {
   assert(watched_ep_count("tt14688458") == 4);
   // Marking again doesn't duplicate the row.
   assert(watched_ep_n() == 6);
-  puts("ok  marcar e desmarcar sem duplicar");
+  puts("ok  marking and unmarking without duplicating");
 
   // A new episode goes in; season 0 (specials) is valid, episode 0 is not.
   watched_ep_set("tt14688458", 0, 1, 1);
   assert(watched_ep_state("tt14688458", 0, 1) == 1);
   watched_ep_set("tt14688458", 1, 0, 1);
   assert(watched_ep_n() == 7);
-  puts("ok  temporada 0 vale, episodio 0 nao");
+  puts("ok  season 0 counts, episode 0 doesn't");
 
   watched_ep_forget();
   assert(watched_ep_n() == 0 && watched_ep_state("tt14688458", 1, 1) == -1);
@@ -87,7 +87,7 @@ int main(void) {
   assert(watched_ep_read_progress("tt1", "{\"sem\":\"temporadas\"}") == -1);
   assert(watched_ep_read_progress("tt1", NULL) == -1);
   assert(watched_ep_read_progress(NULL, PROG) == -1);
-  puts("ok  corpo invalido devolve -1 sem escrever nada");
+  puts("ok  invalid body returns -1 without writing anything");
 
   // --- THE SCREEN'S THREE GESTURES, which are the same batch in different sizes ---
   watched_ep_forget();
@@ -107,7 +107,7 @@ int main(void) {
       }
       assert(foundT1E4);    // temporada anterior inteira entra
       assert(!foundT2E2); } // what comes after in the same season, no
-    puts("ok  \"ate aqui\" respeita (temporada, numero) e nao so o numero");
+    puts("ok  \"up to here\" respects (season, number) and not just the number");
 
     // TEMPORADA INTEIRA.
     k = watched_ep_season("tt14688458", 1, batch, 32);
@@ -128,7 +128,7 @@ int main(void) {
     assert(watched_ep_count("tt14688458") == 1);
     puts("ok  o lote conta so quem mudou de estado");
 
-    // Teto respeitado, sem escrever fora.
+    // Ceiling respected, without writing outside.
     k = watched_ep_until_here("tt14688458", 2, 2, batch, 3);
     assert(k == 3);
     puts("ok  o teto do vetor e respeitado");
@@ -140,7 +140,7 @@ int main(void) {
     assert(watched_ep_until_here("tt14688458", 2, 2, NULL, 0) == 6);
     assert(watched_ep_season("tt14688458", 1, NULL, 0) == 4);
     assert(watched_ep_season("tt14688458", 9, NULL, 0) == 0);
-    puts("ok  saida nula conta sem truncar em max");
+    puts("ok  null output counts without truncating at max");
   }
 
   puts("vistoep: tudo ok");

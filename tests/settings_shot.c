@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  w = SDL_CreateWindow("Nuvio: revisao dos Ajustes", SDL_WINDOWPOS_CENTERED,
+  w = SDL_CreateWindow("Nuvio: Settings review", SDL_WINDOWPOS_CENTERED,
                        SDL_WINDOWPOS_CENTERED, 1920, 1080,
                        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(w);
@@ -262,7 +262,7 @@ int main(int argc, char **argv) {
     snprintf(name_str, sizeof name_str, "%s-escolha-fonte.bmp", out2);
     capture(name_str, w);
     keycode(SDLK_DOWN);
-    keycode(SDLK_ESCAPE);                        // cancela sem mudar
+    keycode(SDLK_ESCAPE);                        // cancels without changing
     assert(!settings_modal_is_open() && settings_source_app() == 0);
     keycode(SDLK_RETURN);
     keycode(SDLK_DOWN);
@@ -340,7 +340,7 @@ int main(int argc, char **argv) {
   keycode(SDLK_LEFT);                            // left also leads to the index
   goTab(2);                                    // Layout
   keycode(SDLK_RETURN);
-  for (i = 0; i < 5; i++) keycode(SDLK_DOWN);    // grupos todos fechados
+  for (i = 0; i < 5; i++) keycode(SDLK_DOWN);    // all groups closed
   keycode(SDLK_RETURN);
   keycode(SDLK_DOWN);
   snprintf(name_str, sizeof name_str, "%s-previa-cartaz.bmp", out2);
@@ -484,6 +484,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas da tela de Ajustes gravadas.");
+  puts("PASS: Settings screen captures written.");
   return 0;
 }

@@ -92,7 +92,7 @@ static void rules(void) {
     settings_open_in_color();
     settings_start();
     assert(settings_option_em_focus() == color); }
-  puts("PASS: regras do cartao da 1.4.8");
+  puts("PASS: 1.4.8 card rules");
 }
 
 static void frame_(float dt) {
@@ -209,6 +209,6 @@ int main(int argc, char **argv) {
   SDL_DestroyWindow(w);
   IMG_Quit();
   SDL_Quit();
-  puts("PASS: capturas da 1.4.8 gravadas.");
+  puts("PASS: 1.4.8 captures written.");
   return 0;
 }

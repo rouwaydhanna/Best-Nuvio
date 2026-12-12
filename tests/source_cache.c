@@ -45,7 +45,7 @@ int plugins_query(const char *imdb, const char *kind, Stream **out2) {
 static pthread_mutex_t netLock = PTHREAD_MUTEX_INITIALIZER;
 static int released[3];
 static int queries;            // quantas vezes foi chamada
-static char lastId[64];        // id da ultima chamada
+static char lastId[64];        // id of the last call
 static int inside;               // 1 while a call is blocked
 static int addonsAsked;    // how far the last call got
 static int ignoresCancel;         // returns a list even when cancelled (simulates the race)
@@ -177,7 +177,7 @@ int main(void) {
     assert(source_cache_n() == 1);
     assert(source_cache_take("canal:c", "tv", &l, &n) == FC_HIT && n == SOURCE_CACHE_SOURCES_MAX);
     free(l); free(g); }
-  puts("ok  filme, vazio e acima do teto ficam fora; no teto entra");
+  puts("ok  movie, empty and above the ceiling stay out; at the ceiling goes in");
 
   // 4. EXPIRY. At the limit it still holds; one ms later it does not — and the memory is released.
   { Stream *g = listOf(2, "d");
@@ -193,7 +193,7 @@ int main(void) {
       pthread_mutex_unlock(&lock);
       assert(busy == 0); }
     free(g); }
-  puts("ok  expirada nao e servida e libera a memoria");
+  puts("ok  expired isn't served and frees the memory");
 
   // 5. ENTRY CAP: the fifth evicts the OLDEST, and only it.
   { Stream *g = listOf(1, "e");
@@ -216,7 +216,7 @@ int main(void) {
     assert(source_cache_n() == 1);
     assert(source_cache_take("canal:e9", "tv", &l, &n) == FC_HIT); free(l);
     free(g); }
-  puts("ok  teto de entradas expulsa a mais antiga; mesmo id substitui");
+  puts("ok  entry ceiling evicts the oldest; same id replaces");
 
   // 6. THE PREFETCH WAITS FOR THE FOCUS TO REST, and fetches the one BELOW first.
   releaseAll();
@@ -235,10 +235,10 @@ int main(void) {
   waitThread();
   assert(nQueries() == 2 && !strcmp(lastId, "canal:cima"));
   assert(source_cache_n() == 2);
-  source_cache_advance();                            // nada pendente: nada acontece
+  source_cache_advance();                            // nothing pending: nothing happens
   usleep(20000);
   assert(nQueries() == 2);
-  puts("ok  prefetch arranca so com o foco parado, de baixo antes de cima, um por vez");
+  puts("ok  prefetch starts only with focus still, below before above, one at a time");
 
   // 7. A NEIGHBOR ALREADY IN THE CACHE IS NOT REQUESTED AGAIN. The end of the list (NULL) neither.
   triggerEAdvance(NULL, "canal:baixo");
@@ -246,7 +246,7 @@ int main(void) {
   assert(nQueries() == 2 && !threadLive());
   assert(source_cache_take("canal:baixo", "tv", &l, &n) == FC_HIT); free(l);
   assert(source_cache_take("canal:cima", "tv", &l, &n) == FC_HIT); free(l);
-  puts("ok  vizinho ja guardado e ponta da lista nao geram requisicao");
+  puts("ok  neighbor already stored and end of list don't make a request");
 
   // 8. DOES NOT START while the main search is busy or the player is loading.
   searchBusy = 1;
@@ -266,7 +266,7 @@ int main(void) {
   waitThread();
   assert(nQueries() == 3 && !strcmp(lastId, "canal:f"));
   assert(source_cache_take("canal:f", "tv", &l, &n) == FC_HIT); free(l);
-  puts("ok  busca real ocupada ou player carregando seguram o prefetch, que sai depois");
+  puts("ok  busy real search or loading player hold the prefetch, which goes out later");
 
   // 9. IN PROGRESS IS ADOPTABLE; the real request for the SAME channel waits instead of repeating.
   attachAll();
@@ -278,7 +278,7 @@ int main(void) {
   releaseAll();
   waitThread();
   assert(source_cache_take("canal:g", "tv", &l, &n) == FC_HIT && n == 2); free(l);
-  puts("ok  prefetch em curso e visivel como EM_CURSO e vira acerto quando chega");
+  puts("ok  prefetch in progress is visible as EM_CURSO and becomes a hit when it arrives");
 
   // 10. REAL REQUEST FOR ANOTHER CHANNEL: the prefetch YIELDS — it stops asking the
   //     remaining addons, stops being adoptable and stores nothing.
@@ -288,11 +288,11 @@ int main(void) {
   releaseAddon(0);                                  // um addon respondeu
   usleep(20000);
   source_cache_yield();                              // which is what fireSearch does
-  assert(source_cache_take("canal:h", "tv", &l, &n) == FC_NOTHING);   // nao adota cancelado
+  assert(source_cache_take("canal:h", "tv", &l, &n) == FC_NOTHING);   // doesn't adopt a canceled one
   waitThread();
   assert(addonsAsked == 1);                  // os outros dois nem foram perguntados
   assert(source_cache_n() == 0);
-  puts("ok  pedido real faz o prefetch ceder: sem addons a mais, sem lista pela metade");
+  puts("ok  real request makes the prefetch yield: no extra addons, no half list");
 
   // 11. THE RACE: cancelled AFTER the query's last check, which still
   //     returns a list. The cache has its own guard and discards it anyway.
@@ -305,7 +305,7 @@ int main(void) {
   waitThread();
   assert(source_cache_n() == 0);
   ignoresCancel = 0;
-  puts("ok  lista que chega depois de ceder e descartada");
+  puts("ok  list that arrives after yielding is discarded");
 
   // 12. THE FOCUS CHANGED: a prefetch in progress that is still a neighbor continues; one that is no
   //     longer a neighbor yields. And while one is in flight, no other starts.
@@ -319,18 +319,18 @@ int main(void) {
     usleep(20000);
     assert(nQueries() == before && threadLive());
     assert(source_cache_take("canal:k", "tv", &l, &n) == FC_EM_PROGRESS);
-    source_cache_trigger("canal:p", NULL, "canal:q", NULL);   // k saiu da vizinhanca: cede
+    source_cache_trigger("canal:p", NULL, "canal:q", NULL);   // k left the neighborhood: yields
     clock_ += SOURCE_CACHE_WAIT_MS; source_cache_advance();
     usleep(20000);
-    assert(nQueries() == before);                 // nada novo enquanto k nao sai
+    assert(nQueries() == before);                 // nothing new while k doesn't leave
     assert(source_cache_take("canal:k", "tv", &l, &n) == FC_NOTHING);
     releaseAll();
     waitThread();
-    assert(source_cache_n() == 0);                   // k cedeu: nada guardado
-    source_cache_advance();                          // agora q, depois p
+    assert(source_cache_n() == 0);                   // k yielded: nothing stored
+    source_cache_advance();                          // now q, then p
     waitThread();
     assert(nQueries() == before + 1 && !strcmp(lastId, "canal:q")); }
-  puts("ok  foco novo mantem o prefetch que ainda e vizinho e cede o que nao e");
+  puts("ok  new focus keeps the prefetch that is still a neighbor and yields the one that isn't");
 
   // 13. WITHOUT ADDONS, nothing is triggered. (the stub's addons_n is fixed; the empty case
   //     is covered by the guard in addons_query, which returns 0 with no addon.)
@@ -341,7 +341,7 @@ int main(void) {
   source_cache_end();
   assert(!threadLive() && source_cache_n() == 0);
   assert(source_cache_take("canal:p", "tv", &l, &n) == FC_NOTHING);
-  puts("ok  encerrar com prefetch no ar cede, junta o fio e esvazia");
+  puts("ok  ending with a prefetch in the air yields, joins the thread and empties");
 
   // 14. THE SPOTLIGHT'S RESUME (VOD): waits for the rest, asks addons AND
   //     plugins, serves the list once, keeps it past the channel validity and
@@ -372,7 +372,7 @@ int main(void) {
     assert(source_cache_take("tt0000008", "movie", &l, &n) == FC_NOTHING); }   // expired
   pluginsOn = 0;
   source_cache_end();
-  puts("ok  retomada do destaque: espera, pede addons e plugins, serve uma vez, expira");
+  puts("ok  spotlight resume: waits, asks addons and plugins, serves once, expires");
 
   puts("fontecache: tudo ok");
   return 0;

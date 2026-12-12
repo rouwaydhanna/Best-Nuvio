@@ -27,7 +27,7 @@
 #define NV_REC_URL "http://127.0.0.1:8799"
 #endif
 
-// --- interceptacao da rede ---------------------------------------------------
+// --- network interception ---------------------------------------------------
 #define net_download_etag  test_net_etag
 #define net_post_st    test_net_post
 #define net_download_st    test_net_st
@@ -94,7 +94,7 @@ char *test_net_with(const char *url, int sec, const char *const *cab) {
 
 // --- conferencias ------------------------------------------------------------
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); \
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); \
                                          printf("\n"); } } while (0)
 
 #ifndef REC_TEST_NO_URL
@@ -136,7 +136,7 @@ int main(void) {
   // of whoever runs it — and "the test erased my data" is a defect that only
   // shows up after it has already erased.
   if (!dir || !dir[0]) {
-    printf("recomenda: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("recommend: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -149,20 +149,20 @@ int main(void) {
 #ifdef REC_TEST_NO_URL
   // PACKAGE WITHOUT NUVIO_REC_URL: the whole function must be invisible, and
   // "invisible" here means that NO network call happens.
-  CHECK(!recommend_active(), "sem URL, recomenda_ativo deve ser 0");
+  CHECK(!recommend_active(), "without URL, recommend_active must be 0");
   recommend_start();
   recommend_verify();
   recommend_mark_views();
-  CHECK(recommend_n() == 0, "sem URL, a lista e sempre vazia");
-  CHECK(recommend_n_new() == 0, "sem URL, o selo e sempre 0");
-  CHECK(nGet == 0 && nPost == 0, "sem URL nao pode sair requisicao (%d GET, %d POST)",
+  CHECK(recommend_n() == 0, "without URL, the list is always empty");
+  CHECK(recommend_n_new() == 0, "without URL, the badge is always 0");
+  CHECK(nGet == 0 && nPost == 0, "without URL no request may go out (%d GET, %d POST)",
           nGet, nPost);
-  CHECK(!recommend_send(NULL, "trakt:x", 0, ""), "sem URL, enviar recusa");
-  printf(failures ? "recomenda (sem URL): %d falhas\n" : "recomenda (sem URL): ok\n",
+  CHECK(!recommend_send(NULL, "trakt:x", 0, ""), "without URL, sending refuses");
+  printf(failures ? "recommend (no URL): %d failures\n" : "recommend (no URL): ok\n",
          failures);
   return failures ? 1 : 0;
 #else
-  CHECK(recommend_active(), "com URL, recomenda_ativo deve ser 1");
+  CHECK(recommend_active(), "with URL, recommend_active must be 1");
   if (!mtx) mtx = SDL_CreateMutex();
 
   fixture = readFile("tests/recommend_rec.json");
@@ -193,7 +193,7 @@ int main(void) {
       CHECK(!strcmp(r.year, "1994"), "ano: [%s]", r.year);
       CHECK(r.model == 2, "modelo: %d", r.model);
       CHECK(r.created == 1757900000LL, "criado: %lld", r.created);
-      CHECK(r.watched == 0, "nao vista");
+      CHECK(r.watched == 0, "not seen");
       CHECK(strstr(r.poster, "tt0111161") != NULL, "poster: [%s]", r.poster);
     } }
 
@@ -202,24 +202,24 @@ int main(void) {
   respStatus = 200;
   snprintf(respEtag, sizeof respEtag, "\"9-3-2\"");
   nGet = 0;
-  CHECK(readRecs(cab) == 1, "lerRecs fala com o servidor");
-  CHECK(nGet == 1, "uma requisicao, nao %d", nGet);
+  CHECK(readRecs(cab) == 1, "lerRecs talks to the server");
+  CHECK(nGet == 1, "one request, not %d", nGet);
   CHECK(strstr(lastUrl, "/v1/rec?desde=0") != NULL,
           "a primeira consulta parte do cursor 0: [%s]", lastUrl);
-  CHECK(!lastIfNone[0], "sem ETag guardado nao vai If-None-Match: [%s]",
+  CHECK(!lastIfNone[0], "without a stored ETag no If-None-Match goes: [%s]",
           lastIfNone);
-  CHECK(recommend_n() == 3, "tres recomendacoes, nao %d", recommend_n());
-  CHECK(cursor == 3, "cursor avancou para 3, nao %lld", cursor);
+  CHECK(recommend_n() == 3, "three recommendations, not %d", recommend_n());
+  CHECK(cursor == 3, "cursor advanced to 3, not %lld", cursor);
   CHECK(!strcmp(etagRec, "\"9-3-2\""), "ETag guardado: [%s]", etagRec);
 
   // --- 3. o selo ------------------------------------------------------------
-  CHECK(recommend_n_new() == 2, "duas nao vistas, nao %d", recommend_n_new());
+  CHECK(recommend_n_new() == 2, "two unseen, not %d", recommend_n_new());
 
-  // --- 4. a ordem: mais nova primeiro --------------------------------------
+  // --- 4. the order: newest first --------------------------------------
   { RecItem r;
-    CHECK(recommend_item(0, &r) && r.id == 3, "a primeira linha e a mais nova");
-    CHECK(recommend_item(2, &r) && r.id == 1, "a ultima linha e a mais velha");
-    CHECK(!recommend_item(3, &r), "fora da faixa devolve 0"); }
+    CHECK(recommend_item(0, &r) && r.id == 3, "the first row is the newest");
+    CHECK(recommend_item(2, &r) && r.id == 1, "the last row is the oldest");
+    CHECK(!recommend_item(3, &r), "out of range returns 0"); }
 
   // --- 5. o texto livre chega inteiro --------------------------------------
   { RecItem r;
@@ -228,10 +228,10 @@ int main(void) {
     // does not expose an avatar in the identity verification (see idNuvio on
     // the server). The field arrives empty and whoever draws falls back to the
     // initial on a colored disc.
-    CHECK(!r.ofAvatar[0], "contato de conta Nuvio vem sem foto: [%s]",
+    CHECK(!r.ofAvatar[0], "Nuvio account contact comes without a photo: [%s]",
             r.ofAvatar);
-    CHECK(r.rating == 95, "nota da serie: %d", r.rating);
-    CHECK(r.model == -1, "modelo -1 e texto livre, nao %d", r.model);
+    CHECK(r.rating == 95, "series rating: %d", r.rating);
+    CHECK(r.model == -1, "model -1 is free text, not %d", r.model);
     CHECK(!strcmp(rec_phrase(&r), "olha isso hoje a noite"),
             "frase do texto livre: [%s]", rec_phrase(&r)); }
   { RecItem r;
@@ -250,21 +250,21 @@ int main(void) {
   respStatus = 304;
   respBody = NULL;
   nGet = 0;
-  CHECK(readRecs(cab) == 1, "304 e resposta valida, nao falha");
-  CHECK(nGet == 1, "o 304 tambem custa uma requisicao");
+  CHECK(readRecs(cab) == 1, "304 is a valid reply, not a failure");
+  CHECK(nGet == 1, "the 304 also costs a request");
   CHECK(strstr(lastUrl, "/v1/rec?desde=3") != NULL,
           "a segunda consulta parte do cursor 3: [%s]", lastUrl);
   CHECK(!strcmp(lastIfNone, "\"9-3-2\""),
-          "If-None-Match com o ETag guardado: [%s]", lastIfNone);
-  CHECK(recommend_n() == 3, "o 304 nao mexe na lista (%d)", recommend_n());
-  CHECK(cursor == 3, "o 304 nao mexe no cursor (%lld)", cursor);
+          "If-None-Match with the stored ETag: [%s]", lastIfNone);
+  CHECK(recommend_n() == 3, "the 304 doesn't touch the list (%d)", recommend_n());
+  CHECK(cursor == 3, "the 304 doesn't touch the cursor (%lld)", cursor);
   CHECK(!strcmp(etagRec, "\"9-3-2\""), "o 304 preserva o ETag: [%s]", etagRec);
 
   // --- 7. the cache survives startup ---------------------------------------
   simulateBoot();
   CHECK(recommend_n() == 0, "o arranque simulado esvaziou a memoria");
   recommend_start();
-  CHECK(recommend_n() == 3, "o disco devolveu as tres, nao %d", recommend_n());
+  CHECK(recommend_n() == 3, "the disk gave back the three, not %d", recommend_n());
   CHECK(cursor == 3, "o disco devolveu o cursor: %lld", cursor);
   CHECK(!strcmp(etagRec, "\"9-3-2\""), "o disco devolveu o ETag: [%s]", etagRec);
   CHECK(recommend_n_new() == 2, "o selo sobreviveu: %d", recommend_n_new());
@@ -288,10 +288,10 @@ int main(void) {
   // --- 8. marking as seen clears the badge, and this survives too ----------
   recommend_mark_views();
   CHECK(recommend_n_new() == 0, "o selo zerou: %d", recommend_n_new());
-  CHECK(nWatchedQueue == 2, "duas a confirmar no servidor, nao %d", nWatchedQueue);
+  CHECK(nWatchedQueue == 2, "two to confirm on the server, not %d", nWatchedQueue);
   simulateBoot();
   recommend_start();
-  CHECK(recommend_n_new() == 0, "o selo continua zerado depois do arranque");
+  CHECK(recommend_n_new() == 0, "the badge stays zero after startup");
 
   // --- 9. sending: the body that goes out is what the server expects -------
   { CatItem ci;
@@ -309,12 +309,12 @@ int main(void) {
     respBody = "{\"ok\":1,\"id\":9}";
     sendState = REC_SEND_NOTHING;
     queue.full = 0;
-    CHECK(recommend_send(&ci, "trakt:gustavo", 4, ""), "o envio entra na fila");
-    CHECK(queue.full == 1, "a fila ficou cheia");
+    CHECK(recommend_send(&ci, "trakt:gustavo", 4, ""), "the send goes into the queue");
+    CHECK(queue.full == 1, "the queue got full");
     CHECK(!strcmp(queue.year, "1972"), "o ano saiu do meta: [%s]", queue.year);
     nPost = 0;
     sendQueue(cab);
-    CHECK(nPost == 1, "um POST, nao %d", nPost);
+    CHECK(nPost == 1, "one POST, not %d", nPost);
     CHECK(strstr(lastUrl, "/v1/rec") != NULL, "rota do envio: [%s]", lastUrl);
     CHECK(strstr(lastBodyPost, "\"para\":\"trakt:gustavo\"") != NULL,
             "para: [%s]", lastBodyPost);
@@ -328,14 +328,14 @@ int main(void) {
     // A model outside the range does not become a request: the server would
     // store an index that no TV knows how to draw.
     CHECK(!recommend_send(&ci, "trakt:gustavo", 99, ""), "modelo 99 recusado");
-    CHECK(!recommend_send(&ci, "", 0, ""), "sem destinatario, recusado"); }
+    CHECK(!recommend_send(&ci, "", 0, ""), "no recipient, refused"); }
 
   // --- 10. the send JSON escapes quotes ------------------------------------
   { char esc[80];
     jsonEsc(esc, sizeof esc, "as\"pas\\e barra");
     CHECK(!strcmp(esc, "as\\\"pas\\\\e barra"), "escape: [%s]", esc); }
 
-  // --- 11. esquecer apaga o aparelho ---------------------------------------
+  // --- 11. forgetting erases the device ---------------------------------------
   recommend_forget();
   CHECK(recommend_n() == 0, "esquecer zerou a lista");
   CHECK(cursor == 0, "esquecer zerou o cursor");
@@ -356,7 +356,7 @@ int main(void) {
     RecItem r;
     data_path(path_str, sizeof path_str, "recomendacoes.txt");
     f = fopen(path_str, "wb");
-    CHECK(f != NULL, "abrir %s para escrever a v1", path_str);
+    CHECK(f != NULL, "open %s to write the v1", path_str);
     if (f) {
       fprintf(f, "# nuvio recomendacoes v1\n");
       fprintf(f, "7\t1757900000\t0\t2\tmovie\t1994\ttrakt:gustavo\tGustavo\t"
@@ -367,13 +367,13 @@ int main(void) {
     }
     simulateBoot();
     recommend_start();
-    CHECK(recommend_n() == 2, "as duas linhas v1 carregaram, nao %d",
+    CHECK(recommend_n() == 2, "both v1 rows loaded, not %d",
             recommend_n());
     recommend_item(0, &r);
     CHECK(!strcmp(r.title_text, "Um Sonho de Liberdade"),
-            "o titulo v1 nao virou nota: [%s]", r.title_text);
-    CHECK(r.rating == 0, "linha v1 nao tem nota: %d", r.rating);
-    CHECK(!r.ofAvatar[0], "linha v1 nao tem foto: [%s]", r.ofAvatar);
+            "the v1 title didn't become a rating: [%s]", r.title_text);
+    CHECK(r.rating == 0, "v1 row has no rating: %d", r.rating);
+    CHECK(!r.ofAvatar[0], "v1 row has no photo: [%s]", r.ofAvatar);
     recommend_item(1, &r);
     CHECK(!strcmp(r.title_text, "Breaking Bad"), "segundo titulo v1: [%s]", r.title_text);
     CHECK(!strcmp(r.text, "olha isso"), "texto livre v1: [%s]", r.text);
@@ -387,11 +387,11 @@ int main(void) {
       CHECK(content != NULL, "reler %s", path_str);
       if (content) {
         CHECK(strstr(content, "# nuvio recomendacoes v2") == content,
-                "o cabecalho subiu para v2");
+                "the header went up to v2");
         line2 = strchr(content, '\n');
         line2 = line2 ? line2 + 1 : NULL;
         for (q = line2; q && *q && *q != '\n'; q++) if (*q == '\t') tabs++;
-        CHECK(tabs == 13, "a linha v2 tem 13 TABs, nao %d", tabs);
+        CHECK(tabs == 13, "the v2 row has 13 TABs, not %d", tabs);
         CHECK(strstr(content, "Um Sonho de Liberdade") != NULL,
                 "o titulo sobreviveu a subida de versao");
         free(content);
@@ -401,7 +401,7 @@ int main(void) {
     CHECK(recommend_n() == 2, "a v2 recem-gravada recarrega: %d", recommend_n());
     recommend_item(0, &r);
     CHECK(!strcmp(r.title_text, "Um Sonho de Liberdade"),
-            "titulo depois da subida: [%s]", r.title_text); }
+            "title after the upgrade: [%s]", r.title_text); }
 
   // --- APPEARING TO OTHER PEOPLE -------------------------------------------
   //
@@ -424,16 +424,16 @@ int main(void) {
     simulateBoot();
     recommend_start();
     CHECK(recommend_appear() == REC_APPEAR_NOT_ASKED,
-            "sem arquivo, o padrao e nao perguntado: %d", recommend_appear());
+            "no file, the default is not asked: %d", recommend_appear());
 
     recommend_answer_appear(0);
     CHECK(recommend_appear() == REC_APPEAR_NOT,
-            "responder nao grava NAO: %d", recommend_appear());
-    CHECK(appearPending == 0, "o aviso ao servidor ficou pendente: %d",
+            "answering no writes NO: %d", recommend_appear());
+    CHECK(appearPending == 0, "the notice to the server stayed pending: %d",
             appearPending);
     data_path(path_str, sizeof path_str, "recomendacoes-aparecer.txt");
     content = readFile(path_str);
-    CHECK(content != NULL, "o arquivo da resposta existe: %s", path_str);
+    CHECK(content != NULL, "the answer file exists: %s", path_str);
     if (content) {
       CHECK(atoi(content) == REC_APPEAR_NOT,
               "o disco guarda a resposta: [%s]", content);
@@ -457,7 +457,7 @@ int main(void) {
         appearPending = (appear == REC_APPEAR_YES) ? 1 : 0;
       } }
     CHECK(recommend_appear() == REC_APPEAR_NOT,
-            "servidor em 1 nao vira o NAO desta TV: %d", recommend_appear());
+            "server at 1 doesn't override this TV's NO: %d", recommend_appear());
     CHECK(appearPending == 0,
             "e o proximo ciclo corrige o servidor: %d", appearPending);
 
@@ -479,7 +479,7 @@ int main(void) {
     CHECK(recommend_appear() == REC_APPEAR_NOT_ASKED,
             "logout devolve a pergunta: %d", recommend_appear());
     content = readFile(path_str);
-    CHECK(content == NULL, "e apaga o arquivo da resposta");
+    CHECK(content == NULL, "and deletes the answer file");
     free(content); }
 
   // --- SUGGESTIONS ----------------------------------------------------------
@@ -504,7 +504,7 @@ int main(void) {
     s.viaName[0] = 0;
     rec_suggestion_origin(phrase, sizeof phrase, &s);
     CHECK(phrase[0] && !strchr(phrase, ':') && strlen(phrase) > 8,
-            "amigo sem nome do intermediario ainda diz algo: [%s]", phrase);
+            "friend without the middle person's name still says something: [%s]", phrase);
 
     // THE LIST GOES AWAY WITH THE LOGOUT, like the recommendations one and for the
     // same reason: a suggestion is "people YOU may know", and on the screen of
@@ -518,12 +518,12 @@ int main(void) {
             recommend_n_suggestions());
     CHECK(recommend_suggestion(0, &s) && !strcmp(s.id, "trakt:um"),
             "copia a sugestao 0: [%s]", s.id);
-    CHECK(!recommend_suggestion(2, &s), "indice fora da faixa recusa");
+    CHECK(!recommend_suggestion(2, &s), "index out of range refuses");
     // Accepting a suggestion removes it from the list AT ONCE, without waiting for
     // the network.
     CHECK(recommend_add_suggested("trakt:um"), "enfileira o vinculo");
     CHECK(recommend_n_suggestions() == 1,
-            "a aceita sai da lista na hora: %d", recommend_n_suggestions());
+            "the accepted one leaves the list right away: %d", recommend_n_suggestions());
     recommend_forget();
     CHECK(recommend_n_suggestions() == 0, "logout limpa as sugestoes: %d",
             recommend_n_suggestions()); }

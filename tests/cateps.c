@@ -1,30 +1,30 @@
 // AS FAIXAS DE EPISODIO SOBREVIVEM AO CATALOGO CRESCER.
 //
-// Os episodios nao vivem num vetor por titulo: ha um vetor unico e cada titulo
-// guarda uma janela (epIni, epCount) sobre ele — a mesma forma das fileiras, e a
-// mesma armadilha. Quem acrescenta um titulo no FIM nao muda o indice de
-// ninguem, entao nada ali pode invalidar a janela dos outros.
+// Episodes don't live in a per-title array: there is a single array and each title
+// keeps a window (epIni, epCount) over it — the same shape as the rows, and the
+// same trap. Whoever adds a title at the END doesn't change anyone's
+// index, so nothing there may invalidate the others' window.
 //
 // Era o defeito: ensureTracks() zerava o vetor inteiro e era chamada tambem
-// por cat_append e pelo append em lote. Na TV isso apagava os episodios da
-// serie ABERTA assim que a descoberta acrescentava qualquer titulo, e a secao
-// de episodios desaparecia da pagina de detalhe — o D-pad passava de
-// "Temporadas" direto para as abas, porque secao com zero colunas e
+// by cat_append and by the batch append. On the TV this erased the episodes of the
+// OPEN series as soon as discovery added any title, and the
+// episodes section disappeared from the detail page — the D-pad went from
+// "Seasons" straight to the tabs, because a section with zero columns is
 // intransponivel.
 //
-// O QUE ESTE TESTE PROVA:
-//   1. acrescentar UM titulo nao mexe nos episodios de quem ja estava;
-//   2. acrescentar um LOTE tambem nao;
-//   3. o titulo NOVO nasce com zero episodios, e nao com lixo do realloc;
-//   4. trocar o catalogo inteiro (cat_set_all) INVALIDA tudo, porque ai os
-//      indices mudaram de verdade — o contrario dos casos acima.
+// WHAT THIS TEST PROVES:
+//   1. adding ONE title doesn't touch the episodes of those already there;
+//   2. adding a BATCH doesn't either;
+//   3. the NEW title starts with zero episodes, not realloc garbage;
+//   4. swapping the whole catalog (cat_set_all) INVALIDATES everything, because then the
+//      indexes really changed — the opposite of the cases above.
 //
 //   bash tests/cateps.sh
-// Alem das faixas, o teste da NOTA DE EPISODIO do TMDB (issue #87) vive aqui:
+// Besides the ranges, the TMDB EPISODE RATING test (issue #87) lives here:
 // desc_tmdb_enrich_season e pura sobre JSON + CatEp, e o jeito de linka-la e
 // o mesmo de tests/colfileiras.c — discovery.c INTEIRO entra por #include e
-// os simbolos que ele pede (addons, rede, trakt...) viram dubles abaixo. Os
-// cat_* NAO viram duble: este arquivo existe exatamente para exercitar os de
+// the symbols it needs (addons, net, trakt...) become doubles below. The
+// cat_* do NOT become doubles: this file exists exactly to exercise the
 // verdade do catalog.c.
 #include "../src/series_alias.h"
 #include "../src/discovery.c"
@@ -33,9 +33,9 @@
 #include <stdio.h>
 #include <unistd.h>
 
-// --- DUBLES: nenhum participa da regra, so fazem discovery.c linkar ---------
-// (o conjunto e o de tests/colfileiras.c, menos os cat_* — que catalog.c ja
-// traz — e mais os que este teste ja tinha)
+// --- DOUBLES: none takes part in the rule, they only make discovery.c link ---------
+// (the set is the one in tests/colfileiras.c, minus the cat_* — which catalog.c already
+// brings — plus the ones this test already had)
 int         settings_lang_english(void) { return 0; }
 int   settings_cw_order(void)               { return 0; }   // Padrao (issue #127)
 int   settings_cw_show_not_shown(void) { return 1; }
@@ -58,8 +58,8 @@ int home_state_identity_gen(unsigned g, char *d, unsigned z, int *p) {
   return 1;
 }
 int art_fallback_episodes(const char *imdb, const char *body_text) { (void)imdb; (void)body_text; return 0; }
-// Contexto em partes (home_state.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (home_state.h, 1.4.5): constant here, so nothing changes
+// in the middle of the build and its end follows the usual path.
 void home_state_context(HomeContext *c) { *c = (HomeContext){0}; c->profile = 1; }
 int home_state_changes(const HomeContext *a, const HomeContext *b) { (void)a; (void)b; return 0; }
 const char *home_state_changes_text(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -88,8 +88,8 @@ int   addons_active(int i)                  { (void)i; return 1; }
 int   row_limit(void)                     { return 16; }
 int   row_hidden(const char *c)            { (void)c; return 0; }
 int   row_on_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Doubles for the quota choice (#126): nothing chosen on the TV, and the log of
+// catalogs outside the quota doesn't matter to this test.
 int row_chosen(const char *c) { (void)c; return -1; }
 void row_register_if_fits(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -112,7 +112,7 @@ void  prog_remove(const char *c)          { (void)c; }
 void  prog_mark_removed(const char *i)  { (void)i; }
 int   prog_removed_wins(const char *i, long long ms) { (void)i; (void)ms; return 0; }
 int   trakt_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
-// Simkl (issue #110): sem vinculo nos testes de fileira, como o Trakt acima.
+// Simkl (issue #110): not linked in the row tests, like Trakt above.
 int   simkl_active(void)                    { return 0; }
 int   simkl_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
 int   simkl_e_a_follow(const char *id)     { (void)id; return 0; }
@@ -163,9 +163,9 @@ char *net_download(const char *u, int t) {
 char *net_download_with(const char *u, int t, const char *const *c) {
   (void)c; return net_download(u, t); }
 
-// cat_append publica a reserva junto com o item. Este espião deixa o
-// teste provar os dois campos sem depender de rede ou de uma implementação de
-// TMDB: o registry próprio é exercitado em tests/art_fallback.c.
+// cat_append publishes the fallback together with the item. This spy lets the
+// test prove both fields without depending on the network or a
+// TMDB implementation: the registry itself is exercised in tests/art_fallback.c.
 static int fallbackN;
 static char fallbackUrls[8][512];
 static char fallbackIds[8][24];
@@ -193,9 +193,9 @@ static void buildCatalog(void) {
   cat_set_all(items, 3, NULL, 0);
 }
 
-// Tres episodios com nome reconhecivel, para a assercao ser sobre CONTEUDO e
-// nao so sobre a contagem: um vetor com o tamanho certo e os dados de outra
-// serie passaria por um teste que so contasse.
+// Three episodes with recognizable names, so the assertion is about CONTENT and
+// not only the count: an array of the right size with another
+// series' data would pass a test that only counted.
 static void publish(int target, const char *prefix, int howmany) {
   CatEp eps[4];
   int i;
@@ -224,9 +224,9 @@ int main(void) {
   CatItem new_one;
   CatItem batch[2];
 
-  // A) UM TITULO ACRESCENTADO no fim nao apaga os episodios de quem ja estava.
-  //    Este e o caso que a TV mostrava: a serie aberta perdia a secao inteira
-  //    quando a descoberta trazia mais um titulo.
+  // A) ONE TITLE ADDED at the end doesn't erase the episodes of those already there.
+  //    This is the case the TV showed: the open series lost the whole section
+  //    when discovery brought one more title.
   buildCatalog();
   publish(0, "A", 3);
   publish(2, "C", 2);
@@ -237,12 +237,12 @@ int main(void) {
     assert(i == 3);
     assert(hasEpisodes(0, "A", 3));
     assert(hasEpisodes(2, "C", 2));
-    // E o recem-chegado nasce VAZIO. realloc nao inicializa o que cresceu: um
-    // epCount de lixo aqui faria cat_episode ler fora do vetor de episodios.
+    // And the newcomer starts EMPTY. realloc doesn't initialize what grew: a
+    // garbage epCount here would make cat_episode read outside the episodes array.
     assert(cat_n_episodes(i) == 0); }
-  puts("ok  acrescentar um titulo preserva as faixas e o novo nasce vazio");
+  puts("ok  adding a title keeps the ranges and the new one starts empty");
 
-  // B) O MESMO PARA O LOTE, que e outro caminho de codigo.
+  // B) THE SAME FOR THE BATCH, which is another code path.
   buildCatalog();
   publish(1, "B", 4);
   memset(batch, 0, sizeof batch);
@@ -254,18 +254,18 @@ int main(void) {
     assert(cat_n_episodes(idx[0]) == 0 && cat_n_episodes(idx[1]) == 0); }
   puts("ok  acrescentar em lote preserva as faixas");
 
-  // C) DOIS APPENDS SEGUIDOS. A cauda zerada da primeira vez nao pode ser
-  //    zerada de novo por cima de episodios publicados depois dela.
+  // C) TWO APPENDS IN A ROW. The tail zeroed the first time must not be
+  //    zeroed again over episodes published after it.
   buildCatalog();
   { int i = cat_append(&new_one);
     publish(i, "D", 2);
     assert(cat_append(&new_one) >= 0);
     assert(hasEpisodes(i, "D", 2)); }
-  puts("ok  publicar depois de crescer e crescer de novo mantem o que foi publicado");
+  puts("ok  publishing after growing and growing again keeps what was published");
 
   // D) TROCAR O CATALOGO INTEIRO INVALIDA, e tem de invalidar: os indices
-  //    passam a apontar para outros titulos. E o oposto exato de (A), e por
-  //    isso os dois estao no mesmo arquivo — quem mexer num vai ler o outro.
+  //    start pointing to other titles. It is the exact opposite of (A), and that's
+  //    why both are in the same file — whoever touches one will read the other.
   buildCatalog();
   publish(0, "A", 3);
   assert(hasEpisodes(0, "A", 3));
@@ -273,11 +273,11 @@ int main(void) {
   assert(cat_n_episodes(0) == 0);
   puts("ok  trocar o catalogo inteiro invalida as faixas");
 
-  // E) APPEND DE ARTE: o caminho unitário precisa registrar poster e fundo
-  // exatamente como o lote e a publicação completa. Repetir o mesmo item é
-  // permitido pelo catálogo, mas deve reusar a mesma chave no registry (a
-  // deduplicação da chave é coberta pelo teste de arte); aqui garantimos que
-  // não existe um caminho unitário que simplesmente esqueça a arte.
+  // E) ART APPEND: the single-item path must register poster and backdrop
+  // exactly like the batch and the full publish. Repeating the same item is
+  // allowed by the catalog, but must reuse the same registry key (the
+  // key dedup is covered by the art test); here we make sure that
+  // there is no single-item path that simply forgets the art.
   buildCatalog();
   { CatItem art_img;
     int before;
@@ -297,7 +297,7 @@ int main(void) {
   puts("ok  append unitario registra poster/fundo em novo e repetido item");
 
   // F) TMDB LOCALIZADO POR EPISODIO. Casa numero e temporada, substitui
-  //    nome/sinopse traduzidos sem apagar campos ausentes, e respeita os
+  //    translated name/overview without erasing missing fields, and respects the
   //    ajustes independentes de texto e notas.
   { CatEp eps2[4];
     const char *json =
@@ -323,17 +323,17 @@ int main(void) {
     assert(!strcmp(eps2[2].name_str, "O final"));
     assert(eps2[2].rating == 70);
     assert(eps2[3].rating == 0 && !eps2[3].name_str[0]);
-    // Pedindo a temporada errada nao toca os episodios.
+    // Asking for the wrong season doesn't touch the episodes.
     memset(eps2, 0, sizeof eps2);
     eps2[0].season = 1; eps2[0].episode2 = 1;
     assert(desc_tmdb_enrich_season(json, eps2, 1, 2, 1, 1) == 0);
     assert(eps2[0].rating == 0 && !eps2[0].name_str[0]);
     assert(desc_tmdb_enrich_season(json, eps2, 1, 1, 0, 1) == 1);
     assert(eps2[0].rating == 83 && !eps2[0].name_str[0]); }
-  puts("ok  TMDB complementa episodios localizados sem trocar outros campos");
+  puts("ok  TMDB complements localized episodes without swapping other fields");
 
-  // G) O addon da conta pode oferecer os nomes traduzidos sem chave TMDB.
-  //    A lista do Cinemeta continua mandando na cobertura de episodios; o
+  // G) The account's addon can offer translated names without a TMDB key.
+  //    Cinemeta's list still rules the episode coverage; the
   //    complemento so troca os pares encontrados e preserva texto ausente.
   { CatEp eps2[3] = {0};
     const char *json = "{\"videos\":["
@@ -350,10 +350,10 @@ int main(void) {
     assert(!strcmp(eps2[0].synopsis, "Apresentação da série"));
     assert(!strcmp(eps2[1].name_str, "Second episode"));
     assert(!eps2[2].name_str[0]); }
-  puts("ok  addon completa nomes sem chave TMDB nem perder episodios");
+  puts("ok  addon fills in names without a TMDB key or losing episodes");
 
-  // H) Cada arco e uma serie propria com temporada 1 e thumbs proprias.
-  // O ID da antologia permanece so para localizar as fontes de video.
+  // H) Each arc is its own series with season 1 and its own thumbs.
+  // The anthology ID stays only to find the video sources.
   { CatItem arcs[4] = {0};
     const char *names[] = {
       "Monstro: A História de Jeffrey Dahmer",
@@ -393,10 +393,10 @@ int main(void) {
     snprintf(doc.kind, sizeof doc.kind, "series");
     assert(!series_alias_apply(&doc));
   }
-  puts("ok  arcos de Monster mostram uma temporada e as thumbs de cada serie");
+  puts("ok  Monster arcs show one season and each series' thumbs");
 
-  // I) Um ID proprio de add-on conserva o prefixo inteiro na URL /meta.
-  // Cortar no primeiro ':' fazia a busca de episodios morrer antes da rede.
+  // I) An add-on's own ID keeps the whole prefix in the /meta URL.
+  // Cutting at the first ':' made the episode search die before the network.
   { CatItem own = {0};
     addonTestActive = 1;
     snprintf(own.title_text, sizeof own.title_text, "Exemplo");
@@ -411,7 +411,7 @@ int main(void) {
     assert(!strcmp(cat_id_source(cat_item(0)), "tt0000777"));
     addonTestActive = 0;
   }
-  puts("ok  serie com ID proprio recebe episodios do meta do addon");
+  puts("ok  series with its own ID gets episodes from the addon's meta");
 
   puts("cateps: tudo ok");
   return 0;

@@ -1,39 +1,39 @@
--- MIGRACAO 002 — "posso aparecer para outras pessoas?", uma coluna por pessoa.
+-- MIGRATION 002 — "may I appear to other people?", one column per person.
 --
--- O QUE ELA HABILITA: a lista de sugestoes de gente para adicionar. Sem esta
--- coluna nao ha como perguntar "quem aceitou aparecer?", e a unica resposta
--- honesta a essa pergunta seria "ninguem" — que e exatamente o padrao que esta
+-- WHAT IT ENABLES: the list of suggested people to add. Without this
+-- column there is no way to ask "who agreed to appear?", and the only
+-- honest answer to that question would be "nobody" — which is exactly the default this
 -- migracao grava.
 --
--- O PADRAO E 0 E ISSO E A DECISAO INTEIRA. Todas as linhas que ja existem no
--- banco no ar passam a ter `descobrivel = 0`, ou seja: ninguem que ja se
--- registrou vira visivel por causa desta migracao. Quem aparece na sugestao de
--- alguem e so quem responder SIM na tela de consentimento da aba Social, uma
--- pessoa de cada vez, depois de ler o que os outros passam a ver.
+-- THE DEFAULT IS 0 AND THAT IS THE WHOLE DECISION. Every row that already exists in the
+-- live database gets `descobrivel = 0`, that is: nobody who already
+-- registered becomes visible because of this migration. Who appears in someone's
+-- suggestions is only whoever answers YES on the consent screen of the Social tab, one
+-- person at a time, after reading what the others will see.
 --
--- O BANCO ESTA NO AR, entao esta migracao e SO ADITIVA: uma coluna nova com
--- DEFAULT, nenhuma coluna renomeada, nenhuma apagada, nenhum indice refeito.
+-- THE DATABASE IS LIVE, so this migration is ADDITIVE ONLY: one new column with
+-- DEFAULT, no column renamed, none deleted, no index rebuilt.
 --
--- APLICAR NO BANCO DE VERDADE, da raiz do repositorio:
+-- APPLY TO THE REAL DATABASE, from the repository root:
 --
 --   npx wrangler@4 d1 execute nuvio-recomendacoes --remote \
 --     --config servidor/recomendacoes/wrangler.toml \
 --     --file servidor/recomendacoes/migracao-002-descobrivel.sql
 --
--- E no D1 LOCAL do teste (`--local` no lugar de `--remote`). Depois dela,
--- `npx wrangler@4 deploy` publica o Worker que usa a coluna — NESTA ORDEM: o
+-- And to the test's LOCAL D1 (`--local` instead of `--remote`). After it,
+-- `npx wrangler@4 deploy` publishes the Worker that uses the column — IN THIS ORDER: the
 -- codigo novo le `p.descobrivel` em toda sugestao e em `/v1/eu`, e contra a
--- tabela velha isso e um erro de SQL na resposta do REGISTRO, ou seja em toda
+-- old table that is an SQL error in the REGISTRATION reply, that is, on every
 -- sondagem de toda TV.
 --
--- RODAR UMA VEZ SO. `ALTER TABLE ... ADD COLUMN` nao tem "IF NOT EXISTS" no
--- SQLite: a segunda execucao responde "duplicate column name" e nao altera
--- nada. Esse erro e o sinal de que a migracao ja passou, nao de que quebrou.
+-- RUN ONLY ONCE. `ALTER TABLE ... ADD COLUMN` has no "IF NOT EXISTS" in
+-- SQLite: the second run answers "duplicate column name" and changes
+-- nothing. That error is the sign that the migration already ran, not that it broke.
 --
--- NAO HA INDICE NOVO DE PROPOSITO. As duas consultas que leem a coluna filtram
--- primeiro por chave primaria (`pessoa.id IN (...)`) ou pela PK de `contato`;
+-- THERE IS NO NEW INDEX ON PURPOSE. The two queries that read the column filter
+-- first by primary key (`pessoa.id IN (...)`) or by the PK of `contato`;
 -- `descobrivel` e sempre o ultimo filtro sobre um punhado de linhas ja
--- escolhidas. Um indice sobre uma coluna que e 0 em quase toda a tabela custaria
--- escrita em todo registro para nao ser usado em leitura nenhuma.
+-- chosen. An index on a column that is 0 in almost the whole table would cost
+-- a write on every registration to be used by no read at all.
 
 ALTER TABLE pessoa ADD COLUMN descobrivel INTEGER NOT NULL DEFAULT 0;

@@ -58,7 +58,7 @@ int main(void) {
     assert(!strcmp(hero_art_url_source(&c, HERO_ART_TMDB),
                    "https://nuvio.invalid/arte/tmdb/w1280/tt9"));
     hero_art_quality(1); }
-  puts("ok  Tizen: nenhuma fonte pede original/full, nem na Alta");
+  puts("ok  Tizen: no source asks for original/full, not even on High");
   puts("artehero (tizen): tudo ok");
   return 0;
 #endif
@@ -67,15 +67,15 @@ int main(void) {
   // file — neither metahub by id, nor `original` — in default and low.
   { CatItem c = item("https://image.tmdb.org/t/p/w1280/abc.jpg", "", "tt1");
     assert(!strcmp(hero_art_url(&c), "https://image.tmdb.org/t/p/w1280/abc.jpg")); }
-  puts("ok  com id do IMDb e fundo do TMDB: o proprio w1280");
+  puts("ok  with IMDb id and TMDB backdrop: its own w1280");
   { CatItem c = item("https://image.tmdb.org/t/p/w1280/abc.jpg", "", "kitsu:9");
     assert(!strcmp(hero_art_url(&c), "https://image.tmdb.org/t/p/w1280/abc.jpg")); }
-  puts("ok  sem tt: o proprio w1280");
+  puts("ok  without tt: its own w1280");
   { CatItem c = item("https://image.tmdb.org/t/p/w1280/abc.jpg", "", "tt1");
     hero_art_set_failed(failedAlways);
     assert(!strcmp(hero_art_url(&c), "https://image.tmdb.org/t/p/w1280/abc.jpg"));
     hero_art_set_failed(NULL); }
-  puts("ok  com fundo, metahub nem entra em jogo");
+  puts("ok  with a backdrop, metahub doesn't even come into play");
   { CatItem c = item("https://image.tmdb.org/t/p/w780/abc.jpg", "", "");
     assert(!strcmp(hero_art_url(&c), "https://image.tmdb.org/t/p/w780/abc.jpg")); }
   puts("ok  w780 fica w780 no padrao");
@@ -176,7 +176,7 @@ int main(void) {
     hero_art_set_failed(failedAlways);
     assert(!strcmp(hero_art_url_highlight(&c, HERO_ART_AUTO, 1), mh));
     hero_art_set_failed(NULL); }
-  puts("ok  fonte do fundo: TMDB/Trakt virtuais pelo id; card e destaque seguem");
+  puts("ok  backdrop source: virtual TMDB/Trakt by id; card and spotlight follow");
 
   // Card with a TMDB background: the `original` of the SAME file does not count as
   // "outra arte" in High — it would be the same photo, larger.
@@ -203,7 +203,7 @@ int main(void) {
     assert(!strcmp(hero_art_url_card_source(&c, HERO_ART_TRAKT, 0),
                    "https://nuvio.invalid/arte/trakt/medium/tt7"));
     hero_art_quality(1); }
-  puts("ok  outra arte: o original da propria foto do card nao conta");
+  puts("ok  other art: the original of the card's own photo doesn't count");
 
   // Without an IMDb id there is no way to build metahub or virtual: the card's stays.
   { CatItem c = item("https://addon/bg.jpg", "", "cs:channel:globo");
@@ -211,7 +211,7 @@ int main(void) {
     assert(hero_art_url_source(&c, HERO_ART_ANIME) == NULL);
     assert(!strcmp(hero_art_url_card_source(&c, HERO_ART_TMDB, 0), "https://addon/bg.jpg"));
     assert(!strcmp(hero_art_url_highlight(&c, HERO_ART_AUTO, 1), "https://addon/bg.jpg")); }
-  puts("ok  sem tt: nenhuma fonte inventada, fica a do card");
+  puts("ok  without tt: no source invented, the card's stays");
 
   // ANIME: the anime addon's id (kitsu:) becomes the Kitsu/AniList source even without
   // tt; a tt is only anime with genre Animation AND country Japan.
@@ -238,19 +238,19 @@ int main(void) {
   { CatItem c = item("", "https://p/poster.jpg", "tt0111161");
     assert(!strcmp(hero_art_url(&c),
                    "https://images.metahub.space/background/medium/tt0111161/img")); }
-  puts("ok  sem fundo, com tt: monta o metahub");
+  puts("ok  no backdrop, with tt: builds the metahub one");
 
   // No background and NO IMDb id (addon item with its own id): the poster is the
   // last fallback, and the drawing treats it as CONTAINED art, not stretched.
   { CatItem c = item("", "https://p/poster.jpg", "kitsu:42");
     assert(!strcmp(hero_art_url(&c), "https://p/poster.jpg")); }
-  puts("ok  sem fundo e sem tt: cartaz");
+  puts("ok  no backdrop and no tt: poster");
 
   // With nothing: NULL, and whoever draws shows the neutral state.
   { CatItem c = item("", "", "");
     assert(hero_art_url(&c) == NULL);
     assert(hero_art_url(NULL) == NULL); }
-  puts("ok  sem arte nenhuma devolve NULL");
+  puts("ok  no art at all returns NULL");
 
   // THE CARD DOES NOT CHANGE: the row keeps asking for the stored url, which was
   // sized for it. Raising everything to `original` would be decoding
@@ -258,7 +258,7 @@ int main(void) {
   { CatItem c = item("https://image.tmdb.org/t/p/w1280/abc.jpg", "", "tt1");
     assert(!strcmp(hero_art_url_card(&c),
                    "https://image.tmdb.org/t/p/w1280/abc.jpg")); }
-  puts("ok  a url do card fica como esta");
+  puts("ok  the card's url stays as it is");
 
   // THE EPISODE ID COMES GLUED ON. A series' "Continue Watching" stores
   // "tt26545992:1:1" in `imdb` — id, season and episode in the same string.
@@ -269,7 +269,7 @@ int main(void) {
     c.season = 1; c.episode2 = 6;
     assert(!strcmp(hero_art_url_episode(&c),
                    "https://episodes.metahub.space/tt26545992/1/6/w1280.jpg")); }
-  puts("ok  id de episodio: o :S:E nao entra na url");
+  puts("ok  episode id: the :S:E doesn't go into the url");
 
   // THE STILL'S SIZE FOLLOWS THE LEVEL. Measured on the C9: `original` reaches
   // 3840x2160 on several series and costs 1.6 to 2.0 s of decoding; w1280
@@ -285,7 +285,7 @@ int main(void) {
     hero_art_quality(1);
     assert(!strcmp(hero_art_url_episode(&c),
                    "https://episodes.metahub.space/tt1/2/3/w1280.jpg")); }
-  puts("ok  still: w780 na baixa, w1280 no padrao, original na alta");
+  puts("ok  still: w780 on low, w1280 on default, original on high");
 
   // Same cut on the background built by id.
   { CatItem c = item("", "", "tt26545992:1:1");
@@ -299,7 +299,7 @@ int main(void) {
   { CatItem c = item("https://b/back.jpg", "", "kitsu:42");
     c.season = 1; c.episode2 = 2;
     assert(hero_art_url_episode(&c) == NULL); }
-  puts("ok  sem episodio ou sem tt: nao ha still a pedir");
+  puts("ok  no episode or no tt: there is no still to ask for");
 
   // LOGO. Cinemeta sends it at `original`, which on TMDB is 4127x2000 for a
   // drawing of at most 1000 px — 1.3 to 1.5 s of decoding, measured on the C9.
@@ -319,14 +319,14 @@ int main(void) {
     assert(!strcmp(hero_art_url_logo(o),
                    "https://image.tmdb.org/t/p/original/xSj9.png"));
     hero_art_quality(1); }
-  puts("ok  logo: w500 na baixa, w1280 no padrao, original na alta");
+  puts("ok  logo: w500 on low, w1280 on default, original on high");
 
   // A logo that already came small is also normalized — the package's catalog and
   // extras.c use w92/w185 and there is no reason for the detail to inherit w92 in
   // a 1000 px drawing.
   { assert(!strcmp(hero_art_url_logo("https://image.tmdb.org/t/p/w92/a.png"),
                    "https://image.tmdb.org/t/p/w1280/a.png")); }
-  puts("ok  logo: tamanho antigo na url e trocado, nao concatenado");
+  puts("ok  logo: old size in the url is replaced, not appended");
 
   // WHAT IS NOT TMDB PASSES INTACT: metahub, package file and empty url.
   { const char *m = "https://images.metahub.space/logo/medium/tt1/img";
@@ -367,7 +367,7 @@ int main(void) {
       assert(strcmp(hero_art_logo_session(&a), b.logo));
     }
   }
-  puts("ok  logo: sessão compartilha chave; identidade impede vazamento");
+  puts("ok  logo: session shares the key; identity prevents leaks");
 
   // Transition contracts: no logo at opening, the first good one gets in; a
   // different enriched URL does not swap the art already chosen; a different identity/type
@@ -404,7 +404,7 @@ int main(void) {
                    "https://image.tmdb.org/t/p/w1280/logo-new.png"));
     hero_art_set_failed(NULL);
   }
-  puts("ok  logo: vazio/enriquecimento/identidade/falha definitiva");
+  puts("ok  logo: empty/enrichment/identity/definitive failure");
 
   puts("artehero: tudo ok");
   return 0;

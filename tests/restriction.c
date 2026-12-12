@@ -7,7 +7,7 @@ static char *stored;
 int data_write(const char *n, const char *c) { (void)n; free(stored); stored = strdup(c); return 1; }
 char *data_read(const char *n) { (void)n; return stored ? strdup(stored) : NULL; }
 static int failures;
-#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); failures++; } } while (0)
+#define OK(c, m) do { if (!(c)) { printf("FAILED: %s\n", m); failures++; } } while (0)
 int main(void) {
   OK(restriction_age("PG-13") == 13, "PG-13");
   OK(restriction_age("tv-ma") == 17, "TV-MA");
@@ -24,7 +24,7 @@ int main(void) {
   OK(!restriction_blocks(NULL) && !restriction_blocks("NR"), "unknown not blocked");
   restriction_load(2);
   OK(restriction_limit() == 3, "persisted");
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ok restricao\n");
   return 0;
 }

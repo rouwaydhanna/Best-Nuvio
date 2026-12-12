@@ -34,23 +34,23 @@ D=(-H "authorization: Bearer tok-d" -H "x-nuvio-auth: nuvio" -H "content-type: a
 E=(-H "authorization: Bearer tok-e" -H "x-nuvio-auth: nuvio" -H "content-type: application/json")
 P=(-H "authorization: Bearer tok-t" -H "x-nuvio-auth: trakt" -H "content-type: application/json")
 ok=0; falhou=0
-checa() { # nome, esperado, obtido
+checa() { # name, expected, got
   if [ "$2" = "$3" ]; then ok=$((ok+1)); printf 'ok   %s\n' "$1"
-  else falhou=$((falhou+1)); printf 'FALHOU %s\n  esperado: %s\n  obtido:   %s\n' "$1" "$2" "$3"; fi
+  else falhou=$((falhou+1)); printf 'FAILED %s\n  expected: %s\n  got:      %s\n' "$1" "$2" "$3"; fi
 }
 
-checa "sem token da 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/v1/rec")"
+checa "no token gives 401" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/v1/rec")"
 
 eu_a=$(curl -s -X POST "${A[@]}" "$BASE/v1/eu")
 eu_b=$(curl -s -X POST "${B[@]}" "$BASE/v1/eu")
 cod_b=$(printf '%s' "$eu_b" | sed -E 's/.*"codigo":"([a-z0-9]{6})".*/\1/')
 checa "codigo de 6 chars" 6 "${#cod_b}"
 
-checa "nao-contato nao recebe" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${A[@]}" \
+checa "non-contact doesn't receive" 403 "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${A[@]}" \
   -d '{"para":"nuvio:bbb","imdb":"tt0111161","titulo":"Shawshank"}' "$BASE/v1/rec")"
 
 curl -s -X POST "${A[@]}" -d "{\"codigo\":\"$cod_b\"}" "$BASE/v1/contatos" > /dev/null
-checa "A ve B na lista" 1 "$(curl -s "${A[@]}" "$BASE/v1/contatos" | grep -c 'nuvio:bbb')"
+checa "A sees B in the list" 1 "$(curl -s "${A[@]}" "$BASE/v1/contatos" | grep -c 'nuvio:bbb')"
 checa "vinculo e simetrico" 1 "$(curl -s "${B[@]}" "$BASE/v1/contatos" | grep -c 'nuvio:aaa')"
 
 checa "envio aceito" 1 "$(curl -s -X POST "${A[@]}" \
@@ -68,16 +68,16 @@ checa "nota chegou em centesimos" 1 "$(printf '%s' "$r" | grep -c '"nota":93')"
 # picture" from "field absent" to decide between the picture and the initial on
 # the colored disc, and a key that disappears depending on the data would leave
 # the TV without that answer.
-checa "campo da foto existe" 1 "$(printf '%s' "$r" | grep -c '"deAvatar":""')"
+checa "photo field exists" 1 "$(printf '%s' "$r" | grep -c '"deAvatar":""')"
 checa "contato tem campo de foto" 1 "$(curl -s "${A[@]}" "$BASE/v1/contatos" \
   | grep -c '"avatar":""')"
 etag=$(grep -i '^etag:' /tmp/rec.h | tr -d '\r' | cut -d' ' -f2)
-checa "304 com o mesmo etag" 304 "$(curl -s -o /dev/null -w '%{http_code}' "${B[@]}" \
+checa "304 with the same etag" 304 "$(curl -s -o /dev/null -w '%{http_code}' "${B[@]}" \
   -H "if-none-match: $etag" "$BASE/v1/rec?desde=0")"
 
 id=$(printf '%s' "$r" | sed -E 's/.*"itens":\[\{"id":([0-9]+).*/\1/')
 curl -s -X POST "${B[@]}" -d "{\"ids\":[$id]}" "$BASE/v1/rec/visto" > /dev/null
-checa "marcada como vista" 1 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" | grep -c '"novas":0')"
+checa "marked as seen" 1 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" | grep -c '"novas":0')"
 
 checa "texto livre e limpo" 1 "$(curl -s -X POST "${A[@]}" \
   -d '{"para":"nuvio:bbb","imdb":"tt0111161","modelo":-1,"texto":"OLHA ISSO!!! <script>alert(1)</script>"}' \
@@ -87,14 +87,14 @@ checa "texto livre e limpo" 1 "$(curl -s -X POST "${A[@]}" \
 # markup. That is why the test looks for the EXACT text, not the word.
 checa "texto guardado em a-z0-9" 1 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" \
   | grep -c '"texto":"olha isso script alert 1 script"')"
-checa "sem sinal de marcacao" 0 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" | grep -c '[<>]')"
+checa "no trace of markup" 0 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" | grep -c '[<>]')"
 
 # OUT-OF-RANGE RATING BECOMES 0 AND THE SEND GOES THROUGH. It is decorative:
 # dropping a whole recommendation because of a field that only paints a badge
 # would be trading a wrong badge for a function that does not work.
 curl -s -o /dev/null -X POST "${A[@]}" \
   -d '{"para":"nuvio:bbb","imdb":"tt1375666","titulo":"Origem","nota":9999}' "$BASE/v1/rec"
-checa "nota fora da faixa vira 0" 1 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" \
+checa "out-of-range rating becomes 0" 1 "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" \
   | grep -c '"titulo":"Origem","poster":"","ano":"","modelo":0,"texto":"","nota":0')"
 
 if [ -n "$NV_D1" ] && command -v sqlite3 > /dev/null 2>&1; then
@@ -102,11 +102,11 @@ if [ -n "$NV_D1" ] && command -v sqlite3 > /dev/null 2>&1; then
     "UPDATE pessoa SET avatar = 'https://walter.trakt.tv/a/1a2b3c.jpg' WHERE id = 'nuvio:aaa';"
   checa "a foto de quem mandou chega em deAvatar" 1 \
     "$(curl -s "${B[@]}" "$BASE/v1/rec?desde=0" | grep -c 'walter.trakt.tv/a/1a2b3c.jpg')"
-  checa "a foto tambem sai na lista de contatos" 1 \
+  checa "the photo also shows in the contact list" 1 \
     "$(curl -s "${B[@]}" "$BASE/v1/contatos" | grep -c 'walter.trakt.tv/a/1a2b3c.jpg')"
   sqlite3 "$NV_D1" "UPDATE pessoa SET avatar = '' WHERE id = 'nuvio:aaa';"
 else
-  printf 'pulado  deAvatar preenchido (defina NV_D1 com o sqlite do D1 local)\n'
+  printf 'skipped  deAvatar filled (set NV_D1 to the local D1 sqlite)\n'
 fi
 
 checa "imdb invalido recusado" 400 "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${A[@]}" \
@@ -138,9 +138,9 @@ cod_e=$(printf '%s' "$eu_e" | sed -E 's/.*"codigo":"([a-z0-9]{6})".*/\1/')
 # without the DEFAULT 0 or someone started writing the column on registration —
 # and in both cases everyone who already used the service became visible
 # without having answered anything.
-checa "quem registra nasce nao descobrivel" 1 \
+checa "whoever registers starts not discoverable" 1 \
   "$(printf '%s' "$eu_c" | grep -c '"descobrivel":0')"
-checa "e vale para quem chega pelo trakt tambem" 1 \
+checa "and it holds for whoever comes through trakt too" 1 \
   "$(printf '%s' "$eu_p" | grep -c '"descobrivel":0')"
 
 curl -s -o /dev/null -X POST "${C[@]}" -d "{\"codigo\":\"$cod_d\"}" "$BASE/v1/contatos"
@@ -149,14 +149,14 @@ curl -s -o /dev/null -X POST "${D[@]}" -d "{\"codigo\":\"$cod_e\"}" "$BASE/v1/co
 # E IS A FRIEND OF D, WHO IS A FRIEND OF C — but E did not accept appearing.
 # C's list must come back empty. This is the check that separates "suggestion"
 # from "list of everyone who uses the app".
-checa "nao-descobrivel nao aparece em sugestao" 1 \
+checa "non-discoverable doesn't appear in suggestions" 1 \
   "$(curl -s -X POST "${C[@]}" -d '{}' "$BASE/v1/sugestoes" | grep -c '"sugestoes":\[\]')"
 
 # NOBODY TURNS ON ANYONE ELSE'S FLAG. C sends E's id in the body; the route
 # has no such field, so the effect falls on WHOEVER SENT IT.
 curl -s -o /dev/null -X POST "${C[@]}" -d '{"id":"nuvio:eee","descobrivel":1}' \
   "$BASE/v1/descobrivel"
-checa "C nao liga o sinalizador de E" 1 \
+checa "C doesn't turn on E's flag" 1 \
   "$(curl -s -X POST "${E[@]}" "$BASE/v1/eu" | grep -c '"descobrivel":0')"
 checa "o pedido caiu sobre o proprio C" 1 \
   "$(curl -s -X POST "${C[@]}" "$BASE/v1/eu" | grep -c '"descobrivel":1')"
@@ -166,27 +166,27 @@ curl -s -o /dev/null -X POST "${C[@]}" -d '{"descobrivel":0}' "$BASE/v1/descobri
 checa "E aceita aparecer" 1 "$(curl -s -X POST "${E[@]}" -d '{"descobrivel":1}' \
   "$BASE/v1/descobrivel" | grep -c '"descobrivel":1')"
 sug_c=$(curl -s -X POST "${C[@]}" -d '{}' "$BASE/v1/sugestoes")
-checa "E aparece como amigo de amigo" 1 "$(printf '%s' "$sug_c" | grep -c 'nuvio:eee')"
-checa "a sugestao diz por onde chegou" 1 "$(printf '%s' "$sug_c" | grep -c '"origem":"amigo"')"
+checa "E appears as a friend of a friend" 1 "$(printf '%s' "$sug_c" | grep -c 'nuvio:eee')"
+checa "the suggestion says where it came from" 1 "$(printf '%s' "$sug_c" | grep -c '"origem":"amigo"')"
 # THE INTERMEDIARY'S NAME IS WHAT THE TV WRITES on the row ("friend of
 # Daniel"). Without it the suggestion would be a loose name, which is what makes
 # someone refuse.
 checa "e por quem" 1 "$(printf '%s' "$sug_c" | grep -c '"viaNome":"Daniel"')"
 # D IS ALREADY C'S CONTACT: suggesting again someone who is already in the
 # contact list right above is the easiest defect to commit in this JOIN.
-checa "quem ja e contato nao vira sugestao" 0 "$(printf '%s' "$sug_c" | grep -c 'nuvio:ddd')"
-checa "eu nao me sugiro" 0 "$(printf '%s' "$sug_c" | grep -c 'nuvio:ccc')"
+checa "whoever is already a contact doesn't become a suggestion" 0 "$(printf '%s' "$sug_c" | grep -c 'nuvio:ddd')"
+checa "I don't suggest myself" 0 "$(printf '%s' "$sug_c" | grep -c 'nuvio:ccc')"
 
 # THE TRAKT BRANCH. C sends the slugs of whoever they follow — the SAME list
 # that /v1/contatos/trakt already receives. Pedrinho uses the service and still
 # does not appear until he accepts.
-checa "seguido no trakt sem aceitar nao aparece" 0 \
+checa "followed on trakt without accepting doesn't appear" 0 \
   "$(curl -s -X POST "${C[@]}" -d '{"slugs":["pedrinho","fulano"]}' "$BASE/v1/sugestoes" \
      | grep -c 'trakt:pedrinho')"
 curl -s -o /dev/null -X POST "${P[@]}" -d '{"descobrivel":1}' "$BASE/v1/descobrivel"
 sug_t=$(curl -s -X POST "${C[@]}" -d '{"slugs":["pedrinho","fulano"]}' "$BASE/v1/sugestoes")
-checa "seguido no trakt que aceitou aparece" 1 "$(printf '%s' "$sug_t" | grep -c 'trakt:pedrinho')"
-checa "e vem marcado como trakt" 1 "$(printf '%s' "$sug_t" | grep -c '"origem":"trakt"')"
+checa "followed on trakt who accepted appears" 1 "$(printf '%s' "$sug_t" | grep -c 'trakt:pedrinho')"
+checa "and comes marked as trakt" 1 "$(printf '%s' "$sug_t" | grep -c '"origem":"trakt"')"
 
 # ADD IN ONE ACTION, and only someone who was in the person's own suggestion
 # list. Any id — here A's, which has no relation to C — is refused with 403
@@ -196,21 +196,21 @@ checa "adicionar sugestao vincula" 1 "$(curl -s -X POST "${C[@]}" \
   | grep -c '"ok":1')"
 checa "e o vinculo e simetrico" 1 \
   "$(curl -s "${P[@]}" "$BASE/v1/contatos" | grep -c 'nuvio:ccc')"
-checa "id fora das sugestoes e recusado" 403 \
+checa "id outside the suggestions is refused" 403 \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${C[@]}" \
      -d '{"id":"nuvio:aaa"}' "$BASE/v1/contatos/sugerido")"
 
 # REVOKING TAKES YOU OUT OF EVERYONE'S SUGGESTIONS, instantly. There is no
 # copy of the list anywhere: the query reads the column on every request.
 curl -s -o /dev/null -X POST "${E[@]}" -d '{"descobrivel":0}' "$BASE/v1/descobrivel"
-checa "revogar tira das sugestoes" 0 \
+checa "revoking removes from the suggestions" 0 \
   "$(curl -s -X POST "${C[@]}" -d '{}' "$BASE/v1/sugestoes" | grep -c 'nuvio:eee')"
-checa "e tambem das de D, que era o contato em comum" 0 \
+checa "and also from D's, who was the common contact" 0 \
   "$(curl -s -X POST "${D[@]}" -d '{}' "$BASE/v1/sugestoes" | grep -c 'nuvio:eee')"
 # WHOEVER REVOKES LOSES NO CONTACT. The flag governs appearing in other
 # people's suggestions, and nothing more — turning it off cannot undo a link
 # that the two people already accepted.
-checa "revogar nao desfaz contato" 1 \
+checa "revoking doesn't undo a contact" 1 \
   "$(curl -s "${E[@]}" "$BASE/v1/contatos" | grep -c 'nuvio:ddd')"
 
 printf '\n%d ok, %d falharam\n' "$ok" "$falhou"

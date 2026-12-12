@@ -340,7 +340,7 @@ int main(void) {
   // The tail draft of the partial publications does not become an extra copy.
   assert(imdbInScreen("ttW1", ehInList) == 1 && imdbInScreen("ttW2", ehInList) == 1);
   assert(!partialInScreen);
-  puts("ok  watchlist na tela enquanto os catalogos estao na rede; uma copia no fim");
+  puts("ok  watchlist on screen while the catalogs are on the network; one copy at the end");
 
   // ---------------------------------------------------------------- caso 5
   printf("\n==> home inteira na tela: lista nova mesclada sem esperar catalogo\n");
@@ -357,7 +357,7 @@ int main(void) {
   assert(layouts == 1);
   assert(imdbInScreen("ttW1", ehInList) == 1 && imdbInScreen("ttW3", ehInList) == 1);
   assert(cat_n_rows() == 3);
-  puts("ok  volta silenciosa: marca e acrescenta a lista antes do fim, publicacao final sem duplicata");
+  puts("ok  silent lap: marks and adds the list before the end, final publish without a duplicate");
 
   // ---------------------------------------------------------------- caso 3
   printf("\n==> addons novos depois de a lista ser lida\n");
@@ -368,7 +368,7 @@ int main(void) {
   list_all("tela");
   assert(layouts == 2);
   assert(cat_n_rows() == 3 && hasRow("cat_a") && hasRow("cat_b") && hasRow("cat_c"));
-  puts("ok  lista ja lida: a volta e condenada e recomeca com a nova");
+  puts("ok  list already read: the lap is condemned and restarts with the new one");
 
   // ---------------------------------------------------------------- caso 6
   printf("\n==> um catalogo pendurado nao segura a rodada\n");

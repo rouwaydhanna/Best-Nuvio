@@ -141,7 +141,7 @@ function limitar(corpo, max) {
   }));
 }
 
-const CORPO_MAX = 4096;   // uma url; o cliente monta no maximo ~3,3 KB
+const CORPO_MAX = 4096;   // a url; the client builds at most ~3.3 KB
 
 // The panel url: from the body (POST) or from u= (GET, image only). null + an
 // error response when it does not work out.
@@ -159,7 +159,7 @@ async function lerAlvo(req, url) {
   }
   const u = url.searchParams.get("u") || "";
   // Credential in the incoming url: 403 WITHOUT a log, not even of the host.
-  if (/username|password/i.test(u)) return { erro: falha("credencial na url: use POST", 403) };
+  if (/username|password/i.test(u)) return { erro: falha("credential in the url: use POST", 403) };
   return { u, get: true };
 }
 
@@ -173,7 +173,7 @@ export async function rotaXtream(req, url, buscar = fetch) {
   let tipo = classificar(alvo);
   if (!tipo) return falha("caminho recusado", 403);
   if (lido.get && tipo.modo !== "imagem") return falha("lista so por POST", 405);
-  const host = alvo.host;   // host[:porta] — e o que vai para o log, e so
+  const host = alvo.host;   // host[:port] — it is what goes to the log, and only
 
   const ctl = new AbortController();
   const relogio = setTimeout(() => ctl.abort(), PRAZO_MS);
@@ -198,7 +198,7 @@ export async function rotaXtream(req, url, buscar = fetch) {
     clearTimeout(relogio);
     const nome = e && e.name === "AbortError" ? "prazo" : "rede";
     console.log(`xtream ${host} ${tipo.acao} -> falha ${nome}`);
-    return falha(nome === "prazo" ? "painel nao respondeu no prazo" : "painel inacessivel", 504);
+    return falha(nome === "prazo" ? "panel did not answer in time" : "painel inacessivel", 504);
   }
 
   console.log(`xtream ${host} ${tipo.acao} -> ${r.status}`);

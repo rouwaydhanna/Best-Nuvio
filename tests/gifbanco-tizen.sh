@@ -16,8 +16,8 @@ cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
 EMCC="$EMSDK_DIR/upstream/emscripten/emcc"
 CHROME="${NV_CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
-[ -x "$EMCC" ] || { echo "gifbanco-tizen.sh: emcc nao encontrado em $EMSDK_DIR" >&2; exit 127; }
-[ -x "$CHROME" ] || { echo "gifbanco-tizen.sh: Chrome nao encontrado ($CHROME)" >&2; exit 127; }
+[ -x "$EMCC" ] || { echo "gifbanco-tizen.sh: emcc not found in $EMSDK_DIR" >&2; exit 127; }
+[ -x "$CHROME" ] || { echo "gifbanco-tizen.sh: Chrome not found ($CHROME)" >&2; exit 127; }
 GIFS=$(bash tests/gifbanco.sh --so-gerar)
 OUT="${TMPDIR:-/tmp}/nuvio-gifbanco-tizen"
 REF="${NV_GIFBANCO_REF:-master}"
@@ -109,5 +109,5 @@ for v in antigo antigo0 novo; do
   kill $CR 2>/dev/null || true
   wait $CR 2>/dev/null || true
   echo "== $v"
-  grep -E "BANCO|deu a volta|WORKER" "$OUT/log.txt" || { echo "  (sem resultado; ver $OUT/chrome-$v.log)"; }
+  grep -E "BANCO|deu a volta|WORKER" "$OUT/log.txt" || { echo "  (no result; see $OUT/chrome-$v.log)"; }
 done

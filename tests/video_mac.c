@@ -49,6 +49,6 @@ int main(int argc, char **argv) {
   mac_video_stop();
   assert(!mac_video_active());
   SDL_Quit();
-  puts("PASS: video Mac abre, decodifica, exibe legenda embutida, pausa, busca e encerra");
+  puts("PASS: Mac video opens, decodes, shows embedded subtitle, pauses, seeks and closes");
   return 0;
 }

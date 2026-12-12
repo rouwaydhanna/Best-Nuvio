@@ -50,7 +50,7 @@ for arq in ("src/diagnostics.c", "src/tv_profile.c"):
             if re.fullmatch(r"[a-z0-9_.:]*", s): continue          # identificador
             if not re.search(r"[A-Za-zÀ-ú]{2}", s): continue       # so formato
             if re.fullmatch(r"[%\d. →×·a-z/MB]*", s): continue      # "%ld / %ld MB"
-            if s.startswith("versao="): continue                    # arquivo em disco
+            if s.startswith("versao="): continue                    # file on disk
             faltam.append(f"{arq}:{n}: {s!r}")
 if faltam:
     print("FALTA CHAVE em lang_tab.h:"); print("\n".join(faltam)); sys.exit(1)

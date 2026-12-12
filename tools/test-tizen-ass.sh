@@ -16,7 +16,7 @@ ESTAGIO="${NUVIO_WGT_ESTAGIO:-build/wgt-stage-ass}"
 [ -s "$FIXTURE/tizen-ass.mkv" ] || { echo "teste-tizen-ass: fixture MKV ausente: $FIXTURE/tizen-ass.mkv" >&2; exit 2; }
 [ -s "$FIXTURE/tizen.ass" ] || { echo "teste-tizen-ass: fixture ASS ausente: $FIXTURE/tizen.ass" >&2; exit 2; }
 [ -n "$BASE" ] || {
-  echo "teste-tizen-ass: defina NUVIO_ASS_BASE_URL (servidor Range/CORS da fixture)" >&2
+  echo "test-tizen-ass: set NUVIO_ASS_BASE_URL (Range/CORS server for the fixture)" >&2
   exit 2
 }
 
@@ -62,7 +62,7 @@ bash tools/tizen.sh
 NUVIO_WGT_NOME="$NAME" NUVIO_WGT_ESTAGIO="$ESTAGIO" \
   NUVIO_TIZEN_CONFIG="tools/tizen-ass-config.xml" bash tools/tizen-wgt.sh
 
-echo "teste-tizen-ass: pacote sem assinatura: $NAME.wgt"
+echo "test-tizen-ass: unsigned package: $NAME.wgt"
 sha256sum "$NAME.wgt" "$FIXTURE/tizen.ass" "$FIXTURE/tizen-ass.mkv"
 echo "teste-tizen-ass: package=NuvioASS01 app=NuvioASS01.AssDiag"
 echo "teste-tizen-ass: assine no Certificate Manager autorizado e instale o WGT assinado no emulador; o app inicia o ciclo sozinho"

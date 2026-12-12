@@ -8,7 +8,7 @@
 static void source2(Stream *s, const char *url, int height_px, int mp4) {
   memset(s, 0, sizeof *s);
   snprintf(s->url, sizeof s->url, "%s", url);
-  snprintf(s->label2, sizeof s->label2, "Fonte %d", height_px);
+  snprintf(s->label2, sizeof s->label2, "Source %d", height_px);
   s->height_px = height_px;
   s->mp4 = mp4;
 }
@@ -28,7 +28,7 @@ int main(void) {
   assert(stream_auto() == -1);
   stream_set_list(list, 3);
   assert(stream_auto() == 0);
-  puts("stream_retry: fonte falha e a proxima candidata assume");
+  puts("stream_retry: source fails and the next candidate takes over");
 
   // NOT CACHED ON THE DEBRID (AIOStreams' "⏳", record 1163): the automatic
   // prefers the cached one, even at a lower resolution, and the non-cached one
@@ -57,6 +57,6 @@ int main(void) {
     assert(stream_resolve_chosen(7, stream_list_gen(), url, sizeof url,
                                      serv, sizeof serv, &pct) == -1);
   }
-  puts("stream_retry: escolha manual com url pronta nao vai ao debrid; lista trocada nao grava");
+  puts("stream_retry: manual pick with a ready url doesn't go to debrid; swapped list doesn't write");
   return 0;
 }

@@ -41,33 +41,33 @@ int main(void) {
   time_t ini = now + 3600, end_pos = ini + 1800;
 
   reminder_load(1);
-  check("perfil sem arquivo comeca vazio", reminder_n() == 0);
+  check("profile without a file starts empty", reminder_n() == 0);
   check("marcar devolve 1",
           reminder_toggle("c1", "Globo RJ", "Jornal\tda Noite", "https://a", ini, end_pos) == 1);
-  check("tabulacao do titulo nao quebra o arquivo",
+  check("tab in the title doesn't break the file",
           reminder_find("c1", ini, "Jornal da Noite") == 0);
-  check("grade que atrasou 10 min ainda casa",
+  check("schedule 10 min late still matches",
           reminder_find("c1", ini + 600, "Jornal da Noite") == 0);
-  check("outro titulo no mesmo horario nao casa",
+  check("another title at the same time doesn't match",
           reminder_find("c1", ini, "Novela") < 0);
-  check("outro canal nao casa", reminder_find("c2", ini, "Jornal da Noite") < 0);
+  check("another channel doesn't match", reminder_find("c2", ini, "Jornal da Noite") < 0);
   reminder_adjust(0, ini + 600, end_pos + 600);
-  check("ajustar leva o lembrete para o horario novo", reminder_item(0)->ini == ini + 600);
+  check("adjusting moves the reminder to the new time", reminder_item(0)->ini == ini + 600);
 
-  check("nada vence uma hora antes", reminder_expired(now) < 0);
-  check("vence um minuto antes do inicio",
+  check("nothing is due an hour before", reminder_expired(now) < 0);
+  check("due one minute before the start",
           reminder_expired(ini + 600 - REMINDER_PRECEDES_S) == 0);
   reminder_mark_notified(0);
-  check("avisado nao vence de novo", reminder_expired(ini + 700) < 0);
+  check("notified isn't due again", reminder_expired(ini + 700) < 0);
 
   // Restart: the profile's file brings the list and the "notified" state.
   reminder_load(1);
-  check("reinicio le a lista do perfil", reminder_n() == 1 && reminder_item(0)->notified);
+  check("restart reads the profile's list", reminder_n() == 1 && reminder_item(0)->notified);
   reminder_load(2);
-  check("outro perfil tem a propria lista", reminder_n() == 0);
+  check("another profile has its own list", reminder_n() == 0);
   reminder_toggle("c9", "SporTV", "Futebol", "", ini, end_pos);
   reminder_load(1);
-  check("voltar ao perfil 1 nao traz o do perfil 2",
+  check("going back to profile 1 doesn't bring profile 2's",
           reminder_n() == 1 && !strcmp(reminder_item(0)->channel, "c1"));
 
   check("desmarcar devolve 0",
@@ -76,8 +76,8 @@ int main(void) {
 
   reminder_toggle("c1", "Globo RJ", "A", "", ini, end_pos);
   reminder_toggle("c1", "Globo RJ", "B", "", end_pos, end_pos + 1800);
-  check("podar antes do fim nao tira nada", reminder_prune(end_pos - 1) == 0);
-  check("podar tira o que acabou", reminder_prune(end_pos) == 1 && reminder_n() == 1 &&
+  check("pruning before the end removes nothing", reminder_prune(end_pos - 1) == 0);
+  check("pruning removes what ended", reminder_prune(end_pos) == 1 && reminder_n() == 1 &&
           !strcmp(reminder_item(0)->title_text, "B"));
 
   { int k, r = 0;
@@ -91,13 +91,13 @@ int main(void) {
     snprintf(buf, sizeof buf, "lixo\n%lld\t%lld\t0\tc5\tCanal\tProg\t\n",
              (long long)ini, (long long)end_pos);
     m = reminder_of_text(buf);
-    check("linha quebrada no arquivo e pulada", m == 1 && !strcmp(reminder_item(0)->channel, "c5")); }
+    check("broken line in the file is skipped", m == 1 && !strcmp(reminder_item(0)->channel, "c5")); }
 
   reminder_forget_all();
   reminder_load(1);
   check("logout apaga as listas", reminder_n() == 0);
 
-  if (failures) { printf("FALHOU: %d\n", failures); return 1; }
+  if (failures) { printf("FAILED: %d\n", failures); return 1; }
   puts("PASS: lembretes de programa (marcar, casar, avisar, expirar, perfis).");
   return 0;
 }

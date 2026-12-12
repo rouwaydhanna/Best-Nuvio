@@ -5,7 +5,7 @@
 #include <string.h>
 
 static int failures = 0;
-#define OK(cond, msg) do { if (!(cond)) { printf("FALHOU: %s\n", msg); failures++; } } while (0)
+#define OK(cond, msg) do { if (!(cond)) { printf("FAILED: %s\n", msg); failures++; } } while (0)
 
 int main(void) {
   CatItem d;
@@ -13,7 +13,7 @@ int main(void) {
   // Movie with only the imdb: builds the three medium URLs (JPEG on this TV).
   memset(&d, 0, sizeof d);
   snprintf(d.imdb, sizeof d.imdb, "%s", "tt0111161");
-  OK(art_metahub_fill(&d) == 1, "tt vazio ganha poster");
+  OK(art_metahub_fill(&d) == 1, "empty tt gets a poster");
   OK(!strcmp(d.poster,
              "https://images.metahub.space/poster/medium/tt0111161/img"),
      "poster medium");
@@ -27,7 +27,7 @@ int main(void) {
   // Composite episode: cuts at ':' — metahub answers by the plain id.
   memset(&d, 0, sizeof d);
   snprintf(d.imdb, sizeof d.imdb, "%s", "tt0903747:2:4");
-  OK(art_metahub_fill(&d) == 1, "episodio ganha arte da serie");
+  OK(art_metahub_fill(&d) == 1, "episode gets the series art");
   OK(!strcmp(d.poster,
              "https://images.metahub.space/poster/medium/tt0903747/img"),
      "episodio usa id puro");
@@ -47,9 +47,9 @@ int main(void) {
   // Id without tt (kitsu/anime): metahub does not serve it — do not invent a URL.
   memset(&d, 0, sizeof d);
   snprintf(d.imdb, sizeof d.imdb, "%s", "kitsu:123");
-  OK(art_metahub_fill(&d) == 0, "kitsu sem metahub");
+  OK(art_metahub_fill(&d) == 0, "kitsu without metahub");
   OK(!d.poster[0] && !d.backdrop[0] && !d.logo[0], "kitsu intacto");
 
-  printf("%s\n", failures ? "arte_metahub: FALHOU" : "arte_metahub: ok");
+  printf("%s\n", failures ? "art_metahub: FAILED" : "arte_metahub: ok");
   return failures ? 1 : 0;
 }

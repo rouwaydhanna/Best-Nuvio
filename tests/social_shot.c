@@ -104,7 +104,7 @@ static void measurePoster(void) {
   printf("cartaz QUENTE: %d -> %d itens, %ld -> %ld bytes (delta %d itens, "
          "%ld bytes)\n", it0, it1, by0, by1, it1 - it0, by1 - by0);
 
-  // FRIO: arquivo nunca pedido, direto a 102.
+  // COLD: file never requested, straight to 102.
   tex_stats(&it0, &pd0, &by0, &qt0, &bq0);
   tex_get_larg("deploy/app/art/poster/07.jpg", 102.0f);
   pump(90);
@@ -269,7 +269,7 @@ int main(int argc, char **argv) {
   // WRITES recomendacoes.txt and salvos.txt. Without the check it would write
   // over the real list of whoever runs it.
   if (!dir || !dir[0]) {
-    printf("social_shot: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("social_shot: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -393,7 +393,7 @@ int main(int argc, char **argv) {
   // anything else — even before the four recommendations already seeded.
   keycode(SDLK_UP);
   keycode(SDLK_RIGHT);
-  printf("consentimento na tela: %d (aparecer=%d)\n",
+  printf("consent on screen: %d (appear=%d)\n",
          recommend_appear() == REC_APPEAR_NOT_ASKED, appear);
   snprintf(name_str, sizeof name_str, "%s-social-consentimento.bmp", out2);
   capture(name_str, w);
@@ -639,7 +639,7 @@ int main(int argc, char **argv) {
   keyEnv(SDLK_DOWN); keyEnv(SDLK_RETURN);
   snprintf(name_str, sizeof name_str, "%s-envio-remover.bmp", out2);
   capture(name_str, w);
-  keyEnv(SDLK_AC_BACK);                 // desiste da remocao
+  keyEnv(SDLK_AC_BACK);                 // gives up the removal
   keyEnv(SDLK_AC_BACK);                 // back to "Para quem?"
 
   // --- THE EMPTY STATE, which is the owner's REAL state today --------------
@@ -741,7 +741,7 @@ int main(int argc, char **argv) {
   capture(name_str, w);
   keyEnv(SDLK_AC_BACK);
 
-  // TITULO LONGO sem logo: fallback continua legivel em duas linhas.
+  // LONG TITLE without a logo: fallback still readable on two lines.
   openSend("O Senhor dos Anéis: A Sociedade do Anel", "", "2001 · 2h58");
   snprintf(name_str, sizeof name_str, "%s-titulo-longo.bmp", out2);
   capture(name_str, w);

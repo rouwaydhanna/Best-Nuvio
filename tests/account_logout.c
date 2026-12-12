@@ -38,7 +38,7 @@ int main(void) {
   data_start(getenv("NUVIO_DADOS"));
   if (!cloud_configure(NULL)) return 2;
   r = cloud_post("/auth/v1/signup", "{\"data\":{\"tv_client\":\"webos\"}}", NULL, &st);
-  if (!r || st >= 300) { printf("sessao anonima falhou\n"); return 3; }
+  if (!r || st >= 300) { printf("anonymous session failed\n"); return 3; }
   js_text(r, r + strlen(r), "access_token", access_, sizeof access_);
   js_text(r, r + strlen(r), "refresh_token", renew, sizeof renew);
   free(r);
@@ -56,25 +56,25 @@ int main(void) {
   data_write("progresso.txt", "tt0111161\t1200\t8520\n");
 
   printf("\nANTES de sair:\n");
-  printf("  addons=%d  trakt=%d  perfil ativo=%d  perfil.txt=%d  progresso.txt=%d\n",
+  printf("  addons=%d  trakt=%d  active profile=%d  perfil.txt=%d  progresso.txt=%d\n",
          addons_n(), trakt_active(), profiles_active(),
          exists("perfil.txt"), exists("progresso.txt"));
   if (addons_n() == 0)
-    printf("  AVISO: a conta de teste veio sem addon; o item de addons nao prova nada\n");
+    printf("  WARNING: the test account came without an addon; the addons item proves nothing\n");
 
   session_quit();
   sync_forget_user();
 
   printf("\nDEPOIS de sair:\n");
-  check("sessao encerrada",              !session_logged_in(), "");
-  check("sessao.txt apagado",            !exists("sessao.txt"), "");
+  check("session ended",              !session_logged_in(), "");
+  check("sessao.txt deleted",            !exists("sessao.txt"), "");
   check("lista de addons vazia",         addons_n() == 0, "");
   check("Trakt desligado",               !trakt_active(), "");
-  check("nenhum perfil em memoria",      profiles_n() == 0, "");
-  check("perfil ativo de volta ao 1",    profiles_active() == 1, "");
-  check("perfil.txt apagado",            !exists("perfil.txt"), "");
+  check("no profile in memory",      profiles_n() == 0, "");
+  check("active profile back to 1",    profiles_active() == 1, "");
+  check("perfil.txt deleted",            !exists("perfil.txt"), "");
   check("progresso.txt apagado",         !exists("progresso.txt"), "");
-  check("dono da conta esquecido",       profiles_owner()[0] == 0, "");
+  check("account owner forgotten",       profiles_owner()[0] == 0, "");
   // The catalog cache keeps the home assembled for the account that left, and
   // inside it each row's `base` — which on Xperience carries a JWT in the path.
   // Logging out must take the file off the device, not just refuse it on the
@@ -83,8 +83,8 @@ int main(void) {
 
   // The next cycle must NOT reapply what was left in the thread's mailbox.
   sync_step(2000);
-  check("sync_passo nao ressuscita addons", addons_n() == 0, "");
+  check("sync_step doesn't revive addons", addons_n() == 0, "");
 
-  printf("\n%s\n", failures ? "TEM FALHA" : "TUDO APAGADO");
+  printf("\n%s\n", failures ? "HAS FAILURES" : "TUDO APAGADO");
   return failures ? 1 : 0;
 }

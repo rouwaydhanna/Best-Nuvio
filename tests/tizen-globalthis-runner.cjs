@@ -7,7 +7,7 @@ const vm = require('vm');
 
 const [file, modo, moderno] = process.argv.slice(2);
 if (moderno !== '--moderno' && typeof globalThis !== 'undefined') {
-  console.log('BASE: este motor tem globalThis; use um sem ele (Node 10)');
+  console.log('BASE: this engine has globalThis; use one without it (Node 10)');
   process.exit(2);
 }
 
@@ -73,7 +73,7 @@ try {
 setTimeout(() => {
   if (modo === 'worker') {
     if (typeof ctx.onmessage !== 'function') {
-      console.log('ERRO: worker avaliou mas nao instalou onmessage');
+      console.log('ERROR: worker evaluated but didn’t install onmessage');
       process.exit(1);
     }
     console.log('OK worker: topo avaliado, onmessage instalado');

@@ -24,11 +24,11 @@ if "$LEGACY_NODE" --unhandled-rejections=strict tests/tizen-clock-runner.cjs \
   echo 'FAIL: baseline passed; use an engine without Wasm/BigInt integration' >&2
   exit 1
 fi
-grep -q 'antes de marco_iniciar' "$OUT/before.log"
+grep -q 'before marco_iniciar' "$OUT/before.log"
 grep -q 'wasm function signature contains illegal type' "$OUT/before.log"
 "$LEGACY_NODE" --unhandled-rejections=strict tests/tizen-clock-runner.cjs \
   "$OUT/after.76.js" > "$OUT/after.log" 2>&1
-grep -q 'depois de marco_iniciar' "$OUT/after.log"
-grep -q 'relogio e arquivo ok' "$OUT/after.log"
+grep -q 'after marco_iniciar' "$OUT/after.log"
+grep -q 'clock and file ok' "$OUT/after.log"
 cat "$OUT/after.log"
 echo 'PASS: original fails at milestone_start; legalized ABI completes it'

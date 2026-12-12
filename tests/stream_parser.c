@@ -15,5 +15,5 @@ int main(void) {
   assert(count==100 && v[99].mp4 && v[99].dolbyVision && v[99].height_px==2160);
   assert(!v[0].dolbyVision);free(v);
   count=stream_extract("{\"streams\":[]}","fixture",&v);assert(count==0);free(v);
-  puts("PASS ASan/UBSan: parser isolado, 100 fontes, MP4/DV na última posição.");
+  puts("PASS ASan/UBSan: isolated parser, 100 sources, MP4/DV in the last position.");
 }

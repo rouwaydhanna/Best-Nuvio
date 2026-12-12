@@ -1,8 +1,8 @@
-// Envio do resultado do spike para o mesmo endpoint de registros do app
+// Upload of the spike result to the same log endpoint as the app
 // (/v1/registro do worker de recomendacoes), no modo "diagnostico" do #77:
-// sem login, token DIAG_TOKEN embutido no build, grava sob "diag:<tv>".
+// without login, DIAG_TOKEN token embedded in the build, stores under "diag:<tv>".
 // Os valores vem de Segredos.g.cs, gerado por tools/tizen-tpk-spike.sh e fora
-// do git; sem eles o envio fica desligado e a tela pede foto.
+// from git; without them sending is off and the screen asks for a photo.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -16,13 +16,13 @@ namespace NvSpike
     {
         public static bool Ligado => Segredos.Token.Length > 0 && Segredos.Url.Length > 0;
 
-        // Codigo curto na tela para o testador citar junto da foto/comentario
-        // e casar com a linha gravada no servidor.
+        // Short code on screen for the tester to quote with the photo/comment
+        // and match the line stored on the server.
         public static readonly string Codigo = Guid.NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant();
 
         public static async Task<string> Enviar(string pacote, string tv, IEnumerable<string> linhas)
         {
-            if (!Ligado) return "Envio desligado neste build: mande uma foto desta tela.";
+            if (!Ligado) return "Sending is off in this build: send a photo of this screen.";
             var texto = new StringBuilder();
             texto.Append("[spike-tpk] codigo=").Append(Codigo).Append(" pacote=").Append(pacote).Append('\n');
             foreach (var l in linhas) texto.Append(l).Append('\n');
@@ -35,15 +35,15 @@ namespace NvSpike
             }
             catch (HttpRequestException e) when (ErroDeCertificado(e))
             {
-                // TV antiga com cadeia de CA vencida recusa o TLS do worker.
-                // Sem validar nao expoe nada novo: o token ja viaja dentro do
-                // .tpk, que qualquer um descompacta, e so permite gravar registro.
-                try { return await Postar(corpo, true) + " (TLS sem validacao)"; }
-                catch (Exception e2) { return "Envio FALHOU: " + e2.GetType().Name + ": " + e2.Message + ". Mande uma foto."; }
+                // Old TV with an expired CA chain refuses the worker's TLS.
+                // Not validating exposes nothing new: the token already travels inside the
+                // .tpk, which anyone can unpack, and only allows writing a log.
+                try { return await Postar(corpo, true) + " (TLS without validation)"; }
+                catch (Exception e2) { return "Upload FAILED: " + e2.GetType().Name + ": " + e2.Message + ". Send a photo."; }
             }
             catch (Exception e)
             {
-                return "Envio FALHOU: " + e.GetType().Name + ": " + e.Message + ". Mande uma foto.";
+                return "Upload FAILED: " + e.GetType().Name + ": " + e.Message + ". Send a photo.";
             }
         }
 
@@ -61,7 +61,7 @@ namespace NvSpike
                 string r = await resp.Content.ReadAsStringAsync();
                 return resp.IsSuccessStatusCode && r.Contains("registro_id")
                     ? "Relatorio enviado. Codigo " + Codigo + "."
-                    : "Envio FALHOU: HTTP " + (int)resp.StatusCode + ". Mande uma foto.";
+                    : "Upload FAILED: HTTP " + (int)resp.StatusCode + ". Send a photo.";
             }
         }
 

@@ -59,24 +59,24 @@ static void *threadOfDecode(void *arg) {
   // "image/png, no fio principal".
   { unsigned char *data; long n; FILE *f = fopen("/amostra-4k.png", "rb");
     Uint32 start;
-    if (!f) { printf("FALHOU: amostra-4k.png nao preloadado\n"); return NULL; }
+    if (!f) { printf("FAILED: amostra-4k.png not preloaded\n"); return NULL; }
     fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
     data = malloc((size_t)n);
     if (!data || fread(data, 1, (size_t)n, f) != (size_t)n) {
-      printf("FALHOU: leitura de amostra-4k.png\n"); fclose(f); free(data); return NULL;
+      printf("FAILED: reading amostra-4k.png\n"); fclose(f); free(data); return NULL;
     }
     fclose(f);
     start = SDL_GetTicks();
     { int ow = 0, oh = 0;
       s = jpeg_fast_load_mem(data, (size_t)n, 1280, &ow, &oh);
-      if (!s) printf("FALHOU: png 4K reduzido devolveu NULL\n");
+      if (!s) printf("FAILED: reduced 4K png returned NULL\n");
       else {
         unsigned char *p = (unsigned char *)s->pixels + (s->h / 4) * s->pitch + (s->w / 4) * 4;
         int dimensions = s->w == 1280 && s->h == 720 && ow == 3840 && oh == 2160;
         int pixel = abs((int)p[0] - 220) <= 2 && abs((int)p[1] - 30) <= 2 &&
                     abs((int)p[2] - 40) <= 2 && p[3] == 255;
-        printf("%s png 4K reduzido %dx%d (arquivo %dx%d, pixel=%d,%d,%d,%d, ms=%u)\n",
-               dimensions && pixel ? "ok " : "FALHOU:", s->w, s->h, ow, oh,
+        printf("%s reduced 4K png %dx%d (file %dx%d, pixel=%d,%d,%d,%d, ms=%u)\n",
+               dimensions && pixel ? "ok " : "FAILED:", s->w, s->h, ow, oh,
                p[0], p[1], p[2], p[3], (unsigned)(SDL_GetTicks() - start));
         SDL_FreeSurface(s);
       }
@@ -84,7 +84,7 @@ static void *threadOfDecode(void *arg) {
     free(data);
   }
   s = webp_load("/sample.webp");
-  if (!s) { printf("FALHOU: webp_carregar devolveu NULL\n"); return NULL; }
+  if (!s) { printf("FAILED: webp_carregar returned NULL\n"); return NULL; }
   printf("ok  webp %dx%d formato=%s\n", s->w, s->h,
          s->format->format == SDL_PIXELFORMAT_ABGR8888 ? "ABGR8888" : "ERRADO");
   // A pixel from the middle, to prove an image arrived and not a block of zeros.
@@ -99,57 +99,57 @@ static void *threadOfDecode(void *arg) {
   // the file's size. It is the path of Xperience's 3840x2160 backgrounds on Tizen.
   { int ow = 0, oh = 0;
     SDL_Surface *r = webp_load_larg("/sample.webp", 320, &ow, &oh);
-    if (!r) printf("FALHOU: webp reduzido devolveu NULL\n");
+    if (!r) printf("FAILED: reduced webp returned NULL\n");
     else {
-      printf("%s webp reduzido %dx%d (arquivo %dx%d)\n",
-             (r->w == 320 && ow == 1477 && oh == 980) ? "ok " : "FALHOU:", r->w, r->h, ow, oh);
+      printf("%s reduced webp %dx%d (file %dx%d)\n",
+             (r->w == 320 && ow == 1477 && oh == 980) ? "ok " : "FAILED:", r->w, r->h, ow, oh);
       SDL_FreeSurface(r);
     } }
   // Not a WebP: NULL quietly, the same contract as the native test.
-  if (webp_load("/nao-e-webp.txt") != NULL) printf("FALHOU: aceitou nao-webp\n");
+  if (webp_load("/nao-e-webp.txt") != NULL) printf("FAILED: accepted non-webp\n");
   else printf("webp: tudo ok\n");
   // JPEG BY THE BROWSER, ALREADY DOWNSCALED: a 640 asked at 320 comes out 320 wide
   // and reports that the file was 640. It is the path that replaces the
   // software IMG_Load on Tizen (see fast_jpeg.c).
   { int ow = 0, oh = 0;
     s = jpeg_fast_load("/sample.jpg", 320, &ow, &oh);
-    if (!s) printf("FALHOU: jpeg_rapido_carregar devolveu NULL\n");
+    if (!s) printf("FAILED: jpeg_rapido_carregar returned NULL\n");
     else {
-      printf("%s jpeg %dx%d (arquivo %dx%d)\n",
-             (s->w == 320 && ow == 640 && oh > 0 && s->h == (oh * 320 + ow / 2) / ow) ? "ok " : "FALHOU:",
+      printf("%s jpeg %dx%d (file %dx%d)\n",
+             (s->w == 320 && ow == 640 && oh > 0 && s->h == (oh * 320 + ow / 2) / ow) ? "ok " : "FAILED:",
              s->w, s->h, ow, oh);
       SDL_FreeSurface(s);
     }
     // Request larger than the file: comes out whole.
     s = jpeg_fast_load("/sample.jpg", 4000, &ow, &oh);
-    if (!s) printf("FALHOU: jpeg inteiro devolveu NULL\n");
-    else { printf("%s jpeg inteiro %dx%d\n", s->w == 640 ? "ok " : "FALHOU:", s->w, s->h); SDL_FreeSurface(s); }
-    if (jpeg_fast_load("/nao-e-webp.txt", 320, &ow, &oh) != NULL) printf("FALHOU: aceitou nao-imagem\n");
+    if (!s) printf("FAILED: whole jpeg returned NULL\n");
+    else { printf("%s jpeg inteiro %dx%d\n", s->w == 640 ? "ok " : "FAILED:", s->w, s->h); SDL_FreeSurface(s); }
+    if (jpeg_fast_load("/nao-e-webp.txt", 320, &ow, &oh) != NULL) printf("FAILED: accepted non-image\n");
     else printf("jpeg: tudo ok\n"); }
   // PNG BY THE BROWSER (21/09/2026, record 1106): the small case preserves
   // the original regression, but the 4K case above is the proof that the
   // downscale doesn't depend on a small fixture.
   { unsigned char *data; long n; FILE *f = fopen("/amostra.png", "rb");
-    if (!f) { printf("FALHOU: amostra.png nao preloadado\n"); return NULL; }
+    if (!f) { printf("FAILED: amostra.png not preloaded\n"); return NULL; }
     fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
     data = malloc((size_t)n);
-    if (fread(data, 1, (size_t)n, f) != (size_t)n) { printf("FALHOU: leitura de amostra.png\n"); }
+    if (fread(data, 1, (size_t)n, f) != (size_t)n) { printf("FAILED: reading amostra.png\n"); }
     fclose(f);
     { int ow = 0, oh = 0;
       s = jpeg_fast_load_mem(data, (size_t)n, 64, &ow, &oh);
-      if (!s) printf("FALHOU: png reduzido devolveu NULL\n");
+      if (!s) printf("FAILED: reduced png returned NULL\n");
       else {
         // 160x160 is a SMALL PNG (<= 256): since 22/09/2026 it decodes locally,
         // at file size; the reduction to 64 is left to tex_reduce in
         // tex_cache, as on the LG. See fast_jpeg.c.
-        printf("%s png pequeno local %dx%d (arquivo %dx%d, pedido 64)\n",
-               (s->w == 160 && ow == 160 && oh == 160) ? "ok " : "FALHOU:", s->w, s->h, ow, oh);
+        printf("%s small local png %dx%d (file %dx%d, requested 64)\n",
+               (s->w == 160 && ow == 160 && oh == 160) ? "ok " : "FAILED:", s->w, s->h, ow, oh);
         SDL_FreeSurface(s);
       } }
     { int ow = 0, oh = 0;
       s = jpeg_fast_load_mem(data, (size_t)n, 4000, &ow, &oh);
-      if (!s) printf("FALHOU: png inteiro devolveu NULL\n");
-      else { printf("%s png inteiro %dx%d\n", s->w == 160 ? "ok " : "FALHOU:", s->w, s->h); SDL_FreeSurface(s); } }
+      if (!s) printf("FAILED: whole png returned NULL\n");
+      else { printf("%s png inteiro %dx%d\n", s->w == 160 ? "ok " : "FAILED:", s->w, s->h); SDL_FreeSurface(s); } }
     free(data);
     printf("png: tudo ok\n"); }
   // Transparent PNG: these are the same three icons the menu screen uses.
@@ -168,11 +168,11 @@ static void *threadOfDecode(void *arg) {
       SDL_BlendMode bm = SDL_BLENDMODE_NONE; Uint8 am = 0; Uint32 key = 0;
       int keyMissing = 0;
       SDL_Surface *ic = NULL, *cv = NULL, *old = NULL, *oldCv = NULL;
-      if (!f) { printf("FALHOU: %s nao preloadado\n", names[i]); continue; }
+      if (!f) { printf("FAILED: %s not preloaded\n", names[i]); continue; }
       fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
       data = malloc((size_t)n);
       if (!data || fread(data, 1, (size_t)n, f) != (size_t)n) {
-        printf("FALHOU: leitura de %s\n", names[i]); fclose(f); free(data); continue;
+        printf("FAILED: reading %s\n", names[i]); fclose(f); free(data); continue;
       }
       fclose(f);
       ic = jpeg_fast_load_mem(data, (size_t)n, 256, &ow, &oh);
@@ -201,10 +201,10 @@ static void *threadOfDecode(void *arg) {
                    converted.opaque == legacyConverted.opaque && converted.max == legacyConverted.max;
       // Format and metadata are also part of the bridge's contract: gfx uploads
       // the buffer as RGBA and the GFX_BRAND shader uses the texture's alpha.
-      printf("%s png transparente %s %dx%d arquivo %dx%d ponte=%d/%d/%d->%d/%d/%d legado=%d/%d/%d->%d/%d/%d formato=%s->%s old=%s->%s blend=%d alphaMod=%u colorkey=%s\n",
+      printf("%s transparent png %s %dx%d file %dx%d bridge=%d/%d/%d->%d/%d/%d legacy=%d/%d/%d->%d/%d/%d format=%s->%s old=%s->%s blend=%d alphaMod=%u colorkey=%s\n",
              sameSource && ic->format->Amask != 0 && cv->format->Amask != 0 &&
              old->format->Amask != 0 && oldCv->format->Amask != 0 &&
-             bm == SDL_BLENDMODE_BLEND && am == 255 && keyMissing ? "ok " : "FALHOU:",
+             bm == SDL_BLENDMODE_BLEND && am == 255 && keyMissing ? "ok " : "FAILED:",
              names[i], ic ? ic->w : 0, ic ? ic->h : 0, ow, oh,
              direct.zero, direct.opaque, direct.max, converted.zero, converted.opaque, converted.max,
              legacy.zero, legacy.opaque, legacy.max, legacyConverted.zero, legacyConverted.opaque, legacyConverted.max,
@@ -231,19 +231,19 @@ static void *threadOfDecode(void *arg) {
   // FIRST frame (red); the second (blue) must not appear.
   { int ow = 0, oh = 0;
     s = jpeg_fast_load("/amostra.gif", 0, &ow, &oh);
-    if (!s) printf("FALHOU: gif devolveu NULL\n");
+    if (!s) printf("FAILED: gif returned NULL\n");
     else {
       Uint32 p = 0; Uint8 r, g, b, al;
       memcpy(&p, s->pixels, 4);
       SDL_GetRGBA(p, s->format, &r, &g, &b, &al);
-      printf("%s gif primeiro quadro %dx%d (arquivo %dx%d, pixel=%d,%d,%d,%d)\n",
-             (s->w == 8 && s->h == 4 && ow == 8 && oh == 4 && r > 200 && b < 50 && al == 255) ? "ok " : "FALHOU:",
+      printf("%s gif first frame %dx%d (file %dx%d, pixel=%d,%d,%d,%d)\n",
+             (s->w == 8 && s->h == 4 && ow == 8 && oh == 4 && r > 200 && b < 50 && al == 255) ? "ok " : "FAILED:",
              s->w, s->h, ow, oh, r, g, b, al);
       SDL_FreeSurface(s);
     } }
   { unsigned char *data; long n; FILE *f = fopen("/sample.webp", "rb");
     double sum = 0, maxMs = 0; int i, ok = 0;
-    if (!f) { printf("FALHOU: sample.webp\n"); return NULL; }
+    if (!f) { printf("FAILED: sample.webp\n"); return NULL; }
     fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
     data = malloc((size_t)n);
     if (!data || fread(data, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(data); return NULL; }
@@ -262,8 +262,8 @@ static void *threadOfDecode(void *arg) {
     }
     MAIN_THREAD_ASYNC_EM_ASM({ clearInterval(window.__nvBusy); });
     free(data);
-    printf("%s webp com fio principal ocupado: %d/10 ok, media=%.0f ms, max=%.0f ms\n",
-           ok == 10 ? "ok " : "FALHOU:", ok, sum / 10, maxMs);
+    printf("%s webp with a busy main thread: %d/10 ok, average=%.0f ms, max=%.0f ms\n",
+           ok == 10 ? "ok " : "FAILED:", ok, sum / 10, maxMs);
     printf("fim do teste\n");
   }
   return NULL;

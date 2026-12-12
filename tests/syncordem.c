@@ -321,30 +321,30 @@ int main(int argc, char **argv) {
     // The server refuses the credential: the first attempt goes out, the following
     // ones (token renewal, next cycle) do not ask again.
     int a, b, c;
-    printf("-- sessao: servidor recusa credencial trakt/simkl\n");
+    printf("-- session: server refuses trakt/simkl credential\n");
     a = sync_push_credential("trakt", "{\"access_token\":\"x\"}");
     b = sync_push_credential("trakt", "{\"access_token\":\"y\"}");
     c = sync_push_credential("simkl", "{\"access_token\":\"z\"}");
     if (a != -1 || b != -1 || c != -1 || rpcCredential != 2) {
-      printf("  FALHOU: retornos %d %d %d, %d RPCs (esperado -1 -1 -1, 2)\n", a, b, c, rpcCredential);
+      printf("  FAILED: returns %d %d %d, %d RPCs (expected -1 -1 -1, 2)\n", a, b, c, rpcCredential);
       return 1;
     }
-    printf("  credencial recusada perguntada uma vez por provedor\n");
+    printf("  refused credential asked once per provider\n");
     return 0;
   }
   if (argc > 1 && !strcmp(argv[1], "addons18")) {
-    printf("-- sessao: a fonte da colecao e o 18o addon\n");
+    printf("-- session: the collection's source is the 18th addon\n");
     modeCountAddons = 18;
     choose(1);
     sync_start();
     untilFinish();
     check("sync entrega os 18 addons", addonsReceived == 18);
-    check("ultimo addon da conta chega inteiro", lastAddonReceived);
+    check("last account addon arrives whole", lastAddonReceived);
     printf("%s\n", failures ? "FALHOU" : "PASSOU");
     return failures ? 1 : 0;
   }
   if (argc > 1 && !strcmp(argv[1], "addons33")) {
-    printf("-- sessao: lista maior que o limite nao pode ser enviada parcialmente\n");
+    printf("-- session: a list bigger than the limit can't be sent partially\n");
     modeCountAddons = 33;
     choose(1);
     sync_dirty_addons();
@@ -358,7 +358,7 @@ int main(int argc, char **argv) {
     // Profile 1 already chosen; the person goes back to 2 with 1's cycle in the air.
     // Nothing from 1's cycle may be applied to 2 (owner's C9, 24/09: collections,
     // library, Trakt and 103 progress rows of 1 inside 2).
-    printf("-- sessao: no perfil 1, troca para o 2 com o ciclo do 1 no ar\n");
+    printf("-- session: on profile 1, switches to 2 with profile 1's cycle in the air\n");
     choose(1);
     holdCol = 1;
     sync_start();
@@ -366,38 +366,38 @@ int main(int argc, char **argv) {
     while (!pullingCol) pthread_cond_wait(&signal_, &lock);
     pthread_mutex_unlock(&lock);
     choose(2);
-    sync_start();                    // app.c, ramo da escolha: fio vivo
+    sync_start();                    // app.c, pick branch: live thread
     pthread_mutex_lock(&lock);
     holdCol = 0;
     pthread_cond_broadcast(&signal_);
     pthread_mutex_unlock(&lock);
     untilFinish();
     untilFinish();
-    check("colecoes do perfil 1 nao aplicadas no 2", colOfOther == 0);
-    check("ciclo do perfil 2 rodou e aplicou as dele", colOfRight > 0);
-    check("ordem final e a do perfil 2", !strcmp(cat_order_key(0), "xperience_movie_foryou"));
+    check("profile 1's collections not applied to 2", colOfOther == 0);
+    check("profile 2's cycle ran and applied its own", colOfRight > 0);
+    check("final order is profile 2's", !strcmp(cat_order_key(0), "xperience_movie_foryou"));
     printf("%s\n", failures ? "FALHOU" : "PASSOU");
     return failures ? 1 : 0;
   }
   loadActive();                     // main.c: profiles_load_active()
-  printf("-- sessao: salvo=%d, escolhe=%d%s%s\n", active, target,
-         holds ? ", responde com o 1o ciclo no ar" :
-         late ? ", responde antes de sync_passo ver o fio acabar" : "",
-         cold ? ", sem cache" : "");
+  printf("-- session: saved=%d, picks=%d%s%s\n", active, target,
+         holds ? ", answers with the 1st cycle in the air" :
+         late ? ", answers before sync_step sees the thread finish" : "",
+         cold ? ", no cache" : "");
   hold = holds;
-  sync_start();                      // app_start, com sessao gravada
+  sync_start();                      // app_start, with a saved session
   if (holds) waitPulling();
   else if (late) { int i; for (i = 0; i < 2000 && sync_state() == SYNC_RUNNING; i++) usleep(1000); }
   else { untilFinish(); frames(2); }  // "[sync] cycle interrupted: "
 
   choose(target);                      // profile_picker_done()
-  sync_start();                      // app.c, ramo da escolha
+  sync_start();                      // app.c, pick branch
 
   if (!cold) {
     // BEFORE any network response for the chosen profile.
-    check("ordem do perfil escolhido ja na memoria antes da rede",
+    check("the chosen profile's order already in memory before the network",
             rpcCatHome == 0 && !strcmp(cat_order_key(0), expected));
-    check("home remontada nessa ordem antes da rede",
+    check("home rebuilt in that order before the network",
             rebuilds > 0 && !strcmp(firstInRebuild, expected));
   }
   remBefore = rebuilds;
@@ -408,12 +408,12 @@ int main(int argc, char **argv) {
   // thread was still alive when the person answered, the full cycle has to
   // start when it ends, and not five minutes later (sync_periodic).
   untilFinish();
-  check("ciclo completo do perfil escolhido rodou", rpcCatHome > rpcBefore);
-  check("ordem final e a da conta", !strcmp(cat_order_key(0), expected));
+  check("the chosen profile's full cycle ran", rpcCatHome > rpcBefore);
+  check("final order is the account's", !strcmp(cat_order_key(0), expected));
   if (cold)
-    check("sem cache: a resposta da conta remonta a home", rebuilds > remBefore);
+    check("no cache: the account reply rebuilds home", rebuilds > remBefore);
   else
-    check("mesma ordem na resposta da conta: nenhuma remontagem a mais",
+    check("same order in the account reply: no extra rebuild",
             rebuilds == remBefore);
   printf("%s\n", failures ? "FALHOU" : "PASSOU");
   return failures ? 1 : 0;

@@ -1,4 +1,4 @@
-# Teste rápido: app nativo na Samsung (2 minutos)
+# Quick test: native app on Samsung (2 minutes)
 
 Não é o Nuvio. É um app de teste que descobre se a sua TV aceita a versão
 nativa (sem navegador) que estamos estudando.

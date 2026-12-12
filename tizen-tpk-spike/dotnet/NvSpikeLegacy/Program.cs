@@ -1,6 +1,6 @@
-// Mesma tela de resultado do NvSpikeNui, para Tizen 4.x (TVs 2018-2020): sem
+// Same result screen as NvSpikeNui, for Tizen 4.x (2018-2020 TVs): without
 // GLView nem GLWindow nessa API, entao o teste 3 fica "N/D". O relatorio sobe
-// sozinho logo depois dos testes (Relatorio.cs). Voltar sai.
+// on its own right after the tests (Relatorio.cs). Back exits.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -43,10 +43,10 @@ namespace NvSpikeLegacy
             Linha($"Nuvio spike .tpk ({Pacote}) - codigo {Relatorio.Codigo}");
             Linha(TestaPing());
             Linha(TestaThread());
-            Linha("3. GLView/GLWindow + .so: N/D (nao existem no Tizen 4.x)");
+            Linha("3. GLView/GLWindow + .so: N/A (they don't exist on Tizen 4.x)");
             Linha(TestaSpikebin());
             Linha(TestaVersao());
-            int idxEnvio = Linha(Relatorio.Ligado ? "Enviando relatorio..." : "Envio desligado neste build: mande uma foto desta tela.");
+            int idxEnvio = Linha(Relatorio.Ligado ? "Enviando relatorio..." : "Sending is off in this build: send a photo of this screen.");
             Linha("Voltar sai do app.");
             if (Relatorio.Ligado) Envia(idxEnvio);
         }
@@ -68,8 +68,8 @@ namespace NvSpikeLegacy
             return linhas.Count - 1;
         }
 
-        // Label do Elementary interpreta markup: mensagem de excecao com '<'
-        // ou '&' sumiria ou quebraria a linha.
+        // Elementary's Label interprets markup: an exception message with '<'
+        // or '&' would vanish or break the line.
         static string Marcado(string t) =>
             "<font_size=26 color=#FFFFFF>" + t.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") + "</font>";
 
@@ -78,18 +78,18 @@ namespace NvSpikeLegacy
             try
             {
                 int r = nv_ping();
-                return r == 42 ? "1. DllImport (.so propria): OK" : $"1. DllImport: FALHOU (nv_ping devolveu {r}, esperava 42)";
+                return r == 42 ? "1. DllImport (.so propria): OK" : $"1. DllImport: FAILED (nv_ping returned {r}, expected 42)";
             }
-            catch (Exception e) { return $"1. DllImport: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"1. DllImport: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         string TestaThread()
         {
             try
             {
-                return nv_thread_test() != 0 ? "2. pthread na .so: OK" : "2. pthread na .so: FALHOU (thread nao rodou)";
+                return nv_thread_test() != 0 ? "2. pthread in the .so: OK" : "2. pthread in the .so: FAILED (thread didn't run)";
             }
-            catch (Exception e) { return $"2. pthread na .so: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"2. pthread in the .so: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         string TestaSpikebin()
@@ -99,19 +99,19 @@ namespace NvSpikeLegacy
                 var dir = Tizen.Applications.Application.Current.DirectoryInfo;
                 string exe = System.IO.Path.Combine(dir.Data, "spikebin");
                 System.IO.File.Copy(System.IO.Path.Combine(dir.Resource, "..", "lib", "spikebin"), exe, true);
-                if (chmod(exe, 0x1ED) != 0) return $"4. Process.Start(spikebin): FALHOU (chmod errno={Marshal.GetLastWin32Error()})";
+                if (chmod(exe, 0x1ED) != 0) return $"4. Process.Start(spikebin): FAILED (chmod errno={Marshal.GetLastWin32Error()})";
                 string destino = System.IO.Path.Combine(dir.Data, "spikebin.txt");
                 System.IO.File.Delete(destino);
                 using (var p = Process.Start(new ProcessStartInfo(exe, destino) { UseShellExecute = false }))
                 {
-                    if (!p.WaitForExit(5000)) return "4. Process.Start(spikebin): FALHOU (nao terminou em 5 s)";
+                    if (!p.WaitForExit(5000)) return "4. Process.Start(spikebin): FAILED (didn't finish in 5 s)";
                     bool escreveu = System.IO.File.Exists(destino);
                     return (p.ExitCode == 0 && escreveu)
                         ? "4. Process.Start(spikebin): OK"
-                        : $"4. Process.Start(spikebin): FALHOU (exit={p.ExitCode}, escreveu={escreveu})";
+                        : $"4. Process.Start(spikebin): FAILED (exit={p.ExitCode}, wrote={escreveu})";
                 }
             }
-            catch (Exception e) { return $"4. Process.Start(spikebin): FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"4. Process.Start(spikebin): FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         string TestaVersao()
@@ -123,7 +123,7 @@ namespace NvSpikeLegacy
                 if (!string.IsNullOrEmpty(m)) modelo = m;
                 return $"5. Tizen {versao ?? "?"} / modelo {modelo} / {RuntimeInformation.FrameworkDescription}";
             }
-            catch (Exception e) { return $"5. Versao/modelo: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"5. Version/model: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         static void Main(string[] args)

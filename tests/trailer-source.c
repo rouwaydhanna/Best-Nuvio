@@ -45,8 +45,8 @@ int main(void) {
   const char *u;
 
   // --- Som
-  check("Samsung nunca pede com som", trailer_source_with_sound(1) == 0);
-  check("LG continua com som na tela cheia", trailer_source_with_sound(0) == 1);
+  check("Samsung never asks with sound", trailer_source_with_sound(1) == 0);
+  check("LG still has sound in full screen", trailer_source_with_sound(0) == 1);
 
   // --- Automatic: today's order, filtered by what the TV plays
   n = trailer_source_order(TRF_AUTO, 0, o);
@@ -54,12 +54,12 @@ int main(void) {
   n = trailer_source_order(TRF_AUTO, 1, o);
   check("Samsung automatico: Apple -> YouTube", n == 2 && o[0] == TRF_APPLE && o[1] == TRF_YOUTUBE);
   n = trailer_source_order(99, 1, o);
-  check("valor desconhecido le como automatico", n == 2 && o[0] == TRF_APPLE);
+  check("unknown value reads as automatic", n == 2 && o[0] == TRF_APPLE);
 
   for (tz = 0; tz <= 1; tz++) {
     char name_str[120];
     c = all();
-    snprintf(name_str, sizeof name_str, "%s automatico: Apple primeiro com todas", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s automatic: Apple first with all", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_AUTO, tz, &c, &u) == TRF_APPLE && !strcmp(u, c.apple));
 
     // Apple has not answered yet: the next one does NOT win by arriving first.
@@ -74,15 +74,15 @@ int main(void) {
 
     // Apple gave an error on the element: same thing, without reopening the same URL.
     c = all(); c.appleFailed = 1;
-    snprintf(name_str, sizeof name_str, "%s automatico: Apple com erro cede a vez", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s automatic: Apple with an error gives way", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_AUTO, tz, &c, &u) == (tz ? TRF_YOUTUBE : TRF_IMDB));
-    snprintf(name_str, sizeof name_str, "%s automatico: depois da Apple vem a proxima", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s automatic: after Apple comes the next", tz ? "Samsung" : "LG");
     check(name_str, trailer_source_after(TRF_AUTO, tz, TRF_APPLE) == (tz ? TRF_YOUTUBE : TRF_IMDB));
 
     // Nobody has one: no trailer (and it does not wait forever).
     memset(&c, 0, sizeof c);
     c.appleAnswered = c.imdbAnswered = c.youtubeAnswered = 1;
-    snprintf(name_str, sizeof name_str, "%s automatico: ninguem tem, sem trailer", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s automatic: nobody has it, no trailer", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_AUTO, tz, &c, NULL) == 0);
 
     // --- Fixed source: ONLY it
@@ -90,17 +90,17 @@ int main(void) {
     snprintf(name_str, sizeof name_str, "%s Apple fixa: abre Apple", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_APPLE, tz, &c, &u) == TRF_APPLE);
     c.apple = NULL;
-    snprintf(name_str, sizeof name_str, "%s Apple fixa sem Apple: sem trailer, nada de reserva", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s fixed Apple without Apple: no trailer, no fallback", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_APPLE, tz, &c, NULL) == 0);
     c = all(); c.appleFailed = 1;
-    snprintf(name_str, sizeof name_str, "%s Apple fixa com erro: sem proxima", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s fixed Apple with an error: no next", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_APPLE, tz, &c, NULL) == 0 && trailer_source_after(TRF_APPLE, tz, TRF_APPLE) == 0);
 
     c = all();
     snprintf(name_str, sizeof name_str, "%s IMDb fixo: %s", tz ? "Samsung" : "LG", tz ? "nao toca nesta TV" : "abre IMDb, pula a Apple");
     check(name_str, picks(TRF_IMDB, tz, &c, &u) == (tz ? 0 : TRF_IMDB));
     c.appleAnswered = 0; c.apple = NULL;
-    snprintf(name_str, sizeof name_str, "%s IMDb fixo nao espera a Apple", tz ? "Samsung" : "LG");
+    snprintf(name_str, sizeof name_str, "%s fixed IMDb doesn't wait for Apple", tz ? "Samsung" : "LG");
     check(name_str, picks(TRF_IMDB, tz, &c, NULL) == (tz ? 0 : TRF_IMDB));
 
     c = all();
@@ -108,45 +108,45 @@ int main(void) {
     check(name_str, picks(TRF_YOUTUBE, tz, &c, &u) == (tz ? TRF_YOUTUBE : 0));
     if (tz) check("Samsung YouTube fixo entrega o id", !strcmp(u, "dQw4w9WgXcQ"));
     c.youtube = NULL; c.youtubeAnswered = 0;
-    snprintf(name_str, sizeof name_str, "%s YouTube fixo ainda sem lista: %s", tz ? "Samsung" : "LG", tz ? "espera" : "sem trailer");
+    snprintf(name_str, sizeof name_str, "%s fixed YouTube still without a list: %s", tz ? "Samsung" : "LG", tz ? "espera" : "sem trailer");
     check(name_str, picks(TRF_YOUTUBE, tz, &c, NULL) == (tz ? -1 : 0));
 
     for (n = TRF_APPLE; n <= TRF_YOUTUBE; n++) {
       int k = trailer_source_order(n, tz, o);
-      snprintf(name_str, sizeof name_str, "%s ajuste %d: no maximo uma fonte, e a dele", tz ? "Samsung" : "LG", n);
+      snprintf(name_str, sizeof name_str, "%s setting %d: at most one source, its own", tz ? "Samsung" : "LG", n);
       check(name_str, k <= 1 && (k == 0 || o[0] == n));
     }
   }
 
   // --- Samsung WITH the recommendations service (#136): IMDb now exists
   // there, between Apple and YouTube — all in the app's <video> before the iframe.
-  check("sem NV_REC_URL no teste, IMDb fora da Samsung", trailer_source_imdb_tizen() == 0);
+  check("no NV_REC_URL in the test, IMDb out on Samsung", trailer_source_imdb_tizen() == 0);
   trailer_source_set_imdb_tizen(1);
   n = trailer_source_order(TRF_AUTO, 1, o);
-  check("Samsung com servico: Apple -> IMDb -> YouTube",
+  check("Samsung with service: Apple -> IMDb -> YouTube",
           n == 3 && o[0] == TRF_APPLE && o[1] == TRF_IMDB && o[2] == TRF_YOUTUBE);
   n = trailer_source_order(TRF_AUTO, 0, o);
-  check("LG nao muda: Apple -> IMDb", n == 2 && o[0] == TRF_APPLE && o[1] == TRF_IMDB);
+  check("LG doesn't change: Apple -> IMDb", n == 2 && o[0] == TRF_APPLE && o[1] == TRF_IMDB);
   c = all(); c.apple = NULL;
-  check("Samsung com servico: sem Apple, IMDb antes do YouTube", picks(TRF_AUTO, 1, &c, &u) == TRF_IMDB && !strcmp(u, c.imdb));
+  check("Samsung with service: no Apple, IMDb before YouTube", picks(TRF_AUTO, 1, &c, &u) == TRF_IMDB && !strcmp(u, c.imdb));
   c = all(); c.appleFailed = 1;
-  check("Samsung com servico: Apple com erro cede ao IMDb", picks(TRF_AUTO, 1, &c, &u) == TRF_IMDB);
+  check("Samsung with service: Apple with an error gives way to IMDb", picks(TRF_AUTO, 1, &c, &u) == TRF_IMDB);
   c = all(); c.apple = NULL; c.imdb = NULL;
-  check("Samsung com servico: sem Apple e sem IMDb, YouTube", picks(TRF_AUTO, 1, &c, &u) == TRF_YOUTUBE);
+  check("Samsung with service: no Apple and no IMDb, YouTube", picks(TRF_AUTO, 1, &c, &u) == TRF_YOUTUBE);
   c = all(); c.apple = NULL; c.imdb = NULL; c.imdbAnswered = 0;
-  check("Samsung com servico: IMDb ainda sem resposta segura o YouTube", picks(TRF_AUTO, 1, &c, NULL) == -1);
-  check("Samsung com servico: depois da Apple o IMDb, depois do IMDb o YouTube",
+  check("Samsung with service: IMDb still without a reply holds YouTube", picks(TRF_AUTO, 1, &c, NULL) == -1);
+  check("Samsung with service: after Apple IMDb, after IMDb YouTube",
           trailer_source_after(TRF_AUTO, 1, TRF_APPLE) == TRF_IMDB &&
           trailer_source_after(TRF_AUTO, 1, TRF_IMDB) == TRF_YOUTUBE &&
           trailer_source_after(TRF_AUTO, 1, TRF_YOUTUBE) == 0);
   c = all();
-  check("Samsung com servico: IMDb fixo toca", picks(TRF_IMDB, 1, &c, &u) == TRF_IMDB);
+  check("Samsung with service: fixed IMDb plays", picks(TRF_IMDB, 1, &c, &u) == TRF_IMDB);
   trailer_source_set_imdb_tizen(0);
 
   // Build shortcut: reads the stored setting.
   settingTest = TRF_YOUTUBE;
   check("trailerfonte_ajuste le o ajuste", trailer_source_setting() == TRF_YOUTUBE);
 
-  puts(failures ? "trailer-fonte: FALHOU" : "trailer-fonte: tudo ok");
+  puts(failures ? "trailer-source: FAILED" : "trailer-source: all ok");
   return failures ? 1 : 0;
 }

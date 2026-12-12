@@ -94,7 +94,7 @@ int extras_hero_trailer_get(const char *imdb, char *dst, unsigned cap) {
 }
 
 static int check(const char *name, int ok) {
-  if (!ok) { fprintf(stderr, "FALHOU: %s\n", name); return 1; }
+  if (!ok) { fprintf(stderr, "FAILED: %s\n", name); return 1; }
   printf("ok %s\n", name);
   return 0;
 }
@@ -149,11 +149,11 @@ int main(void) {
   appleOpenFails = 1;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
-  rc |= check("Apple abre somente depois da janela", openedCount == 1 && strstr(lastSource, "apple"));
+  rc |= check("Apple opens only after the window", openedCount == 1 && strstr(lastSource, "apple"));
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS + 1);
-  rc |= check("falha Apple libera IMDb", opened && strstr(lastSource, "imdb"));
+  rc |= check("Apple failure frees IMDb", opened && strstr(lastSource, "imdb"));
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS + 2);
-  rc |= check("falha Apple nao repete IMDb", openedCount == 2);
+  rc |= check("Apple failure doesn't repeat IMDb", openedCount == 2);
 
   // A source which never reaches playing gets its own preparation window.
   // The fallback receives a fresh window too.
@@ -166,13 +166,13 @@ int main(void) {
   const Uint32 appleDeadline = start + NV_TRAILER_HERO_WAIT_MS + NV_TRAILER_HERO_PREPARES_MS;
   const Uint32 nextDeadline = appleDeadline + NV_TRAILER_HERO_PREPARES_MS;
   home_trailer_step(1, 0.016f, appleDeadline - 1);
-  rc |= check("Apple ainda prepara antes do prazo proprio", opened && strstr(lastSource, "apple"));
+  rc |= check("Apple still prepares before its own deadline", opened && strstr(lastSource, "apple"));
   home_trailer_step(1, 0.016f, appleDeadline);
-  rc |= check("timeout Apple abre IMDb com prazo novo", opened && strstr(lastSource, "imdb"));
+  rc |= check("Apple timeout opens IMDb with a new deadline", opened && strstr(lastSource, "imdb"));
   home_trailer_step(1, 0.016f, appleDeadline + 1);
   rc |= check("IMDb permanece aberto durante a janela nova", opened && strstr(lastSource, "imdb"));
   home_trailer_step(1, 0.016f, nextDeadline);
-  rc |= check("timeout IMDb encerra fonte e libera hero (sem YouTube)", !opened && heroTrailerSource == 3 &&
+  rc |= check("IMDb timeout ends the source and frees the hero (no YouTube)", !opened && heroTrailerSource == 3 &&
               openedCount == 2 && !heroTrailerHolding(nextDeadline));
 
   // A source resolved at 3199 ms still gets a complete preparation window;
@@ -200,9 +200,9 @@ int main(void) {
   youtubeReady = 1;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
-  rc |= check("IMDb nao atropela a Apple sem resposta", !opened && openedCount == 0);
+  rc |= check("IMDb doesn't run over Apple without a reply", !opened && openedCount == 0);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_MAX_WAIT_MS);
-  rc |= check("sem Apple no fim da janela, IMDb entra", opened && strstr(lastSource, "imdb"));
+  rc |= check("no Apple at the end of the window, IMDb comes in", opened && strstr(lastSource, "imdb"));
 
   // Only YouTube has a trailer: on the Samsung hero, nothing opens (the art stays).
   resetState("tt0000002d");
@@ -210,7 +210,7 @@ int main(void) {
   appleReady = 0;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_MAX_WAIT_MS);
-  rc |= check("hero da Samsung nunca abre o iframe do YouTube", openedCount == 0 && heroTrailerTried &&
+  rc |= check("Samsung hero never opens the YouTube iframe", openedCount == 0 && heroTrailerTried &&
               !heroTrailerHolding(start + NV_TRAILER_HERO_MAX_WAIT_MS));
 
   // Without any source, the source wait is finite and the helper stops
@@ -218,7 +218,7 @@ int main(void) {
   resetState("tt0000003");
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_MAX_WAIT_MS);
-  rc |= check("sem fontes encerra no limite", !opened && heroTrailerTried &&
+  rc |= check("no sources ends at the limit", !opened && heroTrailerTried &&
               !heroTrailerHolding(start + NV_TRAILER_HERO_MAX_WAIT_MS));
 
   // Reusing a hero slot for another identity cannot retain the old fade or
@@ -240,7 +240,7 @@ int main(void) {
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS + 1);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS + 2);
-  rc |= check("Apple fixa: erro fica a arte, sem outra fonte", openedCount == 1 && !opened &&
+  rc |= check("fixed Apple: error keeps the art, no other source", openedCount == 1 && !opened &&
               heroTrailerSource == 3 && strstr(lastSource, "apple"));
 
   // Fixed YouTube: the Samsung hero does not open the iframe; the art stays, with a
@@ -251,7 +251,7 @@ int main(void) {
   appleReady = 1;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
-  rc |= check("YouTube fixo: hero nao abre nada", openedCount == 0 && heroTrailerTried &&
+  rc |= check("fixed YouTube: hero opens nothing", openedCount == 0 && heroTrailerTried &&
               !heroTrailerHolding(start + NV_TRAILER_HERO_WAIT_MS));
 
   // Fixed IMDb with the service: only IMDb, muted, without waiting for Apple.
@@ -261,8 +261,8 @@ int main(void) {
   appleReady = 1;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
-  rc |= check("IMDb fixo com servico: so IMDb", openedCount == 1 && opened && strstr(lastSource, "imdb"));
-  rc |= check("hero da Samsung abre mudo", lastSound == 0);
+  rc |= check("fixed IMDb with service: only IMDb", openedCount == 1 && opened && strstr(lastSource, "imdb"));
+  rc |= check("Samsung hero opens muted", lastSound == 0);
 
   // Fixed IMDb WITHOUT the service in the build: nothing, with a finite deadline.
   resetState("tt0000012b");
@@ -272,7 +272,7 @@ int main(void) {
   appleReady = 1;
   home_trailer_step(1, 0.016f, start);
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
-  rc |= check("IMDb fixo sem servico: nada abre", openedCount == 0 && heroTrailerTried &&
+  rc |= check("fixed IMDb without service: nothing opens", openedCount == 0 && heroTrailerTried &&
               !heroTrailerHolding(start + NV_TRAILER_HERO_WAIT_MS));
 
   // Automatic keeps the order: with all ready, Apple.
@@ -284,6 +284,6 @@ int main(void) {
   home_trailer_step(1, 0.016f, start + NV_TRAILER_HERO_WAIT_MS);
   rc |= check("Automatico: Apple primeiro", openedCount == 1 && strstr(lastSource, "apple"));
 
-  puts(rc ? "home-trailer-timer: FALHOU" : "home-trailer-timer: tudo ok");
+  puts(rc ? "home-trailer-timer: FAILED" : "home-trailer-timer: tudo ok");
   return rc ? 1 : 0;
 }

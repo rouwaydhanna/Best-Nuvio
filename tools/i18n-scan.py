@@ -17,8 +17,8 @@ DUAS FAMILIAS DE DEFEITO, e elas se consertam de formas diferentes:
      — que e como as telas ja consertadas fazem.
 
 Uso:
-    python3 tools/i18n-scan.py          # lista o que falta
-    python3 tools/i18n-scan.py --tabela # so as linhas prontas para colar
+    python3 tools/i18n-scan.py          # lists what's missing
+    python3 tools/i18n-scan.py --tabela # only the lines ready to paste
 """
 import re, sys, pathlib, unicodedata
 
@@ -272,16 +272,16 @@ IGNORAR = {
     "abrir fonte",                  # operation name passed to the error log (video_mac.c)
     # Debug overlay diagnostics (ass_render.c), developer text, not UI copy.
     "presentation-time libass; eventos=%d fontes=%d time=%lldms render=%.2fms max=%.2fms",
-    "-perfil",                      # sufixo de nome de arquivo (settings.c)
+    "-perfil",                      # file name suffix (settings.c)
     "library.h", "catalog.h", "rows.h", "profile.h", "subtitle.h", "history.h",
-    "perfil.txt",                   # #include e nome de arquivo
+    "perfil.txt",                   # #include and file name
     "com.webos.media.client.nuvio", # id do cliente LS2
     # LS2 service names (video.c): luna bus addresses, not UI copy.
     "com.webos.applicationManager", "com.webos.audio", "com.webos.memorymanager",
     # Accent-folding table for Settings search (settings.c dobrar), not drawn.
     "àáâãäçèéêëìíîïñòóôõöùúûüýÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ",
     "abrir", "buscar", "erro",      # nomes de operacao do bridge JS (video_tizen.c)
-    "fontes", "legenda", "mais", "nao", "poster",  # chaves internas, nao rotulo
+    "fontes", "legenda", "mais", "nao", "poster",  # internal keys, not a label
     "fileiras", "ordem-da-conta",  # partes do contexto no log de home_state.c
     # Stop points of the condemned lap (discovery.c, CONDENADA): log only.
     "antes de pedir os catalogos", "depois da atividade dos amigos",
@@ -409,7 +409,7 @@ def varrer():
             continue
         txt = arq.read_text(encoding="utf-8")
         txt = sem_corpo_em_js(txt)
-        # numero da linha por deslocamento
+        # line number by offset
         quebras = [0]
         for k, c in enumerate(txt):
             if c == "\n":

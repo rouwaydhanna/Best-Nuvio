@@ -182,7 +182,7 @@ int main(int argc, char **argv) {
   data_start("deploy/app/art");
   dd = data_dir();
   if (!dd || !strstr(dd, "nuvio-trocaarte-dados")) {
-    fprintf(stderr, "recuse: NUVIO_DADOS tem de apontar para a pasta temporaria "
+    fprintf(stderr, "refusing: NUVIO_DADOS must point to the temporary folder "
                     "do teste (dados_dir = \"%s\")\n", dd ? dd : "");
     return 1;
   }

@@ -267,7 +267,7 @@ int main(void) {
          !hasRow("col_c") && !hasRow("col_d"));
   assert(hasRow("solto_a") && hasRow("solto_b"));
   assert(nPublished == 2);
-  puts("ok  #18: catalogo de colecao da conta (so addonId) nao vira fileira solta");
+  puts("ok  #18: account collection catalog (addonId only) doesn't become a loose row");
 
   // ---------------------------------------------------------------- case 2
   // THE CEILING. With limit 2 and the collection's catalogs at the FRONT of the
@@ -281,7 +281,7 @@ int main(void) {
   assert(nPublished == 2);
   assert(hasRow("solto_a") && hasRow("solto_b"));
   assert(requestsOfCatalog == 2);   // and it didn't spend a request on the collection's ones
-  puts("ok  #18: fileira dentro de colecao nao consome vaga do teto");
+  puts("ok  #18: row inside a collection doesn't use up a slot of the ceiling");
 
   // ---------------------------------------------------------------- case 3
   // THE COLLECTION ARRIVING AFTER ASSEMBLY (slow sync, or collection created in
@@ -293,16 +293,16 @@ int main(void) {
   limitRows = 2;
   desc_start();
   waitCycle();
-  list_all("caso 3 (sem colecao)");
+  list_all("case 3 (no collection)");
   assert(nPublished == 2 && hasRow("col_a") && hasRow("col_b"));
   assert(desc_catalogs_outside() > 0);   // the ceiling LEFT a catalog unrequested
   assert(col_set_json(COLLECTION_DA_ACCOUNT) == 2);
   desc_rebuild_rows();
   waitCycle();
-  list_all("caso 3 (depois da remontagem)");
+  list_all("case 3 (after the rebuild)");
   assert(nPublished == 2);
   assert(hasRow("solto_a") && hasRow("solto_b"));
-  puts("ok  #18: colecao que chega tarde nao deixa a home abaixo do limite");
+  puts("ok  #18: a collection that arrives late doesn't leave home below the limit");
 
   // Current report's profile: Xperience declares hundreds of catalogs, but the
   // person selected ZERO rows and only built collections. No manifest catalog
@@ -321,7 +321,7 @@ int main(void) {
   desc_start();
   waitCycle();
   assert(nPublished == 0 && requestsOfCatalog == 0);
-  puts("ok  zero linhas escolhidas e colecoes presentes nao le catalogos da Home");
+  puts("ok  zero rows chosen and collections present doesn't read Home catalogs");
 
   puts("colfileiras: tudo ok");
   return 0;

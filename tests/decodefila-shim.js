@@ -16,7 +16,7 @@
 // src/webp.c's rerouting to the old path.
 (function () {
   var wt = require('node:worker_threads');
-  if (!wt.isMainThread) return;           // pthreads do Emscripten: nada a fazer
+  if (!wt.isMainThread) return;           // Emscripten pthreads: nothing to do
   var path = require('node:path');
   var Original = globalThis.Worker;
   var raiz = process.env.NV_RAIZ || process.cwd();

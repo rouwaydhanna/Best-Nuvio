@@ -25,7 +25,7 @@
 
 #include "../src/series_audio.c"
 
-// --- DUBLE DA REDE -----------------------------------------------------------
+// --- NETWORK DOUBLE -----------------------------------------------------------
 
 static int  nRequests;
 static char lastUrl[300];
@@ -67,7 +67,7 @@ char *test_net_with(const char *url, int sec, const char *const *cab) {
 // --- CONFERENCIAS ------------------------------------------------------------
 
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); \
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); \
                                          printf("\n"); } } while (0)
 
 // Waits for the thread to finish. The network double is instantaneous, so this
@@ -79,7 +79,7 @@ static void wait_(void) {
     struct timespec t = { 0, 2000000 };  /* 2 ms */
     nanosleep(&t, NULL);
   }
-  CHECK(!series_audio_loading(), "o fio nao terminou em 4 s");
+  CHECK(!series_audio_loading(), "the thread didn't finish in 4 s");
 }
 
 // Zeroes the module as if the process had just been born, WITHOUT TOUCHING THE
@@ -131,7 +131,7 @@ int main(void) {
   // THE LOCK. Without it this test writes serieaud-*.txt inside the ~/.nuvio of
   // whoever runs it.
   if (!dir || !dir[0]) {
-    printf("serieaud: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("series_audience: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -144,7 +144,7 @@ int main(void) {
   // --- 1. READING A REAL /stats ---------------------------------------------
   { SaEp d;
     memset(&d, 0, sizeof d);
-    CHECK(readStats(BB_E1, &d) == 1, "o corpo real do E1 nao foi lido");
+    CHECK(readStats(BB_E1, &d) == 1, "E1's real body wasn't read");
     CHECK(d.watchers == 387823, "watchers %ld", d.watchers);
     CHECK(d.plays == 460619, "plays %ld", d.plays);
     CHECK(d.comments == 29, "comments %d", d.comments);
@@ -152,9 +152,9 @@ int main(void) {
     // Empty body, error body and NULL cannot become "0 viewers": zero is a number,
     // and a chart with zero says something that nobody measured.
     memset(&d, 0, sizeof d);
-    CHECK(readStats(NULL, &d) == 0, "NULL virou dado");
-    CHECK(readStats("{\"error\":\"not found\"}", &d) == 0, "erro virou dado");
-    CHECK(d.has == 0, "marcou tem=1 sem watchers"); }
+    CHECK(readStats(NULL, &d) == 0, "NULL became data");
+    CHECK(readStats("{\"error\":\"not found\"}", &d) == 0, "error became data");
+    CHECK(d.has == 0, "marked tem=1 without watchers"); }
 
   // --- 2. TEMPORADA COMPLETA, CURVA DESCENDENTE -----------------------------
   clearReplies();
@@ -173,7 +173,7 @@ int main(void) {
   // 460619/387823 = 1.1877 -> 119 centesimos.
   CHECK(series_audio_rewatch(0) == 119, "rever do E1 %d", series_audio_rewatch(0));
   // 24126034/404730 = 59.61 -> 5961 centesimos.
-  CHECK(series_audio_rewatch_series() == 5961, "rever da serie %d", series_audio_rewatch_series());
+  CHECK(series_audio_rewatch_series() == 5961, "series rewatch %d", series_audio_rewatch_series());
   CHECK(series_audio_rating_media() == 83, "media %d", series_audio_rating_media());
   CHECK(series_audio_best() == 6 && series_audio_worst() == 0,
           "melhor %d pior %d", series_audio_best(), series_audio_worst());
@@ -181,13 +181,13 @@ int main(void) {
   // --- 3. SEASON WITH HOLES -------------------------------------------------
   // Episodes 2..6 did not answer. What must NOT happen: becoming zero,
   // contaminating the average, or making E7's retention change.
-  CHECK(series_audio_has_stats(0) == 1, "E1 sem stats");
-  CHECK(series_audio_has_stats(1) == 0, "E2 devia estar sem stats");
-  CHECK(series_audio_retention(1) == -1, "E2 sem dado devolveu %d", series_audio_retention(1));
-  CHECK(series_audio_rewatch(1) == -1, "rever do E2 sem dado devolveu %d", series_audio_rewatch(1));
-  CHECK(series_audio_watchers(1) == 0, "E2 sem dado tem watchers %ld",
+  CHECK(series_audio_has_stats(0) == 1, "E1 without stats");
+  CHECK(series_audio_has_stats(1) == 0, "E2 should be without stats");
+  CHECK(series_audio_retention(1) == -1, "E2 without data returned %d", series_audio_retention(1));
+  CHECK(series_audio_rewatch(1) == -1, "E2 rewatch without data returned %d", series_audio_rewatch(1));
+  CHECK(series_audio_watchers(1) == 0, "E2 without data has watchers %ld",
           series_audio_watchers(1));
-  CHECK(series_audio_retention(6) == 949, "buraco mexeu na retencao do E7");
+  CHECK(series_audio_retention(6) == 949, "gap touched E7's retention");
 
   // --- 4. THE TRAP: E2 WITH MORE PEOPLE THAN E1 -----------------------------
   // MEASURED on Trakt (star-trek-deep-space-nine S1, 16/09/2026). Clamping at
@@ -215,7 +215,7 @@ int main(void) {
   CHECK(series_audio_watchers(0) == 25164, "E1 do cache %ld", series_audio_watchers(0));
   CHECK(series_audio_retention(1) == 1003, "retencao do cache %d", series_audio_retention(1));
   CHECK(series_audio_rewatch_series() == -1 || series_audio_rewatch_series() > 0,
-          "indice da serie incoerente");
+          "incoherent series index");
 
   // --- 6. THE CACHE DOES NOT SERVE ANOTHER SEASON OR ANOTHER SERIES ---------
   // A file from the wrong season would draw a chart that looks right with the
@@ -224,9 +224,9 @@ int main(void) {
   clearReplies();
   respEp[1] = BB_E1;
   for (i = 0; i < 3; i++) { epNum[i] = i + 1; rating[i] = 75; }
-  series_audio_open("tt0106145", 2, epNum, rating, 3);  // temporada 2, sem cache
+  series_audio_open("tt0106145", 2, epNum, rating, 3);  // season 2, no cache
   wait_();
-  CHECK(nRequests == 4, "T2 sem cache gastou %d pedidos, esperava 4", nRequests);
+  CHECK(nRequests == 4, "S2 without cache used %d requests, expected 4", nRequests);
 
   // --- 7. EXPIRED CACHE ------------------------------------------------------
   // A file with an old date must be ignored: watchers of a new series still
@@ -242,7 +242,7 @@ int main(void) {
              (long long)time(NULL) - (long long)(SA_VALIDITY_DAYS + 1) * 86400);
     data_path(path_str, sizeof path_str, name_str);
     f = fopen(path_str, "w");
-    CHECK(f != NULL, "nao consegui gravar o cache vencido em %s", path_str);
+    CHECK(f != NULL, "couldn't write the expired cache to %s", path_str);
     if (f) { fputs(buf, f); fclose(f); }
     simulateBoot();
     clearReplies();
@@ -273,12 +273,12 @@ int main(void) {
     for (i = 0; i < 3; i++) { epNum[i] = i + 1; rating[i] = 75; }
     series_audio_open("tt4444444", 1, epNum, rating, 3);
     wait_();
-    CHECK(nRequests == 2, "2a visita: %d pedidos, esperava so os 2 que faltavam",
+    CHECK(nRequests == 2, "2nd visit: %d requests, expected only the 2 missing",
             nRequests);
     CHECK(series_audio_watchers(0) == 387823, "o E1 do cache se perdeu (%ld)",
             series_audio_watchers(0));
     CHECK(series_audio_has_stats(1) && series_audio_has_stats(2),
-            "os episodios que faltavam nao foram completados"); }
+            "the missing episodes weren't completed"); }
 
   // --- 8. EPISODE CEILING ----------------------------------------------------
   // A season larger than SA_EP_MAX cannot become SA_EP_MAX+1 requests nor
@@ -293,7 +293,7 @@ int main(void) {
             series_audio_n(), SA_EP_MAX);
     CHECK(nRequests == SA_EP_MAX + 1, "pedidos %d, esperava %d",
             nRequests, SA_EP_MAX + 1);
-    CHECK(truncated == 1, "a temporada truncada nao ficou marcada"); }
+    CHECK(truncated == 1, "the truncated season wasn't marked"); }
 
   // --- 9. ABANDONMENT --------------------------------------------------------
   // Leaving the section midway needs to STOP the requests. Here the abandonment
@@ -307,8 +307,8 @@ int main(void) {
     series_audio_open("tt8888888", 1, epNum, rating, 3);
     series_audio_close();
     wait_();
-    CHECK(nRequests <= 4, "abandono nao limitou os pedidos (%d)", nRequests); }
+    CHECK(nRequests <= 4, "abandoning didn't limit the requests (%d)", nRequests); }
 
-  printf(failures ? "serieaud: %d falha(s)\n" : "serieaud: ok\n", failures);
+  printf(failures ? "series_audience: %d failure(s)\n" : "serieaud: ok\n", failures);
   return failures ? 1 : 0;
 }

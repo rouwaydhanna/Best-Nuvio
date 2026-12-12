@@ -7,11 +7,11 @@ binding = "DB"
 database_name = "nuvio-recomendacoes"
 database_id = "fbea4764-9125-474e-ae4e-875d2e21b2fc"
 
-# Limpeza da retencao de 90 dias.
+# 90-day retention cleanup.
 [triggers]
 crons = ["17 4 * * *"]
 
-# Segredos (nao vao aqui; use `wrangler secret put`):
+# Secrets (they don't go here; use `wrangler secret put`):
 #   TRAKT_CLIENT_ID     client id do aplicativo no Trakt
-#   SUPABASE_URL        url do projeto Supabase do Nuvio (so para verificar o token)
+#   SUPABASE_URL        url of the Nuvio Supabase project (only to verify the token)
 #   SUPABASE_ANON_KEY   anon key do mesmo projeto

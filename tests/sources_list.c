@@ -101,7 +101,7 @@ static void checkSheetFull(const Stream *l, int n, const char *scenario) {
   { int esc = -1;
     assert(stream_sheet_chose(&esc));
     assert(esc == N_TOTAL - 1); }
-  printf("fontes_lista: %s: %d de %d na folha\n", scenario, stream_sheet_n(), N_TOTAL);
+  printf("sources_list: %s: %d of %d on the sheet\n", scenario, stream_sheet_n(), N_TOTAL);
 }
 
 int main(void) {
@@ -117,13 +117,13 @@ int main(void) {
   assert(debrid_active());
 
   settings(dir, 0, 0);   // Melhor fonte, no cap
-  checkSheetFull(l, n, "melhor fonte");
-  settings(dir, 1, 0);   // Primeira da lista
+  checkSheetFull(l, n, "best source");
+  settings(dir, 1, 0);   // First in list
   checkSheetFull(l, n, "primeira da lista");
   settings(dir, 1, 2);   // Primeira da lista + 1080p cap: cap and preference
-  checkSheetFull(l, n, "primeira da lista, teto 1080p");
-  settings(dir, 0, 3);   // Melhor fonte + teto 720p
-  checkSheetFull(l, n, "melhor fonte, teto 720p");
+  checkSheetFull(l, n, "first in list, 1080p cap");
+  settings(dir, 0, 3);   // Best source + 720p cap
+  checkSheetFull(l, n, "best source, 720p cap");
 
   // The addons stay in the strip above the list; the other filters stay in the panel.
   stream_set_list(l, n);
@@ -140,7 +140,7 @@ int main(void) {
   stream_sheet_open();   // reabrir volta a "Todos"
   assert(stream_sheet_n() == N_TOTAL);
   keycode(SDLK_ESCAPE);
-  puts("fontes_lista: filtro de provedor e escolha da pessoa, e reabrir volta a todas");
+  puts("sources_list: provider filter and the person's choice, and reopening goes back to all");
 
   // Type and resolution are independent: a 1080p torrent stays visible after
   // turning on both, and reopening clears the filters.
@@ -162,7 +162,7 @@ int main(void) {
   stream_sheet_open();
   assert(stream_sheet_n() == N_TOTAL);
   keycode(SDLK_ESCAPE);
-  puts("fontes_lista: filtros de tipo e resolução funcionam e não persistem");
+  puts("sources_list: type and resolution filters work and don't persist");
 
   // Reload has its own button at the top of the sources screen.
   stream_sheet_open();
@@ -189,7 +189,7 @@ int main(void) {
     keycode(SDLK_DOWN);
     keycode(SDLK_RETURN);
     { int esc=-1; assert(stream_sheet_chose(&esc)); assert(esc==6); }
-    puts("fontes_lista: última aba acessível com faixa de addons cheia");
+    puts("sources_list: last tab reachable with a full addon strip");
   }
 
   // WITH NO DEBRID AT ALL url-less torrents are dropped (they would never play), and the log says
@@ -201,6 +201,6 @@ int main(void) {
   assert(stream_n() == N_A + N_C);
   assert(stream_sheet_n() == N_A + N_C);
   keycode(SDLK_ESCAPE);
-  puts("fontes_lista: sem debrid so saem os torrents sem url");
+  puts("sources_list: without debrid only torrents without a url go out");
   return 0;
 }

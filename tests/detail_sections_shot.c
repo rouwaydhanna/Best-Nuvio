@@ -455,7 +455,7 @@ int main(int argc, char **argv) {
   data_start("deploy/app/art");
   dd = data_dir();
   if (!dd || !strstr(dd, "nuvio-detsec-dados")) {
-    fprintf(stderr, "recuse: NUVIO_DADOS tem de apontar para a pasta temporaria "
+    fprintf(stderr, "refusing: NUVIO_DADOS must point to the temporary folder "
                     "do teste (dados_dir = \"%s\")\n", dd ? dd : "");
     return 1;
   }
@@ -506,7 +506,7 @@ int main(int argc, char **argv) {
   //        season it already has in memory — repeating the SAME one redoes
   //        nothing, and that's how it should behave.
   cacheAudience(IMDB_SERIES, 2, 3);
-  open_(0, SEC_SEASONS, 0);          // T1: sem cache, fica vazia
+  open_(0, SEC_SEASONS, 0);          // T1: no cache, stays empty
   focus.row = SEC_AUD_ARC; focus.column = 0;
   frames(30);
   focus.row = SEC_SEASONS; focus.column = 1;   // back to T2
@@ -522,7 +522,7 @@ int main(int argc, char **argv) {
   //         what proves the HEIGHT FLOOR: the radar's header has to stay below
   //         the arc even with the arc empty. Without the floor, the previous
   //         capture showed "Drop-off radar" written over the curve.
-  focus.row = SEC_SEASONS; focus.column = 0;   // T1: sem cache
+  focus.row = SEC_SEASONS; focus.column = 0;   // T1: no cache
   frames(3);
   focus.row = SEC_AUD_ARC; focus.column = 0;
   frames(120);

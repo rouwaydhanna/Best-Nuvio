@@ -20,7 +20,7 @@ if grep -qE 'NV_SEEKR_API_KEY|sk_live_' "$tmp/env"; then
 fi
 printf '%s' "$fake" > "$tmp/unsafe"
 if python3 tools/check-no-private-keys.py "$tmp/unsafe" >/dev/null 2>&1; then
-  echo 'checagem de chave Seekr nao detectou a credencial' >&2
+  echo 'Seekr key check didn’t detect the credential' >&2
   exit 1
 fi
 echo 'seekr build key: ok'

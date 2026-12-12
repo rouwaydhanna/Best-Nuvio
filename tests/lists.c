@@ -19,7 +19,7 @@
 
 static int failures;
 #define CHECK(cond, ...) do { \
-  if (!(cond)) { failures++; printf("  FALHOU: "); printf(__VA_ARGS__); printf("\n"); } \
+  if (!(cond)) { failures++; printf("  FAILED: "); printf(__VA_ARGS__); printf("\n"); } \
   else { printf("  ok: "); printf(__VA_ARGS__); printf("\n"); } \
 } while (0)
 
@@ -27,7 +27,7 @@ static char *read_in(const char *path_str) {
   FILE *f = fopen(path_str, "rb");
   long n;
   char *b;
-  if (!f) { printf("nao abri %s\n", path_str); exit(2); }
+  if (!f) { printf("couldn't open %s\n", path_str); exit(2); }
   fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
   b = malloc((size_t)n + 1);
   assert(b);
@@ -51,10 +51,10 @@ static void testTraktMy(void) {
   // THE `user` OBJECT ALSO HAS `ids`. If the reading matched the first occurrence of the
   // name in the text, a response with `user` before `ids` would return the owner's
   // slug as the list's id — and the list would open empty, with no error at all.
-  CHECK(a && !strcmp(a->author, "usuario-de-teste"), "autor da raiz, nao do ids aninhado");
+  CHECK(a && !strcmp(a->author, "usuario-de-teste"), "author from the root, not from the nested ids");
   CHECK(a && a->items == 42, "item_count 42 (veio %d)", a ? a->items : -1);
   CHECK(a && a->likes == 3, "likes 3 (veio %d)", a ? a->likes : -1);
-  CHECK(b && b->traktId == 2200311, "id da segunda");
+  CHECK(b && b->traktId == 2200311, "id of the second");
   free(j);
 }
 
@@ -82,7 +82,7 @@ static void testSimkl(void) {
   printf("\n[3] /sync/all-items/movies/plantowatch\n");
   // Without imdb there is no way to ask Cinemeta for art or open the detail: the item
   // would be a gray poster that does not respond. It stays out.
-  CHECK(n == 2, "dois itens; o sem imdb fora (veio %d)", n);
+  CHECK(n == 2, "two items; the one without imdb out (got %d)", n);
   CHECK(!strcmp(v[0].title_text, "Aftersun"), "titulo do primeiro");
   CHECK(!strcmp(v[0].imdb, "tt19770238"), "imdb de dentro de ids (veio %s)", v[0].imdb);
   CHECK(!strcmp(v[0].kind, "movie"), "tipo movie");
@@ -111,44 +111,44 @@ static void testPinSurvives(void) {
   printf("\n[4] fixar sobrevive a um reinicio\n");
   profiles_set_active(1);
   lst_start();
-  CHECK(!lst_pinned(&l), "comeca sem nada fixado");
+  CHECK(!lst_pinned(&l), "starts with nothing pinned");
   CHECK(lst_toggle_pinned(&l) == 1, "fixa e devolve 1");
-  CHECK(lst_pinned(&l), "fica fixada na mesma sessao");
+  CHECK(lst_pinned(&l), "stays pinned in the same session");
 
   // THE RESTART, the way the app does it: the process dies with the state in
   // memory and the next session reads from the profile's file. lst_forget + lst_start
   // is exactly that pair.
   lst_forget();
   lst_start();
-  CHECK(lst_pinned(&l), "continua fixada depois do reinicio");
+  CHECK(lst_pinned(&l), "still pinned after the restart");
 
   lst_request_pinned();
-  CHECK(lst_n() == 1, "a aba Fixadas mostra uma (veio %d)", lst_n());
+  CHECK(lst_n() == 1, "the Pinned tab shows one (got %d)", lst_n());
   CHECK(lst_list(0) && lst_list(0)->traktId == 1049904, "e a certa");
 }
 
-// --------------------------------------------------- 3. isolamento por perfil
+// --------------------------------------------------- 3. isolation per profile
 
 static void testIsolationProfile(void) {
   LstList a = listTrakt(1049904, "Clássicos do terror");
   LstList b = listTrakt(8842211, "A24 — tudo");
-  printf("\n[5] cada perfil tem as suas\n");
+  printf("\n[5] each profile has its own\n");
   profiles_set_active(2);
   lst_forget();
   lst_start();
-  CHECK(!lst_pinned(&a), "o perfil 2 nao herda a fixada do perfil 1");
-  CHECK(lst_toggle_pinned(&b) == 1, "o perfil 2 fixa a sua");
-  CHECK(lst_pinned(&b) && !lst_pinned(&a), "o perfil 2 ve so a dele");
+  CHECK(!lst_pinned(&a), "profile 2 doesn't inherit profile 1's pin");
+  CHECK(lst_toggle_pinned(&b) == 1, "profile 2 pins its own");
+  CHECK(lst_pinned(&b) && !lst_pinned(&a), "profile 2 sees only its own");
 
   profiles_set_active(1);
   lst_forget();
   lst_start();
-  CHECK(lst_pinned(&a), "o perfil 1 continua com a dele");
-  CHECK(!lst_pinned(&b), "e nao ve a do perfil 2");
+  CHECK(lst_pinned(&a), "profile 1 keeps its own");
+  CHECK(!lst_pinned(&b), "and doesn't see profile 2's");
   { char expected[64];
     snprintf(expected, sizeof expected, "listas-p1.txt");
     CHECK(!strcmp(lst_file(), expected),
-            "o arquivo do perfil 1 e %s (veio %s)", expected, lst_file()); }
+            "profile 1's file is %s (got %s)", expected, lst_file()); }
 }
 
 // ----------------------------------------------- 4. the Home receives a row
@@ -177,17 +177,17 @@ static void testAddInHome(void) {
   lst_forget();
   lst_start();
   lst_toggle_pinned(&l);
-  CHECK(!folderDaList(1049904, NULL), "antes da acao nao ha pasta");
+  CHECK(!folderDaList(1049904, NULL), "before the action there is no folder");
   CHECK(lst_toggle_home(&l) == 1, "a acao devolve 1 (ligada)");
   CHECK(folderDaList(1049904, &f), "a pasta existe em col_folder()");
-  CHECK(f.nSources == 1, "com uma fonte (veio %d)", f.nSources);
+  CHECK(f.nSources == 1, "with one source (got %d)", f.nSources);
   // REUSE, and not a new mechanism: it is the SAME ColSource that collections.c builds for
   // the site editor's "trakt" provider, and the same one that desc_see_all_source fetches
   // at /lists/<id>/items.
   CHECK(!strcmp(f.sources[0].prov, "trakt"), "provedor trakt (veio %s)", f.sources[0].prov);
-  CHECK(f.sources[0].traktList == 1049904, "id da lista na fonte (veio %ld)",
+  CHECK(f.sources[0].traktList == 1049904, "list id in the source (got %ld)",
           f.sources[0].traktList);
-  CHECK(!strcmp(f.group, "My lists"), "grupo da fileira (veio %s)", f.group);
+  CHECK(!strcmp(f.group, "My lists"), "row group (got %s)", f.group);
   col_key_group(f.group, key2, sizeof key2);
   CHECK(!strncmp(key2, "collection_", 11),
           "a chave de fileira e de colecao: %s", key2);
@@ -200,8 +200,8 @@ static void testAddInHome(void) {
       "\"sources\":[{\"provider\":\"addon\",\"addonBaseUrl\":\"https://x.tv\","
       "\"type\":\"movie\",\"catalogId\":\"top\"}]}]}]";
     int fresh_ones = col_set_json(json);
-    CHECK(fresh_ones == 1, "o pull da conta trouxe 1 pasta (veio %d)", fresh_ones);
-    CHECK(folderDaList(1049904, NULL), "a pasta da lista sobreviveu ao pull"); }
+    CHECK(fresh_ones == 1, "the account pull brought 1 folder (got %d)", fresh_ones);
+    CHECK(folderDaList(1049904, NULL), "the list folder survived the pull"); }
 
   CHECK(lst_toggle_home(&l) == 0, "desligar devolve 0");
   CHECK(!folderDaList(1049904, NULL), "e a pasta sai de col_folder()");
@@ -225,13 +225,13 @@ static void testLogout(void) {
   lst_start();
   lst_toggle_pinned(&l);
   lst_toggle_home(&l);
-  CHECK(lst_pinned(&l) && folderDaList(1049904, NULL), "fixada e na Home");
+  CHECK(lst_pinned(&l) && folderDaList(1049904, NULL), "pinned and on Home");
   // LOGOUT calls this (see the note in lists.h about the missing line in
   // settings.c). The test calls the function directly because it is what is under test.
   lst_forget_account();
-  CHECK(!folderDaList(1049904, NULL), "a pasta sai da Home no logout");
+  CHECK(!folderDaList(1049904, NULL), "the folder leaves Home on logout");
   lst_start();
-  CHECK(!lst_pinned(&l), "e o arquivo do perfil nao a devolve");
+  CHECK(!lst_pinned(&l), "and the profile file doesn't bring it back");
 }
 
 // ---------------------------------------------------------------------- main
@@ -239,12 +239,12 @@ static void testLogout(void) {
 int main(void) {
   const char *want = getenv("NUVIO_DADOS");
   if (!want || !*want) {
-    printf("RECUSADO: rode por tests/lists.sh — NUVIO_DADOS nao esta definido.\n");
+    printf("REFUSED: run through tests/lists.sh — NUVIO_DADOS is not set.\n");
     return 2;
   }
   data_start(want);
   if (strcmp(data_dir(), want)) {
-    printf("RECUSADO: dados_dir()=\"%s\" nao e a pasta do teste \"%s\".\n",
+    printf("REFUSED: dados_dir()=\"%s\" isn't the test folder \"%s\".\n",
            data_dir(), want);
     return 2;
   }
@@ -258,7 +258,7 @@ int main(void) {
   testAddInHome();
   testLogout();
 
-  printf("\n%s (%d falha%s)\n", failures ? "FALHOU" : "PASSOU", failures,
+  printf("\n%s (%d failure%s)\n", failures ? "FALHOU" : "PASSOU", failures,
          failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

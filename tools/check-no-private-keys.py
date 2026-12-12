@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recusa artefatos que ainda contenham credenciais privadas do desenvolvedor."""
+"""Refuses artifacts that still contain the developer's private credentials."""
 import os
 import re
 import sys

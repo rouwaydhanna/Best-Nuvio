@@ -61,7 +61,7 @@ const MARCA = '/nuvio/sessao-viva.txt';
       await page.waitForFunction(() => window.pronto);
       return page.evaluate(async (marca) => {
         await Module.ccall('data_start', null, ['string'], ['/unused'], { async: true });
-        if (!Module.ccall('data_persistent', 'number', [], [])) throw new Error('IDBFS nao montou');
+        if (!Module.ccall('data_persistent', 'number', [], [])) throw new Error('IDBFS didn’t mount');
         const temMarca = Module.FS.analyzePath(marca).exists;
         const despedida = Module.ccall('data_farewell_read', 'number', [], []);
         return { temMarca, despedida };
@@ -110,7 +110,7 @@ const MARCA = '/nuvio/sessao-viva.txt';
     await gravarMarcaDuravel();
     await page.evaluate(() => Module.ccall('data_erase', 'number', ['string'], ['sessao-viva.txt']));
     await morrer();
-    confere('saida antiga: a marca apagada volta no arranque seguinte', (await arrancar()).temMarca, true);
+    confere('old exit: the deleted mark comes back on the next startup', (await arrancar()).temMarca, true);
 
     // 1. Fixed clean exit: farewell + flush before the exit.
     await gravarMarcaDuravel();
@@ -121,12 +121,12 @@ const MARCA = '/nuvio/sessao-viva.txt';
       Module.ccall('data_unload_e_quit', null, [], []);
     }));
     await morrer();
-    confere('saida pelo app: sem marca e com despedida=fim', await arrancar(), { temMarca: false, despedida: 1 });
+    confere('exit through the app: no mark and with farewell=end', await arrancar(), { temMarca: false, despedida: 1 });
 
     // 2. The farewell is worth one session only: this one crashed (reload with nothing).
     await gravarMarcaDuravel();
     await morrer();
-    confere('queda depois de uma saida limpa: marca e sem despedida', await arrancar(), { temMarca: true, despedida: 0 });
+    confere('crash after a clean exit: mark and no farewell', await arrancar(), { temMarca: true, despedida: 0 });
 
     // 3. Page hidden and the TV kills the app (Home/Exit): the mark stays, but
     //    the farewell says "oculto" — it is not the app crashing.
@@ -149,10 +149,10 @@ const MARCA = '/nuvio/sessao-viva.txt';
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await morrer();
-    confere('escondeu, voltou e caiu: sem despedida', await arrancar(), { temMarca: true, despedida: 0 });
+    confere('hid, came back and crashed: no farewell', await arrancar(), { temMarca: true, despedida: 0 });
 
     if (erros.length) throw new Error(erros.join('\n'));
-    console.log('PASS despedida da sessao no Tizen (issue #120)');
+    console.log('PASS session farewell on Tizen (issue #120)');
   } finally {
     if (browser) await browser.close();
     if (server) await new Promise(r => server.close(r));

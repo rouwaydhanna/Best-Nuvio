@@ -5,5 +5,5 @@
 # servidor/recomendacoes/teste-trailer.mjs. Without node on the machine, it skips.
 set -eu
 cd "$(dirname "$0")/.."
-command -v node >/dev/null || { echo "sem node: pulado"; exit 0; }
+command -v node >/dev/null || { echo "no node: skipped"; exit 0; }
 node --no-warnings servidor/recomendacoes/teste-trailer.mjs

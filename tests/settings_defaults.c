@@ -58,7 +58,7 @@ int main(void) {
   assert(value[AJ_PROF_BORDER] == 28);         // cardDepthEdgeStrength
   assert(value[AJ_PROF_GLOW] == 10);        // cardDepthSheenStrength
   assert(value[AJ_WIDTH_DP] == 126);
-  assert(value[AJ_RADIUS_DP] == 12);            // canto normal, nao pilula
+  assert(value[AJ_RADIUS_DP] == 12);            // normal corner, not a pill
   assert(value[AJ_QUALITY_IMG] == 1);       // Padrao
   assert(value[AJ_LANG] == 1);              // English (release publico)
   assert(value[AJ_ANIM] == 0);                // animacoes completas

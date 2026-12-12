@@ -2,9 +2,9 @@
 #include <stdio.h>
 
 int main(void) {
-  puts("antes de marco_iniciar");
+  puts("before marco_iniciar");
   milestone_start();
-  puts("depois de marco_iniciar");
-  milestone("relogio e arquivo ok");
+  puts("after marco_iniciar");
+  milestone("clock and file ok");
   return 0;
 }

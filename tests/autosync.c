@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 static int failures;
-#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); failures++; } } while (0)
+#define OK(c, m) do { if (!(c)) { printf("FAILED: %s\n", m); failures++; } } while (0)
 int main(void) {
   static double ri[2000], rf[2000], ai[2000], af[2000];
   double conf;
@@ -120,7 +120,7 @@ int main(void) {
       OK(fabs(autosync_pieces_file(&pc, 1000) - 1000) < 1e-9, "checked part unchanged");
       OK(fabs(autosync_pieces_file(&pc, 2500) - 2497) < 0.06, "later part moved"); }
   }
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ok autosync\n");
   return 0;
 }

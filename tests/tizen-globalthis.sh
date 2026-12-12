@@ -22,7 +22,7 @@ cat tools/tizen-globalthis.js "$OUT/sem.js" > "$OUT/com.js"
 
 for mode in pagina worker; do
   if "$LEGACY_NODE" "$RUNNER" "$OUT/sem.js" "$mode" > "$OUT/sem-$mode.log" 2>&1; then
-    echo "FAIL: sem polyfill passou como $mode; o motor tem globalThis?" >&2
+    echo "FAIL: without polyfill passed as $mode; does the engine have globalThis?" >&2
     cat "$OUT/sem-$mode.log" >&2
     exit 1
   fi
@@ -40,7 +40,7 @@ done
 
 # The real artifact must carry the polyfill (tools/tizen.sh).
 if ! head -n 1 "$GLUE" | grep -q 'nuvio:globalThis'; then
-  echo "FAIL: $GLUE nao comeca pelo polyfill; rode tools/tizen.sh" >&2
+  echo "FAIL: $GLUE doesn't start with the polyfill; run tools/tizen.sh" >&2
   exit 1
 fi
-echo 'PASS: sem polyfill morre na linha 6 (pagina e worker); com polyfill avalia'
+echo 'PASS: without polyfill dies on line 6 (page and worker); with polyfill it evaluates'

@@ -16,7 +16,7 @@ void extras_test_url_hero(char *dst, unsigned cap, int series2, long id, const c
 
 static int failures;
 static void check(const char *name_str, int ok) {
-  printf("%s %s\n", ok ? "ok" : "FALHOU:", name_str);
+  printf("%s %s\n", ok ? "ok" : "FAILED:", name_str);
   if (!ok) failures++;
 }
 
@@ -46,17 +46,17 @@ int main(void) {
   check("ficha de filme pede pt,en,null",
         strstr(url, "videos") && strstr(url, "include_video_language=pt,en,null"));
   extras_test_url_sheet(url, sizeof url, 0, 603, "en-US", 1);
-  check("idioma en nao repete en", strstr(url, "include_video_language=en,null") != NULL);
+  check("language en doesn't repeat en", strstr(url, "include_video_language=en,null") != NULL);
   extras_test_url_sheet(url, sizeof url, 1, 1399, "pt-BR", 0);
-  check("trailers desligado nao pede videos",
+  check("trailers off doesn't ask for videos",
         !strstr(url, "videos") && !strstr(url, "include_video_language"));
 
   n = extras_test_trailers_sheet(body_text, 1, "pt-BR", yt, EX_TRAILER_MAX);
   printf("   serie: %d trailer(s):", n);
   for (i = 0; i < n; i++) printf(" %s", yt[i]);
   printf("\n");
-  check("serie com videos en/null tem trailer", n > 0);
-  check("primeiro e o da temporada mais recente",
+  check("series with en/null videos has a trailer", n > 0);
+  check("first is the most recent season's",
         n > 0 && !strcmp(yt[0], "s3TrailerEN"));
   for (i = 0; i < n; i++)
     if (!strcmp(yt[i], "ep4Preview1")) hasEp = 1;
@@ -65,16 +65,16 @@ int main(void) {
 
   // HERO: the same /videos, the same choice.
   extras_test_url_hero(url, sizeof url, 1, 1399, "pt-BR");
-  check("hero de serie pede /tv/<id>/videos com pt,en,null",
+  check("series hero asks /tv/<id>/videos with pt,en,null",
         strstr(url, "/tv/1399/videos?") &&
         strstr(url, "include_video_language=pt,en,null"));
   { char h[16];
     const char *block = strchr(strstr(body_text, "\"videos\""), '{');
     int nh = extras_test_hero_series(block, "pt-BR", h, sizeof h);
-    check("hero de serie escolhe a temporada mais recente",
+    check("series hero picks the most recent season",
           nh == 3 && !strcmp(h, "s3TrailerEN")); }
 
   free(body_text);
-  puts(failures ? "trailer-serie: FALHOU" : "trailer-serie: tudo ok");
+  puts(failures ? "trailer-series: FAILED" : "trailer-serie: tudo ok");
   return failures ? 1 : 0;
 }

@@ -99,7 +99,7 @@ int main(void) {
   //    — which is exactly what the report's video shows.
   posplay_update(0.016f, 1016, 3016.0, 3600.0, 1, 0, 1);
   assert(!posplay_visible());
-  puts("ok  o cartao nao reabre depois do OK");
+  puts("ok  the card doesn't reopen after the OK");
 
   // 3. BACK stays on the episode: dismisses without requesting anything.
   posplay_close();
@@ -108,14 +108,14 @@ int main(void) {
   assert(!posplay_visible() && !posplay_asked_episode(&t, &e));
   posplay_update(0.016f, 1016, 3016.0, 3600.0, 1, 0, 1);
   assert(!posplay_visible());
-  puts("ok  Voltar dispensa sem pedir episodio");
+  puts("ok  Back dismisses without asking for an episode");
 
   // 4. DOWN gives the controls back (2) and also requests nothing.
   posplay_close();
   openPanel();
   assert(keycode(SDLK_DOWN) == 2);
   assert(!posplay_visible() && !posplay_asked_episode(&t, &e));
-  puts("ok  Baixo devolve o player sem pedir episodio");
+  puts("ok  Down gives back the player without asking for an episode");
 
   // 5. FINAL COUNTDOWN. The "A seguir em %d s" header, the 5 s constant and the
   //    block that consumes `closeEm` had existed from the start; what was
@@ -150,7 +150,7 @@ int main(void) {
   sleep_key();
   assert(keycode(SDLK_RETURN) == 1);
   assert(posplay_asked_episode(&t, &e) && t == 5 && e == 4);
-  puts("ok  depois de 3 episodios sem tecla pergunta se ainda assiste");
+  puts("ok  after 3 episodes without a key asks if still watching");
 
   // 5c. SLEEP TIMER "End of episode": the countdown ends and nothing plays.
   posplay_close();
@@ -160,7 +160,7 @@ int main(void) {
   posplay_update(0.016f, 1000 + 3100, 3600.0, 3600.0, 1, 0, 1);
   assert(!posplay_visible() && !posplay_asked_episode(&t, &e));
   assert(!sleep_on());
-  puts("ok  timer de sono no fim do episodio nao toca o proximo");
+  puts("ok  sleep timer at the end of the episode doesn't play the next");
 
   // 6. OUTSIDE THE WINDOW arms no countdown.
   posplay_close();
@@ -168,7 +168,7 @@ int main(void) {
   assert(!posplay_visible());
   posplay_update(0.016f, 1000 + 9000, 1809.0, 3600.0, 1, 0, 0);
   assert(!posplay_asked_episode(&t, &e));
-  puts("ok  fora da janela nada e armado");
+  puts("ok  outside the window nothing is armed");
 
   // 7. LAST EPISODE: there is no next, the panel does not come up.
   posplay_close();
@@ -181,7 +181,7 @@ int main(void) {
   assert(!posplay_visible());
   posplay_update(0.016f, 1000 + 9000, 3600.0, 3600.0, 1, 0, 1);
   assert(!posplay_asked_episode(&t, &e));
-  puts("ok  ultimo episodio nao oferece proximo");
+  puts("ok  last episode doesn't offer a next one");
 
   // 8. THE PLAYER DECIDES, not the catalog item. Seen only on the TV:
   //    playing T2E8 with the item still pointing at T2E6 (which is how the
@@ -199,7 +199,7 @@ int main(void) {
   assert(keycode(SDLK_RETURN) == 1);
   assert(posplay_asked_episode(&t, &e));
   assert(t == 5 && e == 9);               // and not 3, the "next" of E2
-  puts("ok  o proximo sai do episodio que o player toca");
+  puts("ok  the next comes from the episode the player is playing");
 
   // 9. A REAL CREDITS MARKER (janela 2) starts the countdown at once, like
   //    Max/Netflix: 10 s, not the final seconds of the file.
@@ -212,7 +212,7 @@ int main(void) {
   posplay_update(0.016f, 1000 + 10100, 3410.0, 3600.0, 1, 0, 2);
   assert(!posplay_visible());
   assert(posplay_asked_episode(&t, &e) && t == 5 && e == 9);
-  puts("ok  marcador de creditos: contagem de 10 s comeca na hora");
+  puts("ok  credits marker: 10 s countdown starts right away");
 
   // 10. WATCH CREDITS: RIGHT moves to it and stops the countdown; OK on it
   //     dismisses without asking for an episode.
@@ -230,7 +230,7 @@ int main(void) {
   assert(!posplay_visible() && !posplay_asked_episode(&t, &e));
   posplay_update(0.016f, 1000 + 41000, 3441.0, 3600.0, 1, 0, 2);
   assert(!posplay_visible());
-  puts("ok  Assistir creditos para a contagem e dispensa");
+  puts("ok  Watch credits stops the countdown and dismisses");
 
   // THE MOVIE PANEL MUST NOT COME UP AT THE START. Report: "More Like This
   // appears when the movie starts".
@@ -250,7 +250,7 @@ int main(void) {
   { struct { double dur, pos; int expected; const char *name_str; } cases[] = {
       { 3600.0,    0.0, 0, "filme de 1h no segundo zero" },
       { 3600.0,   30.0, 0, "filme de 1h aos 30 s" },
-      {  120.0,    0.0, 0, "video de 2 min no zero — mais curto que o piso" },
+      {  120.0,    0.0, 0, "2 min video at zero — shorter than the floor" },
       {   80.0,    5.0, 0, "video de 80 s logo no comeco" },
       { 3600.0, 3550.0, 1, "filme de 1h faltando 50 s" },
       {  120.0,  115.0, 1, "video de 2 min faltando 5 s" },
@@ -284,14 +284,14 @@ int main(void) {
         fclose(f);
       }
       if (decided != cases[k2].expected) {
-        fprintf(stderr, "FALHOU: %s -> decidiu=%d, esperava %d\n",
+        fprintf(stderr, "FAILED: %s -> decided=%d, expected %d\n",
                 cases[k2].name_str, decided, cases[k2].expected);
         assert(0);
       }
     }
     remove("/tmp/nuvio-posplay-log.txt");
     posplay_close(); }
-  puts("ok  o painel de filme nao sobe no comeco, e ainda sobe no fim");
+  puts("ok  the movie panel doesn't come up at the start, and still comes up at the end");
 
   // #115, Owlphibia29: "More like this appears too early — at the start of the
   // movie". The movie's credits marker went through unchecked: an "Opening
@@ -307,19 +307,19 @@ int main(void) {
       { "marcador no meio do filme",             3700.0, 7200.0, 3600.0, 0 },
       // Good marker: it decides, and before it nothing comes up (not even the
 // estimate).
-      { "marcador aceito, antes dele",           6800.0, 7200.0, 6900.0, 0 },
+      { "marker accepted, before it",           6800.0, 7200.0, 6900.0, 0 },
       { "marcador aceito, chegou nele",          6900.0, 7200.0, 6900.0, 1 },
       // Never before the halfway point, even in a short video where floor and
       // window get mixed up.
       { "video de 30 s aos 10 s",                  10.0,   30.0,    0.0, 0 },
       { "video de 30 s aos 16 s",                  16.0,   30.0,    0.0, 1 },
-      { "sem duracao",                              0.0,    0.0,    0.0, 0 },
+      { "no duration",                              0.0,    0.0,    0.0, 0 },
     };
     size_t k4;
     for (k4 = 0; k4 < sizeof cf / sizeof *cf; k4++) {
       int r = posplay_rule_movie(cf[k4].pos, cf[k4].dur, cf[k4].cred);
       if (r != cf[k4].expected) {
-        fprintf(stderr, "FALHOU: %s -> %d, esperava %d\n",
+        fprintf(stderr, "FAILED: %s -> %d, expected %d\n",
                 cf[k4].name_str, r, cf[k4].expected);
         assert(0);
       }
@@ -344,7 +344,7 @@ int main(void) {
   posplay_update(0.5f, 1000, 16.0, 60.0, 1, 0, 1);   // serie: 60 s provisorios
   assert(!posplay_visible());
   posplay_close();
-  puts("ok  #115: duracao que acabou de mudar nao abre painel nenhum");
+  puts("ok  #115: a duration that just changed opens no panel");
 
   // THE NEXT EPISODE CARD, issue #34: "the play next option kicks in
   // before the show has got to the credits". The cause was rule order, not a
@@ -355,24 +355,24 @@ int main(void) {
       // 22.5 min with credits 60 s from the end. At 110 s from the end the old rule
       // already opened the card; the marker says there is still a minute of
       // episode left.
-      { "marcador aceito, ainda antes dele",   1240.0, 1350.0, 1290.0, 0 },
+      { "marker accepted, still before it",   1240.0, 1350.0, 1290.0, 0 },
       { "marcador aceito, chegou nele",        1290.0, 1350.0, 1290.0, 1 },
-      { "marcador aceito, depois dele",        1330.0, 1350.0, 1290.0, 1 },
+      { "marker accepted, after it",        1330.0, 1350.0, 1290.0, 1 },
       // With no marker at all, the 2-minute rule remains the rule.
-      { "sem marcador, dentro dos 2 min",      1240.0, 1350.0,    0.0, 1 },
-      { "sem marcador, fora dos 2 min",        1200.0, 1350.0,    0.0, 0 },
+      { "no marker, within the 2 min",      1240.0, 1350.0,    0.0, 1 },
+      { "no marker, outside the 2 min",        1200.0, 1350.0,    0.0, 0 },
       // Absurd marker (credits in the middle of the episode) is REFUSED by the
       // sanity check and must not silence the rule below — otherwise the card
       // would never appear on that episode.
       { "marcador recusado, meio do episodio", 2000.0, 3000.0, 1000.0, 0 },
       { "marcador recusado, fim do episodio",  2900.0, 3000.0, 1000.0, 1 },
-      // Duracao invalida: nao decide nada.
-      { "sem duracao",                            0.0,    0.0,    0.0, 0 },
+      // Invalid duration: decides nothing.
+      { "no duration",                            0.0,    0.0,    0.0, 0 },
     };
     for (size_t k3 = 0; k3 < sizeof cs / sizeof *cs; k3++) {
       int r = player_rule_next(cs[k3].pos, cs[k3].dur, cs[k3].cred);
       if (r != cs[k3].expected) {
-        fprintf(stderr, "FALHOU: %s -> %d, esperava %d\n",
+        fprintf(stderr, "FAILED: %s -> %d, expected %d\n",
                 cs[k3].name_str, r, cs[k3].expected);
         assert(0);
       }

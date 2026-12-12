@@ -644,17 +644,17 @@ int main(int argc, char **argv) {
     // Vistos: nunca pedidos desfocados.
     for (k = 0; k < 5; k++)
       if (fxDesfAsked(stills[k])) {
-        printf("FALHA: E%d visto foi desfocado\n", k + 1);
+        printf("FAILED: watched E%d was blurred\n", k + 1);
         return 1;
       }
     // Unwatched on screen (focus on E5 leaves E6 and E7 to the right): blurred.
     if (!fxDesfAsked(stills[5]) || !fxDesfAsked(stills[6])) {
-      printf("FALHA: E6/E7 nao vistos sairam nitidos (%d artes pedidas)\n", fxDesfN);
+      printf("FAILED: unwatched E6/E7 came out sharp (%d arts requested)\n", fxDesfN);
       return 1;
     }
     // And the copy really exists on the GL, not just the request.
-    if (fxDesfOk == 0) { printf("FALHA: gfx_desfocado nunca devolveu textura\n"); return 1; }
-    printf("desfoque: %d artes desfocadas, %d desenhos com a copia pronta\n",
+    if (fxDesfOk == 0) { printf("FAILED: gfx_desfocado never returned a texture\n"); return 1; }
+    printf("blur: %d arts blurred, %d draws with the copy ready\n",
            fxDesfN, fxDesfOk);
   }
 
@@ -676,8 +676,8 @@ int main(int argc, char **argv) {
     // (Saving the PNG above can take longer than the whole hold: run frames
     // until the threshold.)
     { int nq; for (nq = 0; nq < 200 && !episodes_menu_is_open(); nq++) { frames(1); SDL_Delay(8); } }
-    if (SDL_GetTicks() - t0 < NV_HOLD_MS) { printf("FALHA: menu abriu antes do limiar\n"); return 1; }
-    if (!episodes_menu_is_open()) { printf("FALHA: menu nao abriu no limiar\n"); return 1; }
+    if (SDL_GetTicks() - t0 < NV_HOLD_MS) { printf("FAILED: menu opened before the threshold\n"); return 1; }
+    if (!episodes_menu_is_open()) { printf("FAILED: menu didn't open at the threshold\n"); return 1; }
     frames(1);
     { Uint32 t1 = SDL_GetTicks(); while (SDL_GetTicks() - t1 < 90) { frames(1); SDL_Delay(8); } }
     snprintf(name_str, sizeof name_str, "%s-20b-menu-abrindo.png", out2);
@@ -685,7 +685,7 @@ int main(int argc, char **argv) {
     // Auto-repeat while still held: ignored. Then the release.
     ev.key.repeat = 1; detail_event(&ev);
     ev.type = SDL_KEYUP; ev.key.repeat = 0; detail_event(&ev);
-    if (!episodes_menu_is_open()) { printf("FALHA: soltar fechou/escolheu no menu\n"); return 1; }
+    if (!episodes_menu_is_open()) { printf("FAILED: releasing closed/picked in the menu\n"); return 1; }
     { Uint32 t1 = SDL_GetTicks(); while (SDL_GetTicks() - t1 < 600) { frames(1); SDL_Delay(8); } }
     snprintf(name_str, sizeof name_str, "%s-20c-menu-aberto.png", out2);
     write_out(name_str);
@@ -701,7 +701,7 @@ int main(int argc, char **argv) {
     ev.key.keysym.sym = SDLK_RIGHT; detail_event(&ev);
     t0 = SDL_GetTicks();
     while (SDL_GetTicks() - t0 < NV_HOLD_MS + 100) { frames(1); SDL_Delay(8); }
-    if (episodes_menu_is_open()) { printf("FALHA: seta nao cancelou o segurar\n"); return 1; }
+    if (episodes_menu_is_open()) { printf("FAILED: arrow didn't cancel the hold\n"); return 1; }
     printf("segurar episodio: ok\n");
   }
 

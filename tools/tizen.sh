@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 
 : "${EMSDK_DIR:=$HOME/emsdk}"
 [ -f "$EMSDK_DIR/emsdk_env.sh" ] || {
-  echo "tizen.sh: emsdk nao encontrado em $EMSDK_DIR" >&2
+  echo "tizen.sh: emsdk not found in $EMSDK_DIR" >&2
   echo "  git clone https://github.com/emscripten-core/emsdk ~/emsdk && cd ~/emsdk && ./emsdk install latest && ./emsdk activate latest" >&2
   exit 2
 }
@@ -44,7 +44,7 @@ if [ "${1:-}" = "--leve" ]; then
   export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_LIGHT=1"
   export NUVIO_SAIDA="${NUVIO_SAIDA:-build/tizen-leve}"
   export NUVIO_WGT_NOME="${NUVIO_WGT_NOME:-NuvioTV-native-leve}"
-  echo "tizen.sh: variante LEVE (pool 12, sem trabalhos de fundo) -> $NUVIO_SAIDA"
+  echo "tizen.sh: LIGHT variant (pool 12, no background jobs) -> $NUVIO_SAIDA"
 fi
 if [ "${1:-}" = "--alto-cache" ] || [ "${1:-}" = "--high-cache" ]; then
   VARIANTE="highcache"
@@ -147,7 +147,7 @@ SHELL_USADO="${NUVIO_TIZEN_SHELL:-tools/tizen-shell.html}"
 if [ -n "${NUVIO_LOG_URL:-}" ]; then
   SHELL_USADO="$SAIDA/shell-com-log.html"
   sed "s|@NUVIO_LOG_URL@|${NUVIO_LOG_URL}|" tools/tizen-shell.html > "$SHELL_USADO"
-  echo "tizen.sh: log sera enviado para $NUVIO_LOG_URL"
+  echo "tizen.sh: log will be sent to $NUVIO_LOG_URL"
 fi
 # DIAGNOSTIC BUILD: NUVIO_DIAG_TOKEN (the recommendations worker's
 # DIAG_TOKEN) arms in the shell the automatic upload of the log to
@@ -159,7 +159,7 @@ if [ -n "${NUVIO_DIAG_TOKEN:-}" ]; then
   DIAG_SHELL="$SAIDA/shell-diag.html"
   sed -e "s|@NUVIO_DIAG_TOKEN@|${NUVIO_DIAG_TOKEN}|" -e "s|@NUVIO_REC_URL@|${REC_URL}|" "$SHELL_USADO" > "$DIAG_SHELL"
   SHELL_USADO="$DIAG_SHELL"
-  echo "tizen.sh: BUILD DE DIAGNOSTICO — registro sobe sozinho para $REC_URL"
+  echo "tizen.sh: DIAGNOSTIC BUILD — log uploads on its own to $REC_URL"
 fi
 
 EXTRA_SOURCES="${NUVIO_TIZEN_EXTRA_SOURCES:-}"
@@ -177,7 +177,7 @@ ASS_LIBS=""
 if [ "${NUVIO_ASS_LIBASS:-1}" = "1" ]; then
   if [ ! -f "$ASS_ROOT_REAL/include/ass/ass.h" ] || [ ! -f "$ASS_ROOT_REAL/lib/libass.a" ]; then
     echo "tizen.sh: libass WASM ausente em $ASS_ROOT_REAL" >&2
-    echo "  rode tools/build-ass-wasm.sh apos ativar o emsdk, ou use NUVIO_ASS_LIBASS=0 apenas para diagnostico" >&2
+    echo "  run tools/build-ass-wasm.sh after activating emsdk, or use NUVIO_ASS_LIBASS=0 only for diagnostics" >&2
     exit 2
   fi
   # The emcc flags go into the eval below; a checkout path with spaces
@@ -191,7 +191,7 @@ if [ "${NUVIO_ASS_LIBASS:-1}" = "1" ]; then
       exit 2
     }
   elif [ -e "$ASS_ROOT_SHORT" ]; then
-    echo "tizen.sh: caminho temporario libass ja existe e nao e symlink: $ASS_ROOT_SHORT" >&2
+    echo "tizen.sh: temporary libass path already exists and isn't a symlink: $ASS_ROOT_SHORT" >&2
     exit 2
   else
     ln -s "$ASS_ROOT_CANON" "$ASS_ROOT_SHORT"
@@ -203,79 +203,79 @@ fi
 eval emcc $SOURCES ${EXTRA_SOURCES} -o "$SAIDA/index.html" -O2 "$ENV_D" ${NUVIO_EXTRA_CFLAGS:-} $ASS_CFLAGS $ASS_LIBS \
   -sWASM_BIGINT=0 \
   -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sUSE_SDL_TTF=2 -sUSE_LIBJPEG=1 \
-  `# zlib do emscripten: epg.c infla o XMLTV .gz do epgshare01 com inflate.` \
+  `# emscripten zlib: epg.c inflates epgshare01's XMLTV .gz with inflate.` \
   -sUSE_ZLIB=1 \
   -sSDL2_IMAGE_FORMATS='["png","jpg"]' \
   -sMAX_WEBGL_VERSION=1 \
   -sINITIAL_MEMORY=268435456 -sALLOW_MEMORY_GROWTH=0 -sABORTING_MALLOC=1 \
-  `# PILHAS DE 8 MB, e nao o padrao de 64 KB do emscripten. Esta build estava` \
-  `# SEM as duas linhas, sozinha entre as builds do projeto: a bancada de teste` \
-  `# do AVPlay ja usava 8 MB nos dois. Pilha de fio pequena ja custou caro aqui` \
-  `# uma vez — foi ela, e nao o ALLOW_MEMORY_GROWTH que eu acusei na epoca, que` \
-  `# causava um "memory access out of bounds". Estouro de pilha nao avisa: com` \
-  `# ASSERTIONS=0 o app morre calado, que e o sintoma na TV.` \
-  `# PILHA DO FIO PRINCIPAL 8 MB, DOS WORKERS 2 MB — e a diferenca importa.` \
-  `# MEDIDO NA TV: malloc=60,3 MiB e livre-no-heap=85,5 MiB, ou seja 146 MiB` \
-  `# contabilizados, e mesmo assim o app abortou sem achar 28 MiB num heap de` \
-  `# 256. Os 110 MiB que faltavam na conta sao PILHA: 8 MB x 12 workers do pool` \
-  `# mais o fio principal = 104 MB reservados que nenhum contador mostra.` \
+  `# 8 MB STACKS, and not emscripten's 64 KB default. This build was` \
+  `# WITHOUT the two lines, alone among the project's builds: the AVPlay` \
+  `# test bench already used 8 MB in both. A small thread stack already cost dearly here` \
+  `# once — it was that, and not the ALLOW_MEMORY_GROWTH I blamed at the time, that` \
+  `# caused a "memory access out of bounds". Stack overflow gives no warning: with` \
+  `# ASSERTIONS=0 the app dies silently, which is the symptom on the TV.` \
+  `# MAIN THREAD STACK 8 MB, WORKERS 2 MB — and the difference matters.` \
+  `# MEASURED ON THE TV: malloc=60.3 MiB and free-in-heap=85.5 MiB, that is 146 MiB` \
+  `# accounted for, and still the app aborted without finding 28 MiB in a heap of` \
+  `# 256. The 110 MiB missing from the count are STACK: 8 MB x 12 pool workers` \
+  `# plus the main thread = 104 MB reserved that no counter shows.` \
   `#` \
   `# Os 8 MB vieram de um estouro de pilha real deste projeto, mas aquele era no` \
-  `# FIO PRINCIPAL, que segue com 8. Worker daqui faz HTTP e decodifica imagem —` \
-  `# 2 MB e o proprio padrao do emscripten e sobra. Libera ~72 MB, que e mais do` \
-  `# que o app pedia quando morreu.` \
+  `# MAIN THREAD, which stays at 8. A worker here does HTTP and decodes images —` \
+  `# 2 MB is emscripten's own default and plenty. Frees ~72 MB, which is more than` \
+  `# what the app asked for when it died.` \
   -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=2097152 \
-  `# 32 KB de pilha do asyncify, o mesmo valor da bancada que roda. O laco de` \
-  `# quadro desenrola por aqui a cada SwapWindow; 16 KB era aperto sem motivo.` \
-  `# --profiling-funcs: so a secao de NOMES das funcoes no wasm (~5% do` \
-  `# tamanho), sem custo de execucao. Sem ela o profiler (CDP no Mac ou o Web` \
-  `# Inspector da TV) mostra wasm-function[729] e nao diz o que e.` \
+  `# 32 KB of asyncify stack, the same value as the working bench. The frame` \
+  `# loop unwinds through here on every SwapWindow; 16 KB was tight for no reason.` \
+  `# --profiling-funcs: only the function NAMES section in the wasm (~5% of the` \
+  `# size), no runtime cost. Without it the profiler (CDP on the Mac or the TV's Web` \
+  `# Inspector) shows wasm-function[729] and doesn't say what it is.` \
   --profiling-funcs \
   -sASYNCIFY -sASYNCIFY_STACK_SIZE=32768 \
-  `# SO main E dados_iniciar SAO INSTRUMENTADOS. Sem esta lista o ASYNCIFY` \
-  `# instrumenta toda funcao que possa estar na pilha de uma chamada assincrona` \
-  `# — e como nv_ceder_quadro e chamada do laco em main, isso era o app` \
-  `# INTEIRO: cada funcao de desenho, decode e rede ganhava o codigo de` \
+  `# ONLY main AND dados_iniciar ARE INSTRUMENTED. Without this list ASYNCIFY` \
+  `# instruments every function that may be on the stack of an async call` \
+  `# — and since nv_ceder_quadro is called from the loop in main, that was the` \
+  `# WHOLE app: every drawing, decode and network function got the code of` \
   `# desenrolar/reenrolar pilha (custo em toda chamada, e wasm maior). As duas` \
   `# unicas chamadas assincronas (nv_idbfs_montar em dados_iniciar e` \
   `# nv_ceder_quadro em main) so tem main e dados_iniciar acima delas. Se` \
-  `# alguem puser outra EM_ASYNC_JS mais fundo, a TV aborta com "unreachable"` \
-  `# no desenrolar — e a lista aqui que precisa crescer. NUVIO_ASYNCIFY_TUDO=1` \
-  `# volta ao comportamento antigo para comparar.` \
+  `# someone puts another EM_ASYNC_JS deeper, the TV aborts with "unreachable"` \
+  `# on unwind — it's the list here that needs to grow. NUVIO_ASYNCIFY_TUDO=1` \
+  `# goes back to the old behavior for comparison.` \
   $( [ -n "${NUVIO_ASYNCIFY_TUDO:-}" ] || printf -- "-sASYNCIFY_ONLY=[main,data_start]" ) \
-  `# POOL DE 12. Ja esteve em 4, por um palpite meu que a evidencia derrubou:` \
-  `# cortei supondo que o arranque estava LENTO por causa dos doze workers, e os` \
-  `# marcos de tempo mostraram depois que ele estava CONGELADO, no WASM_BIGINT.` \
+  `# POOL OF 12. It was once 4, on a hunch of mine that the evidence knocked down:` \
+  `# I cut it assuming startup was SLOW because of the twelve workers, and the` \
+  `# time milestones later showed it was FROZEN, in WASM_BIGINT.` \
   `# A razao do corte evaporou e o corte tem custo real: o app tem 41 pontos de` \
-  `# pthread_create, e quando o pool esgota cada fio novo exige criar um Worker` \
-  `# e instanciar de novo os 3,2 MB de wasm. sessao_login_comecar cria fio na` \
-  `# tela de login — que e onde a TV travou com o pool em 4.` \
-  `# 12 NAO BASTOU, e agora ha medida de campo e nao suposicao: o log de uma TV` \
+  `# pthread_create, and when the pool runs out every new thread requires creating a Worker` \
+  `# and instantiating the 3.2 MB of wasm again. sessao_login_comecar creates a thread on the` \
+  `# login screen — which is where the TV hung with the pool at 4.` \
+  `# 12 WASN'T ENOUGH, and now there is a field measurement and not an assumption: the log of a TV` \
   `# Samsung em uso mostrou "[fios] livres=0 vivos=12  <<< POOL NO LIMITE"` \
-  `# repetido, com o aviso "Blocking on the main thread is very dangerous" do` \
-  `# Emscripten logo antes — que e o quadro descrito acima, o de pool seco.` \
-  `# A CONTA explica: os orcamentos de fios simultaneos somam mais de 20 quando` \
+  `# repeated, with the "Blocking on the main thread is very dangerous" warning from` \
+  `# Emscripten right before — which is the picture described above, the dry pool.` \
+  `# THE MATH explains it: the simultaneous thread budgets add up to more than 20 when` \
   `# as fases se sobrepoem (ADD_FIOS 4, BUSCA_FIOS 3, CAT_FIOS 3, VER_FIOS 4,` \
-  `# NV_TEX_FIOS 2 + NV_TEX_FIOS_REDE 2 (4 no LG), TK_FIOS 3, mais os avulsos de sync,` \
-  `# video e extras). Com 12 o pool seca em qualquer arranque com conta.` \
-  `# 20 cobre o pico observado com folga. CUSTO MEDIDO no navegador, e ele NAO` \
-  `# e o que eu supus: com 12 e com 20 o heap fica igual (malloc=18,9 MiB,` \
-  `# livre-no-heap=7,9 MiB). Worker OCIOSO nao aloca pilha — os 2 MiB de` \
-  `# DEFAULT_PTHREAD_STACK_SIZE so saem no pthread_create. O que os 8 workers a` \
-  `# mais custam e memoria do NAVEGADOR (cada um instancia os ~3,2 MB de wasm),` \
-  `# e e exatamente esse trabalho que sai do caminho critico: com o pool seco` \
-  `# ele acontecia no MEIO da sessao e no FIO PRINCIPAL.` \
+  `# NV_TEX_FIOS 2 + NV_TEX_FIOS_REDE 2 (4 on LG), TK_FIOS 3, plus the loose sync ones,` \
+  `# video and extras). With 12 the pool runs dry on any startup with an account.` \
+  `# 20 covers the observed peak comfortably. COST MEASURED in the browser, and it is NOT` \
+  `# what I assumed: with 12 and with 20 the heap stays the same (malloc=18.9 MiB,` \
+  `# free-in-heap=7.9 MiB). An IDLE worker allocates no stack — the 2 MiB of` \
+  `# DEFAULT_PTHREAD_STACK_SIZE only come out at pthread_create. What the 8 extra workers` \
+  `# cost is BROWSER memory (each one instantiates the ~3.2 MB of wasm),` \
+  `# and it is exactly that work that leaves the critical path: with the pool dry` \
+  `# it happened in the MIDDLE of the session and on the MAIN THREAD.` \
   -pthread -sPTHREAD_POOL_SIZE=$POOL -sPTHREAD_POOL_SIZE_STRICT=0 \
   -sEXPORTED_FUNCTIONS='["_main","_malloc","_free"]' \
-  `# PThread exportado para o medidor de fios de tizen-shell.html. NAO e` \
-  `# opcional: sem o export, LER a variavel dispara o abort() do runtime` \
+  `# PThread exported for tizen-shell.html's thread meter. It is NOT` \
+  `# optional: without the export, READING the variable triggers the runtime's abort()` \
   `# ("'PThread' was not exported"), ou seja, o proprio medidor mataria o app.` \
   -sEXPORTED_RUNTIME_METHODS='["PThread","ccall"]' \
   -lidbfs.js \
-  `# ASSERTIONS=0 NA BUILD DE ENTREGA (20/09/2026, #72). Com 1 o glue confere` \
-  `# pilha e assinatura a cada chamada JS<->wasm e cada erro de FS monta um` \
-  `# ErrnoError com pilha. O que ele dava — morrer falando em vez de calado —` \
-  `# hoje o registro em localStorage (tizen-shell.html) da. NUVIO_ASSERTS=1 liga.` \
+  `# ASSERTIONS=0 IN THE DELIVERY BUILD (20/09/2026, #72). With 1 the glue checks` \
+  `# stack and signature on every JS<->wasm call and every FS error builds an` \
+  `# ErrnoError with a stack. What it gave — dying while talking instead of silently —` \
+  `# today the log in localStorage (tizen-shell.html) gives. NUVIO_ASSERTS=1 turns it on.` \
   -sEXIT_RUNTIME=0 -sASSERTIONS="${NUVIO_ASSERTS:-0}" \
   --preload-file deploy/app/fonts@/app/fonts \
   --preload-file "$ARTE"@/app/art \
@@ -341,15 +341,15 @@ if command -v npx >/dev/null 2>&1; then
       --outfile="$SAIDA/index.conferencia.js" --log-level=error
   if cmp -s "$SAIDA/index.conferencia.js" "$SAIDA/index.js"; then
     rm -f "$SAIDA/index.conferencia.js"
-    echo "tizen.sh: glue rebaixado para chrome69 (sintaxe pos-M76: $RESTO, idempotente)"
+    echo "tizen.sh: glue downgraded to chrome69 (post-M76 syntax: $RESTO, idempotent)"
   else
     rm -f "$SAIDA/index.conferencia.js"
-    echo "tizen.sh: ERRO — o glue ainda muda ao ser rebaixado de novo." >&2
-    echo "  Sobrou sintaxe que o Chromium M69 (Tizen 5.5) nao entende." >&2
+    echo "tizen.sh: ERROR — the glue still changes when downgraded again." >&2
+    echo "  There is leftover syntax the Chromium M69 (Tizen 5.5) doesn't understand." >&2
     exit 1
   fi
 else
-  echo "tizen.sh: AVISO — npx ausente, glue NAO rebaixado; a TV vai dar tela preta" >&2
+  echo "tizen.sh: WARNING — npx missing, glue NOT downgraded; the TV will give a black screen" >&2
 fi
 
 # globalThis ON THE 2020 TV. esbuild downlevels SYNTAX, it doesn't supply a missing API, and the
@@ -373,11 +373,11 @@ mv "$SAIDA/index.polyfill.js" "$SAIDA/index.js"
 GT_USOS=$(tail -n +2 "$SAIDA/index.js" | grep -o 'globalThis' | wc -l | tr -d ' ')
 GT_SENT=$(grep -c 'nuvio:globalThis' "$SAIDA/index.js" || true)
 if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$SAIDA/index.js" | grep -q 'nuvio:globalThis'; }; then
-  echo "tizen.sh: ERRO — index.js usa globalThis $GT_USOS vezes sem o polyfill na linha 1" >&2
-  echo "  (sentinela nuvio:globalThis encontrada $GT_SENT vezes). Tizen 5.5/M69 nao tem globalThis." >&2
+  echo "tizen.sh: ERROR — index.js uses globalThis $GT_USOS times without the polyfill on line 1" >&2
+  echo "  (sentinel nuvio:globalThis found $GT_SENT times). Tizen 5.5/M69 has no globalThis." >&2
   exit 1
 fi
-echo "tizen.sh: globalThis: polyfill na linha 1 ($GT_USOS usos no glue)"
+echo "tizen.sh: globalThis: polyfill on line 1 ($GT_USOS uses in the glue)"
 
 # Minimal provenance of the artifact. The packager can be called hours after
 # a compilation, and an old build/index.wasm with a valid local.properties

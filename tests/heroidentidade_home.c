@@ -90,7 +90,7 @@ int main(void) {
   b = art_by_identity(1, 2);
   assert(b && strstr(b, "tt0001001/5/4"));
   if (strcmp(a, expectedA)) {
-    fprintf(stderr, "arteA virou a do anterior: %s (esperado %s)\n", a, expectedA);
+    fprintf(stderr, "artA became the previous one's: %s (expected %s)\n", a, expectedA);
     return 1;
   }
   puts("ok  episodio: a arte do atual sobrevive ao pedido do anterior");
@@ -101,10 +101,10 @@ int main(void) {
   b = art_by_identity(3, 2);
   assert(b && strstr(b, "tt0001003"));
   if (strcmp(a, expectedA)) {
-    fprintf(stderr, "arteA virou a do anterior: %s (esperado %s)\n", a, expectedA);
+    fprintf(stderr, "artA became the previous one's: %s (expected %s)\n", a, expectedA);
     return 1;
   }
-  puts("ok  fundo pelo id: a arte do atual sobrevive ao pedido do anterior");
+  puts("ok  backdrop by id: the current one's art survives the previous one's request");
   puts("heroidentidade: tudo ok");
   return 0;
 }

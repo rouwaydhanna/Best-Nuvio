@@ -34,17 +34,17 @@ int main(void) {
   p = cwo_sort(v, 6, CWO_DEFAULT, NOW, perm);
   assert(p == 6);
   for (i = 0; i < 6; i++) assert(perm[i] == i);
-  puts("ok  padrao: mais recente primeiro, nada se move");
+  puts("ok  default: most recent first, nothing moves");
 
   { static const int expected[6] = { 0, 2, 4, 5, 3, 1 };
     p = cwo_sort(v, 6, CWO_STREAMING, NOW, perm);
     assert(p == 4);
     for (i = 0; i < 6; i++) assert(perm[i] == expected[i]);
-    puts("ok  streaming: exibidos pelo instante, depois futuros pela estreia");
+    puts("ok  streaming: shown by time, then upcoming by premiere");
     p = cwo_sort(v, 6, CWO_SPLIT, NOW, perm);
     assert(p == 4);
     for (i = 0; i < 6; i++) assert(perm[i] == expected[i]);
-    puts("ok  separar: mesma ordem, os 2 futuros depois da parte principal"); }
+    puts("ok  split: same order, the 2 upcoming after the main part"); }
 
   // Premiering exactly now has already aired (`released <= Date.now()`).
   { CwoItem x = { 1, NOW };
@@ -59,11 +59,11 @@ int main(void) {
   // Tabela de estreias.
   assert(cwo_premiere("tt1:1:2") == CWO_NO_DATA);
   cwo_mark_premiere("tt1:1:2", NOW);
-  cwo_mark_premiere("tt1:1:2", NOW + DAY);   // regravar troca, nao duplica
+  cwo_mark_premiere("tt1:1:2", NOW + DAY);   // rewriting replaces, doesn't duplicate
   assert(cwo_premiere("tt1:1:2") == NOW + DAY);
   { char id[32];
     for (i = 0; i < PROG_MAX+200; i++) { snprintf(id, sizeof id, "tt9:%d:1", i); cwo_mark_premiere(id, i); }
-    assert(cwo_premiere("tt9:2247:1") == 2247);   // cheia: a mais nova fica
+    assert(cwo_premiere("tt9:2247:1") == 2247);   // full: the newest stays
     assert(cwo_premiere("tt9:0:1") == CWO_NO_DATA); }
   puts("ok  estreias: regravar troca, tabela cheia gira");
 
@@ -82,7 +82,7 @@ int main(void) {
     cwo_cut(20, 0, 12, &mp, &mf); assert(mp == 12 && mf == 0);
     cwo_cut(3, 2, 4, &mp, &mf);   assert(mp == 3 && mf == 1);    // minimo 1
     cwo_cut(0, 0, 0, &mp, &mf);   assert(mp == 0 && mf == 0); }
-  puts("ok  corte: futuros ganham ate um terco da fileira cheia");
+  puts("ok  cut: upcoming get up to a third of the full row");
   // The future label: Brothers S1E6, `released` 2026-10-21T08:00Z measured on the
   // C9 (1792569600000), with "now" at 24/09/2026.
   { char b[32];
@@ -97,7 +97,7 @@ int main(void) {
     // Day by UTC: 23:30Z on 20/10 is day 20, whatever the TV's timezone.
     assert(cwo_data_short(1792539000000LL, now, 0, 0, b, sizeof b) && !strcmp(b, "20 out"));
     assert(!cwo_data_short(CWO_NO_DATA, now, 0, 0, b, sizeof b) && !b[0]); }
-  puts("ok  rotulo do futuro: 21 out / Oct 21, ano so quando outro, UTC");
+  puts("ok  upcoming label: 21 out / Oct 21, year only when different, UTC");
   { CwoItem many[137];int order[137],seen[137]={0};
     for(i=0;i<137;i++)many[i]=(CwoItem){i%2,NOW+(137-i)*DAY};
     assert(cwo_sort(many,137,CWO_STREAMING,NOW,order)==69);

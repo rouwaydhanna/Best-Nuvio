@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
   // WRITES ajustes.txt and, on closing the card, would write the mark. Without
   // the check it would touch the real folder of whoever runs it.
   if (!dir || !dir[0]) {
-    printf("recintro_shot: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("recintro_shot: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);

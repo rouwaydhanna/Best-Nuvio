@@ -41,7 +41,7 @@ assert m and "case AJ_CW_SOURCE:" in m.group(1) and "case AJ_SAVED_DEST:" in m.g
 # And the CW source does not read web literals (it used to read V_CW's, by mistake).
 m = re.search(r'static const char \*const \*literalsOf\(int op\) \{(.*?)\n\}', src, re.S)
 assert m and "case AJ_CW_SOURCE:" not in m.group(1)
-print("ok  indices antigos de V_CW_SOURCE e V_SAVED com o mesmo rotulo; Simkl no fim; locais")
+print("ok  old V_CW_SOURCE and V_SAVED indexes with the same label; Simkl at the end; local ones")
 PY
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-simkl-cw-XXXXXX")"

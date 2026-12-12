@@ -7,7 +7,7 @@
 #include <string.h>
 
 static int failures = 0;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); printf("\n"); } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); printf("\n"); } } while (0)
 
 // The shape TMDB answers for /movie/<id>?append_to_response=release_dates,watch/providers
 // (trimmed). "release_dates" also appears nested per country, and the movie's own
@@ -54,7 +54,7 @@ int main(void) {
   const char *ttl[] = { "Movie One", "Unknown" };
 
   data_start(".");
-  if (!dir || strcmp(data_dir(), dir)) { printf("FALHA: NUVIO_DADOS\n"); return 1; }
+  if (!dir || strcmp(data_dir(), dir)) { printf("FAILED: NUVIO_DADOS\n"); return 1; }
   arrival_net_test(fake);
   arrival_forget();
 
@@ -105,7 +105,7 @@ int main(void) {
     CHECK(t && strstr(t, "tt0000001\t101\t") && strstr(t, "\tNetflix\t"), "saved: %s", t ? t : "(none)");
     free(t); }
 
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("chegada: ok\n");
   return 0;
 }

@@ -24,26 +24,26 @@ static void account(void) {
              "impar: mediana 30, p20 10, otimo = p20 x 0,75, maximo = mediana x 0,9"); }
   { static const int a[4] = { 4000, 1000, 3000, 2000 };
     check(throughput_summarize(a, 4, &r) && r.medianKbps == 2500 && r.p20Kbps == 1000,
-             "par: mediana e a media dos dois do meio"); }
+             "pair: median is the average of the two middle ones"); }
   { int a[24], i;
     for (i = 0; i < 24; i++) a[i] = (i + 1) * 1000;   // 1000..24000
     throughput_summarize(a, 24, &r);
     check(r.p20Kbps == 5000 && r.medianKbps == 12500,
-             "24 amostras: p20 e a 5a (ceil(0,2 n)), nao o minimo"); }
+             "24 samples: p20 is the 5th (ceil(0.2 n)), not the minimum"); }
   { static const int a[6] = { -1, 0, 30000, 30000, 30000, -5 };
     check(throughput_summarize(a, 6, &r) && r.n == 4 && r.p20Kbps == 0 && r.greatKbps == 0 &&
              r.medianKbps == 30000,
-             "negativa fica de fora; segundo PARADO (0) conta como trecho ruim"); }
-  check(!throughput_summarize(NULL, 0, &r) && r.n == 0 && r.greatKbps == 0, "sem amostra: 0 e nada inventado");
+             "negative stays out; a STILL second (0) counts as a bad stretch"); }
+  check(!throughput_summarize(NULL, 0, &r) && r.n == 0 && r.greatKbps == 0, "no sample: 0 and nothing invented");
 
   check(throughput_gb(40000, THROUGHPUT_MOVIE_S) > 35.99 && throughput_gb(40000, THROUGHPUT_MOVIE_S) < 36.01,
            "40 Mbps x 2 h = 36 GB (Mbps x s / 8 / 1000)");
   check(throughput_gb(13334, THROUGHPUT_EPISODE_S) > 4.49 && throughput_gb(13334, THROUGHPUT_EPISODE_S) < 4.51,
            "13,3 Mbps x 45 min = 4,5 GB");
-  throughput_fmt_gb(s, sizeof s, 36.0, ','); check(!strcmp(s, "36"), "36 GB sem casa decimal");
-  throughput_fmt_gb(s, sizeof s, 4.5, ','); check(!strcmp(s, "4,5"), "4,5 GB com virgula em portugues");
-  throughput_fmt_gb(s, sizeof s, 4.5, '.'); check(!strcmp(s, "4.5"), "4.5 GB com ponto em ingles");
-  throughput_fmt_gb(s, sizeof s, 9.97, ','); check(!strcmp(s, "10"), "9,97 arredonda para 10, nao 10,0");
+  throughput_fmt_gb(s, sizeof s, 36.0, ','); check(!strcmp(s, "36"), "36 GB without a decimal");
+  throughput_fmt_gb(s, sizeof s, 4.5, ','); check(!strcmp(s, "4,5"), "4,5 GB with a comma in Portuguese");
+  throughput_fmt_gb(s, sizeof s, 4.5, '.'); check(!strcmp(s, "4.5"), "4.5 GB with a period in English");
+  throughput_fmt_gb(s, sizeof s, 9.97, ','); check(!strcmp(s, "10"), "9.97 rounds to 10, not 10.0");
   throughput_fmt_mbps(s, sizeof s, 38400, ','); check(!strcmp(s, "38"), "38,4 Mbps vira 38");
   throughput_fmt_mbps(s, sizeof s, 820, ','); check(!strcmp(s, "0,8"), "820 kbps vira 0,8 Mbps");
 
@@ -52,10 +52,10 @@ static void account(void) {
            throughput_url_notice("https://a.b/c/downloading.mp4") &&
            throughput_url_notice("https://aio.x/static/slate.mp4") &&
            !throughput_url_notice("https://cdn.real-debrid.com/d/ABC/filme.mkv"),
-           "links de aviso ficam de fora; o do CDN nao");
+           "notice links stay out; the CDN one doesn't");
   throughput_host("https://cdn.x.com:8443/d/CHAVE-SECRETA/filme.mkv?t=1", s, sizeof s);
   check(!strcmp(s, "https://cdn.x.com:8443") && !strstr(s, "CHAVE"),
-           "host = esquema + host + porta; a chave do caminho nao sai");
+           "host = scheme + host + port; the path key doesn't go out");
   check(!throughput_host("sem-esquema", s, sizeof s) && !s[0], "sem :// nao ha host");
   check(strstr(throughput_hint(90000), "4K remux") && strstr(throughput_hint(35000), "1080p remux") &&
            strstr(throughput_hint(5000), "720p"), "dica por degrau de bitrate");
@@ -114,27 +114,27 @@ static void net(void) {
              "corpo parado: a janela fecha no prazo e os segundos vazios valem 0"); }
 
   n = measure("/proibido", 3, 0, kbps, &r, end_pos, sizeof end_pos, &ms);
-  check(n == 0 && r.status == 403, "403: nenhuma amostra, o status vai para quem chama");
+  check(n == 0 && r.status == 403, "403: no sample, the status goes to the caller");
 
   n = measure("/lento", 3, 1100L * 1024 * 1024, kbps, &r, end_pos, sizeof end_pos, &ms);
-  check(n == 0 && r.status == 416, "Range alem do fim: 416, sem amostra (quem chama pede do 0)");
+  check(n == 0 && r.status == 416, "Range past the end: 416, no sample (the caller asks from 0)");
 
   n = measure("/curto", 3, 0, kbps, &r, end_pos, sizeof end_pos, &ms);
   check(n == 1 && r.bytes == 200000 && kbps[0] > 0,
-           "arquivo menor que 1 s de corpo: uma amostra pela taxa media");
+           "file smaller than 1 s of body: one sample at the average rate");
 
   { pthread_t t;
     cancel = 0;
     pthread_create(&t, NULL, cancelAfter, NULL);
     n = measure("/lento", 8, 0, kbps, &r, end_pos, sizeof end_pos, &ms);
     pthread_join(t, NULL);
-    check(r.cancelled && n == 0 && ms < 3500, "cancelamento no meio corta em ~1 s, sem numero");
+    check(r.cancelled && n == 0 && ms < 3500, "canceling in the middle cuts at ~1 s, without a number");
     cancel = 0; }
 
   { char u[160];
     snprintf(u, sizeof u, "http://127.0.0.1:%d/nada", port == 1 ? 2 : 1);
     n = net_measure_throughput(u, NULL, 2, 0, 0, NULL, kbps, THROUGHPUT_SEC_MAX, &r, NULL, 0);
-    check(n == 0 && r.status == 0 && r.error != 0, "sem servidor: status 0 e o codigo da libcurl"); }
+    check(n == 0 && r.status == 0 && r.error != 0, "no server: status 0 and the libcurl code"); }
 }
 
 int main(int argc, char **argv) {
@@ -143,6 +143,6 @@ int main(int argc, char **argv) {
     port = atoi(argv[1]);
     net();
   }
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   return 0;
 }

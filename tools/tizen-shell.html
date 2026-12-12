@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=1920,height=1080,user-scalable=no">
 <title>Better Nuvio</title>
 <style>
-  /* Fundo TRANSPARENTE de propriedade, nao por descuido. O AVPlay desenha num
+  /* TRANSPARENT background on purpose, not by accident. AVPlay draws on a
      plano de hardware ATRAS da pagina; o que se ve dele e exatamente o que a
      pagina deixa passar. Um `background: #000` aqui apagaria o video inteiro e
      o sintoma seria uma tela preta com a interface por cima — o mesmo defeito
      que o app ja resolveu uma vez no webOS. */
   html, body { margin: 0; padding: 0; width: 100%; height: 100%;
                overflow: hidden; background: transparent; }
-  /* O objeto do AVPlay ocupa a tela toda e fica na camada de baixo. Quem
+  /* The AVPlay object takes the whole screen and sits on the bottom layer. Whoever
      recorta a area do video e o proprio AVPlay (setDisplayRect), nao o CSS. */
-  /* PAINEL DE DIAGNOSTICO NA TELA. Na TV nao ha DevTools a mao e o sintoma de
+  /* DIAGNOSTIC PANEL ON SCREEN. On the TV there are no DevTools at hand and the symptom of
      falha e TELA PRETA, que nao diz nada. Este painel transforma a tela preta
      em texto que da para fotografar. Some sozinho quando o app desenha o
      primeiro quadro; se nao sumir, o que estiver escrito nele E o defeito. */
@@ -40,7 +40,7 @@
      O app entra desenhando o proprio fundo (NV_COR_FUNDO, #0D0D0D em
      layout.h); os dois sao quase pretos e a troca no primeiro quadro nao se
      percebe. */
-  /* `top/left/right/bottom` POR EXTENSO, e nao `inset: 0`. O Chromium do
+  /* `top/left/right/bottom` SPELLED OUT, and not `inset: 0`. The Chromium of the
      Tizen 6.0 (Chrome 76) NAO conhece a abreviacao `inset` (Chrome 87+):
      ele ignorava a linha, o div ficava absoluto sem offset nenhum — encolhido
      ao tamanho do icone, no canto superior esquerdo — e o resto da tela era
@@ -54,7 +54,7 @@
   #abertura img { width: 512px; max-width: 42%; height: auto;
                   mix-blend-mode: lighten;
                   animation: nvPulso 1.8s ease-in-out infinite; }
-  /* Barra do preload. Sem nenhum movimento na tela, um arranque de dez
+  /* Preload bar. With no movement on screen, a ten-
      segundos e indistinguivel de um travado — que e a duvida que o painel
      tecnico respondia por acidente.
 
@@ -69,13 +69,13 @@
   #abertura .barra i { display: block; height: 100%; width: 30%;
                        border-radius: 2px; background: rgba(255,255,255,.75);
                        animation: nvCorre 1.4s ease-in-out infinite; }
-  /* Fracao conhecida: para de vaguear e passa a crescer da esquerda. */
+  /* Known fraction: stops wandering and grows from the left. */
   #abertura .barra.medida i { animation: none; transform: none;
                               transition: width .25s linear; }
   @keyframes nvPulso { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
   @keyframes nvCorre { 0% { transform: translateX(-110%); }
                        100% { transform: translateX(440%); } }
-  /* Mesmo motivo de #abertura: sem `inset` no Chromium desta TV. */
+  /* Same reason as #abertura: no `inset` in this TV's Chromium. */
   #avPlayerObject { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
                     z-index: 0; }
   /* O BUFFER de desenho continua 1920x1080 (atributos width/height do
@@ -98,10 +98,10 @@
 </style>
 </head>
 <body>
-<!-- O AVPlay so existe se este objeto existir. Nao e decorativo: `webapis.avplay`
+<!-- AVPlay only exists if this object exists. It isn't decorative: `webapis.avplay`
      falha sem ele em varios firmwares. -->
 <object id="avPlayerObject" type="application/avplayer"></object>
-<!-- A ABERTURA fica ANTES do painel no DOM so por leitura; quem manda na
+<!-- The OPENING sits BEFORE the panel in the DOM only for reading; what rules the
      sobreposicao e o z-index (abertura 4, diag 5): com o painel aberto por
      tecla ou pelo cao de guarda, e ele que fica por cima. -->
 <div id="abertura"><img src="icon.png" alt="Better Nuvio"><div class="barra"><i></i></div></div>
@@ -112,36 +112,36 @@
 <canvas id="canvas" width="1920" height="1080" tabindex="0"
         oncontextmenu="event.preventDefault()"></canvas>
 <script>
-  // DIAGNOSTICO DE ARRANQUE, e ele sai ANTES de qualquer coisa do app.
+  // STARTUP DIAGNOSTIC, and it goes out BEFORE anything of the app.
   //
-  // Na TV nao ha DevTools a mao, mas `sdb dlog` carrega o console. Quando o app
-  // da TELA PRETA nao ha nenhuma outra pista, e sem estas linhas a unica coisa
-  // que se sabe e "nao apareceu". Cada uma responde uma pergunta que ja custou
+  // On the TV there are no DevTools at hand, but `sdb dlog` carries the console. When the app
+  // of the BLACK SCREEN there is no other clue, and without these lines the only thing
+  // known is "it didn't show". Each one answers a question that already cost
   // rodada neste port:
   //
   //  - crossOriginIsolated / SharedArrayBuffer: os ~40 pthread_create do app
-  //    exigem SAB. No desktop eu sirvo com COOP/COEP; dentro de um .wgt NAO HA
-  //    CABECALHO HTTP NENHUM. Sem isolamento os workers nao sobem, o runtime
+  //    require SAB. On desktop I serve with COOP/COEP; inside a .wgt THERE IS
+  //    NO HTTP HEADER AT ALL. Without isolation the workers don't start, the runtime
   //    fica preso em "still waiting on run dependencies: loading-workers", e o
-  //    sintoma e exatamente tela preta depois de 100%.
-  //  - WebGL: o Chromium da TV e mais velho que o do desktop. Contexto recusado
-  //    ou shader que nao compila tambem da tela preta com o app "rodando".
+  //    symptom is exactly a black screen after 100%.
+  //  - WebGL: the TV's Chromium is older than the desktop's. A refused context
+  //    or a shader that doesn't compile also gives a black screen with the app "running".
   //  - avplay: diz se o plano de video existe neste firmware.
   (function () {
-    // ENVIO DO LOG PARA UM COLETOR, quando houver um.
+    // SENDING THE LOG TO A COLLECTOR, when there is one.
     //
-    // A investigacao inteira deste port foi feita por FOTO DA TELA DA TV, e
-    // isso custou rodadas: o painel guarda 34 linhas, o comeco rola, e cada
-    // pergunta nova exigia outra viagem ate o aparelho. O log completo sempre
-    // esteve no console — o que faltava era ele sair de la sozinho.
+    // The whole investigation of this port was done by PHOTO OF THE TV SCREEN, and
+    // that cost rounds: the panel keeps 34 lines, the beginning scrolls, and each
+    // new question required another trip to the device. The full log was always
+    // in the console — what was missing was for it to get out of there on its own.
     //
-    // DESLIGADO por padrao, e de proposito: so envia quando a build foi feita
-    // com NUVIO_LOG_URL apontando para uma maquina que o dono escolheu. Log de
-    // app carrega nome de titulo assistido e URL de fonte; nao e coisa para
-    // sair da casa de alguem sem que a pessoa tenha pedido.
+    // OFF by default, and on purpose: it only sends when the build was made
+    // with NUVIO_LOG_URL pointing to a machine the owner chose. An app
+    // log carries watched title names and source URLs; it isn't something to
+    // leave someone's home without the person asking.
     //
-    // Em lote de 2 s e com keepalive: uma requisicao por linha afogaria a TV, e
-    // sem keepalive o ultimo lote — justamente o do travamento — se perde.
+    // In 2 s batches with keepalive: one request per line would drown the TV, and
+    // without keepalive the last batch — exactly the one of the hang — is lost.
     var COLETOR = "@NUVIO_LOG_URL@";
     var fila = [];
     if (COLETOR && COLETOR.charAt(0) !== "@") {
@@ -154,8 +154,8 @@
                            headers: { "Content-Type": "text/plain" } });
         } catch (e) {}
       }, 2000);
-      // O lote pendente na saida: sem isto o log para uma linha antes do que
-      // interessa quando o app morre ou e fechado.
+      // The pending batch on exit: without this the log stops one line before what
+      // matters when the app dies or is closed.
       addEventListener("pagehide", function () {
         if (!fila.length) return;
         try { navigator.sendBeacon(COLETOR, fila.join("\n")); } catch (e) {}
@@ -169,26 +169,26 @@
 
     var painel = document.getElementById("diag");
     var linhas = [];
-    // A MESMA lista, em TEXTO PURO e sem o relogio formatado em HTML. Ela existe
-    // para o painel de log EM C (src/log.c) poder ler daqui: no webOS esse
-    // painel le o fim de /tmp/nuvio.log, e aqui nao ha arquivo nenhum — o printf
+    // The SAME list, in PLAIN TEXT and without the HTML-formatted clock. It exists
+    // so the panel log IN C (src/log.c) can read from here: on webOS that
+    // panel reads the end of /tmp/nuvio.log, and here there is no file at all — the printf
     // do app chega em Module.print, passa por `mostrar` e morreria dentro deste
-    // fechamento. Uma unica captura alimentando as duas formas de mostrar; um
-    // segundo mecanismo de coleta daria dois logs que discordam.
+    // closure. A single capture feeding both ways of showing; a
+    // second collection mechanism would give two logs that disagree.
     var nvLinhas = [];
     window.__nvLinhas = nvLinhas;
-    // O LOG SOBREVIVE AO CRASH, em localStorage. Sem arquivo nesta TV, o
-    // "Enviar registro" da Samsung mandava versao, plataforma e data — e nada
-    // mais (os 5 crashes de #72 chegaram com 0 bytes). Aqui: nv-log recebe as
-    // linhas desta sessao (ultimos 200 KB, gravado a cada 2 s e ao esconder
-    // a pagina); no arranque, o que havia vira nv-log-anterior, que
-    // src/notices.c le pelo fio principal. Perde-se no maximo 2 s antes de
-    // uma morte subita — o que interessa e o que veio antes.
-    // A CADA 10 s, NAO 2: setItem de 200 KB e uma escrita sincrona em flash
-    // pela IPC do navegador, no fio principal. A 2 s isso caia dentro de
+    // THE LOG SURVIVES THE CRASH, in localStorage. With no file on this TV, the
+    // Samsung "Send log" sent version, platform and date — and nothing
+    // more (the 5 crashes of #72 arrived with 0 bytes). Here: nv-log gets the
+    // lines of this session (last 200 KB, written every 2 s and on hiding
+    // the page); at startup, what was there becomes nv-log-anterior, which
+    // src/notices.c reads on the main thread. At most 2 s are lost before
+    // a sudden death — what matters is what came before.
+    // EVERY 10 s, NOT 2: a 200 KB setItem is a synchronous write to flash
+    // through the browser's IPC, on the main thread. At 2 s it fell inside
     // quase toda janela de 3 s do relato de FPS e podia ser parte do `swap`
-    // que estava sendo medido (registro 13). Perde-se no maximo 10 s de log
-    // antes de uma morte subita.
+    // what was being measured (log 13). At most 10 s of log are lost
+    // before a sudden death.
     var nvLogTam = 0, nvLogPartes = [], nvLogSujo = false, NV_LOG_MAX = 200 * 1024;
     try {
       localStorage.setItem('nv-log-anterior', localStorage.getItem('nv-log') || '');
@@ -203,17 +203,17 @@
         localStorage.setItem('nv-log', t);
       } catch (e) {}
     }
-    // 30 s e nao 10: no Tizen 6 de 1 GB (registro 58 de 20/09/2026) o fio
+    // 30 s and not 10: on the 1 GB Tizen 6 (log 58 of 20/09/2026) the thread
     // principal parava 1-3 s em repouso, e o setItem de 200 KB no localStorage
-    // (SQLite sincrono na TV) e um dos poucos trabalhos que este shell faz
-    // nesse intervalo. Nao e prova — o longtask acima e quem vai dizer —, mas
-    // e barato: perde-se no maximo 30 s de registro antes de uma morte subita,
-    // e o pagehide continua gravando na hora.
+    // (synchronous SQLite on the TV) is one of the few jobs this shell does
+    // in that interval. It isn't proof — the longtask above is what will tell —, but
+    // it's cheap: at most 30 s of log are lost before a sudden death,
+    // and pagehide still writes right away.
     setInterval(nvLogGravar, 30000);
     document.addEventListener('visibilitychange', nvLogGravar);
     window.addEventListener('pagehide', nvLogGravar);
-    // ARRANQUES SEGUIDOS QUE NAO CHEGARAM AO PRIMEIRO QUADRO. O contador sobe
-    // aqui e o C zera no primeiro quadro (main.c). A partir de duas falhas,
+    // CONSECUTIVE STARTUPS THAT DIDN'T REACH THE FIRST FRAME. The counter goes up
+    // here and C resets it on the first frame (main.c). From two failures on,
     // entra em recovery: data.c preserva todo /nuvio e evita apagar conta,
     // ajustes, catalogo e progresso. As artes continuam acessiveis sob demanda.
     var nvFalhas = 0;
@@ -225,13 +225,13 @@
     if (window.__nvModoRecuperacao) {
       console.warn("[arranque] recovery ativo apos " + nvFalhas + " falhas; dados pessoais preservados");
     }
-    // BUILD DE DIAGNOSTICO (dono, 20/09/2026, para o #77: "manda uma build que
-    // ja manda os logs pra gente"). So existe quando tizen.sh recebeu
-    // NUVIO_DIAG_TOKEN: o placeholder fica no arquivo e nada disto arma. Com
-    // ela, o registro da sessao ANTERIOR sobe no arranque (e o da sessao que
-    // travou) e o desta sessao sobe a cada 30 s e ao sair — sem botao, e por
-    // isso so numa build entregue a quem pediu, nunca na release. O token so
-    // serve para gravar registro (ver servidor/recomendacoes, X-Nuvio-Auth:
+    // DIAGNOSTIC BUILD (owner, 20/09/2026, for #77: "send a build that
+    // already sends us the logs"). It only exists when tizen.sh got
+    // NUVIO_DIAG_TOKEN: the placeholder stays in the file and none of this arms. With
+    // it, the PREVIOUS session's log goes up at startup (and the one of the session that
+    // hung) and this session's goes up every 30 s and on exit — without a button, and that's
+    // why only in a build given to whoever asked, never in the release. The token only
+    // serves to write a log (see servidor/recomendacoes, X-Nuvio-Auth:
     // diagnostico).
     var DIAG_TOKEN = "@NUVIO_DIAG_TOKEN@", DIAG_URL = "@NUVIO_REC_URL@";
     var diagLiga = DIAG_TOKEN.charAt(0) !== "@" && DIAG_URL.charAt(0) !== "@";
@@ -255,13 +255,13 @@
         var ant = localStorage.getItem('nv-log-anterior') || '';
         if (ant) nvDiagEnviar(ant, 'anterior ' + new Date().toISOString().slice(0, 16) + ' falhas=' + nvFalhas);
       } catch (e) {}
-      // PING DE ARRANQUE, antes de o wasm carregar: se a TV travar nos
-      // primeiros segundos, isto e o que chega — UA, memoria e o contador.
+      // STARTUP PING, before the wasm loads: if the TV hangs in the
+      // first seconds, this is what arrives — UA, memory and the counter.
       nvDiagEnviar('arranque ' + navigator.userAgent + ' | deviceMemory=' + (navigator.deviceMemory || '?') +
                    ' | cores=' + (navigator.hardwareConcurrency || '?') + ' | falhas=' + nvFalhas,
                    'arranque ' + new Date().toISOString().slice(0, 16));
-      // Aos 5 s vai o comeco do registro desta sessao (as linhas NV-DIAG e o
-      // arranque do C); depois, a cada 20 s, o registro inteiro.
+      // At 5 s goes the beginning of this session's log (the NV-DIAG lines and the
+      // C startup); then, every 20 s, the whole log.
       setTimeout(function () {
         nvLogGravar();
         try { nvDiagEnviar(localStorage.getItem('nv-log') || '', 'inicio ' + new Date().toISOString().slice(0, 16)); } catch (e) {}
@@ -278,35 +278,35 @@
     function pintar() {
       if (painel && !painel.hidden) painel.innerHTML = linhas.join("\n");
     }
-    // Exposto porque quem mostra o painel de novo (o ouvinte da tecla, la
-    // embaixo) esta fora deste fechamento e precisa repintar o que chegou
+    // Exposed because whoever shows the panel again (the key listener, down
+    // below) is outside this closure and needs to repaint what arrived
     // enquanto ele estava escondido.
     window.__nvPintar = pintar;
-    // RELOGIO EM CADA LINHA. Sem ele, duas fotos do painel em pontos
-    // diferentes nao distinguem "travou" de "esta andando devagar" — e foi
-    // exatamente essa duvida que custou uma ida a TV: a primeira foto parava
-    // numa linha, a segunda duas linhas adiante, e as duas leituras eram
-    // compativeis com os dois diagnosticos.
+    // CLOCK ON EVERY LINE. Without it, two photos of the panel at
+    // different points don't tell "hung" from "moving slowly" — and it was
+    // exactly that doubt that cost a trip to the TV: the first photo stopped
+    // on one line, the second two lines further, and both readings were
+    // compatible with both diagnoses.
     var t0 = Date.now();
     function mostrar(txt, erro) {
       var ms = Date.now() - t0;
       if (window.__nvEnviar) window.__nvEnviar((ms / 1000).toFixed(1) + "s " + txt);
       txt = (ms / 1000).toFixed(1).padStart(6) + "s  " + txt;
-      // A copia em texto puro guarda MAIS que as 34 do painel DOM: o painel em C
-      // rola, entao la o historico serve para algo. 200 e o tamanho do anel do
-      // outro lado (REG_MAX em src/log.c) — guardar mais aqui seria memoria
-      // que ninguem le.
+      // The plain-text copy keeps MORE than the 34 of the DOM panel: the C panel
+      // scrolls, so there the history is useful. 200 is the size of the ring on the
+      // other side (REG_MAX in src/log.c) — keeping more here would be memory
+      // nobody reads.
       nvLinhas.push(txt);
       if (nvLinhas.length > 200) nvLinhas.splice(0, nvLinhas.length - 200);
       nvLogPartes.push(txt); nvLogTam += txt.length + 1; nvLogSujo = true;
       if (nvLogTam > NV_LOG_MAX * 2) { var j = nvLogPartes.join('\n').slice(-NV_LOG_MAX); nvLogPartes = [j]; nvLogTam = j.length; }
       linhas.push(erro ? '<span class="e">' + txt + "</span>" : txt);
-      // So as ultimas 34 linhas: a tela da TV nao tem mais que isso e o que
-      // importa e o FIM, onde o arranque parou.
+      // Only the last 34 lines: the TV screen doesn't hold more than that and what
+      // matters is the END, where the startup stopped.
       if (linhas.length > 34) linhas = linhas.slice(-34);
-      // SO PINTA QUANDO ESTA VISIVEL. A versao anterior reescrevia o innerHTML a
-      // CADA linha de log, inclusive depois de o painel ficar escondido no
-      // primeiro quadro — ou seja, um reflow do DOM por printf, para sempre, sem
+      // ONLY PAINTS WHEN VISIBLE. The previous version rewrote innerHTML on
+      // EVERY log line, even after the panel was hidden on the
+      // first frame — that is, one DOM reflow per printf, forever, without
       // ninguem olhando. O app fala centenas de linhas por minuto.
       pintar();
     }
@@ -319,8 +319,8 @@
       d("hardwareConcurrency", navigator.hardwareConcurrency);
       d("deviceMemory", navigator.deviceMemory);
       // O NAVEGADOR ENTREGA QUADROS? Um rAF proprio, fora do WASM, mede os
-      // buracos entre quadros do navegador. Se ele para por segundos, nao e
-      // codigo nosso: e o runtime da TV (memoria do sistema, GC, suspensao).
+      // gaps between browser frames. If it stops for seconds, it isn't
+      // our code: it's the TV runtime (system memory, GC, suspension).
       // src/main.c le e zera no relato de FPS ([raf] max/lentos).
       window.__nvRaf = { max: 0, lentos: 0, ultimo: 0 };
       (function tick(t) {
@@ -329,12 +329,12 @@
         r.ultimo = t;
         requestAnimationFrame(tick);
       })(performance.now());
-      // TAREFAS LONGAS DO FIO PRINCIPAL, com AUTORIA. O rAF acima diz QUE o
-      // fio parou; isto diz QUEM: o observer 'longtask' entrega cada tarefa
-      // > 50 ms com a atribuicao do navegador (script, layout, gc...). E o
-      // que separa "nosso wasm" de "runtime da TV" sem profiler no aparelho
-      // (registro do Tizen 9 de 20/09/2026: swap de 200-480 ms sem que o C
-      // estivesse fazendo nada). src/main.c le e zera no [navegador].
+      // LONG TASKS ON THE MAIN THREAD, with AUTHORSHIP. The rAF above says THAT the
+      // thread stopped; this says WHO: the 'longtask' observer delivers each task
+      // > 50 ms with the browser's attribution (script, layout, gc...). It is
+      // what separates "our wasm" from "TV runtime" without a profiler on the device
+      // (Tizen 9 log of 20/09/2026: 200-480 ms swap without C
+      // doing anything). src/main.c reads and resets it in [navegador].
       window.__nvLong = { max: 0, n: 0, soma: 0, quem: "" };
       try {
         new PerformanceObserver(function (lista) {
@@ -367,8 +367,8 @@
       }
     } catch (e) { console.log("[NV-DIAG] falhou: " + e); }
 
-    // Erro nao capturado vira linha de log. Sem isto uma excecao no arranque
-    // some e so sobra a tela preta.
+    // Uncaught error becomes a log line. Without this an exception at startup
+    // vanishes and only the black screen is left.
     window.addEventListener("error", function (ev) {
       var t = "ERRO: " + (ev.message || ev.type) +
               " @ " + (ev.filename || "?") + ":" + (ev.lineno || 0);
@@ -381,23 +381,23 @@
 
     // CAO DE GUARDA DO ARRANQUE.
     //
-    // O painel nascia visivel porque o defeito que ele existe para explicar —
-    // TELA PRETA — nao avisa: se o primeiro quadro nunca chega, nao ha mais
-    // nada na tela para ler. Esconde-lo sem mais faria toda falha de arranque
-    // virar "abriu e ficou preto", sem uma linha sequer.
+    // The panel was born visible because the defect it exists to explain —
+    // BLACK SCREEN — gives no warning: if the first frame never arrives, there is nothing
+    // else on screen to read. Hiding it without more would turn every startup failure
+    // into "it opened and went black", without a single line.
     //
-    // A saida e trocar "sempre visivel" por "visivel quando FALHOU": passado o
-    // prazo sem primeiro quadro, o painel volta sozinho com o log inteiro que
-    // ele guardou em silencio — e a foto da tela continua valendo o mesmo.
+    // The way out is to swap "always visible" for "visible when it FAILED": past the
+    // deadline without a first frame, the panel comes back on its own with the whole log
+    // it kept quietly — and the photo of the screen is still worth the same.
     //
-    // 25 s e folgado de proposito. O arranque normal aqui inclui o preload do
-    // wasm e dos dados e depois todo o arranque em C; ver o [t] do marco
-    // "primeiro quadro na tela" no log. Um prazo curto acusaria arranque lento
-    // como se fosse falha, que e justamente o susto que este commit tira da
+    // 25 s is generous on purpose. The normal startup here includes the preload of the
+    // wasm and the data and then the whole C startup; see the [t] of the
+    // "first frame on screen" milestone in the log. A short deadline would call a slow startup
+    // a failure, which is exactly the scare this commit removes from the
     // frente de quem so quer assistir.
     setTimeout(function () {
       if (window.__nvPrimeiroQuadro) return;
-      mostrar("primeiro quadro nao veio em 25 s — abrindo o diagnostico", 1);
+      mostrar("first frame didn't come in 25 s — opening the diagnostic", 1);
       var p = document.getElementById("diag");
       if (p) { p.hidden = false; pintar(); }
     }, 25000);
@@ -405,15 +405,15 @@
 
   var Module = {
     // argv[1] e a pasta de arte. main() deriva fonts/ dela derrubando o ultimo
-    // componente, entao /app/art => /app/fonts, que e onde o --preload-file
+    // component, so /app/art => /app/fonts, which is where --preload-file
     // monta as fontes.
     arguments: ["/app/art"],
     canvas: (function () { return document.getElementById("canvas"); })(),
-    // O QUE O RUNTIME JA SABIA E NINGUEM PERGUNTAVA. O Emscripten anuncia o
-    // andamento do preload por aqui, em texto ("Downloading data... (8/28 MB)").
-    // Com 28 MB de index.data essa e a maior parte da espera — e era justamente
-    // o trecho em que a tela nao dizia nada. A fracao vai para a barra da
-    // abertura; o texto inteiro vai para o painel, que e onde ele ajuda a
+    // WHAT THE RUNTIME ALREADY KNEW AND NOBODY ASKED. Emscripten announces the
+    // preload progress here, in text ("Downloading data... (8/28 MB)").
+    // With 28 MB of index.data that is most of the wait — and it was exactly
+    // the stretch where the screen said nothing. The fraction goes to the
+    // opening's bar; the whole text goes to the panel, which is where it helps to
     // explicar um arranque travado.
     setStatus: function (t) {
       if (!t) return;
@@ -433,24 +433,24 @@
       // O painel morre no primeiro quadro: dai em diante o app fala por si.
       if (window.__nvDiag) {
         window.__nvDiag(t);
-        // ESCONDE, NAO REMOVE. A primeira versao arrancava o painel do DOM no
-        // primeiro quadro, e isso deixou a sessao CEGA justamente quando o app
-        // passou a arrancar e a travar mais adiante, na tela de login: nao havia
-        // mais onde ler nada. O painel continua recebendo linhas em silencio e
-        // volta com a tecla VERMELHA do controle.
+        // HIDES, DOESN'T REMOVE. The first version ripped the panel out of the DOM on the
+        // first frame, and that left the session BLIND exactly when the app
+        // started booting and hanging further along, on the login screen: there was
+        // nowhere left to read anything. The panel keeps receiving lines quietly and
+        // comes back with the remote's RED key.
         if (t.indexOf("primeiro quadro na tela") >= 0) {
-          // A abertura sai AQUI e nao antes: o quadro que a substitui ja esta
-          // desenhado, entao nao ha intervalo em que a tela fique vazia. Ela e
-          // removida do DOM (o painel apenas se esconde) porque, ao contrario
-          // dele, nao ha por que traze-la de volta — e o fundo OPACO dela
-          // taparia o AVPlay, que desenha atras da pagina.
+          // The opening leaves HERE and not before: the frame that replaces it is already
+          // drawn, so there is no gap where the screen is empty. It is
+          // removed from the DOM (the panel only hides) because, unlike
+          // the panel, there is no reason to bring it back — and its OPAQUE background
+          // would cover AVPlay, which draws behind the page.
           var ab = document.getElementById("abertura");
           if (ab && ab.parentNode) ab.parentNode.removeChild(ab);
           var p = document.getElementById("diag");
           if (p) p.hidden = true;
-          // A PARTIR DAQUI A TECLA VERMELHA E DO APP, e nao mais deste painel.
-          // Ver a nota longa no ouvinte dela: com o C desenhando, o painel que o
-          // dono quer e o de dentro do app — o mesmo que existe na TV da LG.
+          // FROM HERE ON THE RED KEY BELONGS TO THE APP, and no longer to this panel.
+          // See the long note in its listener: with C drawing, the panel the
+          // owner wants is the one inside the app — the same one that exists on the LG TV.
           window.__nvPrimeiroQuadro = 1;
         }
       }
@@ -458,17 +458,17 @@
     printErr: function (t) { console.warn(t); if (window.__nvDiag) window.__nvDiag(t, 1); }
   };
 
-  // Teclas do controle Samsung. Sem registrar, o firmware nao entrega nada alem
-  // das setas e do OK — as coloridas, as de midia e o Return sao engolidas
-  // pelo sistema. Equivale ao hint SDL_WEBOS_ACCESS_POLICY_KEYS_BACK do webOS.
+  // Samsung remote keys. Without registering, the firmware delivers nothing besides
+  // the arrows and OK — the colored ones, the media ones and Return are swallowed
+  // by the system. Equivalent to webOS's SDL_WEBOS_ACCESS_POLICY_KEYS_BACK hint.
   try {
     if (window.tizen && tizen.tvinputdevice) {
-      // ChannelUp e o atalho de "Salvos" NO TIZEN, e a razao e o controle e nao
-      // o software: os One Remote novos NAO tem fileira de cores. A azul chega
-      // ao app, mas so depois de abrir a barra de cores pelo botao de numeros —
-      // ninguem faz isso por um atalho. O rocker CH e botao FISICO em todo
-      // controle Samsung e o app nao usa canal para nada. Na LG a azul continua,
-      // que e onde ela funciona bem.
+      // ChannelUp is the "Saved" shortcut ON TIZEN, and the reason is the remote and not
+      // the software: the new One Remotes have NO color row. Blue reaches
+      // the app, but only after opening the color bar through the numbers button —
+      // nobody does that for a shortcut. The CH rocker is a PHYSICAL button on every
+      // Samsung remote and the app doesn't use channels for anything. On LG blue stays,
+      // which is where it works well.
       ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop",
        "MediaRewind", "MediaFastForward", "ChannelUp",
        "ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue"]
@@ -478,17 +478,17 @@
     }
   } catch (e) {}
 
-  // O QUE ESTE CONTROLE TEM DE VERDADE, dito pela propria TV.
+  // WHAT THIS REMOTE REALLY HAS, as told by the TV itself.
   //
-  // Registrar uma tecla nao prova que ela EXISTE no controle da pessoa. Os
-  // controles Samsung novos (One Remote) nao tem fileira de cores: chegar na
-  // azul exige abrir a barra de cores pelo botao de numeros, e ninguem faz isso
-  // para um atalho. Escolher a tecla substituta no chute custa uma versao
-  // inteira; getSupportedKeys() responde de graca, e a linha sai no painel de
-  // log — entao quem relatar um defeito ja manda junto o que o aparelho dele
+  // Registering a key doesn't prove it EXISTS on the person's remote. The
+  // new Samsung remotes (One Remote) have no color row: reaching
+  // blue requires opening the color bar through the numbers button, and nobody does that
+  // for a shortcut. Picking the substitute key by guessing costs a whole
+  // version; getSupportedKeys() answers for free, and the line goes out on the log
+  // panel — so whoever reports a defect already sends along what their device
   // aceita.
   //
-  // So os NOMES, uma linha, no arranque. Nao muda comportamento nenhum.
+  // Only the NAMES, one line, at startup. It changes no behavior.
   try {
     if (window.tizen && tizen.tvinputdevice &&
         tizen.tvinputdevice.getSupportedKeys) {
@@ -499,31 +499,31 @@
     }
   } catch (e) {}
 
-  // MEDIDOR DE WORKERS. Existe porque a TV travou DE VEZ — nem a tecla
-  // vermelha respondia, e o listener dela e JS no fio principal. Isso nao e
-  // aborto (aborto aparece como erro no painel): e o FIO PRINCIPAL BLOQUEADO.
+  // WORKER METER. It exists because the TV hung COMPLETELY — not even the red
+  // key responded, and its listener is JS on the main thread. That isn't an
+  // abort (an abort shows as an error in the panel): it's the MAIN THREAD BLOCKED.
   //
-  // A causa documentada mais provavel para esse quadro no Emscripten e o pool
-  // de pthreads esgotado: quando nao ha worker livre, criar um exige que o fio
+  // The most likely documented cause for that picture in Emscripten is an exhausted
+  // pthread pool: when there is no free worker, creating one requires that the
   // principal volte ao laco de eventos; se ele estiver esperando justamente
-  // esse fio, ninguem anda. O app tem 41 pontos de pthread_create.
+  // that thread, nobody moves. The app has 41 pthread_create points.
   //
-  // Em vez de chutar um numero para o pool de novo — ja errei duas vezes assim
-  // nesta investigacao — isto MEDE. PThread.runningWorkers e unusedWorkers sao
-  // do proprio runtime. Se "livres" chegar a zero antes do travamento, o pool e
-  // a causa e o numero certo sai da medicao. Se nunca chegar perto, nao e o
+  // Instead of guessing a number for the pool again — I got it wrong twice that way
+  // in this investigation — this MEASURES. PThread.runningWorkers and unusedWorkers belong
+  // to the runtime itself. If "free" reaches zero before the hang, the pool is
+  // the cause and the right number comes from the measurement. If it never gets close, it isn't the
   // pool e eu procuro em outro lugar.
   //
-  // O log sai a cada 3 s, junto do relatorio de fps, e vai para o console — que
-  // o `sdb dlog` carrega mesmo depois de o painel congelar.
+  // The log goes out every 3 s, together with the fps report, and goes to the console — which
+  // `sdb dlog` carries even after the panel freezes.
   setInterval(function () {
     try {
-      // Pelo Module, nunca pela global: ler a global de um simbolo NAO
+      // Through Module, never through the global: reading a symbol's global does NOT
       // exportado dispara o abort() do runtime, e o medidor mataria o app.
-      // Este emscripten expoe unusedWorkers, e NAO runningWorkers — a primeira
-      // versao disto testava runningWorkers e saia calada, sem imprimir nada.
-      // O que interessa e justamente o numero de LIVRES: e ele que chega a zero
-      // quando o pool vira o teto.
+      // This emscripten exposes unusedWorkers, and NOT runningWorkers — the first
+      // version of this tested runningWorkers and left silently, printing nothing.
+      // What matters is exactly the number of FREE ones: it's what reaches zero
+      // when the pool becomes the ceiling.
       var PT = Module.PThread;
       if (!PT || !PT.unusedWorkers) return;
       var livres = PT.unusedWorkers.length;
@@ -537,15 +537,15 @@
 
   // TECLA RETURN DO CONTROLE SAMSUNG -> Escape.
   //
-  // No webOS o botao de voltar chega ao SDL como SDLK_AC_BACK e o app ja o
-  // trata em toda tela. Na Samsung ele e o keyCode 10009 (XF86Back), que nao
-  // existe na tabela do SDL: o evento chega ao navegador e MORRE ali, sem virar
-  // tecla nenhuma para o C. O sintoma e o botao de voltar nao fazer nada dentro
-  // de uma lista — que e onde nao ha outra saida.
+  // On webOS the back button reaches SDL as SDLK_AC_BACK and the app already
+  // handles it on every screen. On Samsung it is keyCode 10009 (XF86Back), which doesn't
+  // exist in SDL's table: the event reaches the browser and DIES there, without becoming
+  // any key for C. The symptom is the back button doing nothing inside
+  // a list — which is where there is no other way out.
   //
-  // Traduzir aqui e melhor que ensinar o C a conhecer 10009: o codigo de voltar
-  // ja existe e e o mesmo dos outros dois alvos; o que faltava era a tecla
-  // chegar. Escape porque as telas ja o aceitam ao lado de AC_BACK.
+  // Translating here is better than teaching C to know 10009: the back code
+  // already exists and is the same as the other two targets; what was missing was for the key
+  // to arrive. Escape because the screens already accept it alongside AC_BACK.
   window.addEventListener("keydown", function (ev) {
     if (ev.keyCode !== 10009) return;
     ev.preventDefault();
@@ -559,31 +559,31 @@
     });
   }, true);
 
-  // TECLAS DE MIDIA DO CONTROLE SAMSUNG -> as teclas que player.c ja entende.
+  // SAMSUNG REMOTE MEDIA KEYS -> the keys player.c already understands.
   //
   // Registrar a tecla (acima, no tizen.tvinputdevice.registerKey) so faz o
-  // firmware ENTREGAR o evento ao app; nao basta. O keyCode que chega
-  // (10252, 415, 19, 413, 412, 417) nao existe na tabela do SDL — o
+  // firmware DELIVERS the event to the app; that's not enough. The keyCode that arrives
+  // (10252, 415, 19, 413, 412, 417) doesn't exist in SDL's table — the
   // Emscripten so conhece teclado de PC — entao o evento morre no navegador
-  // exatamente como o 10009 do Return acima, so que sem nenhuma linha no
-  // painel de log dizendo isso: o botao "nao faz nada" e nao ha pista.
+  // exactly like Return's 10009 above, only without any line in the
+  // log panel saying so: the button "does nothing" and there is no clue.
   // player_evento() (src/player.c) alterna play/pause em SDLK_RETURN,
-  // SDLK_KP_ENTER ou SDLK_SPACE; nao existe tratamento de tecla de midia
-  // nenhuma em C. Traduzir aqui, e nao ensinar o C a conhecer estes
-  // keyCodes, pelo mesmo motivo do 10009: a tecla de OK ja faz o certo em
+  // SDLK_KP_ENTER or SDLK_SPACE; there is no media key handling
+  // at all in C. Translating here, and not teaching C to know these
+  // keyCodes, for the same reason as 10009: the OK key already does the right thing in
   // todo estado do player (painel de pausa, barra em foco, botao PLAY em
-  // foco), reimplementar isso a partir do zero para um keyCode novo so
-  // duplicaria a logica e divergiria dela com o tempo.
+  // focus), reimplementing that from scratch for a new keyCode would only
+  // duplicate the logic and diverge from it over time.
   //
-  // Controles Samsung de 2023+ (ex.: QN90D) tem UMA tecla fisica de
-  // play/pause, que manda MediaPlayPause (10252) — nao Play e Pause
-  // separados. MediaPlay/MediaPause ficam para controles mais antigos ou
-  // remotos por app. Os tres alternam o mesmo estado aqui porque o app so
-  // tem um alternarTocando(), sem estado de "play" e "pause" pedidos
-  // separadamente pelo controle.
+  // Samsung remotes from 2023+ (e.g. QN90D) have ONE physical
+  // play/pause key, which sends MediaPlayPause (10252) — not separate Play and Pause.
+  // MediaPlay/MediaPause are for older remotes or
+  // app remotes. All three toggle the same state here because the app only
+  // has one alternarTocando(), with no "play" and "pause" state requested
+  // separately by the remote.
   var MEDIA_TECLA = {
-    // Play/Pause viram a tecla Pause do teclado (SDLK_PAUSE no SDL), e NAO
-    // Enter: com os controles em pe o Enter aperta o botao em foco, e com o
+    // Play/Pause become the keyboard's Pause key (SDLK_PAUSE in SDL), and NOT
+    // Enter: with the controls up Enter presses the focused button, and with the
     // foco em Legendas o "pause" abria a folha de legendas (#109). O C trata
     // SDLK_PAUSE em player_evento: alterna e poe o foco no Play.
     10252: { key: "Pause", code: "Pause", keyCode: 19 },  // MediaPlayPause
@@ -593,15 +593,15 @@
     412:   { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },  // MediaRewind
     417:   { key: "ArrowRight", code: "ArrowRight", keyCode: 39 } // MediaFastForward
   };
-  // SO COM O PLAYER NA TELA. player.c escreve window.nvPlayerAberto nas
-  // transicoes de abrir/fechar. Sem esta guarda, play/pause na home ou num
-  // menu de contexto viraria um OK em cima do que estivesse em foco — e o
-  // menu tem "marcar como visto". Fora do player a tecla e engolida, nao
-  // repassada: o app nao tem nada util para fazer com ela ali.
+  // ONLY WITH THE PLAYER ON SCREEN. player.c writes window.nvPlayerAberto on the
+  // open/close transitions. Without this guard, play/pause on home or in a
+  // context menu would become an OK on whatever was in focus — and the
+  // menu has "mark as watched". Outside the player the key is swallowed, not
+  // passed on: the app has nothing useful to do with it there.
   window.addEventListener("keydown", function (ev) {
-    // O evento que ESTE listener despacha tambem passa por aqui (captura no
-    // window), e o Pause traduzido tem o mesmo keyCode 19 da tecla MediaPause:
-    // sem esta guarda ele se redespacharia para sempre.
+    // The event THIS listener dispatches also goes through here (capture on
+    // window), and the translated Pause has the same keyCode 19 as the MediaPause key:
+    // without this guard it would redispatch itself forever.
     if (!ev.isTrusted) return;
     var alvoTecla = MEDIA_TECLA[ev.keyCode];
     if (!alvoTecla) return;
@@ -618,29 +618,29 @@
     });
   }, true);
 
-  // DOIS PAINEIS DE LOG, UMA TECLA VERMELHA — e por isso ela troca de dono.
+  // TWO LOG PANELS, ONE RED KEY — and that's why it changes owner.
   //
-  // Agora existe um painel de log EM C (src/log.c), que o dono abre com a
-  // vermelha nas DUAS TVs: no webOS nao ha shell nenhum e um painel em DOM la e
-  // impossivel. Mas o painel DOM daqui nao pode simplesmente sair: ele sobrevive
-  // a coisas que o painel em C nao sobrevive, porque nao depende do laco de
-  // quadro — tela preta antes do primeiro quadro, contexto WebGL recusado,
-  // abort() do runtime. Foi para esses casos que ele nasceu.
+  // Now there is a log panel IN C (src/log.c), which the owner opens with the
+  // red key on BOTH TVs: on webOS there is no shell at all and a DOM panel there is
+  // impossible. But the DOM panel here can't simply go away: it survives
+  // things the C panel doesn't survive, because it doesn't depend on the frame
+  // loop — black screen before the first frame, refused WebGL context,
+  // runtime abort(). It was born for those cases.
   //
-  // A regra, entao, e por ESTADO e nao por preferencia:
-  //   antes do primeiro quadro  -> a vermelha e do painel DOM (o C nao desenha)
-  //   depois do primeiro quadro -> a vermelha vai para o app
+  // The rule, then, is by STATE and not by preference:
+  //   before the first frame  -> red belongs to the DOM panel (C doesn't draw)
+  //   after the first frame   -> red goes to the app
   //   a qualquer momento        -> a VERDE traz o painel DOM de volta
-  // A verde ja e registrada acima (ColorF1Green) e o app nao a usa. Ela e a
-  // saida para "o C parou de desenhar depois de ter desenhado": ai a vermelha
-  // vai para um app que nao pinta mais nada, e sem a verde nao haveria mais como
-  // ler nada. (Com o FIO PRINCIPAL bloqueado nenhuma das duas responde — o
-  // ouvinte tambem e JS no fio principal. Isso continua sem solucao aqui e esta
+  // Green is already registered above (ColorF1Green) and the app doesn't use it. It is the
+  // way out for "C stopped drawing after having drawn": then red
+  // goes to an app that no longer paints anything, and without green there would be no way to
+  // read anything. (With the MAIN THREAD blocked neither responds — the
+  // listener is also JS on the main thread. That still has no solution here and is
   // descrito no medidor de workers, acima.)
   //
-  // O 403 NAO E REPASSADO ao SDL: o keyCode das coloridas da Samsung nao existe
-  // na tabela do SDL e o evento morreria no navegador, exatamente como o 10009
-  // do Return. Vira um F9 sintetico, que e a tecla que log.c escuta nos
+  // The 403 IS NOT PASSED ON to SDL: the keyCode of Samsung's colored keys doesn't exist
+  // in SDL's table and the event would die in the browser, exactly like Return's
+  // 10009. It becomes a synthetic F9, which is the key log.c listens to on the
   // tres alvos.
   function mostrarPainelDOM() {
     var p = document.getElementById("diag");
@@ -650,16 +650,16 @@
   }
   window.addEventListener("keydown", function (ev) {
     // 403 = ColorF0Red, 404 = ColorF1Green, 427 = ChannelUp. F1/F2/F3 servem
-    // para testar no desktop.
+    // to test on desktop.
     var vermelha = (ev.keyCode === 403 || ev.key === "F1");
     var verde    = (ev.keyCode === 404 || ev.key === "F2");
     var canal    = (ev.keyCode === 427 || ev.key === "F3");
     if (!vermelha && !verde && !canal) return;
     ev.preventDefault();
     ev.stopPropagation();
-    // CANAL+ ABRE "SALVOS". O keyCode 427 nao existe na tabela do SDL e morreria
-    // no navegador, igual as coloridas: vira um "s" sintetico, que e a tecla que
-    // app.c ja escuta ao lado do NV_SCANCODE_BLUE da LG.
+    // CHANNEL+ OPENS "SAVED". keyCode 427 doesn't exist in SDL's table and would die
+    // in the browser, like the colored ones: it becomes a synthetic "s", which is the key
+    // app.c already listens to alongside LG's NV_SCANCODE_BLUE.
     if (canal) {
       var alvoS = document.getElementById("canvas") || window;
       ["keydown", "keyup"].forEach(function (t) {
@@ -672,7 +672,7 @@
     }
     if (verde || !window.__nvPrimeiroQuadro) { mostrarPainelDOM(); return; }
     // O par keydown+keyup completo: mandar so o keydown deixa a tecla presa
-    // para o SDL, e log.c usa o keyup para nao vazar o toque adiante.
+    // to SDL, and log.c uses the keyup so the press doesn't leak further.
     var alvo = document.getElementById("canvas") || window;
     ["keydown", "keyup"].forEach(function (t) {
       alvo.dispatchEvent(new KeyboardEvent(t, {
@@ -682,8 +682,8 @@
     });
   }, true);
 
-  // O SDL le o teclado do elemento com foco. Sem isto o app abre e nao responde
-  // ao controle, o que parece travamento e nao falta de foco.
+  // SDL reads the keyboard of the focused element. Without this the app opens and doesn't respond
+  // to the remote, which looks like a hang and not a lack of focus.
   window.addEventListener("load", function () {
     var c = document.getElementById("canvas");
     if (c) c.focus();

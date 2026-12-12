@@ -59,7 +59,7 @@ int main(void) {
   { const IntroSpan *a = find(v, n, INTRO_INTRO);
     assert(a && sameSec(a->start, 0.0) && sameSec(a->end_pos, 53.0));
     assert(!find(v, n, INTRO_CREDITS)); }
-  puts("ok  filme: start nulo vira zero, e ausencia de creditos nao inventa um");
+  puts("ok  movie: null start becomes zero, and missing credits doesn't invent one");
 
   // SERIE: /v3/media?imdb_id=tt14688458&season=1&episode=1 (Silo T1E1).
   n = intro_extract("{\"tmdb_id\":125988,\"type\":\"tv\",\"season\":1,\"episode\":1,"
@@ -70,7 +70,7 @@ int main(void) {
     const IntroSpan *c = find(v, n, INTRO_CREDITS);
     assert(a && sameSec(a->start, 272.5) && sameSec(a->end_pos, 366.0));
     assert(c && sameSec(c->start, 3503.0)); }
-  puts("ok  serie: abertura e creditos na mesma resposta");
+  puts("ok  series: intro and credits in the same reply");
 
   // MORE THAN ONE SEGMENT OF THE SAME TYPE — and that is the reason the key is an array. A reader
   // that only took the first element would pass the cases above and fail here.
@@ -85,7 +85,7 @@ int main(void) {
   // only cares about credits. Swapping the types would make the panel come up during the opening.
   n = intro_extract("{\"type\":\"tv\",\"recap\":[{\"start_ms\":0,\"end_ms\":30000}]}", v, 8);
   assert(n == 1 && v[0].kind == INTRO_SUMMARY);
-  puts("ok  recap vira INTRO_RESUMO e nao abertura");
+  puts("ok  recap becomes INTRO_RESUMO and not intro");
 
   // AN INVERTED OR EMPTY SEGMENT DOES NOT GO IN. It comes from bad data in the database, and
   // a segment with end <= start would leave intro_active true forever.
@@ -93,16 +93,16 @@ int main(void) {
                     "{\"start_ms\":9000,\"end_ms\":9000},"
                     "{\"start_ms\":9000,\"end_ms\":1000}]}", v, 8);
   assert(n == 0);
-  puts("ok  trecho vazio ou invertido e descartado");
+  puts("ok  empty or inverted segment is discarded");
 
   // WHAT THE API ANSWERS WHEN IT DOES NOT KNOW THE TITLE, and the rest of the garbage.
   assert(intro_extract("{\"error\":\"media not found\"}", v, 8) == 0);
   assert(intro_extract("{}", v, 8) == 0);
-  assert(intro_extract("nao e json", v, 8) == 0);
+  assert(intro_extract("not json", v, 8) == 0);
   assert(intro_extract("", v, 8) == 0);
   assert(intro_extract(NULL, v, 8) == 0);
   assert(intro_extract("{\"credits\":[{\"start_ms\":1000,\"end_ms\":2000}]}", v, 0) == 0);
-  puts("ok  404, vazio, lixo e max=0 devolvem zero sem estourar");
+  puts("ok  404, empty, garbage and max=0 return zero without overflowing");
 
   puts("intro: tudo ok");
   return 0;

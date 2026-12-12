@@ -44,7 +44,7 @@ int main(void) {
   assert(!presentationView());
   markPresentationView();
   assert(presentationView());
-  puts("ok  OK na apresentacao grava a marca sem travar duas vezes");
+  puts("ok  OK on the presentation writes the mark without locking twice");
 
   // 1. QUALITY, WORSE retest: the candidate (160 MB) goes out and the previous
   // one comes back.
@@ -60,7 +60,7 @@ int main(void) {
   assert(budget() == 96 && atomic_load(&d.experiment) == 0);
   assert(!data_read("diagnostico-otimizacao.checkpoint"));
   assert(!data_read("diagnostico-otimizacao.cfg"));
-  puts("ok  aplicar -> reteste pior -> restaura sozinho (sem gravar perfil)");
+  puts("ok  apply -> worse retest -> restores on its own (without writing the profile)");
 
   // 1b. PERFORMANCE, retest a bit better but WITHIN THE NOISE (100 ms of 1000,
   // the margin is 15%): the previous one comes back and nothing goes to disk.
@@ -77,7 +77,7 @@ int main(void) {
   assert(atomic_load(&d.experiment) == 0);
   assert(!data_read("diagnostico-otimizacao.checkpoint"));
   assert(!data_read("diagnostico-otimizacao.cfg"));
-  puts("ok  reteste dentro do ruido: o anterior volta, nada gravado (mantido_ruido)");
+  puts("ok  retest within noise: the previous one comes back, nothing written (mantido_ruido)");
 
   // 2. PERFORMANCE, CLEARLY better retest: it stays, and goes to disk.
   reset(DIAG_PERF);
@@ -90,7 +90,7 @@ int main(void) {
   assert(tex_threads_net() == 2 && tex_ceiling_hero() == 1280);
   cfg = data_read("diagnostico-otimizacao.cfg");
   assert(cfg && strstr(cfg, "fios_rede=2") && strstr(cfg, "heroi=1280")); free(cfg);
-  puts("ok  aplicar -> reteste melhor -> mantem e grava o perfil");
+  puts("ok  apply -> better retest -> keeps and writes the profile");
 
   // 3. Restore previous (button): goes back to what was valid and deletes the
   // profile.
@@ -98,7 +98,7 @@ int main(void) {
   assert(d.app == DA_RESTORED_MANUAL);
   assert(tex_threads_net() == 4 && tex_ceiling_hero() == 1920);
   assert(!data_read("diagnostico-otimizacao.cfg"));
-  puts("ok  restaurar anterior desfaz o perfil mantido");
+  puts("ok  restoring the previous undoes the kept profile");
 
   // 4. One more failure in the retest rejects it even if faster.
   reset(DIAG_PERF);
@@ -107,7 +107,7 @@ int main(void) {
   d.medAfter = med(500, 1);
   finishComparison();
   assert(d.app == DA_RESTORED_AUTO && tex_threads_net() == 4);
-  puts("ok  falha a mais no reteste restaura");
+  puts("ok  one more failure in the retest restores");
 
   // 5. Back in the middle: the experiment goes out, only once.
   reset(DIAG_QUALITY);
@@ -126,14 +126,14 @@ int main(void) {
   assert(undoExperiment() == 1);
   tex_set_budget_mb(0);
   assert(budget() == 96);
-  puts("ok  memoria escolhida em Ajustes nao e tocada pelo otimizador");
+  puts("ok  memory chosen in Settings isn't touched by the optimizer");
 
   // 7. A candidate equal to what's in effect applies nothing.
   reset(DIAG_QUALITY);
   tex_set_budget_auto_mb(160);
   assert(applyCandidate() == 0 && d.app == DA_SAME);
   tex_set_budget_auto_mb(0);
-  puts("ok  candidato igual ao perfil atual: nada aplicado");
+  puts("ok  candidate equal to the current profile: nothing applied");
 
   // 8. STARTUP: a disk profile above the ceiling (TV swapped, old file) is
   // capped; a pending checkpoint (interrupted experiment) is discarded.
@@ -142,7 +142,7 @@ int main(void) {
   diagnostics_recover_checkpoint();
   assert(budget() == 160 && tex_threads_net() == 4 && tex_ceiling_hero() == 1920);
   assert(!data_read("diagnostico-otimizacao.checkpoint"));
-  puts("ok  perfil do disco limitado pela RAM; experimento interrompido descartado");
+  puts("ok  disk profile limited by RAM; interrupted experiment discarded");
 
   // 9. HIGHLIGHT SUGGESTION: the worse retest undoes the setting swap.
   reset(DIAG_QUALITY);
@@ -177,7 +177,7 @@ int main(void) {
   assert(strstr(d.report, "|download_medio_ms=1359|download_pior_ms=6000\narte_fonte=fanart"));
   assert(strstr(d.report, "arte_fonte=fanart|ok=0|falhas=0|") &&
          strstr(strstr(d.report, "arte_fonte=fanart"), "download_medio_ms=-1|download_pior_ms=0\n"));
-  puts("ok  relatorio: media e pior pedido por fonte, alem da soma");
+  puts("ok  report: average and worst request per source, besides the sum");
 
   tex_end();
   { char cmd[128]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if (system(cmd)) {} }

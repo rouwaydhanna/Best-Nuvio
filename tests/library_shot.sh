@@ -23,5 +23,5 @@ cc "${sources[@]}" tests/library_shot.c -Isrc -o "$tmp/shot" \
 NUVIO_DADOS="$tmp/dados" "$tmp/shot" "$out"
 # SECOND PASS only for the MEASUREMENT: starts in list, with the texture cache cold.
 # See the note in tests/library_shot.c on why a single pass does not measure.
-echo "--- segunda volta: lista com o cache frio ---"
+echo "--- second lap: list with a cold cache ---"
 NUVIO_DADOS="$tmp/dados2" "$tmp/shot" "$tmp/descarte" lista | grep "\[arte\]"

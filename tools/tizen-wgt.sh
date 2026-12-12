@@ -31,7 +31,7 @@ ENTRADA="${NUVIO_SAIDA:-build/tizen}"
 ESTAGIO="${NUVIO_WGT_ESTAGIO:-build/wgt-stage}"
 NAME="${NUVIO_WGT_NOME:-NuvioTV-native}"
 
-[ -f "$ENTRADA/index.html" ] || { echo "tizen-wgt.sh: rode tools/tizen.sh antes" >&2; exit 2; }
+[ -f "$ENTRADA/index.html" ] || { echo "tizen-wgt.sh: run tools/tizen.sh first" >&2; exit 2; }
 
 # Never package an old stage without a server by accident. The ASS harness uses
 # the explicit opt-out NUVIO_TIZEN_DIAGNOSTIC=1 and has its own package/config.
@@ -39,7 +39,7 @@ if [ "${NUVIO_TIZEN_DIAGNOSTIC:-0}" != "1" ]; then
   tools/env.sh --require-core >/dev/null
   STAMP="$ENTRADA/.nuvio-build-stamp"
   [ -s "$STAMP" ] || {
-    echo "tizen-wgt.sh: estagio sem proveniencia de build; rode tools/tizen.sh" >&2
+    echo "tizen-wgt.sh: stage without build provenance; run tools/tizen.sh" >&2
     exit 1
   }
   sha256() {
@@ -62,7 +62,7 @@ if [ "${NUVIO_TIZEN_DIAGNOSTIC:-0}" != "1" ]; then
   STAMP_WASM_SHA=$(sed -n 's/^wasm-sha256=//p' "$STAMP" | head -1)
   ACTUAL_WASM_SHA=$(sha256 "$ENTRADA/index.wasm")
   [ -n "$STAMP_CONFIG_FP" ] && [ "$STAMP_CONFIG_FP" = "$EXPECTED_CONFIG_FP" ] || {
-    echo "tizen-wgt.sh: proveniencia de configuracao nao corresponde ao ambiente atual" >&2
+    echo "tizen-wgt.sh: configuration provenance doesn't match the current environment" >&2
     exit 1
   }
   [ -n "$STAMP_WASM_SHA" ] && [ "$STAMP_WASM_SHA" = "$ACTUAL_WASM_SHA" ] || {
@@ -89,7 +89,7 @@ cp "$CONFIG" "$ESTAGIO"/config.xml
 if [ -f deploy/app/tizen/icon.png ]; then
   cp deploy/app/tizen/icon.png "$ESTAGIO"/icon.png
 else
-  echo "tizen-wgt.sh: AVISO — sem deploy/app/tizen/icon.png, usando o icone do LG" >&2
+  echo "tizen-wgt.sh: WARNING — no deploy/app/tizen/icon.png, using the LG icon" >&2
   cp deploy/app/icon.png "$ESTAGIO"/icon.png
 fi
 
@@ -115,8 +115,8 @@ done
 NOVA=$(grep -oE '\?\.|\?\?|\|\|=' "$ESTAGIO/index.js" 2>/dev/null | wc -l | tr -d ' ')
 if [ "${NOVA:-0}" -gt 0 ]; then
   echo "tizen-wgt.sh: index.js tem $NOVA ocorrencias de sintaxe pos-chrome69 —" >&2
-  echo "  o glue NAO foi rebaixado e este .wgt daria tela preta na TV." >&2
-  echo "  Rode tools/tizen.sh de novo e confira a linha 'glue rebaixado'." >&2
+  echo "  the glue was NOT downgraded and this .wgt would give a black screen on the TV." >&2
+  echo "  Run tools/tizen.sh again and check the 'glue downgraded' line." >&2
   exit 1
 fi
 # AND THE globalThis POLYFILL MUST BE LINE 1 (see tools/tizen.sh). Without
@@ -125,8 +125,8 @@ fi
 GT_USOS=$(tail -n +2 "$ESTAGIO/index.js" | grep -o 'globalThis' | wc -l | tr -d ' ')
 GT_SENT=$(grep -c 'nuvio:globalThis' "$ESTAGIO/index.js" || true)
 if [ "$GT_USOS" -gt 0 ] && { [ "$GT_SENT" -ne 1 ] || ! head -n 1 "$ESTAGIO/index.js" | grep -q 'nuvio:globalThis'; }; then
-  echo "tizen-wgt.sh: index.js usa globalThis $GT_USOS vezes sem o polyfill na linha 1 —" >&2
-  echo "  a TV 2020 (Tizen 5.5, M69) nao tem globalThis. Rode tools/tizen.sh de novo." >&2
+  echo "tizen-wgt.sh: index.js uses globalThis $GT_USOS times without the polyfill on line 1 —" >&2
+  echo "  the 2020 TV (Tizen 5.5, M69) has no globalThis. Run tools/tizen.sh again." >&2
   exit 1
 fi
 
@@ -134,14 +134,14 @@ fi
 # tools/tizen-art.sh already filters: no collections/, no cache/, no credential *.txt.
 # Here we only check that nobody got around that by copying by hand.
 if find "$ESTAGIO" -name '*.txt' | grep -q .; then
-  echo "tizen-wgt.sh: arquivo .txt solto no estagio — pode ser credencial" >&2
+  echo "tizen-wgt.sh: loose .txt file in the stage — may be a credential" >&2
   exit 1
 fi
 
 # .wgt is a zip with config.xml at the root. Unsigned, on purpose.
 rm -f "$NAME.wgt"
 ( cd "$ESTAGIO" && zip -q -r -X "../../$NAME.wgt" . )
-echo "tizen-wgt.sh: $NAME.wgt ($(du -h "$NAME.wgt" | cut -f1)) — SEM ASSINATURA"
+echo "tizen-wgt.sh: $NAME.wgt ($(du -h "$NAME.wgt" | cut -f1)) — UNSIGNED"
 
 # ROTATION OF OLD PACKAGES.
 #
@@ -174,7 +174,7 @@ if [ "$MANTER" -gt 0 ] 2>/dev/null; then
     [ -n "$v" ] || continue
     rm -f -- "$v"
     if [ -e "$v" ]; then
-      echo "tizen-wgt.sh: rotacao — NAO consegui apagar $v" >&2
+      echo "tizen-wgt.sh: rotation — could NOT delete $v" >&2
     else
       echo "tizen-wgt.sh: rotacao — apagado $v"
     fi
@@ -182,7 +182,7 @@ if [ "$MANTER" -gt 0 ] 2>/dev/null; then
 fi
 
 if command -v tizen >/dev/null && [ -n "${TIZEN_PERFIL:-}" ]; then
-  echo "tizen-wgt.sh: assinando tambem com o perfil '$TIZEN_PERFIL' (so serve nas SUAS TVs)"
+  echo "tizen-wgt.sh: also signing with the profile '$TIZEN_PERFIL' (only works on YOUR TVs)"
   tizen package -t wgt -s "$TIZEN_PERFIL" -- "$ESTAGIO"
   mv "$ESTAGIO"/*.wgt "$NAME-assinado.wgt" 2>/dev/null || true
 fi

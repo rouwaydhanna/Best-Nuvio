@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
   // watched.
   keycode(SDLK_DOWN, SDL_KEYDOWN, 0);
   keycode(SDLK_RETURN, SDL_KEYDOWN, 0);
-  SDL_Delay(800);                      // maior que NV_HOLD_MS
+  SDL_Delay(800);                      // bigger than NV_HOLD_MS
   keycode(SDLK_RETURN, SDL_KEYUP, 0);
   snprintf(name_str, sizeof name_str, "%s-menu.bmp", out2);
   capture(name_str, w);
@@ -151,18 +151,18 @@ int main(int argc, char **argv) {
   // menu stays on screen with the check and the count, and closes on its own.
   keycode(SDLK_RETURN, SDL_KEYDOWN, 0);
   keycode(SDLK_RETURN, SDL_KEYUP, 0);
-  if (!episodes_menu_is_open_any()) { puts("FALHOU: um OK nao aplicou (menu fechou sem confirmar?)"); return 1; }
+  if (!episodes_menu_is_open_any()) { puts("FAILED: an OK didn't apply (menu closed without confirming?)"); return 1; }
   snprintf(name_str, sizeof name_str, "%s-menu-feito.bmp", out2);
   capture(name_str, w);
   { int state = watched_ep_state("tt14688458", 1, 2);
-    if (state != 0) { printf("FALHOU: T1E2 deveria estar desmarcado (ate aqui), estado=%d\n", state); return 1; } }
+    if (state != 0) { printf("FAILED: T1E2 should be unmarked (up to here), state=%d\n", state); return 1; } }
   SDL_Delay(1000);
   snprintf(name_str, sizeof name_str, "%s-menu-fechado.bmp", out2);
   capture(name_str, w);   // the confirmation expired: the drawing closes the menu
-  if (episodes_menu_is_open_any()) { puts("FALHOU: a confirmacao nao fechou sozinha"); return 1; }
+  if (episodes_menu_is_open_any()) { puts("FAILED: the confirmation didn't close on its own"); return 1; }
 
   tex_end(); txt_end(); gfx_end();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(w); SDL_Quit();
-  puts("PASS: capturas da folha de episodios gravadas.");
+  puts("PASS: episode sheet captures written.");
   return 0;
 }

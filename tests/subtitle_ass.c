@@ -18,7 +18,7 @@ static int failures;
 static char *read_in(const char *name_str) {
   char path_str[400]; FILE *f; long n; char *s;
   snprintf(path_str, sizeof path_str, "tests/fixtures/ass/%s", name_str);
-  f = fopen(path_str, "rb"); if (!f) { printf("FALHA abrir %s\n", path_str); exit(1); }
+  f = fopen(path_str, "rb"); if (!f) { printf("FAILED to open %s\n", path_str); exit(1); }
   fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
   s = malloc((size_t)n + 1); if (fread(s, 1, (size_t)n, f) != (size_t)n) exit(1); s[n] = 0; fclose(f);
   return s;
@@ -32,17 +32,17 @@ int main(void) {
   char *s; SubtitleCue *v; int n;
 
   s = read_in("simples.ass");
-  OK(subtitle_eh_ass(s), "simples: reconhecido como ASS");
-  OK(!subtitle_eh_ass("1\n00:00:01,000 --> 00:00:02,000\noi\n"), "SRT nao e ASS");
+  OK(subtitle_eh_ass(s), "simple: recognized as ASS");
+  OK(!subtitle_eh_ass("1\n00:00:01,000 --> 00:00:02,000\noi\n"), "SRT isn't ASS");
   n = subtitle_extract_ass(s, &v);
   OK(n == 3, "simples: 3 Dialogue, Comment fora (n=%d)", n);
   OK(n == 3 && !strcmp(v[0].text, "Primeira fala"), "simples: texto do primeiro");
-  OK(n == 3 && !strcmp(v[1].text, "Segunda\nlinha dois"), "simples: \\N vira quebra de linha");
+  OK(n == 3 && !strcmp(v[1].text, "Segunda\nlinha dois"), "simple: \\N becomes a line break");
   OK(n == 3 && v[0].start == 1.0 && v[0].end_pos == 3.0, "simples: tempos");
   OK(n == 3 && v[0].color == 0xFFFFFF && v[2].color == 0x4080FF, "simples: cor do estilo (&HBBGGRR -> RGB): Default branco, Narrador laranja (c0=%x c2=%x)", n==3?v[0].color:0, n==3?v[2].color:0);
   OK(n == 3 && v[2].italic_on == 1 && v[0].italic_on == 0, "simples: italico do estilo");
   OK(n == 3 && v[0].resX == 1280 && v[0].resY == 720, "simples: PlayRes");
-  OK(noTagRaw(v, n), "simples: nenhuma tag crua");
+  OK(noTagRaw(v, n), "simple: no raw tag");
   free(v); free(s);
 
   s = read_in("posicionado.ass");
@@ -54,7 +54,7 @@ int main(void) {
   OK(n == 4 && v[2].color == 0xFF0000, "posicionado: \\c&H0000FF& = vermelho (cor=%x)", n==4?v[2].color:0);
   OK(n == 4 && !strcmp(v[2].text, "Texto posicionado"), "posicionado: texto limpo");
   OK(n == 4 && !strcmp(v[3].text, "Grito normal sussurro"), "posicionado: \\b/\\i tirados do texto (%s)", n==4?v[3].text:"");
-  OK(noTagRaw(v, n), "posicionado: nenhuma tag crua");
+  OK(noTagRaw(v, n), "positioned: no raw tag");
   free(v); free(s);
 
   s = read_in("karaoke.ass");
@@ -63,12 +63,12 @@ int main(void) {
   OK(n == 3 && !strcmp(v[0].text, "Karaoke"), "karaoke: \\k vira texto corrido (%s)", n==3?v[0].text:"");
   OK(n == 3 && !strcmp(v[1].text, "Com transformacao"), "karaoke: \\t e \\fad tirados (%s)", n==3?v[1].text:"");
   OK(n == 3 && v[2].an == 5, "karaoke: \\an5");
-  OK(noTagRaw(v, n), "karaoke: nenhuma tag crua");
+  OK(noTagRaw(v, n), "karaoke: no raw tag");
   free(v); free(s);
 
   // subtitle_extract reconhece sozinho; SRT continua entrando por ele.
   n = subtitle_extract("1\n00:00:01,000 --> 00:00:02,000\noi\n\n", &v);
-  OK(n == 1 && !strcmp(v[0].text, "oi") && v[0].an == 0 && v[0].color == -1, "SRT por legenda_extrair: 1 bloco, sem ancora nem cor");
+  OK(n == 1 && !strcmp(v[0].text, "oi") && v[0].an == 0 && v[0].color == -1, "SRT through legenda_extrair: 1 block, no anchor or color");
   free(v);
 
   // The per-line selector shows 7 lines, but it needs to traverse the WHOLE track.
@@ -87,15 +87,15 @@ int main(void) {
     n = subtitle_lines(28.2,0,window,7,&focus,&start,&total);
     OK(n == 7 && total == 15 && start == 4 && focus == 3 &&
        !strcmp(window[focus].text,"Fala 8"),
-       "sincronizacao: abre na fala mais proxima, com 15 disponiveis");
+       "sync: opens at the nearest line, with 15 available");
     n = subtitle_lines(28.2,5,window,7,&focus,&start,&total);
     OK(n == 7 && total == 15 && start == 8 && focus == 4 &&
        !strcmp(window[focus].text,"Fala 13"),
-       "sincronizacao: percorre alem das sete falas iniciais");
+       "sync: goes past the first seven lines");
     n = subtitle_lines(28.2,100,window,7,&focus,&start,&total);
     OK(n == 7 && start == 8 && focus == 6 &&
        !strcmp(window[focus].text,"Fala 15"),
-       "sincronizacao: para na ultima fala");
+       "sync: stops at the last line");
     n = subtitle_lines(28.2,-100,window,7,&focus,&start,&total);
     OK(n == 7 && start == 0 && focus == 0 &&
        !strcmp(window[focus].text,"Fala 1"),
@@ -103,7 +103,7 @@ int main(void) {
     subtitle_disable();
     n = subtitle_lines(28.2,0,window,7,&focus,&start,&total);
     OK(n == 0 && total == 0 && focus == -1,
-       "sincronizacao: faixa desligada nao devolve falas antigas");
+       "sync: turned-off track doesn't return old lines");
   }
 
   // VTT shares the SRT path: WEBVTT header, optional identifier and
@@ -117,9 +117,9 @@ int main(void) {
   // as Dialogue, instead of being discarded by the ASS detector.
   n = subtitle_extract("  dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,SSA reduzido\n", &v);
   OK(n == 1 && !strcmp(v[0].text, "SSA reduzido") && subtitle_eh_ass("dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,x\n"),
-     "SSA reduzido: detector case-insensitive e com recuo");
+     "reduced SSA: case-insensitive detector with indentation");
   free(v);
 
-  printf(failures ? "legenda_ass: %d falha(s)\n" : "legenda_ass: tudo ok\n", failures);
+  printf(failures ? "subtitle_ass: %d failure(s)\n" : "legenda_ass: tudo ok\n", failures);
   return failures ? 1 : 0;
 }

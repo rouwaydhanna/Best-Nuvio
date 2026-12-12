@@ -34,7 +34,7 @@ fi
 rg -q 'case SEC_EPISODES: \{\s*$' src/detail.c
 rg -q 'int q = epVisible\(\);' src/detail.c
 if rg -q 'int q = cat_n_episodes\(idx\);' src/detail.c; then
-  echo 'detail: sectionN conta a serie inteira, nao a temporada em exibicao' >&2
+  echo 'detail: sectionN counts the whole series, not the season on display' >&2
   exit 1
 fi
 
@@ -54,7 +54,7 @@ fi
 # episode within the season, not at 0 — otherwise the opening card showed T2E1
 # instead of T2E2.
 if ! rg -q 'focus\.colunaLembrada\[SEC_EPISODES\]\s*=\s*epAnchor;' src/detail.c; then
-  echo 'detail: coluna inicial da fileira de episodios nao usa a posicao do progresso' >&2
+  echo 'detail: the episode row’s initial column doesn’t use the progress position' >&2
   exit 1
 fi
 
@@ -84,7 +84,7 @@ rg -q 'extras_schedule_season\(\).*extras_schedule_episode\(\)' src/detail.c
 # WITHOUT A SCHEDULE NOTHING IS ASSERTED: 0 is "we don't know", and then the
 # episode is an ordinary one.
 if ! rg -q 'if \(!ep \|\| t <= 0 \|\| e <= 0\) return 0;' src/detail.c; then
-  echo 'detail: epNotShown afirma "nao exibido" sem a agenda do TMDB' >&2
+  echo 'detail: epNotShown claims "not aired" without the TMDB schedule' >&2
   exit 1
 fi
 
@@ -97,7 +97,7 @@ fi
 # during the query.
 rg -q 'watched_ep_known\(ci->imdb\)' src/detail.c
 if ! rg -q 'if \(knows\)' src/detail.c; then
-  echo 'detail: o resumo da temporada conta assistidos sem saber se ha mapa' >&2
+  echo 'detail: the season summary counts watched without knowing if there is a map' >&2
   exit 1
 fi
 

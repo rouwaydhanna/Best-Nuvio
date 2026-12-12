@@ -1,8 +1,8 @@
-// #92: casamento legenda da TV <-> TrackEntry num MKV de varias legendas, e
-// sonda de codecs e ordinais pela faixa certa. O MKV vem de tests/mkv_subtitles.sh:
+// #92: matching TV subtitle <-> TrackEntry in an MKV with several subtitles, and
+// codec probe and ordinals by the right track. The MKV comes from tests/mkv_subtitles.sh:
 //   TrackNumber 1 video, 2 audio, 3 ASS "Faixa A" (eng), 4 SRT "Faixa B" (por),
 //   5 ASS "Faixa C" (spa).
-// A LG lista essas legendas com trackNum 0, 1, 2 (MEDIDO na C9 num Erai-raws
+// LG lists these subtitles with trackNum 0, 1, 2 (MEASURED on the C9 with an Erai-raws
 // de 8 legendas: 0..7 contra TrackNumber 3..10).
 #include "../src/mkv.h"
 #include "../src/video.h"
@@ -29,36 +29,36 @@ int main(int argc, char **argv) {
   n = mkv_tracks(argv[1], fx, MKV_MAX_TRACKS);
   ok(n == 5, "5 TrackEntry (video, audio, 3 legendas)");
   ok(n == 5 && fx[2].number == 3 && fx[3].number == 4 && fx[4].number == 5,
-     "legendas com TrackNumber 3, 4, 5");
+     "subtitles with TrackNumber 3, 4, 5");
   ok(n == 5 && !strcmp(fx[2].codec, "S_TEXT/ASS") && !strcmp(fx[3].codec, "S_TEXT/UTF8") &&
      !strcmp(fx[4].codec, "S_TEXT/ASS"), "codecs ASS, SRT, ASS");
 
-  printf("\n[2] trackNum da LG (ordinal) -> TrackEntry\n");
+  printf("\n[2] LG trackNum (ordinal) -> TrackEntry\n");
   { int tv[3] = { 0, 1, 2 };
     mode = mkv_match_subtitles(fx, n, tv, 3, idx);
     ok(mode == MKV_MATCH_ORDINAL, "trackNum 0,1,2 casa por ORDINAL");
     ok(idx[0] == 2 && idx[1] == 3 && idx[2] == 4, "0->TrackNumber 3, 1->4, 2->5");
     ok(!strcmp(fx[idx[0]].codec, "S_TEXT/ASS") && !strcmp(fx[idx[1]].codec, "S_TEXT/UTF8"),
-       "a PRIMEIRA legenda leva o selo ASS (era a que ficava sem, o English do #92)"); }
-  { int tv[3] = { 2, 0, 1 };     // a TV lista fora de ordem: o ordinal vale, a posicao nao
+       "the FIRST subtitle gets the ASS badge (it was the one left without, the English of #92)"); }
+  { int tv[3] = { 2, 0, 1 };     // the TV lists out of order: the ordinal counts, the position doesn't
     mode = mkv_match_subtitles(fx, n, tv, 3, idx);
     ok(mode == MKV_MATCH_ORDINAL && idx[0] == 4 && idx[1] == 2 && idx[2] == 3,
-       "lista fora de ordem casa pelo valor, nao pela posicao"); }
+       "out-of-order list matches by value, not by position"); }
   { int tv[3] = { 3, 4, 5 };     // leitura antiga, se alguma TV entregar TrackNumber
     mode = mkv_match_subtitles(fx, n, tv, 3, idx);
-    ok(mode == MKV_MATCH_NUMBER && idx[0] == 2 && idx[2] == 4, "TrackNumber 3,4,5 ainda casa");
+    ok(mode == MKV_MATCH_NUMBER && idx[0] == 2 && idx[2] == 4, "TrackNumber 3,4,5 still matches");
   }
-  { int tv[2] = { 0, 1 };        // a TV escondeu uma faixa: ordinal nao e confiavel
+  { int tv[2] = { 0, 1 };        // the TV hid a track: ordinal isn't reliable
     mode = mkv_match_subtitles(fx, n, tv, 2, idx);
-    ok(mode == MKV_MATCH_NOTHING && idx[0] == -1 && idx[1] == -1, "contagem diferente: nao casa nada");
+    ok(mode == MKV_MATCH_NOTHING && idx[0] == -1 && idx[1] == -1, "different count: matches nothing");
   }
   { int tv[3] = { 0, 0, 1 };
-    ok(mkv_match_subtitles(fx, n, tv, 3, idx) == MKV_MATCH_NOTHING, "ordinal repetido: nao casa nada"); }
-  { int tv[3] = { 1, 2, 3 };     // nem ordinal (3 fora) nem TrackNumber (1, 2 nao sao legenda)
+    ok(mkv_match_subtitles(fx, n, tv, 3, idx) == MKV_MATCH_NOTHING, "repeated ordinal: matches nothing"); }
+  { int tv[3] = { 1, 2, 3 };     // neither ordinal (3 out) nor TrackNumber (1, 2 aren't subtitles)
     ok(mkv_match_subtitles(fx, n, tv, 3, idx) == MKV_MATCH_NOTHING,
-       "trackNum que cairia no video/audio nao casa"); }
+       "trackNum that would fall on video/audio doesn't match"); }
 
-  printf("\n[3] release com 43 legendas: transicao para o overlay do app\n");
+  printf("\n[3] release with 43 subtitles: switch to the app overlay\n");
   {
     MkvTrack many[45] = {{0}};
     int tv[43], pairs[43], complete=1;
@@ -70,14 +70,14 @@ int main(int argc, char **argv) {
       tv[i]=i;
     }
     ok(NV_TRACK_MAX>=43,"painel comporta todas as 43 legendas");
-    ok(MKV_MAX_TRACKS>NV_TRACK_MAX,"cabecalho reserva espaco para video e audio");
+    ok(MKV_MAX_TRACKS>NV_TRACK_MAX,"header reserves room for video and audio");
     ok(mkv_match_subtitles(many,45,tv,32,pairs)==MKV_MATCH_NOTHING,
-       "antigo corte em 32 bloqueava todos os ordinais");
+       "old cut at 32 blocked all ordinals");
     mode=mkv_match_subtitles(many,45,tv,43,pairs);
     for(int i=0;i<43;i++)if(pairs[i]!=i+2)complete=0;
     ok(mode==MKV_MATCH_ORDINAL&&complete,"43 legendas recebem o codec e o ordinal corretos");
   }
 
-  printf("\n%s (%d falha%s)\n", failures ? "FALHOU" : "tudo ok", failures, failures == 1 ? "" : "s");
+  printf("\n%s (%d failure%s)\n", failures ? "FALHOU" : "tudo ok", failures, failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

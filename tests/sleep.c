@@ -5,7 +5,7 @@
 
 const char *i18n(const char *s) { return s; }
 static int failures;
-#define CHECKS(c) do { if (!(c)) { printf("FALHOU %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+#define CHECKS(c) do { if (!(c)) { printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
 int main(void) {
   Uint32 t = 1000;

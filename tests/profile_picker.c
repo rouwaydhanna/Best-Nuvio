@@ -243,7 +243,7 @@ static void stageOne(void) {
 static void stageTwo(void) {
   const AccountProfile *p;
 
-  // Processo NOVO: nada em memoria, servidor mudo (avioes no ar, TV religada).
+  // NEW process: nothing in memory, silent server (planes in the air, TV turned back on).
   respProfiles = NULL; respLocks = NULL;
   assert(profiles_n() == 0);
 
@@ -275,7 +275,7 @@ static void stageTwo(void) {
   assert(profiles_can_dismiss() == 1);
   profiles_keep_active();
   assert(profiles_needs_choose() == 0);
-  assert(profiles_active() == 2);            // manter nao troca ninguem
+  assert(profiles_active() == 2);            // keeping doesn't switch anyone
 
   // 5. Signing out takes the list away. Leaving the cache on the device would make the
   //    next account open showing the previous family's names.

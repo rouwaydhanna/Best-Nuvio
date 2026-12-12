@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  window = SDL_CreateWindow("Nuvio: revisao da Busca", SDL_WINDOWPOS_CENTERED,
+  window = SDL_CreateWindow("Nuvio: Search review", SDL_WINDOWPOS_CENTERED,
                            SDL_WINDOWPOS_CENTERED, 1920, 1080,
                            SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(window);
@@ -183,6 +183,6 @@ int main(int argc, char **argv) {
   framesCapture = 45;
   snprintf(name_str, sizeof name_str, "%s-explorar-aberto.bmp", out2);
   capture(name_str);
-  puts("PASS: capturas da Busca gravadas.");
+  puts("PASS: Search captures written.");
   return 0;
 }

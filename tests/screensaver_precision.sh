@@ -5,9 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 grep -q '"  NV_HP vec2 uv = (uPar.y > 0.5)' src/gfx.c || {
-  echo "FALHA: GFX_SNAP perdeu o uv em highp (src/gfx.c)"; exit 1; }
+  echo "FAILED: GFX_SNAP lost the uv in highp (src/gfx.c)"; exit 1; }
 grep -q '"precision highp float;\\n"' src/gfx.c || {
-  echo "FALHA: o vertex shader perdeu as posicoes em highp (src/gfx.c)"; exit 1; }
+  echo "FAILED: the vertex shader lost the positions in highp (src/gfx.c)"; exit 1; }
 BIN=$(mktemp)
 trap 'rm -f "$BIN"' EXIT
 cc -O1 -Wall -Wextra -Werror tests/screensaver_precision.c src/screensaver_kb.c -Isrc -lm -o "$BIN"

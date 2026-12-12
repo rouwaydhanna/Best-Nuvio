@@ -72,7 +72,7 @@ static void wait_(int idx, State e) {
     if (ok) return;
     SDL_Delay(5);
   }
-  fprintf(stderr, "slot %d nao chegou ao estado %d (esta em %d)\n", idx, e, items[idx].state);
+  fprintf(stderr, "slot %d didn't reach state %d (it is in %d)\n", idx, e, items[idx].state);
   assert(0);
 }
 
@@ -141,9 +141,9 @@ int main(void) {
     printf("     pixel do cartaz: r=%d b=%d\n", p[0], p[2]);
     assert(p[2] > 150 && p[0] < 60);
     SDL_FreeSurface(s); items[b].sup = NULL; }
-  puts("ok  cartaz que entra no slot vago mostra o cartaz, nao a arte do anterior");
+  puts("ok  poster entering the free slot shows the poster, not the previous art");
   assert(!left_over);
-  puts("ok  pedido abandonado no decode nao deixa bytes no slot"); }
+  puts("ok  request abandoned in decode leaves no bytes in the slot"); }
 
   SDL_LockMutex(mtx); running = 0; SDL_CondBroadcast(condDec); SDL_UnlockMutex(mtx);
   SDL_WaitThread(dec, NULL);

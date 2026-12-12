@@ -180,6 +180,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas da folha de fontes gravadas.");
+  puts("PASS: sources sheet captures written.");
   return 0;
 }

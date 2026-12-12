@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"
 EMCC="$EMSDK_DIR/upstream/emscripten/emcc"
-[ -x "$EMCC" ] || { echo "decodefila-tizen.sh: emcc nao encontrado em $EMSDK_DIR" >&2; exit 127; }
+[ -x "$EMCC" ] || { echo "decodefila-tizen.sh: emcc not found in $EMSDK_DIR" >&2; exit 127; }
 mkdir -p build/decodefila
 "$EMCC" tests/decodefila_tizen.c src/webp.c -O1 -DNV_NAV_DEADLINE_MS=300 \
   -pthread -sPTHREAD_POOL_SIZE=3 -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=0 \

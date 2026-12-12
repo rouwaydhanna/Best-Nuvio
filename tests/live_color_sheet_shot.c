@@ -1,6 +1,6 @@
 // LIVE COLOR CONTACT SHEET (tests/live_color_sheet_shot.sh): each title with the background, the logo and the colors
 // live_color_extract pulled from each. Usage:
-//   cv-folha saida.png titulo1 fundo1.jpg logo1.png [titulo2 fundo2 logo2 ...]
+//   cv-folha out.png title1 bg1.jpg logo1.png [title2 bg2 logo2 ...]
 // logo can be "-".
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
@@ -59,7 +59,7 @@ int main(int argc, char **argv) {
   sourceB = TTF_OpenFont("deploy/app/fonts/InterDisplay-Bold.ttf", 20);
   sheet = SDL_CreateRGBSurfaceWithFormat(0, 1500, 40 + n * H, 32, SDL_PIXELFORMAT_ARGB8888);
   SDL_FillRect(sheet, NULL, color(sheet, dark));
-  text(sheet, source2, "fundo | logo | ARTE: destaque, degrade, luzes E/D/T/B | LOGO: destaque, degrade | FINAL (cor da logo ligada)", 10, 10, 200);
+  text(sheet, source2, "background | logo | ART: highlight, gradient, lights L/R/T/B | LOGO: highlight, gradient | FINAL (logo color on)", 10, 10, 200);
   printf("%-24s %-9s %-9s %-26s %-9s %-26s\n", "titulo", "arte", "base", "degrade arte", "logo", "degrade logo");
   for (i = 0; i < n; i++) {
     const char *name_str = argv[2 + i * 3], *fb = argv[3 + i * 3], *fl = argv[4 + i * 3];
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     const LiveColorPalette *end_pos;
     char h1[16], h2[16], h3[16], g1[3][16], g2[3][16];
     memset(&pl, 0, sizeof pl);
-    if (!b) { fprintf(stderr, "sem %s\n", fb); continue; }
+    if (!b) { fprintf(stderr, "no %s\n", fb); continue; }
     { SDL_Surface *t = SDL_ConvertSurfaceFormat(b, SDL_PIXELFORMAT_ABGR8888, 0);
       live_color_extract(t->pixels, t->w, t->h, t->pitch, &pa); SDL_FreeSurface(t); }
     if (l) { SDL_Surface *t = SDL_ConvertSurfaceFormat(l, SDL_PIXELFORMAT_ABGR8888, 0);
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
     if (l) {
       box(sheet, 745, y + 10, 60, 60, pl.ok ? pl.accent : dark);
       degrade(sheet, 815, y + 10, 150, 60, (const float (*)[3])pl.grad, 0);
-      text(sheet, source2, pl.ok ? (pl.transparent ? "logo (transp.)" : "logo") : "logo sem cor", 745, y + 80, 170);
+      text(sheet, source2, pl.ok ? (pl.transparent ? "logo (transp.)" : "logo") : "logo without color", 745, y + 80, 170);
     }
     // FINAL
     end_pos = (l && pl.ok) ? &pl : &pa;

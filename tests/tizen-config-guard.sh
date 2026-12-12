@@ -13,7 +13,7 @@ NUVIO_SUPABASE_ANON_KEY=
 TV_LOGIN_WEB_BASE_URL=
 EOF
 if NUVIO_PROPERTIES="$TMP/incompleto.properties" tools/env.sh --require-core >"$TMP/out" 2>"$TMP/err"; then
-  echo "tizen-config-guard: FAIL release aceitou configuração incompleta" >&2
+  echo "tizen-config-guard: FAIL release accepted an incomplete configuration" >&2
   exit 1
 fi
 grep -q 'configuracao obrigatoria ausente' "$TMP/err"
@@ -21,7 +21,7 @@ for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TV_LOGIN_WEB_BASE_URL; do
   grep -q "$key" "$TMP/err"
 done
 if grep -Eq 'https?://|eyJ|[A-Za-z0-9_-]{24,}' "$TMP/err"; then
-  echo "tizen-config-guard: FAIL erro expôs valor de configuração" >&2
+  echo "tizen-config-guard: FAIL error exposed a configuration value" >&2
   exit 1
 fi
 

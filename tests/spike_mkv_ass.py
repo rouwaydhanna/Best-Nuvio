@@ -38,7 +38,7 @@ def vint(b, i):
     return v, ln
 
 def eid(b, i):
-    """id EBML: vint com os bits de marcacao mantidos"""
+    """EBML id: vint with the marker bits kept"""
     first = b[i]; ln = 1; mask = 0x80
     while ln <= 8 and not (first & mask): ln += 1; mask >>= 1
     v = 0
@@ -62,7 +62,7 @@ def u(b):
 cab = rng(0, 4096)
 i = 0
 id_, l1 = eid(cab, 0); sz, l2 = vint(cab, l1); i = l1 + l2 + sz         # EBML header
-id_, l1 = eid(cab, i); assert id_ == 0x18538067, "nao e Segment"
+id_, l1 = eid(cab, i); assert id_ == 0x18538067, "not a Segment"
 segsz, l2 = vint(cab, i + l1); seg_ini = i + l1 + l2
 print("Segment comeca em", seg_ini)
 
@@ -82,7 +82,7 @@ for id_, di, sz in elems(janela, j, len(janela)):
         break
 print("SeekHead:", {hex(k): v for k, v in pos.items()})
 
-# --- Tracks: numero da faixa ASS --------------------------------------------
+# --- Tracks: ASS track number --------------------------------------------
 tr_pos = pos.get(0x1654AE6B)
 b = rng(tr_pos, 8192)
 id_, l1 = eid(b, 0); sz, l2 = vint(b, l1)
@@ -121,7 +121,7 @@ for cid, cdi, csz in elems(b, l1 + l2, l1 + l2 + sz):
                 if qid == 0xF0: rp = u(b[qdi:qdi + qsz])
             n_cues_total += 1
             if trk == faixa_ass: pontos.append((seg_ini + cp, rp, tempo))
-print("cue points: %d no total, %d da faixa ASS, %d com CueRelativePosition" %
+print("cue points: %d in total, %d from the ASS track, %d with CueRelativePosition" %
       (n_cues_total, len(pontos), sum(1 for p in pontos if p[1] is not None)))
 
 # --- colher os blocos ---------------------------------------------------------
@@ -138,7 +138,7 @@ if pontos and all(p[1] is not None for p in pontos):
         # this; repeated clusters do not pay again.
         if cp not in cab_cluster:
             h = rng(cp, 12); cid, l1 = eid(h, 0); csz, l2 = vint(h, l1)
-            assert cid == 0x1F43B675, "cue nao aponta para Cluster"
+            assert cid == 0x1F43B675, "cue doesn't point to a Cluster"
             cab_cluster[cp] = l1 + l2
         ini = cp + cab_cluster[cp] + rp
         w = rng(ini, 256)
@@ -155,6 +155,6 @@ if pontos and all(p[1] is not None for p in pontos):
             if trk == faixa_ass: falas += 1; bytes_ass += sz
     print("colhidas %d falas, %d bytes de ASS" % (falas, bytes_ass))
 else:
-    print("SEM cues por bloco de legenda: seria preciso varrer clusters (plano B)")
+    print("NO cues per subtitle block: would need to scan clusters (plan B)")
 
-print("TOTAL: %d pedidos, %d bytes lidos = %.2f%% do arquivo" % (pedidos, bytes_lidos, 100.0 * bytes_lidos / total))
+print("TOTAL: %d requests, %d bytes read = %.2f%% of the file" % (pedidos, bytes_lidos, 100.0 * bytes_lidos / total))

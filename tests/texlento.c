@@ -88,7 +88,7 @@ int main(void) {
   { char m[600]; FILE *fm; snprintf(m, sizeof m, "%s/.limpo-143", dir);
     fm = fopen(m, "w"); if (fm) { fputs("1\n", fm); fclose(fm); } }
   t = now(); tex_cache_dir(dir);
-  printf("tex_cache_dir: %.1f ms (antes: ~150 ms, varredura sincrona)\n", now() - t);
+  printf("tex_cache_dir: %.1f ms (before: ~150 ms, synchronous scan)\n", now() - t);
   for (i = 0; i < 500 && !art_cache_native_index_ready(); i++) usleep(10000);
   assert(art_cache_native_index_ready());
   tex_cache_wait_recordings();
@@ -111,10 +111,10 @@ int main(void) {
     surface = now() - t;
     assert(s); SDL_FreeSurface(s);
     printf("ok  entrega ao decode %.1f ms, superficie pronta %.1f ms, gravacao simulada %d ms"
-           " (persist_ms=%u; antes: 863 ms)\n", delivery, surface, delayMs, tr.persistMs);
+           " (persist_ms=%u; before: 863 ms)\n", delivery, surface, delayMs, tr.persistMs);
     assert(surface < delayMs / 4.0); }
   pthread_join(th, NULL);
-  printf("ok  acerto de disco de outro fio durante a gravacao: %.1f ms (antes: 809 ms)\n", hitMs);
+  printf("ok  disk hit from another thread during the write: %.1f ms (before: 809 ms)\n", hitMs);
   assert(hitMs < delayMs / 4.0);
 
   /* 2. Same request with the write still queued: no network. */
@@ -122,14 +122,14 @@ int main(void) {
     request(1, "https://teste/nova.jpg");
     assert(downloadToItem(1, "https://teste/nova.jpg", dst, sizeof dst, &was, NULL) == 1);
     if (!exists(fpath)) assert(was == 0 && downloads == before && items[1].raw);
-    puts("ok  bytes ainda na fila servem o mesmo pedido sem voltar a rede"); }
+    puts("ok  bytes still in the queue serve the same request without going back to the network"); }
   releaseRaw(&items[0]); releaseRaw(&items[1]);
 
   /* 3. The write happens, in the background, and enters the index. */
   tex_cache_wait_recordings();
   { struct stat st; assert(!stat(fpath, &st) && st.st_size == njpg); }
   snprintf(cmd, sizeof cmd, "%s.fila", fpath); assert(!exists(cmd));
-  puts("ok  arquivo gravado depois, sem temporario sobrando");
+  puts("ok  file written later, no leftover temporary");
 
   /* 4. A full queue discards the write, never delays the delivery. */
   delayMs = 100;
@@ -143,19 +143,19 @@ int main(void) {
       if (now() - t > worst) worst = now() - t;
       releaseRaw(&items[2]);
     }
-    printf("ok  rajada de 60 com disco a %d ms/arquivo: pior entrega %.1f ms, %ld gravacoes descartadas\n",
+    printf("ok  burst of 60 with disk at %d ms/file: worst delivery %.1f ms, %ld writes discarded\n",
            delayMs, worst, gravDiscards - descBefore);
     assert(gravDiscards > descBefore && worst < delayMs / 2.0); }
   delayMs = 0;
   tex_cache_wait_recordings();
 
-  /* 5. Poda pelo indice: mais velhas primeiro, essenciais ficam. */
+  /* 5. Pruning by the index: oldest first, essential ones stay. */
   { long erased = art_cache_native_prune(0, 8L * 1024 * 1024, 0, 0, protected, NULL);
     char old[600];
     assert(erased > 0 && art_cache_native_index_bytes() <= 6L * 1024 * 1024);
     nameOfCache("https://teste/antiga-0000.jpg", old, sizeof old); assert(exists(old));
     nameOfCache("https://teste/antiga-0005.jpg", old, sizeof old); assert(!exists(old));
-    printf("ok  poda pelo indice: %ld apagados, essenciais preservados\n", erased); }
+    printf("ok  pruning by the index: %ld deleted, essential ones kept\n", erased); }
 
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); assert(system(cmd) == 0);
   /* 4. #116: the slot became ANOTHER request during the download (a local icon).

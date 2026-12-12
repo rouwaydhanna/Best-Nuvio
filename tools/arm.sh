@@ -33,7 +33,7 @@
 set -e
 cd "$(dirname "$0")/.."
 # tools/env.sh encontra a configuracao existente; NUVIO_PROPERTIES pode
-# selecionar outro arquivo explicitamente.
+# select another file explicitly.
 if [ "${1:-}" = "--ipk" ] || [ "${2:-}" = "--ipk" ] || [ "${3:-}" = "--ipk" ]; then
   for face in Regular Medium; do
     [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] && continue
@@ -41,10 +41,10 @@ if [ "${1:-}" = "--ipk" ] || [ "${2:-}" = "--ipk" ] || [ "${3:-}" = "--ipk" ]; t
     # NUVIO_NO_NETFLIX_FONT=1 the package ships without it and the app falls
     # back to the TV's own LG Display font (see src/ass_render.c, src/text.c).
     if [ "${NUVIO_NO_NETFLIX_FONT:-0}" = "1" ]; then
-      echo "    aviso: sem NetflixSans-$face.otf; legendas usam a fonte da TV" >&2
+      echo "    warning: no NetflixSans-$face.otf; subtitles use the TV's font" >&2
       continue
     fi
-    echo "Falta NetflixSans-$face.otf em deploy/app/fonts; IPK sem ela trocaria a legenda por outra fonte (NUVIO_NO_NETFLIX_FONT=1 para seguir sem ela)" >&2
+    echo "NetflixSans-$face.otf missing in deploy/app/fonts; an IPK without it would swap the subtitle for another font (NUVIO_NO_NETFLIX_FONT=1 to go on without it)" >&2
     exit 2
   done
 fi
@@ -86,7 +86,7 @@ tools/env.sh --env-file "$ENVF"
 # IT GOES THROUGH -e AND NOT THE ENV-FILE. The env-file is read by the check right
 # below, which requires finding each key's VALUE inside the binary — and a
 # compile flag is not a string in the binary. Put there, it brought the
-# build down with "ABORTADO: NUVIO_EXTRA_CFLAGS nao entrou no binario ARM", which is the
+# build down with "ABORTED: NUVIO_EXTRA_CFLAGS didn't make it into the ARM binary", which is the
 # guard working on the wrong thing.
 docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$ENVF" \
   -e NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-}" \
@@ -97,7 +97,7 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
   ASS_CFLAGS=""
   ASS_LIBS=""
   if [ "${NUVIO_ASS_LIBASS:-1}" = "1" ]; then
-    [ -f "$ASS/include/ass/ass.h" ] || { echo "libass ARM ausente na imagem; reconstrua tools/Dockerfile ou use NUVIO_ASS_LIBASS=0" >&2; exit 2; }
+    [ -f "$ASS/include/ass/ass.h" ] || { echo "libass ARM missing from the image; rebuild tools/Dockerfile or use NUVIO_ASS_LIBASS=0" >&2; exit 2; }
     ASS_CFLAGS="-DNV_ASS_LIBASS -I$ASS/include"
     ASS_LIBS="-L$ASS/lib -Wl,--start-group -lass -lharfbuzz -lfribidi -lfreetype -Wl,--end-group"
   fi
@@ -120,19 +120,19 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
 #
 # It used to read from the SHELL's environment, and that made it useless without looking it: the
 # variables only exist INSIDE the container (--env-file injects them there), so
-# on the host they were all empty, each fell into the "aviso: vazio" and the check
+# on the host they were all empty, each fell into the "warning: empty" and the check
 # was SKIPPED. A guard that switches itself off is worse than no guard, because
 # it reassures.
 while IFS='=' read -r NAME VALOR; do
   [ -z "$NAME" ] && continue
   if [ -z "$VALOR" ]; then
-    echo "    aviso: $NAME vazio em local.properties"
+    echo "    warning: $NAME empty in local.properties"
     continue
   fi
   # `--` before the pattern: a value starting with "-" would become a grep option
   # ("grep: unknown --devices option" is how this showed up).
   if ! strings nuvio-proto.arm 2>/dev/null | grep -qF -- "$VALOR"; then
-    echo "    ABORTADO: $NAME nao entrou no binario ARM"
+    echo "    ABORTED: $NAME didn't make it into the ARM binary"
     exit 1
   fi
 done < "$ENVF"
@@ -246,7 +246,7 @@ if [ "$1" = "--ipk" ]; then
   # inside. It has to unpack the `ar` and list data.tar.gz.
   LISTA=$(cd "$PALCO" && ar x "$OLDPWD/$IPK" 2>/dev/null && tar tzf data.tar.gz 2>/dev/null)
   if [ -z "$LISTA" ]; then
-    echo "    ABORTADO: nao consegui LER o pacote para conferir; nao vou dizer que esta limpo"
+    echo "    ABORTED: couldn't READ the package to check; I won't say it's clean"
     rm -f "$IPK"
     exit 1
   fi
@@ -276,7 +276,7 @@ fi
 
 if [ "$1" = "--build" ] || [ "$2" = "--build" ]; then exit 0; fi
 if [ -z "$TV_IP" ] || [ -z "$TV_PASS" ]; then
-  echo "Defina NUVIO_TV_IP e NUVIO_TV_PASS para instalar na TV" >&2
+  echo "Set NUVIO_TV_IP and NUVIO_TV_PASS to install on the TV" >&2
   exit 2
 fi
 
@@ -364,7 +364,7 @@ if ! ( set -o pipefail
   :
 fi
 if ! $SSH "root@$TV_IP" "test -f $APPDIR/art/marcas/trakt.png"; then
-  echo "    FALHOU: a arte nao chegou na TV"; exit 1
+  echo "    FAILED: the art didn't reach the TV"; exit 1
 fi
 rm -f deploy/app/appinfo.json.stamped
 # The `core` from an old crash stays in the app directory and weighs 118 MB on a
@@ -385,7 +385,7 @@ echo "==> conferindo"
 LOCAL=$(md5 -q nuvio-proto.arm 2>/dev/null || md5sum nuvio-proto.arm | cut -d' ' -f1)
 REMOTO=$($SSH "root@$TV_IP" "md5sum $APPDIR/nuvio-proto | cut -d' ' -f1" 2>/dev/null | tr -d '\r')
 if [ "$LOCAL" != "$REMOTO" ]; then
-  echo "    FALHOU: local $LOCAL != TV $REMOTO"
+  echo "    FAILED: local $LOCAL != TV $REMOTO"
   exit 1
 fi
 echo "    ok ($LOCAL)"

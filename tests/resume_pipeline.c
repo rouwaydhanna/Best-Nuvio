@@ -1,13 +1,13 @@
 // A MONTAGEM DE "CONTINUAR ASSISTINDO" OBEDECE A ORDENACAO (issue #127).
-// Parte de tests/cw_order.sh: inclui src/discovery.c, como tests/cwremover.c,
-// com um "Trakt" falso que devolve pausados e "a seguir" com estreia passada e
-// futura. Cobra, por modo, a ordem que montarContinuar entrega, quem ele
-// publica como futuro (cwo_e_future, que a home usa para partir a fileira) e o
+// Part of tests/cw_order.sh: includes src/discovery.c, like tests/cwremover.c,
+// with a fake "Trakt" that returns paused and "up next" with past and
+// future premieres. It checks, per mode, the order montarContinuar delivers, which it
+// publishes as upcoming (cwo_e_future, which home uses to split the row) and the
 // `showUnairedNextUp` desligado tirando os futuros de vez.
 //
 //   bash tests/cw_order.sh
-// Duples do estado da home (merge do Codex): sem snapshot valido aqui, que e
-// o caso de um primeiro arranque — a remocao e o que este teste cobra.
+// Doubles of the home state (Codex merge): no valid snapshot here, which is
+// the case of a first startup — removal is what this test checks.
 #include "../src/home_state.h"
 unsigned home_state_gen(void) { return 1; }
 int home_state_context_valid(void) { return 0; }
@@ -56,8 +56,8 @@ int   addons_active(int i)                  { (void)i; return 1; }
 int   row_limit(void)                     { return 16; }
 int   row_hidden(const char *c)            { (void)c; return 0; }
 int   row_on_local(const char *c)       { (void)c; return 0; }
-// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
-// catalogos fora da cota nao interessa a este teste.
+// Doubles for the quota choice (#126): nothing chosen on the TV, and the log of
+// catalogs outside the quota doesn't matter to this test.
 int row_chosen(const char *c) { (void)c; return -1; }
 void row_register_if_fits(const char *c, const char *t, const char *a,
                              const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
@@ -65,8 +65,8 @@ void  row_register(const char *c, const char *t, const char *a,
                     const char *tp, int items) {
   (void)c; (void)t; (void)a; (void)tp; (void)items;
 }
-// Contexto em partes (home_state.h, 1.4.5): constante aqui, entao nada muda
-// no meio da montagem e o fim dela segue o caminho de sempre.
+// Context in parts (home_state.h, 1.4.5): constant here, so nothing changes
+// in the middle of the build and its end follows the usual path.
 void home_state_context(HomeContext *c) { *c = (HomeContext){0}; c->profile = 1; }
 int home_state_changes(const HomeContext *a, const HomeContext *b) { (void)a; (void)b; return 0; }
 const char *home_state_changes_text(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
@@ -121,7 +121,7 @@ int settings_cw_order(void)                { return modeTest; }
 int settings_cw_show_not_shown(void) { return notShownTest; }
 
 // --- O "TRAKT" FALSO ---------------------------------------------------------
-// Por instante (o mais recente primeiro depois da ordenacao da montagem):
+// By time (most recent first after the build's sorting):
 //   ttA:1:3   a seguir, estreia daqui a 10 dias  (futuro)
 //   tt1       pausado
 //   ttB:2:1   a seguir, estreia amanha           (futuro)
@@ -137,11 +137,11 @@ static const Fake FAKE[] = {
   { "ttC:1:8", 1,  0, 900200,  -1 },
   { "tt2",     0, 60, 900100,   0 },
 };
-// BROTHERS (C9 do dono, 24/09): o Trakt manda 10 itens, TODOS "a seguir", e o
-// mais recente e Brothers S1E6 — que estreia em 21/10. A conta tem 12 em
-// andamento, um deles Brothers S1E4 (mais velho que o S1E6 do Trakt). Sao 21
-// candidatos para 12 lugares. Com o slice simples o futuro era sempre o
-// cortado: "Separar futuros" dava "0 futuro(s)" e Brothers sumia da home.
+// BROTHERS (owner's C9, 24/09): Trakt sends 10 items, ALL "up next", and the
+// most recent is Brothers S1E6 — which premieres on 21/10. The account has 12 in
+// progress, one of them Brothers S1E4 (older than Trakt's S1E6). That's 21
+// candidates for 12 places. With the simple slice the upcoming one was always the
+// one cut: "Separate upcoming" gave "0 upcoming" and Brothers vanished from home.
 static const Fake BROTHERS[] = {
   { "tt6773088:1:6",  1, 0, 900900,  27 },
   { "tt32260680:1:2", 1, 0, 900800,  -2 },
@@ -179,7 +179,7 @@ int trakt_resume(CatItem *s, int m) {
     if (strchr(f->id, ':')) sscanf(strchr(f->id, ':') + 1, "%d:%d", &s[i].season, &s[i].episode2);
     s[i].progress = f->prog;
     s[i].resumedMs = f->when;
-    // O que trakt.c faz no enfeite, com o `released` do Cinemeta.
+    // What trakt.c does in the decoration, with Cinemeta's `released`.
     if (f->follow)
       cwo_mark_premiere(f->id, noDataFirst && i == 0 ? CWO_NO_DATA
                                                          : nowMs + f->premiereDays * DAY);
@@ -192,10 +192,10 @@ static long long clockProg(void) { return nowMs; }
 static void check(const char *label2, const char *const *expected, int n) {
   CatItem batch[CONT_MAX];
   int k, nc = cw_service_build(batch, CONT_MAX, NULL);
-  if (nc != n) { fprintf(stderr, "%s: %d itens, esperado %d\n", label2, nc, n); exit(1); }
+  if (nc != n) { fprintf(stderr, "%s: %d items, expected %d\n", label2, nc, n); exit(1); }
   for (k = 0; k < n; k++)
     if (strcmp(batch[k].imdb, expected[k])) {
-      fprintf(stderr, "%s: posicao %d = %s, esperado %s\n", label2, k, batch[k].imdb, expected[k]);
+      fprintf(stderr, "%s: position %d = %s, expected %s\n", label2, k, batch[k].imdb, expected[k]);
       exit(1);
     }
   for (k = 0; k < n; k++) {

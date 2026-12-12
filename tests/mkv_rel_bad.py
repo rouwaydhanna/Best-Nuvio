@@ -22,7 +22,7 @@ def elementos(b, ini, fim):
     while o < fim:
         eid, wi = vint(b, o, False)
         tam, wt = vint(b, o + wi)
-        if tam == (1 << (7 * wt)) - 1:   # tamanho desconhecido: nao ha como pular
+        if tam == (1 << (7 * wt)) - 1:   # unknown size: no way to skip
             return
         d = o + wi + wt
         yield eid, d, tam

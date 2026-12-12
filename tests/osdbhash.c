@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 static int failures;
-#define OK(c, m) do { if (!(c)) { printf("FALHOU: %s\n", m); failures++; } } while (0)
+#define OK(c, m) do { if (!(c)) { printf("FAILED: %s\n", m); failures++; } } while (0)
 int main(void) {
   static unsigned char ini[OSDB_BLOCK], end_pos[OSDB_BLOCK];
   char h[17];
@@ -22,7 +22,7 @@ int main(void) {
   memset(ini, 0, sizeof ini); memset(end_pos, 0, sizeof end_pos);
   osdb_hash(ini, sizeof ini, end_pos, sizeof end_pos, 131072, h);
   OK(!strcmp(h, "0000000000020000"), "zero blocks give the size");
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ok osdbhash\n");
   return 0;
 }

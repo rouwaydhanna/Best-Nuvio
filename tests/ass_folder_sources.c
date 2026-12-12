@@ -53,7 +53,7 @@ int main(void) {
   assert(!ass_render_bytes_are_source(arib, sizeof arib) && !ass_render_bytes_are_source("\0\1", 2));
 
   n = ass_render_read_folder_sources(dir, cb, NULL, &ign);
-  printf("  %d fonte(s), %d ignorado(s), ultima=%s\n", n, ign, last);
+  printf("  %d font(s), %d ignored, last=%s\n", n, ign, last);
   assert(n == 1 && views == 1 && !strcmp(last, "InterDisplay-Regular.ttf"));
   assert(ign == 2);   // the .bin and the .txt; the hidden one and the subfolder are not even looked at
   assert(ass_render_read_folder_sources("/nao/existe", cb, NULL, &ign) == 0 && ign == 0);

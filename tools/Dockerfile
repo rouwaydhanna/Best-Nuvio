@@ -1,8 +1,8 @@
-# Toolchain de compilacao cruzada para o app nativo (webOS 4 / ARMv7).
+# Cross-compilation toolchain for the native app (webOS 4 / ARMv7).
 #
-# Esta receita existe porque a imagem foi montada a mao em 30/08 e se perdeu:
-# sem Dockerfile versionado nao havia como reconstruir o ambiente, e sem
-# binario ARM nao ha o que instalar na TV. Nao apague.
+# This recipe exists because the image was built by hand on 30/08 and got lost:
+# without a versioned Dockerfile there was no way to rebuild the environment, and without
+# an ARM binary there is nothing to install on the TV. Don't delete it.
 #
 #   docker build --platform linux/arm64 -t nuvio-webos-sdk tools/
 #
@@ -12,9 +12,9 @@
 #     -t nuvio-webos-sdk tools/
 #   NUVIO_DOCKER_PLATFORM=linux/amd64 bash tools/arm.sh --ipk --build
 #
-# O SDK e o buildroot da openlgtv. `relocate-sdk.sh` precisa rodar uma vez
-# depois de extrair: o buildroot grava caminhos absolutos do host onde foi
-# gerado, e sem relocar o gcc nao acha o proprio sysroot.
+# The SDK is openlgtv's buildroot. `relocate-sdk.sh` needs to run once
+# after extracting: buildroot stores absolute paths of the host where it was
+# generated, and without relocating gcc can't find its own sysroot.
 FROM debian:bookworm-slim
 
 ARG SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/webos-a38c582/arm-webos-linux-gnueabi_sdk-buildroot-aarch64.tar.gz
@@ -33,8 +33,8 @@ RUN curl -fsSL "$SDK_URL" -o /tmp/sdk.tar.gz \
 ENV PATH=/opt/arm-webos-linux-gnueabi_sdk-buildroot/bin:$PATH
 ENV NUVIO_SYSROOT=/opt/arm-webos-linux-gnueabi_sdk-buildroot/arm-webos-linux-gnueabi/sysroot
 
-# O firmware nao fornece libass. O renderer completo e os seus componentes de
-# texto entram estaticos no prefixo da imagem e sao ligados pelo tools/arm.sh.
+# The firmware doesn't provide libass. The full renderer and its text
+# components go in static in the image prefix and are linked by tools/arm.sh.
 ENV NUVIO_ASS_ROOT=/opt/nuvio-ass
 COPY build-ass-arm.sh /tmp/build-ass-arm.sh
 RUN chmod +x /tmp/build-ass-arm.sh \

@@ -44,10 +44,10 @@ static void table(void) {
   assert(p.texMb == 96 && p.threadsNet == 2 && p.heroLarg == 1280);
   ptv_default(PTV_TIZEN, 1024, &p);
   assert(p.texMb == 64 && p.threadsNet == 2 && p.heroLarg == 1280);
-  puts("ok  tabela por aparelho (LG MemTotal, Tizen deviceMemory)");
+  puts("ok  table per device (LG MemTotal, Tizen deviceMemory)");
 }
 
-// NENHUM candidato, em nenhuma RAM, em nenhum modo, passa do teto.
+// NO candidate, at any RAM, in any mode, goes past the ceiling.
 static void bounds(void) {
   int i, plat, mode;
   for (plat = 0; plat < 2; plat++)
@@ -118,7 +118,7 @@ static void rule(void) {
   assert(!ptv_after_worst(&a, &b, &m));
   b.worstFrameMs = 33 + 16 + 20 + 1;
   assert(ptv_after_worst(&a, &b, &m) && strstr(m, "quadro"));
-  puts("ok  reteste pior restaura; melhor ou dentro da folga mantem");
+  puts("ok  worse retest restores; better or within the margin keeps");
 }
 
 // THE VERDICT MARGIN (ptv_decide), with the numbers from the field reports
@@ -210,7 +210,7 @@ static void margin(void) {
   // One more failure or one more evicted art restores even with the hero going up.
   a = measure(1000, 0, 33, 0); b = measure(700, 1, 33, 0);
   assert(ptv_decide(&q96, &q160, &a, &b, 5, &m) == PTV_DEC_RESTORE);
-  puts("ok  margem: ruido nao troca perfil, ganho claro troca, pior restaura");
+  puts("ok  margin: noise doesn't change profile, clear gain changes, worse restores");
 }
 
 static void persistence(void) {
@@ -221,7 +221,7 @@ static void persistence(void) {
   assert(ptv_read(buf, &q) && !memcmp(&p, &q, sizeof p));
   // The version 1 .cfg doesn't say what was approved: doesn't count as a profile.
   assert(!ptv_read("versao=1\nmodo=qualidade\nantes_mb=128\n", &q));
-  puts("ok  perfil aprovado grava e le; versao 1 ignorada");
+  puts("ok  approved profile writes and reads; version 1 ignored");
 }
 
 static void suggestion(void) {
@@ -262,7 +262,7 @@ static void suggestion(void) {
   assert(ptv_source_da_url("https://is1-ssl.mzstatic.com/image/thumb/X/1920x1080.jpg") == PTV_SOURCE_APPLE);
   assert(ptv_source_da_url("https://nuvio.invalid/arte/anime/large/kitsu:1/s/0/") == PTV_SOURCE_ANIME);
   assert(ptv_source_da_url("https://assets.fanart.tv/fanart/movies/1/moviebackground/a.jpg") == PTV_SOURCE_FANART);
-  puts("ok  sugestao de fonte do destaque (2x e > 800 ms por arte)");
+  puts("ok  spotlight source suggestion (2x and > 800 ms per art)");
 
   // REPORT 1669 (C9, 22/09), with the 23/09 sources: highlight on Metahub with
   // other art on. Metahub downloaded the SAME bytes as the catalog (1763947 in
@@ -323,7 +323,7 @@ static void dimensions(void) {
   webp[24] = 0x7F; webp[25] = 0x07; webp[27] = 0x37; webp[28] = 0x04;   // 1920x1080
   assert(ptv_dimensions(webp, sizeof webp, &w, &h) && w == 1920 && h == 1080);
   assert(!ptv_dimensions((const unsigned char *)"<html>", 6, &w, &h));
-  puts("ok  dimensoes pelo cabecalho (PNG, JPEG, GIF, WebP)");
+  puts("ok  dimensions from the header (PNG, JPEG, GIF, WebP)");
 }
 
 int main(void) {

@@ -103,7 +103,7 @@ static void frame_(int paletteLocal) {
   b1(paletteLocal ? 0x80 : 0x00);       // bit 7: ha paleta local, N = 0
   if (paletteLocal) for (int i = 0; i < 6; i++) b1(0);
   b1(2);                               // tamanho minimo do codigo LZW
-  subBlocks(3);                        // dados comprimidos, que ninguem le
+  subBlocks(3);                        // compressed data, which nobody reads
 }
 
 static void end_pos(void) { b1(0x3B); }
@@ -196,7 +196,7 @@ static unsigned char big[1 << 21];   // buffer for the GIFs with pixels
 typedef struct { int left, top, larg, alt, discard, transp, entrel, palLocal; } Q;
 #define MAXW 320
 #define MAXH 200
-static unsigned char idxOf[8][MAXW * MAXH];      // indices por quadro (ordem de linha real)
+static unsigned char idxOf[8][MAXW * MAXH];      // indexes per frame (real row order)
 static uint32_t palG[256], palL[256];
 
 static uint32_t rgba(int r, int g, int b) { return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | 0xFF000000u; }
@@ -312,7 +312,7 @@ static void decoder(void) {
         if (k == 4) assert(y0 == 30 && y1 == H);           // 3 (disposal 0) does not move; clipped at the edge
       }
     gif_dec_close(d);
-    puts("ok  decodificador: LZW, paleta local, entrelacado, transparencia e descartes 1/2/3 batem com o modelo"); }
+    puts("ok  decoder: LZW, local palette, interlaced, transparency and disposals 1/2/3 match the model"); }
 
   // FULL TABLE: 320x200 of 256-color noise overflows the 4096 codes
   // several times (CLEAR in the middle of the frame).
@@ -332,7 +332,7 @@ static void decoder(void) {
       assert(!memcmp(gif_dec_composite(d), expected, (size_t)MAXW * MAXH * 4));
     }
     gif_dec_close(d);
-    puts("ok  decodificador: 256 cores com a tabela de 4096 codigos enchendo e recomecando"); }
+    puts("ok  decoder: 256 colors with the 4096-code table filling up and restarting"); }
 
   // REDUCTION: 4x2 -> 2x1. Each output pixel is the average of a 2x2 block; a
   // half-transparent block ends up with half alpha and the color of the opaque ones only.
@@ -342,7 +342,7 @@ static void decoder(void) {
     const unsigned char *o;
     int y0, y1, sw, sh;
     palG[0] = rgba(0, 0, 0); palG[1] = rgba(100, 0, 0); palG[2] = rgba(0, 200, 0); palG[3] = rgba(0, 0, 40);
-    // linha 0: 1 1 | 2 0     linha 1: 1 1 | 0 3      (0 = transparente)
+    // row 0: 1 1 | 2 0     row 1: 1 1 | 0 3      (0 = transparent)
     { static const unsigned char px[8] = { 1, 1, 2, 0, 1, 1, 0, 3 }; memcpy(idxOf[0], px, 8); }
     idxOf[1][0] = 1;
     n = buildGif(4, 2, 2, r, 2);
@@ -359,7 +359,7 @@ static void decoder(void) {
     assert(o[0] == 100 && o[1] == 0 && o[2] == 0 && o[3] == 255);
     assert(o[4] == 0 && o[5] == 100 && o[6] == 20 && o[7] == 127);   // (0,200,0)+(0,0,40) em 2 de 4
     gif_dec_close(d);
-    puts("ok  reducao por media de caixa, com alfa proporcional e cor so dos opacos"); }
+    puts("ok  box-average downscale, with proportional alpha and color only from the opaque ones"); }
 
   // FILE CORRUPTED OR CUT AT ANY POINT: does not read outside (SANITIZE=1),
   // does not hang, and what opens decodes without failing.
@@ -395,7 +395,7 @@ static void decoder(void) {
       copy[6] = copy[7] = copy[8] = copy[9] = 0xFF;
       assert(gif_dec_open(copy, whole, 8, 4) == NULL); }
     assert(gif_dec_open(NULL, 0, 1, 1) == NULL);
-    puts("ok  decodificador: cortado em qualquer ponto, LZW com lixo e tela gigante nao derrubam nada"); }
+    puts("ok  decoder: cut at any point, LZW with garbage and a giant screen don't bring anything down"); }
 }
 
 // THE THREAD: the strips, summed in order over the previous frame, rebuild
@@ -461,7 +461,7 @@ static void thread(void) {
   }
   { struct timespec z = { 0, 50 * 1000 * 1000 }; nanosleep(&z, NULL); }  // os fios saem
   assert(gif_thread_open(NULL, 0, 1, 1) == NULL);
-  puts("ok  fio de decode: faixas em ordem reconstroem a saida, fechar nao espera nem vaza");
+  puts("ok  decode thread: bands in order rebuild the output, closing doesn't wait or leak");
 }
 
 // --- casos ------------------------------------------------------------------
@@ -475,7 +475,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  um quadro nao e animacao");
+  puts("ok  one frame isn't an animation");
 
   // B) TWO FRAMES ARE. The minimum that makes the detector say yes.
   header("GIF89a", 1);
@@ -484,7 +484,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 1);
-  puts("ok  dois quadros sao animacao");
+  puts("ok  two frames are an animation");
 
   // C) GIF87a COUNTS TOO. The detector compares only "GIF8" on purpose: 87a and
   //    89a have the same block structure, and refusing 87a would reject a
@@ -507,7 +507,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 1);
-  puts("ok  extensao de controle grafico nao vira quadro");
+  puts("ok  graphic control extension doesn't become a frame");
 
   //    AND the same file with only ONE frame is still not an animation: it proves
   //    that the "yes" above came from the images and not from the extensions.
@@ -517,7 +517,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  extensoes sozinhas nao fazem um quadro virar dois");
+  puts("ok  extensions alone don't turn one frame into two");
 
   // E) LOCAL PALETTE. It sits BETWEEN the image descriptor and the data, and its
   //    size comes from the bits of the descriptor itself. Anyone who skips 9 fixed bytes
@@ -529,7 +529,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 1);
-  puts("ok  paleta local nao desalinha a leitura dos blocos");
+  puts("ok  local palette doesn't misalign the block reading");
 
   // F) TRUNCATED AT ANY POINT. An interrupted download, or a CDN error body
   //    saved under the file name, arrives like this.
@@ -561,7 +561,7 @@ int main(void) {
     // sweep must not have left any state behind.
     writeAll();
     assert(gif_animated(PATH) == 1); }
-  puts("ok  truncado em qualquer ponto termina, nao le fora e nao inventa quadro");
+  puts("ok  truncated at any point ends, doesn't read outside and doesn't invent a frame");
 
   // G) SUB-BLOCK THAT PROMISES MORE BYTES THAN THE FILE HAS. It is not accidental
   //    truncation: it is the size field LYING, which is how a corrupted file
@@ -575,7 +575,7 @@ int main(void) {
   b1(0x00); b1(0x00);
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  sub-bloco maior que o arquivo nao le fora do buffer");
+  puts("ok  sub-block bigger than the file doesn't read outside the buffer");
 
   //    The same lie inside an EXTENSION, which follows another branch of the code.
   header("GIF89a", 1);
@@ -584,7 +584,7 @@ int main(void) {
   b1(0x00);
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  extensao com tamanho mentiroso nao le fora do buffer");
+  puts("ok  extension with a lying size doesn't read outside the buffer");
 
   // H) UNKNOWN SEPARATOR. A byte that is not 0x21, 0x2C or 0x3B means
   //    the read got lost; going on would be reading noise as structure.
@@ -595,7 +595,7 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  separador desconhecido para a leitura em vez de adivinhar");
+  puts("ok  unknown separator stops reading instead of guessing");
 
   // I) NOT A GIF. The disk cache accepts JPEG, PNG, GIF and WEBP in the same place,
   //    so most of the files that arrive here are NOT GIFs.
@@ -604,7 +604,7 @@ int main(void) {
     jpeg[0] = 0xFF; jpeg[1] = 0xD8; jpeg[2] = 0xFF; jpeg[3] = 0xE0;
     writeRaw(jpeg, sizeof jpeg); }
   assert(gif_animated(PATH) == 0);
-  puts("ok  arquivo que nao e GIF devolve 0");
+  puts("ok  file that isn't a GIF returns 0");
 
   //    Including one that STARTS similar: "GIF7" is not a GIF signature.
   header("GIF7xx", 1);
@@ -613,21 +613,21 @@ int main(void) {
   end_pos();
   writeAll();
   assert(gif_animated(PATH) == 0);
-  puts("ok  assinatura parecida nao passa por GIF");
+  puts("ok  similar signature doesn't pass as GIF");
 
   // J) EMPTY FILE, and the one too short to have a header.
   writeRaw((const unsigned char *)"", 0);
   assert(gif_animated(PATH) == 0);
   writeRaw((const unsigned char *)"GIF89a\0\0\0\0\0\0", 12);
   assert(gif_animated(PATH) == 0);
-  puts("ok  arquivo vazio e arquivo curto demais devolvem 0");
+  puts("ok  empty file and too-short file return 0");
 
   // K) WHAT DOES NOT EVEN GET TO BE A FILE. gif_animated is called with whatever the disk
   //    cache returns, and it returns NULL while the download has not arrived.
   assert(gif_animated(NULL) == 0);
   assert(gif_animated("") == 0);
   assert(gif_animated("/tmp/nuvio-gif-que-nao-existe.gif") == 0);
-  puts("ok  NULL, vazio e caminho inexistente devolvem 0");
+  puts("ok  NULL, empty and missing path return 0");
 
   // L) OUTSIDE TIZEN THERE IS NO ANIMATION, and that is a contract and not an accident: the
   //    LG TV's SDL2_image only exports IMG_LoadGIF_RW, which returns ONE frame.
@@ -639,7 +639,7 @@ int main(void) {
   assert(gif_texture(PATH, 480) == 0);
   assert(gif_texture(NULL, 480) == 0);
   gif_stop();
-  gif_stop();                     // duas vezes seguidas nao pode reclamar
+  gif_stop();                     // twice in a row must not complain
   puts("ok  fora do Tizen gif_textura devolve 0 e gif_parar e inofensiva");
 
   // M) THE MAPPING. Finding the frames is not enough: the decoder needs the
@@ -695,7 +695,7 @@ int main(void) {
     // parameter nothing gets knocked over.
     assert(gif_map(NULL, 0, q, 8) == 0);
     assert(gif_map(buf, nbuf, q, 0) == 0);
-    assert(gif_map((const unsigned char *)"nao e gif de jeito nenhum", 25, q, 8) == 0);
+    assert(gif_map((const unsigned char *)"not a gif in any way", 25, q, 8) == 0);
     puts("ok  atraso, descarte e limites do mapeamento"); }
 
   // N) THE RAM BUDGET (24/09/2026). The three avatar GIFs from the 1 GB TV
@@ -725,7 +725,7 @@ int main(void) {
     // Outside Tizen gif_can_animate is still 0 and gif_idle is harmless.
     assert(gif_can_animate() == 0);
     gif_idle(); gif_idle();
-    puts("ok  orcamento por RAM: 1 GB parado, 2 GB ate 48 MB por volta, 4 GB sem teto"); }
+    puts("ok  budget by RAM: 1 GB still, 2 GB up to 48 MB per lap, 4 GB without a ceiling"); }
 
   decoder();
   thread();

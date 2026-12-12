@@ -174,7 +174,7 @@ int main(int argc, char **argv) {
   { static const struct { int sel; const char *name_str; } CASES[] = {
       { 0, "foco-longo"    },  // foco numa fala de tres linhas
       { 1, "foco-curto"    },  // focus on a one-line quote
-      { 2, "foco-sem-nome" },  // foco numa fala sem quem falou
+      { 2, "foco-sem-nome" },  // focus on a quote without a speaker
       { 3, "foco-cortado"  }   // focus on the line that overflows and ends with "…"
     };
     size_t c;

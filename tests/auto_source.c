@@ -11,7 +11,7 @@
 #include <string.h>
 
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHOU %s:%d: ", __FILE__, __LINE__); \
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED %s:%d: ", __FILE__, __LINE__); \
   printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 #define N 12
@@ -36,7 +36,7 @@ static void scene(Scene *c, int good) {
   for (i = 0; i < N; i++) c->good[i] = good;
 }
 
-// Uma escolha, como stream_first_good: fila + verificacao em serie.
+// One pick, like stream_first_good: queue + serial check.
 static int choose(Scene *c, int mode, int requested, int preferred,
                     const long *points, const unsigned char *above, int *played) {
   int queue[16], nf;
@@ -79,16 +79,16 @@ int main(void) {
   //    touches ONE URL — index 0's, in the addon's order.
   scene(&c, 1);
   e = choose(&c, AUTO_SOURCE_FIRST, 8, -1, pts, NULL, &played);
-  CHECK(e == 0, "primeira da lista escolheu %d", e);
-  CHECK(played == 1 && c.total == 1, "primeira da lista tocou %d URLs", c.total);
+  CHECK(e == 0, "first in list picked %d", e);
+  CHECK(played == 1 && c.total == 1, "first in list played %d URLs", c.total);
 
   // 2) "Melhor fonte" with everything working: also ONE URL, the highest-scoring
   //    one. The parallel batch from before touched at least 4 here (4 threads
   //    leaving together).
   scene(&c, 1);
   e = choose(&c, AUTO_SOURCE_BEST, 8, -1, pts, NULL, &played);
-  CHECK(e == N - 1, "melhor fonte escolheu %d", e);
-  CHECK(c.total == 1, "melhor fonte tocou %d URLs com a primeira servindo", c.total);
+  CHECK(e == N - 1, "best source picked %d", e);
+  CHECK(c.total == 1, "best source played %d URLs with the first one working", c.total);
 
   // 3) The preferred one (fontepref) goes in front in both modes, and remains ONE
   //    candidate in "Primeira da lista" mode.
@@ -100,8 +100,8 @@ int main(void) {
   //    work: whoever decides whether to try another is app.c's budget.
   scene(&c, 1); c.good[0] = 0;
   e = choose(&c, AUTO_SOURCE_FIRST, 8, -1, pts, NULL, &played);
-  CHECK(e == -1 && c.total == 1, "primeira que falha: escolheu %d, tocou %d", e, c.total);
-  CHECK(c.excl[0] == 1, "a que falhou nao saiu da fila");
+  CHECK(e == -1 && c.total == 1, "first that fails: picked %d, played %d", e, c.total);
+  CHECK(c.excl[0] == 1, "the one that failed didn't leave the queue");
   //    ...and the next call goes to 1, without touching 0 again.
   e = choose(&c, AUTO_SOURCE_FIRST, 8, -1, pts, NULL, &played);
   CHECK(e == 1 && c.played[0] == 1 && c.total == 2, "reenvio: %d, 0 tocada %dx", e, c.played[0]);
@@ -120,13 +120,13 @@ int main(void) {
   //    3 URLs, never the fourth.
   scene(&c, 1); c.good[N - 1] = c.good[N - 2] = 0;
   e = choose(&c, AUTO_SOURCE_BEST, 8, -1, pts, NULL, &played);
-  CHECK(e == N - 3 && c.total == 3, "melhor com 2 falhas: %d, tocou %d", e, c.total);
-  CHECK(c.played[N - 4] == 0, "tocou uma candidata depois da que serviu");
+  CHECK(e == N - 3 && c.total == 3, "best with 2 failures: %d, played %d", e, c.total);
+  CHECK(c.played[N - 4] == 0, "played a candidate after the one that worked");
 
   // 7) The `tentativas` limit holds: nothing works, 8 requested, 8 touched.
   scene(&c, 0);
   e = choose(&c, AUTO_SOURCE_BEST, 8, -1, pts, NULL, &played);
-  CHECK(e == -1 && c.total == 8, "nada serve: tocou %d", c.total);
+  CHECK(e == -1 && c.total == 8, "nothing works: played %d", c.total);
 
   // 8) THE WHOLE PLAYBACK in "Primeira da lista" with the default (repor = 2):
   //    0 fails the check, 1 hangs in the player, 2 plays.
@@ -144,10 +144,10 @@ int main(void) {
   e = play(&c, AUTO_SOURCE_FIRST, 0, player, pts);
   CHECK(e == -1 && c.total == 1, "repor=0: tocou %d URLs", c.total);
 
-  // 10) Pior caso limitado: nada toca no player, repor = 3 -> 4 URLs.
+  // 10) Bounded worst case: nothing plays in the player, repor = 3 -> 4 URLs.
   scene(&c, 1);
   e = play(&c, AUTO_SOURCE_FIRST, 3, player, pts);
-  CHECK(e == -1 && c.total == 4, "repor=3, nada toca: %d URLs", c.total);
+  CHECK(e == -1 && c.total == 4, "repor=3, nothing plays: %d URLs", c.total);
 
   // 11) "Melhor fonte" in the whole flow with everything working: ONE URL.
   scene(&c, 1);
@@ -155,7 +155,7 @@ int main(void) {
   e = play(&c, AUTO_SOURCE_BEST, 2, player, pts);
   CHECK(e == N - 1 && c.total == 1, "melhor, fluxo: %d URLs", c.total);
 
-  CHECK(auto_source_attempts(AUTO_SOURCE_FIRST, 8) == 1, "primeira pede mais de 1");
+  CHECK(auto_source_attempts(AUTO_SOURCE_FIRST, 8) == 1, "first asks for more than 1");
   CHECK(auto_source_attempts(AUTO_SOURCE_BEST, 8) == 8, "melhor mudou de 8");
 
 
@@ -184,7 +184,7 @@ int main(void) {
     long p2[2] = { 6080, 1080 };
     auto_source_seeds(2, g, sd, p2);
     CHECK(p2[0] == 6080, "source without seeders moved"); }
-  if (failures) { printf("fonteauto: %d falha(s)\n", failures); return 1; }
+  if (failures) { printf("auto_source: %d failure(s)\n", failures); return 1; }
   printf("fonteauto: tudo ok\n");
   return 0;
 }

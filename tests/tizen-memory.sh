@@ -22,7 +22,7 @@ for mib in (128, 256):
     Path(f'build/tizen-memory/{mib}.log').write_text(log)
     if mib == 128:
         assert result.returncode != 0 and 'OOM' in log, log[-2000:]
-        print('PASS: 128 MiB reproduz falta de memoria sem crescimento')
+        print('PASS: 128 MiB reproduces out-of-memory without growth')
     else:
         assert result.returncode == 0 and 'PASS: 12 workers' in log, log[-2000:]
         print(log.strip())

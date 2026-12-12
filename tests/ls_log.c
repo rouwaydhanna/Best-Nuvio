@@ -28,11 +28,11 @@ int main(void) {
     if (ls_reg_can_try(&e, t, 1)) { n++; ls_reg_failed(&e, -1027, t); }
   assert(n == 2);
   assert(ls_reg_gaveup(&e));
-  OK("trailer: PERMISSION para depois de 2 tentativas em 30 min (eram ~120)");
+  OK("trailer: PERMISSION stops after 2 tries in 30 min (it was ~120)");
 
-  // pedido da pessoa (play) sempre tenta
+  // the person's request (play) always tries
   assert(ls_reg_can_try(&e, t, 0));
-  OK("play continua tentando depois da desistencia do automatico");
+  OK("play keeps trying after the automatic one gave up");
 
   // refusal that may pass (name still held after a deploy): 5, with backoff
   memset(&e, 0, sizeof e); t = 5000;
@@ -53,7 +53,7 @@ int main(void) {
   ls_reg_failed(&e, -1028, 0xFFFFF000u);
   assert(!ls_reg_can_try(&e, 0xFFFFF100u, 1));
   assert(ls_reg_can_try(&e, 0x00001000u, 1));
-  OK("sucesso zera; volta do SDL_GetTicks nao trava o recuo");
+  OK("success resets; SDL_GetTicks wraparound doesn't lock the backoff");
 
   puts("lsregistro: tudo ok");
   return 0;

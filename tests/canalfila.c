@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
   int e, p;
   port = argc > 1 ? atoi(argv[1]) : 18771;
 
-  // 1. Nenhuma viva: 0 grande (incerta), 1 e 3 mudas, 2 morta.
+  // 1. None alive: 0 large (uncertain), 1 and 3 silent, 2 dead.
   source2(&l[0], "grande"); source2(&l[1], "muda1"); source2(&l[2], "morta");
   source2(&l[3], "muda3");
   stream_set_list(l, 4);

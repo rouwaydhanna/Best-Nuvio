@@ -170,7 +170,7 @@ static char *readFile(const char *path_str) {
   FILE *f = fopen(path_str, "rb");
   long n;
   char *b;
-  if (!f) { printf("nao abri %s\n", path_str); exit(2); }
+  if (!f) { printf("couldn't open %s\n", path_str); exit(2); }
   fseek(f, 0, SEEK_END); n = ftell(f); rewind(f);
   b = malloc((size_t)n + 1);
   assert(b && fread(b, 1, (size_t)n, f) == (size_t)n);
@@ -246,7 +246,7 @@ int main(int argc, char **argv) {
   SDL_GLContext gl;
 
   if (!want || !*want) {
-    printf("RECUSADO: rode por tests/library_shot.sh — NUVIO_DADOS nao definido.\n");
+    printf("REFUSED: run through tests/library_shot.sh — NUVIO_DADOS not set.\n");
     return 2;
   }
 
@@ -278,7 +278,7 @@ int main(int argc, char **argv) {
 
   data_start(want);
   if (strcmp(data_dir(), want)) {
-    printf("RECUSADO: dados_dir()=\"%s\" nao e a pasta do teste \"%s\".\n",
+    printf("REFUSED: dados_dir()=\"%s\" isn't the test folder \"%s\".\n",
            data_dir(), want);
     return 2;
   }

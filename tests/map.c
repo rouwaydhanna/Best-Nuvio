@@ -111,7 +111,7 @@ int main(void) {
       assert(m.bridges[i].work.tmdb != m.bridges[j].work.tmdb);
     if (!strcmp(m.bridges[i].work.title_text, "Interestelar")) foundOrigin = 1;
   }
-  assert(!foundOrigin);    // semente nunca volta como sugestao
+  assert(!foundOrigin);    // a seed never comes back as a suggestion
   assert(m.nThreads == 1 && !strcmp(m.threads[0].name_str, "Christopher Nolan"));
   assert(m.threads[0].n == 2 && m.threads[0].direction == 1);
   // Interstellar has already been watched: the next one on the thread is Batman.
@@ -130,7 +130,7 @@ int main(void) {
   map_cross(s, 1, NULL, 0, NULL, 0, &m);
   assert(m.nBridges >= 1 && m.bridges[0].a == 0 && m.bridges[0].b == 0);
 
-  // Nada: mapa vazio, sem estourar.
+  // Nothing: empty map, without overflowing.
   map_cross(s, 0, NULL, 0, NULL, 0, &m);
   assert(m.state == MAP_EMPTY && m.nBridges == 0);
 

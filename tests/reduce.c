@@ -13,7 +13,7 @@
 #include "tex_cache.h"
 
 static int failures = 0;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); printf("\n"); } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static const unsigned char *px(SDL_Surface *s, int x, int y) {
   return (const unsigned char *)s->pixels + (size_t)y * s->pitch + (size_t)x * 4;
@@ -37,7 +37,7 @@ int main(void) {
         const unsigned char *q = px(r, x, y);
         if (q[0] < 60 || q[0] > 195 || q[3] != 255) outside++;
       }
-    CHECK(outside == 0, "xadrez: %d pixels longe do cinza (vizinho mais proximo?)", outside);
+    CHECK(outside == 0, "checkerboard: %d pixels far from gray (nearest neighbor?)", outside);
     SDL_FreeSurface(r);
   }
   // What SDL_BlitScaled would do, to record the contrast.
@@ -86,7 +86,7 @@ int main(void) {
   if (r) {
     const unsigned char *q = px(r, 0, 0);
     CHECK(q[0] == 255 && q[1] == 255 && q[2] == 255 && (q[3] == 127 || q[3] == 128),
-            "alpha: R%d G%d B%d A%d (esperado 255 255 255 127/128)", q[0], q[1], q[2], q[3]);
+            "alpha: R%d G%d B%d A%d (expected 255 255 255 127/128)", q[0], q[1], q[2], q[3]);
     SDL_FreeSurface(r);
   } else CHECK(0, "alpha: NULL");
   SDL_FreeSurface(c);

@@ -17,6 +17,6 @@ if printf '%s' "$body" | grep -q 'pthread_create'; then
   echo "fonteauto: stream_first_good voltou a criar fios (issue #130)"; exit 1
 fi
 if ! printf '%s' "$body" | grep -q 'auto_source_first'; then
-  echo "fonteauto: stream_first_good nao passa por auto_source_first"; exit 1
+  echo "auto_source: stream_first_good doesn't go through auto_source_first"; exit 1
 fi
 echo "fonteauto: contrato de streams.c ok"

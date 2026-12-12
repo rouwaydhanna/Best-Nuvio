@@ -43,6 +43,6 @@ int main(void) {
   assert(requests == 3);
   on = 0;
   assert(!home_local_get(&item, &title_text, &synopsis));
-  puts("ok  home: titulo e sinopse localizados, sem bloquear ou repetir pedidos");
+  puts("ok  home: localized title and overview, without blocking or repeating requests");
   return 0;
 }

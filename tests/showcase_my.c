@@ -2,7 +2,7 @@
 #include "../src/showcase.c"
 
 static int failures = 0;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); printf("\n"); } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static void keycode(Uint32 kind, SDL_Keycode k) {
   SDL_Event e;
@@ -14,7 +14,7 @@ static void keycode(Uint32 kind, SDL_Keycode k) {
 int main(void) {
   const char *dir = getenv("NUVIO_DADOS");
   data_start(".");
-  if (!dir || strcmp(data_dir(), dir)) { printf("FALHA: NUVIO_DADOS\n"); return 1; }
+  if (!dir || strcmp(data_dir(), dir)) { printf("FAILED: NUVIO_DADOS\n"); return 1; }
   desc_tmdb_set("0123456789abcdef0123456789abcdef");
   data_write(VT_MY_FILE, "8,1899");
 
@@ -70,7 +70,7 @@ int main(void) {
   pthread_mutex_lock(&lock); pointNew(); pthread_mutex_unlock(&lock);
   CHECK(!rowVisible(&page2[0].row_i[rowNewF]) && !rowVisible(&page2[0].row_i[rowNewS]), "no services: rows hidden");
 
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("vitrine_meus: ok\n");
   return 0;
 }

@@ -313,7 +313,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  w = SDL_CreateWindow("Nuvio: audiencia da serie", SDL_WINDOWPOS_CENTERED,
+  w = SDL_CreateWindow("Nuvio: series audience", SDL_WINDOWPOS_CENTERED,
                        SDL_WINDOWPOS_CENTERED, 1920, 1080,
                        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(w);
@@ -329,7 +329,7 @@ int main(int argc, char **argv) {
   // coexists with a NON-UNIFORM floor a bit lighter than black, not which work.
   loadBg(0);
 
-  // breaking-bad T2: 24126034 reproducoes / 404730 espectadores da serie.
+  // breaking-bad S2: 24126034 plays / 404730 series viewers.
   load(BB, (int)(sizeof BB / sizeof BB[0]), "tt0903747", 2,
            24126034L, 404730L, 7);
   drawSeveral(screenArcRadar, w);

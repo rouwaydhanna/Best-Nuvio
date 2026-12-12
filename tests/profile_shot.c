@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  win = SDL_CreateWindow("Nuvio: revisão do Perfil e Stats",
+  win = SDL_CreateWindow("Nuvio: Profile and Stats review",
                          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                          1920, 1080, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(win);
@@ -152,10 +152,10 @@ int main(int argc, char **argv) {
     const char *tmp = getenv("NUVIO_TESTE_DIR");
     if (!tmp || !*tmp || !dir || strcmp(dir, tmp)) {
       fprintf(stderr,
-              "perfil_shot: recusando rodar fora de uma pasta descartável.\n"
+              "profile_shot: refusing to run outside a throwaway folder.\n"
               "  dados_dir()=%s   NUVIO_TESTE_DIR=%s\n"
-              "  Rode por tests/profile_shot.sh, que exporta NUVIO_DADOS.\n",
-              dir && *dir ? dir : "(nenhuma)", tmp ? tmp : "(vazia)");
+              "  Run through tests/profile_shot.sh, which exports NUVIO_DADOS.\n",
+              dir && *dir ? dir : "(none)", tmp ? tmp : "(vazia)");
       return 1;
     } }
 
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
   snprintf(name_str, sizeof name_str, "%s-sem-identidade.bmp", prefix);
   capture(name_str);
 
-  // 6. ESTADO VAZIO: sem snapshot, OK pede nova tentativa.
+  // 6. EMPTY STATE: no snapshot, OK asks for a retry.
   profile_set_data(NULL);
   profile_set_state(PROFILE_STATE_DISCONNECTED, NULL);
   snprintf(name_str, sizeof name_str, "%s-vazio.bmp", prefix);
@@ -219,6 +219,6 @@ int main(int argc, char **argv) {
 
   tex_end(); txt_end(); gfx_end();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(win); SDL_Quit();
-  puts("PASS: capturas do Perfil e Stats gravadas.");
+  puts("PASS: Profile and Stats captures written.");
   return 0;
 }

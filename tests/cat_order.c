@@ -17,14 +17,14 @@ static int failures;
 
 static void check(const char *o_that, int got, int expected) {
   int ok = got == expected;
-  printf("  %-56s %s (obtido %d, esperado %d)\n", o_that, ok ? "ok    " : "FALHOU",
+  printf("  %-56s %s (got %d, expected %d)\n", o_that, ok ? "ok    " : "FALHOU",
          got, expected);
   if (!ok) failures++;
 }
 
 static void checkText(const char *o_that, const char *got, const char *expected) {
   int ok = !strcmp(got, expected);
-  printf("  %-56s %s (obtido \"%s\", esperado \"%s\")\n", o_that,
+  printf("  %-56s %s (got \"%s\", expected \"%s\")\n", o_that,
          ok ? "ok    " : "FALHOU", got, expected);
   if (!ok) failures++;
 }
@@ -54,25 +54,25 @@ int main(void) {
   printf("formato moderno (items[]):\n");
   // `order` deliberately out of order in the array: the field rules, not the
   // position. And `type` comes in UPPERCASE, which the web normalizes.
-  check("resposta com ordem nova muda o estado", cat_order_read(
+  check("reply with a new order changes the state", cat_order_read(
     "[{\"settings_json\":{\"items\":["
     "{\"addon_id\":\"cinemeta\",\"type\":\"SERIES\",\"catalog_id\":\"trending\",\"order\":1},"
     "{\"addon_id\":\"xperience\",\"type\":\"movie\",\"catalog_id\":\"foryou\",\"order\":0}"
     "]}}]"), 1);
-  check("duas chaves na ordem da conta", cat_order_n(), 2);
+  check("two keys in the account order", cat_order_n(), 2);
   checkText("primeira", cat_order_key(0), "xperience_movie_foryou");
   checkText("segunda (type normalizado)", cat_order_key(1), "cinemeta_series_trending");
 
-  printf("\nuniao, nao substituicao:\n");
+  printf("\nunion, not replacement:\n");
   merge(LOCAL, 3, line, sizeof line);
   checkText("remoto primeiro, local desconhecido no FIM", line,
                "xperience_movie_foryou,cinemeta_series_trending,cinemeta_movie_top");
 
-  printf("\nchave remota que nao existe local e ignorada:\n");
+  printf("\nremote key that doesn't exist locally is ignored:\n");
   {
     static const char *SO_ONE[1] = { "cinemeta_series_trending" };
     merge(SO_ONE, 1, line, sizeof line);
-    checkText("nao inventa fileira que o aparelho nao tem", line,
+    checkText("doesn't invent a row the device doesn't have", line,
                  "cinemeta_series_trending");
   }
 
@@ -83,21 +83,21 @@ int main(void) {
     "{\"addon_id\":\"cinemeta\",\"type\":\"movie\",\"catalog_id\":\"top\",\"order\":0},"
     "{\"addon_id\":\"xperience\",\"type\":\"movie\",\"catalog_id\":\"foryou\","
     "\"enabled\":false,\"order\":1}]}}]");
-  check("sem `enabled` fica visivel",
+  check("without `enabled` stays visible",
           cat_order_hidden("cinemeta_movie_top", ""), 0);
   check("`enabled:false` fica oculta",
           cat_order_hidden("xperience_movie_foryou", ""), 1);
-  check("catalogo ligado conta como escolhido",
+  check("enabled catalog counts as chosen",
           cat_order_selected("cinemeta_movie_top"), 1);
-  check("catalogo desligado nao conta como escolhido",
+  check("disabled catalog doesn't count as chosen",
           cat_order_selected("xperience_movie_foryou"), 0);
 
-  printf("\nzero linhas da Home tambem e configuracao:\n");
+  printf("\nzero Home rows is also a configuration:\n");
   { unsigned rev = cat_order_revision();
-    check("items vazio substitui a lista antiga", cat_order_read(
+    check("empty items replaces the old list", cat_order_read(
       "[{\"settings_json\":{\"items\":[]}}]"), 1);
     check("conta tem configuracao explicita", cat_order_has_config(), 1);
-    check("nenhum catalogo selecionado", cat_order_n(), 0);
+    check("no catalog selected", cat_order_n(), 0);
     check("revisao acompanha a troca", cat_order_revision() > rev, 1);
   }
 
@@ -106,7 +106,7 @@ int main(void) {
   cat_order_read("[{\"settings_json\":{\"items\":["
                "{\"is_collection\":true,\"collection_id\":\"Awards\",\"order\":0},"
                "{\"is_collection\":true,\"order\":1}]}}]");
-  check("colecao sem id nao entra (nao tem identidade)", cat_order_n(), 1);
+  check("collection without id doesn't go in (has no identity)", cat_order_n(), 1);
   checkText("chave de colecao", cat_order_key(0), "collection_Awards");
 
   printf("\nformato legado (arrays de chaves soltas):\n");
@@ -120,35 +120,35 @@ int main(void) {
     "\"home_catalog_order\":[\"cinemeta_series_trending\",\"xperience_movie_foryou\"],"
     "\"hidden_catalog_keys\":[\"https://x.tv/manifest.json_movie_foryou_For You\"]"
     "}}]"), 1);
-  check("duas chaves na ordem", cat_order_n(), 2);
+  check("two keys in order", cat_order_n(), 2);
   merge(LOCAL, 3, line, sizeof line);
   checkText("ordem legada aplicada, local novo no fim", line,
                "cinemeta_series_trending,xperience_movie_foryou,cinemeta_movie_top");
-  check("oculta pela chave de DESATIVAR",
+  check("hidden by the DISABLE key",
           cat_order_hidden("xperience_movie_foryou",
                           "https://x.tv/manifest.json_movie_foryou_For You"), 1);
   check("outra fileira segue visivel",
           cat_order_hidden("cinemeta_movie_top", ""), 0);
 
-  printf("\nresposta vazia NAO destroi a ordem local:\n");
+  printf("\nempty reply does NOT destroy the local order:\n");
   // The case that wipes someone's home. A blob with no order at all means "the
   // person never configured it", not "the person deleted everything".
-  check("blob sem ordem nao muda nada", cat_order_read("[{\"settings_json\":{}}]"), 0);
+  check("blob without order changes nothing", cat_order_read("[{\"settings_json\":{}}]"), 0);
   check("a ordem anterior continua de pe", cat_order_n(), 2);
-  check("resposta vazia da RPC nao muda nada", cat_order_read("[]"), 0);
+  check("empty RPC reply changes nothing", cat_order_read("[]"), 0);
   check("a ordem anterior continua de pe", cat_order_n(), 2);
   merge(LOCAL, 3, line, sizeof line);
   checkText("e continua sendo aplicada", line,
                "cinemeta_series_trending,xperience_movie_foryou,cinemeta_movie_top");
 
-  printf("\nmesma resposta duas vezes nao pede remontagem:\n");
+  printf("\nsame reply twice doesn't ask for a rebuild:\n");
   {
     static const char *BLOB =
       "[{\"settings_json\":{\"items\":["
       "{\"addon_id\":\"cinemeta\",\"type\":\"movie\",\"catalog_id\":\"top\",\"order\":0}]}}]";
     cat_order_forget();
     check("primeira leitura muda", cat_order_read(BLOB), 1);
-    check("segunda leitura nao muda", cat_order_read(BLOB), 0);
+    check("second read doesn't change", cat_order_read(BLOB), 0);
   }
 
   printf("\nbooleanos ausentes = \"mantem o local\":\n");
@@ -164,9 +164,9 @@ int main(void) {
   check("hide_catalog_underline presente",  cat_order_has_hide_underline(), 1);
   check("...e vale false",                  cat_order_hide_underline(), 0);
 
-  printf("\nlogout esquece a ordem da conta anterior:\n");
+  printf("\nlogout forgets the previous account's order:\n");
   cat_order_forget();
-  check("sem ordem depois de esquecer", cat_order_has_order(), 0);
+  check("no order after forgetting", cat_order_has_order(), 0);
   merge(LOCAL, 3, line, sizeof line);
   checkText("volta a ordem local intacta", line,
                "xperience_movie_foryou,cinemeta_movie_top,cinemeta_series_trending");

@@ -18,9 +18,9 @@
 #include <string.h>
 
 static int failures;
-#define CHECK(c) do { if (!(c)) { printf("FALHOU %s:%d  %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+#define CHECK(c) do { if (!(c)) { printf("FAILED %s:%d  %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 #define SAME(a, b) do { const char *x_ = (a), *y_ = (b); \
-  if (!x_ || !y_ || strcmp(x_, y_)) { printf("FALHOU %s:%d  \"%s\" != \"%s\"\n", __FILE__, __LINE__, \
+  if (!x_ || !y_ || strcmp(x_, y_)) { printf("FAILED %s:%d  \"%s\" != \"%s\"\n", __FILE__, __LINE__, \
     x_ ? x_ : "(null)", y_ ? y_ : "(null)"); failures++; } } while (0)
 
 // fake tex_failed: the url that is here "returned 404".
@@ -117,7 +117,7 @@ static void full(void) {
     CHECK(art_pick_set_bg(id, url));
   }
   CHECK(art_pick_n() == ART_PICK_MAX);
-  // Todas achaveis pelo hash.
+  // All findable by hash.
   for (i = 0; i < ART_PICK_MAX; i++) {
     snprintf(id, sizeof id, "tt%07d", i);
     CHECK(art_pick_bg(id) != NULL);
@@ -214,7 +214,7 @@ int main(void) {
   data_start("/nao/existe");
   dd = data_dir();
   if (!dd || !strstr(dd, "nuvio-arteesc")) {
-    fprintf(stderr, "recuse: NUVIO_DADOS tem de apontar para a pasta temporaria do "
+    fprintf(stderr, "refusing: NUVIO_DADOS must point to the temporary folder of the "
                     "teste (dados_dir = \"%s\")\n", dd ? dd : "");
     return 1;
   }
@@ -224,7 +224,7 @@ int main(void) {
   full();
   precedence();
   logout();
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("arteescolha: tudo certo\n");
   return 0;
 }

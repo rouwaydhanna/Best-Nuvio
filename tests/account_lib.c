@@ -25,14 +25,14 @@ static int failures;
 
 static void check(const char *o_that, int got, int expected) {
   int ok = got == expected;
-  printf("  %-58s %s (obtido %d, esperado %d)\n", o_that, ok ? "ok    " : "FALHOU",
+  printf("  %-58s %s (got %d, expected %d)\n", o_that, ok ? "ok    " : "FALHOU",
          got, expected);
   if (!ok) failures++;
 }
 
 static void checkText(const char *o_that, const char *got, const char *expected) {
   int ok = got && !strcmp(got, expected);
-  printf("  %-58s %s (obtido \"%s\", esperado \"%s\")\n", o_that,
+  printf("  %-58s %s (got \"%s\", expected \"%s\")\n", o_that,
          ok ? "ok    " : "FALHOU", got ? got : "(null)", expected);
   if (!ok) failures++;
 }
@@ -190,83 +190,83 @@ int main(void) {
   static const char *SEED[3] = { "tt0111161", "tt4154796", "tt0068646" };
   static const char *OTHER[2]   = { "tt0816692", "tt0109830" };
 
-  printf("biblioteca da conta chega ao catalogo:\n");
+  printf("account library reaches the catalog:\n");
   seed(SEED, 3);
-  check("as tres linhas da conta sao lidas", account_lib_read_library(BIB), 3);
-  check("a conta e reconhecida como fonte", account_lib_has_account(), 1);
+  check("the account's three rows are read", account_lib_read_library(BIB), 3);
+  check("the account is recognized as a source", account_lib_has_account(), 1);
   // THIS IS THE CASE THAT FAILED. Before, the body was counted and freed; the
   // catalog kept the three discovery titles and no mark.
   check("aplicar marca e acrescenta", account_lib_apply_catalog(), 3);
-  check("o catalogo cresceu com os dois que faltavam", cat_n(), 5);
-  check("o que ja estava no catalogo so recebeu a marca",
+  check("the catalog grew with the two that were missing", cat_n(), 5);
+  check("what was already in the catalog only got the mark",
           inListOf("tt0111161"), 1);
-  check("o que faltava entrou marcado", inListOf("tt0903747"), 1);
+  check("what was missing came in marked", inListOf("tt0903747"), 1);
   check("o terceiro tambem", inListOf("tt1375666"), 1);
-  check("a semente que nao esta na conta continua sem marca",
+  check("the seed that isn't in the account stays unmarked",
           inListOf("tt4154796"), 0);
 
-  printf("\ncampos da linha:\n");
+  printf("\nrow fields:\n");
   checkText("nome vira titulo", item(0)->title_text, "Inception");
   checkText("tipo normalizado", item(1)->kind, "series");
   // Order by added_at DESCENDING: Inception (ISO from September/2026) in front,
   // then Breaking Bad and Shawshank. If the ISO `added_at` were read with
   // js_num, it would become the year 2026 in ms (1970) and Inception would fall
   // to the end.
-  checkText("ISO em added_at ordena junto com os numericos",
+  checkText("ISO in added_at sorts together with the numeric ones",
                item(2)->title_text, "The Shawshank Redemption");
   checkText("release_info vira meta", item(2)->meta, "1994");
-  checkText("generos compostos com o tipo",
+  checkText("genres combined with the type",
                item(2)->genre_name, "Filme · Drama · Crime");
-  checkText("genres vazio deixa so o tipo", item(0)->genre_name, "Filme");
+  checkText("empty genres leaves only the type", item(0)->genre_name, "Filme");
   check("imdb_rating vira porcentagem", item(2)->rating, 93);
-  check("imdb_rating como string tambem", item(1)->rating, 95);
-  checkText("poster vazio cai no metahub medium", catOf("tt0903747")->poster,
+  check("imdb_rating as a string too", item(1)->rating, 95);
+  checkText("empty poster falls back to metahub medium", catOf("tt0903747")->poster,
                "https://images.metahub.space/poster/medium/tt0903747/img");
   checkText("background null tambem", catOf("tt0903747")->backdrop,
                "https://images.metahub.space/background/medium/tt0903747/img");
-  checkText("poster da conta e preservado", catOf("tt1375666")->poster,
+  checkText("the account's poster is kept", catOf("tt1375666")->poster,
                "https://art/in.jpg");
 
-  printf("\nlista remota vazia NAO e delecao (secao 1.6, regra 1):\n");
-  check("array vazio e recusado", account_lib_read_library("[]"), -1);
+  printf("\nempty remote list is NOT a deletion (section 1.6, rule 1):\n");
+  check("empty array is refused", account_lib_read_library("[]"), -1);
   check("e a lista guardada sobrevive", account_lib_n(), 3);
-  check("resposta que nao e array e recusada",
+  check("reply that isn't an array is refused",
           account_lib_read_library("{\"code\":\"PGRST202\"}"), -1);
   check("a lista continua de pe", account_lib_n(), 3);
-  check("e a fonte continua sendo a conta", account_lib_has_account(), 1);
+  check("and the source is still the account", account_lib_has_account(), 1);
 
-  printf("\nreconciliacao depois de a descoberta trocar o catalogo:\n");
-  check("nada a refazer com o catalogo intacto", (account_lib_reconcile(), cat_n()), 5);
-  check("a marca continua onde estava", inListOf("tt1375666"), 1);
+  printf("\nreconciliation after discovery swaps the catalog:\n");
+  check("nothing to redo with the catalog intact", (account_lib_reconcile(), cat_n()), 5);
+  check("the mark stays where it was", inListOf("tt1375666"), 1);
   // cat_set_all: discovery publishes a NEW catalog and everything the
   // account added disappears. Without reconciling, the Library emptied itself
   // about 20 s after startup.
   seed(OTHER, 2);
-  check("depois da troca, a conta sumiu do catalogo",
+  check("after the swap, the account left the catalog",
           cat_index_by_imdb("tt0903747"), -1);
   account_lib_reconcile();
   check("a reconciliacao repos os tres", cat_n(), 5);
   check("marcados de novo", inListOf("tt0111161"), 1);
-  check("inclusive o que so existia na conta", inListOf("tt1375666"), 1);
+  check("including what only existed in the account", inListOf("tt1375666"), 1);
 
-  printf("\nvistos da conta alimentam o historico:\n");
-  check("as quatro linhas sao lidas", account_lib_read_watched(WATCHED), 4);
+  printf("\naccount watched items feed the history:\n");
+  check("the four rows are read", account_lib_read_watched(WATCHED), 4);
   check("so as de titulo inteiro marcam", account_lib_apply_watched(), 2);
   check("o filme foi marcado", histHas("tt0111161"), 1);
-  check("a serie sem episodio tambem", histHas("tt0944947"), 1);
-  check("os episodios NAO marcaram a serie inteira", histHas("tt0903747"), 0);
-  check("vistos vazio tambem e recusado", account_lib_read_watched("[]"), -1);
+  check("the series without an episode too", histHas("tt0944947"), 1);
+  check("the episodes did NOT mark the whole series", histHas("tt0903747"), 0);
+  check("empty watched is refused too", account_lib_read_watched("[]"), -1);
   check("e os guardados sobrevivem", account_lib_n_watched(), 4);
 
-  printf("\nsair da conta apaga tudo:\n");
+  printf("\nsigning out of the account erases everything:\n");
   account_lib_forget();
   check("sem itens", account_lib_n(), 0);
-  check("sem vistos", account_lib_n_watched(), 0);
-  check("e o selo volta a nao dizer CONTA", account_lib_has_account(), 0);
-  account_lib_reconcile();   // nao pode explodir nem reescrever nada
-  check("reconciliar sem conta nao mexe no catalogo", cat_n(), 5);
+  check("no watched items", account_lib_n_watched(), 0);
+  check("and the badge stops saying ACCOUNT again", account_lib_has_account(), 0);
+  account_lib_reconcile();   // must not blow up or rewrite anything
+  check("reconciling without an account doesn't touch the catalog", cat_n(), 5);
 
-  printf("\nconta com mais que o teto guarda os MAIS RECENTES (Owlphibia29):\n");
+  printf("\naccount with more than the ceiling keeps the MOST RECENT (Owlphibia29):\n");
   // 205 in the counter and the just-saved title vanishing: the ACCOUNT_LIB_MAX cut
   // was made in the response order. Here the server answers from OLDEST to
   // newest (the worst case), with ACCOUNT_LIB_MAX + 40 rows and ONE repeated (two
@@ -292,10 +292,10 @@ int main(void) {
       if (!strcmp(item(i)->id, "tt1000000")) foundOld = 1;
     }
     check("o titulo salvo por ultimo esta la", foundNew, 1);
-    check("o mais antigo e que saiu", foundOld, 0);
-    checkText("e ele abre a lista (ordem da lista = mais novo primeiro)",
+    check("the oldest is the one that left", foundOld, 0);
+    checkText("and it opens the list (list order = newest first)",
                  item(0)->title_text, "T539");
-    checkText("o mais velho que ficou fecha a lista",
+    checkText("the oldest that stayed closes the list",
                  item(ACCOUNT_LIB_MAX - 1)->title_text, "T40");
     free(json);
   }

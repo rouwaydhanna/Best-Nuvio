@@ -209,7 +209,7 @@ int main(int argc, char **argv) {
   // PERF_SEM_FUNDO=1: without the still background, to measure the before on the
 // same tree.
   if (getenv("PERF_SEM_FUNDO")) bgStopped = 0;
-  // ESCREVE salvos.txt: recusa rodar fora da pasta temporaria.
+  // WRITES salvos.txt: refuses to run outside the temporary folder.
   if (!dir || !dir[0]) { printf("NUVIO_DADOS ausente; recusando\n"); return 2; }
   data_start(dir);
   if (strcmp(data_dir(), dir)) { printf("dados_dir() != NUVIO_DADOS; recusando\n"); return 2; }
@@ -271,7 +271,7 @@ int main(int argc, char **argv) {
   for (i = 0; i < n; i++) frame_(w, &qs[i]);
   report("painel parado", qs, n);
 #ifdef SP_COUNTER
-  printf("reconstrucoes com o painel parado: %d em %d quadros\n",
+  printf("rebuilds with the panel still: %d in %d frames\n",
          spanel_n_rebuilds() - r0, n);
   r0 = spanel_n_rebuilds();
 #endif
@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
     a = SDL_GetPerformanceCounter();
     for (k = 0; k < rep; k++) { spanel_close(); spanel_open(); }
     b = SDL_GetPerformanceCounter();
-    printf("reconstruir (abrir): %.3f ms cada\n", ms(a, b) / rep); }
+    printf("rebuild (open): %.3f ms each\n", ms(a, b) / rep); }
 
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);

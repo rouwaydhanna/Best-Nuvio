@@ -95,7 +95,7 @@ class H(http.server.BaseHTTPRequestHandler):
 class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    def handle_error(self, *a): pass   # cliente que cortou de proposito
+    def handle_error(self, *a): pass   # client that cut on purpose
 s = S(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(s.server_address[1]))
 s.serve_forever()

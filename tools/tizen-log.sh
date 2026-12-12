@@ -16,19 +16,19 @@ MODE="${2:-nuvio}"
 SAIDA="nuvio-tv-$(date +%Y%m%d-%H%M%S).log"
 
 if [ -z "$IP" ]; then
-  echo "uso: bash tools/tizen-log.sh <ip-da-tv> [tudo]" >&2
-  echo "     o IP aparece em Rede > Estado da rede, na propria TV" >&2
+  echo "usage: bash tools/tizen-log.sh <tv-ip> [all]" >&2
+  echo "     the IP shows in Network > Network status, on the TV itself" >&2
   exit 1
 fi
 command -v sdb >/dev/null 2>&1 || {
-  echo "sdb nao encontrado. Ele vem com o Tizen Studio; costuma ficar em" >&2
+  echo "sdb not found. It comes with Tizen Studio; it's usually in" >&2
   echo "  ~/tizen-studio/tools/sdb" >&2
   exit 1
 }
 
 sdb connect "$IP" >/dev/null 2>&1
-sdb devices | grep -q device || { echo "nao conectou em $IP" >&2; exit 1; }
-echo "conectado. Gravando em $SAIDA — use a TV normalmente, Ctrl+C para parar."
+sdb devices | grep -q device || { echo "didn't connect to $IP" >&2; exit 1; }
+echo "connected. Writing to $SAIDA — use the TV normally, Ctrl+C to stop."
 
 # ConsoleMessage is the TV's Chromium tag; our prefixes come in through it.
 # The "tudo" (all) mode is for when the app dies BEFORE printing anything, which is

@@ -15,7 +15,7 @@
 static int failures;
 static void check(const char *o_that, int got, int expected) {
   int ok = got == expected;
-  printf("  %-58s %s (obtido %d, esperado %d)\n", o_that, ok ? "ok   " : "FALHOU",
+  printf("  %-58s %s (got %d, expected %d)\n", o_that, ok ? "ok   " : "FALHOU",
          got, expected);
   if (!ok) failures++;
 }
@@ -129,38 +129,38 @@ int main(void) {
   saved_start();
   for (i = 0; i < 450; i++) joined += saved_set(title_text(i), 1);
   check("os 450 entraram", joined, 450);
-  check("e estao na lista", saved_n(), 450);
+  check("and they are in the list", saved_n(), 450);
   check("o ultimo salvo esta la", saved_has("tt2000449"), 1);
   for (p = disk; p && (p = strchr(p, '\n')); p++) lines++;
-  check("o arquivo tem cabecalho + 450 linhas", lines, 451);
+  check("the file has a header + 450 lines", lines, 451);
 
-  printf("\ncheia, sai o MAIS ANTIGO e o novo entra:\n");
+  printf("\nfull, the OLDEST leaves and the new one comes in:\n");
   for (i = 450; i < SAVED_MAX; i++) saved_set(title_text(i), 1);
   check("lista no teto", saved_n(), SAVED_MAX);
-  check("o novo entrou mesmo com a lista cheia",
+  check("the new one came in even with the list full",
           saved_set(title_text(SAVED_MAX), 1), 1);
   snprintf(id, sizeof id, "tt%07d", 2000000 + SAVED_MAX);
   check("e esta la", saved_has(id), 1);
-  check("o mais antigo saiu", saved_has("tt2000000"), 0);
-  check("o segundo mais antigo ficou", saved_has("tt2000001"), 1);
-  check("o tamanho nao passou do teto", saved_n(), SAVED_MAX);
-  check("e o mais novo e o ultimo da lista",
+  check("the oldest left", saved_has("tt2000000"), 0);
+  check("the second oldest stayed", saved_has("tt2000001"), 1);
+  check("the size didn't go past the ceiling", saved_n(), SAVED_MAX);
+  check("and the newest is the last in the list",
           strcmp(saved_item(saved_n() - 1)->id, id) == 0, 1);
 
   printf("\nremover continua valendo:\n");
-  check("tira o mais novo", saved_set(title_text(SAVED_MAX), 0), 1);
+  check("removes the newest", saved_set(title_text(SAVED_MAX), 0), 1);
   check("e ele sumiu", saved_has(id), 0);
 
   saved_forget();
   check("esquecer zera a lista", saved_n(), 0);
-  check("e apaga o arquivo", disk == NULL, 1);
+  check("and deletes the file", disk == NULL, 1);
 
   // THE C9 REPORT: the Saved panel showed Widows Bay twice, both on the same
   // episode. Local list with "tt123", account with "tt123" and the catalog with
   // the "Continuar assistindo" copy at "tt123:1:2" (marked inList by the
   // account, because cat_index_by_imdb finds it first) and the watchlist one
   // at "tt123". The panel deduplicated with strcmp.
-  printf("\no mesmo titulo com id de titulo e id de episodio:\n");
+  printf("\nthe same title with a title id and an episode id:\n");
   {
     char b[64];
     saved_id_title("tt14000001:1:2", b, sizeof b);
@@ -172,23 +172,23 @@ int main(void) {
     saved_id_title("cs:channel:abc", b, sizeof b);
     check("canal cs:channel:abc fica inteiro", strcmp(b, "cs:channel:abc") == 0, 1);
     saved_id_title("kitsu:12:1", b, sizeof b);
-    check("kitsu:12:1 fica inteiro (\"kitsu\" nao e titulo)",
+    check("kitsu:12:1 stays whole (\"kitsu\" isn't a title)",
             strcmp(b, "kitsu:12:1") == 0, 1);
-    check("tt123 e tt123:1:2 sao o mesmo titulo",
+    check("tt123 and tt123:1:2 are the same title",
             saved_same_title("tt123", "tt123:1:2"), 1);
-    check("tt123:1:2 e tt123:2:5 (dois episodios) sao o mesmo titulo",
+    check("tt123:1:2 and tt123:2:5 (two episodes) are the same title",
             saved_same_title("tt123:1:2", "tt123:2:5"), 1);
-    check("kitsu:12:1 e kitsu:12:2 nao sao (episodios de anime)",
+    check("kitsu:12:1 and kitsu:12:2 aren't (anime episodes)",
             saved_same_title("kitsu:12:1", "kitsu:12:2"), 0);
-    check("tt123 e tt1234 nao sao",
+    check("tt123 and tt1234 aren't",
             saved_same_title("tt123", "tt1234"), 0);
-    check("tmdb:55 e tmdb:5 nao sao",
+    check("tmdb:55 and tmdb:5 aren't",
             saved_same_title("tmdb:55", "tmdb:5"), 0);
-    check("cs:channel:a e cs:channel:b nao sao",
+    check("cs:channel:a and cs:channel:b aren't",
             saved_same_title("cs:channel:a", "cs:channel:b"), 0);
   }
 
-  printf("\na uniao do painel mostra Widows Bay UMA vez:\n");
+  printf("\nthe panel's union shows Widows Bay ONCE:\n");
   {
     SavedEntry u[16];
     int n, i, found = -1;
@@ -201,14 +201,14 @@ int main(void) {
     putsNoCatalog("tt0000009", "From account", 1, 0, 0, 0);         // outra fileira
     putsNoCatalog("tt0000010", "Nao salvo", 0, 0, 0, 0);
     n = saved_union(u, 16);
-    check("tres titulos: 2 locais + 1 so da conta", n, 3);
-    check("Widows Bay uma vez", howmanyTimes(u, n, "tt14000001"), 1);
-    check("o da conta uma vez", howmanyTimes(u, n, "tt0000009"), 1);
-    check("o nao salvo nao entra", howmanyTimes(u, n, "tt0000010"), 0);
+    check("three titles: 2 local + 1 only from the account", n, 3);
+    check("Widows Bay once", howmanyTimes(u, n, "tt14000001"), 1);
+    check("the account's once", howmanyTimes(u, n, "tt0000009"), 1);
+    check("the unsaved one doesn't go in", howmanyTimes(u, n, "tt0000010"), 0);
     for (i = 0; i < n; i++)
       if (u[i].local >= 0 && !strcmp(saved_item(u[i].local)->id, "tt14000001"))
         found = i;
-    check("a linha local leva a copia COM progresso (T1E2)",
+    check("the local row takes the copy WITH progress (T1E2)",
             found >= 0 && u[found].cat == 0, 1);
 
     // Copy without progress first, with progress after, none local.
@@ -217,9 +217,9 @@ int main(void) {
     putsNoCatalog("tt14000001", "Widows Bay", 1, 0, 0, 0);
     putsNoCatalog("tt14000001:1:2", "Widows Bay", 1, 40, 1, 2);
     n = saved_union(u, 16);
-    check("so no catalogo, duas copias: uma entrada", howmanyTimes(u, n, "tt14000001"), 1);
+    check("only in the catalog, two copies: one entry", howmanyTimes(u, n, "tt14000001"), 1);
     for (i = 0, found = -1; i < n; i++) if (u[i].local < 0) found = i;
-    check("e ela aponta para a copia com progresso",
+    check("and it points to the copy with progress",
             found >= 0 && cat_item(u[found].cat)->progress == 40, 1);
     nCat = 0;
   }
@@ -227,16 +227,16 @@ int main(void) {
   printf("\no + do card de Continuar guarda o id do titulo:\n");
   saved_forget();
   check("salvar tt14000001:1:2", saved_set(withId("tt14000001:1:2", "Widows Bay"), 1), 1);
-  check("fica guardado como tt14000001",
+  check("stored as tt14000001",
           strcmp(saved_item(0)->id, "tt14000001") == 0, 1);
-  check("salvar tt14000001 depois nao duplica",
+  check("saving tt14000001 later doesn't duplicate",
           saved_set(withId("tt14000001", "Widows Bay"), 1), 0);
   check("a lista tem 1", saved_n(), 1);
-  check("remover pelo id do episodio tira o titulo",
+  check("removing by the episode id removes the title",
           saved_set(withId("tt14000001:2:1", "Widows Bay"), 0), 1);
   check("e a lista fica vazia", saved_n(), 0);
 
-  printf("\narquivo antigo com o titulo duas vezes e lido uma vez:\n");
+  printf("\nold file with the title twice is read once:\n");
   saved_forget();
   data_write("salvos.txt",
                "# nuvio salvos v1\n"
@@ -245,9 +245,9 @@ int main(void) {
                "tt0000002\tmovie\t300\t0\t2020\t\tOutro\n");
   saved_start();
   check("dois titulos", saved_n(), 2);
-  check("o primeiro com o id do titulo",
+  check("the first with the title id",
           strcmp(saved_item(0)->id, "tt14000001") == 0, 1);
-  printf("\na uniao em uma passada e igual a quadratica (300 sorteios):\n");
+  printf("\nthe one-pass union equals the quadratic one (300 draws):\n");
   { static SavedEntry a[800], b[800];
     int round_, equal = 0;
     for (round_ = 0; round_ < 300; round_++) {
@@ -278,12 +278,12 @@ int main(void) {
       for (k = 0; ok && k < in; k++)
         if (a[k].local != b[k].local || a[k].cat != b[k].cat) ok = 0;
       if (ok) equal++;
-      else if (equal == round_) printf("  primeira divergencia na rodada %d: %d x %d entradas\n", round_, in, nb);
+      else if (equal == round_) printf("  first divergence in round %d: %d x %d entries\n", round_, in, nb);
     }
     check("as 300 rodadas deram a mesma uniao", equal, 300);
     nCat = 0; }
 
-  printf("\na revisao da lista sobe a cada mudanca:\n");
+  printf("\nthe list revision goes up on every change:\n");
   { unsigned r0;
     saved_forget();
     saved_start();
@@ -292,7 +292,7 @@ int main(void) {
     check("salvar sobe a revisao", saved_revision() != r0, 1);
     r0 = saved_revision();
     saved_set(withId("tt0000777", "Um"), 1);
-    check("salvar o que ja esta nao sobe", saved_revision() == r0, 1);
+    check("saving what's already there doesn't go up", saved_revision() == r0, 1);
     saved_set(withId("tt0000777", "Um"), 0);
     check("remover sobe", saved_revision() != r0, 1);
     r0 = saved_revision();

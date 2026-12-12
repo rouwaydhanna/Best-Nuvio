@@ -23,16 +23,16 @@ function check(name, condition) {
 check('job tem estado single-flight atomico', /FJOB_IDLE, FJOB_RUNNING, FJOB_DONE/.test(app));
 check('troca de canal invalida geracao e pendencia',
   /novaGeracaoFonte\(\);[\s\S]*limparFontePendente\(\);/.test(touch));
-check('app usa requestSourceJob para addon e canal',
+check('app uses requestSourceJob for addon and channel',
   /pedirFonteJob\(FJOB_CANAL/.test(update) && /pedirFonteJob\(FJOB_ADDON/.test(update));
-check('nao cria worker direto fora do scheduler',
+check('doesn’t create a worker directly outside the scheduler',
   (app.match(/pthread_create\(&fioFonte/g) || []).length === 1);
 check('join do worker no update ocorre somente apos DONE',
   /atomic_load_explicit\(&job->estado, memory_order_acquire\) != FJOB_DONE\)[\s\S]*?return;[\s\S]*?pthread_join\(fioFonte/.test(app));
-check('update nao faz join bloqueante', !/pthread_join\(fioFonte/.test(update));
-check('resposta Stalker valida geracao, id e sessao',
+check('update doesn’t do a blocking join', !/pthread_join\(fioFonte/.test(update));
+check('Stalker reply validates generation, id and session',
   /geracao == fontePedidoGeracao/.test(app) && /mesmoId/.test(app) && /!player_quer_sair\(\)/.test(app));
-check('portal e MAC nao usam copias globais',
+check('portal and MAC don’t use global copies',
   !/portalCopia|macCopia/.test(stalker) && /char portalLocal\[256\], macLocal\[32\]/.test(stalker));
 check('pedido HTTP recebe contexto local',
   /static char \*pedir\(const char \*portalLocal, const char \*macLocal/.test(stalker) &&

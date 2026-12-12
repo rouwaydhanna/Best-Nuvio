@@ -61,7 +61,7 @@ class H(socketserver.StreamRequestHandler):
 class S(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
     allow_reuse_address = True
-    def handle_error(self, *a): pass   # cliente que desistiu da congelada
+    def handle_error(self, *a): pass   # client that gave up on the frozen one
 s = S(("127.0.0.1", 0), H)
 open(sys.argv[1], "w").write(str(s.server_address[1]))
 s.serve_forever()

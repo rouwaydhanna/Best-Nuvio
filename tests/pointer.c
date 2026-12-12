@@ -19,7 +19,7 @@ void gfx_color(GfxRect r, float radius, float cr, float cg, float cb, float ca) 
 }
 
 static int failures;
-#define CHECK(c, msg) do { if (!(c)) { printf("FALHA: %s (linha %d)\n", msg, __LINE__); failures++; } } while (0)
+#define CHECK(c, msg) do { if (!(c)) { printf("FAILED: %s (line %d)\n", msg, __LINE__); failures++; } } while (0)
 
 static Uint32 clock_ = 1000;
 static Uint32 now(void) { return clock_; }
@@ -73,7 +73,7 @@ static void homeWithSheet(void) {
   home();
   pointer_layer();
   pointer_target(0, 0, 1920, 1080, NULL, enable, 99, 0);
-  pointer_target(1400, 0, 520, 1080, NULL, NULL, 0, 0);   // corpo da folha
+  pointer_target(1400, 0, 520, 1080, NULL, NULL, 0, 0);   // sheet body
   pointer_target(1500, 100, 300, 80, focus_on, NULL, 7, 0);
   pointer_target(1500, 200, 300, 80, focus_on, NULL, 7, 1);
 }
@@ -95,7 +95,7 @@ int main(void) {
     CHECK(pointer_find(v, 3, 100, 10) == -1, "borda direita e exclusiva");
     CHECK(pointer_find(v, 3, 305, 5) == 2, "alvo pequeno"); }
 
-  // --- custo zero sem ponteiro ---------------------------------------------
+  // --- zero cost without a pointer ---------------------------------------------
   CHECK(!pointer_active(), "nasce escondido");
   frame_(home);
   reset();
@@ -106,7 +106,7 @@ int main(void) {
   button(SDL_MOUSEBUTTONUP, 5, 5, SDL_BUTTON_LEFT);
   CHECK(nDelivered == 2 && delivered[0].type == SDL_KEYDOWN &&
           delivered[0].key.keysym.sym == SDLK_RETURN && delivered[1].type == SDL_KEYUP,
-          "clique com lista vazia = OK puro");
+          "click with an empty list = plain OK");
   clock_ += 500;
 
   // --- hover foca -----------------------------------------------------------
@@ -115,13 +115,13 @@ int main(void) {
   move(110, 110);                      // fileira 0, coluna 0
   CHECK(focusA == 0 && focusB == 0 && nFocus == 1, "hover foca o card sob o cursor");
   move(120, 115);
-  CHECK(nFocus == 1, "mexer dentro do mesmo alvo nao refoca");
+  CHECK(nFocus == 1, "moving inside the same target doesn't refocus");
   frame_(home);
   clock_ += 200;
   move(560, 110);                      // coluna 2
   CHECK(focusA == 0 && focusB == 2, "hover troca de coluna");
   move(310, 95);                       // in the gap between the rows? (y<100) nothing
-  CHECK(focusB == 2, "vao nao desfoca");
+  CHECK(focusB == 2, "gap doesn't unfocus");
 
   // --- moving content does not drag the hover ------------------------------
   // Three rows. Focus row 1; the "page" scrolls 120 up (as the home does when
@@ -132,23 +132,23 @@ int main(void) {
   frame_(home); frame_(home);
   clock_ += 200;
   move(110, 230);
-  CHECK(focusA == 1 && focusB == 0, "hover na fileira 1");
+  CHECK(focusA == 1 && focusB == 0, "hover on row 1");
   scrollY = 60.0f;  frame_(home);      // rolando
   scrollY = 120.0f; frame_(home);      // row 2 is under the cursor
   move(111, 231);
-  CHECK(focusA == 1, "durante a rolagem o hover nao troca de fileira");
+  CHECK(focusA == 1, "while scrolling the hover doesn't change rows");
   frame_(home); clock_ += 200; frame_(home);   // assentou
   move(112, 232);
-  CHECK(focusA == 2, "assentado, o movimento seguinte foca o que esta sob o cursor");
+  CHECK(focusA == 2, "settled, the next movement focuses what is under the cursor");
   nRows = 2;
   scrollY = 0.0f; frame_(home); clock_ += 300; frame_(home); frame_(home);
 
-  // --- clique = foco + OK, long press sai da duracao -----------------------
+  // --- click = focus + OK, long press leaves the duration -----------------------
   reset(); nFocus = 0;
   clock_ += 300;
   move(340, 230);                      // fileira 1, coluna 1
   button(SDL_MOUSEBUTTONDOWN, 340, 230, SDL_BUTTON_LEFT);
-  CHECK(focusA == 1 && focusB == 1, "clique foca antes do OK");
+  CHECK(focusA == 1 && focusB == 1, "click focuses before the OK");
   CHECK(nDelivered == 1 && delivered[0].type == SDL_KEYDOWN &&
           delivered[0].key.keysym.sym == SDLK_RETURN, "botao desce = KEYDOWN RETURN");
   clock_ += 800;
@@ -161,7 +161,7 @@ int main(void) {
   clock_ += 300;
   button(SDL_MOUSEBUTTONDOWN, 1800, 900, SDL_BUTTON_LEFT);
   button(SDL_MOUSEBUTTONUP, 1800, 900, SDL_BUTTON_LEFT);
-  CHECK(nDelivered == 0, "clique no vazio nao e OK");
+  CHECK(nDelivered == 0, "click on empty space isn't OK");
 
   // --- dedupe: a key OK stuck to the click counts once ---------------------
   frame_(home); reset();
@@ -185,20 +185,20 @@ int main(void) {
   clock_ += 200;                       // the focused card disappeared: a short brake
   nFocus = 0;
   move(110, 110);
-  CHECK(nFocus == 0, "card da home por baixo da folha nao foca");
+  CHECK(nFocus == 0, "home card under the sheet doesn't focus");
   move(1600, 120);
-  CHECK(focusA == 7 && focusB == 0, "item da folha foca");
+  CHECK(focusA == 7 && focusB == 0, "sheet item focuses");
   reset(); nEnable = 0;
   clock_ += 300;
   button(SDL_MOUSEBUTTONDOWN, 400, 700, SDL_BUTTON_LEFT);
   CHECK(nEnable == 0, "ativar espera o botao subir");
   button(SDL_MOUSEBUTTONUP, 400, 700, SDL_BUTTON_LEFT);
   CHECK(nEnable == 1 && ativA == 99 && nDelivered == 0,
-          "fundo da folha: ativar proprio, sem OK");
+          "sheet background: own activation, no OK");
   clock_ += 300;
   button(SDL_MOUSEBUTTONDOWN, 1600, 900, SDL_BUTTON_LEFT);
   button(SDL_MOUSEBUTTONUP, 1600, 900, SDL_BUTTON_LEFT);
-  CHECK(nEnable == 1 && nDelivered == 0, "vazio do corpo da folha: anteparo, nada");
+  CHECK(nEnable == 1 && nDelivered == 0, "empty sheet body: shield, nothing");
 
   // A modal that registers nothing: the click becomes a plain OK, so nobody gets stuck.
   clock_ += 300;
@@ -208,9 +208,9 @@ int main(void) {
   button(SDL_MOUSEBUTTONDOWN, 110, 110, SDL_BUTTON_LEFT);
   button(SDL_MOUSEBUTTONUP, 110, 110, SDL_BUTTON_LEFT);
   CHECK(nDelivered == 2 && delivered[0].key.keysym.sym == SDLK_RETURN,
-          "modal sem alvo: clique = OK");
+          "modal without a target: click = OK");
 
-  // --- rodinha vira seta, com freio ---------------------------------------
+  // --- wheel becomes an arrow, with a brake ---------------------------------------
   reset();
   clock_ += 300;
   { SDL_Event e; SDL_zero(e);
@@ -218,17 +218,17 @@ int main(void) {
     pointer_event(&e, deliver);
     pointer_event(&e, deliver);          // mesmo instante: freado
     CHECK(nDelivered == 2 && delivered[0].key.keysym.sym == SDLK_DOWN,
-            "rodinha para baixo = uma seta para baixo");
+            "wheel down = one arrow down");
     clock_ += 100;
     e.wheel.y = 1; pointer_event(&e, deliver);
-    CHECK(nDelivered == 4 && delivered[2].key.keysym.sym == SDLK_UP, "rodinha para cima");
+    CHECK(nDelivered == 4 && delivered[2].key.keysym.sym == SDLK_UP, "wheel up");
     clock_ += 100;
     e.wheel.y = 0; e.wheel.x = 1; pointer_event(&e, deliver);
     CHECK(nDelivered == 6 && delivered[4].key.keysym.sym == SDLK_RIGHT, "rodinha lateral"); }
-  CHECK(pointer_active(), "rodinha nao esconde o cursor");
+  CHECK(pointer_active(), "wheel doesn't hide the cursor");
 
-  // --- seta esconde; 484/485 sao do ponteiro ------------------------------
-  CHECK(keycode(SDL_KEYDOWN, SDLK_DOWN, 0) == 0, "a seta segue para a tela");
+  // --- arrow hides; 484/485 belong to the pointer ------------------------------
+  CHECK(keycode(SDL_KEYDOWN, SDLK_DOWN, 0) == 0, "the arrow goes on to the screen");
   CHECK(!pointer_active(), "seta esconde o cursor");
   frame_(home);
   reset();
@@ -237,7 +237,7 @@ int main(void) {
   CHECK(keycode(SDL_KEYUP, 0, 484) == 1, "KEYUP do 484 tambem");
   CHECK(keycode(SDL_KEYDOWN, 0, 485) == 1, "485 (cursor escondeu) e consumido");
   CHECK(!pointer_active(), "485 esconde");
-  CHECK(nDelivered == 0, "nenhum aviso vira tecla");
+  CHECK(nDelivered == 0, "no notice becomes a key");
 
   // --- dorme parado --------------------------------------------------------
   move(110, 110);
@@ -258,7 +258,7 @@ int main(void) {
   button(SDL_MOUSEBUTTONUP, 10, 10, SDL_BUTTON_RIGHT);
   CHECK(nDelivered == 2 && delivered[0].key.keysym.sym == SDLK_AC_BACK, "direito = Voltar");
 
-  if (failures) { printf("%d falha(s)\n", failures); return 1; }
+  if (failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("ponteiro: ok\n");
   return 0;
 }

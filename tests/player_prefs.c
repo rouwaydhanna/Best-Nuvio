@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
       assert(fd);
       while (fgets(line, sizeof line, fd)) assert(strncmp(line, "leg_atraso", 10));
       fclose(fd); }
-    player_open(0, NULL); // outro titulo na mesma execucao
+    player_open(0, NULL); // another title in the same run
     assert(e->delayMs == 0 && e->color == 3 && e->size2 == 150);
     // Simulates a previous installation: the old key may remain on disk.
     { FILE *fd = fopen(pathData, "a"); assert(fd);
@@ -70,25 +70,25 @@ int main(int argc, char **argv) {
     FILE *fd;
     printf("[teste] lido: cor=%d borda=%d tamanho=%d\n", e->color, e->border, e->size2);
     if (e->color != 3 || e->border != 2 || e->size2 != 150 || e->delayMs != 0) {
-      fprintf(stderr, "FALHOU: ajuste nao sobreviveu ao processo novo "
+      fprintf(stderr, "FAILED: setting didn't survive the new process "
                        "(cor=%d borda=%d tamanho=%d, esperava 3/2/150)\n",
               e->color, e->border, e->size2);
       return 1;
     }
     fd = fopen(pathData, "r");
     if (!fd) {
-      fprintf(stderr, "FALHOU: player.txt nao esta na pasta de DADOS (%s)\n", pathData);
+      fprintf(stderr, "FAILED: player.txt isn't in the DATA folder (%s)\n", pathData);
       return 1;
     }
     fclose(fd);
     fd = fopen(pathArt, "r");
     if (fd) {
       fclose(fd);
-      fprintf(stderr, "FALHOU: player.txt tambem foi escrito na pasta de ARTE (%s) — "
-                       "a pasta errada continua recebendo o arquivo\n", pathArt);
+      fprintf(stderr, "FAILED: player.txt was also written to the ART folder (%s) — "
+                       "the wrong folder still gets the file\n", pathArt);
       return 1;
     }
-    printf("PASS: ajuste sobreviveu a um processo novo, gravado na pasta de dados.\n");
+    printf("PASS: setting survived a new process, written to the data folder.\n");
     return 0;
   }
 

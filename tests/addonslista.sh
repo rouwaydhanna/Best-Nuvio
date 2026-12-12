@@ -24,7 +24,7 @@ echo "$out" | grep -v '^\[addons\]' || true
 echo "$out" | grep -q 'addonslista: ok'
 # a short response with no source goes to the log with the text (the 75 bytes of id 1504)
 echo "$out" | grep -qF '[addons] Formato antigo: reply without sources: {"err":"Invalid debrid key"}' \
-  || { echo "FALHOU: amostra da resposta sem fonte fora do log"; exit 1; }
+  || { echo "FAILED: sample of the reply without sources missing from the log"; exit 1; }
 echo "$out" | grep -qF '[addons] Fonte e catalogo: reply without sources: {"streams":[]}' \
-  || { echo "FALHOU: amostra de {\"streams\":[]} fora do log"; exit 1; }
+  || { echo "FAILED: sample of {\"streams\":[]} missing from the log"; exit 1; }
 echo "addonslista.sh: ok"

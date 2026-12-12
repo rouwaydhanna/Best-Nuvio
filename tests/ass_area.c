@@ -75,7 +75,7 @@ int main(void) {
   size_t tf; char *source2 = read_in("deploy/app/fonts/InterDisplay-Regular.ttf", &tf);
   unsigned g = 11;
   float larg1, center1;
-  if (!source2) { printf("fonte ausente\n"); return 2; }
+  if (!source2) { printf("font missing\n"); return 2; }
   ass_render_gen(g); ass_render_clear_sources();
   ass_render_add_source("InterDisplay-Regular.ttf", source2, tf);
 
@@ -84,15 +84,15 @@ int main(void) {
   ass_render_set_layout(240, 0, 1440, 1080, 640, 480, 1.0);
   ok(box(2.0) > 0, "placa desenhada");
   printf("    placa em x %.0f..%.0f y %.0f..%.0f\n", cx0, cx1, cy0, cy1);
-  ok(cx0 >= 240.0f, "placa dentro da imagem (antes: x=195, na barra preta)");
-  ok(fabsf(cx0 - (240.0f + 1440.0f * 0.1f)) < 24.0f, "placa a ~10% da largura DO VIDEO");
+  ok(cx0 >= 240.0f, "sign inside the image (before: x=195, in the black bar)");
+  ok(fabsf(cx0 - (240.0f + 1440.0f * 0.1f)) < 24.0f, "sign at ~10% of the VIDEO width");
 
   printf("[3] video parado em 2,0 s, layout muda para tela inteira\n");
   { float before = cx0;
     ass_render_set_layout(0, 0, 1920, 1080, 1920, 1080, 1.0);
     box(2.0);
-    printf("    placa de x %.0f para x %.0f\n", before, cx0);
-    ok(fabsf(cx0 - before) > 50.0f, "legenda seguiu o layout sem o relogio andar"); }
+    printf("    sign from x %.0f to x %.0f\n", before, cx0);
+    ok(fabsf(cx0 - before) > 50.0f, "subtitle followed the layout without the clock moving"); }
 
   printf("[4] escala de fonte\n");
   ass_render_set_layout(240, 0, 1440, 1080, 640, 480, 1.0);
@@ -102,7 +102,7 @@ int main(void) {
   box(6.0);
   printf("    largura %.0f -> %.0f (x%.2f), centro %.0f -> %.0f\n",
          larg1, cx1 - cx0, (cx1 - cx0) / larg1, center1, (cx0 + cx1) * 0.5f);
-  ok((cx1 - cx0) / larg1 > 1.35f && (cx1 - cx0) / larg1 < 1.65f, "escala 1,5 deixa a fala ~1,5x mais larga");
+  ok((cx1 - cx0) / larg1 > 1.35f && (cx1 - cx0) / larg1 < 1.65f, "scale 1.5 makes the line ~1.5x wider");
   ok(fabsf((cx0 + cx1) * 0.5f - center1) < 8.0f, "a fala continua centrada no video");
 
   printf("[2] 2.39:1: video em y 140..940\n");
@@ -111,8 +111,8 @@ int main(void) {
   ass_render_set_layout(0, 140, 1920, 800, 1920, 800, 1.0);
   ok(box(2.0) > 0, "placa desenhada");
   printf("    placa em x %.0f..%.0f y %.0f..%.0f\n", cx0, cx1, cy0, cy1);
-  ok(cy0 >= 140.0f, "placa abaixo do topo da imagem (antes: y=120, na barra preta)");
+  ok(cy0 >= 140.0f, "sign below the top of the image (before: y=120, in the black bar)");
 
-  printf("\n%s (%d falha%s)\n", failures ? "FALHOU" : "ass_area: ok", failures, failures == 1 ? "" : "s");
+  printf("\n%s (%d failure%s)\n", failures ? "FALHOU" : "ass_area: ok", failures, failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

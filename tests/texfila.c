@@ -72,7 +72,7 @@ int main(void) {
   fill(f, &ini, &end_pos, order, 6);
   for (k = 0; k < 6; k++) assert(removeQueue(f, &ini, end_pos) == order[k]);
   assert(ini == end_pos);
-  puts("ok  sem urgente a fila continua FIFO");
+  puts("ok  without an urgent one the queue stays FIFO");
 
   // 2. THE URGENT ONE IN THE MIDDLE GOES FIRST, and the others keep arrival order.
   //    It is the order that makes the row appear from left to right.
@@ -87,7 +87,7 @@ int main(void) {
   fill(f, &ini, &end_pos, order, 6);
   items[10].urgent = 1;
   for (k = 0; k < 6; k++) assert(removeQueue(f, &ini, end_pos) == order[k]);
-  puts("ok  urgente na cabeca sai como sairia");
+  puts("ok  urgent at the head goes out as it would");
 
   // 4. The LAST in the queue jumps too — it is the case of #55: the hero is
   //    requested AFTER the row's posters that were already in the queue.
@@ -106,7 +106,7 @@ int main(void) {
   assert(removeQueue(f, &ini, end_pos) == 14);
   { int expected[4] = { 10, 11, 13, 15 };
     for (k = 0; k < 4; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
-  puts("ok  dois urgentes saem na ordem de chegada entre si");
+  puts("ok  two urgent ones go out in arrival order among themselves");
 
   // 6. THE QUEUE THAT WRAPPED AROUND in the circular vector. The classic bug of
   //    this kind of code lives here: with ini > fim the "pull forward" crosses
@@ -121,7 +121,7 @@ int main(void) {
     { int expected[3] = { 20, 21, 22 };
       for (k = 0; k < 3; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
     assert(ini == end_pos); }
-  puts("ok  fila circular que deu a volta tambem reordena certo");
+  puts("ok  circular queue that wrapped around also reorders correctly");
 
   // 7. AUTOMATIC BACKGROUND IS NOT AN URGENT HERO. This uses tex_cache's real
   // functions, instead of copying the policy into a fixture: the prefetch path
@@ -160,7 +160,7 @@ int main(void) {
     assert(items[autoBg].state == PENDING);
     assert(removeQueue(queue, &queueIni, queueEnd) == autoBg); }
   clearApi();
-  puts("ok  promocao do fundo automatico para hero continua normal");
+  puts("ok  promotion of the automatic background to hero stays normal");
 
   // 9. CUSTOM ART KEEPS THE HERO PRIORITY. The fix does not change the image
   // chosen by the account: when it asks for hero directly, it keeps jumping
@@ -189,7 +189,7 @@ int main(void) {
     assert(items[icon].inQueueDec);
     assert(removeQueue(queueDec, &decIni, decEnd) == icon); }
   clearApi();
-  puts("ok  local nao espera fila cheia e reenfileira sem duplicar");
+  puts("ok  local doesn't wait for a full queue and requeues without duplicating");
 
   // 11. THE DECODER IN PROGRESS ALSO BLOCKS DUPLICATION. The barrier sits between
   // the removal from the queue and the reading of the BMP: while the thread is
@@ -241,7 +241,7 @@ int main(void) {
     clearApi();
     unlink(path);
   }
-  puts("ok  decoder ativo mantem uma unica entrada sob pedidos repetidos");
+  puts("ok  active decoder keeps a single entry under repeated requests");
 
   puts("texfila: tudo ok");
   return 0;

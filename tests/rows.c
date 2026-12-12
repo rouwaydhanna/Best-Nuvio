@@ -53,7 +53,7 @@ static void check(const char *when, const char *const *expected, int n) {
   int i;
   for (i = 0; i < n; i++)
     if (strcmp(row_key(i), expected[i])) {
-      printf("FALHOU (%s): posicao %d e \"%s\", esperava \"%s\"\n",
+      printf("FAILED (%s): position %d is \"%s\", expected \"%s\"\n",
              when, i, row_key(i), expected[i]);
       assert(0);
     }
@@ -85,13 +85,13 @@ int main(void) {
   // Without a local order, the home doesn't change: row_merge returns the identity.
   orderDaHome(view);
   for (i = 0; i < N_HOME; i++) assert(!strcmp(view[i], DA_HOME[i]));
-  puts("ok  sem ordem local a home fica como a descoberta entregou");
+  puts("ok  without a local order home stays as discovery delivered it");
 
   // 1. THE SETTINGS LIST NOW MIRRORS THE HOME. Before this it showed
   //    catA, catB, catC, continuar, amigos — a list nobody sees on the home.
   row_mirror_order(DA_HOME, NULL, N_HOME);
-  check("depois de espelhar", DA_HOME, N_HOME);
-  puts("ok  Ajustes mostra a mesma ordem da home");
+  check("after mirroring", DA_HOME, N_HOME);
+  puts("ok  Settings shows the same order as home");
 
   // 2. THE FIRST MOVE MOVES ONE ROW, and doesn't reshuffle everything. Raises
   //    "catA" (index 2) one position: it swaps with "amigos" and nothing else
@@ -99,23 +99,23 @@ int main(void) {
   //    end.
   assert(row_move(2, -1) == 1);
   { const char *expected[] = { "continuar", "catA", "amigos", "catB", "catC" };
-    check("depois de mover", expected, N_HOME);
+    check("after moving", expected, N_HOME);
     orderDaHome(view);
     for (i = 0; i < N_HOME; i++)
       if (strcmp(view[i], expected[i])) {
-        printf("FALHOU (home): posicao %d e \"%s\", esperava \"%s\"\n",
+        printf("FAILED (home): position %d is \"%s\", expected \"%s\"\n",
                i, view[i], expected[i]);
         assert(0);
       }
     assert(!strcmp(view[0], "continuar")); }
-  puts("ok  o primeiro movimento move uma fileira so");
+  puts("ok  the first move moves a single row");
 
   // 3. AFTER REORDERING, the person rules: mirroring becomes a no-op, otherwise
   //    the next home reassembly would undo their choice.
   row_mirror_order(DA_HOME, NULL, N_HOME);
   { const char *expected[] = { "continuar", "catA", "amigos", "catB", "catC" };
-    check("espelhar depois de mover", expected, N_HOME); }
-  puts("ok  espelhar nao desfaz a escolha da pessoa");
+    check("mirroring after moving", expected, N_HOME); }
+  puts("ok  mirroring doesn't undo the person's choice");
 
   // 4. A NEW ROW is neither lost nor steals the top: it goes at the end.
   row_register("catD", "Netflix", "AIOStreams", "series", 12);
@@ -142,7 +142,7 @@ int main(void) {
   // gave: without a key, the card's shape isn't this screen's choice.
   assert(row_origin_of("") == ROW_ORIGIN_APP);
   assert(row_origin_of(NULL) == ROW_ORIGIN_APP);
-  puts("ok  a origem sai da chave, e nao de um campo novo no arquivo");
+  puts("ok  the origin comes from the key, not from a new field in the file");
 
   // 6. THE ORIGIN RULES THE CARD'S SHAPE. They're the same question and can't have
   //    two key lists: whoever adds a new synthetic key would have to remember
@@ -164,7 +164,7 @@ int main(void) {
     assert(row_line_items(cat) == -1);
     // The home registers the SAME key without knowing the addon and with the count.
     row_register("catA", "Popular", "", "movie", 11);
-    assert(!strcmp(row_line_addon(cat), "Cinemeta"));   // nao foi apagado
+    assert(!strcmp(row_line_addon(cat), "Cinemeta"));   // wasn't deleted
     assert(row_line_items(cat) == 11);
     row_register("catA", "Popular", "OutroAddon", "movie", 12);
     assert(!strcmp(row_line_addon(cat), "Cinemeta"));   // o primeiro manda
@@ -190,7 +190,7 @@ int main(void) {
       row_write_log();
     }
     assert(row_revision() == before); }
-  puts("ok  contagem nova nao reescreve o arquivo nem bumpa a revisao");
+  puts("ok  a new count doesn't rewrite the file or bump the revision");
 
 
   // LAST, and on purpose: this case calls row_forget() and restarts the list
@@ -213,19 +213,19 @@ int main(void) {
     int j;
     row_forget();
     for (j = 0; j < 5; j++) row_register(order[j], order[j], "", "movie", 3);
-    check("antes da meia home", order, 5);
+    check("before half home", order, 5);
     row_mirror_order(halfHome, NULL, 2);
     // catB and catA occupied indices 3 and 4 and are the only ones the screen saw;
     // they may swap with each other, and nobody else may move from their place.
     { const char *expected[] = { "continuar", "amigos", "colecao", "catB", "catA" };
-      check("meia home nao rebaixa o ausente", expected, 5); }
+      check("half home doesn't demote the missing one", expected, 5); }
     // And when the screen sees the two in INVERTED order, the swap happens — within
     // the same two slots. Without this half the test would pass with a function
     // that simply does nothing.
     { const char *inverted[] = { "catA", "catB" };
       const char *expected[] = { "continuar", "amigos", "colecao", "catA", "catB" };
       row_mirror_order(inverted, NULL, 2);
-      check("a tela permuta o que conhece", expected, 5); }
+      check("the screen swaps what it knows", expected, 5); }
     // A KEY THE LIST DOESN'T KNOW, in the first position. This is the most common
     // REAL case and the only one that separates the right implementation from a
     // plausible wrong one: "last_session" enters the list the home passes
@@ -238,13 +238,13 @@ int main(void) {
     { const char *withOrphan[] = { "last_session", "catB", "catA" };
       const char *expected[] = { "continuar", "amigos", "colecao", "catB", "catA" };
       row_mirror_order(withOrphan, NULL, 3);
-      check("chave desconhecida na frente nao desalinha", expected, 5); }
+      check("unknown key in front doesn't misalign", expected, 5); }
     // NULL, repeated, and n greater than the list: none of them may write out of bounds.
     { const char *dirty[4]; const char *expected[] = { "continuar", "amigos", "colecao", "catA", "catB" };
       dirty[0] = NULL; dirty[1] = "catA"; dirty[2] = "catA"; dirty[3] = "catB";
       row_mirror_order(dirty, NULL, 4);
-      check("NULL e chave repetida nao quebram", expected, 5); } }
-  puts("ok  home pela metade nao empurra a colecao para o fim (#30)");
+      check("NULL and repeated key don't break", expected, 5); } }
+  puts("ok  half-built home doesn't push the collection to the end (#30)");
 
   // MOVING THE WHOLE ADDON BLOCK. The Settings sheet has two modes: row by row
   // (row_move) and block (row_move_group), which swaps ALL the addon's lines
@@ -257,7 +257,7 @@ int main(void) {
   row_register("xpA", "For You", "Xperience", "movie", 12);
   row_register("xpB", "Trending", "Xperience", "series", 12);
   { const char *o0[] = { "continue_watching", "cineA", "cineB", "xpA", "xpB" };
-    check("blocos antes de mover", o0, 5); }
+    check("blocks before moving", o0, 5); }
   // Raises the whole Xperience BLOCK (starting from line xpB, on purpose —
   // the function has to find the block's extent by itself).
   { int new_one = row_move_group(4, -1);
@@ -274,8 +274,8 @@ int main(void) {
   { int new_one = row_move_group(0, -1);
     assert(new_one == 0);
     const char *o3[] = { "continue_watching", "cineA", "cineB", "xpA", "xpB" };
-    check("topo nao sobe mais", o3, 5); }
-  puts("ok  mover bloco troca o addon inteiro com o vizinho");
+    check("top doesn't go up any more", o3, 5); }
+  puts("ok  moving a block swaps the whole addon with its neighbor");
 
   // GROUP BY ADDON. When the order came mixed from the account, the action
   // gathers each addon's lines: app fixed ones first, collections after,
@@ -297,7 +297,7 @@ int main(void) {
   { const char *o5[] = { "continue_watching", "collection_a24",
                          "xpA", "xpB", "cineA", "cineB" };
     check("ordenar por addon (2a vez)", o5, 6); }
-  puts("ok  agrupar por addon junta os catalogos sem embaralhar o addon");
+  puts("ok  grouping by addon joins the catalogs without shuffling the addon");
 
   // A FULL TABLE DOESN'T SWALLOW A LIVE KEY. The owner's file filled ROW_MAX with
   // dead AICat keys (a new one every cycle) and FrostView's collection appeared
@@ -311,7 +311,7 @@ int main(void) {
     // they would be seen and the rescue certainly wouldn't touch them.
     FILE *fpath = fopen("/tmp/fileirasui.txt", "w");
     assert(fpath);
-    // campos: chave \t oculta \t tipo \t tamanho \t titulo — 0/0/1 sao os
+    // fields: key \t hidden \t type \t size \t title — 0/0/1 are the
     // PADROES de quem nunca foi escolhida (tipo AUTO=0, tamanho PADRAO=1).
     for (j = 0; j < ROW_MAX; j++)
       fprintf(fpath, "linha morta_%d\t0\t0\t1\tMorta %d\n", j, j);
@@ -341,7 +341,7 @@ int main(void) {
           if (!strcmp(row_key(j), "morta_20")) { has20 = 1; assert(row_line_kind(j) == 1); }
         }
         assert(has10 && has20); } } }
-  puts("ok  tabela cheia: chave viva toma a vaga de linha morta sem escolha");
+  puts("ok  full table: a live key takes the slot of an unchosen dead row");
 
   // A TABLE FULL ONLY OF LINES WITH A CHOSEN SHAPE (the owner's C9, 20/09/2026:
   // 283 from Xperience with type 2/3/4, the rest hidden). Before: "nothing
@@ -375,14 +375,14 @@ int main(void) {
           if (!strcmp(row_key(j), u)) ult = j; }
       }
       assert(v == row_n() - 1);        // the new one came in, at the end
-      assert(cw == 0 && so < 0);       // legado social saiu; continuar ficou
+      assert(cw == 0 && so < 0);       // legacy social left; continue stayed
       assert(!strcmp(row_key(1), "xp_1"));
       assert(ult < 0);                 // the LAST one with a shape left, not one from the top
       for (j = 2; j < 7; j++) {        // as primeiras `limite` ligadas ficaram
         char k[16]; snprintf(k, sizeof k, "xp_%d", j);
         assert(!strcmp(row_key(j), k));
       } } }
-  puts("ok  tabela cheia so de escolhidas: fileira do app e topo da home nunca saem");
+  puts("ok  table full of chosen ones only: app row and top of home never leave");
 
   // MOVING SKIPS A LINE OUTSIDE THE HOME. The ghost in the middle doesn't eat the
   // move: the row swaps with the next LIVE one, and the home changes along.
@@ -400,7 +400,7 @@ int main(void) {
     { int ord[8], q = row_merge(home, 2, ord, 8);
       assert(q == 2);
       assert(!strcmp(home[ord[0]], "vivoB") && !strcmp(home[ord[1]], "vivoA")); } }
-  puts("ok  mover pula linha oculta");
+  puts("ok  moving skips a hidden row");
 
   // The Addons list also shows the turned-off lines. Their arrows must move
   // exactly one position, without jumping over them like the old sheet.
@@ -412,11 +412,11 @@ int main(void) {
   row_remove(2);
   assert(row_swap_positions(3, 2) == 2);
   { const char *order[] = { "catA", "continue_watching", "catB", "collection_1" };
-    check("Addons move junto da desligada", order, 4); }
+    check("Addons moves together with the disabled one", order, 4); }
   assert(row_state(3) == ROW_OUTSIDE);
   assert(row_swap_positions(0, 2) == 2);
   { const char *order[] = { "catB", "continue_watching", "catA", "collection_1" };
-    check("Addons preserva a linha do app", order, 4); }
+    check("Addons keeps the app row", order, 4); }
   assert(row_swap_positions(0, 1) == 0);
   assert(row_swap_positions(0, -1) == 0);
   puts("ok  Addons ordena catalogos e colecoes mesmo desligados");
@@ -457,7 +457,7 @@ int main(void) {
     assert(row_move(2, -1) == 1);             // e volta
     assert(row_move(1, -1) == 0);             // and goes up again, without getting stuck
   }
-  puts("ok  mover entre ligadas que a home ainda nao montou");
+  puts("ok  moving between enabled rows home hasn't built yet");
 
   // ON THE HOME / IN THE QUEUE / OUT, AND THE QUEUE IS ONLY THE ORDER. Limit 4
   // (the minimum is 3), six turned on: the first four are on the home, the next
@@ -473,7 +473,7 @@ int main(void) {
     assert(row_state(4) == ROW_IN_QUEUE && row_state(5) == ROW_IN_QUEUE);
     assert(row_state(6) == ROW_OUTSIDE);
     assert(row_n_in_home() == 4 && row_n_queue() == 2);
-    row_remove(1);                       // b sai da home
+    row_remove(1);                       // b leaves home
     assert(row_state(4) == ROW_IN_HOME); // e subiu sozinha
     assert(row_state(5) == ROW_IN_QUEUE);
     assert(row_n_queue() == 1);
@@ -487,13 +487,13 @@ int main(void) {
       assert(pf < pb); }                  // f was waiting before: stays in front
     assert(row_n_queue() == 2);
     // A LIMIT THAT GOES DOWN: whoever is left beyond it becomes OUT, not queue.
-    row_set_limit(4);                // sem mudanca: nada acontece
+    row_set_limit(4);                // no change: nothing happens
     assert(row_n_queue() == 2);
     row_set_limit(3);
     assert(row_n_in_home() == 3 && row_n_queue() == 0);
     { int hidden = 0; for (j = 0; j < row_n(); j++) if (row_line_hidden(j)) hidden++;
       assert(hidden == 4); } }           // g, and the three pushed out
-  puts("ok  fila: e a ordem; remover promove; limite menor manda para fora");
+  puts("ok  queue: it's the order; removing promotes; a smaller limit sends out");
 
   // NORMALIZE: a turned-on one beyond the limit WITHOUT a queue mark becomes out;
   // the one the person put in the queue stays; the one the home draws (inHome)
@@ -512,7 +512,7 @@ int main(void) {
     for (j = 0; j < row_n(); j++) {
       const char *k = row_key(j);
       if (!strcmp(k, "d")) assert(row_line_hidden(j));           // sobrou: fora
-      if (!strcmp(k, "e")) assert(!row_line_hidden(j));          // na home: fica
+      if (!strcmp(k, "e")) assert(!row_line_hidden(j));          // on home: stays
       if (!strcmp(k, "f")) assert(!row_line_hidden(j) && row_state(j) == ROW_IN_QUEUE);
     } }
   puts("ok  normalizar: so a fila pedida fica alem do limite");
@@ -594,7 +594,7 @@ int main(void) {
     remove("/tmp/fileirasui-p1.txt");
     row_set_profile(0);
     usesFile = 0; }
-  puts("ok  poda: lista do pacote ou de outro perfil nao poda; escolha nunca e podada");
+  puts("ok  prune: package list or another profile's doesn't prune; a choice is never pruned");
 
   // NEW ADDON (guaranteed slot, cat_quota.h): only what this profile has never seen
   // and about which it hasn't decided anything.
@@ -609,7 +609,7 @@ int main(void) {
     // Came from the file: the profile has already seen it.
     row_register("org.visto_movie_a", "Ja visto", "Visto", "movie", -1);
     assert(!row_addon_new("org.visto", "https://visto.example"));
-    // So registrado nesta sessao, nada escolhido: novo.
+    // Only registered in this session, nothing chosen: new.
     row_register("org.novo_movie_a", "New", "New", "movie", -1);
     row_register("org.novo_movie_b", "Novo B", "New", "movie", -1);
     assert(row_addon_new("org.novo", "https://novo.example"));
@@ -624,7 +624,7 @@ int main(void) {
     remove("/tmp/fileirasui-p1.txt");
     row_set_profile(0);
     usesFile = 0; }
-  puts("ok  addon novo: so o nunca visto e sem escolha");
+  puts("ok  new addon: only the never-seen and unchosen");
 
   // FULL TABLE: what the home draws MUST fit in the list.
   //
@@ -660,7 +660,7 @@ int main(void) {
         for (j = 0; j < row_n(); j++)
           if (!strcmp(row_key(j), "chegou_depois")) found = 1;
         assert(found); } } }
-  puts("ok  tabela cheia despeja dispensavel e mantem o que esta na home");
+  puts("ok  full table evicts the dispensable and keeps what's on home");
 
   // AND THE PERSON'S CONFIGURATION ISN'T EVICTED FOR LACK OF SPACE: with all the
   // lines turned off (which is their choice), the new one stays out — but the log
@@ -678,7 +678,7 @@ int main(void) {
     row_register("nao_cabe", "Nao cabe", "Y", "movie", 3);
     assert(row_n() == ROW_MAX);
     for (j = 0; j < row_n(); j++) assert(strcmp(row_key(j), "nao_cabe") != 0); }
-  puts("ok  tabela cheia nao despeja o que a pessoa configurou");
+  puts("ok  full table doesn't evict what the person configured");
 
   // OUTSIDE THE QUOTA, BUT CHOOSABLE (#126). The catalog the declaration quota
   // didn't read enters through row_register_if_fits: it appears on the list
@@ -698,7 +698,7 @@ int main(void) {
     assert(row_chosen("cand_0") == 0);               // dentro do limite
     assert(row_chosen("cand_2") == 2);
     assert(row_chosen("cand_3") == -1);              // ligada so por ter entrado
-    assert(row_chosen("ultra_150") == -1);           // listada, nao escolhida
+    assert(row_chosen("ultra_150") == -1);           // listed, not chosen
     assert(row_chosen("nao_existe") == -1);
     // The sheet opens (normalizes: what was left beyond the limit becomes "out"),
     // the person takes one off the home and puts the outside-the-quota one: now it
@@ -723,7 +723,7 @@ int main(void) {
     for (j = 0; j < row_n(); j++) assert(strcmp(row_key(j), "sem_lugar") != 0);
     assert(!strcmp(row_key(ROW_MAX - 1), "cheia_767") || ROW_MAX != 768);
     row_set_limit(ROW_LIMIT_DEFAULT); }
-  puts("ok  catalogo fora da cota e listado, escolhivel e nunca despeja");
+  puts("ok  catalog outside the quota is listed, choosable and never evicts");
 
   // HIGHLIGHT SOURCE: survives the file, and a file written by a version that
   // doesn't know it stays valid.
@@ -736,7 +736,7 @@ int main(void) {
   row_set_hero_source("*");
   assert(!strcmp(row_hero_source(), "*"));
   row_test_reload();
-  assert(!strcmp(row_hero_source(), "*"));         // veio do arquivo
+  assert(!strcmp(row_hero_source(), "*"));         // came from the file
   row_set_hero_source("continuar");
   row_test_reload();
   assert(!strcmp(row_hero_source(), "continuar"));
@@ -749,7 +749,7 @@ int main(void) {
     fclose(f); }
   row_test_reload();
   assert(!strcmp(row_hero_source(), ""));
-  puts("ok  fonte do destaque grava, le e tolera arquivo antigo");
+  puts("ok  spotlight source writes, reads and tolerates an old file");
 
   // SEED ONLY FOR PROFILE 1. The old fileirasui.txt is the choice of whoever used
   // the app before profiles — who always synced profile 1. The owner's report on
@@ -780,7 +780,7 @@ int main(void) {
   remove("/tmp/fileirasui-p2.txt");
   row_set_profile(0);
   usesFile = 0;
-  puts("ok  fileirasui.txt antigo semeia so o perfil 1");
+  puts("ok  old fileirasui.txt seeds only profile 1");
 
   puts("fileiras: tudo ok");
   return 0;

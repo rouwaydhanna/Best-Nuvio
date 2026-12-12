@@ -30,7 +30,7 @@ const maxWait = number('NV_TRAILER_HERO_MAX_WAIT_MS');
 const prepare = number('NV_TRAILER_HERO_PREPARES_MS');
 check('janela Apple curta e finita', appleWait > 0 && appleWait <= 1500 && maxWait > appleWait);
 check('preparacao tem prazo finito', prepare > 0 && prepare <= 5000);
-check('teto total explicito para duas fontes',
+check('explicit total ceiling for two sources',
   layout.includes('NV_TRAILER_HERO_MAX_TOTAL_WAIT_MS') &&
   layout.includes('NV_TRAILER_HERO_MAX_WAIT_MS + 2 * NV_TRAILER_HERO_PREPARES_MS'));
 
@@ -143,17 +143,17 @@ const videoA1 = ultimo();
 const gerA1 = Module.nvTrailer.geracao;
 abrir(...fonteVideo('https://media.test/b.mp4'));
 const videoB = ultimo();
-check('video troca de fonte cria nova geracao', Module.nvTrailer.geracao === gerA1 + 1);
+check('video source switch creates a new generation', Module.nvTrailer.geracao === gerA1 + 1);
 videoA1.dispatch('playing');
 videoA1.dispatch('error');
-check('eventos do video antigo nao alteram a fonte atual', estado() === -1);
+check('old video events don’t change the current source', estado() === -1);
 videoB.dispatch('playing');
 videoB.dispatch('waiting');
 check('video atual publica playing e buffering', estado() === 3);
 abrir(...fonteVideo('https://media.test/a.mp4'));
 const videoA2 = ultimo();
 videoA1.dispatch('error');
-check('A antigo nao contamina A reaberto', estado() === -1 && videoA2 !== videoA1);
+check('old A doesn’t contaminate reopened A', estado() === -1 && videoA2 !== videoA1);
 videoA2.dispatch('playing');
 check('A reaberto toca normalmente', estado() === 1);
 fechar();
@@ -182,7 +182,7 @@ fechar();
 abrir(...fonteYoutube('ZyX987abc12'));
 const frame3 = ultimo();
 estadoYoutube(frame2, 0);
-check('iframe antigo nao contamina reabertura da mesma URL', estado() === -1 && frame3 !== frame2);
+check('old iframe doesn’t contaminate reopening the same URL', estado() === -1 && frame3 !== frame2);
 estadoYoutube(frame3, 1);
 check('iframe reaberto aceita playback', estado() === 1);
 
@@ -198,11 +198,11 @@ vd.videoWidth = 1186; vd.videoHeight = 496; vd.duration = 116.1;
 vd.dispatch('loadedmetadata');
 vd.dispatch('waiting'); vd.dispatch('waiting'); vd.dispatch('stalled'); vd.dispatch('stalled');
 check('loadedmetadata loga WxH e duracao', diagLines.some((l) => l.startsWith(`[trailer-js] g${ger} loadedmetadata +`) && l.includes('1186x496 dur=116.1')));
-check('waiting e stalled so a primeira de cada', diagLines.filter((l) => / waiting /.test(l)).length === 1 && diagLines.filter((l) => / stalled /.test(l)).length === 1);
+check('waiting and stalled only the first of each', diagLines.filter((l) => / waiting /.test(l)).length === 1 && diagLines.filter((l) => / stalled /.test(l)).length === 1);
 const prazo = timers.find((t) => t.ms === 8000);
 check('prazo de 8 s armado no elemento', !!prazo);
 prazo.fn();
-check('sem playing em 8 s vira linha com readyState', diagLines.some((l) => l.includes('sem playing em 8 s') && l.includes('readyState=')));
+check('no playing in 8 s becomes a line with readyState', diagLines.some((l) => l.includes('sem playing em 8 s') && l.includes('readyState=')));
 vd.error = { code: 4, message: 'MEDIA_ERR_SRC_NOT_SUPPORTED' };
 vd.dispatch('error');
 check('error loga MediaError.code e message', diagLines.some((l) => l.includes(' error ') && l.includes('code=4 MEDIA_ERR_SRC_NOT_SUPPORTED')) && estado() === -3);
@@ -225,61 +225,61 @@ check('titulo A toca', estado() === 1);
 tA.dispatch('ended');
 check('titulo A termina', estado() === 0);
 fechar();
-check('fechar volta ao estado sem elemento', estado() === -2 && !body.children.includes(tA));
+check('closing goes back to the no-element state', estado() === -2 && !body.children.includes(tA));
 abrir(...fonteVideo('https://vod.test/tituloB.m3u8'));
 const tB = ultimo();
 check('titulo B cria elemento novo e comeca preparando', tB !== tA && estado() === -1);
 tA.dispatch('error');
-check('eventos tardios de A nao contaminam B', estado() === -1);
+check('late events from A don’t contaminate B', estado() === -1);
 tB.dispatch('playing');
-check('titulo B toca depois de A', estado() === 1);
+check('title B plays after A', estado() === 1);
 tB.error = { code: 2, message: 'rede' };
 tB.dispatch('error');
 fechar();
 abrir(...fonteVideo('https://vod.test/tituloC.m3u8'));
 const tC = ultimo();
 tC.dispatch('playing');
-check('depois de um erro, titulo C ainda toca', estado() === 1 && tC !== tB);
+check('after an error, title C still plays', estado() === 1 && tC !== tB);
 fechar();
 
 // These checks protect the C state machine around the real bridge. They are
 // deliberately small; the event behavior above is the executable evidence.
 check('hero reseta fade ao trocar ou desligar', /heroTrailerFade = 0\.0f/.test(home) && /!ajustes_trailer_hero\(\)/.test(home));
-check('hero atualiza fade mesmo aguardando fonte', home.includes('goto trailer_hero_end;') && home.includes('trailer_hero_end:'));
-check('preparo respeita orçamento total', /heroTrailerPrazoPreparacao/.test(home) && /NV_TRAILER_HERO_MAX_ESPERA_MS/.test(home));
+check('hero updates fade even while waiting for a source', home.includes('goto trailer_hero_end;') && home.includes('trailer_hero_end:'));
+check('preparation respects the total budget', /heroTrailerPrazoPreparacao/.test(home) && /NV_TRAILER_HERO_MAX_ESPERA_MS/.test(home));
 check('hero pede retry idempotente no mesmo titulo', /if \(!heroTrailerTentado\)[\s\S]*extras_hero_trailer_pedir/.test(home));
-check('worker nao usa metadata ampla', /\/videos\?api_key=/.test(extras) && !/lacoHeroTrailer[\s\S]*extras_pedir\(/.test(extras));
-check('retry vazio tem cooldown e nao bloqueio permanente', extras.includes('HERO_TRAILER_RETRY_S') && !/heroTrailerTentativas >= 2/.test(extras));
+check('worker doesn’t use broad metadata', /\/videos\?api_key=/.test(extras) && !/lacoHeroTrailer[\s\S]*extras_pedir\(/.test(extras));
+check('empty retry has a cooldown and no permanent block', extras.includes('HERO_TRAILER_RETRY_S') && !/heroTrailerTentativas >= 2/.test(extras));
 
 // Samsung: the <video> never receives Apple's master (the TV's HLS engine hangs
 // on its ABR — trailer_apple.c, varianteMidia), only the media playlist.
-check('Samsung entrega a variante de midia, nao o master',
+check('Samsung delivers the media variant, not the master',
   /#ifdef __EMSCRIPTEN__\s*r = e->toca\[0\] \? e->toca : NULL;/.test(apple) && /varianteMidia\(m, /.test(apple));
 // Title page: deadline and next step, with a log.
 const prep = number('NV_TRAILER_PREPARES_MS');
 check('detalhe tem prazo finito de preparo (~8 s)', prep >= 5000 && prep <= 10000);
-check('detalhe: sem playing no prazo ou erro sobe para a proxima fonte do ajuste e loga',
+check('detail: no playing within the deadline or error moves to the setting’s next source and logs',
   /trailerPrazo = agora \+ NV_TRAILER_PREPARA_MS/.test(detail) &&
   /\[trailer\] detalhe: %s %d ms/.test(detail) &&
   /trailerfonte_depois\(trailerfonte_ajuste\(\), trailerfonte_tizen\(\), trailerEtapa\)/.test(detail) &&
   /trailerEtapa = prox;/.test(detail) && /trailerEtapa = -1;/.test(detail) &&
   /while \(prox && !\(seg = trailerUrlDaFonte\(prox\)\)\)/.test(detail));
-check('hero loga a desistencia de cada fonte', /\[trailer\] hero: sem playing em %d ms/.test(home));
+check('hero logs giving up on each source', /\[trailer\] hero: sem playing em %d ms/.test(home));
 // The order itself (Apple waits to answer; a fixed source is the only one) is
 // proved in tests/trailer-source.c, with both platforms. Here: the hero uses that
 // rule and only holds while Apple's window has not expired.
-check('hero nao abre a proxima fonte antes de a Apple responder',
+check('hero doesn’t open the next source before Apple answers',
   /c\.appleRespondeu = trailerapple_respondeu\(ci->imdb\) \|\| venceu;/.test(home) &&
   /if \(d == TRF_ESPERA && !venceu\) goto trailer_hero_fim;/.test(home) &&
   /venceu = decorrido >= NV_TRAILER_HERO_MAX_ESPERA_MS/.test(home));
-check('hero e detalhe escolhem pela regra do ajuste "Fonte do trailer"',
+check('hero and detail choose by the "Trailer source" setting rule',
   /trailerfonte_escolher\(trailerfonte_ajuste\(\), trailerfonte_tizen\(\), &c, &u, &qual\)/.test(home) &&
   /trailerfonte_escolher\(aj, tz, &c, &u, &q\)/.test(detail));
 
 // SAMSUNG ALWAYS MUTES (owner, 22/09/2026: "trailer stays mute"). Three locks:
 // OK in full screen does not choose a source by sound, it asks for the platform's
 // sound, and trailer_abrir zeroes the sound before reaching the element.
-check('detalhe nao tem mais "com som -> YouTube primeiro"',
+check('detail no longer has "with sound -> YouTube first"',
   !/if \(som && k < extras_n_trailers\(\)/.test(detail) && !/trailerFonte\(foco\.coluna, 1\)/.test(detail));
 // Since 1.5.36 (Roro, 05/12/2026) full screen also OPENS MUTED; UP turns the
 // sound on where the platform has it (trailer_definir_som checks
@@ -287,7 +287,7 @@ check('detalhe nao tem mais "com som -> YouTube primeiro"',
 // Roro 06/12: a trailer the person ASKED for plays with sound; the background
 // one grows and swaps to the audio playlist. trailer.c still refuses sound where
 // the source never has it.
-check('trailer pedido abre com som; o de fundo cresce e liga o som',
+check('requested trailer opens with sound; the background one grows and turns sound on',
   /trailer_abrir\(u, tela, 0, 1\); trailer_definir_som\(1\);/.test(detail) &&
   /else trailer_abrir\(u, tela, 1, 1\);/.test(detail) &&
   /if \(!aberto \|\| !trailerfonte_com_som\(trailerfonte_tizen\(\)\)\) return;/.test(trailer));
@@ -295,17 +295,17 @@ check('trailer pedido abre com som; o de fundo cresce e liga o som',
   const i = trailer.indexOf('void trailer_open(const char *fonte');
   const trava = trailer.indexOf('if (!trailer_source_with_sound(trailer_source_tizen())) som = 0;', i);
   const js = trailer.indexOf('trailer_js_open(fonte, r.x, r.y, r.w, r.h, som', i);
-  check('trailer_open zera o som antes do elemento na Samsung', i >= 0 && trava > i && js > trava);
+  check('trailer_open zeroes the sound before the element on Samsung', i >= 0 && trava > i && js > trava);
 }
 // And with sound 0 the real element comes out muted in both forms (video and embed).
 fechar();
 abrir('https://vod.test/mudo.m3u8', 0, 0, 1920, 1080, 0, 1);
-check('video da Apple com som 0 nasce mudo', ultimo().muted === true);
+check('Apple video with sound 0 starts muted', ultimo().muted === true);
 fechar();
 abrir('dQw4w9WgXcQ', 0, 0, 1920, 1080, 0, 1);
-check('embed do YouTube com som 0 pede mute=1', /[?&]mute=1/.test(ultimo().src));
+check('YouTube embed with sound 0 asks mute=1', /[?&]mute=1/.test(ultimo().src));
 fechar();
-check('C loga cada transicao de estado e o estado a cada tentativa',
+check('C logs every state transition and the state on every try',
   /\[trailer\] estado %d -> %d/.test(trailer) && /\[trailer\] tentativa: aberto=%d/.test(trailer));
 
 // --- #136 (AU7000): YouTube through the service's page, error 153 moves on, hero
@@ -314,21 +314,21 @@ const PROXY = 'https://rec.exemplo.dev';
 fechar();
 abrir('dQw4w9WgXcQ', 0, 0, 1920, 1080, 0, 1, PROXY);
 const fp = ultimo();
-check('com servico, o iframe abre a pagina /v1/trailer/yt e nao o embed direto',
+check('with the service, the iframe opens the /v1/trailer/yt page and not the direct embed',
   fp.src === PROXY + '/v1/trailer/yt?id=dQw4w9WgXcQ&mute=1');
 window.dispatchMessage(fp.contentWindow, JSON.stringify({ event: 'onStateChange', info: 1 }), PROXY);
-check('mensagem repassada pela pagina do servico e aceita', estado() === 1);
+check('message relayed by the service page is accepted', estado() === 1);
 window.dispatchMessage(fp.contentWindow, JSON.stringify({ event: 'onStateChange', info: 2 }), 'https://outra.origem');
 check('mensagem de outra origem e ignorada', estado() === 1);
 window.dispatchMessage(fp.contentWindow, JSON.stringify({ event: 'onError', info: 153 }), PROXY);
-check('onError 153 vira erro (-3), como o <video>', estado() === -3);
+check('onError 153 becomes an error (-3), like <video>', estado() === -3);
 window.dispatchMessage(fp.contentWindow, JSON.stringify({ event: 'onStateChange', info: 1 }), PROXY);
-check('erro e final: estado tardio nao ressuscita', estado() === -3);
+check('error is final: a late state doesn’t revive it', estado() === -3);
 check('onError loga o codigo', diagLines.some((l) => l.includes('youtube onError 153')));
 fechar();
 abrir('dQw4w9WgXcQ', 0, 0, 1920, 1080, 0, 1, '');
 const fd = ultimo();
-check('sem servico, embed direto de antes', /^https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/.test(fd.src));
+check('no service, the old direct embed', /^https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/.test(fd.src));
 estadoYoutube(fd, -1);
 window.dispatchMessage(fd.contentWindow, JSON.stringify({ event: 'onError', info: 150 }));
 check('embed direto: onError tambem vira -3', estado() === -3);
@@ -337,30 +337,30 @@ timers.length = 0;
 abrir('ZyX987abc12', 0, 0, 1920, 1080, 0, 1, PROXY);
 const fw = ultimo();
 const cao = timers.find((t) => t.ms === 10000);
-check('iframe arma prazo de 10 s para onReady', !!cao);
+check('iframe arms a 10 s deadline for onReady', !!cao);
 cao.fn();
-check('sem onReady em 10 s vira erro, sem ficar na tela de erro', estado() === -3);
+check('no onReady in 10 s becomes an error, without staying on the error screen', estado() === -3);
 fechar();
 timers.length = 0;
 abrir('ZyX987abc12', 0, 0, 1920, 1080, 0, 1, PROXY);
 const fr = ultimo();
 window.dispatchMessage(fr.contentWindow, JSON.stringify({ event: 'onReady' }), PROXY);
 timers.find((t) => t.ms === 10000).fn();
-check('com onReady o prazo nao mata o player', estado() === -1);
+check('with onReady the deadline doesn’t kill the player', estado() === -1);
 fechar();
 check('C passa NV_REC_URL ao elemento', /trailer_js_abrir\(fonte, r\.x, r\.y, r\.w, r\.h, som, ajustes_trailer_zoom\(\), NV_REC_URL\)/.test(trailer));
-check('hero da Samsung nao abre YouTube (iframe = long task de ~1 s)',
+check('Samsung hero doesn’t open YouTube (iframe = ~1 s long task)',
   /#ifdef __EMSCRIPTEN__[\s\S]{0,900}c\.youtube = NULL;\s*c\.youtubeRespondeu = 1;/.test(home));
-check('hero e detalhe pedem o IMDb na Samsung quando ha servico',
+check('hero and detail ask IMDb on Samsung when there is a service',
   /if \(\(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) && trailerfonte_imdb_mudo\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(home) &&
   /if \(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(detail));
 {
   const i = extras.indexOf('void extras_trailer_open(int i)');
   const corpo = extras.slice(i, extras.indexOf('\n}\n', i));
   const tz = corpo.slice(corpo.indexOf('#if defined(__EMSCRIPTEN__)'), corpo.indexOf('#elif'));
-  check('Samsung: extras_trailer_open nao chama window.open', i >= 0 && !/window\.open\(|emscripten_run_script/.test(tz));
+  check('Samsung: extras_trailer_open doesn’t call window.open', i >= 0 && !/window\.open\(|emscripten_run_script/.test(tz));
 }
-check('detalhe: OK no cartao sem fonte toca o YouTube do cartao dentro do app na Samsung',
+check('detail: OK on the card without a source plays the card’s YouTube inside the app on Samsung',
   /trailer_abrir\(extras_trailer_yt\(foco\.coluna\), tela, 0, 1\);/.test(detail));
 
 console.log('trailer-hero-contract: tudo ok');

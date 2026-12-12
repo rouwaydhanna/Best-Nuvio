@@ -1,11 +1,11 @@
 #!/bin/bash
-# Gera os metadados do Better Nuvio para o catálogo Homebrew hospedado no Vercel.
-# Uso: bash tools/hb-repo.sh <pacote.ipk> <pasta-de-saida>
+# Generates the Better Nuvio metadata for the Homebrew catalog hosted on Vercel.
+# Usage: bash tools/hb-repo.sh <package.ipk> <output-folder>
 #
 # Best Nuvio: NUVIO_HB_BASE (site that serves apps.json and icon.png),
 # NUVIO_HB_IPK_URL (where the .ipk is downloaded from, e.g. a GitHub Release
 # asset) and NUVIO_HB_SOURCE override the upstream Vercel defaults.
-# Copie o IPK para a pasta de saída antes de publicar o catálogo.
+# Copy the IPK to the output folder before publishing the catalog.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +26,7 @@ versao = app['version']
 nome = os.path.basename(ipk)
 esperado = f"{app['id']}_{versao}_arm.ipk"
 if nome != esperado:
-    sys.exit(f'hb-repo.sh: esperava {esperado}, recebi {nome}')
+    sys.exit(f'hb-repo.sh: expected {esperado}, got {nome}')
 
 hash_ipk = hashlib.sha256()
 with open(ipk, 'rb') as f:

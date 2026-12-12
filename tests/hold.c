@@ -44,7 +44,7 @@ int main(void) {
   assert(ctx_is_open() && ctx_asked_details() < 0);
   keycode(SDL_KEYDOWN, SDLK_RETURN, 1);   // repeticao do controle
   assert(ctx_is_open() && ctx_asked_details() < 0);
-  puts("ok  o OK que abriu o modal nao escolhe nada");
+  puts("ok  the OK that opened the modal doesn't pick anything");
 
   // 2. AFTER RELEASING, a new tap chooses. "Ver detalhes" is the first
   //    option, and it closes the modal.
@@ -61,7 +61,7 @@ int main(void) {
   assert(ctx_is_open() && ctx_asked_details() < 0);
   keycode(SDL_KEYDOWN, SDLK_RETURN, 0);
   assert(!ctx_is_open() && ctx_asked_details() == 0);
-  puts("ok  repeticao automatica nao escolhe");
+  puts("ok  auto-repeat doesn't pick");
 
   // 4. THE LAST OPTION RESPONDS. "On the LG it doesn't select, it skips and does
   //    nothing" — "Tirar de Continuar assistindo" is the last in the list, and it is the one

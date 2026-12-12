@@ -5,7 +5,7 @@
         version="1.6.32"
         viewmodes="maximized">
 
-  <!-- required_version 5.5: e a partir dele que a TV executa WebAssembly
+  <!-- required_version 5.5: it's from this one on that the TV runs WebAssembly
        (modelos 2020). Declarar menos faria o pacote instalar num aparelho onde
        o .wasm nunca carrega, e o sintoma seria tela preta sem mensagem. -->
   <tizen:application id="NuvioTV002.NuvioNative"
@@ -21,7 +21,7 @@
     connect-src *; img-src * data: blob:; media-src *;
   </tizen:content-security-policy>
 
-  <!-- CORS: e ISTO que faz o app falar com os addons.
+  <!-- CORS: THIS is what lets the app talk to the addons.
        Os hosts de addon, o TMDB e o Supabase nao mandam
        Access-Control-Allow-Origin para a origem de um widget. Dentro do .wgt o
        Tizen dispensa a checagem para o que estiver declarado aqui; no Chrome do
@@ -31,19 +31,19 @@
   <access origin="*" subdomains="true"/>
   <tizen:allow-navigation>*</tizen:allow-navigation>
 
-  <!-- PRIVILEGIOS. Todos de nivel PUBLIC de proposito: partner exige ser
+  <!-- PRIVILEGES. All PUBLIC level on purpose: partner requires being
        parceiro registrado da Samsung e platform e interno. Um privilegio de
        nivel acima do certificado faz a instalacao falhar inteira com
        MISMATCHED_PRIVILEGE_LEVEL — nao e degradacao, e recusa. -->
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
-  <!-- tv.inputdevice: sem ele registerKey nao funciona e o firmware engole as
+  <!-- tv.inputdevice: without it registerKey doesn't work and the firmware swallows the
        teclas coloridas, as de midia e o Return, entregando so setas e OK. E o
        equivalente Samsung do hint SDL_WEBOS_ACCESS_POLICY_KEYS_BACK. -->
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
   <!-- tv.audio: o player mexe em volume e mudo. -->
   <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
 
-  <!-- Sem tela de fundo transparente o plano do AVPlay, que fica ATRAS da
+  <!-- Without a transparent background the AVPlay plane, which sits BEHIND the
        pagina, nunca aparece: o furo em alpha que gfx_furo abre no framebuffer
        existiria e mesmo assim daria preto. E o mesmo problema que no webOS
        exigiu set_opaque_region(NULL) no Wayland. -->

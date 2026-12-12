@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  w = SDL_CreateWindow("Nuvio: revisao do cartao da 1.1", SDL_WINDOWPOS_CENTERED,
+  w = SDL_CreateWindow("Nuvio: 1.1 card review", SDL_WINDOWPOS_CENTERED,
                        SDL_WINDOWPOS_CENTERED, 1920, 1080,
                        SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(w);
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
   data_start(".");
   { const char *expected = getenv("NUVIO_DADOS");
     if (!expected || !expected[0] || strcmp(data_dir(), expected)) {
-      printf("FALHA: dados_dir() e [%s], esperado [%s]. Rode por "
+      printf("FAILED: dados_dir() is [%s], expected [%s]. Run through "
              "tests/whatsnew11_shot.sh.\n",
              data_dir(), expected ? expected : "(vazia)");
       return 1;
@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
     assert(brand);
     free(brand);
     brand = data_read("novidades-guia.txt");
-    if (brand) { printf("FALHA: o cartao da 1.1 escreveu na marca do Guia.\n");
+    if (brand) { printf("FAILED: the 1.1 card wrote to the Guide's mark.\n");
                  return 1; }
     printf("marca gravada: novidades-11.txt (e so ela)\n"); }
 
@@ -183,6 +183,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas do cartao da 1.1 gravadas.");
+  puts("PASS: 1.1 card captures written.");
   return 0;
 }

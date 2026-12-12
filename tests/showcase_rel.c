@@ -2,7 +2,7 @@
 #include "../src/showcase.c"
 
 static int failures = 0;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); printf("\n"); } } while (0)
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static int count(void) {
   char url[80];
@@ -24,7 +24,7 @@ static void item(VItem *v, long id, const char *kind) {
 int main(void) {
   const char *dir = getenv("NUVIO_DADOS");
   data_start(".");
-  if (!dir || strcmp(data_dir(), dir)) { printf("FALHA: NUVIO_DADOS\n"); return 1; }
+  if (!dir || strcmp(data_dir(), dir)) { printf("FAILED: NUVIO_DADOS\n"); return 1; }
   desc_tmdb_set("0123456789abcdef0123456789abcdef");
 
   // 1. IMDb ids: asked once, in parallel, kept on disk; "no imdb" remembered.
@@ -87,7 +87,7 @@ int main(void) {
   CHECK(page2[0].row_i[0].n == 2 && page2[0].row_i[0].it[1].tmdb == 202, "watched dropped: n=%d", page2[0].row_i[0].n);
   CHECK(page2[0].row_i[1].n == 3, "top 10 keeps it: n=%d", page2[0].row_i[1].n);
 
-  printf(failures ? "%d falha(s)\n" : "ok\n", failures);
+  printf(failures ? "%d failure(s)\n" : "ok\n", failures);
   fflush(stdout);
   _exit(failures ? 1 : 0);
 }

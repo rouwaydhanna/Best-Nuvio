@@ -1,4 +1,4 @@
-# Serviço webOS
+# webOS service
 
 Instale as dependências de compilação com `npm ci --prefix tools/service-build`.
 `node tools/service-build.cjs` gera `plugin-service/runtime/service.cjs`; o IPK

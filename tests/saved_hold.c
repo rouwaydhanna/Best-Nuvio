@@ -242,13 +242,13 @@ int main(int argc, char **argv) {
   snprintf(id3, sizeof id3, "tt%07d", 3000002);
   frames(w, 30);
 
-  printf("\ntroca de perfil com gesto pendente:\n");
+  printf("\nprofile switch with a pending gesture:\n");
   { SDL_Event e = {0};
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN;
     home_event(&e);
     home_cancel_interaction();
     during(w, NV_HOLD_MS + 100);
-    check("OK antigo da Home nao abre menu durante a escolha", !ctx_is_open());
+    check("old Home OK doesn't open a menu during the pick", !ctx_is_open());
     ctx_open(0);
     check("menu contextual de teste abriu", ctx_is_open());
     ctx_close();
@@ -259,61 +259,61 @@ int main(int argc, char **argv) {
   during(w, 400);
   push(SDL_KEYDOWN, SDLK_RETURN);
   frames(w, 2);
-  check("KEYDOWN sozinho ainda nao abre nada", spanel_is_open() && !ctx_is_open());
+  check("KEYDOWN alone doesn't open anything yet", spanel_is_open() && !ctx_is_open());
   push(SDL_KEYUP, SDLK_RETURN);
   frames(w, 2);
   p = spanel_asked_open();
   check("soltar logo abre o titulo focado (o primeiro)", p && !strcmp(p, id1));
-  check("e fecha o painel, sem menu", !spanel_is_open() && !ctx_is_open());
+  check("and closes the panel, without a menu", !spanel_is_open() && !ctx_is_open());
   during(w, 300);
 
   printf("\nsegurar OK:\n");
   spanel_open();
   during(w, 400);
-  touch(w, SDLK_DOWN);                         // segunda linha: tem indice
+  touch(w, SDLK_DOWN);                         // second row: has an index
   push(SDL_KEYDOWN, SDLK_RETURN);
   during(w, NV_HOLD_MS / 2);
   capture("salvos-segurar-dica.png");
-  check("no meio do gesto o menu ainda nao abriu", !ctx_is_open());
+  check("in the middle of the gesture the menu hasn't opened yet", !ctx_is_open());
   during(w, NV_HOLD_MS / 2 + 120);
-  check("no limiar, com o dedo no botao, o menu abre", ctx_is_open());
+  check("at the threshold, with the finger on the button, the menu opens", ctx_is_open());
   check("em modo painel (por cima do painel)", ctx_of_panel() && spanel_is_open());
   // The remote's repeat with the finger still there picks nothing.
   { SDL_Event e; memset(&e, 0, sizeof e);
     e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; e.key.repeat = 1;
     SDL_PushEvent(&e); }
   frames(w, 3);
-  check("a repeticao automatica do OK nao escolhe opcao", ctx_is_open());
+  check("OK auto-repeat doesn't pick an option", ctx_is_open());
   push(SDL_KEYUP, SDLK_RETURN);
   captureSettled(w, "salvos-segurar-menu.png", 40);
-  check("soltar depois do limiar nao abre o titulo", spanel_asked_open() == NULL);
+  check("releasing after the threshold doesn't open the title", spanel_asked_open() == NULL);
 
-  printf("\nremover dos salvos:\n");
+  printf("\nremove from saved:\n");
   r0 = spanel_n_rebuilds();
   touch(w, SDLK_DOWN);                         // "Remover dos Salvos"
   captureSettled(w, "salvos-segurar-remover.png", 20);
   touch(w, SDLK_RETURN);
   frames(w, 4);
-  check("saiu da lista local", !saved_has(id2));
-  check("e da marca do catalogo (todas as copias)", !cat_imdb_in_list(id2));
-  check("o menu sai sozinho quando a remocao confirma", !ctx_is_open());
+  check("left the local list", !saved_has(id2));
+  check("and the catalog mark (all copies)", !cat_imdb_in_list(id2));
+  check("the menu leaves on its own when the removal confirms", !ctx_is_open());
   check("o painel continua aberto", spanel_is_open());
-  check("a lista remontou sem rajada (1 ou 2 reconstrucoes)",
+  check("the list rebuilt without a burst (1 or 2 rebuilds)",
           spanel_n_rebuilds() - r0 >= 1 && spanel_n_rebuilds() - r0 <= 2);
   captureSettled(w, "salvos-segurar-removido.png", 30);
   touch(w, SDLK_RETURN);
   p = spanel_asked_open();
-  check("o foco ficou na linha SEGUINTE (o terceiro titulo)", p && !strcmp(p, id3));
+  check("focus stayed on the NEXT row (the third title)", p && !strcmp(p, id3));
   during(w, 300);
 
   printf("\nmais informacoes:\n");
   spanel_open();
   during(w, 400);
-  touch(w, SDLK_DOWN); touch(w, SDLK_DOWN);    // quarta linha (a segunda saiu),
+  touch(w, SDLK_DOWN); touch(w, SDLK_DOWN);    // fourth row (the second left),
   touch(w, SDLK_DOWN);                         // that only exists in the local list
   push(SDL_KEYDOWN, SDLK_RETURN);
   during(w, NV_HOLD_MS + 120);
-  check("titulo sem indice no catalogo tambem abre o menu", ctx_of_panel());
+  check("title without a catalog index also opens the menu", ctx_of_panel());
   push(SDL_KEYUP, SDLK_RETURN);
   frames(w, 4);
   touch(w, SDLK_RETURN);                       // primeira opcao
@@ -336,20 +336,20 @@ int main(int argc, char **argv) {
   touch(w, SDLK_RETURN);
   check("OK em \"Teste de velocidade\" e o pedido que app.c le",
           settings_asked_speed() == 1);
-  check("e nao o do diagnostico", settings_asked_diagnostics() == 0);
+  check("and not the diagnostic one", settings_asked_diagnostics() == 0);
 
   inScreen = 2;
   diagnostics_open_speed();
   diagnostics_start();
   captureSettled(w, "diagnostico-velocidade.png", 30);
-  // Without addons the test ends in an instant (result "sem medida").
+  // Without addons the test ends in an instant (result "no measurement").
   during(w, 2500);
   captureSettled(w, "diagnostico-velocidade-resultado.png", 10);
-  check("aberto pelo atalho, ainda nao quer sair", !diagnostics_wants_quit());
+  check("opened through the shortcut, doesn't want to leave yet", !diagnostics_wants_quit());
   touch(w, SDLK_ESCAPE);
-  check("Voltar do resultado sai da tela (volta a Ajustes)", diagnostics_wants_quit());
+  check("Back from the result leaves the screen (back to Settings)", diagnostics_wants_quit());
   diagnostics_start();
-  check("a abertura seguinte e a normal (sem sair sozinha)", !diagnostics_wants_quit());
+  check("the next opening is the normal one (doesn't leave on its own)", !diagnostics_wants_quit());
   diagnostics_end();
 
   tex_end();

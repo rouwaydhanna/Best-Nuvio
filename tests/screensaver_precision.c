@@ -57,8 +57,8 @@ int main(void) {
     Measure hp = measure(KB[i], 0), mp = measure(KB[i], 1);
     printf("kb %d  highp: maior passo %.3f px, %4.1f%% parados | mediump(fp16): maior passo %.3f px, %4.1f%% parados\n",
            i, hp.biggerStep, 100 * hp.frozen, mp.biggerStep, 100 * mp.frozen);
-    if (hp.biggerStep > 0.2 || hp.frozen > 0.01) { printf("FALHA: highp nao ficou liso\n"); failures++; }
-    if (mp.frozen < 0.5) { printf("FALHA: a simulacao fp16 nao reproduz mais o defeito\n"); failures++; }
+    if (hp.biggerStep > 0.2 || hp.frozen > 0.01) { printf("FAILED: highp didn't come out smooth\n"); failures++; }
+    if (mp.frozen < 0.5) { printf("FAILED: the fp16 simulation no longer reproduces the defect\n"); failures++; }
   }
   if (failures) return 1;
   printf("protetor_precisao: ok\n");

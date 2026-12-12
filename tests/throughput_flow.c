@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
   assert(strstr(d.report, "vazao_addon=2|ms="));
   assert(!strstr(d.report, "127.0.0.1") && !strstr(d.report, "localhost") &&
          !strstr(d.report, "/lento") && !strstr(d.report, "Local"));
-  puts("ok  relatorio com a vazao e sem url, host ou nome");
+  puts("ok  report with throughput and no url, host or name");
   atomic_store(&d.state, 0);
 
   // 3. OK again, and Back in the middle: cancels without waiting for the window.
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
   // The next opening, through the diagnostic, is the normal one.
   diagnostics_start();
   assert(!vz.is_open && !soSpeed && !diagnostics_wants_quit());
-  puts("ok  atalho abre direto no teste; Voltar do resultado sai da tela");
+  puts("ok  shortcut opens straight into the test; Back from the result leaves the screen");
 
   diagnostics_end();
   return 0;

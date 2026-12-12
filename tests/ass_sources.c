@@ -64,18 +64,18 @@ int main(void) {
   for (i = 0; i < 3; i++) {
     char c[256]; snprintf(c, sizeof c, "deploy/app/fonts/%s", NAMES[i]);
     source2[i] = read_in(c, &sizeSource[i]);
-    if (!source2[i]) { printf("fonte ausente: %s\n", c); return 2; }
+    if (!source2[i]) { printf("font missing: %s\n", c); return 2; }
   }
   printf("[1] primeira entrega com 3 fontes anexadas\n");
-  n = delivery(3); ok(n > 0, "quadro com imagens");
+  n = delivery(3); ok(n > 0, "frame with images");
   printf("[2] segunda entrega, mesmas 3 fontes (o lote seguinte do mkvass)\n");
-  n = delivery(3); ok(n > 0, "quadro com imagens (antes: abortava aqui)");
+  n = delivery(3); ok(n > 0, "frame with images (before: aborted here)");
   printf("[3] troca para faixa/episodio com MENOS fontes\n");
-  n = delivery(1); ok(n > 0, "1 fonte: quadro sem abortar");
-  n = delivery(0); ok(n > 0, "0 fontes (legenda externa): quadro sem abortar");
+  n = delivery(1); ok(n > 0, "1 font: frame without aborting");
+  n = delivery(0); ok(n > 0, "0 fonts (external subtitle): frame without aborting");
   printf("[4] mil lotes seguidos nao fazem a biblioteca crescer sem fim\n");
   for (i = 0; i < 1000 && n > 0; i++) n = delivery(3);
-  ok(n > 0, "1000 entregas, ultimo quadro com imagens");
+  ok(n > 0, "1000 deliveries, last frame with images");
   printf("[5] teto: 200 fontes DIFERENTES reiniciam a biblioteca sem abortar\n");
   { char *trash = malloc(4096);
     ass_render_gen(++g); ass_render_clear_sources();
@@ -86,7 +86,7 @@ int main(void) {
                           ass_render_frame_cpu(1.0); }
     }
     free(trash); }
-  n = delivery(3); ok(n > 0, "depois do reinicio, quadro com imagens");
-  printf("\n%s (%d falha%s)\n", failures ? "FALHOU" : "tudo ok", failures, failures == 1 ? "" : "s");
+  n = delivery(3); ok(n > 0, "after the restart, frame with images");
+  printf("\n%s (%d failure%s)\n", failures ? "FALHOU" : "tudo ok", failures, failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

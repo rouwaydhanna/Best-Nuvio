@@ -46,7 +46,7 @@ Testes (uma linha na tela cada, OK/FALHOU + mensagem; usuário manda foto):
 3 e 3b dão veredito objetivo após 3 s: quadros desenhados pela `.so` e
 `glGetError`, não "olhe se animou".
 
-## O que o build revelou (2026-09-24)
+## What the build revealed (2026-09-24)
 
 - **O workload .NET moderno (`net6.0-tizen`) só aceita Tizen ≥ 8.0**
   (`Samsung.Tizen.Sdk.Versions.targets`: plataformas 8.0–11.0). TV 2018–2022

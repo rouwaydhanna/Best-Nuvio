@@ -1,8 +1,8 @@
-// Tela de resultado do spike, fase 0 do plano. Uma linha por teste, OK/FALHOU
-// + mensagem. Depois do veredito dos testes GL (3 s) o relatorio sobe sozinho
-// (Relatorio.cs); se nao subir, a tela pede foto. Voltar sai.
-// Window.Instance e nao Window.Default: Instance existe nas APIs antigas, e o
-// alvo sao TVs antigas.
+// Spike result screen, phase 0 of the plan. One line per test, OK/FAILED
+// + message. After the GL tests' verdict (3 s) the report uploads on its own
+// (Relatorio.cs); if it doesn't upload, the screen asks for a photo. Back exits.
+// Window.Instance and not Window.Default: Instance exists in the old APIs, and the
+// target is old TVs.
 #pragma warning disable CS0618
 using System;
 using System.Collections.Generic;
@@ -35,8 +35,8 @@ namespace NvSpikeNui
         View coluna;
         string modelo = "?";
 
-        // Linhas na ordem da tela; as dos testes GL sao substituidas pelo
-        // veredito antes do envio.
+        // Lines in screen order; the GL test ones are replaced by the
+        // verdict before sending.
         readonly List<string> linhas = new List<string>();
         readonly List<TextLabel> rotulos = new List<TextLabel>();
         int idxGLView = -1, idxGLWindow = -1, idxEnvio = -1;
@@ -65,7 +65,7 @@ namespace NvSpikeNui
             AdicionaGLWindow();
             Linha(TestaSpikebin());
             Linha(TestaVersao());
-            idxEnvio = Linha(Relatorio.Ligado ? "Enviando relatorio em 3 s..." : "Envio desligado neste build: mande uma foto desta tela.");
+            idxEnvio = Linha(Relatorio.Ligado ? "Enviando relatorio em 3 s..." : "Sending is off in this build: send a photo of this screen.");
             Linha("Voltar sai do app.");
             AgendaVeredito();
         }
@@ -92,30 +92,30 @@ namespace NvSpikeNui
                 Exit();
         }
 
-        // Teste 1: DllImport da .so propria.
+        // Test 1: DllImport of our own .so.
         string TestaPing()
         {
             try
             {
                 int r = nv_ping();
-                return r == 42 ? "1. DllImport (.so propria): OK" : $"1. DllImport: FALHOU (nv_ping devolveu {r}, esperava 42)";
+                return r == 42 ? "1. DllImport (.so propria): OK" : $"1. DllImport: FAILED (nv_ping returned {r}, expected 42)";
             }
-            catch (Exception e) { return $"1. DllImport: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"1. DllImport: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
-        // Teste 2: pthread dentro da .so.
+        // Test 2: pthread inside the .so.
         string TestaThread()
         {
             try
             {
-                return nv_thread_test() != 0 ? "2. pthread na .so: OK" : "2. pthread na .so: FALHOU (thread nao rodou)";
+                return nv_thread_test() != 0 ? "2. pthread in the .so: OK" : "2. pthread in the .so: FAILED (thread didn't run)";
             }
-            catch (Exception e) { return $"2. pthread na .so: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"2. pthread in the .so: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
-        // Resultado dos testes GL so existe depois de alguns quadros: as
+        // GL test results only exist after a few frames: the
         // linhas nascem "aguardando" e um Timer de 3 s escreve o veredito
-        // (quadros desenhados pela .so + ultimo glGetError) e dispara o envio.
+        // (frames drawn by the .so + last glGetError) and triggers the upload.
         string erroGL0, erroGL1;
         int glErr0, glErr1;
         Timer veredito;
@@ -160,9 +160,9 @@ namespace NvSpikeNui
         }
 
 #if NV_API8 || NV_API9
-        void AdicionaGLView() => Linha("3. GLView + .so: N/D (GLView nao existe antes da API11 / Tizen 8)");
+        void AdicionaGLView() => Linha("3. GLView + .so: N/A (GLView doesn't exist before API11 / Tizen 8)");
 #else
-        // Teste 3: GLView (widget GL dentro da arvore NUI) desenhando pela .so.
+        // Test 3: GLView (GL widget inside the NUI tree) drawing through the .so.
         void AdicionaGLView()
         {
             try
@@ -175,13 +175,13 @@ namespace NvSpikeNui
             }
             catch (Exception e)
             {
-                Linha($"3. GLView + .so: FALHOU ({e.GetType().Name}: {e.Message})");
+                Linha($"3. GLView + .so: FAILED ({e.GetType().Name}: {e.Message})");
             }
         }
 #endif
 
         // Teste 3b: GLWindow (janela GLES inteira, o modelo do SDL de hoje),
-        // num retangulo no canto para nao cobrir a tela de resultado.
+        // in a rectangle in the corner so it doesn't cover the result screen.
         GLWindow glWindow;
         void AdicionaGLWindow()
         {
@@ -191,12 +191,12 @@ namespace NvSpikeNui
                 // A API do GLWindow mudou entre versoes (conferido por reflexao
                 // nos pacotes de referencia):
                 //   API8:  SetEglConfig(.., GLWindow.GLESVersion.Version_2_0),
-                //          RegisterGlCallback com quadro void, sem RenderingMode
+                //          RegisterGlCallback with a void frame, no RenderingMode
                 //          (continuo e o padrao do DALi)
                 //   API9:  SetEglConfig(.., GLESVersion.Version20),
-                //          RegisterGlCallback com quadro int, RenderingMode
+                //          RegisterGlCallback with an int frame, RenderingMode
                 //   API11: SetGraphicsConfig(.., GLESVersion.Version20),
-                //          RegisterGLCallbacks com quadro int, RenderingMode
+                //          RegisterGLCallbacks with an int frame, RenderingMode
 #if NV_API8
                 glWindow.SetEglConfig(false, false, 0, GLWindow.GLESVersion.Version_2_0);
                 glWindow.RegisterGlCallback(() => { }, () => { Desenha(1, 480, 270, ref erroGL1, ref glErr1); }, () => { });
@@ -219,7 +219,7 @@ namespace NvSpikeNui
             }
             catch (Exception e)
             {
-                Linha($"3b. GLWindow + .so: FALHOU ({e.GetType().Name}: {e.Message})");
+                Linha($"3b. GLWindow + .so: FAILED ({e.GetType().Name}: {e.Message})");
             }
         }
 
@@ -228,23 +228,23 @@ namespace NvSpikeNui
         {
             try
             {
-                // lib/ do pacote e so leitura e o zip nao garante o bit de
-                // execucao: copia para data/ e chmod, como o tailscale-tizen.
+                // the package's lib/ is read-only and the zip doesn't guarantee the
+                // execute bit: copy to data/ and chmod, like tailscale-tizen.
                 string exe = System.IO.Path.Combine(DirectoryInfo.Data, "spikebin");
                 System.IO.File.Copy(System.IO.Path.Combine(DirectoryInfo.Resource, "..", "lib", "spikebin"), exe, true);
-                if (chmod(exe, 0x1ED) != 0) return $"4. Process.Start(spikebin): FALHOU (chmod errno={Marshal.GetLastWin32Error()})";
+                if (chmod(exe, 0x1ED) != 0) return $"4. Process.Start(spikebin): FAILED (chmod errno={Marshal.GetLastWin32Error()})";
                 string destino = System.IO.Path.Combine(DirectoryInfo.Data, "spikebin.txt");
                 System.IO.File.Delete(destino);
                 using (var p = Process.Start(new ProcessStartInfo(exe, destino) { UseShellExecute = false }))
                 {
-                    if (!p.WaitForExit(5000)) return "4. Process.Start(spikebin): FALHOU (nao terminou em 5 s)";
+                    if (!p.WaitForExit(5000)) return "4. Process.Start(spikebin): FAILED (didn't finish in 5 s)";
                     bool escreveu = System.IO.File.Exists(destino);
                     return (p.ExitCode == 0 && escreveu)
                         ? "4. Process.Start(spikebin): OK"
-                        : $"4. Process.Start(spikebin): FALHOU (exit={p.ExitCode}, escreveu={escreveu})";
+                        : $"4. Process.Start(spikebin): FAILED (exit={p.ExitCode}, wrote={escreveu})";
                 }
             }
-            catch (Exception e) { return $"4. Process.Start(spikebin): FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"4. Process.Start(spikebin): FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         // Teste 5: versao do Tizen, modelo e runtime .NET; informativo.
@@ -257,7 +257,7 @@ namespace NvSpikeNui
                 if (!string.IsNullOrEmpty(m)) modelo = m;
                 return $"5. Tizen {versao ?? "?"} / modelo {modelo} / {RuntimeInformation.FrameworkDescription}";
             }
-            catch (Exception e) { return $"5. Versao/modelo: FALHOU ({e.GetType().Name}: {e.Message})"; }
+            catch (Exception e) { return $"5. Version/model: FAILED ({e.GetType().Name}: {e.Message})"; }
         }
 
         static void Main(string[] args)

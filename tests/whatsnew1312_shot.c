@@ -112,6 +112,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas da 1.3.12 gravadas.");
+  puts("PASS: 1.3.12 captures written.");
   return 0;
 }

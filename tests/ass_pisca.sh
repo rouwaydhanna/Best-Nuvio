@@ -9,7 +9,7 @@ if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists libass; then
 fi
 for face in Regular Medium; do
   [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] || {
-    echo "ass_pisca: falta NetflixSans-$face.otf; o teste passaria usando outra fonte" >&2
+    echo "ass_flicker: NetflixSans-$face.otf missing; the test would pass using another font" >&2
     exit 1
   }
 done

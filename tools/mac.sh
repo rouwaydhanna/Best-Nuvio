@@ -13,10 +13,10 @@
 set -e
 cd "$(dirname "$0")/.."
 # tools/env.sh encontra a configuracao existente; NUVIO_PROPERTIES pode
-# selecionar outro arquivo explicitamente.
+# select another file explicitly.
 for face in Regular Medium; do
   [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] || {
-    echo "Falta NetflixSans-$face.otf em deploy/app/fonts; o player nao exibiria a fonte escolhida" >&2
+    echo "NetflixSans-$face.otf missing in deploy/app/fonts; the player wouldn't show the chosen font" >&2
     exit 2
   }
 done
@@ -37,7 +37,7 @@ if pkg-config --exists libass; then
   read -r -a ASS_LIBS_ARR <<< "$(pkg-config --libs libass)"
   ASS_CFLAGS_ARR+=(-DNV_ASS_LIBASS)
 fi
-# Cada macro precisa ser UM argumento do compilador. O eval anterior quebrava
+# Each macro must be ONE compiler argument. The previous eval broke
 # SIMKL_APP_NAME="Better Nuvio" no espaco e impedia abrir o teste no Mac.
 ENV_FILE=$(mktemp)
 trap 'rm -f "$ENV_FILE"' EXIT

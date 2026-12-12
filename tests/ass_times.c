@@ -26,8 +26,8 @@ int main(int argc, char **argv) {
   if (argc < 3) return 2;
   l = ass_library_init(); ass_set_message_cb(l, nothing, NULL);
   r = read_in(l, argv[1]); s = read_in(l, argv[2]);
-  if (!r || !s) { printf("FALHA leitura\n"); return 1; }
-  if (r->n_events != s->n_events) { printf("FALHA eventos: ref %d, sidecar %d\n", r->n_events, s->n_events); return 1; }
+  if (!r || !s) { printf("FAILED read\n"); return 1; }
+  if (r->n_events != s->n_events) { printf("FAILED events: ref %d, sidecar %d\n", r->n_events, s->n_events); return 1; }
   n = r->n_events;
   a = malloc(sizeof *a * n); b = malloc(sizeof *b * n); da = malloc(sizeof *da * n); db = malloc(sizeof *db * n);
   for (i = 0; i < n; i++) {
@@ -42,9 +42,9 @@ int main(int argc, char **argv) {
     if (d > 10) bad++;
   }
   (void)da; (void)db;
-  printf("  libass: %d eventos, pior diferenca de Start %lld ms, %d acima de 10 ms, %d com duracao <= 0\n",
+  printf("  libass: %d events, worst Start difference %lld ms, %d above 10 ms, %d with duration <= 0\n",
          n, worst, bad, negatives);
-  if (bad || negatives) { printf("FALHA tempos do sidecar no libass\n"); return 1; }
+  if (bad || negatives) { printf("FAILED sidecar timings in libass\n"); return 1; }
   printf("ass_tempos: ok\n");
   return 0;
 }

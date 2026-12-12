@@ -11,7 +11,7 @@
     <label>NvSpike NUI 6.5</label>
     <icon>NvSpikeNui65.png</icon>
   </ui-application>
-  <!-- so o que o spike precisa: internet pro botao de "enviar relatorio"
+  <!-- only what the spike needs: internet for the "send report" button
        (POST pro endpoint de avisos, ver src/notices.c antes de reusar).
        Nivel PUBLIC, igual ao tools/tizen-config.xml do app WASM: partner
        exigiria registro Samsung que nao temos. -->

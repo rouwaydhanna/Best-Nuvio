@@ -39,23 +39,23 @@ int main(int argc, char **argv) {
     char *r;
     snprintf(u, sizeof u, "http://127.0.0.1:%d/img/%d.jpg", port, i);
     r = net_download(u, 5);
-    if (!r || strlen(r) != 2048) { printf("FALHOU: pedido %d\n", i); return 1; }
+    if (!r || strlen(r) != 2048) { printf("FAILED: request %d\n", i); return 1; }
     free(r);
   }
   after = connections();
   if (before != 1 || after != 1) {
-    printf("FALHOU: sete pedidos no mesmo fio abriram %d conexao(oes) (esperado 1)\n", after);
+    printf("FAILED: seven requests on the same thread opened %d connection(s) (expected 1)\n", after);
     return 1;
   }
-  printf("ok  sete pedidos no mesmo fio, uma conexao\n");
+  printf("ok  seven requests on the same thread, one connection\n");
   pthread_create(&f, NULL, otherThread, &error);
   pthread_join(f, NULL);
   after = connections();
   if (error || after != 2) {
-    printf("FALHOU: o segundo fio devia abrir a sua conexao (total %d, esperado 2)\n", after);
+    printf("FAILED: the second thread should open its own connection (total %d, expected 2)\n", after);
     return 1;
   }
-  printf("ok  outro fio, outra conexao (handle nao e compartilhado)\n");
+  printf("ok  another thread, another connection (handle isn't shared)\n");
   printf("rede_reuso: tudo ok\n");
   return 0;
 }

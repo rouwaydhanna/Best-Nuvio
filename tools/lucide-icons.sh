@@ -55,7 +55,7 @@ mkdir -p "$SVG"
 if [ "$1" != "--offline" ]; then
   curl -fsSL -o "$SVG/LICENSE" "https://raw.githubusercontent.com/lucide-icons/lucide/$TAG/LICENSE"
   for n in $NAMES; do
-    curl -fsSL -o "$SVG/$n.svg" "$BASE/$n.svg" || { echo "icones-lucide: $n nao existe em $TAG" >&2; exit 1; }
+    curl -fsSL -o "$SVG/$n.svg" "$BASE/$n.svg" || { echo "lucide-icons: $n doesn't exist in $TAG" >&2; exit 1; }
   done
 fi
 
@@ -79,10 +79,10 @@ done
 USADOS=$(grep -ho '"aj_[a-z0-9-]*"' src/*.c | tr -d '"' | sed 's/^aj_//' | sort -u)
 FALHA=0
 for n in $USADOS; do
-  case " $(echo $NAMES) " in *" $n "*) ;; *) echo "icones-lucide: src/ usa aj_$n, que nao esta em NOMES" >&2; FALHA=1 ;; esac
+  case " $(echo $NAMES) " in *" $n "*) ;; *) echo "lucide-icons: src/ uses aj_$n, which isn't in NOMES" >&2; FALHA=1 ;; esac
 done
 for n in $NAMES; do
-  printf '%s\n' "$USADOS" | grep -qx "$n" || { echo "icones-lucide: aj_$n nao e usado em src/" >&2; FALHA=1; }
+  printf '%s\n' "$USADOS" | grep -qx "$n" || { echo "lucide-icons: aj_$n isn't used in src/" >&2; FALHA=1; }
 done
 [ "$FALHA" = 0 ] || exit 1
 echo "icones-lucide: $(echo $NAMES | wc -w | tr -d ' ') icones em $DIR/aj_*.png (Lucide $TAG)"

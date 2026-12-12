@@ -21,7 +21,7 @@
 #include "../src/recommend.c"
 
 static int failures;
-#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FALHA: " __VA_ARGS__); \
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAILED: " __VA_ARGS__); \
                                          printf("\n"); } } while (0)
 
 int main(void) {
@@ -30,7 +30,7 @@ int main(void) {
   char *health;
 
   if (!dir || !dir[0]) {
-    printf("recomenda_e2e: NUVIO_DADOS nao esta no ambiente; recusando rodar\n");
+    printf("recommend_e2e: NUVIO_DADOS isn't in the environment; refusing to run\n");
     return 2;
   }
   data_start(dir);
@@ -52,7 +52,7 @@ int main(void) {
   // line 2 refresh, line 3 "anonima".
   data_write("sessao.txt", "tok-e2e\n\n0\n");
   session_start();
-  CHECK(session_token()[0] != 0, "sessao_token devolveu vazio");
+  CHECK(session_token()[0] != 0, "sessao_token returned empty");
   if (!mtx) mtx = SDL_CreateMutex();
 
   CHECK(identity(cab), "identidade montou os cabecalhos");
@@ -60,19 +60,19 @@ int main(void) {
   CHECK(!strcmp(cab[1], "X-Nuvio-Auth: nuvio"), "via: [%s]", cab[1]);
 
   CHECK(register_(cab), "POST /v1/eu registrou");
-  CHECK(!strcmp(myId, "nuvio:e2e"), "id devolvido pelo servidor: [%s]", myId);
+  CHECK(!strcmp(myId, "nuvio:e2e"), "id returned by the server: [%s]", myId);
 
   readContacts(cab);
   printf("contatos: %d\n", nContacts);
-  CHECK(nContacts >= 1, "o vinculo do .sh apareceu na lista de contatos");
+  CHECK(nContacts >= 1, "the .sh link showed up in the contact list");
 
   // First read: the server responds 200 and sends an ETag.
   CHECK(readRecs(cab) == 1, "GET /v1/rec respondeu");
   printf("recebidas: %d, cursor %lld, etag %s\n", nItems, cursor, etagRec);
   CHECK(etagRec[0] == '"', "ETag veio do servidor: [%s]", etagRec);
-  CHECK(nItems >= 1, "a recomendacao plantada pelo .sh chegou (%d)", nItems);
+  CHECK(nItems >= 1, "the recommendation planted by the .sh arrived (%d)", nItems);
   CHECK(cursor > 0, "o cursor avancou: %lld", cursor);
-  CHECK(recommend_n_new() >= 1, "ela conta para o selo: %d",
+  CHECK(recommend_n_new() >= 1, "it counts for the badge: %d",
           recommend_n_new());
   { RecItem r;
     if (recommend_item(0, &r)) {
@@ -90,7 +90,7 @@ int main(void) {
       // right thing — the identity is a Nuvio account, which does not expose a
       // photo in the verification.
       CHECK(r.rating == 88, "nota em centesimos: %d", r.rating);
-      CHECK(!r.ofAvatar[0], "conta Nuvio chega sem foto: [%s]", r.ofAvatar);
+      CHECK(!r.ofAvatar[0], "Nuvio account arrives without a photo: [%s]", r.ofAvatar);
     } }
 
   // Send back, through the path the interface uses.
@@ -115,8 +115,8 @@ int main(void) {
   { int before = nItems;
     long long cursorBefore = cursor;
     CHECK(readRecs(cab) == 1, "a segunda consulta respondeu");
-    CHECK(nItems == before, "a segunda consulta nao mexeu na lista");
-    CHECK(cursor == cursorBefore, "a segunda consulta nao mexeu no cursor"); }
+    CHECK(nItems == before, "the second query didn't touch the list");
+    CHECK(cursor == cursorBefore, "the second query didn't touch the cursor"); }
 
   printf(failures ? "recomenda_e2e: %d falhas\n" : "recomenda_e2e: ok\n", failures);
   return failures ? 1 : 0;

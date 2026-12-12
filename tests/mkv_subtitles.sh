@@ -7,7 +7,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 FFMPEG=${FFMPEG:-$(command -v ffmpeg || echo /opt/homebrew/bin/ffmpeg)}
-[ -x "$FFMPEG" ] || { echo "mkv_subtitles.sh: ffmpeg nao encontrado em $FFMPEG"; exit 1; }
+[ -x "$FFMPEG" ] || { echo "mkv_subtitles.sh: ffmpeg not found in $FFMPEG"; exit 1; }
 
 DIR=$(mktemp -d /tmp/nuvio-mkvleg.XXXXXX)
 trap 'kill $SRV 2>/dev/null || true; rm -rf "$DIR"' EXIT
@@ -62,7 +62,7 @@ python3 tests/server_range.py "$DIR" > "$DIR/porta.txt" &
 SRV=$!
 for _ in $(seq 1 50); do grep -q porta "$DIR/porta.txt" 2>/dev/null && break; sleep 0.1; done
 PORTA=$(awk '/porta/{print $2}' "$DIR/porta.txt")
-[ -n "$PORTA" ] || { echo "mkv_subtitles.sh: servidor nao subiu"; exit 1; }
+[ -n "$PORTA" ] || { echo "mkv_subtitles.sh: server didn't start"; exit 1; }
 
 cc -Isrc tests/mkv_subtitles.c src/mkv.c \
   src/net.c src/net_url.c src/data.c -o /tmp/nuvio-mkv-legendas-tests -O1 -g -Wall \

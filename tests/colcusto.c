@@ -39,14 +39,14 @@ int main(void) {
     k += (size_t)snprintf(json + k, sizeof json - k, "]}");
   }
   k += (size_t)snprintf(json + k, sizeof json - k, "]}]}");
-  if (col_set_json(json) != FOLDERS) { puts("colcusto: FALHOU ao montar as pastas"); return 1; }
+  if (col_set_json(json) != FOLDERS) { puts("colcusto: FAILED to build the folders"); return 1; }
 
   t0 = clock();
   for (p = 0; p < LAPS; p++)
     trash = col_by_catalog("https://a/b", "movie", "nao_existe");
   ms = (double)(clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
   (void)trash;
-  printf("col_por_catalogo: %d pastas x %d fontes, %d chamadas sem casar = %.1f ms "
+  printf("col_by_catalog: %d folders x %d sources, %d calls without a match = %.1f ms "
          "(%.0f ns por chamada)\n",
          FOLDERS, SOURCES, LAPS, ms, ms * 1e6 / LAPS);
   puts("colcusto: medido");

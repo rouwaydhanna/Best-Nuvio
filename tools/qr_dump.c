@@ -2,7 +2,7 @@
 #include "qr.h"
 int main(int argc, char **argv) {
   Qr q; int x, y;
-  if (argc < 2 || !qr_generate(&q, argv[1])) { printf("nao coube\n"); return 1; }
+  if (argc < 2 || !qr_generate(&q, argv[1])) { printf("didn't fit\n"); return 1; }
   printf("%d\n", q.side);
   for (y = 0; y < q.side; y++) {
     for (x = 0; x < q.side; x++) putchar(qr_module(&q, x, y) ? '1' : '0');

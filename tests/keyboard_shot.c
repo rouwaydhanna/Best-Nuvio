@@ -135,11 +135,11 @@ int main(int argc, char **argv) {
     }
     for (p = XT; *p; p++)
       if (!watched[(unsigned char)*p]) {
-        printf("FALHA: simbolo '%c' inalcancavel no teclado Xtream\n", *p);
+        printf("FAILED: symbol '%c' unreachable on the Xtream keyboard\n", *p);
         failed = 1;
       }
     // Without leaving early: the captures serve precisely to see the failure.
-    if (!failed) puts("ok: os 73 simbolos do teclado Xtream sao alcancaveis");
+    if (!failed) puts("ok: the 73 symbols of the Xtream keyboard are reachable");
   }
 
   keyboard_open_with("Xtream username", "As your provider gave it", 48, XT, "joao2024");

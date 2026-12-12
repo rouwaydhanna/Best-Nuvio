@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- tizen40: alvo pra TVs antigas (Tizen 4.x). Sem GLView publico nessa
+  <!-- tizen40: target for old TVs (Tizen 4.x). No public GLView in that
        API: testes 1,2,4,5 apenas (teste 3 fica "N/D" no app). Usa
        ElmSharp direto, sem Xamarin.Forms, pra minimizar dependencia. -->
   <PropertyGroup>

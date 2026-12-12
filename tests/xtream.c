@@ -80,7 +80,7 @@ int main(void) {
   // Reload from "disk": what was saved is what comes back.
   assert(strstr(disk, "servidor\thttp://meu.servidor.tv:8080\n"));
   assert(strstr(disk, "# CREDENCIAL"));
-  puts("ok  cadastro: normaliza, mascara, grava com aviso");
+  puts("ok  sign-up: normalizes, masks, writes with a warning");
 
   n = xtream_channels(c, 16);
   assert(n == 3);                              // the one with an empty name is left out
@@ -91,7 +91,7 @@ int main(void) {
   assert(!strcmp(c[1].id, "xtream:202") && !strcmp(c[1].category, "Not\xc3\xad" "cias"));
   assert(!strcmp(c[2].id, "xtream:404") && !strcmp(c[2].category, "Other"));
   assert(strstr(lastUrl, "username=joao%40x&password=s%26nha%201&action=get_live_streams"));
-  puts("ok  canais: id numero ou texto, categoria por id, sem categoria = Outros");
+  puts("ok  channels: numeric or text id, category by id, no category = Others");
 #ifdef NV_XTREAM_PROXY_TEST
   // Tizen: an http panel goes through the worker, with the WHOLE url escaped in
   // a single parameter (the & in the password can't become another worker parameter).
@@ -109,13 +109,13 @@ int main(void) {
   assert(xtream_url("xtream:101", url, sizeof url));
   assert(!strcmp(url, "http://meu.servidor.tv:8080/live/joao%40x/s%26nha%201/101.m3u8"));
   assert(!xtream_url("tt123", url, sizeof url));
-  puts("ok  url: servidor/live/usuario/senha/id.m3u8, com escape");
+  puts("ok  url: server/live/user/password/id.m3u8, with escaping");
 
   refuse = 1;
-  assert(xtream_channels(c, 16) == 0);           // auth 0 nao vira lista
+  assert(xtream_channels(c, 16) == 0);           // auth 0 doesn't become a list
   assert(xtream_last_crash() == XT_REFUSED);
   refuse = 0;
-  puts("ok  credencial recusada: zero canais, sem lixo");
+  puts("ok  refused credential: zero channels, no garbage");
 
   // #112: a server that doesn't respond (the "falhou em http://..." from record
   // 1647) is distinct from a refused credential, and the next good response clears it.
@@ -124,17 +124,17 @@ int main(void) {
   assert(xtream_last_crash() == XT_NO_REPLY);
   mute = 0;
   assert(xtream_channels(c, 16) == 3 && xtream_last_crash() == XT_OK);
-  puts("ok  falha da lista: sem resposta, recusada e recuperada sao distintas");
+  puts("ok  list failure: no reply, refused and recovered are distinct");
 
   xtream_forget();
   assert(!xtream_configured() && !hasDisk);
   assert(!xtream_url("xtream:101", url, sizeof url));
-  puts("ok  esquecer: apaga o arquivo e a URL deixa de existir");
+  puts("ok  forget: deletes the file and the URL stops existing");
 
   xtream_set_server("https://seguro.tv");
   assert(!strcmp(xtream_server_short(), "seguro.tv"));
   assert(strstr(disk, "servidor\thttps://seguro.tv\n"));
-  puts("ok  https preservado quando digitado");
+  puts("ok  https kept when typed");
   // https doesn't have the block: it goes straight on both targets, with no third party in between.
   xtream_set_user("u"); xtream_set_password("p");
   assert(xtream_channels(c, 16) == 3);

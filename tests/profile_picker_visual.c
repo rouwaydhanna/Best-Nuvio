@@ -141,7 +141,7 @@ int main(void) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #endif
-  win = SDL_CreateWindow("Nuvio: revisao da escolha de perfil",
+  win = SDL_CreateWindow("Nuvio: profile picker review",
                          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                          1920, 1080, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
   assert(win);
@@ -163,10 +163,10 @@ int main(void) {
     const char *tmp = getenv("NUVIO_TESTE_DIR");
     if (!tmp || !*tmp || !d || strcmp(d, tmp)) {
       fprintf(stderr,
-              "perfilsel_visual: recusando rodar fora de uma pasta descartavel.\n"
+              "profile_picker_visual: refusing to run outside a throwaway folder.\n"
               "  dados_dir()=%s   NUVIO_TESTE_DIR=%s\n"
-              "  Rode por tests/profile_picker.sh --capturas, que exporta NUVIO_DADOS.\n",
-              d && *d ? d : "(nenhuma)", tmp ? tmp : "(vazia)");
+              "  Run through tests/profile_picker.sh --capturas, which exports NUVIO_DADOS.\n",
+              d && *d ? d : "(none)", tmp ? tmp : "(vazia)");
       return 1;
     } }
 
@@ -189,7 +189,7 @@ int main(void) {
   settingsOfTest(0);
   profile_picker_start();
   capture("/tmp/nuvio-perfilsel-2.bmp");
-  keycode(SDLK_RIGHT); // perfil 2 -> Adicionar Perfil
+  keycode(SDLK_RIGHT); // profile 2 -> Add Profile
   profile_picker_update(0.05f, SDL_GetTicks());
   keycode(SDLK_RETURN);
   { ProfileSelTestState e;
@@ -304,6 +304,6 @@ int main(void) {
 
   tex_end(); txt_end(); gfx_end();
   SDL_GL_DeleteContext(gl); SDL_DestroyWindow(win); SDL_Quit();
-  puts("PASS: capturas em /tmp/nuvio-perfilsel-*.bmp (dados de teste, sem conta real).");
+  puts("PASS: captures in /tmp/nuvio-perfilsel-*.bmp (test data, no real account).");
   return 0;
 }

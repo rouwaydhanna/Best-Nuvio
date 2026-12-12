@@ -44,9 +44,9 @@
   }
   function assPoll() {
     var s = assCall("nv_tizen_ass_state", "string");
-    // Uma leitura direta, depois de a segunda sessão ficar pronta/pausada,
-    // distingue ausência no firmware de uma lista antiga no cache do bridge.
-    // A fixture é local e não contém título, faixa ou URL de uma pessoa.
+    // A direct read, after the second session is ready/paused,
+    // tells apart absence in the firmware from an old list in the bridge cache.
+    // The fixture is local and contains no person's title, track or URL.
     if (s && s.indexOf("fase=embedded-text-nao-exposta") >= 0 && !window.__assRawRead) {
       window.__assRawRead = true;
       try {
@@ -89,19 +89,19 @@
       window.__assStarted = true;
     }
     assPoll();
-    // A contagem do ciclo começa no loadCompleted do AVPlay. Assim uma rede
-    // lenta não transforma o seek em uma ação durante prepare.
+    // The cycle count starts at AVPlay's loadCompleted. That way a slow
+    // network doesn't turn the seek into an action during prepare.
     if (!window.__assTimers) {
       if (!assCall("nv_tizen_ass_prepared", "number")) { setTimeout(assStart, 500); return; }
       window.__assTimers = true;
       // A primeira janela busca o cue em 2 s e fica pausada indefinidamente;
-      // a segunda abertura só começa quando o coordenador envia o comando
-      // explícito pelo servidor da fixture.
+      // the second opening only starts when the coordinator sends the
+      // explicit command through the fixture server.
       setTimeout(function () { assCall("nv_tizen_ass_seek", "number", ["number"], [2]); }, 1000);
       setTimeout(function () { assHoldExternal(Date.now() + 20000); }, 2500);
     }
-    // O loop SDL/GL do entrypoint diagnóstico bombeia e desenha a cada rAF;
-    // aqui só atualizamos o painel, para não chamar AVPlay em paralelo.
+    // The SDL/GL loop of the diagnostic entrypoint pumps and draws on every rAF;
+    // here we only update the panel, so as not to call AVPlay in parallel.
     if (!window.__assPanelTimer) {
       window.__assPanelTimer = true;
       setInterval(function () { assPoll(); assControlPoll(); }, 250);

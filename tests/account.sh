@@ -35,4 +35,4 @@ echo "==> QR legivel por leitor de verdade"
 cc tools/qr_dump.c src/qr.c -o "$TMP/qr" -Isrc
 PY=${NUVIO_PY:-/tmp/qrvenv/bin/python}
 if [ -x "$PY" ]; then "$PY" tools/qr_check.py "$TMP/qr"
-else echo "   PULADO: sem venv com opencv (ver o cabecalho de tools/qr_check.py)"; fi
+else echo "   SKIPPED: no venv with opencv (see the header of tools/qr_check.py)"; fi

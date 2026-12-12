@@ -182,7 +182,7 @@ static void noKeys(void) {
   assert(!debrid_resolve("deadbeef", -1, url, sizeof url));
   debrid_set_key("offcloud", "k");     // service nobody resolves here
   assert(!debrid_active());
-  OK("sem chave nao resolve, e servico desconhecido continua ignorado");
+  OK("no key doesn't resolve, and an unknown service is still ignored");
 }
 
 static void realDebrid(void) {
@@ -196,7 +196,7 @@ static void realDebrid(void) {
   assert(!strcmp(url, "https://x.download.real-debrid.com/d/QQ/Show.S02E05.mkv"));
   assert(!strcmp(bodySelectRD, "files=2"));   // S02E05, and not the biggest (S02E04)
   assert(hitRDUnrestrict);
-  OK("Real-Debrid resolve 2x05 pelo nome do arquivo");
+  OK("Real-Debrid resolves 2x05 by the file name");
 
   debrid_set_episode(0, 0);
   assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));
@@ -213,7 +213,7 @@ static void realDebrid(void) {
     assert(!strstr(pub, "Show.S02E05.mkv"));
     assert(strstr(pub, "x.download.real-debrid.com"));  // the host stays: it's what diagnoses
     assert(strstr(pub, "/...")); }
-  OK("o link do Real-Debrid nao vai inteiro para o log");
+  OK("the Real-Debrid link doesn't go whole into the log");
 }
 
 static void torbox(void) {
@@ -233,7 +233,7 @@ static void torbox(void) {
   assert(strstr(urlRequestdl, "file_id=1"));     // the S02E05, not the biggest
   assert(strstr(urlRequestdl, "torrent_id=77"));
   assert(strstr(ctCreateTB, "multipart/form-data; boundary="));
-  OK("TorBox: checkcached -> createtorrent -> mylist -> requestdl, arquivo por SxxEyy");
+  OK("TorBox: checkcached -> createtorrent -> mylist -> requestdl, file by SxxEyy");
 
   // not cached: stops at the first query and does NOT send a create — the
   // house rule is to never ask the service to start downloading
@@ -242,7 +242,7 @@ static void torbox(void) {
   assert(!debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(!url[0]);
   assert(hitTB[0] == 1 && hitTB[1] == 0 && hitTB[2] == 0 && hitTB[3] == 0);
-  OK("TorBox fora de cache devolve 0 sem criar torrent");
+  OK("TorBox not cached returns 0 without creating a torrent");
   tbEmCache = 1;
 }
 
@@ -265,7 +265,7 @@ static void torboxP2P(void) {
   assert(!debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(hitTB[0] == 1 && hitTB[1] == 0);
   assert(debrid_outside_of_cache() == 1);
-  OK("P2P TorBox: o automatico nao manda baixar, e conta o torrent fora de cache");
+  OK("P2P TorBox: automatic doesn't order a download, and counts the uncached torrent");
 
   memset(hitTB, 0, sizeof hitTB);
   tbDownloading = 1; tbSoCache = -1; url[0] = 0;
@@ -276,7 +276,7 @@ static void torboxP2P(void) {
   assert(tbSoCache == 0);                      // told it to DOWNLOAD, not "only if cached"
   assert(hitTB[0] == 1 && hitTB[1] == 1);  // checkcached once, one createtorrent
   assert(hitTB[3] == 0);                     // requestdl de torrent inacabado falharia
-  OK("P2P TorBox: escolha manual cria o torrent sem add_only_if_cached e diz 37% baixando");
+  OK("P2P TorBox: manual pick creates the torrent without add_only_if_cached and says 37% downloading");
 
   memset(hitTB, 0, sizeof hitTB);
   tbDownloading = 0; url[0] = 0;
@@ -290,7 +290,7 @@ static void torboxP2P(void) {
   tbEmCache = 1; tbSoCache = -1;
   assert(debrid_resolve_chosen("DEADBEEF", -1, url, sizeof url, serv, sizeof serv, &pct) == 1);
   assert(tbSoCache == 1 && hitTB[1] == 1);
-  OK("escolha manual de torrent em cache nao pede download");
+  OK("manual pick of a cached torrent doesn't ask for a download");
 
   // Cached on Premiumize and not on TorBox: plays through Premiumize and TorBox
   // is NOT told to download.
@@ -310,7 +310,7 @@ static void torboxP2P(void) {
   memset(hitTB, 0, sizeof hitTB);
   assert(debrid_resolve_chosen("DEADBEEF", -1, url, sizeof url, serv, sizeof serv, &pct) == 0);
   assert(hitTB[0] == 0 && hitTB[1] == 0);
-  OK("escolha manual respeita conta sem plano");
+  OK("manual pick respects an account without a plan");
   tbCreate403 = 0; tbEmCache = 1; pmEmCache = 1;
   debrid_forget();
 }
@@ -340,7 +340,7 @@ static void torbox403(void) {
   assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(hitTB[0] == 1 && hitTB[1] == 1);
   assert(hitPM[0] == 3);
-  OK("TorBox 403 de conta: para nesta busca e passa ao Premiumize");
+  OK("TorBox account 403: stops in this search and moves on to Premiumize");
 
   // new search: TorBox is tried again (the account may have been fixed)
   debrid_new_search();
@@ -359,7 +359,7 @@ static void torbox403(void) {
   assert(!debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(hitTB[1] == 2);
   assert(!debrid_refuses(rec, sizeof rec));
-  OK("403 de 'not cached' nao bloqueia o servico");
+  OK("'not cached' 403 doesn't block the service");
   tbCreate403 = 0; pmEmCache = 1;
   debrid_forget();
 }
@@ -377,7 +377,7 @@ static void noPlan(void) {
   debrid_new_search();
   memset(hitTB, 0, sizeof hitTB); memset(hitPM, 0, sizeof hitPM);
   tbCreate403 = 1; pmEmCache = 1; pmNoPlan = 0;
-  assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));   // PM ainda serve
+  assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));   // PM still works
   assert(hitTB[1] == 1);
   assert(debrid_no_plan() == 2);                  // bit do TorBox
   assert(debrid_active());
@@ -386,13 +386,13 @@ static void noPlan(void) {
     assert(debrid_resolve("DEADBEEF", -1, url, sizeof url)); }
   assert(hitTB[0] == 1 && hitTB[1] == 1);
   assert(debrid_refuses(rec, sizeof rec) && !strcmp(rec, "TorBox free-plan"));
-  OK("TorBox PLAN_RESTRICTED_FEATURE: fora pela sessao, nao so pela busca");
+  OK("TorBox PLAN_RESTRICTED_FEATURE: out for the session, not just the search");
 
   // warning: only once
   assert(debrid_no_plan_new() == 2);
   assert(debrid_no_plan_new() == 0);
   assert(strstr(debrid_no_plan_phrase(2), "TorBox account is free"));
-  OK("aviso de conta sem plano sai uma vez por sessao");
+  OK("no-plan account warning goes out once per session");
 
   // Free Premiumize: directdl's 200 "Account not premium." is an ACCOUNT one
   pmNoPlan = 1;
@@ -405,7 +405,7 @@ static void noPlan(void) {
   assert(strstr(debrid_no_plan_phrase(4), "Premiumize account is free"));
   assert(strstr(debrid_no_plan_phrase(6), "debrid accounts are free"));
   assert(debrid_no_plan_new() == 4);
-  OK("Premiumize 'Account not premium.': fora pela sessao; sem servico, debrid inativo");
+  OK("Premiumize 'Account not premium.': out for the session; no service, debrid inactive");
 
   // a NEW key for the service counts again (the person subscribed)
   debrid_set_key("premiumize", "outra-chave-pm");
@@ -414,7 +414,7 @@ static void noPlan(void) {
   pmNoPlan = 0; tbCreate403 = 0;
   debrid_forget();
   assert(!debrid_no_plan());
-  OK("chave nova ou logout limpam a conta sem plano");
+  OK("new key or logout clears the no-plan account");
 }
 
 static void premiumize(void) {
@@ -445,7 +445,7 @@ static void premiumize(void) {
   assert(!debrid_resolve("deadbeef", -1, url, sizeof url));
   assert(!url[0]);
   assert(hitPM[0] == 1 && hitPM[1] == 0);   // doesn't even get to ask for the link
-  OK("Premiumize fora de cache devolve 0 sem pedir directdl");
+  OK("Premiumize uncached returns 0 without asking for directdl");
   pmEmCache = 1;
 }
 
@@ -461,7 +461,7 @@ static void order(void) {
   assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(strstr(url, "torbox.app"));
   assert(hitPM[0] == 0);          // didn't even get to ask Premiumize
-  OK("com duas chaves o TorBox vem antes do Premiumize");
+  OK("with two keys TorBox comes before Premiumize");
 
   // And with all three, Real-Debrid comes before everybody.
   debrid_set_key("realdebrid", K_RD);
@@ -470,7 +470,7 @@ static void order(void) {
   assert(debrid_resolve("DEADBEEF", -1, url, sizeof url));
   assert(strstr(url, "real-debrid.com"));
   assert(hitTB[0] == 0);
-  OK("com as tres chaves o Real-Debrid resolve primeiro");
+  OK("with the three keys Real-Debrid resolves first");
 
   debrid_forget();
   assert(!debrid_active());
@@ -503,7 +503,7 @@ static void parser(void) {
   assert(n == 5);
   assert(v[0].outsideCache && !v[1].outsideCache && v[2].outsideCache && !v[3].outsideCache && v[4].outsideCache);
   free(v);
-  OK("parser: marca fora de cache (⏳, [TB download], uncached) e nao a cacheada (⚡, [TB+])");
+  OK("parser: marks uncached (⏳, [TB download], uncached) and not the cached one (⚡, [TB+])");
 
   n = stream_extract(
     "{\"streams\":[{\"name\":\"FrostStream\",\"title\":\"Auto\","
@@ -519,7 +519,7 @@ static void parser(void) {
   assert(!strcmp(v[1].provider, "AIOStreams"));
   assert(!strcmp(v[1].addonName, "AIOStreams | Idioma Original"));
   free(v);
-  OK("parser: titulo e linhas da fonte, nome completo do addon separado do provider");
+  OK("parser: title and source lines, full addon name separate from the provider");
 }
 
 int main(void) {
@@ -572,7 +572,7 @@ int main(void) {
   // but the host stays, which is what diagnoses which service answered
   assert(strstr(capt, "store-1.torbox.app"));
   assert(strstr(capt, "a.pm.me"));
-  OK("nenhuma chave e nenhum caminho de link sai no stdout do app");
+  OK("no key and no link path goes out on the app's stdout");
 
   // THE 403 BODY IS IN THE LOG, with the line in the format searched for in D1,
   // and the key it carried became ***.
@@ -585,7 +585,7 @@ int main(void) {
   assert(strstr(capt, "[debrid] Premiumize: account without an API plan; off for the rest of the session"));
   // the line searched for in D1 when someone says "P2P doesn't play"
   assert(strstr(capt, "[debrid] TorBox: deadbeef downloading on TorBox (37%, state=downloading); stays in the account, "));
-  OK("corpo do 403 no log, sem a chave");
+  OK("403 body in the log, without the key");
 
   puts("debrid: tudo ok");
   return 0;

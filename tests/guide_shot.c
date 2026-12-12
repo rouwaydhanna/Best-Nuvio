@@ -46,8 +46,8 @@ static void capture(const char *name_str, SDL_Window *win) {
     drawCard(&channels[3], 120.0f + G_CARD_W + 40.0f,
                  120.0f + G_CARD_H + 40.0f, 1.0f, 1.0f, nowT);
     { TxtLine l = txt_line(TXT_CAPTION,
-        "esquerda: sem foco   direita: com foco   "
-        "linha 1: logo recortado   linha 2: logo com fundo proprio",
+        "left: no focus   right: with focus   "
+        "row 1: cropped logo   row 2: logo with its own background",
         170, 172, 180, 255);
       txt_draw(l, 120.0f, 120.0f + (G_CARD_H + 40.0f) * 2.0f + 10.0f); }
     if (i == 89) {
@@ -188,7 +188,7 @@ static void seedGuide(void) {
     { "Discovery", 0, 2 }, { "Canal 24h Classicos", 0, 3 },
   };
   int i, n = (int)(sizeof C / sizeof C[0]), w = 0, c;
-  // Ordem publicada = agrupada por categoria, como pack() deixa.
+  // Published order = grouped by category, as pack() leaves it.
   for (c = 0; c < 2; c++)
     for (i = 0; i < n; i++) {
       if (C[i].cat != c) continue;
@@ -260,7 +260,7 @@ int main(int argc, char **argv) {
     assert(descTemplate("Filmes o dia todo. Categoria: Filmes Qualidades: HD 2 fonte(s) Sinal SP", &d));
     assert(d.nq == 1 && d.sources == 2 && !strcmp(d.rest, "Filmes o dia todo. Sinal SP"));
     assert(!descTemplate("Canal de esportes com jogos ao vivo.", &d));
-    puts("ok: molde da descricao do addon"); }
+    puts("ok: addon description template"); }
 
   snprintf(name_str, sizeof name_str, "%s-cartoes.bmp", out2);
   capture(name_str, w);
@@ -400,6 +400,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(gl);
   SDL_DestroyWindow(w);
   SDL_Quit();
-  puts("PASS: capturas do cartao de canal e da tela do guia gravadas.");
+  puts("PASS: channel card and guide screen captures written.");
   return 0;
 }

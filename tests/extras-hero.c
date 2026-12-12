@@ -3,7 +3,7 @@
 #include <string.h>
 
 static int check(const char *name_str, int ok) {
-  if (!ok) { fprintf(stderr, "FALHOU: %s\n", name_str); return 1; }
+  if (!ok) { fprintf(stderr, "FAILED: %s\n", name_str); return 1; }
   printf("ok %s\n", name_str);
   return 0;
 }
@@ -23,10 +23,10 @@ int main(void) {
               extras_hero_trailer_parse(json, id, sizeof id) == 2 &&
               !strcmp(id, "AbC_123-xYz"));
   strcpy(id, "stale");
-  rc |= check("parser rejeita resposta sem video elegivel",
+  rc |= check("parser rejects a reply without an eligible video",
               extras_hero_trailer_parse("{\"results\":[{\"site\":\"Vimeo\",\"type\":\"Trailer\",\"key\":\"abc123\"}]}",
                                         id, sizeof id) == 0 && !id[0]);
   rc |= check("parser tolera corpo ausente", extras_hero_trailer_parse(NULL, id, sizeof id) == 0 && !id[0]);
-  puts(rc ? "extras-hero: FALHOU" : "extras-hero: tudo ok");
+  puts(rc ? "extras-hero: FAILED" : "extras-hero: tudo ok");
   return rc ? 1 : 0;
 }
