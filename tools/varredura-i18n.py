@@ -270,7 +270,7 @@ IGNORAR = {
     # Debug overlay diagnostics (assrender.c), developer text, not UI copy.
     "presentation-time libass; eventos=%d fontes=%d time=%lldms render=%.2fms max=%.2fms",
     "-perfil",                      # sufixo de nome de arquivo (ajustes.c)
-    "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h",
+    "biblioteca.h", "catalogo.h", "fileiras.h", "perfil.h", "legenda.h", "historico.h",
     "perfil.txt",                   # #include e nome de arquivo
     "com.webos.media.client.nuvio", # id do cliente LS2
     # LS2 service names (video.c): luna bus addresses, not UI copy.

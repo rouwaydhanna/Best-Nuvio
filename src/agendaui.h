@@ -22,6 +22,9 @@ int  agendaui_quer_sair(void);   // 1 when Back should close the screen
 // IMDb id of the title that the context menu (hold OK) asked to open, or
 // NULL. Consumed once — the same contract as avisos_pediu_abrir.
 const char *agendaui_pediu_abrir(void);
+// "movie" or "tv": the kind of the id above, for a "tmdb:<n>" id that the
+// catalog does not know (a watched title Trakt has no IMDb id for).
+const char *agendaui_pediu_tipo(void);
 int  agendaui_menu_aberto(void);
 
 // THE ALARM CLOCK, drawn on any screen that talks about a reminder (the agenda

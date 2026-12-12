@@ -1771,12 +1771,19 @@ void app_atualizar(float dt, Uint32 agora) {
     const char *alvo = spainel_pediu_abrir();
     if (!alvo) alvo = recomenda_pediu_abrir();   // mesmo contrato, outra origem
     if (!alvo) alvo = avisos_pediu_abrir();
-    if (!alvo && tela == TELA_AGENDA) alvo = agendaui_pediu_abrir();
+    const char *tipoAlvo = NULL;
+    if (!alvo && tela == TELA_AGENDA) {
+      alvo = agendaui_pediu_abrir();
+      if (alvo) tipoAlvo = agendaui_pediu_tipo();
+    }
     if (!alvo && abrirTeste[0]) { alvo = abrirTeste; abrirTeste[0] = 0; }
     if (!alvo) alvo = protetor_pediu_abrir();   // OK on a screensaver picture
     if (alvo && alvo[0]) {
       int k = cat_indice_por_imdb(alvo);
-      if (k >= 0) abrirPorIndice(k); else desc_pedir_titulo(alvo);
+      if (k >= 0) abrirPorIndice(k);
+      else if (!strncmp(alvo, "tmdb:", 5) && tipoAlvo)
+        desc_pedir_titulo_tmdb(atol(alvo + 5), tipoAlvo);
+      else desc_pedir_titulo(alvo);
     }
   }
 
