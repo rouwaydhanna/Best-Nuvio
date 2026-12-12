@@ -233,7 +233,13 @@ static void checarUm(const ChAlvo *a, const char *regiao, const char *chave) {
   ok = chegada_ler_tmdb(c, regiao, digital, sizeof digital, &flat, prov, sizeof prov);
   free(c);
   if (!ok) return;
+  // The SAME "today" as chegada_eventos (agenda_hoje: the TV's clock, or the
+  // tests' fixed day). With the raw clock here, the arrival day and the day it
+  // was compared against came from different sources, and the test started
+  // failing once the real date passed its fixed "today".
   hojeIso(hoje, sizeof hoje);
+  { const char *h = agenda_hoje();
+    if (h && strlen(h) == 10) snprintf(hoje, sizeof hoje, "%s", h); }
   pthread_mutex_lock(&trava);
   { ChReg *r = acharTrancado(a->imdb);
     if (!r && nRegs < CH_MAX) {
