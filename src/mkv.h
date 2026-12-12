@@ -19,15 +19,15 @@
 #define NV_MKV_H
 
 // Inclui video e audio, alem das 128 legendas que o painel comporta.
-#define MKV_MAX_FAIXAS 256
+#define MKV_MAX_TRACKS 256
 
 typedef struct {
-  int  numero;        // TrackNumber (NOT the LG's `trackNum`: see mkv_casar_legendas)
-  int  tipo;          // 1 video, 2 audio, 17 legenda (TrackType do Matroska)
-  char idioma[8];     // "por", "eng"... empty when the file does not label it
-  char nome[48];      // Name, quando existe ("Forced", "SDH", "Full")
+  int  number;        // TrackNumber (NOT the LG's `trackNum`: see mkv_match_subtitles)
+  int  kind;          // 1 video, 2 audio, 17 legenda (TrackType do Matroska)
+  char lang[8];     // "por", "eng"... empty when the file does not label it
+  char name_str[48];      // Name, quando existe ("Forced", "SDH", "Full")
   char codec[24];     // CodecID ("S_TEXT/UTF8", "S_HDMV/PGS")
-} MkvFaixa;
+} MkvTrack;
 
 #define MKV_MAX_CAPS 64
 
@@ -36,14 +36,14 @@ typedef struct {
 // a final chapter called "End Credits"/"Creditos" — when it is there, it is the
 // exact answer, for free, in the header we already downloaded for the tracks.
 typedef struct {
-  double inicio;      // seconds since the start of the file
-  char   nome[64];    // ChapterString, when the file names it
+  double start;      // seconds since the start of the file
+  char   name_str[64];    // ChapterString, when the file names it
 } MkvCap;
 
 // Reads the header of `url` and fills in `saida`. Returns how many tracks it found, 0
 // when it could not (not MKV, server without Range, header larger than the chunk).
 // BLOCKS: call from its own thread.
-int mkv_faixas(const char *url, MkvFaixa *saida, int max);
+int mkv_tracks(const char *url, MkvTrack *out2, int max);
 
 // The same read, in ONE round trip, also returning the chapters. `caps` may be
 // NULL. The number of chapters comes out through `nCaps`.
@@ -52,20 +52,20 @@ int mkv_faixas(const char *url, MkvFaixa *saida, int max);
 // happens with the video ALREADY PLAYING, over the same connection — a second pull of
 // 320 KB to fetch chapters would cost exactly the stutter that note
 // describes.
-int mkv_faixas_e_caps(const char *url, MkvFaixa *saida, int max,
+int mkv_tracks_e_caps(const char *url, MkvTrack *out2, int max,
                       MkvCap *caps, int maxCaps, int *nCaps);
 
 // The SAME read over a chunk that is already in memory (the start of the file
 // that the mkvass prefetch read before the video, #92 v1.4.7). No network. Returns
 // 0 when the chunk does not bring the WHOLE Tracks — then the caller goes to the network. The
 // chapters only come if they fit in the chunk.
-int mkv_faixas_do_trecho(const unsigned char *buf, long n, MkvFaixa *saida, int max,
+int mkv_tracks_of_span(const unsigned char *buf, long n, MkvTrack *out2, int max,
                          MkvCap *caps, int maxCaps, int *nCaps);
 
 // Second of the chapter that IDENTIFIES itself as credits by name, or 0. Does not
 // guess by position: whoever knows the movie's duration is the caller, and without it
 // "last chapter" does not distinguish credits from a final scene.
-double mkv_creditos_nomeados(const MkvCap *caps, int n);
+double mkv_credits_named(const MkvCap *caps, int n);
 
 // MATCHES the subtitles the TV lists with the file's subtitle TrackEntry (#92).
 //
@@ -82,25 +82,25 @@ double mkv_creditos_nomeados(const MkvCap *caps, int n);
 //
 // `tvNum[i]` is the trackNum of the TV's i-th subtitle; `idxFx[i]` receives the index
 // in `fx` of the corresponding TrackEntry, or -1. Returns the mode used:
-//   MKV_CASA_ORDINAL  all trackNums fit in [0, file's subtitles) and the
+//   MKV_MATCH_ORDINAL  all trackNums fit in [0, file's subtitles) and the
 //                     two counts match — the measured case;
-//   MKV_CASA_NUMERO   every trackNum is the TrackNumber of a subtitle in the file
+//   MKV_MATCH_NUMBER   every trackNum is the TrackNumber of a subtitle in the file
 //                     (the old read; stays as a second attempt, never
 //                     mixed with the first);
-//   MKV_CASA_NADA     neither closes: nothing is matched. A wrong language is
+//   MKV_MATCH_NOTHING     neither closes: nothing is matched. A wrong language is
 //                     worse than no language, and a wrong codec sends the wrong track
 //                     to the overlay.
-//   MKV_CASA_SEM_IMAGEM the TV hid the file's IMAGE subtitles (PGS/VobSub: LG's
+//   MKV_MATCH_NO_IMAGE the TV hid the file's IMAGE subtitles (PGS/VobSub: LG's
 //                     pipeline does not list them, measured by Nuvio Legacy
 //                     on every BD remux). Without them the counts match:
 //                     first by ordinal over the whole file, then renumbered
 //                     0..k-1 among the text tracks. Only when EVERY TV track
 //                     lands on a text track, so an ordinal never points at an image.
-enum { MKV_CASA_NADA = 0, MKV_CASA_ORDINAL = 1, MKV_CASA_NUMERO = 2, MKV_CASA_SEM_IMAGEM = 3 };
+enum { MKV_MATCH_NOTHING = 0, MKV_MATCH_ORDINAL = 1, MKV_MATCH_NUMBER = 2, MKV_MATCH_NO_IMAGE = 3 };
 
 // Image subtitle (Blu-ray PGS, DVD VobSub, DVB): the TV never lists these.
-int mkv_legenda_imagem(const MkvFaixa *f);
-int mkv_casar_legendas(const MkvFaixa *fx, int n, const int *tvNum, int nTv,
+int mkv_subtitle_image(const MkvTrack *f);
+int mkv_match_subtitles(const MkvTrack *fx, int n, const int *tvNum, int nTv,
                        int *idxFx);
 
 #endif

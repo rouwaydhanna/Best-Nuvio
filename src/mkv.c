@@ -1,5 +1,5 @@
 #include "mkv.h"
-#include "rede.h"
+#include "net.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -16,7 +16,7 @@
 // The case the 2 MB covered (cover art before Tracks) is rare; the cost was paid on
 // EVERY playback. Losing the language on such a file is better than stuttering
 // the video on all of them.
-#define MKV_TRECHO  (320L * 1024)
+#define MKV_SPAN  (320L * 1024)
 
 // --- EBML: variable-size integers --------------------------------------
 //
@@ -25,22 +25,22 @@
 // 0x1A45DFA3); in the SIZE it is masked and dropped. Swapping the two is the
 // classic mistake of whoever writes this for the first time, and the symptom is the whole
 // tree coming out shifted.
-static int larguraDe(unsigned char b) {
+static int widthOf(unsigned char b) {
   int i;
   for (i = 0; i < 8; i++) if (b & (0x80 >> i)) return i + 1;
   return 0;                       // byte 0x00: invalido em EBML
 }
 
 // Reads an ID (keeping the marker bit). 0 is the end or invalid data.
-static unsigned long lerId(const unsigned char *p, long resta, int *usou) {
+static unsigned long readId(const unsigned char *p, long left2, int *used) {
   int w, i;
   unsigned long v;
-  if (resta < 1) return 0;
-  w = larguraDe(p[0]);
-  if (w < 1 || w > 4 || resta < w) return 0;
+  if (left2 < 1) return 0;
+  w = widthOf(p[0]);
+  if (w < 1 || w > 4 || left2 < w) return 0;
   v = 0;
   for (i = 0; i < w; i++) v = (v << 8) | p[i];
-  *usou = w;
+  *used = w;
   return v;
 }
 
@@ -48,25 +48,25 @@ static unsigned long lerId(const unsigned char *p, long resta, int *usou) {
 // "unknown" size (all data bits set to 1), which Segment uses in a
 // live-streamed file — there the read continues INSIDE the element instead of
 // jumping over it.
-static long lerTam(const unsigned char *p, long resta, int *usou) {
+static long readSize(const unsigned char *p, long left2, int *used) {
   int w, i;
   unsigned long v;
-  int todosUm = 1;
-  if (resta < 1) return -1;
-  w = larguraDe(p[0]);
-  if (w < 1 || w > 8 || resta < w) return -1;
+  int allOne = 1;
+  if (left2 < 1) return -1;
+  w = widthOf(p[0]);
+  if (w < 1 || w > 8 || left2 < w) return -1;
   v = p[0] & (0xFF >> w);
-  if ((unsigned char)(p[0] & (0xFF >> w)) != (unsigned char)(0xFF >> w)) todosUm = 0;
+  if ((unsigned char)(p[0] & (0xFF >> w)) != (unsigned char)(0xFF >> w)) allOne = 0;
   for (i = 1; i < w; i++) {
-    if (p[i] != 0xFF) todosUm = 0;
+    if (p[i] != 0xFF) allOne = 0;
     v = (v << 8) | p[i];
   }
-  *usou = w;
-  if (todosUm) return -2;
+  *used = w;
+  if (allOne) return -2;
   return (long)v;
 }
 
-static unsigned long lerUint(const unsigned char *p, long n) {
+static unsigned long readUint(const unsigned char *p, long n) {
   unsigned long v = 0;
   long i;
   if (n < 1 || n > 8) return 0;
@@ -74,9 +74,9 @@ static unsigned long lerUint(const unsigned char *p, long n) {
   return v;
 }
 
-static void lerTexto(const unsigned char *p, long n, char *dst, size_t tam) {
+static void readText(const unsigned char *p, long n, char *dst, size_t size) {
   size_t k = (size_t)n;
-  if (k > tam - 1) k = tam - 1;
+  if (k > size - 1) k = size - 1;
   memcpy(dst, p, k);
   dst[k] = 0;
   // Matroska pads strings with NUL on the right; cutting here prevents the
@@ -96,49 +96,49 @@ static void lerTexto(const unsigned char *p, long n, char *dst, size_t tam) {
 #define ID_CODECID     0x86UL
 
 // Reads the TrackEntry elements inside an already-located Tracks.
-static int lerTracks(const unsigned char *p, long n, MkvFaixa *saida, int max) {
+static int readTracks(const unsigned char *p, long n, MkvTrack *out2, int max) {
   long o = 0;
-  int achou = 0;
-  while (o < n && achou < max) {
+  int found = 0;
+  while (o < n && found < max) {
     int ui = 0, ut = 0;
-    unsigned long id = lerId(p + o, n - o, &ui);
-    long tam;
+    unsigned long id = readId(p + o, n - o, &ui);
+    long size;
     if (!id) break;
-    tam = lerTam(p + o + ui, n - o - ui, &ut);
-    if (tam < 0) break;
+    size = readSize(p + o + ui, n - o - ui, &ut);
+    if (size < 0) break;
     o += ui + ut;
-    if (o + tam > n) break;
+    if (o + size > n) break;
     if (id == ID_TRACKENTRY) {
-      MkvFaixa f;
+      MkvTrack f;
       long q = 0;
       memset(&f, 0, sizeof f);
-      while (q < tam) {
+      while (q < size) {
         int vi = 0, vt = 0;
-        unsigned long fid = lerId(p + o + q, tam - q, &vi);
+        unsigned long fid = readId(p + o + q, size - q, &vi);
         long ftam;
         if (!fid) break;
-        ftam = lerTam(p + o + q + vi, tam - q - vi, &vt);
+        ftam = readSize(p + o + q + vi, size - q - vi, &vt);
         if (ftam < 0) break;
         q += vi + vt;
-        if (q + ftam > tam) break;
+        if (q + ftam > size) break;
         { const unsigned char *v = p + o + q;
-          if (fid == ID_TRACKNUMBER) f.numero = (int)lerUint(v, ftam);
-          else if (fid == ID_TRACKTYPE) f.tipo = (int)lerUint(v, ftam);
+          if (fid == ID_TRACKNUMBER) f.number = (int)readUint(v, ftam);
+          else if (fid == ID_TRACKTYPE) f.kind = (int)readUint(v, ftam);
           else if (fid == ID_LANGUAGE || fid == ID_LANG_BCP47) {
             // BCP47 beats ISO 639-2 when both exist: "pt-BR" says
             // more than "por", and it is what the owner wants to see in the list.
-            if (fid == ID_LANG_BCP47 || !f.idioma[0])
-              lerTexto(v, ftam, f.idioma, sizeof f.idioma);
+            if (fid == ID_LANG_BCP47 || !f.lang[0])
+              readText(v, ftam, f.lang, sizeof f.lang);
           }
-          else if (fid == ID_NAME)    lerTexto(v, ftam, f.nome,  sizeof f.nome);
-          else if (fid == ID_CODECID) lerTexto(v, ftam, f.codec, sizeof f.codec); }
+          else if (fid == ID_NAME)    readText(v, ftam, f.name_str,  sizeof f.name_str);
+          else if (fid == ID_CODECID) readText(v, ftam, f.codec, sizeof f.codec); }
         q += ftam;
       }
-      if (f.numero > 0) saida[achou++] = f;
+      if (f.number > 0) out2[found++] = f;
     }
-    o += tam;
+    o += size;
   }
-  return achou;
+  return found;
 }
 
 // --- capitulos ---------------------------------------------------------------
@@ -152,121 +152,121 @@ static int lerTracks(const unsigned char *p, long n, MkvFaixa *saida, int max) {
 // ChapterTimeStart is in ABSOLUTE NANOSECONDS, and not in units of
 // TimecodeScale — it is the format's exception, and swapping the two would give a number a thousand
 // times wrong without looking wrong (a 105 min movie would become 105 ms).
-static int lerCapitulos(const unsigned char *p, long n, MkvCap *saida, int max) {
+static int readChapters(const unsigned char *p, long n, MkvCap *out2, int max) {
   long o = 0;
-  int achou = 0;
-  while (o < n && achou < max) {
+  int found = 0;
+  while (o < n && found < max) {
     int ui = 0, ut = 0;
-    unsigned long id = lerId(p + o, n - o, &ui);
-    long tam;
+    unsigned long id = readId(p + o, n - o, &ui);
+    long size;
     if (!id) break;
-    tam = lerTam(p + o + ui, n - o - ui, &ut);
-    if (tam < 0) break;
+    size = readSize(p + o + ui, n - o - ui, &ut);
+    if (size < 0) break;
     o += ui + ut;
-    if (o + tam > n) break;
+    if (o + size > n) break;
     if (id == ID_EDITION) {
       // An edition contains the atoms; descend without skipping.
-      achou += lerCapitulos(p + o, tam, saida + achou, max - achou);
+      found += readChapters(p + o, size, out2 + found, max - found);
     } else if (id == ID_CHAPATOM) {
       MkvCap c;
       long q = 0;
-      int temInicio = 0;
+      int hasStart = 0;
       memset(&c, 0, sizeof c);
-      while (q < tam) {
+      while (q < size) {
         int vi = 0, vt = 0;
-        unsigned long fid = lerId(p + o + q, tam - q, &vi);
+        unsigned long fid = readId(p + o + q, size - q, &vi);
         long ftam;
         if (!fid) break;
-        ftam = lerTam(p + o + q + vi, tam - q - vi, &vt);
+        ftam = readSize(p + o + q + vi, size - q - vi, &vt);
         if (ftam < 0) break;
         q += vi + vt;
-        if (q + ftam > tam) break;
+        if (q + ftam > size) break;
         { const unsigned char *v = p + o + q;
           if (fid == ID_CHAPSTART) {
-            c.inicio = (double)lerUint(v, ftam) / 1000000000.0;
-            temInicio = 1;
+            c.start = (double)readUint(v, ftam) / 1000000000.0;
+            hasStart = 1;
           } else if (fid == ID_CHAPDISPLAY) {
             // The name lives one level below, in ChapString.
             long r = 0;
             while (r < ftam) {
               int di = 0, dt = 0;
-              unsigned long did = lerId(v + r, ftam - r, &di);
+              unsigned long did = readId(v + r, ftam - r, &di);
               long dtam;
               if (!did) break;
-              dtam = lerTam(v + r + di, ftam - r - di, &dt);
+              dtam = readSize(v + r + di, ftam - r - di, &dt);
               if (dtam < 0) break;
               r += di + dt;
               if (r + dtam > ftam) break;
-              if (did == ID_CHAPSTRING) lerTexto(v + r, dtam, c.nome, sizeof c.nome);
+              if (did == ID_CHAPSTRING) readText(v + r, dtam, c.name_str, sizeof c.name_str);
               r += dtam;
             }
           } }
         q += ftam;
       }
-      if (temInicio) saida[achou++] = c;
+      if (hasStart) out2[found++] = c;
     }
-    o += tam;
+    o += size;
   }
-  return achou;
+  return found;
 }
 
 // Walks the tree until it finds Tracks. Enters Segment (which is a giant container)
 // and SKIPS the rest — without the skip the search would sweep byte by byte and match
 // any coincidence inside the video data.
-// 1 when the last acharTracks found Tracks CUT OFF by the end of the chunk (incomplete
-// list). Only mkv_faixas_do_trecho looks at it: there the chunk is the prefetch one, and an
+// 1 when the last findTracks found Tracks CUT OFF by the end of the chunk (incomplete
+// list). Only mkv_tracks_of_span looks at it: there the chunk is the prefetch one, and an
 // incomplete list sends the probe to the network as before.
-static int tracksCortado;
+static int tracksCut;
 
-static int acharTracks(const unsigned char *p, long n, MkvFaixa *saida, int max,
+static int findTracks(const unsigned char *p, long n, MkvTrack *out2, int max,
                        MkvCap *caps, int maxCaps, int *nCaps) {
   long o = 0;
-  int nFaixas = 0;
+  int nTracks = 0;
   if (nCaps) *nCaps = 0;
-  tracksCortado = 0;
+  tracksCut = 0;
   while (o < n) {
     int ui = 0, ut = 0;
-    unsigned long id = lerId(p + o, n - o, &ui);
-    long tam;
+    unsigned long id = readId(p + o, n - o, &ui);
+    long size;
     if (!id) return 0;
-    tam = lerTam(p + o + ui, n - o - ui, &ut);
-    if (tam == -1) return 0;
+    size = readSize(p + o + ui, n - o - ui, &ut);
+    if (size == -1) return 0;
     o += ui + ut;
-    if (id == ID_SEGMENT || tam == -2) {
+    if (id == ID_SEGMENT || size == -2) {
       // Segment: descend into it. Unknown size likewise — there is nowhere
       // to skip to.
       if (id == ID_SEGMENT) continue;
       return 0;
     }
     if (id == ID_TRACKS) {
-      long disp = n - o;
-      long t = tam > disp ? disp : tam;   // header larger than the downloaded chunk
-      nFaixas = lerTracks(p + o, t, saida, max);
+      long avail = n - o;
+      long t = size > avail ? avail : size;   // header larger than the downloaded chunk
+      nTracks = readTracks(p + o, t, out2, max);
       // Tracks cut off by the chunk: the list comes out INCOMPLETE and the match by
-      // ordinal (mkv_casar_legendas) will give "none" — saying so in the log is what
+      // ordinal (mkv_match_subtitles) will give "none" — saying so in the log is what
       // separates "weird file" from "short chunk" in #92.
-      if (tam > disp) {
-        tracksCortado = 1;
-        printf("[mkv] Tracks tem %ld bytes e o trecho baixado acaba em %ld: %d faixa(s) lidas, lista pode estar incompleta\n",
-               tam, disp, nFaixas);
+      if (size > avail) {
+        tracksCut = 1;
+        printf("[mkv] Tracks has %ld bytes and the downloaded span ends at %ld: %d track(s) read, list may be incomplete\n",
+               size, avail, nTracks);
         fflush(stdout);
       }
       // Does NOT return here: Chapters come AFTER Tracks in the file, and leaving on the
       // first find was what left the chapters behind.
-      if (!caps || tam > disp) return nFaixas;
-      o += tam;
+      if (!caps || size > avail) return nTracks;
+      o += size;
       continue;
     }
     if (id == ID_CHAPTERS && caps && maxCaps > 0) {
-      long disp = n - o;
-      long t = tam > disp ? disp : tam;
-      if (nCaps) *nCaps = lerCapitulos(p + o, t, caps, maxCaps);
-      return nFaixas;
+      long avail = n - o;
+      long t = size > avail ? avail : size;
+      if (nCaps) *nCaps = readChapters(p + o, t, caps, maxCaps);
+      return nTracks;
     }
-    if (o + tam > n) return nFaixas;  // element goes past what we downloaded
-    o += tam;
+    if (o + size > n) return nTracks;  // element goes past what we downloaded
+    o += size;
   }
-  return nFaixas;
+  return nTracks;
 }
 
 // The credits chapter: first by NAME, then by position.
@@ -280,33 +280,33 @@ static int acharTracks(const unsigned char *p, long n, MkvFaixa *saida, int max,
 // THE LAST NAME THAT MATCHES, and not the first (#115). A remux with "Opening Credits"
 // at 90 s and "End Credits" at the end is common, and the first match put the
 // related panel at the start of the movie. Scans from back to front.
-double mkv_creditos_nomeados(const MkvCap *caps, int n) {
-  static const char *NOMES[] = { "credit", "crédit", "credito", "crédito",
+double mkv_credits_named(const MkvCap *caps, int n) {
+  static const char *NAMES[] = { "credit", "crédit", "credito", "crédito",
                                  "end title", "outro", "encerrament" };
   int i, k;
   for (i = n - 1; i >= 0; i--) {
     char m[64];
     size_t j;
-    snprintf(m, sizeof m, "%s", caps[i].nome);
+    snprintf(m, sizeof m, "%s", caps[i].name_str);
     // Lowercase byte by byte. Works for the ASCII of the labels that matter; the
     // accent of "créditos" is compared as it is, and that is why the list has
     // both forms.
     for (j = 0; m[j]; j++)
       if (m[j] >= 'A' && m[j] <= 'Z') m[j] = (char)(m[j] - 'A' + 'a');
-    for (k = 0; k < (int)(sizeof NOMES / sizeof NOMES[0]); k++)
-      if (strstr(m, NOMES[k])) return caps[i].inicio;
+    for (k = 0; k < (int)(sizeof NAMES / sizeof NAMES[0]); k++)
+      if (strstr(m, NAMES[k])) return caps[i].start;
   }
   return 0.0;
 }
 
 
-int mkv_faixas_e_caps(const char *url, MkvFaixa *saida, int max,
+int mkv_tracks_e_caps(const char *url, MkvTrack *out2, int max,
                       MkvCap *caps, int maxCaps, int *nCaps) {
   char *buf;
   long n = 0;
-  int achou;
-  if (!url || !url[0] || !saida || max < 1) return 0;
-  buf = rede_baixar_trecho(url, 20, 0, MKV_TRECHO - 1, &n);
+  int found;
+  if (!url || !url[0] || !out2 || max < 1) return 0;
+  buf = net_download_span(url, 20, 0, MKV_SPAN - 1, &n);
   if (!buf) return 0;
   // EBML signature. Without it it is not Matroska (could be MP4, or an HTML error
   // the server returned with 200), and proceeding would be interpreting garbage.
@@ -315,96 +315,96 @@ int mkv_faixas_e_caps(const char *url, MkvFaixa *saida, int max,
     free(buf);
     return 0;
   }
-  achou = acharTracks((const unsigned char *)buf, n, saida, max,
+  found = findTracks((const unsigned char *)buf, n, out2, max,
                       caps, maxCaps, nCaps);
   free(buf);
-  printf("[mkv] %d faixas e %d capitulos lidos do cabecalho (%ld bytes)\n",
-         achou, (nCaps && caps) ? *nCaps : 0, n);
+  printf("[mkv] %d tracks and %d chapters read from the header (%ld bytes)\n",
+         found, (nCaps && caps) ? *nCaps : 0, n);
   fflush(stdout);
-  return achou;
+  return found;
 }
 
-int mkv_faixas_do_trecho(const unsigned char *buf, long n, MkvFaixa *saida, int max,
+int mkv_tracks_of_span(const unsigned char *buf, long n, MkvTrack *out2, int max,
                          MkvCap *caps, int maxCaps, int *nCaps) {
-  int achou;
+  int found;
   if (nCaps) *nCaps = 0;
-  if (!buf || n < 64 || !saida || max < 1 || buf[0] != 0x1A || buf[1] != 0x45 ||
+  if (!buf || n < 64 || !out2 || max < 1 || buf[0] != 0x1A || buf[1] != 0x45 ||
       buf[2] != 0xDF || buf[3] != 0xA3) return 0;
-  achou = acharTracks(buf, n, saida, max, caps, maxCaps, nCaps);
-  if (tracksCortado) return 0;
-  return achou;
+  found = findTracks(buf, n, out2, max, caps, maxCaps, nCaps);
+  if (tracksCut) return 0;
+  return found;
 }
 
-int mkv_faixas(const char *url, MkvFaixa *saida, int max) {
-  return mkv_faixas_e_caps(url, saida, max, NULL, 0, NULL);
+int mkv_tracks(const char *url, MkvTrack *out2, int max) {
+  return mkv_tracks_e_caps(url, out2, max, NULL, 0, NULL);
 }
 
-int mkv_legenda_imagem(const MkvFaixa *f) {
+int mkv_subtitle_image(const MkvTrack *f) {
   return f && (!strncmp(f->codec, "S_HDMV", 6) || !strncmp(f->codec, "S_VOBSUB", 8) ||
                !strncmp(f->codec, "S_DVBSUB", 8));
 }
 
 // See the note in mkv.h. Pure: no network, no state — and it is what the test
-// tests/mkv_legendas.sh exercises with an MKV of several ASS tracks.
-int mkv_casar_legendas(const MkvFaixa *fx, int n, const int *tvNum, int nTv,
+// tests/mkv_subtitles.sh exercises with an MKV of several ASS tracks.
+int mkv_match_subtitles(const MkvTrack *fx, int n, const int *tvNum, int nTv,
                        int *idxFx) {
-  int leg[MKV_MAX_FAIXAS], nLeg = 0, i, j, ok;
-  const int TIPO_LEG = 17;
-  if (!fx || !tvNum || !idxFx || nTv < 1) return MKV_CASA_NADA;
+  int sub[MKV_MAX_TRACKS], nSub = 0, i, j, ok;
+  const int KIND_SUB = 17;
+  if (!fx || !tvNum || !idxFx || nTv < 1) return MKV_MATCH_NOTHING;
   for (i = 0; i < nTv; i++) idxFx[i] = -1;
-  for (j = 0; j < n && nLeg < MKV_MAX_FAIXAS; j++)
-    if (fx[j].tipo == TIPO_LEG) leg[nLeg++] = j;
-  if (!nLeg) return MKV_CASA_NADA;
+  for (j = 0; j < n && nSub < MKV_MAX_TRACKS; j++)
+    if (fx[j].kind == KIND_SUB) sub[nSub++] = j;
+  if (!nSub) return MKV_MATCH_NOTHING;
 
   // ORDINAL: the count must match. If the TV hid a track (a codec that
   // it does not read), its ordinal no longer points to the same TrackEntry, and matching
   // this way would silently swap languages.
   // Each ordinal only once: repeated, some TV track is not who it says it is.
-  ok = nTv == nLeg;
-  { unsigned char visto[MKV_MAX_FAIXAS] = {0};
+  ok = nTv == nSub;
+  { unsigned char watched[MKV_MAX_TRACKS] = {0};
     for (i = 0; ok && i < nTv; i++) {
-      if (tvNum[i] < 0 || tvNum[i] >= nLeg || visto[tvNum[i]]) ok = 0;
-      else visto[tvNum[i]] = 1;
+      if (tvNum[i] < 0 || tvNum[i] >= nSub || watched[tvNum[i]]) ok = 0;
+      else watched[tvNum[i]] = 1;
     } }
   if (ok) {
-    for (i = 0; i < nTv; i++) idxFx[i] = leg[tvNum[i]];
-    return MKV_CASA_ORDINAL;
+    for (i = 0; i < nTv; i++) idxFx[i] = sub[tvNum[i]];
+    return MKV_MATCH_ORDINAL;
   }
 
-  // The TV may hide the IMAGE subtitles (see MKV_CASA_SEM_IMAGEM in mkv.h).
+  // The TV may hide the IMAGE subtitles (see MKV_MATCH_NO_IMAGE in mkv.h).
   // Ported from Nuvio Native Legacy (src/mkv.c).
-  { int txt[MKV_MAX_FAIXAS], nTxt = 0;
-    for (j = 0; j < nLeg; j++) if (!mkv_legenda_imagem(&fx[leg[j]])) txt[nTxt++] = leg[j];
-    if (nTxt != nLeg && nTxt == nTv) {
-      unsigned char visto[MKV_MAX_FAIXAS] = {0};
+  { int txt[MKV_MAX_TRACKS], nTxt = 0;
+    for (j = 0; j < nSub; j++) if (!mkv_subtitle_image(&fx[sub[j]])) txt[nTxt++] = sub[j];
+    if (nTxt != nSub && nTxt == nTv) {
+      unsigned char watched[MKV_MAX_TRACKS] = {0};
       ok = 1;
       for (i = 0; ok && i < nTv; i++) {
-        if (tvNum[i] < 0 || tvNum[i] >= nLeg || visto[tvNum[i]] || mkv_legenda_imagem(&fx[leg[tvNum[i]]])) ok = 0;
-        else visto[tvNum[i]] = 1;
+        if (tvNum[i] < 0 || tvNum[i] >= nSub || watched[tvNum[i]] || mkv_subtitle_image(&fx[sub[tvNum[i]]])) ok = 0;
+        else watched[tvNum[i]] = 1;
       }
       if (ok) {
-        for (i = 0; i < nTv; i++) idxFx[i] = leg[tvNum[i]];
-        return MKV_CASA_SEM_IMAGEM;
+        for (i = 0; i < nTv; i++) idxFx[i] = sub[tvNum[i]];
+        return MKV_MATCH_NO_IMAGE;
       }
-      memset(visto, 0, sizeof visto);
+      memset(watched, 0, sizeof watched);
       ok = 1;
       for (i = 0; ok && i < nTv; i++) {
-        if (tvNum[i] < 0 || tvNum[i] >= nTxt || visto[tvNum[i]]) ok = 0;
-        else visto[tvNum[i]] = 1;
+        if (tvNum[i] < 0 || tvNum[i] >= nTxt || watched[tvNum[i]]) ok = 0;
+        else watched[tvNum[i]] = 1;
       }
       if (ok) {
         for (i = 0; i < nTv; i++) idxFx[i] = txt[tvNum[i]];
-        return MKV_CASA_SEM_IMAGEM;
+        return MKV_MATCH_NO_IMAGE;
       }
     } }
 
   ok = 1;
   for (i = 0; ok && i < nTv; i++) {
-    int achou = -1;
-    for (j = 0; j < nLeg; j++) if (fx[leg[j]].numero == tvNum[i]) { achou = leg[j]; break; }
-    if (achou < 0) ok = 0; else idxFx[i] = achou;
+    int found = -1;
+    for (j = 0; j < nSub; j++) if (fx[sub[j]].number == tvNum[i]) { found = sub[j]; break; }
+    if (found < 0) ok = 0; else idxFx[i] = found;
   }
-  if (ok) return MKV_CASA_NUMERO;
+  if (ok) return MKV_MATCH_NUMBER;
   for (i = 0; i < nTv; i++) idxFx[i] = -1;
-  return MKV_CASA_NADA;
+  return MKV_MATCH_NOTHING;
 }

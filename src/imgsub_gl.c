@@ -8,22 +8,22 @@
 static unsigned id;
 static GLuint tex[PGS_MAX_OBJ];
 
-void imgsub_gl_limpar(void) {
+void imgsub_gl_clear(void) {
   if (!id) return;
   glDeleteTextures(PGS_MAX_OBJ, tex);
   memset(tex, 0, sizeof tex);
   id = 0;
-  gfx_tex_esquecer(0);
+  gfx_tex_forget(0);
 }
 
-int imgsub_desenhar(unsigned dono, double t, float x, float y, float w, float h, float alpha) {
-  ImgsubQuadro *f;
+int imgsub_draw(unsigned owner, double t, float x, float y, float w, float h, float alpha) {
+  ImgsubFrame *f;
   int i, ok = 0;
-  if (!dono || dono != imgsub_dono_atual()) f = NULL;
-  else f = imgsub_pegar(t);
+  if (!owner || owner != imgsub_owner_current()) f = NULL;
+  else f = imgsub_take(t);
   if (!f || f->n < 1) {
-    imgsub_soltar(f);
-    imgsub_gl_limpar();
+    imgsub_release(f);
+    imgsub_gl_clear();
     return 0;
   }
   if (f->id != id) {
@@ -39,17 +39,17 @@ int imgsub_desenhar(unsigned dono, double t, float x, float y, float w, float h,
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-    gfx_tex_esquecer(0);
+    gfx_tex_forget(0);
     id = f->id;
   }
   // The PGS canvas (usually 1920x1080) maps onto the picture as it is shown,
   // so the subtitle follows aspect modes and the shrunken player.
-  for (i = 0; i < f->n && f->tela_w > 0 && f->tela_h > 0; i++) {
-    GfxRect r = {x + w * f->obj[i].x / f->tela_w, y + h * f->obj[i].y / f->tela_h,
-                 w * f->obj[i].w / f->tela_w, h * f->obj[i].h / f->tela_h};
-    gfx_rect(r, tex[i], GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, alpha);
+  for (i = 0; i < f->n && f->screen_w > 0 && f->screen_h > 0; i++) {
+    GfxRect r = {x + w * f->obj[i].x / f->screen_w, y + h * f->obj[i].y / f->screen_h,
+                 w * f->obj[i].w / f->screen_w, h * f->obj[i].h / f->screen_h};
+    gfx_rect(r, tex[i], GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, alpha);
     ok = 1;
   }
-  imgsub_soltar(f);
+  imgsub_release(f);
   return ok;
 }

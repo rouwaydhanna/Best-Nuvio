@@ -88,7 +88,7 @@ vm.runInContext(scriptMatch[1], context);
   check('MediaPlayPause (10252, QN90D single play/pause key) maps to Enter', () => {
     const got = fireMediaKey(10252);
     assert.equal(got.length, 1, 'expected exactly one synthetic keydown on canvas');
-    assert.equal(got[0].keyCode, 13, 'expected Enter (13), which player_evento() treats as play/pause');
+    assert.equal(got[0].keyCode, 13, 'expected Enter (13), which player_event() treats as play/pause');
   });
 
   check('MediaPlay (415) maps to Enter', () => {

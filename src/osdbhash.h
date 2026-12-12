@@ -6,14 +6,14 @@
 // send a hash, so it is computed here from two small Range requests (the first
 // and last 64 KiB): about 128 KiB of traffic, no decoding.
 #include <stddef.h>
-#define OSDB_BLOCO 65536
+#define OSDB_BLOCK 65536
 // Pure: size + 64-bit little-endian word sum of the head and tail blocks,
 // as 16 lowercase hex digits in `out`.
-void osdb_hash(const unsigned char *ini, size_t nIni, const unsigned char *fim, size_t nFim,
-               unsigned long long tamanho, char out[17]);
+void osdb_hash(const unsigned char *ini, size_t nIni, const unsigned char *end_pos, size_t nEnd,
+               unsigned long long size2, char out[17]);
 // Background: starts hashing `url` (header lines "Name: value\n" in `cab`),
 // cancelling a previous run.
-void osdb_hash_iniciar(const char *url, const char *cab);
+void osdb_hash_start(const char *url, const char *cab);
 // 1 = done (out, *tamanho filled), -1 = failed, 0 = still running or idle.
-int  osdb_hash_pronto(char out[17], unsigned long long *tamanho);
+int  osdb_hash_ready(char out[17], unsigned long long *size2);
 #endif

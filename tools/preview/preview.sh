@@ -29,49 +29,49 @@
 # (see docs/DEVELOPING.md). App log: DIR/nuvio.log.
 #
 # Needs: Xvfb (xvfb-run), ImageMagick (import), libx11-dev libxtst-dev, and the
-# build deps of tools/compila-linux.sh. ffmpeg for --video.
+# build deps of tools/build-linux.sh. ffmpeg for --video.
 set -eu
-raiz="$(cd "$(dirname "$0")/../.." && pwd)"
-saida=/tmp/nuvio-preview espera=20 passo=2 video=0 logado=1 dados="" rebuild=0
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+out=/tmp/nuvio-preview wait=20 step=2 video=0 logado=1 data="" rebuild=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -o) saida="$2"; shift 2 ;;
-    --espera) espera="$2"; shift 2 ;;
-    --passo) passo="$2"; shift 2 ;;
+    -o) out="$2"; shift 2 ;;
+    --espera) wait="$2"; shift 2 ;;
+    --passo) step="$2"; shift 2 ;;
     --video) video=1; shift ;;
     --deslogado) logado=0; shift ;;
-    --dados) dados="$2"; shift 2 ;;
+    --dados) data="$2"; shift 2 ;;
     --rebuild) rebuild=1; shift ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     -*) echo "preview: unknown option $1" >&2; exit 2 ;;
     *) break ;;
   esac
 done
-passos="${1:-}"
-mkdir -p "$saida"; rm -f "$saida"/[0-9][0-9].png "$saida/video.mp4"
+steps="${1:-}"
+mkdir -p "$out"; rm -f "$out"/[0-9][0-9].png "$out/video.mp4"
 
-bin=/tmp/nuvio-linux tecla=/tmp/nuvio-tecla
-if [ $rebuild = 1 ] || [ ! -x "$bin" ] || [ -n "$(find "$raiz/src" -newer "$bin" -name '*.[ch]' -print -quit)" ]; then
+bin=/tmp/nuvio-linux key=/tmp/nuvio-tecla
+if [ $rebuild = 1 ] || [ ! -x "$bin" ] || [ -n "$(find "$root/src" -newer "$bin" -name '*.[ch]' -print -quit)" ]; then
   echo "preview: compiling the app (about 30-60 s)..."
-  NV_SAIDA="$bin" bash "$raiz/tools/compila-linux.sh"
+  NV_SAIDA="$bin" bash "$root/tools/build-linux.sh"
 fi
-if [ ! -x "$tecla" ] || [ "$raiz/tools/preview/tecla.c" -nt "$tecla" ]; then
-  cc "$raiz/tools/preview/tecla.c" -o "$tecla" -lX11 -lXtst
+if [ ! -x "$key" ] || [ "$root/tools/preview/key.c" -nt "$key" ]; then
+  cc "$root/tools/preview/key.c" -o "$key" -lX11 -lXtst
 fi
 
-if [ -z "$dados" ]; then dados="$(mktemp -d /tmp/nuvio-preview-dados-XXXXXX)"; fi
-mkdir -p "$dados"
-if [ $logado = 1 ] && [ ! -s "$dados/sessao.txt" ]; then
+if [ -z "$data" ]; then data="$(mktemp -d /tmp/nuvio-preview-dados-XXXXXX)"; fi
+mkdir -p "$data"
+if [ $logado = 1 ] && [ ! -s "$data/sessao.txt" ]; then
   # A session the app accepts offline: JWT whose payload is
   # {"sub":"demo","exp":9999999999}, a refresh token, and expiry 0.
-  carga="$(printf '{"sub":"demo","exp":9999999999}' | base64 | tr -d '=\n' | tr '/+' '_-')"
-  printf 'eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n' "$carga" > "$dados/sessao.txt"
+  load="$(printf '{"sub":"demo","exp":9999999999}' | base64 | tr -d '=\n' | tr '/+' '_-')"
+  printf 'eyJhbGciOiJub25lIn0.%s.x\nrefresh\n0\n' "$load" > "$data/sessao.txt"
 fi
 
-export NUVIO_DADOS="$dados" SDL_VIDEODRIVER=x11 SDL_VIDEO_X11_FORCE_EGL=1 \
+export NUVIO_DADOS="$data" SDL_VIDEODRIVER=x11 SDL_VIDEO_X11_FORCE_EGL=1 \
        SDL_OPENGL_ES_DRIVER=1 SDL_AUDIODRIVER=dummy
-export NV_BIN="$bin" NV_TECLA="$tecla" NV_ARTE="$raiz/deploy/app/art" NV_SAIDA="$saida" \
-       NV_ESPERA="$espera" NV_PASSO="$passo" NV_VIDEO="$video" NV_PASSOS="$passos"
+export NV_BIN="$bin" NV_TECLA="$key" NV_ARTE="$root/deploy/app/art" NV_SAIDA="$out" \
+       NV_ESPERA="$wait" NV_PASSO="$step" NV_VIDEO="$video" NV_PASSOS="$steps"
 xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
   set -u
   if [ "$NV_VIDEO" = 1 ]; then
@@ -82,8 +82,8 @@ xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
   sleep "$NV_ESPERA"
   import -window root "$NV_SAIDA/00.png"
   i=1
-  for passo in $NV_PASSOS; do
-    "$NV_TECLA" $(echo "$passo" | tr "," " ")
+  for step in $NV_PASSOS; do
+    "$NV_TECLA" $(echo "$step" | tr "," " ")
     sleep "$NV_PASSO"
     import -window root "$(printf "%s/%02d.png" "$NV_SAIDA" $i)"
     i=$((i + 1))
@@ -92,4 +92,4 @@ xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
   if [ "$NV_VIDEO" = 1 ]; then kill -INT $GRAVA; wait $GRAVA 2>/dev/null; fi
   true
 '
-echo "preview: shots in $saida ($(ls "$saida"/[0-9][0-9].png | wc -l)), log $saida/nuvio.log, data $dados"
+echo "preview: shots in $out ($(ls "$out"/[0-9][0-9].png | wc -l)), log $out/nuvio.log, data $data"

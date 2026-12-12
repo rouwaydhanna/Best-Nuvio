@@ -28,7 +28,7 @@ The player needs the local files `NetflixSans-Regular.otf` and `NetflixSans-Medi
 
 ### Interface language
 
-The interface defaults to English. Translations live in `src/idioma_tab.h`, keyed by the original Portuguese text, and are applied in `src/idioma.c` as text is drawn. Run `bash tests/i18n.sh` (or `python3 tools/varredura-i18n.py`) to find on-screen text that is missing a translation. Code identifiers and file names are still in Portuguese.
+The interface defaults to English. Translations live in `src/lang_tab.h`, keyed by the original Portuguese text, and are applied in `src/lang.c` as text is drawn. Run `bash tests/i18n.sh` (or `python3 tools/i18n-scan.py`) to find on-screen text that is missing a translation. Code identifiers and file names are still in Portuguese.
 
 ## Credits
 

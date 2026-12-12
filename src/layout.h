@@ -8,8 +8,8 @@
 #ifndef NV_LAYOUT_H
 #define NV_LAYOUT_H
 
-#define NV_TELA_W        1920.0f
-#define NV_TELA_H        1080.0f
+#define NV_SCREEN_W        1920.0f
+#define NV_SCREEN_H        1080.0f
 
 // The legacy shell uses a 72dp rail (144px on the 1080p canvas) and starts the
 // content 104px after it, as in the CSS .home-main + --home-content-start.
@@ -47,26 +47,26 @@
 // It stays at 1080 anyway: it is the CORRECT value for the screen, the excess is
 // discarded at no cost, and if a firmware returns the whole surface the art
 // will cover it on its own.
-#define NV_HERO_CHEIO_H        1080.0f
-#define NV_HERO_CHEIO_COPY_Y     40.0f
+#define NV_HERO_FULL_H        1080.0f
+#define NV_HERO_FULL_COPY_Y     40.0f
 // With the FULL-SCREEN hero the text block moves up: the web puts the logo at y=65 and the
 // meta line at 257, against 135 and 327 in the strip hero. MEASURED in the
 // logged-in session, which is the one that has `modernHeroFullScreenBackdropEnabled`. The port used
 // the strip's numbers in both modes, and that is why all the text was 70px too
 // low — it is what the owner described as a wrong margin.
 // The synopsis stays at 411 in BOTH modes; only what is above it shifts.
-#define NV_HERO_CHEIO_LOGO_Y     65.0f
-#define NV_HERO_CHEIO_META_Y    257.0f
+#define NV_HERO_FULL_LOGO_Y     65.0f
+#define NV_HERO_FULL_META_Y    257.0f
 // In full screen the logo can be MUCH larger: 640 wide against the 440 of the
 // strip hero. MEASURED in the logged-in session (.home-hero-logo = 640x160 at 104,65). The
 // port capped it at 440 in both modes, and that is what made the title art
 // small — one of the points the owner raised looking at the reference.
-#define NV_LOGO_HERO_CHEIO_MAX_W 640.0f
+#define NV_LOGO_HERO_FULL_MAX_W 640.0f
 // SECONDARY LINE, which only exists in full screen: "2H RESTANTES • 6.3 • EN".
 // y=341, height 38, font 18 weight 600, rgba(255,255,255,0.88). It sits BETWEEN the
 // meta line (257) and the synopsis (411); without it a gap was left in the middle of the
 // block, which is part of what read as wrong spacing.
-#define NV_HERO_CHEIO_SEC_Y     341.0f
+#define NV_HERO_FULL_SEC_Y     341.0f
 // Breathing room between the bottom of the hero text block and the title of the first
 // row, and between the lines of the block itself. It comes from the difference measured in the
 // captures: the synopsis ends ~48px above the row title, and the block's lines
@@ -79,15 +79,15 @@
 //         = 52% of 1080 + 40 = 601.6  ->  block bottom at y = 478.4
 // and the top of the rows falls at the same 518.4 that NV_SHELF_TOP already uses.
 #define NV_HERO_COPY_GAP        40.0f   // --modern-hero-copy-bottom-gap
-#define NV_HERO_COPY_LINHA      16.0f   // gap do flex column
+#define NV_HERO_COPY_LINE      16.0f   // gap do flex column
 
 // BACK scancode in LG's SDL (SDL_SCANCODE_WEBOS_BACK). It is not in the
 // standard SDL_scancode.h, which is why it comes as a number.
 #define NV_SCANCODE_BACK 482
 #define NV_SCANCODE_BLUE 489 // SDL_webOS.h: SDL_WEBOS_SCANCODE_BLUE
-#define NV_SCANCODE_RED 486 // SDL_webOS.h; taken app-wide by the log panel (registro.c)
-#define NV_SCANCODE_YELLOW 488 // SDL_webOS.h sequence (guia.c uses it in the Guide)
-#define NV_SCANCODE_GREEN 487 // assumed: RED 486 .. BLUE 489 are contiguous (see guia.c)
+#define NV_SCANCODE_RED 486 // SDL_webOS.h; taken app-wide by the log panel (log.c)
+#define NV_SCANCODE_YELLOW 488 // SDL_webOS.h sequence (guide.c uses it in the Guide)
+#define NV_SCANCODE_GREEN 487 // assumed: RED 486 .. BLUE 489 are contiguous (see guide.c)
 // CH+/CH- on the LG remote. They existed in the sysroot's SDL_webOS.h and had no
 // consumer — now they change channel in the player when a channel is on air.
 #define NV_SCANCODE_CH_UP   480 // SDL_WEBOS_SCANCODE_CH_UP
@@ -107,14 +107,14 @@
 // value was deleted: one measure, one place.
 #define NV_HOLD_MS       700
 // slice of the neighboring row that stays visible above/below the focused row
-#define NV_ESPIA_VIZINHA 0.10f
+#define NV_SPY_NEIGHBOR 0.10f
 
 // Safe area: the HIG asks for >=60pt from the edges; classic overscan uses 80-90 on
 // the sides. Measured in the reference photos: matches 90.
 // OFFICIAL tvOS safe area: 80px on the sides, 60px top and bottom (HIG
 // Layout). The 90 that was here was a guess of mine.
-#define NV_MARGEM_X      80.0f
-#define NV_MARGEM_Y      60.0f
+#define NV_MARGIN_X      80.0f
+#define NV_MARGIN_Y      60.0f
 
 // In the modern legacy layout the art takes the top strip (72% of the width and
 // ~650px of height); the rows viewport stays fixed at the bottom 52%.
@@ -131,19 +131,19 @@
 // it disappears completely.
 #define NV_HERO_FADE_INI 420.0f
 #define NV_HERO_FADE_EXT 260.0f
-#define NV_FUNDO_ESCURO   0.40f   // how much the home background darkens the art
+#define NV_BG_DARK   0.40f   // how much the home background darkens the art
 // From how much scroll the hero ART starts to fade, and in how many px
 // it disappears. After that what is seen is the blurred background.
-#define NV_HERO_ARTE_INI 300.0f
-#define NV_HERO_ARTE_EXT 520.0f
-#define NV_HERO_BOTAO_H   68.0f
-#define NV_HERO_NBOTOES      3
+#define NV_HERO_ART_INI 300.0f
+#define NV_HERO_ART_EXT 520.0f
+#define NV_HERO_BUTTON_H   68.0f
+#define NV_HERO_NBUTTONS      3
 // MEASURED in the web app: .home-modern-hero-media at x=555, y=0, 1421x670, with the
 // art in object-fit:cover. The gradients that dissolve the left edge and the bottom
 // are in the GFX_HERO shader, with the stops noted there.
-#define NV_HERO_ARTE_X   555.0f
-#define NV_HERO_ARTE_W  1421.0f
-#define NV_HERO_ARTE_H   670.0f
+#define NV_HERO_ART_X   555.0f
+#define NV_HERO_ART_W  1421.0f
+#define NV_HERO_ART2_H   670.0f
 // CSS (components.css:6755): .home-hero-logo in modern has height AND max-height
 // --modern-hero-logo-max-height (200px), width min(100%, 440px), object-fit
 // contain with object-position LEFT TOP. That is, the box is always 440x200 and
@@ -174,7 +174,7 @@
 // The luminance threshold is 80 and not 70 because of 27, which measures 74: with 70 it
 // escaped by four points and kept disappearing on screen.
 #define NV_LOGO_LUM_MIN     80
-#define NV_LOGO_CROMA_MAX   45
+#define NV_LOGO_CHROMA_MAX   45
 #define NV_LOGO_HERO_MAX_W 440.0f
 // ABSOLUTE positions of the hero text block, measured in the web app with the home
 // at the top. Before, this was anchored at the BOTTOM (base = 1080 - NV_HERO_BASE) and
@@ -225,12 +225,12 @@
 // 15% of a 236 card is 35 px: the card starts at 1045, the header 46
 // above, at 999, and 999 - 518 = 481. The header stays whole — it is what
 // says "there is more below" — and only the top edge of the cards peeks out. The featured
-// text block goes down with it (see desenhaHero), so its distance to the
+// text block goes down with it (see drawHero), so its distance to the
 // row header does not change.
-#define NV_HOME_HERO_EMPURRA 481.0f
+#define NV_HOME_HERO_PUSHES 481.0f
 // Height and breathing room of the featured button (the "Ver titulo"), and the same measure as
-// the NV_HERO_BOTAO_H that the hero layout already used for the actions row.
-#define NV_HOME_HERO_BOTAO_GAP 26.0f
+// the NV_HERO_BUTTON_H that the hero layout already used for the actions row.
+#define NV_HOME_HERO_BUTTON_GAP 26.0f
 #define NV_LEGACY_ROW_HEAD_H 46.0f // titulo + margem ate os cards (564 - 518)
 
 // The four visual sections that the Apple TV home uses, each with its own
@@ -263,11 +263,11 @@
 // Large editorial cards grow 6% when focused. The common gap was almost
 // entirely consumed by the side expansion; this value preserves about 24px
 // visible between the large cards even in focus.
-#define NV_CARD_GAP_GRANDE 40.0f
+#define NV_CARD_GAP_BIG 40.0f
 // MEASURED step between rows: row 0's title at y=518, row 1's at
 // y=934 -> 416. Of these, 46 are from the header to the cards (518 -> 564) and 322 are the
 // card, leaving 48 of breathing room between one row and the next.
-#define NV_FILEIRA_GAP  48.0f
+#define NV_ROW_GAP  48.0f
 
 // LANDSCAPE POSTER (`modernLandscapePostersEnabled`). MEASURED in the web app with the
 // preference on: `.home-poster-card.is-landscape` = 318 wide, frame
@@ -287,13 +287,13 @@
 #define NV_CARD_LAND_W   318.0f
 #define NV_CARD_LAND_H   182.9f   // 178.875 of frame + 2px of border at top and bottom
 #define NV_CARD_LAND_ART 178.875f
-#define NV_FILEIRA_GAP_LAND 24.0f
+#define NV_ROW_GAP_LAND 24.0f
 // The landscape card's caption sits INSIDE the frame: left/right 14, bottom 12,
 // max width 76% of the card, over a gradient that covers 54% of the height.
 #define NV_LAND_COPY_PAD  14.0f
 #define NV_LAND_COPY_BASE 12.0f
 #define NV_LAND_COPY_MAXW 0.76f
-#define NV_LAND_VEU       0.54f
+#define NV_LAND_VEIL       0.54f
 
 // Label below the poster (`posterLabelsEnabled`). `.home-poster-copy`: padding
 // 8px 2px 0, fixed height `--home-poster-copy-height: 74px`, title 16/500 and
@@ -311,7 +311,7 @@
 #define NV_POSTER_W      212.0f
 #define NV_POSTER_H      322.0f
 // The Top 10 reserves space below the poster for the genre label.
-#define NV_TOP10_ROTULO   38.0f
+#define NV_TOP10_LABEL   38.0f
 #define NV_POSTER_NUM_W  118.0f   // strip of the Top 10's giant numeral
 
 // CORRECTED after a reference photo: on Apple TV the large card's metadata
@@ -322,29 +322,29 @@
 // proportion comes out near 3:2. Since our source art is a 16:9 backdrop, the
 // shader crops (cover) instead of stretching; without that the image deforms, which was
 // exactly the defect that showed up in the first attempt.
-#define NV_DESTAQUE_W    419.0f
+#define NV_HIGHLIGHT_W    419.0f
 #define NV_CW_PAD          18.0f
 #define NV_CW_BAR_H         4.0f
 #define NV_CW_BAR_BOTTOM   10.0f
 #define NV_CW_BADGE_PAD_X  14.0f
 #define NV_CW_BADGE_PAD_Y   8.0f
 #define NV_CW_BADGE_RADIUS  7.0f
-#define NV_DESTAQUE_H    236.0f   // continue watching: 419 x 236
+#define NV_HIGHLIGHT_H    236.0f   // continue watching: 419 x 236
                                   // (16:9 -> 3:2 -> 4:3 -> +20%: each step was
                                   //  compared side by side on the TV)
 
 // Panoramic editorial row "Destaques". This is the existing option; the
 // 4:3 format below is additional and does not replace this card.
-#define NV_DESTAQUE_EDITORIAL_H 320.0f
-#define NV_DESTAQUE_EDITORIAL_W 568.0f
+#define NV_HIGHLIGHT_EDITORIAL_H 320.0f
+#define NV_HIGHLIGHT_EDITORIAL_W 568.0f
 
 // Larger editorial variant, observed in the "For You - Movie" row: the card is
 // almost square, but keeps 4:3. The frame uses cover to fill everything.
-#define NV_DESTAQUE_QUADRADO_H 405.0f
-#define NV_DESTAQUE_QUADRADO_W (NV_DESTAQUE_QUADRADO_H * 4.0f / 3.0f)
+#define NV_HIGHLIGHT_SQUARE_H 405.0f
+#define NV_HIGHLIGHT_SQUARE_W (NV_HIGHLIGHT_SQUARE_H * 4.0f / 3.0f)
 
 // Hero carousel: time on each art and crossfade duration.
-#define NV_HERO_INTERVALO_MS  7000
+#define NV_HERO_INTERVAL_MS  7000
 // ERASE the old art, do NOT dissolve one into the other.
 //
 // MEASURED on the reference (device screenrecord, timestamped frames,
@@ -380,15 +380,15 @@
 //
 // 160 since 1.5.97 (Roro: "a slight delay, max 0.5 s, before the spotlight
 // changes"): still above the held D-pad's repeat, and an ISOLATED press skips
-// the rest entirely (NV_HERO_PASSO_ISOLADO_MS), so this only applies when the
+// the rest entirely (NV_HERO_STEP_ISOLATED_MS), so this only applies when the
 // person is walking quickly.
-#define NV_HERO_REPOUSO_MS    160
+#define NV_HERO_REST_MS    160
 // A focus step that comes this long after the previous one is a single press,
 // not a held key or a burst: the person is going to look at that card, so the
 // hero starts loading its art at once instead of waiting for the rest. A held
 // key repeats every ~130 ms (after an initial ~450 ms), which stays below this,
 // so crossing a row still switches nothing until the focus stops.
-#define NV_HERO_PASSO_ISOLADO_MS 300
+#define NV_HERO_STEP_ISOLATED_MS 300
 // CAP ON THE WAIT FOR THE HERO ART, after the rest.
 //
 // The hero switch only happened with the new texture ALREADY DECODED, and meanwhile
@@ -399,7 +399,7 @@
 // screen don't match for a moment".
 //
 // Past this deadline the switch happens anyway and the hero shows the new title's
-// PLACEHOLDER (desenhaPlaceholderHero), which already existed for the case of an
+// PLACEHOLDER (drawPlaceholderHero), which already existed for the case of an
 // item with no art. A neutral placeholder of the RIGHT title is better than perfect art
 // of the WRONG title — the screen stops claiming something false, which is the real defect
 // here; the slowness is only the cause.
@@ -413,20 +413,20 @@
 // deadline. The neutral placeholder came in for one frame and the art over it: the
 // person saw a flash at every focus. With 600 the same art comes straight in, and the
 // "truly slow network" case keeps switching to the placeholder.
-#define NV_HERO_ESPERA_MS     600
+#define NV_HERO_WAIT_MS     600
 #define NV_HERO_DOT           9.0f
 #define NV_HERO_DOT_GAP      14.0f
 
 // Typography (px at 1080p)
 // tvOS typographic scale at 1080p (1pt = 1px). The weights come from the file:
 // the TV only has Light and Regular of the LG font, so bold is synthetic.
-#define NV_FT_TITULO1    76
+#define NV_FT_TITLE1    76
 // 56 and not the 57 of the tvOS scale: today this style only serves
 // `.library-page-title` and the empty-state titles of search and library,
 // and the three measure 56 on the web. The title page header of the Apple app,
 // which was the owner of the 57, no longer exists in the port.
-#define NV_FT_TITULO2    56
-#define NV_FT_TITULO3    48
+#define NV_FT_TITLE2    56
+#define NV_FT_TITLE3    48
 #define NV_FT_HEADLINE   38
 // The small bodies stay BELOW the tvOS table on purpose. The official scale
 // assumes SF Pro, and Inter Display — used in the interface — is
@@ -452,32 +452,32 @@
 // reference, height 25.2 against 32.0 — ratio 1.27 on both axes. 26 x 1.27 =
 // 33. The 26 came from the web's `.home-row-title`; the web and the TCL diverge here and the
 // TCL rules, being the device.
-#define NV_FT_ROW_TITULO 33
+#define NV_FT_ROW_TITLE 33
 // .home-modern-hero-secondary: 18/600 na sessao logada.
 #define NV_FT_HERO_SEC   18   // --modern-hero-secondary-size (212*0.085)
 #define NV_FT_HERO_META  21   // --modern-hero-meta-size (212*0.1), peso 500
 #define NV_FT_HERO_SIN   22   // --modern-hero-description-size, peso 400
 // DETAIL screen, measured in the running web app (getBoundingClientRect and
 // getComputedStyle over .series-detail-shell), not read from the stylesheet.
-#define NV_FT_DET_BOTAO  25   // .series-primary-btn (peso 600)
+#define NV_FT_DET_BUTTON  25   // .series-primary-btn (peso 600)
 #define NV_FT_DET_META   25   // .series-detail-support e .detail-meta-row
 #define NV_FT_DET_SIN    26   // .series-detail-description
 #define NV_FT_DET_META2  23   // .detail-meta-row.secondary
-#define NV_FT_PLR_TITULO 56   // .player-title
-#define NV_FT_PLR_CORPO  32   // .player-subtitle e .player-time-label
+#define NV_FT_PLR_TITLE 56   // .player-title
+#define NV_FT_PLR_BODY  32   // .player-subtitle e .player-time-label
 // Top corner of the player. The clock and the "Termina as" come from the ATV block
 // (components.css:15282), already converted to the 1920 canvas; the
 // parental guide is not redone there and keeps the 22 from the base rule.
-#define NV_FT_PG_RELOGIO 26   // .player-clock
-#define NV_FT_PG_FIM     20   // .player-ends-at
-#define NV_FT_PG_ROTULO  22   // .player-parental-label
+#define NV_FT_PG_CLOCK 26   // .player-clock
+#define NV_FT_PG_END     20   // .player-ends-at
+#define NV_FT_PG_LABEL  22   // .player-parental-label
 #define NV_FT_PG_GRAV    22   // .player-parental-severity
 // OFFICIAL leading of each style. Using the height SDL_ttf returns
 // is not the same thing: it varies with the accents on the line, so a
 // paragraph ends up with irregular line-by-line spacing.
-#define NV_LD_TITULO1    96
-#define NV_LD_TITULO2    72
-#define NV_LD_TITULO3    56
+#define NV_LD_TITLE1    96
+#define NV_LD_TITLE2    72
+#define NV_LD_TITLE3    56
 #define NV_LD_HEADLINE   46
 #define NV_LD_CALLOUT    36
 #define NV_LD_BODY       32
@@ -487,8 +487,8 @@
 // FOCUS RING, in pixels, for the WHOLE app. MEASURED on the reference: 4 px
 // solid pure white, no ramp, outside the element's box. It applies to
 // home card, episode card, detail button and keyboard key — a single
-// number. NV_DETW_ANEL was already 4 and was only applied in the detail.
-#define NV_ANEL_FOCO      4.0f
+// number. NV_DETW_RING was already 4 and was only applied in the detail.
+#define NV_RING_FOCUS      4.0f
 
 // Explicit usable area of the home: the rail may vary, but the text and the focus never
 // touch the right safe area.
@@ -504,19 +504,19 @@
 // when selected should be white with black text, in the sidebar
 // too, and you can remove the outline — it looks nicer as fill than as outline".
 // So today: RESTING = this color; FOCUS = fill in the ACCENT COLOR
-// (ajustes_acento, white by default) with dark text, NO ring. The focus
+// (settings_accent, white by default) with dark text, NO ring. The focus
 // ring stays only where filling is not possible: poster, card with art, text
 // field.
 //
 // Whoever still draws a ring on a button is behind this decision.
-#define NV_COR_FOCO_R     0.188f
-#define NV_COR_FOCO_G     0.188f
-#define NV_COR_FOCO_B     0.188f
+#define NV_COLOR_FOCUS_R     0.188f
+#define NV_COLOR_FOCUS_G     0.188f
+#define NV_COLOR_FOCUS_B     0.188f
 
 // Radii, as a fraction of the shorter side (the shader uses a normalized SDF)
-#define NV_RAIO_CARD     0.055f
-#define NV_RAIO_PILL     0.5f
-#define NV_RAIO_BADGE    0.18f
+#define NV_RADIUS_CARD     0.055f
+#define NV_RADIUS_PILL     0.5f
+#define NV_RADIUS_BADGE    0.18f
 
 // Background: #0D0D0D. Here it was #252629, with the justification that "the
 // near-black made the cards float in the void" — but the reference IS
@@ -529,44 +529,44 @@
 // background. See NV_COR_ESQUELETO right below.
 //
 // IT IS NO LONGER CONSTANT, and that is on purpose: with the "Dinâmica imersiva" theme
-// (corviva.h) the background gets a breath of the hue of the art on stage, and THIS is the
-// point through which all screens paint it — main.c's glClear, the full-screen gfx_cor
+// (live_color.h) the background gets a breath of the hue of the art on stage, and THIS is the
+// point through which all screens paint it — main.c's glClear, the full-screen gfx_color
 // calls and, through gfx.c's uFundo uniform, the ramps of the featured item and the
 // detail, which dissolve the art INTO this color. Outside immersive the vector is worth
 // exactly 0.051, the usual number. Do not use these three in a static
 // initializer: they are read per frame.
-extern float nv_cor_fundo_viva[3];   // corviva.c
-#define NV_COR_FUNDO_R   (nv_cor_fundo_viva[0])
-#define NV_COR_FUNDO_G   (nv_cor_fundo_viva[1])
-#define NV_COR_FUNDO_B   (nv_cor_fundo_viva[2])
+extern float nv_color_bg_live[3];   // live_color.c
+#define NV_COLOR_BG_R   (nv_color_bg_live[0])
+#define NV_COLOR_BG_G   (nv_color_bg_live[1])
+#define NV_COLOR_BG_B   (nv_color_bg_live[2])
 
 // Surface of a CARD WITH NO ART (#2C2C2C). MEASURED on the reference, which draws it
 // solid in the card's exact box while the image has not arrived — luminance ~22x
 // that of the background, impossible not to see. It is what makes "loading" read as loading
 // instead of as broken.
-#define NV_COR_ESQUELETO_R 0.173f
-#define NV_COR_ESQUELETO_G 0.173f
-#define NV_COR_ESQUELETO_B 0.173f
+#define NV_COLOR_SKELETON_R 0.173f
+#define NV_COLOR_SKELETON_G 0.173f
+#define NV_COLOR_SKELETON_B 0.173f
 
 // Focus: 1.05-1.10x scale in the HIG. We use 1.09 on the card.
 // Focus scale DERIVED from the official Top Shelf tables, which publish
 // focused and unfocused size: 2:3 poster and square grow ~14%, 16:9 card
 // grows ~9%. I used 9% for everything, which left the poster undersized.
-#define NV_FOCO_ESCALA   0.09f    // cards 16:9
-#define NV_FOCO_ESCALA_P 0.14f    // posters 2:3 e circulos
+#define NV_FOCUS_SCALE   0.09f    // cards 16:9
+#define NV_FOCUS_SCALE_P 0.14f    // posters 2:3 e circulos
 // The focused item also RISES, not just grows: on tvOS it lifts toward the
 // viewer and the shadow falls below. Without the offset, scale and shadow
 // together read as "the image swelled", not as "this item came forward".
-#define NV_FOCO_LIFT      8.0f
+#define NV_FOCUS_LIFT      8.0f
 // Shadow of the focused item. Numbers from third-party reimplementations of the
 // tvOS effect (Apple does not publish theirs): radius 25px, offset 16px down,
 // black at 30%. The vertical offset matters more than it seems — a centered
 // shadow reads as a halo, a dropped shadow reads as a lifted object.
-#define NV_FOCO_SOMBRA   25.0f
-#define NV_SOMBRA_DY     16.0f
-#define NV_SOMBRA_ALFA   0.30f
+#define NV_FOCUS_SHADOW   25.0f
+#define NV_SHADOW_DY     16.0f
+#define NV_SHADOW_ALPHA   0.30f
 
-// Springs: stiffness used in anim_mola(). ~250-350ms to settle, no overshoot.
+// Springs: stiffness used in anim_spring(). ~250-350ms to settle, no overshoot.
 // Gaining focus is faster than losing it: an asymmetry Apple declares in the HIG
 // ("focusing animations should be prominent, unfocusing subtler"). With the same
 // stiffness in both directions the navigation gets a uniform weight that does not
@@ -581,55 +581,55 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 // here came from the tvOS HIG, not from this interface: on the reference both sides
 // take the same time, and with different times there is a moment with TWO
 // rings on screen, which the reference never shows.
-#define NV_MOLA_FOCO     25.0f    // entrando no foco  (95% em 120ms)
-#define NV_MOLA_DESFOCO  25.0f    // saindo dele       (mesmo tempo: ver acima)
-#define NV_MOLA_SCROLL    8.0f
+#define NV_SPRING_FOCUS     25.0f    // entrando no foco  (95% em 120ms)
+#define NV_SPRING_BLUR  25.0f    // saindo dele       (mesmo tempo: ver acima)
+#define NV_SPRING_SCROLL    8.0f
 // How long the title page waits, settled and at the top, before swapping the
 // art for the muted trailer (trailer.h). Time to read the title and the synopsis.
-#define NV_TRAILER_ESPERA_MS 2500
+#define NV_TRAILER_WAIT_MS 2500
 // Deadline for the title page's automatic trailer to produce `playing` before
 // the page gives up on the source and tries the next one (Apple -> YouTube). Measured
 // on the Tizen 10 emulator: the media playlist of an Apple variant plays in
 // 1.1 to 3.2 s; the whole master took 10.5 s. 8 s covers the good worst case with
 // room for a TV's network without waiting forever.
-#define NV_TRAILER_PREPARA_MS 8000
+#define NV_TRAILER_PREPARES_MS 8000
 // On the home's featured item Apple gets a short window before the YouTube
 // fallback. Waiting four seconds made the hero look stuck on the Samsung;
 // the total window below stays finite so that the rotation never depends on
 // the network.
-#define NV_TRAILER_HERO_ESPERA_MS 1200
+#define NV_TRAILER_HERO_WAIT_MS 1200
 // Trailer in the expanded poster: wait after the poster has fully opened
 // (the opening itself already waited for the focus to rest).
-#define NV_TRAILER_CARTAZ_ESPERA_MS 600
-#define NV_TRAILER_HERO_MAX_ESPERA_MS 3200
+#define NV_TRAILER_POSTER_WAIT_MS 600
+#define NV_TRAILER_HERO_MAX_WAIT_MS 3200
 // After creating the element, we hold the card while it prepares. If the
 // network/browser does not produce `playing` within that deadline, the art comes back and the carousel
 // can move on to the next title. 5000 and not 3500: on the Tizen 10 emulator the
 // 1916 px Apple variant gave `playing` at 3.3 s and the C only saw the state
-// 0.7 s later (+4.0 s of trailer_abrir) — with 3.5 s the hero gave up on the Apple
+// 0.7 s later (+4.0 s of trailer_open) — with 3.5 s the hero gave up on the Apple
 // that was already arriving and fell to YouTube, which fails on the TV (#82/#86).
-#define NV_TRAILER_HERO_PREPARA_MS 5000
+#define NV_TRAILER_HERO_PREPARES_MS 5000
 // Each source gets its own preparation deadline. The cap is explicit:
 // resolution (3.2 s) + Apple (5 s) + YouTube (5 s) = 13.2 s, even if
 // Apple fails at the last instant of the window and the fallback needs to prepare.
-#define NV_TRAILER_HERO_MAX_TOTAL_ESPERA_MS (NV_TRAILER_HERO_MAX_ESPERA_MS + 2 * NV_TRAILER_HERO_PREPARA_MS)
-// The trailer zoom became a setting ("Proporção do trailer", ajustes_trailer_zoom).
+#define NV_TRAILER_HERO_MAX_TOTAL_WAIT_MS (NV_TRAILER_HERO_MAX_WAIT_MS + 2 * NV_TRAILER_HERO_PREPARES_MS)
+// The trailer zoom became a setting ("Proporção do trailer", settings_trailer_zoom).
 // Frequency (rad/s) of the 2nd-order spring that scrolls the home's rows. It takes the
 // k of the TAIL measured in the reference's slide (~12.5 /s); 11.5 is the value that
 // makes the whole curve match, because in this spring the tail is only half of the fit:
 // p(t)=1-(1+wt)e^-wt crosses the half at 1.678/w = 146 ms with w=11.5, and the measured
-// was ~145 ms. See anim_mola2() in anim.h for why the spring was swapped.
-#define NV_MOLA2_SCROLL  11.5f
-#define NV_MOLA_TELA      9.0f
+// was ~145 ms. See anim_spring2() in anim.h for why the spring was swapped.
+#define NV_SPRING2_SCROLL  11.5f
+#define NV_SPRING_SCREEN      9.0f
 // Opening of the detail's sections PAGE. MEASURED in the web app's stylesheet:
 // `.series-detail-shell.detail-scrolled .series-detail-backdrop` goes to
 // `opacity: 0.15` in 0.8s cubic-bezier(0.4, 0, 0.2, 1). exp(-3.8*0.8) = 0.05,
-// that is 95% of the way in 800ms. With NV_MOLA_TELA (9.0) the spring settles in
+// that is 95% of the way in 800ms. With NV_SPRING_SCREEN (9.0) the spring settles in
 // ~330ms and the art fades in a blink, which is less than half the web's time.
-#define NV_MOLA_PAGINA    3.8f
+#define NV_SPRING_PAGE    3.8f
 
 // Detail screen: a CARD of the art covering almost everything, with the home showing through
-// the frame. The card's flight uses NV_MOLA_TELA, slower than the focus one on
+// the frame. The card's flight uses NV_SPRING_SCREEN, slower than the focus one on
 // purpose: a screen change is a bigger movement, and at the focus stiffness it would become a cut.
 // Measured in the Apple app's video: the central card takes ~88% of the width and
 // ~94% of the height. The SIDE margin is large on purpose — it is through it that the neighboring
@@ -679,14 +679,14 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 #define NV_DETW_LOGO_H    200.0f
 #define NV_DETW_LOGO_MAXW 1000.0f
 #define NV_DETW_LOGO_GAP   40.0f   // bottom of the logo to the top of the actions row
-#define NV_DETW_ACOES_H   108.0f   // includes the focus ring's 6px of padding
+#define NV_DETW_ACTIONS_H   108.0f   // includes the focus ring's 6px of padding
 #define NV_DETW_BTN_H      96.0f
 #define NV_DETW_BTN_PADX   48.0f
 // 34 and not the 16 that the flex `gap` declares. MEASURED in both states: the icon
 // starts at 126 and the label at 196, and the icon is 36 wide — leaving 34. The
 // stylesheet lies here, as it did on the player's title body.
 #define NV_DETW_BTN_GAPI   34.0f   // icone -> rotulo
-#define NV_DETW_BTN_ICONE  36.0f
+#define NV_DETW_BTN_ICON  36.0f
 #define NV_DETW_CIRC       84.0f
 // The buttons stay in FLOW, with 63px between one and the next. The positions
 // x=439/586/734 that were here are not constants: they are what the calculation gives
@@ -695,20 +695,20 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 // neighboring buttons is 63, and the primary changes width with the label — "Retomar
 // T2E3" gives 334 in place of 298, and everything to the right moves along.
 #define NV_DETW_BTN_GAP    63.0f
-#define NV_DETW_ANEL        4.0f   // box-shadow 0 0 0 4px #fff do item focado
-#define NV_DETW_GAP_ACOES  30.0f   // acoes -> "Diretor:"
+#define NV_DETW_RING        4.0f   // box-shadow 0 0 0 4px #fff do item focado
+#define NV_DETW_GAP_ACTIONS  30.0f   // acoes -> "Diretor:"
 #define NV_DETW_GAP_SUP    24.0f   // "Diretor:" -> sinopse
 #define NV_DETW_GAP_SIN    24.0f   // sinopse -> pilha de meta
-#define NV_DETW_TEXTO_W  1040.0f   // width of the synopsis and the support line
+#define NV_DETW_TEXT_W  1040.0f   // width of the synopsis and the support line
 #define NV_DETW_LD_SUP     36.0f   // line-height of the support line
 #define NV_DETW_LD_SIN     39.0f   // line-height da sinopse
-#define NV_DETW_SIN_LINHAS    3    // 117 / 39
+#define NV_DETW_SIN_LINES    3    // 117 / 39
 #define NV_DETW_META_GAP   26.0f   // gap 16 + margin-top 10 da segunda linha
 // Resume line, only when the title has progress. MEASURED in the logged-in session
 // (Silo, 45%): 1720x37 at (72,633), font 22.66/400 rgba(255,255,255,0.82),
 // between the actions row and the support line.
-#define NV_DETW_RETOM_H    37.0f
-#define NV_DETW_GAP_RETOM  22.0f   // acoes -> retomada (633 - 611)
+#define NV_DETW_RESUME_H    37.0f
+#define NV_DETW_GAP_RESUME  22.0f   // acoes -> retomada (633 - 611)
 #define NV_DETW_LD_META    35.0f
 #define NV_DETW_LD_META2   31.0f
 #define NV_DETW_META_SEP   24.0f   // flex gap, on both sides of the dot
@@ -736,25 +736,25 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 //                          date 20/400 rgb(179) (margin-top 4)
 //                          horizontal step 280 (248 + 32)
 //   step between rows 562.4
-#define NV_BUSCA_HEAD_Y     22.0f
-#define NV_BUSCA_HEAD_H    110.0f
-#define NV_BUSCA_BTN       110.0f
-#define NV_BUSCA_BTN_GAP    48.0f
-#define NV_BUSCA_BTN_ICONE  54.0f
-#define NV_BUSCA_RAIO       22.0f
-#define NV_BUSCA_CAMPO_PADX 32.0f
-#define NV_BUSCA_VAZIO_Y   148.0f
-#define NV_BUSCA_VAZIO_ICO 136.0f
-#define NV_BUSCA_VAZIO_TIT 378.5f
-#define NV_BUSCA_VAZIO_SUB 446.7f
-#define NV_BUSCA_ROW_SUB    55.8f   // top of the title -> top of the subtitle
-#define NV_BUSCA_ROW_TRILHO 92.3f   // top of the title -> top of the cards
-#define NV_BUSCA_ROW_PASSO 562.4f
-#define NV_BUSCA_CARD_W    248.0f
-#define NV_BUSCA_CARD_PASSO 280.0f
-#define NV_BUSCA_POSTER_H  372.0f
-#define NV_BUSCA_NOME_GAP    8.0f
-#define NV_BUSCA_DATA_GAP    4.0f
+#define NV_SEARCH_HEAD_Y     22.0f
+#define NV_SEARCH_HEAD_H    110.0f
+#define NV_SEARCH_BTN       110.0f
+#define NV_SEARCH_BTN_GAP    48.0f
+#define NV_SEARCH_BTN_ICON  54.0f
+#define NV_SEARCH_RADIUS       22.0f
+#define NV_SEARCH_FIELD_PADX 32.0f
+#define NV_SEARCH_EMPTY_Y   148.0f
+#define NV_SEARCH_EMPTY_ICO 136.0f
+#define NV_SEARCH_EMPTY_TITLE 378.5f
+#define NV_SEARCH_EMPTY_SUB 446.7f
+#define NV_SEARCH_ROW_SUB    55.8f   // top of the title -> top of the subtitle
+#define NV_SEARCH_ROW_RAIL 92.3f   // top of the title -> top of the cards
+#define NV_SEARCH_ROW_STEP 562.4f
+#define NV_SEARCH_CARD_W    248.0f
+#define NV_SEARCH_CARD_STEP 280.0f
+#define NV_SEARCH_POSTER_H  372.0f
+#define NV_SEARCH_NAME_GAP    8.0f
+#define NV_SEARCH_DATA_GAP    4.0f
 
 // ---------------------------------------------------------------------------
 // LIBRARY screen — MEASURED in the running web app.
@@ -786,35 +786,35 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 #define NV_BIB_Y           138.0f
 #define NV_BIB_W          1728.0f
 #define NV_BIB_DIR        1824.0f
-#define NV_BIB_MODO_Y      226.0f
-#define NV_BIB_MODO_W      150.0f
-#define NV_BIB_MODO_H       56.0f
-#define NV_BIB_MODO_PASSO  182.0f
+#define NV_BIB_MODE_Y      226.0f
+#define NV_BIB_MODE_W      150.0f
+#define NV_BIB_MODE_H       56.0f
+#define NV_BIB_MODE_STEP  182.0f
 #define NV_BIB_PICK_Y      302.0f
 #define NV_BIB_PICK_W      840.0f
 #define NV_BIB_PICK_H      110.0f
-#define NV_BIB_PICK_PASSO  888.0f
-#define NV_BIB_PICK_RAIO    36.0f
+#define NV_BIB_PICK_STEP  888.0f
+#define NV_BIB_PICK_RADIUS    36.0f
 #define NV_BIB_PICK_PADX    28.0f
 #define NV_BIB_PICK_PADY    18.0f
-#define NV_BIB_VAZIO_Y     354.0f
+#define NV_BIB_EMPTY_Y     354.0f
 #define NV_BIB_GRADE_Y     354.0f
-#define NV_BIB_COLUNAS         6
+#define NV_BIB_COLUMNS         6
 #define NV_BIB_CARD_W      268.0f
 #define NV_BIB_CARD_GAP     24.0f
 #define NV_BIB_POSTER_H    402.0f
-#define NV_BIB_POSTER_BORDA  4.0f
-#define NV_BIB_TIT_GAP      16.0f
-#define NV_BIB_LINHA_PASSO 487.8f
+#define NV_BIB_POSTER_BORDER  4.0f
+#define NV_BIB_TITLE_GAP      16.0f
+#define NV_BIB_LINE_STEP 487.8f
 // `.library-grid-card.focused { transform: scale(1.02) }` with origin at the top —
 // it is the ONLY focus scale left on any screen of this app, and it is the web's:
 // the others were from the tvOS Top Shelf tables and were removed.
-#define NV_BIB_FOCO_ESCALA  0.02f
+#define NV_BIB_FOCUS_SCALE  0.02f
 
-#define NV_DET_MARGEM_X  120.0f
-#define NV_DET_MARGEM_Y   38.0f
+#define NV_DET_MARGIN_X  120.0f
+#define NV_DET_MARGIN_Y   38.0f
 #define NV_DET_PAD        44.0f   // measured: text 44px from the card's edge
-#define NV_DET_BOTAO_H    70.0f   // medido: pilula 254x70, raio = h/2
+#define NV_DET_BUTTON_H    70.0f   // medido: pilula 254x70, raio = h/2
 #define NV_DET_BASE      163.0f   // measured: end of the button to the bottom of the screen
 // Height of the title logo. Matches the ink height measured on the reference
 // (cap 83px), with room for the descenders.
@@ -834,12 +834,12 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 #define NV_DET_PARALLAX  0.12f
 // How much the art grows when it becomes the stretched page's background, and how much it darkens.
 // The two together are what turn it from a photo into a field of color.
-#define NV_DET_ZOOM_FUNDO  1.35f
-#define NV_DET_ESCURO_FUNDO 0.62f
+#define NV_DET_ZOOM_BG  1.35f
+#define NV_DET_DARK_BG 0.62f
 // Mipmap level sampled in the page background: the higher, the blurrier.
 // Measured: in the page background NO structure smaller than ~250px survives — it is
 // practically a gradient of blotches. Bias 5.5 preserved too much detail.
-#define NV_BLUR_PASSO       2.4f   // Gaussian step, in texels of the target
+#define NV_BLUR_STEP       2.4f   // Gaussian step, in texels of the target
 // Memory cap for textures. The TV has a quota, and real art is large:
 // a 1920x1080 backdrop takes 8 MB once decoded.
 // 72 MB was the cap set after a "double free" — but that blowup came from
@@ -851,17 +851,17 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 //
 // THIS IS THE DEFAULT when the device's RAM cannot be read (Mac without /proc,
 // Tizen without navigator.deviceMemory). With a reading, the number is decided at
-// startup (orcamentoMB in tex_cache.c: 48/64/96/128/192 MB by MemTotal
+// startup (budgetMB in tex_cache.c: 48/64/96/128/192 MB by MemTotal
 // band on LG; 64/96/128 by deviceMemory on Tizen), because a 2016 webOS 3 and a
 // 3 GB C3 do not fit under the same cap. MEASURED on the C9 on 16/09/2026: the home needs 40-47
 // hot textures, 44-50 MB; at 96 MB each focus brought an 8.3 MB hero and
 // evicted twelve posters. Tizen stays at 96 because there the heap is fixed at 256
 // MiB and the disk cache is RAM (see tex_cache.c).
-#define NV_TEX_ORCAMENTO_MB 96
+#define NV_TEX_BUDGET_MB 96
 // Sections of the title page.
-#define NV_ABA_W          236.0f   // medido
-#define NV_ABA_H           63.0f   // medido; capsule (raio = h/2)
-#define NV_ABA_PITCH      277.0f   // medido: texto a texto
+#define NV_TAB_W          236.0f   // medido
+#define NV_TAB_H           63.0f   // medido; capsule (raio = h/2)
+#define NV_TAB_PITCH      277.0f   // medido: texto a texto
 // Measured: thumbnail 410x228, text BELOW it, bottom of the thumbnail to the label
 // "EPISODIO n" 18px, and from the end of the text to the next header 143px.
 #define NV_EP_H           512.0f   // miniatura + rotulo + titulo + 5 linhas + data
@@ -875,16 +875,16 @@ extern float nv_cor_fundo_viva[3];   // corviva.c
 // Vertical spacings MEASURED on the expanded page.
 // 64 and not 84: the measured value (84) is where the INK of the capitals starts, and the
 // text drawing starts from the top of the line box, some 20px above that.
-#define NV_PG_TOPO         64.0f
-#define NV_PG_TIT_ABAS     82.0f   // bottom of the title to the top of the tabs
+#define NV_PG_TOP         64.0f
+#define NV_PG_TITLE_TABS     82.0f   // bottom of the title to the top of the tabs
 #define NV_PG_SEC_CARDS    22.0f   // section header to the top of the cards
-#define NV_PG_ENTRE_SEC   143.0f   // end of a section to the header of the next
-#define NV_ONDE_W         420.0f
-#define NV_ONDE_H         106.0f
-#define NV_SOBRE_H        150.0f
+#define NV_PG_BETWEEN_SEC   143.0f   // end of a section to the header of the next
+#define NV_WHERE_W         420.0f
+#define NV_WHERE_H         106.0f
+#define NV_ABOUT_H        150.0f
 #define NV_DET_GAP        35.0f   // medido: gutter entre cartao e vizinho
 // How much the card overshoots its final size before settling. Without this overshoot the
 // opening looks like it "appears bigger"; with it, it looks like it comes forward.
-#define NV_DET_ESTOURO   0.035f
+#define NV_DET_OVERFLOW   0.035f
 
 #endif

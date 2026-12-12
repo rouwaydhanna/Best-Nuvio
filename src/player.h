@@ -4,42 +4,42 @@
 #ifndef NV_PLAYER_H
 #define NV_PLAYER_H
 
-// VideoLegendaEstilo comes from here: the subtitle style is stored in the
+// VideoSubtitleStyle comes from here: the subtitle style is stored in the
 // player preferences, but the video module is the one that defines it.
 #include "video.h"
-#include "catalogo.h"
+#include "catalog.h"
 #include <SDL2/SDL.h>
 
-// Opens playback of title `indiceCatalogo` (circular index, same as the
+// Opens playback of title `indexCatalog` (circular index, same as the
 // catalog's). Title, logo, synopsis and art come from there.
 //
 // With NULL, waits for the source query; does not simulate a playback.
-void player_abrir(int indiceCatalogo, const char *url);
-void player_definir_episodio(int temporada, int episodio);
-void player_do_inicio(void);
-void player_episodio_atual(int *temporada, int *episodio);
-int player_indice(void);
-const char *player_linha_episodio(void);
-int player_pediu_fontes(void);
+void player_open(int indexCatalog, const char *url);
+void player_set_episode(int season, int episode2);
+void player_of_start(void);
+void player_episode_current(int *season, int *episode2);
+int player_index(void);
+const char *player_line_episode(void);
+int player_asked_sources(void);
 // OK on the error card: try the next source (1.6.22). Consumed on read.
-int player_pediu_proxima_fonte(void);
-int player_pediu_proximo(int *temporada, int *episodio);
-const CatEp *player_proximo_episodio(void);
+int player_asked_next_source(void);
+int player_asked_next(int *season, int *episode2);
+const CatEp *player_next_episode(void);
 // 1 in the last minutes of an episode that has a next one (source preload).
-int player_preload_proximo(void);
+int player_preload_next(void);
 // THE NEXT EPISODE CARD RULE, isolated from the player state so it can be
 // exercised by a test. `cred` is the second at which the credits begin
 // (0 when neither source has a marker). Returns 1 when the card should be
 // on screen.
-int player_regra_proximo(double posSeg, double durSeg, double cred);
+int player_rule_next(double posSec, double durSec, double cred);
 
 // DOES THE EPISODE COUNT AS WATCHED ON EXIT? — issue #100.
 //
 // There were TWO numbers for the same event, and they disagreed:
-//   - the "next episode" card (player_regra_proximo) declares the episode
+//   - the "next episode" card (player_rule_next) declares the episode
 //     finished at the credits marker or 120 s from the end;
 //   - the progress sent to Trakt only became /scrobble/stop ("watched") at
-//     >= 90% of the time, because player_encerrar only rounded the position
+//     >= 90% of the time, because player_end only rounded the position
 //     to the end within the LAST 60 s.
 // In every episode under 20 min the 120 s fall BELOW 90% — in an 18 min one
 // the card comes up at 88.9% —, so accepting the next episode the app itself
@@ -48,105 +48,105 @@ int player_regra_proximo(double posSeg, double durSeg, double cred);
 //
 // One number only: the same one that opens the card. Plus the usual 60 s of
 // slack, for those who leave over the end without going through the card.
-int player_regra_concluiu(double posSeg, double durSeg, double cred);
-void player_erro_fonte(void);
+int player_rule_finished(double posSec, double durSec, double cred);
+void player_error_source(void);
 // The same card, with the cause in place of the generic phrases (issue #112):
 // `titulo` replaces "Nao foi possivel abrir a fonte" and `dica` the line
 // below. Both already translated; "" or NULL keeps the generic phrase.
-void player_erro_fonte_motivo(const char *titulo, const char *dica);
+void player_error_source_reason(const char *title_text, const char *hint);
 // Short notice at the top of the player screen (the same pill as the aspect
 // mode), for `ms`. Disappears on its own; the new player session clears
 // whatever is up.
-void player_toast(const char *texto, unsigned ms);
-void player_limpar_erro_fonte(void);   // "dead" source that went back to delivering
+void player_toast(const char *text, unsigned ms);
+void player_clear_error_source(void);   // "dead" source that went back to delivering
 // 1 when the current source failed. The app uses it in the channel watchdog:
 // a live TV stream that doesn't open switches by itself to the next in the
 // list.
-int  player_fonte_falhou(void);
-int  player_tem_video(void);   // this session opened a video (not the trailer)
+int  player_source_failed(void);
+int  player_has_video(void);   // this session opened a video (not the trailer)
 
 // 1 when there is a real video behind this session. The drawing uses this so
 // as not to paint the key art over the video plane.
-int  player_com_video(void);
-int  player_pediu_faixas(void);
+int  player_with_video(void);
+int  player_asked_tracks(void);
 // The queued title picked in the player's Up next panel (IMDb id), once.
-int  player_pediu_fila(char *imdb, size_t n);   // CIMA no player abre audio/legendas
+int  player_asked_queue(char *imdb, size_t n);   // CIMA no player abre audio/legendas
 
 // 1 while the source opens. The screen shows the key art and an indicator;
 // without this the user presses Play and stares at a frozen screen without
 // knowing whether it worked.
-int  player_carregando(void);
+int  player_loading(void);
 // Exposed for D-pad regression: DOWN on the row must close the bar.
-int  player_controles_visiveis(void);
-void player_esconder_controles(void);
+int  player_controls_visible(void);
+void player_hide_controls(void);
 // Same, for #121: focus on the time bar and the position it shows.
-int   player_foco_na_barra(void);
+int   player_focus_in_bar(void);
 // #128: 1 on a seek that started with the controls hidden, when only the bar
 // and the time are on screen.
-int   player_so_barra(void);
+int   player_so_bar(void);
 // #122: text of the embedded subtitle delivered by the native player, already
 // cleaned.
-void  player_limpar_legenda_nativa(char *s);
-int   player_texto_legenda_nativa(char *dst, int tam);
-float player_posicao_seg(void);
+void  player_clear_subtitle_native(char *s);
+int   player_text_subtitle_native(char *dst, int size);
+float player_pos_sec(void);
 // Same interpolated clock used to draw the subtitles in this frame.
-double player_posicao_legenda_seg(void);
+double player_pos_subtitle_sec(void);
 
 // Attaches the source to an already open session. It exists because the link
-// can only be requested at the last moment (see stream_idade_ms), so the
+// can only be requested at the last moment (see stream_age_ms), so the
 // screen opens before there is a URL and the video comes in when it arrives.
-void player_definir_fonte(const char *url);
+void player_set_source(const char *url);
 
-int  player_aberto(void);   // 1 while the screen exists, including during the exit fade
+int  player_is_open(void);   // 1 while the screen exists, including during the exit fade
 // Requests that only exist with a CHANNEL on air (type "channel"/"tv"):
-// `player_pediu_guia` — DOWN or the blue key asked for the guide overlay.
-// `player_pediu_zap` — the remote's CH+/CH- (NV_SCANCODE_CH_UP/DOWN): +1/-1.
-int  player_pediu_guia(void);
-int  player_pediu_zap(void);
+// `player_asked_guide` — DOWN or the blue key asked for the guide overlay.
+// `player_asked_zap` — the remote's CH+/CH- (NV_SCANCODE_CH_UP/DOWN): +1/-1.
+int  player_asked_guide(void);
+int  player_asked_zap(void);
 // Channel identity frozen at opening: the catalog index can be remapped by a
 // republication of the discovery in the middle of playback, and the guide's
 // zap/focus can't depend on it. "" when the session isn't a channel's.
-const char *player_id_canal(void);
+const char *player_id_channel(void);
 // Marks the session as a CHANNEL with the whole item of whoever opened it —
 // used by the guide, which is the one that knows what it asked to play.
-void player_marcar_canal(const CatItem *item);
-void player_evento(const SDL_Event *e);
-void player_atualizar(float dt, Uint32 agora);
-void player_desenhar(Uint32 agora);
-int  player_quer_sair(void);  // 1 as soon as Back was pressed
-void player_encerrar(void);
+void player_mark_channel(const CatItem *item);
+void player_event(const SDL_Event *e);
+void player_update(float dt, Uint32 now);
+void player_draw(Uint32 now);
+int  player_wants_quit(void);  // 1 as soon as Back was pressed
+void player_end(void);
 
 // --- CHANNEL MINI-PLAYER (PiP) ----------------------------------------------
 // Leaving a channel for the home doesn't kill the broadcast: the video
 // plane's destination shrinks to a corner and the app punches the surface
 // there. The decode doesn't change — only where the frame goes.
 //
-// `player_minimizavel`: 1 when the session is a channel's with a pipeline on
-//   air — the app calls player_minimizar() in place of player_encerrar() on exit.
-// `player_restaurar`:  goes back to full screen instantly (the stream never
-//   stopped). `player_fechar_mini`: closes for good. `player_manter_mini`: marks
+// `player_minimizable`: 1 when the session is a channel's with a pipeline on
+//   air — the app calls player_minimize() in place of player_end() on exit.
+// `player_restore`:  goes back to full screen instantly (the stream never
+//   stopped). `player_close_mini`: closes for good. `player_keep_mini`: marks
 //   the next opening as a zap inside the PiP (CH+/- calls it before
-//   tocarCanal) — without it, opening a channel goes back to full screen.
-int  player_minimizavel(void);
-void player_minimizar(void);
-int  player_mini_ativo(void);
-void player_manter_mini(void);
-void player_restaurar(void);
-void player_fechar_mini(void);
-void player_mini_desenhar(Uint32 agora);
+//   playChannel) — without it, opening a channel goes back to full screen.
+int  player_minimizable(void);
+void player_minimize(void);
+int  player_mini_active(void);
+void player_keep_mini(void);
+void player_restore(void);
+void player_close_mini(void);
+void player_mini_draw(Uint32 now);
 // MINI IN THE GUIDE: the "mini" whose destination is the guide's preview (no
-// frame: the guide punches and draws around it). `player_mini_no_guia` defines
-// the box and turns the mode on — before player_manter_mini()+open, the new
+// frame: the guide punches and draws around it). `player_mini_no_guide` defines
+// the box and turns the mode on — before player_keep_mini()+open, the new
 // session is already born in the preview; with a corner PiP on air, it slides
 // to the box.
-// `player_minimizar_para_guia`: from full screen to the preview, shrinking,
-// with the same stream. `player_restaurar` with the mini in the guide takes the
-// reverse path, growing. `player_janela_animando` returns 1 and the step's
+// `player_minimize_to_guide`: from full screen to the preview, shrinking,
+// with the same stream. `player_restore` with the mini in the guide takes the
+// reverse path, growing. `player_window_animating` returns 1 and the step's
 // rectangle while the window moves — the guide punches there during the shrink.
-void player_mini_no_guia(float x, float y, float w, float h);
-int  player_mini_no_guia_ativo(void);
-void player_minimizar_para_guia(float x, float y, float w, float h);
-int  player_janela_animando(float *x, float *y, float *w, float *h);
+void player_mini_no_guide(float x, float y, float w, float h);
+int  player_mini_no_guide_active(void);
+void player_minimize_to_guide(float x, float y, float w, float h);
+int  player_window_animating(float *x, float *y, float *w, float *h);
 
 // --- ASPECT MODES -----------------------------------------------------------
 // The EIGHT modes of the web app, in the same order and with the same factors
@@ -166,53 +166,53 @@ int  player_janela_animando(float *x, float *y, float *w, float *h);
 // the owner's TV, not deduced.
 //
 // On native the video is NOT an HTML element: it is a hardware plane behind
-// the GL surface, positioned by video_janela(). So each mode becomes a
+// the GL surface, positioned by video_window(). So each mode becomes a
 // RECTANGLE, and the web's "excess leaving the viewport" becomes a rectangle
 // with negative coordinates and a size larger than the screen.
 typedef enum {
   PLR_ASP_ORIGINAL = 0,   // "Fit (Original)"  contain, sem zoom  — PADRAO
   PLR_ASP_CROP,           // "Crop"            cover
-  PLR_ASP_ESTICAR,        // "Stretch"         fill
-  PLR_ASP_ZOOM_LEVE,      // "Slight Zoom"     cover x 1.15
+  PLR_ASP_STRETCH,        // "Stretch"         fill
+  PLR_ASP_ZOOM_LIGHT,      // "Slight Zoom"     cover x 1.15
   PLR_ASP_ZOOM_CINEMA,    // "Cinema Zoom"     cover x 1.34
   PLR_ASP_ZOOM_ULTRA,     // "Ultra Zoom"      contain x 1.55
-  PLR_ASP_FIT_ALTURA,     // "Fit Height"      cover
-  PLR_ASP_FIT_LARGURA,    // "Fit Width"       contain
+  PLR_ASP_FIT_HEIGHT,     // "Fit Height"      cover
+  PLR_ASP_FIT_WIDTH,    // "Fit Width"       contain
   PLR_ASP_N
-} PlrAspecto;
+} PlrAspect;
 
 // Zoom factors, equal to the web's resolveAspectScale.
-#define PLR_ZOOM_LEVE    1.15f
+#define PLR_ZOOM_LIGHT    1.15f
 #define PLR_ZOOM_CINEMA  1.34f
 #define PLR_ZOOM_ULTRA   1.55f
 // How long the mode change notice stays on screen. 1400ms is the web's
 // showAspectToast setTimeout.
 #define PLR_TOAST_MS     1400u
 
-int         player_aspecto(void);              // modo atual (PlrAspecto)
-const char *player_aspecto_rotulo(int modo);   // "Cinema Zoom", "Encaixar"...
-void        player_aspecto_definir(int modo);  // aplica e grava
-void        player_aspecto_ciclar(void);       // next mode + on-screen notice
+int         player_aspect(void);              // modo atual (PlrAspect)
+const char *player_aspect_label(int mode);   // "Cinema Zoom", "Encaixar"...
+void        player_aspect_set(int mode);  // aplica e grava
+void        player_aspect_cycle(void);       // next mode + on-screen notice
 
 // SUBTITLE STYLE, stored in art/player.txt along with the aspect: it is a
 // preference of the DEVICE and not of the title. The tracks sheet edits the
-// struct and calls player_leg_estilo_mudou(), which applies it to the pipeline
+// struct and calls player_sub_style_changed(), which applies it to the pipeline
 // and saves.
-VideoLegendaEstilo *player_leg_estilo(void);
-void player_leg_estilo_mudou(void);
-void player_leg_sincronizacao_limpar(void);
-double player_leg_tempo_arquivo(double posSeg);
+VideoSubtitleStyle *player_sub_style(void);
+void player_sub_style_changed(void);
+void player_sub_sync_clear(void);
+double player_sub_time_file(double posSec);
 // Frame-rate fix of an external subtitle (autosync): media = file * scale + delay.
 // Reset to 1 with the delay. Out-of-range values become 1.
-void player_leg_escala_definir(double escala);
-double player_leg_escala(void);
+void player_sub_scale_set(double scale);
+double player_sub_scale(void);
 // PIECES (autosync for a subtitle made for another cut): from player time
 // u = position - delay inicio[k] on, extra[k] more seconds apply. n = 0 clears.
 // Survive CH +/- (they move the base delay); cleared with the delay.
-#define PLAYER_LEG_MAX_PECAS 8
-void player_leg_pecas_definir(int n, const double *inicio, const double *extra);
-int  player_leg_pecas(double *inicio, double *extra);   // returns n; arrays may be NULL
-int player_leg_sincronizar_fala(double posSeg, double inicioFala);
+#define PLAYER_SUB_MAX_PIECES 8
+void player_sub_pieces_set(int n, const double *start, const double *extra);
+int  player_sub_pieces(double *start, double *extra);   // returns n; arrays may be NULL
+int player_sub_sync_speech(double posSec, double startSpeech);
 
 // WHICH FIELDS THE PERSON ACTUALLY CHANGED.
 //
@@ -222,24 +222,24 @@ int player_leg_sincronizar_fala(double posSeg, double inicioFala);
 // intent, and overriding it with what the file thinks would be the app arguing
 // with whoever is using it. While they haven't changed it, the file speaks.
 //
-// "Restore default" CLEARS the mark (PLR_LEG_NADA): going back to default is
+// "Restore default" CLEARS the mark (PLR_SUB_NOTHING): going back to default is
 // saying "I want the app's normal behavior", and the app's normal is to
 // respect the file. Size, font and border don't enter this accounting — they
 // ALWAYS beat ASS, because subtitle size on a TV is accessibility, not style.
 //
-// All this applies to the REDUCED parser (legenda.c). With libass drawing,
+// All this applies to the REDUCED parser (subtitle.c). With libass drawing,
 // the file decides color, font, background, position and border (owner's
 // decision on 25/09/2026, aligned with web app 1.2.0): changing the color
 // erased karaoke and signs. Size remains the person's, as libass's
 // proportional scale.
-#define PLR_LEG_NADA  0
-#define PLR_LEG_COR   1
-void player_leg_estilo_tocou(int campos);  // PLR_LEG_NADA zera
-int  player_leg_estilo_tocado(int campo);
+#define PLR_SUB_NOTHING  0
+#define PLR_SUB_COLOR   1
+void player_sub_style_did_play(int fields);  // PLR_SUB_NOTHING zera
+int  player_sub_style_played(int field);
 // DATA directory (not art) where art/player.txt is saved. Called by main.c
-// with the same value as ajustes_dir — without this the file ended up in the
+// with the same value as settings_dir — without this the file ended up in the
 // art folder, which the TV doesn't treat as persistent. See the note in
-// prefsArquivo (player.c).
+// prefsFile (player.c).
 void player_dir(const char *dir);
 
 #endif

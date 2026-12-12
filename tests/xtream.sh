@@ -14,5 +14,5 @@ cc ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/xtream.c src/js.c tests/xtrea
 cc ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/xtream.c src/js.c tests/xtream.c \
   -Isrc -o /tmp/nuvio-xtream-tests-tizen -O1 -g -Wall -Wextra -lpthread \
   -Wno-deprecated-declarations -Wno-macro-redefined \
-  -DNV_XTREAM_PROXY_TESTE '-DNV_REC_URL="https://rec.teste"'
+  -DNV_XTREAM_PROXY_TEST '-DNV_REC_URL="https://rec.teste"'
 /tmp/nuvio-xtream-tests-tizen

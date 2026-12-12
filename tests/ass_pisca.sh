@@ -1,5 +1,5 @@
 #!/bin/bash
-# precisa: netflixsans
+# needs: netflixsans
 # Flicker and delay of the ASS subtitle in the overlay (#92). See tests/ass_pisca.c.
 # Needs Homebrew's libass; without it, skips.
 set -eu
@@ -13,7 +13,7 @@ for face in Regular Medium; do
     exit 1
   }
 done
-cc -DNV_ASS_LIBASS -include tests/ass_pisca_gl.h -Isrc tests/ass_pisca.c src/assrender.c \
+cc -DNV_ASS_LIBASS -include tests/ass_pisca_gl.h -Isrc tests/ass_pisca.c src/ass_render.c \
   -o /tmp/nuvio-ass-pisca-test \
   $(pkg-config --cflags --libs libass) -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \
   -L/opt/homebrew/lib -lSDL2 -framework OpenGL -Wno-deprecated-declarations -Wno-macro-redefined

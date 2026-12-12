@@ -1,5 +1,5 @@
 #!/bin/sh
-# precisa: macos
+# needs: macos
 set -eu
 cd "$(dirname "$0")/.."
 cc -D__APPLE__ -Isrc -I/opt/homebrew/include -I/opt/homebrew/include/SDL2 \

@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN=$(mktemp)
 trap 'rm -f "$BIN"' EXIT
-cc -Wall -Wextra -Werror -DOSDB_SO_NUCLEO tests/osdbhash.c src/osdbhash.c -o "$BIN"
+cc -Wall -Wextra -Werror -DOSDB_SO_CORE tests/osdbhash.c src/osdbhash.c -o "$BIN"
 "$BIN"

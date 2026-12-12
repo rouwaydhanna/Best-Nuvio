@@ -48,10 +48,10 @@ Os arquivos do catálogo local foram conferidos por tamanho e SHA-256 antes de r
 ## Funcionalidades desta base
 
 - Motor de legendas reconstruído usando o Nuvio oficial e o Enhanced como referência.
-- Menu de legendas com nome do addon, informação original da legenda e recomendação por arquivo, por idioma.
+- Menu de legendas com nome do addon, informação original da legenda e recomendação por arquivo, por lang.
 - Faixas de áudio e troca de faixa no teste do Mac.
 - Continuar assistindo completo, expandindo em grupos de 12 títulos.
-- Identidade, capa e progresso do arco de Lizzie Borden preservados.
+- Identidade, capa e progress do arco de Lizzie Borden preservados.
 - Navegação superior com transparência e animação; removida a sombra rígida abaixo da cápsula.
 - Correções anteriores de inicialização no Fire TV e de addons sem fontes incluídas.
 
@@ -59,4 +59,4 @@ Os arquivos do catálogo local foram conferidos por tamanho e SHA-256 antes de r
 
 Para comparar ou recuperar o código compartilhado, use a tag `checkpoint-estavel-2026-09-30` em um checkout separado. Para reinstalar as versões validadas, use os instaladores anexados ao registro do GitHub e confira os hashes acima.
 
-A validação do Mac corresponde ao aplicativo de teste aberto a partir desta base. Este registro não inclui dados da conta, credenciais nem histórico de reprodução do usuário.
+A validação do Mac corresponde ao aplicativo de teste aberto a partir desta base. Este registro não inclui dados da account, credenciais nem histórico de reprodução do usuário.

@@ -18,13 +18,13 @@ BIN="$TIZEN_SDK/tools/arm-linux-gnueabi-gcc-14.2/bin"
 S10="$TIZEN_SDK/platforms/tizen-10.0/tizen/rootstraps/tizen-10.0-device.core"
 S9="$TIZEN_SDK/platforms/tizen-9.0/tizen/rootstraps/tizen-9.0-device.core"
 
-falta() { echo "$1" >&2; echo "Ver tizen-tpk-spike/README.md, secao 'Preparar o Mac'." >&2; exit 1; }
-[ -x "$BIN/arm-linux-gnueabi-gcc" ] || falta "Falta NativeToolchain-Gcc-14.2."
-[ -d "$S10" ] || falta "Falta TIZEN-10.0-NativeAppDevelopment-CLI (rootstrap)."
-[ -d "$S9" ] || falta "Falta TIZEN-9.0-NativeAppDevelopment-CLI (rootstrap)."
-[ -f /usr/local/opt/isl/lib/libisl.23.dylib ] || falta "Falta libisl.23.dylib em /usr/local/opt (gcc-14.2 e x86_64)."
+missing() { echo "$1" >&2; echo "Ver tizen-tpk-spike/README.md, secao 'Preparar o Mac'." >&2; exit 1; }
+[ -x "$BIN/arm-linux-gnueabi-gcc" ] || missing "Falta NativeToolchain-Gcc-14.2."
+[ -d "$S10" ] || missing "Falta TIZEN-10.0-NativeAppDevelopment-CLI (rootstrap)."
+[ -d "$S9" ] || missing "Falta TIZEN-9.0-NativeAppDevelopment-CLI (rootstrap)."
+[ -f /usr/local/opt/isl/lib/libisl.23.dylib ] || missing "Falta libisl.23.dylib em /usr/local/opt (gcc-14.2 e x86_64)."
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1
-command -v dotnet >/dev/null || falta "Falta .NET SDK."
+command -v dotnet >/dev/null || missing "Falta .NET SDK."
 
 echo "[1/3] nativo (ARMv7 softfp)"
 OBJ="$(mktemp -d)"
@@ -90,8 +90,8 @@ done
 echo "[3/3] conferindo conteudo"
 for t in out/*.tpk; do
   # listing into a variable: `unzip | grep -q` with pipefail dies of SIGPIPE
-  lista="$(unzip -l "$t")"
-  grep -q "lib/libnvspike.so" <<<"$lista" || { echo "$t sem lib/libnvspike.so" >&2; exit 1; }
-  grep -q "shared/res/.*\.png" <<<"$lista" || { echo "$t sem icone" >&2; exit 1; }
+  list="$(unzip -l "$t")"
+  grep -q "lib/libnvspike.so" <<<"$list" || { echo "$t sem lib/libnvspike.so" >&2; exit 1; }
+  grep -q "shared/res/.*\.png" <<<"$list" || { echo "$t sem icone" >&2; exit 1; }
   echo "  $(basename "$t"): $(unzip -p "$t" tizen-manifest.xml | grep -o 'api-version="[^"]*"')"
 done

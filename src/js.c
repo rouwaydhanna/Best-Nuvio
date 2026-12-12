@@ -4,20 +4,20 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-static const char *pula(const char *p) {
+static const char *skips(const char *p) {
   while (*p && (unsigned char)*p <= ' ') p++;
   return p;
 }
 
-const char *js_fim(const char *p) {
-  int prof = 0, texto = 0;
-  char abre = *p, fecha = (abre == '[') ? ']' : '}';
-  if (abre != '[' && abre != '{') return p;
+const char *js_end(const char *p) {
+  int prof = 0, text = 0;
+  char opens = *p, closes = (opens == '[') ? ']' : '}';
+  if (opens != '[' && opens != '{') return p;
   for (; *p; p++) {
-    if (texto) { if (*p == '\\') p++; else if (*p == '"') texto = 0; continue; }
-    if (*p == '"') texto = 1;
-    else if (*p == abre) prof++;
-    else if (*p == fecha && --prof == 0) return p + 1;
+    if (text) { if (*p == '\\') p++; else if (*p == '"') text = 0; continue; }
+    if (*p == '"') text = 1;
+    else if (*p == opens) prof++;
+    else if (*p == closes && --prof == 0) return p + 1;
   }
   return p;
 }
@@ -32,25 +32,25 @@ const char *js_fim(const char *p) {
 // (heroBackdropUrl, focusGifUrl, genre...) was a scan of the entire blob, and
 // there are eight such keys per folder. Quadratic in the number of folders, and
 // profile selection and sync paid for it. Now the scan stops at `fim`.
-static const char *achaChaveEm(const char *ini, const char *fim, const char *busca, size_t n) {
+static const char *findsKeyEm(const char *ini, const char *end_pos, const char *search, size_t n) {
   const char *p = ini;
-  if (!fim) fim = ini + strlen(ini);
-  while (p + n <= fim && (p = memchr(p, '"', (size_t)(fim - p))) != NULL) {
-    if (p + n > fim) return NULL;
-    if (!memcmp(p, busca, n)) return p;
+  if (!end_pos) end_pos = ini + strlen(ini);
+  while (p + n <= end_pos && (p = memchr(p, '"', (size_t)(end_pos - p))) != NULL) {
+    if (p + n > end_pos) return NULL;
+    if (!memcmp(p, search, n)) return p;
     p++;
   }
   return NULL;
 }
-static const char *achaChave(const char *ini, const char *fim, const char *chave) {
-  char busca[64];
+static const char *findsKey(const char *ini, const char *end_pos, const char *key2) {
+  char search[64];
   const char *p = ini;
   size_t n;
-  snprintf(busca, sizeof busca, "\"%s\"", chave);
-  n = strlen(busca);
-  if (!fim) fim = ini + strlen(ini);
-  while ((p = achaChaveEm(p, fim, busca, n)) != NULL) {
-    { const char *q = pula(p + n);
+  snprintf(search, sizeof search, "\"%s\"", key2);
+  n = strlen(search);
+  if (!end_pos) end_pos = ini + strlen(ini);
+  while ((p = findsKeyEm(p, end_pos, search, n)) != NULL) {
+    { const char *q = skips(p + n);
       if (*q == ':') return q + 1; }
     p += n;
   }
@@ -74,36 +74,36 @@ static int hex4(const char *p, unsigned *v) {
   for (i = 0; i < 4; i++) { h = hexVal(p[i]); if (h < 0) return 0; *v = (*v << 4) | (unsigned)h; }
   return 1;
 }
-static int escapeU(const char *p, char *dst, size_t *k, size_t tam) {
+static int escapeU(const char *p, char *dst, size_t *k, size_t size) {
   unsigned cp, lo;
-  int usados = 4;
-  if (!hex4(p, &cp)) { if (*k + 1 < tam) dst[(*k)++] = ' '; return 0; }
+  int used = 4;
+  if (!hex4(p, &cp)) { if (*k + 1 < size) dst[(*k)++] = ' '; return 0; }
   if (cp >= 0xD800 && cp <= 0xDBFF && p[4] == '\\' && p[5] == 'u' && hex4(p + 6, &lo) &&
       lo >= 0xDC00 && lo <= 0xDFFF) {
     cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-    usados = 10;
+    used = 10;
   }
-  if (cp < 0x80) { if (*k + 1 < tam) dst[(*k)++] = (char)cp; }
-  else if (cp < 0x800) { if (*k + 2 < tam) { dst[(*k)++] = (char)(0xC0 | (cp >> 6)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
-  else if (cp < 0x10000) { if (*k + 3 < tam) { dst[(*k)++] = (char)(0xE0 | (cp >> 12)); dst[(*k)++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
-  else { if (*k + 4 < tam) { dst[(*k)++] = (char)(0xF0 | (cp >> 18)); dst[(*k)++] = (char)(0x80 | ((cp >> 12) & 0x3F)); dst[(*k)++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
-  return usados;
+  if (cp < 0x80) { if (*k + 1 < size) dst[(*k)++] = (char)cp; }
+  else if (cp < 0x800) { if (*k + 2 < size) { dst[(*k)++] = (char)(0xC0 | (cp >> 6)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
+  else if (cp < 0x10000) { if (*k + 3 < size) { dst[(*k)++] = (char)(0xE0 | (cp >> 12)); dst[(*k)++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
+  else { if (*k + 4 < size) { dst[(*k)++] = (char)(0xF0 | (cp >> 18)); dst[(*k)++] = (char)(0x80 | ((cp >> 12) & 0x3F)); dst[(*k)++] = (char)(0x80 | ((cp >> 6) & 0x3F)); dst[(*k)++] = (char)(0x80 | (cp & 0x3F)); } }
+  return used;
 }
 
-static int textoModo(const char *ini, const char *fim, const char *chave,
-                     char *dst, size_t tam, int linhas) {
-  const char *p = achaChave(ini, fim, chave);
+static int textMode(const char *ini, const char *end_pos, const char *key2,
+                     char *dst, size_t size, int lines) {
+  const char *p = findsKey(ini, end_pos, key2);
   size_t k = 0;
   if (!p) return 0;
-  p = pula(p);
+  p = skips(p);
   if (*p != '"') return 0;
   p++;
-  while (*p && *p != '"' && k + 1 < tam) {
+  while (*p && *p != '"' && k + 1 < size) {
     if (*p == '\\' && p[1]) {
       p++;
-      if (*p == 'u') { int u = escapeU(p + 1, dst, &k, tam); p += 1 + u; continue; }   /* invalid: only the "u" goes out, the rest is text */
+      if (*p == 'u') { int u = escapeU(p + 1, dst, &k, size); p += 1 + u; continue; }   /* invalid: only the "u" goes out, the rest is text */
       if (*p == 'n' || *p == 't' || *p == 'r') {
-        dst[k++] = *p == 'n' && linhas ? '\n' : ' ';
+        dst[k++] = *p == 'n' && lines ? '\n' : ' ';
         p++;
         continue;
       }
@@ -115,28 +115,28 @@ static int textoModo(const char *ini, const char *fim, const char *chave,
   return k > 0;
 }
 
-int js_texto(const char *ini, const char *fim, const char *chave,
-             char *dst, size_t tam) {
-  return textoModo(ini, fim, chave, dst, tam, 0);
+int js_text(const char *ini, const char *end_pos, const char *key2,
+             char *dst, size_t size) {
+  return textMode(ini, end_pos, key2, dst, size, 0);
 }
 
-int js_texto_linhas(const char *ini, const char *fim, const char *chave,
-                    char *dst, size_t tam) {
-  return textoModo(ini, fim, chave, dst, tam, 1);
+int js_text_lines(const char *ini, const char *end_pos, const char *key2,
+                    char *dst, size_t size) {
+  return textMode(ini, end_pos, key2, dst, size, 1);
 }
 
-double js_num(const char *ini, const char *fim, const char *chave, double padrao) {
-  char busca[64];
+double js_num(const char *ini, const char *end_pos, const char *key2, double default_) {
+  char search[64];
   const char *p = ini;
   size_t n;
-  snprintf(busca, sizeof busca, "\"%s\"", chave);
-  n = strlen(busca);
-  if (!fim) fim = ini + strlen(ini);
-  while ((p = achaChaveEm(p, fim, busca, n)) != NULL) {
+  snprintf(search, sizeof search, "\"%s\"", key2);
+  n = strlen(search);
+  if (!end_pos) end_pos = ini + strlen(ini);
+  while ((p = findsKeyEm(p, end_pos, search, n)) != NULL) {
     const char *q;
-    q = pula(p + n);
+    q = skips(p + n);
     if (*q == ':') {
-      q = pula(q + 1);
+      q = skips(q + 1);
       // The value may come IN QUOTES. Cinemeta sends `"imdbRating": "8.1"`
       // as a string, and refusing the quote here made js_num return the default —
       // which is why the rating was always 0: neither the IMDb badge in the
@@ -146,45 +146,45 @@ double js_num(const char *ini, const char *fim, const char *chave, double padrao
     }
     p += n;
   }
-  return padrao;
+  return default_;
 }
 
-const char *js_array(const char *ini, const char *fim, const char *chave) {
-  const char *p = achaChave(ini, fim, chave);
+const char *js_array(const char *ini, const char *end_pos, const char *key2) {
+  const char *p = findsKey(ini, end_pos, key2);
   if (!p) return NULL;
-  p = pula(p);
+  p = skips(p);
   if (*p != '[') return NULL;
-  p = pula(p + 1);
+  p = skips(p + 1);
   return (*p == '{' || *p == '"') ? p : NULL;
 }
 
-const char *js_prox(const char *fimAnterior) {
-  const char *p = pula(fimAnterior);
+const char *js_next(const char *endPrev) {
+  const char *p = skips(endPrev);
   if (*p == ',') {
-    p = pula(p + 1);
+    p = skips(p + 1);
     return (*p == '{' || *p == '"') ? p : NULL;
   }
   return NULL;
 }
 
-const char *js_raiz_array(const char *corpo) {
+const char *js_root_array(const char *body_text) {
   const char *p;
-  if (!corpo) return NULL;
-  p = pula(corpo);
+  if (!body_text) return NULL;
+  p = skips(body_text);
   if (*p != '[') return NULL;
-  p = pula(p + 1);
+  p = skips(p + 1);
   return (*p == '{' || *p == '"') ? p : NULL;
 }
 
-int js_bruto(const char *ini, const char *fim, const char *chave,
-             char *dst, size_t tam) {
-  const char *p = achaChave(ini, fim, chave);
+int js_raw(const char *ini, const char *end_pos, const char *key2,
+             char *dst, size_t size) {
+  const char *p = findsKey(ini, end_pos, key2);
   const char *f;
   size_t n;
   if (!p) return 0;
-  p = pula(p);
+  p = skips(p);
   if (*p == '{' || *p == '[') {
-    f = js_fim(p);
+    f = js_end(p);
   } else if (*p == '"') {
     // String: the value may be the serialized JSON itself (the web app accepts
     // both forms). Returns it with the quotes; the consumer decides.
@@ -197,25 +197,25 @@ int js_bruto(const char *ini, const char *fim, const char *chave,
     f = q;
   }
   n = (size_t)(f - p);
-  if (n + 1 > tam) return 0;
+  if (n + 1 > size) return 0;
   memcpy(dst, p, n);
   dst[n] = 0;
   return 1;
 }
 
-// See the note in js.h. It came from syncprog.c, where it was private, when the
+// See the note in js.h. It came from sync_progress.c, where it was private, when the
 // second consumer appeared (Trakt's `paused_at`).
 long long js_ms_iso(const char *s) {
   struct tm tm;
-  int ano, mes, dia, h = 0, m = 0, seg = 0, frac = 0, n;
+  int year, month, day, h = 0, m = 0, sec = 0, frac = 0, n;
   char sep;
   time_t t;
   if (!s || !*s) return 0;
-  n = sscanf(s, "%d-%d-%d%c%d:%d:%d", &ano, &mes, &dia, &sep, &h, &m, &seg);
+  n = sscanf(s, "%d-%d-%d%c%d:%d:%d", &year, &month, &day, &sep, &h, &m, &sec);
   if (n < 3) return 0;
   memset(&tm, 0, sizeof tm);
-  tm.tm_year = ano - 1900; tm.tm_mon = mes - 1; tm.tm_mday = dia;
-  tm.tm_hour = h; tm.tm_min = m; tm.tm_sec = seg;
+  tm.tm_year = year - 1900; tm.tm_mon = month - 1; tm.tm_mday = day;
+  tm.tm_hour = h; tm.tm_min = m; tm.tm_sec = sec;
   t = timegm(&tm);
   if (t < 0) return 0;
   { const char *p = strchr(s, '.');
@@ -226,44 +226,44 @@ long long js_ms_iso(const char *s) {
 
 // See the note in js.h. It came from addons.c, where it was the reader of the
 // manifest "id", when the second consumer appeared (TMDB's localized title).
-int js_texto_raiz(const char *corpo, const char *chave, char *dst, size_t tam) {
-  return js_texto_raiz_em(corpo, NULL, chave, dst, tam);
+int js_text_root(const char *body_text, const char *key2, char *dst, size_t size) {
+  return js_text_root_em(body_text, NULL, key2, dst, size);
 }
 
 // See the note in js.h. It was born when the same defect as the manifest "id"
-// appeared ONE LEVEL DOWN: each catalog's "name" was read with js_texto
+// appeared ONE LEVEL DOWN: each catalog's "name" was read with js_text
 // over the object's range, and Bingecat writes `extra` BEFORE `name` — the
 // row came out named "Skip", "Genre" or "Search", which are the names of the
 // EXTRAS (skip is Stremio's pagination one). That label is what made the report
 // in issue #24 look like "a catalog that only answers with a parameter".
-int js_texto_raiz_em(const char *ini, const char *fim, const char *chave,
-                     char *dst, size_t tam) {
+int js_text_root_em(const char *ini, const char *end_pos, const char *key2,
+                     char *dst, size_t size) {
   const char *p;
-  size_t nChave;
+  size_t nKey;
   int prof = 0;
-  if (!ini || !chave || !dst || tam == 0) return 0;
+  if (!ini || !key2 || !dst || size == 0) return 0;
   dst[0] = 0;
-  nChave = strlen(chave);
+  nKey = strlen(key2);
   p = strchr(ini, '{');
-  if (!p || (fim && p >= fim)) return 0;
-  for (; *p && (!fim || p < fim); p++) {
+  if (!p || (end_pos && p >= end_pos)) return 0;
+  for (; *p && (!end_pos || p < end_pos); p++) {
     if (*p == '"') {
       const char *ini2 = p + 1;
       const char *q = ini2;
       while (*q && *q != '"') q += (*q == '\\' && q[1]) ? 2 : 1;
-      if (prof == 1 && (size_t)(q - ini2) == nChave &&
-          !strncmp(ini2, chave, nChave)) {
+      if (prof == 1 && (size_t)(q - ini2) == nKey &&
+          !strncmp(ini2, key2, nKey)) {
         const char *v = q + 1;
         while (*v == ' ' || *v == ':' || *v == '\n' || *v == '\t' || *v == '\r') v++;
         // A non-string value (number, null, object) returns 0 instead of a half
         // reading: the caller decides what to do about the absence.
         if (*v != '"') return 0;
         { size_t k = 0;
-          for (v++; *v && *v != '"' && k + 1 < tam; v++) {
+          for (v++; *v && *v != '"' && k + 1 < size; v++) {
             if (*v == '\\' && v[1]) {
               v++;
-              // Mesma politica de js_texto: \uXXXX vira UTF-8 (escapeU).
-              if (*v == 'u') { int u = escapeU(v + 1, dst, &k, tam); v += u; continue; }
+              // Mesma politica de js_text: \uXXXX vira UTF-8 (escapeU).
+              if (*v == 'u') { int u = escapeU(v + 1, dst, &k, size); v += u; continue; }
               if (*v == 'n' || *v == 't' || *v == 'r') { dst[k++] = ' '; continue; }
               if (*v == '/') { dst[k++] = '/'; continue; }
             }

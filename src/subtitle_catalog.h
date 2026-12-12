@@ -2,7 +2,7 @@
 #define BN_SUBTITLE_CATALOG_H
 #include "addons.h"
 #include "js.h"
-#include "linguas.h"
+#include "langs.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +40,7 @@ static inline void subtitle_language(const char *raw,const char *id,char *out,si
     int simple=n>0 && n<16;
     for(size_t i=0;i<n;i++)if(!isalnum((unsigned char)text[i]) && text[i]!='-' && text[i]!='_')simple=0;
     if(simple && strcasecmp(text,"unknown") && strcasecmp(text,"unk") && strcasecmp(text,"und")) {
-      const char *candidate=ling_grupo_codigo(text);
+      const char *candidate=lang_group_code(text);
       /* An arbitrary provider action is not a language code. */
       if(strlen(candidate)==2 || !strcmp(candidate,"pt-br") || !strcmp(candidate,"pt-pt"))code=candidate;
     }
@@ -48,20 +48,20 @@ static inline void subtitle_language(const char *raw,const char *id,char *out,si
   if(code && !strcmp(code,"pt") && id && (strstr(id,"_pob") || strstr(id,"pt-BR") || strstr(id,"pt-br")))code="pt-br";
   snprintf(out,cap,"%s",code?code:"und");
 }
-static inline const char *subtitle_metadata(const Legenda *l) {
+static inline const char *subtitle_metadata(const Subtitle *l) {
   char normalized[16];subtitle_language(l->id,NULL,normalized,sizeof normalized);
-  return strcmp(normalized,"und") && !strcmp(normalized,l->idioma)?"":l->id;
+  return strcmp(normalized,"und") && !strcmp(normalized,l->lang)?"":l->id;
 }
 static inline int subtitle_option_compare(const void *a,const void *b) {
-  const Legenda *x=a,*y=b;
+  const Subtitle *x=a,*y=b;
   return strcasecmp(subtitle_metadata(x),subtitle_metadata(y));
 }
 /* HTTP header dictionaries use provider-defined keys. Preserve either shape
  * used by the Enhanced, without allowing a value to add a second header. */
 static inline void subtitle_headers(const char *obj,const char *end,char *out,size_t cap) {
   char raw[4096];out[0]=0;
-  if(!js_bruto(obj,end,"headers",raw,sizeof raw) &&
-     !js_bruto(obj,end,"request",raw,sizeof raw))return;
+  if(!js_raw(obj,end,"headers",raw,sizeof raw) &&
+     !js_raw(obj,end,"request",raw,sizeof raw))return;
   const char *p=strchr(raw,'{');if(!p)return;p++;
   size_t used=0;
   while(*p) {
@@ -72,7 +72,7 @@ static inline void subtitle_headers(const char *obj,const char *end,char *out,si
     if(*p!='"'||!len||len>=sizeof name)break;
     memcpy(name,key,len);name[len]=0;
     for(size_t i=0;i<len;i++)if(!isalnum((unsigned char)name[i]) && name[i]!='-')return;
-    if(!js_texto_linhas(raw,NULL,name,value,sizeof value) || strpbrk(value,"\r\n"))return;
+    if(!js_text_lines(raw,NULL,name,value,sizeof value) || strpbrk(value,"\r\n"))return;
     int n=snprintf(out+used,cap-used,"%s%s: %s",used?"\n":"",name,value);
     if(n<0 || (size_t)n>=cap-used){out[used]=0;return;}used+=(size_t)n;
     p++;while(*p && *p!=':')p++;if(!*p)break;p++;

@@ -9,14 +9,14 @@
 // CREDENTIALS live in art/trakt.txt ("token<TAB>clientId"), the owner's file:
 // treat as a secret, don't version. Without the file the module simply does
 // nothing and the row falls back to what came in the package.
-#include "vistoep.h"
+#include "watched_ep.h"
 #ifndef NV_TRAKT_H
 #define NV_TRAKT_H
-#include "catalogo.h"
-#include "perfil.h"
+#include "catalog.h"
+#include "profile.h"
 #include <stddef.h>
 
-int  trakt_carregar(const char *dirArte);   // 1 quando ha credencial
+int  trakt_load(const char *dirArt);   // 1 quando ha credencial
 
 // Builds the three headers that EVERY request to Trakt requires (token, api
 // version and the application key) in `cab`, which must have 4 slots — the
@@ -25,11 +25,11 @@ int  trakt_carregar(const char *dirArte);   // 1 quando ha credencial
 // It exists because this same block was copied into each function of trakt.c, and
 // extras.c would be the fourth copy. The buffers `aut` and `chave` belong to the caller:
 // the headers point at them and they must live until the end of the request.
-int  trakt_cabecalhos(const char **cab, char *aut, size_t nAut,
-                      char *chave, size_t nChave);
+int  trakt_headers(const char **cab, char *aut, size_t nAut,
+                      char *key2, size_t nKey);
 // HEADERS WITHOUT AN ACCOUNT, for the Trakt endpoints that answer with only the
 // APPLICATION key. `cab` needs 3 slots (the last receives NULL) and
-// `chave` is the caller's buffer, as in trakt_cabecalhos.
+// `chave` is the caller's buffer, as in trakt_headers.
 //
 // MEASURED on 09/16/2026 against the real api, with `trakt-api-version: 2` and
 // `trakt-api-key` and NO Authorization:
@@ -41,95 +41,95 @@ int  trakt_cabecalhos(const char **cab, char *aut, size_t nAut,
 //
 // That is: what separated the audience charts and per-episode ratings from
 // anyone who NEVER linked Trakt wasn't the api, it was this module — the
-// application key only came out through trakt_cabecalhos(), which requires a token. The key is not
+// application key only came out through trakt_headers(), which requires a token. The key is not
 // anyone's secret: it comes compiled into the package (-DNV_TRAKT_CLIENT_ID) and is the
 // same for everyone who installs. Returns 0 when neither the link nor
 // the package brings a key — and then the caller hides the section instead of trying.
-int  trakt_cabecalhos_publicos(const char **cab, char *chave, size_t nChave);
-int  trakt_ativo(void);
+int  trakt_headers_public(const char **cab, char *key2, size_t nKey);
+int  trakt_active(void);
 // 1 when Trakt's last response was 401 for THIS token. traktauth
 // watches this to trigger renewal via refresh token.
-int  trakt_recusada(void);
+int  trakt_refused(void);
 
 // Credential coming from the ACCOUNT, in place of the file. The token comes from
 // sync_pull_provider_credentials (provider "trakt"); the clientId is the
 // APPLICATION's, not the person's, and comes compiled (-DNV_TRAKT_CLIENT_ID, generated from
 // local.properties). While this didn't exist, the native app's Trakt link
 // was the package owner's — for everyone who installed it.
-int  trakt_definir(const char *token, const char *clientId);
+int  trakt_set(const char *token, const char *clientId);
 // 1 when Trakt is already on with EXACTLY this token and this client id.
 // Whoever receives the account credential on each sync cycle uses this so as not to
 // rebuild the whole home for a credential that didn't change.
-int  trakt_credencial_igual(const char *token, const char *clientId);
+int  trakt_credential_same(const char *token, const char *clientId);
 
 // Forgets the credential. Called on LOGOUT: a Trakt token that survives
-// logout keeps WRITING (trakt_marcar) to the account of whoever left, with whatever
+// logout keeps WRITING (trakt_mark) to the account of whoever left, with whatever
 // the next person watches.
-void trakt_esquecer(void);
+void trakt_forget(void);
 
 // Completes items that already have imdb, type and progress with artwork (metahub, no
 // network), synopsis/meta/rating (Cinemeta only if still missing) and remaining
 // minutes, in parallel. Compacts whoever is left without a poster or with an invalid
 // "up next" — a Cinemeta failure alone does NOT remove the item. Doesn't depend on a
 // Trakt credential. BLOCKS — call from the discovery thread.
-int  trakt_enfeitar_lote(CatItem *saida, int n);
+int  trakt_decorate_batch(CatItem *out2, int n);
 
 // Fills up to `max` "continue watching" items, already with resolved artwork.
 // BLOCKS — call from the discovery thread. Returns how many it filled.
 // Removes an item from Trakt's resume bar (DELETE /sync/playback/<id>).
-// `imdb` is the COMPOSITE key that trakt_continuar built. Returns 0 when there is no
+// `imdb` is the COMPOSITE key that trakt_resume built. Returns 0 when there is no
 // known id — the item came from the account's progress, not from Trakt.
-int trakt_playback_remover(const char *imdb);
+int trakt_playback_remove(const char *imdb);
 // Every page of a paginated Trakt list (/sync/watched/...) joined into one
 // JSON array; NULL when the first page failed. trakt.c.
-char *trakt_baixar_paginas(const char *base, int limite, const char *const *cab);
+char *trakt_download_pages(const char *base, int limit, const char *const *cab);
 // Marks (visto=1) or unmarks (0) a batch of episodes, in a single request.
 // SYNCHRONOUS: whoever calls from the drawing thread must hand it off to its own thread.
-int trakt_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd,
-                           int visto);
-int  trakt_continuar(CatItem *saida, int max);
+int trakt_episodes_mark(const char *imdb, const WatchedPair *pairs, int count,
+                           int watched);
+int  trakt_resume(CatItem *out2, int max);
 // The id ("tt:S:E") is an "up next" item from the last read — next episode of a
 // series whose last watched one ended. Enters the row with progress 0.
-int trakt_e_a_seguir(const char *id);
+int trakt_e_a_follow(const char *id);
 
 // Recent activity of the owner's FRIENDS. Uses Trakt's official social feed
 // (/users/me/friends/activities), keeping the normal title/artwork in CatItem and
 // the social data in the presentation fields: `pais` = friend's name,
-// `provNome` = action and `direcao` = episode context. BLOCKS.
-int  trakt_social(CatItem *saida, int max);
+// `provName` = action and `direcao` = episode context. BLOCKS.
+int  trakt_social(CatItem *out2, int max);
 
 // Monthly snapshot used by the Profile and Stats screen. Makes its calls on the
 // app's worker thread and must never be run in the drawing loop.
-int  trakt_perfil(PerfilDados *saida);
+int  trakt_profile(ProfileData *out2);
 
 // Reports where the owner stopped. `imdb` may carry an episode ("tt123:4:9").
 // Until now the app only READ Trakt; without this, watching here didn't touch the
 // "continue watching" on his other devices. Doesn't block: goes out on a thread.
-void trakt_marcar(const char *imdb, double posSeg, double durSeg);
+void trakt_mark(const char *imdb, double posSec, double durSec);
 
 // The owner's watchlist ("Minha Lista") and collection ("Comprados"). `qual` is
 // "watchlist" or "collection". BLOCKS — call from the discovery thread.
-int  trakt_lista(const char *qual, CatItem *saida, int max);
+int  trakt_list(const char *which, CatItem *out2, int max);
 
 // Adds or removes the title from the owner's WATCHLIST. Doesn't block. The read
-// state already comes in CatItem.naLista, filled in by trakt_lista during discovery —
+// state already comes in CatItem.inList, filled in by trakt_list during discovery —
 // what was missing was writing back: the "+" button only touched a local vector and the
 // list on other devices never knew.
-void trakt_watchlist(const char *imdb, int adicionar);
+void trakt_watchlist(const char *imdb, int add);
 // RATING (Better Nuvio 1.6 "Amei / Gostei / Não gostei"): POST /sync/ratings
 // with `nota` 1..10, or /sync/ratings/remove with 0. Off the draw thread; 0 when
-// it could not even start (no Trakt, no IMDb). trakt_nota_local is what this
+// it could not even start (no Trakt, no IMDb). trakt_rating_local is what this
 // session last sent for the title (-1 when nothing was sent).
-int  trakt_avaliar(const char *imdb, const char *tipo, int nota);
-int  trakt_nota_local(const char *imdb);
+int  trakt_rate(const char *imdb, const char *kind, int rating);
+int  trakt_rating_local(const char *imdb);
 
 // Marks (or unmarks) the title as WATCHED in /sync/history.
 //
-// DO NOT confuse with trakt_marcar, which is /scrobble/pause ("I stopped here") and serves
-// the player. The eye button means "I've already seen this", and used trakt_marcar with
+// DO NOT confuse with trakt_mark, which is /scrobble/pause ("I stopped here") and serves
+// the player. The eye button means "I've already seen this", and used trakt_mark with
 // duration 1.0 — a value that function's own guard rejects, so nothing
 // reached Trakt.
-void trakt_assistido(const char *imdb, int marcar);
+void trakt_watched(const char *imdb, int mark);
 
 // --- HOME ROWS STRAIGHT FROM TRAKT (no addon needed) -------------------------
 // `qual` is "watchlist", "collection", "recommendations" or "list:<trakt id>";
@@ -139,28 +139,28 @@ void trakt_assistido(const char *imdb, int marcar);
 // metahub as the fallback. `*respondeu` (may be NULL) is 1 when Trakt answered,
 // so an empty list is told apart from a network failure.
 // BLOCKS — call from a worker thread.
-int trakt_fileira(const char *qual, const char *tipo, CatItem *saida, int max,
-                  int *respondeu);
+int trakt_row(const char *which, const char *kind, CatItem *out2, int max,
+                  int *answered);
 
 // The owner's own Trakt lists (/users/me/lists), cached for 10 minutes.
 // Fills ids (as text) and names; returns how many. BLOCKS on a cache miss.
-#define TRAKT_LISTAS_MAX 12
-typedef struct { char id[24]; char nome[80]; int itens; } TraktListaInfo;
-int trakt_listas_pessoais(TraktListaInfo *v, int max);
+#define TRAKT_LISTS_MAX 12
+typedef struct { char id[24]; char name_str[80]; int items; } TraktListInfo;
+int trakt_lists_personal(TraktListInfo *v, int max);
 
 // LIBRARY: is this series fully watched on Trakt (every aired episode
 // completed, Trakt's own progress)? 1 yes, 0 no or not known yet. An unknown
-// series is looked up in the background; trakt_concluidos_geracao() changes
+// series is looked up in the background; trakt_done_gen() changes
 // when an answer arrives so the Library can rebuild. Main thread only.
-int      trakt_serie_concluida(const char *imdb);
-unsigned trakt_concluidos_geracao(void);
+int      trakt_series_done(const char *imdb);
+unsigned trakt_done_gen(void);
 // The same answer with its counts, for the Schedule: 0 not known yet (asked in
 // the background), 1 every aired episode watched, 2 some aired episode not
 // watched, 3 never watched on Trakt. aired/feitos = /progress/watched counts.
-int      trakt_serie_progresso(const char *imdb, int *aired, int *feitos);
+int      trakt_series_progress(const char *imdb, int *aired, int *made_ones);
 // Shows on the Trakt watched list (any episode watched), most recently watched
 // first, watched within the last `dias` days. -1 = not loaded yet (asked in the
-// background, ready within seconds; trakt_concluidos_geracao() moves).
-int      trakt_series_vistas(char (*saida)[24], int max, int dias);
+// background, ready within seconds; trakt_done_gen() moves).
+int      trakt_series_views(char (*out2)[24], int max, int days);
 
 #endif

@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 DIR=$(mktemp -d /tmp/nuvio-pgs.XXXXXX)
 trap 'rm -rf "$DIR"' EXIT
 python3 tests/pgs_fixture.py "$DIR/sub.sup"
-cc -Isrc tests/pgs.c src/pgs.c src/imgsub.c src/mkv.c src/rede.c src/redeurl.c src/dados.c \
+cc -Isrc tests/pgs.c src/pgs.c src/imgsub.c src/mkv.c src/net.c src/net_url.c src/data.c \
   -o "$DIR/pgs-tests" -O1 -g -Wall -I/opt/homebrew/include -Wno-deprecated-declarations -lpthread
 "$DIR/pgs-tests" "$DIR/sub.sup" "$@"

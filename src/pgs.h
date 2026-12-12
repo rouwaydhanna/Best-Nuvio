@@ -16,24 +16,24 @@
 #define PGS_MAX_OBJ 2
 
 typedef struct {
-  int x, y, w, h;      // position and size on the subtitle canvas (tela_w x tela_h)
-  int forcado;         // the composition's "forced" flag
+  int x, y, w, h;      // position and size on the subtitle canvas (screen_w x screen_h)
+  int forced;         // the composition's "forced" flag
   uint8_t *rgba;       // w*h*4, straight (not premultiplied) RGBA; owned by the frame
-} PgsObjeto;
+} PgsObject;
 
 typedef struct {
-  int tela_w, tela_h;
+  int screen_w, screen_h;
   int n;               // 0 = empty composition: clears the screen
-  PgsObjeto obj[PGS_MAX_OBJ];
-} PgsQuadro;
+  PgsObject obj[PGS_MAX_OBJ];
+} PgsFrame;
 
 typedef struct Pgs Pgs;
-Pgs *pgs_novo(void);
-void pgs_liberar(Pgs *);
-// 1 = `q` is valid (n may be 0); free it with pgs_quadro_liberar. 0 = no usable
+Pgs *pgs_new(void);
+void pgs_free(Pgs *);
+// 1 = `q` is valid (n may be 0); free it with pgs_frame_free. 0 = no usable
 // composition (truncated, garbage, object that never arrived).
-int pgs_decodificar(Pgs *, const uint8_t *buf, size_t n, PgsQuadro *q);
-void pgs_quadro_liberar(PgsQuadro *);
+int pgs_decode(Pgs *, const uint8_t *buf, size_t n, PgsFrame *q);
+void pgs_frame_free(PgsFrame *);
 
 // A .sup stream ("PG" + PTS + DTS + segment, repeated), as the subtitle service
 // returns it, cut into display sets and decoded in order. Calls `entrega` once
@@ -41,6 +41,6 @@ void pgs_quadro_liberar(PgsQuadro *);
 // ownership of the bitmaps in `q` (or frees them). Returns how many sets were
 // delivered. A frame's end is unknown here: the next set (often an empty
 // composition) ends it.
-typedef void (*PgsEntrega)(double inicio, PgsQuadro *q, void *u);
-int pgs_decodificar_sup(Pgs *, const uint8_t *sup, size_t n, PgsEntrega entrega, void *u);
+typedef void (*PgsDelivery)(double start, PgsFrame *q, void *u);
+int pgs_decode_sup(Pgs *, const uint8_t *sup, size_t n, PgsDelivery delivery, void *u);
 #endif

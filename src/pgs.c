@@ -11,29 +11,29 @@
 #define MAX_RLE (4u << 20)
 
 typedef struct { int w, h; uint8_t *idx; } Obj;
-typedef struct { int id, x, y, forcado, corta, cx, cy, cw, ch; } Ref;
+typedef struct { int id, x, y, forced, cut, cx, cy, cw, ch; } Ref;
 
 struct Pgs {
   uint8_t pal[NPAL][256][4];       // Y, Cr, Cb, A as they came
   Obj obj[NOBJ];
   uint8_t *frag; size_t fragN, fragCap, fragEsp;   // ODS being assembled
   int fragId, fragW, fragH;
-  int tw, th, palId, n, temPcs;
+  int tw, th, palId, n, hasPcs;
   Ref ref[PGS_MAX_OBJ];
 };
 
-Pgs *pgs_novo(void) { return calloc(1, sizeof(Pgs)); }
+Pgs *pgs_new(void) { return calloc(1, sizeof(Pgs)); }
 
-static void limpaEpoca(Pgs *d) {
+static void clearsEra(Pgs *d) {
   int i;
   for (i = 0; i < NOBJ; i++) { free(d->obj[i].idx); d->obj[i].idx = NULL; }
   memset(d->pal, 0, sizeof d->pal);
   d->fragN = 0;
 }
 
-void pgs_liberar(Pgs *d) {
+void pgs_free(Pgs *d) {
   if (!d) return;
-  limpaEpoca(d);
+  clearsEra(d);
   free(d->frag);
   free(d);
 }
@@ -48,18 +48,18 @@ static uint8_t *rle(const uint8_t *s, size_t n, int w, int h) {
   int x = 0, y = 0;
   if (!o) return NULL;
   while (i < n && y < h) {
-    int run, cor = 0, c = s[i++];
-    if (c) { run = 1; cor = c; }
+    int run, color = 0, c = s[i++];
+    if (c) { run = 1; color = c; }
     else {
       if (i >= n) break;
       c = s[i++];
       if (!c) { x = 0; y++; continue; }
       run = c & 0x3f;
       if (c & 0x40) { if (i >= n) break; run = run << 8 | s[i++]; }
-      if (c & 0x80) { if (i >= n) break; cor = s[i++]; }
+      if (c & 0x80) { if (i >= n) break; color = s[i++]; }
     }
     if (x + run > w) run = w - x;
-    if (cor) memset(o + (size_t)y * w + x, cor, (size_t)run);
+    if (color) memset(o + (size_t)y * w + x, color, (size_t)run);
     x += run;
   }
   return o;
@@ -115,25 +115,25 @@ static void pds(Pgs *d, const uint8_t *p, size_t n) {
 }
 
 static void pcs(Pgs *d, const uint8_t *p, size_t n) {
-  int estado, nobj, i, atualiza;
+  int state, nobj, i, updates;
   size_t o = 11;
   if (n < 11) return;
   d->tw = be16(p); d->th = be16(p + 2);
-  estado = p[7] & 0xc0;
-  atualiza = p[8] & 0x80;
+  state = p[7] & 0xc0;
+  updates = p[8] & 0x80;
   nobj = p[10];
-  if (estado == 0x80) limpaEpoca(d);
+  if (state == 0x80) clearsEra(d);
   d->palId = p[9];
-  d->temPcs = 1;
-  if (atualiza) return;          // palette-only update: the objects stay the same
+  d->hasPcs = 1;
+  if (updates) return;          // palette-only update: the objects stay the same
   d->n = 0;
   for (i = 0; i < nobj && i < PGS_MAX_OBJ; i++) {
     Ref *r = &d->ref[d->n];
     if (o + 8 > n) return;
-    r->id = be16(p + o); r->forcado = (p[o + 3] & 0x40) != 0; r->corta = (p[o + 3] & 0x80) != 0;
+    r->id = be16(p + o); r->forced = (p[o + 3] & 0x40) != 0; r->cut = (p[o + 3] & 0x80) != 0;
     r->x = be16(p + o + 4); r->y = be16(p + o + 6);
     o += 8;
-    if (r->corta) {
+    if (r->cut) {
       if (o + 8 > n) return;
       r->cx = be16(p + o); r->cy = be16(p + o + 2);
       r->cw = be16(p + o + 4); r->ch = be16(p + o + 6);
@@ -146,7 +146,7 @@ static void pcs(Pgs *d, const uint8_t *p, size_t n) {
 static uint8_t sat(float v) { return v <= 0 ? 0 : v >= 255 ? 255 : (uint8_t)(v + 0.5f); }
 
 // Limited-range YCrCb palette -> RGBA. BT.709 from 720 lines up, BT.601 below.
-static void paleta(const uint8_t (*src)[4], int hd, uint8_t (*dst)[4]) {
+static void palette(const uint8_t (*src)[4], int hd, uint8_t (*dst)[4]) {
   int i;
   for (i = 0; i < 256; i++) {
     float y = 1.164383f * (src[i][0] - 16), cr = src[i][1] - 128.0f, cb = src[i][2] - 128.0f;
@@ -164,19 +164,19 @@ static void paleta(const uint8_t (*src)[4], int hd, uint8_t (*dst)[4]) {
   }
 }
 
-static int monta(Pgs *d, PgsQuadro *q) {
-  uint8_t cor[256][4];
+static int builds(Pgs *d, PgsFrame *q) {
+  uint8_t color[256][4];
   int i;
-  q->tela_w = d->tw; q->tela_h = d->th; q->n = 0;
-  paleta(d->pal[d->palId < NPAL ? d->palId : 0], d->th >= 720, cor);
+  q->screen_w = d->tw; q->screen_h = d->th; q->n = 0;
+  palette(d->pal[d->palId < NPAL ? d->palId : 0], d->th >= 720, color);
   for (i = 0; i < d->n; i++) {
     const Ref *r = &d->ref[i];
     const Obj *o = r->id < NOBJ ? &d->obj[r->id] : NULL;
-    PgsObjeto *s = &q->obj[q->n];
+    PgsObject *s = &q->obj[q->n];
     int cx = 0, cy = 0, cw, ch, x, y;
     if (!o || !o->idx) continue;
     cw = o->w; ch = o->h;
-    if (r->corta) {
+    if (r->cut) {
       cx = r->cx; cy = r->cy; cw = r->cw; ch = r->ch;
       if (cx < 0 || cy < 0 || cx >= o->w || cy >= o->h) continue;
       if (cw > o->w - cx) cw = o->w - cx;
@@ -187,60 +187,60 @@ static int monta(Pgs *d, PgsQuadro *q) {
     if (!s->rgba) continue;
     for (y = 0; y < ch; y++)
       for (x = 0; x < cw; x++)
-        memcpy(s->rgba + 4 * ((size_t)y * cw + x), cor[o->idx[(size_t)(cy + y) * o->w + cx + x]], 4);
-    s->x = r->x; s->y = r->y; s->w = cw; s->h = ch; s->forcado = r->forcado;
+        memcpy(s->rgba + 4 * ((size_t)y * cw + x), color[o->idx[(size_t)(cy + y) * o->w + cx + x]], 4);
+    s->x = r->x; s->y = r->y; s->w = cw; s->h = ch; s->forced = r->forced;
     q->n++;
   }
   return d->n == 0 || q->n > 0;   // objects were referenced and none arrived: not a "clear"
 }
 
-int pgs_decodificar(Pgs *d, const uint8_t *buf, size_t n, PgsQuadro *q) {
+int pgs_decode(Pgs *d, const uint8_t *buf, size_t n, PgsFrame *q) {
   size_t i = 0;
   memset(q, 0, sizeof *q);
   if (!d) return 0;
-  d->temPcs = 0;
+  d->hasPcs = 0;
   while (i + 3 <= n) {
-    int tipo = buf[i];
+    int kind = buf[i];
     size_t len = (size_t)be16(buf + i + 1);
     const uint8_t *p = buf + i + 3;
     if (len > n - i - 3) break;               // truncated
-    if (tipo == 0x16) pcs(d, p, len);
-    else if (tipo == 0x14) pds(d, p, len);
-    else if (tipo == 0x15) ods(d, p, len);
-    else if (tipo == 0x80) {
-      if (!d->temPcs) return 0;
-      d->temPcs = 0;
-      if (monta(d, q)) return 1;
-      pgs_quadro_liberar(q);
+    if (kind == 0x16) pcs(d, p, len);
+    else if (kind == 0x14) pds(d, p, len);
+    else if (kind == 0x15) ods(d, p, len);
+    else if (kind == 0x80) {
+      if (!d->hasPcs) return 0;
+      d->hasPcs = 0;
+      if (builds(d, q)) return 1;
+      pgs_frame_free(q);
       return 0;
     }
     i += 3 + len;
   }
   // Block without END: the epoch it opened is incomplete; do not keep it.
-  if (d->temPcs) { limpaEpoca(d); d->temPcs = 0; }
+  if (d->hasPcs) { clearsEra(d); d->hasPcs = 0; }
   return 0;
 }
 
-void pgs_quadro_liberar(PgsQuadro *q) {
+void pgs_frame_free(PgsFrame *q) {
   int i;
   for (i = 0; i < PGS_MAX_OBJ; i++) { free(q->obj[i].rgba); q->obj[i].rgba = NULL; }
   q->n = 0;
 }
 
-int pgs_decodificar_sup(Pgs *d, const uint8_t *sup, size_t n, PgsEntrega entrega, void *u) {
+int pgs_decode_sup(Pgs *d, const uint8_t *sup, size_t n, PgsDelivery delivery, void *u) {
   // Segments of one display set are copied together (without their 13-byte
   // headers) and decoded when END arrives. One set is at most a few hundred KB
   // (MAX_RLE caps an object at 4 MB), so the buffer grows on demand.
   uint8_t *set = NULL;
   size_t setN = 0, setCap = 0, i = 0;
   uint32_t pts = 0;
-  int entregues = 0;
+  int delivered = 0;
   if (!d || !sup) return 0;
   while (i + 13 <= n) {
     size_t len;
-    int tipo;
+    int kind;
     if (sup[i] != 'P' || sup[i + 1] != 'G') break;   // lost sync: stop, never guess
-    tipo = sup[i + 10];
+    kind = sup[i + 10];
     len = (size_t)be16(sup + i + 11);
     if (len > n - i - 13) break;
     if (setN == 0)
@@ -258,15 +258,15 @@ int pgs_decodificar_sup(Pgs *d, const uint8_t *sup, size_t n, PgsEntrega entrega
     memcpy(set + setN, sup + i + 10, 3 + len);
     setN += 3 + len;
     i += 13 + len;
-    if (tipo == 0x80) {
-      PgsQuadro q;
-      if (pgs_decodificar(d, set, setN, &q)) {
-        entrega(pts / 90000.0, &q, u);
-        entregues++;
+    if (kind == 0x80) {
+      PgsFrame q;
+      if (pgs_decode(d, set, setN, &q)) {
+        delivery(pts / 90000.0, &q, u);
+        delivered++;
       }
       setN = 0;
     }
   }
   free(set);
-  return entregues;
+  return delivered;
 }

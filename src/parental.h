@@ -12,12 +12,12 @@
 
 // Requests the guide for `imdb` (format "tt1234567"). Doesn't block: fires a thread and
 // returns immediately. Calling again with the SAME id doesn't redo the request.
-void parental_pedir(const char *imdb);
+void parental_request(const char *imdb);
 
 // How many lines have already arrived (0 while fetching, or when the title has no
 // data). `rotulo` is the translated category, `gravidade` the level.
 int  parental_n(void);
-const char *parental_rotulo(int i);
-const char *parental_gravidade(int i);
+const char *parental_label(int i);
+const char *parental_gravity(int i);
 
 #endif

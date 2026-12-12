@@ -1,5 +1,5 @@
 #!/bin/bash
-# precisa: emcc
+# needs: emcc
 # GIF in the browser: the NEW gif_textura (decode in C, pthread) against the 1.4.6 one
 # (frame reassembled and decoded by the browser in the Worker), in headless
 # Chrome, with real WebGL and pthreads. See tests/gifbanco_tizen.c.
@@ -7,7 +7,7 @@
 #   bash tests/gifbanco-tizen.sh
 #   NV_GIFBANCO_REF=v1.4.6 bash tests/gifbanco-tizen.sh    # another base for the "old" one
 #
-# Prints one BANCO line per GIF and variant, and the "[gif] deu a volta" line of
+# Prints one BANCO line per GIF and variant, and the "[gif] looped through " line of
 # each. The Mac's Chrome is several times faster than the AU7000's CPU: what counts here is the
 # RATIO between the two variants and the cost on the main thread, not the
 # absolute milliseconds.
@@ -24,26 +24,26 @@ REF="${NV_GIFBANCO_REF:-master}"
 rm -rf "$OUT"; mkdir -p "$OUT/antigo/src" "$OUT/novo/src" "$OUT/antigo/tests" "$OUT/novo/tests" "$OUT/antigo0/src" "$OUT/antigo0/tests"
 git show "$REF:src/gif.c" > "$OUT/antigo/src/gif.c"
 git show "$REF:src/gif.h" > "$OUT/antigo/src/gif.h"
-git show "$REF:tools/decodificador.js" > "$OUT/antigo/decodificador.js"
+git show "$REF:tools/decoder.js" > "$OUT/antigo/decoder.js"
 # The old Worker gets a stopwatch: from the frame request to the composed
 # ImageBitmap ready (browser decode + composition + reduction), per GIF. It is the
 # number to compare with the new thread's "decode X ms per frame".
-python3 - "$OUT/antigo/decodificador.js" <<'PY'
+python3 - "$OUT/antigo/decoder.js" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
 a = "  createImageBitmap(g.frames[i]).then(function (bmp) {"
 b = "    self.postMessage({ gifPronto: { id: m.id, i: i }, bitmap: ib }, [ib]);"
 c = "function gifSoltar(m) { delete gifs[m.id]; }"
-assert a in s and b in s and c in s, "decodificador.js de referencia mudou"
+assert a in s and b in s and c in s, "decoder.js de referencia mudou"
 s = s.replace(a, "  var t0 = performance.now();\n" + a)
 s = s.replace(b, "    self.nvMs = (self.nvMs || 0) + performance.now() - t0; self.nvN = (self.nvN || 0) + 1;\n" + b)
 s = s.replace(c, "function gifSoltar(m) { if (self.nvN) fetch('/log', { method: 'POST', body: 'WORKER ' + self.nvN + ' quadros, ' + (self.nvMs / self.nvN).toFixed(1) + ' ms por quadro (pedido ate bitmap pronto)' }); self.nvMs = 0; self.nvN = 0; delete gifs[m.id]; }")
 open(p, 'w').write(s)
 PY
 cp "$OUT/antigo/src/gif.c" "$OUT/antigo/src/gif.h" "$OUT/antigo0/src/"
-cp "$OUT/antigo/decodificador.js" "$OUT/antigo0/"
+cp "$OUT/antigo/decoder.js" "$OUT/antigo0/"
 cp src/gif.c src/gif.h "$OUT/novo/src/"
-cp tools/decodificador.js "$OUT/novo/decodificador.js"
+cp tools/decoder.js "$OUT/novo/decoder.js"
 
 cat > "$OUT/pre.js" <<'JS'
 Module.nvVoltas = 0;
@@ -60,8 +60,8 @@ JS
 for v in antigo antigo0 novo; do
   d="$OUT/$v"
   cp tests/gifbanco_tizen.c "$d/tests/"
-  def=""; [ "$v" = antigo ] && def="-DNV_BANCO_ANTIGO"
-  [ "$v" = antigo0 ] && def="-DNV_BANCO_ANTIGO -DPASSO_MS=0.0"
+  def=""; [ "$v" = antigo ] && def="-DNV_DB_OLD"
+  [ "$v" = antigo0 ] && def="-DNV_DB_OLD -DSTEP_MS=0.0"
   "$EMCC" "$d/tests/gifbanco_tizen.c" "$d/src/gif.c" -I"$d/src" -Isrc -O2 $def -o "$d/index.html" \
     -pthread -sPTHREAD_POOL_SIZE=4 -sINITIAL_MEMORY=134217728 -sALLOW_MEMORY_GROWTH=0 \
     -sMAX_WEBGL_VERSION=1 -sEXIT_RUNTIME=0 -sWASM_BIGINT=0 \

@@ -20,20 +20,20 @@
 #include "../src/epg.h"
 
 // stubs for what epg.c references but the test does not exercise
-char *rede_baixar_bin(const char *u, int s, long *n) { (void)u;(void)s;(void)n; return 0; }
-char *dados_ler(const char *n)        { (void)n; return 0; }
-int   dados_gravar_leve(const char *n, const char *c) { (void)n;(void)c; return 1; }
-void  dados_marcar_sujo(int l)        { (void)l; }
-void  dados_fs_travar(void)           {}
-void  dados_fs_liberar(void)          {}
-char *dados_caminho(char *d, unsigned t, const char *n) { (void)d;(void)t;(void)n; return 0; }
-int   dados_apagar(const char *n)     { (void)n; return 0; }
-const char *dados_dir(void)           { return "/tmp"; }
+char *net_download_bin(const char *u, int s, long *n) { (void)u;(void)s;(void)n; return 0; }
+char *data_read(const char *n)        { (void)n; return 0; }
+int   data_write_light(const char *n, const char *c) { (void)n;(void)c; return 1; }
+void  data_mark_dirty(int l)        { (void)l; }
+void  data_fs_lock(void)           {}
+void  data_fs_free(void)          {}
+char *data_path(char *d, unsigned t, const char *n) { (void)d;(void)t;(void)n; return 0; }
+int   data_erase(const char *n)     { (void)n; return 0; }
+const char *data_dir(void)           { return "/tmp"; }
 
-static int falhas;
-static void confere(const char *o_que, int ok) {
-  printf("  %-64s %s\n", o_que, ok ? "ok" : "FALHOU");
-  if (!ok) falhas++;
+static int failures;
+static void check(const char *o_that, int ok) {
+  printf("  %-64s %s\n", o_that, ok ? "ok" : "FALHOU");
+  if (!ok) failures++;
 }
 
 // Dates relative to now, in XMLTV format, so the test does not depend on the day.
@@ -43,16 +43,16 @@ static void xtvtime(char *dst, time_t t) {
 }
 
 int main(void) {
-  time_t agora = time(NULL);
-  char ini1[24], fim1[24], ini2[24], fim2[24], ini3[24], fim3[24];
+  time_t now = time(NULL);
+  char ini1[24], end1[24], ini2[24], end2[24], ini3[24], end3[24];
   char *xml;
   EpgProg p;
 
-  xtvtime(ini1, agora - 1800); xtvtime(fim1, agora + 1800);   // no ar
-  xtvtime(ini2, agora + 1800); xtvtime(fim2, agora + 5400);   // proximo
-  xtvtime(ini3, agora + 5400); xtvtime(fim3, agora + 7200);   // depois
+  xtvtime(ini1, now - 1800); xtvtime(end1, now + 1800);   // no ar
+  xtvtime(ini2, now + 1800); xtvtime(end2, now + 5400);   // proximo
+  xtvtime(ini3, now + 5400); xtvtime(end3, now + 7200);   // depois
 
-  const char *molde =
+  const char *template =
     "<?xml version=\"1.0\"?><tv>"
     "<channel id=\"Globo.RJ.br\"><display-name>Globo RJ</display-name></channel>"
     "<channel id=\"Record.TV.br\"><display-name>Record TV</display-name></channel>"
@@ -69,41 +69,41 @@ int main(void) {
     "<programme channel=\"Record.TV.br\" start=\"%s\" stop=\"%s\"><title>Jornal da Record</title></programme>"
     "</tv>";
 
-  size_t cap = strlen(molde) + 400;
+  size_t cap = strlen(template) + 400;
   xml = malloc(cap);
-  snprintf(xml, cap, molde, ini1, fim1, ini2, fim2, ini3, fim3, ini1, fim1);
+  snprintf(xml, cap, template, ini1, end1, ini2, end2, ini3, end3, ini1, end1);
 
-  confere("processa o molde sem erro", epg_xml_processar(xml) == 4);
+  check("processa o molde sem erro", epg_xml_process(xml) == 4);
 
   { int g = epg_match("Globo RJ");
-    confere("Globo RJ casa pela forma do id", g >= 0);
-    confere("agora = Jornal Nacional",
-            g >= 0 && epg_agora(g, agora, &p) && !strcmp(p.titulo, "Jornal Nacional"));
-    confere("proximo = Novela & Cia (entidade decodificada)",
-            g >= 0 && epg_proximo(g, agora, 0, &p) && !strcmp(p.titulo, "Novela & Cia"));
-    confere("depois = Filme da Noite",
-            g >= 0 && epg_proximo(g, agora, 1, &p) && !strcmp(p.titulo, "Filme da Noite"));
+    check("Globo RJ casa pela forma do id", g >= 0);
+    check("agora = Jornal Nacional",
+            g >= 0 && epg_now(g, now, &p) && !strcmp(p.title_text, "Jornal Nacional"));
+    check("proximo = Novela & Cia (entidade decodificada)",
+            g >= 0 && epg_next(g, now, 0, &p) && !strcmp(p.title_text, "Novela & Cia"));
+    check("depois = Filme da Noite",
+            g >= 0 && epg_next(g, now, 1, &p) && !strcmp(p.title_text, "Filme da Noite"));
   }
-  confere("RecordTV Paulista herda a grade Record TV",
+  check("RecordTV Paulista herda a grade Record TV",
           epg_match("RecordTV Paulista") >= 0);
-  confere("Canal Sony casa com SONY CHANNEL",
+  check("Canal Sony casa com SONY CHANNEL",
           epg_match("Canal Sony") >= 0);
-  confere("H2 casa pelo apelido com History 2",
+  check("H2 casa pelo apelido com History 2",
           epg_match("H2") >= 0);
-  confere("id regional Sao.Paulo/SP..Cartoonito casa",
+  check("id regional Sao.Paulo/SP..Cartoonito casa",
           epg_match("Cartoonito") >= 0);
-  confere("parentese do id nao quebra TV Aparecida",
+  check("parentese do id nao quebra TV Aparecida",
           epg_match("TV Aparecida") >= 0);
-  confere("afiliada SBT Thathi Vale herda a rede sbt",
+  check("afiliada SBT Thathi Vale herda a rede sbt",
           epg_match("SBT Thathi Vale") >= 0);
-  confere("TV Cidade - RecordTV casa pela chave mais comprida",
+  check("TV Cidade - RecordTV casa pela chave mais comprida",
           epg_match("TV Cidade - RecordTV") >= 0);
-  confere("canal 24h sem grade nao casa",
+  check("canal 24h sem grade nao casa",
           epg_match("Aladdin 24h") < 0);
-  confere("agora fora de canal valido devolve 0",
-          !epg_agora(9999, agora, &p));
+  check("agora fora de canal valido devolve 0",
+          !epg_now(9999, now, &p));
 
-  if (falhas) { printf("FALHOU: %d checagem(ns)\n", falhas); return 1; }
+  if (failures) { printf("FALHOU: %d checagem(ns)\n", failures); return 1; }
   puts("PASS: EPG casa nomes do addon com a grade e responde agora/proximos.");
   free(xml);
   return 0;

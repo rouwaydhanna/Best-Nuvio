@@ -31,13 +31,13 @@ else
   # The repository may be next to "Nuvio Enhanced" or inside
   # "Better Nuvio". Look for the main configuration without fixing a folder.
   PROP="$RAIZ/local.properties"
-  for candidato in \
+  for candidate in \
     "$RAIZ/../Nuvio Enhanced/local.properties" \
     "$RAIZ/../../Nuvio Enhanced/local.properties" \
     "$RAIZ/../NuvioWeb-0.3.38-beta/local.properties" \
     "$RAIZ/../../NuvioWeb-0.3.38-beta/local.properties"; do
-    if [ -f "$candidato" ]; then
-      PROP="$candidato"
+    if [ -f "$candidate" ]; then
+      PROP="$candidate"
       break
     fi
   done
@@ -47,23 +47,23 @@ valor_em() {
   [ -f "$1" ] || return 0
   sed -n "s/^$2=//p" "$1" | head -1 | tr -d '\r'
 }
-valor() { valor_em "$PROP" "$1"; }
+value() { valor_em "$PROP" "$1"; }
 valor_lab_ou_web() {
   if [ -f "$LAB_PROP" ] && grep -q "^$1=" "$LAB_PROP"; then
     valor_em "$LAB_PROP" "$1"
   else
-    valor "$1"
+    value "$1"
   fi
 }
 
-URL=$(valor NUVIO_SUPABASE_URL)
-KEY=$(valor NUVIO_SUPABASE_ANON_KEY)
-TVB=$(valor TV_LOGIN_WEB_BASE_URL)
+URL=$(value NUVIO_SUPABASE_URL)
+KEY=$(value NUVIO_SUPABASE_ANON_KEY)
+TVB=$(value TV_LOGIN_WEB_BASE_URL)
 TRK="_LVEA8lNibo-jFH7Z3z0t1OYOS0Qz-EHSWrVulFVt0M"
 SMK="${SIMKL_CLIENT_ID:-$(valor_lab_ou_web SIMKL_CLIENT_ID)}"
 SMA="${SIMKL_APP_NAME:-$(valor_lab_ou_web SIMKL_APP_NAME)}"
 [ -n "$SMA" ] || SMA="Better Nuvio"
-TMD=$(valor TMDB_API_KEY)
+TMD=$(value TMDB_API_KEY)
 # Private credentials never go into the compiler or the IPK. Trakt exchanges
 # codes on the server; each user enters their own Seekr key on the TV.
 # Friend recommendations service (servidor/recomendacoes). EMPTY IS A VALID
@@ -71,9 +71,9 @@ TMD=$(valor TMDB_API_KEY)
 # the "Recomendar a um amigo" item and opens no connection at all. The owner publishes
 # builds with this off, so "I forgot to configure it" has to be invisible
 # and not a button that errors.
-REC=$(valor NUVIO_REC_URL)
+REC=$(value NUVIO_REC_URL)
 # The app version comes from appinfo.json — SINGLE SOURCE. It already lived in three
-# places (appinfo.json, tizen-config.xml and a #define in ajustes.c) and the
+# places (appinfo.json, tizen-config.xml and a #define in settings.c) and the
 # third stayed at 1.0.44 for nine releases: the Settings screen lied
 # about the version. The binary receives -DNV_VERSAO and arm.sh's check requires
 # finding the value inside it, as with the other keys.
@@ -118,11 +118,11 @@ if [ "$1" = "--env-file" ]; then
     printf 'NV_SIMKL_APP=%s\n' "$SMA"
     printf 'NV_TMDB_API_KEY=%s\n' "$TMD"
     printf 'NV_REC_URL=%s\n' "$REC"
-    printf 'NV_VERSAO=%s\n' "$VER"
+    printf 'NV_VERSION=%s\n' "$VER"
   } > "$2"
   chmod 600 "$2"
   exit 0
 fi
 
-printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_VERSAO=\\"%s\\"' \
+printf -- '-DNV_SUPABASE_URL=\\"%s\\" -DNV_SUPABASE_ANON_KEY=\\"%s\\" -DNV_TV_LOGIN_BASE=\\"%s\\" -DNV_TRAKT_CLIENT_ID=\\"%s\\" -DNV_SIMKL_CLIENT_ID=\\"%s\\" -DNV_SIMKL_APP=\\"%s\\" -DNV_TMDB_API_KEY=\\"%s\\" -DNV_REC_URL=\\"%s\\" -DNV_VERSION=\\"%s\\"' \
   "$URL" "$KEY" "$TVB" "$TRK" "$SMK" "$SMA" "$TMD" "$REC" "$VER"

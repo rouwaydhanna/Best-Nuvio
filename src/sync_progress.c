@@ -1,0 +1,140 @@
+#include "sync_progress.h"
+#include "progress.h"
+#include "session.h"
+#include "profiles.h"
+#include "data.h"
+#include "catalog.h"
+#include "js.h"
+#include "jsw.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+/* Cloud adapter rebuilt from Nuvio's portable RPC contract.
+ * Every request captures its profile; acknowledgements capture row revisions. */
+static pthread_mutex_t mailboxMu=PTHREAD_MUTEX_INITIALIZER;
+static ProgLog *mailbox;
+static int mailboxCount, mailboxProfile, mailboxChanged;
+static unsigned epoch;
+static int success(const char *body,int status){return body && status>=200 && status<300;}
+static long long freshness(const char *p,const char *f) {
+  const char *keys[]={"updated_at","last_watched","lastWatched","updatedAt"};
+  for(unsigned i=0;i<sizeof keys/sizeof *keys;i++) {
+    char text[80];double v;
+    if(js_text(p,f,keys[i],text,sizeof text)) {
+      if(strchr(text,'T') || strchr(text,'-')) {long long t=js_ms_iso(text);if(t>0)return t;continue;}
+      v=strtod(text,NULL);
+    } else v=js_num(p,f,keys[i],-1);
+    if(isfinite(v) && v>0)return (long long)(v>1000000000000.0?v:v*1000);
+  }return 0;
+}
+static void text2(const char *p,const char *f,const char *a,const char *b,char *dst,unsigned cap) {
+  if(!js_text(p,f,a,dst,cap) || !*dst)js_text(p,f,b,dst,cap);
+}
+static int parseRow(const char *p,int profile,ProgLog *r) {
+  const char *f=js_end(p);memset(r,0,sizeof *r);r->profile=profile;r->percent=-1;
+  int rowProfile=(int)js_num(p,f,"profile_id",profile);if(rowProfile!=profile)return 0;
+  char id[128];text2(p,f,"content_id","contentId",id,sizeof id);if(!*id)return 0;
+  int st=0,ep=0;prog_content_id(r->contentId,sizeof r->contentId,id,&st,&ep);
+  r->season=(int)js_num(p,f,"season",js_num(p,f,"season_number",st));
+  r->episode2=(int)js_num(p,f,"episode",js_num(p,f,"episode_number",ep));
+  text2(p,f,"video_id","videoId",r->videoId,sizeof r->videoId);
+  if(r->episode2<=0) {
+    int s=0,e=0;char parent[64];
+    if(sscanf(r->videoId,"__nuvio_episode__:%d:%d",&s,&e)==2 && s>=0 && e>0){r->season=s;r->episode2=e;}
+    else {prog_content_id(parent,sizeof parent,r->videoId,&s,&e);if(e>0 && !strcmp(parent,r->contentId)){r->season=s;r->episode2=e;}}
+  }
+  if(r->episode2<=0)r->season=r->episode2=0;
+  text2(p,f,"content_type","contentType",r->kind,sizeof r->kind);
+  if(!r->kind[0])snprintf(r->kind,sizeof r->kind,"%s",r->episode2>0?"series":"movie");
+  double pm=js_num(p,f,"position_ms",js_num(p,f,"positionMs",-1));
+  double dm=js_num(p,f,"duration_ms",js_num(p,f,"durationMs",-1));
+  double lp=js_num(p,f,"position",0),ld=js_num(p,f,"duration",0);
+  int legacyMillis=pm<0 && dm<0 && ld>28800;
+  if(pm<0)pm=lp*(legacyMillis||lp>28800?1:1000);
+  if(dm<0)dm=ld*(legacyMillis||ld>28800?1:1000);
+  if(dm>86400000 && dm/1000<=86400000){pm/=1000;dm/=1000;}
+  if(!isfinite(pm)||!isfinite(dm)||pm<0||dm<0)return 0;
+  r->posSec=pm/1000;r->durSec=dm/1000;
+  r->percent=js_num(p,f,"progress_percent",js_num(p,f,"progressPercent",-1));
+  char source[48];js_text(p,f,"source",source,sizeof source);if(!strcmp(source,"trakt_history"))r->percent=100;
+  if(r->posSec<=0 && r->percent<=0)return 0;
+  r->lastWatchedMs=freshness(p,f);
+  text2(p,f,"title","name",r->title_text,sizeof r->title_text);
+  text2(p,f,"episode_title","episodeTitle",r->nameEpisode,sizeof r->nameEpisode);
+  js_text(p,f,"poster",r->poster,sizeof r->poster);text2(p,f,"backdrop","background",r->backdrop,sizeof r->backdrop);js_text(p,f,"logo",r->logo,sizeof r->logo);
+  prog_key(r->key2,sizeof r->key2,r->contentId,r->season,r->episode2);
+  return 1;
+}
+int sync_progress_pull(void) {
+  int profile=profiles_active(),status=0,n=0;unsigned started;
+  pthread_mutex_lock(&mailboxMu);started=epoch;pthread_mutex_unlock(&mailboxMu);
+  Jsw w;jsw_start(&w);jsw_obj_ini(&w);jsw_ci(&w,"p_profile_id",profile);jsw_obj_end(&w);
+  char *body=session_rpc("sync_pull_watch_progress",jsw_text_final(&w),&status);jsw_free(&w);
+  if(!success(body,status)){free(body);return -1;}
+  const char *first=js_root_array(body);
+  const char *check=body;while(*check==' '||*check=='\r'||*check=='\n'||*check=='\t')check++;
+  if(*check!='['){free(body);return -1;}
+  ProgLog *snapshot=calloc(PROG_MAX,sizeof *snapshot);if(!snapshot){free(body);return -1;}
+  for(const char *p=first;p && n<PROG_MAX;p=js_next(js_end(p))) {
+    ProgLog r;if(!parseRow(p,profile,&r))continue;
+    int dup=-1;for(int i=0;i<n;i++)if(!strcmp(snapshot[i].key2,r.key2)){dup=i;break;}
+    if(dup>=0){if(r.lastWatchedMs>snapshot[dup].lastWatchedMs)snapshot[dup]=r;}
+    else snapshot[n++]=r;
+  }
+  free(body);pthread_mutex_lock(&mailboxMu);
+  if(started!=epoch){pthread_mutex_unlock(&mailboxMu);free(snapshot);return -1;}
+  /* Reconcile before any push in this cycle. Staging until the UI frame let
+   * stale pending rows overwrite newer progress from another device. */
+  int changed=prog_apply_snapshot(profile,snapshot,n);
+  free(mailbox);mailbox=snapshot;mailboxCount=n;mailboxProfile=profile;mailboxChanged+=changed;
+  pthread_mutex_unlock(&mailboxMu);return n;
+}
+static int flushDeletes(int profile) {
+  ProgLog *sent=calloc(PROG_MAX,sizeof *sent);if(!sent)return -1;
+  int n=prog_pending_profile(profile,sent,PROG_MAX,1);if(!n){free(sent);return 0;}
+  Jsw w;jsw_start(&w);jsw_obj_ini(&w);jsw_ci(&w,"p_profile_id",profile);jsw_key(&w,"p_keys");jsw_arr_ini(&w);
+  for(int i=0;i<n;i++)jsw_str(&w,sent[i].key2);jsw_arr_end(&w);jsw_obj_end(&w);
+  int status=0;char *body=session_rpc("sync_delete_watch_progress",jsw_text_final(&w),&status);jsw_free(&w);
+  int ok=success(body,status);free(body);if(ok)prog_confirm(sent,n);free(sent);return ok?n:-1;
+}
+int sync_progress_push(void) {
+  int profile=profiles_active();if(flushDeletes(profile)<0)return -1;
+  ProgLog *sent=calloc(PROG_MAX,sizeof *sent);if(!sent)return -1;
+  int n=prog_pending_profile(profile,sent,PROG_MAX,0),k=0,status=0;
+  if(!n){free(sent);return 0;}
+  Jsw w;jsw_start(&w);jsw_obj_ini(&w);jsw_ci(&w,"p_profile_id",profile);jsw_cs(&w,"p_origin_client_id",data_client_id());jsw_key(&w,"p_entries");jsw_arr_ini(&w);
+  for(int i=0;i<n;i++) {
+    ProgLog *r=&sent[i];if(r->durSec>0 && r->durSec<60)continue;
+    char video[128];if(r->videoId[0])snprintf(video,sizeof video,"%s",r->videoId);
+    else if(r->episode2>0)snprintf(video,sizeof video,"__nuvio_episode__:%d:%d",r->season,r->episode2);
+    else snprintf(video,sizeof video,"%s",r->contentId);
+    jsw_obj_ini(&w);jsw_cs(&w,"content_id",r->contentId);jsw_cs(&w,"content_type",r->kind);jsw_cs(&w,"video_id",video);
+    if(r->episode2>0){jsw_ci(&w,"season",r->season);jsw_ci(&w,"episode",r->episode2);}
+    else {jsw_key(&w,"season");jsw_null(&w);jsw_key(&w,"episode");jsw_null(&w);}
+    jsw_ci(&w,"position",(long long)llround(r->posSec*1000));jsw_ci(&w,"duration",(long long)llround(r->durSec*1000));
+    jsw_ci(&w,"last_watched",r->lastWatchedMs);jsw_cs(&w,"progress_key",r->key2);
+    if(r->title_text[0])jsw_cs(&w,"title",r->title_text);if(r->poster[0])jsw_cs(&w,"poster",r->poster);if(r->backdrop[0])jsw_cs(&w,"backdrop",r->backdrop);if(r->logo[0])jsw_cs(&w,"logo",r->logo);
+    jsw_obj_end(&w);sent[k++]=*r;
+  }
+  jsw_arr_end(&w);jsw_obj_end(&w);
+  if(!k || w.error){jsw_free(&w);free(sent);return k? -1:0;}
+  char *body=session_rpc("sync_push_watch_progress",jsw_text_final(&w),&status);jsw_free(&w);
+  int ok=success(body,status);free(body);if(ok)prog_confirm(sent,k);free(sent);return ok?k:-1;
+}
+int sync_progress_remove(const char *key) {
+  if(!key||!*key)return 0;prog_remove(key);return flushDeletes(profiles_active())>=0;
+}
+int sync_progress_apply(int *matched) {
+  pthread_mutex_lock(&mailboxMu);ProgLog *snapshot=mailbox;int n=mailboxCount,profile=mailboxProfile;
+  int changed=mailboxChanged;mailboxChanged=0;mailbox=NULL;mailboxCount=0;pthread_mutex_unlock(&mailboxMu);
+  if(matched)*matched=n;
+  free(snapshot);
+  /* Catalog projection is rebuilt from the repository, never arrival order. */
+  if(changed && profile==profiles_active())cat_reapply_progress();
+  return changed;
+}
+int sync_progress_pulled(void){pthread_mutex_lock(&mailboxMu);int n=mailboxCount;pthread_mutex_unlock(&mailboxMu);return n;}
+void sync_progress_forget(void){pthread_mutex_lock(&mailboxMu);epoch++;free(mailbox);mailbox=NULL;mailboxCount=mailboxChanged=0;pthread_mutex_unlock(&mailboxMu);}

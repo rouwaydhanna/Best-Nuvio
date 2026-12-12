@@ -13,7 +13,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-python3 - src/ajustes.c <<'PY'
+python3 - src/settings.c <<'PY'
 import re, sys
 src = open(sys.argv[1], encoding="utf-8").read()
 def vetor(nome):
@@ -24,24 +24,24 @@ def qtd(nome):
     m = re.search(r'ESC\("[^\n]*?",\s*' + nome + r',\s*(\d+)\)', src)
     assert m, nome
     return int(m.group(1))
-cw = vetor("V_CW_FONTE")
-sv = vetor("V_SALVOS")
-esperado_cw = ["Ambas", "Conta Nuvio", "Trakt", "Simkl"]
-esperado_sv = ["Lista do Nuvio", "Watchlist do Trakt", "Plan to Watch do Simkl"]
+cw = vetor("V_CW_SOURCE")
+sv = vetor("V_SAVED")
+esperado_cw = ["Both", "Nuvio account", "Trakt", "Simkl"]
+esperado_sv = ["Nuvio list", "Trakt watchlist", "Simkl Plan to Watch"]
 assert cw == esperado_cw, cw
 assert sv == esperado_sv, sv
 # The ESC count must cover the whole vector, otherwise the new value is never
 # reachable by the arrows (and limita() would throw it away when reading the file).
-assert qtd("V_CW_FONTE") == len(cw), qtd("V_CW_FONTE")
-assert qtd("V_SALVOS") == len(sv), qtd("V_SALVOS")
+assert qtd("V_CW_SOURCE") == len(cw), qtd("V_CW_SOURCE")
+assert qtd("V_SAVED") == len(sv), qtd("V_SAVED")
 # The two keys remain local: they do not go up to the account, since the web app
 # does not know "Simkl" here.
-m = re.search(r'static int somenteDesteAparelho\(int op\) \{(.*?)\n\}', src, re.S)
-assert m and "case AJ_CW_FONTE:" in m.group(1) and "case AJ_SALVOS_DEST:" in m.group(1)
+m = re.search(r'static int onlyOfThisDevice\(int op\) \{(.*?)\n\}', src, re.S)
+assert m and "case AJ_CW_SOURCE:" in m.group(1) and "case AJ_SAVED_DEST:" in m.group(1)
 # And the CW source does not read web literals (it used to read V_CW's, by mistake).
-m = re.search(r'static const char \*const \*literaisDe\(int op\) \{(.*?)\n\}', src, re.S)
-assert m and "case AJ_CW_FONTE:" not in m.group(1)
-print("ok  indices antigos de V_CW_FONTE e V_SALVOS com o mesmo rotulo; Simkl no fim; locais")
+m = re.search(r'static const char \*const \*literalsOf\(int op\) \{(.*?)\n\}', src, re.S)
+assert m and "case AJ_CW_SOURCE:" not in m.group(1)
+print("ok  indices antigos de V_CW_SOURCE e V_SAVED com o mesmo rotulo; Simkl no fim; locais")
 PY
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nuvio-simkl-cw-XXXXXX")"

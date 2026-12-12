@@ -3,9 +3,9 @@
 #
 #   bash tests/catcache.sh
 #
-# Only src/catalogo.c: the cache doesn't depend on SDL, network or discovery,
+# Only src/catalog.c: the cache doesn't depend on SDL, network or discovery,
 # and linking the whole app here would only make the test slow and fragile
-# (same reason as tests/catordem.sh). The writable folder, the logged-in user
+# (same reason as tests/cat_order.sh). The writable folder, the logged-in user
 # and the active profile come in through doubles in tests/catcache.c — they
 # are test INPUTS, not environment.
 #
@@ -17,7 +17,7 @@ set -eu
 cd "$(dirname "$0")/.."
 flags=()
 if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer); fi
-cc tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/catalogo.c src/puros.c tests/catcache.c \
+cc tests/engine_adapter_stubs.c ${flags[@]+"${flags[@]}"} ${NUVIO_CFLAGS:-} src/catalog.c src/pure.c tests/catcache.c \
   -Isrc -o /tmp/nuvio-catcache-tests -O1 -g \
   -Wall -Wno-deprecated-declarations -Wno-macro-redefined
 /tmp/nuvio-catcache-tests

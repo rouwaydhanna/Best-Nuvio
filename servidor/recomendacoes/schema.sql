@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS pessoa (
   -- FOTO DE PERFIL, capturada na verificacao de identidade e nunca enviada
   -- pelo cliente: quem diz qual e a cara de alguem e quem emitiu o token.
   -- Vazio e o estado NORMAL da conta Nuvio (o Supabase nao devolve foto na
-  -- verificacao) — a TV cai na inicial num disco colorido, como perfilsel.c.
+  -- verificacao) — a TV cai na inicial num disco colorido, como profile_picker.c.
   avatar TEXT NOT NULL DEFAULT '',
   -- "ACEITO APARECER PARA OUTRAS PESSOAS". 0 = nao, e 0 e o padrao de todo
   -- mundo, inclusive de quem ja estava no banco antes da coluna existir (ver

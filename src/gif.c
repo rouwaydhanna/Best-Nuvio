@@ -17,8 +17,8 @@
 // WALKS THE FILE WITHOUT DECODING ANY PIXEL. Every GIF block is prefixed by
 // its size, so each frame can be found by skipping the compressed data
 // without touching the LZW. This serves two questions:
-//   - "is this an animation or a still image?" (gif_animado)
-//   - "where does each frame start and end?"   (gif_mapear, which the decoder uses)
+//   - "is this an animation or a still image?" (gif_animated)
+//   - "where does each frame start and end?"   (gif_map, which the decoder uses)
 //
 // There is no size limit here on purpose: the function reads the whole file
 // once, when the panel opens, and the largest cover GIF measured is ~1 MB. If
@@ -27,7 +27,7 @@
 // Skips a chain of sub-blocks: each begins with its own size, and the chain
 // ends at a zero size. Returns the position after the terminator, or 0 when
 // the file ends midway (a truncated file does not become an infinite loop).
-static size_t pularSubBlocos(const unsigned char *b, size_t n, size_t p) {
+static size_t skipSubBlocks(const unsigned char *b, size_t n, size_t p) {
   while (p < n) {
     size_t len = b[p++];
     if (!len) return p;
@@ -39,7 +39,7 @@ static size_t pularSubBlocos(const unsigned char *b, size_t n, size_t p) {
 
 // Header + logical screen descriptor + global palette, in bytes. 0 if the
 // file is not even a GIF.
-static size_t cabecalhoN(const unsigned char *b, size_t n) {
+static size_t headerN(const unsigned char *b, size_t n) {
   size_t p;
   if (n < 14 || memcmp(b, "GIF8", 4)) return 0;
   // 6 for the signature + 7 for the screen descriptor; bit 7 of the descriptor's
@@ -51,25 +51,25 @@ static size_t cabecalhoN(const unsigned char *b, size_t n) {
 }
 
 // Reads the whole file. Returns NULL (and leaves no garbage) on any failure.
-static unsigned char *lerTudo(const char *caminho, size_t *n) {
+static unsigned char *readAll(const char *path_str, size_t *n) {
   FILE *f;
-  long tam;
+  long size;
   unsigned char *b;
-  size_t lidos;
+  size_t reads;
   *n = 0;
-  if (!caminho || !caminho[0]) return NULL;
-  f = fopen(caminho, "rb");
+  if (!path_str || !path_str[0]) return NULL;
+  f = fopen(path_str, "rb");
   if (!f) return NULL;
   fseek(f, 0, SEEK_END);
-  tam = ftell(f);
+  size = ftell(f);
   rewind(f);
-  if (tam < 14) { fclose(f); return NULL; }
-  b = (unsigned char *)malloc((size_t)tam);
+  if (size < 14) { fclose(f); return NULL; }
+  b = (unsigned char *)malloc((size_t)size);
   if (!b) { fclose(f); return NULL; }
-  lidos = fread(b, 1, (size_t)tam, f);
+  reads = fread(b, 1, (size_t)size, f);
   fclose(f);
-  if (lidos != (size_t)tam) { free(b); return NULL; }
-  *n = lidos;
+  if (reads != (size_t)size) { free(b); return NULL; }
+  *n = reads;
   return b;
 }
 
@@ -100,20 +100,20 @@ static unsigned char *lerTudo(const char *caminho, size_t *n) {
 // The 48 MB is a GUESS from the records' GIFs, not a measured limit: no 2 GB
 // device here. The collection GIFs seen (21x498x448 = 19 MB,
 // 45x480x270 = 23 MB) keep animating on 2 GB.
-size_t gif_custo(int quadros, int telaW, int telaH) {
-  if (quadros < 1 || telaW < 1 || telaH < 1) return 0;
-  return (size_t)quadros * (size_t)telaW * (size_t)telaH * 4u;
+size_t gif_cost(int frames, int screenW, int screenH) {
+  if (frames < 1 || screenW < 1 || screenH < 1) return 0;
+  return (size_t)frames * (size_t)screenW * (size_t)screenH * 4u;
 }
 
-size_t gif_orcamento_para(double memGB) {
+size_t gif_budget_to(double memGB) {
   if (memGB <= 0.0) return (size_t)48 * 1024 * 1024;
   if (memGB <= 1.0) return 0;
   if (memGB < 4.0) return (size_t)48 * 1024 * 1024;
-  return GIF_SEM_TETO;
+  return GIF_NO_CEILING;
 }
 
 #ifdef __EMSCRIPTEN__
-EM_JS(double, gif_js_memoria_gb, (), {
+EM_JS(double, gif_js_memory_gb, (), {
   try {
     var m = (typeof navigator !== 'undefined') ? navigator.deviceMemory : 0;
     return (typeof m === 'number' && m > 0) ? m : 0;
@@ -121,95 +121,95 @@ EM_JS(double, gif_js_memoria_gb, (), {
 });
 
 // Decided once: RAM does not change while the app is open.
-static size_t orcamento(void) {
-  static int lido;
+static size_t budget(void) {
+  static int was_read;
   static size_t orc;
-  if (!lido) {
-    double gb = gif_js_memoria_gb();
-    lido = 1;
-    orc = gif_orcamento_para(gb);
-    if (orc == GIF_SEM_TETO)
-      printf("[gif] orcamento de animacao: sem teto (deviceMemory=%g GB)\n", gb);
+  if (!was_read) {
+    double gb = gif_js_memory_gb();
+    was_read = 1;
+    orc = gif_budget_to(gb);
+    if (orc == GIF_NO_CEILING)
+      printf("[gif] animation budget: no cap (deviceMemory=%g GB)\n", gb);
     else if (!orc)
-      printf("[gif] orcamento de animacao: nenhum (deviceMemory=%g GB): GIF fica no primeiro quadro\n", gb);
+      printf("[gif] animation budget: none (deviceMemory=%g GB): GIF stays on the first frame\n", gb);
     else
-      printf("[gif] orcamento de animacao: %u MB por GIF (deviceMemory=%g GB)\n",
+      printf("[gif] animation budget: %u MB per GIF (deviceMemory=%g GB)\n",
              (unsigned)(orc / (1024 * 1024)), gb);
     fflush(stdout);
   }
   return orc;
 }
 
-int gif_pode_animar(void) { return orcamento() != 0; }
+int gif_can_animate(void) { return budget() != 0; }
 #else
-int gif_pode_animar(void) { return 0; }
+int gif_can_animate(void) { return 0; }
 #endif
 
-int gif_mapear(const unsigned char *b, size_t n, GifQuadro *q, int max) {
+int gif_map(const unsigned char *b, size_t n, GifFrame *q, int max) {
   size_t p, gce = 0, gceN = 0;
-  int achados = 0;
+  int found = 0;
   if (!b || !q || max < 1) return 0;
-  p = cabecalhoN(b, n);
+  p = headerN(b, n);
   if (!p) return 0;
 
-  while (p < n && achados < max) {
+  while (p < n && found < max) {
     unsigned char sep = b[p];
     if (sep == 0x3B) break;                       // fim do arquivo
     if (sep == 0x21) {                            // extensao: rotulo + blocos
-      size_t ini = p, fimExt;
+      size_t ini = p, endExt;
       if (p + 2 > n) break;
-      fimExt = pularSubBlocos(b, n, p + 2);
-      if (!fimExt) break;
+      endExt = skipSubBlocks(b, n, p + 2);
+      if (!endExt) break;
       // THE GRAPHIC CONTROL APPLIES TO THE NEXT FRAME, and it is where the
       // delay and the disposal method come from. Kept whole (and not just
       // interpreted) because the decoder reads the transparent color from it.
-      if (b[p + 1] == 0xF9) { gce = ini; gceN = fimExt - ini; }
-      p = fimExt;
+      if (b[p + 1] == 0xF9) { gce = ini; gceN = endExt - ini; }
+      p = endExt;
       continue;
     }
     if (sep != 0x2C) break;                       // byte inesperado: desiste
     if (p + 10 > n) break;                        // separador + 9 do descritor
     {
-      GifQuadro *d = &q[achados];
-      unsigned char campos = b[p + 9];
-      size_t dados = p + 10;
-      d->esq  = b[p + 1] | (b[p + 2] << 8);
-      d->topo = b[p + 3] | (b[p + 4] << 8);
+      GifFrame *d = &q[found];
+      unsigned char fields = b[p + 9];
+      size_t data = p + 10;
+      d->left  = b[p + 1] | (b[p + 2] << 8);
+      d->top = b[p + 3] | (b[p + 4] << 8);
       d->larg = b[p + 5] | (b[p + 6] << 8);
       d->alt  = b[p + 7] | (b[p + 8] << 8);
-      if (campos & 0x80) dados += (size_t)3 << ((campos & 7) + 1);  // paleta local
-      if (dados >= n) break;
-      dados = pularSubBlocos(b, n, dados + 1);    // +1: tamanho minimo do codigo
-      if (!dados) break;                          // chain did not close: not a frame
-      d->ini = p; d->fim = dados;
+      if (fields & 0x80) data += (size_t)3 << ((fields & 7) + 1);  // paleta local
+      if (data >= n) break;
+      data = skipSubBlocks(b, n, data + 1);    // +1: tamanho minimo do codigo
+      if (!data) break;                          // chain did not close: not a frame
+      d->ini = p; d->end_pos = data;
       d->gce = gce; d->gceN = gceN;
-      d->atraso = 100;
-      d->descarte = 0;
+      d->lag = 100;
+      d->discard = 0;
       if (gceN >= 6) {
-        d->descarte = (b[gce + 3] >> 2) & 7;
-        d->atraso = (b[gce + 4] | (b[gce + 5] << 8)) * 10;
+        d->discard = (b[gce + 3] >> 2) & 7;
+        d->lag = (b[gce + 4] | (b[gce + 5] << 8)) * 10;
         // A DELAY OF 0 OR 1 HUNDREDTH BECOMES 100 ms. It is what every browser does
         // with old GIFs that recorded 0; without this a "0 ms" GIF would try
         // to switch frames on every pass of the loop.
-        if (d->atraso < 20) d->atraso = 100;
+        if (d->lag < 20) d->lag = 100;
       }
       gce = 0; gceN = 0;
-      achados++;
-      p = dados;
+      found++;
+      p = data;
     }
   }
-  return achados;
+  return found;
 }
 
-int gif_animado(const char *caminho) {
-  GifQuadro q[2];
+int gif_animated(const char *path_str) {
+  GifFrame q[2];
   size_t n = 0;
-  unsigned char *b = lerTudo(caminho, &n);
+  unsigned char *b = readAll(path_str, &n);
   int r;
   if (!b) return 0;
   // TWO ALREADY ANSWER THE QUESTION. Scanning a two-hundred-frame GIF to the
   // end just to say "yes" would be wasted work.
-  r = gif_mapear(b, n, q, 2) > 1;
+  r = gif_map(b, n, q, 2) > 1;
   free(b);
   return r;
 }
@@ -246,7 +246,7 @@ int gif_animado(const char *caminho) {
 // not come into it.
 //
 // Written here, and not imported: it is a few hundred lines on top of the
-// gif_mapear that already existed, and the format is closed (GIF89a,
+// gif_map that already existed, and the format is closed (GIF89a,
 // CompuServe 1990). No third-party code, no new license.
 //
 // MEMORY: one composed frame at a time (logical screen x 4), plus the copy of
@@ -258,37 +258,37 @@ typedef struct {
   const unsigned char *b;
   size_t n, p;            // end of the frame's range; next byte
   unsigned sub;           // bytes remaining in the current sub-block
-  int fim;                // the chain ended (terminator or end of the range)
+  int end_pos;                // the chain ended (terminator or end of the range)
   uint32_t bits;
   int nbits;
-} Leitor;
+} Reader;
 
 struct GifDec {
   unsigned char *b;
   size_t n;
-  GifQuadro *q;
-  int nq, telaW, telaH, saidaW, saidaH;
-  int prox;               // proximo quadro a decodificar
-  int anterior;           // ultimo quadro desenhado (-1 = nenhum)
-  uint32_t *tela;         // RGBA composto, telaW*telaH
-  uint32_t *salvo;        // copy for disposal 3, telaW*telaH (or NULL)
+  GifFrame *q;
+  int nq, screenW, screenH, outW, outH;
+  int next;               // proximo quadro a decodificar
+  int prev;           // ultimo quadro desenhado (-1 = nenhum)
+  uint32_t *screen;         // RGBA composto, screenW*screenH
+  uint32_t *saved;        // copy for disposal 3, screenW*screenH (or NULL)
   unsigned char *idx;     // indices of one frame, larg*alt
   size_t idxCap;
-  uint32_t *saida;        // RGBA reduzido, saidaW*saidaH
+  uint32_t *out2;        // RGBA reduzido, outW*outH
   int *colX, *linY;       // where each output column/row starts on the screen
   // LZW table: 4096 codes of up to 12 bits (see lzw()).
   uint32_t pos[4096];
   uint16_t compr[4096];
 };
 
-static int lerByte(Leitor *l) {
-  if (l->fim) return -1;
+static int readByte(Reader *l) {
+  if (l->end_pos) return -1;
   while (!l->sub) {
-    if (l->p >= l->n) { l->fim = 1; return -1; }
+    if (l->p >= l->n) { l->end_pos = 1; return -1; }
     l->sub = l->b[l->p++];
-    if (!l->sub) { l->fim = 1; return -1; }
+    if (!l->sub) { l->end_pos = 1; return -1; }
   }
-  if (l->p >= l->n) { l->fim = 1; return -1; }
+  if (l->p >= l->n) { l->end_pos = 1; return -1; }
   l->sub--;
   return l->b[l->p++];
 }
@@ -306,62 +306,62 @@ static int lerByte(Leitor *l) {
 // chain one byte at a time. In the KwKwK case (the requested code is the one
 // being created) the copy overlaps the destination by one byte, and that is
 // why it is done in order, byte by byte.
-static size_t lzw(GifDec *d, Leitor *l, int minimo, unsigned char *dst, size_t total) {
-  int clear, eoi, prox, larg, anterior = -1;
+static size_t lzw(GifDec *d, Reader *l, int min, unsigned char *dst, size_t total) {
+  int clear, eoi, next, larg, prev = -1;
   size_t pos = 0, posAnt = 0;
-  uint32_t mascara;
-  if (minimo < 1 || minimo > 11) return 0;
-  clear = 1 << minimo; eoi = clear + 1; prox = eoi + 1; larg = minimo + 1;
-  mascara = (1u << larg) - 1;
+  uint32_t mask;
+  if (min < 1 || min > 11) return 0;
+  clear = 1 << min; eoi = clear + 1; next = eoi + 1; larg = min + 1;
+  mask = (1u << larg) - 1;
   while (pos < total) {
     int cod;
     while (l->nbits < larg) {
       int c;
       if (l->sub && l->p < l->n) { l->sub--; c = l->b[l->p++]; }
-      else if ((c = lerByte(l)) < 0) return pos;
+      else if ((c = readByte(l)) < 0) return pos;
       l->bits |= (uint32_t)c << l->nbits;
       l->nbits += 8;
     }
-    cod = (int)(l->bits & mascara);
+    cod = (int)(l->bits & mask);
     l->bits >>= larg;
     l->nbits -= larg;
     if (cod < clear) {                        // root: a single symbol
-      if (anterior >= 0 && prox < 4096) {
-        d->pos[prox] = (uint32_t)posAnt;
-        d->compr[prox] = (uint16_t)(d->compr[anterior] + 1);
-        if (++prox == (1 << larg) && larg < 12) { larg++; mascara = (1u << larg) - 1; }
+      if (prev >= 0 && next < 4096) {
+        d->pos[next] = (uint32_t)posAnt;
+        d->compr[next] = (uint16_t)(d->compr[prev] + 1);
+        if (++next == (1 << larg) && larg < 12) { larg++; mask = (1u << larg) - 1; }
       }
       d->compr[cod] = 1;
       posAnt = pos;
       dst[pos++] = (uint8_t)cod;
-      anterior = cod;
+      prev = cod;
       continue;
     }
     if (cod == clear) {
-      prox = eoi + 1; larg = minimo + 1; mascara = (1u << larg) - 1; anterior = -1;
+      next = eoi + 1; larg = min + 1; mask = (1u << larg) - 1; prev = -1;
       continue;
     }
-    if (cod == eoi || anterior < 0 || cod > prox || (cod == prox && prox >= 4096)) break;
-    if (prox < 4096) {
-      d->pos[prox] = (uint32_t)posAnt;
-      d->compr[prox] = (uint16_t)(d->compr[anterior] + 1);
-      if (++prox == (1 << larg) && larg < 12) { larg++; mascara = (1u << larg) - 1; }
+    if (cod == eoi || prev < 0 || cod > next || (cod == next && next >= 4096)) break;
+    if (next < 4096) {
+      d->pos[next] = (uint32_t)posAnt;
+      d->compr[next] = (uint16_t)(d->compr[prev] + 1);
+      if (++next == (1 << larg) && larg < 12) { larg++; mask = (1u << larg) - 1; }
     }
-    { size_t n = d->compr[cod], de = d->pos[cod], k;
+    { size_t n = d->compr[cod], of = d->pos[cod], k;
       if (n > total - pos) n = total - pos;
-      if (de + n <= pos) memcpy(dst + pos, dst + de, n);
-      else for (k = 0; k < n; k++) dst[pos + k] = dst[de + k];
+      if (of + n <= pos) memcpy(dst + pos, dst + of, n);
+      else for (k = 0; k < n; k++) dst[pos + k] = dst[of + k];
       posAnt = pos;
       pos += n;
     }
-    anterior = cod;
+    prev = cod;
   }
   return pos;
 }
 
 // Actual row of the n-th decoded row of an interlaced frame: passes of
 // every 8 (starting at 0), every 8 (from 4), every 4 (from 2), every 2 (from 1).
-static int linhaEntrelacada(int n, int alt) {
+static int lineInterlaced(int n, int alt) {
   int p1 = (alt + 7) / 8, p2 = (alt + 3) / 8, p3 = (alt + 1) / 4;
   if (n < p1) return n * 8;
   n -= p1;
@@ -372,22 +372,22 @@ static int linhaEntrelacada(int n, int alt) {
   return 1 + n * 2;
 }
 
-static void limparArea(uint32_t *px, int W, int x0, int y0, int x1, int y1) {
+static void clearArea(uint32_t *px, int W, int x0, int y0, int x1, int y1) {
   int y;
   for (y = y0; y < y1; y++) memset(px + (size_t)y * W + x0, 0, (size_t)(x1 - x0) * 4);
 }
-static void copiarArea(uint32_t *dst, const uint32_t *src, int W, int x0, int y0, int x1, int y1) {
+static void copyArea(uint32_t *dst, const uint32_t *src, int W, int x0, int y0, int x1, int y1) {
   int y;
   for (y = y0; y < y1; y++)
     memcpy(dst + (size_t)y * W + x0, src + (size_t)y * W + x0, (size_t)(x1 - x0) * 4);
 }
 
 // The frame's rectangle, clipped to the logical screen. 0 when nothing is left.
-static int areaDe(const GifDec *d, const GifQuadro *q, int *x0, int *y0, int *x1, int *y1) {
-  *x0 = q->esq < d->telaW ? q->esq : d->telaW;
-  *y0 = q->topo < d->telaH ? q->topo : d->telaH;
-  *x1 = q->esq + q->larg < d->telaW ? q->esq + q->larg : d->telaW;
-  *y1 = q->topo + q->alt < d->telaH ? q->topo + q->alt : d->telaH;
+static int areaOf(const GifDec *d, const GifFrame *q, int *x0, int *y0, int *x1, int *y1) {
+  *x0 = q->left < d->screenW ? q->left : d->screenW;
+  *y0 = q->top < d->screenH ? q->top : d->screenH;
+  *x1 = q->left + q->larg < d->screenW ? q->left + q->larg : d->screenW;
+  *y1 = q->top + q->alt < d->screenH ? q->top + q->alt : d->screenH;
   return *x1 > *x0 && *y1 > *y0;
 }
 
@@ -396,20 +396,20 @@ static int areaDe(const GifDec *d, const GifQuadro *q, int *x0, int *y0, int *x1
 // is 0 or 255, and summing the black of the transparent ones would darken the
 // edge); the alpha is the opaque fraction.
 // Recomputes only the rectangle [ox0,ox1) x [oy0,oy1) of the output.
-static void reduzir(GifDec *d, int ox0, int oy0, int ox1, int oy1) {
+static void reduce(GifDec *d, int ox0, int oy0, int ox1, int oy1) {
   int ox, oy;
-  if (d->saidaW == d->telaW && d->saidaH == d->telaH) {
-    copiarArea(d->saida, d->tela, d->telaW, ox0, oy0, ox1, oy1);
+  if (d->outW == d->screenW && d->outH == d->screenH) {
+    copyArea(d->out2, d->screen, d->screenW, ox0, oy0, ox1, oy1);
     return;
   }
   for (oy = oy0; oy < oy1; oy++) {
     int sy0 = d->linY[oy], sy1 = d->linY[oy + 1];
-    uint32_t *o = d->saida + (size_t)oy * d->saidaW;
+    uint32_t *o = d->out2 + (size_t)oy * d->outW;
     for (ox = ox0; ox < ox1; ox++) {
       int sx0 = d->colX[ox], sx1 = d->colX[ox + 1], sx, sy;
       unsigned r = 0, g = 0, bl = 0, cnt = 0, area = (unsigned)((sx1 - sx0) * (sy1 - sy0));
       for (sy = sy0; sy < sy1; sy++) {
-        const uint32_t *s = d->tela + (size_t)sy * d->telaW;
+        const uint32_t *s = d->screen + (size_t)sy * d->screenW;
         for (sx = sx0; sx < sx1; sx++) {
           uint32_t c = s[sx];
           if (c >> 24) { r += c & 0xFF; g += (c >> 8) & 0xFF; bl += (c >> 16) & 0xFF; cnt++; }
@@ -422,97 +422,97 @@ static void reduzir(GifDec *d, int ox0, int oy0, int ox1, int oy1) {
   }
 }
 
-void gif_tamanho_saida(int telaW, int telaH, int largAlvo, int *saidaW, int *saidaH) {
-  int w = largAlvo, h;
-  if (telaW < 1 || telaH < 1) { *saidaW = *saidaH = 0; return; }
-  if (w < 1 || w > telaW) w = telaW;
-  h = (int)((double)telaH * w / telaW + 0.5);
+void gif_size_out(int screenW, int screenH, int largTarget, int *outW, int *outH) {
+  int w = largTarget, h;
+  if (screenW < 1 || screenH < 1) { *outW = *outH = 0; return; }
+  if (w < 1 || w > screenW) w = screenW;
+  h = (int)((double)screenH * w / screenW + 0.5);
   if (h < 1) h = 1;
-  if (h > telaH) h = telaH;
-  *saidaW = w; *saidaH = h;
+  if (h > screenH) h = screenH;
+  *outW = w; *outH = h;
 }
 
-void gif_dec_fechar(GifDec *d) {
+void gif_dec_close(GifDec *d) {
   if (!d) return;
-  free(d->b); free(d->q); free(d->tela); free(d->salvo); free(d->idx);
-  free(d->saida); free(d->colX); free(d->linY);
+  free(d->b); free(d->q); free(d->screen); free(d->saved); free(d->idx);
+  free(d->out2); free(d->colX); free(d->linY);
   free(d);
 }
 
-// Ceiling of mapped frames. A GifQuadro is ~70 bytes: 4096 is 280 KB, and only
+// Ceiling of mapped frames. A GifFrame is ~70 bytes: 4096 is 280 KB, and only
 // during opening (afterwards it shrinks to the ones that exist).
 #define NV_GIF_MAX_Q 4096
 
-GifDec *gif_dec_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
+GifDec *gif_dec_open(unsigned char *b, size_t n, int outW, int outH) {
   GifDec *d;
-  GifQuadro *q;
-  int nq, telaW, telaH, i, precisaSalvo = 0;
+  GifFrame *q;
+  int nq, screenW, screenH, i, needsSaved = 0;
   if (!b) return NULL;
   if (n < 14 || memcmp(b, "GIF8", 4)) { free(b); return NULL; }
-  telaW = b[6] | (b[7] << 8);
-  telaH = b[8] | (b[9] << 8);
+  screenW = b[6] | (b[7] << 8);
+  screenH = b[8] | (b[9] << 8);
   // THE SCREEN HAS A CEILING: the app runs with ABORTING_MALLOC on Tizen, and a
   // 65535x65535 header would ask for 17 GB. No cover or avatar comes close.
-  if (telaW < 1 || telaH < 1 || (long)telaW * telaH > GIF_TELA_MAX ||
-      saidaW < 1 || saidaH < 1 || saidaW > telaW || saidaH > telaH) { free(b); return NULL; }
-  q = (GifQuadro *)malloc(sizeof *q * NV_GIF_MAX_Q);
+  if (screenW < 1 || screenH < 1 || (long)screenW * screenH > GIF_SCREEN_MAX ||
+      outW < 1 || outH < 1 || outW > screenW || outH > screenH) { free(b); return NULL; }
+  q = (GifFrame *)malloc(sizeof *q * NV_GIF_MAX_Q);
   if (!q) { free(b); return NULL; }
-  nq = gif_mapear(b, n, q, NV_GIF_MAX_Q);
+  nq = gif_map(b, n, q, NV_GIF_MAX_Q);
   if (nq < 2) { free(q); free(b); return NULL; }
-  { GifQuadro *menor = (GifQuadro *)realloc(q, sizeof *q * (size_t)nq); if (menor) q = menor; }
+  { GifFrame *smaller = (GifFrame *)realloc(q, sizeof *q * (size_t)nq); if (smaller) q = smaller; }
   d = (GifDec *)calloc(1, sizeof *d);
   if (!d) { free(q); free(b); return NULL; }
   d->b = b; d->n = n; d->q = q; d->nq = nq;
-  d->telaW = telaW; d->telaH = telaH; d->saidaW = saidaW; d->saidaH = saidaH;
-  d->anterior = -1;
-  for (i = 0; i < nq; i++) if (q[i].descarte == 3) precisaSalvo = 1;
-  d->tela = (uint32_t *)calloc((size_t)telaW * telaH, 4);
-  d->salvo = precisaSalvo ? (uint32_t *)calloc((size_t)telaW * telaH, 4) : NULL;
-  d->saida = (uint32_t *)calloc((size_t)saidaW * saidaH, 4);
-  d->colX = (int *)malloc(sizeof(int) * (size_t)(saidaW + 1));
-  d->linY = (int *)malloc(sizeof(int) * (size_t)(saidaH + 1));
-  if (!d->tela || !d->saida || !d->colX || !d->linY || (precisaSalvo && !d->salvo)) {
-    gif_dec_fechar(d);
+  d->screenW = screenW; d->screenH = screenH; d->outW = outW; d->outH = outH;
+  d->prev = -1;
+  for (i = 0; i < nq; i++) if (q[i].discard == 3) needsSaved = 1;
+  d->screen = (uint32_t *)calloc((size_t)screenW * screenH, 4);
+  d->saved = needsSaved ? (uint32_t *)calloc((size_t)screenW * screenH, 4) : NULL;
+  d->out2 = (uint32_t *)calloc((size_t)outW * outH, 4);
+  d->colX = (int *)malloc(sizeof(int) * (size_t)(outW + 1));
+  d->linY = (int *)malloc(sizeof(int) * (size_t)(outH + 1));
+  if (!d->screen || !d->out2 || !d->colX || !d->linY || (needsSaved && !d->saved)) {
+    gif_dec_close(d);
     return NULL;
   }
-  for (i = 0; i <= saidaW; i++) d->colX[i] = (int)((long)i * telaW / saidaW);
-  for (i = 0; i <= saidaH; i++) d->linY[i] = (int)((long)i * telaH / saidaH);
+  for (i = 0; i <= outW; i++) d->colX[i] = (int)((long)i * screenW / outW);
+  for (i = 0; i <= outH; i++) d->linY[i] = (int)((long)i * screenH / outH);
   return d;
 }
 
-int gif_dec_quadros(const GifDec *d) { return d ? d->nq : 0; }
-void gif_dec_tela(const GifDec *d, int *w, int *h) { *w = d ? d->telaW : 0; *h = d ? d->telaH : 0; }
-int gif_dec_atraso(const GifDec *d, int i) { return d && i >= 0 && i < d->nq ? d->q[i].atraso : 100; }
-const unsigned char *gif_dec_saida(const GifDec *d) { return d ? (const unsigned char *)d->saida : NULL; }
-const unsigned char *gif_dec_composta(const GifDec *d) { return d ? (const unsigned char *)d->tela : NULL; }
+int gif_dec_frames(const GifDec *d) { return d ? d->nq : 0; }
+void gif_dec_screen(const GifDec *d, int *w, int *h) { *w = d ? d->screenW : 0; *h = d ? d->screenH : 0; }
+int gif_dec_delay(const GifDec *d, int i) { return d && i >= 0 && i < d->nq ? d->q[i].lag : 100; }
+const unsigned char *gif_dec_out(const GifDec *d) { return d ? (const unsigned char *)d->out2 : NULL; }
+const unsigned char *gif_dec_composite(const GifDec *d) { return d ? (const unsigned char *)d->screen : NULL; }
 
-int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
-  const GifQuadro *q;
-  const unsigned char *b, *cores;
-  size_t p, total, feitos = 0;
+int gif_dec_next(GifDec *d, int *y0s, int *y1s) {
+  const GifFrame *q;
+  const unsigned char *b, *colors;
+  size_t p, total, made_ones = 0;
   uint32_t pal[256];
-  int i, k, palN = 0, transp = -1, entrel, larg, alt, campos;
-  int x0, y0, x1, y1, dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0, tem;
+  int i, k, palN = 0, transp = -1, entrel, larg, alt, fields;
+  int x0, y0, x1, y1, dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0, has;
   if (!d || !y0s || !y1s) return -1;
-  i = d->prox;
+  i = d->next;
   q = &d->q[i];
   b = d->b;
-  tem = areaDe(d, q, &x0, &y0, &x1, &y1);
+  has = areaOf(d, q, &x0, &y0, &x1, &y1);
 
   // WHAT CHANGES ON SCREEN: this frame's area plus what the previous frame's
   // disposal touches. Frame 0 (also on loop wraparound) starts from a clean screen.
-  if (i == 0 || d->anterior < 0) {
-    memset(d->tela, 0, (size_t)d->telaW * d->telaH * 4);
-    dx1 = d->telaW; dy1 = d->telaH;
+  if (i == 0 || d->prev < 0) {
+    memset(d->screen, 0, (size_t)d->screenW * d->screenH * 4);
+    dx1 = d->screenW; dy1 = d->screenH;
   } else {
-    const GifQuadro *a = &d->q[d->anterior];
+    const GifFrame *a = &d->q[d->prev];
     int ax0, ay0, ax1, ay1;
-    if (tem) { dx0 = x0; dy0 = y0; dx1 = x1; dy1 = y1; }
-    if ((a->descarte == 2 || (a->descarte == 3 && d->salvo)) &&
-        areaDe(d, a, &ax0, &ay0, &ax1, &ay1)) {
-      if (a->descarte == 2) limparArea(d->tela, d->telaW, ax0, ay0, ax1, ay1);
-      else copiarArea(d->tela, d->salvo, d->telaW, ax0, ay0, ax1, ay1);
-      if (!tem) { dx0 = ax0; dy0 = ay0; dx1 = ax1; dy1 = ay1; }
+    if (has) { dx0 = x0; dy0 = y0; dx1 = x1; dy1 = y1; }
+    if ((a->discard == 2 || (a->discard == 3 && d->saved)) &&
+        areaOf(d, a, &ax0, &ay0, &ax1, &ay1)) {
+      if (a->discard == 2) clearArea(d->screen, d->screenW, ax0, ay0, ax1, ay1);
+      else copyArea(d->screen, d->saved, d->screenW, ax0, ay0, ax1, ay1);
+      if (!has) { dx0 = ax0; dy0 = ay0; dx1 = ax1; dy1 = ay1; }
       else {
         if (ax0 < dx0) dx0 = ax0;
         if (ay0 < dy0) dy0 = ay0;
@@ -521,70 +521,70 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
       }
     }
   }
-  if (q->descarte == 3 && d->salvo && tem) copiarArea(d->salvo, d->tela, d->telaW, x0, y0, x1, y1);
+  if (q->discard == 3 && d->saved && has) copyArea(d->saved, d->screen, d->screenW, x0, y0, x1, y1);
 
   // PALETTE: the frame's local one, otherwise the global. A file with none, or
-  // an index beyond the palette, does not draw. gif_mapear already checked
+  // an index beyond the palette, does not draw. gif_map already checked
   // that the local one fits.
-  campos = b[q->ini + 9];
-  entrel = (campos & 0x40) != 0;
+  fields = b[q->ini + 9];
+  entrel = (fields & 0x40) != 0;
   p = q->ini + 10;
-  if (campos & 0x80) {
-    palN = 1 << ((campos & 7) + 1);
-    cores = b + p;
+  if (fields & 0x80) {
+    palN = 1 << ((fields & 7) + 1);
+    colors = b + p;
     p += (size_t)palN * 3;
   } else {
     if (b[10] & 0x80) palN = 1 << ((b[10] & 7) + 1);
-    cores = b + 13;
+    colors = b + 13;
   }
   for (k = 0; k < palN; k++)
-    pal[k] = cores[k * 3] | ((uint32_t)cores[k * 3 + 1] << 8) |
-             ((uint32_t)cores[k * 3 + 2] << 16) | 0xFF000000u;
+    pal[k] = colors[k * 3] | ((uint32_t)colors[k * 3 + 1] << 8) |
+             ((uint32_t)colors[k * 3 + 2] << 16) | 0xFF000000u;
   if (q->gceN >= 7 && (b[q->gce + 3] & 1)) transp = b[q->gce + 6];
 
   larg = q->larg; alt = q->alt;
   total = (size_t)larg * (size_t)alt;
-  if (tem && total && p < q->fim) {
+  if (has && total && p < q->end_pos) {
     if (total > d->idxCap) {
-      unsigned char *novo = (unsigned char *)realloc(d->idx, total);
-      if (novo) { d->idx = novo; d->idxCap = total; }
+      unsigned char *new_one = (unsigned char *)realloc(d->idx, total);
+      if (new_one) { d->idx = new_one; d->idxCap = total; }
     }
     if (total <= d->idxCap) {
-      Leitor l;
+      Reader l;
       memset(&l, 0, sizeof l);
-      l.b = b; l.n = q->fim; l.p = p + 1;
-      feitos = lzw(d, &l, b[p], d->idx, total);
+      l.b = b; l.n = q->end_pos; l.p = p + 1;
+      made_ones = lzw(d, &l, b[p], d->idx, total);
     }
   }
   // Composes the rows the LZW delivered (the last one may come half-done).
-  if (feitos) {
-    int n, linhas = (int)((feitos + (size_t)larg - 1) / (size_t)larg);
-    for (n = 0; n < linhas; n++) {
-      int y = q->topo + (entrel ? linhaEntrelacada(n, alt) : n), x, xmax = larg;
+  if (made_ones) {
+    int n, lines = (int)((made_ones + (size_t)larg - 1) / (size_t)larg);
+    for (n = 0; n < lines; n++) {
+      int y = q->top + (entrel ? lineInterlaced(n, alt) : n), x, xmax = larg;
       const unsigned char *s = d->idx + (size_t)n * larg;
       uint32_t *o;
       if (y < y0 || y >= y1) continue;
-      o = d->tela + (size_t)y * d->telaW;
-      if ((size_t)(n + 1) * larg > feitos) xmax = (int)(feitos - (size_t)n * larg);
-      if (q->esq + xmax > x1) xmax = x1 - q->esq;
+      o = d->screen + (size_t)y * d->screenW;
+      if ((size_t)(n + 1) * larg > made_ones) xmax = (int)(made_ones - (size_t)n * larg);
+      if (q->left + xmax > x1) xmax = x1 - q->left;
       for (x = 0; x < xmax; x++) {
         int c = s[x];
         if (c == transp || c >= palN) continue;
-        o[q->esq + x] = pal[c];
+        o[q->left + x] = pal[c];
       }
     }
   }
-  d->anterior = i;
-  d->prox = (i + 1) % d->nq;
+  d->prev = i;
+  d->next = (i + 1) % d->nq;
 
   // Rows (and columns) of the OUTPUT that the dirty area touches.
   if (dx1 <= dx0 || dy1 <= dy0) { *y0s = *y1s = 0; return i; }
-  { int oy0 = 0, oy1 = d->saidaH, ox0 = 0, ox1 = d->saidaW;
-    while (oy0 < d->saidaH && d->linY[oy0 + 1] <= dy0) oy0++;
+  { int oy0 = 0, oy1 = d->outH, ox0 = 0, ox1 = d->outW;
+    while (oy0 < d->outH && d->linY[oy0 + 1] <= dy0) oy0++;
     while (oy1 > oy0 && d->linY[oy1 - 1] >= dy1) oy1--;
-    while (ox0 < d->saidaW && d->colX[ox0 + 1] <= dx0) ox0++;
+    while (ox0 < d->outW && d->colX[ox0 + 1] <= dx0) ox0++;
     while (ox1 > ox0 && d->colX[ox1 - 1] >= dx1) ox1--;
-    reduzir(d, ox0, oy0, ox1, oy1);
+    reduce(d, ox0, oy0, ox1, oy1);
     *y0s = oy0; *y1s = oy1; }
   return i;
 }
@@ -592,138 +592,138 @@ int gif_dec_proximo(GifDec *d, int *y0s, int *y1s) {
 // ---------------------------------------------------------------- decode thread
 //
 // ONE PTHREAD PER ANIMATING GIF (and only one GIF animates at a time: the
-// focused one). It decodes GIF_FILA frames ahead and sleeps when the queue
+// focused one). It decodes GIF_QUEUE frames ahead and sleeps when the queue
 // fills; the main thread takes a ready slice without waiting for anything.
 // Each queue slot has its own buffer, and ownership passes through an atomic
 // (`cheio`): 0 = the decode thread's, 1 = the consumer's. No locks, no
 // Atomics.wait on the main thread (on Tizen that freezes the page).
 //
-// WHO FREES AND WHO LEAVES LAST (`refs`): gif_fio_fechar does not wait for
+// WHO FREES AND WHO LEAVES LAST (`refs`): gif_thread_close does not wait for
 // the thread to finish — it only signals. The thread finishes the frame it is
 // on and releases everything.
 
-struct GifFio {
+struct GifThread {
   GifDec *dec;
-  int saidaW, saidaH, nq, nominal;
-  unsigned char *faixa[GIF_FILA];
-  int quadro[GIF_FILA], atraso[GIF_FILA], y0[GIF_FILA], y1[GIF_FILA];
-  atomic_int cheio[GIF_FILA];
-  atomic_int parar;
+  int outW, outH, nq, nominal;
+  unsigned char *track[GIF_QUEUE];
+  int frame_[GIF_QUEUE], lag[GIF_QUEUE], y0[GIF_QUEUE], y1[GIF_QUEUE];
+  atomic_int full[GIF_QUEUE];
+  atomic_int stop;
   atomic_int refs;
-  int leit;                       // only the consumer touches it
-  atomic_int medQuadros;
+  int rd;                       // only the consumer touches it
+  atomic_int medFrames;
   atomic_llong medUs;
 };
 
-static double agoraMs(void) {
+static double nowMs(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
 }
 
-static void soltarFio(GifFio *f) {
+static void releaseThread(GifThread *f) {
   int i;
   if (atomic_fetch_sub(&f->refs, 1) != 1) return;
-  gif_dec_fechar(f->dec);
-  for (i = 0; i < GIF_FILA; i++) free(f->faixa[i]);
+  gif_dec_close(f->dec);
+  for (i = 0; i < GIF_QUEUE; i++) free(f->track[i]);
   free(f);
 }
 
-static void *fioDecode(void *arg) {
-  GifFio *f = (GifFio *)arg;
-  int escr = 0;
-  size_t linha = (size_t)f->saidaW * 4;
-  while (!atomic_load(&f->parar)) {
+static void *threadDecode(void *arg) {
+  GifThread *f = (GifThread *)arg;
+  int wr = 0;
+  size_t line = (size_t)f->outW * 4;
+  while (!atomic_load(&f->stop)) {
     int y0, y1, k;
     double t0;
-    if (atomic_load_explicit(&f->cheio[escr], memory_order_acquire)) {
+    if (atomic_load_explicit(&f->full[wr], memory_order_acquire)) {
       // Queue full: the nearest frame only comes due after a whole delay
       // (20 ms at minimum), so a 4 ms nap delays nothing.
       struct timespec z = { 0, 4 * 1000 * 1000 };
       nanosleep(&z, NULL);
       continue;
     }
-    t0 = agoraMs();
-    k = gif_dec_proximo(f->dec, &y0, &y1);
+    t0 = nowMs();
+    k = gif_dec_next(f->dec, &y0, &y1);
     if (k < 0) break;
     if (y1 > y0)
-      memcpy(f->faixa[escr], gif_dec_saida(f->dec) + (size_t)y0 * linha, (size_t)(y1 - y0) * linha);
-    f->quadro[escr] = k;
-    f->atraso[escr] = gif_dec_atraso(f->dec, k);
-    f->y0[escr] = y0;
-    f->y1[escr] = y1;
-    atomic_fetch_add(&f->medQuadros, 1);
-    atomic_fetch_add(&f->medUs, (long long)((agoraMs() - t0) * 1000.0));
-    atomic_store_explicit(&f->cheio[escr], 1, memory_order_release);
-    escr = (escr + 1) % GIF_FILA;
+      memcpy(f->track[wr], gif_dec_out(f->dec) + (size_t)y0 * line, (size_t)(y1 - y0) * line);
+    f->frame_[wr] = k;
+    f->lag[wr] = gif_dec_delay(f->dec, k);
+    f->y0[wr] = y0;
+    f->y1[wr] = y1;
+    atomic_fetch_add(&f->medFrames, 1);
+    atomic_fetch_add(&f->medUs, (long long)((nowMs() - t0) * 1000.0));
+    atomic_store_explicit(&f->full[wr], 1, memory_order_release);
+    wr = (wr + 1) % GIF_QUEUE;
   }
-  soltarFio(f);
+  releaseThread(f);
   return NULL;
 }
 
-GifFio *gif_fio_abrir(unsigned char *b, size_t n, int saidaW, int saidaH) {
-  GifFio *f;
+GifThread *gif_thread_open(unsigned char *b, size_t n, int outW, int outH) {
+  GifThread *f;
   pthread_t t;
   int i;
-  GifDec *d = gif_dec_abrir(b, n, saidaW, saidaH);
+  GifDec *d = gif_dec_open(b, n, outW, outH);
   if (!d) return NULL;
-  f = (GifFio *)calloc(1, sizeof *f);
-  if (!f) { gif_dec_fechar(d); return NULL; }
+  f = (GifThread *)calloc(1, sizeof *f);
+  if (!f) { gif_dec_close(d); return NULL; }
   f->dec = d;
-  f->saidaW = saidaW; f->saidaH = saidaH; f->nq = gif_dec_quadros(d);
-  for (i = 0; i < f->nq; i++) f->nominal += gif_dec_atraso(d, i);
+  f->outW = outW; f->outH = outH; f->nq = gif_dec_frames(d);
+  for (i = 0; i < f->nq; i++) f->nominal += gif_dec_delay(d, i);
   atomic_init(&f->refs, 2);
-  atomic_init(&f->parar, 0);
-  for (i = 0; i < GIF_FILA; i++) {
-    atomic_init(&f->cheio[i], 0);
-    f->faixa[i] = (unsigned char *)malloc((size_t)saidaW * saidaH * 4);
-    if (!f->faixa[i]) break;
+  atomic_init(&f->stop, 0);
+  for (i = 0; i < GIF_QUEUE; i++) {
+    atomic_init(&f->full[i], 0);
+    f->track[i] = (unsigned char *)malloc((size_t)outW * outH * 4);
+    if (!f->track[i]) break;
   }
-  if (i < GIF_FILA || pthread_create(&t, NULL, fioDecode, f) != 0) {
+  if (i < GIF_QUEUE || pthread_create(&t, NULL, threadDecode, f) != 0) {
     atomic_store(&f->refs, 1);
-    soltarFio(f);
+    releaseThread(f);
     return NULL;
   }
   pthread_detach(t);
   return f;
 }
 
-void gif_fio_tamanho(const GifFio *f, int *saidaW, int *saidaH, int *quadros) {
-  if (saidaW) *saidaW = f ? f->saidaW : 0;
-  if (saidaH) *saidaH = f ? f->saidaH : 0;
-  if (quadros) *quadros = f ? f->nq : 0;
+void gif_thread_size(const GifThread *f, int *outW, int *outH, int *frames) {
+  if (outW) *outW = f ? f->outW : 0;
+  if (outH) *outH = f ? f->outH : 0;
+  if (frames) *frames = f ? f->nq : 0;
 }
 
-int gif_fio_nominal(const GifFio *f) { return f ? f->nominal : 0; }
+int gif_thread_nominal(const GifThread *f) { return f ? f->nominal : 0; }
 
-int gif_fio_pegar(GifFio *f, GifFaixa *s) {
+int gif_thread_take(GifThread *f, GifTrack *s) {
   int i;
   if (!f || !s) return 0;
-  i = f->leit;
-  if (!atomic_load_explicit(&f->cheio[i], memory_order_acquire)) return 0;
-  s->quadro = f->quadro[i];
-  s->atraso = f->atraso[i];
+  i = f->rd;
+  if (!atomic_load_explicit(&f->full[i], memory_order_acquire)) return 0;
+  s->frame_ = f->frame_[i];
+  s->lag = f->lag[i];
   s->y0 = f->y0[i];
   s->y1 = f->y1[i];
-  s->px = f->faixa[i];
+  s->px = f->track[i];
   return 1;
 }
 
-void gif_fio_devolver(GifFio *f) {
+void gif_thread_return(GifThread *f) {
   if (!f) return;
-  atomic_store_explicit(&f->cheio[f->leit], 0, memory_order_release);
-  f->leit = (f->leit + 1) % GIF_FILA;
+  atomic_store_explicit(&f->full[f->rd], 0, memory_order_release);
+  f->rd = (f->rd + 1) % GIF_QUEUE;
 }
 
-void gif_fio_fechar(GifFio *f) {
+void gif_thread_close(GifThread *f) {
   if (!f) return;
-  atomic_store(&f->parar, 1);
-  soltarFio(f);
+  atomic_store(&f->stop, 1);
+  releaseThread(f);
 }
 
-void gif_fio_medida(const GifFio *f, int *quadros, double *ms) {
-  if (quadros) *quadros = f ? atomic_load(&((GifFio *)f)->medQuadros) : 0;
-  if (ms) *ms = f ? (double)atomic_load(&((GifFio *)f)->medUs) / 1000.0 : 0.0;
+void gif_thread_measure(const GifThread *f, int *frames, double *ms) {
+  if (frames) *frames = f ? atomic_load(&((GifThread *)f)->medFrames) : 0;
+  if (ms) *ms = f ? (double)atomic_load(&((GifThread *)f)->medUs) / 1000.0 : 0.0;
 }
 
 // ---------------------------------------------------------------- animacao
@@ -747,113 +747,113 @@ void gif_fio_medida(const GifFio *f, int *quadros, double *ms) {
 // If the TV shows art lagging with a GIF animating, this is where to come back.
 
 static GLuint tex;
-static char   preso[512];
+static char   stuck[512];
 static int    texW, texH;
-static GifFio *fio;
-static int    fioW, fioH, fioQ, telaW, telaH, nominal;
-static int    mostrou;            // the texture already holds a frame of this GIF
-static double proxTroca;          // instant (ms) at which the frame on screen expires
+static GifThread *thread;
+static int    threadW, threadH, threadQ, screenW, screenH, nominal;
+static int    showed;            // the texture already holds a frame of this GIF
+static double nextSwap;          // instant (ms) at which the frame on screen expires
 // THE FULL LAP, a single log line: it is what says whether the GIF keeps its
 // pace (#84 is exactly this line, "198 quadros em 27604 ms").
-static double inicioVolta;
-static int    contouVolta;
-// The pinned GIF exceeded the budget: gif_textura returns 0 without rereading
-// the file until the path changes (or gif_parar/gif_ocioso releases it).
-static int    recusado;
-// Last time someone asked for gif_textura (ms). It is what gif_ocioso looks at.
-static double ultimoUso;
-#ifndef NV_GIF_OCIOSO_MS
-#define NV_GIF_OCIOSO_MS 1500
+static double startBack;
+static int    countedBack;
+// The pinned GIF exceeded the budget: gif_texture returns 0 without rereading
+// the file until the path changes (or gif_stop/gif_idle releases it).
+static int    refused;
+// Last time someone asked for gif_texture (ms). It is what gif_idle looks at.
+static double lastUse;
+#ifndef NV_GIF_IDLE_MS
+#define NV_GIF_IDLE_MS 1500
 #endif
 // A delay greater than this (the decode thread did not keep up with the GIF)
 // is not paid for by catching up: the clock realigns to now.
-#define NV_GIF_REALINHA_MS 250.0
+#define NV_GIF_REALIGN_MS 250.0
 
-static void soltarFioAtual(void) {
-  if (fio) gif_fio_fechar(fio);
-  fio = NULL;
-  mostrou = 0;
+static void releaseThreadCurrent(void) {
+  if (thread) gif_thread_close(thread);
+  thread = NULL;
+  showed = 0;
 }
 
-// Opens the decode thread for `caminho` on a card of `largAlvo`. Leaves `fio`
+// Opens the decode thread for `caminho` on a card of `largTarget`. Leaves `fio`
 // NULL when the GIF does not animate (and `recusado` when it is due to the budget).
-static void abrir(const char *caminho, int largAlvo) {
-  size_t n = 0, custo, orc;
-  unsigned char *b = lerTudo(caminho, &n);
-  GifQuadro q0[2];
+static void open_(const char *path_str, int largTarget) {
+  size_t n = 0, cost, orc;
+  unsigned char *b = readAll(path_str, &n);
+  GifFrame q0[2];
   if (!b) return;
-  if (gif_mapear(b, n, q0, 2) < 2) { free(b); return; }
-  telaW = b[6] | (b[7] << 8);
-  telaH = b[8] | (b[9] << 8);
-  gif_tamanho_saida(telaW, telaH, largAlvo, &fioW, &fioH);
-  fio = gif_fio_abrir(b, n, fioW, fioH);      // dono de `b` daqui em diante
-  if (!fio) {
-    printf("[gif] %dx%d: decodificador nao abriu (tela acima de %d px ou sem memoria): fica a foto\n",
-           telaW, telaH, GIF_TELA_MAX);
+  if (gif_map(b, n, q0, 2) < 2) { free(b); return; }
+  screenW = b[6] | (b[7] << 8);
+  screenH = b[8] | (b[9] << 8);
+  gif_size_out(screenW, screenH, largTarget, &threadW, &threadH);
+  thread = gif_thread_open(b, n, threadW, threadH);      // dono de `b` daqui em diante
+  if (!thread) {
+    printf("[gif] %dx%d: decoder didn't open (screen over %d px or no memory): keeping the photo\n",
+           screenW, screenH, GIF_SCREEN_MAX);
     fflush(stdout);
-    recusado = 1;
+    refused = 1;
     return;
   }
-  gif_fio_tamanho(fio, NULL, NULL, &fioQ);
+  gif_thread_size(thread, NULL, NULL, &threadQ);
   // THE BUDGET (1.4.6) still holds: refused, the still photo stays.
-  custo = gif_custo(fioQ, telaW, telaH);
-  orc = orcamento();
-  if (orc != GIF_SEM_TETO && custo > orc) {
-    printf("[gif] %d quadros %dx%d = %u MB por volta, acima do orcamento de %u MB: fica o primeiro quadro\n",
-           fioQ, telaW, telaH, (unsigned)(custo / (1024 * 1024)), (unsigned)(orc / (1024 * 1024)));
+  cost = gif_cost(threadQ, screenW, screenH);
+  orc = budget();
+  if (orc != GIF_NO_CEILING && cost > orc) {
+    printf("[gif] %d frames %dx%d = %u MB per loop, over the budget of %u MB: keeping the first frame\n",
+           threadQ, screenW, screenH, (unsigned)(cost / (1024 * 1024)), (unsigned)(orc / (1024 * 1024)));
     fflush(stdout);
-    soltarFioAtual();
-    recusado = 1;
+    releaseThreadCurrent();
+    refused = 1;
     return;
   }
-  nominal = gif_fio_nominal(fio);
+  nominal = gif_thread_nominal(thread);
   texW = texH = 0;
-  proxTroca = 0.0;
-  inicioVolta = 0.0;
-  contouVolta = 0;
-  printf("[gif] %d quadros %dx%d -> %dx%d, %d ms por volta: decode nativo em fio proprio\n",
-         fioQ, telaW, telaH, fioW, fioH, nominal);
+  nextSwap = 0.0;
+  startBack = 0.0;
+  countedBack = 0;
+  printf("[gif] %d frames %dx%d -> %dx%d, %d ms per loop: native decode on its own thread\n",
+         threadQ, screenW, screenH, threadW, threadH, nominal);
   fflush(stdout);
 }
 
-static void subir(const GifFaixa *f) {
+static void raise_(const GifTrack *f) {
   glBindTexture(GL_TEXTURE_2D, tex);
-  if (texW != fioW || texH != fioH) {
+  if (texW != threadW || texH != threadH) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, fioW, fioH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    texW = fioW; texH = fioH;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, threadW, threadH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    texW = threadW; texH = threadH;
   }
   // ONLY THE ROWS THAT CHANGED. Whole rows are contiguous in the buffer, so
   // a slice is a single glTexSubImage2D (WebGL 1 has no UNPACK_ROW_LENGTH).
   if (f->y1 > f->y0)
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f->y0, fioW, f->y1 - f->y0,
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, f->y0, threadW, f->y1 - f->y0,
                     GL_RGBA, GL_UNSIGNED_BYTE, f->px);
 }
 
-GLuint gif_textura(const char *caminho, int largAlvo) {
-  double agora;
+GLuint gif_texture(const char *path_str, int largTarget) {
+  double now;
   int k;
-  if (!caminho || !caminho[0] || largAlvo < 8) return 0;
-  agora = emscripten_get_now();
-  ultimoUso = agora;
-  if (!orcamento()) return 0;
+  if (!path_str || !path_str[0] || largTarget < 8) return 0;
+  now = emscripten_get_now();
+  lastUse = now;
+  if (!budget()) return 0;
 
-  if (strcmp(preso, caminho)) {
-    soltarFioAtual();
-    recusado = 0;
-    snprintf(preso, sizeof preso, "%s", caminho);
-    abrir(caminho, largAlvo);
-  } else if (fio && largAlvo > fioW + fioW / 4 && fioW < telaW) {
+  if (strcmp(stuck, path_str)) {
+    releaseThreadCurrent();
+    refused = 0;
+    snprintf(stuck, sizeof stuck, "%s", path_str);
+    open_(path_str, largTarget);
+  } else if (thread && largTarget > threadW + threadW / 4 && threadW < screenW) {
     // THE CARD GREW (focus enlarges the avatar): the small output would be
     // blurry. Reopens larger; until the first new frame the caller holds the
     // texture it already has.
-    soltarFioAtual();
-    abrir(caminho, largAlvo);
+    releaseThreadCurrent();
+    open_(path_str, largTarget);
   }
-  if (recusado || !fio) return 0;
+  if (refused || !thread) return 0;
   if (!tex) {
     glGenTextures(1, &tex);
     if (!tex) return 0;
@@ -861,72 +861,72 @@ GLuint gif_textura(const char *caminho, int largAlvo) {
 
   // Uploads what came due. More than one slice per call when whoever draws
   // fell behind (TV at 20 fps, GIF at 30): the slices add up, none may be skipped.
-  for (k = 0; k < GIF_FILA; k++) {
-    GifFaixa f;
-    if (mostrou && agora < proxTroca) break;
-    if (!gif_fio_pegar(fio, &f)) break;
-    subir(&f);
-    gif_fio_devolver(fio);
-    if (!mostrou) {
-      mostrou = 1;
-      proxTroca = agora + f.atraso;
-      inicioVolta = agora;
+  for (k = 0; k < GIF_QUEUE; k++) {
+    GifTrack f;
+    if (showed && now < nextSwap) break;
+    if (!gif_thread_take(thread, &f)) break;
+    raise_(&f);
+    gif_thread_return(thread);
+    if (!showed) {
+      showed = 1;
+      nextSwap = now + f.lag;
+      startBack = now;
       continue;
     }
     // Clock anchored on the PREVIOUS expiry, not on `agora`: arriving 20 ms
     // late on one frame does not push back all the following ones.
-    proxTroca += f.atraso;
-    if (f.quadro == 0 && !contouVolta) {
+    nextSwap += f.lag;
+    if (f.frame_ == 0 && !countedBack) {
       int nq = 0; double ms = 0.0;
-      contouVolta = 1;
-      gif_fio_medida(fio, &nq, &ms);
-      printf("[gif] deu a volta nos %d quadros em %.0f ms (nominal %d ms; decode %.1f ms por quadro)\n",
-             fioQ, agora - inicioVolta, nominal, nq ? ms / nq : 0.0);
+      countedBack = 1;
+      gif_thread_measure(thread, &nq, &ms);
+      printf("[gif] looped through %d frames in %.0f ms (nominal %d ms; decode %.1f ms per frame)\n",
+             threadQ, now - startBack, nominal, nq ? ms / nq : 0.0);
       fflush(stdout);
     }
   }
-  if (mostrou && agora - proxTroca > NV_GIF_REALINHA_MS) proxTroca = agora;
-  return mostrou ? tex : 0;
+  if (showed && now - nextSwap > NV_GIF_REALIGN_MS) nextSwap = now;
+  return showed ? tex : 0;
 }
 
-void gif_parar(void) {
-  if (!preso[0]) return;
-  soltarFioAtual();
-  preso[0] = 0;
+void gif_stop(void) {
+  if (!stuck[0]) return;
+  releaseThreadCurrent();
+  stuck[0] = 0;
   texW = texH = 0;
-  proxTroca = 0.0;
-  inicioVolta = 0.0;
-  contouVolta = 0;
-  recusado = 0;
+  nextSwap = 0.0;
+  startBack = 0.0;
+  countedBack = 0;
+  refused = 0;
 }
 
 // The texture `tex` does NOT go away: it is small (the card's size) and the
 // caller keeps its name between samples; deleting it would leave that name
 // pointing at nothing.
-void gif_ocioso(void) {
-  double agora;
-  if (!preso[0]) return;
-  agora = emscripten_get_now();
-  if (agora - ultimoUso < NV_GIF_OCIOSO_MS) return;
-  if (!recusado) {
-    printf("[gif] ninguem desenha o GIF ha %.0f ms: animacao solta\n", agora - ultimoUso);
+void gif_idle(void) {
+  double now;
+  if (!stuck[0]) return;
+  now = emscripten_get_now();
+  if (now - lastUse < NV_GIF_IDLE_MS) return;
+  if (!refused) {
+    printf("[gif] nobody has drawn the GIF for %.0f ms: animation released\n", now - lastUse);
     fflush(stdout);
   }
-  gif_parar();
+  gif_stop();
 }
 
-int gif_recusou(const char *caminho) {
-  return caminho && preso[0] && recusado && !strcmp(preso, caminho);
+int gif_refused(const char *path_str) {
+  return path_str && stuck[0] && refused && !strcmp(stuck, path_str);
 }
 
 #else   /* webOS and Mac: no animation. See the header of gif.h. */
 
-GLuint gif_textura(const char *caminho, int largAlvo) {
-  (void)caminho; (void)largAlvo;
+GLuint gif_texture(const char *path_str, int largTarget) {
+  (void)path_str; (void)largTarget;
   return 0;
 }
-void gif_parar(void) {}
-void gif_ocioso(void) {}
-int gif_recusou(const char *caminho) { (void)caminho; return 0; }
+void gif_stop(void) {}
+void gif_idle(void) {}
+int gif_refused(const char *path_str) { (void)path_str; return 0; }
 
 #endif

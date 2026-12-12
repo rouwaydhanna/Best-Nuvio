@@ -30,15 +30,15 @@
  * SDL_PixelFormatEnumToMasks instead of hand-written masks: ABGR8888 has a
  * different byte order depending on endianness, and SDL already knows the answer.
  */
-static SDL_INLINE SDL_Surface *nv_superficie(Uint32 bandeiras, int w, int h, int bits,
-                                             Uint32 formato) {
-  int profundidade = 0;
+static SDL_INLINE SDL_Surface *nv_surface(Uint32 flags, int w, int h, int bits,
+                                             Uint32 format) {
+  int depth = 0;
   Uint32 rm = 0, gm = 0, bm = 0, am = 0;
-  if (!SDL_PixelFormatEnumToMasks(formato, &profundidade, &rm, &gm, &bm, &am)) {
+  if (!SDL_PixelFormatEnumToMasks(format, &depth, &rm, &gm, &bm, &am)) {
     return NULL;
   }
   (void)bits; /* kept in the signature to match the call sites */
-  return SDL_CreateRGBSurface(bandeiras, w, h, profundidade, rm, gm, bm, am);
+  return SDL_CreateRGBSurface(flags, w, h, depth, rm, gm, bm, am);
 }
 
 
@@ -49,7 +49,7 @@ static SDL_INLINE SDL_Surface *nv_superficie(Uint32 bandeiras, int w, int h, int
  *
  * WHAT THE CORE SHOWED (C9, 19/09/2026 01:26, build e673b39): SIGABRT with
  * "free(): invalid pointer" inside SDL_FreeSurface, called by
- * tex_bombear on the main thread, with two decode threads inside tex_reduzir
+ * tex_pump on the main thread, with two decode threads inside tex_reduce
  * at the same instant. The surface already had refcount 0 and the invalid
  * pointer pointed into the malloc_state of a thread arena.
  *
@@ -80,7 +80,7 @@ static SDL_INLINE SDL_Surface *nv_superficie(Uint32 bandeiras, int w, int h, int
  * It holds on any SDL: in a version with the lock (2.0.22+) it is just a
  * high refcount that nobody reads.
  */
-static SDL_INLINE void nv_blindar_formatos(void) {
+static SDL_INLINE void nv_shield_formats(void) {
   static const Uint32 fmts[] = {
     SDL_PIXELFORMAT_RGB332,   SDL_PIXELFORMAT_RGB444,   SDL_PIXELFORMAT_RGB555,
     SDL_PIXELFORMAT_BGR555,   SDL_PIXELFORMAT_ARGB4444, SDL_PIXELFORMAT_RGBA4444,

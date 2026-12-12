@@ -1,6 +1,6 @@
 #include "login.h"
-#include "sessao.h"
-#include "nuvem.h"
+#include "session.h"
+#include "cloud.h"
 #include "qr.h"
 #include "gfx.h"
 #include "text.h"
@@ -15,48 +15,48 @@
 // The server delivers a 32-character hexadecimal code, not the short
 // code of the reference layout. The QR remains the main path;
 // the URL without a query and the code stay below as a manual alternative.
-#define LG_PAINEL_X       980.0f
-#define LG_PAINEL_Y       105.0f
-#define LG_PAINEL_W       840.0f
-#define LG_PAINEL_H       870.0f
-#define LG_QR_LADO        368.0f
-#define LG_QR_MOLDURA     400.0f
-#define LG_MARCA_X        168.0f
-#define LG_MARCA_Y        314.0f
-#define LG_MARCA_W        570.0f
-#define LG_MARCA_H        (LG_MARCA_W * 344.0f / 1085.0f)
+#define LG_PANEL_X       980.0f
+#define LG_PANEL_Y       105.0f
+#define LG_PANEL_W       840.0f
+#define LG_PANEL_H       870.0f
+#define LG_QR_SIDE        368.0f
+#define LG_QR_FRAME     400.0f
+#define LG_BRAND_X        168.0f
+#define LG_BRAND_Y        314.0f
+#define LG_BRAND_W        570.0f
+#define LG_BRAND_H        (LG_BRAND_W * 344.0f / 1085.0f)
 #define LG_PILL_W         360.0f
 #define LG_PILL_H          72.0f
 // Quiet zone: 4 light modules around it, required by the standard. They go INSIDE
 // the texture so that no layout adjustment can eat the margin by
 // accident — without it, no reader finds the symbol.
-#define LG_QR_MARGEM       4
+#define LG_QR_MARGIN       4
 
-static float animBotao;
-static float pulso;
+static float animButton;
+static float pulse;
 
 static GLuint texQr;
-static char   qrDe[512];   // content already drawn, so it is not redone per frame
+static char   qrOf[512];   // content already drawn, so it is not redone per frame
 
 // Uploads the symbol as a texture instead of drawing a rectangle per module: version
 // 4 has 33x33 = 1089 modules, and a thousand draw calls per frame
 // cost more than the whole screen.
-static void gerarTexQr(const char *texto) {
+static void generateTexQr(const char *text) {
   Qr q;
-  int n, lado, x, y;
+  int n, side, x, y;
   unsigned char *px;
-  if (!texto || !texto[0]) return;
-  if (!strcmp(qrDe, texto) && texQr) return;
-  if (!qr_gerar(&q, texto)) { printf("[login] URL nao cabe num QR: %s\n", texto); return; }
+  if (!text || !text[0]) return;
+  if (!strcmp(qrOf, text) && texQr) return;
+  if (!qr_generate(&q, text)) { printf("[login] URL doesn't fit in a QR: %s\n", text); return; }
 
-  lado = q.lado + 2 * LG_QR_MARGEM;
-  px = (unsigned char *)malloc((size_t)lado * lado * 3);
+  side = q.side + 2 * LG_QR_MARGIN;
+  px = (unsigned char *)malloc((size_t)side * side * 3);
   if (!px) return;
-  memset(px, 255, (size_t)lado * lado * 3);   // fundo claro, inclusive a margem
-  for (y = 0; y < q.lado; y++)
-    for (x = 0; x < q.lado; x++)
-      if (qr_modulo(&q, x, y)) {
-        size_t i = ((size_t)(y + LG_QR_MARGEM) * lado + (x + LG_QR_MARGEM)) * 3;
+  memset(px, 255, (size_t)side * side * 3);   // fundo claro, inclusive a margem
+  for (y = 0; y < q.side; y++)
+    for (x = 0; x < q.side; x++)
+      if (qr_module(&q, x, y)) {
+        size_t i = ((size_t)(y + LG_QR_MARGIN) * side + (x + LG_QR_MARGIN)) * 3;
         px[i] = px[i + 1] = px[i + 2] = 0;
       }
 
@@ -65,158 +65,158 @@ static void gerarTexQr(const char *texto) {
   // NEAREST, not LINEAR: a module blurred into its neighbor is the fastest way
   // to make the symbol unreadable to a phone camera.
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, lado, lado, 0, GL_RGB, GL_UNSIGNED_BYTE, px);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, side, side, 0, GL_RGB, GL_UNSIGNED_BYTE, px);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   free(px);
-  n = snprintf(qrDe, sizeof qrDe, "%s", texto);
+  n = snprintf(qrOf, sizeof qrOf, "%s", text);
   (void)n;
 }
 
-void login_iniciar(void) {
-  animBotao = 0.0f;
-  pulso = 0.0f;
+void login_start(void) {
+  animButton = 0.0f;
+  pulse = 0.0f;
   // Request the code NOW, without waiting for OK: the person who just installed the app
   // has nothing to decide on this screen, and a "log in" button before the code
   // only adds a tap and a few seconds of waiting after it.
-  if (!sessao_logada()) sessao_login_comecar();
+  if (!session_logged_in()) session_login_begin();
 }
 
-void login_evento(const SDL_Event *e) {
+void login_event(const SDL_Event *e) {
   if (e->type != SDL_KEYDOWN) return;
   { SDL_Keycode k = e->key.keysym.sym;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
       // OK only makes sense when there is something to redo. With the code on screen it
       // does nothing on purpose: restarting the flow here would swap the code the
       // person just typed on the phone.
-      if (sessao_estado() == SES_ERRO || sessao_estado() == SES_DESLOGADO)
-        sessao_login_comecar();
+      if (session_state() == SES_ERROR || session_state() == SES_LOGGED_OUT)
+        session_login_begin();
     } }
 }
 
-void login_atualizar(float dt, Uint32 agora) {
-  sessao_passo((unsigned)agora);
-  animBotao = anim_mola(animBotao, 1.0f, dt, NV_MOLA_FOCO);
-  pulso += dt;
+void login_update(float dt, Uint32 now) {
+  session_step((unsigned)now);
+  animButton = anim_spring(animButton, 1.0f, dt, NV_SPRING_FOCUS);
+  pulse += dt;
 }
 
-static void linhaPainel(TxtEstilo est, const char *s, int r, int g, int b,
+static void linePanel(TxtStyle est, const char *s, int r, int g, int b,
                         float y, float alpha) {
-  TxtLinha l = txt_linha_corta(est, s, r, g, b, 255, LG_PAINEL_W - 88.0f);
-  txt_desenhar_alpha(l, LG_PAINEL_X + (LG_PAINEL_W - l.w) * 0.5f, y, alpha);
+  TxtLine l = txt_line_cut(est, s, r, g, b, 255, LG_PANEL_W - 88.0f);
+  txt_draw_alpha(l, LG_PANEL_X + (LG_PANEL_W - l.w) * 0.5f, y, alpha);
 }
 
-void login_desenhar(Uint32 agora) {
-  SesEstado st = sessao_estado();
-  GfxRect painel = { LG_PAINEL_X, LG_PAINEL_Y, LG_PAINEL_W, LG_PAINEL_H };
-  const char *marca = extras_caminho_marca_nome("best_nuvio");
-  GLuint logo = tex_obter_larg(marca, LG_MARCA_W);
-  (void)agora;
+void login_draw(Uint32 now) {
+  SesState st = session_state();
+  GfxRect panel = { LG_PANEL_X, LG_PANEL_Y, LG_PANEL_W, LG_PANEL_H };
+  const char *brand = extras_path_brand_name("best_nuvio");
+  GLuint logo = tex_get_larg(brand, LG_BRAND_W);
+  (void)now;
 
-  { GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
-    gfx_cor(tela, 0.0f, 0.032f, 0.035f, 0.041f, 1.0f); }
+  { GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+    gfx_color(screen, 0.0f, 0.032f, 0.035f, 0.041f, 1.0f); }
   // The mark is the same as the profile picker's. The file has the symbol and NUVIO;
   // BEST takes the space above the wordmark, without creating another art in the package.
-  if (logo) gfx_rect((GfxRect){ LG_MARCA_X, LG_MARCA_Y, LG_MARCA_W, LG_MARCA_H },
-                     logo, GFX_TEXTO, 0, 0, 0, 0, 1, 1, 1, 1);
+  if (logo) gfx_rect((GfxRect){ LG_BRAND_X, LG_BRAND_Y, LG_BRAND_W, LG_BRAND_H },
+                     logo, GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, 1);
   txt_tracking(TXT_CAPTION, "BEST", 252, 249, 246,
-               LG_MARCA_X + LG_MARCA_W * 0.355f, LG_MARCA_Y + 10.0f,
+               LG_BRAND_X + LG_BRAND_W * 0.355f, LG_BRAND_Y + 10.0f,
                1.0f, 22.0f);
-  { TxtLinha t = txt_linha_corta(TXT_TITULO2, "Entrar com QR Code",
+  { TxtLine t = txt_line_cut(TXT_TITLE2, "Sign in with QR code",
                                  250, 250, 252, 255, 730.0f);
-    txt_desenhar(t, LG_MARCA_X, 580.0f); }
-  { TxtLinha t = txt_linha_corta(TXT_BODY,
-                                 "Use o celular para entrar no Best Nuvio.",
+    txt_draw(t, LG_BRAND_X, 580.0f); }
+  { TxtLine t = txt_line_cut(TXT_BODY,
+                                 "Use your phone to sign in to Best Nuvio.",
                                  170, 173, 182, 255, 710.0f);
-    txt_desenhar(t, LG_MARCA_X, 670.0f); }
+    txt_draw(t, LG_BRAND_X, 670.0f); }
 
-  gfx_cor(painel, 0.027f, 0.060f, 0.063f, 0.070f, 1.0f);
-  gfx_anel(painel, 0.027f, 1.0f, 0.18f, 0.19f, 0.21f, 0.7f);
-  linhaPainel(TXT_HEADLINE, "Conecte sua conta", 248, 248, 250, 158.0f, 1.0f);
+  gfx_color(panel, 0.027f, 0.060f, 0.063f, 0.070f, 1.0f);
+  gfx_ring(panel, 0.027f, 1.0f, 0.18f, 0.19f, 0.21f, 0.7f);
+  linePanel(TXT_HEADLINE, "Connect your account", 248, 248, 250, 158.0f, 1.0f);
 
-  if (!nuvem_pronta()) {
+  if (!cloud_ready()) {
     // This case is a BUILD one, not the user's: the package shipped without the
     // server configuration. Saying "error logging in" would send the person to try
     // again forever against something that will never work.
-    linhaPainel(TXT_HEADLINE, "Este pacote foi montado sem servidor.",
+    linePanel(TXT_HEADLINE, "This package was built without a server.",
                 236, 108, 108, 430.0f, 1.0f);
-    linhaPainel(TXT_BODY,
-                "Quem gerou o .ipk precisa informar a URL e a chave do projeto.",
+    linePanel(TXT_BODY,
+                "Whoever built the .ipk must supply the project URL and key.",
                 176, 178, 186, 496.0f, 1.0f);
     return;
   }
 
   switch (st) {
-    case SES_PEDINDO:
-      linhaPainel(TXT_BODY, "Preparando o código…", 210, 212, 220, 430.0f, 1.0f);
+    case SES_REQUESTING:
+      linePanel(TXT_BODY, "Preparing the code…", 210, 212, 220, 430.0f, 1.0f);
       break;
 
-    case SES_AGUARDANDO: {
-      const char *url = sessao_url_login();
-      const char *base = nuvem_base_login();
-      const char *codigo = sessao_codigo();
-      linhaPainel(TXT_CAPTION, "Escaneie o QR e aprove no celular.",
+    case SES_WAITING: {
+      const char *url = session_url_login();
+      const char *base = cloud_base_login();
+      const char *code = session_code();
+      linePanel(TXT_CAPTION, "Scan the QR code and approve on your phone.",
                   174, 177, 185, 218.0f, 1.0f);
 
-      gerarTexQr(url);
+      generateTexQr(url);
       if (texQr) {
-        GfxRect moldura = { LG_PAINEL_X + (LG_PAINEL_W - LG_QR_MOLDURA) * 0.5f,
-                            280.0f, LG_QR_MOLDURA, LG_QR_MOLDURA };
-        GfxRect r = { moldura.x + 16.0f, moldura.y + 16.0f,
-                      LG_QR_LADO, LG_QR_LADO };
-        gfx_cor(moldura, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
-        gfx_tex_aspect_atual = 0.0f;   // 1:1, sem recorte
+        GfxRect frame = { LG_PANEL_X + (LG_PANEL_W - LG_QR_FRAME) * 0.5f,
+                            280.0f, LG_QR_FRAME, LG_QR_FRAME };
+        GfxRect r = { frame.x + 16.0f, frame.y + 16.0f,
+                      LG_QR_SIDE, LG_QR_SIDE };
+        gfx_color(frame, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
+        gfx_tex_aspect_current = 0.0f;   // 1:1, sem recorte
         gfx_rect(r, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, 1.0f);
       } else {
-        linhaPainel(TXT_BODY, "não consegui desenhar o código",
+        linePanel(TXT_BODY, "could not draw the code",
                     236, 108, 108, 450.0f, 1.0f);
       }
       // The long code is what the server really accepts. The displayed URL
       // does not contain the QR's query, to stay legible on the TV.
-      linhaPainel(TXT_CAPTION2, "Ou acesse no celular:",
+      linePanel(TXT_CAPTION2, "Or open on your phone:",
                   153, 156, 165, 700.0f, 1.0f);
-      if (base[0]) linhaPainel(TXT_BODY, base, 226, 228, 233, 730.0f, 1.0f);
-      linhaPainel(TXT_CAPTION2, "Código de acesso", 153, 156, 165, 777.0f, 1.0f);
-      if (codigo[0]) linhaPainel(TXT_BODY, codigo, 244, 245, 249, 807.0f, 1.0f);
+      if (base[0]) linePanel(TXT_BODY, base, 226, 228, 233, 730.0f, 1.0f);
+      linePanel(TXT_CAPTION2, "Access code", 153, 156, 165, 777.0f, 1.0f);
+      if (code[0]) linePanel(TXT_BODY, code, 244, 245, 249, 807.0f, 1.0f);
 
       // Sign of life. Without it the screen stays still for minutes and looks frozen
       // — and the person restarts the app in the middle of the login. Slow breathing (2s
       // cycle), not blinking: blinking on waiting text reads as an alert.
-      { float a = 0.5f + 0.5f * sinf(pulso * 3.14159f);
-        GfxRect espera = { LG_PAINEL_X + 36.0f, 872.0f,
-                           LG_PAINEL_W - 72.0f, 62.0f };
-        gfx_cor(espera, 0.5f, 0.13f, 0.14f, 0.16f, 1.0f);
-        linhaPainel(TXT_CAPTION, "Aguardando a autorização…",
+      { float a = 0.5f + 0.5f * sinf(pulse * 3.14159f);
+        GfxRect wait_ms = { LG_PANEL_X + 36.0f, 872.0f,
+                           LG_PANEL_W - 72.0f, 62.0f };
+        gfx_color(wait_ms, 0.5f, 0.13f, 0.14f, 0.16f, 1.0f);
+        linePanel(TXT_CAPTION, "Waiting for authorization…",
                     196, 199, 208, 890.0f, 0.72f + 0.25f * a); }
       break;
     }
 
-    case SES_TROCANDO:
-      linhaPainel(TXT_BODY, "Autorizado. Entrando…", 210, 212, 220, 430.0f, 1.0f);
+    case SES_SWAPPING:
+      linePanel(TXT_BODY, "Authorized. Signing in…", 210, 212, 220, 430.0f, 1.0f);
       break;
 
-    case SES_LOGADO:
-      linhaPainel(TXT_BODY, "Pronto.", 210, 212, 220, 430.0f, 1.0f);
+    case SES_LOGGED:
+      linePanel(TXT_BODY, "Done.", 210, 212, 220, 430.0f, 1.0f);
       break;
 
-    case SES_ERRO:
-    case SES_DESLOGADO:
+    case SES_ERROR:
+    case SES_LOGGED_OUT:
     default: {
-      const char *msg = sessao_erro();
-      linhaPainel(TXT_BODY, msg[0] ? msg : "Não consegui falar com o servidor.",
+      const char *msg = session_error();
+      linePanel(TXT_BODY, msg[0] ? msg : "Could not reach the server.",
                   236, 108, 108, 424.0f, 1.0f);
-      { GfxRect pill = { LG_PAINEL_X + (LG_PAINEL_W - LG_PILL_W) * 0.5f,
+      { GfxRect pill = { LG_PANEL_X + (LG_PANEL_W - LG_PILL_W) * 0.5f,
                          555.0f, LG_PILL_W, LG_PILL_H };
-        TxtLinha t;
-        gfx_cor(pill, NV_RAIO_PILL, 1.0f, 1.0f, 1.0f, 0.92f * animBotao);
-        t = txt_linha(TXT_BODY, "Tentar de novo", 24, 24, 26, 255);
-        txt_desenhar_alpha(t, pill.x + (LG_PILL_W - t.w) * 0.5f,
-                           pill.y + (LG_PILL_H - t.h) * 0.5f, animBotao); }
+        TxtLine t;
+        gfx_color(pill, NV_RADIUS_PILL, 1.0f, 1.0f, 1.0f, 0.92f * animButton);
+        t = txt_line(TXT_BODY, "Try again", 24, 24, 26, 255);
+        txt_draw_alpha(t, pill.x + (LG_PILL_W - t.w) * 0.5f,
+                           pill.y + (LG_PILL_H - t.h) * 0.5f, animButton); }
       break;
     }
   }
 }
 
-int login_concluido(void) { return sessao_logada(); }
+int login_done(void) { return session_logged_in(); }

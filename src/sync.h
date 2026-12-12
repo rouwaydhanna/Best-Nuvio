@@ -11,7 +11,7 @@
 //   PULLS AND PUSHES (the app has the real information):
 //     addons, credentials (Trakt, TMDB, mdblist), playback progress and —
 //     since #85 — the PROFILE'S SETTINGS, stitched into the blob the account
-//     already had (see sync_proteger_ajustes_locais and ajustes_mesclar_blob).
+//     already had (see sync_protect_settings_local and settings_merge_blob).
 //
 // MEASURED on the owner's account: sync_pull_provider_credentials returns animeskip,
 // debrid:premiumize, debrid:realdebrid, debrid:torbox, introdb, mdblist and tmdb
@@ -25,9 +25,9 @@
 // with watched: both RPCs were called, the rows counted for the summary and
 // the body freed. The report from @Haylefal (webOS 4) — "Library is empty and not
 // carrying over from other instances", with the "Local" badge in the corner — was this.
-// Today both go through contalib.c and reach the catalog. The "saved" list
+// Today both go through account_lib.c and reach the catalog. The "saved" list
 // left this enumeration because it was never a separate surface: it is the same
-// library (see the note in contalib.h).
+// library (see the note in account_lib.h).
 //
 // This is NOT laziness, it is safety rule number 2 of section 1.6 of the plan.
 // Pushing a surface the app does not edit would mean sending an EMPTY list to the
@@ -40,26 +40,26 @@
 #define NV_SYNC_H
 
 typedef enum {
-  SYNC_PARADO = 0,
-  SYNC_RODANDO,
-  SYNC_PRONTO,
-  SYNC_FALHOU
-} SyncEstado;
+  SYNC_STOPPED = 0,
+  SYNC_RUNNING,
+  SYNC_READY,
+  SYNC_FAILED
+} SyncState;
 
 // Fires a complete cycle (pulls and, where it makes sense, pushes). Returns immediately.
 // Idempotent while a cycle is in progress.
-void sync_iniciar(void);
+void sync_start(void);
 
-SyncEstado  sync_estado(void);
-const char *sync_resumo(void);   // one line for the settings screen
+SyncState  sync_state(void);
+const char *sync_summary(void);   // one line for the settings screen
 
 // Marks a surface as dirty: the next cycle pushes. Call when the
 // user touches something local.
-void sync_sujar_progresso(void);
-void sync_sujar_addons(void);
+void sync_dirty_progress(void);
+void sync_dirty_addons(void);
 
 // Last instant a cycle ended well (SDL_GetTicks); 0 if never.
-unsigned sync_ultimo_ok(void);
+unsigned sync_last_ok(void);
 
 // Interval between automatic cycles. Until now sync only ran at startup,
 // after login and on profile switch — so stopping an episode on the phone
@@ -72,19 +72,19 @@ unsigned sync_ultimo_ok(void);
 // and there has already been a quota-overrun episode in this project in which the side
 // effect (login impossible, anonymous session, sync from the wrong account) looked like an
 // app bug. The cycle also only runs while the app is in use, never during the player.
-#define SYNC_INTERVALO_MS 300000u
+#define SYNC_INTERVAL_MS 300000u
 
 // Call once per frame. Does not block: it only collects the thread's result and
 // applies it to the app (addon list, Trakt credential, progress).
-void sync_passo(unsigned agoraMs);
+void sync_step(unsigned nowMs);
 
-// Fires a cycle if SYNC_INTERVALO_MS has passed since the last successful one.
+// Fires a cycle if SYNC_INTERVAL_MS has passed since the last successful one.
 // Does not run with a cycle in progress, with the brake active, nor before the first
 // success. 1 when it fired.
-int  sync_periodico(unsigned agoraMs);
+int  sync_periodic(unsigned nowMs);
 
 // Erases from the device everything that belongs to whoever was logged in. Call TOGETHER with
-// sessao_sair() — the session alone is not enough.
+// session_quit() — the session alone is not enough.
 //
 // The defect this fixes: leaving the account erased the token and nothing else. The
 // addon list stayed in memory (with the debrid keys embedded in the
@@ -95,7 +95,7 @@ int  sync_periodico(unsigned agoraMs);
 //
 // On a living-room TV, "log out" is the only barrier between two people. It has to
 // really erase.
-void sync_esquecer_usuario(void);
+void sync_forget_user(void);
 
 // Makes the NEXT cycle reapply the settings coming from the account. Call on login and
 // on profile switch.
@@ -106,7 +106,7 @@ void sync_esquecer_usuario(void);
 // revert on its own. By applying only on the first round after logging in (or switching
 // profile), the account defines the starting point and the local change holds for the
 // rest of the session.
-void sync_reaplicar_ajustes(void);
+void sync_reapply_settings(void);
 
 // The person changed a setting ON THIS TV. It does two things, both on purpose:
 //
@@ -114,7 +114,7 @@ void sync_reaplicar_ajustes(void);
 //      blob and pushes (sync_push_profile_settings_blob). This is what resolves
 //      the divergence from issue #85 at the source: a change made on the TV now exists
 //      in the account, and the two sides converge instead of the blob being web -> TV only.
-//      What goes up and what stays is in ajustes_mesclar_blob.
+//      What goes up and what stays is in settings_merge_blob.
 //   2. HOLDS THE account BLOB until then. The next startup cannot reapply the
 //      blob on top — without this the restart undid width, rounding,
 //      depth and highlight color. The protection was NOT removed when
@@ -124,9 +124,9 @@ void sync_reaplicar_ajustes(void);
 //      Removing it would require proving that the push always arrives before the next
 //      startup, and that cannot be proven on a TV that can be unplugged.
 //
-// Cleared in sync_reaplicar_ajustes (login / profile switch / "Refresh"),
+// Cleared in sync_reapply_settings (login / profile switch / "Refresh"),
 // which also discards the upward pending — it belongs to the previous profile.
-void sync_proteger_ajustes_locais(void);
+void sync_protect_settings_local(void);
 
 // Sends a service credential to the ACCOUNT, so the person's other devices
 // inherit the link. `credJson` is the ready object (the server stores
@@ -139,8 +139,8 @@ void sync_proteger_ajustes_locais(void);
 // 4xx (the server refused on purpose — repeating does not change it). MEASURED: for
 // "trakt" this server answers 400 22023 "Unsupported provider credential",
 // and the web app itself documents the same refusal (traktCredentialSyncService.js).
-int  sync_empurrar_credencial(const char *provider, const char *credJson);
+int  sync_push_credential(const char *provider, const char *credJson);
 
-void sync_encerrar(void);
+void sync_end(void);
 
 #endif

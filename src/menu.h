@@ -18,52 +18,52 @@
 // IDs estaveis dos destinos. Ajustes tem icone proprio a direita; o avatar
 // abre a lista de perfis. IDs legados ficam para chamadas internas.
 typedef enum {
-  MENU_INICIO,
-  MENU_EXPLORAR,
-  MENU_GUIA,
-  MENU_BUSCAR,
-  MENU_BIBLIOTECA,
+  MENU_START,
+  MENU_EXPLORE,
+  MENU_GUIDE,
+  MENU_FETCH,
+  MENU_LIBRARY,
   // Agenda fica depois da Biblioteca na barra visivel.
-  MENU_AGENDA,
-  MENU_PERFIL,
-  MENU_AJUSTES,
-  MENU_DESCUBRIR,
+  MENU_SCHEDULE,
+  MENU_PROFILE,
+  MENU_SETTINGS,
+  MENU_DISCOVER,
   MENU_N
-} MenuDestino;
+} MenuDest;
 
 // Zera destino e animacao. So e necessario se o app reinicializar a UI.
-int  menu_iniciar(void);
+int  menu_start(void);
 
 // Expande a barra e entrega o foco a ela. Chamar ja aberta nao faz nada.
-void menu_abrir(void);
+void menu_open(void);
 // Fecha sem escolher: o destaque volta para o destino atual.
-void menu_fechar(void);
+void menu_close(void);
 
 // 1 enquanto a barra e dona do D-pad. OK do controle devolve foco ao conteudo;
 // com mouse, a capsula permanece aberta ate o cursor sair dela.
-int  menu_aberto(void);
+int  menu_is_open(void);
 // Os destinos compactos permanecem visiveis nas telas principais.
-int  menu_visivel(void);
+int  menu_visible(void);
 
-// Destino em vigor (um MenuDestino). menu_definir_destino existe para o app
+// Destino em vigor (um MenuDest). menu_set_dest existe para o app
 // impor o estado inicial ou reagir a uma navegacao que nao veio da barra.
-int  menu_destino(void);
-void menu_definir_destino(int destino);
+int  menu_dest(void);
+void menu_set_dest(int dest);
 // 1 uma unica vez, no quadro em que o usuario escolheu um destino DIFERENTE do
 // que estava em vigor. Consome a flag: quem le, trata. Sem isso o app teria que
 // guardar o destino anterior so para descobrir que ele mudou.
-int  menu_mudou_destino(void);
+int  menu_changed_dest(void);
 // Selecionar outro perfil no menu devolve slot+1 (zero = nenhum pedido).
-int  menu_pediu_trocar_perfil(void);
-int  menu_pediu_gerenciar_perfis(void);
+int  menu_asked_swap_profile(void);
+int  menu_asked_manage_profiles(void);
 // 1 once when the bell (notifications) was chosen; the app opens avisos.
-int  menu_pediu_avisos(void);
+int  menu_asked_notices(void);
 
-const char *menu_rotulo(int destino);
+const char *menu_label(int dest);
 
-void menu_evento(const SDL_Event *e);
-void menu_atualizar(float dt, Uint32 agora);
+void menu_event(const SDL_Event *e);
+void menu_update(float dt, Uint32 now);
 // Desenhe por ultimo: a barra flutua sobre o conteudo.
-void menu_desenhar(Uint32 agora);
+void menu_draw(Uint32 now);
 
 #endif

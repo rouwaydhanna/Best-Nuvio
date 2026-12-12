@@ -35,20 +35,20 @@ VARIANTE=""
 # hung on 1.3.2 and on 1.3.3, with no log. Between the two versions the thread pool
 # went from 12 to 20 and four background jobs were born (notices channel,
 # recommendations, periodic sync, focus GIF). This variant puts the pool back at 12
-# and turns off the four (NV_LEVE in app.c/avisos.c/home.c) so the
+# and turns off the four (NV_LEVE in app.c/notices.c/home.c) so the
 # person can compare with 1.0.26 and with the normal one. Not for publishing.
 POOL=20
 if [ "${1:-}" = "--leve" ]; then
   VARIANTE="leve"
   POOL=12
-  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_LEVE=1"
+  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_LIGHT=1"
   export NUVIO_SAIDA="${NUVIO_SAIDA:-build/tizen-leve}"
   export NUVIO_WGT_NOME="${NUVIO_WGT_NOME:-NuvioTV-native-leve}"
   echo "tizen.sh: variante LEVE (pool 12, sem trabalhos de fundo) -> $NUVIO_SAIDA"
 fi
 if [ "${1:-}" = "--alto-cache" ] || [ "${1:-}" = "--high-cache" ]; then
   VARIANTE="highcache"
-  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_TEX_MB_FIXO=300"
+  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_TEX_MB_FIXED=300"
   export NUVIO_SAIDA="${NUVIO_SAIDA:-build/tizen-highcache}"
   export NUVIO_WGT_NOME="${NUVIO_WGT_NOME:-NuvioTV-native-highcache}"
   echo "tizen.sh: variante ALTO CACHE (300 MB de texturas) -> $NUVIO_SAIDA"
@@ -242,7 +242,7 @@ eval emcc $SOURCES ${EXTRA_SOURCES} -o "$SAIDA/index.html" -O2 "$ENV_D" ${NUVIO_
   `# alguem puser outra EM_ASYNC_JS mais fundo, a TV aborta com "unreachable"` \
   `# no desenrolar — e a lista aqui que precisa crescer. NUVIO_ASYNCIFY_TUDO=1` \
   `# volta ao comportamento antigo para comparar.` \
-  $( [ -n "${NUVIO_ASYNCIFY_TUDO:-}" ] || printf -- "-sASYNCIFY_ONLY=[main,dados_iniciar]" ) \
+  $( [ -n "${NUVIO_ASYNCIFY_TUDO:-}" ] || printf -- "-sASYNCIFY_ONLY=[main,data_start]" ) \
   `# POOL DE 12. Ja esteve em 4, por um palpite meu que a evidencia derrubou:` \
   `# cortei supondo que o arranque estava LENTO por causa dos doze workers, e os` \
   `# marcos de tempo mostraram depois que ele estava CONGELADO, no WASM_BIGINT.` \
@@ -281,8 +281,8 @@ eval emcc $SOURCES ${EXTRA_SOURCES} -o "$SAIDA/index.html" -O2 "$ENV_D" ${NUVIO_
   --preload-file "$ARTE"@/app/art \
   --shell-file "$SHELL_USADO"
 # THE DECODE WORKER (#72) is a separate file, loaded by index.html as
-# `decodificador.js`; without it the app runs, but each art costs main thread.
-cp tools/decodificador.js "$SAIDA/decodificador.js"
+# `decoder.js`; without it the app runs, but each art costs main thread.
+cp tools/decoder.js "$SAIDA/decoder.js"
 
 # DOWNLEVEL THE GLUE FOR CHROMIUM 76 — without this the app DOES NOT START on the TV.
 #

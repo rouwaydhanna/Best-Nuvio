@@ -18,10 +18,10 @@ echo "dados da captura em $NUVIO_DADOS"
 
 sources=()
 for source in src/*.c; do
-  case "$source" in src/main.c|src/recomenda.c) continue;; esac
+  case "$source" in src/main.c|src/recommend.c) continue;; esac
   sources+=("$source")
 done
-# src/recomenda.c is INCLUDED by the test, as in tests/recomenda.c: the contact
+# src/recommend.c is INCLUDED by the test, as in tests/recommend.c: the contact
 # list is static in the module and seeding it from the inside is the only way to
 # photograph the send screens without a server up.
 cc "${sources[@]}" tests/social_shot.c -Isrc -o /tmp/nuvio-social-shot \

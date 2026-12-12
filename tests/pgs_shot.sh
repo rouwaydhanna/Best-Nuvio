@@ -16,16 +16,16 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate
   -f lavfi -i 'sine=frequency=440:duration=600' -i "$fixture/en.srt" -i "$fixture/sub.sup" \
   -map 0:v -map 1:a -map 2 -map 3 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s copy -c:s:0 srt \
   -metadata:s:s:0 language=eng -metadata:s:s:1 language=eng -shortest "$fixture/v.mkv"
-python3 tests/servidor_range.py "$fixture" > "$fixture/porta.txt" &
+python3 tests/server_range.py "$fixture" > "$fixture/porta.txt" &
 SRV=$!
 NUVIO_PLUGIN_STANDALONE=1 node plugin-service/src/index.js > "$fixture/service.log" 2>&1 &
 SVC=$!
-for _ in $(seq 1 50); do grep -q porta "$fixture/porta.txt" 2>/dev/null && break; sleep 0.1; done
-porta=$(awk '/porta/{print $2}' "$fixture/porta.txt")
+for _ in $(seq 1 50); do grep -q port "$fixture/porta.txt" 2>/dev/null && break; sleep 0.1; done
+port=$(awk '/porta/{print $2}' "$fixture/porta.txt")
 sources=()
 for source in src/*.c; do [ "$source" = src/main.c ] || sources+=("$source"); done
 cc "${sources[@]}" tests/player_shot.c -Isrc -o "$fixture/shot" -O0 -w -DNV_MAC_VIDEO -DNV_ASS_LIBASS \
   $(pkg-config --cflags --libs sdl2 SDL2_image SDL2_ttf libavformat libavcodec libavutil libswscale libswresample libass) \
   -lz -lGLESv2 -lpthread -lm
-PLR_LEGENDA=1 NUVIO_DADOS="$fixture" "$fixture/shot" "http://127.0.0.1:$porta/v.mkv" "$out" "$@"
+PLR_LEGENDA=1 NUVIO_DADOS="$fixture" "$fixture/shot" "http://127.0.0.1:$port/v.mkv" "$out" "$@"
 grep -i 'bitmap\|error' "$fixture/service.log" || true

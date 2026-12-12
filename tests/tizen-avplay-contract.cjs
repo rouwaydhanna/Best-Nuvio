@@ -21,7 +21,7 @@ context.__nvDiag = (message, level) => diagnostics.push({ message, level });
 vm.runInContext(fs.readFileSync('tools/fake-avplay.js', 'utf8'), context);
 // EM_JS stringification preserves C escapes; emulate the doubled backslashes
 // used for JS strings/regexes in this source. The full emcc build checks syntax.
-vm.runInContext('bridge = function(cmd, txt, a, b, c, d, dst, dstTam) {' +
+vm.runInContext('bridge = function(cmd, txt, a, b, c, d, dst, dstSize) {' +
   body[1].replace(/\\\\/g, '\\') + '\n}', context);
 const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
   context.bridge(op, text, a, b, c, d, dst, size);
@@ -76,14 +76,14 @@ const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
   });
   check('app pumps video before any screen can return', () => {
     const app = fs.readFileSync('src/app.c', 'utf8');
-    const start = app.indexOf('void app_atualizar(float dt, Uint32 agora)');
-    const end = app.indexOf('void app_desenhar(Uint32 agora)', start);
-    assert.ok(start >= 0 && end > start, 'app_atualizar range not found');
+    const start = app.indexOf('void app_update(float dt, Uint32 agora)');
+    const end = app.indexOf('void app_draw(Uint32 agora)', start);
+    assert.ok(start >= 0 && end > start, 'app_update range not found');
     const update = app.slice(start, end);
-    const pump = update.indexOf('video_bombear();');
-    const firstScreenHandler = update.indexOf('if (tela == TELA_LOGIN)');
+    const pump = update.indexOf('video_pump();');
+    const firstScreenHandler = update.indexOf('if (tela == SCREEN_LOGIN)');
     assert.ok(pump >= 0 && firstScreenHandler > pump,
-      'video_bombear must run before conditional screen handlers');
+      'video_pump must run before conditional screen handlers');
     assert.equal((update.match(/video_bombear\(\);/g) || []).length, 1);
   });
 

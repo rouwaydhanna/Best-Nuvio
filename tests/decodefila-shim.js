@@ -3,8 +3,8 @@
 // Node has no createImageBitmap or OffscreenCanvas, but it has what matters for
 // the BRIDGE: SharedArrayBuffer, Atomics in a worker_thread and real Emscripten
 // pthreads. This file swaps only the CODEC: the `Worker` requested by
-// src/webp.c with the name 'decodificador.js' becomes a worker_thread that runs
-// the REAL tools/decodificador.js, with a fake createImageBitmap. The fake image
+// src/webp.c with the name 'decoder.js' becomes a worker_thread that runs
+// the REAL tools/decoder.js, with a fake createImageBitmap. The fake image
 // is a real PNG up to the IHDR (webp.c reads the size from there) followed by a
 // "FAKE" record with color and delay in ms. Each of the test's requests has a
 // unique color: a pixel swapped between requests shows up as a wrong color, and
@@ -47,7 +47,7 @@
     "self.postMessage = function (m, t) { wt.parentPort.postMessage(m, t); };",
     codec,
     "wt.parentPort.on('message', function (d) { if (self.onmessage) self.onmessage({ data: d }); });",
-    "require(" + JSON.stringify(path.join(raiz, 'tools/decodificador.js')) + ");"
+    "require(" + JSON.stringify(path.join(raiz, 'tools/decoder.js')) + ");"
   ].join('\n');
   function Falso() {
     var eu = this;
@@ -63,7 +63,7 @@
     this.postMessage = function (m, t) { w.postMessage(m, t); };
   }
   globalThis.Worker = function (url, opts) {
-    if (url === 'decodificador.js') return new Falso();
+    if (url === 'decoder.js') return new Falso();
     return new Original(url, opts);
   };
   // NV_SHIM_OCUPADO=<ms>: the MAIN THREAD stays busy in blocks of <ms>, with 20 ms

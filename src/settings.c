@@ -1,0 +1,5372 @@
+// Ajustes (Settings): a vertical list in sections, label on the left and value on the right.
+//
+// The rule that organises the whole screen: there are THREE kinds of row and they
+// MUST look different. A choice row opens a list on OK; a
+// NUMERIC row adds a fill bar under the value, because "28%" without a bar does not say where it sits in the
+// range; a read-only row gets a dimmed highlight, without arrows. With the same
+// drawing on all three, the user presses left and right on the app version
+// expecting something to happen — that is why the distinction became a requirement.
+//
+// The keys and groupings follow the Layout screen of the web app
+// (js/ui/screens/settings/settingsScreen.js), including the Portuguese labels
+// read from the running screen.
+#include "queue.h"
+#include "settings.h"
+#include "screensaver.h"
+#include "restriction.h"
+#include "data.h"
+#include "stalker.h"
+#include "xtream.h"
+#include "keyboard.h"
+#include "discovery.h"
+#include "extras.h"
+#include "rows.h"
+#include "lists.h"
+#include "lang.h"
+#include "langs.h"
+#include "addons.h"
+#include "plugins.h"
+#include "seekr.h"
+#include "field.h"
+#include <ctype.h>
+#include "gfx.h"
+#include "text.h"
+#include "tex_cache.h"
+#include "home.h"
+#include "catalog.h"
+#include "anim.h"
+#include "layout.h"
+#include "session.h"
+#include "sync.h"
+#include "profiles.h"
+#include "trakt_auth.h"
+#include "trakt.h"
+#include "trakt_watched.h"
+#include "simkl_auth.h"
+#include "simkl.h"
+#include "qr.h"
+#include "update.h"
+#include "notices.h"
+#include "js.h"
+#include "hero_art.h"
+#include "art_fallback.h"
+#include "live_color.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// App version: comes from the build (-DNV_VERSAO, which tools/env.sh reads from
+// appinfo.json). It used to be a literal here and stayed stuck at 1.0.44 for nine
+// releases — the Ajustes screen lied about the version. "dev" only appears in a
+// manual build, without env.sh.
+#ifndef NV_VERSION
+#define NV_VERSION "dev"
+#endif
+#define AJ_VERSION       NV_VERSION
+
+// TEXT OVER THE ACCENT COLOUR: WHITE, unless the accent is white (or
+// nearly). Owner's rule (21/09/2026): "if the accent is not white, the text
+// colour has to be white". Before it was a hard-coded 20, from when the accent
+// was always white; with pink the dark text looked dirty. The measure lives in
+// settings_accent_ink, which every module uses.
+#define AJ_TEXT_DARK  (inkFocus())
+#define AJ_TEXT_DARK2 (inkFocus() > 128 ? 232 : 50)   // valor, um degrau abaixo
+static int inkFocus(void) { return settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 255 : 20; }
+static int focusDark(void) { return inkFocus() < 128; }   // is the focus surface light?
+#define AJ_LINE_H       88.0f
+#define AJ_LINE_GAP      8.0f
+// Category header at the top of the list: title + subtitle, the web's
+// `settings-content-header`. 38 for the headline + 12 + 22 for the caption, and the
+// breathing room up to the first row.
+#define AJ_SEC_HEADER    112.0f
+// BLOCK label in the middle of the category (ROT in TELA), with no focus.
+#define AJ_SUB_HEADER     50.0f
+// COLLAPSIBLE GROUP: a two-height row, title and description — the same
+// composition as the guide's addon rows (TXT_BODY on top, TXT_CAPTION at 36
+// px), because the description is what says what is inside before opening.
+#define AJ_GROUP_H      104.0f
+// The options of an open group come in INDENTED: without the indent, the group's first row
+// and the next group's first row read as the same list.
+#define AJ_INDENT         40.0f
+// Not a constant: it follows the rail, like all the rest of the content. With the
+// bar collapsed the list also starts at 104 — leaving 248 hard-coded here made
+// the Ajustes screen the only one misaligned with the others.
+// Horizontal tabs inside a wide panel, as in Enhanced. Scrolling
+// guarantees the last ones remain reachable on the remote, even with
+// long names in another language.
+#define AJ_IDX_X        settings_content_x()
+#define AJ_IDX_H         72.0f
+#define AJ_IDX_ICON     32.0f    // side of the icon inside the category row
+// 1.6 LAYOUT (measured on Roro's TV recording of Better Nuvio 1.6.18): a frosted
+// glass column on the left with a large "Settings" title and the categories one
+// under the other, the options in a glass card in the middle and the help text in
+// a plain column on the right, all over the blurred art of the title the home had
+// in focus.
+#define AJ_SIDE_X        56.0f
+#define AJ_SIDE_Y       150.0f
+#define AJ_SIDE_W       430.0f
+#define AJ_SIDE_H       890.0f
+#define AJ_SIDE_LINE    72.0f
+#define AJ_LIST_X      640.0f
+#define AJ_INFO_X      1480.0f
+#define AJ_TABS_W       (NV_SCREEN_W - AJ_LIST_X - NV_CONTENT_PAD)
+// Appearance has the colour gallery across the full width. In the other categories,
+// the help column keeps the poster, cache and quality previews.
+#define AJ_LIST_W      (secCurrent == 1 ? AJ_TABS_W : 780.0f)
+#define AJ_PAD           34.0f    // row border to the text
+#define AJ_TOP          176.0f   // top of the list; includes the section header
+#define AJ_BASE         1010.0f
+#define AJ_THEME_H        260.0f
+// Row radius as a fraction of the shorter side (the shader's SDF is normalised):
+// 12px over 88 of height.
+#define AJ_RADIUS           0.14f
+
+// Enum order = order in the key file and in the tables. Adding in the MIDDLE
+// is safe: the file is per key, not positional (see settings_dir). It is NOT the
+// order of the SCREEN: where each option appears is decided in TELA[], and the
+// group comments below are those of the version in which the enum was the screen.
+typedef enum {
+  // Reproducao
+  AJ_QUALITY, AJ_DV, AJ_ATMOS, AJ_SUB_LANGUAGE, AJ_AUD_LANGUAGE,
+  AJ_PAUSE_OVERLAY, AJ_SOURCE_MANUAL, AJ_SOURCE_AUTO, AJ_SOURCE_REFILL,
+  // Layout da Home
+  AJ_LANDSCAPE, AJ_HERO_FULL, AJ_HERO_BG, AJ_HERO_ART_DIF, AJ_HERO_TRAILER,
+  // Fileiras da Home
+  AJ_ROW_LIMIT, AJ_ROW_ORDER,
+  // Conteudo da Home
+  AJ_RAIL, AJ_RAIL_MODERN, AJ_RAIL_BLUR, AJ_HERO, AJ_HERO_CATALOGS,
+  AJ_PS_BG,
+  AJ_DISCOVER, AJ_LABELS, AJ_NAME_ADDON, AJ_SUFFIX_KIND,
+  AJ_HIDE_NLANC, AJ_RATINGS_HOME, AJ_GRAD_CLASSIC,
+  // Continuar assistindo
+  AJ_CW_ON, AJ_CW_OK, AJ_CW_SOURCE, AJ_CW_STYLE, AJ_CW_THUMB, AJ_CW_BLUR_NEXT,
+  AJ_CW_FURTHEST, AJ_CW_NOT_SHOWN, AJ_CW_ORDER,
+  // Pagina de detalhe
+  AJ_DET_BLUR_NOT_WATCHED, AJ_DET_TRAILER, AJ_DET_META_EXT, AJ_DET_DATA_FULL,
+  AJ_DET_VEIL, AJ_DET_TRAILER_AUTO, AJ_TRAILER_WHICH, AJ_TRAILER_ASPECT,
+  AJ_TRAILER_SOURCE,
+  // Foco no poster
+  AJ_EXPAND, AJ_EXPAND_DELAY, AJ_NAV_FAST, AJ_BORDER_FOCUS,
+  // Profundidade
+  AJ_PROF, AJ_PROF_BORDER, AJ_PROF_GLOW, AJ_PROF_COVERAGE,
+  AJ_PROF_POSTERS, AJ_PROF_CW, AJ_PROF_EPS, AJ_PROF_CAST, AJ_PROF_TRAILERS,
+  // Tamanho do item
+  AJ_WIDTH_DP, AJ_RADIUS_DP, AJ_QUALITY_IMG,
+  // Interface
+  AJ_LANG, AJ_ANIM, AJ_RESOLUTION, AJ_THEME, AJ_COLOR_LOGO, AJ_SOURCE_APP,
+  // Conta
+  AJ_PROFILE_ACTIVE, AJ_SYNC, AJ_ADDONS, AJ_PLUGINS,
+  AJ_STALKER_PORTAL, AJ_STALKER_MAC, AJ_STALKER_CLEAR,
+  AJ_XTREAM_SERVER, AJ_XTREAM_USER, AJ_XTREAM_PASSWORD, AJ_XTREAM_CLEAR,
+  AJ_SAVED_DEST, AJ_TRAKT, AJ_SIMKL, AJ_QUIT,
+  // Sobre
+  AJ_VERSION_I, AJ_UPDATE, AJ_SEND_LOG, AJ_SEND_AUTO, AJ_SPACE, AJ_TEX_MB,
+  // Integracoes — TMDB (tmdb_settings of the account blob, see
+  // the web's profileSettingsSyncService.js)
+  AJ_TMDB_ON, AJ_TMDB_LANG, AJ_TMDB_ART, AJ_TMDB_BASIC, AJ_TMDB_SHEET,
+  AJ_TMDB_DATES,
+  AJ_TMDB_CAST, AJ_TMDB_PROD, AJ_TMDB_NETWORKS, AJ_TMDB_EPS, AJ_TMDB_TRAILERS,
+  AJ_TMDB_MORE, AJ_TMDB_COL, AJ_TMDB_CW,
+  // Integracoes — MDBList (mdblist_settings do blob)
+  AJ_MDB_ON, AJ_MDB_KEY, AJ_MDB_TRAKT, AJ_MDB_IMDB, AJ_MDB_TMDB,
+  AJ_MDB_LETTER, AJ_MDB_TOMATOES, AJ_MDB_AUDIENCE, AJ_MDB_META, AJ_MDB_BADLY,
+  AJ_DIAGNOSTICS,
+  // SPEED TEST SHORTCUT, right below the diagnostics (owner,
+  // 25/09/2026): the same diagnostics screen, opened already on the test — the
+  // "Teste de velocidade" button inside it required going through the goal choice
+  // just to get there.
+  AJ_SPEED,
+  AJ_SUB_FAVORITES,
+  AJ_SEEKR_KEY,
+  AJ_MENU_DISCOVER,
+  // Age-rating limit of the ACTIVE PROFILE. Lives in restriction.c (one file per
+  // profile); valor[] only mirrors it for this screen.
+  AJ_RATING_MAX,
+  // Watch queue of the ACTIVE PROFILE (queue.c): binge mode mirrors queue.c the
+  // same way; "clear queue" is an action.
+  AJ_BINGE,
+  AJ_CLEAR_QUEUE,
+  // 1.6: the trailer plays muted inside the expanded focused poster.
+  AJ_TRAILER_POSTER,
+  // Next episode starts by itself at the end of an episode (on by default).
+  AJ_NEXT_AUTO,
+  // Shortcut to the rows sheet, opened on "Not on Home" where the Trakt rows wait.
+  AJ_TRAKT_ROWS,
+  // Screensaver (screensaver.c), local to this TV.
+  AJ_PROT_DELAY, AJ_PROT_SOURCE, AJ_PROT_SWAP, AJ_PROT_CLOCK, AJ_PROT_INFO,
+  AJ_PROT_SEE,
+  // Best resolution / "no sources" badge on Home cards (available.c).
+  AJ_AVAILABLE,
+  // Which per-episode rating feeds the title page's charts (1.5.67).
+  AJ_RATINGS_CHART,
+  // Row-movement chip on the expanded Home card ("Down 1 in this row"). Off by
+  // default: Roro asked whether it was needed at all (2026-12-07).
+  AJ_TREND,
+  // The Home spotlight moves to the next title by itself (on by default).
+  // Off = it only changes with Left/Right (Roro, 2026-12-07).
+  AJ_HERO_ROTATION,
+  // 1.6 DESIGN (Roro, 2026-12-09). AJ_STYLE16 is a PRESET: choosing "1.6" or
+  // "Classic" writes the rows below it (and the poster shape / Continue watching
+  // style); each row stays adjustable on its own afterwards.
+  AJ_STYLE16, AJ_SOURCE_TITLES, AJ_FOCUS_GLOW, AJ_FOCUS_DARKENS, AJ_BG_OLED,
+  // 1.6.1: right-hand top bar cluster, slim episode cards.
+  AJ_BAR_RIGHT, AJ_EP_THIN,
+  // Trakt sync status (trakt_watched.c), Settings > Services (Roro, 2026-12-09).
+  AJ_TK_LAST, AJ_TK_MOVIES, AJ_TK_SERIES, AJ_TK_EPS, AJ_TK_LIST, AJ_TK_SYNC,
+  // 1.6.14: title page below the episodes as tabs (Details gathers the rest).
+  AJ_PAGE_TABS,
+  // 1.6.22: subtitles a step dimmer on HDR / Dolby Vision video (Nuvio-KE 1.1),
+  // off by default (Roro, 2026-12-10: "maybe if it's a setting").
+  AJ_SUB_HDR,
+  // 1.6.24 (NuvioTV 1.1.0, Roro's picks 2026-12-11): subtitles slide up above
+  // the player controls while they show; player controls a step dimmer on
+  // HDR / Dolby Vision video. Both on by default.
+  AJ_SUB_UP, AJ_CTRL_HDR,
+  AJ_N
+} OptionId;
+
+static const char *V_QUALITY[] = { "Automatic", "4K", "1080p", "720p" };
+static const char *V_ON[]      = { "On", "Off" };
+// "Fonte automatica" (issue #130). The INDEX is the saved one (fonteAutoLocal) and the
+// FONTEAUTO_* of auto_source.h: 0 = the scoring rule, 1 = the first one in the
+// addon's list, and only it — Nuvio's "Auto-play first source".
+static const char *V_SOURCE_AUTO[] = { "Best source", "First in list" };
+// How many OTHER sources the automatic mode tries when the chosen one does not open. The
+// index is the number (fonteReporLocal); up to 1.4.3 it was 7, fixed, and each
+// attempt is one more file on the person's debrid account.
+static const char *V_SOURCE_REFILL[] = { "Off", "1 source", "2 sources", "3 sources" };
+// #90: the art background of the profile selection screen (ps_bg.c). "Automático"
+// is the current behaviour (profile first, catalogue as fallback, with
+// rotation); "Desligado" returns the screen to what it was before the issue — psfundo
+// draws nothing and only the profile's own `profile_background_url` (if any)
+// appears. It does NOT have the sources of row_hero_source() (top of the catalogue / chosen
+// row): that preference is per PROFILE, and here, before anyone
+// chooses a profile, there is no profile to read the preference from (see the note in
+// profile_picker.c).
+static const char *V_PS_BG[]  = { "Automatic", "Off" };
+// Per-episode ratings on the title page's grid and Quality arc. IMDb first:
+// Roro prefers IMDb (2026-12-07). Rotten Tomatoes has no per-episode scores.
+static const char *V_RATINGS_CHART[] = { "IMDb", "Trakt" };
+// Memory ceiling for images. The index becomes MB in settings_tex_mb; 0 is the
+// automatic rule by RAM (tex_cache.c). Chosen per DEVICE: it stays in
+// ajustes.txt and never goes to the account — the living-room TV and the bedroom one do not have
+// the same RAM. Report #71: the "Memoria usada por imagens" row looked like
+// a setting and was not; this one is.
+// 400 and 512 only pass the lock on a TV with 3 GB or more (C1/C2/C3); the 2.2
+// GB C9 stops at 300, which is the only value above the automatic one measured on a device.
+static const char *V_TEX_MB[]    = { "Automatic", "96 MB", "160 MB", "240 MB", "300 MB", "400 MB", "512 MB" };
+static const int   TEX_MB_OF[]   = { 0, 96, 160, 240, 300, 400, 512 };
+// THREE IMAGE PRESETS. The name says what the person gains, not what the cache
+// does: "Alta" (High) is more art pixels and more memory; "Baixa" (Low) is art that arrives
+// sooner and fits on a TV with little RAM.
+static const char *V_IMGQUAL[]   = { "Low", "Default", "High" };
+static const char *V_TRAIL_QUAL[] = { "Maximum", "1080p", "720p", "480p" };
+static const char *V_ASPTRAIL[]  = { "Cinema zoom", "Slight zoom", "Ultra zoom", "Original" };
+// Trailer source (trailer_source.h). The index is the saved one and the module's
+// TRF_*: 0 Automatico, 1 Apple, 2 IMDb, 3 YouTube — do not reorder.
+static const char *V_TRAIL_SOURCE[] = { "Automatic", "Apple TV", "iTunes", "YouTube" };
+static const char *V_LANG[]    = { "Portuguese", "English" };
+static const char *V_SOURCE_APP[] = { "Inter", "DM Sans", "Open Sans" };
+static const char *V_ANIM[]      = { "Full", "Reduced" };
+static const char *V_STYLE16[]  = { "1.6", "Classic" };
+static const char *V_SOURCE_TITLE[] = { "Same as interface", "Condensed" };
+// Screensaver. The ORDER is what ajustes.txt saves: append, never insert.
+static const char *V_PROT_DELAY[] = { "Off", "1 min", "2 min", "5 min", "10 min", "15 min", "30 min" };
+static const int   PROT_MIN_OF[]   = { 0, 1, 2, 5, 10, 15, 30 };
+static const char *V_PROT_SOURCE[]  = { "Mix", "Continue Watching", "My list",
+                                       "Home rows", "Clock only" };
+static const char *V_PROT_SWAP[]  = { "10 s", "20 s", "30 s", "1 min" };
+static const int   PROT_SWAP_OF[] = { 10, 20, 30, 60 };
+static const char *V_PROT_CLOCK[] = { "Time and date", "Time only", "Off" };
+// THE ORDER MATTERS: index 0 is the default (see the defaults list, which is
+// positional), and the default must be 1080p. On a TV that does NOT grant the
+// 4K surface the choice does nothing, and on one that does it quadruples the
+// fill — not something to switch on by itself on any device.
+static const char *V_RESOLUTION[] = { "1080p", "4K (experimental)" };
+// `collapseSidebar`: collapsed = the rail disappears and the content starts at 104.
+static const char *V_RAIL[]      = { "Collapsed", "Pinned" };
+// `continueWatchingCardStyle`, validado em layoutPreferences.js contra
+// exatamente estes tres valores.
+static const char *V_CW[]        = { "Card", "Wide", "P\xc3\xb4ster" };
+// SOURCE of "Continuar assistindo" (Continue watching). Both already exist and are already merged in
+// montarContinuar (discovery.c); this only chooses which ones come in.
+//   Ambas  = account first, Trakt and Simkl filling in what is missing
+//   Conta  = only the Nuvio account progress (sync_progress.c)
+//   Trakt  = only Trakt's /sync/playback
+//   Simkl  = only Simkl's /sync/playback and "watching" (simkl.c, #110)
+// THE INDEX IS WHAT IS SAVED in ajustes.txt ("cwFonteLocal N"), so the
+// order is a contract: "Simkl" came in AT THE END so that those who already had 1 or 2 keep
+// reading Conta and Trakt. The numbers have names in settings.h (AJ_CWF_*), and
+// tests/simkl_cw.sh checks the label per index. "Ambas" keeps the
+// old name even though it is now three: it is the label that existing users know, Simkl only
+// joins it once linked, and the row's help states the whole rule.
+static const char *V_CW_SOURCE[]  = { "Both", "Nuvio account", "Trakt", "Simkl" };
+// `continueWatchingSortMode`, normalizado em normalizeContinueWatchingSortMode.
+static const char *V_CW_ORDER[]  = { "Default", "Streaming style", "Split upcoming" };
+// What a short OK press does on a resume card (issue #93): opens the
+// episode straight in the player, or opens the title page as it always did.
+// Local, like cwFonteLocal — the official app has no such choice.
+static const char *V_CW_OK[]     = { "Resume", "Open the title page" };
+// `discoverLocation`, validado contra estes tres.
+static const char *V_DISCOVER[] = { "Show in Search", "In the sidebar", "Off" }; // legado oculto
+// `homeImdbRatingsVisibility` — normalizeHomeImdbRatingsVisibility only accepts
+// SHOW_ALL and HIDE_ALL.
+static const char *V_RATINGS[]     = { "Show", "Hide" };
+// Hero art source. The value 0 keeps the current behaviour, including the
+// episode still when the row is Continuar assistindo. The other values
+// ask for the art from that source FOR THE TITLE — the one that came with the item or, for TMDB
+// and Trakt, the one fetched by IMDb id (virtual url, art_fallback.h); never a
+// generic background. Applies to the highlight, detail and landscape card (hero_art.h).
+// The index is saved in heroFundoLocalV2 and follows ARTEHERO_*.
+// The old heroFundoLocal is converted when reading ajustes.txt.
+static const char *V_HERO_SOURCE[] = {
+  "Automatic", "Catalog / Cinemeta", "IMDb / Metahub", "TMDB", "Trakt",
+  "Apple TV", "Anime (Kitsu / AniList)"
+};
+// WHERE THE "+" WRITES BESIDES THE LOCAL LIST.
+//
+// The local list (saved.c) is ALWAYS written, with both values, and that is not
+// an oversight: before it the "+" saved nothing to disk, so anyone without
+// Trakt linked lost everything on the first discovery cycle. See the opening note
+// of saved.h. What this choice decides is whether the "+" ALSO publishes
+// to the Trakt watchlist.
+//
+// Default "Watchlist do Trakt" = the behaviour the app already had. Changing the
+// default to the local list would make the "+" of Trakt users stop publishing there
+// after an update, with nobody having asked for it.
+//
+// "Plan to Watch do Simkl" (#110) came in AT THE END for the same reason as
+// V_CW_SOURCE: the index is the saved one ("salvosDestino N"), and 1 has to
+// stay Trakt. With it the "+" publishes to Plan to Watch, and Plan to Watch
+// starts to come into Salvos (discovery.c). Names in settings.h (AJ_SALVOS_*).
+static const char *V_SAVED[]    = { "Nuvio list", "Trakt watchlist",
+                                     "Simkl Plan to Watch" };
+// `tmdb_language` in the account blob stores only the BASE language ("pt", "en") —
+// normalizeTmdbLanguageForAndroid cuts the region. The list here is short on
+// purpose: the web's is generated from the whole AVAILABLE_LANGUAGES, and cycling through
+// 40 languages with a control arrow is worse than covering those that make sense on
+// this TV. "Da interface" preserves the previous behaviour: pt-BR when the
+// interface is in Portuguese, en-US in English.
+static const char *V_TMDB_LANG[] = {
+  "Interface language", "Portuguese (Brazil)", "English", "Español", "Français",
+  "Deutsch", "Italian", "Portuguese (Portugal)", "日本語", "한국어", "中文"
+};
+// Filled in labelsOfLang(), at startup: the names come from langs.c
+// instead of being a second hand-written list here. LANG_MAX_OPC is slack: if
+// langs.c grows, the excess simply does not appear — better than reading
+// outside the array.
+// 32: langs.c's list has 30 entries (2 actions + 28 languages). The previous
+// value was 24 and silently TRUNCATED — the languages at the end of the list existed
+// in langs.c and did not show on screen.
+#define LANG_MAX_OPC 32
+// THEME: the twelve fixed themes change only the accent colour. The local
+// immersive option also follows the art in scene on the background and ambient light.
+//
+// The web app has twelve themes and each one changes eleven CSS variables, the
+// background included. Of the fixed themes ONE comes in: `--focus-color`, the ring that marks where
+// focus is. The reason is measured: the greys
+// of this interface were calibrated one by one against the #0D0D0D background (see
+// NV_COR_FUNDO in layout.h, and the 1.0:1 contrast defect it describes).
+// Swapping the background for a fixed theme would invalidate that whole calibration. The immersive
+// mode uses a dark base derived from the art that preserves contrast.
+//
+// The values are the `--focus-color` of the web app's themeColors.js, copied,
+// not chosen — and so the TV shows the same colour the person saw there.
+static const struct { float r, g, b; } THEME_ACCENT[] = {
+  { 1.000f, 1.000f, 1.000f },   // WHITE        #ffffff
+  { 1.000f, 0.322f, 0.322f },   // CRIMSON      #ff5252
+  { 0.259f, 0.647f, 0.961f },   // OCEAN        #42a5f5
+  { 0.671f, 0.278f, 0.737f },   // VIOLET       #ab47bc
+  { 0.400f, 0.733f, 0.416f },   // EMERALD      #66bb6a
+  { 1.000f, 0.655f, 0.149f },   // AMBER        #ffa726
+  { 0.925f, 0.251f, 0.478f },   // ROSE         #ec407a
+  { 1.000f, 0.831f, 0.361f },   // GOLD         #ffd45c
+  { 0.482f, 0.941f, 0.553f },   // JADE         #7bf08d
+  { 1.000f, 0.702f, 0.478f },   // ROSE_GOLD    #ffb37a
+  { 0.302f, 0.890f, 1.000f },   // ARCTIC_BLUE  #4de3ff
+  { 0.953f, 0.961f, 0.969f },   // GRAPHITE     #f3f5f7
+};
+#define AJ_N_THEMES (int)(sizeof THEME_ACCENT / sizeof *THEME_ACCENT)
+// Indices 0..11 remain the same as the account's themes. The local dynamic
+// option now uses immersive mode; the saved index is still 12.
+// The old indices 12..15 are converted when reading ajustes.txt.
+#define AJ_THEME_IMMERSIVE    AJ_N_THEMES
+#define AJ_N_THEMES_OPC      (AJ_N_THEMES + 1)
+// The gallery shows the dynamic one first without renumbering the persisted values
+// or the twelve identifiers shared with the account.
+static int themePos(int idx_) {
+  return idx_ == AJ_THEME_IMMERSIVE ? 0 : idx_ + 1;
+}
+static int themeIndex(int pos2) {
+  return pos2 == 0 ? AJ_THEME_IMMERSIVE : pos2 - 1;
+}
+static const char *V_THEME[] = {
+  "White", "Crimson", "Ocean", "Violet", "Emerald", "Amber",
+  "Rose", "Gold", "Jade", "Rose gold", "Arctic blue", "Graphite",
+  "Matching immersive"
+};
+_Static_assert(sizeof V_THEME / sizeof *V_THEME == AJ_N_THEMES_OPC,
+               "V_TEMA: os doze temas da conta e o dinamico imersivo");
+// SAME ORDER as THEME_ACCENT and V_THEME: it is the index that links the three.
+//
+// NO LITERAL FOR THE DYNAMIC ONE, on purpose: the web app does not have that theme, and
+// this list is what decides what the account accepts and what goes up. A "DYNAMIC" here
+// would let a future blob turn on the dynamic one without the person asking on this TV, and on
+// upload it would write to the account a value the web does not know how to draw. The rule for
+// the two directions is in settings_apply_blob and settings_merge_blob
+// (themeDynamic).
+static const char *W_THEME[] = {
+  "WHITE", "CRIMSON", "OCEAN", "VIOLET", "EMERALD", "AMBER",
+  "ROSE", "GOLD", "JADE", "ROSE_GOLD", "ARCTIC_BLUE", "GRAPHITE", NULL
+};
+
+static const char *V_LANGUAGE[LANG_MAX_OPC];
+static int         nLanguage;
+static void labelsOfLang(void) {
+  int i, n = lang_option_n();
+  if (n > LANG_MAX_OPC) n = LANG_MAX_OPC;
+  for (i = 0; i < n; i++) {
+    const char *c = lang_option_code(i);
+    // "" = follow the account; "*" = show all. The first two are actions, not
+    // languages, and so have their own label.
+    // NO i18n() HERE ON PURPOSE: labelsOfLang() runs once per opening
+    // of the screen (settings_start/settings_dir), not every frame. If it translated
+    // here, switching "Idioma da interface" to English WITHIN the same Ajustes
+    // session would leave the language list stuck in the old language until the screen
+    // reopened. By keeping the raw name, whoever translates is drawLine->txt_line_cut
+    // every frame (text.c applies i18n() to whatever is drawn, always with the
+    // CURRENT language) — the same reason the other labels in this table
+    // (V_QUALITY etc.) also stay in Portuguese here.
+    V_LANGUAGE[i] = !c[0] ? "From account"
+                : !strcmp(c, "*") ? "All"
+                : !strcmp(c, "~") ? "Original title"
+                : lang_name(c);
+  }
+  nLanguage = n;
+}
+
+// Nature of the row.
+// OP_ACTION responds to OK, not to left/right. It is NOT read-only: a row
+// that does something must have the same emphasis as one that changes a value, otherwise the
+// user presses OK expecting nothing to happen.
+typedef enum { OP_CHOICE, OP_NUMBER, OP_READ, OP_ACTION } OptionKind;
+
+typedef struct {
+  const char  *label2;
+  OptionKind    kind;
+  const char **values;   // OP_CHOICE
+  int          n;         // OP_CHOICE: quantos valores
+  int          min, max, step;   // OP_NUMBER
+  const char  *suffix;            // OP_NUMBER: "%", "s", "dp"
+} Option;
+
+#define ESC(rot, vals, count) { rot, OP_CHOICE, vals, count, 0, 0, 0, NULL }
+#define NUM(rot, lo, hi, st, suf) { rot, OP_NUMBER, NULL, 0, lo, hi, st, suf }
+#define READ(rot)            { rot, OP_READ, NULL, 0, 0, 0, 0, NULL }
+#define ACTION(rot)           { rot, OP_ACTION,    NULL, 0, 0, 0, 0, NULL }
+
+// Which portal field is being typed: 0 = none, AJ_STALKER_PORTAL or
+// AJ_STALKER_MAC. The modal is a single one; the destination of what comes out of it is this.
+static int stField;
+static Uint32 seekrKeyInvalidUntil;
+
+// Modal alphabets. They differ because the fields differ: an address
+// needs a dot, a colon and a hyphen; a MAC only hexadecimal and colon, and
+// offering the rest would only give a chance to type an invalid MAC.
+static const char *ST_ALPHA_PORTAL =
+  "abcdefghijklmnopqrstuvwxyz0123456789.:-";
+static const char *ST_ALPHA_MAC = "0123456789abcdef:";
+// An Xtream username and password are whatever the provider generated: letters of both cases,
+// digits and a few symbols. No space — no Xtream panel accepts it.
+static const char *XT_ALPHA_ACCOUNT =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-@!#$%&*+=";
+
+static const Option OPTIONS[AJ_N] = {
+  ESC("Maximum quality",           V_QUALITY, 4),
+  ESC("Dolby Vision",               V_ON, 2),
+  ESC("Dolby Atmos",                V_ON, 2),
+  // The real `n` is written by labelsOfLang(); 2 here only keeps the table
+  // valid before startup.
+  ESC("Subtitle language",          V_LANGUAGE, 2),
+  ESC("Audio language",            V_LANGUAGE, 2),
+  // `playback_pause_overlay` (settingsScreen.js:6320). Turns on the panel that
+  // comes up five seconds after pausing; see pause_screen.h.
+  ESC("Pause panel",           V_ON, 2),   // pauseOverlayEnabled
+  ESC("Choose the source on Play", V_ON, 2), // local: ver settings_source_manual
+  ESC("Automatic source",           V_SOURCE_AUTO, 2),  // local: ver auto_source.h
+  ESC("Another source on failure",      V_SOURCE_REFILL, 4), // local: ver settings_source_refill
+
+  ESC("Landscape posters",       V_ON, 2),   // modernLandscapePostersEnabled
+  ESC("Full-screen backdrop",        V_ON, 2),   // modernHeroFullScreenBackdropEnabled
+  ESC("Hero background",         V_HERO_SOURCE, 7), // local: real source of the art
+  // Card and highlight with different photos (owner, 22/09: "there has to be a toggle
+  // for having a different version from what shows on the card in the hero").
+  // OFF by default: the same photo on both is the 19/09 request (see
+  // hero_art_url in hero_art.c). The whole rule is in hero_art.h.
+  ESC("Hero with different art",    V_ON, 2),   // local: heroDifferentFromCard
+  // Muted trailer on the top highlight, a few seconds after focus stops on
+  // it (owner, 20/09/2026: "make it play on the hero too", "in settings the one for
+  // playing on the hero separately"). Separate from the title page one.
+  ESC("Trailer on the hero",        V_ON, 2),
+
+  // The limit has NO value of its own in valor[]: it lives in rows.c, which is
+  // what writes fileirasui.txt and what discovery and home consult. The row
+  // here is a MIRROR, synchronised in settings_dir/settings_start — two
+  // copies of the same number diverge on the first path that forgets one.
+  NUM("Row limit",         ROW_LIMIT_MIN, ROW_LIMIT_MAX, 1, NULL),
+  ACTION("Reorder and enable rows"),
+  // LOCAL (#95): the home saves column/scroll in home-pos.txt. On = when
+  // reopening, each row starts at the first tile (the issue's request).
+
+  ESC("Sidebar",              V_RAIL, 2),   // collapseSidebar
+  ESC("Modern sidebar",      V_ON, 2),   // modernSidebar
+  ESC("Modern sidebar blur",  V_ON, 2),   // modernSidebarBlur
+  ESC("Show hero",           V_ON, 2),   // heroSectionEnabled
+  READ("Hero catalogs"),                   // heroCatalogKeys (contagem)
+  ESC("Profile picker background", V_PS_BG, 2), // local: ver ps_bg.c
+  ESC("Discover location",         V_DISCOVER, 3), // discoverLocation
+  ESC("Poster labels",       V_ON, 2),   // posterLabelsEnabled
+  ESC("Addon name in catalog",  V_ON, 2),   // catalogAddonNameEnabled
+  ESC("Content type",           V_ON, 2),   // catalogTypeSuffixEnabled
+  ESC("Hide unreleased",       V_ON, 2),   // hideUnreleasedContent
+  ESC("Overall ratings",          V_RATINGS, 2),  // homeImdbRatingsVisibility
+  ESC("Classic focus gradient", V_ON, 2),   // classicFocusGradientEnabled
+
+  ESC("Show \"Continue Watching\"", V_ON, 2), // continueWatchingEnabled
+  ESC("OK on the card",                     V_CW_OK, 2),  // local, ver V_CW_OK
+  ESC("Source for \"Continue Watching\"", V_CW_SOURCE, 4),   // local, ver V_CW_SOURCE
+  ESC("\"Continue Watching\" style", V_CW, 3), // continueWatchingCardStyle
+  ESC("Episode thumbnail",      V_ON, 2),   // useEpisodeThumbnailsInCw
+  ESC("Blur next episode",  V_ON, 2),   // blurContinueWatchingNextUp
+  ESC("Next up from furthest episode", V_ON, 2),// nextUpFromFurthestEpisode
+  ESC("Show unaired episodes", V_ON, 2),// showUnairedNextUp
+  ESC("Sort order",                  V_CW_ORDER, 3), // continueWatchingSortMode
+
+  ESC("Blur unwatched",    V_ON, 2),   // blurUnwatchedEpisodes
+  ESC("Trailer button",           V_ON, 2),   // detailPageTrailerButtonEnabled
+  ESC("Prefer external metadata", V_ON, 2), // preferExternalMetaAddonDetail
+  ESC("Full release date", V_ON, 2),  // showFullReleaseDate
+  // Strength of the dark vignette over the title background (owner, 20/09/2026: "tweak
+  // the opacity of that dark layer, until removing it"). 100 = the vignette measured on
+  // the web; 0 = clean art. Local, no key in the account blob.
+  NUM("Backdrop dimming",     0, 100, 10, "%"),
+  // Muted trailer in place of the art, after the page settles (owner,
+  // 20/09/2026). Samsung: YouTube embed; LG: IMDb MP4 (trailer.h).
+  ESC("Auto-play trailer",         V_ON, 2),
+  // Definition of the IMDb MP4 (trailer_imdb.h): "Máxima" takes the highest IMDb
+  // has (1080p today); the others are ceilings.
+  ESC("Trailer quality",       V_TRAIL_QUAL, 4),
+  // Same zooms as the player (player.h): the IMDb trailer comes 16:9 with the
+  // 2.39:1 bar baked in, and "Zoom cinema" (1,34) is what removes it.
+  ESC("Trailer aspect",       V_ASPTRAIL, 4),
+  // Where the trailer comes from (owner, 22/09/2026: "leave the toggle in settings
+  // for which source the trailer uses"). Applies to the title page and the highlight;
+  // the whole rule, with what each TV plays, is in trailer_source.h.
+  ESC("Trailer source",           V_TRAIL_SOURCE, 4),
+
+  ESC("Expand poster on focus",   V_ON, 2),   // focusedPosterBackdropExpandEnabled
+  NUM("Expansion delay",         0, 10, 1, " s"), // ...ExpandDelaySeconds
+  ESC("Fast horizontal navigation", V_ON, 2),  // fastHorizontalNavigationEnabled
+  ESC("Border on the focused card",    V_ON, 2),   // local: ver bordaFocoCartaz
+
+  ESC("Depth effect",     V_ON, 2),   // cardDepthEnabled
+  NUM("Edge glow",            0, 100, 2, "%"), // cardDepthEdgeStrength
+  NUM("Sheen",                    0, 100, 2, "%"), // cardDepthSheenStrength
+  NUM("Edge coverage",         0, 100, 2, "%"), // cardDepthEdgeCoverage
+  ESC("Depth on posters",  V_ON, 2),
+  ESC("Depth on \"Continue\"", V_ON, 2),
+  ESC("Depth on episodes", V_ON, 2),
+  ESC("Depth on cast",     V_ON, 2),
+  ESC("Depth on trailers",  V_ON, 2),
+
+  NUM("Item width",            72, 200, 2, " dp"), // posterCardWidthDp
+  NUM("Corner radius",             0, 40, 1, " dp"),   // posterCardCornerRadiusDp
+  ESC("Image quality",        V_IMGQUAL, 3),
+
+  ESC("Language",                     V_LANG, 2),
+  ESC("Animations",                  V_ANIM, 2),
+  ESC("Interface resolution",     V_RESOLUTION, 2),
+  ESC("Accent color",            V_THEME, AJ_N_THEMES_OPC),  // selected_theme (+1 local)
+  // Only applies with a dynamic theme: the highlight comes from the title's LOGO instead of the
+  // background art (owner, 25/09/2026: "matching color from the logo too as a
+  // toggle"). ON by default: the logo is the colour the studio chose for the
+  // title, and it was the lack of it that produced the skin-orange button on "Prenda-me".
+  ESC("Logo color",                V_ON, 2),   // legado oculto: valor antigo preservado
+  ESC("App font",               V_SOURCE_APP, 3),
+
+  ACTION("Manage profiles"),
+  READ("Sync"),
+  ACTION("Add-ons"),
+  ACTION("Plugins"),
+  ACTION("Stalker portal (MAC)"),
+  ACTION("Portal MAC"),
+  ACTION("Remove the Stalker portal"),
+  ACTION("Xtream server"),
+  ACTION("Xtream username"),
+  ACTION("Xtream password"),
+  ACTION("Remove Xtream"),
+  ESC("Where + saves",             V_SAVED, 3),
+  ACTION("Trakt"),
+  ACTION("Simkl"),
+  ACTION("Sign out"),
+  READ("Version"),
+  // The way out for anyone who dismissed the card. It appears ONCE per
+  // version (the mark in atualizacao-vista.txt), and without this row "Depois"
+  // meant "never again in this version".
+  ACTION("Update the app"),
+  // Sends THIS session's log to the recommendations service (owner, 20/09/2026):
+  // until now only the crash card sent, and only the previous session's.
+  ACTION("Send log"),
+  // AUTOMATIC SENDING (owner, 20/09/2026: "we have to get all the logs to
+  // fix Samsung"). Off by default; the first-time card on
+  // Tizen asks (telemetry.c) and saves here. When on, notices.c sends the
+  // previous session's record at startup and this one every minute.
+  ESC("Send logs automatically",   V_ON, 2),
+  READ("Memory used by images"),
+  ESC("Memory for images",       V_TEX_MB, 7),
+
+  // Integracoes — TMDB. The labels follow the web's integration:tmdb page
+  // (settingsScreen.js): a master + one toggle per feature that the enrichment
+  // touches. ON by default for everything: unlike the web, where TMDB is opt-in, the
+  // native app has always enriched through it — starting off would erase cast with
+  // photos, the fact sheet and trailers for those who already use the app without ever having seen the setting.
+  ESC("TMDB",                       V_ON, 2),   // tmdb_enabled
+  ESC("Metadata language",       V_TMDB_LANG, 11), // tmdb_language
+  ESC("Localized artwork",            V_ON, 2),   // tmdb_use_artwork
+  ESC("Title and overview",           V_ON, 2),   // tmdb_use_basic_info
+  ESC("Details",              V_ON, 2),   // tmdb_use_details
+  ESC("Release dates",        V_ON, 2),   // tmdb_use_release_dates
+  ESC("Cast and crew",            V_ON, 2),   // tmdb_use_credits
+  ESC("Production companies",                 V_ON, 2),   // tmdb_use_productions
+  ESC("Networks and studios",           V_ON, 2),   // tmdb_use_networks
+  ESC("Episodes",                  V_ON, 2),   // tmdb_use_episodes
+  ESC("Trailers",                   V_ON, 2),   // tmdb_use_trailers
+  ESC("\"More like this\"",         V_ON, 2),   // tmdb_use_more_like_this
+  ESC("Collections and sagas",           V_ON, 2),   // tmdb_use_collections
+  ESC("Enrich \"Continue Watching\"", V_ON, 2), // tmdb_enrich_continue_watching
+
+  // Integracoes — MDBList. The master turns the lookup on/off; the others
+  // choose which rating sources become a card on the title page.
+  ESC("MDBList",                    V_ON, 2),   // mdblist_enabled
+  READ("API key"),                            // mdblist_api_key (status)
+  ESC("Trakt ratings",             V_ON, 2),   // mdblist_show_trakt
+  ESC("IMDb ratings",              V_ON, 2),   // mdblist_show_imdb
+  ESC("TMDB ratings",              V_ON, 2),   // mdblist_show_tmdb
+  ESC("Letterboxd ratings",        V_ON, 2),   // mdblist_show_letterboxd
+  ESC("Rotten Tomatoes ratings",   V_ON, 2),   // mdblist_show_tomatoes
+  ESC("Audience score",          V_ON, 2),   // mdblist_show_audience
+  ESC("Metacritic ratings",        V_ON, 2),   // mdblist_show_metacritic
+  ESC("MyAnimeList ratings",       V_ON, 2),   // mdblist_show_mal
+  ACTION("Diagnostics and optimization"),
+  ACTION("Speed test"),
+  ACTION("Favorite subtitle languages"),
+  ACTION("Seek bar thumbnails (Seekr)"),
+  ESC("Discover in the menu", V_ON, 2),
+  ESC("Maximum rating", RESTRICTION_LABELS, RESTRICTION_N),
+  ESC("Binge mode", V_ON, 2),
+  ACTION("Clear queue"),
+  ESC("Trailer in expanded poster", V_ON, 2),
+  ESC("Autoplay next episode", V_ON, 2),
+  ACTION("Trakt rows on Home"),
+  ESC("Screensaver",           V_PROT_DELAY, 7),
+  ESC("What to show",              V_PROT_SOURCE, 5),
+  ESC("Change picture every",     V_PROT_SWAP, 4),
+  ESC("Clock",                    V_PROT_CLOCK, 3),
+  ESC("Title name",             V_ON, 2),
+  ACTION("Show screensaver now"),
+  ESC("Stream availability on posters", V_ON, 2),
+  ESC("Chart ratings",         V_RATINGS_CHART, 2), // local: ver settings_ratings_chart_imdb
+  ESC("Row movement",       V_ON, 2),
+  ESC("Auto-rotate spotlight", V_ON, 2),
+  ESC("Interface style",        V_STYLE16, 2),
+  ESC("Title font",          V_SOURCE_TITLE, 2),
+  ESC("Focus glow",             V_ON, 2),
+  ESC("Dim what's not in focus", V_ON, 2),
+  ESC("True black background (OLED)",         V_ON, 2),
+  ESC("Hide profile from the top bar", V_ON, 2),
+  ESC("Clean episode cards", V_ON, 2),
+  READ("Last sync"),
+  READ("Movies watched"),
+  READ("Shows watched"),
+  READ("Episodes watched"),
+  READ("Trakt watchlist"),
+  ACTION("Sync Trakt now"),
+  ESC("Title page in tabs", V_ON, 2),
+  ESC("Dimmer subtitles in HDR", V_ON, 2),
+  ESC("Subtitles above controls", V_ON, 2),
+  ESC("Dimmer controls in HDR", V_ON, 2),
+};
+
+// Name of each option in the file. The format used to be POSITIONAL — one line per
+// option, in enum order — and so adding an option in the middle made the
+// file of anyone who already had the app apply the wrong values, silently. With a
+// key per line, a new option is born at its default and the old ones stay where
+// they were. The names follow the web app's where there is a counterpart.
+static const char *KEY[] = {
+  "qualidade", "dolbyVision", "dolbyAtmos",
+  "legendaIdioma", "audioIdioma", "pauseOverlayEnabled",
+  // Without "-": saved to ajustes.txt like any other. It has no equivalent on the
+  // account (the web app does not expose this choice), so the blob simply does not
+  // carry the key and the local value stands.
+  "escolherFonteManual",
+  // LOCAL (#130), same reason: the web app does not have these choices.
+  "fonteAutoLocal", "fonteReporLocal",
+  "modernLandscapePostersEnabled", "modernHeroFullScreenBackdropEnabled", "heroFundoLocalV2",
+  // LOCAL, and in English as requested: the web app does not have this choice (grep in
+  // NuvioWeb 0.3.38 for hero/backdrop: only buildHeroBackdropSources, with no
+  // preference), so there is no key of its own to reuse.
+  "heroDifferentFromCard", "trailerHero",
+  // "-": local, does not come from the account and does not go to ajustes.txt. Both live in
+  // fileirasui.txt (rows.c) and the account has no equivalent key — the
+  // web's ceiling for this runtime is a CONSTANT (HOME_MAX_ROWS_LEGACY_TV), not a
+  // preference, and the account's order must never be WRITTEN by the TV.
+  "-limiteFileiras", "-ordenarFileiras",
+  // LOCAL (#95): there is no key in the account blob — the web app does not expose this.
+  "collapseSidebar", "modernSidebar", "modernSidebarBlur",
+  "heroSectionEnabled", "-heroCatalogKeys",
+  // LOCAL, and not from the web: the official app has no profile selection screen with an
+  // art background, so there is no equivalent field in the account blob.
+  "perfilFundoLocal",
+  "discoverLocation", "posterLabelsEnabled", "catalogAddonNameEnabled",
+  "catalogTypeSuffixEnabled", "hideUnreleasedContent",
+  "homeImdbRatingsVisibility", "classicFocusGradientEnabled",
+  "continueWatchingEnabled",
+  // LOCAL, and not from the web: the official app does not have this choice, so there is no
+  // field for it in the account blob. Own key so as not to collide with a name
+  // that the server may create later.
+  "cwOkLocal",
+  // LOCAL, and not from the web: the official app does not have this choice, so there is no
+  // field for it in the account blob. Own key so as not to collide with a name
+  // that the server may create later.
+  "cwFonteLocal",
+  "continueWatchingCardStyle",
+  "useEpisodeThumbnailsInCw", "blurContinueWatchingNextUp",
+  "nextUpFromFurthestEpisode", "showUnairedNextUp", "continueWatchingSortMode",
+  "blurUnwatchedEpisodes", "detailPageTrailerButtonEnabled",
+  "preferExternalMetaAddonDetail", "showFullReleaseDate", "detalheVeu", "trailerAuto", "trailerQualidade", "trailerAspecto",
+  // LOCAL: the web app does not have this choice (NuvioWeb 0.3.38: trailerSource is
+  // internal state of the detail screen, no key in settings/), so the
+  // name is our own and onlyOfThisDevice holds it here.
+  "trailerFonteLocal",
+  "focusedPosterBackdropExpandEnabled", "focusedPosterBackdropExpandDelaySeconds",
+  "fastHorizontalNavigationEnabled",
+  "bordaFocoCartaz",
+  "cardDepthEnabled", "cardDepthEdgeStrength", "cardDepthSheenStrength",
+  "cardDepthEdgeCoverage", "cardDepthPostersEnabled",
+  "cardDepthContinueWatchingEnabled", "cardDepthEpisodeCardsEnabled",
+  "cardDepthCastEnabled", "cardDepthTrailersEnabled",
+  "posterCardWidthDp", "posterCardCornerRadiusDp", "qualidadeImagem",
+  "idioma", "animacoes", "resolucao_ui",
+  // The account WAS ALREADY SENDING this key and the app was throwing it away: it comes inside
+  // theme_settings in the settings blob (profileSettingsSyncService.js), and the
+  // loop in settings_apply_blob only looks for the keys that are in this list.
+  // Whoever chooses JADE in the web app gets the jade ring on the TV without configuring
+  // again — and the reverse also holds.
+  "selected_theme",
+  // LOCAL, without the "-" so it survives closing: the web does not have this choice.
+  "corDaLogoLocal",
+  "fonteAppLocal",
+  // Account: these are local rows, they neither come from nor go to the cloud profile.
+  // "salvosDestino" is LOCAL like cwFonteLocal, and therefore WITHOUT the "-": the
+  // official app does not have this choice, so there is no field for it in the account blob —
+  // but it has to survive closing, and write_out() skips every key
+  // starting with "-".
+  "-perfil", "-sync", "-addons", "-plugins",
+  // IPTV portal: the VALUES live in stalker-p<N>.txt, per profile, because one
+  // of them is a credential (see stalker.h). Here they are only screen rows, and so
+  // carry "-": none of them enters ajustes.txt or the account blob.
+  "-stalkerPortal", "-stalkerMac", "-stalkerLimpar",
+  "-xtreamServidor", "-xtreamUsuario", "-xtreamSenha", "-xtreamLimpar",
+  "salvosDestino", "-trakt", "-simkl", "-sair",
+  "-versao", "-atualizar", "-registro", "envioAuto", "-espaco", "texturasMB",
+  // Integrations: the names are exactly those that profileSettingsSyncService.js
+  // exports inside tmdb_settings / mdblist_settings — the account applies and the
+  // TV respects the choice made in the web app, and vice versa.
+  "tmdb_enabled", "tmdb_language", "tmdb_use_artwork", "tmdb_use_basic_info",
+  "tmdb_use_details",
+  "tmdb_use_release_dates", "tmdb_use_credits", "tmdb_use_productions",
+  "tmdb_use_networks", "tmdb_use_episodes", "tmdb_use_trailers",
+  "tmdb_use_more_like_this", "tmdb_use_collections",
+  "tmdb_enrich_continue_watching",
+  // The mdblist key arrives through the account CREDENTIALS (sync.c), not through the
+  // settings blob; the row here only shows the state, hence the "-".
+  "mdblist_enabled", "-mdblistChave",
+  "mdblist_show_trakt", "mdblist_show_imdb", "mdblist_show_tmdb",
+  "mdblist_show_letterboxd", "mdblist_show_tomatoes", "mdblist_show_audience",
+  "mdblist_show_metacritic", "mdblist_show_mal",
+  "-diagnostico",
+  "-velocidade",
+  "-legendaFavoritos",
+  "-seekrChave",
+  "menuDescobrirLocal",
+  "-classificacaoMaxima",
+  "-modoMaratona", "-limparFila",
+  // LOCAL, the name 1.6 uses: the web app has no such choice.
+  "trailerCartazLocal",
+  "proximoEpisodioAutoLocal",
+  "-traktFileiras",
+  // LOCAL: the screensaver belongs to this TV.
+  "protetorAtrasoLocal", "protetorFonteLocal", "protetorTrocaLocal",
+  "protetorRelogioLocal", "protetorInfoLocal", "-protetorVer",
+  "disponibilidadeCartazLocal",
+  "notasGraficoLocal",
+  "tendenciaFileiraLocal",
+  "destaqueRotacaoLocal",
+  // LOCAL: the 1.6 look belongs to this TV.
+  "estilo16Local", "fonteTitulosLocal", "focoBrilhoLocal", "focoEscureceLocal",
+  "fundoOledLocal",
+  "barraDireitaLocal", "epFinosLocal",
+  "-traktUltima", "-traktFilmes", "-traktSeries", "-traktEpisodios", "-traktLista", "-traktSincronizar",
+  "paginaAbasLocal",
+  "legendaHdrLocal",
+  "legendaSobeLocal", "controlesHdrLocal",
+};
+// FOUR PARALLEL ARRAYS indexed by the same AJ_* enum: OPCOES, CHAVE,
+// valor and the sections. OPCOES is already declared [AJ_N], and `valor` silently accepts partial
+// initialisation — CHAVE has no protection at all. Inserting an option in the
+// middle of the enum and forgetting ONE of the lists shifts all the following ones: one setting's key
+// starts saving another's value, and the file of anyone who already used the app
+// comes back swapped. Cheap to check, expensive to discover.
+_Static_assert(sizeof KEY / sizeof *KEY == AJ_N,
+               "CHAVE fora de sincronia com o enum AJ_*");
+
+
+// The compiler CHECKS that there is one key per option. Without this, adding an
+// option to the enum and forgetting the key leaves the last entries NULL and
+// MISALIGNS all the keys after the insertion point — and the defect does not
+// show up right away: only when ajustes.txt starts to exist, strcmp(NULL,...)
+// brings the app down at the next startup. That is exactly what happened, and the
+// only symptom on the TV was the app opening and closing.
+typedef char checked_one_key_by_option[
+  (sizeof KEY / sizeof *KEY == AJ_N) ? 1 : -1];
+
+// THE SCREEN, IN READING ORDER — separate from the enum on purpose.
+//
+// Up to 1.4.4 the screen was the enum itself sliced into contiguous bands (SECOES):
+// an option could only appear where it had been declared. That is what left
+// "Interface e conta" with 24 rows mixing language, IPTV portal, Trakt,
+// version and image memory — moving a row to another category required touching the
+// enum, and the enum is the INDEX of the positional defaults vector (`valor[]`) and of
+// CHAVE[]. Owner's report (25/09/2026): "the settings interface is confusing —
+// take it as it is on the official web and transpose it".
+//
+// Now the enum stays as it was (no key, no default, no
+// saved index changes) and this table says only WHERE each option appears. The
+// architecture is the web app's (SECTION_META of settingsScreen.js, in the same
+// order, without the sections this app does not have): Conta, Aparencia, Layout,
+// Conteudo, Integracoes, Reproducao, Trakt e Simkl, Avancado, Sobre. Inside
+// Layout and Integracoes the blocks are COLLAPSIBLE GROUPS, like the web's
+// `settings-group` (createDefaultExpandedState: all closed) — the Layout
+// section has 51 rows, and shown whole it goes back to being "too much list".
+//
+// Four kinds of item:
+//   SEC  category header: name in the left column, title + subtitle
+//        at the top of the list (the web's `settings-content-header`);
+//   GRP  collapsible group: row with focus, title + description, OK opens/closes;
+//   ROT  fixed block label, with no focus — for short categories, where closing
+//        the rows behind one more OK would only hide what is used;
+//   OPC  one option of the enum.
+// Every visible option appears here once. The hidden legacy options
+// remain in the enum to preserve the preferences files.
+typedef enum { IT_SEC, IT_GRP, IT_ROT, IT_OPC } ItemKind;
+typedef struct {
+  ItemKind    kind;
+  int         op;               // IT_OPC
+  const char *title_text, *sub;     // SEC/GRP/ROT; `sub` is the subtitle (SEC, GRP)
+  const char *icon;            // SEC, GRP: basename em art/icones (aj_* do Lucide)
+} Item;
+#define SEC(t, s, ic) { IT_SEC, -1, t, s, ic }
+#define GRP(t, s, ic) { IT_GRP, -1, t, s, ic }
+#define ROT(t)        { IT_ROT, -1, t, NULL, NULL }
+#define OPC(o)        { IT_OPC, o, NULL, NULL, NULL }
+
+// The titles and subtitles are the web's in pt-BR (res/i18n/pt-br.json:
+// settings_*_subtitle, layout_section_*), adjusted where the content here
+// is different — "Aparencia" has no app font, "Conteudo" has the IPTV portals.
+//
+// ICONS ONLY ON THE CATEGORIES AND THE GROUPS, all Lucide (aj_*, ISC, rasterised
+// by tools/lucide-icons.sh — never a hand-drawn shape, see gfx_icon).
+// The rows have NO icon: with one drawing per row the list of 51 Layout options
+// became a column of little stickers that the eye had to skip to read
+// the label (the web architecture does not have them either). The drawing stays where it helps
+// to FIND: the category column and the header of each collapsible block. None
+// repeats across categories.
+static const Item SCREEN[] = {
+  // 1.6 REGROUP (Roro, 2026-12-09: "the settings are a bit all over the place").
+  // Ten categories, each answering ONE question: who am I (Account), how does
+  // the app look (Appearance), what is on the Home (Home), what does a title
+  // page show (Title page), how does it play (Playback), which ratings
+  // (Ratings), which outside services (Services: Trakt, Simkl, TMDB, MDBList,
+  // which used to be split over two categories), addons, this TV (Advanced),
+  // and About. The old "Layout" mixed the Home with the title page.
+  SEC("Account", "Profile, sync and sign out", "aj_user-round"),
+    OPC(AJ_PROFILE_ACTIVE), OPC(AJ_RATING_MAX), OPC(AJ_BINGE), OPC(AJ_CLEAR_QUEUE),
+    OPC(AJ_SYNC), OPC(AJ_QUIT),
+
+  SEC("Appearance", "Style, accent color, font, language and screensaver", "aj_palette"),
+    OPC(AJ_STYLE16), OPC(AJ_SOURCE_TITLES), OPC(AJ_FOCUS_GLOW),
+    OPC(AJ_FOCUS_DARKENS), OPC(AJ_BG_OLED), OPC(AJ_BAR_RIGHT),
+    OPC(AJ_THEME), OPC(AJ_SOURCE_APP), OPC(AJ_LANG), OPC(AJ_ANIM),
+    ROT("Screensaver"),
+      OPC(AJ_PROT_DELAY), OPC(AJ_PROT_SOURCE), OPC(AJ_PROT_SWAP),
+      OPC(AJ_PROT_CLOCK), OPC(AJ_PROT_INFO), OPC(AJ_PROT_SEE),
+
+  SEC("Home", "Spotlight, rows, Continue watching and cards", "aj_house"),
+    GRP("Spotlight", "The big title at the top of the Home.", "aj_panel-top"),
+      OPC(AJ_HERO), OPC(AJ_HERO_CATALOGS), OPC(AJ_HERO_FULL), OPC(AJ_HERO_BG),
+      OPC(AJ_HERO_ART_DIF), OPC(AJ_HERO_TRAILER), OPC(AJ_HERO_ROTATION),
+    GRP("Rows", "Which rows show up, in which order and with which labels.", "aj_rows-3"),
+      // The rows sheet (1.5.44): where the Trakt rows are switched on.
+      OPC(AJ_ROW_ORDER), OPC(AJ_ROW_LIMIT), OPC(AJ_MENU_DISCOVER),
+      OPC(AJ_LABELS), OPC(AJ_NAME_ADDON), OPC(AJ_SUFFIX_KIND),
+      OPC(AJ_HIDE_NLANC), OPC(AJ_RATINGS_HOME), OPC(AJ_PS_BG),
+    GRP("Continue Watching", "Set up next episodes and the order.", "aj_rotate-ccw-clock"),
+      OPC(AJ_CW_ON), OPC(AJ_CW_OK), OPC(AJ_CW_SOURCE), OPC(AJ_CW_STYLE),
+      OPC(AJ_CW_THUMB), OPC(AJ_CW_BLUR_NEXT), OPC(AJ_CW_FURTHEST),
+      OPC(AJ_CW_NOT_SHOWN), OPC(AJ_CW_ORDER),
+    GRP("Posters and focus", "Shape, focus and what shows on top of the poster.", "aj_scan"),
+      OPC(AJ_LANDSCAPE), OPC(AJ_EXPAND), OPC(AJ_EXPAND_DELAY), OPC(AJ_TRAILER_POSTER),
+      OPC(AJ_BORDER_FOCUS), OPC(AJ_GRAD_CLASSIC), OPC(AJ_AVAILABLE), OPC(AJ_TREND),
+    GRP("Card style", "Width, corner radius and depth effect.", "aj_gallery-vertical-end"),
+      OPC(AJ_WIDTH_DP), OPC(AJ_RADIUS_DP),
+      OPC(AJ_PROF), OPC(AJ_PROF_BORDER), OPC(AJ_PROF_GLOW),
+      OPC(AJ_PROF_COVERAGE), OPC(AJ_PROF_POSTERS), OPC(AJ_PROF_CW),
+      OPC(AJ_PROF_EPS), OPC(AJ_PROF_CAST), OPC(AJ_PROF_TRAILERS),
+
+  SEC("Title page", "Episodes, background and trailers on a title page", "aj_file-text"),
+    OPC(AJ_EP_THIN), OPC(AJ_PAGE_TABS), OPC(AJ_DET_BLUR_NOT_WATCHED), OPC(AJ_DET_META_EXT), OPC(AJ_DET_DATA_FULL),
+    OPC(AJ_DET_VEIL),
+    ROT("Trailers"),
+      OPC(AJ_DET_TRAILER), OPC(AJ_DET_TRAILER_AUTO),
+      OPC(AJ_TRAILER_WHICH), OPC(AJ_TRAILER_ASPECT), OPC(AJ_TRAILER_SOURCE),
+
+  // The web's blocks (playback_section_*) as LABELS and not groups: the most
+  // used rows (quality, languages) cannot be left behind one more OK.
+  SEC("Playback", "Player, sources, audio and subtitles", "aj_circle-play"),
+    OPC(AJ_PAUSE_OVERLAY), OPC(AJ_NEXT_AUTO),
+    ROT("Player and source selection"),
+      OPC(AJ_SOURCE_MANUAL), OPC(AJ_SOURCE_AUTO), OPC(AJ_SOURCE_REFILL),
+      OPC(AJ_SEEKR_KEY),
+    ROT("Audio and video"),
+      OPC(AJ_QUALITY), OPC(AJ_DV), OPC(AJ_ATMOS),
+    ROT("Languages"),
+      OPC(AJ_AUD_LANGUAGE), OPC(AJ_SUB_LANGUAGE), OPC(AJ_SUB_FAVORITES), OPC(AJ_SUB_HDR),
+      OPC(AJ_SUB_UP), OPC(AJ_CTRL_HDR),
+
+  // Its own category since 1.5.51: the mdblist_show_* toggles rule every
+  // rating badge in the app (badges.c, detail.c, home.c, pause_screen.c).
+  SEC("Ratings", "Which rating sources appear in the app", "aj_star"),
+    OPC(AJ_RATINGS_CHART),
+    OPC(AJ_MDB_IMDB), OPC(AJ_MDB_TRAKT), OPC(AJ_MDB_TMDB),
+    OPC(AJ_MDB_TOMATOES), OPC(AJ_MDB_META), OPC(AJ_MDB_AUDIENCE),
+    OPC(AJ_MDB_LETTER), OPC(AJ_MDB_BADLY),
+
+  // Trakt, Simkl and the metadata services in one place. "Onde o + salva"
+  // comes along because it only makes sense with Trakt or Simkl linked.
+  SEC("Services", "Trakt, Simkl, TMDB and MDBList", "aj_plug"),
+    OPC(AJ_TRAKT), OPC(AJ_TRAKT_ROWS), OPC(AJ_SIMKL), OPC(AJ_SAVED_DEST),
+    ROT("Trakt sync"),
+      OPC(AJ_TK_LAST), OPC(AJ_TK_MOVIES), OPC(AJ_TK_SERIES), OPC(AJ_TK_EPS),
+      OPC(AJ_TK_LIST), OPC(AJ_TK_SYNC),
+    GRP("TMDB", "Metadata, artwork, cast and trailers from TMDB.", "aj_database"),
+      OPC(AJ_TMDB_ON), OPC(AJ_TMDB_LANG), OPC(AJ_TMDB_ART),
+      OPC(AJ_TMDB_BASIC), OPC(AJ_TMDB_SHEET), OPC(AJ_TMDB_DATES),
+      OPC(AJ_TMDB_CAST), OPC(AJ_TMDB_PROD), OPC(AJ_TMDB_NETWORKS),
+      OPC(AJ_TMDB_EPS), OPC(AJ_TMDB_TRAILERS), OPC(AJ_TMDB_MORE),
+      OPC(AJ_TMDB_COL), OPC(AJ_TMDB_CW),
+    GRP("MDBList", "Extra ratings (Rotten Tomatoes, Metacritic…) on the title page.", "aj_folders"),
+      OPC(AJ_MDB_ON), OPC(AJ_MDB_KEY),
+
+  SEC("Add-ons", "Manage addons and plugins", "aj_puzzle"),
+    OPC(AJ_ADDONS),
+#ifndef __EMSCRIPTEN__
+    OPC(AJ_PLUGINS),
+#endif
+
+  // The web's "Advanced": performance, navigation, cache and diagnostics. All of
+  // it describes THIS TV, not the person's taste.
+  SEC("Advanced", "Performance, navigation, cache and diagnostics", "aj_monitor-cog"),
+    OPC(AJ_NAV_FAST), OPC(AJ_RESOLUTION), OPC(AJ_QUALITY_IMG),
+    OPC(AJ_TEX_MB), OPC(AJ_SPACE),
+    ROT("Diagnostics"),
+      OPC(AJ_DIAGNOSTICS), OPC(AJ_SPEED),
+
+  SEC("About", "Version, updates and logs", "aj_info"),
+    OPC(AJ_VERSION_I), OPC(AJ_UPDATE), OPC(AJ_SEND_LOG), OPC(AJ_SEND_AUTO),
+};
+#define AJ_N_SCREEN (int)(sizeof SCREEN / sizeof *SCREEN)
+#define AJ_MAX_SECTIONS 16
+
+// WHAT THE CATEGORY CONTAINS, in one sentence, in the right-hand panel when focus
+// is on the category column. Same order as the SEC()s of TELA; checkScreen()
+// checks the count.
+static const char *SECTION_HELP[] = {
+  "The profile in use, the sync status with your account, and signing out.",
+  "The interface style, accent color, font, language, animations and screensaver.",
+  "Everything the Home shows: the spotlight, the rows, Continue watching and how posters look.",
+  "What a title page shows: episodes, date, background and trailers.",
+  "How the player picks a source, quality and audio formats, and your preferred audio and subtitle languages.",
+  "Pick which sources' ratings appear: Home, Continue watching, title page, episodes and the pause screen. Turn on several or none.",
+  "Link Trakt and Simkl, choose where + saves, and the TMDB and MDBList metadata services.",
+  "Manage the add-ons installed on this account.",
+  "Settings for this TV: navigation, resolution, image memory, diagnostics and the speed test.",
+  "The installed version, updates, and sending logs to the app's maintainer.",
+};
+
+// Derived from TELA once, at startup (buildScreen). They are only indices: nothing
+// here is user state.
+static int nSections;
+static int secIni[AJ_MAX_SECTIONS];      // index in TELA of each category's SEC
+static int secOfItem[AJ_N_SCREEN];       // category of each item
+static int groupOfItem[AJ_N_SCREEN];     // GRP that contains the item (-1 = none)
+static int screenBuilt;
+// Open group in each category (index in TELA, -1 = all closed). ONE per
+// category, accordion style: the web lets several open, but on the sofa two open groups
+// are already a thirty-row list — the problem groups exist
+// to solve. Lasts for the app session, so that returning to a category finds the
+// block where it was.
+static int groupIsOpen[AJ_MAX_SECTIONS];
+
+static void buildScreen(void) {
+  int i, s = -1, g = -1;
+  if (screenBuilt) return;
+  for (i = 0; i < AJ_N_SCREEN; i++) {
+    const Item *it = &SCREEN[i];
+    if (it->kind == IT_SEC) {
+      if (s + 1 < AJ_MAX_SECTIONS) secIni[++s] = i;
+      g = -1;
+    } else if (it->kind == IT_GRP) g = i;
+    else if (it->kind == IT_ROT) g = -1;   // rotulo fecha o grupo anterior
+    secOfItem[i] = s < 0 ? 0 : s;
+    groupOfItem[i] = it->kind == IT_OPC ? g : -1;
+  }
+  nSections = s + 1;
+  for (i = 0; i < AJ_MAX_SECTIONS; i++) groupIsOpen[i] = -1;
+  screenBuilt = 1;
+}
+static int secEnd(int s) { return s + 1 < nSections ? secIni[s + 1] : AJ_N_SCREEN; }
+
+// Value of each option. For OP_CHOICE it is the index; for OP_NUMBER it is the number
+// itself. The defaults are the DEFAULTS of layoutPreferences.js, with ONE exception
+// annotated line by line: the four on which the owner's profile diverges from the factory
+// are born as he left them, because that is what he sees today. All are changeable
+// here, which was the point.
+// Defined further below, next to the row drawing; declared here because
+// reading the file and key handling come earlier in the file.
+static int  nValues(int op);
+// Defined next to the file reading, well below; declared here because
+// the "where the + saves" setter writes immediately and comes before it.
+static void write_out(void);
+static void applyLang(int op);
+// Seconds remaining before the subtitle search is redone. Declared here, and
+// not next to applyLang, because settings_update reads it and comes BEFORE it in the
+// file. See the comment in applyLang.
+static float subtitleWait;
+
+static int value[AJ_N] = {
+  0, 0, 0,          /* qualidade, DV, Atmos */
+  0,                /* subtitle language: 0 = follow the account */
+  // AUDIO IN THE ORIGINAL BY DEFAULT (LANG_OPC_ORIGINAL, the LAST item of
+  // OPTIONS_COD in langs.c — it sits at the end because this file saves the
+  // option INDEX, and inserting in the middle reinterprets an already saved ajustes.txt).
+  // Owner's request: "what I want as default is to play the audio in the
+  // original language". Before it was 0 = "Da conta", and an account with "Portugues"
+  // saved made the app jump to the dub with nobody having asked for it on that
+  // film.
+  //
+  // ONLY APPLIES TO A NEW INSTALL: those who already have ajustes.txt keep what
+  // is saved there, because the file beats the default — on purpose, otherwise
+  // every update would undo a user's choice.
+  LANG_OPC_ORIGINAL, /* audio language: title's Original */
+  0,                /* pause panel: on (the web's default) */
+  1,                /* choose the source when playing: OFF (V_ON: 1 = Desligado) */
+  0,                /* automatic source: best source (the usual rule) */
+  2,                /* other source if it fails: up to 2 (it was 7 fixed until 1.4.3) */
+
+  0,                /* landscape posters: ON (owner's profile; factory: off) */
+  0,                /* full-screen background: ON (profile; factory: off) */
+  0,                /* hero background: automatic selection */
+  1,                /* highlight with different art: OFF (same photo as the card, 19/09) */
+  0,                /* trailer on the highlight: on */
+
+  ROW_LIMIT_DEFAULT,/* row limit: 7, the owner's request (mirror of rows.c) */
+  0,                /* ordenar fileiras: acao */
+  // HERE THERE WAS `1, /* resetar foco ao iniciar */`, AN OPTION THAT DOES NOT EXIST
+  // in the enum (it got in at 876742e only in this vector). This list is POSITIONAL: each
+  // default from AJ_RAIL to AJ_RESOLUTION fell on the NEXT option, and only lined up
+  // again because the one for AJ_THEME further down was missing. Anyone installing from scratch
+  // was born with a fixed bar, modern bar on, reduced animations
+  // and the card with width 0 and ROUNDING 126 dp — the "pill" the owner saw
+  // in the tests/heroarte_shot.sh window (22/09), which runs without ajustes.txt.
+  // Those who already have ajustes.txt do not change: the file beats the default.
+  // tests/settings_defaults.sh checks the defaults in this range one by one.
+
+  0,                /* barra lateral: recolhida (perfil; fabrica: fixa) */
+  1,                /* barra lateral moderna: desligada */
+  0,                /* modern bar blur: on (profile) */
+  0,                /* mostrar destaque: ligado */
+  0,                /* catalogos do destaque: leitura */
+  0,                /* profile selection background: automatic (factory default, #90) */
+  0,                /* discover location: in search */
+  // OFF by default: the poster already carries the title printed in the art, and repeating
+  // the name right below is the same information twice taking up row
+  // height. It remains a setting — whoever wants the label turns it on in Ajustes.
+  1,                /* labels on posters: off */
+  0,                /* addon name: on */
+  0,                /* content type: on */
+  1,                /* hide unreleased: off */
+  0,                /* avaliacoes gerais: mostrar (SHOW_ALL) */
+  1,                /* classic focus gradient: off */
+
+  0,                /* continuar assistindo: ligado */
+  0,                /* OK no card: retomar (cwOkLocal; 1 = abrir pagina) */
+  0,                /* continue source: both (the usual behaviour) */
+  0,                /* estilo: card */
+  0,                /* miniatura do episodio: ligada */
+  1,                /* desfocar proximo: desligado */
+  0,                /* next of the highest episode: on */
+  0,                /* show unwatched: on */
+  0,                /* ordenacao: padrao */
+
+  1,                /* blur unwatched: off */
+  0,                /* trailer button: on */
+  0,                /* metadados externos: ligado */
+  0,                /* data completa: ligada */
+  100,              /* title background dimming: full vignette */
+  0,                /* automatic trailer on the title page: on */
+  0,                /* qualidade do trailer: maxima */
+  0,                /* proporcao do trailer: zoom cinema */
+  0,                /* trailer source: automatic (Apple -> IMDb -> YouTube) */
+
+  0,                /* expand poster on focus: on (the web's DEFAULT) */
+  3,                /* atraso: 3s */
+  1,                /* navegacao horizontal rapida: desligada (fabrica) */
+  0,                /* border on the focused poster: on (the usual focus) */
+
+  1,                /* depth effect: off (factory) */
+  28,               /* brilho da borda */
+  10,               /* reflexo */
+  0,                /* cobertura da borda */
+  0, 0, 0, 0, 0,    /* profundidade em posters, cw, episodios, elenco, trailers */
+
+  126,              /* item width, dp (factory; the owner's profile uses 120) */
+  12,               /* arredondamento, dp */
+  1,                /* image quality: Padrão (0 Baixa, 1 Padrão, 2 Alta) */
+
+  // Language 1 = English. The default is NOT the package owner's: whoever installs
+  // comes from the public release, and reading an interface in Portuguese without having chosen it is
+  // worse than reading it in English without having chosen it. Whoever prefers Portuguese switches
+  // in Ajustes -> Interface, and the choice is saved.
+  1, 0, 0,          /* idioma, animacoes, resolucao (0 = 1080p) */
+  0,                /* theme (accent colour): the first one, as always */
+  0,                /* logo colour (only with a dynamic theme): on */
+  0,                /* app font: Inter */
+  // THE OLD COMMENT HERE WAS WRONG, and the error only did not hurt by luck.
+  // It said `0, 0, /* versao, espaco */` right after the language, but this
+  // list is POSITIONAL: between AJ_ANIM and AJ_VERSION_I there are SEVEN account
+  // options (profile, sync, addons, where the + saves, trakt, simkl, sign out). Those
+  // two zeros fell on AJ_PROFILE_ACTIVE and AJ_SYNC, not on version and space — and
+  // version and space got the zero of partial initialisation, which by chance
+  // is the right value for a read-only row. The first option with a default
+  // DIFFERENT from zero in this range (the current one) would have landed in the wrong place.
+  // Spelled out one by one, and not counted in one's head.
+  0, 0, 0, 0,       /* perfil, sincronizacao, addons, plugins: acoes */
+  1,                /* where the + saves: Trakt watchlist (see V_SAVED) */
+  0, 0, 0,          /* trakt, simkl, sair: acoes */
+  0, 0, 0, 1,       /* versao, atualizar, registro, envio sozinho: DESLIGADO */
+  0,                /* espaco */
+  0,                /* memoria para imagens: automatico */
+
+  // Integracoes — TMDB. Everything ON from the factory in this app: enrichment through
+  // TMDB has always been unconditional here, and being born off would remove from the screen
+  // data the user already sees (cast with photos, fact sheet, trailers). The
+  // account's choice still rules when the key arrives in the blob — this is only the
+  // starting point for whoever never opened the setting anywhere.
+  0,                /* tmdb ligado */
+  0,                /* idioma: da interface */
+  0, 0, 0, 0, 0, 0, 0, /* arte, basico, ficha, datas, elenco, produtoras, redes */
+  0, 0, 0, 0,       /* episodios, trailers, mais como este, colecoes */
+  0,                /* enriquecer continuar assistindo */
+  // MDBList: same — the account brings the key, and the lookup has always run.
+  0,                /* mdblist ligado */
+  0,                /* chave: leitura */
+  0, 0, 0, 0, 0, 0, 0, 0, /* trakt, imdb, tmdb, letterboxd, tomatoes,
+                           audiencia, metacritic, mal */
+  0,                /* diagnostico */
+  0,                /* teste de velocidade: acao */
+  0,                /* idiomas favoritos: mascara separada, nao valor[] */
+  0,                /* chave Seekr: acao */
+  0,                /* Explore in the menu: on */
+  // BY NAME, not by position: the screensaver's defaults cannot depend on
+  // every row above lining up. Zero-default options need no entry.
+  [AJ_PROT_DELAY] = 3,   /* screensaver: after 5 min */
+  [AJ_PROT_SWAP]  = 1,   /* change picture every 20 s */
+  [AJ_TREND]   = 1,   /* row-movement chip: off */
+  [AJ_SUB_HDR]     = 1,   /* dimmer subtitles on HDR: off */
+};
+
+// Request to open the addon list, read and zeroed by app.c. The screen is not
+// opened from here because it is app.c that switches screens — settings.c does not know the
+// other screens, and gaining that dependency now would be the start of a knot.
+static int askedAddons;
+int settings_asked_addons(void) { int v = askedAddons; askedAddons = 0; return v; }
+static int askedPlugins;
+int settings_asked_plugins(void) { int v = askedPlugins; askedPlugins = 0; return v; }
+static int askedSwapProfile;
+int settings_asked_swap_profile(void) {
+  int v = askedSwapProfile; askedSwapProfile = 0; return v;
+}
+static int askedDiagnostics;
+int settings_asked_diagnostics(void) { int v = askedDiagnostics; askedDiagnostics = 0; return v; }
+static int askedSpeed;
+int settings_asked_speed(void) { int v = askedSpeed; askedSpeed = 0; return v; }
+
+// FOCUS IS A TELA[] ITEM, not an option: a collapsible group also
+// receives focus. `focusOp` is the derived value the rest of the file reads (help, effect,
+// preview, actions): the focused option, or -1 with focus on a group. Only focus_on()
+// writes them, and so the two never disagree.
+static int focusItem = 0;
+static int focusOp = -1;
+// Request from the news card ("Experimentar a cor viva"): the next
+// opening lands on the colour row, inside Aparencia (see settings_start).
+static int openInColor;
+void settings_open_in_color(void) { openInColor = 1; }
+int  settings_option_em_focus(void) { return focusOp; }
+// Category shown in the list. With focus on the index it is the category focused
+// there; with focus on the list, the item's.
+static int secCurrent = 0;
+// 1 = focus is on the category tabs above the content.
+static int focusIndex = 1;
+int settings_focus_no_index(void) { return focusIndex; }
+// ACTIONS THAT ERASE require OK TWICE: the first arms, any other
+// key disarms. "Sair da conta" erases the session, addons and progress of this TV (one
+// wrong OK cost a new QR login); removing the Stalker portal or
+// Xtream erases a credential that was typed letter by letter on the D-pad.
+// `quitArmed` stores WHICH row is armed (0 = none; none of the three
+// is option 0 of the enum).
+static int quitArmed;
+static int asksConfirmation(int op) {
+  return op == AJ_QUIT || op == AJ_STALKER_CLEAR || op == AJ_XTREAM_CLEAR;
+}
+
+// --- "Ordenar e ativar fileiras" (Order and enable rows) sheet --------------------------
+// A modal inside this screen, and not a new screen: it is app.c that switches screens and
+// settings.c does not know the other screens (the same reason recorded in
+// settings_asked_addons). A sheet here asks nothing of app.c.
+#define AJ_ROW_FIELDS 4          // nome/mover, estado, card, tamanho
+static int rowIsOpen;
+static int rowFocus;
+static int rowField;
+// 0 = nothing in hand, 1 = row in hand, 2 = addon BLOCK in hand.
+// The block is the set of contiguous rows of the same addon — moving the whole
+// block is the "move all at once" the person asks for when there are 60 rows from 5
+// addons and they want to raise "o Xperience" without raising each of its catalogues.
+static int rowTook;
+static int rowTookOf;           // where it came from, so Back can cancel
+// Numbers and the colour gallery keep arrow adjustment after the OK.
+// Other choices open a modal list; switches toggle on OK.
+static int emEdition;
+static int choiceIsOpen, choiceOp, choiceFocus, choiceTop;
+static int favoritesIsOpen, favoritesFocus, favoritesTop, favoritesTemp;
+// SETTINGS SEARCH (1.6.22, Nuvio Legacy 2.0's "Settings search", Roro 10/12).
+// A magnifier at the top of the categories column; OK opens the TV's own
+// keyboard (field.c, so LG voice typing works too) and the results sheet
+// lists every option whose name, help sentence or category has all the typed
+// words, in Portuguese or English. OK on a result jumps to that row.
+static int focusSearch, fieldSearch, searchIsOpen, searchFocus, searchTop, searchN;
+static int searchOps[512];
+static char searchTxt[FIELD_MAX + 1];
+static int rowTop;              // primeira linha desenhada (rolagem)
+// A ONE-column list does not need focus.h: the column memory it exists to
+// solve has nothing to remember here, and the raw index makes
+// "skip the section header" a sum instead of a map of rows.
+static float animItem[AJ_N_SCREEN];
+static float scrollY = 0.0f;
+// Speed of the scroll's 2nd-order spring (anim_spring2): soft start and
+// exponential tail, the SAME curve the home measures. The 1st-order one that was
+// here started at maximum speed and the first frame already jumped 12%.
+static float velY = 0.0f;
+static float pageA = 1.0f;   // category page entrance (0..1)
+// WHOLE PAGES, NOT ROWS FILLING IN (Roro, 1.5.35: "you can tell by how the rows
+// get generated instead of being there"). Text is rasterized at most a few
+// lines per frame (text.c), so a new category, or the info column for a newly
+// focused option, used to fill in line by line. Now a new page or info block
+// is drawn INVISIBLY (group opacity 0, with a raster boost) until a frame in
+// which none of its lines was refused, and only then fades in. If the text was
+// already cached it is ready on the first frame and nothing waits.
+static int pageReady = 1;
+static Uint32 pageSince;
+static int infoKey = -999999, infoReady = 1, infoFirst;
+static Uint32 infoSince, infoReadyEm;
+#define AJ_WARMS_MAX_MS 300u
+static int quit = 0;
+
+// How many catalogues the highlight uses. 0 = all, which is what the web writes as
+// "Todos" when heroCatalogKeys is empty — and is the owner's profile case.
+static int heroCatalogs = 0;
+
+static int is_on(int op)  { return value[op] == 0; }
+
+int settings_animations_reduced(void) { return value[AJ_ANIM] == 1; }
+// Read ONCE, at window creation, before any drawing: changing this
+// with the app open does not resize the surface. See main.c.
+int settings_4k(void)                  { return value[AJ_RESOLUTION] == 1; }
+int settings_dolby_vision(void)        { return is_on(AJ_DV); }
+int settings_dolby_atmos(void)         { return is_on(AJ_ATMOS); }
+int settings_pause_overlay(void)       { return is_on(AJ_PAUSE_OVERLAY); }
+int settings_source_manual(void)        { return is_on(AJ_SOURCE_MANUAL); }
+int settings_source_first(void)      { return value[AJ_SOURCE_AUTO] == 1; }
+int settings_source_refill(void) {
+  int v = value[AJ_SOURCE_REFILL];
+  return v < 0 ? 0 : v > 3 ? 3 : v;     // hand-edited file: inside the table
+}
+int settings_lang_english(void)       { return value[AJ_LANG] == 1; }
+int settings_source_app(void)           { return value[AJ_SOURCE_APP]; }
+// 1.6 design rows. V_ON: 0 = Ligado. V_STYLE16: 0 = "1.6".
+int settings_style16(void)          { return value[AJ_STYLE16] == 0; }
+int settings_titles_condensed(void) { return value[AJ_SOURCE_TITLES] == 1; }
+int settings_focus_glow(void)       { return value[AJ_FOCUS_GLOW] == 0; }
+int settings_focus_darkens(void)     { return value[AJ_FOCUS_DARKENS] == 0; }
+int settings_bg_oled(void)        { return value[AJ_BG_OLED] == 0; }
+int settings_bar_right(void)     { return value[AJ_BAR_RIGHT] == 0; }
+int settings_ep_thin(void)          { return value[AJ_EP_THIN] == 0; }
+int settings_page_tabs(void)       { return value[AJ_PAGE_TABS] == 0; }
+int settings_subtitle_hdr_smooth(void) { return value[AJ_SUB_HDR] == 0; }
+int settings_subtitle_up(void)      { return value[AJ_SUB_UP] == 0; }
+int settings_controls_hdr(void)     { return value[AJ_CTRL_HDR] == 0; }
+
+// THE PRESET behind "Estilo da interface". It writes the rows that make the
+// 1.6 look (or bring back the old one) in one go; every row stays editable
+// afterwards. Poster shape and the Continue watching card are part of it
+// because they are most of what the Home "looks like".
+static void applyPreset16(int classic) {
+  value[AJ_STYLE16]      = classic ? 1 : 0;
+  value[AJ_SOURCE_TITLES] = classic ? 1 : 0;
+  value[AJ_FOCUS_GLOW]   = classic ? 1 : 0;
+  value[AJ_FOCUS_DARKENS] = classic ? 1 : 0;
+  value[AJ_BG_OLED]    = classic ? 1 : 0;
+  value[AJ_BAR_RIGHT] = classic ? 1 : 0;
+  value[AJ_EP_THIN]      = classic ? 1 : 0;
+  value[AJ_PAGE_TABS]   = classic ? 1 : 0;
+  value[AJ_LANDSCAPE]     = classic ? 0 : 1;   /* 0 = landscape posters */
+  value[AJ_CW_STYLE]     = classic ? 0 : 1;   /* 1 = wide card */
+  txt_set_editorial(classic);
+  live_color_bg_oled(!classic);
+}
+
+// 1 = the chosen theme is the immersive dynamic one, which only exists on this TV.
+static int themeDynamic(void) {
+  return value[AJ_THEME] == AJ_THEME_IMMERSIVE;
+}
+int settings_color_live(void) {
+  return themeDynamic() ? LIVE_COLOR_IMMERSIVE : LIVE_COLOR_OFF;
+}
+int settings_color_logo(void) { return themeDynamic(); }
+
+// FOCUS RING colour. See THEME_ACCENT: a theme here is only this.
+//
+// With the dynamic theme, the colour is the one live_color_frame already computed for THIS
+// frame (the main loop animates once; here it is only copied). ~43 files
+// call this function, several times per frame: no computation lives here.
+void settings_accent(float *r, float *g, float *b) {
+  int i = value[AJ_THEME];
+  if (themeDynamic()) { live_color_accent(r, g, b); return; }
+  if (i < 0 || i >= AJ_N_THEMES) i = 0;   // arquivo de outra versao: branco
+  if (r) *r = THEME_ACCENT[i].r;
+  if (g) *g = THEME_ACCENT[i].g;
+  if (b) *b = THEME_ACCENT[i].b;
+}
+
+float settings_accent_ink(float *r, float *g, float *b) {
+  float cr, cg, cb, lum;
+  settings_accent(&cr, &cg, &cb);
+  if (r) *r = cr;
+  if (g) *g = cg;
+  if (b) *b = cb;
+  lum = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb;
+  // Only a WHITE (or nearly) accent takes dark ink; any colour takes
+  // white. Owner's rule (21/09/2026), in place of the 0.55 cutoff that put
+  // dark text over pink and yellow.
+  return lum > 0.88f ? 0.067f : 1.0f;
+}
+int settings_ink_focus(void)  { return settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 255 : 20; }
+// Secondary over a coloured accent: 238, not 225 — at 3 m, over pink, 225
+// already read as grey (owner, 21/09/2026).
+int settings_ink_focus2(void) { return settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 238 : 60; }
+
+// `collapseSidebar: modernSidebar ? false : Boolean(collapseSidebar)` — the modern
+// bar TURNS OFF collapsing, and not the other way round. Copied from
+// normalizeLayoutPreferences so as not to invent precedence.
+int settings_rail_modern(void)        { return is_on(AJ_RAIL_MODERN); }
+int settings_rail_collapsed(void)      { return settings_rail_modern() ? 0 : is_on(AJ_RAIL); }
+int settings_rail_modern_blur(void)   { return is_on(AJ_RAIL_BLUR); }
+int settings_hero_on(void)         { return is_on(AJ_HERO); }
+int settings_hero_full(void)          { return is_on(AJ_HERO_FULL); }
+int settings_hero_art_different(void) { return is_on(AJ_HERO_ART_DIF); }
+int settings_hero_source(void) {
+  int v = value[AJ_HERO_BG];
+  return v >= 0 && v < (int)(sizeof V_HERO_SOURCE / sizeof *V_HERO_SOURCE) ? v : 0;
+}
+// #90: "Automático" (index 0, factory default) = ps_bg.c keeps
+// choosing catalogue art as a fallback; "Desligado" (index 1) = the profile
+// screen goes back to drawing nothing beyond what the profile itself brings.
+int settings_ps_bg_auto(void) { return is_on(AJ_PS_BG); }
+int settings_tex_mb(void) {
+  int i = value[AJ_TEX_MB];
+  return (i >= 0 && i < 7) ? TEX_MB_OF[i] : 0;
+}
+int settings_posters_landscape(void)   { return is_on(AJ_LANDSCAPE); }
+int settings_gradient_focus_classic(void) { return is_on(AJ_GRAD_CLASSIC); }
+
+
+int settings_labels_poster(void)      { return is_on(AJ_LABELS); }
+int settings_name_addon(void)          { return is_on(AJ_NAME_ADDON); }
+int settings_suffix_kind(void)         { return is_on(AJ_SUFFIX_KIND); }
+int settings_hide_not_released(void){ return is_on(AJ_HIDE_NLANC); }
+// The catalogue order blob (platform home_catalog_shared) carries this same
+// option, separate from the profile's settings blob. Own setter because it only applies
+// when the key EXISTS there: absent is not `false`, it is "keep what is on the TV".
+void settings_set_hide_not_released(int on) {
+  value[AJ_HIDE_NLANC] = on ? 0 : 1;
+}
+// 1 = the "+" also publishes to the Trakt watchlist. The LOCAL list is written in
+// both cases; see the note of V_SAVED and the opening note of saved.h.
+int settings_saved_no_trakt(void)     { return value[AJ_SAVED_DEST] == AJ_SAVED_TRAKT; }
+int settings_saved_no_simkl(void)     { return value[AJ_SAVED_DEST] == AJ_SAVED_SIMKL; }
+// Setter for the first-time explainer (saved_intro.c), which asks this
+// question before the person reaches Ajustes. Saves immediately: whoever answered and
+// turned off the TV must not be asked again.
+void settings_set_saved_no_trakt(int noTrakt) {
+  value[AJ_SAVED_DEST] = noTrakt ? 1 : 0;
+  write_out();
+}
+int settings_data_complete(void)       { return is_on(AJ_DET_DATA_FULL); }
+float settings_detail_veil(void)       { int v = value[AJ_DET_VEIL]; return (v < 0 ? 0 : v > 100 ? 100 : v) / 100.0f; }
+int   settings_trailer_auto(void)      { return is_on(AJ_DET_TRAILER_AUTO); }
+int   settings_trailer_hero(void)      { return is_on(AJ_HERO_TRAILER); }
+float settings_trailer_zoom(void)      { static const float z[] = { 1.34f, 1.15f, 1.55f, 1.0f }; int v = value[AJ_TRAILER_ASPECT]; return (v >= 0 && v < 4) ? z[v] : 1.34f; }
+// Trailer definition ceiling: 0 = the highest available.
+int   settings_trailer_quality(void) { static const int t[] = { 0, 1080, 720, 480 }; int v = value[AJ_TRAILER_WHICH]; return (v >= 0 && v < 4) ? t[v] : 0; }
+// Trailer source: the TRF_* of trailer_source.h. Outside the list it reads Automatico.
+int   settings_trailer_source(void)     { int v = value[AJ_TRAILER_SOURCE]; return (v >= 0 && v < 4) ? v : 0; }
+int  settings_send_auto(void)         { return is_on(AJ_SEND_AUTO); }
+void settings_sync_rating(void) {
+  value[AJ_RATING_MAX] = restriction_limit();
+  value[AJ_BINGE] = queue_binge() ? 0 : 1;
+}
+void settings_set_send_auto(int on) { value[AJ_SEND_AUTO] = on ? 0 : 1; write_out(); }
+// HIGHLIGHT ART CHOSEN BY THE DIAGNOSTICS, and only after the person sees the
+// proposal on screen and presses OK on the button (diagnostics.c): never on its own. Both
+// settings are local (see onlyOfThisDevice), so there is no account blob to
+// notify. `fonte` is the ARTEHERO_* index of V_HERO_SOURCE; out of range it stays.
+void settings_set_highlight(int source2, int different) {
+  if (source2 >= 0 && source2 < (int)(sizeof V_HERO_SOURCE / sizeof *V_HERO_SOURCE))
+    value[AJ_HERO_BG] = source2;
+  value[AJ_HERO_ART_DIF] = different ? 0 : 1;
+  write_out();
+}
+int settings_ratings_home(void)          { return value[AJ_RATINGS_HOME] == 0; }
+int settings_local_discover(void)     { return value[AJ_DISCOVER]; }
+int settings_discover_in_search(void)  { return value[AJ_DISCOVER] == 0; }
+int settings_menu_discover(void)      { return is_on(AJ_MENU_DISCOVER); }
+
+int settings_cw_on(void)           { return is_on(AJ_CW_ON); }
+int settings_cw_ok_plays(void)          { return value[AJ_CW_OK] == 0; }
+int settings_cw_style(void)           { return value[AJ_CW_STYLE]; }
+int settings_cw_source(void)            { return value[AJ_CW_SOURCE]; }
+int settings_cw_thumb_episode(void)   { return is_on(AJ_CW_THUMB); }
+int settings_cw_blur_next(void) { return is_on(AJ_CW_BLUR_NEXT); }
+int settings_cw_of_episode_more_high(void) { return is_on(AJ_CW_FURTHEST); }
+int settings_cw_show_not_shown(void)  { return is_on(AJ_CW_NOT_SHOWN); }
+int settings_cw_order(void)            { return value[AJ_CW_ORDER]; }
+
+int settings_blur_not_watched(void) { return is_on(AJ_DET_BLUR_NOT_WATCHED); }
+int settings_button_trailer(void)       { return is_on(AJ_DET_TRAILER); }
+int settings_meta_external(void)        { return is_on(AJ_DET_META_EXT); }
+
+int   settings_expand_poster(void)   { return is_on(AJ_EXPAND); }
+float settings_expand_poster_delay(void) { return (float)value[AJ_EXPAND_DELAY]; }
+int   settings_trailer_poster(void)    { return is_on(AJ_TRAILER_POSTER) && is_on(AJ_EXPAND); }
+void  settings_set_trailer_poster(int on) { value[AJ_TRAILER_POSTER] = on ? 0 : 1; write_out(); }
+int   settings_next_auto(void)      { return is_on(AJ_NEXT_AUTO); }
+int   settings_screensaver_minutes(void) {
+  int v = value[AJ_PROT_DELAY];
+  return v >= 0 && v < 7 ? PROT_MIN_OF[v] : 5;
+}
+int   settings_screensaver_source(void)    { return value[AJ_PROT_SOURCE]; }
+int   settings_screensaver_swap_s(void) {
+  int v = value[AJ_PROT_SWAP];
+  return v >= 0 && v < 4 ? PROT_SWAP_OF[v] : 20;
+}
+int   settings_screensaver_clock(void)  { return value[AJ_PROT_CLOCK]; }
+int   settings_screensaver_info(void)     { return is_on(AJ_PROT_INFO); }
+int   settings_availability(void)   { return is_on(AJ_AVAILABLE); }
+int   settings_ratings_chart_imdb(void) { return value[AJ_RATINGS_CHART] == 0; }
+int   settings_trend_row(void) { return is_on(AJ_TREND); }
+int   settings_hero_rotation(void) { return is_on(AJ_HERO_ROTATION); }
+int   settings_navigation_horizontal_fast(void) { return is_on(AJ_NAV_FAST); }
+int   settings_border_focus(void) { return is_on(AJ_BORDER_FOCUS); }
+
+int   settings_depth(void)      { return is_on(AJ_PROF); }
+float settings_depth_border(void)     { return value[AJ_PROF_BORDER] / 100.0f; }
+float settings_depth_glow(void)    { return value[AJ_PROF_GLOW] / 100.0f; }
+float settings_depth_coverage(void) { return value[AJ_PROF_COVERAGE] / 100.0f; }
+int   settings_depth_posters(void)   { return is_on(AJ_PROF_POSTERS); }
+int   settings_depth_cw(void)        { return is_on(AJ_PROF_CW); }
+int   settings_depth_episodes(void) { return is_on(AJ_PROF_EPS); }
+int   settings_depth_cast(void)    { return is_on(AJ_PROF_CAST); }
+int   settings_depth_trailers(void)  { return is_on(AJ_PROF_TRAILERS); }
+
+int   settings_width_poster_dp(void) { return value[AJ_WIDTH_DP]; }
+int   settings_radius_poster_dp(void)    { return value[AJ_RADIUS_DP]; }
+// 0 low, 1 default, 2 high. The consumers are tex_cache (decoding ceiling)
+// and artehero (which url to ask for the full-screen art).
+int   settings_quality_image(void)  { return value[AJ_QUALITY_IMG]; }
+// dpToPx = 2 in buildModernHomeSizingStyle. 12dp -> 24px, which is the measured radius.
+float settings_radius_poster_px(void)    { return (float)value[AJ_RADIUS_DP] * 2.0f; }
+
+// The content keeps a 104 px inset; the top navigation floats over it.
+float settings_content_x(void) {
+  return settings_rail_width_pinned() + NV_CONTENT_PAD;
+}
+float settings_rail_width_pinned(void) {
+  return 0.0f;
+}
+void settings_area_content(float padLeft, float padDir, float *x, float *w) {
+  float x0 = settings_rail_width_pinned() + padLeft;
+  if (x) *x = x0;
+  if (w) *w = NV_SCREEN_W - padDir - x0;
+}
+const char *settings_quality(void)   { return V_QUALITY[value[AJ_QUALITY]]; }
+
+// --- Integracoes ------------------------------------------------------------
+//
+// TMDB: each sub-toggle holds on its own, but the CONSUMER should only read
+// `ajustes_tmdb_*` AFTER the gate — `desc_key_tmdb()` returns "" when
+// settings_tmdb_on() is 0, and without a key no request to TMDB goes out. Even
+// so the accessors already return 0 with the master off, so whoever uses them
+// does not have to remember the second question.
+int settings_tmdb_on(void)         { return is_on(AJ_TMDB_ON); }
+// Code in the TMDB API format ("pt-BR", "en-US"). "Da interface" (0)
+// follows the app's language, which is the behaviour desc_tmdb_lang() has
+// always had.
+const char *settings_tmdb_lang(void) {
+  static const char *L[] = {
+    NULL, "pt-BR", "en-US", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-PT",
+    "ja-JP", "ko-KR", "zh-CN"
+  };
+  int v = value[AJ_TMDB_LANG];
+  if (v < 0 || v >= (int)(sizeof L / sizeof *L)) v = 0;
+  // "Da interface" resolves HERE, at query time, and not at save time:
+  // switching the app's language must be reflected without touching this setting.
+  if (!L[v]) return settings_lang_english() ? "en-US" : "pt-BR";
+  return L[v];
+}
+#define TMDB_USES(op) (is_on(AJ_TMDB_ON) && is_on(op))
+int settings_tmdb_art(void)           { return TMDB_USES(AJ_TMDB_ART); }
+int settings_tmdb_basic(void)         { return TMDB_USES(AJ_TMDB_BASIC); }
+int settings_tmdb_sheet(void)          { return TMDB_USES(AJ_TMDB_SHEET); }
+int settings_tmdb_dates(void)          { return TMDB_USES(AJ_TMDB_DATES); }
+int settings_tmdb_cast(void)         { return TMDB_USES(AJ_TMDB_CAST); }
+int settings_tmdb_prod(void)           { return TMDB_USES(AJ_TMDB_PROD); }
+int settings_tmdb_networks(void)          { return TMDB_USES(AJ_TMDB_NETWORKS); }
+int settings_tmdb_eps(void)            { return TMDB_USES(AJ_TMDB_EPS); }
+int settings_tmdb_trailers(void)       { return TMDB_USES(AJ_TMDB_TRAILERS); }
+int settings_tmdb_more(void)           { return TMDB_USES(AJ_TMDB_MORE); }
+int settings_tmdb_col(void)            { return TMDB_USES(AJ_TMDB_COL); }
+int settings_tmdb_cw(void)             { return TMDB_USES(AJ_TMDB_CW); }
+
+int settings_mdblist_on(void)      { return is_on(AJ_MDB_ON); }
+// `fonte` is an ExSource from extras.h (its order, not the order of the rows here).
+// It does NOT combine with the master on purpose: the master cuts the QUERY to mdbList,
+// and the Trakt/IMDb ratings the app has of its own accord (with no key at all)
+// are not mdbList data — hiding them along with it would punish the user for what
+// another service does. Each show_* still holds over its own source. MAL has no
+// source in today's extras — the setting stays saved waiting for it.
+int settings_mdblist_source(int source2) {
+  static const int OP[] = {
+    AJ_MDB_TRAKT, AJ_MDB_IMDB, AJ_MDB_TMDB, AJ_MDB_TOMATOES,
+    AJ_MDB_AUDIENCE, AJ_MDB_META, AJ_MDB_LETTER
+  };
+  if (source2 < 0 || source2 >= (int)(sizeof OP / sizeof *OP)) return 0;
+  return is_on(OP[source2]);
+}
+
+// Where the settings live. Up to the previous version nothing was saved: changing an
+// option only held while the app was open, and coming back later showed everything
+// at default — which makes the whole screen look decorative.
+static char dirSettings[512];
+
+
+// LITERAL values that the web app writes in the options that are not boolean. The
+// order matches, one by one, that of the corresponding labels vector — and that
+// correspondence is the contract: touching one vector without the other silently swaps
+// the person's setting. All checked in the web app's code.
+static const char *W_DISCOVER[] = { "in_search", "in_sidebar", "off", NULL };
+static const char *W_RATINGS[]     = { "SHOW_ALL", "HIDE_ALL", NULL };
+static const char *W_CW[]        = { "card", "wide", "poster", NULL };
+static const char *W_CW_ORDER[]  = { "default", "streaming_style", "split_upcoming", NULL };
+// `tmdb_language` arrives from the account already cut to the BASE ("pt", "en" — see
+// normalizeTmdbLanguageForAndroid on the web). Positional with V_TMDB_LANG: "pt"
+// becomes Portugues (Brasil), and pt-PT is unreachable through the blob — it stays as a
+// local choice only. Index 0 is a sentinel: the account always sends a
+// real language, and a language the list does not have (say "nl") keeps the current
+// value instead of inventing one.
+static const char *W_TMDB_LANG[] = {
+  "interface", "pt", "en", "es", "fr", "de", "it", "pt-pt", "ja", "ko", "zh",
+  NULL
+};
+
+// `heroSectionEnabled` -> `hero_section_enabled`. A sequence of capitals
+// counts as a single word (`homeImdbRatingsVisibility` ->
+// `home_imdb_ratings_visibility`, and not `home_i_m_d_b_...`).
+static void camelToSnake(const char *src, char *dst, size_t size) {
+  size_t w = 0;
+  int i;
+  for (i = 0; src[i] && w + 2 < size; i++) {
+    int high = src[i] >= 'A' && src[i] <= 'Z';
+    if (high && w > 0) {
+      int prevLow = src[i - 1] >= 'a' && src[i - 1] <= 'z';
+      int prevDigit = src[i - 1] >= '0' && src[i - 1] <= '9';
+      int nextLow = src[i + 1] >= 'a' && src[i + 1] <= 'z';
+      if (prevLow || prevDigit || nextLow) dst[w++] = '_';
+    }
+    dst[w++] = high ? (char)(src[i] - 'A' + 'a') : src[i];
+  }
+  dst[w] = 0;
+}
+
+static int sameNoBox(const char *a, const char *b) {
+  for (; *a && *b; a++, b++) {
+    char x = (*a >= 'A' && *a <= 'Z') ? (char)(*a - 'A' + 'a') : *a;
+    char y = (*b >= 'A' && *b <= 'Z') ? (char)(*b - 'A' + 'a') : *b;
+    if (x != y) return 1;
+  }
+  return *a || *b;   // 0 quando iguais, como strcmp
+}
+
+static const char *const *literalsOf(int op) {
+  switch (op) {
+    case AJ_DISCOVER:  return W_DISCOVER;
+    case AJ_RATINGS_HOME: return W_RATINGS;
+    // AJ_CW_SOURCE HAS NO WEB LITERALS, and used to return W_CW ("card", "wide",
+    // "poster") — a copy of the line below. It did not bite because the key is local
+    // (cwFonteLocal is never in the blob) and onlyOfThisDevice blocks it on
+    // upload; but with "Simkl" at index 3 a blob with "cw_fonte_local":
+    // "poster" would become Simkl. With no literals, unknown text is "kept".
+    case AJ_CW_STYLE:  return W_CW;
+    case AJ_CW_ORDER:   return W_CW_ORDER;
+    case AJ_TMDB_LANG: return W_TMDB_LANG;
+    case AJ_THEME:       return W_THEME;
+    default:            return NULL;
+  }
+}
+
+static int limits2(int op, int v) {
+  const Option *o = &OPTIONS[op];
+  if (o->kind == OP_CHOICE) return (v >= 0 && v < nValues(op)) ? v : value[op];
+  if (o->kind == OP_NUMBER)  return v < o->min ? o->min : (v > o->max ? o->max : v);
+  return value[op];
+}
+
+void settings_dir(const char *dir) {
+  FILE *f;
+  char path_str[600], line[96];
+  if (!dir || !*dir) return;
+  snprintf(dirSettings, sizeof dirSettings, "%s", dir);
+  // BEFORE THE LOOP, and not only at the end (#129): limits2() checks the two language
+  // rows against nValues() -> nLanguage, and what fills nLanguage is this
+  // call. At startup it had not run yet: the list had "1 value",
+  // "legendaIdioma 3" was refused as out of range and the subtitle went back to
+  // "Da conta". What saved it was main.c's SECOND read — and the Tizen
+  // migration right below writes in the middle of the first, taking the default to disk.
+  labelsOfLang();
+  snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dirSettings);
+  lang_favorites_set(-1);
+  f = fopen(path_str, "r");
+  // FIRST START ON 1.6: a fresh install, or an ajustes.txt written before 1.6
+  // (no "estilo16Local"), gets the 1.6 preset once. After that the file rules.
+  if (!f) { applyPreset16(0); return; }
+  int sawStyle16 = 0, saw161 = 0, sawTabs = 0;
+  while (fgets(line, sizeof line, f)) {
+    char key2[64]; int v, i;
+    if (sscanf(line, "%63s %d", key2, &v) != 2) continue;
+    if (!strcmp(key2, "estilo16Local")) sawStyle16 = 1;
+    if (!strcmp(key2, "barraDireitaLocal")) saw161 = 1;
+    if (!strcmp(key2, "paginaAbasLocal")) sawTabs = 1;
+    if (!strcmp(key2, "legendaFavoritos")) {
+      lang_favorites_set(v);
+      continue;
+    }
+    // Migracao da lista antiga: 6 era fanart.tv, 7 era Anime.
+    // A chave nova evita reconverter Anime nas leituras seguintes.
+    if (!strcmp(key2, "heroFundoLocal")) {
+      value[AJ_HERO_BG] = v == 7 ? HERO_ART_ANIME :
+                              v == 6 ? HERO_ART_AUTO : limits2(AJ_HERO_BG, v);
+      continue;
+    }
+    for (i = 0; i < AJ_N; i++) {
+      if (!KEY[i] || strcmp(KEY[i], key2)) continue;
+      if (OPTIONS[i].kind == OP_READ || OPTIONS[i].kind == OP_ACTION) continue;
+      // A value out of range (file from another version, or hand-edited) falls to the
+      // default instead of indexing outside the vector.
+      // Earlier versions had four dynamic options (12..15). All
+      // move to the single current dynamic option, without falling to White.
+      if (i == AJ_THEME && v >= AJ_N_THEMES && v <= AJ_N_THEMES + 3)
+        v = AJ_THEME_IMMERSIVE;
+      value[i] = limits2(i, v);
+      break;
+    }
+  }
+  fclose(f);
+  if (!sawStyle16) {
+    applyPreset16(0);
+    write_out();
+    sync_protect_settings_local();
+  } else {
+    // 1.6.1 rows follow the style the TV already uses (Classic stays Classic).
+    if (!saw161) {
+      value[AJ_BAR_RIGHT] = value[AJ_EP_THIN] = value[AJ_STYLE16] ? 1 : 0;
+      write_out();
+    }
+    if (!sawTabs) { value[AJ_PAGE_TABS] = value[AJ_STYLE16] ? 1 : 0; write_out(); }
+    txt_set_editorial(value[AJ_SOURCE_TITLES] == 1);
+    live_color_bg_oled(value[AJ_BG_OLED] == 0);
+  }
+#if defined(__EMSCRIPTEN__) && !defined(NV_TRAILER_AUTO_TIZEN)
+  // ONE-TIME MIGRATION (1.3.10): the 1.3.9 .wgt came out of a build with
+  // NV_TRAILER_AUTO_TIZEN (the one with the rating photos), so on Samsung the
+  // trailer autoplay was born ON — and any settings save
+  // in that version wrote "trailerAuto 0" to the file, which the new default
+  // above does not reach. Once, marked on disk, both go back to
+  // off; whoever wants it turns it on again and the choice sticks.
+  { char *m = data_read("trailer-1310.txt");
+    if (m) free(m);
+    else {
+      // V_ON is { Ligado, Desligado }: 1 is OFF (see is_on()).
+      value[AJ_DET_TRAILER_AUTO] = 1;
+      value[AJ_HERO_TRAILER] = 1;
+      data_write("trailer-1310.txt", "1\n");
+      write_out();
+    } }
+#endif
+  // The limit lives in rows.c; this row is only its mirror. Reading from there
+  // instead of saving avoids divergence: the settings file does not store the
+  // number, so there is no way for the two to disagree.
+  value[AJ_ROW_LIMIT] = row_limit();
+  // The choice read from disk only really exists when it reaches langs.c.
+  labelsOfLang();
+  applyLang(AJ_SUB_LANGUAGE);
+  applyLang(AJ_AUD_LANGUAGE);
+  // The chosen image ceiling applies from startup, not only when the Ajustes
+  // screen is opened. tex_start has already run (main.c); this only corrects it.
+  if (value[AJ_TEX_MB] > 0) tex_set_budget_mb(settings_tex_mb());
+}
+
+static void write_out(void) {
+  char path_str[600], tmp[600];
+  FILE *f;
+  int i;
+  if (!dirSettings[0]) return;
+  snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dirSettings);
+  snprintf(tmp, sizeof tmp, "%s/ajustes.tmp", dirSettings);
+  f = fopen(tmp, "w");
+  if (!f) return;
+  for (i = 0; i < AJ_N; i++) {
+    // "-" marks a local row (version, space, account): it has no value to
+    // store. Neither does an action. And an absent key NEVER goes to the file — it was
+    // a "(null) 0" saved this way that brought the app down on the next read.
+    if (!KEY[i] || KEY[i][0] == '-') continue;
+    if (OPTIONS[i].kind == OP_READ || OPTIONS[i].kind == OP_ACTION) continue;
+    fprintf(f, "%s %d\n", KEY[i], value[i]);
+  }
+  fprintf(f, "legendaFavoritos %d\n", lang_favorites_mask());
+  fclose(f);
+  rename(tmp, path_str);
+  // SAMSUNG (#85, 21/09/2026): the file lives in IDBFS, and IDBFS only goes to
+  // IndexedDB when someone marks the filesystem as dirty. This
+  // writer writes outside data_write and never marked it: any
+  // local setting (poster border, poster size, depth, accent
+  // colour, source when playing) survived only until the next flush that
+  // ANOTHER module asked for — and in an app that only browsed, until the next startup,
+  // where it went back to default. On LG the disk is real and none of this happened.
+  data_mark_dirty(0);
+}
+
+
+// Audio and subtitle languages of the blob. They do NOT go through the options loop below
+// because their value is not an enum index, it is an ISO code ("en", "pt") —
+// and because the web's sentinels ("DEVICE", "none", "off") need to become
+// "no filter" instead of becoming an invented language. See langs.h.
+//
+// MEASURED in the web app (profileSettingsSyncService.js:1066): the four keys
+// live under `player_settings`, already in snake_case, like the rest of the blob.
+static void langsOfBlob(const char *json, const char *end_pos) {
+  static const struct { const char *key2; void (*applies)(const char *); } M[] = {
+    { "subtitle_preferred_language",         lang_account_subtitle  },
+    { "subtitle_secondary_language",         lang_account_subtitle2 },
+    { "preferred_audio_language",            lang_account_audio    },
+  };
+  size_t k;
+  for (k = 0; k < sizeof M / sizeof *M; k++) {
+    char raw[80], text[80];
+    size_t n;
+    if (!js_raw(json, end_pos, M[k].key2, raw, sizeof raw)) continue;
+    if (raw[0] == '{' &&
+        !js_raw(raw, raw + strlen(raw), "value", text, sizeof text))
+      continue;
+    if (raw[0] != '{') snprintf(text, sizeof text, "%s", raw);
+    n = strlen(text);
+    if (n >= 2 && text[0] == '"') { memmove(text, text + 1, n - 2); text[n - 2] = 0; }
+    else if (!strcmp(text, "null")) text[0] = 0;
+    M[k].applies(text);
+  }
+  printf("[settings] account languages: subtitle=\"%s\" audio=\"%s\"\n",
+         lang_subtitle(), lang_audio());
+  fflush(stdout);
+}
+
+int settings_apply_blob(const char *json) {
+  const char *end_pos;
+  int i, changed = 0, recognized = 0;
+  if (!json || !*json) return 0;
+  end_pos = json + strlen(json);
+  langsOfBlob(json, end_pos);
+
+  for (i = 0; i < AJ_N; i++) {
+    char snake[80], wrapper[400], raw[160];
+    int new_one;
+    // A read/action row has no value; a key with "-" is a local marker
+    // (heroCatalogKeys, version, space) and does not come from the blob.
+    if (OPTIONS[i].kind == OP_READ || OPTIONS[i].kind == OP_ACTION) continue;
+    if (!KEY[i] || KEY[i][0] == '-') continue;
+    // MEASURED on the TV, with a real account: the blob is NOT a flat map of
+    // camelCase. It is
+    //   {"version":1,"features":{"layout_settings":{
+    //      "hero_section_enabled":{"type":"boolean","value":true}, ...}}}
+    // — key in snake_case, nested by "feature", and the value WRAPPED in an
+    // object with a type. Searching for `heroSectionEnabled` the app found zero
+    // keys in 12 KB of settings and applied nothing, with no error at all.
+    //
+    // The search by name ignores the nesting on purpose: js_raw scans the
+    // whole text, and the names of these keys are unique in the document.
+    camelToSnake(KEY[i], snake, sizeof snake);
+    if (!js_raw(json, end_pos, snake, wrapper, sizeof wrapper) &&
+        !js_raw(json, end_pos, KEY[i], wrapper, sizeof wrapper)) continue;
+    if (wrapper[0] == '{') {
+      // Unwraps {"type":...,"value":X}. The `type` comes before the `value` in the
+      // web's encoder, so the first "value" key is the right one.
+      if (!js_raw(wrapper, wrapper + strlen(wrapper), "value",
+                    raw, sizeof raw)) continue;
+    } else {
+      snprintf(raw, sizeof raw, "%s", wrapper);
+    }
+
+    if (!strcmp(raw, "true") || !strcmp(raw, "false")) {
+      // The first label of V_ON is "Ligado" and that of V_RAIL is "Recolhida" —
+      // in both, index 0 is the web's `true`. A useful coincidence, but a
+      // coincidence: if a new vector starts with the off state, it
+      // needs its own literals in literalsOf().
+      new_one = !strcmp(raw, "true") ? 0 : 1;
+    } else if (raw[0] == '"') {
+      const char *const *lit = literalsOf(i);
+      char text[128];
+      size_t n = strlen(raw);
+      if (n < 2) continue;
+      if (n - 2 >= sizeof text) continue;
+      memcpy(text, raw + 1, n - 2);
+      text[n - 2] = 0;
+      new_one = -1;
+      // CASE-INSENSITIVE comparison. MEASURED on the TV: the server stores these enums in
+      // UPPER CASE ("IN_SEARCH", "CARD", "DEFAULT") while the web app's JS code writes them in
+      // lower case. Reading only the web code led to rejecting
+      // the real value — and the rejection was CORRECT (better to keep than
+      // invent), but the effect was that the setting never arrived.
+      if (lit) { int k; for (k = 0; lit[k]; k++) if (!sameNoBox(lit[k], text)) { new_one = k; break; } }
+      if (new_one < 0) {
+        // A value this app does not know (new web version, new option).
+        // Keeping what is there is the right answer: choosing a default here
+        // would invent a preference the person never set.
+        printf("[settings] %s=\"%s\" not recognized; kept\n", KEY[i], text);
+        continue;
+      }
+    } else if ((raw[0] >= '0' && raw[0] <= '9') || raw[0] == '-' || raw[0] == '.') {
+      new_one = (int)(atof(raw) + 0.5);
+    } else {
+      continue;   // null, object, array: nothing to apply
+    }
+
+    recognized++;
+    // DYNAMIC THEME BELONGS TO THIS TV, and the account does not undo it. The blob only knows the
+    // twelve web themes (W_THEME), so what comes from it is always one of those — and
+    // applying it over "Dinâmica imersiva" would swap the choice
+    // the person made here for the one they made on their phone. With a FIXED theme here, the
+    // account keeps ruling as it always did.
+    if (i == AJ_THEME && themeDynamic()) {
+      printf("[settings] account selected_theme kept in the account: dynamic theme is local\n");
+      continue;
+    }
+    new_one = limits2(i, new_one);
+    if (new_one != value[i]) { value[i] = new_one; changed++; }
+  }
+
+  if (changed) write_out();   // what came from the account must survive startup
+  // ALWAYS log, even zero. "No line in the log" has two opposite
+  // readings — the blob was not applied, or it was applied and everything was already the same —
+  // and without the number there is no way to tell which. It was exactly the doubt left
+  // over from the first check on the TV.
+  printf("[settings] account blob: %d key(s) recognized, %d changed\n",
+         recognized, changed);
+  return changed;
+}
+
+// ---------------------------------------------------------------- upload (#85)
+//
+// THE RETURN PATH of the blob: what the person changed on THIS TV goes into the account's
+// `settings_json` object and sync.c pushes it. Before this the TV only READ the blob,
+// and the only defence against the next startup undoing the local change was
+// to stop applying the account (ajustes-locais.txt) — that is, to diverge silently.
+//
+// THE STITCHING IS TEXTUAL, and not an object rebuilt field by field. Two reasons,
+// both measured in this project:
+//   - the real blob has MANY more keys than this app knows (that is what
+//     blew the 4096-byte vector of the reader's first version). Rebuilding the
+//     object here would send back a blob with only the ~40 keys from here, and the
+//     server keeps whatever comes: the TV would ERASE the preferences that only the web
+//     app has. It is the same defect as "an empty list erases everything" in section 1.6.
+//   - the key is nested by feature ("layout_settings", "player_settings",
+//     "theme_settings"...) and this app does not know which feature each key lives in.
+//     Rewriting in place, it does not need to know.
+//
+// That is why the rule is strict: ONLY A KEY THAT ALREADY EXISTS IN THE BLOB is rewritten, and
+// only its value. A key the account does not have is not invented — inventing it
+// would require guessing the feature and the `type`, and a blob with the wrong shape is worse
+// than one key fewer.
+static int onlyOfThisDevice(int op) {
+  switch (op) {
+    // LAYOUT/DEVICE: they do not go up even if the blob has the key.
+    // The rule that separates: if the value describes THIS TV (RAM, panel, network,
+    // logging consent) or a choice that only this port has, it stays.
+    // The living-room TV and the bedroom one do not have the same memory or the same screen, and the
+    // account is only one.
+    case AJ_RESOLUTION:      /* pedir superficie 4K: depende do painel */
+    case AJ_TEX_MB:         /* image memory ceiling: depends on RAM */
+    case AJ_QUALITY_IMG:  /* resolucao da arte decodificada: idem */
+    case AJ_SEND_AUTO:     /* consent to send logs from this device */
+    case AJ_ANIM:           /* animacoes reduzidas: acessibilidade nesta TV */
+    case AJ_LANG:         /* idioma da interface deste aparelho */
+    case AJ_SOURCE_APP:      /* fonte visual desta TV */
+    case AJ_ROW_LIMIT:     /* fileiras da home: por aparelho (fileirasui-p<N>.txt) */
+    case AJ_ROW_ORDER:
+    case AJ_TRAKT_ROWS:
+    case AJ_CW_SOURCE:
+    case AJ_BORDER_FOCUS:
+    case AJ_TRAILER_POSTER:
+    case AJ_NEXT_AUTO:
+    case AJ_PROT_DELAY: case AJ_PROT_SOURCE: case AJ_PROT_SWAP:
+    case AJ_PROT_CLOCK: case AJ_PROT_INFO:
+    case AJ_AVAILABLE:
+    case AJ_TREND:
+    case AJ_HERO_ROTATION:
+    case AJ_STYLE16: case AJ_SOURCE_TITLES: case AJ_FOCUS_GLOW:
+    case AJ_FOCUS_DARKENS: case AJ_BG_OLED:
+    case AJ_BAR_RIGHT: case AJ_EP_THIN: case AJ_PAGE_TABS:
+    case AJ_SUB_HDR: case AJ_SUB_UP: case AJ_CTRL_HDR:
+    case AJ_SOURCE_MANUAL:
+    case AJ_SOURCE_AUTO:
+    case AJ_SOURCE_REFILL:
+    case AJ_SAVED_DEST:
+    // Highlight art: the web does not have the keys (heroFundoLocalV2,
+    // heroDifferentFromCard); they stay on this device even if a future blob
+    // brings something with the same name.
+    case AJ_HERO_BG:
+    case AJ_HERO_ART_DIF:
+    // Trailer source: what plays depends on the TV (YouTube only on Samsung; the
+    // Samsung IMDb depends on the recommendations service), so the choice is
+    // this device's.
+    case AJ_TRAILER_SOURCE:
+    case AJ_MENU_DISCOVER:
+    case AJ_COLOR_LOGO:       /* only exists with the dynamic themes, which are local */
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+// Where the value of `chave` is inside [ini,fim): *vi points to the first
+// character of the value and *vf to the one after the last. 1 when found.
+//
+// It looks for the key BETWEEN QUOTES and requires the colon: without that, "value" would match
+// part of "values" and any text that contained the word.
+static int findValue(const char *ini, const char *end_pos, const char *key2,
+                      const char **vi, const char **vf) {
+  char target[96];
+  const char *p;
+  size_t n;
+  n = (size_t)snprintf(target, sizeof target, "\"%s\"", key2);
+  if (n >= sizeof target) return 0;
+  for (p = ini; p && (p = strstr(p, target)) != NULL && p < end_pos; p += n) {
+    const char *v = p + n;
+    while (v < end_pos && (unsigned char)*v <= ' ') v++;
+    if (v >= end_pos || *v != ':') continue;
+    v++;
+    while (v < end_pos && (unsigned char)*v <= ' ') v++;
+    if (v >= end_pos) return 0;
+    if (*v == '{' || *v == '[') { *vf = js_end(v); }
+    else if (*v == '"') {
+      const char *q = v + 1;
+      while (q < end_pos && *q != '"') q += (*q == '\\' && q + 1 < end_pos) ? 2 : 1;
+      *vf = (q < end_pos) ? q + 1 : end_pos;
+    } else {
+      const char *q = v;
+      while (q < end_pos && *q != ',' && *q != '}' && *q != ']' &&
+             (unsigned char)*q > ' ') q++;
+      *vf = q;
+    }
+    if (!*vf || *vf > end_pos) return 0;
+    *vi = v;
+    return 1;
+  }
+  return 0;
+}
+
+// The local value of `op` in the SAME format as what is already in the blob. 0 when it
+// cannot be written faithfully — and then the key is not touched, which is always the
+// right answer: sending a type different from what the server stores would make the web
+// app read the wrong preference, or none.
+static int textOfValue(int op, const char *vi, const char *vf,
+                        char *dst, size_t size) {
+  size_t n = (size_t)(vf - vi);
+  if (n >= 4 && !strncmp(vi, "true", 4))  { snprintf(dst, size, "%s", value[op] == 0 ? "true" : "false"); return 1; }
+  if (n >= 5 && !strncmp(vi, "false", 5)) { snprintf(dst, size, "%s", value[op] == 0 ? "true" : "false"); return 1; }
+  if (*vi == '"') {
+    const char *const *lit = literalsOf(op);
+    int k, upper = 0, hasLow = 0;
+    size_t i;
+    if (!lit) return 0;
+    for (k = 0; k <= value[op]; k++) if (!lit[k]) return 0;   // fora da lista
+    // THE SERVER'S CASE, and not the JS code's. MEASURED on the TV: the account stores
+    // these enums in UPPER CASE ("IN_SEARCH", "CARD") while the web writes them
+    // in lower case, and the read here is case-insensitive precisely for that. On
+    // writing there is no such slack — returning the case the server already used is the
+    // only way not to change the value's form for everyone.
+    for (i = 1; i + 1 < n; i++) {
+      if (vi[i] >= 'a' && vi[i] <= 'z') hasLow = 1;
+      if (vi[i] >= 'A' && vi[i] <= 'Z') upper = 1;
+    }
+    upper = upper && !hasLow;
+    snprintf(dst, size, "\"%s\"", lit[value[op]]);
+    if (upper) for (i = 0; dst[i]; i++)
+      if (dst[i] >= 'a' && dst[i] <= 'z') dst[i] = (char)(dst[i] - 'a' + 'A');
+    return 1;
+  }
+  if ((*vi >= '0' && *vi <= '9') || *vi == '-' || *vi == '.') {
+    snprintf(dst, size, "%d", value[op]);
+    return 1;
+  }
+  return 0;   // null, object, array: nothing to write
+}
+
+typedef struct { const char *vi, *vf; char text[160]; } Swap;
+
+int settings_merge_blob(const char *base, char **out2) {
+  Swap swap_[AJ_N];
+  int n = 0, i, j;
+  const char *end_pos, *p;
+  char *out;
+  size_t cap, w = 0;
+
+  if (out2) *out2 = NULL;
+  if (!base || !*base || !out2) return 0;
+  end_pos = base + strlen(base);
+
+  for (i = 0; i < AJ_N; i++) {
+    char snake[80];
+    const char *vi, *vf, *ei, *ef;
+    if (OPTIONS[i].kind == OP_READ || OPTIONS[i].kind == OP_ACTION) continue;
+    if (!KEY[i] || KEY[i][0] == '-') continue;
+    if (onlyOfThisDevice(i)) continue;
+    // DYNAMIC THEME DOES NOT GO UP. The web does not have that theme: writing "DYNAMIC" to the
+    // account would leave the web without a theme it knows how to draw, and writing the default
+    // ("WHITE") in its place would ERASE the theme the person chose there — the phone's
+    // JADE would turn white because they turned on dynamic on the TV. The account's value
+    // stays exactly as it is (the stitching does not touch the key), which is the right
+    // "default": the last fixed theme the account knows.
+    if (i == AJ_THEME && themeDynamic()) continue;
+    camelToSnake(KEY[i], snake, sizeof snake);
+    if (!findValue(base, end_pos, snake, &vi, &vf) &&
+        !findValue(base, end_pos, KEY[i], &vi, &vf)) continue;
+    // Value wrapped in {"type":...,"value":X}: what is rewritten is the X.
+    if (*vi == '{' && findValue(vi, vf, "value", &ei, &ef)) { vi = ei; vf = ef; }
+    if (!textOfValue(i, vi, vf, swap_[n].text, sizeof swap_[n].text)) {
+      printf("[settings] %s has no shape to upload; kept as it is in the account\n",
+             KEY[i]);
+      continue;
+    }
+    // Already equal: it does not enter the stitching. It also serves as a brake — a cycle in which
+    // nothing really changed does not generate a push.
+    if ((size_t)(vf - vi) == strlen(swap_[n].text) &&
+        !strncmp(vi, swap_[n].text, strlen(swap_[n].text))) continue;
+    swap_[n].vi = vi; swap_[n].vf = vf;
+    n++;
+  }
+  if (!n) return 0;
+
+  // By position, so the stitching is a single pass. n is small (dozens) and the
+  // simple insertion is shorter to check than the alternative.
+  for (i = 1; i < n; i++) {
+    for (j = i; j > 0 && swap_[j - 1].vi > swap_[j].vi; j--) {
+      Swap t = swap_[j - 1];
+      swap_[j - 1] = swap_[j]; swap_[j] = t;
+    }
+  }
+
+  cap = strlen(base) + 1;
+  for (i = 0; i < n; i++) cap += strlen(swap_[i].text);
+  out = (char *)malloc(cap);
+  if (!out) return 0;
+  p = base;
+  for (i = 0; i < n; i++) {
+    size_t pre = (size_t)(swap_[i].vi - p), t = strlen(swap_[i].text);
+    memcpy(out + w, p, pre); w += pre;
+    memcpy(out + w, swap_[i].text, t); w += t;
+    p = swap_[i].vf;
+  }
+  memcpy(out + w, p, (size_t)(end_pos - p)); w += (size_t)(end_pos - p);
+  out[w] = 0;
+  *out2 = out;
+  printf("[settings] %d setting(s) from this TV go into the account blob\n", n);
+  return n;
+}
+
+// Every active option appears on screen once. The hidden legacy options remain
+// in the file and in the blob for compatibility, with no visual control.
+// This cannot be demanded of the
+// compiler (TELA is a list of items, not a vector indexed by the enum),
+// so the check is at startup and it SHOUTS in the log; tests/settings_sections.sh
+// does the same count by reading the code, in the suite.
+//
+// What the error would cost without it: an option outside TELA is neither drawn nor
+// reached — the setting vanishes from the TV without warning, which was the defect of
+// "Arredondamento do cartaz" when the SECOES bands got out of step with the enum.
+static void focusSection(int s);
+static void focusOption(int op);
+static void checkScreen(void) {
+  int i, times[AJ_N] = { 0 };
+  for (i = 0; i < AJ_N_SCREEN; i++)
+    if (SCREEN[i].kind == IT_OPC && SCREEN[i].op >= 0 && SCREEN[i].op < AJ_N)
+      times[SCREEN[i].op]++;
+  for (i = 0; i < AJ_N; i++)
+    if (i != AJ_RAIL && i != AJ_RAIL_MODERN && i != AJ_RAIL_BLUR &&
+        i != AJ_COLOR_LOGO && i != AJ_DISCOVER &&
+        i != AJ_STALKER_PORTAL && i != AJ_STALKER_MAC && i != AJ_STALKER_CLEAR &&
+        i != AJ_XTREAM_SERVER && i != AJ_XTREAM_USER &&
+        i != AJ_XTREAM_PASSWORD && i != AJ_XTREAM_CLEAR && times[i] != 1)
+      printf("[settings] option %d (\"%s\") appears %d time(s) in SCREEN\n",
+             i, OPTIONS[i].label2, times[i]);
+  if (SCREEN[0].kind != IT_SEC)
+    printf("[settings] SCREEN doesn't start with a category\n");
+  if (nSections != (int)(sizeof SECTION_HELP / sizeof *SECTION_HELP))
+    printf("[settings] %d categories and %d help phrases\n", nSections,
+           (int)(sizeof SECTION_HELP / sizeof *SECTION_HELP));
+  fflush(stdout);
+}
+
+// EVERY DEFAULT FITS IN ITS LIST. `valor[]` is positional and hand-written, and
+// an option inserted in the middle of the enum without the matching initialiser shifts
+// all the following defaults — that is how the row limit's 7 ended up
+// in a two-item list and the screen broke when drawing the value.
+//
+// Checking costs 91 comparisons once per startup, and what it finds is
+// FIXED on the spot: a default outside the list becomes the first item. The line in the
+// log says which option, so the real fix (the missing initialiser)
+// happens in the right place.
+static int nValues(int op);
+// THE LIMIT IS nValues's, and not the table's `n` (#129). The two language
+// rows have n=2 in the const table and the real list (nLanguage) — checking against 2
+// zeroed every language chosen beyond "Da conta" on each opening of this screen,
+// and the next save took the zero to disk: "English does not stay saved".
+// Seen in the field logs from 1.4.1 to 1.4.3: "padrao fora da lista em 4
+// (\"Idioma do áudio\"): 30 de 2 valores".
+static void checkDefaults(void) {
+  int i;
+  for (i = 0; i < AJ_N; i++) {
+    const Option *o = &OPTIONS[i];
+    int n = nValues(i);
+    if (o->kind == OP_CHOICE && n > 0 && (value[i] < 0 || value[i] >= n)) {
+      printf("[settings] default outside the list at %d (\"%s\"): %d of %d values"
+             " — `valor[]` vector misaligned; using the first\n",
+             i, o->label2, value[i], n);
+      value[i] = 0;
+    }
+  }
+  fflush(stdout);
+}
+
+// BACKGROUND: the art of the title the home had in focus, blurred, as on 1.6.
+// One full-screen layer (the clear colour underneath is already the dark
+// base), generated once per opening. Without art it stays the plain dark
+// background, which is what this screen always had.
+static char bgGenerated[512];
+static int  bgFailures;
+void settings_bg_blurred(void) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  // 1.6 + OLED (Roro, 2026-12-09: "it isn't very visible when the background
+  // shows a blurred version of the last poster"): true black, with only a
+  // faint glow of the accent colour in the top-left corner so the screen is
+  // not a flat void. One soft quad instead of a full-screen blurred layer.
+  if (settings_bg_oled()) {
+    float ar, ag, ab; settings_accent(&ar, &ag, &ab);
+    GfxRect light = { -520.0f, -560.0f, 1700.0f, 1300.0f };
+    gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.10f);
+    (void)screen;
+    return;
+  }
+  const char *art_img = home_art_hero();
+  if (art_img && art_img[0] && strcmp(art_img, bgGenerated) && bgFailures < 120) {
+    GLuint tex = tex_get_hero(art_img);
+    if (tex && gfx_blur_available(1)) {
+      gfx_blur_generate(1, tex, tex_aspect(art_img));
+      snprintf(bgGenerated, sizeof bgGenerated, "%s", art_img);
+      bgFailures = 0;
+    } else bgFailures++;   // art still decoding; give up after ~2 s
+  }
+  if (bgGenerated[0]) gfx_blur_draw(1, screen, 0.75f);
+}
+
+int settings_start(void) {
+  buildScreen();
+  checkScreen();
+  // BEFORE checking: it is labelsOfLang that fills nLanguage.
+  labelsOfLang();
+  checkDefaults();
+  // Outside the positional vector on purpose: that vector already has fewer
+  // entries than the enum (the last ones stay at 0), and a 1 in the wrong place
+  // would turn on something else. The file, read afterwards, overwrites it.
+  value[AJ_SEND_AUTO] = 1;
+  // BUG (#82/#86, 1.3.9 and 1.3.10): there was a Samsung block here writing
+  // AJ_DET_TRAILER_AUTO = AJ_HERO_TRAILER = 1 (off) as the "factory
+  // default". But settings_start() runs EVERY TIME the Ajustes screen
+  // opens (app.c, SCREEN_SETTINGS), after settings_dir() has already read the
+  // file — and nothing re-reads it. Whoever turned the trailer on, left and came back
+  // found both off again, and the next save took the
+  // off state to disk: it is rawldon's "the settings aren't retained". The
+  // factory default is the positional valor[] (1 = off on both
+  // rows), and whoever came from 1.3.9 with autoplay born on gets the
+  // one-time reset in settings_dir() (mark trailer-1310.txt).
+  scrollY = 0.0f; velY = 0.0f; quit = 0; quitArmed = 0;
+  bgFailures = 0;
+  // Reopens on the category it was on, with focus on the index (see focusIndex).
+  if (secCurrent < 0 || secCurrent >= nSections) secCurrent = 0;
+  focusIndex = 1;
+  focusSearch = 0; searchIsOpen = 0; fieldSearch = 0;
+  focusSection(secCurrent);
+  // "Experimentar a cor viva" (news card): opens on Aparencia with
+  // focus ALREADY on the colour row, and not on the index — whoever pressed the button wants to
+  // change the colour, not find where it lives.
+  if (openInColor) { openInColor = 0; focusOption(AJ_THEME); }
+  rowIsOpen = 0; rowFocus = 0; rowField = 0; rowTook = 0; rowTop = 0;
+  emEdition = 0; choiceIsOpen = 0; favoritesIsOpen = 0;
+  value[AJ_ROW_LIMIT] = row_limit();
+  // Here too, and not only in settings_dir: without a settings file that path
+  // returns early and the labels would be empty on the screen's first opening.
+  labelsOfLang();
+  return 1;
+}
+void settings_end(void) { }
+int settings_wants_quit(void) { int v = quit; quit = 0; return v; }
+
+// Value of the read-only rows. The disk space is NOT an invented number:
+// it comes from the texture cache, which is exactly what "imagens" consumes on the
+// device — a fixed number here would be a lie and would never change.
+// TRAKT SYNC STATUS (trakt_watched.c). Everything here goes to the screen, so
+// every piece goes through i18n().
+static const char *textTrakt(int op) {
+  static char tk[160];
+  TvState e;
+  if (trakt_auth_state() != TRA_ON && !trakt_active())
+    return op == AJ_TK_SYNC ? "" : i18n("Trakt not connected");
+  trakt_watched_state(&e);
+  if (op == AJ_TK_SYNC)
+    return e.state == TV_RUNNING ? i18n("syncing…") : "";
+  if (op == AJ_TK_LAST) {
+    char when[48] = "";
+    if (e.when) {
+      long sec = (long)(time(NULL) - e.when);
+      if (sec < 60) snprintf(when, sizeof when, "%s", i18n("just now"));
+      else if (sec < 3600) snprintf(when, sizeof when, i18n("%d min ago"), (int)(sec / 60));
+      else if (sec < 86400) snprintf(when, sizeof when, i18n("%d h ago"), (int)(sec / 3600));
+      else snprintf(when, sizeof when, i18n("%d days ago"), (int)(sec / 86400));
+    }
+    if (e.state == TV_RUNNING) return i18n("syncing…");
+    if (e.state == TV_ERROR) {
+      // Short: the value column fits about 28 characters.
+      if (e.errorHttp == 401 || e.errorHttp == 403)
+        return i18n("failed: reconnect Trakt");
+      if (e.errorHttp == 0) return i18n("failed: no answer");
+      if (e.errorHttp < 0) return i18n("failed: list incomplete");
+      snprintf(tk, sizeof tk, i18n("failed: HTTP %d"), e.errorHttp);
+      return tk;
+    }
+    if (!when[0]) return i18n("aguardando");
+    snprintf(tk, sizeof tk, "%s", when);   // `quando` dies with this call
+    return tk;
+  }
+  if (!e.when && !e.movies && !e.series && !e.list) return "—";
+  if (op == AJ_TK_MOVIES) { snprintf(tk, sizeof tk, "%d", e.movies); return tk; }
+  if (op == AJ_TK_EPS)    { snprintf(tk, sizeof tk, "%d", e.episodes); return tk; }
+  if (op == AJ_TK_SERIES) {
+    snprintf(tk, sizeof tk, i18n("%d · %d caught up"), e.series, e.completed_ones);
+    return tk;
+  }
+  if (op == AJ_TK_LIST) {
+    snprintf(tk, sizeof tk, i18n("%d titles"), e.list);
+    return tk;
+  }
+  return "";
+}
+
+static const char *textRead(int op) {
+  static char buf[64];
+  if (op >= AJ_TK_LAST && op <= AJ_TK_SYNC)
+    return textTrakt(op);
+  if (op == AJ_SEEKR_KEY) {
+    if (seekrKeyInvalidUntil && SDL_GetTicks() < seekrKeyInvalidUntil)
+      return "Invalid key";
+    if (!seekr_key_configured()) return "Set up key";
+    if (seekr_key_personal_configured()) {
+      switch (seekr_state()) {
+        case SEEKR_EST_OK:         return "Working";
+        case SEEKR_EST_REFUSED:   return "Key rejected by Seekr";
+        case SEEKR_EST_LIMIT:     return "Daily limit reached";
+        case SEEKR_EST_NO_PREVIEW: return "Key saved · last title had none";
+        case SEEKR_EST_NET:       return "Couldn't reach Seekr";
+        default:                   return "Key saved";
+      }
+    }
+    snprintf(buf, sizeof buf, i18n("App key · %d/40 today"), seekr_used_today());
+    return buf;
+  }
+  if (op == AJ_SUB_FAVORITES) {
+    int mask = lang_favorites_mask(), n = 0;
+    if (mask < 0) return i18n("All");
+    for (int i = 0; i < lang_favorite_n(); i++) if (mask & (1 << i)) n++;
+    snprintf(buf, sizeof buf, i18n("%d language(s)"), n);
+    return buf;
+  }
+  // MASKED, always. This screen gets photographed and pasted into issues — that is how
+  // the Tracking panel report arrived. The portal comes out without the scheme and the MAC
+  // with only the last two octets: enough for the person to recognise WHICH
+  // registration is there, not enough for anyone to use their access.
+  if (op == AJ_STALKER_PORTAL)
+    return stalker_configured() ? stalker_portal_short() : i18n("Not set up");
+  if (op == AJ_STALKER_MAC)
+    return stalker_configured() ? stalker_mac_masked() : i18n("Not set up");
+  if (op == AJ_XTREAM_SERVER)
+    return strcmp(xtream_server_short(), "-") ? xtream_server_short() : i18n("Not set up");
+  if (op == AJ_XTREAM_USER)
+    return strcmp(xtream_user(), "-") ? xtream_user() : i18n("Not set up");
+  if (op == AJ_XTREAM_PASSWORD)
+    return strcmp(xtream_password_masked(), "-") ? xtream_password_masked() : i18n("Not set up");
+  if (op == AJ_SEND_LOG) {
+    switch (notices_send_state()) {
+      case 1:  return i18n("sending…");
+      case 2:
+        // The link alone (Roro, 09/12: the row showed just "sent"): "sent:
+        // dpaste.com/..." was wider than the value column, and the cut by
+        // word dropped the whole link. It is also big in the info column.
+        if (notices_send_link()[0]) return notices_send_link();
+        return i18n("sent. Thank you.");
+      case 3:  return i18n("could not send");
+      default: return "";
+    }
+  }
+  if (op == AJ_VERSION_I) {
+    // With a newer release on GitHub, the row says both.
+    if (update_new()[0]) {
+      snprintf(buf, sizeof buf, i18n("%s · new: %s"), AJ_VERSION, update_new());
+      return buf;
+    }
+    return AJ_VERSION;
+  }
+  if (op == AJ_PROFILE_ACTIVE) {
+    static char bufp[80];
+    int i;
+    for (i = 0; i < profiles_n(); i++)
+      if (profiles_item(i)->idx_ == profiles_active()) return profiles_item(i)->name_str;
+    // Without a profile list, saying "Perfil 1" is more honest than leaving it empty: it is
+    // literally what the app is using in p_profile_id.
+    snprintf(bufp, sizeof bufp, i18n("Profile %d"), profiles_active());
+    return bufp;
+  }
+  // EVERY VALUE FROM HERE GOES TO THE SCREEN, SO EVERY VALUE GOES THROUGH i18n().
+  //
+  // These came back RAW and the scan did not see them: it looks at the literal handed
+  // to a DRAWING function, and here the literal is returned by a `return` — whoever
+  // draws receives a `const char *` and has no way of knowing where it came from. Twelve
+  // literals went through this way, and the reporter of #23 read them on the TV in English:
+  // "conectado" and "conectar" on the Trakt and Simkl rows.
+  //
+  // Rule for whoever edits this function: if the text appears in the Ajustes list,
+  // it is interface. There is no value "too technical to translate" here.
+  if (op == AJ_SYNC) {
+    switch (sync_state()) {
+      case SYNC_RUNNING: return i18n("syncing…");
+      case SYNC_FAILED:  return i18n("falhou");
+      case SYNC_READY:  return sync_summary();
+      default:           return session_logged_in() ? i18n("aguardando") : i18n("no account");
+    }
+  }
+  if (op == AJ_TRAKT) {
+    switch (trakt_auth_state()) {
+      case TRA_ON:     return i18n("conectado");
+      case TRA_REQUESTING:    return i18n("preparing…");
+      case TRA_WAITING: return i18n("aguardando");
+      case TRA_ERROR:       return i18n("falhou");
+      case TRA_INVALID:   return i18n("expired — reconnect");
+      default:             return i18n("conectar");
+    }
+  }
+  if (op == AJ_SIMKL) {
+    switch (simkl_auth_state()) {
+      case SMK_ON:     return i18n("conectado");
+      case SMK_REQUESTING:    return i18n("preparing…");
+      case SMK_WAITING: return i18n("aguardando");
+      case SMK_ERROR:       return i18n("falhou");
+      default:             return i18n("conectar");
+    }
+  }
+  if (op == AJ_ADDONS) {
+    int i, is_on = 0, n = addons_n();
+    for (i = 0; i < n; i++) if (addons_active(i)) is_on++;
+    snprintf(buf, sizeof buf, i18n("%d of %d"), is_on, n);
+    return buf;
+  }
+  if (op == AJ_PLUGINS) {
+    snprintf(buf, sizeof buf, i18n("%d of %d"), plugins_active(), plugins_n());
+    return buf;
+  }
+  // Armed by the first OK, the row says what the second does. At rest it says
+  // nothing: the chevron already means "OK does something here".
+  if (op == AJ_QUIT) return quitArmed == op ? i18n("OK again to sign out") : "";
+  if (op == AJ_STALKER_CLEAR || op == AJ_XTREAM_CLEAR)
+    return quitArmed == op ? i18n("OK again to remove") : "";
+  if (op == AJ_MDB_KEY) {
+    // The key arrives through the ACCOUNT (sync.c -> extras_set_key) or through the
+    // file art/mdblist.txt. It shows only the state, never the characters — the
+    // row is read-only precisely because there is no keyboard on this screen.
+    return extras_mdblist_has_key() ? i18n("definida") : i18n("ausente");
+  }
+  if (op == AJ_HERO_CATALOGS) {
+    // "Todos" with an empty list is what the web writes (common_all), and is the state
+    // of the owner's profile. A "0" there would read as "none", the opposite of what it is.
+    if (heroCatalogs <= 0) return i18n("All");
+    snprintf(buf, sizeof buf, "%d", heroCatalogs);
+    return buf;
+  }
+  if (op == AJ_SPACE) {
+    // SHORT ENOUGH TO FIT IN THE COLUMN: "201.0 MB em 209 imagens" was
+    // cut to "209..." on the TV, and the number that was left was the least useful. The
+    // detail (budget, chart, what is on screen) goes in the right-hand
+    // panel, which has room — see drawPanelImages.
+    int items = 0; long bytes = 0;
+    tex_stats(&items, NULL, &bytes, NULL, NULL);
+    snprintf(buf, sizeof buf, i18n("%.1f MB · %d images"), bytes / 1048576.0, items);
+    return buf;
+  }
+  // ACTION WITH NO VALUE OF ITS OWN. This `return` was the image memory's, and every
+  // action that had no branch above fell into it: "Ordenar e ativar fileiras"
+  // showed "100.1 MB em 119..." in the value column (owner's photo, 16/09).
+  // Not even "Abrir": the row's "›" chevron already says that OK leads somewhere, and
+  // the word repeated on every action only pushed the label into the cut.
+  if (OPTIONS[op].kind == OP_ACTION) return "";
+  return "";
+}
+
+// An option can be INACTIVE because of another — the web hides the row
+// (`model.layout.modernSidebar ? "" : renderToggleRow(...)`), but hiding on a
+// D-pad changes the count of rows under the user's finger at every tap. Here
+// it stays in place, dimmed and without arrows: the dependency stays visible instead of
+// the row vanishing.
+static int inactive(int op) {
+  switch (op) {
+    case AJ_RAIL:         return settings_rail_modern();
+    case AJ_RAIL_BLUR:    return !settings_rail_modern();
+    case AJ_HERO_CATALOGS: return !settings_hero_on();
+    case AJ_CW_OK: case AJ_CW_SOURCE:
+    case AJ_CW_STYLE: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
+    case AJ_CW_NOT_SHOWN: case AJ_CW_ORDER:
+      return !settings_cw_on();
+    case AJ_CW_BLUR_NEXT: return !settings_cw_on() || !settings_cw_thumb_episode();
+    case AJ_EXPAND_DELAY: return !settings_expand_poster();
+    case AJ_TRAILER_POSTER: return !settings_expand_poster();
+    case AJ_PROT_SWAP: case AJ_PROT_INFO:
+      return settings_screensaver_source() == SCREENSAVER_SO_CLOCK;
+    // Without a new version on GitHub there is nothing to update: the row stays
+    // visible and DIMMED, instead of vanishing — vanishing would change the row count
+    // under the finger, which is the rule already written for the Layout screen.
+    case AJ_UPDATE:    return !update_new()[0];
+    case AJ_PROF_BORDER: case AJ_PROF_GLOW: case AJ_PROF_COVERAGE:
+    case AJ_PROF_POSTERS: case AJ_PROF_CW: case AJ_PROF_EPS:
+    case AJ_PROF_CAST: case AJ_PROF_TRAILERS:
+      return !settings_depth();
+    // Integrations: each feature depends on its integration's master, like the
+    // web rows' `disabled: !enabled`.
+    case AJ_TMDB_LANG: case AJ_TMDB_ART: case AJ_TMDB_SHEET:
+    case AJ_TMDB_DATES: case AJ_TMDB_CAST: case AJ_TMDB_PROD:
+    case AJ_TMDB_NETWORKS: case AJ_TMDB_EPS: case AJ_TMDB_TRAILERS:
+    case AJ_TMDB_MORE: case AJ_TMDB_COL: case AJ_TMDB_CW:
+      return !settings_tmdb_on();
+    case AJ_MDB_KEY:
+      return !settings_mdblist_on();
+    default: return 0;
+  }
+}
+
+// An action is NOT read-only (it has the active-row highlight), but it is also NOT
+// mutable (left/right do nothing on it). The two answers are different on
+// purpose, and that is why there are two functions.
+static int soRead(int op) { return OPTIONS[op].kind == OP_READ; }
+static int mutable(int op)   { return OPTIONS[op].kind != OP_READ &&
+                                      OPTIONS[op].kind != OP_ACTION && !inactive(op); }
+
+// --- NAVIGATION OVER TELA[] ---------------------------------------------------
+// Item drawn now? An option in a closed group is not — neither drawn nor
+// reached by up/down.
+static int visible(int i) {
+  int g = groupOfItem[i];
+  return g < 0 || groupIsOpen[secOfItem[i]] == g;
+}
+static int focusable(int i) {
+  return (SCREEN[i].kind == IT_GRP || SCREEN[i].kind == IT_OPC) && visible(i);
+}
+static void focus_on(int i) {
+  if (i < 0 || i >= AJ_N_SCREEN) return;
+  focusItem = i;
+  focusOp = SCREEN[i].kind == IT_OPC ? SCREEN[i].op : -1;
+  secCurrent = secOfItem[i];
+  emEdition = 0;
+  quitArmed = 0;
+}
+// First focusable item of the category. A category with none does not exist (the
+// startup check would catch it), but landing on the SEC itself is better than -1.
+static int firstDaSection(int s) {
+  int i;
+  for (i = secIni[s] + 1; i < secEnd(s); i++) if (focusable(i)) return i;
+  return secIni[s];
+}
+static void focusSection(int s) {
+  if (s < 0 || s >= nSections) return;
+  focus_on(firstDaSection(s));
+}
+static void openGroup(int g) {
+  int s = secOfItem[g];
+  groupIsOpen[s] = (groupIsOpen[s] == g) ? -1 : g;
+}
+// Direct focus on an option, from outside the navigation (settings_open_in_color): opens
+// the group that contains it (if any) and puts focus on the LIST, on its row.
+static void focusOption(int op) {
+  int i;
+  for (i = 0; i < AJ_N_SCREEN; i++) {
+    if (SCREEN[i].kind != IT_OPC || SCREEN[i].op != op) continue;
+    if (groupOfItem[i] >= 0) groupIsOpen[secOfItem[i]] = groupOfItem[i];
+    focus_on(i);
+    focusIndex = 0;
+    return;
+  }
+}
+
+// ONE SENTENCE PER OPTION, no exception.
+//
+// The report was "there is little information". It was not an impression: of the 58 rows,
+// fifteen had a sentence of their own and the OTHER FORTY-THREE fell into a
+// generic text ("Use as setas laterais para escolher") that does not say what the option
+// does — that is, the help area took up a third of the screen to inform
+// nothing on three of every four rows. The `default` still exists as a
+// safety net for a new option, but no option today falls into it.
+//
+// The sentence answers "what is this". What CHANGES in practice goes in effectOption,
+// separate on purpose: the two questions are different and together they become
+// a paragraph nobody reads from the sofa.
+static const char *helpOption(int op) {
+  if (inactive(op)) {
+    if (op == AJ_RAIL) return "Turn off the modern sidebar to choose between collapsed and pinned.";
+    if (op == AJ_RAIL_BLUR) return "Turn on the modern sidebar to use the blur.";
+    if (op == AJ_HERO_CATALOGS) return "Turn on Show spotlight to display catalogs at the top of the Home screen.";
+    if (op >= AJ_CW_OK && op <= AJ_CW_ORDER)
+      return op == AJ_CW_BLUR_NEXT && settings_cw_on()
+        ? "Turn on Episode thumbnail to blur the next episode's image."
+        : "Turn on Continue Watching to adjust the resume cards.";
+    if (op == AJ_EXPAND_DELAY) return "Turn on Expand poster on focus to adjust the delay.";
+    if (op == AJ_TRAILER_POSTER) return "Turn on Expand poster on focus to play the trailer in the poster.";
+    if (op == AJ_PROT_SWAP || op == AJ_PROT_INFO) return "Pick pictures in What to show to use this setting.";
+    if (op > AJ_TMDB_ON && op <= AJ_TMDB_CW)
+      return "Turn on TMDB to adjust what it enriches.";
+    if (op > AJ_MDB_ON && op <= AJ_MDB_BADLY)
+      return "Turn on MDBList to choose the rating sources.";
+    return "Turn on Depth effect to customise this detail.";
+  }
+  switch (op) {
+    // --- Reproducao
+    case AJ_QUALITY: return "Sets the resolution preference. Availability depends on the add-on's sources.";
+    case AJ_DV: case AJ_ATMOS: return "Preference for compatible sources. The available format also depends on the file and the TV.";
+    case AJ_SUB_LANGUAGE: return "The language looked for first in each title's subtitles, and turned on by itself when the video starts. \"From account\" follows your profile.";
+    case AJ_SUB_FAVORITES: return "Choose which languages appear in subtitle options. Portuguese (Brazil) and Portuguese (Portugal) can be selected separately. This applies only to this TV.";
+    case AJ_SEEKR_KEY: return "Thumbnails on the bar while you skip forward or back. Needs your personal Seekr key (from seekr.tv), typed here once; a USB keyboard can paste it with Ctrl+V. It stays on this TV only and applies from the next title you play.";
+    case AJ_AUD_LANGUAGE: return "Which audio track is picked when the file has more than one. If the language is not in the file, the player uses the first.";
+    case AJ_PAUSE_OVERLAY: return "On pause, a panel rises with the synopsis and details of what you are watching.";
+    case AJ_STALKER_PORTAL: return "The portal's channels show up in the TV guide, alongside the ones from addons. Address with no http:// and no trailing slash: my-portal.example.tv:8080";
+    case AJ_STALKER_MAC: return "The MAC your provider registered for you. It is a credential: it works like a password, and this screen only ever shows it masked.";
+    case AJ_STALKER_CLEAR: return "Erases the portal and the MAC for this profile, and its channels leave the guide. Signing out erases them too.";
+    case AJ_XTREAM_SERVER: return "The address and port your provider gave you, without http:// and without a trailing slash: my-server.tv:8080. Channels show up in the TV Guide once username and password are filled in.";
+    case AJ_XTREAM_USER: {
+      // #88: the list row cuts at ~360 px; the full value lives here in the help
+      // panel, where there is plenty of width to read/check it.
+      static char buf[220];
+      const char *u = xtream_user();
+      if (strcmp(u, "-")) {
+        snprintf(buf, sizeof buf, i18n("The username of your Xtream subscription.\n\nNow: %s"), u);
+        return buf;
+      }
+      return "The username of your Xtream subscription.";
+    }
+    case AJ_XTREAM_PASSWORD: return "The subscription password. It is a credential: it travels inside every channel URL and never shows in the clear on this screen.";
+    case AJ_XTREAM_CLEAR: return "Erases server, username and password for this profile, and the channels leave the guide. Signing out erases them too.";
+    case AJ_SOURCE_MANUAL: return "On Play, opens the source list instead of picking on its own. Live channels never ask.";
+    case AJ_SOURCE_AUTO: return "Best source: prefers 4K, Dolby Vision and MP4 and checks one source at a time. First in list: plays the first one the addon sent and checks no other — for people who already filter and sort in AIOStreams.";
+    case AJ_SOURCE_REFILL: return "How many other sources automatic playback tries when the chosen one doesn't open. Each try may add a file to your debrid account.";
+
+    // --- Home
+    case AJ_LANDSCAPE: return "Uses the landscape artwork (16:9) instead of the upright poster on rows that have both.";
+    case AJ_HERO_FULL: return "The spotlight fills the whole screen behind the rows instead of sitting in a block.";
+    case AJ_HERO_BG: return "Where the background art of the hero, the title page and landscape cards comes from: catalog/Cinemeta, IMDb/Metahub, TMDB, Trakt, Apple TV or Anime (Kitsu/AniList). Automatic uses the catalog's. MDBList provides ratings, not images.";
+    case AJ_HERO_ART_DIF: return "Off: card, hero and title page show the same image. On: the card keeps the catalog art and the hero uses a different photo — TMDB becomes another TMDB backdrop; on Automatic, or if the chosen one repeats the card, it uses Apple TV, another TMDB backdrop or anime.";
+    case AJ_HERO_TRAILER: return "With the focus resting on the top hero, the title's trailer plays muted in place of the art. Moving the focus brings the art back.";
+    case AJ_ROW_LIMIT: return "How many rows Home builds. Fewer rows also mean fewer catalogs requested over the network, not invisible rows.";
+    case AJ_TRAKT_ROWS: return "Your Trakt watchlist, recommendations, collection and personal lists as Home rows, no addon needed. Opens the rows list on \"Not on Home\": press OK to add a row to Home.";
+    case AJ_ROW_ORDER: return "Opens the row list to reorder, enable, disable and pick each row's card. It is also where you can see where each row comes from.";
+    case AJ_RAIL: return "The left navigation bar stays open, or stays collapsed until you move onto it.";
+    case AJ_RAIL_MODERN: return "Swaps the sidebar for the new one, with larger icons. It ignores the collapsed/pinned choice.";
+    case AJ_RAIL_BLUR: return "Blurs the artwork behind the modern sidebar instead of using a solid background.";
+    case AJ_HERO: return "The large block at the top of the Home screen, with one title's artwork and name.";
+    case AJ_HERO_CATALOGS: return "How many catalogs are in the spotlight. This line is informational only.";
+    case AJ_PS_BG: return "The \"Who's watching?\" screen shows catalog artwork behind the profiles. Off reverts to the plain screen from before.";
+    case AJ_DISCOVER: return "Where the Discover screen lives: next to Search, as its own sidebar item, or nowhere.";
+    case AJ_BINGE: return "On: when a movie ends, the next title in your queue starts by itself. Off: its page opens. Applies to this profile only, on this TV.";
+    case AJ_CLEAR_QUEUE: return "Removes every title from this profile's queue. To add or remove a title, hold OK on it.";
+    case AJ_RATING_MAX: return "Titles rated above this limit won't play on this profile. It applies to this profile only, on this TV. Titles with no known rating are not blocked.";
+    case AJ_MENU_DISCOVER: return "Shows Discover in the top bar, between Search and Library. When off, suggestions are still available in Search.";
+    case AJ_LABELS: return "Writes the title under the poster. Most artwork already has the name printed on it.";
+    case AJ_NAME_ADDON: return "Adds the add-on's name to the row title, to tell apart two catalogs with the same name.";
+    case AJ_SUFFIX_KIND: return "Adds \"Film\" or \"Show\" to the row title, to tell apart the two versions of the same catalog.";
+    case AJ_HIDE_NLANC: return "Hides what has not been released yet. A title with no source takes up a slot and will not open.";
+    case AJ_RATINGS_HOME: return "Shows the IMDb rating in the corner of Home posters.";
+    case AJ_GRAD_CLASSIC: return "Returns to the old gradient under the focused poster, instead of the current highlight.";
+
+    // --- Continuar assistindo
+    case AJ_CW_ON: return "The resume row: what you left unfinished and the next episode of the shows you follow.";
+    case AJ_CW_OK: return "What OK does on a resume card: plays from where you left off, or opens the title page. Holding OK opens the menu either way.";
+    case AJ_CW_SOURCE: return "Where the resume row comes from. \"Both\" uses the Nuvio account and fills in from Trakt and, when linked, from Simkl.";
+    case AJ_CW_STYLE: return "The shape of the resume card: square with the artwork, wide landscape, or the upright poster.";
+    case AJ_CW_THUMB: return "Uses the episode's own image on the card instead of the show's artwork.";
+    case AJ_CW_BLUR_NEXT: case AJ_DET_BLUR_NOT_WATCHED: return "Hides thumbnail detail to avoid spoilers for episodes you have not watched.";
+    case AJ_CW_FURTHEST: return "Picks the next episode from the furthest one marked as watched.";
+    case AJ_CW_NOT_SHOWN: return "Resume shows the next episode before it airs.";
+    case AJ_CW_ORDER: return "How the resume row is ordered: most recent first, streaming style, or with upcoming episodes in their own block.";
+
+    // --- Pagina de detalhe
+    case AJ_DET_TRAILER:
+#ifdef __EMSCRIPTEN__
+      // Samsung: full screen is muted (trailer_source_with_sound) — the help says so, instead
+      // of the button promising a sound that does not come.
+      return "Shows the trailer button on the title page when a trailer is known. On this TV the trailer plays muted.";
+#else
+      return "Shows the trailer button on the title page when a trailer is known.";
+#endif
+    case AJ_DET_META_EXT: return "Prefers the metadata add-on's details over Cinemeta's. Useful when your add-on has a better synopsis and cast.";
+    case AJ_DET_DATA_FULL: return "Writes the release date in full instead of just the year.";
+    case AJ_DET_VEIL: return "How much the dark vignette covers the artwork on the title page. One hundred is the default; zero shows the art clean — text can get hard to read over bright scenes.";
+    case AJ_DET_TRAILER_AUTO: return "A few seconds after you open a title, its trailer plays muted in place of the backdrop. Scrolling the page or leaving it brings the art back.";
+    case AJ_TRAILER_WHICH: return "Resolution of the trailer video. Maximum uses the highest available for the title; the others are a ceiling, for slower connections.";
+    case AJ_TRAILER_ASPECT: return "How much the trailer is zoomed to fill the screen. Cinema zoom removes the black bars of a widescreen trailer; Original shows the whole frame, bars included.";
+    case AJ_TRAILER_SOURCE:
+      // What each TV plays (trailer_source.c, exists): the help names the source that
+      // is missing HERE, otherwise choosing IMDb on Samsung and getting no trailer looks like
+      // a defect.
+#ifdef __EMSCRIPTEN__
+      return "Where the trailer on the title page and the hero comes from. Automatic tries Apple TV, then IMDb and, without both, YouTube (title page only); a chosen source is the only one tried. On this TV the trailer always plays muted.";
+#else
+      return "Where the trailer on the title page and the hero comes from. Automatic tries Apple TV and, without it, IMDb; a chosen source is the only one tried. YouTube doesn't play on this TV.";
+#endif
+
+    // --- Posteres e cards
+    case AJ_EXPAND: return "The focused poster grows and reveals the landscape artwork behind it after a moment at rest.";
+    case AJ_EXPAND_DELAY: return "How long the focus must rest before the poster expands.";
+    case AJ_PROT_DELAY: return "How long with no key pressed before the screensaver appears. Never during a video. Any key returns; OK opens the title on screen.";
+    case AJ_PROT_SOURCE: return "Mix starts with what you are watching and your list, then the Home rows. Clock only leaves the screen black with the time moving around.";
+    case AJ_PROT_SWAP: return "How long each picture stays on screen. It slowly zooms and drifts meanwhile.";
+    case AJ_PROT_CLOCK: return "24-hour time and the full date, in the corner of the screen.";
+    case AJ_PROT_INFO: return "The title's logo or name, with the year and genre, in the corner of the screen.";
+    case AJ_PROT_SEE: return "Shows the screensaver now, with the settings above. Press any key to return.";
+    case AJ_HERO_ROTATION: return "The spotlight at the top of Home moves to the next title every few seconds. Off, it only changes with the left and right arrows.";
+    case AJ_TREND: return "On the card that opens on Home, shows whether the title moved up or down in the row since your last visit.";
+    case AJ_RATINGS_CHART: return "Which per-episode rating feeds the title page's ratings grid and Quality arc. When IMDb has no rating for an episode, Trakt's is used.";
+    case AJ_AVAILABLE: return "When you stop on a Home poster, asks your add-ons whether there is a source yet and shows the best resolution (4K, 1080p...), or No sources. One lookup per poster, kept for a few hours.";
+    case AJ_NEXT_AUTO: return "At the end of an episode, the next one starts by itself after a 5 s countdown. When off, the player closes and goes back to the title page.";
+    case AJ_TRAILER_POSTER: return "After the poster expands, the trailer plays muted inside it. The time until it expands is the setting above. Uses more memory and network.";
+    case AJ_NAV_FAST: return "Moving sideways in a row no longer waits for the animation. Useful for remotes that repeat quickly.";
+    case AJ_BORDER_FOCUS: return "The colored ring that marks the focused card on the Home screen. Turned off, focus is shown by the card size alone.";
+    case AJ_PROF: return "Gives posters relief: a lit edge and a sheen that follows the focus.";
+    case AJ_PROF_BORDER: return "How brightly the focused poster's edge lights up.";
+    case AJ_PROF_GLOW: return "How much the sheen passes over the focused poster's artwork.";
+    case AJ_PROF_COVERAGE: return "How much of the poster's outline the lit edge travels.";
+    case AJ_PROF_POSTERS: case AJ_PROF_CW: case AJ_PROF_EPS:
+    case AJ_PROF_CAST: case AJ_PROF_TRAILERS:
+      return "Where the relief is applied. Turning it off in some places eases drawing without losing the effect where it matters.";
+    case AJ_WIDTH_DP: return "Sets the poster width on rows that use the custom size.";
+    case AJ_RADIUS_DP: return "Controls how rounded the poster corners are.";
+    case AJ_QUALITY_IMG: return "How much pixel the artwork carries. High asks for the large version of each image and uses more memory; Low asks for the small one, loads sooner and fits a TV with little RAM.";
+
+    // --- Interface e conta
+    case AJ_LANG: return "The language of the whole interface. It does not change subtitle or audio language.";
+    case AJ_SOURCE_APP: return "Choose the font for menus, titles and other interface text.";
+    case AJ_STYLE16: return "The 1.6 look: upright posters, one typeface, a glowing focus and true black. Classic brings back the previous look. Each row below can still be changed on its own.";
+    case AJ_SOURCE_TITLES: return "Titles and cards in the interface font, or in the condensed font of the classic look.";
+    case AJ_FOCUS_GLOW: return "A soft glow in the accent color around the focused card.";
+    case AJ_FOCUS_DARKENS: return "Cards that are not in focus get a little darker, so the focus stands out from across the room.";
+    case AJ_BAR_RIGHT: return "Removes the profile avatar from the top bar. To switch profiles, use Account > Manage profiles. Off puts the avatar back in the left corner.";
+    case AJ_SUB_UP: return "When on, subtitles move up above the progress bar and buttons while the player controls are on screen, and move back down when they hide.";
+    case AJ_CTRL_HDR: return "On HDR or Dolby Vision video, the white player controls glare on an OLED TV. When on, they get a little darker on those videos only.";
+    case AJ_SUB_HDR: return "On HDR or Dolby Vision video, white subtitles glare on an OLED TV. When on, text subtitles get a little darker on those videos only.";
+    case AJ_PAGE_TABS: return "Below the episodes, a tab bar: Cast, Ratings, More like this and Details (trailers, comments, studios and quotes). Instead of one long page, only the chosen tab shows.";
+    case AJ_EP_THIN: return "Episodes show a clean picture with the name, runtime and rating below it. The synopsis appears on the focused card. Off brings back the card with text over the picture.";
+    case AJ_BG_OLED: return "True black behind content and in Settings. Looks best on OLED TVs.";
+    case AJ_THEME: return "With Immersive Dynamic, the accent, buttons and ambient light follow the title artwork. The logo supplies the accent when it has a usable color.";
+    case AJ_COLOR_LOGO: return "With a matching theme, the color comes from the title's logo instead of the background art. A white or black logo uses the art.";
+    case AJ_ANIM: return "Use Reduced for gentler movement as you navigate the interface.";
+    case AJ_RESOLUTION: return "Draws the interface in 4K on TVs that allow it. Many ignore the request and stay at 1080p — the log says which. Worth restarting the app after changing it. Video is already 4K either way.";
+    case AJ_PROFILE_ACTIVE: return "Edit account profiles, create another or set a PIN.";
+    case AJ_SYNC: return "State of the last exchange with your account: add-ons, progress, collections and preferences.";
+    case AJ_ADDONS: return "Scan the QR to install, remove or reorder add-ons on your phone. Then refresh the TV.";
+    case AJ_PLUGINS: return "The account's JavaScript repositories. Their sources appear alongside the addons' sources during playback.";
+    case AJ_TRAKT: return "Connects your Trakt account to mark what you have watched and use your list.";
+    case AJ_TK_LAST: return "When the app last read what you watched on Trakt. It checks by itself every 5 minutes and only downloads the lists when something changed.";
+    case AJ_TK_MOVIES: return "Movies your Trakt has as watched. This is what puts the watched check on movie posters.";
+    case AJ_TK_SERIES: return "Shows with at least one episode watched on Trakt. Caught up = every aired episode watched; those get the watched check on their poster.";
+    case AJ_TK_EPS: return "Episodes watched on Trakt, checked in each show's episode list.";
+    case AJ_TK_LIST: return "How many titles are in your Trakt watchlist.";
+    case AJ_TK_SYNC: return "Downloads everything you watched and your Trakt watchlist again, right now, without waiting for the next check.";
+    case AJ_SIMKL: return "Connects your Simkl account, an alternative to Trakt for tracking shows.";
+    case AJ_QUIT: return "Signs out on this TV and erases the stored session, add-ons and progress from here.";
+    case AJ_SPACE: return "Memory currently used by the image cache, not space taken on the TV's storage.";
+    case AJ_TEX_MB: return "How much memory the image cache may use. Automatic picks by the TV's RAM. A value above what this TV supports is capped at its maximum; the panel on the side shows the ceiling in effect.";
+    case AJ_VERSION_I: return "App version. This information cannot be changed.";
+    case AJ_UPDATE: return "Opens the new version card, with what changed and the install button. Dimmed when there is no new version.";
+    case AJ_SEND_LOG: return "Uploads this session's and the previous session's logs (no passwords, keys or e-mails) to a temporary dpaste.com page that is deleted after 1 day, and shows the link here. Send that link to whoever is helping.";
+    case AJ_SEND_AUTO: return "On, the app uploads the log by itself: the previous session's when it opens and this one's every minute. No passwords or keys; it is what finds what freezes Samsung TVs. Turn it off whenever you want.";
+    case AJ_DIAGNOSTICS: return "Tests add-on manifests, sources and artwork, measures timings and applies a safe Quality or Performance profile. The test does not mark titles as watched.";
+    case AJ_SPEED: return "Measures the speed of your add-ons and sources on this TV and tells you how many GB per movie and per episode play without stalling. It changes no setting.";
+
+    // --- Integracoes
+    case AJ_TMDB_ON: return "TMDB enriches titles with overview, cast photos, details and trailers. Turning it off removes all of it at once.";
+    case AJ_TMDB_LANG: return "Language of the texts TMDB provides (overview, titles). \"Interface language\" follows the app language.";
+    case AJ_TMDB_ART: return "Prefers TMDB's localized poster and backdrop when the title has art in your language.";
+    case AJ_TMDB_BASIC: return "Uses TMDB's title and overview instead of the ones from the add-on catalog.";
+    case AJ_TMDB_SHEET: return "Fills in the title page details (status, runtime, countries).";
+    case AJ_TMDB_DATES: return "Release dates and age rating for your country, from TMDB.";
+    case AJ_TMDB_CAST: return "Cast photos and character names, from TMDB.";
+    case AJ_TMDB_PROD: return "Lists the production companies on the title page; selecting a logo opens their titles.";
+    case AJ_TMDB_NETWORKS: return "Lists the networks (HBO, Netflix…) on the series page; selecting a logo opens their titles.";
+    case AJ_TMDB_EPS: return "Fetches episode data from TMDB to complement what the add-on provides.";
+    case AJ_TMDB_TRAILERS: return "The trailers row on the title page. Turn off to hide the cards.";
+    case AJ_TMDB_MORE: return "The \"More like this\" tab uses TMDB recommendations instead.";
+    case AJ_TMDB_COL: return "The collection/saga tab (the other parts of the franchise) on the movie page.";
+    case AJ_TMDB_CW: return "Uses TMDB to fill in the posters of the resume row.";
+    case AJ_MDB_ON: return "MDBList gathers ratings from several sources on the title page. Turning it off hides the whole row.";
+    case AJ_MDB_KEY: return "The key comes from your Nuvio account or the package file. It cannot be typed on this TV.";
+    case AJ_MDB_TRAKT: case AJ_MDB_IMDB: case AJ_MDB_TMDB:
+    case AJ_MDB_LETTER: case AJ_MDB_TOMATOES: case AJ_MDB_AUDIENCE:
+    case AJ_MDB_META: case AJ_MDB_BADLY:
+      return "Shows or hides this source's ratings everywhere: Home, title page, episodes and the pause screen.";
+    default: return "Use left and right to choose. The preference applies as you change the value.";
+  }
+}
+
+// WHAT CHANGES IN PRACTICE when this option changes. NULL when there is nothing
+// honest to say — inventing a consequence for every row would fill the screen
+// with text and teach the person not to read any of it.
+//
+// Only the consequences the person does NOT guess by looking at the row come in: network
+// cost, scope (this TV x the account), and dependency between options.
+static const char *effectOption(int op) {
+  if (inactive(op)) return NULL;
+  switch (op) {
+    case AJ_ROW_LIMIT:
+      return "Applies to this TV only. Each extra row is one more network request when the Home screen builds.";
+    case AJ_ROW_ORDER:
+      return "Applies to this TV only: it does not change the Home screen on your other devices.";
+    case AJ_CW_OK:
+      return "Applies to this TV only: it does not change the Home screen on your other devices.";
+    case AJ_CW_SOURCE:
+      // WITHOUT A LINK, "Simkl" is an empty row. Saying so here, on the row
+      // where the choice is made, is what stops Home from just losing the row
+      // with no explanation. Same sentence as simkl.h, which the other screens use.
+      if (value[op] == AJ_CWF_SIMKL && !simkl_auth_token()[0])
+        return "Link Simkl in Settings: without the link, this row stays empty.";
+      // Same for Trakt. The official Nuvio apps keep the Trakt link on the
+      // device (it is not in the account's provider credentials) and, with
+      // Trakt linked, stop sending progress to the Nuvio account. So on a fresh
+      // install both sources are empty until Trakt is linked HERE.
+      if (value[op] == AJ_CWF_TRAKT && !trakt_active())
+        return "Link Trakt in Settings > Account: without the link, this row stays empty.";
+      if (value[op] == AJ_CWF_BOTH && !trakt_active())
+        return "Trakt is not linked on this TV. If you use Trakt on your other devices, link it in Settings > Account to see what you are watching.";
+      return "Applies to this TV only. On change, the row is rebuilt right away.";
+    case AJ_LANG:
+      return "On change, the rows are rebuilt so titles come back in the new language.";
+    case AJ_SUB_LANGUAGE:
+      return "If a title is already open, the subtitle search is redone a moment later.";
+    case AJ_PROF:
+      return "This is the most expensive setting on this screen for the TV to draw. Turn it off if scrolling stutters.";
+    case AJ_STALKER_CLEAR: case AJ_XTREAM_CLEAR:
+      return "Asks for OK twice. To use it again you will need to type everything in again.";
+    case AJ_QUIT:
+      return "Asks for OK twice. To come back you need to sign in again with the QR code.";
+    case AJ_SAVED_DEST:
+      if (value[op] == AJ_SAVED_SIMKL && !simkl_auth_token()[0])
+        return "Link Simkl in Settings: without the link, + saves only to this TV's list.";
+      return "This TV's list gets the title in every case. This decides whether it also goes to Trakt or to Simkl.";
+    case AJ_ADDONS: case AJ_PLUGINS: case AJ_TRAKT: case AJ_SIMKL:
+      return "OK opens it. Left and right do nothing on this line.";
+    default: return NULL;
+  }
+}
+
+// Vertical offset from the top of the list to the `op` row, counting the
+// headers of the sections AND of the subsections that came before. It has to match
+// exactly the drawing loop in settings_draw: two calculations of the same
+// layout are two chances to disagree, and when they disagree the scroll stops on the
+// wrong row.
+// ONE CATEGORY PER PAGE (owner, 20/09/2026: "separate by categories instead of
+// showing everything at once"). The list draws only the category of the focused
+// option, so an option's y is measured from the top of its OWN category — and
+// switching category zeroes the scroll (settings_update).
+// HEIGHT OF EACH ITEM IN THE LIST, and the position of each measured from the top of the
+// category. It has to match exactly the drawing loop in
+// settings_draw: two calculations of the same layout are two chances to disagree,
+// and when they disagree the scroll stops on the wrong row. ONE CATEGORY PER PAGE
+// (owner, 20/09/2026), so switching category zeroes the scroll.
+static float heightItem(int i) {
+  if (!visible(i)) return 0.0f;
+  switch (SCREEN[i].kind) {
+    case IT_SEC: return AJ_SEC_HEADER;
+    case IT_ROT: return AJ_SUB_HEADER;
+    case IT_GRP: return AJ_GROUP_H + AJ_LINE_GAP;
+    default:     return SCREEN[i].op == AJ_THEME ? AJ_THEME_H + AJ_LINE_GAP
+                                             : AJ_LINE_H + AJ_LINE_GAP;
+  }
+}
+static float yOfItem(int item) {
+  int s = secOfItem[item], i;
+  float y = 0.0f;
+  for (i = secIni[s]; i < item && i < secEnd(s); i++) y += heightItem(i);
+  return y;
+}
+static float heightFocus(int i) {
+  return SCREEN[i].kind == IT_GRP ? AJ_GROUP_H
+       : SCREEN[i].op == AJ_THEME ? AJ_THEME_H : AJ_LINE_H;
+}
+
+// Key inside the rows sheet.
+//
+// THE GESTURE. "OK to pick up, up/down to move, OK to drop" is the standard for
+// reordering on TV and is what the sheet uses — but only in the FIRST column, the name one.
+// If OK picked up in any column, no key would be left to turn on,
+// turn off and swap the card: the remote's coloured keys do not reach both targets
+// (on webOS only blue has a known scancode, and on Tizen red is already the
+// shell's diagnostics panel), and left/right are the navigation between
+// columns. So: left/right choose THE COLUMN, OK acts ON THE COLUMN, and the
+// name column is the move handle. The sheet writes this on the screen.
+// REACTING TO A CHANGE IN THE SHEET. Changing the order/on-off only saved
+// the preference — the home kept the old arrangement and the "Fora do limite" label
+// stayed stuck, because inHome is only re-marked when the home remounts. Two
+// reactions, from cheap to expensive:
+//
+// 1. desc_rebuild_rows(): no network, reapplies order/limit over what was already
+//    downloaded. It solves at once everything that already has data on the device.
+// 2. desc_repeat(): a row promoted into the limit that was never
+//    fetched (seen in the declaration, never inHome) has no saved
+//    item — there is nothing for the remount to draw. Only a network cycle brings it. It sweeps only
+//    the first `limite` positions: outside it, it would stay cut anyway,
+//    and the cycle would be paid for with no effect.
+static void rowsReact(void) {
+  int i, ceiling = row_limit(), n = row_n();
+  desc_rebuild_rows();
+  for (i = 0; i < n && i < ceiling; i++)
+    if (!row_line_hidden(i) && row_line_view(i) && !row_line_in_home(i)) {
+      printf("[settings] %d within the limit without data: network cycle\n", i);
+      fflush(stdout);
+      desc_repeat();
+      return;
+    }
+}
+
+// TWO TABS: "Na Home" and "Fora da Home". The owner's drawing.
+//
+// The previous single list mixed everything — 192 rows with enabled ones in the middle,
+// disabled ones, an addon that vanished, search catalogues — and the person could not find the
+// 16 that matter (report from @rawldon: "the active ones should be grouped at
+// the top"). Now:
+//
+//   NA HOME      the enabled ones, in the order the home builds them. Up to `limite` of them
+//                are on the home; those past the limit are IN THE QUEUE, below
+//                a separator, and come in on their own when someone leaves. Here you
+//                reorder, remove and choose card and size.
+//
+//   FORA DA HOME everything that is off, grouped by addon and in alphabetical
+//                order, with a jump by letter when holding up/down. OK
+//                adds: it goes on the home if it fits, otherwise it goes into the queue — and the
+//                screen SAYS "Home cheia".
+//
+// The queue is not a new structure: it is the usual order read another way (see
+// row_state in rows.h). Everything stays in the same file, now per profile.
+static int rowTab;                    // 0 = Na Home, 1 = Fora da Home
+static int rowInBar;                // focus on the tab bar
+// ROW_MAX + 1: the "Na Home" tab writes the HIGHLIGHT before the rows, and with the
+// table full (320) the list would have 321 entries. One more here costs 4 bytes and
+// removes an overflow that would only show up on the TV of someone with too many addons.
+static int rowList[ROW_MAX + 1];     // fil_* indices of the current tab, in screen order
+static int rowListN;
+static int rowSep;                    // position in the list where the queue starts (-1 = none)
+static char   rowNotice[120];          // "Home cheia..." por alguns segundos
+static Uint32 rowNoticeUntil;
+// Jump by letter: up/down HELD. The firmware repeats the KEYDOWN; three
+// consecutive repeats within ROW_BURST_MS become a jump to the next letter.
+static Uint32 rowUltKey; static int rowBurst; static SDL_Keycode rowBurstKey;
+#define ROW_BURST_MS   260
+#define ROW_BURST_MIN    3
+
+static void rowNotify(const char *txt) {
+  snprintf(rowNotice, sizeof rowNotice, "%s", txt);
+  rowNoticeUntil = SDL_GetTicks() + 2600;
+}
+
+// Order of the "Fora" tab: origin (app, collection, catalogue), then addon, then
+// title — all three case-insensitive. Stable: a tie stays in list order.
+static int rowOutsideGrouped = 1;   // aba "Fora": por addon (1) ou alfabetica unica (0)
+static int rowCmpOutside(const void *pa, const void *pb) {
+  int a = *(const int *)pa, b = *(const int *)pb, c;
+  if (rowOutsideGrouped) {
+    // Addon first; a collection group goes into its addon when it has one
+    // (col_group_addon), otherwise it stays in the "Colecao" block with those without an addon.
+    c = strcasecmp(row_line_addon(a), row_line_addon(b));
+    if (c) return c;
+    c = row_line_origin(a) - row_line_origin(b);
+    if (c) return c;
+  }
+  c = strcasecmp(row_title(a), row_title(b));
+  if (c) return c;
+  return a - b;
+}
+
+// THE HIGHLIGHT IS A ROW OF THE LIST, with its own index.
+//
+// It is not a row (it has no catalogue, does not enter the queue, does not move), but
+// the person looks for it where they look for the rows — that was the request: "in reorder
+// there has to be the hero so I can replace it and put whatever I want there". Coming in as a
+// SENTINEL inside rowList, instead of shifting everyone else's positions,
+// keeps navigation, scrolling, the letter jump and dragging exactly
+// as they were: all of that already goes through rowIdx, and every path that acts on a
+// row already had the `if (idx < 0) return` that the footer button required.
+#define AJ_ROW_HIGHLIGHT (-2)
+
+static void rowBuildList(void) {
+  int i, n = row_n();
+  rowListN = 0; rowSep = -1;
+  if (rowTab == 0) {
+    rowList[rowListN++] = AJ_ROW_HIGHLIGHT;
+    for (i = 0; i < n; i++) {
+      int e = row_state(i);
+      if (e == ROW_OUTSIDE) continue;
+      if (e == ROW_IN_QUEUE && rowSep < 0) rowSep = rowListN;
+      rowList[rowListN++] = i;
+    }
+  } else {
+    for (i = 0; i < n; i++) if (row_state(i) == ROW_OUTSIDE) rowList[rowListN++] = i;
+    qsort(rowList, (size_t)rowListN, sizeof *rowList, rowCmpOutside);
+  }
+  { int max = rowListN + (rowTab == 1 ? 1 : 0);
+    if (rowFocus > max) rowFocus = max; }
+  if (rowFocus < 0) rowFocus = 0;
+}
+
+// Screen row -> index in fil_*. -1 on the button (tab 0, position rowListN).
+static int rowIdx(int pos) {
+  return (pos >= 0 && pos < rowListN) ? rowList[pos] : -1;
+}
+
+// First "sorting" letter of the title, in upper case; digit and symbol become '#'.
+static char rowLetter(int i) {
+  const char *t = row_title(i);
+  unsigned char c = (unsigned char)(t && t[0] ? t[0] : '#');
+  if (c >= 'a' && c <= 'z') c -= 32;
+  if (c >= 'A' && c <= 'Z') return (char)c;
+  return '#';
+}
+
+// Label of the highlight's source, for the value column.
+static const char *heroSourceLabel(void) {
+  const char *f = row_hero_source();
+  int i, n;
+  if (!f[0]) return i18n("Automatic");
+  if (f[0] == '*' && !f[1]) return i18n("Random from the catalog");
+  n = row_n();
+  for (i = 0; i < n; i++)
+    if (!strcmp(row_key(i), f)) return row_title(i);
+  // The row left (addon removed). The choice is NOT erased here — see
+  // rows.h —, so the label has to say what is happening instead of
+  // showing "Automático" and pretending nobody chose anything.
+  return i18n("Row unavailable");
+}
+
+// Walks the possible sources: automatic, random draw, and each row that is on the
+// home, in the order it appears. Rows OFF the home do not come in: the
+// highlight would show titles from a row the person turned off.
+static void heroSourceCycle(int dir) {
+  char ops[ROW_MAX + 2][ROW_KEY];
+  int n = 0, i, current = 0, total = row_n();
+  snprintf(ops[n++], ROW_KEY, "%s", "");
+  snprintf(ops[n++], ROW_KEY, "%s", "*");
+  for (i = 0; i < total && n < (int)(sizeof ops / sizeof *ops); i++)
+    if (row_state(i) == ROW_IN_HOME)
+      snprintf(ops[n++], ROW_KEY, "%s", row_key(i));
+  { const char *f = row_hero_source();
+    for (i = 0; i < n; i++) if (!strcmp(ops[i], f)) { current = i; break; } }
+  current += dir;
+  if (current < 0) current = n - 1;
+  if (current >= n) current = 0;
+  row_set_hero_source(ops[current]);
+}
+
+static void eventRows(SDL_Keycode k) {
+  int n;
+  rowBuildList();
+  n = rowListN;
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
+      k == SDLK_DELETE) {
+    if (rowTook) {
+      // Back with the item in hand UNDOES the move. Dropping and cancelling must be
+      // different keys: without cancelling, a wrong move on a TV
+      // remote can only be fixed by counting the steps back.
+      //
+      // The `passos` is not paranoia: if the list shrinks while the item is in
+      // hand (logout, or an addon that vanished), row_move returns the SAME index
+      // and a `while` with no ceiling gets stuck — it freezes the app with the remote in the
+      // person's hand. With the ceiling, the worst case is the item staying where it is.
+      int steps = ROW_MAX + 1;
+      int idx = rowIdx(rowFocus);
+      while (idx >= 0 && idx != rowTookOf && steps-- > 0) {
+        int before = idx;
+        idx = (rowTook == 2) ? row_move_group(idx, rowTookOf > idx ? 1 : -1)
+                              : row_move(idx, rowTookOf > idx ? 1 : -1);
+        if (idx == before) break;
+      }
+      rowTook = 0;
+      rowBuildList();
+      { int p; for (p = 0; p < rowListN; p++) if (rowList[p] == idx) rowFocus = p; }
+    } else {
+      rowIsOpen = 0;
+    }
+    return;
+  }
+
+  // TAB BAR: ← → switch the tab, ↓ returns to the list.
+  if (rowInBar) {
+    if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+      rowTab = !rowTab; rowFocus = 0; rowTop = 0; rowField = 0; rowTook = 0;
+      rowBuildList();
+    } else if (k == SDLK_DOWN || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+      rowInBar = 0;
+    }
+    return;
+  }
+
+  if (k == SDLK_DOWN || k == SDLK_UP) {
+    int dir = (k == SDLK_DOWN) ? 1 : -1;
+    Uint32 now = SDL_GetTicks();
+    // Burst: the same key repeated with no gap.
+    if (k == rowBurstKey && now - rowUltKey < ROW_BURST_MS) rowBurst++;
+    else rowBurst = 0;
+    rowBurstKey = k; rowUltKey = now;
+
+    if (rowTook == 2) { int idx = row_move_group(rowIdx(rowFocus), dir); rowBuildList();
+                         { int p; for (p = 0; p < rowListN; p++) if (rowList[p] == idx) rowFocus = p; } return; }
+    if (rowTook)      { int idx = row_move(rowIdx(rowFocus), dir); rowBuildList();
+                         { int p; for (p = 0; p < rowListN; p++) if (rowList[p] == idx) rowFocus = p; } return; }
+    if (k == SDLK_UP && rowFocus == 0) { rowInBar = 1; return; }
+    // JUMP BY LETTER on the "Fora" tab: when held, it jumps to the next letter
+    // instead of walking row by row — with 200 rows it is the only way to get
+    // to the end without holding the finger down for a minute.
+    if (rowTab == 1 && rowBurst >= ROW_BURST_MIN && n > 0 && rowFocus < n) {
+      int p = rowFocus, letter = rowLetter(rowIdx(rowFocus));
+      while (p + dir >= 0 && p + dir < n && rowLetter(rowIdx(p + dir)) == letter) p += dir;
+      if (p + dir >= 0 && p + dir < n) p += dir;
+      // With no next letter the jump does not move — and then the normal step applies, otherwise the
+      // held key never reached the "Atualizar tudo" button at the end of the list.
+      if (p != rowFocus) { rowFocus = p; return; }
+    }
+    // Botoes no fim: aba 0 tem "Atualizar tudo" em n; aba 1 tem "Agrupar por
+    // addon" em n e "Atualizar tudo" em n+1.
+    { int max = (rowTab == 0) ? n : n + 1;
+      if (rowFocus + dir >= 0 && rowFocus + dir <= max) rowFocus += dir; }
+    return;
+  }
+  rowBurst = 0;
+
+  if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+    if (rowTook) {
+      // With the item in hand, left/right switches between moving the ROW and
+      // moving the addon's whole BLOCK. The sheet's text says which mode it is.
+      rowTook = (rowTook == 1) ? 2 : 1;
+      return;
+    }
+    if (rowIdx(rowFocus) == AJ_ROW_HIGHLIGHT) {
+      // The highlight row has no columns: it has a value, and the arrows
+      // change it — the same grammar as the choice rows of the main list.
+      heroSourceCycle(k == SDLK_RIGHT ? 1 : -1);
+      return;
+    }
+    if (rowTab == 1 || rowFocus >= n) return;   // just one column; the buttons have no columns
+    rowField += (k == SDLK_RIGHT) ? 1 : -1;
+    if (rowField < 0) rowField = 0;
+    if (rowField > AJ_ROW_FIELDS - 1) rowField = AJ_ROW_FIELDS - 1;
+    return;
+  }
+
+  if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    int idx = rowIdx(rowFocus);
+    // UPDATE EVERYTHING: an account sync (addons, collections, settings) and a full
+    // discovery pass. It is the button for "I installed/removed an addon on my
+    // phone and want to see it here now", without leaving the account or waiting for the cycle.
+    // The pruning of ghosts runs inside the pass.
+    if ((rowTab == 0 && rowFocus == n) || (rowTab == 1 && rowFocus == n + 1)) {
+      sync_start();
+      desc_repeat();
+      rowNotify(i18n("Refreshing: add-ons, collections and rows — Home rebuilds once, at the end"));
+      return;
+    }
+    if (rowIdx(rowFocus) == AJ_ROW_HIGHLIGHT) { heroSourceCycle(1); return; }
+    if (n < 1) return;
+    if (rowTab == 1 && rowFocus == n) {
+      // GROUP BY ADDON is a toggle of this tab: grouped (default) or
+      // a single alphabetical list. On the "Na Home" tab it does not exist — there the order is
+      // the home's, and the person is the one who arranges it.
+      rowOutsideGrouped = !rowOutsideGrouped;
+      rowFocus = 0; rowTop = 0;
+      rowBuildList();
+      return;
+    }
+    if (rowTab == 1) {
+      // ADD. Fits: it goes on the home. Does not fit: it goes into the queue, and the screen says so.
+      int est = -1;
+      if (idx < 0) return;
+      row_add(idx, &est);
+      if (est == ROW_IN_QUEUE) {
+        char b[120];
+        snprintf(b, sizeof b, i18n("Home is full (%d of %d) · queued, moves up when a slot opens"),
+                 row_limit(), row_limit());
+        rowNotify(b);
+      } else rowNotify(i18n("Added to Home"));
+      rowsReact();
+      rowBuildList();
+      if (rowFocus >= rowListN) rowFocus = rowListN - 1;
+      if (rowFocus < 0) rowFocus = 0;
+      return;
+    }
+    if (idx < 0) return;
+    switch (rowField) {
+      case 0: if (!rowTook) { rowTook = 1; rowTookOf = idx; }
+              else { rowTook = 0;
+                     // Dropped in a different place: the home does not know yet.
+                     if (idx != rowTookOf) rowsReact(); }
+              break;
+      case 1: // REMOVE: goes to "Fora da Home"; whoever was in the queue moves up.
+              row_remove(idx);
+              rowNotify(i18n("Removed from Home"));
+              rowsReact(); rowBuildList();
+              if (rowFocus >= rowListN) rowFocus = rowListN > 0 ? rowListN - 1 : 0;
+              break;
+      case 2: if (row_accepts_kind(idx)) { row_cycle_kind(idx); rowsReact(); } break;
+      default: row_cycle_size(idx); break;
+    }
+  }
+}
+
+// ONE STEP IN THE VALUE OF OPTION `op` (dir = +1 or -1), with everything the change
+// has to trigger, and the saving. One place for the edit-mode arrows and
+// for the switch's OK: two paths to the same value were two lists
+// of side effects to keep equal.
+static void applyChoice(int op, int new_one) {
+  int prev = value[op];
+  if (new_one == prev || new_one < 0 || new_one >= nValues(op)) return;
+  value[op] = new_one;
+  // The language choice only applies when it reaches langs.c.
+  if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) applyLang(op);
+  if (op == AJ_LANG) desc_repeat();
+  if (op == AJ_SOURCE_APP && !txt_set_source_app(value[op]))
+    value[op] = prev;
+  if (op == AJ_STYLE16) applyPreset16(new_one == 1);
+  if (op == AJ_SOURCE_TITLES) txt_set_editorial(new_one == 1);
+  if (op == AJ_BG_OLED) live_color_bg_oled(new_one == 0);
+  if (op == AJ_CW_SOURCE) desc_repeat();
+  if (op == AJ_CW_ORDER || op == AJ_CW_NOT_SHOWN) desc_redo_resume();
+  if (op == AJ_SAVED_DEST) desc_repeat();
+  if (op == AJ_RATING_MAX) restriction_set(new_one);
+  if (op == AJ_BINGE) queue_set_binge(new_one == 0);
+  write_out();
+  sync_protect_settings_local();
+}
+
+static void changeValue(int op, int dir) {
+  const Option *o = &OPTIONS[op];
+  if (o->kind == OP_NUMBER) {
+    // A number does NOT wrap around: going from 100% to 0% with one extra tap is a
+    // jump nobody asks for, and on the TV remote the arrow repeats on its own.
+    int v = value[op] + dir * o->step;
+    value[op] = limits2(op, v);
+    // The row limit does not live in valor[]: rows.c is what saves and queries it.
+    // Without this line the number would change on screen and the home would not.
+    if (op == AJ_ROW_LIMIT) {
+      row_set_limit(value[op]);
+      value[op] = row_limit();
+    }
+    // The image ceiling applies immediately.
+    if (op == AJ_TEX_MB) tex_set_budget_mb(settings_tex_mb());
+  } else {
+    int n = nValues(op);
+    if (n <= 0) return;
+    if (op == AJ_THEME) {
+      int pos = themePos(value[op]);
+      if (pos < 0 || pos >= n) pos = 0;
+      applyChoice(op, themeIndex((pos + (dir > 0 ? 1 : n - 1)) % n));
+    } else applyChoice(op, (value[op] + (dir > 0 ? 1 : n - 1)) % n);
+    return;
+  }
+  write_out();   // saves on every change: there is no "save" button on this screen
+  // #85 (rest): the TV reads the account's layout blob but does not write it. Without
+  // this, the next startup reapplied the old blob and undid width,
+  // rounding, depth and accent colour changed only on the TV.
+  // It does NOT go inside write_out(): the account blob also calls write_out() and
+  // must not mark the TV as the "source of truth" for having received the account.
+  sync_protect_settings_local();
+}
+
+// Only the Ligado/Desligado choices are switches. All the other
+// choices open the full list on OK.
+static int ehSwitch(int op) {
+  return op >= 0 && OPTIONS[op].kind == OP_CHOICE && OPTIONS[op].values == V_ON;
+}
+
+#define AJ_CHOICE_VISIBLE 7
+static void openChoice(int op) {
+  int n = nValues(op);
+  choiceOp = op;
+  choiceFocus = value[op];
+  if (choiceFocus < 0 || choiceFocus >= n) choiceFocus = 0;
+  choiceTop = choiceFocus > AJ_CHOICE_VISIBLE - 1
+              ? choiceFocus - (AJ_CHOICE_VISIBLE - 1) : 0;
+  choiceIsOpen = 1;
+}
+
+static void eventChoice(SDL_Keycode k) {
+  int n = nValues(choiceOp);
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
+      k == SDLK_DELETE) { choiceIsOpen = 0; return; }
+  if (k == SDLK_UP && choiceFocus > 0) choiceFocus--;
+  else if (k == SDLK_DOWN && choiceFocus < n - 1) choiceFocus++;
+  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    choiceIsOpen = 0;
+    applyChoice(choiceOp, choiceFocus);
+    return;
+  }
+  if (choiceFocus < choiceTop) choiceTop = choiceFocus;
+  if (choiceFocus >= choiceTop + AJ_CHOICE_VISIBLE)
+    choiceTop = choiceFocus - AJ_CHOICE_VISIBLE + 1;
+}
+
+static void eventFavorites(SDL_Keycode k) {
+  int n = lang_favorite_n() + 2; // Todos, idiomas e Concluir
+  // BACK KEEPS THE TICKS (Roro, 05/12/2026: "I choose only English, go back,
+  // it still says All"). Back used to cancel, and the only way to save was
+  // a "Done" row below thirty languages. Back and Done now both save.
+  int save = k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE;
+  if (!save && k == SDLK_UP && favoritesFocus > 0) favoritesFocus--;
+  else if (!save && k == SDLK_DOWN && favoritesFocus < n - 1) favoritesFocus++;
+  else if (save || k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+    if (!save && favoritesFocus == 0) favoritesTemp = -1;
+    else if (save || favoritesFocus == n - 1) {
+      lang_favorites_set(favoritesTemp);
+      write_out();
+      subtitleWait = 0.7f;
+      sync_protect_settings_local();
+      favoritesIsOpen = 0;
+      return;
+    } else {
+      int bit = 1 << (favoritesFocus - 1);
+      favoritesTemp = favoritesTemp < 0 ? bit : (favoritesTemp ^ bit);
+      if (!favoritesTemp) favoritesTemp = -1;
+    }
+  }
+  if (favoritesFocus < favoritesTop) favoritesTop = favoritesFocus;
+  if (favoritesFocus >= favoritesTop + AJ_CHOICE_VISIBLE)
+    favoritesTop = favoritesFocus - AJ_CHOICE_VISIBLE + 1;
+}
+
+static const char *textValue(int op);
+// --- SETTINGS SEARCH ---------------------------------------------------------
+// Lowercase and accent-free copy, so "legenda" finds "Legendas" and "audio"
+// finds "Áudio". Only the Latin-1 letters Portuguese uses are folded; any
+// other byte is kept, which still matches itself.
+static void fold(const char *src, char *dst, size_t cap) {
+  static const char *of = "àáâãäçèéêëìíîïñòóôõöùúûüýÀÁÂÃÄÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ";
+  static const char *to = "aaaaaceeeeiiiinooooouuuuyaaaaaceeeeiiiinooooouuuuy";
+  size_t w = 0;
+  while (src && *src && w + 1 < cap) {
+    unsigned char c = (unsigned char)*src;
+    if (c == 0xC3 && src[1]) {
+      const char *p; int k = 0;
+      for (p = of; *p; p += 2, k++)
+        if (p[0] == src[0] && p[1] == src[1]) break;
+      dst[w++] = *p ? to[k] : '?';
+      src += 2;
+      continue;
+    }
+    dst[w++] = (char)tolower(c);
+    src++;
+  }
+  dst[w] = 0;
+}
+// Every word of the query (split on spaces) must be in `alvo`.
+static int matchWords(const char *target, const char *query) {
+  char word[64];
+  const char *p = query;
+  while (*p) {
+    size_t n = 0;
+    while (*p == ' ') p++;
+    while (*p && *p != ' ' && n + 1 < sizeof word) word[n++] = *p++;
+    word[n] = 0;
+    if (n && !strstr(target, word)) return 0;
+    while (*p && *p != ' ') p++;
+  }
+  return 1;
+}
+static int itemDaOption(int op) {
+  int i;
+  for (i = 0; i < AJ_N_SCREEN; i++) if (SCREEN[i].kind == IT_OPC && SCREEN[i].op == op) return i;
+  return -1;
+}
+static void fetch(void) {
+  char q[FIELD_MAX + 1], target[2048];
+  int i;
+  fold(searchTxt, q, sizeof q);
+  searchN = 0;
+  { const char *p = q; while (*p == ' ') p++; if (!*p) return; }
+  for (i = 0; i < AJ_N_SCREEN && searchN < (int)(sizeof searchOps / sizeof *searchOps); i++) {
+    char together[2048];
+    int op, s, g;
+    if (SCREEN[i].kind != IT_OPC) continue;
+    op = SCREEN[i].op;
+    s = secOfItem[i]; g = groupOfItem[i];
+    // Both languages: the person may think of the Portuguese name the app
+    // shipped with or the English one on screen.
+    snprintf(together, sizeof together, "%s %s %s %s %s %s %s",
+             OPTIONS[op].label2, i18n(OPTIONS[op].label2),
+             helpOption(op), i18n(helpOption(op)),
+             SCREEN[secIni[s]].title_text ? i18n(SCREEN[secIni[s]].title_text) : "",
+             g >= 0 && SCREEN[g].title_text ? SCREEN[g].title_text : "",
+             g >= 0 && SCREEN[g].title_text ? i18n(SCREEN[g].title_text) : "");
+    fold(together, target, sizeof target);
+    if (matchWords(target, q)) searchOps[searchN++] = op;
+  }
+  // Names that match go before rows that only match in their help sentence.
+  { int a, b, nameA, nameB, t;
+    char n1[256];
+    for (a = 1; a < searchN; a++)
+      for (b = a; b > 0; b--) {
+        char j2[512];
+        snprintf(j2, sizeof j2, "%s %s", OPTIONS[searchOps[b]].label2, i18n(OPTIONS[searchOps[b]].label2));
+        fold(j2, n1, sizeof n1); nameB = matchWords(n1, q);
+        snprintf(j2, sizeof j2, "%s %s", OPTIONS[searchOps[b - 1]].label2, i18n(OPTIONS[searchOps[b - 1]].label2));
+        fold(j2, n1, sizeof n1); nameA = matchWords(n1, q);
+        if (!(nameB && !nameA)) break;
+        t = searchOps[b]; searchOps[b] = searchOps[b - 1]; searchOps[b - 1] = t;
+      }
+  }
+}
+static void openFieldSearch(void) {
+  fieldSearch = 1;
+  field_open("Search settings",
+              "Type or say a word, like subtitles, trailer or color.",
+              60, 0);
+}
+#define AJ_SEARCH_VIS 7
+static void eventSearch(SDL_Keycode k) {
+  if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) { searchIsOpen = 0; return; }
+  if (k == SDLK_UP && searchFocus > 0) searchFocus--;
+  else if (k == SDLK_DOWN && searchFocus < searchN) searchFocus++;
+  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    // Row 0 is "Search again"; the results follow it.
+    if (searchFocus == 0) { searchIsOpen = 0; openFieldSearch(); return; }
+    searchIsOpen = 0;
+    focusSearch = 0;
+    focusOption(searchOps[searchFocus - 1]);
+    return;
+  }
+  if (searchFocus < searchTop) searchTop = searchFocus;
+  if (searchFocus >= searchTop + AJ_SEARCH_VIS) searchTop = searchFocus - AJ_SEARCH_VIS + 1;
+}
+static void drawSearch(void) {
+  int n = searchN + 1, vis = n < AJ_SEARCH_VIS ? n : AJ_SEARCH_VIS, i;
+  float lineH = 96.0f, w = 1180.0f;
+  float height_px = 150.0f + vis * (lineH + 10.0f) + (searchN ? 150.0f : 70.0f);
+  GfxRect screen = {0, 0, NV_SCREEN_W, NV_SCREEN_H};
+  GfxRect card = {(NV_SCREEN_W - w) * 0.5f, (NV_SCREEN_H - height_px) * 0.5f, w, height_px};
+  float ar, ag, ab;
+  char t[FIELD_MAX + 64];
+  settings_accent(&ar, &ag, &ab);
+  gfx_color(screen, 0, 0, 0, 0, 0.72f);
+  gfx_color(card, 28.0f / height_px, 0.075f, 0.078f, 0.088f, 1.0f);
+  gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0, 28.0f / height_px, 1.0f, 1.0f, 1.0f, 0.10f);
+  gfx_icon((GfxRect){card.x + 46.0f, card.y + 44.0f, 40.0f, 40.0f}, "menu_search", 1, 1, 1, 1);
+  snprintf(t, sizeof t, "“%s”", searchTxt);
+  { TxtLine l = txt_line_cut(TXT_TITLE2, t, 250, 250, 252, 255, w - 360.0f);
+    txt_draw(l, card.x + 104.0f, card.y + 42.0f); }
+  snprintf(t, sizeof t, searchN == 1 ? i18n("%d result") : i18n("%d results"), searchN);
+  { TxtLine l = txt_line(TXT_CAPTION, t, 160, 164, 172, 255);
+    txt_draw(l, card.x + w - 48.0f - l.w, card.y + 56.0f); }
+  for (i = 0; i < vis; i++) {
+    int pos = searchTop + i, focus = pos == searchFocus;
+    GfxRect r = {card.x + 34.0f, card.y + 130.0f + i * (lineH + 10.0f), w - 68.0f, lineH};
+    int c = focus ? AJ_TEXT_DARK : 240, c2 = focus ? AJ_TEXT_DARK2 : 160;
+    if (focus) gfx_color(r, 22.0f / lineH, ar, ag, ab, 1.0f);
+    else gfx_color(r, 22.0f / lineH, 0.115f, 0.12f, 0.135f, 1.0f);
+    if (pos == 0) {
+      TxtLine l = txt_line(TXT_CALLOUT, i18n("Search again"), c, c, c, 255);
+      txt_draw(l, r.x + 34.0f, r.y + (r.h - l.h) * 0.5f);
+      continue;
+    }
+    { int op = searchOps[pos - 1], it = itemDaOption(op);
+      int s = it >= 0 ? secOfItem[it] : 0, g = it >= 0 ? groupOfItem[it] : -1;
+      const char *val = OPTIONS[op].kind == OP_ACTION ? "" : textValue(op);
+      char where[256];
+      TxtLine v = txt_line_cut(TXT_CALLOUT, val ? val : "", c2, c2, c2, 255, 300.0f);
+      TxtLine name_str = txt_line_cut(TXT_CALLOUT, OPTIONS[op].label2, c, c, c, 255, r.w - 110.0f - v.w);
+      if (g >= 0 && SCREEN[g].title_text)
+        snprintf(where, sizeof where, "%s  ›  %s", i18n(SCREEN[secIni[s]].title_text), i18n(SCREEN[g].title_text));
+      else snprintf(where, sizeof where, "%s", i18n(SCREEN[secIni[s]].title_text));
+      txt_draw(name_str, r.x + 34.0f, r.y + 14.0f);
+      { TxtLine l = txt_line_cut(TXT_CAPTION, where, c2, c2, c2, 255, r.w - 110.0f - v.w);
+        txt_draw(l, r.x + 34.0f, r.y + 54.0f); }
+      if (v.w) txt_draw(v, r.x + r.w - 34.0f - v.w, r.y + (r.h - v.h) * 0.5f);
+      if (inactive(op)) {
+        TxtLine l = txt_line(TXT_CAPTION, i18n("Not available now"), c2, c2, c2, 255);
+        txt_draw(l, r.x + r.w - 34.0f - (v.w ? v.w + 24.0f : 0.0f) - l.w, r.y + 58.0f);
+      }
+    }
+  }
+  { float y = card.y + 130.0f + vis * (lineH + 10.0f) + 14.0f;
+    if (!searchN) {
+      TxtLine l = txt_line(TXT_CALLOUT, i18n("Nothing found. Try another word."), 200, 203, 210, 255);
+      txt_draw(l, card.x + 48.0f, y);
+    } else if (searchFocus > 0) {
+      // What the focused option does: the same sentence the list shows.
+      txt_block(TXT_CAPTION, helpOption(searchOps[searchFocus - 1]), 200, 203, 210,
+                card.x + 48.0f, y, w - 96.0f, 30, 1.0f, 3);
+    } else {
+      TxtLine l = txt_line(TXT_CAPTION, i18n("↑ ↓ choose · OK go to the setting · Back close"), 160, 164, 172, 255);
+      txt_draw(l, card.x + 48.0f, y);
+    }
+  }
+}
+
+void settings_event(const SDL_Event *e) {
+  // THE TYPING MODAL COMES BEFORE EVERYTHING, as in library.c and rec_send.c:
+  // while it is up, no key belongs to the options list behind it.
+  // Without this line, the D-pad would move the list's focus underneath the modal.
+  if (field_is_open()) { field_event(e); return; }
+  if (keyboard_is_open()) { keyboard_event(e); return; }
+  if (e->type != SDL_KEYDOWN) return;
+  SDL_Keycode k = e->key.keysym.sym;
+  buildScreen();   // cheap after the first time; see settings_start
+
+  // A link in progress is a question: while it is up, nothing else on the
+  // screen answers to the remote.
+  { TraState ta = trakt_auth_state();
+    SmkState sa = simkl_auth_state();
+    int traActive = (ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR);
+    int smkActive = (sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR);
+    if (traActive || smkActive) {
+      if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) {
+        if (traActive) trakt_auth_cancel(); else simkl_auth_cancel();
+      } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+        // OK only redoes the request when there was an error; with the code on screen it
+        // does nothing on purpose, so as not to swap the code the person just
+        // typed on their phone.
+        if (traActive && ta == TRA_ERROR) trakt_auth_begin();
+        else if (smkActive && sa == SMK_ERROR) simkl_auth_begin();
+      }
+      return;
+    } }
+  // The rows sheet is modal, like the link one above.
+  if (rowIsOpen) { eventRows(k); return; }
+  if (favoritesIsOpen) { eventFavorites(k); return; }
+  if (choiceIsOpen) { eventChoice(k); return; }
+  if (searchIsOpen) { eventSearch(k); return; }
+
+  { int go_back = (k == SDLK_ESCAPE || k == SDLK_AC_BACK ||
+                  k == SDLK_BACKSPACE || k == SDLK_DELETE);
+    // NAVIGATING BETWEEN CATEGORIES WITH THE KEY THE REMOTE HAS.
+    //
+    // The sections shortcut was PgUp/PgDn, and on a TV remote those two keys
+    // DO NOT EXIST. The coloured ones will not do — on webOS only blue has a known
+    // scancode and on Tizen red is the shell's diagnostics panel.
+    // Back and Left take you from the list to the tabs. On them, left/right
+    // change category, down/OK enter and up reaches the global navigation.
+    if (focusIndex) {
+      if (go_back) { quit = 1; return; }
+      // The categories are a COLUMN now (1.6 layout): up/down walk it, up
+      // from the first one reaches the global navigation, right/OK enter.
+      // The search magnifier sits above the first category: up from the
+      // first one reaches it, up again reaches the global navigation.
+      if (focusSearch) {
+        if (k == SDLK_UP) { focusSearch = 0; quit = 1; return; }
+        if (k == SDLK_DOWN || k == SDLK_RIGHT) { focusSearch = 0; return; }
+        if (k == SDLK_RETURN || k == SDLK_KP_ENTER) { openFieldSearch(); return; }
+        return;
+      }
+      if (k == SDLK_UP) { if (secCurrent > 0) focusSection(secCurrent - 1); else focusSearch = 1; return; }
+      if (k == SDLK_DOWN) { if (secCurrent < nSections - 1) focusSection(secCurrent + 1); return; }
+      if (k == SDLK_LEFT) return;
+      if (k == SDLK_RIGHT || k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+        focusIndex = 0; return;
+      }
+      return;
+    }
+    // BACK GOES UP ONE LEVEL AT A TIME: it releases editing; from an option inside a
+    // group, it closes the group and returns focus to its header; from the list, it goes
+    // to the index. Each tap undoes exactly the last "enter".
+    if (go_back) {
+      if (emEdition) { emEdition = 0; return; }
+      if (focusOp >= 0 && groupOfItem[focusItem] >= 0) {
+        int g = groupOfItem[focusItem];
+        groupIsOpen[secCurrent] = -1;
+        focus_on(g);
+        return;
+      }
+      focusIndex = 1; quitArmed = 0;
+      return;
+    } }
+
+  if (k == SDLK_DOWN || k == SDLK_UP) {
+    if (k == SDLK_UP && focusItem == firstDaSection(secCurrent) &&
+        !emEdition) { focusIndex = 1; return; }
+    // Navigating CONFIRMS the edit (the value was already saved on every tap) — like
+    // OK, and not like a cancel, which the list does not have. focus_on() releases.
+    // It moves only within the category: moving to the next is in the index, and the
+    // list shows one category at a time.
+    int dir = (k == SDLK_DOWN) ? 1 : -1, i;
+    for (i = focusItem + dir; i > secIni[secCurrent] && i < secEnd(secCurrent); i += dir)
+      if (focusable(i)) { focus_on(i); break; }
+    emEdition = 0;
+  }
+  else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+    // OK ON A GROUP opens or closes it (accordion: opening one closes the other). Focus
+    // stays on the header; down enters the options.
+    if (focusOp < 0) { if (SCREEN[focusItem].kind == IT_GRP) openGroup(focusItem); return; }
+    // A switch toggles on OK; a choice opens a menu; a number enters editing.
+    if (OPTIONS[focusOp].kind != OP_ACTION) {
+      if (!mutable(focusOp)) return;
+      if (ehSwitch(focusOp)) { changeValue(focusOp, 1); return; }
+      if (focusOp == AJ_THEME) { emEdition = !emEdition; return; }
+      if (OPTIONS[focusOp].kind == OP_CHOICE) { openChoice(focusOp); return; }
+      if (OPTIONS[focusOp].kind == OP_NUMBER) emEdition = !emEdition;
+      return;
+    }
+    if (focusOp == AJ_ROW_ORDER || focusOp == AJ_TRAKT_ROWS) {
+      rowIsOpen = 1; rowFocus = 0; rowField = 0; rowTook = 0; rowTop = 0;
+      rowTab = focusOp == AJ_TRAKT_ROWS ? 1 : 0; rowInBar = 0; rowNotice[0] = 0;
+      // What went past the limit without being asked goes to "Fora da Home"
+      // before the list appears — see row_normalize.
+      row_normalize();
+      emEdition = 0;
+      // From the Trakt shortcut: land on the first Trakt row of the tab.
+      if (rowTab == 1) {
+        int q;
+        rowBuildList();
+        for (q = 0; q < rowListN; q++)
+          if (rowList[q] >= 0 && row_eh_trakt(row_key(rowList[q]))) { rowFocus = q; break; }
+      }
+      return;
+    }
+    if (focusOp == AJ_SUB_FAVORITES) {
+      favoritesIsOpen = 1; favoritesFocus = favoritesTop = 0;
+      favoritesTemp = lang_favorites_mask();
+      return;
+    }
+    if (focusOp == AJ_SEEKR_KEY) {
+      // One plain field typed with LG's own keyboard (field.c). The D-pad
+      // grid popped LG's keyboard up on every press and never got its text.
+      field_open("Personal Seekr key",
+                  "Type or paste the whole key (sk_live_...) with the TV keyboard. Saving it empty removes the key.",
+                  FIELD_MAX, 1);
+      return;
+    }
+    if (focusOp == AJ_UPDATE) { update_open(); return; }
+    if (focusOp == AJ_SEND_LOG) { notices_send_log_current(); return; }
+    if (focusOp == AJ_PROFILE_ACTIVE) { askedSwapProfile = 1; return; }
+    if (focusOp == AJ_ADDONS) { askedAddons = 1; return; }
+    if (focusOp == AJ_PLUGINS) { askedPlugins = 1; return; }
+    if (focusOp == AJ_DIAGNOSTICS) { askedDiagnostics = 1; return; }
+    if (focusOp == AJ_SPEED) { askedSpeed = 1; return; }
+    if (focusOp == AJ_CLEAR_QUEUE) { queue_clear(); return; }
+    if (focusOp == AJ_PROT_SEE) { screensaver_show(); return; }
+    if (focusOp == AJ_STALKER_PORTAL || focusOp == AJ_STALKER_MAC) {
+      int mac = focusOp == AJ_STALKER_MAC;
+      stField = focusOp;
+      // The current value goes back into the field: changing a portal's port must not
+      // force retyping the whole address on the D-pad. The MAC is the exception —
+      // it is never returned in clear, not even to the owner, because the modal
+      // stays on screen and the screen becomes a photo.
+      keyboard_open_with(mac ? "Portal MAC" : "Stalker portal (MAC)",
+                        mac ? "Format 00:1a:79:xx:xx:xx"
+                            : "Address and port, no http://",
+                        mac ? 17 : 48,
+                        mac ? ST_ALPHA_MAC : ST_ALPHA_PORTAL,
+                        (!mac && stalker_configured()) ? stalker_portal_short() : NULL);
+      return;
+    }
+    // The first OK only arms (see asksConfirmation); the second acts.
+    if (asksConfirmation(focusOp) && quitArmed != focusOp) { quitArmed = focusOp; return; }
+    quitArmed = 0;
+    if (focusOp == AJ_STALKER_CLEAR) { stalker_forget(); return; }
+    if (focusOp == AJ_XTREAM_SERVER || focusOp == AJ_XTREAM_USER || focusOp == AJ_XTREAM_PASSWORD) {
+      int srv = focusOp == AJ_XTREAM_SERVER, sen = focusOp == AJ_XTREAM_PASSWORD;
+      stField = focusOp;
+      // Server and user go back into the field (fixing one letter must not
+      // force retyping everything on the D-pad); the password does not — the modal stays on
+      // screen and the screen becomes a photo.
+      keyboard_open_with(srv ? "Xtream server" : sen ? "Xtream password" : "Xtream username",
+                        srv ? "Address and port, no http://" : sen ? "As your provider gave it" : "As your provider gave it",
+                        srv ? 64 : 48,
+                        srv ? ST_ALPHA_PORTAL : XT_ALPHA_ACCOUNT,
+                        srv ? (strcmp(xtream_server_short(), "-") ? xtream_server_short() : NULL)
+                            : (!sen && strcmp(xtream_user(), "-")) ? xtream_user() : NULL);
+      return;
+    }
+    if (focusOp == AJ_XTREAM_CLEAR) { xtream_forget(); return; }
+    if (focusOp == AJ_TRAKT) { trakt_auth_begin(); return; }
+    if (focusOp == AJ_TK_SYNC) { if (trakt_active()) trakt_watched_sync_now(); return; }
+    if (focusOp == AJ_SIMKL) { simkl_auth_begin(); return; }
+    if (focusOp == AJ_QUIT) {
+      // Signing out erases the session from disk. It only gets here on the SECOND OK (see
+      // asksConfirmation, above): the first arms and the row says what the
+      // next does; any movement disarms (focar).
+      session_quit();
+      trakt_auth_forget();
+      simkl_auth_forget();
+      simkl_forget();
+      // The order and the on/off of the rows belong to the home of WHOEVER LEFT, like the
+      // order that comes from the account (see cat_order_forget). Without this, the next
+      // person inherits the home built by the previous one.
+      row_forget();
+      // The PINNED lists also belong to the account that left: a Trakt list
+      // pinned in the Library would stay there, with the name of whoever went away, and
+      // its row on the home would try to fetch items with the new token.
+      lst_forget_account();
+      // The session alone is not enough: addons, Trakt, profile and progress would be left
+      // for the next person. See the header of sync_forget_user.
+      sync_forget_user();
+      quit = 1;   // goes back to the home, which falls to login on the next frame
+    }
+  }
+  else if (k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) {
+    int s = secCurrent + (k == SDLK_PAGEDOWN ? 1 : -1);
+    if (s >= 0 && s < nSections) focusSection(s);
+  }
+  else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+    // Outside edit mode the arrows touch no value — OK is the entrance
+    // door (see the note on emEdition). LEFT, outside editing, returns
+    // to the category index, which is on the left of the screen.
+    if (!emEdition) { if (k == SDLK_LEFT) { focusIndex = 1; quitArmed = 0; } return; }
+    if (!mutable(focusOp)) return;
+    changeValue(focusOp, (k == SDLK_RIGHT) ? 1 : -1);
+  }
+}
+
+void settings_update(float dt, Uint32 now) {
+  (void)now;
+  buildScreen();
+  if (keyboard_is_open()) keyboard_update(dt, now);
+  field_update(dt);
+  { int r = field_result();
+    if (r != FIELD_NOTHING && fieldSearch) {
+      fieldSearch = 0;
+      if (r == FIELD_READY) {
+        snprintf(searchTxt, sizeof searchTxt, "%s", field_text());
+        fetch();
+        searchIsOpen = 1; searchFocus = searchTop = 0;
+      }
+    } else if (r == FIELD_READY) {
+      if (!seekr_set_key(field_text())) seekrKeyInvalidUntil = SDL_GetTicks() + 5000;
+      else seekrKeyInvalidUntil = 0;
+    } }
+  // The result is CONSUMED ON READING (see keyboard.h): reading twice would give
+  // KEYBOARD_NOTHING the second time, and that is why the saving happens here, once.
+  { int r = keyboard_result();
+    if (r == KEYBOARD_READY && stField) {
+      if (stField == AJ_STALKER_MAC) stalker_set_mac(keyboard_text());
+      else if (stField == AJ_XTREAM_SERVER) xtream_set_server(keyboard_text());
+      else if (stField == AJ_XTREAM_USER)  xtream_set_user(keyboard_text());
+      else if (stField == AJ_XTREAM_PASSWORD)    xtream_set_password(keyboard_text());
+      else if (stField == AJ_SEEKR_KEY) {
+        if (!seekr_set_key(keyboard_text()))
+          seekrKeyInvalidUntil=SDL_GetTicks()+5000;
+        else seekrKeyInvalidUntil=0;
+      }
+      else                           stalker_set_portal(keyboard_text());
+      stField = 0;
+    } else if (r == KEYBOARD_CANCELLED) {
+      stField = 0;
+    } }
+  // Rest of the subtitle language choice: see applyLang.
+  if (subtitleWait > 0.0f) {
+    subtitleWait -= dt;
+    if (subtitleWait <= 0.0f) { subtitleWait = 0.0f; addons_subtitles_restart(); }
+  }
+  for (int i = 0; i < AJ_N_SCREEN; i++) {
+    // With focus on the category column the row RESTS: the highlight fill
+    // is the focus's, and the focus is on the category — two light
+    // surfaces at the same time would say "you are in two places".
+    float target = (i == focusItem && !focusIndex) ? 1.0f : 0.0f;
+    animItem[i] = settings_animations_reduced() ? target : anim_spring(animItem[i], target, dt,
+                            target > animItem[i] ? NV_SPRING_FOCUS : NV_SPRING_BLUR);
+  }
+  // Scrolls the minimum for the focused item to fit, and brings along what labels it: the
+  // category header when it is the first focusable one in it (without that,
+  // entering a category shows the row without saying where one is) and the block
+  // label right above it — a block that starts off screen becomes a list
+  // with no title.
+  float top = yOfItem(focusItem);
+  if (focusItem == firstDaSection(secCurrent)) top = 0.0f;
+  else if (focusItem > 0 && SCREEN[focusItem - 1].kind == IT_ROT) top -= AJ_SUB_HEADER;
+  float base = yOfItem(focusItem) + heightFocus(focusItem);
+  // AN OPEN GROUP WANTS TO BE SEEN WHOLE, or as much as fits: with focus on the
+  // header, the scroll stretches the bottom to its last option. Without this OK
+  // opened the group below the edge and seemed to have done nothing.
+  if (SCREEN[focusItem].kind == IT_GRP && groupIsOpen[secCurrent] == focusItem) {
+    int i = focusItem + 1;
+    while (i < secEnd(secCurrent) && groupOfItem[i] == focusItem) i++;
+    { float end_pos = yOfItem(i - 1) + AJ_LINE_H;
+      if (end_pos - top > AJ_BASE - AJ_TOP) end_pos = top + (AJ_BASE - AJ_TOP);
+      if (end_pos > base) base = end_pos; }
+  }
+  float target = scrollY;
+  // NEW PAGE: the list becomes another category. The scroll does not animate from
+  // one list to the other — it restarts from the top, and the page comes in through
+  // `pageA` (a short slide on the list, not on the index).
+  { static int secView = -1;
+    int secNow = secCurrent;
+    if (secNow != secView) {
+      if (secView >= 0) { pageA = 0.0f; pageReady = 0; pageSince = SDL_GetTicks(); }
+      secView = secNow; scrollY = 0.0f; velY = 0.0f; target = 0.0f;
+    } }
+  if (pageReady)
+    pageA = settings_animations_reduced() ? 1.0f : anim_ramp(pageA, 1.0f, dt, 220.0f);
+  if (base - target > AJ_BASE - AJ_TOP) target = base - (AJ_BASE - AJ_TOP);
+  if (top - target < 0.0f)              target = top;
+  if (target < 0.0f) target = 0.0f;
+  // WHOLE HEADER OR NONE. A category that exceeds the height by a little
+  // (Avancado, with the speed test and the "Diagnóstico" label) scrolled only
+  // about 40 px, and the list's clip cut the category title in half —
+  // it looked like a drawing defect. When scrolling, scroll until the header is gone; only if the
+  // focused item stays whole on screen (top >= h0).
+  { float h0 = yOfItem(firstDaSection(secCurrent));
+    if (target > 0.0f && target < h0 && top >= h0) target = h0; }
+  scrollY = anim_spring2_reduced(&velY, scrollY, target, dt, NV_SPRING2_SCROLL,
+                                settings_animations_reduced());
+}
+
+// Takes the row's choice to langs.c. "Da conta" (index 0) sends an empty
+// string, which is how langs.c represents "no local choice, follow the account".
+static void applyLang(int op) {
+  const char *c = lang_option_code(value[op]);
+  if (op == AJ_SUB_LANGUAGE) {
+    lang_local_subtitle(c);
+    // The subtitle list of the loaded title was built with the PREVIOUS language
+    // and does not redo itself (see addons_subtitles_restart). But do NOT redo it
+    // here, only after the person STOPS fiddling: this function runs on every
+    // left/right tap, the list has thirty languages, and on the TV
+    // remote the arrow repeats on its own — going through the list would fire dozens of
+    // searches, each one querying all the subtitle addons.
+    subtitleWait = 0.7f;
+  } else {
+    // Audio needs nothing equivalent: the audio tracks come from the
+    // file being played and the preference only chooses among those that already
+    // exist (video.c), without querying the network.
+    lang_local_audio(c);
+  }
+}
+
+// How many values a choice row has. The two language rows are the
+// only dynamic ones: the list comes from langs.c and not from the OPCOES table, which is
+// const and was written before langs.c existed.
+static int nValues(int op) {
+  if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) return nLanguage > 0 ? nLanguage : 1;
+  return OPTIONS[op].n;
+}
+
+// Text of a row's value. Static buffer because only one row is drawn
+// at a time inside drawLine.
+static const char *textValue(int op) {
+  static char buf[48];
+  const Option *o = &OPTIONS[op];
+  if (o->kind == OP_READ || o->kind == OP_ACTION) return textRead(op);
+  if (o->kind == OP_NUMBER) {
+    snprintf(buf, sizeof buf, "%d%s", value[op], o->suffix ? o->suffix : "");
+    return buf;
+  }
+  if (op == AJ_SUB_LANGUAGE || op == AJ_AUD_LANGUAGE) {
+    int v = value[op];
+    return (v >= 0 && v < nLanguage && V_LANGUAGE[v]) ? V_LANGUAGE[v] : "From account";
+  }
+  // OUT OF RANGE DOES NOT READ OUTSIDE THE VECTOR.
+  //
+  // This line was `return o->valores[valor[op]]`, checking nothing, and it was the
+  // segfault that the Ajustes harness caught: `valor[]` is a POSITIONAL vector
+  // initialised by hand, and a new option inserted in the middle of the enum shifts all
+  // the following defaults — the row limit's 7 ended up in a list of
+  // two items, and `valores[7]` is garbage that becomes a string pointer.
+  //
+  // The shift is a separate defect and is fixed right below; THIS
+  // guard stays anyway, because `valor[]` also comes from DISK: an
+  // ajustes.txt from another version, or hand-edited, brings the app down the first
+  // time the row appears on screen. An invalid value has to read as "the
+  // first", never as an arbitrary memory address.
+  if (!o->values || o->n <= 0) return "";
+  { int v = value[op];
+    if (v < 0 || v >= o->n) v = 0;
+    return o->values[v] ? o->values[v] : ""; }
+}
+
+// NO ICON PER ROW. There was one (owner, 20/09/2026), chosen by the option's
+// FAMILY — and therefore repeated: the nine Continuar assistindo rows carried
+// the same symbol, and so did the fourteen TMDB ones. An icon equal on every row does not
+// help find any, and ate 60 px of label. The family is now told
+// by the GROUP (the row with title and description above the block), as on the web,
+// where the settings rows have no icon. The icon stays where it distinguishes: in the
+// category column, in the groups' header and in the right-hand panel — the
+// Lucide aj_* of TELA[]. The per-option map (iconeOpcao, 99 cases, merge of
+// 1.5) left with it: with no row to draw it, it only held PNGs in the package.
+
+// THE SAME SURFACE FOR ROW AND GROUP: card-rest at rest; on focus, the
+// fill in the accent with the soft halo behind (DESIGN.md: "Foco = linha
+// preenchida com a cor de realce, sem anel" — focus = row filled with the accent colour, no ring). `f` is the focus spring (0..1).
+static void drawSurface(GfxRect r, float radius, float f, float a) {
+  float ar, ag, ab; settings_accent(&ar, &ag, &ab);
+  // Rows sit inside the glass card (1.6 layout): no surface of their own
+  // until focused.
+  (void)radius;
+  // Diffuse glow behind the focused row (0.9x the height of slack above
+  // and below, alpha 0.35 x spring): the same light as the side menu's pill
+  // (21/09/2026). NO side slack: the list is clipped 4 px from the row
+  // (settings_draw), and a light that leaked sideways would be cut straight.
+  if (f > 0.01f) {
+    GfxRect light = { r.x, r.y - r.h * 0.9f, r.w, r.h * 2.8f };
+    gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f * f * a);
+    gfx_color(r, radius, ar, ag, ab, f * a);
+  }
+}
+
+// Two-position switch, as in the official app. The larger knob preserves the reading
+// of the state from a distance; on focus, the track contrasts with the row's colour.
+#define AJ_SWITCH_W 88.0f
+#define AJ_SWITCH_H 44.0f
+static void drawSwitch(float xDir, float y, float h, int on,
+                               int emFocus, float a) {
+  GfxRect rail = { xDir - AJ_SWITCH_W, y + (h - AJ_SWITCH_H) * 0.5f,
+                     AJ_SWITCH_W, AJ_SWITCH_H };
+  GfxRect knob = { rail.x + (on ? AJ_SWITCH_W - 39.0f : 5.0f),
+                   rail.y + 5.0f, 34.0f, 34.0f };
+  float ar, ag, ab;
+  settings_accent(&ar, &ag, &ab);
+  if (on && !emFocus) gfx_color(rail, 0.5f, ar, ag, ab, a);
+  else {
+    float c = on && emFocus && !focusDark() ? 0.88f : 0.14f;
+    gfx_color(rail, 0.5f, c, c, c, a);
+  }
+  gfx_rect(rail, 0, GFX_RING, 0, 0.035f, 0, 0.5f,
+           emFocus ? 1.0f : 0.52f, emFocus ? 1.0f : 0.52f,
+           emFocus ? 1.0f : 0.52f, 0.32f * a);
+  { float c = on && emFocus && !focusDark() ? 0.12f :
+              on ? 0.98f : 0.58f;
+    // 1.6: an ON switch on the accent track gets the accent's INK for its
+    // knob (dark on a white accent), so the knob never vanishes into the track.
+    if (settings_style16() && on && !emFocus)
+      c = settings_accent_ink(NULL, NULL, NULL) > 0.5f ? 1.0f : 0.07f;
+    gfx_color(knob, 0.5f, c, c, c, a); }
+}
+
+// The colour choice takes a panel of its own: the swatches show the result
+// before OK, without creating thirteen new focus targets on the remote. Colour is
+// the requested exception: it still changes sideways in the panel itself.
+static void drawTheme(float y, float f, float dx, float a) {
+  GfxRect panel = { AJ_LIST_X + dx, y, AJ_LIST_W, AJ_THEME_H };
+  float ar, ag, ab;
+  int chosen = themePos(value[AJ_THEME]), start, j;
+  const int visible_ones = 8;
+  const float margin = 28.0f, interval = 12.0f;
+  float width = (panel.w - 2.0f * margin - 7.0f * interval) / 8.0f;
+  TxtLine title_text, sub, hint;
+  settings_accent(&ar, &ag, &ab);
+  if (chosen < 0 || chosen >= AJ_N_THEMES_OPC) chosen = 0;
+  gfx_color(panel, 22.0f / panel.h, 0.16f, 0.15f, 0.13f, a);
+  if (f > 0.01f)
+    gfx_rect(panel, 0, GFX_RING, 0, 0.025f, 0,
+             22.0f / panel.h, ar, ag, ab, f * a);
+  title_text = txt_line(TXT_CALLOUT, OPTIONS[AJ_THEME].label2, 245, 244, 241, 255);
+  sub = txt_line(TXT_CAPTION, i18n("Choose a fixed color or Immersive Dynamic"),
+                  165, 163, 160, 255);
+  hint = txt_line(TXT_CAPTION, emEdition ? i18n("← →   Change the value")
+                                           : i18n("OK   Change the value"),
+                  174, 170, 162, 255);
+  txt_draw_alpha(title_text, panel.x + margin, y + 17.0f, a);
+  txt_draw_alpha(sub, panel.x + margin, y + 59.0f, a);
+  txt_draw_alpha(hint, panel.x + panel.w - margin - hint.w,
+                     y + 22.0f, a);
+
+  start = chosen > visible_ones - 1 ? chosen - (visible_ones - 1) : 0;
+  for (j = 0; j < visible_ones && start + j < AJ_N_THEMES_OPC; j++) {
+    int idx_ = themeIndex(start + j), active = start + j == chosen;
+    float cr = idx_ == AJ_THEME_IMMERSIVE ? ar : THEME_ACCENT[idx_].r;
+    float cg = idx_ == AJ_THEME_IMMERSIVE ? ag : THEME_ACCENT[idx_].g;
+    float cb = idx_ == AJ_THEME_IMMERSIVE ? ab : THEME_ACCENT[idx_].b;
+    GfxRect card = { panel.x + margin + j * (width + interval),
+                     y + 105.0f, width, 137.0f };
+    GfxRect dot = { card.x + (card.w - 64.0f) * 0.5f,
+                        card.y + 18.0f, 64.0f, 64.0f };
+    TxtLine name_str;
+    gfx_color(card, 18.0f / card.h, 0.055f, 0.052f, 0.047f, a);
+    if (active)
+      gfx_rect(card, 0, GFX_RING, 0, 0.035f, 0,
+               18.0f / card.h, ar, ag, ab, a);
+    if (idx_ == AJ_THEME_IMMERSIVE) {
+      const char *icon = extras_path_brand_name("cor_dinamica");
+      GLuint tex = tex_get_larg(icon, 64.0f);
+      if (tex) gfx_rect(dot, tex, GFX_TEXT, 0, 0, 0, 0, 1, 1, 1, a);
+      else gfx_color(dot, 0.5f, cr, cg, cb, a);
+    } else gfx_color(dot, 0.5f, cr, cg, cb, a);
+    if (active) {
+      int ink = settings_ink_focus();
+      if (idx_ == AJ_THEME_IMMERSIVE)
+        gfx_color((GfxRect){dot.x+18,dot.y+18,28,28},0.5f,
+                0.08f,0.08f,0.09f,0.70f*a);
+      TxtLine check = txt_line(TXT_CALLOUT, "✓", ink, ink, ink, 255);
+      if (idx_ == AJ_THEME_IMMERSIVE)
+        check = txt_line(TXT_CALLOUT, "✓", 255,255,255,255);
+      txt_draw_alpha(check, dot.x + (dot.w - check.w) * 0.5f,
+                         dot.y + (dot.h - check.h) * 0.5f, a);
+    }
+    name_str = txt_line_cut(TXT_CAPTION,
+                           idx_ == AJ_THEME_IMMERSIVE ? i18n("Immersive") : V_THEME[idx_],
+                           active ? 243 : 183,
+                           active ? 242 : 182, active ? 239 : 179, 255,
+                           card.w - 14.0f);
+    txt_draw_alpha(name_str, card.x + (card.w - name_str.w) * 0.5f,
+                       card.y + 98.0f, a);
+  }
+  if (start > 0) {
+    TxtLine arrow = txt_line(TXT_HEADLINE, "‹", 235, 231, 222, 255);
+    txt_draw_alpha(arrow, panel.x + 5.0f, y + 155.0f, a);
+  }
+  if (start + visible_ones < AJ_N_THEMES_OPC) {
+    TxtLine arrow = txt_line(TXT_HEADLINE, "›", 235, 231, 222, 255);
+    txt_draw_alpha(arrow, panel.x + panel.w - 19.0f, y + 155.0f, a);
+  }
+}
+
+// THREE KINDS OF ROW, THREE TAILS (the rule at the top of the file, now in the
+// web's vocabulary): switch = little toggle; list of values,
+// number and action = value + chevron "›"; read-only = just the value, no chevron.
+static void drawLine(int item, float y, float f, float dx, float aPage) {
+  int op = SCREEN[item].op;
+  float height_px = op == AJ_THEME ? AJ_THEME_H : AJ_LINE_H;
+  if (y + height_px < AJ_TOP - 40.0f || y > AJ_BASE + 40.0f) return;
+  // Disappears before crossing the screen title, like the sections of the detail page:
+  // text passing under text reads as a blur.
+  float a = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+  if (a <= 0.005f) return;
+  if (op == AJ_THEME) { drawTheme(y, f, dx, a); return; }
+
+  int off = inactive(op);
+  int canChange = mutable(op);
+  int action = OPTIONS[op].kind == OP_ACTION;
+  float indent = groupOfItem[item] >= 0 ? AJ_INDENT : 0.0f;
+  GfxRect line = { AJ_LIST_X + dx + indent, y, AJ_LIST_W - indent, AJ_LINE_H };
+  drawSurface(line, AJ_RADIUS, f, a);
+  // Text already rasterised does not change colour, and asking for a rasterisation per spring
+  // step would fill the line cache: the colour switches halfway.
+  int emFocus = (f > 0.5f);
+
+  // An inactive row is visibly more dimmed THAN the read-only one: read-only is
+  // information, inactive is "this exists but depends on something else".
+  float aText = a * (off ? 0.65f : 1.0f);
+  int cr = emFocus ? AJ_TEXT_DARK : ((canChange || action) ? 240 : 192);
+  float xDir = line.x + line.w - AJ_PAD;
+  float tail;   // width taken by the tail, so the label cuts before it
+
+  if (ehSwitch(op)) {
+    drawSwitch(xDir, y, AJ_LINE_H, is_on(op), emFocus, aText);
+    tail = AJ_SWITCH_W;
+  } else {
+    const char *v = textValue(op);
+    int cv = emFocus ? AJ_TEXT_DARK2 : (canChange ? 220 : 176);
+    // The "›" only where OK leads somewhere: choice, number and action. On an
+    // inactive row it goes away, because there OK does nothing.
+    int chevron = op != AJ_SEND_LOG && !off && (canChange || action);
+    TxtLine chv = txt_line(TXT_HEADLINE, "\xe2\x80\xba", cv, cv, cv, 255);
+    float valueDir = chevron ? xDir - chv.w - 16.0f : xDir;
+    TxtLine val = txt_line_cut(TXT_CALLOUT, v, cv, cv, cv, 255, op == AJ_SEND_LOG ? 640.0f : 340.0f);
+    float vy = y + (AJ_LINE_H - val.h) * 0.5f;
+    tail = xDir - (valueDir - val.w);
+
+    // Fill bar of the numeric row. Without it, "28%" says nothing
+    // about where 28 sits in the range — and the web shows a slider for that.
+    if (OPTIONS[op].kind == OP_NUMBER) {
+      const Option *o = &OPTIONS[op];
+      float t = (o->max > o->min)
+              ? (float)(value[op] - o->min) / (float)(o->max - o->min) : 0.0f;
+      float bw = 200.0f, bh = 4.0f;
+      float bx = valueDir - bw;
+      // The value and the chevron stay at the centre of the row, at the label's height; the
+      // bar goes down into the lower breathing room instead of pushing the value
+      // up (it rose 8 px and fell outside the label's reading line).
+      float by = y + AJ_LINE_H - 12.0f;
+      GfxRect rail = { bx, by, bw, bh };
+      GfxRect full  = { bx, by, bw * anim_clamp(t, 0.0f, 1.0f), bh };
+      // Over the light focus fill the bar has to be dark.
+      float cb = (emFocus && focusDark()) ? 0.08f : 0.94f;
+      gfx_color(rail, 0.5f, cb, cb, cb + 0.02f, 0.22f * aText);
+      if (full.w > 0.5f)
+        gfx_color(full, 0.5f, cb, cb, cb + 0.02f, 0.92f * aText);
+      if (bw > val.w) tail = xDir - bx;
+    }
+
+    // EDIT MODE: the arrows swap places with the chevron. "◀ value ▶" is
+    // the sign that left and right now change the value, and it only exists
+    // after OK.
+    if (canChange && OPTIONS[op].kind == OP_NUMBER && emEdition && f > 0.02f) {
+      TxtLine dir = txt_line(TXT_CAPTION2, "\xe2\x96\xb6", cv, cv, cv, 255);
+      TxtLine left = txt_line(TXT_CAPTION2, "\xe2\x97\x80", cv, cv, cv, 255);
+      float vd = xDir - dir.w - 16.0f;
+      GfxRect pill = { vd - val.w - left.w - 30.0f, y + (AJ_LINE_H - 40.0f) * 0.5f,
+                       val.w + left.w + dir.w + 60.0f, 40.0f };
+      gfx_color(pill, 0.5f, 0.0f, 0.0f, 0.0f, 0.14f * a);
+      txt_draw_alpha(dir, xDir - dir.w, y + (AJ_LINE_H - dir.h) * 0.5f, aText * f);
+      txt_draw_alpha(left, vd - val.w - 14.0f - left.w,
+                         y + (AJ_LINE_H - left.h) * 0.5f, aText * f);
+      txt_draw_alpha(val, vd - val.w, vy, aText);
+    } else {
+      if (chevron)
+        txt_draw_alpha(chv, xDir - chv.w,
+                           vy + (val.h - chv.h) * 0.5f - 2.0f, aText);
+      txt_draw_alpha(val, valueDir - val.w, vy, aText);
+    }
+  }
+
+  TxtLine rot = txt_line_cut(TXT_CALLOUT, OPTIONS[op].label2, cr, cr, cr, 255,
+                                 line.w - AJ_PAD * 2.0f - tail - 28.0f);
+  txt_draw_alpha(rot, line.x + AJ_PAD, y + (AJ_LINE_H - rot.h) * 0.5f, aText);
+}
+
+// COLLAPSIBLE GROUP: title and description on the left, chevron on the right.
+// The icon changes direction with the state and is independent of the chosen font.
+static void drawGroup(int item, float y, float f, float dx, float aPage) {
+  if (y + AJ_GROUP_H < AJ_TOP - 40.0f || y > AJ_BASE + 40.0f) return;
+  float a = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+  if (a <= 0.005f) return;
+  GfxRect line = { AJ_LIST_X + dx, y, AJ_LIST_W, AJ_GROUP_H };
+  int is_open = groupIsOpen[secOfItem[item]] == item;
+  int emFocus = (f > 0.5f);
+  drawSurface(line, 12.0f / AJ_GROUP_H, f, a);
+  { int c1 = emFocus ? AJ_TEXT_DARK : 240;
+    int c2 = emFocus ? AJ_TEXT_DARK2 : 168;
+    float xDir = line.x + line.w - AJ_PAD;
+    float larg;
+    gfx_icon((GfxRect){ xDir - 28.0f, y + (AJ_GROUP_H - 28.0f) * 0.5f,
+                          28.0f, 28.0f },
+              is_open ? "aj_chevron-down" : "aj_chevron-right",
+              c1 / 255.0f, c1 / 255.0f, c1 / 255.0f, a);
+    // THE BLOCK'S ICON (Lucide, TELA[]): it, and not the row, says the
+    // family of the options inside. Same side as the category column's (32)
+    // and the same ink as the title, to read together with it over the light focus.
+    float tx = line.x + AJ_PAD;
+    if (SCREEN[item].icon) {
+      float ci = emFocus ? (focusDark() ? 0.10f : 1.0f) : 0.86f;
+      gfx_icon((GfxRect){ tx, y + (AJ_GROUP_H - AJ_IDX_ICON) * 0.5f,
+                           AJ_IDX_ICON, AJ_IDX_ICON },
+                SCREEN[item].icon, ci, ci, ci, a);
+      tx += AJ_IDX_ICON + 20.0f;
+    }
+    larg = xDir - 28.0f - 28.0f - tx;
+    { TxtLine t = txt_line_cut(TXT_CALLOUT, SCREEN[item].title_text, c1, c1, c1, 255, larg);
+      txt_draw_alpha(t, tx, y + 16.0f, a); }
+    { TxtLine t = txt_line_cut(TXT_CAPTION, SCREEN[item].sub, c2, c2, c2, 255, larg);
+      txt_draw_alpha(t, tx, y + 58.0f, a); } }
+}
+
+// The link's QR opens the activation page on the phone. The address and the code
+// also stay legible for those who prefer to type them. As on the login screen,
+// the QR uses NEAREST and a light background with a quiet zone.
+static GLuint texQrVin;
+static char   qrVinOf[256];
+
+static void qrVinTex(const char *text) {
+  Qr q; int side, x, y; unsigned char *px;
+  if (!text || !text[0]) return;
+  if (!strcmp(qrVinOf, text) && texQrVin) return;
+  if (!qr_generate(&q, text)) return;
+  side = q.side + 8;                    // 4 modulos de silencio por lado
+  px = (unsigned char *)malloc((size_t)side * side * 3);
+  if (!px) return;
+  memset(px, 255, (size_t)side * side * 3);
+  for (y = 0; y < q.side; y++)
+    for (x = 0; x < q.side; x++)
+      if (qr_module(&q, x, y)) {
+        size_t i = ((size_t)(y + 4) * side + (x + 4)) * 3;
+        px[i] = px[i + 1] = px[i + 2] = 0;
+      }
+  if (!texQrVin) glGenTextures(1, &texQrVin);
+  glBindTexture(GL_TEXTURE_2D, texQrVin);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, side, side, 0, GL_RGB,
+               GL_UNSIGNED_BYTE, px);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  free(px);
+  snprintf(qrVinOf, sizeof qrVinOf, "%s", text);
+}
+
+static void drawLink(const char *service, const char *code,
+                           const char *address, const char *crash, int waiting) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  int withCode = !(crash && crash[0]) && code && code[0];
+  float height_px = withCode ? 570.0f : 310.0f;
+  GfxRect card = { (NV_SCREEN_W - 1080.0f) * 0.5f,
+                     (NV_SCREEN_H - height_px) * 0.5f, 1080.0f, height_px };
+  TxtLine l;
+  char t[80];
+  float y = card.y + 46.0f;
+  // The background now already comes blurred; the veil separates the layers and the solid card
+  // guarantees clean reading for the code the person transcribes on their phone.
+  gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, 0.68f);
+  gfx_color(card, 0.045f, NV_COLOR_BG_R, NV_COLOR_BG_G, NV_COLOR_BG_B, 1.0f);
+
+  snprintf(t, sizeof t, i18n("Connect %s"), i18n(service));
+  l = txt_line(TXT_TITLE2, t, 255, 255, 255, 255);
+  txt_draw(l, card.x + (card.w - l.w) * 0.5f, y);
+  y += 102.0f;
+
+  if (crash && crash[0]) {
+    l = txt_line_cut(TXT_BODY, crash, 236, 108, 108, 255,
+                        card.w - 100.0f);
+    txt_draw(l, card.x + (card.w - l.w) * 0.5f, y);
+    y += 68.0f;
+    l = txt_line(TXT_CAPTION, "OK to try again · Back to close",
+                  150, 152, 160, 255);
+    txt_draw(l, card.x + (card.w - l.w) * 0.5f, y);
+    return;
+  }
+  if (!code || !code[0]) {
+    l = txt_line(TXT_HEADLINE, "Preparing the code…", 210, 212, 220, 255);
+    txt_draw(l, card.x + (card.w - l.w) * 0.5f, y);
+    return;
+  }
+
+  // QR on the LEFT, instructions on the RIGHT. Pointing the camera opens the
+  // activation page; the code stays large alongside because the page asks for it
+  // next — without it visible the QR would be of no use.
+  { float qSide = 280.0f;
+    float qx = card.x + 72.0f, qy = card.y + 142.0f;
+    float tx = card.x + 420.0f, ty = qy + 3.0f;
+    float textW = card.x + card.w - 56.0f - tx;
+    char addressVisible[200];
+    const char *addressShort = address && address[0] ? address : "-";
+    if (!strncmp(addressShort, "https://", 8)) addressShort += 8;
+    else if (!strncmp(addressShort, "http://", 7)) addressShort += 7;
+    snprintf(addressVisible, sizeof addressVisible, "%s", addressShort);
+    // For Simkl the QR receives the full URL, which already fills in the code. Alongside
+    // appears only the address that the person can type manually.
+    { char *query = strchr(addressVisible, '?');
+      if (query) *query = 0; }
+    qrVinTex(address);
+    if (texQrVin) {
+      GfxRect frame = { qx - 16.0f, qy - 16.0f, qSide + 32.0f, qSide + 32.0f };
+      GfxRect rq = { qx, qy, qSide, qSide };
+      gfx_color(frame, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
+      gfx_tex_aspect_current = 0.0f;   // 1:1, sem recorte
+      gfx_rect(rq, texQrVin, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, 1.0f);
+    }
+    l = txt_line(TXT_BODY, "On your phone, open:", 176, 178, 186, 255);
+    txt_draw(l, tx, ty);
+    ty += 45.0f;
+    l = txt_line_cut(TXT_HEADLINE, addressVisible,
+                        255, 255, 255, 255, textW);
+    txt_draw(l, tx, ty);
+    ty += 86.0f;
+    l = txt_line(TXT_BODY, "and enter the code:", 176, 178, 186, 255);
+    txt_draw(l, tx, ty);
+    ty += 50.0f;
+    // Letter spacing: a short code without tracking reads as a word,
+    // and the person transcribes it wrongly.
+    txt_tracking(TXT_TITLE3, code, 255, 255, 255, tx, ty, 1.0f, 8.0f); }
+
+  if (waiting) {
+    l = txt_line(TXT_CAPTION, "Waiting for authorization…", 150, 152, 160, 255);
+    txt_draw(l, (NV_SCREEN_W - l.w) * 0.5f, card.y + card.h - 60.0f);
+  }
+}
+
+
+// List of a row's choices. The selection is only applied on OK: Back leaves
+// without changing the setting, including in selectors with many languages.
+static void drawChoice(void) {
+  int n = nValues(choiceOp);
+  int vis = n < AJ_CHOICE_VISIBLE ? n : AJ_CHOICE_VISIBLE;
+  float height_px = 146.0f + vis * 74.0f + 64.0f;
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  GfxRect card = { (NV_SCREEN_W - 760.0f) * 0.5f,
+                     (NV_SCREEN_H - height_px) * 0.5f, 760.0f, height_px };
+  char title_text[192];
+  int i;
+  gfx_color(screen, 0, 0, 0, 0, 0.68f);
+  gfx_color(card, 28.0f / height_px, 0.105f, 0.105f, 0.11f, 1.0f);
+  gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0,
+           28.0f / height_px, 0.44f, 0.44f, 0.46f, 0.52f);
+  snprintf(title_text, sizeof title_text, i18n("Choose %s"), i18n(OPTIONS[choiceOp].label2));
+  { TxtLine t = txt_line_cut(TXT_TITLE2, title_text, 250, 250, 250, 255,
+                                 card.w - 96.0f);
+    txt_draw(t, card.x + 48.0f, card.y + 45.0f); }
+  for (i = 0; i < vis; i++) {
+    int pos = choiceTop + i;
+    int selected = value[choiceOp] == pos;
+    int focus = choiceFocus == pos;
+    const char *name_str = choiceOp == AJ_SUB_LANGUAGE || choiceOp == AJ_AUD_LANGUAGE
+                     ? V_LANGUAGE[pos] : OPTIONS[choiceOp].values[pos];
+    GfxRect line = { card.x + 34.0f, card.y + 133.0f + i * 74.0f,
+                      card.w - 68.0f, 64.0f };
+    float tx = line.x + 34.0f;
+    int color = focus ? 22 : 238;
+    gfx_color(line, 0.5f, focus ? 0.97f : selected ? 0.23f : 0.15f,
+            focus ? 0.97f : selected ? 0.23f : 0.15f,
+            focus ? 0.97f : selected ? 0.23f : 0.15f, 1.0f);
+    { TxtLine t = txt_line_cut(TXT_CALLOUT, name_str ? name_str : "", color, color, color, 255,
+                                   line.w - (tx - line.x) - 72.0f);
+      txt_draw(t, tx, line.y + (line.h - t.h) * 0.5f); }
+    if (selected) {
+      TxtLine check = txt_line(TXT_CALLOUT, "✓", focus ? 24 : 214,
+                                 focus ? 24 : 214, focus ? 24 : 214, 255);
+      txt_draw(check, line.x + line.w - 48.0f,
+                   line.y + (line.h - check.h) * 0.5f);
+    }
+  }
+  { TxtLine hint = txt_line(TXT_CAPTION,
+                               "↑ ↓ Navigate   OK Select   Back Close",
+                               156, 157, 162, 255);
+    txt_draw(hint, card.x + (card.w - hint.w) * 0.5f,
+                 card.y + height_px - 43.0f); }
+  if (n > AJ_CHOICE_VISIBLE) {
+    char account[48];
+    snprintf(account, sizeof account, i18n("%d of %d"), choiceFocus + 1, n);
+    TxtLine t = txt_line(TXT_CAPTION, account, 156, 157, 162, 255);
+    txt_draw(t, card.x + card.w - 46.0f - t.w,
+                 card.y + 97.0f);
+  }
+}
+
+static void drawFavorites(void) {
+  int n = lang_favorite_n() + 2;
+  int vis = n < AJ_CHOICE_VISIBLE ? n : AJ_CHOICE_VISIBLE;
+  float height_px = 146.0f + vis * 74.0f + 64.0f;
+  GfxRect screen = {0, 0, NV_SCREEN_W, NV_SCREEN_H};
+  GfxRect card = {(NV_SCREEN_W - 800.0f) * 0.5f,
+                    (NV_SCREEN_H - height_px) * 0.5f, 800.0f, height_px};
+  gfx_color(screen, 0, 0, 0, 0, 0.68f);
+  gfx_color(card, 28.0f / height_px, 0.105f, 0.105f, 0.11f, 1.0f);
+  gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0,
+           28.0f / height_px, 0.44f, 0.44f, 0.46f, 0.52f);
+  TxtLine title_text = txt_line(TXT_TITLE2, i18n("Favorite subtitle languages"),
+                              250, 250, 250, 255);
+  txt_draw(title_text, card.x + 48.0f, card.y + 45.0f);
+  for (int i = 0; i < vis; i++) {
+    int pos = favoritesTop + i;
+    int focus = pos == favoritesFocus;
+    int selected = pos == 0 ? favoritesTemp < 0 :
+                      pos == n - 1 ? 0 :
+                      favoritesTemp >= 0 && (favoritesTemp & (1 << (pos - 1)));
+    const char *name_str = pos == 0 ? i18n("All languages") :
+                       pos == n - 1 ? i18n("Done") :
+                       i18n(lang_name(lang_favorite_code(pos - 1)));
+    GfxRect line = {card.x + 34.0f, card.y + 133.0f + i * 74.0f,
+                     card.w - 68.0f, 64.0f};
+    int color = focus ? 22 : 238;
+    gfx_color(line, 0.5f, focus ? 0.97f : selected ? 0.23f : 0.15f,
+            focus ? 0.97f : selected ? 0.23f : 0.15f,
+            focus ? 0.97f : selected ? 0.23f : 0.15f, 1.0f);
+    TxtLine t = txt_line_cut(TXT_CALLOUT, name_str, color, color, color, 255,
+                                 line.w - 120.0f);
+    txt_draw(t, line.x + 34.0f, line.y + (line.h - t.h) * 0.5f);
+    if (selected) {
+      TxtLine check = txt_line(TXT_CALLOUT, "✓", focus ? 24 : 214,
+                                 focus ? 24 : 214, focus ? 24 : 214, 255);
+      txt_draw(check, line.x + line.w - 48.0f,
+                   line.y + (line.h - check.h) * 0.5f);
+    }
+  }
+  char account[48];
+  snprintf(account, sizeof account, i18n("%d of %d"), favoritesFocus + 1, n);
+  TxtLine c = txt_line(TXT_CAPTION, account, 156, 157, 162, 255);
+  txt_draw(c, card.x + card.w - 46.0f - c.w, card.y + 97.0f);
+  TxtLine hint = txt_line(TXT_CAPTION,
+                             i18n("OK select · Done saves · Back cancels"),
+                             156, 157, 162, 255);
+  txt_draw(hint, card.x + (card.w - hint.w) * 0.5f,
+               card.y + height_px - 43.0f);
+}
+
+// --- SECTION TABS -----------------------------------------------------------
+// Always visible and scrolled to the active category. The TV remote has no
+// PgUp/PgDn; left/right run through the tabs without losing the current category.
+static void drawIndex(void) {
+  static float offset;
+  GfxRect side = { AJ_SIDE_X, AJ_SIDE_Y, AJ_SIDE_W, AJ_SIDE_H };
+  const float top = AJ_SIDE_Y + (settings_style16() ? 120.0f : 150.0f),
+              base = AJ_SIDE_Y + AJ_SIDE_H - 70.0f;
+  const float lineIdx = settings_style16() ? 68.0f : AJ_SIDE_LINE;
+  float ar, ag, ab;
+  int s;
+  settings_accent(&ar, &ag, &ab);
+  if (settings_bg_oled()) {
+    // OLED: solid dark column, same surface as the options card.
+    gfx_color(side, 34.0f / side.w, 0.075f, 0.078f, 0.086f, 1.0f);
+    gfx_rect(side, 0, GFX_RING, 0, 0.0025f, 0, 34.0f / side.w, 1.0f, 1.0f, 1.0f, 0.08f);
+  } else {
+    // Frosted glass: a light veil over the blurred background plus a thin rim.
+    gfx_color(side, 34.0f / side.w, 0.78f, 0.80f, 0.84f, 0.20f);
+    gfx_rect(side, 0, GFX_RING, 0, 0.0025f, 0, 34.0f / side.w, 1.0f, 1.0f, 1.0f, 0.22f);
+  }
+  // 1.6: a smaller "Settings" title so all ten categories fit without scrolling.
+  { TxtLine t = txt_line_cut(settings_style16() ? TXT_TITLE2 : TXT_TITLE1,
+                                 i18n("Settings"), 250, 250, 252, 255, AJ_SIDE_W - 60.0f);
+    txt_draw(t, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + (settings_style16() ? 34.0f : 36.0f)); }
+  { float yCurrent = secCurrent * lineIdx;
+    if (yCurrent - offset < 0.0f) offset = yCurrent;
+    if (yCurrent + lineIdx - offset > base - top)
+      offset = yCurrent + lineIdx - (base - top); }
+  gfx_crop(AJ_SIDE_X, top - 4.0f, AJ_SIDE_W, base - top + 8.0f);
+  for (s = 0; s < nSections; s++) {
+    const Item *sec = &SCREEN[secIni[s]];
+    GfxRect r = { AJ_SIDE_X + 14.0f, top + s * lineIdx - offset,
+                  AJ_SIDE_W - 28.0f, lineIdx - 8.0f };
+    int current = (s == secCurrent);
+    int emFocus = (current && focusIndex && !focusSearch);
+    int c = emFocus ? AJ_TEXT_DARK : 244;
+    float ci = emFocus ? (focusDark() ? 0.08f : 1.0f) : 0.96f;
+    GfxRect ic = { r.x + 22.0f, r.y + (r.h - AJ_IDX_ICON) * 0.5f,
+                   AJ_IDX_ICON, AJ_IDX_ICON };
+    float tx = ic.x + AJ_IDX_ICON + 20.0f;
+    TxtLine t;
+    if (r.y + r.h < top || r.y > base) continue;
+    if (emFocus) gfx_color(r, 0.5f, ar, ag, ab, 1.0f);
+    else if (current) gfx_color(r, 0.5f, 1.0f, 1.0f, 1.0f, 0.16f);
+    gfx_icon(ic, sec->icon, ci, ci, ci, 1.0f);
+    t = txt_line_cut(TXT_CALLOUT, sec->title_text, c, c, c, 255, r.x + r.w - 18.0f - tx);
+    txt_draw(t, tx, r.y + (r.h - t.h) * 0.5f);
+  }
+  gfx_no_crop();
+  // SEARCH: a round magnifier at the top right of the column, focused from
+  // the first category with up.
+  { GfxRect b = { AJ_SIDE_X + AJ_SIDE_W - 92.0f, AJ_SIDE_Y + 26.0f, 64.0f, 64.0f };
+    int f = focusIndex && focusSearch;
+    float ci = f ? (focusDark() ? 0.08f : 1.0f) : 0.96f;
+    if (f) gfx_color(b, 0.5f, ar, ag, ab, 1.0f);
+    else gfx_color(b, 0.5f, 1.0f, 1.0f, 1.0f, 0.10f);
+    gfx_icon((GfxRect){ b.x + 16.0f, b.y + 16.0f, 32.0f, 32.0f }, "menu_search", ci, ci, ci, 1.0f); }
+  { const char *control = focusIndex && focusSearch ? i18n("OK   Search settings · ↓   Categories")
+                        : focusIndex ? i18n("↑ ↓   Pick a category · →   Enter")
+                        : emEdition ? i18n("← →   Change the value · OK   Confirm")
+                        : i18n("↑ ↓   Navigate · ←   Categories");
+    TxtLine hint = txt_line_cut(TXT_CAPTION, control, 226, 228, 234, 255,
+                                    AJ_SIDE_W - 60.0f);
+    txt_draw(hint, AJ_SIDE_X + 30.0f, AJ_SIDE_Y + AJ_SIDE_H - 50.0f); }
+}
+
+// --- FOLHA "ORDENAR E ATIVAR FILEIRAS" --------------------------------------
+#define AJ_ROW_W      1480.0f
+#define AJ_ROW_H       920.0f
+#define AJ_ROW_Y        80.0f
+#define AJ_ROW_LINE    76.0f
+#define AJ_ROW_LGAP      6.0f
+// SIX, and not seven. The row grew to 76 to fit the addon name under the
+// title — seven rows of 76 would end at y+578 and the card starts at y+684.
+#define AJ_ROW_VIS       6      // linhas desenhadas por vez
+
+// The four columns, in x relative to the card. The first is the MOVE HANDLE: it is
+// on it that OK picks up and drops the row.
+static const struct { float x, w; const char *header; } AJ_ROW_COL[AJ_ROW_FIELDS] = {
+  {   40.0f, 600.0f, "Row"  },
+  {  670.0f, 190.0f, "Status"   },
+  {  880.0f, 250.0f, "Card"     },
+  { 1150.0f, 250.0f, "Size"  },
+};
+
+// WHY THIS ROW DOES NOT CHOOSE THE CARD SHAPE. Saying "Fixo" and leaving the
+// person pressing OK with no effect is the same defect as the inactive rows of the main
+// list: the dependency has to stay visible.
+static const char *reasonShapePinned(const char *key2) {
+  if (!strcmp(key2, "continue_watching"))
+    return "This row's shape comes from Continue watching style.";
+  if (!strcmp(key2, "social_activity"))
+    return "The friends feed uses the card that shows who watched.";
+  if (!strncmp(key2, "collection_", 11))
+    return "A collection group shows catalog shortcuts, not titles.";
+  return "This row's shape is not chosen here.";
+}
+
+// PREVIEW OF THE CARD SHAPES, drawn with the REAL MEASUREMENTS.
+//
+// The "Card" column offers seven names and the "Tamanho" one three names, and nothing said
+// what each does to the row — "Coleção" and "Serviço" are both landscape
+// art, and the difference between them is only size. The owner's request: "put more
+// information, images and svg on each card type in the row that has no
+// info, and on the size too".
+//
+// The numbers below are the SAME as home.c's (widthOf/heightOf), scaled down by
+// a single factor — and so the preview shows the proportion AND the size
+// difference between the shapes, which is exactly what the name does not say. If home.c
+// changes a measurement, this preview starts to lie; the table cites the source so that
+// whoever touches it there knows there is a second place.
+static const struct { float w, h; } AJ_ROW_SHAPE[ROW_KIND_N] = {
+  { 212.0f, 322.0f },   // AUTO     — desenhado como fantasma, ver abaixo
+  { 212.0f, 322.0f },   // CARTAZ   — NV_CARD_W x NV_CARD_H
+  { NV_HIGHLIGHT_EDITORIAL_W, NV_HIGHLIGHT_EDITORIAL_H }, // DESTAQUE — 16:9
+  { 480.0f, 270.0f },   // COLECAO
+  { 360.0f, 203.0f },   // SERVICO
+  { 212.0f, 320.0f },   // TOP10
+  { NV_HIGHLIGHT_SQUARE_W, NV_HIGHLIGHT_SQUARE_H }, // DESTAQUE 4:3
+};
+
+// One sentence per shape. It says what the shape IS and what it is for, not what it is called.
+static const char *aj_row_shape_help(int t) {
+  switch (t) {
+    case ROW_KIND_POSTER:   return i18n("Portrait 2:3 poster, the same as the catalog rows.");
+    case ROW_KIND_HIGHLIGHT: return i18n("Panoramic 16:9 landscape art, like the Spotlight row.");
+    case ROW_KIND_COLLECTION:  return i18n("Medium landscape art: fits more than the large one and still shows the scene.");
+    case ROW_KIND_SERVICE:  return i18n("Compact landscape art: the one that fits the most titles per row.");
+    case ROW_KIND_TOP10:    return i18n("Poster with the ranking number beside it, as in Top 10.");
+    case ROW_KIND_HIGHLIGHT_SQUARE:
+      return i18n("Larger 4:3 art: crops the poster to fill the whole card.");
+    default:                return i18n("The app decides per row: resume and collections already have their own shape.");
+  }
+}
+
+// The drawing of ONE shape, at the given scale. `foco` lights it up; `fantasma` (ghost) is the
+// AUTOMATICO, which has no shape of its own — two overlapping silhouettes say
+// "it depends" better than any old rectangle with a label.
+static void drawShape(float x, float yBase, int kind, float esc, int lit,
+                         float ar, float ag, float ab) {
+  float w = AJ_ROW_SHAPE[kind].w * esc, h = AJ_ROW_SHAPE[kind].h * esc;
+  float radius = 10.0f * esc;
+  GfxRect r = { x, yBase - h, w, h };
+  if (kind == ROW_KIND_AUTO) {
+    GfxRect landscape = { x, yBase - AJ_ROW_SHAPE[ROW_KIND_SERVICE].h * esc,
+                        AJ_ROW_SHAPE[ROW_KIND_SERVICE].w * esc,
+                        AJ_ROW_SHAPE[ROW_KIND_SERVICE].h * esc };
+    gfx_color(landscape, radius / landscape.h, 0.62f, 0.65f, 0.72f, lit ? 0.45f : 0.22f);
+    r.w = AJ_ROW_SHAPE[ROW_KIND_POSTER].w * esc * 0.7f;
+    gfx_color(r, radius / r.h, lit ? ar : 0.72f, lit ? ag : 0.74f,
+            lit ? ab : 0.80f, lit ? 0.9f : 0.5f);
+    return;
+  }
+  gfx_color(r, radius / h, lit ? ar : 0.55f, lit ? ag : 0.57f, lit ? ab : 0.63f,
+          lit ? 1.0f : 0.55f);
+  if (kind == ROW_KIND_TOP10) {
+    // The numeral IS the shape: the Top 10 draws the poster offset with the number
+    // behind. Without it the Top 10 preview is the same as the poster's.
+    TxtLine num = txt_line(TXT_TITLE1, "1", lit ? 250 : 170,
+                             lit ? 250 : 172, lit ? 252 : 180, 255);
+    txt_draw_alpha(num, x - num.w * 0.42f, yBase - h * 0.58f,
+                       lit ? 0.95f : 0.5f);
+  }
+}
+
+static void drawRows(void) {
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  GfxRect card = { (NV_SCREEN_W - AJ_ROW_W) * 0.5f, AJ_ROW_Y, AJ_ROW_W, AJ_ROW_H };
+  int n, lim = row_limit();
+  int i, vis;
+  float cx = card.x, y, rowHeaderY;
+  TxtLine l;
+  char buf[160];
+  float ar, ag, ab;
+  settings_accent(&ar, &ag, &ab);
+
+  rowBuildList();
+  n = rowListN;
+
+  // The background already comes blurred, the top bar included. Darkening without erasing it
+  // keeps the screen's context; the card protects the four text columns.
+  gfx_color(screen, 0.0f, 0.0f, 0.0f, 0.0f, 0.68f);
+  // FLOATING CARD in the "new look" (menu.c, 21/09/2026): 28 px corners
+  // by the shorter side (the height), translucent background — the 0.92 veil behind already
+  // erases the list — and ONE diffuse light in the accent colour from the top-left
+  // corner, pinned to the card's corners (GFX_LIGHT).
+  gfx_color(card, 28.0f / AJ_ROW_H, 0.055f, 0.058f, 0.068f, 0.94f);
+  gfx_light_corner(card, 28.0f / AJ_ROW_H, AJ_ROW_H * 0.1f, -AJ_ROW_H * 0.1f, AJ_ROW_H * 0.65f, ar, ag, ab, 0.22f);
+
+  // STACKED BY MEASURED HEIGHT, and not by fixed offsets: the height of
+  // a row depends on the style, the scale and the language, and only txt_line knows.
+  { float hy = card.y + 30.0f;
+    l = txt_line(TXT_TITLE2, "Home rows", 255, 255, 255, 255);
+    txt_draw(l, cx + 40.0f, hy);
+    hy += l.h + 8.0f;
+    l = txt_line(TXT_MINI, "Applies to this TV and this profile only · does not change Home on other devices",
+                  150, 153, 162, 255);
+    txt_draw(l, cx + 40.0f, hy);
+    hy += l.h + 14.0f;
+
+    // TAB BAR. Two pills with the count: "Na Home 14 de 16" says at
+    // once what is in use and the limit; "Fora da Home 178" says the size
+    // of the rest. The active one is light; the other, dimmed; the ring only when the bar
+    // has focus.
+    { float bx = cx + 40.0f, bh = 44.0f;
+      int t;
+      for (t = 0; t < 2; t++) {
+        int active = (rowTab == t);
+        if (t == 0) snprintf(buf, sizeof buf, i18n("On Home  %d of %d"), row_n_in_home(), lim);
+        else        snprintf(buf, sizeof buf, i18n("Not on Home  %d"), row_n() - row_n_in_home() - row_n_queue());
+        { int emFocus = (rowInBar && active);
+          int ct = emFocus ? AJ_TEXT_DARK : (active ? 255 : 170);
+          l = txt_line(TXT_CALLOUT, buf, ct, emFocus || active ? ct : 173,
+                        emFocus || active ? ct : 182, 255);
+          GfxRect pil = { bx, hy, l.w + 44.0f, bh };
+          // Focus = pill in the accent colour with dark text; active without focus =
+          // light surface; the other, dimmed. No ring (see drawLine).
+          if (emFocus) {
+            GfxRect light = { pil.x - bh * 0.9f, pil.y - bh * 0.9f, pil.w + bh * 1.8f, bh * 2.8f };
+            gfx_rect(light, 0, GFX_SHADOW, 1.0f, 0, 0, 0.5f, ar, ag, ab, 0.35f);
+            gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, 1.0f);
+          }
+          else gfx_color(pil, NV_RADIUS_PILL, NV_COLOR_FOCUS_R, NV_COLOR_FOCUS_G, NV_COLOR_FOCUS_B,
+                       active ? 0.95f : 0.30f);
+          txt_draw(l, pil.x + 22.0f, pil.y + (bh - l.h) * 0.5f);
+          bx += pil.w + 14.0f; }
+      }
+      // Queue, when there is one: a number beside the tabs, so it is not a surprise.
+      if (row_n_queue() > 0) {
+        snprintf(buf, sizeof buf, row_n_queue() == 1 ? i18n("%d queued") : i18n("%d queued"), row_n_queue());
+        l = txt_line(TXT_CAPTION, buf, 226, 186, 108, 255);
+        txt_draw(l, bx + 8.0f, hy + (bh - l.h) * 0.5f);
+      }
+      hy += bh + 12.0f; }
+    rowHeaderY = hy; }
+
+  if (n < 1 && rowTab == 0) {
+    l = txt_line(TXT_HEADLINE, "No rows enabled", 222, 224, 232, 255);
+    txt_draw(l, cx + 40.0f, rowHeaderY + 40.0f);
+    txt_block(TXT_CAPTION,
+              "Go to the \"Not on Home\" tab (↑ then →) and press OK on a row to add it.",
+              183, 186, 194, cx + 40.0f, rowHeaderY + 88.0f, AJ_ROW_W - 80.0f, 34, 1, 3);
+  } else if (n < 1) {
+    l = txt_line(TXT_HEADLINE, "Everything the app knows is already on Home", 222, 224, 232, 255);
+    txt_draw(l, cx + 40.0f, rowHeaderY + 40.0f);
+    txt_block(TXT_CAPTION,
+              "Rows show up here after the app reads your add-ons' catalogs. Open Home, wait for the catalog to load and come back to this screen.",
+              183, 186, 194, cx + 40.0f, rowHeaderY + 88.0f, AJ_ROW_W - 80.0f, 34, 1, 3);
+  }
+
+  // HOW MANY ROWS FIT, measured in the space left between the column
+  // header and the footer card — and not a hard-coded number. The tab bar
+  // pushed the list ~60 px down, and with the fixed 6 the sixth row fell
+  // on top of the card and the button (seen in the review capture).
+  { float topList = rowHeaderY + 34.0f;
+    float endList  = card.y + AJ_ROW_H - 232.0f - 8.0f - (52.0f + 8.0f);
+    vis = (int)((endList - topList) / (AJ_ROW_LINE + AJ_ROW_LGAP));
+    if (vis < 3) vis = 3; }
+
+  { int max = n + (rowTab == 1 ? 1 : 0);
+    if (rowFocus > max) rowFocus = max; }
+  if (rowFocus < 0) rowFocus = 0;
+  if (rowFocus < rowTop) rowTop = rowFocus;
+  if (rowFocus >= rowTop + vis) rowTop = rowFocus - vis + 1;
+  if (rowTop > n - vis) rowTop = n - vis;
+  if (rowTop < 0) rowTop = 0;
+
+  // Column header. On the "Fora" tab there is only the row column and the action.
+  if (n > 0) {
+    if (rowTab == 0)
+      for (i = 0; i < AJ_ROW_FIELDS; i++) {
+        l = txt_line(TXT_MINI, AJ_ROW_COL[i].header, 148, 151, 160, 255);
+        txt_draw(l, cx + AJ_ROW_COL[i].x, rowHeaderY);
+      }
+    else {
+      l = txt_line(TXT_MINI, "Row", 148, 151, 160, 255);
+      txt_draw(l, cx + AJ_ROW_COL[0].x, rowHeaderY);
+      l = txt_line(TXT_MINI, "Addon", 148, 151, 160, 255);
+      txt_draw(l, cx + AJ_ROW_COL[1].x, rowHeaderY);
+    }
+  }
+
+  y = rowHeaderY + 34.0f;
+  for (i = rowTop; i < n && i < rowTop + vis; i++) {
+    int idx = rowList[i];
+    GfxRect line = { cx + 24.0f, y, AJ_ROW_W - 48.0f, AJ_ROW_LINE };
+    float radius = 12.0f / AJ_ROW_LINE;
+    int focus = (i == rowFocus && !rowInBar);
+    int inQueue = (rowTab == 0 && rowSep >= 0 && i >= rowSep);
+    float aText = inQueue ? 0.80f : 1.0f;
+    int c = 234;
+    gfx_color(line, radius, NV_COLOR_FOCUS_R, NV_COLOR_FOCUS_G, NV_COLOR_FOCUS_B,
+            rowTook && focus ? 1.0f : (focus ? 0.72f : 0.30f));
+
+    // QUEUE SEPARATOR: from here on the rows wait for a slot.
+    if (rowTab == 0 && rowSep >= 0 && i == rowSep) {
+      GfxRect cut = { cx + 24.0f, y - AJ_ROW_LGAP * 0.5f - 1.0f, AJ_ROW_W - 48.0f, 2.0f };
+      gfx_color(cut, 0.0f, 0.90f, 0.72f, 0.42f, 0.65f);
+    }
+
+    if (focus) {
+      // THE RING MARKS THE COLUMN, not the row: it is the column that says what OK will
+      // do. On the "Fora" tab there is only one action, and the ring takes the whole row — and
+      // on the HIGHLIGHT too, which has no columns but a value.
+      GfxRect cel = (rowTab == 0 && idx != AJ_ROW_HIGHLIGHT)
+        ? (GfxRect){ cx + AJ_ROW_COL[rowField].x - 12.0f, y, AJ_ROW_COL[rowField].w + 24.0f, AJ_ROW_LINE }
+        : line;
+      gfx_rect(cel, 0, GFX_RING, 0, NV_RING_FOCUS / AJ_ROW_LINE, 0, radius, ar, ag, ab, 1.0f);
+    }
+
+    // THE HIGHLIGHT ROW. Name on the left, source on the right, and the arrows hint
+    // only when it is focused — the grammar of the main list's choice rows,
+    // which is where the person learned that ← → change a value.
+    if (idx == AJ_ROW_HIGHLIGHT) {
+      { GfxRect ic = { cx + AJ_ROW_COL[0].x, y + (AJ_ROW_LINE - 26.0f) * 0.5f, 26.0f, 26.0f };
+        gfx_icon(ic, "aj_panel-top", 0.78f, 0.80f, 0.85f, 0.9f); }   // the one from "Mostrar destaque"
+      l = txt_line_cut(TXT_CALLOUT, i18n("Spotlight on top"), 234, 234, 234, 255,
+                          AJ_ROW_COL[0].w - 38.0f);
+      txt_draw(l, cx + AJ_ROW_COL[0].x + 38.0f, y + 8.0f);
+      { TxtLine sub = txt_line_cut(TXT_MINI,
+            i18n("What the Home spotlight shows"), 148, 151, 160, 255,
+            AJ_ROW_COL[0].w - 38.0f);
+        txt_draw_alpha(sub, cx + AJ_ROW_COL[0].x + 38.0f, y + 8.0f + l.h + 4.0f, 0.85f); }
+      { float vw = AJ_ROW_COL[2].w + AJ_ROW_COL[3].w;
+        l = txt_line_cut(TXT_CALLOUT, heroSourceLabel(), 220, 220, 220, 255, vw);
+        txt_draw(l, cx + AJ_ROW_COL[2].x, y + (AJ_ROW_LINE - l.h) * 0.5f); }
+      if (focus) {
+        l = txt_line(TXT_MINI, i18n("← →  change"), 150, 214, 158, 255);
+        txt_draw(l, cx + AJ_ROW_COL[1].x, y + (AJ_ROW_LINE - l.h) * 0.5f);
+      }
+      y += AJ_ROW_LINE + AJ_ROW_LGAP;
+      continue;
+    }
+
+    { float tx = cx + AJ_ROW_COL[0].x;
+      float tw = AJ_ROW_COL[0].w;
+      // ORIGIN BADGE BEFORE THE NAME: an icon, because at 3 m two greys are
+      // the same and the shape survives the language.
+      { int orig = row_line_origin(idx);
+        GfxRect ic = { tx, y + (AJ_ROW_LINE - 26.0f) * 0.5f, 26.0f, 26.0f };
+        gfx_icon(ic, row_origin_icon(orig), 0.78f, 0.80f, 0.85f, aText * 0.9f);
+        tx += 38.0f; tw -= 38.0f; }
+      if (rowTook && focus) {
+        TxtLine m = txt_line(TXT_CALLOUT, "\xe2\x87\x95", 250, 250, 252, 255);
+        txt_draw(m, tx, y + (AJ_ROW_LINE - m.h) * 0.5f);
+        tx += m.w + 12.0f; tw -= m.w + 12.0f;
+      }
+      { const char *addon = row_line_addon(idx);
+        l = txt_line_cut(TXT_CALLOUT, row_title(idx), c, c, c, 255, tw);
+        txt_draw_alpha(l, tx, y + 8.0f, aText);
+        // On tab 0 the addon goes under the title; on tab 1 it has its own column,
+        // because it is the grouping — and the group header is the name change.
+        if (rowTab == 0 && addon[0]) {
+          TxtLine ad = txt_line_cut(TXT_MINI, addon, 148, 151, 160, 255, tw);
+          txt_draw_alpha(ad, tx, y + 8.0f + l.h + 4.0f, aText * 0.85f);
+        }
+      } }
+
+    if (rowTab == 0) {
+      { const char *est = inQueue ? "Queued" : "On Home";
+        int er = inQueue ? 226 : 150, eg = inQueue ? 186 : 214, eb = inQueue ? 108 : 158;
+        // The "Estado" column is also the REMOVE action: with focus on it, it says so.
+        if (focus && rowField == 1) { est = "Remove"; er = 240; eg = 200; eb = 200; }
+        l = txt_line_cut(TXT_CALLOUT, est, er, eg, eb, 255, AJ_ROW_COL[1].w);
+        txt_draw_alpha(l, cx + AJ_ROW_COL[1].x, y + (AJ_ROW_LINE - l.h) * 0.5f, 1.0f); }
+      { int accepts = row_accepts_kind(idx);
+        const char *rot = accepts ? row_kind_label(row_line_kind(idx)) : "Fixed";
+        int cc = accepts ? 220 : 150;
+        l = txt_line_cut(TXT_CALLOUT, rot, cc, cc, cc, 255, AJ_ROW_COL[2].w);
+        txt_draw_alpha(l, cx + AJ_ROW_COL[2].x, y + (AJ_ROW_LINE - l.h) * 0.5f, aText); }
+      { l = txt_line_cut(TXT_CALLOUT, row_size_label(row_line_size(idx)), 220, 220, 220, 255, AJ_ROW_COL[3].w);
+        txt_draw_alpha(l, cx + AJ_ROW_COL[3].x, y + (AJ_ROW_LINE - l.h) * 0.5f, aText); }
+    } else {
+      // GROUP: the addon name appears on the FIRST row of each block and vanishes
+      // on the following ones — it is the grouping the person asked for, without spending a
+      // header row on a list that is already long.
+      const char *addon = row_line_addon(idx);
+      const char *rot = addon[0] ? addon : i18n(row_origin_label(row_line_origin(idx)));
+      int first = !rowOutsideGrouped || (i == 0) ||
+                     strcasecmp(row_line_addon(rowList[i - 1]), addon) != 0 ||
+                     row_line_origin(rowList[i - 1]) != row_line_origin(idx);
+      if (first) {
+        l = txt_line_cut(TXT_CALLOUT, rot, 200, 203, 212, 255, AJ_ROW_COL[1].w + AJ_ROW_COL[2].w);
+        txt_draw_alpha(l, cx + AJ_ROW_COL[1].x, y + (AJ_ROW_LINE - l.h) * 0.5f, 1.0f);
+      }
+      { const char *action = focus ? "OK  Add to Home" : "";
+        l = txt_line(TXT_CALLOUT, action, 150, 214, 158, 255);
+        txt_draw_alpha(l, cx + AJ_ROW_COL[3].x, y + (AJ_ROW_LINE - l.h) * 0.5f, 1.0f); }
+    }
+    y += AJ_ROW_LINE + AJ_ROW_LGAP;
+  }
+
+  // Position in the list: with 200 rows the scroll bar would be 6 px.
+  if (n > 0) {
+    // THE HIGHLIGHT DOES NOT ENTER THE COUNT. It is in the list, but it is not a row:
+    // saying "1 of 8" with the tab showing "7 of 7" would be two numbers of the same
+    // set that do not match, and whoever reads believes the one that is nearest.
+    int rowsN = n - (rowTab == 0 ? 1 : 0);
+    if (rowTab == 0 && rowFocus == 0) snprintf(buf, sizeof buf, "%s", i18n("Spotlight"));
+    else if (rowFocus >= n) snprintf(buf, sizeof buf, "%s", i18n("Button"));
+    else snprintf(buf, sizeof buf, i18n("%d of %d"),
+                  rowFocus + (rowTab == 0 ? 0 : 1), rowsN);
+    l = txt_line(TXT_CAPTION, buf, 156, 159, 168, 255);
+    txt_draw(l, cx + AJ_ROW_W - 40.0f - l.w, rowHeaderY);
+  }
+
+  // BUTTONS at the end of the list, side by side. "Fora" tab: "Agrupar por addon" (the
+  // grouped/alphabetical toggle) and "Atualizar tudo". "Na Home" tab: only
+  // "Atualizar tudo" — there the order is the home's and the person is the one who arranges it.
+  { float sy = y + 14.0f, bw = AJ_ROW_W - 48.0f, bx = cx + 24.0f;
+    int nb = (rowTab == 1) ? 2 : 1, b;
+    float each = (bw - (nb - 1) * 16.0f) / nb;
+    for (b = 0; b < nb; b++) {
+      int ehGroup = (rowTab == 1 && b == 0);
+      int pos = ehGroup ? n : (rowTab == 1 ? n + 1 : n);
+      int focus = (rowFocus == pos && !rowInBar);
+      const char *rot = ehGroup ? (rowOutsideGrouped ? "Grouped by add-on · OK: alphabetical list"
+                                                     : "Alphabetical · OK: group by add-on")
+                                  : "Refresh everything";
+      GfxRect btn = { bx + b * (each + 16.0f), sy, each, 52.0f };
+      // Focused button: filled with the accent colour, dark text, no ring.
+      if (focus) gfx_color(btn, 26.0f / each, ar, ag, ab, 1.0f);
+      else gfx_color(btn, 26.0f / each, NV_COLOR_FOCUS_R, NV_COLOR_FOCUS_G, NV_COLOR_FOCUS_B, 0.30f);
+      { int ct = focus ? AJ_TEXT_DARK : 220;
+        l = txt_line(TXT_CALLOUT, rot, ct, ct, ct, 255); }
+      txt_draw(l, btn.x + (btn.w - l.w) * 0.5f, btn.y + (btn.h - l.h) * 0.5f);
+    } }
+
+  // THE FOCUSED ROW'S CARD: which addon it came from, movie or series, and how many
+  // titles it has NOW (omitted before the Home assembles — "0 titulos" would be
+  // a lie about a row that may be full).
+  if (n > 0 && rowFocus >= 0 && rowFocus < n && !rowInBar &&
+      rowList[rowFocus] == AJ_ROW_HIGHLIGHT) {
+    l = txt_line_cut(TXT_CALLOUT, heroSourceLabel(), 232, 234, 241, 255,
+                        AJ_ROW_W - 80.0f);
+    txt_draw(l, cx + 40.0f, card.y + AJ_ROW_H - 232.0f);
+    l = txt_line_cut(TXT_MINI,
+        i18n("Automatic uses the first titles in the catalog; the shuffle changes on each launch; a row shows its own titles."),
+        170, 173, 182, 255, AJ_ROW_W - 80.0f);
+    txt_draw(l, cx + 40.0f, card.y + AJ_ROW_H - 200.0f);
+  } else if (n > 0 && rowFocus >= 0 && rowFocus < n && !rowInBar) {
+    int idx = rowList[rowFocus];
+    int orig = row_line_origin(idx);
+    const char *addon = row_line_addon(idx);
+    const char *cont  = row_line_content(idx);
+    int items = row_line_items(idx);
+    char sheet[220];
+    int k = snprintf(sheet, sizeof sheet, "%s", i18n(row_origin_label(orig)));
+    if (addon && addon[0]) k += snprintf(sheet + k, sizeof sheet - (size_t)k, "  ·  %s", addon);
+    if (cont && cont[0])   k += snprintf(sheet + k, sizeof sheet - (size_t)k, "  ·  %s", i18n(cont));
+    if (items >= 0)
+      snprintf(sheet + k, sizeof sheet - (size_t)k,
+               items == 1 ? i18n("  ·  %d title") : i18n("  ·  %d titles"), items);
+    l = txt_line_cut(TXT_CALLOUT, sheet, 232, 234, 241, 255, AJ_ROW_W - 80.0f);
+    txt_draw(l, cx + 40.0f, card.y + AJ_ROW_H - 232.0f);
+    // THE SECOND LINE BELONGS TO THE FOCUSED COLUMN when it has something to explain. The
+    // row's origin was already said in the line above (the label and the addon); with
+    // focus on "Card" or "Tamanho" the question of whoever is there is a different one.
+    { const char *phrase = !strcmp(row_key(idx), ROW_SCHEDULE_KEY)
+          ? (row_line_hidden(idx)
+             ? "Upcoming episodes of the shows you follow, on a timeline. It starts off: press OK to add it to Home."
+             : "Upcoming episodes of the shows you follow, on a timeline.")
+          : !row_eh_trakt(row_key(idx)) ? row_origin_help(orig)
+          : row_line_hidden(idx)
+          ? "A row from your Trakt account, no addon needed. It starts off: press OK to add it to Home."
+          : "A row from your Trakt account, no addon needed.";
+      if (rowTab == 0 && !rowTook) {
+        if (rowField == 2)
+          phrase = row_accepts_kind(idx)
+                ? aj_row_shape_help(row_line_kind(idx))
+                : "This row has a shape of its own: see the line under its name.";
+        else if (rowField == 3)
+          phrase = "The factor applies to the type’s own measure, so the card keeps its proportions.";
+      }
+      l = txt_line_cut(TXT_MINI, phrase, 170, 173, 182, 255, AJ_ROW_W - 760.0f); }
+    txt_draw(l, cx + 40.0f, card.y + AJ_ROW_H - 200.0f);
+  }
+
+  // THE PREVIEW OF THE FOCUSED COLUMN, in the free space to the right of the instructions.
+  //
+  // It only appears on the "Card" and "Tamanho" columns, which are the ones that offer a
+  // choice without saying what it does. On the others the space stays empty on
+  // purpose: drawing something there always would teach people to ignore the corner.
+  if (rowTab == 0 && !rowTook && !rowInBar &&
+      rowFocus >= 0 && rowFocus < n && rowList[rowFocus] >= 0 &&
+      (rowField == 2 || rowField == 3)) {
+    int idx = rowList[rowFocus];
+    int accepts = row_accepts_kind(idx);
+    int kind = accepts ? row_line_kind(idx) : ROW_KIND_AUTO;
+    int size = row_line_size(idx);
+    // The strip starts after the instructions column (which takes ~700px) and
+    // sets the shapes on a common baseline: it is the baseline that lets one compare
+    // height between them, which is half the information.
+    // BOTTOM RIGHT CORNER, which is the only free rectangle of the card: the card
+    // takes the left just above, and of the four instruction lines the longest
+    // ends 788px from the card's left edge. MEASURED on the capture,
+    // not estimated — that is how the first two attempts came out on top of
+    // the text.
+    float px = cx + 850.0f, base = card.y + AJ_ROW_H - 24.0f;
+    float esc = 0.19f;   // 322 (o card mais alto) x 0,19 = 61px
+    int t;
+    // ONLY THE CHOSEN ONE IS NAMED. Six labels side by side do not fit without
+    // an ellipsis, and an ellipsis on a 9-character label teaches nothing — the
+    // shapes explain themselves by the drawing, and the chosen one's name is already in the column.
+    if (rowField == 2) {
+      float x = px;
+      for (t = 0; t < ROW_KIND_N; t++) {
+        float w = AJ_ROW_SHAPE[t].w * esc;
+        drawShape(x, base, t, esc, t == kind, ar, ag, ab);
+        if (t == kind) {
+          TxtLine rot = txt_line(TXT_MINI, row_kind_label(t), 236, 238, 243, 255);
+          txt_draw(rot, x + (w - rot.w) * 0.5f,
+                       base - AJ_ROW_SHAPE[t].h * esc - rot.h - 6.0f);
+        }
+        x += w + 22.0f;
+      }
+    } else {
+      // SIZE: the SAME shape three times, at the three factors. What changes is the
+      // size, so showing three different shapes would be changing two things.
+      float x = px;
+      int shapeBase = (accepts && kind != ROW_KIND_AUTO) ? kind : ROW_KIND_POSTER;
+      for (t = 0; t < ROW_SIZE_N; t++) {
+        float e = esc * row_size_scale(t);
+        float w = AJ_ROW_SHAPE[shapeBase].w * e;
+        drawShape(x, base, shapeBase, e, t == size, ar, ag, ab);
+        if (t == size) {
+          char rot[48];
+          TxtLine lr;
+          snprintf(rot, sizeof rot, "%s  %.0f%%", i18n(row_size_label(t)),
+                   (double)(row_size_scale(t) * 100.0f));
+          lr = txt_line(TXT_MINI, rot, 236, 238, 243, 255);
+          txt_draw(lr, x + (w - lr.w) * 0.5f,
+                       base - AJ_ROW_SHAPE[shapeBase].h * e - lr.h - 6.0f);
+        }
+        x += w + 46.0f;
+      }
+    }
+  }
+
+  // THE INSTRUCTION, written on the screen: the pick-up-and-move gesture is not discovered
+  // on its own on a D-pad, and it changes with the item in hand and with the tab.
+  y = card.y + AJ_ROW_H - 168.0f;
+  if (rowTook == 2) {
+    txt_block(TXT_CAPTION,
+              "↑ ↓  Move the add-on block\n← →  Move just the row\nOK  Drop it here\nBack  Cancel",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 4);
+  } else if (rowTook) {
+    txt_block(TXT_CAPTION,
+              "↑ ↓  Move the row\n← →  Move the add-on block\nOK  Drop it here\nBack  Cancel the move",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 4);
+  } else if (rowInBar) {
+    txt_block(TXT_CAPTION, "← →  Switch tab\n↓  Back to the list\nBack  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 3);
+  } else if (rowFocus >= 0 && rowFocus < n && rowList[rowFocus] == AJ_ROW_HIGHLIGHT) {
+    txt_block(TXT_CAPTION,
+              "← →  Change what the spotlight shows\n"
+              "OK  Next source\n"
+              "↑ at the top  Tabs\n"
+              "Back  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 4);
+  } else if (rowTab == 1 && rowFocus < n) {
+    txt_block(TXT_CAPTION,
+              "↑ ↓  Pick a row · hold to jump by letter\n"
+              "OK  Add to Home (queued if Home is full)\n"
+              "↑ at the top  Tabs\n"
+              "Back  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 4);
+  } else if ((rowTab == 0 && rowFocus == n) || (rowTab == 1 && rowFocus == n + 1)) {
+    txt_block(TXT_CAPTION,
+              "OK  Sync the account and rebuild Home now (add-ons, collections and rows)\nBack  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 2);
+  } else if (rowTab == 1 && rowFocus == n) {
+    txt_block(TXT_CAPTION, "OK  Toggle between grouped by add-on and alphabetical\nBack  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 2);
+  } else {
+    txt_block(TXT_CAPTION,
+              "↑ ↓  Pick a row\n"
+              "← →  Switch column\n"
+              "OK  Grab and move (Row column) · Remove, change card and size in the others\n"
+              "Back  Close",
+              206, 209, 218, cx + 40.0f, y, AJ_ROW_W - 80.0f, 36, 1, 4);
+    if (rowFocus < n && rowField == 2 && !row_accepts_kind(rowList[rowFocus])) {
+      // WIDTH UP TO THE STRIP OF SHAPES, and not the card's. The note sits at the same
+      // height as the last instruction line ("Voltar Fechar", which is short) and,
+      // with the full width, the two overlapped — visible in the album
+      // capture. 800 px stop before the strip and after the instruction's text.
+      l = txt_line_cut(TXT_MINI, reasonShapePinned(row_key(rowList[rowFocus])),
+                          176, 179, 188, 255, 800.0f);
+      txt_draw(l, cx + 40.0f, card.y + AJ_ROW_H - 24.0f);
+    }
+  }
+
+  // NOTICE ("Home cheia...", "Adicionada..."): a pill in the card's footer for
+  // a few seconds. It is the visible answer to OK, which on the "Fora" tab changes
+  // nothing in the row the person is looking at.
+  if (rowNotice[0] && SDL_GetTicks() < rowNoticeUntil) {
+    l = txt_line(TXT_CALLOUT, rowNotice, 20, 22, 28, 255);
+    { GfxRect pil = { cx + (AJ_ROW_W - l.w - 56.0f) * 0.5f, card.y + AJ_ROW_H - 84.0f, l.w + 56.0f, 48.0f };
+      gfx_color(pil, NV_RADIUS_PILL, 0.96f, 0.86f, 0.52f, 0.96f);
+      txt_draw(l, pil.x + 28.0f, pil.y + (pil.h - l.h) * 0.5f); }
+  }
+}
+
+// PANEL OF THE "MEMORIA USADA POR IMAGENS" ROW: the number the row cuts is
+// here whole, plus what it does not say on its own — how much the ceiling is, how much of the
+// cache is what is ON SCREEN now, whether it has been evicting, and how the ceiling was
+// chosen. Owner's request (16/09): "show the real value and not cut off, and
+// put a chart and usage statistics beside it". Returns the height used.
+//
+// The numbers come from the cache itself (tex_stats, tex_budget_info,
+// tex_history), not from calculations done here: if the cache changes its rule, the
+// panel changes with it.
+static float lineStat(float x, float y, float w, const char *rot, const char *val) {
+  TxtLine r = txt_line(TXT_CAPTION, rot, 156, 159, 168, 255);
+  TxtLine v = txt_line_cut(TXT_CAPTION, val, 226, 228, 236, 255, w - r.w - 16.0f);
+  txt_draw(r, x, y);
+  txt_draw(v, x + w - v.w, y);
+  return 34.0f;
+}
+
+// PRESSURE COLOUR of the cache: green with headroom, yellow near the ceiling, red
+// pressed against it. Owner's request (16/09): the chart and the bar now say with
+// colour what the number says with digits. The bands come from the behaviour measured
+// in tex_cache.c: above ~90% the cache evicts on every new art (pressed against it),
+// between 70 and 90 it still absorbs a screen of rows without evicting.
+static void colorPressure(float t, float *r, float *g, float *b) {
+  if (t < 0.70f)      { *r = 0.24f; *g = 0.86f; *b = 0.52f; }   // #3ddc84
+  else if (t < 0.90f) { *r = 0.96f; *g = 0.78f; *b = 0.30f; }   // ambar
+  else                { *r = 0.93f; *g = 0.30f; *b = 0.30f; }   // vermelho
+}
+
+static float drawPanelImages(float x, float y, float w) {
+  float y0 = y;
+  int items = 0, pend = 0, hot = 0, mb = 0, fixed = 0, slots = 0;
+  long bytes = 0, bytesQ = 0, memTotal = 0, ceiling;
+  long hist[120]; int nh, i;
+  char a[96], b[96];
+  tex_stats(&items, &pend, &bytes, &hot, &bytesQ);
+  tex_budget_info(&mb, &memTotal, &fixed, &slots);
+  ceiling = tex_budget_bytes();
+  if (ceiling <= 0) ceiling = 1;
+
+  // 1. THE BAR: used over the ceiling, in the accent colour. The ceiling SHOWN is the
+  // effective one (tex_budget_bytes), not the decided `mb`: on the retina Mac the
+  // budget is mb x 4 and the row said "139 de 96 MB". On the TV the two are
+  // the same.
+  snprintf(a, sizeof a, i18n("%.1f of %d MB · %d%%"), bytes / 1048576.0,
+           (int)(ceiling / 1048576), (int)(bytes * 100 / ceiling));
+  y += lineStat(x, y, w, i18n("In use"), a);
+  { GfxRect rail = { x, y, w, 8.0f };
+    float t = (float)bytes / (float)ceiling; if (t > 1.0f) t = 1.0f;
+    float pr, pg, pb;
+    GfxRect full = { x, y, w * t, 8.0f };
+    GfxRect inScreen = { x, y, w * ((float)bytesQ / (float)ceiling), 8.0f };
+    colorPressure(t, &pr, &pg, &pb);
+    gfx_color(rail, 0.5f, 0.94f, 0.94f, 0.96f, 0.16f);
+    if (full.w > 0.5f) gfx_color(full, 0.5f, pr, pg, pb, 0.55f);
+    // The stretch that is ON SCREEN now, stronger: it is the part that cannot
+    // be evicted without flicker (see `quente` in tex_cache.c).
+    if (inScreen.w > 0.5f && inScreen.w <= full.w) gfx_color(inScreen, 0.5f, pr, pg, pb, 1.0f);
+    y += 8.0f + 22.0f; }
+
+  // 2. THE CHART: occupancy over the last two minutes, one column per second,
+  // on the ceiling's scale. A flat line is a cache that has settled; sawtooth is
+  // cyclic eviction — the shape of the defect this cache had.
+  nh = tex_history(hist, 120);
+  { float gh = 84.0f, gx = x, gw = w;
+    GfxRect bg = { gx, y, gw, gh };
+    gfx_color(bg, 0.0f, 1.0f, 1.0f, 1.0f, 0.06f);
+    if (nh > 1) {
+      float step = gw / 120.0f;
+      for (i = 0; i < nh; i++) {
+        float t = (float)hist[i] / (float)ceiling;
+        float h = gh * t, pr, pg, pb;
+        if (h > gh) h = gh;
+        if (h < 1.0f) continue;
+        // Each column with the pressure colour of THAT second: a chart that
+        // goes green, rises to yellow and turns red is the story of the
+        // cache filling — and a continuous red band is it pressed against the ceiling.
+        colorPressure(t, &pr, &pg, &pb);
+        GfxRect col = { gx + gw - (float)(nh - i) * step, y + gh - h, step + 0.5f, h };
+        gfx_color(col, 0.0f, pr, pg, pb, 0.80f);
+      }
+      // Reference lines at 70% and 90%, so the eye knows where the colour turns.
+      { GfxRect l70 = { gx, y + gh * 0.30f, gw, 1.0f };
+        GfxRect l90 = { gx, y + gh * 0.10f, gw, 1.0f };
+        gfx_color(l70, 0.0f, 1.0f, 1.0f, 1.0f, 0.10f);
+        gfx_color(l90, 0.0f, 1.0f, 1.0f, 1.0f, 0.10f); }
+    }
+    { TxtLine l = txt_line(TXT_MINI, i18n("last 2 min · scale is the ceiling"), 130, 133, 142, 255);
+      txt_draw(l, gx, y + gh + 6.0f); }
+    y += gh + 34.0f; }
+
+  // 3. AS ESTATISTICAS.
+  snprintf(a, sizeof a, i18n("%d images · %.1f MB"), hot, bytesQ / 1048576.0);
+  y += lineStat(x, y, w, i18n("On screen now"), a);
+  snprintf(a, sizeof a, i18n("%d images · %d loading"), items, pend);
+  y += lineStat(x, y, w, i18n("In cache"), a);
+  snprintf(a, sizeof a, i18n("%d of %d"), items + pend, slots);
+  y += lineStat(x, y, w, i18n("Slots"), a);
+  snprintf(a, sizeof a, i18n("%ld · %ld on screen"), tex_dumps_total, tex_dumps_hot_total);
+  y += lineStat(x, y, w, i18n("Evicted this session"), a);
+  snprintf(a, sizeof a, i18n("%.1f MB"), tex_cache_disk_bytes() / 1048576.0);
+  y += lineStat(x, y, w, i18n("Downloaded this session"), a);
+  if (fixed == 1)      snprintf(b, sizeof b, "%s", i18n("fixed in this build"));
+  else if (fixed == 2) snprintf(b, sizeof b, "%s", "NUVIO_TEX_MB");
+  else if (fixed == 3) snprintf(b, sizeof b, "%s", i18n("chosen in Settings"));
+  else if (memTotal > 0) snprintf(b, sizeof b, i18n("from the TV RAM (%.1f GB)"), memTotal / 1024.0);
+  else snprintf(b, sizeof b, "%s", i18n("default"));
+  // The ceiling shown is the effective one (on the retina Mac it is mb x 4; on the TV, the same).
+  snprintf(a, sizeof a, "%d MB · %s", (int)(ceiling / 1048576), b);
+  y += lineStat(x, y, w, i18n("Ceiling"), a);
+  return y - y0;
+}
+
+
+// PREVIEW DRAWN IN THE HELP PANEL (owner, 20/09/2026: "icons and charts on
+// the ones that lack them"). It is not an image: it is the same primitives as the screen, with the
+// option's CURRENT VALUE — changing the option changes the drawing at once. Only for what has
+// a shape: poster size and corner, Continuar assistindo style, row
+// limit, home layout, maximum quality. Returns the height taken.
+static void previewPoster(float x, float y, float w, float h, float radiusPx, float ar, float ag, float ab, float a) {
+  float r = radiusPx / (w < h ? w : h);
+  if (r > 0.5f) r = 0.5f;
+  gfx_color((GfxRect){ x, y, w, h }, r, 0.30f, 0.32f, 0.38f, a);
+  // Um "poster" abstrato: faixa clara em cima, titulo em baixo.
+  gfx_color((GfxRect){ x + w * 0.18f, y + h * 0.14f, w * 0.64f, h * 0.10f }, 0.5f, 0.86f, 0.87f, 0.90f, 0.35f * a);
+  gfx_color((GfxRect){ x + w * 0.12f, y + h * 0.78f, w * 0.50f, h * 0.06f }, 0.5f, ar, ag, ab, 0.9f * a);
+}
+static float drawPreview(int op, float x, float y, float w) {
+  float ar, ag, ab, y0 = y;
+  settings_accent(&ar, &ag, &ab);
+  switch (op) {
+    case AJ_WIDTH_DP: case AJ_RADIUS_DP: {
+      // Three posters at the CHOSEN size (dp x 2 = screen px), side by side
+      // as in the row; the middle one focused. The scale is 1:1 with the home until it
+      // fits the panel's width.
+      float cw = (float)value[AJ_WIDTH_DP] * 2.0f, ch = cw * 1.5f, gap = 18.0f;
+      float esc = (3.0f * cw + 2.0f * gap > w) ? w / (3.0f * cw + 2.0f * gap) : 1.0f;
+      float radius = settings_radius_poster_px() * esc;
+      int i;
+      cw *= esc; ch *= esc; gap *= esc;
+      if (ch > 300.0f) { esc = 300.0f / ch; cw *= esc; ch *= esc; gap *= esc; radius *= esc; }
+      for (i = 0; i < 3; i++) {
+        float px = x + (float)i * (cw + gap);
+        if (i == 1) gfx_color((GfxRect){ px - 4.0f, y - 4.0f, cw + 8.0f, ch + 8.0f }, (radius + 4.0f) / (cw + 8.0f), ar, ag, ab, 0.95f);
+        previewPoster(px, y, cw, ch, radius, ar, ag, ab, 1.0f);
+      }
+      { char t[80];
+        snprintf(t, sizeof t, i18n("%d px wide · %d px corner, as on the home"), (int)(value[AJ_WIDTH_DP] * 2), (int)settings_radius_poster_px());
+        TxtLine l = txt_line_cut(TXT_MINI, t, 130, 133, 142, 255, w);
+        txt_draw(l, x, y + ch + 10.0f);
+        return ch + 10.0f + l.h + 8.0f; }
+    }
+    case AJ_ROW_LIMIT: {
+      // A miniature home: hero on top and N rows, N = the limit.
+      int n = value[AJ_ROW_LIMIT], i;
+      float mh = 300.0f, hero = 70.0f, row_i = 22.0f, gap = 8.0f;
+      gfx_color((GfxRect){ x, y, w, mh }, 12.0f / mh, 0.09f, 0.095f, 0.11f, 1.0f);
+      gfx_color((GfxRect){ x + 12.0f, y + 12.0f, w - 24.0f, hero }, 8.0f / hero, 0.22f, 0.24f, 0.30f, 1.0f);
+      for (i = 0; i < n; i++) {
+        float fy = y + 12.0f + hero + 12.0f + (float)i * (row_i + gap);
+        int k;
+        if (fy + row_i > y + mh - 8.0f) break;
+        for (k = 0; k < 7; k++)
+          gfx_color((GfxRect){ x + 12.0f + (float)k * ((w - 24.0f) / 7.0f), fy, (w - 24.0f) / 7.0f - 6.0f, row_i },
+                  4.0f / row_i, 0.28f, 0.30f, 0.36f, 1.0f);
+      }
+      { char t[80];
+        snprintf(t, sizeof t, i18n("%d rows below the hero"), n);
+        TxtLine l = txt_line_cut(TXT_MINI, t, 130, 133, 142, 255, w);
+        txt_draw(l, x, y + mh + 10.0f);
+        return mh + 10.0f + l.h + 8.0f; }
+    }
+    case AJ_CW_STYLE: {
+      // The three styles, the chosen one highlighted: card (16:9 with text
+      // below), wide (16:9 with text inside), poster (2:3).
+      int est = value[AJ_CW_STYLE], i;
+      float cw = (w - 2.0f * 18.0f) / 3.0f;
+      for (i = 0; i < 3; i++) {
+        float px = x + (float)i * (cw + 18.0f), ch = i == 2 ? cw * 1.5f : cw * 0.5625f;
+        float al = (i == est) ? 1.0f : 0.35f;
+        if (i == est) gfx_color((GfxRect){ px - 4.0f, y - 4.0f, cw + 8.0f, ch + 8.0f }, 12.0f / (cw + 8.0f), ar, ag, ab, 0.95f);
+        gfx_color((GfxRect){ px, y, cw, ch }, 8.0f / (cw < ch ? cw : ch), 0.30f, 0.32f, 0.38f, al);
+        gfx_color((GfxRect){ px + 10.0f, y + ch - 12.0f, cw * 0.5f, 4.0f }, 0.5f, ar, ag, ab, 0.9f * al);
+        if (i != 2 && i == 0) {
+          TxtLine l = txt_line(TXT_MINI, i18n("Title · S1E3"), 200, 203, 210, 255);
+          txt_draw_alpha(l, px, y + ch + 8.0f, al);
+        }
+      }
+      return cw * 1.5f + 8.0f + 30.0f;
+    }
+    case AJ_LANDSCAPE: case AJ_HERO_FULL: case AJ_HERO: {
+      // The miniature home with the hero full-screen or not, and posters
+      // landscape or portrait.
+      float mh = 300.0f;
+      int full = value[AJ_HERO_FULL] == 0, landscape = value[AJ_LANDSCAPE] == 0, noHero = value[AJ_HERO] != 0, k;
+      float hero = noHero ? 0.0f : (full ? 150.0f : 96.0f);
+      gfx_color((GfxRect){ x, y, w, mh }, 12.0f / mh, 0.09f, 0.095f, 0.11f, 1.0f);
+      if (!noHero) gfx_color((GfxRect){ x + (full ? 0.0f : 12.0f), y + (full ? 0.0f : 12.0f), w - (full ? 0.0f : 24.0f), hero },
+                            (full ? 12.0f : 8.0f) / hero, 0.22f, 0.24f, 0.30f, 1.0f);
+      { float cw = landscape ? (w - 24.0f) / 4.0f - 8.0f : (w - 24.0f) / 6.0f - 8.0f;
+        float ch = landscape ? cw * 0.5625f : cw * 1.5f, fy = y + hero + 24.0f;
+        int n = landscape ? 4 : 6;
+        for (k = 0; k < n; k++)
+          if (fy + ch < y + mh - 8.0f)
+            gfx_color((GfxRect){ x + 12.0f + (float)k * (cw + 8.0f), fy, cw, ch }, 6.0f / (cw < ch ? cw : ch), 0.28f, 0.30f, 0.36f, 1.0f); }
+      { TxtLine l = txt_line_cut(TXT_MINI,
+            noHero ? i18n("No hero: the rows move up") : full ? i18n("Full-screen hero, rows on top") : i18n("Contained hero, rows below"),
+            130, 133, 142, 255, w);
+        txt_draw(l, x, y + mh + 10.0f);
+        return mh + 10.0f + l.h + 8.0f; }
+    }
+    case AJ_QUALITY: {
+      // Four bars, one per resolution; the ones the ceiling lets through are lit.
+      static const char *R[] = { "720p", "1080p", "4K" };
+      int ceiling = value[AJ_QUALITY], i;   // 0 auto, 1 4K, 2 1080p, 3 720p
+      float bw = (w - 2.0f * 14.0f) / 3.0f;
+      for (i = 0; i < 3; i++) {
+        int passes = ceiling == 0 || (ceiling == 1) || (ceiling == 2 && i <= 1) || (ceiling == 3 && i == 0);
+        float bh = 40.0f + (float)i * 40.0f, px = x + (float)i * (bw + 14.0f);
+        gfx_color((GfxRect){ px, y + 120.0f - bh, bw, bh }, 6.0f / bw, passes ? ar : 0.30f, passes ? ag : 0.32f, passes ? ab : 0.38f, passes ? 0.9f : 0.6f);
+        { TxtLine l = txt_line(TXT_MINI, R[i], 200, 203, 210, 255);
+          txt_draw(l, px + (bw - l.w) * 0.5f, y + 128.0f); }
+      }
+      return 128.0f + 30.0f;
+    }
+    default: return 0.0f;
+  }
+  (void)y0;
+}
+
+void settings_draw(Uint32 now) {
+  // Own opaque background: the screen covers everything and cannot depend on whoever drew
+  // before it — without this the home shows between the list rows.
+  GfxRect screen = { 0, 0, NV_SCREEN_W, NV_SCREEN_H };
+  // The screen was already cleared with THIS SAME COLOUR by glClearColor/glClear in
+  // main.c before app_draw. Painting over it was a full-screen
+  // layer thrown away per frame — and the dominant cost on this GPU is fill
+  // rate (gfx.c records that TWO full-screen layers dropped the
+  // Mali-G71 to ~40fps). Do not restore it without first changing the clear colour.
+  (void)screen;
+  buildScreen();
+
+  float ar, ag, ab;
+  settings_accent(&ar, &ag, &ab);
+  settings_bg_blurred();
+
+  int sec = secCurrent;
+  const Item *itSec = &SCREEN[secIni[sec]];
+  const Item *itFocus = &SCREEN[focusItem];
+  int noGroup = !focusIndex && itFocus->kind == IT_GRP;
+  const char *help = focusIndex ? SECTION_HELP[sec]
+                    : noGroup ? itFocus->sub
+                    : focusOp >= 0 ? helpOption(focusOp) : itSec->sub;
+  drawIndex();
+  // The glass card behind the options: from the first row to the last one on
+  // screen, so a short category gets a short card, like on 1.6.
+  { float ini = AJ_TOP - scrollY + AJ_SEC_HEADER - 14.0f;
+    float end_pos = AJ_TOP - scrollY + yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1) + 6.0f;
+    if (ini < AJ_TOP) ini = AJ_TOP;
+    if (end_pos > AJ_BASE) end_pos = AJ_BASE;
+    if (end_pos > ini + 40.0f) {
+      GfxRect card = { AJ_LIST_X - 16.0f, ini, AJ_LIST_W + 32.0f, end_pos - ini };
+      if (settings_bg_oled()) {
+        // OLED: a solid, slightly lifted surface instead of glass over art.
+        gfx_color(card, 26.0f / card.h, 0.075f, 0.078f, 0.086f, 1.0f);
+        gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.08f);
+      } else {
+        gfx_color(card, 26.0f / card.h, 0.80f, 0.80f, 0.82f, 0.13f);
+        gfx_rect(card, 0, GFX_RING, 0, 0.002f, 0, 26.0f / card.h, 1.0f, 1.0f, 1.0f, 0.16f);
+      }
+    } }
+  // Aparencia uses the full width for the swatches. In the other categories, the
+  // column on the right keeps the explanations and previews that already existed.
+  float groupAnt = gfx_opacity_group;
+  unsigned long recInfo = txt_refused;
+  { int key2 = focusIndex ? -1 - sec : focusItem * 1000 + focusOp + 1;
+    if (key2 != infoKey) {
+      infoKey = key2; infoReady = 0; infoFirst = 1; infoSince = now;
+    } }
+  if (!infoReady) { gfx_opacity_group = 0.0f; txt_boost(8); }
+  else if (!settings_animations_reduced() && now - infoReadyEm < 140u)
+    gfx_opacity_group = groupAnt * (float)(now - infoReadyEm) / 140.0f;
+  if (sec == 1) {
+    TxtLine hint = txt_line_cut(TXT_CAPTION, help, 214, 214, 218, 255, 750.0f);
+    txt_draw(hint, 1816.0f - hint.w, AJ_TOP + 20.0f);
+  } else {
+    GfxRect info = { AJ_INFO_X, AJ_TOP + AJ_SEC_HEADER - 14.0f,
+                     NV_SCREEN_W - AJ_INFO_X - 56.0f, AJ_BASE - AJ_TOP - AJ_SEC_HEADER };
+    const char *name_str = focusIndex ? itSec->title_text
+                     : noGroup ? itFocus->title_text : OPTIONS[focusOp].label2;
+    float ix = info.x, iw = info.w, iy = info.y + 10.0f;
+    gfx_crop(info.x - 4.0f, info.y, info.w + 8.0f, info.h);
+    iy += txt_block(TXT_HEADLINE, name_str, 246, 246, 248, ix, iy, iw, 43.0f, 1.0f, 2);
+    iy += 14.0f;
+    iy += txt_block(TXT_CAPTION, help, 218, 218, 222, ix, iy, iw, 31.0f, 1.0f, 7);
+    // THE LOG LINK, big enough to read off the TV and type on a phone.
+    if (!focusIndex && !noGroup && focusOp == AJ_SEND_LOG && notices_send_state() == 2 &&
+        notices_send_link()[0]) {
+      TxtLine cab = txt_line(TXT_CAPTION, i18n("Log link:"), 175, 214, 172, 255);
+      TxtLine lk = txt_line_cut(TXT_TITLE2, notices_send_link(), 246, 246, 248, 255, iw);
+      iy += 22.0f;
+      txt_draw(cab, ix, iy); iy += cab.h + 8.0f;
+      txt_draw(lk, ix, iy); iy += lk.h;
+    }
+    if (!focusIndex && !noGroup && focusOp >= 0) {
+      const char *effect = effectOption(focusOp);
+      if (effect) {
+        iy += 14.0f;
+        iy += txt_block(TXT_CAPTION, effect, 175, 214, 172, ix, iy, iw, 31.0f, 1.0f, 4);
+      }
+      iy += 24.0f;
+      if (focusOp == AJ_SPACE) drawPanelImages(ix, iy, iw);
+      else drawPreview(focusOp, ix, iy, iw);
+    }
+    gfx_no_crop();
+  }
+  gfx_opacity_group = groupAnt;
+  if (!infoReady && (txt_refused == recInfo || now - infoSince > AJ_WARMS_MAX_MS)) {
+    infoReady = 1;
+    // Complete on its first frame (cached text): show it at once, no fade.
+    infoReadyEm = infoFirst ? now - 1000u : now;
+  }
+  infoFirst = 0;
+
+  gfx_crop(AJ_LIST_X - NV_RING_FOCUS, AJ_TOP,
+               AJ_LIST_W + NV_RING_FOCUS * 2, AJ_BASE - AJ_TOP);
+  float y = AJ_TOP - scrollY;
+  int warmsPage = !pageReady;
+  float aPage = warmsPage ? 1.0f : anim_smooth(pageA);
+  float dxPage = warmsPage ? 0.0f : (1.0f - aPage) * 28.0f;
+  unsigned long recPage = txt_refused;
+  if (warmsPage) { gfx_opacity_group = 0.0f; txt_boost(8); }
+  { int i;
+    // CATEGORY HEADER: title and subtitle, the web's `settings-content-header`.
+    // The subtitle is what says what the category covers before
+    // going down through it.
+    float aC = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+    if (aC > 0.005f && y < AJ_BASE) {
+      TxtLine ts = txt_line(TXT_HEADLINE, itSec->title_text, 236, 238, 242, 255);
+      TxtLine tsub = txt_line_cut(TXT_CAPTION, itSec->sub, 160, 163, 172, 255,
+                                      AJ_LIST_W - AJ_PAD * 2.0f);
+      txt_draw_alpha(ts, AJ_LIST_X + AJ_PAD + dxPage, y, aC);
+      txt_draw_alpha(tsub, AJ_LIST_X + AJ_PAD + dxPage, y + ts.h + 8.0f, aC);
+    }
+    y += AJ_SEC_HEADER;
+    for (i = secIni[sec] + 1; i < secEnd(sec); i++) {
+      const Item *it = &SCREEN[i];
+      if (!visible(i)) continue;
+      if (it->kind == IT_ROT) {
+        // Block label plus a thin rule: without the rule, a grey label in the middle of
+        // dark rows reads as one more disabled row.
+        float aS = anim_clamp((y - (AJ_TOP - 70.0f)) / 60.0f, 0.0f, 1.0f) * aPage;
+        if (aS > 0.005f && y < AJ_BASE) {
+          TxtLine tsub = txt_line(TXT_CAPTION, it->title_text, 156, 159, 168, 255);
+          GfxRect thread = { AJ_LIST_X + AJ_PAD + tsub.w + 18.0f + dxPage,
+                          y + AJ_SUB_HEADER - 22.0f,
+                          AJ_LIST_W - AJ_PAD * 2.0f - tsub.w - 18.0f, 1.0f };
+          txt_draw_alpha(tsub, AJ_LIST_X + AJ_PAD + dxPage,
+                             y + AJ_SUB_HEADER - tsub.h - 12.0f, aS);
+          if (thread.w > 20.0f)
+            gfx_color(thread, 0.5f, 0.60f, 0.62f, 0.68f, 0.20f * aS);
+        }
+      } else if (it->kind == IT_GRP) {
+        drawGroup(i, y, animItem[i], dxPage, aPage);
+      } else if (it->kind == IT_OPC) {
+        drawLine(i, y, animItem[i], dxPage, aPage);
+      }
+      y += heightItem(i);
+    }
+  }
+  gfx_no_crop();
+  if (warmsPage) {
+    gfx_opacity_group = groupAnt;
+    if (txt_refused == recPage || now - pageSince > AJ_WARMS_MAX_MS)
+      pageReady = 1;
+  }
+
+  float total = yOfItem(secEnd(sec) - 1) + heightItem(secEnd(sec) - 1);
+  float window = AJ_BASE - AJ_TOP;
+  if (total > window) {
+    float height_px = window * window / total;
+    float sy = AJ_TOP + (window - height_px) * anim_clamp(scrollY / (total - window), 0, 1);
+    gfx_color((GfxRect){ AJ_LIST_X + AJ_LIST_W + 18, AJ_TOP, 3, window },
+            0.5f, 0.60f, 0.62f, 0.66f, 0.14f);
+    gfx_color((GfxRect){ AJ_LIST_X + AJ_LIST_W + 18, sy, 3, height_px },
+            0.5f, 0.80f, 0.82f, 0.86f, 0.8f);
+  }
+
+}
+
+int settings_modal_is_open(void) {
+  TraState ta = trakt_auth_state();
+  SmkState sa = simkl_auth_state();
+  return rowIsOpen || choiceIsOpen || favoritesIsOpen || searchIsOpen || keyboard_is_open() || field_is_open() ||
+         ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR ||
+         sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR;
+}
+
+// Drawn after the top bar: it belongs to the screen's background and has to
+// stay behind the sheet, including when the background is captured for blur.
+void settings_modal_draw(Uint32 now) {
+  if (rowIsOpen) drawRows();
+  if (choiceIsOpen) drawChoice();
+  if (favoritesIsOpen) drawFavorites();
+  if (searchIsOpen) drawSearch();
+
+  // On top of everything: while a link is in progress, it is the screen's
+  // question.
+  { TraState ta = trakt_auth_state();
+    SmkState sa = simkl_auth_state();
+    if (ta == TRA_REQUESTING || ta == TRA_WAITING || ta == TRA_ERROR)
+      drawLink("Trakt", trakt_auth_code(), trakt_auth_url(),
+                     trakt_auth_error(), ta == TRA_WAITING);
+    else if (sa == SMK_REQUESTING || sa == SMK_WAITING || sa == SMK_ERROR)
+      drawLink("Simkl", simkl_auth_code(), simkl_auth_url(),
+                     simkl_auth_error(), sa == SMK_WAITING); }
+
+  // The typing modal is the last: it is always the screen's most recent question,
+  // and has to stay on top even of the link card.
+  if (keyboard_is_open()) keyboard_draw(now);
+  field_draw(now);
+}

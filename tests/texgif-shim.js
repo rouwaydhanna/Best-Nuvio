@@ -1,7 +1,7 @@
 // FAKE XMLHttpRequest for tests/texgif-tizen.sh (Node). Serves the file from
 // NV_TEXGIF_GIF for URLs with "gif" and the one from NV_TEXGIF_JPG for the rest,
 // and COUNTS the requests: it is the count that the test compares. Only what
-// nv_http (src/rede.c) uses: open/overrideMimeType/setRequestHeader/send, status,
+// nv_http (src/net.c) uses: open/overrideMimeType/setRequestHeader/send, status,
 // responseURL, getResponseHeader and responseText in latin-1 (the x-user-defined
 // trick).
 if (typeof XMLHttpRequest === 'undefined' && typeof require === 'function') {

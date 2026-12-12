@@ -13,13 +13,13 @@ int subtitle_engine_loading(void);
 int subtitle_engine_take_error(void);
 /* Last reason the app could not draw the selected embedded track itself, so
  * the TV draws it ("" = the app draws it or no reason yet). */
-const char *subtitle_engine_motivo(void);
+const char *subtitle_engine_reason(void);
 /* 1 when the selected embedded track is an image track (PGS) the app draws. */
 int subtitle_engine_image(void);
-/* Owner of the PGS frames to draw (imgsub_desenhar), 0 = none. Any thread. */
-unsigned subtitle_engine_imagem_dono(void);
+/* Owner of the PGS frames to draw (imgsub_draw), 0 = none. Any thread. */
+unsigned subtitle_engine_image_owner(void);
 /* Writes "headers":{...} from "Name: value" lines into an open JSON object. */
 #include "jsw.h"
-void subtitle_engine_json_headers(Jsw *w, const char *linhas);
+void subtitle_engine_json_headers(Jsw *w, const char *lines);
 
 #endif

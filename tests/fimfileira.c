@@ -3,170 +3,170 @@
 // Issue #65: "When reaching the end of a row, the application freezes and
 // crashes." This file takes the focus to the end of EVERY row and beyond —
 // repeated right at the end, down to the last row and beyond, up to the highlight
-// and beyond — calling home_evento and home_atualizar as the main loop does, with
+// and beyond — calling home_event and home_update as the main loop does, with
 // pauses longer than the position-save rest and the expansion's.
 //
 // Runs under ASAN/UBSan (SANITIZE=1). What it checks:
 //   (a) the column never goes past n (or n + 1 when there's a "Ver tudo");
 //   (b) the focused card's catalog index is within cat_n();
-//   (c) no out-of-range read in animFoco/fileiras/foco (the sanitizer);
+//   (c) no out-of-range read in animFocus/fileiras/foco (the sanitizer);
 //   (d) the same walk with discovery republishing the catalog ON ANOTHER
 //       THREAD, shrinking and growing rows — which is the scenario of the
-//       sincronizarFileiras comment.
+//       syncRows comment.
 //
 // No window, network or TV, like tests/homepos.c: includes src/home.c directly.
 #include <assert.h>
 #include <pthread.h>
 #include "../src/home.c"
 
-void cachearte_marcar_grupo(int grupo, const char *url, int variante, int essencial, int emUso) {
-  (void)grupo; (void)url; (void)variante; (void)essencial; (void)emUso;
+void art_cache_mark_group(int group2, const char *url, int variant_one, int essential_one, int emUse) {
+  (void)group2; (void)url; (void)variant_one; (void)essential_one; (void)emUse;
 }
-void cachearte_limpar_referencias_grupo(int grupo) { (void)grupo; }
-void cachearte_estatisticas_pedir(void) {}
-void tex_cache_marcar_larg(int grupo, const char *url, float larg, int essencial, int emUso) {
-  (void)grupo; (void)url; (void)larg; (void)essencial; (void)emUso;
+void art_cache_clear_refs_group(int group2) { (void)group2; }
+void art_cache_stats_request(void) {}
+void tex_cache_mark_larg(int group2, const char *url, float larg, int essential_one, int emUse) {
+  (void)group2; (void)url; (void)larg; (void)essential_one; (void)emUse;
 }
 
-char *dados_ler(const char *nome) { (void)nome; return NULL; }
-int   dados_gravar(const char *nome, const char *c) { (void)nome; (void)c; return 1; }
-int   dados_gravar_leve(const char *nome, const char *c) { (void)nome; (void)c; return 1; }
-char *dados_caminho(char *dst, unsigned tam, const char *nome) {
-  (void)dst; (void)tam; (void)nome; return NULL;
+char *data_read(const char *name_str) { (void)name_str; return NULL; }
+int   data_write(const char *name_str, const char *c) { (void)name_str; (void)c; return 1; }
+int   data_write_light(const char *name_str, const char *c) { (void)name_str; (void)c; return 1; }
+char *data_path(char *dst, unsigned size, const char *name_str) {
+  (void)dst; (void)size; (void)name_str; return NULL;
 }
-int   dados_apagar(const char *nome) { (void)nome; return 1; }
-int   perfis_ativo(void) { return 1; }
-const char *addons_base_por_id(const char *id) { (void)id; return ""; }
-const char *addons_nome_por_id(const char *id) { (void)id; return ""; }
+int   data_erase(const char *name_str) { (void)name_str; return 1; }
+int   profiles_active(void) { return 1; }
+const char *addons_base_by_id(const char *id) { (void)id; return ""; }
+const char *addons_name_by_id(const char *id) { (void)id; return ""; }
 
-// Doubles for what home_evento/home_atualizar reach and this test doesn't want:
+// Doubles for what home_event/home_update reach and this test doesn't want:
 // texture, context menu, "Ver tudo". They record the call and nothing else.
-static int nCtx, nVerTudo, nVerTudoCol;
-int  tex_falhou(const char *u) { (void)u; return 0; }
-int  tex_largura_fonte(const char *u) { (void)u; return 0; }
-const char *tex_arquivo(const char *u) { (void)u; return NULL; }
+static int nCtx, nSeeAll, nSeeAllCol;
+int  tex_failed(const char *u) { (void)u; return 0; }
+int  tex_width_source(const char *u) { (void)u; return 0; }
+const char *tex_file(const char *u) { (void)u; return NULL; }
 // The home started hiding the hero with the player open too (home.c:1726);
 // here there's no player at all, so it always answers closed.
-int  player_aberto(void) { return 0; }
-int  detail_aberto(void) { return 0; }
-int  trailer_aberto(void) { return 0; }
-int  trailer_tocando(void) { return 0; }
-void ctx_abrir(int indice) { (void)indice; nCtx++; }
-void ctx_marcar_retomada(void) {}
-void vertudo_abrir(const char *b, const char *t, const char *c, const char *ti) {
-  (void)b; (void)t; (void)c; (void)ti; nVerTudo++;
+int  player_is_open(void) { return 0; }
+int  detail_is_open(void) { return 0; }
+int  trailer_is_open(void) { return 0; }
+int  trailer_playing(void) { return 0; }
+void ctx_open(int idx_) { (void)idx_; nCtx++; }
+void ctx_mark_resumed(void) {}
+void see_all_open(const char *b, const char *t, const char *c, const char *ti) {
+  (void)b; (void)t; (void)c; (void)ti; nSeeAll++;
 }
-void vertudo_colecao(const ColFolder *f) { (void)f; nVerTudoCol++; }
+void see_all_collection(const ColFolder *f) { (void)f; nSeeAllCol++; }
 const char *i18n(const char *s) { return s; }
 
-static Uint32 relogio = 1000;
-static void quadro(int quantos) {
-  for (int i = 0; i < quantos; i++) { relogio += 16; home_atualizar(0.016f, relogio); }
+static Uint32 clock_ = 1000;
+static void frame_(int howmany) {
+  for (int i = 0; i < howmany; i++) { clock_ += 16; home_update(0.016f, clock_); }
 }
-static void tecla(SDL_Keycode k) {
+static void keycode(SDL_Keycode k) {
   SDL_Event e; memset(&e, 0, sizeof e);
   e.type = SDL_KEYDOWN; e.key.keysym.sym = k;
-  home_evento(&e);
-  quadro(1);
+  home_event(&e);
+  frame_(1);
 }
 
 // What must hold in ANY focus state.
-static void invariantes(const char *onde) {
-  if (focoHero) return;
-  if (!(foco.fileira >= 0 && foco.fileira < nFileiras)) {
-    fprintf(stderr, "%s: fileira %d fora de [0,%d)\n", onde, foco.fileira, nFileiras);
+static void invariants(const char *where) {
+  if (focusHero) return;
+  if (!(focus.row >= 0 && focus.row < nRows)) {
+    fprintf(stderr, "%s: fileira %d fora de [0,%d)\n", where, focus.row, nRows);
     abort();
   }
-  const Fileira *s = &fileiras[foco.fileira];
-  int max = s->n + (s->verTudo ? 1 : 0);
-  if (!(foco.coluna >= 0 && foco.coluna < max)) {
+  const Row *s = &rows[focus.row];
+  int max = s->n + (s->seeAll ? 1 : 0);
+  if (!(focus.column >= 0 && focus.column < max)) {
     fprintf(stderr, "%s: coluna %d fora de [0,%d) na fileira %d '%s'\n",
-            onde, foco.coluna, max, foco.fileira, s->chave);
+            where, focus.column, max, focus.row, s->key2);
     abort();
   }
-  if (foco.nColunas[foco.fileira] != max) {
-    fprintf(stderr, "%s: nColunas %d != %d na fileira %d\n", onde,
-            foco.nColunas[foco.fileira], max, foco.fileira);
+  if (focus.nColumns[focus.row] != max) {
+    fprintf(stderr, "%s: nColunas %d != %d na fileira %d\n", where,
+            focus.nColumns[focus.row], max, focus.row);
     abort();
   }
-  if (max > MAX_CARDS) { fprintf(stderr, "%s: %d colunas > MAX_CARDS\n", onde, max); abort(); }
-  if (s->tipo != FILEIRA_CATALOGOS && s->tipo != FILEIRA_SOCIAL && foco.coluna < s->n) {
-    int idx = s->ini + foco.coluna;
+  if (max > MAX_CARDS) { fprintf(stderr, "%s: %d colunas > MAX_CARDS\n", where, max); abort(); }
+  if (s->kind != ROW_CATALOGS && s->kind != ROW_SOCIAL && focus.column < s->n) {
+    int idx = s->ini + focus.column;
     // The row may be older than the catalog (scenario d): the index may be out, and
     // what's required is that the app does NOT use it blindly.
     if (!(idx >= 0 && idx < cat_n()))
       fprintf(stderr, "%s: aviso: indice %d fora do catalogo (%d) na fileira '%s'\n",
-              onde, idx, cat_n(), s->chave);
+              where, idx, cat_n(), s->key2);
   }
 }
 
 // Walks the whole home: each row to the end and beyond.
-static void percorrer(const char *onde) {
+static void walk(const char *where) {
   // Starts on the highlight (UP on row 0), and leaves it for row 0.
-  tecla(SDLK_UP); tecla(SDLK_UP); tecla(SDLK_RIGHT);
-  for (int i = 0; i < 40; i++) tecla(SDLK_RIGHT);   // end of the carousel and beyond
-  tecla(SDLK_DOWN);
-  invariantes(onde);
-  for (int passo = 0; passo < FOCUS_MAX_FILEIRAS + 4; passo++) {
-    int fAntes = foco.fileira;
-    for (int i = 0; i < MAX_CARDS + 8; i++) { tecla(SDLK_RIGHT); invariantes(onde); }
+  keycode(SDLK_UP); keycode(SDLK_UP); keycode(SDLK_RIGHT);
+  for (int i = 0; i < 40; i++) keycode(SDLK_RIGHT);   // end of the carousel and beyond
+  keycode(SDLK_DOWN);
+  invariants(where);
+  for (int step = 0; step < FOCUS_MAX_ROWS + 4; step++) {
+    int fBefore = focus.row;
+    for (int i = 0; i < MAX_CARDS + 8; i++) { keycode(SDLK_RIGHT); invariants(where); }
     // Rest: position save (1.2 s), expansion and highlight swap.
-    quadro(120);
-    invariantes(onde);
+    frame_(120);
+    invariants(where);
     // OK on the last card / on "Ver tudo".
     { SDL_Event e; memset(&e, 0, sizeof e);
-      e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; home_evento(&e);
-      quadro(2);
-      e.type = SDL_KEYUP; home_evento(&e); quadro(1);
-      (void)home_pediu_abrir(); (void)home_pediu_menu(); }
-    invariantes(onde);
-    for (int i = 0; i < 3; i++) { tecla(SDLK_LEFT); invariantes(onde); }
-    tecla(SDLK_DOWN);
-    invariantes(onde);
-    if (foco.fileira == fAntes) break;   // ultima fileira: baixo nao move
+      e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_RETURN; home_event(&e);
+      frame_(2);
+      e.type = SDL_KEYUP; home_event(&e); frame_(1);
+      (void)home_asked_open(); (void)home_asked_menu(); }
+    invariants(where);
+    for (int i = 0; i < 3; i++) { keycode(SDLK_LEFT); invariants(where); }
+    keycode(SDLK_DOWN);
+    invariants(where);
+    if (focus.row == fBefore) break;   // ultima fileira: baixo nao move
   }
-  for (int i = 0; i < 4; i++) { tecla(SDLK_DOWN); invariantes(onde); }
-  for (int i = 0; i < FOCUS_MAX_FILEIRAS + 4; i++) { tecla(SDLK_UP); invariantes(onde); }
-  for (int i = 0; i < 4; i++) { tecla(SDLK_UP); invariantes(onde); }
-  for (int i = 0; i < MAX_CARDS + 4; i++) { tecla(SDLK_LEFT); (void)home_pediu_menu(); invariantes(onde); }
+  for (int i = 0; i < 4; i++) { keycode(SDLK_DOWN); invariants(where); }
+  for (int i = 0; i < FOCUS_MAX_ROWS + 4; i++) { keycode(SDLK_UP); invariants(where); }
+  for (int i = 0; i < 4; i++) { keycode(SDLK_UP); invariants(where); }
+  for (int i = 0; i < MAX_CARDS + 4; i++) { keycode(SDLK_LEFT); (void)home_asked_menu(); invariants(where); }
 }
 
 // Test catalog: rows of varied sizes, including a full one (12, the ceiling that
 // gives the "Ver tudo" card at column 12) and a single-item one.
-#define N_ITENS 200
-static CatItem itensA[N_ITENS];
-static CatFileira filsA[16];
-static void montarFils(CatFileira *f, int nf, int base, int variacao) {
+#define N_ITEMS 200
+static CatItem itemsA[N_ITEMS];
+static CatRow rowsA[16];
+static void buildRows(CatRow *f, int nf, int base, int variation) {
   int ini = 0;
   for (int i = 0; i < nf; i++) {
     memset(&f[i], 0, sizeof f[i]);
-    snprintf(f[i].chave, sizeof f[i].chave, "catalogo_%d", i);
-    snprintf(f[i].titulo, sizeof f[i].titulo, "Lista %d", i);
+    snprintf(f[i].key2, sizeof f[i].key2, "catalogo_%d", i);
+    snprintf(f[i].title_text, sizeof f[i].title_text, "Lista %d", i);
     snprintf(f[i].base, sizeof f[i].base, "https://example.invalid/addon");
-    snprintf(f[i].tipo, sizeof f[i].tipo, "movie");
+    snprintf(f[i].kind, sizeof f[i].kind, "movie");
     snprintf(f[i].catId, sizeof f[i].catId, "id%d", i);
     f[i].ini = ini;
-    f[i].n = base + ((i * 7 + variacao) % 13);   // 1..13+
+    f[i].n = base + ((i * 7 + variation) % 13);   // 1..13+
     ini += f[i].n;
   }
-  snprintf(f[0].chave, sizeof f[0].chave, "continue_watching");
+  snprintf(f[0].key2, sizeof f[0].key2, "continue_watching");
   f[0].base[0] = f[0].catId[0] = 0;
-  snprintf(f[1].titulo, sizeof f[1].titulo, "Top 10 - Filme");
+  snprintf(f[1].title_text, sizeof f[1].title_text, "Top 10 - Filme");
 }
 
 // Scenario (d): discovery republishes while the draw thread navigates.
-static volatile int republicando = 1;
-static void *fioRepublicar(void *u) {
-  static CatItem itensB[N_ITENS];
-  static CatFileira filsB[16];
+static volatile int republishing = 1;
+static void *threadRepublish(void *u) {
+  static CatItem itemsB[N_ITEMS];
+  static CatRow rowsB[16];
   int v = 0;
   (void)u;
-  for (int i = 0; i < N_ITENS; i++) snprintf(itensB[i].imdb, sizeof itensB[i].imdb, "tt%05d", 5000 + i);
-  while (republicando) {
+  for (int i = 0; i < N_ITEMS; i++) snprintf(itemsB[i].imdb, sizeof itemsB[i].imdb, "tt%05d", 5000 + i);
+  while (republishing) {
     int nf = 3 + (v % 14);
-    int qtd = 20 + (v * 37) % (N_ITENS - 20);
-    montarFils(filsB, nf, 1 + (v % 3), v);
-    cat_definir_tudo(itensB, qtd, filsB, nf);
+    int count = 20 + (v * 37) % (N_ITEMS - 20);
+    buildRows(rowsB, nf, 1 + (v % 3), v);
+    cat_set_all(itemsB, count, rowsB, nf);
     v++;
     struct timespec ts = { 0, 200000 };   // 0,2 ms entre publicacoes
     nanosleep(&ts, NULL);
@@ -175,55 +175,55 @@ static void *fioRepublicar(void *u) {
 }
 
 int main(void) {
-  fil_definir_limite(FIL_LIMITE_MAX);
-  assert(MAX_FIL <= FOCUS_MAX_FILEIRAS);
-  for (int i = 0; i < N_ITENS; i++) {
-    snprintf(itensA[i].imdb, sizeof itensA[i].imdb, "tt%05d", i);
-    snprintf(itensA[i].titulo, sizeof itensA[i].titulo, "Titulo %d", i);
-    snprintf(itensA[i].tipo, sizeof itensA[i].tipo, "movie");
+  row_set_limit(ROW_LIMIT_MAX);
+  assert(MAX_ROW <= FOCUS_MAX_ROWS);
+  for (int i = 0; i < N_ITEMS; i++) {
+    snprintf(itemsA[i].imdb, sizeof itemsA[i].imdb, "tt%05d", i);
+    snprintf(itemsA[i].title_text, sizeof itemsA[i].title_text, "Titulo %d", i);
+    snprintf(itemsA[i].kind, sizeof itemsA[i].kind, "movie");
   }
-  montarFils(filsA, 16, 1, 0);
-  filsA[3].n = 12;   // fileira CHEIA: 12 cartazes + "Ver tudo" na coluna 12
-  filsA[5].n = 1;
-  filsA[7].n = 40;   // more than the home accepts: cut at 12
-  { int ini = 0; for (int i = 0; i < 16; i++) { filsA[i].ini = ini; ini += filsA[i].n; } }
+  buildRows(rowsA, 16, 1, 0);
+  rowsA[3].n = 12;   // fileira CHEIA: 12 cartazes + "Ver tudo" na coluna 12
+  rowsA[5].n = 1;
+  rowsA[7].n = 40;   // more than the home accepts: cut at 12
+  { int ini = 0; for (int i = 0; i < 16; i++) { rowsA[i].ini = ini; ini += rowsA[i].n; } }
 
-  cat_definir_tudo(itensA, N_ITENS, filsA, 16);
-  quadro(1);
-  assert(nFileiras > 3);
-  int temCheia = 0;
-  for (int r = 0; r < nFileiras; r++)
-    if (fileiras[r].n == 12 && fileiras[r].verTudo) temCheia = 1;
-  assert(temCheia);
+  cat_set_all(itemsA, N_ITEMS, rowsA, 16);
+  frame_(1);
+  assert(nRows > 3);
+  int hasFull = 0;
+  for (int r = 0; r < nRows; r++)
+    if (rows[r].n == 12 && rows[r].seeAll) hasFull = 1;
+  assert(hasFull);
 
   // (a)(b)(c): catalogo parado.
-  percorrer("parado");
-  printf("fim de fileira: percurso com catalogo parado OK (%d fileiras)\n", nFileiras);
+  walk("parado");
+  printf("fim de fileira: percurso com catalogo parado OK (%d fileiras)\n", nRows);
 
   // Rows that SHRINK with the focus at the end: republishes smaller, and the focus
   // has to land inside the new row, never beyond it.
-  { CatFileira filsC[16];
-    montarFils(filsC, 16, 1, 0);
-    for (int i = 0; i < 16; i++) filsC[i].n = 2;
-    { int ini = 0; for (int i = 0; i < 16; i++) { filsC[i].ini = ini; ini += 2; } }
-    tecla(SDLK_DOWN); tecla(SDLK_DOWN); tecla(SDLK_DOWN);
-    for (int i = 0; i < 20; i++) tecla(SDLK_RIGHT);
-    invariantes("antes de encolher");
-    cat_definir_tudo(itensA, 40, filsC, 16);
-    quadro(1);
-    invariantes("depois de encolher");
-    for (int i = 0; i < 20; i++) { tecla(SDLK_RIGHT); invariantes("encolhida"); }
+  { CatRow rowsC[16];
+    buildRows(rowsC, 16, 1, 0);
+    for (int i = 0; i < 16; i++) rowsC[i].n = 2;
+    { int ini = 0; for (int i = 0; i < 16; i++) { rowsC[i].ini = ini; ini += 2; } }
+    keycode(SDLK_DOWN); keycode(SDLK_DOWN); keycode(SDLK_DOWN);
+    for (int i = 0; i < 20; i++) keycode(SDLK_RIGHT);
+    invariants("antes de encolher");
+    cat_set_all(itemsA, 40, rowsC, 16);
+    frame_(1);
+    invariants("depois de encolher");
+    for (int i = 0; i < 20; i++) { keycode(SDLK_RIGHT); invariants("encolhida"); }
     printf("fim de fileira: encolher com o foco no fim OK\n");
   }
 
   // (d): republicacao concorrente.
   pthread_t t;
-  assert(pthread_create(&t, NULL, fioRepublicar, NULL) == 0);
-  for (int volta = 0; volta < 6; volta++) percorrer("concorrente");
-  republicando = 0;
+  assert(pthread_create(&t, NULL, threadRepublish, NULL) == 0);
+  for (int back = 0; back < 6; back++) walk("concorrente");
+  republishing = 0;
   pthread_join(t, NULL);
-  percorrer("depois do concorrente");
+  walk("depois do concorrente");
   printf("fim de fileira: percurso com republicacao concorrente OK\n");
-  printf("fim de fileira: PASS (ctx=%d vertudo=%d colecao=%d)\n", nCtx, nVerTudo, nVerTudoCol);
+  printf("fim de fileira: PASS (ctx=%d vertudo=%d colecao=%d)\n", nCtx, nSeeAll, nSeeAllCol);
   return 0;
 }

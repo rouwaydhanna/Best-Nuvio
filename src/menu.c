@@ -9,250 +9,250 @@
 // breathes as focus moves and the label slides out of the icon (clipped to
 // its cell) instead of popping in.
 #include "menu.h"
-#include "perfis.h"
+#include "profiles.h"
 #include "tex_cache.h"
 #include "gfx.h"
 #include "text.h"
 #include "anim.h"
 #include "layout.h"
-#include "ajustes.h"
-#include "botoes.h"
-#include "ponteiro.h"
-#include "avisos.h"
+#include "settings.h"
+#include "buttons.h"
+#include "pointer.h"
+#include "notices.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
 #define NAV_Y             28.0f
 #define NAV_H             72.0f
-#define NAV_CELULA_FECHADA 76.0f
-#define NAV_ROTULO_GAP     12.0f
-#define NAV_ROTULO_FOLGA   22.0f
-#define NAV_MARGEM          8.0f
-#define NAV_ICONE         34.0f
+#define NAV_CELL_CLOSED 76.0f
+#define NAV_LABEL_GAP     12.0f
+#define NAV_LABEL_SLACK   22.0f
+#define NAV_MARGIN          8.0f
+#define NAV_ICON         34.0f
 #define NAV_AVATAR        50.0f
-#define NAV_PERFIL_X      76.0f
-#define NAV_AJUSTES_X   1734.0f
+#define NAV_PROFILE_X      76.0f
+#define NAV_SETTINGS_X   1734.0f
 // Notifications bell, left of Settings (1.6.18 has the same pair).
-#define NAV_AVISOS_X    1644.0f
-#define NAV_HORA_DIREITA 1882.0f
+#define NAV_NOTICES_X    1644.0f
+#define NAV_HOUR_RIGHT 1882.0f
 #define NAV_POP_X         40.0f
 #define NAV_POP_Y        112.0f
 #define NAV_POP_W        372.0f
-#define NAV_POP_LINHA_H   70.0f
-#define NAV_ABRIR_MS     280.0f
-#define NAV_FECHAR_MS    220.0f
+#define NAV_POP_LINE_H   70.0f
+#define NAV_OPEN_MS     280.0f
+#define NAV_CLOSE_MS    220.0f
 
 // IDs legados continuam no enum. Ajustes fica fora do grupo central.
-static const MenuDestino VISIVEIS[] = {
-  MENU_INICIO, MENU_BUSCAR, MENU_DESCUBRIR, MENU_BIBLIOTECA, MENU_AGENDA
+static const MenuDest VISIBLE[] = {
+  MENU_START, MENU_FETCH, MENU_DISCOVER, MENU_LIBRARY, MENU_SCHEDULE
 };
-static const char *ROTULOS[] = {
-  "Início", "Busca", "Descobrir", "Biblioteca", "Agenda"
+static const char *LABELS[] = {
+  "Home", "Search", "Discover", "Library", "Schedule"
 };
-static const char *ICONES[] = {
+static const char *ICONS[] = {
   "nav_house", "nav_search", "nav_compass", "nav_library-big", "nav_calendar-days"
 };
-#define NAV_MAX_DESTINOS ((int)(sizeof VISIVEIS / sizeof VISIVEIS[0]))
-enum { FOCO_PERFIL, FOCO_INICIO, NAV_ITENS = NAV_MAX_DESTINOS + 3 };
-static int nDestinos(void) { return ajustes_menu_descobrir() ? 5 : 4; }
+#define NAV_MAX_DESTS ((int)(sizeof VISIBLE / sizeof VISIBLE[0]))
+enum { FOCUS_PROFILE, FOCUS_START, NAV_ITEMS = NAV_MAX_DESTS + 3 };
+static int nDests(void) { return settings_menu_discover() ? 5 : 4; }
 // Focus order, left to right: avatar, tabs, bell, Settings.
-static int focoAvisos(void) { return nDestinos() + FOCO_INICIO; }
-static int focoAjustes(void) { return focoAvisos() + 1; }
-static int ehAba(int l) { return l >= FOCO_INICIO && l < focoAvisos(); }
-static int indiceReal(int i) { return !ajustes_menu_descobrir() && i >= 2 ? i + 1 : i; }
+static int focusNotices(void) { return nDests() + FOCUS_START; }
+static int focusSettings(void) { return focusNotices() + 1; }
+static int ehTab(int l) { return l >= FOCUS_START && l < focusNotices(); }
+static int indexReal(int i) { return !settings_menu_discover() && i >= 2 ? i + 1 : i; }
 
 // NO PROFILE IN THE BAR (Settings > Appearance, "Perfil na barra superior"
 // off; Roro 2026-12-09: "drop the profile icon, I will not use it"). The tabs
 // sit alone in the middle, bell + Settings + clock on the right, Settings at
 // the far right. Profiles are still switched in Settings > Account > Manage
 // profiles. On = the old layout with the avatar in the left corner.
-static int semPerfil(void) { return ajustes_barra_direita(); }
-static float perfilX(void)  { return NAV_PERFIL_X; }
-static float avisosX(void)  { return semPerfil() ? 1682.0f : NAV_AVISOS_X; }
-static float ajustesX(void) { return semPerfil() ? 1772.0f : NAV_AJUSTES_X; }
+static int noProfile(void) { return settings_bar_right(); }
+static float profileX(void)  { return NAV_PROFILE_X; }
+static float noticesX(void)  { return noProfile() ? 1682.0f : NAV_NOTICES_X; }
+static float settingsX(void) { return noProfile() ? 1772.0f : NAV_SETTINGS_X; }
 static float popX(void) { return NAV_POP_X; }
 // The leftmost focus line: the avatar, or the first tab when it is hidden.
-static int focoMin(void) { return semPerfil() ? FOCO_INICIO : FOCO_PERFIL; }
+static int focusMin(void) { return noProfile() ? FOCUS_START : FOCUS_PROFILE; }
 
-static int aberto;
-static int abertoPonteiro;
-static int popupAberto, popupLinha;
-static int destino = MENU_INICIO;
-static int linha;
-static int mudou;
-static int pediuTrocarPerfil, pediuGerenciar, pediuAvisos;
-static float expansao;
-static float animFoco[NAV_ITENS];
-static float realce, realceVel, realceAlpha;
-// focoBarra: 1 while the bar owns the D-pad (rim + brighter glass). animAtivo:
+static int is_open;
+static int isOpenPointer;
+static int popupIsOpen, popupLine;
+static int dest = MENU_START;
+static int line;
+static int changed;
+static int askedSwapProfile, askedManage, askedNotices;
+static float expansion;
+static float animFocus[NAV_ITEMS];
+static float highlight, highlightVel, highlightAlpha;
+// focusBar: 1 while the bar owns the D-pad (rim + brighter glass). animActive:
 // the underline under the tab whose screen is up.
-static float focoBarra, animAtivo[NAV_MAX_DESTINOS];
+static float focusBar, animActive[NAV_MAX_DESTS];
 // abre[i]: 0 = icon only, 1 = icon + label. Spring, see the note at the top.
-static float abre[NAV_MAX_DESTINOS], abreVel[NAV_MAX_DESTINOS];
+static float opens[NAV_MAX_DESTS], opensVel[NAV_MAX_DESTS];
 
-static int indiceVisivel(int d) {
-  for (int i = 0; i < nDestinos(); i++) if (VISIVEIS[indiceReal(i)] == d) return i;
+static int indexVisible(int d) {
+  for (int i = 0; i < nDests(); i++) if (VISIBLE[indexReal(i)] == d) return i;
   return -1;
 }
 
-static float rotuloW(int i) {
-  TxtLinha t = txt_linha(TXT_CALLOUT, ROTULOS[indiceReal(i)], 255, 255, 255, 255);
+static float labelW(int i) {
+  TxtLine t = txt_line(TXT_CALLOUT, LABELS[indexReal(i)], 255, 255, 255, 255);
   return t.w;
 }
-static float celulaW(int i) {
-  float e = abre[i] < 0 ? 0 : abre[i] > 1 ? 1 : abre[i];
-  return NAV_CELULA_FECHADA + e * (rotuloW(i) + NAV_ROTULO_GAP + NAV_ROTULO_FOLGA - 28.0f);
+static float cellW(int i) {
+  float e = opens[i] < 0 ? 0 : opens[i] > 1 ? 1 : opens[i];
+  return NAV_CELL_CLOSED + e * (labelW(i) + NAV_LABEL_GAP + NAV_LABEL_SLACK - 28.0f);
 }
-static float largura(void) {
-  float w = 2.0f * NAV_MARGEM;
-  for (int i = 0; i < nDestinos(); i++) w += celulaW(i);
+static float width(void) {
+  float w = 2.0f * NAV_MARGIN;
+  for (int i = 0; i < nDests(); i++) w += cellW(i);
   return w;
 }
 // Left edge of cell i, from the capsule's left edge x.
-static float celulaX(float x, int i) {
-  float cx = x + NAV_MARGEM;
-  for (int j = 0; j < i; j++) cx += celulaW(j);
+static float cellX(float x, int i) {
+  float cx = x + NAV_MARGIN;
+  for (int j = 0; j < i; j++) cx += cellW(j);
   return cx;
 }
 
-static int focoDestino(int d) {
-  int i = indiceVisivel(d);
-  return d == MENU_AJUSTES ? focoAjustes() : i < 0 ? FOCO_INICIO : i + 1;
+static int focusDest(int d) {
+  int i = indexVisible(d);
+  return d == MENU_SETTINGS ? focusSettings() : i < 0 ? FOCUS_START : i + 1;
 }
 
-static int popupPerfis(void) { return perfis_n() > 0 ? perfis_n() : 1; }
-static int popupLinhas(void) { return popupPerfis() + 1; }
-static float popupAltura(void) { return 20.0f + NAV_POP_LINHA_H * popupLinhas(); }
+static int popupProfiles(void) { return profiles_n() > 0 ? profiles_n() : 1; }
+static int popupLines(void) { return popupProfiles() + 1; }
+static float popupHeight(void) { return 20.0f + NAV_POP_LINE_H * popupLines(); }
 
-int menu_iniciar(void) {
-  aberto = abertoPonteiro = popupAberto = mudou = 0;
-  pediuTrocarPerfil = pediuGerenciar = 0;
-  destino = MENU_INICIO;
-  linha = FOCO_INICIO;
-  expansao = 0;
-  realce = realceVel = 0;
-  realceAlpha = 0;
-  focoBarra = 0;
-  for (int i = 0; i < NAV_ITENS; i++) animFoco[i] = 0;
-  for (int i = 0; i < NAV_MAX_DESTINOS; i++) animAtivo[i] = abre[i] = abreVel[i] = 0;
+int menu_start(void) {
+  is_open = isOpenPointer = popupIsOpen = changed = 0;
+  askedSwapProfile = askedManage = 0;
+  dest = MENU_START;
+  line = FOCUS_START;
+  expansion = 0;
+  highlight = highlightVel = 0;
+  highlightAlpha = 0;
+  focusBar = 0;
+  for (int i = 0; i < NAV_ITEMS; i++) animFocus[i] = 0;
+  for (int i = 0; i < NAV_MAX_DESTS; i++) animActive[i] = opens[i] = opensVel[i] = 0;
   return 1;
 }
 
-void menu_abrir(void) {
-  if (aberto) return;
-  linha = focoDestino(destino);
-  aberto = 1;
-  abertoPonteiro = 0;
+void menu_open(void) {
+  if (is_open) return;
+  line = focusDest(dest);
+  is_open = 1;
+  isOpenPointer = 0;
 }
 
-void menu_fechar(void) {
-  aberto = abertoPonteiro = popupAberto = 0;
-  linha = focoDestino(destino);
+void menu_close(void) {
+  is_open = isOpenPointer = popupIsOpen = 0;
+  line = focusDest(dest);
 }
 
-int menu_aberto(void) { return aberto; }
-int menu_visivel(void) { return 1; }
-int menu_destino(void) { return destino; }
-void menu_definir_destino(int d) {
+int menu_is_open(void) { return is_open; }
+int menu_visible(void) { return 1; }
+int menu_dest(void) { return dest; }
+void menu_set_dest(int d) {
   if (d < 0 || d >= MENU_N) return;
-  if (indiceVisivel(d) < 0 && d != MENU_AJUSTES) d = MENU_INICIO;
-  destino = d;
-  if (!aberto) linha = focoDestino(d);
+  if (indexVisible(d) < 0 && d != MENU_SETTINGS) d = MENU_START;
+  dest = d;
+  if (!is_open) line = focusDest(d);
 }
-int menu_mudou_destino(void) { int m = mudou; mudou = 0; return m; }
-int menu_pediu_trocar_perfil(void) {
-  int p = pediuTrocarPerfil;
-  pediuTrocarPerfil = 0;
+int menu_changed_dest(void) { int m = changed; changed = 0; return m; }
+int menu_asked_swap_profile(void) {
+  int p = askedSwapProfile;
+  askedSwapProfile = 0;
   return p;
 }
-int menu_pediu_avisos(void) { int p = pediuAvisos; pediuAvisos = 0; return p; }
-int menu_pediu_gerenciar_perfis(void) {
-  int p = pediuGerenciar;
-  pediuGerenciar = 0;
+int menu_asked_notices(void) { int p = askedNotices; askedNotices = 0; return p; }
+int menu_asked_manage_profiles(void) {
+  int p = askedManage;
+  askedManage = 0;
   return p;
 }
-const char *menu_rotulo(int d) {
-  int i = indiceVisivel(d);
-  return d == MENU_AJUSTES ? "Ajustes" : i >= 0 ? ROTULOS[indiceReal(i)] : "";
+const char *menu_label(int d) {
+  int i = indexVisible(d);
+  return d == MENU_SETTINGS ? "Settings" : i >= 0 ? LABELS[indexReal(i)] : "";
 }
 
-static void escolher(void) {
-  if (linha == focoAvisos()) {
+static void choose(void) {
+  if (line == focusNotices()) {
     // The bell is not a destination: it opens the notification panel over
     // whatever screen is up, and focus goes back to the content.
-    pediuAvisos = 1;
-    menu_fechar();
+    askedNotices = 1;
+    menu_close();
     return;
   }
-  int novo = linha == focoAjustes() ? MENU_AJUSTES : VISIVEIS[indiceReal(linha - FOCO_INICIO)];
-  if (novo != destino) { destino = novo; mudou = 1; }
+  int new_one = line == focusSettings() ? MENU_SETTINGS : VISIBLE[indexReal(line - FOCUS_START)];
+  if (new_one != dest) { dest = new_one; changed = 1; }
   // O clique troca a tela, mas o cursor continua sobre a capsula. Recolher
   // aqui fazia os destinos fugirem da mao antes do proximo movimento.
-  if (!abertoPonteiro) menu_fechar();
+  if (!isOpenPointer) menu_close();
 }
 
-void menu_evento(const SDL_Event *e) {
-  if (!aberto || e->type != SDL_KEYDOWN) return;
+void menu_event(const SDL_Event *e) {
+  if (!is_open || e->type != SDL_KEYDOWN) return;
   SDL_Keycode k = e->key.keysym.sym;
   if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP)
-    abertoPonteiro = 0;
-  if (popupAberto) {
+    isOpenPointer = 0;
+  if (popupIsOpen) {
     if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
-        k == SDLK_DELETE || k == SDLK_LEFT) { popupAberto = 0; return; }
-    if (k == SDLK_UP && popupLinha > 0) popupLinha--;
-    if (k == SDLK_DOWN && popupLinha < popupLinhas() - 1) popupLinha++;
+        k == SDLK_DELETE || k == SDLK_LEFT) { popupIsOpen = 0; return; }
+    if (k == SDLK_UP && popupLine > 0) popupLine--;
+    if (k == SDLK_DOWN && popupLine < popupLines() - 1) popupLine++;
     if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-      if (popupLinha == popupPerfis()) pediuGerenciar = 1;
+      if (popupLine == popupProfiles()) askedManage = 1;
       else {
-        const ContaPerfil *p = perfis_item(popupLinha);
-        if (p && p->indice != perfis_ativo())
-          pediuTrocarPerfil = popupLinha + 1; // zero fica reservado a nenhum pedido
+        const AccountProfile *p = profiles_item(popupLine);
+        if (p && p->idx_ != profiles_active())
+          askedSwapProfile = popupLine + 1; // zero fica reservado a nenhum pedido
       }
-      menu_fechar();
+      menu_close();
     }
     return;
   }
   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE ||
-      k == SDLK_DELETE || k == SDLK_DOWN) { menu_fechar(); return; }
+      k == SDLK_DELETE || k == SDLK_DOWN) { menu_close(); return; }
   if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
-    if (linha == FOCO_PERFIL) {
-      popupAberto = 1;
-      popupLinha = perfis_indice_sugerido();
-      if (popupLinha < 0 || popupLinha >= popupPerfis()) popupLinha = 0;
-    } else escolher();
+    if (line == FOCUS_PROFILE) {
+      popupIsOpen = 1;
+      popupLine = profiles_index_suggested();
+      if (popupLine < 0 || popupLine >= popupProfiles()) popupLine = 0;
+    } else choose();
     return;
   }
-  if (k == SDLK_LEFT && linha > focoMin()) linha--;
-  if (k == SDLK_RIGHT && linha < focoAjustes()) linha++;
+  if (k == SDLK_LEFT && line > focusMin()) line--;
+  if (k == SDLK_RIGHT && line < focusSettings()) line++;
 }
 
-void menu_atualizar(float dt, Uint32 agora) {
-  (void)agora;
-  if (aberto && abertoPonteiro && !popupAberto) {
-    if (!ponteiro_ativo()) menu_fechar();
+void menu_update(float dt, Uint32 now) {
+  (void)now;
+  if (is_open && isOpenPointer && !popupIsOpen) {
+    if (!pointer_active()) menu_close();
     else {
-      float w = largura();
-      float x = (NV_TELA_W - w) * 0.5f;
-      float mx = ponteiro_x(), my = ponteiro_y();
-      int centro = mx >= x - 12 && mx <= x + w + 12;
-      int perfil = !semPerfil() && mx >= perfilX() - 54 && mx <= perfilX() + 54;
-      int ajustes = mx >= avisosX() - 54 && mx <= ajustesX() + 54;
+      float w = width();
+      float x = (NV_SCREEN_W - w) * 0.5f;
+      float mx = pointer_x(), my = pointer_y();
+      int center = mx >= x - 12 && mx <= x + w + 12;
+      int profile = !noProfile() && mx >= profileX() - 54 && mx <= profileX() + 54;
+      int settings = mx >= noticesX() - 54 && mx <= settingsX() + 54;
       if (my < NAV_Y - 12 || my > NAV_Y + NAV_H + 12 ||
-          (!centro && !perfil && !ajustes)) menu_fechar();
+          (!center && !profile && !settings)) menu_close();
     }
   }
-  if (linha > focoAjustes()) linha = focoAjustes();
-  if (destino == MENU_DESCUBRIR && !ajustes_menu_descobrir()) {
-    destino = MENU_INICIO;
-    if (!aberto) linha = FOCO_INICIO;
+  if (line > focusSettings()) line = focusSettings();
+  if (dest == MENU_DISCOVER && !settings_menu_discover()) {
+    dest = MENU_START;
+    if (!is_open) line = FOCUS_START;
   }
-  int expandir = aberto && !popupAberto && ehAba(linha);
-  expansao = anim_rampa(expansao, expandir ? 1.0f : 0.0f, dt,
-                        expandir ? NAV_ABRIR_MS : NAV_FECHAR_MS);
-  for (int i = 0; i < NAV_ITENS; i++)
-    animFoco[i] = anim_mola(animFoco[i], aberto && i == linha ? 1.0f : 0.0f,
-                            dt, aberto && i == linha ? NV_MOLA_FOCO : 60.0f);
+  int expand = is_open && !popupIsOpen && ehTab(line);
+  expansion = anim_ramp(expansion, expand ? 1.0f : 0.0f, dt,
+                        expand ? NAV_OPEN_MS : NAV_CLOSE_MS);
+  for (int i = 0; i < NAV_ITEMS; i++)
+    animFocus[i] = anim_spring(animFocus[i], is_open && i == line ? 1.0f : 0.0f,
+                            dt, is_open && i == line ? NV_SPRING_FOCUS : 60.0f);
   // TWO SEPARATE SIGNALS (Roro, 2026-12-05: "no indicator that you've
   // selected a tab", and Settings lit Home too):
   //   - the FOCUS PILL (solid white) only exists while the bar has focus and
@@ -260,60 +260,60 @@ void menu_atualizar(float dt, Uint32 agora) {
   //     falling back to the active tab;
   //   - the ACTIVE TAB is an underline + white text, always on, so you can
   //     tell where you are with the bar idle or with focus elsewhere.
-  int alvo = expandir ? linha - FOCO_INICIO : -1;
-  if (alvo >= 0 && realceAlpha < .02f) { realce = (float)alvo; realceVel = 0; }
-  realceAlpha = anim_mola(realceAlpha, alvo >= 0 ? 1.0f : 0.0f, dt, 24.0f);
-  if (alvo >= 0)
-    realce = anim_mola2(&realceVel, realce, (float)alvo, dt, 24.0f);
-  focoBarra = anim_mola(focoBarra, aberto && !popupAberto ? 1.0f : 0.0f, dt, 24.0f);
-  for (int i = 0; i < NAV_MAX_DESTINOS; i++)
-    animAtivo[i] = anim_mola(animAtivo[i],
-                             i < nDestinos() && VISIVEIS[indiceReal(i)] == destino ? 1.0f : 0.0f,
+  int target = expand ? line - FOCUS_START : -1;
+  if (target >= 0 && highlightAlpha < .02f) { highlight = (float)target; highlightVel = 0; }
+  highlightAlpha = anim_spring(highlightAlpha, target >= 0 ? 1.0f : 0.0f, dt, 24.0f);
+  if (target >= 0)
+    highlight = anim_spring2(&highlightVel, highlight, (float)target, dt, 24.0f);
+  focusBar = anim_spring(focusBar, is_open && !popupIsOpen ? 1.0f : 0.0f, dt, 24.0f);
+  for (int i = 0; i < NAV_MAX_DESTS; i++)
+    animActive[i] = anim_spring(animActive[i],
+                             i < nDests() && VISIBLE[indexReal(i)] == dest ? 1.0f : 0.0f,
                              dt, 24.0f);
-  realce = anim_clamp(realce, 0.0f, (float)(nDestinos() - 1));
+  highlight = anim_clamp(highlight, 0.0f, (float)(nDests() - 1));
   // Which cell shows its label: the focused tab while the bar has the D-pad
   // (none when focus is on the avatar, bell or Settings), else the active tab.
-  int barra = aberto && !popupAberto;
-  for (int i = 0; i < NAV_MAX_DESTINOS; i++) {
-    int alvoAbre = i < nDestinos() &&
-      (barra ? (ehAba(linha) && linha - FOCO_INICIO == i)
-             : VISIVEIS[indiceReal(i)] == destino);
-    abre[i] = anim_mola2(&abreVel[i], abre[i], alvoAbre ? 1.0f : 0.0f, dt, 22.0f);
+  int bar = is_open && !popupIsOpen;
+  for (int i = 0; i < NAV_MAX_DESTS; i++) {
+    int targetOpens = i < nDests() &&
+      (bar ? (ehTab(line) && line - FOCUS_START == i)
+             : VISIBLE[indexReal(i)] == dest);
+    opens[i] = anim_spring2(&opensVel[i], opens[i], targetOpens ? 1.0f : 0.0f, dt, 22.0f);
   }
 }
 
-static void ponteiroLinha(int i, int b) {
+static void pointerLine(int i, int b) {
   (void)b;
-  if (i < 0 || i >= NAV_ITENS || popupAberto) return;
-  if (!aberto) menu_abrir();
-  abertoPonteiro = 1;
-  linha = i;
+  if (i < 0 || i >= NAV_ITEMS || popupIsOpen) return;
+  if (!is_open) menu_open();
+  isOpenPointer = 1;
+  line = i;
 }
-static void ponteiroCentro(int a, int b) {
+static void pointerCenter(int a, int b) {
   (void)a; (void)b;
-  if (popupAberto) return;
-  if (!aberto) menu_abrir();
-  abertoPonteiro = 1;
-  if (!ehAba(linha))
-    linha = focoDestino(destino == MENU_AJUSTES ? MENU_INICIO : destino);
+  if (popupIsOpen) return;
+  if (!is_open) menu_open();
+  isOpenPointer = 1;
+  if (!ehTab(line))
+    line = focusDest(dest == MENU_SETTINGS ? MENU_START : dest);
 }
-static void ponteiroAbsorver(int a, int b) { (void)a; (void)b; }
-static void ponteiroFora(int a, int b) { (void)a; (void)b; menu_fechar(); }
-static void ponteiroPopupLinha(int i, int b) {
+static void pointerAbsorb(int a, int b) { (void)a; (void)b; }
+static void pointerOutside(int a, int b) { (void)a; (void)b; menu_close(); }
+static void pointerPopupLine(int i, int b) {
   (void)b;
-  if (popupAberto && i >= 0 && i < popupLinhas()) popupLinha = i;
+  if (popupIsOpen && i >= 0 && i < popupLines()) popupLine = i;
 }
-static void ponteiroPopupClicar(int i, int b) {
+static void pointerPopupClick(int i, int b) {
   (void)b;
-  if (!popupAberto || i < 0 || i >= popupLinhas()) return;
-  popupLinha = i;
+  if (!popupIsOpen || i < 0 || i >= popupLines()) return;
+  popupLine = i;
   SDL_Event e = {0};
   e.type = SDL_KEYDOWN;
   e.key.keysym.sym = SDLK_RETURN;
-  menu_evento(&e);
+  menu_event(&e);
 }
 
-static void corAvatar(const char *hex, float *r, float *g, float *b) {
+static void colorAvatar(const char *hex, float *r, float *g, float *b) {
   unsigned v;
   *r = 0.12f; *g = 0.53f; *b = 0.90f;
   if (!hex || hex[0] != '#' || strlen(hex) < 7 ||
@@ -323,205 +323,205 @@ static void corAvatar(const char *hex, float *r, float *g, float *b) {
   *b = (v & 255) / 255.0f;
 }
 
-static void desenhaAvatar(const ContaPerfil *p, float cx, float cy, float lado) {
-  GfxRect r = {cx - lado * .5f, cy - lado * .5f, lado, lado};
-  GLuint tex = p && p->avatarUrl[0] ? tex_obter(p->avatarUrl) : 0;
+static void drawAvatar(const AccountProfile *p, float cx, float cy, float side) {
+  GfxRect r = {cx - side * .5f, cy - side * .5f, side, side};
+  GLuint tex = p && p->avatarUrl[0] ? tex_get(p->avatarUrl) : 0;
   if (tex) {
-    gfx_tex_aspect_atual = 1.0f;
+    gfx_tex_aspect_current = 1.0f;
     gfx_rect(r, tex, GFX_CARD, 0, 0, 0, .5f, 0, 0, 0, 1);
-    gfx_tex_aspect_atual = 0.0f;
+    gfx_tex_aspect_current = 0.0f;
   } else {
     float cr, cg, cb;
     char ini[4] = "?";
-    corAvatar(p ? p->corHex : NULL, &cr, &cg, &cb);
-    gfx_cor(r, .5f, cr, cg, cb, 1);
+    colorAvatar(p ? p->colorHex : NULL, &cr, &cg, &cb);
+    gfx_color(r, .5f, cr, cg, cb, 1);
     // No name to take an initial from: a person glyph, never a "?" (it read
     // as "something is wrong" on the 1.6 top bar).
-    if (!p || !p->nome[0]) {
-      float g = lado * .56f;
-      gfx_icone((GfxRect){cx - g * .5f, cy - g * .5f, g, g}, "aj_user-round", 1, 1, 1, 1);
+    if (!p || !p->name_str[0]) {
+      float g = side * .56f;
+      gfx_icon((GfxRect){cx - g * .5f, cy - g * .5f, g, g}, "aj_user-round", 1, 1, 1, 1);
       return;
     }
-    if (p && p->nome[0]) {
-      ini[0] = p->nome[0]; ini[1] = 0;
-      if ((unsigned char)ini[0] >= 0xC0 && p->nome[1]) {
-        ini[1] = p->nome[1]; ini[2] = 0;
+    if (p && p->name_str[0]) {
+      ini[0] = p->name_str[0]; ini[1] = 0;
+      if ((unsigned char)ini[0] >= 0xC0 && p->name_str[1]) {
+        ini[1] = p->name_str[1]; ini[2] = 0;
       }
     }
-    TxtLinha t = txt_linha(TXT_CAPTION, ini, 255, 255, 255, 255);
-    txt_desenhar(t, cx - t.w * .5f, cy - t.h * .5f);
+    TxtLine t = txt_line(TXT_CAPTION, ini, 255, 255, 255, 255);
+    txt_draw(t, cx - t.w * .5f, cy - t.h * .5f);
   }
 }
 
-static void desenharPopup(void) {
-  int n = popupPerfis();
+static void drawPopup(void) {
+  int n = popupProfiles();
   float ar, ag, ab;
-  int tinta = ajustes_tinta_foco();
-  ajustes_acento(&ar, &ag, &ab);
-  gfx_cor((GfxRect){popX(), NAV_POP_Y, NAV_POP_W, popupAltura()},
+  int ink = settings_ink_focus();
+  settings_accent(&ar, &ag, &ab);
+  gfx_color((GfxRect){popX(), NAV_POP_Y, NAV_POP_W, popupHeight()},
           .085f, .115f, .120f, .130f, .98f);
   for (int i = 0; i < n + 1; i++) {
-    float ry = NAV_POP_Y + 10.0f + NAV_POP_LINHA_H * i;
-    int focado = popupLinha == i;
-    if (focado)
-      gfx_cor((GfxRect){popX() + 10, ry + 2, NAV_POP_W - 20, 62},
+    float ry = NAV_POP_Y + 10.0f + NAV_POP_LINE_H * i;
+    int focused = popupLine == i;
+    if (focused)
+      gfx_color((GfxRect){popX() + 10, ry + 2, NAV_POP_W - 20, 62},
               .18f, ar, ag, ab, 1);
     if (i == n) {
-      gfx_cor((GfxRect){popX() + 18, ry - 4, NAV_POP_W - 36, 1},
+      gfx_color((GfxRect){popX() + 18, ry - 4, NAV_POP_W - 36, 1},
               0, 1, 1, 1, .13f);
-      gfx_icone((GfxRect){popX() + 28, ry + 17, 32, 32},
-                "menu_settings", focado ? tinta / 255.0f : .84f,
-                focado ? tinta / 255.0f : .84f,
-                focado ? tinta / 255.0f : .84f, 1);
-      TxtLinha t = txt_linha(TXT_BODY, "Gerenciar perfis",
-                             focado ? tinta : 230, focado ? tinta : 231,
-                             focado ? tinta : 233, 255);
-      txt_desenhar(t, popX() + 78, ry + 18);
+      gfx_icon((GfxRect){popX() + 28, ry + 17, 32, 32},
+                "menu_settings", focused ? ink / 255.0f : .84f,
+                focused ? ink / 255.0f : .84f,
+                focused ? ink / 255.0f : .84f, 1);
+      TxtLine t = txt_line(TXT_BODY, "Manage profiles",
+                             focused ? ink : 230, focused ? ink : 231,
+                             focused ? ink : 233, 255);
+      txt_draw(t, popX() + 78, ry + 18);
       continue;
     }
-    const ContaPerfil *p = perfis_item(i);
-    int atual = p && p->indice == perfis_ativo();
-    desenhaAvatar(p, popX() + 48, ry + 34, 42);
-    const char *nome = p && p->nome[0] ? p->nome : "Perfil principal";
-    TxtLinha t = txt_linha_corta(TXT_BODY, nome,
-                                focado ? tinta : 242, focado ? tinta : 242,
-                                focado ? tinta : 244, 255, NAV_POP_W - 130);
-    txt_desenhar(t, popX() + 86, ry + (atual ? 4 : 17));
-    if (atual) {
-      TxtLinha s = txt_linha(TXT_CAPTION, "Perfil atual",
-                             focado ? tinta : 171, focado ? tinta : 174,
-                             focado ? tinta : 180, 255);
-      txt_desenhar(s, popX() + 86, ry + 36);
-    } else if (p && p->temPin) {
-      TxtLinha lock = txt_linha(TXT_CAPTION, "PIN",
-                                focado ? tinta : 172, focado ? tinta : 175,
-                                focado ? tinta : 180, 255);
-      txt_desenhar(lock, popX() + NAV_POP_W - lock.w - 26, ry + 19);
+    const AccountProfile *p = profiles_item(i);
+    int current = p && p->idx_ == profiles_active();
+    drawAvatar(p, popX() + 48, ry + 34, 42);
+    const char *name_str = p && p->name_str[0] ? p->name_str : "Main profile";
+    TxtLine t = txt_line_cut(TXT_BODY, name_str,
+                                focused ? ink : 242, focused ? ink : 242,
+                                focused ? ink : 244, 255, NAV_POP_W - 130);
+    txt_draw(t, popX() + 86, ry + (current ? 4 : 17));
+    if (current) {
+      TxtLine s = txt_line(TXT_CAPTION, "Current profile",
+                             focused ? ink : 171, focused ? ink : 174,
+                             focused ? ink : 180, 255);
+      txt_draw(s, popX() + 86, ry + 36);
+    } else if (p && p->hasPin) {
+      TxtLine lock = txt_line(TXT_CAPTION, "PIN",
+                                focused ? ink : 172, focused ? ink : 175,
+                                focused ? ink : 180, 255);
+      txt_draw(lock, popX() + NAV_POP_W - lock.w - 26, ry + 19);
     }
   }
 }
 
-void menu_desenhar(Uint32 agora) {
-  (void)agora;
-  float w = largura();
-  float x = (NV_TELA_W - w) * .5f;
+void menu_draw(Uint32 now) {
+  (void)now;
+  float w = width();
+  float x = (NV_SCREEN_W - w) * .5f;
   float cy = NAV_Y + NAV_H * .5f;
   float ar, ag, ab;
-  ajustes_acento(&ar, &ag, &ab);
-  float corTinta = ajustes_acento_tinta(NULL, NULL, NULL);
-  gfx_vidro_topo_capturar();
+  settings_accent(&ar, &ag, &ab);
+  float colorInk = settings_accent_ink(NULL, NULL, NULL);
+  gfx_glass_top_capture();
 
   // O menu de perfis toma o ponteiro inteiro. Um clique fora o fecha sem
   // atravessar para o conteudo nem selecionar outro destino por acidente.
-  if (ponteiro_ativo()) {
-    if (aberto) ponteiro_alvo(0, 0, NV_TELA_W, NV_TELA_H,
-                            popupAberto ? NULL : ponteiroFora,
-                            popupAberto ? ponteiroFora : NULL, 0, 0);
-    if (!popupAberto) {
-      if (!semPerfil())
-        ponteiro_alvo(perfilX() - 42, NAV_Y - 4, 84, NAV_H + 8,
-                      ponteiroLinha, NULL, FOCO_PERFIL, 0);
-      ponteiro_alvo(x, NAV_Y - 4, w, NAV_H + 8,
-                    ponteiroCentro, ponteiroAbsorver, 0, 0);
-      for (int i = 0; i < nDestinos(); i++)
-        ponteiro_alvo(celulaX(x, i), NAV_Y - 4, celulaW(i), NAV_H + 8,
-                      ponteiroLinha, NULL, i + FOCO_INICIO, 0);
-      ponteiro_alvo(avisosX() - 42, NAV_Y - 4, 84, NAV_H + 8,
-                    ponteiroLinha, NULL, focoAvisos(), 0);
-      ponteiro_alvo(ajustesX() - 42, NAV_Y - 4, 84, NAV_H + 8,
-                    ponteiroLinha, NULL, focoAjustes(), 0);
+  if (pointer_active()) {
+    if (is_open) pointer_target(0, 0, NV_SCREEN_W, NV_SCREEN_H,
+                            popupIsOpen ? NULL : pointerOutside,
+                            popupIsOpen ? pointerOutside : NULL, 0, 0);
+    if (!popupIsOpen) {
+      if (!noProfile())
+        pointer_target(profileX() - 42, NAV_Y - 4, 84, NAV_H + 8,
+                      pointerLine, NULL, FOCUS_PROFILE, 0);
+      pointer_target(x, NAV_Y - 4, w, NAV_H + 8,
+                    pointerCenter, pointerAbsorb, 0, 0);
+      for (int i = 0; i < nDests(); i++)
+        pointer_target(cellX(x, i), NAV_Y - 4, cellW(i), NAV_H + 8,
+                      pointerLine, NULL, i + FOCUS_START, 0);
+      pointer_target(noticesX() - 42, NAV_Y - 4, 84, NAV_H + 8,
+                    pointerLine, NULL, focusNotices(), 0);
+      pointer_target(settingsX() - 42, NAV_Y - 4, 84, NAV_H + 8,
+                    pointerLine, NULL, focusSettings(), 0);
     } else {
       // A margem do popup absorve o clique. No vao entre avatar e popup, o
       // ponteiro pode passar pelo fundo sem fechar a lista antes da escolha.
-      ponteiro_alvo(popX(), NAV_POP_Y, NAV_POP_W, popupAltura(),
+      pointer_target(popX(), NAV_POP_Y, NAV_POP_W, popupHeight(),
                     NULL, NULL, 0, 0);
-      for (int i = 0; i < popupLinhas(); i++)
-        ponteiro_alvo(popX() + 10, NAV_POP_Y + 10 + i * NAV_POP_LINHA_H,
-                      NAV_POP_W - 20, NAV_POP_LINHA_H,
-                      ponteiroPopupLinha, ponteiroPopupClicar, i, 0);
+      for (int i = 0; i < popupLines(); i++)
+        pointer_target(popX() + 10, NAV_POP_Y + 10 + i * NAV_POP_LINE_H,
+                      NAV_POP_W - 20, NAV_POP_LINE_H,
+                      pointerPopupLine, pointerPopupClick, i, 0);
     }
   }
 
   // Perfil isolado a esquerda; o foco desenha um fundo leve e o menu fica
   // ancorado sob ele, como na interface de referencia.
-  if (semPerfil() && linha == FOCO_PERFIL) linha = FOCO_INICIO;
-  if (!semPerfil() && aberto && linha == FOCO_PERFIL && !popupAberto)
-    gfx_anel((GfxRect){perfilX() - 34, cy - 34, 68, 68},
-             .5f, 3.0f, ar, ag, ab, animFoco[FOCO_PERFIL]);
-  if (!semPerfil()) desenhaAvatar(perfis_item_ativo(), perfilX(), cy, NAV_AVATAR);
-  if (popupAberto)
-    gfx_anel((GfxRect){perfilX() - 31, cy - 31, 62, 62},
+  if (noProfile() && line == FOCUS_PROFILE) line = FOCUS_START;
+  if (!noProfile() && is_open && line == FOCUS_PROFILE && !popupIsOpen)
+    gfx_ring((GfxRect){profileX() - 34, cy - 34, 68, 68},
+             .5f, 3.0f, ar, ag, ab, animFocus[FOCUS_PROFILE]);
+  if (!noProfile()) drawAvatar(profiles_item_active(), profileX(), cy, NAV_AVATAR);
+  if (popupIsOpen)
+    gfx_ring((GfxRect){profileX() - 31, cy - 31, 62, 62},
              .5f, 2.0f, ar, ag, ab, 1);
 
-  GfxRect capsula = {x, NAV_Y, w, NAV_H};
-  gfx_vidro_topo_desenhar(capsula, .5f);
+  GfxRect capsule = {x, NAV_Y, w, NAV_H};
+  gfx_glass_top_draw(capsule, .5f);
   // BAR FOCUS: the glass gets brighter and the rim turns into a clear white
   // line, so it is obvious the D-pad is in the top bar and not in the rows.
-  if (focoBarra > .01f)
-    gfx_cor(capsula, .5f, 1, 1, 1, .07f * focoBarra);
-  gfx_anel(capsula, .5f, 1.0f + 1.0f * focoBarra, 1, 1, 1, .10f + .45f * focoBarra);
-  if (realceAlpha > .01f) {
+  if (focusBar > .01f)
+    gfx_color(capsule, .5f, 1, 1, 1, .07f * focusBar);
+  gfx_ring(capsule, .5f, 1.0f + 1.0f * focusBar, 1, 1, 1, .10f + .45f * focusBar);
+  if (highlightAlpha > .01f) {
     // The pill glides between cells of different widths: interpolate the
     // left edge and the width of the two cells it is between.
-    int a = (int)realce, b = a + 1 < nDestinos() ? a + 1 : a;
-    float t = realce - (float)a;
-    float px = celulaX(x, a) + (celulaX(x, b) - celulaX(x, a)) * t;
-    float pw = celulaW(a) + (celulaW(b) - celulaW(a)) * t;
+    int a = (int)highlight, b = a + 1 < nDests() ? a + 1 : a;
+    float t = highlight - (float)a;
+    float px = cellX(x, a) + (cellX(x, b) - cellX(x, a)) * t;
+    float pw = cellW(a) + (cellW(b) - cellW(a)) * t;
     GfxRect pil = {px + 2, NAV_Y + 6, pw - 4, NAV_H - 12};
-    botao_luz(pil, realceAlpha, 1.0f);
-    gfx_cor(pil, .5f, 1, 1, 1, .96f * realceAlpha);
+    button_light(pil, highlightAlpha, 1.0f);
+    gfx_color(pil, .5f, 1, 1, 1, .96f * highlightAlpha);
   }
 
-  for (int i = 0; i < nDestinos(); i++) {
-    float ix = celulaX(x, i), cw = celulaW(i);
-    float f = animFoco[i + FOCO_INICIO];
-    if (abertoPonteiro && f > .01f && !(aberto && linha == i + FOCO_INICIO))
-      gfx_cor((GfxRect){ix + 2, NAV_Y + 6, cw - 4, NAV_H - 12},
+  for (int i = 0; i < nDests(); i++) {
+    float ix = cellX(x, i), cw = cellW(i);
+    float f = animFocus[i + FOCUS_START];
+    if (isOpenPointer && f > .01f && !(is_open && line == i + FOCUS_START))
+      gfx_color((GfxRect){ix + 2, NAV_Y + 6, cw - 4, NAV_H - 12},
               .5f, 1, 1, 1, .08f * f);
     // Ink over the white pill goes dark; the active tab is full white,
     // the others dimmed grey.
-    float sobrePilula = 0.0f;
-    if (realceAlpha > .01f) {
-      float d = realce - (float)i;
+    float aboutPill = 0.0f;
+    if (highlightAlpha > .01f) {
+      float d = highlight - (float)i;
       if (d < 0) d = -d;
-      sobrePilula = (d < 1.0f ? 1.0f - d : 0.0f) * realceAlpha;
+      aboutPill = (d < 1.0f ? 1.0f - d : 0.0f) * highlightAlpha;
     }
-    float ativo = animAtivo[i];
-    float claro = .66f + .34f * ativo;
-    float e = abre[i] < 0 ? 0 : abre[i] > 1 ? 1 : abre[i];
+    float active = animActive[i];
+    float bright = .66f + .34f * active;
+    float e = opens[i] < 0 ? 0 : opens[i] > 1 ? 1 : opens[i];
     // Icon + label, centred as one block; the label's share grows with e.
-    float lw = rotuloW(i);
-    float bloco = NAV_ICONE + e * (NAV_ROTULO_GAP + lw);
-    float bx = ix + (cw - bloco) * .5f;
-    float lum = claro + (.08f - claro) * sobrePilula;
-    gfx_icone((GfxRect){bx, cy - NAV_ICONE * .5f, NAV_ICONE, NAV_ICONE},
-              ICONES[indiceReal(i)], lum, lum, lum, 1);
+    float lw = labelW(i);
+    float block = NAV_ICON + e * (NAV_LABEL_GAP + lw);
+    float bx = ix + (cw - block) * .5f;
+    float lum = bright + (.08f - bright) * aboutPill;
+    gfx_icon((GfxRect){bx, cy - NAV_ICON * .5f, NAV_ICON, NAV_ICON},
+              ICONS[indexReal(i)], lum, lum, lum, 1);
     if (e > .01f) {
       // TWO FIXED RASTERS, CROSSFADED (see ui notes: the text cache keys on
       // colour, so a per-frame colour would rasterize a new line every frame).
-      const char *rot = ROTULOS[indiceReal(i)];
-      TxtLinha t = txt_linha(TXT_CALLOUT, rot, 255, 255, 255, 255);
-      float tx = bx + NAV_ICONE + NAV_ROTULO_GAP, ty = cy - t.h * .5f;
+      const char *rot = LABELS[indexReal(i)];
+      TxtLine t = txt_line(TXT_CALLOUT, rot, 255, 255, 255, 255);
+      float tx = bx + NAV_ICON + NAV_LABEL_GAP, ty = cy - t.h * .5f;
       // Clip to the cell: the label slides out from under the icon.
-      gfx_recorte(ix, NAV_Y, cw - 10.0f, NAV_H);
+      gfx_crop(ix, NAV_Y, cw - 10.0f, NAV_H);
       float aTxt = e * e;
-      txt_desenhar_alpha(t, tx, ty, aTxt * claro * (1.0f - sobrePilula));
-      if (sobrePilula > .01f) {
-        TxtLinha te = txt_linha(TXT_CALLOUT, rot, 20, 20, 20, 255);
-        txt_desenhar_alpha(te, tx, ty, aTxt * sobrePilula);
+      txt_draw_alpha(t, tx, ty, aTxt * bright * (1.0f - aboutPill));
+      if (aboutPill > .01f) {
+        TxtLine te = txt_line(TXT_CALLOUT, rot, 20, 20, 20, 255);
+        txt_draw_alpha(te, tx, ty, aTxt * aboutPill);
       }
-      gfx_sem_recorte();
+      gfx_no_crop();
     }
     // Active-tab mark: an accent bar exactly as wide as what the cell shows
     // (Roro, 2026-12-07): icon + label when the cell is open, the icon alone
     // when closed. It follows the same spring as the label, so it grows and
     // shrinks with the cell. It grows from the centre in on activation.
-    if (ativo > .01f) {
-      float uw = bloco * (.6f + .4f * ativo);
-      float um = sobrePilula > .5f ? .10f : 1.0f;
-      gfx_cor((GfxRect){bx + (bloco - uw) * .5f, NAV_Y + NAV_H - 12.0f, uw, 4.0f},
-              .5f, ar * um + (1 - um) * .1f, ag * um + (1 - um) * .1f,
-              ab * um + (1 - um) * .1f, ativo);
+    if (active > .01f) {
+      float uw = block * (.6f + .4f * active);
+      float one = aboutPill > .5f ? .10f : 1.0f;
+      gfx_color((GfxRect){bx + (block - uw) * .5f, NAV_Y + NAV_H - 12.0f, uw, 4.0f},
+              .5f, ar * one + (1 - one) * .1f, ag * one + (1 - one) * .1f,
+              ab * one + (1 - one) * .1f, active);
     }
   }
 
@@ -529,53 +529,53 @@ void menu_desenhar(Uint32 agora) {
   // Focused = solid white circle with a dark icon. Settings' own screen
   // being up = the same accent underline the tabs use.
   {
-    int novos = avisos_n_novos();
-    float bf = animFoco[focoAvisos()];
-    GfxRect p = {avisosX() - 34, cy - 34, 68, 68};
+    int new_ones = notices_n_new();
+    float bf = animFocus[focusNotices()];
+    GfxRect p = {noticesX() - 34, cy - 34, 68, 68};
     // Same frosted glass as the capsule, so the icon reads over bright art.
-    gfx_vidro_topo_desenhar(p, .5f);
-    gfx_anel(p, .5f, 1.0f, 1, 1, 1, .10f);
-    if (bf > .01f) { botao_luz(p, bf, 1.0f); gfx_cor(p, .5f, 1, 1, 1, .96f * bf); }
+    gfx_glass_top_draw(p, .5f);
+    gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    if (bf > .01f) { button_light(p, bf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * bf); }
     float l = .82f + (.08f - .82f) * bf;
-    gfx_icone((GfxRect){avisosX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
-    if (novos > 0) {
+    gfx_icon((GfxRect){noticesX() - 17, cy - 17, 34, 34}, "sino", l, l, l, 1);
+    if (new_ones > 0) {
       char nb[8];
-      snprintf(nb, sizeof nb, novos > 9 ? "9+" : "%d", novos);
-      TxtLinha bt = txt_linha(TXT_MINI, nb, 255, 255, 255, 255);
+      snprintf(nb, sizeof nb, new_ones > 9 ? "9+" : "%d", new_ones);
+      TxtLine bt = txt_line(TXT_MINI, nb, 255, 255, 255, 255);
       float bw = bt.w + 14.0f < 26.0f ? 26.0f : bt.w + 14.0f;
-      GfxRect br = {avisosX() + 6, cy - 32, bw, 26};
-      gfx_cor(br, .5f, .90f, .22f, .24f, 1);
-      txt_desenhar(bt, br.x + (bw - bt.w) * .5f, br.y + (26.0f - bt.h) * .5f);
+      GfxRect br = {noticesX() + 6, cy - 32, bw, 26};
+      gfx_color(br, .5f, .90f, .22f, .24f, 1);
+      txt_draw(bt, br.x + (bw - bt.w) * .5f, br.y + (26.0f - bt.h) * .5f);
     }
   }
   {
-    float sf = animFoco[focoAjustes()];
-    GfxRect p = {ajustesX() - 34, cy - 34, 68, 68};
+    float sf = animFocus[focusSettings()];
+    GfxRect p = {settingsX() - 34, cy - 34, 68, 68};
     // Same frosted glass as the capsule, so the icon reads over bright art.
-    gfx_vidro_topo_desenhar(p, .5f);
-    gfx_anel(p, .5f, 1.0f, 1, 1, 1, .10f);
-    if (sf > .01f) { botao_luz(p, sf, 1.0f); gfx_cor(p, .5f, 1, 1, 1, .96f * sf); }
-    float base = destino == MENU_AJUSTES ? 1.0f : .82f;
+    gfx_glass_top_draw(p, .5f);
+    gfx_ring(p, .5f, 1.0f, 1, 1, 1, .10f);
+    if (sf > .01f) { button_light(p, sf, 1.0f); gfx_color(p, .5f, 1, 1, 1, .96f * sf); }
+    float base = dest == MENU_SETTINGS ? 1.0f : .82f;
     float l = base + (.08f - base) * sf;
-    gfx_icone((GfxRect){ajustesX() - 18, cy - 18, 36, 36},
+    gfx_icon((GfxRect){settingsX() - 18, cy - 18, 36, 36},
               "menu_settings", l, l, l, 1);
-    if (destino == MENU_AJUSTES && sf < .5f)
-      gfx_cor((GfxRect){ajustesX() - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
+    if (dest == MENU_SETTINGS && sf < .5f)
+      gfx_color((GfxRect){settingsX() - 16, cy + 26, 32, 4}, .5f, ar, ag, ab, 1);
   }
-  (void)corTinta;
+  (void)colorInk;
 
   time_t t = time(NULL);
   struct tm local;
-  char hora[16] = "--:--";
-  if (localtime_r(&t, &local)) strftime(hora, sizeof hora, "%H:%M", &local);
-  TxtLinha relogio = txt_linha(TXT_BODY, hora, 180, 184, 190, 255);
+  char hour[16] = "--:--";
+  if (localtime_r(&t, &local)) strftime(hour, sizeof hour, "%H:%M", &local);
+  TxtLine clock_ = txt_line(TXT_BODY, hour, 180, 184, 190, 255);
   // A soft dark copy under the clock keeps it readable over a bright sky
   // (no glass pill of its own: it is information, not a button).
-  { TxtLinha sombra = txt_linha(TXT_BODY, hora, 0, 0, 0, 255);
-    txt_desenhar_alpha(sombra, NAV_HORA_DIREITA - relogio.w + 1.5f,
-                       cy - relogio.h * .5f + 2.0f, .55f); }
-  txt_desenhar(relogio, NAV_HORA_DIREITA - relogio.w,
-               cy - relogio.h * .5f);
+  { TxtLine shadow = txt_line(TXT_BODY, hour, 0, 0, 0, 255);
+    txt_draw_alpha(shadow, NAV_HOUR_RIGHT - clock_.w + 1.5f,
+                       cy - clock_.h * .5f + 2.0f, .55f); }
+  txt_draw(clock_, NAV_HOUR_RIGHT - clock_.w,
+               cy - clock_.h * .5f);
 
-  if (popupAberto) desenharPopup();
+  if (popupIsOpen) drawPopup();
 }

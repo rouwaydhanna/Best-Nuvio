@@ -11,21 +11,21 @@
 // 30 rows x 6 = 180 navigable titles, and in list view (1 column) only
 // 30. Whatever went past that existed in the counter and never showed up on screen — the
 // other half of Owlphibia29's issue. 700 rows cover the whole Library
-// grid (CAT_MAX + SALVOS_MAX = 4000 titles / 6). The home has its own ceiling
-// (MAX_FIL, 32) and so does search (BU_MAX_FILEIRAS), so this only costs memory:
+// grid (CAT_MAX + SAVED_MAX = 4000 titles / 6). The home has its own ceiling
+// (MAX_ROW, 32) and so does search (BU_MAX_ROWS), so this only costs memory:
 // ~5.6 KB per Foco, and there are five in the app.
-#define FOCUS_MAX_FILEIRAS 700
+#define FOCUS_MAX_ROWS 700
 
 typedef struct {
-  int fileira;
-  int coluna;
-  int colunaLembrada[FOCUS_MAX_FILEIRAS];
-  int nFileiras;
-  int nColunas[FOCUS_MAX_FILEIRAS];
-} Foco;
+  int row;
+  int column;
+  int columnRemembered[FOCUS_MAX_ROWS];
+  int nRows;
+  int nColumns[FOCUS_MAX_ROWS];
+} Focus;
 
-void focus_iniciar(Foco *f, int nFileiras, const int *nColunas);
-int  focus_mover(Foco *f, int dx, int dy);   // 1 se moveu
+void focus_start(Focus *f, int nRows, const int *nColumns);
+int  focus_move(Focus *f, int dx, int dy);   // 1 se moveu
 
 // GRID: up and down KEEPING the column, with no per-row memory.
 //
@@ -40,8 +40,8 @@ int  focus_mover(Foco *f, int dx, int dy);   // 1 se moveu
 //
 // Here the column is PRESERVED and merely clamped to the end of the destination row
 // when it is shorter (the keyboard's last row has 3 keys, not 6).
-int  focus_mover_grade(Foco *f, int dx, int dy);
+int  focus_move_grade(Focus *f, int dx, int dy);
 
-int  focus_indice(const Foco *f, int fileira, int coluna);
+int  focus_index(const Focus *f, int row, int column);
 
 #endif

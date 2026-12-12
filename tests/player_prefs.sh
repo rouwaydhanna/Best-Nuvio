@@ -22,5 +22,5 @@ cc "${sources[@]}" tests/player_prefs.c -Isrc -o /tmp/nuvio-player-prefs-tests \
 
 export NUVIO_DADOS="$DADOS"
 export NUVIO_ARTE_TESTE="$ARTE"
-/tmp/nuvio-player-prefs-tests escrever
-/tmp/nuvio-player-prefs-tests ler
+/tmp/nuvio-player-prefs-tests write
+/tmp/nuvio-player-prefs-tests read

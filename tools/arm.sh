@@ -26,7 +26,7 @@
 # -ldl is mandatory: video.c opens libluna-service2 via dlopen. The old
 # runbook's compile line didn't have it, and the link failed on 'dlsym@@GLIBC_2.4'.
 #
-# DO NOT add -lcurl. rede.c opens libcurl via dlopen at run time, trying
+# DO NOT add -lcurl. net.c opens libcurl via dlopen at run time, trying
 # so.5 and then so.4. Linking curl creates a hard dependency on the SDK's libcurl.so.4,
 # and the TV only has /usr/lib/libcurl.so.5 — the binary doesn't even start, with
 # "libcurl.so.4 => not found" and no visible message on screen.
@@ -39,7 +39,7 @@ if [ "${1:-}" = "--ipk" ] || [ "${2:-}" = "--ipk" ] || [ "${3:-}" = "--ipk" ]; t
     [ -s "deploy/app/fonts/NetflixSans-$face.otf" ] && continue
     # Best Nuvio: NetflixSans is proprietary and not in the repo. With
     # NUVIO_NO_NETFLIX_FONT=1 the package ships without it and the app falls
-    # back to the TV's own LG Display font (see src/assrender.c, src/text.c).
+    # back to the TV's own LG Display font (see src/ass_render.c, src/text.c).
     if [ "${NUVIO_NO_NETFLIX_FONT:-0}" = "1" ]; then
       echo "    aviso: sem NetflixSans-$face.otf; legendas usam a fonte da TV" >&2
       continue
@@ -61,7 +61,7 @@ if [ "$1" = "--alto-cache" ] || [ "$1" = "--high-cache" ]; then shift; VARIANTE=
 if [ "$2" = "--alto-cache" ] || [ "$2" = "--high-cache" ]; then set -- "$1"; VARIANTE="highcache"; fi
 if [ "$3" = "--alto-cache" ] || [ "$3" = "--high-cache" ]; then set -- "$1" "$2"; VARIANTE="highcache"; fi
 if [ "$VARIANTE" = "highcache" ]; then
-  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_TEX_MB_FIXO=300"
+  export NUVIO_EXTRA_CFLAGS="${NUVIO_EXTRA_CFLAGS:-} -DNV_TEX_MB_FIXED=300"
   echo "==> variante ALTO CACHE (300 MB de texturas)"
 fi
 
@@ -75,8 +75,8 @@ echo "==> compilando para ARM"
 # replaces the first, and the file with the anonymous key would be left behind in
 # /tmp every time --ipk mode was used.
 LIXO=""
-limpar() { [ -n "$LIXO" ] && rm -rf $LIXO; }
-trap limpar EXIT
+clear() { [ -n "$LIXO" ] && rm -rf $LIXO; }
+trap clear EXIT
 ENVF=$(mktemp); LIXO="$LIXO $ENVF"
 tools/env.sh --env-file "$ENVF"
 # NUVIO_EXTRA_CFLAGS: extra flags for a test build, without touching the
@@ -123,16 +123,16 @@ docker run --rm --platform "${NUVIO_DOCKER_PLATFORM:-linux/arm64}" --env-file "$
 # on the host they were all empty, each fell into the "aviso: vazio" and the check
 # was SKIPPED. A guard that switches itself off is worse than no guard, because
 # it reassures.
-while IFS='=' read -r NOME VALOR; do
-  [ -z "$NOME" ] && continue
+while IFS='=' read -r NAME VALOR; do
+  [ -z "$NAME" ] && continue
   if [ -z "$VALOR" ]; then
-    echo "    aviso: $NOME vazio em local.properties"
+    echo "    aviso: $NAME vazio em local.properties"
     continue
   fi
   # `--` before the pattern: a value starting with "-" would become a grep option
   # ("grep: unknown --devices option" is how this showed up).
   if ! strings nuvio-proto.arm 2>/dev/null | grep -qF -- "$VALOR"; then
-    echo "    ABORTADO: $NOME nao entrou no binario ARM"
+    echo "    ABORTADO: $NAME nao entrou no binario ARM"
     exit 1
   fi
 done < "$ENVF"
@@ -168,7 +168,7 @@ ARQ_DE_PESSOA="trakt.txt addons.txt tmdb.txt mdblist.txt ajustes.txt
 # when collections.json leaked: an exclusion list by name ages, and the
 # check has to be about what CANNOT GO OUT.
 # trakt-p*/trakt-fluxo*/simkl*: the Trakt and Simkl binding became a
-# file PER PROFILE (traktauth.c, simklauth.c) — the trakt.txt in the name list
+# file PER PROFILE (trakt_auth.c, simkl_auth.c) — the trakt.txt in the name list
 # above stopped reaching the token when the data folder falls back to the art one.
 GLOB_DE_PESSOA="stalker-p*.txt xtream-p*.txt listas-p*.txt trakt-p*.txt trakt-fluxo*.txt simkl*.txt restricao-p*.txt fila-p*.txt legpref-p*.txt"
 
@@ -196,7 +196,7 @@ GLOB_DE_PESSOA="stalker-p*.txt xtream-p*.txt listas-p*.txt trakt-p*.txt trakt-fl
 # catalogo-rede.bin STAYS IN THE LIST, and now so does its .tmp.
 #
 # The catalog cache is now written to dados_dir() and no longer to the art folder
-# (see the note in caminhoCache, src/catalogo.c), which on almost any
+# (see the note in caminhoCache, src/catalog.c), which on almost any
 # device already takes it out of here by itself. "Almost" won't do for a credential
 # check: dados_iniciar has `dirArte` as the LAST candidate, so on a device where no
 # other folder accepts writes the file is born again

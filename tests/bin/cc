@@ -1,6 +1,6 @@
 #!/bin/bash
 # Portable `cc` for the test scripts. The scripts in tests/ were written on a
-# Mac (Homebrew paths, -framework OpenGL, -dead_strip). tools/testa-tudo.sh puts
+# Mac (Homebrew paths, -framework OpenGL, -dead_strip). tools/test-all.sh puts
 # this directory first on PATH so the same scripts also build on Linux (CI, cloud
 # sessions) without each one carrying two sets of flags.
 #   macOS: passes everything through to the real compiler, unchanged.

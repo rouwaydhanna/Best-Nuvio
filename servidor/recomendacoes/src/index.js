@@ -50,7 +50,7 @@ async function sha256(s) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-// The TV keyboard is lowercase `a-z0-9` (busca.c:106). Anything that does not
+// The TV keyboard is lowercase `a-z0-9` (search.c:106). Anything that does not
 // fit in it does not need to get into the database either.
 function limparTexto(s) {
   return String(s || "")
@@ -492,7 +492,7 @@ async function rotaVisto(env, quem, corpo) {
   return json({ ok: 1, n: r.meta?.changes || 0 });
 }
 
-// LOG OF A SESSION THAT DIED (avisos.h on the client). It only arrives when
+// LOG OF A SESSION THAT DIED (notices.h on the client). It only arrives when
 // the person presses "Enviar registro" (Send log): the app never sends it by
 // itself. The text already comes without credentials (rede_url_publica on the
 // client) and is cut here at 200 KB anyway; it is kept 30 days and goes out in

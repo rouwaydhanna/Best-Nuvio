@@ -29,7 +29,7 @@ cd "$(dirname "$0")/.."
 
 ENTRADA="${NUVIO_SAIDA:-build/tizen}"
 ESTAGIO="${NUVIO_WGT_ESTAGIO:-build/wgt-stage}"
-NOME="${NUVIO_WGT_NOME:-NuvioTV-native}"
+NAME="${NUVIO_WGT_NOME:-NuvioTV-native}"
 
 [ -f "$ENTRADA/index.html" ] || { echo "tizen-wgt.sh: rode tools/tizen.sh antes" >&2; exit 2; }
 
@@ -73,7 +73,7 @@ fi
 
 rm -rf "$ESTAGIO"
 mkdir -p "$ESTAGIO"
-cp "$ENTRADA"/index.html "$ENTRADA"/index.js "$ENTRADA"/index.wasm "$ENTRADA"/decodificador.js "$ESTAGIO"/
+cp "$ENTRADA"/index.html "$ENTRADA"/index.js "$ENTRADA"/index.wasm "$ENTRADA"/decoder.js "$ESTAGIO"/
 [ -f "$ENTRADA/index.data" ] && cp "$ENTRADA/index.data" "$ESTAGIO"/
 CONFIG="${NUVIO_TIZEN_CONFIG:-tools/tizen-config.xml}"
 [ -s "$CONFIG" ] || { echo "tizen-wgt.sh: config ausente: $CONFIG" >&2; exit 2; }
@@ -96,7 +96,7 @@ fi
 # CHECK BEFORE CLOSING. A .wgt without the .wasm installs, opens and stays black — the
 # same kind of silent failure that already bit the JavaScript fork's Tizen
 # packaging, which went out without player.chunk.js and only failed on the TV.
-for f in index.html index.js index.wasm decodificador.js config.xml icon.png; do
+for f in index.html index.js index.wasm decoder.js config.xml icon.png; do
   [ -s "$ESTAGIO/$f" ] || { echo "tizen-wgt.sh: FALTA $f no estagio" >&2; exit 1; }
 done
 # THE GLUE MUST BE DOWNLEVELED TO CHROME69 (Tizen 5.5, the required_version).
@@ -139,9 +139,9 @@ if find "$ESTAGIO" -name '*.txt' | grep -q .; then
 fi
 
 # .wgt is a zip with config.xml at the root. Unsigned, on purpose.
-rm -f "$NOME.wgt"
-( cd "$ESTAGIO" && zip -q -r -X "../../$NOME.wgt" . )
-echo "tizen-wgt.sh: $NOME.wgt ($(du -h "$NOME.wgt" | cut -f1)) — SEM ASSINATURA"
+rm -f "$NAME.wgt"
+( cd "$ESTAGIO" && zip -q -r -X "../../$NAME.wgt" . )
+echo "tizen-wgt.sh: $NAME.wgt ($(du -h "$NAME.wgt" | cut -f1)) — SEM ASSINATURA"
 
 # ROTATION OF OLD PACKAGES.
 #
@@ -184,7 +184,7 @@ fi
 if command -v tizen >/dev/null && [ -n "${TIZEN_PERFIL:-}" ]; then
   echo "tizen-wgt.sh: assinando tambem com o perfil '$TIZEN_PERFIL' (so serve nas SUAS TVs)"
   tizen package -t wgt -s "$TIZEN_PERFIL" -- "$ESTAGIO"
-  mv "$ESTAGIO"/*.wgt "$NOME-assinado.wgt" 2>/dev/null || true
+  mv "$ESTAGIO"/*.wgt "$NAME-assinado.wgt" 2>/dev/null || true
 fi
 
 cat <<'FIM'

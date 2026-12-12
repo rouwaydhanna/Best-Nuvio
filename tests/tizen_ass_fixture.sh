@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:-/tmp/nuvio-tizen-ass}
-MODO=${2:-}
+MODE=${2:-}
 FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
 [ -x "$FFMPEG" ] || FFMPEG=$(command -v ffmpeg || true)
 [ -n "$FFMPEG" ] && [ -x "$FFMPEG" ] || { echo "ffmpeg nao encontrado (defina FFMPEG)" >&2; exit 2; }
@@ -34,6 +34,6 @@ Caso manual no emulador/TV:
   3. Troque para Nenhuma e depois para ASS; confirme que o overlay anterior
      some antes de a nova faixa aparecer.
 EOF
-if [ "$MODO" = "--serve" ]; then
-  exec python3 tests/servidor_range.py "$OUT"
+if [ "$MODE" = "--serve" ]; then
+  exec python3 tests/server_range.py "$OUT"
 fi

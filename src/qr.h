@@ -16,24 +16,24 @@
 // mistakes.
 //
 // CHECKED against the `segno` implementation (Python), module by module, on
-// several inputs — including the real login URL. See tools/qr_conferir.py.
+// several inputs — including the real login URL. See tools/qr_check.py.
 #ifndef NV_QR_H
 #define NV_QR_H
 
-#define QR_MAX_LADO 41   // versao 6: 17 + 4*6
+#define QR_MAX_SIDE 41   // versao 6: 17 + 4*6
 
 typedef struct {
-  int lado;                                  // 0 when it didn't fit
-  unsigned char m[QR_MAX_LADO * QR_MAX_LADO];// 1 = modulo escuro
+  int side;                                  // 0 when it didn't fit
+  unsigned char m[QR_MAX_SIDE * QR_MAX_SIDE];// 1 = modulo escuro
 } Qr;
 
 // Encodes `texto`. Returns 1 on success; 0 when the text doesn't fit in
 // version 6 (more than 134 bytes) or is empty.
-int qr_gerar(Qr *q, const char *texto);
+int qr_generate(Qr *q, const char *text);
 
-static inline int qr_modulo(const Qr *q, int x, int y) {
-  if (!q || x < 0 || y < 0 || x >= q->lado || y >= q->lado) return 0;
-  return q->m[y * q->lado + x];
+static inline int qr_module(const Qr *q, int x, int y) {
+  if (!q || x < 0 || y < 0 || x >= q->side || y >= q->side) return 0;
+  return q->m[y * q->side + x];
 }
 
 #endif

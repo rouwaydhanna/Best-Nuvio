@@ -2,7 +2,7 @@
 //
 // The transition is the point: on Apple TV the card does NOT go away to make
 // room for a new screen — it grows until it becomes the detail's hero, and the
-// rest comes in afterwards. That is why detail_abrir receives the card's real
+// rest comes in afterwards. That is why detail_open receives the card's real
 // origin rectangle on screen, and not just the title: it is that rect that
 // gives the movement continuity.
 #ifndef NV_DETAIL_H
@@ -10,28 +10,28 @@
 #include <SDL2/SDL.h>
 #include "home.h"
 
-void detail_abrir(const HomeItem *item);
-int  detail_aberto(void);
-int  detail_pediu_menu(void);   // LEFT at the edge closed the page asking for the bar
+void detail_open(const HomeItem *item);
+int  detail_is_open(void);
+int  detail_asked_menu(void);   // LEFT at the edge closed the page asking for the bar
 // 0..1 of how much the detail has taken the screen; the home uses it to lower the rows.
-float detail_progresso(void);        // 1 while the screen exists, including while leaving
+float detail_progress(void);        // 1 while the screen exists, including while leaving
 // 1 when the card already covers the whole screen and drawing the home
 // underneath is wasted work. Measured: the home costs the full-screen hero
 // plus ~20 cards, and without this cut the detail page ran at 20fps.
-int  detail_cobre_tela(void);
+int  detail_covers_screen(void);
 // 1 when the card has already stopped in place and is not stretched: in that
 // state the home behind only shows through the frame.
-int  detail_assentado(void);
+int  detail_settled(void);
 
 // Which catalog title is on stage, and the requests the screen does not
 // resolve by itself: play and add to the list. The detail does not call the
 // player or the library directly — the one that knows the other screens is the
 // router.
-int  detail_indice(void);
+int  detail_index(void);
 // Season and episode in focus (1 = there is an episode; 0 = title without episodes).
-int  detail_ep_foco(int *temporada, int *episodio);
-int  detail_pediu_reproduzir(void);   // consome o pedido
-void detail_pedir_reproduzir(void);   // arms the request (OK on the resume card)
+int  detail_ep_focus(int *season, int *episode2);
+int  detail_asked_play(void);   // consome o pedido
+void detail_request_play(void);   // arms the request (OK on the resume card)
 
 // Index of the title the screen asked to OPEN in place of the current one, or
 // -1. Consumes the request. It is born in two places: a credit in an actor's
@@ -40,20 +40,20 @@ void detail_pedir_reproduzir(void);   // arms the request (OK on the resume card
 // The one that SWAPS titles is the router in app.c, not this screen: reopening
 // itself in the middle of its own drawing is the kind of thing that breaks
 // silently.
-int  detail_pediu_abrir(void);
+int  detail_asked_open(void);
 
 // The eye button: mark the title as WATCHED. It is not the same as
-// detail_pediu_marcar, which is "add to the list" — the eye fell into the same
+// detail_asked_mark, which is "add to the list" — the eye fell into the same
 // `else` as the sources button and never marked anything.
-int  detail_pediu_assistido(void);
-int  detail_pediu_marcar(void);       // botao "+"
-int  detail_pediu_fontes(void);       // OK held down, or the "..." button
+int  detail_asked_watched(void);
+int  detail_asked_mark(void);       // botao "+"
+int  detail_asked_sources(void);       // OK held down, or the "..." button
 // Secondary "Reproduzir desde o inicio" button, which only exists when there is
-// progress. For now it also sets `detail_pediu_reproduzir`, because the router
+// progress. For now it also sets `detail_asked_play`, because the router
 // does not yet know how to open the player ignoring the saved point.
-int  detail_pediu_do_inicio(void);
+int  detail_asked_of_start(void);
 // Same as the "Watch from the beginning" button (home poster menu).
-void detail_pedir_do_inicio(void);
+void detail_request_of_start(void);
 // --- Title page (below the fold) --------------------------------------------
 // EVERYTHING from here down was measured on the LOGGED-IN web app, at
 // 1920x1080, on the series "Silo" (getBoundingClientRect / getComputedStyle),
@@ -81,15 +81,15 @@ void detail_pedir_do_inicio(void);
 // ceiling at 1064 and the cast row stayed at y=693 instead of y=364 — half a
 // screen out of place, and that is how it showed up on the first capture from
 // the device.
-#define NV_DETP_FIM         2473.0f
+#define NV_DETP_END         2473.0f
 // The web's scroll rule, found in the source and checked with four
 // measurements: the top of the focused GROUP goes to 33% of the usable height
 // (40% on the tabs). Constants DETAIL_ROW_FOCUS_TARGET /
 // DETAIL_TAB_FOCUS_TARGET of metaDetailsScreen.js.
 // Checked: seasons -> scrollTop 724, episodes -> 838, tabs -> 1248,
 // cast -> 1393. All four match to the pixel.
-#define NV_DETP_ALVO_FILEIRA  0.33f
-#define NV_DETP_ALVO_ABAS     0.40f
+#define NV_DETP_TARGET_ROW  0.33f
+#define NV_DETP_TARGET_TABS     0.40f
 // Gap between items of a meta row. The flex declares 24 and what is measured
 // is 38 (edge to edge) in the SIX occurrences: genre->dot, dot->year,
 // year->IMDb, badge->duration, duration->country, country->language. You
@@ -99,8 +99,8 @@ void detail_pedir_do_inicio(void);
 // Top of each focusable GROUP, in document coordinates.
 #define NV_DETP_G_TEMP      1080.0f
 #define NV_DETP_G_EP        1194.0f
-#define NV_DETP_G_ABAS      1680.0f
-#define NV_DETP_G_ELENCO    1749.0f
+#define NV_DETP_G_TABS      1680.0f
+#define NV_DETP_G_CAST    1749.0f
 
 // Season tabs: 269x80 at x=96, step 321 (gap 52), radius 40, font 32/500.
 // The width comes from the text + padding, and is not a constant: "Especiais"
@@ -115,7 +115,7 @@ void detail_pedir_do_inicio(void);
 // at 1160, so there are 80 px free and a 23 line fits with 20 above and 22
 // below. Less than this and the line sticks to the pill and reads as part of
 // it.
-#define NV_DETP_TEMP_RESUMO_DY 22.0f
+#define NV_DETP_TEMP_SUMMARY_DY 22.0f
 
 // Episode: card 640x422 at x=96, step 726, radius 32. The structural
 // difference from the previous port (which was from the Apple TV app) is that
@@ -132,72 +132,72 @@ void detail_pedir_do_inicio(void);
 // i.e. box 96..735 x 247..660 — 640x414. The next card starts at x=767.
 #define NV_DETP_EP_W         640.0f
 #define NV_DETP_EP_H         414.0f   // the box IS the thumbnail: the text stays inside
-#define NV_DETP_EP_PASSO     672.0f   // 767 - 96 = 671, arredondado para 640+32
+#define NV_DETP_EP_STEP     672.0f   // 767 - 96 = 671, arredondado para 640+32
 #define NV_DETP_EP_THUMB_H   414.0f
-#define NV_DETP_EP_RAIO       32.0f
+#define NV_DETP_EP_RADIUS       32.0f
 #define NV_DETP_EP_PAD        32.0f   // margin of the text inside the thumbnail
-#define NV_DETP_EP_TEXTO_W   576.0f
+#define NV_DETP_EP_TEXT_W   576.0f
 // "EPISÓDIO n" badge: box 152x43 at (32,155) inside the card, text ink at
 // 147..266 — 19 of slack on the left. Measured on card 1 of "Furious".
-#define NV_DETP_EP_SELO_Y    124.0f
-#define NV_DETP_EP_SELO_H     38.0f
-#define NV_DETP_EP_SELO_PADX  18.0f
+#define NV_DETP_EP_BADGE_Y    124.0f
+#define NV_DETP_EP_BADGE_H     38.0f
+#define NV_DETP_EP_BADGE_PADX  18.0f
 // Gap between the number badge and the "not yet aired" badge, when it exists.
 // 12 is the same distance that separates the clock from the duration in the
 // card's footer (8) plus the half-slack of a badge — below that the two fills
 // read as a single piece from 3 meters, and above it the pair detaches from the
 // corner.
-#define NV_DETP_EP_SELO_GAP   12.0f
+#define NV_DETP_EP_BADGE_GAP   12.0f
 // The three offsets below are the TOP OF THE LINE'S BOX, not the top of the
 // ink: the measured ink (title cap height at +221, synopsis at +274, footer at
 // +349) sits a few pixels below the top of the box that SDL_ttf returns, and
 // the discount is the difference between the ascender and the cap height of
 // Inter at each line's body size.
-#define NV_DETP_EP_TIT_Y     174.0f   // titulo separado do selo
+#define NV_DETP_EP_TITLE_Y     174.0f   // titulo separado do selo
 #define NV_DETP_EP_SIN_Y     224.0f   // three lines before the footer
 #define NV_DETP_EP_LD_SIN     32.0f
 #define NV_DETP_EP_META_Y    344.0f   // relogio + duracao + data, tinta em +349
-#define NV_DETP_EP_ICONE      28.0f
-#define NV_DETP_EP_BARRA_Y   390.0f   // barra 576x8, raio 999
-#define NV_DETP_EP_BARRA_H     8.0f
+#define NV_DETP_EP_ICON      28.0f
+#define NV_DETP_EP_BAR_Y   390.0f   // barra 576x8, raio 999
+#define NV_DETP_EP_BAR_H     8.0f
 #define NV_DETP_EP_STATUS     48.0f   // dashed circle of "not watched"
 // Focus ring. The web uses 2px on the episode thumbnail and 4px on the hero's
 // buttons; here it is 4 on both, because the stylesheet declares CSS pixels
 // and this page's screen runs with a scale factor of ~1.6 over the `clamp`s —
 // i.e. the episode's 2px ring comes out near 3 real px, and 4 is the integer
 // value that comes closest without vanishing on the TV.
-#define NV_DETP_ANEL           4.0f
+#define NV_DETP_RING           4.0f
 
 // Tabs "Criador e elenco | Avaliacoes | Mais como este | Trailer": font 32/500,
 // selected white, the others #808080; the "|" divider is 32/700 #808080, with
 // 20 of slack on each side.
-#define NV_DETP_ABA_Y       1758.0f
-#define NV_DETP_ABA_H         51.0f
-#define NV_DETP_ABA_SEP       20.0f
+#define NV_DETP_TAB_Y       1758.0f
+#define NV_DETP_TAB_H         51.0f
+#define NV_DETP_TAB_SEP       20.0f
 
 // Cast: card 220 wide, step 270; avatar 140x140 ALIGNED LEFT in the card (not
 // centered); name 26/500 rgb(179,179,179) and role 21/400 rgb(128,128,128)
 // below.
 #define NV_DETP_EL_Y        1817.0f
 #define NV_DETP_EL_W         220.0f
-#define NV_DETP_EL_PASSO     270.0f
+#define NV_DETP_EL_STEP     270.0f
 #define NV_DETP_EL_AVATAR    140.0f
-#define NV_DETP_EL_NOME_DY    10.0f   // base of the avatar -> top of the name
-#define NV_DETP_EL_PAPEL_DY   43.0f   // top of the name -> top of the role
+#define NV_DETP_EL_NAME_DY    10.0f   // base of the avatar -> top of the name
+#define NV_DETP_EL_ROLE_DY   43.0f   // top of the name -> top of the role
 // Height of a text line of the cast card (name or role), and the MEASURED gap
 // between the base of the cast and the top of the Trakt wordmark in the
 // reference capture (~105 px at 1920). They exist so the stacking of the
 // comments section on the SERIES doesn't have to guess where the cast ends —
 // using NV_DETF_EL_ALT, which is the height of the MOVIE's cast, put the
 // section ON TOP of the avatars.
-#define NV_DETP_EL_LINHA      34.0f
+#define NV_DETP_EL_LINE      34.0f
 #define NV_DETP_EL_GAP_TRAKT 105.0f
 
 // Badges of the HERO's meta stack, measured in the same session.
 #define NV_DETW_IMDB_W       109.0f   // logo 60x60 + folga + nota 20.7/400
 #define NV_DETW_IMDB_H        60.0f
-#define NV_DETW_SELO_H        45.0f   // .detail-meta-badge, raio 8, borda 1px
-#define NV_DETW_SELO_PADX     10.0f
+#define NV_DETW_BADGE_H        45.0f   // .detail-meta-badge, raio 8, borda 1px
+#define NV_DETW_BADGE_PADX     10.0f
 // Secondary "Reproduzir desde o inicio" button: 345x96, radius 64, #222
 // background, white text; focused it becomes #f5f5f5 with #111 text and the 4px
 // ring.
@@ -242,8 +242,8 @@ void detail_pedir_do_inicio(void);
 // by SCALE, with the same measured factors: 72 becomes 83 focused.
 #define NV_DETW2_BTN_H        72.0f
 #define NV_DETW2_BTN_PADX     38.0f
-#define NV_DETW2_BTN_ICONE_W  22.0f   // triangulo 22x24, centrado na vertical
-#define NV_DETW2_BTN_ICONE_H  24.0f
+#define NV_DETW2_BTN_ICON_W  22.0f   // triangulo 22x24, centrado na vertical
+#define NV_DETW2_BTN_ICON_H  24.0f
 #define NV_DETW2_BTN_GAPI     16.0f   // end of the triangle -> ink of the label
 #define NV_DETW2_CIRC         72.0f
 #define NV_DETW2_BTN_GAP      18.0f
@@ -251,7 +251,7 @@ void detail_pedir_do_inicio(void);
 // focused one — 0.333 of the diameter in both. It was 0.45, which came from a
 // loose capture by the owner and fattened the "+" until it almost touched the
 // edge.
-#define NV_DETW2_CIRC_GLIFO    0.333f
+#define NV_DETW2_CIRC_GLYPH    0.333f
 // FOCUS: the device draws NO ring. The focused item GROWS, with the center
 // staying put, and the dark circular button still changes color (#222 ->
 // #f5f5f5, white glyph -> #111). The white pill stays white in both states:
@@ -262,8 +262,8 @@ void detail_pedir_do_inicio(void);
 // and the circle from 96 to 110 (1.146 on both axes). Writing a single factor
 // would make the pill grow 10px more than the reference; both stay, as
 // measured.
-#define NV_DETW2_FOCO_SX       1.114f
-#define NV_DETW2_FOCO_SY       1.147f
+#define NV_DETW2_FOCUS_SX       1.114f
+#define NV_DETW2_FOCUS_SY       1.147f
 
 // TEXT STACK. The two captures give the same absolute coordinates for what is
 // BELOW the synopsis (IMDb badge at y=938, rating badge at y=999) and the
@@ -271,8 +271,8 @@ void detail_pedir_do_inicio(void);
 // line lands on the same y in both. That is why the stack is built from the
 // bottom up, and not from the logo down.
 #define NV_DETW2_LD_SIN       40.0f   // passo entre linhas da sinopse (medido)
-#define NV_DETW2_SIN_LINHAS       5   // the maximum seen in the reference
-#define NV_DETW2_TEXTO_W    1040.0f   // synopsis and support line (96..1136)
+#define NV_DETW2_SIN_LINES       5   // the maximum seen in the reference
+#define NV_DETW2_TEXT_W    1040.0f   // synopsis and support line (96..1136)
 // Distance between BOX TOPS of neighboring lines, already discounting the
 // font metric: between the ink, the reference gives 62 from the top of the "R"
 // of "Roteirista" to the top of the "C" of the synopsis, and both lines use the
@@ -283,7 +283,7 @@ void detail_pedir_do_inicio(void);
 #define NV_DETW2_GAP_SIN      33.0f
 // Base of the pill at rest (606) -> top of the support line's box. The ink of
 // the "R" starts at 649, and the box starts ~6 above it at body size 26.
-#define NV_DETW2_GAP_ACOES    37.0f
+#define NV_DETW2_GAP_ACTIONS    37.0f
 
 // META LINE 1: genres, date and the IMDb badge, all in rgb(179,179,179).
 // The badge height comes from the single table in badges.h (28 px).
@@ -293,17 +293,17 @@ void detail_pedir_do_inicio(void);
 // color: between genres it is rgb(179,179,179) with 11 of slack on each side,
 // and between GROUPS (genres | date | rating) it is rgb(128,128,128) with 30.
 // Both measure 6x7.
-#define NV_DETW2_PONTO_D       6.0f
+#define NV_DETW2_POINT_D       6.0f
 #define NV_DETW2_SEP          30.0f
 #define NV_DETW2_BULLET_SEP   11.0f
 
 // META LINE 2: an OUTLINE badge with rating and status together, then
 // duration (movies only) and country. Box 49 tall at y=999, radius 8, 2px
 // border rgb(107,107,107) — a true outline, with no painted fill.
-#define NV_DETW2_SELO_H       49.0f
-#define NV_DETW2_SELO_R        8.0f
-#define NV_DETW2_SELO_PADX    16.0f
-#define NV_DETW2_SELO_BORDA    2.0f
+#define NV_DETW2_BADGE_H       49.0f
+#define NV_DETW2_BADGE_R        8.0f
+#define NV_DETW2_BADGE_PADX    16.0f
+#define NV_DETW2_BADGE_BORDER    2.0f
 // Inner divider: a 2x24 bar in the same color as the border, with 18 of slack
 // on each side. It is what separates "TV-MA" from "RENOVADA" inside the same
 // badge.
@@ -341,19 +341,19 @@ void detail_pedir_do_inicio(void);
 // measured: the Mac parametrizes the spacing per call
 // (DetailSectionContainer(horizontalPadding, contentMaxWidth, bottomPadding)),
 // so there is no single constant to read in the bytecode.
-#define NV_DETF_HERO_FIM     1080.0f   // the hero takes 0..1080, same as the series
+#define NV_DETF_HERO_END     1080.0f   // the hero takes 0..1080, same as the series
 #define NV_DETF_CAB_H          46.0f   // linha do cabecalho (TXT_HEADLINE, 38)
 #define NV_DETF_CAB_GAP        20.0f   // cabecalho -> conteudo
 #define NV_DETF_SEC_GAP        64.0f   // end of a section -> header of the next
-#define NV_DETF_PAD_FIM       130.0f   // padding-bottom do scroller (clamp(116,12vh,168))
+#define NV_DETF_PAD_END       130.0f   // padding-bottom do scroller (clamp(116,12vh,168))
 
 // CAST. Card 220x193, step 270, avatar 140 aligned LEFT in the card.
 // Measured on the web (.movie-cast-card / .movie-cast-track).
 #define NV_DETF_EL_ALT        193.0f
 #define NV_DETF_EL_MAX           18    // .slice(0, 18) do web
-// HOW MANY FIT IN THE ROW, measured on the capture tests/detail_secoes_shot.sh
+// HOW MANY FIT IN THE ROW, measured on the capture tests/detail_sections_shot.sh
 // (/tmp/nuvio-detsec-10-filme-chamada.png): the row starts at the gutter
-// NV_DETP_X=96, the step is NV_DETP_EL_PASSO=270 and the card measures
+// NV_DETP_X=96, the step is NV_DETP_EL_STEP=270 and the card measures
 // NV_DETP_EL_W=220, so avatar `c` ends at 96+270c+220. SIX whole ones fit
 // within the 1920 (c=5 ends at 1666) and the seventh starts at 1716 and would
 // end at 1936: it shows cut off by the edge. The capture confirms: six faces
@@ -361,25 +361,25 @@ void detail_pedir_do_inicio(void);
 //
 // That is why this cap of 18 is NOT what decides what the owner sees: it is
 // THREE screens of horizontal scroll. What limits it today is the data —
-// CAT_ELENCO_MAX (12, catalogo.h), and before it Cinemeta itself, which sends
+// CAT_CAST_MAX (12, catalog.h), and before it Cinemeta itself, which sends
 // 3-5 names in `cast` and only grows to 12 when the TMDB integration is on
 // (issue #94).
 //
 // THE IMAGE COST IS ALREADY CONTAINED and does not depend on this number: the
-// column loop of desenhaSecao clips in x (`if (x > NV_TELA_W || x + w < -w)
-// continue;`) BEFORE calling desenhaElenco, and the photo's tex_obter_larg
-// lives inside desenhaElenco. A face off screen does not ask for a texture;
+// column loop of drawSection clips in x (`if (x > NV_SCREEN_W || x + w < -w)
+// continue;`) BEFORE calling drawCast, and the photo's tex_get_larg
+// lives inside drawCast. A face off screen does not ask for a texture;
 // the photo comes in when the column comes in. Raising the cap does not
 // download more photos at once.
 
 // TRAILERS. Card 520 wide, thumbnail 520x292 radius 24, step 582.
 // The play badge is a 96 circle at rgba(0,0,0,.48) with a 44 triangle.
 #define NV_DETF_TR_W          520.0f
-#define NV_DETF_TR_PASSO      582.0f
+#define NV_DETF_TR_STEP      582.0f
 #define NV_DETF_TR_VIDEO_H    292.0f
-#define NV_DETF_TR_RAIO        24.0f
-#define NV_DETF_TR_NOME_DY    302.0f   // topo do card -> nome (28/500 branco)
-#define NV_DETF_TR_TIPO_DY    344.6f   // topo do card -> subrotulo (24/400 cinza)
+#define NV_DETF_TR_RADIUS        24.0f
+#define NV_DETF_TR_NAME_DY    302.0f   // topo do card -> nome (28/500 branco)
+#define NV_DETF_TR_KIND_DY    344.6f   // topo do card -> subrotulo (24/400 cinza)
 #define NV_DETF_TR_ALT        377.0f
 #define NV_DETF_TR_PLAY_D      96.0f
 
@@ -408,13 +408,13 @@ void detail_pedir_do_inicio(void);
 // The key aligns left at NV_DETP_X; the value starts at a FIXED column, and
 // not after the key's text — otherwise the second column goes jagged from row
 // to row.
-#define NV_DETF_DET_LINHA      68.0f   // vertical step of a row
+#define NV_DETF_DET_LINE      68.0f   // vertical step of a row
 #define NV_DETF_DET_W        1040.0f   // width of the table and of the divider
-#define NV_DETF_DET_CHAVE_W   254.0f   // 24.4% of NV_DETF_DET_W (Mac proportion)
+#define NV_DETF_DET_KEY_W   254.0f   // 24.4% of NV_DETF_DET_W (Mac proportion)
 #define NV_DETF_DET_MAXL          6    // Status, Lancamento, Duracao, Classif., Pais
 
-void detail_evento(const SDL_Event *e);
-void detail_atualizar(float dt, Uint32 agora);
-void detail_desenhar(Uint32 agora);   // draw it AFTER the home: it covers
+void detail_event(const SDL_Event *e);
+void detail_update(float dt, Uint32 now);
+void detail_draw(Uint32 now);   // draw it AFTER the home: it covers
 
 #endif

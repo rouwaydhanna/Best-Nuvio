@@ -3,13 +3,17 @@
 Personal fork of Nuvio for an LG C4 (webOS). Native C app (SDL2, GLES2,
 FFmpeg, libass) plus a Node plugin service. Full guide: docs/DEVELOPING.md.
 
-- Build check (Linux): `bash tools/compila-linux.sh`
-- Tests: `bash tools/testa-tudo.sh` (or `... name1 name2`). Known failures in
-  `tests/conhecidas.txt`; stand-ins for unlinked modules in
-  `tests/stubs_modulos.c` / `tests/stubs_ui.c`.
+- Build check (Linux): `bash tools/build-linux.sh`
+- Tests: `bash tools/test-all.sh` (or `... name1 name2`). Known failures in
+  `tests/known.txt`; stand-ins for unlinked modules in
+  `tests/stubs_modules.c` / `tests/stubs_ui.c`.
 - Screenshots of the real app: `bash tools/preview/preview.sh "Down Right,Return"`
-- New UI text needs a translation: `python3 tools/i18n-adicionar.py file.tsv`.
-- Names are Portuguese, comments English.
+- UI text is written in English; add its Portuguese with
+  `python3 tools/i18n-add.py file.tsv` (lines `English<TAB>Portuguese`).
+- Everything is English: names, files, comments, logs (renamed in 1.6.31).
+  Persisted keys and file names on the TV (settings keys, `agenda-p1.txt`,
+  `.nuvio` paths, JSON fields) stay as they were: don't rename them without
+  a migration.
 
 Rules:
 - Commit straight to `main`; `git pull --rebase` first; no PRs.

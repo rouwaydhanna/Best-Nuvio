@@ -1,0 +1,29 @@
+// AUDIO and SUBTITLE panels opened by the player's respective icons.
+// Subtitles groups tracks by language and offers style on a separate page.
+//
+// In the selector, embedded tracks stay together under "Embutidas" (Embedded); addon subtitles
+// are grouped by language, with the preferences before the others.
+#ifndef NV_TRACKS_H
+#define NV_TRACKS_H
+#include <SDL2/SDL.h>
+
+// Resets what belongs to the SESSION and not to the device — today, which external
+// subtitle is in effect. Called by the player when a new playback starts.
+void tracks_restart(void);
+
+void tracks_open(void);
+// 0 = audio, 1 = legenda.
+void tracks_open_em(int col);
+int  tracks_is_open(void);
+void tracks_event(const SDL_Event *e);
+void tracks_update(float dt, Uint32 now);
+void tracks_draw(Uint32 now);
+// While the embedded extraction warms up, the native pipeline stays visible.
+int tracks_subtitle_embedded_in_tv(void);
+
+// SUBTITLE TIMING CARD: CH +/- shift the subtitle on screen during playback
+// (see tracks.c). The event hook returns 1 when it used the key.
+int  tracks_time_event(const SDL_Event *e);
+int  tracks_time_is_open(void);
+void tracks_time_draw(Uint32 now);
+#endif

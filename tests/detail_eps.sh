@@ -20,32 +20,32 @@ cc -fsyntax-only src/detail.c \
 
 # Nobody reads the row with the raw column. The two forms below are exactly the
 # ones that existed before the fix.
-if rg -q 'cat_episodio\(idx, foco\.coluna\)' src/detail.c; then
-  echo 'detail: cat_episodio(idx, foco.coluna) e indice RELATIVO em vetor ABSOLUTO' >&2
+if rg -q 'cat_episode\(idx, focus\.coluna\)' src/detail.c; then
+  echo 'detail: cat_episode(idx, foco.coluna) e indice RELATIVO em vetor ABSOLUTO' >&2
   exit 1
 fi
-if rg -q 'cat_episodio\(idx, c\)' src/detail.c; then
-  echo 'detail: cat_episodio(idx, c) e indice RELATIVO em vetor ABSOLUTO' >&2
+if rg -q 'cat_episode\(idx, c\)' src/detail.c; then
+  echo 'detail: cat_episode(idx, c) e indice RELATIVO em vetor ABSOLUTO' >&2
   exit 1
 fi
 
 # And the section's count counts what the row shows, not the whole series: with
 # cat_n_episodios here the focus would walk through columns that don't exist.
-rg -q 'case SEC_EPISODIOS: \{\s*$' src/detail.c
-rg -q 'int q = epVisiveis\(\);' src/detail.c
-if rg -q 'int q = cat_n_episodios\(idx\);' src/detail.c; then
-  echo 'detail: secaoN conta a serie inteira, nao a temporada em exibicao' >&2
+rg -q 'case SEC_EPISODES: \{\s*$' src/detail.c
+rg -q 'int q = epVisible\(\);' src/detail.c
+if rg -q 'int q = cat_n_episodes\(idx\);' src/detail.c; then
+  echo 'detail: sectionN conta a serie inteira, nao a temporada em exibicao' >&2
   exit 1
 fi
 
 # The card's drawing also goes through the mapping.
-rg -q 'const CatEp \*ep = cat_episodio\(idx, epAbsoluto\(c\)\);' src/detail.c
+rg -q 'const CatEp \*ep = cat_episode\(idx, epAbsolute\(c\)\);' src/detail.c
 
 # Issue #43: opening from the "Continuar assistindo" row had to light up the tab
 # of the season IN PROGRESS (S2E2 on a 4-season series, for example), and not
 # that of the series' first episode (S1E1). Without this, detail_abrir always
 # picked the season of cat_episodio(idx, 0) and ignored ci->temporada.
-if ! rg -q 'ci0->progresso > 0 && ci0->progresso < 90 &&' src/detail.c; then
+if ! rg -q 'ci0->progress > 0 && ci0->progress < 90 &&' src/detail.c; then
   echo 'detail: temporada inicial ignora o progresso de Continuar assistindo' >&2
   exit 1
 fi
@@ -53,7 +53,7 @@ fi
 # And the column had to be born at the RELATIVE position of the in-progress
 # episode within the season, not at 0 — otherwise the opening card showed T2E1
 # instead of T2E2.
-if ! rg -q 'foco\.colunaLembrada\[SEC_EPISODIOS\]\s*=\s*epAncora;' src/detail.c; then
+if ! rg -q 'focus\.colunaLembrada\[SEC_EPISODES\]\s*=\s*epAnchor;' src/detail.c; then
   echo 'detail: coluna inicial da fileira de episodios nao usa a posicao do progresso' >&2
   exit 1
 fi
@@ -63,11 +63,11 @@ fi
 # episode 1" — because this stretch pinned foco.coluna to 0 on the seasons row,
 # and detail_atualizar's synchronizer read that 0 as "the user chose Season 1"
 # and rewrote `temporada` over the right value.
-if rg -q 'foco\.fileira = r; foco\.coluna = 0; nivel = 1;' src/detail.c; then
+if rg -q 'focus\.fileira = r; focus\.coluna = 0; level = 1;' src/detail.c; then
   echo 'detail: descer do hero zera a coluna e perde a temporada do progresso' >&2
   exit 1
 fi
-rg -q 'alvo = foco\.colunaLembrada\[r\];' src/detail.c
+rg -q 'target = focus\.colunaLembrada\[r\];' src/detail.c
 
 # --- EPISODE THAT HASN'T AIRED YET ------------------------------------------
 #
@@ -79,24 +79,24 @@ rg -q 'alvo = foco\.colunaLembrada\[r\];' src/detail.c
 # The source must remain the TMDB schedule, which already comes in the body the
 # page downloads. Any attempt to deduce it from the episode's DATE runs back
 # into CatEp.data, which arrives spelled out and goes through i18n.
-rg -q 'static int epNaoExibido\(const CatEp \*ep\)' src/detail.c
-rg -q 'extras_agenda_temporada\(\).*extras_agenda_episodio\(\)' src/detail.c
+rg -q 'static int epNotShown\(const CatEp \*ep\)' src/detail.c
+rg -q 'extras_schedule_season\(\).*extras_schedule_episode\(\)' src/detail.c
 # WITHOUT A SCHEDULE NOTHING IS ASSERTED: 0 is "we don't know", and then the
 # episode is an ordinary one.
 if ! rg -q 'if \(!ep \|\| t <= 0 \|\| e <= 0\) return 0;' src/detail.c; then
-  echo 'detail: epNaoExibido afirma "nao exibido" sem a agenda do TMDB' >&2
+  echo 'detail: epNotShown afirma "nao exibido" sem a agenda do TMDB' >&2
   exit 1
 fi
 
 # --- SEASON SUMMARY ----------------------------------------------------------
 #
 # The watched count can only come out when THIS series' map exists. vistoep
-# separates "not watched" from "we don't know" (vistoep.h), and writing "0
+# separates "not watched" from "we don't know" (watched_ep.h), and writing "0
 # watched" while Trakt hasn't answered is asserting something nobody counted —
 # the same defect the card already avoids by not drawing a "not watched" badge
 # during the query.
-rg -q 'vistoep_conhecido\(ci->imdb\)' src/detail.c
-if ! rg -q 'if \(sabe\)' src/detail.c; then
+rg -q 'watched_ep_known\(ci->imdb\)' src/detail.c
+if ! rg -q 'if \(knows\)' src/detail.c; then
   echo 'detail: o resumo da temporada conta assistidos sem saber se ha mapa' >&2
   exit 1
 fi

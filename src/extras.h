@@ -9,19 +9,19 @@
 #ifndef NV_EXTRAS_H
 #define NV_EXTRAS_H
 
-#define EX_COMENT_MAX 8
+#define EX_COMMENT_MAX 8
 #define EX_REL_MAX   12
 
 // Requests everything for a title. Does not block: fires a thread. Repeating with the same
 // `imdb` does not redo the request. `serie` chooses between /shows and /movies.
 // `tmdbId` is the title's id on TMDB (0 when unknown). It serves only the COLLECTION,
 // which TMDB exposes only by its own id — there is no path through IMDb.
-void extras_pedir(const char *imdb, int serie, long tmdbId);
+void extras_request(const char *imdb, int series2, long tmdbId);
 
 // Trakt rating in 0..100 (0 = hasn't arrived yet or doesn't exist) and how many
 // voted. The web shows the same rating mdbList returns for "trakt".
-int  extras_nota_trakt(void);
-int  extras_votos_trakt(void);
+int  extras_rating_trakt(void);
+int  extras_votes_trakt(void);
 
 // RATING SOURCES, in the order the web lists them (renderExternalRatingsRow,
 // metaDetailsScreen.js:3410). All but IMDb and Trakt come from mdbList, which
@@ -29,42 +29,42 @@ int  extras_votos_trakt(void);
 // the row shows only the two we get on our own.
 typedef enum {
   EX_TRAKT, EX_IMDB, EX_TMDB, EX_TOMATOES, EX_AUDIENCE, EX_METACRITIC,
-  EX_LETTERBOXD, EX_NFONTES
-} ExFonte;
+  EX_LETTERBOXD, EX_NSOURCES
+} ExSource;
 
 // Reads art/mdblist.txt. Without it the module works with Trakt and IMDb only.
-void extras_carregar(const char *dirArte);
+void extras_load(const char *dirArt);
 
 // 1 when there is an mdbList key (account or art/mdblist.txt). The Settings
 // screen shows only the state — the characters never leave this module.
-int  extras_mdblist_tem_chave(void);
+int  extras_mdblist_has_key(void);
 
 // The mdblist key coming from the ACCOUNT. Same reason as TMDB: as long as it came from
 // art/mdblist.txt (which even has mode 0600), the package distributes the key of
 // whoever built it.
-void extras_definir_chave(const char *chave);
+void extras_set_key(const char *key2);
 
 // The source's rating, RAW multiplied by 10 (imdb comes with one decimal place and
 // has to fit in an integer). 0 = none. Divide by 10 and use
-// extras_fonte_percentual() to know whether the result is "6.2" or "66%".
-int  extras_nota(int fonte);
-int  extras_fonte_percentual(int fonte);
-const char *extras_fonte_marca(int fonte);
+// extras_source_percent() to know whether the result is "6.2" or "66%".
+int  extras_rating(int source2);
+int  extras_source_percent(int source2);
+const char *extras_source_brand(int source2);
 // ABSOLUTE path of the brand file. See the note in extras.c: relative does not
 // work because the app's working directory is not the art folder.
-const char *extras_caminho_marca(int fonte);
+const char *extras_path_brand(int source2);
 // Brand by file NAME, for those that are not a rating source (Trakt's
 // wordmark, "trakt_wordmark").
-const char *extras_caminho_marca_nome(const char *nome);
+const char *extras_path_brand_name(const char *name_str);
 
 // Comments: most liked first, which is the order of `comments/likes`.
-int  extras_n_comentarios(void);
-const char *extras_comentario_usuario(int i);
-const char *extras_comentario_texto(int i);
-int  extras_comentario_curtidas(int i);
+int  extras_n_comments(void);
+const char *extras_comment_user(int i);
+const char *extras_comment_text(int i);
+int  extras_comment_likes(int i);
 // Rating by WHOEVER COMMENTED (Trakt's user_rating), 0..10; 0 when they did not rate.
 // The reference shows "10/10  17 curtidas" (17 likes) in the card footer.
-int  extras_comentario_nota(int i);
+int  extras_comment_rating(int i);
 
 // EPISODE COMMENTS, for the "Série | Episódio" selector that the reference
 // shows above the cards.
@@ -74,22 +74,22 @@ int  extras_comentario_nota(int i);
 // series list — the two sets do not overlap. Done ON DEMAND: one
 // trip per episode, and only when the owner chooses the "Episódio" tab.
 //
-// `imdbSerie` accepts both "tt1234567" and the "tt1234567:2:4" that the episode
+// `imdbSeries` accepts both "tt1234567" and the "tt1234567:2:4" that the episode
 // list uses; the part after the first ':' is ignored.
-void extras_pedir_comentarios_ep(const char *imdbSerie, int temporada, int episodio);
-int  extras_n_comentarios_ep(void);
+void extras_request_comments_ep(const char *imdbSeries, int season, int episode2);
+int  extras_n_comments_ep(void);
 // 1 while the query is in flight. Whoever draws uses this to show
 // "loading" instead of "no comments" — the two states are the empty list,
 // and confusing them makes the episode look like it has no comments at all.
-int  extras_comentarios_ep_carregando(void);
+int  extras_comments_ep_loading(void);
 
 // 1 while the extras search is running. Whoever draws uses it to show
 // a skeleton instead of an empty section.
-int  extras_carregando(void);
-const char *extras_comentario_ep_usuario(int i);
-const char *extras_comentario_ep_texto(int i);
-int  extras_comentario_ep_curtidas(int i);
-int  extras_comentario_ep_nota(int i);
+int  extras_loading(void);
+const char *extras_comment_ep_user(int i);
+const char *extras_comment_ep_text(int i);
+int  extras_comment_ep_likes(int i);
+int  extras_comment_ep_rating(int i);
 
 // RATINGS PER EPISODE, for the panel the web shows for a SERIES in place of the
 // cards (renderSeriesRatingsPanel, metaDetailsScreen.js:3843): a row of
@@ -102,23 +102,23 @@ int  extras_comentario_ep_nota(int i);
 // Park at S12 too.
 #define EX_TEMP_MAX 64
 #define EX_EP_MAX   30
-int  extras_n_temporadas(void);
-int  extras_temporada_numero(int t);
+int  extras_n_seasons(void);
+int  extras_season_number(int t);
 int  extras_n_eps(int t);
-int  extras_ep_numero(int t, int i);
+int  extras_ep_number(int t, int i);
 // Episode rating in TENTHS (72 = 7.2); 0 = no rating.
-int  extras_ep_nota(int t, int i);
+int  extras_ep_rating(int t, int i);
 
 // COLLECTION (franchise) of the movie, for the tab the web calls by its name.
 // Comes from /movie/<id> -> belongs_to_collection -> /collection/<id>. The parts
 // carry only the TMDB id, so opening one of them goes through the same path as an
-// actor's credit (desc_pedir_titulo_tmdb).
+// actor's credit (desc_request_title_tmdb).
 #define EX_COL_MAX 12
-const char *extras_colecao_nome(void);
-int  extras_n_colecao(void);
-const char *extras_colecao_titulo(int i);
-const char *extras_colecao_ano(int i);
-long extras_colecao_tmdb(int i);
+const char *extras_collection_name(void);
+int  extras_n_collection(void);
+const char *extras_collection_title(int i);
+const char *extras_collection_year(int i);
+long extras_collection_tmdb(int i);
 
 // PRODUCERS AND NETWORKS, for the row of logos on the detail page — on the web it is
 // renderCompanySections ("Production"/"Network"). Comes from the main body
@@ -126,30 +126,30 @@ long extras_colecao_tmdb(int i);
 // only) from COMPANY, which is the TMDB source type that OK opens in vertudo.
 // logo is an absolute URL (image.tmdb.org w185) and stays "" when the logo is .svg —
 // the package does not decode svg; whoever draws falls back to the name.
-int         extras_n_estudios(void);
+int         extras_n_studios(void);
 // ORIGINAL LANGUAGE of the title ("it", "ja", "en"...), or "" when unknown.
 // Comes from TMDB's `original_language`, in the same body the sheet already downloads.
-// Serves the "Áudio: Original" setting — see linguas.h.
-const char *extras_idioma_original(void);
+// Serves the "Áudio: Original" setting — see langs.h.
+const char *extras_lang_original(void);
 
-const char *extras_estudio_nome(int i);
-const char *extras_estudio_logo(int i);
-long        extras_estudio_tmdb(int i);
-int         extras_estudio_rede(int i);
+const char *extras_studio_name(int i);
+const char *extras_studio_logo(int i);
+long        extras_studio_tmdb(int i);
+int         extras_studio_net(int i);
 
 // EPISODES ALREADY WATCHED, from Trakt (/shows/<id>/progress/watched). The episode
 // card gets a mask and a check when the owner has already seen it. Without this, whoever
 // follows a series had no way to know where they left off by looking at the list.
-int  extras_ep_visto(int temporada, int episodio);
+int  extras_ep_watched(int season, int episode2);
 // 1 only after receiving the history for this title. Without a response, do not infer
 // that all episodes are unwatched.
-int extras_progresso_pronto(void);
-int extras_proximo_episodio(int *temporada, int *episodio);
+int extras_progress_ready(void);
+int extras_next_episode(int *season, int *episode2);
 // HOW MUCH OF THE SERIES HAS BEEN SEEN. The two counters come from the TOP of the same
 // /progress/watched response that is already downloaded — zero extra requests. Returns
 // 0, writing nothing, while the history has not arrived or when the series
 // has no aired episode.
-int extras_progresso_serie(int *vistosEp, int *exibidos);
+int extras_progress_series(int *watchedEp, int *shown);
 
 // TECHNICAL SHEET of the movie, for the "Detalhes do Filme" section.
 //
@@ -161,12 +161,12 @@ int extras_progresso_serie(int *vistosEp, int *exibidos);
 //
 // Empty ("" or 0) when it has not arrived yet or TMDB does not have the field. Whoever
 // draws must OMIT the line in that case, never write a fallback value:
-// see the note about the hardcoded rating in descoberta.c.
-const char *extras_ficha_status(void);          // "Released", "Post Production"
-int         extras_ficha_duracao(void);         // minutos; 0 = nao ha
-const char *extras_ficha_paises(void);          // "United States of America, Canada"
-const char *extras_ficha_classificacao(void);   // "R", "PG-13", "14"
-const char *extras_ficha_lancamento(void);      // "2026-01-15"
+// see the note about the hardcoded rating in discovery.c.
+const char *extras_sheet_status(void);          // "Released", "Post Production"
+int         extras_sheet_duration(void);         // minutos; 0 = nao ha
+const char *extras_sheet_countries(void);          // "United States of America, Canada"
+const char *extras_sheet_rating(void);   // "R", "PG-13", "14"
+const char *extras_sheet_release(void);      // "2026-01-15"
 
 // TRAILERS. The YouTube id, name and thumbnail come from TMDB's /movie/<id> or /tv/<id>
 // (append_to_response=videos, include_video_language=<ui>,en,null);
@@ -176,24 +176,24 @@ const char *extras_ficha_lancamento(void);      // "2026-01-15"
 #define EX_TRAILER_MAX 6
 int         extras_n_trailers(void);
 const char *extras_trailer_yt(int i);        // id do video ("dQw4w9WgXcQ")
-const char *extras_trailer_nome(int i);      // "Official Trailer"
+const char *extras_trailer_name(int i);      // "Official Trailer"
 // Thumbnail URL. Predictable from the id, with no API call — it is the same
-// path the web uses (metaDetailsScreen.js:5728). Pass it straight to tex_obter:
+// path the web uses (metaDetailsScreen.js:5728). Pass it straight to tex_get:
 // the texture cache downloads and stores any URL on its own.
-const char *extras_trailer_miniatura(int i);
+const char *extras_trailer_thumbnail(int i);
 // Opens the trailer in the native app (browser/YouTube). No return value.
-void        extras_trailer_abrir(int i);
+void        extras_trailer_open(int i);
 
 // Fetches only TMDB's `videos` for the hero trailer. This queue is separate
 // from the detail page extras: switching the featured title does not clear credits,
 // sheet or trailers that another screen is still drawing. The request is
 // single-flight per IMDb and has a generation, so a response for an old
 // featured title is never published on the new title.
-void        extras_hero_trailer_pedir(const char *imdb, int serie, long tmdbId);
+void        extras_hero_trailer_request(const char *imdb, int series2, long tmdbId);
 // Copies a valid id into `dst` only when the complete response belongs to the
 // requested IMDb. The snapshot under the lock keeps home from combining n and the pointer
 // of two generations during an A -> B -> A switch.
-int         extras_hero_trailer_obter(const char *imdb, char *dst, unsigned cap);
+int         extras_hero_trailer_get(const char *imdb, char *dst, unsigned cap);
 #ifdef NUVIO_TRAILER_TEST
 int         extras_hero_trailer_parse(const char *json, char *dst, unsigned cap);
 #endif
@@ -209,23 +209,23 @@ int         extras_hero_trailer_parse(const char *json, char *dst, unsigned cap)
 // OMITS the line. An ended series returns `status` with an empty date: that is the case in
 // which the interface says "Série encerrada" (Series ended) instead of an invented date.
 //
-// These fields are also handed to agenda.c, which stores them per profile — the
+// These fields are also handed to schedule.c, which stores them per profile — the
 // accessors here exist for the test and for whoever wants the raw data of the visit
 // in progress.
-const char *extras_agenda_status(void);       // "Returning Series", "Ended"
-const char *extras_agenda_data(void);         // "2026-09-18"; "" = nao ha
-const char *extras_agenda_data_ultimo(void);  // last episode that aired
-const char *extras_agenda_nome_ep(void);
-int         extras_agenda_temporada(void);
-int         extras_agenda_episodio(void);
+const char *extras_schedule_status(void);       // "Returning Series", "Ended"
+const char *extras_schedule_data(void);         // "2026-09-18"; "" = nao ha
+const char *extras_schedule_data_last(void);  // last episode that aired
+const char *extras_schedule_name_ep(void);
+int         extras_schedule_season(void);
+int         extras_schedule_episode(void);
 
 // Related titles, for the "Mais como este" tab.
-int  extras_n_relacionados(void);
-const char *extras_relacionado_titulo(int i);
-const char *extras_relacionado_ano(int i);
-const char *extras_relacionado_imdb(int i);
+int  extras_n_related(void);
+const char *extras_related_title(int i);
+const char *extras_related_year(int i);
+const char *extras_related_imdb(int i);
 // Poster of the related title (URL). Comes from Trakt's `extended=images`, which returns the
 // path without a scheme — the https is added here.
-const char *extras_relacionado_poster(int i);
+const char *extras_related_poster(int i);
 
 #endif

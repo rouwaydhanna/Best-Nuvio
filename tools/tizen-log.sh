@@ -12,7 +12,7 @@
 # Leave it running while you use the TV. Ctrl+C ends it and the file stays.
 set -u
 IP="${1:-}"
-MODO="${2:-nuvio}"
+MODE="${2:-nuvio}"
 SAIDA="nuvio-tv-$(date +%Y%m%d-%H%M%S).log"
 
 if [ -z "$IP" ]; then
@@ -33,7 +33,7 @@ echo "conectado. Gravando em $SAIDA — use a TV normalmente, Ctrl+C para parar.
 # ConsoleMessage is the TV's Chromium tag; our prefixes come in through it.
 # The "tudo" (all) mode is for when the app dies BEFORE printing anything, which is
 # when the clue is in the system log and not in ours.
-if [ "$MODO" = "tudo" ]; then
+if [ "$MODE" = "tudo" ]; then
   sdb dlog 2>&1 | tee "$SAIDA"
 else
   sdb dlog 2>&1 | grep --line-buffered -E \

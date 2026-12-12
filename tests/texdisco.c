@@ -2,24 +2,24 @@
 #include <errno.h>
 #include <assert.h>
 #include <sys/statvfs.h>
-static int falhaEscrita, falhaFechar, downloads;
-static size_t escritaTeste(const void *p, size_t a, size_t b, FILE *f) {
-  if (falhaEscrita) { int e = falhaEscrita; falhaEscrita = 0; errno = e; return 0; }
+static int crashWrite, crashClose, downloads;
+static size_t writeTest(const void *p, size_t a, size_t b, FILE *f) {
+  if (crashWrite) { int e = crashWrite; crashWrite = 0; errno = e; return 0; }
   return fwrite(p, a, b, f);
 }
-static int fecharTeste(FILE *f) {
+static int closeTest(FILE *f) {
   int r = fclose(f);
-  if (falhaFechar) { falhaFechar = 0; errno = ENOSPC; return EOF; }
+  if (crashClose) { crashClose = 0; errno = ENOSPC; return EOF; }
   return r;
 }
-#define fwrite escritaTeste
-#define fclose fecharTeste
-#define rede_baixar_bin redeTeste
+#define fwrite writeTest
+#define fclose closeTest
+#define net_download_bin netTest
 #include "../src/tex_cache.c"
 #undef fwrite
 #undef fclose
-#undef rede_baixar_bin
-char *redeTeste(const char *url, int timeout, long *n) {
+#undef net_download_bin
+char *netTest(const char *url, int timeout, long *n) {
   unsigned char *b = calloc(1, 1024);
   (void)url; (void)timeout;
   if (strstr(url, "nao-webp")) {
@@ -27,64 +27,64 @@ char *redeTeste(const char *url, int timeout, long *n) {
   } else { b[0] = 0xff; b[1] = 0xd8; }
   *n = 1024; downloads++; return (char *)b;
 }
-static void criar(const char *dir, const char *nome, time_t uso) {
-  char p[1024]; struct utimbuf t = {uso, uso};
-  snprintf(p, sizeof p, "%s/%s", dir, nome);
+static void create(const char *dir, const char *name_str, time_t use) {
+  char p[1024]; struct utimbuf t = {use, use};
+  snprintf(p, sizeof p, "%s/%s", dir, name_str);
   FILE *f = fopen(p, "wb"); assert(f);
   assert(ftruncate(fileno(f), 1024) == 0); assert(!fclose(f)); assert(!utime(p, &t));
 }
-static int existe(const char *dir, const char *nome) {
-  char p[1024]; snprintf(p, sizeof p, "%s/%s", dir, nome); return access(p, F_OK) == 0;
+static int exists(const char *dir, const char *name_str) {
+  char p[1024]; snprintf(p, sizeof p, "%s/%s", dir, name_str); return access(p, F_OK) == 0;
 }
-static int protegido(const char *p, void *ctx) { (void)ctx; return strstr(p, "00000000.jpg") != NULL; }
+static int protected(const char *p, void *ctx) { (void)ctx; return strstr(p, "00000000.jpg") != NULL; }
 int main(void) {
-  char dir[] = "/tmp/nuvio-texdisco-XXXXXX", nome[32], dst[600], tmp[640];
+  char dir[] = "/tmp/nuvio-texdisco-XXXXXX", name_str[32], dst[600], tmp[640];
   long total = 700 * 1024;
   assert(mkdtemp(dir));
-  assert(NV_CACHE_DISCO_MAX <= 512L * 1024 * 1024);
-  for (int i=0; i<700; i++) { snprintf(nome,sizeof nome,"%08x.jpg",i); criar(dir,nome,1000+i); }
-  criar(dir,"ajustes.txt",1); criar(dir,"0000ffff.jpg.parcial",1);
+  assert(NV_CACHE_DISK_MAX <= 512L * 1024 * 1024);
+  for (int i=0; i<700; i++) { snprintf(name_str,sizeof name_str,"%08x.jpg",i); create(dir,name_str,1000+i); }
+  create(dir,"ajustes.txt",1); create(dir,"0000ffff.jpg.parcial",1);
   snprintf(tmp,sizeof tmp,"%s/0000eeee.jpg",dir); assert(!symlink("ajustes.txt",tmp));
-  assert(nv_cache_podar(dir,&total,0,100*1024,0,0,protegido,NULL)==625);
-  assert(total==75*1024 && existe(dir,"00000000.jpg") && existe(dir,"000002bb.jpg"));
-  assert(!existe(dir,"00000001.jpg") && existe(dir,"ajustes.txt") && existe(dir,"0000ffff.jpg.parcial"));
+  assert(nv_cache_prune(dir,&total,0,100*1024,0,0,protected,NULL)==625);
+  assert(total==75*1024 && exists(dir,"00000000.jpg") && exists(dir,"000002bb.jpg"));
+  assert(!exists(dir,"00000001.jpg") && exists(dir,"ajustes.txt") && exists(dir,"0000ffff.jpg.parcial"));
   struct stat st; assert(!lstat(tmp,&st) && S_ISLNK(st.st_mode));
   puts("ok: mais de 512 arquivos, antigos primeiro, protege em uso/dados/parciais/symlinks");
   struct statvfs fs; assert(!statvfs(dir,&fs));
-  uint64_t reserva=(uint64_t)fs.f_bavail*fs.f_frsize+4096;
-  assert(nv_cache_podar(dir,&total,0,512*1024,reserva,0,protegido,NULL)>=4);
+  uint64_t fallback=(uint64_t)fs.f_bavail*fs.f_frsize+4096;
+  assert(nv_cache_prune(dir,&total,0,512*1024,fallback,0,protected,NULL)>=4);
   puts("ok: espaco livre dispara poda mesmo abaixo do teto");
-  snprintf(dirCache,sizeof dirCache,"%s",dir); cacheDiscoBytes=total;
-  falhaEscrita=ENOSPC;
-  assert(garantirLocal("https://teste/primeira.jpg",dst,sizeof dst,NULL,NULL));
+  snprintf(dirCache,sizeof dirCache,"%s",dir); cacheDiskBytes=total;
+  crashWrite=ENOSPC;
+  assert(ensureLocal("https://teste/primeira.jpg",dst,sizeof dst,NULL,NULL));
   assert(downloads==1 && !stat(dst,&st) && st.st_size==1024);
-  assert(garantirLocal("https://teste/primeira.jpg",dst,sizeof dst,NULL,NULL) && downloads==1);
+  assert(ensureLocal("https://teste/primeira.jpg",dst,sizeof dst,NULL,NULL) && downloads==1);
   snprintf(tmp,sizeof tmp,"%s.parcial",dst); assert(access(tmp,F_OK)!=0);
   puts("ok: ENOSPC retenta sem outro download; arquivo completo e cache reutilizado");
-  falhaFechar=1;
-  assert(garantirLocal("https://teste/segunda.jpg",dst,sizeof dst,NULL,NULL) && downloads==2);
+  crashClose=1;
+  assert(ensureLocal("https://teste/segunda.jpg",dst,sizeof dst,NULL,NULL) && downloads==2);
   puts("ok: ENOSPC no fclose tambem recupera");
-  falhaEscrita=EACCES;
-  assert(!garantirLocal("https://teste/terceira.jpg",dst,sizeof dst,NULL,NULL) && downloads==3);
+  crashWrite=EACCES;
+  assert(!ensureLocal("https://teste/terceira.jpg",dst,sizeof dst,NULL,NULL) && downloads==3);
   assert(access(dst,F_OK)!=0); snprintf(tmp,sizeof tmp,"%s.parcial",dst); assert(access(tmp,F_OK)!=0);
   puts("ok: erro de permissao nao promove arquivo nem apaga cache para retentar");
-  assert(!garantirLocal("https://teste/nao-webp.bin",dst,sizeof dst,NULL,NULL));
+  assert(!ensureLocal("https://teste/nao-webp.bin",dst,sizeof dst,NULL,NULL));
   assert(downloads==4 && access(dst,F_OK)!=0);
   puts("ok: RIFF que nao declara WEBP nao entra no cache");
   /* Simulates the item delivered for decode: it cannot be pruned in that interval. */
   mtx=SDL_CreateMutex(); assert(mtx); nMax=1;
-  snprintf(itens[0].caminho,sizeof itens[0].caminho,"https://teste/em-uso.jpg");
-  itens[0].estado=PENDENTE; nomeDeCache(itens[0].caminho,dst,sizeof dst);
-  assert(discoProtegido(dst,NULL)); itens[0].estado=PRONTO; assert(!discoProtegido(dst,NULL));
+  snprintf(items[0].path_str,sizeof items[0].path_str,"https://teste/em-uso.jpg");
+  items[0].state=PENDING; nameOfCache(items[0].path_str,dst,sizeof dst);
+  assert(diskProtected(dst,NULL)); items[0].state=READY; assert(!diskProtected(dst,NULL));
   SDL_DestroyMutex(mtx); mtx=NULL;
   puts("ok: protege arquivos entre rede e decode");
   // The counter is read by the drawing thread on each report. Holding the write
   // queue's lock (discoMtx ceased to exist on 22/09/2026) must still allow
   // reading the last sample.
-  cacheDiscoBytes = 123456;
-  publicarCacheDisco();
+  cacheDiskBytes = 123456;
+  publishCacheDisk();
   assert(pthread_mutex_lock(&gravMtx) == 0);
-  assert(tex_cache_disco_bytes() == 123456);
+  assert(tex_cache_disk_bytes() == 123456);
   assert(pthread_mutex_unlock(&gravMtx) == 0);
   puts("ok: getter de cache nao espera a trava de gravacao");
   DIR *d=opendir(dir); struct dirent *e;

@@ -3,80 +3,80 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void por(Jsw *w, const char *s, size_t n) {
-  if (w->erro || !s) return;
+static void by(Jsw *w, const char *s, size_t n) {
+  if (w->error || !s) return;
   if (w->n + n + 1 > w->cap) {
-    size_t nova = w->cap ? w->cap * 2 : 256;
+    size_t new2 = w->cap ? w->cap * 2 : 256;
     char *q;
-    while (nova < w->n + n + 1) nova *= 2;
-    q = (char *)realloc(w->p, nova);
-    if (!q) { w->erro = 1; return; }
+    while (new2 < w->n + n + 1) new2 *= 2;
+    q = (char *)realloc(w->p, new2);
+    if (!q) { w->error = 1; return; }
     w->p = q;
-    w->cap = nova;
+    w->cap = new2;
   }
   memcpy(w->p + w->n, s, n);
   w->n += n;
   w->p[w->n] = 0;
 }
 
-static void porc(Jsw *w, char c) { por(w, &c, 1); }
+static void pct(Jsw *w, char c) { by(w, &c, 1); }
 
 // Called BEFORE every value: writes the comma that separates it from the previous one. It is the
 // only comma in the file, and that is why it never ends up left over at the end of a list.
-static void separar(Jsw *w) {
-  if (w->erro) return;
+static void split(Jsw *w) {
+  if (w->error) return;
   if (w->prof > 0 && w->prof <= JSW_PROF) {
-    if (w->primeiro[w->prof - 1]) w->primeiro[w->prof - 1] = 0;
-    else porc(w, ',');
+    if (w->first[w->prof - 1]) w->first[w->prof - 1] = 0;
+    else pct(w, ',');
   }
 }
 
-static void entrar(Jsw *w, char abre) {
-  separar(w);
-  porc(w, abre);
-  if (w->prof >= JSW_PROF) { w->erro = 1; return; }
-  w->primeiro[w->prof] = 1;
+static void enter(Jsw *w, char opens) {
+  split(w);
+  pct(w, opens);
+  if (w->prof >= JSW_PROF) { w->error = 1; return; }
+  w->first[w->prof] = 1;
   w->prof++;
 }
 
-static void sairNivel(Jsw *w, char fecha) {
+static void quitLevel(Jsw *w, char closes) {
   if (w->prof > 0) w->prof--;
-  porc(w, fecha);
+  pct(w, closes);
 }
 
-void jsw_iniciar(Jsw *w) {
+void jsw_start(Jsw *w) {
   memset(w, 0, sizeof *w);
 }
 
-void jsw_livre(Jsw *w) {
+void jsw_free(Jsw *w) {
   free(w->p);
   memset(w, 0, sizeof *w);
 }
 
-const char *jsw_texto_final(const Jsw *w) {
-  return (w->erro || !w->p) ? NULL : w->p;
+const char *jsw_text_final(const Jsw *w) {
+  return (w->error || !w->p) ? NULL : w->p;
 }
 
-void jsw_obj_ini(Jsw *w) { entrar(w, '{'); }
-void jsw_obj_fim(Jsw *w) { sairNivel(w, '}'); }
-void jsw_arr_ini(Jsw *w) { entrar(w, '['); }
-void jsw_arr_fim(Jsw *w) { sairNivel(w, ']'); }
+void jsw_obj_ini(Jsw *w) { enter(w, '{'); }
+void jsw_obj_end(Jsw *w) { quitLevel(w, '}'); }
+void jsw_arr_ini(Jsw *w) { enter(w, '['); }
+void jsw_arr_end(Jsw *w) { quitLevel(w, ']'); }
 
 // The string itself, WITHOUT going through the separator. It exists because of a real
-// defect: jsw_chave separated and then called jsw_str, which separated again — and
+// defect: jsw_key separated and then called jsw_str, which separated again — and
 // since the first separation had already consumed the "first of the level" mark, the
 // second wrote a comma. The body came out as {,"a":1} and the server
 // answered "Empty or invalid json", without saying where.
-static void escreverStr(Jsw *w, const char *s) {
+static void writeStr(Jsw *w, const char *s) {
   const unsigned char *p;
-  porc(w, '"');
+  pct(w, '"');
   for (p = (const unsigned char *)s; *p; p++) {
     switch (*p) {
-      case '"':  por(w, "\\\"", 2); break;
-      case '\\': por(w, "\\\\", 2); break;
-      case '\n': por(w, "\\n", 2);  break;
-      case '\r': por(w, "\\r", 2);  break;
-      case '\t': por(w, "\\t", 2);  break;
+      case '"':  by(w, "\\\"", 2); break;
+      case '\\': by(w, "\\\\", 2); break;
+      case '\n': by(w, "\\n", 2);  break;
+      case '\r': by(w, "\\r", 2);  break;
+      case '\t': by(w, "\\t", 2);  break;
       default:
         // A control character below 0x20 MUST become \u00XX; left raw, it makes the
         // document invalid and the server refuses the whole body. Above
@@ -85,73 +85,73 @@ static void escreverStr(Jsw *w, const char *s) {
         if (*p < 0x20) {
           char u[7];
           snprintf(u, sizeof u, "\\u%04x", (unsigned)*p);
-          por(w, u, 6);
+          by(w, u, 6);
         } else {
-          porc(w, (char)*p);
+          pct(w, (char)*p);
         }
     }
   }
-  porc(w, '"');
+  pct(w, '"');
 }
 
 void jsw_str(Jsw *w, const char *s) {
-  if (!s) { jsw_nulo(w); return; }
-  separar(w);
-  escreverStr(w, s);
+  if (!s) { jsw_null(w); return; }
+  split(w);
+  writeStr(w, s);
 }
 
 // The key carries the level's comma; the value that comes after it does not carry another,
 // and that is why the "first" mark is restored right afterwards.
-void jsw_chave(Jsw *w, const char *nome) {
-  separar(w);
-  escreverStr(w, nome ? nome : "");
-  porc(w, ':');
-  if (w->prof > 0 && w->prof <= JSW_PROF) w->primeiro[w->prof - 1] = 1;
+void jsw_key(Jsw *w, const char *name_str) {
+  split(w);
+  writeStr(w, name_str ? name_str : "");
+  pct(w, ':');
+  if (w->prof > 0 && w->prof <= JSW_PROF) w->first[w->prof - 1] = 1;
 }
 
 void jsw_num(Jsw *w, double v) {
   char b[40];
-  separar(w);
+  split(w);
   // %.17g reproduces the double exactly; plain %g rounds and a playback
   // progress comes back different from what was sent.
   snprintf(b, sizeof b, "%.17g", v);
-  por(w, b, strlen(b));
+  by(w, b, strlen(b));
 }
 
 void jsw_int(Jsw *w, long long v) {
   char b[32];
-  separar(w);
+  split(w);
   snprintf(b, sizeof b, "%lld", v);
-  por(w, b, strlen(b));
+  by(w, b, strlen(b));
 }
 
 void jsw_bool(Jsw *w, int v) {
-  separar(w);
-  if (v) por(w, "true", 4); else por(w, "false", 5);
+  split(w);
+  if (v) by(w, "true", 4); else by(w, "false", 5);
 }
 
-void jsw_nulo(Jsw *w) {
-  separar(w);
-  por(w, "null", 4);
+void jsw_null(Jsw *w) {
+  split(w);
+  by(w, "null", 4);
 }
 
-void jsw_bruto(Jsw *w, const char *json) {
-  if (!json || !*json) { jsw_nulo(w); return; }
-  separar(w);
-  por(w, json, strlen(json));
+void jsw_raw(Jsw *w, const char *json) {
+  if (!json || !*json) { jsw_null(w); return; }
+  split(w);
+  by(w, json, strlen(json));
 }
 
-void jsw_cs(Jsw *w, const char *chave, const char *valor) {
-  jsw_chave(w, chave);
-  jsw_str(w, valor);
+void jsw_cs(Jsw *w, const char *key2, const char *value) {
+  jsw_key(w, key2);
+  jsw_str(w, value);
 }
 
-void jsw_ci(Jsw *w, const char *chave, long long valor) {
-  jsw_chave(w, chave);
-  jsw_int(w, valor);
+void jsw_ci(Jsw *w, const char *key2, long long value) {
+  jsw_key(w, key2);
+  jsw_int(w, value);
 }
 
-void jsw_cb(Jsw *w, const char *chave, int valor) {
-  jsw_chave(w, chave);
-  jsw_bool(w, valor);
+void jsw_cb(Jsw *w, const char *key2, int value) {
+  jsw_key(w, key2);
+  jsw_bool(w, value);
 }

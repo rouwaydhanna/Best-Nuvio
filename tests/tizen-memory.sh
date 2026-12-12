@@ -1,5 +1,5 @@
 #!/bin/bash
-# precisa: emcc
+# needs: emcc
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${EMSDK_DIR:=$HOME/emsdk}"

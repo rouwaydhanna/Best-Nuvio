@@ -3,11 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef struct { int n, minx, maxx, miny, maxy; unsigned long area; } Quadro;
+typedef struct { int n, minx, maxx, miny, maxy; unsigned long area; } Frame;
 
-static Quadro quadro(ASS_Renderer *r, ASS_Track *t, long long ms) {
-  ASS_Image *im; int mudou = 0; Quadro q = {0, 100000, -100000, 100000, -100000, 0};
-  im = ass_render_frame(r, t, ms, &mudou);
+static Frame frame_(ASS_Renderer *r, ASS_Track *t, long long ms) {
+  ASS_Image *im; int changed = 0; Frame q = {0, 100000, -100000, 100000, -100000, 0};
+  im = ass_render_frame(r, t, ms, &changed);
   for (; im; im = im->next) {
     q.n++;
     if (im->dst_x < q.minx) q.minx = im->dst_x;
@@ -21,7 +21,7 @@ static Quadro quadro(ASS_Renderer *r, ASS_Track *t, long long ms) {
 
 int main(int argc, char **argv) {
   ASS_Library *lib; ASS_Renderer *r; ASS_Track *t;
-  Quadro a, b, c;
+  Frame a, b, c;
   assert(argc == 2);
   lib = ass_library_init(); assert(lib);
   r = ass_renderer_init(lib); assert(r);
@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
   ass_set_shaper(r, ASS_SHAPING_COMPLEX);
   ass_set_fonts(r, NULL, "Arial", ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
   t = ass_read_file(lib, argv[1], "UTF-8"); assert(t);
-  a = quadro(r, t, 500); b = quadro(r, t, 2500); c = quadro(r, t, 4500);
+  a = frame_(r, t, 500); b = frame_(r, t, 2500); c = frame_(r, t, 4500);
   /* The six overlapping lines become libass images; the vector must not be
    * empty and the moving scene must change box between instants. */
   assert(a.n > 0 && b.n > 0 && c.n > 0);

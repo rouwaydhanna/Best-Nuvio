@@ -25,15 +25,15 @@
 #define NV_INTRO_H
 // `fim` ZERO MEANS "UNTIL THE END OF THE MEDIA", which is how the API
 // represents the credits' `end_ms: null`. Whoever consumes it has to handle
-// this case — see intro_ativo.
-typedef struct { double inicio,fim; int tipo; } IntroTrecho;
-enum { INTRO_ABERTURA=1, INTRO_RESUMO=2, INTRO_CREDITOS=3 };
+// this case — see intro_active.
+typedef struct { double start,end_pos; int kind; } IntroSpan;
+enum { INTRO_INTRO=1, INTRO_SUMMARY=2, INTRO_CREDITS=3 };
 // `temporada` and `episodio` ZERO = movie: the query goes out with only the imdb.
-void intro_pedir(const char *imdb,int temporada,int episodio);
-void intro_desligar(void);
-int  intro_ativo(double posSeg,double *fim,int *tipo);
+void intro_request(const char *imdb,int season,int episode2);
+void intro_disable(void);
+int  intro_active(double posSec,double *end_pos,int *kind);
 // Second at which the credits start, or 0 when there is no marker. Serves
 // posplay.c, which needs the INSTANT and not "am I inside".
-double intro_creditos_seg(void);
-int  intro_extrair(const char *json,IntroTrecho *saida,int max);
+double intro_credits_sec(void);
+int  intro_extract(const char *json,IntroSpan *out2,int max);
 #endif

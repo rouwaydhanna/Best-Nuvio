@@ -1,4 +1,4 @@
-// Run the actual marco.c probe in an older V8 without Wasm/BigInt integration.
+// Run the actual milestone.c probe in an older V8 without Wasm/BigInt integration.
 // Shell output keeps the probe independent of browser DOM and Node version gates.
 const fs = require('fs');
 const vm = require('vm');

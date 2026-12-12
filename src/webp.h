@@ -7,16 +7,16 @@
 #include <SDL2/SDL.h>
 // New ABGR8888 surface (the caller frees it) or NULL when it is not WebP, the
 // lib does not exist or decoding failed. Never prints in the "not WebP" case.
-SDL_Surface *webp_carregar(const char *caminho);
+SDL_Surface *webp_load(const char *path_str);
 // The same thing ALREADY DOWNSCALED to a width of `largMax` when the file is larger
 // (0 = full size). `ow`/`oh` receive the size of the FILE, which is what
-// tex_cache stores in fonteW to decide promotion. On LG the reduction happens
+// tex_cache stores in sourceW to decide promotion. On LG the reduction happens
 // inside libwebp (use_scaling); on Tizen, on the browser's canvas. In both
 // the full-size RGBA block never exists — which is what matters for a
 // 3840x2160 background (33 MB full, 8 MB at 1920).
-SDL_Surface *webp_carregar_larg(const char *caminho, int largMax, int *ow, int *oh);
+SDL_Surface *webp_load_larg(const char *path_str, int largMax, int *ow, int *oh);
 #include <stddef.h>
-SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int largMax,
+SDL_Surface *webp_load_larg_mem(const unsigned char *data, size_t n, int largMax,
                                     int *ow, int *oh);
 
 #ifdef __EMSCRIPTEN__
@@ -26,7 +26,7 @@ SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int la
 // NULL). Blocks the calling thread
 // (never the main one). Returns malloc'd RGBA with width <= largMax when
 // largMax > 0 — the reduction happens on the canvas, with the whole bitmap OUTSIDE the
-// WASM heap; `ow`/`oh` receive the original size. See jpegrapido.c for
+// WASM heap; `ow`/`oh` receive the original size. See fast_jpeg.c for
 // the why: on Tizen the software IMG_Load of a 3840x2160 took 10-17 s and
 // 33 MB of the 256 MiB heap (logs of #69/#68).
 #include <stdint.h>
@@ -34,12 +34,12 @@ SDL_Surface *webp_carregar_larg_mem(const unsigned char *dados, size_t n, int la
 // Creates the decode Worker and the direct channel (decode thread -> Worker, without the
 // main thread; see webp.c). Call on the main thread, at startup, before
 // the first decode thread exists. Idempotent; from a pthread, it only schedules.
-void navegador_iniciar(void);
-uint8_t *navegador_decodificar(const unsigned char *dados, size_t n, const char *mime,
+void browser_start(void);
+uint8_t *browser_decode(const unsigned char *data, size_t n, const char *mime,
                                int largMax, int *lw, int *lh, int *ow, int *oh);
 // Requests that passed the deadline and whose Worker has not finished yet: C does not
 // free anything of theirs until then. Frees the already released ones and returns how many remain
 // (tests/decodefila-tizen.sh checks that it reaches zero).
-int navegador_abandonados_vivos(void);
+int browser_abandoned_live(void);
 #endif
 #endif

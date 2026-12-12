@@ -1,0 +1,69 @@
+/* Neutral stand-ins for modules a unit test deliberately does NOT link.
+ *
+ * Every definition is weak: when a test links the real module (or its own
+ * double), that one wins and these vanish. When a module grows a call into a
+ * new module, add the stand-in here instead of patching each test that links
+ * it: that is what broke ~20 tests in late 2026 (they stopped linking after
+ * catalog.c/discovery.c started calling Trakt, addon and file-row code).
+ *
+ * The values are "feature off / nothing there": Trakt not connected, no
+ * addons, no session, no network. A test that needs a real answer links the
+ * real module or defines its own double.
+ *
+ * No SDL here, so any test can link it. UI stand-ins go in stubs_ui.c. */
+#include <stddef.h>
+#include "catalog.h"
+#include "trakt.h"
+#include "trakt_map.h"
+#include "rows.h"
+#include "addons.h"
+#include "settings.h"
+#include "session.h"
+#include "discovery.h"
+#include "net.h"
+#include "data.h"
+#include "restriction.h"
+#include "langs.h"
+
+#define W __attribute__((weak))
+
+/* trakt.c / trakt_map.c: not connected. */
+W int trakt_active(void) { return 0; }
+W int trakt_row(const char *which, const char *kind, CatItem *out2, int max, int *answered) {
+  (void)which; (void)kind; (void)out2; (void)max; if (answered) *answered = 0; return 0; }
+W int trakt_lists_personal(TraktListInfo *v, int max) { (void)v; (void)max; return 0; }
+W int trakt_map_to_addon(const char *imdb, int s, int e, const char *meta, int *os, int *oe) {
+  (void)imdb; (void)meta; if (os) *os = s; if (oe) *oe = e; return 0; }
+W int trakt_map_to_trakt(const char *imdb, int s, int e, int *os, int *oe) {
+  (void)imdb; if (os) *os = s; if (oe) *oe = e; return 0; }
+
+/* rows.c: no Trakt rows, no local switches. */
+W int row_eh_trakt(const char *key2) { (void)key2; return 0; }
+W int row_on_local(const char *key2) { (void)key2; return 0; }
+
+/* addons.c: no addons installed. */
+W int addons_n(void) { return 0; }
+W unsigned addons_version(void) { return 0; }
+W int addons_has_meta(int i) { (void)i; return 0; }
+W const char *addons_base(int i) { (void)i; return ""; }
+W int addons_build_url(int i, const char *resource, char *dst, size_t size) {
+  (void)i; (void)resource; if (dst && size) dst[0] = 0; return 0; }
+
+/* settings.c: defaults. */
+W int settings_tmdb_eps(void) { return 0; }
+
+/* session.c: logged out. */
+W const char *session_token(void) { return ""; }
+
+/* discovery.c / net.c: no TMDB key, no network. */
+W const char *desc_key_tmdb_fallback(void) { return ""; }
+W int desc_resume_ready(int profile, unsigned versionAddons) { (void)profile; (void)versionAddons; return 0; }
+W char *net_download(const char *url, int seconds) { (void)url; (void)seconds; return NULL; }
+
+/* data.c: nothing is persisted. */
+W int data_write(const char *name_str, const char *content) { (void)name_str; (void)content; return 0; }
+W void data_mark_dirty(int light) { (void)light; }
+
+/* restriction.c / langs.c */
+W const char *RESTRICTION_LABELS[RESTRICTION_N] = { "", "", "", "", "", "" };
+W int lang_favorites_mask(void) { return 0; }

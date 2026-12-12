@@ -12,7 +12,7 @@ const layout = fs.readFileSync('src/layout.h', 'utf8');
 const extras = fs.readFileSync('src/extras.c', 'utf8');
 const trailer = fs.readFileSync('src/trailer.c', 'utf8');
 const detail = fs.readFileSync('src/detail.c', 'utf8');
-const apple = fs.readFileSync('src/trailerapple.c', 'utf8');
+const apple = fs.readFileSync('src/trailer_apple.c', 'utf8');
 
 function check(name, condition) {
   assert.ok(condition, name);
@@ -25,14 +25,14 @@ const number = (name) => {
   return Number(m[1]);
 };
 
-const appleWait = number('NV_TRAILER_HERO_ESPERA_MS');
-const maxWait = number('NV_TRAILER_HERO_MAX_ESPERA_MS');
-const prepare = number('NV_TRAILER_HERO_PREPARA_MS');
+const appleWait = number('NV_TRAILER_HERO_WAIT_MS');
+const maxWait = number('NV_TRAILER_HERO_MAX_WAIT_MS');
+const prepare = number('NV_TRAILER_HERO_PREPARES_MS');
 check('janela Apple curta e finita', appleWait > 0 && appleWait <= 1500 && maxWait > appleWait);
 check('preparacao tem prazo finito', prepare > 0 && prepare <= 5000);
 check('teto total explicito para duas fontes',
-  layout.includes('NV_TRAILER_HERO_MAX_TOTAL_ESPERA_MS') &&
-  layout.includes('NV_TRAILER_HERO_MAX_ESPERA_MS + 2 * NV_TRAILER_HERO_PREPARA_MS'));
+  layout.includes('NV_TRAILER_HERO_MAX_TOTAL_WAIT_MS') &&
+  layout.includes('NV_TRAILER_HERO_MAX_WAIT_MS + 2 * NV_TRAILER_HERO_PREPARES_MS'));
 
 // Extract the JavaScript between the real EM_JS markers. The delimiters are
 // intentionally explicit so this test fails if the bridge is moved or the
@@ -47,14 +47,14 @@ function emjsBody(startMarker, endMarker) {
 }
 
 const openBody = emjsBody(
-  'EM_JS(int, trailer_js_abrir',
+  'EM_JS(int, trailer_js_open',
   '\n});\nEM_JS(void, trailer_js_cmd');
 const closeBody = emjsBody(
-  'EM_JS(void, trailer_js_fechar',
-  '\n});\nEM_JS(int, trailer_js_estado');
+  'EM_JS(void, trailer_js_close',
+  '\n});\nEM_JS(int, trailer_js_state');
 const stateBody = emjsBody(
-  'EM_JS(int, trailer_js_estado',
-  '\n});\nEM_JS(int, trailer_js_pausado');
+  'EM_JS(int, trailer_js_state',
+  '\n});\nEM_JS(int, trailer_js_paused');
 
 function fakeElement(tag) {
   const e = {
@@ -245,18 +245,18 @@ fechar();
 // These checks protect the C state machine around the real bridge. They are
 // deliberately small; the event behavior above is the executable evidence.
 check('hero reseta fade ao trocar ou desligar', /heroTrailerFade = 0\.0f/.test(home) && /!ajustes_trailer_hero\(\)/.test(home));
-check('hero atualiza fade mesmo aguardando fonte', home.includes('goto trailer_hero_fim;') && home.includes('trailer_hero_fim:'));
+check('hero atualiza fade mesmo aguardando fonte', home.includes('goto trailer_hero_end;') && home.includes('trailer_hero_end:'));
 check('preparo respeita orçamento total', /heroTrailerPrazoPreparacao/.test(home) && /NV_TRAILER_HERO_MAX_ESPERA_MS/.test(home));
 check('hero pede retry idempotente no mesmo titulo', /if \(!heroTrailerTentado\)[\s\S]*extras_hero_trailer_pedir/.test(home));
 check('worker nao usa metadata ampla', /\/videos\?api_key=/.test(extras) && !/lacoHeroTrailer[\s\S]*extras_pedir\(/.test(extras));
 check('retry vazio tem cooldown e nao bloqueio permanente', extras.includes('HERO_TRAILER_RETRY_S') && !/heroTrailerTentativas >= 2/.test(extras));
 
 // Samsung: the <video> never receives Apple's master (the TV's HLS engine hangs
-// on its ABR — trailerapple.c, varianteMidia), only the media playlist.
+// on its ABR — trailer_apple.c, varianteMidia), only the media playlist.
 check('Samsung entrega a variante de midia, nao o master',
   /#ifdef __EMSCRIPTEN__\s*r = e->toca\[0\] \? e->toca : NULL;/.test(apple) && /varianteMidia\(m, /.test(apple));
 // Title page: deadline and next step, with a log.
-const prep = number('NV_TRAILER_PREPARA_MS');
+const prep = number('NV_TRAILER_PREPARES_MS');
 check('detalhe tem prazo finito de preparo (~8 s)', prep >= 5000 && prep <= 10000);
 check('detalhe: sem playing no prazo ou erro sobe para a proxima fonte do ajuste e loga',
   /trailerPrazo = agora \+ NV_TRAILER_PREPARA_MS/.test(detail) &&
@@ -266,7 +266,7 @@ check('detalhe: sem playing no prazo ou erro sobe para a proxima fonte do ajuste
   /while \(prox && !\(seg = trailerUrlDaFonte\(prox\)\)\)/.test(detail));
 check('hero loga a desistencia de cada fonte', /\[trailer\] hero: sem playing em %d ms/.test(home));
 // The order itself (Apple waits to answer; a fixed source is the only one) is
-// proved in tests/trailer-fonte.c, with both platforms. Here: the hero uses that
+// proved in tests/trailer-source.c, with both platforms. Here: the hero uses that
 // rule and only holds while Apple's window has not expired.
 check('hero nao abre a proxima fonte antes de a Apple responder',
   /c\.appleRespondeu = trailerapple_respondeu\(ci->imdb\) \|\| venceu;/.test(home) &&
@@ -292,10 +292,10 @@ check('trailer pedido abre com som; o de fundo cresce e liga o som',
   /else trailer_abrir\(u, tela, 1, 1\);/.test(detail) &&
   /if \(!aberto \|\| !trailerfonte_com_som\(trailerfonte_tizen\(\)\)\) return;/.test(trailer));
 {
-  const i = trailer.indexOf('void trailer_abrir(const char *fonte');
-  const trava = trailer.indexOf('if (!trailerfonte_com_som(trailerfonte_tizen())) som = 0;', i);
-  const js = trailer.indexOf('trailer_js_abrir(fonte, r.x, r.y, r.w, r.h, som', i);
-  check('trailer_abrir zera o som antes do elemento na Samsung', i >= 0 && trava > i && js > trava);
+  const i = trailer.indexOf('void trailer_open(const char *fonte');
+  const trava = trailer.indexOf('if (!trailer_source_with_sound(trailer_source_tizen())) som = 0;', i);
+  const js = trailer.indexOf('trailer_js_open(fonte, r.x, r.y, r.w, r.h, som', i);
+  check('trailer_open zera o som antes do elemento na Samsung', i >= 0 && trava > i && js > trava);
 }
 // And with sound 0 the real element comes out muted in both forms (video and embed).
 fechar();
@@ -355,10 +355,10 @@ check('hero e detalhe pedem o IMDb na Samsung quando ha servico',
   /if \(\(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) && trailerfonte_imdb_mudo\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(home) &&
   /if \(!trailerfonte_tizen\(\) \|\| trailerfonte_imdb_tizen\(\)\) trailerimdb_pedir\(ci->imdb\);/.test(detail));
 {
-  const i = extras.indexOf('void extras_trailer_abrir(int i)');
+  const i = extras.indexOf('void extras_trailer_open(int i)');
   const corpo = extras.slice(i, extras.indexOf('\n}\n', i));
   const tz = corpo.slice(corpo.indexOf('#if defined(__EMSCRIPTEN__)'), corpo.indexOf('#elif'));
-  check('Samsung: extras_trailer_abrir nao chama window.open', i >= 0 && !/window\.open\(|emscripten_run_script/.test(tz));
+  check('Samsung: extras_trailer_open nao chama window.open', i >= 0 && !/window\.open\(|emscripten_run_script/.test(tz));
 }
 check('detalhe: OK no cartao sem fonte toca o YouTube do cartao dentro do app na Samsung',
   /trailer_abrir\(extras_trailer_yt\(foco\.coluna\), tela, 0, 1\);/.test(detail));

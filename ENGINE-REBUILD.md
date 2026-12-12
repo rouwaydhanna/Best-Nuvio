@@ -1,15 +1,15 @@
 # Motores refeitos — 30/09/2026
 
 A substituição foi concluída nos caminhos de execução: o extrator Matroska
-antigo, a pré-busca que interrompia o vídeo e a fila de frames ASS foram apagados.
+antigo, a pré-busca que interrompia o vídeo e a queue de frames ASS foram apagados.
 A montagem do continuar assistindo saiu da descoberta de catálogos e passou a
-um serviço próprio. Os dados de progresso antigos são importados sem apagar a conta.
+um serviço próprio. Os dados de progress antigos são importados sem apagar a account.
 
 ## Referências
 
 - NuvioTVSmart `48a94b347837965e2e052f82707820c0dd7c8028`: extrator oficial
   `services/webos/src/bitmapSubtitles.js`, com adaptação do transporte HTTP para o serviço
-  local; contrato de progresso, seleção por título e retomada.
+  local; contrato de progress, seleção por título e retomada.
 - NuvioTV dev `fa6614384e23ff5808bf39c53dd3fa602055c54e`: tempo do Media3,
   cues e ajuste manual com compensação de reação ao controle.
 - Nuvio Enhanced WebOS: seleção com token, tempo do vídeo menos atraso manual,
@@ -20,20 +20,20 @@ um serviço próprio. Os dados de progresso antigos são importados sem apagar a
 - `subtitle_engine.c/h`: seleção, pedidos de janela ao extrator oficial,
   descarte de respostas antigas e transferência do renderer nativo somente
   depois de instalar uma janela válida. A reprodução começa imediatamente.
-- `legenda.c/h`: documentos imutáveis SRT/VTT/ASS, codificação, busca temporal,
+- `subtitle.c/h`: documentos imutáveis SRT/VTT/ASS, codificação, busca temporal,
   download limitado e proteção contra seleções antigas.
-- `assrender.c`: libass renderiza diretamente o tempo de apresentação no thread
-  gráfico. Sem fila de frames, relógio próprio ou conversão automática de FPS.
-- `media_clock.c/h`: amostra do backend com extrapolação limitada, pausa e seek.
-- `progresso.c/h`: estado por perfil, revisões, exclusões persistentes e metadados.
-- `syncprog.c/h`: aplica o snapshot recebido antes de enviar alterações locais;
-  confirmação por revisão e perfil. `syncvisto.c` transporta itens assistidos.
-- `continuar_motor.c/h` e `watch_service.c/h`: último estado por título, próximos
+- `ass_render.c`: libass renderiza diretamente o tempo de apresentação no thread
+  gráfico. Sem queue de frames, relógio próprio ou conversão automática de FPS.
+- `media_clock.c/h`: sample do backend com extrapolação limitada, pausa e seek.
+- `progress.c/h`: estado por perfil, revisões, exclusões persistentes e metadados.
+- `sync_progress.c/h`: aplica o snapshot recebido antes de enviar alterações locais;
+  confirmação por revisão e perfil. `sync_watched.c` transporta itens assistidos.
+- `resume_engine.c/h` e `watch_service.c/h`: último estado por título, próximos
   episódios e enriquecimento por identidade exata, publicados independentemente
   do catálogo. Cards do serviço não são sobrescritos pela projeção antiga.
-- `descoberta.c`: preserva `id` próprio antes do alias `imdb_id` de fontes.
-- `player.c`/`faixas.c`: retomada absoluta, checkpoints a cada cinco segundos e
-  na pausa/saída; ID e temporada da conta separados da consulta de fontes.
+- `discovery.c`: preserva `id` próprio antes do alias `imdb_id` de fontes.
+- `player.c`/`tracks.c`: retomada absoluta, checkpoints a cada cinco segundos e
+  na pausa/saída; ID e temporada da account separados da consulta de fontes.
 - Android: Media3 conserva a reprodução e as legendas embutidas; amostras de
   tempo a cada 50 ms. O núcleo compartilhado contém os novos serviços.
 
@@ -41,13 +41,13 @@ um serviço próprio. Os dados de progresso antigos são importados sem apagar a
 
 ```sh
 SANITIZE=1 bash tests/engines_rebuilt.sh
-SANITIZE=1 bash tests/continuar_pipeline.sh
-bash tests/faixas_grupos.sh
+SANITIZE=1 bash tests/resume_pipeline.sh
+bash tests/tracks_groups.sh
 bash tests/subtitle_playback.sh
 bash tests/watch_playback.sh
-bash tests/mkv_legendas.sh
-bash tests/ass_fontes.sh
-bash tests/legenda_ass_shot.sh /tmp/bn-rebuilt-ass
+bash tests/mkv_subtitles.sh
+bash tests/ass_sources.sh
+bash tests/subtitle_ass_shot.sh /tmp/bn-rebuilt-ass
 ```
 
 `subtitle_playback` reproduz arquivos MKV de teste SRT e ASS por HTTP Range,
@@ -56,9 +56,9 @@ pausa, seek nos dois sentidos, atraso manual e troca de seleção. O início foi
 observado dentro de 2 ms do timestamp nas execuções locais. Essa medida é dos
 fixtures no Mac, não de todas as fontes disponíveis nas TVs.
 
-`watch_playback` usa o backend FFmpeg real: retoma progresso remoto com duração
+`watch_playback` usa o backend FFmpeg real: retoma progress remoto com duração
 zero, faz seek, pausa, salva, fecha e reabre na posição persistida. Mantém
-`tmdb:299939`, capa de Lizzie e temporada 1 na conta, com temporada 4 para a fonte.
+`tmdb:299939`, capa de Lizzie e temporada 1 na account, com temporada 4 para a fonte.
 Os testes do serviço cobrem metadados incorretos, catálogo republicado, próximo
 episódio, duração desconhecida, perfis, snapshots vazios e exclusões. O próximo
 episódio confirmado continua visível durante atualização e falha de metadados.
@@ -80,16 +80,16 @@ do framebuffer. O comportamento nas TVs ainda depende do teste físico.
 
 ## Continuar assistindo completo (1.5.35 / 0.1.27)
 
-O histórico da conta Nuvio passa inteiro pela seleção e ordenação. Foram removidos os cortes de 50 cards no snapshot e 64 candidatos na montagem. A Home começa com 12 cards e libera os próximos 12 ao chegar ao fim, até o último título disponível. O contador mostra o total completo; a renderização mantém só os cards próximos à tela ativos. A posição acompanha a identidade do título quando o histórico atualiza. A fileira de próximos episódios usa a mesma paginação.
+O histórico da account Nuvio passa inteiro pela seleção e ordenação. Foram removidos os cortes de 50 cards no snapshot e 64 candidatos na montagem. A Home começa com 12 cards e libera os próximos 12 ao chegar ao fim, até o último título disponível. O contador mostra o total completo; a renderização mantém só os cards próximos à tela ativos. A posição acompanha a identidade do título quando o histórico atualiza. A fileira de próximos episódios usa a mesma paginação.
 
 Verificação: 137 títulos, todos os modos de ordenação, publicação assíncrona, passagem pelas fronteiras de página, último card, restauração após reordenação e 70 próximos episódios, com AddressSanitizer e UndefinedBehaviorSanitizer no Mac. Renderização real verificada com D-pad nos cards 12, 65 e 137, sem erros GL.
 
 ## Menu de legendas e áudio — IPK 1.5.36 / APK 0.1.28
 
 A consulta e a apresentação seguem o `subtitleRepository` e os métodos 49/50
-do Nuvio Enhanced WebOS. O nome do addon aparece no selo, o idioma como título
-e o ID original como informação secundária. Nomes de idioma completos são
-normalizados antes do filtro; IDs iguais ao idioma não são repetidos. Opções
+do Nuvio Enhanced WebOS. O nome do addon aparece no selo, o lang como título
+e o ID original como informação secundária. Nomes de lang completos são
+normalizados antes do filtro; IDs iguais ao lang não são repetidos. Opções
 ficam na ordem do ID, preservando a ordem de origem em empates.
 
 O pedido inclui `videoHash`, `videoSize` e `filename` quando fornecidos pela
@@ -99,7 +99,7 @@ proteção de 1024 opções. Headers de download também são preservados.
 
 No Mac, o backend FFmpeg enumera as faixas de áudio e troca o decoder e o
 resampler na posição atual, inclusive durante a pausa. LG e Android continuam
-usando suas listas e seleções nativas.
+usando suas lists e seleções nativas.
 
 Verificações: respostas capturadas e anonimizadas de Idiotas (17 opções PT-BR),
 80 opções de um mesmo addon, URL com os três hints, invalidação por fonte,

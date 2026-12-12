@@ -1,5 +1,5 @@
 #!/bin/bash
-# precisa: emcc
+# needs: emcc
 # Quantas vezes o alvo Tizen baixa um GIF (ver tests/texgif_tizen.c). Node,
 # pthreads do Emscripten de verdade, XMLHttpRequest falso que conta pedidos.
 #
@@ -18,7 +18,7 @@ mkdir -p "$OUT"
 TESTE="$OUT/texgif_tizen.c"
 # The test includes tex_cache.c; NV_TEXGIF_TEX switches which one (the "before" measurement).
 sed "s|\"../src/tex_cache.c\"|\"${NV_TEXGIF_TEX:-$PWD/src/tex_cache.c}\"|" tests/texgif_tizen.c > "$TESTE"
-REABRIR=-DNV_TESTE_REABRIR
+REABRIR=-DNV_TEST_REOPEN
 [ -n "${NV_TEXGIF_TEX:-}" ] && REABRIR=""
 sources=()
 for s in src/*.c; do
@@ -34,5 +34,5 @@ done
   > "$OUT/emcc.log" 2>&1 || { grep -E "error" "$OUT/emcc.log" | head -20; exit 1; }
 # The network thread only looks at the signature and the size (> 512 B); it does not decode.
 python3 -c 'import sys; open(sys.argv[1], "wb").write(b"GIF89a" + bytes(4096))' "$OUT/anim.gif"
-NV_TEXGIF_GIF="$OUT/anim.gif" NV_TEXGIF_JPG="$PWD/tests/amostra.jpg" \
+NV_TEXGIF_GIF="$OUT/anim.gif" NV_TEXGIF_JPG="$PWD/tests/sample.jpg" \
   timeout 120 node "$OUT/teste.js" 2>&1 | grep RESULTADO

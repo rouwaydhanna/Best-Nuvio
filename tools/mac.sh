@@ -43,10 +43,10 @@ ENV_FILE=$(mktemp)
 trap 'rm -f "$ENV_FILE"' EXIT
 tools/env.sh --env-file "$ENV_FILE"
 DEFINES=()
-while IFS='=' read -r chave valor; do
-  valor=${valor//\\/\\\\}
-  valor=${valor//\"/\\\"}
-  DEFINES+=("-D${chave}=\"${valor}\"")
+while IFS='=' read -r key value; do
+  value=${value//\\/\\\\}
+  value=${value//\"/\\\"}
+  DEFINES+=("-D${key}=\"${value}\"")
 done < "$ENV_FILE"
 rm -f "$ENV_FILE"
 trap - EXIT
@@ -71,7 +71,7 @@ if command -v node >/dev/null 2>&1 &&
   (umask 077; NUVIO_PLUGIN_STANDALONE=1 node plugin-service/runtime/service.cjs \
     >"$NUVIO_DADOS/plugin-service.log" 2>&1) &
   PLUGIN_PID=$!
-  for tentativa in 1 2 3 4 5 6 7 8 9 10; do
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if curl --silent --fail --max-time 1 http://127.0.0.1:2742/health >/dev/null 2>&1; then
       break
     fi

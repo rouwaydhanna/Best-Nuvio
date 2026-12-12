@@ -1,0 +1,48 @@
+#ifndef NV_PROGRESS_H
+#define NV_PROGRESS_H
+#include <stdint.h>
+
+/* Portable Nuvio watch state. Display identity is never a stream lookup ID.
+ * Times at this boundary are seconds; cloud/storage use integer milliseconds. */
+#define PROG_MAX 2048
+
+typedef struct {
+  int profile;
+  char key2[96], contentId[64], kind[16], videoId[128];
+  int season, episode2;
+  double posSec, durSec;
+  long long lastWatchedMs;
+  int pending, removed_one;
+  uint64_t revision;
+  long long remoteMs;
+  double percent; /* -1 = absent, 0..100 = provider percentage */
+  char title_text[160], nameEpisode[120];
+  char poster[512], backdrop[512], logo[512];
+} ProgLog;
+
+void prog_content_id(char *dst, unsigned n, const char *id, int *t, int *e);
+void prog_key(char *dst, unsigned n, const char *id, int t, int e);
+double prog_fraction(const ProgLog *r);
+int prog_progress(const ProgLog *r);
+int prog_done(const ProgLog *r);
+int prog_read(ProgLog *out2, int max);
+// saida NULL conta os registros sem copiar nem alocar o historico inteiro.
+int prog_read_profile(int profile, ProgLog *out2, int max);
+int prog_by_key(const char *key2, ProgLog *out2);
+int prog_write_log_local(const ProgLog *r);
+int prog_write_local(const char *id, int t, int e, double pos, double dur);
+void prog_enrich(const ProgLog *r);
+int prog_apply_remote(const ProgLog *r);
+int prog_apply_snapshot(int profile, const ProgLog *r, int n);
+int prog_pending(ProgLog *out2, int max);
+int prog_pending_profile(int profile, ProgLog *out2, int max, int erased);
+void prog_confirm(const ProgLog *sent, int n);
+void prog_remove(const char *key2);
+void prog_mark_removed(const char *id);
+int prog_removed_wins(const char *id, long long instantMs);
+void prog_forget_all(void);
+void prog_invalidate(void);
+long long prog_now_ms(void);
+void prog_set_clock(long long (*clock_)(void));
+unsigned prog_revision(void);
+#endif

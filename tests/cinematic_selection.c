@@ -4,7 +4,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "colecoes.h"
+#include "collections.h"
 
 static void put(const char *root,const char *name,const char *data) {
   char path[700];snprintf(path,sizeof path,"%s/%s",root,name);
@@ -15,13 +15,13 @@ int main(void) {
   char path[700];snprintf(path,sizeof path,"%s/cinematic",root);assert(!mkdir(path,0700));
   snprintf(path,sizeof path,"%s/editorial",root);assert(!mkdir(path,0700));
   put(root,"collections.json","{\"groups\":[{\"title\":\"Directors\",\"folders\":[{\"id\":\"example\",\"title\":\"Example\",\"hero\":\"original.png\",\"sources\":[{\"base\":\"https://example.invalid\",\"type\":\"movie\",\"catId\":\"example\"}]}]}]}");
-  assert(col_carregar(root)==1);assert(col_folder(0)->editorial==0);
+  assert(col_load(root)==1);assert(col_folder(0)->editorial==0);
   put(root,"editorial/example-home.png","");put(root,"editorial/example-detail.png","");
-  assert(col_carregar(root)==1);assert(col_folder(0)->editorial==1);
+  assert(col_load(root)==1);assert(col_folder(0)->editorial==1);
   put(root,"cinematic/example-home.png","");
-  assert(col_carregar(root)==1);assert(col_folder(0)->editorial==1);
+  assert(col_load(root)==1);assert(col_folder(0)->editorial==1);
   put(root,"cinematic/example-detail.png","");
-  assert(col_carregar(root)==1);const ColFolder *f=col_folder(0);
+  assert(col_load(root)==1);const ColFolder *f=col_folder(0);
   assert(f->editorial==2);assert(strstr(f->hero,"/cinematic/example-home.png"));
   assert(strstr(f->detailHero,"/cinematic/example-detail.png"));
   const char *files[]={"collections.json","editorial/example-home.png","editorial/example-detail.png","cinematic/example-home.png","cinematic/example-detail.png"};

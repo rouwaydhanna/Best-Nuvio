@@ -36,18 +36,18 @@
 set -e
 cd "$(dirname "$0")/.."
 
-ORIGEM="deploy/app/art"
+ORIGIN="deploy/app/art"
 DESTINO="${NUVIO_ARTE_ESTAGIO:-build/art-pacote}"
 
 rm -rf "$DESTINO"
 mkdir -p "$DESTINO"
 
 for d in icones badges marcas prov editorial logo poster ep elenco; do
-  [ -d "$ORIGEM/$d" ] && cp -R "$ORIGEM/$d" "$DESTINO/"
+  [ -d "$ORIGIN/$d" ] && cp -R "$ORIGIN/$d" "$DESTINO/"
 done
 # Home backdrops: the numbered .jpg files in the root.
-cp "$ORIGEM"/*.jpg "$DESTINO"/ 2>/dev/null || true
-[ "${NUVIO_ARTE_CINEMATIC:-0}" = "1" ] && [ -d "$ORIGEM/cinematic" ] && cp -R "$ORIGEM/cinematic" "$DESTINO/"
+cp "$ORIGIN"/*.jpg "$DESTINO"/ 2>/dev/null || true
+[ "${NUVIO_ARTE_CINEMATIC:-0}" = "1" ] && [ -d "$ORIGIN/cinematic" ] && cp -R "$ORIGIN/cinematic" "$DESTINO/"
 
 # WEBP BECOMES PNG, because the Tizen target CANNOT READ WEBP.
 #
@@ -101,7 +101,7 @@ fi
 # URL with a key written in its own header. Without it the Samsung guide opened the
 # section empty (1.2.0 almost went out like that). If this line is ever
 # generalized to "*.txt", the owner's trakt.txt goes back to traveling in the .wgt.
-cp "$ORIGEM/addons-recomendados.txt" "$DESTINO/" 2>/dev/null || true
+cp "$ORIGIN/addons-recomendados.txt" "$DESTINO/" 2>/dev/null || true
 
 echo "tizen-art.sh: $(du -sh "$DESTINO" | cut -f1) em $DESTINO" >&2
 echo "$DESTINO"

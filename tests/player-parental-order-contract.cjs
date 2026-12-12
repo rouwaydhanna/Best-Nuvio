@@ -18,17 +18,17 @@ const fs = require('node:fs');
 
 const src = fs.readFileSync('src/player.c', 'utf8');
 
-const fnStart = src.indexOf('void player_desenhar(Uint32 agora) {');
-assert(fnStart >= 0, 'player_desenhar not found');
+const fnStart = src.indexOf('void player_draw(Uint32 agora) {');
+assert(fnStart >= 0, 'player_draw not found');
 // Function is long; a generous slice covers it without needing a brace parser.
 const fn = src.slice(fnStart, fnStart + 20000);
 
-const idxPosplay = fn.indexOf('posplay_desenhar(agora');
+const idxPosplay = fn.indexOf('posplay_draw(agora');
 const idxGuia = fn.indexOf('// GUIA PARENTAL');
 // The exact code line, not the explanatory comment above the guide block
 // (which quotes this same condition in prose and would otherwise match first).
-const idxReturn = fn.indexOf('if (a <= 0.005f) { desenharAcoesEpisodio(); return; }');
-const idxPgDesde = fn.indexOf('pgDesde = agora;');
+const idxReturn = fn.indexOf('if (a <= 0.005f) { drawActionsEpisode(); return; }');
+const idxPgDesde = fn.indexOf('pgSince = agora;');
 
 let failures = 0;
 function check(name, fn2) {
@@ -37,25 +37,25 @@ function check(name, fn2) {
 }
 
 check('all four markers are present exactly once', () => {
-  assert.notEqual(idxPosplay, -1, 'posplay_desenhar call missing');
+  assert.notEqual(idxPosplay, -1, 'posplay_draw call missing');
   assert.notEqual(idxGuia, -1, 'GUIA PARENTAL block missing');
   assert.notEqual(idxReturn, -1, 'early-return gate missing');
-  assert.notEqual(idxPgDesde, -1, 'pgDesde assignment missing');
+  assert.notEqual(idxPgDesde, -1, 'pgSince assignment missing');
   assert.equal((fn.match(/\/\/ GUIA PARENTAL/g) || []).length, 1,
     'GUIA PARENTAL block duplicated -- the old copy was not removed');
 });
 
-check('parental guide block sits between posplay_desenhar and the "tocando limpo" return', () => {
+check('parental guide block sits between posplay_draw and the "tocando limpo" return', () => {
   assert.ok(idxPosplay < idxGuia,
-    'guide block must come after posplay_desenhar (same reasoning applies to it, per the comment there)');
+    'guide block must come after posplay_draw (same reasoning applies to it, per the comment there)');
   assert.ok(idxGuia < idxReturn,
     'REGRESSION: guide block is after the early return again -- it will only ' +
     'draw once the OSD has been toggled, reproducing issue #31');
 });
 
-check('pgDesde is written before the early return (diagnostics stay reachable)', () => {
+check('pgSince is written before the early return (diagnostics stay reachable)', () => {
   assert.ok(idxPgDesde < idxReturn,
-    'pgDesde = agora must run before the early return, or "[pg] abriu" never logs during clean playback');
+    'pgSince = agora must run before the early return, or "[pg] abriu" never logs during clean playback');
 });
 
 process.exitCode = failures ? 1 : 0;

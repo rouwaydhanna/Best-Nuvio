@@ -1,23 +1,23 @@
 #include "xtream.h"
-#include "rede.h"
+#include "net.h"
 #include "js.h"
-#include "dados.h"
-#include "perfis.h"
+#include "data.h"
+#include "profiles.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <pthread.h>
 
-#define XT_ARQ_FMT   "xtream-p%d.txt"
+#define XT_FILE_FMT   "xtream-p%d.txt"
 #define XT_MAX_CAT   256
-#define XT_PRAZO_S   20
+#define XT_DEADLINE_S   20
 
 #ifndef NV_REC_URL
 #define NV_REC_URL ""
 #endif
-// Xtream proxy only on Tizen (see chamar). NV_XTREAM_PROXY_TESTE turns the branch
+// Xtream proxy only on Tizen (see chamar). NV_XTREAM_PROXY_TEST turns the branch
 // on in a native build so tests/xtream.sh can check the built url without emcc.
-#if defined(__EMSCRIPTEN__) || defined(NV_XTREAM_PROXY_TESTE)
+#if defined(__EMSCRIPTEN__) || defined(NV_XTREAM_PROXY_TEST)
 #define XT_PROXY 1
 #else
 #define XT_PROXY 0
@@ -27,149 +27,149 @@
 // The same design as stalker.c: a lock for the registration, read by the guide thread
 // and the drawing one (Settings shows the server), reloaded when the active
 // profile changes.
-static char servidor[256];      // with scheme, no trailing slash
-static char usuario[96];
-static char senha[96];
-static int  perfilLido = -1;
-static int  lido;
-static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
+static char server[256];      // with scheme, no trailing slash
+static char user[96];
+static char password[96];
+static int  profileRead = -1;
+static int  was_read;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-static const char *arquivo(void) {
-  static char nome[40];
-  snprintf(nome, sizeof nome, XT_ARQ_FMT, perfis_ativo());
-  return nome;
+static const char *file(void) {
+  static char name_str[40];
+  snprintf(name_str, sizeof name_str, XT_FILE_FMT, profiles_active());
+  return name_str;
 }
 
 // "meu.servidor.tv:8080", "http://meu.servidor.tv:8080/", "https://x/y" —
 // everything becomes "<scheme>://<host[:port]>". Without a scheme, http: is what
 // Xtream providers deliver in the overwhelming majority, and port 8080 has no
 // TLS behind it.
-static void normalizarServidor(const char *entrada, char *dst, unsigned tam) {
-  const char *p = entrada ? entrada : "";
-  const char *esquema = "http://";
-  const char *barra;
+static void normalizeServer(const char *entry, char *dst, unsigned size) {
+  const char *p = entry ? entry : "";
+  const char *schema = "http://";
+  const char *bar;
   char host[256];
   unsigned n;
   while (*p == ' ') p++;
   if (!strncmp(p, "http://", 7)) p += 7;
-  else if (!strncmp(p, "https://", 8)) { p += 8; esquema = "https://"; }
-  barra = strchr(p, '/');
-  n = barra ? (unsigned)(barra - p) : (unsigned)strlen(p);
+  else if (!strncmp(p, "https://", 8)) { p += 8; schema = "https://"; }
+  bar = strchr(p, '/');
+  n = bar ? (unsigned)(bar - p) : (unsigned)strlen(p);
   if (n >= sizeof host) n = sizeof host - 1;
   memcpy(host, p, n); host[n] = 0;
   while (n > 0 && (host[n - 1] == '/' || host[n - 1] == ' ')) host[--n] = 0;
   if (!n) { dst[0] = 0; return; }
-  snprintf(dst, tam, "%s%s", esquema, host);
+  snprintf(dst, size, "%s%s", schema, host);
 }
 
-static void carregarTravado(void) {
-  int p = perfis_ativo();
-  char *b, *linha, *fim;
-  if (lido && p == perfilLido) return;
-  perfilLido = p; lido = 1;
-  servidor[0] = usuario[0] = senha[0] = 0;
-  b = dados_ler(arquivo());
+static void loadLocked(void) {
+  int p = profiles_active();
+  char *b, *line, *end_pos;
+  if (was_read && p == profileRead) return;
+  profileRead = p; was_read = 1;
+  server[0] = user[0] = password[0] = 0;
+  b = data_read(file());
   if (!b) return;
-  for (linha = b; *linha; linha = fim) {
+  for (line = b; *line; line = end_pos) {
     char *sep;
-    fim = strchr(linha, '\n');
-    if (fim) *fim++ = 0; else fim = linha + strlen(linha);
-    if (linha[0] == '#' || !linha[0]) continue;
-    sep = strchr(linha, '\t');
+    end_pos = strchr(line, '\n');
+    if (end_pos) *end_pos++ = 0; else end_pos = line + strlen(line);
+    if (line[0] == '#' || !line[0]) continue;
+    sep = strchr(line, '\t');
     if (!sep) continue;
     *sep++ = 0;
-    if (!strcmp(linha, "servidor")) snprintf(servidor, sizeof servidor, "%s", sep);
-    else if (!strcmp(linha, "usuario")) snprintf(usuario, sizeof usuario, "%s", sep);
-    else if (!strcmp(linha, "senha")) snprintf(senha, sizeof senha, "%s", sep);
+    if (!strcmp(line, "servidor")) snprintf(server, sizeof server, "%s", sep);
+    else if (!strcmp(line, "usuario")) snprintf(user, sizeof user, "%s", sep);
+    else if (!strcmp(line, "senha")) snprintf(password, sizeof password, "%s", sep);
   }
   free(b);
 }
 
-void xtream_carregar(void) {
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  pthread_mutex_unlock(&trava);
+void xtream_load(void) {
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  pthread_mutex_unlock(&lock);
 }
 
-static void gravar(void) {
+static void write_out(void) {
   char txt[640];
   snprintf(txt, sizeof txt,
            "# CREDENCIAL. Usuario e senha do Xtream vao dentro de toda URL de\n"
            "# canal: valem como a assinatura. Nao versionar, nao empacotar, nao\n"
            "# colar em issue nem em log.\n"
-           "servidor\t%s\nusuario\t%s\nsenha\t%s\n", servidor, usuario, senha);
-  dados_gravar(arquivo(), txt);
+           "servidor\t%s\nusuario\t%s\nsenha\t%s\n", server, user, password);
+  data_write(file(), txt);
 }
 
 // Three setters and not one: the screen edits one field at a time, and a single setter would
 // force it to read the password in clear just to rewrite it when changing the server.
-void xtream_definir_servidor(const char *s) {
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  normalizarServidor(s, servidor, sizeof servidor);
-  gravar();
-  pthread_mutex_unlock(&trava);
+void xtream_set_server(const char *s) {
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  normalizeServer(s, server, sizeof server);
+  write_out();
+  pthread_mutex_unlock(&lock);
 }
-void xtream_definir_usuario(const char *u) {
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  snprintf(usuario, sizeof usuario, "%s", u ? u : "");
-  gravar();
-  pthread_mutex_unlock(&trava);
+void xtream_set_user(const char *u) {
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  snprintf(user, sizeof user, "%s", u ? u : "");
+  write_out();
+  pthread_mutex_unlock(&lock);
 }
-void xtream_definir_senha(const char *s) {
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  snprintf(senha, sizeof senha, "%s", s ? s : "");
-  gravar();
-  pthread_mutex_unlock(&trava);
-}
-
-void xtream_esquecer(void) {
-  pthread_mutex_lock(&trava);
-  dados_apagar(arquivo());
-  servidor[0] = usuario[0] = senha[0] = 0;
-  lido = 1; perfilLido = perfis_ativo();
-  pthread_mutex_unlock(&trava);
+void xtream_set_password(const char *s) {
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  snprintf(password, sizeof password, "%s", s ? s : "");
+  write_out();
+  pthread_mutex_unlock(&lock);
 }
 
-int xtream_configurado(void) {
+void xtream_forget(void) {
+  pthread_mutex_lock(&lock);
+  data_erase(file());
+  server[0] = user[0] = password[0] = 0;
+  was_read = 1; profileRead = profiles_active();
+  pthread_mutex_unlock(&lock);
+}
+
+int xtream_configured(void) {
   int ok;
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  ok = servidor[0] && usuario[0] && senha[0];
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  ok = server[0] && user[0] && password[0];
+  pthread_mutex_unlock(&lock);
   return ok;
 }
 
-const char *xtream_servidor_curto(void) {
-  static char curto[128];
+const char *xtream_server_short(void) {
+  static char short_[128];
   const char *p;
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  p = servidor;
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  p = server;
   if (!strncmp(p, "http://", 7)) p += 7;
   else if (!strncmp(p, "https://", 8)) p += 8;
-  snprintf(curto, sizeof curto, "%s", p[0] ? p : "-");
-  pthread_mutex_unlock(&trava);
-  return curto;
+  snprintf(short_, sizeof short_, "%s", p[0] ? p : "-");
+  pthread_mutex_unlock(&lock);
+  return short_;
 }
 
-const char *xtream_usuario(void) {
+const char *xtream_user(void) {
   static char u[96];
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  snprintf(u, sizeof u, "%s", usuario[0] ? usuario : "-");
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  snprintf(u, sizeof u, "%s", user[0] ? user : "-");
+  pthread_mutex_unlock(&lock);
   return u;
 }
 
-const char *xtream_senha_mascarada(void) {
+const char *xtream_password_masked(void) {
   static char m[64];
   size_t n, k = 0;
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  n = strlen(senha);
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  n = strlen(password);
   if (!n) snprintf(m, sizeof m, "-");
   else {
     // "•" is 3 bytes in UTF-8; up to 12 dots, which is what fits on the line and already
@@ -178,16 +178,16 @@ const char *xtream_senha_mascarada(void) {
     for (; n; n--) { m[k++] = (char)0xe2; m[k++] = (char)0x80; m[k++] = (char)0xa2; }
     m[k] = 0;
   }
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_unlock(&lock);
   return m;
 }
 
 // --- rede ---------------------------------------------------------------
-static void urlenc(const char *s, char *dst, unsigned tam) {
+static void urlenc(const char *s, char *dst, unsigned size) {
   static const char *HEX = "0123456789ABCDEF";
   unsigned k = 0;
-  if (!tam) return;
-  for (; s && *s && k + 4 < tam; s++) {
+  if (!size) return;
+  for (; s && *s && k + 4 < size; s++) {
     unsigned char c = (unsigned char)*s;
     if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
         (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~')
@@ -199,17 +199,17 @@ static void urlenc(const char *s, char *dst, unsigned tam) {
 
 // Copy of the registration under the lock and the call outside it: a 2 MB response
 // (server with 20 thousand channels) must not hold up the Settings screen.
-static char *chamar(const char *acao) {
+static char *call(const char *action) {
   char srv[256], u[300], s[300], url[1100];
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  snprintf(srv, sizeof srv, "%s", servidor);
-  urlenc(usuario, u, sizeof u);
-  urlenc(senha, s, sizeof s);
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  snprintf(srv, sizeof srv, "%s", server);
+  urlenc(user, u, sizeof u);
+  urlenc(password, s, sizeof s);
+  pthread_mutex_unlock(&lock);
   if (!srv[0] || !u[0] || !s[0]) return NULL;
   snprintf(url, sizeof url, "%s/player_api.php?username=%s&password=%s&action=%s",
-           srv, u, s, acao);
+           srv, u, s, action);
 #if XT_PROXY
   // SAMSUNG (#112): Tizen's Chromium blocks EVERY `http://` leaving the app
   // (log D1 1647, 1.4.1: the list died here with the panel answering CORS),
@@ -229,112 +229,112 @@ static char *chamar(const char *acao) {
     int st = 0;
     char *r;
     snprintf(via, sizeof via, "%s/v1/xtream", NV_REC_URL);
-    r = rede_postar_st(via, XT_PRAZO_S, cab, url, &st);
+    r = net_post_st(via, XT_DEADLINE_S, cab, url, &st);
     // The same contract as the direct GET: 4xx/5xx (from the panel, relayed, or from the
     // worker itself) is "did not respond", NULL.
     if (r && st >= 400) { free(r); r = NULL; }
     return r;
   }
 #endif
-  return rede_baixar(url, XT_PRAZO_S);
+  return net_download(url, XT_DEADLINE_S);
 }
 
 // --- canais -------------------------------------------------------------
-typedef struct { char id[24]; char nome[64]; } XtCat;
+typedef struct { char id[24]; char name_str[64]; } XtCat;
 
 // A field the server sends sometimes as text ("5") and sometimes as a number (5):
 // tries both. It is the case of category_id and stream_id, depending on the panel.
-static int campoTextoOuNumero(const char *ini, const char *fim, const char *chave,
-                              char *dst, unsigned tam) {
+static int fieldTextOrNumber(const char *ini, const char *end_pos, const char *key2,
+                              char *dst, unsigned size) {
   double v;
-  if (js_texto(ini, fim, chave, dst, tam) && dst[0]) return 1;
-  v = js_num(ini, fim, chave, -1.0);
+  if (js_text(ini, end_pos, key2, dst, size) && dst[0]) return 1;
+  v = js_num(ini, end_pos, key2, -1.0);
   if (v < 0.0) { dst[0] = 0; return 0; }
-  snprintf(dst, tam, "%.0f", v);
+  snprintf(dst, size, "%.0f", v);
   return 1;
 }
 
-static int lerCategorias(XtCat *cats, int max) {
-  char *corpo = chamar("get_live_categories");
+static int readCategories(XtCat *cats, int max) {
+  char *body_text = call("get_live_categories");
   const char *p;
   int n = 0;
-  if (!corpo) return 0;
-  p = strchr(corpo, '[');
+  if (!body_text) return 0;
+  p = strchr(body_text, '[');
   p = p ? p + 1 : NULL;
   while (p && *p && n < max) {
-    const char *fim;
+    const char *end_pos;
     while (*p && (unsigned char)*p <= ' ') p++;
     if (*p != '{') break;
-    fim = js_fim(p);
-    if (!fim) break;
-    if (campoTextoOuNumero(p, fim, "category_id", cats[n].id, sizeof cats[n].id) &&
-        js_texto(p, fim, "category_name", cats[n].nome, sizeof cats[n].nome))
+    end_pos = js_end(p);
+    if (!end_pos) break;
+    if (fieldTextOrNumber(p, end_pos, "category_id", cats[n].id, sizeof cats[n].id) &&
+        js_text(p, end_pos, "category_name", cats[n].name_str, sizeof cats[n].name_str))
       n++;
-    p = js_prox(fim);
+    p = js_next(end_pos);
   }
-  free(corpo);
+  free(body_text);
   return n;
 }
 
-static const char *nomeDaCategoria(const XtCat *cats, int n, const char *id) {
+static const char *nameDaCategory(const XtCat *cats, int n, const char *id) {
   int i;
-  for (i = 0; i < n; i++) if (!strcmp(cats[i].id, id)) return cats[i].nome;
-  return "Outros";
+  for (i = 0; i < n; i++) if (!strcmp(cats[i].id, id)) return cats[i].name_str;
+  return "Other";
 }
 
-// Written only by the guide thread (the only one that calls xtream_canais) and read by the
+// Written only by the guide thread (the only one that calls xtream_channels) and read by the
 // same thread before publishing: needs no lock.
-static int ultimaFalha = XT_OK;
-int xtream_ultima_falha(void) { return ultimaFalha; }
+static int lastCrash = XT_OK;
+int xtream_last_crash(void) { return lastCrash; }
 
-int xtream_canais(XtreamCanal *saida, int max) {
+int xtream_channels(XtreamChannel *out2, int max) {
   static XtCat cats[XT_MAX_CAT];
   int nCat, n = 0;
-  char *corpo;
+  char *body_text;
   const char *p;
-  ultimaFalha = XT_OK;
-  if (!xtream_configurado() || !saida || max < 1) return 0;
-  nCat = lerCategorias(cats, XT_MAX_CAT);
-  corpo = chamar("get_live_streams");
-  if (!corpo) {
-    printf("[xtream] servidor nao respondeu a lista de canais\n");
-    ultimaFalha = XT_SEM_RESPOSTA;
+  lastCrash = XT_OK;
+  if (!xtream_configured() || !out2 || max < 1) return 0;
+  nCat = readCategories(cats, XT_MAX_CAT);
+  body_text = call("get_live_streams");
+  if (!body_text) {
+    printf("[xtream] server didn't answer the channel list\n");
+    lastCrash = XT_NO_REPLY;
     return 0;
   }
   // A wrong credential is not "[]": the server answers {"user_info":{"auth":0}}
   // or an error page. With no array at the root, that is what it is.
-  p = strchr(corpo, '[');
-  if (!p || (corpo[0] != '[' && strstr(corpo, "\"auth\":0"))) {
-    printf("[xtream] servidor recusou a credencial (auth 0)\n");
-    ultimaFalha = XT_RECUSOU;
-    free(corpo);
+  p = strchr(body_text, '[');
+  if (!p || (body_text[0] != '[' && strstr(body_text, "\"auth\":0"))) {
+    printf("[xtream] server refused the credential (auth 0)\n");
+    lastCrash = XT_REFUSED;
+    free(body_text);
     return 0;
   }
   p++;
   while (p && *p && n < max) {
-    const char *fim;
+    const char *end_pos;
     char sid[24], cat[24];
-    XtreamCanal c;
+    XtreamChannel c;
     while (*p && (unsigned char)*p <= ' ') p++;
     if (*p != '{') break;
-    fim = js_fim(p);
-    if (!fim) break;
+    end_pos = js_end(p);
+    if (!end_pos) break;
     memset(&c, 0, sizeof c);
-    if (campoTextoOuNumero(p, fim, "stream_id", sid, sizeof sid) &&
-        js_texto(p, fim, "name", c.nome, sizeof c.nome) && c.nome[0]) {
+    if (fieldTextOrNumber(p, end_pos, "stream_id", sid, sizeof sid) &&
+        js_text(p, end_pos, "name", c.name_str, sizeof c.name_str) && c.name_str[0]) {
       snprintf(c.id, sizeof c.id, "xtream:%s", sid);
-      js_texto(p, fim, "stream_icon", c.logo, sizeof c.logo);
-      js_texto(p, fim, "epg_channel_id", c.epgId, sizeof c.epgId);
-      if (!campoTextoOuNumero(p, fim, "category_id", cat, sizeof cat)) cat[0] = 0;
-      snprintf(c.categoria, sizeof c.categoria, "%s", nomeDaCategoria(cats, nCat, cat));
-      saida[n++] = c;
+      js_text(p, end_pos, "stream_icon", c.logo, sizeof c.logo);
+      js_text(p, end_pos, "epg_channel_id", c.epgId, sizeof c.epgId);
+      if (!fieldTextOrNumber(p, end_pos, "category_id", cat, sizeof cat)) cat[0] = 0;
+      snprintf(c.category, sizeof c.category, "%s", nameDaCategory(cats, nCat, cat));
+      out2[n++] = c;
     }
-    p = js_prox(fim);
+    p = js_next(end_pos);
   }
-  free(corpo);
-  // Count, and only that: server, user and password do not go into the log (registro.c
+  free(body_text);
+  // Count, and only that: server, user and password do not go into the log (log.c
   // draws stdout on the screen).
-  printf("[xtream] %d canal(is) em %d categoria(s)\n", n, nCat);
+  printf("[xtream] %d channel(s) in %d category(ies)\n", n, nCat);
   return n;
 }
 
@@ -346,15 +346,15 @@ int xtream_e_id(const char *id) {
 int xtream_url(const char *id, char *url, unsigned n) {
   char u[300], s[300];
   if (!xtream_e_id(id) || !url || n < 2) return 0;
-  pthread_mutex_lock(&trava);
-  carregarTravado();
-  if (!servidor[0] || !usuario[0] || !senha[0]) { pthread_mutex_unlock(&trava); return 0; }
-  urlenc(usuario, u, sizeof u);
-  urlenc(senha, s, sizeof s);
+  pthread_mutex_lock(&lock);
+  loadLocked();
+  if (!server[0] || !user[0] || !password[0]) { pthread_mutex_unlock(&lock); return 0; }
+  urlenc(user, u, sizeof u);
+  urlenc(password, s, sizeof s);
   // .m3u8 and not .ts: LG's pipeline plays live HLS well (it is what the channel
   // addons deliver); raw .ts is a stream with no index, which uMS
   // accepts but with unpredictable buffering.
-  snprintf(url, n, "%s/live/%s/%s/%s.m3u8", servidor, u, s, id + 7);
-  pthread_mutex_unlock(&trava);
+  snprintf(url, n, "%s/live/%s/%s/%s.m3u8", server, u, s, id + 7);
+  pthread_mutex_unlock(&lock);
   return 1;
 }

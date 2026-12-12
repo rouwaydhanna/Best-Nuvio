@@ -1,19 +1,19 @@
 #include "focus.h"
 #include <string.h>
 
-void focus_iniciar(Foco *f, int nFileiras, const int *nColunas) {
+void focus_start(Focus *f, int nRows, const int *nColumns) {
   memset(f, 0, sizeof *f);
-  if (nFileiras > FOCUS_MAX_FILEIRAS) nFileiras = FOCUS_MAX_FILEIRAS;
-  f->nFileiras = nFileiras;
-  for (int i = 0; i < nFileiras; i++) f->nColunas[i] = nColunas[i];
+  if (nRows > FOCUS_MAX_ROWS) nRows = FOCUS_MAX_ROWS;
+  f->nRows = nRows;
+  for (int i = 0; i < nRows; i++) f->nColumns[i] = nColumns[i];
 }
 
-int focus_mover(Foco *f, int dx, int dy) {
-  int fAntes = f->fileira, cAntes = f->coluna;
+int focus_move(Focus *f, int dx, int dy) {
+  int fBefore = f->row, cBefore = f->column;
 
   if (dx) {
-    int novo = f->coluna + dx;
-    if (novo >= 0 && novo < f->nColunas[f->fileira]) f->coluna = novo;
+    int new_one = f->column + dx;
+    if (new_one >= 0 && new_one < f->nColumns[f->row]) f->column = new_one;
   }
   if (dy) {
     // SKIPS an empty row. In a movie the season and episode rows have
@@ -21,48 +21,48 @@ int focus_mover(Foco *f, int dx, int dy) {
     // D-pad seemed stuck and the scroll still aimed at the empty group. A row
     // with no item must never receive focus, so the search continues in the same direction
     // until it finds one that has — or gives up at the edge, returning 0.
-    int nova = f->fileira + dy;
-    while (nova >= 0 && nova < f->nFileiras && f->nColunas[nova] <= 0) nova += dy;
-    if (nova >= 0 && nova < f->nFileiras) {
+    int new2 = f->row + dy;
+    while (new2 >= 0 && new2 < f->nRows && f->nColumns[new2] <= 0) new2 += dy;
+    if (new2 >= 0 && new2 < f->nRows) {
       // stores where it was in this row before leaving
-      f->colunaLembrada[f->fileira] = f->coluna;
-      f->fileira = nova;
-      int alvo = f->colunaLembrada[nova];
-      if (alvo >= f->nColunas[nova]) alvo = f->nColunas[nova] - 1;
-      if (alvo < 0) alvo = 0;
-      f->coluna = alvo;
+      f->columnRemembered[f->row] = f->column;
+      f->row = new2;
+      int target = f->columnRemembered[new2];
+      if (target >= f->nColumns[new2]) target = f->nColumns[new2] - 1;
+      if (target < 0) target = 0;
+      f->column = target;
     }
   }
-  return (f->fileira != fAntes || f->coluna != cAntes);
+  return (f->row != fBefore || f->column != cBefore);
 }
 
-int focus_mover_grade(Foco *f, int dx, int dy) {
-  int fAntes = f->fileira, cAntes = f->coluna;
+int focus_move_grade(Focus *f, int dx, int dy) {
+  int fBefore = f->row, cBefore = f->column;
 
   if (dx) {
-    int novo = f->coluna + dx;
-    if (novo >= 0 && novo < f->nColunas[f->fileira]) f->coluna = novo;
+    int new_one = f->column + dx;
+    if (new_one >= 0 && new_one < f->nColumns[f->row]) f->column = new_one;
   }
   if (dy) {
-    // Same rule of SKIPPING an empty row as focus_mover: a row with no item
+    // Same rule of SKIPPING an empty row as focus_move: a row with no item
     // never receives focus.
-    int nova = f->fileira + dy;
-    while (nova >= 0 && nova < f->nFileiras && f->nColunas[nova] <= 0) nova += dy;
-    if (nova >= 0 && nova < f->nFileiras) {
-      int alvo = f->coluna;
+    int new2 = f->row + dy;
+    while (new2 >= 0 && new2 < f->nRows && f->nColumns[new2] <= 0) new2 += dy;
+    if (new2 >= 0 && new2 < f->nRows) {
+      int target = f->column;
       // The memory is still WRITTEN, in case the same structure is
-      // also traversed by focus_mover (the library switches mode and
+      // also traversed by focus_move (the library switches mode and
       // restarts focus); it is just not READ here.
-      f->colunaLembrada[f->fileira] = f->coluna;
-      if (alvo >= f->nColunas[nova]) alvo = f->nColunas[nova] - 1;
-      if (alvo < 0) alvo = 0;
-      f->fileira = nova;
-      f->coluna = alvo;
+      f->columnRemembered[f->row] = f->column;
+      if (target >= f->nColumns[new2]) target = f->nColumns[new2] - 1;
+      if (target < 0) target = 0;
+      f->row = new2;
+      f->column = target;
     }
   }
-  return (f->fileira != fAntes || f->coluna != cAntes);
+  return (f->row != fBefore || f->column != cBefore);
 }
 
-int focus_indice(const Foco *f, int fileira, int coluna) {
-  return (f->fileira == fileira && f->coluna == coluna);
+int focus_index(const Focus *f, int row, int column) {
+  return (f->row == row && f->column == column);
 }

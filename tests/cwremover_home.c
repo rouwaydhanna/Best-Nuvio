@@ -2,8 +2,8 @@
 // watching" removes the card. Half of tests/cwremover.sh; the other half
 // (published row and redo) is in tests/cwremover.c.
 //
-// THE DEFECT MEASURED HERE (22/09): sincronizarFileiras got a short guard by
-// counters in 1.4 (cat_revisao, fil_revisao, col_revisao, number of rows). The
+// THE DEFECT MEASURED HERE (22/09): syncRows got a short guard by
+// counters in 1.4 (cat_revision, row_revision, col_revision, number of rows). The
 // removal shrank the window without raising any of them, and the home carried
 // on with n=3 on a row that was already n=2: the removed card was covered by
 // its neighbor, the last one appeared twice (the orphan slot) and only the next
@@ -11,95 +11,95 @@
 // directly, like tests/fimfileira.c.
 #include <assert.h>
 // Codex art cache doubles (same as tests/home_layout.c).
-void cachearte_marcar_grupo(int grupo, const char *url, int variante, int essencial, int emUso) {
-  (void)grupo; (void)url; (void)variante; (void)essencial; (void)emUso; }
-void cachearte_limpar_referencias_grupo(int grupo) { (void)grupo; }
-void cachearte_estatisticas_pedir(void) {}
-void tex_cache_marcar_larg(int grupo, const char *url, float larg, int essencial, int emUso) {
-  (void)grupo; (void)url; (void)larg; (void)essencial; (void)emUso; }
+void art_cache_mark_group(int group2, const char *url, int variant_one, int essential_one, int emUse) {
+  (void)group2; (void)url; (void)variant_one; (void)essential_one; (void)emUse; }
+void art_cache_clear_refs_group(int group2) { (void)group2; }
+void art_cache_stats_request(void) {}
+void tex_cache_mark_larg(int group2, const char *url, float larg, int essential_one, int emUse) {
+  (void)group2; (void)url; (void)larg; (void)essential_one; (void)emUse; }
 #include "../src/home.c"
 
-char *dados_ler(const char *nome) { (void)nome; return NULL; }
-int   dados_gravar(const char *nome, const char *c) { (void)nome; (void)c; return 1; }
-int   dados_gravar_leve(const char *nome, const char *c) { (void)nome; (void)c; return 1; }
-char *dados_caminho(char *dst, unsigned tam, const char *nome) {
-  (void)dst; (void)tam; (void)nome; return NULL;
+char *data_read(const char *name_str) { (void)name_str; return NULL; }
+int   data_write(const char *name_str, const char *c) { (void)name_str; (void)c; return 1; }
+int   data_write_light(const char *name_str, const char *c) { (void)name_str; (void)c; return 1; }
+char *data_path(char *dst, unsigned size, const char *name_str) {
+  (void)dst; (void)size; (void)name_str; return NULL;
 }
-int   dados_apagar(const char *nome) { (void)nome; return 1; }
-void  dados_marcar_sujo(int leve) { (void)leve; }
-// ajustes_aplicar_blob (below) talks to linguas.c; none of that is part of the
+int   data_erase(const char *name_str) { (void)name_str; return 1; }
+void  data_mark_dirty(int light) { (void)light; }
+// settings_apply_blob (below) talks to langs.c; none of that is part of the
 // rule.
-const char *ling_legenda(void) { return ""; }
-const char *ling_audio(void) { return ""; }
-int ling_favoritos_mascara(void) { return 0; }
-void ling_conta_legenda(const char *v) { (void)v; }
-void ling_conta_legenda2(const char *v) { (void)v; }
-void ling_conta_audio(const char *v) { (void)v; }
-int   perfis_ativo(void) { return 1; }
-const char *addons_base_por_id(const char *id) { (void)id; return ""; }
-const char *addons_nome_por_id(const char *id) { (void)id; return ""; }
-int  tex_falhou(const char *u) { (void)u; return 0; }
-float tex_aspecto(const char *u) { (void)u; return 1.0f; }
-int  tex_largura_fonte(const char *u) { (void)u; return 0; }
-const char *tex_arquivo(const char *u) { (void)u; return NULL; }
-int  player_aberto(void) { return 0; }
-int  detail_aberto(void) { return 0; }
-int  trailer_aberto(void) { return 0; }
-int  trailer_tocando(void) { return 0; }
-void ctx_abrir(int indice) { (void)indice; }
-void ctx_marcar_retomada(void) {}
-void vertudo_abrir(const char *b, const char *t, const char *c, const char *ti) {
+const char *lang_subtitle(void) { return ""; }
+const char *lang_audio(void) { return ""; }
+int lang_favorites_mask(void) { return 0; }
+void lang_account_subtitle(const char *v) { (void)v; }
+void lang_account_subtitle2(const char *v) { (void)v; }
+void lang_account_audio(const char *v) { (void)v; }
+int   profiles_active(void) { return 1; }
+const char *addons_base_by_id(const char *id) { (void)id; return ""; }
+const char *addons_name_by_id(const char *id) { (void)id; return ""; }
+int  tex_failed(const char *u) { (void)u; return 0; }
+float tex_aspect(const char *u) { (void)u; return 1.0f; }
+int  tex_width_source(const char *u) { (void)u; return 0; }
+const char *tex_file(const char *u) { (void)u; return NULL; }
+int  player_is_open(void) { return 0; }
+int  detail_is_open(void) { return 0; }
+int  trailer_is_open(void) { return 0; }
+int  trailer_playing(void) { return 0; }
+void ctx_open(int idx_) { (void)idx_; }
+void ctx_mark_resumed(void) {}
+void see_all_open(const char *b, const char *t, const char *c, const char *ti) {
   (void)b; (void)t; (void)c; (void)ti;
 }
-void vertudo_colecao(const ColFolder *f) { (void)f; }
+void see_all_collection(const ColFolder *f) { (void)f; }
 const char *i18n(const char *s) { return s; }
 
-static Uint32 relogio = 1000;
-static void quadro(void) { relogio += 16; home_atualizar(0.016f, relogio); }
+static Uint32 clock_ = 1000;
+static void frame_(void) { clock_ += 16; home_update(0.016f, clock_); }
 
-static const Fileira *naHome(const char *chave) {
+static const Row *inHome(const char *key2) {
   int r;
-  for (r = 0; r < nFileiras; r++) if (!strcmp(fileiras[r].chave, chave)) return &fileiras[r];
+  for (r = 0; r < nRows; r++) if (!strcmp(rows[r].key2, key2)) return &rows[r];
   return NULL;
 }
-static const char *card(const Fileira *f, int c) {
-  const CatItem *it = cat_item(fileiraItemIndice(f, c));
+static const char *card(const Row *f, int c) {
+  const CatItem *it = cat_item(rowItemIndex(f, c));
   return it ? it->imdb : "";
 }
 
 int main(void) {
   static CatItem it[5];
-  static CatFileira fs[2];
-  const Fileira *cw, *lista;
+  static CatRow fs[2];
+  const Row *cw, *list;
   int i;
-  fil_definir_limite(FIL_LIMITE_MAX);
+  row_set_limit(ROW_LIMIT_MAX);
   // The resume row comes ON from the profile; without a settings file this
   // binary's default turns it off, and the home wouldn't even assemble it.
-  ajustes_aplicar_blob("{\"continueWatchingEnabled\":true}");
+  settings_apply_blob("{\"continueWatchingEnabled\":true}");
   for (i = 0; i < 5; i++) {
     snprintf(it[i].imdb, sizeof it[i].imdb, "tt%d", i);
-    snprintf(it[i].titulo, sizeof it[i].titulo, "T%d", i);
-    snprintf(it[i].tipo, sizeof it[i].tipo, "movie");
-    it[i].progresso = i < 3 ? 40 : 0;
+    snprintf(it[i].title_text, sizeof it[i].title_text, "S%d", i);
+    snprintf(it[i].kind, sizeof it[i].kind, "movie");
+    it[i].progress = i < 3 ? 40 : 0;
   }
-  snprintf(fs[0].chave, sizeof fs[0].chave, "continue_watching");
-  snprintf(fs[0].titulo, sizeof fs[0].titulo, "Continuar assistindo");
+  snprintf(fs[0].key2, sizeof fs[0].key2, "continue_watching");
+  snprintf(fs[0].title_text, sizeof fs[0].title_text, "Continue Watching");
   fs[0].ini = 0; fs[0].n = 3;
-  snprintf(fs[1].chave, sizeof fs[1].chave, "lista");
-  snprintf(fs[1].titulo, sizeof fs[1].titulo, "Lista");
+  snprintf(fs[1].key2, sizeof fs[1].key2, "lista");
+  snprintf(fs[1].title_text, sizeof fs[1].title_text, "List");
   snprintf(fs[1].base, sizeof fs[1].base, "https://addon.invalid");
   snprintf(fs[1].catId, sizeof fs[1].catId, "top");
   fs[1].ini = 3; fs[1].n = 2;
-  cat_definir_tudo(it, 5, fs, 2);
-  quadro(); quadro();
-  cw = naHome("continue_watching");
+  cat_set_all(it, 5, fs, 2);
+  frame_(); frame_();
+  cw = inHome("continue_watching");
   assert(cw && cw->n == 3);
 
-  // The gesture: the same call desc_tirar_continuar makes (ctxmenu.c), and ONE
-  // home_atualizar frame later — the frame in which the menu closes.
-  assert(cat_tirar_continuar("tt1") == 1);
-  quadro();
-  cw = naHome("continue_watching");
+  // The gesture: the same call desc_remove_resume makes (ctxmenu.c), and ONE
+  // home_update frame later — the frame in which the menu closes.
+  assert(cat_remove_resume("tt1") == 1);
+  frame_();
+  cw = inHome("continue_watching");
   assert(cw);
   if (cw->n != 2) {
     fprintf(stderr, "home ainda com %d cards em Continuar assistindo (esperado 2): "
@@ -107,17 +107,17 @@ int main(void) {
     return 1;
   }
   assert(!strcmp(card(cw, 0), "tt0") && !strcmp(card(cw, 1), "tt2"));
-  lista = naHome("lista");
-  assert(lista && lista->n == 2);
-  assert(!strcmp(card(lista, 0), "tt3") && !strcmp(card(lista, 1), "tt4"));
+  list = inHome("lista");
+  assert(list && list->n == 2);
+  assert(!strcmp(card(list, 0), "tt3") && !strcmp(card(list, 1), "tt4"));
   puts("ok  home remonta no mesmo quadro: tt1 fora, sem card repetido, lista intacta");
 
   // The LAST card: the row leaves the home, no empty header is left.
-  assert(cat_tirar_continuar("tt0") == 1 && cat_tirar_continuar("tt2") == 1);
-  quadro();
-  assert(!naHome("continue_watching"));
-  lista = naHome("lista");
-  assert(lista && !strcmp(card(lista, 0), "tt3") && !strcmp(card(lista, 1), "tt4"));
+  assert(cat_remove_resume("tt0") == 1 && cat_remove_resume("tt2") == 1);
+  frame_();
+  assert(!inHome("continue_watching"));
+  list = inHome("lista");
+  assert(list && !strcmp(card(list, 0), "tt3") && !strcmp(card(list, 1), "tt4"));
   puts("ok  tirar o ultimo card tira a fileira da home");
   puts("cwremover_home: tudo ok");
   return 0;

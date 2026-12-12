@@ -1,5 +1,5 @@
 #!/bin/bash
-# precisa: service-build
+# needs: service-build
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fixture=$(mktemp -d tools/service-build/node_modules/.bn-fixtures.XXXXXX)

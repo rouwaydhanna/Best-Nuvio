@@ -27,168 +27,168 @@ static void nv_tex_test_after_pop(void) {
 #include <assert.h>
 #include <stdio.h>
 
-static void encher(int *f, int *ini, int *fim, const int *idx, int n) {
+static void fill(int *f, int *ini, int *end_pos, const int *idx, int n) {
   int k;
-  *ini = *fim = 0;
-  for (k = 0; k < MAX_ITENS_ABS; k++) itens[k].urgente = 0;
-  for (k = 0; k < n; k++) { f[*fim] = idx[k]; *fim = (*fim + 1) % MAX_FILA; }
+  *ini = *end_pos = 0;
+  for (k = 0; k < MAX_ITEMS_ABS; k++) items[k].urgent = 0;
+  for (k = 0; k < n; k++) { f[*end_pos] = idx[k]; *end_pos = (*end_pos + 1) % MAX_QUEUE; }
 }
 
-static void prepararApi(void) {
-  memset(itens, 0, sizeof itens);
+static void prepareApi(void) {
+  memset(items, 0, sizeof items);
   nMax = 8;
-  filaIni = filaFim = 0;
-  decIni = decFim = 0;
+  queueIni = queueEnd = 0;
+  decIni = decEnd = 0;
   mtx = SDL_CreateMutex();
   cond = SDL_CreateCond();
   condDec = SDL_CreateCond();
-  condLivre = SDL_CreateCond();
-  rodando = 1;
-  assert(mtx && cond && condDec && condLivre);
+  condFree = SDL_CreateCond();
+  running = 1;
+  assert(mtx && cond && condDec && condFree);
 }
 
-static int itemPorNome(const char *nome) {
+static int itemByName(const char *name_str) {
   int i;
   for (i = 0; i < nMax; i++)
-    if (!strcmp(itens[i].caminho, nome)) return i;
+    if (!strcmp(items[i].path_str, name_str)) return i;
   return -1;
 }
 
-static void limparApi(void) {
-  rodando = 0;
-  SDL_DestroyCond(condLivre);
+static void clearApi(void) {
+  running = 0;
+  SDL_DestroyCond(condFree);
   SDL_DestroyCond(condDec);
   SDL_DestroyCond(cond);
   SDL_DestroyMutex(mtx);
-  condLivre = condDec = cond = NULL;
+  condFree = condDec = cond = NULL;
   mtx = NULL;
 }
 
 int main(void) {
-  int f[MAX_FILA], ini, fim, k;
-  int ordem[6] = { 10, 11, 12, 13, 14, 15 };
+  int f[MAX_QUEUE], ini, end_pos, k;
+  int order[6] = { 10, 11, 12, 13, 14, 15 };
 
   // 1. WITHOUT AN URGENT ONE IT IS FIFO, which is the usual behavior.
-  encher(f, &ini, &fim, ordem, 6);
-  for (k = 0; k < 6; k++) assert(tirarFila(f, &ini, fim) == ordem[k]);
-  assert(ini == fim);
+  fill(f, &ini, &end_pos, order, 6);
+  for (k = 0; k < 6; k++) assert(removeQueue(f, &ini, end_pos) == order[k]);
+  assert(ini == end_pos);
   puts("ok  sem urgente a fila continua FIFO");
 
   // 2. THE URGENT ONE IN THE MIDDLE GOES FIRST, and the others keep arrival order.
   //    It is the order that makes the row appear from left to right.
-  encher(f, &ini, &fim, ordem, 6);
-  itens[13].urgente = 1;
-  assert(tirarFila(f, &ini, fim) == 13);
-  { int esperado[5] = { 10, 11, 12, 14, 15 };
-    for (k = 0; k < 5; k++) assert(tirarFila(f, &ini, fim) == esperado[k]); }
+  fill(f, &ini, &end_pos, order, 6);
+  items[13].urgent = 1;
+  assert(removeQueue(f, &ini, end_pos) == 13);
+  { int expected[5] = { 10, 11, 12, 14, 15 };
+    for (k = 0; k < 5; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
   puts("ok  urgente do meio fura e o resto mantem a ordem");
 
   // 3. URGENT AT THE HEAD does not shuffle anything.
-  encher(f, &ini, &fim, ordem, 6);
-  itens[10].urgente = 1;
-  for (k = 0; k < 6; k++) assert(tirarFila(f, &ini, fim) == ordem[k]);
+  fill(f, &ini, &end_pos, order, 6);
+  items[10].urgent = 1;
+  for (k = 0; k < 6; k++) assert(removeQueue(f, &ini, end_pos) == order[k]);
   puts("ok  urgente na cabeca sai como sairia");
 
   // 4. The LAST in the queue jumps too — it is the case of #55: the hero is
   //    requested AFTER the row's posters that were already in the queue.
-  encher(f, &ini, &fim, ordem, 6);
-  itens[15].urgente = 1;
-  assert(tirarFila(f, &ini, fim) == 15);
-  { int esperado[5] = { 10, 11, 12, 13, 14 };
-    for (k = 0; k < 5; k++) assert(tirarFila(f, &ini, fim) == esperado[k]); }
+  fill(f, &ini, &end_pos, order, 6);
+  items[15].urgent = 1;
+  assert(removeQueue(f, &ini, end_pos) == 15);
+  { int expected[5] = { 10, 11, 12, 13, 14 };
+    for (k = 0; k < 5; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
   puts("ok  urgente no fim fura a fila inteira");
 
   // 5. TWO URGENT ONES go out before the ordinary ones and among themselves
   //    respect arrival.
-  encher(f, &ini, &fim, ordem, 6);
-  itens[12].urgente = 1; itens[14].urgente = 1;
-  assert(tirarFila(f, &ini, fim) == 12);
-  assert(tirarFila(f, &ini, fim) == 14);
-  { int esperado[4] = { 10, 11, 13, 15 };
-    for (k = 0; k < 4; k++) assert(tirarFila(f, &ini, fim) == esperado[k]); }
+  fill(f, &ini, &end_pos, order, 6);
+  items[12].urgent = 1; items[14].urgent = 1;
+  assert(removeQueue(f, &ini, end_pos) == 12);
+  assert(removeQueue(f, &ini, end_pos) == 14);
+  { int expected[4] = { 10, 11, 13, 15 };
+    for (k = 0; k < 4; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
   puts("ok  dois urgentes saem na ordem de chegada entre si");
 
   // 6. THE QUEUE THAT WRAPPED AROUND in the circular vector. The classic bug of
   //    this kind of code lives here: with ini > fim the "pull forward" crosses
   //    zero.
   { int idx[4] = { 20, 21, 22, 23 };
-    ini = fim = MAX_FILA - 2;
-    for (k = 0; k < MAX_ITENS_ABS; k++) itens[k].urgente = 0;
-    for (k = 0; k < 4; k++) { f[fim] = idx[k]; fim = (fim + 1) % MAX_FILA; }
-    assert(ini > fim);                 // really wrapped around
-    itens[23].urgente = 1;             // the last one, already past zero
-    assert(tirarFila(f, &ini, fim) == 23);
-    { int esperado[3] = { 20, 21, 22 };
-      for (k = 0; k < 3; k++) assert(tirarFila(f, &ini, fim) == esperado[k]); }
-    assert(ini == fim); }
+    ini = end_pos = MAX_QUEUE - 2;
+    for (k = 0; k < MAX_ITEMS_ABS; k++) items[k].urgent = 0;
+    for (k = 0; k < 4; k++) { f[end_pos] = idx[k]; end_pos = (end_pos + 1) % MAX_QUEUE; }
+    assert(ini > end_pos);                 // really wrapped around
+    items[23].urgent = 1;             // the last one, already past zero
+    assert(removeQueue(f, &ini, end_pos) == 23);
+    { int expected[3] = { 20, 21, 22 };
+      for (k = 0; k < 3; k++) assert(removeQueue(f, &ini, end_pos) == expected[k]); }
+    assert(ini == end_pos); }
   puts("ok  fila circular que deu a volta tambem reordena certo");
 
   // 7. AUTOMATIC BACKGROUND IS NOT AN URGENT HERO. This uses tex_cache's real
   // functions, instead of copying the policy into a fixture: the prefetch path
-  // (`tex_obter`) goes into the network queue; the local path goes straight to
+  // (`tex_get`) goes into the network queue; the local path goes straight to
   // the decode queue, without taking a network worker or blocking the UI.
-  prepararApi();
-  assert(tex_obter("/app/art/icones/menu.png") == 0);
-  assert(tex_obter("https://catalogo/fundo-auto.jpg") == 0);
-  { int icon = itemPorNome("/app/art/icones/menu.png");
-    int autoBg = itemPorNome("https://catalogo/fundo-auto.jpg");
+  prepareApi();
+  assert(tex_get("/app/art/icones/menu.png") == 0);
+  assert(tex_get("https://catalogo/fundo-auto.jpg") == 0);
+  { int icon = itemByName("/app/art/icones/menu.png");
+    int autoBg = itemByName("https://catalogo/fundo-auto.jpg");
     assert(icon >= 0 && autoBg >= 0);
-    assert(!itens[icon].urgente && !itens[autoBg].urgente);
-    assert(itens[icon].localDireto && itens[icon].naFilaDec);
-    assert(!itens[autoBg].localDireto);
-    assert(tirarFila(filaDec, &decIni, decFim) == icon);
-    itens[icon].naFilaDec = 0;
-    assert(tirarFila(fila, &filaIni, filaFim) == autoBg); }
-  limparApi();
+    assert(!items[icon].urgent && !items[autoBg].urgent);
+    assert(items[icon].localDirect && items[icon].inQueueDec);
+    assert(!items[autoBg].localDirect);
+    assert(removeQueue(queueDec, &decIni, decEnd) == icon);
+    items[icon].inQueueDec = 0;
+    assert(removeQueue(queue, &queueIni, queueEnd) == autoBg); }
+  clearApi();
   puts("ok  prefetch de fundo automatico cede aos icones locais");
 
   // 8. PROMOTION ONLY AFTER THE PREFETCH IS READY. The hero request that raises
   // the quality of a reserve already present remains normal: even if an icon
   // comes in afterwards, the reserve does not gain artificial priority.
-  prepararApi();
-  assert(tex_obter("https://catalogo/fundo-auto.jpg") == 0);
-  { int autoBg = itemPorNome("https://catalogo/fundo-auto.jpg");
+  prepareApi();
+  assert(tex_get("https://catalogo/fundo-auto.jpg") == 0);
+  { int autoBg = itemByName("https://catalogo/fundo-auto.jpg");
     assert(autoBg >= 0);
-    itens[autoBg].estado = PRONTO;
-    itens[autoBg].tex = 42;
-    itens[autoBg].w = 640;
-    itens[autoBg].h = 360;
-    itens[autoBg].tetoUsado = 640;
-    itens[autoBg].fonteW = 1920;
-    assert(tex_obter_hero("https://catalogo/fundo-auto.jpg") == 0);
-    assert(!itens[autoBg].urgente);
-    assert(itens[autoBg].estado == PENDENTE);
-    assert(tirarFila(fila, &filaIni, filaFim) == autoBg); }
-  limparApi();
+    items[autoBg].state = READY;
+    items[autoBg].tex = 42;
+    items[autoBg].w = 640;
+    items[autoBg].h = 360;
+    items[autoBg].ceilingUsed = 640;
+    items[autoBg].sourceW = 1920;
+    assert(tex_get_hero("https://catalogo/fundo-auto.jpg") == 0);
+    assert(!items[autoBg].urgent);
+    assert(items[autoBg].state == PENDING);
+    assert(removeQueue(queue, &queueIni, queueEnd) == autoBg); }
+  clearApi();
   puts("ok  promocao do fundo automatico para hero continua normal");
 
   // 9. CUSTOM ART KEEPS THE HERO PRIORITY. The fix does not change the image
   // chosen by the account: when it asks for hero directly, it keeps jumping
   // ahead of the posters' queue.
-  prepararApi();
-  assert(tex_obter("/app/art/icones/menu.png") == 0);
-  assert(tex_obter_hero("https://conta/fundo-custom.jpg") == 0);
-  { int custom = itemPorNome("https://conta/fundo-custom.jpg");
-    int icon = itemPorNome("/app/art/icones/menu.png");
-    assert(custom >= 0 && icon >= 0 && itens[custom].urgente);
-    assert(tirarFila(fila, &filaIni, filaFim) == custom);
-    assert(itens[icon].localDireto && itens[icon].naFilaDec);
-    assert(tirarFila(filaDec, &decIni, decFim) == icon); }
-  limparApi();
+  prepareApi();
+  assert(tex_get("/app/art/icones/menu.png") == 0);
+  assert(tex_get_hero("https://conta/fundo-custom.jpg") == 0);
+  { int custom = itemByName("https://conta/fundo-custom.jpg");
+    int icon = itemByName("/app/art/icones/menu.png");
+    assert(custom >= 0 && icon >= 0 && items[custom].urgent);
+    assert(removeQueue(queue, &queueIni, queueEnd) == custom);
+    assert(items[icon].localDirect && items[icon].inQueueDec);
+    assert(removeQueue(queueDec, &decIni, decEnd) == icon); }
+  clearApi();
   puts("ok  fundo customizado continua urgente");
 
   // 10. FULL LOCAL DOES NOT BLOCK. The item stays PENDENTE without duplicating
   // the queue; when a slot opens, the next request puts it in exactly once.
-  prepararApi();
-  decIni = 0; decFim = MAX_FILA - 1;
-  assert(tex_obter("/app/art/icones/menu.png") == 0);
-  { int icon = itemPorNome("/app/art/icones/menu.png");
-    assert(icon >= 0 && itens[icon].localDireto && !itens[icon].naFilaDec);
-    decIni = decFim = 0;
-    assert(tex_obter("/app/art/icones/menu.png") == 0);
-    assert(itens[icon].naFilaDec);
-    assert(tirarFila(filaDec, &decIni, decFim) == icon); }
-  limparApi();
+  prepareApi();
+  decIni = 0; decEnd = MAX_QUEUE - 1;
+  assert(tex_get("/app/art/icones/menu.png") == 0);
+  { int icon = itemByName("/app/art/icones/menu.png");
+    assert(icon >= 0 && items[icon].localDirect && !items[icon].inQueueDec);
+    decIni = decEnd = 0;
+    assert(tex_get("/app/art/icones/menu.png") == 0);
+    assert(items[icon].inQueueDec);
+    assert(removeQueue(queueDec, &decIni, decEnd) == icon); }
+  clearApi();
   puts("ok  local nao espera fila cheia e reenfileira sem duplicar");
 
   // 11. THE DECODER IN PROGRESS ALSO BLOCKS DUPLICATION. The barrier sits between
@@ -206,39 +206,39 @@ int main(void) {
     SDL_FillRect(bmp, NULL, SDL_MapRGBA(bmp->format, 31, 97, 211, 255));
     assert(SDL_SaveBMP(bmp, path) == 0);
     SDL_FreeSurface(bmp);
-    prepararApi();
+    prepareApi();
     raceMtx = SDL_CreateMutex(); raceCond = SDL_CreateCond();
     assert(raceMtx && raceCond);
     racePopped = 0; raceRelease = 0;
     dirCache[0] = 0;
-    assert(tex_obter(path) == 0);
-    idx = itemPorNome(path);
-    assert(idx >= 0 && itens[idx].naFilaDec);
+    assert(tex_get(path) == 0);
+    idx = itemByName(path);
+    assert(idx >= 0 && items[idx].inQueueDec);
     worker = SDL_CreateThread(threadDecode, "tex-race", NULL);
     assert(worker);
     SDL_LockMutex(raceMtx);
     while (!racePopped) SDL_CondWait(raceCond, raceMtx);
     SDL_UnlockMutex(raceMtx);
-    for (q = 0; q < 8; q++) assert(tex_obter(path) == 0);
+    for (q = 0; q < 8; q++) assert(tex_get(path) == 0);
     SDL_LockMutex(mtx);
-    assert(decIni == decFim);
-    assert(itens[idx].naFilaDec);
+    assert(decIni == decEnd);
+    assert(items[idx].inQueueDec);
     SDL_UnlockMutex(mtx);
     SDL_LockMutex(raceMtx);
     raceRelease = 1; SDL_CondSignal(raceCond);
     SDL_UnlockMutex(raceMtx);
     SDL_Delay(50);
-    SDL_LockMutex(mtx); rodando = 0; SDL_CondSignal(condDec); SDL_UnlockMutex(mtx);
+    SDL_LockMutex(mtx); running = 0; SDL_CondSignal(condDec); SDL_UnlockMutex(mtx);
     SDL_WaitThread(worker, NULL);
     SDL_LockMutex(mtx);
-    assert(itens[idx].estado == DECODIFICADO);
-    assert(!itens[idx].naFilaDec);
-    assert(itens[idx].sup != NULL);
-    SDL_FreeSurface(itens[idx].sup); itens[idx].sup = NULL;
+    assert(items[idx].state == DECODED);
+    assert(!items[idx].inQueueDec);
+    assert(items[idx].sup != NULL);
+    SDL_FreeSurface(items[idx].sup); items[idx].sup = NULL;
     SDL_UnlockMutex(mtx);
     SDL_DestroyCond(raceCond); SDL_DestroyMutex(raceMtx);
     raceCond = NULL; raceMtx = NULL;
-    limparApi();
+    clearApi();
     unlink(path);
   }
   puts("ok  decoder ativo mantem uma unica entrada sob pedidos repetidos");

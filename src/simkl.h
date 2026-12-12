@@ -2,7 +2,7 @@
 //
 // The report: "consigo vincular o Simkl em Ajustes, mas ele nao e usado no
 // Continuar assistindo nem na watchlist — so aparecem Nuvio e Trakt". It was
-// true: simklauth.c stored the token and the only consumer was the Lists tab of
+// true: simkl_auth.c stored the token and the only consumer was the Lists tab of
 // the Library. This module is the parallel of trakt.c for the two things the
 // report asks for, and only them.
 //
@@ -36,7 +36,7 @@
 // a header is a documented alternative to the query's client_id; it is NOT sent
 // because on Samsung the request goes out through the browser's fetch, and one more
 // header is one more name that the server's CORS has to accept. User-Agent comes
-// from rede.c.
+// from net.c.
 //
 // WHAT WAS LEFT OUT, and why:
 //   - anime in "watching": anime's next_to_watch comes in AniDB numbering
@@ -53,61 +53,61 @@
 // thread of their own and the draw thread only reads a state.
 #ifndef NV_SIMKL_H
 #define NV_SIMKL_H
-#include "catalogo.h"
-#include "vistoep.h"
+#include "catalog.h"
+#include "watched_ep.h"
 #include <stddef.h>
 
 // 1 when there is a Simkl token on this TV (link made in Ajustes).
-int simkl_ativo(void);
+int simkl_active(void);
 
 // The honest sentence for when the chosen option is Simkl and there is no link.
-// Key of idioma_tab.h; whoever draws goes through i18n like any text.
-#define SIMKL_VINCULE "Vincule o Simkl em Ajustes"
-// SIMKL_VINCULE when the option asks for Simkl and there is no token; NULL when
-// everything is fine (or when the option is not Simkl — `querSimkl` 0).
-const char *simkl_aviso_sem_vinculo(int querSimkl);
+// Key of lang_tab.h; whoever draws goes through i18n like any text.
+#define SIMKL_LINK "Link Simkl in Settings"
+// SIMKL_LINK when the option asks for Simkl and there is no token; NULL when
+// everything is fine (or when the option is not Simkl — `wantsSimkl` 0).
+const char *simkl_notice_no_link(int wantsSimkl);
 
 // --- PURE readers (no network), public for the test ---------------------------
 
 // GET /sync/playback -> items for the row. `ids` receives the playback RECORD id
 // (what DELETE asks for), at the same position as the item; may be NULL.
 // An item without ids.imdb doesn't come in: without imdb there is no art, source nor resume.
-int simkl_ler_playback(const char *json, CatItem *dst, long long *ids, int max);
+int simkl_read_playback(const char *json, CatItem *dst, long long *ids, int max);
 
 // GET /sync/all-items/shows/watching -> the NEXT episode of each series
 // (next_to_watch "S02E05"), with progress 0 and last_watched_at as the instant.
 // A series without next_to_watch (caught up with what has aired) doesn't come in.
-int simkl_ler_assistindo(const char *json, CatItem *dst, int max);
+int simkl_read_watching(const char *json, CatItem *dst, int max);
 
-// GET /sync/all-items/<movies|shows>/plantowatch -> itens com naLista = 1.
-int simkl_ler_plantowatch(const char *json, int serie, CatItem *dst, int max);
+// GET /sync/all-items/<movies|shows>/plantowatch -> itens com inList = 1.
+int simkl_read_plantowatch(const char *json, int series2, CatItem *dst, int max);
 
 // Body and route of the "+" (add = 1) and of the "-" (0). 1 when it assembled; 0 for an id
 // that is not an IMDb tt (the body would go with garbage in it).
-int simkl_corpo_lista(char *dst, size_t tam, const char *imdb,
-                      const char *tipo, int adicionar);
-const char *simkl_rota_lista(int adicionar);
+int simkl_body_list(char *dst, size_t size, const char *imdb,
+                      const char *kind, int add);
+const char *simkl_route_list(int add);
 
 // --- network reads: BLOCK, only from the discovery thread ---------------------
 
 // Paused + "up next", most recent first, already with art. Returns 0 without
 // a link. Skips the network when /sync/activities answers the same as last time
 // (the doc says not to download all-items "on a timer").
-int simkl_continuar(CatItem *saida, int max);
+int simkl_resume(CatItem *out2, int max);
 // The id ("tt:S:E") is a Simkl "up next" from the last read (progress 0).
-int simkl_e_a_seguir(const char *id);
+int simkl_e_a_follow(const char *id);
 
-// The whole Plan to Watch (movies and series), with naLista = 1.
-int simkl_plantowatch(CatItem *saida, int max);
+// The whole Plan to Watch (movies and series), with inList = 1.
+int simkl_plantowatch(CatItem *out2, int max);
 // 1 when `imdb` was in Plan to Watch on the last read (or was put there
-// by this app after it). It is the "-" GUARD: see simkl_lista_tipo.
-int simkl_na_plantowatch(const char *imdb);
+// by this app after it). It is the "-" GUARD: see simkl_list_kind.
+int simkl_in_plantowatch(const char *imdb);
 
 // --- escritas: NAO bloqueiam --------------------------------------------------
 
 // States of a write, with the SAME numbers that ctxmenu.c uses for
-// Trakt (CTX_PENDENTE = 1, CONFIRMADA = 2, FALHA = 3).
-enum { SMK_OP_NENHUMA = 0, SMK_OP_PENDENTE, SMK_OP_CONFIRMADA, SMK_OP_FALHA };
+// Trakt (CTX_PENDING = 1, CONFIRMADA = 2, FALHA = 3).
+enum { SMK_OP_NONE = 0, SMK_OP_PENDING, SMK_OP_CONFIRMED, SMK_OP_CRASH };
 
 // Puts (1) or takes (0) the title out of Plan to Watch, on a thread. 1 when the write
 // went out; 0 without a link, with another write in flight, or — on the "-" — when the title
@@ -116,38 +116,38 @@ enum { SMK_OP_NENHUMA = 0, SMK_OP_PENDENTE, SMK_OP_CONFIRMADA, SMK_OP_FALHA };
 // library, watched-episode history included. A "-" on a title that
 // is in Salvos because of Trakt or the local list, and that on Simkl is
 // "completed", would erase what the person watched.
-int simkl_lista_tipo(const char *imdb, const char *tipo, int adicionar);
-int simkl_lista_estado(void);
+int simkl_list_kind(const char *imdb, const char *kind, int add);
+int simkl_list_state(void);
 
 // DELETE /sync/playback/<id> of the row's item, on a thread. `imdb` is the row's
 // composite key ("tt:S:E" or "tt"). 0 when there is no known id — the
 // item didn't come from Simkl.
-int simkl_playback_remover(const char *imdb);
+int simkl_playback_remove(const char *imdb);
 
 // --- historico ("marcar como assistido") --------------------------------------
 
 // Cap of the batch per request. An anime season exceeds 64; 256 covers
 // any real season and still fits in a body of ~5 KB.
-#define SMK_LOTE_MAX 256
+#define SMK_BATCH_MAX 256
 
 // Body of /sync/history (and /remove, same shape) for a batch of episodes,
 // grouped by season. 0 for an id that is not a tt, an empty batch or a short buffer.
-int simkl_corpo_historico_eps(char *dst, size_t tam, const char *imdb,
-                              const VistoPar *pares, int qtd);
+int simkl_body_history_eps(char *dst, size_t size, const char *imdb,
+                              const WatchedPair *pairs, int count);
 // Corpo do titulo inteiro. Filme: movies[{ids}]. Serie marcada: shows[{ids}].
 // Serie DESMARCADA precisa de `temporadas` (numeros), senao 0 — ver simkl.c.
-int simkl_corpo_historico_titulo(char *dst, size_t tam, const char *imdb,
-                                 const char *tipo, const int *temporadas,
-                                 int nt, int visto);
-const char *simkl_rota_historico(int visto);
+int simkl_body_history_title(char *dst, size_t size, const char *imdb,
+                                 const char *kind, const int *seasons,
+                                 int nt, int watched);
+const char *simkl_route_history(int watched);
 
-// SYNCHRONOUS, they block up to 20 s: only from a thread (visto.c). 1 = 2xx without
+// SYNCHRONOUS, they block up to 20 s: only from a thread (watched.c). 1 = 2xx without
 // not_found; 0 without a link, without a body or refused.
-int simkl_episodios_marcar(const char *imdb, const VistoPar *pares, int qtd, int visto);
-int simkl_titulo_marcar(const char *imdb, const char *tipo, const int *temporadas,
-                        int nt, int visto);
+int simkl_episodes_mark(const char *imdb, const WatchedPair *pairs, int count, int watched);
+int simkl_title_mark(const char *imdb, const char *kind, const int *seasons,
+                        int nt, int watched);
 
-// Forgets caches and tables (logout, unlink). The token belongs to simklauth.c.
-void simkl_esquecer(void);
+// Forgets caches and tables (logout, unlink). The token belongs to simkl_auth.c.
+void simkl_forget(void);
 
 #endif

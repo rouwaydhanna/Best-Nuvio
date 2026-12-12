@@ -1,14 +1,14 @@
 // EPG: external XMLTV grid for the live channels. See epg.h for the why.
 //
 // FLOW:
-//   epg_iniciar()     -> thread downloads BR1+BR2 (.gz) from epgshare01,
+//   epg_start()     -> thread downloads BR1+BR2 (.gz) from epgshare01,
 //                        inflates with zlib, writes the XML to the data folder
 //                        and processes it.
-//   epg_passo()       -> on the draw thread: publishes the ready grid and asks
+//   epg_step()       -> on the draw thread: publishes the ready grid and asks
 //                        for a reload when the cache is past 12 h.
 //   epg_match(nome)   -> addon name -> channel index in the grid, or -1.
-//   epg_agora/proximo -> program on air and the following ones.
-//   epg_janela/faixa  -> how much the grid covers and the programs of an
+//   epg_now/proximo -> program on air and the following ones.
+//   epg_window/faixa  -> how much the grid covers and the programs of an
 //                        interval (multi-day grid in the guide).
 //
 // ABOUT THE SOURCE'S DEPTH (MEASURED on 2026-09-18 on the five XMLs in
@@ -37,25 +37,25 @@
 // feeds) simply has no real grid: the guide shows them "live", without a
 // program — and that is the truth, not a defect of the matching.
 #include "epg.h"
-#include "rede.h"
-#include "dados.h"
+#include "net.h"
+#include "data.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
 #include <zlib.h>
 
-#define EPG_MAX_CANAL 1400
-#define EPG_MAX_CHAVES 6
+#define EPG_MAX_CHANNEL 1400
+#define EPG_MAX_KEYS 6
 // The grid speaks ~3.5 days ahead; refreshing twice a day covers the rollover
 // without downloading ~1.4 MB on every app opening.
-#define EPG_CACHE_SEG (12 * 3600)
+#define EPG_CACHE_SEC (12 * 3600)
 // An event that ended longer ago than this is discarded on load. It was 2 h
 // when the guide only showed "now/next"; with the multi-day grid yesterday
 // matters. 48 h is a CEILING for stale cache from another session (the file
 // itself never went past 1.8 days back — measured), not a cut of what the
 // source delivers.
-#define EPG_JANELA_PASSADO (48 * 3600)
+#define EPG_WINDOW_PAST (48 * 3600)
 // The grid's vectors GROW on demand from these sizes and stop at these
 // ceilings. Measured with a fresh file: ~72 thousand raw insertions and 1.46 MB
 // of titles; the ceilings give ~5x of slack and limit the damage to Tizen's
@@ -72,30 +72,30 @@
 // owner may install — Portugal and Latin America are the most common channel
 // catalogs after the Brazilian one. US/UK are left out: 6.5 MB of gzip become
 // ~60 MB of XML, too expensive for a rare gain.
-#define EPG_N_FONTES 5
-static const char *FONTE[EPG_N_FONTES] = {
+#define EPG_N_SOURCES 5
+static const char *SOURCE[EPG_N_SOURCES] = {
   "https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz",
   "https://epgshare01.online/epgshare01/epg_ripper_BR2.xml.gz",
   "https://epgshare01.online/epgshare01/epg_ripper_PT1.xml.gz",
   "https://epgshare01.online/epgshare01/epg_ripper_MX1.xml.gz",
   "https://epgshare01.online/epgshare01/epg_ripper_AR1.xml.gz",
 };
-// CACHE_XML only names the log and erases the old cache (see gravarGz); what
+// CACHE_XML only names the log and erases the old cache (see writeGz); what
 // stays written is the .gz, CACHE_GZ.
-static const char *CACHE_XML[EPG_N_FONTES] = {
+static const char *CACHE_XML[EPG_N_SOURCES] = {
   "epg-br1.xml", "epg-br2.xml", "epg-pt1.xml", "epg-mx1.xml", "epg-ar1.xml" };
-static const char *CACHE_GZ[EPG_N_FONTES] = {
+static const char *CACHE_GZ[EPG_N_SOURCES] = {
   "epg-br1.xml.gz", "epg-br2.xml.gz", "epg-pt1.xml.gz", "epg-mx1.xml.gz", "epg-ar1.xml.gz" };
-static const char *CACHE_TS[EPG_N_FONTES]  = {
+static const char *CACHE_TS[EPG_N_SOURCES]  = {
   "epg-br1.ts",  "epg-br2.ts",  "epg-pt1.ts",  "epg-mx1.ts",  "epg-ar1.ts"  };
 
 typedef struct {
   char id[96];
-  char nome[96];                      // display-name, for log and debugging
-  char chaves[EPG_MAX_CHAVES][96];    // variantes normalizadas de nome/id
-  int  nChaves;
+  char name_str[96];                      // display-name, for log and debugging
+  char keys[EPG_MAX_KEYS][96];    // variantes normalizadas de nome/id
+  int  nKeys;
   long evIni, evN;                    // window in the events vector
-} EpgCanal;
+} EpgChannel;
 
 // `tit` is an OFFSET in the arena, not a pointer: the arena grows by realloc
 // during loading and a pointer stored here would point to the old block. The
@@ -106,9 +106,9 @@ typedef struct {
 // measured: the Samsung Emscripten fork that tizen.sh uses, and the LG's
 // 32-bit ARM (16 B if its time_t is 4 bytes — an assumption).
 typedef struct {
-  int    canal;
-  time_t ini, fim;
-  long   tit;
+  int    channel;
+  time_t ini, end_pos;
+  long   ttl;
 } EpgEv;
 
 // TWO SETS, and the separation is what makes concurrency safe:
@@ -117,9 +117,9 @@ typedef struct {
 //   publicados = the grid that epg_match/agora read. Swapped all at once, under
 //   the lock, when the thread finishes.
 typedef struct {
-  EpgCanal canais[EPG_MAX_CANAL];
-  int      nCanais;
-  long     ordemPorId[EPG_MAX_CANAL];  // indices de canais, ordenados por id
+  EpgChannel channels[EPG_MAX_CHANNEL];
+  int      nChannels;
+  long     orderById[EPG_MAX_CHANNEL];  // indices de canais, ordenados por id
   EpgEv   *evs;    int nEvs, capEvs;
   char    *arena;  long arenaN, arenaCap;
 } EpgGrade;
@@ -127,18 +127,18 @@ typedef struct {
 static EpgGrade W;                     // construcao (fio / teste)
 static EpgGrade P;                     // publicada (fio de desenho)
 
-static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
-static int      estado = EPG_PARADO;
-static time_t   carregadaEm;
-static int      fioVivo;
-static int      pendPronto, pendOk;    // the thread finished and has a result
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static int      state = EPG_STOPPED;
+static time_t   loadedEm;
+static int      threadLive;
+static int      pendReady, pendOk;    // the thread finished and has a result
 
 // --- name normalization --------------------------------------------------------
 // Undoes the UTF-8: accented letters become the base letter (á->a, ç->c);
 // anything non-alphanumeric separates words. `curta` also discards the words
 // that don't identify the channel ("canal", "tv", "channel", "rede") — "Canal
 // Sony" matches "SONY", "TV Brasil" matches "TV BRASIL".
-static int letraBase(unsigned cp) {
+static int letterBase(unsigned cp) {
   if (cp >= 0xC0 && cp <= 0xC5) return 'a';
   if (cp == 0xC7) return 'c';
   if (cp >= 0xC8 && cp <= 0xCB) return 'e';
@@ -184,13 +184,13 @@ static int letraBase(unsigned cp) {
   return 0;
 }
 
-static int tokenInutil(const char *t, int n, int curta) {
-  static const char *qual[] = { "hd","fhd","uhd","4k","sd","hdtv","fullhd" };
+static int tokenUseless(const char *t, int n, int short_f) {
+  static const char *which[] = { "hd","fhd","uhd","4k","sd","hdtv","fullhd" };
   static const char *marc[] = { "canal","channel","tv","rede","and","e" };
   int i;
   for (i = 0; i < 7; i++)
-    if ((int)strlen(qual[i]) == n && !strncmp(qual[i], t, (size_t)n)) return 1;
-  if (curta)
+    if ((int)strlen(which[i]) == n && !strncmp(which[i], t, (size_t)n)) return 1;
+  if (short_f)
     for (i = 0; i < 6; i++)
       if ((int)strlen(marc[i]) == n && !strncmp(marc[i], t, (size_t)n)) return 1;
   return 0;
@@ -200,13 +200,13 @@ static int tokenInutil(const char *t, int n, int curta) {
 // receives the FIRST accepted token — it is the way to recognize a regional
 // affiliate: "SBT RJ" opens with "sbt", the whole key of the parent network's
 // grid.
-static int normChave(const char *s, char *dst, int cap, int curta,
+static int normKey(const char *s, char *dst, int cap, int short_f,
                      char *prim, int pcap) {
   char tok[48]; int tn = 0, n = 0, primOk = 0;
   unsigned cp; const unsigned char *p = (const unsigned char *)s;
   if (prim && pcap > 0) prim[0] = 0;
   #define FLUSHTOK() do { \
-    if (tn && !tokenInutil(tok, tn, curta)) { \
+    if (tn && !tokenUseless(tok, tn, short_f)) { \
       if (n + tn < cap - 1) { memcpy(dst + n, tok, (size_t)tn); n += tn; } \
       if (prim && !primOk && tn < pcap) \
         { memcpy(prim, tok, (size_t)tn); prim[tn] = 0; primOk = 1; } } \
@@ -221,7 +221,7 @@ static int normChave(const char *s, char *dst, int cap, int curta,
     if ((cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9')) {
       if (tn < (int)sizeof tok - 1) tok[tn++] = (char)cp;
     } else {
-      int b = letraBase(cp);
+      int b = letterBase(cp);
       if (b) { if (tn < (int)sizeof tok - 1) tok[tn++] = (char)b; }
       else FLUSHTOK();
     }
@@ -252,53 +252,53 @@ static const char *ALIAS[][2] = {
 // --- XMLTV time ----------------------------------------------------------------
 // "20250914223000 -0300" -> epoch. Hinnant's days-from-civil, without relying
 // on timegm (Tizen/emscripten don't guarantee it).
-static long diasDeCivil(int y, int m, int d) {
-  long era; unsigned yoe, doy, doe;
+static long daysOfCivil(int y, int m, int d) {
+  long was; unsigned yoe, doy, doe;
   y -= m <= 2;
-  era = (y >= 0 ? y : y - 399) / 400;
-  yoe = (unsigned)(y - era * 400);
+  was = (y >= 0 ? y : y - 399) / 400;
+  yoe = (unsigned)(y - was * 400);
   doy = (153 * (unsigned)(m + (m > 2 ? -3 : 9)) + 2) / 5 + (unsigned)d - 1;
   doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + (long)doe - 719468;
+  return was * 146097 + (long)doe - 719468;
 }
-static time_t xmltvTempo(const char *s) {
+static time_t xmltvTime(const char *s) {
   int y, m, d, hh, mm, ss;
-  long seg;
+  long sec;
   if (strlen(s) < 14) return 0;
   y  = (s[0]-'0')*1000 + (s[1]-'0')*100 + (s[2]-'0')*10 + (s[3]-'0');
   m  = (s[4]-'0')*10 + (s[5]-'0');   d  = (s[6]-'0')*10 + (s[7]-'0');
   hh = (s[8]-'0')*10 + (s[9]-'0');   mm = (s[10]-'0')*10 + (s[11]-'0');
   ss = (s[12]-'0')*10 + (s[13]-'0');
-  seg = diasDeCivil(y, m, d) * 86400 + hh * 3600 + mm * 60 + ss;
+  sec = daysOfCivil(y, m, d) * 86400 + hh * 3600 + mm * 60 + ss;
   { const char *f = s + 14;
     while (*f == ' ') f++;
     if ((*f == '+' || *f == '-') && f[1] && f[4]) {
       int off = ((f[1]-'0')*10 + (f[2]-'0')) * 3600 +
                 ((f[3]-'0')*10 + (f[4]-'0')) * 60;
-      seg += (*f == '+') ? -off : off;
+      sec += (*f == '+') ? -off : off;
     } }
-  return (time_t)seg;
+  return (time_t)sec;
 }
 
 // --- varredura ---------------------------------------------------------------------
-static const char *achaAtr(const char *tag, const char *fim, const char *atr,
+static const char *findsAtr(const char *tag, const char *end_pos, const char *atr,
                            char *dst, int cap) {
-  char padrao[64];
+  char default_[64];
   const char *p, *v;
   int n;
-  snprintf(padrao, sizeof padrao, "%s=\"", atr);
-  p = strstr(tag, padrao);
-  if (!p || p > fim) { dst[0] = 0; return NULL; }
-  v = p + strlen(padrao);
+  snprintf(default_, sizeof default_, "%s=\"", atr);
+  p = strstr(tag, default_);
+  if (!p || p > end_pos) { dst[0] = 0; return NULL; }
+  v = p + strlen(default_);
   p = strchr(v, '"');
-  if (!p || p > fim) { dst[0] = 0; return NULL; }
+  if (!p || p > end_pos) { dst[0] = 0; return NULL; }
   n = (int)(p - v);
   if (n >= cap) n = cap - 1;
   memcpy(dst, v, (size_t)n); dst[n] = 0;
   return p;
 }
 
-static void desentidade(char *s) {
+static void unentity(char *s) {
   char *r = s, *w = s;
   while (*r) {
     if (*r == '&') {
@@ -323,25 +323,25 @@ static void desentidade(char *s) {
 }
 
 // --- grade em construcao (W_*) ----------------------------------------------------
-static int wCanalPorId(EpgGrade *g, const char *id) {
-  long lo = 0, hi = g->nCanais - 1;
+static int wChannelById(EpgGrade *g, const char *id) {
+  long lo = 0, hi = g->nChannels - 1;
   while (lo <= hi) {
     long m = (lo + hi) >> 1;
-    int c = strcmp(id, g->canais[g->ordemPorId[m]].id);
-    if (!c) return (int)g->ordemPorId[m];
+    int c = strcmp(id, g->channels[g->orderById[m]].id);
+    if (!c) return (int)g->orderById[m];
     if (c < 0) hi = m - 1; else lo = m + 1;
   }
   return -1;
 }
 
-static void wAddChave(EpgGrade *g, int i, const char *nome) {
-  char k[96]; int j, curta;
-  for (curta = 0; curta < 2; curta++) {
-    if (!normChave(nome, k, sizeof k, curta, NULL, 0) || !k[0]) continue;
-    for (j = 0; j < g->canais[i].nChaves; j++)
-      if (!strcmp(k, g->canais[i].chaves[j])) break;
-    if (j < g->canais[i].nChaves || g->canais[i].nChaves >= EPG_MAX_CHAVES) continue;
-    snprintf(g->canais[i].chaves[g->canais[i].nChaves++], 96, "%s", k);
+static void wAddKey(EpgGrade *g, int i, const char *name_str) {
+  char k[96]; int j, short_f;
+  for (short_f = 0; short_f < 2; short_f++) {
+    if (!normKey(name_str, k, sizeof k, short_f, NULL, 0) || !k[0]) continue;
+    for (j = 0; j < g->channels[i].nKeys; j++)
+      if (!strcmp(k, g->channels[i].keys[j])) break;
+    if (j < g->channels[i].nKeys || g->channels[i].nKeys >= EPG_MAX_KEYS) continue;
+    snprintf(g->channels[i].keys[g->channels[i].nKeys++], 96, "%s", k);
   }
 }
 
@@ -352,11 +352,11 @@ static void wAddChave(EpgGrade *g, int i, const char *nome) {
 // the last "/" returned "SP..cartoonito" and the key came out "spcartoonito" —
 // half a hundred BR1 channels were unmatchable ("cartoonito" was never
 // generated).
-static void wChavePorId(EpgGrade *g, int i) {
+static void wKeyById(EpgGrade *g, int i) {
   char buf[96], tmp[96];
   const char *s;
   unsigned k;
-  snprintf(buf, sizeof buf, "%s", g->canais[i].id);
+  snprintf(buf, sizeof buf, "%s", g->channels[i].id);
   { char *b = strrchr(buf, '.');
     if (b && (b - buf) > 2 && b[1] && b[2] && !b[3]) *b = 0; }   // ".br" do fim
   { char *dd = strstr(buf, "..");
@@ -371,11 +371,11 @@ static void wChavePorId(EpgGrade *g, int i) {
     tmp[k++] = (*s == '.' || *s == '_') ? ' ' : *s;
   }
   tmp[k] = 0;
-  wAddChave(g, i, tmp);
+  wAddKey(g, i, tmp);
 }
 
 // Reserves the initial vectors of a grid under construction. 0 = out of memory.
-static int wAbrir(EpgGrade *g) {
+static int wOpen(EpgGrade *g) {
   memset(g, 0, sizeof *g);
   g->capEvs = EPG_EVS_INI;
   g->evs = malloc(sizeof(EpgEv) * (size_t)g->capEvs);
@@ -387,7 +387,7 @@ static int wAbrir(EpgGrade *g) {
 
 // Ensures room for one more event, doubling up to the ceiling. 0 = ceiling or
 // out of memory; the caller discards the program (and the grid stays valid).
-static int wReservarEv(EpgGrade *g) {
+static int wReserveEv(EpgGrade *g) {
   if (g->nEvs < g->capEvs) return 1;
   if (g->capEvs >= EPG_EVS_MAX) return 0;
   { int cap = g->capEvs * 2 > EPG_EVS_MAX ? EPG_EVS_MAX : g->capEvs * 2;
@@ -400,7 +400,7 @@ static int wReservarEv(EpgGrade *g) {
 // Copies the title into the arena and returns the offset, or -1 if it didn't
 // fit (ceiling or out of memory). Doubles the arena when needed — that is why
 // whoever keeps the result keeps an offset, never a pointer (see EpgEv).
-static long wTitulo(EpgGrade *g, const char *s) {
+static long wTitle(EpgGrade *g, const char *s) {
   long n = (long)strlen(s) + 1, d;
   if (g->arenaN + n > g->arenaCap) {
     long cap = g->arenaCap;
@@ -418,114 +418,114 @@ static long wTitulo(EpgGrade *g, const char *s) {
 
 static int wCmpEv(const void *a, const void *b) {
   const EpgEv *x = a, *y = b;
-  if (x->canal != y->canal) return x->canal - y->canal;
+  if (x->channel != y->channel) return x->channel - y->channel;
   return (x->ini > y->ini) - (x->ini < y->ini);
 }
 
 // Closes the built grid: sorts the events, removes the BR1/BR2 duplicates (same
 // channel, same start and end) and measures each channel's window.
-static void wFechar(EpgGrade *g) {
+static void wClose(EpgGrade *g) {
   int i, w; long ini;
   qsort(g->evs, (size_t)g->nEvs, sizeof(EpgEv), wCmpEv);
   for (i = 0, w = 0; i < g->nEvs; i++)
-    if (w == 0 || g->evs[i].canal != g->evs[w-1].canal ||
-        g->evs[i].ini != g->evs[w-1].ini || g->evs[i].fim != g->evs[w-1].fim)
+    if (w == 0 || g->evs[i].channel != g->evs[w-1].channel ||
+        g->evs[i].ini != g->evs[w-1].ini || g->evs[i].end_pos != g->evs[w-1].end_pos)
       g->evs[w++] = g->evs[i];
   g->nEvs = w;
-  for (i = 0, ini = 0; i < g->nCanais; i++) {
-    g->canais[i].evIni = ini;
-    while (ini < g->nEvs && g->evs[ini].canal == i) ini++;
-    g->canais[i].evN = ini - g->canais[i].evIni;
+  for (i = 0, ini = 0; i < g->nChannels; i++) {
+    g->channels[i].evIni = ini;
+    while (ini < g->nEvs && g->evs[ini].channel == i) ini++;
+    g->channels[i].evN = ini - g->channels[i].evIni;
   }
 }
 
 // Processes a whole XMLTV buffer ON TOP of `g` (adds to what already exists —
 // BR1 and BR2 go through the same vectors). The buffer is written in place.
-static int wProcessar(EpgGrade *g, char *xml) {
-  char *p = xml, *fecha;
-  int n = 0, descartados = 0;
-  time_t agora = time(NULL);
+static int wProcess(EpgGrade *g, char *xml) {
+  char *p = xml, *closes;
+  int n = 0, discarded = 0;
+  time_t now = time(NULL);
 
   // PASSO 1: canais.
   while ((p = strstr(p, "<channel "))) {
     char id[96];
     int i;
-    fecha = strstr(p, "</channel>");
-    if (!fecha) break;
-    if (achaAtr(p, fecha, "id", id, sizeof id)) {
-      i = wCanalPorId(g, id);
+    closes = strstr(p, "</channel>");
+    if (!closes) break;
+    if (findsAtr(p, closes, "id", id, sizeof id)) {
+      i = wChannelById(g, id);
       if (i < 0) {
-        if (g->nCanais >= EPG_MAX_CANAL) break;
-        i = g->nCanais++;
-        memset(&g->canais[i], 0, sizeof g->canais[i]);
-        snprintf(g->canais[i].id, sizeof g->canais[i].id, "%s", id);
-        { int j = g->nCanais - 1;
-          while (j > 0 && strcmp(g->canais[g->ordemPorId[j-1]].id, id) > 0)
-            { g->ordemPorId[j] = g->ordemPorId[j-1]; j--; }
-          g->ordemPorId[j] = i; }
-        wChavePorId(g, i);
+        if (g->nChannels >= EPG_MAX_CHANNEL) break;
+        i = g->nChannels++;
+        memset(&g->channels[i], 0, sizeof g->channels[i]);
+        snprintf(g->channels[i].id, sizeof g->channels[i].id, "%s", id);
+        { int j = g->nChannels - 1;
+          while (j > 0 && strcmp(g->channels[g->orderById[j-1]].id, id) > 0)
+            { g->orderById[j] = g->orderById[j-1]; j--; }
+          g->orderById[j] = i; }
+        wKeyById(g, i);
       }
       { char *d = strstr(p, "<display-name");
-        if (d && d < fecha) {
+        if (d && d < closes) {
           char *a = strchr(d, '>'), *b = strstr(d, "</display-name>");
           if (a && b && a < b) {
-            char nome[96]; int tn = (int)(b - (a + 1));
-            if (tn > (int)sizeof nome - 1) tn = sizeof nome - 1;
-            memcpy(nome, a + 1, (size_t)tn); nome[tn] = 0;
-            desentidade(nome);
-            if (!g->canais[i].nome[0])
-              snprintf(g->canais[i].nome, sizeof g->canais[i].nome, "%s", nome);
-            wAddChave(g, i, nome);
+            char name_str[96]; int tn = (int)(b - (a + 1));
+            if (tn > (int)sizeof name_str - 1) tn = sizeof name_str - 1;
+            memcpy(name_str, a + 1, (size_t)tn); name_str[tn] = 0;
+            unentity(name_str);
+            if (!g->channels[i].name_str[0])
+              snprintf(g->channels[i].name_str, sizeof g->channels[i].name_str, "%s", name_str);
+            wAddKey(g, i, name_str);
           } }
       }
     }
-    p = fecha + 10;
+    p = closes + 10;
   }
 
   // PASSO 2: programas.
   p = xml;
   while ((p = strstr(p, "<programme "))) {
-    char id[96], iniS[32], fimS[32], *t;
+    char id[96], iniS[32], endS[32], *t;
     int ci;
     time_t ini, fimp;
-    fecha = strstr(p, "</programme>");
-    if (!fecha) break;
-    if (!achaAtr(p, fecha, "channel", id, sizeof id)) { p = fecha + 12; continue; }
-    ci = wCanalPorId(g, id);
-    if (ci < 0) { p = fecha + 12; continue; }
-    if (!achaAtr(p, fecha, "start", iniS, sizeof iniS) ||
-        !achaAtr(p, fecha, "stop",  fimS, sizeof fimS)) { p = fecha + 12; continue; }
-    ini = xmltvTempo(iniS); fimp = xmltvTempo(fimS);
-    if (fimp <= ini || fimp < agora - EPG_JANELA_PASSADO) { p = fecha + 12; continue; }
+    closes = strstr(p, "</programme>");
+    if (!closes) break;
+    if (!findsAtr(p, closes, "channel", id, sizeof id)) { p = closes + 12; continue; }
+    ci = wChannelById(g, id);
+    if (ci < 0) { p = closes + 12; continue; }
+    if (!findsAtr(p, closes, "start", iniS, sizeof iniS) ||
+        !findsAtr(p, closes, "stop",  endS, sizeof endS)) { p = closes + 12; continue; }
+    ini = xmltvTime(iniS); fimp = xmltvTime(endS);
+    if (fimp <= ini || fimp < now - EPG_WINDOW_PAST) { p = closes + 12; continue; }
     t = strstr(p, "<title");
-    if (t && t < fecha) {
+    if (t && t < closes) {
       char *a = strchr(t, '>'), *b = strstr(t, "</title>");
       if (a && b && a < b) {
         // A title longer than this doesn't exist in the source (measured maximum: 106
         // B); the cut is only protection against malformed XML.
-        char titulo[240]; int tn = (int)(b - (a + 1));
-        long copia;
-        if (tn > (int)sizeof titulo - 1) tn = sizeof titulo - 1;
-        memcpy(titulo, a + 1, (size_t)tn); titulo[tn] = 0;
-        desentidade(titulo);
-        if (!wReservarEv(g) || (copia = wTitulo(g, titulo)) < 0) {
-          descartados++;
+        char title_text[240]; int tn = (int)(b - (a + 1));
+        long copy;
+        if (tn > (int)sizeof title_text - 1) tn = sizeof title_text - 1;
+        memcpy(title_text, a + 1, (size_t)tn); title_text[tn] = 0;
+        unentity(title_text);
+        if (!wReserveEv(g) || (copy = wTitle(g, title_text)) < 0) {
+          discarded++;
         } else {
-          g->evs[g->nEvs].canal = ci;
+          g->evs[g->nEvs].channel = ci;
           g->evs[g->nEvs].ini   = ini;
-          g->evs[g->nEvs].fim   = fimp;
-          g->evs[g->nEvs].tit   = copia;
+          g->evs[g->nEvs].end_pos   = fimp;
+          g->evs[g->nEvs].ttl   = copy;
           g->nEvs++; n++;
         }
       }
     }
-    p = fecha + 12;
+    p = closes + 12;
   }
-  if (descartados) {
+  if (discarded) {
     // Hit the ceiling (EPG_EVS_MAX/EPG_ARENA_MAX) or ran out of memory. One line,
     // not one per program: the symptom in the guide is "the grid ends before the
     // end".
-    printf("[epg] %d programas descartados: teto de memoria da grade\n", descartados);
+    printf("[epg] %d programs discarded: grid memory cap\n", discarded);
     fflush(stdout);
   }
   return n;
@@ -534,42 +534,42 @@ static int wProcessar(EpgGrade *g, char *xml) {
 // --- loading: disk, network, gzip ---------------------------------------------------
 // The output buffer GROWS as the inflate advances — a fixed estimate (gz*10)
 // overflowed on the larger regional sources (PT1 compresses ~11x).
-static char *desgzip(const char *buf, long n, long *nOut) {
-  z_stream z; long cap = n * 6 + (1 << 20), feito = 0;
+static char *gunzip(const char *buf, long n, long *nOut) {
+  z_stream z; long cap = n * 6 + (1 << 20), made_it = 0;
   char *out = malloc((size_t)cap);
   if (!out) return NULL;
   memset(&z, 0, sizeof z);
   if (inflateInit2(&z, 16 + 15) != Z_OK) { free(out); return NULL; }
   z.next_in = (Bytef *)buf; z.avail_in = (uInt)n;
   for (;;) {
-    if (cap - feito < (1 << 16)) {                 // folga minima: dobra
+    if (cap - made_it < (1 << 16)) {                 // folga minima: dobra
       char *no = realloc(out, (size_t)(cap * 2));
       if (!no) { inflateEnd(&z); free(out); return NULL; }
       out = no; cap *= 2;
     }
-    z.next_out = (Bytef *)out + feito;
-    z.avail_out = (uInt)(cap - feito);
+    z.next_out = (Bytef *)out + made_it;
+    z.avail_out = (uInt)(cap - made_it);
     { int r = inflate(&z, 0);
-      feito = (long)z.total_out;
+      made_it = (long)z.total_out;
       if (r == Z_STREAM_END) break;
       if (r != Z_OK) { inflateEnd(&z); free(out); return NULL; } }
   }
   inflateEnd(&z);
-  *nOut = feito;
+  *nOut = made_it;
   return out;
 }
 
-static long arquivoIdade(const char *nome) {
-  char *ts = dados_ler(nome);
-  long velho = EPG_CACHE_SEG + 1;
-  if (ts) { long t = atol(ts); if (t > 0) velho = (long)time(NULL) - t; free(ts); }
-  return velho;
+static long fileAge(const char *name_str) {
+  char *ts = data_read(name_str);
+  long old = EPG_CACHE_SEC + 1;
+  if (ts) { long t = atol(ts); if (t > 0) old = (long)time(NULL) - t; free(ts); }
+  return old;
 }
 
 // THE CACHE KEEPS THE .gz AS IT CAME FROM THE NETWORK, and not the opened XML
 // (23/09/2026).
 //
-// On Tizen the data folder is IDBFS: the next flush (dados.c) hands IndexedDB
+// On Tizen the data folder is IDBFS: the next flush (data.c) hands IndexedDB
 // the WHOLE CONTENT of each changed file, cloned at once in a task on the MAIN
 // THREAD (IDBFS.reconcile -> store.put, in the getRemoteSet callback — outside
 // even the log's `idbfs=N/X ms`, which only measures the scan). With the XML
@@ -582,26 +582,26 @@ static long arquivoIdade(const char *nome) {
 // thread, which already paid it on the first load.
 //
 // Direct write to the path, under the FS lock that Tizen requires.
-static void gravarGz(int i, const char *gz, long n) {
+static void writeGz(int i, const char *gz, long n) {
   char cam[640], tbuf[24]; FILE *f;
   int ok = 0;
-  if (!dados_caminho(cam, sizeof cam, CACHE_GZ[i])) return;
-  dados_fs_travar();
+  if (!data_path(cam, sizeof cam, CACHE_GZ[i])) return;
+  data_fs_lock();
   f = fopen(cam, "wb");
   if (f) { ok = fwrite(gz, 1, (size_t)n, f) == (size_t)n; ok = (fclose(f) == 0) && ok; }
-  dados_fs_liberar();
+  data_fs_free();
   if (!ok) return;
   snprintf(tbuf, sizeof tbuf, "%ld", (long)time(NULL));
-  dados_gravar_leve(CACHE_TS[i], tbuf);
-  dados_marcar_sujo(1);
+  data_write_light(CACHE_TS[i], tbuf);
+  data_mark_dirty(1);
 }
 
-// Reads the .gz from the cache (binary: dados_ler cuts at the first NUL).
-static char *lerGz(int i, long *n) {
+// Reads the .gz from the cache (binary: data_read cuts at the first NUL).
+static char *readGz(int i, long *n) {
   char cam[640]; FILE *f; char *b = NULL; long t;
   *n = 0;
-  if (!dados_caminho(cam, sizeof cam, CACHE_GZ[i])) return NULL;
-  dados_fs_travar();
+  if (!data_path(cam, sizeof cam, CACHE_GZ[i])) return NULL;
+  data_fs_lock();
   f = fopen(cam, "rb");
   if (f) {
     fseek(f, 0, SEEK_END); t = ftell(f); fseek(f, 0, SEEK_SET);
@@ -611,13 +611,13 @@ static char *lerGz(int i, long *n) {
     }
     fclose(f);
   }
-  dados_fs_liberar();
+  data_fs_free();
   return b;
 }
 
 // gzip -> XML with the NUL at the end (the parser treats it as text).
-static char *abrirGz(const char *gz, long ngz, long *nOut) {
-  char *xml = desgzip(gz, ngz, nOut), *c;
+static char *openGz(const char *gz, long ngz, long *nOut) {
+  char *xml = gunzip(gz, ngz, nOut), *c;
   if (!xml) return NULL;
   c = realloc(xml, (size_t)*nOut + 1);
   if (!c) { free(xml); return NULL; }
@@ -625,81 +625,81 @@ static char *abrirGz(const char *gz, long ngz, long *nOut) {
   return c;
 }
 
-static char *obterXml(int i, long *nOut) {
+static char *getXml(int i, long *nOut) {
   char *xml;
   long ngz = 0;
   char *gz;
   // The old cache, of opened XML, goes away: on Tizen it was the largest IDBFS
-  // flush. Without a file, dados_apagar does nothing.
-  { static int limpou[EPG_N_FONTES];
-    if (!limpou[i]) { limpou[i] = 1; dados_apagar(CACHE_XML[i]); } }
+  // flush. Without a file, data_erase does nothing.
+  { static int cleared[EPG_N_SOURCES];
+    if (!cleared[i]) { cleared[i] = 1; data_erase(CACHE_XML[i]); } }
   // Fresh cache first: the opening doesn't pay the network when the day's file
   // is already on the device.
-  if (arquivoIdade(CACHE_TS[i]) < EPG_CACHE_SEG) {
-    gz = lerGz(i, &ngz);
-    xml = gz ? abrirGz(gz, ngz, nOut) : NULL;
+  if (fileAge(CACHE_TS[i]) < EPG_CACHE_SEC) {
+    gz = readGz(i, &ngz);
+    xml = gz ? openGz(gz, ngz, nOut) : NULL;
     free(gz);
     if (xml && xml[0] == '<') return xml;
     free(xml);
   }
-  gz = rede_baixar_bin(FONTE[i], 60, &ngz);
+  gz = net_download_bin(SOURCE[i], 60, &ngz);
   if (!gz) return NULL;
-  xml = abrirGz(gz, ngz, nOut);
-  if (xml && xml[0] == '<') gravarGz(i, gz, ngz);
+  xml = openGz(gz, ngz, nOut);
+  if (xml && xml[0] == '<') writeGz(i, gz, ngz);
   free(gz);
   return xml;
 }
 
-static void *fioEpg(void *u) {
+static void *threadEpg(void *u) {
   int i, ok = 0;
   (void)u;
-  if (!wAbrir(&W)) { pendPronto = 1; pendOk = 0; return NULL; }
-  for (i = 0; i < EPG_N_FONTES; i++) {
+  if (!wOpen(&W)) { pendReady = 1; pendOk = 0; return NULL; }
+  for (i = 0; i < EPG_N_SOURCES; i++) {
     long n = 0;
-    char *xml = obterXml(i, &n);
+    char *xml = getXml(i, &n);
     if (xml) {
-      int achou = wProcessar(&W, xml);
-      printf("[epg] %s: %d programas\n", CACHE_XML[i], achou);
+      int found = wProcess(&W, xml);
+      printf("[epg] %s: %d programs\n", CACHE_XML[i], found);
       fflush(stdout);
       free(xml);
       ok = 1;
     }
   }
-  wFechar(&W);
-  pendPronto = 1; pendOk = ok;
+  wClose(&W);
+  pendReady = 1; pendOk = ok;
   return NULL;
 }
 
 // --- API ---------------------------------------------------------------------------
-void epg_iniciar(void) {
+void epg_start(void) {
   pthread_t t;
-  if (fioVivo) return;
-  fioVivo = 1;
-  estado = EPG_BAIXANDO;
-  if (pthread_create(&t, NULL, fioEpg, NULL) != 0) { fioVivo = 0; estado = EPG_FALHOU; }
+  if (threadLive) return;
+  threadLive = 1;
+  state = EPG_DOWNLOADING;
+  if (pthread_create(&t, NULL, threadEpg, NULL) != 0) { threadLive = 0; state = EPG_FAILED; }
   else pthread_detach(t);
 }
 
-int epg_estado(void) { return estado; }
+int epg_state(void) { return state; }
 
-void epg_passo(void) {
-  if (pendPronto) {
-    pthread_mutex_lock(&trava);
+void epg_step(void) {
+  if (pendReady) {
+    pthread_mutex_lock(&lock);
     free(P.evs); free(P.arena);
     P = W;
     memset(&W, 0, sizeof W);
-    carregadaEm = time(NULL);
-    estado = pendOk ? EPG_PRONTO : EPG_FALHOU;
-    pendPronto = 0;
-    fioVivo = 0;
-    pthread_mutex_unlock(&trava);
+    loadedEm = time(NULL);
+    state = pendOk ? EPG_READY : EPG_FAILED;
+    pendReady = 0;
+    threadLive = 0;
+    pthread_mutex_unlock(&lock);
     // The coverage goes in the log so the next measurement doesn't depend on a
     // script: "+3,4 d" is the horizon the source delivered in this load.
     { time_t ji = 0, jf = 0, ag = time(NULL);
-      epg_janela_total(&ji, &jf);
-      printf("[epg] grade publicada: %d canais, %d programas, %ld B de titulo; "
-             "cobre de %+.1f d a %+.1f d\n",
-             P.nCanais, P.nEvs, P.arenaN,
+      epg_window_total(&ji, &jf);
+      printf("[epg] grid published: %d channels, %d programs, %ld B of titles; "
+             "covers %+.1f d to %+.1f d\n",
+             P.nChannels, P.nEvs, P.arenaN,
              jf ? (double)(ji - ag) / 86400.0 : 0.0,
              jf ? (double)(jf - ag) / 86400.0 : 0.0); }
     fflush(stdout);
@@ -708,9 +708,9 @@ void epg_passo(void) {
   // Old grid and the thread stopped: tries again when the clock says the cache
   // has aged (the download decides by itself whether to reuse the file or
   // download again).
-  if (estado == EPG_PRONTO && !fioVivo &&
-      time(NULL) - carregadaEm > EPG_CACHE_SEG)
-    epg_iniciar();
+  if (state == EPG_READY && !threadLive &&
+      time(NULL) - loadedEm > EPG_CACHE_SEC)
+    epg_start();
 }
 
 // The grid lists channels WITHOUT a program: the real BR1 has 266 <channel> and
@@ -721,223 +721,223 @@ void epg_passo(void) {
 // another channel with the same key that has a program; if there is none, the
 // empty one stays (the mold test matches channels without a program on purpose,
 // and an empty match is no worse than none). Call with the lock held.
-static int comGrade(int i, const char *chave) {
+static int withGrade(int i, const char *key2) {
   int j, c;
-  if (i < 0 || P.canais[i].evN > 0 || !chave) return i;
-  for (j = 0; j < P.nCanais; j++) {
-    if (P.canais[j].evN <= 0) continue;
-    for (c = 0; c < P.canais[j].nChaves; c++)
-      if (!strcmp(chave, P.canais[j].chaves[c])) return j;
+  if (i < 0 || P.channels[i].evN > 0 || !key2) return i;
+  for (j = 0; j < P.nChannels; j++) {
+    if (P.channels[j].evN <= 0) continue;
+    for (c = 0; c < P.channels[j].nKeys; c++)
+      if (!strcmp(key2, P.channels[j].keys[c])) return j;
   }
   return i;
 }
 
-int epg_match(const char *nome) {
+int epg_match(const char *name_str) {
   char k1[96], k2[96], prim[48];
-  int i, j, c, melhor = -1;
-  long melhorTam = 0, t;
-  const char *chave = NULL;             // the grid key that matched
-  if (estado != EPG_PRONTO || !nome || !nome[0]) return -1;
-  normChave(nome, k1, sizeof k1, 0, NULL, 0);
-  normChave(nome, k2, sizeof k2, 1, prim, sizeof prim);
+  int i, j, c, best = -1;
+  long bestSize = 0, t;
+  const char *key2 = NULL;             // the grid key that matched
+  if (state != EPG_READY || !name_str || !name_str[0]) return -1;
+  normKey(name_str, k1, sizeof k1, 0, NULL, 0);
+  normKey(name_str, k2, sizeof k2, 1, prim, sizeof prim);
   if (!k1[0]) return -1;
 
-  pthread_mutex_lock(&trava);
-  #define DEVOLVE(idx, kv) do { int r_ = comGrade((idx), (kv)); \
-    pthread_mutex_unlock(&trava); return r_; } while (0)
+  pthread_mutex_lock(&lock);
+  #define RETURNS(idx, kv) do { int r_ = withGrade((idx), (kv)); \
+    pthread_mutex_unlock(&lock); return r_; } while (0)
   // 1. exata
-  for (i = 0; i < P.nCanais; i++)
-    for (j = 0; j < P.canais[i].nChaves; j++)
-      if (!strcmp(k1, P.canais[i].chaves[j]) ||
-          (k2[0] && !strcmp(k2, P.canais[i].chaves[j])))
-        DEVOLVE(i, P.canais[i].chaves[j]);
+  for (i = 0; i < P.nChannels; i++)
+    for (j = 0; j < P.channels[i].nKeys; j++)
+      if (!strcmp(k1, P.channels[i].keys[j]) ||
+          (k2[0] && !strcmp(k2, P.channels[i].keys[j])))
+        RETURNS(i, P.channels[i].keys[j]);
 
   // 2. apelido
   for (j = 0; j < (int)(sizeof ALIAS / sizeof ALIAS[0]); j++)
     if (!strcmp(k1, ALIAS[j][0]) || (k2[0] && !strcmp(k2, ALIAS[j][0]))) {
-      for (i = 0; i < P.nCanais; i++)
-        for (c = 0; c < P.canais[i].nChaves; c++)
-          if (!strcmp(ALIAS[j][1], P.canais[i].chaves[c]))
-            DEVOLVE(i, ALIAS[j][1]);
+      for (i = 0; i < P.nChannels; i++)
+        for (c = 0; c < P.channels[i].nKeys; c++)
+          if (!strcmp(ALIAS[j][1], P.channels[i].keys[c]))
+            RETURNS(i, ALIAS[j][1]);
     }
 
   // 3. the grid is a prefix of the channel ("recordtvpaulista" -> "recordtv")
   t = (long)strlen(k1);
-  for (i = 0; i < P.nCanais; i++)
-    for (j = 0; j < P.canais[i].nChaves; j++) {
-      long tc = (long)strlen(P.canais[i].chaves[j]);
+  for (i = 0; i < P.nChannels; i++)
+    for (j = 0; j < P.channels[i].nKeys; j++) {
+      long tc = (long)strlen(P.channels[i].keys[j]);
       if (tc >= 4 && tc < t &&
-          !strncmp(k1, P.canais[i].chaves[j], (size_t)tc) && tc > melhorTam)
-        { melhor = i; melhorTam = tc; chave = P.canais[i].chaves[j]; }
+          !strncmp(k1, P.channels[i].keys[j], (size_t)tc) && tc > bestSize)
+        { best = i; bestSize = tc; key2 = P.channels[i].keys[j]; }
     }
-  if (melhor >= 0) DEVOLVE(melhor, chave);
+  if (best >= 0) RETURNS(best, key2);
 
   // 4. the channel is a prefix of ONLY ONE grid key (ambiguous doesn't match)
   { int nCand = 0;
     if (t >= 4)
-      for (i = 0; i < P.nCanais; i++)
-        for (j = 0; j < P.canais[i].nChaves; j++)
-          if ((long)strlen(P.canais[i].chaves[j]) > t &&
-              !strncmp(P.canais[i].chaves[j], k1, (size_t)t) && melhor != i) {
-            melhor = i; nCand++; chave = P.canais[i].chaves[j];
+      for (i = 0; i < P.nChannels; i++)
+        for (j = 0; j < P.channels[i].nKeys; j++)
+          if ((long)strlen(P.channels[i].keys[j]) > t &&
+              !strncmp(P.channels[i].keys[j], k1, (size_t)t) && best != i) {
+            best = i; nCand++; key2 = P.channels[i].keys[j];
           }
-    if (nCand == 1) DEVOLVE(melhor, chave); }
+    if (nCand == 1) RETURNS(best, key2); }
 
   // 5. a long grid key appears WHOLE inside the channel name:
   // "TV Cidade - RecordTV" carries "recordtv" at the end. The longest key wins
   // ("recordtv" > "record"); a tie in length is only ambiguity if it is a
   // DIFFERENT key — the same key on two channels is the network duplicated in
   // the grid (Record.TV.br, SP..Record...), not two networks.
-  { long melhorTc = 0; int ambig = 0; const char *melhorChave = NULL;
-    melhor = -1;
-    for (i = 0; i < P.nCanais; i++)
-      for (j = 0; j < P.canais[i].nChaves; j++) {
-        const char *kv = P.canais[i].chaves[j];
+  { long bestTc = 0; int ambig = 0; const char *bestKey = NULL;
+    best = -1;
+    for (i = 0; i < P.nChannels; i++)
+      for (j = 0; j < P.channels[i].nKeys; j++) {
+        const char *kv = P.channels[i].keys[j];
         long tc = (long)strlen(kv);
         if (tc < 6 || t <= tc) continue;
         if (!strstr(k1, kv) && !(k2[0] && strstr(k2, kv))) continue;
-        if (tc > melhorTc) { melhorTc = tc; melhor = i; melhorChave = kv; ambig = 0; }
-        else if (tc == melhorTc && i != melhor &&
-                 !(melhorChave && !strcmp(melhorChave, kv)))
+        if (tc > bestTc) { bestTc = tc; best = i; bestKey = kv; ambig = 0; }
+        else if (tc == bestTc && i != best &&
+                 !(bestKey && !strcmp(bestKey, kv)))
           ambig = 1;
       }
-    if (melhor >= 0 && !ambig) DEVOLVE(melhor, melhorChave); }
+    if (best >= 0 && !ambig) RETURNS(best, bestKey); }
 
   // 6. the channel's first useful token IS the whole grid key: it is the rule
   // for the regional affiliate — "SBT RJ"/"SBT Thathi Vale" inherit the grid of
   // the "sbt" network. Minimum 3 letters so a network acronym doesn't stick to
   // just anyone.
   if (prim[0] && (long)strlen(prim) >= 3)
-    for (i = 0; i < P.nCanais; i++)
-      for (j = 0; j < P.canais[i].nChaves; j++)
-        if (!strcmp(prim, P.canais[i].chaves[j]))
-          DEVOLVE(i, P.canais[i].chaves[j]);
-  #undef DEVOLVE
-  pthread_mutex_unlock(&trava);
+    for (i = 0; i < P.nChannels; i++)
+      for (j = 0; j < P.channels[i].nKeys; j++)
+        if (!strcmp(prim, P.channels[i].keys[j]))
+          RETURNS(i, P.channels[i].keys[j]);
+  #undef RETURNS
+  pthread_mutex_unlock(&lock);
   return -1;
 }
 
 // Copies event m of the published grid into *p, resolving the title in the
 // arena. Call with the lock held.
 static void pubProg(long m, EpgProg *p) {
-  p->ini = P.evs[m].ini; p->fim = P.evs[m].fim; p->titulo = P.arena + P.evs[m].tit;
+  p->ini = P.evs[m].ini; p->end_pos = P.evs[m].end_pos; p->title_text = P.arena + P.evs[m].ttl;
 }
 
 // First event of the channel that has not yet ended at `t` (end > t), or -1.
 // A channel's events are sorted by start and, in practice, do not overlap
 // (the source emits a sequence), so "end > t" is monotonic and binary search
 // holds. Call with the lock held.
-static long pubPrimeiroVivo(int epg, time_t t) {
-  long lo = P.canais[epg].evIni, hi = lo + P.canais[epg].evN - 1, m = -1;
+static long pubFirstLive(int epg, time_t t) {
+  long lo = P.channels[epg].evIni, hi = lo + P.channels[epg].evN - 1, m = -1;
   while (lo <= hi) {
     long mid = (lo + hi) >> 1;
-    if (P.evs[mid].fim <= t) lo = mid + 1;
+    if (P.evs[mid].end_pos <= t) lo = mid + 1;
     else { m = mid; hi = mid - 1; }
   }
   return m;
 }
 
-int epg_agora(int epg, time_t agora, EpgProg *p) {
+int epg_now(int epg, time_t now, EpgProg *p) {
   long m;
   int ok = 0;
-  if (epg < 0 || epg >= P.nCanais) return 0;
-  pthread_mutex_lock(&trava);
-  m = pubPrimeiroVivo(epg, agora);
-  if (m >= 0 && P.evs[m].ini <= agora) { pubProg(m, p); ok = 1; }
-  pthread_mutex_unlock(&trava);
+  if (epg < 0 || epg >= P.nChannels) return 0;
+  pthread_mutex_lock(&lock);
+  m = pubFirstLive(epg, now);
+  if (m >= 0 && P.evs[m].ini <= now) { pubProg(m, p); ok = 1; }
+  pthread_mutex_unlock(&lock);
   return ok;
 }
 
-int epg_proximo(int epg, time_t agora, int k, EpgProg *p) {
-  long m, topo;
+int epg_next(int epg, time_t now, int k, EpgProg *p) {
+  long m, top;
   int ok = 0;
-  if (epg < 0 || epg >= P.nCanais || k < 0) return 0;
-  pthread_mutex_lock(&trava);
-  topo = P.canais[epg].evIni + P.canais[epg].evN;
-  m = pubPrimeiroVivo(epg, agora);
+  if (epg < 0 || epg >= P.nChannels || k < 0) return 0;
+  pthread_mutex_lock(&lock);
+  top = P.channels[epg].evIni + P.channels[epg].evN;
+  m = pubFirstLive(epg, now);
   // m = program on air (or the first future one); the "next" skips what is on air
-  if (m >= 0 && P.evs[m].ini <= agora) m++;
+  if (m >= 0 && P.evs[m].ini <= now) m++;
   if (m >= 0) {
     m += k;
-    if (m < topo) { pubProg(m, p); ok = 1; }
+    if (m < top) { pubProg(m, p); ok = 1; }
   }
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_unlock(&lock);
   return ok;
 }
 
-int epg_janela(int epg, time_t *ini, time_t *fim) {
+int epg_window(int epg, time_t *ini, time_t *end_pos) {
   int ok = 0;
-  if (epg < 0 || epg >= P.nCanais) return 0;
-  pthread_mutex_lock(&trava);
-  if (P.canais[epg].evN > 0) {
-    long a = P.canais[epg].evIni, b = a + P.canais[epg].evN - 1;
+  if (epg < 0 || epg >= P.nChannels) return 0;
+  pthread_mutex_lock(&lock);
+  if (P.channels[epg].evN > 0) {
+    long a = P.channels[epg].evIni, b = a + P.channels[epg].evN - 1;
     // The last by START is almost always the last by end; if the source brings a
     // long event before a short one, `fim` comes out smaller than the real one —
     // an error on the conservative side ("covers less"), never claims coverage
     // it doesn't have.
     if (ini) *ini = P.evs[a].ini;
-    if (fim) *fim = P.evs[b].fim;
+    if (end_pos) *end_pos = P.evs[b].end_pos;
     ok = 1;
   }
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_unlock(&lock);
   return ok;
 }
 
-int epg_janela_total(time_t *ini, time_t *fim) {
+int epg_window_total(time_t *ini, time_t *end_pos) {
   int i, ok = 0;
   time_t a = 0, b = 0;
-  pthread_mutex_lock(&trava);
-  for (i = 0; i < P.nCanais; i++) {
-    if (P.canais[i].evN <= 0) continue;
-    { long x = P.canais[i].evIni, y = x + P.canais[i].evN - 1;
+  pthread_mutex_lock(&lock);
+  for (i = 0; i < P.nChannels; i++) {
+    if (P.channels[i].evN <= 0) continue;
+    { long x = P.channels[i].evIni, y = x + P.channels[i].evN - 1;
       if (!ok || P.evs[x].ini < a) a = P.evs[x].ini;
-      if (!ok || P.evs[y].fim > b) b = P.evs[y].fim;
+      if (!ok || P.evs[y].end_pos > b) b = P.evs[y].end_pos;
       ok = 1; }
   }
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_unlock(&lock);
   if (ini) *ini = a;
-  if (fim) *fim = b;
+  if (end_pos) *end_pos = b;
   return ok;
 }
 
 int epg_total(int epg) {
-  if (epg < 0 || epg >= P.nCanais) return 0;
-  return (int)P.canais[epg].evN;
+  if (epg < 0 || epg >= P.nChannels) return 0;
+  return (int)P.channels[epg].evN;
 }
 
-int epg_faixa(int epg, time_t de, time_t ate, EpgProg *out, int cap) {
-  long m, topo;
+int epg_track(int epg, time_t of, time_t until, EpgProg *out, int cap) {
+  long m, top;
   int n = 0;
-  if (epg < 0 || epg >= P.nCanais || ate <= de) return 0;
-  pthread_mutex_lock(&trava);
-  topo = P.canais[epg].evIni + P.canais[epg].evN;
-  m = pubPrimeiroVivo(epg, de);           // first with end > de
+  if (epg < 0 || epg >= P.nChannels || until <= of) return 0;
+  pthread_mutex_lock(&lock);
+  top = P.channels[epg].evIni + P.channels[epg].evN;
+  m = pubFirstLive(epg, of);           // first with end > de
   if (m >= 0)
-    for (; m < topo && P.evs[m].ini < ate; m++, n++)
+    for (; m < top && P.evs[m].ini < until; m++, n++)
       if (out && n < cap) pubProg(m, &out[n]);
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_unlock(&lock);
   return n;
 }
 
 // --- teste ----------------------------------------------------------------------------
-void epg_teste_limpar(void) {
-  pthread_mutex_lock(&trava);
+void epg_test_clear(void) {
+  pthread_mutex_lock(&lock);
   free(P.evs); free(P.arena); memset(&P, 0, sizeof P);
   free(W.evs); free(W.arena); memset(&W, 0, sizeof W);
-  estado = EPG_PARADO; fioVivo = 0; pendPronto = 0;
-  pthread_mutex_unlock(&trava);
+  state = EPG_STOPPED; threadLive = 0; pendReady = 0;
+  pthread_mutex_unlock(&lock);
 }
 
-int epg_xml_processar(char *xml) {
+int epg_xml_process(char *xml) {
   int n;
-  epg_teste_limpar();
-  if (!wAbrir(&W)) return -1;
-  n = wProcessar(&W, xml);
-  wFechar(&W);
-  pthread_mutex_lock(&trava);
+  epg_test_clear();
+  if (!wOpen(&W)) return -1;
+  n = wProcess(&W, xml);
+  wClose(&W);
+  pthread_mutex_lock(&lock);
   free(P.evs); free(P.arena);
   P = W; memset(&W, 0, sizeof W);
-  estado = EPG_PRONTO;
-  pthread_mutex_unlock(&trava);
+  state = EPG_READY;
+  pthread_mutex_unlock(&lock);
   return n;
 }

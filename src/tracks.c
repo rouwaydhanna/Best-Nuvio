@@ -1,0 +1,1529 @@
+#include "autosync.h"
+#include "sub_pref.h"
+#include "sub_memo.h"
+#include "data.h"
+#include "tracks.h"
+#include "lang.h"
+#include "player.h"
+#include "video.h"
+#include "addons.h"
+#include "gfx.h"
+#include "text.h"
+#include "anim.h"
+#include "layout.h"
+#include "subtitle.h"
+#include "subtitle_engine.h"
+#include "ass_render.h"
+#include "settings.h"
+#include "catalog.h"
+#include "streams.h"
+#include "subtitle_match.h"
+#include "subtitle_catalog.h"
+#include "langs.h"
+#include "layout.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <math.h>
+
+// O painel webOS do Enhanced mede 640px e fica a 64px da borda direita.
+#define FX_LINE   76.0f
+#define FX_OPTION   104.0f
+#define FX_X       1216.0f
+#define FX_W       640.0f
+#define FX_MAX_GROUPS (SUB_MAX + 2)
+
+static int is_open_f, column, focus[3];
+// Rolagem do audio e do estilo; idiomas e opcoes de legenda tem janelas proprias.
+static int scroll[3];
+// Quantas linhas cabem no painel. Calculada no desenho (depende da altura
+// escolhida ali) e lida pelo tratamento de tecla, que roda antes.
+static int visible_ones = 8;
+// Autosync: run pending for the addon subtitle just chosen; run asked by hand.
+static int autoPending, autoRequestManual;
+// SUBTITLE TIMING (subtitle sync): key of the subtitle on screen in sub_memo.c
+// ("" = nothing to remember), whether the subtitle on screen was picked by the
+// app (then autosync may swap it for a better one of the same language), and
+// the quick timing card (CH +/-).
+static char syncKey[SUB_MEMO_KEY];
+static int subChoiceAuto, hintSyncShown, syncDirty, embeddedChecked;
+// FOLLOW-UP CHECKS: after autosync lined the subtitle up against the embedded
+// track, the film is checked again further on (a cut or an ad break the
+// subtitle lacks shows up only later). checkUntil = media time compared so far.
+static int check;
+static double checkUntil;
+static AutosyncRef checkRef;
+static Uint32 syncChangedEm;
+static int timeIsOpen;
+static Uint32 timeUntil;
+static float timeAnim;
+static void storeSync(int origin);
+static void restoreSync(int i);
+static int startAutosync(int manual);
+static void openTime(int withDeadline);
+static void adjustScroll(void);
+static float anim;
+static int pageStyle, pageMix, focusHeader, focusLang, focusOption, focusOptions;
+static int scrollLang, scrollOption;
+static int styleSide = -1;
+// 1.6 sheet: focus is on the Audio column (else languages/options, see focusOptions).
+static int inAudio;
+static int syncSpeech, syncCaptured, syncN, syncFocus, syncNotice;
+static int syncOffset, syncStart, syncTotal;
+static double syncTime;
+static SubtitleCue syncCues[7];
+
+static int loadLines(int offset) {
+  return subtitle_lines(player_sub_time_file(syncTime),
+                       offset, syncCues, 7, &syncFocus,
+                       &syncStart, &syncTotal);
+}
+
+static void colorFocusTrack(float *r, float *g, float *b) {
+  float ar, ag, ab, lum, k = 0.74f;
+  settings_accent(&ar, &ag, &ab);
+  lum = 0.2126f * ar + 0.7152f * ag + 0.0722f * ab;
+  if (lum > 0.88f) k = 0.88f;
+  *r = 0.055f + (ar - 0.055f) * k;
+  *g = 0.058f + (ag - 0.058f) * k;
+  *b = 0.068f + (ab - 0.068f) * k;
+}
+
+// Qual legenda EXTERNA (OpenSubtitles) esta valendo, em indice da lista
+// combinada — ou -1 quando a ativa e embutida ou nao ha nenhuma.
+//
+// Isto vive aqui e nao no video.c porque o pipeline nao devolve essa
+// informacao: video_subtitle_external manda o setSubtitleSource com a URL e o
+// subCurrent do video.c fica intocado, apontando para a legenda EMBUTIDA de
+// antes. Sem esta variavel, escolher uma legenda do OpenSubtitles fazia a
+// marca de "ativa" ficar em outra linha (ou em "Desativada") e a folha
+// reabria com o foco no lugar errado — a legenda certa tocava, so a folha
+// mentia sobre qual era.
+static int subExternal = -1;
+static char subExternalUrl[4096],subExternalProvider[64];
+
+static int subAuto;
+static Uint32 subAutoSince;
+static int ehPgs(const VideoTrack *f) { return f && !strcmp(f->codec,"S_HDMV/PGS"); }
+static int ehAss(const VideoTrack *f) { return f && (!strcmp(f->codec,"S_TEXT/ASS") || !strcmp(f->codec,"S_TEXT/SSA")); }
+int tracks_subtitle_embedded_in_tv(void) {
+#if (defined(__arm__) && !defined(__ANDROID__)) || defined(__EMSCRIPTEN__)
+  return subtitle_engine_native();
+#else
+  return 0; /* Mac/Media3 deliver cues to the app, not to a native video plane. */
+#endif
+}
+void tracks_restart(void) {
+  if (syncDirty) storeSync(SUB_MEMO_MANUAL);
+  autosync_cancel();
+  syncKey[0]=0;subChoiceAuto=syncDirty=timeIsOpen=embeddedChecked=0;
+  subExternal=-1;subExternalUrl[0]=0;autoPending=autoRequestManual=0;check=0;is_open_f=syncSpeech=0;subAuto=1;subAutoSince=0;
+  subtitle_engine_reset();
+}
+static int subtitleActive(void) {
+  if(subExternalUrl[0]) {
+    for(int i=0;i<addons_n_subtitles();i++) {
+      const Subtitle *l=addons_subtitle(i);
+      if(l && !strcmp(l->url,subExternalUrl) && !strcmp(l->provider,subExternalProvider))return video_n_subtitle()+i;
+    }
+    return -1; // pending lookup must not mark an unrelated option as active
+  }
+  if(subExternal>=0)return subExternal;
+  int selected=subtitle_engine_selected();
+  return selected>=0?selected:video_subtitle_current();
+}
+
+// Paineis separados: 0 = Audio, 1 = Legendas. Cada um tem cabecalho e paginas.
+static int mode;
+// O painel de legenda tem idiomas e faixas empilhados; Estilo e outra pagina.
+#define FX_COL_STYLE 2
+#define FX_N_STYLE   12
+#define FX_EST_SOURCE  8
+#define FX_EST_SYNC   9
+#define FX_EST_AUTO   10
+
+typedef struct { char code[32]; char name_str[72]; int total; } FxGroup;
+static FxGroup groups[FX_MAX_GROUPS];
+static int nGroups, orderSub[SUB_MAX], orderN;
+static unsigned orderVersion=(unsigned)-1;
+static int compareOption(const void *a,const void *b) {
+  int x=*(const int *)a,y=*(const int *)b;
+  const Subtitle *l=addons_subtitle(x),*r=addons_subtitle(y);
+  int n=l && r?subtitle_option_compare(l,r):0;
+  return n?n:x-y;
+}
+static int evidenceSubtitle(int idx_) {
+  const Stream *s = stream_item(stream_current());
+  const Subtitle *l = addons_subtitle(idx_);
+  const char *source2;
+  double fps;
+  int fileMatch, releaseMatch;
+  if (!s || !l) return 0;
+  source2 = s->file[0] ? s->file :
+          s->title_text[0] && (strstr(s->title_text, ".mkv") || strstr(s->title_text, ".mp4"))
+            ? s->title_text :
+          (strstr(s->url, ".mkv") || strstr(s->url, ".mp4")) ? s->url : NULL;
+  if (!source2) return 0;
+  fps = video_fps_current();
+  fileMatch = subtitle_release_match(source2, l->file, fps, l->fps, 1);
+  releaseMatch = subtitle_release_match(source2, l->release, fps, l->fps, 1);
+  if (!fileMatch && !releaseMatch) return 0;
+  return (fileMatch ? 2 : 1) + (fps > 0 && l->fps > 0 ? 2 : 0);
+}
+
+static int priorityGroup(const FxGroup *group2) {
+  const char *first = lang_subtitle(), *second = lang_subtitle2();
+  if (first && *first && strcasecmp(first, "none")) {
+    if (!strcasecmp(group2->code, lang_group_code(first))) return 0;
+    if (lang_match(group2->code, first)) return 1;
+  }
+  if (second && *second && strcasecmp(second, "none")) {
+    if (!strcasecmp(group2->code, lang_group_code(second))) return 2;
+    if (lang_match(group2->code, second)) return 3;
+  }
+  return !strcmp(group2->code, "und") ? 5 : 4;
+}
+
+static void buildGroups(void) {
+  unsigned version=addons_subtitles_version();
+  int total=addons_n_subtitles();if(total>SUB_MAX)total=SUB_MAX;
+  if(version!=orderVersion || total!=orderN) {
+    orderVersion=version;orderN=total;
+    for(int i=0;i<total;i++)orderSub[i]=i;
+    qsort(orderSub,(size_t)total,sizeof orderSub[0],compareOption);
+  }
+  char focusPrev[32] = "";
+  if (focusLang >= 0 && focusLang < nGroups)
+    snprintf(focusPrev, sizeof focusPrev, "%s", groups[focusLang].code);
+  nGroups = 1;
+  memset(groups, 0, sizeof groups);
+  snprintf(groups[0].name_str, sizeof groups[0].name_str, "%s", i18n("None"));
+  if (video_n_subtitle() > 0) {
+    snprintf(groups[1].code, sizeof groups[1].code, "embedded");
+    snprintf(groups[1].name_str, sizeof groups[1].name_str, "%s", i18n("Embedded"));
+    groups[1].total = video_n_subtitle();
+    nGroups++;
+  }
+  for (int i = 0; i < addons_n_subtitles(); i++) {
+    const Subtitle *l = addons_subtitle(i);
+    const char *cod = l ? l->lang : "";
+    if (!cod || !*cod) cod = "und";
+    // O filtro de favoritos limita as buscas externas. A faixa selecionada
+    // permanece visivel para que a folha nunca pareca ter perdido a selecao.
+    if (!lang_subtitle_visible(cod) && video_n_subtitle() + i != subtitleActive()) continue;
+    cod = lang_group_code(cod);
+    int g;
+    for (g = video_n_subtitle() > 0 ? 2 : 1; g < nGroups; g++)
+      if (!strcasecmp(groups[g].code, cod)) break;
+    if (g == nGroups) {
+      if (nGroups >= FX_MAX_GROUPS) continue;
+      snprintf(groups[g].code, sizeof groups[g].code, "%s", cod);
+      snprintf(groups[g].name_str, sizeof groups[g].name_str, "%s",
+               !strcmp(cod, "und") ? i18n("Idioma desconhecido") : i18n(lang_name(cod)));
+      nGroups++;
+    }
+    groups[g].total++;
+  }
+  // Desativada, Embutidas, idiomas preferidos e depois os demais em ordem
+  // alfabetica. Desconhecido fica no fim.
+  for (int i = video_n_subtitle() > 0 ? 2 : 1; i < nGroups; i++) {
+    FxGroup current = groups[i];
+    int j = i;
+    while (j > (video_n_subtitle() > 0 ? 2 : 1)) {
+      int pa = priorityGroup(&current), pb = priorityGroup(&groups[j-1]);
+      if (pa > pb || (pa == pb && strcasecmp(current.name_str, groups[j-1].name_str) >= 0)) break;
+      groups[j] = groups[j-1];
+      j--;
+    }
+    groups[j] = current;
+  }
+  if (focusPrev[0])
+    for (int g = 0; g < nGroups; g++)
+      if (!strcmp(focusPrev, groups[g].code)) { focusLang = g; break; }
+  if (focusLang >= nGroups) focusLang = nGroups - 1;
+}
+
+static int groupDaTrack(int i) {
+  const Subtitle *l;
+  const char *cod;
+  if (i < 0) return 0;
+  if (i < video_n_subtitle()) return video_n_subtitle() > 0 ? 1 : 0;
+  l = addons_subtitle(i - video_n_subtitle());
+  cod = l ? l->lang : "";
+  if (!cod || !*cod) cod = "und";
+  cod = lang_group_code(cod);
+  for (int g = video_n_subtitle() > 0 ? 2 : 1; g < nGroups; g++)
+    if (!strcasecmp(groups[g].code, cod)) return g;
+  return 0;
+}
+
+/* Uma unica legenda por idioma recebe o badge. Match pelo arquivo vale mais
+ * que release alternativo; FPS declarado desempata. Empate preserva a ordem. */
+static int bestSubtitleGroup(int group2) {
+  int best = -1, evidence = 0;
+  for (int j = 0; j < addons_n_subtitles(); j++) {
+    int i = video_n_subtitle() + j;
+    int current;
+    if (groupDaTrack(i) != group2) continue;
+    current = evidenceSubtitle(j);
+    if (current > evidence) { best = i; evidence = current; }
+  }
+  return best;
+}
+
+static int trackDaOption(int group2, int option) {
+  if (group2 <= 0 || group2 >= nGroups) return -1;
+  if (video_n_subtitle() > 0 && group2 == 1)
+    return option >= 0 && option < video_n_subtitle() ? option : -1;
+  for (int j = 0; j < orderN; j++) {
+    int i = video_n_subtitle() + orderSub[j];
+    if (groupDaTrack(i) != group2) continue;
+    if (option-- == 0) return i;
+  }
+  return -1;
+}
+
+static int nLines(int col);
+
+void tracks_open(void) { tracks_open_em(0); }
+
+// Abre o painel pedido pelo icone do player, na pagina de faixas.
+void tracks_open_em(int col) {
+  int n;
+  is_open_f = 1;
+  mode = (col == 1) ? 1 : 0;
+  column = mode;                 // audio -> col 0; legenda -> col 1
+  inAudio = !mode;
+  pageStyle = pageMix = 0;
+  syncSpeech = 0;
+  styleSide = -1;
+  focusHeader = 0;
+  scrollLang = scrollOption = 0;
+  buildGroups();
+  focusLang = groupDaTrack(subtitleActive());
+  focusOptions = focusLang > 0;
+  focusOption = 0;
+  for (int i = 0; i < groups[focusLang].total; i++)
+    if (trackDaOption(focusLang, i) == subtitleActive()) { focusOption = i; break; }
+  focus[0] = video_audio_current();
+  // A legenda pode estar desligada (-1); a primeira linha da coluna e sempre
+  // "Desativada", entao o indice da lista e deslocado em um.
+  focus[1] = subtitleActive() + 1;
+  // A folha pode abrir enquanto o video e varias buscas ainda disputam RAM.
+  // A sonda do MKV continua no primeiro uso de uma faixa embutida (aplicar),
+  // quando codec/ordinal sao de fato necessarios para reproduzi-la.
+  if (mode) txt_prune_inactive(120);
+  // Clamp nas duas colunas. A lista de legendas CRESCE durante a sessao (as do
+  // OpenSubtitles chegam depois) e a de audio so existe apos o sourceInfo:
+  // guardar um indice de antes e reabrir sem conferir poe o foco fora do vetor.
+  { int c; for (c = 0; c < 3; c++) {
+      n = nLines(c);
+      if (focus[c] >= n) focus[c] = n > 0 ? n - 1 : 0;
+      if (focus[c] < 0)  focus[c] = 0;
+    scroll[c] = 0;
+    } }
+}
+
+int tracks_is_open(void) { return is_open_f; }
+
+static int nSubtitles(void) {
+  int n = video_n_subtitle() + addons_n_subtitles();
+  return n;
+}
+
+static int nLines(int col) {
+  if (col == FX_COL_STYLE) return FX_N_STYLE;
+  if (col == 0) { int n = video_n_audio(); return n + 1; }   // +1: playback speed
+  return nSubtitles() + 1;   // +1 pela linha "Desativada"
+}
+
+// --- COLUNA DE ESTILO --------------------------------------------------------
+//
+// Oito linhas "rotulo: valor". OK cicla o valor e aplica NA HORA. A ultima
+// linha restaura o conjunto inteiro sem exigir dezenas de toques no controle.
+static const char *const EST_ROT[FX_N_STYLE] = {
+  "Size", "Bold", "Color", "Opacity", "Background", "Position", "Outline", "Delay",
+  "Subtitle font", "Sync by speech", "Sync automatically", "Restore default"
+};
+static const char *const EST_BG[5] = { "None", "Dark 25%", "Dark 50%",
+                                          "Dark 75%", "Dark 100%" };
+static const char *const EST_OPAC[4]  = { "100%", "75%", "50%", "25%" };
+
+static void valueStyle(int line, char *dst, size_t size) {
+  const VideoSubtitleStyle *e = player_sub_style();
+  switch (line) {
+    case 0:
+      snprintf(dst, size, "%d%%", e->size2);
+      break;
+    case 1: snprintf(dst, size, "%s", i18n(e->bold_on ? "On" : "Off")); break;
+    case 2: snprintf(dst, size, "%s", VIDEO_SUB_COLORS_PT[e->color % VIDEO_SUB_NCORES]); break;
+    case 3: snprintf(dst, size, "%s", EST_OPAC[e->opacity > 3 ? 3 : e->opacity]); break;
+    case 4: snprintf(dst, size, "%s", EST_BG[e->bg > 4 ? 4 : e->bg]); break;
+    case 5: snprintf(dst, size, "%d", e->pos2); break;
+    case 6: snprintf(dst, size, "%s", i18n(e->border ? "On" : "Off")); break;
+    case 7: {
+      int a = e->delayMs;
+      if (!a) snprintf(dst, size, "0 s");
+      else    snprintf(dst, size, "%+.2f s", a / 1000.0f);
+      break; }
+    case FX_EST_SOURCE:
+      snprintf(dst, size, "%s", TXT_FAMILIES_PT[e->source2 >= 0 && e->source2 < TXT_FAMILY_N
+                                                ? e->source2 : TXT_FAMILY_NETFLIX]);
+      break;
+    case FX_EST_SYNC: snprintf(dst, size, "%s", i18n("Open")); break;
+    case FX_EST_AUTO:
+      snprintf(dst, size, "%s", i18n(autosync_working() ? "Syncing…"
+                                    : "Compares with a reference subtitle"));
+      break;
+    default: snprintf(dst, size, "Apply"); break;
+  }
+}
+
+static int backIndex(int value, int delta, int n) {
+  return (value + delta + n) % n;
+}
+
+static void adjustStyle(int line, int dir) {
+  VideoSubtitleStyle *e = player_sub_style();
+  switch (line) {
+    case 0:
+      e->size2 += dir * 10;
+      if (e->size2 > 200) e->size2 = 50;
+      if (e->size2 < 50) e->size2 = 200;
+      break;
+    case 1: e->bold_on = !e->bold_on; break;
+    // A cor escolhida vale para legendas simples e para as falas ASS.
+    case 2: e->color     = backIndex(e->color,dir,VIDEO_SUB_NCORES); player_sub_style_did_play(PLR_SUB_COLOR); break;
+    case 3: e->opacity = backIndex(e->opacity,dir,4); break;
+    case 4: e->bg   = backIndex(e->bg,dir,5); break;
+    case 5:
+      e->pos2 += dir * 5;
+      if (e->pos2 < -20) e->pos2 = -20;
+      if (e->pos2 > 50) e->pos2 = 50;
+      break;
+    case 6: e->border   = e->border ? 0 : 2; break;
+    // O alcance e o passo seguem o Enhanced. Na borda mantemos o valor, sem
+    // saltar de +180 s para -180 s ao pressionar mais uma vez.
+    case 7:
+      e->delayMs += dir * 100;
+      if (e->delayMs > 180000) e->delayMs = 180000;
+      if (e->delayMs < -180000) e->delayMs = -180000;
+      syncDirty = 1; syncChangedEm = SDL_GetTicks();
+      break;
+    case FX_EST_SOURCE: {
+      // Subtitle-font order: Netflix Sans first (the default), then the others.
+      static const int ORDER[TXT_FAMILY_N] = {
+        TXT_FAMILY_NETFLIX, TXT_FAMILY_INTER, TXT_FAMILY_DMSANS, TXT_FAMILY_OPENSANS,
+        TXT_FAMILY_ROBOTO_COND, TXT_FAMILY_LG, TXT_FAMILY_DROID };
+      int pos = 0;
+      for (int k = 0; k < TXT_FAMILY_N; k++) if (ORDER[k] == e->source2) pos = k;
+      e->source2 = ORDER[backIndex(pos, dir ? dir : 1, TXT_FAMILY_N)];
+      break; }
+    case FX_EST_SYNC: return;
+    case FX_EST_AUTO: return;
+    default:
+      *e = (VideoSubtitleStyle){ 100, 0, 0, 5, 2, 0, 0, 0, TXT_FAMILY_NETFLIX };
+      // Restaurar o estilo padrao do app.
+      player_sub_style_did_play(PLR_SUB_NOTHING);
+      break;
+  }
+  player_sub_style_changed();
+}
+
+// Rotulo da linha `i` da coluna de legenda. Ate video_n_subtitle() sao as
+// embutidas; depois vem as do OpenSubtitles.
+static const char *labelSubtitle(int i,const char **brand) {
+  int embedded=video_n_subtitle();
+  if(i<embedded) {
+    const VideoTrack *f=video_subtitle(i);
+    *brand=subtitle_engine_selected()==i && subtitle_engine_loading()?i18n("Embedded · loading"):
+      ehPgs(f)?i18n("Embedded · PGS"):ehAss(f)?i18n("Embedded · ASS"):i18n("Embedded");
+    // The TV is drawing this track (the app could not extract it): say so and
+    // why, since then only some subtitle settings reach it.
+    // A PGS track has no TV fallback: when its window failed, say why.
+    if(subtitle_engine_selected()==i && subtitle_engine_image() && subtitle_engine_reason()[0]) {
+      static char m[128];
+      snprintf(m,sizeof m,i18n("Embedded · PGS · failed (%s)"),subtitle_engine_reason());
+      *brand=m;
+    }
+    if(subtitle_engine_selected()==i && subtitle_engine_native() && subtitle_engine_reason()[0]) {
+      static char m[128];
+      snprintf(m,sizeof m,i18n("Embedded · drawn by the TV (%s)"),subtitle_engine_reason());
+      *brand=m;
+    }
+    return f?f->label2:"";
+  }
+  const Subtitle *l=addons_subtitle(i-embedded);*brand=l&&l->provider[0]?l->provider:i18n("Subtitle");return l?i18n(l->label2):"";
+}
+static void chooseSubtitle(int i) {
+  if (syncDirty) storeSync(SUB_MEMO_MANUAL);
+  autosync_cancel();autoPending=0;
+  player_sub_sync_clear();subExternal=-1;subExternalUrl[0]=0;
+  if(i>=video_n_subtitle()) {
+    const Subtitle *l=addons_subtitle(i-video_n_subtitle());
+    if(l&&l->url[0]){subExternal=i;autoPending=1;snprintf(subExternalUrl,sizeof subExternalUrl,"%s",l->url);snprintf(subExternalProvider,sizeof subExternalProvider,"%s",l->provider);subtitle_engine_select_headers(-1,l->url,l->headers);}
+  } else subtitle_engine_select(i,NULL);
+  restoreSync(i);
+}
+
+// PLAYBACK SPEED: the last row of the Audio page. Left/right step through the
+// list; OK moves to the next speed and wraps around.
+static const double FX_SPEEDS[] = { 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0 };
+#define FX_N_SPEEDS ((int)(sizeof FX_SPEEDS / sizeof *FX_SPEEDS))
+static int indexSpeed(void) {
+  double v = video_speed_current();
+  int best = 2;
+  for (int i = 0; i < FX_N_SPEEDS; i++)
+    if (fabs(FX_SPEEDS[i] - v) < fabs(FX_SPEEDS[best] - v)) best = i;
+  return best;
+}
+static void changeSpeed(int step, int circular) {
+  int i = indexSpeed() + step;
+  if (circular) i = (i + FX_N_SPEEDS) % FX_N_SPEEDS;
+  if (i < 0) i = 0;
+  if (i >= FX_N_SPEEDS) i = FX_N_SPEEDS - 1;
+  video_speed(FX_SPEEDS[i]);
+}
+// Remembers the language the viewer picked on this title (sub_pref.c).
+static void rememberChoice(int i) {
+  const CatItem *ci = cat_item(player_index());
+  const char *lang = NULL;
+  if (!ci || !ci->imdb[0] || player_id_channel()[0]) return;
+  if (i < 0) lang = "none";
+  else if (i < video_n_subtitle()) { const VideoTrack *f = video_subtitle(i); lang = f ? f->lang : NULL; }
+  else { const Subtitle *l = addons_subtitle(i - video_n_subtitle()); lang = l ? l->lang : NULL; }
+  if (lang && lang[0]) sub_pref_store(ci->imdb, lang);
+}
+
+static void apply(void) {
+  if (column == 0) {
+    if (focus[0] == video_n_audio()) { changeSpeed(1, 1); return; }
+    if (video_n_audio() > 0) video_choose_audio(focus[0]);
+  } else {
+    // A pessoa escolheu: a automatica nao mexe mais nesta sessao, nem se a
+    // escolha foi "Desativada".
+    subAuto = 0;
+    subChoiceAuto = 0;
+    chooseSubtitle(focus[1] - 1);
+    rememberChoice(focus[1] - 1);
+  }
+}
+
+// LEGENDA AUTOMATICA (#129). Roda a cada quadro enquanto `subAuto` esta de pe,
+// e so decide quando da para decidir bem (lang_subtitle_auto). Os prazos existem
+// porque as duas listas podem nunca "fechar": a sonda do MKV so dispara com
+// buffer saudavel, e numa fonte lenta isso demora; o fio de legendas consulta
+// cada addon com 25 s de teto. Vencido o prazo, decide-se com o que ha.
+#define FX_AUTO_EMB_MS  30000u   // espera pelos idiomas das embutidas
+#define FX_AUTO_END_MS  60000u   // desiste de vez: legenda ligada no minuto 5 assusta
+// Language of embedded track i for the automatic pick. Many files leave the
+// tag empty ("und"); the track name often says it ("English", "English SDH").
+static const char *langEmbedded(int i) {
+  static char cod[NV_TRACK_MAX][16];
+  const VideoTrack *f = video_subtitle(i);
+  if (!f || i < 0 || i >= NV_TRACK_MAX) return "";
+  if (f->lang[0] && strcasecmp(f->lang, "und") && strcmp(f->lang, "(null)")) return f->lang;
+  subtitle_language(f->label2, NULL, cod[i], sizeof cod[i]);
+  return strcmp(cod[i], "und") ? cod[i] : "";
+}
+
+// EMBEDDED WINS (Roro prefers them): when the app turned on an addon subtitle
+// because the file's languages were not known yet, and an embedded track of
+// the same language shows up later, switch to it once.
+static void preferEmbedded(void) {
+  const CatItem *ci;
+  const char *pref;
+  if (embeddedChecked || subAuto || !subChoiceAuto || subExternal < 0 || is_open_f) return;
+  if (!video_mkv_probed() || !video_n_subtitle()) return;
+  embeddedChecked = 1;
+  ci = cat_item(player_index());
+  pref = ci && ci->imdb[0] ? sub_pref_of_title(ci->imdb) : NULL;
+  if (!pref) pref = lang_subtitle();
+  if (!pref || !*pref || !strcasecmp(pref, "none")) return;
+  for (int i = 0; i < video_n_subtitle() && i < NV_TRACK_MAX; i++) {
+    const char *l = langEmbedded(i);
+    if (l[0] && lang_subtitle_visible(l) && lang_match(l, pref)) {
+      printf("[subtitle] auto: swapping the addon one for embedded %d (%s)\n", i, l);
+      fflush(stdout);
+      subChoiceAuto = 0;
+      chooseSubtitle(i);
+      return;
+    }
+  }
+}
+
+static void subtitleAuto(Uint32 now) {
+  const char *emb[NV_TRACK_MAX], *add[SUB_MAX];
+  const CatItem *ci;
+  int nEmb, nAdd = 0, embClosed, addClosed = 1, i, r;
+  Uint32 passed;
+  if (!subAuto || is_open_f || !player_is_open() || !player_with_video()) return;
+  // Canal ao vivo nao tem legenda de addon nem idioma no arquivo que valha.
+  if (player_id_channel()[0]) { subAuto = 0; return; }
+  // A lista de faixas so existe depois do sourceInfo (LG) / readTracks (Tizen).
+  // Antes dele a sonda "ja voltou" por falta de pendencia (ver
+  // video_mkv_probed) e as embutidas pareceriam fechadas e vazias.
+  if (!subAutoSince) subAutoSince = now | 1u;
+  passed = now - subAutoSince;
+  if (!video_n_audio() && !video_n_subtitle() && passed < 8000u) return;
+  nEmb = video_n_subtitle();
+  if (nEmb > NV_TRACK_MAX) nEmb = NV_TRACK_MAX;
+  for (i = 0; i < nEmb; i++) emb[i] = langEmbedded(i);
+  embClosed = video_mkv_probed() != 0 || passed >= FX_AUTO_EMB_MS;
+  // So confia na lista dos addons quando ela e DESTE titulo: sem imdb o app
+  // nao pede legenda nenhuma (app.c), e o que estiver em memoria e do anterior.
+  ci = cat_item(player_index());
+  if (ci && ci->imdb[0]) {
+    nAdd = addons_n_subtitles();
+    if (nAdd > SUB_MAX) nAdd = SUB_MAX;
+    for (i = 0; i < nAdd; i++) { const Subtitle *l = addons_subtitle(i); add[i] = l ? l->lang : ""; }
+    addClosed = addons_subtitles_ready();
+  }
+  if (passed >= FX_AUTO_END_MS) embClosed = addClosed = 1;
+  // A choice the viewer made on THIS title before (sub_pref.c) wins over the
+  // global subtitle language.
+  const char *pref = ci && ci->imdb[0] ? sub_pref_of_title(ci->imdb) : NULL;
+  if (pref && !strcmp(pref, "none")) {
+    subAuto = 0;
+    if (subtitle_engine_selected() >= 0 || subExternal >= 0) chooseSubtitle(-1);
+    return;
+  }
+  if (!pref) pref = lang_subtitle();
+  r = lang_subtitle_auto(pref, emb, nEmb, embClosed, add, nAdd, addClosed);
+  if (r == LANG_AUTO_WAIT) return;
+  subAuto = 0;
+  if (r == LANG_AUTO_NOTHING) {
+    if (lang_subtitle()[0] && strcasecmp(lang_subtitle(), "none"))
+      printf("[subtitle] auto: nothing in '%s' (%d embedded, %d from addon)\n",
+             lang_subtitle(), nEmb, nAdd);
+    fflush(stdout);
+    return;
+  }
+  // SAME LANGUAGE, BEST MATCH: the language rule takes the first addon line of
+  // that language; a subtitle named after this exact release is timed for it,
+  // so it goes first.
+  if (r >= nEmb) {
+    // Copy: lang_group_code may return a rotating buffer that the calls in
+    // the loop overwrite (that made every language "match").
+    char g[16];
+    int best = r, ev = evidenceSubtitle(r - nEmb);
+    snprintf(g, sizeof g, "%s", lang_group_code(add[r - nEmb]));
+    for (i = 0; i < nAdd; i++) {
+      int e;
+      if (!add[i] || strcasecmp(lang_group_code(add[i]), g)) continue;
+      e = evidenceSubtitle(i);
+      if (e > ev) { ev = e; best = nEmb + i; }
+    }
+    r = best;
+  }
+  if (r == subtitle_engine_selected() || (r>=nEmb && r==subExternal)) return;
+  printf("[subtitle] auto: '%s' -> %s %d (%s) at %u ms\n", lang_subtitle(),
+         r < nEmb ? "embedded" : "addon", r < nEmb ? r : r - nEmb,
+         r < nEmb ? emb[r] : add[r - nEmb], (unsigned)passed);
+  fflush(stdout);
+  chooseSubtitle(r);
+  subChoiceAuto = r >= nEmb;
+}
+
+void tracks_event(const SDL_Event *e) {
+  SDL_Keycode k;
+  if (!is_open_f || e->type != SDL_KEYDOWN) return;
+  k = e->key.keysym.sym;
+  if (syncSpeech) {
+    if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
+      syncSpeech = 0;
+    } else if (!syncCaptured && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)) {
+      // Captura no mesmo relogio que desenha a legenda. posSec sozinho e a
+      // ultima amostra do pipeline e pode atrasar ate uma atualizacao inteira.
+      syncTime = player_pos_subtitle_sec();
+      syncOffset = 0;
+      syncN = loadLines(syncOffset);
+      syncNotice = syncN == 0;
+      if (syncN) syncCaptured = 1;
+    } else if (syncCaptured) {
+      int step = k == SDLK_UP ? -1 : k == SDLK_DOWN ? 1
+                : k == SDLK_LEFT || k == SDLK_PAGEUP ? -7
+                : k == SDLK_RIGHT || k == SDLK_PAGEDOWN ? 7 : 0;
+      if (step) {
+        int prev = syncStart + syncFocus;
+        syncN = loadLines(syncOffset + step);
+        if (syncN) {
+          syncOffset += syncStart + syncFocus - prev;
+          syncNotice = 0;
+        } else {
+          syncCaptured = 0;
+          syncNotice = 1;
+        }
+      } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+        // Delay is a single offset on the media clock; compensate for remote reaction time.
+        int setting;
+        setting = player_sub_sync_speech(syncTime, syncCues[syncFocus].start);
+        if (!setting) { syncNotice = 3; return; }
+        player_toast(i18n("Subtitle delay adjusted"),4500);
+        storeSync(SUB_MEMO_MANUAL);
+        syncSpeech = 0;
+      }
+    }
+    return;
+  }
+  buildGroups();
+  if (focusLang <= 0 || !groups[focusLang].total) focusOptions = 0;
+  if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
+    if (pageStyle || pageMix) {
+      pageStyle = pageMix = 0;
+      focusHeader = 0;
+      column = inAudio ? 0 : 1;
+    } else is_open_f = 0;
+    return;
+  }
+  if (focusHeader) {
+    // 1.6 sheet header: the timing button (2) sits left of settings (1).
+    if (!pageStyle && k == SDLK_LEFT) { focusHeader = 2; return; }
+    if (!pageStyle && k == SDLK_RIGHT) { focusHeader = 1; return; }
+    if (focusHeader == 2 && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)) {
+      focusHeader = 0;
+      if (subtitleActive() < 0) { player_toast(i18n("Turn on a subtitle to adjust its timing."), 3000); return; }
+      is_open_f = 0;
+      openTime(0);
+      return;
+    }
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+      // The settings button of the 1.6 sheet: subtitle style, sync and font.
+      if (!pageStyle) { mode = 1; pageStyle = 1; column = FX_COL_STYLE; styleSide = -1; }
+      else { pageStyle = 0; column = inAudio ? 0 : 1; }
+      focusHeader = 0;
+      return;
+    }
+    if (k == SDLK_DOWN) focusHeader = 0;
+    return;
+  }
+  if (pageMix) {
+    if (k == SDLK_UP) focusHeader = 1;
+    return;
+  }
+  if (pageStyle) {
+    if (k == SDLK_UP) {
+      if (focus[FX_COL_STYLE] > 0) focus[FX_COL_STYLE]--;
+      else focusHeader = 1;
+    } else if (k == SDLK_DOWN && focus[FX_COL_STYLE] < FX_N_STYLE - 1)
+      focus[FX_COL_STYLE]++;
+    else if (k == SDLK_LEFT) {
+      styleSide = -1;
+      if (focus[FX_COL_STYLE] == 7 || focus[FX_COL_STYLE] == FX_EST_SOURCE)
+        adjustStyle(focus[FX_COL_STYLE], -1);
+    }
+    else if (k == SDLK_RIGHT) {
+      styleSide = 1;
+      if (focus[FX_COL_STYLE] == 7 || focus[FX_COL_STYLE] == FX_EST_SOURCE)
+        adjustStyle(focus[FX_COL_STYLE], 1);
+    }
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+      if (focus[FX_COL_STYLE] == FX_EST_AUTO) {
+        if (subExternal < 0) player_toast(i18n("Pick an addon subtitle first."), 4000);
+        else if (!autosync_working()) {
+          int r = startAutosync(1);
+          if (!r) player_toast(i18n("No reference subtitle to compare with. Use CH + / CH − to adjust."), 6000);
+          else if (r > 0) autoRequestManual = 1;
+        }
+      } else if (focus[FX_COL_STYLE] == FX_EST_SYNC) {
+        syncSpeech = 1; syncCaptured = syncN = syncNotice = 0;
+        syncOffset = syncStart = syncTotal = 0;
+      } else adjustStyle(focus[FX_COL_STYLE],styleSide);
+    }
+    adjustScroll();
+    return;
+  }
+  // THE 1.6 SHEET: three columns side by side, Audio | subtitle languages |
+  // the subtitles of the focused language. LEFT/RIGHT walk the columns, UP
+  // from a first row reaches the settings button at the top right.
+  {
+    int nA = video_n_audio();
+    int hasOptions = focusLang > 0 && groups[focusLang].total > 0;
+    if (k == SDLK_LEFT) {
+      if (focusOptions) focusOptions = 0;
+      else inAudio = 1;
+    } else if (k == SDLK_RIGHT) {
+      if (inAudio) inAudio = 0;
+      else if (hasOptions) focusOptions = 1;
+    } else if (k == SDLK_UP) {
+      if (inAudio) { if (focus[0] > 0) focus[0]--; else focusHeader = 1; }
+      else if (focusOptions) { if (focusOption > 0) focusOption--; else focusHeader = 1; }
+      else if (focusLang > 0) { focusLang--; focusOption = scrollOption = 0; }
+      else focusHeader = 1;
+    } else if (k == SDLK_DOWN) {
+      if (inAudio) { if (focus[0] < nA - 1) focus[0]++; }
+      else if (focusOptions) { if (focusOption < groups[focusLang].total - 1) focusOption++; }
+      else if (focusLang < nGroups - 1) { focusLang++; focusOption = scrollOption = 0; }
+    } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
+      if (inAudio) {
+        column = 0;
+        if (nA > 0 && focus[0] < nA) apply();
+      } else {
+        int track;
+        column = 1;
+        if (focusOptions) track = trackDaOption(focusLang, focusOption);
+        else track = focusLang ? trackDaOption(focusLang, 0) : -1;
+        if (track >= -1 && (track >= 0 || !focusLang)) {
+          focus[1] = track + 1;
+          apply();
+          if (!focusOptions && track >= 0) { focusOptions = 1; focusOption = 0; }
+        }
+      }
+    }
+    column = inAudio ? 0 : 1;
+  }
+}
+
+// --- SUBTITLE TIMING -------------------------------------------------------
+// The key of subtitle `i` (combined list index) for sub_memo.c: title or
+// episode, the subtitle (provider id, else its URL) and the source (exact size,
+// else file name), since the same subtitle can be off by a different amount
+// on another release.
+static void keyDaTrack(int i, char *dst, size_t size) {
+  const CatItem *ci = cat_item(player_index());
+  const Stream *st = stream_item(stream_current());
+  char title_text[96], sub[4700], source2[600];
+  int t = 0, e = 0;
+  dst[0] = 0;
+  if (i < 0 || !ci || !ci->imdb[0] || player_id_channel()[0]) return;
+  player_episode_current(&t, &e);
+  if (t > 0 && e > 0) snprintf(title_text, sizeof title_text, "%s:%d:%d", ci->imdb, t, e);
+  else snprintf(title_text, sizeof title_text, "%s", ci->imdb);
+  if (i < video_n_subtitle()) snprintf(sub, sizeof sub, "emb%d", i);
+  else {
+    const Subtitle *l = addons_subtitle(i - video_n_subtitle());
+    if (!l || !l->url[0]) return;
+    snprintf(sub, sizeof sub, "%s:%s", l->provider, l->id[0] ? l->id : l->url);
+  }
+  source2[0] = 0;
+  if (st && st->videoSize) snprintf(source2, sizeof source2, "%llu", (unsigned long long)st->videoSize);
+  else if (st && st->file[0]) snprintf(source2, sizeof source2, "%s", st->file);
+  else if (st) snprintf(source2, sizeof source2, "%s:%s", st->provider, st->title_text[0] ? st->title_text : st->label2);
+  sub_memo_key(dst, size, title_text, sub, source2);
+}
+
+static void storeSync(int origin) {
+  const VideoSubtitleStyle *e = player_sub_style();
+  syncDirty = 0;
+  if (!syncKey[0]) return;
+  if (origin == SUB_MEMO_MANUAL) check = 0;   // the viewer took over
+  { double ini[PLAYER_SUB_MAX_PIECES], ex[PLAYER_SUB_MAX_PIECES];
+    int np = player_sub_pieces(ini, ex);
+    sub_memo_store_pieces(syncKey, e->delayMs, player_sub_scale(), origin, np, ini, ex); }
+}
+
+// A subtitle just switched on: the timing that lined it up last time comes
+// back, and then autosync has nothing to do.
+static void restoreSync(int i) {
+  int ms = 0, origin = 0;
+  double scale = 1.0;
+  keyDaTrack(i, syncKey, sizeof syncKey);
+  syncDirty = 0;
+  check = 0;
+  if (!syncKey[0] || !sub_memo_fetch(syncKey, &ms, &scale, &origin)) return;
+  autoPending = 0;
+  { double ini[SUB_MEMO_MAX_PIECES], ex[SUB_MEMO_MAX_PIECES];
+    int np = sub_memo_pieces(syncKey, ini, ex);
+    if (!ms && scale == 1.0 && !np) return;
+    player_sub_pieces_set(np, ini, ex); }
+  player_sub_style()->delayMs = ms;
+  player_sub_scale_set(scale);
+  player_sub_style_changed();
+  { char msg[96];
+    snprintf(msg, sizeof msg, i18n("Subtitle timing restored (%+.1f s)"), ms / 1000.0);
+    player_toast(msg, 3500); }
+}
+
+static int ordinalText(int *number) {
+  *number = 0;
+  for (int i = 0; i < video_n_subtitle(); i++) {
+    const VideoTrack *f = video_subtitle(i);
+    if (f && !strncmp(f->codec, "S_TEXT/", 7)) { *number = f->numberMkv; return video_subtitle_ordinal_mkv(i); }
+  }
+  return -1;
+}
+
+static void copyTarget(AutosyncTarget *a, int idx_, const Subtitle *l) {
+  a->idx_ = idx_;
+  snprintf(a->url, sizeof a->url, "%s", l ? l->url : "");
+  snprintf(a->cab, sizeof a->cab, "%s", l ? l->headers : "");
+}
+
+// The embedded text track as a reference (0 when the file has none).
+static int refEmbedded(AutosyncRef *r) {
+  int number, ord = ordinalText(&number);
+  const char *vu = video_url_current();
+  if (ord < 0 || !vu || !vu[0]) return 0;
+  memset(r, 0, sizeof *r);
+  r->kind = AS_REF_EMBEDDED; r->ordinal = ord; r->number = number;
+  snprintf(r->cab, sizeof r->cab, "%s", video_headers_current());
+  snprintf(r->url, sizeof r->url, "%s", vu);
+  return 1;
+}
+
+// AUTOSYNC (autosync.c). References, best first: the text subtitle embedded in
+// the file, then addon subtitles named after this exact release (any
+// language). Targets: the subtitle on screen; when the app picked it (not the
+// viewer), other subtitles of the same language follow, release matches
+// first, so a badly timed pick is swapped for one that fits. Returns 1 when a
+// run started, 0 when there is no reference, -1 to try again later.
+static int startAutosync(int manual) {
+  static AutosyncRef refs[AUTOSYNC_MAX_REF];
+  static AutosyncTarget targets[AUTOSYNC_MAX_TARGET];
+  int nRefs = 0, nTargets = 0, embedded = 0, current = subExternal - video_n_subtitle();
+  int used[AUTOSYNC_MAX_REF];
+  double pos = player_pos_subtitle_sec();
+  const Subtitle *la = addons_subtitle(current);
+  if (current < 0 || !la) return 0;
+  if (refEmbedded(&refs[0])) {
+    // The embedded window is read around the playhead: too early in the
+    // film it would hold almost no speech.
+    if (pos < 30.0 && !manual) return -1;
+    used[nRefs++] = -1; embedded = 1;
+  }
+  // A subtitle named after this release is already timed for it: comparing it
+  // with another such subtitle proves nothing.
+  if (!evidenceSubtitle(current)) {
+    while (nRefs < 3) {
+      int best = -1, ev = 0;
+      for (int j = 0; j < addons_n_subtitles() && j < SUB_MAX; j++) {
+        int e, already = 0;
+        if (j == current) continue;
+        for (int k = 0; k < nRefs; k++) if (used[k] == j) already = 1;
+        if (already) continue;
+        e = evidenceSubtitle(j);
+        if (e > ev) { ev = e; best = j; }
+      }
+      if (best < 0) break;
+      { const Subtitle *l = addons_subtitle(best);
+        refs[nRefs].kind = AS_REF_ADDON; refs[nRefs].ordinal = -1;
+        snprintf(refs[nRefs].url, sizeof refs[nRefs].url, "%s", l->url);
+        snprintf(refs[nRefs].cab, sizeof refs[nRefs].cab, "%s", l->headers); }
+      used[nRefs++] = best;
+    }
+  }
+  if (!nRefs) {
+    // CONSENSUS: no subtitle is known to fit this video; the others of the
+    // title vote (same language first, then any: speech times do not depend
+    // on the language).
+    char g[16];
+    snprintf(g, sizeof g, "%s", lang_group_code(la->lang));
+    for (int pass = 0; pass < 2; pass++)
+      for (int j = 0; j < addons_n_subtitles() && j < SUB_MAX && nRefs < AUTOSYNC_MAX_REF; j++) {
+        const Subtitle *l = addons_subtitle(j);
+        int same, already = 0;
+        if (j == current || !l || !l->url[0] || !strcmp(l->url, la->url)) continue;
+        same = !strcasecmp(lang_group_code(l->lang), g);
+        if (same != (pass == 0)) continue;
+        for (int k = 0; k < nRefs; k++) if (!strcmp(refs[k].url, l->url)) already = 1;
+        if (already) continue;
+        memset(&refs[nRefs], 0, sizeof refs[nRefs]);
+        refs[nRefs].kind = AS_REF_CONSENSUS; refs[nRefs].ordinal = -1;
+        snprintf(refs[nRefs].url, sizeof refs[nRefs].url, "%s", l->url);
+        snprintf(refs[nRefs].cab, sizeof refs[nRefs].cab, "%s", l->headers);
+        nRefs++;
+      }
+    if (nRefs < 2) return 0;
+    copyTarget(&targets[nTargets++], subExternal, NULL);
+    printf("[autosync] no reference: consensus of %d subtitle(s)\n", nRefs);
+    fflush(stdout);
+    return autosync_start_job(pos, refs, nRefs, targets, nTargets) ? 1 : -1;
+  }
+  copyTarget(&targets[nTargets++], subExternal, NULL);
+  if (subChoiceAuto && !manual) {
+    char g[16];   // copied: see subtitleAuto
+    snprintf(g, sizeof g, "%s", lang_group_code(la->lang));
+    // Release matches of the language first, then the addon's own order.
+    for (int pass = 0; pass < 2; pass++)
+      for (int j = 0; j < addons_n_subtitles() && j < SUB_MAX && nTargets < 6; j++) {
+        const Subtitle *l = addons_subtitle(j);
+        int already = j == current;
+        if (!l || !l->url[0] || strcasecmp(lang_group_code(l->lang), g)) continue;
+        if ((evidenceSubtitle(j) > 0) != (pass == 0)) continue;
+        for (int k = 0; k < nRefs; k++) if (used[k] == j) already = 1;
+        for (int k = 1; k < nTargets; k++) if (targets[k].idx_ == video_n_subtitle() + j) already = 1;
+        if (!already) copyTarget(&targets[nTargets++], video_n_subtitle() + j, l);
+      }
+  }
+  printf("[autosync] %d reference(s)%s, %d target(s)%s\n", nRefs, embedded ? " (embedded)" : "",
+         nTargets, manual ? ", manual" : "");
+  fflush(stdout);
+  return autosync_start_job(pos, refs, nRefs, targets, nTargets) ? 1 : -1;
+}
+
+// The CH +/- hint is shown ONCE on this TV, ever (Roro: seeing it every time
+// is annoying); the file remembers it across launches.
+static void hintSync(void) {
+  if (hintSyncShown || subExternal < 0) return;
+  hintSyncShown = 1;
+  { char *already = data_read("legdica.txt");
+    if (already) { free(already); return; } }
+  data_write("legdica.txt", "1\n");
+  player_toast(i18n("Subtitles out of sync? Press CH + / CH − to shift them."), 6000);
+}
+
+// Applies a full map (base delay, scale, pieces) to the subtitle on screen.
+static void applyMap(const AutosyncResult *r) {
+  VideoSubtitleStyle *e = player_sub_style();
+  e->delayMs = r->delayMs;
+  player_sub_scale_set(r->scale);
+  player_sub_pieces_set(r->pieces.n, r->pieces.start, r->pieces.extra);
+  player_sub_style_changed();
+}
+
+// Media time of file time t under the player's current map.
+static double mediaCurrent(double t) {
+  AutosyncPieces p;
+  memset(&p, 0, sizeof p);
+  p.scale = player_sub_scale(); p.lag = player_sub_style()->delayMs / 1000.0;
+  p.n = player_sub_pieces(p.start, p.extra);
+  return autosync_pieces_media(&p, t);
+}
+
+static void autoSync(void) {
+  AutosyncResult r;
+  double pos = player_pos_subtitle_sec();
+  if (autoPending && subExternal >= 0 && subtitle_state() == SUB_READY &&
+      !autosync_working()) {
+    int ini = startAutosync(0);
+    if (ini >= 0) autoPending = 0;
+    if (ini == 0 && !evidenceSubtitle(subExternal - video_n_subtitle())) hintSync();
+  }
+  if (syncDirty) check = 0;
+  // FOLLOW-UP: 5 minutes past what was compared, check again around the
+  // playhead. Lines already compared keep their timing.
+  if (check && subExternal >= 0 && !autoPending && !autosync_working() &&
+      subtitle_state() == SUB_READY && pos > checkUntil + 300.0) {
+    AutosyncPieces current;
+    memset(&current, 0, sizeof current);
+    current.scale = player_sub_scale(); current.lag = player_sub_style()->delayMs / 1000.0;
+    current.n = player_sub_pieces(current.start, current.extra);
+    if (autosync_start_check(pos, &checkRef, &current, checkUntil)) {
+      printf("[autosync] check at %.0fs (checked up to %.0fs)\n", pos, checkUntil);
+      fflush(stdout);
+      // A failed check must not repeat every frame: count it as done.
+      checkUntil = pos;
+    }
+  }
+  // An unsaved hand adjustment is written once the viewer stops pressing.
+  if (syncDirty && !timeIsOpen && SDL_GetTicks() - syncChangedEm > 2500u) storeSync(SUB_MEMO_MANUAL);
+  if (!autosync_result(&r)) return;
+  if (r.check) {
+    // Follow-up check result: only a real change is applied.
+    double before = mediaCurrent(player_sub_time_file(pos)), after;
+    if (!r.ok || !check || subExternal < 0) return;
+    if (r.checkedUntil > checkUntil) checkUntil = r.checkedUntil;
+    { AutosyncPieces p = r.pieces;
+      after = autosync_pieces_media(&p, player_sub_time_file(pos)); }
+    if (fabs(after - before) > 0.1 ||
+        r.pieces.n != player_sub_pieces(NULL, NULL)) {
+      char msg[128];
+      applyMap(&r);
+      if (fabs(after - before) > 0.1) {
+        snprintf(msg, sizeof msg, i18n("Subtitle re-synced from here on (%+.1f s)"), after - before);
+        player_toast(msg, 4000);
+      }
+      storeSync(SUB_MEMO_AUTO);
+    }
+    return;
+  }
+  if (r.ok) {
+    char msg[160];
+    if (r.idx_ != subExternal && r.idx_ >= video_n_subtitle()) {
+      // Another subtitle of the language fits this video: switch to it.
+      printf("[autosync] switching to subtitle %d, which matched\n", r.idx_ - video_n_subtitle());
+      fflush(stdout);
+      chooseSubtitle(r.idx_);
+      autoPending = 0;
+    }
+    if (autoRequestManual || r.delayMs > 100 || r.delayMs < -100 || r.scale != 1.0 || r.pieces.n) {
+      applyMap(&r);
+      if (r.kindRef == AS_REF_CONSENSUS)
+        snprintf(msg, sizeof msg, i18n("Subtitle synced to match %d other subtitles (%+.1f s)"),
+                 r.votes, r.delayMs / 1000.0);
+      else if (r.pieces.n)
+        snprintf(msg, sizeof msg, i18n("Subtitle synced in %d parts (made for another cut)"), r.pieces.n + 1);
+      else if (r.scale != 1.0)
+        snprintf(msg, sizeof msg, i18n("Subtitle synced (%+.1f s, frame rate fixed)"), r.delayMs / 1000.0);
+      else snprintf(msg, sizeof msg, i18n("Subtitle synced (%+.1f s)"), r.delayMs / 1000.0);
+      player_toast(msg, 4500);
+    }
+    storeSync(SUB_MEMO_AUTO);
+    // Against the embedded track only a window was compared: keep checking.
+    check = r.kindRef == AS_REF_EMBEDDED && refEmbedded(&checkRef);
+    checkUntil = r.checkedUntil;
+  } else if (autoRequestManual)
+    player_toast(i18n("Couldn't sync reliably. Use CH + / CH − to adjust."), 6000);
+  else hintSync();
+  autoRequestManual = 0;
+}
+
+// --- QUICK TIMING CARD -------------------------------------------------------
+// CH + / CH − (PAGE UP / DOWN on a keyboard) open this card at any moment of
+// playback without changing anything; while it is open they shift the
+// subtitle by 0.1 s. It also opens from the timing button of Audio and
+// subtitles. On the card: UP/DOWN pick the row, LEFT/RIGHT 0.1 s or the
+// previous/next subtitle, OK or BACK closes. It stays open until closed, so
+// several delays or subtitles can be tried in a row. The card sits at the top so the line being fixed
+// stays visible at the bottom.
+#define FX_TIME_MS 15000u
+int tracks_time_is_open(void) { return timeIsOpen || timeAnim > .01f; }
+
+static void changeDelay(int ms) {
+  VideoSubtitleStyle *e = player_sub_style();
+  e->delayMs += ms;
+  if (e->delayMs > 180000) e->delayMs = 180000;
+  if (e->delayMs < -180000) e->delayMs = -180000;
+  // The viewer took over: an automatic run in flight must not undo this.
+  autosync_cancel(); autoPending = 0; check = 0;
+  player_sub_style_changed();
+  syncDirty = 1; syncChangedEm = SDL_GetTicks();
+}
+
+static void openTime(int withDeadline) {
+  timeIsOpen = 1;
+  timeUntil = withDeadline ? SDL_GetTicks() + FX_TIME_MS : 0;
+  player_hide_controls();
+}
+
+static void closeTime(void) {
+  timeIsOpen = 0;
+  if (syncDirty) storeSync(SUB_MEMO_MANUAL);
+}
+
+// SUBTITLE ROW of the card: the previous/next subtitle of the same group as
+// the one on screen (same language, or the embedded tracks), wrapping around.
+static int timeLine;   // 0 timing, 1 subtitle
+static void swapSubtitleNeighbor(int dir) {
+  int active = subtitleActive(), g, total, o = 0, new2;
+  buildGroups();
+  g = groupDaTrack(active);
+  if (active < 0 || g <= 0 || g >= nGroups || (total = groups[g].total) < 2) {
+    player_toast(i18n("No other subtitle in this language."), 2500);
+    return;
+  }
+  for (int k = 0; k < total; k++) if (trackDaOption(g, k) == active) { o = k; break; }
+  new2 = trackDaOption(g, (o + dir + total) % total);
+  if (new2 < 0 || new2 == active) return;
+  // The viewer chose: no automatic swap afterwards, only a timing check.
+  subAuto = 0; subChoiceAuto = 0;
+  chooseSubtitle(new2);
+  rememberChoice(new2);
+}
+
+int tracks_time_event(const SDL_Event *ev) {
+  SDL_Keycode k;
+  int sc, ch;
+  if (ev->type != SDL_KEYDOWN) return 0;
+  k = ev->key.keysym.sym; sc = ev->key.keysym.scancode;
+  ch = sc == NV_SCANCODE_CH_UP ? 1 : sc == NV_SCANCODE_CH_DOWN ? -1
+     : k == SDLK_PAGEUP ? 1 : k == SDLK_PAGEDOWN ? -1 : 0;
+  if (timeIsOpen) {
+    int side = k == SDLK_RIGHT ? 1 : k == SDLK_LEFT ? -1 : 0;
+    if (timeUntil) timeUntil = SDL_GetTicks() + FX_TIME_MS;
+    if (ch) { changeDelay(ch * 100); return 1; }
+    if (k == SDLK_UP || k == SDLK_DOWN) { timeLine = k == SDLK_DOWN; return 1; }
+    if (side) {
+      if (timeLine) swapSubtitleNeighbor(side);
+      else changeDelay(side * 100);
+      return 1;
+    }
+    if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE || k == SDLK_ESCAPE ||
+        k == SDLK_AC_BACK || k == SDLK_BACKSPACE || sc == NV_SCANCODE_BACK) { closeTime(); return 1; }
+    return 0;
+  }
+  if (!ch || is_open_f || !player_is_open() || player_mini_active() || player_id_channel()[0]) return 0;
+  if (subtitleActive() < 0) {
+    player_toast(i18n("Turn on a subtitle to adjust its timing."), 3000);
+    return 1;
+  }
+  // The first press only opens the card; presses while it is open shift.
+  timeLine = 0;
+  openTime(0);
+  return 1;
+}
+
+static void updateTime(float dt) {
+  if (timeIsOpen && (subtitleActive() < 0 || !player_is_open())) closeTime();
+  if (timeIsOpen && timeUntil && (Sint32)(SDL_GetTicks() - timeUntil) >= 0) closeTime();
+  timeAnim = anim_spring(timeAnim, timeIsOpen ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
+}
+
+void tracks_time_draw(Uint32 now) {
+  const VideoSubtitleStyle *e = player_sub_style();
+  float a = timeAnim, fr, fg, fb;
+  char value[32], sub[96], name_str[200];
+  (void)now;
+  if (a < .01f) return;
+  colorFocusTrack(&fr, &fg, &fb);
+  GfxRect c = { (NV_SCREEN_W - 760) * .5f, 48.0f - 16.0f * (1.0f - a), 760.0f, 262.0f };
+  gfx_color(c, .12f, .045f, .048f, .056f, .97f * a);
+  gfx_ring(c, .12f, 1, 1, 1, 1, .14f * a);
+  // Row 0: timing.
+  { GfxRect l = { c.x + 16, c.y + 16, c.w - 32, 112 };
+    if (!timeLine) gfx_color(l, .18f, 1, 1, 1, .07f * a);
+    txt_draw_alpha(txt_line(TXT_PG_LABEL, i18n("Subtitle timing"), 170, 170, 175, 255),
+                       l.x + 20, l.y + 10, a);
+    if (!e->delayMs) snprintf(value, sizeof value, "0.0 s");
+    else if (e->delayMs % 100) snprintf(value, sizeof value, "%+.2f s", e->delayMs / 1000.0);
+    else snprintf(value, sizeof value, "%+.1f s", e->delayMs / 1000.0);
+    TxtLine v = txt_line(TXT_TITLE2, value, 255, 255, 255, 255);
+    txt_draw_alpha(v, l.x + 20, l.y + 42, a);
+    snprintf(sub, sizeof sub, "%s%s",
+             i18n(!e->delayMs ? "Original timing" : e->delayMs > 0 ? "Subtitles later" : "Subtitles earlier"),
+             player_sub_scale() != 1.0 ? i18n(" · frame rate fixed") : "");
+    txt_draw_alpha(txt_line(TXT_PG_END, sub, 200, 200, 205, 255), l.x + 36 + v.w, l.y + 62, a);
+    if (!timeLine) {
+      TxtLine d = txt_line(TXT_PG_END, "◀ ▶  0.1 s", 235, 235, 240, 255);
+      txt_draw_alpha(d, l.x + l.w - 20 - d.w, l.y + 62, a);
+    } }
+  // Row 1: which subtitle.
+  { GfxRect l = { c.x + 16, c.y + 136, c.w - 32, 76 };
+    const char *brand = NULL, *rot;
+    int active = subtitleActive();
+    if (timeLine) gfx_color(l, .24f, 1, 1, 1, .07f * a);
+    rot = active >= 0 ? labelSubtitle(active, &brand) : "";
+    snprintf(name_str, sizeof name_str, "%s%s%s", rot, brand && *brand ? " · " : "", brand ? brand : "");
+    txt_draw_alpha(txt_line(TXT_PG_LABEL, i18n("Subtitle"), 170, 170, 175, 255), l.x + 20, l.y + 8, a);
+    txt_draw_alpha(txt_line_cut(TXT_BODY, name_str, 245, 245, 245, 255, l.w - 200), l.x + 20, l.y + 34, a);
+    if (timeLine) {
+      TxtLine d = txt_line(TXT_PG_END, i18n("◀ ▶  switch"), 235, 235, 240, 255);
+      txt_draw_alpha(d, l.x + l.w - 20 - d.w, l.y + 40, a);
+    } }
+  { const char *hints[3] = { i18n("▲ ▼ pick a row"), "CH + / CH −  0.1 s", i18n("OK done") };
+    float x = c.x + 36;
+    for (int i = 0; i < 3; i++) {
+      TxtLine l = txt_line(TXT_PG_END, hints[i], 140, 140, 145, 255);
+      txt_draw_alpha(l, x, c.y + 224, a);
+      x += l.w + 44;
+    } }
+  (void)fr; (void)fg; (void)fb;
+}
+
+void tracks_update(float dt,Uint32 now) {
+  anim=anim_spring(anim,is_open_f?1.0f:0.0f,dt,NV_SPRING_SCREEN);
+  subtitleAuto(now);
+  preferEmbedded();
+  autoSync();
+  updateTime(dt);
+  subtitle_engine_tick(player_pos_subtitle_sec(), player_sub_style()->delayMs);
+  if(subtitle_engine_take_error())player_toast(i18n("Could not load this subtitle"),5000);
+}
+
+static void adjustScroll(void) {
+  int n = nLines(column), f = focus[column], *r = &scroll[column];
+  if (visible_ones < 1) return;
+  if (f < *r) *r = f;
+  else if (f >= *r + visible_ones) *r = f - visible_ones + 1;
+  if (*r > n - visible_ones) *r = n - visible_ones;
+  if (*r < 0) *r = 0;
+}
+
+static void linePanel(float x, float y, float w, const char *rot,
+                         const char *sub, int focused, int active, int erased,
+                         int recommended, float a) {
+  GfxRect r = { x, y, w, 70 };
+  float fr, fg, fb;
+  colorFocusTrack(&fr, &fg, &fb);
+  if (focused) {
+    gfx_color(r, .27f, fr, fg, fb, a);
+    gfx_ring(r, .27f, 2, fr, fg, fb, a);
+  } else if (active) gfx_color(r, .27f, fr, fg, fb, .13f * a);
+  int c = focused ? settings_ink_focus() : erased ? 128 : 245;
+  int s = focused ? settings_ink_focus2() : erased ? 112 : 170;
+  float textW = w - (recommended > 0 ? (active ? 222 : 182) : (active ? 104 : 52));
+  txt_draw_alpha(txt_line_cut(TXT_BODY, rot, c,c,c,255,textW),
+                    x+22, y+(sub && *sub ? 6 : 19), a);
+  if (sub && *sub)
+    txt_draw_alpha(txt_line_cut(TXT_PG_END, sub, s,s,s,255,textW),
+                      x+22, y+37, a);
+  if (recommended > 0) {
+    float bx = x+w-(active ? 202.f : 164.f);
+    GfxRect badge = {bx,y+17,142,36};
+    gfx_color(badge,.24f,.10f,.75f,.24f,.24f*a);
+    gfx_ring(badge,.24f,1,.14f,.94f,.35f,.82f*a);
+    TxtLine text = txt_line(TXT_PG_LABEL,i18n("Matches video"),
+                               130,244,160,255);
+    txt_draw_alpha(text,bx+(142-text.w)*.5f,y+21,a);
+  }
+  if (active)
+    txt_draw_alpha(txt_line(TXT_BODY,"✓",c,c,c,255),x+w-43,y+17,a);
+}
+
+static void lineStyle(float x, float y, float w, int i, int focused, float a) {
+  char value[64];
+  int erased = 0;
+  valueStyle(i,value,sizeof value);
+  if (i == FX_EST_SYNC || i == FX_EST_AUTO || i == FX_N_STYLE-1) {
+    linePanel(x,y,w,i18n(EST_ROT[i]),value,focused,0,erased,-1,a);
+    return;
+  }
+  GfxRect less = {x+8,y+9,52,52}, more = {x+w-60,y+9,52,52};
+  GfxRect step[2] = {less,more};
+  float fr,fg,fb; colorFocusTrack(&fr,&fg,&fb);
+  for (int j=0;j<2;j++) {
+    int sel = focused && !erased && (j ? styleSide>0 : styleSide<0);
+    gfx_color(step[j],.3f,sel?fr:.15f,sel?fg:.15f,sel?fb:.15f,
+            (sel?1.f:.75f)*a);
+    gfx_ring(step[j],.3f,2,sel?fr:.8f,sel?fg:.8f,sel?fb:.8f,
+              (sel?1.f:.18f)*a);
+    const char *symbol = j ? "+" : "−";
+    TxtLine t = txt_line(TXT_BODY,symbol,
+                           sel?settings_ink_focus():erased?110:235,
+                           sel?settings_ink_focus():erased?110:235,
+                           sel?settings_ink_focus():erased?110:235,255);
+    txt_draw_alpha(t,step[j].x+(step[j].w-t.w)*.5f,
+                        step[j].y+(step[j].h-t.h)*.5f,a);
+  }
+  int c=erased?128:245, sub=erased?112:170;
+  TxtLine l=txt_line_cut(TXT_BODY,i18n(EST_ROT[i]),c,c,c,255,w-160);
+  txt_draw_alpha(l,x+(w-l.w)*.5f,y+5,a);
+  l=txt_line_cut(TXT_PG_END,value,sub,sub,sub,255,w-160);
+  txt_draw_alpha(l,x+(w-l.w)*.5f,y+38,a);
+}
+
+static int scrollTo(int focusLine, int total, int vis, int current) {
+  if (vis < 1) return 0;
+  if (focusLine < current) current = focusLine;
+  if (focusLine >= current + vis) current = focusLine - vis + 1;
+  if (current > total - vis) current = total - vis;
+  return current < 0 ? 0 : current;
+}
+
+// --- THE 1.6 SHEET -----------------------------------------------------------
+//
+// Measured on Roro's recording of Better Nuvio 1.6.18: no panel box. The film
+// (paused) darkens toward the bottom, "Audio and subtitles" sits at the left
+// margin over three columns: AUDIO, SUBTITLES (languages with a count) and the
+// focused language's tracks. The focused row is a white pill with dark text;
+// the chosen one carries a check. A round settings button at the right opens
+// the subtitle style page.
+#define F16_TITLE_Y 548.0f
+#define F16_CAB_Y    628.0f
+#define F16_LIN_Y    670.0f
+#define F16_LIN_H    76.0f
+#define F16_END      1060.0f
+static const float F16_X[3] = { 96.0f, 580.0f, 1064.0f };
+static const float F16_W[3] = { 448.0f, 448.0f, 760.0f };
+
+static void line16(float x, float y, float w, const char *rot, const char *sub,
+                    const char *dir, int focused, int active, int recommended, float a) {
+  GfxRect r = { x, y, w, F16_LIN_H - 8.0f };
+  int c = focused ? 22 : 242, s2 = focused ? 90 : 160;
+  float end_pos = x + w - 22.0f;
+  if (focused) gfx_color(r, .24f, 1, 1, 1, .95f * a);
+  else if (active) gfx_color(r, .24f, 1, 1, 1, .09f * a);
+  if (active) {
+    float cc = c / 255.0f;
+    gfx_icon((GfxRect){ end_pos - 26.0f, y + (r.h - 26.0f) * 0.5f, 26.0f, 26.0f }, "check", cc, cc, cc, a);
+    end_pos -= 58.0f;
+  }
+  if (dir && *dir) {
+    TxtLine d = txt_line(TXT_PG_END, dir, s2, s2, s2, 255);
+    txt_draw_alpha(d, end_pos - d.w, y + (r.h - d.h) * 0.5f, a);
+    end_pos -= d.w + 18.0f;
+  }
+  if (recommended) {
+    TxtLine l = txt_line(TXT_PG_LABEL, i18n("Matches video"), focused ? 20 : 130, focused ? 120 : 244, focused ? 50 : 160, 255);
+    GfxRect badge = { end_pos - l.w - 20.0f, y + (r.h - 32.0f) * 0.5f, l.w + 20.0f, 32.0f };
+    gfx_color(badge, .5f, .10f, .75f, .24f, .22f * a);
+    txt_draw_alpha(l, badge.x + 10.0f, badge.y + (32.0f - l.h) * 0.5f, a);
+    end_pos = badge.x - 14.0f;
+  }
+  { float tw = end_pos - (x + 22.0f);
+    TxtLine t = txt_line_cut(TXT_BODY, rot ? rot : "", c, c, c, 255, tw);
+    if (sub && *sub) {
+      TxtLine u = txt_line_cut(TXT_PG_END, sub, s2, s2, s2, 255, tw);
+      float tot = t.h + u.h, y0 = y + (r.h - tot) * 0.5f;
+      txt_draw_alpha(t, x + 22.0f, y0, a);
+      txt_draw_alpha(u, x + 22.0f, y0 + t.h, a);
+    } else txt_draw_alpha(t, x + 22.0f, y + (r.h - t.h) * 0.5f, a); }
+}
+
+static void header16(int col, const char *rot, float a) {
+  char up[96]; int i = 0;
+  for (; rot[i] && i < (int)sizeof up - 1; i++) up[i] = (rot[i] >= 'a' && rot[i] <= 'z') ? rot[i] - 32 : rot[i];
+  up[i] = 0;
+  txt_draw_alpha(txt_line_cut(TXT_PG_LABEL, up, 175, 175, 180, 255, F16_W[col] - 22.0f),
+                     F16_X[col] + 6.0f, F16_CAB_Y, a);
+}
+
+static void drawSheet16(float a) {
+  int vis = (int)((F16_END - F16_LIN_Y) / F16_LIN_H);
+  int activeGroup = groupDaTrack(subtitleActive()), nA = video_n_audio();
+  // Film darkened: a light wash over everything plus a deep veil from the
+  // middle down, so the columns read on any scene.
+  gfx_color((GfxRect){ 0, 0, NV_SCREEN_W, NV_SCREEN_H }, 0, 0, 0, 0, .22f * a);
+  gfx_rect((GfxRect){ 0, 360, NV_SCREEN_W, NV_SCREEN_H - 360 }, 0, GFX_VEIL_LOW, 0, 0, 0, 0.0f, 0, 0, 0, .96f * a);
+  gfx_rect((GfxRect){ 0, 620, NV_SCREEN_W, NV_SCREEN_H - 620 }, 0, GFX_VEIL_LOW, 0, 0, 0, 0.0f, 0, 0, 0, .55f * a);
+  txt_draw_alpha(txt_line(TXT_PLR_TITLE, i18n("Audio and subtitles"), 255, 255, 255, 255),
+                     F16_X[0], F16_TITLE_Y, a);
+  // Header buttons: subtitle timing, then settings (style, sync, font).
+  for (int q = 2; q >= 1; q--) {
+    GfxRect b = { 1824.0f - 64.0f - (q == 2 ? 84.0f : 0.0f), F16_TITLE_Y + 4.0f, 64.0f, 64.0f };
+    int f = focusHeader == q;
+    float t = f ? .08f : 1.0f;
+    gfx_color(b, .5f, 1, 1, 1, (f ? .95f : .16f) * a);
+    gfx_icon((GfxRect){ b.x + 17.0f, b.y + 17.0f, 30.0f, 30.0f },
+              q == 2 ? "plr_timer" : "plr_sliders-horizontal", t, t, t, a);
+    if (f) {
+      TxtLine l = txt_line(TXT_PG_END, i18n(q == 2 ? "Subtitle timing" : "Subtitle settings"),
+                             235, 235, 235, 255);
+      float x0 = 1824.0f - 64.0f - 84.0f;
+      txt_draw_alpha(l, x0 - 18.0f - l.w, b.y + (b.h - l.h) * 0.5f, a);
+    }
+  }
+  // AUDIO
+  header16(0, i18n("Audio"), a);
+  if (!nA)
+    txt_block(TXT_PG_END, i18n("No audio tracks available for this source."),
+              160, 160, 165, F16_X[0] + 6.0f, F16_LIN_Y + 16.0f, F16_W[0] - 12.0f, 28, a, 2);
+  else {
+    scroll[0] = scrollTo(focus[0] < nA ? focus[0] : nA - 1, nA, vis, scroll[0]);
+    gfx_crop(F16_X[0], F16_LIN_Y, F16_W[0], F16_END - F16_LIN_Y);
+    for (int i = scroll[0]; i < nA && i < scroll[0] + vis; i++) {
+      const VideoTrack *f = video_audio(i);
+      line16(F16_X[0], F16_LIN_Y + (i - scroll[0]) * F16_LIN_H, F16_W[0],
+              f ? f->label2 : "", f ? i18n(lang_name(f->lang)) : "", NULL,
+              !focusHeader && inAudio && focus[0] == i, i == video_audio_current(), 0, a);
+    }
+    gfx_no_crop();
+  }
+  // SUBTITLES: languages
+  header16(1, i18n("Subtitles"), a);
+  scrollLang = scrollTo(focusLang, nGroups, vis, scrollLang);
+  gfx_crop(F16_X[1], F16_LIN_Y, F16_W[1], F16_END - F16_LIN_Y);
+  for (int g = scrollLang; g < nGroups && g < scrollLang + vis; g++) {
+    char n[16] = "";
+    if (g) snprintf(n, sizeof n, "%d", groups[g].total);
+    line16(F16_X[1], F16_LIN_Y + (g - scrollLang) * F16_LIN_H, F16_W[1], groups[g].name_str, NULL, n,
+            !focusHeader && !inAudio && !focusOptions && focusLang == g,
+            g == activeGroup, 0, a);
+  }
+  gfx_no_crop();
+  // Tracks of the focused language.
+  if (focusLang <= 0 || focusLang >= nGroups || !groups[focusLang].total) return;
+  header16(2, groups[focusLang].name_str, a);
+  if (focusOption >= groups[focusLang].total) focusOption = groups[focusLang].total - 1;
+  if (focusOption < 0) focusOption = 0;
+  scrollOption = scrollTo(focusOption, groups[focusLang].total, vis, scrollOption);
+  { int best = bestSubtitleGroup(focusLang);
+    gfx_crop(F16_X[2], F16_LIN_Y, F16_W[2], F16_END - F16_LIN_Y);
+    for (int o = scrollOption; o < groups[focusLang].total && o < scrollOption + vis; o++) {
+      int i = trackDaOption(focusLang, o);
+      const char *brand = NULL, *rot = labelSubtitle(i, &brand);
+      char sub[200];
+      if (!brand) brand = i < video_n_subtitle() ? i18n("Embedded") : "OpenSubtitles";
+      if (i >= video_n_subtitle()) {
+        const Subtitle *l = addons_subtitle(i - video_n_subtitle());
+        const char *meta = l ? subtitle_metadata(l) : "";
+        snprintf(sub, sizeof sub, "%s%s%s", brand, meta && *meta ? " · " : "", meta ? meta : "");
+      } else snprintf(sub, sizeof sub, "%s", brand);
+      line16(F16_X[2], F16_LIN_Y + (o - scrollOption) * F16_LIN_H, F16_W[2], rot, sub, NULL,
+              !focusHeader && !inAudio && focusOptions && focusOption == o, i == subtitleActive(),
+              i == best, a);
+    }
+    gfx_no_crop(); }
+}
+
+void tracks_draw(Uint32 now) {
+  (void)now;
+  if (anim < .01f) return;
+  float a = anim, h, y, contentX = FX_X + 32, contentW = FX_W - 64;
+  int nAudio = video_n_audio();
+  buildGroups();
+  if (focusLang >= nGroups) focusLang = nGroups - 1;
+  if (!pageStyle && !pageMix && !syncSpeech) { drawSheet16(a); return; }
+  if (mode) h = pageStyle || focusLang > 0 ? 850 : 152 + nGroups*FX_LINE;
+  else h = pageMix ? 340 : fmaxf(260,152+nAudio*FX_LINE);
+  if (h > (mode ? 850 : 720)) h = mode ? 850 : 720;
+  y = 1024 - h;
+  gfx_color((GfxRect){0,0,NV_SCREEN_W,NV_SCREEN_H},0,0,0,0,.58f*a);
+  gfx_color((GfxRect){FX_X,y,FX_W,h},.06f,.02f,.02f,.02f,.96f*a);
+  const char *title_text = mode ? pageStyle ? i18n("SUBTITLE STYLE") : i18n("SUBTITLES")
+                           : pageMix ? i18n("MIXING") : i18n("AUDIO");
+  const char *action = mode ? pageStyle ? i18n("Subtitles") : i18n("Settings")
+                         : pageMix ? i18n("Audio") : i18n("Settings");
+  txt_draw_alpha(txt_line(TXT_PG_LABEL,title_text,172,172,172,255),
+                    contentX+20,y+42,a);
+  GfxRect bot = { FX_X+FX_W-210, y+27, 174, 52 };
+  gfx_color(bot,.3f, focusHeader ? .30f : .12f,
+          focusHeader ? .30f : .12f, focusHeader ? .30f : .12f,
+          focusHeader ? a : .70f*a);
+  if (focusHeader) {
+    float fr,fg,fb; colorFocusTrack(&fr,&fg,&fb);
+    gfx_color(bot,.3f,fr,fg,fb,a);
+    gfx_ring(bot,.3f,2,fr,fg,fb,a);
+  } else gfx_ring(bot,.3f,2,.7f,.7f,.7f,.28f*a);
+  TxtLine bt = txt_line(TXT_PG_LABEL,action,
+                          focusHeader?settings_ink_focus():242,
+                          focusHeader?settings_ink_focus():242,
+                          focusHeader?settings_ink_focus():242,255);
+  txt_draw_alpha(bt,bot.x+(bot.w-bt.w)*.5f,bot.y+(bot.h-bt.h)*.5f,a);
+  gfx_color((GfxRect){contentX+8,y+96,contentW-16,1},0,1,1,1,.18f*a);
+  float start = y+116, end_pos = y+h-28;
+  if (pageMix) {
+    linePanel(contentX,start,contentW,i18n("Audio amplification"),
+                i18n("Unavailable on this device"),0,0,1,-1,a);
+    linePanel(contentX,start+FX_LINE,contentW,
+                i18n("Save amplification: Off"),
+                i18n("Audio mixing is unavailable in the native player"),0,0,1,-1,a);
+    return;
+  }
+  if (pageStyle) {
+    int vis = (int)((end_pos-start)/FX_LINE);
+    if (vis < 1) vis = 1;
+    visible_ones = vis; column = FX_COL_STYLE; adjustScroll();
+    gfx_crop(contentX,start,contentW,end_pos-start);
+    for (int i = scroll[FX_COL_STYLE]; i < FX_N_STYLE && i < scroll[FX_COL_STYLE]+vis; i++) {
+      lineStyle(contentX,start+(i-scroll[FX_COL_STYLE])*FX_LINE,
+                  contentW,i,!focusHeader && focus[FX_COL_STYLE]==i,a);
+    }
+    gfx_no_crop();
+    if (syncSpeech) {
+      GfxRect box = { 340, 165, 1240, 750 };
+      gfx_color((GfxRect){0,0,NV_SCREEN_W,NV_SCREEN_H},0,0,0,0,.82f*a);
+      gfx_color(box,.04f,.055f,.055f,.065f,a);
+      txt_draw_alpha(txt_line(TXT_TITLE3,i18n("Sync by speech"),255,255,255,255),
+                        box.x+56,box.y+42,a);
+      if (!syncCaptured) {
+        const char *notice = syncNotice
+          ? i18n("No lines available. Choose a subtitle rendered by the app.")
+          : i18n("Press OK when the line starts and pick the matching line.");
+        txt_block(TXT_BODY,notice,205,205,210,box.x+56,box.y+180,
+                  box.w-112,42,a,3);
+      } else {
+        txt_draw_alpha(txt_line(TXT_BODY,i18n("Select the line you heard:"),205,205,210,255),
+                          box.x+56,box.y+122,a);
+        char counter[48];
+        snprintf(counter,sizeof counter,"%d / %d",syncStart+syncFocus+1,syncTotal);
+        TxtLine cont = txt_line(TXT_PG_LABEL,counter,180,180,185,255);
+        txt_draw_alpha(cont,box.x+box.w-56-cont.w,box.y+122,a);
+        for (int i = 0; i < syncN; i++) {
+          GfxRect line = {box.x+48,box.y+192+i*69,box.w-96,62};
+          if (i == syncFocus) {
+            float fr,fg,fb; colorFocusTrack(&fr,&fg,&fb);
+            gfx_color(line,.08f,fr,fg,fb,a);
+          }
+          char rot[890];
+          int min = (int)syncCues[i].start / 60;
+          double sec = syncCues[i].start - min*60;
+          snprintf(rot,sizeof rot,"%02d:%05.2f  %s",min,sec,syncCues[i].text);
+          for (char *p = rot; *p; p++) if (*p == '\n' || *p == '\r') *p = ' ';
+          txt_draw_alpha(txt_line_cut(TXT_BODY,rot,235,235,240,255,line.w-32),
+                            line.x+16,line.y+10,a);
+        }
+      }
+      txt_draw_alpha(txt_line(TXT_PG_END,
+                        syncNotice == 3
+                          ? i18n("Lines don't match or the initial offset is over 3 min. Try another line.")
+                          : i18n("↑↓ lines · ←→ skip 7 · OK confirm · Back cancel"),
+                        syncNotice == 3 ? 230 : 165,
+                        syncNotice == 3 ? 170 : 165,
+                        syncNotice == 3 ? 120 : 170,255),
+                        box.x+56,box.y+box.h-52,a);
+    }
+    return;
+  }
+}

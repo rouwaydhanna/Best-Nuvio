@@ -1,6 +1,6 @@
 #!/bin/bash
 # Home with each combination of "Background do hero" x "Destaque com outra
-# arte", as BMP. It is not in the suite (tools/testa-tudo.sh skips *_shot.sh):
+# arte", as BMP. It is not in the suite (tools/test-all.sh skips *_shot.sh):
 # it needs a GL window, the NETWORK (metahub, TMDB, Trakt) and a human eye.
 #
 # The TMDB and Trakt keys come from the web app's local.properties through

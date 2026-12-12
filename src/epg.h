@@ -30,60 +30,60 @@
 #include <time.h>
 
 // A program of the grid. `titulo` points to module memory: it is valid until
-// the next reload (epg_passo with a new grid), and never needs free.
+// the next reload (epg_step with a new grid), and never needs free.
 typedef struct {
-  time_t ini, fim;
-  const char *titulo;
+  time_t ini, end_pos;
+  const char *title_text;
 } EpgProg;
 
 // Load state. PARADO never tried; BAIXANDO has a thread in flight; PRONTO has a
 // grid in memory; FALHOU is terminal until the next guia_iniciar.
-enum { EPG_PARADO, EPG_BAIXANDO, EPG_PRONTO, EPG_FALHOU };
-int epg_estado(void);
+enum { EPG_STOPPED, EPG_DOWNLOADING, EPG_READY, EPG_FAILED };
+int epg_state(void);
 
 // Fires the load thread if it hasn't run yet. Idempotent.
-void epg_iniciar(void);
+void epg_start(void);
 
 // Publishes the thread's result on the main thread and asks for a reload when
 // the grid has aged. Call once per frame while the guide or the channels
 // overlay is alive. Each publication SWAPS the whole grid: the epg_match
 // indexes and the EpgProg `titulo`s obtained before die — whoever keeps an
-// EpgProg between frames must redo the query when epg_passo publishes
+// EpgProg between frames must redo the query when epg_step publishes
 // (the guide already does this through the state going back to PRONTO).
 //
 // HOW MUCH THE GRID COVERS (measured on 2026-09-18 on the real epgshare01
 // XMLs): from 3.3 to 3.8 days AHEAD of the download and up to 1.8 days back,
 // per source. A week does NOT come in the file — it is not a retention issue,
 // it is the publisher that stops there. The module retains everything that is
-// future and up to 48 h of past; to know how far it goes, epg_janela/
-// epg_janela_total, and the guide should treat what is BEYOND the window as
+// future and up to 48 h of past; to know how far it goes, epg_window/
+// epg_window_total, and the guide should treat what is BEYOND the window as
 // "no data", not as "nothing on air".
-void epg_passo(void);
+void epg_step(void);
 
 // Index of the grid channel that corresponds to `nome` (the name the addon
-// gives), or -1. It only answers with epg_estado()==EPG_PRONTO; before that it
+// gives), or -1. It only answers with epg_state()==EPG_READY; before that it
 // returns -1 and the caller must try again later.
-int  epg_match(const char *nome);
+int  epg_match(const char *name_str);
 
 // Program ON AIR at the instant `agora` (any instant, not just the present:
 // to draw tomorrow's column, pass tomorrow) on channel `epg` (index returned
 // by epg_match). Returns 1 and fills *p. 0 = no grid, outside the window, or
 // a gap between programs — the three are indistinguishable here; use
-// epg_janela to separate "no data" from "gap".
-int  epg_agora(int epg, time_t agora, EpgProg *p);
+// epg_window to separate "no data" from "gap".
+int  epg_now(int epg, time_t now, EpgProg *p);
 
 // k-th program AFTER the one on air at `agora` (k=0 is the next).
 // Same return.
-int  epg_proximo(int epg, time_t agora, int k, EpgProg *p);
+int  epg_next(int epg, time_t now, int k, EpgProg *p);
 
 // --- MULTI-DAY GRID ----------------------------------------------------------
 // Window covered by the channel's grid: start of the first retained program and
 // end of the last. Returns 0 (and doesn't touch *ini/*fim) if the channel has
 // no grid. It is the only way to truthfully say "the schedule ends here".
-int  epg_janela(int epg, time_t *ini, time_t *fim);
+int  epg_window(int epg, time_t *ini, time_t *end_pos);
 
 // Union of the windows of all channels. 0 = empty grid.
-int  epg_janela_total(time_t *ini, time_t *fim);
+int  epg_window_total(time_t *ini, time_t *end_pos);
 
 // How many programs the grid retains for the channel (to size buffers).
 int  epg_total(int epg);
@@ -95,13 +95,13 @@ int  epg_total(int epg);
 // de = out[cap-1].fim. A program that crosses `de` comes in whole, with the
 // real start (earlier than `de`); the guide decides how to draw the outside
 // part. No allocation; O(log n + result).
-int  epg_faixa(int epg, time_t de, time_t ate, EpgProg *out, int cap);
+int  epg_track(int epg, time_t of, time_t until, EpgProg *out, int cap);
 
 // --- TEST SURFACE ------------------------------------------------------------
-// epg_xml_processar feeds the parser with no network or disk: the tests call
+// epg_xml_process feeds the parser with no network or disk: the tests call
 // this with a mold XMLTV and check match/now. Outside tests, only the load
 // thread uses it.
-void epg_teste_limpar(void);
-int  epg_xml_processar(char *xml);   // consome/estraga o buffer
+void epg_test_clear(void);
+int  epg_xml_process(char *xml);   // consome/estraga o buffer
 
 #endif

@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
-static int check(const char *nome, int ok) {
-  if (!ok) { fprintf(stderr, "FALHOU: %s\n", nome); return 1; }
-  printf("ok %s\n", nome);
+static int check(const char *name_str, int ok) {
+  if (!ok) { fprintf(stderr, "FALHOU: %s\n", name_str); return 1; }
+  printf("ok %s\n", name_str);
   return 0;
 }
 

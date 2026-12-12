@@ -1,6 +1,6 @@
 #ifndef BN_WATCH_SERVICE_H
 #define BN_WATCH_SERVICE_H
-#include "catalogo.h"
+#include "catalog.h"
 /* Account/provider snapshots and display enrichment are independent of
  * discovery. Only pump() publishes to the UI, on the application thread. */
 void cw_service_refresh(void);

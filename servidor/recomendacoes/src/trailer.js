@@ -7,7 +7,7 @@
 //   returns, on the other hand, plays from anywhere without a Referer (206
 //   measured from the Mac on 09/24/2026) — only the QUESTION needs to go
 //   through here. The response goes raw (the client already knows how to read
-//   it, trailerimdb.c) and stays 6 h at the edge: the signed URL is valid for
+//   it, trailer_imdb.c) and stays 6 h at the edge: the signed URL is valid for
 //   ~7 days.
 //
 // /v1/trailer/yt?id=XXXX&mute=1  Page that embeds the YouTube player. A direct
@@ -28,7 +28,7 @@ const CORS = {
 };
 
 export function consultaImdb(id) {
-  // The same query as src/trailerimdb.c, so the response has the same format.
+  // The same query as src/trailer_imdb.c, so the response has the same format.
   const q = `{title(id:"${id}"){primaryVideos(first:1){edges{node{name{value}playbackURLs{url videoMimeType videoDefinition}}}}}}`;
   return "https://api.graphql.imdb.com/?query=" + encodeURIComponent(q);
 }

@@ -3,8 +3,8 @@
 # passes. It never builds an .ipk and never releases: that is release-ipk.yml.
 #
 # Run the same thing locally (Linux or macOS):
-#   bash tools/testa-tudo.sh
-# Known failures are listed in tests/conhecidas.txt (they run but don't fail
+#   bash tools/test-all.sh
+# Known failures are listed in tests/known.txt (they run but don't fail
 # the check). Logs of every test are attached to the run as an artifact.
 name: Checks
 
@@ -56,10 +56,10 @@ jobs:
         run: npm ci --prefix tools/service-build
 
       - name: Compile the whole app (Linux)
-        run: bash tools/compila-linux.sh
+        run: bash tools/build-linux.sh
 
       - name: Test suite
-        run: bash tools/testa-tudo.sh
+        run: bash tools/test-all.sh
 
       - name: Keep test logs
         if: always()

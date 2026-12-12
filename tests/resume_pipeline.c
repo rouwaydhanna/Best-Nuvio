@@ -1,0 +1,286 @@
+// A MONTAGEM DE "CONTINUAR ASSISTINDO" OBEDECE A ORDENACAO (issue #127).
+// Parte de tests/cw_order.sh: inclui src/discovery.c, como tests/cwremover.c,
+// com um "Trakt" falso que devolve pausados e "a seguir" com estreia passada e
+// futura. Cobra, por modo, a ordem que montarContinuar entrega, quem ele
+// publica como futuro (cwo_e_future, que a home usa para partir a fileira) e o
+// `showUnairedNextUp` desligado tirando os futuros de vez.
+//
+//   bash tests/cw_order.sh
+// Duples do estado da home (merge do Codex): sem snapshot valido aqui, que e
+// o caso de um primeiro arranque — a remocao e o que este teste cobra.
+#include "../src/home_state.h"
+unsigned home_state_gen(void) { return 1; }
+int home_state_context_valid(void) { return 0; }
+int home_state_has_row(const char *key2) { (void)key2; return 0; }
+int home_state_order_row(const char *key2) { (void)key2; return -1; }
+int home_state_save_if_gen(const CatRow *rows_, int n, unsigned g) { (void)rows_; (void)n; (void)g; return 1; }
+int home_state_identity_gen(unsigned g, char *owner, unsigned sizeOwner, int *profile) {
+  (void)g; if (owner && sizeOwner) owner[0] = 0; if (profile) *profile = 0; return 0; }
+int art_fallback_episodes(const char *imdb, const char *body_text) { (void)imdb; (void)body_text; return 0; }
+
+#include "../src/discovery.c"
+#include "../src/watch_service.c"
+#include <assert.h>
+#include <stdio.h>
+#include <unistd.h>
+#define CONT_MAX 50 /* Small fixtures below; large history is allocated separately. */
+
+// --- DUBLES: so fazem discovery.c linkar (o conjunto de tests/cateps.c) -----
+int         settings_lang_english(void) { return 0; }
+const char *i18n(const char *s)         { return s; }
+const char *data_dir(void)             { return ""; }
+const char *session_user(void)        { return ""; }
+int         profiles_active(void)          { return 1; }
+int         profiles_needs_choose(void) { return 0; }
+char *data_read(const char *name_str)                 { (void)name_str; return NULL; }
+int   data_write(const char *name_str, const char *c) { (void)name_str; (void)c; return 1; }
+int   data_erase(const char *name_str)              { (void)name_str; return 1; }
+void  SDL_Delay(Uint32 ms)                 { usleep(ms * 1000); }
+static int sourceTest = AJ_CWF_BOTH;
+int   settings_cw_source(void)               { return sourceTest; }
+int   settings_tmdb_on(void)            { return 0; }
+int   settings_tmdb_basic(void)            { return 0; }
+int   settings_tmdb_art(void)              { return 0; }
+int   settings_tmdb_cast(void)            { return 0; }
+int   settings_tmdb_cw(void)                { return 0; }
+int   settings_tmdb_eps(void)               { return 0; }
+const char *settings_tmdb_lang(void)      { return "pt-BR"; }
+const char *settings_tmdb_key(void)       { return ""; }
+void  row_write_log(void)            { }
+int   row_prune_catalogs(const char *const *ids, const char *const *bases, int n,
+                          int profileDaList) {
+  (void)ids; (void)bases; (void)n; (void)profileDaList; return 0; }
+int   row_addon_new(const char *id, const char *base) { (void)id; (void)base; return 0; }
+int   addons_profile_da_list(void)         { return 1; }
+int   addons_active(int i)                  { (void)i; return 1; }
+int   row_limit(void)                     { return 16; }
+int   row_hidden(const char *c)            { (void)c; return 0; }
+int   row_on_local(const char *c)       { (void)c; return 0; }
+// Dubles da escolha da cota (#126): nada escolhido na TV, e o registro dos
+// catalogos fora da cota nao interessa a este teste.
+int row_chosen(const char *c) { (void)c; return -1; }
+void row_register_if_fits(const char *c, const char *t, const char *a,
+                             const char *tp) { (void)c; (void)t; (void)a; (void)tp; }
+void  row_register(const char *c, const char *t, const char *a,
+                    const char *tp, int items) {
+  (void)c; (void)t; (void)a; (void)tp; (void)items;
+}
+// Contexto em partes (home_state.h, 1.4.5): constante aqui, entao nada muda
+// no meio da montagem e o fim dela segue o caminho de sempre.
+void home_state_context(HomeContext *c) { *c = (HomeContext){0}; c->profile = 1; }
+int home_state_changes(const HomeContext *a, const HomeContext *b) { (void)a; (void)b; return 0; }
+const char *home_state_changes_text(int m, char *b, unsigned t) { (void)m; if (b && t) b[0] = 0; return b; }
+int   row_has_order(void)                  { return 0; }
+int   row_merge(const char *const *c, int n, int *s, int m) {
+  int i; (void)c; for (i = 0; i < n && i < m; i++) s[i] = i; return i;
+}
+void  milestone(const char *n)                 { (void)n; }
+int   simkl_active(void)                    { return 0; }
+int   simkl_resume(CatItem *s, int m)   { (void)s; (void)m; return 0; }
+int   simkl_plantowatch(CatItem *s, int m) { (void)s; (void)m; return 0; }
+int   settings_saved_no_simkl(void)        { return 0; }
+int   trakt_decorate_batch(CatItem *s, int n) { (void)s; return n; }
+int   trakt_list(const char *q, CatItem *s, int m) { (void)q; (void)s; (void)m; return 0; }
+int   trakt_social(CatItem *s, int m)      { (void)s; (void)m; return 0; }
+const char *cloud_trakt_client(void)      { return ""; }
+static int addonAvailable = 1;
+int   addons_n(void)                       { return addonAvailable; }
+int   addons_has_catalog(int i)           { (void)i; return 1; }
+int   addons_has_meta(int i)               { (void)i; return 1; }
+const char *addons_base(int i)             { (void)i; return "https://metadata.test"; }
+const char *addons_id_manifest(int i)     { (void)i; return ""; }
+const char *addons_name(int i)             { (void)i; return "addon"; }
+unsigned addons_version(void)               { return 1; }
+const char *addons_base_by_id(const char *id) { (void)id; return ""; }
+int addons_build_url(int i, const char *resource, char *dst, size_t size) {
+  (void)i; (void)resource; if (size) dst[0] = 0; return 0; }
+void  addons_manifest_read(int i, const char *body_text) { (void)i; (void)body_text; }
+static int exactLizzieMetadata;
+static int tmdbLizzieTest;
+static int cinemetaMonster;
+char *net_download(const char *u, int t)    {
+  (void)t;
+  if(exactLizzieMetadata&&strstr(u,"tmdb%3A299939"))return strdup("{\"meta\":{\"id\":\"tmdb:299939\",\"name\":\"Monstro: A História de Lizzie Borden\",\"poster\":\"lizzie-fresh.jpg\"}}");
+  if (tmdbLizzieTest && strstr(u, "/tv/299939?"))
+    return strdup("{\"name\":\"Monstro: A História de Lizzie Borden\",\"poster_path\":\"/lizzie-red.jpg\",\"backdrop_path\":\"/lizzie-bg.jpg\"}");
+  if (cinemetaMonster && strstr(u, "v3-cinemeta.strem.io/meta/series/tt13207736.json"))
+    return strdup("{\"meta\":{\"id\":\"tt13207736\",\"name\":\"Monster\",\"poster\":\"monster.jpg\"}}");
+  if (strstr(u, "metadata.test/meta/series/tt13207736.json"))
+    return strdup("{\"meta\":{\"id\":\"tt13207736\",\"name\":\"Monster\",\"poster\":\"monster.jpg\",\"runtime\":\"52 min\"}}");
+  if (strstr(u, "metadata.test/meta/"))
+    return strdup("{\"meta\":{\"name\":\"Título do addon\",\"description\":\"Sinopse do addon\",\"poster\":\"poster.png\"}}");
+  return NULL;
+}
+char *net_download_with(const char *u, int t, const char *const *c) {
+  (void)c; return net_download(u, t); }
+int   art_fallback_register(const char *url, const char *imdb, int poster) {
+  (void)url; (void)imdb; (void)poster; return 1; }
+
+static int modeTest = CWO_DEFAULT, notShownTest = 1;
+int settings_cw_order(void)                { return modeTest; }
+int settings_cw_show_not_shown(void) { return notShownTest; }
+
+// --- O "TRAKT" FALSO ---------------------------------------------------------
+// Por instante (o mais recente primeiro depois da ordenacao da montagem):
+//   ttA:1:3   a seguir, estreia daqui a 10 dias  (futuro)
+//   tt1       pausado
+//   ttB:2:1   a seguir, estreia amanha           (futuro)
+//   ttC:1:8   a seguir, foi ao ar ontem
+//   tt2       pausado
+#define DAY (24LL * 60 * 60 * 1000)
+static long long nowMs;
+typedef struct { const char *id; int follow, prog; long long when, premiereDays; } Fake;
+static const Fake FAKE[] = {
+  { "ttA:1:3", 1,  0, 900500,  10 },
+  { "tt1",     0, 40, 900400,   0 },
+  { "ttB:2:1", 1,  0, 900300,   1 },
+  { "ttC:1:8", 1,  0, 900200,  -1 },
+  { "tt2",     0, 60, 900100,   0 },
+};
+// BROTHERS (C9 do dono, 24/09): o Trakt manda 10 itens, TODOS "a seguir", e o
+// mais recente e Brothers S1E6 — que estreia em 21/10. A conta tem 12 em
+// andamento, um deles Brothers S1E4 (mais velho que o S1E6 do Trakt). Sao 21
+// candidatos para 12 lugares. Com o slice simples o futuro era sempre o
+// cortado: "Separar futuros" dava "0 futuro(s)" e Brothers sumia da home.
+static const Fake BROTHERS[] = {
+  { "tt6773088:1:6",  1, 0, 900900,  27 },
+  { "tt32260680:1:2", 1, 0, 900800,  -2 },
+  { "tt10541088:1:2", 1, 0, 900700,  -3 },
+  { "tt11691774:1:2", 1, 0, 900600,  -4 },
+  { "tt31091039:5:4", 1, 0, 900500,  -5 },
+  { "tt31937954:1:3", 1, 0, 900400, -183 },
+  { "tt2304589:1:2",  1, 0, 900300,  -6 },
+  { "tt13111078:1:2", 1, 0, 900200,  -7 },
+  { "tt10986410:1:2", 1, 0, 900100,  -8 },
+  { "tt8599532:1:2",  1, 0, 900000,  -9 },
+};
+static const Fake MONSTERS[] = {
+  { "tt13207736:3:2", 0, 42, 990000, 0 },
+};
+static const Fake *table = FAKE;
+static int noDataFirst;   // 1 = o primeiro da tabela vem sem `released`
+static int nTable = (int)(sizeof FAKE / sizeof *FAKE);
+#define NFAKE nTable
+int trakt_e_a_follow(const char *id) {
+  int i;
+  for (i = 0; i < NFAKE; i++) if (!strcmp(table[i].id, id)) return table[i].follow;
+  return 0;
+}
+int simkl_e_a_follow(const char *id) { (void)id; return 0; }
+int trakt_resume(CatItem *s, int m) {
+  int i;
+  for (i = 0; i < NFAKE && i < m; i++) {
+    const Fake *f = &table[i];
+    memset(&s[i], 0, sizeof s[i]);
+    snprintf(s[i].imdb, sizeof s[i].imdb, "%s", f->id);
+    snprintf(s[i].title_text, sizeof s[i].title_text, "English title");
+    snprintf(s[i].synopsis, sizeof s[i].synopsis, "English description");
+    snprintf(s[i].kind, sizeof s[i].kind, "%s", strchr(f->id, ':') ? "series" : "movie");
+    if (strchr(f->id, ':')) sscanf(strchr(f->id, ':') + 1, "%d:%d", &s[i].season, &s[i].episode2);
+    s[i].progress = f->prog;
+    s[i].resumedMs = f->when;
+    // O que trakt.c faz no enfeite, com o `released` do Cinemeta.
+    if (f->follow)
+      cwo_mark_premiere(f->id, noDataFirst && i == 0 ? CWO_NO_DATA
+                                                         : nowMs + f->premiereDays * DAY);
+  }
+  return i;
+}
+
+static long long clockProg(void) { return nowMs; }
+
+static void check(const char *label2, const char *const *expected, int n) {
+  CatItem batch[CONT_MAX];
+  int k, nc = cw_service_build(batch, CONT_MAX, NULL);
+  if (nc != n) { fprintf(stderr, "%s: %d itens, esperado %d\n", label2, nc, n); exit(1); }
+  for (k = 0; k < n; k++)
+    if (strcmp(batch[k].imdb, expected[k])) {
+      fprintf(stderr, "%s: posicao %d = %s, esperado %s\n", label2, k, batch[k].imdb, expected[k]);
+      exit(1);
+    }
+  for (k = 0; k < n; k++) {
+    assert(!strcmp(batch[k].title_text, "Título do addon"));
+    assert(!strcmp(batch[k].synopsis, "Sinopse do addon"));
+  }
+}
+
+
+int watched_ep_state(const char *id,int season,int episode){(void)id;(void)season;(void)episode;return 0;}
+int main(void) {
+  CatItem canonical;
+  assert(ofMeta("{\"id\":\"tmdb:299939\",\"imdb_id\":\"tt13207736\",\"name\":\"Monstro: Lizzie Borden\",\"poster\":\"lizzie.jpg\"}",NULL,"series",&canonical));
+  assert(!strcmp(canonical.imdb,"tmdb:299939"));
+  nowMs=(long long)time(NULL)*1000;prog_set_clock(clockProg);
+  CatItem cards[CONT_MAX];sourceTest=AJ_CWF_TRAKT;modeTest=CWO_STREAMING;
+  int n=cw_service_build(cards,CONT_MAX,NULL);assert(n==5);
+  const char *expected[]={"tt1","ttC","tt2","ttB","ttA"};
+  for(int i=0;i<n;i++){printf("%d: %s expected %s\n",i,cards[i].imdb,expected[i]);assert(!strcmp(cards[i].imdb,expected[i]));assert(!strcmp(cards[i].title_text,"Título do addon"));}
+  assert(cards[1].resumeFollowing&&cards[1].season==1&&cards[1].episode2==8);
+  notShownTest=0;n=cw_service_build(cards,CONT_MAX,NULL);assert(n==3);
+  /* The display publisher cannot erase provider progress or put a completed
+   * account episode back over an explicitly selected next episode. */
+  cat_swap_resume(cards,n);
+  assert(cat_item(0)->progress==cards[0].progress);
+  assert(cat_item(1)->season==cards[1].season);
+  prog_forget_all();sourceTest=AJ_CWF_ACCOUNT;modeTest=CWO_DEFAULT;notShownTest=1;
+  // Full account history must survive selection, sorting, worker and publisher.
+  {
+    enum { TOTAL = 137 };
+    ProgLog *history=calloc(TOTAL,sizeof *history);
+    CatItem *full=calloc(TOTAL,sizeof *full);
+    assert(history && full);
+    addonAvailable=0;
+    for(int i=0;i<TOTAL;i++) {
+      ProgLog *r=&history[i];r->profile=1;r->posSec=600;r->durSec=3600;
+      r->percent=-1;r->lastWatchedMs=nowMs-i*1000;
+      snprintf(r->contentId,sizeof r->contentId,"tt-history-%03d",i);
+      snprintf(r->kind,sizeof r->kind,"movie");
+      snprintf(r->title_text,sizeof r->title_text,"History %d",i+1);
+      snprintf(r->poster,sizeof r->poster,"poster-%03d.jpg",i);
+      prog_key(r->key2,sizeof r->key2,r->contentId,0,0);
+    }
+    assert(prog_apply_snapshot(1,history,TOTAL));
+    assert(prog_read_profile(1,NULL,PROG_MAX)==TOTAL && cw_capacity(1,sourceTest)==TOTAL);
+    for(int mode=CWO_DEFAULT;mode<=CWO_SPLIT;mode++) {
+      modeTest=mode;
+      assert(cw_service_build(full,TOTAL,NULL)==TOTAL);
+      for(int i=0;i<TOTAL;i++)assert(!strcmp(full[i].imdb,history[i].contentId));
+      assert(cw_service_snapshot(NULL,0)==TOTAL);
+    }
+    cw_service_refresh();
+    for(int tries=0;tries<500;tries++) {
+      pthread_mutex_lock(&snapshotMu);int active=running;pthread_mutex_unlock(&snapshotMu);
+      if(!active)break;
+      usleep(1000);
+    }
+    pthread_mutex_lock(&snapshotMu);assert(!running && snapshotCount==TOTAL);pthread_mutex_unlock(&snapshotMu);
+    lastProfile=1;lastSource=sourceTest;lastRepo=prog_revision();lastAddons=addons_version();
+    cw_service_pump(1);
+    const CatRow *published=cat_row(0);
+    assert(published && !strcmp(published->key2,"continue_watching") && published->n==TOTAL);
+    assert(!strcmp(cat_item(published->ini+TOTAL-1)->imdb,history[TOTAL-1].contentId));
+    free(history);free(full);cw_service_reset();prog_forget_all();
+    addonAvailable=1;modeTest=CWO_DEFAULT;
+    puts("ok full account history: 137 titles through all ordering modes, async snapshot and catalog");
+  }
+  ProgLog row={0};row.percent=0;row.profile=1;row.season=1;row.episode2=1;row.posSec=1482;
+  snprintf(row.contentId,sizeof row.contentId,"tmdb:299939");snprintf(row.kind,sizeof row.kind,"series");
+  snprintf(row.title_text,sizeof row.title_text,"Monstro: A História de Lizzie Borden");snprintf(row.poster,sizeof row.poster,"lizzie.jpg");
+  assert(prog_write_log_local(&row));n=cw_service_build(cards,CONT_MAX,NULL);assert(n==1);
+  assert(!strcmp(cards[0].imdb,"tmdb:299939")&&!strcmp(cards[0].poster,"lizzie.jpg")&&cards[0].posSec==1482&&cards[0].season==1);
+  exactLizzieMetadata=1;n=cw_service_build(cards,CONT_MAX,NULL);assert(n==1&&!strcmp(cards[0].poster,"lizzie-fresh.jpg"));
+  addonAvailable=0;n=cw_service_build(cards,CONT_MAX,NULL);assert(n==1&&!strcmp(cards[0].poster,"lizzie-fresh.jpg"));
+  ProgLog completed=row;completed.posSec=3200;completed.durSec=3260;
+  assert(prog_write_log_local(&completed));
+  CatItem next=cards[0];next.resumeFollowing=1;next.season=1;next.episode2=2;
+  next.progress=0;next.posSec=next.durationSec=0;
+  cat_swap_resume(&next,1);cat_reapply_progress();
+  assert(cat_item(0)->episode2==2 && cat_item(0)->progress==0);
+  ProgLog seed;assert(prog_by_key("tmdb:299939_s1e1",&seed));next.resumedMs=seed.lastWatchedMs;
+  cw_stage(&next,1,1,settings_cw_source());
+  n=cw_service_build(cards,CONT_MAX,NULL);assert(n==1&&cards[0].episode2==2&&cards[0].resumeFollowing);
+  CatItem provisional;assert(cw_service_snapshot(&provisional,1)==1&&provisional.episode2==2);
+  puts("ok stable next-up: keeps last verified next episode during refresh and metadata outage");
+  desc_remove_resume("tmdb:299939",1,1);n=cw_service_build(cards,CONT_MAX,NULL);assert(n==0);
+  puts("continuar_pipeline: canonical identity, future ordering, stored artwork, missing metadata and removal OK");return 0;
+}

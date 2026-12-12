@@ -1,6 +1,6 @@
 #!/bin/bash
 # Captures of the SEASON and EPISODE rows of the title page, as PNG, with no
-# network and no interaction. Not in the suite (testa-tudo.sh skips *_shot.sh):
+# network and no interaction. Not in the suite (test-all.sh skips *_shot.sh):
 # needs a GL window and a human eye to judge.
 #
 #   bash tests/detail_eps_shot.sh /tmp/nuvio-deteps

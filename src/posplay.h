@@ -21,37 +21,37 @@
 #include <SDL2/SDL.h>
 
 // Called per frame by the player, with the current position and duration.
-// `janelaSerie` says whether the series is already in the "next episode"
+// `windowSeries` says whether the series is already in the "next episode"
 // window — the credits rolling or the final two minutes. The one that knows
 // this is the player, which reads the intro markers; the panel only decides
 // what to show.
-void posplay_atualizar(float dt, Uint32 agora, double posSeg, double durSeg,
-                       int ehSerie, int idxCatalogo, int janelaSerie);
-int  posplay_visivel(void);
+void posplay_update(float dt, Uint32 now, double posSec, double durSec,
+                       int ehSeries, int idxCatalog, int windowSeries);
+int  posplay_visible(void);
 // The MOVIE rule alone, stateless: 1 when the related titles should come up.
-// `creditosSeg` is the marker (0 = none). Never before half the duration; a
-// marker outside the last quarter is refused (#115). posplay_atualizar adds
+// `creditsSec` is the marker (0 = none). Never before half the duration; a
+// marker outside the last quarter is refused (#115). posplay_update adds
 // to it the requirement that the duration be stable.
-int  posplay_regra_filme(double posSeg, double durSeg, double creditosSeg);
+int  posplay_rule_movie(double posSec, double durSec, double creditsSec);
 
 // Opens the related titles on request (the player's button), without waiting
 // for the end of the movie. Returns 0 when there is no related title to show.
 // Needed because dismissal sticks: without this door, one Back would erase the
 // related titles of that movie forever.
-int  posplay_abrir_relacionados(int idxCatalogo);
+int  posplay_open_related(int idxCatalog);
 // 0 did not consume; 1 consumed; 2 consumed AND the player must show the
 // controls (it is DOWN: takes the panel out of the way and gives back the time
 // bar).
-int  posplay_evento(const SDL_Event *e);
+int  posplay_event(const SDL_Event *e);
 // `baseY` is the line ABOVE which the panel fits entirely — the top of what
 // the player already draws. Anchoring by the base, and not by a fixed y, is
 // what keeps the panel from falling on top of the time bar.
-void posplay_desenhar(Uint32 agora, float baseY);
+void posplay_draw(Uint32 now, float baseY);
 // Closes and zeroes. Called when the player opens something else.
-void posplay_fechar(void);
+void posplay_close(void);
 
 // Requests for the router, consumed once:
 // next episode (season/episode) or related title (index).
-int  posplay_pediu_episodio(int *temporada, int *episodio);
-int  posplay_pediu_titulo(void);
+int  posplay_asked_episode(int *season, int *episode2);
+int  posplay_asked_title(void);
 #endif

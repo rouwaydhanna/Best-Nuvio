@@ -1,5 +1,5 @@
 #include "parental.h"
-#include "rede.h"
+#include "net.h"
 #include "js.h"
 #include <pthread.h>
 #include <string.h>
@@ -11,33 +11,33 @@
 
 // THE ORDER matters: it's the same one the web lists the categories in
 // (parentalGuideRepository.js:86), and so the same one they appear in on screen.
-static const struct { const char *chave, *rotulo; } CATS[PG_MAX] = {
-  { "SEXUAL_CONTENT",              "Nudez" },
+static const struct { const char *key2, *label2; } CATS[PG_MAX] = {
+  { "SEXUAL_CONTENT",              "Nudity" },
   { "VIOLENCE",                    "Viol\xc3\xaa" "ncia" },
   { "PROFANITY",                   "Linguagem Impr\xc3\xb3" "pria" },
   { "ALCOHOL_DRUGS",               "Drogas/\xc3\x81" "lcool" },
   { "FRIGHTENING_INTENSE_SCENES",  "Conte\xc3\xba" "do Assustador" },
 };
 
-static const struct { const char *nivel, *rotulo; } NIVEIS[] = {
-  { "mild",     "Leve" },
-  { "moderate", "Moderado" },
-  { "severe",   "Severo" },
+static const struct { const char *level, *label2; } LEVELS[] = {
+  { "mild",     "Mild" },
+  { "moderate", "Moderate" },
+  { "severe",   "Severe" },
   { NULL, NULL }
 };
 
-static struct { const char *rotulo, *gravidade; } linhas[PG_MAX];
-static int  nLinhas;
-static char idPedido[16];
-static char idEmCurso[16];
-static int  fioVivo;
-static pthread_t fio;
-static pthread_mutex_t trava = PTHREAD_MUTEX_INITIALIZER;
+static struct { const char *label2, *gravity; } lines[PG_MAX];
+static int  nLines;
+static char idRequest[16];
+static char idEmProgress[16];
+static int  threadLive;
+static pthread_t thread;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
-static const char *rotuloNivel(const char *nivel) {
+static const char *labelLevel(const char *level) {
   int i;
-  for (i = 0; NIVEIS[i].nivel; i++)
-    if (!strcmp(NIVEIS[i].nivel, nivel)) return NIVEIS[i].rotulo;
+  for (i = 0; LEVELS[i].level; i++)
+    if (!strcmp(LEVELS[i].level, level)) return LEVELS[i].label2;
   return NULL;
 }
 
@@ -45,33 +45,33 @@ static const char *rotuloNivel(const char *nivel) {
 // the most-voted level among those different from "none"; discarded when "none"
 // has as many votes as it or more. Without that second half, every movie
 // would show all five lines, because there is always some vote on everything.
-static const char *dominante(const char *ini, const char *fim) {
-  const char *bq = js_array(ini, fim, "severityBreakdowns");
-  char melhor[16] = "";
-  double vMelhor = 0.0, vNone = 0.0;
+static const char *dominant(const char *ini, const char *end_pos) {
+  const char *bq = js_array(ini, end_pos, "severityBreakdowns");
+  char best[16] = "";
+  double vBest = 0.0, vNone = 0.0;
   while (bq) {
-    const char *bf = js_fim(bq);
-    char nivel[16] = "";
-    double votos;
-    js_texto(bq, bf, "severityLevel", nivel, sizeof nivel);
-    votos = js_num(bq, bf, "voteCount", 0.0);
-    if (!strcmp(nivel, "none")) {
-      vNone = votos;
-    } else if (nivel[0] && votos > vMelhor) {
-      vMelhor = votos;
-      snprintf(melhor, sizeof melhor, "%s", nivel);
+    const char *bf = js_end(bq);
+    char level[16] = "";
+    double votes;
+    js_text(bq, bf, "severityLevel", level, sizeof level);
+    votes = js_num(bq, bf, "voteCount", 0.0);
+    if (!strcmp(level, "none")) {
+      vNone = votes;
+    } else if (level[0] && votes > vBest) {
+      vBest = votes;
+      snprintf(best, sizeof best, "%s", level);
     }
-    bq = js_prox(bf);
+    bq = js_next(bf);
   }
-  if (!melhor[0] || vMelhor <= vNone) return NULL;
-  return rotuloNivel(melhor);
+  if (!best[0] || vBest <= vNone) return NULL;
+  return labelLevel(best);
 }
 
 // THE THREAD SERVES THE LAST REQUEST, and not just the first.
 //
-// It used to be: `parental_pedir` stored the new id in `idPedido` and, if a thread was already
+// It used to be: `parental_request` stored the new id in `idRequest` and, if a thread was already
 // in flight, RETURNED DOING NOTHING. The thread in flight was fetching the OLD id and,
-// at the end, only publishes if `id == idPedido` — which no longer matches. That is: the
+// at the end, only publishes if `id == idRequest` — which no longer matches. That is: the
 // new request was registered and never served, and the old one's result
 // was discarded. Nobody retried.
 //
@@ -80,103 +80,103 @@ static const char *dominante(const char *ini, const char *fim) {
 // the previous one's query was still in flight — which is the common case, because
 // the query takes up to 8 s — left that title without a badge forever.
 //
-// The fix is the same pattern as desc_episodios/desc_episodios_pendente: instead of
+// The fix is the same pattern as desc_episodes/desc_episodes_pending: instead of
 // giving up, the thread looks again before dying and restarts if the target changed.
-static void *buscar(void *arg) {
+static void *fetch(void *arg) {
   char url[160], id[16];
-  char *corpo;
+  char *body_text;
   (void)arg;
   for (;;) {
-  pthread_mutex_lock(&trava);
-  snprintf(id, sizeof id, "%s", idEmCurso);
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  snprintf(id, sizeof id, "%s", idEmProgress);
+  pthread_mutex_unlock(&lock);
 
   snprintf(url, sizeof url, PG_URL, id);
-  corpo = rede_baixar(url, 8);
-  if (corpo) {
-    struct { const char *r, *g; } achado[PG_MAX];
+  body_text = net_download(url, 8);
+  if (body_text) {
+    struct { const char *r, *g; } found[PG_MAX];
     int n = 0, k;
     // One pass per category and not one over the array: this way the screen's order is
     // that of CATS, and not the order the API returned.
     for (k = 0; k < PG_MAX; k++) {
-      const char *q = js_array(corpo, NULL, "parentsGuide");
+      const char *q = js_array(body_text, NULL, "parentsGuide");
       while (q) {
-        const char *f = js_fim(q);
+        const char *f = js_end(q);
         char cat[48] = "";
-        js_texto(q, f, "category", cat, sizeof cat);
-        if (!strcmp(cat, CATS[k].chave)) {
-          const char *g = dominante(q, f);
-          if (g) { achado[n].r = CATS[k].rotulo; achado[n].g = g; n++; }
+        js_text(q, f, "category", cat, sizeof cat);
+        if (!strcmp(cat, CATS[k].key2)) {
+          const char *g = dominant(q, f);
+          if (g) { found[n].r = CATS[k].label2; found[n].g = g; n++; }
           break;
         }
-        q = js_prox(f);
+        q = js_next(f);
       }
     }
-    free(corpo);
-    pthread_mutex_lock(&trava);
+    free(body_text);
+    pthread_mutex_lock(&lock);
     // Only publishes if the title is still this one: switching movies during the search
     // would leave the previous one's warning on the next one's screen.
-    if (!strcmp(id, idPedido)) {
+    if (!strcmp(id, idRequest)) {
       for (k = 0; k < n; k++) {
-        linhas[k].rotulo = achado[k].r;
-        linhas[k].gravidade = achado[k].g;
+        lines[k].label2 = found[k].r;
+        lines[k].gravity = found[k].g;
       }
-      nLinhas = n;
+      nLines = n;
     }
-    pthread_mutex_unlock(&trava);
-    printf("[parental] %s -> %d linhas\n", id, n); fflush(stdout);
+    pthread_mutex_unlock(&lock);
+    printf("[parental] %s -> %d lines\n", id, n); fflush(stdout);
   }
   // DID THE TARGET CHANGE WHILE I WAS FETCHING? Then there is a pending request nobody
-  // else will serve: `parental_pedir` doesn't create a thread when one already exists.
-  pthread_mutex_lock(&trava);
-  if (strcmp(idPedido, id)) {
-    snprintf(idEmCurso, sizeof idEmCurso, "%s", idPedido);
-    pthread_mutex_unlock(&trava);
+  // else will serve: `parental_request` doesn't create a thread when one already exists.
+  pthread_mutex_lock(&lock);
+  if (strcmp(idRequest, id)) {
+    snprintf(idEmProgress, sizeof idEmProgress, "%s", idRequest);
+    pthread_mutex_unlock(&lock);
     continue;
   }
-  fioVivo = 0;
-  pthread_mutex_unlock(&trava);
+  threadLive = 0;
+  pthread_mutex_unlock(&lock);
   return NULL;
   }
 }
 
-void parental_pedir(const char *imdb) {
+void parental_request(const char *imdb) {
   if (!imdb || imdb[0] != 't') return;
-  pthread_mutex_lock(&trava);
-  if (!strcmp(idPedido, imdb)) { pthread_mutex_unlock(&trava); return; }
-  snprintf(idPedido, sizeof idPedido, "%s", imdb);
-  nLinhas = 0;
-  if (fioVivo) { pthread_mutex_unlock(&trava); return; }
-  snprintf(idEmCurso, sizeof idEmCurso, "%s", imdb);
-  fioVivo = 1;
-  pthread_mutex_unlock(&trava);
-  if (pthread_create(&fio, NULL, buscar, NULL) != 0) fioVivo = 0;
-  else pthread_detach(fio);
+  pthread_mutex_lock(&lock);
+  if (!strcmp(idRequest, imdb)) { pthread_mutex_unlock(&lock); return; }
+  snprintf(idRequest, sizeof idRequest, "%s", imdb);
+  nLines = 0;
+  if (threadLive) { pthread_mutex_unlock(&lock); return; }
+  snprintf(idEmProgress, sizeof idEmProgress, "%s", imdb);
+  threadLive = 1;
+  pthread_mutex_unlock(&lock);
+  if (pthread_create(&thread, NULL, fetch, NULL) != 0) threadLive = 0;
+  else pthread_detach(thread);
 }
 
 int parental_n(void) {
   int n;
-  pthread_mutex_lock(&trava);
-  n = nLinhas;
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  n = nLines;
+  pthread_mutex_unlock(&lock);
   return n;
 }
-// UNDER THE LOCK, like parental_n. These two read `nLinhas` and `linhas` while
+// UNDER THE LOCK, like parental_n. These two read `nLines` and `linhas` while
 // the search thread rewrote them holding the mutex — the drawing could see
 // the new count with the old line. It's ~10 calls per frame; the mutex
 // costs nothing here, and the returned pointer points to a literal (CATS/NIVEIS),
 // which doesn't change after release.
-const char *parental_rotulo(int i) {
+const char *parental_label(int i) {
   const char *r = "";
-  pthread_mutex_lock(&trava);
-  if (i >= 0 && i < nLinhas) r = linhas[i].rotulo;
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  if (i >= 0 && i < nLines) r = lines[i].label2;
+  pthread_mutex_unlock(&lock);
   return r;
 }
-const char *parental_gravidade(int i) {
+const char *parental_gravity(int i) {
   const char *r = "";
-  pthread_mutex_lock(&trava);
-  if (i >= 0 && i < nLinhas) r = linhas[i].gravidade;
-  pthread_mutex_unlock(&trava);
+  pthread_mutex_lock(&lock);
+  if (i >= 0 && i < nLines) r = lines[i].gravity;
+  pthread_mutex_unlock(&lock);
   return r;
 }

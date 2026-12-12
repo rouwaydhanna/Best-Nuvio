@@ -5,7 +5,7 @@
 // a playback link requested ONE AT A TIME, at the moment of playing. None of this
 // is Stremio; it goes through neither addons.c nor any manifest.
 //
-// WHY IT WAS CHEAP: the guide (guia.c) already knows how to build a grid by category,
+// WHY IT WAS CHEAP: the guide (guide.c) already knows how to build a grid by category,
 // favorites, CH+/- zap, overlay over the player and category jump. The EPG
 // (epg.c) already matches the XMLTV grid by name. This module only DELIVERS channels in the
 // same shape and resolves the URL when asked — the rest of the screen already existed.
@@ -15,7 +15,7 @@
 // 1. THE LINK DIES. `create_link` returns a URL valid for minutes. It CANNOT
 //    be stored anywhere that outlives playback — not catalog cache, not
 //    favorites, not progress. What is stored is the `cmd`, which
-//    is stable. It is the same design as Stream.infoHash + debrid_resolver: the URL
+//    is stable. It is the same design as Stream.infoHash + debrid_resolve: the URL
 //    is born empty and only exists at the moment of playing.
 //
 // 2. THE TOKEN EXPIRES. Every call goes through a wrapper that, on seeing 401/403 or a
@@ -25,7 +25,7 @@
 //
 // 3. THE MAC IS A CREDENTIAL. It authenticates the subscription of whoever configured it,
 //    just like a password. It lives in stalker-p<N>.txt (per PROFILE, like
-//    listas.c), never goes out in printf — registro.c reads the app's stdout and shows it
+//    lists.c), never goes out in printf — log.c reads the app's stdout and shows it
 //    ON SCREEN, in a file readable by anyone with access to the TV — and never
 //    goes into the package or git. See the ARQ_DE_PESSOA note in tools/arm.sh:
 //    the exclusion list has leaked a secret once before.
@@ -36,10 +36,10 @@
 
 // Reads the ACTIVE profile's configuration. Cheap and idempotent: whoever already read the
 // current profile returns immediately. Call before any use.
-void stalker_carregar(void);
+void stalker_load(void);
 
 // 1 when a portal and MAC are configured in this profile.
-int  stalker_configurado(void);
+int  stalker_configured(void);
 
 // Write the active profile's configuration, one field at a time. They are separate on
 // purpose: the screen edits one at a time, and a single setter would force the draw
@@ -48,39 +48,39 @@ int  stalker_configurado(void);
 //
 // Any of the three drops the in-memory session: token and channel table
 // belong to the record that produced them.
-void stalker_definir_portal(const char *portal);
-void stalker_definir_mac(const char *mac);
+void stalker_set_portal(const char *portal);
+void stalker_set_mac(const char *mac);
 // Optional: most portals do not check, and those that do ask for
 // exactly these two fields.
-void stalker_definir_aparelho(const char *deviceId, const char *serial);
+void stalker_set_device(const char *deviceId, const char *serial);
 
 // Erases this profile's configuration and the in-memory session. Called on logout and
-// on profile switch, like debrid_esquecer().
-void stalker_esquecer(void);
+// on profile switch, like debrid_forget().
+void stalker_forget(void);
 
 // For the Settings screen: they never return the whole value. The MAC comes out as
 // "··:··:··:··:E4:2A" and the portal without scheme or path. Both point to
 // module memory, valid until the next call.
-const char *stalker_portal_curto(void);
-const char *stalker_mac_mascarado(void);
+const char *stalker_portal_short(void);
+const char *stalker_mac_masked(void);
 
 // ----------------------------------------------------------------- canais
 
 typedef struct {
   char id[80];        // "stalker:<channel id on the portal>"
-  char nome[140];
+  char name_str[140];
   char logo[480];
-  char categoria[64];
-} StalkerCanal;
+  char category[64];
+} StalkerChannel;
 
 // Downloads genres + sorted list and fills `saida`. Returns how many, 0 when
 // no portal is configured or when the portal did not respond. BLOCKS: it is meant to
 // be called from the guide thread, never from the draw thread.
 //
 // Deliberate side effect: it stores internally each channel's `cmd`, which is
-// what stalker_resolver() needs later. So the list has to be downloaded
+// what stalker_resolve() needs later. So the list has to be downloaded
 // at least once before playing any channel — which the guide already does.
-int stalker_canais(StalkerCanal *saida, int max);
+int stalker_channels(StalkerChannel *out2, int max);
 
 // ------------------------------------------------------------ reproducao
 
@@ -93,6 +93,6 @@ int stalker_e_id(const char *id);
 //
 // Call it ON EVERY playback, including when switching source after a
 // stall. Storing the result is the one mistake this module does not forgive.
-int stalker_resolver(const char *id, char *url, unsigned n);
+int stalker_resolve(const char *id, char *url, unsigned n);
 
 #endif

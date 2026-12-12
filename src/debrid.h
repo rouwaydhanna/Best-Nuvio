@@ -18,7 +18,7 @@
 // Telling the service to start downloading and then waiting is not "play
 // now", and the TV would sit on a network thread with nothing to show. The
 // MANUAL choice of a non-cached torrent is the exception:
-// debrid_resolver_escolhido.
+// debrid_resolve_chosen.
 #ifndef NV_DEBRID_H
 #define NV_DEBRID_H
 
@@ -26,18 +26,18 @@
 // "debrid:<servico>": realdebrid/real-debrid, torbox and premiumize (with or
 // without hyphen). One key per service; calling again for another service
 // does NOT erase the previous one.
-void debrid_definir_chave(const char *servico, const char *chave);
-int  debrid_ativo(void);          // there is a key for a service we know how to resolve
-void debrid_esquecer(void);       // logout
+void debrid_set_key(const char *service, const char *key2);
+int  debrid_active(void);          // there is a key for a service we know how to resolve
+void debrid_forget(void);       // logout
 
 // Target episode of the next resolution (0,0 = movie). Used to pick the
 // right file inside a full-season torrent.
-void debrid_definir_episodio(int temporada, int episodio);
+void debrid_set_episode(int season, int episode2);
 
 // BLOCKS. Returns 1 and writes into `url` a direct link that plays; 0 if it
 // didn't work out. CACHED content only: it is the path of the AUTOMATIC
 // choice.
-int  debrid_resolver(const char *infoHash, int fileIdx, char *url, unsigned n);
+int  debrid_resolve(const char *infoHash, int fileIdx, char *url, unsigned n);
 
 // THE USER PICKED THIS TORRENT IN THE SHEET — and then the "only what is
 // cached" rule no longer applies. It is TorBox's "P2P": the non-cached
@@ -45,31 +45,31 @@ int  debrid_resolver(const char *infoHash, int fileIdx, char *url, unsigned n);
 // picking one of these tells the service to download (the addon opens a link
 // that does the createtorrent) and plays when it finishes; here, until this
 // fix, TorBox answered "not cached" and the source simply didn't play — and
-// the manual choice didn't even reach debrid (see stream_resolver_escolhida
+// the manual choice didn't even reach debrid (see stream_resolve_chosen
 // in streams.h).
 //
-// First it tries as debrid_resolver (cached on ANY service with a key —
+// First it tries as debrid_resolve (cached on ANY service with a key —
 // cached on Premiumize doesn't make TorBox download). Failing that, it asks
 // TorBox to DOWNLOAD (createtorrent WITHOUT add_only_if_cached) and watches
 // the progress for a few seconds; Real-Debrid already starts downloading in
 // addMagnet.
 //   1               -> `url` ready, plays
-//   DEBRID_BAIXANDO -> the service is downloading: `servico` receives the name
+//   DEBRID_DOWNLOADING -> the service is downloading: `servico` receives the name
 //                      ("TorBox") and `*pct` the 0-100 progress (-1 if
 //                      unknown). The torrent stays in the account; picking
 //                      it again later plays it.
 //   0               -> didn't work (no key, account refused, no video)
-#define DEBRID_BAIXANDO 2
-int  debrid_resolver_escolhido(const char *infoHash, int fileIdx, char *url,
-                               unsigned n, char *servico, unsigned ns, int *pct);
+#define DEBRID_DOWNLOADING 2
+int  debrid_resolve_chosen(const char *infoHash, int fileIdx, char *url,
+                               unsigned n, char *service, unsigned ns, int *pct);
 
 // How many torrents the current search found NOT CACHED (the automatic path
-// doesn't play them). Reset in debrid_nova_busca. Lets the "no source works"
+// doesn't play them). Reset in debrid_new_search. Lets the "no source works"
 // card say there is a torrent to download and that the sheet sends the
 // download.
-int  debrid_fora_de_cache(void);
+int  debrid_outside_of_cache(void);
 
-// A SOURCE SEARCH HAS STARTED (addons_buscar). Forgets the ACCOUNT refusals
+// A SOURCE SEARCH HAS STARTED (addons_fetch). Forgets the ACCOUNT refusals
 // of the previous search: the next search tries every service with a key
 // again.
 //
@@ -78,27 +78,27 @@ int  debrid_fora_de_cache(void);
 // error (plan, limit, key) doesn't change from one torrent to the next —
 // each extra attempt was a trip of up to 15 s and the same line in the log.
 // See debrid.c.
-void debrid_nova_busca(void);
+void debrid_new_search(void);
 
 // The service that refused because of the ACCOUNT in this search, as short
 // text ("TorBox 403"). Returns 1 and writes to `dst` when there was one; 0 if
 // not. Lets whoever shows "no source works" state the cause instead of the
 // generic phrase.
-int  debrid_recusa(char *dst, unsigned n);
+int  debrid_refuses(char *dst, unsigned n);
 
 // ACCOUNT WITHOUT A PLAN (TorBox PLAN_RESTRICTED_FEATURE, Premiumize "Account
 // not premium."): the service is out for the SESSION, not just the search.
 // See debrid.c.
-//   debrid_eh_sem_plano    — does the response (status + body) say so?
-//   debrid_sem_plano       — mask of the services with a key in that state
-//   debrid_sem_plano_novo  — the same mask, but only for those not yet
+//   debrid_eh_no_plan    — does the response (status + body) say so?
+//   debrid_no_plan       — mask of the services with a key in that state
+//   debrid_no_plan_new  — the same mask, but only for those not yet
 //                            warned about; marks them as warned (one warning
 //                            per session)
-//   debrid_sem_plano_frase — the short phrase in Portuguese (i18n key) for
+//   debrid_no_plan_phrase — the short phrase in Portuguese (i18n key) for
 //                            the mask, or NULL if it is 0
-int  debrid_eh_sem_plano(int st, const char *corpo);
-int  debrid_sem_plano(void);
-int  debrid_sem_plano_novo(void);
-const char *debrid_sem_plano_frase(int mascara);
+int  debrid_eh_no_plan(int st, const char *body_text);
+int  debrid_no_plan(void);
+int  debrid_no_plan_new(void);
+const char *debrid_no_plan_phrase(int mask);
 
 #endif

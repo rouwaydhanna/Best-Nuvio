@@ -6,14 +6,14 @@ const fs = require('node:fs');
 
 const app = fs.readFileSync('src/app.c', 'utf8');
 const stalker = fs.readFileSync('src/stalker.c', 'utf8');
-const updateStart = app.indexOf('void app_atualizar(float dt, Uint32 agora)');
-const updateEnd = app.indexOf('void app_desenhar(Uint32 agora)', updateStart);
+const updateStart = app.indexOf('void app_update(float dt, Uint32 agora)');
+const updateEnd = app.indexOf('void app_draw(Uint32 agora)', updateStart);
 const update = app.slice(updateStart, updateEnd);
-const touchStart = app.indexOf('static void tocarCanal');
+const touchStart = app.indexOf('static void playChannel');
 const touchEnd = app.indexOf('// A home carregou?', touchStart);
 const touch = app.slice(touchStart, touchEnd);
-assert.ok(updateStart >= 0 && updateEnd > updateStart, 'app_atualizar range');
-assert.ok(touchStart >= 0 && touchEnd > touchStart, 'tocarCanal range');
+assert.ok(updateStart >= 0 && updateEnd > updateStart, 'app_update range');
+assert.ok(touchStart >= 0 && touchEnd > touchStart, 'playChannel range');
 
 function check(name, condition) {
   assert.ok(condition, name);
@@ -23,7 +23,7 @@ function check(name, condition) {
 check('job tem estado single-flight atomico', /FJOB_IDLE, FJOB_RUNNING, FJOB_DONE/.test(app));
 check('troca de canal invalida geracao e pendencia',
   /novaGeracaoFonte\(\);[\s\S]*limparFontePendente\(\);/.test(touch));
-check('app usa pedirFonteJob para addon e canal',
+check('app usa requestSourceJob para addon e canal',
   /pedirFonteJob\(FJOB_CANAL/.test(update) && /pedirFonteJob\(FJOB_ADDON/.test(update));
 check('nao cria worker direto fora do scheduler',
   (app.match(/pthread_create\(&fioFonte/g) || []).length === 1);

@@ -12,19 +12,19 @@ if [ "${SANITIZE:-0}" = 1 ]; then flags+=(-fsanitize=address,undefined -fno-omit
 # ONLY addons.c: the test calls the file reader and the accessors, which do not touch
 # network, SDL or discovery. -dead_strip with per-function sections discards the rest
 # of the module, so none of the neighbors needs a stub (same recipe as
-# tests/manifesto_cache.sh).
+# tests/manifest_cache.sh).
 #
 # The source search also runs here (the cause of the empty sheet, B6/D5), with network,
 # parser, cache and i18n doubled in the test itself — see tests/addonslista.c.
 # js.c comes in for the #112 case: the channel addon's manifest is read for
 # real (capacidadesDoManifesto), because it is what decides the requested type.
 cc "${flags[@]}" src/addons.c src/js.c tests/addonslista.c -o /tmp/nuvio-addonslista-tests
-saida=$(/tmp/nuvio-addonslista-tests)
-echo "$saida" | grep -v '^\[addons\]' || true
-echo "$saida" | grep -q 'addonslista: ok'
+out=$(/tmp/nuvio-addonslista-tests)
+echo "$out" | grep -v '^\[addons\]' || true
+echo "$out" | grep -q 'addonslista: ok'
 # a short response with no source goes to the log with the text (the 75 bytes of id 1504)
-echo "$saida" | grep -qF '[addons] Formato antigo: resposta sem fonte: {"err":"Invalid debrid key"}' \
+echo "$out" | grep -qF '[addons] Formato antigo: reply without sources: {"err":"Invalid debrid key"}' \
   || { echo "FALHOU: amostra da resposta sem fonte fora do log"; exit 1; }
-echo "$saida" | grep -qF '[addons] Fonte e catalogo: resposta sem fonte: {"streams":[]}' \
+echo "$out" | grep -qF '[addons] Fonte e catalogo: reply without sources: {"streams":[]}' \
   || { echo "FALHOU: amostra de {\"streams\":[]} fora do log"; exit 1; }
 echo "addonslista.sh: ok"

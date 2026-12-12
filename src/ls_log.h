@@ -1,0 +1,54 @@
+// Rules for registering with the LS2 hub (LSRegister), with nothing webOS inside: the
+// video.c calls the lib through dlopen, and what can be tested on the Mac lives here.
+//
+// WHY IT EXISTS (records 1720-1774, webOS 4, 964 MB, 1.4.1): 1327
+// LSRegister refusals in 36 sessions, one every 15 s while the app stayed
+// open, and the log line with `msg=` as garbage. Two things of ours:
+//   1. the LSError was read wrong. The `message` field is a POINTER (luna-service2,
+//      include/public/luna-service2/lunaservice.h: `int error_code; char
+//      *message; ...`), and the log printed the pointer's bytes as text — that is
+//      why the garbage changed on every attempt: it was the address of the new message;
+//   2. the trailer retried forever (15 s backoff with no cap), and each
+//      refusal left the message allocated, because nobody called LSErrorFree.
+// The code 4294966269 is -1027 = LS_ERROR_CODE_PERMISSION (-3 - 1024,
+// lunaservice-errors.h): the hub said "Invalid permissions", not "name in use".
+#ifndef NV_LS_LOG_H
+#define NV_LS_LOG_H
+
+// Codigos publicos do luna-service2 (_LS_ERROR_CODE_OFFSET = 1024).
+#define LSR_UNKNOWN_ERROR   (-1 - 1024)
+#define LSR_OOM             (-2 - 1024)
+#define LSR_PERMISSION      (-3 - 1024)
+#define LSR_DUPLICATE_NAME  (-4 - 1024)
+#define LSR_CONNECT_FAILURE (-5 - 1024)
+#define LSR_DEPRECATED      (-6 - 1024)
+#define LSR_NOT_PRIVILEGED  (-7 - 1024)
+#define LSR_NOT_PROXY_PRIV  (-8 - 1024)
+#define LSR_PROTOCOL        (-9 - 1024)
+#define LSR_EAGAIN          (-10 - 1024)
+
+// Short name of the code ("PERMISSION"), or NULL if it is not one of the public ones.
+const char *ls_reg_name_code(int code);
+
+// 1 when the refusal does not change by itself within the session (permission, privilege,
+// protocol): the hub decided by the process's role, and repeating only wastes effort.
+int ls_reg_refuses_da_session(int code);
+
+// RETRY POLICY. `automatico` = nobody asked (the trailer that offers itself
+// on the detail); the opposite is the person pressing play.
+//   - automatic: backoff 3 s, 8 s, 15 s, 30 s, 60 s and GIVES UP after 5
+//     failures (2 if the refusal is session-wide);
+//   - person's request: always tries — it is a call, and they want to see the error.
+typedef struct {
+  int failures;          // seguidas, desde o ultimo sucesso
+  int lastCode;    // da ultima recusa (0 = nenhuma)
+  unsigned nextMs;  // before this the automatic one does not try
+} LsRegState;
+
+int  ls_reg_can_try(const LsRegState *e, unsigned nowMs, int auto_);
+void ls_reg_failed(LsRegState *e, int code, unsigned nowMs);
+void ls_reg_gave_right(LsRegState *e);
+// 1 when the automatic one has already given up in this session (so the log says it once).
+int  ls_reg_gaveup(const LsRegState *e);
+
+#endif

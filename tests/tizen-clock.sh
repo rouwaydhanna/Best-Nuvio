@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 for variant in before after; do
   flags=()
   if [ "$variant" = after ]; then flags=(-sWASM_BIGINT=0); fi
-  "$EMCC" tests/tizen-clock.c src/marco.c -Isrc -O2 \
+  "$EMCC" tests/tizen-clock.c src/milestone.c -Isrc -O2 \
     -sENVIRONMENT=shell -sSINGLE_FILE=1 -sASSERTIONS=0 \
     ${flags[@]+"${flags[@]}"} -o "$OUT/$variant.js"
   npx --yes esbuild@0.25.0 "$OUT/$variant.js" --target=chrome76 \
@@ -31,4 +31,4 @@ grep -q 'wasm function signature contains illegal type' "$OUT/before.log"
 grep -q 'depois de marco_iniciar' "$OUT/after.log"
 grep -q 'relogio e arquivo ok' "$OUT/after.log"
 cat "$OUT/after.log"
-echo 'PASS: original fails at marco_iniciar; legalized ABI completes it'
+echo 'PASS: original fails at milestone_start; legalized ABI completes it'

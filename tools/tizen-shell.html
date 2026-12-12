@@ -170,7 +170,7 @@
     var painel = document.getElementById("diag");
     var linhas = [];
     // A MESMA lista, em TEXTO PURO e sem o relogio formatado em HTML. Ela existe
-    // para o painel de log EM C (src/registro.c) poder ler daqui: no webOS esse
+    // para o painel de log EM C (src/log.c) poder ler daqui: no webOS esse
     // painel le o fim de /tmp/nuvio.log, e aqui nao ha arquivo nenhum — o printf
     // do app chega em Module.print, passa por `mostrar` e morreria dentro deste
     // fechamento. Uma unica captura alimentando as duas formas de mostrar; um
@@ -182,7 +182,7 @@
     // mais (os 5 crashes de #72 chegaram com 0 bytes). Aqui: nv-log recebe as
     // linhas desta sessao (ultimos 200 KB, gravado a cada 2 s e ao esconder
     // a pagina); no arranque, o que havia vira nv-log-anterior, que
-    // src/avisos.c le pelo fio principal. Perde-se no maximo 2 s antes de
+    // src/notices.c le pelo fio principal. Perde-se no maximo 2 s antes de
     // uma morte subita — o que interessa e o que veio antes.
     // A CADA 10 s, NAO 2: setItem de 200 KB e uma escrita sincrona em flash
     // pela IPC do navegador, no fio principal. A 2 s isso caia dentro de
@@ -214,7 +214,7 @@
     window.addEventListener('pagehide', nvLogGravar);
     // ARRANQUES SEGUIDOS QUE NAO CHEGARAM AO PRIMEIRO QUADRO. O contador sobe
     // aqui e o C zera no primeiro quadro (main.c). A partir de duas falhas,
-    // entra em recovery: dados.c preserva todo /nuvio e evita apagar conta,
+    // entra em recovery: data.c preserva todo /nuvio e evita apagar conta,
     // ajustes, catalogo e progresso. As artes continuam acessiveis sob demanda.
     var nvFalhas = 0;
     try {
@@ -294,7 +294,7 @@
       txt = (ms / 1000).toFixed(1).padStart(6) + "s  " + txt;
       // A copia em texto puro guarda MAIS que as 34 do painel DOM: o painel em C
       // rola, entao la o historico serve para algo. 200 e o tamanho do anel do
-      // outro lado (REG_MAX em src/registro.c) — guardar mais aqui seria memoria
+      // outro lado (REG_MAX em src/log.c) — guardar mais aqui seria memoria
       // que ninguem le.
       nvLinhas.push(txt);
       if (nvLinhas.length > 200) nvLinhas.splice(0, nvLinhas.length - 200);
@@ -620,7 +620,7 @@
 
   // DOIS PAINEIS DE LOG, UMA TECLA VERMELHA — e por isso ela troca de dono.
   //
-  // Agora existe um painel de log EM C (src/registro.c), que o dono abre com a
+  // Agora existe um painel de log EM C (src/log.c), que o dono abre com a
   // vermelha nas DUAS TVs: no webOS nao ha shell nenhum e um painel em DOM la e
   // impossivel. Mas o painel DOM daqui nao pode simplesmente sair: ele sobrevive
   // a coisas que o painel em C nao sobrevive, porque nao depende do laco de
@@ -640,7 +640,7 @@
   //
   // O 403 NAO E REPASSADO ao SDL: o keyCode das coloridas da Samsung nao existe
   // na tabela do SDL e o evento morreria no navegador, exatamente como o 10009
-  // do Return. Vira um F9 sintetico, que e a tecla que registro.c escuta nos
+  // do Return. Vira um F9 sintetico, que e a tecla que log.c escuta nos
   // tres alvos.
   function mostrarPainelDOM() {
     var p = document.getElementById("diag");
@@ -672,7 +672,7 @@
     }
     if (verde || !window.__nvPrimeiroQuadro) { mostrarPainelDOM(); return; }
     // O par keydown+keyup completo: mandar so o keydown deixa a tecla presa
-    // para o SDL, e registro.c usa o keyup para nao vazar o toque adiante.
+    // para o SDL, e log.c usa o keyup para nao vazar o toque adiante.
     var alvo = document.getElementById("canvas") || window;
     ["keydown", "keyup"].forEach(function (t) {
       alvo.dispatchEvent(new KeyboardEvent(t, {

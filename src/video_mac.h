@@ -4,35 +4,35 @@
 #include "video.h"
 
 // Development backend. Only the Mac build with NV_MAC_VIDEO links it.
-int mac_video_iniciar(void);
-int mac_video_tocar(const char *url, const char *cabecalhos);
-void mac_video_bombear(void);
-void mac_video_parar(void);
-void mac_video_pausar(int pausado);
+int mac_video_start(void);
+int mac_video_play(const char *url, const char *headers);
+void mac_video_pump(void);
+void mac_video_stop(void);
+void mac_video_pause(int paused);
 void mac_video_volume(int pct);
-void mac_video_buscar(double segundos);
-void mac_video_janela(int x, int y, int w, int h);
-void mac_video_janela_fonte(int sx, int sy, int sw, int sh,
+void mac_video_fetch(double seconds);
+void mac_video_window(int x, int y, int w, int h);
+void mac_video_window_source(int sx, int sy, int sw, int sh,
                             int dx, int dy, int dw, int dh);
-void mac_video_desenhar(void);
+void mac_video_draw(void);
 double mac_video_pos(void);
-double mac_video_duracao(void);
-int mac_video_tocando(void);
-int mac_video_pronto(void);
-int mac_video_ativo(void);
-int mac_video_falhou(void);
-int mac_video_terminou(void);
-int mac_video_largura(void);
-int mac_video_altura(void);
-void mac_video_preferir_audio(const char *language);
+double mac_video_duration(void);
+int mac_video_playing(void);
+int mac_video_ready(void);
+int mac_video_active(void);
+int mac_video_failed(void);
+int mac_video_finished(void);
+int mac_video_width(void);
+int mac_video_height(void);
+void mac_video_prefer_audio(const char *language);
 int mac_video_n_audio(void);
-const VideoFaixa *mac_video_audio(int i);
-int mac_video_audio_atual(void);
-void mac_video_escolher_audio(int i);
-int mac_video_n_legenda(void);
-const VideoFaixa *mac_video_legenda(int i);
-int mac_video_legenda_atual(void);
-void mac_video_escolher_legenda(int i);
-int mac_video_legenda_nativa(char *dst, int tam);
+const VideoTrack *mac_video_audio(int i);
+int mac_video_audio_current(void);
+void mac_video_choose_audio(int i);
+int mac_video_n_subtitle(void);
+const VideoTrack *mac_video_subtitle(int i);
+int mac_video_subtitle_current(void);
+void mac_video_choose_subtitle(int i);
+int mac_video_subtitle_native(char *dst, int size);
 
 #endif
