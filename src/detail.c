@@ -236,6 +236,13 @@ static int    trailerTried = 0;
 // "no trailer" banner shows. The lookups may still be on their way when OK
 // arrives: detail_update opens it as soon as there is a source.
 static Uint32 buttonTrailerRequest, noTrailerUntil;
+// APPLE PLAYED AND DIED ON THIS PAGE (Roro, 12/12: The Dark Knight's Apple
+// trailer goes dark and drops back, on every variant). The title's Apple
+// trailer is skipped for the rest of the visit, and a trailer the person
+// asked for moves on to the next source (IMDb/iTunes MP4, then YouTube).
+static int appleDeadIdx = -1;
+static Uint32 buttonPlayingSince;   // the button's trailer is loading/playing
+static int buttonPlayingApple;
 // WHY NO TRAILER, on the notice itself (Roro, 09/12: The Dark Knight, the new
 // Spider-Man and Werwulf found nothing, and the sandbox can't reach Apple or
 // IMDb to see why). One line per source, readable in a photo of the TV.
@@ -296,8 +303,8 @@ static const char *trailerSource(int k, int *which) {
   memset(&c, 0, sizeof c);
   if (which) *which = 0;
   if (ci && ci->imdb[0]) {
-    c.apple = trailer_apple_url(ci->imdb);
-    c.appleAnswered = trailer_apple_answered(ci->imdb);
+    c.apple = appleDeadIdx == idx ? NULL : trailer_apple_url(ci->imdb);
+    c.appleAnswered = appleDeadIdx == idx || trailer_apple_answered(ci->imdb);
     // IMDb also on Samsung when the build has a way to ask (#136):
     // MP4 straight in the app's <video>, before the YouTube iframe.
     if ((!tz || trailer_source_imdb_tizen()) && (!sourceChanges || trailer_source_imdb_mute())) {
@@ -1125,7 +1132,7 @@ void detail_open(const HomeItem *it) {
   trailer_close(); trailerSince = 0; trailerTried = 0; trailerFade = 0.0f;
   trailerStage = 0; trailerDeadline = 0;
   trailerNoSourceLogged = 0;
-  buttonTrailerRequest = 0; noTrailerUntil = 0; noTrailerBecause[0] = 0; ytReleasedEm = 0;
+  buttonTrailerRequest = 0; buttonPlayingSince = 0; appleDeadIdx = -1; noTrailerUntil = 0; noTrailerBecause[0] = 0; ytReleasedEm = 0;
   trailerCopy = 0.0f; trailerCopyHidden = 0;
   idx = it->idx_;
   // Collections and grids open the detail directly, without going through
@@ -2677,12 +2684,26 @@ void detail_update(float dt, Uint32 now) {
       noTrailerReason(because);
     }
     if (buttonTrailerRequest && (leaving || level != 0)) buttonTrailerRequest = 0;
+    // The button's trailer died before or while playing: next source.
+    if (buttonPlayingSince && !trailer_is_open()) {
+      if (trailer_failed() && !leaving && level == 0) {
+        printf("[trailer] detail: button trailer failed (%s), trying the next source\n",
+               buttonPlayingApple ? "apple" : "other");
+        fflush(stdout);
+        if (buttonPlayingApple) appleDeadIdx = idx;
+        if (buttonPlayingApple) { buttonTrailerRequest = now ? now : 1; trailerNoSourceLogged = 0; }
+      }
+      buttonPlayingSince = 0;
+    }
     if (buttonTrailerRequest) {
-      const char *u = trailerSource(0, NULL);
+      int wq = 0;
+      const char *u = trailerSource(0, &wq);
       if (u) {
         buttonTrailerRequest = 0;
         trailerTried = 1; trailerStage = 0; trailerDeadline = 0;
         trailerRequest(u);
+        buttonPlayingSince = now ? now : 1;
+        buttonPlayingApple = wq == TRF_APPLE;
       } else if (trailerNoSourceLogged || now - buttonTrailerRequest >= 5000u) {
 #ifndef __EMSCRIPTEN__
         // Neither Apple nor IMDb: the TMDB YouTube trailer, in the TV's
@@ -2752,6 +2773,7 @@ void detail_update(float dt, Uint32 now) {
       int won = trailer_is_open() && !trailer_full() && !trailer_playing() &&
                    trailerDeadline && (Sint32)(now - trailerDeadline) >= 0;
       int missed = !trailer_is_open() && trailer_failed();
+      if (missed && trailerStage == TRF_APPLE) appleDeadIdx = idx;
       if (trailer_is_open() && trailer_playing()) trailerDeadline = 0;
       if ((won || missed) && top) {
         // THE NEXT IN THE ORDER THAT HAS A TRAILER: Apple -> IMDb -> YouTube on

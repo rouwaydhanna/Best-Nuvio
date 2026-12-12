@@ -20,6 +20,7 @@ typedef struct {
   char url[1024];       // master da Apple (ABR completo)
   char plays[600];       // LG: file:// of the master reduced to ONE variant; Samsung: URL of its media playlist (variantMedia); or empty
   int  playsWhich;        // quality ceiling with which `toca` was built
+  int  refreshing;       // a fresh copy of the master is being fetched
   int  swappedH264;      // premium died and was swapped for H.264 this run
   int  premium;         // `toca` holds a 4K/HEVC/HDR variant (not the H.264 SDR one)
   long expires;
@@ -775,6 +776,75 @@ void trailer_cache_clear_one_turn(void) {
   { FILE *f = fopen(brand, "w"); if (f) { fputs("4\n", f); fclose(f); } }
 }
 
+#ifndef __EMSCRIPTEN__
+// A FRESH MASTER BEFORE IT IS USED (Roro, 12/12: The Dark Knight's trailer
+// died before the first frame on every variant, while the lookup answer and
+// its master on disk were up to a week old). The HLS address of a title is
+// stable, but the variant URLs inside Apple's master are not guaranteed to
+// be: an expired one is a 403 for the TV's player, and the pipeline dies with
+// no reason given. A master older than 3 hours is fetched again (one request)
+// and the reduced playlists rebuilt from it. The first variant's own playlist
+// is fetched too and logged (status, key, map), so the next log says whether
+// Apple refuses it.
+typedef struct { char imdb[24]; char url[1024]; } Refresh;
+static void *refreshMaster(void *arg) {
+  Refresh *r = arg;
+  char cm[600], tmp[620];
+  char *m = net_download_with(r->url, 12, CABS);
+  int ok = 0;
+  pathMaster(r->imdb, cm, sizeof cm, ".m3u8");
+  if (m && cm[0] && strstr(m, "#EXT-X-STREAM-INF")) {
+    FILE *g;
+    snprintf(tmp, sizeof tmp, "%s.new", cm);
+    if ((g = fopen(tmp, "w")) != NULL) { fputs(m, g); fclose(g); ok = rename(tmp, cm) == 0; }
+  }
+  printf("[trailer] apple %s: master refreshed: %s\n", r->imdb, ok ? "ok" : m ? "unusable answer" : "no answer");
+  if (m) {
+    // Diagnostic: the first variant's media playlist, as the TV would ask it.
+    const char *v = strstr(m, "#EXT-X-STREAM-INF");
+    const char *u = v ? strchr(v, '\n') : NULL;
+    if (u) {
+      char vu[1024];
+      int st = 0;
+      char *mp;
+      size_t k = strcspn(u + 1, "\r\n");
+      snprintf(vu, sizeof vu, "%.*s", (int)(k < sizeof vu ? k : sizeof vu - 1), u + 1);
+      if (!strncmp(vu, "http", 4)) {
+        mp = net_download_st(vu, 12, NULL, &st);
+        printf("[trailer] apple %s: variant playlist -> HTTP %d, %s%s%s\n", r->imdb, st,
+               mp && strstr(mp, "#EXTINF") ? "segments" : "no segments",
+               mp && strstr(mp, "#EXT-X-KEY") ? ", EXT-X-KEY" : "",
+               mp && strstr(mp, "#EXT-X-MAP") ? ", EXT-X-MAP (fMP4)" : "");
+        free(mp);
+      }
+    }
+  }
+  fflush(stdout);
+  free(m);
+  lock();
+  { Entry *e = find(r->imdb);
+    if (e) { e->refreshing = 0; if (ok) e->playsWhich = -1; } }
+  unlock();
+  free(r);
+  return NULL;
+}
+static void refreshIfOld(Entry *e) {
+  char cm[600];
+  struct stat st;
+  Refresh *r;
+  pthread_t f;
+  if (e->refreshing || !e->url[0]) return;
+  pathMaster(e->imdb, cm, sizeof cm, ".m3u8");
+  if (!cm[0] || stat(cm, &st) != 0 || time(NULL) - st.st_mtime < 3 * 3600) return;
+  if (!(r = calloc(1, sizeof *r))) return;
+  snprintf(r->imdb, sizeof r->imdb, "%s", e->imdb);
+  snprintf(r->url, sizeof r->url, "%s", e->url);
+  e->refreshing = 1;
+  if (pthread_create(&f, NULL, refreshMaster, r) == 0) pthread_detach(f);
+  else { e->refreshing = 0; free(r); }
+}
+#endif
+
 void trailer_apple_request(const char *imdb, const char *title_text, const char *meta, int series2) {
   trailer_cache_clear_one_turn();
   Entry *e;
@@ -799,6 +869,9 @@ void trailer_apple_request(const char *imdb, const char *title_text, const char 
     e->answered = !e->url[0] || (cm[0] && stat(cm, &st) == 0);
 #endif
   }
+#ifndef __EMSCRIPTEN__
+  if (!e->emFlight && valid(e)) refreshIfOld(e);
+#endif
   if (e->emFlight || valid(e)) { unlock(); return; }
   // COOLING DOWN after a lookup got no answer: say "no trailer for now" without
   // asking (not saved, expira 0), so the screen moves on and the next request
