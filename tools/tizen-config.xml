@@ -6,8 +6,8 @@
         viewmodes="maximized">
 
   <!-- required_version 5.5: it's from this one on that the TV runs WebAssembly
-       (modelos 2020). Declarar menos faria o pacote instalar num aparelho onde
-       o .wasm nunca carrega, e o sintoma seria tela preta sem mensagem. -->
+       (2020 models). Declaring less would let the package install on a device where
+       the .wasm never loads, and the symptom would be a black screen without a message. -->
   <tizen:application id="NuvioTV002.NuvioNative"
                      package="NuvioTV002"
                      required_version="5.5"/>
@@ -24,10 +24,10 @@
   <!-- CORS: THIS is what lets the app talk to the addons.
        Os hosts de addon, o TMDB e o Supabase nao mandam
        Access-Control-Allow-Origin para a origem de um widget. Dentro do .wgt o
-       Tizen dispensa a checagem para o que estiver declarado aqui; no Chrome do
-       desktop nao ha equivalente, e por isso o teste local precisa subir o
-       navegador com a flag disable-web-security. Origem fixa nao serve: cada pessoa
-       instala os addons que quer, em hosts que so ela conhece. -->
+       Tizen skips the check for whatever is declared here; in desktop Chrome
+       there is no equivalent, which is why the local test has to start the
+       browser with the disable-web-security flag. A fixed origin doesn't work: each person
+       installs the addons they want, on hosts only they know. -->
   <access origin="*" subdomains="true"/>
   <tizen:allow-navigation>*</tizen:allow-navigation>
 

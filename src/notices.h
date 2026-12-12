@@ -24,7 +24,7 @@
 // log is what tells. main.c preserves the previous session's log in
 // /tmp/nuvio-anterior.log BEFORE truncating the current one, and that is the
 // file "Enviar registro" sends (last 200 KB) to the recommendations service
-// (servidor/recomendacoes, route /v1/registro). Only with the button; never by
+// (server/recommendations, route /v1/registro). Only with the button; never by
 // itself. The log already leaves without credentials (net_url_public in
 // net.h). On Tizen there is no file: only version, platform and date go.
 //

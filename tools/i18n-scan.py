@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Acha texto de interface que NAO passa pela tabela de traducao.
+"""Finds interface text that does NOT go through the translation table.
 
-POR QUE EXISTE. Tres rodadas do issue #12 foram resolvidas a mao, e a cada
-release o relator mandava foto de mais uma tela em portugues. Varredura a mao
-nao termina: erra o literal partido em dois, erra o acento escrito como \\uXXXX,
-e nao sabe dizer se a chave existe na tabela.
+WHY IT EXISTS. Three rounds of issue #12 were solved by hand, and every
+release the reporter sent a photo of one more screen in Portuguese. A sweep by hand
+never ends: it misses the literal split in two, misses the accent written as \\uXXXX,
+and can't tell whether the key exists in the table.
 
-DUAS FAMILIAS DE DEFEITO, e elas se consertam de formas diferentes:
+TWO FAMILIES OF DEFECT, and they are fixed in different ways:
 
-  1. LITERAL DESENHADO SEM CHAVE. text.c chama i18n() em tudo que desenha, entao
-     um literal solto TRADUZ — se a chave estiver na tabela. Sem a chave ele
-     aparece em portugues. Conserto: acrescentar a linha em lang_tab.h.
+  1. LITERAL DRAWN WITHOUT A KEY. text.c calls i18n() on everything it draws, so
+     a loose literal TRANSLATES — if the key is in the table. Without the key it
+     shows untranslated. Fix: add the line to lang_tab_pt.h.
 
-  2. FRASE MONTADA COM snprintf. A string final ("Retomar T1E1") nunca casa com
-     chave nenhuma. Conserto: envolver o FORMATO — snprintf(b, n, i18n("..."), x)
-     — que e como as telas ja consertadas fazem.
+  2. PHRASE BUILT WITH snprintf. The final string ("Resume S1E1") never matches
+     any key. Fix: wrap the FORMAT — snprintf(b, n, i18n("..."), x)
+     — which is how the screens already fixed do it.
 
-Uso:
+Usage:
     python3 tools/i18n-scan.py          # lists what's missing
     python3 tools/i18n-scan.py --tabela # only the lines ready to paste
 """
 import re, sys, pathlib, unicodedata
 
-RAIZ = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # The text.c functions that call i18n() on the `s` argument. txt_tracking is in the
 # list on purpose: it measures AND draws, and wasn't going through i18n.
@@ -41,27 +41,27 @@ DESENHO = ("txt_line", "txt_line_cut", "txt_line_family",
 # A C literal may come split ("abc" "def") and with escapes. Joins and decodes.
 LIT = re.compile(r'"((?:[^"\\]|\\.)*)"(?:\s*"((?:[^"\\]|\\.)*)")*')
 
-def literais_colados(texto, i):
+def literals_colados(texto, i):
     """Le a sequencia de literais adjacentes que comeca em `texto[i]` == '"'."""
-    partes, n = [], len(texto)
+    parts, n = [], len(texto)
     while i < n:
         while i < n and texto[i] in " \t\n\r\\":
             i += 1
         if i >= n or texto[i] != '"':
             break
         i += 1
-        atual = []
+        current = []
         while i < n and texto[i] != '"':
             if texto[i] == "\\":
-                atual.append(texto[i]); i += 1
-                if i < n: atual.append(texto[i]); i += 1
+                current.append(texto[i]); i += 1
+                if i < n: current.append(texto[i]); i += 1
             else:
-                atual.append(texto[i]); i += 1
+                current.append(texto[i]); i += 1
         i += 1
-        partes.append("".join(atual))
-    return "".join(partes), i
+        parts.append("".join(current))
+    return "".join(parts), i
 
-def decodificar(s):
+def decode_(s):
     # \xNN, \uNNNN and the simple escapes. bytes -> utf-8, which is how the table stores it.
     out, i, n = bytearray(), 0, len(s)
     simples = {"n": 10, "t": 9, "r": 13, "0": 0, '"': 34, "\\": 92, "'": 39}
@@ -87,16 +87,16 @@ def decodificar(s):
             out += e.encode("utf-8")
     return out.decode("utf-8", "replace")
 
-def chaves_da_tabela():
-    txt = (RAIZ / "src/lang_tab.h").read_text(encoding="utf-8")
+def keys_da_table():
+    txt = (ROOT / "src/lang_tab.h").read_text(encoding="utf-8")
     # Both tables: English literals are keys of lang_tab_pt.h, Portuguese
     # literals left in the code are keys of the older lang_tab.h.
-    txt += "\n" + (RAIZ / "src/lang_tab_pt.h").read_text(encoding="utf-8")
-    chaves = set()
+    txt += "\n" + (ROOT / "src/lang_tab_pt.h").read_text(encoding="utf-8")
+    keys = set()
     for linha in txt.splitlines():
         m = re.match(r'\s*\{\s*"((?:[^"\\]|\\.)*)"\s*,', linha)
-        if m: chaves.add(decodificar(m.group(1)))
-    return chaves
+        if m: keys.add(decode_(m.group(1)))
+    return keys
 
 # Words and marks that only appear in Portuguese. It isn't for deciding what to
 # TRANSLATE (every drawn literal is interface); it is for choosing, among the
@@ -122,7 +122,7 @@ PT = re.compile(
     r"coleção|colecao|gênero|genero|nudez|leve|moderado|severo)\b",
     re.IGNORECASE)
 
-def eh_frase(s):
+def eh_phrase(s):
     """Tem cara de frase de interface? Descarta formato puro, id, url, chave JSON."""
     if len(s) < 3: return False
     if s.startswith(("http", "/", "tt", "{", "[", "#")): return False
@@ -162,15 +162,15 @@ def eh_frase(s):
 # all three had exactly this hole.
 FUNCOES_ROTULO_PT = ("lang_name",)
 
-RE_FUNC_ROTULO = re.compile(
+RE_FUNC_LABEL = re.compile(
     r"(?<![A-Za-z0-9_])(" + "|".join(FUNCOES_ROTULO_PT) + r")\s*\(")
 # i18n( immediately before the call: i18n(ling_nome(...)) is correct.
-RE_I18N_ANTES = re.compile(r"i18n\s*\(\s*$")
+RE_I18N_BEFORE = re.compile(r"i18n\s*\(\s*$")
 
 # CHECKED ONE BY ONE, each with the reason — the same discipline as IGNORAR up
 # above. Without this list section (3) can't become a test (achar_rotulo_
 # sem_i18n() alone can't tell "safe" from "they forgot").
-IGNORAR_FUNCAO = {
+IGNORAR_FUNC = {
     # The very DEFINITION of ling_nome() in langs.c contains "ling_nome(" in the
     # header (`const char *ling_nome(const char *c) {`) — it is not a
     # CALL, and the regex doesn't tell the difference. It only exists once in this file.
@@ -188,26 +188,26 @@ IGNORAR_FUNCAO = {
     "addons.c:680",
 }
 
-def achar_rotulo_sem_i18n(txt, linha_de, ctx_fn, re_desenho, re_nao_e_tela, nome_arq):
-    """Toda chamada a uma FUNCOES_ROTULO_PT que nem e i18n(...), nem e
-    argumento DIRETO de uma funcao de desenho, nem log/comparacao — as tres
-    formas seguras. O resto e uma string que vai ser MONTADA (snprintf) sem
-    traducao, o buraco desta secao."""
+def find_label_no_i18n(txt, line_of, ctx_fn, re_desenho, re_not_e_screen, name_file):
+    """Every call to a FUNCOES_ROTULO_PT that is neither i18n(...), nor a
+    DIRECT argument of a drawing function, nor log/comparison — the three
+    safe forms. The rest is a string that will be BUILT (snprintf) without
+    translation, the hole of this section."""
     achados = []
-    if nome_arq in IGNORAR_FUNCAO:
+    if name_file in IGNORAR_FUNC:
         return achados
-    for m in RE_FUNC_ROTULO.finditer(txt):
+    for m in RE_FUNC_LABEL.finditer(txt):
         j = m.start()
         while j > 0 and txt[j-1] in " \t\n":
             j -= 1
-        pedaco = txt[max(0, j-6):j]
-        if RE_I18N_ANTES.search(pedaco):
+        chunk = txt[max(0, j-6):j]
+        if RE_I18N_BEFORE.search(chunk):
             continue
         ctx = ctx_fn(txt, m.start())
-        if re_desenho.search(ctx) or re_nao_e_tela.search(ctx):
+        if re_desenho.search(ctx) or re_not_e_screen.search(ctx):
             continue
-        ln = linha_de(m.start())
-        if f"{nome_arq}:{ln}" in IGNORAR_FUNCAO:
+        ln = line_of(m.start())
+        if f"{name_file}:{ln}" in IGNORAR_FUNC:
             continue
         achados.append((m.group(1), ln))
     return achados
@@ -215,7 +215,7 @@ def achar_rotulo_sem_i18n(txt, linha_de, ctx_fn, re_desenho, re_nao_e_tela, nome
 # Calls whose text does NOT go to the screen: log, comparison, file, network.
 # It is the list that separates "[rede] OpenSSL travado para %d regioes" (log, stays in
 # Portuguese on purpose) from "Nenhuma fonte" (interface, has to translate).
-NAO_E_TELA = ("printf", "fprintf", "puts", "fputs", "perror", "milestone",
+NOT_E_SCREEN = ("printf", "fprintf", "puts", "fputs", "perror", "milestone",
               "strcmp", "strncmp", "strcasecmp", "strstr", "strchr", "strrchr",
               "getenv", "setenv", "fopen", "unlink", "remove", "rename",
               "mkdir", "system", "dlopen", "dlsym", "js_", "jsw_", "rede_",
@@ -240,8 +240,8 @@ RE_DESENHO = re.compile(
 # to run a heuristic on after that.
 RE_I18N = re.compile(r"(?<![A-Za-z0-9_])i18n\s*\(\s*$")
 
-RE_NAO_E_TELA = re.compile(
-    r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(f) for f in NAO_E_TELA) + r")")
+RE_NOT_E_SCREEN = re.compile(
+    r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(f) for f in NOT_E_SCREEN) + r")")
 
 # AN HTTP HEADER IS NOT SCREEN, and its shape is unmistakable: "Name: value",
 # with the name in ASCII and a hyphen. It was needed because the Portuguese heuristic matches
@@ -249,10 +249,10 @@ RE_NAO_E_TELA = re.compile(
 # and `ver` is in the list of interface words. A header marked as
 # screen text would make the suite accuse a translation that doesn't exist, and a test
 # that accuses what is not a defect teaches people to ignore the test.
-RE_CABECALHO_HTTP = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,40}: ")
+RE_HEADER_HTTP = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,40}: ")
 
-def contexto(txt, i):
-    """O trecho de codigo que antecede o literal, ate o comeco da instrucao."""
+def context(txt, i):
+    """The code stretch before the literal, up to the start of the statement."""
     j = i
     while j > 0 and txt[j-1] not in ";{}":
         j -= 1
@@ -368,63 +368,63 @@ IGNORAR = {
     "sem CueRelativePosition",
 }
 
-def sem_corpo_em_js(txt):
-    """Apaga o corpo dos EM_JS/EM_ASM, trocando por espaco e mantendo o \n.
+def no_body_em_js(txt):
+    """Blanks the body of EM_JS/EM_ASM, replacing it with spaces and keeping the \n.
 
-    O corpo de um EM_JS e JAVASCRIPT escrito dentro de um arquivo .c, e esta
-    varredura le C. As aspas simples do JS ("don't", 'texto') nao sao literais
-    de caractere, e os literais de string que estao la sao codigo de ponte —
-    nunca texto de tela, porque quem desenha e o lado C.
+    The body of an EM_JS is JAVASCRIPT written inside a .c file, and this
+    sweep reads C. JS single quotes ("don't", 'texto') are not character
+    literals, and the string literals there are bridge code —
+    never screen text, because the C side is what draws.
 
-    Sem isto, cada comentario ou string nova dentro do EM_JS de video_tizen.c
-    virava um "literal desenhado sem chave na tabela". Aconteceu em 17/09 com
-    nove achados de uma vez, todos falsos, e o sinal verdadeiro se perde no meio
-    de ruido assim.
+    Without this, every new comment or string inside video_tizen.c's EM_JS
+    became a "literal drawn without a key in the table". It happened on 17/09 with
+    nine findings at once, all false, and the real signal gets lost in the middle
+    of noise like that.
 
-    Troca por espacos em vez de remover para que os deslocamentos — e portanto
-    os numeros de linha de todo o resto do arquivo — continuem valendo.
+    Replaces with spaces instead of removing so that the offsets — and therefore
+    the line numbers of the rest of the file — stay valid.
     """
-    saida = list(txt)
+    out_ = list(txt)
     for m in re.finditer(r"(?<![A-Za-z0-9_])EM_(?:JS|ASM|ASM_INT|ASM_DOUBLE)\s*\(", txt):
         i = m.end() - 1          # no "(" de abertura
-        nivel, j = 0, i
+        level, j = 0, i
         while j < len(txt):
-            if txt[j] == "(": nivel += 1
+            if txt[j] == "(": level += 1
             elif txt[j] == ")":
-                nivel -= 1
-                if nivel == 0: break
+                level -= 1
+                if level == 0: break
             j += 1
         for k in range(m.start(), min(j + 1, len(txt))):
-            if saida[k] != "\n":
-                saida[k] = " "
-    return "".join(saida)
+            if out_[k] != "\n":
+                out_[k] = " "
+    return "".join(out_)
 
 
-def varrer():
-    chaves = chaves_da_tabela()
-    faltando_tabela, faltando_i18n = {}, {}
-    faltando_funcao = {}
-    for arq in sorted((RAIZ / "src").glob("*.c")):
-        if arq.name == "lang.c":
+def sweep():
+    keys = keys_da_table()
+    missing_table, missing_i18n = {}, {}
+    missing_func = {}
+    for file in sorted((ROOT / "src").glob("*.c")):
+        if file.name == "lang.c":
             continue
-        txt = arq.read_text(encoding="utf-8")
-        txt = sem_corpo_em_js(txt)
+        txt = file.read_text(encoding="utf-8")
+        txt = no_body_em_js(txt)
         # line number by offset
-        quebras = [0]
+        breaks = [0]
         for k, c in enumerate(txt):
             if c == "\n":
-                quebras.append(k)
-        def linha_de(off):
-            lo, hi = 0, len(quebras) - 1
+                breaks.append(k)
+        def line_of(off):
+            lo, hi = 0, len(breaks) - 1
             while lo < hi:
                 mid = (lo + hi + 1) // 2
-                if quebras[mid] <= off: lo = mid
+                if breaks[mid] <= off: lo = mid
                 else: hi = mid - 1
             return lo + 1
 
-        for nome, ln in achar_rotulo_sem_i18n(txt, linha_de, contexto, RE_DESENHO,
-                                              RE_NAO_E_TELA, arq.name):
-            faltando_funcao.setdefault(nome, []).append(f"{arq.name}:{ln}")
+        for name_, ln in find_label_no_i18n(txt, line_of, context, RE_DESENHO,
+                                              RE_NOT_E_SCREEN, file.name):
+            missing_func.setdefault(name_, []).append(f"{file.name}:{ln}")
 
         # Outside comments and outside #include: walks and catches each block of adjacent
         # literals only once.
@@ -440,16 +440,16 @@ def varrer():
             if c != '"':
                 i += 1;  continue
             ini = i
-            bruto, i = literais_colados(txt, i)
-            s = decodificar(bruto)
-            if not eh_frase(s):
+            raw, i = literals_colados(txt, i)
+            s = decode_(raw)
+            if not eh_phrase(s):
                 continue
             if re.fullmatch(r"aj_[a-z0-9-]+", s):
                 continue                      # settings icon name (SEC/botao)
             if ("gl_FragColor" in s or "uniform " in s or "varying " in s
                     or "void main()" in s):
                 continue                      # codigo de shader (gfx.c)
-            ctx = contexto(txt, ini)
+            ctx = context(txt, ini)
             # TWO LAYERS, and the difference between them has already cost a regression
             # in this tool.
             #
@@ -471,35 +471,35 @@ def varrer():
             # — and the key left the screen in Portuguese in the whole English UI.
             # Writing i18n( IS the declaration that it is interface; after
             # it, guessing the language only serves to be wrong.
-            direto = (RE_DESENHO.search(ctx) is not None
+            direct = (RE_DESENHO.search(ctx) is not None
                       or RE_I18N.search(ctx) is not None)
-            if not direto and not PT.search(s):
+            if not direct and not PT.search(s):
                 continue
             # BY WHOLE NAME, not by substring: "printf" matches inside
             # "snprintf", and that is how "A seguir" (posplay.c) — one of the
             # screens in #12's photo — slipped by in this very tool.
             # Every text built with snprintf was being silently discarded.
-            if RE_NAO_E_TELA.search(ctx):
+            if RE_NOT_E_SCREEN.search(ctx):
                 continue
-            if RE_CABECALHO_HTTP.match(s):
+            if RE_HEADER_HTTP.match(s):
                 continue
-            onde = f"{arq.name}:{linha_de(ini)}"
+            where = f"{file.name}:{line_of(ini)}"
             # ASSEMBLY: the format has to be wrapped at the source, because the
             # final string never matches a key. Without "%", the literal reaches
             # the screen whole and the key is enough.
             if "%" in s and "i18n" not in ctx.split("(")[0][-40:] and "i18n" not in ctx:
                 if s not in IGNORAR:
-                    faltando_i18n.setdefault(s, []).append(onde)
-            elif s not in chaves and s not in IGNORAR:
-                faltando_tabela.setdefault(s, []).append(onde)
-    return faltando_tabela, faltando_i18n, faltando_funcao
+                    missing_i18n.setdefault(s, []).append(where)
+            elif s not in keys and s not in IGNORAR:
+                missing_table.setdefault(s, []).append(where)
+    return missing_table, missing_i18n, missing_func
 
 if __name__ == "__main__":
-    tab, fmt, func = varrer()
+    tab, fmt, func = sweep()
     if "--tabela" in sys.argv:
         for s in sorted(tab): print('  { "%s", "" },' % s.replace('"', '\\"'))
         sys.exit(0)
-    print("=== (1) literal desenhado SEM chave na tabela: %d ===" % len(tab))
+    print("=== (1) literal drawn WITHOUT a key in the table: %d ===" % len(tab))
     for s in sorted(tab):
         print("  %-72s %s" % (repr(s)[:72], ", ".join(tab[s][:3])))
     print()
@@ -507,7 +507,7 @@ if __name__ == "__main__":
     for s in sorted(fmt):
         print("  %-72s %s" % (repr(s)[:72], ", ".join(fmt[s][:3])))
     print()
-    print("=== (3) funcao que devolve rotulo em portugues, chamada sem i18n(): %d ===" % len(func))
+    print("=== (3) function returning a Portuguese label, called without i18n(): %d ===" % len(func))
     for s in sorted(func):
         print("  %-72s %s" % (s, ", ".join(func[s][:6])))
     sys.exit(1 if (tab or fmt or func) else 0)

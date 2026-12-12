@@ -5,7 +5,7 @@
 const fs = require('fs');
 const vm = require('vm');
 
-const [file, modo, moderno] = process.argv.slice(2);
+const [file, mode, moderno] = process.argv.slice(2);
 if (moderno !== '--moderno' && typeof globalThis !== 'undefined') {
   console.log('BASE: this engine has globalThis; use one without it (Node 10)');
   process.exit(2);
@@ -36,7 +36,7 @@ const ctx = {
   Worker: function () { this.postMessage = () => {}; },
 };
 ctx.self = ctx;
-if (modo === 'pagina') {
+if (mode === 'pagina') {
   ctx.window = ctx;
   ctx.document = {
     currentScript: { src: URL_BASE + 'index.js' },
@@ -46,7 +46,7 @@ if (modo === 'pagina') {
     createElement: () => ({ style: {}, getContext: () => null, addEventListener() {} }),
   };
   ctx.Module = { canvas: null, print() {}, printErr() {} };
-} else if (modo === 'worker') {
+} else if (mode === 'worker') {
   ctx.WorkerGlobalScope = function WorkerGlobalScope() {};
   ctx.name = 'em-pthread';
   ctx.location = { href: URL_BASE + 'index.js', pathname: '/opt/usr/apps/nuvio/res/wgt/index.js' };
@@ -56,22 +56,22 @@ if (modo === 'pagina') {
   process.exit(2);
 }
 
-function falha(e) {
+function crash(e) {
   const linha = ((e && e.stack) || '').split('\n').find(l => l.includes(' at ') && l.includes(file)) || '';
   const m = linha.match(/:(\d+):\d+\)?$/);
   console.log(`ERRO: ${e && e.name}: ${e && e.message} @linha ${m ? m[1] : '?'}`);
   process.exit(1);
 }
-process.on('unhandledRejection', falha);
+process.on('unhandledRejection', crash);
 
 try {
   vm.runInContext(fs.readFileSync(file, 'utf8'), vm.createContext(ctx), { filename: file });
 } catch (e) {
-  falha(e);
+  crash(e);
 }
 
 setTimeout(() => {
-  if (modo === 'worker') {
+  if (mode === 'worker') {
     if (typeof ctx.onmessage !== 'function') {
       console.log('ERROR: worker evaluated but didn’t install onmessage');
       process.exit(1);

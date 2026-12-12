@@ -46,14 +46,14 @@
 'use strict';
 var HEAP32 = null, HEAPU8 = null;
 
-function vivo(pJob, seq) {
+function live(pJob, seq) {
   var e = Atomics.load(HEAP32, pJob);
   return HEAP32[pJob + 7] === seq && (e === 0 || e === 4);
 }
 
 // `direto`: it came through the direct channel, and the main thread keeps nothing of it —
 // there is no `feito` to notify (it would just be extra work there).
-function fim(pJob, seq, w, h, ow, oh, direto) {
+function end(pJob, seq, w, h, ow, oh, direto) {
   HEAP32[pJob + 1] = w; HEAP32[pJob + 2] = h;
   HEAP32[pJob + 4] = ow; HEAP32[pJob + 5] = oh;
   // 0 -> 1 hands over to C; if it already gave up (4), 4 -> 5 drops the job.
@@ -62,25 +62,25 @@ function fim(pJob, seq, w, h, ow, oh, direto) {
   if (!direto) self.postMessage({ feito: seq });
 }
 
-function decodificar(m) {
+function decode(m) {
   var pJob = m.job >> 2, seq = m.seq;
   var largMax = m.largMax, d = !!m.direto;
-  if (!vivo(pJob, seq)) return;
+  if (!live(pJob, seq)) return;
   // Abandoned before starting: spends no decode, just drops it.
-  if (Atomics.load(HEAP32, pJob) === 4) { fim(pJob, seq, 0, 0, 0, 0, d); return; }
+  if (Atomics.load(HEAP32, pJob) === 4) { end(pJob, seq, 0, 0, 0, 0, d); return; }
   // `slice`: copies into a plain ArrayBuffer. Blob doesn't accept a view over a
   // SharedArrayBuffer. job[9]/job[10] is C's COPY, which lives with the job.
   var bytes = HEAPU8.slice(HEAP32[pJob + 9], HEAP32[pJob + 9] + HEAP32[pJob + 10]);
   createImageBitmap(new Blob([bytes], { type: m.mime })).then(function (bmp) {
     var ow = bmp.width, oh = bmp.height, w = ow, h = oh;
-    if (!vivo(pJob, seq)) { if (bmp.close) bmp.close(); return; }
-    if (Atomics.load(HEAP32, pJob) === 4) { if (bmp.close) bmp.close(); fim(pJob, seq, 0, 0, 0, 0, d); return; }
+    if (!live(pJob, seq)) { if (bmp.close) bmp.close(); return; }
+    if (Atomics.load(HEAP32, pJob) === 4) { if (bmp.close) bmp.close(); end(pJob, seq, 0, 0, 0, 0, d); return; }
     if (largMax > 0 && ow > largMax) {
       w = largMax;
       h = Math.max(1, Math.round(oh * largMax / ow));
     }
     if (!(w > 0 && h > 0) || w * h * 4 > HEAP32[pJob + 8] || !HEAP32[pJob + 3]) {
-      if (bmp.close) bmp.close(); fim(pJob, seq, 0, 0, ow, oh, d); return;
+      if (bmp.close) bmp.close(); end(pJob, seq, 0, 0, ow, oh, d); return;
     }
     var cv = new OffscreenCanvas(w, h);
     var cx = cv.getContext('2d');
@@ -89,8 +89,8 @@ function decodificar(m) {
     cx.drawImage(bmp, 0, 0, w, h);
     if (bmp.close) bmp.close();
     HEAPU8.set(cx.getImageData(0, 0, w, h).data, HEAP32[pJob + 3]);
-    fim(pJob, seq, w, h, ow, oh, d);
-  }).catch(function () { if (vivo(pJob, seq)) fim(pJob, seq, 0, 0, 0, 0, d); });
+    end(pJob, seq, w, h, ow, oh, d);
+  }).catch(function () { if (live(pJob, seq)) end(pJob, seq, 0, 0, 0, 0, d); });
 }
 
 // ANIMATED GIF: no longer goes through here (1.4.7, #84). The Worker composed the
@@ -112,20 +112,20 @@ function sentinela(m) {
   for (;;) {
     var p = Atomics.exchange(H, cab, 0);
     if (!p) { Atomics.wait(H, cab, 0); continue; }
-    var lista = [];
-    while (p) { lista.push(p); p = H[(p >> 2) + J_FILA]; }
-    for (var i = lista.length - 1; i >= 0; i--) {
-      var j = lista[i] >> 2;
+    var list = [];
+    while (p) { list.push(p); p = H[(p >> 2) + J_FILA]; }
+    for (var i = list.length - 1; i >= 0; i--) {
+      var j = list[i] >> 2;
       var mc = H[j + J_MIME];
-      porta.postMessage({ job: lista[i], seq: H[j + J_SEQ], mime: mc === 3 ? 'image/gif' : mc === 2 ? 'image/png' : 'image/webp',
+      porta.postMessage({ job: list[i], seq: H[j + J_SEQ], mime: mc === 3 ? 'image/gif' : mc === 2 ? 'image/png' : 'image/webp',
                           largMax: H[j + J_LARG], direto: 1 });
     }
   }
 }
 
-function pedido(m) {
+function request(m) {
   if (!HEAP32) { return; }
-  try { decodificar(m); } catch (e) { if (vivo(m.job >> 2, m.seq)) fim(m.job >> 2, m.seq, 0, 0, 0, 0, !!m.direto); }
+  try { decode(m); } catch (e) { if (live(m.job >> 2, m.seq)) end(m.job >> 2, m.seq, 0, 0, 0, 0, !!m.direto); }
 }
 
 self.onmessage = function (ev) {
@@ -135,10 +135,10 @@ self.onmessage = function (ev) {
     HEAP32 = new Int32Array(m.memoria);
     HEAPU8 = new Uint8Array(m.memoria);
     if (m.porta) {
-      m.porta.onmessage = function (e) { pedido(e.data); };
+      m.porta.onmessage = function (e) { request(e.data); };
       Atomics.or(HEAP32, m.canal >> 2, 1);
     }
     return;
   }
-  pedido(m);
+  request(m);
 };

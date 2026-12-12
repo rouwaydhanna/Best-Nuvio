@@ -6,47 +6,47 @@
 <title>Better Nuvio</title>
 <style>
   /* TRANSPARENT background on purpose, not by accident. AVPlay draws on a
-     plano de hardware ATRAS da pagina; o que se ve dele e exatamente o que a
+     hardware plane BEHIND the page; what you see of it is exactly what the
      pagina deixa passar. Um `background: #000` aqui apagaria o video inteiro e
-     o sintoma seria uma tela preta com a interface por cima — o mesmo defeito
-     que o app ja resolveu uma vez no webOS. */
+     the symptom would be a black screen with the interface on top — the same defect
+     the app already solved once on webOS. */
   html, body { margin: 0; padding: 0; width: 100%; height: 100%;
                overflow: hidden; background: transparent; }
   /* The AVPlay object takes the whole screen and sits on the bottom layer. Whoever
      recorta a area do video e o proprio AVPlay (setDisplayRect), nao o CSS. */
   /* DIAGNOSTIC PANEL ON SCREEN. On the TV there are no DevTools at hand and the symptom of
-     falha e TELA PRETA, que nao diz nada. Este painel transforma a tela preta
-     em texto que da para fotografar. Some sozinho quando o app desenha o
-     primeiro quadro; se nao sumir, o que estiver escrito nele E o defeito. */
+     failure is a BLACK SCREEN, which says nothing. This panel turns the black screen
+     into text you can photograph. It goes away on its own when the app draws the
+     first frame; if it doesn't go away, what's written on it IS the defect. */
   #diag { position: absolute; left: 2%; top: 2%; right: 2%; z-index: 5;
           font: 18px/1.45 monospace; color: #b8f5c0; white-space: pre-wrap;
           background: rgba(0,0,0,.82); padding: 14px 18px; border-radius: 8px;
           max-height: 92%; overflow: hidden; }
   #diag .e { color: #ff8b7a; }
   /* ABERTURA, no lugar do painel tecnico.
-     O que a pessoa via ate aqui era o userAgent, o SharedArrayBuffer e as
+     What the person saw up to here was the userAgent, the SharedArrayBuffer and the
      cinco linhas de WebGL — diagnostico de quem esta consertando o port, nao
      de quem vai assistir um filme. E ela via isso do primeiro instante ate o
-     primeiro quadro, que neste alvo inclui o preload do wasm e dos dados.
-     O painel nao sumiu: ver a nota em #diag[hidden] mais abaixo.
+     first frame, which on this target includes the preload of the wasm and the data.
+     The panel didn't go away: see the note in #diag[hidden] further down.
 
-     Fundo OPACO aqui e, ao contrario do body, correto: antes do primeiro
-     quadro nao ha AVPlay tocando nada atras, e a abertura some exatamente no
+     An OPAQUE background here is, unlike the body, correct: before the first
+     frame there is no AVPlay playing anything behind, and the opening goes away exactly on the
      quadro em que poderia haver.
 
      O icone novo tem fundo #050718, igual ao da abertura. Assim, o simbolo
      colorido aparece sem um retangulo em volta. `mix-blend-mode: lighten`
-     continua ajudando os brilhos da marca a se fundirem com esse fundo.
+     still helps the brand's glows blend with that background.
      O app entra desenhando o proprio fundo (NV_COR_FUNDO, #0D0D0D em
-     layout.h); os dois sao quase pretos e a troca no primeiro quadro nao se
+     layout.h); both are almost black and the swap on the first frame doesn't
      percebe. */
   /* `top/left/right/bottom` SPELLED OUT, and not `inset: 0`. The Chromium of the
      Tizen 6.0 (Chrome 76) NAO conhece a abreviacao `inset` (Chrome 87+):
-     ele ignorava a linha, o div ficava absoluto sem offset nenhum — encolhido
-     ao tamanho do icone, no canto superior esquerdo — e o resto da tela era
+     it ignored the line, the div stayed absolute without any offset — shrunk
+     to the icon's size, in the top left corner — and the rest of the screen was
      preto. Foi exatamente a foto do @rawldon: "tiny blue square with the play
      icon in the corner". No Chrome de mesa `inset` funciona e o defeito nao
-     aparece, que e por que a conferencia local passou. */
+     shows, which is why the local check passed. */
   #abertura { position: absolute; top: 0; left: 0; right: 0; bottom: 0;
               z-index: 4; background: #050718;
               display: flex; flex-direction: column;
@@ -55,14 +55,14 @@
                   mix-blend-mode: lighten;
                   animation: nvPulso 1.8s ease-in-out infinite; }
   /* Preload bar. With no movement on screen, a ten-
-     segundos e indistinguivel de um travado — que e a duvida que o painel
+     seconds is indistinguishable from a hung one — which is the doubt the panel
      tecnico respondia por acidente.
 
      Ela e INDETERMINADA (vai e volta) so enquanto ninguem sabe a fracao. Assim
      que o Emscripten comeca a baixar o index.data ele informa quantos bytes de
      quantos, e ai a barra passa a dizer a VERDADE — ver Module.setStatus. Uma
-     barra que anda sozinha fingindo progresso e pior que nenhuma: ela promete
-     um fim que nao esta medindo. */
+     a bar that moves on its own faking progress is worse than none: it promises
+     an end it isn't measuring. */
   #abertura .barra { margin-top: 40px; width: 320px; height: 4px;
                      border-radius: 2px; background: rgba(255,255,255,.14);
                      overflow: hidden; }
@@ -79,8 +79,8 @@
   #avPlayerObject { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
                     z-index: 0; }
   /* O BUFFER de desenho continua 1920x1080 (atributos width/height do
-     elemento); o que muda aqui e o TAMANHO EM TELA. Na TV os dois coincidem e
-     nada disto tem efeito. No desktop a janela e menor que 1920x1080, e sem
+     element); what changes here is the SIZE ON SCREEN. On the TV the two match and
+     none of this has an effect. On desktop the window is smaller than 1920x1080, and without
      isto o navegador mostra o CANTO SUPERIOR ESQUERDO do canvas e corta o
      resto — parece que o app desenhou errado, e ele desenhou certo.
 
@@ -88,7 +88,7 @@
      janela; regra de folha de estilo com !important ganha do inline.
 
      As quatro medidas juntas mantem 16:9 e cabem na janela: largura cheia
-     limitada pela altura, ou altura cheia limitada pela largura. */
+     limited by the height, or full height limited by the width. */
   #canvas { position: absolute; top: 50%; left: 50%;
             transform: translate(-50%, -50%);
             width: 100vw !important; height: 56.25vw !important;
@@ -103,11 +103,11 @@
 <object id="avPlayerObject" type="application/avplayer"></object>
 <!-- The OPENING sits BEFORE the panel in the DOM only for reading; what rules the
      sobreposicao e o z-index (abertura 4, diag 5): com o painel aberto por
-     tecla ou pelo cao de guarda, e ele que fica por cima. -->
+     key or by the watchdog, it is the one on top. -->
 <div id="abertura"><img src="icon.png" alt="Better Nuvio"><div class="barra"><i></i></div></div>
 <!-- NASCE ESCONDIDO. Ver o cao de guarda no fim do arranque: ele volta sozinho
-     quando o primeiro quadro NAO chega, que e o unico caso em que ele tinha de
-     estar na tela. A tecla verde tambem continua trazendo-o a qualquer hora. -->
+     when the first frame does NOT arrive, which is the only case where it had to
+     be on screen. The green key also keeps bringing it back at any time. -->
 <div id="diag" hidden>Nuvio: iniciando…</div>
 <canvas id="canvas" width="1920" height="1080" tabindex="0"
         oncontextmenu="event.preventDefault()"></canvas>
@@ -231,7 +231,7 @@
     // it, the PREVIOUS session's log goes up at startup (and the one of the session that
     // hung) and this session's goes up every 30 s and on exit — without a button, and that's
     // why only in a build given to whoever asked, never in the release. The token only
-    // serves to write a log (see servidor/recomendacoes, X-Nuvio-Auth:
+    // serves to write a log (see server/recommendations, X-Nuvio-Auth:
     // diagnostico).
     var DIAG_TOKEN = "@NUVIO_DIAG_TOKEN@", DIAG_URL = "@NUVIO_REC_URL@";
     var diagLiga = DIAG_TOKEN.charAt(0) !== "@" && DIAG_URL.charAt(0) !== "@";

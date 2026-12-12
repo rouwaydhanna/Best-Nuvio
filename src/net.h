@@ -35,7 +35,7 @@ char *net_download_bin(const char *url, int seconds, long *n);
 // NULL, as in net_download_bin). Only exists on Tizen, for the Xtream proxy
 // (#112): the icon's url goes in the BODY, which the worker platform does not
 // log, and an image with zeros in the middle comes back — net_post_st does
-// not give the size. See tex_cache.c and servidor/recomendacoes/src/xtream.js.
+// not give the size. See tex_cache.c and server/recommendations/src/xtream.js.
 char *net_post_bin(const char *url, int seconds, const char *body_text, long *n);
 #endif
 

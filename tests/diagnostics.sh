@@ -31,7 +31,7 @@ python3 - <<'EOF'
 import re, importlib.util, sys
 spec = importlib.util.spec_from_file_location('v', 'tools/i18n-scan.py')
 v = importlib.util.module_from_spec(spec); spec.loader.exec_module(v)
-chaves = v.chaves_da_tabela()
+chaves = v.keys_da_table()
 # Iguais nos dois idiomas: unidade, sigla, nome proprio.
 IGUAIS = {"MB", "px", "TMDB", "Trakt", "Metahub", "Logo", "dev", "manifest.json"}
 faltam = []
@@ -45,7 +45,7 @@ for arq in ("src/diagnostics.c", "src/tv_profile.c"):
                      r"SDL_CreateThread|snprintf\(ck|field\(|memcmp|strstr", linha):
             continue
         for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', linha):
-            s = v.decodificar(m.group(1))
+            s = v.decode_(m.group(1))
             if s in IGUAIS or s in chaves: continue
             if re.fullmatch(r"[a-z0-9_.:]*", s): continue          # identificador
             if not re.search(r"[A-Za-zÀ-ú]{2}", s): continue       # so formato

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Prepares the LOCAL D1 for `wrangler dev` and for teste.sh.
+# Prepares the LOCAL D1 for `wrangler dev` and for test.sh.
 #
-# WHY IT EXISTS. teste.sh always assumed that the identities `nuvio:aaa` and
+# WHY IT EXISTS. test.sh always assumed that the identities `nuvio:aaa` and
 # `nuvio:bbb` already answered to the tokens `tok-a` and `tok-b` — identity
 # verification is the ONLY point of the service that talks to the outside
 # network (Trakt / Supabase), and it is short-circuited by writing the session
@@ -14,19 +14,19 @@
 # changed is the miniflare SQLite in .wrangler/state/, which is born and dies
 # with this machine.
 #
-#   bash servidor/recomendacoes/preparar-local.sh
-#   npx wrangler@4 dev --local --port 8799 --config servidor/recomendacoes/wrangler.toml
-#   bash servidor/recomendacoes/teste.sh
+#   bash server/recommendations/prepare-local.sh
+#   npx wrangler@4 dev --local --port 8799 --config server/recommendations/wrangler.toml
+#   bash server/recommendations/test.sh
 set -u
 cd "$(dirname "$0")/../.."
-CFG=servidor/recomendacoes/wrangler.toml
+CFG=server/recommendations/wrangler.toml
 W="npx wrangler@4 d1 execute nuvio-recomendacoes --local --config $CFG"
 
 exec_arquivo() { $W --file "$1" > /tmp/nv-d1.log 2>&1; }
 exec_sql()     { $W --command "$1" > /tmp/nv-d1.log 2>&1; }
 
 echo "== esquema"
-exec_arquivo servidor/recomendacoes/schema.sql || { tail -20 /tmp/nv-d1.log; exit 1; }
+exec_arquivo server/recommendations/schema.sql || { tail -20 /tmp/nv-d1.log; exit 1; }
 
 # THE MIGRATIONS MAY FAIL HERE, AND THAT IS EXPECTED. `schema.sql` above
 # already creates the table WITH the new columns on an empty database, so the
@@ -35,7 +35,7 @@ exec_arquivo servidor/recomendacoes/schema.sql || { tail -20 /tmp/nv-d1.log; exi
 # always redundant, and there is no way to know which without asking the
 # database — asking would cost more code than ignoring the error, which can
 # only have this cause.
-for m in servidor/recomendacoes/migracao-*.sql; do
+for m in server/recommendations/migracao-*.sql; do
   echo "== $(basename "$m")"
   exec_arquivo "$m" || echo "   (ja aplicada)"
 done
@@ -65,7 +65,7 @@ INSERT INTO sessao (hash, id, nome, expira) VALUES
  ('a8cbd03defa6a0b09930e16fb608647fc347f04ede826c7e1ab8a1ac60a22a60','trakt:pedrinho','Pedrinho',9999999999);
 " || { tail -20 /tmp/nv-d1.log; exit 1; }
 
-# CLEAN STATE ON EVERY RUN. teste.sh counts recommendations ("B receives 1")
+# CLEAN STATE ON EVERY RUN. test.sh counts recommendations ("B receives 1")
 # and runs into the per-pair limit (5 per day): running twice in a row without
 # wiping would make the second run fail on a limit that is RIGHT, and a test
 # that only passes on the first execution is a test nobody runs.

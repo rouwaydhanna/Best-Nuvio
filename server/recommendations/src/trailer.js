@@ -33,29 +33,29 @@ export function consultaImdb(id) {
   return "https://api.graphql.imdb.com/?query=" + encodeURIComponent(q);
 }
 
-export async function rotaTrailerImdb(url, buscar = fetch, cache = null) {
+export async function rotaTrailerImdb(url, fetch_ = fetch, cache = null) {
   const id = url.searchParams.get("id") || "";
   if (!ID_IMDB.test(id)) return new Response('{"erro":"id invalido"}', { status: 400, headers: { "content-type": "application/json", ...CORS } });
-  const alvo = consultaImdb(id);
-  const chave = cache ? new Request(alvo) : null;
-  let r = cache ? await cache.match(chave) : null;
+  const target = consultaImdb(id);
+  const key = cache ? new Request(target) : null;
+  let r = cache ? await cache.match(key) : null;
   if (!r) {
     let up;
     try {
-      up = await buscar(alvo, { headers: { accept: "application/json", referer: "https://www.imdb.com/" } });
+      up = await fetch_(target, { headers: { accept: "application/json", referer: "https://www.imdb.com/" } });
     } catch {
       return new Response('{"erro":"imdb inalcancavel"}', { status: 502, headers: { "content-type": "application/json", ...CORS } });
     }
     if (!up.ok) return new Response(`{"erro":"imdb ${up.status}"}`, { status: 502, headers: { "content-type": "application/json", ...CORS } });
-    const corpo = (await up.text()).slice(0, 64 * 1024);
-    r = new Response(corpo, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=21600" } });
-    if (cache) await cache.put(chave, r.clone());
+    const body_ = (await up.text()).slice(0, 64 * 1024);
+    r = new Response(body_, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=21600" } });
+    if (cache) await cache.put(key, r.clone());
   }
   return new Response(r.body, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=21600", ...CORS } });
 }
 
-export function paginaYoutube(id, mute, origem) {
-  const o = encodeURIComponent(origem);
+export function paginaYoutube(id, mute, origin_) {
+  const o = encodeURIComponent(origin_);
   const src = "https://www.youtube.com/embed/" + id + "?autoplay=1&mute=" + (mute ? 1 : 0) +
     "&controls=0&enablejsapi=1&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&fs=0&disablekb=1" +
     "&origin=" + o + "&widget_referrer=" + o;

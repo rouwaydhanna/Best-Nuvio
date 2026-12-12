@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS pessoa (
   avatar TEXT NOT NULL DEFAULT '',
   -- "I AGREE TO APPEAR TO OTHER PEOPLE". 0 = no, and 0 is everyone's
   -- default, including whoever was already in the database before the column existed (see
-  -- migracao-002). It only becomes 1 through an authenticated POST /v1/descobrivel WITH THE
+  -- migration-002). It only becomes 1 through an authenticated POST /v1/descobrivel WITH THE
   -- PERSON'S OWN TOKEN — the route accepts no third-party id, so there is no
   -- possible request that turns on another person's flag.
   --
@@ -66,4 +66,4 @@ CREATE TABLE IF NOT EXISTS sessao (
   expira INTEGER NOT NULL
 );
 
--- See migracao-003-registro.sql (log of a session that died).
+-- See migration-003-log.sql (log of a session that died).

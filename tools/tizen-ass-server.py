@@ -10,11 +10,11 @@ from urllib.parse import parse_qs, urlsplit
 if len(sys.argv) != 2:
     raise SystemExit("usage: tools/tizen-ass-server.py <fixture-folder>")
 
-PASTA = os.path.realpath(sys.argv[1])
+FOLDER = os.path.realpath(sys.argv[1])
 BIND = os.environ.get("NUVIO_ASS_BIND", "0.0.0.0")
 contagem = 0
 comando = ""
-trava = threading.Lock()
+lock = threading.Lock()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -36,11 +36,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def _path(self):
-        nome = self.path.split("?", 1)[0].lstrip("/")
-        if not nome or "/" in nome or nome in ("contagem", "zerar"):
+        name = self.path.split("?", 1)[0].lstrip("/")
+        if not name or "/" in name or name in ("contagem", "zerar"):
             return None
-        cam = os.path.realpath(os.path.join(PASTA, nome))
-        return cam if os.path.dirname(cam) == PASTA else None
+        cam = os.path.realpath(os.path.join(FOLDER, name))
+        return cam if os.path.dirname(cam) == FOLDER else None
 
     def do_HEAD(self):
         cam = self._path()
@@ -60,9 +60,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/controle":
             acao = parse_qs(parsed.query).get("acao", [""])[0]
             if acao in ("embedded", "reset"):
-                with trava:
+                with lock:
                     comando = "" if acao == "reset" else acao
-            with trava:
+            with lock:
                 body = comando.encode()
             self.send_response(200)
             self._cors()
@@ -73,7 +73,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if path == "/contagem":
-            with trava:
+            with lock:
                 body = str(contagem).encode()
             self.send_response(200)
             self._cors()
@@ -83,7 +83,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if path == "/zerar":
-            with trava:
+            with lock:
                 contagem = 0
             body = b"ok"
             self.send_response(200)
@@ -96,48 +96,48 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not cam or not os.path.isfile(cam):
             self.send_error(404)
             return
-        with trava:
+        with lock:
             contagem += 1
         total = os.path.getsize(cam)
-        inicio, fim = 0, total - 1
-        parcial = False
-        faixa = self.headers.get("Range", "")
-        if faixa.startswith("bytes="):
-            a, _, b = faixa[6:].partition("-")
-            inicio = int(a) if a else 0
-            fim = int(b) if b else total - 1
-            fim = min(fim, total - 1)
-            if inicio > fim or inicio >= total:
+        start, end = 0, total - 1
+        partial = False
+        track = self.headers.get("Range", "")
+        if track.startswith("bytes="):
+            a, _, b = track[6:].partition("-")
+            start = int(a) if a else 0
+            end = int(b) if b else total - 1
+            end = min(end, total - 1)
+            if start > end or start >= total:
                 self.send_response(416)
                 self._cors()
                 self.send_header("Content-Range", "bytes */%d" % total)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            parcial = True
-        n = fim - inicio + 1
+            partial = True
+        n = end - start + 1
         ext = os.path.splitext(cam)[1].lower()
-        tipo = "text/plain; charset=utf-8" if ext == ".ass" else "video/x-matroska"
-        self.send_response(206 if parcial else 200)
+        kind = "text/plain; charset=utf-8" if ext == ".ass" else "video/x-matroska"
+        self.send_response(206 if partial else 200)
         self._cors()
         self.send_header("Accept-Ranges", "bytes")
-        if parcial:
-            self.send_header("Content-Range", "bytes %d-%d/%d" % (inicio, fim, total))
-        self.send_header("Content-Type", tipo)
+        if partial:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, total))
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(n))
         self.end_headers()
-        with open(cam, "rb") as arq:
-            arq.seek(inicio)
-            restante = n
-            while restante:
-                bloco = arq.read(min(65536, restante))
-                if not bloco:
+        with open(cam, "rb") as file:
+            file.seek(start)
+            remaining = n
+            while remaining:
+                block = file.read(min(65536, remaining))
+                if not block:
                     break
                 try:
-                    self.wfile.write(bloco)
+                    self.wfile.write(block)
                 except BrokenPipeError:
                     return
-                restante -= len(bloco)
+                remaining -= len(block)
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):

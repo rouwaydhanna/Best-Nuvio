@@ -379,6 +379,9 @@ int main(void) {
     } }
   puts("ok  o cartao de proximo episodio obedece ao marcador de creditos");
 
-  puts("posplay: tudo ok");
-  return 0;
+  puts("posplay: all ok");
+  /* Intro/guest lookups are still running on detached threads; a normal exit
+     tears down OpenSSL under them and crashes now and then. Leave at once. */
+  fflush(stdout);
+  _exit(0);
 }

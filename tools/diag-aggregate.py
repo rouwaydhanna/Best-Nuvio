@@ -5,14 +5,14 @@ Le os relatorios `diagnostico=v1|v2` que as TVs mandaram (tabela `registro`
 do D1 nuvio-recomendacoes, via wrangler, SO LEITURA) e agrega por plataforma e
 faixa de RAM — as mesmas faixas da tabela de src/tv_profile.c:
 
-  - tempo medio por arte de cada fonte de arte (consulta + download), falhas
+  - average time per art for each art source (query + download), failures
     e em quantos titulos ela repetiu a imagem do card (igual_ao_card);
-  - perfil de textura/fios/heroi: o que valia, o candidato e o que aconteceu
+  - texture/threads/hero profile: what applied, the candidate and what happened
     (aplicado, mantido, restaurado, ja no perfil);
-  - e PROPOE a linha da tabela de tv_profile.c e a fonte padrao do destaque por
-    plataforma (a mais rapida entre as que nao repetem o card).
+  - and PROPOSES the tv_profile.c table row and the default spotlight source per
+    platform (the fastest among those that don't repeat the card).
 
-Com poucos relatorios a proposta diz isso em vez de inventar numero: a regra
+With few reports the proposal says so instead of inventing a number: the rule
 e a mesma de sempre no app, "don't claim without a measurement".
 
   python3 tools/diag-aggregate.py                 # consulta o D1 (wrangler)
@@ -30,20 +30,20 @@ import subprocess
 import sys
 from collections import defaultdict
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SERVIDOR = os.path.join(RAIZ, "servidor", "recomendacoes")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER = os.path.join(ROOT, "server", "recommendations")
 # `pessoa` is only here to COUNT distinct devices (it becomes a hash here and is never
 # printed): three reports from the same TV are not "everybody".
-CONSULTA = ("SELECT id, pessoa, plataforma, versao, criado, texto FROM registro "
+QUERY = ("SELECT id, pessoa, plataforma, versao, criado, texto FROM registro "
             "WHERE texto LIKE 'diagnostico=v%' ORDER BY id")
 
 # Background sources, in the order of the ARTEHERO_* contract (the logo is not a background).
-FUNDOS = ["catalog", "metahub", "tmdb", "trakt", "apple", "fanart", "anime", "tmdb_outro"]
-AJUSTE_DE = {"catalog": 1, "metahub": 2, "tmdb": 3, "trakt": 4, "apple": 5,
+BGS = ["catalog", "metahub", "tmdb", "trakt", "apple", "fanart", "anime", "tmdb_outro"]
+SETTING_OF = {"catalog": 1, "metahub": 2, "tmdb": 3, "trakt": 4, "apple": 5,
              "fanart": 6, "anime": 7, "tmdb_outro": 3}
-ROTULO_AJUSTE = {0: "Automatico", 1: "Catalogo", 2: "Metahub", 3: "TMDB", 4: "Trakt",
+LABEL_SETTING = {0: "Automatico", 1: "Catalogo", 2: "Metahub", 3: "TMDB", 4: "Trakt",
                  5: "Apple TV", 6: "fanart.tv", 7: "Anime"}
-MIN_APARELHOS = 3
+MIN_DEVICES = 3
 
 
 def tabela_atual(plataforma, mem):
@@ -80,37 +80,37 @@ def faixa(plataforma, mem):
     return "lg >=3GB"
 
 
-def ler_d1():
+def read_d1():
     cmd = ["npx", "--yes", "wrangler", "d1", "execute", "nuvio-recomendacoes",
-           "--remote", "--json", "--command", CONSULTA]
-    p = subprocess.run(cmd, cwd=SERVIDOR, capture_output=True, text=True, timeout=180)
+           "--remote", "--json", "--command", QUERY]
+    p = subprocess.run(cmd, cwd=SERVER, capture_output=True, text=True, timeout=180)
     if p.returncode != 0:
         # wrangler's stderr may contain a config path; only the last line.
         ult = (p.stderr.strip().splitlines() or ["?"])[-1]
         sys.exit("diag-aggregate: wrangler failed: %s" % ult[:200])
-    saida = p.stdout[p.stdout.find("["):]
-    return json.loads(saida)[0]["results"]
+    out_ = p.stdout[p.stdout.find("["):]
+    return json.loads(out_)[0]["results"]
 
 
-def ler_arquivo(caminho):
-    d = json.load(open(caminho, encoding="utf-8"))
+def read_file(path_):
+    d = json.load(open(path_, encoding="utf-8"))
     if isinstance(d, list) and d and "results" in d[0]:
         return d[0]["results"]
     return d
 
 
-def campos_pipe(resto):
+def fields_pipe(rest):
     """'catalog|ok=3|falhas=0' -> ('catalog', {'ok': '3', ...})"""
-    partes = resto.split("|")
+    parts = rest.split("|")
     kv = {}
-    for p in partes[1:]:
+    for p in parts[1:]:
         if "=" in p:
             k, v = p.split("=", 1)
             kv[k] = v
         elif ":" in p:
             k, v = p.split(":", 1)
             kv[k] = v
-    return partes[0], kv
+    return parts[0], kv
 
 
 def num(v, padrao=0):
@@ -120,15 +120,15 @@ def num(v, padrao=0):
         return padrao
 
 
-def analisar(texto):
+def parse(texto):
     r = {"fontes": {}, "sugestao": None}
     for linha in texto.splitlines():
         if "=" not in linha:
             continue
         k, v = linha.split("=", 1)
         if k == "arte_fonte":
-            nome, kv = campos_pipe(v)
-            r["fontes"][nome] = kv
+            name, kv = fields_pipe(v)
+            r["fontes"][name] = kv
         elif k == "sugestao_destaque":
             if v != "-":
                 # alvo:x|diferente:1|lenta:y|ms_lenta=1|base:z|ms_base=2|motivo:m
@@ -148,8 +148,8 @@ def analisar(texto):
     return r
 
 
-def agregar(linhas):
-    grupos = defaultdict(lambda: {
+def agregar(lines):
+    groups = defaultdict(lambda: {
         "n": 0, "versoes": set(), "ids": [],
         "fontes": defaultdict(lambda: {"ok": 0, "falhas": 0, "ms": 0, "iguais": 0,
                                        "medidas": 0, "relatorios": 0, "bytes": 0,
@@ -160,14 +160,14 @@ def agregar(linhas):
         "destaque": defaultdict(int), "sugestoes": [], "modos": defaultdict(int),
         "aparelhos": set(), "mem": [], "despejos": [],
     })
-    for linha in linhas:
+    for linha in lines:
         txt = linha.get("texto") or ""
         if not txt.startswith("diagnostico=v"):
             continue
-        r = analisar(txt)
+        r = parse(txt)
         plat = (linha.get("plataforma") or "?").strip() or "?"
         mem = num(r.get("mem_total_mb"))
-        g = grupos[(plat, faixa(plat, mem))]
+        g = groups[(plat, faixa(plat, mem))]
         g["n"] += 1
         g["aparelhos"].add(hash(linha.get("pessoa") or linha.get("id")))
         if mem:
@@ -190,8 +190,8 @@ def agregar(linhas):
             g["destaque"]["%s/%s" % (r["destaque_fonte"], r.get("destaque_diferente", "?"))] += 1
         if r["sugestao"]:
             g["sugestoes"].append(r["sugestao"])
-        for nome, kv in r["fontes"].items():
-            f = g["fontes"][nome]
+        for name, kv in r["fontes"].items():
+            f = g["fontes"][name]
             ok, fal = num(kv.get("ok")), num(kv.get("falhas"))
             if not ok and not fal:
                 continue          # not measured on this device (no key, no anime...)
@@ -206,7 +206,7 @@ def agregar(linhas):
             if "iguais" in kv or "igual_ao_card" in kv:
                 f["medidas"] += 1
                 f["iguais"] += num(kv.get("iguais"), num(kv.get("igual_ao_card")))
-    return grupos
+    return groups
 
 
 def media(v):
@@ -218,16 +218,16 @@ def propor(g, plat):
     prop = {}
     n = g["n"]
     # Highlight source: fastest per art, with no majority failure.
-    candidatas = []
-    for nome in FUNDOS:
-        f = g["fontes"].get(nome)
+    candidates = []
+    for name in BGS:
+        f = g["fontes"].get(name)
         if not f or f["ok"] <= 0:
             continue
         ms = f["ms"] / f["ok"]
-        taxa = f["falhas"] / (f["ok"] + f["falhas"])
-        candidatas.append((ms, nome, taxa, f))
-    candidatas.sort()
-    mesma = [c for c in candidatas if c[2] < 0.5]
+        rate = f["falhas"] / (f["ok"] + f["falhas"])
+        candidates.append((ms, name, rate, f))
+    candidates.sort()
+    mesma = [c for c in candidates if c[2] < 0.5]
     diferentes = [c for c in mesma if c[3]["medidas"] > 0 and c[3]["iguais"] == 0]
     prop["destaque_mesma_foto"] = mesma[0][1] if mesma else None
     prop["destaque_outra_arte"] = diferentes[0][1] if diferentes else None
@@ -241,45 +241,45 @@ def propor(g, plat):
     # step up, within the band's ceiling.
     tab = tabela_atual(plat, max(g["mem"]) if g["mem"] else 0)
     prop["tabela_atual"] = tab
-    usados = [b / 1048576.0 for b in g["tex_bytes"] if b]
-    if usados:
-        prop["tex_pico_mb"] = round(max(usados), 1)
-    escada = [48, 64, 96, 128, 160, 192, 240, 300, 400, 512]
+    used = [b / 1048576.0 for b in g["tex_bytes"] if b]
+    if used:
+        prop["tex_pico_mb"] = round(max(used), 1)
+    ladder = [48, 64, 96, 128, 160, 192, 240, 300, 400, 512]
     if any(g["despejos"]):
-        acima = [e for e in escada if e > tab["tex_mb"] and e <= tab["teto_mb"]]
-        prop["tex_mb"] = acima[0] if acima else tab["tex_mb"]
+        above = [e for e in ladder if e > tab["tex_mb"] and e <= tab["teto_mb"]]
+        prop["tex_mb"] = above[0] if above else tab["tex_mb"]
         prop["tex_motivo"] = "arte visivel despejada em %d relatorio(s)" % sum(1 for x in g["despejos"] if x)
     else:
         prop["tex_mb"] = tab["tex_mb"]
         prop["tex_motivo"] = "no visible art evicted in %d report(s)" % n
     # Nomes de aplicacaoNome() em diagnostics.c.
-    aplicados = g["aplicacao"].get("aplicada", 0)
+    applied = g["aplicacao"].get("aplicada", 0)
     restaurados = sum(v for k, v in g["aplicacao"].items() if k.startswith("restaurada"))
     iguais = g["aplicacao"].get("ja_no_perfil", 0)
     # mantido_ruido (23/09): tested, didn't get worse, but no gain beyond the margin
     # of ptv_decidir; the previous one came back. Counted separately: it is neither "igual" nor
     # "restaurado por piorar".
     ruido = g["aplicacao"].get("mantido_ruido", 0)
-    if not aplicados and not restaurados and not ruido:
+    if not applied and not restaurados and not ruido:
         prop["perfil"] = ("keep the table (candidate equal to the profile in %d of %d)" % (iguais, n)
                           if iguais else "keep the table (no candidate tested)")
     else:
         prop["perfil"] = "candidato mantido em %d, restaurado em %d, dentro do ruido em %d de %d" % (
-            aplicados, restaurados, ruido, n)
+            applied, restaurados, ruido, n)
     if g["perfil_antes"]:
         ult = g["perfil_antes"][-1]
         prop["perfil_visto"] = {"tex_mb": ult[0], "fios_rede": ult[1], "heroi": ult[2]}
     prop["aparelhos"] = len(g["aparelhos"])
-    prop["suficiente"] = len(g["aparelhos"]) >= MIN_APARELHOS
+    prop["suficiente"] = len(g["aparelhos"]) >= MIN_DEVICES
     return prop
 
 
-def imprimir(grupos):
-    total = sum(g["n"] for g in grupos.values())
-    print("relatorios diagnostico: %d em %d grupo(s) (plataforma x RAM)" % (total, len(grupos)))
+def imprimir(groups):
+    total = sum(g["n"] for g in groups.values())
+    print("relatorios diagnostico: %d em %d grupo(s) (plataforma x RAM)" % (total, len(groups)))
     if not total:
         return
-    for (plat, fx), g in sorted(grupos.items()):
+    for (plat, fx), g in sorted(groups.items()):
         print()
         print("== %s | %s | %d relatorio(s) de %d aparelho(s) | versoes %s | ids %s" % (
             plat, fx, g["n"], len(g["aparelhos"]), ",".join(sorted(g["versoes"])),
@@ -299,22 +299,22 @@ def imprimir(grupos):
                 media(g["pior_quadro_antes_ms"]) or 0))
         print("  spotlight (source/different): %s" % dict(g["destaque"]))
         print("  %-11s %9s %7s %8s %10s %10s %s" % ("fonte", "ms/arte", "ok", "falhas", "KB/arte", "maior", "igual ao card"))
-        for nome in FUNDOS + ["logo"]:
-            f = g["fontes"].get(nome)
+        for name in BGS + ["logo"]:
+            f = g["fontes"].get(name)
             if not f or (not f["ok"] and not f["falhas"]):
                 continue
             ms = "%.0f" % (f["ms"] / f["ok"]) if f["ok"] else "-"
             kb = "%.0f" % (f["bytes"] / f["ok"] / 1024.0) if f["ok"] else "-"
             igual = ("%d titulo(s) em %d rel." % (f["iguais"], f["medidas"])) if f["medidas"] else "nao medido"
-            if nome == "logo":
+            if name == "logo":
                 igual = "-"
-            print("  %-11s %9s %7d %8d %10s %10s %s" % (nome, ms, f["ok"], f["falhas"], kb,
+            print("  %-11s %9s %7d %8d %10s %10s %s" % (name, ms, f["ok"], f["falhas"], kb,
                                                      "%dx%d" % (f["larg"], f["alt"]) if f["larg"] else "-", igual))
         for s in g["sugestoes"]:
             print("  sugestao enviada: %s" % "|".join("%s:%s" % kv for kv in s.items()))
         p = propor(g, plat)
         print("  PROPOSTA%s:" % ("" if p["suficiente"] else
-              " (%d device(s): indicative, don't change the table before %d)" % (p["aparelhos"], MIN_APARELHOS)))
+              " (%d device(s): indicative, don't change the table before %d)" % (p["aparelhos"], MIN_DEVICES)))
         tab = p["tabela_atual"]
         print("    tv_profile.c hoje nesta faixa: textura %d MB (teto %d), %d fios, heroi %d" % (
             tab["tex_mb"], tab["teto_mb"], tab["fios_rede"], tab["heroi"]))
@@ -327,10 +327,10 @@ def imprimir(grupos):
         print("    profile: %s" % p["perfil"])
         ms = p["destaque_mesma_foto"]
         print("    destaque, mesma foto do card (padrao): %s" % (
-            "%s (Background do hero = %s)" % (ms, ROTULO_AJUSTE[AJUSTE_DE[ms]]) if ms else "no measurement"))
+            "%s (Background do hero = %s)" % (ms, LABEL_SETTING[SETTING_OF[ms]]) if ms else "no measurement"))
         od = p["destaque_outra_arte"]
         if od:
-            print("    spotlight with other art: %s (Hero background = %s)" % (od, ROTULO_AJUSTE[AJUSTE_DE[od]]))
+            print("    spotlight with other art: %s (Hero background = %s)" % (od, LABEL_SETTING[SETTING_OF[od]]))
         else:
             print("    spotlight with other art: %s" % p.get("destaque_outra_arte_obs", "no source different from the card measured"))
 
@@ -340,17 +340,17 @@ def main():
     ap.add_argument("--arquivo", help="local JSON dump (wrangler --json output or a list of rows)")
     ap.add_argument("--json", action="store_true", help="JSON output")
     a = ap.parse_args()
-    linhas = ler_arquivo(a.arquivo) if a.arquivo else ler_d1()
-    grupos = agregar(linhas)
+    lines = read_file(a.arquivo) if a.arquivo else read_d1()
+    groups = agregar(lines)
     if a.json:
         out = []
-        for (plat, fx), g in sorted(grupos.items()):
+        for (plat, fx), g in sorted(groups.items()):
             out.append({"plataforma": plat, "faixa": fx, "n": g["n"], "aparelhos": len(g["aparelhos"]),
                         "fontes": {k: dict(v) for k, v in g["fontes"].items()},
                         "aplicacao": dict(g["aplicacao"]), "proposta": propor(g, plat)})
         print(json.dumps(out, ensure_ascii=False, indent=1))
     else:
-        imprimir(grupos)
+        imprimir(groups)
 
 
 if __name__ == "__main__":

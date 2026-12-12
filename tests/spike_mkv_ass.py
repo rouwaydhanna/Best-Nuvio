@@ -8,22 +8,22 @@
 import sys, urllib.request, struct
 
 URL = sys.argv[1]
-bytes_lidos = 0; pedidos = 0
+bytes_read = 0; pedidos = 0
 
 import os
 def rng(ini, n):
     """Range real quando URL e http; leitura posicional quando e caminho
     (mesma contagem de bytes/pedidos — o que se mede e a semantica de Range)."""
-    global bytes_lidos, pedidos
+    global bytes_read, pedidos
     if URL.startswith("http"):
         req = urllib.request.Request(URL, headers={"Range": "bytes=%d-%d" % (ini, ini + n - 1)})
         with urllib.request.urlopen(req) as r: d = r.read()
     else:
         with open(URL, "rb") as f: f.seek(ini); d = f.read(n)
-    bytes_lidos += len(d); pedidos += 1
+    bytes_read += len(d); pedidos += 1
     return d
 
-def tamanho_total():
+def size_total():
     if URL.startswith("http"):
         req = urllib.request.Request(URL, method="HEAD")
         with urllib.request.urlopen(req) as r: return int(r.headers["Content-Length"])
@@ -63,22 +63,22 @@ cab = rng(0, 4096)
 i = 0
 id_, l1 = eid(cab, 0); sz, l2 = vint(cab, l1); i = l1 + l2 + sz         # EBML header
 id_, l1 = eid(cab, i); assert id_ == 0x18538067, "not a Segment"
-segsz, l2 = vint(cab, i + l1); seg_ini = i + l1 + l2
-print("Segment comeca em", seg_ini)
+segsz, l2 = vint(cab, i + l1); sec_ini = i + l1 + l2
+print("Segment comeca em", sec_ini)
 
 # --- SeekHead: where Tracks and Cues are ------------------------------------
 pos = {}
-janela = cab
-j = seg_ini
-for id_, di, sz in elems(janela, j, len(janela)):
+window = cab
+j = sec_ini
+for id_, di, sz in elems(window, j, len(window)):
     if id_ == 0x114D9B74:   # SeekHead
-        for sid, sdi, ssz in elems(janela, di, di + sz):
+        for sid, sdi, ssz in elems(window, di, di + sz):
             if sid == 0x4DBB:   # Seek
                 sk = None; sp = None
-                for tid, tdi, tsz in elems(janela, sdi, sdi + ssz):
-                    if tid == 0x53AB: sk = u(janela[tdi:tdi + tsz])
-                    if tid == 0x53AC: sp = u(janela[tdi:tdi + tsz])
-                if sk is not None: pos[sk] = seg_ini + sp
+                for tid, tdi, tsz in elems(window, sdi, sdi + ssz):
+                    if tid == 0x53AB: sk = u(window[tdi:tdi + tsz])
+                    if tid == 0x53AC: sp = u(window[tdi:tdi + tsz])
+                if sk is not None: pos[sk] = sec_ini + sp
         break
 print("SeekHead:", {hex(k): v for k, v in pos.items()})
 
@@ -86,33 +86,33 @@ print("SeekHead:", {hex(k): v for k, v in pos.items()})
 tr_pos = pos.get(0x1654AE6B)
 b = rng(tr_pos, 8192)
 id_, l1 = eid(b, 0); sz, l2 = vint(b, l1)
-faixa_ass = None; tipos = {}
+track_ass = None; kinds = {}
 for tid, tdi, tsz in elems(b, l1 + l2, l1 + l2 + sz):
     if tid == 0xAE:   # TrackEntry
-        num = None; codec = None; tipo = None
+        num = None; codec = None; kind = None
         for eid_, edi, esz in elems(b, tdi, tdi + tsz):
             if eid_ == 0xD7: num = u(b[edi:edi + esz])
             if eid_ == 0x86: codec = b[edi:edi + esz].decode()
-            if eid_ == 0x83: tipo = u(b[edi:edi + esz])
-        tipos[num] = (tipo, codec)
-        if codec and codec.startswith("S_TEXT/ASS"): faixa_ass = num
-print("faixas:", tipos, "-> ASS =", faixa_ass)
+            if eid_ == 0x83: kind = u(b[edi:edi + esz])
+        kinds[num] = (kind, codec)
+        if codec and codec.startswith("S_TEXT/ASS"): track_ass = num
+print("faixas:", kinds, "-> ASS =", track_ass)
 
 # --- Cues ---------------------------------------------------------------------
 cues_pos = pos.get(0x1C53BB6B)
-total = tamanho_total()
+total = size_total()
 print("Cues em", cues_pos, "tamanho do arquivo", total)
 b = rng(cues_pos, 12)
 id_, l1 = eid(b, 0); sz, l2 = vint(b, l1)
 b = rng(cues_pos, l1 + l2 + sz)
 print("Cues: %d bytes" % (l1 + l2 + sz))
-pontos = []   # (cluster_pos, rel_pos, tempo)
+points = []   # (cluster_pos, rel_pos, tempo)
 n_cues_total = 0
 for cid, cdi, csz in elems(b, l1 + l2, l1 + l2 + sz):
     if cid != 0xBB: continue
-    tempo = None
+    time = None
     for pid, pdi, psz in elems(b, cdi, cdi + csz):
-        if pid == 0xB3: tempo = u(b[pdi:pdi + psz])
+        if pid == 0xB3: time = u(b[pdi:pdi + psz])
         if pid == 0xB7:   # CueTrackPositions
             trk = None; cp = None; rp = None
             for qid, qdi, qsz in elems(b, pdi, pdi + psz):
@@ -120,19 +120,19 @@ for cid, cdi, csz in elems(b, l1 + l2, l1 + l2 + sz):
                 if qid == 0xF1: cp = u(b[qdi:qdi + qsz])
                 if qid == 0xF0: rp = u(b[qdi:qdi + qsz])
             n_cues_total += 1
-            if trk == faixa_ass: pontos.append((seg_ini + cp, rp, tempo))
+            if trk == track_ass: points.append((sec_ini + cp, rp, time))
 print("cue points: %d in total, %d from the ASS track, %d with CueRelativePosition" %
-      (n_cues_total, len(pontos), sum(1 for p in pontos if p[1] is not None)))
+      (n_cues_total, len(points), sum(1 for p in points if p[1] is not None)))
 
 # --- colher os blocos ---------------------------------------------------------
 falas = 0; bytes_ass = 0
-if pontos and all(p[1] is not None for p in pontos):
+if points and all(p[1] is not None for p in points):
     # One Range per block: BlockGroup/SimpleBlock header + the block. The block's
     # size is only known by reading the header, so it reads a 256 B window
     # and completes it if short.
-    ultimo_cluster = None
+    last_cluster = None
     cab_cluster = {}
-    for cp, rp, tempo in pontos:
+    for cp, rp, time in points:
         # CueRelativePosition counts from the Cluster's DATA (after the id + size),
         # not from the start of the element. A 12 B Range per cluster solves
         # this; repeated clusters do not pay again.
@@ -149,12 +149,12 @@ if pontos and all(p[1] is not None for p in pontos):
             for gid, gdi, gsz in elems(w, l1 + l2, need):
                 if gid == 0xA1:
                     trk, lt = vint(w, gdi)
-                    if trk == faixa_ass: falas += 1; bytes_ass += gsz
+                    if trk == track_ass: falas += 1; bytes_ass += gsz
         elif id_ == 0xA3:
             trk, lt = vint(w, l1 + l2)
-            if trk == faixa_ass: falas += 1; bytes_ass += sz
+            if trk == track_ass: falas += 1; bytes_ass += sz
     print("colhidas %d falas, %d bytes de ASS" % (falas, bytes_ass))
 else:
     print("NO cues per subtitle block: would need to scan clusters (plan B)")
 
-print("TOTAL: %d requests, %d bytes read = %.2f%% of the file" % (pedidos, bytes_lidos, 100.0 * bytes_lidos / total))
+print("TOTAL: %d requests, %d bytes read = %.2f%% of the file" % (pedidos, bytes_read, 100.0 * bytes_read / total))

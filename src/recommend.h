@@ -4,7 +4,7 @@
 // social (measured on 15/09/2026 in PostgREST's OpenAPI index: 13 tables, 52
 // RPCs, none for friends, recommendations or notices) and this repository is an
 // unofficial fork — creating a table there is not a decision for us. The service
-// lives in servidor/recomendacoes/ and touches nothing of Nuvio's. See
+// lives in server/recommendations/ and touches nothing of Nuvio's. See
 // PLANO-SOCIAL-RECOMENDACOES.md.
 //
 // THE DISCIPLINE IS THAT OF update.c: a thread of its own for the network,

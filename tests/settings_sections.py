@@ -2,25 +2,25 @@
 import re
 import sys
 
-fonte = open(sys.argv[1], encoding="utf-8").read()
+source = open(sys.argv[1], encoding="utf-8").read()
 
-corpo = re.search(r"typedef enum \{(.*?)\n\} OptionId;", fonte, re.S).group(1)
-corpo = re.sub(r"//[^\n]*", "", corpo)
-opcoes = [n.strip() for n in corpo.split(",") if n.strip() and n.strip() != "AJ_N"]
+body = re.search(r"typedef enum \{(.*?)\n\} OptionId;", source, re.S).group(1)
+body = re.sub(r"//[^\n]*", "", body)
+options = [n.strip() for n in body.split(",") if n.strip() and n.strip() != "AJ_N"]
 
-tabela = re.search(r"static const Item SCREEN\[\] = \{(.*?)\n\};", fonte, re.S).group(1)
-tabela = re.sub(r"//[^\n]*", "", tabela)
+table = re.search(r"static const Item SCREEN\[\] = \{(.*?)\n\};", source, re.S).group(1)
+table = re.sub(r"//[^\n]*", "", table)
 # The items in the order they appear: SEC(...), GRP(...), ROT(...), OPC(AJ_X).
-itens = re.findall(r'\b(SEC|GRP|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)', tabela)
+items = re.findall(r'\b(SEC|GRP|ROT|OPC)\(\s*("(?:[^"\\]|\\.)*"|AJ_[A-Z_0-9]+)', table)
 
-falhas = []
-if not itens:
-    falhas.append("no item found in SCREEN[]")
-elif itens[0][0] != "SEC":
-    falhas.append("SCREEN[] doesn't start with a category (SEC)")
+failures = []
+if not items:
+    failures.append("no item found in SCREEN[]")
+elif items[0][0] != "SEC":
+    failures.append("SCREEN[] doesn't start with a category (SEC)")
 
-na_tela = [v for t, v in itens if t == "OPC"]
-ocultas_legadas = {
+in_screen = [v for t, v in items if t == "OPC"]
+hidden_legadas = {
     "AJ_RAIL", "AJ_RAIL_MODERN", "AJ_RAIL_BLUR",
     "AJ_COLOR_LOGO",  # automatico no tema dinamico
     "AJ_DISCOVER",  # a barra lateral deixou de existir
@@ -28,44 +28,44 @@ ocultas_legadas = {
     "AJ_XTREAM_SERVER", "AJ_XTREAM_USER", "AJ_XTREAM_PASSWORD",
     "AJ_XTREAM_CLEAR",  # hidden portals of the Content screen
 }
-for op in opcoes:
-    n = na_tela.count(op)
-    if op in ocultas_legadas and n:
-        falhas.append("%s is legacy and must not appear in SCREEN[]" % op)
-    elif n == 0 and op not in ocultas_legadas:
-        falhas.append("%s doesn't appear in SCREEN[]: the option vanishes from the TV" % op)
+for op in options:
+    n = in_screen.count(op)
+    if op in hidden_legadas and n:
+        failures.append("%s is legacy and must not appear in SCREEN[]" % op)
+    elif n == 0 and op not in hidden_legadas:
+        failures.append("%s doesn't appear in SCREEN[]: the option vanishes from the TV" % op)
     elif n > 1:
-        falhas.append("%s appears %d times in SCREEN[]" % (op, n))
-for op in na_tela:
-    if op not in opcoes:
-        falhas.append("SCREEN[] mentions %s, which doesn't exist in the enum" % op)
+        failures.append("%s appears %d times in SCREEN[]" % (op, n))
+for op in in_screen:
+    if op not in options:
+        failures.append("SCREEN[] mentions %s, which doesn't exist in the enum" % op)
 
 # A category or group with no option would be a focus target that leads nowhere.
 abertos = {}   # "SEC" / "GRP" -> [nome, opcoes]
-for t, v in itens + [("SEC", "<fim>")]:
-    fecha = ("SEC", "GRP") if t == "SEC" else ("GRP",) if t in ("GRP", "ROT") else ()
-    for tipo in fecha:
-        if tipo in abertos:
-            nome, n = abertos.pop(tipo)
+for t, v in items + [("SEC", "<fim>")]:
+    closes = ("SEC", "GRP") if t == "SEC" else ("GRP",) if t in ("GRP", "ROT") else ()
+    for kind in closes:
+        if kind in abertos:
+            name, n = abertos.pop(kind)
             if n == 0:
-                falhas.append("%s %s empty in SCREEN[]" % (tipo, nome))
+                failures.append("%s %s empty in SCREEN[]" % (kind, name))
     if t in ("SEC", "GRP"):
         abertos[t] = [v, 0]
     elif t == "OPC":
-        for tipo in abertos:
-            abertos[tipo][1] += 1
+        for kind in abertos:
+            abertos[kind][1] += 1
 
 # One help phrase per category, in the same order.
-ajuda = re.search(r"static const char \*SECTION_HELP\[\] = \{(.*?)\n\};", fonte, re.S).group(1)
-n_ajuda = len(re.findall(r'^\s*"', ajuda, re.M))
-n_sec = sum(1 for t, _ in itens if t == "SEC")
-if n_ajuda != n_sec:
-    falhas.append("%d categorias e %d frases em SECTION_HELP" % (n_sec, n_ajuda))
+ajuda = re.search(r"static const char \*SECTION_HELP\[\] = \{(.*?)\n\};", source, re.S).group(1)
+n_help = len(re.findall(r'^\s*"', ajuda, re.M))
+n_sec = sum(1 for t, _ in items if t == "SEC")
+if n_help != n_sec:
+    failures.append("%d categorias e %d frases em SECTION_HELP" % (n_sec, n_help))
 
-if falhas:
-    for f in falhas:
+if failures:
+    for f in failures:
         print("FAILED: " + f)
     sys.exit(1)
 
 print("PASS: %d Settings options in %d categories, each exactly once."
-      % (len(opcoes) - len(ocultas_legadas), n_sec))
+      % (len(options) - len(hidden_legadas), n_sec))

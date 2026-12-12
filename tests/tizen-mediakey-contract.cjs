@@ -13,7 +13,7 @@ assert(scriptMatch, 'inline script not found in tizen-shell.html');
 // Minimal EventTarget: enough for addEventListener/dispatchEvent used by the
 // shell script. Capture-phase semantics are irrelevant here because every
 // dispatch below targets the same element that registered the listener.
-class Alvo {
+class Target {
   constructor(id) { this.id = id; this.hidden = false; this._l = {}; }
   addEventListener(type, fn) { (this._l[type] = this._l[type] || []).push(fn); }
   dispatchEvent(ev) { (this._l[ev.type] || []).forEach(fn => fn(ev)); return true; }
@@ -30,8 +30,8 @@ class FakeKeyboardEvent {
   stopPropagation() {}
 }
 
-const canvas = new Alvo('canvas');
-const diag = new Alvo('diag');
+const canvas = new Target('canvas');
+const diag = new Target('diag');
 const elems = { canvas, diag };
 
 const context = {
@@ -47,13 +47,13 @@ const context = {
   KeyboardEvent: FakeKeyboardEvent,
   document: {
     getElementById: id => elems[id] || null,
-    createElement: () => new Alvo('tmp'),
+    createElement: () => new Target('tmp'),
   },
 };
 // window IS the context's global object (window = globalThis, below), so
 // addEventListener/dispatchEvent set here become what window.addEventListener
 // resolves to inside the script.
-const windowTarget = new Alvo('window');
+const windowTarget = new Target('window');
 context.addEventListener = windowTarget.addEventListener.bind(windowTarget);
 context.dispatchEvent = windowTarget.dispatchEvent.bind(windowTarget);
 

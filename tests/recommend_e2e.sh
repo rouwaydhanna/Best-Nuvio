@@ -2,7 +2,7 @@
 # The C client against the real Worker, LOCALLY. See the header of
 # tests/recommend_e2e.c.
 #
-#   cd servidor/recomendacoes && npx wrangler@4 dev --local --port 8799 &
+#   cd server/recommendations && npx wrangler@4 dev --local --port 8799 &
 #   bash tests/recommend_e2e.sh
 #
 # Without a server up it SKIPS (exits 0): the suite cannot depend on a service
@@ -20,12 +20,12 @@ if ! curl -s -m 3 "$BASE/v1/saude" | grep -q '"ok"'; then
   exit 0
 fi
 
-# THE SAME SHORT-CIRCUIT as servidor/recomendacoes/teste.sh: identity
+# THE SAME SHORT-CIRCUIT as server/recommendations/teste.sh: identity
 # verification is the only point of the service that talks to the internet
 # (Trakt or Supabase). A line in `sessao` with the SHA-256 of "<via>:<token>" is
 # what the server's cache would write after the first verification.
 HASH=$(printf 'nuvio:tok-e2e' | shasum -a 256 | cut -d' ' -f1)
-( cd servidor/recomendacoes && npx wrangler@4 d1 execute nuvio-recomendacoes \
+( cd server/recommendations && npx wrangler@4 d1 execute nuvio-recomendacoes \
     --local --command "INSERT OR REPLACE INTO sessao (hash,id,nome,expira) \
       VALUES ('$HASH','nuvio:e2e','Teste E2E',$(( $(date +%s) + 86400 )))" \
     >/dev/null 2>&1 )
@@ -35,7 +35,7 @@ HASH=$(printf 'nuvio:tok-e2e' | shasum -a 256 | cut -d' ' -f1)
 # breaks most, would never have been exercised against the JSON that the Worker
 # actually emits.
 HASH_B=$(printf 'nuvio:tok-e2e-b' | shasum -a 256 | cut -d' ' -f1)
-( cd servidor/recomendacoes && npx wrangler@4 d1 execute nuvio-recomendacoes \
+( cd server/recommendations && npx wrangler@4 d1 execute nuvio-recomendacoes \
     --local --command "INSERT OR REPLACE INTO sessao (hash,id,nome,expira) \
       VALUES ('$HASH_B','nuvio:e2e-b','Amigo E2E',$(( $(date +%s) + 86400 )))" \
     >/dev/null 2>&1 )
@@ -50,7 +50,7 @@ curl -s -X POST "${B[@]}" -d "{\"codigo\":\"$COD\"}" "$BASE/v1/contatos" > /dev/
 # "it counts for the badge: 0" — a failure that has nothing to do with the
 # client and that only shows up for whoever has already run the suite five
 # times. MEASURED on 16/09/2026.
-( cd servidor/recomendacoes && npx wrangler@4 d1 execute nuvio-recomendacoes \
+( cd server/recommendations && npx wrangler@4 d1 execute nuvio-recomendacoes \
     --local --command "DELETE FROM rec WHERE para = 'nuvio:e2e' OR para = 'nuvio:e2e-b'" \
     >/dev/null 2>&1 )
 

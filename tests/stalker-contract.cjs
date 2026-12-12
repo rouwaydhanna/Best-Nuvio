@@ -36,6 +36,6 @@ check('portal and MAC don’t use global copies',
   !/portalCopia|macCopia/.test(stalker) && /char portalLocal\[256\], macLocal\[32\]/.test(stalker));
 check('pedido HTTP recebe contexto local',
   /static char \*pedir\(const char \*portalLocal, const char \*macLocal/.test(stalker) &&
-  /pedir\(portalLocal, macLocal, rota, tok, consulta\)/.test(stalker));
+  /pedir\(portalLocal, macLocal, route, tok, consulta\)/.test(stalker));
 
 console.log('stalker-contract: tudo ok');

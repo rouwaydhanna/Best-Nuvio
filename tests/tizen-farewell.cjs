@@ -12,7 +12,7 @@ const http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
-const MARCA = '/nuvio/sessao-viva.txt';
+const BRAND = '/nuvio/sessao-viva.txt';
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuvio-despedida-'));
@@ -38,8 +38,8 @@ const MARCA = '/nuvio/sessao-viva.txt';
     const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     browser = await chromium.launch({ headless: true, ...(fs.existsSync(chrome) ? { executablePath: chrome } : {}) });
     const page = await browser.newPage();
-    const erros = [];
-    page.on('pageerror', e => { if (!String(e).includes('processo morto')) erros.push(String(e)); });
+    const errors = [];
+    page.on('pageerror', e => { if (!String(e).includes('processo morto')) errors.push(String(e)); });
     // The process dies NOW: from here on nothing from this page reaches
     // IndexedDB or localStorage — not even what the navigation's pagehide and
     // visibilitychange would fire, which a dead process does not have.
@@ -65,17 +65,17 @@ const MARCA = '/nuvio/sessao-viva.txt';
         const temMarca = Module.FS.analyzePath(marca).exists;
         const despedida = Module.ccall('data_farewell_read', 'number', [], []);
         return { temMarca, despedida };
-      }, MARCA);
+      }, BRAND);
     }
     // Writes the mark and waits for it to reach IndexedDB (the "standing" session).
-    async function gravarMarcaDuravel() {
+    async function writeBrandDuravel() {
       await page.evaluate(() => {
         Module.ccall('data_write', 'number', ['string', 'string'], ['sessao-viva.txt', '1.4.2 2026-09-23 18:00\nultimo=arranque t=0s\n']);
         window.nvPoll = setInterval(() => Module.ccall('data_sync', null, [], []), 30);
       });
       // (waitForFunction does not wait for a Promise: a Promise is "truthy".)
       await page.evaluate(async () => {
-        const temNoBanco = () => new Promise(r => {
+        const hasNoDb = () => new Promise(r => {
           const q = indexedDB.open('/nuvio');
           q.onerror = () => r(false);
           q.onsuccess = () => {
@@ -87,14 +87,14 @@ const MARCA = '/nuvio/sessao-viva.txt';
           };
         });
         for (let i = 0; i < 100; i++) {
-          if (!Module.nvSyncEmVoo && await temNoBanco()) return;
+          if (!Module.nvSyncEmVoo && await hasNoDb()) return;
           await new Promise(r => setTimeout(r, 50));
         }
         throw new Error('a marca nunca chegou ao IndexedDB');
       });
       await page.evaluate(() => clearInterval(window.nvPoll));
     }
-    const confere = (nome, obtido, esperado) => {
+    const check = (nome, obtido, esperado) => {
       if (JSON.stringify(obtido) !== JSON.stringify(esperado))
         throw new Error(`${nome}: esperado ${JSON.stringify(esperado)}, veio ${JSON.stringify(obtido)}`);
       console.log(`ok  ${nome}`);
@@ -107,13 +107,13 @@ const MARCA = '/nuvio/sessao-viva.txt';
     // 0. THE DEFECT, reproduced: clean exit as it was until 1.4.2 — erase the
     //    mark and exit in the same task. The removal does not reach IndexedDB.
     await arrancar();
-    await gravarMarcaDuravel();
+    await writeBrandDuravel();
     await page.evaluate(() => Module.ccall('data_erase', 'number', ['string'], ['sessao-viva.txt']));
     await morrer();
-    confere('old exit: the deleted mark comes back on the next startup', (await arrancar()).temMarca, true);
+    check('old exit: the deleted mark comes back on the next startup', (await arrancar()).temMarca, true);
 
     // 1. Fixed clean exit: farewell + flush before the exit.
-    await gravarMarcaDuravel();
+    await writeBrandDuravel();
     await page.evaluate(() => new Promise(r => {
       Module.nvSair = r;
       Module.ccall('data_farewell_end', null, [], []);
@@ -121,26 +121,26 @@ const MARCA = '/nuvio/sessao-viva.txt';
       Module.ccall('data_unload_e_quit', null, [], []);
     }));
     await morrer();
-    confere('exit through the app: no mark and with farewell=end', await arrancar(), { temMarca: false, despedida: 1 });
+    check('exit through the app: no mark and with farewell=end', await arrancar(), { temMarca: false, despedida: 1 });
 
     // 2. The farewell is worth one session only: this one crashed (reload with nothing).
-    await gravarMarcaDuravel();
+    await writeBrandDuravel();
     await morrer();
-    confere('crash after a clean exit: mark and no farewell', await arrancar(), { temMarca: true, despedida: 0 });
+    check('crash after a clean exit: mark and no farewell', await arrancar(), { temMarca: true, despedida: 0 });
 
     // 3. Page hidden and the TV kills the app (Home/Exit): the mark stays, but
     //    the farewell says "oculto" — it is not the app crashing.
-    await gravarMarcaDuravel();
+    await writeBrandDuravel();
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await morrer();
-    confere('morte em segundo plano: despedida=oculto', (await arrancar()).despedida, 2);
+    check('morte em segundo plano: despedida=oculto', (await arrancar()).despedida, 2);
 
     // 4. Hid and the screen CAME BACK: the farewell goes away; crashing after that
     //    is a crash.
-    await gravarMarcaDuravel();
+    await writeBrandDuravel();
     await page.evaluate(() => {
       let v = 'hidden';
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
@@ -149,9 +149,9 @@ const MARCA = '/nuvio/sessao-viva.txt';
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await morrer();
-    confere('hid, came back and crashed: no farewell', await arrancar(), { temMarca: true, despedida: 0 });
+    check('hid, came back and crashed: no farewell', await arrancar(), { temMarca: true, despedida: 0 });
 
-    if (erros.length) throw new Error(erros.join('\n'));
+    if (errors.length) throw new Error(errors.join('\n'));
     console.log('PASS session farewell on Tizen (issue #120)');
   } finally {
     if (browser) await browser.close();

@@ -8,28 +8,28 @@
 #   python3 tests/mkv_rel_bad.py <input.mkv> <output.mkv> <track>
 import sys
 
-def vint(b, o, mascara=True):
+def vint(b, o, mask=True):
     p = b[o]; w = 1; m = 0x80
     while w <= 8 and not (p & m):
         w += 1; m >>= 1
-    v = (p & (m - 1)) if mascara else p
+    v = (p & (m - 1)) if mask else p
     for k in range(1, w):
         v = (v << 8) | b[o + k]
     return v, w
 
-def elementos(b, ini, fim):
+def elementos(b, ini, end):
     o = ini
-    while o < fim:
+    while o < end:
         eid, wi = vint(b, o, False)
-        tam, wt = vint(b, o + wi)
-        if tam == (1 << (7 * wt)) - 1:   # unknown size: no way to skip
+        size, wt = vint(b, o + wi)
+        if size == (1 << (7 * wt)) - 1:   # unknown size: no way to skip
             return
         d = o + wi + wt
-        yield eid, d, tam
-        o = d + tam
+        yield eid, d, size
+        o = d + size
 
-entrada, saida, faixa = sys.argv[1], sys.argv[2], int(sys.argv[3])
-b = bytearray(open(entrada, "rb").read())
+entry, out, track = sys.argv[1], sys.argv[2], int(sys.argv[3])
+b = bytearray(open(entry, "rb").read())
 trocados = 0
 for eid, d, t in elementos(b, 0, len(b)):
     if eid != 0x18538067:                 # Segment
@@ -45,12 +45,12 @@ for eid, d, t in elementos(b, 0, len(b)):
                     continue
                 filhos = list(elementos(b, kd, kd + kt))
                 trk = [int.from_bytes(b[x:x + n], "big") for i, x, n in filhos if i == 0xF7]
-                if trk != [faixa]:
+                if trk != [track]:
                     continue
                 for i, x, n in filhos:
                     if i == 0xF0:         # CueRelativePosition
                         b[x:x + n] = (1).to_bytes(n, "big")
                         trocados += 1
-open(saida, "wb").write(b)
+open(out, "wb").write(b)
 print("mkv_rel_ruim: %d CueRelativePosition trocados por 1" % trocados)
 sys.exit(0 if trocados else 1)

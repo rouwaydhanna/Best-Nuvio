@@ -13,10 +13,10 @@ if (typeof XMLHttpRequest === 'undefined' && typeof require === 'function') {
   XMLHttpRequest.prototype.setRequestHeader = function () {};
   XMLHttpRequest.prototype.getResponseHeader = function () { return null; };
   XMLHttpRequest.prototype.send = function () {
-    var arq = this.u.indexOf('gif') >= 0 ? process.env.NV_TEXGIF_GIF : process.env.NV_TEXGIF_JPG;
+    var file = this.u.indexOf('gif') >= 0 ? process.env.NV_TEXGIF_GIF : process.env.NV_TEXGIF_JPG;
     globalThis.nvXhrN++;
     this.status = 200;
     this.responseURL = this.u;
-    this.responseText = nvFs.readFileSync(arq).toString('latin1');
+    this.responseText = nvFs.readFileSync(file).toString('latin1');
   };
 }

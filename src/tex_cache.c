@@ -1363,7 +1363,7 @@ static char *downloadImage(const char *url, long *n, TexFetchTrace *trace) {
     // (D1 log 1647: the channel icons from 24horas.cc, http, never arrived).
     // The recommendations service (https) fetches on our behalf and only
     // returns it if the server says image/* — see
-    // servidor/recomendacoes/src/xtream.js. The cache key remains `url` (the
+    // server/recommendations/src/xtream.js. The cache key remains `url` (the
     // caller is the one that writes): only the network path changes. Without
     // NV_REC_URL in the build, direct as before. The url goes in the POST BODY:
     // some panels put username/password in the icon path, and the worker itself

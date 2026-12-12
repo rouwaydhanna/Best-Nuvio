@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Confere o gerador de QR DECODIFICANDO o que ele desenha.
 
-Comparar com outra implementacao nao serve como prova: dois simbolos podem
+Comparing with another implementation is no proof: two symbols can
 diferir modulo a modulo (enchimento diferente, outra mascara escolhida) e os
-dois serem validos. O que importa e uma so pergunta — um leitor de verdade le?
-Por isso a conferencia decodifica com o OpenCV em vez de comparar matrizes.
+both be valid. What matters is a single question — does a real reader read it?
+That's why the check decodes with OpenCV instead of comparing matrices.
 
-Isto NAO e paranoia: um QR errado nao da erro. Ele desenha, fica bonito na
-tela, os localizadores estao no lugar, e nenhum celular decodifica. Foi
-exatamente o que aconteceu aqui — a ordem dos bits do formato estava invertida
+This is NOT paranoia: a wrong QR gives no error. It draws, looks nice on the
+screen, the finders are in place, and no phone decodes it. That was
+exactly what happened here — the bit order of the format was reversed
 e so o decodificador acusou.
 
 Preparo (uma vez):
@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 
 # One case per reason, not on a whim:
-CASOS = [
+CASES = [
     "https://nuvio.tv/tv-login?code=fa0010cad8b5d2f512e58646ab82ca6b",  # o caso real
     "https://nuvio.tv/tv-login?code=00000000000000000000000000000000",  # almost all-equal data
     "A",                    # a menor entrada possivel
@@ -38,52 +38,52 @@ CASOS = [
     "k" * 134,              # versao 6, o limite do modulo
 ]
 # Above the limit the app MUST refuse instead of drawing something truncated.
-CASOS_QUE_DEVEM_FALHAR = ["q" * 135, ""]
+CASES_THAT_DEVEM_FAIL = ["q" * 135, ""]
 
 
-def matriz(binario, texto):
-    saida = subprocess.run([binario, texto], capture_output=True, text=True)
-    linhas = saida.stdout.strip().splitlines()
-    if not linhas or linhas[0].startswith("nao coube"):
+def matrix(binary, text_):
+    out = subprocess.run([binary, text_], capture_output=True, text=True)
+    lines = out.stdout.strip().splitlines()
+    if not lines or lines[0].startswith("nao coube"):
         return None
-    return [l.strip() for l in linhas[1:]]
+    return [l.strip() for l in lines[1:]]
 
 
-def decodificar(m, escala=8, quieta=4):
-    lado = len(m)
-    img = np.full((lado + 2 * quieta, lado + 2 * quieta), 255, dtype=np.uint8)
-    img[quieta:quieta + lado, quieta:quieta + lado] = np.array(
-        [[0 if c == "1" else 255 for c in linha] for linha in m], dtype=np.uint8
+def decode(m, scale=8, quieta=4):
+    side = len(m)
+    img = np.full((side + 2 * quieta, side + 2 * quieta), 255, dtype=np.uint8)
+    img[quieta:quieta + side, quieta:quieta + side] = np.array(
+        [[0 if c == "1" else 255 for c in line] for line in m], dtype=np.uint8
     )
-    img = cv2.resize(img, None, fx=escala, fy=escala, interpolation=cv2.INTER_NEAREST)
-    texto, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
-    return texto
+    img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+    text_, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    return text_
 
 
 def main():
-    binario = sys.argv[1] if len(sys.argv) > 1 else "/tmp/qr_despejo"
-    falhas = 0
-    for texto in CASOS:
-        m = matriz(binario, texto)
-        rot = texto if len(texto) <= 34 else f"{texto[:10]}…({len(texto)}B)"
+    binary = sys.argv[1] if len(sys.argv) > 1 else "/tmp/qr_despejo"
+    failures = 0
+    for text_ in CASES:
+        m = matrix(binary, text_)
+        rot = text_ if len(text_) <= 34 else f"{text_[:10]}…({len(text_)}B)"
         if m is None:
             print(f"FAILED  {rot}: the app refused, but this fits")
-            falhas += 1
+            failures += 1
             continue
-        lido = decodificar(m)
-        if lido == texto:
+        read = decode(m)
+        if read == text_:
             print(f"ok     {rot}: {len(m)}x{len(m)} decodificado igual")
         else:
-            print(f"FAILED  {rot}: {len(m)}x{len(m)} decoded as {lido[:34]!r}")
-            falhas += 1
-    for texto in CASOS_QUE_DEVEM_FALHAR:
-        if matriz(binario, texto) is None:
-            print(f"ok     ({len(texto)}B): refused, as expected")
+            print(f"FAILED  {rot}: {len(m)}x{len(m)} decoded as {read[:34]!r}")
+            failures += 1
+    for text_ in CASES_THAT_DEVEM_FAIL:
+        if matrix(binary, text_) is None:
+            print(f"ok     ({len(text_)}B): refused, as expected")
         else:
-            print(f"FAILED  ({len(texto)}B): should have been refused")
-            falhas += 1
-    print("\n" + ("ALL READABLE" if not falhas else f"{falhas} FALHA(S)"))
-    return 1 if falhas else 0
+            print(f"FAILED  ({len(text_)}B): should have been refused")
+            failures += 1
+    print("\n" + ("ALL READABLE" if not failures else f"{failures} FALHA(S)"))
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

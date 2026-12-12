@@ -5,12 +5,12 @@
 # Supabase); here it is short-circuited by writing the session straight into
 # the local D1, which is what the cache would do after the first verification.
 # The rest of the service is genuinely exercised. WHO WRITES THESE SESSIONS is
-# preparar-local.sh, which must run first — without it no token in this file
+# prepare-local.sh, which must run first — without it no token in this file
 # exists and EVERYTHING answers 401:
 #
-#   bash servidor/recomendacoes/preparar-local.sh
-#   npx wrangler@4 dev --local --port 8799 --config servidor/recomendacoes/wrangler.toml
-#   bash servidor/recomendacoes/teste.sh
+#   bash server/recommendations/prepare-local.sh
+#   npx wrangler@4 dev --local --port 8799 --config server/recommendations/wrangler.toml
+#   bash server/recommendations/test.sh
 #
 # THE AVATAR HAS NO WAY IN HERE, and that is why it has a door of its own: the
 # picture is only stored when the server VERIFIES the identity against Trakt,
@@ -19,8 +19,8 @@
 # exercise the `deAvatar` JOIN; without it, those two checks are SKIPPED and
 # the rest runs the same.
 #
-#   NV_D1=servidor/recomendacoes/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite \
-#     bash servidor/recomendacoes/teste.sh
+#   NV_D1=server/recommendations/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/<hash>.sqlite \
+#     bash server/recommendations/test.sh
 set -u
 BASE="${1:-http://127.0.0.1:8799}"
 NV_D1="${NV_D1:-}"
@@ -28,7 +28,7 @@ A=(-H "authorization: Bearer tok-a" -H "x-nuvio-auth: nuvio" -H "content-type: a
 B=(-H "authorization: Bearer tok-b" -H "x-nuvio-auth: nuvio" -H "content-type: application/json")
 # C, D and E exist for the friend-of-friend circle: C knows D, D knows E, and E
 # can only be suggested to C if HE has accepted appearing. P is a TRAKT one, for
-# the other suggestion branch (see preparar-local.sh).
+# the other suggestion branch (see prepare-local.sh).
 C=(-H "authorization: Bearer tok-c" -H "x-nuvio-auth: nuvio" -H "content-type: application/json")
 D=(-H "authorization: Bearer tok-d" -H "x-nuvio-auth: nuvio" -H "content-type: application/json")
 E=(-H "authorization: Bearer tok-e" -H "x-nuvio-auth: nuvio" -H "content-type: application/json")

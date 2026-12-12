@@ -66,7 +66,7 @@ SMA="${SIMKL_APP_NAME:-$(valor_lab_ou_web SIMKL_APP_NAME)}"
 TMD=$(value TMDB_API_KEY)
 # Private credentials never go into the compiler or the IPK. Trakt exchanges
 # codes on the server; each user enters their own Seekr key on the TV.
-# Friend recommendations service (servidor/recomendacoes). EMPTY IS A VALID
+# Friend recommendations service (server/recommendations). EMPTY IS A VALID
 # STATE AND IS THE DEFAULT: without it the app doesn't show the Social tab, doesn't show
 # the "Recomendar a um amigo" item and opens no connection at all. The owner publishes
 # builds with this off, so "I forgot to configure it" has to be invisible

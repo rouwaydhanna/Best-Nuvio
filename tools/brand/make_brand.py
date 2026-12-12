@@ -96,7 +96,7 @@ def wordmark(h_x, color=(255, 255, 255, 255)):
     return img, xtop
 
 
-def marca():
+def brand():
     """1085x344 like the old art: symbol on the left, 'nuvio' from x=385.
     The code draws BEST (TXT_CAPTION) at x = 0.355*W, just above the wordmark."""
     W, H = 1085, 344
@@ -118,7 +118,7 @@ def splash():
     ImageDraw.Draw(glow).ellipse((W / 2 - 520, H / 2 - 300, W / 2 + 520, H / 2 + 300),
                                  fill=(70, 34, 40))
     img = glow.filter(ImageFilter.GaussianBlur(160))
-    m = marca().resize((760, round(344 * 760 / 1085)), Image.LANCZOS)
+    m = brand().resize((760, round(344 * 760 / 1085)), Image.LANCZOS)
     x, y = (W - m.width) // 2, (H - m.height) // 2
     img.paste(m, (x, y), m)
     # BEST above the wordmark, same place the app draws it
@@ -135,7 +135,7 @@ if __name__ == "__main__":
     flat(symbol(130)).save("deploy/app/icon-large.png", optimize=True)
     flat(symbol(130)).save("homebrew/icon.png", optimize=True)
     flat(symbol(512)).save("deploy/app/tizen/icon.png", optimize=True)
-    marca().save("deploy/app/art/marcas/best_nuvio.png", optimize=True)
+    brand().save("deploy/app/art/marcas/best_nuvio.png", optimize=True)
     splash().save("deploy/app/splash.png", optimize=True)
     symbol(1024).save("/tmp/best_nuvio_symbol_1024.png")
     print("ok")

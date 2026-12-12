@@ -1315,7 +1315,7 @@ int trakt_social(CatItem *out2, int max) {
     js_text(bu, fb, "slug", d->socialSlug, sizeof d->socialSlug);
     const char *avatar = strstr(bu, "\"avatar\"");
     if (avatar && avatar < fb) js_text(avatar, fb, "full", d->socialAvatar, sizeof d->socialAvatar);
-    snprintf(d->socialName, sizeof d->socialName, "%s", person[0] ? person : "Amigo");
+    snprintf(d->socialName, sizeof d->socialName, "%s", person[0] ? person : "Friend");
     js_text(p, f, "action", action, sizeof action);
     snprintf(d->country, sizeof d->country, "%s", person[0] ? person : "Amigo");
     snprintf(d->provName, sizeof d->provName, "%s",

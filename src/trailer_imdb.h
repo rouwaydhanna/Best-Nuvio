@@ -14,7 +14,7 @@
 //
 // SAMSUNG (#136): the browser does not let the Referer through and the API does
 // not send CORS to a wgt, so there the query goes to the recommendations service
-// (NV_REC_URL/v1/trailer/imdb, servidor/recomendacoes/src/trailer.js), which
+// (NV_REC_URL/v1/trailer/imdb, server/recommendations/src/trailer.js), which
 // asks with the Referer and returns the raw response. The MP4 needs no Referer
 // (206 without it, measured on 24/09/2026) and plays in the app's <video>.
 //

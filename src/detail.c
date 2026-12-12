@@ -3771,13 +3771,13 @@ static void heroWeb(float a, float offset) {
       snprintf(rot, sizeof rot, i18n("%s S%dE%d"),
                i18n(of == 2 ? "Resume" : "Next"), t, e);
     else if (ci && ci->progress > 0 && ci->progress < 90) snprintf(rot, sizeof rot, "Resume");
-    else snprintf(rot, sizeof rot, "Reproduzir");
+    else snprintf(rot, sizeof rot, "Play");
     // 1.6: THE BUTTON SAYS EXACTLY WHAT PLAYS. A series that was never opened
     // names its first episode ("Play S1E1"), and a resume says how much is left
     // ("Resume S1E2 · 18m left"), from the episode's or the movie's runtime.
     if (settings_style16()) {
-      if (ehSeries() && of < 2 && t > 0 && e > 0 && !strcmp(rot, "Reproduzir"))
-        snprintf(rot, sizeof rot, i18n("%s S%dE%d"), i18n("Reproduzir"), t, e);
+      if (ehSeries() && of < 2 && t > 0 && e > 0 && !strcmp(rot, "Play"))
+        snprintf(rot, sizeof rot, i18n("%s S%dE%d"), i18n("Play"), t, e);
       int pr = 0, minTot = 0;
       if (ci && ci->progress > 0 && ci->progress < 90) {
         if (!ehSeries()) { pr = ci->progress; minTot = minutesOf(dur); }

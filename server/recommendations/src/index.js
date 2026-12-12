@@ -12,21 +12,21 @@
 import { rotaXtream } from "./xtream.js";
 import { rotaTrailerImdb, rotaTrailerYoutube } from "./trailer.js";
 
-const DIA = 86400;
-const RETENCAO = 90 * DIA;
-const SESSAO_TTL = 600;          // 10 min identity verification cache
-const LIM_DIA = 20;              // recomendacoes enviadas por pessoa por dia
-const LIM_PAR = 5;               // ... for the SAME person
-const TEXTO_MAX = 60;
+const DAY = 86400;
+const RETENTION = 90 * DAY;
+const SESSION_TTL = 600;          // 10 min identity verification cache
+const LIM_DAY = 20;              // recomendacoes enviadas por pessoa por dia
+const LIM_PAIR = 5;               // ... for the SAME person
+const TEXT_MAX = 60;
 // Cap on the suggestion list. Twenty because the TV draws one row per
 // suggestion in a 688px column and nobody scrolls forty names with a remote
 // control; and because the friend-of-friend query grows with the SQUARE of the
 // size of the contact circle, and a cap in the SQL is cheaper than a cap in
 // the client.
 const SUG_MAX = 20;
-const CODIGO_ABC = "abcdefghijkmnpqrstuvwxyz23456789"; // no l/o/0/1
+const CODE_ABC = "abcdefghijkmnpqrstuvwxyz23456789"; // no l/o/0/1
 
-const agora = () => Math.floor(Date.now() / 1000);
+const now_ = () => Math.floor(Date.now() / 1000);
 
 // Open CORS: the client is the app on the TV (the .wgt skips the check, but
 // the same code runs in desktop Chrome in tests) and no route answers
@@ -37,8 +37,8 @@ const CORS = {
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "cross-origin-resource-policy": "cross-origin",
 };
-function json(dados, status = 200, extra = {}) {
-  return new Response(JSON.stringify(dados), {
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra },
   });
@@ -58,9 +58,9 @@ function limparTexto(s) {
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, TEXTO_MAX);
+    .slice(0, TEXT_MAX);
 }
-const limpar = (s, n) => String(s == null ? "" : s).slice(0, n);
+const clear = (s, n) => String(s == null ? "" : s).slice(0, n);
 
 // --- Identity ----------------------------------------------------------------
 //
@@ -102,12 +102,12 @@ async function idTrakt(token, env) {
   if (!slug) return null;
   return {
     id: `trakt:${slug}`,
-    nome: limpar(d?.user?.name || d?.user?.username || slug, 64),
+    nome: clear(d?.user?.name || d?.user?.username || slug, 64),
     // `full` is the largest of the three (full/medium/thumb) and the only one
     // Trakt always fills in. The TV downsizes it in the texture; asking for
     // `thumb` would give a 64px picture stretched over a 56 disc on the 1080p
     // screen.
-    avatar: limpar(d?.user?.images?.avatar?.full || "", 512),
+    avatar: clear(d?.user?.images?.avatar?.full || "", 512),
   };
 }
 
@@ -129,17 +129,17 @@ async function idNuvio(token, env) {
   // Guessing `user_metadata.avatar_url` would be inventing a field that was not
   // measured. The client resolves this case, with the initial on a colored
   // disc.
-  return { id: `nuvio:${d.id}`, nome: limpar(nome, 64), avatar: "" };
+  return { id: `nuvio:${d.id}`, nome: clear(nome, 64), avatar: "" };
 }
 
-async function quemE(req, env) {
+async function whoE(req, env) {
   const aut = req.headers.get("authorization") || "";
   const token = aut.startsWith("Bearer ") ? aut.slice(7).trim() : "";
   const via = (req.headers.get("x-nuvio-auth") || "").toLowerCase();
   if (!token || (via !== "trakt" && via !== "nuvio")) return null;
 
   const hash = await sha256(`${via}:${token}`);
-  const t = agora();
+  const t = now_();
   const cache = await env.DB.prepare("SELECT id, nome FROM sessao WHERE hash = ? AND expira > ?")
     .bind(hash, t).first();
   // THE CACHED SESSION CARRIES NO PICTURE, and there is no missing column for
@@ -153,48 +153,48 @@ async function quemE(req, env) {
   await env.DB.prepare(
     "INSERT INTO sessao (hash, id, nome, expira) VALUES (?, ?, ?, ?) " +
     "ON CONFLICT(hash) DO UPDATE SET id = excluded.id, nome = excluded.nome, expira = excluded.expira"
-  ).bind(hash, quem.id, quem.nome, t + SESSAO_TTL).run();
+  ).bind(hash, quem.id, quem.nome, t + SESSION_TTL).run();
   return quem;
 }
 
-async function codigoLivre(db) {
-  for (let tentativa = 0; tentativa < 8; tentativa++) {
+async function codeFree(db) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const bytes = crypto.getRandomValues(new Uint8Array(6));
-    const c = [...bytes].map((b) => CODIGO_ABC[b % CODIGO_ABC.length]).join("");
-    const ja = await db.prepare("SELECT 1 FROM pessoa WHERE codigo = ?").bind(c).first();
-    if (!ja) return c;
+    const c = [...bytes].map((b) => CODE_ABC[b % CODE_ABC.length]).join("");
+    const already = await db.prepare("SELECT 1 FROM pessoa WHERE codigo = ?").bind(c).first();
+    if (!already) return c;
   }
   return null;
 }
 
 // Registers or updates the person. It is the only point that creates a row in
 // `pessoa`.
-async function registrar(env, quem) {
-  const t = agora();
+async function register(env, quem) {
+  const t = now_();
   // `descobrivel` GOES OUT OF HERE AND DOES NOT COME IN. This function runs on
   // EVERY authenticated request: if it wrote the column, any 60 s poll could
   // undo the person's choice by a client omission. Only `/v1/descobrivel`
   // writes it, which exists for that and does nothing else.
-  const ja = await env.DB.prepare(
+  const already = await env.DB.prepare(
     "SELECT id, nome, codigo, avatar, descobrivel FROM pessoa WHERE id = ?"
   ).bind(quem.id).first();
-  if (ja) {
-    let codigo = ja.codigo;
+  if (already) {
+    let codigo = already.codigo;
     if (!codigo) {
-      codigo = await codigoLivre(env.DB);
+      codigo = await codeFree(env.DB);
       await env.DB.prepare("UPDATE pessoa SET codigo = ? WHERE id = ?").bind(codigo, quem.id).run();
     }
-    const nome = quem.nome || ja.nome;
+    const nome = quem.nome || already.nome;
     // SAME RULE AS THE NAME: what came empty does not erase what was stored.
     // A verification served from the session cache arrives without a picture,
     // and a person who changes their picture on Trakt gets the new one on the
     // next real verification.
-    const avatar = quem.avatar || ja.avatar || "";
+    const avatar = quem.avatar || already.avatar || "";
     await env.DB.prepare("UPDATE pessoa SET nome = ?, avatar = ?, visto = ? WHERE id = ?")
       .bind(nome, avatar, t, quem.id).run();
-    return { id: quem.id, nome, codigo, avatar, descobrivel: ja.descobrivel ? 1 : 0 };
+    return { id: quem.id, nome, codigo, avatar, descobrivel: already.descobrivel ? 1 : 0 };
   }
-  const codigo = await codigoLivre(env.DB);
+  const codigo = await codeFree(env.DB);
   const avatar = quem.avatar || "";
   // THE `descobrivel` COLUMN DOES NOT APPEAR IN THE INSERT on purpose: the
   // schema's DEFAULT 0 answers for it, and writing it here would give the code
@@ -205,12 +205,12 @@ async function registrar(env, quem) {
   return { id: quem.id, nome: quem.nome, codigo, avatar, descobrivel: 0 };
 }
 
-const saoContatos = (db, a, b) =>
+const areContacts = (db, a, b) =>
   db.prepare("SELECT 1 FROM contato WHERE a = ? AND b = ?").bind(a, b).first();
 
 // --- Rotas -------------------------------------------------------------------
 
-async function rotaContatosLer(env, quem) {
+async function routeContactsRead(env, quem) {
   const r = await env.DB.prepare(
     "SELECT p.id AS id, p.nome AS nome, p.avatar AS avatar FROM contato c " +
     "JOIN pessoa p ON p.id = c.b WHERE c.a = ? ORDER BY p.nome"
@@ -225,30 +225,30 @@ async function rotaContatosLer(env, quem) {
   });
 }
 
-async function rotaContatosVincular(env, quem, corpo) {
+async function routeContactsLink(env, quem, corpo) {
   const codigo = limparTexto(corpo?.codigo).replace(/ /g, "");
   if (codigo.length !== 6) return erro("codigo invalido", 400);
-  const outro = await env.DB.prepare("SELECT id, nome FROM pessoa WHERE codigo = ?")
+  const other = await env.DB.prepare("SELECT id, nome FROM pessoa WHERE codigo = ?")
     .bind(codigo).first();
-  if (!outro) return erro("codigo nao encontrado", 404);
-  if (outro.id === quem.id) return erro("esse codigo e seu", 400);
-  const t = agora();
+  if (!other) return erro("codigo nao encontrado", 404);
+  if (other.id === quem.id) return erro("esse codigo e seu", 400);
+  const t = now_();
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
-      .bind(quem.id, outro.id, t),
+      .bind(quem.id, other.id, t),
     env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
-      .bind(outro.id, quem.id, t),
+      .bind(other.id, quem.id, t),
   ]);
-  return json({ ok: 1, contato: { id: outro.id, nome: outro.nome } });
+  return json({ ok: 1, contato: { id: other.id, nome: other.nome } });
 }
 
-async function rotaContatoRemover(env, quem, corpo) {
-  const outro = limpar(corpo?.id, 96);
-  if (!outro) return erro("sem id", 400);
+async function routeContactRemove(env, quem, corpo) {
+  const other = clear(corpo?.id, 96);
+  if (!other) return erro("sem id", 400);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM contato WHERE a = ? AND b = ?").bind(quem.id, outro),
-    env.DB.prepare("DELETE FROM contato WHERE a = ? AND b = ?").bind(outro, quem.id),
-    env.DB.prepare("DELETE FROM rec WHERE de = ? AND para = ? AND visto = 0").bind(outro, quem.id),
+    env.DB.prepare("DELETE FROM contato WHERE a = ? AND b = ?").bind(quem.id, other),
+    env.DB.prepare("DELETE FROM contato WHERE a = ? AND b = ?").bind(other, quem.id),
+    env.DB.prepare("DELETE FROM rec WHERE de = ? AND para = ? AND visto = 0").bind(other, quem.id),
   ]);
   return json({ ok: 1 });
 }
@@ -258,7 +258,7 @@ async function rotaContatoRemover(env, quem, corpo) {
 // that Trakt answered and the server links the ones that already use this
 // service. Whoever never opened the app does not become a contact — there is
 // nobody to receive.
-async function rotaContatosTrakt(env, quem, corpo) {
+async function routeContactsTrakt(env, quem, corpo) {
   if (!quem.id.startsWith("trakt:")) return erro("trakt accounts only", 400);
   const slugs = Array.isArray(corpo?.slugs) ? corpo.slugs.slice(0, 200) : [];
   const ids = slugs.map((s) => `trakt:${limparTexto(s).replace(/ /g, "-")}`)
@@ -266,7 +266,7 @@ async function rotaContatosTrakt(env, quem, corpo) {
   if (!ids.length) return json({ vinculados: 0 });
   const marcas = ids.map(() => "?").join(",");
   const r = await env.DB.prepare(`SELECT id FROM pessoa WHERE id IN (${marcas})`).bind(...ids).all();
-  const t = agora();
+  const t = now_();
   const cmds = [];
   for (const x of r.results || []) {
     cmds.push(env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
@@ -292,7 +292,7 @@ async function rotaContatosTrakt(env, quem, corpo) {
 // query reads the column on every request, the instant after that the person
 // vanished from everyone's suggestions. There is no copy of the "discoverable"
 // list anywhere to go stale.
-async function rotaDescobrivel(env, quem, corpo) {
+async function routeDescobrivel(env, quem, corpo) {
   const v = corpo?.descobrivel ? 1 : 0;
   await env.DB.prepare("UPDATE pessoa SET descobrivel = ? WHERE id = ?")
     .bind(v, quem.id).run();
@@ -326,9 +326,9 @@ async function rotaDescobrivel(env, quem, corpo) {
 // THEIR contacts — both legs by the PK of `contato` — and cuts at SUG_MAX. For
 // a circle of 20 contacts with 20 contacts each, that is 400 rows examined by
 // index. There is no table scan in either one.
-async function sugestoesDe(env, quem, corpo) {
-  const vistos = new Set([quem.id]);
-  const saida = [];
+async function suggestionsOf(env, quem, corpo) {
+  const watched = new Set([quem.id]);
+  const out = [];
 
   const slugs = Array.isArray(corpo?.slugs) ? corpo.slugs.slice(0, 200) : [];
   const ids = [...new Set(
@@ -347,9 +347,9 @@ async function sugestoesDe(env, quem, corpo) {
       `ORDER BY p.nome LIMIT ?`
     ).bind(...ids, quem.id, SUG_MAX).all();
     for (const x of r.results || []) {
-      if (vistos.has(x.id)) continue;
-      vistos.add(x.id);
-      saida.push({ id: x.id, nome: x.nome || "", avatar: x.avatar || "",
+      if (watched.has(x.id)) continue;
+      watched.add(x.id);
+      out.push({ id: x.id, nome: x.nome || "", avatar: x.avatar || "",
                    origem: "trakt", viaNome: "" });
     }
   }
@@ -373,17 +373,17 @@ async function sugestoesDe(env, quem, corpo) {
     `GROUP BY p.id, p.nome, p.avatar ORDER BY p.nome LIMIT ?`
   ).bind(quem.id, quem.id, quem.id, SUG_MAX).all();
   for (const x of r2.results || []) {
-    if (vistos.has(x.id)) continue;
-    if (saida.length >= SUG_MAX) break;
-    vistos.add(x.id);
-    saida.push({ id: x.id, nome: x.nome || "", avatar: x.avatar || "",
+    if (watched.has(x.id)) continue;
+    if (out.length >= SUG_MAX) break;
+    watched.add(x.id);
+    out.push({ id: x.id, nome: x.nome || "", avatar: x.avatar || "",
                  origem: "amigo", viaNome: x.viaNome || "" });
   }
-  return saida.slice(0, SUG_MAX);
+  return out.slice(0, SUG_MAX);
 }
 
-const rotaSugestoes = async (env, quem, corpo) =>
-  json({ sugestoes: await sugestoesDe(env, quem, corpo) });
+const routeSuggestions = async (env, quem, corpo) =>
+  json({ sugestoes: await suggestionsOf(env, quem, corpo) });
 
 // Adds ONE suggestion as a contact.
 //
@@ -393,37 +393,37 @@ const rotaSugestoes = async (env, quem, corpo) =>
 // someone's `nuvio:<sub>` would become their contact without going through a
 // code, through Trakt, or through consent. It costs one extra query on a
 // request that happens when someone presses OK, not on a poll.
-async function rotaContatoSugerido(env, quem, corpo) {
-  const alvo = limpar(corpo?.id, 96);
-  if (!alvo) return erro("sem id", 400);
-  const lista = await sugestoesDe(env, quem, corpo);
-  const achado = lista.find((x) => x.id === alvo);
-  if (!achado) return erro("not in your suggestions", 403);
-  const t = agora();
+async function routeContactSuggested(env, quem, corpo) {
+  const target = clear(corpo?.id, 96);
+  if (!target) return erro("sem id", 400);
+  const list = await suggestionsOf(env, quem, corpo);
+  const found = list.find((x) => x.id === target);
+  if (!found) return erro("not in your suggestions", 403);
+  const t = now_();
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
-      .bind(quem.id, alvo, t),
+      .bind(quem.id, target, t),
     env.DB.prepare("INSERT OR IGNORE INTO contato (a, b, criado) VALUES (?, ?, ?)")
-      .bind(alvo, quem.id, t),
+      .bind(target, quem.id, t),
   ]);
-  return json({ ok: 1, contato: { id: alvo, nome: achado.nome } });
+  return json({ ok: 1, contato: { id: target, nome: found.nome } });
 }
 
-async function rotaEnviar(env, quem, corpo) {
-  const para = limpar(corpo?.para, 96);
-  const imdb = limpar(corpo?.imdb, 16);
+async function routeSend(env, quem, corpo) {
+  const para = clear(corpo?.para, 96);
+  const imdb = clear(corpo?.imdb, 16);
   if (!para || !/^tt\d+$/.test(imdb)) return erro("invalid para/imdb", 400);
-  if (!(await saoContatos(env.DB, quem.id, para))) return erro("you are not contacts", 403);
+  if (!(await areContacts(env.DB, quem.id, para))) return erro("you are not contacts", 403);
 
-  const t = agora();
-  const desde = t - DIA;
-  const nDia = await env.DB.prepare("SELECT COUNT(*) AS n FROM rec WHERE de = ? AND criado > ?")
+  const t = now_();
+  const desde = t - DAY;
+  const nDay = await env.DB.prepare("SELECT COUNT(*) AS n FROM rec WHERE de = ? AND criado > ?")
     .bind(quem.id, desde).first();
-  if ((nDia?.n || 0) >= LIM_DIA) return erro("limite diario", 429);
-  const nPar = await env.DB.prepare(
+  if ((nDay?.n || 0) >= LIM_DAY) return erro("limite diario", 429);
+  const nPair = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM rec WHERE de = ? AND para = ? AND criado > ?"
   ).bind(quem.id, para, desde).first();
-  if ((nPar?.n || 0) >= LIM_PAR) return erro("limit for this friend", 429);
+  if ((nPair?.n || 0) >= LIM_PAIR) return erro("limit for this friend", 429);
 
   const modelo = Number.isInteger(corpo?.modelo) ? corpo.modelo : 0;
   const texto = modelo === -1 ? limparTexto(corpo?.texto) : "";
@@ -434,23 +434,23 @@ async function rotaEnviar(env, quem, corpo) {
   // client draws "0.0" for any number that arrives, and a send should not die
   // because of a decorative field.
   const nota = Number.isFinite(corpo?.nota) ? Math.round(corpo.nota) : 0;
-  const notaOk = nota >= 0 && nota <= 100 ? nota : 0;
+  const ratingOk = nota >= 0 && nota <= 100 ? nota : 0;
 
   const r = await env.DB.prepare(
     "INSERT INTO rec (de, para, criado, imdb, tipo, titulo, poster, ano, modelo, texto, nota) " +
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).bind(
     quem.id, para, t, imdb,
-    limpar(corpo?.tipo, 8) || "movie",
-    limpar(corpo?.titulo, 160),
-    limpar(corpo?.poster, 512),
-    limpar(corpo?.ano, 16),
-    modelo, texto, notaOk
+    clear(corpo?.tipo, 8) || "movie",
+    clear(corpo?.titulo, 160),
+    clear(corpo?.poster, 512),
+    clear(corpo?.ano, 16),
+    modelo, texto, ratingOk
   ).run();
   return json({ ok: 1, id: r.meta?.last_row_id || 0 });
 }
 
-async function rotaReceber(env, quem, url, req) {
+async function routeReceive(env, quem, url, req) {
   const desde = Math.max(0, parseInt(url.searchParams.get("desde") || "0", 10) || 0);
   const r = await env.DB.prepare(
     // `deAvatar` comes from the JOIN and not from the `rec` row: the picture
@@ -481,7 +481,7 @@ async function rotaReceber(env, quem, url, req) {
   return json({ cursor: maiorId, novas: naoVistas, itens }, 200, { etag });
 }
 
-async function rotaVisto(env, quem, corpo) {
+async function routeWatched(env, quem, corpo) {
   const ids = (Array.isArray(corpo?.ids) ? corpo.ids : [])
     .map((x) => parseInt(x, 10)).filter(Number.isInteger).slice(0, 100);
   if (!ids.length) return json({ ok: 1, n: 0 });
@@ -497,17 +497,17 @@ async function rotaVisto(env, quem, corpo) {
 // itself. The text already comes without credentials (rede_url_publica on the
 // client) and is cut here at 200 KB anyway; it is kept 30 days and goes out in
 // the daily cleanup.
-const REGISTRO_MAX = 200 * 1024;
-const REGISTRO_RETENCAO = 30 * 24 * 3600;
-async function rotaRegistro(env, quem, corpo) {
+const LOG_MAX = 200 * 1024;
+const LOG_RETENTION = 30 * 24 * 3600;
+async function routeLog(env, quem, corpo) {
   const versao = String(corpo?.versao || "").slice(0, 32);
   const plataforma = String(corpo?.plataforma || "").slice(0, 16);
   const quando = String(corpo?.quando || "").slice(0, 40);
   let texto = String(corpo?.texto || "");
-  if (texto.length > REGISTRO_MAX) texto = texto.slice(texto.length - REGISTRO_MAX);
+  if (texto.length > LOG_MAX) texto = texto.slice(texto.length - LOG_MAX);
   const res = await env.DB.prepare(
     "INSERT INTO registro (pessoa, versao, plataforma, quando, texto, criado) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(quem.id, versao, plataforma, quando, texto, agora()).run();
+  ).bind(quem.id, versao, plataforma, quando, texto, now_()).run();
   // RECEIPT: the TV (avisos_enviar_diagnostico -> extrairRegistroId) only counts
   // the send as done if the body carries the id of the stored row; without it
   // the log said "HTTP 200 (sem recibo desta execucao)" (HTTP 200, no receipt
@@ -519,7 +519,7 @@ async function rotaRegistro(env, quem, corpo) {
   return json(recibo);
 }
 
-async function rotaApagar(env, quem, corpo) {
+async function routeErase(env, quem, corpo) {
   const id = parseInt(corpo?.id, 10);
   if (!Number.isInteger(id)) return erro("sem id", 400);
   await env.DB.prepare("DELETE FROM rec WHERE id = ? AND para = ?").bind(id, quem.id).run();
@@ -532,7 +532,7 @@ export default {
     const rota = url.pathname;
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    if (rota === "/v1/saude") return json({ ok: 1, t: agora() });
+    if (rota === "/v1/saude") return json({ ok: 1, t: now_() });
 
     // DIAGNOSTIC BUILD (#77, 09/20/2026): a TV that does not even reach the
     // login has no session or Trakt to sign the send, and the owner asked for
@@ -547,7 +547,7 @@ export default {
       let corpo = {};
       try { corpo = JSON.parse((await req.text()).trim() || "{}"); } catch { return erro("json invalido", 400); }
       const tv = String(corpo?.tv || "?").replace(/[^\w.:-]/g, "").slice(0, 64);
-      return rotaRegistro(env, { id: "diag:" + tv }, corpo);
+      return routeLog(env, { id: "diag:" + tv }, corpo);
     }
 
     // XTREAM PROXY FOR SAMSUNG (#112): no session, like /v1/noticias, because
@@ -575,11 +575,11 @@ export default {
       const q = (url.searchParams.get("q") || "").slice(0, 200);
       if (!q) return erro("no query", 400);
       const lp = (k, padrao) => (url.searchParams.get(k) || padrao).replace(/[^\w:-]/g, "").slice(0, 12);
-      const alvo = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) +
+      const target = "https://news.google.com/rss/search?q=" + encodeURIComponent(q) +
         "&hl=" + lp("hl", "pt-BR") + "&gl=" + lp("gl", "BR") + "&ceid=" + lp("ceid", "BR:pt-419");
       const cache = caches.default;
-      const chave = new Request(alvo);
-      let r = await cache.match(chave);
+      const key = new Request(target);
+      let r = await cache.match(key);
       if (!r) {
         // Google returns 503 to Cloudflare's network (measured on the 09/21
         // deploy). Try with a browser UA; if it refuses, Bing News has the
@@ -588,7 +588,7 @@ export default {
         const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36";
         let xml = null;
         try {
-          const up = await fetch(alvo, { headers: { "user-agent": UA, "accept": "application/rss+xml,text/xml;q=0.9,*/*;q=0.8" } });
+          const up = await fetch(target, { headers: { "user-agent": UA, "accept": "application/rss+xml,text/xml;q=0.9,*/*;q=0.8" } });
           if (up.ok) xml = await up.text();
         } catch {}
         if (!xml) {
@@ -600,53 +600,53 @@ export default {
         }
         r = new Response(xml, { status: 200, headers: {
           "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
-        await cache.put(chave, r.clone());
+        await cache.put(key, r.clone());
       }
       return new Response(r.body, { status: 200, headers: {
         "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=3600", ...CORS } });
     }
 
-    const quemBruto = await quemE(req, env);
-    if (!quemBruto) return erro("not authenticated", 401);
+    const whoRaw = await whoE(req, env);
+    if (!whoRaw) return erro("not authenticated", 401);
 
     // An EMPTY body is legitimate: `/v1/eu` has nothing to say beyond who is
     // sending, and the C client is not going to build a "{}" just to please the
     // parser.
     let corpo = {};
     if (req.method === "POST") {
-      const cru = (await req.text()).trim();
-      if (cru) {
-        try { corpo = JSON.parse(cru); } catch { return erro("json invalido", 400); }
+      const raw = (await req.text()).trim();
+      if (raw) {
+        try { corpo = JSON.parse(raw); } catch { return erro("json invalido", 400); }
       }
     }
 
     // `/v1/eu` is also the registration: a TV's first call creates the person.
-    if (rota === "/v1/eu" && req.method === "POST") return json(await registrar(env, quemBruto));
+    if (rota === "/v1/eu" && req.method === "POST") return json(await register(env, whoRaw));
 
-    const quem = await registrar(env, quemBruto);
+    const quem = await register(env, whoRaw);
 
-    if (rota === "/v1/contatos" && req.method === "GET")  return rotaContatosLer(env, quem);
-    if (rota === "/v1/contatos" && req.method === "POST") return rotaContatosVincular(env, quem, corpo);
-    if (rota === "/v1/contatos/trakt" && req.method === "POST") return rotaContatosTrakt(env, quem, corpo);
-    if (rota === "/v1/contatos/remover" && req.method === "POST") return rotaContatoRemover(env, quem, corpo);
-    if (rota === "/v1/contatos/sugerido" && req.method === "POST") return rotaContatoSugerido(env, quem, corpo);
-    if (rota === "/v1/sugestoes" && req.method === "POST") return rotaSugestoes(env, quem, corpo);
-    if (rota === "/v1/descobrivel" && req.method === "POST") return rotaDescobrivel(env, quem, corpo);
-    if (rota === "/v1/rec" && req.method === "POST")      return rotaEnviar(env, quem, corpo);
-    if (rota === "/v1/rec" && req.method === "GET")       return rotaReceber(env, quem, url, req);
-    if (rota === "/v1/rec/visto" && req.method === "POST") return rotaVisto(env, quem, corpo);
-    if (rota === "/v1/rec/apagar" && req.method === "POST") return rotaApagar(env, quem, corpo);
-    if (rota === "/v1/registro" && req.method === "POST")   return rotaRegistro(env, quem, corpo);
+    if (rota === "/v1/contatos" && req.method === "GET")  return routeContactsRead(env, quem);
+    if (rota === "/v1/contatos" && req.method === "POST") return routeContactsLink(env, quem, corpo);
+    if (rota === "/v1/contatos/trakt" && req.method === "POST") return routeContactsTrakt(env, quem, corpo);
+    if (rota === "/v1/contatos/remover" && req.method === "POST") return routeContactRemove(env, quem, corpo);
+    if (rota === "/v1/contatos/sugerido" && req.method === "POST") return routeContactSuggested(env, quem, corpo);
+    if (rota === "/v1/sugestoes" && req.method === "POST") return routeSuggestions(env, quem, corpo);
+    if (rota === "/v1/descobrivel" && req.method === "POST") return routeDescobrivel(env, quem, corpo);
+    if (rota === "/v1/rec" && req.method === "POST")      return routeSend(env, quem, corpo);
+    if (rota === "/v1/rec" && req.method === "GET")       return routeReceive(env, quem, url, req);
+    if (rota === "/v1/rec/visto" && req.method === "POST") return routeWatched(env, quem, corpo);
+    if (rota === "/v1/rec/apagar" && req.method === "POST") return routeErase(env, quem, corpo);
+    if (rota === "/v1/registro" && req.method === "POST")   return routeLog(env, quem, corpo);
 
     return erro("rota desconhecida", 404);
   },
 
   async scheduled(_evt, env) {
-    const t = agora();
+    const t = now_();
     await env.DB.batch([
-      env.DB.prepare("DELETE FROM rec WHERE criado < ?").bind(t - RETENCAO),
+      env.DB.prepare("DELETE FROM rec WHERE criado < ?").bind(t - RETENTION),
       env.DB.prepare("DELETE FROM sessao WHERE expira < ?").bind(t),
-      env.DB.prepare("DELETE FROM registro WHERE criado < ?").bind(t - REGISTRO_RETENCAO),
+      env.DB.prepare("DELETE FROM registro WHERE criado < ?").bind(t - LOG_RETENTION),
     ]);
   },
 };

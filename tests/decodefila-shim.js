@@ -19,7 +19,7 @@
   if (!wt.isMainThread) return;           // Emscripten pthreads: nothing to do
   var path = require('node:path');
   var Original = globalThis.Worker;
-  var raiz = process.env.NV_RAIZ || process.cwd();
+  var root = process.env.NV_RAIZ || process.cwd();
   var morto = process.env.NV_SHIM_MORTO === '1';
   var codec = [
     "function Bmp(w, h, c) { this.width = w; this.height = h; this.c = c; }",
@@ -47,32 +47,32 @@
     "self.postMessage = function (m, t) { wt.parentPort.postMessage(m, t); };",
     codec,
     "wt.parentPort.on('message', function (d) { if (self.onmessage) self.onmessage({ data: d }); });",
-    "require(" + JSON.stringify(path.join(raiz, 'tools/decoder.js')) + ");"
+    "require(" + JSON.stringify(path.join(root, 'tools/decoder.js')) + ");"
   ].join('\n');
-  function Falso() {
-    var eu = this;
+  function Fake() {
+    var me = this;
     if (morto) {
-      setTimeout(function () { if (eu.onerror) eu.onerror({ message: 'teste: worker morto' }); }, 30);
+      setTimeout(function () { if (me.onerror) me.onerror({ message: 'teste: worker morto' }); }, 30);
       this.postMessage = function () {};
       return;
     }
     var w = new Original(boot, { eval: true });
-    w.on('message', function (m) { if (eu.onmessage) eu.onmessage({ data: m }); });
-    w.on('error', function (e) { if (eu.onerror) eu.onerror(e); });
+    w.on('message', function (m) { if (me.onmessage) me.onmessage({ data: m }); });
+    w.on('error', function (e) { if (me.onerror) me.onerror(e); });
     w.unref();
     this.postMessage = function (m, t) { w.postMessage(m, t); };
   }
   globalThis.Worker = function (url, opts) {
-    if (url === 'decoder.js') return new Falso();
+    if (url === 'decoder.js') return new Fake();
     return new Original(url, opts);
   };
   // NV_SHIM_OCUPADO=<ms>: the MAIN THREAD stays busy in blocks of <ms>, with 20 ms
   // free between one and the next — the role of the 1 to 31 s long tasks in the
   // Samsung 1.4.1 logs. A request that depends on the main thread waits for the
   // whole block; the direct channel (src/webp.c, sentinel) shouldn't even notice.
-  var ocupado = parseInt(process.env.NV_SHIM_OCUPADO || '0', 10);
-  if (ocupado > 0) {
-    var tOcup = setInterval(function () { var t0 = Date.now(); while (Date.now() - t0 < ocupado) {} }, 20);
+  var busy = parseInt(process.env.NV_SHIM_OCUPADO || '0', 10);
+  if (busy > 0) {
+    var tOcup = setInterval(function () { var t0 = Date.now(); while (Date.now() - t0 < busy) {} }, 20);
     tOcup.unref();
   }
   // webp.c only picks the Worker when the main thread says it has OffscreenCanvas.

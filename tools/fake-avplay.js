@@ -14,15 +14,15 @@
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
   var reg = [];
-  function log(nome, args) {
+  function log(name, args) {
     var a = Array.prototype.slice.call(args).map(function (v) {
       if (typeof v === "function") return "fn";
       if (typeof v === "string" && v.length > 60) return v.slice(0, 60) + "...";
       return JSON.stringify(v);
     }).join(", ");
-    reg.push(nome + "(" + a + ")");
+    reg.push(name + "(" + a + ")");
     if (typeof Module !== "undefined" && Module.print)
-      Module.print("[AV] " + nome + "(" + a + ")");
+      Module.print("[AV] " + name + "(" + a + ")");
   }
   var estado = "NONE", ouvinte = null, preparoSincrono = false;
   window.webapis = window.webapis || {};

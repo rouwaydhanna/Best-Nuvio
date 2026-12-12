@@ -192,10 +192,10 @@ cat <<'FIM'
 COMO INSTALAR (quem instala assina, ver o cabecalho deste script):
 
   1. Tizen Studio + TV extension. No Certificate Manager, criar um certificado
-     Samsung: perfil de autor, depois o de distribuidor com o DUID DA SUA TV.
+     Samsung: author profile, then the distributor one with YOUR TV's DUID.
      A TV mostra o DUID em Apps > digitar 12345 > Developer Mode > About, e o
      sdb tambem responde:  sdb devices
-     ESSA LISTA NAO PODE SER MUDADA DEPOIS. Registre todas as TVs de uma vez.
+     THAT LIST CAN'T BE CHANGED LATER. Register all the TVs at once.
 
   2. Na TV: Apps > digitar 12345 > Developer Mode ON > IP desta maquina.
 
@@ -205,10 +205,10 @@ COMO INSTALAR (quem instala assina, ver o cabecalho deste script):
        sdb connect <ip-da-tv>
        tizen install -n nuvio-wgt/NuvioTV-native.wgt -t $(sdb devices | awk 'NR==2{print $1}')
 
-  Privilegios do config.xml sao todos de nivel PUBLIC. Um privilegio acima do
-  nivel do certificado NAO degrada: faz a instalacao falhar inteira com
+  config.xml privileges are all PUBLIC level. A privilege above the
+  certificate's level does NOT degrade: it makes the whole install fail with
   MISMATCHED_PRIVILEGE_LEVEL.
 
   Ressalva conhecida: em firmwares novos o app instalado por Developer Mode para
-  de abrir depois de um tempo e precisa ser reinstalado.
+  to open after a while and needs to be reinstalled.
 FIM

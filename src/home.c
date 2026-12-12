@@ -2809,7 +2809,7 @@ static void drawHero(Uint32 now, float out2) {
         gfx_rect(r,ta,modeHero,0,0,0,0,0,0,0,aArt);gfx_tex_aspect_current=0;}
       else if (!art_img) drawArtMissing(r, 0.0f, p, aArt);
 
-      const char *name_str=p->socialName[0]&&strcmp(p->socialName,"Amigo")?p->socialName:NULL;
+      const char *name_str=p->socialName[0]&&strcmp(p->socialName,"Amigo")&&strcmp(p->socialName,"Friend")?p->socialName:NULL;
       char authorship[240];
       // A ACAO VEM EM PORTUGUES DO trakt.c ("assistiu", "assistindo agora") e
       // e montada aqui numa frase so: sem i18n() na peca, o txt_line traduzia

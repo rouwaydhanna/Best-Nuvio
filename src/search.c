@@ -149,7 +149,7 @@ static const int KB_COLUMNS[BU_KB_ROWS] = { 3, 6, 6, 6, 6, 6, 6 };
 // THE ALPHABET LIVES IN keyboard.c since the typing modal exists. It
 // was written here, and this file was the reference that the recommendations
 // server cites to say that the pairing code is `a-z0-9`
-// (servidor/recomendacoes/src/index.js) — with two copies, the second one to
+// (server/recommendations/src/index.js) — with two copies, the second one to
 // gain a letter would leave a code untypable on one of the two screens.
 #define KEYS (keyboard_alphabet())   // 36 = 6 fileiras x 6 colunas
 

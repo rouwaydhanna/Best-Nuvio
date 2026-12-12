@@ -6,11 +6,11 @@
 // only confirms what whoever wrote it already believed.
 //
 // Needs the local server up:
-//   cd servidor/recomendacoes && npx wrangler@4 dev --local --port 8799
+//   cd server/recommendations && npx wrangler@4 dev --local --port 8799
 // Without it the test EXITS SAYING IT SKIPPED, not failing: the suite cannot
 // depend on a service that only exists on the machine of whoever brought it up.
 //
-// THE IDENTITY IS SHORT-CIRCUITED as in servidor/recomendacoes/teste.sh: a
+// THE IDENTITY IS SHORT-CIRCUITED as in server/recommendations/teste.sh: a
 // line in `sessao` with the SHA-256 of "<via>:<token>" spares the call to
 // Supabase, which is the only point of the service that talks to the internet.
 #include <stdio.h>

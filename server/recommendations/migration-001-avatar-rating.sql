@@ -10,8 +10,8 @@
 -- APPLY TO THE REAL DATABASE, from the repository root:
 --
 --   npx wrangler@4 d1 execute nuvio-recomendacoes --remote \
---     --config servidor/recomendacoes/wrangler.toml \
---     --file servidor/recomendacoes/migracao-001-avatar-nota.sql
+--     --config server/recommendations/wrangler.toml \
+--     --file server/recommendations/migration-001-avatar-rating.sql
 --
 -- And to the test's LOCAL D1 (`--local` instead of `--remote`). After it,
 -- `npx wrangler@4 deploy` publishes the Worker that uses the columns — in this order:

@@ -63,7 +63,7 @@ const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
       'prepare.getTotalTrackInfo',
     ]);
     assert.equal(metadata.length, 1);
-    assert.match(metadata[0].message, /^\[video\] getTotalTrackInfo bruto n=\d+ tipos=[A-Z?,]+$/);
+    assert.match(metadata[0].message, /^\[video\] getTotalTrackInfo bruto n=\d+ kinds=[A-Z?,]+$/);
     for (const entry of diagnostics) {
       assert.doesNotMatch(entry.message, /example\.invalid|https?:/);
       assert.equal(entry.level, 0);
@@ -90,7 +90,7 @@ const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
   // #122: embedded text arrives only through onsubtitlechange; AVPlay does not
   // draw it (Samsung's PlayerAVPlaySubtitle sample sets innerHTML there). The
   // bridge must keep the text for the C overlay and expire/clear it.
-  const legTexto = () => { outputs.delete(300); const n = call('leg_texto', '', 0, 0, 0, 0, 300, 512); return { n, t: outputs.get(300) }; };
+  const subText = () => { outputs.delete(300); const n = call('leg_texto', '', 0, 0, 0, 0, 300, 512); return { n, t: outputs.get(300) }; };
   call('faixa', 'TEXT', 3);
   call('leg_mudo', '', 0);
   check('choosing embedded text unmutes and selects the absolute TEXT index', () => {
@@ -101,24 +101,24 @@ const call = (op, text = '', a = 0, b = 0, c = 0, d = 0, dst = 0, size = 0) =>
   context.__nvav.posMs = 10000;
   context.__avOuvinte().onsubtitlechange('2000', 'Olá <i>mundo</i>', '0', []);
   check('onsubtitlechange text is exposed to C while it is valid', () => {
-    const r = legTexto();
+    const r = subText();
     assert.equal(r.t, 'Olá <i>mundo</i>');
     assert.ok(r.n >= 2);
   });
   context.__nvav.posMs = 12500;
-  check('embedded text expires after its duration', () => assert.equal(legTexto().t, ''));
+  check('embedded text expires after its duration', () => assert.equal(subText().t, ''));
   context.__avOuvinte().onsubtitlechange('0', 'No deadline', '0', []);
   call('buscar', '', 60000);
-  check('seek clears the embedded text of the old position', () => assert.equal(legTexto().t, ''));
+  check('seek clears the embedded text of the old position', () => assert.equal(subText().t, ''));
   context.__avOuvinte().onsubtitlechange('1000', 'Outra', '0', []);
   call('leg_mudo', '', 1);
-  check('turning subtitles off clears the embedded text', () => assert.equal(legTexto().t, ''));
-  const velho = context.__avOuvinte();
+  check('turning subtitles off clears the embedded text', () => assert.equal(subText().t, ''));
+  const old = context.__avOuvinte();
   call('parar');
   call('abrir', 'https://example.invalid/proximo.mkv');
   await new Promise(resolve => setTimeout(resolve, 30));
-  velho.onsubtitlechange('5000', 'do titulo anterior', '0', []);
-  check('stale onsubtitlechange from a previous open is ignored', () => assert.equal(legTexto().t, ''));
+  old.onsubtitlechange('5000', 'do titulo anterior', '0', []);
+  check('stale onsubtitlechange from a previous open is ignored', () => assert.equal(subText().t, ''));
 
   // A failed prepare metadata read must be recoverable through `faixas`, and
   // that fallback must be cached just like the normal prepare path.

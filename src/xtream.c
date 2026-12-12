@@ -214,7 +214,7 @@ static char *call(const char *action) {
   // SAMSUNG (#112): Tizen's Chromium blocks EVERY `http://` leaving the app
   // (log D1 1647, 1.4.1: the list died here with the panel answering CORS),
   // and almost every Xtream panel is http. The recommendations service (https)
-  // relays only player_api.php — see servidor/recomendacoes/src/xtream.js,
+  // relays only player_api.php — see server/recommendations/src/xtream.js,
   // which also says what it sees (the credential in transit, never stored nor
   // logged). https:// stays direct: it has no block and does not need a
   // third party in the middle. The video does NOT go through there: xtream_url goes straight
