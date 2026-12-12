@@ -68,3 +68,27 @@ int fonteauto_primeira(const int *fila, int n, FonteVerificar verificar,
   if (tocadas) *tocadas = conta;
   return escolhida;
 }
+
+int fonteauto_bem_semeada(int seeders, int topo) {
+  if ((long)seeders * 2 >= topo) return 1;
+  return seeders >= FONTEAUTO_SEMENTES_FARTAS && (long)seeders * 4 >= topo;
+}
+
+void fonteauto_sementes(int total, const int *grupo, const int *seeders, long *pontos) {
+  int i, j;
+  if (!grupo || !seeders || !pontos) return;
+  for (i = 0; i < total; i++) {
+    int topo = 0, achou = 0;
+    long piso = 0;
+    if (grupo[i] < 0) continue;
+    for (j = 0; j < total; j++)
+      if (grupo[j] == grupo[i] && seeders[j] > topo) topo = seeders[j];
+    if (fonteauto_bem_semeada(seeders[i], topo)) continue;
+    // The ORIGINAL scores decide the floor, so the order of this loop does not
+    // matter: a source never lowered is the only kind that sets it.
+    for (j = 0; j < total; j++)
+      if (grupo[j] == grupo[i] && fonteauto_bem_semeada(seeders[j], topo) &&
+          (!achou || pontos[j] < piso)) { piso = pontos[j]; achou = 1; }
+    if (achou && pontos[i] >= piso) pontos[i] = piso - 1;
+  }
+}

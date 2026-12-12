@@ -274,6 +274,27 @@ static long pontos(const Stream *s) {
   return p;
 }
 
+// THE SCORES OF THE WHOLE LIST, with the well-seeded guard (fonteauto.c):
+// a much worse-seeded source of the same quality does not win on MP4/DV alone.
+// Same groups as the sheet (4K/1080p/720p/other), and a source above the cap
+// or not cached is only compared with its own kind. Caller holds what it needs
+// of the list steady (as before: pontos() read it unlocked in stream_automatico).
+static void pontosDaLista(long *pts, int total) {
+  int *grp = malloc(sizeof *grp * (size_t)(total > 0 ? total : 1));
+  int *sem = malloc(sizeof *sem * (size_t)(total > 0 ? total : 1));
+  int q;
+  for (q = 0; q < total; q++) pts[q] = pontos(&lista[q]);
+  if (!grp || !sem) { free(grp); free(sem); return; }
+  for (q = 0; q < total; q++) {
+    const Stream *s = &lista[q];
+    int faixa = s->altura >= 2160 ? 0 : s->altura >= 1080 ? 1 : s->altura >= 720 ? 2 : 3;
+    sem[q] = s->seeders;
+    grp[q] = s->temSeeders ? faixa * 4 + (!cabeNoTeto(s)) * 2 + (s->foraCache ? 1 : 0) : -1;
+  }
+  fonteauto_sementes(total, grp, sem, pts);
+  free(grp); free(sem);
+}
+
 long stream_pontos(const Stream *s) { return s ? pontos(s) : 0; }
 int  stream_cabe_no_teto(const Stream *s) { return s ? cabeNoTeto(s) : 1; }
 
@@ -513,8 +534,8 @@ int stream_primeira_boa(int tentativas) {
     free(pts); free(acima); free(excl);
     return -1;
   }
+  pontosDaLista(pts, total);
   for (q = 0; q < total; q++) {
-    pts[q] = pontos(&lista[q]);
     acima[q] = (unsigned char)!cabeNoTeto(&lista[q]);
     excl[q] = (unsigned char)automaticaExcluida(q);
   }
@@ -777,17 +798,19 @@ int stream_canal_prazo_longo(int idx) {
 
 int stream_automatico(void) {
   if (!stream_n()) return -1;
-  int melhor = -1;
-  long maior = 0;
-  for (int i = 1; i < n; i++) {
+  int melhor = -1, total = n;
+  long maior = 0, *pts = malloc(sizeof *pts * (size_t)total);
+  if (!pts) return -1;
+  pontosDaLista(pts, total);
+  for (int i = 1; i < total; i++) {
     if (automaticaExcluida(i)) continue;
-    long p = pontos(&lista[i]);
     // `>` e nao `>=`: em empate fica o PRIMEIRO da lista, que e a ordem em que
     // o addon devolveu — e ele costuma saber algo que a pontuacao nao ve.
-    if (melhor < 0 || p > maior) { maior = p; melhor = i; }
+    if (melhor < 0 || pts[i] > maior) { maior = pts[i]; melhor = i; }
   }
-  if (!automaticaExcluida(0) && (melhor < 0 || pontos(&lista[0]) > maior))
+  if (!automaticaExcluida(0) && (melhor < 0 || pts[0] > maior))
     melhor = 0;
+  free(pts);
   return melhor;
 }
 

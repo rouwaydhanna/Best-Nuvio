@@ -158,6 +158,32 @@ int main(void) {
   CONFERE(fonteauto_tentativas(FONTEAUTO_PRIMEIRA, 8) == 1, "primeira pede mais de 1");
   CONFERE(fonteauto_tentativas(FONTEAUTO_MELHOR, 8) == 8, "melhor mudou de 8");
 
+
+  // WELL-SEEDED GUARD (Roro 12/12): MP4 with 4 seeders vs same-quality MKV
+  // with 300. The MP4 bonus (5000) no longer wins; the MKV leads the group.
+  { int g[4] = { 1, 1, 1, 0 };
+    int sd[4] = { 300, 4, 180, 50 };
+    long p4[4] = { 1080, 6080, 1080, 22160 };       // [3] = 4K, its own group
+    fonteauto_sementes(4, g, sd, p4);
+    CONFERE(p4[1] < p4[0] && p4[1] < p4[2], "4-seeder MP4 still above: %ld", p4[1]);
+    CONFERE(p4[0] == 1080 && p4[2] == 1080 && p4[3] == 22160, "well-seeded ones moved");
+    CONFERE(p4[1] > 0, "fell out of its band: %ld", p4[1]); }
+  // Close enough keeps the preference: MP4 with 160 vs MKV with 300.
+  { int g[2] = { 1, 1 }, sd[2] = { 300, 160 };
+    long p2[2] = { 1080, 6080 };
+    fonteauto_sementes(2, g, sd, p2);
+    CONFERE(p2[1] == 6080, "160 of 300 was lowered"); }
+  // Plenty (>= 100) and a quarter of the top keeps it; below a quarter does not.
+  { int g[3] = { 2, 2, 2 }, sd[3] = { 1000, 260, 120 };
+    long p3[3] = { 1080, 6080, 7080 };
+    fonteauto_sementes(3, g, sd, p3);
+    CONFERE(p3[1] == 6080, "260 of 1000 was lowered");
+    CONFERE(p3[2] == 1079, "120 of 1000 not lowered below the floor: %ld", p3[2]); }
+  // No seeder count (http source): never compared, never moved.
+  { int g[2] = { -1, 1 }, sd[2] = { 0, 500 };
+    long p2[2] = { 6080, 1080 };
+    fonteauto_sementes(2, g, sd, p2);
+    CONFERE(p2[0] == 6080, "source without seeders moved"); }
   if (falhas) { printf("fonteauto: %d falha(s)\n", falhas); return 1; }
   printf("fonteauto: tudo ok\n");
   return 0;

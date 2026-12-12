@@ -42,6 +42,21 @@ int fonteauto_fila(int modo, int total, int preferida, const long *pontos,
 // the #130 guarantee is that only the source that is going to play gets played.
 int fonteauto_tentativas(int modo, int pedidas);
 
+// WELL-SEEDED GUARD (Roro, 12/12): the score prefers MP4/DV, and once picked
+// an MP4 with 4 seeders over a same-quality MKV with hundreds. A source whose
+// seeders are far below the best-seeded source of its group drops just below
+// the lowest well-seeded source of that group, so the preference still decides
+// among sources that are all well seeded.
+//   grupo    sources compare only inside the same group (streams.c: resolution
+//            band + above the cap + not cached); < 0 = no seeder count, left alone
+//   seeders  seeder count of each source
+//   pontos   the scores, changed in place
+// Well seeded = at least half the group's top, or at least
+// FONTEAUTO_SEMENTES_FARTAS and a quarter of the top.
+#define FONTEAUTO_SEMENTES_FARTAS 100
+int  fonteauto_bem_semeada(int seeders, int topo);
+void fonteauto_sementes(int total, const int *grupo, const int *seeders, long *pontos);
+
 // Checks the queue IN SERIES and STOPS at the first one that serves: verificar() is never
 // called for a candidate after another one has served. *tocadas (if not
 // NULL) receives how many were checked; falhou(), if not NULL, is called for
