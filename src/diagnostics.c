@@ -106,12 +106,12 @@ typedef enum {
 // What the automatic application did, for the screen and for the report.
 typedef enum {
   DA_NONE = 0,
-  DA_KEPT,          // candidato aplicado, reteste passou na margem (ptv_decide)
+  DA_KEPT,          // candidate applied, retest passed on the margin (ptv_decide)
   DA_RESTORED_AUTO,  // reteste piorou: o anterior voltou sozinho
   DA_SAME,            // the candidate is what is already in force
-  DA_NO_SAMPLE,      // nenhuma arte para comparar
+  DA_NO_SAMPLE,      // no art to compare
   DA_NO_CHECKPOINT,   // could not write the checkpoint: nothing applied
-  DA_OFF,        // build com NV_DIAG_AUTO_OPT=0
+  DA_OFF,        // build with NV_DIAG_AUTO_OPT=0
   DA_CANCELLED,        // Back in the middle: the previous one came back
   DA_RESTORED_MANUAL, // the person asked for the previous one
   DA_NOISE             // did not get worse, but did not gain beyond the margin: the previous one came
@@ -147,7 +147,7 @@ typedef struct {
 } DiagArt;
 
 typedef struct {
-  _Atomic int state; // 0 parado, 1 rodando, 2 pronto, 3 cancelado, 4 falhou
+  _Atomic int state; // 0 stopped, 1 running, 2 ready, 3 cancelled, 4 failed
   _Atomic int phase;   // 1 addons, 2 art sources, 3 cold, 4 before, 5 after, 6 upload
   _Atomic int total;
   _Atomic int made_ones;
@@ -269,8 +269,8 @@ typedef enum {
 typedef struct {
   int measured;       // 0 = off or no sources in the manifest
   int ms, http, ok;
-  int sources;       // streams na resposta
-  int candidates;   // com link direto medivel
+  int sources;       // streams in the answer
+  int candidates;   // with a measurable direct link
 } EmptyAddon;
 
 typedef struct {
@@ -592,7 +592,7 @@ static void measureSourcesOfArt(void) {
 }
 
 // ---------------------------------------------------------------------------
-// PERFIL: aplicar, restaurar, persistir.
+// PROFILE: apply, restore, persist.
 
 static void applyProfileTex(const PtvProfile *pf, int locked) {
   // The budget only changes when there is no manual choice (Settings,
@@ -2081,7 +2081,7 @@ static const char *textCrashThroughput(EmptyResult r, const char **detail) {
   }
 }
 
-// "até 12 GB por filme de 2 h · 4,5 GB por episódio", for `kbps`.
+// "up to 12 GB per 2 h movie · 4.5 GB per episode", for `kbps`.
 static void lineSize(char *dst, size_t n, const char *formatTranslated, int kbps) {
   char movie[16], ep[16];
   char sep = sepDecimal();

@@ -40,11 +40,11 @@ static int gen;          // a thread from an earlier opening doesn't publish her
 static int fetching;         // the TMDB thread hasn't responded yet
 
 static int is_open;
-static float spring;           // 0..1, entrada e saida
+static float spring;           // 0..1, in and out
 static int tab;              // 0 fundos, 1 logos
 static int inTab;            // focus on the tabs row (and not on the grid)
 static int focus[2];          // index into cand[aba], not into the visible list
-static int top[2];          // primeira linha visivel da grade
+static int top[2];          // first visible grid row
 static int okWentDown;
 static int changed;
 static Uint32 focusSince;
@@ -448,7 +448,7 @@ static void move(int dx, int dy) {
     if (p < TA_COLS) inTab = 1; else target = p - TA_COLS;
   } else if (dy > 0) {
     if (p + TA_COLS < n) target = p + TA_COLS;
-    else if (p / TA_COLS < (n - 1) / TA_COLS) target = n - 1;   // ultima linha curta
+    else if (p / TA_COLS < (n - 1) / TA_COLS) target = n - 1;   // last short row
   }
   if (target != p && target >= 0 && target < n) { focus[tab] = v[target]; focusSince = SDL_GetTicks(); }
   pthread_mutex_unlock(&lock);

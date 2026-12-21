@@ -2,17 +2,17 @@
 #include "series_alias.h"
 #include "trend.h"
 #include "art_fallback.h"
-// FRACO: os testes leves compilam catalog.c sozinho (tests/catcache.sh e
-// cinco irmaos) e nao querem historico de ordem nenhum. No app inteiro
-// trend.c define a de verdade e vence esta.
+// WEAK: the light tests compile catalog.c alone (tests/catcache.sh and five
+// siblings) and want no order history. In the whole app trend.c defines the
+// real one and wins over this.
 __attribute__((weak)) void tend_register(const CatRow *f, const CatItem *items) { (void)f; (void)items; }
 __attribute__((weak)) int art_fallback_register(const char *url, const char *imdb, int poster) { (void)url; (void)imdb; (void)poster; return 1; }
 #include "lang.h"
 #include "discovery.h"
 #include "progress.h"
-// O cache em disco depende destes tres: data.h diz ONDE se pode gravar,
-// session.h e profiles.h dizem DE QUEM e o que esta gravado. Ver a nota longa
-// sobre pathCache mais abaixo.
+// The disk cache depends on these three: data.h says WHERE it may write,
+// session.h and profiles.h say WHOSE it is and what's stored. See the long note
+// on pathCache further down.
 #include "data.h"
 #include "session.h"
 #include "profiles.h"
@@ -22,40 +22,41 @@ __attribute__((weak)) int art_fallback_register(const char *url, const char *imd
 static int sameTitle(const char *a, const char *b);
 static int applyProgressOfDisk(void);
 
-// --- QUEM PODE TROCAR O VETOR ------------------------------------------------
-// Dois publicadores podem se encontrar: o fio da descoberta (cat_set_all)
-// e o fio que refaz so a fileira "Continuar assistindo" (cat_swap_resume,
-// ver desc_redo_resume). A trava e so ENTRE publicadores — o desenho
-// nunca a pega e segue lendo pelo protocolo de ordem de escrita: `n` zera
-// antes de o ponteiro trocar, e o bloco velho nao e liberado na hora.
+// --- WHO MAY SWAP THE ARRAY ------------------------------------------------
+// Two publishers can meet: the discovery thread (cat_set_all) and the thread
+// that rebuilds only the "Continue watching" row (cat_swap_resume, see
+// desc_redo_resume). The lock is only BETWEEN publishers — drawing never takes
+// it and keeps reading by the write-order protocol: `n` goes to zero before the
+// pointer swaps, and the old block isn't freed right away.
 static pthread_mutex_t pubLock = PTHREAD_MUTEX_INITIALIZER;
 #include <string.h>
 #include <stdlib.h>
 
-// --- QUANDO O BLOCO VELHO PODE MORRER ----------------------------------------
-// O bloco trocado fora morria na troca SEGUINTE. Isso protegia o leitor de UMA
-// troca, e o desenho precisa de mais: ele pega `cat_item(i)->backdrop` no
-// comeco do quadro e so o entrega a tex_obter_* mais adiante, e um quadro da C9
-// passa de 100 ms. Duas trocas nesse meio — a publicacao por fileira do
-// arranque, a montagem publicando junto do fio de "Continuar assistindo", ou
-// um cat_append* de outro fio — e o bloco era liberado debaixo dele.
+// --- WHEN THE OLD BLOCK MAY DIE ---------------------------------------------
+// The swapped-out block used to die on the NEXT swap. That protected a reader
+// from ONE swap, and drawing needs more: it takes `cat_item(i)->backdrop` at
+// the start of the frame and only hands it to tex_obter_* later, and a C9 frame
+// can exceed 100 ms. Two swaps in that window — the per-row publish at startup,
+// the build publishing along with the "Continue watching" thread, or a
+// cat_append* from another thread — and the block was freed under it.
 //
-// Pior: eram TRES lixos (lixoTroca, lixoLote, lixoAcr), cada um liberado pela
-// proxima troca DO SEU TIPO, e a guarda de "uma troca" nem sempre valia.
+// Worse: there were THREE garbage slots (lixoTroca, lixoLote, lixoAcr), each
+// freed by the next swap OF ITS KIND, and the "one swap" guard didn't always
+// hold.
 //
-// O sintoma no campo (1.3.3, 1.4.1, 1.4.3, sempre logo depois de a home
-// remontar com os catalogos dos addons):
-//   [tex] decode falhou (Couldn't open ���̑C) tam=-1 magica=00000000: ���̑C
-// `backdrop` e o PRIMEIRO campo do CatItem, entao o backdrop do item 0 — o
-// destaque, o primeiro card de "Continuar assistindo" — e o primeiro byte do
-// bloco, onde o alocador escreve os ponteiros dele depois do free. O cache de
-// textura copiou esses bytes como caminho. tests/catvida.sh reproduz com ASan.
+// The symptom in the field (1.3.3, 1.4.1, 1.4.3, always right after Home
+// rebuilt with the addon catalogs):
+// [tex] decode failed (Couldn't open ���̑C) size=-1 magic=00000000: ���̑C
+// `backdrop` is the FIRST field of CatItem, so item 0's backdrop — the
+// spotlight, the first "Continue watching" card — is the block's first byte,
+// where the allocator writes its pointers after free. The texture cache copied
+// those bytes as a path. tests/catvida.sh reproduces it with ASan.
 //
-// Agora o bloco vai para uma lista unica e so e liberado por cat_frame(), no
-// fio de desenho, quando o quadro em que ele foi trocado ja TERMINOU. O mais
-// recente e mantido sempre, para quem le fora do desenho continuar com a
-// folga de uma troca que ja tinha. O teto existe para a memoria nao crescer se
-// o desenho parar de virar quadro; bate-lo e sinal de algo muito errado.
+// Now the block goes to a single list and is only freed by cat_frame(), on the
+// drawing thread, once the frame in which it was swapped has FINISHED. The most
+// recent one is always kept, so readers outside drawing keep the one-swap slack
+// they had. The ceiling exists so memory doesn't grow if drawing stops
+// producing frames; hitting it is a sign of something very wrong.
 #define CAT_RETIRED_MAX 16
 static CatItem *retired[CAT_RETIRED_MAX];
 static int nRetired;
@@ -79,8 +80,8 @@ static void retire(CatItem *block) {
   retired[nRetired++] = block;
 }
 
-// Roda no comeco do quadro, entao tudo que esta na lista foi trocado durante um
-// quadro que ja acabou. Sobra so o mais recente (a folga de uma troca).
+// Runs at the start of the frame, so everything in the list was swapped during
+// a frame that already ended. Only the most recent stays (the one-swap slack).
 void cat_frame(void) {
   int k;
   pthread_mutex_lock(&pubLock);
@@ -100,17 +101,17 @@ int cat_blocks_retired(void) {
   return q;
 }
 
-// Alocado conforme chega, nao dimensionado por um numero chutado.
+// Allocated as it arrives, not sized by a guessed number.
 static CatItem *items;
 static CatRow rows_[CAT_ROW_MAX];
 static int nRows_;
 static int nAllocated;
-// 1 enquanto o catalogo na tela veio do cache em disco, e nao da rede desta
-// sessao. Ver a nota em catalog.h.
+// 1 while the catalog on screen came from the disk cache, not this session's
+// network. See the note in catalog.h.
 static int cameOfCache;
 
-// Garante espaco para `quero` itens. Devolve 0 se nao deu (e o chamador segue
-// com o que ja tinha, que e melhor que perder tudo).
+// Ensures room for `quero` items. Returns 0 if it couldn't (and the caller
+// carries on with what it had, which beats losing everything).
 static void ensureTracks(int howmany);
 static void resetTracks(int howmany);
 
@@ -130,37 +131,37 @@ static int ensureSpace(int want) {
 }
 static char dirRecording[512];
 
-// Episodios de todos os titulos num vetor unico, com faixa por titulo. Uma
-// matriz [titulo][episodio] gastaria memoria pelo pior caso em 40 titulos dos
-// quais a maioria e filme e nao tem episodio nenhum.
-// 1200 e nao 600: uma serie longa (novela, anime) estourava o vetor e a
-// resposta ao estouro era ZERAR a faixa de episodios de TODOS os titulos —
-// abrir uma serie grande apagava os episodios das outras telas visitadas.
-// Sao ~200 B por CatEp: dobrar custa ~120 KB, metade do problema resolvido.
+// Episodes of all titles in one array, with a range per title. A
+// [title][episode] matrix would spend memory for the worst case on 40 titles,
+// most of which are movies with no episodes at all.
+// 1200 and not 600: a long series (soap, anime) overflowed the array and the
+// overflow response was to CLEAR the episode range of ALL titles — opening a
+// big series erased the episodes of the other screens visited. It's ~200 B per
+// CatEp: doubling costs ~120 KB, half the problem solved.
 #define CAT_EP_MAX 1200
 static CatEp eps[CAT_EP_MAX];
-// Faixas de episodio por titulo, do mesmo tamanho do vetor de itens — que
-// agora cresce, entao estes tambem.
+// Episode ranges per title, the same size as the item array — which grows now,
+// so these do too.
 static int  *epIni, *epCount, nEps;
-// SOBE A CADA TROCA DO CATALOGO INTEIRO. Quem guarda um indice (a pagina de
-// detalhe guarda) precisa saber que ele deixou de valer — e, no caso dos
-// episodios, que a faixa dele foi ZERADA junto e ninguem vai repedir sozinho.
+// BUMPS ON EVERY WHOLE-CATALOG SWAP. Whoever keeps an index (the detail page
+// does) needs to know it stopped being valid — and, for episodes, that its
+// range was CLEARED with it and nobody will re-request it on their own.
 static unsigned catRevision;
-// SOBE A CADA MUDANCA EM ITEM, e nao so na troca do bloco: marca de lista
-// (inList), progresso, item acrescentado ou substituido. Existe para quem
-// mostra uma LISTA DERIVADA do catalogo (o painel de Salvos) poder perguntar
-// "mudou alguma coisa?" em O(1) por quadro, em vez de comparar a contagem e o
-// primeiro item — o retrato que o painel usava nao via mudanca de marca e,
-// quando disparava, a reconstrucao percorria o catalogo inteiro (2000 itens
-// de 15 KB cada, um desencontro de cache por item no ARM da TV). Atomico: a
-// descoberta escreve de outro fio. Ver cat_revision_items em catalog.h.
+// BUMPS ON EVERY ITEM CHANGE, not just on block swap: list mark (inList),
+// progress, item added or replaced. Exists so whoever shows a LIST DERIVED from
+// the catalog (the Saved panel) can ask "did anything change?" in O(1) per
+// frame, instead of comparing the count and first item — the snapshot the panel
+// used didn't see mark changes and, when it fired, the rebuild walked the whole
+// catalog (2000 items of 15 KB each, a cache miss per item on the TV's ARM).
+// Atomic: discovery writes from another thread. See cat_revision_items in
+// catalog.h.
 static unsigned catChanges;
 static void changed(void) { __atomic_add_fetch(&catChanges, 1u, __ATOMIC_RELEASE); }
 
-// O progresso de reproducao e uma posicao, nao uma prova de que o titulo foi
-// marcado como assistido. O historico do Trakt fica separado, por identidade
-// estavel, para que uma troca do catalogo nao transforme indice em identidade
-// e para que um progresso alto nao masque um historico real conhecido.
+// Playback progress is a position, not proof the title was marked watched.
+// Trakt history is kept separately, by stable identity, so a catalog swap
+// doesn't turn an index into an identity and high progress doesn't mask a known
+// real history.
 typedef struct {
   char imdb[32];
   char kind[8];
@@ -225,8 +226,8 @@ static int history_pos(const char *imdb, const char *kind, int create) {
   return pos;
 }
 
-// Leitura interna da modal: -1 = historico ainda nao consultado, 0 = nao
-// visto confirmado, 1 = visto confirmado.
+// Internal read for the modal: -1 = history not queried yet, 0 = confirmed not
+// watched, 1 = confirmed watched.
 int cat_history_state_id(const char *imdb, const char *kind);
 void cat_history_set_id(const char *imdb, const char *kind, int watched);
 int cat_history_state_item(int idx_) {
@@ -235,10 +236,10 @@ int cat_history_state_item(int idx_) {
   return cat_history_state_id(it->imdb, it->kind);
 }
 
-// A MESMA LEITURA POR ID, para quem nao tem indice: o menu aberto pelo painel
-// de Salvos fala de um titulo que pode nao estar no catalogo (veio so da lista
-// local, ver saved_panel.c). A tabela ja e por IMDb + tipo; o indice acima so
-// servia para chegar nesses dois campos.
+// THE SAME READ BY ID, for whoever has no index: the menu opened from the Saved
+// panel is about a title that may not be in the catalog (it came only from the
+// local list, see saved_panel.c). The table is already by IMDb + type; the
+// index above only served to reach those two fields.
 int cat_history_state_id(const char *imdb, const char *kind) {
   int p;
   if (!imdb || !imdb[0]) return -1;
@@ -277,8 +278,8 @@ void cat_item_set_watched(const CatItem *c, int watched) {
   }
 }
 
-// Atualiza o retrato de historico somente depois de uma resposta 2xx do
-// Trakt. A chave e o IMDb sem sufixo de episodio, nunca o indice do vetor.
+// Updates the history snapshot only after a 2xx answer from Trakt. The key is
+// the IMDb id without an episode suffix, never the array index.
 void cat_history_set_id(const char *imdb, const char *kind, int watched) {
   int p = history_pos(imdb, kind, 1);
   if (p < 0) return;
@@ -286,33 +287,33 @@ void cat_history_set_id(const char *imdb, const char *kind, int watched) {
   history[p].known = 1;
 }
 
-// Compatibilidade para chamadores antigos que so conhecem o IMDb. A serie e
-// inferida do proprio catalogo quando possivel; o sufixo de episodio e o
-// fallback para itens que ainda nao entraram no vetor.
+// Compatibility for old callers that only know the IMDb id. The series is
+// inferred from the catalog itself when possible; the episode suffix is the
+// fallback for items not yet in the array.
 const char *cat_kind_by_imdb(const char *imdb) {
   int i = cat_index_by_imdb(imdb);
   if (i >= 0 && cat_item(i)) return cat_item(i)->kind;
   return (imdb && strchr(imdb, ':')) ? "series" : "movie";
 }
 
-// Quantas faixas ja existem. Sem este numero nao da para zerar SO a cauda nova,
-// e era por nao existir que a funcao abaixo zerava tudo.
+// How many ranges exist. Without this number you can't clear ONLY the new tail,
+// and its absence is why the function below cleared everything.
 static int nTracks;
 
-// CRESCER O VETOR NAO PODE APAGAR OS EPISODIOS DE QUEM JA ESTAVA NELE.
+// GROWING THE ARRAY MUST NOT ERASE THE EPISODES OF WHAT WAS ALREADY IN IT.
 //
-// Esta funcao fazia memset no vetor INTEIRO, e e chamada por cat_append e
-// pelo append em lote — dois caminhos que so ADICIONAM ao fim e NAO mexem no
-// indice de ninguem. O efeito, medido na C9: a pagina de detalhe de "Os
-// Aspones" publicava os 7 episodios aos 13,8 s (`[desc] ... 7 episodios
-// publicados`, `[t] episodios na tela`), o proximo titulo que a descoberta
-// acrescentava zerava epCount de todo mundo, e a secao de episodios sumia da
-// pagina — com o D-pad pulando de "Temporadas" direto para as abas, porque
-// secao com zero colunas e intransponivel (focus.c). O dono via a pagina de uma
-// serie sem lugar nenhum onde ver os episodios.
+// This function did a memset on the WHOLE array, and it's called by cat_append
+// and the batch append — two paths that only ADD at the end and DON'T touch
+// anyone's index. The effect, measured on the C9: the "Os Aspones" detail page
+// published its 7 episodes at 13.8 s (`[desc] ... 7 episodes published`, `[t]
+// episodes on screen`), the next title discovery appended cleared everyone's
+// epCount, and the episodes section vanished from the page — with the D-pad
+// jumping from "Seasons" straight to the tabs, because a section with zero
+// columns can't be entered (focus.c). The owner saw a series page with nowhere
+// to see the episodes.
 //
-// Quem PRECISA invalidar tudo e cat_set_all, onde os indices realmente
-// mudam — e la a chamada e explicita, logo abaixo de `nEps = 0`.
+// What NEEDS to invalidate everything is cat_set_all, where the indexes really
+// change — and there the call is explicit, just below `nEps = 0`.
 static void ensureTracks(int howmany) {
   int *a, *b;
   if (howmany < 1) return;
@@ -320,8 +321,8 @@ static void ensureTracks(int howmany) {
   b = realloc(epCount, sizeof(int) * (size_t)howmany);
   if (a) epIni = a;
   if (b) epCount = b;
-  // realloc NAO inicializa o que cresceu: a cauda nova sai com lixo, e um
-  // epCount de lixo faz cat_episode ler fora do vetor de episodios.
+  // realloc does NOT initialize what grew: the new tail comes out with garbage,
+  // and a garbage epCount makes cat_episode read outside the episode array.
   if (howmany > nTracks) {
     size_t new_ones = (size_t)(howmany - nTracks);
     if (epIni) memset(epIni + nTracks, 0, sizeof(int) * new_ones);
@@ -330,14 +331,15 @@ static void ensureTracks(int howmany) {
   nTracks = howmany;
 }
 
-// Troca de catalogo: os indices mudaram e nenhuma faixa antiga vale.
+// Catalog swap: indexes changed and no old range is valid.
 static void resetTracks(int howmany) {
   nTracks = 0;
   ensureTracks(howmany);
 }
 static int n = 0;
 
-// Copia o campo ate o proximo '|' (ou fim de linha), sem estourar o destino.
+// Copies the field up to the next '|' (or end of line), without overflowing the
+// destination.
 static const char *field(const char *p, char *dest, size_t size) {
   size_t k = 0;
   while (*p && *p != '|' && *p != '\n') {
@@ -362,7 +364,7 @@ int cat_load(const char *dirArt) {
     char rel[512];
     const char *p = line;
     p = field(p, rel, sizeof rel);
-    // os caminhos no arquivo sao relativos a pasta de arte
+    // paths in the file are relative to the art folder
     if (rel[0]) snprintf(it->backdrop, sizeof it->backdrop, "%s/%s", dirArt, rel);
     else it->backdrop[0] = 0;
     snprintf(it->backdropCatalog, sizeof it->backdropCatalog, "%s", it->backdrop);
@@ -374,12 +376,12 @@ int cat_load(const char *dirArt) {
     else it->logo[0] = 0;
     p = field(p, it->title_text, sizeof it->title_text);
     p = field(p, it->genre_name, sizeof it->genre_name);
-    // O catalogo do pacote guarda o genero JA COMPOSTO e em ingles
-    // ("Filme  ·  Science Fiction  ·  Action"). Traduz cada pedaco entre os
-    // separadores; o primeiro ("Filme"/"Programa de TV") ja vem em portugues e
-    // atravessa a tabela sem mudanca. Feito aqui, na leitura, porque `genero` e
-    // lido por varias telas e traduzir no desenho deixaria cada uma resolver
-    // por conta propria.
+    // The package catalog stores the genre ALREADY COMPOSED and in English
+    // ("Movie  ·  Science Fiction  ·  Action"). Translates each piece between
+    // the separators; the first ("Filme"/"Programa de TV") already comes in
+    // Portuguese and goes through the table unchanged. Done here, at read time,
+    // because `genero` is read by several screens and translating at draw time
+    // would leave each one to sort it out alone.
     { char out2[sizeof it->genre_name]; size_t o = 0;
       const char *q = it->genre_name;
       const char *SEP = "  \xc2\xb7  ";
@@ -389,14 +391,14 @@ int cat_load(const char *dirArt) {
         const char *pt;
         if (n >= sizeof part) n = sizeof part - 1;
         memcpy(part, q, n); part[n] = 0;
-        // O PRIMEIRO PEDACO NAO E GENERO, e por isso nao pode ir por
-        // desc_genre_pt. Ele e o rotulo do tipo, e o pacote ja o guarda em
-        // PORTUGUES ("Filme  ·  Science Fiction"): desc_genre_pt so sabe
-        // ingles->portugues e, com o ingles ligado, devolve tudo intacto. O
-        // resultado era "Programa de TV  ·  Action  ·  Adventure" numa
-        // interface inteira em ingles — generos certos, so o tipo em
-        // portugues. Relatado numa OLED48A2PUA e reproduzido aqui.
-        // i18n() e quem tem as chaves Filme->Movie e Programa de TV->TV Show.
+        // THE FIRST PIECE IS NOT A GENRE, and so it can't go through
+        // desc_genre_pt. It's the type label, and the package already stores it
+        // in PORTUGUESE ("Filme  ·  Science Fiction"): desc_genre_pt only knows
+        // English->Portuguese and, with English on, returns everything intact.
+        // The result was "Programa de TV  ·  Action  ·  Adventure" in an
+        // all-English UI — right genres, only the type in Portuguese. Reported
+        // on an OLED48A2PUA and reproduced here. i18n() has the keys
+        // Filme->Movie and Programa de TV->TV Show.
         pt = o ? desc_genre_pt(part) : i18n(part);
         o += (size_t)snprintf(out2 + o, sizeof out2 - o, "%s%s",
                               o ? SEP : "", pt);
@@ -413,10 +415,10 @@ int cat_load(const char *dirArt) {
   }
   fclose(f);
 
-  // ids.txt e um arquivo A PARTE, uma linha "tt1234567<TAB>movie|series" por
-  // titulo, na mesma ordem. Ficou fora de catalogo.txt para nao mexer na ordem
-  // das colunas de um arquivo que ja tem parser e dados. Sem ele o app roda
-  // igual, so nao consegue perguntar fontes aos addons.
+  // ids.txt is a SEPARATE file, one line "tt1234567<TAB>movie|series" per
+  // title, in the same order. It was kept out of catalogo.txt so as not to
+  // touch the column order of a file that already has a parser and data.
+  // Without it the app runs the same, it just can't ask addons for sources.
   snprintf(path_str, sizeof path_str, "%s/ids.txt", dirArt);
   f = fopen(path_str, "r");
   if (f) {
@@ -439,9 +441,10 @@ int cat_load(const char *dirArt) {
     printf("catalog: %d ids\n", i);
   }
 
-  // Elenco vem num arquivo separado, uma linha por titulo, na mesma ordem:
-  // "nome~papel~foto;nome~papel~foto|direcao". Separado porque tem tamanho bem
-  // diferente do resto e mudaria a linha do catalogo a cada ator a mais.
+  // Cast comes in a separate file, one line per title, in the same order:
+  // "name~role~photo;name~role~photo|direction". Separate because its size is
+  // very different from the rest and it would change the catalog line with each
+  // extra actor.
   snprintf(path_str, sizeof path_str, "%s/elenco.txt", dirArt);
   FILE *fe = fopen(path_str, "r");
   if (fe) {
@@ -477,10 +480,11 @@ int cat_load(const char *dirArt) {
     fclose(fe);
   }
 
-  // extra.txt: "nota|logoProv|nomeProv|progresso|temporada|episodio|remainingMin", na
-  // mesma ordem. O progresso entrou como QUARTA coluna para nao invalidar
-  // arquivos antigos: faltando, o campo fica 0 e a barra some, que e o
-  // comportamento certo para quem nunca comecou o titulo.
+  // extra.txt:
+  // "rating|providerLogo|providerName|progress|season|episode|remainingMin", in the
+  // same order. Progress went in as the FOURTH column so as not to invalidate
+  // old files: missing, the field is 0 and the bar disappears, which is right for
+  // someone who never started the title.
   snprintf(path_str, sizeof path_str, "%s/extra.txt", dirArt);
   FILE *fx = fopen(path_str, "r");
   if (fx) {
@@ -496,20 +500,21 @@ int cat_load(const char *dirArt) {
       q = field(q, c6, sizeof c6);
       field(q, c7, sizeof c7);
       items[i].rating = atoi(c1);
-      // PROGRESSO E MINUTOS RESTANTES NAO ENTRAM, e as colunas ficam para nao
-      // invalidar o arquivo de quem ainda o gera.
+      // PROGRESS AND REMAINING MINUTES ARE NOT READ, and the columns stay so as
+      // not to invalidate the file for whoever still generates it.
       //
-      // extra.txt e um retrato do acervo de QUEM EMPACOTOU, e a quarta coluna e
-      // o quanto ELE assistiu de cada titulo. Num pacote distribuido isso vira
-      // barra de progresso em filme que a pessoa nunca abriu — e, junto com a
-      // fileira de reserva da home, "Continuar assistindo" cheio de titulo de
-      // estranho no primeiro arranque. E o issue #19, e e a mesma classe do
-      // art/collections.json que saiu do .ipk: dado do empacotador exibido como
-      // se fosse do usuario.
+      // extra.txt is a snapshot of the library of WHOEVER PACKAGED IT, and the
+      // fourth column is how much THEY watched of each title. In a distributed
+      // package that becomes a progress bar on movies the person never opened —
+      // and, together with Home's fallback row, "Continue watching" full of a
+      // stranger's titles on first startup. That's issue #19, the same class as
+      // the art/collections.json that left the .ipk: packager data shown as if
+      // it were the user's.
       //
-      // O progresso de verdade chega logo abaixo, de progress.c, e depois da
-      // conta e do Trakt pelo sync. Temporada e episodio ficam: sao metadados do
-      // titulo (qual episodio o pacote descreve), nao consumo de ninguem.
+      // Real progress arrives just below, from progress.c, and later from the
+      // account and Trakt via sync. Season and episode stay: they're title
+      // metadata (which episode the package describes), not anyone's
+      // consumption.
       (void)c4; (void)c7;
       items[i].season = atoi(c5);
       items[i].episode2  = atoi(c6);
@@ -519,19 +524,19 @@ int cat_load(const char *dirArt) {
     fclose(fx);
   }
 
-  // Progresso gravado NESTE app (progress.c). Vem depois de extra.txt de
-  // proposito — o que se assistiu aqui e mais recente que o retrato trazido do
-  // app web.
+  // Progress recorded IN THIS app (progress.c). Comes after extra.txt on
+  // purpose — what was watched here is newer than the snapshot brought from the
+  // web app.
   { int applied = applyProgressOfDisk();
     if (applied) printf("catalog: %d progresses from this app\n", applied); }
 
-  // episodios.txt: "indice|temporada|episodio|nome|duracao|data|sinopse".
-  // Indice na frente porque so parte dos titulos tem episodio — uma linha por
-  // titulo, como nos outros arquivos, desperdicaria a maioria das linhas.
+  // episodios.txt: "index|season|episode|name|duration|date|synopsis". Index
+  // first because only some titles have episodes — one line per title, as in
+  // the other files, would waste most lines.
   snprintf(path_str, sizeof path_str, "%s/episodios.txt", dirArt);
   { FILE *fe2 = fopen(path_str, "r");
     nEps = 0;
-    resetTracks(nAllocated);   // carga do zero: nenhuma faixa antiga vale
+    resetTracks(nAllocated);   // fresh load: no old range is valid
     if (fe2) {
       while (nEps < CAT_EP_MAX && fgets(line, sizeof line, fe2)) {
         char c1[8], c2[8], c3[8];
@@ -569,103 +574,107 @@ int cat_load(const char *dirArt) {
   return n;
 }
 
-// --- CACHE EM DISCO ----------------------------------------------------------
+// --- DISK CACHE
+// ---------------------------------------------------------------
 //
-// Ver a nota em catalog.h. O cabecalho carrega a versao E o sizeof(CatItem):
-// e o sizeof que protege de verdade, porque acrescentar um campo na struct
-// muda o layout sem que ninguem se lembre de subir a versao a mao.
-// SO O PROTOTIPO, e nao #include "settings.h": aquele cabecalho puxa
-// <SDL2/SDL.h>, e catalog.c e compilado sem SDL por tests/catcache.sh — que e
-// justamente o teste deste cache. Incluir o cabecalho troca um teste leve por
-// um que precisa da biblioteca grafica inteira para conferir um fwrite.
+// See the note in catalog.h. The header carries the version AND
+// sizeof(CatItem):
+// the sizeof is what really protects, because adding a field to the struct
+// changes the layout without anyone remembering to bump the version by hand.
+// ONLY THE PROTOTYPE, not #include "settings.h": that header pulls in
+// <SDL2/SDL.h>, and catalog.c is compiled without SDL by tests/catcache.sh —
+// which is precisely this cache's test. Including the header swaps a light test
+// for one that needs the whole graphics library to check an fwrite.
 int settings_lang_english(void);
 
 #define CACHE_MAGIC  0x4E56434Bu   /* "NVCK" */
-// VERSAO 2: o cabecalho passou a carregar a identidade do dono. Subir a versao
-// nao e formalidade — um arquivo da versao 1 lido com esta struct daria um
-// usuario de lixo e um perfil de lixo, e a comparacao abaixo o recusaria por
-// acaso em vez de por regra.
-// VERSAO 3: o cabecalho passou a carregar o IDIOMA. `CatItem.genero` guarda o
-// rotulo do tipo JA TRADUZIDO ("Programa de TV · Drama"), montado na hora de
-// analisar — e o cache grava o CatItem inteiro. Sem este campo, uma home
-// gravada em portugues continuava dizendo "Programa de TV" e "Filme" depois de
-// a pessoa mudar para ingles, para sempre, enquanto o resto da tela (que passa
-// por i18n a cada desenho) ja estava traduzido. Relatado numa OLED48A2PUA.
-// VERSAO 4: CatItem.elenco cresceu de 6 para CAT_CAST_MAX (12) no issue #94.
-// O cabecalho ja grava sizeof(CatItem) e recusaria o arquivo por tamanho — a
-// versao sobe mesmo assim para o motivo da recusa ser o campo novo, e nao um
-// "tamanho diferente" que ninguem lembra de onde veio.
-// VERSAO 6: o vinculo do Trakt passou a ser POR PERFIL (trakt_auth.c). Ate a 5
-// o perfil 2 sem Trakt proprio usava o do perfil 1, e o cache gravado com o
-// perfil 2 guarda a watchlist, o "continuar" e as listas do Trakt do 1 com o
-// cabecalho dizendo "perfil 2" — a identidade confere e a home do 2 abriria
-// com o Trakt do 1 ate a rede substituir. O formato NAO mudou: um arquivo da 5
-// com perfil 1 continua certo (era o dono daquele Trakt) e e aceito, para o
-// perfil 1 nao pagar um arranque sem cache por nada; o de qualquer outro
-// perfil e recusado e apagado.
+// VERSION 2: the header started carrying the owner's identity. Bumping the
+// version isn't a formality — a version 1 file read with this struct would give
+// a garbage user and a garbage profile, and the comparison below would reject
+// it by chance instead of by rule.
+// VERSION 3: the header started carrying the LANGUAGE. `CatItem.genero` stores
+// the type label ALREADY TRANSLATED ("Programa de TV · Drama"), built at parse
+// time — and the cache stores the whole CatItem. Without this field, a Home
+// saved in Portuguese kept saying "Programa de TV" and "Filme" after the person
+// switched to English, forever, while the rest of the screen (which goes
+// through i18n on every draw) was already translated. Reported on an
+// OLED48A2PUA.
+// VERSION 4: CatItem.elenco grew from 6 to CAT_CAST_MAX (12) in issue #94. The
+// header already stores sizeof(CatItem) and would reject the file by size — the
+// version goes up anyway so the rejection reason is the new field, not a
+// "different size" nobody remembers the origin of.
+// VERSION 6: the Trakt link became PER PROFILE (trakt_auth.c). Up to 5, profile
+// 2 without its own Trakt used profile 1's, and the cache saved with profile 2
+// holds profile 1's watchlist, "continue" and Trakt lists with the header
+// saying "profile 2" — the identity matches and profile 2's Home would open
+// with profile 1's Trakt until the network replaced it. The format did NOT
+// change: a version 5 file with profile 1 is still right (it was that Trakt's
+// owner) and is accepted, so profile 1 doesn't pay a cacheless startup for
+// nothing; any other profile's is rejected and deleted.
 #define CACHE_VERSION 6
 #define CACHE_VERSION_SO_P1 5
 
 typedef struct {
   unsigned magic, version, sizeItem, sizeRow;
   int nItems, nRows;
-  // DE QUEM E ESTE CACHE. Ver a nota de cat_erase_cache em catalog.h: sem
-  // estes dois campos, a primeira abertura depois de trocar de conta ou de
-  // perfil mostrava a home da ANTERIOR — watchlist, continuar assistindo e o
-  // feed de amigos com nome e avatar — ate a rede substituir. E nao e so
-  // estetico: cada CatRow leva `base[600]`, campo desse tamanho porque o
-  // Xperience embute um JWT no CAMINHO (ver catalog.h). O arquivo carrega
-  // credencial de addon do usuario anterior.
-  char user[64];   // `sub` do JWT; "" quando deslogado
+  // WHOSE CACHE THIS IS. See the cat_erase_cache note in catalog.h: without
+  // these two fields, the first launch after switching account or profile
+  // showed the PREVIOUS one's Home — watchlist, continue watching and the
+  // friends feed with name and avatar — until the network replaced it. And it's
+  // not just
+  // cosmetic: each CatRow carries `base[600]`, a field that size because
+  // Xperience embeds a JWT in the PATH (see catalog.h). The file carries the
+  // previous user's addon credential.
+  char user[64];   // JWT `sub`; "" when signed out
   int  profile;        // profiles_active()
-  int  english;        // settings_lang_english() quando o arquivo foi escrito
+  int  english;        // settings_lang_english() when the file was written
 } CacheCab;
 
-// Quem esta logado AGORA. Chamada nas duas pontas — gravar e ler — e por isso o
-// arquivo so e aceito por quem o escreveu.
+// Who is signed in NOW. Called at both ends — write and read — so the file is
+// only accepted by whoever wrote it.
 //
-// `sub` e nao o token: o access_token ROTACIONA na renovacao, e chavear por ele
-// faria a mesma pessoa perder o cache toda vez que a sessao se renovasse.
+// `sub` and not the token: the access_token ROTATES on renewal, and keying by
+// it would make the same person lose the cache every time the session renewed.
 static void identityCurrent(char *usr, size_t size, int *profile) {
   const char *u = session_user();
   snprintf(usr, size, "%s", u ? u : "");
   *profile = profiles_active();
 }
 
-// Ultima pasta em que o cache foi procurado ou gravado. Existe so para
-// cat_erase_cache, que e chamada do logout e nao tem `dirArt` nenhum na mao.
+// Last folder where the cache was looked for or written. Exists only for
+// cat_erase_cache, which is called on logout and has no `dirArt` at hand.
 //
-// Sem trava, e de proposito: data_dir() nao muda depois de data_start,
-// entao o fio da descoberta reescreve aqui sempre os MESMOS bytes que o fio
-// principal ja escreveu no arranque. Uma trava protegeria uma escrita que nao
-// muda nada — e o unico caso em que o valor difere, data_dir() vazia, e o
-// aparelho onde nada e gravavel e portanto nao ha cache nenhum em disputa.
+// No lock, on purpose: data_dir() doesn't change after data_start, so the
+// discovery thread always rewrites here the SAME bytes the main thread already
+// wrote at startup. A lock would protect a write that changes nothing — and the
+// only case where the value differs, an empty data_dir(), is the device where
+// nothing is writable and so there's no cache to fight over.
 static char dirCache[512];
 
-// A PASTA GRAVAVEL GANHA DE `dirArt`, E A ESCOLHA MORA AQUI E NAO NOS
-// CHAMADORES.
+// THE WRITABLE FOLDER WINS OVER `dirArt`, AND THE CHOICE LIVES HERE, NOT IN THE
+// CALLERS.
 //
-// `dirArt` e o PACOTE. No alvo Tizen ele e /app/art, que vem de
-// --preload-file (tools/tizen.sh) e portanto e MEMFS: RAM, apagada a cada
-// recarga. Gravar la NAO FALHA — o fopen devolve um FILE*, o fwrite escreve, o
-// rename funciona, e nada disso sobrevive a fechar o app. O efeito medido e que
-// no Tizen este cache nunca existiu na pratica: toda abertura refazia os ~30
-// pedidos e esperava os 14,5 s que a nota de catalog.h registra.
+// `dirArt` is the PACKAGE. On the Tizen target it's /app/art, which comes from
+// --preload-file (tools/tizen.sh) and is therefore MEMFS: RAM, wiped on every
+// reload. Writing there does NOT FAIL — fopen returns a FILE*, fwrite writes,
+// rename works, and none of it survives closing the app. The measured effect is
+// that on Tizen this cache never really existed: every launch redid the ~30
+// requests and waited the 14.5 s the catalog.h note records.
 //
-// O app ja resolveu isto uma vez para o cache de ARTE — src/main.c aponta
-// tex_cache_dir para data_dir()/cache pelo mesmo motivo e com a mesma nota.
+// The app already solved this once for the ART cache — src/main.c points
+// tex_cache_dir at data_dir()/cache for the same reason and with the same note.
 //
-// Aqui a regra fica DENTRO do modulo, e nao nos chamadores, porque o leitor
-// (home.c) e o escritor (discovery.c) sao arquivos diferentes: corrigindo num
-// so, os dois passariam a discordar sobre onde o arquivo esta, que e pior que o
-// defeito. Assim as duas pontas mudam juntas por construcao.
+// Here the rule stays INSIDE the module, not in the callers, because the reader
+// (home.c) and the writer (discovery.c) are different files: fixing only one,
+// they'd disagree about where the file is, which is worse than the bug. This
+// way both ends change together by construction.
 //
-// ORDEM DE ARRANQUE, que e o que faz isto funcionar: data_start roda em
-// main.c ANTES de app_start, e e app_start quem chama home_start e
-// portanto cat_read_cache. data_dir() ja e valido na leitura.
+// STARTUP ORDER, which is what makes this work: data_start runs in main.c
+// BEFORE app_start, and app_start calls home_start and so cat_read_cache.
+// data_dir() is already valid at read time.
 //
-// `data_dir()` pode ser "" quando nenhum candidato aceitou escrita (ver
-// src/data.h) — nesse caso volta-se ao comportamento de sempre.
+// `data_dir()` can be "" when no candidate accepted writes (see src/data.h) —
+// then it falls back to the usual behaviour.
 static void pathCache(const char *dirArt, char *dst, size_t size) {
   const char *d = data_dir();
   if (!d || !*d) d = (dirArt && *dirArt) ? dirArt
@@ -674,40 +683,40 @@ static void pathCache(const char *dirArt, char *dst, size_t size) {
   snprintf(dst, size, "%s/catalogo-rede.bin", d);
 }
 
-// GRAVAR BINARIO POR FORA DE data_write, DE PROPOSITO E COM AS CONTAS FEITAS.
+// WRITING BINARY OUTSIDE data_write, ON PURPOSE AND WITH THE MATH DONE.
 //
-// data_write mede o conteudo com strlen (ver src/data.h) e portanto para no
-// primeiro zero — inutil para um despejo de struct. Mas ela nao e so um fwrite:
-// ela tambem toma a trava do sistema de arquivos e marca a descarga. Quem grava
-// por fora fica devendo as duas, e as duas importam justamente no alvo para
-// onde este arquivo esta se mudando:
+// data_write measures content with strlen (see src/data.h) and so stops at the
+// first zero — useless for a struct dump. But it isn't just an fwrite:
+// it also takes the filesystem lock and marks the flush. Whoever writes outside
+// it owes both, and both matter exactly on the target this file is moving to:
 //
-//   TRAVA — cat_write_cache roda no FIO DA DESCOBERTA. No WASM o sistema de
-//   arquivos e uma estrutura JavaScript compartilhada entre os workers e NAO e
-//   segura entre fios; o sintoma medido em data.c de ignorar isso foi o app
-//   inteiro CONGELAR, sem erro nenhum, com o fio de sync escrevendo enquanto o
-//   laco principal descarregava. Despejar 1,7 MB de catalogo e esse cenario.
+// LOCK — cat_write_cache runs on the DISCOVERY THREAD. In WASM the filesystem
+// is a JavaScript structure shared between workers and is NOT thread-safe; the
+// symptom measured in data.c of ignoring this was the whole app FREEZING, with
+// no error at all, with the sync thread writing while the main loop flushed.
+// Dumping 1.7 MB of catalog is that scenario.
 //
-//   DESCARGA — no Emscripten o fclose so mexe no IDBFS em RAM. Quem leva o
-//   arquivo ao IndexedDB e data_sync(), no laco principal, e ela so faz
-//   algo quando alguem marcou sujo. Sem data_mark_dirty aqui, trocar de pasta
-//   nao resolveria nada: o cache continuaria morrendo ao fechar, so que numa
-//   pasta diferente.
+// FLUSH — in Emscripten fclose only touches IDBFS in RAM. What takes the file
+// to IndexedDB is data_sync(), on the main loop, and it only does something
+// when someone marked it dirty. Without data_mark_dirty here, switching folders
+// would solve nothing: the cache would keep dying on close, just in a different
+// folder.
 //
-// Estas tres funcoes publicas de data.h nao tinham NENHUM chamador ate agora
-// (tex_cache.c grava sem elas); as travas internas equivalentes ja rodam dentro
-// de data_write e de data_sync, entao o mecanismo esta vivo — o que
-// faltava era alguem de fora usa-lo.
+// These three public data.h functions had NO callers until now (tex_cache.c
+// writes without them); the equivalent internal locks already run inside
+// data_write and data_sync, so the mechanism is alive — what was missing was
+// someone outside using it.
 //
-// SUJO PESADO (0) e nao leve (1), ao contrario do cache de imagens: este
-// arquivo e escrito UMA vez por sessao, quando o catalogo completo chega
-// (~14,5 s depois de abrir), e nao a cada quadro. O atraso do leve e de 15 s —
-// o bastante para o dono fechar o app logo depois de a home assentar e perder
-// exatamente o que este cache existe para guardar. Uma descarga a mais por
-// sessao e o preco, e ela ainda pega carona na proxima escrita do sync.
+// HEAVY dirty (0) and not light (1), unlike the image cache: this file is
+// written ONCE per session, when the full catalog arrives (~14.5 s after
+// opening), not every frame. The light delay is 15 s — enough for the owner to
+// close the app right after Home settles and lose exactly what this cache
+// exists to keep. One extra flush per session is the price, and it still
+// piggybacks on sync's next write.
 //
-// Fora do Emscripten as tres sao no-op dentro de data.c; mante-las fora do
-// build nativo evita arrastar data.c para testes que so querem o catalogo.
+// Outside Emscripten all three are no-ops inside data.c; keeping them out of
+// the native build avoids dragging data.c into tests that only want the
+// catalog.
 #ifdef __EMSCRIPTEN__
 #define CACHE_FS_LOCK()   data_fs_lock()
 #define CACHE_FS_FREE()  data_fs_free()
@@ -725,9 +734,9 @@ int cat_erase_cache(void) {
   CACHE_FS_LOCK();
   was = (remove(path_str) == 0);
   CACHE_FS_FREE();
-  // A REMOCAO TAMBEM PRECISA SER DESCARREGADA. No Tizen apagar so do IDBFS em
-  // RAM deixa o arquivo intacto no IndexedDB, e ele volta inteiro na proxima
-  // abertura — um logout que nao apagou nada, com a aparencia de ter apagado.
+  // REMOVAL MUST BE FLUSHED TOO. On Tizen deleting only from IDBFS in RAM
+  // leaves the file intact in IndexedDB, and it comes back whole on the next
+  // launch — a logout that deleted nothing, looking like it did.
   if (was) {
     CACHE_MARK_DIRTY();
     printf("[cat] catalog cache erased\n");
@@ -736,8 +745,8 @@ int cat_erase_cache(void) {
   return was;
 }
 
-// Chamado pela descoberta quando o catalogo COMPLETO da rede substitui o do
-// cache. A partir daqui a tela ja e a desta sessao.
+// Called by discovery when the FULL network catalog replaces the cached one.
+// From here on the screen is this session's.
 void cat_cache_replaced(void) { cameOfCache = 0; }
 
 int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
@@ -747,13 +756,13 @@ int cat_write_cache_if_identity(const char *dirArt, const char *ownerExpected,
   FILE *f;
   if (n < 1 && nRows_ < 1) return 0;
   pathCache(dirArt, path_str, sizeof path_str);
-  // Grava num temporario e renomeia: quem le na proxima abertura nunca pega
-  // arquivo pela metade se o app for fechado no meio da escrita.
+  // Writes to a temp file and renames: whoever reads on the next launch never
+  // gets a half file if the app is closed mid-write.
   snprintf(tmp, sizeof tmp, "%s.tmp", path_str);
-  // Zerar o cabecalho INTEIRO antes de preencher: `usuario` tem 64 bytes e o
-  // `sub` usa 36. Sem isto o resto seria lixo de pilha, e o arquivo deixaria de
-  // ser identico para o mesmo estado — o que torna qualquer conferencia byte a
-  // byte impossivel e vaza pedaco de pilha para o disco.
+  // Zero the WHOLE header before filling it: `usuario` is 64 bytes and `sub`
+  // uses 36. Without this the rest would be stack garbage, and the file would
+  // stop being identical for the same state — which makes any byte-for-byte
+  // check impossible and leaks bits of stack to disk.
   memset(&c, 0, sizeof c);
   c.magic = CACHE_MAGIC; c.version = CACHE_VERSION;
   c.english = settings_lang_english();
@@ -809,7 +818,7 @@ int cat_read_cache(const char *dirArt) {
   f = fopen(path_str, "rb");
   if (!f) return 0;
   if (fread(&c, sizeof c, 1, f) != 1) { fclose(f); return 0; }
-  // RECUSA em vez de ler torto. Struct diferente = arquivo de outra build.
+  // REJECTS instead of misreading. Different struct = file from another build.
   if (c.magic != CACHE_MAGIC ||
       !(c.version == CACHE_VERSION ||
         (c.version == CACHE_VERSION_SO_P1 && c.profile == 1)) ||
@@ -821,22 +830,24 @@ int cat_read_cache(const char *dirArt) {
     remove(path_str);
     return 0;
   }
-  // CACHE DE OUTRA PESSOA E RECUSADO E APAGADO, nao apenas ignorado.
+  // SOMEONE ELSE'S CACHE IS REJECTED AND DELETED, not just ignored.
   //
-  // Ignorar deixaria o arquivo em disco, e ele leva os catalogos da conta
-  // anterior com a `base` de cada fileira — que no Xperience carrega um JWT
-  // dentro do proprio caminho. Um cache que sobra e credencial que sobra.
+  // Ignoring would leave the file on disk, and it carries the previous
+  // account's catalogs with each row's `base` — which on Xperience holds a JWT
+  // inside the path itself. A leftover cache is a leftover credential.
   //
-  // Apagar aqui e a rede de seguranca, nao a porta da frente: o logout deve
-  // chamar cat_erase_cache (ver catalog.h). Esta verificacao tambem cobre o
-  // caso que o logout nao ve — trocar de PERFIL dentro da mesma conta, que nao
-  // passa por sync_forget_user.
+  // Deleting here is the safety net, not the front door: logout must call
+  // cat_erase_cache (see catalog.h). This check also covers the case logout
+  // doesn't see — switching PROFILE within the same account, which doesn't go
+  // through sync_forget_user.
   c.user[sizeof c.user - 1] = 0;
   identityCurrent(user, sizeof user, &profile);
-  // O IDIOMA ENTRA NA MESMA COMPARACAO, e pelo mesmo motivo dos outros dois:
-  // o arquivo carrega texto ja montado para um idioma. Subir a versao invalida
-  // os arquivos antigos UMA VEZ; sem esta linha, trocar de idioma depois disso
-  // nao invalidaria nada e a home voltaria a dizer "Programa de TV" em ingles.
+  // LANGUAGE GOES INTO THE SAME COMPARISON, for the same reason as the other
+  // two:
+  // the file carries text already built for one language. Bumping the version
+  // invalidates old files ONCE; without this line, switching language after
+  // that would invalidate nothing and Home would again say "Programa de TV" in
+  // English.
   if (strcmp(c.user, user) != 0 || c.profile != profile ||
       c.english != settings_lang_english()) {
     fclose(f);
@@ -861,8 +872,8 @@ int cat_read_cache(const char *dirArt) {
     nRead = c.nRows;
   }
   fclose(f);
-  // Reaproveita o caminho de troca de bloco, que ja e o seguro para o fio de
-  // desenho — e o que corta as janelas de fileira pelo tamanho real.
+  // Reuses the block-swap path, which is already the safe one for the drawing
+  // thread — and which cuts the row windows to the real size.
   cat_set_all(new_one, c.nItems, reads_f, nRead);
   cameOfCache = 1;
   free(new_one);
@@ -873,12 +884,12 @@ int cat_read_cache(const char *dirArt) {
 
 int cat_of_cache(void) { return cameOfCache; }
 
-// ASSINATURA DE UM CATALOGO: o que a home DESENHA dele — fileiras (chave,
-// titulo, janela) e a identidade de cada item (imdb, tipo). FNV-1a sobre isso.
-// Arte, sinopse e contagens nao entram: mudam sem que a home mude de forma.
-// Serve para a descoberta saber se o que ela acabou de montar e o MESMO que ja
-// esta na tela, e nesse caso nao publicar — publicar igual e remontar a home
-// por nada, que e o "ela fica recarregando" do dono.
+// A CATALOG'S SIGNATURE: what Home DRAWS from it — rows (key, title, window)
+// and each item's identity (imdb, type). FNV-1a over that. Art, synopsis and
+// counts don't go in: they change without Home changing shape. Lets discovery
+// know whether what it just built is the SAME as what's on screen, and in that
+// case not publish — publishing the same thing rebuilds Home for nothing, which
+// is the owner's "it keeps reloading".
 unsigned long cat_signature_of(const CatItem *list, int count,
                                 const CatRow *fl, int nf) {
   unsigned long h = 2166136261UL;
@@ -887,8 +898,8 @@ unsigned long cat_signature_of(const CatItem *list, int count,
 #define MIX(str) for (p = (str); p && *p; p++) { h ^= (unsigned char)*p; h *= 16777619UL; }
   for (i = 0; i < nf; i++) {
     MIX(fl[i].key2); MIX(fl[i].title_text); MIX(fl[i].kind);
-    // A URL efetiva faz parte do contrato visual: trocar a origem mantendo o
-    // mesmo id deve forcar a nova linha a chegar a Home.
+    // The effective URL is part of the visual contract: changing the origin
+    // while keeping the same id must force the new row to reach Home.
     MIX(fl[i].base); MIX(fl[i].catId);
     h ^= (unsigned long)fl[i].ini * 31UL + (unsigned long)fl[i].n; h *= 16777619UL;
     h ^= (unsigned long)fl[i].state; h *= 16777619UL;
@@ -914,12 +925,13 @@ unsigned long cat_signature(void) {
 
 int cat_n(void) { return __atomic_load_n(&n, __ATOMIC_ACQUIRE); }
 
-// PONTEIRO E CONTAGEM DA MESMA TROCA. A troca publica `n = 0`, o ponteiro e
-// `n` novo, nessa ordem — mas o ARM da TV nao garante que outro fio veja as
-// escritas na ordem feita sem barreira, e ler o `n` novo (maior) com o ponteiro
-// velho indexa alem do fim do bloco velho. Com release/acquire, reler o
-// ponteiro depois da contagem e achar o mesmo prova que os dois sao do mesmo
-// bloco; se mudou no meio, le de novo.
+// POINTER AND COUNT FROM THE SAME SWAP. The swap publishes `n = 0`, the pointer
+// and the new `n`, in that order — but the TV's ARM doesn't guarantee another
+// thread sees writes in order without a barrier, and reading the new (larger)
+// `n` with the old pointer indexes past the end of the old block. With
+// release/acquire, re-reading the pointer after the count and finding the same
+// one proves both are from the same block; if it changed in between, read
+// again.
 const CatItem *cat_item(int i) {
   for (;;) {
     CatItem *p = __atomic_load_n(&items, __ATOMIC_ACQUIRE);
@@ -930,7 +942,7 @@ const CatItem *cat_item(int i) {
   }
 }
 
-// ":<digitos>:<digitos>" e so isso — o sufixo de temporada/episodio.
+// ":<digits>:<digits>" and nothing else — the season/episode suffix.
 static int ehSuffixEp(const char *r) {
   int n = 0;
   if (*r != ':') return 0;
@@ -942,23 +954,24 @@ static int ehSuffixEp(const char *r) {
   return n && !*r;
 }
 
-// ERA "compara so ate o primeiro ':'", porque serie com progresso e guardada
-// como "tt123:2:1" e quem procura tem so "tt123". O corte cego cobrava caro em
-// id que NAO e do IMDb: canal e "cs:channel:<hash>", e o primeiro ':' cai logo
-// depois do prefixo de duas letras — todo canal virava "cs", qualquer um
-// "achava" o primeiro da lista, e clicar num abria outro (#37, relato apos a
-// 1.0.42: "jumps to a different channel"). O mesmo valia para "kitsu:12345".
+// It WAS "compare only up to the first ':'", because a series with progress is
+// stored as "tt123:2:1" and the searcher only has "tt123". The blind cut cost
+// dearly on
+// ids that AREN'T IMDb: a channel is "cs:channel:<hash>", and the first ':'
+// falls right after the two-letter prefix — every channel became "cs", any of
+// them "found" the first in the list, and clicking one opened another (#37,
+// report after
+// 1.0.42: "jumps to a different channel"). The same went for "kitsu:12345".
 //
-// A regra agora nao adivinha pelo prefixo: ou os dois ids sao iguais, ou o que
-// sobra de um lado e EXATAMENTE ":<temporada>:<episodio>". E o unico sufixo que
-// este codigo mesmo cria.
+// The rule now doesn't guess from the prefix: either both ids are equal, or
+// what's left on one side is EXACTLY ":<season>:<episode>". It's the only
+// suffix this code itself creates.
 static int sameTitle(const char *a, const char *b) {
   size_t in, nb;
   if (!strcmp(a, b)) return 1;
-  // O que pode sobrar de um lado e SO ":<temporada>:<episodio>", que e como o
-  // progresso de serie e chaveado. Quem procura tem o id do titulo; quem esta
-  // guardado pode ter o episodio grudado. Qualquer outra diferenca e outro
-  // titulo.
+  // What may be left on one side is ONLY ":<season>:<episode>", which is how
+  // series progress is keyed. The searcher has the title id; the stored one may
+  // have the episode attached. Any other difference is another title.
   in = strlen(a); nb = strlen(b);
   { const char *lon = in > nb ? a : b, *cur = in > nb ? b : a;
     size_t nc = in > nb ? nb : in;
@@ -1014,10 +1027,10 @@ void cat_apply_progress(int idx_,double pos,double dur,int season,int episode) {
   cat_point_episode(idx_,season,episode);changed();
 }
 
-// Reaplica o que esta em progress.c sobre itens[]. Os registros vem do mais
-// novo para o mais antigo, e cada titulo recebe so o primeiro que casar: numa
-// serie com varios episodios gravados, e o episodio mais recente que a fileira
-// e o "Retomar" querem mostrar.
+// Reapplies what's in progress.c onto itens[]. Records come newest to oldest,
+// and each title takes only the first that matches: on a series with several
+// episodes recorded, the latest episode is what the row and "Resume" want to
+// show.
 static int applyProgressOfDisk(void) {
   ProgLog *records=calloc(PROG_MAX,sizeof *records);
   if(!records)return 0;
@@ -1045,40 +1058,41 @@ static int applyProgressOfDisk(void) {
 void cat_reapply_progress(void) { applyProgressOfDisk(); }
 
 
-// TIRA O ITEM DA JANELA DA FILEIRA QUE O CONTEM. Issue #22.
+// REMOVES THE ITEM FROM THE WINDOW OF THE ROW THAT HOLDS IT. Issue #22.
 //
-// cat_reset_progress, logo abaixo, apaga o que a legenda desenha — mas o card
-// CONTINUA na fileira, agora sem barra, ate a proxima remontagem do catalogo.
-// Foi o que o relator descreveu depois do conserto das tres fontes: "e removido
-// mesmo, mas so some quando eu fecho o app e abro de novo".
+// cat_reset_progress, just below, erases what the caption draws — but the card
+// STAYS in the row, now without a bar, until the next catalog rebuild. That's
+// what the reporter described after the three-sources fix: "it really is
+// removed, but only disappears when I close the app and open it again".
 //
-// COMO, sem quebrar as outras fileiras: as janelas sao disjuntas e contiguas
-// (ver CatRow em catalog.h), entao um item pertence a UMA fileira so.
-// Encolher `n` e deslocar o resto DENTRO da janela nao move nenhum indice de
-// outra fileira — o que sobra e um slot orfao no fim, que fileira nenhuma
-// referencia. Compactar o vetor de itens, que seria o reflexo obvio, faria o
-// contrario: mudaria o `ini` de todas as fileiras seguintes.
+// HOW, without breaking the other rows: windows are disjoint and contiguous (see
+// CatRow in catalog.h), so an item belongs to ONE row only. Shrinking `n` and
+// shifting the rest WITHIN the window moves no index of another row — what's
+// left is an orphan slot at the end that no row references. Compacting the item
+// array, the obvious reflex, would do the
+// opposite: it would change the `ini` of all following rows.
 //
-// ORDEM DAS DUAS ESCRITAS, e ela importa porque o fio de desenho le sem trava:
-// `n` desce PRIMEIRO. Um leitor no meio disso ve a fileira uma unidade menor
-// com o conteudo ainda antigo — um quadro com o card repetido no pior caso —,
-// nunca um indice fora da janela. Na ordem inversa ele leria o slot orfao.
+// ORDER OF THE TWO WRITES, and it matters because the drawing thread reads
+// without a lock:
+// `n` goes down FIRST. A reader in the middle sees the row one shorter with the
+// old content — at worst one frame with a repeated card —, never an index
+// outside the window. In the reverse order it would read the orphan slot.
 //
-// A REVISAO SOBE AQUI TAMBEM (medido em 22/09, tests/cwremover.sh). A home
-// (syncRows) ganhou na 1.4 um guarda curto por contadores: com
-// cat_revision, row_revision, col_revision e o numero de fileiras iguais ela sai
-// sem olhar as janelas. Esta funcao encolhia `n` sem bumpar nada, entao a home
-// seguia com a contagem VELHA: o card tirado era coberto pelo vizinho e o
-// ultimo aparecia duas vezes (o slot orfao), e so a proxima republicacao
-// acertava a fileira. So quando a fileira esvaziava — nRows_ mudava — a home
-// via na hora. E o mesmo contrato de cat_swap_resume, que faz a mesma
-// operacao por troca de bloco e sempre bumpou.
+// THE REVISION BUMPS HERE TOO (measured 22/09, tests/cwremover.sh). Home
+// (syncRows) got a short counter guard in 1.4: with cat_revision, row_revision,
+// col_revision and the number of rows equal it leaves without looking at
+// windows. This function shrank `n` without bumping anything, so Home kept the
+// OLD count: the removed card was covered by its neighbour and the last one
+// showed twice (the orphan slot), and only the next republish fixed the row.
+// Only when the row emptied — nRows_ changed — did Home see it at once. It's the
+// same contract as cat_swap_resume, which does the same operation by block swap
+// and always bumped.
 //
-// AS FAIXAS DE EPISODIO ANDAM JUNTO com os itens: epIni/epCount sao por indice,
-// e deslocar so os itens deixava cada titulo apos o tirado com os episodios do
-// vizinho na pagina de detalhe.
+// EPISODE RANGES MOVE ALONG with the items: epIni/epCount are per index, and
+// shifting only the items left each title after the removed one with its
+// neighbour's episodes on the detail page.
 //
-// Chamar com pubLock tomada. `r` e a fileira que contem `indice`.
+// Call with pubLock held. `r` is the row that holds `indice`.
 static void removeDaWindow(int r, int idx_) {
   CatRow *f = &rows_[r];
   int howmany, orphan;
@@ -1093,8 +1107,8 @@ static void removeDaWindow(int r, int idx_) {
     }
   }
   if (epCount && orphan < nTracks) epCount[orphan] = 0;
-  // Fileira que esvaziou sai da lista, senao a home desenha um titulo com
-  // nada embaixo. Mesmo protocolo: zera a contagem antes de mexer no vetor.
+  // A row that emptied leaves the list, otherwise Home draws a title with
+  // nothing under it. Same protocol: zero the count before touching the array.
   if (f->n < 1) {
     int k, total = nRows_;
     nRows_ = 0;
@@ -1113,10 +1127,10 @@ int cat_remove_item_da_row(int idx_) {
     CatRow *f = &rows_[r];
     char name_str[sizeof f->key2];
     if (idx_ < f->ini || idx_ >= f->ini + f->n) continue;
-    // COPIA O NOME ANTES, porque a compactacao em removeDaWindow sobrescreve
-    // fils[r] com a fileira seguinte — ler f->chave depois dela imprime o nome
-    // ERRADO. O teste pegou: tirando os tres itens da "retomada", a terceira
-    // linha dizia "populares".
+    // COPIES THE NAME FIRST, because the compaction in removeDaWindow
+    // overwrites fils[r] with the next row — reading f->chave after it prints
+    // the WRONG name. The test caught it: removing the three "resume" items,
+    // the third line said "popular".
     snprintf(name_str, sizeof name_str, "%s", f->key2);
     removeDaWindow(r, idx_);
     printf("[cat] item %d removed from row \"%s\"\n", idx_, name_str);
@@ -1128,8 +1142,8 @@ int cat_remove_item_da_row(int idx_) {
   return 0;
 }
 
-// FRACO pelo mesmo motivo de tend_register no topo: os testes leves compilam
-// catalog.c sem progress.c. No app progress.c define a de verdade.
+// WEAK for the same reason as tend_register at the top: the light tests compile
+// catalog.c without progress.c. In the app progress.c defines the real one.
 __attribute__((weak)) int prog_removed_wins(const char *imdb, long long instantMs) {
   (void)imdb; (void)instantMs; return 0;
 }
@@ -1140,9 +1154,9 @@ static int rowResume(void) {
   return -1;
 }
 
-// Tira da janela de "Continuar assistindo" os itens para os quais `quer`
-// responde 1. Do fim para o comeco, para o indice seguinte nao andar debaixo
-// do laco. pubLock tomada. Devolve quantos saíram.
+// Removes from the "Continue watching" window the items for which `quer`
+// answers 1. End to start, so the next index doesn't move under the loop.
+// pubLock held. Returns how many left.
 static int pruneResume(int (*wants)(const CatItem *, const void *), const void *u) {
   int r = rowResume(), i, taken_out = 0;
   if (r < 0) return 0;
@@ -1151,7 +1165,7 @@ static int pruneResume(int (*wants)(const CatItem *, const void *), const void *
     { int was = nRows_;
       removeDaWindow(r, i);
       taken_out++;
-      if (nRows_ != was) break; }   // esvaziou: a fileira nao existe mais
+      if (nRows_ != was) break; }   // emptied: the row no longer exists
   }
   return taken_out;
 }
@@ -1163,22 +1177,21 @@ static int sameWorkThat(const CatItem *c, const void *u) {
   return a[0] && !strcmp(a, b);
 }
 
-// A remocao vence o item: ver prog_removed_wins. resumedMs e o paused_at do
-// Trakt/Simkl ou o lastWatched da conta; 0 perde, e a propria funcao consulta o
-// registro local para o caso "assistiu de novo aqui".
+// Removal beats the item: see prog_removed_wins. resumedMs is Trakt/Simkl's
+// paused_at or the account's lastWatched; 0 loses, and the function itself
+// checks the local record for the "watched again here" case.
 static int removedWins(const CatItem *c, const void *u) {
   (void)u;
   return c->imdb[0] && prog_removed_wins(c->imdb, c->resumedMs);
 }
 
-// "TIRAR DE CONTINUAR ASSISTINDO", NA HORA E POR IDENTIDADE.
+// "REMOVE FROM CONTINUE WATCHING", AT ONCE AND BY IDENTITY.
 //
-// Por imdb, e nao pelo indice que a modal guardou: o fio de
-// desc_redo_resume troca o bloco (cat_swap_resume) a qualquer
-// instante, e um indice de antes da troca tiraria OUTRO titulo. Sob pubLock a
-// busca e a remocao enxergam o mesmo bloco. Tira TODOS os cards da mesma obra
-// na janela — episodios diferentes da mesma serie sao um card so para quem
-// esta olhando.
+// By imdb, not by the index the modal kept: the desc_redo_resume thread swaps
+// the block (cat_swap_resume) at any moment, and an index from before the swap
+// would remove ANOTHER title. Under pubLock the lookup and the removal see the
+// same block. Removes ALL cards of the same work in the window — different
+// episodes of the same series are one card to the viewer.
 int cat_remove_resume(const char *imdb) {
   int k;
   if (!imdb || !imdb[0]) return 0;
@@ -1192,9 +1205,9 @@ int cat_remove_resume(const char *imdb) {
 
 void cat_reset_progress(int idx_) {
   if (idx_ < 0 || idx_ >= n) return;
-  // Os quatro campos que a home le para decidir se o card entra em "Continuar
-  // assistindo" e o que escrever na legenda dele. Zerar so `progresso` deixaria
-  // a linha "T1, E8 · 16 min" desenhada sobre um card sem barra.
+  // The four fields Home reads to decide whether the card goes into "Continue
+  // watching" and what to write in its caption. Clearing only `progresso` would
+  // leave the "S1, E8 · 16 min" line drawn over a card with no bar.
   items[idx_].progress   = 0;
   items[idx_].remainingMin = 0;
   items[idx_].season   = 0;
@@ -1226,9 +1239,9 @@ unsigned cat_revision_items(void) { return __atomic_load_n(&catChanges, __ATOMIC
 
 int cat_n_episodes(int indexItem) {
   int m = cat_n();
-  // epCount so nasce em ensureTracks, que em cat_load vem DEPOIS de
-  // aplicar o progresso do disco — e aplicar progresso de serie pergunta
-  // pelos episodios. Sem esta guarda o arranque caia com progresso gravado.
+  // epCount only comes to life in ensureTracks, which in cat_load comes AFTER
+  // applying the disk progress — and applying series progress asks for the
+  // episodes. Without this guard startup crashed with progress stored.
   if (m < 1 || !epCount) return 0;
   indexItem = ((indexItem % m) + m) % m;
   return epCount[indexItem];
@@ -1266,33 +1279,34 @@ int cat_copy_row(const char *key2, CatItem *out2, int max,
   return 0;
 }
 
-// ACRESCENTA UM titulo ao fim do catalogo e devolve o indice dele.
+// APPENDS a title to the end of the catalog and returns its index.
 //
-// Existe para o titulo que veio de FORA: um credito na filmografia de um ator
-// ou um item de "Mais como este" que o catalogo do dono nao tem. Sem isto o
-// item ficava apagado e nao abria, o que deixava a filmografia decorativa.
+// Exists for titles that came from OUTSIDE: a credit in an actor's filmography
+// or a "More like this" item the owner's catalog doesn't have. Without this the
+// item stayed greyed out and didn't open, which made the filmography
+// decorative.
 //
-// Usa a MESMA troca de bloco de cat_set_all, pelo mesmo motivo (leitor no
-// fio de desenho dentro do bloco antigo), com duas diferencas:
-//   - acrescenta no FIM, entao as janelas (ini,n) das fileiras continuam
-//     valendo e nao precisam ser derrubadas;
-//   - `n` NAO e zerado: subir a contagem depois que o bloco novo ja esta
-//     publicado e seguro, e zerar faria a home piscar a cada titulo aberto.
+// Uses the SAME block swap as cat_set_all, for the same reason (a reader on the
+// drawing thread inside the old block), with two differences:
+// - appends at the END, so the rows' (ini,n) windows stay
+// valid and don't need to be dropped;
+// - `n` is NOT zeroed: raising the count after the new block is already
+// published is safe, and zeroing would make Home flicker on every title opened.
 void cat_set_in_list(int i, int inList) {
   if (!items || n <= 0 || i < 0 || i >= n) return;
-  // SO SOBE A REVISAO SE MUDOU DE FATO: os reconciliadores (saved.c,
-  // account_lib.c) remarcam o que ja estava marcado, e uma revisao que sobe sem
-  // mudanca faria o painel de Salvos reconstruir a toa.
+  // ONLY BUMPS THE REVISION IF SOMETHING REALLY CHANGED: the reconcilers
+  // (saved.c, account_lib.c) re-mark what was already marked, and a revision
+  // bumping without change would make the Saved panel rebuild for nothing.
   if (items[i].inList == (inList ? 1 : 0)) return;
   items[i].inList = inList ? 1 : 0;
   changed();
 }
 
-// O MESMO TITULO VIVE EM VARIAS FILEIRAS, cada uma com a sua copia do CatItem
-// (a watchlist do Trakt, "Trending", uma colecao). Marcar so a copia do cartao
-// segurado deixava as outras dizendo o contrario: salvar pelo Trending nao
-// acendia o da watchlist, e remover pelo Trending deixava a copia da watchlist
-// marcada — o menu seguinte voltava a oferecer "Remover" para algo ja removido.
+// THE SAME TITLE LIVES IN SEVERAL ROWS, each with its own copy of the CatItem
+// (Trakt watchlist, "Trending", a collection). Marking only the held card's
+// copy left the others saying the opposite: saving from Trending didn't light
+// up the watchlist one, and removing from Trending left the watchlist copy
+// marked — the next menu offered "Remove" again for something already removed.
 int cat_set_in_list_imdb(const char *imdb, int inList) {
   int i, k = 0;
   if (!items || n <= 0 || !imdb || !imdb[0]) return 0;
@@ -1310,25 +1324,25 @@ int cat_imdb_in_list(const char *imdb) {
   return 0;
 }
 
-// Atualiza um espelho de item somente quando o indice ainda pertence ao bloco
-// atualmente publicado. A modal pode receber a resposta do worker depois que
-// a descoberta trocou o catalogo; nesse caso ignorar e seguro, escrever por um
-// indice antigo poderia alterar outro titulo.
+// Updates an item mirror only when the index still belongs to the currently
+// published block. The modal may get the worker's answer after discovery
+// swapped the catalog; then ignoring is safe, writing through an old index
+// could change another title.
 void cat_update_item(int i, const CatItem *item) {
   if (!item || !items || n <= 0 || i < 0 || i >= n) return;
   items[i] = *item;
   changed();
 }
 
-// Acrescenta N de UMA VEZ. cat_append copia o catalogo inteiro a cada
-// chamada, e a busca a chamava POR RESULTADO: com 300 titulos no acervo sao
-// ~2,3 MB por copia, vezes 40 resultados, no fio de DESENHO, a cada tecla. Era
-// o travamento que aparecia como "a busca engasga quando digito".
+// Appends N AT ONCE. cat_append copies the whole catalog on every call, and
+// search called it PER RESULT: with 300 titles in the library that's ~2.3 MB
+// per copy, times 40 results, on the DRAWING thread, on every key. That was the
+// freeze that showed up as "search stutters when I type".
 //
-// Uma troca de bloco so, seguindo a mesma ordem de cat_set: zera `n` antes
-// de trocar o ponteiro (o desenho ve catalogo vazio por um quadro em vez de ler
-// memoria liberada) e nao libera o bloco velho aqui — um leitor pode estar
-// dentro dele; ele morre em cat_frame, depois do quadro em curso.
+// A single block swap, following the same order as cat_set: zero `n` before
+// swapping the pointer (drawing sees an empty catalog for a frame instead of
+// reading freed memory) and don't free the old block here — a reader may be
+// inside it; it dies in cat_frame, after the current frame.
 int cat_append_batch(const CatItem *v, int count, int *outIdx) {
   CatItem *new_one;
   int newN, k;
@@ -1355,18 +1369,18 @@ int cat_append_batch(const CatItem *v, int count, int *outIdx) {
   return count;
 }
 
-// Ver catalog.h. Mesma troca de bloco de cat_append_batch (acrescenta no
-// FIM, janelas continuam valendo, `n` nao zera), feita inteira sob pubLock:
-// quem chama e o fio da descoberta, e o de "Continuar assistindo" pode estar
-// trocando o bloco ao mesmo tempo.
+// See catalog.h. Same block swap as cat_append_batch (appends at the END,
+// windows stay valid, `n` isn't zeroed), done entirely under pubLock:
+// the caller is the discovery thread, and the "Continue watching" one may be
+// swapping the block at the same time.
 int cat_merge_lists(const CatItem *v, int count) {
   CatItem *new_one;
   int m, k, i, marked = 0, new_ones = 0;
   if (!v || count < 1) return 0;
   pthread_mutex_lock(&pubLock);
-  // NADA MUDA, NADA SE COPIA. E o caso comum da volta silenciosa (a mesma
-  // lista de cinco minutos atras): cada troca de bloco copia o catalogo
-  // inteiro, e o CatItem passa de 15 KB.
+  // NOTHING CHANGES, NOTHING IS COPIED. It's the common case of the quiet pass
+  // (the same list as five minutes ago): each block swap copies the whole
+  // catalog, and CatItem is over 15 KB.
   { int missing = 0;
     for (k = 0; k < count && !missing; k++) {
       int found = 0;
@@ -1442,13 +1456,13 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
   if (!newRows || nNew < 1 || n < 1) return;
   q = nNew > CAT_ROW_MAX ? CAT_ROW_MAX : nNew;
   pthread_mutex_lock(&pubLock);
-  // A JANELA QUE ESTA PUBLICADA VENCE A DA MONTAGEM, para a mesma chave. Quem
-  // chama (desc_rebuild_rows) republica o retrato da ultima montagem
-  // completa, e ele nao sabe do que mudou depois SEM REDE: um card tirado de
-  // "Continuar assistindo" (cat_remove_resume) ou uma refacao da fileira
-  // (cat_swap_resume, que desliza o `ini` das seguintes). Sem isto o
-  // proximo sync que remonta as fileiras devolvia n=3 a uma janela que ja era
-  // n=2 — o card "voltava" como o primeiro item da fileira de baixo.
+  // THE PUBLISHED WINDOW WINS OVER THE BUILT ONE, for the same key. The caller
+  // (desc_rebuild_rows) republishes the snapshot of the last full build, and it
+  // doesn't know what changed since WITHOUT NETWORK: a card removed from
+  // "Continue watching" (cat_remove_resume) or a row rebuild (cat_swap_resume,
+  // which slides the following `ini`s). Without this the next sync that
+  // rebuilds rows gave n=3 back to a window that was already n=2 — the card
+  // "came back" as the first item of the row below.
   { static CatRow adjust[CAT_ROW_MAX];
     int r;
     for (k = 0; k < q; k++) {
@@ -1457,13 +1471,14 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
         if (!strcmp(rows_[r].key2, adjust[k].key2)) {
           adjust[k].ini = rows_[r].ini; adjust[k].n = rows_[r].n; break;
         }
-      // Chave que saiu da lista publicada porque ESVAZIOU (o ultimo card de
-      // "Continuar assistindo" tirado) nao volta com a janela velha.
+      // A key that left the published list because it EMPTIED (the last
+      // "Continue watching" card removed) doesn't come back with the old
+      // window.
       if (r == nRows_ && !strcmp(adjust[k].key2, "continue_watching")) adjust[k].n = 0;
     }
-    // E a que NASCEU depois da montagem (cat_swap_resume cria a fileira
-    // quando o primeiro titulo entra em progresso) nao some: entra na frente,
-    // onde build() e cat_swap_resume a poem.
+    // And one BORN after the build (cat_swap_resume creates the row when the
+    // first title goes into progress) doesn't vanish: it goes in front, where
+    // build() and cat_swap_resume put it.
     { int cw = rowResume(), has = 0;
       for (k = 0; k < q; k++) if (!strcmp(adjust[k].key2, "continue_watching")) has = 1;
       if (cw >= 0 && !has && q < CAT_ROW_MAX) {
@@ -1472,9 +1487,9 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
         q++;
       } }
     newRows = adjust; }
-  // IGUAL AO QUE ESTA: nao mexe. A remontagem sem rede roda a cada sync e a
-  // cada ajuste de fileira; quando o resultado e o mesmo conjunto na mesma
-  // ordem, zerar e reescrever as fileiras faz a home se reconstruir por nada.
+  // SAME AS WHAT'S THERE: don't touch. The no-network rebuild runs on every
+  // sync and every row setting; when the result is the same set in the same
+  // order, zeroing and rewriting the rows makes Home rebuild for nothing.
   if (q == nRows_) {
     int same = 1;
     for (k = 0; k < q && same; k++)
@@ -1485,7 +1500,7 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
           newRows[k].state != rows_[k].state) same = 0;
     if (same) { pthread_mutex_unlock(&pubLock); return; }
   }
-  nRows_ = 0;                 // ver a nota em catalog.h: zera antes de mexer
+  nRows_ = 0;                 // see the note in catalog.h: zero before touching
   for (k = 0; k < q; k++) {
     CatRow f = newRows[k];
     if (f.ini < 0 || f.ini > n || (f.n < 1 && !f.state)) continue;
@@ -1493,12 +1508,12 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
     rows_[v++] = f;
   }
   nRows_ = v;
-  // BUMPA A REVISAO sempre que as fileiras mudaram. cat_set_all e
-  // cat_swap_resume ja fazem isto; sem isto aqui, cat_republish_rows
-  // (usada por desc_rebuild_rows na mudanca de ordem/colecao/limite sem
-  // rede) trocava fils[] sem avisar ninguem — e a home so percebia na proxima
-  // publicacao da descoberta. Agora cat_revision() e um guarda correto do
-  // estado das fileiras, usado por syncRows em home.c.
+  // BUMPS THE REVISION whenever the rows changed. cat_set_all and
+  // cat_swap_resume already do this; without it here, cat_republish_rows (used
+  // by desc_rebuild_rows on no-network order/collection/limit changes) swapped
+  // fils[] without telling anyone — and Home only noticed on discovery's next
+  // publish. Now cat_revision() is a correct guard of the row state, used by
+  // syncRows in home.c.
   catRevision++; changed();
   pthread_mutex_unlock(&pubLock);
 }
@@ -1506,29 +1521,28 @@ void cat_republish_rows(const CatRow *newRows, int nNew) {
 void cat_set_all(const CatItem *list, int count,
                       const CatRow *newRows, int nNew) {
   if (count < 0 || count > CAT_MAX || (count > 0 && !list)) return;
-  // TROCA DE BLOCO, sem realloc no lugar.
+  // BLOCK SWAP, no in-place realloc.
   //
-  // cat_set roda no fio da descoberta enquanto o desenho le itens[] no fio
-  // principal. Com realloc, o bloco antigo e LIBERADO e o desenho passa a ler
-  // memoria morta — foi assim que o app comecou a morrer em home_draw
-  // assim que o catalogo cresceu de 40 para 303. Enquanto era vetor estatico o
-  // endereco nunca mudava e o problema nao existia.
+  // cat_set runs on the discovery thread while drawing reads itens[] on the
+  // main thread. With realloc, the old block is FREED and drawing reads dead
+  // memory — that's how the app started dying in home_draw as soon as the
+  // catalog grew from 40 to 303. While it was a static array the address never
+  // changed and the problem didn't exist.
   //
-  // A ordem das tres linhas abaixo e o que torna isto seguro sem trava:
-  // zerar `n` primeiro faz o desenho tratar o catalogo como vazio por um
-  // quadro (nao desenha nada), e so depois o ponteiro e a contagem sobem. O
-  // bloco antigo NAO e liberado aqui: um leitor pode estar dentro dele neste
-  // instante. Ele morre em cat_frame, quando o quadro em curso termina (ver
-  // aposentar, no topo).
+  // The order of the three lines below is what makes this safe without a lock:
+  // zeroing `n` first makes drawing treat the catalog as empty for a frame
+  // (draws nothing), and only then do the pointer and count go up. The old
+  // block is NOT freed here: a reader may be inside it right now. It dies in
+  // cat_frame, when the current frame ends (see aposentar, at the top).
   {
     int newN = count > CAT_MAX ? CAT_MAX : count;
     CatItem *new_one = malloc(sizeof(CatItem) * (size_t)(newN > 0 ? newN : 1));
     if (!new_one) return;
     if (newN > 0) memcpy(new_one, list, sizeof(CatItem) * (size_t)newN);
-    // Historico de ORDEM por fileira (trend.h), ANTES da troca e sobre os
-    // parametros — le e grava arquivo, e depois da troca `novo` pode ser
-    // liberado por uma publicacao seguinte.
-    // Arte de host de addon -> imdb, para a reserva de arte (#67).
+    // Per-row ORDER history (trend.h), BEFORE the swap and on the parameters —
+    // reads and writes a file, and after the swap `novo` may be freed by a
+    // later publish.
+    // Art from an addon host -> imdb, for the art fallback (#67).
     { int k; for (k = 0; k < newN; k++) {
         if (new_one[k].poster[0])   art_fallback_register(new_one[k].poster,   new_one[k].imdb, 1);
         if (new_one[k].backdrop[0]) art_fallback_register(new_one[k].backdrop, new_one[k].imdb, 0); } }
@@ -1541,9 +1555,9 @@ void cat_set_all(const CatItem *list, int count,
         if (f.n > 0) tend_register(&f, new_one);
       }
     }
-    // As fileiras caem JUNTO com `n`. Elas sao janelas (ini,n) no vetor de
-    // itens; deixar as antigas de pe por um quadro enquanto o vetor troca faz o
-    // desenho ler fora da faixa.
+    // Rows drop TOGETHER with `n`. They're (ini,n) windows into the item array;
+    // leaving the old ones standing for a frame while the array swaps makes
+    // drawing read out of range.
     pthread_mutex_lock(&pubLock);
     __atomic_store_n(&n, 0, __ATOMIC_RELEASE);
     nRows_ = 0;
@@ -1556,53 +1570,53 @@ void cat_set_all(const CatItem *list, int count,
       int v = 0;
       for (k = 0; k < q; k++) {
         CatRow f = newRows[k];
-        // Corta a janela pelo que sobrou de verdade. Um catalogo que respondeu
-        // menos itens do que o esperado deixaria a fileira apontando para o
-        // vizinho.
+        // Cuts the window to what's really left. A catalog that answered fewer
+        // items than expected would leave the row pointing at its neighbour.
         if (f.ini < 0 || f.ini > n || (f.n < 1 && !f.state)) continue;
         if (f.ini + f.n > n) f.n = n - f.ini;
         rows_[v++] = f;
       }
       nRows_ = v;
     }
-    // O CICLO COMPLETO TAMBEM NAO TRAZ DE VOLTA. build() chama
-    // montarContinuar no comeco e publica aqui dezenas de segundos depois (os
-    // manifestos): uma remocao feita nesse meio passaria. Ver a mesma poda em
-    // cat_swap_resume. As faixas de episodio que ela desloca sao zeradas
-    // logo abaixo de qualquer jeito.
+    // THE FULL CYCLE DOESN'T BRING IT BACK EITHER. build() calls
+    // montarContinuar at the start and publishes here tens of seconds later
+    // (the manifests): a removal made in between would slip through. See the
+    // same pruning in cat_swap_resume. The episode ranges it shifts are cleared
+    // just below anyway.
     pruneResume(removedWins, NULL);
     pthread_mutex_unlock(&pubLock);
   }
-  // Episodios do catalogo anterior nao valem para o novo: os indices mudaram.
+  // The previous catalog's episodes aren't valid for the new one: the indexes
+  // changed.
   nEps = 0;
   resetTracks(nAllocated);
   catRevision++; changed();
   (void)0;
-  // O progresso e por imdb e vive em progress.c, entao sobrevive a troca —
-  // mas precisa ser reaplicado, porque os itens novos nasceram zerados. E aqui
-  // que uma linha da conta que antes nao casava com nada passa a casar, quando
-  // o titulo dela entra no catalogo.
+  // Progress is by imdb and lives in progress.c, so it survives the swap — but
+  // must be reapplied, because the new items were born zeroed. This is where an
+  // account line that didn't match anything before starts matching, when its
+  // title enters the catalog.
   applyProgressOfDisk();
 }
 
-// TROCA SO A JANELA DE "CONTINUAR ASSISTINDO" (issue #38).
+// SWAPS ONLY THE "CONTINUE WATCHING" WINDOW (issue #38).
 //
-// A fileira so era refeita dentro de build(), no ciclo completo da descoberta.
-// Fora dele, nada a recompunha: sair do player atualizava o progresso do item
-// no lugar (cat_save_progress_ep), mas um titulo que ENTROU em progresso
-// nao aparecia na fileira e um que TERMINOU nao saia dela ate o ciclo
-// seguinte — o "nao atualiza ou demora" do relato. O progresso da conta, que
-// chega pelo sync fora de qualquer ciclo, caia no mesmo vazio.
+// The row was only rebuilt inside build(), in discovery's full cycle. Outside
+// it, nothing recomposed it: leaving the player updated the item's progress in
+// place (cat_save_progress_ep), but a title that STARTED progress didn't show
+// in the row and one that FINISHED didn't leave it until the next cycle — the
+// report's "doesn't update or takes long". Account progress, which arrives via
+// sync outside any cycle, fell into the same gap.
 //
-// A cirurgia e uma troca de bloco igual a de cat_set_all: a janela da
-// fileira fica sempre em ini=0 (os dois pontos de publicacao a poem la), entao
-// o vetor novo e [itens novos][resto do acervo a partir do fim da janela
-// velha]. As fileiras seguintes andam `delta` posicoes no `ini` — janelas sao
-// disjuntas, entao nenhuma outra muda de conteudo. Fileira esvaziada sai da
-// lista; fileira que nao existia entra na posicao 0, onde build() a poria.
+// The surgery is a block swap like cat_set_all's: the row window is always at
+// ini=0 (both publish points put it there), so the new array is [new
+// items][rest of the library from the end of the old window]. Following rows
+// move `delta` positions in `ini` — windows are disjoint, so no other changes
+// content. An emptied row leaves the list; a row that didn't exist goes in at
+// position 0, where build() would put it.
 //
-// Roda sob pubLock: a descoberta pode estar trocando o catalogo neste mesmo
-// instante, e duas trocas simultaneas liberariam o mesmo bloco duas vezes.
+// Runs under pubLock: discovery may be swapping the catalog at this very
+// moment, and two simultaneous swaps would free the same block twice.
 void cat_swap_resume(const CatItem *list, int count) {
   CatRow fresh_ones[CAT_ROW_MAX];
   CatItem *new_one;
@@ -1648,14 +1662,15 @@ void cat_swap_resume(const CatItem *list, int count) {
   __atomic_store_n(&n, newN, __ATOMIC_RELEASE);
   memcpy(rows_, fresh_ones, sizeof *fresh_ones * (size_t)nv);
   nRows_ = nv;
-  // A REFACAO NAO TRAZ DE VOLTA O QUE FOI TIRADO. montarContinuar ja filtra,
-  // mas um fio que montou ANTES da remocao e publica DEPOIS dela passaria o
-  // item velho; sob a mesma trava de cat_remove_resume, ou a remocao ja
-  // marcou (e a poda pega aqui) ou ela vem depois (e tira por imdb).
+  // THE REBUILD DOESN'T BRING BACK WHAT WAS REMOVED. montarContinuar already
+  // filters, but a thread that built BEFORE the removal and publishes AFTER it
+  // would let the old item through; under the same lock as cat_remove_resume,
+  // either the removal already marked it (and the pruning catches it here) or
+  // it comes after (and removes by imdb).
   { int pruned = pruneResume(removedWins, NULL);
     count -= pruned; }
   pthread_mutex_unlock(&pubLock);
-  // Os indices andaram: nenhuma faixa de episodio vale para o item novo.
+  // Indexes moved: no episode range is valid for the new item.
   nEps = 0;
   resetTracks(nAllocated);
   catRevision++; changed();
@@ -1669,12 +1684,13 @@ void cat_set_episodes(int indexItem, const CatEp *list, int count) {
   if (!list || count < 1 || m < 1) return;
   indexItem = ((indexItem % m) + m) % m;
   if (count > CAT_EP_MAX) count = CAT_EP_MAX;
-  // Anexa no fim do vetor comum. Trocar de temporada varias vezes acumula, mas
-  // o teto de CAT_EP_MAX segura e o custo de compactar nao se paga.
+  // Appends at the end of the shared array. Switching seasons several times
+  // accumulates, but the CAT_EP_MAX ceiling holds and compacting doesn't pay
+  // off.
   if (nEps + count > CAT_EP_MAX) {
     nEps = 0;
-    // Invalidar os indices antes de reutilizar o armazenamento: senao outra
-    // serie passa a exibir os episodios da obra que acabou de ser carregada.
+    // Invalidate the indexes before reusing the storage: otherwise another
+    // series starts showing the episodes of the work just loaded.
     memset(epCount,0,(size_t)nAllocated*sizeof *epCount);
     memset(epIni,0,(size_t)nAllocated*sizeof *epIni);
   }
@@ -1684,8 +1700,8 @@ void cat_set_episodes(int indexItem, const CatEp *list, int count) {
   nEps += count;
 }
 
-// Generos de um item, como uma lista de trechos separados por " · ". O primeiro
-// campo e sempre "Filme"/"Programa de TV" e nao conta como genero.
+// An item's genres, as a list of pieces separated by " · ". The first field is
+// always "Filme"/"Programa de TV" and doesn't count as a genre.
 static int sharesGenre(const CatItem *a, const CatItem *b) {
   const char *p = a->genre_name;
   int first = 1;
@@ -1723,8 +1739,8 @@ int cat_similar(int idx_, int *out2, int max) {
     if (!sharesGenre(base, &items[i])) continue;
     out2[k++] = i;
   }
-  // Sem nenhum genero em comum a fileira ficaria vazia; ai vale mais mostrar os
-  // vizinhos do mesmo tipo que sumir com a secao.
+  // With no genre in common the row would be empty; then it's better to show
+  // neighbours of the same type than to drop the section.
   for (i = 0; i < m && k < max; i++) {
     int j, already = 0;
     if (i == idx_) continue;

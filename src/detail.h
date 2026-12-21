@@ -69,7 +69,7 @@ void detail_request_of_start(void);
 // fixed header, no centered logo at the top (that was from the Apple TV app).
 // The sections sit at ABSOLUTE document coordinates, and scrolling is just
 // subtracting scrollY.
-#define NV_DETP_X             96.0f   // gutter das fileiras (--tv-safe-gutter-wide)
+#define NV_DETP_X             96.0f   // row gutter (--tv-safe-gutter-wide)
 // End of the scrollable document. It is NOT where the cast ends (2024): it is
 // the web's scrollable height, because below the cast it still mounts the
 // comments and studios sections, which this port does not have.
@@ -106,7 +106,7 @@ void detail_request_of_start(void);
 // The width comes from the text + padding, and is not a constant: "Especiais"
 // measures 219.
 #define NV_DETP_TEMP_Y      1160.0f
-#define NV_DETP_TEMP_H        83.0f   // MEDIDO na referencia (era 80)
+#define NV_DETP_TEMP_H        83.0f   // MEASURED on the reference (was 80)
 #define NV_DETP_TEMP_PADX     40.0f
 #define NV_DETP_TEMP_GAP      52.0f
 // From the base of the season summary ("12 episódios · 5 assistidos") to the
@@ -132,7 +132,7 @@ void detail_request_of_start(void);
 // i.e. box 96..735 x 247..660 — 640x414. The next card starts at x=767.
 #define NV_DETP_EP_W         640.0f
 #define NV_DETP_EP_H         414.0f   // the box IS the thumbnail: the text stays inside
-#define NV_DETP_EP_STEP     672.0f   // 767 - 96 = 671, arredondado para 640+32
+#define NV_DETP_EP_STEP     672.0f   // 767 - 96 = 671, rounded to 640+32
 #define NV_DETP_EP_THUMB_H   414.0f
 #define NV_DETP_EP_RADIUS       32.0f
 #define NV_DETP_EP_PAD        32.0f   // margin of the text inside the thumbnail
@@ -242,7 +242,7 @@ void detail_request_of_start(void);
 // by SCALE, with the same measured factors: 72 becomes 83 focused.
 #define NV_DETW2_BTN_H        72.0f
 #define NV_DETW2_BTN_PADX     38.0f
-#define NV_DETW2_BTN_ICON_W  22.0f   // triangulo 22x24, centrado na vertical
+#define NV_DETW2_BTN_ICON_W  22.0f   // 22x24 triangle, vertically centered
 #define NV_DETW2_BTN_ICON_H  24.0f
 #define NV_DETW2_BTN_GAPI     16.0f   // end of the triangle -> ink of the label
 #define NV_DETW2_CIRC         72.0f
@@ -270,7 +270,7 @@ void detail_request_of_start(void);
 // synopsis grows UPWARD — 5 lines on the series, 4 on the movie, and the LAST
 // line lands on the same y in both. That is why the stack is built from the
 // bottom up, and not from the logo down.
-#define NV_DETW2_LD_SIN       40.0f   // passo entre linhas da sinopse (medido)
+#define NV_DETW2_LD_SIN       40.0f   // step between synopsis lines (measured)
 #define NV_DETW2_SIN_LINES       5   // the maximum seen in the reference
 #define NV_DETW2_TEXT_W    1040.0f   // synopsis and support line (96..1136)
 // Distance between BOX TOPS of neighboring lines, already discounting the
@@ -342,7 +342,7 @@ void detail_request_of_start(void);
 // (DetailSectionContainer(horizontalPadding, contentMaxWidth, bottomPadding)),
 // so there is no single constant to read in the bytecode.
 #define NV_DETF_HERO_END     1080.0f   // the hero takes 0..1080, same as the series
-#define NV_DETF_CAB_H          46.0f   // linha do cabecalho (TXT_HEADLINE, 38)
+#define NV_DETF_CAB_H          46.0f   // header line (TXT_HEADLINE, 38)
 #define NV_DETF_CAB_GAP        20.0f   // cabecalho -> conteudo
 #define NV_DETF_SEC_GAP        64.0f   // end of a section -> header of the next
 #define NV_DETF_PAD_END       130.0f   // padding-bottom do scroller (clamp(116,12vh,168))

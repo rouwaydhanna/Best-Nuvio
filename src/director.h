@@ -5,7 +5,7 @@
 // director identity on TMDB.
 #ifndef NV_DIRECTOR_H
 #define NV_DIRECTOR_H
-void director_request(const char *name_str);        // cacheia; falhas retomam com backoff
+void director_request(const char *name_str);        // caches; failures retry with backoff
 int  director_ready(const char *name_str);       // 1 when the sheet arrived
 const char *director_photo(const char *name_str);  // URL original, ou ""
 const char *director_hero(const char *name_str);  // original backdrop of a known work

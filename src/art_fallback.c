@@ -558,7 +558,7 @@ static int fanartTrakt(const char *body_text, char *dst, size_t n) {
   p = strchr(p + 8, '[');
   if (!p) return 0;
   while (*++p && (unsigned char)*p <= ' ') { }
-  if (*p != '"') return 0;               // lista vazia: nao inventar arte
+  if (*p != '"') return 0;               // empty list: don't invent art
   ini = ++p;
   while (*p && *p != '"') p++;
   L = (size_t)(p - ini);
@@ -599,7 +599,7 @@ static int fanartTrakt(const char *body_text, char *dst, size_t n) {
 #define ARF_NEG_MS (5u * 60u * 1000u)
 typedef struct {
   char key2[ARF_KEY];
-  char value[ARF_VALUE];    // vazio = negativa
+  char value[ARF_VALUE];    // empty = negative
   unsigned long long wins; // only for negative; 0 = positive, does not win
   unsigned long use;        // 0 = livre
 } ArtSourceMem;
@@ -625,7 +625,7 @@ void art_source_cache_clock(unsigned long long (*ms)(void)) {
   arfClock = ms ? ms : clockMonotonic;
 }
 
-// 1 = positiva (valor copiado), -1 = negativa em vigor, 0 = nao sabe.
+// 1 = positive (value copied), -1 = negative in effect, 0 = doesn't know.
 static int arfRead(const char *key2, char *value, size_t n) {
   unsigned i;
   int r = 0;
@@ -658,7 +658,7 @@ static void arfWrite(const char *key2, const char *value) {
   for (i = 0; i < ARF_N; i++) {
     ArtSourceMem *m = &arfMem[i];
     if (m->use && !strcmp(m->key2, key2)) { target = i; break; }
-    if (m->use < smaller) { smaller = m->use; target = i; }  // livre (0) ganha de tudo
+    if (m->use < smaller) { smaller = m->use; target = i; }  // free (0) beats everything
   }
   { ArtSourceMem *m = &arfMem[target];
     snprintf(m->key2, sizeof m->key2, "%s", key2);
@@ -674,7 +674,7 @@ static void arfWrite(const char *key2, const char *value) {
 // tmdb/tmdbalt, and type/year/title in apple and anime.
 typedef struct {
   char source2[10], size2[12], id[40];
-  char kindTmdb;          // 'm' filme, 't' serie, 0 = nao veio
+  char kindTmdb;          // 'm' movie, 't' series, 0 = not given
   long tmdbId;
   int series2, year;
   char title_text[200];

@@ -37,7 +37,7 @@ int cat_order_read(const char *replyJson);
 
 int         cat_order_has_order(void);
 int         cat_order_n(void);
-const char *cat_order_key(int i);        // "" fora da faixa
+const char *cat_order_key(int i);        // "" out of range
 // An empty list saved by the account is a valid choice (zero catalogs).
 int         cat_order_has_config(void);
 int         cat_order_selected(const char *key2);

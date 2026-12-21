@@ -176,7 +176,7 @@ int account_lib_read_library(const char *json) {
     slot = slotTo(new_one, k, cap, d);
     if (slot == -2) continue;                 // repeated, and the stored one stands
     if (slot == -1) { outside++; continue; }     // older than all the stored ones
-    if (slot < k && strcmp(new_one[slot].id, d->id)) outside++;   // desalojou a mais velha
+    if (slot < k && strcmp(new_one[slot].id, d->id)) outside++;   // evicted the oldest
     new_one[slot] = *d;
     seq[slot] = reads_f;
     if (slot == k) k++;

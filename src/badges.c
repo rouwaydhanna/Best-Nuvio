@@ -145,8 +145,8 @@ float badge_draw(float x, float y, const char *text, BadgeStyle style, float a) 
   return p.w;
 }
 static void ratingText(char *dst, size_t n, int rating) {
-  // Separador decimal pelo idioma: "8,4" em portugues, "8.4" em ingles — em
-  // ingles a virgula le como milhar interrompido (ver recommend.c).
+  // Decimal separator by language: "8,4" in Portuguese, "8.4" in English — in
+  // English the comma reads as a broken thousands separator (see recommend.c).
   snprintf(dst, n, settings_lang_english() ? "%d.%d" : "%d,%d", rating / 10, rating % 10);
 }
 // Settings > Ratings > IMDb off hides every IMDb badge in the app (1.5.51).

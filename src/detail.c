@@ -1044,7 +1044,7 @@ static int artDetailEhPoster(int i) {
   const CatItem *c = cat_item(i);
   // Frozen together with the art: the response describes the stored url, not
   // what the enrichment may have put in the catalog afterwards.
-  if (i == idx && art_swap_preview_bg()) return 0;   // previa: sempre fundo
+  if (i == idx && art_swap_preview_bg()) return 0;   // preview: always background
   if (i == idx && artPinned[0]) return artPinnedPoster;
   { int r = c && !c->backdrop[0] && c->poster[0];
     if (i == idx) artPinnedPoster = r;
@@ -2459,7 +2459,7 @@ static float xItem(int r, int c) {
       else if (k >= np) x = NV_DETP_X + (float)(c - np) * (WITH_CARD_W + WITH_CARD_GAP);
       continue;
     }
-    if (r == SEC_DETAILS)  { continue; }   // coluna unica: sempre em NV_DETP_X
+    if (r == SEC_DETAILS)  { continue; }   // single column: always at NV_DETP_X
     // Audience has one column per EPISODE, but they are not items side by
     // side: they are positions inside a chart that takes up the whole strip.
     // All start at NV_DETP_X, and what marks the chosen one is
@@ -2563,7 +2563,7 @@ static void revalidateIdx(void) {
   int new_one;
   if (!idxImdb[0]) return;
   ci = cat_item(idx);
-  if (ci && !strcmp(ci->imdb, idxImdb)) return;      // caso comum: nada mudou
+  if (ci && !strcmp(ci->imdb, idxImdb)) return;      // common case: nothing changed
   new_one = cat_index_by_imdb(idxImdb);
   if (new_one < 0 && idxHasCopy) new_one = cat_append(&idxCopy);
   if (new_one < 0) return;                              // nowhere to go: stays
@@ -3899,7 +3899,8 @@ static void heroWeb(float a, float offset) {
     }
   }
 
-  // --- linha de retomada ----------------------------------------------------
+  // --- resume line
+  // ------------------------------------------------------------
   if (hasResume > 0.0f && aSub < 0.999f) {
     char ln[160];
     if (watchedMovie)
@@ -4058,7 +4059,7 @@ static void heroWeb(float a, float offset) {
       int vis = 0, disp = 0;
       if (extras_progress_series(&vis, &disp)) {
         char pct[48];
-        int p100 = (vis * 200 + disp) / (disp * 2);   // arredonda, sem float
+        int p100 = (vis * 200 + disp) / (disp * 2);   // rounds, without float
         snprintf(pct, sizeof pct, i18n("%d%% watched · %d of %d"),
                  p100, vis, disp);
         { TxtLine lp = txt_line(TXT_COND_DET_SIN, pct, 179, 179, 179, 255);

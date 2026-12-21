@@ -66,12 +66,12 @@
 
 typedef struct {
   char id[24];        // content_id, "tt0111161"
-  char kind[8];       // "movie" | "series", ja normalizado
+  char kind[8];       // "movie" | "series", already normalized
   char title_text[160];
   char poster[512];
   char backdrop[512];
   char meta[96];      // release_info ("1994", "2008–2013")
-  char genre_name[160];   // "Filme · Drama · Crime", ja composto
+  char genre_name[160];   // "Movie · Drama · Crime", already composed
   long long addedMs;  // added_at, for the "List order" sort
   int  rating;          // imdb_rating em porcentagem; 0 = desconhecida
 } AccountLibItem;
@@ -97,7 +97,7 @@ int account_lib_read_library(const char *json);
 int account_lib_read_watched(const char *json);
 
 int account_lib_n(void);
-const AccountLibItem *account_lib_item(int i);   // NULL fora da faixa
+const AccountLibItem *account_lib_item(int i);   // NULL out of range
 int account_lib_n_watched(void);
 const AccountWatched *account_lib_watched(int i);
 

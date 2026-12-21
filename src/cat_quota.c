@@ -44,10 +44,10 @@ int quota_slot_guaranteed(int *order, int nOrder, const int *addonOf,
     int q, target = -1, yield = -1;
     if (!ad[i].active || !ad[i].new_one) continue;
     for (q = 0; q < window; q++) if (addonOf[order[q]] == i) break;
-    if (q < window) continue;                   // ja tem vaga
+    if (q < window) continue;                   // already has a slot
     for (q = window; q < nOrder; q++)
       if (addonOf[order[q]] == i && !off[order[q]]) { target = q; break; }
-    if (target < 0) continue;                     // nada dele que possa entrar
+    if (target < 0) continue;                     // nothing of it that can go in
     // Gives up the LAST position in the window whose addon already appears before it: whoever
     // loses is the second row of whoever has two, never someone's only one.
     { int r, s;

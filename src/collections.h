@@ -12,8 +12,8 @@ typedef struct {
   // resolves them is vertudo, asking TMDB or Trakt directly — see
   // desc_see_all_source in discovery.c.
   char prov[8];
-  char tmdbKind[16];   // LIST|COLLECTION|PERSON|DIRECTOR|COMPANY|NETWORK; vazio = discover
-  long tmdbId;         // id da lista/colecao/pessoa/empresa/rede; 0 = discover puro
+  char tmdbKind[16];   // LIST|COLLECTION|PERSON|DIRECTOR|COMPANY|NETWORK; empty = discover
+  long tmdbId;         // list/collection/person/company/network id; 0 = plain discover
   char media[8];       // "MOVIE" | "TV" — picks the endpoint and the item's type
   char sort[48];    // TMDB's sort_by / the Trakt list's sort_by
   char order[8];       // sort_how do Trakt: "asc" | "desc"

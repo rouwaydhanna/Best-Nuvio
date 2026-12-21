@@ -198,7 +198,7 @@ static int set(const char *id, int which, const char *url) {
   if (i < 0) {
     if (!url) return 0;                  // Automatic that was already Automatic
     if (nTab < ART_PICK_MAX) i = nTab++;
-    else {                               // cheia: sai a mais antiga
+    else {                               // full: the oldest goes
       int j;
       i = 0;
       for (j = 1; j < nTab; j++) if (tab[j].order < tab[i].order) i = j;

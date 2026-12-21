@@ -32,7 +32,7 @@
 #define BUTTON_H_PRIMARY   72.0f
 #define BUTTON_H_SECONDARY 56.0f
 #define BUTTON_PAD_X        36.0f   // folga lateral do primario
-#define BUTTON_PAD_X2       28.0f   // do secundario (mais baixo, menos ar)
+#define BUTTON_PAD_X2       28.0f   // of the secondary (lower, less air)
 #define BUTTON_ICON        26.0f   // side of the icon inside the pill
 #define BUTTON_ICON_GAP    14.0f   // from the icon to the label
 #define BUTTON_GAP          16.0f   // entre botoes lado a lado

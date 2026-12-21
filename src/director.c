@@ -15,7 +15,7 @@
 #define DIR_MAX 16
 typedef struct {
   char name_str[96];
-  int state;               // 0 vazio, 1 em voo, 2 pronto, 3 falhou
+  int state;               // 0 empty, 1 in flight, 2 ready, 3 failed
   unsigned attempts;
   uint64_t retryEm;
   long tmdb;

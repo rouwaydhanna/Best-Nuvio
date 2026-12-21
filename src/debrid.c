@@ -324,7 +324,7 @@ static void hashMin(char *dst, unsigned n, const char *h) {
   lower(dst);
 }
 
-// ---------------------------------------------------------------- arquivo
+// ---------------------------------------------------------------- file
 
 static int ehVideo(const char *name_str) {
   static const char *ext[] = { ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts", ".m2ts", ".wmv", NULL };
@@ -371,9 +371,9 @@ static const char *chooseFile(const char *files, int fileIdx,
 
 // ---------------------------------------------------------------- Real-Debrid
 //
-// Rotas (api.real-debrid.com/rest/1.0, documentacao oficial "REST API"):
-//   POST torrents/addMagnet, GET torrents/info/<id>,
-//   POST torrents/selectFiles/<id>, POST unrestrict/link.
+// Routes (api.real-debrid.com/rest/1.0, official "REST API" docs):
+// POST torrents/addMagnet, GET torrents/info/<id>, POST
+// torrents/selectFiles/<id>, POST unrestrict/link.
 
 // `pct` receives the progress (0-100) of the torrent that RD kept downloading, when
 // it was not ready after the three looks; the manual choice shows that.
@@ -763,7 +763,7 @@ int debrid_resolve_chosen(const char *infoHash, int fileIdx, char *url,
   if (!infoHash || !*infoHash || !url || n == 0) return 0;
   printf("[debrid] manual torrent pick %s: cached first, then download\n",
          infoHash);
-  // 1a volta: em cache em qualquer servico — exatamente como o automatico.
+  // 1st pass: cached on any service — exactly like autoplay.
   r = back(infoHash, fileIdx, url, n, 0, -1, &qb, &p, &outside);
   // 2nd pass: TorBox answered "not cached" and the user wants THIS torrent:
   // tell it to download. Only TorBox needs this — Real-Debrid already started

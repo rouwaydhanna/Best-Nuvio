@@ -44,7 +44,7 @@ const char *cloud_simkl_app(void);
 char *cloud_post(const char *path_str, const char *bodyJson,
                  const char *bearer, int *status);
 
-// Atalho para /rest/v1/rpc/<funcao>.
+// Shortcut for /rest/v1/rpc/<function>.
 char *cloud_rpc_with(const char *func, const char *bodyJson,
                     const char *bearer, int *status);
 

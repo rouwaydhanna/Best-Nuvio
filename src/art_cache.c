@@ -561,7 +561,7 @@ static pthread_mutex_t s_idx_mtx = PTHREAD_MUTEX_INITIALIZER;
 static NvEnt *s_idx[NV_IDX_BUCKETS];
 static long s_idx_n, s_idx_bytes;
 static _Atomic long s_idx_bytes_pub;
-/* 0 = nao lido, 1 = lendo, 2 = pronto. */
+/* 0 = not read, 1 = reading, 2 = ready. */
 static _Atomic int s_idx_state;
 
 static unsigned idx_bucket(const char *name_str) {

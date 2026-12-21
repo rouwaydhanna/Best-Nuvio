@@ -36,11 +36,12 @@
 #define CINEMETA "https://v3-cinemeta.strem.io"
 #define TMDB     "https://api.themoviedb.org/3"
 
-// "2026-07-29" -> "29 de julho de 2026". Formato do web, que usa
+// "2026-07-29" -> "July 29, 2026". The web's format, which uses
 // `toLocaleDateString(undefined, {month:"long", day:"numeric", year:"numeric"})`
-// (metaDetailsScreen.js:1387); o formato numerico que estava aqui antes era
-// invencao do port. Entrada que nao casa o padrao ISO sai como veio, e nao
-// vazia: melhor mostrar a data crua que engolir o dado.
+// (metaDetailsScreen.js:1387); the numeric format that was here before was the
+// port's invention. Input that doesn't match the ISO pattern comes out as it
+// came, not
+// empty: better to show the raw date than swallow the data.
 static pthread_mutex_t lancLock = PTHREAD_MUTEX_INITIALIZER;
 static char lancImdb[64], lancData[16];
 void desc_release(const char *imdb, char *dst, size_t size) {
@@ -76,16 +77,17 @@ void desc_data_long(const char *iso, char *dst, size_t size) {
 }
 
 
-// Chave do TMDB, em art/tmdb.txt. SEGREDO do dono (saiu do dist/nuvio.env.js do
-// app web) — nao versionar. Sem ela o elenco continua so com nomes.
+// TMDB key, in art/tmdb.txt. The owner's SECRET (came from the web app's
+// dist/nuvio.env.js) — don't commit. Without it the cast stays names only.
 static char tmdbKey[64];
 static char dirArtDesc[512];
 
 void desc_tmdb_set(const char *key2) {
   if (!key2 || !*key2) return;
-  // Toda chamada aqui e da API v3 (?api_key=). A conta pode trazer um token v4
-  // (JWT "eyJ...", ~200 caracteres): posto em api_key da 401 em tudo — MEDIDO
-  // na TV — e nem cabe no campo. Fica a chave do pacote.
+  // Every call here is API v3 (?api_key=). The account may carry a v4 token
+  // (JWT "eyJ...", ~200 characters): put in api_key it gives 401 on everything
+  // — MEASURED on the TV — and doesn't even fit in the field. The package key
+  // stays.
   if (strlen(key2) != 32 || !strncmp(key2, "eyJ", 3)) { printf("[desc] tmdb: account key is not v3, ignored\n"); return; }
   snprintf(tmdbKey, sizeof tmdbKey, "%s", key2);
   printf("[desc] tmdb: account key\n");
@@ -96,10 +98,11 @@ void desc_tmdb(const char *dirArt) {
   char path_str[600];
   FILE *f;
   snprintf(dirArtDesc, sizeof dirArtDesc, "%s", dirArt ? dirArt : ".");
-  // Chave DO PACOTE, como o web faz (TMDB_API_KEY do local.properties vira
-  // config.js no build). Sem ela, quem nao gravou chave propria na conta ficava
-  // sem elenco, ficha, colecao e notas — e quase ninguem grava. A da conta,
-  // quando existe, continua ganhando (desc_tmdb_set chega depois).
+  // The PACKAGE key, as the web does (local.properties' TMDB_API_KEY becomes
+  // config.js in the build). Without it, whoever didn't store their own key in
+  // the account got no cast, info, collection or ratings — and almost nobody
+  // stores one. The account's, when present, still wins (desc_tmdb_set comes
+  // later).
 #ifdef NV_TMDB_API_KEY
   if (!tmdbKey[0] && sizeof(NV_TMDB_API_KEY) > 1) { snprintf(tmdbKey, sizeof tmdbKey, "%s", NV_TMDB_API_KEY); printf("[desc] tmdb: package key\n"); }
 #endif
@@ -114,36 +117,36 @@ void desc_tmdb(const char *dirArt) {
   printf("[desc] tmdb %s\n", tmdbKey[0] ? "ok" : "missing");
 }
 
-// PORTAO UNICO do TMDB. Todo pedido a api.themoviedb.org passa por aqui, entao
-// "tmdb_enabled" da conta (Ajustes -> Integracoes) corta TUDO de uma vez —
-// elenco com foto, ficha, trailers, colecao, fontes de colecao do vertudo —
-// sem cada consumidor precisar perguntar de novo. "" faz todos os `if` de
-// chave cairem fora.
+// TMDB's SINGLE GATE. Every request to api.themoviedb.org goes through here, so
+// the account's "tmdb_enabled" (Settings -> Integrations) cuts EVERYTHING at
+// once — cast with photos, info, trailers, collection, see-all collection
+// sources — without each consumer asking again. "" makes every key `if` drop
+// out.
 const char *desc_key_tmdb(void) {
   return settings_tmdb_on() ? tmdbKey : "";
 }
-// A RESERVA DE ARTE NAO E INTEGRACAO (#67, 20/09/2026): o ajuste "TMDB" liga
-// elenco, ficha, notas — enriquecimento. A reserva so busca a MESMA imagem
-// que o metahub nao entregou, e quem chega do app web tem esse ajuste
-// desligado por padrao (la e opt-in): com a reserva atras do ajuste, a
-// biblioteca do relator continuava sem cartaz depois da 1.3.2. Chave crua,
-// sem passar pelo ajuste.
+// THE ART FALLBACK IS NOT AN INTEGRATION (#67, 20/09/2026): the "TMDB" setting
+// turns on cast, info, ratings — enrichment. The fallback only fetches the SAME
+// image metahub didn't deliver, and people coming from the web app have that
+// setting off by default (there it's opt-in): with the fallback behind the
+// setting, the reporter's library still had no posters after 1.3.2. Raw key,
+// not through the setting.
 const char *desc_key_tmdb_fallback(void) { return tmdbKey; }
 
-// strstr que NAO passa de `fim`. O objeto da regiao BR termina antes das
-// outras regioes na resposta do TMDB; procurar rent/buy no corpo inteiro
-// pegaria o provedor de outra regiao quando a BR nao tivesse.
-// Nome de genero em portugues. O Cinemeta devolve os generos SEMPRE em ingles,
-// e eles apareciam crus numa interface em portugues — "Filme · Action ·
-// Adventure" ao lado de "Programa de TV" traduzido. Nao e gosto: e um bug de
-// i18n visivel em toda fileira e em todo detalhe.
+// strstr that does NOT go past `fim`. The BR region object ends before the
+// other regions in TMDB's answer; looking for rent/buy in the whole body would
+// pick another region's provider when BR had none.
+// Genre name in Portuguese. Cinemeta ALWAYS returns genres in English, and they
+// showed raw in a Portuguese UI — "Filme · Action · Adventure" next to a
+// translated "Programa de TV". It's not taste: it's an i18n bug visible on
+// every row and every detail page.
 //
-// Tabela e nao consulta: o conjunto de generos do Stremio e fechado e pequeno,
-// e uma viagem de rede por titulo para traduzir duas palavras seria absurdo.
-// Genero fora da tabela sai como veio — melhor o ingles que um buraco.
+// A table and not a lookup: Stremio's genre set is closed and small, and a
+// network trip per title to translate two words would be absurd. A genre
+// outside the table comes out as it came — English is better than a hole.
 const char *desc_genre_pt(const char *g) {
-  // Interface em ingles: o genero do Cinemeta JA e ingles, e traduzir para
-  // portugues so para nao ter como voltar seria o bug ao contrario.
+  // English UI: Cinemeta's genre IS already English, and translating to
+  // Portuguese only to have no way back would be the bug in reverse.
   if (settings_lang_english()) return g;
   static const struct { const char *en, *pt; } T[] = {
     { "Action",      "Action" },          { "Adventure",   "Adventure" },
@@ -178,17 +181,17 @@ static const char *until(const char *ini, const char *end_pos, const char *needl
   return NULL;
 }
 
-// O decodificador de textura so trabalha com raster (png/jpg/webp/gif); um
-// caminho .svg baixa e morre em "resposta nao e imagem". Sufixo basta: TMDB
-// e os addons mandam o nome do arquivo limpo, sem query.
+// The texture decoder only handles raster (png/jpg/webp/gif); an .svg path
+// downloads and dies with "answer is not an image". The suffix is enough: TMDB
+// and addons send a clean file name, without a query.
 static int ehSvg(const char *s) {
   size_t n = s ? strlen(s) : 0;
   return n > 4 && !strcmp(s + n - 4, ".svg");
 }
 
-// Primeiro provedor do array `chave` dentro de [ini,fim): nome e logo no
-// formato w92 do TMDB. flatrate/rent/buy sao arrays de provedores; o primeiro
-// e o principal na pratica (o TMDB ordena por relevancia local).
+// First provider of the `chave` array within [ini,fim): name and logo in TMDB's
+// w92 format. flatrate/rent/buy are provider arrays; the first is the main one
+// in practice (TMDB orders by local relevance).
 static int providerBetween(const char *ini, const char *end_pos, const char *key2,
                          char *name_str, size_t nName, char *logo, size_t nLogo) {
   const char *k = until(ini, end_pos, key2);
@@ -297,9 +300,9 @@ static void photosSoByName(CatItem *d, const char *imdbSeries, int series2, long
   if (body_text) { desc_match_photos_by_name(d, body_text); free(body_text); }
 }
 
-// Preenche foto e personagem do elenco. O Cinemeta da so o NOME; o personagem
-// e o retrato vem do TMDB, que precisa de duas viagens: achar o id dele pelo
-// id do IMDb e so entao pedir os creditos.
+// Fills the cast's photo and character. Cinemeta gives only the NAME; the
+// character and portrait come from TMDB, which needs two trips: find its id
+// from the IMDb id and only then ask for the credits.
 static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   char url[400], *body_text;
   const char *key2;
@@ -309,7 +312,7 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   if (d->logo[0]) snprintf(logoBefore, sizeof logoBefore, "%s", d->logo);
   if (!d->nCast) return;
   for (int k = 0; k < d->nCast; k++) desc_undo_entities(d->cast[k].name_str);
-  key2 = desc_key_tmdb();            // "" com a integracao desligada
+  key2 = desc_key_tmdb();            // "" with the integration off
   if (!key2[0]) { photosSoByName(d, imdbSeries, series2, d->tmdb); return; }
   idTmdb = d->tmdb;
   if (!idTmdb) {
@@ -325,35 +328,35 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   if (!idTmdb) return;
   d->tmdb = idTmdb;
 
-  // TITULO E SINOPSE NO IDIOMA DA INTERFACE.
+  // TITLE AND SYNOPSIS IN THE UI LANGUAGE.
   //
-  // O titulo que a tela mostrava vinha do CATALOGO do addon — Cinemeta e afins
-  // respondem em ingles e nao tem parametro de idioma. Ou seja: o app em
-  // portugues, com o TMDB configurado em portugues, mostrava "Motor City" e a
-  // sinopse em ingles, e nao havia ajuste que mudasse isso porque nao havia
-  // caminho. E o issue #8. Aqui existe: o id do TMDB acabou de ser resolvido
-  // logo acima, entao localizar custa UM pedido a mais numa funcao que ja faz
-  // tres — e ela roda uma vez por titulo ABERTO, num fio proprio, nao por card
-  // da home.
+  // The title the screen showed came from the addon CATALOG — Cinemeta and
+  // friends answer in English and have no language parameter. So: the app in
+  // Portuguese, with TMDB set to Portuguese, showed "Motor City" and the
+  // synopsis in English, and no setting could change it because there was no
+  // path. That's issue #8. Here there is one: the TMDB id was just resolved
+  // above, so localizing costs ONE more request in a function that already does
+  // three — and it runs once per title OPENED, on its own thread, not per Home
+  // card.
   //
-  // js_text_root e nao js_text: numa resposta /tv o "name" aparece dentro de
-  // created_by[], genres[], networks[] e seasons[], e os primeiros vem ANTES do
-  // "name" da raiz na ordem que o TMDB emite — a leitura crua traria um GENERO
-  // no lugar do titulo da serie. Mesma coisa com "overview" e as temporadas.
+  // js_text_root and not js_text: in a /tv answer "name" appears inside
+  // created_by[], genres[], networks[] and seasons[], and the first ones come
+  // BEFORE the root "name" in the order TMDB emits — the raw read would bring a
+  // GENRE instead of the series title. Same with "overview" and the seasons.
   //
-  // CAMPO VAZIO NAO SUBSTITUI: o TMDB responde 200 com "" no titulo e na
-  // sinopse quando ninguem traduziu aquele filme, e trocar o ingles por vazio
-  // deixaria a tela SEM titulo. Falta de traducao continua mostrando o
-  // original, que e o comportamento honesto.
-  // "Titulo e sinopse" e `tmdb_use_basic_info`: desligado, o texto fica o do
-  // catalogo do addon — e o elenco (logo abaixo) segue `tmdb_use_credits`.
-  // "Arte localizada" (`tmdb_use_artwork`) vem no MESMO pedido via
-  // append_to_response=images: o logo do titulo no idioma configurado
-  // substitui o do catalogo, que e quase sempre o ingles do Cinemeta.
+  // AN EMPTY FIELD DOESN'T REPLACE: TMDB answers 200 with "" in title and
+  // synopsis when nobody translated that movie, and swapping English for empty
+  // would leave the screen WITHOUT a title. A missing translation keeps showing
+  // the original, which is the honest behaviour.
+  // "Title and synopsis" is `tmdb_use_basic_info`: off, the text stays the
+  // addon catalog's — and the cast (just below) follows `tmdb_use_credits`.
+  // "Localized art" (`tmdb_use_artwork`) comes in the SAME request via
+  // append_to_response=images: the title logo in the configured language
+  // replaces the catalog's, which is almost always Cinemeta's English one.
   if (settings_tmdb_basic() || settings_tmdb_art()) {
     char incImg[64] = "";
     if (settings_tmdb_art())
-      // include_image_language aceita a lista; "%.2s" de "pt-BR" da "pt".
+      // include_image_language takes the list; "%.2s" of "pt-BR" gives "pt".
       snprintf(incImg, sizeof incImg,
                "&append_to_response=images&include_image_language=%.2s,null,en",
                desc_tmdb_lang());
@@ -362,9 +365,9 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
              incImg);
     body_text = net_download(url, 20);
     if (body_text) {
-      // Guarda o backdrop do proprio TMDB como uma variante separada. O
-      // catalogo continua mandando na arte efetiva por padrao; a escolha do
-      // hero pode pedir esta origem sem fazer outra consulta.
+      // Keeps TMDB's own backdrop as a separate variant. The catalog still owns
+      // the effective art by default; the hero choice can ask for this origin
+      // without another query.
       { char bg[160] = "";
         if (js_text_root(body_text, "backdrop_path", bg, sizeof bg) &&
             bg[0] == '/')
@@ -378,14 +381,14 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
           snprintf(d->synopsis, sizeof d->synopsis, "%s", sin);
       }
       if (settings_tmdb_art()) {
-        // images.logos[]: prefere o do idioma configurado; na falta, o sem
-        // idioma (iso_639_1 null le como "") ou o ingles. Vazio nao substitui
-        // — mesma regra do titulo, um logo que nao veio nao apaga o atual.
-        // SVG TAMBEM NAO SUBSTITUI: o TMDB tem logos em .svg e o
-        // decodificador so trabalha com raster — um file_path svg gravado em
-        // d->logo vira "resposta nao e imagem" no tex e o titulo fica sem a
-        // arte para sempre (o FALHOU e lembrado). Visto no log da TV em
-        // 21/09 com /f91b8uWsSaeGRYCj8k73uIFj9pu.svg.
+        // images.logos[]: prefers the configured language's; failing that, the
+        // language-less one (iso_639_1 null reads as "") or English. Empty
+        // doesn't replace — same rule as the title, a logo that didn't come
+        // doesn't erase the current one. SVG DOESN'T REPLACE EITHER: TMDB has
+        // .svg logos and the decoder only handles raster — an svg file_path
+        // stored in d->logo becomes "answer is not an image" in tex and the
+        // title stays without the art forever (the FAILED is remembered). Seen
+        // in the TV log on 21/09 with /f91b8uWsSaeGRYCj8k73uIFj9pu.svg.
         const char *im = strstr(body_text, "\"images\"");
         const char *imObj = im ? strchr(im, '{') : NULL;
         const char *imEnd = imObj ? js_end(imObj) : NULL;
@@ -409,9 +412,10 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
           if (esc[0])
             snprintf(d->logo, sizeof d->logo,
                      "https://image.tmdb.org/t/p/w500%s", esc); }
-        // LIMPA O QUE JA ESTAVA ENVENENADO: item do cache do catalogo pode ter
-        // entrado com logo .svg (desta funcao antes do filtro, ou de um addon
-        // que mande svg em `logo` — ver ofMeta). Sem uso possivel, fora.
+        // CLEANS WHAT WAS ALREADY POISONED: a catalog cache item may have come
+        // in with an .svg logo (from this function before the filter, or from
+        // an addon that sends svg in `logo` — see ofMeta). No possible use,
+        // out.
         if (ehSvg(d->logo)) d->logo[0] = 0;
         if (d->logo[0] && d->poster[0] && !strcmp(d->logo, d->poster) &&
             logoBefore[0] && strcmp(logoBefore, d->poster))
@@ -423,8 +427,8 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   }
 
-  // Elenco com foto e `tmdb_use_credits`. O `free` mora DENTRO do if porque o
-  // watch/providers logo abaixo nao depende dele.
+  // Cast with photos is `tmdb_use_credits`. The `free` lives INSIDE the if
+  // because watch/providers just below doesn't depend on it.
   if (settings_tmdb_cast()) {
     snprintf(url, sizeof url, "%s/%s/%ld/credits?api_key=%s",
              TMDB, series2 ? "tv" : "movie", idTmdb, key2);
@@ -441,17 +445,18 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
             pathPhoto[0] == '/')
           snprintf(d->cast[k].photo, sizeof d->cast[k].photo,
                    "https://image.tmdb.org/t/p/w185%s", pathPhoto);
-        // O TMDB devolve o elenco na mesma ordem de importancia que o Cinemeta,
-        // entao casar por posicao acerta na pratica; casar por nome falharia nos
-        // acentos e nos nomes escritos de forma diferente entre as duas bases.
+        // TMDB returns the cast in the same order of importance as Cinemeta, so
+        // matching by position works in practice; matching by name would fail on
+        // accents and names spelled differently between the two databases.
         k++;
         p = js_next(f);
       }
-      // E A LISTA CRESCE: o Cinemeta para em 3-5 nomes no `cast` e era isso que
-      // a fileira mostrava (issue #94: "so 3 pessoas no elenco"). `p` ja esta
-      // na entrada seguinte a ultima enriquecida; daqui em diante cada entrada
-      // do cast do TMDB vira um NOME NOVO, ate o teto do vetor. Sem o TMDB
-      // ligado este bloco nem roda — nada muda para quem nao o configurou.
+      // AND THE LIST GROWS: Cinemeta stops at 3-5 names in `cast` and that's
+      // what the row showed (issue #94: "only 3 people in the cast"). `p` is
+      // already at the entry after the last enriched one; from here each TMDB
+      // cast entry becomes a NEW NAME, up to the array ceiling. Without TMDB on
+      // this block doesn't even run — nothing changes for those who didn't
+      // configure it.
       while (p && d->nCast < CAT_CAST_MAX) {
         const char *f = js_end(p);
         int k2 = d->nCast;
@@ -463,7 +468,8 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
             pathPhoto[0] == '/')
           snprintf(d->cast[k2].photo, sizeof d->cast[k2].photo,
                    "https://image.tmdb.org/t/p/w185%s", pathPhoto);
-        // Entrada sem nome nao vira pessoa na fileira: pula sem contar.
+        // An entry with no name doesn't become a person in the row: skip
+        // without counting.
         if (d->cast[k2].name_str[0]) d->nCast++;
         p = js_next(f);
       }
@@ -471,9 +477,9 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
     }
   } else photosSoByName(d, imdbSeries, series2, idTmdb);   // photos even without the Cast option
 
-  // Onde assistir. Os campos provLogo/provName existiam no CatItem e NUNCA
-  // eram preenchidos no caminho dinamico — o selo do streaming ficava vazio em
-  // todo titulo. O TMDB responde por regiao; BR e a do dono.
+  // Where to watch. The provLogo/provName fields existed in CatItem and were
+  // NEVER filled on the dynamic path — the streaming badge was empty on every
+  // title. TMDB answers per region; BR is the owner's.
   snprintf(url, sizeof url, "%s/%s/%ld/watch/providers?api_key=%s",
            TMDB, series2 ? "tv" : "movie", idTmdb, key2);
   body_text = net_download(url, 20);
@@ -483,9 +489,9 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
       const char *brObj = strchr(br, '{');
       const char *brEnd = brObj ? js_end(brObj) : NULL;
       if (brObj && brEnd && brEnd > brObj) {
-        // flatrate = incluido na assinatura; rent = aluguel; buy = compra.
-        // Se o titulo nao esta em streaming aqui, o selo fica vazio DE
-        // PROPOSITO, em vez de anunciar aluguel como se fosse catalogo.
+        // flatrate = included in the subscription; rent = rental; buy =
+        // purchase. If the title isn't streaming here, the badge stays empty ON
+        // PURPOSE, instead of advertising rental as if it were catalog.
         providerBetween(brObj, brEnd, "\"flatrate\"",
                       d->provName, sizeof d->provName,
                       d->provLogo, sizeof d->provLogo);
@@ -501,30 +507,31 @@ static void photosOfCast(CatItem *d, const char *imdbSeries, int series2) {
   }
 }
 
-// Definida adiante, junto do resto do parse de meta do Stremio; declarada aqui
-// porque a busca, logo abaixo, monta CatItem a partir da mesma resposta.
+// Defined further on, with the rest of the Stremio meta parsing; declared here
+// because search, just below, builds CatItem from the same answer.
 static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatItem *d);
 
-// --- BUSCA POR TITULO --------------------------------------------------------
+// --- SEARCH BY TITLE ---------------------------------------------------------
 //
-// A tela de busca so filtrava o que ja estava em memoria (um strstr sobre as
-// fileiras da home), entao procurar por algo fora das ~12 primeiras linhas de
-// cada catalogo nao achava nada — e o dono viu isso como "nao ta procurando em
-// tudo". Era verdade: nao havia consulta de rede nenhuma.
+// The search screen only filtered what was already in memory (a strstr over the
+// Home rows), so searching for something outside the first ~12 lines of each
+// catalog found nothing — and the owner saw that as "it's not searching
+// everything". It was true: there was no network query at all.
 //
-// O protocolo Stremio expoe busca no mesmo endpoint de catalogo, com o filtro
-// no caminho: <base>/catalog/<tipo>/<id>/search=<termo>.json. Os alvos vem dos
-// manifestos dos addons da conta; Cinemeta so entra sem addon de catalogo.
+// The Stremio protocol exposes search on the same catalog endpoint, with the
+// filter
+// in the path: <base>/catalog/<type>/<id>/search=<term>.json. Targets come from
+// the account addons' manifests; Cinemeta only goes in without a catalog addon.
 //
-// Roda em FIO PROPRIO porque bloqueia (duas viagens), e a tela de busca nao
-// pode congelar entre uma tecla e outra.
-static char     searchTerm[96];     // termo JA CONSULTADO
-static char     searchRequest[96];    // termo que os fios devem consultar
+// Runs on ITS OWN THREAD because it blocks (two trips), and the search screen
+// can't freeze between keys.
+static char     searchTerm[96];     // term ALREADY QUERIED
+static char     searchRequest[96];    // term the threads should query
 static pthread_mutex_t searchLock = PTHREAD_MUTEX_INITIALIZER;
 
-// Escapa o termo para caber num caminho de URL. Sem isto um espaco ou acento
-// quebra o pedido, e "the invite" — duas palavras, o caso normal — nunca
-// chegaria ao servidor.
+// Escapes the term to fit in a URL path. Without this a space or accent breaks
+// the request, and "the invite" — two words, the normal case — would never
+// reach the server.
 static void urlEscape(const char *s, char *dst, size_t size) {
   static const char *HEX = "0123456789ABCDEF";
   size_t o = 0;
@@ -561,18 +568,18 @@ static int readSearch(const char *kind, const char *term, CatItem *out2,
   return n;
 }
 
-// --- ALVOS DE BUSCA ---------------------------------------------------------
+// --- SEARCH TARGETS ----------------------------------------------------------
 //
-// Um "alvo" e um catalogo que aceita busca. Os 2 do Cinemeta so entram quando
-// nao ha addon de catalogo ativo; os demais vem dos manifestos instalados.
-// Nos addons do dono sao 8: Xperience (filme/serie), AIOStreams TMDB e TVDB
-// (filme/serie cada) e Akashi TV (filme/serie).
+// A "target" is a catalog that accepts search. Cinemeta's 2 only go in when
+// there's no active catalog addon; the rest come from the installed manifests.
+// On the owner's addons there are 8: Xperience (movie/series), AIOStreams TMDB
+// and TVDB (movie/series each) and Akashi TV (movie/series).
 //
-// Antes so o Cinemeta era consultado, e era isso que o dono via como "nao ta
-// procurando em todos os catalogos" — porque de fato nao estava.
+// Before, only Cinemeta was queried, and that's what the owner saw as "it's not
+// searching all catalogs" — because it really wasn't.
 #define SEARCH_TARGETS  16
-#define SEARCH_BY_TARGET 12          // uma fileira por alvo, 12 cabem na tela
-#define SEARCH_THREADS    3            // quantos alvos em voo ao mesmo tempo
+#define SEARCH_BY_TARGET 12          // one row per target, 12 fit on screen
+#define SEARCH_THREADS    3            // how many targets in flight at once
 
 typedef struct {
   // addons_base() aceita ate 599 bytes (URLs configuradas podem conter token).
@@ -586,16 +593,17 @@ typedef struct {
 static TargetSearch targets[SEARCH_TARGETS];
 static int       nTargets;
 
-// Resultado POR ALVO, com a geracao em que foi obtido. Guardar por alvo (e nao
-// numa lista unica) e o que permite uma fileira por catalogo, com a origem, e o
-// que deixa a tela mostrar o primeiro que responder sem esperar o mais lento.
+// Result PER TARGET, with the generation it was obtained in. Storing per target
+// (and not in a single list) is what allows one row per catalog, with its
+// origin, and lets the screen show the first to answer without waiting for the
+// slowest.
 static struct {
   CatItem items[SEARCH_BY_TARGET];
   int     n;
   int     gen;
 } resTarget[SEARCH_TARGETS];
 
-static int  gen;            // sobe a cada termo novo
+static int  gen;            // bumps on every new term
 static int  nextTarget;        // fila de trabalho: proximo indice a consultar
 static int  threadsLive;
 
@@ -605,8 +613,8 @@ static int hasAddonCatalog(void) {
   return 0;
 }
 
-// Chamado somente com searchLock. O marcador do Cinemeta fica nas duas
-// primeiras posicoes, para poder sair quando o manifesto revela que ha addon.
+// Called only with searchLock. The Cinemeta marker stays in the first two
+// positions, so it can leave when the manifest reveals there's an addon.
 static void searchCinemetaAdd(void) {
   const char *tt[2] = { "movie", "series" };
   const char *rot[2] = { "Movies", "TV Shows" };
@@ -630,14 +638,15 @@ static void searchTargetsInvalidate(void) {
   memset(resTarget, 0, sizeof resTarget);
 }
 
-// A capacidade fica otimista ate addons_manifest_read. Confere outra vez
-// depois dos manifestos para um addon so de streams nao suprimir a reserva.
+// The capability stays optimistic until addons_manifest_read. Check again after
+// the manifests so a streams-only addon doesn't suppress the fallback.
 static void searchCinemetaReconcile(int catalogDeclared) {
   pthread_mutex_lock(&searchLock);
   int has = nTargets >= 2 && !strcmp(targets[0].addon, "Cinemeta") &&
             !strcmp(targets[1].addon, "Cinemeta");
-  // Ha manifestos que declaram catalogs[] sem listar "catalog" em resources.
-  // A lista efetiva e os alvos buscaveis tambem contam como addon de catalogo.
+  // Some manifests declare catalogs[] without listing "catalog" in resources.
+  // The effective list and the searchable targets also count as a catalog
+  // addon.
   int should = !(catalogDeclared || hasAddonCatalog() ||
                nTargets > (has ? 2 : 0));
   if (should != has) {
@@ -653,13 +662,13 @@ static void searchCinemetaReconcile(int catalogDeclared) {
 
 void desc_targets_search_reset(void) {
   pthread_mutex_lock(&searchLock);
-  // Quem ja esta na tela de busca deve descartar a resposta da lista antiga
-  // e consultar os alvos novos no mesmo termo.
+  // Whoever is already on the search screen must discard the old list's answer
+  // and query the new targets for the same term.
   searchTargetsInvalidate();
-  // Cinemeta so e reserva para uma conta sem addon de catalogo ativo. Com
-  // Xperience (ou outro catalogo), a busca pertence aos addons instalados;
-  // incluir Cinemeta misturava seus resultados aos deles e sugeria uma origem
-  // que o usuario nao escolheu.
+  // Cinemeta is only a fallback for an account with no active catalog addon.
+  // With Xperience (or another catalog), search belongs to the installed
+  // addons; including Cinemeta mixed its results with theirs and suggested an
+  // origin the user didn't choose.
   nTargets = 0;
   if (!hasAddonCatalog()) searchCinemetaAdd();
   pthread_mutex_unlock(&searchLock);
@@ -675,13 +684,13 @@ void desc_target_search(const char *base, const char *kind, const char *id,
       pthread_mutex_unlock(&searchLock);
       return;
     }
-  // Uma URL truncada faria todas as buscas deste addon falharem em silencio.
+  // A truncated URL would make all of this addon's searches fail silently.
   if (!base || strlen(base) >= sizeof targets[0].base) {
     pthread_mutex_unlock(&searchLock);
     return;
   }
-  // Um catalogo real substitui a reserva imediatamente, inclusive durante o
-  // carregamento dos manifestos. Nao misturar Cinemeta com o addon da conta.
+  // A real catalog replaces the fallback immediately, even while manifests
+  // load. Don't mix Cinemeta with the account's addon.
   if (nTargets >= 2 && !strcmp(targets[0].addon, "Cinemeta") &&
       !strcmp(targets[1].addon, "Cinemeta")) {
     memmove(targets, targets + 2, sizeof *targets * (size_t)(nTargets - 2));
@@ -710,9 +719,10 @@ static int queryTarget(const TargetSearch *a, const char *term,
   if (snprintf(url, sizeof url, "%s/catalog/%s/%s/search=%s.json",
                a->base, a->kind, a->id, esc) >= (int)sizeof url)
     return 0;
-  // 6 s por alvo, como o web (SEARCH_CATALOG_TIMEOUT 6500). Addon lento nao
-  // trava a tela: a fileira dele so aparece quando chegar, e as outras ja
-  // estao la.
+  // 6 s per target, like the web (SEARCH_CATALOG_TIMEOUT 6500). A slow addon
+  // doesn't
+  // freeze the screen: its row only appears when it arrives, and the others are
+  // already there.
   body_text = net_download(url, 6);
   if (!body_text) return 0;
   p = js_array(body_text, NULL, "metas");
@@ -749,8 +759,8 @@ static void *threadSearch(void *arg) {
     n = queryTarget(&a, term, found, SEARCH_BY_TARGET);
 
     pthread_mutex_lock(&searchLock);
-    // Geracao velha = o dono digitou outra coisa enquanto isto voltava. O
-    // resultado nasceu obsoleto; descartar e mais barato que mostrar e trocar.
+    // Old generation = the owner typed something else while this came back. The
+    // result was born stale; discarding is cheaper than showing and swapping.
     if (g == gen) {
       memcpy(resTarget[my].items, found, sizeof(CatItem) * (size_t)n);
       resTarget[my].n = n;
@@ -769,14 +779,14 @@ void desc_fetch(const char *term) {
   snprintf(searchRequest, sizeof searchRequest, "%s", term);
   gen++;
   nextTarget = 0;
-  // Zera a contagem, nao os itens: a tela pode estar desenhando o quadro
-  // corrente e ler item pela metade seria pior que uma fileira a menos.
+  // Zeroes the count, not the items: the screen may be drawing the current
+  // frame and reading a half item would be worse than one row less.
   for (k = 0; k < SEARCH_TARGETS; k++) resTarget[k].n = 0;
   missing = SEARCH_THREADS - threadsLive;
   pthread_mutex_unlock(&searchLock);
 
-  // Fios sob demanda: os que ja estao vivos pegam os alvos novos sozinhos,
-  // porque leem `nextTarget` sob a trava a cada volta.
+  // Threads on demand: the live ones pick up the new targets by themselves,
+  // because they read `nextTarget` under the lock on every pass.
   for (k = 0; k < missing; k++) {
     pthread_t t;
     pthread_mutex_lock(&searchLock); threadsLive++; pthread_mutex_unlock(&searchLock);
@@ -826,7 +836,7 @@ int desc_search_target_item(int target, int i, CatItem *dst) {
   return ok;
 }
 
-// Compatibilidade com quem ainda pergunta "quantos no total".
+// Compatibility for whoever still asks "how many in total".
 int desc_search_n(const char *term) {
   int k, t = 0;
   for (k = 0; k < nTargets; k++) t += desc_search_target_n(k, term);
@@ -842,52 +852,55 @@ int desc_search_loading(void) {
   pthread_mutex_unlock(&searchLock);
   return pending;
 }
-// Identidade da montagem em voo. Troca de conta/perfil/config invalida o fio
-// antigo antes que ele publique ou grave um snapshot privado no contexto novo.
+// Identity of the build in flight. An account/profile/config switch invalidates
+// the old thread before it publishes or writes a private snapshot in the new
+// context.
 static volatile unsigned layoutGen;
-// Lido pelo fio de montagem no fim do ciclo e escrito pelo laco principal.
-// `volatile` porque sao fios diferentes; nao ha corrida real de valor — o pior
-// caso e uma remontagem a mais, que e barata perto de perder o pedido.
+// Read by the build thread at the end of the cycle and written by the main
+// loop.
+// `volatile` because they're different threads; there's no real value race —
+// the worst case is one extra rebuild, which is cheap compared with losing the
+// request.
 static volatile int repeatToEnd;
-// GERACAO DO PEDIDO DE REMONTAGEM, e a razao dela existir esta medida.
+// REBUILD REQUEST GENERATION, and the reason it exists is measured.
 //
-// `repeatToEnd` sozinho nao distingue duas coisas muito diferentes: um pedido
-// que chegou ANTES de o ciclo ler a lista de addons — e que portanto ja foi
-// atendido por este mesmo ciclo — de um que chegou DEPOIS, e que exige outra
-// volta.
+// `repeatToEnd` alone can't tell apart two very different things: a request
+// that arrived BEFORE the cycle read the addon list — and so was already served
+// by this same cycle — from one that arrived AFTER, which needs another pass.
 //
-// MEDIDO na C9, arranque com conta: sync publica os addons da conta em ~2 s, o
-// ciclo comeca em 0,9 s e so chega aos manifestos em ~7 s. Ou seja o ciclo em
-// curso JA leu a lista nova — e mesmo assim a marca fazia uma segunda volta
-// completa, com 14 s de Trakt e manifestos refeitos, terminando em t=40 s em
-// vez de t=18 s. A segunda volta produzia exatamente o mesmo resultado da
-// primeira: da para conferir no log, as duas linhas de `[desc] catalogos:` sao
-// identicas.
+// MEASURED on the C9, startup with an account: sync publishes the account
+// addons at ~2 s, the cycle starts at 0.9 s and only reaches the manifests at
+// ~7 s. So the running cycle ALREADY read the new list — and still the flag
+// made a second full pass, with 14 s of Trakt and manifests redone, ending at
+// t=40 s instead of t=18 s. The second pass produced exactly the same result as
+// the
+// first: you can check in the log, the two `[desc] catalogs:` lines are
+// identical.
 static volatile unsigned genRequested;
 static unsigned genRead;
-// A VOLTA NO AR JA LEU A LISTA DE ADDONS? Sob listLock junto com genRead,
-// e e o que desc_repeat_addons consulta para decidir se o pedido ainda e
-// atendido por esta volta (nao leu: vai ler a lista nova) ou se ela esta
-// condenada (ja leu a velha).
+// HAS THE PASS ON AIR ALREADY READ THE ADDON LIST? Under listLock with genRead,
+// and it's what desc_repeat_addons checks to decide whether the request is
+// still served by this pass (hasn't read: it'll read the new list) or the pass
+// is doomed (already read the old one).
 //
-// MEDIDO na C9 do dono (1.4.6-dev), escolhendo o perfil 1: "montar: inicio" e
-// "[sync] addons: perfil 1 -> 12 line(s)" no MESMO segundo, a lista lida ~12 s
-// depois (depois do Trakt) — portanto a nova —, e mesmo assim a volta inteira
-// (45 s: Trakt, 30 s de manifestos, catalogos) foi descartada no fim porque o
-// pedido do sync tinha trocado layoutGen. Depois, uma segunda volta
-// completa.
+// MEASURED on the owner's C9 (1.4.6-dev), choosing profile 1: "build: start"
+// and "[sync] addons: profile 1 -> 12 line(s)" in the SAME second, the list
+// read ~12 s later (after Trakt) — so the new one —, and still the whole pass
+// (45 s: Trakt, 30 s of manifests, catalogs) was discarded at the end because
+// sync's request had changed layoutGen. Then a second full pass.
 static pthread_mutex_t listLock = PTHREAD_MUTEX_INITIALIZER;
 static int listReadInBack;
-// O QUE ESTA NA TELA E PARCIAL: publicado em partes por uma volta que nao
-// chegou ao fim (condenada no meio, ou ainda no ar). A volta seguinte continua
-// publicando em partes por cima disso em vez de montar em silencio: sem isto,
-// a volta recomecada via cat_n() > 0 (o "Continuar" que a condenada publicou)
-// e so mostrava as fileiras da rede no fim.
+// WHAT'S ON SCREEN IS PARTIAL: published in parts by a pass that didn't reach
+// the end (doomed midway, or still on air). The next pass keeps publishing in
+// parts on top instead of building silently: without this, the restarted pass
+// saw cat_n() > 0 (the "Continue" the doomed one published) and only showed the
+// network rows at the end.
 static volatile int partialInScreen;
 // Ver desc_catalogs_outside em discovery.h.
 static int catalogsOutside;
-// Quantos catalogos NAO DESLIGADOS o teto impediu de pedir na ultima montagem,
-// sem o clamp de catalogsOutside. Ver o uso em desc_rebuild_rows.
+// How many NOT-DISABLED catalogs the ceiling kept from being requested in the
+// last build, without catalogsOutside's clamp. See its use in
+// desc_rebuild_rows.
 static int catalogsNotRequests;
 static pthread_t thread, threadEp;
 static int epItem = -1, epTemp, threadEpLive;
@@ -900,18 +913,18 @@ int desc_fetching(void) {
   return v;
 }
 
-// Um item do catalogo montado a partir de um meta do Stremio. Devolve 1 se
-// deu para aproveitar (precisa de nome e de alguma arte).
-// O TIPO COMO ELE APARECE NA TELA. Tres formas, porque as tres telas pedem
-// coisas diferentes: singular na linha de genero do card, plural no titulo da
-// fileira (e o que o app web escreve — "Canais de TV - Canais"), e o rotulo
-// CRU em ingles so para nao repetir o sufixo quando o proprio addon ja o
-// escreveu no nome.
+// A catalog item built from a Stremio meta. Returns 1 if it was usable (needs a
+// name and some art).
+// THE TYPE AS IT APPEARS ON SCREEN. Three forms, because three screens ask for
+// different things: singular on the card's genre line, plural in the row title
+// (what the web app writes — "TV Channels - Channels"), and the RAW English
+// label only to avoid repeating the suffix when the addon itself already wrote
+// it in the name.
 //
-// Antes disto tudo que nao fosse "series" era FILME, e um canal de TV ao vivo
-// aparecia como "Filme" na linha de genero e "- Filme" no titulo da fileira
-// (issue #37). Os tipos que o Stremio usa para canal sao `channel` e `tv`; os
-// dois chegam nos addons do dono.
+// Before this everything that wasn't "series" was a MOVIE, and a live TV
+// channel showed as "Movie" on the genre line and "- Movie" in the row title
+// (issue #37). The types Stremio uses for channels are `channel` and `tv`; both
+// arrive on the owner's addons.
 static int ehChannel(const char *kind) {
   return kind && (!strcmp(kind, "channel") || !strcmp(kind, "tv"));
 }
@@ -924,7 +937,8 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
   char v[900];
   memset(d, 0, sizeof *d);
   if (!js_text(ini, end_pos, "name", d->title_text, sizeof d->title_text)) return 0;
-  // O poster e o unico obrigatorio: sem ele o card fica um retangulo cinza.
+  // The poster is the only required one: without it the card is a grey
+  // rectangle.
   if (!js_text(ini, end_pos, "poster", d->poster, sizeof d->poster)) return 0;
   js_text(ini, end_pos, "background", d->backdrop, sizeof d->backdrop);
   snprintf(d->backdropCatalog, sizeof d->backdropCatalog, "%s", d->backdrop);
@@ -933,29 +947,31 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
   if (strstr(d->backdrop, "media.trakt.tv/"))
     snprintf(d->backdropTrakt, sizeof d->backdropTrakt, "%s", d->backdrop);
   js_text(ini, end_pos, "logo", d->logo, sizeof d->logo);
-  // LOGO IGUAL AO POSTER NAO E LOGO. MEDIDO no catalogo gravado da C9 em 18/09:
-  // o Xperience manda, para "O Fim da Rua", o MESMO arquivo do TMDB
-  // (4kfDP13cYwCx55YP2gLGtcUFZlC.jpg) em `poster` e em `logo` — e um addon
-  // preenchendo o campo com o que tem quando nao tem logo. O app confiava e
-  // desenhava o poster onde vai a arte do titulo: no hero da home e na pagina
-  // do titulo aparecia uma capa pequena no lugar do logo. O dono viu e
-  // perguntou por que. Sem logo, o hero escreve o NOME em texto (ver home.c),
-  // que e o comportamento certo e ja existia — so nao era alcancado.
+  // A LOGO EQUAL TO THE POSTER IS NOT A LOGO. MEASURED in the C9's stored
+  // catalog on 18/09:
+  // Xperience sends, for "O Fim da Rua", the SAME TMDB file
+  // (4kfDP13cYwCx55YP2gLGtcUFZlC.jpg) in `poster` and in `logo` — an addon
+  // filling the field with what it has when it has no logo. The app trusted it
+  // and drew the poster where the title art goes: on the Home hero and the
+  // title page a small cover showed instead of the logo. The owner saw it and
+  // asked why. With no logo, the hero writes the NAME as text (see home.c),
+  // which is the right behaviour and already existed — it just wasn't reached.
   if (d->logo[0] && !strcmp(d->logo, d->poster)) d->logo[0] = 0;
-  // LOGO EM SVG TAMBEM NAO ENTRA — o decodificador nao rasteriza vetor, e o
-  // FALHOU gravado no tex deixava o titulo sem arte para sempre. Sem logo o
-  // hero escreve o nome, que e o fallback certo e ja existente.
+  // AN SVG LOGO DOESN'T GO IN EITHER — the decoder doesn't rasterize vectors,
+  // and the FAILED stored in tex left the title without art forever. Without a
+  // logo the hero writes the name, the right and existing fallback.
   if (ehSvg(d->logo)) d->logo[0] = 0;
-  // O TMDB serve o backdrop em /original/, que e 3840x2160. O download nem e o
-  // problema (268 KB contra 201 KB do w1280) — o problema e o DECODIFICADO:
-  // 8,3 MP viram 33 MB em RAM, mais outros 33 MB na conversao de formato, antes
-  // de o SDL_BlitScaled reduzir para o teto de 1920. Num nucleo fraco isso e
-  // ~0,5 s por arte, e a cada troca de heroi. Em w1280 sao 3,7 MB e ~9x menos
-  // trabalho; o heroi e desenhado a 1920, entao amplia 1,5x — com o degrade e o
-  // texto por cima, a diferenca nao aparece, e o tranco aparecia.
+  // TMDB serves the backdrop at /original/, which is 3840x2160. The download
+  // isn't the problem (268 KB vs 201 KB for w1280) — the problem is the DECODED
+  // image:
+  // 8.3 MP become 33 MB in RAM, plus another 33 MB in format conversion, before
+  // SDL_BlitScaled reduces it to the 1920 ceiling. On a weak core that's ~0.5 s
+  // per art, on every hero change. At w1280 it's 3.7 MB and ~9x less work; the
+  // hero is drawn at 1920, so it upscales 1.5x — with the gradient and text on
+  // top, the difference doesn't show, and the hitch did.
   //
-  // Feito por reescrita de URL e nao pedindo outro campo porque o Cinemeta so
-  // devolve este; a escada do TMDB e w300/w780/w1280/original.
+  // Done by URL rewrite and not by asking for another field because Cinemeta
+  // only returns this one; TMDB's ladder is w300/w780/w1280/original.
   { char *o = strstr(d->backdrop, "/t/p/original/");
     if (o) {
       char new_one[sizeof d->backdrop];
@@ -964,9 +980,9 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
       snprintf(d->backdrop, sizeof d->backdrop, "%s", new_one);
     } }
   if (!d->backdrop[0]) snprintf(d->backdrop, sizeof d->backdrop, "%s", d->poster);
-  // A variante de catálogo é a mesma arte que alimenta o card, já com a
-  // dimensão segura para a TV. O TMDB/Trakt ficam em campos separados quando
-  // chegam por seus próprios caminhos.
+  // The catalog variant is the same art that feeds the card, already at a
+  // TV-safe size. TMDB/Trakt live in separate fields when they arrive by their
+  // own paths.
   snprintf(d->backdropCatalog, sizeof d->backdropCatalog, "%s", d->backdrop);
   if (d->backdropTmdb[0] && strstr(d->backdropTmdb, "image.tmdb.org/t/p/"))
     snprintf(d->backdropTmdb, sizeof d->backdropTmdb, "%s", d->backdrop);
@@ -974,31 +990,33 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
   if (!js_text_root_em(ini, end_pos, "id", d->imdb, sizeof d->imdb))
     js_text_root_em(ini, end_pos, "imdb_id", d->imdb, sizeof d->imdb);
   snprintf(d->kind, sizeof d->kind, "%s", kind);
-  // O TIPO DO PROPRIO ITEM VENCE O DO CATALOGO. Catalogo de anime do
-  // AIOMetadata declara `type: "anime"` (simkl.trending.anime, mal.*), e o app
-  // inteiro decide filme x serie por `tipo == "series"`: "anime" virava filme,
-  // o /meta ia ao Cinemeta como /meta/movie/tt13293588 e voltava "My Way Home"
-  // (1965, dir. Miklos Jancso) — o detalhe do Mushoku Tensei sem episodios e
-  // com o diretor de outro titulo (relato do Mizikashi1, v1.4.2). Cada meta do
-  // Stremio traz o proprio `type`; quando ele e filme ou serie, e ele que vale.
-  // Na raiz do item: `trailers[]` tambem tem "type" ("Trailer").
+  // THE ITEM'S OWN TYPE BEATS THE CATALOG'S. AIOMetadata's anime catalog
+  // declares `type: "anime"` (simkl.trending.anime, mal.*), and the whole app
+  // decides movie vs series by `tipo == "series"`: "anime" became a movie,
+  // /meta went to Cinemeta as /meta/movie/tt13293588 and came back "My Way
+  // Home" (1965, dir. Miklos Jancso) — Mushoku Tensei's detail page with no
+  // episodes and another title's director (Mizikashi1's report, v1.4.2). Each
+  // Stremio meta carries its own `type`; when it's movie or series, that one
+  // wins.
+  // At the item root: `trailers[]` also has "type" ("Trailer").
   { char own[16];
     if (js_text_root_em(ini, end_pos, "type", own, sizeof own) &&
         (!strcmp(own, "movie") || !strcmp(own, "series")))
       snprintf(d->kind, sizeof d->kind, "%s", own);
     kind = d->kind; }
-  // O ID DO TMDB QUE O CATALOGO JA TRAZ (23/09/2026). O Cinemeta manda
-  // `moviedb_id` em cada item do catalogo — 49 de 49 filmes e 49 de 50 series
-  // do topo, e nos 29 conferidos ele e o mesmo id que o /find devolve. Com ele
-  // a arte do TMDB no destaque nao paga o /find (art_fallback.c). So filme e
-  // serie: o id e de /movie ou /tv, e um canal nao tem nenhum dos dois.
+  // THE TMDB ID THE CATALOG ALREADY CARRIES (23/09/2026). Cinemeta sends
+  // `moviedb_id` on each catalog item — 49 of 49 top movies and 49 of 50
+  // series, and on the 29 checked it's the same id /find returns. With it the
+  // spotlight's TMDB art doesn't pay for /find (art_fallback.c). Only movies
+  // and
+  // series: the id is for /movie or /tv, and a channel has neither.
   if (!strcmp(kind, "movie") || !strcmp(kind, "series")) {
     long mdb = (long)js_num(ini, end_pos, "moviedb_id", 0.0);
     if (mdb > 0) d->tmdb = mdb;
   }
-  // O PAIS, que o catalogo do Cinemeta tambem traz ("Japan", "United States,
-  // Canada"). O /meta regrava ao abrir; aqui ele serve a fonte "Anime" do
-  // destaque, que so vale para Animacao + Japao (hero_art.c).
+  // THE COUNTRY, which Cinemeta's catalog also carries ("Japan", "United
+  // States, Canada"). /meta rewrites it on open; here it serves the spotlight's
+  // "Anime" source, which only applies to Animation + Japan (hero_art.c).
   js_text(ini, end_pos, "country", d->country, sizeof d->country);
 
   { // genero: "Filme · Acao · Drama"
@@ -1015,9 +1033,9 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
           p++;
           while (*p && *p != '"' && n + 1 < sizeof tmp) tmp[n++] = *p++;
           tmp[n] = 0;
-          // Traduz AQUI, na entrada: o campo `genero` do CatItem e usado por
-          // varias telas e todas mostrariam o ingles se a traducao ficasse no
-          // desenho.
+          // Translate HERE, on input: CatItem's `genero` field is used by
+          // several screens and all would show English if translation stayed in
+          // drawing.
           if (k == 0) snprintf(g1, sizeof g1, "%s", desc_genre_pt(tmp));
           else        snprintf(g2, sizeof g2, "%s", desc_genre_pt(tmp));
           k++;
@@ -1037,20 +1055,20 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
   js_text(ini, end_pos, "releaseInfo", v, sizeof v);
   { char dur[24] = "";
     js_text(ini, end_pos, "runtime", dur, sizeof dur);
-    // "2024–" vira "2024": o travessao de serie em andamento polui a linha.
+    // "2024–" becomes "2024": the dash of an ongoing series clutters the line.
     { char *tr = strstr(v, "\xe2\x80\x93"); if (tr) *tr = 0; }
     snprintf(d->meta, sizeof d->meta, "%.20s%s%.20s", v,
              (v[0] && dur[0]) ? "  \xc2\xb7  " : "", dur); }
   js_text(ini, end_pos, "description", d->synopsis, sizeof d->synopsis);
-  // NAO INVENTAR CLASSIFICACAO. Aqui havia um `"14"` cravado, e o efeito era
-  // que TODO titulo vindo da rede exibia o selo "14" — o Cinemeta nao manda
-  // classificacao etaria, e o valor de reserva virou uma constante disfarcada
-  // de dado, desenhada com a mesma confianca de um campo real.
+  // DON'T INVENT A RATING. There was a hardcoded `"14"` here, and the effect
+  // was that EVERY title from the network showed the "14" badge — Cinemeta
+  // sends no age rating, and the fallback value became a constant disguised as
+  // data, drawn with the same confidence as a real field.
   //
-  // Vazio e a resposta honesta: drawBadgeMeta ja e guardado por
-  // `classificacao[0]` no chamador (detail.c), entao o selo simplesmente nao
-  // aparece enquanto nao houver valor. Quem preenche de verdade e a ficha do
-  // TMDB em extras.c (release_dates -> certification), que chega depois.
+  // Empty is the honest answer: drawBadgeMeta is already guarded by
+  // `classificacao[0]` in the caller (detail.c), so the badge simply doesn't
+  // show while there's no value. What really fills it is the TMDB info in
+  // extras.c (release_dates -> certification), which arrives later.
   d->age_rating[0] = 0;
   { double rating = js_num(ini, end_pos, "imdbRating", 0.0);
     d->rating = (int)(rating * 10.0 + 0.5) / 1; }
@@ -1065,12 +1083,12 @@ static int ofMeta(const char *ini, const char *end_pos, const char *kind, CatIte
 static void extraPadOf(const char *base, const char *kind, const char *id,
                        char *dst, size_t size);
 
-// Le um catalogo (movie|series) de um addon e acrescenta ao vetor.
+// Reads a catalog (movie|series) from an addon and appends to the array.
 //
-// `respondeu` (pode ser NULL) separa os dois zeros que sairiam iguais: 0 com
-// resposta e "o catalogo esta VAZIO hoje", 0 sem resposta e "o addon nao
-// respondeu em 8 s". Do lado de fora os dois viravam a mesma fileira ausente, e
-// era exatamente por isso que nao dava para dizer o que falhou num arranque.
+// `respondeu` (may be NULL) separates the two zeros that would look the same: 0
+// with an answer is "the catalog is EMPTY today", 0 without one is "the addon
+// didn't answer in 8 s". From outside both became the same missing row, and
+// that's exactly why you couldn't tell what failed on a startup.
 static int readCatalog(const char *base, const char *kind, const char *id,
                        CatItem *out2, int max, int howmany, int *answered) {
   char url[900];
@@ -1084,11 +1102,12 @@ static int readCatalog(const char *base, const char *kind, const char *id,
     extraPadOf(base, kind, id, xp, sizeof xp);
     if (xp[0]) snprintf(url, sizeof url, "%s/catalog/%s/%s/%s.json", base, kind, id, xp);
     else       snprintf(url, sizeof url, "%s/catalog/%s/%s.json", base, kind, id); }
-  // 8 s e nao 25: um addon fora do ar segurava um dos tres fios por 25 s, e a
-  // fileira dele atrasa TODAS as seguintes porque a montagem caminha em ordem.
-  // E a mesma licao ja registrada no cache de texturas — la o timeout caiu de
-  // 25 para 8 pelo mesmo motivo, com duas URLs mortas travando os dois fios de
-  // decode. Um catalogo que nao responde em 8 s nao vai responder.
+  // 8 s and not 25: an addon that's down held one of the three threads for 25
+  // s, and its row delays ALL the following ones because the build walks in
+  // order. It's the same lesson already recorded in the texture cache — there
+  // the timeout dropped from 25 to 8 for the same reason, with two dead URLs
+  // freezing both decode threads. A catalog that doesn't answer in 8 s won't
+  // answer.
   body_text = net_download(url, 8);
   if (!body_text) return 0;
   if (answered) *answered = 1;
@@ -1102,42 +1121,42 @@ static int readCatalog(const char *base, const char *kind, const char *id,
   return n;
 }
 
-// --- fileiras da home: catalogos declarados pelos addons ---------------------
-// Isto substitui a lista PREF fixa de quatro catalogos. O app web nao tem
-// fileira fixa: cada fileira e um catalogo declarado no manifesto de um addon,
-// e a ordem/visibilidade/nome saem de `homeCatalogPrefs`. Ver o comentario
-// grande em catalog.h, que traz o algoritmo de sortAndFilterRowsInternal.
+// --- Home rows: catalogs declared by the addons ------------------------------
+// This replaces the fixed PREF list of four catalogs. The web app has no
+// fixed rows: each row is a catalog declared in an addon's manifest, and
+// order/visibility/name come from `homeCatalogPrefs`. See the big comment in
+// catalog.h, which has sortAndFilterRowsInternal's algorithm.
 
-// Teto de catalogos declarados somando TODOS os addons.
+// Ceiling of declared catalogs summed over ALL addons.
 //
-// Era 64, e o Xperience sozinho declara 64 — o `nDecl < DECL_MAX` do laco
-// parava ali, e AIOStreams e Akashi TV nunca tinham o manifesto sequer lido.
-// Nem as fileiras deles apareciam na home, nem os catalogos de busca deles
-// existiam: o app se comportava como se o dono tivesse instalado um addon so.
-// O sintoma que chegou primeiro foi a busca ("nao procura em todos os
-// catalogos"), mas o teto cortava tudo.
-// 512, nao mais 256: issue #42(a), "some rows were not showing no matter
-// what". A cota por addon (DECL_MAX/nAd, logo abaixo) ja resolveu o addon
-// SOZINHO tomando tudo; o que ela nao resolve e o TOTAL — com muitos addons
-// modestos (nenhum sozinho estoura a cota) a SOMA dos catalogos legitimos
-// passava de 256 e os ultimos, por addon, eram cortados mesmo cabendo de
-// sobra na memoria (Decl tem ~950 bytes; 512 custam ~475 KB, uma unica vez,
-// por ciclo). 512 nao e "o numero certo" — nao ha um; e so mais folga antes de
-// o mesmo corte voltar a acontecer com addons de sobra.
+// It was 64, and Xperience alone declares 64 — the loop's `nDecl < DECL_MAX`
+// stopped there, and AIOStreams and Akashi TV never even had their manifests
+// read. Neither their rows showed on Home nor did their search catalogs
+// exist: the app behaved as if the owner had installed only one addon. The
+// symptom that arrived first was search ("it doesn't search all catalogs"), but
+// the ceiling cut everything.
+// 512, no longer 256: issue #42(a), "some rows were not showing no matter
+// what". The per-addon quota (DECL_MAX/nAd, just below) already fixed a SINGLE
+// addon taking everything; what it doesn't fix is the TOTAL — with many modest
+// addons (none alone exceeds the quota) the SUM of legitimate catalogs went
+// past 256 and the last ones, per addon, were cut even with plenty of room in
+// memory (Decl is ~950 bytes; 512 cost ~475 KB, once, per cycle). 512 isn't
+// "the right number" — there isn't one; it's just more slack before the same
+// cut happens again with plenty of addons.
 #define DECL_MAX 512
-// Quantos itens cada fileira mostra. A home desenha no maximo MAX_CARDS (12) e
-// buscar mais e trafego que ninguem ve.
+// How many items each row shows. Home draws at most MAX_CARDS (12) and fetching
+// more is traffic nobody sees.
 #define MAX_BY_ROW 12
 
-// rowsBuilt = as janelas do bloco QUE ESTA PUBLICADO, e nada alem disso.
-// desc_rebuild_rows republica este vetor por cima do bloco da tela sem
-// trocar os itens, entao um `ini` daqui que foi calculado sobre OUTRO lote
-// aponta para itens alheios. Medido na LG C9 (log da integracao com o Codex):
-// a montagem descartada pela troca de geracao deixava aqui as janelas do lote
-// que foi para o free(); o sync remontava por cima do catalogo do PACOTE e
-// "Amigos assistindo" (ini=12 n=2) virava "The Martian"/"Project Hail Mary"
-// sem nome. Por isso build() monta em rowsBatch e so copia para ca junto com
-// o cat_set_all que publica aquele mesmo lote. tests/homejanelas.sh.
+// rowsBuilt = the windows of the PUBLISHED block, and nothing else.
+// desc_rebuild_rows republishes this array over the on-screen block without
+// swapping items, so an `ini` here computed over ANOTHER batch points at
+// someone else's items. Measured on the LG C9 (Codex integration log):
+// the build discarded by the generation switch left here the windows of the
+// batch that went to free(); sync rebuilt over the PACKAGE catalog and "Friends
+// watching" (ini=12 n=2) became an unnamed "The Martian"/"Project Hail Mary".
+// That's why build() builds into rowsBatch and only copies here along with the
+// cat_set_all that publishes that same batch. tests/homejanelas.sh.
 static CatRow rowsBuilt[CAT_ROW_MAX];
 static int nRowsBuilt;
 static CatRow rowsBatch[CAT_ROW_MAX];
@@ -1150,26 +1169,24 @@ typedef struct {
   char kind[8];
   char id[96];
   const char *base;
-  // 1 quando o catalogo aceita BUSCA. O manifesto declara isso em
-  // `extra: [{name:"search"}]` (formato novo) ou `extraSupported: ["search"]`
-  // (antigo) — os addons do dono usam os dois.
+  // 1 when the catalog accepts SEARCH. The manifest declares it in `extra:
+  // [{name:"search"}]` (new format) or `extraSupported: ["search"]` (old) — the
+  // owner's addons use both.
   int searchable;
-  // 1 quando o manifesto marca o extra `search` como `isRequired` — ou seja, o
-  // catalogo so responde a quem digitou um termo, e a home nao tem termo. Ele
-  // continua servindo a BUSCA; o que ele nao pode e virar fileira. Ver a nota
-  // em requiresSearch(), inclusive por que isto NAO vale para os outros extras.
+  // 1 when the manifest marks the `search` extra as `isRequired` — i.e. the
+  // catalog only answers someone who typed a term, and Home has no term. It
+  // still serves SEARCH; what it can't do is become a row. See the note in
+  // requiresSearch(), including why this does NOT apply to other extras.
   int requiresStop;
-  char nameAddon[64];   // "Xperience", para a linha "de <addon>" no resultado
+  char nameAddon[64];   // "Xperience", for the "from <addon>" line in the result
 } Decl;
 
-// Preferencias do dono, o equivalente local de `homeCatalogPrefs`. Arquivo de
-// texto porque o do app web e um localStorage de outro processo — a mesma razao
-// que ja valia para o progresso: aquele arquivo pertence a quem o mantem aberto,
-// e escrever nele de fora corromperia o estado.
+// The owner's preferences, the local equivalent of `homeCatalogPrefs`. A text
+// file because the web app's is another process's localStorage — the same reason
+// that already applied to progress: that file belongs to whoever keeps it open,
+// and writing to it from outside would corrupt the state.
 //
-//   ordem     <chave>
-//   desligada <chave-ou-chave-de-desativar>
-//   titulo    <chave><TAB><titulo>
+// ordem     <key> desligada <key-or-disable-key> titulo    <key><TAB><title>
 #define PREF_MAX 64
 static char prefOrder[PREF_MAX][192];   static int nPrefOrder;
 static char prefOff[PREF_MAX][352];     static int nPrefOff;
@@ -1210,48 +1227,50 @@ static void readPrefs(void) {
          nPrefOrder, nPrefOff, nPrefTitle);
 }
 
-// A conferencia e contra DUAS chaves, como no web: quem desliga pela tela de
-// ajustes grava a chave de desativar (que carrega a URL base e o nome), e quem
-// desliga pela ordenacao grava a chave curta.
-// O catalogo JA APARECE DENTRO DE UMA PASTA DE COLECAO?
+// The check is against TWO keys, as on the web: disabling from the settings
+// screen stores the disable key (which carries the base URL and the name), and
+// disabling from the ordering stores the short key.
+// DOES THE CATALOG ALREADY APPEAR INSIDE A COLLECTION FOLDER?
 //
-// Um addon como o Xperience declara centenas de catalogos, e as colecoes da
-// conta agrupam justamente esses mesmos catalogos em pastas. Sem esta pergunta a
-// home montava as DUAS coisas: a pasta (uma fileira de atalhos) e, soltos, os
-// catalogos que estao dentro dela. O relato descreve exatamente isso — "em vez
-// de manter cada colecao como uma fileira, o Nuvio cria fileiras extras para os
-// conteudos de dentro" — e o efeito colateral e pior que a duplicata: com teto
-// de 16 fileiras, as repetidas consomem as vagas e empurram para fora as
-// colecoes que ainda nao entraram. Issue #18.
+// An addon like Xperience declares hundreds of catalogs, and the account's
+// collections group exactly those catalogs into folders. Without this question
+// Home built BOTH: the folder (a row of shortcuts) and, loose, the catalogs
+// inside it. The report describes exactly that — "instead of keeping each
+// collection as one row, Nuvio creates extra rows for the contents inside" — and
+// the side effect is worse than the duplicate: with a 16-row ceiling, the
+// repeats take the slots and push out collections that haven't come in yet.
+// Issue #18.
 //
-// So conta quando a colecao esta VISIVEL como fileira. Uma pasta cujo grupo foi
-// desligado nao pode engolir o catalogo dela junto — senao desligar a colecao
-// faria o conteudo sumir de vez, em vez de voltar a aparecer solto.
-// Quantos catalogos a regra abaixo barrou JA NA DECLARACAO, no ciclo corrente.
-// A linha [col] contava so o que era barrado na remontagem e por isso dizia
-// "engolidas=0" enquanto o engolimento acontecia — mais cedo, em outro ponto.
-// Um contador que mede metade do caminho ja me custou uma rodada.
+// Only counts when the collection is VISIBLE as a row. A folder whose group was
+// turned off can't swallow its catalog along — otherwise turning the collection
+// off would make the content vanish for good, instead of showing loose again.
+// How many catalogs the rule below blocked ALREADY AT DECLARATION, in the
+// current cycle. The [col] line only counted what was blocked at rebuild and so
+// said "swallowed=0" while swallowing was happening — earlier, at another point.
+// A counter that measures half the path already cost me a round.
 static int swallowedInDecl;
 
-// A VISIBILIDADE DO GRUPO FAZ PARTE DA PERGUNTA, E EU JA A TIREI UMA VEZ.
+// THE GROUP'S VISIBILITY IS PART OF THE QUESTION, AND I ALREADY REMOVED IT
+// ONCE.
 //
-// Tentacao (minha, em 2026-09-09): o nome diz "esta dentro de uma colecao?" e
-// o teste de visibilidade parece sobra. Tirei, e quebrei a home do dono na
-// mesma tarde. O caso dele, direto do `fileirasui.txt` da C9:
+// Temptation (mine, on 2026-09-09): the name says "is it inside a collection?"
+// and the visibility test looks redundant. I removed it, and broke the owner's
+// Home the same afternoon. Their case, straight from the C9's `fileirasui.txt`:
 //
-//   linha collection_4fdc51c9-…                     1  0  1  Trending
-//   linha app.xperience.…_movie_trending_movies     0  2  1  Trending - Filme
+// linha collection_4fdc51c9-…                     1  0  1  Trending linha
+// app.xperience.…_movie_trending_movies     0  2  1  Trending - Filme
 //
-// (o primeiro numero e `oculta`.) Ele escondeu a COLECAO "Trending" e manteve
-// a FILEIRA "Trending - Filme" ligada, na posicao dela, antes de "Directors".
-// Sao duas escolhas independentes e as duas sao dele. Engolir o catalogo
-// porque ele pertence a uma colecao escondida apaga a fileira que a pessoa
-// deixou ligada de proposito — foi exatamente o que aconteceu.
+// (the first number is `oculta`.) They hid the "Trending" COLLECTION and kept
+// the "Trending - Movie" ROW on, in its position, before "Directors". They're
+// two independent choices and both are theirs. Swallowing the catalog because
+// it belongs to a hidden collection erases the row the person left on on
+// purpose — exactly what happened.
 //
-// Entao a regra e: a colecao so representa o catalogo ENQUANTO ela aparece.
-// Escondida, ela nao representa ninguem, e o catalogo volta a se representar.
-// Isso NAO e o #18: la a queixa e sobre colecao dividida em varias fileiras
-// com o grupo VISIVEL, e nesse caminho o teste abaixo devolve 1 e engole.
+// So the rule is: the collection only represents the catalog WHILE it shows.
+// Hidden, it represents nobody, and the catalog represents itself again. That's
+// NOT #18: there the complaint is about a collection split into several rows
+// with the group VISIBLE, and on that path the test below returns 1 and
+// swallows.
 static int insideOfCollectionVisibleBase(const char *base, const char *kind,
                                       const char *id) {
   const ColFolder *f;
@@ -1316,29 +1335,29 @@ static int off(const Decl *d) {
   // Trakt rows are opt-in: only what was switched on on this TV.
   if (row_eh_trakt(d->key2)) return !row_on_local(d->key2);
   if (insideOfCollectionVisible(d)) return 1;
-  // Uma conta que gravou a selecao da Home (inclusive zero linhas) ou que
-  // trouxe colecoes configuradas nao escolheu automaticamente as centenas de
-  // catalogos do manifesto. Eles continuam disponiveis para Busca, mas nao
-  // viram pedidos de fileira sem uma escolha explicita na conta ou nesta TV.
+  // An account that stored the Home selection (even zero rows) or brought
+  // configured collections didn't automatically choose the manifest's hundreds
+  // of catalogs. They stay available for Search, but don't become row requests
+  // without an explicit choice in the account or on this TV.
   if ((cat_order_has_config() || col_has_account()) &&
       !cat_order_selected(d->key2) && !row_on_local(d->key2)) return 1;
-  // A escolha feita NA TV (Ajustes -> Fileiras da Home) vem primeiro. Ela e
-  // local de proposito e nunca sobe para a conta — a trava esta no topo de
-  // cat_order.h e repetida em rows.h. Sem esta precedencia, desligar uma
-  // fileira aqui seria desfeito pelo proximo ciclo de sync.
+  // The choice made ON THE TV (Settings -> Home rows) comes first. It's local
+  // on purpose and never goes up to the account — the lock is at the top of
+  // cat_order.h and repeated in rows.h. Without this precedence, turning a row
+  // off here would be undone by the next sync cycle.
   if (row_hidden(d->key2)) return 1;
-  // A conta manda junto com o arquivo local, nao no lugar dele: quem desligou
-  // uma fileira no app web ve a TV concordar, e quem desligou so na TV
-  // continua valendo.
+  // The account applies along with the local file, not instead of it: whoever
+  // turned a row off in the web app sees the TV agree, and whoever turned it
+  // off only on the TV still counts.
   if (cat_order_hidden(d->key2, d->disable) && !row_on_local(d->key2)) return 1;
   for (i = 0; i < nPrefOff; i++)
     if (!strcmp(prefOff[i], d->key2) || !strcmp(prefOff[i], d->disable)) return 1;
   return 0;
 }
 
-// formatCatalogRowTitle (js/ui/screens/home/homeUtils.js:62): primeira letra
-// maiuscula e, se o nome ja NAO termina com o rotulo do tipo, " - <tipo>".
-// E por isso que a home mostra "For You - Filme" e nao "for you".
+// formatCatalogRowTitle (js/ui/screens/home/homeUtils.js:62): first letter
+// upper case and, if the name does NOT already end with the type label, " -
+// <type>". That's why Home shows "For You - Movie" and not "for you".
 static void formatTitle(const char *name_str, const char *kind, char *dst, size_t size) {
   const char *label2 = i18n(ehChannel(kind) ? "Channels"
                             : strcmp(kind, "series") ? "Filme" : "S\xc3\xa9rie");
@@ -1354,67 +1373,64 @@ static void formatTitle(const char *name_str, const char *kind, char *dst, size_
   if (dst[0] >= 'a' && dst[0] <= 'z') dst[0] = (char)(dst[0] - 32);
 }
 
-// Le <base>/manifest.json e acrescenta os catalogos declarados.
-// `totalReal`, quando nao NULL, recebe quantos catalogos com tipo+id validos
-// o manifesto declara DE VERDADE — inclusive os que passaram de `max` e nao
-// couberam em `saida`. Sem isto nao ha como o chamador (a cota por addon, mais
-// abaixo) DIZER quantos catalogos ficaram de fora por cota em vez de fingir
-// que o addon so tinha `max` mesmo — issue #42(a), "some rows were not
-// showing no matter what": a pessoa via o log dizer "8 catalog(s)
-// declarado(s)" para um addon que na verdade declara 40, sem nada apontando
-// que os outros 32 foram cortados aqui e nao em lugar nenhum que ela pudesse
-// mudar.
+// Reads <base>/manifest.json and appends the declared catalogs.
+// `totalReal`, when not NULL, gets how many catalogs with valid type+id the
+// manifest REALLY declares — including those past `max` that didn't fit in
+// `saida`. Without this the caller (the per-addon quota, further down) can't
+// SAY how many catalogs were left out by quota instead of pretending the addon
+// only had `max` — issue #42(a), "some rows were not showing no matter what":
+// the person saw the log say "8 catalog(s) declared" for an addon that really
+// declares 40, with nothing pointing out the other 32 were cut here and not
+// anywhere they could change.
 
-// --- MANIFESTOS BAIXADOS ANTES, E EM PARALELO ---------------------------------
+// --- MANIFESTS DOWNLOADED EARLIER, AND IN PARALLEL ---------------------------
 //
-// MEDIDO na LG: "manifestos lidos" chegava 7 s depois de "amigos assistindo",
-// e nesses 7 s a home ja estava montada esperando — porque os manifestos so
-// comecavam DEPOIS de o Trakt terminar, e ainda um de cada vez. Nenhuma das
-// duas esperas e necessaria: o manifesto de um addon nao depende do Trakt nem
-// do manifesto do addon do lado.
+// MEASURED on the LG: "manifests read" came 7 s after "friends watching", and in
+// those 7 s Home was already built and waiting — because the manifests only
+// started AFTER Trakt finished, and one at a time. Neither wait is necessary: an
+// addon's manifest depends neither on Trakt nor on the next addon's manifest.
 //
-// Entao a busca comeca no PRIMEIRO instante de build(), em fios proprios, e o
-// laco de leitura (que continua sequencial, porque a COTA de declaracoes
-// depende da ordem e da sobra do addon anterior) so espera o que ainda nao
-// chegou. Com os 4 addons desta TV o download inteiro cabe dentro do tempo do
-// Trakt.
+// So the fetch starts at the FIRST instant of build(), on its own threads, and
+// the read loop (still sequential, because the declaration QUOTA depends on
+// order and on the previous addon's leftover) only waits for what hasn't
+// arrived. With this TV's 4 addons the whole download fits within Trakt's time.
 //
-// A lista de addons pode ser trocada pelo sync no meio do caminho: por isso a
-// URL e COPIADA na largada e o corpo so e entregue a quem pedir exatamente
-// aquela URL. Um addon trocado no meio simplesmente nao acha o seu corpo aqui
-// e baixa como antes — mais lento, nunca errado.
+// The addon list can be swapped by sync midway: that's why the URL is COPIED at
+// launch and the body is only handed to whoever asks for exactly that URL. An
+// addon swapped midway simply doesn't find its body here and downloads as before
+// — slower, never wrong.
 #define MANI_MAX  32
 #define MANI_THREADS  4
 #define MANI_CACHE_MAX 12
 static struct {
   char  url[ADD_REQUEST_URL_MAX];
   char *body_text;
-  int   ready;      // 1 = tentativa terminada (corpo pode ser NULL)
+  int   ready;      // 1 = attempt finished (body may be NULL)
 } mani[MANI_MAX];
 
-// CACHE DE CORPO DE MANIFESTO ENTRE CICLOS.
+// MANIFEST BODY CACHE ACROSS CYCLES.
 //
-// Sem isto, maniDrop() liberava os corpos da volta anterior e re-baixava
-// TODOS os manifestos a cada desc_repeat() — inclusive os de addons
-// desligados, que continuam sendo lidos porque a BUSCA os procura (ver
-// readManifest). O custo e N HTTP GET por ciclo, e e o overhead que o dono
-// viu no log como "recarrega tudo de novo, inclusive os desativados".
+// Without this, maniDrop() freed the previous pass's bodies and re-downloaded
+// ALL manifests on every desc_repeat() — including turned-off addons', which
+// are still read because SEARCH looks for them (see readManifest). The cost is
+// N HTTP GETs per cycle, and it's the overhead the owner saw in the log as
+// "reloads everything again, even the disabled ones".
 //
-// A cache guarda uma COPIA propria (strdup) do corpo, key por URL + versao da
-// lista de addons. A versao sobe a qualquer mudanca na lista (ligar/desligar,
-// instalar, remover, addons_set_list), e como a posicao de um addon na
-// lista pode mudar junto com a versao, a invalidacao por versao e a unica
-// que e segura por posicao — e ela cobre o caso comum (sync periodico com a
-// lista identica, desc_repeat disparado por troca de credencial Trakt): ai a
-// versao nao muda, todas as URLs batem, e nenhum manifesto e re-baixado.
+// The cache keeps its OWN copy (strdup) of the body, keyed by URL + addon list
+// version. The version bumps on any list change (on/off, install, remove,
+// addons_set_list), and since an addon's position in the list can change along
+// with the version, invalidating by version is the only position-safe one — and
+// it covers the common case (periodic sync with the identical list, desc_repeat
+// triggered by a Trakt credential change): there the version doesn't change,
+// all URLs match, and no manifest is re-downloaded.
 //
-// LIMITE DE MEMORIA: so cacheia corpos menores que MANI_CACHE_BYTES. O
-// Xperience declara 605 catalogos e o manifesto dele passa de 200 KB; num
-// aparelho Samsung com 6,7 MiB de heap livre (medido, issue #69) guardar 12
-// desses seria 2,4 MB persistentes — arriscado. Corpos grandes ficam de fora
-// e re-baixam a cada ciclo, como antes; sao a minoria e o custo de baixa-los
-// e o mesmo de hoje. Com o teto de 128 KB o pior caso e ~1,5 MB (12 x 128 KB),
-// e na pratica ~300 KB (manifestos tipicos tem <30 KB).
+// MEMORY LIMIT: only caches bodies smaller than MANI_CACHE_BYTES. Xperience
+// declares 605 catalogs and its manifest is over 200 KB; on a Samsung with 6.7
+// MiB of free heap (measured, issue #69) keeping 12 of those would be 2.4 MB
+// persistent — risky. Large bodies are left out and re-download each cycle, as
+// before; they're the minority and downloading them costs the same as today.
+// With the 128 KB ceiling the worst case is ~1.5 MB (12 x 128 KB), and in
+// practice ~300 KB (typical manifests are <30 KB).
 #define MANI_CACHE_BYTES (128 * 1024)
 static struct {
   char    url[ADD_REQUEST_URL_MAX];
@@ -1426,20 +1442,19 @@ static int  maniN;
 static pthread_mutex_t maniLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  maniCond  = PTHREAD_COND_INITIALIZER;
 static int  maniNext;
-// A volta a que os fios pertencem. Um fio de uma volta ANTERIOR — que sobra
-// quando a lista de addons muda no meio e ninguem pede aquele corpo — nao pode
-// gravar em cima da tabela desta volta nem marcar `pronto` no lugar de outro
-// addon. Ele descobre que ficou para tras aqui, joga o proprio download fora e
-// sai.
+// The pass the threads belong to. A thread from a PREVIOUS pass — left over
+// when the addon list changes midway and nobody asks for that body — must not
+// write over this pass's table nor mark `pronto` in another addon's place. It
+// finds out here that it fell behind, throws its own download away and exits.
 static unsigned maniGen;
 static unsigned maniVersion;
 static void registerSearchesManifest(int iAddon, const char *base,
                                     const char *body_text);
 
-// --- cache de corpo de manifesto -------------------------------------------
-// maniTake/readManifest tomam posse do corpo e o liberam. A cache guarda uma
-// COPIA propria (strdup) sob maniLock, independente do ciclo de vida de
-// mani[] — que e de uma volta so. As duas funcoes abaixo rodam sob maniLock.
+// --- manifest body cache -------------------------------------------------
+// maniTake/readManifest take ownership of the body and free it. The cache keeps
+// its OWN copy (strdup) under maniLock, independent of mani[]'s lifecycle —
+// which spans a single pass. Both functions below run under maniLock.
 static int maniCacheFind(const char *url, unsigned version) {
   int i;
   for (i = 0; i < MANI_CACHE_MAX; i++)
@@ -1449,15 +1464,16 @@ static int maniCacheFind(const char *url, unsigned version) {
   return -1;
 }
 
-// Coloca `corpo` (já alocado) na cache, associado a `url`+`versao`. Se a cache
-// estiver cheia, reutiliza a entrada mais antiga (versao diferente ou a primeira
-// com corpo). Devolve 1 se guardou. Nao duplica `corpo`: toma posse dele.
+// Puts `corpo` (already allocated) in the cache, associated with `url`+`versao`.
+// If the cache is full, reuses the oldest entry (different version or the first
+// with a body). Returns 1 if stored. Doesn't duplicate `corpo`: takes ownership
+// of it.
 static int maniCachePlace(const char *url, unsigned version, char *body_text) {
   int i, target = -1;
   if (!body_text) return 0;
   for (i = 0; i < MANI_CACHE_MAX; i++) {
     if (!maniCache[i].body_text) { target = i; break; }
-    // Entrada com versao diferente e stale: reutiliza.
+    // An entry with a different version is stale: reuse it.
     if (maniCache[i].body_text && maniCache[i].version != version) { target = i; break; }
   }
   if (target < 0) target = 0;   // todas vivas: sobrescreve a primeira (LRU simples)
@@ -1468,8 +1484,8 @@ static int maniCachePlace(const char *url, unsigned version, char *body_text) {
   return 1;
 }
 
-// API PUBLICA (discovery.h) — unificacao com a sonda de addons.c. Mesma
-// tabela, mesma trava; so a copia que sai/entra muda de dono.
+// PUBLIC API (discovery.h) — unification with addons.c's probe. Same table,
+// same lock; only the copy going out/in changes owner.
 char *desc_manifest_cache_get(const char *url, unsigned version) {
   char *copy = NULL;
   int i;
@@ -1489,17 +1505,17 @@ void desc_manifest_cache_store(const char *url, unsigned version, const char *bo
   char *copy;
   if (!body_text || !*body_text) return;
   n = strlen(body_text);
-  if (n >= MANI_CACHE_BYTES) return;   // mesmo teto de memoria do laco interno
+  if (n >= MANI_CACHE_BYTES) return;   // same memory ceiling as the inner loop
   copy = malloc(n + 1);
   if (!copy) return;
   memcpy(copy, body_text, n + 1);
   pthread_mutex_lock(&maniLock);
-  maniCachePlace(url, version, copy);   // toma posse da copia, nao do `corpo` recebido
+  maniCachePlace(url, version, copy);   // takes ownership of the copy, not of the received `corpo`
   pthread_mutex_unlock(&maniLock);
 }
 
-// Libera toda a cache. Chamada no logout (desc_forget) para nao vazar entre
-// contas.
+// Frees the whole cache. Called on logout (desc_forget) so nothing leaks
+// between accounts.
 static void maniCacheClear(void) {
   int i;
   pthread_mutex_lock(&maniLock);
@@ -1534,9 +1550,9 @@ static void *threadManifest(void *u) {
     if (my2 != maniGen) {
       pthread_mutex_unlock(&maniLock); free(body_text); return NULL;
     }
-    // A busca pode abrir enquanto Continuar assistindo ainda carrega seus
-    // metadados. Registrar os alvos assim que o manifesto chega permite
-    // procurar sem esperar a montagem inteira da Home.
+    // Search may open while Continue watching still loads its metadata.
+    // Registering targets as soon as the manifest arrives lets you search
+    // without waiting for the whole Home build.
     if (body_text && maniVersion == addons_version() && addons_active(my)) {
       char base[600];
       size_t n = strlen(url) - strlen("/manifest.json");
@@ -1547,9 +1563,9 @@ static void *threadManifest(void *u) {
     }
     mani[my].body_text = body_text;
     mani[my].ready = 1;
-    // ARMAZENA NA CACHE uma copia propria, se o corpo couber no teto de
-    // memoria. A copia vive enquanto a versao da lista nao mudar; o corpo
-    // original e consumido por maniTake/readManifest e liberado por eles.
+    // STORES IN THE CACHE its own copy, if the body fits the memory ceiling.
+    // The copy lives while the list version doesn't change; the original body
+    // is consumed by maniTake/readManifest and freed by them.
     if (body_text) {
       size_t n = strlen(body_text);
       if (n < MANI_CACHE_BYTES) {
@@ -1562,15 +1578,15 @@ static void *threadManifest(void *u) {
   }
 }
 
-// Larga o download de todos os manifestos. Volta na hora.
+// Kicks off the download of all manifests. Returns at once.
 static void maniDrop(void) {
   int nAd = addons_n(), i, created = 0, pending = 0;
   unsigned version = addons_version();
   pthread_t threads[MANI_THREADS];
   pthread_mutex_lock(&maniLock);
   maniVersion = version;
-  // Sobra da volta anterior (ninguem pediu, addon trocado no meio): nao pode
-  // virar vazamento nem ser entregue como se fosse desta volta.
+  // Leftover from the previous pass (nobody asked, addon swapped midway): must
+  // not become a leak nor be handed over as if it were this pass's.
   for (i = 0; i < maniN; i++) { free(mani[i].body_text); mani[i].body_text = NULL; }
   maniN = nAd > MANI_MAX ? MANI_MAX : nAd;
   for (i = 0; i < maniN; i++) {
@@ -1581,11 +1597,11 @@ static void maniDrop(void) {
       continue;
     }
     mani[i].ready = 0;
-    // CACHE HIT: o manifesto deste addon ja foi baixado numa volta com a
-    // MESMA versao da lista (lista inalterada). Reaproveita sem rede. A
-    // copia da cache e strdup para mani[i].corpo; a cache mantem a sua e
-    // vive para a proxima volta. maniTake/readManifest vao liberar a copia
-    // que sai daqui, nao a da cache.
+    // CACHE HIT: this addon's manifest was already downloaded in a pass with
+    // the SAME list version (unchanged list). Reuse without network. The cache
+    // copy is strdup'd into mani[i].corpo; the cache keeps its own and lives
+    // for the next pass. maniTake/readManifest will free the copy that leaves
+    // here, not the cache's.
     cache = maniCacheFind(mani[i].url, version);
     if (cache >= 0) {
       size_t n = strlen(maniCache[cache].body_text);
@@ -1601,13 +1617,13 @@ static void maniDrop(void) {
   }
   maniNext = 0;
   maniGen++;
-  // Ninguem mais espera por um `pronto` que a volta passada deixou pendente.
+  // Nobody waits any longer for a `pronto` the past pass left pending.
   pthread_cond_broadcast(&maniCond);
   { unsigned g = maniGen;
     pthread_mutex_unlock(&maniLock);
   if (maniN < 1) return;
-  // Slots em cache podem estar nas primeiras posicoes; os fios percorrem
-  // toda a fila e pulam esses slots, em vez de deixar o restante em serie.
+  // Cached slots may be in the first positions; the threads walk the whole
+  // queue and skip those slots, instead of leaving the rest serial.
   for (i = 0; i < maniN; i++) if (!mani[i].ready) pending++;
   for (i = 0; i < MANI_THREADS && i < pending; i++) {
     if (pthread_create(&threads[created], NULL, threadManifest,
@@ -1616,8 +1632,8 @@ static void maniDrop(void) {
       created++;
     }
   }
-  // Sem fio nenhum o corpo fica NULL e `pronto` fica 0: maniTake percebe que
-  // ninguem esta baixando e baixa no proprio fio, como sempre foi.
+  // With no thread at all the body stays NULL and `pronto` stays 0: maniTake
+  // notices nobody is downloading and downloads on its own thread, as always.
   if (pending && !created) {
     pthread_mutex_lock(&maniLock);
     maniN = 0;
@@ -1627,8 +1643,8 @@ static void maniDrop(void) {
   }   // fecha o bloco `{ unsigned g = maniGen;`
 }
 
-// O corpo do manifesto de `url`, esperando o download largado por maniDrop se
-// ele ainda estiver em curso. A posse passa para quem chamou.
+// The manifest body for `url`, waiting for the download maniDrop started if
+// it's still running. Ownership passes to the caller.
 static char *maniTake(const char *url) {
   int i;
   char *body_text = NULL;
@@ -1636,8 +1652,8 @@ static char *maniTake(const char *url) {
   for (i = 0; i < maniN; i++) if (!strcmp(mani[i].url, url)) break;
   if (i < maniN) {
     unsigned g = maniGen;
-    // A espera acaba tambem quando a volta vira: nesse caso o corpo daqui nao
-    // serve mais a ninguem e quem chamou baixa por conta propria.
+    // The wait also ends when the pass turns over: then the body here no longer
+    // serves anyone and the caller downloads on its own.
     while (!mani[i].ready && g == maniGen)
       pthread_cond_wait(&maniCond, &maniLock);
     if (g == maniGen) { body_text = mani[i].body_text; mani[i].body_text = NULL; }
@@ -1646,40 +1662,37 @@ static char *maniTake(const char *url) {
   return body_text;
 }
 
-// CATALOGO DE BUSCA NAO PODE VIRAR FILEIRA.
+// A SEARCH CATALOG MUST NOT BECOME A ROW.
 //
-// O protocolo Stremio marca em cada `extra` se ele e obrigatorio:
-//   "extra":[{"name":"search","isRequired":true}]
-// Um catalogo que EXIGE `search` responde vazio ao pedido sem termo que a home
-// faz — e a home nao tem termo nenhum para dar. Nada aqui lia esse campo, entao
-// esses catalogos viravam fileira, gastavam uma vaga do teto e voltavam vazios
-// TODA VEZ, as mesmas. Medido na LG, em toda sessao, com uma delas tendo ate
-// ganhado a "vaga garantida" do addon:
-//   [desc] vaga garantida: AIOStreams entra em 11 (Debridio TMDB - Search - Filme)
-//   [desc] catalogo vazio: Debridio TMDB - Search - Filme
-// E parte do "some rows were not showing no matter what" do #42. Eles continuam
-// servindo a BUSCA, que e para o que existem — so deixam de fingir que sao
-// fileira.
+// The Stremio protocol marks in each `extra` whether it's required:
+// "extra":[{"name":"search","isRequired":true}] A catalog that REQUIRES `search`
+// answers empty to the termless request Home makes — and Home has no term to give.
+// Nothing here read that field, so these catalogs became rows, used a slot of the
+// ceiling and came back empty EVERY TIME, the same ones. Measured on the LG, in
+// every session, with one of them even getting the addon's "guaranteed slot":
+// [desc] guaranteed slot: AIOStreams goes in at 11 (Debridio TMDB - Search -
+// Movie) [desc] empty catalog: Debridio TMDB - Search - Movie It's part of #42's
+// "some rows were not showing no matter what". They still serve SEARCH, which is
+// what they exist for — they just stop pretending to be rows.
 //
-// SO `search`, E ISSO E UMA CORRECAO DE UMA REGRA MINHA ANTERIOR. A primeira
-// versao cortava QUALQUER extra obrigatorio, e MEDIDO na LG isso derrubou 247
-// dos 286 catalogos: addon real declara `{"name":"genre","isRequired":true}` e
-// mesmo assim responde a consulta sem genero nenhum. "Christian Bale - Filme"
-// era uma dessas — vinha com 12 titulos no log da sessao anterior e sumiu da
-// home. Declarar obrigatorio NAO e o mesmo que recusar sem o parametro; a
-// unica exigencia que o app sabe que nao consegue satisfazer e o termo de
-// busca, porque ele so existe quando alguem digita.
+// ONLY `search`, AND THIS CORRECTS AN EARLIER RULE OF MINE. The first version cut
+// ANY required extra, and MEASURED on the LG that dropped 247
+// of 286 catalogs: real addons declare `{"name":"genre","isRequired":true}` and
+// still answer the query with no genre at all. "Christian Bale - Movie" was one of
+// those — it came with 12 titles in the previous session's log and vanished from
+// Home. Declaring required is NOT the same as refusing without the parameter; the
+// only requirement the app knows it can't satisfy is the search term, because it
+// only exists when someone types.
 //
-// Percorre os objetos de `extra` na faixa deste catalogo. `extraSupported` (o
-// formato antigo) e uma lista de STRINGS, sem obrigatoriedade nenhuma.
-// REQUIRED NON-SEARCH EXTRA (Roro, 2026-12-07: "some rows didn't work, like
-// the ones from Cinemeta"). Cinemeta's "New" catalogs (movie/series `year`)
-// declare `genre` as isRequired with the years as options, and its
-// `last-videos` / `calendar-videos` require id lists. Asked bare, as the Home
-// always did, they answer nothing. Stremio's rule: a required extra WITH
-// options is sent with its first option (genre=2026); one WITHOUT options can
-// never be a row. Returns 1 with "name=value" in `dst`, -1 for "required and
-// unanswerable", 0 when nothing is required.
+// Walks the `extra` objects within this catalog's span. `extraSupported` (the old
+// format) is a list of STRINGS, with no requiredness at all. REQUIRED NON-SEARCH
+// EXTRA (Roro, 2026-12-07: "some rows didn't work, like the ones from Cinemeta").
+// Cinemeta's "New" catalogs (movie/series `year`) declare `genre` as isRequired
+// with the years as options, and its `last-videos` / `calendar-videos` require id
+// lists. Asked bare, as the Home always did, they answer nothing. Stremio's rule:
+// a required extra WITH options is sent with its first option (genre=2026); one
+// WITHOUT options can never be a row. Returns 1 with "name=value" in `dst`, -1 for
+// "required and unanswerable", 0 when nothing is required.
 static int extraRequired(const char *p, const char *f, char *dst, size_t size) {
   const char *ex = js_array(p, f, "extra");
   if (dst && size) dst[0] = 0;
@@ -1804,13 +1817,13 @@ static int requiresSearch(const char *p, const char *f) {
     if (!fo || fo > f) break;
     req = strstr(o, "\"isRequired\"");
     if (req && req < fo) {
-      // Aceita `true` e `"true"`: ha manifesto que escreve o booleano como
-      // texto, e recusar so o primeiro deixaria o defeito de pe para ele.
+      // Accepts `true` and `"true"`: some manifests write the boolean as text,
+      // and rejecting only the first would leave the bug standing for them.
       const char *v = req + 12;
       while (*v && (*v == ':' || *v == ' ' || *v == '"')) v++;
       if (!strncmp(v, "true", 4)) {
-        // O `name` DESTE extra, e nao qualquer "search" na faixa: um catalogo
-        // com `genre` obrigatorio e `search` opcional continua sendo fileira.
+        // THIS extra's `name`, not any "search" in the span: a catalog with a
+        // required `genre` and an optional `search` is still a row.
         name_str = strstr(o, "\"name\"");
         if (name_str && name_str < fo) {
           const char *w = name_str + 6;
@@ -1830,8 +1843,8 @@ static int catalogSearchable(const char *p, const char *f, const char *kind) {
   const char *sup = strstr(p, "\"extraSupported\"");
   if (strcmp(kind, "movie") && strcmp(kind, "series") && !ehChannel(kind))
     return 0;
-  // Alguns manifestos trazem ambos os formatos. Examinar cada um evita perder
-  // search quando extraSupported aparece antes de extra.
+  // Some manifests carry both formats. Checking each avoids losing search when
+  // extraSupported appears before extra.
   if (ex && ex < f) {
     const char *sc = strstr(ex, "\"search\"");
     if (sc && sc < f) return 1;
@@ -1843,9 +1856,9 @@ static int catalogSearchable(const char *p, const char *f, const char *kind) {
   return 0;
 }
 
-// Varredura leve, independente da cota de fileiras da Home. Os downloads de
-// manifesto ja estao em paralelo; a busca nao precisa esperar Trakt/Simkl e
-// os /meta do Continuar assistindo para conhecer os catalogos pesquisaveis.
+// Light scan, independent of the Home row quota. Manifest downloads are already
+// parallel; search doesn't need to wait for Trakt/Simkl and Continue watching's
+// /meta to know the searchable catalogs.
 static void registerSearchesManifest(int iAddon, const char *base,
                                     const char *body_text) {
   const char *p, *end_pos;
@@ -1871,23 +1884,24 @@ static void registerSearchesManifest(int iAddon, const char *base,
   }
 }
 
-// NOMES DOS CATALOGOS DECLARADOS, por (base, tipo, id) — issue #76. A colecao
-// da conta pode vir SEM o titulo da fonte (o export do Xperience manda so
-// addonId/type/catalogId), e a pagina da colecao mostrava "mdblist.13914 ·
-// Movies" na aba. O manifesto tem o nome; ele passa por aqui a cada volta da
-// descoberta, entao fica guardado para quem perguntar. O Xperience sozinho
-// declara 605; guardar 1024 cobre esses e outros addons sem expulsar
-// o nome das primeiras abas; a chave compacta abaixo usa menos memoria que o
-// antigo anel de 512 com URLs de 300 bytes.
+// NAMES OF THE DECLARED CATALOGS, by (base, type, id) — issue #76. The account
+// collection may come WITHOUT the source title (Xperience's export sends only
+// addonId/type/catalogId), and the collection page showed "mdblist.13914 ·
+// Movies" on the tab. The manifest has the name; it passes through here on
+// every discovery pass, so it's kept for whoever asks. Xperience alone declares
+// 605; keeping 1024 covers those and other addons without evicting the first
+// tabs' names; the compact key below uses less memory than the old ring of 512
+// with 300-byte URLs.
 #define CATNAME_MAX 1024
-// A URL configurada do Xperience pode passar de 300 bytes. Guardar so o comeco
-// impedia a busca do nome ao desenhar a aba da colecao, que mostrava o catId
-// cru. A chave usa a URL INTEIRA sem copiar o JWT para cada catalogo registrado.
+// Xperience's configured URL can exceed 300 bytes. Keeping only the start
+// prevented the name lookup when drawing the collection tab, which showed the
+// raw catId. The key uses the WHOLE URL without copying the JWT for each
+// registered catalog.
 static struct { uint64_t baseHash; char kind[8], id[96], name_str[96]; } nameCat[CATNAME_MAX];
 static int nNameCat, nameCatNext;
 static pthread_mutex_t nameCatLock = PTHREAD_MUTEX_INITIALIZER;
-// Só índices do addon: URLs com tokens ficam uma vez em addons.c, nunca
-// multiplicadas pelos centenas de catálogos de um manifesto.
+// Only addon indexes: URLs with tokens stay once in addons.c, never multiplied
+// by a manifest's hundreds of catalogs.
 #define DISC_CAT_MAX 4096
 static DescCatalog *discCats;
 static int nDiscCats, capDiscCats;
@@ -1972,26 +1986,26 @@ const char *desc_name_catalog(const char *base, const char *kind, const char *id
   return out2;
 }
 
-// --- QUAIS CATALOGOS A COTA LE (issue #126) -----------------------------------
+// --- WHICH CATALOGS THE QUOTA READS (issue #126) ------------------------------
 //
-// A cota por addon (montar, "COTA POR ADDON") deixa cada addon declarar ate N
-// catalogos, e ate a 1.4.5 os N eram os PRIMEIROS do manifesto. O Ultra MAX do
-// relato declara 174 e a cota era 32: "[desc] Ultra MAX: 32 catalog(s)
-// declarado(s) (cota 32, manifesto tem 174 — 142 de fora por cota)". O
-// catalogo que a pessoa queria estava entre os 142, e nada que ela fizesse na
-// TV ou na conta o trazia — o limite de fileiras da home nem chegava a ve-lo,
-// e a tela de Fileiras da Home nao o listava para ser escolhido.
+// The per-addon quota (build, "PER-ADDON QUOTA") lets each addon declare up to N
+// catalogs, and up to 1.4.5 the N were the manifest's FIRST ones. The reporter's
+// Ultra MAX declares 174 and the quota was 32: "[desc] Ultra MAX: 32 catalog(s)
+// declared (quota 32, manifest has 174 — 142 left out by quota)". The catalog
+// the person wanted was among the 142, and nothing they did on the TV or the
+// account brought it — Home's row limit never even saw it, and the Home rows
+// screen didn't list it to be chosen.
 //
-// AGORA A COTA ESCOLHE, na ordem em que o proprio app monta a home (a regra
-// pura esta em cat_quota.c, com teste proprio; aqui so se diz o nivel):
-//   0. escolhido NA TV (rows.c: ligado e na home, ou posto na fila);
-//   1. na ordem de catalogos da CONTA (cat_order.c), na posicao dela;
-//   2. na ordem do arquivo local antigo (fileiras.txt, prefOrder);
-//   3. o resto, na ordem do manifesto — o comportamento de antes;
-//   4. desligado (em qualquer das escolhas, ou engolido por colecao visivel):
-//      nao vira fileira de jeito nenhum, entao so fica com vaga que sobrar.
-// A memoria continua a mesma (o vetor de Decl e o mesmo, com o mesmo teto); o
-// custo e uma segunda varredura do manifesto, sem rede.
+// NOW THE QUOTA CHOOSES, in the order the app itself builds Home (the pure rule
+// is in cat_quota.c, with its own test; here only the level is stated):
+// 0. chosen ON THE TV (rows.c: on and on Home, or queued);
+// 1. in the ACCOUNT's catalog order (cat_order.c), at its position;
+// 2. in the old local file's order (fileiras.txt, prefOrder);
+// 3. the rest, in manifest order — the previous behaviour;
+// 4. turned off (in any of the choices, or swallowed by a visible collection):
+// never becomes a row, so it only gets a leftover slot. Memory stays the same
+// (the Decl array is the same, with the same ceiling); the cost is a second
+// manifest scan, without network.
 static int prioCatalog(const char *key2, const char *disable,
                         const char *base, const char *kind, const char *id,
                         int *pos) {
@@ -2015,10 +2029,10 @@ static int prioCatalog(const char *key2, const char *disable,
   return QUOTA_MANIFEST;
 }
 
-// Os catalogos que a cota deixou de fora NESTA volta, para build() os
-// registrar em rows.c DEPOIS dos candidatos (row_register_if_fits). Se
-// entrassem antes, numa lista nova eles tomariam as primeiras posicoes ligadas
-// e a home da volta seguinte seria feita deles. So o fio da descoberta mexe.
+// The catalogs the quota left out THIS pass, so build() registers them in
+// rows.c AFTER the candidates (row_register_if_fits). If they went in first, on
+// a new list they'd take the first enabled positions and the next pass's Home
+// would be made of them. Only the discovery thread touches it.
 typedef struct { char key2[192], title_text[96], addon[64], kind[8]; } OutsideQuota;
 static OutsideQuota *outsideQuota;
 static int nOutsideQuota, capOutsideQuota;
@@ -2042,10 +2056,10 @@ static void outsideQuotaRelease(void) {
   free(outsideQuota); outsideQuota = NULL; nOutsideQuota = capOutsideQuota = 0;
 }
 
-// PRIMEIRA VARREDURA: so decide. Devolve um vetor de 0/1 por catalogo ELEGIVEL
-// (tipo+id validos e que nao exige busca), na ordem do manifesto, dizendo quais
-// a cota le — ou NULL quando cabem todos (o caso comum, sem custo extra alem da
-// contagem) ou quando faltou memoria (vale a regra antiga).
+// FIRST SCAN: only decides. Returns a 0/1 array per ELIGIBLE catalog (valid
+// type+id and not requiring search), in manifest order, saying which the quota
+// reads — or NULL when all fit (the common case, no extra cost beyond counting)
+// or when memory ran out (the old rule applies).
 static char *chooseByQuota(const char *body_text, const char *end_pos,
                               const char *addonId, const char *base, int max,
                               int *nEligible, int *promoted) {
@@ -2068,7 +2082,7 @@ static char *chooseByQuota(const char *body_text, const char *end_pos,
         if (!new_one) { free(pr); return NULL; }
         pr = new_one;
       }
-      // As MESMAS duas chaves que readManifest monta para o Decl.
+      // The SAME two keys readManifest builds for the Decl.
       snprintf(key2, sizeof key2, "%s_%s_%s", addonId[0] ? addonId : base, kind, id);
       snprintf(disable, sizeof disable, "%s_%s_%s_%s", base, kind, id, name_str);
       pr[n].level = prioCatalog(key2, disable, base, kind, id, &pr[n].pos);
@@ -2087,23 +2101,24 @@ static char *chooseByQuota(const char *body_text, const char *end_pos,
   return chosen;
 }
 
-// A versao da lista de addons com que a volta leu os manifestos (ver a poda de
-// fantasmas em build()). So o fio da descoberta mexe.
+// The addon list version the pass read the manifests with (see ghost pruning in
+// build()). Only the discovery thread touches it.
 static unsigned versionManifests;
 
-// Catalogos que so respondem com busca, somados na volta: nao entram mais no
-// vetor de Decl (nao gastam cota), e a linha do log que os contava continua.
+// Catalogs that only answer with search, summed over the pass: they no longer
+// go into the Decl array (they don't use quota), and the log line that counted
+// them stays.
 static int nSoSearchBack;
 
-// `ativo` = 0 para addon DESLIGADO na conta: o manifesto e lido do mesmo jeito
-// (addons_manifest_read aprende o id — a poda de fileiras e as colecoes da
-// conta precisam dele) e os nomes dos catalogos ficam registrados, mas nenhum
-// catalogo vira candidato a fileira, fica "fora da cota" ou vira alvo de busca.
-// Ate a guarda `addons_has_catalog(i)` sair (ver o laco da cota, em build())
-// era esse o efeito, por tabela; sem ela, Pluto TV, Minha TV, FrostView e Fenix
-// TV — desligados na conta do dono — ganhavam fileira e ate vaga garantida na
-// home da C9 (24/09), e a fonte deles continuava fora das consultas. Desligado
-// e desligado nos dois lugares.
+// `ativo` = 0 for an addon TURNED OFF in the account: the manifest is read the
+// same way (addons_manifest_read learns the id — row pruning and the account's
+// collections need it) and the catalog names are registered, but no catalog
+// becomes a row candidate, is "out of quota" or becomes a search target. Until
+// the `addons_has_catalog(i)` guard was removed (see the quota loop, in
+// build()) that was the effect, indirectly; without it, Pluto TV, Minha TV,
+// FrostView and Fenix TV — turned off in the owner's account — got rows and
+// even a guaranteed slot on the C9's Home (24/09), and their sources stayed out
+// of the queries. Off is off in both places.
 static int readManifest(int iAddon, const char *base, Decl *out2, int max,
                          int active, int *totalReal, int *promoted) {
   char url[ADD_REQUEST_URL_MAX], addonId[96] = "", name_str[96], kind[8], id[96];
@@ -2111,45 +2126,45 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
   const char *p, *end_pos;
   int n = 0, total = 0, e = 0, nEleg = 0;
   if (!addons_build_url(iAddon, "/manifest.json", url, sizeof url)) return 0;
-  // Ja largado em paralelo no comeco de build(); so cai na rede aqui quando
-  // este addon nao estava na lista daquele instante.
+  // Already started in parallel at the start of build(); only hits the network
+  // here when this addon wasn't in the list at that moment.
   body_text = maniTake(url);
   if (!body_text) body_text = net_download(url, 20);
   if (!body_text) return 0;
   end_pos = body_text + strlen(body_text);
-  // O MESMO CORPO SERVE AOS DOIS LEITORES. Ver addons_manifest_read: sem esta
-  // linha o id e as capacidades do addon so eram aprendidos por quem abrisse a
-  // tela de addons nos Ajustes, e sem o id nenhuma colecao da conta encontrava
-  // a URL do proprio addon (issue #10).
+  // THE SAME BODY SERVES BOTH READERS. See addons_manifest_read: without this
+  // line the addon's id and capabilities were only learned by whoever opened
+  // the addons screen in Settings, and without the id no account collection
+  // found its own addon's URL (issue #10).
   addons_manifest_read(iAddon, body_text);
-  // Chave da RAIZ: um manifesto tem "id" tambem dentro de catalogs[] e de
-  // behaviorHints, e ha addon que escreve "catalogs" antes de "id" — a leitura
-  // crua trazia o id de um CATALOGO como se fosse o do addon. Ver js_text_root.
+  // ROOT key: a manifest also has "id" inside catalogs[] and behaviorHints, and
+  // some addons write "catalogs" before "id" — the raw read brought a CATALOG's
+  // id as if it were the addon's. See js_text_root.
   js_text_root(body_text, "id", addonId, sizeof addonId);
   chosen = active ? chooseByQuota(body_text, end_pos, addonId, base, max, &nEleg, promoted)
                    : NULL;
   if (!active && promoted) *promoted = 0;
   p = js_array(body_text, end_pos, "catalogs");
-  // Sem `n < max` na condicao: o vetor de fileiras pode encher, mas a varredura
-  // continua ate o fim do manifesto porque os catalogos de BUSCA costumam estar
-  // no fim dele (o Xperience poe os dele em 603/604 de 605). Quem para de
-  // gravar e o `if (n < max)` la dentro.
+  // No `n < max` in the condition: the row array can fill up, but the scan
+  // continues to the end of the manifest because SEARCH catalogs tend to be at
+  // its end (Xperience puts its own at 603/604 of 605). What stops writing is
+  // the `if (n < max)` inside.
   while (p) {
     const char *f = js_end(p);
     kind[0] = id[0] = name_str[0] = 0;
     js_text(p, f, "type", kind, sizeof kind);
     js_text(p, f, "id",   id,   sizeof id);
-    // RAIZ DO OBJETO, e nao a primeira ocorrencia na faixa. O Bingecat escreve
-    // `extra: [{name:"skip"}, {name:"genre"}, ...]` ANTES de `name`, e js_text
-    // devolvia o nome do primeiro extra: as fileiras dele apareciam como "Skip
-    // - Filme", "Genre - Série" e "Search - Filme" em Ajustes e no log. Foi
-    // esse rotulo, e nao o manifesto, que fez a issue #24 parecer um caso de
-    // "catalogo que exige parametro" — "Search - Movie" era um catalogo
-    // qualquer cujo primeiro extra se chamava search. Mesma armadilha ja
-    // descrita para o "id" do addon (js_text_root), um nivel abaixo.
+    // OBJECT ROOT, not the first occurrence in the span. Bingecat writes
+    // `extra: [{name:"skip"}, {name:"genre"}, ...]` BEFORE `name`, and js_text
+    // returned the first extra's name: its rows showed as "Skip
+    // - Movie", "Genre - Series" and "Search - Movie" in Settings and the log.
+    //   It was that label, not the manifest, that made issue #24 look like a
+    //   case of "catalog requiring a parameter" — "Search - Movie" was an
+    //   ordinary catalog whose first extra was called search. The same trap
+    //   already described for the addon's "id" (js_text_root), one level down.
     js_text_root_em(p, f, "name", name_str, sizeof name_str);
-    // Sem tipo ou sem id nao da para montar a URL do catalogo; e um catalogo
-    // que nao responde e pior que uma fileira a menos.
+    // Without a type or id you can't build the catalog URL; and a catalog that
+    // doesn't answer is worse than one row less.
     if (kind[0] && id[0]) {
       Decl local, *d;
       int requires = requiresSearch(p, f), store = 0;
@@ -2174,10 +2189,10 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
         registerDiscover(iAddon, kind, id, name_str,
                           addonName[0] ? addonName : addonId, acceptsGenre);
       }
-      // QUEM A COTA LE sai de chooseByQuota; sem escolha (cabem todos, ou a
-      // memoria faltou) vale a regra antiga, os primeiros ate encher. Catalogo
-      // que exige busca nao entra nunca: ele e retirado logo depois em build(),
-      // e ate a 1.4.5 ocupava vaga da cota ate la.
+      // WHICH ONES THE QUOTA READS comes from chooseByQuota; with no choice
+      // (all fit, or memory ran out) the old rule applies, the first until
+      // full. A catalog requiring search never goes in: it's removed right
+      // after in build(), and up to 1.4.5 it took a quota slot until then.
       if (requires) nSoSearchBack++;
       else {
         store = (chosen && e < nEleg) ? chosen[e] : (n < max);
@@ -2185,28 +2200,29 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
         e++;
         total++;
       }
-      // Fora do vetor: usa um Decl de rascunho so para decidir/registrar a busca.
+      // Outside the array: uses a scratch Decl only to decide/register search.
       d = store ? &out2[n] : &local;
       memset(d, 0, sizeof *d);
       d->base = base;
-      // BUSCA: procura "search" dentro do bloco `extra`/`extraSupported` DESTE
-      // catalogo (a faixa [p,f) e o objeto dele, entao nao vaza para o vizinho).
+      // SEARCH: looks for "search" inside THIS catalog's
+      // `extra`/`extraSupported` block (the [p,f) span is its object, so it
+      // doesn't leak to the neighbour).
       //
-      // So filme e serie. O Akashi declara busca em `event` e `channel`
-      // tambem, e o AIOStreams em `collections` — tipos que este app nao tem
-      // tela para mostrar. Consultar seria trafego que nao vira nada.
+      // Only movies and series. Akashi declares search on `event` and `channel`
+      // too, and AIOStreams on `collections` — types this app has no screen to
+      // show. Querying would be traffic that turns into nothing.
       { d->searchable = catalogSearchable(p, f, kind);
-        // Registra AQUI, e nao depois varrendo o vetor de Decl.
+        // Registers HERE, not later by scanning the Decl array.
         //
-        // O Xperience declara 605 catalogos e poe os dois de BUSCA nas duas
-        // ULTIMAS posicoes (603 e 604). Qualquer teto no vetor de fileiras da
-        // home — 64, 256, o numero que for — corta exatamente os catalogos que
-        // interessam a busca. Os dois assuntos nao tem por que compartilhar
-        // limite: sao 16 alvos de busca contra centenas de fileiras.
+        // Xperience declares 605 catalogs and puts the two SEARCH ones in the
+        // two LAST positions (603 and 604). Any ceiling on the Home row array —
+        // 64, 256, whatever number — cuts exactly the catalogs search cares
+        // about. The two subjects have no reason to share a
+        // limit: it's 16 search targets against hundreds of rows.
         if (d->searchable) {
           char label2[96], nameAddon[96] = "";
-          // Raiz do MANIFESTO: "name" tambem existe em cada catalogs[] e ha
-          // manifesto que escreve catalogs antes de name (ver addons.c).
+          // MANIFEST root: "name" also exists in each catalogs[] and some
+          // manifests write catalogs before name (see addons.c).
           js_text_root(body_text, "name", nameAddon, sizeof nameAddon);
           formatTitle(name_str, kind, label2, sizeof label2);
           desc_target_search(base, kind, id, label2,
@@ -2220,8 +2236,8 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
                addonId[0] ? addonId : base, kind, id);
       snprintf(d->disable, sizeof d->disable, "%s_%s_%s_%s", base, kind, id, name_str);
       formatTitle(name_str, kind, d->title_text, sizeof d->title_text);
-      // Nome legivel do addon, para a linha "de <addon>" sob o titulo da
-      // fileira de resultados. O manifesto tem `name`; sem ele fica o id.
+      // The addon's readable name, for the "from <addon>" line under the
+      // results row title. The manifest has `name`; without it the id stays.
       { char an[96] = "";
         js_text_root(body_text, "name", an, sizeof an);
         snprintf(d->nameAddon, sizeof d->nameAddon, "%s",
@@ -2237,18 +2253,19 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
   return n;
 }
 
-// --- LEITURA DOS CATALOGOS EM PARALELO ---------------------------------------
+// --- READING CATALOGS IN PARALLEL -------------------------------------------
 //
-// Eram ate 16 GET em SERIE, 25 s de timeout cada. Medido no Mac: 8,7 s entre a
-// primeira fileira aparecer (4,0 s) e o catalogo ficar completo (12,8 s), e na
-// TV e pior. Sao pedidos INDEPENDENTES — nada em readCatalog/ofMeta toca estado
-// compartilhado (a tabela de generos e const), e net_download ja roda em tres
-// fios na busca.
+// It was up to 16 SERIAL GETs, 25 s timeout each. Measured on the Mac: 8.7 s
+// between the first row appearing (4.0 s) and the catalog being complete (12.8
+// s), and on the TV it's worse. They're INDEPENDENT requests — nothing in
+// readCatalog/ofMeta touches shared state (the genre table is const), and
+// net_download already runs on three threads in search.
 //
-// A ORDEM DAS FILEIRAS TEM DE SER PRESERVADA: ela sai de art/fileiras.txt e e
-// preferencia do dono. Por isso os fios escrevem cada um no SEU balde e quem
-// monta caminha na ordem, esperando o balde k ficar pronto. O resultado e a
-// mesma ordem de antes, com o tempo do MAIOR pedido em vez da SOMA.
+// ROW ORDER MUST BE PRESERVED: it comes from art/fileiras.txt and is the
+// owner's preference. That's why each thread writes into ITS OWN bucket and the
+// builder walks in order, waiting for bucket k to be ready. The result is the
+// same order as before, taking the time of the LONGEST request instead of the
+// SUM.
 #define CAT_THREADS 3
 
 typedef struct {
@@ -2259,25 +2276,26 @@ typedef struct {
   int  answered;
   int  ready;
   int  kickoff;         // quem monta desistiu de esperar (ver CAT_ESPERA_*)
-  unsigned long long startMs;   // quando um fio pegou; 0 = na fila
+  unsigned long long startMs;   // when a thread took it; 0 = queued
 } TaskCat;
 
-// UMA RODADA TEM DONO COMPARTILHADO: quem monta e cada fio. O ultimo a soltar
-// libera. E o que deixa quem monta seguir sem pthread_join — com um catalogo
-// largado por lento, ou uma volta condenada no meio — e o fio terminar o
-// pedido dele sem escrever em memoria de ninguem.
+// A ROUND HAS SHARED OWNERSHIP: the builder and each thread. The last to let go
+// frees it. That's what lets the builder carry on without pthread_join — with a
+// catalog dropped for being slow, or a pass doomed midway — and the thread
+// finish its request without writing into anyone's memory.
 typedef struct {
   TaskCat *t;
   int nT, next, refs, closed;
   unsigned long long startMs, lastReadyMs;
 } RoundCat;
 
-// O TETO DO CATALOGO LENTO. Os dois precisam valer juntos, com a fila da rodada
-// ja vazia: CAT_WAIT_SILENCE_MS sem NENHUM catalogo terminar, e este no ar ha
-// CAT_WAIT_MIN_MS. O primeiro separa "a rede esta lenta para todos" (ai todos
-// seguem chegando e ninguem e largado) de "um so esta pendurado"; o segundo
-// protege o catalogo que so comecou tarde. O timeout de rede continua 8 s
-// (readCatalog); isto e quanto a HOME espera, nao quanto o pedido vive.
+// THE SLOW CATALOG CEILING. Both must hold together, with the round's queue
+// already empty: CAT_WAIT_SILENCE_MS without ANY catalog finishing, and this
+// one on air for CAT_WAIT_MIN_MS. The first separates "the network is slow for
+// everyone" (then all keep arriving and nobody is dropped) from "only one is
+// hanging"; the second protects a catalog that only started late. The network
+// timeout stays 8 s (readCatalog); this is how long HOME waits, not how long
+// the request lives.
 #ifndef CAT_WAIT_SILENCE_MS
 #define CAT_WAIT_SILENCE_MS 2500
 #endif
@@ -2285,11 +2303,10 @@ typedef struct {
 #define CAT_WAIT_MIN_MS      4000
 #endif
 
-// Recupera a ultima resposta boa da mesma fileira. O catalogo publicado pode
-// ser o snapshot do arranque anterior; manter a janela por CHAVE evita que um
-// timeout transforme uma resposta parcial em uma reordenacao visual. A copia e
-// feita antes da proxima publicacao, quando os indices ainda apontam para o
-// bloco atualmente desenhado.
+// Recovers the last good answer for the same row. The published catalog may be
+// the previous startup's snapshot; keeping the window by KEY stops a timeout
+// from turning a partial answer into a visual reorder. The copy is made before
+// the next publish, while the indexes still point at the block currently drawn.
 static int linePrev(const char *key2, CatItem *out2, int max,
                          CatRow *meta) {
   // The live catalogue can belong to a previous profile even while that
@@ -2331,10 +2348,10 @@ static void sortBySnapshot(CatRow *row_i, int n) {
   }
 }
 
-// Manifesto ausente/timeout nao e uma ordem para apagar a estrutura anterior.
-// Reanexa as linhas ainda nao produzidas nesta rodada, mantendo a chave e os
-// itens bons do snapshot. Linhas novas continuam entrando apenas quando foram
-// declaradas e responderam nesta rodada.
+// A missing manifest/timeout is not an order to erase the previous structure.
+// Reattaches the rows not yet produced this round, keeping the snapshot's key
+// and good items. New rows still only come in when they were declared and
+// answered this round.
 static void preserveRowsMissing(CatItem **batch, int *n, int *cap,
                                        CatRow *row_i, int *nRow) {
   int r;
@@ -2373,8 +2390,8 @@ static unsigned long long descNowMs(void);
 static void roundReleaseLocked(RoundCat *r) {
   if (--r->refs == 0) { free(r->t); free(r); }
 }
-// Quem monta acabou com a rodada (inteira, ou desistiu): nenhum fio pega
-// pedido novo dela, e o ultimo a sair libera.
+// The builder is done with the round (whole, or gave up): no thread takes a new
+// request from it, and the last to leave frees it.
 static void roundRelease(RoundCat *r) {
   pthread_mutex_lock(&catLock);
   r->closed = 1;
@@ -2410,9 +2427,9 @@ static void *threadCatalog(void *u) {
   }
 }
 
-// "Continuar assistindo" a partir do progresso local (progress.c), no mesmo
-// formato que trakt_resume devolve: imdb (composto em serie), tipo,
-// porcentagem, temporada/episodio. A arte e o texto vem do addon do perfil.
+// "Continue watching" from local progress (progress.c), in the same format
+// trakt_resume returns: imdb (composite for series), type, percentage,
+// season/episode. Art and text come from the profile's addon.
 static int containsNoBox(const char *text, const char *span) {
   size_t n = strlen(span);
   for (; text && *text; text++)
@@ -2444,18 +2461,18 @@ int desc_remove_resume(const char *id,int season,int episode) {
   return cw_service_remove(id,season,episode);
 }
 
-// A ORDEM DOS CANDIDATOS A FILEIRA, com as preferencias de AGORA.
+// THE ORDER OF ROW CANDIDATES, with the preferences of NOW.
 //
-// Saiu de dentro de build() para servir a duas perguntas com a mesma regra:
-// a montagem (registrar=1: renomeia, registra em rows.c e diz no log quem
-// ganhou vaga garantida) e a conferencia do fim dela, quando a estrutura mudou
-// no meio (registrar=0, sem efeito colateral em rows.c): "com a estrutura
-// nova, uma montagem pediria algum catalogo que esta nao pediu?". Duas copias
-// da regra divergiriam na primeira mudanca, e a conferencia passaria a
-// responder sobre uma ordem que ninguem monta.
+// It moved out of build() to answer two questions with the same rule:
+// the build (registrar=1: renames, registers in rows.c and logs who got a
+// guaranteed slot) and the check at its end, when the structure changed midway
+// (registrar=0, no side effect in rows.c): "with the new structure, would a
+// build ask for some catalog this one didn't?". Two copies of the rule would
+// diverge on the first change, and the check would end up answering about an
+// order nobody builds.
 //
-// `nPinned` e quantas fileiras sinteticas (Continuar/Amigos) ja ocupam o teto.
-// Devolve quantos indices de `decls` foram escritos em `ordem`.
+// `nPinned` is how many synthetic rows (Continue/Friends) already take the
+// ceiling. Returns how many `decls` indexes were written to `ordem`.
 static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
                              int register_, int *ceilingOut) {
   int nOrder = 0, j, k;
@@ -2466,20 +2483,20 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
       if (!watched2[j] && !strcmp(decls[j].key2, prefOrder[k])) {
         order[nOrder++] = j; watched2[j] = 1; break;
       }
-  // INTERCALADO POR ADDON, e nao na ordem em que os manifestos foram
-  // lidos. E o MESMO defeito que a cota de declaracoes resolveu um nivel
-  // abaixo ("o defeito nao e do addon nem do manifesto dele: e de quem
-  // reparte as vagas"), e ele voltava aqui: a home pede so as primeiras N
-  // desta lista, e na ordem crua as N eram todas do primeiro addon.
+  // INTERLEAVED BY ADDON, not in the order manifests were read. It's the SAME
+  // bug the declaration quota fixed one level down ("the bug isn't the addon's
+  // nor its manifest's: it's whoever shares out the slots"), and it came back
+  // here: Home only asks for the first N of this list, and in raw order the N
+  // were all from the first addon.
   //
-  // MEDIDO na LG do dono ao investigar o #37: 124 catalogos declarados, 6
-  // viram fileira, o Xperience declara 72 e vem primeiro — o FrostView,
-  // com UM catalogo, ficava em 124o e nunca era pedido. Quem acabou de
-  // instalar um addon nao tinha como ver nada dele.
+  // MEASURED on the owner's LG while investigating #37: 124 catalogs declared,
+  // 6 become rows, Xperience declares 72 and comes first — FrostView, with ONE
+  // catalog, was 124th and never requested. Someone who had just installed an
+  // addon couldn't see anything from it.
   //
-  // Cada addon leva a PRIMEIRA fileira antes de qualquer um levar a
-  // segunda; dentro do addon, a ordem do manifesto. Quem tem prefencia
-  // salva ja saiu no laco de cima e nao entra nesta partilha.
+  // Each addon gets its FIRST row before anyone gets a second; within an addon,
+  // manifest order. Those with a saved preference already left in the loop
+  // above and don't take part in this split.
   { int nAd2 = addons_n();
     for (;;) {
       int took = 0, i2;
@@ -2493,15 +2510,15 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
       }
       if (!took) break;
     } }
-  // Sobra: declaracao cuja base nao casa com addon nenhum da lista atual.
+  // Leftover: a declaration whose base matches no addon in the current list.
   for (j = 0; j < nDecl; j++) if (!watched2[j]) order[nOrder++] = j;
 
-  // A ordem da CONTA por cima da ordem local, e a regra e UNIAO, nao
-  // substituicao: cat_order_merge puxa para a frente o que o remoto conhece,
-  // na ordem dele, e deixa todo o resto no fim como ja estava. Aplicar a
-  // ordem remota crua removeria os catalogos que passaram a existir depois
-  // de ela ter sido gravada — era o `{"localItems":54,"remoteItems":43}`
-  // de todo boot na OLED65C9, com a home reescrita e nunca convergindo.
+  // The ACCOUNT's order over the local order, and the rule is UNION, not
+  // replacement: cat_order_merge pulls forward what the remote knows, in its
+  // order, and leaves everything else at the end as it was. Applying the raw
+  // remote order would remove catalogs that came to exist after it was saved —
+  // that was the `{"localItems":54,"remoteItems":43}` on every boot on the
+  // OLED65C9, with Home rewritten and never converging.
   if (cat_order_has_order() && nOrder > 0) {
     const char *keys[DECL_MAX];
     int out2[DECL_MAX], before[DECL_MAX], q;
@@ -2512,10 +2529,10 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
     nOrder = q;
   }
 
-  // ORDEM LOCAL POR CIMA DA DA CONTA, mesma regra de uniao e um motivo a
-  // mais: cat_order.c e SO LEITURA porque a TV nao pode empurrar de volta
-  // (a trava esta no topo de cat_order.h), entao sem esta precedencia a
-  // ordem que a pessoa arruma aqui seria desfeita pelo proximo sync.
+  // LOCAL ORDER OVER THE ACCOUNT'S, same union rule and one more
+  // reason: cat_order.c is READ ONLY because the TV can't push back (the lock
+  // is at the top of cat_order.h), so without this precedence the order the
+  // person arranges here would be undone by the next sync.
   if (row_has_order() && nOrder > 0) {
     const char *keys[DECL_MAX];
     int out2[DECL_MAX], before[DECL_MAX], q;
@@ -2527,10 +2544,10 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
   }
 
   if (register_) {
-    // customTitles ganha do nome do manifesto. Aplicado a TODOS os
-    // candidatos, e nao so aos que forem pedidos: e este titulo que a tela de
-    // Ajustes mostra, e mostrar la o nome cru do manifesto enquanto a home
-    // mostra o renomeado seria a mesma fileira com dois nomes.
+    // customTitles beats the manifest name. Applied to ALL candidates, not only
+    // the requested ones: this title is what the Settings screen shows, and
+    // showing the raw manifest name there while Home shows the renamed one
+    // would be the same row with two names.
     for (k = 0; k < nOrder; k++) {
       Decl *d = &decls[order[k]];
       int t;
@@ -2540,53 +2557,53 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
           break;
         }
     }
-    // REGISTRA TODOS OS CANDIDATOS, inclusive os desligados e os que ficam
-    // abaixo do limite. E o que deixa a tela de Ajustes PROMOVER um catalogo
-    // que hoje nao entra: se ela listasse apenas as fileiras pedidas, o limite
-    // viraria uma jaula e nada de fora dele poderia ser escolhido. O teto do
-    // registro e o ROW_MAX de rows.h, nao o das fileiras desenhadas.
-    // O NOME DO ADDON E O TIPO VAO JUNTO: e aqui, e so aqui, que eles sao
-    // conhecidos — a tela de Ajustes precisa deles para dizer de onde a
-    // fileira vem. `-1` em itens porque nesta altura nenhum catalogo foi
-    // pedido ainda; quem sabe a contagem e home.c.
+    // REGISTERS ALL CANDIDATES, including the disabled ones and those below the
+    // limit. That's what lets the Settings screen PROMOTE a catalog
+    // that doesn't make it today: if it listed only the requested rows, the
+    // limit would become a cage and nothing outside it could be chosen. The
+    // registry ceiling is rows.h's ROW_MAX, not the drawn rows'. THE ADDON NAME
+    // AND TYPE GO ALONG: here, and only here, are they known — the Settings
+    // screen needs them to say where the row comes from. `-1` in items because
+    // at this point no catalog has been requested yet; home.c knows the count.
     for (k = 0; k < nOrder && k < ROW_MAX; k++)
       row_register(decls[order[k]].key2, decls[order[k]].title_text,
                     decls[order[k]].nameAddon, decls[order[k]].kind, -1);
     row_write_log();
   }
 
-  // TETO DE FILEIRAS: o numero escolhido em Ajustes (7 de fabrica),
-  // limitado pelo CAT_ROW_MAX do vetor. Ele corta o que vai ser PEDIDO pela
-  // rede, e nao o desenho: sete fileiras tem de custar sete GET, senao o
-  // ajuste economiza pixel e nao trabalho. `nRow` ja conta "Continuar
-  // assistindo" e "Amigos assistindo" — sao fileiras na tela como as outras.
+  // ROW CEILING: the number chosen in Settings (7 by default), limited by the
+  // array's CAT_ROW_MAX. It cuts what will be REQUESTED from the network, not
+  // the drawing: seven rows must cost seven GETs, otherwise the setting saves
+  // pixels and not work. `nRow` already counts "Continue watching" and "Friends
+  // watching" — they're rows on screen like the others.
   int ceiling = row_limit();
   if (ceiling > CAT_ROW_MAX) ceiling = CAT_ROW_MAX;
   if (ceilingOut) *ceilingOut = ceiling;
 
-  // UMA VAGA GARANTIDA POR ADDON, e ela vem DEPOIS das duas ordens.
+  // ONE GUARANTEED SLOT PER ADDON, and it comes AFTER both orders.
   //
-  // A partilha por addon (la em cima) so governa o que a conta nao ordena,
-  // e isso nao bastou: MEDIDO na LG do dono com os sete addons, as seis
-  // fileiras continuaram sendo as da conta e o FrostView — um catalogo,
-  // recem-instalado — seguiu invisivel. A ordem da conta sozinha ja tem
-  // mais de seis catalogos, entao o orcamento acaba antes de a partilha ser
-  // alcancada. Eu tinha dito na issue #37 que a partilha resolvia; nao
-  // resolvia, e a correcao esta publicada la.
+  // The per-addon split (up above) only governs what the account doesn't order,
+  // and that wasn't enough: MEASURED on the owner's LG with the seven addons,
+  // the six rows stayed the account's and FrostView — one catalog, just
+  // installed — stayed invisible. The account order alone already has more than
+  // six catalogs, so the budget runs out before the split is reached. I had
+  // said in issue #37 that the split fixed it; it didn't, and the correction is
+  // posted there.
   //
-  // Aqui a regra e mais forte e o preco esta dito: um addon que ficaria com
-  // ZERO fileira toma a vaga do addon que ja tem mais de uma, o mais tarde
-  // possivel dentro da janela. Isso mexe de proposito numa ordem que a
-  // pessoa arrumou no app web — o que se ganha e a garantia de que instalar
-  // um addon mostra alguma coisa dele, que e a pergunta que traz a issue.
-  // Quem ja aparece nao perde a vaga; quem perde e a SEGUNDA fileira de
-  // quem tem duas.
+  // Here the rule is stronger and its price is stated: an addon that would get
+  // ZERO rows takes the slot of an addon that already has more than one, as
+  // late as possible within the window. That deliberately touches an order the
+  // person arranged in the web app — what's gained is the guarantee that
+  // installing an addon shows something from it, which is the question the
+  // issue brings. Whoever already shows doesn't lose their slot; what's lost is
+  // the SECOND row of someone with two.
   //
-  // RESTRITA EM 24/09, decisao do dono (a regra e os porques estao em
-  // cat_quota.h, quota_slot_guaranteed): so para addon NOVO, nunca por cima de
-  // ordem propria, nunca com fileira desligada. Na C9 ela punha Pluto TV,
-  // Minha TV, FrostView e Fenix TV — desligados na conta — e o Meu Futebol que
-  // ele tinha tirado da home nas posicoes 11 a 13 de uma ordem arrumada a mao.
+  // RESTRICTED ON 24/09, owner's decision (the rule and the whys are in
+  // cat_quota.h, quota_slot_guaranteed): only for a NEW addon, never over one's
+  // own order, never with a disabled row. On the C9 it put Pluto TV, Minha TV,
+  // FrostView and Fenix TV — turned off in the account — and the Meu Futebol
+  // they had removed from Home into positions 11 to 13 of a hand-arranged
+  // order.
   { int nAd3 = addons_n(), q, c, given;
     static int addonOf[DECL_MAX];
     static char off_flag[DECL_MAX];
@@ -2603,9 +2620,9 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
     }
     for (q = 0; q < nAd3; q++) {
       ad[q].active = addons_active(q);
-      // NOVO: este perfil nunca viu fileira dele (rows.c) e nenhuma das
-      // declaradas agora esta desligada — na TV, na conta ou engolida por
-      // colecao. Uma desligada e uma decisao sobre o addon.
+      // NEW: this profile has never seen a row of it (rows.c) and none of the
+      // ones declared now is disabled — on the TV, in the account or swallowed
+      // by a collection. A disabled one is a decision about the addon.
       ad[q].new_one = ad[q].active && row_addon_new(addons_id_manifest(q), addons_base(q));
       for (c = 0; c < nDecl && ad[q].new_one; c++)
         if (addonOf[c] == q && off_flag[c]) ad[q].new_one = 0;
@@ -2621,12 +2638,12 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
       }
   }
 
-  // Uma resposta nova de manifesto nao muda a estrutura que a pessoa ja
-  // aceitou. Enquanto a assinatura owner/perfil/idioma/config continuar
-  // valida, pedimos apenas chaves presentes no snapshot; o usuario pode
-  // acrescentar uma fileira explicitamente em Ajustes, o que invalida a
-  // assinatura e libera a proxima montagem. Ainda registramos todas as
-  // declaracoes em rows.c acima para permitir essa escolha depois.
+  // A new manifest answer doesn't change the structure the person already
+  // accepted. While the owner/profile/language/config signature stays valid, we
+  // only request keys present in the snapshot; the user can add a row
+  // explicitly in Settings, which invalidates the signature and frees the next
+  // build. We still register all declarations in rows.c above to allow that
+  // choice later.
   if (home_state_context_valid()) {
     int w = 0;
     for (k = 0; k < nOrder; k++) {
@@ -2634,8 +2651,8 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
       if (home_state_has_row(d->key2)) order[w++] = order[k];
     }
     nOrder = w;
-    // O snapshot aceito define a ordem estável. O manifesto pode reordenar
-    // suas declarações entre ciclos sem representar uma escolha do usuário.
+    // The accepted snapshot defines the stable order. The manifest may reorder
+    // its declarations between cycles without that being a user choice.
     for (k = 1; k < nOrder; k++) {
       int current = order[k];
       int rank = home_state_order_row(decls[current].key2), j = k;
@@ -2650,17 +2667,17 @@ static int sortCandidates(Decl *decls, int nDecl, int *order, int nPinned,
   return nOrder;
 }
 
-// AS DECLARACOES DA ULTIMA MONTAGEM, fora de build(). Eram `static` dentro
-// dela; sairam para structNewAsksNet poder refazer a escolha no fim da
-// mesma volta. So build() escreve, e so no fio dela.
+// THE LAST BUILD'S DECLARATIONS, outside build(). They were `static` inside it;
+// they moved out so structNewAsksNet can redo the choice at the end of the same
+// pass. Only build() writes, and only on its thread.
 static Decl declsLayout[DECL_MAX];
 static int nDeclsLayout;
-// 1 para cada declaracao que virou pedido de rede nesta volta.
+// 1 for each declaration that became a network request this pass.
 static char declRequested[DECL_MAX];
 
-// A FONTE (dono, perfil, idioma, addons) continua a mesma de quando a volta
-// comecou? E so ela que torna o dado buscado imprestavel. home_state_gen
-// e chamada para o log dizer, na hora, o que mudou.
+// Is the SOURCE (owner, profile, language, addons) still the same as when the
+// pass started? Only that makes the fetched data useless. home_state_gen is
+// called so the log says, right then, what changed.
 static int sourceIntact(const HomeContext *ini) {
   HomeContext c;
   (void)home_state_gen();
@@ -2668,19 +2685,20 @@ static int sourceIntact(const HomeContext *ini) {
   return !(home_state_changes(ini, &c) & HOME_STATE_CHANGED_SOURCE);
 }
 
-// COM A ESTRUTURA DE AGORA, UMA MONTAGEM NOVA PEDIRIA ALGO QUE ESTA NAO PEDIU?
+// WITH THE STRUCTURE OF NOW, WOULD A NEW BUILD ASK FOR SOMETHING THIS ONE
+// DIDN'T?
 //
-// Refaz a escolha de build() — mesma ordem (sortCandidates), mesmo filtro
-// (desligada, que ja inclui a colecao que engole), mesmo teto — e anda pelos
-// candidatos como o laco de rodadas anda. Candidato que ja virou fileira ocupa
-// vaga; candidato pedido que nao respondeu e pulado (a montagem tambem pulou e
-// seguiu adiante); o primeiro que NUNCA foi pedido e a resposta "sim", com o
-// nome em `qual` para o log.
+// Redoes build()'s choice — same order (sortCandidates), same filter (disabled,
+// which already includes the swallowing collection), same ceiling — and walks
+// the candidates as the rounds loop does. A candidate that already became a row
+// takes a slot; a requested candidate that didn't answer is skipped (the build
+// skipped it too and moved on); the first one NEVER requested is the "yes"
+// answer, with its name in `qual` for the log.
 //
-// Casos que isto separa: colecao nova engolindo fileiras (o teto abre vaga
-// para catalogos que ficaram de fora), fileira religada ou promovida pela
-// ordem da conta, limite maior. Ordem trocada entre fileiras ja buscadas,
-// fileira escondida e limite menor dao "nao" — a remontagem sem rede resolve.
+// Cases this separates: a new collection swallowing rows (the ceiling opens
+// slots for catalogs left out), a row turned back on or promoted by the account
+// order, a higher limit. A changed order between already-fetched rows, a hidden
+// row and a lower limit give "no" — the no-network rebuild handles it.
 static int structNewAsksNet(const CatRow *rows_, int nRows_,
                                  char *which, size_t sizeWhich) {
   int order[DECL_MAX], nOrder, ceiling = 0, nPinned = 0, full, k, t;
@@ -2713,23 +2731,24 @@ static unsigned long long descNowMs(void) {
   return (unsigned long long)t.tv_sec * 1000ull + (unsigned long long)t.tv_nsec / 1000000ull;
 }
 
-// --- WATCHLIST E COLECAO DO TRAKT, EM PARALELO E NA TELA ASSIM QUE CHEGAM ---
+// --- TRAKT WATCHLIST AND COLLECTION, IN PARALLEL AND ON SCREEN AS SOON AS THEY
+// ARRIVE ---
 //
-// Eram buscadas no FIM de build(), depois de todos os manifestos e de todos
-// os catalogos, e so entravam na tela com a publicacao completa. MEDIDO na C9
-// do dono (1.4.6-dev): "[trakt] watchlist: 112" e "collection: 98" aos 360 s,
-// 45 s depois de escolher o perfil — o "Trakt demorou muito para aparecer" —
-// enquanto as duas respostas nao dependem de addon nenhum.
+// They were fetched at the END of build(), after all manifests and all
+// catalogs, and only reached the screen with the full publish. MEASURED on the
+// owner's C9 (1.4.6-dev): "[trakt] watchlist: 112" and "collection: 98" at 360
+// s, 45 s after choosing the profile — the "Trakt took too long to show up" —
+// while neither answer depends on any addon.
 //
-// Agora um fio proprio as busca no primeiro instante da volta, e build() as
-// poe na tela no primeiro ponto em que estiverem prontas: dentro de cada
-// publicacao em partes (tela vazia/parcial) ou, com uma home inteira na tela,
-// por cat_merge_lists — que so marca e acrescenta, sem trocar fileira. No
-// fim entram no lote como antes (mesmo lugar, mesma ordem), e a publicacao
-// completa e quem poda o que saiu da lista.
+// Now a thread of its own fetches them at the first instant of the pass, and
+// build() puts them on screen at the first point they're ready: inside each
+// partial publish (empty/partial screen) or, with a whole Home on screen, via
+// cat_merge_lists — which only marks and appends, without swapping rows. At the
+// end they go into the batch as before (same place, same order), and the full
+// publish prunes what left the list.
 //
-// O fio e DESTACADO e o pedido tem dono: build() que desiste no meio (volta
-// condenada) larga o pedido e quem termina por ultimo libera.
+// The thread is DETACHED and the request has an owner: a build() that gives up
+// midway (doomed pass) drops the request and whoever finishes last frees it.
 #define LIST_TRAKT_MAX 400
 typedef struct {
   CatItem *wl, *col;
@@ -2770,7 +2789,8 @@ static void *threadLists(void *u) {
   return NULL;
 }
 
-// NULL se nem o fio deu para criar: build() busca no fim, no proprio fio.
+// NULL if even the thread couldn't be created: build() fetches at the end, on
+// its own thread.
 static ListsTrakt *listsDrop(void) {
   ListsTrakt *j = calloc(1, sizeof *j);
   pthread_t t;
@@ -2789,8 +2809,8 @@ static int listsReady(ListsTrakt *j) {
   return r;
 }
 
-// Quem desiste de uma volta larga o pedido: se o fio ja acabou, libera aqui;
-// senao ele libera quando acabar.
+// Whoever gives up on a pass drops the request: if the thread already finished,
+// free here; otherwise it frees when done.
 static void listsAbandon(ListsTrakt *j) {
   int ready;
   if (!j) return;
@@ -2801,11 +2821,11 @@ static void listsAbandon(ListsTrakt *j) {
   if (ready) listsFree(j);
 }
 
-// PUBLICACAO EM PARTES, com as listas do Trakt (se ja chegaram) de rabo.
-// `n` e o tamanho do lote de verdade; as listas vao para depois dele como
-// rascunho — a proxima fileira escreve por cima, e a publicacao seguinte as
-// copia de novo. Com o lote sem espaco e sem memoria para crescer, publica sem
-// as listas: elas voltam na proxima.
+// PARTIAL PUBLISH, with the Trakt lists (if they arrived) as the tail.
+// `n` is the real batch size; the lists go after it as scratch — the next row
+// writes over them, and the next publish copies them again. With the batch out
+// of room and no memory to grow, publish without
+// the lists: they come back next time.
 static void publishPartial(CatItem **batch, int *cap, int n,
                             const CatRow *rows_, int nf, ListsTrakt *j,
                             int *listsInScreen) {
@@ -2829,72 +2849,72 @@ static void publishPartial(CatItem **batch, int *cap, int n,
 }
 
 static void *build(void *u) {
-  // O lote tambem cresce: era dimensionado por CAT_MAX e por isso herdava o
-  // mesmo teto arbitrario.
+  // The batch grows too: it was sized by CAT_MAX and so inherited the same
+  // arbitrary ceiling.
   int cap = 128;
   CatItem *batch = malloc(sizeof(CatItem) * (size_t)cap);
   int n = 0, i;
   int nResume = 0;
 
   unsigned myGen = layoutGen;
-  // O CONTEXTO EM QUE ESTA VOLTA BUSCA, em partes (ver home_state.h). A
-  // identidade vale do inicio: o Trakt e lido logo abaixo. Os addons sao
-  // recapturados no instante em que a lista e lida, e a estrutura no instante
-  // em que a ordem e decidida — e contra ESSES instantes que o fim compara.
+  // THE CONTEXT THIS PASS FETCHES IN, in parts (see home_state.h). The identity
+  // holds from the start: Trakt is read just below. Addons are recaptured at
+  // the instant the list is read, and the structure at the instant the order is
+  // decided — and it's against THOSE instants that the end compares.
   HomeContext ctxIni;
   char ownerIni[64];
   (void)home_state_gen();
   home_state_context(&ctxIni);
   snprintf(ownerIni, sizeof ownerIni, "%s", session_user() ? session_user() : "");
-  // PUBLICAR EM PARTES SO COM A TELA VAZIA.
+  // PARTIAL PUBLISH ONLY ON AN EMPTY SCREEN.
   //
-  // A publicacao fileira a fileira existe para a PRIMEIRA home aparecer cedo.
-  // Numa volta seguinte (sync que trouxe addons, remontagem pedida, ciclo de
-  // 5 min) ela e o oposto disso: a home que estava inteira na tela encolhe
-  // para duas fileiras e vai crescendo de novo — MEDIDO no log desta LG,
-  // "[home] 13 fileiras na tela" seguido de "6", "8", "9", "11", "13", "14"...
-  // Era o "ela fica recarregando" do dono. Com algo na tela, a volta monta em
-  // silencio e publica UMA vez no fim — e so se mudou (ver a assinatura).
-  // Tela PARCIAL (o que uma volta condenada chegou a publicar em partes) conta
-  // como vazia: ver partialInScreen.
-  // O catalogo do pacote tem itens, mas nenhuma fileira da conta. Esperar
-  // todos os addons por causa dele deixa a primeira Home presa no exemplo.
-  // Um cache real ou uma Home ja montada conserva as fileiras enquanto atualiza.
+  // Row-by-row publishing exists so the FIRST Home appears early. On a later
+  // pass (sync bringing addons, a requested rebuild, the 5-min cycle) it's the
+  // opposite: the Home that was whole on screen shrinks to two rows and grows
+  // again — MEASURED in this LG's log, "[home] 13 rows on screen" followed by
+  // "6", "8", "9", "11", "13", "14"... It was the owner's "it keeps reloading".
+  // With something on screen, the pass builds silently and publishes ONCE at the
+  // end — and only if it changed (see the signature). A PARTIAL screen (what a
+  // doomed pass managed to publish in parts) counts
+  // as empty: see partialInScreen.
+  // The package catalog has items, but no account rows. Waiting for all addons
+  // because of it leaves the first Home stuck on the sample. A real cache or an
+  // already-built Home keeps its rows while updating.
   int progressive = (cat_n_rows() == 0) || partialInScreen;
-  // As listas do Trakt ja foram para a tela nesta volta (em partes ou mescladas).
+  // The Trakt lists already reached the screen this pass (in parts or merged).
   int listsInScreen = 0;
-  // Tamanho do lote na ultima publicacao em partes DESTA volta; -1 = nenhuma.
+  // Batch size at THIS pass's last partial publish; -1 = none.
   int nPublished = -1;
-  // Onde a volta estava quando foi condenada, para a linha do log.
+  // Where the pass was when it was doomed, for the log line.
   const char *whereStopped = "";
   ListsTrakt *lists = NULL;
-  // Versao da lista de addons que maniDrop viu. Ver o relargar na leitura.
+  // Addon list version maniDrop saw. See the relaunch on read.
   unsigned versionStart;
   (void)u;
   if (!batch) { fetching = 0; return NULL; }
 
-  // O "continue assistindo" vem PRIMEIRO e do Trakt. A home usa as primeiras
-  // posicoes do catalogo nessa fileira, entao a ordem aqui e o que define o
-  // que aparece la — e o historico tem de ganhar das recomendacoes.
+  // "Continue watching" comes FIRST and from Trakt. Home uses the catalog's
+  // first positions for that row, so the order here defines what shows there —
+  // and history must beat recommendations.
   milestone("montar: inicio");
-  // OS MANIFESTOS COMECAM A CHEGAR AGORA, nao daqui a seis segundos. Ver o
-  // cabecalho de maniDrop: eles nao dependem do Trakt, e eram o bloco de 7 s
-  // logo depois dele.
+  // THE MANIFESTS START ARRIVING NOW, not six seconds from now. See the
+  // maniDrop header: they don't depend on Trakt, and were the 7 s block right
+  // after it.
   versionStart = addons_version();
   desc_targets_search_reset();
   maniDrop();
-  // E a watchlist/colecao do Trakt tambem: ver ListsTrakt.
+  // And the Trakt watchlist/collection too: see ListsTrakt.
   lists = listsDrop();
-  // VOLTA CONDENADA PARA AQUI, e nao no fim. desc_repeat (credencial, idioma,
-  // addons depois de a lista ser lida) troca layoutGen, e uma volta com a
-  // geracao velha ja estava destinada ao descarte do fim — so que chegava la
-  // depois de pagar todos os manifestos e catalogos. MEDIDO na C9 do dono: 45 s
-  // de uma volta que ninguem ia ver. Os pontos abaixo sao os seguros: fora de
-  // trava, sem fio de catalogo esperando por quem sai.
+  // A DOOMED PASS STOPS HERE, not at the end. desc_repeat (credential,
+  // language, addons after the list was read) changes layoutGen, and a pass
+  // with the old generation was already destined for the end's discard — only
+  // it got there after paying for all manifests and catalogs. MEASURED on the
+  // owner's C9: 45 s of a pass nobody would see. The points below are the safe
+  // ones: outside locks, with no catalog thread waiting on whoever leaves.
 #define DOOMED(where) (myGen != layoutGen ? (whereStopped = (where), 1) : 0)
-  // AS LISTAS DO TRAKT ASSIM QUE CHEGAREM, em qualquer ponto seguro. Com a
-  // home inteira na tela (volta silenciosa) so marca e acrescenta; em partes,
-  // entram de rabo na publicacao seguinte (ou nesta, se ja houve uma).
+  // THE TRAKT LISTS AS SOON AS THEY ARRIVE, at any safe point. With the whole
+  // Home on screen (quiet pass) only mark and append; in parts, they go as the
+  // tail of the next publish (or this one, if there was one).
 #define LISTS_IF_READY() do { \
     if (!listsInScreen && listsReady(lists) && lists->nWl + lists->nCol > 0 && \
         myGen == layoutGen && sourceIntact(&ctxIni)) { \
@@ -2904,8 +2924,9 @@ static void *build(void *u) {
         if (lists->nCol) cat_merge_lists(lists->col, lists->nCol); \
         milestone("listas do trakt na tela"); \
       } else if (n == nPublished || n == 0) { \
-        /* So com o lote igual ao que esta na tela: o rabo de rascunho nao \
-           pode cobrir item que ainda nao foi publicado. */ \
+        /* Only with the batch equal to what's on screen: the scratch tail can't
+           \
+           cover an item not yet published. */ \
         if (nPublished < 0) nRowsBuilt = 0; \
         nPublished = n; \
         publishPartial(&batch, &cap, n, rowsBuilt, nRowsBuilt, \
@@ -2932,21 +2953,20 @@ static void *build(void *u) {
       if (bigger) { batch = bigger; cap = newCap; } \
     } } while (0)
 
-  // As fileiras vem dos CATALOGOS declarados nos manifestos dos addons, e nao
-  // de uma lista fixa. A ordem, o que fica de fora e os nomes seguem o
-  // algoritmo do web (sortAndFilterRowsInternal), com as preferencias lidas de
-  // art/fileiras.txt.
+  // Rows come from the CATALOGS declared in the addons' manifests, not a fixed
+  // list. Order, what's left out and names follow the web's algorithm
+  // (sortAndFilterRowsInternal), with preferences read from art/fileiras.txt.
   {
-    // static: 256 entradas passam de 200 KB, e isso nao cabe com folga na
-    // pilha de um fio. build() roda uma vez e num fio so, entao nao ha
-    // reentrada que isto quebre.
+    // static: 256 entries exceed 200 KB, and that doesn't fit comfortably on a
+    // thread's stack. build() runs once and on one thread, so there's no
+    // reentry for this to break.
     Decl *decls = declsLayout;
     int nDecl = 0, k;
     CatRow row_i[CAT_ROW_MAX];
     int nRow = 0;
-    // A fileira 0 e "Continuar assistindo", que ja foi montada acima. Ela e
-    // SINTETICA: nao esta na ordem do web e nao pode ser desligada por chave —
-    // no app ela existe sempre que ha progresso.
+    // Row 0 is "Continue watching", already built above. It's
+    // SYNTHETIC: it's not in the web's order and can't be turned off by key —
+    // in the app it exists whenever there's progress.
     if (nResume > 0) {
       CatRow *f0 = &row_i[nRow++];
       memset(f0, 0, sizeof *f0);
@@ -2960,29 +2980,31 @@ static void *build(void *u) {
     pthread_mutex_lock(&discCatsLock);
     nDiscCats = 0;
     pthread_mutex_unlock(&discCatsLock);
-    // Os alvos ja foram zerados antes de largar os downloads. Cada manifesto
-    // pronto os registra cedo; readManifest apenas confirma os ausentes.
+    // Targets were already cleared before starting the downloads. Each ready
+    // manifest registers them early; readManifest only confirms the missing
+    // ones.
     outsideQuotaRelease();
     nSoSearchBack = 0;
-    // Sem `nDecl < DECL_MAX` no laco: com o vetor cheio o manifesto do addon
-    // seguinte nem era baixado, e AIOStreams e Akashi TV ficavam invisiveis
-    // para o app inteiro so porque o Xperience, lido antes, declara 605
-    // catalogos. readManifest ja para de GRAVAR sozinho quando enche.
-    // A LISTA DE ADDONS E LIDA AQUI. Marcar o instante e o que permite dizer,
-    // no fim, se um pedido de remontagem que chegou no meio do caminho ja foi
-    // atendido por esta volta. Ver genRequested.
+    // No `nDecl < DECL_MAX` in the loop: with the array full the next addon's
+    // manifest wasn't even downloaded, and AIOStreams and Akashi TV were
+    // invisible to the whole app just because Xperience, read first, declares
+    // 605 catalogs. readManifest already stops WRITING by itself when full. THE
+    // ADDON LIST IS READ HERE. Marking the instant is what lets the end say
+    // whether a rebuild request that arrived midway was already served by this
+    // pass. See genRequested.
     pthread_mutex_lock(&listLock);
     genRead = genRequested;
     listReadInBack = 1;
     { HomeContext c; home_state_context(&c); ctxIni.addons = c.addons; }
     pthread_mutex_unlock(&listLock);
-    // A LISTA MUDOU DESDE A LARGADA (o sync entregou os addons do perfil com
-    // a volta ja no ar, o caso da escolha de perfil): os downloads em paralelo
-    // eram das URLs da lista VELHA, e cada addon da nova caia no net_download
-    // serial de readManifest — um de cada vez, ate 20 s cada. MEDIDO na C9 do
-    // dono: 30 s entre "continuar assistindo" e "manifestos lidos" com 12
-    // addons. Larga de novo com a lista de agora; o cache por URL+versao e o
-    // mesmo, e os fios da largada velha saem sozinhos (maniGen).
+    // THE LIST CHANGED SINCE LAUNCH (sync delivered the profile's addons with
+    // the pass already on air, the profile choice case): the parallel downloads
+    // were for the OLD list's URLs, and each addon of the new one fell into
+    // readManifest's serial net_download — one at a time, up to 20 s each.
+    // MEASURED on the
+    // owner's C9: 30 s between "continue watching" and "manifests read" with 12
+    // addons. Relaunch with the current list; the URL+version cache is the
+    // same, and the old launch's threads leave by themselves (maniGen).
     if (addons_version() != versionStart) {
       printf("[desc] addon list changed since the start: list manifests "
              "new one in parallel\n");
@@ -2991,49 +3013,48 @@ static void *build(void *u) {
       desc_targets_search_reset();
       maniDrop();
     }
-    // TODO ADDON TEM O MANIFESTO LIDO, e a guarda `addons_has_catalog(i)` que
-    // estava aqui foi TIRADA de proposito.
+    // EVERY ADDON GETS ITS MANIFEST READ, and the `addons_has_catalog(i)` guard
+    // that was here was REMOVED on purpose.
     //
-    // Ela era circular: a capacidade que ela consulta sai DESTE mesmo manifesto.
-    // Enquanto ninguem abria a tela de addons dos Ajustes a capacidade ficava na
-    // suposicao otimista (1) para sempre, entao a guarda nunca cortava nada e o
-    // laco lia todos — o comportamento certo, por acidente. Ao passar a aprender
-    // as capacidades no arranque (addons_manifest_read) o acidente acabou: da
-    // SEGUNDA volta em diante um addon com catalogo=0 deixaria de ter o
-    // manifesto lido.
+    // It was circular: the capability it checks comes from THIS same manifest.
+    // While nobody opened the Settings addons screen the capability stayed at the
+    // optimistic guess (1) forever, so the guard never cut anything and the loop
+    // read them all — the right behaviour, by accident. Once capabilities started
+    // being learned at startup (addons_manifest_read) the accident ended: from
+    // the SECOND pass on an addon with catalog=0 would stop having its manifest
+    // read.
     //
-    // E ISSO QUEBRARIA A BUSCA, que e o ponto. Os alvos de busca sao
-    // registrados dentro de readManifest (ver desc_target_search la), e
-    // desc_targets_search_reset() limpa a lista no comeco de cada volta: um addon
-    // que declare catalogo buscavel sem declarar o recurso "catalog" — e addon
-    // real e desleixado com isso — perderia os alvos dele na segunda volta e a
-    // busca ficaria menor sem nada dizendo por que.
+    // AND THAT WOULD BREAK SEARCH, which is the point. Search targets are
+    // registered inside readManifest (see desc_target_search there), and
+    // desc_targets_search_reset() clears the list at the start of each pass: an
+    // addon declaring a searchable catalog without declaring the "catalog"
+    // resource — and real addons are sloppy about that — would lose its targets
+    // on the second pass and search would shrink with nothing saying why.
     //
-    // O CATALOGO QUE NAO APARECE NA HOME CONTINUA ATIVO PARA BUSCAR. Essa e a
-    // regra, e ela nao depende de teto, de ordem nem de liga/desliga: quem
-    // filtra fileira e o laco de rodadas mais abaixo, e ele mexe em `decls`,
-    // nunca nos alvos. Um addon sem catalogo nenhum devolve zero Decl e nao
-    // registra alvo nenhum, entao o custo de ler o manifesto dele e um pedido
-    // por volta e mais nada.
-    // COTA POR ADDON, e nao primeiro a chegar leva tudo.
+    // A CATALOG NOT SHOWN ON HOME STAYS ACTIVE FOR SEARCH. That's the rule, and
+    // it doesn't depend on ceiling, order or on/off: what filters rows is the
+    // rounds loop further down, and it touches `decls`, never the targets. An
+    // addon with no catalog at all returns zero Decls and registers no target, so
+    // reading its manifest costs one request per pass and nothing more.
+    // PER-ADDON QUOTA, not first come takes all.
     //
-    // O teto de DECL_MAX era repartido por ordem: quem fosse lido antes gastava
-    // quantas vagas quisesse. O Xperience declara 605 catalogos e e o segundo da
-    // lista, entao ele sozinho tomava as 256 e TODO addon depois dele ficava com
-    // ZERO declaracoes — manifesto lido (a busca funciona), mas nenhum catalogo
-    // que pudesse virar fileira. Medido nesta TV: as 6 fileiras de catalogo da
-    // home eram todas do Xperience; AIOStreams, Akashi TV e Bingecat nao tinham
-    // nenhuma. Foi o relato do Bingecat que expos isso, mas o defeito nao e do
-    // addon nem do manifesto dele: e de quem reparte as vagas.
+    // The DECL_MAX ceiling was shared out by order: whoever was read first spent
+    // as many slots as it wanted. Xperience declares 605 catalogs and is second
+    // in the list, so it alone took all 256 and EVERY addon after it got ZERO
+    // declarations — manifest read (search works), but no catalog that could
+    // become a row. Measured on this TV: the 6 catalog rows on Home were all
+    // Xperience's; AIOStreams, Akashi TV and Bingecat had none. Bingecat's report
+    // exposed it, but the bug isn't the addon's nor its manifest's: it's whoever
+    // shares out the slots.
     //
-    // Subir o teto nao resolve — 605 de um addon so estoura qualquer numero
-    // razoavel, e o vetor e estatico. Repartir resolve.
+    // Raising the ceiling doesn't fix it — 605 from a single addon blows any
+    // reasonable number, and the array is static. Sharing fixes it.
     //
-    // A conta: cada addon tem direito a DECL_MAX/n. Quem declara menos que a
-    // cota deixa a sobra para os SEGUINTES (`folga`), entao nada se perde
-    // quando ha addon pequeno — OpenSubtitles nao declara catalogo nenhum e
-    // passa a cota inteira dele adiante. Uma volta so, sem reler manifesto:
-    // reler custaria um pedido de rede por addon.
+    // The math: each addon gets DECL_MAX/n. Whoever declares less than the quota
+    // leaves the rest to the FOLLOWING ones (`folga`), so nothing is lost when
+    // there are small addons — OpenSubtitles declares no catalog and passes its
+    // whole quota on. A single pass, without rereading manifests:
+    // rereading would cost one network request per addon.
     versionManifests = addons_version();
     { int catalogDeclared = 0;
       int nAd = addons_n();
@@ -3051,12 +3072,12 @@ static void *build(void *u) {
         if (addons_active(i) && real > 0) catalogDeclared = 1;
         nDecl += reads;
         slack = reads < quota + slack ? quota + slack - reads : 0;
-        // ISSUE #42(a): a linha de sempre ("N catalog(s) declarado(s)") nao
-        // dizia se N era o TOTAL do addon ou so o que a cota deixou passar —
-        // quem lia o log via "8 catalog(s)" e nao tinha como saber que o
-        // addon declarava 40. `real` (o total que o manifesto tem de verdade,
-        // contado em readManifest mesmo depois de `saida` encher) torna o
-        // corte visivel e diz o numero que falta.
+        // ISSUE #42(a): the usual line ("N catalog(s) declared") didn't say
+        // whether N was the addon's TOTAL or only what the quota let through —
+        // whoever read the log saw "8 catalog(s)" and couldn't know the addon
+        // declared 40. `real` (the total the manifest really has, counted in
+        // readManifest even after `saida` fills) makes the cut visible and says
+        // the missing number.
         if (!addons_active(i))
           printf("[desc]   %s: off in the account, no catalog becomes a row\n",
                  addons_name(i));
@@ -3071,15 +3092,15 @@ static void *build(void *u) {
       }
       searchCinemetaReconcile(catalogDeclared);
     }
-    // FORA OS QUE SO RESPONDEM COM TERMO DE BUSCA, antes de ordenacao e cota.
+    // DROP THOSE THAT ONLY ANSWER WITH A SEARCH TERM, before ordering and quota.
     //
-    // Ver requiresSearch(): eles respondem vazio ao unico pedido que a home sabe
-    // fazer. Tirar aqui, e nao no laco de rodadas, e o que impede que gastem
-    // vaga do teto — inclusive a "vaga garantida" do addon, que era como um
-    // addon inteiro acabava representado na home por uma fileira que nunca teve
-    // conteudo. Os alvos de BUSCA ja foram registrados dentro de readManifest e
-    // nao passam por aqui: o catalogo continua buscavel, so deixa de fingir que
-    // e fileira.
+    // See requiresSearch(): they answer empty to the only request Home knows how
+    // to make. Removing them here, and not in the rounds loop, is what stops
+    // them using a ceiling slot — including the addon's "guaranteed slot", which
+    // is how a whole addon ended up represented on Home by a row that never had
+    // content. SEARCH targets were already registered inside readManifest and
+    // don't go through here: the catalog stays searchable, it just stops
+    // pretending to be a row.
     { int r2, w2 = 0, cut = 0;
       for (r2 = 0; r2 < nDecl; r2++) {
         if (decls[r2].requiresStop) {
@@ -3101,22 +3122,23 @@ static void *build(void *u) {
     // as an addon's catalog (order, limit, card shape, rows sheet) and are
     // OFF until switched on in the rows sheet — see row_eh_trakt.
     nDecl += traktDecls(decls + nDecl, DECL_MAX - nDecl);
-    // FANTASMAS. Addon removido da conta deixava os catalogos dele na lista de
-    // fileiras — e na home — ate o proximo login (@rawldon). Aqui TODOS os
-    // manifestos desta volta ja foram lidos, entao a lista de addons vivos e
-    // completa e a poda e segura: so cai catalogo cujo addon nao esta mais na
-    // conta E que ninguem registrou nesta sessao.
+    // GHOSTS. An addon removed from the account left its catalogs in the row
+    // list — and on Home — until the next login (@rawldon). Here ALL of this
+    // pass's manifests have been read, so the list of live addons is complete
+    // and pruning is safe: only catalogs whose addon is no longer in the
+    // account AND that nobody registered this session go.
     //
-    // E SO COM UMA LISTA QUE SE SABE COMPLETA E DESTE PERFIL. Tres condicoes,
-    // todas medidas como falha na C9 do dono (24/09, "16 row(s) de addon
-    // que ja nao existe sairam da lista" no arranque, com 4 addons do pacote
-    // contra os 12 da conta do perfil 1):
-    //   - a lista veio da conta do perfil ativo (row_prune_catalogs compara
-    //     addons_profile_da_list com o perfil da escolha);
-    //   - e a MESMA lista com que esta volta leu os manifestos: trocada no
-    //     meio, os ids dela ainda estao vazios e nada casaria;
-    //   - todo addon tem o id do manifesto: um que nao respondeu nesta volta
-    //     teria as fileiras dele tomadas por fantasma.
+    // AND ONLY WITH A LIST KNOWN TO BE COMPLETE AND THIS PROFILE'S. Three
+    // conditions, all measured as failures on the owner's C9 (24/09, "16 row(s)
+    // from an addon that no longer exists left the list" at startup, with 4
+    // package addons against profile 1's 12 account addons):
+    // - the list came from the active profile's account (row_prune_catalogs
+    //   compares
+    // addons_profile_da_list with the chosen profile);
+    // - it's the SAME list this pass read the manifests with: swapped
+    // midway, its ids are still empty and nothing would match;
+    // - every addon has the manifest id: one that didn't answer this pass
+    // would have its rows taken for ghosts.
     { const char *ids[16], *bases[16];
       int in = addons_n(), q, noId = 0;
       if (in > 16) in = 16;
@@ -3131,17 +3153,17 @@ static void *build(void *u) {
       else if (row_prune_catalogs(ids, bases, in, addons_profile_da_list()))
         row_write_log(); }
 
-    // ALVOS DE BUSCA. Independem da ordem/filtro das FILEIRAS da home: um
-    // catalogo pode estar desativado na home e ainda assim ser bom para
-    // procurar (o Akashi so tem busca, nao tem fileira que valha a pena).
+    // SEARCH TARGETS. Independent of Home ROWS' order/filter: a catalog can be
+    // disabled on Home and still be good for searching (Akashi only has search,
+    // no row worth having).
     printf("[desc] %d search targets\n", desc_search_n_targets());
     milestone("manifestos lidos");
     LISTS_IF_READY();
     if (DOOMED("depois dos manifestos")) goto doomed;
 
-    // ensureOrderKeysWithPrefs: a ordem salva primeiro, e as chaves NOVAS
-    // acrescentadas no fim. Catalogo que o addon passou a declarar hoje entra
-    // por ultimo, nao no meio — e o que evita a home se reorganizar sozinha.
+    // ensureOrderKeysWithPrefs: the saved order first, and NEW keys added at
+    // the end. A catalog the addon started declaring today goes last, not in
+    // the middle — that's what stops Home from reorganizing itself.
     {
       int order[DECL_MAX];
       int nOrder, ceiling;
@@ -3151,11 +3173,11 @@ static void *build(void *u) {
         ctxIni.settings = c.settings; ctxIni.rows = c.rows;
         ctxIni.orderAccount = c.orderAccount; ctxIni.collections = c.collections; }
       nOrder = sortCandidates(decls, nDecl, order, nRow, 1, &ceiling);
-      // OS QUE A COTA NAO LEU TAMBEM PODEM SER ESCOLHIDOS (#126). Entram na
-      // lista de Fileiras da Home DEPOIS dos candidatos e sem despejar
-      // ninguem; escolher um la (ligar/mover para a home) e o que faz a cota da
-      // proxima volta le-lo — ver prioCatalog. Nao custa rede: nenhum deles e
-      // pedido ate ser escolhido.
+      // THOSE THE QUOTA DIDN'T READ CAN ALSO BE CHOSEN (#126). They go into the
+      // Home rows list AFTER the candidates and without evicting anyone;
+      // choosing one there (turning on/moving to Home) is what makes the next
+      // pass's quota read it — see prioCatalog. Costs no network: none of them
+      // is requested until chosen.
       if (nOutsideQuota > 0) {
         int q;
         for (q = 0; q < nOutsideQuota; q++)
@@ -3168,21 +3190,22 @@ static void *build(void *u) {
       outsideQuotaRelease();
 
       int markedFirst = 0;
-      // Instrumentacao do arranque. Antes dava para ver o TOTAL de fileiras e
-      // nada mais: catalogo que nao respondeu, catalogo vazio e catalogo
-      // declarado duas vezes saiam todos como "uma fileira a menos", sem uma
-      // linha dizendo qual dos tres foi.
+      // Startup instrumentation. Before, you could see the TOTAL number of rows
+      // and
+      // nothing else: a catalog that didn't answer, an empty catalog and a
+      // catalog declared twice all came out as "one row less", with no line
+      // saying which of the three it was.
       int requests = 0, replied = 0, empty = 0, duplicates = 0;
       int cursor = 0, rounds = 0;
-      // Zera POR CICLO. Um contador que so cresce diria, na terceira volta, um
-      // numero que e a soma de tres montagens — e a linha [col] existe para
-      // descrever a montagem que acabou de acontecer.
+      // Resets PER CYCLE. A counter that only grows would say, on the third
+      // pass, a number that's the sum of three builds — and the [col] line
+      // exists to describe the build that just happened.
       swallowedInDecl = 0;
-      // EM RODADAS, e nao num lote so. Com um lote de exatamente `teto`
-      // pedidos, cada catalogo que responde VAZIO custa uma fileira a menos na
-      // tela: o dono escolheria 7 e veria 5, sem nada dizendo por que. A rodada
-      // seguinte pede exatamente o que faltou. O caso comum — todos respondendo
-      // — continua sendo UMA rodada, com o mesmo custo de antes.
+      // IN ROUNDS, not in a single batch. With a batch of exactly `teto`
+      // requests, each catalog answering EMPTY costs one row less on
+      // screen: the owner would choose 7 and see 5, with nothing saying why.
+      // The next round asks for exactly what was missing. The common case — all
+      // answering — stays ONE round, at the same cost as before.
       while (nRow < ceiling && cursor < nOrder) {
         int target = ceiling - nRow;
         RoundCat *rod;
@@ -3194,9 +3217,9 @@ static void *build(void *u) {
         if (!tasks) { free(rod); break; }
         rod->t = tasks;
         rounds++;
-        // ETAPA 1 — escolher as fileiras DESTA rodada. Os filtros (desligada,
-        // repetida) sao locais e baratos; fazer isto antes deixa os fios so com
-        // a parte cara, que e a rede.
+        // STEP 1 — choose THIS round's rows. The filters (disabled, repeated)
+        // are local and cheap; doing this first leaves the threads only the
+        // expensive part, which is the network.
         for (; cursor < nOrder && nTasks < target; cursor++) {
           Decl *d = &decls[order[cursor]];
           int t, repeated = 0;
@@ -3204,21 +3227,22 @@ static void *build(void *u) {
             if (insideOfCollectionVisible(d)) swallowedInDecl++;
             continue;
           }
-          // MESMA CHAVE DUAS VEZES = MESMA FILEIRA DUAS VEZES. Acontece quando
-          // o mesmo addon entra duas vezes na lista (`addons.txt` mais a conta)
-          // ou quando um manifesto declara o catalogo repetido: a chave e
-          // <addonId>_<tipo>_<catalogoId> e fica identica, e a home mostrava a
-          // fileira em duplicata com os MESMOS titulos. Dois addons DIFERENTES
-          // declarando o mesmo id nao caem aqui de proposito — sao catalogos
-          // distintos, com conteudo possivelmente distinto.
+          // SAME KEY TWICE = SAME ROW TWICE. Happens when the same addon is in
+          // the list twice (`addons.txt` plus the account) or when a manifest
+          // declares the catalog repeated: the key is
+          // <addonId>_<type>_<catalogId> and is identical, and Home showed the
+          // row duplicated with the SAME titles. Two DIFFERENT addons declaring
+          // the same id don't fall here on purpose — they're distinct catalogs,
+          // with possibly distinct content.
           for (t = 0; t < nRow; t++)
             if (!strcmp(row_i[t].key2, d->key2)) { repeated = 1; break; }
           for (t = 0; !repeated && t < nTasks; t++)
             if (!strcmp(tasks[t].d->key2, d->key2)) { repeated = 1; break; }
           if (repeated) { duplicates++; continue; }
           tasks[nTasks].d = d;
-          // COPIAS para o fio: um fio largado por lento sobrevive a esta volta,
-          // e `decls` (estatico) e a lista de addons ja podem ser de outra.
+          // COPIES for the thread: a thread dropped for being slow outlives
+          // this pass, and `decls` (static) and the addon list may already be
+          // another's.
           snprintf(tasks[nTasks].base, sizeof tasks[nTasks].base, "%s", d->base ? d->base : "");
           snprintf(tasks[nTasks].kind, sizeof tasks[nTasks].kind, "%s", d->kind);
           snprintf(tasks[nTasks].id, sizeof tasks[nTasks].id, "%s", d->id);
@@ -3231,8 +3255,8 @@ static void *build(void *u) {
         rod->refs = 1;                       // quem monta
         rod->startMs = rod->lastReadyMs = descNowMs();
 
-        // ETAPA 2 — CAT_THREADS trabalhando na fila, DESTACADOS: quem monta nao
-        // espera fio nenhum no fim da rodada (ver RoundCat).
+        // STEP 2 — CAT_THREADS working the queue, DETACHED: the builder waits
+        // for no thread at the end of the round (see RoundCat).
         { int created = 0, q;
           for (q = 0; q < CAT_THREADS && q < nTasks; q++) {
             pthread_t tf;
@@ -3240,36 +3264,41 @@ static void *build(void *u) {
             if (pthread_create(&tf, NULL, threadCatalog, rod) == 0) { pthread_detach(tf); created++; }
             else { pthread_mutex_lock(&catLock); rod->refs--; pthread_mutex_unlock(&catLock); }
           }
-          // Sem NENHUM fio (pthread_create falhou em todos), le em serie no
-          // proprio fio: pior desempenho, mesmo resultado. Melhor que home vazia.
+          // With NO thread at all (pthread_create failed for all), read serially
+          // on its
+          // own thread: worse performance, same result. Better than an empty
+          // Home.
           if (!created) {
             pthread_mutex_lock(&catLock); rod->refs++; pthread_mutex_unlock(&catLock);
             threadCatalog(rod);
           }
 
-          // ETAPA 3 — montar NA ORDEM, publicando cada fileira assim que o balde
-          // dela fica pronto. Esperar o balde k nao desperdica tempo: os fios
-          // seguem enchendo k+1, k+2 enquanto este e consumido.
+          // STEP 3 — build IN ORDER, publishing each row as soon as its bucket
+          // is ready. Waiting for bucket k wastes no time: the threads keep
+          // filling k+1, k+2 while this one is consumed.
           for (k = 0; k < nTasks && nRow < ceiling; k++) {
             const Decl *d = tasks[k].d;
             int got, answered, dropped = 0;
             int stateLine = 0;
             const CatItem *origin = tasks[k].items;
-            // Rascunho de quem monta para a linha anterior de um catalogo
-            // LARGADO: o balde dele ainda e do fio, que pode escrever nele.
-            // static: 12 CatItem passam de 190 KB, e build() roda num fio so.
+            // The builder's scratch for the previous line of a DROPPED
+            // catalog: its bucket still belongs to the thread, which may write
+            // to it.
+            // static: 12 CatItems exceed 190 KB, and build() runs on one
+            // thread.
             static CatItem daLinePrev[MAX_BY_ROW];
             for (;;) {
               int pr;
               unsigned long long now = descNowMs();
               pthread_mutex_lock(&catLock);
               pr = tasks[k].ready;
-              // O CATALOGO LENTO NAO SEGURA A RODADA. Fila vazia (nada mais
-              // para comecar), nenhum catalogo terminou ha CAT_WAIT_SILENCE_MS
-              // e este esta no ar ha CAT_WAIT_MIN_MS: publica sem ele. MEDIDO
-              // na C9 do dono: "[rede] falha 28" (os 8 s do readCatalog) era a
-              // ultima linha antes do resumo da rodada — os outros ja tinham
-              // chegado. A resposta, se vier, o fio joga fora.
+              // A SLOW CATALOG DOESN'T HOLD THE ROUND. Empty queue (nothing
+              // more to start), no catalog finished for CAT_WAIT_SILENCE_MS and
+              // this one has been on air for CAT_WAIT_MIN_MS: publish without
+              // it. MEASURED
+              // on the owner's C9: "[net] failure 28" (readCatalog's 8 s) was
+              // the last line before the round summary — the others had already
+              // arrived. The answer, if it comes, the thread throws away.
               if (!pr && tasks[k].startMs && rod->next >= rod->nT &&
                   now - rod->lastReadyMs >= CAT_WAIT_SILENCE_MS &&
                   now - tasks[k].startMs >= CAT_WAIT_MIN_MS) {
@@ -3293,28 +3322,28 @@ static void *build(void *u) {
             }
             if (answered) replied++;
             if (answered && !got) {
-              // Respondeu SEM `metas`: o catalogo existe e esta vazio hoje. Nao e
-              // erro e nao pode virar titulo pendurado na home — a rodada seguinte
-              // pede outro no lugar dele.
+              // Answered WITHOUT `metas`: the catalog exists and is empty today.
+              // It's not an error and must not become a dangling title on Home —
+              // the next round asks for another in its place.
               empty++;
               printf("[desc] empty catalog: %s\n", d->title_text);
-              // Vazio valido: conserva a chave da fileira na estrutura. A
-              // proxima fileira nao muda de identidade por causa de um feed
-              // que respondeu corretamente sem itens.
+              // Valid empty: keeps the row's key in the structure. The next row
+              // doesn't change identity because of a feed that correctly
+              // answered with no items.
               stateLine = 1;
             }
             if (!answered && !got) {
-              // ISSUE #42(a): antes disto o log so tinha o resumo do fim da
-              // rodada ("N pedidos, M responderam") — quem quisesse saber QUAL
-              // fileira sumiu tinha de adivinhar por subtracao. Nomear o
-              // catalogo aqui, igual ao "catalogo vazio" acima, e o que falta
-              // para responder "por que esta fileira nao apareceu" por fileira
-              // pedida, e nao so por total.
+              // ISSUE #42(a): before this the log only had the round-end
+              // summary ("N requested, M answered") — whoever wanted to know
+              // WHICH row vanished had to guess by subtraction. Naming the
+              // catalog here, like "empty catalog" above, is what's needed to
+              // answer "why didn't this row show" per requested row, not just
+              // in total.
               if (!dropped)
                 printf("[desc] catalog with no reply in time: %s (%s)\n",
                        d->title_text, d->nameAddon);
-              // Timeout preserva o ultimo lote bom desta chave. No primeiro
-              // arranque, sem snapshot, segue omitida de forma segura.
+              // A timeout keeps this key's last good batch. On first startup,
+              // without a snapshot, it stays safely omitted.
               got = linePrev(d->key2, daLinePrev, MAX_BY_ROW, NULL);
               origin = daLinePrev;
               if (!got) continue;
@@ -3337,23 +3366,24 @@ static void *build(void *u) {
           }
           n += got;
           printf("[desc] row %d: %s (%d)\n", nRow - 1, d->title_text, got);
-          // PUBLICA A CADA FILEIRA, em vez de so no fim.
+          // PUBLISHES ON EVERY ROW, instead of only at the end.
           //
-          // Medido no Mac: o catalogo da rede so aparecia aos 12.991 ms, e ate
-          // la a home mostrava apenas o catalogo estatico do pacote. Na TV e
-          // pior. A referencia mostra conteudo em 1,7 s — nao porque a rede dela
-          // seja mais rapida, mas porque ela mostra o que ja tem.
+          // Measured on the Mac: the network catalog only appeared at 12,991 ms,
+          // and until then Home showed only the package's static catalog. On the
+          // TV it's worse. The reference shows content in 1.7 s — not because
+          // its network is faster, but because it shows what it already has.
           //
-          // cat_set_all troca o bloco inteiro de uma vez (catalog.c), entao
-          // publicar N vezes e seguro para quem esta desenhando; o custo e uma
-          // copia do vetor por fileira, que acontece no fio da descoberta e nao
-          // no de desenho.
-          // So publica em partes com a tela VAZIA (ou parcial). Sobre o cache —
-          // ou sobre a home da volta anterior — seria um retrocesso visivel: 16
-          // fileiras viram 1. Ver `progressivo` no inicio de build().
-          // rowsBuilt so muda JUNTO com a publicacao: sem ela o bloco da tela
-          // e outro. Estrutura que mudou no meio NAO interrompe: estas fileiras
-          // sao da conta/perfil/addons certos, e o fim da volta as rearruma.
+          // cat_set_all swaps the whole block at once (catalog.c), so publishing
+          // N times is safe for whoever is drawing; the cost is one array copy
+          // per row, which happens on the discovery thread and not the drawing
+          // one.
+          // Only publishes in parts with an EMPTY (or partial) screen. Over the
+          // cache — or over the previous pass's Home — it would be a visible
+          // step back: 16 rows become 1. See `progressivo` at the start of
+          // build(). rowsBuilt only changes TOGETHER with the publish: without
+          // it the on-screen block is another. A structure that changed midway
+          // does NOT interrupt: these rows are from the right
+          // account/profile/addons, and the end of the pass rearranges them.
           if (progressive && myGen == layoutGen && sourceIntact(&ctxIni)) {
             nRowsBuilt = nRow;
             memcpy(rowsBuilt, row_i, sizeof(CatRow) * (size_t)nRow);
@@ -3361,42 +3391,43 @@ static void *build(void *u) {
             publishPartial(&batch, &cap, n, rowsBuilt, nRowsBuilt,
                             lists, &listsInScreen);
           }
-          // Bandeira propria: `nRow == 1` nunca acontece aqui porque a fileira
-          // "Continuar assistindo" ja ocupou a posicao 0 antes do laco.
+          // A flag of its own: `nRow == 1` never happens here because the
+          // "Continue watching" row already took position 0 before the loop.
           if (!markedFirst) { markedFirst = 1;
                                  milestone("primeira fileira da rede na tela"); }
           }
           roundRelease(rod);
         }
-      }   /* fim da rodada */
-      // O QUE O LIMITE DEIXOU DE FORA. `cursor` parou onde o teto encheu, entao
-      // o resto de `ordem` nunca foi nem considerado. Conta so o que NAO esta
-      // desligado: fileira que a pessoa desligou na mao nao e surpresa e nao
-      // deve virar convite para aumentar o limite.
-      // NAO E A CONTAGEM CRUA DO QUE SOBROU, e a diferenca importa.
+      }   /* end of the round */
+      // WHAT THE LIMIT LEFT OUT. `cursor` stopped where the ceiling filled, so
+      // the rest of `ordem` was never even considered. Counts only what is NOT
+      // disabled: a row the person turned off by hand is no surprise and
+      // shouldn't become an invitation to raise the limit.
+      // IT'S NOT THE RAW COUNT OF WHAT WAS LEFT, and the difference matters.
       //
-      // A primeira versao disto contava tudo que o cursor nao alcancou e a home
-      // dizia "mais 240 catalogos disponiveis" — verdadeiro (o Xperience declara
-      // 605) e inutil: le como alarme e promete o que aumentar o limite nao
-      // entrega, porque o teto do vetor de fileiras e CAT_ROW_MAX. O numero que
-      // serve e QUANTAS FILEIRAS A MAIS a pessoa veria levando o limite ao
-      // maximo, que e o que ela pode fazer a respeito.
+      // The first version counted everything the cursor didn't reach and Home
+      // said "240 more catalogs available" — true (Xperience declares
+      // 605) and useless: it reads as an alarm and promises what raising the
+      //   limit doesn't deliver, because the row array's ceiling is CAT_ROW_MAX.
+      //   The useful number is HOW MANY MORE ROWS the person would see by
+      //   raising the limit to the max, which is what they can do about it.
       { int k, leftover = 0, fit = CAT_ROW_MAX - ceiling;
         for (k = cursor; k < nOrder; k++)
           if (!off(&decls[order[k]])) leftover++;
         if (fit < 0) fit = 0;
         catalogsOutside = leftover < fit ? leftover : fit;
-        // A CONTAGEM CRUA TAMBEM SERVE, e para outra pergunta. `catalogsOutside`
-        // e clamped por `cabem` e vira 0 quando o limite ja esta no maximo —
-        // certo para o convite da home, inutil para saber se houve catalogo que
-        // o teto impediu de PEDIR. Quem precisa disso e desc_rebuild_rows.
+        // THE RAW COUNT IS USEFUL TOO, for another question. `catalogsOutside`
+        // is clamped by `cabem` and becomes 0 when the limit is already at the
+        // max — right for Home's invitation, useless for knowing whether the
+        // ceiling kept some catalog from being REQUESTED. desc_rebuild_rows
+        // needs that.
         catalogsNotRequests = leftover; }
       nRowsBatch = nRow;
       memcpy(rowsBatch, row_i, sizeof(CatRow) * (size_t)nRow);
-      // UMA LINHA QUE RESPONDE "o que falhou no arranque". As quatro contagens
-      // sao as quatro respostas possiveis de um catalogo, e sem separa-las o
-      // unico numero disponivel era o total de fileiras — que fica igual quer o
-      // addon esteja fora do ar, quer o catalogo esteja vazio.
+      // ONE LINE THAT ANSWERS "what failed at startup". The four counts are the
+      // four possible answers from a catalog, and without separating them the
+      // only number available was the total of rows — which stays the same
+      // whether the addon is down or the catalog is empty.
       printf("[desc] catalogs: %d request(s) in %d round(s), %d answered, "
              "%d without reply, %d empty, %d repeated; %d of %d row(s) "
              "at the limit\n",
@@ -3411,16 +3442,15 @@ static void *build(void *u) {
     }
   }
 
-  // Watchlist e colecao entram DEPOIS das recomendacoes, e nao antes.
-  // A home usa as PRIMEIRAS posicoes do catalogo nas suas fileiras; com as
-  // listas do Trakt na frente (e elas passam de 60 itens cada) as fileiras
-  // viravam a watchlist inteira e as recomendacoes nunca apareciam. A
-  // biblioteca varre o catalogo todo procurando as marcas, entao para ela
-  // tanto faz onde estao.
+  // Watchlist and collection go AFTER the recommendations, not before. Home
+  // uses the catalog's FIRST positions in its rows; with the Trakt lists first
+  // (and they exceed 60 items each) the rows became the whole watchlist and the
+  // recommendations never showed. The library scans the whole catalog looking
+  // for the marks, so it doesn't care where they are.
   //
-  // Buscadas no COMECO da volta por threadLists (ver ListsTrakt); aqui so se
-  // espera o que ainda nao chegou e se copia para o mesmo lugar de sempre.
-  // Sem o fio (pthread_create falhou), busca aqui mesmo, como sempre foi.
+  // Fetched at the START of the pass by threadLists (see ListsTrakt); here we
+  // only wait for what hasn't arrived and copy to the usual place. Without the
+  // thread (pthread_create failed), fetch here, as always.
   if (lists) {
     while (!listsReady(lists)) SDL_Delay(10);
     if (lists->nWl) {
