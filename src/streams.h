@@ -1,14 +1,15 @@
-// Escolha da fonte de reproducao.
+// Playback source choice.
 //
-// Duas coisas moram aqui: a REGRA de qual stream tocar quando ninguem escolhe,
-// e a FOLHA que lista as fontes quando o usuario quer escolher na mao.
+// Two things live here: the RULE of which stream to play when nobody chooses,
+// and the SHEET that lists the sources when the user wants to choose by hand.
 //
-// A regra vem do dono, e a ordem importa: MP4 em 4K com Dolby Vision primeiro;
-// nao havendo, o primeiro da lista. "Automatico" nunca deve travar por falta do
-// preferido — um app que abre a lista de fontes toda vez que o melhor formato
-// falta transfere ao usuario um trabalho que e da maquina.
+// The rule comes from the owner, and the order matters: MP4 in 4K with Dolby
+// Vision first; if none, the first in the list. "Automatic" must never stall
+// for lack of the preferred one — an app that opens the source list every time
+// the best format is missing hands the user a job that belongs to the machine.
 //
-// Lista real dos addons. Resposta vazia permanece vazia, sem fontes de exemplo.
+// Real list from the addons. An empty response stays empty, with no example
+// sources.
 #ifndef NV_STREAMS_H
 #define NV_STREAMS_H
 #include <SDL2/SDL.h>
@@ -18,61 +19,63 @@
 // A lista cresce conforme a resposta dos addons; a UI virtualiza as linhas.
 
 typedef struct {
-  char label2[192];     // Nome curto da fonte
+  char label2[192];     // Short source name
   char provider[96];
-  char addonName[96];  // Nome do addon instalado, preservado mesmo se a fonte declara provider
-  char title_text[256];    // title da fonte; pode ser diferente de name e description
-  // 1024 e nao 512. MEDIDO: os links de reproducao do AIOStreams tem 525 a 547
-  // caracteres (dois segmentos assinados), e com 512 TODOS eram cortados em
-  // silencio. O servidor entao respondia com um MP4 de aviso de 120s que TOCA
-  // NORMALMENTE — o app parecia funcionar e mostrava o cartao de erro. Nao ha
-  // erro para detectar nesse caminho, so o tamanho do campo.
+  char addonName[96];  // Installed addon's name, kept even if the source declares provider
+  char title_text[256];    // source's title; may differ from name and description
+  // 1024 and not 512. MEASURED: AIOStreams playback links are 525 to 547
+  // characters (two signed segments), and with 512 ALL were silently cut. The
+  // server then answered with a 120s notice MP4 that PLAYS NORMALLY — the app
+  // seemed to work and showed the error card. There's no error to detect on
+  // that path, only the field size.
   char url[4096];
   int  height_px;          // 2160, 1080, 720...
   int  dolbyVision;
   int  dolbyAtmos;
-  uint64_t badges;     // classificados uma vez, nunca regex no desenho
-  int  mp4;             // 1 = MP4 progressivo; 0 = HLS ou outro
-  long sizeMB;       // 0 quando desconhecido
+  uint64_t badges;     // classified once, never regex in the drawing
+  int  mp4;             // 1 = progressive MP4; 0 = HLS or other
+  long sizeMB;       // 0 when unknown
   char description[2048];
   char file[512];
   char videoHash[64];
   uint64_t videoSize; // exact bytes supplied by the addon, for subtitle lookup
-  // O QUE O ADDON DECLARA COMO "a mesma fonte" entre episodios:
-  // behaviorHints.bingeGroup, a convencao do Stremio. Quem manda o campo
-  // resolve o casamento entre episodios SEM heuristica nenhuma — e o proprio
-  // addon dizendo "este stream e o mesmo daquele". Vazio e o normal: muitos
-  // addons nao mandam, e source_pref.c cai na assinatura de audio quando falta.
+  // WHAT THE ADDON DECLARES AS "the same source" across episodes:
+  // behaviorHints.bingeGroup, the Stremio convention. Whoever sends the field
+  // solves the matching across episodes WITHOUT any heuristic — it's the addon
+  // itself saying "this stream is the same as that one". Empty is normal: many
+  // addons don't send it, and source_pref.c falls back to the audio signature
+  // when it's missing.
   //
-  // 128 e folga sobre o que a convencao produz ("torrentio|1080p",
-  // "mediafusion|<servico>|<qualidade>"): sao rotulos de agrupamento, nao
-  // texto livre. Cortado dos dois lados igual continua casando, pelo mesmo
-  // motivo de SOURCE_PREF_TRACK.
+  // 128 is slack over what the convention produces ("torrentio|1080p",
+  // "mediafusion|<service>|<quality>"): they're grouping labels, not free text.
+  // Cut equally on both sides still matches, for the same reason as
+  // SOURCE_PREF_TRACK.
   char bingeGroup[128];
-  // Stream SEM url, so com o hash do torrent (Torrentio/Comet sem debrid na
-  // URL). So entra na lista quando debrid_active(); a url e preenchida na
-  // verificacao, por debrid_resolve.
+  // Stream WITHOUT url, only with the torrent hash (Torrentio/Comet without
+  // debrid in the URL). Only enters the list when debrid_active(); the url is
+  // filled in during verification, by debrid_resolve.
   char infoHash[48];
-  int  fileIdx;         // -1 quando o addon nao disse
-  // CABECALHOS QUE O ADDON EXIGE, de behaviorHints.proxyHeaders.request, uma
-  // linha "Nome: valor" por cabecalho (o mesmo formato que net.h aceita).
+  int  fileIdx;         // -1 when the addon didn't say
+  // HEADERS THE ADDON REQUIRES, from behaviorHints.proxyHeaders.request, one
+  // "Name: value" line per header (the same format net.h accepts).
   //
-  // Nao e enfeite: medido em 17/09 contra o addon do relato #, o CDN responde
-  // 403 sem Referer/Origin/User-Agent e 200 com eles. Ate aqui o parser entrava
-  // em behaviorHints so para pegar o bingeGroup e jogava o resto fora, entao
-  // TODO addon que depende de Referer estava quebrado nos dois alvos.
+  // It isn't decoration: measured on 17/09 against the report's addon, the CDN
+  // answers 403 without Referer/Origin/User-Agent and 200 with them. Until now
+  // the parser went into behaviorHints only to get the bingeGroup and threw the
+  // rest away, so EVERY addon depending on Referer was broken on both targets.
   //
-  // Provedores JS podem enviar Referer, User-Agent e varios cabecalhos
-  // adicionais. Um provedor real ultrapassou 490 bytes; preserva a linha
-  // inteira sem cortar silenciosamente o User-Agent no fim.
+  // JS providers can send Referer, User-Agent and several extra headers. A real
+  // provider went past 490 bytes; keeps the whole line without silently cutting
+  // the User-Agent at the end.
   char headers[1024];
-  // O ADDON DIZ QUE A FONTE NAO ESTA EM CACHE NO DEBRID (o "P2P" do TorBox):
-  // "⏳" do AIOStreams, "[TB download]"/"[RD download]" do Torrentio, "⬇" ou
-  // "uncached" no nome/descricao. Abrir o link manda o servico BAIXAR, e o que
-  // toca antes de terminar e um clipe de aviso de ~8 s (registros 1136, 2191,
-  // 2501). Serve a duas coisas: o automatico poe estas no fim da fila (points()
-  // em streams.c), e a escolha manual avisa na tela que o servico esta
-  // baixando. Nao exclui nada: escolhida a dedo, toca como na 1.3.5.
+  // THE ADDON SAYS THE SOURCE ISN'T CACHED ON DEBRID (TorBox's "P2P"):
+  // AIOStreams' "⏳", Torrentio's "[TB download]"/"[RD download]", "⬇" or
+  // "uncached" in the name/description. Opening the link tells the service to
+  // DOWNLOAD, and what plays before it finishes is a ~8 s notice clip (logs
+  // 1136, 2191,
+  // 2501). It serves two things: automatic puts these at the end of the queue
+  // (points() in streams.c), and manual choice warns on screen that the service
+  // is downloading. Excludes nothing: picked by hand, it plays as in 1.3.5.
   int  outsideCache;
   // SEEDERS the addon wrote in its text ("👤 152", "Seeders: 9"): see
   // source_seeders in source_badges.c. hasSeeders = 0 when the text names none,
@@ -81,147 +84,152 @@ typedef struct {
   int  hasSeeders;
 } Stream;
 
-// Parser sem rede: o chamador libera *saida. Retorna -1 se a alocacao falhar.
+// Parser without network: the caller frees *saida. Returns -1 if allocation
+// fails.
 int stream_extract(const char *json, const char *provider, Stream **out2);
 void stream_set_current(int idx_);
 int stream_current(void);
 void stream_sheet_context(const char *text);
 void stream_sheet_force(int idx_);
-// Identidade da rota de fontes: copia os campos necessários do título aberto.
+// Identity of the sources route: copies the needed fields of the open title.
 void stream_sheet_identity(const CatItem *item);
 int stream_sheet_reload(void);
 
-// Substitui a lista do titulo corrente. Chamar quando os addons responderem.
+// Replaces the current title's list. Call when the addons answer.
 void stream_set_list(const Stream *list, int n);
 
-// DE QUEM E A LISTA QUE ESTA EM MEMORIA — issue #101.
+// WHOSE LIST IS IN MEMORY — issue #101.
 //
-// Ate a 1.3.12 a lista aqui era global E ANONIMA: um vetor de fontes sem
-// nenhum registro do episodio para o qual foi pedida. Quem a usava (a escolha
-// automatica em app.c e a folha de fontes) so podia confiar que quem trocou de
-// episodio tambem mandou refazer a busca. Bastava UM caminho nao mandar para o
-// E6 reproduzir a fonte do E5 — sem erro nenhum no log, porque nao ha erro: a
-// lista estava la, valida, do episodio errado.
+// Up to 1.3.12 the list here was global AND ANONYMOUS: a vector of sources with
+// no record of the episode it was requested for. Whoever used it (automatic
+// choice in app.c and the sources sheet) could only trust that whoever changed
+// episode also asked to redo the search. ONE path not asking was enough for E6
+// to play E5's source — without any error in the log, because there is no
+// error: the list was there, valid, for the wrong episode.
 //
-// O alvo e o mesmo id que vai aos addons ("tt1234567:temporada:episodio", ou o
-// id do canal). stream_set_target carimba o PROXIMO pedido; a lista que
-// chegar herda o carimbo, porque quem publica (addons.c) nao conhece o alvo em
-// que o app esta — ele conhece o dele, que pode ja estar obsoleto.
+// The target is the same id that goes to the addons
+// ("tt1234567:season:episode", or the channel id). stream_set_target stamps the
+// NEXT request; the list that arrives inherits the stamp, because whoever
+// publishes (addons.c) doesn't know the target the app is on — it knows its
+// own, which may already be obsolete.
 //
-// stream_list_of_target devolve 0 tambem quando a lista esta vazia ou sem
-// carimbo: em duvida a resposta e "nao e sua", e o custo de errar para este
-// lado e uma busca a mais.
+// stream_list_of_target also returns 0 when the list is empty or without a
+// stamp: in doubt the answer is "it's not yours", and the cost of erring on
+// this side is one more search.
 void stream_set_target(const char *id);
 int  stream_list_of_target(const char *id);
-// Descarta a lista porque ela e de outro alvo. `porque` so entra no log.
+// Discards the list because it's for another target. `porque` only goes to the
+// log.
 void stream_invalidate(const char *because);
 int  stream_n(void);
 const Stream *stream_item(int i);
 
-// Indice do stream que o modo automatico escolhe, ou -1 se a lista esta vazia.
+// Index of the stream automatic mode chooses, or -1 if the list is empty.
 int  stream_auto(void);
-// Exclui uma candidata que ja foi entregue ao player e travou no pipeline.
-// A exclusao vale so para a lista atual; uma resposta nova limpa a memoria.
+// Excludes a candidate already handed to the player that stalled in the
+// pipeline. The exclusion only applies to the current list; a new response
+// clears the memory.
 int  stream_auto_delete(int idx_);
 
-// A FONTE LEMBRADA DESTE TITULO, quando ela existe nesta lista. Quem decide
-// qual e (provedor + trilha de audio) e source_pref.c; aqui ela e um indice que
-// stream_first_good poe NA FRENTE da fila de verificacao, e que a folha
-// marca na tela. -1 desliga.
+// THIS TITLE'S REMEMBERED SOURCE, when it exists in this list. Who decides
+// which one it is (provider + audio track) is source_pref.c; here it's an index
+// stream_first_good puts AT THE FRONT of the verification queue, and that the
+// sheet marks on screen. -1 turns it off.
 //
-// Nao substitui stream_auto(): a preferida e uma CANDIDATA, verificada
-// como as outras. Sumiu da lista, ou o link nao resolve, e a pontuacao assume
-// sem que ninguem precise escolher nada.
+// Doesn't replace stream_auto(): the preferred one is a CANDIDATE, verified
+// like the others. Gone from the list, or the link doesn't resolve, and the
+// score takes over without anyone needing to choose anything.
 //
-// A lista nova zera isto (stream_set_list): indice da lista de ontem
-// aponta para outra fonte hoje.
+// The new list resets this (stream_set_list): yesterday's list index points to
+// another source today.
 void stream_prefer(int idx_);
 int  stream_preferred(void);
 
-// Ha quantos ms a lista chegou. Os links de reproducao dos servicos de debrid
-// sao ASSINADOS E EXPIRAM: usar um link de minutos atras faz o servidor
-// redirecionar para um video de aviso ("This playback link couldn't be
-// verified", 120s, 720p) que TOCA NORMALMENTE — ou seja, falha parecendo
-// sucesso. Renovar antes de reproduzir e o que evita isso.
+// How many ms ago the list arrived. Debrid services' playback links are SIGNED
+// AND EXPIRE: using a link from minutes ago makes the server redirect to a
+// notice video ("This playback link couldn't be verified", 120s, 720p) that
+// PLAYS NORMALLY — that is, failure looking like success. Renewing before
+// playing is what avoids that.
 Uint32 stream_age_ms(void);
 
-// Percorre as fontes na ordem da regra e devolve a primeira cujo link resolve
-// para conteudo DE VERDADE, testando ate `tentativas`. -1 se nenhuma serve.
-// BLOQUEIA — chamar de fio proprio.
+// Walks the sources in the rule's order and returns the first whose link
+// resolves to REAL content, testing up to `tentativas`. -1 if none works.
+// BLOCKS — call from its own thread.
 //
-// EM SERIE, UMA URL POR VEZ, e para na primeira que serve (issue #130): cada
-// candidata conferida de debrid vira um arquivo na conta da pessoa. Com
-// "Fonte automatica" em "Primeira da lista" `tentativas` vira 1 — so a fonte
-// que vai tocar e conferida. As que falham saem da fila desta lista
-// (stream_auto_delete) e nao sao conferidas de novo.
+// IN SERIES, ONE URL AT A TIME, and stops at the first that works (issue #130):
+// each checked debrid candidate becomes a file on the person's account. With
+// "Automatic source" on "First in list" `tentativas` becomes 1 — only the
+// source that will play is checked. Those that fail leave this list's queue
+// (stream_auto_delete) and aren't checked again.
 int  stream_first_good(int attempts);
 
-// 1 quando o texto da fonte diz "fora de cache" (ver Stream.outsideCache).
-// Publica para o parser e o teste; a lista ja vem com o campo preenchido.
+// 1 when the source's text says "uncached" (see Stream.outsideCache). Public
+// for the parser and the test; the list already comes with the field filled.
 int  stream_text_outside_of_cache(const char *text);
 
-// A PONTUACAO DA FONTE AUTOMATICA (modo "Melhor fonte") e o teto de
-// "Qualidade maxima", para quem precisa ordenar uma lista que NAO e a do
-// titulo aberto: o teste de velocidade do diagnostico mede primeiro a fonte
-// que o automatico escolheria, com a mesma regra, sem copia-la.
+// THE AUTOMATIC SOURCE'S SCORE ("Best source" mode) and the "Maximum quality"
+// ceiling, for whoever needs to sort a list that ISN'T the
+// open title's: the diagnostics speed test first measures the source automatic
+// would choose, with the same rule, without copying it.
 long stream_points(const Stream *s);
 int  stream_fits_no_ceiling(const Stream *s);
 
-// TORRENT SEM URL ESCOLHIDO A DEDO NA FOLHA. A escolha manual chamava
-// player_set_source(s->url) com a url VAZIA — e player_set_source volta
-// calado com url vazia: o player ficava em "carregando" para sempre. So o
-// automatico passava por debrid_resolve (registros 1739, 2325: "fonte
-// escolhida: Torrentio 1080p" e nenhuma linha "[video] URL" depois).
+// A TORRENT WITHOUT URL PICKED BY HAND IN THE SHEET. Manual choice called
+// player_set_source(s->url) with an EMPTY url — and player_set_source returns
+// silently with an empty url: the player stayed "loading" forever. Only
+// automatic went through debrid_resolve (logs 1739, 2325: "source
+// chosen: Torrentio 1080p" and no "[video] URL" line after).
 //
-// BLOQUEIA (rede do debrid) — chamar de fio proprio. Resolve com
-// debrid_resolve_chosen, que PODE mandar o servico baixar um torrent fora
-// de cache, porque quem escolheu foi a pessoa. `geracao` e a de
-// stream_list_gen() no momento da escolha: lista trocada no meio devolve
-// -1 sem gravar nada.
-//   1  -> `url` pronta (e gravada na linha, para a proxima vez)
-//   2  -> DEBRID_DOWNLOADING: `servico` e `pct` dizem quem baixa e quanto falta
-//   0  -> nao deu; -1 -> lista trocada
+// BLOCKS (debrid network) — call from its own thread. Resolves with
+// debrid_resolve_chosen, which MAY tell the service to download an uncached
+// torrent, because the person chose it. `geracao` is stream_list_gen()'s at the
+// moment of choice: a list swapped midway returns
+// -1 without saving anything.
+// 1  -> `url` ready (and saved in the line, for next time) 2  ->
+// DEBRID_DOWNLOADING: `servico` and `pct` say who's downloading and how much is
+// left 0  -> didn't work; -1 -> list swapped
 unsigned stream_list_gen(void);
 int  stream_resolve_chosen(int i, unsigned gen, char *url, unsigned nu,
                                char *service, unsigned ns, int *pct);
 
-// CANAL AO VIVO: a primeira fonte da lista cuja PLAYLIST tem segmento, com as
-// candidatas conferidas em paralelo. Existe porque a verificacao de filme
-// (stream_first_good) custa um net_url_final de 10 s por candidata, e porque
-// entregar a primeira sem conferir custava 12 s de watchdog POR FONTE MORTA —
-// medido em quase dois minutos num canal com seis mortas. Ver a nota longa na
-// definicao. Devolve -1 quando nenhuma respondeu com segmento.
+// LIVE CHANNEL: the first source in the list whose PLAYLIST has a segment, with
+// the candidates checked in parallel. It exists because movie verification
+// (stream_first_good) costs a 10 s net_url_final per candidate, and because
+// handing over the first without checking cost 12 s of watchdog PER DEAD SOURCE
+// — measured at almost two minutes on a channel with six dead. See the long
+// note in the definition. Returns -1 when none answered with a segment.
 int  stream_channel_first_live(int attempts);
 
-// Classe da fonte que stream_channel_first_live acabou de escolher:
-// 1 = VIVA (playlist com segmento), 3 = MUDA (nao respondeu a tempo), 0 = nenhuma.
-// Serve para o chamador dar prazo menor a quem ja provou estar ruim.
+// Class of the source stream_channel_first_live just chose:
+// 1 = LIVE (playlist with segment), 3 = MUTE (didn't answer in time), 0 = none.
+// Lets the caller give a shorter deadline to whoever already proved bad.
 int  stream_channel_class_chosen(void);
 
-// A proxima fonte a tentar depois de `atual`, na fila que a sonda montou
-// (viva, incerta, muda, morta; teto antes de acima dele). -1 = acabou. Sem
-// fila valida para a lista atual, a ordem do addon (atual + 1).
+// The next source to try after `atual`, in the queue the probe built (live,
+// uncertain, mute, dead; ceiling before above it). -1 = done. Without a valid
+// queue for the current list, the addon's order (atual + 1).
 int  stream_channel_next(int current);
-// 1 quando a fonte `idx` merece o prazo cheio de abertura: viva, incerta, ou
-// sonda que nao achou nenhuma viva (nao informou nada). 0 = muda/morta numa
-// lista em que outras responderam, prazo curto.
+// 1 when source `idx` deserves the full opening deadline: live, uncertain, or a
+// probe that found no live one (reported nothing). 0 = mute/dead in a list
+// where others answered, short deadline.
 int  stream_channel_deadline_long(int idx);
 
-// --- folha de fontes (a lista que sobe por cima do player/detalhe) ---
+// --- sources sheet (the list that rises over the player/detail) ---
 void stream_sheet_open(void);
 int  stream_sheet_is_open(void);
-// QUANTAS LINHAS A FOLHA MOSTRA AGORA — issue #132 ("so 1 fonte listada"). A
-// folha lista a lista INTEIRA de stream_set_list; so os filtros que a
-// pessoa liga NA PROPRIA FOLHA (provedor, "MP4") tiram linha. A verificacao do
-// automatico, "Fonte automatica" (Melhor/Primeira da lista), as candidatas que
-// falharam (stream_auto_delete) e a fonte fora de cache NAO escondem
-// nada. tests/sources_list.sh prende isso; abrir a folha escreve a contagem no
-// log ("[fonte] folha: N de M na lista"), para o proximo relato dizer onde caiu.
+// HOW MANY LINES THE SHEET SHOWS NOW — issue #132 ("only 1 source listed"). The
+// sheet lists the WHOLE list from stream_set_list; only the filters the person
+// turns on IN THE SHEET ITSELF (provider, "MP4") remove lines. Automatic
+// verification, "Automatic source" (Best/First in list), the candidates that
+// failed (stream_auto_delete) and the uncached source DON'T hide anything.
+// tests/sources_list.sh pins this; opening the sheet writes the count to the log
+// ("[source] sheet: N of M in the list"), so the next report says where it
+// dropped.
 int  stream_sheet_n(void);
 void stream_sheet_event(const SDL_Event *e);
 void stream_sheet_update(float dt, Uint32 now);
 void stream_sheet_draw(Uint32 now);
-// Devolve 1 uma vez quando o usuario escolheu, com o indice em *escolhido.
+// Returns 1 once when the user chose, with the index in *escolhido.
 int  stream_sheet_chose(int *chosen);
 
 #endif

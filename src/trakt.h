@@ -16,7 +16,7 @@
 #include "profile.h"
 #include <stddef.h>
 
-int  trakt_load(const char *dirArt);   // 1 quando ha credencial
+int  trakt_load(const char *dirArt);   // 1 when there's a credential
 
 // Builds the three headers that EVERY request to Trakt requires (token, api
 // version and the application key) in `cab`, which must have 4 slots — the

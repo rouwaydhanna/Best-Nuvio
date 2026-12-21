@@ -823,7 +823,7 @@ void whatsnew11_draw(Uint32 now) {
     dx = (1.0f - s) * 44.0f * (float)(direction >= 0 ? 1 : -1);
     ap = a * (0.30f + 0.70f * s); }
 
-  // --- coluna da figura ------------------------------------------------------
+  // --- figure column ------------------------------------------------------
   { float fx = N11_X + N11_PAD + dx, fy = N11_Y + dy + FIG_Y[page];
     { TxtLine t = txt_line(TXT_CAPTION2, i18n("NEW IN 1.1"),
                              150, 154, 165, 255);

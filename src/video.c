@@ -24,11 +24,11 @@ int video_error_code(void) { return errorCode; }
 #include <signal.h>
 #include <sys/wait.h>
 
-// Nomes que o uMS aceita em charColor, e os rotulos que a folha mostra.
+// Names uMS accepts in charColor, and the labels the sheet shows.
 //
-// FORA do #if do aparelho: a folha de faixas desenha os rotulos tambem no Mac,
-// onde o resto do modulo e stub. Deixa-los no lado da TV quebrava a ligacao da
-// build de desenvolvimento — que e onde a interface e conferida.
+// OUTSIDE the device #if: the tracks sheet draws the labels on the Mac too,
+// where the rest of the module is a stub. Leaving them on the TV side broke the
+// link of the development build — which is where the interface is checked.
 const char *const VIDEO_SUB_COLORS[VIDEO_SUB_NCORES] = {
   "white", "yellow", "green", "blue", "red", "black"
 };
@@ -69,32 +69,32 @@ void video_normalize_url_subtitle(const char *url, char *dst, unsigned size) {
 }
 
 // ============================================================================
-// DAQUI PARA BAIXO, NADA COMPILA NO ALVO TIZEN (Emscripten).
+// FROM HERE DOWN, NOTHING COMPILES ON THE TIZEN TARGET (Emscripten).
 //
-// O corpo deste arquivo e LS2 + dlopen + libAcbAPI + libglib, e o navegador da
-// TV Samsung nao tem nenhuma dessas coisas. O problema e que TUDO ISSO COMPILA
-// sob o emcc — o dlfcn.h do Emscripten traz cotos de dlopen/dlsym que devolvem
-// NULL sem erro —, entao o alvo Tizen caia neste ramo por engano, linkava, e
-// ficava sem video sem uma unica linha de log dizendo por que. O corpo do alvo
-// Tizen mora em src/video_tizen.c, sobre a API AVPlay; e o mesmo padrao que
-// src/net.c ja usa (la a libcurl por dlopen virou XHR).
+// The body of this file is LS2 + dlopen + libAcbAPI + libglib, and the Samsung
+// TV's browser has none of those. The problem is that ALL OF IT COMPILES under
+// emcc — Emscripten's dlfcn.h brings dlopen/dlsym stubs that return NULL without
+// error —, so the Tizen target fell into this branch by mistake, linked, and had
+// no video without a single log line saying why. The Tizen target's body lives
+// in src/video_tizen.c, on the AVPlay API; it's the same pattern src/net.c
+// already uses (there libcurl via dlopen became XHR).
 //
-// A GUARDA COMECA AQUI, e nao no topo do arquivo, de proposito: VIDEO_SUB_COLORS
-// e video_normalize_url_subtitle, logo acima, sao codigo puro que os TRES alvos
-// usam — a folha de faixas desenha os rotulos das cores tambem no Mac. Empurrar
-// a guarda para o topo obrigaria a duplica-los no video_tizen.c, e duas copias
-// de uma tabela e uma copia para divergir da outra.
+// THE GUARD STARTS HERE, and not at the top of the file, on purpose:
+// VIDEO_SUB_COLORS and video_normalize_url_subtitle, just above, are pure code
+// that all THREE targets use — the tracks sheet draws the color labels on the
+// Mac too. Pushing the guard to the top would force duplicating them in
+// video_tizen.c, and two copies of a table is one copy waiting to diverge from
+// the other.
 // ============================================================================
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 
-// Declarada aqui porque o loadCompleted a chama muito antes de ela ser
-// definida. O clang do Mac aceita a implicita; o gcc do ARM recusa — e o ARM
-// que esta certo.
+// Declared here because loadCompleted calls it long before it's defined. The
+// Mac's clang accepts the implicit one; the ARM gcc refuses — and ARM is right.
 static void applyStyle(void);
 
-// Declarada aqui porque o loadCompleted a chama muito antes de ela ser
-// definida. O clang do Mac aceita a implicita e o gcc do ARM recusa — e o ARM
-// que esta certo.
+// Declared here because loadCompleted calls it long before it's defined. The
+// Mac's clang accepts the implicit one and the ARM gcc refuses — and ARM is
+// right.
 static void applyStyle(void);
 // Same reason: loadCompleted and `playing` resend the remembered volume
 // (volTarget, see video_volume).
@@ -102,15 +102,15 @@ static void volumeSend(void);
 static int volTarget = -1;
 
 
-// Definidos adiante (junto de urlCurrent, que e o que o fio consome); declarados
-// aqui porque o parse do sourceInfo, bem acima, e quem dispara o fio.
-// Mesmo limite de Stream.url: o pipeline recebe a URL original, e cortar a
-// copia faria somente a sonda MKV/ASS falhar (inclusive apos tentar de novo).
+// Defined further on (next to urlCurrent, which is what the thread consumes);
+// declared here because parsing sourceInfo, well above, is what fires the
+// thread. Same limit as Stream.url: the pipeline gets the original URL, and
+// cutting the copy would make only the MKV/ASS probe fail (even after retrying).
 static char  urlCurrent[4096];
 const char *video_url_current(void) { return urlCurrent; }
-// Recuperacao de pipeline destruido: pedida pelo fio de resposta do luna e
-// executada no fio principal (video_pump), porque recarregar de dentro do
-// tratador de evento reentra no mesmo caminho que acabou de falhar.
+// Recovery from a destroyed pipeline: requested by the luna response thread and
+// executed on the main thread (video_pump), because reloading from inside the
+// event handler re-enters the same path that just failed.
 static int    recovering;
 // Reloads since the last time the clock moved. A source whose pipeline dies
 // before its first frame dies again on every reload (Roro, 09/12, 1.6.18:
@@ -118,8 +118,8 @@ static int    recovering;
 // then the title page). After two, the source counts as failed.
 static int    recoverNoAdvance;
 static double resumeEm;
-// Posicao a aplicar assim que o load terminar. Seek antes do loadCompleted e
-// mandado para um pipeline que ainda nao existe e some sem erro.
+// Position to apply as soon as the load finishes. A seek before loadCompleted
+// is sent to a pipeline that doesn't exist yet and vanishes without error.
 static double posToLoad;
 // START AT A POSITION (video_play_em): the trailer's sound swap reloads the
 // twin playlist and must come back at the same second. The load answer holds
@@ -129,46 +129,46 @@ static double startRequest, startLoad;
 // Safety net: if loadCompleted does not come without a play (never seen, but
 // unproven on every firmware), video_pump plays and seeks after 2.5 s.
 static Uint32 startRetainedEm;
-// FAIXAS a restaurar depois de uma queda de pipeline. Sem isto o video voltava
-// com OUTRO audio — o pipeline novo comeca sempre na faixa 0, e o dono, que
-// tinha escolhido a dele, via a escolha ser desfeita sozinha. `-1` = nao ha o
-// que restaurar.
+// TRACKS to restore after a pipeline drop. Without this the video came back
+// with ANOTHER audio — the new pipeline always starts on track 0, and the
+// owner, who had chosen theirs, saw the choice undone by itself. `-1` = nothing
+// to restore.
 static int   audioToLoad = -1, subToLoad = -1;
-// Definida bem abaixo; usada na leitura do sourceInfo para aplicar o idioma
-// de audio preferido assim que as faixas aparecem.
+// Defined well below; used when reading sourceInfo to apply the preferred audio
+// language as soon as the tracks appear.
 void video_choose_audio(int i);
 static char  subUrlToLoad[1024];
-// URL da legenda EXTERNA em uso. O subCurrent nao a representa: quem escolhe uma
-// legenda do OpenSubtitles nao mexe em faixa nenhuma do arquivo, so aponta o
-// setSubtitleSource. Sem guardar a URL, a recuperacao trazia de volta a legenda
-// embutida de antes, ou nenhuma.
+// URL of the EXTERNAL subtitle in use. subCurrent doesn't represent it: whoever
+// picks an OpenSubtitles subtitle touches no track of the file, only points
+// setSubtitleSource. Without saving the URL, recovery brought back the embedded
+// subtitle from before, or none.
 static char  subUrlCurrent[1024];
-// Avanco pendente: alvo e quando manda-lo. Ver SEEK_REST_MS.
+// Pending seek: target and when to send it. See SEEK_REST_MS.
 static int    pauseRequested;   // 1 enquanto a pausa foi pedida por nos
 // Sonda de MKV pedida, esperando o buffer. Ver a nota no sourceInfo.
 static int    mkvPending;
-// 1 quando a fonte foi anunciada como MP4. Ver video_set_mp4.
+// 1 when the source was announced as MP4. See video_set_mp4.
 static int    sourceMp4;
 static double seekTarget;
 static Uint32 seekEm;
-// Declarada aqui porque video_pump a chama antes da definicao. O clang do
-// Mac aceita a implicita; o gcc do ARM recusa — e o ARM que esta certo. Terceira
-// vez neste arquivo.
+// Declared here because video_pump calls it before the definition. The Mac's
+// clang accepts the implicit one; the ARM gcc refuses — and ARM is right. Third
+// time in this file.
 static void seekNow(double seconds);
 static void *readMkv(void *arg);
 static pthread_t threadMkv;
 static int       threadMkvLive;
-// Identidade monotonica do pipeline. Callbacks do LS2 podem sobreviver ao
-// unload; sem uma geracao, a resposta antiga pode ocupar o estado da proxima
-// abertura e fazer o load correto ser ignorado.
+// Monotonic pipeline identity. LS2 callbacks can outlive the unload; without a
+// generation, the old response can take over the next open's state and make the
+// correct load be ignored.
 static unsigned  session;
 
 #if defined(__APPLE__) || defined(NV_MAC_VIDEO)
 #ifdef NV_MAC_VIDEO
 #include "video_mac.h"
 #endif
-// Sem NV_MAC_VIDEO os testes de interface conservam o coto, sem precisar
-// vincular FFmpeg. tools/mac.sh liga o backend real para o app interativo.
+// Without NV_MAC_VIDEO the interface tests keep the stub, without needing to
+// link FFmpeg. tools/mac.sh turns on the real backend for the interactive app.
 int  video_start(void) {
 #ifdef NV_MAC_VIDEO
   return mac_video_start();
@@ -178,8 +178,8 @@ int  video_start(void) {
 }
 int video_start_auto(void) {
 #ifdef NV_MAC_VIDEO
-  // O trailer do detalhe usa o plano traseiro da TV; no Mac o quadro so e
-  // desenhado no player, portanto nao abrir audio invisivel no detalhe.
+  // The detail page trailer uses the TV's back plane; on the Mac the frame is
+  // only drawn in the player, so don't open invisible audio on the detail page.
   return 0;
 #else
   return video_start();
@@ -249,12 +249,12 @@ void video_window(int x,int y,int w,int h) {
   (void)x;(void)y;(void)w;(void)h;
 #endif
 }
-// Coto que FALTAVA: a funcao existia so no ramo do aparelho, entao o build do
-// Mac quebrava no link com "_video_janela_fonte, referenced from
-// _aplicarAspecto". E o espelho da armadilha ja conhecida — o Mac nao compila a
-// metade do pipeline, e por isso nao valida `video.c`; aqui ele cobra a
-// declaracao que a outra metade nao tem. Toda funcao nova de video precisa
-// aparecer NOS DOIS ramos.
+// A stub that was MISSING: the function only existed in the device branch, so
+// the Mac build broke at link with "_video_janela_fonte, referenced from
+// _aplicarAspecto". It's the mirror of the known trap — the Mac doesn't compile
+// half the pipeline, and so doesn't validate `video.c`; here it demands the
+// declaration the other half lacks. Every new video function needs to appear in
+// BOTH branches.
 void video_window_source(int sx,int sy,int sw,int sh,int dx,int dy,int dw,int dh) {
 #ifdef NV_MAC_VIDEO
   mac_video_window_source(sx,sy,sw,sh,dx,dy,dw,dh);
@@ -277,9 +277,9 @@ double video_duration(void) {
   return 0;
 #endif
 }
-// Sem pipeline nao ha arquivo para ler capitulos: no Mac o pos-reproducao cai
-// no plano B dos ultimos minutos, que e o mesmo caminho de um MKV sem
-// capitulos. Melhor um stub honesto que um numero inventado.
+// Without a pipeline there's no file to read chapters from: on the Mac
+// post-playback falls to the last-minutes plan B, which is the same path as an
+// MKV without chapters. Better an honest stub than an invented number.
 double video_credits(void) { return 0.0; }
 double video_buffer_end(void) { return 0; }
 void video_set_dv(int dv) { (void)dv; }
@@ -395,7 +395,7 @@ int  video_subtitle_native(char *d, int t) {
 void video_subtitle_external(const char *u) { (void)u; }
 void video_subtitle_style(const VideoSubtitleStyle *e) { (void)e; }
 void video_set_mp4(int m) { (void)m; }
-// Cabecalhos enviados pelo addon, repassados ao FFmpeg na build interativa.
+// Headers sent by the addon, passed on to FFmpeg in the interactive build.
 void video_set_headers(const char *cabs) {
   snprintf(headersMac, sizeof headersMac, "%s", cabs ? cabs : "");
 }
@@ -419,8 +419,8 @@ int video_height(void) {
 }
 double video_fps_current(void) { return 0; }
 int  video_can_force_sdr(void) { return 0; }
-// No Mac nao ha plano de video: 1 para que a tela de aspecto ofereca todos os
-// modos ao desenvolver, que e o mesmo que a LG faz.
+// On the Mac there's no video plane: 1 so the aspect screen offers all modes
+// during development, which is the same the LG does.
 int  video_crop_source(void) { return 1; }
 void video_force_sdr(void) {}
 void video_end(void) { video_stop(); }
@@ -442,15 +442,16 @@ static int toMemory(LSHandle *h, LSMessage *m, void *u);
 static volatile int tvMuteWants, tvMuteSent, tvMuteFailed;   // see video_mute_tv
 static void tvMutePump(void);
 
-// LSError, na forma do luna-service2 (include/public/luna-service2/
-// lunaservice.h). Nao ha header C no SDK, entao a struct e repetida aqui — e a
-// folga de 256 bytes continua, para a lib nunca escrever alem do que alocamos.
+// LSError, in luna-service2's form (include/public/luna-service2/
+// lunaservice.h). There's no C header in the SDK, so the struct is repeated
+// here — and the 256-byte slack stays, so the lib never writes past what we
+// allocated.
 //
-// O CAMPO `message` E UM PONTEIRO. Ate a 1.4.1 o log imprimia ERRO+4 como
-// texto, ou seja, os BYTES DO PONTEIRO: era o `msg=<lixo>` dos registros
-// 1720-1774, e o lixo mudava a cada tentativa porque era o endereco da
-// mensagem nova. E como ninguem chamava LSErrorFree, cada recusa deixava essa
-// mensagem alocada.
+// THE `message` FIELD IS A POINTER. Up to 1.4.1 the log printed ERRO+4 as text,
+// that is, the POINTER'S BYTES: it was the `msg=<garbage>` of logs 1720-1774,
+// and the garbage changed on each attempt because it was the address of the new
+// message. And since nobody called LSErrorFree, each refusal left that message
+// allocated.
 typedef struct {
   int         code;
   char       *message;
@@ -466,8 +467,9 @@ static union { NvLsError e; char slack[256]; } ERROR_U;
 static int  (*lsErrorStart)(void *);   // LSErrorInit: poe o `magic`
 static void (*lsErrorFree)(void *);   // LSErrorFree: solta a `message`
 
-// Antes de CADA chamada que recebe o LSError: solta a mensagem da anterior e
-// reinicia a struct como a lib espera (LSErrorInit), em vez do memset puro.
+// Before EACH call that receives the LSError: frees the previous one's message
+// and reinitializes the struct as the lib expects (LSErrorInit), instead of a
+// plain memset.
 static void errorClear(void) {
   if (ERROR_U.e.message && lsErrorFree) lsErrorFree(ERROR);
   memset(&ERROR_U, 0, sizeof ERROR_U);
@@ -481,12 +483,12 @@ static void logErrorLs(const char *where) {
   fflush(stdout);
 }
 
-// Contexto do processo, UMA vez, na primeira recusa. O papel LS2 do app casa
-// pelo exeName (/var/palm/ls2-dev/roles/*/space.nuvio.native.legacy.json), e
-// nas sessoes recusadas dos registros 1720-1774 faltava a linha
-// "[HLunaServiceBridge::proc]" do inicio e o HOME era /tmp — sinal de que o app
-// nao foi aberto pelo caminho de sempre. Hipotese, nao prova: esta linha e o
-// que vai separar "o papel sumiu" de "o processo nao e quem o papel descreve".
+// Process context, ONCE, on the first refusal. The app's LS2 role matches by
+// exeName (/var/palm/ls2-dev/roles/*/space.nuvio.native.legacy.json), and in
+// the refused sessions of logs 1720-1774 the "[HLunaServiceBridge::proc]" line
+// from the start was missing and HOME was /tmp — a sign the app wasn't opened
+// the usual way. Hypothesis, not proof: this line is what will separate "the
+// role vanished" from "the process isn't who the role describes".
 static void logContextLs(void) {
   char exe[256]; ssize_t n;
   const char *home = getenv("HOME"), *app = getenv("APPID");
@@ -500,7 +502,7 @@ static void logContextLs(void) {
 }
 
 static LsRegState regState;
-static int regDenied;          // PERMISSION nesta sessao
+static int regDenied;          // PERMISSION this session
 static int regWarnedGiveup;
 
 static int         (*lsRegister)(const char *, LSHandle **, void *);
@@ -518,33 +520,34 @@ static void *(*loopNew)(void *, int);
 static void  (*loopRun)(void *);
 static void  (*loopStop)(void *);
 
-// libAcbAPI e SEMPRE por dlopen. Linkar cria um DT_NEEDED e, se a lib faltar
-// (ela sumiu no webOS 5), o processo morre antes do main e antes do log —
-// nao sobra nem uma linha para diagnosticar.
+// libAcbAPI is ALWAYS via dlopen. Linking creates a DT_NEEDED and, if the lib
+// is missing (it vanished in webOS 5), the process dies before main and before
+// the log — not a single line is left to diagnose.
 static long (*acbCreate)(void);
 static int  (*acbStart)(long, int, const char *, void *);
 static int  (*acbSink)(long, int);
 static int  (*acbMedia)(long, const char *);
 static int  (*acbState)(long, int, int, long *);
 static int  (*acbWindow)(long, long, long, long, long, int, long *);
-// Janela CUSTOMIZADA: recorte de fonte + retangulo de destino. E o caminho com
-// permissao. Chamar luna://com.webos.service.tv.display/setCustomDisplayWindow
-// direto e RECUSADO pelo hub — "Not permitted to send to
-// com.webos.service.tv.display" —, porque o app se registra como
-// com.webos.media.client.nuvio e esse papel nao alcanca o servico de display.
-// A libAcbAPI alcanca: ela expoe AcbAPI_setCustomDisplayWindow e fala com o
-// tv.display por dentro, que e como o proprio navegador da TV faz.
+// CUSTOM window: source crop + destination rectangle. It's the path with
+// permission. Calling
+// luna://com.webos.service.tv.display/setCustomDisplayWindow directly is
+// REFUSED by the hub — "Not permitted to send to com.webos.service.tv.display"
+// —, because the app registers as com.webos.media.client.nuvio and that role
+// doesn't reach the display service.
+// libAcbAPI does: it exposes AcbAPI_setCustomDisplayWindow and talks to
+// tv.display internally, which is how the TV's own browser does it.
 static int  (*acbWindowCustom)(long, long, long, long, long,
                                long, long, long, long, int, long *);
 static void (*acbDestroy)(long);
-// O navegador da TV chama isto e nos nao chamavamos: sem o connect o plano de
-// video existe, decodifica e toca o audio, mas nao e ligado a saida — tela
-// preta com som, exatamente o sintoma observado.
+// The TV's browser calls this and we didn't: without the connect the video
+// plane exists, decodes and plays audio, but isn't wired to the output — black
+// screen with sound, exactly the observed symptom.
 static int  (*acbConnect)(long, int, long *);
-// Recebe JSON como string (confirmado: a lib chama strlen no argumento antes de
-// montar um std::string). Sem esta chamada o servico do ACB nunca repassa nada
-// para com.webos.service.tv.display e o plano de video nao liga — o sintoma e
-// audio normal com tela preta.
+// Takes JSON as a string (confirmed: the lib calls strlen on the argument
+// before building a std::string). Without this call the ACB service never
+// passes anything to com.webos.service.tv.display and the video plane doesn't
+// turn on — the symptom is normal audio with a black screen.
 static int  (*acbVideoData)(long, const char *, long *);
 static int  (*acbAudioData)(long, const char *, long *);
 
@@ -583,98 +586,98 @@ static void acbDestroyT(long a) { acbLock(); acbDestroy(a); acbRelease(); }
 
 // ---------------------------------------------------------------- webOS 5+
 //
-// A LG apagou a libAcbAPI na webOS 5.0. Sem ela o dlopen falhava, video_start
-// devolvia 0 e NENHUMA fonte abria — o relato "streams are not playing" de quem
-// testou num OLED 2020 (CX, webOS 5). O caminho de la e outro: a SDL da propria
-// TV exporta uma janela para o plano de video e o uMS recebe o ID dela em
-// `windowId`, no lugar do "window_id_dummy" que o caminho do ACB usa. E o mesmo
-// que o Kodi e o moonlight fazem na 5+.
+// LG removed libAcbAPI in webOS 5.0. Without it dlopen failed, video_start returned 0 and
+// NO source opened — the "streams are not playing" report from someone who tested on a
+// 2020 OLED (CX, webOS 5). The path there is different: the TV's own SDL exports a window
+// for the video plane and uMS receives its ID in `windowId`, in place of the
+// "window_id_dummy" the ACB path uses. It's the same Kodi and moonlight do on 5+.
 //
-// Assinaturas TIRADAS DO HEADER DO SDK (SDL2/SDL_webOS.h do buildroot da
-// openlgtv), nao de memoria:
-//   const char *SDL_webOSCreateExportedWindow(int type);
-//   SDL_bool    SDL_webOSSetExportedWindow(const char *id, SDL_Rect *src, SDL_Rect *dst);
-//   SDL_bool    SDL_webOSExportedSetCropRegion(const char *id, SDL_Rect *org,
-//                                              SDL_Rect *src, SDL_Rect *dst);
-//   void        SDL_webOSDestroyExportedWindow(const char *id);
-// type 0 = SDL_WEBOS_EXPORED_WINDOW_TYPE_VIDEO (a grafia truncada e do header).
+// Signatures TAKEN FROM THE SDK HEADER (SDL2/SDL_webOS.h from openlgtv's buildroot), not
+// from memory:
+// const char *SDL_webOSCreateExportedWindow(int type); SDL_bool
+// SDL_webOSSetExportedWindow(const char *id, SDL_Rect *src, SDL_Rect *dst); SDL_bool
+// SDL_webOSExportedSetCropRegion(const char *id, SDL_Rect *org, SDL_Rect *src, SDL_Rect
+// *dst); void        SDL_webOSDestroyExportedWindow(const char *id); type 0 =
+// SDL_WEBOS_EXPORED_WINDOW_TYPE_VIDEO (the truncated spelling is the header's).
 //
-// Por dlsym e nao por chamada direta: o binario e o MESMO nos dois mundos, e na
-// webOS 4 esses simbolos nao existem. Referencia direta viraria dependencia de
-// link e o app nao subiria mais na C9, trocando um aparelho quebrado por outro.
+// Via dlsym and not a direct call: the binary is the SAME in both worlds, and on webOS 4
+// these symbols don't exist. A direct reference would become a link dependency and the
+// app wouldn't start anymore on the C9, trading one broken device for another.
 static const char *(*sdlExpCreate)(int);
 static int         (*sdlExpWindow)(const char *, SDL_Rect *, SDL_Rect *);
 static int         (*sdlExpCrop)(const char *, SDL_Rect *, SDL_Rect *, SDL_Rect *);
 static void        (*sdlExpDestroy)(const char *);
-// ID devolvido pela SDL. Vazio = estamos no caminho do ACB (webOS 4).
+// ID returned by SDL. Empty = we're on the ACB path (webOS 4).
 static char        expWin[64];
 
 static LSHandle *bus;
 static void     *loop;
 static pthread_t thread;
 static long      acb;
-// Retangulo pedido pela UI. Guardado porque o ACB so aceita a janela depois do
-// loadCompleted, que chega muito depois de quem pediu.
+// Rectangle requested by the UI. Saved because the ACB only accepts the window
+// after loadCompleted, which arrives long after whoever asked.
 static int       janX, janY, janW = 1920, janH = 1080;
-// Ultimo par fonte/destino aplicado pelo setDisplayWindow do uMS, para nao
-// repetir a mesma chamada a cada quadro. fonX = -1 quer dizer "nada aplicado".
+// Last source/destination pair applied by uMS's setDisplayWindow, so as not to
+// repeat the same call every frame. fonX = -1 means "nothing applied".
 static int       fonX = -1, fonY, fonW, fonH, dstX = -1, dstY, dstW, dstH;
-// Caracteristicas do fluxo, tiradas do evento videoInfo da assinatura do uMS.
-// O ACB precisa delas para descrever o video ao pipeline de exibicao.
+// Stream characteristics, taken from the uMS subscription's videoInfo event.
+// The ACB needs them to describe the video to the display pipeline.
 static int       vidW = 1920, vidH = 1080, vidRate = 30;
 static int       vidRateReceived;
 static long      vidBits;
 static char      vidScan[24] = "progressive";
-// hdrType real informado pelo uMS para a camada que chegou ao decoder. Isto
-// vence o rotulo do addon: um arquivo marcado HDR-DV pode entregar apenas a
-// camada HDR10 nesta TV/perfil.
+// Real hdrType reported by uMS for the layer that reached the decoder. This
+// beats the addon's label: a file marked HDR-DV may deliver only the HDR10
+// layer on this TV/profile.
 static char      vidHdr[24] = "none";
 static long      seiX0, seiX1, seiX2, seiY0, seiY1, seiY2;
 static long      seiWhiteX, seiWhiteY, seiMinLum, seiMaxLum;
 static long      seiMaxCLL, seiMaxFALL;
 static int       vuiPrim = 2, vuiTrans = 2, vuiMatrix = 2;
 static int       vidAtmos, vidDV;
-// Estado do recuo de Dolby Vision (ver o bloco em video_play). Declarados
-// AQUI e nao junto da funcao porque o parser do videoInfo, bem acima, marca
-// sawVideo — e no C a ordem de declaracao manda.
+// State of the Dolby Vision fallback (see the block in video_play). Declared
+// HERE and not next to the function because the videoInfo parser, well above,
+// marks sawVideo — and in C declaration order rules.
 static int       dvInLoad, dvIndented, sawVideo;
-// A pessoa pediu SEM HDR nesta sessao (ver video_force_sdr). Fica ligado ate a
-// proxima fonte: se ela pediu porque a tela estava preta, uma recuperacao
-// automatica nao pode devolver o Dolby Vision e a tela preta junto.
+// The person asked for NO HDR this session (see video_force_sdr). Stays on
+// until the
+// next source: if they asked because the screen was black, an automatic
+// recovery can't bring back Dolby Vision and the black screen with it.
 static int       noDVForced;
 
-// Faixas lidas do sourceInfo. Guardadas porque a tela precisa delas a cada
-// quadro e reprocessar o JSON no desenho seria desperdicio.
+// Tracks read from sourceInfo. Saved because the screen needs them every frame
+// and reprocessing the JSON in the drawing would be wasteful.
 static VideoTrack trackAudio[NV_TRACK_MAX], trackSub[NV_TRACK_MAX];
 static int nAudio, nSub, audioCurrent, subCurrent = -1;
 
-// Afirmacao de DV da fonte escolhida. Setada por video_set_dv ANTES do
-// tocar, porque o video_play zera vidDV ao comecar uma sessao nova.
+// DV claim of the chosen source. Set by video_set_dv BEFORE playing, because
+// video_play resets vidDV when starting a new session.
 static int dvRequest;
 
-// O nome legivel do idioma mora em langs.c: addons.c precisava da mesma
-// tabela e mantinha uma propria, com tres idiomas.
+// The readable language name lives in langs.c: addons.c needed the same table
+// and kept its own, with three languages.
 
 static char      media[64];
 static double    posSec, durSec;
 static int       is_playing, ready, on, failed, finished;
 static double mediaNow(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return t.tv_sec+t.tv_nsec/1e9; }
-// errorCode 200 "Audio Codec Not Supported": o VIDEO segue tocando e so o
-// audio morre. Ver o tratamento em lerEvento.
+// errorCode 200 "Audio Codec Not Supported": the VIDEO keeps playing and only
+// the audio dies. See the handling in lerEvento.
 static int       audioNotSup;
 
-// PLAYER_TYPE_MSE. O ACB usa isto para saber que a fonte e um pipeline de
-// midia e nao um sintonizador.
-// Os enums do ACB nao tem header publico e chutar sai caro: com playerType 10 e
-// sink 1 o aparelho registrou "playerType":"mse","vsmSinkType":"sub" — ou seja,
-// o video foi para o plano SECUNDARIO (PIP) e a tela ficou preta. Os numeros
-// ficam ajustaveis por /tmp/nuvio-acb justamente para conferir contra o que o
-// ls-monitor mostra que o ACB resolveu, em vez de adivinhar de novo.
+// PLAYER_TYPE_MSE. The ACB uses this to know the source is a media pipeline and
+// not a tuner.
+// The ACB enums have no public header and guessing is costly: with playerType
+// 10 and sink 1 the device logged "playerType":"mse","vsmSinkType":"sub" — that
+// is, the video went to the SECONDARY (PIP) plane and the screen stayed black.
+// The numbers are adjustable via /tmp/nuvio-acb precisely to check against what
+// ls-monitor shows the ACB resolved, instead of guessing again.
 static int kindPlayer = 0, kindSink = 0, estLoaded = 1, estPlaying = 2;
-// hdrType do setMediaVideoData. O padrao e "none"; para testar Dolby Vision,
-// escreva na SEGUNDA linha de /tmp/nuvio-acb: "dolby_vision" ou "hdr10".
-// Afirmar DV sem o pipeline pedir e mentira — por isso NAO existe deteccao
-// automatica: o sourceInfo do uMS nao distingue HEVC main-10 HDR10 de DV.
+// hdrType of setMediaVideoData. The default is "none"; to test Dolby Vision,
+// write on the SECOND line of /tmp/nuvio-acb: "dolby_vision" or "hdr10".
+// Claiming DV without the pipeline asking is a lie — that's why there's NO
+// automatic
+// detection: uMS's sourceInfo doesn't distinguish HEVC main-10 HDR10 from DV.
 static char hdrKind[24] = "none";
 
 static void readSettingsAcb(void) {
@@ -683,7 +686,7 @@ static void readSettingsAcb(void) {
   if (fscanf(f, "%d %d %d %d", &kindPlayer, &kindSink, &estLoaded, &estPlaying) > 0)
     printf("[video] acb settings: player=%d sink=%d loaded=%d playing=%d\n",
            kindPlayer, kindSink, estLoaded, estPlaying);
-  { // resto da primeira linha descartado; a SEGUNDA linha, se existir, e o hdrType.
+  { // rest of the first line discarded; the SECOND line, if it exists, is the hdrType.
     char line[64];
     if (fgets(line, sizeof line, f) && fgets(line, sizeof line, f)) {
       char t[24] = "";
@@ -699,12 +702,13 @@ static void readSettingsAcb(void) {
 
 #define NV_ACB_FOREGROUND 1
 
-// Procura a chave e exige que o que vem depois seja NUMERO.
+// Looks for the key and requires what follows to be a NUMBER.
 //
-// O evento e {"currentTime":{"currentTime":8580,...}}: a primeira ocorrencia da
-// chave e o objeto externo, e atof("{...") devolve 0. A barra ficava parada em
-// 0:00 com a duracao correta ao lado — o tipo de erro que parece "o player nao
-// atualiza" e na verdade e leitura do campo errado.
+// The event is {"currentTime":{"currentTime":8580,...}}: the first occurrence
+// of the key is the outer object, and atof("{...") returns 0. The bar stayed
+// stuck at 0:00 with the correct duration beside it — the kind of error that
+// looks like "the player doesn't update" and is actually reading the wrong
+// field.
 static double numberOf(const char *p, const char *key2) {
   const char *q = p;
   size_t n = strlen(key2);
@@ -719,15 +723,15 @@ static double numberOf(const char *p, const char *key2) {
 
 static pthread_t threadBind;
 static volatile int bindLive = 0;   // existe um bind em andamento?
-// Se o load novo termina durante o bind lento da sessao anterior, guarda o
-// trabalho. video_pump inicia o bind assim que o fio anterior liberar.
+// If the new load finishes during the previous session's slow bind, keeps the
+// work. video_pump starts the bind as soon as the previous thread frees up.
 static volatile int bindPending;
 // The trailer waits for this before loading its next pipeline (trailer.c).
 int video_bind_active(void) { return bindLive || bindPending; }
 
-// Latencia do pipeline: pedido de load -> loadCompleted -> primeiro quadro.
-// Sao os numeros que dizem se o comeco e o buffer estao saudaveis; sem eles
-// "ta lento" e impressao.
+// Pipeline latency: load request -> loadCompleted -> first frame. These are the
+// numbers that say whether the start and buffer are healthy; without them "it's
+// slow" is an impression.
 static struct timespec t0Request;
 static int cronAsked, cronLoad, cronFrame;
 static long msSinceRequest(void) {
@@ -735,30 +739,32 @@ static long msSinceRequest(void) {
   clock_gettime(CLOCK_MONOTONIC, &a);
   return (a.tv_sec - t0Request.tv_sec) * 1000L + (a.tv_nsec - t0Request.tv_nsec) / 1000000L;
 }
-// Ate onde o buffer do pipeline ja cobre (segundos), do evento bufferRange.
+// How far the pipeline's buffer already covers (seconds), from the bufferRange
+// event.
 static double bufferSec;
-// Instante do bufferingStart que AINDA nao teve bufferingEnd; 0 = nao esta
-// bufferizando. Escrito no fio do LS2 e lido no de desenho: um Uint32 que so
-// alterna entre 0 e um carimbo, e o mesmo grau de descuido que posSec e
-// bufferSec ja tem aqui — a leitura errada custa um quadro de decisao, nunca
-// um estado invalido.
+// Moment of the bufferingStart that has NOT yet had a bufferingEnd; 0 = not
+// buffering. Written on the LS2 thread and read on the drawing one: a Uint32
+// that only alternates between 0 and a stamp, the same degree of carelessness
+// posSec and bufferSec already have here — a wrong read costs one frame of
+// decision, never an invalid state.
 static Uint32 bufferingSince;
 
 static void wait_(int ms) { struct timespec t; t.tv_sec = ms / 1000;
   t.tv_nsec = (long)(ms % 1000) * 1000000L; nanosleep(&t, NULL); }
 
-// O JSON de video do ACB, montado por partes porque os valores de HDR mudam
-// com o que se esta afirmando. VUI segue H.273/HEVC: 9=BT.2020, 16=PQ
-// (SMPTE 2084) — e o par que HDR10 e DV pedem; SDR fica em 2 (unspecified),
-// que e o que sempre foi mandado e toca.
-// Versao maior do webOS desta TV. Importa porque o pipeline RENOMEOU campos na
-// 5.0 e um campo com nome errado e ignorado em silencio — nada falha, o HDR so
-// nao liga. Conferido no Kodi (MediaPipelineWebOS.cpp, SetHDR):
-//   hdrData[m_webOSVersion < 5 ? "mediaSei" : "sei"] = sei;
-//   hdrData[m_webOSVersion < 5 ? "mediaVui" : "vui"] = vui;
-// /etc/starfish-release da a linha "Rockhopper release 4.10.2-31 (...)" — o
-// numero depois de "release" e o que vale. Sem o arquivo, a ausencia da
-// libAcbAPI ja e prova de 5+, porque foi nela que a LG apagou a lib.
+// The ACB's video JSON, built in parts because the HDR values change with
+// what's being claimed. VUI follows H.273/HEVC: 9=BT.2020, 16=PQ (SMPTE 2084) —
+// the pair HDR10 and DV ask for; SDR stays at 2 (unspecified), which is what
+// was always sent and plays.
+// Major webOS version of this TV. It matters because the pipeline RENAMED
+// fields in
+// 5.0 and a wrongly named field is silently ignored — nothing fails, HDR just
+// doesn't turn on. Checked in Kodi (MediaPipelineWebOS.cpp, SetHDR):
+// hdrData[m_webOSVersion < 5 ? "mediaSei" : "sei"] = sei;
+// hdrData[m_webOSVersion < 5 ? "mediaVui" : "vui"] = vui; /etc/starfish-release
+// gives the line "Rockhopper release 4.10.2-31 (...)" — the number after
+// "release" is what counts. Without the file, the absence of libAcbAPI is
+// already proof of 5+, because that's where LG removed the lib.
 static int webosBigger(void) {
   static int v;
   if (v) return v;
@@ -809,10 +815,11 @@ static void buildVideoData(char *vd, size_t n, const char *ctx,
       kSei, kVui);
   }
   snprintf(vd, n,
-    //  - "context" com o mediaId TEM de vir no proprio JSON: o servico do
-    //    ACB repassa o payload como veio, nao insere o campo. Sem ele o
-    //    tv.display responde ERROR_06 "Invalid argument" com
-    //    "context": "" — e o erro nao diz qual argumento e.
+    // - "context" with the mediaId HAS to come in the JSON itself: the
+    // ACB service passes the payload as it came, it doesn't insert the field.
+    // Without it
+    // tv.display answers ERROR_06 "Invalid argument" with
+    // "context": "" — and the error doesn't say which argument.
     "{\"content\":\"movie\",\"context\":\"%s\",\"video\":{"
     "\"adaptive\":false,\"bitRate\":%ld,"
     "\"data3D\":{\"currentPattern\":\"2d\",\"originalPattern\":\"2d\","
@@ -829,11 +836,12 @@ static void buildVideoData(char *vd, size_t n, const char *ctx,
 
 static void *attachPlan(void *u) {
   (void)u;
-  // O bind e POR SESSAO: cada loadCompleted tem de religar o plano. Foi o bug
-  // da "segunda reproducao preta com som" — o ACB continuava apontando para o
-  // mediaId da sessao anterior, que o unload matou. A guarda de midia cobre a
-  // troca de titulo no MEIO do bind (unload+load em menos de ~1,5s de pausas):
-  // continuar descreveria ao tv.display um mediaId que ja morreu.
+  // The bind is PER SESSION: each loadCompleted has to rewire the plane. It was
+  // the "second playback black with sound" bug — the ACB kept pointing to the
+  // previous session's mediaId, which the unload killed. The media guard covers
+  // a title change in the MIDDLE of the bind (unload+load in less than ~1.5s of
+  // pauses):
+  // continuing would describe to tv.display a mediaId that has already died.
   char my2[64];
   snprintf(my2, sizeof my2, "%s", media);
   long task = 0;
@@ -844,12 +852,12 @@ static void *attachPlan(void *u) {
   printf("[video] connect=%d\n", acbConnectT(acb, kindSink, &task)); wait_(200);
   if (strcmp(media, my2)) goto outside;
   {
-    // Strings e formato copiados de controles positivos na MESMA TV:
-    // Apple TV e Nuvio web usam "DolbyVision" sem SEI/VUI; HDR10 usa o SEI/VUI
-    // real do videoInfo. A grafia/capitalizacao e semanticamente relevante.
-    // Enquanto isso nao existia, "none" ia sempre: o C9 exibia o video
-    // mapeado em SDR e o modo HDR/DV da TV nunca ligava — exatamente o
-    // sintoma do teste 4K.
+    // Strings and format copied from positive controls on the SAME TV:
+    // Apple TV and Nuvio web use "DolbyVision" without SEI/VUI; HDR10 uses the
+    // real SEI/VUI from videoInfo. The spelling/capitalization is semantically
+    // relevant. While this didn't exist, "none" always went: the C9 displayed
+    // the video mapped to SDR and the TV's HDR/DV mode never turned on —
+    // exactly the symptom of the 4K test.
     char hkind[24];
     int prim = 2, trans = 2, matrix = 2;
     if (strcmp(hdrKind, "none")) { snprintf(hkind, sizeof hkind, "%s", hdrKind);
@@ -868,18 +876,20 @@ static void *attachPlan(void *u) {
       int rvd = acbVideoDataT(acb, vd, &task);
       printf("[video] videoData=%d (hdrType=%s)\n", rvd, hkind);
       if (!strcmp(hkind, "DolbyVision") && !strcasecmp(vidHdr, "HDR10")) {
-        // O ACB aceita DolbyVision e a TV acende o badge mesmo quando o
-        // demuxer do MKV so entregou a camada HDR10 — nesse caso o plano fica
-        // sem imagem. O retorno sincrono nao detecta isso. Depois de negociar
-        // DV, voltar para o formato REAL do decoder recupera imagem + HDR10.
+        // The ACB accepts DolbyVision and the TV lights the badge even when the
+        // MKV demuxer only delivered the HDR10 layer — in that case the plane
+        // has no image. The synchronous return doesn't detect this. After
+        // negotiating DV, going back to the decoder's REAL format recovers
+        // image + HDR10.
         wait_(700);
         buildVideoData(vd, sizeof vd, my2, "HDR10", vuiPrim, vuiTrans, vuiMatrix);
         printf("[video] MKV DV delivered as HDR10; real fallback: %d\n",
                acbVideoDataT(acb, vd, &task));
       } else if (!strcmp(hkind, "DolbyVision") && !strcasecmp(vidHdr, "none")) {
-        // Profile DV que o demuxer desta TV nao reconheceu nem como camada
-        // HDR10. O badge liga, mas nao ha quadro DV; voltar a SDR garante
-        // imagem. MP4 reconhecido vem como DolbyVision e nao entra aqui.
+        // DV profile this TV's demuxer didn't recognize even as an HDR10 layer.
+        // The badge turns on, but there's no DV frame; going back to SDR
+        // guarantees an image. A recognized MP4 comes as DolbyVision and
+        // doesn't get here.
         wait_(700);
         buildVideoData(vd, sizeof vd, my2, "none", 2, 2, 2);
         printf("[video] DV not recognized by the decoder; SDR fallback: %d\n",
@@ -897,9 +907,9 @@ static void *attachPlan(void *u) {
     wait_(300);
     if (strcmp(media, my2)) goto outside;
   }
-  // COM RECORTE DE FONTE JA PEDIDO, prende o plano com o recorte — a janela
-  // lisa aqui era o que desfazia o zoom do trailer (trailer.c pede o recorte
-  // assim que o videoInfo chega, e este bind termina depois disso).
+  // WITH A SOURCE CROP ALREADY REQUESTED, pins the plane with the crop — the
+  // plain window here was what undid the trailer's zoom (trailer.c asks for the
+  // crop as soon as videoInfo arrives, and this bind finishes after that).
   if (fonX >= 0 && acbWindowCustom)
     acbWindowCustomT(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
                     (dstX == 0 && dstY == 0 && dstW == 1920 && dstH == 1080), &task);
@@ -916,8 +926,9 @@ outside:
   return NULL;
 }
 
-// Ver o comentario em lerEvento (#111). So faz algo quando JA ha um recorte
-// aplicado nesta midia; o caminho e o mesmo que o video_window_source usaria.
+// See the comment in lerEvento (#111). Only does something when there's ALREADY
+// a crop applied on this media; the path is the same video_window_source would
+// use.
 static void cropNoFirstFrame(void) {
   if (fonX < 0 || !on || !media[0]) return;
   if (expWin[0] && sdlExpCrop) {
@@ -941,14 +952,14 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
   (void)h;
   if (mySession != session) return 1;
   if (!p) return 1;
-  // O payload do uMS pode vir com '\n' no fim (medido na C9 em 23/09: 4370
-  // das 4391 linhas "[video] ev" seguidas de uma linha vazia). Corta so no log.
-  // OS EVENTOS DE RELOGIO SAO AMOSTRADOS NO LOG. currentTime chega a cada
-  // ~200 ms e bufferRange/streamingInfo/subtitlePosition quase tanto: nos logs
-  // de campo da 1.4.3 eram 84% do registro, e os 200 KB do envio automatico
-  // cobriam so ~4 minutos de filme — o que aconteceu antes do problema ja
-  // tinha saido. Um de cada tipo a cada 30 s basta para saber que o video
-  // andava; estado, erro, sourceInfo e o resto continuam inteiros.
+  // The uMS payload may come with a '\n' at the end (measured on the C9 on
+  // 23/09: 4370 of 4391 "[video] ev" lines followed by an empty line). Cut only
+  // in the log. CLOCK EVENTS ARE SAMPLED IN THE LOG. currentTime arrives every
+  // ~200 ms and bufferRange/streamingInfo/subtitlePosition almost as often: in
+  // 1.4.3 field logs they were 84% of the log, and the 200 KB of the automatic
+  // upload covered only ~4 minutes of movie — what happened before the problem
+  // had already gone. One of each type every 30 s is enough to know the video
+  // was moving; state, error, sourceInfo and the rest stay whole.
   { static Uint32 lastRel[4];
     static const char *const CLOCK[4] = {
       "\"currentTime\"", "\"bufferRange\"", "\"streamingInfo\"", "subtitlePosition"
@@ -962,15 +973,15 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
         else lastRel[k] = now;
         break;
       }
-    if (strstr(p, "\"error") || strstr(p, "rror\"")) login = 1;   // erro sempre sai
+    if (strstr(p, "\"error") || strstr(p, "rror\"")) login = 1;   // errors always go out
     while (n && (p[n - 1] == '\n' || p[n - 1] == '\r' || p[n - 1] == ' ')) n--;
     if (login) { printf("[video] ev %.*s\n", (int)n, p); fflush(stdout); } }
   if (strstr(p, "sourceInfo")) {
     const char *q;
     nAudio = nSub = 0;
     vidAtmos = 0;
-    // Percorre audioTrackInfo item a item. O sourceInfo e um objeto so, entao
-    // andar pelos "{" depois da chave do vetor e o suficiente aqui.
+    // Walks audioTrackInfo item by item. sourceInfo is a single object, so
+    // walking the "{" after the array's key is enough here.
     q = strstr(p, "\"audioTrackInfo\"");
     if (q) {
       const char *endVet = strchr(q, ']');
@@ -1005,11 +1016,11 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
           if (c3 == 6) snprintf(ch, sizeof ch, "5.1");
           else if (c3 == 8) snprintf(ch, sizeof ch, "7.1");
           else if (c3 == 2) snprintf(ch, sizeof ch, "2.0"); }
-        // TRADUZ A PARTE ANTES DE MONTAR: "Português  ·  5.1" nunca casa com
-        // chave nenhuma da tabela (i18n-scan.py, porta 2), entao o
-        // rotulo ficava em portugues mesmo com o app em ingles sempre que
-        // havia canal ou Atmos ao lado do idioma. i18n() aqui, snprintf
-        // depois — como as telas ja consertadas fazem.
+        // TRANSLATES THE PIECE BEFORE BUILDING: "Português  ·  5.1" never
+        // matches any key in the table (i18n-scan.py, gate 2), so the label
+        // stayed in Portuguese even with the app in English whenever there was
+        // a channel count or Atmos beside the language. i18n() here, snprintf
+        // after — as the already fixed screens do.
         snprintf(f->label2, sizeof f->label2, "%s%s%s%s%s",
                  f->lang[0] ? i18n(lang_name(f->lang)) : i18n("Track"),
                  imm[0] ? "  \xc2\xb7  " : (ch[0] ? "  \xc2\xb7  " : ""),
@@ -1019,11 +1030,11 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
         o = fo ? strchr(fo, '{') : NULL;
       }
     }
-    // DIAGNOSTICO: despeja o sourceInfo CRU uma vez por titulo. A TV nao
-    // devolve idioma de legenda nos arquivos do dono (todas saem como
-    // "Legenda N"), e sem ver o JSON de verdade qualquer conserto e chute —
-    // pode ser outro nome de campo, pode ser que o pipeline nao etiquete mesmo.
-    // Ler com: sshpass ... scp root@TV:/tmp/nuvio-faixas.json .
+    // DIAGNOSTICS: dumps the RAW sourceInfo once per title. The TV doesn't
+    // return subtitle language in the owner's files (all come out as "Subtitle
+    // N"), and without seeing the real JSON any fix is a guess — it could be
+    // another field name, it could be the pipeline really doesn't tag them.
+    // Read with: sshpass ... scp root@TV:/tmp/nuvio-faixas.json .
     { static int dumped;
       if (!dumped) {
         FILE *fd = fopen("/tmp/nuvio-faixas.json", "w");
@@ -1039,8 +1050,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
         VideoTrack *f = &trackSub[nSub];
         memset(f, 0, sizeof *f);
         f->number = (int)numberOf(o, "\"trackNum\":");
-        // Resolvido so quando o cabecalho do MKV chega (readMkv). O memset
-        // acima deixaria 0, que e um ordinal VALIDO — a primeira legenda.
+        // Resolved only when the MKV header arrives (readMkv). The memset above
+        // would leave 0, which is a VALID ordinal — the first subtitle.
         f->ordinalMkv = -1;
         { const char *l = strstr(o, "\"language\":\"");
           if (l && (!fo || l < fo)) {
@@ -1049,8 +1060,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
             f->lang[k] = 0;
             if (!strcmp(f->lang, "(null)")) f->lang[0] = 0;
           } }
-        // Arquivo sem etiqueta de idioma e o caso comum em MKV de release.
-        // Numerar e honesto; inventar "Ingles" seria pior.
+        // A file without a language tag is the common case in release MKVs.
+        // Numbering is honest; inventing "English" would be worse.
         if (f->lang[0])
           snprintf(f->label2, sizeof f->label2, "%s", i18n(lang_name(f->lang)));
         else
@@ -1062,10 +1073,11 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     printf("[video] tracks: audio=%d subtitle=%d atmos=%d\n", nAudio, nSub, vidAtmos);
     fflush(stdout);
 
-    // Escolhe o audio no idioma preferido, se houver um e se o arquivo o
-    // tiver. Sem preferencia, ou sem faixa correspondente, NAO se mexe: a
-    // escolha do pipeline (faixa 0) e melhor que uma trocada por chute — quem
-    // quer outra abre a folha de faixas, que continua listando todas.
+    // Picks the audio in the preferred language, if there is one and the file
+    // has it. Without a preference, or without a matching track, DOESN'T touch
+    // anything: the pipeline's choice (track 0) is better than one swapped by
+    // guess — whoever wants another opens the tracks sheet, which still lists
+    // them all.
     { const char *pref = lang_audio();
       if (pref[0] && nAudio > 1) {
         int i;
@@ -1074,45 +1086,46 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
           printf("[video] preferred audio: %s (track %d of %d)\n",
                  lang_name(trackAudio[i].lang), i + 1, nAudio);
           fflush(stdout);
-          // Direto, e nao por audioToLoad: aquele campo e da RECUPERACAO
-          // (pipeline morto) e sobrescreve-lo aqui apagaria a faixa que a
-          // pessoa tinha escolhido antes da queda. O sourceInfo chega com o
-          // pipeline ja carregado, entao o selectTrack vale agora.
+          // Directly, and not via audioToLoad: that field is for RECOVERY (dead
+          // pipeline) and overwriting it here would erase the track the person
+          // had chosen before the drop. sourceInfo arrives with the pipeline
+          // already loaded, so selectTrack applies now.
           if (audioToLoad < 0) video_choose_audio(i);
           break;
         }
       } }
 
-    // O PIPELINE NAO DA IDIOMA DE LEGENDA. Medido nesta TV, num arquivo com 43
-    // legendas: o audioTrackInfo vem com "en"/"es"/"fr"/"it" e TODA entrada do
-    // subtitleTrackInfo vem com "language":"(null)". Nao ha outro campo ali —
-    // a informacao nao sai do pipeline, e a lista virava "Legenda 1..43", que
-    // nao ajuda ninguem a escolher.
+    // THE PIPELINE DOESN'T GIVE SUBTITLE LANGUAGE. Measured on this TV, on a file with 43
+    // subtitles: audioTrackInfo comes with "en"/"es"/"fr"/"it" and EVERY entry of
+    // subtitleTrackInfo comes with "language":"(null)". There's no other field there — the info
+    // doesn't come out of the pipeline, and the list became "Subtitle 1..43", which helps
+    // nobody choose.
     //
-    // O jeito de saber e ler o proprio arquivo, que e o que o navegador faz de
-    // graca no app web. Dispara um fio que baixa os primeiros 2 MB por Range e
-    // le o elemento Tracks do Matroska; quando volta, casa pelo ordinal (mkv_match_subtitles) e
-    // reescreve os rotulos. Nao bloqueia a reproducao: se falhar, ou se o
-    // arquivo nao for MKV, fica o que ja estava.
+    // The way to know is to read the file itself, which is what the browser does for free in
+    // the web app. Fires a thread that downloads the first 2 MB via Range and reads the
+    // Matroska Tracks element; when it comes back, matches by ordinal (mkv_match_subtitles) and
+    // rewrites the labels. Doesn't block playback: if it fails, or the file isn't MKV, what was
+    // there stays.
     { int missing = 0, i;
       for (i = 0; i < nSub; i++) if (!trackSub[i].lang[0]) missing = 1;
-      // SO ANOTA. Quem dispara e o video_pump, quando o buffer estiver
-      // saudavel — a sonda concorre com a propria reproducao (mesma conexao,
-      // mesmo servidor) e o sourceInfo chega justamente no pior instante, com o
-      // pipeline ainda enchendo o buffer. MEDIDO na TV: buffer em falta 1,6 s
-      // depois da leitura, caindo a 2,8 s e levando 9 s para se recuperar.
+      // ONLY NOTES. What fires it is video_pump, when the buffer is healthy —
+      // the probe competes with playback itself (same connection, same server)
+      // and sourceInfo arrives exactly at the worst moment, with the pipeline
+      // still filling the buffer. MEASURED on the TV: buffer short 1.6 s after
+      // the read, dropping to 2.8 s and taking 9 s to recover.
       //
-      // O idioma da legenda nao tem pressa: so importa quando o dono abre a
-      // folha de faixas.
-      // MP4 nunca tem Tracks de Matroska: sondar e trafego garantidamente
-      // perdido, e ele sai da MESMA conexao do video.
-      // A MESMA descida traz os CAPITULOS, e e deles que sai o marcador de
-      // creditos (creditsNamed -> video_credits). Prender a sonda ao idioma
-      // da legenda deixava sem marcador todo MKV SEM faixa de legenda (nSub==0,
-      // `faltando` fica 0): sem marcador, o cartao de proximo episodio cai na
-      // regra dos 2 min finais e sobe antes dos creditos — o #34, de volta como
-      // #73. O Tizen sempre sondou todo MKV (video_tizen.c: mkvPending =
-      // !sourceMp4), e e por isso que la o cartao acerta.
+      // The subtitle language is in no hurry: it only matters when the owner
+      // opens the tracks sheet.
+      // MP4 never has Matroska Tracks: probing is guaranteed wasted traffic,
+      // and it goes out on the SAME connection as the video.
+      // The SAME download brings the CHAPTERS, and that's where the credits
+      // marker comes from (creditsNamed -> video_credits). Tying the probe to
+      // subtitle language left every MKV WITHOUT a subtitle track without a
+      // marker (nSub==0, `faltando` stays 0): without a marker, the
+      // next-episode card falls to the last-2-min rule and rises before the
+      // credits — #34, back as #73. Tizen always probed every MKV
+      // (video_tizen.c: mkvPending = !sourceMp4), and that's why the card gets
+      // it right there.
       if (!sourceMp4) mkvPending = 1;
       else if (missing) milestone("mkv: fonte e MP4, sonda dispensada"); }
   }
@@ -1132,24 +1145,25 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       if (q) { const char *f; q += 11; f = strchr(q, '"');
         if (f && f - q < (int)sizeof vidHdr) {
           memcpy(vidHdr, q, f - q); vidHdr[f - q] = 0;
-          // Junto com o que a FONTE afirmava. Sozinho, o hdrType nao responde a
-          // pergunta que importa em MKV: "pedimos Dolby Vision e a TV entregou
-          // Dolby Vision, ou ela rebaixou para HDR10?". Os relatos de fora
-          // (Kodi, Plex, UMS) dizem que o webOS aciona DV nativo em MP4 perfis
-          // 5 e 8 e cai para HDR10 em Matroska; esta linha e o que permite
-          // confirmar ou desmentir isso NESTA TV, com medida em vez de fama.
+          // Along with what the SOURCE claimed. Alone, hdrType doesn't answer
+          // the question that matters for MKV: "did we ask for Dolby Vision and
+          // the TV delivered Dolby Vision, or did it downgrade to HDR10?".
+          // Outside reports (Kodi, Plex, UMS) say webOS triggers native DV on
+          // MP4 profiles 5 and 8 and falls to HDR10 on Matroska; this line is
+          // what lets us confirm or refute that ON THIS TV, with measurement
+          // instead of reputation.
           printf("[video] pipeline HDR: %s (source claimed DV=%d)\n",
                  vidHdr, dvRequest);
-          // Vai tambem para os MARCOS, que sao legiveis no aparelho: o stdout
-          // do app lancado pelo applicationManager nao chega a lugar nenhum, e
-          // era por isso que esta medida — a unica que responde se a TV honrou
-          // ou rebaixou o Dolby Vision — so existia em teoria.
+          // Also goes to the MILESTONES, which are readable on the device: the
+          // stdout of the app launched by applicationManager goes nowhere, and
+          // that's why this measurement — the only one that answers whether the
+          // TV honored or downgraded Dolby Vision — only existed in theory.
           { char m[64];
             snprintf(m, sizeof m, "hdr do pipeline: %s (fonte DV=%d)",
                      vidHdr, dvRequest);
             milestone(m); } } } }
-    // O Nuvio web que toca corretamente repassa estes valores sem alterar.
-    // Para DolbyVision ele omite os dois blocos; buildVideoData faz o mesmo.
+    // The Nuvio web that plays correctly passes these values on unchanged. For
+    // DolbyVision it omits both blocks; buildVideoData does the same.
     { double x;
 #define READ_SEI(name_str, dst) do { x = numberOf(p, "\"" name_str "\":"); if (x >= 0) dst = (long)x; } while (0)
       READ_SEI("displayPrimariesX0", seiX0); READ_SEI("displayPrimariesX1", seiX1);
@@ -1168,8 +1182,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
   }
   if (strstr(p, "loadCompleted")) {
     milestone("video loadCompleted");
-    // ORDEM: faixas primeiro, posicao depois. Trocar de faixa reinicia o
-    // decode no pipeline; fazer isso DEPOIS do seek jogaria a posicao fora.
+    // ORDER: tracks first, position after. Changing track restarts decoding in
+    // the pipeline; doing that AFTER the seek would throw the position away.
     if (audioToLoad >= 0) {
       int a2 = audioToLoad; audioToLoad = -1;
       if (a2 > 0) video_choose_audio(a2);
@@ -1199,7 +1213,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       video_fetch(target);
       milestone("retomado apos queda do pipeline");
     }
-    // O pipeline e novo: o estilo da legenda nao sobrevive ao load anterior.
+    // The pipeline is new: the subtitle style doesn't survive the previous
+    // load.
     applyStyle();
     ready = 1;
     volumeSend();
@@ -1207,32 +1222,32 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       cronLoad = 1;
       printf("[video] load->loadCompleted %lums\n", msSinceRequest());
     }
-    // O bind do ACB vai para um fio proprio COM PAUSAS entre os passos.
-    // Motivo medido: cada chamada do AcbAPI e assincrona (o servico responde
-    // pelo barramento) e disparando tudo em sequencia o setMediaVideoData
-    // chegava antes do register terminar — o servico respondia
-    // "piplineID key Error!!", parava a sequencia e nunca mandava o stopMute.
-    // Sem o stopMute o video fica mudo: tela preta com audio normal.
-    // E POR SESSAO, nao uma vez por processo: sem isto a segunda reproducao
-    // herda um ACB apontando para o mediaId morto da anterior.
+    // The ACB bind goes on its own thread WITH PAUSES between steps.
+    // Measured reason: each AcbAPI call is asynchronous (the service answers
+    // over the bus) and firing everything in sequence made setMediaVideoData
+    // arrive before register finished — the service answered "piplineID key
+    // Error!!", stopped the sequence and never sent stopMute. Without stopMute
+    // the video stays muted: black screen with normal audio. It's PER SESSION,
+    // not once per process: without this the second playback inherits an ACB
+    // pointing to the previous one's dead mediaId.
     if (acb && media[0]) bindPending = 1;
   }
   if (strstr(p, "bufferRange")) {
     double e = numberOf(p, "\"endTime\":");
     if (e >= 0) bufferSec = e;
   }
-  // PAUSA POR FALTA DE DADOS. O dono relatou "fica pausando" e os marcos nao
-  // registravam NADA — porque encher e esvaziar o buffer nao gera evento neste
-  // lado, e uma pausa dessas nao passa por `paused` nem por erro. Sem isto a
-  // unica coisa que sobra e adivinhar.
+  // PAUSE FOR LACK OF DATA. The owner reported "it keeps pausing" and the
+  // milestones recorded NOTHING — because filling and emptying the buffer
+  // generates no event on this side, and such a pause doesn't go through
+  // `paused` or an error. Without this the only thing left is guessing.
   //
-  // Carimba quanto do buffer havia no instante: e o numero que separa "a fonte
-  // nao entrega" de "o decoder engasgou".
+  // Stamps how much buffer there was at that moment: it's the number that
+  // separates "the source doesn't deliver" from "the decoder choked".
   if (strstr(p, "bufferingStart")) {
     char m[64];
-    // So o PRIMEIRO de uma sequencia carimba. O uMS repete o bufferingStart
-    // enquanto nao enche; reiniciar o relogio a cada repeticao daria um "faz
-    // 0 ms que travou" eterno, que e exatamente o caso que se quer detectar.
+    // Only the FIRST of a sequence stamps. uMS repeats bufferingStart while it
+    // doesn't fill; restarting the clock on each repeat would give an eternal
+    // "stalled 0 ms ago", which is exactly the case we want to detect.
     if (!bufferingSince) bufferingSince = SDL_GetTicks();
     media_clock_running(mediaNow(),0);
     snprintf(m, sizeof m, "buffering INICIO (buffer %+.1fs a frente)",
@@ -1253,10 +1268,10 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     media_clock_running(mediaNow(),!bufferingSince&&!pauseRequested);
     if (acb && media[0]) {
       long task = 0;
-      // COM RECORTE DE FONTE, reaplicar o recorte — e nao a janela lisa. A
-      // janela lisa por cima do recorte devolvia o quadro inteiro: o trailer
-      // (trailer.c) pedia o zoom antes do `playing`, esta linha desfazia, e a
-      // tarja preta voltava (dono, 20/09/2026: "mas ta com a barra").
+      // WITH A SOURCE CROP, reapply the crop — and not the plain window. The
+      // plain window over the crop gave back the whole frame: the trailer
+      // (trailer.c) asked for the zoom before `playing`, this line undid it,
+      // and the black bar came back (owner, 20/09/2026: "but it has the bar").
       if (fonX >= 0 && acbWindowCustom) {
         acbWindowCustomT(acb, fonX, fonY, fonW, fonH, dstX, dstY, dstW, dstH,
                         (dstX == 0 && dstY == 0 && dstW == 1920 && dstH == 1080), &task);
@@ -1270,23 +1285,23 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
     }
   }
   if (strstr(p, "paused")) {
-    // So carimba quando NAO fomos nos que pausamos: pausa do dono e esperada,
-    // pausa vinda do pipeline e o defeito.
+    // Only stamps when it WASN'T us who paused: the owner's pause is expected,
+    // a pause coming from the pipeline is the defect.
     if (is_playing && !pauseRequested) milestone("pausado PELO PIPELINE");
     is_playing = 0;
     media_clock_running(mediaNow(),0);
   }
   if (strstr(p, "endOfStream")) { is_playing = 0; media_clock_running(mediaNow(),0); finished = 1; milestone("endOfStream"); }
 
-  // ERRO DO PIPELINE. Nao havia tratamento nenhum: quando o uMS recusava um
-  // seek ou perdia a fonte, o app simplesmente parava e ninguem sabia por que —
-  // "eu passei e ele nao continuou mais" e exatamente o formato desse silencio.
-  // Nao ha o que consertar sem saber a causa, e a causa vem no proprio evento.
-  // ERRO DE VERDADE, e nao "errorCode: 0".
+  // PIPELINE ERROR. There was no handling at all: when uMS refused a seek or
+  // lost the source, the app simply stopped and nobody knew why — "I skipped
+  // and it didn't continue anymore" is exactly the shape of that silence.
+  // There's nothing to fix without knowing the cause, and the cause comes in
+  // the event itself. A REAL ERROR, and not "errorCode: 0".
   //
-  // A primeira versao carimbava tudo que tivesse `errorCode`, e o uMS manda
-  // esse campo em resposta NORMAL — os marcos encheram de
-  // `pipeline erro: errorText":"No Error"`, que e ruido escondendo o sinal.
+  // The first version stamped everything that had `errorCode`, and uMS sends
+  // that field in NORMAL responses — the milestones filled with `pipeline
+  // error: errorText":"No Error"`, which is noise hiding the signal.
   if (strstr(p, "errorText") && !strstr(p, "\"No Error\"")) {
     const char *q = strstr(p, "errorText");
     char m[96];
@@ -1296,21 +1311,22 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       if (cod) errorCode = cod; }
     { char *n2; for (n2 = m; *n2; n2++) if (*n2 == '\n' || *n2 == '\r') *n2 = ' '; }
     milestone(m);
-    // PIPELINE DESTRUIDO. Medido duas vezes na TV do dono: ~71 s depois de um
-    // avanco, o uMS responde "com.webos.pipeline.<id> is not running" e o video
-    // simplesmente para — o app nao fazia NADA, e era isso que ele descrevia
-    // como "passei e nao continuou mais".
+    // PIPELINE DESTROYED. Measured twice on the owner's TV: ~71 s after a seek,
+    // uMS answers "com.webos.pipeline.<id> is not running" and the video simply
+    // stops — the app did NOTHING, and that's what they described as "I skipped
+    // and it didn't continue anymore".
     //
-    // Recarrega a mesma fonte e volta para onde estava. Nao e conserto da
-    // CAUSA (o pipeline morre por algo entre o seek e a fonte do debrid, que
-    // este lado nao enxerga), e sim de nao deixar o dono na tela parada.
-    // AUDIO NAO SUPORTADO NAO E FONTE MORTA. MEDIDO no registro 1545 (webOS
-    // 5, 1.4.0, MKV 2160p HDR10 com EAC3 6ch): o uMS manda errorCode 200
-    // "Audio Codec Not Supported" e segue — loadCompleted, currentTime
-    // andando ate 1946 s. Marcar `falhou` aqui fazia o watchdog de canal
-    // pular a fonte e o trailer se dar por morto com a imagem tocando; e a
-    // pessoa, sem som, nao recebia nenhuma explicacao. Agora e um aviso: o
-    // player mostra que o audio desta fonte nao toca nesta TV.
+    // Reloads the same source and goes back to where it was. It's not a fix of
+    // the CAUSE (the pipeline dies from something between the seek and the
+    // debrid source, which this side doesn't see), but of not leaving the owner
+    // on a frozen screen. UNSUPPORTED AUDIO ISN'T A DEAD SOURCE. MEASURED in
+    // log 1545 (webOS 5, 1.4.0, MKV 2160p HDR10 with EAC3 6ch): uMS sends
+    // errorCode 200 "Audio Codec Not Supported" and carries on — loadCompleted,
+    // currentTime moving to 1946 s. Marking `falhou` here made the channel
+    // watchdog skip the source and the trailer consider itself dead with the
+    // image playing; and the person, without sound, got no explanation. Now
+    // it's a notice: the player shows that this source's audio doesn't play on
+    // this TV.
     if (strstr(p, "\"errorCode\":200")) {
       audioNotSup = 1;
       milestone("audio nao suportado pela TV (errorCode 200): video segue");
@@ -1323,8 +1339,8 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       recovering = 1;
       recoverNoAdvance++;
       resumeEm = posSec;
-      // GUARDA AS ESCOLHAS. A posicao sozinha nao basta: o pipeline novo nasce
-      // com a faixa 0 e a legenda desligada.
+      // SAVES THE CHOICES. The position alone isn't enough: the new pipeline is
+      // born with track 0 and subtitles off.
       audioToLoad = audioCurrent;
       subToLoad   = subCurrent;
       snprintf(subUrlToLoad, sizeof subUrlToLoad, "%s", subUrlCurrent);
@@ -1336,17 +1352,18 @@ static int toEvent(LSHandle *h, LSMessage *m, void *u) {
       posSec = v / 1000.0;
       if (posSec > 0.0) recoverNoAdvance = 0;
       media_clock_sample(posSec,mediaNow(),is_playing&&!bufferingSince&&!seekEm);
-      // Primeiro quadro com avanco: o numero de inicio de verdade.
+      // First frame with progress: the real start number.
       if (cronAsked && !cronFrame && posSec > 0.0) {
         cronFrame = 1;
         printf("[video] load->first frame %lums\n", msSinceRequest());
-        // #111 (LG 50UA73006LA, webOS 25): "comeca com tela preta; trocar a
-        // proporcao faz a imagem aparecer". Trocar a proporcao e a UNICA coisa
-        // que reenvia o recorte, porque video_window_source descarta o pedido
-        // igual ao anterior. COMPATIVEL COM o firmware ignorar o recorte que
-        // chegou antes do primeiro quadro — NAO PROVADO, nao ha log do relator
-        // nem webOS 25 aqui. Reaplicar o ultimo recorte agora e barato (uma
-        // chamada) e a linha de log diz, no proximo registro, se ele foi aceito.
+        // #111 (LG 50UA73006LA, webOS 25): "starts with a black screen; changing
+        // the aspect makes the image appear". Changing the aspect is the ONLY
+        // thing that resends the crop, because video_window_source discards a
+        // request equal to the previous one. CONSISTENT WITH the firmware
+        // ignoring the crop that arrived before the first frame — NOT PROVEN,
+        // there's no log from the reporter nor webOS 25 here. Reapplying the
+        // last crop now is cheap (one call) and the log line says, in the next
+        // log, whether it was accepted.
         cropNoFirstFrame();
         fflush(stdout);
       }
@@ -1362,9 +1379,10 @@ static int soLog(LSHandle *h, LSMessage *m, void *u) {
   return 1;
 }
 
-// LSCall com LSError PROPRIO, na pilha: assim nenhuma chamada divide o ERRO
-// global com o LSRegister nem com outra chamada em outro fio. A falha agora diz
-// o motivo, e a mensagem e liberada (antes ficava alocada a cada recusa).
+// LSCall with its OWN LSError, on the stack: that way no call shares the global
+// ERRO with LSRegister or with another call on another thread. The failure now
+// says the reason, and the message is freed (before it stayed allocated on each
+// refusal).
 static int lsCall2(const char *uri, const char *load, Filter cb, void *ctx,
                     const char *label2) {
   union { NvLsError e; char slack[256]; } er;
@@ -1388,9 +1406,9 @@ static void call(const char *method, const char *load, Filter cb) {
   lsCall2(uri, load, cb, NULL, method);
 }
 
-// Variante para callbacks que precisam saber a qual sessao pertencem. O
-// contexto e um inteiro convertido em ponteiro; nao ha alocacao para vazar nem
-// memoria cujo tempo de vida possa acabar antes da resposta assincrona.
+// Variant for callbacks that need to know which session they belong to. The
+// context is an integer cast to a pointer; there's no allocation to leak nor
+// memory whose lifetime could end before the asynchronous response.
 static void callCtx(const char *method, const char *load, Filter cb,
                       void *ctx) {
   char uri[128];
@@ -1398,16 +1416,15 @@ static void callCtx(const char *method, const char *load, Filter cb,
   lsCall2(uri, load, cb, ctx, method);
 }
 
-// Chamada a OUTRO servico. O recorte de fonte NAO mora no com.webos.media: ele
-// respondeu `Unknown method "setDisplayWindow" for category "/"`, e a lista do
-// `ls-monitor -i com.webos.media` confirma que nao existe ali. Quem tem os
-// metodos de janela e o com.webos.service.tv.display:
+// Call to ANOTHER service. The source crop does NOT live in com.webos.media: it answered `Unknown
+// method "setDisplayWindow" for category "/"`, and the list from `ls-monitor -i com.webos.media`
+// confirms it doesn't exist there. What has the window methods is com.webos.service.tv.display:
 //
-//   "setDisplayWindow":       {"provides":["tv.management","private","tv.settings","all","public"]}
-//   "setCustomDisplayWindow": idem
+// "setDisplayWindow":       {"provides":["tv.management","private","tv.settings","all","public"]}
+// "setCustomDisplayWindow": same
 //
-// setCustomDisplayWindow e o que aceita a fonte junto do destino, que e o
-// recorte de que o zoom precisa.
+// setCustomDisplayWindow is the one that accepts the source along with the destination, which is
+// the crop the zoom needs.
 static void callEm(const char *service, const char *method,
                      const char *load, Filter cb) {
   char uri[160], rot[160];
@@ -1425,8 +1442,8 @@ static int toLoad(LSHandle *h, LSMessage *m, void *u) {
   if (mySession != session) {
     printf("[video] old load ignored (session %u, current %u)\n",
            mySession, session);
-    // Um load cancelado ainda pode criar um pipeline no uMS. Liberar esse
-    // recurso evita deixar o decoder ocupado quando o usuario reabre o filme.
+    // A canceled load can still create a pipeline in uMS. Releasing that
+    // resource avoids leaving the decoder busy when the user reopens the movie.
     char old[96] = "";
     if (p) js_text(p, NULL, "mediaId", old, sizeof old);
     if (old[0] && strcmp(old, media)) {
@@ -1463,9 +1480,9 @@ int video_play_em(const char *url, double seconds) {
 
 static void *runLoop(void *u) { (void)u; loopRun(loop); return NULL; }
 
-// O ACB EXIGE um callback de verdade. Passar NULL nao e ignorado: no primeiro
-// evento ele salta para o endereco 0 e o app morre com SIGSEGV em pc=0x0, longe
-// do ponto onde o NULL foi escrito.
+// The ACB REQUIRES a real callback. Passing NULL isn't ignored: on the first
+// event it jumps to address 0 and the app dies with SIGSEGV at pc=0x0, far from
+// where the NULL was written.
 static void acbNotified(long h, long task, long event,
                          long estApp, long estPlays, int reply) {
   (void)h; (void)task;
@@ -1504,19 +1521,20 @@ static int start(int auto_) {
   A = dlopen("libAcbAPI.so.1", RTLD_NOW);
   if (!L || !G) { printf("[video] libs: %s\n", dlerror()); return 0; }
   if (!A) {
-    // webOS 5+: sem ACB, a janela exportada da SDL e quem prende o plano.
-    // dlopen(NULL) devolve o handle do PROPRIO processo: a libSDL2 ja esta
-    // carregada (o binario linka contra ela), entao os simbolos, quando
-    // existem, estao ai. dlopen de outra copia da SDL daria dois estados dela
-    // no mesmo processo. (RTLD_DEFAULT faria o mesmo, mas exige _GNU_SOURCE.)
+    // webOS 5+: without ACB, SDL's exported window is what pins the plane.
+    // dlopen(NULL) returns the handle of the process ITSELF: libSDL2 is already
+    // loaded (the binary links against it), so the symbols, when they exist,
+    // are there. dlopen of another copy of SDL would give two states of it in
+    // the same process. (RTLD_DEFAULT would do the same, but requires
+    // _GNU_SOURCE.)
     void *me = dlopen(NULL, RTLD_NOW);
     printf("[video] no libAcbAPI (webOS 5+): trying the SDL exported window\n");
     *(void **)(&sdlExpCreate)    = dlsym(me, "SDL_webOSCreateExportedWindow");
     *(void **)(&sdlExpWindow)   = dlsym(me, "SDL_webOSSetExportedWindow");
     *(void **)(&sdlExpCrop)  = dlsym(me, "SDL_webOSExportedSetCropRegion");
     *(void **)(&sdlExpDestroy) = dlsym(me, "SDL_webOSDestroyExportedWindow");
-    // O recorte de fonte e opcional (custa o zoom, nao a imagem), do mesmo jeito
-    // que AcbAPI_setCustomDisplayWindow e opcional no caminho do ACB.
+    // The source crop is optional (it costs the zoom, not the image), the same
+    // way AcbAPI_setCustomDisplayWindow is optional on the ACB path.
     if (!sdlExpCrop) printf("[video] no SDL_webOSExportedSetCropRegion; zoom unavailable\n");
     if (!sdlExpCreate || !sdlExpWindow) {
       printf("[video] this TV has neither ACB nor an exported window; no video path\n");
@@ -1532,11 +1550,12 @@ static int start(int auto_) {
   YES(L, lsAttach,   "LSGmainAttach");
   YES(L, lsCall,     "LSCall");
   YES(L, lsPayload,  "LSMessageGetPayload");
-  // Soft: sem eles o erro so fica sem `magic` e sem liberar, como era antes.
+  // Soft: without them the error just has no `magic` and isn't freed, as
+  // before.
   *(void **)(&lsErrorStart) = dlsym(L, "LSErrorInit");
   *(void **)(&lsErrorFree) = dlsym(L, "LSErrorFree");
-  // Soft como acbWindowCustom: so e usado na limpeza de um registro a meio
-  // caminho; faltar numa lib nao pode custar o video inteiro.
+  // Soft like acbWindowCustom: only used to clean up a half-done registration;
+  // missing in a lib can't cost the whole video.
   *(void **)(&lsUnregister) = dlsym(L, "LSUnregister");
   YES(G, loopNew,   "g_main_loop_new");
   YES(G, loopRun,  "g_main_loop_run");
@@ -1548,35 +1567,38 @@ static int start(int auto_) {
   YES(A, acbMedia,    "AcbAPI_setMediaId");
   YES(A, acbState,   "AcbAPI_setState");
   YES(A, acbWindow,   "AcbAPI_setDisplayWindow");
-  // NAO usa SIM: se a lib desta TV nao tiver o simbolo, o app segue sem zoom
-  // em vez de nao iniciar. O recorte e util, mas nao vale o app inteiro.
+  // DOESN'T use SIM: if this TV's lib lacks the symbol, the app goes on without
+  // zoom instead of not starting. The crop is useful, but not worth the whole
+  // app.
   *(void **)(&acbWindowCustom) = dlsym(A, "AcbAPI_setCustomDisplayWindow");
   if (!acbWindowCustom) printf("[video] no AcbAPI_setCustomDisplayWindow; zoom unavailable\n");
   YES(A, acbDestroy, "AcbAPI_destroy");
   YES(A, acbConnect, "AcbAPI_connectDass");
   YES(A, acbVideoData, "AcbAPI_setMediaVideoData");
-  // NAO usa SIM, pela mesma razao de AcbAPI_setCustomDisplayWindow logo acima.
-  // Os dumps de firmware da webosbrew mostram AcbAPI_setMediaAudioData ausente
-  // na webOS 3.4.0 (W16N, 2016) e presente na 3.9.2 e na 4.10. Com SIM o
-  // simbolo faltando derrubava video_start() inteiro e a TV de 2016 ficava
-  // sem NENHUM caminho de video por causa de um printf de diagnostico.
+  // DOESN'T use SIM, for the same reason as AcbAPI_setCustomDisplayWindow just
+  // above. webosbrew's firmware dumps show AcbAPI_setMediaAudioData missing on
+  // webOS 3.4.0 (W16N, 2016) and present on 3.9.2 and 4.10. With SIM the
+  // missing symbol brought down the whole video_start() and the 2016 TV had NO
+  // video path because of a diagnostic printf.
   *(void **)(&acbAudioData) = dlsym(A, "AcbAPI_setMediaAudioData");
   if (!acbAudioData) printf("[video] no AcbAPI_setMediaAudioData; going on without it\n");
   }
 
-  // O nome PRECISA casar com o padrao do papel LS2 do app
-  // (allowedNames: "com.webos.media.client.*"). Qualquer outro nome e recusado
-  // pelo hub e nada depois disso acontece.
+  // The name MUST match the pattern of the app's LS2 role (allowedNames:
+  // "com.webos.media.client.*"). Any other name is refused by the hub and
+  // nothing after that happens.
   //
-  // O nome fixo e o que o uMS espera no dia a dia. Depois de um deploy que mata
-  // o processo sem video_end(), o hub ainda segura esse nome por um tempo
-  // e o novo arranque cai em "LSRegister recusado" para sempre no nome fixo.
-  // O sufixo com o PID e o mesmo padrao permitido e libera o trailer/player sem
-  // esperar o hub soltar o cadastro fantasma.
+  // The fixed name is what uMS expects day to day. After a deploy that kills
+  // the process without video_end(), the hub still holds that name for a while
+  // and the new start falls into "LSRegister refused" forever on the fixed
+  // name. The PID suffix is the same allowed pattern and frees the
+  // trailer/player without waiting for the hub to release the ghost
+  // registration.
   //
-  // O nome alternativo continua sendo tentado em qualquer recusa: nao se sabe
-  // com que codigo o caso do deploy (o que motivou o sufixo) recusava, porque o
-  // log nao lia o codigo direito. Quem limita o custo e a politica acima.
+  // The alternative name is still tried on any refusal: it's unknown with which
+  // code the deploy case (which motivated the suffix) was refused, because the
+  // log didn't read the code properly. What limits the cost is the policy
+  // above.
   bus = NULL;
   errorClear();
   if (!lsRegister("com.webos.media.client.nuvio", &bus, ERROR)) {
@@ -1601,8 +1623,9 @@ static int start(int auto_) {
   errorClear();
   if (!lsAttach(bus, loop, ERROR)) {
     logErrorLs("attach falhou");
-    // Devolve o nome ao hub: sem isto o registro fica preso e a PROXIMA
-    // tentativa de video_start cai no "LSRegister recusado" para sempre.
+    // Returns the name to the hub: without this the registration stays stuck
+    // and the NEXT attempt of video_start falls into "LSRegister refused"
+    // forever.
     errorClear();
     if (lsUnregister) lsUnregister(bus, ERROR);
     errorClear();
@@ -1613,9 +1636,9 @@ static int start(int auto_) {
   errorClear();
   ls_reg_gave_right(&regState);
   regDenied = 0;
-  // Laco proprio: o LS2 exige um GMainLoop girando, e girar isso no laco de
-  // desenho custaria quadros. As respostas chegam neste fio e so mexem em
-  // variaveis simples, lidas pelo desenho sem trava.
+  // Its own loop: LS2 requires a spinning GMainLoop, and spinning it in the
+  // drawing loop would cost frames. The responses arrive on this thread and
+  // only touch simple variables, read by the drawing without a lock.
   pthread_create(&thread, NULL, runLoop, NULL);
 
   if (A) {
@@ -1635,44 +1658,48 @@ static int start(int auto_) {
   return 1;
 }
 
-// --- recuo automatico do Dolby Vision ---------------------------------------
+// --- automatic Dolby Vision fallback ---------------------------------------
 //
-// MEDIDO na OLED65C9, dois arquivos DV em MKV:
-//   arquivo A: sem DolbyHdrInfo toca em HDR10; COM o bloco engata Dolby Vision.
-//   arquivo B: sem o bloco toca normal (HDR10, com imagem); COM o bloco fica
-//              SO O AUDIO, e o pipeline nunca reporta videoInfo.
-// Testado 8/"single" e 7/"dual" no arquivo B: os dois quebram igual.
+// MEASURED on the OLED65C9, two DV files in MKV:
+// file A: without DolbyHdrInfo plays in HDR10; WITH the block engages Dolby
+// Vision.
+// file B: without the block plays normally (HDR10, with image); WITH the block
+// ONLY THE AUDIO remains, and the pipeline never reports videoInfo.
+// Tested 8/"single" and 7/"dual" on file B: both break the same way.
 //
-// Como nao demuxamos, nao ha como saber de antemao em qual dos dois casos a
-// fonte cai — declarar as cegas ganha DV num arquivo e perde a IMAGEM no outro,
-// que e troca ruim. Entao a declaracao vira uma APOSTA COM PRAZO: se o pipeline
-// nao reportar videoInfo em NV_DV_DEADLINE_MS, recarrega a mesma URL sem o bloco.
-// O custo e alguns segundos no arquivo que nao aceita; o ganho e nunca ficar
-// sem imagem por causa de uma afirmacao nossa.
+// Since we don't demux, there's no way to know beforehand which of the two cases
+// the source falls into — declaring blindly gains DV on one file and loses the
+// IMAGE on the other, which is a bad trade. So the declaration becomes a BET WITH
+// A DEADLINE: if the pipeline doesn't report videoInfo within NV_DV_DEADLINE_MS,
+// reload the same URL without the block. The cost is a few seconds on the file
+// that doesn't accept it; the gain is never being without an image because of a
+// claim of ours.
 #define NV_DV_DEADLINE_MS 7000
 
 
-// --- idioma das legendas lido do proprio arquivo -----------------------------
-// Ver a nota no ponto de disparo, logo abaixo do parse do sourceInfo.
-// INICIO DOS CREDITOS, em segundos, ou 0 quando o arquivo nao diz.
+// --- subtitle language read from the file itself -----------------------------
+// See the note at the trigger point, just below the sourceInfo parse. CREDITS
+// START, in seconds, or 0 when the file doesn't say.
 //
-// Sai do capitulo final do Matroska, lido na MESMA descida de 320 KB que ja
-// buscava as faixas. E o "marcador correto" que faltava: sem ele, quando os
-// creditos comecam so pode ser chutado, e o chute erra em minutos — cedo demais
-// rouba o desfecho, tarde demais aparece com os creditos ja rolando.
-// Dois valores, e nao um: o do NOME e conclusivo assim que lido; o POSICIONAL
-// depende da duracao, que quase sempre ainda e 0 quando o cabecalho termina de
-// ser lido (o fio do MKV corre junto com a abertura da sessao de video). Fixar
-// o posicional ali daria 0 sempre, e a regra existiria sem nunca valer.
-static double creditsNamed;   // capitulo que se identifica como creditos
+// Comes from the final Matroska chapter, read in the SAME 320 KB download that
+// already fetched the tracks. It's the "correct marker" that was missing:
+// without it, when the credits start can only be guessed, and the guess misses
+// by minutes — too early steals the ending, too late appears with the credits
+// already rolling. Two values, not one: the NAME one is conclusive as soon as
+// read; the POSITIONAL one depends on the duration, which is almost always
+// still 0 when the header finishes being read (the MKV thread runs alongside
+// the video session opening). Fixing the positional one there would always give
+// 0, and the rule would exist without ever applying.
+static double creditsNamed;   // chapter that identifies itself as credits
 static double creditsLast;    // inicio do ultimo capitulo, seja qual for
 
 double video_credits(void) {
   double dur;
   if (creditsNamed > 1.0) return creditsNamed;
   dur = video_duration();
-  // O ultimo capitulo so vale como creditos se comecar no ultimo quarto: em
-  // disco com um capitulo a cada cinco minutos, o ultimo e uma cena qualquer.
+  // The last chapter only counts as credits if it starts in the last quarter:
+  // on a disc with a chapter every five minutes, the last one is just some
+  // scene.
   if (creditsLast > 1.0 && dur > 1.0 && creditsLast > dur * 0.75)
     return creditsLast;
   return 0.0;
@@ -1696,31 +1723,31 @@ static void *readMkv(void *arg) {
     fflush(stdout);
   }
   if (n < 1) {
-    // Sem isto o unico sinal era uma linha de stdout, que na TV nao chega a
-    // lugar nenhum — e a lista ficava em "Legenda 1, Legenda 2" sem ninguem
-    // saber se o arquivo nao e MKV, se o Range falhou ou se o cabecalho passa
-    // dos 2 MB que baixamos.
+    // Without this the only signal was a stdout line, which on the TV goes
+    // nowhere — and the list stayed at "Subtitle 1, Subtitle 2" without anyone
+    // knowing whether the file isn't MKV, the Range failed or the header goes
+    // past the 2 MB we download.
     milestone("mkv: nenhuma faixa lida (nao e MKV, ou Range falhou)");
     threadMkvLive = 0; return NULL;
   }
 
-  // SEM MUTEX, e de proposito: este arquivo nao tem um. trackSub ja e escrito
-  // pelo fio de resposta do luna e lido pelo desenho sem trava nenhuma, e
-  // introduzir uma trava so aqui daria falsa seguranca — protegeria a escrita
-  // e nao a leitura. O dano possivel e um rotulo lido pela metade em UM quadro;
-  // por isso cada campo e preenchido de uma vez, com um snprintf so, e o
-  // rotulo (que e o que aparece) e escrito por ULTIMO, depois do idioma.
+  // NO MUTEX, on purpose: this file has none. trackSub is already written by
+  // the luna response thread and read by the drawing without any lock, and
+  // introducing a lock only here would give false safety — it would protect the
+  // write and not the read. The possible damage is a label read halfway in ONE
+  // frame; that's why each field is filled at once, with a single snprintf, and
+  // the label (which is what shows) is written LAST, after the language.
   //
-  // O trackNum do sourceInfo da LG e o ORDINAL entre as legendas do arquivo,
-  // NAO o TrackNumber do Matroska (#92, medido: ver mkv_match_subtitles). Esta
-  // nota dizia o contrario, e o casamento por TrackNumber deslocava tudo: a
-  // legenda N da TV recebia o codec e o idioma da TrackEntry de numero N — a
-  // primeira nao casava com nada (sem selo ASS, desenhada pela TV), a segunda
-  // virava o video, a terceira o audio, e dai em diante cada uma levava o que
-  // era da legenda tres posicoes antes. O mkvass colhia essa mesma faixa
-  // errada: o "Italian" do relato tocava as falas em ingles.
-  // Image tracks appended by an earlier read of this source (numero < 0, at
-  // the end) are not the TV's: drop them before matching, they come back below.
+  // The LG sourceInfo's trackNum is the ORDINAL among the file's subtitles, NOT
+  // the Matroska TrackNumber (#92, measured: see mkv_match_subtitles). This
+  // note said the opposite, and matching by TrackNumber shifted everything: the
+  // TV's subtitle N got the codec and language of TrackEntry number N — the
+  // first matched nothing (no ASS badge, drawn by the TV), the second became
+  // the video, the third the audio, and from there on each took what belonged
+  // to the subtitle three positions before. mkvass harvested that same wrong
+  // track: the report's "Italian" played the English lines.
+  // Image tracks appended by an earlier read of this source (numero < 0, at the
+  // end) are not the TV's: drop them before matching, they come back below.
   { int k = 0;
     while (k < nSub && trackSub[k].number >= 0) k++;
     nSub = k; }
@@ -1728,8 +1755,9 @@ static void *readMkv(void *arg) {
     if (nt > NV_TRACK_MAX) nt = NV_TRACK_MAX;
     for (i = 0; i < nt; i++) tv[i] = trackSub[i].number;
     mode = mkv_match_subtitles(fx, n, tv, nt, idx);
-    // DIAGNOSTICO que faltou no #92: sem as duas listas lado a lado no log, o
-    // deslocamento parecia "a TV desenha mal" e ninguem via que era o app.
+    // DIAGNOSTICS that were missing in #92: without the two lists side by side
+    // in the log, the shift looked like "the TV draws badly" and nobody saw it
+    // was the app.
     { int nFile = 0;
       for (j = 0; j < n; j++) {
         if (fx[j].kind == 17) nFile++;
@@ -1737,9 +1765,9 @@ static void *readMkv(void *arg) {
                fx[j].kind, fx[j].codec, fx[j].lang[0] ? fx[j].lang : "-",
                fx[j].name_str[0] ? fx[j].name_str : "-");
       }
-      // As CONTAGENS entram na linha: "nenhum" com tv != arquivo e a TV
-      // escondendo (ou o trecho de 320 KB cortando) faixas — e nesse caso
-      // NENHUMA faixa ASS vai ao overlay do app, todas ficam com a TV.
+      // The COUNTS go in the line: "none" with tv != file is the TV hiding (or
+      // the 320 KB excerpt cutting) tracks — and in that case NO ASS track goes
+      // to the app's overlay, they all stay with the TV.
       printf("[mkv] TV subtitles vs file: mode=%s (tv=%d, file=%d, TV list %s)\n",
              mode == MKV_MATCH_ORDINAL ? "ordinal" : mode == MKV_MATCH_NUMBER ? "trackNumber" :
              mode == MKV_MATCH_NO_IMAGE ? "no image" : "none",
@@ -1761,9 +1789,9 @@ static void *readMkv(void *arg) {
       m = &fx[j];
       for (k = 0; k < j; k++) if (fx[k].kind == 17) ordinal++;
       ordinal++;
-      // O codec e o ordinal entram SEMPRE (a folha marca a faixa ASS pelo codec
-      // e o mkvass colhe pelo ordinal); idioma e nome so quando o sourceInfo da
-      // TV nao trouxe idioma.
+      // Codec and ordinal ALWAYS go in (the sheet marks the ASS track by codec
+      // and mkvass harvests by ordinal); language and name only when the TV's
+      // sourceInfo brought no language.
       snprintf(f->codec, sizeof f->codec, "%s", m->codec);
       f->ordinalMkv = ordinal;
       f->numberMkv = m->number;
@@ -1772,9 +1800,10 @@ static void *readMkv(void *arg) {
         snprintf(f->lang, sizeof f->lang, "%s", m->lang);
         matched++;
       }
-      // O NOME da faixa ("Forced", "SDH", "Full") e o que separa duas legendas
-      // do MESMO idioma. Sem ele o dono ve "Portugues" tres vezes e escolhe no
-      // escuro — e essa e justamente a lista que ele reclamou.
+      // The track NAME ("Forced", "SDH", "Full") is what separates two
+      // subtitles of the SAME language. Without it the owner sees "Portuguese"
+      // three times and chooses in the dark — and that's exactly the list they
+      // complained about.
       if (m->name_str[0])
         snprintf(f->label2, sizeof f->label2, "%s%s%s",
                  f->lang[0] ? i18n(lang_name(f->lang)) : "",
@@ -1845,24 +1874,25 @@ int video_play(const char *url) {
   media_clock_rate(mediaNow(), 1.0);
   dvIndented = 0;
   failed = 0; finished = 0; audioNotSup = 0; errorCode = 0;
-  // FONTE NOVA, decisao nova: o "sem HDR" era sobre o arquivo anterior.
+  // NEW SOURCE, new decision: the "no HDR" was about the previous file.
   noDVForced = 0;
-  // Titulo novo: o marcador do anterior nao vale. Sem isto um filme sem
-  // capitulos herdaria os creditos do filme de antes — e o painel subiria numa
-  // hora sem relacao nenhuma com o que esta tocando.
+  // New title: the previous one's marker doesn't apply. Without this a movie
+  // without chapters would inherit the credits of the movie before — and the
+  // panel would rise at a time with no relation at all to what's playing.
   creditsNamed = creditsLast = 0.0;
   snprintf(urlCurrent, sizeof urlCurrent, "%s", url ? url : "");
   return playInner(url, 1);
 }
 
-// Chamado uma vez por quadro. So existe para o prazo acima: sem ele o recuo
-// dependeria de o usuario perceber que nao ha imagem e sair da tela.
+// Called once per frame. Exists only for the deadline above: without it the
+// fallback would depend on the user noticing there's no image and leaving the
+// screen.
 void video_pump(void) {
   tvMutePump();
   velPump();
-  // O ACB demora cerca de 1,5 s para ligar uma sessao. Se o usuario sair e
-  // reabrir nesse intervalo, o loadCompleted novo encontra bindLive=1. Antes
-  // ele simplesmente desistia para sempre; agora o pedido fica pendente.
+  // The ACB takes about 1.5 s to bind a session. If the user leaves and reopens
+  // in that interval, the new loadCompleted finds bindLive=1. Before it simply
+  // gave up forever; now the request stays pending.
   if (bindPending && !bindLive && acb && media[0]) {
     bindPending = 0;
     bindLive = 1;
@@ -1873,13 +1903,14 @@ void video_pump(void) {
       bindPending = 1;
     }
   }
-  // SONDA DE MKV so com folga de buffer. 20 s a frente e o sinal de que a
-  // fonte esta entregando mais rapido do que o decoder consome, e portanto de
-  // que ha banda sobrando para os 320 KB do cabecalho.
+  // MKV PROBE only with buffer slack. 20 s ahead is the sign the source is
+  // delivering faster than the decoder consumes, and therefore that there's
+  // spare bandwidth for the header's 320 KB.
   //
-  // Com o inicio do arquivo JA LIDO pela pre-busca do mkvass (#92, v1.4.7) a
-  // sonda nao custa rede: dispara logo, e a legenda automatica decide no
-  // sourceInfo em vez de esperar os 20 s de buffer.
+  // With the start of the file ALREADY READ by mkvass's prefetch (#92, v1.4.7)
+  // the
+  // probe costs no network: fires right away, and the automatic subtitle
+  // decides at sourceInfo instead of waiting for the 20 s of buffer.
   if (mkvPending && !threadMkvLive && urlCurrent[0] &&
       (bufferSec - posSec >= 20.0))
     video_probe_mkv_now();
@@ -1893,7 +1924,7 @@ void video_pump(void) {
     call("play", b, soLog);
     video_fetch(target);
   }
-  // Avanco pendente que ja repousou.
+  // Pending seek that has already rested.
   if (seekEm && SDL_GetTicks() >= seekEm) {
     Uint32 q = seekEm; seekEm = 0; (void)q;
     seekNow(seekTarget);
@@ -1907,48 +1938,49 @@ void video_pump(void) {
     int ok = playInner(urlCurrent, !noDVForced);
     recoverNoAdvance = attempts;
     if (ok && target > 1.0) {
-      // O seek so vale depois do load; guardar o alvo e deixar o
-      // loadCompleted aplica-lo evita mandar posicao para um pipeline que
-      // ainda nao existe.
+      // The seek only applies after the load; saving the target and letting
+      // loadCompleted apply it avoids sending a position to a pipeline that
+      // doesn't exist yet.
       posToLoad = target;
     }
   }
-  // O recuo por prazo foi REMOVIDO por nao funcionar: o gatilho era "o pipeline
-  // nao reportou videoInfo", e o uMS reporta videoInfo, sourceInfo e
-  // loadCompleted normalmente mesmo nos arquivos que ficam sem imagem. Medido:
-  // videoInfo 3840x1606 hdrType=DolbyVision e loadCompleted em 3212ms, tela
-  // preta com audio correndo. Nao ha no uMS sinal de QUADRO EXIBIDO — o
-  // currentTime avanca puxado pelo audio.
+  // The deadline fallback was REMOVED for not working: the trigger was "the
+  // pipeline didn't report videoInfo", and uMS reports videoInfo, sourceInfo
+  // and loadCompleted normally even on files left without an image. Measured:
+  // videoInfo 3840x1606 hdrType=DolbyVision and loadCompleted in 3212ms, black
+  // screen with audio running. There's no DISPLAYED FRAME signal in uMS —
+  // currentTime advances pulled by the audio.
   //
-  // A funcao fica porque a batida por quadro e util assim que existir um sinal
-  // melhor (contador de quadros, ou o proprio perfil lido do MKV).
+  // The function stays because the per-frame beat is useful as soon as a better
+  // signal exists (frame counter, or the profile itself read from the MKV).
   (void)dvInLoad; (void)dvIndented; (void)sawVideo;
   (void)msOfLoad; (void)urlCurrent; (void)nowMs; (void)playInner;
 }
 
-// CABECALHOS EXIGIDOS PELO ADDON, ver video.h.
+// HEADERS REQUIRED BY THE ADDON, see video.h.
 static char cabsHttp[1024];
 void video_set_headers(const char *cabs) {
   snprintf(cabsHttp, sizeof cabsHttp, "%s", cabs ? cabs : "");
 }
 const char *video_headers_current(void) { return cabsHttp; }
 
-// Monta o "httpHeader" do payload do load a partir das linhas "Nome: valor".
+// Builds the load payload's "httpHeader" from the "Name: value" lines.
 //
-// DE ONDE SAI ESTA CHAVE, porque ela nao esta em documentacao publica: foi
-// lida no proprio aparelho. Em /usr/lib/libcbe.so, a tabela de opcoes de
-// media_option de umediaclient_impl.cc traz "httpHeader" entre
-// "usePipelinePreload" e "bufferControl" — irma de "useSeekableRanges" e
-// "bufferControl", que sao exatamente as que este payload ja usa e que
-// funcionam. E /usr/lib/libpf-1.0.so consome PF_HTTP_HEADER_REFERRER,
-// PF_HTTP_HEADER_USER_AGENT e PF_HTTP_HEADER_COOKIES, que sao os tres campos
-// abaixo.
+// WHERE THIS KEY COMES FROM, since it isn't in public documentation: it was
+// read on the device itself. In /usr/lib/libcbe.so, umediaclient_impl.cc's
+// media_option table has "httpHeader" between "usePipelinePreload" and
+// "bufferControl" — sibling of "useSeekableRanges" and "bufferControl", which
+// are exactly the ones this payload already uses and that work. And
+// /usr/lib/libpf-1.0.so consumes PF_HTTP_HEADER_REFERRER,
+// PF_HTTP_HEADER_USER_AGENT and PF_HTTP_HEADER_COOKIES, which are the three
+// fields below.
 //
-// METODO QUE NAO SERVIU, registrado para ninguem repetir: procurar as chaves no
-// binario do umediaserver da ZERO — e da zero tambem para "bufferControl" e
-// "useSeekableRanges", que comprovadamente funcionam. Quem parseia e libcbe, e
-// nao o umediaserver. E `luna-send` por ssh nao imprime resposta NENHUMA nesta
-// TV, nem de getSystemTime, entao tambem nao serve de sonda.
+// A METHOD THAT DIDN'T WORK, recorded so nobody repeats it: searching for the
+// keys in the umediaserver binary gives ZERO — and also gives zero for
+// "bufferControl" and "useSeekableRanges", which provably work. What parses is
+// libcbe, not umediaserver. And `luna-send` over ssh prints NO response at all
+// on this TV, not even from getSystemTime, so it doesn't work as a probe
+// either.
 static void buildHttpHeader(char *dst, unsigned size) {
   char copy[1024], ref[320], ua[320], ck[320];
   char *l, *ctx = NULL;
@@ -1969,35 +2001,38 @@ static void buildHttpHeader(char *dst, unsigned size) {
       snprintf(ua, sizeof ua, "%s", v);
     else if (!strcasecmp(l, "cookie") || !strcasecmp(l, "cookies"))
       snprintf(ck, sizeof ck, "%s", v);
-    // Origin e qualquer outro ficam de fora: libpf so consome estes tres, e
-    // inventar campo no payload e o tipo de coisa que o uMS ignora calado.
+    // Origin and anything else stay out: libpf only consumes these three, and
+    // inventing a field in the payload is the kind of thing uMS silently
+    // ignores.
   }
   if (!ref[0] && !ua[0] && !ck[0]) return;
-  // A FORMA CERTA E O ANINHAMENTO, e ela foi MEDIDA na C9 em 18/09 — nao ha
-  // documentacao publica disto.
+  // THE RIGHT FORM IS THE NESTING, and it was MEASURED on the C9 on 18/09 —
+  // there's no public documentation of this.
   //
-  // O que funciona e  option.transmission.httpHeader.referer . Testei seis
-  // formas no aparelho, todas com o mesmo canal e o mesmo Referer, e so esta
-  // faz o pipeline tocar:
+  // What works is  option.transmission.httpHeader.referer . I tested six forms
+  // on the device, all with the same channel and the same Referer, and only this
+  // one makes the pipeline play:
   //
-  //   {"httpHeader":{"referer":...}}                  -> errorCode 203
-  //   {"httpHeader":"Referer: ..."}                   -> errorCode 203
-  //   {"httpHeader":{"Referer":...}}  (maiusculo)     -> errorCode 203
-  //   {"referer":...} solto em option                 -> errorCode 203
-  //   {"option":{"httpHeader":{...}}}                 -> errorCode 203
-  //   {"transmission":{"httpHeader":{"referer":...}}} -> errorCode 0, TOCA
+  // {"httpHeader":{"referer":...}}                  -> errorCode 203
+  // {"httpHeader":"Referer: ..."}                   -> errorCode 203
+  // {"httpHeader":{"Referer":...}}  (uppercase)     -> errorCode 203
+  // {"referer":...} loose in option                 -> errorCode 203
+  // {"option":{"httpHeader":{...}}}                 -> errorCode 203
+  // {"transmission":{"httpHeader":{"referer":...}}} -> errorCode 0, PLAYS
   //
-  // "errorCode 203" e "AV Type Not Founded": o pipeline buscou a pagina de 403
-  // em vez do video. Com a forma certa o log mostra o buffer subindo
-  // (endTime 0 -> 5 -> 11 -> 17 -> 23 s) e nenhuma linha de erro depois do load.
+  // "errorCode 203" is "AV Type Not Founded": the pipeline fetched the 403 page
+  // instead of the video. With the right form the log shows the buffer rising
+  // (endTime 0 -> 5 -> 11 -> 17 -> 23 s) and no error line after the load.
   //
-  // O nome "httpHeader" saiu da tabela de media_option de libcbe.so e os campos
-  // de PF_HTTP_HEADER_REFERRER/_USER_AGENT/_COOKIES de libpf-1.0.so. O que
-  // faltava era o pai: "transmission", que esta na mesma tabela.
+  // The name "httpHeader" came from libcbe.so's media_option table and the
+  // fields from libpf-1.0.so's PF_HTTP_HEADER_REFERRER/_USER_AGENT/_COOKIES.
+  // What
+  // was missing was the parent: "transmission", which is in the same table.
   //
-  // MEDIDO: so o "referer" foi provado tocando. "userAgent" e "cookies" vao
-  // junto porque libpf os consome com o mesmo prefixo, mas nao ha aqui um caso
-  // que dependa deles — se um dia um addon exigir, confira antes de assumir.
+  // MEASURED: only "referer" was proven playing. "userAgent" and "cookies" go
+  // along because libpf consumes them with the same prefix, but there's no case
+  // here that depends on them — if an addon ever requires them, check before
+  // assuming.
   { int u = snprintf(dst, size, "\"transmission\":{\"httpHeader\":{");
     if (ref[0]) { u += snprintf(dst + u, size - u, "%s\"referer\":\"%s\"", some++ ? "," : "", ref); }
     if (ua[0])  { u += snprintf(dst + u, size - u, "%s\"userAgent\":\"%s\"", some++ ? "," : "", ua); }
@@ -2008,22 +2043,23 @@ static void buildHttpHeader(char *dst, unsigned size) {
 }
 
 static int playInner(const char *url, int withDV) {
-  // 8 KB E NAO 2: a URL de fonte vai ate 4096 (Stream.url) e a do Pluto TV
-  // leva ~1,7 KB de query com JWT. Com 2048 o snprintf CORTAVA o JSON no meio
-  // e o uMS respondia `Method "load" for category "/" was not handled` — que
-  // se le como "o servico sumiu", nao como "mandei JSON pela metade". MEDIDO
-  // na C9 em 18/09 com dois canais do Pluto. A conferencia de tamanho logo
-  // abaixo transforma o proximo estouro em erro com nome.
+  // 8 KB AND NOT 2: the source URL goes up to 4096 (Stream.url) and Pluto TV's
+  // carries ~1.7 KB of query with a JWT. With 2048 snprintf CUT the JSON in the
+  // middle and uMS answered `Method "load" for category "/" was not handled` —
+  // which reads as "the service vanished", not as "I sent half a JSON".
+  // MEASURED on the C9 on 18/09 with two Pluto channels. The size check just
+  // below turns the next overflow into a named error.
   char load[8192];
   unsigned mySession;
   if (!on && !video_start()) return 0;
   video_stop();
   mySession = ++session;
   sawVideo = 0;
-  // O retangulo aplicado e da SESSAO: sem zerar, uma sessao nova que calcule o
-  // mesmo rect cairia no "ja e esse" e nunca chegaria a mandar nada ao plano.
-  // (noUms NAO zera: se esta TV nao entende o recorte de fonte, nao passa a
-  // entender no titulo seguinte, e insistir so arrisca a imagem de novo.)
+  // The applied rectangle belongs to the SESSION: without resetting, a new
+  // session computing the same rect would fall into "it's already that" and
+  // never send anything to the plane. (noUms is NOT reset: if this TV doesn't
+  // understand the source crop, it won't start understanding on the next title,
+  // and insisting only risks the image again.)
   fonX = -1; dstX = dstY = dstW = dstH = -1;
   posSec = durSec = bufferSec = 0; is_playing = ready = 0; media[0] = 0;
   media_clock_sample(0,mediaNow(),0);
@@ -2034,35 +2070,37 @@ static int playInner(const char *url, int withDV) {
   seiX0 = seiX1 = seiX2 = seiY0 = seiY1 = seiY2 = 0;
   seiWhiteX = seiWhiteY = seiMinLum = seiMaxLum = seiMaxCLL = seiMaxFALL = 0;
   vuiPrim = vuiTrans = vuiMatrix = 2;
-  // A afirmacao de DV da fonte escolhida sobrevive ao reset: e ela que o bind
-  // descreve ao tv.display. Sem ela, toda sessao nasceria "none".
+  // The chosen source's DV claim survives the reset: it's what the bind
+  // describes to tv.display. Without it, every session would be born "none".
   vidDV = dvRequest;
   cronAsked = 1; cronLoad = 0; cronFrame = 0;
   clock_gettime(CLOCK_MONOTONIC, &t0Request);
-  // windowId "window_id_dummy" NAO e enfeite: com string vazia o load responde
-  // returnValue:true, aloca mediaId e nunca busca o arquivo. Falha muda.
-  // DolbyHdrInfo: e assim que o Kodi anuncia Dolby Vision a este mesmo pipeline
+  // windowId "window_id_dummy" is NOT decoration: with an empty string the load
+  // answers returnValue:true, allocates a mediaId and never fetches the file. Silent
+  // failure.
+  // DolbyHdrInfo: this is how Kodi announces Dolby Vision to this same pipeline
   // (xbmc/cores/VideoPlayer/MediaPipelineWebOS.cpp):
-  //   contents["DolbyHdrInfo"]["encryptionType"] = "clear"
-  //   contents["DolbyHdrInfo"]["profileId"]      = dovi.dv_profile
-  //   contents["DolbyHdrInfo"]["trackType"]      = el_present_flag ? "dual" : "single"
+  // contents["DolbyHdrInfo"]["encryptionType"] = "clear"
+  // contents["DolbyHdrInfo"]["profileId"]      = dovi.dv_profile
+  // contents["DolbyHdrInfo"]["trackType"]      = el_present_flag ? "dual" : "single"
   //
-  // DIFERENCA QUE PODE INVALIDAR TUDO ISTO, e por isso e um EXPERIMENTO: o Kodi
-  // demuxa com ffmpeg e ENTREGA BUFFERS por option.externalStreamingInfo, onde
-  // esse bloco vive. Nos passamos uma URI e a TV faz HTTP, demux e decode.
-  // Declarar o bloco no modo URI pode ser ignorado em silencio — e a unica forma
-  // de saber e medir o hdrType que volta.
+  // A DIFFERENCE THAT MAY INVALIDATE ALL OF THIS, and that's why it's an EXPERIMENT:
+  // Kodi demuxes with ffmpeg and DELIVERS BUFFERS via option.externalStreamingInfo,
+  // where that block lives. We pass a URI and the TV does HTTP, demux and decode.
+  // Declaring the block in URI mode may be silently ignored — and the only way to know
+  // is to measure the hdrType that comes back.
   //
-  // profileId 8 / "single" e o que o Kodi declara DEPOIS de converter o perfil 7,
-  // nao o que o arquivo tem. Como nao demuxamos, nao sabemos o perfil real; por
-  // isso os valores sao ajustaveis por variavel de ambiente para poder testar
-  // 7/"dual" contra 8/"single" no mesmo arquivo sem recompilar.
+  // profileId 8 / "single" is what Kodi declares AFTER converting profile 7, not what
+  // the file has. Since we don't demux, we don't know the real profile; that's why the
+  // values are adjustable by environment variable so 7/"dual" can be tested against
+  // 8/"single" on the same file without recompiling.
   char dolby[192] = "";
   dvInLoad = 0;
   if (dvRequest && withDV) {
-    // Os valores tambem saem de /tmp/nuvio-dv.conf ("<perfil> <trilha>", ex:
-    // "7 dual"), porque o app e lancado pelo SAM e nao da para passar variavel
-    // de ambiente por ali. Sem o arquivo, valem o ambiente e depois o padrao.
+    // The values also come from /tmp/nuvio-dv.conf ("<profile> <track>", e.g.:
+    // "7 dual"), because the app is launched by SAM and you can't pass an
+    // environment variable through there. Without the file, the environment
+    // applies and then the default.
     static char pFile[16], tFile[16];
     const char *profile = getenv("NUVIO_DV_PROFILE");
     const char *track = getenv("NUVIO_DV_TRACK");
@@ -2075,28 +2113,32 @@ static int playInner(const char *url, int withDV) {
         }
         fclose(f);
       } }
-    // DESLIGADO POR PADRAO, e a razao esta medida:
+    // OFF BY DEFAULT, and the reason is measured:
     //
-    //   arquivo A: sem o bloco toca em HDR10; COM o bloco engata Dolby Vision.
-    //   varios outros: sem o bloco tocam normal; COM o bloco ficam SEM IMAGEM
-    //                  (um chegou a mostrar o primeiro quadro e congelar, com o
-    //                  audio correndo).
+    // file A: without the block plays in HDR10; WITH the block engages Dolby
+    // Vision.
+    // several others: without the block play normally; WITH the block get NO
+    // IMAGE
+    // (one even showed the first frame and froze, with the
+    // audio running).
     //
-    // Ganhar DV num arquivo e perder a imagem em varios e troca ruim. E nao ha
-    // como escolher sozinho: tentei um prazo que recarregaria sem o bloco caso
-    // o pipeline nao reportasse video, e ele NAO SERVE — o uMS reporta videoInfo
-    // (3840x1606, hdrType DolbyVision) e loadCompleted normalmente mesmo quando
-    // nenhum quadro chega ao plano. "Reportou" nao e "exibiu", e nao existe no
-    // uMS um sinal de quadro avancando: currentTime anda com o audio.
+    // Gaining DV on one file and losing the image on several is a bad trade. And
+    // there's no
+    // way to choose automatically: I tried a deadline that would reload without
+    // the block if the pipeline didn't report video, and it DOESN'T WORK — uMS
+    // reports videoInfo (3840x1606, hdrType DolbyVision) and loadCompleted
+    // normally even when no frame reaches the plane. "Reported" isn't
+    // "displayed", and there's no advancing-frame signal in uMS: currentTime
+    // moves with the audio.
     //
-    // Entao vira OPT-IN, para experimentar arquivo a arquivo:
-    //   echo "8 single" > /tmp/nuvio-dv.conf   (ou "7 dual")
-    //   rm /tmp/nuvio-dv.conf                  volta ao seguro
-    // O caminho definitivo e saber o perfil real do arquivo antes de afirmar
-    // qualquer coisa: ler o cabecalho do MKV por HTTP Range e achar o
-    // BlockAdditionMapping com dvcC/dvvC, que e onde o Matroska guarda isso.
+    // So it becomes OPT-IN, to experiment file by file:
+    // echo "8 single" > /tmp/nuvio-dv.conf   (or "7 dual") rm /tmp/nuvio-dv.conf
+    // back to safe The definitive path is knowing the file's real profile before
+    // claiming
+    // anything: read the MKV header via HTTP Range and find the
+    // BlockAdditionMapping with dvcC/dvvC, which is where Matroska stores that.
     if (!profile || !*profile || !strcmp(profile, "off")) {
-      /* sem declaracao: comportamento conhecido e seguro */
+      /* no declaration: known and safe behaviour */
     } else {
       snprintf(dolby, sizeof dolby,
                "\"externalStreamingInfo\":{\"contents\":{\"DolbyHdrInfo\":{"
@@ -2117,9 +2159,9 @@ static int playInner(const char *url, int withDV) {
       "\"windowId\":\"%s\"}},"
       "\"uri\":\"%s\",\"type\":\"media\"}",
       dolby, hh,
-      // No caminho do ACB o id e um marcador qualquer (so nao pode ser vazio,
-      // ver acima); no da webOS 5 ele e o endereco REAL do plano exportado e um
-      // valor errado aqui deixa o video sem para onde ir.
+      // On the ACB path the id is any marker (it just can't be empty, see
+      // above); on webOS 5's it's the REAL address of the exported plane and a
+      // wrong value here leaves the video with nowhere to go.
       expWin[0] ? expWin : "window_id_dummy",
       url);
     if (strlen(load) >= sizeof load - 1) {
@@ -2137,9 +2179,9 @@ static int playInner(const char *url, int withDV) {
 
 void video_stop(void) {
   char b[128];
-  // Invalida tambem a sessao que ainda esta esperando o retorno de load. Esse
-  // era o caso abrir -> sair -> abrir que travava: nao havia mediaId para
-  // descarregar, mas o callback antigo continuava vivo e contaminava o novo.
+  // Also invalidates the session still waiting for the load's return. That was
+  // the open -> leave -> open case that froze: there was no mediaId to unload,
+  // but the old callback was still alive and contaminated the new one.
   session++;
   bindPending = 0;
   recovering = 0; recoverNoAdvance = 0; resumeEm = posToLoad = 0.0;
@@ -2404,16 +2446,16 @@ int video_open_youtube(const char *yt) {
   return 1;
 }
 
-// AVANCO COM REPOUSO.
+// SEEK WITH REST.
 //
-// Medido na TV: segurar a seta produzia QUATRO seeks em 0,8 s (16 s, 26 s, 36 s,
-// 46 s) — quatro pedidos de faixa seguidos a mesma fonte, e ~71 s depois o
-// pipeline morria. Nao esta provado que um causa o outro, mas mandar quatro
-// posicoes quando o dono quis UMA e desperdicio de qualquer forma: as tres
-// primeiras sao descartadas assim que a quarta chega.
+// Measured on the TV: holding the arrow produced FOUR seeks in 0.8 s (16 s, 26
+// s, 36 s, 46 s) — four range requests in a row to the same source, and ~71 s
+// later the pipeline died. It isn't proven one causes the other, but sending
+// four positions when the owner wanted ONE is wasteful anyway: the first three
+// are discarded as soon as the fourth arrives.
 //
-// A posicao MOSTRADA muda na hora (senao a barra nao responde ao toque); o que
-// espera o repouso e o comando ao pipeline.
+// The DISPLAYED position changes at once (otherwise the bar doesn't respond to
+// the press); what waits for the rest is the command to the pipeline.
 #define SEEK_REST_MS 350
 
 void video_fetch(double seconds) {
@@ -2425,7 +2467,7 @@ void video_fetch(double seconds) {
   seekEm = SDL_GetTicks() + SEEK_REST_MS;
 }
 
-// Manda de fato. Chamado pelo video_pump quando o repouso vence.
+// Actually sends. Called by video_pump when the rest expires.
 static void seekNow(double seconds) {
   char b[192];
   if (!on || !media[0]) return;
@@ -2435,21 +2477,22 @@ static void seekNow(double seconds) {
   { char m[48]; snprintf(m, sizeof m, "seek para %ds", (int)seconds); milestone(m); }
 }
 
-// O retangulo do plano de hardware. E por AQUI que os modos de zoom acontecem:
-// o video nao e um elemento com `transform: scale()` como no app web — e um
-// plano atras da superficie GL, e ampliar significa mandar um retangulo MAIOR
-// que a tela, com x/y negativos, e deixar o excedente sair pela borda. E o
-// mesmo resultado do transform do web: a barra preta embutida no quadro sai da
-// area visivel em vez de ser (impossivelmente) recortada por object-fit.
+// The hardware plane's rectangle. It's HERE that zoom modes happen:
+// the video isn't an element with `transform: scale()` as in the web app — it's
+// a plane behind the GL surface, and enlarging means sending a rectangle BIGGER
+// than the screen, with negative x/y, and letting the excess go out the edge.
+// It's the same result as the web's transform: the black bar embedded in the
+// frame leaves the visible area instead of being (impossibly) cropped by
+// object-fit.
 //
-// O retangulo NAO pode passar da tela. MEDIDO: mandar ao ACB um retangulo com
-// origem negativa ou maior que o painel (que era como eu tentava ampliar) NAO
-// recorta nada — o plano simplesmente APAGA, e a tela fica preta em todo modo
-// com escala, com imagem so no ORIGINAL, o unico onde a escala e 1. O
-// acbWindow recebe UM retangulo, o de DESTINO, e nao existe recorte de fonte
-// ali; um plano de hardware nao descarta o excedente como o compositor do
-// navegador faz com transform: scale(). Quem amplia e o video_window_source
-// abaixo, recortando a FONTE.
+// The rectangle CAN'T go past the screen. MEASURED: sending the ACB a rectangle
+// with negative origin or larger than the panel (which was how I tried to
+// enlarge) crops NOTHING — the plane simply GOES DARK, and the screen is black
+// in every scaled mode, with an image only in ORIGINAL, the only one where the
+// scale is 1. acbWindow receives ONE rectangle, the DESTINATION, and there's no
+// source crop there; a hardware plane doesn't discard the excess as the browser
+// compositor does with transform: scale(). What enlarges is video_window_source
+// below, cropping the SOURCE.
 void video_window(int x, int y, int w, int h) {
   long task = 0;
   int full = (x == 0 && y == 0 && w == 1920 && h == 1080);
@@ -2459,14 +2502,15 @@ void video_window(int x, int y, int w, int h) {
   if (x + w > 1920) w = 1920 - x;
   if (y + h > 1080) h = 1080 - y;
   if (w < 1 || h < 1) return;
-  if (x == janX && y == janY && w == janW && h == janH) return;  // sem repetir o mesmo rect a cada quadro
+  if (x == janX && y == janY && w == janW && h == janH) return;  // without repeating the same rect every frame
   janX = x; janY = y; janW = w; janH = h;
-  // A janela simples muda o plano sem passar pelo par fonte/destino — o cache
-  // deixaria de refletir o aplicado e engoliria a proxima chamada identica
-  // (era o "Azul restaura a UI mas o video fica no tamanho do PiP": o par de
-  // tela cheia era igual ao ultimo mandado, e o dedup o descartava).
+  // The simple window changes the plane without going through the
+  // source/destination pair — the cache would stop reflecting what was applied
+  // and swallow the next identical call (it was the "Blue restores the UI but
+  // the video stays PiP-sized": the full-screen pair was equal to the last one
+  // sent, and dedup discarded it).
   fonX = -1; dstX = -1;
-  if (!on || !media[0]) return;   // sem midia presa, aplicar seria no vazio
+  if (!on || !media[0]) return;   // with no media pinned, applying would be into the void
   if (!acb && !expWin[0]) return;
   printf("[video] window %d,%d %dx%d full=%d\n", x, y, w, h, full);
   fflush(stdout);
@@ -2491,18 +2535,18 @@ void video_window(int x, int y, int w, int h) {
   acbWindowT(acb, x, y, w, h, full, &task);
 }
 
-// A resposta do uMS ao setDisplayWindow, LOGADA — e AGIDA.
+// uMS's response to setDisplayWindow, LOGGED — and ACTED ON.
 //
-// A assinatura source/destination ainda nao foi confirmada nesta TV (o
-// ls-monitor ficou para depois, a TV estava ocupada). Se ela estiver errada, o
-// pedido e recusado e o plano fica com o retangulo de antes — ou seja, o
-// sintoma seria de novo "tela preta no zoom", que e exatamente o erro que esta
-// rodada corrigiu. Entao a recusa nao pode passar calada: ao primeiro
-// returnValue:false o modulo DESISTE do caminho do uMS e volta ao acbWindow em
-// tela cheia. Perde-se o zoom, que e um recurso; nao se perde a imagem, que e o
-// filme. Errar para o lado de continuar mostrando video e a unica escolha
-// defensavel enquanto isto nao foi medido.
-static int noUms;   // 1 depois que o uMS recusou o setDisplayWindow
+// The source/destination signature hasn't been confirmed on this TV yet
+// (ls-monitor was left for later, the TV was busy). If it's wrong, the request
+// is refused and the plane keeps the previous rectangle — that is, the symptom
+// would again be "black screen on zoom", which is exactly the error this round
+// fixed. So the refusal can't go silent: on the first returnValue:false the
+// module GIVES UP on the uMS path and goes back to a full-screen acbWindow. The
+// zoom is lost, which is a feature; the image isn't lost, which is the movie.
+// Erring on the side of keeping video showing is the only defensible choice
+// while this hasn't been measured.
+static int noUms;   // 1 after uMS refused setDisplayWindow
 
 static int toWindow(LSHandle *h, LSMessage *m, void *u) {
   const char *p = lsPayload(m);
@@ -2520,16 +2564,17 @@ static int toWindow(LSHandle *h, LSMessage *m, void *u) {
   return 1;
 }
 
-// ZOOM DE VERDADE: recorta a FONTE e mantem o destino dentro da tela.
+// REAL ZOOM: crops the SOURCE and keeps the destination inside the screen.
 //
-// O uMS aceita os dois retangulos na mesma chamada — `source` em coordenadas do
-// QUADRO DECODIFICADO e `destination` em coordenadas de tela. Ampliar entao nao
-// e inflar o destino (que apaga o plano), e sim pedir um pedaco MENOR da fonte
-// para o mesmo destino: e assim que a barra preta embutida no quadro sai da
-// area visivel. E a mesma imagem que o web produz com transform: scale(), so
-// que calculada do lado certo do escalonador.
+// uMS accepts both rectangles in the same call — `source` in DECODED FRAME
+// coordinates and `destination` in screen coordinates. So enlarging isn't
+// inflating the destination (which darkens the plane), but asking for a SMALLER
+// piece of the source
+// for the same destination: that's how the black bar embedded in the frame
+// leaves the visible area. It's the same image the web produces with transform:
+// scale(), only computed on the right side of the scaler.
 //
-// Mantem o acbWindow para o caso de tela cheia sem recorte, que ja funcionava.
+// Keeps acbWindow for the full-screen no-crop case, which already worked.
 void video_crop_reapply(void) {
   long task = 0;
   if (fonX < 0 || !on || !media[0] || !acb || !acbWindowCustom) return;
@@ -2545,10 +2590,10 @@ void video_window_source(int sx, int sy, int sw, int sh,
   char b[420];
   int full;
   if (sw < 2 || sh < 2 || dw < 1 || dh < 1) return;
-  // O uMS ja recusou uma vez nesta sessao: nao insistir. Cada tentativa nova
-  // seria outra chance de deixar o plano num estado sem imagem.
+  // uMS already refused once this session: don't insist. Each new attempt would
+  // be another chance to leave the plane in a state without an image.
   if (noUms) { video_window(dx, dy, dw, dh); return; }
-  // Destino preso a tela: o mesmo limite que vale para o acbWindow.
+  // Destination pinned to the screen: the same limit that applies to acbWindow.
   if (dx < 0) { dw += dx; dx = 0; }
   if (dy < 0) { dh += dy; dy = 0; }
   if (dx + dw > 1920) dw = 1920 - dx;
@@ -2561,9 +2606,9 @@ void video_window_source(int sx, int sy, int sw, int sh,
   dstX = dx; dstY = dy; dstW = dw; dstH = dh;
   janX = dx; janY = dy; janW = dw; janH = dh;   // o reaplicar do bind usa estes
   if (!on || !media[0]) return;
-  // Formato do com.webos.service.tv.display: `sourceInput` e o recorte no
-  // quadro decodificado, `displayOutput` o retangulo na tela, `sink` MAIN
-  // porque o video vai para o plano principal (o secundario e o PIP).
+  // com.webos.service.tv.display's format: `sourceInput` is the crop in the
+  // decoded frame, `displayOutput` the rectangle on screen, `sink` MAIN because
+  // the video goes to the main plane (the secondary is PIP).
   snprintf(b, sizeof b,
            "{\"sink\":\"MAIN\",\"fullScreen\":%s,"
            "\"sourceInput\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d},"
@@ -2572,23 +2617,24 @@ void video_window_source(int sx, int sy, int sw, int sh,
   printf("[video] source %d,%d %dx%d -> dest %d,%d %dx%d\n",
          sx, sy, sw, sh, dx, dy, dw, dh);
   fflush(stdout);
-  // webOS 5+: o recorte vive na janela exportada. `org` e o quadro inteiro,
-  // `src` o pedaco pedido e `dst` o retangulo na tela — os mesmos tres papeis
-  // do sourceInput/displayOutput do tv.display, so que ditos a SDL.
+  // webOS 5+: the crop lives in the exported window. `org` is the whole frame,
+  // `src` the requested piece and `dst` the rectangle on screen — the same
+  // three roles as tv.display's sourceInput/displayOutput, only told to SDL.
   if (expWin[0]) {
     SDL_Rect org, src, dst;
     org.x = 0;  org.y = 0;  org.w = vidW > 0 ? vidW : 1920; org.h = vidH > 0 ? vidH : 1080;
     src.x = sx; src.y = sy; src.w = sw; src.h = sh;
     dst.x = dx; dst.y = dy; dst.w = dw; dst.h = dh;
     if (sdlExpCrop && sdlExpCrop(expWin, &org, &src, &dst)) return;
-    // Recusou (ou nem existe): cair para tela cheia sem recorte pela mesma
-    // regra do ACB — perde-se o zoom, nao a imagem.
+    // Refused (or doesn't even exist): fall back to full screen without crop by
+    // the same rule as the ACB — the zoom is lost, not the image.
     printf("[video] exported window refused the crop; no zoom\n"); fflush(stdout);
     noUms = 1;
     video_window(dx, dy, dw, dh);
     return;
   }
-  // O caminho e o ACB, nao o luna direto: o hub recusa o app no tv.display.
+  // The path is the ACB, not direct luna: the hub refuses the app on
+  // tv.display.
   if (acbWindowCustom && acb) {
     long task = 0;
     int r = acbWindowCustomT(acb, sx, sy, sw, sh, dx, dy, dw, dh, full, &task);
@@ -2606,24 +2652,25 @@ double video_duration(void)  { return durSec; }
 double video_buffer_end(void) { return bufferSec; }
 int    video_playing(void)  { return is_playing; }
 int    video_ready(void)   { return ready; }
-// Ha midia carregada. O furo na superficie usa ISTO e nao o loadCompleted:
-// abrir o buraco cedo nao custa nada (atras dele so existe o plano de video) e
-// esperar o evento deixaria a tela desenhada por cima do video se o evento
-// mudar de nome ou nao vier.
+// There's media loaded. The hole in the surface uses THIS and not
+// loadCompleted:
+// opening the hole early costs nothing (behind it there's only the video plane)
+// and waiting for the event would leave the screen drawn over the video if the
+// event changes name or doesn't come.
 int    video_active(void)    { return media[0] != 0; }
-// Erro real do pipeline na fonte atual ("Playing error" e afins). Zera no
-// proximo video_play. O watchdog de canal usa isto para trocar de fonte —
-// sem a flag, um pipeline que carrega e morre em seguida nunca dispara a
-// proxima da lista.
+// Real pipeline error on the current source ("Playing error" and the like).
+// Reset on the next video_play. The channel watchdog uses this to change source
+// — without the flag, a pipeline that loads and dies right after never fires
+// the next in the list.
 int    video_failed(void)   { return failed; }
 int    video_audio_not_supported(void) { return audioNotSup; }
 int    video_finished(void) { return finished; }
 unsigned video_buffering_ms(void) {
   Uint32 d = bufferingSince;
   if (!d) return 0;
-  // 1 e nao 0 quando o carimbo acabou de sair: 0 e a resposta reservada para
-  // "nao esta bufferizando", e devolve-lo no primeiro milissegundo diria o
-  // contrario do que aconteceu.
+  // 1 and not 0 when the stamp just came out: 0 is the answer reserved for "not
+  // buffering", and returning it in the first millisecond would say the
+  // opposite of what happened.
   { Uint32 v = SDL_GetTicks() - d; return v ? (unsigned)v : 1u; }
 }
 
@@ -2633,21 +2680,21 @@ const VideoTrack *video_audio(int i)   { return (i >= 0 && i < nAudio) ? &trackA
 const VideoTrack *video_subtitle(int i) { return (i >= 0 && i < nSub) ? &trackSub[i] : NULL; }
 int video_subtitle_ordinal_mkv(int i) { return (i >= 0 && i < nSub) ? trackSub[i].ordinalMkv : -1; }
 
-// Ver video.h. Derivado dos dois sinais que ja existem, sem estado novo: a
-// sonda "voltou" quando nao esta pendente nem rodando. Antes do sourceInfo os
-// dois sao 0 e isto diria "voltou" — mas ai nSub tambem e 0 e nao ha faixa
-// para escolher, entao ninguem pergunta.
+// See video.h. Derived from the two signals that already exist, with no new
+// state: the probe "came back" when it's neither pending nor running. Before
+// sourceInfo both are 0 and this would say "came back" — but then nSub is also
+// 0 and there's no track to choose, so nobody asks.
 int video_mkv_probed(void) {
   if (!urlCurrent[0] || sourceMp4) return 2;
   return (mkvPending || threadMkvLive) ? 0 : 1;
 }
 
-// Dispara a sonda AGORA, fora do gatilho de buffer de video_pump. Chamado
-// pela folha de legendas (#92, webOS 25): a pessoa escolheu uma faixa e o
-// ordinal so existe depois da sonda — esperar 20 s de buffer que numa fonte
-// lenta nunca chegam deixava a faixa ASS com a TV em silencio, sem uma linha
-// de log que dissesse por que. Os 320 KB competem com o buffer (medido), mas
-// a colheita do mkvass que vem a seguir pede mais que isso.
+// Fires the probe NOW, outside video_pump's buffer trigger. Called by the
+// subtitles sheet (#92, webOS 25): the person picked a track and the ordinal
+// only exists after the probe — waiting for 20 s of buffer that on a slow
+// source never come left the ASS track with the TV silently, without a log line
+// saying why. The 320 KB compete with the buffer (measured), but the mkvass
+// harvest that comes next asks for more than that.
 void video_probe_mkv_now(void) {
   if (!mkvPending || threadMkvLive || !urlCurrent[0]) return;
   mkvPending = 0;
@@ -2660,42 +2707,44 @@ void video_probe_mkv_now(void) {
 int  video_audio_current(void)   { return audioCurrent; }
 int  video_subtitle_current(void) { return subCurrent; }
 int  video_has_atmos(void)        { return vidAtmos; }
-// O SELO agora sai do PIPELINE, nao da afirmacao da fonte.
+// The BADGE now comes from the PIPELINE, not the source's claim.
 //
-// `vidDV` e o que o addon AFIRMOU sobre a URL, e continua sendo o que o bind
-// descreve ao tv.display (buildVideoData le vidDV, nao esta funcao) — la a
-// afirmacao e a unica informacao disponivel antes de haver imagem, e sem ela
-// nao ha como pedir Dolby Vision. Mas para o SELO ela e a fonte errada: esta
-// MEDIDO nesta TV que um MKV anunciado como DV volta com hdrType "HDR10" no
-// videoInfo. Ligar o selo na afirmacao fazia a tela anunciar Dolby Vision em
-// cima de um fluxo HDR10 — e selo que mente e pior que selo ausente, porque e
-// nele que o dono confia para saber se pegou a versao boa.
+// `vidDV` is what the addon CLAIMED about the URL, and it's still what the bind
+// describes to tv.display (buildVideoData reads vidDV, not this function) —
+// there the claim is the only info available before there's an image, and
+// without it there's no way to ask for Dolby Vision. But for the BADGE it's the
+// wrong source: it's MEASURED on this TV that an MKV announced as DV comes back
+// with hdrType "HDR10" in videoInfo. Lighting the badge on the claim made the
+// screen announce Dolby Vision over an HDR10 stream — and a badge that lies is
+// worse than a missing badge, because it's what the owner trusts to know they
+// got the good version.
 //
-// Antes do videoInfo chegar, vidHdr e "none" e a resposta e 0: nenhum selo por
-// alguns segundos e honesto; um selo que aparece e depois se desmente, nao.
+// Before videoInfo arrives, vidHdr is "none" and the answer is 0: no badge for
+// a few seconds is honest; a badge that appears and then contradicts itself
+// isn't.
 int  video_has_dolby_vision(void) {
   return !strcasecmp(vidHdr, "DolbyVision") || !strcasecmp(vidHdr, "dolby_vision");
 }
-// hdrType cru do pipeline, para a tela poder dizer "HDR10" quando for HDR10 em
-// vez de calar. "none" quando o fluxo e SDR ou ainda nao se sabe.
+// Raw pipeline hdrType, so the screen can say "HDR10" when it's HDR10 instead
+// of staying silent. "none" when the stream is SDR or not yet known.
 const char *video_hdr(void)       { return vidHdr; }
 int  video_width(void)          { return vidW; }
 int  video_height(void)           { return vidH; }
 double video_fps_current(void)     { return vidRateReceived ? vidRate : 0; }
 
-// Ver o bloco "TELA PRETA COM AUDIO TOCANDO" em video.h. Reaproveita a
-// maquinaria de `recuperando`, que ja sabe recarregar a fonte e voltar para a
-// posicao — reimplementar o recarregar aqui seria um segundo caminho para a
-// mesma coisa, e o load precisa acontecer no fio principal.
-// O tv.display do webOS tem o par sourceInput/displayOutput: pedir um pedaco
-// MENOR do quadro para o mesmo destino e recorte de verdade.
+// See the "BLACK SCREEN WITH AUDIO PLAYING" block in video.h. Reuses the
+// `recuperando` machinery, which already knows how to reload the source and go
+// back to the position — reimplementing the reload here would be a second path
+// for the same thing, and the load needs to happen on the main thread.
+// webOS's tv.display has the sourceInput/displayOutput pair: asking for a
+// SMALLER piece of the frame for the same destination is a real crop.
 int  video_crop_source(void) { return 1; }
 
 int  video_can_force_sdr(void) { return urlCurrent[0] != 0; }
 void video_force_sdr(void) {
   if (!urlCurrent[0]) return;
   noDVForced = 1;
-  if (recovering) return;            // um recarregar ja esta a caminho
+  if (recovering) return;            // a reload is already on the way
   recovering = 1;
   resumeEm = posSec;
   printf("[video] manual request: reload without HDR at %.1fs "
@@ -2742,20 +2791,20 @@ void video_choose_subtitle(int i) {
              media, f->number);
     call("selectTrack", b, soLog);
     subCurrent = i;
-    subUrlCurrent[0] = 0;   // voltou para uma faixa do arquivo
+    subUrlCurrent[0] = 0;   // went back to a track of the file
     applyStyle(); }
 }
 
-// O estilo escolhido, guardado porque o PIPELINE NASCE A CADA LOAD e nao herda
-// nada do video anterior. Reaplicado em loadCompleted e sempre que a legenda e
-// (re)selecionada.
+// The chosen style, saved because the PIPELINE IS BORN ON EACH LOAD and
+// inherits nothing from the previous video. Reapplied at loadCompleted and
+// whenever the subtitle is (re)selected.
 static VideoSubtitleStyle style = { 100, 0, 0, 5, 2, 0, 0, 0 };
 static int hasStyle;
 
 static void applyStyle(void) {
   char b[256];
   if (!on || !media[0] || !hasStyle) return;
-  /* Embutida ainda pertence ao uMS: reduz o percentual aos cinco degraus. */
+  /* Embedded still belongs to uMS: reduces the percentage to the five steps. */
   /* The TV's level 1 draws well above the app's 100 % (Roro found embedded
    * subtitles too large and the size row unable to shrink them): 100 % and
    * below is now the smallest level, each 25 % above it one level more. */
@@ -2767,36 +2816,37 @@ static void applyStyle(void) {
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"charColor\":\"%s\"}",
              media, VIDEO_SUB_COLORS[c]);
     call("setSubtitleCharacterColor", b, soLog); }
-  // Opacidade DA LETRA, separada da do fundo. O handler existe no firmware da
-  // C9 (`setSubtitleCharacterOpacity`) e recebe 0..255. Tres niveis evitam uma
-  // folha interminavel no controle remoto e mantem o texto legivel sobre video.
+  // Opacity OF THE LETTERS, separate from the background's. The handler exists
+  // in the C9's firmware (`setSubtitleCharacterOpacity`) and takes 0..255.
+  // Three levels avoid an endless sheet on the remote and keep the text
+  // readable over video.
   { int op = style.opacity == 3 ? 64 : style.opacity == 2 ? 128
            : style.opacity == 1 ? 191 : 255;
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"charOpacity\":%d}", media, op);
     call("setSubtitleCharacterOpacity", b, soLog); }
-  // O fundo e a dupla cor+opacidade: sem declarar a cor, mudar so a opacidade
-  // nao tem o que revelar.
+  // The background is the color+opacity pair: without declaring the color,
+  // changing only the opacity has nothing to reveal.
   { int f = style.bg; if (f < 0) f = 0; if (f > 4) f = 4;
     int op = f == 4 ? 255 : f * 64;
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"bgColor\":\"black\"}", media);
     call("setSubtitleBackgroundColor", b, soLog);
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"bgOpacity\":%d}", media, op);
     call("setSubtitleBackgroundOpacity", b, soLog); }
-  // O uMS tem oito niveis; a escala -20..50 do Enhanced e aproximada aqui.
+  // uMS has eight levels; Enhanced's -20..50 scale is approximated here.
   { int p = (style.pos2 + 25) / 10;
     if (p < 0) p = 0; if (p > 7) p = 7;
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"position\":%d}", media, p - 3);
     call("setSubtitlePosition", b, soLog); }
-  // VERIFICADO NA TELA: "uniform" desenha contorno em volta das letras.
-  // "none" e o sem-borda. O retorno do uMS nao serve de prova aqui — ele
-  // respondeu returnValue:true ate para valores inventados.
+  // VERIFIED ON SCREEN: "uniform" draws an outline around the letters. "none"
+  // is the borderless one. uMS's return isn't proof here — it answered
+  // returnValue:true even for invented values.
   { const char *ed = style.border == 2 ? "dropShadow"
                    : (style.border == 1 ? "uniform" : "none");
     snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"charEdgeType\":\"%s\"}",
              media, ed);
     call("setSubtitleCharacterEdge", b, soLog); }
-  // Enviar tambem zero: sem isto, voltar o atraso para 0 deixava no uMS o
-  // ultimo valor nao nulo ate a proxima reproducao.
+  // Send zero too: without this, setting the delay back to 0 left the last
+  // non-zero value in uMS until the next playback.
   snprintf(b, sizeof b, "{\"mediaId\":\"%s\",\"sync\":%d}", media, style.delayMs);
   call("setSubtitleSync", b, soLog);
 }
@@ -2813,10 +2863,10 @@ void video_set_mp4(int ehMp4) { sourceMp4 = ehMp4; }
 void video_subtitle_external(const char *url) {
   char b[1400], recognizable[1024];
   if (!on || !media[0] || !url || !*url) return;
-  // O uMS baixa e sincroniza sozinho — o app so aponta. E o que permite usar
-  // legenda do OpenSubtitles em arquivo que nao traz nenhuma embutida. Nesta
-  // LG, URI /file/123 produziu errorCode 210 "Unknown Subtitle"; o MESMO
-  // arquivo servido como /file/123.srt e reconhecido pelo formato.
+  // uMS downloads and syncs by itself — the app only points. It's what allows
+  // using an OpenSubtitles subtitle on a file that has none embedded. On this
+  // LG, URI /file/123 produced errorCode 210 "Unknown Subtitle"; the SAME file
+  // served as /file/123.srt is recognized by the format.
   video_normalize_url_subtitle(url, recognizable, sizeof recognizable);
   snprintf(b, sizeof b,
            "{\"mediaId\":\"%s\",\"uri\":\"%s\",\"preferredEncodings\":[\"UTF-8\"]}",
@@ -2845,7 +2895,7 @@ void video_end(void) {
   }
   on = 0;
 }
-// O uMS desenha a legenda embutida sozinho: nada para o app pintar.
+// uMS draws the embedded subtitle by itself: nothing for the app to paint.
 int video_subtitle_native(char *d, int t) { (void)t; if (d) d[0] = 0; return 0; }
 
 #endif

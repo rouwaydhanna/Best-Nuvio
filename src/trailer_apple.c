@@ -17,7 +17,7 @@
 #define TA_MAX 32
 typedef struct {
   char imdb[16];
-  char url[1024];       // master da Apple (ABR completo)
+  char url[1024];       // Apple master (full ABR)
   char plays[600];       // LG: file:// of the master reduced to ONE variant; Samsung: URL of its media playlist (variantMedia); or empty
   int  playsWhich;        // quality ceiling with which `toca` was built
   int  refreshing;       // a fresh copy of the master is being fetched

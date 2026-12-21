@@ -80,7 +80,7 @@ PtvDecision ptv_decide(const PtvProfile *perfBefore, const PtvProfile *perfCand,
                        const PtvMeasure *before, const PtvMeasure *after,
                        long dumpsSession, const char **reason);
 
-// Perfil aprovado em disco: "versao=2\ntex_mb=..\nfios_rede=..\nheroi=..\n".
+// Approved profile on disk: "versao=2\ntex_mb=..\nfios_rede=..\nheroi=..\n".
 int ptv_serialize(const PtvProfile *pf, const char *mode, char *dst, size_t cap);
 // 1 if it read the three fields. Doesn't clamp: whoever reads calls ptv_limit.
 int ptv_read(const char *txt, PtvProfile *pf);
@@ -104,7 +104,7 @@ int ptv_read(const char *txt, PtvProfile *pf);
 
 typedef struct {
   int ok, failures;
-  int resolveMs;    // consulta da url virtual (TMDB, Trakt, Apple, fanart, anime)
+  int resolveMs;    // virtual url query (TMDB, Trakt, Apple, fanart, anime)
   int downloadMs;   // just the image download
   long bytes;
   int width, height_px;  // of the last image that responded

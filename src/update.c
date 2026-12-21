@@ -78,7 +78,7 @@ static SDL_Thread *thread;
 static int fired, ready, is_open, shown;
 static float entry;
 static char tagNew[32];          // "1.0.54", empty if there is nothing newer
-static char ratings[6144];          // texto ja limpo, linhas separadas por \n
+static char ratings[6144];          // text already cleaned, lines separated by \n
 // URL of the release's .ipk. Empty when the release did not attach one (or when
 // this target does not know how to install, and then it is not even looked for).
 static char ipkUrl[512];
@@ -113,7 +113,7 @@ enum { AT_STOPPED = 0, AT_DOWNLOADING, AT_INSTALLING, AT_READY, AT_FAILED };
 static float instPct;
 static char  instStep[48];
 static int state;
-static int focus;                  // 0 = "Atualizar agora", 1 = "Depois"
+static int focus;                  // 0 = "Update now", 1 = "Later"
 // SCROLLING THE NOTES. Report from mackojanko (Samsung Tizen 6.0, 1.4.5): "when
 // the notice appears I can't scroll down and I don't see the update button". The
 // notes of 1.4.4 and 1.4.5 are long, and the drawing loop only stopped STARTING items near the
@@ -162,7 +162,7 @@ static int textJson(const char *body_text, const char *key2, char *dst, size_t s
     if (*p == '\\') {
       p++;
       if (*p == 'n') dst[k++] = '\n';
-      else if (*p == 'r' || *p == 't') { /* nada */ }
+      else if (*p == 'r' || *p == 't') { /* nothing */ }
       else if (*p == 'u') { int q; dst[k++] = ' '; for (q = 0; q < 4 && p[1]; q++) p++; }
       else if (*p) dst[k++] = *p;
       if (*p) p++;

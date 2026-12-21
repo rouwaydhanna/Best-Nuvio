@@ -29,7 +29,7 @@ typedef struct {
   char url[DEF_MAX][1024];
   char name_str[64];
   char reason[64];    // why there's no trailer, for the on-screen notice (not on disk)
-  long expires;        // epoch; 0 = sem trailer (resposta negativa)
+  long expires;        // epoch; 0 = no trailer (negative answer)
   int  emFlight, answered;
 } Entry;
 static Entry tab[TR_MAX];
@@ -56,7 +56,7 @@ static Entry *reserve(const char *imdb) {
   return e;
 }
 
-// "Expires=1790035589" dentro da URL assinada.
+// "Expires=1790035589" inside the signed URL.
 static long expiresOf(const char *url) {
   const char *p = strstr(url, "Expires=");
   return p ? atol(p + 8) : 0;
@@ -161,7 +161,7 @@ static int chooseNo(const char *no, const char *end_pos, Entry *e) {
     js_text(p, pe, "videoMimeType", mime, sizeof mime);
     js_text(p, pe, "videoDefinition", def, sizeof def);
     if (strcmp(mime, "MP4")) continue;
-    // "DEF_1080p", "DEF_720p", "DEF_480p"; "DEF_SD" conta como 360.
+    // "DEF_1080p", "DEF_720p", "DEF_480p"; "DEF_SD" counts as 360.
     alt = !strcmp(def, "DEF_SD") ? 360 : atoi(def + (strncmp(def, "DEF_", 4) ? 0 : 4));
     if (alt <= 0) continue;
     if (!js_text(p, pe, "url", u, sizeof u)) continue;

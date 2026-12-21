@@ -207,7 +207,7 @@ static void drawFigure(float x, float y, float w, float h, float a, float t) {
               0.5f, 0.86f, 0.90f, 1.0f, tw * a);
     } }
 
-  // Antena, moldura coral, tela escura.
+  // Antenna, coral frame, dark screen.
   gfx_color((GfxRect){ cx - 5.0f, cy - 128.0f, 10.0f, 30.0f }, 0.5f,
           PALETTE[1][0], PALETTE[1][1], PALETTE[1][2], a);
   gfx_color((GfxRect){ cx - 28.0f, cy - 136.0f, 56.0f, 9.0f }, 0.5f,
@@ -238,7 +238,7 @@ static void drawFigure(float x, float y, float w, float h, float a, float t) {
             0.5f, i == 2 ? 1.0f : c[0], i == 2 ? 1.0f : c[1], i == 2 ? 1.0f : c[2], a);
   }
 
-  // Pes da TV.
+  // TV feet.
   gfx_color((GfxRect){ cx - 110.0f, cy + 98.0f, 44.0f, 20.0f }, 0.22f,
           PALETTE[3][0], PALETTE[3][1], PALETTE[3][2], a);
   gfx_color((GfxRect){ cx + 66.0f, cy + 98.0f, 44.0f, 20.0f }, 0.22f,
@@ -353,7 +353,7 @@ void whatsnew142_draw(Uint32 now) {
   // THE FOOTER: a thin rule, the diagnostic sentence and the two buttons from the table
   // (buttons.h) aligned at the bottom, the primary on the right and with focus
   // on open — OK alone already runs the diagnostic.
-  { float yBase = N142_Y + dy + N142_H - N142_PAD;   // base dos botoes
+  { float yBase = N142_Y + dy + N142_H - N142_PAD;   // base of the buttons
     float yFillet = N142_Y + dy + 58.0f +
                     (float)(sizeof HIGHLIGHTS / sizeof HIGHLIGHTS[0]) * N142_FEAT_H + 14.0f;
     const char *rotP = i18n("Run diagnostics");

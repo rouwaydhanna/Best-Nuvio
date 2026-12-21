@@ -412,10 +412,10 @@ static int playlistEmpty(const char *url, const char *headers) {
 // candidate, and no other URL is touched.
 #define SEE_MAX  16
 
-// A lista pode ser trocada por stream_set_list enquanto uma candidata e
-// conferida fora da trava. A geracao diz se o indice ainda e da mesma lista;
-// sem ela, a url resolvida de um episodio ia parar na linha de mesmo numero
-// do episodio seguinte.
+// The list can be swapped by stream_set_list while a candidate is checked
+// outside the lock. The generation says whether the index is still from the
+// same list; without it, one episode's resolved url ended up on the
+// same-numbered line of the next episode.
 typedef struct { unsigned gen; int aborted; } Check;
 
 static int verifyOne(int i, Check *c) {
@@ -423,9 +423,10 @@ static int verifyOne(int i, Check *c) {
   int fileIdx, ok = 0;
   char infoHash[48];
   pthread_mutex_lock(&seeLock);
-  // Copia do que precisa, sob a trava: fora dela `lista[]` pode ser trocada.
-  // Lista trocada por baixo: a candidata nao existe mais, e nada adiante dela
-  // vale ser conferido — parar aqui e o que nao toca uma URL a toa.
+  // Copy what's needed, under the lock: outside it `lista[]` can be swapped.
+  // List swapped underneath: the candidate no longer exists, and nothing after
+  // it is worth checking — stopping here is what avoids touching a URL for
+  // nothing.
   if (listGen != c->gen || i >= n) {
     c->aborted = 1;
     pthread_mutex_unlock(&seeLock);
@@ -438,7 +439,7 @@ static int verifyOne(int i, Check *c) {
   pthread_mutex_unlock(&seeLock);
 
   if (!url[0] && infoHash[0]) {
-    // Link recem-saido do unrestrict: nao precisa da segunda viagem abaixo.
+    // Link fresh from unrestrict: doesn't need the second trip below.
     if (debrid_resolve(infoHash, fileIdx, url, sizeof url)) {
       pthread_mutex_lock(&seeLock);
       if (listGen == c->gen && i < n) {
@@ -459,15 +460,15 @@ static int verifyOne(int i, Check *c) {
   return ok;
 }
 
-// auto_source_first nao sabe de lista trocada: depois de uma conferencia
-// abortada, as candidatas seguintes "falham" sem tocar a rede.
+// auto_source_first doesn't know about a swapped list: after an aborted check,
+// the next candidates "fail" without touching the network.
 static int verifyOrStop(int i, void *u) {
   Check *c = u;
   return c->aborted ? 0 : verifyOne(i, c);
 }
-// Candidata que nao serviu sai da fila DESTA lista: a proxima escolha (o
-// reenvio de tryNextSourceVOD em app.c) nao a confere de novo — seria
-// mais um arquivo no painel do debrid por uma fonte que ja se sabe ruim.
+// A candidate that didn't work leaves THIS list's queue: the next choice
+// (tryNextSourceVOD's resend in app.c) doesn't check it again — it would be one
+// more file in the debrid panel for a source already known to be bad.
 static void failedOne(int i, void *u) {
   Check *c = u;
   if (!c->aborted) stream_auto_delete(i);
@@ -492,8 +493,8 @@ int stream_resolve_chosen(int i, unsigned gen, char *url, unsigned nu,
     pthread_mutex_unlock(&seeLock);
     return -1;
   }
-  // Ja resolvida (pelo automatico, ou por uma escolha anterior desta lista):
-  // e a url pronta, sem ir a rede.
+  // Already resolved (by automatic, or by an earlier choice in this list):
+  // it's the ready url, without going to the network.
   if (list[i].url[0]) {
     snprintf(url, nu, "%s", list[i].url);
     pthread_mutex_unlock(&seeLock);
@@ -564,47 +565,50 @@ int stream_first_good(int attempts) {
   return chosen;
 }
 
-// A PRIMEIRA FONTE DE CANAL QUE ESTA VIVA, conferida em paralelo e por
-// PLAYLIST, nao por pipeline.
+// THE FIRST CHANNEL SOURCE THAT'S ALIVE, checked in parallel and by PLAYLIST,
+// not by pipeline.
 //
-// MEDIDO na LG, canal da FrostView com seis candidatas mortas: o canal ia
-// DIRETO para a primeira da lista e o watchdog de app.c dava 12 s a cada uma
-// antes de passar para a proxima — 12, 24, 36, 48, 60 s no log, quase dois
-// minutos ate tocar. E o prazo nao pode ser curto: 12 s e o que um canal VIVO
-// leva para abrir num 4K pesado.
+// MEASURED on the LG, a FrostView channel with six dead candidates: the channel
+// went STRAIGHT to the first in the list and app.c's watchdog gave each 12 s
+// before moving to the next — 12, 24, 36, 48, 60 s in the log, almost two
+// minutes until playing. And the deadline can't be short: 12 s is what a LIVE
+// channel takes to open on a heavy 4K.
 //
-// O barato aqui e que uma fonte morta se denuncia em MEIO SEGUNDO: o proxy
-// responde 200 com uma playlist de 98 bytes, cabecalho e nenhum segmento (ver
-// playlistEmpty). Entao, em vez de esperar o pipeline falhar, pergunta-se a
-// playlist — as candidatas em paralelo, e a primeira viva vai para o player.
+// The cheap part here is that a dead source gives itself away in HALF A SECOND:
+// the proxy answers 200 with a 98-byte playlist, header and no segment (see
+// playlistEmpty). So, instead of waiting for the pipeline to fail, the playlist
+// is asked — the candidates in parallel, and the first live one goes to the
+// player.
 //
-// ORDEM DA LISTA, e nao pontuacao: para canal ao vivo o addon ja manda
-// FHD/HD/SD ordenado, e essa ordem e o ranking dele. (O caminho de filme, em
-// stream_first_good, continua por pontuacao.)
+// LIST ORDER, not score: for a live channel the addon already sends FHD/HD/SD
+// sorted, and that order is its ranking. (The movie path, in stream_first_good,
+// still goes by score.)
 //
-// NAO chama net_url_final: o link de canal nao passa por debrid nem por
-// redirecionamento de expiracao, e aquela chamada custa outro pedido com
-// timeout de 10 s. Aqui o unico pedido e o da propria playlist, com 5 s.
-// 8 fios e nao 4: a conferencia inteira precisa caber numa rodada so, senao a
-// segunda leva outro CHANNEL_DEADLINE_S. Sao pedidos de poucos KB.
+// DOESN'T call net_url_final: a channel link doesn't go through debrid or
+// expiry redirects, and that call costs another request with a 10 s timeout.
+// Here the only request is the playlist's own, with 5 s.
+// 8 threads and not 4: the whole check needs to fit in a single round,
+// otherwise the second takes another CHANNEL_DEADLINE_S. They're requests of a
+// few KB.
 #define CHANNEL_THREADS   8
-// 3 s. MEDIDO na LG: canal vivo devolve a playlist em 0,5 s; o proxy que
-// pendurou nao devolve em 5, 12 nem 30 (curl do proprio aparelho: `http=000`,
-// zero byte). Esperar mais so adia o inevitavel — e este prazo entra INTEIRO no
-// tempo que a pessoa fica olhando para a tela preta quando o canal esta fora.
+// 3 s. MEASURED on the LG: a live channel returns the playlist in 0.5 s; a
+// proxy that hung doesn't return in 5, 12 or 30 (curl from the device itself:
+// `http=000`, zero bytes). Waiting longer only postpones the inevitable — and
+// this deadline goes WHOLE into the time the person stares at the black screen
+// when the channel is down.
 #define CHANNEL_DEADLINE_S 3
 static int channelNext, channelN;
-// Classe de cada candidata: 0 = nao conferida ainda, 1 = VIVA (playlist com
-// segmento), 2 = MORTA (respondeu sem segmento), 3 = MUDA (nao respondeu),
-// 4 = INCERTA (respondeu com corpo grande que nao e playlist — ver threadChannel).
+// Class of each candidate: 0 = not checked yet, 1 = LIVE (playlist with segment),
+// 2 = DEAD (answered without segment), 3 = MUTE (didn't answer), 4 = UNCERTAIN
+// (answered with a large body that isn't a playlist — see threadChannel).
 static unsigned char *channelClass;
 static int classChosen;
-// A FILA INTEIRA, e nao so a primeira. MEDIDO na C9 em 25/09 (HBO Mundi,
-// FrostView, 7 fontes): a sonda deu 2 "mortas" (a 4K entre elas) e 5 mudas,
-// escolheu a 1 e o watchdog seguia `channelSourceIdx + 1` — 1, 2, 3... e a 0,
-// que era a UNICA que abria (11,8 s ate loadCompleted, escolhida a mao na
-// folha), nunca entrava. Agora a sonda deixa a ordem de tentativa pronta e o
-// watchdog anda por ela; a morta vai para o fim, mas vai.
+// THE WHOLE QUEUE, and not just the first. MEASURED on the C9 on 25/09 (HBO
+// Mundi, FrostView, 7 sources): the probe gave 2 "dead" (the 4K among them) and
+// 5 mute, chose 1 and the watchdog followed `channelSourceIdx + 1` — 1, 2, 3...
+// and 0, which was the ONLY one that opened (11.8 s to loadCompleted, chosen by
+// hand in the sheet), never got in. Now the probe leaves the try order ready
+// and the watchdog walks it; the dead one goes to the end, but it goes.
 #define CHANNEL_ORDER_MAX 64
 static int channelOrder[CHANNEL_ORDER_MAX], channelOrderN;
 static unsigned char channelOrderClass[CHANNEL_ORDER_MAX];
@@ -612,11 +616,12 @@ static unsigned channelOrderGen;
 static int channelInformative;
 static pthread_mutex_t channelLock = PTHREAD_MUTEX_INITIALIZER;
 
-// Acima disto, resposta sem segmento e INCERTA, nao morta (ver threadChannel).
+// Above this, a response without segment is UNCERTAIN, not dead (see
+// threadChannel).
 #define CHANNEL_DEAD_MAX_B 4096
 
-// So o TIPO do corpo, para o log — nunca o conteudo: playlist de canal traz
-// usuario e senha do provedor nas urls dos segmentos.
+// Only the body's TYPE, for the log — never the content: a channel playlist
+// carries the provider's user and password in the segment urls.
 static const char *kindBody(const char *c) {
   if (strstr(c, "#EXTM3U")) return "m3u";
   if (strstr(c, "<MPD") || strstr(c, "<mpd")) return "mpd";
@@ -649,25 +654,26 @@ static void *threadChannel(void *u) {
       vec[nc] = NULL;
       body_text = net_download_st(list[my].url, CHANNEL_DEADLINE_S, nc ? vec : NULL, &status);
       if (body_text) n = (long)strlen(body_text);
-      // RECUSA NAO E MORTE, QUANDO O ADDON PEDIU CABECALHO.
+      // REFUSAL ISN'T DEATH, WHEN THE ADDON ASKED FOR HEADERS.
       //
-      // Este e o caminho do relato de 17/09: canal aparece no guia e some ao
-      // abrir, com "nao foi possivel abrir a fonte". Medido contra o addon do
-      // relator: o CDN responde 403 sem Referer/Origin/User-Agent e 200 com
-      // eles. O corpo do 403 — 4,5 KB de HTML — chegava aqui, nao tinha
-      // #EXTINF, e o canal virava classe 2 (MORTA). Todas mortas, nenhuma para
-      // tocar, erro na tela.
+      // This is the path of the 17/09 report: a channel shows in the guide and
+      // vanishes on open, with "couldn't open the source". Measured against the
+      // reporter's addon: the CDN answers 403 without Referer/Origin/User-Agent
+      // and 200 with them. The 403 body — 4.5 KB of HTML — arrived here, had no
+      // #EXTINF, and the channel became class 2 (DEAD). All dead, none to play,
+      // error on screen.
       //
-      // No alvo Samsung isto nao se resolve mandando o cabecalho daqui: a
-      // requisicao sai por XHR e o navegador PROIBE definir Referer, Origin e
-      // User-Agent — sao cabecalhos controlados pelo agente. Quem sabe manda-los
-      // na TV e o AVPlay, que e nativo. Ou seja, esta sonda NAO E AUTORIDADE
-      // sobre esta fonte: ela responde 403 para nos e 200 para o player.
+      // On the Samsung target this can't be solved by sending the header from
+      // here: the request goes out via XHR and the browser FORBIDS setting
+      // Referer, Origin and User-Agent — they're agent-controlled headers. What
+      // knows how to send them on the TV is AVPlay, which is native. That is,
+      // this probe IS NOT AN AUTHORITY
+      // on this source: it answers 403 to us and 200 to the player.
       //
-      // Entao, quando o addon DECLAROU cabecalhos e a resposta foi recusa, a
-      // fonte entra como VIVA e quem decide e o player. Sem cabecalho
-      // declarado, 403 continua valendo como morta — ali a sonda e o player
-      // veem a mesma coisa.
+      // So, when the addon DECLARED headers and the response was a refusal, the
+      // source goes in as LIVE and the player decides. Without declared headers,
+      // 403 still counts as dead — there the probe and the player see the same
+      // thing.
       if (body_text && status >= 400 && list[my].headers[0]) {
         channelClass[my] = 1;
         printf("[source] %d answered HTTP %d, but the addon requires a header: the player decides\n",
@@ -677,22 +683,23 @@ static void *threadChannel(void *u) {
       }
     }
     if (!body_text) {
-      // MUDA. MEDIDO na LG com o curl do proprio aparelho: estas URLs do proxy
-      // do FrostView nao devolvem NADA — `http=000`, 12 s de espera, zero byte.
-      // Nao e a rede da casa: outra URL do mesmo host responde 200 em 0,5 s.
-      // Fonte que nao entrega a playlist em CHANNEL_DEADLINE_S tambem nao vai
-      // entregar segmento ao pipeline, entao ela cai para ultimo recurso — mas
-      // NAO e descartada, porque uma rede ruim de verdade se pareceria com isto.
+      // MUTE. MEASURED on the LG with the device's own curl: these FrostView
+      // proxy URLs return NOTHING — `http=000`, 12 s of waiting, zero bytes.
+      // It isn't the home network: another URL on the same host answers 200 in
+      // 0.5 s. A source that doesn't deliver the playlist in CHANNEL_DEADLINE_S
+      // won't deliver segments to the pipeline either, so it falls to last
+      // resort — but is NOT discarded, because a really bad network would look
+      // like this.
       channelClass[my] = 3;
       printf("[source] %d mute: playlist didn't answer in %ds\n", my, CHANNEL_DEADLINE_S);
     } else if (strstr(body_text, "#EXTINF") || strstr(body_text, "#EXT-X-STREAM-INF")) {
       channelClass[my] = 1;
     } else if (n > CHANNEL_DEAD_MAX_B) {
-      // GRANDE DEMAIS PARA SER A MORTA CONHECIDA. A morta medida e uma
-      // playlist de 98 B, cabecalho e nada. Na C9 em 25/09 a 4K da HBO Mundi
-      // devolveu 71751 B sem #EXTINF a sonda e TOCOU quando escolhida a mao
-      // (relay que ainda estava aquecendo, ou formato que a sonda nao le).
-      // Corpo grande sem marca de HLS nao prova nada: quem decide e o player.
+      // TOO BIG TO BE THE KNOWN DEAD ONE. The measured dead one is a 98 B
+      // playlist, header and nothing. On the C9 on 25/09 HBO Mundi's 4K
+      // returned 71751 B without #EXTINF to the probe and PLAYED when chosen by
+      // hand (relay still warming up, or a format the probe doesn't read). A
+      // large body without an HLS mark proves nothing: the player decides.
       channelClass[my] = 4;
       printf("[source] %d uncertain: %ld B without a segment (%s); the player decides\n",
              my, n, kindBody(body_text));
@@ -719,17 +726,18 @@ int stream_channel_first_live(int attempts) {
   if (!created) threadChannel(NULL);
   for (q = 0; q < created; q++) pthread_join(threads[q], NULL);
 
-  // PREFERENCIA POR CLASSE, e dentro da classe pela ORDEM DO ADDON — que para
-  // canal ao vivo e o ranking dele (FHD/HD/SD). Viva ganha de muda; muda ganha
-  // de nada. Morta nao e escolhida: ela JA respondeu sem segmento — mas fica
-  // no fim da fila do watchdog (channelOrder), porque "morta" pela sonda ja
-  // tocou pelo player.
-  // Ordem de preferencia: viva dentro do teto, viva acima do teto, muda dentro
-  // do teto, muda. O teto nunca tira a ultima fonte da mesa.
-  // A mesma regra monta a FILA INTEIRA: viva, incerta, muda (cada uma dentro
-  // do teto antes de acima dele), a morta por ultimo e, depois das conferidas,
-  // as que ficaram fora da sonda na ordem do addon. A escolhida e a cabeca da
-  // fila, se nao for morta.
+  // PREFERENCE BY CLASS, and within the class by the ADDON'S ORDER — which for
+  // a live channel is its ranking (FHD/HD/SD). Live beats mute; mute beats
+  // nothing. Dead isn't chosen: it ALREADY answered without a segment — but it
+  // stays at the end of the watchdog's queue (channelOrder), because "dead" by
+  // the probe has already played via the player.
+  // Preference order: live within the ceiling, live above the ceiling, mute
+  // within the ceiling, mute. The ceiling never takes the last source off the
+  // table.
+  // The same rule builds the WHOLE QUEUE: live, uncertain, mute (each within
+  // the ceiling before above it), dead last and, after the checked ones, those
+  // left out of the probe in the addon's order. The chosen one is the head of
+  // the queue, if it isn't dead.
   { static const unsigned char orderClass[] = { 1, 4, 3, 2 };
     int c, t;
     channelOrderN = 0;
@@ -766,9 +774,9 @@ int stream_channel_first_live(int attempts) {
            live, uncertain, dead, mute, attempts, chosen); }
   milestone(chosen >= 0 ? "canal: fonte escolhida por playlist"
                        : "canal: nenhuma playlist utilizavel");
-  // A CLASSE DA ESCOLHIDA fica disponivel para quem chamou: uma fonte MUDA que
-  // entrou por falta de opcao nao merece o mesmo prazo de uma viva. Ver
-  // stream_channel_class_chosen e o watchdog em app.c.
+  // THE CHOSEN ONE'S CLASS is available to the caller: a MUTE source that got
+  // in for lack of options doesn't deserve the same deadline as a live one. See
+  // stream_channel_class_chosen and the watchdog in app.c.
   classChosen = (chosen >= 0) ? channelClass[chosen] : 0;
   free(channelClass); channelClass = NULL;
   return chosen;
@@ -789,16 +797,17 @@ int stream_channel_next(int currentIdx) {
   if (orderValid())
     for (q = 0; q < channelOrderN; q++)
       if (channelOrder[q] == currentIdx) return q + 1 < channelOrderN ? channelOrder[q + 1] : -1;
-  // Sem fila (lista que nao passou pela sonda, ou indice fora dela): a ordem
-  // do addon, como sempre foi.
+  // No queue (a list that didn't go through the probe, or index outside it):
+  // the addon's order, as it always was.
   return currentIdx + 1 < stream_n() ? currentIdx + 1 : -1;
 }
 
 int stream_channel_deadline_long(int idx) {
   int q;
-  // Sonda que nao achou NENHUMA viva nao informou nada: todas mudas/incertas
-  // e o que se ve quando o relay e lento (HBO Mundi, 25/09: curl 28 a 3 s em
-  // todas, e a 4K abriu em 11,8 s). Ai o prazo curto so garantia a falha.
+  // A probe that found NO live one reported nothing: all mute/uncertain is what
+  // you see when the relay is slow (HBO Mundi, 25/09: curl 28 at 3 s on all,
+  // and the 4K opened in 11.8 s). There the short deadline only guaranteed
+  // failure.
   if (!orderValid() || !channelInformative) return 1;
   for (q = 0; q < channelOrderN; q++)
     if (channelOrder[q] == idx) return channelOrderClass[q] == 1 || channelOrderClass[q] == 4;
@@ -813,8 +822,9 @@ int stream_auto(void) {
   pointsDaList(pts, total);
   for (int i = 1; i < total; i++) {
     if (autoDeleted(i)) continue;
-    // `>` e nao `>=`: em empate fica o PRIMEIRO da lista, que e a ordem em que
-    // o addon devolveu — e ele costuma saber algo que a pontuacao nao ve.
+    // `>` and not `>=`: on a tie the FIRST in the list stays, which is the
+    // order the addon returned — and it usually knows something the score
+    // doesn't see.
     if (best < 0 || pts[i] > bigger) { bigger = pts[i]; best = i; }
   }
   if (!autoDeleted(0) && (best < 0 || pts[0] > bigger))
@@ -824,7 +834,7 @@ int stream_auto(void) {
 }
 
 
-// Zonas do controle: ações, addons, tipo, resolução, resultados.
+// Control zones: actions, addons, type, resolution, results.
 static int group2, filter, kindFilter, qualityFilter, extraFilter, filterAux;
 static int filtersOpen;
 static float offsetAddon, velAddon;
@@ -833,8 +843,8 @@ static char providers[SOURCES_PROVIDERS_MAX][96];
 static int nProviders;
 
 static const char *nameAddonSource(const Stream *s) {
-  // O campo provider de uma fonte pode ser mais curto que o nome do addon
-  // instalado (por exemplo, "AIOStreams" vs "AIOStreams | Idioma Original").
+  // A source's provider field may be shorter than the installed addon's name
+  // (for example, "AIOStreams" vs "AIOStreams | Original Language").
   return s->addonName[0] && strcmp(s->addonName, "Plugin")
            ? s->addonName : s->provider;
 }
@@ -865,7 +875,7 @@ static int ehDubbed(const Stream *s) {
 // Each filter row on its own, so the chips can count what they would show
 // with the OTHER rows as they are (Nuvio-KE 1.1 style counts).
 static int passesKind(const Stream *s, int t) {
-  // infoHash identifica a origem torrent inclusive após o debrid resolver a URL.
+  // infoHash identifies the torrent origin even after debrid resolves the URL.
   if (t == 1 && !s->infoHash[0]) return 0;
   if (t == 2 && s->infoHash[0]) return 0;
   return 1;
@@ -905,9 +915,9 @@ static void updateProviders(void) {
     if(j==nProviders && nProviders<SOURCES_PROVIDERS_MAX)
       snprintf(providers[nProviders++],96,"%s",name_str);
   }
-  // Os filtros representam apenas os addons que responderam com fontes para
-  // este titulo. Um addon instalado sem resultado continua em Configuracoes,
-  // mas nao aparece aqui como uma aba vazia.
+  // The filters represent only the addons that answered with sources for this
+  // title. An installed addon with no results stays in Settings, but doesn't
+  // appear here as an empty tab.
   if(filter>=nProviders) filter=0;
 }
 static float widthAddon(int i) {
@@ -984,8 +994,9 @@ static int countWith(int t, int q, int x) {
   return k;
 }
 
-// O foco da fonte segue o mesmo botao primario do menu: fill accent limpo e
-// halo macio atras do alvo, sem degradê, translucidez ou reflexo de vidro.
+// The source's focus follows the menu's same primary button: clean accent fill
+// and soft halo behind the target, without gradient, translucency or glass
+// reflection.
 static void colorFocusSource(float *r, float *g, float *b) {
   settings_accent(r, g, b);
 }
@@ -994,16 +1005,16 @@ static void focusSource(GfxRect r, float radius, float alpha) {
   float sr, sg, sb;
   if (alpha <= 0.01f) return;
   colorFocusSource(&sr, &sg, &sb);
-  // Retangulos de linha sao altos; metade da intensidade da pilula mantem a
-  // luz visivel sem espalhar uma mancha por varios cartoes vizinhos.
+  // Row rectangles are tall; half the pill's intensity keeps the light visible
+  // without spreading a blotch over several neighbouring cards.
   button_light(r, 0.55f, alpha);
   gfx_color(r, radius, sr, sg, sb, alpha);
 }
 
-// EQUALIZADOR DO "REPRODUZINDO AGORA". O player nativo nao expoe amplitude
-// de audio por quadro, entao isto NAO finge ser medidor: e uma assinatura visual
-// discreta de que a fonte esta ativa. O movimento usa so primitivas ja existentes
-// e o relogio do desenho; sem alocacao, textura ou fio novo.
+// "NOW PLAYING" EQUALIZER. The native player doesn't expose audio amplitude per
+// frame, so this does NOT pretend to be a meter: it's a discreet visual signature
+// that the source is active. The movement uses only existing primitives and the
+// drawing clock; no new allocation, texture or thread.
 static void drawAudioBars(float x, float y, float alpha, int focused,
                               Uint32 now) {
   static const float stopped[SHEET_AUDIO_N] = { .35f, .58f, .82f, .52f, .72f, .44f, .64f, .48f };
@@ -1033,10 +1044,11 @@ void stream_sheet_open(void) {
   buildVisible();
   for(int k=0;current>=0 && k<nVis;k++) if(vis[k]==current) { focus=k; break; }
   scroll=0;velRol=0;
-  // A CONTAGEM DA FOLHA NO LOG (#132). O log tinha "[addons] X: N fontes" e
-  // "[addons] total N" de um lado e nada do que a folha mostrou do outro: um
-  // relato de "so 1 fonte listada" nao tinha como dizer se a queda foi no
-  // addon, no descarte de torrent sem debrid ou na folha.
+  // THE SHEET'S COUNT IN THE LOG (#132). The log had "[addons] X: N sources"
+  // and "[addons] total N" on one side and nothing of what the sheet showed on
+  // the other: a report of "only 1 source listed" had no way to say whether the
+  // drop was in the addon, in discarding torrents without debrid or in the
+  // sheet.
   pthread_mutex_lock(&autoExclLock);
   excl = nAutoDeleted;
   pthread_mutex_unlock(&autoExclLock);
@@ -1100,7 +1112,7 @@ void stream_sheet_event(const SDL_Event *e) {
   }
   if(k==SDLK_RETURN || k==SDLK_KP_ENTER) {
     if(group2==-1) {
-      // A imagem volta (ou nao) na propria tela do player.
+      // The image comes back (or not) on the player screen itself.
       if (video_can_force_sdr()) { video_force_sdr(); is_open_f=0; }
     }
     else if(group2==1) {
@@ -1121,7 +1133,7 @@ void stream_sheet_update(float dt, Uint32 now) {
   (void)now;
   anim=anim_spring(anim,is_open_f?1:0,dt,NV_SPRING_SCREEN);
   updateProviders();
-  // Mantém o addon selecionado dentro da faixa e permite chegar ao último.
+  // Keeps the selected addon inside the strip and allows reaching the last one.
   {
     float total=0,start=0;
     for(int i=0;i<nProviders;i++) total+=widthAddon(i)+(i?12.0f:0);
@@ -1157,9 +1169,9 @@ int stream_sheet_chose(int *out) {
   if(out) *out=choice;
   choice=-1;return 1;
 }
-// PONTEIRO (#99): as mesmas variaveis das setas (grupo, foco, filtro). O
-// provedor so troca no CLIQUE — trocar ao passar por cima mudaria a lista
-// debaixo da mao. Clicar fora do painel fecha, como o Voltar.
+// POINTER (#99): the same variables as the arrows (group, focus, filter). The
+// provider only changes on CLICK — changing on hover would change the list
+// under the hand. Clicking outside the panel closes, like Back.
 static void pointerSheetButton(int i, int b) { (void)b; group2 = -1; focus = i; }
 static void pointerSheetNoHdr(int i, int b) { (void)i; (void)b; group2=-1; focus=0; }
 static void pointerSheetLine(int row, int b) { (void)b; group2 = 3; focus = row; }
@@ -1186,8 +1198,8 @@ void stream_sheet_draw(Uint32 now) {
   if(anim<.005f) return;
   const float x=NV_SCREEN_W-SHEET_W-36.0f;
   GfxRect screen={0,0,NV_SCREEN_W,NV_SCREEN_H};
-  // Rota visual de tela inteira: a arte identifica o titulo, e o conteudo
-  // legivel fica em uma coluna propria. A lista nao cobre mais o detalhe.
+  // Full-screen visual route: the art identifies the title, and the readable
+  // content sits in its own column. The list no longer covers the detail page.
   gfx_color(screen,0,.025f,.027f,.033f,anim);
   if (bgScreen[0]) {
     GLuint art_img=tex_get_hero(bgScreen);
@@ -1226,7 +1238,7 @@ void stream_sheet_draw(Uint32 now) {
   }
   int ptr = is_open_f && anim > .5f && pointer_active();
   if (ptr) pointer_target(0,0,x,NV_SCREEN_H,NULL,pointerSheetOutside,0,0);
-  // A lista é a vista principal. Os addons seguem visíveis acima das fontes.
+  // The list is the main view. The addons stay visible above the sources.
   for(int i=0;i<2;i++) {
     GfxRect button=i ? (GfxRect){x+SHEET_W-220,52,180,50}
                     : (GfxRect){x+SHEET_W-290,52,58,50};
@@ -1282,17 +1294,17 @@ void stream_sheet_draw(Uint32 now) {
   gfx_crop(x+36,SHEET_TOP,SHEET_W-72,NV_SCREEN_H-SHEET_TOP-32);
   buildVisible();
   int nf=nFiltered();
-  // A FONTE QUE O AUTOMATICO ESCOLHERIA, marcada. E a resposta a "se eu nao
-  // escolher nada, o que toca?" — que ate aqui a folha nao dava: a pessoa via
-  // trinta linhas e a pontuacao do dono (MP4 4K DV primeiro) decidia em
-  // silencio. A ordem e a mesma de stream_first_good: a lembrada vai na
-  // frente quando existe; senao, a de maior pontuacao. Pedido do dono, 16/09.
+  // THE SOURCE AUTOMATIC WOULD CHOOSE, marked. It's the answer to "if I choose
+  // nothing, what plays?" — which until now the sheet didn't give: the person
+  // saw thirty lines and the owner's score (MP4 4K DV first) decided silently.
+  // The order is the same as stream_first_good: the remembered one goes first
+  // when it exists; otherwise, the highest score. Owner's request, 16/09.
   //
-  // Calculado UMA vez por quadro, fora do laco: stream_auto percorre a
-  // lista inteira, e chama-lo por linha seria n^2 a cada quadro.
+  // Computed ONCE per frame, outside the loop: stream_auto walks the whole
+  // list, and calling it per line would be n^2 every frame.
   //
-  // 1.6.22: it is the score's pick ("Best for this TV"), first in the list;
-  // the remembered source keeps its own "Last used" mark.
+  // 1.6.22: it is the score's pick ("Best for this TV"), first in the list; the
+  // remembered source keeps its own "Last used" mark.
   int auto_f = bestVis;
   for(int row=0;row<nf;row++) {
     float y=SHEET_TOP+visY[row]-scroll;
@@ -1320,14 +1332,14 @@ void stream_sheet_draw(Uint32 now) {
     // Cartao cheio e silencioso; o foco solido usa tinta calculada no accent.
     GfxRect r={x+40,y,SHEET_W-80,SHEET_LINE-14};
     if (ptr && !filtersOpen) {
-      // So o que o recorte da lista deixa ver.
+      // Only what the list's clipping lets show.
       float t = y < SHEET_TOP ? SHEET_TOP : y;
       float b = y + r.h > NV_SCREEN_H - 32 ? NV_SCREEN_H - 32 : y + r.h;
       if (b > t) pointer_target(r.x, t, r.w, b - t, pointerSheetLine, NULL, row, 0);
     }
     if(sel) focusSource(r,.10f,anim);
     else gfx_color(r,.10f,.062f,.066f,.079f,.92f*anim);
-    // O proprio material colorido identifica o foco; nao sobrepor outro ponto.
+    // The colored material itself identifies focus; don't overlay another dot.
     { int ink=settings_ink_focus(), ink2=settings_ink_focus2();
       int c1=sel?ink:240, c2=sel?ink2:175;
       int c3=sel?ink2:194;
@@ -1342,35 +1354,36 @@ void stream_sheet_draw(Uint32 now) {
     // Seeders and size are badges now: drop their emoji fragments from the text.
     source_clear_description(description);
     if (!strcmp(description, subtitle) || !strcmp(description, name_str)) description[0] = 0;
-    // SDL_ttf nao interpreta controles; txt_block interpreta \n como quebra.
+    // SDL_ttf doesn't interpret control chars; txt_block interprets \n as a
+    // break.
     for(char *p=name_str;*p;p++)if((unsigned char)*p<32)*p=' ';
     for(char *p=description;*p;p++)if((unsigned char)*p<32 && *p!='\n')*p=' ';
     txt_draw_alpha(txt_line_cut(TXT_COND_PANEL_ITEM,name_str,colorTitle,C8(colorTitle+1),C8(colorTitle+3),255,w),lx,y+16,anim);
-    // A FONTE LEMBRADA, MARCADA. Sem a marca, quem abre a folha para conferir
-    // continua procurando a propria fonte entre dezenas de linhas — que e a
-    // queixa literal do issue #56 ("search through many links to find the same
-    // source again"). Ancorada a DIREITA da mesma linha do provedor: e o unico
-    // espaco vazio da linha, e alinhada a direita ela nao empurra nada.
+    // THE REMEMBERED SOURCE, MARKED. Without the mark, whoever opens the sheet
+    // to check keeps looking for their own source among dozens of lines — which
+    // is the literal complaint of issue #56 ("search through many links to find
+    // the same source again"). Anchored on the RIGHT of the same provider line:
+    // it's the line's only empty space, and right-aligned it pushes nothing.
     //
-    // Nao aparece na que esta tocando: ali "Reproduzindo agora" ja ocupa a
-    // linha e dizer as duas coisas seria ruido.
+    // Doesn't appear on the one playing: there "Now playing" already takes the
+    // line and saying both would be noise.
     //
-    // A LINHA DO PROVEDOR PERDE A LARGURA DA MARCA, e por isso ela e desenhada
-    // ANTES. Cortar as duas pela largura inteira faria um nome de addon longo
-    // passar por baixo do texto da marca — e em portugues a marca e mais larga
-    // que em ingles, entao o defeito apareceria so num dos dois idiomas.
+    // THE PROVIDER LINE LOSES THE MARK'S WIDTH, and that's why it's drawn
+    // BEFORE. Cutting both by the full width would make a long addon name pass
+    // under the mark's text — and in Portuguese the mark is wider than in
+    // English, so the defect would only show in one of the two languages.
     //
-    // A MARCA E UMA PILULA na cor de realce com texto escuro — o mesmo
-    // desenho do foco no resto do app desde 16/09 — e nao texto solto: a
-    // tres metros, texto colorido de 20 px some no meio de quatro linhas de
-    // texto; a pilula e a unica forma cheia da linha e o olho vai nela.
+    // THE MARK IS A PILL in the accent color with dark text — the same design
+    // as focus in the rest of the app since 16/09 — and not loose text: at
+    // three meters, 20 px colored text disappears among four lines of text; the
+    // pill is the line's only filled shape and the eye goes to it.
     //
-    // NA LINHA SELECIONADA ELA INVERTE, como todo o resto da linha. O acento
-    // e branco por padrao: pilula de acento sobre linha clara e uma pilula
-    // invisivel com texto escuro solto — pior do que nao ter marca. Continua
-    // CHEIA, so troca figura e fundo (fundo escuro, texto claro); um contorno
-    // escuro traria de volta justamente o contorno que o dono tirou do app no
-    // dia 16/09, e a 3 m um traco de 2 px perde para uma forma cheia.
+    // ON THE SELECTED LINE IT INVERTS, like the rest of the line. The accent
+    // is white by default: an accent pill over a light line is an invisible
+    // pill with loose dark text — worse than having no mark. It stays FILLED,
+    // only swapping figure and ground (dark background, light text); a dark
+    // outline would bring back exactly the outline the owner removed from the
+    // app on 16/09, and at 3 m a 2 px stroke loses to a filled shape.
     float wProv = w;
     if (i != current && i == preferred) {
       float ar, ag, ab;
@@ -1380,28 +1393,28 @@ void stream_sheet_draw(Uint32 now) {
                       : (i == preferred) ? "Last used"
                       : "Best for this TV";
       settings_accent(&ar, &ag, &ab);
-      // Sobre linha clara a pilula veste a superficie de repouso da linha
-      // (.135,.135,.14) com o texto claro das demais linhas nao selecionadas.
+      // Over a light line the pill wears the line's resting surface
+      // (.135,.135,.14) with the light text of the other unselected lines.
       if (sel) { ar = .135f; ag = .135f; ab = .14f; }
       m = txt_line(TXT_COND_MINI, rot, sel ? 234 : settings_ink_focus(), sel ? 236 : settings_ink_focus(), sel ? 242 : settings_ink_focus(), 255);
       pil = (GfxRect){ lx + w - (float)m.w - 24.0f, y + 44.0f, (float)m.w + 24.0f, (float)m.h + 10.0f };
       gfx_color(pil, NV_RADIUS_PILL, ar, ag, ab, anim);
       txt_draw_alpha(m, pil.x + 12.0f, pil.y + 5.0f, anim);
-      // 40 px E NAO 24 DE FOLGA. Com 24 o nome de um addon longo era cortado a
-      // 23 px da pilula — dois blocos de texto encostados que o olho le como
-      // um so. Relato do dono (16/09): "deixa a badge menos colado no texto".
+      // 40 px AND NOT 24 OF SLACK. With 24 a long addon name was cut 23 px from
+      // the pill — two blocks of text touching that the eye reads as one.
+      // Owner's report (16/09): "make the badge less stuck to the text".
       wProv = w - pil.w - 40.0f;
       if (wProv < 120.0f) wProv = 120.0f;
     }
-    // A fonte ativa ganha um respiro para o equalizador. O rotulo continua
-    // sendo texto, entao a traducao de "Reproduzindo agora" permanece na
-    // camada de idioma e nao vira uma badge diferente em cada tela.
+    // The active source gets breathing room for the equalizer. The label stays
+    // text, so the translation of "Now playing" remains in the language layer
+    // and doesn't become a different badge on each screen.
     if (i == current) wProv -= SHEET_AUDIO_W + 14.0f;
     if (wProv < 120.0f) wProv = 120.0f;
     txt_draw_alpha(txt_line_cut(TXT_COND_PG_END,i==current?"Now playing":subtitle,colorProv,C8(colorProv+3),C8(colorProv+10),255,wProv),lx,y+46,anim);
     if (i == current)
       drawAudioBars(lx + w - SHEET_AUDIO_W, y + 40.0f, anim, sel, now);
-    // Duas linhas mantêm container e badges dentro do cartão na TV.
+    // Two lines keep container and badges inside the card on the TV.
     txt_block(TXT_COND_PG_END,description,colorDesc,C8(colorDesc+3),C8(colorDesc+8),lx,y+86,w,22,anim,2);
     // COLORED BADGES (Roro, 1.5.43: "all white text, a bit bland"). Two rows
     // of filled pills, colored by family (source_badges.h): the first says what
@@ -1415,9 +1428,9 @@ void stream_sheet_draw(Uint32 now) {
     SourceBadge badges[SOURCE_BADGE_MAX], info[2];
     int ns, ni;
     float wInfo = 0.0f;
-    // MP4 EM DESTAQUE: pilula cheia na cor de acento, porque na LG e o
-    // container que vale escolher (ver points()). Over the light focused row
-    // it wears the resting surface, like the "Sua escolha anterior" mark.
+    // MP4 HIGHLIGHTED: filled pill in the accent color, because on LG it's the
+    // container worth choosing (see points()). Over the light focused row it
+    // wears the resting surface, like the "Sua escolha anterior" mark.
     { float ar, ag, ab;
       int ehMp4 = !strcmp(cont, "MP4"), ink;
       TxtLine m;
@@ -1440,7 +1453,7 @@ void stream_sheet_draw(Uint32 now) {
   }
   if(!nf) {
     if (addons_state()==ADD_FETCHING) {
-      // Centro da area da lista, entre a faixa dos addons e a borda inferior.
+      // Center of the list area, between the addons strip and the bottom edge.
       float cx=x+SHEET_W*.5f;
       float cy=(SHEET_TOP+NV_SCREEN_H-32.0f)*.5f;
       int phase=(int)(now/100u)%12;
@@ -1453,11 +1466,13 @@ void stream_sheet_draw(Uint32 now) {
                 ar,ag,ab,alpha);
       }
     } else {
-    // A FOLHA VAZIA DIZ A CAUSA (B6/#107, D5). So quando a lista esta vazia
-    // de verdade (n == 0): lista cheia com filtro de provedor que nao casa
-    // nada fica na frase generica, porque ali a causa e o filtro na tela.
-    // Ordem: torrent descartado por falta de debrid primeiro (se havia fonte,
-    // "os addons nao tem" seria falso), depois o resumo da consulta.
+    // THE EMPTY SHEET SAYS THE CAUSE (B6/#107, D5). Only when the list is
+    // really empty (n == 0): a full list with a provider filter that matches
+    // nothing stays on the generic sentence, because there the cause is the
+    // filter on screen.
+    // Order: torrents discarded for lack of debrid first (if there were
+    // sources, "the addons don't have it" would be false), then the query
+    // summary.
     char cause[160], phrase[320];
     const char *s=n ? (filter && !kindFilter && !qualityFilter && !extraFilter
                        ? i18n("This add-on returned no sources for this title.")
@@ -1476,7 +1491,7 @@ void stream_sheet_draw(Uint32 now) {
   }
   gfx_no_crop();
   if(filtersOpen) {
-    // Camada sobre a lista, dentro da mesma coluna. Voltar retorna às fontes.
+    // Layer over the list, inside the same column. Back returns to the sources.
     gfx_color((GfxRect){x+14,162,SHEET_W-28,NV_SCREEN_H-184},.026f,
             .005f,.006f,.009f,.78f*anim);
     float ox=x+104, oy=280, ow=SHEET_W-208;

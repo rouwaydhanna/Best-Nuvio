@@ -842,7 +842,7 @@ void tex_quality(int level) {
 static float slackDaQuality(void) {
   return qualityImg == 0 ? 1.00f : qualityImg == 2 ? 1.60f : NV_TEX_SLACK;
 }
-static long orcMemTotal;   // definido mais abaixo (orcamento pela RAM)
+static long orcMemTotal;   // defined further below (budget by RAM)
 // PROFILE HERO CEILING (tex_set_ceiling_hero): 0 = no ceiling of its own,
 // only the quality rule below. It is a CEILING, never a floor: 1920 here does
 // not raise Tizen above 1280 without the High quality, and the Low quality
@@ -1117,7 +1117,7 @@ static int diskProtected(const char *path_str, void *ctx) {
 static void publishDiskNative(void) {
   __atomic_store_n(&cacheDiskSnapshot, art_cache_native_index_bytes(), __ATOMIC_RELEASE);
 }
-/* Ver NV_CACHE_DISK_FRACTION. Um statvfs, microssegundos: roda por gravacao. */
+/* See NV_CACHE_DISK_FRACTION. One statvfs, microseconds: runs per write. */
 static long ceilingDisk(void) {
   struct statvfs fs;
   long ceiling = NV_CACHE_DISK_MAX;

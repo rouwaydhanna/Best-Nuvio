@@ -87,7 +87,7 @@ static float measurement(float x, float y, float w, const char *label2,
   { TxtLine t = txt_line(TXT_BODY, i18n(label2), 230, 232, 238, 255);
     txt_draw_alpha(t, x, y, a); }
   y += 40.0f;
-  // Antes: barra cinza cheia.
+  // Before: full grey bar.
   gfx_color((GfxRect){ x, y, bw, h }, 0.5f, 0.28f, 0.29f, 0.33f, a * 0.9f);
   { TxtLine t = txt_line(TXT_CAPTION2, before, 170, 174, 184, 255);
     txt_draw_alpha(t, x + bw + 14.0f, y - 6.0f, a); }

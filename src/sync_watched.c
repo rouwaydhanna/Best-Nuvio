@@ -22,9 +22,9 @@ int syncep_push(const char *imdb, const char *kind,
 
   jsw_start(&w);
   jsw_obj_ini(&w);
-  // O PERFIL VAI NO CORPO, como no web (watchedItemsSyncService.js manda
-  // p_profile_id no push E no delete). Sem ele a linha caia no perfil padrao
-  // do servidor, nao no da pessoa que marcou.
+  // THE PROFILE GOES IN THE BODY, as on the web (watchedItemsSyncService.js
+  // sends p_profile_id in the push AND the delete). Without it the row fell
+  // into the server's default profile, not that of the person who marked.
   jsw_ci(&w, "p_profile_id", profiles_active());
   jsw_key(&w, watched ? "p_items" : "p_keys");
   jsw_arr_ini(&w);
@@ -53,11 +53,11 @@ int syncep_push(const char *imdb, const char *kind,
   return ok;
 }
 
-// O TITULO INTEIRO NA CONTA: a linha de watched_items com season/episode
-// nulos, que e o que o web grava para filme (toRemoteItem) e o que
-// account_lib_apply_watched le como "titulo visto" (temporada e episodio 0).
-// Mesma tabela e mesmas duas RPCs dos episodios; nenhuma tabela nova. Delete e
-// so {content_id}, a forma de toDeleteKey para linha sem temporada.
+// THE WHOLE TITLE ON THE ACCOUNT: the watched_items row with null
+// season/episode, which is what the web saves for movies (toRemoteItem) and
+// what account_lib_apply_watched reads as "title watched" (season and episode
+// 0). Same table and same two RPCs as episodes; no new table. Delete is just
+// {content_id}, toDeleteKey's form for a row without season.
 int sync_watched_title(const char *imdb, const char *kind, int watched) {
   Jsw w;
   char *r, id[24];

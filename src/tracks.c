@@ -27,7 +27,7 @@
 #include <strings.h>
 #include <math.h>
 
-// O painel webOS do Enhanced mede 640px e fica a 64px da borda direita.
+// Enhanced's webOS panel measures 640px and sits 64px from the right edge.
 #define FX_LINE   76.0f
 #define FX_OPTION   104.0f
 #define FX_X       1216.0f
@@ -35,10 +35,11 @@
 #define FX_MAX_GROUPS (SUB_MAX + 2)
 
 static int is_open_f, column, focus[3];
-// Rolagem do audio e do estilo; idiomas e opcoes de legenda tem janelas proprias.
+// Scroll for audio and style; languages and subtitle options have their own
+// windows.
 static int scroll[3];
-// Quantas linhas cabem no painel. Calculada no desenho (depende da altura
-// escolhida ali) e lida pelo tratamento de tecla, que roda antes.
+// How many lines fit in the panel. Computed in the drawing (depends on the
+// height chosen there) and read by key handling, which runs first.
 static int visible_ones = 8;
 // Autosync: run pending for the addon subtitle just chosen; run asked by hand.
 static int autoPending, autoRequestManual;
@@ -90,16 +91,16 @@ static void colorFocusTrack(float *r, float *g, float *b) {
   *b = 0.068f + (ab - 0.068f) * k;
 }
 
-// Qual legenda EXTERNA (OpenSubtitles) esta valendo, em indice da lista
-// combinada — ou -1 quando a ativa e embutida ou nao ha nenhuma.
+// Which EXTERNAL subtitle (OpenSubtitles) is in effect, as an index of the
+// combined list — or -1 when the active one is embedded or there's none.
 //
-// Isto vive aqui e nao no video.c porque o pipeline nao devolve essa
-// informacao: video_subtitle_external manda o setSubtitleSource com a URL e o
-// subCurrent do video.c fica intocado, apontando para a legenda EMBUTIDA de
-// antes. Sem esta variavel, escolher uma legenda do OpenSubtitles fazia a
-// marca de "ativa" ficar em outra linha (ou em "Desativada") e a folha
-// reabria com o foco no lugar errado — a legenda certa tocava, so a folha
-// mentia sobre qual era.
+// This lives here and not in video.c because the pipeline doesn't return that
+// info: video_subtitle_external sends setSubtitleSource with the URL and
+// video.c's subCurrent stays untouched, pointing to the EMBEDDED subtitle from
+// before. Without this variable, choosing an OpenSubtitles subtitle made the
+// "active" mark stay on another line (or on "Off") and the sheet reopened with
+// focus in the wrong place — the right subtitle played, only the sheet lied
+// about which it was.
 static int subExternal = -1;
 static char subExternalUrl[4096],subExternalProvider[64];
 
@@ -134,9 +135,9 @@ static int subtitleActive(void) {
   return selected>=0?selected:video_subtitle_current();
 }
 
-// Paineis separados: 0 = Audio, 1 = Legendas. Cada um tem cabecalho e paginas.
+// Separate panels: 0 = Audio, 1 = Subtitles. Each has a header and pages.
 static int mode;
-// O painel de legenda tem idiomas e faixas empilhados; Estilo e outra pagina.
+// The subtitle panel has languages and tracks stacked; Style is another page.
 #define FX_COL_STYLE 2
 #define FX_N_STYLE   12
 #define FX_EST_SOURCE  8
@@ -209,8 +210,8 @@ static void buildGroups(void) {
     const Subtitle *l = addons_subtitle(i);
     const char *cod = l ? l->lang : "";
     if (!cod || !*cod) cod = "und";
-    // O filtro de favoritos limita as buscas externas. A faixa selecionada
-    // permanece visivel para que a folha nunca pareca ter perdido a selecao.
+    // The favorites filter limits external searches. The selected track stays
+    // visible so the sheet never looks like it lost the selection.
     if (!lang_subtitle_visible(cod) && video_n_subtitle() + i != subtitleActive()) continue;
     cod = lang_group_code(cod);
     int g;
@@ -225,8 +226,8 @@ static void buildGroups(void) {
     }
     groups[g].total++;
   }
-  // Desativada, Embutidas, idiomas preferidos e depois os demais em ordem
-  // alfabetica. Desconhecido fica no fim.
+  // Off, Embedded, preferred languages and then the others in alphabetical
+  // order. Unknown goes last.
   for (int i = video_n_subtitle() > 0 ? 2 : 1; i < nGroups; i++) {
     FxGroup current = groups[i];
     int j = i;
@@ -258,8 +259,8 @@ static int groupDaTrack(int i) {
   return 0;
 }
 
-/* Uma unica legenda por idioma recebe o badge. Match pelo arquivo vale mais
- * que release alternativo; FPS declarado desempata. Empate preserva a ordem. */
+/* A single subtitle per language gets the badge. Matching by file counts more
+ * than an alternative release; declared FPS breaks ties. A tie keeps the order. */
 static int bestSubtitleGroup(int group2) {
   int best = -1, evidence = 0;
   for (int j = 0; j < addons_n_subtitles(); j++) {
@@ -288,7 +289,7 @@ static int nLines(int col);
 
 void tracks_open(void) { tracks_open_em(0); }
 
-// Abre o painel pedido pelo icone do player, na pagina de faixas.
+// Opens the panel requested by the player's icon, on the tracks page.
 void tracks_open_em(int col) {
   int n;
   is_open_f = 1;
@@ -307,16 +308,18 @@ void tracks_open_em(int col) {
   for (int i = 0; i < groups[focusLang].total; i++)
     if (trackDaOption(focusLang, i) == subtitleActive()) { focusOption = i; break; }
   focus[0] = video_audio_current();
-  // A legenda pode estar desligada (-1); a primeira linha da coluna e sempre
-  // "Desativada", entao o indice da lista e deslocado em um.
+  // The subtitle may be off (-1); the column's first line is always "Off", so
+  // the list index is shifted by one.
   focus[1] = subtitleActive() + 1;
-  // A folha pode abrir enquanto o video e varias buscas ainda disputam RAM.
-  // A sonda do MKV continua no primeiro uso de uma faixa embutida (aplicar),
-  // quando codec/ordinal sao de fato necessarios para reproduzi-la.
+  // The sheet can open while the video and several searches still compete for
+  // RAM. The MKV probe stays on the first use of an embedded track (apply),
+  // when codec/ordinal are actually needed to play it.
   if (mode) txt_prune_inactive(120);
-  // Clamp nas duas colunas. A lista de legendas CRESCE durante a sessao (as do
-  // OpenSubtitles chegam depois) e a de audio so existe apos o sourceInfo:
-  // guardar um indice de antes e reabrir sem conferir poe o foco fora do vetor.
+  // Clamp on both columns. The subtitle list GROWS during the session
+  // (OpenSubtitles ones arrive later) and the audio one only exists after
+  // sourceInfo:
+  // keeping an index from before and reopening without checking puts focus
+  // outside the vector.
   { int c; for (c = 0; c < 3; c++) {
       n = nLines(c);
       if (focus[c] >= n) focus[c] = n > 0 ? n - 1 : 0;
@@ -335,13 +338,14 @@ static int nSubtitles(void) {
 static int nLines(int col) {
   if (col == FX_COL_STYLE) return FX_N_STYLE;
   if (col == 0) { int n = video_n_audio(); return n + 1; }   // +1: playback speed
-  return nSubtitles() + 1;   // +1 pela linha "Desativada"
+  return nSubtitles() + 1;   // +1 for the "Off" line
 }
 
-// --- COLUNA DE ESTILO --------------------------------------------------------
+// --- STYLE COLUMN --------------------------------------------------------
 //
-// Oito linhas "rotulo: valor". OK cicla o valor e aplica NA HORA. A ultima
-// linha restaura o conjunto inteiro sem exigir dezenas de toques no controle.
+// Eight "label: value" lines. OK cycles the value and applies IMMEDIATELY. The
+// last line restores the whole set without requiring dozens of presses on the
+// remote.
 static const char *const EST_ROT[FX_N_STYLE] = {
   "Size", "Bold", "Color", "Opacity", "Background", "Position", "Outline", "Delay",
   "Subtitle font", "Sync by speech", "Sync automatically", "Restore default"
@@ -393,7 +397,7 @@ static void adjustStyle(int line, int dir) {
       if (e->size2 < 50) e->size2 = 200;
       break;
     case 1: e->bold_on = !e->bold_on; break;
-    // A cor escolhida vale para legendas simples e para as falas ASS.
+    // The chosen color applies to simple subtitles and to ASS dialogue.
     case 2: e->color     = backIndex(e->color,dir,VIDEO_SUB_NCORES); player_sub_style_did_play(PLR_SUB_COLOR); break;
     case 3: e->opacity = backIndex(e->opacity,dir,4); break;
     case 4: e->bg   = backIndex(e->bg,dir,5); break;
@@ -403,8 +407,8 @@ static void adjustStyle(int line, int dir) {
       if (e->pos2 > 50) e->pos2 = 50;
       break;
     case 6: e->border   = e->border ? 0 : 2; break;
-    // O alcance e o passo seguem o Enhanced. Na borda mantemos o valor, sem
-    // saltar de +180 s para -180 s ao pressionar mais uma vez.
+    // Range and step follow Enhanced. At the edge we keep the value, without
+    // jumping from +180 s to -180 s on pressing once more.
     case 7:
       e->delayMs += dir * 100;
       if (e->delayMs > 180000) e->delayMs = 180000;
@@ -431,8 +435,8 @@ static void adjustStyle(int line, int dir) {
   player_sub_style_changed();
 }
 
-// Rotulo da linha `i` da coluna de legenda. Ate video_n_subtitle() sao as
-// embutidas; depois vem as do OpenSubtitles.
+// Label of line `i` of the subtitle column. Up to video_n_subtitle() they're
+// the embedded ones; then come the OpenSubtitles ones.
 static const char *labelSubtitle(int i,const char **brand) {
   int embedded=video_n_subtitle();
   if(i<embedded) {
@@ -501,8 +505,8 @@ static void apply(void) {
     if (focus[0] == video_n_audio()) { changeSpeed(1, 1); return; }
     if (video_n_audio() > 0) video_choose_audio(focus[0]);
   } else {
-    // A pessoa escolheu: a automatica nao mexe mais nesta sessao, nem se a
-    // escolha foi "Desativada".
+    // The person chose: automatic doesn't touch it anymore this session, even
+    // if the choice was "Off".
     subAuto = 0;
     subChoiceAuto = 0;
     chooseSubtitle(focus[1] - 1);
@@ -510,13 +514,14 @@ static void apply(void) {
   }
 }
 
-// LEGENDA AUTOMATICA (#129). Roda a cada quadro enquanto `subAuto` esta de pe,
-// e so decide quando da para decidir bem (lang_subtitle_auto). Os prazos existem
-// porque as duas listas podem nunca "fechar": a sonda do MKV so dispara com
-// buffer saudavel, e numa fonte lenta isso demora; o fio de legendas consulta
-// cada addon com 25 s de teto. Vencido o prazo, decide-se com o que ha.
-#define FX_AUTO_EMB_MS  30000u   // espera pelos idiomas das embutidas
-#define FX_AUTO_END_MS  60000u   // desiste de vez: legenda ligada no minuto 5 assusta
+// AUTOMATIC SUBTITLE (#129). Runs every frame while `subAuto` is up, and only
+// decides when it can decide well (lang_subtitle_auto). The deadlines exist
+// because the two lists may never "close": the MKV probe only fires with a
+// healthy buffer, and on a slow source that takes time; the subtitles thread
+// queries each addon with a 25 s ceiling. Once the deadline passes, it decides
+// with what there is.
+#define FX_AUTO_EMB_MS  30000u   // wait for the embedded ones' languages
+#define FX_AUTO_END_MS  60000u   // give up for good: a subtitle turned on at minute 5 startles
 // Language of embedded track i for the automatic pick. Many files leave the
 // tag empty ("und"); the track name often says it ("English", "English SDH").
 static const char *langEmbedded(int i) {
@@ -559,11 +564,11 @@ static void subtitleAuto(Uint32 now) {
   int nEmb, nAdd = 0, embClosed, addClosed = 1, i, r;
   Uint32 passed;
   if (!subAuto || is_open_f || !player_is_open() || !player_with_video()) return;
-  // Canal ao vivo nao tem legenda de addon nem idioma no arquivo que valha.
+  // A live channel has no addon subtitle nor a file language worth anything.
   if (player_id_channel()[0]) { subAuto = 0; return; }
-  // A lista de faixas so existe depois do sourceInfo (LG) / readTracks (Tizen).
-  // Antes dele a sonda "ja voltou" por falta de pendencia (ver
-  // video_mkv_probed) e as embutidas pareceriam fechadas e vazias.
+  // The track list only exists after sourceInfo (LG) / readTracks (Tizen).
+  // Before it the probe "already came back" for lack of a pending one (see
+  // video_mkv_probed) and the embedded ones would look closed and empty.
   if (!subAutoSince) subAutoSince = now | 1u;
   passed = now - subAutoSince;
   if (!video_n_audio() && !video_n_subtitle() && passed < 8000u) return;
@@ -571,8 +576,9 @@ static void subtitleAuto(Uint32 now) {
   if (nEmb > NV_TRACK_MAX) nEmb = NV_TRACK_MAX;
   for (i = 0; i < nEmb; i++) emb[i] = langEmbedded(i);
   embClosed = video_mkv_probed() != 0 || passed >= FX_AUTO_EMB_MS;
-  // So confia na lista dos addons quando ela e DESTE titulo: sem imdb o app
-  // nao pede legenda nenhuma (app.c), e o que estiver em memoria e do anterior.
+  // Only trusts the addons' list when it's THIS title's: without imdb the app
+  // asks for no subtitle at all (app.c), and what's in memory is the previous
+  // one's.
   ci = cat_item(player_index());
   if (ci && ci->imdb[0]) {
     nAdd = addons_n_subtitles();
@@ -634,8 +640,8 @@ void tracks_event(const SDL_Event *e) {
     if (k == SDLK_AC_BACK || k == SDLK_ESCAPE || k == SDLK_BACKSPACE) {
       syncSpeech = 0;
     } else if (!syncCaptured && (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)) {
-      // Captura no mesmo relogio que desenha a legenda. posSec sozinho e a
-      // ultima amostra do pipeline e pode atrasar ate uma atualizacao inteira.
+      // Captures on the same clock that draws the subtitle. posSec alone is the
+      // pipeline's last sample and can lag up to a whole update.
       syncTime = player_pos_subtitle_sec();
       syncOffset = 0;
       syncN = loadLines(syncOffset);

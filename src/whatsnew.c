@@ -37,7 +37,7 @@
 #define ND_X        ((NV_SCREEN_W - ND_W) * 0.5f)
 #define ND_Y        ((NV_SCREEN_H - ND_H) * 0.5f)
 #define ND_PAD        64.0f
-#define ND_FIG_W     560.0f    // coluna da figura
+#define ND_FIG_W     560.0f    // figure column
 #define ND_TXT_X     (ND_X + ND_PAD + ND_FIG_W + 56.0f)
 #define ND_TXT_W     (ND_X + ND_W - ND_PAD - ND_TXT_X)
 #define ND_FEAT_H    128.0f
@@ -92,7 +92,7 @@ static void drawMiniGuide(float x, float y, float w, float a) {
   int l, c, focusL = 1, focusC = 1;
   for (l = 0; l < 3; l++) {
     float ry = y + (float)l * stepY;
-    // rotulo da categoria
+    // category label
     gfx_color((GfxRect){ x, ry + 2.0f, 120.0f + (float)(l % 2) * 40.0f, 12.0f },
             0.5f, 0.30f, 0.31f, 0.35f, a * 0.9f);
     for (c = 0; c < 4; c++) {
@@ -107,7 +107,7 @@ static void drawMiniGuide(float x, float y, float w, float a) {
               0.5f, 0.36f + 0.05f * c, 0.38f, 0.50f + 0.06f * l, a * 0.85f);
       gfx_color((GfxRect){ cx + 40.0f, cy + 16.0f, 66.0f, 10.0f },
               0.5f, 0.42f, 0.43f, 0.47f, a * 0.9f);
-      // "agora" — barra mais forte, largura variando como grade de verdade
+      // "now" — stronger bar, width varying like a real grid
       gfx_color((GfxRect){ cx + 10.0f, cy + 46.0f, (float)(cardW - 20) * (0.55f + 0.1f * ((l + c) % 3)), 8.0f },
               0.5f, 0.55f, 0.58f, 0.68f, a * 0.95f);
       // "up next" — shorter and dimmer
@@ -153,7 +153,7 @@ void whatsnew_draw(Uint32 now) {
     gfx_light_corner(p, 28.0f / ND_H, ND_H * 0.1f, -ND_H * 0.1f, ND_H * 0.65f, ar, ag, ab, 0.22f * a);
     gfx_crop(ND_X, ND_Y + dy, ND_W, ND_H); }
 
-  // --- coluna da figura -------------------------------------------------
+  // --- figure column -------------------------------------------------
   { float fx = ND_X + ND_PAD, fy = ND_Y + dy + 178.0f;
     { TxtLine t = txt_line(TXT_CAPTION2, i18n("NEW IN NUVIO"),
                            150, 154, 165, 255);

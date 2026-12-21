@@ -142,7 +142,7 @@ EM_JS(double, nv_av, (const char *cmd, const char *txt,
       gen: 0,        // monotonic identity of the session that installed callbacks
       subTxt: "",        // ultimo texto do onsubtitlechange (issue #122)
       subUntil: 0,         // posMs at which it takes effect; 0 = until the next event
-      subN: 0,           // eventos recebidos nesta sessao (diagnostico)
+      subN: 0,           // events received this session (diagnostics)
       rect: [0, 0, 1920, 1080]
     };
   }

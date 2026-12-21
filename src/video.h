@@ -1,38 +1,40 @@
-// Reproducao de video de verdade nesta TV (webOS 4.10), por LS2 direto.
+// Real video playback on this TV (webOS 4.10), via direct LS2.
 //
-// O modulo NAO desenha nada. O video vive num PLANO DE HARDWARE separado, atras
-// da superficie GL do app; o que o app faz e abrir um buraco transparente por
-// onde esse plano aparece (ver gfx_hole). Consequencia que economiza horas:
-// glReadPixels e o servico de captura da TV NUNCA vao fotografar o video. Isso
-// e o modelo, nao defeito — verificar reproducao se faz pelo estado, ou pelo
-// access log de quem serve o arquivo.
+// The module draws NOTHING. The video lives on a separate HARDWARE PLANE, behind
+// the app's GL surface; what the app does is open a transparent hole through
+// which that plane appears (see gfx_hole). A consequence that saves hours:
+// glReadPixels and the TV's capture service will NEVER photograph the video.
+// That's the model, not a defect — checking playback is done by state, or by the
+// access log of whoever serves the file.
 //
-// Por que LS2 direto e nao StarfishMediaAPIs, tudo medido no aparelho:
-// o construtor da StarfishMediaAPIs chama exit(0) quando o processo nao casa com
-// o "exeName" do papel LS2 (nao e crash: atexit dispara e o journal fica mudo),
-// e mesmo com o papel certo ele nunca chega a falar com com.webos.media aqui —
-// responde erro 202 "Media Not Found", que e string interna da propria lib.
-// A sequencia abaixo, ao contrario, saiu de captura ls-monitor do navegador da
-// TV tocando o mesmo arquivo: e o que comprovadamente funciona.
+// Why direct LS2 and not StarfishMediaAPIs, all measured on the device:
+// the StarfishMediaAPIs constructor calls exit(0) when the process doesn't match
+// the LS2 role's "exeName" (it isn't a crash: atexit fires and the journal stays
+// silent), and even with the right role it never gets to talk to com.webos.media
+// here — it answers error 202 "Media Not Found", which is an internal string of
+// the lib itself. The sequence below, on the contrary, came from an ls-monitor
+// capture of the TV's browser playing the same file: it's what provably works.
 #ifndef NV_VIDEO_H
 #define NV_VIDEO_H
 
-// Registra no barramento e sobe o laco de eventos. 1 se deu certo.
-// Falhar aqui nao e fatal: o app segue sem video.
+// Registers on the bus and starts the event loop. 1 if it worked. Failing here
+// isn't fatal: the app goes on without video.
 int  video_start(void);
-// O MESMO, para quem se oferece sozinho (o trailer do detalhe): segue o recuo
-// de ls_log.h e desiste depois de poucas recusas, em vez de chamar
-// LSRegister a cada 15 s pela sessao inteira (registros 1720-1774). Onde nao
-// ha hub LS2 e so o video_start.
+// THE SAME, for whoever offers itself (the detail page trailer): follows
+// ls_log.h's backoff and gives up after a few refusals, instead of calling
+// LSRegister every 15 s for the whole session (logs 1720-1774). Where there's
+// no LS2 hub it's just video_start.
 int  video_start_auto(void);
-// 1 quando o hub LS2 negou o registro por PERMISSAO (LS_ERROR_CODE_PERMISSION)
-// nesta sessao: nenhum video abre, e o player diz isso em vez de "nao foi
-// possivel abrir a fonte" — a fonte nao tem culpa.
+// 1 when the LS2 hub denied registration for PERMISSION
+// (LS_ERROR_CODE_PERMISSION)
+// this session: no video opens, and the player says so instead of "couldn't
+// open the source" — the source isn't to blame.
 int  video_log_denied(void);
 
-// Comeca a tocar. `url` e http(s):// ou file://. NAO mandar mediaTransportType:
-// o transporte sai do prefixo da URL, e mandar o campo faz o load aceitar,
-// devolver mediaId e nunca buscar o arquivo — falha silenciosa.
+// Starts playing. `url` is http(s):// or file://. DON'T send
+// mediaTransportType:
+// the transport comes from the URL prefix, and sending the field makes the load
+// accept, return a mediaId and never fetch the file — silent failure.
 int  video_play(const char *url);
 // Same, starting at `segundos`: on LG the load holds "play" until it has
 // sought, so the first frame shown is already at that second.
@@ -51,14 +53,14 @@ int  video_open_youtube(const char *yt);
 // The TV's answer when that launch failed (its errorText), else "".
 const char *video_youtube_error(void);
 
-// Chamar UMA VEZ POR QUADRO. Hoje serve ao prazo do recuo de Dolby Vision
-// (ver o comentario em video.c): sem esta batida, um arquivo que a TV recusa
-// com DolbyHdrInfo ficaria sem imagem ate o usuario desistir e sair.
+// Call ONCE PER FRAME. Today it serves the Dolby Vision fallback deadline (see
+// the comment in video.c): without this beat, a file the TV refuses with
+// DolbyHdrInfo would have no image until the user gave up and left.
 void video_pump(void);
 void video_stop(void);
 void video_pause(int paused);
-// Volume do pipeline, 0..100 (uMS setVolume). Existe para o trailer mudo no
-// fundo da pagina de titulo (trailer.h); a reproducao normal nao mexe nisto.
+// Pipeline volume, 0..100 (uMS setVolume). Exists for the muted trailer in the
+// background of the title page (trailer.h); normal playback doesn't touch this.
 void video_volume(int pct);
 void video_fetch(double seconds);
 // Playback speed (1.0 = normal). Supported on webOS through uMS setPlayRate;
@@ -66,113 +68,118 @@ void video_fetch(double seconds);
 void video_speed(double rate);
 double video_speed_current(void);
 
-// Retangulo do plano de video, em coordenadas de tela 1920x1080. Fica preso a
-// tela: pedir origem negativa ou tamanho maior que o painel APAGA o plano — um
-// plano de hardware nao recorta o excedente. Para ampliar, use a funcao abaixo.
+// Rectangle of the video plane, in 1920x1080 screen coordinates. It's pinned to
+// the
+// screen: asking for a negative origin or a size larger than the panel DARKENS
+// the plane — a hardware plane doesn't crop the excess. To enlarge, use the
+// function below.
 void video_window(int x, int y, int w, int h);
 
-// Zoom de verdade: recorta a FONTE (coordenadas do quadro decodificado, ver
-// video_width/video_height) e desenha no destino (coordenadas de tela). Pedir
-// um pedaco menor da fonte para o mesmo destino e o que amplia a imagem, e o
-// que tira da vista a barra preta embutida no quadro.
+// Real zoom: crops the SOURCE (decoded frame coordinates, see
+// video_width/video_height) and draws to the destination (screen coordinates).
+// Asking for a smaller piece of the source for the same destination is what
+// enlarges the image, and what takes the black bar embedded in the frame out of
+// view.
 void video_window_source(int sx, int sy, int sw, int sh,
                         int dx, int dy, int dw, int dh);
 
-// 1 quando o alvo CONSEGUE recortar a fonte; 0 quando so sabe encaixar e
-// esticar. Quem oferece os modos de aspecto pergunta antes, para nao anunciar
-// um zoom que nao vai acontecer.
+// 1 when the target CAN crop the source; 0 when it only knows fit and stretch.
+// Whoever offers the aspect modes asks first, so as not to announce a zoom that
+// won't happen.
 //
-// MEDIDO na QN85Q70AAGXZD (Tizen 6.0), testando a API na propria TV:
-//   * setVideoRoi EXISTE mas so vale para video 360. Valores fora de 0..1 dao
-//     InvalidValuesError e valores DENTRO de 0..1 dao NotSupportedErr — a troca
-//     de erro e a prova: 0..1 passa na validacao e a implementacao recusa.
-//   * setDisplayRect aceita retangulo MAIOR que a tela, mas exige x e y >= 0.
-//     "-521,-79 2966x1242" -> InvalidValuesError; "0,0,2966x1242" -> OK. Sem
-//     origem negativa nao ha como centralizar o recorte.
-//   * setDisplayMethod so tem LETTER_BOX, FULL_SCREEN e AUTO_ASPECT_RATIO.
-//     CROPPED_FULL, ORIGIN_SIZE, DST_ROI e ORIGIN_OR_LETTER: InvalidValuesError.
+// MEASURED on the QN85Q70AAGXZD (Tizen 6.0), testing the API on the TV itself:
+// * setVideoRoi EXISTS but only applies to 360 video. Values outside 0..1 give
+// InvalidValuesError and values INSIDE 0..1 give NotSupportedErr — the change
+// of error is the proof: 0..1 passes validation and the implementation refuses.
+// * setDisplayRect accepts a rectangle LARGER than the screen, but requires x
+//   and y >= 0.
+// "-521,-79 2966x1242" -> InvalidValuesError; "0,0,2966x1242" -> OK. Without a
+// negative origin there's no way to center the crop.
+// * setDisplayMethod only has LETTER_BOX, FULL_SCREEN and AUTO_ASPECT_RATIO.
+// CROPPED_FULL, ORIGIN_SIZE, DST_ROI and ORIGIN_OR_LETTER: InvalidValuesError.
 //
-// Com essas tres, encaixar e esticar saem; recortar e ampliar nao saem.
+// With those three, fit and stretch work; crop and enlarge don't.
 int  video_crop_source(void);
-// Manda de novo ao plano o ultimo par fonte/destino, sem o dedup. Existe para
-// o trailer (trailer.c): o pipeline prende o plano em mais de um ponto depois
-// do load e pode engolir um recorte pedido cedo.
+// Sends the last source/destination pair to the plane again, without dedup.
+// Exists for the trailer (trailer.c): the pipeline pins the plane at more than
+// one point after the load and may swallow a crop requested early.
 void video_crop_reapply(void);
 
-// URL da reproducao corrente ("" quando nao ha). Existe para a folha de
-// faixas mandar o mkvass.c ler a legenda ASS de dentro do MESMO arquivo que
-// esta tocando — e a unica coisa que identifica o arquivo, nos dois alvos.
+// URL of the current playback ("" when there's none). Exists so the tracks
+// sheet can tell mkvass.c to read the ASS subtitle from inside the SAME file
+// that's playing — it's the only thing that identifies the file, on both
+// targets.
 const char *video_url_current(void);
 double video_pos(void);      // segundos decorridos
 double video_duration(void);  // 0 enquanto desconhecida
 
-// Segundo em que comecam os CREDITOS, ou 0 quando o arquivo nao diz. Sai do
-// capitulo final do Matroska, lido no mesmo trecho de cabecalho que ja e
-// baixado para descobrir o idioma das faixas — ver mkv.h. Vale so para MKV com
-// capitulos; quem chama precisa de um plano B.
+// Second at which the CREDITS start, or 0 when the file doesn't say. Comes from
+// the final Matroska chapter, read in the same header excerpt already
+// downloaded to find the tracks' language — see mkv.h. Only applies to MKV with
+// chapters; the caller needs a plan B.
 double video_credits(void);
-double video_buffer_end(void); // ate onde o buffer cobre (s); 0 se desconhecido
-// Ha quanto tempo (ms) o pipeline esta parado esperando dados, do par de
-// eventos bufferingStart/bufferingEnd do uMS; 0 quando NAO esta bufferizando.
+double video_buffer_end(void); // how far the buffer covers (s); 0 if unknown
+// How long (ms) the pipeline has been stopped waiting for data, from uMS's
+// bufferingStart/bufferingEnd event pair; 0 when NOT buffering.
 //
-// Existe porque encher e esvaziar o buffer nao passa por `paused` nem por
-// erro: uma fonte que morre no meio da reproducao deixa o app com imagem
-// congelada e video_failed() em 0 para sempre. Quem vigia fonte de canal
-// (app.c) precisa deste numero para saber que a fonte morreu sem dizer.
+// Exists because filling and emptying the buffer doesn't go through `paused` or
+// an error: a source that dies mid-playback leaves the app with a frozen image
+// and video_failed() at 0 forever. Whoever watches a channel source (app.c)
+// needs this number to know the source died without saying.
 unsigned video_buffering_ms(void);
-// Afirmacao de Dolby Vision da FONTE escolhida (o addon descreve o arquivo).
-// Chamar ANTES de video_play/definir_fonte: e o que decide o hdrType que o
-// ACB descreve ao tv.display.
+// Dolby Vision claim of the chosen SOURCE (the addon describes the file). Call
+// BEFORE video_play/definir_fonte: it's what decides the hdrType the ACB
+// describes to tv.display.
 void video_set_dv(int dv);
 
-// CABECALHOS QUE O ADDON EXIGE (behaviorHints.proxyHeaders), uma linha
-// "Nome: valor" por cabecalho. Chamar ANTES de video_play, junto com
-// video_set_dv. String vazia limpa.
+// HEADERS THE ADDON REQUIRES (behaviorHints.proxyHeaders), one "Name: value"
+// line per header. Call BEFORE video_play, together with video_set_dv. An empty
+// string clears.
 //
-// MEDIDO NA C9 em 18/09, com o addon de um relato: o CDN responde 403 sem
-// Referer e 200 com ele — e cobra em CADA SEGMENTO, nao so na playlist, entao
-// nao adianta so buscar a lista com cabecalho e entregar o resto ao pipeline.
-// Provado que a TV sabe faze-lo:
-//   gst-launch-1.0 souphttpsrc location=<url> ! fakesink            -> Forbidden
-//   ... extra-headers="headers,Referer=(string)\"<ref>\"" ! fakesink -> baixa
+// MEASURED ON THE C9 on 18/09, with a report's addon: the CDN answers 403
+// without Referer and 200 with it — and demands it on EACH SEGMENT, not just the
+// playlist, so it's no use fetching only the list with headers and handing the
+// rest to the pipeline. Proven that the TV can do it:
+// gst-launch-1.0 souphttpsrc location=<url> ! fakesink            -> Forbidden
+// ... extra-headers="headers,Referer=(string)\"<ref>\"" ! fakesink -> downloads
 void video_set_headers(const char *cabs);
 // The same lines, for whoever else fetches the source (subtitle extractor).
 const char *video_headers_current(void);
 
-// A fonte e MP4? Chamar ANTES de video_play, junto com video_set_dv.
+// Is the source MP4? Call BEFORE video_play, together with video_set_dv.
 //
-// Serve para NAO sondar o cabecalho Matroska num arquivo que nunca vai ter um.
-// Essa sonda baixa o inicio do arquivo pela MESMA conexao que esta
-// transmitindo, e num MP4 ela e trabalho garantidamente perdido — o proprio
-// log dizia "nenhuma faixa lida" toda vez.
+// Serves to NOT probe the Matroska header on a file that will never have one.
+// That probe downloads the start of the file over the SAME connection that's
+// streaming, and on an MP4 it's guaranteed wasted work — the log itself said
+// "no track read" every time.
 void video_set_mp4(int ehMp4);
 int    video_playing(void);
-int    video_ready(void);   // 1 depois do loadCompleted
-int    video_active(void);    // 1 assim que ha mediaId — e o que abre o furo
-int    video_failed(void);   // 1 depois de um errorText real na fonte atual
-int    video_error_code(void);   // ultimo errorCode real do uMS na fonte atual (0 = nenhum)
-int    video_audio_not_supported(void);  // uMS errorCode 200: video segue sem som
-int    video_finished(void); // 1 depois do fim de fluxo (endOfStream) da fonte atual
+int    video_ready(void);   // 1 after loadCompleted
+int    video_active(void);    // 1 as soon as there's a mediaId — it's what opens the hole
+int    video_failed(void);   // 1 after a real errorText on the current source
+int    video_error_code(void);   // last real uMS errorCode on the current source (0 = none)
+int    video_audio_not_supported(void);  // uMS errorCode 200: video goes on without sound
+int    video_finished(void); // 1 after end of stream (endOfStream) of the current source
 
-// --- faixas -----------------------------------------------------------------
-// Tudo isto sai do evento sourceInfo da assinatura do uMS: o addon nao informa
-// nada disso, e so o pipeline sabe o que ha DENTRO do arquivo.
+// --- tracks -----------------------------------------------------------------
+// All of this comes from the uMS subscription's sourceInfo event: the addon
+// reports none of it, and only the pipeline knows what's INSIDE the file.
 
-// A lista precisa caber inteira para casar os ordinais com o Matroska.
-// Releases com 43 legendas ultrapassavam o antigo teto de 32: nenhuma faixa
-// recebia codec/ordinal e a legenda nunca passava da TV para o estilo do app.
+// The list needs to fit whole to match the ordinals with Matroska. Releases
+// with 43 subtitles exceeded the old ceiling of 32: no track got codec/ordinal
+// and the subtitle never went from the TV to the app's style.
 #define NV_TRACK_MAX 128
 
 typedef struct {
   char label2[48];   // "Ingles · Atmos 5.1" ou "Legenda 3"
-  char lang[8];    // "en"; vazio quando o arquivo nao etiqueta
-  int  number;       // indice que o selectTrack espera
-  int  ordinalMkv;   // ordinal de subtitleTrack do AVPlay; -1 se nao informado
+  char lang[8];    // "en"; empty when the file doesn't tag
+  int  number;       // index selectTrack expects
+  int  ordinalMkv;   // AVPlay's subtitleTrack ordinal; -1 if not reported
   int  numberMkv;    // Matroska TrackNumber (0 = unknown); numero < 0 = track the
                      // TV does not list (PGS), drawn by the app
-  // CodecID do Matroska ("S_TEXT/ASS", "S_TEXT/UTF8", "S_HDMV/PGS"), lido do
-  // cabecalho do MKV; vazio fora de MKV. A folha de faixas marca a legenda
-  // ASS com isto (#92): e a faixa que o pipeline da TV desenha mal.
+  // Matroska CodecID ("S_TEXT/ASS", "S_TEXT/UTF8", "S_HDMV/PGS"), read from the
+  // MKV header; empty outside MKV. The tracks sheet marks the ASS subtitle with
+  // this (#92): it's the track the TV's pipeline draws badly.
   char codec[24];
 } VideoTrack;
 
@@ -180,52 +187,55 @@ int  video_n_audio(void);
 int  video_n_subtitle(void);
 const VideoTrack *video_audio(int i);
 const VideoTrack *video_subtitle(int i);
-int  video_subtitle_ordinal_mkv(int i); // ordinal Tizen para casar com TrackEntry
-// Sonda do cabecalho do MKV (idioma, codec e ordinal das legendas): 0 = ainda
-// nao voltou (pendente ou rodando), 1 = voltou (com ou sem par), 2 = nao ha
-// sonda (fonte MP4, sem URL). A folha de legendas espera o 1 antes de decidir
-// se a faixa ASS vai ao overlay do app ou fica com a TV (#92).
+int  video_subtitle_ordinal_mkv(int i); // Tizen ordinal to match with TrackEntry
+// MKV header probe (language, codec and ordinal of the subtitles): 0 = not back
+// yet (pending or running), 1 = back (with or without a match), 2 = no probe
+// (MP4 source, no URL). The subtitles sheet waits for 1 before deciding whether
+// the ASS track goes to the app's overlay or stays with the TV (#92).
 int  video_mkv_probed(void);
-// Dispara a sonda ja, sem esperar o gatilho de buffer. Inocuo se ja rodou.
+// Fires the probe now, without waiting for the buffer trigger. Harmless if it
+// already ran.
 void video_probe_mkv_now(void);
 int  video_audio_current(void);
 int  video_subtitle_current(void);   // -1 = desligada
 
 void video_choose_audio(int i);
 void video_choose_subtitle(int i);   // -1 desliga
-// Texto da legenda EMBUTIDA em vigor quando o player nativo nao a desenha
-// (Samsung: o AVPlay so entrega o texto no onsubtitlechange, issue #122).
-// Devolve 1 e preenche `dst` quando ha fala na tela agora; 0 no webOS (o uMS
-// desenha) e no Mac.
+// Text of the EMBEDDED subtitle in effect when the native player doesn't draw
+// it (Samsung: AVPlay only delivers the text in onsubtitlechange, issue #122).
+// Returns 1 and fills `dst` when there's a line on screen now; 0 on webOS (uMS
+// draws) and on the Mac.
 int  video_subtitle_native(char *dst, int size);
 
-// Legenda de arquivo externo (OpenSubtitles). O uMS baixa e sincroniza
-// sozinho; o app so passa a URL.
+// External file subtitle (OpenSubtitles). uMS downloads and syncs by itself;
+// the app only passes the URL.
 void video_subtitle_external(const char *url);
-// O uMS identifica o formato pela extensao da URI. Addons costumam entregar
-// /file/123 sem .srt; esta funcao torna a URI reconhecivel sem mudar o arquivo.
+// uMS identifies the format by the URI's extension. Addons usually deliver
+// /file/123 without .srt; this function makes the URI recognizable without
+// changing the file.
 void video_normalize_url_subtitle(const char *url, char *dst, unsigned size);
 
-// --- ESTILO DA LEGENDA -------------------------------------------------------
+// --- SUBTITLE STYLE -------------------------------------------------------
 //
-// PROVADO NO APARELHO (LG C9, webOS 4.10, 2026-09-02) com um filme tocando: os
-// cinco metodos abaixo mudam a legenda na tela de verdade. O teste foi visual e
-// nao pelo retorno, porque o uMS responde `returnValue:true` PARA QUALQUER
-// COISA — ele aceitou ate valores que eu inventei para `charEdgeType`. Nesta
-// API o codigo de retorno nao e evidencia de nada.
+// PROVEN ON THE DEVICE (LG C9, webOS 4.10, 2026-09-02) with a movie playing:
+// the five methods below really change the subtitle on screen. The test was
+// visual and not by the return, because uMS answers `returnValue:true` TO
+// ANYTHING — it accepted even values I invented for `charEdgeType`. In this API
+// the return code is evidence of nothing.
 //
-// A legenda e desenhada pelo PIPELINE, abaixo da superficie GL: ela nao aparece
-// em glReadPixels, igual ao video. Verificar mudanca aqui exige olhar a tela.
+// The subtitle is drawn by the PIPELINE, below the GL surface: it doesn't
+// appear in glReadPixels, same as the video. Checking a change here requires
+// looking at the screen.
 //
-// Os valores sao os indices das opcoes oferecidas na folha, nao os do uMS: a
-// traducao para o vocabulario do aparelho mora em video.c, que e quem conhece o
-// pipeline.
+// The values are the indices of the options offered in the sheet, not uMS's:
+// the translation to the device's vocabulary lives in video.c, which is what
+// knows the pipeline.
 typedef struct {
   int size2;    // 50..200%, passo 10 (100 = padrao)
   int color;        // indice em VIDEO_SUB_COLORS
-  int bg;      // 0 nenhum; 1..4 = escuro 25/50/75/100%
+  int bg;      // 0 none; 1..4 = dark 25/50/75/100%
   int pos2;    // -20..50, passo 5 (padrao 5); quantizado no uMS
-  int border;      // 0 nenhuma, 2 sombra projetada (1 legado migra para 2)
+  int border;      // 0 none, 2 drop shadow (legacy 1 migrates to 2)
   int delayMs;   // negativo adianta
   int opacity;  // 0..3 = texto 100/75/50/25%
   int bold_on;    // 0 Netflix Sans Regular, 1 Netflix Sans Medium
@@ -233,51 +243,55 @@ typedef struct {
 } VideoSubtitleStyle;
 
 #define VIDEO_SUB_NCORES 6
-// Nomes que o uMS aceita em charColor. Expostos porque a folha desenha os
-// rotulos e precisa da mesma ordem.
+// Names uMS accepts in charColor. Exposed because the sheet draws the labels
+// and needs the same order.
 extern const char *const VIDEO_SUB_COLORS[VIDEO_SUB_NCORES];
 extern const char *const VIDEO_SUB_COLORS_PT[VIDEO_SUB_NCORES];
 
-// Aplica agora, se houver sessao. O estilo fica GUARDADO e e reaplicado a cada
-// load: o pipeline nasce de novo a cada video e nao carrega o ajuste anterior.
+// Applies now, if there's a session. The style is SAVED and reapplied on each
+// load: the pipeline is born again for each video and doesn't carry the
+// previous setting.
 void video_subtitle_style(const VideoSubtitleStyle *e);
 
-// Verdade sobre o fluxo, para os selos da tela nao mentirem.
+// Truth about the stream, so the screen's badges don't lie.
 int  video_has_atmos(void);
-// 1 so quando o hdrType do PIPELINE diz DolbyVision. A afirmacao da fonte
-// (video_set_dv) nao entra aqui de proposito: ver o comentario em video.c.
+// 1 only when the PIPELINE's hdrType says DolbyVision. The source's claim
+// (video_set_dv) doesn't enter here on purpose: see the comment in video.c.
 int  video_has_dolby_vision(void);
 const char *video_hdr(void);   // hdrType cru: "none", "HDR10", "DolbyVision"...
-// Dimensoes do QUADRO decodificado, do videoInfo. Sao elas que dao a proporcao
-// usada pelos modos de zoom do player.
+// Dimensions of the decoded FRAME, from videoInfo. They give the aspect used by
+// the player's zoom modes.
 int  video_width(void);
 int  video_height(void);
-// Taxa do fluxo decodificado quando o player a informou; 0 = desconhecida.
+// Rate of the decoded stream when the player reported it; 0 = unknown.
 double video_fps_current(void);
 
-// --- TELA PRETA COM AUDIO TOCANDO -------------------------------------------
+// --- BLACK SCREEN WITH AUDIO PLAYING
+// -------------------------------------------
 //
-// NAO DA PARA DETECTAR, e isso foi MEDIDO neste aparelho, nao suposto: o uMS
-// reporta videoInfo, sourceInfo e loadCompleted normalmente nos arquivos que
-// ficam sem imagem (caso registrado: videoInfo 3840x1606 hdrType=DolbyVision,
-// loadCompleted em 3212 ms, tela preta com o audio correndo). Nao existe no uMS
-// sinal de QUADRO EXIBIDO — o currentTime avanca puxado pelo audio. A tentativa
-// de recuo automatico por prazo esta registrada como removida em video.c.
+// IT CAN'T BE DETECTED, and that was MEASURED on this device, not assumed: uMS
+// reports videoInfo, sourceInfo and loadCompleted normally on files left
+// without an image (recorded case: videoInfo 3840x1606 hdrType=DolbyVision,
+// loadCompleted in 3212 ms, black screen with audio running). There's no
+// DISPLAYED FRAME signal in uMS — currentTime advances pulled by the audio. The
+// attempt at an automatic deadline fallback is recorded as removed in video.c.
 //
-// Os dois recuos automaticos que EXISTEM cobrem o caso em que o pipeline
-// desmente a fonte (pedimos DolbyVision e o hdrType volta HDR10 ou none). O
-// caso que sobra e o pior: o pipeline CONFIRMA DolbyVision, o ACB aceita, e nao
-// ha quadro. Recuar automaticamente ali quebraria o DV que funciona de verdade
-// nos MP4 perfil 5 e 8 — e por isso a saida e a pessoa dizer que a tela esta
-// preta, em vez de o app adivinhar.
+// The two automatic fallbacks that DO EXIST cover the case where the pipeline
+// contradicts the source (we ask for DolbyVision and hdrType comes back HDR10
+// or none). The case left is the worst: the pipeline CONFIRMS DolbyVision, the
+// ACB accepts, and there's no frame. Falling back automatically there would
+// break the DV that really works on profile 5 and 8 MP4s — and that's why the
+// way out is the person saying the screen is black, instead of the app
+// guessing.
 //
-// video_force_sdr recarrega a MESMA fonte, na posicao atual, sem afirmar HDR
-// nenhum. A escolha vale pela sessao: uma recuperacao posterior do pipeline nao
-// traz o Dolby Vision de volta pelas costas.
+// video_force_sdr reloads the SAME source, at the current position, without
+// claiming any HDR. The choice lasts the session: a later pipeline recovery
+// doesn't bring Dolby Vision back behind your back.
 //
-// video_can_force_sdr diz se o alvo tem o que renegociar — so o webOS tem.
-// No Tizen o HDR e decidido pelo AVPlay do firmware e nao ha equivalente; a
-// interface usa isto para nao oferecer um botao que nao faz nada.
+// video_can_force_sdr says whether the target has anything to renegotiate —
+// only webOS does. On Tizen HDR is decided by the firmware's AVPlay and there's
+// no equivalent; the interface uses this to not offer a button that does
+// nothing.
 int  video_can_force_sdr(void);
 void video_force_sdr(void);
 

@@ -2269,7 +2269,7 @@ static int readManifest(int iAddon, const char *base, Decl *out2, int max,
 #define CAT_THREADS 3
 
 typedef struct {
-  const Decl *d;        // so para quem monta; o fio le as copias abaixo
+  const Decl *d;        // only for the builder; the thread reads the copies below
   char base[800], kind[8], id[96];
   CatItem items[MAX_BY_ROW];
   int  n;

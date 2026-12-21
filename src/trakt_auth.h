@@ -38,7 +38,7 @@ void trakt_auth_begin(void);
 void trakt_auth_step(unsigned nowMs);
 
 TraState   trakt_auth_state(void);
-const char *trakt_auth_code(void);    // user_code, para exibir
+const char *trakt_auth_code(void);    // user_code, to display
 const char *trakt_auth_url(void);       // verification_url
 const char *trakt_auth_error(void);
 

@@ -191,7 +191,7 @@ static const struct { int body_text, weight; } STYLES[TXT_NSOURCES] = {
   { NV_FT_TITLE3,  WEIGHT_BOLD   },   // nome dentro do card destaque
   { NV_FT_HEADLINE, WEIGHT_SEMIBOLD }, // cabecalho de fileira
   { NV_FT_BODY,     WEIGHT_MEDIUM },   // button label, episode title
-  { NV_FT_CALLOUT,  WEIGHT_MEDIUM },   // linha de genero
+  { NV_FT_CALLOUT,  WEIGHT_MEDIUM },   // genre line
   { NV_FT_CAPTION,  WEIGHT_REGULAR },  // sinopse, texto corrido
   { NV_FT_CAPTION2, WEIGHT_REGULAR },  // creditos, datas, rotulos
   // Below the 23px minimum that tvOS establishes for TEXT — but this is not text

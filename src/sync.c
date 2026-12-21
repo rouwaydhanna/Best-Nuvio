@@ -610,7 +610,7 @@ static int pasteArray(char **accum, const char *page) {
   if (!a || !b || b <= a) return 0;
   a++;
   while (a < b && (unsigned char)*a <= ' ') a++;
-  if (a >= b) return 1;                      // pagina vazia: nada a colar
+  if (a >= b) return 1;                      // empty page: nothing to paste
   fa = strrchr(*accum, ']');
   if (!fa) return 0;
   in = (size_t)(fa - *accum);
@@ -1360,7 +1360,7 @@ int sync_push_credential(const char *provider, const char *credJson) {
   char *r;
   int st = 0, ok;
   if (!session_logged_in() || !provider || !*provider || !credJson || !*credJson) return 0;
-  // -1, como qualquer recusa 4xx: quem chamou encerra a pendencia.
+  // -1, like any 4xx refusal: the caller closes the pending item.
   if (credAlreadyRefused(provider)) return -1;
   jsw_start(&w);
   jsw_obj_ini(&w);

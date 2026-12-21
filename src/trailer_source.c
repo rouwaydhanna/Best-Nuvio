@@ -37,7 +37,7 @@ int trailer_source_order(int setting, int tizen, int order[3]) {
     if (exists(setting, tizen)) order[n++] = setting;
     return n;
   }
-  // Valor desconhecido (ajustes.txt de outra versao) le como Automatico.
+  // Unknown value (ajustes.txt from another version) reads as Automatic.
   for (i = 0; i < 3; i++)
     if (exists(AUTO[i], tizen)) order[n++] = AUTO[i];
   return n;
@@ -54,7 +54,7 @@ TrailerDecision trailer_source_choose(int setting, int tizen, const TrailerCandi
     int answered = 1;
     switch (order[i]) {
       case TRF_APPLE:
-        if (c->appleFailed) continue;   // ja deu erro nesta tentativa: cede
+        if (c->appleFailed) continue;   // already failed in this attempt: yields
         u = c->apple; answered = c->appleAnswered; break;
       case TRF_IMDB:    u = c->imdb;    answered = c->imdbAnswered; break;
       case TRF_YOUTUBE: u = c->youtube; answered = c->youtubeAnswered; break;

@@ -7,8 +7,8 @@
 #include <string.h>
 #include <strings.h>
 
-/* Remove somente extensao e sufixos proprios de legenda. Os demais termos,
- * inclusive episodio, resolucao e grupo de release, precisam ser iguais. */
+/* Removes only the extension and subtitle-specific suffixes. The other terms,
+ * including episode, resolution and release group, must be equal. */
 static int submatch_suffix(const char *word) {
   static const char *const suffixes[] = {
     "pt", "br", "ptbr", "pob", "por", "portuguese", "eng", "en", "english",

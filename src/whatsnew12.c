@@ -199,7 +199,7 @@ static void figGuideList(float x, float y, float a, Uint32 now) {
       { TxtLine t = txt_line(TXT_CAPTION, N[i], f ? settings_ink_focus() : 230, f ? settings_ink_focus() : 232,
                                f ? settings_ink_focus() : 238, 255);
         txt_draw_alpha(t, x + 14.0f, ly + 11.0f, a); }
-      // Dois blocos de programa por linha, largura = duracao.
+      // Two program blocks per line, width = duration.
       { float bx = TRACK_X + BLOCK[i][0] * TRACK_W;
         float bw = BLOCK[i][1] * TRACK_W;
         gfx_color((GfxRect){ bx, ly + 6.0f, bw - 4.0f, LIN_H - 12.0f }, 0.35f,
@@ -359,7 +359,7 @@ void whatsnew12_draw(Uint32 now) {
     dx = (1.0f - s) * 44.0f * (float)(direction >= 0 ? 1 : -1);
     ap = a * (0.30f + 0.70f * s); }
 
-  // --- coluna da figura ------------------------------------------------------
+  // --- figure column ------------------------------------------------------
   { float fx = N12_X + N12_PAD + dx, fy = N12_Y + dy + 176.0f;
     { TxtLine t = txt_line(TXT_CAPTION2, i18n("NEW IN 1.2"),
                              150, 154, 165, 255);

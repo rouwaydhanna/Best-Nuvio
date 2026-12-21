@@ -4896,7 +4896,7 @@ void home_draw(Uint32 now) {
           // With the single 640 ceiling each poster cost 2.4 MB and the cache
           // overflowed at ~40 textures, evicting what was still on screen.
           GLuint t = path_str ? tex_get_larg(path_str, w) : 0;
-          // ARTE CHEGANDO: so esvanece quem foi visto esperando (reveal.h).
+          // ART ARRIVING: only what was seen waiting fades in (reveal.h).
           float aArt = reveal_art(cardReveal(r,c), t != 0, now);
           // FOCUS RING: 4 px of #FFFFFF, OUTSIDE the art.
           //

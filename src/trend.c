@@ -12,7 +12,7 @@
 
 typedef struct {
   char key2[192];
-  char since[12];                 // data da lista anterior
+  char since[12];                 // date of the previous list
   int  n;
   char imdb[TD_ITEMS][24];        // ordem de HOJE
   int  delta[TD_ITEMS];
@@ -111,7 +111,7 @@ void tend_register(const CatRow *f, const CatItem *items) {
       for (j = 0; j < nAnt; j++)
         if (!strcmp(lAnt[j], queue.imdb[k])) { found = j; break; }
       if (found < 0) { queue.new_one[k] = 1; queue.delta[k] = 0; }
-      else queue.delta[k] = found - k;     // estava em j, agora em k: subiu j-k
+      else queue.delta[k] = found - k;     // was at j, now at k: rose j-k
     }
   }
 

@@ -217,7 +217,7 @@ static int watched_ep_season_u(const char *imdb, int season, WatchedPair *out2, 
   int i, k = 0;
   base(imdb, id, sizeof id);
   if (!id[0]) return 0;
-  for (i = 0; i < n; i++) {                 // saida nula = contagem, ver acima
+  for (i = 0; i < n; i++) {                 // null output = count, see above
     if (map[i].temp != season || strcmp(map[i].id, id)) continue;
     if (out2) {
       if (k >= max) break;

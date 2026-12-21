@@ -1,4 +1,4 @@
-// Ver throughput.h. Aritmetica pura: tests/throughput.sh compila isto sozinho.
+// See throughput.h. Pure arithmetic: tests/throughput.sh compiles this alone.
 #include "throughput.h"
 #include <stdio.h>
 #include <stdlib.h>
