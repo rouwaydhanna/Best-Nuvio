@@ -1283,7 +1283,7 @@ void stream_sheet_draw(Uint32 now) {
   // lista inteira, e chama-lo por linha seria n^2 a cada quadro.
   //
   // 1.6.22: it is the score's pick ("Best for this TV"), first in the list;
-  // the remembered source keeps its own "previous pick" mark.
+  // the remembered source keeps its own "Last used" mark.
   int auto_f = bestVis;
   for(int row=0;row<nf;row++) {
     float y=SHEET_TOP+visY[row]-scroll;
@@ -1367,8 +1367,8 @@ void stream_sheet_draw(Uint32 now) {
       float ar, ag, ab;
       TxtLine m;
       GfxRect pil;
-      const char *rot = (i == preferred && i == auto_f) ? "Your previous pick · best for this TV"
-                      : (i == preferred) ? "Your previous pick"
+      const char *rot = (i == preferred && i == auto_f) ? "Last used · best for this TV"
+                      : (i == preferred) ? "Last used"
                       : "Best for this TV";
       settings_accent(&ar, &ag, &ab);
       // Sobre linha clara a pilula veste a superficie de repouso da linha
