@@ -899,8 +899,8 @@ static const char *FS_BODY[GFX_NMODES] = {
   "  gl_FragColor = nv_dither(c, min(w, 1.0) * 0.5 * uCor.a);\n"
   "}\n",
 
-  // GFX_GLASS_TOP: uPar indica a origem na faixa capturada; foco/varre,
-  // seu tamanho. A arte de tras participa da cor do vidro a cada quadro.
+  // GFX_GLASS_TOP: uPar gives the origin in the captured strip; foco/varre, its
+  // size. The art behind takes part in the glass color every frame.
   "void main(){\n"
   "  float m = borda(sdf(vUv, uRaio, uAspect));\n"
   "  if (m <= 0.001) discard;\n"
@@ -934,10 +934,10 @@ static const struct { int sdf, cover; } NEEDS[GFX_NMODES] = {
   {0,0},   /* GFX_BELL — vector glyph, no texture and no rectangle SDF */
   {1,0}    /* GFX_SKELETON — SDF for the card corners */,
   {0,0},   /* GFX_LINE — distance to the segment, no rectangle SDF */
-  {0,0},   /* GFX_SKY — procedural, sem textura */
+  {0,0},   /* GFX_SKY — procedural, no texture */
   {1,0},   /* GFX_COLOR_GRAD — SDF do GFX_COLOR */
   {1,0},   /* GFX_RING_GRAD — SDF do GFX_RING */
-  {0,0},   /* GFX_AMBIENT — procedural, tela cheia */
+  {0,0},   /* GFX_AMBIENT — procedural, full screen */
   {1,0}    /* GFX_GLASS_TOP — mascara arredondada */
 };
 
@@ -1514,8 +1514,8 @@ void gfx_crop(float x, float y, float w, float h) {
 }
 void gfx_no_crop(void) { glDisable(GL_SCISSOR_TEST); }
 
-// Vidro da barra. A copia tem somente 1120x128 unidades de layout; o filtro
-// trabalha em 280x32. A largura animada da capsula nunca realoca texturas.
+// Bar glass. The copy is only 1120x128 layout units; the filter works at
+// 280x32. The capsule's animated width never reallocates textures.
 #define GLASS_X 400.0f
 #define GLASS_W 1120.0f
 #define GLASS_H 128.0f
@@ -1596,8 +1596,8 @@ void gfx_glass_top_capture(void) {
   glDisable(GL_BLEND);
   glViewport(0, 0, GLASS_BW, GLASS_BH);
   GfxRect full = {0, 0, NV_SCREEN_W, NV_SCREEN_H};
-  // As duas passadas invertem y duas vezes; a copia conserva a orientacao
-  // do framebuffer, tratada explicitamente pelo shader de composicao.
+  // The two passes flip y twice; the copy keeps the framebuffer orientation,
+  // handled explicitly by the composition shader.
   glBindFramebuffer(GL_FRAMEBUFFER, glassFbo[0]);
   gfx_rect(full, glassCopy, GFX_BLUR, 0, 1.35f / GLASS_BW, 0,
             0, 0, 0, 0, 1);

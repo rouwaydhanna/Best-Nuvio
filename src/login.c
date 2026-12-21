@@ -167,7 +167,7 @@ void login_draw(Uint32 now) {
         GfxRect r = { frame.x + 16.0f, frame.y + 16.0f,
                       LG_QR_SIDE, LG_QR_SIDE };
         gfx_color(frame, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
-        gfx_tex_aspect_current = 0.0f;   // 1:1, sem recorte
+        gfx_tex_aspect_current = 0.0f;   // 1:1, no crop
         gfx_rect(r, texQr, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, 1.0f);
       } else {
         linePanel(TXT_BODY, "could not draw the code",

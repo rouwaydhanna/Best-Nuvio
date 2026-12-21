@@ -109,7 +109,7 @@ const char *lang_group_code(const char *c) {
 // Two tags are the SAME language when the family matches. A code that the
 // table does not know falls to the raw comparison, without inventing kinship.
 int lang_match(const char *code, const char *pref) {
-  if (!pref || !*pref) return 1;            // sem preferencia: passa tudo
+  if (!pref || !*pref) return 1;            // no preference: passes everything
   if (!code || !*code) return 0;
   if (!strcasecmp(code, pref)) return 1;
   return !strcasecmp(family(code), family(pref));
@@ -178,7 +178,7 @@ const char *lang_subtitle(void)  { return emEffect(localSub, accountSub); }
 const char *lang_subtitle2(void) { return localSub[0] ? "" : accountSub2; }
 const char *lang_audio(void)    { return emEffect(localAud, accountAud); }
 
-// ------------------------------------------------------------ lista da UI
+// ------------------------------------------------------------ UI list
 
 // THE LIST COVERS THE WHOLE TABLE OF NAMES, not a cut of twelve languages.
 //

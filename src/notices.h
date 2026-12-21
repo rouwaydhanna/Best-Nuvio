@@ -42,7 +42,7 @@
 
 int  notices_crash_detected(void);   // previous session left its mark (no clean exit)
 void notices_start(void);   // after data_start; writes the session mark
-void notices_end(void);  // saida limpa: apaga a marca
+void notices_end(void);  // clean exit: erase the mark
 // Last sign of life in the session mark: window event ("oculto",
 // "visivel", "foco-perdido"...) writes immediately; NULL is the periodic beat
 // (at most 1 per 60 s). See brandStore in notices.c.

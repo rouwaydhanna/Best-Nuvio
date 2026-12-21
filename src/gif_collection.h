@@ -67,7 +67,7 @@ GcReason gif_coll_no_source(const char *cover_img, const unsigned char *magicCov
 // GC_ANIMATE when animated. `magica` (optional) receives the 4 bytes read.
 GcReason gif_coll_reason_file(const char *path_str, int animated, unsigned char magic[4]);
 
-// URL -> "host/ultimo-trecho", sem esquema, usuario, query nem fragmento.
+// URL -> "host/last-segment", without scheme, user, query or fragment.
 void gif_coll_sanitize(const char *url, char *dst, size_t size);
 
 const char *gif_coll_reason_text(GcReason m);
@@ -75,7 +75,7 @@ const char *gif_coll_reason_text(GcReason m);
 // THE FOCUSED POSTER (what used to be the `static`s of drawShortcuts).
 // `anima`: -1 = have not asked the file yet, 0 = does not animate, 1 = animates.
 typedef struct {
-  int last;           // id da pasta em foco; -1 nenhuma
+  int last;           // id of the focused folder; -1 none
   unsigned since;       // ms at which it received focus
   int animate;
   GcReason reasonFile;   // what gif_coll_reason_file said, when anima == 0

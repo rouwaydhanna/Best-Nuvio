@@ -75,7 +75,7 @@ static int spinning, drawn = -1, spinFinal, spinShows;
 static float spinT;
 static unsigned draw = 0x9e3779b9u;
 static int showedPanel = -1;
-static char triviaTxt[220];   // calculada em build(), nao por quadro
+static char triviaTxt[220];   // computed in build(), not per frame
 
 // --- utilidades ---------------------------------------------------------------
 
@@ -549,7 +549,7 @@ static void drawNo(int i, int reduced) {
   }
 }
 
-// --- desenho: linha do tempo -----------------------------------------------------
+// --- drawing: timeline ---------------------------------------------------------
 
 static void drawTime(void) {
   float x0 = settings_content_x(), x1 = EX_SKY_DIR - 20.0f, y = EX_TIME_Y;

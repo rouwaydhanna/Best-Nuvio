@@ -364,7 +364,7 @@ static void wKeyById(EpgGrade *g, int i) {
   { const char *b = strrchr(s, '/');           // fallback without "..": "a/b" -> "b"
     if (b) s = b + 1; }
   for (k = 0; *s && k < sizeof tmp - 1; s++) {
-    if (*s == '(') {                           // "(espelho)"/"(aberta)": nao
+    if (*s == '(') {                           // "(mirror)"/"(open)": no
       while (*s && *s != ')') s++;             // identificam o canal
       if (!*s) break;
       continue; }

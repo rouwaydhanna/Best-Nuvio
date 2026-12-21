@@ -18,14 +18,14 @@
 #ifndef NV_MKV_H
 #define NV_MKV_H
 
-// Inclui video e audio, alem das 128 legendas que o painel comporta.
+// Includes video and audio, besides the 128 subtitles the panel holds.
 #define MKV_MAX_TRACKS 256
 
 typedef struct {
   int  number;        // TrackNumber (NOT the LG's `trackNum`: see mkv_match_subtitles)
-  int  kind;          // 1 video, 2 audio, 17 legenda (TrackType do Matroska)
+  int  kind;          // 1 video, 2 audio, 17 subtitle (Matroska TrackType)
   char lang[8];     // "por", "eng"... empty when the file does not label it
-  char name_str[48];      // Name, quando existe ("Forced", "SDH", "Full")
+  char name_str[48];      // Name, when present ("Forced", "SDH", "Full")
   char codec[24];     // CodecID ("S_TEXT/UTF8", "S_HDMV/PGS")
 } MkvTrack;
 

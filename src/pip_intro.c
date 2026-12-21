@@ -99,7 +99,7 @@ static void drawFigure(float x, float y, float w, float a) {
   gfx_color(screen, 0.045f, 0.10f, 0.105f, 0.12f, a);
   gfx_rect(screen, 0, GFX_RING, 0, 3.0f / screen.w, 0, 0.045f,
            0.35f, 0.37f, 0.42f, a * 0.8f);
-  // fileiras da home: rotulo fino + cartoes
+  // home rows: thin label + cards
   for (l = 0; l < 3; l++) {
     float ry = screen.y + 26.0f + (float)l * (screen.h - 52.0f) / 3.0f;
     int c;
@@ -164,7 +164,7 @@ void pip_intro_draw(Uint32 now) {
     gfx_color(p, 0.030f, 0.075f, 0.078f, 0.088f, 0.98f * a); }
   gfx_crop(PI_X, PI_Y + dy, PI_W, PI_H);
 
-  // --- coluna da figura -------------------------------------------------
+  // --- figure column -------------------------------------------------
   { float fx = PI_X + PI_PAD, fy = PI_Y + dy + 190.0f;
     { TxtLine t = txt_line(TXT_CAPTION2, i18n("NEW IN NUVIO"),
                            150, 154, 165, 255);

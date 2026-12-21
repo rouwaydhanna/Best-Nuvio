@@ -416,8 +416,8 @@ int net_measure_throughput(const char *url, const char *const *cab, int seconds,
     if (reps < 1) reps = 1;
     for (k = 0; k < reps && kbps && nSec < nMax; k++)
       kbps[nSec++] = (int)((long long)n * 8 / (long long)(dt > 0 ? dt : 1));
-    if (st == 200) break;              // Range ignorado: veio o arquivo todo
-    if ((long long)n < chunk) break;  // o arquivo acabou
+    if (st == 200) break;              // Range ignored: the whole file came
+    if ((long long)n < chunk) break;  // the file ended
     if (dt < 700UL && chunk < 8LL * 1024LL * 1024LL) chunk *= 2;
   }
   free(cabs);
@@ -870,7 +870,7 @@ static void prepareOpenSSL(void) {
   *(void **)(&numLocks)   = dlsym(hc, "CRYPTO_num_locks");
   *(void **)(&setLocking) = dlsym(hc, "CRYPTO_set_locking_callback");
   *(void **)(&setId)      = dlsym(hc, "CRYPTO_set_id_callback");
-  if (!numLocks || !setLocking) return;   // 1.1+: ela se tranca sozinha
+  if (!numLocks || !setLocking) return;   // 1.1+: it locks by itself
   nSslLocks = numLocks();
   if (nSslLocks < 1) return;
   sslLocks = (pthread_mutex_t *)malloc(sizeof(pthread_mutex_t) * (size_t)nSslLocks);

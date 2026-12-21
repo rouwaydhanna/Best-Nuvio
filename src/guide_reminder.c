@@ -13,7 +13,7 @@
 #include <string.h>
 #include <time.h>
 
-// 0 = nada; 1 = cartao com botoes; 2 = aviso curto.
+// 0 = nothing; 1 = card with buttons; 2 = short notice.
 static int    mode, lastMode;
 static Uint32 since, ultChecked;
 static float  anim;

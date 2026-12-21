@@ -160,7 +160,7 @@ int map_read_detail(const char *json, int series2, MapSeed *s) {
   { long id = (long)numRoot(json, "id", 0.0); if (id > 0) s->work.tmdb = id; }
   snprintf(s->work.kind, sizeof s->work.kind, "%s", series2 ? "series" : "movie");
 
-  // generos da raiz
+  // root genres
   v = valueRoot(json, NULL, "genres");
   if (v && *v == '[') {
     s->nGen = 0;
@@ -392,7 +392,7 @@ static int popcount(unsigned v) { int n = 0; while (v) { n += v & 1u; v >>= 1; }
 typedef struct {
   MapWork o;
   long gen[MAP_GEN_MAX]; int nGen;
-  unsigned of;          // sementes que recomendam
+  unsigned of;          // seeds that recommend
   float q;              // qualidade propria
   int used;
 } Cand;
@@ -534,7 +534,7 @@ void map_cross(const MapSeed *s, int n, const MapCredits *cred,
         nOps++;
       }
     }
-  // Ordena por forca (insercao: sao no maximo 84 opcoes).
+  // Sorts by strength (insertion: there are at most 84 options).
   for (i = 1; i < nOps; i++) {
     Option t = ops[i];
     for (j = i; j > 0 && ops[j - 1].score < t.score; j--) ops[j] = ops[j - 1];

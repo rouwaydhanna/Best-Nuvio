@@ -1,29 +1,29 @@
-// Navegacao superior: perfil a esquerda, capsula central expansiva,
-// ajustes e relogio a direita.
+// Top navigation: profile on the left, expanding central capsule, settings and
+// clock on the right.
 //
-// Ele nao e uma tela: e uma camada que aparece POR CIMA do conteudo e toma o
-// D-pad enquanto esta visivel. Por isso a API foge do padrao de tela em dois
-// pontos, de proposito:
-//   - nao tem menu_encerrar: texto e icones usam os caches de text.c e gfx.c;
-//     o modulo nao possui alocacoes independentes.
-//   - nao tem menu_quer_sair: fechar o menu nunca fecha o app. O Back aqui
-//     devolve o foco ao conteudo, e quem decide sair continua sendo a home.
+// It isn't a screen: it's a layer that appears ON TOP of the content and takes
+// the D-pad while visible. That's why the API departs from the screen pattern
+// in two points, on purpose:
+// - it has no menu_encerrar: text and icons use the caches of text.c and gfx.c;
+// the module owns no independent allocations.
+// - it has no menu_quer_sair: closing the menu never closes the app. Back here
+// returns focus to the content, and whoever decides to exit is still Home.
 //
-// Na Home, CIMA no destaque entra na barra; ESQUERDA/DIREITA percorrem os
-// destinos e o avatar, OK escolhe e BAIXO devolve foco ao conteudo.
+// On Home, UP on the spotlight enters the bar; LEFT/RIGHT go through the
+// destinations and the avatar, OK picks and DOWN returns focus to the content.
 #ifndef NV_MENU_H
 #define NV_MENU_H
 #include <SDL2/SDL.h>
 
-// IDs estaveis dos destinos. Ajustes tem icone proprio a direita; o avatar
-// abre a lista de perfis. IDs legados ficam para chamadas internas.
+// Stable destination IDs. Settings has its own icon on the right; the avatar
+// opens the profile list. Legacy IDs stay for internal calls.
 typedef enum {
   MENU_START,
   MENU_EXPLORE,
   MENU_GUIDE,
   MENU_FETCH,
   MENU_LIBRARY,
-  // Agenda fica depois da Biblioteca na barra visivel.
+  // Schedule comes after Library in the visible bar.
   MENU_SCHEDULE,
   MENU_PROFILE,
   MENU_SETTINGS,
@@ -31,29 +31,31 @@ typedef enum {
   MENU_N
 } MenuDest;
 
-// Zera destino e animacao. So e necessario se o app reinicializar a UI.
+// Resets destination and animation. Only needed if the app reinitializes the
+// UI.
 int  menu_start(void);
 
-// Expande a barra e entrega o foco a ela. Chamar ja aberta nao faz nada.
+// Expands the bar and hands focus to it. Calling it already open does nothing.
 void menu_open(void);
-// Fecha sem escolher: o destaque volta para o destino atual.
+// Closes without choosing: the highlight goes back to the current destination.
 void menu_close(void);
 
-// 1 enquanto a barra e dona do D-pad. OK do controle devolve foco ao conteudo;
-// com mouse, a capsula permanece aberta ate o cursor sair dela.
+// 1 while the bar owns the D-pad. The remote's OK returns focus to the content;
+// with a mouse, the capsule stays open until the cursor leaves it.
 int  menu_is_open(void);
-// Os destinos compactos permanecem visiveis nas telas principais.
+// The compact destinations stay visible on the main screens.
 int  menu_visible(void);
 
-// Destino em vigor (um MenuDest). menu_set_dest existe para o app
-// impor o estado inicial ou reagir a uma navegacao que nao veio da barra.
+// Destination in effect (a MenuDest). menu_set_dest exists for the app to
+// impose the initial state or react to a navigation that didn't come from the
+// bar.
 int  menu_dest(void);
 void menu_set_dest(int dest);
-// 1 uma unica vez, no quadro em que o usuario escolheu um destino DIFERENTE do
-// que estava em vigor. Consome a flag: quem le, trata. Sem isso o app teria que
-// guardar o destino anterior so para descobrir que ele mudou.
+// 1 a single time, on the frame the user chose a destination DIFFERENT from the
+// one in effect. Consumes the flag: whoever reads, handles. Without it the app
+// would have to keep the previous destination just to find out it changed.
 int  menu_changed_dest(void);
-// Selecionar outro perfil no menu devolve slot+1 (zero = nenhum pedido).
+// Selecting another profile in the menu returns slot+1 (zero = no request).
 int  menu_asked_swap_profile(void);
 int  menu_asked_manage_profiles(void);
 // 1 once when the bell (notifications) was chosen; the app opens avisos.

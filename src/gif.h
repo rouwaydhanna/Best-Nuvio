@@ -118,14 +118,14 @@ void gif_dec_close(GifDec *d);
 typedef struct GifThread GifThread;
 typedef struct {
   int frame_, lag;         // index and ms it stays on screen
-  int y0, y1;                 // linhas [y0, y1) da saida
-  const unsigned char *px;    // (y1 - y0) * outW * 4 bytes, linha y0 primeiro
+  int y0, y1;                 // output rows [y0, y1)
+  const unsigned char *px;    // (y1 - y0) * outW * 4 bytes, row y0 first
 } GifTrack;
 // Owner of `b`, like gif_dec_open. NULL on failure (and `b` has already been freed).
 GifThread *gif_thread_open(unsigned char *b, size_t n, int outW, int outH);
 void gif_thread_size(const GifThread *f, int *outW, int *outH, int *frames);
 int  gif_thread_nominal(const GifThread *f);            // ms of one lap, by the file
-int  gif_thread_take(GifThread *f, GifTrack *track);   // 1 = ha faixa; nao bloqueia
+int  gif_thread_take(GifThread *f, GifTrack *track);   // 1 = there's a strip; doesn't block
 void gif_thread_return(GifThread *f);                 // after uploading the slice
 // Does not block: the thread finishes by itself and frees everything. `f` is no longer valid.
 void gif_thread_close(GifThread *f);

@@ -154,7 +154,7 @@ int gif_map(const unsigned char *b, size_t n, GifFrame *q, int max) {
 
   while (p < n && found < max) {
     unsigned char sep = b[p];
-    if (sep == 0x3B) break;                       // fim do arquivo
+    if (sep == 0x3B) break;                       // end of file
     if (sep == 0x21) {                            // extensao: rotulo + blocos
       size_t ini = p, endExt;
       if (p + 2 > n) break;
@@ -269,7 +269,7 @@ struct GifDec {
   GifFrame *q;
   int nq, screenW, screenH, outW, outH;
   int next;               // proximo quadro a decodificar
-  int prev;           // ultimo quadro desenhado (-1 = nenhum)
+  int prev;           // last frame drawn (-1 = none)
   uint32_t *screen;         // RGBA composto, screenW*screenH
   uint32_t *saved;        // copy for disposal 3, screenW*screenH (or NULL)
   unsigned char *idx;     // indices of one frame, larg*alt

@@ -78,7 +78,7 @@
 // enough for one FrostView.
 #define G_MAX_SOURCE   24
 #define G_PAGE     100
-#define G_QUOTA_MIN   150   // piso da cota por catalogo (ver threadGuide)
+#define G_QUOTA_MIN   150   // per-catalog quota floor (see threadGuide)
 
 // --- layout ---------------------------------------------------------------
 // SINCE 25/09/2026 THE GUIDE IS A "NOW" HERO ON TOP AND THE GRID BELOW, at
@@ -160,10 +160,10 @@
 // measures 338 px, and a 5 min block (the smallest in a free-to-air grid)
 // still has 56.
 #define G_L_WINDOW_MIN 120
-#define G_L_STEP_MIN   30     // regua de meia em meia hora, como toda grade
+#define G_L_STEP_MIN   30     // half-hour ruler, like every grid
 #define G_L_DESL_MAX   180     // up to 3 h ahead with RIGHT
 #define G_L_BASE    (NV_SCREEN_H - 62.0f)   // above the help bar
-#define G_L_FADE     36.0f     // esmaecimento nas bordas da area rolavel
+#define G_L_FADE     36.0f     // fade at the edges of the scrollable area
 
 // --- header: mode chips, addons and preview -----------------------------
 // CHIPS and not pills: 40 px tall and 22 px font, against the previous 48/25.
@@ -942,7 +942,7 @@ typedef struct {
   unsigned magic, version, sizeChannel, sizeSource, sizeKnows;
   int nChannels, nCats, nSources2, nKnows, profile;
 } GCacheCab;
-static int cacheLoaded;          // ja tentou ler nesta sessao
+static int cacheLoaded;          // already tried to read this session
 static unsigned long signaturePublished;
 
 static const char *cacheName(void) {
@@ -1124,7 +1124,7 @@ void guide_load(void) {
 static int   is_open_f, overlay, wantsQuit;
 static int   focusLin, focusCol;
 static float rolY, velY;
-static float rolX[G_MAX_CAT + 1];     // por linha (0 = favoritos)
+static float rolX[G_MAX_CAT + 1];     // per row (0 = favourites)
 static float entry;
 static int   askedChannel; static CatItem request;
 // CATEGORIES PANEL (left drawer). 0 = closed; 1 = opened by HOLDING ↑↓ (release
@@ -1168,7 +1168,7 @@ static int      previewUltLin = -1, previewUltCol = -1;
 static int      pedPreview, pedStopPreview, pedRestore, pedGuideFull;
 static CatItem  pedPreviewItem;
 
-// Foco no CABECALHO (controle segmentado + Addons). 0 = nas linhas.
+// Focus on the HEADER (segmented control + Addons). 0 = on the rows.
 static int   focusTop, topCol;
 static float animTop[G_TOP_N];
 
@@ -1833,7 +1833,7 @@ void guide_event(const SDL_Event *e) {
     if (modeList) moveList(dir); else moveVertical(dir);
     return;
   }
-  // Qualquer outra tecla desarma a direcao segurada.
+  // Any other key disarms the held direction.
   dirSec = 0;
 
   // In list mode LEFT/RIGHT walk the TIME WINDOW, half an hour per tap, up to
@@ -1914,7 +1914,7 @@ void guide_update(float dt, Uint32 now) {
   entry = anim_spring(entry, guide_visible() ? 1.0f : 0.0f, dt, NV_SPRING_SCREEN);
   if (pendReady) {
     publish(); state = G_READY; pendReady = 0; threadLive = 0; focusValid();
-    if (panel) panelBuild();   // sabe[] mudou: quem nao fornece canal sai
+    if (panel) panelBuild();   // sabe[] changed: whoever doesn't provide channels leaves
   }
   // The addons panel requested a reload with the thread still alive: now that
   // it has ended, it goes.
@@ -2034,7 +2034,7 @@ void guide_update(float dt, Uint32 now) {
     if (target > maxY) target = maxY;
     if (target < 0.0f) target = 0.0f;
     rolY = anim_spring2(&velY, rolY, target, dt, NV_SPRING_SCROLL); }
-  // Rolagem horizontal da fileira em foco.
+  // Horizontal scroll of the focused row.
   { int l = focusLin;
     float step = G_CARD_W + G_GAP_X;
     float target = (float)focusCol * step - G_AREA_W * 0.5f + G_CARD_W * 0.5f;
@@ -2226,7 +2226,7 @@ static void drawCard(GChannel *c, float x, float y, float focus, float a,
       txt_draw_alpha(s, x + r.w - s.w - 14.0f, y + 14.0f, a);
     } }
 
-  // AGORA.
+  // NOW.
   { float ly = y + 118.0f;
     if (hasNow) {
       char h1[8], h2[8], track[40];
@@ -2907,7 +2907,7 @@ static void drawRulerEm(float a, time_t ini, float yR) {
     // instant, the label reads together with it.
     txt_draw_alpha(t, x + 10.0f, yR + 2.0f, a);
     gfx_color((GfxRect){ x, yR + 4.0f, 1.0f, 30.0f }, 0.0f, 1, 1, 1, 0.20f * a);
-    // Meio da meia hora: tique curto.
+    // Middle of the half hour: short tick.
     gfx_color((GfxRect){ x + 15.0f * ppm, yR + 26.0f, 1.0f, 8.0f }, 0.0f,
             1, 1, 1, 0.12f * a);
   }

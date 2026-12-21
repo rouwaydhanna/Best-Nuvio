@@ -132,7 +132,7 @@ const char *hero_art_url_episode(const CatItem *item) {
 }
 
 const char *hero_art_url(const CatItem *item) {
-  char buf[512];   // sai pelo anel (fixar): ver hero_art_url_episode
+  char buf[512];   // goes out through the ring (pin): see hero_art_url_episode
   const char *b;
   if (!item) return NULL;
   // THE HAND-PICKED CHOICE WINS (#142): player, pause background and the detail
@@ -629,7 +629,7 @@ const char *hero_art_url_logo_larg(const char *logo, float larg) {
   { size_t n = strlen(logo);
     if (n > 4 && !strcmp(logo + n - 4, ".svg")) return NULL; }
   p = strstr(logo, "/t/p/");
-  if (!p) return logo;                       // metahub, arquivo local, etc.
+  if (!p) return logo;                       // metahub, local file, etc.
   name_str = strchr(p + 5, '/');                 // skips the size that came along
   if (!name_str || !name_str[1]) return logo;
   buf = ring[turn];

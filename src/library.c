@@ -1547,7 +1547,7 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
     GfxRect active = gutter;
     float radiusB = radiusPx(BIB_COL_PROG_H * 0.5f, gutter.w, gutter.h);
     float c = (float)color / 255.0f;
-    float t = (color > 128) ? 0.26f : 0.62f;   // linha escura: trilho mais claro
+    float t = (color > 128) ? 0.26f : 0.62f;   // dark line: lighter track
     active.w = gutter.w * (float)ci->progress / 100.0f;
     if (active.w < BIB_COL_PROG_H) active.w = BIB_COL_PROG_H;
     gfx_color(gutter, radiusB, t, t, t * 1.04f, a * 0.9f);

@@ -639,7 +639,7 @@ static void *fetch(void *arg) {
     }
   }
 
-  // --- comentarios, os mais curtidos primeiro ---
+  // --- comments, most liked first ---
   if (part != 1 && hasTrakt) {
   snprintf(url, sizeof url,
            "https://api.trakt.tv/%s/%s/comments/likes?limit=%d", kind, id,

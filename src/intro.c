@@ -36,7 +36,7 @@ int intro_extract(const char *j,IntroSpan *out,int max){
       // cases, so -1 here is "came null", not "came wrong".
       if(a<0)a=0;
       if(b<0)b=-1000.0;             // "no end" marker, handled below
-      if(b>=0&&b<=a)continue;       // trecho invertido ou vazio: descarta
+      if(b>=0&&b<=a)continue;       // inverted or empty span: discard
       out[n].start=a/1000.0;
       out[n].end_pos=(b<0)?0.0:b/1000.0;
       out[n].kind=KEYS[k].kind;

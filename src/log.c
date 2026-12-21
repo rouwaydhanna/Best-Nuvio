@@ -93,7 +93,7 @@ static void swallowRelease(const SDL_Event *e) {
 
 static char ring[REG_MAX][REG_COL];
 static int  nLin, ini;
-static int  offset;          // primeira linha visivel
+static int  offset;          // first visible line
 static int  noSource;        // 1 = there is nowhere to read from in this build
 
 static char raw[REG_WINDOW + 1];

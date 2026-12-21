@@ -41,7 +41,7 @@ int ls_reg_refuses_da_session(int code);
 //   - person's request: always tries — it is a call, and they want to see the error.
 typedef struct {
   int failures;          // seguidas, desde o ultimo sucesso
-  int lastCode;    // da ultima recusa (0 = nenhuma)
+  int lastCode;    // of the last refusal (0 = none)
   unsigned nextMs;  // before this the automatic one does not try
 } LsRegState;
 

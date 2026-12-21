@@ -24,9 +24,9 @@
 #include <SDL2/SDL.h>
 #include "catalog.h"
 
-void guide_open(void);           // tela cheia
+void guide_open(void);           // full screen
 void guide_overlay_open(void);   // por cima do player (video continua atras)
-int  guide_is_open(void);          // tela cheia em pe
+int  guide_is_open(void);          // full screen standing
 int  guide_overlay_is_open(void);  // overlay em pe
 int  guide_visible(void);         // either of the two
 

@@ -17,7 +17,7 @@ typedef struct {
   unsigned addons;       // bases and on/off: WHAT is fetched
   unsigned settings;      // limit, CW style, highlight source...
   unsigned rows;     // escolhas de rows.c (oculta/forma/tamanho/ordem)
-  unsigned orderAccount;   // catordem da conta
+  unsigned orderAccount;   // account's catordem
   unsigned collections;     // folders and sources of the collections
 } HomeContext;
 
@@ -36,7 +36,7 @@ typedef struct {
 void home_state_context(HomeContext *c);
 // HOMEESTADO_MUDOU_* bits of what differs between `antes` and `agora`.
 int home_state_changes(const HomeContext *before, const HomeContext *now);
-// "colecoes+fileiras", para log. Devolve `buf`.
+// "collections+rows", for the log. Returns `buf`.
 const char *home_state_changes_text(int changes, char *buf, unsigned size);
 
 unsigned home_state_gen(void);

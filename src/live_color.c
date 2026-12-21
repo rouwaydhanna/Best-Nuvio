@@ -415,7 +415,7 @@ static unsigned int hashOf(const char *s) {
   unsigned int h = 2166136261u;
   if (!s) return 0;
   while (*s) { h ^= (unsigned char)*s++; h *= 16777619u; }
-  return h ? h : 1u;   // 0 e "nenhuma"
+  return h ? h : 1u;   // 0 is "none"
 }
 
 static void store(unsigned int h, const LiveColorPalette *p) {
@@ -452,7 +452,7 @@ static unsigned int requestH, requestLogoH;   // the highest-priority requests O
 static int requestPrio, requestLogoPrio;
 static unsigned int pendH, pendLogoH;       // what is requested, waiting to settle
 static double pendSince;
-static unsigned int sceneH, sceneLogoH;       // o titulo cuja cor vale agora
+static unsigned int sceneH, sceneLogoH;       // the title whose color applies now
 static LiveColorPalette scene, sceneLogo;
 static int hasScene, hasLogo;
 static double clock_;                      // ms, summing the loop's dt
@@ -554,7 +554,7 @@ void live_color_frame(float dt, int mode, int useLogo, int reduced) {
   source2 = (useLogo && hasLogo && sceneLogo.ok) ? &sceneLogo : &scene;
   sourceOk = mode != LIVE_COLOR_OFF && hasScene && source2->ok;
   if (!sourceOk && mode != LIVE_COLOR_OFF && hasLogo && sceneLogo.ok) {
-    source2 = &sceneLogo; sourceOk = 1;   // arte P&B com logo colorido
+    source2 = &sceneLogo; sourceOk = 1;   // B&W art with colored logo
   }
   { float b = bgOled ? 0.0f : 0.051f;
     BG[0] = BG[1] = BG[2] = b; }

@@ -19,7 +19,7 @@
 typedef struct {
   char imdb[40];
   int  n, answered, emFlight;
-  long when;                 // epoch da resposta
+  long when;                 // epoch of the response
   News items[NOT_MAX];
 } Entry;
 
@@ -106,7 +106,7 @@ static const char *field(const char *of, const char *end_pos, const char *tag, c
   a++;
   b = strstr(a, fe);
   if (!b || b > end_pos) return NULL;
-  // CDATA, quando ha.
+  // CDATA, when present.
   if (!strncmp(a, "<![CDATA[", 9)) { a += 9; if (b - 3 > a && !strncmp(b - 3, "]]>", 3)) b -= 3; }
   n = (size_t)(b - a);
   if (n >= cap) n = cap - 1;

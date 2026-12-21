@@ -71,7 +71,7 @@ static int buildBatch(int idx, int mode, int t, int e, WatchedPair *out2, int ma
 // Cap of one gesture's batch. 64 was the old one and cut off an anime season.
 #define VM_BATCH 256
 static int vmIsOpen, vmFocus, vmWatched;      // vmWatched: the gesture's direction
-static Uint32 vmSince;                     // relogio da pressao longa
+static Uint32 vmSince;                     // long press clock
 static int vmHolding, vmConsume;
 // CONFIRMATION ON SCREEN AFTER APPLYING: the menu doesn't vanish on the same
 // frame; for DONE_MS it shows a check and "N episodios marcados" (N episodes
@@ -95,7 +95,7 @@ static char vmName[96];
 // per episode 60 times a second to draw an image that doesn't change while the
 // menu is open.
 static char vmThumb[512];   // = CatEp.thumb e CatItem.backdrop; 400 cortava URL longa
-static int  vmSo;        // 1 = aberto sozinho, sobre outra tela
+static int  vmSo;        // 1 = opened on its own, over another screen
 static int  vmSourcesPed; // consumido por episodes_menu_asked_sources()
 
 static int vmOptions(void) { return vmModeTemp ? VT_N : vmSo ? VM_N : VM_N - 1; }
@@ -485,7 +485,7 @@ static void menuEvent(const SDL_Event *ev) {
     vmDone = 1; vmDoneUntil = SDL_GetTicks() + DONE_MS;
     return;
   }
-  vmIsOpen = 0;   // qualquer outra tecla fecha
+  vmIsOpen = 0;   // any other key closes
 }
 
 void episodes_event(const SDL_Event *ev) {

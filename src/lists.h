@@ -88,7 +88,7 @@ void lst_forget_account(void);
 // work to do and returns right away. Repeating the same source with a result in hand does not
 // redo the request.
 void lst_request(int source2);
-// Procura nas listas PUBLICAS do Trakt. `termo` vazio pede /lists/trending.
+// Searches Trakt's PUBLIC lists. Empty `termo` requests /lists/trending.
 void lst_fetch(const char *term);
 // The profile's PINNED ones, in place of a source. No network.
 void lst_request_pinned(void);

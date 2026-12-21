@@ -43,7 +43,7 @@
 #define NAV_OPEN_MS     280.0f
 #define NAV_CLOSE_MS    220.0f
 
-// IDs legados continuam no enum. Ajustes fica fora do grupo central.
+// Legacy IDs stay in the enum. Settings stays out of the central group.
 static const MenuDest VISIBLE[] = {
   MENU_START, MENU_FETCH, MENU_DISCOVER, MENU_LIBRARY, MENU_SCHEDULE
 };
@@ -187,8 +187,9 @@ static void choose(void) {
   }
   int new_one = line == focusSettings() ? MENU_SETTINGS : VISIBLE[indexReal(line - FOCUS_START)];
   if (new_one != dest) { dest = new_one; changed = 1; }
-  // O clique troca a tela, mas o cursor continua sobre a capsula. Recolher
-  // aqui fazia os destinos fugirem da mao antes do proximo movimento.
+  // The click changes the screen, but the cursor stays over the capsule.
+  // Collapsing here made the destinations flee from the hand before the next
+  // move.
   if (!isOpenPointer) menu_close();
 }
 
@@ -207,7 +208,7 @@ void menu_event(const SDL_Event *e) {
       else {
         const AccountProfile *p = profiles_item(popupLine);
         if (p && p->idx_ != profiles_active())
-          askedSwapProfile = popupLine + 1; // zero fica reservado a nenhum pedido
+          askedSwapProfile = popupLine + 1; // zero is reserved for no request
       }
       menu_close();
     }
@@ -411,8 +412,9 @@ void menu_draw(Uint32 now) {
   float colorInk = settings_accent_ink(NULL, NULL, NULL);
   gfx_glass_top_capture();
 
-  // O menu de perfis toma o ponteiro inteiro. Um clique fora o fecha sem
-  // atravessar para o conteudo nem selecionar outro destino por acidente.
+  // The profile menu takes the whole pointer. A click outside closes it without
+  // passing through to the content or selecting another destination by
+  // accident.
   if (pointer_active()) {
     if (is_open) pointer_target(0, 0, NV_SCREEN_W, NV_SCREEN_H,
                             popupIsOpen ? NULL : pointerOutside,
@@ -431,8 +433,9 @@ void menu_draw(Uint32 now) {
       pointer_target(settingsX() - 42, NAV_Y - 4, 84, NAV_H + 8,
                     pointerLine, NULL, focusSettings(), 0);
     } else {
-      // A margem do popup absorve o clique. No vao entre avatar e popup, o
-      // ponteiro pode passar pelo fundo sem fechar a lista antes da escolha.
+      // The popup's margin absorbs the click. In the gap between avatar and
+      // popup, the pointer can cross the background without closing the list
+      // before the choice.
       pointer_target(popX(), NAV_POP_Y, NAV_POP_W, popupHeight(),
                     NULL, NULL, 0, 0);
       for (int i = 0; i < popupLines(); i++)
@@ -442,8 +445,8 @@ void menu_draw(Uint32 now) {
     }
   }
 
-  // Perfil isolado a esquerda; o foco desenha um fundo leve e o menu fica
-  // ancorado sob ele, como na interface de referencia.
+  // Profile isolated on the left; focus draws a light background and the menu
+  // is anchored below it, as in the reference interface.
   if (noProfile() && line == FOCUS_PROFILE) line = FOCUS_START;
   if (!noProfile() && is_open && line == FOCUS_PROFILE && !popupIsOpen)
     gfx_ring((GfxRect){profileX() - 34, cy - 34, 68, 68},

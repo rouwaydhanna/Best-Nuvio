@@ -8,15 +8,15 @@
 #define NV_NET_H
 
 typedef struct {
-  int status;          // 0 = transporte sem resposta
+  int status;          // 0 = transport with no response
   long bytes;          // body received; -1 when not measured
-  unsigned long ms;    // tempo total da requisicao
+  unsigned long ms;    // total request time
   int limited;        // 1 = o teto por requisicao foi atingido
   int cancelled;       // 1 = cancellation interrupted the transfer
 } NetMeasure;
 
 typedef struct {
-  long max_bytes;             // 0 = sem teto adicional
+  long max_bytes;             // 0 = no extra ceiling
   volatile int *cancelled;    // opcional; lido durante o recebimento
 } NetControl;
 
@@ -201,7 +201,7 @@ char *net_download_etag(const char *url, int seconds,
 // origin (debrid) shows up as status 0 and error -1: the caller says "could not
 // measure through the browser", without inventing a number.
 typedef struct {
-  int status;               // HTTP da resposta final; 0 = nenhuma resposta
+  int status;               // HTTP of the final response; 0 = no response
   int error;                 // libcurl (0 = ok); -1 on Tizen: the browser refused
   long long bytes;          // recebidos (e descartados)
   unsigned long ms;         // from the first byte to the end of the measurement

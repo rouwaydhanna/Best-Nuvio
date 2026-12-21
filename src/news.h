@@ -18,7 +18,7 @@
 typedef struct {
   char title_text[240];   // headline, already without the trailing " - Outlet"
   char source2[80];     // veiculo
-  char data[16];      // "20 set" / "20 Sep", pronta para desenhar
+  char data[16];      // "20 set" / "20 Sep", ready to draw
   long key2;         // YYYYMMDD, to sort from newest to oldest
 } News;
 

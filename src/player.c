@@ -1,27 +1,29 @@
-// Tela de reproducao, no formato do NOSSO APP WEB.
+// Playback screen, in the format of OUR WEB APP.
 //
-// A referencia mudou: esta variante legacy segue o player do app web (o bloco
-// #playerUiRoot em css/components.css), nao o do app da Apple TV que o
-// prototipo nuvio-native desenha. O que veio de la e a MECANICA — mola de
-// foco, auto-esconder, furo do pipeline — porque essa parte nao e questao de
-// estilo. O arranjo e as medidas sao do web, anotadas uma a uma abaixo.
+// The reference changed: this legacy variant follows the web app's player (the
+// #playerUiRoot block in css/components.css), not the Apple TV app's that the
+// nuvio-native prototype draws. What came from there is the MECHANICS — focus
+// spring, auto-hide, pipeline hole — because that part isn't a matter of style.
+// The arrangement and measures are the web's, noted one by one below.
 //
-// O webOS Enhanced separa as acoes de reproducao em pilulas no canto inferior
-// esquerdo e as acoes rapidas no canto direito acima da barra. O tempo decorrido
-// e o restante ficam abaixo da barra, e o logo do titulo substitui o texto
-// quando ja esta carregado.
+// webOS Enhanced separates the playback actions into pills in the bottom left
+// corner and the quick actions in the right corner above the bar. Elapsed and
+// remaining time sit below the bar, and the title logo replaces the text when
+// already loaded.
 //
-// Sao tres comportamentos observados no aparelho, e cada um deles muda o
-// desenho inteiro:
+// These are three behaviours observed on the device, and each changes the whole
+// drawing:
 //
-//   1. Enquanto toca, a tela e SO o quadro. Zero interface. Nenhuma barra
-//      residual, nenhum relogio de canto — o que aparece por cima da imagem
-//      quando ninguem pediu e ruido.
-//   2. Qualquer direcao no D-pad SOBE os controles pela base. Eles nao piscam
-//      para dentro: entram com mola, deslizando de baixo, junto com o veu.
-//   3. Parado alguns segundos, eles somem sozinhos — mas nao enquanto o video
-//      esta pausado. Pausado sem controles o usuario fica olhando um quadro
-//      congelado sem saber o que houve.
+// 1. While playing, the screen is ONLY the frame. Zero interface. No
+// residual bar, no corner clock — what appears over the image
+// when nobody asked is noise.
+// 2. Any direction on the D-pad RAISES the controls from the bottom. They don't
+//   blink
+// in: they come in with a spring, sliding from below, along with the veil.
+// 3. Still for a few seconds, they disappear by themselves — but not while the
+//   video
+// is paused. Paused without controls the user stares at a
+// frozen frame without knowing what happened.
 #include "player.h"
 #include "osdbhash.h"
 #include "sleep.h"
@@ -49,13 +51,14 @@
 #include "hero_art.h"
 #include "live_color.h"
 
-// A CASCA DO TIZEN PRECISA SABER SE O PLAYER ESTA NA TELA. tools/tizen-shell.html
-// traduz as teclas de midia do controle Samsung (play/pause, stop, avancar,
-// voltar) para as teclas que este arquivo ja entende — e so pode fazer isso
-// enquanto o player existe. Fora dele, play/pause viraria "OK" em cima do que
-// estivesse em foco, inclusive um item de menu que marca coisa como vista. Um
-// OK perdido ja fez exatamente isso uma vez na conta do dono (#36). O aviso e
-// dado nas TRES transicoes de `aberto`, e so nelas: nada por quadro.
+// THE TIZEN SHELL NEEDS TO KNOW IF THE PLAYER IS ON SCREEN.
+// tools/tizen-shell.html translates the Samsung remote's media keys (play/pause,
+// stop, forward, rewind) into the keys this file already understands — and can
+// only do that while the player exists. Outside it, play/pause would become "OK"
+// on whatever was focused, including a menu item that marks something as watched.
+// A stray OK already did exactly that once on the owner's account (#36). The
+// notice is given on the THREE transitions of `aberto`, and only on them: nothing
+// per frame.
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 static void notifyShellIsOpen(int v) { EM_ASM({ window.nvPlayerIsOpen = $0; }, v); }
@@ -78,8 +81,8 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include "seekr.h"
 #include "queue.h"
 #include "seekr_view.h"
-#include "watched.h"     /* fim de episodio/filme para Simkl e conta */
-#include "watched_ep.h"   /* o check de "assistido" na lista de episodios (issue #100) */
+#include "watched.h"     /* end of episode/movie for Simkl and the account */
+#include "watched_ep.h"   /* the "watched" check in the episode list (issue #100) */
 #include "pause_screen.h"
 #include "home.h"
 #include "discovery.h"
@@ -89,58 +92,63 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #include <time.h>
 #include <stdio.h>
 #include <string.h>
-#include <strings.h>   // strcasecmp, para comparar o hdrType do pipeline
+#include <strings.h>   // strcasecmp, to compare the pipeline's hdrType
 #include <math.h>
 #include "pointer.h"
 
-// Quanto tempo os controles ficam de pe sem receber tecla. Medido a olho no
-// aparelho: perto de 4s. Menos que isso e o usuario perde a barra no meio de
-// uma leitura; muito mais e a interface some tarde demais e atrapalha a cena.
+// How long the controls stay up without receiving a key. Measured by eye on the
+// device: close to 4s. Less than that and the user loses the bar mid-read; much
+// more and the interface disappears too late and gets in the way of the scene.
 #define PLR_HIDES_MS   5000u   // after the LAST key, never counted from when they appeared
-// Salto de 10s do avanca/retrocede. E o passo do controle da Apple, e ele so
-// vale com os controles em pe: cegamente, seta seria um pulo invisivel.
+// 10s jump of forward/rewind. It's the Apple remote's step, and it only applies
+// with the controls up: blindly, an arrow would be an invisible jump.
 #define PLR_JUMP_SEC    10.0f
-// AVANCO SEGURADO: o passo cresce enquanto a tecla continua repetindo. Sem
-// isto, atravessar meia hora de filme a 10 s por toque sao 180 toques — foi a
-// queixa. Os degraus dobram e param em 120 s: mais que isso e impossivel parar
-// onde se quer, porque cada repeticao pula mais do que a pessoa consegue ler.
+// HELD FORWARD: the step grows while the key keeps repeating. Without this,
+// crossing half an hour of movie at 10 s per press is 180 presses — that was
+// the complaint. The steps double and stop at 120 s: more than that and it's
+// impossible to stop where you want, because each repeat jumps more than the
+// person can read.
 #define PLR_JUMP_D1      6     // repeticoes ate 30 s
 #define PLR_JUMP_D2     14     // ate 60 s
 #define PLR_JUMP_D3     26     // ate 120 s
-// Sem tecla por este tempo, o avanco termina: manda a posicao ao pipeline e
-// retoma. 420 ms e maior que o intervalo de repeticao do controle (que na C9
-// fica perto de 100 ms) e menor que o tempo de reacao de quem soltou de
-// proposito.
+// With no key for this long, the scrub ends: sends the position to the pipeline
+// and resumes. 420 ms is longer than the remote's repeat interval (close to 100
+// ms on the C9) and shorter than the reaction time of someone who let go on
+// purpose.
 #define PLR_SCRUB_END_MS  420u
-// O salto e confirmado logo depois que a tecla para, mas a imagem precisa
-// ficar tempo suficiente para a pessoa reconhecer o quadro escolhido.
+// The jump is confirmed right after the key stops, but the image needs to stay
+// long enough for the person to recognize the chosen frame.
 #define PLR_PREVIEW_MS    2800u
-// Duracao de reserva, em segundos, para quando o `meta` do catalogo nao traz
-// tempo de filme (as series trazem "3 temporadas", que nao e duracao de nada).
-// 1h54 e so um numero plausivel para o layout ter o que mostrar — assim que o
-// video real entrar, a duracao vem do decodificador e esta constante morre.
+// Fallback duration, in seconds, for when the catalog's `meta` brings no movie
+// runtime (series bring "3 seasons", which isn't a duration of anything). 1h54
+// is just a plausible number so the layout has something to show — as soon as
+// the real video comes in, the duration comes from the decoder and this
+// constant dies.
 #define PLR_DUR_DEFAULT   (114.0f * 60.0f)
-// Geometria do bloco de controles, de baixo para cima. Tudo ancorado na BASE
-// da tela: e ela que nao se mexe quando o bloco desliza para dentro.
+// Geometry of the controls block, bottom to top. Everything anchored at the
+// screen's BASE:
+// it's what doesn't move when the block slides in.
 // ---------------------------------------------------------------------------
-// MEDIDAS DO PLAYER DO APP WEB
+// WEB APP PLAYER MEASURES
 //
-// Esta tela nao segue mais o player do app da Apple: segue o nosso app web, que
-// e a referencia desta variante legacy. Os valores sao os do CSS resolvidos em
-// 1920x1080, que e onde o app roda — no arquivo eles sao min(Xvw, Ypx) e a TV
-// cai sempre no teto. A origem de cada um esta anotada para poder conferir.
+// This screen no longer follows the Apple app's player: it follows our web app,
+// which is the reference for this legacy variant. The values are the CSS ones
+// resolved at 1920x1080, which is where the app runs — in the file they're
+// min(Xvw, Ypx) and the TV always hits the ceiling. Each one's origin is noted
+// so it can be checked.
 //
-// O override webOS em components-60.css define 64px para botoes, 34px para
-// icones, trilho de 6/14px, margem lateral de 64px e 48px na base. Mantemos
-// apenas os gradientes de 300/400px que sustentam a leitura sobre video claro.
+// The webOS override in components-60.css sets 64px for buttons, 34px for
+// icons, 6/14px track, 64px side margin and 48px at the base. We keep only the
+// 300/400px gradients that keep text readable over bright video.
 #define PLR_PAD_X         64.0f
 #define PLR_PAD_Y         48.0f
-// Margem lateral do conteúdo do rodapé, incluindo o trilho de progresso.
+// Side margin of the footer content, including the progress track.
 #define PLR_MARGIN        64.0f
 #define PLR_BTN_D         64.0f
 #define PLR_BTN_GAP        8.0f
-// A barra recebe foco pelo D-pad e engrossa de 6 para 14px, como no webOS.
-// O raio e fracao da altura nessa API: 0.5 representa a capsula do CSS.
+// The bar takes focus via the D-pad and thickens from 6 to 14px, as on webOS.
+// The radius is a fraction of the height in this API: 0.5 represents the CSS
+// capsule.
 #define PLR_RAIL_H       6.0f
 #define PLR_RAIL_H_FOCUS 14.0f
 #define PLR_RAIL_R       0.5f
@@ -150,41 +158,43 @@ static void notifyShellIsOpen(int v) { (void)v; }
 #define PLR_TIME_GAP      12.0f
 #define PLR_GRAD_LOW   400.0f
 #define PLR_GRAD_TOP    300.0f
-// #f5f5f5 = --secondary-color, que e o que preenche a barra no web.
+// #f5f5f5 = --secondary-color, which is what fills the bar on the web.
 #define PLR_FILL_C      (245.0f / 255.0f)
 
 #define PLR_ICON_H       34.0f
-// De quanto o bloco desliza para baixo quando escondido. Pequeno de proposito:
-// o que faz o movimento ser lido nao e a distancia, e a mola somada ao fade.
+// How far the block slides down when hidden. Small on purpose:
+// what makes the movement readable isn't the distance, it's the spring added to
+// the fade.
 #define PLR_SLIDE       46.0f
-// Guia parental (.player-parental-*): barra de 6, lista recuada 20, linha de
-// 36 com 4 de vao. Nao passam pela conversao x2 do bloco ATV — a regra base
-// nao e refeita la.
+// Parental guide (.player-parental-*): bar of 6, list indented 20, line of 36
+// with 4 gap. They don't go through the ATV block's x2 conversion — the base
+// rule isn't redone there.
 #define PG_BAR_W         6.0f
-// Quanto tempo a guia parental fica na tela, contando do primeiro quadro com
-// imagem, e quanto dura o esmaecimento final. Depois disso ela nao volta nesta
-// reproducao.
+// How long the parental guide stays on screen, counting from the first frame
+// with an image, and how long the final fade lasts. After that it doesn't come
+// back in this playback.
 //
-// ERAM SETE SEGUNDOS, e a conta que os justificava media LEITURA, nao quadros.
-// Sete segundos sao o bastante para ler quatro linhas curtas a 60 fps. No
-// Samsung do relator do #31 o app estava a 1,3-2,6 fps nos trechos ruins (ver
-// #33): a entrada escalonada sozinha leva ~1 s, e os sete segundos inteiros
-// cabem em cerca de DEZ quadros desenhados. Para quem esta na frente da TV isso
-// e exatamente o relato — "aparece por uma fracao de segundo e some".
+// IT WAS SEVEN SECONDS, and the math that justified it measured READING, not
+// frames. Seven seconds is enough to read four short lines at 60 fps. On the
+// #31 reporter's Samsung the app ran at 1.3-2.6 fps in bad stretches (see #33):
+// the staggered entrance alone takes ~1 s, and the full seven seconds fit in
+// about TEN drawn frames. For whoever sits in front of the TV that's exactly
+// the report — "it appears for a split second and disappears".
 //
-// Doze segundos nao consertam o fps, e nao e para isso que estao aqui: eles
-// fazem o aviso sobreviver a um aparelho lento, que e a unica coisa que este
-// numero pode fazer sozinho.
+// Twelve seconds don't fix the fps, and that's not what they're for: they make
+// the notice survive a slow device, which is the only thing this number can do
+// on its own.
 #define PG_SEC_TOTAL      12.0f
-// Depois disto o aviso nao entra mais: e um aviso do comeco do filme, e a
-// resposta pode chegar tarde. Ver a nota no desenho.
+// After this the notice no longer comes in: it's a start-of-movie notice, and
+// the response may arrive late. See the note in the drawing.
 #define PG_LIMIT_SEC     45.0f
 #define PG_SEC_OUT       0.8f
 #define PG_LIST_PADX     20.0f
 #define PG_LINE_H        36.0f
 #define PG_LINE_GAP       4.0f
-// O veu virou os dois degrades do web (PLR_GRAD_TOP/BAIXO). Ele existe para o
-// texto ler sobre a imagem — sem ele, uma cena clara apaga o nome do titulo.
+// The veil became the web's two gradients (PLR_GRAD_TOP/BAIXO). It exists so
+// text reads over the image — without it, a bright scene erases the title's
+// name.
 
 // Ordem de foco do Enhanced webOS: ações de reprodução e, em seguida, ações
 // rápidas. A barra de progresso continua como alvo separado.
@@ -209,7 +219,8 @@ static Uint32 endSince; static int endHandled;   // end-of-stream fallback
 static char pedQueue[32];   // queued title picked in the Up next panel, for app.c
 static int queueOthers(int out[QUEUE_MAX]);   // Audio and subtitles sheet state seen last frame
 
-// Avanco em curso: enquanto vale, posSec e do DONO e nao do pipeline.
+// Scrub in progress: while it applies, posSec belongs to the OWNER and not the
+// pipeline.
 static int    scrubbing, scrubSteps, scrubWasPlaying;
 static Uint32 scrubLast;
 static Uint32 previewUntil;
@@ -220,26 +231,28 @@ static float  previewSec;
 static int   is_open = 0, leaving = 0, askedQuit = 0;
 static int   idx = 0;
 static int   is_playing = 1;
-// Botao em foco na fileira de transporte. Comeca no PLAY porque e a resposta
-// que nove de cada dez aberturas quer: o dedo para no centro e o OK decide.
+// Focused button on the transport row. Starts on PLAY because that's the answer
+// nine out of ten openings want: the finger stops at the center and OK decides.
 static int   button = PLR_PLAY;
-// Guarda a ultima acao de transporte ao visitar CC/Audio/Fontes. Ao descer
-// da barra, o D-pad volta a ela sem obrigar a atravessar os atalhos pela esquerda.
+// Keeps the last transport action while visiting CC/Audio/Sources. Coming down
+// from the bar, the D-pad returns to it without forcing a trip through the
+// shortcuts from the left.
 static int   buttonTransport = PLR_PLAY;
 static int   moreActions = 0, statsVisible = 0;
-// A barra de progresso e um alvo de foco, como no web: `.player-progress-shell`
-// engorda de 6 para 10px e clareia o trilho quando focada. Fica FORA do enum
-// dos botoes porque nao e um botao — o OK nela nao 'aperta' nada, e o
-// ESQUERDA/DIREITA muda de significado (procura, em vez de trocar de foco).
+// The progress bar is a focus target, as on the web: `.player-progress-shell`
+// thickens from 6 to 10px and lightens the track when focused. It's OUTSIDE the
+// button enum because it isn't a button — OK on it doesn't 'press' anything,
+// and LEFT/RIGHT change meaning (seek, instead of moving focus).
 static int   barFocus = 0;
-static int   visible = 0;          // alvo dos controles (1 = em pe)
+static int   visible = 0;          // controls target (1 = up)
 static float anim = 0.0f;          // 0..1 seguindo `visivel`, por mola
-// SO A BARRA (#128). A busca que comeca com os controles escondidos (#121)
-// sobe so o trilho e o tempo: titulo, botoes, relogio e selos continuam fora,
-// porque quem procura um ponto no filme esta olhando o video, e o resto da
-// interface na frente dele "distrai". Qualquer outra tecla (BAIXO, OK, CIMA)
-// ou o ponteiro devolve os controles inteiros, como antes. `cheio` e a mola
-// desse resto: 0 com so a barra, 1 com tudo.
+// ONLY THE BAR (#128). A seek that starts with the controls hidden (#121)
+// raises only the track and time: title, buttons, clock and badges stay out,
+// because whoever seeks a point in the movie is looking at the video, and the
+// rest of the interface in front of it "distracts". Any other key (DOWN, OK,
+// UP) or the pointer brings back the whole controls, as before. `cheio` is the
+// spring
+// for that rest: 0 with only the bar, 1 with everything.
 static int   soBar = 0;
 static float full = 1.0f;
 // SUBTITLES ABOVE THE CONTROLS (1.6.24, NuvioTV 1.1.0). The draw measures how
@@ -247,22 +260,22 @@ static float full = 1.0f;
 // rest (`subUpTarget`, px); the update springs `subUpA` toward it while the
 // controls are up and back to 0 as they hide, so the lines glide with the bar.
 static float subUpTarget = 0.0f, subUpA = 0.0f;
-static float focusB[PLR_NBTNS];     // mola de foco de cada botao
-static float entry = 0.0f;       // 0..1 fade de abertura/fechamento da tela
+static float focusB[PLR_NBTNS];     // focus spring of each button
+static float entry = 0.0f;       // 0..1 open/close fade of the screen
 static Uint32 lastInput = 0;
-// Foco no botao "Pular abertura/resumo". Ele e um alvo de foco de verdade no
-// web (.player-skip-intro-btn.focused); aqui ele vive ACIMA da barra: CIMA da
-// barra vai para ele, BAIXO volta, OK pula. Quando os controles acordam com um
-// trecho no ar o foco ja nasce nele — e o que a mao faz: "pra cima" e OK.
+// Focus on the "Skip intro/recap" button. It's a real focus target on the web
+// (.player-skip-intro-btn.focused); here it lives ABOVE the bar: UP from the
+// bar goes to it, DOWN returns, OK skips. When the controls wake with a segment
+// on air focus is already born on it — it's what the hand does: "up" and OK.
 static int skipFocus = 0;
 static int spanSkippable(double *end_pos);
 
-// O player fica sobre a imagem e precisa de um foco que sobreviva tanto a uma
-// cena clara quanto a uma escura. A cor configurada continua sendo a fonte,
-// mas o miolo recebe a mesma mistura suave usada nos outros paineis: assim o
-// controle e reconhecivel sem virar um adesivo neon sobre o filme.
-// 1.6 (Roro's photos of 1.6.18 on a Jade account): the player's focus is
-// WHITE with dark ink whatever the accent, and so is the progress fill.
+// The player sits over the image and needs a focus that survives both a bright
+// and a dark scene. The configured color is still the source, but the center
+// gets the same soft blend used on other panels: that way the control is
+// recognizable without becoming a neon sticker over the movie.
+// 1.6 (Roro's photos of 1.6.18 on a Jade account): the player's focus is WHITE
+// with dark ink whatever the accent, and so is the progress fill.
 #define PLR_INK   0.067f
 #define PLR_INK_I 20
 static void colorFocusPlayer(float *r, float *g, float *b) {
@@ -288,25 +301,25 @@ static void surfaceFocusPlayer(GfxRect r, float radius, float spring, float a) {
   gfx_rect(r, 0, GFX_GLOW_TOP, radius, 0.20f, 0, 0.5f,
            1, 1, 1, 0.10f * a);
 }
-// Instante em que a IMAGEM comecou (nao a abertura da tela: entre uma coisa e
-// outra ha a busca de fonte, que pode levar segundos). Zero enquanto nao houve.
-// A guia parental se apoia nisto para aparecer UMA vez, no comeco, e sumir.
+// Moment the IMAGE started (not the screen opening: between the two there's the
+// source search, which can take seconds). Zero until it happens. The parental
+// guide relies on this to appear ONCE, at the start, and disappear.
 static Uint32 startImage = 0;
-// Quando os selos do guia parental entraram na tela. Ver a nota no desenho.
+// When the parental guide badges came on screen. See the note in the drawing.
 static Uint32 pgSince;
-// AS DUAS VARIAVEIS DE MIDIA. Todo o resto do arquivo le so daqui — quando o
-// video real entrar, sao elas que passam a ser preenchidas pelo decodificador.
+// THE TWO MEDIA VARIABLES. The whole rest of the file reads only from here —
+// when the real video comes in, they're what the decoder fills.
 static int   withVideo = 0;
 static int   pedTracks = 0;
-static int   waitingSource = 0;   // aberto sem URL, esperando o addon responder
-// Pre-busca da legenda ASS segurando o video (ver player_set_source): a url
-// que vai ao pipeline quando ela acabar. "" = nenhuma.
+static int   waitingSource = 0;   // opened without URL, waiting for the addon to answer
+// Prefetch of the ASS subtitle holding the video (see player_set_source): the
+// url that goes to the pipeline when it finishes. "" = none.
 
 
 static float posSec = 0.0f;
 /* All subtitle formats use the same clock exposed by the media backend. */
 static double posSubtitle(void) { return withVideo && !scrubbing ? video_pos() : posSec; }
-// Creditos tambem sao pulaveis — e o "Skip Outro" do web.
+// Credits are skippable too — it's the web's "Skip Outro".
 static int pillNext(void);
 // The skip slot. While the Up Next card is up it owns the corner, so there is
 // no Skip pill. Once it is dismissed ("Watch credits", Back or Down), the
@@ -320,34 +333,36 @@ static int spanSkippable(double *end_pos) {
   return intro_active(posSec, end_pos, &kind);
 }
 static float durationSec = PLR_DUR_DEFAULT;
-// O fim ZERO do TheIntroDB quer dizer "ate o fim da midia" (intro.c): mirar
-// fim+0.25 ai seria um salto para o COMECO do arquivo — o alvo resolve o nulo.
+// TheIntroDB's ZERO end means "until the end of the media" (intro.c): aiming at
+// end+0.25 there would be a jump to the START of the file — the target resolves
+// the null.
 static double skipDest(double end_pos) { return end_pos > 0.0 ? end_pos + .25 : durationSec; }
 static void triggerSkip(double end_pos);
 
-static char lineEp[220];          // "T1, E1 · <sinopse curta>", montada na abertura
+static char lineEp[220];          // "S1, E1 · <short synopsis>", built on open
 
-// CANAL DE TV (tipo "channel"/"tv"): sem progresso a gravar, sem episodio a
-// seguir, sem fim — e com o GUIA como menu de contexto (BAIXO/azul abrem o
-// overlay, CH+/- trocam de canal).
+// TV CHANNEL (type "channel"/"tv"): no progress to save, no next episode, no
+// end — and with the GUIDE as context menu (DOWN/blue open the overlay, CH+/-
+// change channel).
 //
-// O item fica CONGELADO na abertura, nao relido do catalogo a cada chamada: a
-// descoberta republica o vetor de itens inteiro por fileira (cat_set_all)
-// DURANTE a reproducao, e a troca faz `idx` apontar para outro titulo — o
-// canal no ar virava "nao-canal", o Baixo voltava a so acordar a interface e
-// o overlay nunca abria. CatItem e so arrays, a copia e segura.
+// The item is FROZEN at open, not re-read from the catalog on each call:
+// discovery republishes the whole item vector per row (cat_set_all) DURING
+// playback, and the swap makes `idx` point to another title — the channel on
+// air became "non-channel", Down went back to only waking the interface and the
+// overlay never opened. CatItem is only arrays, the copy is safe.
 static int     channelSession;
 static CatItem itemChannel;
-// MINI-PLAYER (PiP): o canal saiu da tela cheia mas segue no ar num canto.
-// `wantsMini` e o pedido do CH+/- feito dentro do PiP: so ele mantem a
-// miniatura na troca de canal — OK num canal (guia, home) volta a tela cheia.
+// MINI-PLAYER (PiP): the channel left full screen but stays on air in a corner.
+// `wantsMini` is the CH+/- request made inside the PiP: only it keeps the
+// thumbnail on channel change — OK on a channel (guide, home) returns to full
+// screen.
 static int     mini, wantsMini;
-// MINI NO GUIA (25/09/2026): a mesma sessao "mini", mas o destino e o
-// PREVIEW 800x450 do guia e nao o canto da tela, e sem moldura, etiqueta nem
-// dica — quem fura a superficie e desenha em volta e o guia. E o que faz o
-// canal no ar ir da tela cheia para o preview (e voltar) SEM recarregar: o
-// pipeline e o mesmo, so o retangulo muda. O PiP de canto continua existindo
-// fora do guia (canal aberto pela home).
+// MINI IN THE GUIDE (25/09/2026): the same "mini" session, but the target is
+// the guide's 800x450 PREVIEW and not the screen corner, and with no frame, tag
+// or hint — whoever punches the surface and draws around it is the guide. It's
+// what makes the channel on air go from full screen to the preview (and back)
+// WITHOUT reloading: the pipeline is the same, only the rectangle changes. The
+// corner PiP still exists outside the guide (channel opened from Home).
 static int     miniGuide;
 // O TITULO ABERTO E UMA COPIA, NAO UM INDICE.
 //

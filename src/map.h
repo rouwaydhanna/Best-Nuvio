@@ -51,7 +51,7 @@ enum {
   MAP_ELO_NOTHING = 0,
   MAP_ELO_THEME,        // TMDB keyword in common ("viagem no tempo")
   MAP_ELO_PERSON,      // same person in directing or cast
-  MAP_ELO_GENRE,      // mesmo genero
+  MAP_ELO_GENRE,      // same genre
   MAP_ELO_DOUBLE,       // TMDB recommends Z from BOTH
   MAP_ELO_DECADE       // just the same decade
 };

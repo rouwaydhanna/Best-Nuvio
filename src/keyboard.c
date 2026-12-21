@@ -106,7 +106,7 @@ static float fieldH(void) {
 }
 
 static float gradeW(void) {
-  return (float)nCols * TE_KEY + (float)(nCols - 1) * TE_GAP;   // 504 com 6
+  return (float)nCols * TE_KEY + (float)(nCols - 1) * TE_GAP;   // 504 with 6
 }
 
 // The modal's height depends on how many rows the alphabet asked for, so the three

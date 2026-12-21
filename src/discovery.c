@@ -3475,19 +3475,19 @@ static void *build(void *u) {
     ENSURES(400);
     n += trakt_list("collection", batch + n, cap - n);
   }
-  // PLAN TO WATCH DO SIMKL (issue #110), SO QUANDO O "+" SALVA LA. E a mesma
-  // marca inList da watchlist do Trakt, entao o painel de Salvos e a aba
-  // Salvos da Biblioteca mostram o Plan to Watch sem saber de onde ele veio.
-  // Quem so vinculou o Simkl para a aba Listas nao ve o Plan to Watch
-  // misturado nos Salvos sem ter pedido — e nao paga os dois GETs.
+  // SIMKL PLAN TO WATCH (issue #110), ONLY WHEN "+" SAVES THERE. It's the same
+  // inList mark as the Trakt watchlist, so the Saved panel and the Library's
+  // Saved tab show Plan to Watch without knowing where it came from. Whoever
+  // only linked Simkl for the Lists tab doesn't see Plan to Watch mixed into
+  // Saved without asking — and doesn't pay for the two GETs.
   //
-  // TITULO QUE JA ESTA NO LOTE (na watchlist do Trakt, ou numa fileira) SO
-  // GANHA A MARCA, nao entra de novo: dois CatItem com o mesmo imdb poriam o
-  // titulo duas vezes na Biblioteca.
+  // A TITLE ALREADY IN THE BATCH (in the Trakt watchlist, or in a row) ONLY
+  // GETS THE MARK, it doesn't go in again: two CatItems with the same imdb
+  // would put the title twice in the Library.
   if (settings_saved_no_simkl() && simkl_active()) {
-    // DIRETO NO LOTE, e nao num vetor a parte: 300 CatItem sao 4,7 MB, e a
-    // Samsung roda com teto de 128 MiB. O lote ja cresce por GARANTE; os
-    // repetidos saem na compactacao logo abaixo.
+    // STRAIGHT INTO THE BATCH, not a separate array: 300 CatItems are 4.7 MB,
+    // and the Samsung runs with a 128 MiB ceiling. The batch already grows by
+    // GARANTE; repeats leave in the compaction just below.
     int k, w, np, new_ones;
     ENSURES(300);
     np = simkl_plantowatch(batch + n, cap - n < 300 ? cap - n : 300);
@@ -3504,41 +3504,45 @@ static void *build(void *u) {
     if (np) printf("[desc] Simkl plantowatch: %d, %d new in the catalog\n", np, new_ones);
   }
   preserveRowsMissing(&batch, &n, &cap, rowsBatch, &nRowsBatch);
-  // Reanexar linhas sem resposta acontece depois das chamadas de rede; aplicar
-  // a ordem salva ao conjunto inteiro impede que uma resposta parcial desloque
-  // essas linhas para o fim da Home.
+  // Reattaching unanswered rows happens after the network calls; applying the
+  // saved order to the whole set stops a partial answer from shifting those
+  // rows to the end of Home.
   sortBySnapshot(rowsBatch, nRowsBatch);
 #undef ENSURES
 
   if (n || nRowsBatch > 0 ||
       ((cat_order_has_config() || col_has_account()) && cat_n_rows() > 0)) {
-    // SO PUBLICA SE MUDOU. A mesma home montada de novo (ciclo de 5 min, sync
-    // sem novidade) tem a mesma assinatura que a da tela; republicar seria
-    // trocar o vetor, subir a revisao e a home se remontar — foco, rolagem e
-    // arte de volta a zero — para mostrar exatamente o que ja mostrava.
+    // ONLY PUBLISHES IF IT CHANGED. The same Home built again (5-min cycle,
+    // sync with nothing new) has the same signature as the screen's;
+    // republishing would swap the array, bump the revision and rebuild Home —
+    // focus, scroll and art back to zero — to show exactly what it already
+    // showed.
     unsigned long before = cat_signature();
     unsigned long after = cat_signature_of(batch, n, rowsBatch, nRowsBatch);
-    // O QUE MUDOU DESDE QUE ESTA VOLTA COMECOU, por parte. So a FONTE (dono,
-    // perfil, idioma, addons) descarta; ver o bloco da estrutura mais abaixo.
+    // WHAT CHANGED SINCE THIS PASS STARTED, by part. Only the SOURCE (owner,
+    // profile, language, addons) discards; see the structure block further
+    // down.
     unsigned stateEnd = home_state_gen();
     HomeContext ctxEnd;
     int changed;
     home_state_context(&ctxEnd);
     changed = home_state_changes(&ctxIni, &ctxEnd);
     if (myGen != layoutGen || (changed & HOME_STATE_CHANGED_SOURCE)) {
-      // DESCARTADA SEM PUBLICAR, e por isso RECOMECA. A geracao muda sozinha
-      // no arranque (perfil escolhido, catordem/colecoes/addons da conta
-      // chegando — tudo entra na assinatura do homeestado), e no log da LG as
-      // DUAS montagens da sessao morreram aqui: sem recomecar, ninguem mais
-      // montava e a home ficava com o pacote. O pedido de desc_repeat que
-      // trocou layoutGen tambem passava por aqui e se perdia
-      // (repeatToEnd nunca era lido). A volta nova le o contexto atual; ela
-      // so descarta de novo se o contexto mudar DE NOVO, entao nao ha laco.
+      // DISCARDED WITHOUT PUBLISHING, and so it RESTARTS. The generation
+      // changes by itself at startup (profile chosen, the account's
+      // catordem/collections/addons arriving — all go into the homeestado
+      // signature), and in the LG's log BOTH builds of the session died here:
+      // without restarting, nobody built any more and Home stayed with the
+      // package. The desc_repeat request that changed layoutGen also came
+      // through here and was lost (repeatToEnd was never read). The new pass
+      // reads the current context; it only discards again if the context
+      // changes AGAIN, so there's no loop.
       //
-      // DESDE A 1.4.5 SO A FONTE DESCARTA, e a linha diz qual das duas causas
-      // foi: um pedido de remontagem (desc_repeat: credencial, addons, idioma)
-      // ou a fonte vista pelo homeestado. Colecoes, ordem e limite chegando no
-      // meio nao passam mais por aqui.
+      // SINCE 1.4.5 ONLY THE SOURCE DISCARDS, and the line says which of the
+      // two causes
+      // it was: a rebuild request (desc_repeat: credential, addons, language)
+      // or the source seen by homeestado. Collections, order and limit arriving
+      // midway no longer come through here.
       { char txt[96];
         if (myGen != layoutGen)
           printf("[desc] build discarded: rebuild requested midway "
@@ -3552,10 +3556,10 @@ static void *build(void *u) {
       desc_start();
       return NULL;
     }
-    // A tela passa a ter a volta COMPLETA (publicada agora, ou igual a ela).
+    // The screen now has the COMPLETE pass (published now, or equal to it).
     partialInScreen = 0;
-    // A partir daqui rowsBuilt descreve o bloco da tela nos dois ramos:
-    // publicado agora, ou igual (mesma assinatura) ao que ja estava.
+    // From here rowsBuilt describes the on-screen block in both branches:
+    // published now, or equal (same signature) to what was there.
     nRowsBuilt = nRowsBatch;
     memcpy(rowsBuilt, rowsBatch, sizeof(CatRow) * (size_t)nRowsBatch);
     if (after != before || cat_of_cache()) {
@@ -3570,45 +3574,45 @@ static void *build(void *u) {
     if (!(changed & HOME_STATE_CHANGED_STRUCT))
       home_state_save_if_gen(rowsBuilt, nRowsBuilt, stateEnd);
 
-    // A ULTIMA PALAVRA SOBRE AS COLECOES E AQUI. Issue #18, terceira tentativa,
-    // e desta vez o problema nao era a REGRA e sim QUANDO ela roda.
+    // THE LAST WORD ON COLLECTIONS IS HERE. Issue #18, third attempt, and this
+    // time the problem wasn't the RULE but WHEN it runs.
     //
-    // insideOfCollectionVisibleBase — quem decide que um catalogo pertence a uma
-    // colecao e nao merece fileira propria — so existe dentro de
-    // desc_rebuild_rows(), e quem chamava essa funcao era so o sync, no
-    // instante em que as colecoes da conta chegam. MEDIDO nesta LG: as colecoes
-    // chegam por volta de 2 s e os manifestos dos addons so aos 13 s. Uma fonte
-    // de colecao da conta vem com addonId e SEM URL, e a URL so sai do
-    // manifesto — entao, aos 2 s, nenhuma fonte casa com nada e o engolimento
-    // roda no unico momento em que nao pode dar certo. Depois disso ninguem
-    // chamava de novo, e os catalogos da colecao ficavam soltos na home para
-    // sempre. Por isso o conserto do v1.0.21 (resolver a base antes de comparar)
-    // estava certo e nunca disparava, e por isso o relator via o mesmo defeito
-    // com Xperience E com Ultra Max: nao e do addon, e da ordem de chegada.
+    // insideOfCollectionVisibleBase — which decides that a catalog belongs to a
+    // collection and doesn't deserve its own row — only exists inside
+    // desc_rebuild_rows(), and the only caller was sync, at the moment the
+    // account collections arrive. MEASURED on this LG: collections arrive around
+    // 2 s and the addon manifests only at 13 s. An account collection source
+    // comes with addonId and NO URL, and the URL only comes from the manifest —
+    // so, at 2 s, no source matches anything and swallowing runs at the only
+    // moment it can't work. After that nobody called it again, and the
+    // collection's catalogs stayed loose on Home forever. That's why the v1.0.21
+    // fix (resolve the base before comparing) was right and never fired, and why
+    // the reporter saw the same bug with Xperience AND with Ultra Max: it's not
+    // the addon's, it's the arrival order.
     //
-    // Aqui os manifestos JA foram lidos (marco "manifestos lidos" vem antes
-    // deste, sempre), entao as bases resolvem. A chamada e em memoria — sem
-    // HTTP e sem fio novo, ver a nota da propria funcao — e acontece uma vez
-    // por ciclo de descoberta, nao num laco.
+    // Here the manifests HAVE been read (the "manifests read" mark always comes
+    // before this one), so the bases resolve. The call is in memory — no HTTP
+    // and no new thread, see the function's own note — and happens once per
+    // discovery cycle, not in a loop.
     //
-    // ANTES de cat_write_cache de proposito: assim o cache guarda as fileiras
-    // JA agrupadas e a proxima abertura nasce certa, em vez de repetir a
-    // separacao ate a rede responder de novo.
+    // BEFORE cat_write_cache on purpose: that way the cache stores the rows
+    // ALREADY grouped and the next launch starts right, instead of repeating the
+    // split until the network answers again.
     if (!(changed & HOME_STATE_CHANGED_STRUCT)) {
       if (col_n() > 0) desc_rebuild_rows();
     } else {
-      // A ESTRUTURA MUDOU NO MEIO, E O QUE CHEGOU CONTINUA VALENDO.
+      // THE STRUCTURE CHANGED MIDWAY, AND WHAT ARRIVED STILL COUNTS.
       //
-      // Ate a 1.4.4 isto era "montagem descartada" e uma volta inteira de
-      // rede. MEDIDO no log do @rawldon (Tizen 6, 241 colecoes): as colecoes
-      // da conta chegaram aos 29,6 s, a montagem ja tinha buscado 16 de 16
-      // fileiras aos 48,8 s e jogou tudo fora; a home da conta so apareceu aos
-      // 85 s, e o cache dessa segunda volta tambem foi recusado.
+      // Up to 1.4.4 this was "build discarded" and a whole network pass.
+      // MEASURED in @rawldon's log (Tizen 6, 241 collections): the account
+      // collections arrived at 29.6 s, the build had already fetched 16 of 16
+      // rows at 48.8 s and threw it all away; the account's Home only appeared
+      // at 85 s, and that second pass's cache was rejected too.
       //
-      // Os itens nao dependem da estrutura — so a escolha e a arrumacao das
-      // fileiras dependem. Entao: publica (acima), rearruma sem rede, e so
-      // pede rede se a estrutura nova quiser um catalogo que esta volta nao
-      // buscou. Mesmo nesse caso o que chegou fica na tela e no cache.
+      // Items don't depend on the structure — only the choice and arrangement
+      // of rows do. So: publish (above), rearrange without network, and only
+      // ask for the network if the new structure wants a catalog this pass
+      // didn't fetch. Even then what arrived stays on screen and in the cache.
       char txt[96], which[96];
       printf("[desc] structure changed during the build (%s): what arrived "
              "holds; rebuilding without network\n",
@@ -3622,13 +3626,14 @@ static void *build(void *u) {
         fflush(stdout);
         desc_repeat();
       }
-      // Com ciclo de rede pedido (aqui ou pela propria remontagem, quando a
-      // colecao engoliu fileiras e sobrou catalogo fora do teto) o snapshot
-      // NAO e gravado: ele filtraria a proxima montagem para as chaves de
-      // agora, e a que falta nunca seria pedida.
+      // With a network cycle requested (here or by the rebuild itself, when the
+      // collection swallowed rows and a catalog was left outside the ceiling)
+      // the snapshot
+      // is NOT written: it would filter the next build to the current keys, and
+      // the missing one would never be requested.
       if (!repeatToEnd) {
-        // Snapshot sob a estrutura FINAL, e com a geracao lida AGORA: a de
-        // antes da remontagem ja nao e a corrente.
+        // Snapshot under the FINAL structure, and with the generation read NOW:
+        // the one from before the rebuild is no longer current.
         HomeContext ctxSaved;
         unsigned stateSaved = home_state_gen();
         home_state_context(&ctxSaved);
@@ -3636,20 +3641,21 @@ static void *build(void *u) {
           home_state_save_if_gen(rowsBuilt, nRowsBuilt, stateSaved);
       }
     }
-    // Grava so o resultado COMPLETO, nao as publicacoes parciais: um cache
-    // com tres fileiras faria a proxima abertura nascer pela metade e so
-    // completar quando a rede respondesse — exatamente o que o cache existe
-    // para evitar.
+    // Writes only the COMPLETE result, not the partial publishes: a cache with
+    // three rows would make the next launch start half done and only complete
+    // when the network answered — exactly what the cache exists to avoid.
     //
-    // O CACHE SO PERGUNTA PELA FONTE. Ele guarda o bloco da tela como esta —
-    // ja rearrumado acima — e cat_read_cache so confere dono, perfil e idioma;
-    // estrutura nao e dele. Exigir a geracao inteira do homeestado, como ate a
-    // 1.4.4, recusava o cache por qualquer mudanca de estrutura entre o inicio
-    // e o fim — no log do @rawldon, 0,9 s depois de a home publicar e
-    // registrar as fileiras de colecao (candidato provavel, nao medido) — e o
-    // arranque seguinte nascia sem cache.
-    // Dono e perfil sao os do INICIO desta volta, e cat_gravar_cache_se_
-    // identidade os confere contra os de agora antes e depois de escrever.
+    // THE CACHE ONLY ASKS ABOUT THE SOURCE. It stores the on-screen block as is
+    // — already rearranged above — and cat_read_cache only checks owner,
+    // profile and language; the structure isn't its business. Requiring
+    // homeestado's whole generation, as up to
+    // 1.4.4, rejected the cache for any structure change between start and end
+    // — in @rawldon's log, 0.9 s after Home published and registered the
+    // collection rows (likely candidate, not measured) — and the next startup
+    // began without cache.
+    // Owner and profile are those from the START of this pass, and
+    // cat_gravar_cache_se_ identidade checks them against the current ones
+    // before and after writing.
     { HomeContext ctxCache;
       home_state_context(&ctxCache);
       if (!(home_state_changes(&ctxIni, &ctxCache) & HOME_STATE_CHANGED_SOURCE))
@@ -3662,11 +3668,11 @@ static void *build(void *u) {
   }
   fflush(stdout);
   free(batch);
-  listsAbandon(lists);   // so sobra se o lote veio vazio antes de usa-las
+  listsAbandon(lists);   // only left over if the batch came empty before using them
   fetching = 0;
-  // O Continuar assistindo foi montado antes dos catalogos desta rodada. Se
-  // um deles trouxe um arco de antologia, agora ja existe arte/metadado local
-  // para localizar o progresso da serie principal que antes ficou pendente.
+  // Continue watching was built before this round's catalogs. If one of them
+  // brought an anthology arc, there's now local art/metadata to locate the
+  // progress of the main series that was pending before.
   for (int arc = 0; arc < cat_n(); arc++) {
     const CatItem *it = cat_item(arc);
     if (it && it->imdbSource[0] && it->seasonSource > 0) {
@@ -3674,13 +3680,13 @@ static void *build(void *u) {
       break;
     }
   }
-  // Um pedido que chegou COM o ciclo no ar roda agora, com as credenciais que
-  // entraram no meio do caminho. Zerar a marca antes de disparar evita que uma
-  // falha de pthread_create deixe o pedido preso para sempre.
+  // A request that arrived WITH the cycle on air runs now, with the credentials
+  // that came in midway. Clearing the flag before firing stops a pthread_create
+  // failure from leaving the request stuck forever.
   if (repeatToEnd) {
     repeatToEnd = 0;
-    // PEDIDO JA ATENDIDO: nenhum outro chegou depois de esta volta ler a lista
-    // de addons, entao repetir daria o mesmo resultado. Ver genRequested.
+    // REQUEST ALREADY SERVED: no other arrived after this pass read the addon
+    // list, so repeating would give the same result. See genRequested.
     if (genRead == genRequested)
       printf("[desc] rebuild skipped: the new list got into this round\n");
     else
@@ -3689,10 +3695,11 @@ static void *build(void *u) {
   return NULL;
 
 doomed:
-  // VOLTA CONDENADA: ver CONDENADA no comeco. Nada desta volta foi publicado
-  // desde que ela foi condenada (as publicacoes em partes conferem a geracao),
-  // e a volta nova le credencial, idioma e lista de addons de agora. O pedido
-  // que a condenou e atendido por ela, entao a marca de "repetir no fim" cai.
+  // DOOMED PASS: see DOOMED at the start. Nothing from this pass was published
+  // since it was doomed (partial publishes check the generation), and the new
+  // pass reads the current credential, language and addon list. The request
+  // that doomed it is served by the new one, so the "repeat at the end" flag
+  // drops.
   printf("[desc] build interrupted (%s): rebuild requested "
          "(credential/addons/language); restarting now\n", whereStopped);
   fflush(stdout);
@@ -3714,10 +3721,10 @@ void desc_start(void) {
   pthread_mutex_unlock(&listLock);
   layoutGen++;
   if (pthread_create(&thread, NULL, build, NULL) != 0) {
-    // NAO FALHAR CALADO. No webOS um pthread_create nunca falhou e o caminho de
-    // erro era so uma bandeira; no alvo WASM o fio e um Worker do navegador,
-    // que E um recurso limitado e PODE acabar. Quando acaba, a home fica com o
-    // catalogo do pacote para sempre e nao ha uma linha no log dizendo por que.
+    // DON'T FAIL SILENTLY. On webOS pthread_create never failed and the error
+    // path was just a flag; on the WASM target the thread is a browser Worker,
+    // which IS a limited resource and CAN run out. When it does, Home stays
+    // with the package catalog forever and there's not one log line saying why.
     fetching = 0;
     printf("[desc] pthread_create FAILED: the catalog won't rebuild\n");
     fflush(stdout);
@@ -3725,32 +3732,33 @@ void desc_start(void) {
   else pthread_detach(thread);
 }
 
-// Remontar depois de uma mudanca de credencial (vincular o Trakt, receber a
-// chave do TMDB pela conta). Chamar desc_start() direto NAO resolve: se um
-// ciclo estiver no ar ele volta calado, e o pedido se perde justamente no caso
-// comum — a pessoa vincula o Trakt enquanto o sync do arranque ainda roda, e as
-// fileiras do Trakt so aparecem no proximo arranque. Foi o relato "ativa o
-// trakt e nao atualiza".
+// Rebuild after a credential change (linking Trakt, getting the TMDB key from
+// the account). Calling desc_start() directly does NOT work: if a cycle is on
+// air it returns silently, and the request is lost precisely in the common case
+// — the person links Trakt while the startup sync is still running, and the
+// Trakt rows only show on the next startup. That was the "turned on Trakt and
+// it doesn't update" report.
 int desc_catalogs_outside(void) { return catalogsOutside; }
 
-// REMONTA AS FILEIRAS SEM TOCAR NA REDE.
+// REBUILDS THE ROWS WITHOUT TOUCHING THE NETWORK.
 //
-// Mudanca de ORDEM (da conta ou daqui), de COLECAO ou do LIMITE nao muda um
-// unico item: muda quais fileiras existem e em que sequencia. Ate agora tudo
-// isso passava por desc_repeat(), que refaz o ciclo INTEIRO — Trakt, manifestos
-// e todos os catalogos de novo. O custo nao era so tempo: como o segundo ciclo
-// publica um conjunto de fileiras diferente do primeiro, a home carregava um
-// catalogo, trocava por outro e so entao assentava na ordem final. E o que o
-// dono descreveu, e o conserto do issue #18 ia deixar isso MAIS visivel, porque
-// a partir dele os dois ciclos diferem ainda mais (no primeiro as colecoes ainda
-// nao chegaram, entao os catalogos delas viram fileira solta; no segundo, nao).
+// A change of ORDER (from the account or here), COLLECTION or LIMIT doesn't
+// change a
+// single item: it changes which rows exist and in what sequence. Until now all
+// of it went through desc_repeat(), which redoes the WHOLE cycle — Trakt,
+// manifests and all catalogs again. The cost wasn't only time: since the second
+// cycle publishes a different row set from the first, Home loaded one catalog,
+// swapped for another and only then settled in the final order. That's what the
+// owner described, and the issue #18 fix would make it MORE visible, because
+// from then on the two cycles differ even more (in the first the collections
+// haven't arrived, so their catalogs become loose rows; in the second, not).
 //
-// Aqui a lista de fileiras da ultima montagem e reordenada e filtrada em
-// memoria, e republicada por cat_republish_rows. Sem HTTP, sem fio novo.
+// Here the last build's row list is reordered and filtered in memory, and
+// republished by cat_republish_rows. No HTTP, no new thread.
 //
-// AS FILEIRAS SINTETIZADAS FICAM ONDE ESTAO. "Continuar assistindo" e "Amigos
-// assistindo" nao tem `base` — elas nao sao catalogo de addon e nao participam
-// da ordem, senao a uniao as jogaria para o fim como chaves desconhecidas.
+// SYNTHESIZED ROWS STAY WHERE THEY ARE. "Continue watching" and "Friends
+// watching" have no `base` — they aren't addon catalogs and don't take part in
+// the order, otherwise the union would throw them to the end as unknown keys.
 void desc_rebuild_rows(void) {
   static CatRow outRow[CAT_ROW_MAX];
   const char *keys[CAT_ROW_MAX];
@@ -3758,11 +3766,11 @@ void desc_rebuild_rows(void) {
   int i, k, q, nCat = 0, nOut = 0, ceiling, swallowed = 0;
   if (nRowsBuilt < 1) return;
 
-  // 1. as fixas primeiro, na ordem em que ja estavam.
+  // 1. the fixed ones first, in the order they were.
   for (i = 0; i < nRowsBuilt && nOut < CAT_ROW_MAX; i++)
     if (!rowsBuilt[i].base[0]) outRow[nOut++] = rowsBuilt[i];
 
-  // 2. as de catalogo, filtradas pelas mesmas regras de off().
+  // 2. the catalog ones, filtered by the same rules as off().
   for (i = 0; i < nRowsBuilt; i++) {
     const CatRow *f = &rowsBuilt[i];
     if (!f->base[0]) continue;
@@ -3774,30 +3782,30 @@ void desc_rebuild_rows(void) {
     if (insideOfCollectionVisibleBase(f->base, f->kind, f->catId)) { swallowed++; continue; }
     if (nCat < CAT_ROW_MAX) { keys[nCat] = f->key2; idxCat[nCat] = i; nCat++; }
   }
-  // SEMPRE, e nao so quando engoliu: a linha existe para o caso em que ela
-  // deveria ter engolido e nao engoliu, que e o #18. Com "colecoes=0" o
-  // relator nao tem colecao; com "colecoes>0 sem-base>0" as colecoes chegaram
-  // mas o manifesto do addon ainda nao, e por isso nenhuma casa; com
-  // "sem-base=0 engolidas=0" o casamento falhou por outro motivo e o problema
-  // e a comparacao, nao a ordem de chegada.
+  // ALWAYS, not only when it swallowed: the line exists for the case where it
+  // should have swallowed and didn't, which is #18. With "collections=0" the
+  // reporter has no collection; with "collections>0 no-base>0" the collections
+  // arrived but the addon's manifest hadn't yet, and so none matches; with
+  // "no-base=0 swallowed=0" the match failed for another reason and the problem
+  // is the comparison, not the arrival order.
   printf("[col] catalog rows=%d swallowed=%d (%d in the declaration) | "
          "collections=%d sources-without-base=%d\n", nCat, swallowed,
          swallowedInDecl, col_n(), col_sources_no_base());
-  // COM engolidas=0 E colecoes>0, o que falta e ver os DOIS lados da
-  // comparacao. A base vai REDIGIDA por net_url_public: a do Xperience leva
-  // um JWT dentro do caminho, e este log e lido e colado em relato de defeito.
-  // O DESPEJO CEGO NAO RESPONDIA A PERGUNTA e foi trocado.
+  // WITH swallowed=0 AND collections>0, what's missing is seeing BOTH sides of
+  // the comparison. The base is REDACTED by net_url_public: Xperience's carries
+  // a JWT inside the path, and this log is read and pasted into bug reports.
+  // THE BLIND DUMP DIDN'T ANSWER THE QUESTION and was replaced.
   //
-  // Ele imprimia as 8 primeiras fileiras e as 6 primeiras fontes. Com 137
-  // pastas as 6 saem todas da PRIMEIRA pasta, e o relator do #18 mandou
-  // exatamente isso: seis fontes de "Streaming/Netflix" ao lado de fileiras do
-  // Cinemeta e do Xperience que nao tem relacao com elas. Dois lados que nao se
-  // encostam nao dizem qual campo falhou.
+  // It printed the first 8 rows and the first 6 sources. With 137 folders the 6
+  // all come from the FIRST folder, and the #18 reporter sent
+  // exactly that: six "Streaming/Netflix" sources next to Cinemeta and
+  // Xperience rows unrelated to them. Two sides that don't touch don't say
+  // which field failed.
   //
-  // Agora a pergunta e por fileira: ate onde ela chegou (ver col_diagnostics).
-  // O nivel separa as causas que hoje se parecem — addon fora de colecao,
-  // `type` trocado, `catId` diferente, e o caso em que o casamento deu certo e
-  // quem escondeu a fileira foi o grupo oculto.
+  // Now the question is per row: how far it got (see col_diagnostics). The
+  // level separates causes that look alike today — an addon outside any
+  // collection, a swapped `type`, a different `catId`, and the case where the
+  // match worked and what hid the row was the hidden group.
   if (!swallowed && !swallowedInDecl && col_n() > 0) {
     int i2;
     for (i2 = 0; i2 < nCat && i2 < 12; i2++) {
@@ -3814,11 +3822,11 @@ void desc_rebuild_rows(void) {
       printf("[col]   %s (%s): level=%d %s%s%s\n",
              f2->catId, f2->kind, level, because[level],
              group2[0] ? " | group=" : "", group2[0] ? group2 : "");
-      // NIVEL 3 PRECISA DIZER QUEM ESCONDEU. Sao duas listas independentes com
-      // o mesmo efeito na tela: a escolha feita nesta TV (fileiras.txt) e a que
-      // veio da conta. Sem separa-las o relator nao sabe onde desfazer, e eu ja
-      // gastei uma rodada supondo que fosse a local quando o arquivo nem existia
-      // no aparelho.
+      // LEVEL 3 MUST SAY WHO HID IT. There are two independent lists with the
+      // same effect on screen: the choice made on this TV (fileiras.txt) and the
+      // one from the account. Without separating them the reporter doesn't know
+      // where to undo it, and I already spent a round assuming it was the local
+      // one when the file didn't even exist on the device.
       if (level == 3) {
         char ch[96];
         col_key_group(group2, ch, sizeof ch);
@@ -3859,23 +3867,26 @@ void desc_rebuild_rows(void) {
   memcpy(rowsBuilt, outRow, sizeof(CatRow) * (size_t)nOut);
   cat_republish_rows(outRow, nOut);
 
-  // A VAGA QUE A COLECAO LIBEROU TEM DE SER PREENCHIDA, e so a rede tem com que.
+  // THE SLOT THE COLLECTION FREED MUST BE FILLED, and only the network has what
+  // to fill it with.
   //
-  // A segunda metade do #18 e esta: "they still take up the 16-row limit and
-  // push other collections". Na montagem o filtro roda ANTES de virar tarefa,
-  // entao catalogo dentro de colecao nao gasta vaga nenhuma — conferido em
-  // tests/colfileiras.sh. Mas quando as colecoes chegam DEPOIS de a montagem ter
-  // acabado (sync lento, ou colecao criada no app web com a TV ligada), o teto
-  // ja foi gasto: aqui as fileiras engolidas saem e a home fica com MENOS
-  // fileiras que o limite, com os catalogos que o teto tinha cortado perdidos
-  // para sempre — eles nunca foram baixados, nao ha o que reordenar.
+  // The second half of #18 is this: "they still take up the 16-row limit and
+  // push other collections". In the build the filter runs BEFORE becoming a
+  // task, so a catalog inside a collection uses no slot — checked in
+  // tests/colfileiras.sh. But when collections arrive AFTER the build finished
+  // (slow sync, or a collection created in the web app with the TV on), the
+  // ceiling
+  // was already spent: here the swallowed rows leave and Home ends up with FEWER
+  // rows than the limit, with the catalogs the ceiling had cut lost forever —
+  // they were never downloaded, there's nothing to reorder.
   //
-  // Por isso a republicacao vem primeiro (a tela melhora na hora, sem esperar a
-  // rede) e o ciclo so e pedido quando as duas condicoes valem: alguma fileira
-  // saiu por colecao E havia catalogo que o teto impediu de pedir. Nao ha laco:
-  // o ciclo novo ja monta com as colecoes carregadas, entao a proxima passagem
-  // por aqui nao engole mais nada. Zerar a contagem torna isso explicito em vez
-  // de depender do valor que a montagem seguinte vai escrever.
+  // So the republish comes first (the screen improves at once, without waiting
+  // for the network) and the cycle is only requested when both conditions hold:
+  // some row left because of a collection AND there was a catalog the ceiling
+  // kept from being requested. There's no loop:
+  // the new cycle builds with the collections already loaded, so the next pass
+  // here swallows nothing more. Zeroing the count makes that explicit instead of
+  // depending on the value the next build will write.
   if (swallowed && catalogsNotRequests > 0) {
     printf("[desc] %d row(s) left for being inside a collection and %d "
            "catalog(s) were left beyond the cap: asking for a cycle to fill them\n",
@@ -3895,8 +3906,9 @@ void desc_repeat(void) {
   fflush(stdout);
 }
 
-// Ver discovery.h e listReadInBack. So a LISTA mudou: a volta que ainda nao
-// a leu vai ler a nova, e o Trakt que ela ja buscou continua valendo.
+// See discovery.h and listReadInBack. Only the LIST changed: a pass that hasn't
+// read it yet will read the new one, and the Trakt it already fetched still
+// counts.
 void desc_repeat_addons(void) {
   int served;
   pthread_mutex_lock(&listLock);
@@ -3908,9 +3920,9 @@ void desc_repeat_addons(void) {
   fflush(stdout);
 }
 
-// Logout: solta a cache de manifestos (e da conta que saiu) e zera o estado da
-// descoberta para a proxima sessao comecar limpa. A cache de manifestos e a
-// unica alocacao persistente entre ciclos que pertence a este modulo.
+// Logout: releases the manifest cache (it's the departed account's) and resets
+// discovery state so the next session starts clean. The manifest cache is the
+// only persistent allocation across cycles owned by this module.
 void desc_forget(void) {
   maniCacheClear();
   pthread_mutex_lock(&discCatsLock);
@@ -3924,17 +3936,17 @@ void desc_forget(void) {
 
 // --- episodios sob demanda ---------------------------------------------------
 
-// CACHE LRU DO /meta DAS SERIES.
+// LRU CACHE OF SERIES /meta.
 //
-// UMA resposta do Cinemeta traz TODAS as temporadas: o `videos` vem inteiro e o
-// filtro por temporada acontece aqui embaixo, de graca. Mesmo assim cada troca
-// de temporada rebaixava o corpo todo — numa serie longa sao centenas de
-// kilobytes de JSON por pilula apertada, e era isso que o dono sentia como
-// "demora para atualizar quando troca de temporada".
+// ONE Cinemeta answer carries ALL seasons: `videos` comes whole and the
+// per-season filter happens down here, for free. Still each season switch
+// re-downloaded the whole body — on a long series that's hundreds of kilobytes
+// of JSON per pill pressed, and that's what the owner felt as "takes long to
+// update when switching season".
 //
-// Guardar apenas a ultima serie fazia voltar ao titulo anterior repetir a
-// transferencia inteira. Quatro respostas cobrem a navegacao normal de ida e
-// volta sem deixar o uso de memoria crescer sem limite.
+// Keeping only the last series made going back to the previous title repeat the
+// whole transfer. Four answers cover normal back-and-forth navigation without
+// letting memory use grow unbounded.
 #define META_CACHE_N 4
 static struct { char id[40]; char *body_text; unsigned use; } metaCache[META_CACHE_N];   // "series/tt..."
 static unsigned metaClock;
@@ -3969,15 +3981,15 @@ static void metaCacheStore(const char *id, const char *body_text) {
   pthread_mutex_unlock(&metaLock);
 }
 
-// Publica a parte critica antes de qualquer enriquecimento opcional. Assim a
-// fileira de episodios aparece depois da primeira resposta, sem esperar pelas
-// duas viagens ao TMDB usadas para foto e personagem do elenco.
-// A resposta localizada de /tv/<id>/season/<n> traz nome, sinopse e nota de
-// cada episodio. O Cinemeta fornece a lista rapidamente, mas seus textos sao
-// em ingles. Complementar a lista pelo par temporada/episodio evita alterar
-// outro episodio quando a ordem das duas fontes diverge. As opcoes `texto` e
-// `notas` permitem usar a regra separadamente; o ajuste "Episódios" pede
-// ambas. Funcao pura para tests/cateps.c; devolve quantos episodios mudaram.
+// Publishes the critical part before any optional enrichment. That way the
+// episode row appears after the first answer, without waiting for the two TMDB
+// trips used for cast photos and characters.
+// The localized /tv/<id>/season/<n> answer carries each episode's name,
+// synopsis and rating. Cinemeta provides the list quickly, but its texts are in
+// English. Completing the list by the season/episode pair avoids changing
+// another episode when the two sources' order diverges. The `texto` and `notas`
+// options allow using the rule separately; the "Episodes" setting asks for
+// both. Pure function for tests/cateps.c; returns how many episodes changed.
 int desc_tmdb_enrich_season(const char *json, CatEp *eps, int n,
                                    int season, int text, int ratings) {
   const char *p;
@@ -4031,9 +4043,9 @@ int desc_tmdb_enrich_season(const char *json, CatEp *eps, int n,
   return made_ones;
 }
 
-// O /meta do addon de metadados da conta pode trazer videos[] no idioma do
-// perfil. A lista base ainda e a do Cinemeta (cobertura de temporadas); o
-// addon so troca os textos dos pares que conhece. Nao substituir por vazio.
+// The account's metadata addon's /meta may carry videos[] in the profile's
+// language. The base list is still Cinemeta's (season coverage); the addon only
+// swaps texts for the pairs it knows. Don't replace with empty.
 int desc_addon_enrich_episodes(const char *json, CatEp *eps, int n) {
   const char *p;
   int made_ones = 0;
@@ -4102,9 +4114,9 @@ static void desc_name_episode_current(CatItem *item, const CatEp *eps, int n,
     }
 }
 
-// Busca a temporada aberta antes das demais, sem repetir pedidos. A lista
-// completa fica em memoria no chamador para que cada publicacao preserve as
-// traducoes ja recebidas das temporadas anteriores.
+// Fetches the open season before the others, without repeating requests. The
+// full list stays in memory at the caller so each publish keeps translations
+// already received for previous seasons.
 static int desc_tmdb_fetch_seasons(CatEp *eps, int n, long tmdbId,
                                       const char *key2, int seasonIsOpen,
                                       int onlyIsOpen) {
@@ -4128,11 +4140,12 @@ static int desc_tmdb_fetch_seasons(CatEp *eps, int n, long tmdbId,
   return made_ones;
 }
 
-// Em que kind(s) perguntar o /meta do Cinemeta, na ordem. Filme e serie sao
-// certos: um pedido so. Qualquer outro ("anime" dos catalogos do AIOMetadata,
-// vazio de fonte que nao disse) e incerto: serie primeiro — anime e quase
-// sempre serie, e so a resposta de serie tem como PROVAR o tipo (temporadas);
-// a de filme e aceita sem prova, e foi assim que um anime virou "My Way Home".
+// Which kind(s) to ask Cinemeta's /meta for, in order. Movie and series are
+// certain: one request. Anything else ("anime" from AIOMetadata catalogs, empty
+// from a source that didn't say) is uncertain: series first — anime is almost
+// always a series, and only the series answer can PROVE the type (seasons); the
+// movie one is accepted without proof, and that's how an anime became "My Way
+// Home".
 int desc_meta_kinds(const char *kind, const char *out2[2]) {
   if (kind && !strcmp(kind, "series")) { out2[0] = "series"; return 1; }
   if (kind && !strcmp(kind, "movie"))  { out2[0] = "movie";  return 1; }
@@ -4141,12 +4154,12 @@ int desc_meta_kinds(const char *kind, const char *out2[2]) {
   return 2;
 }
 
-// Chave do cache de /meta: tipo + id, nunca so o id.
+// /meta cache key: type + id, never just the id.
 void desc_meta_key(char *dst, size_t n, const char *kind, const char *id) {
   snprintf(dst, n, "%s/%s", kind ? kind : "", id ? id : "");
 }
 
-// A resposta do /meta tem ao menos um video com temporada > 0?
+// Does the /meta answer have at least one video with season > 0?
 int desc_meta_has_seasons(const char *body_text) {
   const char *v = body_text ? js_array(body_text, NULL, "videos") : NULL;
   while (v) {
@@ -4159,8 +4172,9 @@ int desc_meta_has_seasons(const char *body_text) {
 
 static int publishEpisodes(const char *body_text, int targetItem, const char *title_text,
                              int seasonSource) {
-// Em par com CAT_EP_MAX (catalog.c): um titulo que caiba no store nao pode
-// truncar no parse, e um que nao caiba trunca aqui em vez de zerar os outros.
+// Paired with CAT_EP_MAX (catalog.c): a title that fits in the store must not
+// truncate at parse, and one that doesn't fit truncates here instead of
+// clearing the others.
 #define VIDEOS_MAX 1200
   CatEp *eps = malloc(sizeof(CatEp) * VIDEOS_MAX);
   int n = 0;
@@ -4201,10 +4215,10 @@ static int publishEpisodes(const char *body_text, int targetItem, const char *ti
   return n;
 }
 
-// Para IDs proprios de add-on (tmdb:, tvdb:, kitsu:...), a ficha de episodios
-// deve vir de quem declara /meta/series. Cinemeta so aceita IDs IMDb. Validar
-// o ID da resposta evita usar a ficha de outro titulo se um add-on reaproveitar
-// a mesma rota ou responder com um fallback generico.
+// For an add-on's own IDs (tmdb:, tvdb:, kitsu:...), the episode info must come
+// from whoever declares /meta/series. Cinemeta only accepts IMDb IDs.
+// Validating the answer's ID avoids using another title's info if an add-on
+// reuses the same route or answers with a generic fallback.
 static char *metaSeriesOfAddons(const char *id) {
   int preferred = addonMetaPreferred();
   for (int step = -1; step < addons_n(); step++) {
@@ -4241,26 +4255,26 @@ static void *fetchEps(void *u) {
   int bodyOfArc = 0;
   (void)u;
   if (!orig || !cat_id_source(orig)[0]) { threadEpLive = 0; return NULL; }
-  // CANAL NAO PASSA AQUI. O Cinemeta so conhece filme/serie por id do IMDb
-  // ("tt..."); id de canal e "cs:channel:<hash>". "ehMovie = tipo != series"
-  // tratava canal como filme, pedia /meta/movie/<id> com um id que o
-  // Cinemeta nunca teve, E o corte no primeiro ':' (abaixo, ao montar
-  // `serie`) reduzia TODO canal a "cs" — a mesma chave de cache para todos,
-  // entao o primeiro canal aberto "vazava" elenco/genero/nota para os
-  // seguintes. Medido: nenhum canal tem tipo "movie" nem "series" (#37).
+  // CHANNELS DON'T GO THROUGH HERE. Cinemeta only knows movies/series by IMDb
+  // id ("tt..."); a channel id is "cs:channel:<hash>". "ehMovie = tipo !=
+  // series" treated a channel as a movie, asked /meta/movie/<id> with an id
+  // Cinemeta never had, AND the cut at the first ':' (below, when building
+  // `serie`) reduced EVERY channel to "cs" — the same cache key for all, so the
+  // first channel opened "leaked" cast/genre/rating to the following ones.
+  // Measured: no channel has type "movie" or "series" (#37).
   if (ehChannel(orig->kind)) { threadEpLive = 0; return NULL; }
-  // FILME TAMBEM PASSA AQUI. O /meta/movie traz elenco, direcao, generos e
-  // nota — antes so os titulos enriquecidos no catalogo tinham elenco, e a
-  // pagina do filme abria sem a fileira. O que e so de serie (episodios,
-  // temporadas) e pulado abaixo.
+  // MOVIES GO THROUGH HERE TOO. /meta/movie carries cast, direction, genres and
+  // rating — before only titles enriched in the catalog had a cast, and the
+  // movie page opened without the row. What's series-only (episodes, seasons)
+  // is skipped below.
   //
-  // Cinemeta so conhece IDs IMDb. IDs proprios dos addons seguem para a rota
-  // /meta/series deles; o prefixo ate ':' nao e um titulo nem chave de cache.
-  // TIPO INCERTO ("anime" de catalogo do AIOMetadata, ou qualquer outro que
-  // nao seja filme nem serie) NAO VIRA FILME POR PADRAO: pergunta como serie
-  // e, sem temporada nenhuma, como filme. O que o /meta responder decide, e
-  // o tipo resolvido e gravado no item (a pagina, os extras e o TMDB leem
-  // dele). Ver desc_meta_kinds.
+  // Cinemeta only knows IMDb IDs. Addons' own IDs go to their /meta/series
+  // route; the prefix up to ':' is neither a title nor a cache key. AN
+  // UNCERTAIN TYPE ("anime" from an AIOMetadata catalog, or anything that isn't
+  // movie or series) DOESN'T BECOME A MOVIE BY DEFAULT: ask as series and, with
+  // no season at all, as movie. What /meta answers decides, and the resolved
+  // type is written to the item (the page, extras and TMDB read it from there).
+  // See desc_meta_kinds.
   const char *kinds[2];
   int nKinds = desc_meta_kinds(orig->kind, kinds), ti, ehMovie = 1;
   base = *orig;
@@ -4271,8 +4285,8 @@ static void *fetchEps(void *u) {
     dp = !strncmp(series2, "tt", 2) ? strchr(series2, ':') : NULL;
     if (dp) *(char *)dp = 0; }
 
-  // A ficha do proprio arco traz seus episodios como temporada 1. Consultar
-  // primeiro esse ID impede misturar as thumbs da serie mae na pagina.
+  // The arc's own info carries its episodes as season 1. Querying that ID first
+  // avoids mixing the parent series' thumbs into the page.
   if (arc && idArc[0]) {
     body_text = metaSeriesOfAddons(idArc);
     if (body_text) { bodyOfArc = 1; ehMovie = 0; nKinds = 1; }
@@ -4280,10 +4294,11 @@ static void *fetchEps(void *u) {
   for (ti = 0; !body_text && !strncmp(series2, "tt", 2) && ti < nKinds; ti++) {
     char key2[40];
     int last = ti == nKinds - 1;
-    // A CHAVE DO CACHE LEVA O TIPO. Era so o id, e /meta/movie/tt13293588 e
-    // /meta/series/tt13293588 sao titulos DIFERENTES no Cinemeta: aberto uma
-    // vez como filme, o corpo errado ficava no cache e a abertura seguinte,
-    // ja como serie, lia "meta do cache" com 0 episodios (log 2043).
+    // THE CACHE KEY CARRIES THE TYPE. It was only the id, and
+    // /meta/movie/tt13293588 and /meta/series/tt13293588 are DIFFERENT titles
+    // on Cinemeta: opened once as a movie, the wrong body stayed in the cache
+    // and the next open, now as a series, read "meta from cache" with 0
+    // episodes (log 2043).
     desc_meta_key(key2, sizeof key2, kinds[ti], series2);
     snprintf(url, sizeof url, "%s/meta/%s/%s.json", CINEMETA, kinds[ti], series2);
     free(body_text);
@@ -4319,25 +4334,25 @@ static void *fetchEps(void *u) {
     printf("[desc] %s: catalog type '%s' resolved as '%s' by /meta\n",
            it->title_text, orig->kind, resolved);
     snprintf(base.kind, sizeof base.kind, "%s", resolved);
-    // Id do TMDB so vale com o tipo certo (/movie/94664 e /tv/94664 sao
-    // obras diferentes); o /find abaixo o resolve de novo pelo tipo novo.
+    // A TMDB id only counts with the right type (/movie/94664 and /tv/94664 are
+    // different works); the /find below resolves it again by the new type.
     base.tmdb = 0;
   }
   if (!ehMovie) {
     publishEpisodes(body_text, targetItem, it->title_text,
                       arc && !bodyOfArc ? arc : 0);
-    // Temporada e data de cada episodio para a reserva do still: quando o
-    // TMDB divide a serie em outras temporadas (One Piece), e por elas que o
-    // still do TMDB e achado (art_fallback.h).
+    // Season and date of each episode for the still fallback: when TMDB splits
+    // the series into other seasons (One Piece), they're how TMDB's still is
+    // found (art_fallback.h).
     if (!bodyOfArc) art_fallback_episodes(series2, body_text);
   }
-  // O MAPA DE EPISODIOS VISTOS NAO E PEDIDO AQUI, e essa linha existe para dizer
-  // por que: extras.c JA baixa /shows/<id>/progress/watched ao abrir o titulo,
-  // e agora alimenta vistoep de la. Uma versao deste arquivo chegou a pedir de
-  // novo — duas requisicoes identicas por titulo, para a segunda sobrescrever a
-  // primeira com o mesmo dado.
-  // A MESMA resposta traz elenco, direcao e a lista de temporadas. Buscar de
-  // novo para cada uma seria tres viagens ao mesmo lugar.
+  // THE WATCHED EPISODES MAP IS NOT REQUESTED HERE, and this line exists to say
+  // why: extras.c ALREADY downloads /shows/<id>/progress/watched when the title
+  // opens, and now feeds vistoep from there. One version of this file did ask
+  // again — two identical requests per title, the second overwriting the first
+  // with the same data.
+  // The SAME answer carries cast, direction and the season list. Fetching again
+  // for each would be three trips to the same place.
   {
     CatItem edit = *it;
     if (arc && edit.season == arc) edit.season = 1;
@@ -4352,7 +4367,7 @@ static void *fetchEps(void *u) {
         edit.cast[k].name_str[n2++] = *p2++;
       edit.cast[k].name_str[n2] = 0;
       desc_undo_entities(edit.cast[k].name_str);   // "Ed O&apos;Neill"
-      edit.cast[k].role[0] = 0;   // o Cinemeta nao diz o personagem
+      edit.cast[k].role[0] = 0;   // Cinemeta doesn't give the character
       edit.cast[k].photo[0] = 0;
       k++;
       p2++;
@@ -4370,11 +4385,12 @@ static void *fetchEps(void *u) {
         edit.direction[n2] = 0;
         desc_undo_entities(edit.direction);
       } }
-    // GENEROS, NOTA E PAIS. Vinham so do CATALOGO, e o catalogo do Cinemeta nao
-    // traz nenhum dos tres: a linha de meta ficava com o TIPO ("Programa de TV")
-    // no lugar dos generos, sem selo do IMDb e sem pais. O /meta traz os tres, e
-    // esta funcao ja tem a resposta na mao — deixar de ler era desperdicio de uma
-    // viagem que ja foi paga.
+    // GENRES, RATING AND COUNTRY. They came only from the CATALOG, and Cinemeta's
+    // catalog carries
+    // none of the three: the meta line had the TYPE ("Programa de TV") instead of
+    // genres, no IMDb badge and no country. /meta carries all three, and this
+    // function already has the answer at hand — not reading it wasted a trip
+    // already paid for.
     { const char *g = js_array(body_text, NULL, "genres");
       char list[160]; size_t n3 = 0;
       list[0] = 0;
@@ -4393,11 +4409,12 @@ static void *fetchEps(void *u) {
       }
       if (list[0]) snprintf(edit.genre_name, sizeof edit.genre_name, "%s", list); }
     { double rating = js_num(body_text, NULL, "imdbRating", 0.0);
-      // O campo vem como "8.1" (string ou numero); guardamos por 10 para caber
-      // em int sem perder a casa decimal, como o resto do catalogo ja faz.
+      // The field comes as "8.1" (string or number); we store it times 10 to
+      // fit in an int without losing the decimal, as the rest of the catalog
+      // already does.
       if (rating > 0.0) {
         int n10 = (int)(rating * 10.0 + 0.5);
-        if (n10 > 99) n10 /= 10;      // ja veio multiplicado
+        if (n10 > 99) n10 /= 10;      // already came multiplied
         edit.rating = n10;
       } }
     js_text(body_text, NULL, "country", edit.country, sizeof edit.country);
@@ -4415,7 +4432,7 @@ static void *fetchEps(void *u) {
       { char *dp = strchr(lancImdb, ':'); if (dp) *dp = 0; }
       snprintf(lancData, sizeof lancData, "%.10s", rel);
       pthread_mutex_unlock(&lancLock); }
-    // Temporadas presentes, sem repetir e em ordem.
+    // Seasons present, without repeats and in order.
     { const char *v = js_array(body_text, NULL, "videos");
       edit.nSeasons = 0;
       while (v) {
@@ -4441,13 +4458,13 @@ static void *fetchEps(void *u) {
       edit.nSeasons = 1;
       edit.seasons[0] = 1;
     }
-    // Publica texto, generos e temporadas antes do enriquecimento de imagens.
+    // Publishes text, genres and seasons before image enrichment.
     cat_update_item(targetItem, &edit);
     milestone("detalhe: meta basico na tela");
-    // Cinemeta fornece a lista base. Primeiro tenta os textos do addon de
-    // metadados deste perfil (sem precisar de chave TMDB); depois complementa
-    // a temporada aberta com o TMDB. As outras temporadas esperam a ficha da
-    // serie, para nao atrasar seu titulo e sua arte.
+    // Cinemeta provides the base list. First try the texts from this profile's
+    // metadata addon (no TMDB key needed); then complete the open season with
+    // TMDB. The other seasons wait for the series info, so as not to delay its
+    // title and art.
     CatEp *epsLocalized = NULL;
     int nEpsLocalized = 0, tmdbIdResolved = 0;
     long tmdbIdSeries = 0;
@@ -4479,8 +4496,8 @@ static void *fetchEps(void *u) {
       }
     }
     if (epsLocalized && settings_tmdb_eps() && keyEps[0]) {
-      // A temporada exibida e a da serie do arco. So ela pode fornecer
-      // nomes e imagens de episodios para esta ficha.
+      // The shown season is the arc's series'. Only it can provide episode
+      // names and images for this info.
       long tmdbId = arc && cat_id_lizzie(orig->imdb) ? 299939 :
                     arc || !edit.imdbSource[0] ? edit.tmdb : 0;
       const char *idTmdb = arc ? idArc : series2;
@@ -4544,38 +4561,39 @@ static void *fetchEps(void *u) {
   return NULL;
 }
 
-// Pedido AINDA NAO ATENDIDO, quando um chega com um fio em voo. Antes isto era
-// `if (threadEpLive) return;` — o pedido era largado no chao, e trocar de
-// temporada enquanto a anterior carregava deixava a lista na temporada ERRADA
-// para sempre, sem nova tentativa. Guardar o ultimo (nao enfileirar todos) e o
-// certo: o dono quer a temporada onde ele PAROU, nao as que ele atravessou.
+// A request NOT YET SERVED, when one arrives with a thread in flight. This used
+// to be `if (threadEpLive) return;` — the request was dropped on the floor, and
+// switching season while the previous one loaded left the list on the WRONG
+// season forever, with no retry. Keeping the last one (not queueing all) is
+// right: the owner wants the season where they STOPPED, not the ones they
+// passed through.
 static int pendItem = -1, pendTemp;
 
-// --- VER TUDO ----------------------------------------------------------------
+// --- SEE ALL ----------------------------------------------------------------
 //
-// Uma lista SEPARADA do catalogo da home, de proposito: a home guarda 12 por
-// fileira e e ela que a biblioteca e a busca varrem. Despejar 200 itens de um
-// catalogo ali dentro mudaria o que essas duas telas veem por causa de uma
-// navegacao que o dono pode fechar no segundo seguinte.
-#define VT_STEP 100        // `skipStep` padrao do web quando o addon nao diz
+// A list SEPARATE from the Home catalog, on purpose: Home keeps 12 per row and
+// it's what the library and search scan. Dumping 200 items from a catalog in
+// there would change what those two screens see because of a navigation the
+// owner may close the next second.
+#define VT_STEP 100        // the web's default `skipStep` when the addon doesn't say
 
 static CatItem  vtItems[VT_MAX];
 static int      vtN;
 static char     vtBase[ADD_URL_MAX], vtKind[8], vtCat[96], vtGenre[96];
 static int      vtPage, vtEnd, vtThreadLive, vtError;
 static unsigned vtGen;
-// Fonte nao-addon aberta por desc_see_all_source (issue #44): vtProvider 1 e
-// TMDB, 2 e Trakt; vtSource e uma copia zerada da ColSource para o memcmp de
-// "mesma fonte" ser seguro (a struct tem preenchimento).
+// Non-addon source opened by desc_see_all_source (issue #44): vtProvider 1 is
+// TMDB, 2 is Trakt; vtSource is a zeroed copy of the ColSource so the "same
+// source" memcmp is safe (the struct has padding).
 static ColSource vtSource;
 static int      vtProvider;
 static pthread_mutex_t vtLock = PTHREAD_MUTEX_INITIALIZER;
 
-// Um item de resultado do TMDB (results[], items[], cast[], crew[],
-// parts[]) vira CatItem. O id fica "tmdb:<n>" — nao e imdb, e quem abre
-// resolve pelo desc_request_title_tmdb (vertudo checa o prefixo). O tipo vem
-// do media_type do item quando ele existe (combined_credits mistura filme e
-// serie); sem ele vale o tipo padrao da fonte.
+// A TMDB result item (results[], items[], cast[], crew[], parts[]) becomes a
+// CatItem. The id becomes "tmdb:<n>" — it's not imdb, and whoever opens
+// resolves it via desc_request_title_tmdb (vertudo checks the prefix). The type
+// comes from the item's media_type when present (combined_credits mixes movies
+// and series); without it the source's default type applies.
 static int ofMetaTmdb(const char *p, const char *f, const char *kindDefault,
                       CatItem *d) {
   char v[512];
@@ -4587,8 +4605,8 @@ static int ofMetaTmdb(const char *p, const char *f, const char *kindDefault,
   if (!js_text(p, f, "poster_path", v, sizeof v) || v[0] != '/') return 0;
   snprintf(d->poster, sizeof d->poster, "https://image.tmdb.org/t/p/w342%s", v);
   if (js_text(p, f, "backdrop_path", v, sizeof v) && v[0] == '/')
-    // w1280 e nao original: ver a conta do mesmo trecho em ofMeta — 33 MB
-    // decodificados por arte no nucleo fraco da TV.
+    // w1280 and not original: see the math in the same passage in ofMeta — 33
+    // MB decoded per art on the TV's weak core.
     snprintf(d->backdrop, sizeof d->backdrop, "https://image.tmdb.org/t/p/w1280%s", v);
   else snprintf(d->backdrop, sizeof d->backdrop, "%s", d->poster);
   if (js_text(p, f, "backdrop_path", v, sizeof v) && v[0] == '/')
@@ -4611,20 +4629,20 @@ static int ofMetaTmdb(const char *p, const char *f, const char *kindDefault,
   return 1;
 }
 
-// Entrada de lista do Trakt ({type, movie:{...}} / {type, show:{...}}). So
-// entra o que tem ids.imdb — sem ele nao ha como resolver o titulo em nenhum
-// catalogo. O poster NAO vem na resposta da lista (o web le entity.images,
-// que so chega com extended=full; mesmo assim nem toda lista os traz) — quem
-// preenche e o trakt_decorate_batch depois do parse da pagina.
+// A Trakt list entry ({type, movie:{...}} / {type, show:{...}}). Only what has
+// ids.imdb goes in — without it there's no way to resolve the title in any
+// catalog. The poster does NOT come in the list answer (the web reads
+// entity.images, which only comes with extended=full; even then not every list
+// has them) — trakt_decorate_batch fills it after parsing the page.
 static int ofMetaTrakt(const char *p, const char *f, const char *media,
                        CatItem *d) {
   char raw[1400], ids[400], v[64];
   const char *e, *fe;
   int series2;
   memset(d, 0, sizeof *d);
-  // O objeto do titulo fica sob "movie" ou "show"; a midia da fonte diz qual,
-  // mas aceita os dois porque listas mistas existem. js_raw devolve o
-  // objeto cru, com as chaves — o parse acontece sobre essa copia.
+  // The title object sits under "movie" or "show"; the source's media says
+  // which, but both are accepted because mixed lists exist. js_raw returns the
+  // raw object, with keys — parsing happens on that copy.
   series2 = !strcasecmp(media, "TV");
   if (!js_raw(p, f, series2 ? "show" : "movie", raw, sizeof raw)) {
     series2 = !series2;
@@ -4645,8 +4663,8 @@ static int ofMetaTrakt(const char *p, const char *f, const char *media,
   return 1;
 }
 
-// Traduz o objeto "filters" do editor do site para parametros do /discover
-// do TMDB — mesma lista de chaves que applyTmdbDiscoverFilters do web.
+// Translates the site editor's "filters" object into TMDB /discover parameters
+// — the same key list as the web's applyTmdbDiscoverFilters.
 static void tmdbFilters(char *q, size_t n, const char *filters, int isTv) {
   const char *end_pos = filters ? filters + strlen(filters) : NULL;
   static const struct { const char *js, *url; int soTv; } M[] = {
@@ -4686,10 +4704,11 @@ static void tmdbFilters(char *q, size_t n, const char *filters, int isTv) {
   }
 }
 
-// Monta a URL da pagina `pagina` da fonte TMDB. Espelha fetchTmdbSourceItems
-// do web: COLLECTION, LIST, PERSON/DIRECTOR e discover. Devolve o nome do
-// array de itens na resposta via `vetor` ("results", "items", "cast", "crew"
-// ou "parts") e 0 quando falta a chave da API.
+// Builds the URL of page `pagina` of the TMDB source. Mirrors the web's
+// fetchTmdbSourceItems:
+// COLLECTION, LIST, PERSON/DIRECTOR and discover. Returns the name of the items
+// array in the answer via `vetor` ("results", "items", "cast", "crew" or
+// "parts") and 0 when the API key is missing.
 static const char *tmdbBuildUrl(const ColSource *f, int page,
                                  char *url, size_t n) {
   int isTv = !strcasecmp(f->media, "TV") || !strcasecmp(f->tmdbKind, "NETWORK");
@@ -4720,8 +4739,8 @@ static const char *tmdbBuildUrl(const ColSource *f, int page,
     if (!strcasecmp(f->tmdbKind, "COMPANY") && f->tmdbId > 0)
       snprintf(q + strlen(q), sizeof q - strlen(q), "&with_companies=%ld", f->tmdbId);
     else if (!strcasecmp(f->tmdbKind, "NETWORK") && f->tmdbId > 0) {
-      // Rede: igual ao web — so o que ja saiu, e com_status exclui pilotos
-      // cancelados e producoes sem data.
+      // Network: same as the web — only what's already out, and with_status
+      // excludes cancelled pilots and productions without a date.
       char today[12] = "";
       { time_t t = time(NULL); struct tm tmv;
         if (localtime_r(&t, &tmv))
@@ -4752,9 +4771,9 @@ static void *threadSeeAll(void *u) {
   snprintf(id,sizeof id,"%s",vtCat);snprintf(genre,sizeof genre,"%s",vtGenre);
   pthread_mutex_unlock(&vtLock);
 
-  // FONTE NAO-ADDON (issue #44): pasta de colecao do site cujo conteudo vem
-  // do TMDB ou do Trakt, nao de um catalogo de addon. vtPage aqui e o
-  // NUMERO da pagina (comeca em 1), nao o skip de itens.
+  // NON-ADDON SOURCE (issue #44): a site collection folder whose content comes
+  // from TMDB or Trakt, not from an addon catalog. vtPage here is the page
+  // NUMBER (starts at 1), not the item skip.
   if (prov) {
     CatItem batch[48]; int nl=0, noMore=0, ok=0;
     body_text=NULL;
@@ -4766,8 +4785,8 @@ static void *threadSeeAll(void *u) {
         const char *p=js_array(body_text,NULL,vec);
         for(;p&&nl<48;p=js_next(js_end(p))) {
           const char *f=js_end(p);raw++;
-          // DIRECTOR: a resposta e crew[] inteira e so entra quem tem
-          // job=Director — o web filtra igual.
+          // DIRECTOR: the answer is the whole crew[] and only those with
+          // job=Director go in — the web filters the same.
           if (!strcasecmp(source2.tmdbKind,"DIRECTOR")) {
             char job[48]="";
             js_text(p,f,"job",job,sizeof job);
@@ -4786,8 +4805,8 @@ static void *threadSeeAll(void *u) {
         ok=1;
       }
     } else {
-      // Lista publica do Trakt: so precisa do client id do aplicativo, nao
-      // do token da pessoa (o web faz igual — buildTraktHeaders).
+      // Public Trakt list: only needs the app's client id, not the person's
+      // token (the web does the same — buildTraktHeaders).
       const char *cli=cloud_trakt_client();
       if (cli[0]) {
         char key2[160];
@@ -4806,16 +4825,17 @@ static void *threadSeeAll(void *u) {
             const char *f=js_end(p);raw++;
             if (ofMetaTrakt(p,f,source2.media,&batch[nl])) nl++;
           }
-          // net_download nao devolve cabecalhos; menos que a pagina cheia e o
-          // fim da lista (o web le X-Pagination-Page-Count, mesmo efeito).
+          // net_download doesn't return headers; fewer than a full page is the
+          // end of the list (the web reads X-Pagination-Page-Count, same
+          // effect).
           if (raw<40) noMore=1;
           ok=1;
         }
       }
     }
     free(body_text);
-    // Itens do Trakt chegam sem poster: o lote inteiro ganha arte pelo
-    // Cinemeta de uma vez, como a fileira "Continuar assistindo" ja faz.
+    // Trakt items arrive without posters: the whole batch gets art from
+    // Cinemeta at once, as the "Continue watching" row already does.
     if (prov==2&&nl) trakt_decorate_batch(batch,nl);
     pthread_mutex_lock(&vtLock);
     if(generation!=vtGen){pthread_mutex_unlock(&vtLock);continue;}
@@ -4896,8 +4916,8 @@ static void *threadSeeAll(void *u) {
   pthread_mutex_lock(&vtLock);
   if(generation!=vtGen){pthread_mutex_unlock(&vtLock);continue;}
   vtError=!valid;
-  // Skip usa quantidade recebida, não 100 presumidos. Muitos addons entregam
-  // 20/50 por página. Repetição sem novos ids também termina a paginação.
+  // Skip uses the received count, not an assumed 100. Many addons deliver 20/50
+  // per page. Repetition without new ids also ends pagination.
   if(valid){vtPage+=raw;if(!raw||!added||vtN>=cap)vtEnd=1;}
   vtThreadLive=0;
   pthread_mutex_unlock(&vtLock);
@@ -4928,8 +4948,8 @@ void desc_see_all_open(const char *base, const char *kind, const char *catId) {
 void desc_see_all_filter(const char *base, const char *kind, const char *catId,const char *genre) {
   if (!base || !kind || !catId) return;
   pthread_mutex_lock(&vtLock);
-  // Mesmo catalogo que ja esta aberto: mantem o que ja foi lido em vez de
-  // recomecar do zero (o dono pode ter voltado e entrado de novo).
+  // Same catalog already open: keep what was already read instead of starting
+  // from zero (the owner may have gone back and come in again).
   if (!vtProvider && !strcmp(vtBase, base) && !strcmp(vtKind, kind) && !strcmp(vtCat, catId)
       && !strcmp(vtGenre,genre?genre:"") && vtN > 0) {
     pthread_mutex_unlock(&vtLock);
@@ -4945,9 +4965,9 @@ void desc_see_all_filter(const char *base, const char *kind, const char *catId,c
   vtFire();
 }
 
-// Abre uma fonte nao-addon de pasta de colecao (issue #44): "tmdb" ou
-// "trakt". Mesmo protocolo do catalogo de addon — geracao nova, memoria
-// guardada entre aberturas da mesma fonte — so muda quem responde.
+// Opens a non-addon collection folder source (issue #44): "tmdb" or "trakt".
+// Same protocol as the addon catalog — new generation, memory kept between
+// opens of the same source — only who answers changes.
 void desc_see_all_source(const ColSource *s) {
   ColSource copy;
   if (!s || !s->prov[0]) return;
@@ -4969,7 +4989,7 @@ int  desc_see_all_n(void) { pthread_mutex_lock(&vtLock);int n=vtN;pthread_mutex_
 int  desc_see_all_loading(void) { pthread_mutex_lock(&vtLock);int n=vtThreadLive;pthread_mutex_unlock(&vtLock);return n; }
 int  desc_see_all_end(void) { pthread_mutex_lock(&vtLock);int n=vtEnd;pthread_mutex_unlock(&vtLock);return n; }
 int  desc_see_all_error(void) { pthread_mutex_lock(&vtLock);int n=vtError;pthread_mutex_unlock(&vtLock);return n; }
-void desc_see_all_close(void) { /* guarda o que leu; ver desc_see_all_open */ }
+void desc_see_all_close(void) { /* keeps what it read; see desc_see_all_open */ }
 
 int desc_see_all_item(int i, CatItem *dst) {
   int ok = 0;
@@ -4981,8 +5001,8 @@ int desc_see_all_item(int i, CatItem *dst) {
 
 void desc_episodes(int indexItem, int season) {
   if (threadEpLive) { pendItem = indexItem; pendTemp = season; return; }
-  // A lista agora e UNICA e cobre todas as temporadas, entao ter qualquer
-  // episodio deste titulo ja basta — trocar de aba nao pede nada.
+  // The list is now SINGLE and covers all seasons, so having any episode of
+  // this title is enough — switching tabs asks for nothing.
   (void)season;
   if (cat_n_episodes(indexItem) > 0) return;
   epItem = indexItem; epTemp = season;
@@ -4995,8 +5015,8 @@ int desc_episodes_loading(int indexItem) {
   return (threadEpLive && epItem == indexItem) || pendItem == indexItem;
 }
 
-// Chamada por quadro por quem desenha, para o pedido guardado sair assim que o
-// fio anterior desocupar.
+// Called per frame by whoever draws, so the stored request goes out as soon as
+// the previous thread frees up.
 void desc_episodes_pending(void) {
   int i, t;
   if (threadEpLive || pendItem < 0) return;
@@ -5005,18 +5025,20 @@ void desc_episodes_pending(void) {
   desc_episodes(i, t);
 }
 
-// --- TITULO SOB DEMANDA -------------------------------------------------------
+// --- TITLE ON DEMAND ---------------------------------------------------------
 //
-// Abrir um credito da filmografia de um ator, ou um item de "Mais como este",
-// exige meta de um titulo que o catalogo do dono NAO tem. Antes esses itens
-// ficavam apagados e nao abriam, o que deixava a filmografia decorativa.
+// Opening a credit from an actor's filmography, or a "More like this" item,
+// needs the meta of a title the owner's catalog does NOT have. Before, these
+// items stayed greyed out and didn't open, which made the filmography
+// decorative.
 //
-// O meta vem do Cinemeta, a mesma fonte do resto do catalogo, e o item entra no
-// FIM do vetor (cat_append). O tipo nao e conhecido de antemao — o TMDB
-// diz "movie"/"tv" no credito, mas o relacionado do Trakt nao —, entao tenta-se
-// filme e, se nao houver, serie. Duas chamadas no pior caso, uma no comum.
+// The meta comes from Cinemeta, the same source as the rest of the catalog, and
+// the item goes at the END of the array (cat_append). The type isn't known in
+// advance — TMDB says "movie"/"tv" on the credit, but Trakt's related doesn't —,
+// so movie is tried and, failing that, series. Two calls in the worst case, one
+// in the common one.
 static char underId[24];
-static long underTmdb;          // quando > 0, o id do IMDb ainda precisa ser resolvido
+static long underTmdb;          // when > 0, the IMDb id still needs resolving
 static char underKind[8];
 static int  underIndex = -1;   // resultado, consumido por desc_title_ready
 static int  underThreadLive;
@@ -5028,9 +5050,9 @@ static void *fetchTitle(void *arg) {
   (void)arg;
   snprintf(id, sizeof id, "%s", underId);
 
-  // O credito de um ator chega com o id do TMDB, nao com o do IMDb — o
-  // combined_credits nao traz imdb_id. `external_ids` faz a traducao, e e uma
-  // chamada so, feita apenas quando o dono abre o credito.
+  // An actor's credit comes with the TMDB id, not the IMDb one —
+  // combined_credits has no imdb_id. `external_ids` does the translation, and
+  // it's a single call, made only when the owner opens the credit.
   if (underTmdb > 0) {
     const char *key2 = desc_key_tmdb_fallback();   // opening a filmography credit
     id[0] = 0;
@@ -5044,14 +5066,14 @@ static void *fetchTitle(void *arg) {
       printf("[desc] on demand tmdb %ld -> no imdb\n", underTmdb); fflush(stdout);
       underIndex = -1; underThreadLive = 0; return NULL;
     }
-    // Ja temos? Entao e so abrir.
+    // Already have it? Then just open.
     { int j = cat_index_by_imdb(id);
       if (j >= 0) { underIndex = j; underThreadLive = 0; return NULL; } }
   }
 
   for (step = 0; step < 2 && found < 0; step++) {
-    // O TMDB ja informou se o credito e TV. Perguntar filme primeiro pode
-    // trazer uma obra diferente com o mesmo numero no catalogo de filmes.
+    // TMDB already said whether the credit is TV. Asking movie first could
+    // bring a different work with the same number in the movies catalog.
     const char *kind = underTmdb > 0 && !strcmp(underKind, "tv") ?
                        (step ? "movie" : "series") :
                        (step ? "series" : "movie");
@@ -5062,9 +5084,9 @@ static void *fetchTitle(void *arg) {
       CatItem it;
       if (m && ofMeta(m, NULL, kind, &it)) {
         if (it.imdb[0] && strcmp(it.imdb, id)) { free(body_text); continue; }
-        // O id do proprio pedido manda: o Cinemeta as vezes devolve o campo
-        // vazio, e sem ele o titulo entraria no catalogo sem chave e nao
-        // poderia ser reaberto nem casar com progresso.
+        // The request's own id rules: Cinemeta sometimes returns the field
+        // empty, and without it the title would enter the catalog keyless and
+        // couldn't be reopened or matched with progress.
         if (!it.imdb[0]) snprintf(it.imdb, sizeof it.imdb, "%s", id);
         found = cat_append(&it);
       } }
@@ -5097,7 +5119,7 @@ void desc_request_title(const char *imdb) {
             if (k >= sizeof id) k = sizeof id - 1;
             memcpy(id, imdb, k); id[k] = 0; }
   else snprintf(id, sizeof id, "%s", imdb);
-  if (cat_index_by_imdb(id) >= 0) return;   // ja temos
+  if (cat_index_by_imdb(id) >= 0) return;   // already have it
   snprintf(underId, sizeof underId, "%s", id);
   underTmdb = 0;
   underIndex = -1;
@@ -5109,7 +5131,7 @@ void desc_request_title(const char *imdb) {
 int desc_title_ready(void) { int v = underIndex; underIndex = -1; return v; }
 int desc_title_fetching(void) { return underThreadLive; }
 
-// Idioma dos textos do TMDB. Antes era so o idioma da interface; agora a
-// conta pode escolher outro em Ajustes -> Integracoes (tmdb_language), e
-// "Da interface" continua sendo o padrao — ver settings_tmdb_lang().
+// Language of TMDB texts. It used to be just the UI language; now the account
+// can choose another in Settings -> Integrations (tmdb_language), and "From the
+// interface" stays the default — see settings_tmdb_lang().
 const char *desc_tmdb_lang(void) { return settings_tmdb_lang(); }

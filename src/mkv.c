@@ -84,14 +84,14 @@ static void readText(const unsigned char *p, long n, char *dst, size_t size) {
   { size_t i; for (i = 0; i < k; i++) if (dst[i] == 0) { dst[i] = 0; break; } }
 }
 
-// --- ids que interessam ------------------------------------------------------
+// --- ids that matter ------------------------------------------------------
 #define ID_SEGMENT     0x18538067UL
 #define ID_TRACKS      0x1654AE6BUL
 #define ID_TRACKENTRY  0xAEUL
 #define ID_TRACKNUMBER 0xD7UL
 #define ID_TRACKTYPE   0x83UL
 #define ID_LANGUAGE    0x22B59CUL     // Language (ISO 639-2), o classico
-#define ID_LANG_BCP47  0x22B59DUL     // LanguageBCP47 ("pt-BR"), mais novo
+#define ID_LANG_BCP47  0x22B59DUL     // LanguageBCP47 ("pt-BR"), newer
 #define ID_NAME        0x536EUL
 #define ID_CODECID     0x86UL
 

@@ -163,7 +163,7 @@ int extras_progress_series(int *watchedEp, int *shown);
 // draws must OMIT the line in that case, never write a fallback value:
 // see the note about the hardcoded rating in discovery.c.
 const char *extras_sheet_status(void);          // "Released", "Post Production"
-int         extras_sheet_duration(void);         // minutos; 0 = nao ha
+int         extras_sheet_duration(void);         // minutes; 0 = none
 const char *extras_sheet_countries(void);          // "United States of America, Canada"
 const char *extras_sheet_rating(void);   // "R", "PG-13", "14"
 const char *extras_sheet_release(void);      // "2026-01-15"
@@ -213,7 +213,7 @@ int         extras_hero_trailer_parse(const char *json, char *dst, unsigned cap)
 // accessors here exist for the test and for whoever wants the raw data of the visit
 // in progress.
 const char *extras_schedule_status(void);       // "Returning Series", "Ended"
-const char *extras_schedule_data(void);         // "2026-09-18"; "" = nao ha
+const char *extras_schedule_data(void);         // "2026-09-18"; "" = none
 const char *extras_schedule_data_last(void);  // last episode that aired
 const char *extras_schedule_name_ep(void);
 int         extras_schedule_season(void);

@@ -38,7 +38,7 @@ void jsw_arr_end(Jsw *w);
 // Key inside an object. The next jsw_* writes its value.
 void jsw_key(Jsw *w, const char *name_str);
 
-void jsw_str(Jsw *w, const char *s);     // string com escape; NULL vira null
+void jsw_str(Jsw *w, const char *s);     // escaped string; NULL becomes null
 void jsw_num(Jsw *w, double v);
 void jsw_int(Jsw *w, long long v);
 void jsw_bool(Jsw *w, int v);

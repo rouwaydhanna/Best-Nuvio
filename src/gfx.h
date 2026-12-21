@@ -258,9 +258,9 @@ void gfx_icons_dir(const char *dirArt);
 void gfx_icon(GfxRect r, const char *name_str, float cr, float cg, float cb, float ca);
 void gfx_no_crop(void);
 
-// Vidro da navegacao: captura so a faixa central do topo antes de desenhar
-// a barra e desfoca em dois alvos de 280x32. Nunca captura a tela inteira.
-// O desenho volta ao framebuffer/viewport original, inclusive nas capturas.
+// Navigation glass: captures only the top center strip before drawing the bar
+// and blurs into two 280x32 targets. Never captures the whole screen. Drawing
+// returns to the original framebuffer/viewport, including on captures.
 void gfx_glass_top_capture(void);
 void gfx_glass_top_draw(GfxRect r, float radius);
 
@@ -301,7 +301,7 @@ void gfx_snap_draw(void);  // paints the snapshot covering the whole screen
 void gfx_snap_draw_alpha(float alpha);
 void gfx_snap_end(void);
 
-void gfx_size_target(int w, int h);   // drawable real, para restaurar viewport
+void gfx_size_target(int w, int h);   // real drawable, to restore the viewport
 int  gfx_start(void);
 void gfx_end(void);
 

@@ -42,7 +42,7 @@ int  home_can_options_title(void);
 // is drawn last, over the top bar (app.c), and the Home's keys go to it.
 int  home_trailer_full(void);
 void home_draw_message(Uint32 now);       // YELLOW: poster trailers on/off pill
-void home_draw_about(Uint32 now);        // foco em titulo que aceita OK longo
+void home_draw_about(Uint32 now);        // focus on a title that accepts long OK
 int  home_n_arts(void);                   // collection of backdrops, used by the detail
 // Is there an assembled row? Lets the app know that the catalog ARRIVED after
 // startup, and not just that it existed at the time of opening.

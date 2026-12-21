@@ -126,16 +126,16 @@ static void readLogPrev(void) {
          logPrev ? (unsigned)strlen(logPrev) : 0u);
 }
 #endif
-static int   sendState;       // 0 nada, 1 enviando, 2 ok, 3 falhou
+static int   sendState;       // 0 nothing, 1 sending, 2 ok, 3 failed
 static pthread_t threadSend;
 
 // THE CRASH CARD, on reopening: one question, two buttons. Opens once
 // per crash (the mark is the item id, saved in vistos on close) when the
 // home is up and no other card is in front, like schedule_notice.c.
 static int   card;            // 1 = aberto
-static int   cardFocus;        // 0 = Enviar, 1 = Agora nao
+static int   cardFocus;        // 0 = Send, 1 = Not now
 static float cardA;
-static int   cardPending;    // ha crash nao perguntado nesta sessao
+static int   cardPending;    // there's an unasked crash this session
 static char  cardId[72];
 
 // Canal do dono.

@@ -231,7 +231,7 @@
 // Height and breathing room of the featured button (the "Ver titulo"), and the same measure as
 // the NV_HERO_BUTTON_H that the hero layout already used for the actions row.
 #define NV_HOME_HERO_BUTTON_GAP 26.0f
-#define NV_LEGACY_ROW_HEAD_H 46.0f // titulo + margem ate os cards (564 - 518)
+#define NV_LEGACY_ROW_HEAD_H 46.0f // title + margin to the cards (564 - 518)
 
 // The four visual sections that the Apple TV home uses, each with its own
 // proportion — OBSERVED in the reference photos:
@@ -453,7 +453,7 @@
 // 33. The 26 came from the web's `.home-row-title`; the web and the TCL diverge here and the
 // TCL rules, being the device.
 #define NV_FT_ROW_TITLE 33
-// .home-modern-hero-secondary: 18/600 na sessao logada.
+// .home-modern-hero-secondary: 18/600 in the logged-in session.
 #define NV_FT_HERO_SEC   18   // --modern-hero-secondary-size (212*0.085)
 #define NV_FT_HERO_META  21   // --modern-hero-meta-size (212*0.1), peso 500
 #define NV_FT_HERO_SIN   22   // --modern-hero-description-size, peso 400
@@ -582,7 +582,7 @@ extern float nv_color_bg_live[3];   // live_color.c
 // take the same time, and with different times there is a moment with TWO
 // rings on screen, which the reference never shows.
 #define NV_SPRING_FOCUS     25.0f    // entrando no foco  (95% em 120ms)
-#define NV_SPRING_BLUR  25.0f    // saindo dele       (mesmo tempo: ver acima)
+#define NV_SPRING_BLUR  25.0f    // leaving it       (same timing: see above)
 #define NV_SPRING_SCROLL    8.0f
 // How long the title page waits, settled and at the top, before swapping the
 // art for the muted trailer (trailer.h). Time to read the title and the synopsis.
@@ -701,9 +701,9 @@ extern float nv_color_bg_live[3];   // live_color.c
 #define NV_DETW_GAP_SIN    24.0f   // sinopse -> pilha de meta
 #define NV_DETW_TEXT_W  1040.0f   // width of the synopsis and the support line
 #define NV_DETW_LD_SUP     36.0f   // line-height of the support line
-#define NV_DETW_LD_SIN     39.0f   // line-height da sinopse
+#define NV_DETW_LD_SIN     39.0f   // synopsis line-height
 #define NV_DETW_SIN_LINES    3    // 117 / 39
-#define NV_DETW_META_GAP   26.0f   // gap 16 + margin-top 10 da segunda linha
+#define NV_DETW_META_GAP   26.0f   // gap 16 + margin-top 10 of the second line
 // Resume line, only when the title has progress. MEASURED in the logged-in session
 // (Silo, 45%): 1720x37 at (72,633), font 22.66/400 rgba(255,255,255,0.82),
 // between the actions row and the support line.

@@ -262,7 +262,7 @@ int js_text_root_em(const char *ini, const char *end_pos, const char *key2,
           for (v++; *v && *v != '"' && k + 1 < size; v++) {
             if (*v == '\\' && v[1]) {
               v++;
-              // Mesma politica de js_text: \uXXXX vira UTF-8 (escapeU).
+              // Same policy as js_text: \uXXXX becomes UTF-8 (escapeU).
               if (*v == 'u') { int u = escapeU(v + 1, dst, &k, size); v += u; continue; }
               if (*v == 'n' || *v == 't' || *v == 'r') { dst[k++] = ' '; continue; }
               if (*v == '/') { dst[k++] = '/'; continue; }

@@ -663,7 +663,7 @@ const char *lst_notice(void) {
   return copy;
 }
 
-// ------------------------------------------------------------ itens da lista
+// ------------------------------------------------------------ list items
 
 static pthread_mutex_t itLock = PTHREAD_MUTEX_INITIALIZER;
 static CatItem  items[LST_ITEMS_MAX];
