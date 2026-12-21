@@ -433,7 +433,7 @@ int schedule_ui_synopsis(TxtStyle style, const char *s, float x, float y,
 static Uint32 clock_, swapEm;
 
 static int   focus;
-static int   versionView;   // schedule_version() da ultima montagem; ver schedule_ui_update
+static int   versionView;   // schedule_version() of the last build; see schedule_ui_update
 static float animFocus[AG_MAX];
 static float scrollY;
 // Speed of the scroll's 2nd-order spring (anim_spring2): soft start and

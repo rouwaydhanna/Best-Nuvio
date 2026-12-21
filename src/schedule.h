@@ -83,7 +83,7 @@ typedef struct {
   int  status;          // AgStatus
   int  season, episode2;
   char nameEp[120];
-  char dataNext[12];      // ISO "2026-09-18"; "" = nao ha data
+  char dataNext[12];      // ISO "2026-09-18"; "" = no date
   char dataUlt[12];       // ISO date of the last episode that aired
   int  reminder;          // 1 = the owner asked to be reminded
   // --- WHAT CAME IN THE SAME BODY AND WAS THROWN AWAY -----------------------

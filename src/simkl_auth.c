@@ -18,7 +18,7 @@
 // simkl-p1.txt, never copied to another profile.
 #define SMK_FILE_LEGACY "simkl.txt"
 #define SMK_FILE_FMT    "simkl-p%d.txt"
-#define SMK_PROFILES     16   // o logout varre p0..16, como fontepref/traktauth
+#define SMK_PROFILES     16   // logout sweeps p0..16, like fontepref/traktauth
 #define SMK_BASE "https://api.simkl.com"
 #define SMK_POLL_MS 5000u
 
@@ -126,7 +126,7 @@ int simkl_auth_load(void) {
     js_text(b, end_pos, "refresh_token", refresh, sizeof refresh);
     expiresEm = (long)js_num(b, end_pos, "expires_at", 0);
   } else if (b[0]) {
-    // Formato anterior: token AUTH V1 sem renovacao.
+    // Previous format: AUTH V1 token without renewal.
     snprintf(token, sizeof token, "%s", b);
   }
   if (token[0]) state = SMK_ON;

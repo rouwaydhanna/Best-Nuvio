@@ -26,7 +26,8 @@ double prog_fraction(const ProgLog *r);
 int prog_progress(const ProgLog *r);
 int prog_done(const ProgLog *r);
 int prog_read(ProgLog *out2, int max);
-// saida NULL conta os registros sem copiar nem alocar o historico inteiro.
+// NULL output counts the records without copying or allocating the whole
+// history.
 int prog_read_profile(int profile, ProgLog *out2, int max);
 int prog_by_key(const char *key2, ProgLog *out2);
 int prog_write_log_local(const ProgLog *r);

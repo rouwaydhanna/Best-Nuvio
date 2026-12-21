@@ -23,7 +23,7 @@ typedef struct {
 } ProfileGenre;
 
 typedef struct {
-  char id[64];               // imdb/trakt/slug, devolvido sem interpretacao
+  char id[64];               // imdb/trakt/slug, returned without interpretation
   char title_text[128];
   char detail[96];          // ex.: "T2E3 · Solo" ou "Filme"
   char poster[768];

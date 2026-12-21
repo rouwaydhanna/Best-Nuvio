@@ -66,7 +66,7 @@ const char   *profiles_owner(void);        // uuid from get_sync_owner; "" if it
 
 // Active AccountProfile. Persisted to disk: re-choosing on every startup would be a
 // question the app already knows how to answer.
-int  profiles_active(void);                // profile_index; 1 quando nada escolhido
+int  profiles_active(void);                // profile_index; 1 when nothing chosen
 // The profile the ADDONS COME FROM: equal to profiles_active(), except when the
 // profile inherits the primary's (uses_primary_plugins), and then it's 1.
 int  profiles_active_addons(void);
@@ -134,7 +134,7 @@ int  profiles_index_suggested(void);
 // that a test without SDL can prove.
 typedef enum {
   PROFILE_ACTION_NOTHING = 0,   // a slot that doesn't exist
-  PROFILE_ACTION_ENTER,     // pode entrar direto
+  PROFILE_ACTION_ENTER,     // can enter directly
   PROFILE_ACTION_PIN         // locked: ask for the PIN first
 } ProfileAction;
 ProfileAction profiles_action(int i);

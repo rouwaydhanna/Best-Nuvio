@@ -37,7 +37,7 @@ typedef struct {
   char nameEp[120];
   char dataNext[12];
   char dataUlt[12];
-  long long watched;        // time(NULL) do registro; 0 = nunca
+  long long watched;        // time(NULL) of the record; 0 = never
   // The five from the same /tv/<id> body. See the note in schedule.h: they came in
   // because the Agenda screen needed more than title and day, and they came for free.
   char synopsis[400];

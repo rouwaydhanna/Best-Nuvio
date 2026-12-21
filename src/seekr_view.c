@@ -14,8 +14,8 @@ void seekr_view_draw(const SeekrPreview q[SEEKR_PREVIEWS],double pos,double dur,
                         float y,float alpha,float r,float g,float b,float grows) {
   const float width=480.0f,height_px=270.0f,step=490.0f;
   float top=y-height_px-90.0f;
-  // Os cartoes de fora continuam alem da tela, como uma faixa de filme.
-  // O framebuffer corta suas bordas sem alterar a proporcao das imagens.
+  // The outer cards continue past the screen, like a film strip. The
+  // framebuffer clips their edges without changing the images' aspect.
   for(int k=0;k<SEEKR_PREVIEWS;k++) {
     if(!q[k].valid)continue;
     int center=k==SEEKR_PREVIEWS/2;

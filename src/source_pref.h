@@ -146,7 +146,7 @@ typedef struct {
   char bingeGroup[SOURCE_PREF_BINGE]; // what the addon declared; empty is common
   char label2[192];                 // desempate e log
   int  height_px;
-  long long whenS;                // time(NULL) da escolha
+  long long whenS;                // time(NULL) of the choice
 } SourcePref;
 
 // Reads the current profile's file. Call at startup, after

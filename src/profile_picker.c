@@ -88,13 +88,13 @@ static float animEntry;        // 0..1: the screen rises and appears just once
 static float animPin;            // 0..1: the veil and the PIN keypad
 static float bgR = .80f, bgG = .12f, bgB = .09f;
 
-// Estado do PIN: -1 = nenhum perfil pedindo PIN.
+// PIN state: -1 = no profile asking for a PIN.
 static int pinOf = -1;
 // 0 desbloquear, 1 criar, 2 trocar, 3 remover.
 static int pinOp, pinConfirming;
 static char pinNew[5], pinPrev[5];
 static char pin[PS_PIN_MAX + 1];
-static int pinFocus;              // indice na grade 3x4; ver PS_PIN_*
+static int pinFocus;              // index in the 3x4 grid; see PS_PIN_*
 static int pinWrong, pinNet;
 static pthread_t threadPin;
 static int verifying;

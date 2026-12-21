@@ -286,8 +286,8 @@ void seekr_pump(void) {
   if (cueReady>=0) { s=surfaceReady; surfaceReady=NULL; i=cueReady; cueReady=-1; }
   pthread_mutex_unlock(&lock);
   if(i<0)return;
-  // Somente este fio usa as texturas. Um worker entrega no maximo um corte,
-  // e o cache conserva a janela atual antes de substituir os quadros antigos.
+  // Only this thread uses the textures. A worker delivers at most one cut, and
+  // the cache keeps the current window before replacing the old frames.
   int slot=-1;
   for(int j=0;j<SEEKR_CACHE;j++)if(framesCache[j].cue==i || framesCache[j].cue<0){slot=j;break;}
   if(slot<0)for(int j=0;j<SEEKR_CACHE;j++) {

@@ -41,7 +41,7 @@ typedef struct {
 
 // Reads the list of profile `perfil` (clears the previous one). No file = empty list.
 void reminder_load(int profile);
-int  reminder_profile(void);       // o perfil carregado, -1 = nenhum
+int  reminder_profile(void);       // the loaded profile, -1 = none
 int  reminder_n(void);
 const Reminder *reminder_item(int i);
 // Index of this program's reminder, or -1.

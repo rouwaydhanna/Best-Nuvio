@@ -37,7 +37,7 @@
 #define NV_ENTERS_STEP_MS    38.0f   // atraso entre colunas visiveis
 #define NV_ENTERS_ROW_MS      70.0f   // atraso entre fileiras visiveis
 #define NV_ENTERS_MAX_COL        7    // after that the delay stops growing
-#define NV_ENTERS_DY          22.0f   // quanto o card sobe ate assentar
+#define NV_ENTERS_DY          22.0f   // how far the card rises until it settles
 
 // Fast exit and long tail, without overshooting: the exponential "ease-out"
 // that tvOS and Google TV use for what ENTERS. Cubic, and not expf, because it
@@ -66,7 +66,7 @@ static inline float reveal_art(RevealArt *r, int hasArt, Uint32 now) {
 }
 
 typedef struct {
-  int target;                // identidade do foco atual (-1 = nenhum)
+  int target;                // identity of the current focus (-1 = none)
   Uint32 since;            // when the sweep started (0 = settled)
   Uint32 lastStep;
 } RevealSweep;

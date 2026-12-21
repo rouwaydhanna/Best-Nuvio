@@ -41,8 +41,8 @@ static inline int series_alias_apply(CatItem *item) {
   return 1;
 }
 
-// O card publicado pela conta e uma serie independente, mesmo quando os
-// addons de streams so conhecem a temporada equivalente da antologia.
+// The card published by the account is an independent series, even when the
+// streams addons only know the anthology's equivalent season.
 static inline int series_alias_monster_card_season(const CatItem *item) {
   static const char mother[] = "tt13207736";
   if (!item || strcmp(item->kind, "series") ||

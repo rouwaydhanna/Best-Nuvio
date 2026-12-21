@@ -90,7 +90,7 @@ static double durStable;
 static int    dismissed;
 static int    question;              // "Still watching?" instead of a countdown
 static float  anim;
-static Uint32 closeEm;              // 0 = sem contagem
+static Uint32 closeEm;              // 0 = no countdown
 static int    pedT, pedE, pedTitle = -1;
 // Up Next card: focus springs of its two buttons (0 = Next episode,
 // 1 = Watch credits), how long the running countdown is (for the fill
@@ -100,7 +100,7 @@ static float  focusBtn[2];
 static Uint32 countMs;
 static int    countStop;
 static int    endReopened;
-static int    nextT, nextE;          // proximo episodio, quando ha
+static int    nextT, nextE;          // next episode, when there is one
 static char   nextName[120];
 
 int posplay_visible(void) { return visible; }
@@ -367,7 +367,7 @@ void posplay_update(float dt, Uint32 now, double posSec, double durSec,
       if (left2 < 0.0) left2 = 0.0;
       countMs = (Uint32)(left2 * 1000.0);
       closeEm = now + countMs;
-      if (!closeEm) closeEm = 1;   // 0 quer dizer "sem contagem"
+      if (!closeEm) closeEm = 1;   // 0 means "no countdown"
     }
   }
 

@@ -79,7 +79,7 @@ int simkl_read_playback(const char *json, CatItem *dst, long long *ids, int max)
 // A series without next_to_watch (caught up with what has aired) doesn't come in.
 int simkl_read_watching(const char *json, CatItem *dst, int max);
 
-// GET /sync/all-items/<movies|shows>/plantowatch -> itens com inList = 1.
+// GET /sync/all-items/<movies|shows>/plantowatch -> items with inList = 1.
 int simkl_read_plantowatch(const char *json, int series2, CatItem *dst, int max);
 
 // Body and route of the "+" (add = 1) and of the "-" (0). 1 when it assembled; 0 for an id
@@ -103,7 +103,7 @@ int simkl_plantowatch(CatItem *out2, int max);
 // by this app after it). It is the "-" GUARD: see simkl_list_kind.
 int simkl_in_plantowatch(const char *imdb);
 
-// --- escritas: NAO bloqueiam --------------------------------------------------
+// --- writes: DON'T block --------------------------------------------------
 
 // States of a write, with the SAME numbers that ctxmenu.c uses for
 // Trakt (CTX_PENDING = 1, CONFIRMADA = 2, FALHA = 3).
@@ -124,7 +124,7 @@ int simkl_list_state(void);
 // item didn't come from Simkl.
 int simkl_playback_remove(const char *imdb);
 
-// --- historico ("marcar como assistido") --------------------------------------
+// --- history ("mark as watched") --------------------------------------
 
 // Cap of the batch per request. An anime season exceeds 64; 256 covers
 // any real season and still fits in a body of ~5 KB.
@@ -134,8 +134,8 @@ int simkl_playback_remove(const char *imdb);
 // grouped by season. 0 for an id that is not a tt, an empty batch or a short buffer.
 int simkl_body_history_eps(char *dst, size_t size, const char *imdb,
                               const WatchedPair *pairs, int count);
-// Corpo do titulo inteiro. Filme: movies[{ids}]. Serie marcada: shows[{ids}].
-// Serie DESMARCADA precisa de `temporadas` (numeros), senao 0 — ver simkl.c.
+// Body for the whole title. Movie: movies[{ids}]. Marked series: shows[{ids}].
+// UNMARKED series needs `temporadas` (numbers), otherwise 0 — see simkl.c.
 int simkl_body_history_title(char *dst, size_t size, const char *imdb,
                                  const char *kind, const int *seasons,
                                  int nt, int watched);

@@ -77,7 +77,7 @@
 
 typedef struct {
   int  ep;          // numero do episodio
-  int  rating;        // decimos, 0 = sem nota
+  int  rating;        // tenths, 0 = no rating
   int  has;         // 1 when /stats has responded
   long watchers;
   long plays;
@@ -1149,7 +1149,7 @@ void series_audio_color_rating(int ratingDec, float *r, float *g, float *b, floa
   else if (ratingDec >= 60) { rr=0.918f; gg=0.502f; bb=0.165f; t=0.06f; }  /* #EA802A */
   else if (ratingDec >= 50) { rr=0.851f; gg=0.267f; bb=0.231f; t=1.00f; }  /* #D9443B */
   else if (ratingDec >  0)  { rr=0.420f; gg=0.243f; bb=0.494f; t=1.00f; }  /* #6B3E7E */
-  else                    { rr=0.200f; gg=0.204f; bb=0.224f; t=0.62f; }  /* sem nota */
+  else                    { rr=0.200f; gg=0.204f; bb=0.224f; t=0.62f; }  /* no rating */
   *r = rr; *g = gg; *b = bb; *tx = t;
 }
 
@@ -1358,7 +1358,7 @@ float series_audio_radar(GfxRect r) {
     for (i = 0; i < nEps; i++)
       if (!outside[i] && series_audio_retention(i) == lo1) { outside[i] = 1; nOutside++; break; }
   }
-  if (nOutside * 4 >= n) { /* sem ponto discrepante confiavel: usa tudo */
+  if (nOutside * 4 >= n) { /* no reliable outlier: uses everything */
     floor_ = 1000; top = 1000;
     for (i = 0; i < nEps; i++) {
       int v = series_audio_retention(i);
@@ -1725,7 +1725,7 @@ float series_audio_digital(GfxRect r) {
   }
 
   for (e = 0; e < SA_NAXES; e++) {
-    float yb = py + (row + slack) * (float)e + row;  // base da fileira
+    float yb = py + (row + slack) * (float)e + row;  // row base
     TxtLine l;
     // Row baseline: thin, it is what says "the bars grow from here".
     { GfxRect base = { gx, yb, gw, 1.0f };

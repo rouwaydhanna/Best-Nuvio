@@ -82,7 +82,7 @@ int  series_audio_ready(void);
 int  series_audio_n(void);
 int  series_audio_season(void);
 int  series_audio_ep(int i);            // numero do episodio
-int  series_audio_rating(int i);          // decimos (83 = 8.3); 0 = sem nota
+int  series_audio_rating(int i);          // tenths (83 = 8.3); 0 = no rating
 int  series_audio_has_stats(int i);     // 0 when /stats didn't come or failed
 long series_audio_watchers(int i);
 long series_audio_plays(int i);

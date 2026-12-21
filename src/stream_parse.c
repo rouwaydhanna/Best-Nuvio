@@ -13,7 +13,7 @@ static int contains(const char *s, const char *term) {
   return 0;
 }
 
-// Token isolado reconhece .DV., DV/HDR e [DV], mas nunca DVD/DVDRip.
+// An isolated token recognizes .DV., DV/HDR and [DV], but never DVD/DVDRip.
 static int token(const char *s, const char *t) {
   size_t n = strlen(t);
   const char *p;
@@ -23,19 +23,19 @@ static int token(const char *s, const char *t) {
   return 0;
 }
 
-// CABECALHOS EXIGIDOS PELO ADDON: behaviorHints.proxyHeaders.request.
+// HEADERS REQUIRED BY THE ADDON: behaviorHints.proxyHeaders.request.
 //
-// MEDIDO em 17/09 contra o addon de um relato: o CDN devolve 403 sem
-// Referer/Origin/User-Agent e 200 com eles. O parser entrava em behaviorHints
-// so para pegar bingeGroup, entao esses cabecalhos eram descartados e QUALQUER
-// addon que dependa de Referer ficava sem tocar, nos dois alvos.
+// MEASURED on 17/09 against a report's addon: the CDN returns 403 without
+// Referer/Origin/User-Agent and 200 with them. The parser went into
+// behaviorHints only to get bingeGroup, so those headers were discarded and ANY
+// addon depending on Referer didn't play, on both targets.
 //
-// A MAO, e nao com js_text: os nomes das chaves aqui sao escolhidos pelo
-// ADDON (sao nomes de cabecalho HTTP), entao nao ha lista de chaves conhecidas
-// para procurar — e preciso varrer os pares que existirem. So profundidade 1
-// de "request", que e onde a convencao do Stremio poe os cabecalhos.
+// BY HAND, and not with js_text: the key names here are chosen by the ADDON
+// (they're HTTP header names), so there's no list of known keys to look for —
+// the pairs that exist must be swept. Only depth 1 of "request", which is where
+// Stremio's convention puts the headers.
 //
-// Saida no formato que net.h aceita: uma linha "Nome: valor" por cabecalho.
+// Output in the format net.h accepts: one "Name: value" line per header.
 static void readProxyHeaders(const char *bh, const char *end_pos, char *dst, unsigned size) {
   const char *ph, *rq, *q;
   unsigned u = 0;
@@ -47,9 +47,9 @@ static void readProxyHeaders(const char *bh, const char *end_pos, char *dst, uns
   q = strchr(rq, '{');
   if (!q || q >= end_pos) return;
   q++;
-  // Varre pares "nome":"valor" ate a chave que fecha o objeto. Valor de
-  // cabecalho e string, entao um '{' aqui e coisa que nao se esperava: encerra
-  // em vez de tentar adivinhar.
+  // Sweeps "name":"value" pairs until the key that closes the object. A header
+  // value is a string, so a '{' here is unexpected: stops instead of trying to
+  // guess.
   while (q < end_pos && *q && *q != '}' && *q != '{') {
     char name_str[96], value[320];
     unsigned k;
@@ -68,7 +68,7 @@ static void readProxyHeaders(const char *bh, const char *end_pos, char *dst, uns
     if (q >= end_pos || *q != ':') break;
     q++;
     while (q < end_pos && (*q == ' ' || *q == '\t')) q++;
-    if (q >= end_pos || *q != '"') break;   // valor nao-string: nao e cabecalho
+    if (q >= end_pos || *q != '"') break;   // non-string value: not a header
     q++;
     f = q;
     while (f < end_pos && *f && *f != '"') f++;
@@ -87,12 +87,13 @@ static void readProxyHeaders(const char *bh, const char *end_pos, char *dst, uns
   }
 }
 
-// "FORA DE CACHE" DITO PELO ADDON. As marcas sao as que os addons mandam de
-// verdade: "⏳" e o que o AIOStreams poe no nome de toda fonte nao cacheada
-// (registros 1136, 2191, 2501: "⏳ UHD", "⏳ FHD"; a cacheada vem com "⚡"), o
-// Torrentio escreve "[TB download]" / "[RD download]" (a cacheada e "[TB+]"),
-// e outros usam "⬇" ou a palavra "uncached". "download]" e nao "download"
-// solto: "WEB-DL"/"Download" aparecem em titulo de fonte cacheada.
+// "UNCACHED" AS SAID BY THE ADDON. The marks are the ones addons really
+// send: "⏳" is what AIOStreams puts in the name of every uncached source (logs
+// 1136, 2191, 2501: "⏳ UHD", "⏳ FHD"; the cached one comes with "⚡"), Torrentio
+// writes "[TB download]" / "[RD download]" (the cached one is "[TB+]"), and
+// others use "⬇" or the word "uncached". "download]" and not a loose
+// "download":
+// "WEB-DL"/"Download" appear in cached source titles.
 int stream_text_outside_of_cache(const char *t) {
   if (!t) return 0;
   return strstr(t, "\xe2\x8f\xb3") != NULL          // U+23F3 ⏳
@@ -115,8 +116,8 @@ int stream_extract(const char *json, const char *provider, Stream **out2) {
     js_text(p, end_pos, "url", s.url, sizeof s.url);
     if (!s.url[0]) js_text(p, end_pos, "externalUrl", s.url, sizeof s.url);
     s.fileIdx = -1;
-    // Torrent puro: sem url, com infoHash (no topo ou dentro de clientResolve,
-    // como o AIOStreams manda). A url nasce depois, no debrid.
+    // Pure torrent: no url, with infoHash (at the top or inside clientResolve,
+    // as AIOStreams sends). The url is born later, in debrid.
     if (!s.url[0] || strncmp(s.url, "http", 4)) {
       const char *cr = strstr(p, "\"clientResolve\"");
       s.url[0] = 0;
@@ -124,7 +125,7 @@ int stream_extract(const char *json, const char *provider, Stream **out2) {
         js_text(cr, end_pos, "infoHash", s.infoHash, sizeof s.infoHash);
       s.fileIdx = (int)js_num(p, end_pos, "fileIdx", -1);
     }
-    // Nao tocar URL cortada; sem url e sem hash nao ha o que tocar.
+    // Don't play a cut URL; with no url and no hash there's nothing to play.
     if ((s.infoHash[0] || !strncmp(s.url, "http", 4)) &&
         strlen(s.url) < sizeof s.url - 1) {
       js_text(p, end_pos, "name", s.label2, sizeof s.label2);
@@ -133,23 +134,29 @@ int stream_extract(const char *json, const char *provider, Stream **out2) {
       snprintf(s.title_text, sizeof s.title_text, "%s", title_text);
       js_text(p, end_pos, "filename", s.file, sizeof s.file);
       js_text(p, end_pos, "videoHash", s.videoHash, sizeof s.videoHash);
-      // behaviorHints.bingeGroup — ANCORADO NO OBJETO, e nao procurado solto.
+      // behaviorHints.bingeGroup — ANCHORED ON THE OBJECT, and not searched
+      // loose.
       //
-      // Duas coisas separadas, e as duas custam uma linha:
+      // Two separate things, and both cost one line:
       //
-      // 1. `bh < fim` E O QUE IMPORTA DE VERDADE. strstr varre ate o fim do
-      //    documento, nao ate o fim DESTE stream: sem a guarda, uma fonte que
-      //    nao manda behaviorHints herdaria o bingeGroup da fonte SEGUINTE do
-      //    array — e herdaria calada, com o sintoma sendo o app lembrar da
-      //    fonte errada no episodio seguinte. Mesma guarda que o
-      //    "clientResolve" logo acima ja usa, e pelo mesmo motivo.
-      // 2. js_text_root_em le so as chaves de PROFUNDIDADE 1 de
-      //    behaviorHints. behaviorHints tem objeto dentro dele
-      //    (proxyHeaders.request/response, com nomes de cabecalho que o addon
-      //    escolhe), e a regra da casa para chave aninhada de Stremio esta em
-      //    js.h: procurar solto pega a primeira ocorrencia, que nem sempre e a
-      //    que se quer. Nas respostas que deu para inspecionar aqui o js_text
-      //    solto daria o mesmo resultado; ancorar e seguro de graca.
+      // 1. `bh < fim` IS WHAT REALLY MATTERS. strstr sweeps to the end of the
+      // document, not to the end of THIS stream: without the guard, a source
+      // that
+      // doesn't send behaviorHints would inherit the bingeGroup of the NEXT
+      // source in the
+      // array — and inherit it silently, with the symptom being the app
+      // remembering the
+      // wrong source on the next episode. Same guard the
+      // "clientResolve" just above already uses, and for the same reason.
+      // 2. js_text_root_em reads only the DEPTH 1 keys of
+      // behaviorHints. behaviorHints has an object inside it
+      // (proxyHeaders.request/response, with header names the addon
+      // chooses), and the house rule for nested Stremio keys is in
+      // js.h: searching loose takes the first occurrence, which isn't always
+      // the
+      // one you want. In the responses available to inspect here the loose
+      // js_text
+      // would give the same result; anchoring is safe for free.
       { const char *bh = strstr(p, "\"behaviorHints\"");
         if (bh && bh < end_pos) {
           js_text_root_em(bh, end_pos, "bingeGroup", s.bingeGroup, sizeof s.bingeGroup);

@@ -98,7 +98,7 @@ float       row_size_scale(int t);
 // fileirasui.txt of whoever already uses the app stays valid byte for byte — and that the
 // classification cannot go stale.
 typedef enum {
-  ROW_ORIGIN_APP = 0,   // Continuar assistindo, Entre amigos, Retomar agora
+  ROW_ORIGIN_APP = 0,   // Continue watching, Among friends, Resume now
   ROW_ORIGIN_COLLECTION,   // grupo de colecoes (chave collection_<id>)
   ROW_ORIGIN_CATALOG,  // catalogo declarado por um addon
   ROW_ORIGIN_N

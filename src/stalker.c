@@ -26,7 +26,7 @@ static char mac[32];
 static char deviceId[80];
 static char serial[64];
 static char token[128];
-static char path_str[64];      // endpoint que respondeu ("/server/load.php"...)
+static char path_str[64];      // endpoint that answered ("/server/load.php"...)
 static time_t tokenEm;
 static int   profileRead = -1;
 static int   was_read;
@@ -226,7 +226,7 @@ const char *stalker_mac_masked(void) {
   return m;
 }
 
-// ------------------------------------------------------------------ sessao
+// ------------------------------------------------------------------ session
 
 // Builds the STB headers. Kept together because they only make sense together:
 // a portal that checks one of them usually checks all four.

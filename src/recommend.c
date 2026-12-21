@@ -326,7 +326,7 @@ void recommend_start(void) {
       snprintf(r->ofAvatar, sizeof r->ofAvatar, "%s", field(&p));
     }
     snprintf(r->title_text, sizeof r->title_text, "%s", p ? p : "");
-    if (r->id <= 0 || strncmp(r->imdb, "tt", 2)) continue;   // linha inutil
+    if (r->id <= 0 || strncmp(r->imdb, "tt", 2)) continue;   // useless line
     nItems++;
   }
   free(b);

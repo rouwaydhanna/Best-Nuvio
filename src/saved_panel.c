@@ -166,7 +166,7 @@ static int ensureLines(int n) {
   capLines = cap;
   return 1;
 }
-static int nCont;            // quantas das primeiras linhas sao "Continuar"
+static int nCont;            // how many of the first lines are "Continue"
 
 // THE SOCIAL TAB. `foco == SP_FOCUS_TABS` is the top row, where left and right
 // switch tabs; from zero down the D-pad is the usual one. A "focus outside the
@@ -883,7 +883,7 @@ void spanel_update(float dt, Uint32 now) {
   // condition for understanding the control.
   { float targetSw = (hasTabs() && recommend_appear() == REC_APPEAR_YES)
                    ? 1.0f : 0.0f;
-    if (animSw < 0.0f) animSw = targetSw;   // primeira leitura: assenta sem deslizar
+    if (animSw < 0.0f) animSw = targetSw;   // first read: settles without sliding
     animSw = settings_animations_reduced()
            ? targetSw : anim_spring(animSw, targetSw, dt, NV_SPRING_FOCUS); }
   // Scrolls the MINIMUM for the focused row to fit entirely, like the Library

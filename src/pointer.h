@@ -90,7 +90,7 @@ float pointer_y(void);
 // Index of the TOP target (the last one registered — pointer_layer already
 // discarded those behind) that contains (x, y); -1 if none.
 int  pointer_find(const PointerTarget *v, int n, float x, float y);
-// Relogio injetavel: 0 volta ao SDL_GetTicks.
+// Injectable clock: 0 returns to SDL_GetTicks.
 void pointer_test_clock(Uint32 (*fn)(void));
 // Window size for the window -> logical conversion (0 = SDL_GetWindowSize).
 void pointer_test_window(int w, int h);

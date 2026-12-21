@@ -136,7 +136,7 @@ int   settings_ink_focus2(void);
 // the video source shows exactly what the user chose.
 const char *settings_quality(void);
 
-// --- LAYOUT: estrutura da home ----------------------------------------------
+// --- LAYOUT: home structure ----------------------------------------------
 int   settings_rail_collapsed(void);     // collapseSidebar
 int   settings_rail_modern(void);       // modernSidebar
 int   settings_rail_modern_blur(void);  // modernSidebarBlur
@@ -192,7 +192,8 @@ int   settings_trailer_quality(void); // teto em linhas (1080/720/480); 0 = a ma
 int   settings_trailer_source(void);     // TRF_* de trailer_source.h; 0 = automatico
 float settings_trailer_zoom(void);      // ampliacao do trailer (1.0 = quadro inteiro)
 void  settings_set_send_auto(int on);
-// Highlight source (ARTEHERO_*) and "Destaque com outra arte", saved immediately.
+// Highlight source (ARTEHERO_*) and "Spotlight with other art", saved
+// immediately.
 void  settings_set_highlight(int source2, int different);
 // homeImdbRatingsVisibility: 0 SHOW_ALL, 1 HIDE_ALL
 int   settings_ratings_home(void);
@@ -241,7 +242,7 @@ int   settings_navigation_horizontal_fast(void); // fastHorizontalNavigationEnab
 // account blob (see the salvosDestino note in CHAVE[]).
 int   settings_border_focus(void);
 
-// --- LAYOUT: profundidade dos cartoes ---------------------------------------
+// --- LAYOUT: card depth ---------------------------------------
 int   settings_depth(void);            // cardDepthEnabled
 float settings_depth_border(void);      // 0..1 (cardDepthEdgeStrength/100)
 float settings_depth_glow(void);     // 0..1 (cardDepthSheenStrength/100)

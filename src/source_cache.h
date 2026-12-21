@@ -110,7 +110,7 @@ void source_cache_advance(void);
 // Cancels and waits for the prefetch thread, and empties the cache. addons_end calls it.
 void source_cache_end(void);
 
-// Quantas entradas VALIDAS ha agora. Diagnostico e teste.
+// How many VALID entries there are now. Diagnostics and tests.
 int  source_cache_n(void);
 
 // --- dimensions, exposed because the test exercises them --------------------------

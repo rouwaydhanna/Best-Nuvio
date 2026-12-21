@@ -227,7 +227,7 @@ static void try(void) {
   }
   for (k = 0; k < 2 && !id[0]; k++) {
     if (!pend[k][0]) continue;
-    if (find(pend[k], FC_KIND, now) >= 0) { pend[k][0] = 0; continue; }   // ja tem
+    if (find(pend[k], FC_KIND, now) >= 0) { pend[k][0] = 0; continue; }   // already has it
     snprintf(id, sizeof id, "%s", pend[k]);
     snprintf(base, sizeof base, "%s", pendBase[k]);
     pend[k][0] = 0;

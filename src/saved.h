@@ -47,7 +47,7 @@
 #define SAVED_MAX 2000
 
 typedef struct {
-  char id[24];        // IMDb ("tt0111161"). Vazio nunca entra na lista.
+  char id[24];        // IMDb ("tt0111161"). Empty never enters the list.
   char kind[8];       // "movie" | "series"
   char title_text[160];
   char poster[512];
@@ -64,7 +64,7 @@ void saved_start(void);
 int  saved_n(void);
 // Goes up on every change to the local list. Cheap to read per frame.
 unsigned saved_revision(void);
-const SavedItem *saved_item(int i);        // NULL fora da faixa
+const SavedItem *saved_item(int i);        // NULL out of range
 
 // 1 when `imdb` is in the LOCAL list. It does not answer for the Trakt
 // watchlist or the account's library: for "is this title saved?" in the

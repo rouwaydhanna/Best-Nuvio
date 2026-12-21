@@ -24,7 +24,7 @@ void spanel_close(void);
 int  spanel_is_open(void);
 // 1 while there are still pixels to draw, including the exit.
 int  spanel_visible(void);
-int  spanel_can_options_title(void); // foco numa linha de Salvos
+int  spanel_can_options_title(void); // focus on a Saved line
 
 void spanel_event(const SDL_Event *e);
 void spanel_update(float dt, Uint32 now);

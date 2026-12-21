@@ -103,7 +103,7 @@ static struct {
 } row_i[BU_MAX_ROWS];
 static int nRow = 0;
 static int quit = 0;
-static int request = -1;             // indice de catalogo escolhido, -1 = nenhum
+static int request = -1;             // chosen catalog index, -1 = none
 static float animKey[BU_KB_ROWS][BU_KB_COLS];
 static float animRes[BU_MAX_ROWS][BU_MAX_BY_ROW];
 // The poster only asks for the large backdrop after focus rests. When switching

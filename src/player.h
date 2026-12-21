@@ -170,7 +170,7 @@ int  player_window_animating(float *x, float *y, float *w, float *h);
 // RECTANGLE, and the web's "excess leaving the viewport" becomes a rectangle
 // with negative coordinates and a size larger than the screen.
 typedef enum {
-  PLR_ASP_ORIGINAL = 0,   // "Fit (Original)"  contain, sem zoom  — PADRAO
+  PLR_ASP_ORIGINAL = 0,   // "Fit (Original)"  contain, no zoom  — DEFAULT
   PLR_ASP_CROP,           // "Crop"            cover
   PLR_ASP_STRETCH,        // "Stretch"         fill
   PLR_ASP_ZOOM_LIGHT,      // "Slight Zoom"     cover x 1.15

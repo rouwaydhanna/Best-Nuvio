@@ -6,7 +6,7 @@
 int seekr_key_configured(void);
 int seekr_key_personal_configured(void);
 int seekr_key_integrated(void);
-int seekr_set_key(const char *key2); // string vazia remove; nunca expor em UI/log
+int seekr_set_key(const char *key2); // empty string removes; never expose in UI/log
 int seekr_used_today(void);
 // What Seekr answered for the last title this session (shown in Settings so a
 // rejected key or a title without thumbnails is not a silent nothing).
@@ -26,8 +26,8 @@ typedef struct {
   float aspect;
   int valid;
 } SeekrPreview;
-// O centro e o cue escolhido; os vizinhos seguem a ordem do VTT. Extremos
-// ficam invalidos, sem repetir o primeiro/ultimo quadro para preencher a fila.
+// The center is the chosen cue; the neighbours follow the VTT order. Ends are
+// invalid, without repeating the first/last frame to fill the queue.
 int seekr_track(double seconds, SeekrPreview frames[SEEKR_PREVIEWS]);
 void seekr_close(void);
 

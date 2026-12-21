@@ -92,6 +92,6 @@ int  series_quotes_selected(void);
 
 // --- DESENHO -----------------------------------------------------------------
 float series_quotes_draw(GfxRect r);        // painel de frases
-float series_quotes_draw_facts(GfxRect r);  // painel da ficha
+float series_quotes_draw_facts(GfxRect r);  // info card panel
 
 #endif

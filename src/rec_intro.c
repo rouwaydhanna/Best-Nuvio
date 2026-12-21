@@ -158,7 +158,7 @@ static void figPanel(float x, float y, float a) {
   gfx_rect(p, 0, GFX_RING, 0, 2.0f / pw, 0, 0.036f, 0.32f, 0.34f, 0.40f,
            a * 0.7f);
 
-  // --- linha de abas ---------------------------------------------------------
+  // --- tab row ---------------------------------------------------------
   tx = px + pad;
   ty = y + 56.0f * e;
   th = 52.0f * e;
@@ -177,7 +177,7 @@ static void figPanel(float x, float y, float a) {
     tx += pil.w + 14.0f * e;
   }
 
-  // --- tres linhas da lista --------------------------------------------------
+  // --- three list lines --------------------------------------------------
   ly = y + 176.0f * e;
   for (i = 0; i < 3; i++) {
     float ry = ly + (float)i * 160.0f * e;
@@ -276,9 +276,9 @@ static void figSend(float x, float y, float a) {
     float cx = bx + (float)i * 72.0f + 25.0f, cy = by + 25.0f;
     GfxRect c = { cx - d * 0.5f, cy - d * 0.5f, d, d };
     float fr = 0.133f, fg = 0.133f, fb = 0.133f, ic = 1.0f;
-    float g   = d * 0.333f;                // proporcao MEDIDA no aparelho
+    float g   = d * 0.333f;                // aspect MEASURED on the device
     GfxRect ig = { cx - g * 0.5f, cy - g * 0.5f, g, g };
-    if (focus) ic = settings_accent_ink(&fr, &fg, &fb);   // como detail.c
+    if (focus) ic = settings_accent_ink(&fr, &fg, &fb);   // like detail.c
     gfx_color(c, NV_RADIUS_PILL, fr, fg, fb, a);
     gfx_icon(ig, ICO[i], ic, ic, ic, a);
   }
@@ -408,7 +408,7 @@ void rec_intro_draw(Uint32 now) {
     dx = (1.0f - s) * 44.0f * (float)(direction >= 0 ? 1 : -1);
     ap = a * (0.30f + 0.70f * s); }
 
-  // --- coluna da figura ------------------------------------------------------
+  // --- figure column ------------------------------------------------------
   { float fx = RI_X + RI_PAD + dx;
     const char *title_text = page == 0 ? "The Social tab"
                        : page == 1 ? "Recommend a title"

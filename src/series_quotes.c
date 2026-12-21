@@ -223,7 +223,7 @@ static void clearWiki(char *s, size_t size) {
       i = (size_t)(end_pos - s) + 1;
       continue;
     }
-    if (s[i] == '[') {                 // rubrica: [pausa], [para Gordon]
+    if (s[i] == '[') {                 // stage direction: [pause], [to Gordon]
       const char *end_pos = strchr(s + i, ']');
       if (!end_pos) break;
       i = (size_t)(end_pos - s) + 1;
@@ -893,7 +893,7 @@ int series_quotes_selected(void) { return selected; }
 
 #define SF_WILL     56.0f   // opening quote mark column
 #define SF_QUOTE_Y  -22.0f  // how far the quote mark rises to match the 1st line
-#define SF_LEAD    38.0f   // entrelinha da fala (TXT_CALLOUT 28 * 1,36)
+#define SF_LEAD    38.0f   // line spacing of the speech (TXT_CALLOUT 28 * 1.36)
 #define SF_ATTR   12.0f   // gap between the last line of the quote and the attribution
 #define SF_PAD_V   16.0f   // slack of the focus surface above and below
 #define SF_GAP     30.0f   // gap between one quotation and the next

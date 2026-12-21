@@ -81,7 +81,7 @@ typedef struct {
 typedef struct {
   char id[96];
   char name_str[64];
-  char avatar[256];    // vazio = desenhar a inicial; ver RecItem.ofAvatar
+  char avatar[256];    // empty = draw the initial; see RecItem.ofAvatar
   char origin[8];      // "trakt" | "nuvio"
 } RecContact;
 
@@ -223,7 +223,7 @@ const char *recommend_my_code(void);
 // result comes out of recommend_link_state().
 int  recommend_link(const char *code);
 enum { REC_VINC_NOTHING = 0, REC_VINC_GOING, REC_VINC_OK,
-       REC_VINC_NOT_FOUND,     // 404: ninguem tem esse codigo
+       REC_VINC_NOT_FOUND,     // 404: nobody has that code
        REC_VINC_ME_SAME,      // 400: it is my own
        REC_VINC_CRASH };
 int  recommend_link_state(void);

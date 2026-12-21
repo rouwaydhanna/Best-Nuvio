@@ -13,7 +13,7 @@
 static SavedItem *items;
 static int nItems, capItems;
 
-// Garante vaga para `n` itens. Cresce em blocos, dobrando, ate SAVED_MAX.
+// Ensures room for `n` items. Grows in blocks, doubling, up to SAVED_MAX.
 static int ensure(int n) {
   SavedItem *new_one;
   int cap;

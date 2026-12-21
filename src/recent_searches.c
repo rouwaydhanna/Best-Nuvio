@@ -23,7 +23,7 @@
 
 static char terms[RECENT_SEARCHES_MAX][RECENT_SEARCHES_TERM];
 static int  nTerms = 0;
-static int  profileLoaded = -1;   // -1 = nada lido ainda
+static int  profileLoaded = -1;   // -1 = nothing read yet
 
 static const char *file(int p) {
   static char name_str[48];

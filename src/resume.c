@@ -21,22 +21,22 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
   {
   float esc = r.w / NV_HIGHLIGHT_W;
   float pad = NV_CW_PAD * esc, width = r.w - pad * 2;
-  // A mascara do veu precisa coincidir com a da arte e do anel de foco.
-  // Um raio fixo deixava o preto vazar nos quatro cantos arredondados.
+  // The veil's mask must match the art's and the focus ring's. A fixed radius
+  // let the black leak at the four rounded corners.
   gfx_rect(r, 0, GFX_VEIL, 0, 0, 0, radius, 0, 0, 0, .85f);
 
-  // Um retangulo compacto, nao uma pilula. Nunca inventar status de estreia.
+  // A compact rectangle, not a pill. Never invent premiere status.
   if (ci->remainingMin > 0 || ci->posSec > 0 ||
       (ci->progress == 0 && ci->resumeFollowing)) {
     char badge[48];
     int h = ci->remainingMin / 60, m = ci->remainingMin % 60;
-    // "A SEGUIR" e nao "53min Restantes": o item de progresso 0 e o proximo
-    // episodio de uma serie cujo ultimo terminou (issue #66) — ninguem
-    // comecou a ve-lo, entao "restantes" seria mentira.
-    // O "a seguir" que AINDA NAO FOI AO AR (issue #127) diz quando estreia:
-    // "A seguir" nele prometia um episodio que nao ha como tocar. Quem e
-    // futuro e a decisao unica da montagem (cwo_e_future), a mesma que o poe
-    // em "Proximos episodios".
+    // "UP NEXT" and not "53min Remaining": progress item 0 is the next episode
+    // of a series whose last one finished (issue #66) — nobody started watching
+    // it, so "remaining" would be a lie.
+    // The "up next" that HASN'T AIRED YET (issue #127) says when it premieres:
+    // "Up next" on it promised an episode there's no way to play. What's future
+    // is the single decision of the build (cwo_e_future), the same that puts it
+    // in "Upcoming episodes".
     char when[32];
     if (ci->progress == 0 && cwo_e_future(ci->imdb) &&
         cwo_data_short(cwo_premiere(ci->imdb), (long long)time(NULL) * 1000LL,
@@ -51,8 +51,9 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
     else if (h && m) snprintf(badge, sizeof badge, i18n("%dh %dmin left"), h, m);
     else if (h) snprintf(badge, sizeof badge, i18n("%dh left"), h);
     else snprintf(badge, sizeof badge, i18n("%dmin left"), m);
-    // O selo usa Roboto Condensed 500/20, com fundo escuro compacto. O badge
-    // generico usa Caption2 400/21 e espacamento diferente do card original.
+    // The badge uses Roboto Condensed 500/20, with a compact dark background.
+    // The generic badge uses Caption2 400/21 and different spacing from the
+    // original card.
     TxtLine label2 = txt_line(TXT_COND_CW_BADGE, badge, 240, 240, 240, 255);
     float bw = label2.w + NV_CW_BADGE_PAD_X * 2.0f * esc;
     float bh = label2.h + NV_CW_BADGE_PAD_Y * 2.0f * esc;
@@ -65,12 +66,13 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
     }
   }
 
-  // O selo do IMDb, no CANTO INFERIOR DIREITO (issue #87): o card ja tinha a
-  // nota no CatItem — quem nao a lia era o enfeite do Trakt — e a fileira e o
-  // unico lugar da home onde ela nao aparecia. O desenho e o mesmo selo da
-  // aba Salvos (rec_badge_imdb), pela base da linha do titulo e com o mesmo
-  // `pad` lateral do badge de "restam". A largura dele e medida ANTES do
-  // texto e sai da pista das linhas, que encurtam em vez de passar por baixo.
+  // The IMDb badge, in the BOTTOM RIGHT CORNER (issue #87): the card already
+  // had the rating in the CatItem — what didn't read it was the Trakt
+  // decoration — and the row was the only place on Home where it didn't appear.
+  // The drawing is the same badge as the Saved tab (rec_badge_imdb), at the
+  // title line's base and with the same side `pad` as the "left" badge. Its
+  // width is measured BEFORE the text and comes out of the lines' lane, which
+  // shorten instead of passing under.
   float badgeLarg = 0.0f, badgeEpLarg = 0.0f;
   int ratingShow = 0, ratingEp = 0;
   char tag[24] = "";
@@ -90,11 +92,11 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
     if (badgeEpLarg > 0) { ratingShow = 0; badgeLarg = 0.0f; }
   }
   if (badgeEpLarg > badgeLarg) badgeLarg = badgeEpLarg;
-  // Quando o selo existe as linhas de texto perdem badgeLarg + uma folga de
-  // 16*esc — e o preco ja sai na largura, porque rec_badge_imdb ancora pela
-  // esquerda e so devolve a medida depois de desenhar.
+  // When the badge exists the text lines lose badgeLarg + a slack of 16*esc —
+  // and the price is already taken from the width, because rec_badge_imdb
+  // anchors from the left and only returns the measure after drawing.
   float free_ = width - (badgeLarg > 0 ? badgeLarg + 16.0f * esc : 0.0f);
-  if (free_ < 40.0f) free_ = 40.0f;   // texto sempre ganha um minimo de pista
+  if (free_ < 40.0f) free_ = 40.0f;   // text always gets a minimum lane
 
   float base = r.y + r.h - 30*esc;
   int series2 = !strcmp(ci->kind, "series") && ci->season > 0 && ci->episode2 > 0;
@@ -116,9 +118,9 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
   base -= title_text.h;
   txt_draw_alpha(title_text, r.x + pad, base, 1);
   if (series2) {
-    // Sem sigla "T1:E2": quem ve o card nao sabe o que T e E querem dizer.
-    // Sao duas chaves prontas da tabela ("Temporada %d", "Episodio %d")
-    // compostas aqui — em ingles sai "Season 1 · Episode 2".
+    // No "S1:E2" abbreviation: whoever sees the card doesn't know what S and E
+    // mean. They're two ready keys from the table ("Season %d", "Episode %d")
+    // composed here — in English it comes out "Season 1 · Episode 2".
     char tmpT[24], tmpE[24], te[64];
     snprintf(tmpT, sizeof tmpT, i18n("Season %d"), ci->season);
     snprintf(tmpE, sizeof tmpE, i18n("Episode %d"), ci->episode2);
@@ -127,7 +129,7 @@ void resume_draw(const CatItem *ci, GfxRect r, float radius) {
     txt_draw_alpha(ep, r.x + pad, base - ep.h - 4*esc, 1);
   }
 
-  // Linha fina, recuada da moldura. A parte vazia nao vira uma faixa cinza.
+  // Thin line, inset from the frame. The empty part doesn't become a grey band.
   if (ci->progress > 0) {
     float h = NV_CW_BAR_H * esc;
     float filled = width * anim_clamp(ci->progress / 100.f, 0, 1);

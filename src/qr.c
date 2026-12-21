@@ -166,7 +166,7 @@ static int penalty(const Qr *q) {
     }
     if (race >= 5) p += 3 + (race - 5);
   }
-  for (y = 0; y + 1 < n; y++)        // N2: blocos 2x2 da mesma cor
+  for (y = 0; y + 1 < n; y++)        // N2: 2x2 blocks of the same color
     for (x = 0; x + 1 < n; x++) {
       int v = take(q, x, y);
       if (v == take(q, x + 1, y) && v == take(q, x, y + 1) && v == take(q, x + 1, y + 1))

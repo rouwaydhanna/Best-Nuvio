@@ -25,7 +25,7 @@ typedef enum {
   SES_LOGGED_OUT = 0,
   SES_REQUESTING,      // buscando codigo
   SES_WAITING,   // code on screen, waiting for the person to authorize
-  SES_SWAPPING,     // autorizado, trocando pelo token
+  SES_SWAPPING,     // authorized, exchanging for the token
   SES_LOGGED,
   SES_ERROR
 } SesState;
@@ -73,7 +73,7 @@ void session_quit(void);
 // loop.
 char *session_rpc(const char *func, const char *bodyJson, int *status);
 
-// Mesma coisa para /functions/v1/<nome>.
+// Same thing for /functions/v1/<name>.
 char *session_func(const char *name_str, const char *bodyJson, int *status);
 
 // READ of a table as the user. It exists because not every surface has an RPC:

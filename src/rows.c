@@ -31,7 +31,7 @@ typedef struct {
   char addon[48];      // name of the addon that declares the catalog; "" unknown
   char content[8];    // "movie" | "series" | ""
   int  items;          // titles the row has now; -1 unknown
-  int  view;          // registrada nesta sessao (descoberta ou home)
+  int  view;          // registered this session (discovery or home)
   int  inHome;         // was in the last list the home built
   int  ofDisk;        // came from the file: the profile has seen this row before
 } Line;
@@ -127,7 +127,7 @@ static const char *ORIGIN_ROT[ROW_ORIGIN_N] = { "From the app", "Collection", "C
 // the rest of the Settings: a filled "menu_home" next to the thin stroke of the
 // featured-title row read as two apps on the same screen.
 static const char *ORIGIN_ICON[ROW_ORIGIN_N] = {
-  "aj_house",      // fileira montada pelo proprio app
+  "aj_house",      // row built by the app itself
   "aj_folders",    // collection group (a folder of shortcuts)
   "aj_puzzle"      // addon catalog (the jigsaw-puzzle piece)
 };
@@ -147,7 +147,7 @@ const char *row_origin_help(int o) {
   return (o >= 0 && o < ROW_ORIGIN_N) ? ORIGIN_HELP[o] : ORIGIN_HELP[ROW_ORIGIN_APP];
 }
 
-// ------------------------------------------------------------------ arquivo
+// ------------------------------------------------------------------ file
 
 // SYNTHETIC keys and collection groups: their card shape is not a choice of
 // this screen. See the header of row_accepts_kind in rows.h. It is the same

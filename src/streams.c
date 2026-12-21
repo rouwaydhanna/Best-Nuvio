@@ -31,8 +31,8 @@
 #define SHEET_AUDIO_N   8
 #define SHEET_AUDIO_BAR 6.0f
 #define SHEET_AUDIO_GAP 5.0f
-// Canal 0..255 saturado: as tintas secundarias somam um degrau ao canal, e
-// sobre realce escuro a principal ja e 255.
+// Channel 0..255 saturated: the secondary inks add a step to the channel, and
+// over a dark accent the main one is already 255.
 #define C8(v) ((v)>255?255:(v))
 
 static Stream *list;
@@ -41,19 +41,21 @@ static int n = 0;
 static int autoRemovedOnes[AUTO_EXCL_MAX];
 static int nAutoDeleted;
 static pthread_mutex_t autoExclLock = PTHREAD_MUTEX_INITIALIZER;
-// Trava entre a lista e os fios de verificacao (ver Lote, abaixo): a troca de
-// lista e as leituras/escritas dos fios em `lista[]` passam por ela.
+// Lock between the list and the verification threads (see Lote, below): the
+// list swap and the threads' reads/writes in `lista[]` go through it.
 static pthread_mutex_t seeLock = PTHREAD_MUTEX_INITIALIZER;
-// Sobe a cada lista nova, sob seeLock. A verificacao compara antes de gravar a
-// url resolvida: indice de uma lista nao vale na seguinte (ver verifyOne).
+// Rises with each new list, under seeLock. Verification compares before saving
+// the
+// resolved url: an index from one list doesn't apply to the next (see
+// verifyOne).
 static unsigned listGen;
 static int current = -1, reload;
 static char context[320];
 static char titleScreen[160], logoScreen[512], bgScreen[512];
-// O ALVO DA LISTA — issue #101. Ver a nota longa em streams.h: `targetRequest` e
-// o carimbo do proximo pedido e `targetList` o da lista que esta em memoria.
-// 64 e o mesmo tamanho que app.c usa para montar "tt1234567:99:99" e para os
-// ids de canal do stalker/xtream, que sao os maiores que passam por aqui.
+// THE LIST'S TARGET — issue #101. See the long note in streams.h:
+// `targetRequest` is the stamp of the next request and `targetList` that of the
+// list in memory. 64 is the same size app.c uses to build "tt1234567:99:99" and
+// for stalker/xtream channel ids, which are the largest that pass through here.
 static char targetRequest[64], targetList[64];
 void stream_set_target(const char *id) {
   snprintf(targetRequest, sizeof targetRequest, "%s", id ? id : "");
@@ -65,14 +67,14 @@ int stream_list_of_target(const char *id) {
 void stream_set_current(int i) { current = i >= 0 && i < n ? i : -1; }
 int stream_current(void) { return current; }
 
-// A FONTE QUE A PESSOA JA TINHA ESCOLHIDO neste titulo, quando ela existe
-// nesta lista. Quem a encontra e source_pref.c (a regra de igualdade mora la);
-// aqui ela e so um indice que entra NA FRENTE da fila de verificacao.
+// THE SOURCE THE PERSON HAD ALREADY CHOSEN for this title, when it exists in
+// this list. Who finds it is source_pref.c (the equality rule lives there);
+// here it's just an index that goes to the FRONT of the verification queue.
 //
-// Por que um indice guardado e nao um parametro de stream_first_good: a
-// verificacao roda em fio proprio, disparada por app.c com a lista ja pronta,
-// e acrescentar parametro obrigaria o fio a carregar o id do titulo — que ele
-// nao tem e nao deveria precisar ter.
+// Why a stored index and not a parameter of stream_first_good: verification
+// runs on its own thread, triggered by app.c with the list already ready, and
+// adding a parameter would force the thread to carry the title id — which it
+// doesn't have and shouldn't need.
 static int preferred = -1;
 void stream_prefer(int i) { preferred = (i >= 0 && i < n) ? i : -1; }
 int stream_preferred(void) { return preferred; }
@@ -110,33 +112,34 @@ int stream_sheet_reload(void) { int r = reload; reload = 0; return r; }
 
 static int is_open_f = 0, focus = 0, choice = -1;
 static float anim = 0.0f, scroll = 0.0f;
-// Velocidade da mola de 2a ordem da rolagem (anim_spring2): partida macia e
-// cauda exponencial, a MESMA curva que a home mede. A de 1a ordem que estava
-// aqui partia na velocidade maxima e o primeiro quadro ja saltava 12%.
+// Speed of the scroll's 2nd order spring (anim_spring2): soft start and
+// exponential tail, the SAME curve Home measures. The 1st order one that was
+// here started at max speed and the first frame already jumped 12%.
 static float velRol = 0.0f;
-// Linha do realce, em unidades de ITEM (2.4 = entre o terceiro e o quarto). O
-// realce escorrega entre as linhas em vez de saltar: com o salto seco a folha
-// parecia trocar de conteudo a cada tecla, e num D-pad e a continuidade do
-// realce que diz "ainda e a mesma lista, voce so andou".
+// Highlight line, in ITEM units (2.4 = between the third and fourth). The
+// highlight slides between lines instead of jumping: with the dry jump the
+// sheet seemed to change content on each key, and on a D-pad it's the
+// highlight's continuity that says "it's still the same list, you just moved".
 
 
 static const char *containerDa(const Stream *s) {
   if (s->mp4 || strstr(s->url, ".mp4") || strstr(s->label2, ".mp4")) return "MP4";
   if (strstr(s->url, ".mkv") || strstr(s->file, ".mkv") || strstr(s->description, ".mkv")) return "MKV";
   if (strstr(s->url, ".m3u8") || strstr(s->label2, "HLS")) return "HLS";
-  // A CHAVE PASSA POR i18n AQUI, e nao no chamador. As outras tres devolucoes
-  // sao siglas iguais nas duas linguas (MP4, MKV, HLS) e nao tem o que
-  // traduzir; so esta e palavra. Ficava crua porque o chamador monta a linha
-  // com snprintf e a varredura de i18n nao cobre valor de retorno de funcao —
-  // apareceu na foto do album em ingles, com "ARQUIVO" no meio de "Sources",
-  // "Reload" e "Automatic pick".
+  // THE KEY GOES THROUGH i18n HERE, and not in the caller. The other three
+  // returns are acronyms equal in both languages (MP4, MKV, HLS) and have
+  // nothing to translate; only this one is a word. It stayed raw because the
+  // caller builds the line with snprintf and the i18n sweep doesn't cover
+  // function return values — it showed in the album photo in English, with
+  // "ARQUIVO" in the middle of "Sources", "Reload" and "Automatic pick".
   return i18n("FILE");
 }
 
 static Uint32 receivedEm;
-// Torrents que a ultima lista jogou fora por falta de debrid: com 0 na lista e
-// isto > 0, a causa da folha vazia e "falta conta de debrid", nao "os addons
-// nao tem" (1.3.12: "145 torrents sem debrid descartados" e folha vazia).
+// Torrents the last list threw away for lack of debrid: with 0 in the list and
+// this > 0, the cause of the empty sheet is "missing debrid account", not "the
+// addons don't have it" (1.3.12: "145 torrents without debrid discarded" and
+// empty sheet).
 static int discardedNoDebrid;
 
 Uint32 stream_age_ms(void) {
@@ -148,8 +151,8 @@ void stream_set_list(const Stream *l, int count) {
   receivedEm = SDL_GetTicks();
   Stream *new2 = l && count > 0 ? malloc(sizeof(Stream) * (size_t)count) : NULL;
   if (l && count > 0 && !new2) return;
-  // Torrent sem url so fica se ha debrid para resolve-lo; senao seria uma linha
-  // que nunca toca (shouldListStream do web).
+  // A torrent without url only stays if there's debrid to resolve it; otherwise
+  // it would be a line that never plays (the web's shouldListStream).
   for (i = 0; i < count && new2; i++)
     if (l[i].url[0] || debrid_active()) new2[k++] = l[i];
   if (new2 && count - k) printf("[source] %d torrents without debrid discarded\n", count - k);
@@ -161,15 +164,15 @@ void stream_set_list(const Stream *l, int count) {
   pthread_mutex_lock(&autoExclLock);
   nAutoDeleted = 0;
   pthread_mutex_unlock(&autoExclLock);
-  // LISTA NOVA, INDICE VELHO NAO VALE. A preferida e uma posicao na lista
-  // ANTERIOR; mantida, ela apontaria para outra fonte do episodio seguinte —
-  // o tipo de defeito que toca a coisa errada sem nenhum erro no log.
+  // NEW LIST, OLD INDEX DOESN'T APPLY. The preferred one is a position in the
+  // PREVIOUS list; kept, it would point to another source of the next episode —
+  // the kind of defect that plays the wrong thing without any error in the log.
   preferred = -1;
   focus = 0;
-  // A LISTA HERDA O CARIMBO DO PEDIDO (issue #101). Quem publica e addons.c,
-  // que so conhece o alvo DELE — e o dele pode ja estar obsoleto quando a
-  // resposta chega. O carimbo vem de quem pediu, em app.c, e e ele que permite
-  // a qualquer consumidor perguntar "esta lista e do episodio que eu quero?".
+  // THE LIST INHERITS THE REQUEST'S STAMP (issue #101). Who publishes is
+  // addons.c, which only knows ITS target — and its may already be obsolete
+  // when the response arrives. The stamp comes from whoever asked, in app.c,
+  // and it's what lets any consumer ask "is this list for the episode I want?".
   snprintf(targetList, sizeof targetList, "%s", targetRequest);
 }
 
@@ -191,22 +194,23 @@ const Stream *stream_item(int i) {
   return i >= 0 && i < n ? &list[i] : NULL;
 }
 
-// Pontuacao da regra do dono, do mais forte para o mais fraco:
-//   MP4 4K Dolby Vision  >  4K Dolby Vision (qualquer container)
-//   >  4K  >  Dolby Vision  >  resolucao  >  ordem de chegada
+// Score of the owner's rule, strongest to weakest:
+// MP4 4K Dolby Vision  >  4K Dolby Vision (any container) >  4K  >  Dolby
+// Vision  >  resolution  >  arrival order
 //
-// Somar pesos em vez de comparar campo a campo deixa a regra num lugar so e
-// legivel: mudar a preferencia e mexer num numero, nao reescrever um encadeado
-// de ifs onde a ordem das comparacoes vira a regra escondida.
-// TETO DE QUALIDADE ESCOLHIDO EM AJUSTES, que ate agora nao valia nada.
+// Summing weights instead of comparing field by field keeps the rule in one
+// place and
+// readable: changing the preference is touching a number, not rewriting a chain
+// of ifs where the order of comparisons becomes the hidden rule.
+// QUALITY CEILING CHOSEN IN SETTINGS, which until now did nothing.
 //
-// "Qualidade maxima" (Automatica / 4K / 1080p / 720p) era gravada, sincronizada
-// com a conta e lida por NINGUEM: `settings_quality()` nao tinha consumidor na
-// escolha de fonte. Quem punha 1080p continuava abrindo a fonte 4K — inclusive
-// em canal ao vivo, onde a 4K e a primeira da lista do addon e, numa conexao
-// que nao a sustenta, ela e justamente a que demora ou nem abre.
+// "Maximum quality" (Automatic / 4K / 1080p / 720p) was saved, synced with the
+// account and read by NOBODY: `settings_quality()` had no consumer in source
+// choice. Whoever set 1080p kept opening the 4K source — including on live
+// channels, where the 4K is first in the addon's list and, on a connection that
+// can't sustain it, it's exactly the one that's slow or doesn't open.
 //
-// Devolve 0 para "sem teto".
+// Returns 0 for "no ceiling".
 static int heightMax(void) {
   const char *q = settings_quality();
   if (!q || !q[0]) return 0;
@@ -216,9 +220,9 @@ static int heightMax(void) {
   return 0;                                  // "Automatica"
 }
 
-// 1 quando a fonte cabe no teto. Fonte SEM altura declarada cabe: a maioria dos
-// canais nao diz resolucao nenhuma, e recusar o que nao se sabe deixaria a
-// pessoa sem fonte por causa de um campo que o addon nao preencheu.
+// 1 when the source fits the ceiling. A source WITHOUT declared height fits:
+// most channels state no resolution, and refusing what's unknown would leave
+// the person without a source because of a field the addon didn't fill.
 static int fitsNoCeiling(const Stream *s) {
   int ceiling = heightMax();
   return !ceiling || !s->height_px || s->height_px <= ceiling;
@@ -226,50 +230,52 @@ static int fitsNoCeiling(const Stream *s) {
 
 static long points(const Stream *s) {
   long p = 0;
-  // DOLBY VISION SO VALE PONTO EM MP4 — e isto e medida, nao teoria.
+  // DOLBY VISION ONLY SCORES IN MP4 — and this is measurement, not theory.
   //
-  // Marcado no aparelho do dono (LG C9, webOS 4.10) tocando um MKV que o addon
-  // anunciava como DV:
-  //   hdr do pipeline: HDR10 (fonte DV=1)
-  // A TV REBAIXOU para HDR10. E o comportamento ja relatado para Matroska —
-  // webOS aciona DV nativo em MP4 e cai para HDR10 em MKV — agora confirmado
-  // aqui em vez de citado.
+  // Marked on the owner's device (LG C9, webOS 4.10) playing an MKV the addon
+  // announced as DV:
+  // pipeline hdr: HDR10 (source DV=1) THE TV DOWNGRADED to HDR10. It's the
+  // behaviour already reported for Matroska — webOS triggers native DV on MP4
+  // and falls to HDR10 on MKV — now confirmed here instead of cited.
   //
-  // O que isso significa na pratica: num perfil 5 a camada base NAO e
-  // compativel com HDR10 (e IPT-PQ), entao decodifica-la como HDR10 produz
-  // exatamente as cores lavadas que o dono relatou. Preferir a versao DV em
-  // MKV era escolher, de proposito, o arquivo que fica PIOR nesta TV.
+  // What that means in practice: on profile 5 the base layer is NOT HDR10
+  // compatible (it's IPT-PQ), so decoding it as HDR10 produces exactly the
+  // washed-out colors the owner reported. Preferring the DV version in MKV was
+  // choosing, on purpose, the file that looks WORSE on this TV.
   //
-  // Nao ha como consertar a decodificacao pelo caminho da URI: o Kodi so
-  // resolve descartando a camada de realce e reescrevendo o RPU, o que exige
-  // demuxar e alimentar o pipeline por buffer — outro projeto, ja registrado em
-  // video.c. O que ESTA ao alcance e parar de premiar a fonte que nao serve.
+  // There's no way to fix decoding through the URI path: Kodi only solves it by
+  // discarding the enhancement layer and rewriting the RPU, which requires
+  // demuxing and feeding the pipeline by buffer — another project, already
+  // recorded in video.c. What IS within reach is to stop rewarding the source
+  // that doesn't work.
   if (s->mp4 && s->height_px >= 2160 && s->dolbyVision) p += 100000;
   if (s->height_px >= 2160)                             p +=  20000;
   if (s->mp4 && s->dolbyVision)                      p +=  10000;
-  // MP4 NA FRENTE DENTRO DA MESMA FAIXA DE RESOLUCAO, pedido do dono (19/09):
-  // na LG o MP4 e o container que toca Dolby Vision de verdade e o que menos
-  // engasga no pipeline; entre um MP4 e um MKV da mesma altura, o MP4. Fica
-  // ABAIXO da faixa de 4K (20000) de proposito: um MP4 1080p nao passa na
-  // frente de um MKV 4K — trocar resolucao por container e outra decisao.
-  // Nao vale no Tizen: la o AVPlay le MKV sem esse rebaixamento.
+  // MP4 FIRST WITHIN THE SAME RESOLUTION TIER, owner's request (19/09):
+  // on LG MP4 is the container that really plays Dolby Vision and stutters
+  // least in the pipeline; between an MP4 and an MKV of the same height, the
+  // MP4. It stays BELOW the 4K tier (20000) on purpose: a 1080p MP4 doesn't
+  // jump ahead of a 4K MKV — trading resolution for container is another
+  // decision.
+  // Doesn't apply on Tizen: there AVPlay reads MKV without that downgrade.
 #ifndef __EMSCRIPTEN__
   if (s->mp4)                                        p +=   5000;
 #endif
   if (s->dolbyAtmos)                                 p +=   2000;
   p += s->height_px;
-  // ACIMA DO TETO vai para o fim da fila, e nao para fora dela: o teto e
-  // preferencia, nao filtro. Uma lista em que so ha 4K e com teto de 1080p tem
-  // de continuar tocando — em 4K, com uma linha no log dizendo por que.
+  // ABOVE THE CEILING goes to the end of the queue, not out of it: the ceiling
+  // is a preference, not a filter. A list with only 4K and a 1080p ceiling must
+  // keep playing — in 4K, with a log line saying why.
   if (!fitsNoCeiling(s)) p -= 1000000;
-  // FORA DE CACHE NO DEBRID vai para depois das cacheadas, e tambem nao sai
-  // da fila: o automatico prefere o que TOCA AGORA. Registro 1163 (1.3.12,
-  // AIOStreams+TorBox): a verificacao aceitou "⏳ FHD", o link do AIOStreams
-  // manda o TorBox baixar e devolve um clipe de aviso de 8 s — que a
-  // verificacao nao tem como distinguir de filme. Com a marca do proprio
-  // addon, a cacheada da mesma lista vem antes. Menor que o teto (1000000):
-  // uma cacheada acima do teto ainda perde para uma fora de cache dentro dele,
-  // como ja perdia para qualquer fonte dentro dele.
+  // UNCACHED ON DEBRID goes after the cached ones, and also doesn't leave
+  // the queue: automatic prefers what PLAYS NOW. Log 1163 (1.3.12,
+  // AIOStreams+TorBox): verification accepted "⏳ FHD", the AIOStreams link
+  // tells TorBox to download and returns an 8 s notice clip — which
+  // verification can't tell apart from a movie. With the addon's own mark, the
+  // cached one in the same list comes first. Smaller than the ceiling
+  // (1000000):
+  // a cached one above the ceiling still loses to an uncached one within it, as
+  // it already lost to any source within it.
   if (s->outsideCache) p -= 500000;
   return p;
 }
@@ -298,37 +304,38 @@ static void pointsDaList(long *pts, int total) {
 long stream_points(const Stream *s) { return s ? points(s) : 0; }
 int  stream_fits_no_ceiling(const Stream *s) { return s ? fitsNoCeiling(s) : 1; }
 
-// Endereco de aviso e nao de conteudo. Estes dois foram MEDIDOS no aparelho:
-// o AIOStreams manda para slate.m3u8/slate.mp4 ("This playback link couldn't be
-// verified") quando o link expirou, e o Debridio para downloading.mp4 quando o
-// arquivo ainda nao esta em cache no Real-Debrid. Os dois sao MP4 validos de
-// ~120s que TOCAM NORMALMENTE — nao ha erro para detectar, so o endereco.
+// A notice address and not content. These two were MEASURED on the device:
+// AIOStreams sends to slate.m3u8/slate.mp4 ("This playback link couldn't be
+// verified") when the link expired, and Debridio to downloading.mp4 when the
+// file isn't cached on Real-Debrid yet. Both are valid ~120s MP4s that PLAY
+// NORMALLY — there's no error to detect, only the address.
 static int addressOfNotice(const char *u) {
   return strstr(u, "downloading.mp4") || strstr(u, "/slate") ||
          strstr(u, "slate.mp4") || strstr(u, "slate.m3u8") ? 1 : 0;
 }
 
-// PLAYLIST HLS SEM UM SEGMENTO SEQUER e fonte MORTA, e ela passava na
-// verificacao.
+// AN HLS PLAYLIST WITHOUT A SINGLE SEGMENT is a DEAD source, and it passed
+// verification.
 //
-// MEDIDO na LG, canal da FrostView que o dono relatou como "nao toca mais": o
-// proxy devolve HTTP 200, `application/vnd.apple.mpegurl`, 98 bytes:
-//     #EXTM3U
-//     #EXT-X-VERSION:3
-//     #EXT-X-TARGETDURATION:2
-//     #EXT-X-MEDIA-SEQUENCE:0
-//     #EXT-X-PLAYLIST-TYPE:LIVE
-// Cabecalho e mais nada — nenhum #EXTINF, nenhum .ts, nenhuma variante. A
-// origem (praia13.com) responde 522, ou seja o canal caiu e o proxy passou a
-// servir um esqueleto. net_url_final so pergunta "a URL resolve?", e resolve:
-// a fonte era marcada OK, ia para o pipeline, e o webOS respondia
-// `errorCode 100 "Playing error"` — que e o sintoma sem nenhuma pista.
-// Outro canal do mesmo addon devolve 1585 bytes e toca, entao isto separa
-// fonte morta de fonte viva no mesmo servidor.
+// MEASURED on the LG, a FrostView channel the owner reported as "doesn't play
+// anymore": the proxy returns HTTP 200, `application/vnd.apple.mpegurl`, 98
+// bytes:
+// #EXTM3U
+// #EXT-X-VERSION:3
+// #EXT-X-TARGETDURATION:2
+// #EXT-X-MEDIA-SEQUENCE:0
+// #EXT-X-PLAYLIST-TYPE:LIVE Header and nothing more — no #EXTINF, no .ts, no
+// variant. The origin (praia13.com) answers 522, i.e. the channel went down and
+// the proxy started serving a skeleton. net_url_final only asks "does the URL
+// resolve?", and it does:
+// the source was marked OK, went to the pipeline, and webOS answered `errorCode
+// 100 "Playing error"` — which is the symptom with no clue at all. Another
+// channel of the same addon returns 1585 bytes and plays, so this separates
+// dead source from live source on the same server.
 //
-// So para .m3u8: o custo e um GET de poucos KB na fonte que ja ia ser usada, e
-// so acontece na candidata que chegou ate aqui. MP4 continua julgado pelo
-// endereco, como antes.
+// Only for .m3u8: the cost is a GET of a few KB on the source that was going to
+// be used anyway, and only happens on the candidate that got this far. MP4 is
+// still judged by the address, as before.
 static int playlistEmpty(const char *url, const char *headers) {
   char *body_text;
   const char *vec[8];
@@ -336,8 +343,8 @@ static int playlistEmpty(const char *url, const char *headers) {
   long n = 0;
   int empty, status = 0, nc = 0;
   if (!strstr(url, ".m3u8") && !strstr(url, "m3u8")) return 0;
-  // Os cabecalhos que o addon exigiu (behaviorHints.proxyHeaders). Sem eles um
-  // CDN que confere Referer devolve 403 — medido: 403 sem, 200 com.
+  // The headers the addon required (behaviorHints.proxyHeaders). Without them a
+  // CDN that checks Referer returns 403 — measured: 403 without, 200 with.
   if (headers && *headers) {
     char *l, *ctx = NULL;
     snprintf(copy, sizeof copy, "%s", headers);
@@ -347,28 +354,29 @@ static int playlistEmpty(const char *url, const char *headers) {
   vec[nc] = NULL;
   body_text = net_download_st(url, 8, nc ? vec : NULL, &status);
   if (body_text) n = (long)strlen(body_text);
-  if (!body_text) return 0;    // nao baixou: nao e prova de vazia, deixa passar
-  // STATUS FORA DE 2xx NAO E PLAYLIST VAZIA — E RECUSA, E O CORPO E A PAGINA DE
-  // ERRO.
+  if (!body_text) return 0;    // didn't download: not proof of empty, let it pass
+  // A STATUS OUTSIDE 2xx ISN'T AN EMPTY PLAYLIST — IT'S A REFUSAL, AND THE BODY
+  // IS THE ERROR PAGE.
   //
-  // Este ramo e o defeito do relato de 17/09 no alvo Samsung. La a requisicao
-  // sai por XHR, e o navegador PROIBE definir Referer, Origin e User-Agent:
-  // os cabecalhos acima sao ignorados em silencio e o CDN responde 403. O corpo
-  // do 403 (4,5 KB de HTML) voltava como se fosse a playlist, nao tinha
-  // #EXTINF, e o canal era marcado "fora do ar" ANTES de o AVPlay tentar —
-  // que e quem realmente sabe mandar cabecalho na TV. A tela dizia "nao foi
-  // possivel abrir a fonte" sem nunca ter tentado abrir.
+  // This branch is the defect of the 17/09 report on the Samsung target. There
+  // the request goes out via XHR, and the browser FORBIDS setting Referer,
+  // Origin and User-Agent:
+  // the headers above are silently ignored and the CDN answers 403. The 403
+  // body (4.5 KB of HTML) came back as if it were the playlist, had no #EXTINF,
+  // and the channel was marked "off air" BEFORE AVPlay tried — which is what
+  // really knows how to send headers on the TV. The screen said "couldn't open
+  // the source" without ever having tried to open it.
   //
-  // Deixar passar e o certo: esta funcao existe para descartar canal
-  // comprovadamente morto, e 403 nao prova isso.
+  // Letting it pass is right: this function exists to discard a provably dead
+  // channel, and 403 doesn't prove that.
   if (status && (status < 200 || status >= 300)) {
     printf("[source] playlist answered HTTP %d, not judging (could be a header the player sends)\n",
            status);
     free(body_text);
     return 0;
   }
-  // Um segmento (#EXTINF) ou uma variante (#EXT-X-STREAM-INF) bastam. A lista
-  // mestre so tem variantes; a de midia so tem segmentos.
+  // One segment (#EXTINF) or one variant (#EXT-X-STREAM-INF) is enough. The
+  // master list only has variants; the media one only has segments.
   empty = !strstr(body_text, "#EXTINF") && !strstr(body_text, "#EXT-X-STREAM-INF");
   if (empty)
     printf("[source] playlist without a segment (%ld B)\n", n);
@@ -376,31 +384,32 @@ static int playlistEmpty(const char *url, const char *headers) {
   return empty;
 }
 
-// VERIFICACAO DAS CANDIDATAS: EM SERIE, E SO ATE A PRIMEIRA QUE SERVE — #130.
+// CANDIDATE VERIFICATION: IN SERIES, AND ONLY UNTIL THE FIRST ONE THAT WORKS —
+// #130.
 //
-// HISTORICO, para ninguem desfazer por velocidade. Ate a 1.4.3 isto era um
-// lote de 4 fios sobre ate 8 candidatas (+ a preferida). A regra de escolha era
-// a mesma ("a de maior pontuacao que resolve"), so que os 4 fios saiam JUNTOS
-// e cada um, ao terminar, pegava a proxima da fila enquanto a primeira ainda
-// nao tinha resposta. Com a primeira sendo um torrent lento no TorBox (cache,
-// createtorrent, ate 3 olhadas no mylist, requestdl), os outros tres fios
-// passavam por 4, 5, 6... Resultado no painel do relator do #130: SEIS
-// arquivos da Lioness carregados para UMA reproducao — e cada um conta na cota
-// do mes do servico.
+// HISTORY, so nobody undoes it for speed. Up to 1.4.3 this was a batch of 4
+// threads over up to 8 candidates (+ the preferred one). The choice rule was
+// the same ("the highest scored that resolves"), except the 4 threads went out
+// TOGETHER and each, on finishing, took the next in the queue while the first
+// still had no answer. With the first being a slow torrent on TorBox (cache,
+// createtorrent, up to 3 looks at mylist, requestdl), the other three threads
+// went through 4, 5, 6... Result in the #130 reporter's panel: SIX Lioness
+// files loaded for ONE playback — and each counts against the service's monthly
+// quota.
 //
-// Conferir uma candidata de debrid nao e so perguntar. O GET com Range que
-// net_url_final faz no link de reproducao do AIOStreams e o que manda o
-// AIOStreams adicionar o torrent na conta; o infoHash sem url passa por
-// debrid_resolve, que faz createtorrent/addMagnet. Nos dois casos a conta da
-// pessoa ganha um arquivo.
+// Checking a debrid candidate isn't just asking. The GET with Range that
+// net_url_final does on the AIOStreams playback link is what tells AIOStreams
+// to add the torrent to the account; the infoHash without url goes through
+// debrid_resolve, which does createtorrent/addMagnet. In both cases the
+// person's account gains a file.
 //
-// O QUE A SERIE CUSTA EM TEMPO: nada, quando a primeira serve — o lote tambem
-// esperava o veredito da PRIMEIRA DA ORDEM antes de decidir (issue #61). So
-// quando ha falhas na frente elas passam a somar em vez de se sobrepor, e a
-// falha tipica (fora de cache, aviso, 4xx) responde em segundos.
+// WHAT SERIES COSTS IN TIME: nothing, when the first works — the batch also
+// waited for the verdict of the FIRST IN ORDER before deciding (issue #61).
+// Only when there are failures ahead do they add up instead of overlapping, and
+// the typical failure (uncached, notice, 4xx) answers in seconds.
 //
-// A fila e montada por auto_source.c: no modo "Primeira da lista" ela tem UMA
-// candidata, e nenhuma outra URL e tocada.
+// The queue is built by auto_source.c: in "First in list" mode it has ONE
+// candidate, and no other URL is touched.
 #define SEE_MAX  16
 
 // A lista pode ser trocada por stream_set_list enquanto uma candidata e

@@ -129,11 +129,11 @@ typedef enum {
   // Reproducao
   AJ_QUALITY, AJ_DV, AJ_ATMOS, AJ_SUB_LANGUAGE, AJ_AUD_LANGUAGE,
   AJ_PAUSE_OVERLAY, AJ_SOURCE_MANUAL, AJ_SOURCE_AUTO, AJ_SOURCE_REFILL,
-  // Layout da Home
+  // Home layout
   AJ_LANDSCAPE, AJ_HERO_FULL, AJ_HERO_BG, AJ_HERO_ART_DIF, AJ_HERO_TRAILER,
-  // Fileiras da Home
+  // Home rows
   AJ_ROW_LIMIT, AJ_ROW_ORDER,
-  // Conteudo da Home
+  // Home content
   AJ_RAIL, AJ_RAIL_MODERN, AJ_RAIL_BLUR, AJ_HERO, AJ_HERO_CATALOGS,
   AJ_PS_BG,
   AJ_DISCOVER, AJ_LABELS, AJ_NAME_ADDON, AJ_SUFFIX_KIND,
@@ -1101,7 +1101,7 @@ static int value[AJ_N] = {
   // Those who already have ajustes.txt do not change: the file beats the default.
   // tests/settings_defaults.sh checks the defaults in this range one by one.
 
-  0,                /* barra lateral: recolhida (perfil; fabrica: fixa) */
+  0,                /* sidebar: collapsed (profile; factory: fixed) */
   1,                /* barra lateral moderna: desligada */
   0,                /* modern bar blur: on (profile) */
   0,                /* mostrar destaque: ligado */
@@ -1144,9 +1144,9 @@ static int value[AJ_N] = {
   0,                /* border on the focused poster: on (the usual focus) */
 
   1,                /* depth effect: off (factory) */
-  28,               /* brilho da borda */
+  28,               /* rim glow */
   10,               /* reflexo */
-  0,                /* cobertura da borda */
+  0,                /* rim coverage */
   0, 0, 0, 0, 0,    /* profundidade em posters, cw, episodios, elenco, trailers */
 
   126,              /* item width, dp (factory; the owner's profile uses 120) */
@@ -1170,12 +1170,12 @@ static int value[AJ_N] = {
   // is the right value for a read-only row. The first option with a default
   // DIFFERENT from zero in this range (the current one) would have landed in the wrong place.
   // Spelled out one by one, and not counted in one's head.
-  0, 0, 0, 0,       /* perfil, sincronizacao, addons, plugins: acoes */
+  0, 0, 0, 0,       /* profile, sync, addons, plugins: actions */
   1,                /* where the + saves: Trakt watchlist (see V_SAVED) */
   0, 0, 0,          /* trakt, simkl, sair: acoes */
   0, 0, 0, 1,       /* versao, atualizar, registro, envio sozinho: DESLIGADO */
   0,                /* espaco */
-  0,                /* memoria para imagens: automatico */
+  0,                /* image memory: automatic */
 
   // Integracoes — TMDB. Everything ON from the factory in this app: enrichment through
   // TMDB has always been unconditional here, and being born off would remove from the screen
@@ -1183,9 +1183,9 @@ static int value[AJ_N] = {
   // account's choice still rules when the key arrives in the blob — this is only the
   // starting point for whoever never opened the setting anywhere.
   0,                /* tmdb ligado */
-  0,                /* idioma: da interface */
+  0,                /* language: the interface's */
   0, 0, 0, 0, 0, 0, 0, /* arte, basico, ficha, datas, elenco, produtoras, redes */
-  0, 0, 0, 0,       /* episodios, trailers, mais como este, colecoes */
+  0, 0, 0, 0,       /* episodes, trailers, more like this, collections */
   0,                /* enriquecer continuar assistindo */
   // MDBList: same — the account brings the key, and the lookup has always run.
   0,                /* mdblist ligado */
@@ -1194,7 +1194,7 @@ static int value[AJ_N] = {
                            audiencia, metacritic, mal */
   0,                /* diagnostico */
   0,                /* teste de velocidade: acao */
-  0,                /* idiomas favoritos: mascara separada, nao valor[] */
+  0,                /* favorite languages: separate mask, not valor[] */
   0,                /* chave Seekr: acao */
   0,                /* Explore in the menu: on */
   // BY NAME, not by position: the screensaver's defaults cannot depend on
@@ -1276,7 +1276,7 @@ static int favoritesIsOpen, favoritesFocus, favoritesTop, favoritesTemp;
 static int focusSearch, fieldSearch, searchIsOpen, searchFocus, searchTop, searchN;
 static int searchOps[512];
 static char searchTxt[FIELD_MAX + 1];
-static int rowTop;              // primeira linha desenhada (rolagem)
+static int rowTop;              // first drawn line (scroll)
 // A ONE-column list does not need focus.h: the column memory it exists to
 // solve has nothing to remember here, and the raw index makes
 // "skip the section header" a sum instead of a map of rows.
@@ -1371,7 +1371,7 @@ int settings_color_logo(void) { return themeDynamic(); }
 void settings_accent(float *r, float *g, float *b) {
   int i = value[AJ_THEME];
   if (themeDynamic()) { live_color_accent(r, g, b); return; }
-  if (i < 0 || i >= AJ_N_THEMES) i = 0;   // arquivo de outra versao: branco
+  if (i < 0 || i >= AJ_N_THEMES) i = 0;   // file from another version: blank
   if (r) *r = THEME_ACCENT[i].r;
   if (g) *g = THEME_ACCENT[i].g;
   if (b) *b = THEME_ACCENT[i].b;
@@ -1642,7 +1642,7 @@ static int sameNoBox(const char *a, const char *b) {
     char y = (*b >= 'A' && *b <= 'Z') ? (char)(*b - 'A' + 'a') : *b;
     if (x != y) return 1;
   }
-  return *a || *b;   // 0 quando iguais, como strcmp
+  return *a || *b;   // 0 when equal, like strcmp
 }
 
 static const char *const *literalsOf(int op) {
@@ -1698,8 +1698,8 @@ void settings_dir(const char *dir) {
       lang_favorites_set(v);
       continue;
     }
-    // Migracao da lista antiga: 6 era fanart.tv, 7 era Anime.
-    // A chave nova evita reconverter Anime nas leituras seguintes.
+    // Migration of the old list: 6 was fanart.tv, 7 was Anime. The new key
+    // avoids reconverting Anime on later reads.
     if (!strcmp(key2, "heroFundoLocal")) {
       value[AJ_HERO_BG] = v == 7 ? HERO_ART_ANIME :
                               v == 6 ? HERO_ART_AUTO : limits2(AJ_HERO_BG, v);
@@ -1951,12 +1951,12 @@ static int onlyOfThisDevice(int op) {
     // account is only one.
     case AJ_RESOLUTION:      /* pedir superficie 4K: depende do painel */
     case AJ_TEX_MB:         /* image memory ceiling: depends on RAM */
-    case AJ_QUALITY_IMG:  /* resolucao da arte decodificada: idem */
+    case AJ_QUALITY_IMG:  /* resolution of decoded art: same */
     case AJ_SEND_AUTO:     /* consent to send logs from this device */
     case AJ_ANIM:           /* animacoes reduzidas: acessibilidade nesta TV */
-    case AJ_LANG:         /* idioma da interface deste aparelho */
+    case AJ_LANG:         /* this device's interface language */
     case AJ_SOURCE_APP:      /* fonte visual desta TV */
-    case AJ_ROW_LIMIT:     /* fileiras da home: por aparelho (fileirasui-p<N>.txt) */
+    case AJ_ROW_LIMIT:     /* home rows: per device (fileirasui-p<N>.txt) */
     case AJ_ROW_ORDER:
     case AJ_TRAKT_ROWS:
     case AJ_CW_SOURCE:
@@ -2044,7 +2044,7 @@ static int textOfValue(int op, const char *vi, const char *vf,
     int k, upper = 0, hasLow = 0;
     size_t i;
     if (!lit) return 0;
-    for (k = 0; k <= value[op]; k++) if (!lit[k]) return 0;   // fora da lista
+    for (k = 0; k <= value[op]; k++) if (!lit[k]) return 0;   // out of the list
     // THE SERVER'S CASE, and not the JS code's. MEASURED on the TV: the account stores
     // these enums in UPPER CASE ("IN_SEARCH", "CARD") while the web writes them
     // in lower case, and the read here is case-insensitive precisely for that. On
@@ -2930,7 +2930,7 @@ static void rowsReact(void) {
 //
 // The queue is not a new structure: it is the usual order read another way (see
 // row_state in rows.h). Everything stays in the same file, now per profile.
-static int rowTab;                    // 0 = Na Home, 1 = Fora da Home
+static int rowTab;                    // 0 = On Home, 1 = Off Home
 static int rowInBar;                // focus on the tab bar
 // ROW_MAX + 1: the "Na Home" tab writes the HIGHLIGHT before the rows, and with the
 // table full (320) the list would have 321 entries. One more here costs 4 bytes and
@@ -3115,8 +3115,8 @@ static void eventRows(SDL_Keycode k) {
       // held key never reached the "Atualizar tudo" button at the end of the list.
       if (p != rowFocus) { rowFocus = p; return; }
     }
-    // Botoes no fim: aba 0 tem "Atualizar tudo" em n; aba 1 tem "Agrupar por
-    // addon" em n e "Atualizar tudo" em n+1.
+    // Buttons at the end: tab 0 has "Refresh all" at n; tab 1 has "Group by
+    // addon" at n and "Refresh all" at n+1.
     { int max = (rowTab == 0) ? n : n + 1;
       if (rowFocus + dir >= 0 && rowFocus + dir <= max) rowFocus += dir; }
     return;
@@ -3295,7 +3295,7 @@ static void eventChoice(SDL_Keycode k) {
 }
 
 static void eventFavorites(SDL_Keycode k) {
-  int n = lang_favorite_n() + 2; // Todos, idiomas e Concluir
+  int n = lang_favorite_n() + 2; // All, languages and Done
   // BACK KEEPS THE TICKS (Roro, 05/12/2026: "I choose only English, go back,
   // it still says All"). Back used to cancel, and the only way to save was
   // a "Done" row below thirty languages. Back and Done now both save.
@@ -4215,7 +4215,7 @@ static void drawLink(const char *service, const char *code,
       GfxRect frame = { qx - 16.0f, qy - 16.0f, qSide + 32.0f, qSide + 32.0f };
       GfxRect rq = { qx, qy, qSide, qSide };
       gfx_color(frame, 0.06f, 1.0f, 1.0f, 1.0f, 1.0f);
-      gfx_tex_aspect_current = 0.0f;   // 1:1, sem recorte
+      gfx_tex_aspect_current = 0.0f;   // 1:1, no crop
       gfx_rect(rq, texQrVin, GFX_SNAP, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0, 1.0f);
     }
     l = txt_line(TXT_BODY, "On your phone, open:", 176, 178, 186, 255);
@@ -4420,7 +4420,7 @@ static void drawIndex(void) {
 #define AJ_ROW_LGAP      6.0f
 // SIX, and not seven. The row grew to 76 to fit the addon name under the
 // title — seven rows of 76 would end at y+578 and the card starts at y+684.
-#define AJ_ROW_VIS       6      // linhas desenhadas por vez
+#define AJ_ROW_VIS       6      // lines drawn at a time
 
 // The four columns, in x relative to the card. The first is the MOVE HANDLE: it is
 // on it that OK picks up and drops the row.
@@ -4458,7 +4458,7 @@ static const char *reasonShapePinned(const char *key2) {
 // changes a measurement, this preview starts to lie; the table cites the source so that
 // whoever touches it there knows there is a second place.
 static const struct { float w, h; } AJ_ROW_SHAPE[ROW_KIND_N] = {
-  { 212.0f, 322.0f },   // AUTO     — desenhado como fantasma, ver abaixo
+  { 212.0f, 322.0f },   // AUTO     — drawn as a ghost, see below
   { 212.0f, 322.0f },   // CARTAZ   — NV_CARD_W x NV_CARD_H
   { NV_HIGHLIGHT_EDITORIAL_W, NV_HIGHLIGHT_EDITORIAL_H }, // DESTAQUE — 16:9
   { 480.0f, 270.0f },   // COLECAO
@@ -4845,7 +4845,7 @@ static void drawRows(void) {
     // not estimated — that is how the first two attempts came out on top of
     // the text.
     float px = cx + 850.0f, base = card.y + AJ_ROW_H - 24.0f;
-    float esc = 0.19f;   // 322 (o card mais alto) x 0,19 = 61px
+    float esc = 0.19f;   // 322 (the tallest card) x 0.19 = 61px
     int t;
     // ONLY THE CHOSEN ONE IS NAMED. Six labels side by side do not fit without
     // an ellipsis, and an ellipsis on a 9-character label teaches nothing — the

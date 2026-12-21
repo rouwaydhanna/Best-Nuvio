@@ -69,7 +69,7 @@
 #define PF_FOOTER_Y      (PF_NOTICE_Y-40.0f)
 #define PF_CONTENT_H    (PF_FOOTER_Y-6.0f)
 
-#define PF_SECTIONS          2   // 0 = calendario, 1 = mais vistos
+#define PF_SECTIONS          2   // 0 = calendar, 1 = most watched
 
 // TEXT PALETTE: three levels, and only that. The previous fourteen grays collapsed
 // into five perceptual bands anyway.
