@@ -2178,6 +2178,10 @@ enum { ACTION_PRIMARY = 0, ACTION_LIST = 1, ACTION_WATCHED = 2, ACTION_SOURCES =
        ACTION_START = 4, ACTION_RECOMMEND = 5, ACTION_REMEMBER = 6, ACTION_ART = 7,
        ACTION_TRAILER = 8, ACTION_DRAW = 9, ACTION_SOUND = 10 };
 static int actionEm(int n) {
+  // FIRST, before any discount: with "Play from beginning" on the row, the n-- below
+  // took the main button to -1, and Resume opened the Sources sheet instead of
+  // playing.
+  if (n <= 0) return ACTION_PRIMARY;
   if (hasSound() && n == nButtonsNoSound()) return ACTION_SOUND;
   if (hasStart()) {
     if (n == 1) return ACTION_START;
@@ -4158,7 +4162,9 @@ static void heroWeb(float a, float offset) {
         else
           snprintf(rot, sizeof rot, i18n("%s · %dm left"), base, missing);
       }
-    } }
+    }
+    // Already playing, in the corner: the same button only brings it back.
+    if (ci && player_mini_is(ci->imdb, t, e)) snprintf(rot, sizeof rot, "Full screen"); }
 
   float centerBtn[DET_NBTN_ANIM] = { 0 };   // where each button's caption goes
   { float cyBtn = yActions + NV_DETW2_BTN_H * 0.5f;

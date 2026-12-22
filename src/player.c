@@ -367,7 +367,7 @@ static int     mini, wantsMini;
 // A film or an episode in the corner (see player_film_minimizable).
 static int    miniTop, miniCovered, miniEnded;
 static float  miniFocus, miniFocusTo;
-static Uint32 miniSince;
+static float  miniHint;   // seconds the "Full screen" hint has been on screen
 static void togglePlaying(void);
 // MINI IN THE GUIDE (25/09/2026): the same "mini" session, but the target is
 // the guide's 800x450 PREVIEW and not the screen corner, and with no frame, tag
@@ -1673,7 +1673,7 @@ void player_minimize(void) {
   if (player_film_minimizable()) {
     watchCheckpoint(1);
     mini = 1; miniEnded = 0; askedQuit = 0; visible = 0; is_open = 0; leaving = 0; endSince = 0;
-    coverA = 0.0f; miniSince = SDL_GetTicks(); miniFocus = miniFocusTo = 0.0f;
+    coverA = 0.0f; miniHint = 0.0f; miniFocus = miniFocusTo = 0.0f;
     shrinks = 1.0f; shrinksT = shrinksTarget = 0.0f;
     notifyShellIsOpen(0);
     pause_screen_close(); episodes_close(); posplay_close(); seekr_close();
@@ -1818,17 +1818,26 @@ static void drawMiniFilm(PlrRect r, Uint32 now) {
   { TxtLine l;
     char t[220];
     float done = durationSec > 1.0f ? anim_clamp(posSec / durationSec, 0.0f, 1.0f) : 0.0f;
+    size_t n;
     if (lineEp[0]) snprintf(t, sizeof t, "%s  \xc2\xb7  %s", itemFixed.title_text, lineEp);
     else snprintf(t, sizeof t, "%s", itemFixed.title_text);
+    // An episode with no name yet leaves the line ending in the separator.
+    for (n = strlen(t); n > 0; ) {
+      if (t[n - 1] == ' ') t[--n] = 0;
+      else if (n > 1 && !strcmp(t + n - 2, "\xc2\xb7")) t[n -= 2] = 0;
+      else break;
+    }
     gfx_color((GfxRect){ f.x, f.y + f.h - 52.0f, f.w, 52.0f }, radius * f.h / 52.0f, 0.02f, 0.02f, 0.03f, 0.66f);
     l = txt_line_cut(TXT_CAPTION, t, 246, 247, 252, 255, f.w - 40.0f);
     txt_draw_alpha(l, f.x + 20.0f, f.y + f.h - 44.0f, 0.96f);
     gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, f.w - 40.0f, 4.0f }, 0.5f, 1, 1, 1, 0.26f);
     if (done > 0.0f)
       gfx_color((GfxRect){ f.x + 20.0f, f.y + f.h - 13.0f, (f.w - 40.0f) * done, 4.0f }, 0.5f, ar, ag, ab, 1.0f); }
-  // How to get back to it, only at the beginning.
-  { float a = anim_clamp((8000.0f - (float)(now - miniSince)) / 500.0f, 0.0f, 1.0f);
-    if (a > 0.01f) {
+  // How to get back to it, only at the beginning, and only where the top bar is one
+  // key away. A title page has no bar: there the main button says "Full screen".
+  { float a = anim_clamp((8.0f - miniHint) / 0.5f, 0.0f, 1.0f);
+    if (a > 0.01f && !detail_is_open()) {
+      miniHint += dt;
       TxtLine l = txt_line_cut(TXT_MINI, i18n("Full screen: up, then the play button"), 220, 222, 229, 255, f.w - 30.0f);
       GfxRect q = { f.x + (f.w - l.w - 32.0f) * 0.5f, f.y + f.h + 12.0f, l.w + 32.0f, l.h + 16.0f };
       if (!miniTop) q.y = f.y - q.h - 12.0f;
