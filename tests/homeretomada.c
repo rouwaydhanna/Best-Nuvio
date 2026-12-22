@@ -26,12 +26,29 @@ static const Row *inHome(const char *key2) {
   return NULL;
 }
 
+// The look on this TV: 0 = 2.0 (one row at a time, "Tonight" first), 1 = 1.6.
+static void look(int old) {
+  static char dir[] = "/tmp/nuvio-homeretomada-XXXXXX";
+  static int made;
+  char path_str[600];
+  FILE *f;
+  if (!made++) assert(mkdtemp(dir));
+  snprintf(path_str, sizeof path_str, "%s/ajustes.txt", dir);
+  f = fopen(path_str, "w");
+  assert(f);
+  fprintf(f, "estilo16Local 0\nbarraDireitaLocal 0\npaginaAbasLocal 0\nstyle20Local %d\n"
+             "oneRowLocal %d\ntonightLocal %d\n", old, old, old);
+  fclose(f);
+  settings_dir(dir);
+}
+
 int main(void) {
   static CatItem it[5];
   static CatRow fs[2];
   const Row *cw;
   int i;
   row_set_limit(ROW_LIMIT_MAX);
+  look(1);
   settings_apply_blob("{\"continueWatchingEnabled\":true}");
   for (i = 0; i < 5; i++) {
     snprintf(it[i].imdb, sizeof it[i].imdb, "tt%07d", 100 + i);
@@ -102,6 +119,20 @@ int main(void) {
   keycode(ctx_event, SDL_KEYDOWN, SDLK_RETURN);   // 1st option is "Ver detalhes" again
   assert(ctx_asked_details() == 0 && ctx_asked_of_start() == -1);
   puts("ok  card comum: menu de sempre");
+
+  // 3. The same in 2.0: "Tonight" comes first and takes over both rows, and its
+  //    first card, the one that stopped midway, still offers the resume menu.
+  look(0);
+  keyPressed = 0;
+  home_register_ret(2, 600.0, 3000.0);
+  frame_(); frame_();
+  assert(!strcmp(rows[0].key2, "tonight") && rows[0].n == 4);
+  assert(!inHome("last_session") && !inHome("continue_watching"));
+  assert(!focusHero && focus.row == 0 && focus.column == 0);
+  assert(!strcmp(cat_item(rowItemIndex(&rows[0], 0))->imdb, it[2].imdb));
+  assert(cardResumed(0, 0) && !cardResumed(0, 1));
+  assert(home_at_top());
+  puts("ok  2.0: Tonight leads with what stopped midway, without repeating rows");
   puts("homeretomada: tudo ok");
   return 0;
 }

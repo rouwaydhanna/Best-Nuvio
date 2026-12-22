@@ -121,6 +121,8 @@ int main(void) {
   int target = idx("pos_3"), neighbor = idx("pos_1");
   assert(target > 0 && neighbor >= 0 && target != neighbor);
 
+  keyPressed = 1;   // the person has already moved; the case before that is at the end
+
   // The person stopped at column 2 of "pos_3", and had already been at column 3 of
   // "pos_1" — and it is this second one that only `columnRemembered[]` knows.
   focus.row = target; focus.column = 2;
@@ -234,6 +236,13 @@ int main(void) {
     assert(focus.row == idx("pos_3") && focus.column == 0);
     free(net);
   }
+
+  // Before the first key, one row at a time opens on the first card, whatever row
+  // comes in while the catalog is still arriving.
+  keyPressed = 0;
+  focus.row = 2; focus.column = 1;
+  rowsApplied = -1; syncRows();
+  assert(focus.row == 0 && focus.column == 0);
 
   free(items);
   for (int i = 0; i < nFile; i++) { free(fileName[i]); free(fileGiven[i]); }

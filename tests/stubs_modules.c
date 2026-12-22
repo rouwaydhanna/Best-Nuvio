@@ -24,6 +24,7 @@
 #include "data.h"
 #include "restriction.h"
 #include "langs.h"
+#include "tonight.h"
 
 #define W __attribute__((weak))
 
@@ -71,3 +72,9 @@ W void data_mark_dirty(int light) { (void)light; }
 /* restriction.c / langs.c */
 W const char *RESTRICTION_LABELS[RESTRICTION_N] = { "", "", "", "", "", "" };
 W int lang_favorites_mask(void) { return 0; }
+
+/* tonight.c: no "Tonight" row. */
+W int tonight_build(const int *cw, int nCw, int resume, TonightPick *out, int max) {
+  (void)cw; (void)nCw; (void)resume; (void)out; (void)max; return 0; }
+W unsigned tonight_signature(void) { return 1; }
+W int tonight_same(const char *a, const char *b) { (void)a; (void)b; return 0; }

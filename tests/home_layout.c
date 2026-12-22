@@ -106,6 +106,7 @@ int main(void) {
   assert(focus.row == 15);
   assert(!focus_move(&focus, 0, 1));
   // Mesma contagem, ordem diferente: manter chave, coluna e scroll.
+  keyPressed = 1;   // the person has already moved (see syncRows, one row at a time)
   focus.row = 5; focus.column = 2; scrollX[5] = 123;
   char key2[192]; snprintf(key2, sizeof key2, "%s", rows[5].key2);
   CatRow swap_ = rows_[4]; rows_[4] = rows_[8]; rows_[8] = swap_;
