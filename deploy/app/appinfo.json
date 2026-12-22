@@ -10,8 +10,8 @@
   "largeIcon": "icon-large.png",
   "splashBackground": "splash.png",
   "resolution": "1920x1080",
-  "bgColor": "#141416",
-  "iconColor": "#000",
+  "bgColor": "#000000",
+  "iconColor": "#000000",
   "disableBackHistoryAPI": true,
   "requiredPermissions": [
     "all"

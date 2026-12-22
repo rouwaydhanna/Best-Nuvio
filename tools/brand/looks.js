@@ -19,48 +19,90 @@ function at(c,x,y,s,f,sy=s){c.save();c.translate(x,y);c.scale(s,sy);f(c);c.resto
 /* ---------- Eyes ---------- */
 // g ground, ink letters, dot the triangle on the i, e the two eyes, p pupil,
 // s the play sign in the pupil, dark the letters on the app's own dark pages.
+// Optional: pr pupil size, ir iris size, hu size of the play sign, lid color,
+// ball(c,n) and iris(c) paint an eye in a circle of radius 1, back(c,w,h) the
+// ground, inkAt(c,x) letters that are not one flat color, halo light around the eyes.
+const stops=(g,l)=>{l.forEach(([k,v])=>g.addColorStop(k,v));return g};
+const lin=(c,x0,y0,x1,y1,l)=>stops(c.createLinearGradient(x0,y0,x1,y1),l),rad=(c,x0,y0,r0,x1,y1,r1,l)=>stops(c.createRadialGradient(x0,y0,r0,x1,y1,r1),l);
+const unit=(c,f)=>{c.fillStyle=f;c.beginPath();c.arc(0,0,1.01,0,TAU);c.fill()};
+const eyeball=(c,lo='#aab4bd',mid='#e8ecee')=>unit(c,rad(c,-.25,-.35,.05,0,0,1.02,[[0,'#fff'],[.55,'#fbfcfc'],[.82,mid],[1,lo]]));
+// Black glass in the pupil with something in it: soft patches of light [x,y,r,color],
+// darker towards the rim, like a camera lens or a screen seen in an eye.
+function glass(c,l){unit(c,'#050507');c.save();c.beginPath();c.arc(0,0,1,0,TAU);c.clip();c.globalCompositeOperation='lighter';
+  for(const[x,y,r,k]of l){c.fillStyle=rad(c,x,y,0,x,y,r,[[0,`rgba(${k},.95)`],[.45,`rgba(${k},.42)`],[1,`rgba(${k},0)`]]);c.fillRect(-1,-1,2,2)}
+  c.restore();unit(c,rad(c,0,0,.62,0,0,1,[[0,'rgba(3,3,5,0)'],[.7,'rgba(3,3,5,.55)'],[1,'rgba(3,3,5,1)']]))}
+// "From the film": the film on Home is mirrored in the pupils and tints the dark
+// around the name. glow: its color, x: where to look in its picture (0..1)
+const FILMS=[
+ {home:'home-from.jpg',name:'From',glow:'29,78,90',x:.7,y:.3,b:2.3},
+ {home:'home-martian.jpg',name:'The Martian',glow:'128,58,24',x:.62,y:.42,b:1.35},
+ {home:'home.jpg',name:'Fallout',glow:'98,84,54',x:.6,y:.4,b:1.15},
+ {home:'home-three.jpg',name:'3 Body Problem',glow:'34,54,92',x:.72,y:.36,b:1.6}];
+let FILM=0;
 const PALETTES=[
- {id:'blue',name:'Blue',g:'#2a3df5',ink:'#fff',dot:'#fff',e:['#fff','#fff'],p:'#08080c',s:'#fff',dark:'#fff'},
- {id:'glasses',name:'3D glasses',g:'#1b2a6b',ink:'#fff3dc',dot:'#fff3dc',e:['#ff5a52','#3fd6f5'],p:'#0b0f24',s:'#fff3dc',dark:'#fff3dc'},
- {id:'cat',name:'Cat',g:'#0c4a3a',ink:'#f2f7e4',dot:'#ffc531',e:['#ffc531','#ffc531'],p:'#06120e',s:'#fff6d8',dark:'#f2f7e4'},
- {id:'gum',name:'Bubblegum',g:'#ff7db4',ink:'#4a0a2c',dot:'#4a0a2c',e:['#fff','#fff'],p:'#2a0418',s:'#fff',dark:'#ff7db4'},
- {id:'lemon',name:'Lemon',g:'#ffd21f',ink:'#17130a',dot:'#17130a',e:['#fff','#fff'],p:'#17130a',s:'#fff',dark:'#ffd21f'},
- {id:'off',name:'Lights off',lid:'#3a3d47',g:'#000',ink:'#fff',dot:'#fff',e:['#fff','#fff'],p:'#08080c',s:'#fff',dark:'#fff'},
+ {id:'eclipse',sec:'#190f0f',name:'Eclipse',g:'#000',ink:'#f3e9dc',dot:'#ffc98f',e:['#ffd9a8','#ffd9a8'],p:'#000',s:'#ffe9cc',dark:'#f3e9dc',lid:'#3a2a24',pr:.86,hu:.62,halo:[[0,'255,176,120',.5],[.25,'224,112,92',.2],[1,'122,43,74',0]],
+  ball:c=>unit(c,lin(c,-.6,-1,.6,1,[[0,'#fff6e2'],[.4,'#ffc98f'],[.72,'#e0705c'],[1,'#7a2b4a']]))},
+ {id:'film',sec:'#0e1114',name:'From the film',g:'#000',ink:'#f6f6f7',dot:'#f6f6f7',e:['#f6f6f7','#f6f6f7'],p:'#050507',s:'#fff',dark:'#f6f6f7',lid:'#2b2f36',pr:0,ir:.56,hu:.54,
+  get key(){const f=FILMS[FILM]||{};return FILM+(f.img?.naturalWidth?'i':'')},
+  iris(c){const f=FILMS[FILM]||{},m=f.img;if(!m?.naturalWidth){glass(c,[[-.2,-.5,.9,'40,84,104'],[.1,.6,.8,'196,108,62']]);return}
+   unit(c,'#050507');c.save();c.beginPath();c.arc(0,0,1,0,TAU);c.clip();const h=2.9,w=h*16/9;c.filter=`brightness(${f.b}) saturate(1.25)`;c.drawImage(m,-w*f.x,-h*f.y-.05,w,h);c.filter='none';c.restore();
+   unit(c,rad(c,0,0,.5,0,0,1,[[0,'rgba(3,3,5,0)'],[.6,'rgba(3,3,5,.45)'],[1,'rgba(3,3,5,1)']]))},
+  back(c,w,h){if(FILM<0)return;const g=FILMS[FILM].glow;c.fillStyle=rad(c,w/2,h*.52,0,w/2,h*.52,w*.62,[[0,`rgba(${g},.8)`],[.45,`rgba(${g},.34)`],[1,`rgba(${g},0)`]]);c.fillRect(0,0,w,h)}},
+ {id:'lens',sec:'#131119',name:'Lens',g:'#000',ink:'#f1f0ee',dot:'#f1f0ee',e:['#f1f0ee','#f1f0ee'],p:'#050507',s:'#fff',dark:'#f1f0ee',lid:'#2c2a33',pr:0,ir:.56,hu:.54,
+  ball:c=>unit(c,lin(c,-.5,-1,.5,1,[[0,'#ffffff'],[.6,'#efedeb'],[1,'#b9b5ba']])),
+  iris(c){glass(c,[[-.42,-.34,.72,'112,58,168'],[.5,.42,.62,'24,122,104'],[.12,.72,.42,'196,120,52'],[-.62,.3,.4,'36,62,150']]);
+   c.lineWidth=.03;c.strokeStyle='rgba(255,255,255,.1)';for(const r of[.86,.58]){c.beginPath();c.arc(0,0,r,0,TAU);c.stroke()}}},
+ {id:'pearl',sec:'#18161b',name:'Pearl',g:'#000',ink:'#f1ebe6',dot:'#f1ebe6',e:['#efe9e6','#efe9e6'],p:'#0a090c',s:'#fff',dark:'#f1ebe6',lid:'#3b373f',pr:.5,
+  ball(c){unit(c,rad(c,-.3,-.38,.02,0,0,1.02,[[0,'#ffffff'],[.4,'#f6f0ec'],[.76,'#d5cad0'],[1,'#7d7688']]));
+   const g=c.createConicGradient(-.6,0,0);stops(g,[[0,'rgba(255,186,196,.55)'],[.2,'rgba(255,226,178,.5)'],[.42,'rgba(176,232,206,.55)'],[.64,'rgba(170,205,250,.6)'],[.84,'rgba(214,184,244,.5)'],[1,'rgba(255,186,196,.55)']]);c.globalAlpha=.75;unit(c,g);c.globalAlpha=1;
+   unit(c,rad(c,-.34,-.44,0,-.34,-.44,.75,[[0,'rgba(255,255,255,.95)'],[.35,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']]));unit(c,rad(c,0,.1,.7,0,0,1.02,[[0,'rgba(40,30,50,0)'],[1,'rgba(40,30,50,.45)']]))},
+  inkAt:(c,x)=>lin(c,-x,-700,EY.w-x,0,[[0,'#f5e4e2'],[.25,'#f6ede2'],[.48,'#e6f0ea'],[.7,'#dfe7f3'],[1,'#ebe2f0']])},
+ {id:'dusk',sec:'#0a1922',name:'Dusk',g:'#05080d',ink:'#fbeee2',dot:'#fbeee2',e:['#fdf3ea','#fdf3ea'],p:'#0a0c12',s:'#fff6ec',dark:'#fbeee2',lid:'#22323c',pr:.52,
+  ball:c=>unit(c,lin(c,0,-1,0,1,[[0,'#ffffff'],[.45,'#fdf1e6'],[.8,'#f3c3a0'],[1,'#c97a5a']])),
+  back(c,w,h){c.fillStyle=lin(c,0,0,0,h,[[0,'#04060b'],[.34,'#0a1a26'],[.6,'#1f3d4a'],[.78,'#5b4a52'],[.9,'#a35f4c'],[1,'#d98a55']]);c.fillRect(0,0,w,h)},
+  inkAt:c=>lin(c,0,-700,0,20,[[0,'#ffffff'],[.5,'#fdf1e6'],[1,'#f0b48e']])},
+ {id:'off',sec:'#0e0e11',name:'Lights off',g:'#000',ink:'#fff',dot:'#fff',e:['#fff','#fff'],p:'#08080c',s:'#fff',dark:'#fff',lid:'#3a3d47'}
 ];
+const texes={};
+function tex(kind,n=0){const P=PAL,k=P.id+kind+(P.key??'');if(texes[k])return texes[k];const e=document.createElement('canvas');e.width=e.height=640;const c=e.getContext('2d');c.translate(320,320);c.scale(318,318);P[kind](c,n);return texes[k]=e}
+const ground=(c,w=W,h=H)=>{c.fillStyle=PAL.g;c.fillRect(0,0,w,h);PAL.back?.(c,w,h)};
 let PAL=PALETTES[0];
 const EY={R:300,cy:-262};                                      // eye radius and centre, in letter units
 EY.x=(()=>{const g=GLYPHS.fred,x=[];let p=0;const put=(w,k=0)=>{x.push(p+k);p+=w};
   put(g.r[1]+8);put(2*EY.R+52,EY.R);put(g.r[1]+8);put(2*EY.R+44,EY.R);put(g.f[1]+6);put(g.l[1]);put(g.i[1]);put(g.x[1]);EY.w=p;return x})();
-function eye(c,x,y,r,o){                                       // o: look [x,y], open 0..1+, lid 0..1
-  const op=o.open??1;if(op<=.02)return;
-  c.save();c.translate(x,y);c.scale(1+(1-Math.min(op,1))*.12,op);
-  c.beginPath();c.arc(0,0,r,0,TAU);c.fillStyle=PAL.e[o.n||0];c.fill();c.clip();
-  const pr=r*(o.pupil||.52),hl=o.hl??1,lx=o.look[0]*(r-pr)*.86,ly=o.look[1]*(r-pr)*.86;
-  c.fillStyle=PAL.p;disc(c,lx,ly,pr);
-  if(hl>0){c.globalAlpha=hl;c.fillStyle=PAL.s;tri(c,lx+pr*.3,ly-pr*.34,pr*.27);c.globalAlpha=1}
-  if(o.lid){c.fillStyle=o.lidCol||PAL.lid||PAL.g;const e=-r+2*r*o.lid;c.beginPath();c.moveTo(-r*1.2,-r*1.2);c.lineTo(r*1.2,-r*1.2);c.lineTo(r*1.2,e);c.quadraticCurveTo(0,e+r*.3,-r*1.2,e);c.fill()}
-  c.restore()}
+function eye(c,x,y,r,o){                                       // o: look [x,y], open 0..1+, lid 0..1, wide 0..1
+  const P=PAL,op=o.open??1;if(op<=.02)return;
+  c.save();c.imageSmoothingQuality='high';c.translate(x,y);c.scale(1+(1-Math.min(op,1))*.12,op);
+  if(P.halo){c.save();c.globalCompositeOperation='lighter';c.fillStyle=rad(c,0,0,r*.9,0,0,r*1.75,P.halo.map(([k,v,a])=>[k,`rgba(${v},${a})`]));disc(c,0,0,r*1.75);c.restore()}
+  c.beginPath();c.arc(0,0,r,0,TAU);c.save();c.clip();
+  if(P.ball)c.drawImage(tex('ball',o.n),-r*1.006,-r*1.006,r*2.012,r*2.012);else{c.fillStyle=P.e[o.n||0];c.fillRect(-r*1.1,-r*1.1,2.2*r,2.2*r)}
+  const pr=r*mix(P.pr??.52,.985,o.wide||0),ir=P.ir?r*P.ir:0,hl=o.hl??1,m=(r-Math.max(pr,ir))*(P.halo?.98:.86),lx=o.look[0]*m,ly=o.look[1]*m,u=r*(P.hu||P.pr||.52);
+  if(ir)c.drawImage(tex('iris'),lx-ir,ly-ir,ir*2,ir*2);
+  if(pr>0){c.fillStyle=P.p;disc(c,lx,ly,pr)}
+  if(hl>0&&P.s){c.globalAlpha*=hl;c.fillStyle=P.s;tri(c,lx+u*.3,ly-u*.34,u*.27);c.globalAlpha=1}
+  if(o.lid){c.fillStyle=P.lid||P.g;const e=-r+2*r*o.lid;c.beginPath();c.moveTo(-r*1.2,-r*1.2);c.lineTo(r*1.2,-r*1.2);c.lineTo(r*1.2,e);c.quadraticCurveTo(0,e+r*.3,-r*1.2,e);c.fill()}
+  c.restore();c.restore()}
 function lid(c,x,y,r,a=1,col=PAL.e[0]){                                     // an eye that is asleep
   if(a<=0)return;c.save();c.globalAlpha*=a;c.strokeStyle=col;c.lineCap='round';c.lineWidth=r*.11;
   c.beginPath();c.arc(x,y-r*.62,r*1.06,Math.PI*.25,Math.PI*.75);c.stroke();c.restore()}
 function eyesWord(c,x,y,s,o={}){                               // x,y = left end of the baseline
-  const g=GLYPHS.fred,L='roroflix',ink=o.ink||PAL.ink;
+  const g=GLYPHS.fred,L='roroflix',ink=o.ink||PAL.ink,tint=!o.ink||o.ink===PAL.dark?PAL.inkAt:0;
   c.save();c.translate(x,y);c.scale(s,s);
   for(let i=0;i<8;i++){const k=o.letters?o.letters(i):1;if(L[i]==='o'||k<=0)continue;
-    c.save();c.translate(EY.x[i]+g[L[i]][1]/2,0);c.scale(k,k);c.translate(-g[L[i]][1]/2,0);c.fillStyle=ink;c.fill(g[L[i]][0]);
-    if(L[i]==='i'){c.fillStyle=o.dot||PAL.dot;tri(c,g.i[1]/2+8,-640,84)}
+    c.save();c.translate(EY.x[i]+g[L[i]][1]/2,0);c.scale(k,k);c.translate(-g[L[i]][1]/2,0);c.fillStyle=tint?tint(c,EY.x[i]):ink;c.fill(g[L[i]][0]);
+    if(L[i]==='i'){if(!tint)c.fillStyle=o.dot||PAL.dot;tri(c,g.i[1]/2+8,-640,84)}
     c.restore()}
-  if(!o.noEyes)[1,3].forEach((i,n)=>eye(c,EY.x[i],EY.cy,EY.R,{look:o.look||[.5,-.35],n,open:o.open?o.open[n]:1,lid:o.lid,lidCol:o.lidCol}));
+  if(!o.noEyes)[1,3].forEach((i,n)=>eye(c,EY.x[i],EY.cy,EY.R,{look:o.look||[.5,-.35],n,open:o.open?o.open[n]:1,lid:o.lid}));
   c.restore()}
 const eyesAt=(cx,cy,w)=>{const s=w/EY.w;return[cx-w/2,cy+300*s,s]};
 const Eyes={
-  id:'eyes',name:'Eyes',get tile(){return PAL.g},get ground(){return PAL.g},get tint(){return PAL.id==='off'?'#2b2d36':PAL.g},get onTint(){return PAL.ink},
+  id:'eyes',name:'Eyes',get tile(){return PAL.g},get ground(){return PAL.g},get tint(){return PAL.lid},get onTint(){return PAL.ink},
   frame(c,t,home){
     fill(c,'#000');
     const[x,y,s]=eyesAt(960,540,1180),k=ease(seg(t,1.3,1.62)),big=190;
     const wipe=soft(seg(t,1.36,1.85));
-    if(wipe>0){c.fillStyle=PAL.g;disc(c,960,540,wipe*1120)}
-    const dive=seg(t,OUT-.05,END-.05),wide=mix(.52,.985,ease(seg(dive,0,.62))),z=Math.pow(46,dive**1.7),px=x+EY.x[3]*s,py=y+EY.cy*s;
+    if(wipe>0){c.save();c.beginPath();c.arc(960,540,wipe*1120,0,TAU);c.clip();ground(c);c.restore()}
+    const dive=seg(t,OUT-.05,END-.05),wide=ease(seg(dive,0,.62)),z=Math.pow(46,dive**1.7),px=x+EY.x[3]*s,py=y+EY.cy*s;
     // where they look: each other, then you, then a glance at "flix"
     const keys=[[0,0,0],[.5,.1,0],[.62,.1,0],[.74,.75,0],[.95,.75,0],[1.12,-.0,.05],[1.36,0,-.1],[1.62,.1,-.1],[1.74,.95,-.3],[2.05,.95,-.3],[2.16,0,0],[9,0,0]];
     let n=0;while(keys[n+1][0]<t)n++;const q=ease(seg(t,keys[n][0],keys[n+1][0])),lk=[mix(keys[n][1],keys[n+1][1],q),mix(keys[n][2],keys[n+1][2],q)];
@@ -72,14 +114,14 @@ const Eyes={
     for(const n of[0,1]){const op=pop(seg(t,BEAT[n]-.04,BEAT[n]+.24)),i=n?3:1,hop=Math.sin(k*Math.PI)*-46;
       lid(c,n?1172:748,540,big,.6*(1-seg(op,.05,.35)),PAL.e[n]);
       eye(c,mix(n?1172:748,x+EY.x[i]*s,k),mix(540,y+EY.cy*s,k)+hop,mix(big,EY.R*s,k),
-        {look:[mix(lk[0],n?-.8:.8,cross),lk[1]],n,open:op*(n?1:wink),pupil:n?wide:.52,hl:n?1-seg(dive,.05,.3):1})}
+        {look:[mix(lk[0],n?-.8:.8,cross),lk[1]],n,open:op*(n?1:wink),wide:n?wide:0,hl:n?1-seg(dive,.05,.3):1})}
     c.restore();
     if(dive>0&&home){                                          // through the pupil and into Home
-      const r=EY.R*s*wide*z;c.save();c.beginPath();c.arc(px,py,r,0,TAU);c.clip();c.globalAlpha=ease(seg(dive,.12,.6));
+      const r=EY.R*s*mix(PAL.pr??.52,.985,wide)*z;c.save();c.beginPath();c.arc(px,py,r,0,TAU);c.clip();c.globalAlpha=ease(seg(dive,.12,.6));
       const h=mix(1.12,1,soft(dive));c.translate(960,540);c.scale(h,h);c.drawImage(home,-960,-540,W,H);c.restore()}
   },
-  poster(c,o={}){fill(c,PAL.g);const[x,y,s]=eyesAt(960,540,1240);eyesWord(c,x,y,s,o)},
-  icon(c,bare){if(!bare){c.fillStyle=PAL.g;c.fillRect(0,0,100,100)}[29.5,70.5].forEach((x,n)=>eye(c,x,51,20,{n,look:[.62,-.55]}))},
+  poster(c,o={}){ground(c);const[x,y,s]=eyesAt(960,540,1240);eyesWord(c,x,y,s,o)},
+  icon(c,bare){const film=FILM;FILM=-1;if(!bare)ground(c,100,100);[29.5,70.5].forEach((x,n)=>eye(c,x,51,20,{n,look:[.62,-.55]}));FILM=film},
   word(c,cx,cy,w,o){const[x,y,s]=eyesAt(cx,cy,w);eyesWord(c,x,y,s,{ink:PAL.dark,...o})},
   still(c,t){fill(c,'#07070a');const l=.42+.08*Math.sin(t*1.1);[800,1120].forEach((x,n)=>eye(c,x,400,132,{n,look:[n?-.1:.1,.55],lid:l+n*.1}))}
 };
