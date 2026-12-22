@@ -123,6 +123,8 @@ int  trakt_collection_state(void);
 int  trakt_in_watchlist(const char *imdb);
 // When it entered the watchlist (epoch ms); 0 when absent or not known.
 long long trakt_watchlist_ms(const char *imdb);
+// Bumps when the known watchlist or its dates change.
+unsigned trakt_watchlist_gen(void);
 
 // Adds or removes the title from the owner's WATCHLIST. Doesn't block. The read
 // state already comes in CatItem.inList, filled in by trakt_list during discovery —

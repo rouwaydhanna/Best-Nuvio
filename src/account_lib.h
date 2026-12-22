@@ -139,4 +139,7 @@ int account_lib_apply_watched(void);
 
 void account_lib_forget(void);
 
+// Bumps when the library list is read or forgotten.
+unsigned account_lib_revision(void);
+
 #endif

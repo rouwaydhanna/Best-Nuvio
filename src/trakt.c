@@ -65,9 +65,6 @@ int trakt_active(void) { return on; }
 static volatile int collectionState;
 int trakt_collection_state(void) { return stateRead(&collectionState); }
 
-// 1 when the body is exactly an empty JSON list. An error body is an object or
-// blank, so it never counts as an empty collection.
-static int bodyEmptyList(const char *b);
 
 // THE IDS OF THE WATCHLIST, so the Library can say where a saved title comes
 // from: CatItem.inList mixes Trakt, the Nuvio account, Simkl and this TV.
@@ -76,21 +73,21 @@ static pthread_mutex_t lockWl = PTHREAD_MUTEX_INITIALIZER;
 typedef struct { char id[24]; long long ms; } WlId;
 static WlId *wlIds;
 static int nWlIds, wlKnown;
+static unsigned wlGen;
 
 static void wlForget(void) {
   pthread_mutex_lock(&lockWl);
   free(wlIds); wlIds = NULL; nWlIds = 0; wlKnown = 0;
+  __atomic_add_fetch(&wlGen, 1, __ATOMIC_RELEASE);
   pthread_mutex_unlock(&lockWl);
 }
-static void wlStore(const CatItem *v, const long long *ms, int n) {
-  WlId *ids = malloc(sizeof *ids * (size_t)(n > 0 ? n : 1));
-  int i;
-  if (!ids) return;
-  for (i = 0; i < n; i++) {
-    snprintf(ids[i].id, sizeof ids[i].id, "%.23s", v[i].imdb);
-    ids[i].ms = ms ? ms[i] : 0;
-  }
+unsigned trakt_watchlist_gen(void) { return __atomic_load_n(&wlGen, __ATOMIC_ACQUIRE); }
+// Takes ownership of `ids`.
+static void wlStore(WlId *ids, int n) {
   pthread_mutex_lock(&lockWl);
+  // Only a real difference bumps the generation: this runs on every pass.
+  if (!wlKnown || n != nWlIds || memcmp(ids, wlIds, sizeof *ids * (size_t)n))
+    __atomic_add_fetch(&wlGen, 1, __ATOMIC_RELEASE);
   free(wlIds); wlIds = ids; nWlIds = n; wlKnown = 1;
   pthread_mutex_unlock(&lockWl);
 }
@@ -146,13 +143,6 @@ long long trakt_watchlist_ms(const char *imdb) {
   return ms;
 }
 
-static int bodyEmptyList(const char *b) {
-  b += strspn(b, " \t\r\n");
-  if (*b != '[') return 0;
-  b++;
-  b += strspn(b, " \t\r\n");
-  return *b == ']';
-}
 
 // Defined alongside trakt_social; declared here because trakt_set calls it.
 void trakt_social_reevaluate(void);
@@ -1028,10 +1018,16 @@ static int tkNext(const char *body_text, int *s, int *e, char *title_text, size_
 // one: Trakt answers an out-of-range page with the same data, and a server
 // that ignores `page` would loop forever. `limite` is the page size asked
 // (Trakt caps it: 250, or 100 with extended=progress).
+//
+// NULL when the first page did not come as a list (no reply, an error body): an
+// error is not an empty list. `trakt_pages_partial` tells a list that stopped
+// halfway because a later page failed.
+static _Thread_local int trakt_pages_partial;
 char *trakt_download_pages(const char *base, int limit, const char *const *cab) {
   size_t cap = 1 << 16, n = 0;
   char *all = malloc(cap), firstAnt[160] = "";
-  int page, ok = 0;
+  int page, ok = 0, full = limit;
+  trakt_pages_partial = 0;
   if (!all) return NULL;
   all[n++] = '[';
   for (page = 1; page <= 400; page++) {
@@ -1039,7 +1035,8 @@ char *trakt_download_pages(const char *base, int limit, const char *const *cab) 
     snprintf(url, sizeof url, "%s%spage=%d&limit=%d", base, strchr(base, '?') ? "&" : "?",
              page, limit);
     char *b = net_download_with(url, 30, cab);
-    if (!b) break;
+    if (!b) { trakt_pages_partial = 1; break; }
+    if (b[strspn(b, " \t\r\n")] != '[') { trakt_pages_partial = 1; free(b); break; }
     const char *p = js_root_array(b);
     if (!p) { ok = 1; free(b); break; }            // [] or not an array: done
     // The first element's text identifies the page (cheap repeat check).
@@ -1066,7 +1063,10 @@ char *trakt_download_pages(const char *base, int limit, const char *const *cab) 
     memcpy(all + n, p, len); n += len;
     free(b);
     ok = 1;
-    if (items < limit) break;                     // short page: the last one
+    // A server that caps the page below what was asked still has more: 100 is
+    // Trakt's own page size.
+    if (page == 1 && items == 100) full = 100;
+    if (items < full) break;                      // short page: the last one
   }
   if (!ok) { free(all); return NULL; }
   all[n++] = ']';
@@ -1596,79 +1596,6 @@ int trakt_profile(ProfileData *d) {
   return 1;
 }
 
-static long long tkElemWhen(const char *p, const char *f);
-int trakt_list(const char *which, CatItem *out2, int max) {
-  const char *cab[4];
-  char aut[200], key2[140], url[160], *body_text;
-  const char *p;
-  int n = 0, step, empty = 0, lists = 0;
-  char tokenIni[sizeof token];
-  long long *ms;
-  if (!on || max < 1) return 0;
-  ms = calloc((size_t)max, sizeof *ms);
-  snprintf(tokenIni, sizeof tokenIni, "%s", token);
-  snprintf(aut, sizeof aut, "Authorization: Bearer %s", tokenIni);
-  snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
-  cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = key2; cab[3] = NULL;
-
-  // Movies and series come from separate endpoints; mixing the two lists in the
-  // same row is what the owner sees as "Minha Lista".
-  for (step = 0; step < 2 && n < max; step++) {
-    const char *kind = step ? "shows" : "movies";
-    snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s", which, kind);
-    body_text = net_download_with(url, 25, cab);
-    if (!body_text) continue;
-    empty += bodyEmptyList(body_text);
-    lists += body_text[strspn(body_text, " \t\r\n")] == '[';
-    p = strchr(body_text, '[');
-    p = p ? p + 1 : NULL;
-    while (p && *p && n < max) {
-      const char *f;
-      while (*p && (unsigned char)*p <= ' ') p++;
-      if (*p != '{') break;
-      f = js_end(p);
-      {
-        CatItem *d = &out2[n];
-        const char *block = strstr(p, step ? "\"show\"" : "\"movie\"");
-        char imdb[24] = "";
-        memset(d, 0, sizeof *d);
-        if (block && block < f) {
-          const char *fb = js_end(strchr(block, '{'));
-          js_text(block, fb, "title", d->title_text, sizeof d->title_text);
-          js_text(block, fb, "imdb", imdb, sizeof imdb);
-        }
-        if (imdb[0]) {
-          snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
-          snprintf(d->kind, sizeof d->kind, "%s", step ? "series" : "movie");
-          if (!strcmp(which, "watchlist")) d->inList = 1;
-          else                            d->inCollection = 1;
-          if (ms) ms[n] = tkElemWhen(p, f);
-          // Artwork WITHOUT querying: deterministic metahub by IMDb (see
-          // art_metahub.h). One query per item limited the list to ten.
-          art_metahub_fill(d);
-          snprintf(d->genre_name, sizeof d->genre_name, "%s",
-                   i18n(step ? "TV Show" : "Filme"));
-          snprintf(d->age_rating, sizeof d->age_rating, "14");
-          n++;
-        }
-      }
-      p = js_next(f);
-    }
-    free(body_text);
-  }
-  if (!strcmp(which, "watchlist") && lists == 2 && !strcmp(token, tokenIni))
-    wlStore(out2, ms, n);
-  free(ms);
-  // A profile switch during the request makes this answer someone else's.
-  if (!strcmp(which, "collection") && !strcmp(token, tokenIni)) {
-    if (n > 0)           stateWrite(&collectionState, TRAKT_COL_FILLED);
-    else if (empty == 2) stateWrite(&collectionState, TRAKT_COL_EMPTY);
-  }
-  printf("[trakt] %s: %d\n", which, n);
-  fflush(stdout);
-  return n;
-}
-
 // --- gravar progresso -------------------------------------------------------
 
 static char brandId[64];
@@ -2030,23 +1957,22 @@ static const char *blockMedia(const char *p, const char *f, const char *key2) {
 // An element of the raw answer: where it is and when it was added. Sorting
 // these and parsing only the winners keeps a 400-title watchlist from costing
 // 400 CatItem (~16 KB each) on a TV with a tight memory ceiling.
-typedef struct { const char *p, *f; long long when; } TkElem;
+typedef struct { const char *p, *f; long long when; int seq, series2; } TkElem;
 
 static int tkElemMoreNew(const void *a, const void *b) {
   long long x = ((const TkElem *)a)->when, y = ((const TkElem *)b)->when;
-  return x < y ? 1 : x > y ? -1 : 0;
+  // qsort is not stable: titles added together keep Trakt's order.
+  if (x == y) return ((const TkElem *)a)->seq - ((const TkElem *)b)->seq;
+  return x < y ? 1 : -1;
 }
 
 static long long tkElemWhen(const char *p, const char *f) {
   char when[40] = "";
-  const char *b = blockMedia(p, f, "movie");
-  const char *bs = blockMedia(p, f, "show");
-  if (!b || (bs && bs < b)) b = bs;
-  if (!b) b = f;
-  // Only the element's own keys, which Trakt writes BEFORE the movie/show.
-  if (!js_text(p, b, "listed_at", when, sizeof when))
-    if (!js_text(p, b, "last_collected_at", when, sizeof when))
-      js_text(p, b, "collected_at", when, sizeof when);
+  // Only the element's OWN keys, wherever they come: the movie/show object may
+  // be written before them, and it has dates of its own.
+  if (!js_text_root_em(p, f, "listed_at", when, sizeof when))
+    if (!js_text_root_em(p, f, "last_collected_at", when, sizeof when))
+      js_text_root_em(p, f, "collected_at", when, sizeof when);
   return when[0] ? js_ms_iso(when) : 0;
 }
 
@@ -2082,6 +2008,91 @@ static int tkRowItem(const char *p, const char *f, const char *kindDefault,
   return 1;
 }
 
+// THE WHOLE WATCHLIST / COLLECTION, NEWEST FIRST.
+//
+// Trakt answers these in pages of 100, and one plain request only brought the
+// first: the rest of the list was missing here, or showed up through the Nuvio
+// account with the account's date (Roro, 2026-12-22: Saved out of order). Every
+// page comes now, and what does not fit in `max` is what was added longest ago,
+// not whatever the server put last (it used to be the shows, all of them).
+int trakt_list(const char *which, CatItem *out2, int max) {
+  const char *cab[4];
+  char aut[200], key2[140], url[160], tokenIni[sizeof token], *body[2] = { 0, 0 };
+  int n = 0, ne = 0, capE = 256, step, k, whole = 0, isWl = !strcmp(which, "watchlist");
+  TkElem *el;
+  WlId *ids = NULL;
+  int nIds = 0;
+  if (!on || max < 1) return 0;
+  el = malloc(sizeof *el * (size_t)capE);
+  if (!el) return 0;
+  snprintf(tokenIni, sizeof tokenIni, "%s", token);
+  snprintf(aut, sizeof aut, "Authorization: Bearer %s", tokenIni);
+  snprintf(key2, sizeof key2, "trakt-api-key: %s", client);
+  cab[0] = aut; cab[1] = "trakt-api-version: 2"; cab[2] = key2; cab[3] = NULL;
+
+  // Movies and series come from separate endpoints and end up in one list.
+  for (step = 0; step < 2; step++) {
+    const char *p;
+    snprintf(url, sizeof url, "https://api.trakt.tv/sync/%s/%s", which,
+             step ? "shows" : "movies");
+    body[step] = trakt_download_pages(url, 100, cab);
+    if (!body[step]) continue;
+    whole += !trakt_pages_partial;
+    for (p = js_root_array(body[step]); p; ) {
+      const char *f = js_end(p);
+      if (!f) break;
+      if (ne == capE) {
+        TkElem *bigger = realloc(el, sizeof *el * (size_t)(capE * 2));
+        if (!bigger) break;
+        el = bigger; capE *= 2;
+      }
+      el[ne].p = p; el[ne].f = f; el[ne].series2 = step;
+      el[ne].seq = ne;
+      el[ne].when = tkElemWhen(p, f);
+      ne++;
+      p = js_next(f);
+    }
+  }
+  if (ne > 1) qsort(el, (size_t)ne, sizeof *el, tkElemMoreNew);
+  if (isWl) ids = calloc((size_t)(ne > 0 ? ne : 1), sizeof *ids);
+  for (k = 0; k < ne; k++) {
+    int series2 = el[k].series2;
+    const char *block = blockMedia(el[k].p, el[k].f, series2 ? "show" : "movie"), *fb;
+    char imdb[24] = "";
+    CatItem *d;
+    if (!block || !(fb = js_end(block)) || !js_text(block, fb, "imdb", imdb, sizeof imdb)
+        || !imdb[0]) continue;
+    if (ids) {
+      snprintf(ids[nIds].id, sizeof ids[nIds].id, "%s", imdb);
+      ids[nIds++].ms = el[k].when;
+    }
+    if (n >= max) continue;
+    d = &out2[n++];
+    memset(d, 0, sizeof *d);
+    js_text(block, fb, "title", d->title_text, sizeof d->title_text);
+    snprintf(d->imdb, sizeof d->imdb, "%s", imdb);
+    snprintf(d->kind, sizeof d->kind, "%s", series2 ? "series" : "movie");
+    if (isWl) d->inList = 1; else d->inCollection = 1;
+    // Artwork WITHOUT querying: deterministic metahub by IMDb (see
+    // art_metahub.h). One query per item limited the list to ten.
+    art_metahub_fill(d);
+    snprintf(d->genre_name, sizeof d->genre_name, "%s",
+             i18n(series2 ? "TV Show" : "Filme"));
+    snprintf(d->age_rating, sizeof d->age_rating, "14");
+  }
+  free(el); free(body[0]); free(body[1]);
+  // A profile switch during the request makes this answer someone else's.
+  if (!strcmp(token, tokenIni)) {
+    if (ids && whole == 2) { wlStore(ids, nIds); ids = NULL; }
+    if (!isWl && n > 0)                      stateWrite(&collectionState, TRAKT_COL_FILLED);
+    else if (!isWl && whole == 2 && ne == 0) stateWrite(&collectionState, TRAKT_COL_EMPTY);
+  }
+  free(ids);
+  printf("[trakt] %s: %d of %d%s\n", which, n, ne, whole == 2 ? "" : " (incomplete)");
+  fflush(stdout);
+  return n;
+}
+
 int trakt_row(const char *which, const char *kind, CatItem *out2, int max,
                   int *answered) {
   const char *cab[4];
@@ -2114,7 +2125,8 @@ int trakt_row(const char *which, const char *kind, CatItem *out2, int max,
              which + 5);
   } else return 0;
 
-  body_text = net_download_with(url, 20, cab);
+  // The recommendations take `limit` and are one page; the lists are paginated.
+  body_text = recs ? net_download_with(url, 20, cab) : trakt_download_pages(url, 100, cab);
   if (!body_text) {
     printf("[trakt] row %s/%s: no reply\n", which, kind ? kind : "");
     fflush(stdout);
@@ -2131,7 +2143,7 @@ int trakt_row(const char *which, const char *kind, CatItem *out2, int max,
       if (!bigger) break;
       el = bigger; capE *= 2;
     }
-    el[ne].p = p; el[ne].f = f;
+    el[ne].p = p; el[ne].f = f; el[ne].seq = ne; el[ne].series2 = series2;
     el[ne].when = sort ? tkElemWhen(p, f) : 0;
     ne++;
     p = js_next(f);

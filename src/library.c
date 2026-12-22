@@ -90,6 +90,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <strings.h>
 #include <math.h>
 
@@ -555,19 +556,23 @@ static const AccountLibItem *accountOf(const char *id) {
   }
   return NULL;
 }
-// When the title was last saved, by any source (epoch ms); 0 = nobody says.
+// When the title was last saved (epoch ms); 0 = nobody says. The later of Trakt's
+// date and this TV's; the account's only when neither has the title. A library
+// copied into the Nuvio account in one go carries the date of the copy, and it
+// threw old titles in among the ones just saved.
 static long long savedMs(const char *id) {
-  const AccountLibItem *acc = accountOf(id);
   long long ms = trakt_watchlist_ms(id);
+  const AccountLibItem *acc;
   int i;
-  if (acc && acc->addedMs > ms) ms = acc->addedMs;
   for (i = 0; i < saved_n(); i++) {
     const SavedItem *s = saved_item(i);
     if (!saved_same_title(s->id, id)) continue;
     if (s->whenS * 1000LL > ms) ms = s->whenS * 1000LL;
     break;
   }
-  return ms;
+  if (ms > 0) return ms;
+  acc = accountOf(id);
+  return acc ? acc->addedMs : 0;
 }
 // Newest first. Titles without a date go last, in the order they came.
 static void sortByDate(void) {
@@ -670,9 +675,13 @@ static void rebuild(void) {
 // one left, on the one that took its place. `anchorId` is the focused title as of
 // the last frame, because after a catalog swap filter[] points elsewhere.
 static char anchorId[64];
-static unsigned seenCat, seenItems, seenSaved;
+static unsigned seenCat, seenItems, seenSaved, seenDates;
 static Uint32 seenWhen;
+// The DATES also order the list, and they arrive after the marks: the cached
+// catalog brings the titles, Trakt and the account their dates seconds later.
+static unsigned datesGen(void) { return trakt_watchlist_gen() + account_lib_revision(); }
 static void seenNow(void) {
+  seenDates = datesGen();
   seenCat = cat_revision(); seenItems = cat_revision_items();
   seenSaved = saved_revision(); seenWhen = SDL_GetTicks();
 }
@@ -706,6 +715,7 @@ static void rebuildKeep(void) {
 static void followSources(void) {
   if (state() != EST_TITLES || cat_n() < 1) return;
   if (cat_revision() == seenCat && saved_revision() == seenSaved &&
+      datesGen() == seenDates &&
       (cat_revision_items() == seenItems || SDL_GetTicks() - seenWhen < 500u)) return;
   rebuildKeep();
 }
@@ -1395,7 +1405,7 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
   static const float COLOR[4][3] = {
     { 0.929f, 0.110f, 0.141f }, { 0.251f, 0.561f, 1.0f },     // Trakt, Nuvio
     { 0.95f, 0.95f, 0.95f }, { 0.60f, 0.61f, 0.64f } };       // Simkl, this TV
-  char text[96];
+  char text[128];
   int has[4] = { 0, 0, 0, 0 }, i, tk;
   float x0 = x;
   const float d = 12.0f;
@@ -1412,6 +1422,17 @@ static float drawSourceIn(const CatItem *ci, float x, float yc, float maxW,
                 has[0] && has[1] ? " + " : "", has[1] ? i18n("Nuvio account") : "",
                 has[2] && (has[0] || has[1]) ? " + " : "", has[2] ? "Simkl" : "");
   if (!text[0]) return 0.0f;
+  // The row has room for WHEN it was saved, the date the order goes by.
+  if (display == VIS_LIST) {
+    static const char *EN[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
+    static const char *PT[] = { "jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez" };
+    time_t t = (time_t)(savedMs(ci->imdb) / 1000);
+    struct tm tm;
+    size_t k = strlen(text);
+    if (t > 0 && localtime_r(&t, &tm))
+      snprintf(text + k, sizeof text - k, "   \xc2\xb7   %d %s %d", tm.tm_mday,
+               settings_lang_english() ? EN[tm.tm_mon] : PT[tm.tm_mon], tm.tm_year + 1900);
+  }
   for (i = 0; i < 4; i++) {
     if (!has[i]) continue;
     if (!measure) gfx_color((GfxRect){ x, yc - d * 0.5f, d, d }, 0.5f,
@@ -1735,7 +1756,7 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
     lineMeta(ci, sub, sizeof sub);
     if (larg < 80.0f) larg = 80.0f;
     // In Saved the source sits beside the title, which gives up the room for it.
-    wSource = drawSourceIn(ci, 0, 0, 420.0f, color, a, 1);
+    wSource = drawSourceIn(ci, 0, 0, 560.0f, color, a, 1);
     t = txt_line_cut(TXT_COND_HEADLINE, ci->title_text, color, color, color, 255,
                       wSource > 0.0f ? larg - wSource - 28.0f : larg);
     sl = txt_line_cut(TXT_COND_CAPTION2, sub, sr, sg, sb, 255, larg);
@@ -1748,7 +1769,7 @@ static void drawLineTitle(const CatItem *ci, float y, float f, float a) {
       float ty = yc - hBlock * 0.5f;
       txt_draw_alpha(t, tx, ty, a);
       if (wSource > 0.0f)
-        drawSource(ci, tx + (float)t.w + 28.0f, ty + (float)t.h * 0.5f, 420.0f, color, a);
+        drawSource(ci, tx + (float)t.w + 28.0f, ty + (float)t.h * 0.5f, 560.0f, color, a);
       txt_draw_alpha(sl, tx, ty + (float)t.h + 7.0f, a * 0.95f);
       if (ss.h)
         txt_draw_alpha(ss, tx, ty + (float)t.h + 7.0f + (float)sl.h + 6.0f,

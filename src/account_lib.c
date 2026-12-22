@@ -18,6 +18,8 @@ static int nItems;
 static AccountWatched *watched2;
 static int nWatched;
 static int hasAccount;
+static unsigned revision;
+unsigned account_lib_revision(void) { return revision; }
 
 // Reconciliation mark. `brandCatN` starts at -1 on purpose: a catalog with
 // zero items is a real state (startup without cache), and -1 ensures that the first
@@ -222,6 +224,7 @@ int account_lib_read_library(const char *json) {
   items = new_one;
   nItems = k;
   hasAccount = 1;
+  revision++;
   // Forces a fresh application: the list changed, and the old mark speaks of the catalog
   // as it was for the previous list.
   applied = 1;
@@ -400,6 +403,7 @@ int account_lib_apply_watched(void) {
 }
 
 void account_lib_forget(void) {
+  revision++;
   free(items);
   items = NULL;
   nItems = 0;
