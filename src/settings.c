@@ -2598,6 +2598,13 @@ static int inactive(int op) {
     case AJ_RAIL:         return settings_rail_modern();
     case AJ_RAIL_BLUR:    return !settings_rail_modern();
     case AJ_HERO_CATALOGS: return !settings_hero_on();
+    // 2.0: one picture and one row need the spotlight's picture, and have no
+    // spotlight page to size or to rotate. Find is Search and Discover together.
+    case AJ_ONE_ROW:      return !settings_hero_on() || !settings_style16();
+    case AJ_HERO_FULL: case AJ_HERO_ROTATION:
+      return settings_one_row() && settings_hero_on();
+    case AJ_MENU_DISCOVER: return settings_three_places();
+    case AJ_COLOR_FROM:   return value[AJ_COLOR] == 0;
     case AJ_CW_OK: case AJ_CW_SOURCE:
     case AJ_CW_STYLE: case AJ_CW_THUMB: case AJ_CW_FURTHEST:
     case AJ_CW_NOT_SHOWN: case AJ_CW_ORDER:

@@ -24,6 +24,7 @@ hidden_legadas = {
     "AJ_RAIL", "AJ_RAIL_MODERN", "AJ_RAIL_BLUR",
     "AJ_COLOR_LOGO",  # automatico no tema dinamico
     "AJ_DISCOVER",  # a barra lateral deixou de existir
+    "AJ_STYLE16",  # since 2.0 the visible row is AJ_STYLE20, which sets this one
     "AJ_HIDE_NLANC",  # only the Library used it: chosen in its own bar
     "AJ_STALKER_PORTAL", "AJ_STALKER_MAC", "AJ_STALKER_CLEAR",
     "AJ_XTREAM_SERVER", "AJ_XTREAM_USER", "AJ_XTREAM_PASSWORD",

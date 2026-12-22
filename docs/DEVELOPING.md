@@ -83,6 +83,11 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 - `--mock` serves the bundled art through a local Stremio addon
   (`tools/preview/mock_addon.py`), so Home rows and title pages have names,
   synopses, episodes and sources. Use it for anything on Home or a title page.
+- `python3 tools/preview/seed.py DIR` writes a lived-in profile (half-watched
+  titles, saved titles, a schedule, watch history); pass it with `--dados DIR`.
+  Tonight, Yours and Continue Watching are empty without it.
+- `--film FILE` makes every mock source play that video, for the player and the
+  corner. It should be longer than the title's resume point (2 h is safe).
 - Without it, content is the bundled catalog cache. Cloud sessions can't reach TMDB,
   addons, Trakt, IMDb or Apple, so live data shows its empty or error state.
 - GPU is Mesa llvmpipe: layout, text and colours are right; `des`/`swap` times
@@ -90,6 +95,23 @@ commas, numbers are ms waits) and saves `00.png` (start) then one shot per step.
 - On the TV itself the app also takes keys from `/tmp/nuvio-key` (`up`, `down`,
   `ok`, `back`, `log`, `azul`, `zero`) and a screenshot when
   `/tmp/nuvio-shot-req` exists (see `main.c`). That needs root on the TV.
+
+## The 2.0 layout
+
+Every piece has its own row in Settings and its own getter, and the 1.6 look and
+Classic still work: check them when you touch Home, the title page or the player.
+
+| Piece | Where | Setting |
+| --- | --- | --- |
+| Color taken from the picture | `live_color.c`, `gfx.c` (backdrop), `settings_color*` | Appearance > Color |
+| One picture, one row | `home.c` and `detail.c` (`oneRow()`, `onePg()`), positions `NV_ONE_*` in `layout.h` | Appearance > One row at a time |
+| Tonight row | `tonight.c` picks and explains, `home.c` draws | Home > Rows |
+| Home, Find, Yours | `menu.c`, `find.c` (Search + Discover), `yours.c` (Library + Schedule) | Appearance > Three places in the top bar |
+| The picture stays until the video moves | `player.c` (`coverStep`, `drawCover`), `streams.c` | with one row at a time |
+| Keep playing in a corner | `player.c` (`player_film_minimizable` on), `app.c` (`cornerStep`) | Playback |
+
+The corner is the same media element shrunk with the exported window, so nothing
+else may open one meanwhile: `trailer_set_guard` keeps automatic trailers shut.
 
 ## Translations
 
