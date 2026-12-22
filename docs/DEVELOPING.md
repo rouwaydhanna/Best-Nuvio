@@ -42,9 +42,10 @@ The app is called Roroflix since 2.0.0. The id `com.bestnuvio.app`, the
 another id installs as a second app without the settings, and the TV's Homebrew
 Channel and the notices point at the repository.
 
-- `node tools/brand/make-brand.cjs [look] [sound]` draws the icons, the launch
-  picture, the wordmark, the opening's letters and its sound. The drawings are
-  in `tools/brand/looks.js`, the sounds in `tools/brand/sounds.py` (all
+- `node tools/brand/make-brand.cjs [palette] [sound]` draws the icons, the
+  launch picture, the wordmark, the opening's pictures and its sound. Roro chose
+  the look "Eyes" in the palette `eclipse` (the default). The drawings and the
+  other palettes are in `tools/brand/looks.js`, the sounds in `tools/brand/sounds.py` (all
   synthesised, nothing sampled).
 - `src/opening.c` plays the opening over the real app. Its first frame is
   `splash.png`, so the launch picture seems to come alive. The timeline in
